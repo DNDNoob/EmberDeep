@@ -1,32 +1,11 @@
 import * as THREE from 'three';
+import {worldSign} from './archive-hall.js';
+import {dwarfSurface,hangarTerrain} from './dwarf-terrain.js';
 
 const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
 const basic=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 export const approachTiming={hail:153,accepted:156,entry:164,land:176};
 const dwarfRadius=470000,initialRange=2750000;
-
-function dwarfSurface(){
-  const canvas=document.createElement('canvas');canvas.width=1536;canvas.height=768;
-  const g=canvas.getContext('2d'),r=rng(159),w=canvas.width,h=canvas.height;
-  g.fillStyle='#79716c';g.fillRect(0,0,w,h);
-  function mark(x,y,radius,stops){
-    for(const wrap of [x-w,x,x+w]){
-      if(wrap+radius<0||wrap-radius>w)continue;
-      const gradient=g.createRadialGradient(wrap,y,0,wrap,y,radius);
-      for(const [offset,color] of stops)gradient.addColorStop(offset,color);
-      g.fillStyle=gradient;g.fillRect(wrap-radius,y-radius,radius*2,radius*2);
-    }
-  }
-  for(let i=0;i<320;i++){
-    mark(r()*w,r()*h,14+r()*145,[[0,i%2?'#4f42395e':'#c4ac905e'],[1,'#a4988b00']]);
-  }
-  for(let i=0;i<1150;i++){
-    const x=r()*w,y=r()*h,rad=2+Math.pow(r(),3)*55;
-    mark(x,y,rad,[[0,'#4a423c89'],[0.53,'#51484169'],[0.77,'#77736a47'],[0.87,'#bcb3a170'],[1,'#8b7f7100']]);
-    if(i%5===0)mark(x-rad*.16,y-rad*.09,rad*.22,[[0,'#e5d9bb90'],[1,'#dfd6bc00']]);
-  }
-  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;return texture;
-}
 
 export function buildShipApproach(scene,box,metal){
   const space=new THREE.Group();
@@ -67,6 +46,7 @@ export function buildShipApproach(scene,box,metal){
   const fill=new THREE.HemisphereLight(0xaec9ef,0x5f433e,0.5);space.add(fill);
 
   const frame=metal(0x394650),rib=metal(0x59656d),dark=metal(0x171f25),gate=metal(0x5e7075);
+  const zinc=metal(0x88979a),safety=metal(0xbd813f),rubber=metal(0x151b22);
   const amber=basic(0xffb66f),white=basic(0xc4eeff),blue=basic(0x5baccc);
   // The bay mouth is in front of the rock. Its side walls lead into the landing bay.
   for(const x of [-6.1,6.1]){
@@ -87,10 +67,60 @@ export function buildShipApproach(scene,box,metal){
   }
   box(station,rib,0,4.22,0.34,13.5,0.88,0.38);
   box(station,rib,0,-4.03,0.34,13.5,0.63,0.4);
+  // Layered pressure frame, shutter tracks and a marked approach apron.
+  box(station,frame,0,4.66,-3.43,15.8,1.15,6.9);
+  box(station,zinc,0,4.79,0.39,15.7,0.15,0.32);
+  box(station,frame,0,-4.53,2.8,18.2,0.35,10.8);
+  box(station,dark,0,-4.32,3.4,12.8,0.12,12.08);
+  box(station,zinc,0,-4.19,0.57,12.83,0.13,0.77);
+  for(const side of [-1,1]){
+    const x=side*6.43;
+    box(station,zinc,x,0.16,0.49,0.78,8.45,0.51);
+    box(station,rubber,x-side*0.3,0.05,0.79,0.115,7.62,0.12);
+    box(station,dark,x+side*.83,.19,-0.22,1.05,8.9,1.9);
+    for(const y of [-3.16,-.74,1.72,3.65]){
+      box(station,rib,x+side*0.86,y,0.83,1.17,0.94,0.14);
+      box(station,amber,x+side*0.86,y,0.916,0.3,0.08,0.039);
+    }
+    for(const z of [0.98,2.87,4.77,6.66,8.42]){
+      box(station,rib,side*6.76,-4.18,z,0.48,0.14,0.5);
+      box(station,blue,side*6.76,-4.095,z,0.26,0.033,0.19);
+      box(station,white,side*5.62,-4.225,z,0.27,0.032,0.88);
+    }
+    for(let xMark=0;xMark<6;xMark++){
+      const stripe=box(station,safety,side*(4.88+xMark*.54),-4.2,.93,0.3,.032,.69);
+      stripe.rotation.y=side*.59;
+    }
+    for(const z of [-3.75,-13.5,-23.2]){
+      const support=box(station,frame,side*12.34,-.51,z,.74,9.84,.71);
+      support.rotation.z=-side*.63;
+      box(station,dark,side*15.57,-4.56,z,1.64,.55,2.17);
+    }
+    box(station,rib,side*12.28,4.68,-7.22,5.22,.48,6.1);
+    for(let i=0;i<7;i++)box(station,zinc,side*(10.18+i*.66),4.99,-7.25,.077,.13,5.31);
+    for(const z of [-8.1,-11.8,-15.4])box(station,amber,side*13.94,5.0,z,.12,.076,.34);
+  }
+  const baySign=worldSign(station,['EMBERDEEP','HANGAR 03'],0,4.46,.73,5.46,.91,{
+    background:'#202a2f',border:'#907451',color:'#ffe1ab',font:'700 72px monospace',subFont:'600 40px monospace'
+  });
+  baySign.name='Emberdeep hangar sign';
+  for(const z of [-15,-20.5,-27.3]){
+    const conduit=new THREE.Mesh(new THREE.CylinderGeometry(.23,.23,23.6,10),dark);
+    conduit.rotation.z=Math.PI/2;conduit.position.set(0,3.93,z);station.add(conduit);
+  }
   const leaves=[-1,1].map(side=>{
     const group=new THREE.Group();station.add(group);
     box(group,gate,0,0,0,5.35,7.45,0.32);
-    for(let y=-3.15;y<3.3;y+=0.47)box(group,dark,0,y,0.176,5.19,0.12,0.045);
+    for(let y=-3.15;y<3.3;y+=0.47){
+      box(group,dark,0,y,0.176,5.19,0.078,0.045);
+      box(group,rib,0,y+0.14,0.173,4.96,0.037,0.034);
+    }
+    for(const x of [-1.83,1.83])box(group,frame,x,0,.22,.26,7.09,.16);
+    for(const y of [-2.67,.27,2.86])box(group,zinc,side*1.83,y,.325,.23,.32,.083);
+    for(let i=0;i<5;i++){
+      const stripe=box(group,safety,-side*(.23+i*.51),-2.98,.21,.29,.72,.027);
+      stripe.rotation.z=-side*.55;
+    }
     box(group,amber,-side*2.49,0,0.2,0.09,5.9,0.03);
     return group;
   });
@@ -108,8 +138,23 @@ export function buildShipApproach(scene,box,metal){
   g.fillStyle=glow;g.fillRect(0,0,64,64);
   const beaconGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(halo),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
   beaconGlow.position.copy(beacon.position);beaconGlow.scale.setScalar(4.3);station.add(beaconGlow);
-  const localRock=new THREE.Mesh(new THREE.IcosahedronGeometry(1,4),new THREE.MeshStandardMaterial({color:0x645951,flatShading:true,roughness:1}));
-  localRock.position.set(0,-25,-44);localRock.scale.set(45,19,33);station.add(localRock);
+  const terrain=hangarTerrain();station.add(terrain);
+  // Combine static hardware by material, while the two gate leaves remain independently animated.
+  for(const parent of [station,...leaves]){
+    const batches=new Map();
+    for(const mesh of [...parent.children]){
+      if(mesh.geometry?.type!=='BoxGeometry')continue;
+      if(!batches.has(mesh.material))batches.set(mesh.material,[]);
+      batches.get(mesh.material).push(mesh);
+    }
+    for(const [material,meshes] of batches){
+      if(meshes.length<2)continue;
+      const batch=new THREE.InstancedMesh(meshes[0].geometry,material,meshes.length);
+      meshes.forEach((mesh,i)=>{mesh.updateMatrix();batch.setMatrixAt(i,mesh.matrix);mesh.removeFromParent()});
+      parent.add(batch);
+    }
+  }
+
   station.scale.set(1.75,1.2,1.15);
   space.traverse(o=>o.layers.set(1));
   let distance=initialRange;
@@ -117,8 +162,10 @@ export function buildShipApproach(scene,box,metal){
     const tracking=Math.min(1,elapsed/approachTiming.entry);
     distance=8*Math.pow(initialRange/8,1-Math.pow(tracking,1.55));
     station.position.set(distance*0.11*(1-tracking),2.06,-14-distance);
-    dwarf.position.set(station.position.x-dwarfRadius*0.25,-dwarfRadius*0.39,
-      station.position.z-Math.sqrt(1-0.25**2-0.39**2)*dwarfRadius-105);
+    const skim=1-THREE.MathUtils.smoothstep(distance,450,25000);
+    const lateral=THREE.MathUtils.lerp(.25,.018,skim),vertical=THREE.MathUtils.lerp(.39,.999,skim);
+    dwarf.position.set(station.position.x-dwarfRadius*lateral,-dwarfRadius*vertical-6,
+      station.position.z-Math.sqrt(1-lateral*lateral-vertical*vertical)*dwarfRadius-105);
     const opening=THREE.MathUtils.smoothstep(elapsed,approachTiming.accepted,approachTiming.entry);
     leaves[0].position.x=-2.67-5.2*opening;leaves[1].position.x=2.67+5.2*opening;
     const flash=time%1.45<0.19;
@@ -138,5 +185,9 @@ export function buildShipApproach(scene,box,metal){
     return scopeCamera;
   }
   update(0,0);
-  return {update,aimScope};
+  return {update,renderScope(renderer){
+    // The telescope resolves the local approach terrain at this magnification.
+    dwarf.visible=false;
+    try{renderer.render(scene,aimScope())}finally{dwarf.visible=true}
+  }};
 }

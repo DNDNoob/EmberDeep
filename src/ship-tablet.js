@@ -13,6 +13,10 @@ const articles=[
     'The observatory marked the milestone by releasing its archive of light curves. The first entry was recorded before the outer relay came online.',
     'Researchers are inviting schools across the system to compare the two stars against their own observations.'
   ]},
+  {section:'ADVERTISEMENT',sponsored:true,title:'Waypoint Fuel Co-op · Refuel before the long haul',body:[
+    'Running on fumes? Waypoint Fuel Co-op serves registered passenger and cargo ships at participating ports.',
+    'Ask your dock attendant about the next available fuel slot. Service depends on local supply.'
+  ]},
   {section:'OBERA / LOCAL',title:'Fermentation co-op recalls a batch of pear soda',body:[
     'Batch 47 should be kept cold and opened only at the return counter. The co-op says a faulty regulator left the bottles overpressurized.',
     'Replacement vouchers will be available at the next market.'
@@ -34,7 +38,7 @@ export function createShipTablet(parent,display,box,metal){
     box(group,casing,side*0.434,0.33,0.004,0.025,0.106,0.031);
   }
   const screen=display(group,0,0.014,0.033,0.799,0.947,720,880);
-  const rowStart=162,rowHeight=120;
+  const rowStart=162,rowHeight=101;
   let open=false,article=-1;
   function draw(){
     const {text,rect,wrap}=screen;
@@ -43,15 +47,17 @@ export function createShipTablet(parent,display,box,metal){
     text('SYSTEM NEWS FEED',32,91,23,'#9bc4c2',700);
     if(article<0){
       text('LATEST HEADLINES',30,147,23,'#ffbc83',700);
-      articles.forEach(({section,title},i)=>{
+      articles.forEach(({section,title,sponsored},i)=>{
         const y=rowStart+i*rowHeight;
-        rect(19,y,682,rowHeight-7,i===0?'#315158':i%2?'#263d46':'#203741');
-        text(section,34,y+26,19,'#aed0cd',700);
-        wrap(title,34,y+67,27,596,'#fcf1db',31);
-        text('›',659,y+64,36,'#ffcb96',700);
+        rect(19,y,682,rowHeight-7,sponsored?'#4d3927':i===0?'#315158':i%2?'#263d46':'#203741');
+        if(sponsored)rect(19,y,5,rowHeight-7,'#e8b16b');
+        text(section,34,y+22,19,sponsored?'#ffd391':'#aed0cd',700);
+        wrap(title,34,y+52,26,596,'#fcf1db',27);
+        text('›',659,y+60,36,'#ffcb96',700);
       });
     }else{
-      const {section,title,body}=articles[article];
+      const {section,title,body,sponsored}=articles[article];
+      if(sponsored)rect(0,113,720,6,'#e8b16b');
       text(section,30,156,24,'#ffbc83',700);
       const bottom=wrap(title,30,218,38,655,'#fff1d2',48);
       rect(30,bottom+29,657,2,'#66888c');
@@ -67,7 +73,7 @@ export function createShipTablet(parent,display,box,metal){
     const y=(1-uv.y)*880;
     if(y>=787&&y<=856)return {kind:article<0?'close':'back',label:article<0?'Close tablet':'Back to headlines'};
     const row=Math.floor((y-rowStart)/rowHeight);
-    if(article<0&&articles[row])return {kind:'article',index:row,label:'Read headline'};
+    if(article<0&&articles[row])return {kind:'article',index:row,label:articles[row].sponsored?'View advertisement':'Read headline'};
     return null;
   }
   function setOpen(value){

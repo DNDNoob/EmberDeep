@@ -132,7 +132,7 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     for(const target of targets)target.updateWorldMatrix(true,false);
     const hit=ray.intersectObjects(targets,false)[0];
     if(!hit||hit.distance>2.5)return null;
-    if(hit.object===jacket.bulge)return {action:'key',label:'Take the key from your pocket'};
+    if(hit.object===jacket.bulge)return {action:'key',label:approved?'Take the key from your pocket':'Inspect the pocket bulge'};
     if(hit.object===mirrorTarget)return {action:'mirror',label:'Look in mirror'};
     if(hit.object===basinTarget)return {wash:true,label:ship?'Use sink':'Wash face to restore defaults'};
     const y=(1-hit.uv.y)*screenHeight;
