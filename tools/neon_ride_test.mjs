@@ -40,8 +40,8 @@ await pg.evaluate(({seed, d}) => {
 }, door);
 await pg.waitForFunction(() => window.__game.state === 'room' && window.__game.ROOMS.kind === 'neonride', null, {timeout: 60000});
 const course = await pg.evaluate(() => { const S = window.__game.ROOMS.state(), C = S.course;
-  return {L: Math.round(C.L), n: C.targets.length, kinds: C.targets.reduce((a, t) => (a[t.kind] = (a[t.kind] || 0) + 1, a), {}), seed: S.seed}; });
-check(course.L > 150 && course.n > 30 && course.kinds.alien > 15 && course.kinds.saucer > 2 && course.kinds.astronaut > 1 && course.kinds.boss === 1,
+  return {L: Math.round(C.L), n: C.targets.length, comets: C.comets.length, alien: C.alien.s > C.stop, kinds: C.targets.reduce((a, t) => (a[t.kind] = (a[t.kind] || 0) + 1, a), {}), seed: S.seed}; });
+check(course.L > 150 && course.n > 30 && course.kinds.alien > 15 && course.kinds.saucer > 2 && course.kinds.astronaut > 1 && course.comets === 16 && course.alien,
   'a long course with plenty to shoot: ' + JSON.stringify(course));
 await shot('neon-01-start');
 
@@ -55,12 +55,14 @@ const ride = await pg.evaluate(() => new Promise(done => {
       k++;const t = k / 30;
       // pick a target
       let best = null, bd = 1e9;
+      for (const K of S.comets) if (K.g.visible && !K.gone && !K.landed && K.thrown) { const w = K.g.getWorldPosition(v.clone()), d = w.distanceTo(cam.position) - 200; if (d < bd) { bd = d; best = {P: {t: {kind: 'comet'}}, w}; } }   // comets first: shoot them out of the air
+      if (!best && S.bt > 3 && S.alien.hp > 0 && !S.alien.dead) { const w = S.alienParts[1].getWorldPosition(v.clone()); best = {P: {t: {kind: 'alienboss'}}, w}; out.sawAlien = 1; }
       for (const P of S.panels) { if (P.hit || P.up < 0.9) continue; const kind = P.t.kind;
         if (kind === 'astronaut' && shotAstro) continue;
         const w = P.front.getWorldPosition(v.clone()), d = w.distanceTo(cam.position) - (kind === 'astronaut' ? 100 : 0);   // the first astronaut it sees, it shoots (to check the penalty)
         if (d < bd && d < 18) { bd = d; best = {P, w}; } }
       let press = false;
-      if (best) {
+      if (best && best.w) {
         const dx = best.w.x - cam.position.x, dy = best.w.y - cam.position.y, dz = best.w.z - cam.position.z;
         const head = cam.rotation.y + S.yaw, want = Math.atan2(-dx, -dz);
         S.yaw = head - want; while (S.yaw > Math.PI) S.yaw -= 2 * Math.PI; while (S.yaw < -Math.PI) S.yaw += 2 * Math.PI;
@@ -74,16 +76,18 @@ const ride = await pg.evaluate(() => new Promise(done => {
       if (S.score > before && out.firstHit < 0) out.firstHit = t;
     }
     out.frames = k;
-    if (S.ended || k > 30 * 200) { out.moved = S.s - out.start; out.L = S.course.L; out.ended = S.ended; out.score = S.score; out.tier = S.tier; out.time = k / 30; out.hits = S.hits.length; done(out); return; }
+    if (S.ended || k > 30 * 200) { out.moved = S.s - out.start; out.L = S.course.L; out.ended = S.ended; out.score = S.score; out.tier = S.tier; out.time = k / 30; out.hits = S.hits.length; out.cometsShot = S.comets.filter(K => K.gone).length; out.comets = S.comets.length; out.alienDown = S.alien.dead; done(out); return; }
     requestAnimationFrame(step);
   };
   step();
 }));
 check(ride.ended && Math.abs(ride.moved - ride.L) < 1.5, 'the cart rolls the whole course by itself and stops at the prize counter (' + ride.time.toFixed(0) + ' s)');
-check(ride.time > 50 && ride.time < 110, 'the ride lasts about a minute and a quarter');
+check(ride.time > 60 && ride.time < 130, 'the ride lasts about a minute and a half (' + ride.time.toFixed(0) + ' s)');
+check(ride.cometsShot >= 8 && ride.sawAlien, 'at the end the alien rises and hurls comets, and they can be shot out of the air (' + ride.cometsShot + ' of ' + ride.comets + ')');
+check(ride.alienDown, 'and the alien itself can be shot down');
 check(ride.firstHit > 0, 'a shot at a cutout scores (first hit after ' + ride.firstHit.toFixed(1) + ' s)');
 check(ride.astroDelta < 0, 'shooting an astronaut costs points (' + ride.astroDelta + ')');
-check(ride.score >= 600 && ride.tier >= 4, 'a sharp shot gets one of the top prizes (' + ride.score + ' points, prize ' + ride.tier + ', ' + ride.hits + ' boards down)');
+check(ride.score >= 700 && ride.tier >= 4, 'a sharp shot gets one of the top prizes (' + ride.score + ' points, prize ' + ride.tier + ', ' + ride.hits + ' boards down)');
 await shot('neon-03-prize');
 
 // step out at the counter: the prize is paid
@@ -108,6 +112,13 @@ if (A.shots) {
       S.yaw = cam.rotation.y + S.yaw - Math.atan2(-dx, -dz); S.pitch = Math.atan2(w.y - cam.position.y, Math.hypot(dx, dz)); R.update(1 / 60, {press: i % 2 === 0}); }
     for (let i = 0; i < 8; i++) R.update(1 / 60, {}); });
   await shot('neon-02b-hit');
+  // the finale: the cart stopped in the big hall, the alien up out of its pit with comets on the way
+  await pg.evaluate(() => { const R = window.__game.ROOMS, S = R.state(), cam = R.cam;
+    S.s = S.course.stop; S.v = 0; S.bt = 0; S.t = Math.max(S.t, 10);
+    for (let i = 0; i < 30 * 5.4; i++) R.update(1 / 30, {});
+    const w = S.alienParts[1].getWorldPosition(cam.position.clone()), dx = w.x - cam.position.x, dz = w.z - cam.position.z;
+    S.yaw = cam.rotation.y + S.yaw - Math.atan2(-dx, -dz); S.pitch = Math.atan2(w.y - 1.5 - cam.position.y, Math.hypot(dx, dz)); R.update(0.001, {}); });
+  await shot('neon-04-alien');
   await pg.evaluate(() => window.__game.roomLeave());
 }
 const watch = await pg.evaluate(() => { const g = window.__game, R = g.ROOMS;

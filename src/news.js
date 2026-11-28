@@ -7,6 +7,14 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-28',title:'Round and round',
+    body:'A new kind of floor has started turning up below: a round maze, ring inside ring, with the way down at its very heart, built from dark stone and old bronze dials. Do not get too comfortable with your route. The walls have a habit of moving.'},
+  {date:'2026-11-28',title:'The Neon Run, rebuilt',
+    body:'That humming door now opens onto a proper ride building, darker than ever, and every cart has its own mounted laser gun. Something much bigger than a cutout is waiting near the end of the line, and it throws things. The prizes have been restocked to match.'},
+  {date:'2026-11-28',title:'The bosses, rebuilt',
+    body:'Every boss below the lobby has a new arena and a whole new way to be beaten, and most of them go better with a friend. No more dragging them into corners: watch, listen, and work out what each one wants. The Boogie Man is still waiting on the dance floor.'},
+  {date:'2026-11-28',title:'Hosts can come back',
+    body:'If the host of a shared game reloads the page or drops out, the run no longer ends for everyone: another player takes over hosting, and the old host can rejoin the same run from the same link. Slugs are also more trouble than before when you squash them.'},
   {date:'2026-11-28',title:'More ways through the castle',
     body:'Spiral stairs and ladders link the Abandoned Castle to a whole upper maze of bridges, side rooms, and enclosed tunnels. Warm gray stone and soft lantern light run through both floors.'},
   {date:'2026-11-28',title:'Through the door together',

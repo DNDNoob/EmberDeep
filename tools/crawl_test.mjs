@@ -120,7 +120,7 @@ const sl = await pg.evaluate(() => {
 });
 check(sl.on && sl.blind > 0.8, 'a slug crawls up onto your face and you cannot see (' + sl.hud + ')');
 check(sl.peeled && sl.left === 0 && sl.back, 'pressing the button peels it off, and it lands dazed in front of you');
-check(sl.live1 === sl.live0 + 1, 'kill one and two more crawl out (' + sl.live0 + ' -> ' + sl.live1 + ')');
+check(sl.live1 === sl.live0 + 2, 'kill one and three more crawl out (' + sl.live0 + ' -> ' + sl.live1 + ')');
 const many = await pg.evaluate(() => {
   const g = window.__game, F = g.F;
   for (let k = 0; k < 40; k++) { const s = F.shades.find(q => q.type === 8 && !q.pool && !q.ride && q.x > 0); if (!s) break; g.wApply({i: F.shades.indexOf(s), d: 999}, 'me'); }
