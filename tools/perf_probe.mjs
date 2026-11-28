@@ -56,7 +56,7 @@ await pg.addInitScript(INIT);
 const cdp=await ctx.newCDPSession(pg);await cdp.send('Profiler.enable');await cdp.send('Profiler.setSamplingInterval',{interval:250});
 await cdp.send('Profiler.start');
 const t0=Date.now();
-await pg.goto(srv.url+'index.html');
+await pg.goto(srv.url+'index.html?intro=0');
 await pg.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:300000});
 const bootMs=Date.now()-t0;
 await pg.evaluate(()=>{window.__pp.set('lobby');window.__game.hub.place(0,-6)});

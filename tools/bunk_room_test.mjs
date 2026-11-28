@@ -23,7 +23,7 @@ try{
       for(let i=0;i<n;i++)nextFrame(window.testClock=(window.testClock??performance.now())+32);
     };
   },process.env.LIFT_QUALITY||'medium');
-  await page.goto(server.url+'index.html');
+  await page.goto(server.url+'index.html?intro=0');
   await page.waitForFunction(()=>window.__game?.hub,null,{timeout:90000});
   const spawn=await page.evaluate(()=>{
     const g=__game,p=g.menuPosition;

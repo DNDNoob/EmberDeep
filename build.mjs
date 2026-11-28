@@ -13,8 +13,11 @@ const glitchClips=Object.fromEntries(Object.keys(GLITCH_ARCHIVE).map(id=>{
   if(!clip.length)throw new Error(`Glitch Archive clip is empty: ${path}`);
   return [id,`data:video/webm;base64,${clip.toString('base64')}`];
 }));
+const shipVoice=Object.fromEntries(readdirSync('src/art/ship-voice').filter(file=>file.endsWith('.mp3')).map(file=>[
+  file.slice(0,-4),readFileSync('src/art/ship-voice/'+file).toString('base64')
+]));
 const r=await build({entryPoints:['src/game.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none',
-  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips)},
+  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice)},
   alias:{'three/addons':'./node_modules/three/examples/jsm'}});
 const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const shell=readFileSync('src/shell.html','utf8');

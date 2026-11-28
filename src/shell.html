@@ -221,7 +221,18 @@
   #hubCross{position:absolute;left:50%;top:50%;width:5px;height:5px;border:1px solid #ffe4bd;border-radius:50%;opacity:.6;transform:translate(-50%,-50%)}
   #hubCross.ready{width:8px;height:8px;border-color:#ffca7d;opacity:.95}
   body.hub-panel #menuHub,body.hub-room #toast{visibility:hidden}
-  body.hub-room #vig,body.hub-room #fps,body.hub-room #tMap,body.hub-room #tPause{display:none!important}
+  #shipIntroHud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ecf2ed}
+  #shipGoal{position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,48px);padding:10px 15px 10px 13px;border-left:2px solid #8dd5cc;background:linear-gradient(90deg,#101d24ed,#101d2480);font:500 clamp(13px,1.8vw,17px) 'Segoe UI',sans-serif;text-shadow:0 1px 4px #000}
+  #shipInteraction,#shipCaption{position:absolute;left:50%;transform:translateX(-50%);max-width:84vw;width:max-content;text-align:center;text-shadow:0 1px 4px #000}
+  #shipInteraction:not(:empty){top:56%;padding:6px 11px;background:#081219d9;border:1px solid #5d7f84;font:600 14px 'Segoe UI',sans-serif;color:#fff0cf}
+  #shipCaption:not(:empty){bottom:10%;padding:9px 14px;background:#0b151dea;font:500 clamp(14px,2vw,18px) 'Segoe UI',sans-serif;border-bottom:1px solid #77999c}
+  #shipNameForm{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);box-sizing:border-box;z-index:22;padding:22px;color:#e2eee9;background:#13272e;border:1px solid #83a7aa;box-shadow:0 9px 48px #000a;font:500 16px 'Segoe UI',sans-serif}
+  #shipNameForm label{display:block;margin-bottom:10px}
+  #shipNameForm input{width:100%;box-sizing:border-box;margin-bottom:18px;padding:9px;background:#08161d;border:1px solid #6e9292;color:#fff;font:inherit}
+  #shipNameForm div{display:flex;gap:8px;justify-content:flex-end}
+  #shipNameForm button{padding:7px 12px;font:inherit;color:#e2f1ee;background:#27474e;border:1px solid #6e9292;cursor:pointer}
+  body.hub-room #vig,body.hub-room #fps,body.hub-room #tMap,body.hub-room #tPause,
+  body.hub-room #tDance,body.hub-room #tInv{display:none!important}
   body.hub-room #touch{z-index:4}
   body.touch.hub-room #tJump,body.touch.hub-room #tFlash{width:58px;height:58px;bottom:18px}
   body.touch.hub-room #tFlash{right:91px}
@@ -340,6 +351,14 @@
 </div>
 
 <div id="menuHub" aria-label="Door Simulator entrance hall"><div id="hubCross" aria-hidden="true"></div></div>
+<div id="shipIntroHud" hidden>
+  <div id="shipGoal"></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
+</div>
+<form id="shipNameForm" hidden aria-label="Edit jacket nametag">
+  <label for="shipName">Jacket nametag</label>
+  <input id="shipName" type="text" maxlength="16" required autocomplete="off">
+  <div><button id="shipNameCancel" type="button">Cancel</button><button type="submit">Approve</button></div>
+</form>
 <button id="archiveBack" hidden>Return to archive</button>
 <div id="title" class="hidden">
   <section id="stationCard" aria-labelledby="stationTitle">

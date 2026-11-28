@@ -1,0 +1,82 @@
+import * as THREE from 'three';
+
+const articles=[
+  {section:'OBERA / POLICY',title:'Obera Council votes to guarantee universal afterlife insurance',body:[
+    'The council voted to guarantee baseline afterlife coverage for every resident, regardless of their employer or income.',
+    'Implementation now moves to the registrar. Coverage will carry across colonies and habitats, including Obera citizens posted off-world.'
+  ]},
+  {section:'YURON / TRANSPORT',title:'Yuron ferry adds a late shift for dock crews',body:[
+    'Port dispatch has added a third departure after the night shift. The trial starts next rotation and tickets are valid on either ferry.',
+    'A courier missed the press briefing after trying to board the new service a day early.'
+  ]},
+  {section:'SOLLEL / SCIENCE',title:'Sollel observatory logs its thousandth binary eclipse',body:[
+    'The observatory marked the milestone by releasing its archive of light curves. The first entry was recorded before the outer relay came online.',
+    'Researchers are inviting schools across the system to compare the two stars against their own observations.'
+  ]},
+  {section:'OBERA / LOCAL',title:'Fermentation co-op recalls a batch of pear soda',body:[
+    'Batch 47 should be kept cold and opened only at the return counter. The co-op says a faulty regulator left the bottles overpressurized.',
+    'Replacement vouchers will be available at the next market.'
+  ]},
+  {section:'SYSTEM / FREIGHT',title:'Outer-route couriers test new relay beacons',body:[
+    'The beacons store short messages when a direct transmission is blocked, then forward them when a relay passes into view.',
+    'The trial is open to registered cargo ships on the outer routes.'
+  ]}
+];
+
+export function createShipTablet(parent,display,box,metal){
+  const group=new THREE.Group();group.name='News tablet';parent.add(group);
+  const casing=metal(0x202c34),bumper=metal(0x607479);
+  box(group,casing,0,0,0,0.87,1.07,0.049);
+  box(group,bumper,0,-0.523,0.002,0.83,0.077,0.051);
+  box(group,bumper,0,0.523,0.002,0.83,0.077,0.051);
+  for(const side of [-1,1]){
+    box(group,bumper,side*0.423,0,0.002,0.038,1.01,0.052);
+    box(group,casing,side*0.434,0.33,0.004,0.025,0.106,0.031);
+  }
+  const screen=display(group,0,0.014,0.033,0.799,0.947,720,880);
+  const rowStart=162,rowHeight=120;
+  let open=false,article=-1;
+  function draw(){
+    const {text,rect,wrap}=screen;
+    rect(0,0,720,880,'#122127');rect(0,0,720,113,'#253e46');
+    text('THE OBERA REGISTER',30,57,39,'#f0e7d6',700);
+    text('SYSTEM NEWS FEED',32,91,23,'#9bc4c2',700);
+    if(article<0){
+      text('LATEST HEADLINES',30,147,23,'#ffbc83',700);
+      articles.forEach(({section,title},i)=>{
+        const y=rowStart+i*rowHeight;
+        rect(19,y,682,rowHeight-7,i===0?'#315158':i%2?'#263d46':'#203741');
+        text(section,34,y+26,19,'#aed0cd',700);
+        wrap(title,34,y+67,27,596,'#fcf1db',31);
+        text('›',659,y+64,36,'#ffcb96',700);
+      });
+    }else{
+      const {section,title,body}=articles[article];
+      text(section,30,156,24,'#ffbc83',700);
+      const bottom=wrap(title,30,218,38,655,'#fff1d2',48);
+      rect(30,bottom+29,657,2,'#66888c');
+      let y=bottom+79;
+      for(const paragraph of body)y=wrap(paragraph,30,y,26,654,'#ccdfdc',36)+59;
+    }
+    rect(19,787,682,69,'#3b575b');
+    text(article<0?'CLOSE TABLET':'‹ BACK TO HEADLINES',34,829,24,'#f4e6cf',700);
+    screen.changed();
+  }
+  function action(uv){
+    if(!open)return {kind:'tablet',label:'Open news tablet'};
+    const y=(1-uv.y)*880;
+    if(y>=787&&y<=856)return {kind:article<0?'close':'back',label:article<0?'Close tablet':'Back to headlines'};
+    const row=Math.floor((y-rowStart)/rowHeight);
+    if(article<0&&articles[row])return {kind:'article',index:row,label:'Read headline'};
+    return null;
+  }
+  function setOpen(value){
+    open=value;article=-1;
+    if(open){group.position.set(2.43,1.54,1.57);group.rotation.set(-0.13,-Math.PI/2,0,'YXZ')}
+    else{group.position.set(2.18,1.009,1.58);group.rotation.set(-Math.PI/2,0,Math.PI/2)}
+    draw();
+  }
+  function select(index){article=index;draw()}
+  setOpen(false);
+  return {mesh:screen.mesh,action,setOpen,select};
+}

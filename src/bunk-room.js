@@ -10,7 +10,7 @@ export function isBunkPosition(x,z){
   return x<BUNK_DOOR.x&&x>=BUNK_DOOR.x-DEPTH&&Math.abs(z-BUNK_DOOR.z)<WIDTH/2;
 }
 
-export function createBunkRoom(sfx,appearance){
+export function createBunkRoom(sfx,appearance,{ship=false}={}){
   const group=new THREE.Group();group.name='Bunk room';
   group.position.set(BUNK_DOOR.x,0,BUNK_DOOR.z);group.rotation.y=-Math.PI/2;
   const cube=new THREE.BoxGeometry();
@@ -33,9 +33,17 @@ export function createBunkRoom(sfx,appearance){
   box(group,ceiling,0,HEIGHT+0.07,DEPTH/2,WIDTH+0.22,0.14,DEPTH+0.24);
   box(group,panel,0,HEIGHT/2,DEPTH,WIDTH+0.15,HEIGHT,0.16);
   for(const side of [-1,1]){
-    box(group,panel,side*half,HEIGHT/2,DEPTH/2,0.16,HEIGHT,DEPTH+0.3);
+    if(ship&&side===-1){
+      box(group,panel,-half,0.54,DEPTH/2,0.16,1.08,DEPTH+0.3);
+      box(group,panel,-half,2.68,DEPTH/2,0.16,0.34,DEPTH+0.3);
+      box(group,panel,-half,1.79,0.87,0.16,1.42,1.85);
+      box(group,panel,-half,1.79,5.52,0.16,1.42,1.9);
+    }else box(group,panel,side*half,HEIGHT/2,DEPTH/2,0.16,HEIGHT,DEPTH+0.3);
     box(group,trim,side*(half-0.1),0.13,DEPTH/2,0.08,0.25,DEPTH);
-    for(const z of [1.28,3.15,5.13])box(group,trim,side*(half-0.09),1.45,z,0.09,2.75,0.065);
+    for(const z of [1.28,3.15,5.13]){
+      if(ship&&side===-1&&z===3.15)continue;
+      box(group,trim,side*(half-0.09),1.45,z,0.09,2.75,0.065);
+    }
     box(group,panel,side*(half+doorHalf)/2,HEIGHT/2,0,half-doorHalf,HEIGHT,0.58);
     box(group,trim,side*doorHalf,BUNK_DOOR.height/2,0,0.13,BUNK_DOOR.height+0.16,0.69);
   }
@@ -46,7 +54,8 @@ export function createBunkRoom(sfx,appearance){
   box(door,lockers,0,1.3,0.085,doorHalf*2-0.18,2.19,0.028);
   for(const y of [0.62,1.88])box(door,trim,0,y,0.107,doorHalf*2-0.17,0.046,0.026);
   box(door,wood,-0.74,1.13,0.16,0.13,0.31,0.11);
-  const status=worldSign(group,['ENTRANCE HALL','PREPARING LOBBY'],1.89,1.78,0.31,1.35,0.43,{
+  const doorTitle=ship?'CREW QUARTERS':'ENTRANCE HALL';
+  const status=worldSign(group,[doorTitle,ship?'LOCKED':'PREPARING LOBBY'],1.89,1.78,0.31,1.35,0.43,{
     background:'#192628',border:'#8a7855',color:'#f0d8a9',font:'600 46px monospace',subFont:'600 33px monospace'
   });
   box(group,signal,1.31,2.17,0.32,0.15,0.035,0.04);
@@ -79,7 +88,7 @@ export function createBunkRoom(sfx,appearance){
     box(group,lens,0,2.705,z,1.52,0.045,0.2);
     const lamp=new THREE.PointLight(0xffd2a0,13,7,1.6);lamp.position.set(0,2.53,z);group.add(lamp);
   }
-  const vanity=createBunkVanity(group,box,{trim,wood,lockers,lens},DEPTH,appearance,sfx);
+  const vanity=createBunkVanity(group,box,{trim,wood,lockers,lens},DEPTH,appearance,sfx,{ship});
   for(const [parent,batches] of pieces)for(const [material,geometries] of batches){
     parent.add(new THREE.Mesh(mergeGeometries(geometries),material));
   }
@@ -112,8 +121,10 @@ export function createBunkRoom(sfx,appearance){
   return {group,update,collide,place(x,z){inside=isBunkPosition(x,z)},
     aim(ray,{x,z}){return inside?vanity.aim(ray,z-BUNK_DOOR.z,BUNK_DOOR.x-x):null},
     use:vanity.use,highlight:vanity.setHighlight,
-    setStatus(label,progress){status.setLabel(['ENTRANCE HALL',label],true,progress)},
-    unlock(){ready=true;signal.color.setHex(0x8ce8a6);status.setLabel(['ENTRANCE HALL','UNLOCKED'])},
+    setStatus(label,progress){status.setLabel([doorTitle,label],true,progress)},
+    vanity,
+    slide(progress){door.position.x=THREE.MathUtils.smoothstep(progress,0,1)*(2*doorHalf+0.17)},
+    unlock(){ready=true;signal.color.setHex(0x8ce8a6);status.setLabel([doorTitle,'UNLOCKED'])},
     get opening(){return opening>0},
     get open(){return opening===1}
   };

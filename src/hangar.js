@@ -2,12 +2,23 @@
 // Everything is generated in code at load time (canvas textures drawn from math, merged primitives, a lofted hull).
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {buildHangarControl} from './hangar-control.js';
 
 export const WALL_Z=15.03;                 // centre of the lobby stone wall (0.18 thick)
 export const WINDOWS=[{x0:-6.4,x1:-0.7,y0:1.15,y1:4.25},{x0:0.7,x1:6.4,y0:1.15,y1:4.25}];
 export const DOOR={x:-15.35,w:2.6,h:3.3};
-const HALF=21,ZMIN=15.12,ZMAX=42,TOP=14;   // hangar volume (world coordinates)
-const SHIP={x:10.4,y:2.9,z:33,yaw:0.8,scale:0.95};
+export const HANGAR_BACK=59;
+const HALF=21,ZMIN=15.12,ZMAX=HANGAR_BACK,TOP=14;
+export const SHIP_DOCK={x:3.8,y:3.7,z:36};
+const SHIP={...SHIP_DOCK,y:5.52,yaw:Math.PI/2};
+export const SHIP_AIRLOCK={z:8.3,x:0};
+const rampTop=-SHIP_AIRLOCK.z,rampBottom=-19.1,rampX=0,rampWidth=4.16;
+export const hangarRamp={
+  x:rampX,width:rampWidth,top:rampTop,bottom:rampBottom,yaw:Math.PI,
+  height:z=>THREE.MathUtils.clamp((z-rampBottom)/(rampTop-rampBottom),0,1)*SHIP_DOCK.y,
+  toWorld(x,y,z){return new THREE.Vector3(SHIP_DOCK.x+x,y,SHIP_DOCK.z-z)},
+  toLocal(x,z,out){return out.set(x-SHIP_DOCK.x,0,SHIP_DOCK.z-z)}
+};
 
 // Rectangles [x0,x1,y0,y1] that make up the back wall around the window and door openings.
 export function wallRects(bottom,top,half){
@@ -64,7 +75,7 @@ function plateTexture(){
   },{repeat:true,aniso:8});
 }
 function floorTexture(){
-  const w=1536,h=928,px=w/(2*HALF),sx=x=>(x+HALF)*px,sz=z=>(z-ZMIN)*px;
+  const w=1536,h=Math.round(w*(ZMAX-ZMIN)/(2*HALF)),px=w/(2*HALF),sx=x=>(x+HALF)*px,sz=z=>(z-ZMIN)*px;
   return canvasTex(w,h,(g)=>{
     const r=rngOf(21);
     g.fillStyle='#4f545b';g.fillRect(0,0,w,h);
@@ -84,8 +95,8 @@ function floorTexture(){
     hazard(0,0,w,px*0.55);hazard(0,h-px*0.55,w,h);
     hazard(0,0,px*0.55,h);hazard(w-px*0.55,0,w,h);
     const cx=sx(SHIP.x),cy=sz(SHIP.z); // landing pad
-    g.strokeStyle='#e0b53a';g.lineWidth=px*0.34;g.beginPath();g.arc(cx,cy,px*9.4,0,7);g.stroke();
-    g.strokeStyle='#e9ecef';g.lineWidth=px*0.13;g.beginPath();g.arc(cx,cy,px*8.4,0,7);g.stroke();
+    g.strokeStyle='#e0b53a';g.lineWidth=px*0.34;g.beginPath();g.ellipse(cx,cy,px*10.15,px*14.3,0,0,Math.PI*2);g.stroke();
+    g.strokeStyle='#e9ecef';g.lineWidth=px*0.13;g.beginPath();g.ellipse(cx,cy,px*9.4,px*13.3,0,0,Math.PI*2);g.stroke();
     g.setLineDash([px*0.9,px*0.6]);g.beginPath();g.arc(cx,cy,px*6.6,0,7);g.stroke();g.setLineDash([]);
     g.lineWidth=px*0.12;g.beginPath();g.moveTo(cx-px*9,cy);g.lineTo(cx+px*9,cy);g.moveTo(cx,cy-px*9);g.lineTo(cx,cy+px*9);g.stroke();
     g.fillStyle='rgba(235,238,240,.82)';g.font=`bold ${px*2.6}px sans-serif`;g.textAlign='center';g.textBaseline='middle';
@@ -187,21 +198,19 @@ function glassMaterial({color,opacity,rim=0.5,streak=0.1,tint=new THREE.Color(0x
 
 // ---------- the ship ----------
 function hullGeometry(){
-  const N=64,M=36,pos=[],uv=[],idx=[];
-  const prof=s=>{
-    const q=Math.min(s/0.34,1);
-    let g=Math.pow(Math.sin(q*Math.PI/2),0.78);
-    if(s>0.7){const t=(s-0.7)/0.3;g*=1-0.38*t*t*(3-2*t)}
-    return g;
-  };
+  const N=100,M=64,pos=[],uv=[],idx=[];
+  const profiles=[[15.7,2.65,1.2],[14.6,4.85,0.95],[12.4,5.25,1.04],[8.1,5.72,1.02],
+    [6.6,6.12,1.04],[4.95,5.62,1.02],[3.8,5.52,1],[2.2,8.35,1.04],[-6.64,8.35,1.03],[-8.3,5.3,0.99]];
+  let segment=0;
   for(let i=0;i<=N;i++){
-    const s=i/N,g=prof(s),x=7.8-15*s;
-    const W=1.62*g*(1+0.1*Math.sin(Math.min(s,.8)*Math.PI/.8)),H=0.98*g,Hb=0.74*g;
+    const s=i/N,x=15.7-24*s;
+    while(segment<profiles.length-2&&x<profiles[segment+1][0])segment++;
+    const [a,w,h]=profiles[segment],[b,w1,h1]=profiles[segment+1],k=(x-a)/(b-a);
+    const W=THREE.MathUtils.lerp(w,w1,k),H=2.13*THREE.MathUtils.lerp(h,h1,k),Hb=2.3;
     for(let j=0;j<=M;j++){
-      const a=j/M*Math.PI*2,c=Math.cos(a),sn=Math.sin(a),n=2.7;
+      const a=j/M*Math.PI*2,c=Math.cos(a),sn=Math.sin(a),n=4.4;
       const px=Math.sign(c)*Math.pow(Math.abs(c),2/n),py=Math.sign(sn)*Math.pow(Math.abs(sn),2/n);
-      let y=py*(py>0?H:Hb);
-      if(py>0&&Math.abs(px)<0.18)y+=0.07*g; // dorsal ridge
+      const y=py*(py>0?H:Hb);
       pos.push(x,y,px*W);uv.push(s,j/M);
     }
   }
@@ -212,9 +221,6 @@ function hullGeometry(){
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
   g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   g.setIndex(idx);g.computeVertexNormals();
-  // the loft winds outward-facing on the other side; flip so normals point out
-  const n=g.attributes.normal;for(let i=0;i<n.count;i++)n.setXYZ(i,-n.getX(i),-n.getY(i),-n.getZ(i));
-  g.setIndex(idx.map((v,k,a)=>k%3===1?a[k+1]:k%3===2?a[k-1]:v));
   return g;
 }
 function wingGeometry(side,thick=0.15){
@@ -237,6 +243,7 @@ function nozzleGeometry(){
 
 function buildShip(glowMap){
   const ship=new THREE.Group(),bag=makeBag();
+  ship.name='Passenger ship exterior';
   const mats={
     hull:new THREE.MeshStandardMaterial({map:Object.assign(hullTexture(),{flipY:false}),roughness:0.42,metalness:0.3}),
     plate:new THREE.MeshStandardMaterial({map:null,color:0xc4c9cf,roughness:0.5,metalness:0.3}),
@@ -248,54 +255,56 @@ function buildShip(glowMap){
   const pl=plateTexture();pl.repeat.set(0.5,0.5);mats.plate.map=pl;
   const hull=new THREE.Mesh(hullGeometry(),mats.hull);ship.add(hull);
 
-  // canopy: tinted glass bubble with dark ribs
-  const glass=glassMaterial({color:0x13262e,opacity:0.62,rim:0.55,streak:0.4,tint:new THREE.Color(0x8fe3f0)});
-  const canopy=new THREE.Mesh(new THREE.SphereGeometry(1,28,16),glass);
-  canopy.scale.set(2.2,0.46,0.86);canopy.position.set(4.3,0.7,0);canopy.renderOrder=3;ship.add(canopy);
-  for(const dx of [-1.5,-0.7,0.1,0.9,1.6]){
-    const k=Math.sqrt(1-(dx/2.2)**2);
-    bag.put('dark',new THREE.TorusGeometry(1,0.028,5,18,Math.PI),4.3+dx,0.7,0,0,Math.PI/2,0,new THREE.Vector3(0.86*k+0.01,0.46*k+0.01,1));
+  // The glazed bridge spans the full flight deck. Its ledge and mullions follow the interior windows.
+  const glass=new THREE.MeshStandardMaterial({color:0x18313d,roughness:0.17,metalness:0.48,emissive:0x0e2631,emissiveIntensity:0.8});
+  for(let i=0;i<4;i++){
+    const side=i<2?-1:1,outer=i===0||i===3,z=side*(outer?3.14:1.07);
+    const pane=new THREE.Mesh(new THREE.BoxGeometry(0.14,1.06,1.89),glass);
+    pane.position.set(outer?14.75:15.34,0.76,z);pane.rotation.y=side*(outer?0.34:0.2);ship.add(pane);
   }
-  bag.box('dark',4.3,0.7+0.46,0,4.2,0.04,0.05,4);
-
-  // wings, fins, engines
-  for(const side of [1,-1]){
-    const wg=wingGeometry(side);
-    bag.put('plate',wg,0,-0.27,0);
-    bag.cyl('dark',-3.9,-0.12,side*5.7,0.13,0.09,2.2,0,0,Math.PI/2,10);                 // wingtip pod
-    bag.box('accent',-1.0,-0.17,side*3.4,0.9,0.02,0.5,4);               // wing stripe
-    bag.put('plate',finGeometry(),0,0.3,side*1.25,side*0.34,0,0);
-    bag.put('dark',nozzleGeometry(),-4.9,-0.05,side*1.1);
-    bag.cyl('steel',-4.4,-0.05,side*1.1,0.74,0.74,0.25,0,0,Math.PI/2,18);
-    bag.box('dark',2.6,-0.25,side*1.5,0.9,0.22,0.1,4,0.0);             // side intake
-    bag.box('teal',-2.2,0.88,side*0.6,2.2,0.04,0.34,4);                // dorsal accent
+  bag.box('steel',15.06,1.32,0,0.8,0.16,8.15,2);
+  bag.box('dark',15.33,0.1,0,0.41,0.21,7.25,2);
+  for(const z of [-4.21,-2.1,0,2.1,4.21])bag.box('dark',15.34-0.16*Math.abs(z),0.75,z,0.23,1.18,0.135,2,0,0,0.18);
+  bag.box('plate',15.68,-0.93,0,0.18,1.45,4.94,2);
+  bag.box('teal',15.79,-0.42,0,0.055,0.14,4.35,2);
+  const stern=-SHIP_AIRLOCK.z;
+  for(const z of [-3.72,3.72]){
+    bag.box('plate',stern,-0.07,z,0.25,3.77,3.02,2);
+    bag.box('dark',stern-0.16,-0.37,z*0.575,0.45,3.18,0.3,2);
+    bag.box('teal',stern-0.40,0.3,z*0.57,0.056,1.38,0.08,2);
   }
-  bag.put('dark',nozzleGeometry(),-5.7,0.55,0,0,0,0,new THREE.Vector3(1,0.55,0.55)); // small central nozzle
-  bag.cyl('dark',-7.18,0,0,0.98,0.98,0.1,0,0,Math.PI/2,20);
-  bag.cyl('steel',8.7,-0.05,0,0.03,0.07,1.8,0,0,Math.PI/2,6);          // nose probe
-  bag.cyl('steel',7.7,0.0,0,0.08,0.08,0.2,0,0,Math.PI/2,6);
-  bag.box('dark',0.2,1.0,0,0.5,0.14,0.8,4);                            // sensor housing
-  bag.cyl('steel',-1.6,1.12,0.3,0.02,0.02,1.0,0.0,0,0.3,5);            // antenna
-  bag.cyl('steel',-0.4,-0.78,0,0.28,0.28,0.12,0,0,0,14);               // belly hatch
-  bag.box('dark',1.0,-0.74,0,3.6,0.05,1.2,4);                          // keel panel
+  for(const y of [-1.93,1.31])bag.box('dark',stern,y,0,0.32,0.26,4.56,2);
+  bag.box('accent',stern-0.19,1.25,0,0.056,0.07,4.12,2);
+  bag.box('dark',stern+0.86,-0.35,0,0.18,2.93,3.96,2);
+  bag.box('teal',stern+0.75,0.91,0,0.08,0.08,3.8,2);
+  for(const side of [-1,1]){
+    const window=new THREE.Mesh(new THREE.BoxGeometry(2.68,0.73,0.11),glass);
+    window.position.set(-3.18,0.62,side*8.13);ship.add(window);
+    bag.box('teal',-1.72,-0.88,side*5.45,3.2,0.15,0.14,2,0,0,side*.04);
+    // Swept wings and nacelles sit behind the passenger deck and stay clear of the ramp.
+    bag.put('plate',wingGeometry(side),-3.1,-1.11,side*3.75,0,0,0,new THREE.Vector3(0.85,1.7,0.94));
+    bag.put('plate',finGeometry(),-3.2,0.72,side*3.37,side*0.32,0,0);
+    bag.cyl('plate',-6.39,-0.49,side*5.62,1.12,1.18,7.2,0,0,Math.PI/2,18);
+    bag.cyl('accent',-4.7,-0.49,side*5.62,1.15,1.15,0.48,0,0,Math.PI/2,18);
+    bag.put('dark',nozzleGeometry(),-8.4,-0.49,side*5.62,0,0,0,new THREE.Vector3(0.82,1.14,1.14));
+    bag.cyl('steel',-7.83,-0.49,side*5.62,1.1,1.1,0.24,0,0,Math.PI/2,18);
+  }
+  bag.box('dark',3.1,2.12,0,2.85,0.39,2.14,2);
+  bag.cyl('steel',1.74,2.63,0.41,0.055,0.08,1.43,0,0,0.37,8);
 
-  // landing gear down to the floor (ship origin is 2.5 m above it)
   const V=(x,y,z)=>new THREE.Vector3(x,y,z);
-  bag.rod('steel',V(4.9,-0.55,0),V(4.9,-2.35,0),0.07);
-  bag.cyl('dark',4.9,-1.0,0,0.12,0.12,0.8,0,0,0,10);
-  bag.cyl('dark',4.9,-2.44,0,0.34,0.38,0.12,0,0,0,14);
-  for(const side of [1,-1]){
-    bag.rod('steel',V(-2.6,-0.5,side*1.0),V(-2.6,-2.35,side*2.4),0.09);
-    bag.rod('dark',V(-2.6,-0.9,side*1.2),V(-2.6,-1.7,side*1.95),0.13);
-    bag.rod('steel',V(-1.3,-0.5,side*1.0),V(-2.6,-1.9,side*2.2),0.04);
-    bag.cyl('dark',-2.6,-2.44,side*2.4,0.42,0.46,0.12,0,0,0,14);
+  for(const [x,z] of [[11.4,0],[-4.1,-4.15],[-4.1,4.15]]){
+    bag.rod('steel',V(x,-1.43,z*0.66),V(x-.37,-5.18,z),0.16);
+    bag.rod('dark',V(x+.91,-1.79,z*.73),V(x-.32,-4.07,z*.94),0.105);
+    bag.cyl('dark',x-.32,-5.39,z,0.57,0.68,0.24,0,0,0,16);
+    bag.box('steel',x-.37,-5.03,z,0.52,0.18,0.4,2);
   }
   bag.flush(ship,mats);
 
   // engine glow: faint discs plus soft additive sprites
   const glowMat=new THREE.MeshBasicMaterial({color:0x6fbaff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
   const sprites=[];
-  for(const [z,y,r,x] of [[1.1,-0.05,0.62,-7.0],[-1.1,-0.05,0.62,-7.0],[0,0.55,0.34,-7.35]]){
+  for(const [z,y,r,x] of [[5.62,-0.49,0.82,-10.73],[-5.62,-0.49,0.82,-10.73]]){
     const d=new THREE.Mesh(new THREE.CircleGeometry(r,16),glowMat);d.rotation.y=-Math.PI/2;d.position.set(x+(z===0?0:0.05)-(x===-7.0?0.0:0),y,z);ship.add(d);
     const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0x6aa8ff,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
     s.scale.setScalar(r*4.2);s.position.set(d.position.x-0.35,y,z);ship.add(s);sprites.push(s);
@@ -310,10 +319,10 @@ function buildShip(glowMap){
     sp.scale.setScalar(0.9);sp.position.copy(mesh.position);ship.add(sp);
     lights.push({m,sp,color:new THREE.Color(color),kind});
   };
-  lamp(-4.2,-0.1,5.85,0x35ff7a,'nav');lamp(-4.2,-0.1,-5.85,0xff3030,'nav');
-  lamp(-7.2,1.0,0,0xffffff,'tail');
-  lamp(0.2,1.12,0,0xff4040,'beacon');lamp(0.5,-0.82,0,0xff4040,'beacon2');
-  lamp(-4.2,0.16,5.85,0xffffff,'strobe');lamp(-4.2,0.16,-5.85,0xffffff,'strobe');
+  lamp(-6.36,-0.71,9.12,0x35ff7a,'nav');lamp(-6.36,-0.71,-9.12,0xff3030,'nav');
+  lamp(-8.52,1.25,0,0xffffff,'tail');
+  lamp(3.28,2.38,0,0xff4040,'beacon');lamp(1.55,-2.22,0,0xff4040,'beacon2');
+  lamp(-8.64,-0.66,8.91,0xffffff,'strobe');lamp(-8.64,-0.66,-8.91,0xffffff,'strobe');
   return {group:ship,mats,glow:glowMat,sprites,lights,
     update(t){
       glowMat.opacity=0.5+0.07*Math.sin(t*3.1)+0.04*Math.sin(t*7.7);
@@ -335,6 +344,8 @@ function buildShip(glowMap){
 // ---------- the hangar ----------
 export function buildHangar(parent){
   const root=new THREE.Group();parent.add(root);
+  root.name='Station hangar';
+  const tower=buildHangarControl(root);
   const glowMap=glowTexture();
   const wallTex=wallTexture(),floorTex=floorTexture();
   const mats={
@@ -384,8 +395,8 @@ export function buildHangar(parent){
   for(const s of [-1,1])for(let z=ZMIN+3;z<ZMAX;z+=5)B('stripW',s*(HALF-0.52),9.8,z,0.08,0.24,2.4,4);
   // the big bay door on the back wall
   const doorMat=new THREE.MeshStandardMaterial({map:doorTexture(0.17),roughness:0.6,metalness:0.25});
-  const bay=new THREE.Mesh(new THREE.PlaneGeometry(14,10),doorMat);bay.position.set(0,5,ZMAX-0.01);bay.rotation.y=Math.PI;root.add(bay);
-  B('truss',0,10.2,ZMAX-0.12,14.8,0.4,0.3,4);for(const s of [-1,1])B('truss',s*7.2,5,ZMAX-0.12,0.4,10,0.3,4);
+  const bay=new THREE.Mesh(new THREE.PlaneGeometry(22,10),doorMat);bay.position.set(SHIP_DOCK.x,5,ZMAX-0.01);bay.rotation.y=Math.PI;root.add(bay);
+  B('truss',SHIP_DOCK.x,10.2,ZMAX-0.12,22.8,0.4,0.3,4);for(const s of [-1,1])B('truss',SHIP_DOCK.x+s*11.2,5,ZMAX-0.12,0.4,10,0.3,4);
   // catwalk across the back wall
   B('truss',0,5.0,ZMAX-1.0,HALF*2-1,0.14,1.8,4);B('yellow',0,6.0,ZMAX-1.9,HALF*2-1,0.07,0.07,4);B('yellow',0,5.5,ZMAX-1.9,HALF*2-1,0.05,0.05,4);
   for(let x=-HALF+1;x<=HALF-1;x+=2.5)B('yellow',x,5.55,ZMAX-1.9,0.06,1.1,0.06,4);
@@ -427,19 +438,35 @@ export function buildHangar(parent){
 
   // the ship
   const ship=buildShip(glowMap);
-  ship.group.scale.setScalar(SHIP.scale);ship.group.position.set(SHIP.x,SHIP.y,SHIP.z);ship.group.rotation.y=SHIP.yaw;root.add(ship.group);
+  ship.group.position.set(SHIP.x,SHIP.y,SHIP.z);ship.group.rotation.y=SHIP.yaw;root.add(ship.group);
+  const ramp=new THREE.Group();root.add(ramp);
+  const rampStart=hangarRamp.toWorld(rampX,hangarRamp.height(rampTop),rampTop);
+  const rampEnd=hangarRamp.toWorld(rampX,0.015,rampBottom),rampLength=rampStart.distanceTo(rampEnd);
+  ramp.position.copy(rampStart).lerp(rampEnd,0.5);
+  ramp.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(rampStart,rampEnd,new THREE.Vector3(0,1,0)));
+  const rb=makeBag();
+  rb.box('truss',0,-0.07,0,rampWidth,0.14,rampLength,2);
+  for(let z=-rampLength/2+0.17;z<rampLength/2;z+=0.28)rb.box('wall',0,0.014,z,rampWidth-0.25,0.028,0.061,2);
+  for(const x of [-1.98,1.98]){
+    rb.box('yellow',x,0.029,0,0.053,0.061,rampLength,2);
+    rb.box('truss',x,0.72,0,0.069,0.059,rampLength,2);
+    for(let z=-rampLength/2+0.22;z<rampLength/2;z+=1.05)rb.box('truss',x,0.36,z,0.062,0.72,0.062,2);
+  }
+  rb.box('yellow',0,0.024,-rampLength/2+0.24,rampWidth-0.23,0.035,0.095,2);
+  rb.flush(ramp,mats);
   root.updateMatrixWorld(true);
   // fuel hose from a wall hydrant, across the floor, to a belly port on the ship
   const port=ship.group.localToWorld(new THREE.Vector3(-0.4,-0.78,0.0));
   const hose=new THREE.CatmullRomCurve3([new THREE.Vector3(-HALF+0.6,1.0,ZMAX-3),new THREE.Vector3(-8,0.1,33),new THREE.Vector3(0,0.08,30),new THREE.Vector3(port.x-1.5,0.1,port.z+1.2),new THREE.Vector3(port.x-0.6,0.6,port.z+0.3),port]);
-  root.add(new THREE.Mesh(new THREE.TubeGeometry(hose,48,0.07,6),mats.rubber));
+  const serviceHose=new THREE.Mesh(new THREE.TubeGeometry(hose,48,0.07,6),mats.rubber);root.add(serviceHose);
 
   // two real lights: cool overhead wash on the ship and a warm fill
   const keyLight=new THREE.PointLight(0xcfe3ff,330,26,2);keyLight.position.set(7,TOP-3,30);root.add(keyLight);
   const fill=new THREE.PointLight(0xffc99a,110,18,2);fill.position.set(14,6,33);root.add(fill);
 
   return {
-    root,ship,
+    root,ship,tower,
+    setFlightView(on,airlockOpen=false){ship.group.visible=serviceHose.visible=!on;ramp.visible=!on||airlockOpen},
     update(t){
       ship.update(t);
       crane.position.z=24+3*Math.sin(t*0.05);
@@ -474,7 +501,9 @@ export function buildHangarFront(parent){
   B('frame',dx,dh+0.14,zf-0.03,dw+0.7,0.28,0.22);
   for(const s of [-1,1])B('frame',dx+s*(dw/2+0.16),dh/2,zf-0.03,0.32,dh,0.22);
   B('brass',dx,dh+0.33,zf-0.07,dw+0.8,0.08,0.3);
-  B('door',dx,dh/2,WALL_Z+0.03,dw,dh,0.16,2);                              // the leaf, flush in the opening
+  const leaf=new THREE.Group();parent.add(leaf);
+  const slab=new THREE.Mesh(boxGeo(dw,dh,0.16,2),mats.door);
+  slab.position.set(dx,dh/2,WALL_Z+0.03);leaf.add(slab);
   B('doorDark',dx,dh-0.1,zf-0.09,dw+0.6,0.14,0.14);                        // top rail and hangers
   for(const s of [-1,1]){B('doorDark',dx+s*0.8,dh-0.22,zf-0.09,0.25,0.2,0.12)}
   B('doorDark',dx,0.05,zf-0.06,dw+0.3,0.1,0.12);                             // floor track
@@ -485,7 +514,7 @@ export function buildHangarFront(parent){
   B('frame',kx,1.45,zf-0.05,0.5,0.8,0.1);B('black',kx,1.62,zf-0.108,0.34,0.2,0.02);
   for(let i=0;i<9;i++)B('brass',kx-0.1+(i%3)*0.1,1.4-Math.floor(i/3)*0.09,zf-0.108,0.07,0.05,0.02);
   bag.flush(parent,mats);
-  parent.add(haz);
+  leaf.add(haz);
 
   // red lamp in a cage above the door, plus a dim red status light on the keypad
   const lampMat=new THREE.MeshBasicMaterial({color:0xff2418}),lamp=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,10),lampMat);
@@ -498,6 +527,7 @@ export function buildHangarFront(parent){
   glow.scale.setScalar(1.1);glow.position.copy(lamp.position);glow.position.z-=0.1;parent.add(glow);
   const led=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.04,0.02),new THREE.MeshBasicMaterial({color:0xff3322}));led.position.set(kx,1.62,zf-0.12);parent.add(led);
   const redLight=new THREE.PointLight(0xff2a1a,4,6,2);redLight.position.set(dx,dh+0.4,zf-0.9);parent.add(redLight);
+  let open=false;
   const sign=canvasTex(512,128,(g,w,h)=>{
     g.fillStyle='#1b1d22';g.fillRect(0,0,w,h);g.strokeStyle='#d8aa2a';g.lineWidth=6;g.strokeRect(5,5,w-10,h-10);
     g.fillStyle='#e8e2d0';g.font='bold 52px sans-serif';g.textAlign='center';g.fillText('HANGAR 3',w/2,58);
@@ -512,8 +542,22 @@ export function buildHangarFront(parent){
     const g=new THREE.Mesh(new THREE.PlaneGeometry(w.x1-w.x0,w.y1-w.y0),glass);
     g.position.set((w.x0+w.x1)/2,(w.y0+w.y1)/2,WALL_Z);g.rotation.y=Math.PI;g.renderOrder=5;parent.add(g);
   }
+  const doorLabels=['LOCKED','LOBBY ACCESS'].map((label,i)=>canvasTex(512,128,(g,w,h)=>{
+    g.fillStyle='#1b1d22';g.fillRect(0,0,w,h);g.strokeStyle='#d8aa2a';g.lineWidth=6;g.strokeRect(5,5,w-10,h-10);
+    g.fillStyle=i?'#8ceac0':'#ff654f';g.font='bold 46px monospace';g.textAlign='center';g.fillText(label,w/2,82);
+  }));
+  const inside=new THREE.Mesh(new THREE.PlaneGeometry(2.05,0.51),new THREE.MeshBasicMaterial({map:doorLabels[0]}));
+  inside.position.set(dx,dh+0.52,WALL_Z+0.34);parent.add(inside);
   return {
+    setAccess(progress){
+      leaf.position.y=dh*progress;open=progress>0;
+      inside.material.map=doorLabels[Number(open)];
+    },
     update(t){
+      if(open){
+        lampMat.color.setHex(0x67d0a1);glow.material.opacity=0.2;redLight.intensity=0;
+        led.material.color.setHex(0x97dea8);return;
+      }
       const k=0.5+0.5*Math.sin(t*2.1);
       lampMat.color.setRGB(0.35+0.65*k,0.05+0.07*k,0.04+0.04*k);
       glow.material.opacity=0.2+0.5*k;redLight.intensity=0.8+4*k;

@@ -23,7 +23,7 @@ async function scenario(br,srv,depth){
   await pg.setViewportSize({width:+arg('w',320),height:+arg('h',180)});
   pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
   await pg.addInitScript(INIT);
-  await pg.goto(srv.url+'index.html');
+  await pg.goto(srv.url+'index.html?intro=0');
   await pg.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:180000});
   await pg.evaluate(()=>window.__game.hub.place(0,-6));
   // the depth the rider will pick: the lobby caches floors 1 to 5 plus this one

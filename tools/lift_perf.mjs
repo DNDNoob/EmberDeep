@@ -70,7 +70,7 @@ async function scenario(ctx,srv,depth,wantSw,rep){
   await pg.setViewportSize({width:+arg('w',320),height:+arg('h',180)});
   pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
   await pg.addInitScript(INIT);
-  await pg.goto(srv.url+'index.html');
+  await pg.goto(srv.url+'index.html?intro=0');
   await pg.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:120000});
   await pg.evaluate(()=>window.__game.hub.place(0,-6));
   // let the idle-time NPC mesh bake finish (it is cached in IndexedDB for later pages of the same context, as for a returning player)
