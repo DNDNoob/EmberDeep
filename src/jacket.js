@@ -35,7 +35,8 @@ export function createJacket(parent,x,y,z,rotation,scale){
   box(hardware,0,0.14,0.145,0.03,0.071,0.02);
   const bulge=new THREE.Mesh(new THREE.SphereGeometry(1,14,10),fabric);
   bulge.name='Jacket pocket bulge';bulge.position.set(0.17,-0.171,0.128);
-  bulge.scale.set(0.091,0.072,0.047);bulge.visible=false;group.add(bulge);
+  bulge.rotation.z=-0.26;
+  bulge.scale.set(0.108,0.077,0.064);bulge.visible=false;group.add(bulge);
   const nametag=worldSign(group,'DELVER',-0.17,0.117,0.134,0.225,0.071,{
     background:'#162329',border:'#69818a',color:'#dbe8df',font:'700 100px monospace'
   });

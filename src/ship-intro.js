@@ -34,7 +34,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   const terminal={mode:'log',calls:3,scope:false,projected:false,queued:false,docked:false};
   let active=true,shown=true,stage='bunk',clock=0,rise=0,elapsed=0,startedApproach=false;
   let warned=false,captionUntil=0,objective='',hint='',subtitle='';
-  let wearing=false,approved=false,noticed=false,key=false,crewOpen=0,crewUnlocked=false,inQuarters=true,news=false;
+  let wearing=false,approved=false,key=false,crewOpen=0,crewUnlocked=false,inQuarters=true,news=false;
   let inGalley=false,badge=false,towerUnlocked=false,overrideTime=0;
   let airlock=0,airlockOpen=false,grounded=false,seat=false,impact=0,down=false,recover=0;
   let editing=false,focused=null,selected=null,contactRead=false,doorOpen=0,arrived=false;
@@ -114,7 +114,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   }
   function refreshJacket(){
     art.syncJacket(appearance.getName(),appearance.getJacketColor(),appearance.getLook(),wearing);
-    bunk.vanity.setJacket(wearing,approved,noticed&&!key);
+    bunk.vanity.setJacket(wearing,approved,wearing&&!key);
   }
   function updateObjective(){
     if(stage==='hangar'){
@@ -124,7 +124,6 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     }else if(stage==='bunk'||stage==='rising')objective='Get out of bed.';
     else if(!wearing)objective='Put on your jacket.';
     else if(!approved)objective='Edit or approve your nametag at the mirror.';
-    else if(!noticed)objective='Look at yourself in the mirror.';
     else if(!key)objective='Select the bulge in the mirror to take the key.';
     else if(!crewUnlocked)objective='Unlock the crew quarters.';
     else if(down)objective='Get back on your feet.';
@@ -216,11 +215,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       case 'recover':
         down=false;recover=0.56;sfx('step');return true;
       case 'jacket':
-        wearing=true;refreshJacket();sfx('pick');break;
+        wearing=true;refreshJacket();sfx('pick');say('Something hard presses against your jacket pocket.');break;
       case 'mirror':
         if(!wearing)say('Your jacket is still on the hanger.');
         else if(!approved)say('Check the nametag on the panel beside the mirror.');
-        else if(!noticed){noticed=true;refreshJacket();say('Something is pressing against the front pocket.')}
         break;
       case 'edit':
         editing=true;
@@ -233,7 +231,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       case 'approve':
         approved=true;refreshJacket();sfx('pick');break;
       case 'key':
-        key=true;refreshJacket();sfx('pick');say('You found the crew quarters key.');break;
+        if(!approved)say('Edit or approve your nametag first.');
+        else{key=true;refreshJacket();sfx('pick');say('You found the crew quarters key.')}
+        break;
       case 'quarters':
         if(!key)say('The crew quarters are locked.');
         else if(!crewUnlocked){crewUnlocked=true;sfx('door');bunk.unlock()}
@@ -378,10 +378,6 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     }else lookStep(view,dt,input.lx||0,input.ly||0);
     position();scene.updateMatrixWorld(true);
     selected=aim();
-    if(selected?.action==='mirror'&&approved&&!noticed){
-      use(selected);
-      selected=aim();
-    }
     bunk.highlight(selected?.kind?null:typeof selected==='object'?selected:null);
     const computerFocus=typeof selected==='string'?selected:null;
     if(computerFocus!==focused){
@@ -430,6 +426,6 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     get active(){return active},get editing(){return editing},get aimed(){return !!selected&&shown},
     get position(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch}},
     get camera(){return camera},
-    get state(){return {stage,clock,elapsed,wearing,approved,noticed,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime,...terminal}}
+    get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime,...terminal}}
   };
 }

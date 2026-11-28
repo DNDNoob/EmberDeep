@@ -378,7 +378,7 @@ export function buildIntroArt(scene){
       hatchTarget.visible=amount===0;
     },
     update:animate,
-    renderScope(renderer){renderer.setRenderTarget(scopeTarget);renderer.render(scene,visibleSpace.aimScope());renderer.setRenderTarget(null)},
+    renderScope(renderer){renderer.setRenderTarget(scopeTarget);visibleSpace.renderScope(renderer);renderer.setRenderTarget(null)},
     disposeScope(){scopeTarget.dispose()}
   };
 }

@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-28',title:'A clearer approach',
+    body:'Look out for rougher terrain on the dwarf planet and new guide lights around the hangar. The Obera Register now carries sponsored listings alongside its headlines.'},
   {date:'2026-11-28',title:'Incoming from Obera',
     body:'New arrivals wake up aboard a ship on approach to Emberdeep. Browse the news tablet, customize your jacket, and watch the dwarf planet fill the flight deck windows before you head down the stern ramp into the hangar.'},
   {date:'2026-11-28',title:'Round and round',
