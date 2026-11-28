@@ -7,8 +7,9 @@ import {createKeplerOrrery} from './kepler-orrery.js';
 import {NEWS} from './news.js';
 import {BOSSES} from './bosses.js';
 import {createLightPool} from './light-pool.js';
-import {DOOR,WALL_Z,buildHangar,buildHangarFront,wallRects} from './hangar.js';
+import {DOOR,WALL_Z,buildHangar,buildHangarFront,wallRects,hangarRamp,SHIP_DOCK} from './hangar.js';
 import {BUNK_DOOR,BUNK_SPAWN,createBunkRoom,isBunkPosition} from './bunk-room.js';
+import {createShipIntro} from './ship-intro.js';
 import {createLiftBay,createLiftPassage,createMineLanding,createMineRockGap,createShaftHead} from './mine-shaft.js';
 import {liftEye as eye,liftGateZ,liftCabinZ as shaftZ,liftCabinLamps,landingMazeZ} from './lift-dock.js';
 
@@ -20,12 +21,12 @@ const portals=[
 ];
 const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
-const TROPHY={x:-15.35,z:14.62};
+const TROPHY={x:-19.98,z:12.36};
 const screenWidth=900,screenHeight=596;
 const clamp=THREE.MathUtils.clamp;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
-export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,cameraView=()=> 'first',createAvatar,floorTypeName}){
+export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x14121d);
   scene.fog=new THREE.Fog(0x17151f,24,64);
@@ -113,11 +114,20 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const f=desk.f||1,d=f*(b.z-desk.z);
       if(Math.abs(b.x-desk.x)<2.48&&d>-0.45&&d<0.57)b.z=desk.z+f*0.57;
     }
-    if(Math.abs(b.x-TROPHY.x)<2.45&&b.z>TROPHY.z-0.75)b.z=TROPHY.z-0.75;
+    if(Math.abs(b.z-TROPHY.z)<2.45&&b.x<TROPHY.x+0.61)b.x=TROPHY.x+0.61;
     orrery?.block(b);
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
   }});
+  let closingHangar=0;
+  const intro=shipIntro&&createShipIntro({...shipIntro,sfx,appearance,
+    ready:()=>lobbyReady,tower:()=>hangar?.tower,door:progress=>hangarFront?.setAccess(progress),
+    arrive(x,z,yaw,pitch){
+      closingHangar=1;
+      channel=null;Object.assign(walker.b,{x,z,y:0,vx:0,vz:0,vy:0,bob:0});
+      bunk.place(x,z);view.yaw=yaw;view.pitch=pitch;
+    }
+  });
 
   scene.add(new THREE.HemisphereLight(0xddd5f9,0x877075,1.22));
   light(lobby,0xffcc96,132,0,3.47,1,21);
@@ -210,9 +220,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     target(desk,{station:id},0,y,0.025,w,h,0.04);
   }
 
-  // The trophy case stands against the back wall, facing into the room: one place for each boss, dark until that boss falls.
+  // The trophy case faces the room from the side wall near the hangar.
   const trophyCase=new THREE.Group(),trophySlots=[];
-  trophyCase.position.set(TROPHY.x,0,TROPHY.z);trophyCase.rotation.y=Math.PI;lobby.add(trophyCase);
+  trophyCase.name='Trophy case';
+  trophyCase.position.set(TROPHY.x,0,TROPHY.z);trophyCase.rotation.y=Math.PI/2;lobby.add(trophyCase);
   box(trophyCase,iron,0,1.25,-0.32,4.3,2.5,0.12);box(trophyCase,brass,0,2.55,-0.2,4.4,0.12,0.36);
   for(const y of [0.08,1.08])box(trophyCase,dark,0,y+0.04,-0.12,4.3,0.12,0.42);
   for(const x of [-2.15,2.15])box(trophyCase,iron,x,1.25,-0.12,0.1,2.5,0.42);
@@ -496,6 +507,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     indicators(0);liftMode(guest,hosting);
   }
   function reset(){
+    if(intro?.active)intro.cancel();
     resetLift();
     channel=null;
     Object.assign(walker.b,{x:0,z:13.1,y:0,vx:0,vz:0,vy:0,jumpQ:0,bob:0});
@@ -504,7 +516,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     study=null;orreryAim=bunkAim=null;orreryHint.textContent='';
   }
   // the lobby is only the active view on the title screen; elsewhere it shows no hint and ignores the orrery keys
-  function setActive(on){active=!!on;if(!active){study=null;orreryAim=bunkAim=null;bunk.highlight(null);orreryHint.textContent=''}}
+  function setActive(on){active=!!on;intro?.show(active);if(!active){study=null;orreryAim=bunkAim=null;bunk.highlight(null);orreryHint.textContent=''}}
   function syncArchives(groups,override=false){
     for(const portal of portals){
       const entries=groups[portal.id],known=entries.filter(e=>e.data).length;
@@ -654,7 +666,12 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       else label.screen.setLabel(label.idle?label.idle():[label.name,'READY  /  '+label.sub]);
     }
   }
-  function update(dt,input=zero,elapsed=dt){
+  function update(dt,input=zero,elapsed=dt,paused=false){
+    if(intro?.active){intro.update(dt,input,paused);return}
+    if(closingHangar>0){
+      closingHangar=Math.max(0,closingHangar-dt/0.58);
+      hangarFront.setAccess(closingHangar);
+    }
     if(study){
       studyYaw-=input.lx*dt*2.2;
       studyPitch=clamp(studyPitch-input.ly*dt*2.2,-1.05,1.15);
@@ -693,6 +710,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(skyMat.uniforms.uBody)orrery.fillWindow(skyMat.uniforms);
     }
   }
+  function attachBunk(){
+    if(bunkAttached)return;
+    scene.add(bunk.group);bunkAttached=true;
+    pool().rescan();
+  }
   function placeCamera(renderScene,time){
     externalView=!study&&viewRig.place(camera,cameraView(),eye-crouchOffset(walker.b,eye),renderScene===bunkScene?bunkClearance:lobbyClearance);
     if(!externalView)return;
@@ -709,6 +731,16 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     viewRig.restore(camera);
   }
   function render(exposure,time,mazeExposure=exposure){
+    if(intro?.active){
+      intro.render(renderer,exposure,(camera,fromFlightDeck=false,airlockOpen=false)=>{
+        animateLobby(time,camera);pool();
+        lights.update(camera,0.08);
+        hangar.setFlightView(fromFlightDeck,airlockOpen);
+        try{renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,camera)}
+        finally{hangar.setFlightView(false)}
+      });
+      return;
+    }
     const width=innerWidth,height=innerHeight;
     const aspect=width/height;
     const baseFov=Math.min(105,Math.max(61,THREE.MathUtils.radToDeg(2*Math.atan(0.78/aspect))));
@@ -727,8 +759,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       return;
     }
     if(!bunkAttached){
-      scene.add(bunk.group);bunkAttached=true;
-      pool().rescan();lights.update(camera,0.35);
+      attachBunk();lights.update(camera,0.35);
     }
     animateLobby(time,camera);
     placeCamera(scene,time);
@@ -763,6 +794,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
   return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
+    intro,wakeIntro(){intro?.wakeAlarm()},
     get lobbyReady(){return lobbyReady},get bunkDoorOpen(){return bunk.open},
     canWarmLift,warmStill,
     buildLobbyStep(){const build=lobbyBuilders.shift();if(!build)return false;build();return true},
@@ -771,11 +803,34 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       lobbyReady=true;bunk.unlock();
     },
     drawLobbyWarmFrame(exposure,time){
-      const view=camera.clone();view.position.set(BUNK_DOOR.x+0.72,eye,BUNK_DOOR.z);
-      view.lookAt(0,eye,BUNK_DOOR.z);view.updateMatrixWorld();
-      animateLobby(time,view);
-      pool().rescan();lights.update(view,0.35);
-      renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,view);
+      const view=camera.clone();
+      view.aspect=innerWidth/innerHeight;
+      view.fov=Math.min(105,Math.max(61,THREE.MathUtils.radToDeg(2*Math.atan(0.78/view.aspect))));
+      view.updateProjectionMatrix();
+      const draw=()=>{
+        view.updateMatrixWorld();animateLobby(time,view);lights.update(view,0.35);
+        renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,view);
+      };
+      pool();
+      if(intro?.active){
+        bunk.vanity.update(0);
+        attachBunk();
+        const z=hangarRamp.top-0.15;
+        view.position.copy(hangarRamp.toWorld(hangarRamp.x,eye+hangarRamp.height(z),z));
+        view.rotation.set(-0.18,-hangarRamp.yaw,0,'YXZ');
+        hangarFront.setAccess(1);
+        try{draw()}finally{hangarFront.setAccess(0)}
+        view.position.set(SHIP_DOCK.x+1.77,SHIP_DOCK.y+eye,SHIP_DOCK.z-11.38);
+        view.rotation.set(0,0,0);
+        hangar.setFlightView(true);
+        try{draw()}finally{hangar.setFlightView(false)}
+        view.position.set(DOOR.x,eye,WALL_Z-0.8);
+        view.lookAt(DOOR.x,eye,0);draw();
+      }else{
+        pool().rescan();
+        view.position.set(BUNK_DOOR.x+0.72,eye,BUNK_DOOR.z);
+        view.lookAt(0,eye,BUNK_DOOR.z);draw();
+      }
     },
     createDockModel,
     projectDockPanel(viewCamera,model){return projectPanel(innerWidth,innerHeight,'lift',stationForm,viewCamera,model)},
@@ -827,13 +882,14 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     },
     get liftMotion(){return ride&&{travel:ride.travel,y:cabin.position.y,extra:0,docked:ride.docked,gaps:Array.from(ride.stretch)}},
     get hangarStats(){return hangar?.stats()},
-    get aimed(){return !!(focus||orreryAim||bunkAim)},
+    get aimed(){return intro?.active?intro.aimed:!!(focus||orreryAim||bunkAim)},
     setSkyTime(t){if(skyMat&&skyMat.uniforms)skyMat.uniforms.uTime.value=t},
     get skyTime(){return skyMat&&skyMat.uniforms?skyMat.uniforms.uTime.value:0},
     get position(){return {x:walker.b.x,z:walker.b.z,y:cabin.position.y,depth:indication,docked:!!ride?.docked}},
     get presence(){return {x:walker.b.x,y:walker.b.y,z:walker.b.z,yaw:view.yaw,station:panel,ride:ride?.group?.id,ready:!!ride&&(!ride.task||ride.task.arrivalReady)}},
     place(x,z,yaw=0,pitch=0){Object.assign(walker.b,{x,z,vx:0,vz:0});bunk.place(x,z);view.yaw=yaw;view.pitch=pitch},
     look:(dx,dy)=>{
+      if(intro?.active){intro.look(dx,dy);return}
       if(study){
         studyYaw-=dx;
         studyPitch=clamp(studyPitch-dy,-1.05,1.15);
@@ -846,6 +902,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       panel=id;
     },
     interact(){
+      if(intro?.active){intro.use();return}
       pose();
       raycaster.setFromCamera(pointer.set(0,0),camera);
       const vanityHit=active&&!ride&&bunk.aim(raycaster,walker.b);
@@ -863,6 +920,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     },
     setTrophies,
     tap(x,y){
+      if(intro?.active)return intro.use(x,y);
       pose();
       const aimCamera=externalView&&!study?displayCamera:camera;
       raycaster.setFromCamera(pointer.set(x,y),aimCamera);

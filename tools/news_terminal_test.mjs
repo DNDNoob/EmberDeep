@@ -13,7 +13,7 @@ for(let i=1;i<NEWS.length;i++)assert.ok(NEWS[i-1].date>=NEWS[i].date,'posts are 
 
 const {chromium}=createRequire(import.meta.url)('playwright');
 const browser=await chromium.launch({executablePath:process.env.LIFT_BROWSER||undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
-const build=new URL('../index.html',import.meta.url);
+const build=new URL('../index.html?intro=0',import.meta.url);
 const shots=process.env.SHOTS;
 if(shots)mkdirSync(shots,{recursive:true});
 try{

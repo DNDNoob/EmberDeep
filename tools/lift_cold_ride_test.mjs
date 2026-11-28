@@ -22,7 +22,7 @@ try {
     const P = WebGL2RenderingContext.prototype, f = P.linkProgram;
     P.linkProgram = function (...a) {if (C.rec) {if (C.inCompile) C.bg++; else C.spot++}return f.apply(this, a)};
   });
-  await pg.goto(srv.url + 'index.html');
+  await pg.goto(srv.url + 'index.html?intro=0');
   await pg.waitForFunction(() => window.__game?.hub?.lobbyReady, null, {timeout: 300000});
   // mark the background compiles: the synchronous part of compile / compileAsync is where their programs are created
   await pg.evaluate(() => {const r = window.__game.renderer, C = window.__cold;

@@ -42,6 +42,7 @@ import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} fr
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
 import {isBunkPosition} from './bunk-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
+import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
@@ -106,6 +107,9 @@ const AV=EYE/0.84;   // scale of the humanoid player avatars: the avatar's eyes 
 const defaultPlayerColor=[0.62,0.32,0.2];
 let playerLook=normalizeAppearance(store.get('appearance',0));
 function setPlayerLook(look){playerLook=look;store.set('appearance',look)}
+const savedJacketColor=store.get('jacketColor',appearanceChoice(playerLook,appearanceField.cloak));
+let playerJacketColor=Number.isInteger(savedJacketColor)&&savedJacketColor>=0&&savedJacketColor<jacketColors.length?savedJacketColor:0;
+function setPlayerJacketColor(color){playerJacketColor=color;store.set('jacketColor',color)}
 const BIOMES=[
   {base:0,name:'The Old Stonework', wall:[1.0,0.92,0.82], floor:[0.9,0.85,0.8],  ceil:[0.7,0.65,0.6],   torch:[1.0,0.72,0.42], amb:[0.012,0.012,0.02], stone:[0.44,0.4,0.34], spec:[0.12,0.2,0.05], wet:0.5},
   {base:3,name:'Mossgrown Halls',   wall:[0.7,0.95,0.7],  floor:[0.65,0.85,0.6], ceil:[0.5,0.65,0.5],   torch:[1.0,0.8,0.5],   amb:[0.008,0.02,0.012], stone:[0.3,0.36,0.27], spec:[0.08,0.16,0.05], wet:0.9},
@@ -9230,6 +9234,10 @@ $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim(
 /* ---------- input ---------- */
 const keys={};
 addEventListener('keydown',e=>{
+  if(shipNameDone){
+    if(e.code==='Escape'){e.preventDefault();closeShipName(false)}
+    return;
+  }
   if(loading){if(e.code==='Tab'||e.code==='Enter'||e.code==='Space')e.preventDefault();return}
   if(activeStation){
     if(e.code==='Escape'){e.preventDefault();closeStation();return}
@@ -9323,7 +9331,7 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
-const lobbyHadLock=()=>state==='title'&&(usingLock||!!document.pointerLockElement);
+const lobbyHadLock=()=>state==='title'&&!shipNameDone&&(usingLock||!!document.pointerLockElement);
 addEventListener('blur',()=>{const lobby=lobbyHadLock();freeInput();pause();if(lobby)lobbyPauseShow()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const lobby=lobbyHadLock();sprintLatched=false;pause();if(lobby)lobbyPauseShow()}});
 document.addEventListener('mousemove',e=>{
@@ -9341,7 +9349,7 @@ document.addEventListener('pointerlockchange',()=>{
   if(document.pointerLockElement===canvas)usingLock=true;
   else if(usingLock){
     usingLock=false;
-    if(state==='title')lobbyPauseShow();
+    if(state==='title'&&!shipNameDone)lobbyPauseShow();
     else if(state==='room')roomPauseShow();
     else pause();
   }
@@ -9597,6 +9605,26 @@ function tone(freq,dur,type,vol,when,slide,pan){
   if(pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=clamp(pan,-1,1);g.connect(p);out=p}
   out.connect(sfxBus);o.start(t);o.stop(t+dur+0.05);
 }
+const shipVoiceBuffers=new Map();
+let currentShipVoice=null,shipVoiceTurn=0;
+async function playShipVoice(id){
+  if(!ac||!sfxBus)return;
+  const turn=++shipVoiceTurn;
+  if(!shipVoiceBuffers.has(id)){
+    const bytes=Uint8Array.from(atob(__SHIP_VOICE__[id]),c=>c.charCodeAt(0));
+    shipVoiceBuffers.set(id,ac.decodeAudioData(bytes.buffer));
+  }
+  try{
+    const buffer=await shipVoiceBuffers.get(id);
+    if(turn!==shipVoiceTurn||state!=='title'||!hub.intro?.active)return;
+    currentShipVoice?.stop();
+    const source=ac.createBufferSource(),volume=ac.createGain();
+    volume.gain.value=0.9;source.buffer=buffer;source.connect(volume);volume.connect(sfxBus);
+    source.onended=()=>{if(currentShipVoice===source)currentShipVoice=null};
+    currentShipVoice=source;
+    source.start(ac.currentTime+(id==='warning'?0.61:0));
+  }catch(error){console.warn('Ship Computer audio could not play',error)}
+}
 function noise(dur,vol,freq,q,when){
   if(!ac)return;
   const t=ac.currentTime+(when||0),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
@@ -9606,6 +9634,11 @@ function noise(dur,vol,freq,q,when){
 }
 function sfx(n){
   switch(n){
+    case 'shipWarning':tone(790,0.21,'triangle',0.25);tone(612,0.28,'triangle',0.25,0.27);break;
+    case 'shipLand':case 'shipFall':
+      noise(0.66,0.28,118,0.95);tone(55,0.58,'triangle',0.36,0,-25);
+      if(n==='shipFall')noise(0.32,0.38,365,0.9,0.12);
+      break;
     case 'washFace':noise(0.7,0.19,1750,0.71);noise(0.17,0.13,2650,0.9,0.32);break;
     case 'scare':tone(70,1.4,'sawtooth',0.55,0,-30);tone(466,1.1,'square',0.22,0,-260);tone(493,1.1,'sawtooth',0.22,0.02,-300);
       tone(1250,0.6,'sawtooth',0.18,0.05,-900);noise(1.3,0.7,1600,0.6);noise(0.5,0.6,300,0.8);break;
@@ -11215,12 +11248,12 @@ function step(now){
     else update(dt);
   }
   else if(state==='title'){
-    hub.update(dt,lobbyPaused?NOIN:roomInput(),raw);
-    if(sharedLift.trip&&!hub.riding)hub.watchLift(sharedLift.trip.motion);
+    hub.update(dt,lobbyPaused||shipNameDone?NOIN:roomInput(),raw,lobbyPaused);
+    if(sharedLift.trip&&!hub.riding&&!hub.intro?.active)hub.watchLift(sharedLift.trip.motion);
     else if(!hub.riding)hub.watchLift(null);
     // Leave the locked room's input and draw on the animation frame. The lobby gets one step in a separate idle callback.
     if(!hub.lobbyReady)scheduleLobbyWarm();
-    else if(!hub.canWarmLift()||!hub.warmStill())liftWarmSince=0;
+    else if(hub.intro?.active||!hub.canWarmLift()||!hub.warmStill())liftWarmSince=0;
     // The lift's floors are prepared only while you stand still in the lobby (outside the bunk room), after a moment, a small step per
     // frame, and as a slow trickle while the lift panel is open. Never while you walk: every step costs GPU time, and doing them as
     // you moved made the whole lobby stutter.
@@ -11293,11 +11326,44 @@ const archive=Object.fromEntries(Object.keys(archiveCatalog).map(kind=>{
   const saved=store.get('archive.'+kind,{});
   return [kind,saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{}];
 }));
+const introParams=new URLSearchParams(location.search);
+const startShipIntro=introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
+  !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
 const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,
   cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
+  shipIntro:startShipIntro?{
+    voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
+    controls:()=>roomControl('press'),editName:editShipName
+  }:null,
   floorTypeName,
   sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:buildHubVisitor,
-  appearance:{getLook:()=>playerLook,setLook:setPlayerLook,getName:myName,getColor:localPlayerColor,buildPortrait:buildMirrorPortrait}});
+  appearance:{getLook:()=>playerLook,setLook:setPlayerLook,getName:myName,getColor:localPlayerColor,
+    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,buildPortrait:buildMirrorPortrait}});
+const shipNameForm=$('shipNameForm'),shipName=$('shipName');
+let shipNameDone=null,shipNameRelock=false;
+function editShipName(done){
+  shipNameDone=done;shipNameRelock=document.pointerLockElement===canvas;
+  if(shipNameRelock)document.exitPointerLock();
+  freeInput();
+  shipName.value=myName();shipNameForm.hidden=false;shipName.focus();shipName.select();
+}
+function closeShipName(saved){
+  if(saved){
+    const name=shipName.value.trim().slice(0,16);
+    if(!name){shipName.focus();return}
+    $('nameIn').value=name;$('nameIn').dispatchEvent(new Event('input'));
+  }
+  shipNameForm.hidden=true;shipName.blur();
+  const done=shipNameDone;shipNameDone=null;done?.(saved);
+  if(shipNameRelock&&!touch.on)lock();
+}
+shipNameForm.addEventListener('submit',event=>{event.preventDefault();closeShipName(true)});
+$('shipNameCancel').addEventListener('click',()=>closeShipName(false));
+function wakeShipFromGesture(){
+  if(state==='title'&&hub.intro?.active){initAudio();hub.wakeIntro()}
+}
+addEventListener('pointerdown',wakeShipFromGesture,true);
+addEventListener('keydown',wakeShipFromGesture,true);
 const floorLift=hub.createDockModel();
 let floorLiftGate=1;
 scene.add(floorLift.model);
@@ -11774,15 +11840,17 @@ function buildHubVisitor(peer){
   avatar.scale.setScalar(1.62/EYE);
   return avatar;
 }
-function buildMirrorPortrait(look,baseColor){
+function buildMirrorPortrait(look,baseColor,wearingJacket=false){
   const color=appearanceColor(look,appearanceField.cloak)||baseColor;
   const cloak=[color[0]*0.72,color[1]*0.72,color[2]*0.72,2],shadow=[color[0]*0.42,color[1]*0.42,color[2]*0.42,2];
   const skin=appearanceColor(look,appearanceField.skin);
   return exhibitModel(()=>{
     const head={p:[0,0,0],R:rYaw(-Math.PI/2).map(value=>value*2.35)};
-    ball(head,[-0.013,-0.108,0],[0.063,0.079,0.146],cloak);
-    ball(head,[0.023,-0.075,0.0],[0.049,0.045,0.104],shadow,true);
-    playerCloakTrim(subF(head,[0,-.29,0]),(x,y,z)=>[x,y,z*1.28],look);
+    if(!wearingJacket){
+      ball(head,[-0.013,-0.108,0],[0.063,0.079,0.146],cloak);
+      ball(head,[0.023,-0.075,0.0],[0.049,0.045,0.104],shadow,true);
+      playerCloakTrim(subF(head,[0,-.29,0]),(x,y,z)=>[x,y,z*1.28],look);
+    }else ball(head,[-0.01,-0.03,0],[0.045,0.056,0.074],cloak);
     seg(head,[0.008,-0.082,0],[0.008,0.038,0],0.035,0.033,skin);
     playerHead(head,look,skin,cloak,shadow,1);
   });
@@ -12156,7 +12224,7 @@ function* prepareLobby(){
   yield ['LIGHTING THE LOBBY',0.75,()=>hub.compileLobby()];
   // the maze's own one-off set-up (its reflections, the wheel, the falling scene) is done here, behind the bunk room, instead of on the
   // lift ride, where it stalled the car
-  while(PIPE.pre.length)yield ['LIGHTING THE DEEP',0.85,PIPE.pre.shift()];
+  if(!hub.intro?.active)while(PIPE.pre.length)yield ['LIGHTING THE DEEP',0.85,PIPE.pre.shift()];
   // Draw to the same framebuffer as the lobby, then paint the locked bunk room over it in that frame.
   yield ['FINISHING LOBBY',0.97,()=>new Promise((resolve,reject)=>{
     lobbyWarmFrame=(exposure,time)=>{
@@ -12448,7 +12516,9 @@ $('closeStation').addEventListener('click',()=>closeStation());
 $('archiveBack').addEventListener('click',finishArchive);
 
 // Initialize game state without recording a visit to the default floor.
-R.seed=randSeed();F=genFloor(R.seed,1);showBest();achLine();showHub(true);mpTitle();
+R.seed=randSeed();F=genFloor(R.seed,1);
+if(store.get('shipIntroComplete',false)&&!hub.intro?.active)hub.reset();
+showBest();achLine();showHub(true);mpTitle();
 {const rc=cleanCode(new URLSearchParams(location.search).get('room'));if(rc)mpPrepareJoin(rc)}
 // NPC photo studio for tools/npc_shot.mjs. Moves (or spawns) one NPC into a straight corridor far from
 // braziers, sconces and glowing items, freezes gameplay, and fixes the camera. Lit only by the player's

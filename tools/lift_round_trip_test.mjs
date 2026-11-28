@@ -39,7 +39,7 @@ try{
     window.shaderLinks=0;
     WebGL2RenderingContext.prototype.linkProgram=function(program){window.shaderLinks++;return link.call(this,program)};
   },{mazeZ:landingMazeZ,quality:process.env.LIFT_QUALITY||'medium'});
-  await page.goto(srv.url+'index.html');
+  await page.goto(srv.url+'index.html?intro=0');
   await page.waitForFunction(()=>window.__game?.hub,null,{timeout:90000});
   const malformed=await page.evaluate(source=>{
     const mount=Function(`return (${source})`)(),g=__game;

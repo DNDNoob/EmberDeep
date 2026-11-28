@@ -1,0 +1,384 @@
+import * as THREE from 'three';
+import {worldSign} from './archive-hall.js';
+import {createJacket} from './jacket.js';
+import {createShipTablet} from './ship-tablet.js';
+import {buildShipApproach} from './ship-approach.js';
+import {SHIP_AIRLOCK} from './hangar.js';
+
+export const crewDoor={half:1.03};
+export const hatch={z:6.94,half:2.08};
+export const quartersX=-5;
+export const galley={entry:-2.24,z:-6.52,half:0.87,minX:-5.58,minZ:-8.4,maxZ:-5.05};
+export const cockpit={front:-14.1,entry:-8.4,half:4.33};
+export const seatPosition={x:1.77,z:-11.02};
+export const stationReply='Status: Offline';
+export const fuelWarning='Launch aborted. Insufficient fuel. Refuel the ship before departure.';
+export const oberaVoice='Transmission aborted. Target world is at superior conjunction. Stellar corona interference exceeds transceiver threshold.';
+export const oberaError='ERR 408: SUPERIOR CONJUNCTION // LINE-OF-SIGHT OCCULTED BY PRIMARY. HIGH CORONAL RADIO NOISE. QUEUE MESSAGE FOR RELAY OR AWAIT CLEARANCE?';
+
+const metal=(color,roughness=0.65)=>new THREE.MeshStandardMaterial({color,roughness,metalness:0.23});
+const emit=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
+const cube=new THREE.BoxGeometry();
+export function shipBox(parent,mat,x,y,z,w,h,d){
+  const mesh=new THREE.Mesh(cube,mat);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);return mesh;
+}
+
+function display(parent,x,y,z,w,h,width=960,height=540){
+  const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+  const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
+  mesh.position.set(x,y,z);parent.add(mesh);
+  const ctx=canvas.getContext('2d');
+  function text(value,x,y,size,color='#c7d7d8',weight=400){
+    ctx.fillStyle=color;ctx.font=weight+' '+size+'px monospace';ctx.fillText(value,x,y);
+  }
+  function wrap(value,x,y,size,max,color,lineHeight=size*1.28){
+    let row='';
+    for(const word of value.split(' ')){
+      const next=row?row+' '+word:word;
+      ctx.font='400 '+size+'px monospace';
+      if(row&&ctx.measureText(next).width>max){text(row,x,y,size,color);y+=lineHeight;row=word}
+      else row=next;
+    }
+    if(row)text(row,x,y,size,color);
+    return y;
+  }
+  function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(x,y,w,h)}
+  return {mesh,changed(){texture.needsUpdate=true},text,wrap,rect,width,height};
+}
+
+const screenStyle={background:'#162329',border:'#69818a',color:'#dbe8df',font:'700 64px monospace',subFont:'600 36px monospace'};
+const stationRows=[
+  ['log','Flight log'],['scope','Aim telescope'],['window','Transfer to windows'],
+  ['hail','Hail station'],['obera','Hail Obera'],['launch','Launch ship']
+];
+const rowTop=114,rowStep=65,rowHeight=56;
+
+export function buildIntroArt(scene){
+  const box=shipBox;
+  const plate=metal(0x4b6068),edge=metal(0x252f37),trim=metal(0x76868a),
+    deck=metal(0x343e43),black=metal(0x151f27),cloth=metal(0x293c47,0.95);
+  const teal=emit(0x7dc4ca),amber=emit(0xffb46a),ice=emit(0xc2e9ff),red=emit(0xff654f);
+  const viewport=new THREE.MeshBasicMaterial({color:0x89c9d9,transparent:true,opacity:0.045,depthWrite:false,side:THREE.DoubleSide});
+  const skin=new THREE.Group();scene.add(skin);
+  const visibleSpace=buildShipApproach(scene,box,metal);
+  const wall=(x,y,z,w,h,d)=>box(skin,plate,x,y,z,w,h,d);
+  const line=(x,y,z,w,h,d,mat=teal)=>box(skin,mat,x,y,z,w,h,d);
+  function lamp(color,strength,x,y,z,range){
+    const light=new THREE.PointLight(color,strength,range,1.8);light.position.set(x,y,z);skin.add(light);
+  }
+  function sign(value,x,y,z,w,h,rotation=0){
+    const label=worldSign(skin,value,x,y,z,w,h,screenStyle);label.rotation.y=rotation;return label;
+  }
+  function proxy(id,x,y,z,w,h,d){
+    const mesh=box(skin,new THREE.MeshBasicMaterial({visible:false}),x,y,z,w,h,d);mesh.userData.action=id;return mesh;
+  }
+
+  const quarters=new THREE.Group();quarters.position.x=quartersX;skin.add(quarters);
+  // Crew quarters. The window shares the bunk room wall opening, mirror and sink.
+  box(quarters,viewport,-2.91,1.78,3.18,0.015,1.42,2.79);
+  for(const y of [1.08,2.51]){
+    box(quarters,edge,-2.77,y,3.18,0.21,0.14,2.94);
+    box(quarters,amber,-2.65,y+0.058,3.18,0.035,0.027,2.72);
+  }
+  for(const z of [1.78,4.6])box(quarters,edge,-2.77,1.8,z,0.22,1.43,0.12);
+  const bedAlarm=box(quarters,red,-2.8,2.62,4.1,0.08,0.09,0.61);
+  const bedLight=new THREE.PointLight(0xff4936,2,3.5,2);
+  bedLight.position.set(-2.44,2.5,4.08);quarters.add(bedLight);
+
+  const hung=createJacket(quarters,-2.63,1.55,0.95,Math.PI/2,1.36);
+  box(quarters,edge,-2.74,2.27,0.95,0.19,0.12,0.31);
+  box(quarters,trim,-2.6,2.14,0.95,0.07,0.24,0.065);
+  for(const side of [-1,1])box(quarters,trim,-2.60,2.035,0.95+side*0.137,0.049,0.045,0.32).rotation.x=side*0.31;
+  const jacketTarget=proxy('jacket',-2.57,1.54,0.95,0.32,1.09,1.25);quarters.add(jacketTarget);
+  const quartersTarget=proxy('quarters',0,1.28,0.13,1.97,2.43,0.064);quarters.add(quartersTarget);
+  function syncJacket(name,color,look,wearing){
+    hung.update(name,color,look);
+    hung.group.visible=jacketTarget.visible=!wearing;
+  }
+
+  box(quarters,edge,2.27,0.89,1.57,1.09,0.115,1.36);
+  box(quarters,metal(0x906848),2.27,0.955,1.57,1.12,0.045,1.38);
+  for(const z of [1.02,2.11])box(quarters,trim,2.49,0.42,z,0.45,0.84,0.09);
+  const tablet=createShipTablet(quarters,display,box,metal);
+
+  // Main passage. Openings are built into the bulkheads around the hatch and freezer glass.
+  wall(0,-0.101,-4.2,4.48,0.2,8.52);wall(0,2.91,-4.2,4.52,0.18,8.54);
+  box(skin,deck,0,0.012,-4.2,2.45,0.029,8.28);
+  for(const side of [-1,1]){
+    line(side*1.25,0.031,-4.2,0.04,0.022,8.2,amber);
+    if(side===1)box(skin,edge,side*2.12,0.1,-4.2,0.195,0.205,8.54);
+    for(const z of [-0.6,-2.25,-5.35,-7.35]){
+      if(side===1&&z===-5.35)continue;
+      if(side===-1&&z===-7.35)continue;
+      box(skin,edge,side*2.08,1.45,z,0.25,2.91,0.16);
+      line(side*2.05,2.56,z,0.018,0.38,0.083,ice);
+    }
+  }
+  wall(-2.24,1.43,-3.99,0.18,2.86,2.27);
+  wall(-2.24,1.43,-5.135,0.18,2.86,1.03);
+  wall(-2.24,1.43,-7.895,0.18,2.86,1.01);
+
+  wall(2.24,1.43,-1.83,0.18,2.86,3.66);
+  wall(2.24,1.43,-7.08,0.18,2.86,2.64);
+  // The aft corridor and transverse passage wrap around the relocated crew cabin.
+  wall(-3.67,-0.10,-1.43,2.98,0.2,2.93);
+  wall(-3.67,2.91,-1.43,2.98,0.18,2.93);
+  wall(-5,-0.1,-1.32,5.96,0.2,2.73);
+  wall(-5,2.91,-1.32,5.96,0.18,2.73);
+  wall(-5,1.42,-2.69,5.97,2.86,0.15);
+  wall(-7.94,1.42,-1.35,0.15,2.87,2.77);
+  wall(0,-0.1,4.16,4.53,0.2,8.4);
+  wall(0,2.92,4.16,4.54,0.18,8.4);
+  for(const x of [-2.24,2.24]){
+    wall(x,1.44,4.14,0.16,2.89,8.43);
+    box(skin,edge,x,1.45,hatch.z,0.24,2.88,0.28);
+    line(x*.94,0.105,4.14,0.064,0.066,8.15,amber);
+  }
+  for(const z of [0.8,3.1,5.45,7.68]){
+    line(0,2.78,z,2.1,0.052,0.12,ice);lamp(0xc9e3ef,12,0,2.57,z,4.5);
+  }
+  lamp(0xffd9a9,13,-4.95,2.52,-1.22,4.3);
+  const airlock=new THREE.Group();skin.add(airlock);
+  for(const side of [-1,1]){
+    const panel=new THREE.Group();airlock.add(panel);
+    box(panel,edge,side*1.05,1.34,hatch.z,2.11,2.67,0.2);
+    box(panel,trim,side*1.05,1.36,hatch.z-.118,1.91,2.4,0.064);
+    for(const y of [0.47,1.98])box(panel,edge,side*1.05,y,hatch.z-.16,1.87,0.08,0.04);
+    line(side*2.16,2.045,hatch.z-0.18,0.065,0.67,0.06,amber);
+  }
+  wall(0,2.79,SHIP_AIRLOCK.z,4.44,0.34,0.27);
+  line(0,2.70,hatch.z-.205,4.15,0.052,0.05,amber);
+  const hatchStatus=sign(['AFT AIRLOCK','IN FLIGHT'],0,2.48,hatch.z-.2,2.39,0.33,Math.PI);
+  let lastHatchLabel='IN FLIGHT';
+  const hatchTarget=proxy('hatch',0,1.31,hatch.z-.18,4.08,2.43,0.06);
+  const doorSign=sign('CREW QUARTERS',quartersX,2.61,-0.34,1.64,0.25,Math.PI);
+  const freezerSign=sign(['QUANTUM FREEZER','TEMPERATURE  /  −196 °C'],2.08,2.5,-4.73,1.9,0.46,-Math.PI/2);
+  doorSign.name='Crew quarters sign';freezerSign.name='Quantum Freezer sign';
+  const freezerZ=-4.73;
+  for(const z of [freezerZ-1.03,freezerZ+1.03])box(skin,edge,2.18,1.37,z,0.23,2.74,0.13);
+  for(const y of [0.49,2.33])box(skin,edge,2.19,y,freezerZ,0.2,y<1?0.97:0.12,2.02);
+  box(skin,viewport,2.17,1.64,freezerZ,0.02,1.28,1.95);
+  wall(5,1.42,freezerZ,0.18,2.84,2.5);
+  wall(3.61,-0.04,freezerZ,2.93,0.12,2.48);
+  wall(3.61,2.79,freezerZ,2.93,0.13,2.48);
+  for(const z of [freezerZ-1.24,freezerZ+1.24])wall(3.61,1.41,z,2.93,2.82,0.1);
+  for(const [x,z] of [[3.52,-5.17],[4.48,-4.13],[4.53,-5.17]]){
+    box(skin,black,x,1.27,z,0.58,2.42,0.73);
+    for(let y=0.26;y<2.42;y+=0.18){
+      box(skin,trim,x-0.3,y,z,0.045,0.116,0.61);
+      line(x-0.335,y,z+0.23,0.045,0.028,0.039,y%0.36<0.19?teal:ice);
+    }
+    for(const side of [-1,1])line(x-0.33,1.25,z+side*0.33,0.035,2.22,0.025,teal);
+  }
+  for(const z of [-5.45,-4.02])line(3.58,2.61,z,2.3,0.068,0.11,ice);
+  lamp(0x78d3ff,25,3.76,1.94,-4.68,4.3);
+  const flakes=new Float32Array(126*3);
+  const flakeGeometry=new THREE.BufferGeometry();
+  flakeGeometry.setAttribute('position',new THREE.BufferAttribute(flakes,3));
+  const frost=new THREE.Points(flakeGeometry,new THREE.PointsMaterial({color:0xc2edff,size:0.026,transparent:true,opacity:0.72,depthWrite:false}));
+  frost.frustumCulled=false;skin.add(frost);
+  for(const z of [-1.1,-4.1,-7.4]){
+    line(0,2.78,z,1.44,0.045,0.17,ice);lamp(0xc1e3ff,10,0,2.55,z,4.3);
+  }
+
+  // The galley has a working aisle between the food-prep counter and the mess bench.
+  const {minX,minZ,maxZ}=galley,gx=(minX+galley.entry)/2,gz=(minZ+maxZ)/2;
+  wall(gx,-0.1,gz,3.43,0.2,maxZ-minZ);
+  wall(gx,2.89,gz,3.43,0.19,maxZ-minZ);
+  wall(minX,1.4,gz,0.16,2.81,maxZ-minZ);
+  for(const z of [minZ,maxZ])wall(gx,1.42,z,3.48,2.84,0.15);
+  box(skin,deck,gx,0.016,gz,3.05,0.031,2.89);
+  for(const z of [galley.z-galley.half,galley.z+galley.half])box(skin,edge,-2.27,1.39,z,0.2,2.79,0.13);
+  box(skin,edge,-2.23,2.69,galley.z,0.22,0.32,1.92);
+  sign('GALLEY',-2.105,2.68,galley.z,1.34,0.25,Math.PI/2);
+  line(gx,2.765,gz,0.12,0.048,2.13,ice);
+  lamp(0xffd4a3,22,gx,2.47,gz,5);
+
+  const cabinet=metal(0x457479),worktop=metal(0xb4a28b),appliance=metal(0x748992),counterX=-5.12;
+  box(skin,cabinet,counterX,0.45,-7.17,0.73,0.9,2.16);
+  box(skin,worktop,counterX,0.936,-7.17,0.82,0.071,2.24);
+  for(const z of [-7.88,-7.18,-6.48]){
+    box(skin,trim,-5.16,1.83,z,0.62,0.67,0.67);
+    box(skin,cabinet,-4.83,1.83,z,0.042,0.61,0.61);
+    box(skin,edge,-4.796,1.62,z,0.045,0.034,0.24);
+    box(skin,edge,-4.733,0.69,z,0.049,0.039,0.27);
+  }
+  line(-4.86,1.46,-7.18,0.064,0.027,1.92,amber);
+  box(skin,appliance,-5.13,1.11,-5.55,0.83,2.19,0.82);
+  for(const [y,h] of [[0.74,1.38],[1.8,0.64]]){
+    box(skin,trim,-4.685,y,-5.55,0.074,h,0.77);
+    box(skin,edge,-4.615,y+0.09,-5.81,0.081,0.255,0.046);
+  }
+  line(-4.63,2.02,-5.53,0.024,0.044,0.105,teal);
+  box(skin,edge,-5.09,0.978,-6.59,0.61,0.028,0.55);
+  box(skin,appliance,-5.09,0.994,-6.59,0.5,0.019,0.45);
+  box(skin,edge,-5.09,1.008,-6.59,0.39,0.012,0.34);
+  box(skin,trim,-5.392,1.12,-6.59,0.042,0.252,0.043);
+  box(skin,trim,-5.31,1.241,-6.59,0.2,0.044,0.043);
+  box(skin,black,-5.1,0.984,-7.625,0.64,0.038,0.7);
+  for(const z of [-7.85,-7.43]){
+    const ring=new THREE.Mesh(new THREE.RingGeometry(0.092,0.115,22),new THREE.MeshBasicMaterial({color:0xc27751,side:THREE.DoubleSide}));
+    ring.rotation.x=-Math.PI/2;ring.position.set(-5.1,1.006,z);skin.add(ring);
+  }
+  const kettle=new THREE.Mesh(new THREE.CylinderGeometry(0.082,0.121,0.19,13),appliance);
+  kettle.position.set(-5.11,1.12,-7.85);skin.add(kettle);
+  const handle=new THREE.Mesh(new THREE.TorusGeometry(0.093,0.017,6,14,Math.PI),edge);
+  handle.position.set(-5.11,1.222,-7.85);skin.add(handle);
+  box(skin,cabinet,-3.55,0.43,-8.09,1.53,0.42,0.47);
+  box(skin,cloth,-3.55,0.67,-8.14,1.53,0.12,0.43);
+  box(skin,cloth,-3.55,0.94,-8.267,1.53,0.435,0.17);
+  box(skin,edge,-3.57,0.42,-7.57,0.13,0.81,0.17);
+  box(skin,worktop,-3.57,0.88,-7.57,1.27,0.075,0.55);
+  for(const [x,z] of [[-3.92,-7.57],[-3.22,-7.61]]){
+    const dish=new THREE.Mesh(new THREE.CylinderGeometry(0.096,0.081,0.018,14),appliance);
+    dish.position.set(x,0.927,z);skin.add(dish);
+  }
+
+  // Flight deck and panoramic glazing.
+  const nose=cockpit.front,back=cockpit.entry,center=(nose+back)/2;
+  wall(0,-0.1,center,8.8,0.2,back-nose+0.12);wall(0,3.15,center,8.82,0.19,back-nose+0.15);
+  for(const side of [-1,1]){
+    wall(side*4.39,1.53,center,0.18,3.06,back-nose+0.18);
+    wall(side*3.32,1.54,back,2.29,3.08,0.2);
+    box(skin,edge,side*4.21,0.18,center,0.33,0.36,back-nose);
+    box(skin,edge,side*4.21,2.93,center,0.33,0.36,back-nose);
+    for(const z of [-12.89,-11.5,-10.11,-8.89]){
+      box(skin,trim,side*4.29,1.56,z,0.033,2.46,0.037);
+      box(skin,edge,side*4.27,0.61,z+0.38,0.074,0.53,0.65);
+      for(let i=0;i<4;i++)line(side*4.225,0.45+i*0.09,z+0.38,0.017,0.021,0.48,trim);
+    }
+  }
+  wall(0,0.42,nose,8.8,0.84,0.24);wall(0,2.95,nose,8.8,0.4,0.24);
+  for(const x of [-4.34,-2.47,0,2.47,4.34]){
+    const pillar=box(skin,edge,x,1.8,nose+0.03,0.19,1.98,0.275);
+    pillar.rotation.z=-x*0.033;
+  }
+  box(skin,viewport,0,1.79,nose-0.1,8.62,1.91,0.029);
+  line(0,0.86,nose+0.15,8.65,0.035,0.055);
+  line(0,2.75,nose+0.15,8.65,0.035,0.055);
+  sign(['FLIGHT DECK','AUTONOMOUS APPROACH'],0,2.58,back+0.11,1.95,0.45);
+  for(const x of [-2.86,2.86]){
+    line(x,3.035,center,0.11,0.035,3.8,ice);
+    lamp(0x98c9e0,14,x,2.78,center,6);
+    box(skin,deck,x,0.017,center,1.8,0.04,5.2);
+  }
+  box(skin,edge,-0.94,0.49,-12.79,3.46,0.99,0.82);
+  box(skin,plate,-0.94,0.93,-12.72,3.55,0.16,1.03);
+  box(skin,edge,-1.27,1.56,-12.71,2.82,1.2,0.19);
+  const terminal=display(skin,-1.27,1.56,-12.598,2.69,1.09);
+  const scopeTarget=new THREE.WebGLRenderTarget(672,400);
+  const scopeMaterial=new THREE.MeshBasicMaterial({map:scopeTarget.texture,toneMapped:false});
+  const scopeSmall=new THREE.Mesh(new THREE.PlaneGeometry(0.85,0.506),scopeMaterial);
+  const scopeWide=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.88),scopeMaterial);
+  scopeSmall.position.set(-0.82,1.51,-12.595);
+  scopeWide.position.set(1.83,1.786,nose+0.18);
+  scopeSmall.visible=scopeWide.visible=false;skin.add(scopeSmall,scopeWide);
+  box(skin,edge,2.55,0.47,-13.04,2.49,0.94,0.77);
+  box(skin,plate,2.55,0.94,-13.04,2.62,0.13,0.86);
+  sign(['AUTOPILOT','FLIGHT CONTROL'],2.73,1.17,-13.13,1.61,0.37);
+  for(let i=0;i<12;i++)line(1.49+i*0.175,1.017,-12.88,0.088,0.025,0.1,i%4===0?amber:teal);
+
+  const {x:sx,z:sz}=seatPosition;
+  box(skin,edge,sx,0.2,sz,0.64,0.36,0.66);
+  box(skin,trim,sx,0.39,sz,0.28,0.24,0.25);
+  box(skin,cloth,sx,0.57,sz,0.76,0.22,0.81);
+  box(skin,cloth,sx,1.05,sz+0.34,0.75,0.87,0.19).rotation.x=0.14;
+  box(skin,cloth,sx,1.56,sz+0.39,0.49,0.28,0.19);
+  for(const side of [-1,1]){
+    box(skin,trim,sx+side*0.47,0.67,sz,0.11,0.27,0.12);
+    box(skin,edge,sx+side*0.47,0.82,sz,0.15,0.08,0.52);
+    box(skin,amber,sx+side*0.23,1.035,sz+0.231,0.071,0.63,0.025).rotation.z=side*0.14;
+  }
+  const beltCard=sign(['LANDING SEAT','FASTEN SEATBELT'],2.91,1.14,-11.2,1.13,0.39);
+  const seatTarget=proxy('seat',sx,0.91,sz,1.07,1.4,0.94);
+  const beltTarget=proxy('seat',2.91,1.14,-11.18,1.18,0.44,0.04);
+
+  function drawComputer({mode,calls,scope,projected,queued,docked},focused){
+    const {rect,text,wrap}=terminal;
+    const pale='#d5eeeb',cool='#8fbac1',gold='#ffbd86';
+    rect(0,0,960,540,'#102229');rect(0,0,960,83,'#223a43');
+    text('SHIP COMPUTER',27,52,37,pale,700);text(docked?'DOCKED':'FLIGHT SYSTEMS',691,53,24,cool,700);
+    stationRows.forEach(([id,label],i)=>{
+      rect(22,rowTop+i*rowStep,300,rowHeight,id===focused?'#546968':id===mode?'#36505b':'#1c343e');
+      text(label,37,rowTop+i*rowStep+35,22,id===focused?'#fff0bc':pale,700);
+    });
+    rect(348,113,586,399,'#07191f');rect(348,113,586,2,'#638786');
+    scopeSmall.visible=scope&&mode==='scope';
+    scopeWide.visible=scope&&projected;
+    if(scopeSmall.visible){
+      text('TELESCOPE  /  TRACKING',371,155,27,pale,700);
+      text(projected?'OUTPUT: COCKPIT WINDOWS':'OUTPUT: SHIP COMPUTER',371,493,23,cool);
+    }else if(mode==='launch'){
+      text('DEPARTURE CHECK',371,165,29,pale,700);
+      text(docked?'LAUNCH ABORTED':'AUTOPILOT ENGAGED',371,229,31,gold,700);
+      wrap(docked?fuelWarning:'Manual launch is unavailable during approach.',371,298,27,530,pale,44);
+      if(docked)text('FUEL   /   BELOW LAUNCH MINIMUM',371,480,23,gold,700);
+    }else if(mode==='obera'){
+      text('OBERA UPLINK',371,160,29,pale,700);
+      wrap(oberaError,371,214,23,535,gold,38);
+      rect(367,417,263,70,focused==='queue'?'#546968':'#23444b');
+      rect(645,417,271,70,focused==='wait'?'#546968':'#23444b');
+      text(queued?'QUEUED':'QUEUE FOR RELAY',381,460,21,pale,700);
+      text('AWAIT CLEARANCE',658,460,22,pale,700);
+    }else{
+      text(mode==='hail'?'STATION UPLINK':'CONTACT HISTORY',371,165,29,pale,700);
+      text(mode==='hail'?'LATEST AUTOMATED RESPONSE':'LAST THREE CALLS  /  AUTOMATED',371,214,23,cool);
+      for(let i=0;i<(mode==='hail'?1:3);i++){
+        const y=274+i*68;
+        rect(371,y-34,533,53,i%2?'#142a33':'#1b3037');
+        text('CALL '+String(calls-i).padStart(2,'0'),391,y,23,cool,700);
+        text(stationReply,600,y,23,gold,700);
+      }
+    }
+    terminal.changed();
+  }
+  function computerAction(uv,mode){
+    const x=uv.x*960,y=(1-uv.y)*540;
+    if(x>=22&&x<=322){
+      const row=Math.floor((y-rowTop)/rowStep);
+      if(stationRows[row]&&(y-rowTop)%rowStep<=rowHeight)return stationRows[row][0];
+    }
+    if(mode==='obera'&&y>=417&&y<=487){
+      if(x>=367&&x<=630)return 'queue';
+      if(x>=645&&x<=916)return 'wait';
+    }
+    return null;
+  }
+  function animate(time,elapsed){
+    visibleSpace.update(elapsed,time);
+    bedAlarm.visible=time%1.65<0.84;
+    bedLight.intensity=bedAlarm.visible?3:0.3;
+    for(let i=0;i<126;i++){
+      const phase=(i*0.379+time*(0.047+i%6*0.006))%1;
+      flakes[i*3]=2.29+phase*2.58;
+      flakes[i*3+1]=0.26+(i*0.629+time*0.12)%2.28;
+      flakes[i*3+2]=-5.72+(i*0.513)%1.95+0.12*Math.sin(time*1.1+i);
+    }
+    flakeGeometry.attributes.position.needsUpdate=true;
+  }
+  const batches=new Map();
+  for(const mesh of [...skin.children]){
+    if(mesh.geometry!==cube||mesh.material.transparent||mesh.userData.action||mesh===bedAlarm)continue;
+    if(!batches.has(mesh.material))batches.set(mesh.material,[]);
+    batches.get(mesh.material).push(mesh);
+  }
+  for(const [material,meshes] of batches){
+    const batch=new THREE.InstancedMesh(cube,material,meshes.length);
+    meshes.forEach((mesh,i)=>{mesh.updateMatrix();batch.setMatrixAt(i,mesh.matrix);mesh.removeFromParent()});
+    skin.add(batch);
+  }
+  return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,
+    tablet, targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget],
+    setSeat(belted,docked){beltCard.setLabel(['LANDING SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
+    setHatch(label,amount){
+      if(label!==lastHatchLabel){lastHatchLabel=label;hatchStatus.setLabel(['AFT AIRLOCK',label])}
+      airlock.position.y=amount*2.78;
+      hatchTarget.visible=amount===0;
+    },
+    update:animate,
+    renderScope(renderer){renderer.setRenderTarget(scopeTarget);renderer.render(scene,visibleSpace.aimScope());renderer.setRenderTarget(null)},
+    disposeScope(){scopeTarget.dispose()}
+  };
+}
