@@ -69,7 +69,8 @@ const win = await pg.evaluate(() => {
     for (let k = 0; k < 4000 && !g.BS.won; k++) {
       P.hp = 99; P.inv = 0;
       const t = F.shades.find(s => s.type === 6 && !s.dead && s.x > 0 && (s.role === 'main' || s.role === 'part' || s.role === 'decoy'));
-      if (t) g.wApply({i: F.shades.indexOf(t), d: 3}, g.potMe ? g.potMe() : 'me');
+      if (t && t.role === 'main') { t.vt = 1; t.vulnK = 1.6; t.wcap = 1e9; }   // (as if its trick had opened it up)
+      if (t) g.wApply({i: F.shades.indexOf(t), d: 3, bt: 1}, g.potMe ? g.potMe() : 'me');
       g.update(1 / 30);
     }
     out.push({i, won: g.BS.won, shards: P.shards, gems: g.wallet - w0, parts: F.shades.filter(s => s.type === 6 && s.role === 'part').length});
@@ -100,7 +101,7 @@ check(dance.started && dance.judged >= 10 && dance.after < dance.hp0 - 20, 'a da
 const tough = await pg.evaluate(() => { const g = window.__game;const a = g.genFloor('X', 5).shades.find(s => s.role === 'main'), b = g.genFloor('X', 55).shades.find(s => s.role === 'main');return [a.hpMax, b.hpMax]; });
 check(tough[1] > tough[0] * 1.5, 'the second time round a boss has more health (' + tough + ')');
 // fists on a boss floor
-const fist = await pg.evaluate(() => { const g = window.__game, F = window.__arena(0), P = g.P, m = g.bMain();g.smith.eq = '';P.x = m.x; P.z = m.z + 1.2; P.yaw = -Math.PI / 2; g.onTileChange(); const h = m.hp; g.W.cd = 0; g.wPunch(); return [h, m.hp]; });
+const fist = await pg.evaluate(() => { const g = window.__game, F = window.__arena(4), P = g.P, m = g.bMain();g.smith.eq = '';P.x = m.x; P.z = m.z + 1.2; P.yaw = -Math.PI / 2; g.onTileChange(); const h = m.hp; g.W.cd = 0; g.wPunch(); return [h, m.hp]; });
 check(fist[1] < fist[0], 'with no weapon you can still punch a boss (' + fist + ')');
 
 if (A.shots) {

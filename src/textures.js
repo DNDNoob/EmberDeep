@@ -814,10 +814,51 @@ void surf(vec2 uv,out float h,out vec3 alb,out float rough,out float em){
   float pd=smoothstep(.6,.72,fbm(uv+.7,3.)*.8+lump*.2);alb=mix(alb,vec3(.025,.04,.035),pd*.7);h=mix(h,.3,pd);rough=mix(rough,.15,pd);
 #endif
 }`,
+// 28 turning rings wall: dark basalt courses, each block carved with a dial (rings, notches, a hand) and banded with riveted bronze
+`void surf(vec2 uv,out float h,out vec3 alb,out float rough,out float em){
+  vec2 q,id;float d;blocks(uv,vec2(1.,2.),.5,q,id,d);
+  float r=hash1(id+5.),r2=hash1(id+13.);
+  vec2 p=vec2(q.x,q.y*.625);                       // the block's own metres (a tile is 1 m wide, a course .625 m high), so dials are round
+  float rad=length(p),a=atan(p.y,p.x);
+  // the stone: fine-grained, faintly bedded, chipped at the arrises
+  float chip=(fbm(uv,20.)-.45)*.012;
+  float de=d-.006-chip*step(.4,r2);
+  float face=smoothstep(0.,.012,de);
+  float grain=fbm(uv*vec2(1.,.6)+r,14.),speck=smoothstep(.78,.92,vn(uv*180.,vec2(180.)));
+  float surfH=.8+r*.06+grain*.05+(p.x*(r2-.5)+p.y*(r-.5))*.05;
+  // the dial: two carved rings, twelve notches between them, a hand from the middle
+  float R1=.21+.02*r,R2=.15+.015*r;
+  float ring1=1.-smoothstep(.0,.012,abs(rad-R1)-.008),ring2=1.-smoothstep(.0,.01,abs(rad-R2)-.005);
+  float nt=fract(a/6.2831853*12.+.5)-.5,notch=(1.-smoothstep(.0,.02,abs(nt)*rad*6.2831853/12.-.006))*step(R2+.01,rad)*step(rad,R1-.012);
+  float ha=r*6.2831853,hx=dot(p,vec2(cos(ha),sin(ha))),hy=dot(p,vec2(-sin(ha),cos(ha)));
+  float hand=(1.-smoothstep(.0,.008,abs(hy)-.006*(1.-hx/R2)))*step(-.02,hx)*step(hx,R2-.01);
+  float hub=1.-smoothstep(.02,.03,rad);
+  float carve=max(max(ring1,ring2*.9),max(notch*.8,hand))*face;
+  // a riveted bronze band along the joint between the courses
+  float by=abs(fract(uv.y*2.)-.5);   // 0 at a block's middle, .5 at the course joint
+  float band=1.-smoothstep(.0,.006,abs(by-.5)-.028);
+  float rivet=(1.-smoothstep(.011,.017,length(vec2((fract(uv.x*4.)-.5)/4.,(fract(uv.y*2.+.5)-.5)*.625))))*band;
+  h=mix(.28+fbm(uv,80.)*.12,surfH,face)-carve*.14+hub*.04*face;
+  h=mix(h,.9+rivet*.07,band);
+  vec3 cS=vs3(vec3(.23,.25,.30),vec3(.24,.27,.25),vec3(.30,.27,.25),vec3(.16,.16,.19));
+  vec3 st=cS*(.78+.38*grain)*(1.+.12*(r-.5));st=mix(st,st*1.5,speck*.6);
+  st=mix(st,st*vec3(.82,.86,.9),smoothstep(.55,.85,fbm(uv+.7,5.))*.5);   // bloom of old damp
+  vec3 bronze=vec3(.55,.38,.16)*(.75+.4*fbm(uv+3.,24.)),verd=vec3(.22,.42,.36);
+  bronze=mix(bronze,verd,smoothstep(.5,.75,fbm(uv*vec2(1.,3.)+1.,10.))*.55);
+  vec3 inlay=mix(bronze*.8,vec3(.05),.25);
+  alb=mix(vec3(.08,.08,.09)*(.8+.4*fbm(uv,60.)),st,face);
+  alb=mix(alb,inlay,ring1*face);alb=mix(alb,alb*.45,max(ring2,notch)*face);alb=mix(alb,bronze*1.1,max(hand,hub)*face);
+  alb=mix(alb,bronze*(1.+.35*rivet),band);
+  rough=mix(.95,.8-.1*r,face);rough=mix(rough,.4,max(band,max(hand,hub)*face));
+  // the inner ring glows, faintly, on some blocks
+  float gl=ring2*face*step(.55,r2)*(.55+.1*sin(r*40.));
+  em=gl;if(gl>.01)alb=mix(alb,vec3(.3,.95,.85),ring2);
+}`,
+
 ];
 
 // 1 = floors and ceilings (one tile of texture over two metres), 0 = walls and the gate
-const FLAT = [0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1];
+const FLAT = [0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0];
 
 const VS = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 // one program per surface draws both layers: MODE 0 the colour (alpha: roughness or glow), MODE 1 the height. These shaders are big and

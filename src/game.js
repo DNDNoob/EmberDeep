@@ -14,6 +14,7 @@ import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
 import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
+import {RINGS,ringsHalf,ringsLayout,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {animalHitEffects,mooseModel,scoutGooseModel,MOOSE_ACH,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {STILL,stillwoodWarm,stillwoodWarmState} from './stillwood.js';
@@ -147,8 +148,8 @@ function bfs(g,W,H,sx,sy){
 // every floor that is not a Humming Rooms floor moves on to the next biome
 const ORDER=[0,1,2,3,5,6,7];
 function biomeIx(depth){return ORDER[(depth-1-Math.floor(depth/4))%ORDER.length]}
-function floorKind(depth){if(bossAt(depth))return 'arena';if(isArchiveDepth(depth))return 'archive';if(isCastleDepth(depth))return 'castle';if(depth>=4&&depth%4===0)return 'back';if(depth>=7&&depth%8===7)return 'forest';if(depth>=3&&depth%4===3)return 'cave';if(depth>=5&&depth%4===1)return 'dark';return 'maze'}
-const floorTypes={maze:'Stone Maze',cave:'The Hollow',back:'The Humming Rooms',dark:'The Black Hush',forest:'The Dark Forest',archive:'Forgotten Archive',castle:'Abandoned Castle'};
+function floorKind(depth){if(bossAt(depth))return 'arena';if(isArchiveDepth(depth))return 'archive';if(isCastleDepth(depth))return 'castle';if(depth>=4&&depth%4===0)return 'back';if(depth>=7&&depth%8===7)return 'forest';if(depth>=3&&depth%4===3)return 'cave';if(depth>=5&&depth%4===1)return 'dark';if(depth>=6&&depth%8===6)return 'rings';return 'maze'}
+const floorTypes={maze:'Stone Maze',cave:'The Hollow',back:'The Humming Rooms',dark:'The Black Hush',forest:'The Dark Forest',archive:'Forgotten Archive',castle:'Abandoned Castle',rings:'The Turning Rings'};
 function floorTypeName(depth){
   if(depth===0)return 'Lobby';
   const boss=bossAt(depth);
@@ -159,7 +160,7 @@ function genFloor(seedStr,depth,look){
   const ri=n=>(rng()*n)|0;
   let kind=floorKind(depth);
   const BA=kind==='arena'?bossAt(depth):null;   // a boss floor: one open arena
-  const cw=BA?8:Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
+  const cw=BA?8:kind==='rings'?ringsHalf():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
   const idx=(x,y)=>y*W+x;
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=ri(i+1);const t=a[i];a[i]=a[j];a[j]=t}return a};
   let g=null,stx=1,sty=1,cells=[];
@@ -225,10 +226,19 @@ function genFloor(seedStr,depth,look){
     // the boss's arena: one big open hall, walls all round, you come in at the south end and the way down is at the north end
     g=new Uint8Array(W*H).fill(1);
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)g[idx(x,y)]=0;
+    for(const c of bossLayoutAt(BA.i,'#'))g[idx(c[0],c[1])]=1;   // some arenas are not open halls (the greenhouse, the showroom)
     stx=cw;sty=H-2;
-    for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2)cells.push([x,y]);
+    for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2)if(!g[idx(x,y)])cells.push([x,y]);
   }
-  if(kind!=='cave'&&kind!=='back'&&kind!=='arena'){
+  let RL=null;
+  if(kind==='rings'){
+    // the Turning Rings (src/rings.js): ten rings round a middle room; you come in at the bottom of the outermost ring
+    RL=ringsLayout(mulberry32(hashStr(seedStr+'#rings'+depth)),W);g=new Uint8Array(W*H).fill(1);
+    for(let i=0;i<W*H;i++)if(RL.layer[i]>=0)g[i]=RL.base[i];
+    stx=RL.c;sty=RL.c;for(let y=H-1;y>RL.c;y--)if(RL.layer[y*W+RL.c]===RINGS.n&&!g[y*W+RL.c]){sty=y;break}
+    for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!g[idx(x,y)])cells.push([x,y]);
+  }
+  if(kind!=='cave'&&kind!=='back'&&kind!=='arena'&&kind!=='rings'){
     g=new Uint8Array(W*H).fill(1);
     const vis=new Uint8Array(cw*ch);
     const sx=ri(cw), sy=ri(ch);
@@ -262,7 +272,7 @@ function genFloor(seedStr,depth,look){
   const archive=kind==='archive'?carveArchive(g,W,mulberry32(hashStr(seedStr+'#archive'+depth))):null;
   const castle=kind==='castle'?carveCastle(g,W,mulberry32(hashStr(seedStr+'#castle'+depth))):null;
   let forestRoutes=null;
-  const reserved=(x,z)=>archive?.reserved(x,z)||castle?.reserved(x,z)||forestRoutes?.reserved(x,z);
+  const reserved=(x,z)=>archive?.reserved(x,z)||castle?.reserved(x,z)||forestRoutes?.reserved(x,z)||!!RL&&RL.layer[z*W+x]!==-1;   // nothing is fixed to the turning rings (or the middle room, whose walls turn)
   const landmark=archive||castle;
   if(landmark){
     [stx,sty]=landmark.start;
@@ -270,7 +280,7 @@ function genFloor(seedStr,depth,look){
   }
   // sanctuary: a 3x3 safe room around a brazier (tile value 4). Creatures never enter it.
   let safe=null;
-  if(kind==='arena'){}
+  if(kind==='arena'||kind==='rings'){}
   else if(kind==='cave'||kind==='back'){
     const sc=[];
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
@@ -304,12 +314,13 @@ function genFloor(seedStr,depth,look){
       if(ok&&rng()<0.07){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
     }
   }else if(kind==='arena'){for(const c of bossPillars(BA.i,W,H)){g[idx(c[0],c[1])]=3;pillars.push([c[0]+0.5,c[1]+0.5])}}
-  else if(kind!=='back')for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2)if(!reserved(x,y)&&g[idx(x,y)]===0&&rng()<0.6){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
+  else if(kind!=='back'&&!RL)for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2)if(!reserved(x,y)&&g[idx(x,y)]===0&&rng()<0.6){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
   const d0=bfs(g,W,H,stx,sty);
   // exit = farthest spot from the start
   let ex=stx,ey=sty,best=-1;
   for(const c of cells){const dd=d0[idx(c[0],c[1])];if(dd>best){best=dd;ex=c[0];ey=c[1]}}
   if(BA){ex=cw;ey=1}
+  if(RL){ex=RL.c;ey=RL.c}   // the way down is in the middle
   let cand=cells.filter(c=>!(c[0]===stx&&c[1]===sty)&&!(c[0]===ex&&c[1]===ey));
   // shards: spread out with farthest-point sampling on walking distance
   const minD=new Int32Array(W*H).fill(1e9);
@@ -344,7 +355,7 @@ function genFloor(seedStr,depth,look){
   }
   for(const q of shades)if(q.type===3){q.hid=6+rng()*6;q.hx=q.x;q.hz=q.z;q.x=-99;q.z=-99}
   let pool=cand.filter(c=>d0[idx(c[0],c[1])]>2);
-  const nCells=cw*ch;
+  const nCells=RL?400:cw*ch;
   const take=(type,n)=>{for(let i=0;i<n&&pool.length;i++)put(type,pool.pop())};
   take('oil',Math.round((Math.round(nCells/20)+1)*(kind==='dark'?1.5:1)));
   take('flash',1+(depth>3?1:0));
@@ -424,6 +435,12 @@ function genFloor(seedStr,depth,look){
       sconces.push({x:px,z:pz,dx:c[2],dz:c[3],lx:c[0]+0.5+c[2]*0.2,lz:c[1]+0.5+c[3]*0.2,ph:rng()*6.28});
     }
   }
+  if(RL)for(let k=1;k<8;k++){   // lamps on the outer wall, which never turns: every eighth of the way round (not at the bottom, where the lift comes in)
+    const a=Math.PI/2+k*Math.PI/4;let t=null;
+    for(let r=RL.c;r>1&&!t;r-=0.25){const x=Math.floor(RL.c+0.5+Math.cos(a)*r),y=Math.floor(RL.c+0.5+Math.sin(a)*r);if(RL.layer[y*W+x]!==RINGS.n||g[idx(x,y)])continue;
+      for(const d of DIRS)if(RL.layer[(y+d[1])*W+x+d[0]]===-1){t=[x,y,d[0],d[1]];break}}
+    if(t)sconces.push({x:t[0]+0.5+t[2]*0.44,z:t[1]+0.5+t[3]*0.44,dx:t[2],dz:t[3],lx:t[0]+0.5+t[2]*0.2,lz:t[1]+0.5+t[3]*0.2,ph:k*0.8});
+  }
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
     if(kind==='back'||reserved(x,y)||g[idx(x,y)]!==0||rng()>0.16)continue;
     for(const d of DIRS)if(g[idx(x+d[0],y+d[1])]===1){
@@ -438,7 +455,7 @@ function genFloor(seedStr,depth,look){
   if(kind==='back')for(const c of cells)if(rng()<0.72){const bad=rng()<0.13;panelAt[idx(c[0],c[1])]=bad?2:1;panels.push({x:c[0]+0.5,z:c[1]+0.5,ph:c[0]*1.7+c[1]*2.3,bad})}
   // noclip pockets: a wall you can walk through, hiding a scrap of somewhere else
   const pocketMask=new Uint8Array(W*H),phantoms=[],pockets=[];
-  if(kind!=='back'&&!BA){
+  if(kind!=='back'&&!BA&&!RL){
     const pc=[];
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
       if(reserved(x,y)||g[idx(x,y)]!==1)continue;
@@ -517,7 +534,7 @@ function genFloor(seedStr,depth,look){
       }
     }
     for(let i=dc.length-1;i>0;i--){const j=(dr()*(i+1))|0;const t=dc[i];dc[i]=dc[j];dc[j]=t}
-    const plan=doorPlan(seedStr,depth),want=BA?0:plan.count;
+    const plan=doorPlan(seedStr,depth),want=BA||RL?0:plan.count;
     const place=gap=>{for(const c of dc){
       if(sdoors.length>=want)break;
       if(sdoors.some(q=>Math.abs(q.tx-c[0])+Math.abs(q.ty-c[1])<gap))continue;
@@ -541,7 +558,7 @@ function genFloor(seedStr,depth,look){
   // looks are drawn last, from their own dice, so nothing above ever moves
   const vr=mulberry32(hashStr(seedStr+'#var#'+depth)),variant=pickVariant(vr,bi,look&&look.ix),B=BIOMES[bi];
   const litter=[];
-  if(variant.rubbleK>1&&kind!=='back'&&!archive){
+  if(variant.rubbleK>1&&kind!=='back'&&!archive&&!RL){
     const spots=[];
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=idx(x,y);if(g[i]!==0||safeMask[i]||pocketMask[i]||reserved(x,y)||(x===stx&&y===sty)||(x===ex&&y===ey))continue;
       for(const d of DIRS)if(g[idx(x+d[0],y+d[1])]===1){spots.push([x,y,d]);break}}
@@ -554,7 +571,7 @@ function genFloor(seedStr,depth,look){
   const stone=[B.stone[0]*variant.stone[0],B.stone[1]*variant.stone[1],B.stone[2]*variant.stone[2]];
   const forest=bi===8;
   // ingredients for the Brewer, from their own dice so nothing else moves
-  potSeedIngredients(seedStr,depth,g,W,H,safeMask,pocketMask,items,[[stx,sty],[ex,ey]],d0,bi,nCells,reserved);
+  potSeedIngredients(seedStr,depth,g,W,H,safeMask,pocketMask,items,[[stx,sty],[ex,ey]],d0,bi,nCells,RL?()=>false:reserved);
   fizzPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);
   if(BA)bossSpawn(BA,W,H,shades);
   critterPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);
@@ -562,8 +579,8 @@ function genFloor(seedStr,depth,look){
   grannyPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);   // Granny, about one floor in twenty   // the Fizzler, about one floor in ten
   const floor={W,H,g,cw,ch,kind:forest?'forest':kind==='forest'?'maze':kind,dark:kind==='dark',back:kind==='back',base:B.base,variant,litter,stone,wet:clamp(B.wet*variant.wetK,0,1),fogK:variant.fogK,ambK:variant.ambK,ambT:variant.ambT,torchT:variant.torch,tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},panels,panelAt,pocketMask,phantoms,pockets,blk:0,boT:22+rng()*25,props,discs,safe,safeMask,npcs,reveal:false,door,sdoors,traps,pillars,sconces,rubble,frames:[],start:{tx:stx,ty:sty,yaw},exit:{tx:ex,ty:ey,x:ex+0.5,z:ey+0.5},items,shades,
           seen:new Uint8Array(W*H),dist:d0,bi,biome:B,...(forest?{forest:true,fo:{seed:seedStr,depth}}:{}),
-          ...(BA?{boss:BA,music:'silent'}:{}),   // no floor music in an arena: the fight brings its own
-          name:BA?BOSSES[BA.i].arena:kind==='cave'?'The Hollow':kind==='dark'?'The Black Hush':BIOMES[bi].name};
+          ...(BA?{boss:BA,music:'silent',bossWalls:bossLayoutAt(BA.i,'#').length>0}:{}),...(RL?{rings:RL}:{}),   // no floor music in an arena: the fight brings its own
+          name:BA?BOSSES[BA.i].arena:RL?'The Turning Rings':kind==='cave'?'The Hollow':kind==='dark'?'The Black Hush':BIOMES[bi].name};
   if(forestRoutes){
     floor.forestRoutes=forestRoutes;
     const {creek:c,arch,oak}=forestRoutes;
@@ -652,7 +669,7 @@ function worldMaterial(o){
     m.userData.panel=!!o.panel;m.userData.em=emU;
     if(tex)m.onBeforeCompile=sh=>{
       sh.uniforms.uTime=UT;sh.uniforms.uEmK=emU;
-      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWPos;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWPos=position;');
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWPos;').replace('#include <begin_vertex>','#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;');
       sh.fragmentShader=sh.fragmentShader
         .replace('#include <common>','#include <common>\nvarying vec3 vWPos;uniform float uTime;uniform float uEmK;')
         .replace('#include <map_fragment>','vec2 pUv=vMapUv;\n'+mapChunk)
@@ -667,15 +684,17 @@ function worldMaterial(o){
   m.onBeforeCompile=sh=>{
     sh.uniforms.uTime=UT;sh.uniforms.uWet={value:o.wet||0};sh.uniforms.uEmK=emU;sh.uniforms.uPDepth={value:o.depth};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWPos;varying vec3 vWNor;')
-      .replace('#include <begin_vertex>','#include <begin_vertex>\nvWPos=position;vWNor=normal;');
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.0)).xyz;vWNor=normalize(mat3(modelMatrix)*normal);');
     const nrmChunk=THREE.ShaderChunk.normal_fragment_maps.replace(/vNormalMapUv/g,'pUv');
     sh.fragmentShader=sh.fragmentShader
       .replace('#include <common>','#include <common>\nvarying vec3 vWPos;varying vec3 vWNor;uniform float uTime;uniform float uWet;uniform float uEmK;uniform float uPDepth;'+NOISE_GLSL)
       .replace('#include <map_fragment>',`
   vec2 pUv=vMapUv;float wDist=distance(vWPos,cameraPosition);float pud=0.0;
   {vec3 Ng=normalize(vWNor);
-    vec3 Tw=abs(Ng.x)>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);
-    vec3 Bw=abs(Ng.y)>0.5?vec3(0.0,0.0,1.0):vec3(0.0,-1.0,0.0);
+    ${o.turn?`vec3 dp1=dFdx(vWPos),dp2=dFdy(vWPos);vec2 du1=dFdx(vMapUv),du2=dFdy(vMapUv);vec3 p2=cross(dp2,Ng),p1=cross(Ng,dp1);   // the texture's own axes (a turning ring's faces do not keep to the world's)
+    vec3 Tt=p2*du1.x+p1*du2.x,Bt=p2*du1.y+p1*du2.y;vec3 Tw=normalize(Tt+1e-6),Bw=normalize(Bt+1e-6);`
+    :`vec3 Tw=abs(Ng.x)>0.5?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);
+    vec3 Bw=abs(Ng.y)>0.5?vec3(0.0,0.0,1.0):vec3(0.0,-1.0,0.0);`}
     ${o.panel||o.phantom?'':`if(wDist<9.0){
       vec3 Vw=(cameraPosition-vWPos)/wDist;
       vec3 vt=vec3(dot(Vw,Tw),dot(Vw,Bw),abs(dot(Vw,Ng)));
@@ -730,13 +749,13 @@ function getWorldMat(F,k){
   if(k===8&&F.forestRoutes)return creekMaterial;
   const office=k>=10,kd=k%10,panel=kd===4||kd===6,B=F.biome,stoneFr=kd===7;
   const base=office?13:stoneFr?0:F.base,tex=office||kd===3||panel||stoneFr?null:F.tex;
-  const layer=kd===3?12:base+(panel?3:kd===5||stoneFr?0:kd);
+  const layer=kd===3?12:F.rings&&kd===0?28:base+(panel?3:kd===5||stoneFr?0:kd);   // the Turning Rings have walls of their own
   const kind=kd===3?3:panel?2:kd===5||stoneFr?0:kd;
   const wet=kind===1?(office?0.25:F.kind==='cave'?1:F.wet):0;
   const gl2=office?BIOMES[4].spec:B.spec,g=kind===3?0.15:gl2[kind];
-  const key=[layer,kd,wet,tex?SURFS.key(tex):''].join(':');
+  const key=[layer,kd,wet,tex?SURFS.key(tex):'',F.rings?'turn':''].join(':');
   let m=worldMats.get(key);
-  if(!m){m=worldMaterial({layer,kind,panel,bad:kd===6,phantom:kd===5,wet,tex,depth:layer===13?0.02:layer===14?0.025:layer>=15&&layer<17?0.03:0.06});worldMats.set(key,m)}
+  if(!m){m=worldMaterial({layer,kind,panel,bad:kd===6,phantom:kd===5,wet,tex,turn:!!F.rings,depth:layer===13?0.02:layer===14?0.025:layer>=15&&layer<17?0.03:layer===28?0.045:0.06});worldMats.set(key,m)}
   return m;
 }
 // characters, creatures and decor: painted procedural materials on top of physically based shading
@@ -1010,6 +1029,7 @@ function buildMesh(F,preview=false){
   const v=[],{W,H,g}=F,Y=F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
   if(F.start&&!F.lift&&!archiveRun)F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
   const dock=F.lift;
+  if(F.rings){const mesh=ringsWorldMesh(F);if(preview)return mesh;installWorldMesh(F,mesh);return}
   const quad=(p,n,uv,layer)=>{for(const i of[0,1,2,0,2,3])v.push(p[i][0],p[i][1],p[i][2],n[0],n[1],n[2],uv[i][0],uv[i][1],layer)};
   const wallQuad=F.castle?(p,n,uv,layer)=>drawCastlePerimeterWall(F.castle,quad,p,n,uv,layer):quad;
   const wall=(x,y)=>x<0||y<0||x>=W||y>=H?!(dock&&x===dock.tx-dock.fx&&y===dock.tz-dock.fz):g[y*W+x]===1;
@@ -1147,12 +1167,60 @@ function buildMesh(F,preview=false){
   if(preview)return mesh;
   installWorldMesh(F,mesh);
 }
+// triangles (9 numbers a vertex: position, normal, uv, surface kind) to a mesh, grouped by surface
+function quadsMesh(F,v){
+  const nV=v.length/9,tris=[];for(let i=0;i<nV;i+=3)tris.push(i);
+  tris.sort((a,b)=>v[a*9+8]-v[b*9+8]);
+  const pos=new Float32Array(nV*3),nor=new Float32Array(nV*3),uv=new Float32Array(nV*2),mats=[];
+  const geo=new THREE.BufferGeometry();let o=0,curK=-1,gStart=0;
+  for(const t of tris){
+    const k=v[t*9+8];
+    if(k!==curK){if(curK>=0)geo.addGroup(gStart,o-gStart,mats.length-1);curK=k;gStart=o;mats.push(getWorldMat(F,k))}
+    const a=t*9,b=a+9,c=a+18;
+    const ux=v[b]-v[a],uy=v[b+1]-v[a+1],uz=v[b+2]-v[a+2],wx=v[c]-v[a],wy=v[c+1]-v[a+1],wz=v[c+2]-v[a+2];
+    const flip=(uy*wz-uz*wy)*v[a+3]+(uz*wx-ux*wz)*v[a+4]+(ux*wy-uy*wx)*v[a+5]<0;
+    for(const s of flip?[a,c,b]:[a,b,c]){pos[o*3]=v[s];pos[o*3+1]=v[s+1];pos[o*3+2]=v[s+2];nor[o*3]=v[s+3];nor[o*3+1]=v[s+4];nor[o*3+2]=v[s+5];uv[o*2]=v[s+6];uv[o*2+1]=v[s+7];o++}
+  }
+  if(curK>=0)geo.addGroup(gStart,o-gStart,mats.length-1);
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  geo.computeBoundingSphere();
+  const mesh=new THREE.Mesh(geo,mats);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;return mesh;
+}
+// the Turning Rings: one mesh for what never turns (the middle room, the outer wall, the lift's passage), and one for each ring, turning
+// about the middle. A wall's faces belong to the wall's own ring: toward an open tile of its ring, and toward every tile of another ring
+// whatever is there (hidden inside stone when that is a wall too), so a ring can turn against its neighbors without leaving holes.
+function ringsWorldMesh(F){
+  const {W,H,g}=F,RG=F.rings,Y=WALL_H,dock=F.lift,cc=RG.c+0.5,parts=new Map();
+  const own=i=>RG.layer[i]>=1?RG.layer[i]:-1;
+  const quad=(k,p,n,uv,layer)=>{let v=parts.get(k);if(!v)parts.set(k,v=[]);for(const i of[0,1,2,0,2,3])v.push(p[i][0],p[i][1],p[i][2],n[0],n[1],n[2],uv[i][0],uv[i][1],layer)};
+  const face=(k,x,y,dx,dz)=>{   // the face on tile (x,y)'s edge toward (x+dx,y+dz), facing that way
+    if(dx)  {const e=x+(dx>0?1:0);quad(k,[[e,0,y],[e,0,y+1],[e,Y,y+1],[e,Y,y]],[dx,0,0],[[y,1],[y+1,1],[y+1,0],[y,0]],0)}
+    else    {const e=y+(dz>0?1:0);quad(k,[[x,0,e],[x+1,0,e],[x+1,Y,e],[x,Y,e]],[0,0,dz],[[x,1],[x+1,1],[x+1,0],[x,0]],0)}};
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const i=y*W+x,k=own(i);
+    if(g[i]!==1){
+      const fu=[[x/2,y/2],[(x+1)/2,y/2],[(x+1)/2,(y+1)/2],[x/2,(y+1)/2]];
+      quad(k,[[x,0,y],[x+1,0,y],[x+1,0,y+1],[x,0,y+1]],[0,1,0],fu,1);quad(k,[[x,Y,y],[x+1,Y,y],[x+1,Y,y+1],[x,Y,y+1]],[0,-1,0],fu,2);
+      for(const [dx,dz] of DIRS){const nx=x+dx,ny=y+dz;if(nx>=0&&ny>=0&&nx<W&&ny<H)continue;if(dock&&nx===dock.tx-dock.fx&&ny===dock.tz-dock.fz)continue;face(k,nx,ny,-dx,-dz)}   // the grid's edge (the lift's passage)
+      continue}
+    for(const [dx,dz] of DIRS){const nx=x+dx,ny=y+dz;if(nx<0||ny<0||nx>=W||ny>=H)continue;const j=ny*W+nx;
+      if(own(j)===k&&g[j]===1)continue;
+      face(k,x,y,dx,dz)}
+  }
+  // a floor just under, and a ceiling just over, the whole round: what shows through the seams while a ring is turning
+  {const e=W-1,fu=[[0,0],[e/2,0],[e/2,e/2],[0,e/2]];quad(-1,[[1,-0.012,1],[e,-0.012,1],[e,-0.012,e],[1,-0.012,e]],[0,1,0],fu,1);quad(-1,[[1,Y+0.012,1],[e,Y+0.012,1],[e,Y+0.012,e],[1,Y+0.012,e]],[0,-1,0],fu,2)}
+  const shift=v=>{for(let i=0;i<v.length;i+=9){v[i]-=cc;v[i+2]-=cc}return v};
+  const root=quadsMesh(F,parts.get(-1)||[]);RG.meshes=[];
+  for(let k=1;k<=RINGS.n;k++){const m=quadsMesh(F,shift(parts.get(k)||[]));m.position.set(cc,0,cc);m.userData.q=RG.q[k];root.add(m);RG.meshes[k]=m}
+  return root;
+}
 function installWorldMesh(F,mesh,deferCleanup=false){
   mesh.matrixAutoUpdate=false;
   if(worldMesh){
     const previous=worldMesh;
     scene.remove(previous);
-    if(deferCleanup)afterLiftFrame(()=>previous.geometry.dispose());else previous.geometry.dispose();
+    const gone=()=>{previous.geometry.dispose();for(const c of previous.children)c.geometry?.dispose()};
+    if(deferCleanup)afterLiftFrame(gone);else gone();
   }
   worldMesh=mesh;scene.add(worldMesh);
   if(F.castle&&!castleValley){castleValley=createCastleValley();scene.add(castleValley)}
@@ -4601,6 +4669,7 @@ function wHit(st,s,dbl=1){
   const dx=s.x-P.x,dz=s.z-P.z,l=Math.hypot(dx,dz)||1;
   const h={i:F.shades.indexOf(s),d:Math.round(d*100)/100,st:st.stun||0,kb:st.kb||0,dx:r3(dx/l),dz:r3(dz/l)};
   if(st.bleed)h.bl=st.bleed;if(st.burn)h.bu=st.burn;
+  if(s.type===6&&s.role==='main'&&F.boss&&bDef().id==='heart'){h.bt=heartOnBeat()?1:0;heartJudgeFx(h.bt)}
   const mk=(st.mark||0)||(st.markOnBleed&&st.bleed?4:0)||(st.markShade&&s.type===0?5:0);if(mk){h.mk=mk;h.mb=st.markBonus||0.15}
   if(st.root&&Math.random()<st.root){h.rt=st.rootT;if(st.rootQuake)h.rq=1}
   if(st.smoke){h.sm=st.smoke;if(st.slowSmoke)h.sl=st.smoke}
@@ -4617,12 +4686,16 @@ function wSend(hits){
 function wApply(h,by){
   const s=F.shades[h.i];if(!s||s.x<0||s.dead||s.type===3||s.down>0)return;
   if(!(s.hpMax>0)){s.hpMax=wMaxHp(s);s.hp=s.hpMax}
-  if(s.type===6){if(s.immune&&!h.ddr){if(by===potMe()&&(BS.said.imm||0)<R.time-4){BS.said.imm=R.time;say('It does not even flinch. He only respects the dance.',2.2)}return}if(!bossStruck(s))return}
+  if(s.type===6){if(s.immune&&!h.ddr){if(by===potMe()&&(BS.said.imm||0)<R.time-4){BS.said.imm=R.time;say('It does not even flinch. He only respects the dance.',2.2)}return}if(!bossStruck(s,by))return}
   const e=s.pe||{};if(e.dodge&&Math.random()<0.5){s.hpShow=1;return}   // Lucky Clover / Phantom Step on a monster: half the blows miss
-  const dmg=+h.d*(s.markT>0?1+(s.markB||0):1)*(e.tough?0.5:1)*(e.vuln?(s.pk&&s.pk.vm||2):1)*bossArmor(s);
+  let dmg=+h.d*(s.markT>0?1+(s.markB||0):1)*(e.tough?0.5:1)*(e.vuln?(s.pk&&s.pk.vm||2):1)*bossArmor(s);
+  if(s.type===6&&s.role==='main'&&BOSSES[s.boss].id==='heart'&&h.bt!==undefined){   // the Ember Heart: on the beat a heavy blow, off it the heart drinks it in
+    if(h.bt)dmg=+h.d*2.4;else{s.hp=Math.min(s.hpMax,s.hp+ +h.d*0.7);s.hpShow=4;s.healT=0.5;return}}
+  if(s.type===6&&s.role==='main'&&s.vt>0&&s.wcap!==undefined){dmg=Math.min(dmg,Math.max(0,s.wcap));s.wcap-=dmg;if(s.wcap<=0.001){s.vt=0;s.vulnK=1;s.wcap=undefined;bCapped(s)}}   // each opening only gives so much
   const big=s.type===6&&s.role!=='add';   // a boss shrugs off most of a stun and cannot be shoved or pinned
   s.hp-=dmg;s.hitT=0.25;s.hpShow=4;
   if(h.st)s.stun=Math.max(s.stun,big?Math.min(+h.st,0.25):+h.st);if(s.type!==1&&s.type!==6&&h.st)s.state=0;
+  if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].id==='gloop')gloopKnock(s,h);   // every blow knocks the Gloop flying
   if(h.kb>0&&(h.dx||h.dz)&&!big){   // knockback, and a slam if a wall gets in the way
     let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx])break;k=q}
     if(k>0)potPlace(s,s.x+h.dx*k,s.z+h.dz*k);
@@ -4642,7 +4715,7 @@ function wKill(s){
   if(near){potBurst(x,0.5,z,s.type===2?[0.4,0.6,1]:s.type===1?[0.7,0.68,0.62]:[0.45,0.25,0.6],30,1);tone(110,0.5,'sawtooth',0.12,0,-80);noise(0.4,0.15,700,0.8)}
   s.x=s.z=-99;s.state=0;s.pe=null;s.bleed=s.burnD=null;s.markT=0;s.down=40+Math.random()*30;s.hp=0;
   if(s.type===10){s.down=4;s.lv=(s.lv||1)+1;spiSync=1;if(near)say('The spider curls up... then skitters off into the dark. It will be back, bigger.',3.5)}   // level up, back soon
-  if(s.type===8){s.down=0;slugSplit(s)}   // one gone, two more
+  if(s.type===8){s.down=0;slugSplit(s)}   // one gone, three more
   if(s.ks)for(const o of potMons(x,z,1.6,false))wApply({i:F.shades.indexOf(o),d:s.ks,st:0.5,kb:0.3,dx:r3((o.x-x)/(Math.hypot(o.x-x,o.z-z)||1)),dz:r3((o.z-z)/(Math.hypot(o.x-x,o.z-z)||1))},by);
   if(s.kx&&burning)for(const o of potMons(x,z,1.4,false))wApply({i:F.shades.indexOf(o),d:s.kx,st:0.8},by);
   if(by===potMe())wReward(s.type);else if(by)mpSend({k:'wk',d:R.depth,t:s.type},by);
@@ -5149,9 +5222,9 @@ emoteButton();
 // curls up, then comes back somewhere else a level higher: bigger, quicker, and quicker at spinning. Its level is the host's, sent
 // to everyone ({k:'spl'}); the silk on each player is that player's own, spun while a spinning spider is right beside them.
 // Floors ending in 4 have slugs. A slug that reaches you crawls up your leg and onto your face, and you cannot see. Press U (pad Y,
-// or the PEEL button) to peel one off; it lands in front of you, dazed. Kill one and two more crawl out somewhere else: the floor
-// keeps a pool of them (SLUG.pool), most waiting off the map, and a kill wakes two of them up; once those are all awake, a kill
-// makes two brand new ones. There is no limit.
+// or the PEEL button) to peel one off; it lands in front of you, dazed. Kill one and three more crawl out somewhere else: the floor
+// keeps a pool of them (SLUG.pool), most waiting off the map, and a kill wakes three of them up; once those are all awake, a kill
+// makes three brand new ones. There is no limit.
 // Downed (co-op only): losing your last heart while a friend is still standing on the floor puts you down for 30 s instead of out.
 // A friend can help you up (E beside you, 2.5 s); you get up on half a heart and can only limp until you are healed to a whole one.
 // Nobody comes in time, and you are out like before (spectating until the next floor).
@@ -5244,15 +5317,15 @@ function slugRideCheck(s){
 function slugDrop(s,x,z){
   if(!s||s.type!==8)return;s.ride=0;s.pool=0;s.rideBy=null;potPlace(s,x,z);s.stun=Math.max(s.stun,3);s.state=0;s.calm=4;
 }
-// a slug killed: it is gone for good, and two more crawl out somewhere else
+// a slug killed: it is gone for good, and three more crawl out somewhere else
 // a new slug on the end of the list (guests add the same ones when the host says how many there are: {k:'slx'})
 function slugNew(){const q={type:8,x:-99,z:-99,gx:0,gy:0,px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,ph:Math.random()*6.28,d:99,snd:0,ft:0,fs:0};F.shades.push(q);return q}
 function slugSplit(s){
   s.pool=1;s.ride=0;s.x=s.z=-99;let n=0;
-  for(const q of F.shades){if(n>=2)break;if(q.type!==8||!q.pool||q===s)continue;q.pool=0;q.hp=q.hpMax=wMaxHp(q);q.stun=1.5;q.state=0;potFar(q,8);n++}
-  for(;n<2;n++){const q=slugNew();q.hp=q.hpMax=wMaxHp(q);q.stun=1.5;potFar(q,8)}   // no more waiting: brand new ones (there is no limit)
+  for(const q of F.shades){if(n>=3)break;if(q.type!==8||!q.pool||q===s)continue;q.pool=0;q.hp=q.hpMax=wMaxHp(q);q.stun=1.5;q.state=0;potFar(q,8);n++}
+  for(;n<3;n++){const q=slugNew();q.hp=q.hpMax=wMaxHp(q);q.stun=1.5;potFar(q,8)}   // no more waiting: brand new ones (there is no limit)
   if(MP.on)mpSend({k:'slx',d:R.depth,n:F.shades.length});
-  if(Math.hypot(s.x-P.x,s.z-P.z)<16||n)say(n?'Splat! Somewhere in the dark, '+(n>1?'two more':'another')+' crawl'+(n>1?'':'s')+' out.':'Splat!',2.4);
+  if(Math.hypot(s.x-P.x,s.z-P.z)<16||n)say('Splat! Somewhere in the dark, three more crawl out.',2.4);
 }
 // everyone: a slug climbs onto your face
 function slugOn(i){
@@ -5622,14 +5695,8 @@ function buildGranny(s,t,ex,ez){
 // someone comes close ({k:'bst'}) and ends when every 'main' and 'part' is dead ({k:'bd'}): the seal breaks, gems, ingredients and a trophy.
 const BS={hz:[],nid:0,started:false,won:false,wake:0,el:null,card:null,cardT:0,dance:null,beat:0,mus:0,dust:0,reveal:0,frz:null,said:{},goo:0,cool:0,lastHit:0};
 const BADD={rat:{hp:2.5,rad:0.2,sp:2.5},candle:{hp:3,rad:0.18,sp:1.5},ember:{hp:2,rad:0.18,sp:2.1}};
-// decorative columns, fixed per boss (the arena is 17 x 17 tiles: walls on the edge, open inside)
-function bossPillars(i,W,H){
-  const c=(W-1)/2,L=[];
-  if(i===0||i===2||i===4)for(const [x,y] of[[4,4],[W-5,4],[4,H-5],[W-5,H-5]])L.push([x,y]);
-  if(i===5)for(const [x,y] of[[3,c],[W-4,c]])L.push([x,y]);
-  if(i===8||i===9)for(const [x,y] of[[3,3],[W-4,3],[3,H-4],[W-4,H-4]])L.push([x,y]);
-  return L;
-}
+// the columns, fixed per boss (from its arena's layout)
+function bossPillars(i){return bossLayoutAt(i,'o')}
 function bossSpawn(BA,W,H,shades){
   const D=BOSSES[BA.i],hp=bossHp(BA.i,BA.cyc),mk=(role,o)=>({type:6,boss:BA.i,role,x:-99,z:-99,gx:0,gy:0,px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,
     ph:shades.length*1.7,d:99,snd:0,face:Math.PI/2,t:0,c1:2,c2:3,c3:5,dead:true,...o});
@@ -5640,7 +5707,7 @@ function bossSpawn(BA,W,H,shades){
     for(let i=0;i<4;i++)shades.push(mk('part',{size:0.35,rad:0.27,hp:Math.round(20*k),hpMax:Math.round(20*k)}))}
   const adds=D.id==='rat'?['rat',6]:D.id==='tallow'?['candle',4]:D.id==='heart'?['ember',6]:null;
   if(adds)for(let i=0;i<adds[1];i++){const a=BADD[adds[0]];shades.push(mk('add',{kind:adds[0],rad:a.rad,hp:a.hp*k,hpMax:a.hp*k,size:1}))}
-  if(D.id==='mimic')for(let i=0;i<3;i++)shades.push(mk('decoy',{rad:0.45,hp:1,hpMax:1,size:1}));
+  if(D.id==='mimic')for(let i=0;i<5;i++)shades.push(mk('decoy',{rad:0.45,hp:1,hpMax:1,size:1}));
 }
 const bMain=()=>F&&F.boss?F.shades.find(q=>q.type===6&&q.role==='main'):null;
 const bDef=()=>BOSSES[F.boss.i];
@@ -5650,11 +5717,13 @@ const turnTo=(a,b,k)=>{a=a||0;const d=angD(a,b);return a+Math.sign(d)*Math.min(M
 const bMe=()=>MP.on?MP.id:'me';
 const bWho=t=>t.loc?bMe():t.p.id;
 function bSet(s,st,t){s.state=st;s.t=t||0}
-// move a boss through the open arena: walls on the edge and the columns stop it; true when it ran into something
+// move a boss through its arena: the walls (the edge, and any inside) and the columns stop it; what it ran into (1 x, 2 z, 4 a column)
+const bWallAt=(x,z,r)=>{const q=Math.min(r,0.42);return solidAt(x-q,z-q)||solidAt(x+q,z-q)||solidAt(x-q,z+q)||solidAt(x+q,z+q)};
 function bMove(s,vx,vz,dt){
   const r=s.rad||0.3;let nx=s.x+vx*dt,nz=s.z+vz*dt,hit=0;
   const lo=1+r,hx=F.W-1-r,hz=F.H-1-r;
   if(nx<lo){nx=lo;hit|=1}if(nx>hx){nx=hx;hit|=1}if(nz<lo){nz=lo;hit|=2}if(nz>hz){nz=hz;hit|=2}
+  if(F.bossWalls){if(bWallAt(nx,s.z,r)){nx=s.x;hit|=1}if(bWallAt(nx,nz,r)){nz=s.z;hit|=2}}
   for(const q of F.pillars){const dx=nx-q[0],dz=nz-q[1],d=Math.hypot(dx,dz),m=r+0.24;if(d<m&&d>1e-4){nx=q[0]+dx/d*m;nz=q[1]+dz/d*m;hit|=4}}
   s.x=nx;s.z=nz;s.gx=Math.floor(nx);s.gy=Math.floor(nz);s.px=-1;return hit;
 }
@@ -5715,6 +5784,7 @@ function bossStart(quiet){
   const D=bDef();bossCard(D.name,D.hint+(F.boss.cyc?'  ·  round '+(F.boss.cyc+1):''));
   tone(55,1.6,'sawtooth',0.18,0,-20);tone(82,1.6,'sawtooth',0.12,0.05,-25);noise(1.2,0.12,300,0.5);rumble(400,0.6,0.6);
   if(D.id!=='mime')setTimeout(()=>{if(F&&F.boss&&!BS.won)say(D.taunt,2.2)},1600);
+  if(!MP.guest&&D.id==='gloop')for(const f of BP.props)if(f.kind==='furnace')bzAdd({k:'pool',x:r3(f.x+f.ex[0]*0.45),z:r3(f.z+f.ex[1]*0.45),r:0.5,life:1e5,c:[0.9,0.3,0.05],fx:'burn'});   // the furnace mouths are hot underfoot
   {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&D.id!=='boogie')say(D.hint+'.',4)},4200)}
 }
 function bossWin(){
@@ -5753,39 +5823,52 @@ function bossTick(s,dt,TG){
   s.t-=dt;s.c1-=dt;s.c2-=dt;s.c3-=dt;
   BTICK[s.boss](s,dt,T0,T);
 }
-// minions: rats nip you, candlelings snuff your torch, embers burst on you
+// minions: rats nip you (and go for whoever carries the cheese), candlelings snuff the candelabras (and your torch), embers burst on you
 function addTick(s,dt,T0,T){
   const a=BADD[s.kind],sp=a.sp*bSpd(s);
-  if(s.kind==='candle'){const w=BP.props.find(p=>p.kind==='window'&&p.st===1);if(w){const g={x:w.x+w.ex*0.6,z:w.z};if(bToward(s,g,sp*1.3,dt,0)<0.5){w.st=0;w.t=0;BP.dirty=true;noise(0.2,0.15,1200,1)}return}}   // they hurry to shut an open window
+  if(s.kind==='candle'){const c=bNearProp(s,'cand',p=>p.st===1);if(c&&bDist(s,c)<7){if(bToward(s,c,sp*1.25,dt,0)<0.5){c.st=0;BP.dirty=true;bpSound('snuff',c)}
+      for(const t of T0)if(bDist(s,t)<s.rad+0.28){bFuel(t,25,'A candleling snuffs at your torch');s.killer=null;bossKill(s);return}return}}
+  if(s.kind==='rat'){const it=BP.items.find(q=>q.holder);const h=it&&T0.find(t=>bWho(t)===it.holder);if(h)T=h}   // they can smell the cheese
   bToward(s,T,sp,dt,0);
   for(const t of T0)if(bDist(s,t)<s.rad+0.28){
-    if(s.kind==='candle')bFuel(t,25,'A candleling snuffs at your torch');else bHit(t);
+    if(s.kind==='candle')bFuel(t,25,'A candleling snuffs at your torch');else if(bHit(t)&&s.kind==='rat')bDrop(bWho(t));
     s.killer=null;bossKill(s);return;
   }
 }
+const bNearProp=(s,kind,f)=>{let b=null,bd=1e9;for(const p of BP.props)if(p.kind===kind&&(!f||f(p))){const d=Math.hypot(p.x-s.x,p.z-s.z);if(d<bd){bd=d;b=p}}return b};
+// a bitten player drops what they carry (a step away, so they do not just pick it up again)
+function bDrop(w){
+  const it=BP.items.find(q=>q.holder===w);if(!it)return;const t=mpTargets().find(q=>bWho(q)===w),a=Math.random()*6.283;
+  it.holder='';it.x=r2(clamp((t?t.x:F.W/2)+Math.cos(a)*1.1,1.5,F.W-1.5));it.z=r2(clamp((t?t.z:F.H/2)+Math.sin(a)*1.1,1.5,F.H-1.5));BP.dirty=true;
+}
 // what each boss does (the host): T0 everyone it can hunt, T the nearest
 const BTICK=[
-  // 0 King Ratbag: chases, rears up and charges in a straight line (a wall dazes him), bites, and squeals for his subjects
+  // 0 King Ratbag: lives in the drains. Set the cheese at a drain mouth and he comes out to eat it, wide open for a whacking (whack him
+  // enough and he bolts); leave him hungry and he bursts out of a drain near someone, bites, and brings his subjects
   (s,dt,T0,T)=>{
-    const sp=bSpd(s);
+    const sp=bSpd(s),pipes=BP.props.filter(p=>p.kind==='pipe'),p2=s.hp<s.hpMax*0.5;if(!pipes.length)return;
+    const home=p=>{s.x=p.x-p.ex[0]*0.3;s.z=p.z-p.ex[1]*0.3;s.face=Math.atan2(p.ex[1],p.ex[0]);s.gx=Math.floor(s.x);s.gy=Math.floor(s.z)};
+    let p=pipes[s.pipe|0]||pipes[0];
     switch(s.state){
-      case 1:{
-        const bait=ratBait(s);
-        if(bait){const d2=bToward(s,bait,2.5*sp,dt,0);if(d2<0.45){bait.st=2;bait.t=9;BP.dirty=true;bpSound('snap',bait);mpSend({k:'bfx2',w:'snap'});say('SNAP! Ratbag is caught in his own trap!',2);bSet(s,4,0.1);bossBlow(s,0.12,4.5,1.8)}break}   // he cannot resist cheese
-        const d=bToward(s,T,1.9*sp,dt,s.rad+0.15);
-        if(!s.sum1&&s.hp<s.hpMax*0.7||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.4){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,6,1.1);return}
-        if(d<s.rad+0.75&&s.c2<=0){bSet(s,5,0.42);return}
-        if(d>2&&s.c1<=0&&los(s.x,s.z,T.x,T.z)){bSet(s,2,0.85/Math.min(sp,1.3));return}
-        break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),2.6*dt);if(s.t<=0){bSet(s,3,2.6);s.hitSet={}}break;
-      case 3:{const v=7.2*sp,hit=bMove(s,Math.cos(s.face)*v,Math.sin(s.face)*v,dt);
-        for(const t of T0){const w=bWho(t);if(!s.hitSet[w]&&bDist(s,t)<s.rad+0.32){s.hitSet[w]=1;bHit(t)}}
-        if(hit){bSet(s,4,2.3);s.vulnK=0.5;s.vt=2.3;s.c1=3.5+Math.random()*2;bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3.5,max:2.2,w:0.16,hh:0.22,c:[0.6,0.5,0.4]})}
-        else if(s.t<=0){bSet(s,1);s.c1=2.5}
-        break}
-      case 4:if(s.t<=0)bSet(s,1);break;
-      case 5:if(s.t<=0){for(const t of T0)if(bDist(s,t)<s.rad+0.7&&Math.abs(angD(s.face,bAim(s,t)))<1)bHit(t);s.c2=1.5;bSet(s,1)}break;
-      case 6:if(s.t<=0){bAdds('rat',3);bSet(s,1)}break;
+      case 1:{home(p);if(pipes.some(q=>q.st===1))s.t=Math.min(s.t,0.7);if(s.t>0)break;
+        const bait=pipes.find(q=>q.st===1);
+        if(bait){p=bait;s.eat=1}
+        else{const tg=T0[(Math.random()*T0.length)|0]||T,near=pipes.slice().sort((a,b)=>bDist(a,tg)-bDist(b,tg));p=near[(Math.random()*Math.min(3,near.length))|0];s.eat=0;
+          if(p2)for(const q of near.slice(3).sort(()=>Math.random()-0.5).slice(0,2))if(q.st===0){q.st=2;q.t=1.2}}   // in a rage he rattles other drains too
+        s.pipe=pipes.indexOf(p);home(p);bSet(s,2,s.eat?1.2:p2?0.8:1.2);BP.dirty=true;break}
+      case 2:home(p);if(s.t<=0){
+        if(s.eat&&p.st===1){const e=p2?2.8:3.6;p.st=3;p.t=e;s.x=p.x+p.ex[0]*1.05;s.z=p.z+p.ex[1]*1.05;s.face=Math.atan2(-p.ex[1],-p.ex[0]);bSet(s,3,e);bOpen(s,0,e,0.14);BP.dirty=true}
+        else{s.x=p.x+p.ex[0]*0.7;s.z=p.z+p.ex[1]*0.7;s.face=bAim(s,T);s.hitSet={};bSet(s,4,1/Math.min(sp,1.3));bAdds('rat',p2?3:2,{x:s.x,z:s.z})}}
+        break;
+      case 3:if(s.t<=0){p.st=0;p.t=0;BP.dirty=true;BP.spawnT=2.5;bSet(s,5,3);s.fast=0}break;   // he has finished the cheese: back down the drain
+      case 4:{const v=6.6*sp,hit=bMove(s,Math.cos(s.face)*v,Math.sin(s.face)*v,dt);
+        for(const t of T0){const w=bWho(t);if(!s.hitSet[w]&&bDist(s,t)<s.rad+0.32){s.hitSet[w]=1;if(bHit(t))bDrop(w)}}
+        if(hit||s.t<=0)bSet(s,5,4);break}
+      case 5:{const q=bNearProp(s,'pipe');
+        if(bToward(s,{x:q.x+q.ex[0]*0.25,z:q.z+q.ex[1]*0.25},(s.fast?5.2:3.6)*sp,dt,0)<0.35||s.t<=0){s.pipe=pipes.indexOf(q);s.fast=0;bSet(s,1,p2?1.2+Math.random()*1.5:2+Math.random()*2.5);break}
+        if(!s.fast)for(const t of T0)if(bDist(s,t)<s.rad+0.3&&!(s.bt>0)){if(bHit(t))bDrop(bWho(t));s.bt=1}
+        if(s.bt>0)s.bt-=dt;break}
+      default:s.pipe=0;bSet(s,5,3);
     }
   },
   // 1 The Boogie Man: weapons do nothing; dance-offs (src/bosses.js charts), round after round, until he drops
@@ -5800,374 +5883,552 @@ const BTICK=[
     else if(s.state===3&&s.t<=0)bSet(s,4,go('him'));
     else if(s.state===4&&s.t<=0)bSet(s,1,2.2);
   },
-  // 2 The Gloop (and every piece of it): hops after you, splats a shockwave and a puddle; the big one leaps onto you
+  // 2 The Gloop (and every piece of it): hops after you and splats. Every blow knocks it flying: bank it off the bumpers and into one of
+  // the furnaces to burn it. Burned enough, it splits, and every piece has to go in too.
   (s,dt,T0,T)=>{
     const sp=bSpd(s),big=s.size>0.9;
+    if(s.state===7){gloopFly(s,dt);return}
     switch(s.state){
-      case 1:if(s.t<=0){const d=bDist(s,T),a=bAim(s,T),hop=Math.min(Math.max(d-s.rad*0.5,0.4),1.6+1.4*s.size);s.face=a;s.vx=Math.cos(a)*hop/0.6;s.vz=Math.sin(a)*hop/0.6;bSet(s,2,0.6)}break;
+      case 1:if(s.t<=0){const d=bDist(s,T),a=bAim(s,T),hop=Math.min(Math.max(d-s.rad*0.5,0.4),1.4+1.2*s.size);s.face=a;s.vx=Math.cos(a)*hop/0.6;s.vz=Math.sin(a)*hop/0.6;bSet(s,2,0.6)}break;
       case 2:bMove(s,s.vx*sp,s.vz*sp,dt);if(s.t<=0){
         for(const t of T0)if(bDist(s,t)<s.rad+0.25)bHit(t);
-        if(s.size>0.5)bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3,max:0.8+1.4*s.size,w:0.14,hh:0.2,c:[0.4,1,0.3]});
-        bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.3+0.45*s.size,life:7,c:[0.25,0.75,0.15],fx:'goo'});bSet(s,3,0.35)}break;
+        if(s.size>0.5)bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3,max:0.8+1.2*s.size,w:0.14,hh:0.2,c:[0.4,1,0.3]});
+        bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.3+0.4*s.size,life:6,c:[0.25,0.75,0.15],fx:'goo'});bSet(s,3,0.35)}break;
       case 3:if(s.t<=0){
-        if(big&&s.c1<=0){s.c1=6.5;s.lx=T.x;s.lz=T.z;bzAdd({k:'mark',x:r3(T.x),z:r3(T.z),r:1.25,delay:1.4,c:[0.4,1,0.3],ring:3.2});bSet(s,4,0.5)}
-        else bSet(s,1,(0.55-0.25*(1-s.size))/Math.min(sp,1.4))}break;
+        if(big&&s.c1<=0){s.c1=7.5;s.lx=T.x;s.lz=T.z;bzAdd({k:'mark',x:r3(T.x),z:r3(T.z),r:1.2,delay:1.4,c:[0.4,1,0.3],ring:3});bSet(s,4,0.5)}
+        else bSet(s,1,(0.65-0.25*(1-s.size))/Math.min(sp,1.4))}break;
       case 4:if(s.t<=0){s.vx=(s.lx-s.x)/0.9;s.vz=(s.lz-s.z)/0.9;s.face=Math.atan2(s.vz,s.vx);bSet(s,5,0.9)}break;
-      case 5:bMove(s,s.vx,s.vz,dt);if(s.t<=0){bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:1.1,life:8,c:[0.25,0.75,0.15],fx:'goo'});bShake(0.6,s.x,s.z);bSet(s,3,0.9)}break;
+      case 5:bMove(s,s.vx,s.vz,dt);if(s.t<=0){bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:1.1,life:7,c:[0.25,0.75,0.15],fx:'goo'});bShake(0.6,s.x,s.z);bSet(s,3,0.9)}break;
       default:bSet(s,1,0.4);
     }
   },
-  // 3 The Big Dill: a freezing aura (everyone works that out themselves), seed spit, and a roll that bounces off the walls. Pickled at half health.
+  // 3 The Big Dill: runs from you through the greenhouse rows. Chase him into a dead end (the levers shut the gates and make more of them),
+  // or run him ragged and catch him, and he curls up where you can hit him. He spits frozen seeds back at whoever chases him.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s),pk=s.hp<s.hpMax*0.5;s.frozen=pk;
-    if(pk&&!s.pkd){s.pkd=1;bSet(s,6,1.4);return}
+    const sp=bSpd(s),dn=bDist(s,T);
+    s.tire=clamp((s.tire||0)+(dn<4.5?dt/24:-dt/9),0,1);
     switch(s.state){
-      case 1:{bToward(s,T,1.35*sp*(pk?1.2:1),dt,1.2);
-        if(s.c1<=0){bSet(s,2,0.6);s.c1=3.2}
-        else if(s.c2<=0&&bDist(s,T)>1.5){bSet(s,3,0.7);s.c2=7}
+      case 1:case 6:{
+        s.rt=(s.rt||0)-dt;if(s.rt<=0||!s.goal){s.rt=0.2;s.goal=dillPlan(s,T0)}
+        const v=(s.state===6?4.6:3.55-1.25*s.tire)*sp;if(Math.hypot(s.goal.x-s.x,s.goal.z-s.z)>0.05)bToward(s,s.goal,v,dt,0);
+        if(s.state===6){if(s.t<=0)bSet(s,1);break}
+        if(dn<s.rad+0.5||s.cornered&&dn<1.9){bSet(s,5,4.5);bOpen(s,0.05,4.5,0.14);s.tire=0;break}
+        if(s.c1<=0&&dn<4.2&&los(s.x,s.z,T.x,T.z)){s.c1=2.4+Math.random();const a=bAim(s,T);for(let i=-1;i<=1;i++)bShot(s,a+i*0.22,{sp:5,r:0.1,c:[0.85,0.95,0.6],fx:'chill',y:0.6})}
+        s.pT=(s.pT||0)-dt;if(s.pT<=0&&dn<5){s.pT=1.2;bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.42,life:4,c:[0.7,0.85,0.95],fx:'goo'})}   // frost where he has run
         break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){const n=pk?7:5;for(let i=0;i<n;i++)bShot(s,s.face+(i-(n-1)/2)*0.22,{sp:4.6,r:0.1,c:[0.85,0.95,0.6],fx:'chill',y:0.7,pool:pk?{r:0.4,life:5,c:[0.6,0.7,0.2],fx:'goo'}:null});bSet(s,1)}break;
-      case 3:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){const v=(pk?6.4:5.4)*sp;s.vx=Math.cos(s.face)*v;s.vz=Math.sin(s.face)*v;s.bn=0;s.hitSet={};s.pT=0;bSet(s,4,4.5)}break;
-      case 4:{const h=bMove(s,s.vx,s.vz,dt);
-        if(h){if(h&1)s.vx=-s.vx;if(h&2)s.vz=-s.vz;if(h&4){s.vx=-s.vx;s.vz=-s.vz}s.bn++;s.hitSet={};bShake(0.3,s.x,s.z);
-          if(s.bn===1||s.bn===3){const a=bAim(s,T),v=Math.hypot(s.vx,s.vz);s.vx=Math.cos(a)*v;s.vz=Math.sin(a)*v}}
-        s.face=Math.atan2(s.vz,s.vx);
-        for(const t of T0){const w=bWho(t);if(!s.hitSet[w]&&bDist(s,t)<0.62){s.hitSet[w]=1;bHit(t)}}
-        if(pk){s.pT-=dt;if(s.pT<=0){s.pT=0.35;bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.45,life:6,c:[0.6,0.7,0.2],fx:'goo'})}}
-        if(s.bn>=3||s.t<=0){bSet(s,5,1);s.vulnK=0.5;s.vt=1}
-        break}
-      case 5:if(s.t<=0)bSet(s,1);break;
-      case 6:if(s.t<=0){bSet(s,1);s.c1=0.5}break;
+      case 5:if(s.t<=0){bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:4,max:2.6,w:0.16,hh:0.25,c:[0.7,0.9,1]});bSet(s,6,1.8);s.goal=null}break;   // he bursts out of his ball, and off he goes
+      default:bSet(s,1);
     }
   },
-  // 4 Mother Tallow: blows your torch out, lobs hot wax, sends candlelings; she melts as she is hurt
+  // 4 Mother Tallow: she goes round snuffing the candelabras (and so do her candlelings). While four or more burn she stands in the light
+  // and can be hurt; in the dark she cannot. Relight them. Hurt her enough in one go and she flares and blows most of them out.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s);
+    const sp=bSpd(s),p2=s.hp<s.hpMax*0.5;
     switch(s.state){
-      case 1:{bToward(s,T,1.05*sp,dt,1.4);
-        if(!s.sum1&&s.hp<s.hpMax*0.6||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.3){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2);return}
-        if(s.c1<=0&&bDist(s,T)<6){bSet(s,2,0.9);s.c1=6.5}
-        else if(s.c2<=0){bSet(s,4,0.7);s.c2=4}
+      case 1:{
+        if(!s.sum1&&s.hp<s.hpMax*0.65||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.35){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2);return}
+        const c=s.c2<=0?bNearProp(s,'cand',p=>p.st===1):null;
+        if(c){if(bToward(s,c,1.35*sp,dt,0.85)<0.95){s.cand=c.i;bSet(s,2,0.9);break}}
+        else bToward(s,T,1.0*sp,dt,1.6);
+        if(s.c1<=0&&bDist(s,T)<5.5){bSet(s,3,0.8);s.c1=7.5}
+        else if(s.c3<=0){bSet(s,4,0.7);s.c3=p2?3.8:5.2}
         break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),2.5*dt);if(s.t<=0){bzAdd({k:'cone',fx:'snuff',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.5,len:6,life:1.5});bSet(s,3,1.5)}break;
-      case 3:if(s.t<=0)bSet(s,1);break;
+      case 2:{const c=BP.props[s.cand];if(c)s.face=turnTo(s.face,bAim(s,c),4*dt);if(s.t<=0){if(c&&c.st===1){c.st=0;BP.dirty=true;bpSound('snuff',c)}s.c2=p2?2.6:3.8;bSet(s,1)}break}
+      case 3:s.face=turnTo(s.face,bAim(s,T),2.5*dt);if(s.t<=0){bzAdd({k:'cone',fx:'snuff',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.5,len:6,life:1.4});bSet(s,6,1.4)}break;
       case 4:if(s.t<=0){for(const t of T0.slice(0,3))for(let k=0;k<(T0.length>1?1:3);k++){const a=Math.random()*6.283,r=k?0.7+Math.random()*1.3:0;
-          bzAdd({k:'mark',x:r3(clamp(t.x+Math.cos(a)*r,1.5,F.W-1.5)),z:r3(clamp(t.z+Math.sin(a)*r,1.5,F.H-1.5)),r:0.75,delay:1.25+k*0.2,c:[1,0.85,0.5],pool:{r:0.65,life:8,c:[0.95,0.88,0.65],fx:'goo'}})}
+          bzAdd({k:'mark',x:r3(clamp(t.x+Math.cos(a)*r,1.5,F.W-1.5)),z:r3(clamp(t.z+Math.sin(a)*r,1.5,F.H-1.5)),r:0.75,delay:1.25+k*0.2,c:[1,0.85,0.5],pool:{r:0.65,life:7,c:[0.95,0.88,0.65],fx:'goo'}})}
         bSet(s,1)}break;
       case 5:if(s.t<=0){bAdds('candle',2);bSet(s,1)}break;
+      case 6:if(s.t<=0)bSet(s,1);break;
+      case 7:if(s.t<=0){const lit=BP.props.filter(p=>p.kind==='cand'&&p.st===1).sort((a,b)=>bDist(s,a)-bDist(s,b));
+        for(const c of lit.slice(0,Math.max(2,lit.length-2)))c.st=0;BP.dirty=true;
+        bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:5,max:7,w:0.18,hh:0.3,c:[1,0.9,0.6]});bSet(s,1);s.c2=3}break;   // she flares, and the wind of it blows the candles out
+      default:bSet(s,1);
     }
   },
-  // 5 The Grand Mimic: hops, lashes its tongue (and reels you in), spits coins, then shuts and shuffles with its decoys: find the real one
+  // 5 The Grand Mimic: hops, lashes its tongue (and reels you in), spits coins. Then it shuts, its decoys line up beside it, and they all
+  // shuffle. Keep your eye on it: strike the right chest and it is dazed and open; strike a wrong one and that one bites. Faster each round.
   (s,dt,T0,T)=>{
     const sp=bSpd(s),dec=F.shades.filter(q=>q.type===6&&q.role==='decoy');
     switch(s.state){
       case 1:{bToward(s,T,1.6*sp,dt,1.1);
-        if(s.c3<=0){bSet(s,5,3.6);s.c3=13;mimicShuffleStart(s,dec);return}
+        if(s.c3<=0){mimicDeal(s,dec);return}
         if(s.c1<=0&&bDist(s,T)<3.6){bSet(s,2,0.55);s.c1=3.4}
         else if(s.c2<=0){bSet(s,4,0.5);s.c2=5}
         break}
       case 2:s.face=turnTo(s.face,bAim(s,T),4*dt);if(s.t<=0){bzAdd({k:'line',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),len:3.8,w:0.22,life:0.45,pull:1,ow:s.rad+0.45});bSet(s,3,0.5)}break;
       case 3:if(s.t<=0)bSet(s,1);break;
       case 4:if(s.t<=0){for(let i=0;i<10;i++)bShot(s,s.face+(Math.random()-0.5)*1.6,{sp:3.5+Math.random()*2.5,r:0.09,c:[1,0.8,0.25],y:0.35,life:3});bSet(s,1)}break;
-      case 5:mimicShuffle(s,dec,dt);if(s.t<=0){bSet(s,6,9);for(const q of dec)q.state=6}break;
-      case 6:if(s.t<=0||s.found){mimicReveal(s,dec)}break;
+      case 5:case 6:mimicMove(dec);if(s.t<=0){if(s.state===5)bSet(s,6,BP.x.sh?BP.x.sh.len:3);else{mimicMove(dec,true);bSet(s,7,7);for(const q of dec)if(!q.dead)q.state=7}}break;
+      case 7:if(s.t<=0)mimicEnd(s,dec,'slow');break;   // too slow: it bursts out laughing
+      case 8:if(s.t<=0)bSet(s,1);break;
+      default:bSet(s,1);
     }
   },
-  // 6 Sir Suckalot: sucks you toward his nozzle (and spits you out), overheats after, blasts dust and debris
+  // 6 Sir Suckalot: chases you and blasts dust; then he sucks, dragging you and loose junk to his nozzle. Walk a bowling ball into his
+  // suction: three of them and his bag bursts and he is on his back, wide open. Every time, he gets back up angrier.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s);
+    const sp=bSpd(s),rg=Math.min(s.rage|0,4);
     switch(s.state){
-      case 1:{bToward(s,T,1.6*sp,dt,1.6);
-        if(s.c1<=0){bSet(s,2,0.8);s.c1=8}
+      case 1:{bToward(s,T,(1.5+0.15*rg)*sp,dt,1.6);
+        if(s.c1<=0){bSet(s,2,0.8);s.c1=Math.max(4,7-0.8*rg)}
         else if(s.c2<=0){bSet(s,5,0.6);s.c2=5.5}
         break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){bzAdd({k:'cone',fx:'pull',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.6,len:8,life:3.4,ow:s.rad+0.35});bSet(s,3,3.4)}break;
-      case 3:s.face=turnTo(s.face,bAim(s,T),0.9*dt);if(s.t<=0){bSet(s,4,2.8);s.vulnK=0.5;s.vt=2.8}break;
-      case 4:if(s.t<=0)bSet(s,1);break;
+      case 2:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){const L=3.6+0.6*rg;bzAdd({k:'cone',fx:'pull',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.65,len:8.5,life:L,ow:s.rad+0.35,pk:r2(1+0.12*rg)});s.jT=0.3;bSet(s,3,L)}break;
+      case 3:s.jT-=dt;if(s.jT<=0){s.jT=0.95-0.12*rg;vacJunk(s)}if(s.t<=0)bSet(s,1);break;   // (a ball held in the suction is checked in bpHost)
+      case 4:if(s.t<=0){bSet(s,1);s.c1=Math.min(s.c1,2.5)}break;   // choking on a ball
       case 5:if(s.t<=0){bzAdd({k:'dust',x:r3(s.x),z:r3(s.z),r:3.4,life:0.5});for(let i=0;i<8;i++)bShot(s,i/8*6.283+Math.random()*0.3,{sp:4,r:0.1,c:[0.7,0.6,0.5],y:0.3,life:2.5});bSet(s,1)}break;
+      case 7:if(s.t<=0){bSet(s,1);s.c1=3;s.rage=(s.rage|0)+1}break;   // back on his wheels, and angrier
+      default:bSet(s,1);
     }
   },
-  // 7 The Mime: silent. Boxes you in with walls you cannot see, hauls you in on a rope that is not there, shoots an invisible bow, pushes a wall
+  // 7 The Mime: he copies whoever stands in the spotlight, mirrored across the middle of the stage and a moment late. Walk him onto a
+  // trapdoor and pull a lever (or have a friend pull it) and down he goes, stuck and open for a beating. Touch him and he hits you; now
+  // and then he mimes a bow, a box or a rope at someone. Not a sound.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s),d=bDist(s,T);
+    const sp=bSpd(s),free=s.state<9;s.hist=s.hist||[];
+    let pp=T0.find(t=>bWho(t)===BP.x.pp);
+    if(free&&(!pp||(s.ppT=(s.ppT||0)-dt)<=0)){mimeCast(s,T0);pp=T0.find(t=>bWho(t)===BP.x.pp)}
+    if(free&&pp){s.hist.push([R.time,pp.x,pp.z]);while(s.hist.length>2&&s.hist[1][0]<R.time-1.25)s.hist.shift();
+      const h=s.hist[0],g={x:clamp(h[1],1.4,F.W-1.4),z:clamp(F.H-h[2],1.4,F.H-1.4)};
+      if(Math.hypot(g.x-s.x,g.z-s.z)>0.03){const d=Math.hypot(g.x-s.x,g.z-s.z),v=Math.min(6.5*sp,d/dt);bMove(s,(g.x-s.x)/d*v,(g.z-s.z)/d*v,dt)}
+      s.face=turnTo(s.face,bAim(s,pp),6*dt)}
+    if(free){
+      for(const t of T0){const w=bWho(t);s.tch=s.tch||{};if(bDist(s,t)<s.rad+0.33&&!(s.tch[w]>R.time)){s.tch[w]=R.time+1.3;bHit(t)}}
+      for(const p of BP.props)if(p.kind==='trap'&&p.st===1&&Math.hypot(s.x-p.x,s.z-p.z)<0.8){s.x=p.x;s.z=p.z;s.trap=p.i;s.hist.length=0;bSet(s,9,0.8);return}}
+    const vic=T0.find(t=>bWho(t)===s.vic)||T;
     switch(s.state){
-      case 1:{bToward(s,T,1.7*sp,dt,1.6);
-        if(s.c1<=0){bSet(s,2,0.9);s.c1=9}
-        else if(s.c2<=0&&d>2.2){bSet(s,3,0.7);s.c2=6}
-        else if(s.c3<=0){bSet(s,Math.random()<0.5?5:7,0.8);s.c3=3.5}
-        else if(d<s.rad+0.6&&!(s.bt>0)){bHit(T);s.bt=1.5}
-        if(s.bt>0)s.bt-=dt;
-        break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),4*dt);if(s.t<=0){const h=0.85,x=T.x,z=T.z,W=(a,b,c,e)=>bzAdd({k:'wall',x0:r3(a),z0:r3(b),x1:r3(c),z1:r3(e),life:5.5});
+      case 1:if(s.c1<=0){s.c1=Math.max(3.5,6-0.5*F.boss.cyc);const vs=T0.length>1?T0.filter(t=>t!==pp):T0,v=vs[(Math.random()*vs.length)|0];s.vic=v?bWho(v):'';bSet(s,[2,3,5][(Math.random()*3)|0],0.9)}break;
+      case 2:if(s.t<=0){const h=0.85,x=vic.x,z=vic.z,W=(a,b,c,e)=>bzAdd({k:'wall',x0:r3(a),z0:r3(b),x1:r3(c),z1:r3(e),life:4.5});
         W(x-h,z-h,x+h,z-h);W(x+h,z-h,x+h,z+h);W(x+h,z+h,x-h,z+h);W(x-h,z+h,x-h,z-h);bSet(s,1)}break;
-      case 3:s.face=turnTo(s.face,bAim(s,T),4*dt);if(s.t<=0){bzAdd({k:'cone',fx:'tug',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.4,len:7,life:1.8,ow:s.rad+0.4});bSet(s,4,1.8)}break;
-      case 4:s.face=turnTo(s.face,bAim(s,T),2*dt);for(const t of T0)if(bDist(s,t)<s.rad+0.5&&bHit(t)){bSet(s,1);break}if(s.t<=0)bSet(s,1);break;
-      case 5:s.face=turnTo(s.face,bAim(s,T),5*dt);if(s.t<=0){bShot(s,s.face,{sp:8.5,r:0.08,c:[0.9,0.9,1],y:0.75,life:2,sz:0.4});bSet(s,6,0.4)}break;
+      case 3:if(s.t<=0){const a=bAim(s,vic);bzAdd({k:'cone',fx:'tug',x:r3(s.x),z:r3(s.z),yaw:r3(a),cone:0.35,len:8,life:1.4,ow:s.rad+0.4});bSet(s,4,1.4)}break;
+      case 4:if(s.t<=0)bSet(s,1);break;
+      case 5:if(s.t<=0){bShot(s,bAim(s,vic),{sp:8,r:0.08,c:[0.9,0.9,1],y:0.75,life:2.2,sz:0.4});bSet(s,6,0.4)}break;
       case 6:if(s.t<=0)bSet(s,1);break;
-      case 7:if(s.t<=0){const a=s.face,nx=-Math.sin(a),nz=Math.cos(a),x=s.x+Math.cos(a)*0.7,z=s.z+Math.sin(a)*0.7;
-        bzAdd({k:'pwall',x0:r3(x-nx*1.6),z0:r3(z-nz*1.6),x1:r3(x+nx*1.6),z1:r3(z+nz*1.6),vx:r3(Math.cos(a)*1.7),vz:r3(Math.sin(a)*1.7),life:5});bSet(s,8,1.2)}break;
-      case 8:if(s.t<=0)bSet(s,1);break;
+      case 9:if(s.t<=0){bSet(s,10,4.5);bOpen(s,0.12,4.5,0.14)}break;   // down the trapdoor, and stuck in it to the waist
+      case 10:if(s.t<=0)bSet(s,11,0.8);break;
+      case 11:if(s.t<=0){bSet(s,1);s.ppT=0;s.trap=-1;s.c1=2}break;   // he climbs out, and the spotlight moves on
+      default:bSet(s,1);
     }
   },
-  // 8 The Cuckoo Clock: a swinging pendulum, rolling gears, flung springs, and on the hour: freeze, or else
+  // 8 The Cuckoo Clock: stands in the middle of its own face while the hands sweep the floor (jump the low minute hand, stay ahead of the
+  // tall hour hand), swings its pendulum at anyone close, rolls gears and flings springs. On the hour it chimes: freeze while the bird
+  // calls, then the bird hangs out, worn out, and you can hit it.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s);
-    const pa=s.face+Math.sin(R.time*2.4)*0.9;   // the swing follows the shared clock, so everyone sees it where it hits
-    for(const t of T0){const d=bDist(s,t);if(d<s.rad+1.25&&d>s.rad*0.5&&Math.abs(angD(pa,bAim(s,t)))<0.28&&!(s.pT>0)){if(bHit(t))s.pT=1}}
+    const sp=bSpd(s),p2=s.hp<s.hpMax*0.5;
+    s.x=F.W/2;s.z=F.H/2;s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);
+    if(!BP.x.hd){BP.x.hd=[-Math.PI/2,0,0,Math.PI*0.25,0,0,1];clockHands(true,p2)}
+    if(p2&&!s.p2){s.p2=1;if(s.state<4)clockHands(true,true)}
+    s.face=turnTo(s.face,bAim(s,T),0.9*dt);
+    if(s.state<4){const pa=s.face+Math.sin(R.time*2.4)*0.9;   // the swing follows the shared clock, so everyone sees it where it hits
+      for(const t of T0){const d=bDist(s,t);if(d<s.rad+1.4&&d>s.rad*0.5&&Math.abs(angD(pa,bAim(s,t)))<0.28&&!(s.pT>0)){if(bHit(t))s.pT=1}}}
     if(s.pT>0)s.pT-=dt;
     switch(s.state){
-      case 1:{bToward(s,T,0.75*sp,dt,1.5);
-        if(s.c3<=0){bSet(s,4,1.3);s.c3=11+Math.random()*3;s.hour=(s.hour|0)%3+1}
-        else if(s.c1<=0){bSet(s,2,0.7);s.c1=4.5}
-        else if(s.c2<=0){bSet(s,3,0.6);s.c2=6}
-        break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){for(const t of T0.length>1?T0:[T,T,T]){const a=bAim(s,t)+(Math.random()-0.5)*0.7;
-        bzAdd({k:'roll',x:r3(s.x+Math.cos(a)*0.6),z:r3(s.z+Math.sin(a)*0.6),vx:r3(Math.cos(a)*3.4*sp),vz:r3(Math.sin(a)*3.4*sp),r:0.27,life:6})}bSet(s,1)}break;
+      case 1:if(s.c3<=0){bSet(s,4,1.6);s.hour=(s.hour|0)%3+1}
+        else if(s.c1<=0){bSet(s,2,0.7);s.c1=p2?4:5.5}
+        else if(s.c2<=0){bSet(s,3,0.6);s.c2=7}
+        break;
+      case 2:if(s.t<=0){for(const t of T0.length>1?T0:[T,T]){const a=bAim(s,t)+(Math.random()-0.5)*0.7;
+        bzAdd({k:'roll',x:r3(s.x+Math.cos(a)*0.8),z:r3(s.z+Math.sin(a)*0.8),vx:r3(Math.cos(a)*3.2*sp),vz:r3(Math.sin(a)*3.2*sp),r:0.27,life:6})}bSet(s,1)}break;
       case 3:if(s.t<=0){for(const t of T0)for(let k=0;k<2;k++){const a=Math.random()*6.283,r=k*1.2;bzAdd({k:'mark',x:r3(clamp(t.x+Math.cos(a)*r,1.5,F.W-1.5)),z:r3(clamp(t.z+Math.sin(a)*r,1.5,F.H-1.5)),r:0.7,delay:1.2+k*0.25,c:[0.9,0.75,0.4]})}bSet(s,1)}break;
-      case 4:if(s.t<=0){const dur=0.9*s.hour+1.2;bzAdd({k:'freeze',life:dur,n:s.hour});bSet(s,5,dur);s.vulnK=0.5;s.vt=dur}break;
-      case 5:if(s.t<=0)bSet(s,1);break;
+      case 4:if(s.t<=0){clockHands(false);const dur=0.9*s.hour+1.2;bzAdd({k:'freeze',life:dur,n:s.hour});bSet(s,5,dur)}break;
+      case 5:if(s.t<=0){bSet(s,6,3.4);bOpen(s,0,3.4,0.14)}break;
+      case 6:if(s.t<=0){bSet(s,1);s.c3=12+Math.random()*3;s.c1=Math.max(s.c1,2);clockHands(true,p2)}break;
+      default:bSet(s,1);
     }
   },
-  // 9 The Ember Heart: shockwaves on its beat (jump them), fireballs, eruptions under your feet, embers; at half health the floor itself erupts
+  // 9 The Ember Heart: everything here keeps its beat, and you can hear it and see it. Strike on the beat for a heavy blow; strike off it
+  // and the heart drinks the blow and heals. Its vents erupt in patterns on the beat, and the beat quickens as it weakens.
   (s,dt,T0,T)=>{
-    const sp=bSpd(s),p2=s.hp<s.hpMax*0.5;s.frozen=p2;
-    if(p2){s.tl=(s.tl||5)-dt;if(s.tl<=0){s.tl=5.5;for(let k=0;k<9;k++){const x=2+((Math.random()*(F.W-4))|0),z=2+((Math.random()*(F.H-4))|0);bzAdd({k:'mark',x:x+0.5,z:z+0.5,r:0.55,delay:1.5,c:[1,0.35,0.05],sq:1})}}}
-    switch(s.state){
-      case 1:{bToward(s,T,0.9*sp,dt,2);
-        if(!s.sum1&&s.hp<s.hpMax*0.66||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.33){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2);return}
-        if(s.c1<=0){bSet(s,2,0.55);s.c1=p2?3.2:4.2}
-        else if(s.c2<=0){bSet(s,3,0.6);s.c2=p2?2.6:3.4}
-        else if(s.c3<=0){bSet(s,4,0.5);s.c3=7;s.er=p2?4:3;s.erT=0}
-        break}
-      case 2:if(s.t<=0){bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3.1*sp,max:9,w:0.17,hh:0.28,c:[1,0.4,0.08]});if(p2)s.ring2=0.75;bSet(s,1)}break;
-      case 3:s.face=turnTo(s.face,bAim(s,T),4*dt);if(s.t<=0){const n=p2?5:3;for(const t of T0){const a=bAim(s,t);for(let i=0;i<n;i++)bShot(s,a+(i-(n-1)/2)*0.18,{sp:5,r:0.14,c:[1,0.5,0.1],y:0.6,fx:'burn',sz:1.4})}bSet(s,1)}break;
-      case 4:if(s.t<=0)bSet(s,1);break;
-      case 5:if(s.t<=0){bAdds('ember',3,s);bSet(s,1)}break;
-    }
-    if(s.ring2>0){s.ring2-=dt;if(s.ring2<=0)bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3.1*sp,max:9,w:0.17,hh:0.28,c:[1,0.4,0.08]})}
-    if(s.er>0){s.erT-=dt;if(s.erT<=0){s.erT=0.45;s.er--;for(const t of T0)bzAdd({k:'mark',x:r3(t.x),z:r3(t.z),r:0.7,delay:1,c:[1,0.4,0.05],pillar:1})}}
+    const sp=bSpd(s),f=clamp(s.hp/s.hpMax,0,1),p2=f<0.5,bpm=Math.round(64+34*(1-f)+(p2?8:0));
+    if(!BP.x.bt||Math.abs(BP.x.bt[2]-bpm)>=2)heartTempo(bpm);
+    bToward(s,T,0.45*sp,dt,2.2);
+    if(!s.sum1&&s.hp<s.hpMax*0.66||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.33){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2)}
+    const b=Math.floor(heartBeat());if(b!==s.lb){s.lb=b;heartBeatHost(s,b,T0,p2)}
+    if(s.state===5&&s.t<=0){bAdds('ember',3,s);bSet(s,1)}
+    else if(s.state>1&&s.state<5&&s.t<=0)bSet(s,1);
+    else if(!s.state)bSet(s,1);
   },
 ];
-// ---- the Mimic's shell game
-function mimicShuffleStart(s,dec){
-  const cx=F.W/2,cz=F.H/2-1,o=Math.random()*6.283,all=[s,...dec];
-  s.slots=all.map((q,i)=>[cx+Math.cos(o+i*Math.PI/2)*3,cz+Math.sin(o+i*Math.PI/2)*3]);
-  all.forEach((q,i)=>{q.slot=i;if(q!==s){q.x=s.x;q.z=s.z;q.dead=false;q.hp=1;q.state=5;q.stun=0}});
-  s.found=false;s.swapT=0.5;
+// ---- the Gloop's pinball
+function gloopKnock(s,h){
+  if(!(h.dx||h.dz))return;const v=(s.size>0.9?5.2:s.size>0.5?6.8:8.2)*(0.85+Math.min(+h.d||1,6)*0.05);
+  s.vx=h.dx*v;s.vz=h.dz*v;s.face=Math.atan2(s.vz,s.vx);s.stun=0;bSet(s,7,0);
 }
-function mimicShuffle(s,dec,dt){
-  const all=[s,...dec.filter(q=>!q.dead)];
-  s.swapT-=dt;if(s.swapT<=0&&s.t>0.8){s.swapT=0.55;const a=all[(Math.random()*all.length)|0],b=all[(Math.random()*all.length)|0];if(a!==b){const k=a.slot;a.slot=b.slot;b.slot=k}}
-  for(const q of all){const g=s.slots[q.slot],dx=g[0]-q.x,dz=g[1]-q.z,d=Math.hypot(dx,dz);if(d>0.02){const v=Math.min(d,5*dt);q.x+=dx/d*v;q.z+=dz/d*v;q.face=Math.atan2(dz,dx)}q.gx=Math.floor(q.x);q.gy=Math.floor(q.z)}
-  for(const q of all)if(q!==s)q.state=5;
+function gloopFly(s,dt){
+  const hit=bMove(s,s.vx,s.vz,dt);if(hit&1)s.vx=-s.vx*0.85;if(hit&2)s.vz=-s.vz*0.85;if(hit&3)bShake(0.15,s.x,s.z);
+  for(const b of BP.props)if(b.kind==='bumper'){const dx=s.x-b.x,dz=s.z-b.z,d=Math.hypot(dx,dz),m=0.42+s.rad*0.85;
+    if(d<m&&d>1e-4){const nx=dx/d,nz=dz/d,vn=s.vx*nx+s.vz*nz;if(vn<0){s.vx-=2*vn*nx;s.vz-=2*vn*nz}
+      const v0=Math.hypot(s.vx,s.vz)||1,v=Math.max(v0*1.15,6);s.vx*=v/v0;s.vz*=v/v0;s.x=b.x+nx*m;s.z=b.z+nz*m;b.st=1;b.t=0.35;BP.dirty=true;bpSound('boing',b)}}
+  for(const f of BP.props)if(f.kind==='furnace'){const mx=f.x+f.ex[0]*0.3,mz=f.z+f.ex[1]*0.3;
+    if(Math.hypot(s.x-mx,s.z-mz)<0.85+s.rad*0.5&&s.vx*f.ex[0]+s.vz*f.ex[1]<=0.5){gloopBurn(s,f);return}}
+  const k=Math.exp(-1.15*dt);s.vx*=k;s.vz*=k;s.face=Math.atan2(s.vz,s.vx);
+  if(Math.hypot(s.vx,s.vz)<1.2)bSet(s,3,0.5);
 }
-function mimicReveal(s,dec){
-  for(const q of dec)if(!q.dead){q.killer=null;bossKill(q)}
-  const hit=s.found;bSet(s,1);s.c1=1.5;s.found=false;if(hit)bossBlow(s,0.14,4,1.8);
+function gloopBurn(s,f){
+  f.st=2;f.t=1.5;BP.dirty=true;bpSound('roar',f);
+  potBurst(s.x,0.5,s.z,[1,0.5,0.1],50,1.6);bShake(0.6,s.x,s.z);
+  if(s.role==='main'){s.hp-=0.34*s.hpMax;s.hitT=0.4;s.hpShow=5}else s.hp=0;
+  if(s.hp<=0){s.killer=null;wKill(s);return}
+  s.x=f.x+f.ex[0]*(s.rad+0.7);s.z=f.z+f.ex[1]*(s.rad+0.7);s.vx=f.ex[0]*5.5;s.vz=(Math.random()-0.5)*4;bSet(s,7,0);   // spat back out, smoking
 }
-// a blow lands on a boss creature (the host, from wApply): the Mimic's decoys and its hiding
-function bossStruck(s){
-  if(s.role==='decoy'){if(!s.dead){const D=F.shades.find(q=>q.type===6&&q.role==='main');s.killer=null;const x=s.x,z=s.z;bossKill(s);
-    if(D)for(let i=0;i<5;i++)bShot({x,z,rad:0.2},bAim({x,z},mpNearest(mpTargets(),x,z)||{x:x+1,z})+(i-2)*0.3,{sp:4,r:0.09,c:[1,0.8,0.25],y:0.35,life:2.5})}return false}
-  if(s.role==='main'&&BOSSES[s.boss].id==='mimic'&&s.state===6)s.found=true;
+// ---- the Big Dill's run: away from everyone, toward the open tile he can reach first that is farthest from them all
+function dillPlan(s,T0){
+  const W=F.W,N=W*F.H,g=F.g,open=i=>g[i]===0&&!BSOLID.has(i);
+  const dp=new Int16Array(N).fill(-1),q=[];
+  for(const t of T0){const i=Math.floor(t.z)*W+Math.floor(t.x);if(i>=0&&i<N&&dp[i]<0&&g[i]===0){dp[i]=0;q.push(i)}}
+  for(let h=0;h<q.length;h++){const i=q[h];for(const j of[i-1,i+1,i-W,i+W])if(dp[j]<0&&open(j)){dp[j]=dp[i]+1;q.push(j)}}
+  const me=Math.floor(s.z)*W+Math.floor(s.x),dd=new Int16Array(N).fill(-1),par=new Int32Array(N).fill(-1),q2=[me];dd[me]=0;
+  let best=me,bv=-1e9;
+  for(let h=0;h<q2.length;h++){const i=q2[h],pd=dp[i]<0?40:dp[i];
+    const v=pd-dd[i]*0.3-(i!==me&&pd<=dd[i]?50:0);   // never run at someone: a tile they reach first is no good
+    if(v>bv){bv=v;best=i}
+    if(dd[i]>=10)continue;
+    for(const j of[i-1,i+1,i-W,i+W])if(dd[j]<0&&open(j)&&dp[j]!==0){dd[j]=dd[i]+1;par[j]=i;q2.push(j)}}
+  s.cornered=best===me&&dp[me]>=0&&dp[me]<=1;   // nowhere better than where he stands, and someone right there
+  let i=best;while(par[i]>=0&&par[i]!==me)i=par[i];
+  return {x:i%W+0.5,z:Math.floor(i/W)+0.5};
+}
+// the greenhouse gates: shut ones are walls (for everyone, the Dill included)
+function bGates(){BSOLID.clear();for(const p of BP.props)if(p.kind==='gate'&&p.st===1)BSOLID.add(Math.floor(p.z)*F.W+Math.floor(p.x))}
+// ---- the Mimic's shell game: the chests line up, the real one shows its teeth for a moment, then they swap in pairs, each pair
+// swinging round each other. Everyone works the same positions out from the schedule (BP.x.sh), so the swaps look the same for all.
+function mimicDeal(s,dec){
+  const r=s.round=(s.round|0)+1,n=Math.min(3+r,1+dec.length),cx=F.W/2,cz=F.H/2;
+  const slots=[];for(let k=0;k<n;k++)slots.push([r2(cx+(k-(n-1)/2)*1.7),r2(cz)]);
+  const who=[s,...dec.slice(0,n-1)],order=who.map((q,k)=>k).sort(()=>Math.random()-0.5);
+  const d=r2(Math.max(0.3,0.75-0.07*r)),ns=4+2*Math.min(r,5),sw=[];
+  for(let k=0;k<ns;k++){const a=(Math.random()*n)|0;let b=(Math.random()*(n-1))|0;if(b>=a)b++;sw.push([a,b])}
+  const show=1.9;
+  BP.x.sh={t0:r2(R.time+show),d,sw,slots,c:who.map((q,k)=>[F.shades.indexOf(q),order[k]]),len:r2(ns*d+0.3)};BP.x.pk=0;BP.dirty=true;
+  who.forEach((q,k)=>{const sl=slots[order[k]];q.x=sl[0];q.z=sl[1];q.face=Math.PI/2;if(q!==s){q.dead=false;q.hp=1;q.state=5;q.stun=0}});
+  bSet(s,5,show);
+}
+function mimicPos(si){
+  const S=BP.x.sh;if(!S||!S.c)return null;const e=S.c.find(c=>c[0]===si);if(!e)return null;
+  let sl=e[1];const t=(R.time-S.t0)/S.d;
+  for(let k=0;k<S.sw.length;k++){
+    if(t<k)return S.slots[sl];
+    const [a,b]=S.sw[k];if(sl!==a&&sl!==b)continue;const o=sl===a?b:a;
+    if(t<k+1){const f=t-k,e2=f*f*(3-2*f),A=S.slots[sl],B=S.slots[o],mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2,rr=Math.hypot(B[0]-A[0],B[1]-A[1])/2,an=Math.atan2(A[1]-mz,A[0]-mx)+Math.PI*e2;
+      return [mx+Math.cos(an)*rr,mz+Math.sin(an)*Math.max(rr*0.6,0.9)]}
+    sl=o;
+  }
+  return S.slots[sl];
+}
+function mimicMove(dec,snap){
+  const m=bMain();for(const q of [m,...dec]){if(q.dead&&q!==m)continue;const p=mimicPos(F.shades.indexOf(q));if(!p)continue;q.x=p[0];q.z=p[1];q.gx=Math.floor(q.x);q.gy=Math.floor(q.z);q.face=Math.PI/2}
+}
+// how a round ends: 'found' (the right chest), 'wrong' (a decoy, which bites whoever struck it), or 'slow'
+function mimicEnd(m,dec,why,q,by){
+  for(const d of dec)if(!d.dead){d.killer=null;bossKill(d)}
+  BP.x.sh=null;BP.x.pk=1;BP.dirty=true;m.c3=why==='found'?9:7;m.c1=2;m.c2=Math.max(m.c2,2);
+  if(why==='found'){bSet(m,1);bOpen(m,0.1,4.5,0.14);m.stun=1.4;return}
+  if(why==='wrong'&&by){const t=mpTargets().find(t=>bWho(t)===by);if(t)bHit(t)}
+  for(let i=0;i<8;i++)bShot(m,i/8*6.283,{sp:3.5,r:0.09,c:[1,0.8,0.25],y:0.35,life:2.2});
+  bSet(m,8,1.6);
+}
+// a blow lands on a boss creature (the host, from wApply, by = who struck it): false when it does no harm
+function bossStruck(s,by){
+  const id=BOSSES[s.boss].id;
+  if(id==='mimic'){const m=bMain();if(!m)return false;
+    if(m.state===7&&!BP.x.pk&&(s===m||s.role==='decoy')){const dec=F.shades.filter(q=>q.type===6&&q.role==='decoy');if(s===m)mimicEnd(m,dec,'found');else mimicEnd(m,dec,'wrong',s,by);return false}
+    if(s.role==='decoy'||m.state>=5&&m.state<=7)return false;
+    return true}
+  if(id==='rat'&&s.role==='main'&&(s.state<=2))return false;   // down a drain, out of reach
   return true;
 }
+// a window of weakness ran out of health to give: the boss shakes it off
+function bCapped(s){
+  const id=BOSSES[s.boss].id;
+  if(id==='rat'&&s.state===3){const p=BP.props.filter(q=>q.kind==='pipe')[s.pipe|0];if(p){p.st=0;p.t=0}BP.dirty=true;BP.spawnT=2.5;s.fast=1;bSet(s,5,3)}
+  else if(id==='dill'&&s.state===5)s.t=Math.min(s.t,0.3);
+  else if(id==='tallow')bSet(s,7,0.7);
+  else if(id==='vac'&&s.state===7)s.t=Math.min(s.t,0.4);
+  else if(id==='mime'&&s.state===10)bSet(s,11,0.8);
+  else if(id==='cuckoo'&&s.state===6)s.t=Math.min(s.t,0.3);
+  else s.stun=0;
+}
+// ---- the vacuum's junk: stools and boxes skidding across the floor into his nozzle
+function vacJunk(s){
+  const a=s.face+(Math.random()-0.5)*1.1,r=7.5,x=clamp(s.x+Math.cos(a)*r,1.4,F.W-1.4),z=clamp(s.z+Math.sin(a)*r,1.4,F.H-1.4);
+  const d=Math.hypot(s.x-x,s.z-z)||1,v=4.2;if(d<2.5||!los(x,z,s.x,s.z))return;
+  bzAdd({k:'roll',sk:(Math.random()*3)|0,x:r3(x),z:r3(z),vx:r3((s.x-x)/d*v),vz:r3((s.z-z)/d*v),r:0.26,life:r3(Math.max(0.3,(d-s.rad-0.35)/v))});
+}
+// ---- the Mime's spotlight: someone new each time
+function mimeCast(s,T0){
+  if(!T0.length)return;const c=T0.filter(t=>bWho(t)!==BP.x.pp),t=(c.length?c:T0)[(Math.random()*(c.length||T0.length))|0];
+  BP.x.pp=bWho(t);s.ppT=22;s.hist.length=0;BP.dirty=true;
+}
+// ---- the clock's hands: angle = a0 + w (time - t0), on the shared clock. Stopped while it chimes.
+const handAng=i=>{const h=BP.x.hd;return h?h[i*3]+h[i*3+1]*(R.time-h[i*3+2]):0};
+function clockHands(run,fast){
+  const am=handAng(0),ah=handAng(1),w=run?(fast?[0.78,0.27]:[0.55,0.19]):[0,0],t=r2(R.time);
+  BP.x.hd=[r3(am%(Math.PI*2)),w[0],t,r3(ah%(Math.PI*2)),w[1],t,fast?2:1];BP.dirty=true;
+}
+// ---- the heart's beat: beats = b0 + (time - t0) bpm / 60, on the shared clock
+const heartBeat=()=>{const b=BP.x.bt;return b?b[0]+(R.time-b[1])*b[2]/60:0};
+function heartTempo(bpm){BP.x.bt=[r3(heartBeat()),r2(R.time),bpm];BP.dirty=true}
+// how close to a beat a blow is (the striker judges it, with the clock everyone shares)
+function heartOnBeat(){const b=BP.x.bt;if(!b)return false;const v=heartBeat(),f=v-Math.floor(v);return Math.min(f,1-f)*60/b[2]<0.14}
+// the host, once a beat: the vents erupt in patterns two beats after they glow, the heart throws a shockwave or fireballs
+function heartBeatHost(s,b,T0,p2){
+  const T=60/(BP.x.bt?BP.x.bt[2]:64),vents=BP.props.filter(p=>p.kind==='vent');
+  if(b%4===0){const set=(b/4)%2;for(const v of vents)if(v.ex===set||p2&&(b/4)%3===2){v.st=1;v.t=2*T;bzAdd({k:'mark',x:v.x,z:v.z,r:0.8,delay:r3(2*T),c:[1,0.4,0.05],pillar:1})}BP.dirty=true;if(s.state<=1)bSet(s,4,0.3)}
+  if(b%8===6){bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3.1,max:9,w:0.17,hh:0.28,c:[1,0.4,0.08]});if(s.state<=1)bSet(s,2,0.3)}
+  if(b%6===3){for(const t of T0){const a=bAim(s,t);for(let i=-1;i<=1;i++)bShot(s,a+i*0.2,{sp:4.6,r:0.14,c:[1,0.5,0.1],y:0.6,fx:'burn',sz:1.4})}if(s.state<=1)bSet(s,3,0.3)}
+  if(p2&&b%4===2)for(let k=0;k<6;k++){const x=2+((Math.random()*(F.W-4))|0),z=2+((Math.random()*(F.H-4))|0);bzAdd({k:'mark',x:x+0.5,z:z+0.5,r:0.5,delay:r3(2*T),c:[1,0.35,0.05],sq:1})}
+}
 
-// ---- every boss has a trick (its "schtick"): props in the arena to use against it, and carried things (cheese, bowling balls).
-// Weapons only scratch a guarded boss (BOSSES[i].armor); working the trick lands a heavy blow (bossBlow) and leaves it stunned and
-// open for a few seconds. The host owns the props and the pickups: players ask with {k:'bpa'}, the host applies it and streams the
-// whole lot back ({k:'bsx'}) when anything changes, and once a second anyway.
-const BP={props:[],items:[],nid:0,dirty:false,syncT:0,near:null,carry:null,spawnT:3};
+// ---- every boss but the Boogie Man has its own way to be beaten, worked with things in its arena: drains and cheese, bumpers and
+// furnaces, gates, candelabras, chests, bowling balls, trapdoors, the clock's own face, the heart's beat. Weapons only scratch a guarded
+// boss (BOSSES[i].armor); working its trick opens it up (bOpen) for a few seconds of full damage, and each opening only gives so much
+// (a window's cap) before the boss shakes it off. The host owns the props, the pickups and the shared extras (BP.x): players ask with
+// {k:'bpa'}, and the host streams the lot back ({k:'bsx'}) when anything changes, and once a second anyway.
+const BP={props:[],items:[],nid:0,dirty:false,syncT:0,near:null,carry:null,spawnT:3,x:{},light:null};
 const bMeId=()=>MP.on?MP.id:'me';
-// fixed spots in the 17 x 17 arena (center 8.5, 7.5): [kind, x, z, extra]
-const BPROPS={
-  rat:()=>[['trap',3.5,7.5],['trap',13.5,7.5],['trap',8.5,3.2],['trap',8.5,12.2]],
-  gloop:()=>[['lamp',6.4,5.3],['lamp',10.6,5.3],['lamp',6.4,10.2],['lamp',10.6,10.2]],
-  dill:()=>[['barrel',2.1,4.2,[1,0.6]],['barrel',14.9,4.2,[-1,0.6]],['barrel',2.1,11.2,[1,-0.6]],['barrel',14.9,11.2,[-1,-0.6]]],
-  tallow:()=>[['window',1.08,4.8,1],['window',1.08,10.4,1],['window',15.92,4.8,-1],['window',15.92,10.4,-1]],
-  mime:()=>[['gong',8.5,11.2],['horn',1.35,7.5,1],['horn',15.65,7.5,-1]],
-  cuckoo:()=>[['crank',1.3,8.2,1],['crank',15.7,8.2,-1],['crank',8.5,1.3,0]],
-  heart:()=>[['grate',5.2,5.2,0],['grate',11.8,5.2,1],['grate',5.2,10.2,2],['grate',11.8,10.2,3],['lever',1.35,5.2,0],['lever',15.65,5.2,1],['lever',1.35,10.2,2],['lever',15.65,10.2,3]],
+// arena layouts (17 x 17: '#' a wall, 'o' a column, '.' open; you come in at the bottom, the way down is at the top)
+const B_OPEN=c=>{const L=[];for(let y=0;y<17;y++){let r='';for(let x=0;x<17;x++)r+=x===0||y===0||x===16||y===16?'#':c.some(q=>q[0]===x&&q[1]===y)?'o':'.';L.push(r)}return L};
+const BLAYOUT={
+  rat:B_OPEN([[4,4],[12,4],[4,12],[12,12]]),gloop:B_OPEN([]),tallow:B_OPEN([[4,4],[12,4],[4,12],[12,12]]),mimic:B_OPEN([[3,4],[13,4],[3,12],[13,12]]),
+  mime:B_OPEN([]),cuckoo:B_OPEN([]),heart:B_OPEN([[3,3],[13,3],[3,13],[13,13]]),
+  dill:[   // the greenhouse: planter rows, loops, and dead ends (more of them once the gates shut)
+    '#################',
+    '#...#.......#...#',
+    '#.#.#.#####.#.#.#',
+    '#.#...#...#...#.#',
+    '#.#####.#.#####.#',
+    '#.......#.......#',
+    '#.###.#####.###.#',
+    '#...#.......#...#',
+    '###.###.#.###.###',
+    '#.....#.#.#.....#',
+    '#.###.#...#.###.#',
+    '#.#.#.......#.#.#',
+    '#.#.###.#.###.#.#',
+    '#...#...#...#...#',
+    '#.#.#.##.##.#.#.#',
+    '#.#...........#.#',
+    '#################'],
+  vac:[   // the showroom: display counters to hide behind (his suction does not get round them)
+    '#################','#...............#','#...............#','#...............#','#...##.....##...#','#...............#','#...............#','#...............#',
+    '#...............#','#...............#','#.......#.......#','#...##.....##...#','#...............#','#...............#','#...............#','#...............#','#################'],
 };
-const BPLABEL={trap:p=>BP.carry==='cheese'&&p.st===0?'bait the trap with cheese':p.st===1?'the trap is baited':p.st===2?'the trap is sprung':'(bring cheese)',
-  lamp:p=>p.st===1?'the lamp is lit':p.cd>0?'the lamp is cooling':'switch on the heat lamp',barrel:p=>p.st?'the barrel is empty':'tip the brine barrel',
-  window:p=>p.st?'the window is open':'throw open the window',gong:p=>p.cd>0?'the gong still rings':'strike the gong',horn:p=>p.cd>0?'the horn is spent':'blow the air horn',
-  crank:p=>'wind the crank ('+Math.round(p.w*100)+'%)',lever:p=>p.cd>0?'the floodgate is resetting':'open the floodgate',grate:()=>''};
+function bossLayoutAt(i,ch){const L=BLAYOUT[BOSSES[i].id];const out=[];if(L)for(let y=1;y<16;y++)for(let x=1;x<16;x++)if(L[y][x]===ch)out.push([x,y]);return out}
+// the arena's things: [kind, x, z, extra]
+const BPROPS={
+  rat:()=>{const L=[];for(const z of[4.5,11.5])L.push(['pipe',1.0,z,[1,0]],['pipe',16.0,z,[-1,0]]);for(const x of[4.5,12.5])L.push(['pipe',x,1.0,[0,1]],['pipe',x,16.0,[0,-1]]);return L},
+  gloop:()=>[['bumper',4.8,5.2],['bumper',12.2,5.2],['bumper',8.5,10.4],['bumper',4.8,12.7],['bumper',12.2,12.7],['furnace',1.0,8.5,[1,0]],['furnace',16.0,8.5,[-1,0]]],
+  dill:()=>[['gate',3.5,5.5],['gate',13.5,5.5],['gate',6.5,13.5],['gate',10.5,13.5],['glever',1.3,13.5,[1,0]],['glever',15.7,13.5,[-1,0]],['glever',1.3,5.5,[1,0]],['glever',15.7,5.5,[-1,0]]],
+  tallow:()=>Array.from({length:7},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/7;return ['cand',r2(8.5+Math.cos(a)*5.4),r2(8.5+Math.sin(a)*5.4),i%2===0&&i<6?1:0]}),
+  vac:()=>[['rack',2.1,14.7],['rack',14.9,14.7]],
+  mime:()=>[['trap',4.5,4.5],['trap',12.5,4.5],['trap',8.5,3.5],['mlever',1.3,12.5,[1,0]],['mlever',15.7,12.5,[-1,0]]],
+  heart:()=>Array.from({length:8},(_,i)=>{const a=i*Math.PI/4+Math.PI/8;return ['vent',r2(8.5+Math.cos(a)*4.6),r2(8.5+Math.sin(a)*4.6),i%2]}),
+};
+const BPLABEL={
+  pipe:p=>BP.carry==='cheese'?(p.st===0?'set the cheese at this drain':''):p.st===1?'the cheese is set: wait for it...':'',
+  cand:p=>p.st?'':'relight the candelabra',
+  glever:p=>p.cd>0?'the gates are shut':'shut the greenhouse gates',
+  mlever:p=>p.cd>0?'':'pull the trapdoor lever',
+};
 function bpReset(){
-  BP.props.length=0;BP.items.length=0;BP.carry=null;BP.near=null;BP.spawnT=3;BP.dirty=false;
+  BP.props.length=0;BP.items.length=0;BP.carry=null;BP.near=null;BP.spawnT=3;BP.dirty=false;BP.x={};BP.light=null;BSOLID.clear();
   if(!F||!F.boss)return;const f=BPROPS[BOSSES[F.boss.i].id];if(!f)return;
-  f(F.W,F.H).forEach((q,i)=>BP.props.push({i,kind:q[0],x:q[1],z:q[2],ex:q[3],st:0,t:0,cd:0,w:0,used:0}));
+  f(F.W,F.H).forEach((q,i)=>BP.props.push({i,kind:q[0],x:q[1],z:q[2],ex:q[3],st:q[0]==='cand'?q[3]:0,t:0,cd:0,w:0}));
 }
-// the host: one heavy blow from the trick, then a few seconds stunned and wide open
-// after a trick lands the boss is wary for a while: the same trick will not work on it again until it lets its guard down
-const BOSS_REC=cyc=>22+4*Math.min(cyc,5);
-const bWary=s=>!!s&&s.rec>0;
-function bossBlow(s,frac,vt,k){
-  frac=Math.max(frac,0.1);vt=Math.min(vt,4);k=1;   // every trick is worth about a tenth of the boss, and opens it for a few seconds at full damage
-  if(MP.guest||!s||s.dead||s.rec>0)return;
-  const cyc=F.boss.cyc;s.rec=BOSS_REC(cyc);s.hp-=frac*s.hpMax/(1+0.25*cyc);s.hitT=0.35;s.hpShow=5;
-  s.stun=Math.max(s.stun,vt);s.vt=vt;s.vulnK=k||1.6;
-  if(Math.hypot(s.x-P.x,s.z-P.z)<14){tone(90,0.5,'sawtooth',0.18,0,-50);noise(0.4,0.2,600,0.6);bShake(0.5,s.x,s.z)}
-  potBurst(s.x,0.6,s.z,hex3(BOSSES[s.boss].col),40,1.5);
-  if(s.hp<=0)wKill(s);
+// the host: open a boss up. frac: a share of its health the trick itself takes; t: seconds open (weapons at full force); cap: the most
+// of its health that window can give
+function bOpen(s,frac,t,cap){
+  if(MP.guest||!s||s.dead)return;const k=1/(1+0.25*F.boss.cyc);
+  if(frac>0){s.hp-=frac*s.hpMax*k;s.hitT=0.35;mpSend({k:'bfx2',w:'blow',x:r2(s.x),z:r2(s.z)});bpBlowFx(s.x,s.z)}
+  s.hpShow=5;s.vt=t;s.vulnK=1.6;s.wcap=(cap||0.13)*s.hpMax*k;
+  if(s.hp<=0){s.killer=null;wKill(s)}
 }
+// (the old name, for anything still calling it)
+function bossBlow(s,frac,vt){bOpen(s,frac,vt,0.13);if(s&&!MP.guest)s.stun=Math.max(s.stun,vt)}
+function bpBlowFx(x,z){if(Math.hypot(x-P.x,z-P.z)<14){tone(90,0.5,'sawtooth',0.18,0,-50);noise(0.4,0.2,600,0.6);bShake(0.5,x,z)}potBurst(x,0.6,z,hex3(bDef().col),40,1.5)}
 // how much of a weapon's blow gets through: the boss's armor, unless something has opened it up
 function bossArmor(s){
   if(s.type!==6||s.role==='add'||s.role==='decoy')return 1;
   if(s.vt>0)return s.vulnK||1.6;
   return BOSSES[s.boss].armor??1;
 }
-// a player uses a prop (the host decides; who = the player's id, at)
+// a player uses a prop (the host decides; who = the player's id, at = where they stand)
 function bpAct(i,who,at){
   const p=BP.props[i];if(!p||!F||!F.boss||BS.won)return;const m=bMain();if(!m)return;
-  if(at&&Math.hypot(at.x-p.x,at.z-p.z)>1.5)return;
+  if(at&&Math.hypot(at.x-p.x,at.z-p.z)>1.7)return;
   const held=BP.items.find(q=>q.holder===who);
   switch(p.kind){
-    case 'trap':if(p.st===0&&held&&held.kind==='cheese'){BP.items.splice(BP.items.indexOf(held),1);p.st=1;bpSound('bait',p)}break;
-    case 'lamp':if(p.st===0&&p.cd<=0){p.st=1;p.t=9;bpSound('lamp',p)}break;
-    case 'barrel':if(p.st===0){p.st=1;p.t=20;const d=p.ex,l=Math.hypot(d[0],d[1]);bzAdd({k:'pool',x:r3(p.x+d[0]/l*1.6),z:r3(p.z+d[1]/l*1.6),r:1.15,life:16,c:[0.45,0.62,0.18],fx:'goo',brine:1});bpSound('barrel',p)}break;
-    case 'window':if(p.st===0){p.st=1;p.t=9;p.used=0;bpSound('window',p)}break;
-    case 'gong':case 'horn':if(p.cd<=0&&!bWary(m)){p.cd=p.kind==='gong'?9:12;bpSound(p.kind,p);
-      if(Math.hypot(m.x-p.x,m.z-p.z)<(p.kind==='gong'?4.6:3.8)){bossBlow(m,0.11,4.5,2);mpSend({k:'bfx2',w:'shock'});BP.shock=R.time}}break;
-    case 'crank':p.w=Math.min(1,p.w+0.34);bpSound('crank',p);break;
-    case 'lever':if(p.cd<=0){p.cd=7;const g=BP.props.find(q=>q.kind==='grate'&&q.ex===p.ex);if(g){g.t=0.9;g.st=1;bpSound('lever',p)}}break;
+    case 'pipe':if(p.st===0&&held&&held.kind==='cheese'){BP.items.splice(BP.items.indexOf(held),1);p.st=1;bpSound('bait',p)}break;
+    case 'cand':if(p.st===0){p.st=1;bpSound('light',p)}break;
+    case 'glever':if(p.cd<=0){const busy=g=>mpTargets().some(t=>Math.floor(t.x)===Math.floor(g.x)&&Math.floor(t.z)===Math.floor(g.z))||Math.floor(m.x)===Math.floor(g.x)&&Math.floor(m.z)===Math.floor(g.z);
+      for(const q of BP.props){if(q.kind==='glever')q.cd=14;if(q.kind==='gate'&&!busy(q)){q.st=1;q.t=10}}bGates();bpSound('gate',p)}break;
+    case 'mlever':if(p.cd<=0){for(const q of BP.props){if(q.kind==='mlever')q.cd=2.2;if(q.kind==='trap'){q.st=1;q.t=1.1}}bpSound('lever',p)}break;
   }
   BP.dirty=true;
 }
 // a player picks up a carried thing
-function bpTake(id,who){const it=BP.items.find(q=>q.id===id);if(!it||it.holder||BP.items.some(q=>q.holder===who))return;it.holder=who;BP.dirty=true}
+function bpTake(id,who){const it=BP.items.find(q=>q.id===id);if(!it||it.holder||BP.items.some(q=>q.holder===who))return;it.holder=who;it.rk=-1;BP.dirty=true}
 function bpSound(k,p){
-  const d=Math.hypot(p.x-P.x,p.z-P.z);if(d>16)return;const v=1-d/16;
+  const d=Math.hypot(p.x-P.x,p.z-P.z);if(d>18)return;const v=1-d/18;
   if(k==='bait'){tone(660,0.1,'triangle',0.06*v);tone(880,0.1,'triangle',0.05*v,0.08)}
-  else if(k==='snap'){noise(0.12,0.4*v,2200,1);tone(70,0.4,'square',0.2*v,0,-40)}
-  else if(k==='lamp'){tone(120,0.6,'sawtooth',0.04*v,0,30);noise(0.1,0.1*v,4000,2)}
-  else if(k==='barrel'){noise(0.8,0.18*v,700,0.6);tone(90,0.3,'sine',0.12*v)}
-  else if(k==='window'){noise(0.25,0.2*v,1200,1);noise(2,0.08*v,500,0.4,0.2)}
-  else if(k==='gong'){for(const f of[110,165,221,277])tone(f,3,'sine',0.12*v);noise(0.5,0.15*v,300,0.5)}
-  else if(k==='horn'){tone(415,1.4,'sawtooth',0.18*v);tone(466,1.4,'sawtooth',0.14*v)}
-  else if(k==='crank'){for(let i=0;i<4;i++)noise(0.04,0.12*v,2600,3,i*0.08)}
+  else if(k==='snuff'){noise(0.35,0.12*v,1500,1);tone(240,0.3,'sine',0.03*v,0,-120)}
+  else if(k==='light'){noise(0.2,0.1*v,3000,2);tone(520,0.25,'triangle',0.05*v,0,200)}
+  else if(k==='boing'){tone(330,0.25,'square',0.09*v,0,500);tone(660,0.2,'triangle',0.06*v,0.03,300)}
+  else if(k==='roar'){noise(1.2,0.35*v,700,0.5);tone(70,0.8,'sawtooth',0.2*v,0,-30)}
+  else if(k==='gate'){for(let i=0;i<4;i++)noise(0.08,0.16*v,1800,2,i*0.07);tone(110,0.5,'square',0.08*v,0.2,-30)}
   else if(k==='lever'){tone(160,0.2,'square',0.1*v);noise(0.3,0.12*v,900,1,0.1)}
+  else if(k==='trap'){noise(0.25,0.2*v,500,0.8);tone(80,0.3,'sine',0.15*v)}
 }
-// the host's turn for the props: timers, spawns, and what each trick does to the boss
+// the host's turn for the props: timers, pickups, and what each trick does
 function bpHost(dt,TG){
   const m=bMain(),id=BOSSES[F.boss.i].id;if(!m||BS.won)return;
   for(const p of BP.props){if(p.cd>0)p.cd-=dt;if(p.t>0){p.t-=dt;if(p.t<=0)bpExpire(p)}}
-  for(const q of F.shades)if(q.type===6&&q.rec>0)q.rec-=dt;
-  // pickups: cheese for the rat, bowling balls for the vacuum
-  const kind=id==='rat'?'cheese':id==='vac'?'ball':null;
-  if(kind&&BS.started){BP.spawnT-=dt;if(BP.spawnT<=0&&BP.items.length<(kind==='cheese'?3:2)){BP.spawnT=kind==='cheese'?5:7;
-    for(let k=0;k<20;k++){const x=2+Math.random()*(F.W-4),z=2+Math.random()*(F.H-4);if(Math.hypot(x-m.x,z-m.z)>3.5&&!F.pillars.some(q=>Math.hypot(q[0]-x,q[1]-z)<0.6)){BP.items.push({id:++BP.nid,kind,x:r2(x),z:r2(z),holder:''});BP.dirty=true;break}}}}
-  // the gloop: a slime that lands under a lit lamp bakes into a brittle crust
-  if(id==='gloop')for(const s of F.shades){if(s.type!==6||s.dead||s.x<0||s.stun>0||s.rec>0||(s.state!==3))continue;
-    for(const p of BP.props)if(p.kind==='lamp'&&p.st===1&&Math.hypot(s.x-p.x,s.z-p.z)<1.7){bossBlow(s,0.2,4,1);break}}
-  // the dill: brine on the floor soaks him soft (rolling through it, or walking)
-  if(id==='dill'&&m.stun<=0&&!bWary(m)&&!(m.soakT>0)){for(const h of BS.hz)if(h.brine&&Math.hypot(m.x-h.x,m.z-h.z)<h.r+0.3){m.soakT=8;bossBlow(m,0.1,5,1.8);if(m.state===4)bSet(m,5,0.5);break}}
-  if(m.soakT>0)m.soakT-=dt;
-  // Mother Tallow: standing in a draft from an open window blows her flame out
-  if(id==='tallow'&&!bWary(m))for(const p of BP.props)if(p.kind==='window'&&p.st===1&&!p.used&&inDraft(p,m.x,m.z)){p.used=1;bossBlow(m,0.12,5,1.8);break}
-  // the clock: all three cranks wound at once stops it dead
-  if(id==='cuckoo'){for(const p of BP.props)if(p.kind==='crank'){if(p.w>=0.99&&!p.held){p.held=1;p.t=25}if(p.w>0&&!(p.t>0)){p.held=0;p.w=Math.max(0,p.w-0.04*dt)}}   // a fully wound crank holds for 25 s, then slips
-    const cr=BP.props.filter(p=>p.kind==='crank');if(cr.length&&cr.every(p=>p.w>=0.99)&&m.stun<=0&&!bWary(m)){for(const p of cr){p.w=0;p.t=0;p.held=0}bossBlow(m,0.13,7,2);BP.dirty=true}}
-  // the heart: a geyser from a grate it hovers over quenches it black
-  if(id==='heart'&&!bWary(m))for(const g of BP.props)if(g.kind==='grate'&&g.st===2&&!g.used&&Math.hypot(m.x-g.x,m.z-g.z)<1.5){g.used=1;bossBlow(m,0.12,6,2)}
-  // the vacuum: a bowling ball held in his suction is ripped away and jams the hose
-  if(id==='vac'&&m.state===3&&!bWary(m))for(const t of TG){const it=BP.items.find(q=>q.holder===bWho(t));if(!it)continue;
+  {const all=mpTargets();for(const it of BP.items)if(it.holder&&!all.some(t=>bWho(t)===it.holder)){it.holder='';it.x=F.W/2;it.z=F.H/2+1.5;BP.dirty=true}}   // someone went down holding it
+  // the rat's cheese: one wheel at a time, in the middle, whenever none is out
+  if(id==='rat'&&BS.started&&!BP.items.length&&!BP.props.some(p=>p.kind==='pipe'&&(p.st===1||p.st===3))){BP.spawnT-=dt;if(BP.spawnT<=0){BP.spawnT=2.5;BP.items.push({id:++BP.nid,kind:'cheese',x:F.W/2,z:F.H/2+2,holder:''});BP.dirty=true}}
+  // the vacuum's bowling balls: one waits on each ball return
+  if(id==='vac'&&BS.started)for(const r of BP.props)if(r.kind==='rack'&&!BP.items.some(q=>q.rk===r.i)&&BP.items.length<3){r.w=(r.w||0)+dt;if(r.w>3){r.w=0;BP.items.push({id:++BP.nid,kind:'ball',x:r.x,z:r.z-0.1,holder:'',rk:r.i});BP.dirty=true}}
+  // a ball held right in his suction is ripped away and jams the hose; the third bursts his bag
+  if(id==='vac'&&m.state===3)for(const t of TG){const it=BP.items.find(q=>q.holder===bWho(t));if(!it)continue;
     const a=Math.atan2(t.z-m.z,t.x-m.x),d=Math.hypot(t.x-m.x,t.z-m.z);
-    if(d<8&&Math.abs(angD(m.face,a))<0.6){BP.items.splice(BP.items.indexOf(it),1);m.clogs=(m.clogs|0)+1;BP.dirty=true;
-      bossBlow(m,m.clogs%3===0?0.22:0.1,m.clogs%3===0?4:3,1);bSet(m,4,0.1);if(m.clogs%3===0){bzAdd({k:'dust',x:r3(m.x),z:r3(m.z),r:4,life:0.5});mpSend({k:'bfx2',w:'burst'});bpBurst()}else{mpSend({k:'bfx2',w:'clog'});bpClog()}}}
+    if(d<3&&Math.abs(angD(m.face,a))<0.75){BP.items.splice(BP.items.indexOf(it),1);m.clogs=(m.clogs|0)+1;BP.x.cl=m.clogs;BP.dirty=true;
+      if(m.clogs>=3){m.clogs=0;BP.x.cl=0;bSet(m,7,6);bOpen(m,0.1,6,0.16);bzAdd({k:'dust',x:r3(m.x),z:r3(m.z),r:4,life:0.5})}else bSet(m,4,1.3);break}}
+  // Mother Tallow stands in the light while four candelabras burn
+  if(id==='tallow'){const n=BP.props.filter(p=>p.kind==='cand'&&p.st===1).length,ex=n>=4&&m.state!==7;
+    if(ex&&!BP.x.ex){BP.x.ex=1;bOpen(m,0,1e4,0.15);BP.dirty=true}
+    else if(!ex&&BP.x.ex){BP.x.ex=0;m.vt=0;m.vulnK=1;BP.dirty=true}}
   BP.syncT-=dt;if(MP.on&&(BP.dirty||BP.syncT<=0)){BP.syncT=1;BP.dirty=false;
-    mpSend({k:'bsx',d:R.depth,r:r2(m.rec>0?m.rec:0),p:BP.props.map(p=>[p.st,r2(p.t),r2(p.cd),r2(p.w)]),it:BP.items.map(q=>[q.id,q.kind,q.x,q.z,q.holder])})}
+    mpSend({k:'bsx',d:R.depth,p:BP.props.map(p=>[p.st,r2(p.t),r2(p.cd),r2(p.w)]),it:BP.items.map(q=>[q.id,q.kind,q.x,q.z,q.holder]),bx:BP.x})}
 }
 function bpExpire(p){
-  if(p.kind==='lamp'){p.st=0;p.cd=10}
-  else if(p.kind==='barrel')p.st=0;
-  else if(p.kind==='window')p.st=0;
-  else if(p.kind==='trap'&&p.st===2)p.st=0;
-  else if(p.kind==='grate'){if(p.st===1){p.st=2;p.t=1.6;p.used=0;bpGeyser(p)}else p.st=0}
+  if(p.kind==='gate'){p.st=0;bGates()}
+  else if(p.kind==='pipe'){if(p.st===2)p.st=0}
+  else if(p.kind!=='cand')p.st=0;
   BP.dirty=true;
 }
-function bpGeyser(p){const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<16){noise(1.4,0.25*(1-d/16),900,0.5);tone(60,0.6,'sine',0.1*(1-d/16))}}
-function bpClog(){if(Math.hypot(bMain().x-P.x,bMain().z-P.z)<16){tone(300,0.15,'square',0.12,0,-200);tone(160,0.6,'sawtooth',0.1,0.15,-90);say('CLONK! The ball jams his hose!',1.6)}}
-function bpBurst(){noise(0.8,0.35,400,0.5);tone(50,0.8,'sine',0.3);say('His bag BURSTS!',2)}
-// a window's draft: a strip of wind straight across the room from it
-function inDraft(p,x,z){const dx=(x-p.x)*p.ex;return dx>0&&dx<7.5&&Math.abs(z-p.z)<1}
-// the rat's nose: the nearest baited trap, if any
-const ratBait=s=>{if(s.rec>0)return null;let b=null,bd=1e9;for(const p of BP.props)if(p.kind==='trap'&&p.st===1){const d=Math.hypot(p.x-s.x,p.z-s.z);if(d<bd){bd=d;b=p}}return b};
-// ---- everyone: pick-ups by walking over them, the prompt, and the prop under your hand
+// ---- everyone: pick-ups by walking over them, relighting, the prompt, and the prop under your hand
 function bpClient(dt){
-  if(!F||!F.boss||!BP.props.length&&!BP.items.length){BP.near=null;BP.carry=null;return}
+  if(!F||!F.boss){BP.near=null;BP.carry=null;BP.light=null;return}
   const me=bMeId(),mine=BP.items.find(q=>q.holder===me);BP.carry=mine?mine.kind:null;
-  if(!MP.guest)bpHost(dt,mpTargets().filter(t=>!t.inSafe));else{const b=bMain();if(b&&b.rec>0)b.rec-=dt}
-  if(state!=='play'||P.down){BP.near=null;return}
-  if(!BP.carry)for(const it of BP.items)if(!it.holder&&Math.hypot(it.x-P.x,it.z-P.z)<0.55){
+  if(!MP.guest)bpHost(dt,mpTargets().filter(t=>!t.inSafe));
+  if(state!=='play'||P.down){BP.near=null;BP.light=null;return}
+  if(!BP.carry)for(const it of BP.items)if(!it.holder&&Math.hypot(it.x-P.x,it.z-P.z)<0.6){
     if(MP.guest)mpSend({k:'bpa',d:R.depth,it:it.id},MP.hostId);else bpTake(it.id,me);
-    it.holder=me;say(it.kind==='cheese'?'You pick up a wedge of cheese. Something down here loves cheese.':'You heft a bowling ball. It is very heavy.',2.2);sfx('pick');break}
-  let best=null,bd=1.25;for(const p of BP.props){if(p.kind==='grate')continue;const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd){bd=d;best=p}}
+    it.holder=me;say(it.kind==='cheese'?'You heave up a wheel of cheese. Something down here loves cheese.':'You heft a bowling ball. It is very heavy.',2.2);sfx('pick');break}
+  let best=null,bd=1.3;for(const p of BP.props){if(!BPLABEL[p.kind]||!BPLABEL[p.kind](p))continue;const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd){bd=d;best=p}}
   BP.near=best;
-  // the wind from an open window snuffs your torch too
-  for(const p of BP.props)if(p.kind==='window'&&p.st===1&&inDraft(p,P.x,P.z)){P.fuel=Math.max(0,P.fuel-9*dt);break}
+  if(BP.light){const p=BP.props[BP.light.i];   // relighting takes a moment, standing by it
+    if(!p||p.st||Math.hypot(p.x-P.x,p.z-P.z)>1.7)BP.light=null;
+    else if((BP.light.t+=dt)>=1.3){BP.light=null;if(MP.guest)mpSend({k:'bpa',d:R.depth,i:p.i},MP.hostId);else bpAct(p.i,me,{x:P.x,z:P.z});p.st=1}}
 }
 function bpUse(){
   const p=BP.near;if(!p)return false;
+  if(p.kind==='cand'){if(!p.st&&!BP.light){BP.light={i:p.i,t:0};noise(0.15,0.05,2500,2)}return true}
   if(MP.guest)mpSend({k:'bpa',d:R.depth,i:p.i},MP.hostId);else bpAct(p.i,bMeId(),{x:P.x,z:P.z});
   return true;
 }
-const bpPrompt=()=>{const p=BP.near;if(!p)return BP.carry?'Carrying '+(BP.carry==='cheese'?'a wedge of cheese':'a bowling ball'):'';const b=bMain(),w=bWary(b)?'  ('+BOSSES[b.boss].name+' is wary for '+Math.ceil(b.rec)+' s)':'';const l=BPLABEL[p.kind](p);return l?(touch.on?'USE':pad.id?'X':'E')+': '+l+w:''};
-// the guest's copy of the props and pickups
+const bpPrompt=()=>{
+  if(BP.light)return 'Relighting... '+Math.min(100,Math.round(BP.light.t/1.3*100))+'%';
+  const p=BP.near,l=p?BPLABEL[p.kind](p):'';if(l)return (touch.on?'USE':pad.id?'X':'E')+': '+l;
+  return BP.carry?'Carrying '+(BP.carry==='cheese'?'a wheel of cheese':'a bowling ball (heavy)'):'';
+};
+// the guest's copy of the props, the pickups and the extras
 function bpApply(m){
   if(!Array.isArray(m.p)||!Array.isArray(m.it))return;
-  {const b=bMain();if(b)b.rec=Math.max(0,+m.r||0)}
-  m.p.forEach((q,i)=>{const p=BP.props[i];if(p&&Array.isArray(q)){const was=p.st;p.st=q[0]|0;p.t=+q[1]||0;p.cd=+q[2]||0;p.w=+q[3]||0;if(p.kind==='grate'&&was!==2&&p.st===2)bpGeyser(p);if(p.kind==='trap'&&was===1&&p.st===2)bpSound('snap',p)}});
+  let gates=false;
+  m.p.forEach((q,i)=>{const p=BP.props[i];if(p&&Array.isArray(q)){const was=p.st;p.st=q[0]|0;p.t=+q[1]||0;p.cd=+q[2]||0;p.w=+q[3]||0;if(was===p.st)return;
+    if(p.kind==='gate')gates=true;
+    else if(p.kind==='bumper'&&p.st===1)bpSound('boing',p);else if(p.kind==='furnace'&&p.st===2)bpSound('roar',p);
+    else if(p.kind==='cand')bpSound(p.st?'light':'snuff',p);else if(p.kind==='trap'&&p.st===1)bpSound('trap',p);else if(p.kind==='pipe'&&p.st===1)bpSound('bait',p)}});
+  if(gates){bGates();bpSound('gate',BP.props.find(p=>p.kind==='gate'))}
   BP.items=m.it.filter(Array.isArray).slice(0,8).map(q=>({id:q[0]|0,kind:q[1]==='ball'?'ball':'cheese',x:+q[2]||0,z:+q[3]||0,holder:String(q[4]||'')}));
+  if(m.bx&&typeof m.bx==='object')BP.x=m.bx;
 }
 // ---- drawing the props and the pickups
 function bpDraw(t){
-  if(!F||!F.boss)return;const flat={p:[0,0,0],R:ID3,lo:ZERO3},wood=[0.45,0.3,0.15,6],iron=[0.32,0.32,0.34,4],brass=[1,0.75,0.3,4],m=bMain();
+  if(!F||!F.boss)return;const flat={p:[0,0,0],R:ID3,lo:ZERO3},wood=[0.45,0.3,0.15,6],iron=[0.32,0.32,0.34,4],brass=[1,0.75,0.3,4],m=bMain(),id=bDef().id;
   for(const p of BP.props){const f={p:[p.x,0,p.z],R:ID3,lo:ZERO3};
     switch(p.kind){
-      case 'trap':{slab(f,[0,0.03,0],[0.42,0.03,0.26],wood);for(const z of[-0.2,0.2])seg(f,[-0.3,0.07,z],[0.3,0.07,z],0.012,0.012,iron);
-        const a=p.st===2?0:1.2,B=subF(f,[0,0.07,0],rZ(-a));seg(B,[0,0,-0.22],[0.36,0,-0.22],0.012,0.012,iron);seg(B,[0,0,0.22],[0.36,0,0.22],0.012,0.012,iron);seg(B,[0.36,0,-0.22],[0.36,0,0.22],0.014,0.014,iron);
-        if(p.st===1){slab(f,[0.05,0.1,0],[0.07,0.04,0.09],[1.3,1.05,0.3,7],rYaw(0.4));spr(p.x,0.25,p.z,0.4,0.4,7,1,0.85,0.3,0.35+0.2*Math.sin(t*5),1)}
-        if(p.st===0&&BP.carry==='cheese')spr(p.x,0.35,p.z,0.25,0.25,7,1,0.9,0.4,0.4+0.3*Math.sin(t*6),1);break}
-      case 'lamp':{seg(f,[0,0,0],[0,1.1,0],0.03,0.025,iron);slab(f,[0,1.12,0],[0.18,0.05,0.18],iron);slab(f,[0.05,0.9,0],[0.03,0.06,0.05],p.st?[0.2,1.5,0.3,7]:[1.5,0.2,0.1,7]);
-        if(p.st===1){ball(flat,[p.x,0.012,p.z],[1.7,0.004,1.7],[1.4,0.7,0.15,7],true);spr(p.x,1.05,p.z,0.9,0.9,7,1,0.6,0.15,0.8,1);for(let i=0;i<5;i++){const k=(t*0.8+i/5)%1;spr(p.x+Math.sin(i*2.3)*1.2,0.1+k*0.8,p.z+Math.cos(i*1.7)*1.2,0.15,0.15,7,1,0.5,0.2,0.4*(1-k),1)}}
-        else slab(f,[0,1.08,0],[0.12,0.01,0.12],[0.3,0.2,0.15,8]);break}
-      case 'barrel':{const d=p.ex;if(p.st){const B={p:[p.x,0.22,p.z],R:rYaw(Math.atan2(d[1],d[0]))};seg(B,[-0.3,0,0],[0.3,0,0],0.22,0.22,wood);for(const x of[-0.2,0.2])seg(B,[x-0.02,0,0],[x+0.02,0,0],0.23,0.23,iron)}
-        else{seg(f,[0,0,0],[0,0.6,0],0.24,0.24,wood);for(const y of[0.12,0.48])seg(f,[0,y-0.02,0],[0,y+0.02,0],0.25,0.25,iron);slab(f,[0,0.61,0],[0.2,0.01,0.2],[0.4,0.55,0.15,8])}break}
-      case 'window':{const W2={p:[p.x,1.3,p.z],R:rYaw(p.ex>0?0:Math.PI)};slab(W2,[0,0,0],[0.04,0.45,0.55],[0.35,0.22,0.12,6]);
-        const o=p.st?1.3:0;for(const z of[-1,1]){const S={p:fpt(W2,[0.04,0,z*0.5]),R:m3(W2.R,rYaw(z*o))};slab(S,[0.02,0,-z*0.25],[0.02,0.42,0.24],[0.5,0.32,0.18,6])}
-        if(p.st){slab(W2,[0.01,0,0],[0.02,0.4,0.48],[1.2,1.3,1.5,7]);for(let i=0;i<10;i++){const k=(t*1.3+i/10)%1;spr(p.x+p.ex*k*7.5,0.4+Math.sin(i*1.7+t)*0.4,p.z+Math.sin(i*3.1)*0.8,0.3,0.12,7,0.85,0.9,1,0.25*(1-k),0)}}
-        else slab(W2,[0.03,0,0],[0.01,0.4,0.48],[0.05,0.05,0.08,8]);break}
-      case 'gong':{const G={p:[p.x,0,p.z],R:rYaw(Math.PI/2)};for(const z of[-0.55,0.55])seg(G,[0,0,z],[0,1.1,z],0.035,0.03,wood);seg(G,[0,1.1,-0.6],[0,1.1,0.6],0.035,0.035,wood);
-        const sw=p.cd>6?Math.sin(t*14)*0.12*(p.cd-6)/3:0;seg(G,[-0.02+sw,0.6,0],[0.02+sw,0.6,0],0.42,0.42,[1.1,0.8,0.3,4]);break}
-      case 'horn':{const Hn={p:[p.x,1.0,p.z],R:rYaw(p.ex>0?0:Math.PI)};slab(Hn,[-0.08,0,0],[0.06,0.12,0.1],[0.8,0.1,0.1,4]);seg(Hn,[-0.02,0.05,0],[0.3,0.12,0],0.04,0.14,[0.9,0.85,0.8,4]);break}
-      case 'crank':{const C={p:[p.x,0.85,p.z],R:rYaw(p.ex>0?0:p.ex<0?Math.PI:Math.PI/2)};slab(C,[-0.05,0,0],[0.08,0.22,0.22],iron);
-        const a=p.w*12+t*0.2;seg(C,[0.03,0,0],[0.12,0,0],0.02,0.02,iron);const h=[0.12,Math.sin(a)*0.15,Math.cos(a)*0.15];seg(C,[0.12,0,0],h,0.015,0.015,iron);seg(C,h,[0.2,h[1],h[2]],0.02,0.02,wood);
-        slab(C,[0.035,0.3,0],[0.01,0.03,0.2],[0.05,0.05,0.05,8]);slab(C,[0.04,0.3,-0.2+0.2*p.w],[0.01,0.025,0.2*p.w+0.001],p.w>=0.99?[0.3,2,0.4,7]:[2,1.4,0.2,7]);break}
-      case 'grate':{slab(f,[0,0.008,0],[0.6,0.008,0.6],[0.1,0.1,0.11,4]);for(let i=-2;i<=2;i++)slab(f,[i*0.24,0.018,0],[0.02,0.006,0.58],iron);
-        if(p.st===1)for(let i=0;i<6;i++)spr(p.x+Math.sin(i*2+t*9)*0.3,0.05,p.z+Math.cos(i*3+t*7)*0.3,0.15,0.1,7,0.6,0.8,1,0.6,1);
-        if(p.st===2)for(let i=0;i<24;i++){const k=((t*2+i/24)%1);spr(p.x+Math.sin(i*2.4)*0.35*k,k*1.2,p.z+Math.cos(i*2.4)*0.35*k,0.25,0.35,7,0.7,0.85,1,0.7*(1-k*0.5),0)}
-        const L=BP.props.find(q=>q.kind==='lever'&&q.ex===p.ex);if(L)seg(flat,[L.x,0.02,L.z],[p.x,0.02,p.z],0.03,0.03,[0.25,0.3,0.35,4]);break}
-      case 'lever':{const Lv={p:[p.x,0.6,p.z],R:rYaw(p.x<F.W/2?0:Math.PI)};slab(Lv,[-0.04,0,0],[0.05,0.2,0.14],iron);const a=p.cd>0?-0.9:0.9;
-        const hdl=[0.05+Math.sin(Math.abs(a))*0.25*0.4,Math.cos(a)*0.25,0];seg(Lv,[0.02,0,0],hdl,0.018,0.018,iron);ball(Lv,hdl,0.04,[1.6,0.2,0.1,7],true);break}
+      case 'pipe':{const a=Math.atan2(p.ex[1],p.ex[0]),Pf={p:[p.x,0.34,p.z],R:rYaw(a)},sh=p.st===2||m&&m.state===2&&Math.hypot(m.x-p.x,m.z-p.z)<0.7?Math.sin(t*40)*0.015:0;
+        seg(Pf,[-0.12,sh,0],[0.1,sh,0],0.34,0.34,[0.26,0.27,0.25,4]);seg(Pf,[0.1,sh,0],[0.14,sh,0],0.37,0.37,[0.2,0.21,0.2,4]);
+        seg(Pf,[0.08,sh,0],[0.145,sh,0],0.27,0.27,[0.01,0.01,0.01,8]);   // the dark inside
+        slab(flat,[p.x+p.ex[0]*0.35,0.006,p.z+p.ex[1]*0.35],[0.3+0.2*Math.abs(p.ex[1]),0.004,0.3+0.2*Math.abs(p.ex[0])],[0.18,0.22,0.1,8]);   // a slimy trickle
+        if(sh)for(const z of[-1,1])ball(Pf,[0.11,0.04,z*0.08],0.035,[3,0.3,0.15,7],true);   // eyes in the dark
+        if(p.st===1||p.st===3){const k=p.st===3?Math.max(0.25,p.t/3.6):1,C={p:[p.x+p.ex[0]*0.6,0,p.z+p.ex[1]*0.6],R:rYaw(t*0.2),lo:ZERO3},y=0.09*k+0.01;
+          seg(C,[0,0,0],[0,y*2,0],0.24*Math.sqrt(k),0.24*Math.sqrt(k),[1.25,1.0,0.3,7]);for(let i=0;i<4;i++)ball(C,[Math.cos(i*1.7)*0.14*k,y*2,Math.sin(i*1.7)*0.14*k],0.025,[0.6,0.45,0.1,8],true);
+          spr(C.p[0],0.4,C.p[2],0.5,0.5,7,1,0.85,0.3,0.25+0.15*Math.sin(t*5),1)}
+        else if(BP.carry==='cheese'&&p.st===0)spr(p.x+p.ex[0]*0.5,0.4,p.z+p.ex[1]*0.5,0.4,0.4,7,1,0.9,0.4,0.35+0.3*Math.sin(t*6),1);
+        break}
+      case 'bumper':{const fl=p.st===1?1:0;seg(f,[0,0,0],[0,0.28,0],0.33,0.3,[0.25,0.25,0.3,4]);
+        for(let i=0;i<3;i++)seg(f,[0,0.28+i*0.09,0],[0,0.37+i*0.09,0],0.36,0.36,i%2?[1.6+fl*2,1.5+fl*2,1.3+fl,7]:[1.4+fl*2,0.12+fl,0.12,7]);
+        ball(f,[0,0.56,0],[0.36,0.1,0.36],[1.8+fl*2,0.3+fl,0.25,7]);if(fl)spr(p.x,0.5,p.z,1.6,1.6,7,1,0.5,0.4,0.5,1);break}
+      case 'furnace':{const a=Math.atan2(p.ex[1],p.ex[0]),Fu={p:[p.x,0,p.z],R:rYaw(a)},br=[0.35,0.16,0.1,8],roar=p.st===2?1:0;
+        slab(Fu,[0.05,0.6,0],[0.12,0.6,0.95],br);slab(Fu,[0.14,1.22,0],[0.18,0.06,1],br);
+        for(const z of[-1,1])slab(Fu,[0.14,0.45,z*0.82],[0.16,0.45,0.13],br);
+        slab(Fu,[0.07,0.45,0],[0.02,0.4,0.68],[2.2+roar*2,0.7+roar,0.1,7]);
+        for(let i=0;i<8;i++){const k=(t*(1.2+roar*2)+i/8)%1;spr(p.x+p.ex[0]*(0.15+k*0.3)+Math.sin(i*2.1)*0.3*Math.abs(p.ex[1]),0.15+k*(0.8+roar),p.z+Math.cos(i*2.1)*0.5*Math.abs(p.ex[0]),0.3,0.4,11,1,0.5,0.1,(1-k)*(0.6+roar*0.4),1)}
+        if(roar)spr(p.x+p.ex[0]*0.6,0.6,p.z+p.ex[1]*0.6,2.5,2.5,7,1,0.45,0.1,0.6*Math.min(1,p.t),1);break}
+      case 'gate':{const along=solidAt(p.x-1,p.z)&&solidAt(p.x+1,p.z),G={p:[p.x,0,p.z],R:rYaw(along?0:Math.PI/2),lo:ZERO3},sh=p.st===1;   // the panel spans the corridor
+        for(const z of[-0.48,0.48])seg(G,[0,0,z],[0,1.1,z],0.05,0.05,iron);
+        if(sh){slab(G,[0,0.55,0],[0.02,0.55,0.46],[0.55,0.75,0.85,7]);for(let i=-2;i<=2;i++)seg(G,[0,0.02,i*0.18],[0,1.08,i*0.18],0.015,0.015,iron);seg(G,[0,1.08,-0.48],[0,1.08,0.48],0.025,0.025,iron);seg(G,[0,0.55,-0.48],[0,0.55,0.48],0.02,0.02,iron)}
+        break}
+      case 'glever':case 'mlever':{const a=Math.atan2(p.ex[1],p.ex[0]),Lv={p:[p.x,0.6,p.z],R:rYaw(a)};slab(Lv,[-0.24,0,0],[0.05,0.22,0.15],iron);const on=p.cd>(p.kind==='glever'?4:0.6),an=on?-0.9:0.9;
+        const hdl=[-0.2+Math.sin(Math.abs(an))*0.1,Math.cos(an)*0.26,0];seg(Lv,[-0.2,0,0],hdl,0.018,0.018,iron);ball(Lv,hdl,0.045,p.kind==='glever'?[0.3,1.6,0.4,7]:[1.6,0.2,0.1,7],true);
+        if(!(p.cd>0))spr(p.x,0.9,p.z,0.4,0.4,7,p.kind==='glever'?0.4:1,p.kind==='glever'?1:0.3,0.3,0.25+0.15*Math.sin(t*4),1);break}
+      case 'cand':{const g2=[0.75,0.6,0.25,4],lit=p.st===1,rl=BP.light&&BP.light.i===p.i;
+        seg(f,[0,0,0],[0,0.05,0],0.2,0.16,g2);seg(f,[0,0.05,0],[0,0.78,0],0.035,0.03,g2);
+        for(let i=0;i<3;i++){const a=i*2.094+0.3,x=Math.cos(a)*0.24,z=Math.sin(a)*0.24;seg(f,[0,0.62,0],[x,0.72,z],0.02,0.02,g2);seg(f,[x,0.72,z],[x,0.77,z],0.04,0.035,g2);
+          seg(f,[x,0.77,z],[x,0.9,z],0.025,0.025,[0.93,0.88,0.7,8]);
+          if(lit){spr(p.x+x,0.95,p.z+z,0.05,0.11,11,1,0.65,0.25,1,1)}else if(rl&&Math.random()<0.5)spr(p.x+x,0.93,p.z+z,0.06,0.06,7,1,0.8,0.4,1,1)}
+        seg(f,[0,0.78,0],[0,0.93,0],0.025,0.025,[0.93,0.88,0.7,8]);if(lit){spr(p.x,0.99,p.z,0.06,0.12,11,1,0.65,0.25,1,1);spr(p.x,0.9,p.z,1.4,1.4,7,1,0.6,0.2,0.18,1)}
+        else for(let i=0;i<2;i++){const k=(t*0.6+i/2+p.i*0.3)%1;spr(p.x,0.93+k*0.3,p.z,0.08+k*0.2,0.08+k*0.2,7,0.6,0.6,0.62,0.25*(1-k),0)}
+        break}
+      case 'rack':{slab(f,[0,0.2,0],[0.4,0.2,0.3],[0.15,0.15,0.4,4]);slab(f,[0,0.41,0],[0.42,0.02,0.32],[0.6,0.6,0.65,4]);for(const z of[-0.15,0.15])seg(f,[-0.35,0.45,z],[0.35,0.45,z],0.03,0.03,[0.7,0.7,0.75,4]);break}
+      case 'trap':{const open=p.st===1||m&&m.trap===p.i&&m.state>=9;
+        slab(flat,[p.x,0.004,p.z],[0.62,0.004,0.62],[0.28,0.18,0.09,6]);
+        if(open){slab(flat,[p.x,0.008,p.z],[0.55,0.004,0.55],[0.005,0.005,0.005,8]);for(const s2 of[-1,1])slab({p:[p.x+s2*0.55,0.02,p.z],R:rZ(s2*1.2)},[s2*0.27,0,0],[0.27,0.015,0.53],[0.42,0.28,0.14,6])}
+        else{slab(flat,[p.x,0.009,p.z],[0.53,0.004,0.53],[0.42,0.28,0.14,6]);slab(flat,[p.x,0.012,p.z],[0.53,0.004,0.015],[0.2,0.12,0.06,6])}
+        break}
+      case 'vent':{const g2=p.st===1?1+Math.sin(t*20)*0.3:0,pu=heartPulse();slab(flat,[p.x,0.006,p.z],[0.55,0.006,0.55],[0.1,0.06,0.05,4]);
+        slab(flat,[p.x,0.01,p.z],[0.45,0.004,0.45],[0.8+1.6*pu+2.5*g2,0.2+0.5*pu+0.8*g2,0.03,7]);for(let i=-2;i<=2;i++)slab(flat,[p.x+i*0.18,0.02,p.z],[0.025,0.01,0.5],iron);
+        if(g2)spr(p.x,0.3,p.z,1.2,1.2,7,1,0.4,0.05,0.5,1);break}
     }
   }
+  if(id==='mime'){for(let x=1.5;x<F.W-1;x+=1.25){slab(flat,[x,0.04,8.5],[0.12,0.04,0.08],[0.12,0.1,0.1,4]);spr(x,0.1,8.4,0.3,0.2,7,1,0.85,0.5,0.6,1)}   // the footlights along the edge of the stage
+    const pp=mimePuppeteer();if(pp){if(BP.x.pp!==bMeId())for(let i=0;i<3;i++)spr(pp.x,0.3+i*0.6,pp.z,0.9-i*0.2,0.9-i*0.2,7,1,0.95,0.75,0.12,1);ball(flat,[pp.x,0.012,pp.z],[0.75,0.003,0.75],BP.x.pp===bMeId()?[0.45,0.42,0.33,7]:[1.1,1.0,0.8,7],true)}
+    if(m&&m.x>0)ball(flat,[m.x,0.012,m.z],[0.7,0.003,0.7],[0.6,0.56,0.45,7],true)}
+  if(id==='cuckoo')clockFaceDraw(t);
+  if(id==='tallow'&&m&&m.x>0&&!BP.x.ex)for(let i=0;i<10;i++){const a=t*0.5+i*0.63,r=0.5+0.25*Math.sin(t+i);spr(m.x+Math.cos(a)*r,0.3+((i*0.31+t*0.15)%1)*1.2,m.z+Math.sin(a)*r,0.5,0.5,7,0.02,0.01,0.03,0.55,0)}   // a veil of shadow round her
   for(const it of BP.items){
     let x=it.x,z=it.z,y=0.08;
     if(it.holder){if(it.holder===bMeId())continue;const pp=MP.peers.get(it.holder);if(!pp||pp.rx===undefined)continue;x=pp.rx+Math.cos(pp.ryaw)*0.3;z=pp.rz+Math.sin(pp.ryaw)*0.3;y=0.55}
     const f={p:[x,y+(it.holder?0:Math.sin(t*3+it.id)*0.02),z],R:rYaw(t*0.6+it.id),lo:ZERO3};
-    if(it.kind==='cheese'){slab(f,[0,0.04,0],[0.12,0.04,0.08],[1.25,1.0,0.3,7],rYaw(0.4));for(let i=0;i<3;i++)ball(f,[-0.04+i*0.04,0.08,0.03-i*0.02],0.015,[0.6,0.45,0.1,8],true);spr(x,y+0.15,z,0.35,0.35,7,1,0.85,0.3,0.3,1)}
+    if(it.kind==='cheese'){seg(f,[0,0,0],[0,0.16,0],0.22,0.22,[1.25,1.0,0.3,7]);for(let i=0;i<5;i++)ball(f,[Math.cos(i*1.3)*0.13,0.16,Math.sin(i*1.3)*0.13],0.025,[0.6,0.45,0.1,8],true);spr(x,y+0.25,z,0.6,0.6,7,1,0.85,0.3,0.3,1)}
     else{ball(f,[0,0.11,0],0.11,[0.08,0.06,0.2,4]);for(const q of[[0.07,0.17,0.02],[0.08,0.15,-0.04],[0.09,0.12,0.03]])ball(f,q,0.015,[0.01,0.01,0.01,8],true)}
   }
   // what you carry, held up at the bottom of the view
   if(BP.carry&&!danceCam()){const cp=Math.cos(P.pitch),fx=Math.cos(P.yaw)*cp,fz=Math.sin(P.yaw)*cp,rx=-Math.sin(P.yaw),rz=Math.cos(P.yaw),e=EYE*wofEye()+P.y;
-    const x=P.x+fx*0.35+rx*-0.12,z=P.z+fz*0.35+rz*-0.12,y=e-0.2+Math.sin(P.pitch)*0.35,f={p:[x,y,z],R:rYaw(P.yaw),lo:ZERO3};
-    if(BP.carry==='cheese')slab(f,[0,0,0],[0.06,0.025,0.045],[1.25,1.0,0.3,7],rYaw(0.5));else ball(f,[0,0,0],0.07,[0.08,0.06,0.2,4])}
+    const x=P.x+fx*0.35+rx*-0.12,z=P.z+fz*0.35+rz*-0.12,y=e-0.22+Math.sin(P.pitch)*0.35,f={p:[x,y,z],R:rYaw(P.yaw),lo:ZERO3};
+    if(BP.carry==='cheese')seg(f,[0,-0.04,0],[0,0.04,0],0.1,0.1,[1.25,1.0,0.3,7]);else ball(f,[0,0,0],0.07,[0.08,0.06,0.2,4])}
+}
+const mimePuppeteer=()=>{const id=BP.x.pp;if(!id)return null;if(id===bMeId())return P.down?null:{x:P.x,z:P.z};const p=MP.peers.get(id);return p&&p.rx!==undefined?{x:p.rx,z:p.rz}:null};
+// the heart's pulse, 1 on the beat falling away to 0, for anything that throbs with it
+const heartPulse=()=>{if(!BP.x.bt)return 0;const v=heartBeat(),f=v-Math.floor(v);return f<0.08?1-f*2:Math.max(0,0.84-(f-0.08)*1.6)};
+// the clock face on the floor, and its two (or three) hands
+function clockFaceDraw(t){
+  const cx=F.W/2,cz=F.H/2,flat={p:[0,0,0],R:ID3,lo:ZERO3},br=[1,0.75,0.3,4],dk=[0.12,0.08,0.05,8];
+  ball(flat,[cx,0.004,cz],[7.3,0.002,7.3],[0.3,0.22,0.12,6],true);ball(flat,[cx,0.006,cz],[6.9,0.002,6.9],[0.42,0.38,0.3,8],true);
+  for(let i=0;i<12;i++){const a=i/12*Math.PI*2-Math.PI/2,x=cx+Math.cos(a)*6.4,z=cz+Math.sin(a)*6.4;slab({p:[x,0.01,z],R:rYaw(a)},[0,0,0],i%3?[0.35,0.006,0.07]:[0.6,0.006,0.12],dk)}
+  if(!BP.x.hd)return;const n=BP.x.hd[6]||1,H=(a,len,tall,w)=>{const ux=Math.cos(a),uz=Math.sin(a),Hf={p:[cx,0,cz],R:rYaw(a),lo:ZERO3};
+    if(tall){slab(Hf,[0.55+len/2,0.6,0],[len/2,0.6,0.09],[0.08,0.07,0.08,4]);slab(Hf,[0.55+len,0.6,0],[0.25,0.6,0.2],[0.08,0.07,0.08,4])}
+    else{slab(Hf,[0.55+len/2,0.12,0],[len/2,0.07,0.11],br);slab(Hf,[0.55+len,0.12,0],[0.2,0.07,0.22],br,rYaw(Math.PI/4))}
+    if(w)for(let i=0;i<4;i++)spr(cx+ux*(1+i*1.8),tall?1.2:0.25,cz+uz*(1+i*1.8),0.25,0.25,7,1,0.8,0.4,0.25,1)};
+  const run=BP.x.hd[1]!==0;H(handAng(0),6.6,false,run);if(n>1)H(handAng(0)+Math.PI,6.6,false,run);H(handAng(1),4.4,true,false);
 }
 // ---- everyone, every frame: hazards, auras, the fight's music and its screens
 function bossClientTick(dt){
   bpClient(dt);
-  {const mm=bMain();if(mm&&mm.x>0&&BOSSES[mm.boss].id==='mimic'&&mm.state===6&&Math.hypot(mm.x-P.x,mm.z-P.z)<9){BS.wz=(BS.wz||0)-dt;if(BS.wz<=0){BS.wz=2.62;noise(0.6,0.035,500,2);tone(110,0.5,'sine',0.02,0,-20)}}}   // the real chest wheezes as it breathes
   if(!F||!F.boss){if(BS.el&&BS.el.style.display!=='none')BS.el.style.display='none';return}
   const me=bMe(),live=state==='play'&&!P.down&&!P.away;
   for(const s of F.shades)if(s.type===6){
@@ -6177,8 +6438,7 @@ function bossClientTick(dt){
   if(BS.goo>0)BS.goo-=dt;if(BS.cool>0)BS.cool-=dt;if(BS.dust>0)BS.dust-=dt;if(BS.reveal>0)BS.reveal-=dt;
   const m=bMain(),D=bDef();
   if(!BS.said.intro)BS.said.intro=R.time+4;else if(BS.said.intro>0&&R.time>BS.said.intro){BS.said.intro=-1;if(!BS.started&&state==='play')say(D.intro,3.5)}
-  // the Big Dill's cold: close to him you are slowed and the frost creeps in
-  if(live&&m&&m.x>0&&D.id==='dill'&&Math.hypot(m.x-P.x,m.z-P.z)<2.3)BS.cool=0.3;
+  if(BS.started&&!BS.won)bossLiveTick(dt,live,m,D);
   for(let i=BS.hz.length-1;i>=0;i--){const h=BS.hz[i];h.t+=dt;if(bzStep(h,dt,live,me)===false||h.t>=(h.life||99))BS.hz.splice(i,1)}
   danceTick(dt);
   if(BS.frz){const f=BS.frz;f.t+=dt;
@@ -6209,9 +6469,10 @@ function bzStep(h,dt,live,me){
       break;
     case 'pool':if(live&&d<h.r+PR*0.4&&P.y<0.1){if(h.fx==='goo')BS.goo=0.25;else if(h.fx==='burn'&&(h.bt=(h.bt||0)-dt)<=0){h.bt=1.2;hitMe('')}}break;
     case 'cone':{
+      if(h.fx==='pull'&&h.t>0.3){const v=bMain();if(v&&v.state!==3)return false}
       if(!live)break;const a=Math.atan2(dz,dx);if(d>h.len||d<0.05||Math.abs(angD(h.yaw,a))>h.cone||!los(h.x,h.z,P.x,P.z))break;
       if(h.fx==='snuff'){P.fuel=Math.max(0,P.fuel-26*dt);bPush(Math.cos(h.yaw)*1.3*dt,Math.sin(h.yaw)*1.3*dt);if(!BS.said.snuff||R.time-BS.said.snuff>3){BS.said.snuff=R.time;say('She blows on your torch!',1.6)}}
-      else{const k=(h.fx==='tug'?2.4:2.1)*dt*(1-0.4*d/h.len);bPush(-dx/d*k,-dz/d*k);
+      else{const k=(h.fx==='tug'?2.4:2.1)*(h.pk||1)*dt*(1-0.4*d/h.len);bPush(-dx/d*k,-dz/d*k);
         if(d<(h.ow||0.8)&&P.inv<=0){hurt(null);if(h.fx==='pull'){say('SHLOOP! He spits you back out.',1.8);POT.slv={vx:dx/d*7,vz:dz/d*7,t:0.45}}return false}}
       break}
     case 'line':{if(!live||h.got)break;const ux=Math.cos(h.yaw),uz=Math.sin(h.yaw),ex=Math.min(h.len,h.len*h.t/0.2),along=dx*ux+dz*uz,off=Math.abs(-dx*uz+dz*ux);
@@ -6240,21 +6501,54 @@ function bossWallAt(x,z){
   for(const h of BS.hz)if(h.k==='wall'&&segDist(x,z,h.x0,h.z0,h.x1,h.z1)<0.06)return true;
   return false;
 }
-const bossMoveMul=()=>(BS.goo>0?0.55:1)*(BS.cool>0?0.75:1);
-// sounds when a boss changes what it is doing (heard by everyone, because everyone sees the state change)
+const bossMoveMul=()=>(BS.goo>0?0.55:1)*(BS.cool>0?0.75:1)*(BP.carry?0.82:1);
+// everyone, during a fight: what plays out on your own side (the clock's hands sweeping into you, the spotlight landing on you, ...)
+function bossLiveTick(dt,live,m,D){
+  if(D.id==='cuckoo'&&BP.x.hd&&live&&P.inv<=0){const cx=F.W/2,cz=F.H/2,dx=P.x-cx,dz=P.z-cz,n=BP.x.hd[6]||1;
+    const hand=(a,len,low,w)=>{const ux=Math.cos(a),uz=Math.sin(a),al=dx*ux+dz*uz,off=-dx*uz+dz*ux;if(!(al>0.5&&al<len+0.6&&Math.abs(off)<0.2+PR&&(!low||P.y<0.28)))return false;
+      hurt(null);const g=w>=0?1:-1;bPush(-uz*g*0.7,ux*g*0.7);return true};   // and it shoves you along ahead of it
+    const wm=BP.x.hd[1],wh=BP.x.hd[4];
+    if(hand(handAng(0),6.6,true,wm)||n>1&&hand(handAng(0)+Math.PI,6.6,true,wm)){if((BS.said.mh||0)<R.time-8){BS.said.mh=R.time;say('The minute hand sweeps you off your feet. Jump it!',1.8)}}
+    else if(hand(handAng(1),4.4,false,wh)){if((BS.said.hh||0)<R.time-8){BS.said.hh=R.time;say('The hour hand is too tall to jump. Keep ahead of it!',1.8)}}}
+  if(D.id==='tallow'){const e=!!BP.x.ex;if(e!==!!BS.said.ex){BS.said.ex=e;if(e)say('Four candelabras burn: she stands in the light! Hit her now!',2.4);else say('The dark hides her again. Relight the candelabras!',2.2)}}
+  if(D.id==='mime'){const pp=BP.x.pp||'';if(pp!==BS.said.pp){BS.said.pp=pp;if(pp===bMeId())say('The spotlight is on you. He copies your every move, mirrored!',3);else if(pp&&MP.on){const q=MP.peers.get(pp);say('The spotlight is on '+(q&&q.name||'someone')+'.',2)}}}
+  if(D.id==='rat'&&BP.carry==='cheese'&&!BS.said.ch){BS.said.ch=1;say('Set it at the mouth of a drain, and get ready.',2.4)}
+  if(D.id==='vac'&&BP.carry==='ball'&&!BS.said.bb){BS.said.bb=1;say('Wait for him to suck, then walk it right into the nozzle.',2.4)}
+}
+// the striker's own feedback on the Heart: on the beat, or off it
+function heartJudgeFx(on){
+  if(on){tone(70,0.25,'sine',0.25);noise(0.15,0.2,900,0.6);BS.beatHit=R.time}
+  else{tone(300,0.3,'sine',0.06,0,-200);BS.beatMiss=R.time;if((BS.said.off||0)<R.time-6){BS.said.off=R.time;say('Off the beat! The Heart drinks the blow in.',1.8)}}
+}
+// sounds and words when a boss changes what it is doing (heard by everyone, because everyone sees the state change)
 function bossCue(s,from,to){
-  const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>15||s.x<0)return;const k=1-d/15,id=BOSSES[s.boss].id;
-  if(s.role==='add'){if(to===1&&id==='rat')tone(1800,0.15,'square',0.04*k,0,600);return}
-  if(id==='mime')return;   // not a sound
-  if(id==='rat'){if(to===2){for(let i=0;i<4;i++)noise(0.08,0.1*k,2500,3);tone(1500,0.4,'sawtooth',0.08*k,0,900)}if(to===3)noise(0.9,0.12*k,300,0.4);if(to===4){tone(60,0.5,'sine',0.3*k);noise(0.4,0.25*k,200,0.5);say('Ratbag slams into the wall! He is dazed.',1.6)}
-    if(to===5)tone(220,0.15,'square',0.1*k,0,-120);if(to===6){tone(2200,1,'sawtooth',0.1*k,0,-800);say('Ratbag squeals for his subjects!',1.8)}}
-  if(id==='gloop'){if(to===2)tone(180,0.25,'sine',0.12*k,0,220);if(to===3&&from===2)noise(0.25,0.18*k*s.size,250,0.8);if(to===4){tone(90,0.6,'sine',0.15*k,0,140);if(d<9)say('The Gloop gathers itself to leap!',1.4)}if(to===3&&from===5){tone(50,0.6,'sine',0.35*k);noise(0.5,0.3*k,180,0.5)}}
-  if(id==='dill'){if(to===2)tone(400,0.2,'square',0.06*k,0,-200);if(to===3)tone(140,0.6,'sawtooth',0.08*k,0,-60);if(to===4)noise(1.5,0.1*k,400,0.6);if(to===6){say('The Big Dill is in a pickle now!',2);noise(0.8,0.14,1500,1)}}
-  if(id==='tallow'){if(to===2){noise(0.9,0.08*k,600,1);tone(300,0.9,'sine',0.04*k,0,-150)}if(to===3)noise(1.4,0.2*k,900,0.4);if(to===5)say('Mother Tallow lights her little ones.',1.8)}
-  if(id==='mimic'){if(to===2||to===4){tone(120,0.12,'square',0.12*k);tone(90,0.12,'square',0.12*k,0.13)}if(to===3)noise(0.25,0.15*k,1800,1.5);if(to===5){say('It shuts its lid... where did it go?',2);for(let i=0;i<6;i++)noise(0.12,0.1*k,700,1)}if(to===1&&from===6){tone(80,0.6,'sawtooth',0.18*k,0,-40);say('Found it!',1.2)}}
-  if(id==='vac'){if(to===2)tone(120,0.8,'sawtooth',0.07*k,0,500);if(to===3){tone(620,3.2,'sawtooth',0.05*k,0,60);noise(3.2,0.09*k,2200,0.7)}if(to===4){noise(2.4,0.06*k,300,1);say('He is overheating! Hit him now!',1.8)}if(to===5)tone(90,0.4,'square',0.1*k,0,-50)}
-  if(id==='cuckoo'){if(to===4){for(let i=0;i<4;i++)tone(1320,0.08,'triangle',0.08,i*0.3);say('The clock is about to strike...',1.4)}if(to===2)tone(200,0.4,'square',0.05*k,0,-80)}
-  if(id==='heart'){if(to===2){tone(45,0.3,'sine',0.4*k);tone(40,0.35,'sine',0.35*k,0.18)}if(to===3)noise(0.4,0.12*k,1200,0.8);if(to===5)say('Embers break loose from the Heart!',1.6)}
+  const d=Math.hypot(s.x-P.x,s.z-P.z),k=Math.max(0,1-d/18),id=BOSSES[s.boss].id;if(s.x<0)return;
+  if(s.role==='add'){if(to===1&&id==='rat'&&d<15)tone(1800,0.15,'square',0.04*k,0,600);return}
+  if(s.role==='decoy')return;
+  const tell=(w,t)=>say(w,t||1.8);
+  if(id==='rat'){
+    if(to===1&&from===0){noise(0.8,0.2,400,0.5);tell('King Ratbag dives into the drains!',2)}
+    if(to===2){for(let i=0;i<5;i++)noise(0.07,0.12*k,2500,3,i*0.12);tone(1500,0.3,'sawtooth',0.05*k,0.3,900);if(!BS.said.rattle){BS.said.rattle=1;tell('Something rattles in a drain...')}}
+    if(to===3){tone(1200,0.3,'sawtooth',0.08,0,-300);tell(BS.said.eat?'He is eating! WHACK HIM!':'He comes out for the cheese! WHACK HIM while he eats!',2);BS.said.eat=1}
+    if(to===4){tone(2000,0.6,'sawtooth',0.1*k,0,-900);noise(0.4,0.2*k,1200,0.8)}
+    if(to===5&&from===3){tone(2400,0.5,'sawtooth',0.09*k,0,-1200);tell(s.vt>0||s.hp<=0?'':'SQUEAK! He bolts back into the drains.',1.6)}}
+  if(id==='gloop'){if(to===2)tone(180,0.25,'sine',0.12*k,0,220);if(to===3&&from===2)noise(0.25,0.18*k*s.size,250,0.8);if(to===4){tone(90,0.6,'sine',0.15*k,0,140)}if(to===3&&from===5){tone(50,0.6,'sine',0.35*k);noise(0.5,0.3*k,180,0.5)}
+    if(to===7){tone(220,0.18,'square',0.1*k,0,-120);noise(0.12,0.15*k,1500,1.5)}}
+  if(id==='dill'){if(to===5){tell(BS.said.dc?'Got him! Hit him while he is curled up!':'Cornered! The Big Dill curls up into a ball. Hit him!',2);BS.said.dc=1;noise(0.5,0.15*k,1500,1)}if(to===6)noise(0.6,0.2*k,600,0.7)}
+  if(id==='tallow'){if(to===2){noise(0.9,0.08*k,600,1);tone(300,0.9,'sine',0.04*k,0,-150)}if(to===3)noise(1.4,0.2*k,900,0.4);if(to===5)tell('Mother Tallow lights her little ones.');if(to===7){noise(1,0.3,700,0.4);tell('She flares up, and the wind of it blows the candles out!',2)}}
+  if(id==='mimic'){if(to===2||to===4){tone(120,0.12,'square',0.12*k);tone(90,0.12,'square',0.12*k,0.13)}if(to===3)noise(0.25,0.15*k,1800,1.5);
+    if(to===5){tell('It shuts its lid, and more chests appear. Watch the real one!',2.2);for(let i=0;i<6;i++)noise(0.12,0.1*k,700,1,i*0.1)}
+    if(to===7)tell('Which one is it? Strike it!',2);
+    if(to===1&&from===7){tone(80,0.6,'sawtooth',0.18*k,0,-40);tell('Found it!',1.4)}
+    if(to===8&&from===7){for(let i=0;i<5;i++)tone(300-i*30,0.12,'square',0.08*k,i*0.12);tell('CHOMP! Wrong chest. It laughs at you.',2)}}
+  if(id==='vac'){if(to===2)tone(120,0.8,'sawtooth',0.07*k,0,500);if(to===3){tone(620,3.2,'sawtooth',0.05*k,0,60);noise(3.2,0.09*k,2200,0.7)}
+    if(to===4){tone(300,0.15,'square',0.12,0,-200);tone(160,0.6,'sawtooth',0.1,0.15,-90);tell('CLONK! The ball jams his hose!',1.8)}
+    if(to===7){noise(0.8,0.35,400,0.5);tone(50,0.8,'sine',0.3);tell('His bag BURSTS! He is on his back. Hit him!',2.2)}
+    if(to===1&&from===7)tell('He is back on his wheels, and angrier.',1.8);if(to===5)tone(90,0.4,'square',0.1*k,0,-50)}
+  if(id==='mime'){if(to===9){noise(0.4,0.25*k,300,0.6);tell('Down the trapdoor! He is stuck. Get him!',2)}return}   // otherwise: not a sound
+  if(id==='cuckoo'){if(to===4){for(let i=0;i<4;i++)tone(1320,0.08,'triangle',0.08,i*0.3);tell(BS.said.ck?'The clock is about to strike...':'The clock is about to strike. Get close, and when the bird calls, FREEZE.',2.6);BS.said.ck=1}
+    if(to===6){tone(500,0.6,'triangle',0.06,0,-250);tell('The bird hangs out, worn out. Hit it!',1.8)}if(to===2)tone(200,0.4,'square',0.05*k,0,-80)}
+  if(id==='heart'){if(to===5)tell('Embers break loose from the Heart!',1.6)}
   if(id==='boogie'&&to===1&&from===2)say(BS.said.round?'Again! Faster!':'Not bad. Again!',1.6),BS.said.round=1;
 }
 // a simple driving beat under the fight (the Boogie Man brings his own; the Mime has none at all)
@@ -6262,10 +6556,13 @@ function bossMusic(dt){
   if(state!=='play'||!ac)return;const id=bDef().id;
   if(id==='boogie'){if(!BS.won)disco();return}   // the Disco Pit always has its song playing, from the moment you walk in
   if(!BS.started||BS.won||id==='mime')return;
-  const bpm=id==='heart'?(bMain()?.frozen?120:96):id==='cuckoo'?120:112;BS.mus-=dt;
+  if(id==='heart'){   // the Heart's own beat, on the clock everyone shares: a thump on every beat, scheduled just ahead
+    const v=heartBeat(),n=Math.floor(v)+1,bp=BP.x.bt?BP.x.bt[2]:64,w=(n-v)*60/bp;
+    if(n!==BS.hb&&w<0.12){BS.hb=n;tone(48,0.26,'sine',0.32,w,-8);noise(0.06,0.08,400,1,w);tone(41,0.2,'sine',0.12,w+0.2*60/bp);if(n%4===0)tone(96,0.5,'sawtooth',0.03,w,-30)}
+    return}
+  const bpm=id==='cuckoo'?120:112;BS.mus-=dt;
   if(BS.mus<=0){BS.mus+=60/bpm;BS.beat=(BS.beat+1)%16;const b=BS.beat;
-    if(id==='heart'){if(b%2===0){tone(48,0.22,'sine',0.22);tone(42,0.25,'sine',0.18,0.16)}}
-    else if(id==='cuckoo'){tone(b%2?1760:1320,0.04,'triangle',0.05);if(b%4===0)tone(55,0.25,'sine',0.18)}
+    if(id==='cuckoo'){tone(b%2?1760:1320,0.04,'triangle',0.05);if(b%4===0)tone(55,0.25,'sine',0.18)}
     else{if(b%4===0||b%8===6)tone(52,0.22,'sine',0.22,0,-25);if(b%2===1)noise(0.05,0.035,7000,2);if(b%8===4)noise(0.12,0.07,1500,1);if(b%16===0)tone(110,1.8,'sawtooth',0.035,0,0)}}
 }
 // ---- the Disco Pit's song: four on the floor, offbeat hats, an octave-jumping bass, chord stabs and a little hook, in A minor.
@@ -6311,6 +6608,11 @@ function bossHud(){
   if((BS.el.style.display!=='none')!==show)BS.el.style.display=show?'block':'none';
   if(BS.cardT>0&&R.time>BS.cardT){BS.cardT=0;BS.card.style.opacity=0}
   const dl=$('bossDust');if(dl)dl.style.opacity=BS.dust>0?Math.min(1,BS.dust/1.5)*0.85:0;
+  // the Heart's beat, at the bottom of the screen: it swells on every beat (strike then)
+  const hb=show&&bDef().id==='heart'&&BP.x.bt;
+  if(hb&&!BS.beatEl){BS.beatEl=document.createElement('div');BS.beatEl.style.cssText='position:fixed;bottom:118px;left:50%;width:54px;height:54px;margin-left:-27px;border-radius:50%;z-index:6;pointer-events:none;border:3px solid #ffb070;box-shadow:0 0 18px #ff5a10';document.body.appendChild(BS.beatEl)}
+  if(BS.beatEl){BS.beatEl.style.display=hb?'block':'none';if(hb){const k=heartPulse(),ok=R.time-(BS.beatHit||-9)<0.25,bad=R.time-(BS.beatMiss||-9)<0.25;
+    BS.beatEl.style.transform='scale('+(0.75+0.45*k).toFixed(3)+')';BS.beatEl.style.background=ok?'rgba(120,255,140,.8)':bad?'rgba(120,120,140,.6)':'rgba(255,'+Math.round(90+80*k)+',30,'+(0.15+0.7*k).toFixed(2)+')'}}
 }
 function bossCard(a,b){bossHud();BS.card.innerHTML='<div style="font-size:46px;letter-spacing:4px">'+a+'</div><div style="font-size:19px;margin-top:6px;font-style:italic">'+b+'</div>';BS.card.style.opacity=1;BS.cardT=R.time+4}
 
@@ -6440,10 +6742,10 @@ function addDraw(s,t,ag){
 // King Ratbag, and his subjects (the same rat at a third of the size, without the crown)
 function ratModel(s,t,k,king,ag){
   const st=king?s.state|0:1,walk=(s.wk=(s.wk||0)+(st===3?0.45:st===1?0.2:0.05)),fur=king?[0.32,0.27,0.24,2]:[0.3,0.26,0.24,2],pink=[0.85,0.55,0.55,1],dark=[0.05,0.04,0.04,8];
-  let rz=0,lift=0;if(st===2){rz=0.28+Math.sin(t*30)*0.03;lift=0.08}if(st===3)rz=-0.08;if(st===4)rz=Math.sin(t*3)*0.1;
+  let rz=0,lift=0;if(st===2){rz=0.28+Math.sin(t*30)*0.03;lift=0.08}if(st===3)rz=-0.08;if(st===4)rz=Math.sin(t*3)*0.1;if(st===6){rz=0.22;lift=0.02}
   const B=fr(s,lift*k,m3(rZ(rz),st===4?rX(0.25):[1,0,0,0,1,0,0,0,1]),k);
   ball(B,[0,0.48,0],[0.62,0.36,0.4],fur);ball(B,[-0.34,0.44,0],[0.42,0.38,0.42],fur);ball(B,[0.1,0.32,0],[0.5,0.2,0.3],[0.42,0.37,0.33,2]);
-  const bite=st===5?Math.sin(Math.min(1,ag/0.42)*Math.PI)*0.15:0;
+  const bite=st===5?Math.sin(Math.min(1,ag/0.42)*Math.PI)*0.15:st===6?Math.abs(Math.sin(t*13))*0.07:0;   // (6: nibbling the cheese)
   const H=subF(B,[0.55+bite,0.55,0],rZ(st===3?-0.15:0.05));
   ball(H,[0.12,0,0],[0.3,0.22,0.23],fur);ball(H,[0.38,-0.05,0],[0.15,0.11,0.12],fur);ball(H,[0.53,-0.04,0],0.04,pink,true);
   for(const z of[-1,1]){ball(H,[0.25,0.07,z*0.12],0.04,[2.8,0.25,0.15,7],true);ball(H,[0.02,0.22,z*0.15],[0.05,0.11,0.1],fur,true);ball(H,[0.03,0.21,z*0.15],[0.03,0.08,0.07],pink,true);
@@ -6462,7 +6764,9 @@ function ratModel(s,t,k,king,ag){
   if(king&&st===4)for(let i=0;i<4;i++){const a=t*5+i*1.57,q=fpt(H,[0.1,0.35,0]);spr(q[0]+Math.cos(a)*0.25,q[1],q[2]+Math.sin(a)*0.25,0.07,0.07,7,1,0.95,0.4,1,1)}
 }
 const BDRAW=[
-  (s,t,ag)=>ratModel(s,t,1,true,ag),
+  // King Ratbag: nothing to see while he is down a drain (the drain shows his eyes); out of it he eats, charges or scurries
+  (s,t,ag)=>{const st=s.state|0;if(st===1||st===2)return;const k=s.state;s.state=st===3?6:st===4?3:1;ratModel(s,t,1,true,ag);s.state=k;
+    if(st===3&&s.hitT>0)for(let i=0;i<5;i++){const a=t*6+i*1.26;spr(s.x+Math.cos(a)*0.4,1.0,s.z+Math.sin(a)*0.4,0.1,0.1,7,1,0.95,0.4,1,1)}},
   // the Boogie Man: a long-limbed shadow in a white disco suit, sunglasses, an enormous afro, under a disco ball on a floor of lights
   (s,t,ag)=>{
     const cx=F.W/2,cz=F.H/2-1,bt=BS.dance?(performance.now()/1000-BS.dance.t0)/BS.dance.ch.beat:t*1.8;
@@ -6506,7 +6810,8 @@ const BDRAW=[
     else if(st===5){const p=clamp(ag/0.9,0,1);y=Math.sin(p*Math.PI)*0.75;sq=1.2}
     else if(st===1||st===4){sq=0.8+0.2*Math.cos(t*14)}
     else if(st===3){const p=clamp(ag/0.3,0,1);sq=0.65+0.35*p}
-    const crust=s.stun>0,r=0.62*z,B={p:[s.x,y,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]},g=crust?[0.42,0.32,0.18,6]:[0.18,0.62,0.12,8];   // baked under a lamp: a cracked brown crust
+    else if(st===7){sq=0.7+0.05*Math.sin(t*30);y=0.05}   // knocked flying
+    const crust=false,r=0.62*z,B={p:[s.x,y,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]},g=crust?[0.42,0.32,0.18,6]:[0.18,0.62,0.12,8];   // baked under a lamp: a cracked brown crust
     ball(B,[0,r*0.75*sq,0],[r/Math.sqrt(sq),r*0.75*sq,r/Math.sqrt(sq)],g);
     if(crust)for(let i=0;i<8;i++){const a=i*0.8;slab(B,[Math.cos(a)*r*0.8,r*(0.5+0.3*Math.sin(i*1.7)),Math.sin(a)*r*0.8],[0.01,r*0.25,0.006],[0.12,0.08,0.04,8],rYaw(a))}
     else ball(B,[0,r*0.75*sq,0],[r*0.55,r*0.5*sq,r*0.55],[0.3,1.1,0.2,7]);
@@ -6518,9 +6823,9 @@ const BDRAW=[
   (s,t,ag)=>{
     const pk=!!s.frozen||s.stun>0,st=s.state|0,g=s.stun>0?[0.3,0.32,0.08,8]:pk?[0.2,0.28,0.06,8]:[0.12,0.38,0.1,8],gl=pk?[0.32,0.42,0.12,8]:[0.35,0.65,0.25,8],dk=[0.03,0.03,0.04,4];
     let B;
-    if(st===4||st===5&&ag<0.5||st===3&&ag>0.4){const roll=st===4?(s.wk=(s.wk||0)+0.3):0;B={p:[s.x,0.24,s.z],R:m3(m3(rYaw(s.face||0),rX(Math.PI/2)),rYaw(roll)),lo:[s.ph,0,0]};
-      B.p=[s.x-Math.sin(s.face||0)*0.5,0.24,s.z+Math.cos(s.face||0)*0.5]}
-    else{const w=s.stun>0?-0.35+Math.sin(t*2)*0.05:st===1?Math.sin(t*6)*0.06:st===2?-0.15:st===6?Math.sin(t*20)*0.1:0;B=fr(s,0,rZ(w))}   // soggy: limp, leaning over
+    if(st===5){B={p:[s.x,0.24,s.z],R:m3(rYaw(s.face||0),rX(Math.PI/2)),lo:[s.ph,0,0]};B.p=[s.x-Math.sin(s.face||0)*0.5,0.24,s.z+Math.cos(s.face||0)*0.5];   // curled up on the floor
+      for(let i=0;i<5;i++){const a=t*5+i*1.26;spr(s.x+Math.cos(a)*0.45,0.75,s.z+Math.sin(a)*0.45,0.1,0.1,7,1,0.95,0.5,1,1)}}
+    else{const w=st===1||st===6?0.18+Math.sin(t*(st===6?24:16))*0.08:0;B=fr(s,Math.abs(Math.sin(t*(st===6?24:16)))*0.05,rZ(-w))}   // running, leaning into it
     seg(B,[0,0.08,0],[0,0.95,0],0.2,0.19,g);ball(B,[0,0.95,0],[0.19,0.12,0.19],g);ball(B,[0,0.08,0],[0.2,0.08,0.2],g);
     for(let i=0;i<6;i++){const a=i/6*6.283;seg(B,[Math.cos(a)*0.19,0.12,Math.sin(a)*0.19],[Math.cos(a)*0.18,0.92,Math.sin(a)*0.18],0.022,0.02,gl)}
     for(let i=0;i<(pk?26:14);i++){const a=i*2.4,h=0.15+((i*0.37)%1)*0.75;ball(B,[Math.cos(a)*0.2,h,Math.sin(a)*0.2],pk?0.035:0.022,gl,true)}
@@ -6540,17 +6845,17 @@ const BDRAW=[
     ball(B,[0.275,fy-0.12,0],[0.015,st===2?0.04:0.02,st===2?0.03:0.04],dk,true);
     for(const z of[-1,1]){const up=st===4?0.25:0.05;seg(B,[0,h-0.25,z*0.27],[0.2,h-0.3+up,z*0.4],0.05,0.04,wax);ball(B,[0.2,h-0.3+up,z*0.4],0.05,wax,true)}
     seg(B,[0,h+0.04,0],[0,h+0.1,0],0.01,0.01,dk);
-    const top=fpt(B,[0,h+0.16,0]),fl=st===3?0.4:st===2?0.6:1+Math.sin(t*11)*0.1;
+    const top=fpt(B,[0,h+0.16,0]),fl=(st===7?2.6:st===3?0.4:st===2?0.6:1+Math.sin(t*11)*0.1)*(BP.x.ex?1.5:0.75);   // brighter in the light of the candles
     if(s.stun>0)for(let i=0;i<5;i++){const k=(t*0.7+i/5)%1;spr(top[0]+Math.sin(i*2+t)*0.05,top[1]+k*0.5,top[2],0.08+k*0.15,0.08+k*0.15,7,0.6,0.6,0.62,0.35*(1-k),0)}   // blown out: a curl of smoke
     else{spr(top[0],top[1]+0.03*fl,top[2],0.09*fl,0.18*fl,11,1,0.62,0.22,1,1);spr(top[0],top[1],top[2],0.6,0.6,7,1,0.55,0.15,0.25*fl,1)}
     if(st===3)for(let i=0;i<10;i++){const k=((t*2.5+i/10)%1),a=(s.face||0)+(Math.sin(i*5.3)*0.5);spr(s.x+Math.cos(a)*k*5.5,0.6+Math.sin(i*3)*0.2,s.z+Math.sin(a)*k*5.5,0.15+k*0.3,0.15+k*0.3,7,0.8,0.8,0.85,0.25*(1-k),0)}
   },
   // the Grand Mimic: a treasure chest with a mouth full of teeth and a very long tongue; shut, it looks like any other chest
-  (s,t,ag)=>mimicModel(s,t,ag),
+  (s,t,ag)=>{const m=bMain();let q=s;if(m&&(m.state===5||m.state===6)&&BP.x.sh){const p=mimicPos(F.shades.indexOf(s));if(p)q=Object.assign({},s,{x:p[0],z:p[1],face:Math.PI/2})}mimicModel(q,t,ag)},
   // Sir Suckalot: an upright vacuum cleaner with headlamp eyes, a swelling bag and a trunk of a hose
   (s,t,ag)=>{
-    const st=s.state|0,red=[0.55,0.06,0.05,4],gr=[0.35,0.35,0.37,4],bag=[0.75,0.68,0.55,2],dk=[0.03,0.03,0.03,8],hot=st===4;
-    const B=fr(s,Math.abs(Math.sin(t*(st===3?30:3)))*0.01,rZ(st===3?-0.1:0),1.2);
+    const st=s.state|0,red=[0.55,0.06,0.05,4],gr=[0.35,0.35,0.37,4],bag=[0.75,0.68,0.55,2],dk=[0.03,0.03,0.03,8],hot=st===7||st===4;
+    const B=st===7?fr(s,0.22,rZ(1.45),1.2):fr(s,Math.abs(Math.sin(t*(st===3?30:3)))*0.01,rZ(st===3?-0.1:0),1.2);   // 7: on his back, wheels spinning
     slab(B,[0.12,0.08,0],[0.2,0.07,0.24],hot?[1.6,0.2,0.05,7]:red);slab(B,[0.33,0.05,0],[0.02,0.03,0.22],dk);
     for(const z of[-1,1]){ball(B,[0.3,0.11,z*0.14],0.035,[2.4,2.2,1.6,7],true);ball(B,[-0.04,0.05,z*0.22],[0.05,0.05,0.025],dk,true)}
     seg(B,[-0.02,0.12,0],[-0.12,0.95,0],0.03,0.025,gr);seg(B,[-0.12,0.95,0],[-0.06,1.02,0],0.02,0.02,dk);
@@ -6564,10 +6869,9 @@ const BDRAW=[
   },
   // the Mime: white face, black beret, striped shirt; every move a pantomime
   (s,t,ag)=>{
-    if(!(s.stun>0)&&Math.hypot(s.x-P.x,s.z-P.z)>1.7&&!danceCam()){   // he is miming that he is not there: only a faint chalky shimmer gives him away
-      for(let i=0;i<7;i++){const a=t*1.3+i*0.9,y=0.15+((i*0.37+t*0.2)%1)*0.95;spr(s.x+Math.cos(a)*0.18,y,s.z+Math.sin(a)*0.18,0.06,0.06,7,0.9,0.9,0.95,0.22,1)}return}
     const st=s.state|0,wh=[0.95,0.95,0.93,8],bk=[0.04,0.04,0.05,2],gl=[0.98,0.98,0.98,2],red=[0.8,0.05,0.1,8];
-    const tip=st===1?Math.abs(Math.sin(t*5))*0.04:0,lean=st===4?-0.25:st===8?0.25:0;
+    const dy=st===9?-0.85*Math.min(1,ag/0.8):st===10?-0.8+Math.abs(Math.sin(t*3))*0.06:st===11?-0.8*(1-Math.min(1,ag/0.8)):0;   // down a trapdoor, and climbing out
+    const tip=(st===1?Math.abs(Math.sin(t*5))*0.04:0)+dy,lean=st===4?-0.25:st===8?0.25:0;
     const B=fr(s,tip,rZ(lean),1.05),U=subF(B,[0,0.46,0]);
     for(const z of[-1,1]){const k=st===1?Math.sin(t*5+(z>0?0:Math.PI))*0.15:0;seg(B,[0,0.46,z*0.05],[k,0.03,z*0.06],0.035,0.03,bk);slab(B,[k+0.03,0.02,z*0.06],[0.06,0.02,0.03],bk)}
     for(let i=0;i<6;i++)seg(U,[0,i*0.05,0],[0,i*0.05+0.05,0],0.085,0.085,i%2?wh:bk);
@@ -6576,6 +6880,7 @@ const BDRAW=[
     else if(st===3||st===4){const k=Math.sin(t*(st===4?8:3))*0.08;A(1,[0.12,0.22,0.1],[0.25,0.25+k,0.02]);A(-1,[0.1,0.2,-0.08],[0.2,0.18-k,-0.02])}
     else if(st===5||st===6){A(-1,[0.15,0.3,-0.12],[0.32,0.32,-0.05]);A(1,[0.02,0.32,0.15],[st===6?0.2:-0.05,0.32,0.05])}
     else if(st===7||st===8){A(1,[0.14,0.3,0.12],[0.3,0.35,0.12]);A(-1,[0.14,0.3,-0.12],[0.3,0.35,-0.12])}
+    else if(st>=9){const k=Math.sin(t*9)*0.08;A(1,[0.05,0.42,0.2],[0.1,0.62+k,0.24]);A(-1,[0.05,0.42,-0.2],[0.1,0.62-k,-0.24])}   // waving for help, silently
     else{const k=Math.sin(t*5)*0.1;A(1,[0.02+k,0.12,0.14],[0.05+k,0.0,0.15]);A(-1,[0.02-k,0.12,-0.14],[0.05-k,0.0,-0.15])}
     seg(U,[0,0.3,0],[0,0.34,0],0.03,0.03,wh);
     const Hd=subF(U,[0,0.42,0],rZ(Math.sin(t*1.3)*0.08));ball(Hd,[0,0,0],[0.08,0.095,0.075],wh);
@@ -6585,27 +6890,27 @@ const BDRAW=[
   // the Cuckoo Clock: a carved wooden clock on little legs, a swinging pendulum blade, and the bird
   (s,t,ag)=>{
     const st=s.state|0,wd=[0.35,0.2,0.1,6],wl=[0.48,0.3,0.15,6],cr=[0.9,0.85,0.7,8],dk=[0.05,0.04,0.03,8],br=[1,0.75,0.3,4];
-    const B=fr(s,Math.abs(Math.sin(t*4))*0.02,rZ(st===4?Math.sin(t*25)*0.03:0),1.1);
+    const B=fr(s,0,rZ(st===4?Math.sin(t*25)*0.03:0),1.15);
     for(const z of[-1,1]){const k=st===1?Math.sin(t*4+(z>0?0:3))*0.06:0;seg(B,[0,0.25,z*0.1],[k,0.02,z*0.12],0.03,0.025,wd);ball(B,[k+0.03,0.02,z*0.12],[0.05,0.02,0.035],wd,true)}
     slab(B,[0,0.62,0],[0.17,0.38,0.26],wd);slab(B,[0.17,0.62,0],[0.01,0.34,0.22],wl);
     for(const z of[-1,1])slab(B,[0,1.05,z*0.13],[0.21,0.015,0.17],wl,rX(z*-0.62));
     seg(B,[0.17,0.68,0],[0.2,0.68,0],0.15,0.15,cr);
     const hr=s.stun>0?1:t*0.15,mn=s.stun>0?4:t*1.8;slab(B,[0.205,0.68+Math.cos(hr)*0.05,Math.sin(hr)*0.05],[0.005,0.06,0.01],dk,rX(-hr));slab(B,[0.205,0.68+Math.cos(mn)*0.07,Math.sin(mn)*0.07],[0.005,0.09,0.006],dk,rX(-mn));
     for(const z of[-1,1]){ball(B,[0.2,0.75,z*0.06],[0.01,0.025,0.02],dk,true);slab(B,[0.2,0.79,z*0.06],[0.005,0.006,0.03],dk,rX(z*0.5))}
-    const open=st===4?Math.min(1,ag/0.4):st===5?1:0;
+    const open=st===4?Math.min(1,ag/0.4)*0.3:st===5||st===6?1:0;
     slab(B,[0.18,0.93,0],[0.01,0.06,0.05],dk);
-    if(open>0){slab(B,[0.19,0.93,0.05+open*0.04],[0.005,0.06,0.025],wl);const out=st===5?0.12+Math.abs(Math.sin(t*6))*0.06:0.04*open;
+    if(open>0){slab(B,[0.19,0.93,0.05+open*0.04],[0.005,0.06,0.025],wl);const out=st===5?0.12+Math.abs(Math.sin(t*6))*0.06:st===6?0.2:0.04*open;
       const Bd=subF(B,[0.18+out,0.93,0]);ball(Bd,[0,0,0],[0.05,0.045,0.04],[1.4,1.1,0.2,7],true);seg(Bd,[0.04,0.005,0],[0.09,0,0],0.015,0.002,[1.6,0.6,0.1,7]);ball(Bd,[0.03,0.02,0.02],0.008,dk,true)}
     else slab(B,[0.19,0.93,0],[0.005,0.06,0.05],wl);
     // the pendulum blade sweeps in front (the host works out the same swing for the hits)
-    const pa=s.stun>0?0:Math.sin(R.time*2.4)*0.9,P0=fpt(B,[0.2,0.4,0]);   // stopped dead: the pendulum hangs still
-    const P1=[s.x+Math.cos((s.face||0)+pa)*1.25,0.35,s.z+Math.sin((s.face||0)+pa)*1.25];
+    const pa=s.stun>0||st>=4?0:Math.sin(R.time*2.4)*0.9,P0=fpt(B,[0.2,0.4,0]);   // while it chimes the pendulum hangs still
+    const P1=[s.x+Math.cos((s.face||0)+pa)*1.4,0.35,s.z+Math.sin((s.face||0)+pa)*1.4];
     seg({p:[0,0,0],R:ID3},P0,P1,0.012,0.012,br);ball({p:P1,R:rYaw(-((s.face||0)+pa))},[0,0,0],[0.03,0.12,0.12],[0.85,0.85,0.9,4]);
     for(const z of[-1,1]){seg(B,[0.1,0.24,z*0.08],[0.1,0.05+Math.sin(t+z)*0.03,z*0.08],0.004,0.004,dk);ball(B,[0.1,0.04+Math.sin(t+z)*0.03,z*0.08],[0.03,0.06,0.03],wd,true)}
   },
   // the Ember Heart: a great beating heart of coal and embers, chained in the air, with one burning eye
   (s,t,ag)=>{
-    const p2=!!s.frozen,bt=(t*(p2?2:1.6))%1,pulse=bt<0.12?bt/0.12:bt<0.3?1-(bt-0.12)/0.18*0.6:0.4*(1-(bt-0.3)/0.7),k=1+0.08*pulse+(s.state===2?0.06:0);
+    const pulse=heartPulse(),k=1+0.12*pulse+(s.state===2?0.06:0);
     const y=0.62+Math.sin(t*0.9)*0.04,B={p:[s.x,y,s.z],R:rYaw(s.face||0).map(q=>q*k),lo:[s.ph,0,0]},coal=[0.12,0.05,0.04,8],hot=s.stun>0?[0.1,0.09,0.09,8]:[1.6+1.2*pulse,0.45+0.3*pulse,0.06,7];
     if(s.stun>0)for(let i=0;i<8;i++){const q=(t*0.9+i/8)%1;spr(s.x+Math.sin(i*2.1)*0.35,y+0.2+q*0.6,s.z+Math.cos(i*1.3)*0.35,0.2+q*0.4,0.2+q*0.4,7,0.75,0.75,0.78,0.35*(1-q),0)}   // quenched: black and steaming
     ball(B,[0,0,0],[0.42,0.38,0.42],coal);for(const z of[-1,1])ball(B,[0,0.18,z*0.2],[0.3,0.25,0.26],coal);seg(B,[0,-0.15,0],[0,-0.5,0],0.3,0.02,coal);
@@ -6618,12 +6923,11 @@ const BDRAW=[
   },
 ];
 function mimicModel(s,t,ag){
-  const st=s.state|0,shut=s.role==='decoy'||st===5||st===6,wd=[0.42,0.24,0.1,6],gold=[1.1,0.8,0.25,4],dk=[0.05,0.02,0.02,8],tooth=[0.95,0.92,0.82,8];
+  const st=s.state|0,shut=s.role==='decoy'||st===5&&ag>1.3||st===6||st===7,wd=[0.42,0.24,0.1,6],gold=[1.1,0.8,0.25,4],dk=[0.05,0.02,0.02,8],tooth=[0.95,0.92,0.82,8];
   const hop=!shut&&st===1?Math.abs(Math.sin(t*6+s.ph))*0.1:0;
   const B=fr(s,hop,rZ(0),1.2);
   slab(B,[0,0.16,0],[0.24,0.16,0.33],wd);for(const z of[-0.22,0,0.22])slab(B,[0,0.16,z],[0.245,0.165,0.02],gold);
-  const breath=s.role==='main'&&(st===5||st===6)?Math.max(0,Math.sin(t*2.4))**6*0.09:0;   // the real one breathes: its lid lifts a crack now and then
-  const lid=shut?breath:st===2||st===3?1.2:st===4?0.9:0.35+0.25*Math.abs(Math.sin(t*3));
+  const lid=shut?0:st===8?0.9+0.3*Math.abs(Math.sin(t*12)):st===5?1.1:st===2||st===3?1.2:st===4?0.9:0.35+0.25*Math.abs(Math.sin(t*3));
   const L=subF(B,[-0.24,0.32,0],rZ(lid));
   slab(L,[0.24,0.05,0],[0.24,0.05,0.33],wd);seg(L,[0.24,0.1,-0.33],[0.24,0.1,0.33],0.24,0.24,wd);
   for(const z of[-0.22,0,0.22])slab(L,[0.24,0.06,z],[0.25,0.06,0.02],gold);slab(L,[0.49,0.0,0],[0.02,0.04,0.04],gold);
@@ -6653,7 +6957,10 @@ function bzDraw(t,ex,ez){
         for(let i=0;i<=n;i++){const k=i/n,x=h.x0+(h.x1-h.x0)*k,z=h.z0+(h.z1-h.z0)*k;for(let j=0;j<3;j++){const y=0.2+j*0.35+Math.sin(t*3+i+j)*0.05;spr(x,y,z,0.12,0.12,7,0.8,0.9,1,rv*(0.4+0.4*Math.sin(t*5+i*1.7+j)),1)}}
         if(BS.reveal>0)slab({p:[(h.x0+h.x1)/2,0.6,(h.z0+h.z1)/2],R:rYaw(-Math.atan2(h.z1-h.z0,h.x1-h.x0))},[0,0,0],[L/2,0.6,0.01],[0.5,0.6,0.8,7]);
         break}
-      case 'roll':{const a=Math.atan2(h.vz,h.vx),G={p:[h.x,h.r,h.z],R:m3(rYaw(a),rZ(-h.t*12))},br=[0.75,0.55,0.25,4];
+      case 'roll':if(h.sk!==undefined){const J={p:[h.x,0,h.z],R:rYaw(h.t*3+h.id),lo:ZERO3},c2=[[0.55,0.2,0.12,6],[0.6,0.5,0.35,2],[0.3,0.3,0.32,4]][h.sk%3];   // the vacuum's junk: a stool, a box, a lampshade
+          if(h.sk%3===0){seg(J,[0,0.35,0],[0,0.4,0],0.2,0.2,c2);for(let i=0;i<3;i++){const q=i*2.09;seg(J,[Math.cos(q)*0.12,0.35,Math.sin(q)*0.12],[Math.cos(q)*0.18,0,Math.sin(q)*0.18],0.02,0.02,c2)}}
+          else if(h.sk%3===1)slab(J,[0,0.2,0],[0.2,0.2,0.2],c2);else seg(J,[0,0.05,0],[0,0.4,0],0.22,0.1,c2);break}
+      {const a=Math.atan2(h.vz,h.vx),G={p:[h.x,h.r,h.z],R:m3(rYaw(a),rZ(-h.t*12))},br=[0.75,0.55,0.25,4];
         seg(G,[0,0,-0.05],[0,0,0.05],h.r*0.85,h.r*0.85,br);for(let i=0;i<10;i++){const q=i/10*6.283;slab(G,[Math.cos(q)*h.r*0.92,Math.sin(q)*h.r*0.92,0],[0.04,0.035,0.045],br,rZ(q))}
         seg(G,[0,0,-0.07],[0,0,0.07],0.05,0.05,[0.3,0.3,0.3,4]);break}
     }
@@ -6664,8 +6971,84 @@ function bossLights(lights,ex,ez){
   if(!F||!F.boss)return;
   for(const s of F.shades){if(s.type!==6||s.x<0||(s.role!=='main'&&s.role!=='part'))continue;const d=(s.x-ex)**2+(s.z-ez)**2,c=hex3(BOSSES[s.boss].col),k=BOSSES[s.boss].id==='tallow'||BOSSES[s.boss].id==='heart'?0.5:0.9,l=Math.sqrt(d)||1,o=Math.min(l*0.6,(s.rad||0.4)+0.7);
     lights.push([d-8,s.x+(ex-s.x)/l*o,0.75,s.z+(ez-s.z)/l*o,c,k,5])/* lit from your side, so its face shows */}
-  for(const p of BP.props){const d=(p.x-ex)**2+(p.z-ez)**2;if(d>140)continue;if(p.kind==='lamp'&&p.st===1)lights.push([d-4,p.x,1.0,p.z,[1,0.6,0.2],1.6,3.5]);else if(p.kind==='window'&&p.st===1)lights.push([d,p.x+p.ex*0.5,1.3,p.z,[0.7,0.8,1],1.2,4])}
+  for(const p of BP.props){const d=(p.x-ex)**2+(p.z-ez)**2;if(d>160)continue;
+    if(p.kind==='cand'&&p.st===1)lights.push([d-3,p.x,1.0,p.z,[1,0.62,0.25],1.5,4.5]);
+    else if(p.kind==='furnace')lights.push([d-2,p.x+p.ex[0]*0.6,0.6,p.z+p.ex[1]*0.6,[1,0.45,0.1],p.st===2?2.6:1.1,4.5]);
+    else if(p.kind==='bumper'&&p.st===1)lights.push([d,p.x,0.7,p.z,[1,0.3,0.25],1.4,3]);
+    else if(p.kind==='vent'&&(p.st===1||d<30))lights.push([d+(p.st?-2:6),p.x,0.3,p.z,[1,0.4,0.08],p.st?1.8:0.4+0.6*heartPulse(),3])}
   for(const h of BS.hz)if(h.k==='shot'&&h.sz>=1){const d=(h.x-ex)**2+(h.z-ez)**2;if(d<60)lights.push([d+2,h.x,h.y,h.z,h.c,0.7,2])}
+}
+
+/* ---------- the Turning Rings at work (the layout is src/rings.js): every RINGS.period seconds the host picks two rings and a way to
+   turn them that keeps the whole maze in one piece, and everyone turns them together over RINGS.turn seconds, carrying along whoever
+   and whatever is in them. While a ring turns, its walls are tested where they are at that moment (solidAt turns the point back). ---------- */
+const ringLayerAt=(x,z)=>{const RG=F.rings,tx=Math.floor(x),tz=Math.floor(z);return tx<0||tz<0||tx>=F.W||tz>=F.H?-1:RG.layer[tz*F.W+tx]};
+const ringRot=(x,z,ph)=>{const cc=F.rings.c+0.5,dx=x-cc,dz=z-cc,c=Math.cos(ph),s=Math.sin(ph);return [cc+dx*c-dz*s,cc+dx*s+dz*c]};
+const ringSign=(A,k)=>k===A.a?A.da:k===A.b?-A.da:0;
+// a point in a turning ring: is it in stone, where the ring stands right now?
+function ringsSolid(x,z){
+  const RG=F.rings,A=RG.anim,k=ringLayerAt(x,z),sg=ringSign(A,k);if(!sg)return null;
+  const [bx,bz]=ringRot(x,z,-sg*A.ang),ux=Math.floor(bx),uz=Math.floor(bz);if(ux<0||uz<0||ux>=F.W||uz>=F.H)return true;
+  const v=F.g[uz*F.W+ux];return (v&3)===1||v===2;
+}
+function ringsTick(dt){
+  const RG=F&&F.rings;if(!RG)return;
+  if(RG.anim){ringsStep(dt);return}
+  if(MP.guest||state!=='play')return;
+  RG.t=(RG.t||0)+dt;
+  if(RG.t>RINGS.period-RINGS.warn&&!RG.warned){RG.warned=1;mpSend({k:'ringw',d:R.depth});ringsWarn()}
+  if(RG.t>=RINGS.period){RG.t=0;RG.warned=0;
+    const o=ringsOptions(RG,F.g,F.start.tx,F.start.ty);
+    if(o.length){const p=o[(Math.random()*o.length)|0];mpSend({k:'ring',d:R.depth,a:p.a,b:p.b,da:p.da,q:RG.q.slice()});ringsStart(p)}}
+  RG.sy=(RG.sy||0)-dt;if(MP.on&&RG.sy<=0){RG.sy=5;mpSend({k:'ringq',d:R.depth,q:RG.q.slice()})}   // for anyone who has just come down
+}
+function ringsWarn(){
+  const RG=F.rings;tone(46,2.6,'sawtooth',0.07,0,-6);noise(2.6,0.06,180,0.4);rumble(500,0.3,0.3);
+  if(!RG.said){RG.said=1;say('The floor shudders. Something in this maze is about to turn...',3)}
+}
+function ringsStart(p){
+  const RG=F.rings,A=RG.anim={a:p.a,b:p.b,da:p.da,t:0,ang:0,objs:[],gT:0};
+  const add=(o,xk,zk)=>{const sg=ringSign(A,ringLayerAt(o[xk],o[zk]));if(sg)A.objs.push({o,xk,zk,x0:o[xk],z0:o[zk],sg})};
+  for(const it of F.items)if(!it.got)add(it,'x','z');
+  for(const n of F.npcs)add(n,'x','z');
+  if(!MP.guest)for(const s of F.shades){if(s.x>0)add(s,'x','z');else if(s.hx!==undefined)add(s,'hx','hz')}
+  noise(0.5,0.25,300,0.6);tone(60,0.8,'sawtooth',0.1,0,-20);
+  if(!RG.said2){RG.said2=1;say('Two of the rings grind round, opposite ways!',2.5)}
+}
+function ringsStep(dt){
+  const RG=F.rings,A=RG.anim;A.t+=dt;
+  const e=Math.min(1,A.t/RINGS.turn),ang=Math.PI/2*e*e*(3-2*e),d=ang-A.ang;A.ang=ang;
+  for(const k of[A.a,A.b]){const m=RG.meshes&&RG.meshes[k];if(m)m.rotation.y=-((RG.q[k]-m.userData.q)*Math.PI/2+ringSign(A,k)*ang)}
+  for(const q of A.objs){const [x,z]=ringRot(q.x0,q.z0,q.sg*ang);q.o[q.xk]=x;q.o[q.zk]=z;if(q.o.stun!==undefined&&!MP.guest)q.o.stun=Math.max(q.o.stun,0.25)}
+  // you go round with the ring you stand in
+  if(state==='play'&&!P.down){const sg=ringSign(A,ringLayerAt(P.x,P.z));if(sg){const [x,z]=ringRot(P.x,P.z,sg*d);P.x=x;P.z=z;P.yaw+=sg*d;if(Math.floor(P.x)!==P.tx||Math.floor(P.z)!==P.ty)onTileChange()}}
+  for(const l of shadLights)l.shadow.needsUpdate=true;
+  A.gT-=dt;if(A.gT<=0){A.gT=0.22;noise(0.3,0.05+0.05*Math.sin(e*Math.PI),220+Math.random()*120,0.5);if(state==='play')pkShake=Math.max(pkShake,0.12)}
+  if(e>=1)ringsCommit();
+}
+// turn ring k dq quarter turns at once: its tiles, what you had seen of it on the map, and its mesh
+function ringsTurnLayer(k,dq){
+  const RG=F.rings,W=F.W;if(!(dq=((dq%4)+4)%4))return;
+  RG.q[k]=(RG.q[k]+dq)%4;ringsRaster(RG,F.g,k,RG.q[k]);
+  const seen=F.seen,old=RG.tiles[k].map(i=>seen[i]);RG.tiles[k].forEach((i,n)=>{const [x,y]=ringsTurn(i%W,(i/W)|0,RG.c,dq);seen[y*W+x]=old[n]});
+  const m=RG.meshes&&RG.meshes[k];if(m)m.rotation.y=-(RG.q[k]-m.userData.q)*Math.PI/2;
+}
+// a thing's tile fields, turned with it
+function ringsTurnTiles(o,dq){const c=F.rings.c;for(const [a,b] of[['tx','ty'],['gx','gy'],['px','py']])if(o[a]>=0&&o[b]>=0){const [x,y]=ringsTurn(o[a],o[b],c,dq);o[a]=x;o[b]=y}if(o.path)o.path=null}
+function ringsCommit(){
+  const RG=F.rings,A=RG.anim;RG.anim=null;
+  for(const q of A.objs){const [x,z]=ringRot(q.x0,q.z0,q.sg*Math.PI/2);q.o[q.xk]=x;q.o[q.zk]=z;ringsTurnTiles(q.o,q.sg)}
+  ringsTurnLayer(A.a,A.da);ringsTurnLayer(A.b,-A.da);
+  F.dist=bfs(F.g,F.W,F.H,F.start.tx,F.start.ty);
+  noise(0.4,0.2,150,0.6);tone(50,0.4,'sine',0.2);
+}
+// catch up with the host's rings (someone who has just come down, or missed a turn)
+function ringsSnap(q){
+  const RG=F.rings;if(!Array.isArray(q))return;if(RG.anim)ringsCommit();
+  for(let k=1;k<=RINGS.n;k++){const dq=(((q[k]|0)-RG.q[k])%4+4)%4;if(!dq)continue;
+    for(const o of F.items.concat(F.npcs))if(ringLayerAt(o.x,o.z)===k){const [x,z]=ringRot(o.x,o.z,dq*Math.PI/2);o.x=x;o.z=z;ringsTurnTiles(o,dq)}
+    if(ringLayerAt(P.x,P.z)===k){const [x,z]=ringRot(P.x,P.z,dq*Math.PI/2);P.x=x;P.z=z;P.yaw+=dq*Math.PI/2;onTileChange()}
+    ringsTurnLayer(k,dq)}
 }
 
 /* ---------- loading transitions ---------- */
@@ -7312,8 +7695,11 @@ function playerEye(extra=0){
   return Math.min(headroom-.06,base+P.y+bobY(P,1)+extra-crouchOffset(P,base));
 }
 
+const BSOLID=new Set();   // tiles a boss arena has shut for now (the greenhouse gates)
 function solidAt(x,z){
   const tx=Math.floor(x),ty=Math.floor(z);
+  if(BSOLID.size&&BSOLID.has(ty*F.W+tx))return true;
+  if(F.rings&&F.rings.anim){const r=ringsSolid(x,z);if(r!==null)return r}
   if(tx<0||ty<0||tx>=F.W||ty>=F.H)return !F.lift||!inDockAnnex(F.lift,x,z,liftScale,floorLiftGate===1);
   return (F.g[ty*F.W+tx]&3)===1||F.g[ty*F.W+tx]===2;
 }
@@ -7878,16 +8264,38 @@ function mpHost(depth,seed=$('seedIn').value.trim(),landing){
   if(MP.on)mpLeave(false);
   MP.host=true;MP.guest=false;
   mpOpen(newRoomCode());
+  mpKeepRoomInUrl();   // a refresh comes straight back into this game (as a guest of whoever is hosting by then)
   let copied;
   try{copied=navigator.clipboard.writeText(mpLink()).then(()=>true,()=>false)}catch(e){copied=Promise.resolve(false)}
   const announce=()=>copied.then(ok=>say(ok?'Invite link copied. Send it to your friends.':'Room '+MP.code+'. Press Esc for the invite link.',4));
   if(landing){enterRun(seed,depth,landing.floor,landing.pose);announce()}
   else{startRun(seed,depth,depth!==undefined,true,announce);lock()}
 }
-// opened from an invite link: connect straight away, start when the player clicks Join
+// the room code in the address bar, so reloading the page reconnects to the same game
+function mpKeepRoomInUrl(){
+  try{const u=new URL(location.href);u.searchParams.set('room',MP.code);if(MP.local)u.searchParams.set('net','local');history.replaceState(null,'',u)}catch(e){}
+}
+// opened from an invite link (or reloaded in a game): connect straight away, start when the player clicks Join. If nobody at all is
+// there after a while (the game ended, or it was a solo host's own room), let go of the code instead of waiting forever.
 function mpPrepareJoin(code){
   MP.guest=true;MP.host=false;
   mpOpen(code);
+  mpTitle();
+  setTimeout(()=>{if(MP.on&&MP.guest&&MP.code===code&&!MP.hostId&&!MP.peers.size){mpLeave(false);say('That game has ended.',3)}},25000);
+}
+// The host left (closed or reloaded the page): the run carries on. Everyone still in it picks the same new host, the player with the
+// lowest id, who takes over running the creatures and the floor; a host who reloads comes back as a guest and is sent the run again.
+function mpElectHost(){
+  const ids=[MP.id,...[...MP.peers.values()].filter(p=>p.run&&mpFresh(p)).map(p=>p.id)].sort();
+  const next=ids[0];
+  if(next===MP.id){
+    MP.host=true;MP.guest=false;MP.hostId=null;for(const q of MP.peers.values())q.host=false;
+    resetSharedLift();mpSend({k:'hi',n:myName(),h:true});
+    say('The host left. You are hosting the game now.',4);mpSys('You are hosting now');
+  }else{
+    MP.hostId=next;const h=MP.peers.get(next);if(h)h.host=true;
+    say('The host left. '+(h?h.name:'Someone')+' is hosting now.',4);
+  }
   mpTitle();
 }
 function mpJoinClick(){
@@ -7937,7 +8345,7 @@ function mpGone(id){
     if(hub.riding){mpLeave(false);return}
     resetSharedLift();
     if(state==='title'||!MP.wantJoin){if(loading)closeLoading();mpTitle()}
-    else{say('The host left. The maze is yours alone now.',4);mpLeave(true)}
+    else mpElectHost();
   }else mpTitle();
 }
 function mpDown(){
@@ -8019,7 +8427,7 @@ function mpRecv(m,from){
       break;
     case 'hi':
       p.name=String(m.n||'Delver').slice(0,16);
-      if(m.h&&MP.guest&&(!MP.hostId||MP.hostId===from)){MP.hostId=from;p.host=true}
+      if(m.h&&MP.guest&&(!MP.hostId||MP.hostId===from||!MP.peers.has(MP.hostId))){MP.hostId=from;p.host=true}
       if(!p.greeted){p.greeted=true;if(inRun)say(p.name+' joined',2.5);mpSys(p.name+' joined');if(MP.host&&state!=='title'&&state!=='dead')mpSendRun(from)}
       if(MP.host){
         terminalSession.sync();
@@ -8101,8 +8509,11 @@ function mpRecv(m,from){
     case 'unweb':{if(inRun&&here&&webLocked()&&!(P.eaten>0)&&Number.isFinite(p.x)&&Math.hypot(p.x-P.x,p.z-P.z)<3){P.web=50;say((p.name||'A friend')+' cuts you loose! The silk still clings, though.',3);sfx('pick')}break}
     case 'bz':{if(fromHost&&inRun&&here&&F.boss&&m.h&&typeof m.h==='object'){const h={...m.h,t:0};if(!BS.hz.some(q=>q.id===h.id))BS.hz.push(h)}break}
     case 'bsx':{if(fromHost&&inRun&&here&&F.boss)bpApply(m);break}
+    case 'ring':{if(fromHost&&inRun&&here&&F.rings){ringsSnap(m.q);ringsStart({a:clamp(m.a|0,1,RINGS.n),b:clamp(m.b|0,1,RINGS.n),da:m.da>0?1:-1})}break}
+    case 'ringw':{if(fromHost&&inRun&&here&&F.rings)ringsWarn();break}
+    case 'ringq':{if(fromHost&&inRun&&here&&F.rings&&!F.rings.anim)ringsSnap(m.q);break}
     case 'bpa':{if(!MP.guest&&inRun&&here&&F.boss&&p){if(m.it!==undefined)bpTake(m.it|0,from);else bpAct(m.i|0,from,{x:p.x,z:p.z})}break}
-    case 'bfx2':{if(fromHost&&inRun&&here){if(m.w==='snap')say('SNAP! Ratbag is caught in his own trap!',2);else if(m.w==='clog')bpClog();else if(m.w==='burst')bpBurst();else if(m.w==='shock')BP.shock=R.time}break}
+    case 'bfx2':{if(fromHost&&inRun&&here&&F.boss){if(m.w==='blow')bpBlowFx(+m.x||0,+m.z||0)}break}
     case 'bdm':{if(inRun&&here&&p){p.dz={lane:clamp(m.l|0,0,3),t:R.time}}break}
     case 'bst':{if(fromHost&&inRun&&here)bossStart(true);break}
     case 'bd':{if(fromHost&&inRun&&here)bossWin();break}
@@ -8541,7 +8952,7 @@ $('nameIn').value=store.get('name','')||'';
 $('nameIn').addEventListener('input',()=>{store.set('name',$('nameIn').value.trim().slice(0,16));if(MP.on)mpSend({k:'hi',n:myName(),h:MP.host})});
 $('hostBtn').addEventListener('click',()=>{
   if(MP.host){mpLeave(false);return}
-  MP.host=true;MP.guest=false;mpOpen(newRoomCode());
+  MP.host=true;MP.guest=false;mpOpen(newRoomCode());mpKeepRoomInUrl();
   mpTitle();
 });
 $('hubInviteCopy').addEventListener('click',()=>{
@@ -9463,7 +9874,7 @@ function update(dt){
   } // end of the living player's turn
   wofTick(dt);if(state==='dead')return;
   potTick(dt);if(state==='dead')return;
-  wTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
+  wTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
   // the humming rooms: lights that fail, knocking in the walls, a map that will not hold
   if(F.back){
     if(!MP.guest){
@@ -12085,6 +12496,6 @@ function gripProbe(ts,talking){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='
   for(const t of ts){buildNpc(n,t,P.x,0.7,P.z,0.016);res.push({t,...GRIP_DBG})}talk=save;return res}
 function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];buildNpc(n,1,e[0],e[1],e[2],0.016);let t0=performance.now();
   for(let i=0;i<iters;i++){CH.n=0;buildNpc(n,1+i*0.016,e[0],e[1],e[2],0.016)}return (performance.now()-t0)/iters}
-window.__game={pipelineWarm:pipeWarmState,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick,trollWall,canUse,SPI,SLUG,KO,spiderTick,slugTick,slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick,trollWall,canUse,SPI,SLUG,KO,spiderTick,slugTick,slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
