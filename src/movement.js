@@ -43,7 +43,7 @@ export function lookBy(o,dyaw,dpitch,lim){
 
 // One step of a body. it = {fwd,str} local axes (-1..1), {fx,fz} the world direction "forward" points,
 // {jump,sprint} held buttons, {ctl:false} to forbid starting a jump (the maze uses this while a menu or grab has you).
-// w = {scale, speedMul, sta (object with stam/winded, default the body), lungs, blocked(x,z) per-axis (maze),
+// w = {scale, speedMul, gravityMul, sta (object with stam/winded, default the body), lungs, blocked(x,z) per-axis (maze),
 //      canStand(b) checks overhead clearance before the body stands;
 //      collide(b) push-out after the move (rooms), snap (max drop followed on stairs/slopes, rooms only), groundAt(x,z), ceilingAt(x,z) (max body height)}.
 // Returns {jumped, landed (impact speed in maze units, 0 if none), step, moving, sprint, speed, ground}.
@@ -76,7 +76,7 @@ export function stepMove(b,dt,it,w){
     b.airSpeed=Math.max(speed*(wantSprint?MOVE.sprintAirMul:1),MOVE.airMin*sc);ev.jumped=true;
   }
   if(b.y>g0){
-    b.vy-=MOVE.gravity*sc*dt;b.y+=b.vy*dt;
+    b.vy-=MOVE.gravity*(w.gravityMul??1)*sc*dt;b.y+=b.vy*dt;
     const cl=w.ceilingAt?w.ceilingAt(b.x,b.z):Infinity;
     if(b.y>cl){b.y=cl;if(b.vy>0)b.vy=0}
     if(b.y<=g0&&b.vy<=0){ev.landed=-b.vy/sc;b.y=g0;b.vy=0}
@@ -121,7 +121,7 @@ export function noclipDest({x,z,hitVX=0,hitVZ=0,sprint,fullSpeed,roll,chance=0.0
 //   const W=createRoomWalker({o,eye:1.6,x:0,z:5,collide:b=>{...push b.x/b.z out of walls...}});
 //   each frame:  lookStep(S,dt,inp.lx,inp.ly);  const ev=W.step(dt,inp,S.yaw);   camera height = eye + W.b.y + bobY(W.b,W.scale) - crouchOffset(W.b,eye)
 // c: o (the room options, for the shared stamina and sounds), eye, x, z, collide(b), groundAt(x,z), ceilingAt(x,z),
-//    speedMul() extra slowdown (a room's own effects), sound(ev) to replace the default jump/step/landing sounds.
+//    speedMul() and gravityMul() for room effects, sound(ev) to replace the default jump/step/landing sounds.
 // Stamina, boots, lungs and chill come from the game through o.sta, o.speedMul() and o.lungs(), the same as in the maze.
 const num=v=>typeof v==='number'&&isFinite(v)?clamp(v,-1,1):0;
 export function createRoomWalker(c){
@@ -132,6 +132,7 @@ export function createRoomWalker(c){
   W.step=(dt,inp,yaw)=>{
     const mx=num(inp.mx),my=num(inp.my);
     world.speedMul=(o.speedMul?o.speedMul():1)*(c.speedMul?c.speedMul():1);world.lungs=o.lungs?o.lungs():0;
+    world.gravityMul=c.gravityMul?.()??1;
     const it={fwd:-my,str:mx,fx:Math.sin(yaw),fz:-Math.cos(yaw),jump:!!inp.jump,sprint:!!inp.sprint,crouch:!!inp.crouch};
     if(it.jump&&!W.pj&&!(W.ev&&W.ev.ground))b.jumpQ=MOVE.jumpBuffer;W.pj=it.jump;
     // small slices, so even a long frame at room speed cannot step through a thin wall

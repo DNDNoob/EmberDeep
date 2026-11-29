@@ -7,6 +7,12 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'A lighter step on Obera',
+    body:'Lower gravity on the asteroid surface lets you jump higher and stay in the air longer.'},
+  {date:'2026-11-29',title:'Stretch your legs',
+    body:'You can switch between walking cameras aboard the ship. Jumping works again on the Hangar 3 floor, ship ramp, and Bay Control stairs.'},
+  {date:'2026-11-29',title:'A new silhouette at Hangar 3',
+    body:'The ship has a swept hull and a wraparound canopy, and you can look into Bay Control through the cockpit windows. You can keep switching cameras after you stow your spacesuit.'},
   {date:'2026-11-29',title:'Watch your oxygen',
     body:'When your tank runs dry in a vacuum, you lose one heart every ten seconds. Get to breathable air before your last heart runs out.'},
   {date:'2026-11-29',title:'A sky that keeps moving',

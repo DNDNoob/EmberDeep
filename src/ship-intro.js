@@ -6,7 +6,7 @@ import {approachTiming,approachLane} from './ship-approach.js';
 import {createShipCruise} from './ship-cruise.js';
 import {createShipSurface,landingCeiling,landingSpeed,oxygenCapacity} from './ship-surface.js';
 import {bayPressureCycle} from './hangar-systems.js';
-import {CAMERA_VIEWS,cameraViewRig,nextCameraView} from './camera-view.js';
+import {CAMERA_VIEWS,cameraViewRig,nextCameraView,sceneCameraClearance} from './camera-view.js';
 import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply} from './ship-intro-art.js';
 
 const warning='Error. Response not detected. Check Ship Computer for details.';
@@ -18,13 +18,14 @@ const standingPose={x:quartersX-0.96,z:4.52};
 const overrideDuration=30;
 const waitForFlightDeck=112;
 const maxHearts=3,suffocationInterval=10;
+const surfaceGravity=.45;
 const shipViews=['cockpit','chase','flyby'];
 const shipViewLabels={cockpit:'Cockpit view',chase:'Chase view',flyby:'Flyby view'};
 const clamp=THREE.MathUtils.clamp;
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
 export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,flightControls,cameraControl,
-  characterCamera,cycleCharacterCamera,hangarClearance,editName,releaseInput}){
+  characterCamera,cycleCharacterCamera,hangarClearance,createAvatar,editName,releaseInput}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x030910);
   const cabinFill=new THREE.HemisphereLight(0xe4f3ff,0x707378,1.73);
@@ -33,8 +34,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   camera.layers.enable(1);scene.add(camera);
   const dockCamera=new THREE.PerspectiveCamera();
   const exteriorCamera=new THREE.PerspectiveCamera(58,1,.6,6000000);
-  const evaCamera=new THREE.PerspectiveCamera(),evaRig=cameraViewRig();
-  let evaModel;
+  const walkingCamera=new THREE.PerspectiveCamera(),walkingRig=cameraViewRig();
+  let evaModel,crewAvatar;
   exteriorCamera.layers.set(1);exteriorCamera.layers.enable(3);
   const shipOrbits={chase:{yaw:.56,pitch:.29},flyby:{yaw:2.48,pitch:.38}},orbitLimits=[.14,1.02];
   let flightShip,shipView='cockpit',flightPower=0,inputPaused=false;
@@ -44,9 +45,12 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   bunk.group.position.set(quartersX,0,0);bunk.group.rotation.y=0;scene.add(bunk.group);
   const cruise=createShipCruise();
   const art=buildIntroArt(scene,cruise.orbits);
+  const cabinClearance=sceneCameraClearance(art.cabin,{includeInstances:true});
+  const quartersClearance=sceneCameraClearance(bunk.group);
   const targetList=art.targets.concat(art.terminal,art.tablet.mesh);
   const view={yaw:bunkPose.yaw,pitch:bunkPose.pitch};
   const ray=new THREE.Raycaster(),pointer=new THREE.Vector2(),rampPoint=new THREE.Vector3(),surfaceOrigin=new THREE.Vector3();
+  const eyeFromCamera=new THREE.Vector3();
   const hud=document.getElementById('shipIntroHud'),goal=document.getElementById('shipGoal'),
     interaction=document.getElementById('shipInteraction'),caption=document.getElementById('shipCaption'),
     oxygenHud=document.getElementById('shipOxygen'),cameraPanel=document.getElementById('shipCamera'),
@@ -65,7 +69,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0;
   const exposed=()=>stage==='surface'||stage==='hangar'&&terminal.bayPressure<1;
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
-    ceilingAt:()=>stage==='ship'?.77:9,groundAt,collide});
+    gravityMul:()=>stage==='surface'?surfaceGravity:1,
+    ceilingAt:x=>stage==='ship'?.77:stage==='hangar'?tower().ceilingAt(x)-eye-.16:Infinity,groundAt,collide});
   const body=walker.b;
 
   function groundAt(x,z){
@@ -84,12 +89,13 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         grounded=local.z<=hangarRamp.bottom;
         const pos=hangarRamp.toWorld(local.x,0,local.z);
         b.x=pos.x;b.z=pos.z;
-        // Follow the ramp floor while walking down it.
-        b.y=hangarRamp.height(local.z);b.vy=0;
       }else tower().collide(b);
       b.x=clamp(b.x,-20.2,20.2);b.z=Math.min(HANGAR_BACK-1,b.z);
       const through=overrideTime>0&&doorOpen===1&&portal(b.x,DOOR.x,DOOR.w/2);
       b.z=Math.max(through?WALL_Z-0.76:WALL_Z+0.53,b.z);
+      // Follow slopes on foot while leaving the vertical jump arc to the walker.
+      const floor=groundAt(b.x,b.z);
+      if(b.y<floor||b.vy===0&&b.y-floor<=.22){b.y=floor;b.vy=0}
       return;
     }
     const threshold=crewOpen===1&&portal(b.x,quartersX,crewDoor.half);
@@ -183,10 +189,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     if(interaction.textContent!==hint)interaction.textContent=hint;
     const line=clock<captionUntil?subtitle:'';
     if(caption.textContent!==line)caption.textContent=line;
-    const eva=canUseEva();
-    cameraPanel.hidden=!canUseShipView()&&!eva;
+    const walking=canUseWalkingView();
+    cameraPanel.hidden=!canUseShipView()&&!walking;
     if(!cameraPanel.hidden){
-      const shortcut=cameraControl(),label=eva?CAMERA_VIEWS[nextCameraView(characterCamera())]:shipViewLabels[nextShipView()];
+      const shortcut=cameraControl(),label=walking?CAMERA_VIEWS[nextCameraView(characterCamera())]:shipViewLabels[nextShipView()];
       const button=shortcut?shortcut+' · '+label:label;
       if(cameraButton.textContent!==button)cameraButton.textContent=button;
       cameraReadout.hidden=!exteriorShip();
@@ -233,20 +239,24 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     camera.position.set(body.x,height,body.z);
     camera.rotation.set(pitch,-view.yaw,roll,'YXZ');camera.updateMatrixWorld();
   }
-  function aim(x=0,y=0){
+  function aim(x,y){
     if(hearts===0||exteriorShip())return null;
     if(stage==='bunk')return 'rise';
-    if(stage==='hangar'){
-      position();ray.setFromCamera(pointer.set(x,y),camera);return tower().aim(ray);
-    }
-    if(stage!=='ship'||surface?.motion||down)return down&&impact===0?'recover':null;
-    position();ray.setFromCamera(pointer.set(x,y),camera);
+    if(stage!=='ship'&&stage!=='hangar'||surface?.motion||down)return down&&impact===0?'recover':null;
+    position();
+    const cursor=x!==undefined&&y!==undefined;
+    const pickCamera=cursor&&placeWalkingCamera()?walkingCamera:camera;
+    ray.setFromCamera(pointer.set(x??0,y??0),pickCamera);
+    // A shoulder camera can sit behind another prop in the narrow passage. Start picking near the player's eye.
+    ray.near=pickCamera!==camera&&characterCamera()==='third'?
+      Math.max(0,eyeFromCamera.subVectors(camera.position,ray.ray.origin).dot(ray.ray.direction)-bodyRadius):0;
+    if(stage==='hangar')return tower().aim(ray,camera.position);
     if(inQuarters){
-      const vanity=bunk.vanity.aim(ray,body.x-quartersX,body.z);
+      const vanity=bunk.vanity.aim(ray,body.x-quartersX,body.z,camera.position);
       if(vanity)return vanity;
     }
     const hit=ray.intersectObjects(targetList.filter(o=>o.visible))[0];
-    if(hit&&hit.distance<2.85){
+    if(hit&&hit.point.distanceTo(camera.position)<2.85){
       if(hit.object===art.terminal)return terminalAction(hit.uv);
       if(hit.object===art.tablet.mesh)return art.tablet.action(hit.uv);
       return hit.object.userData.action;
@@ -455,10 +465,13 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   function canUseShipView(){
     return active&&shown&&!inputPaused&&!editing&&stage==='ship'&&seat&&!terminal.docked&&!surfaceLanded&&elapsed<approachTiming.entry;
   }
-  function canUseEva(){return hearts>0&&active&&shown&&!inputPaused&&!editing&&suited&&(stage==='surface'||stage==='hangar')}
+  function canUseWalkingView(){
+    return hearts>0&&active&&shown&&!inputPaused&&!editing&&!down&&!seat&&!surface?.motion&&
+      (stage==='ship'||stage==='surface'||stage==='hangar');
+  }
   function nextShipView(){return shipViews[(shipViews.indexOf(shipView)+1)%shipViews.length]}
   function toggleCamera(){
-    if(canUseEva()){cycleCharacterCamera();updateHud();return true}
+    if(canUseWalkingView()){cycleCharacterCamera();updateHud();return true}
     if(!canUseShipView())return false;
     shipView=nextShipView();
     if(exteriorShip())flightShip??=createFlightShip(scene);
@@ -661,7 +674,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         else lookStep(view,dt,input.lx||0,input.ly||0);
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
         if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
-        if(!seat)walker.step(dt,stage==='hangar'?{...input,jump:false}:input,view.yaw);
+        if(!seat)walker.step(dt,input,view.yaw);
       }
       if(terminal.docked)updateBay(dt);
       if(stage==='ship'&&airlock===1&&body.z>=SHIP_AIRLOCK.z){
@@ -701,9 +714,11 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       camera.updateProjectionMatrix();
     }
     position();
-    const exteriorEva=placeEvaCamera();
+    const walking=placeWalkingCamera();
+    const viewCamera=walking?walkingCamera:camera;
+    const avatar=walking?poseWalkingAvatar():null;
     if(stage==='hangar'){
-      renderHangar(exteriorEva?evaCamera:camera,false,false,exteriorEva?evaModel.model:null);
+      renderHangar(viewCamera,false,false,avatar);
       return;
     }
     renderer.toneMappingExposure=exposure;
@@ -718,7 +733,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     if(terminal.scope&&(terminal.mode==='scope'||terminal.projected)&&body.z<cockpit.entry)art.renderScope(renderer,clock);
     if(elapsed>=approachTiming.entry&&ready()){
       const approach=1-THREE.MathUtils.smoothstep(elapsed,approachTiming.entry,approachTiming.land);
-      dockCamera.copy(camera,false);
+      dockCamera.copy(viewCamera,false);
       dockCamera.position.add(dockOffset);
       dockCamera.position.x+=lateral;
       dockCamera.position.z+=approach*(HANGAR_BACK-SHIP_DOCK.z+8);
@@ -726,15 +741,20 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       dockCamera.far=135;dockCamera.updateProjectionMatrix();
       dockCamera.layers.set(0);dockCamera.updateMatrixWorld();
       renderHangar(dockCamera,true,airlockOpen);
-      camera.layers.disable(1);
-      try{renderForeground(renderer,camera)}finally{camera.layers.enable(1)}
+      viewCamera.layers.disable(1);
+      try{renderInterior(renderer,viewCamera,avatar)}finally{viewCamera.layers.enable(1)}
       return;
     }
-    const viewCamera=exteriorEva?evaCamera:camera;
     renderer.setRenderTarget(null);art.renderSky(renderer,viewCamera);
-    if(exteriorEva)scene.add(evaModel.model);
-    try{renderForeground(renderer,viewCamera)}
-    finally{if(exteriorEva)evaModel.model.removeFromParent()}
+    renderInterior(renderer,viewCamera,avatar);
+  }
+  function renderInterior(renderer,viewCamera,avatar){
+    if(avatar)scene.add(avatar);
+    try{renderForeground(renderer,viewCamera)}finally{avatar?.removeFromParent()}
+  }
+  function shipClearance(origin,direction,distance){
+    const room=cabinClearance(origin,direction,distance);
+    return quartersClearance(origin,direction,room);
   }
   function surfaceClearance(origin,direction,distance){
     for(let d=.16;d<distance;d+=.16){
@@ -743,13 +763,21 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     }
     return distance;
   }
-  function placeEvaCamera(){
-    if(!canUseEva()||characterCamera()==='first')return false;
-    evaCamera.copy(camera,false);
-    if(!evaRig.place(evaCamera,characterCamera(),eye,stage==='hangar'?hangarClearance:surfaceClearance))return false;
+  function placeWalkingCamera(){
+    if(!canUseWalkingView()||characterCamera()==='first')return false;
+    walkingCamera.copy(camera,false);
+    const clearance=stage==='ship'?shipClearance:stage==='hangar'?hangarClearance:surfaceClearance;
+    return walkingRig.place(walkingCamera,characterCamera(),eye-crouchOffset(body,eye),clearance);
+  }
+  function poseWalkingAvatar(){
+    if(!suited){
+      crewAvatar??=createAvatar();
+      crewAvatar.userData.pose(clock,body,view.yaw,view.pitch,eye);
+      return crewAvatar;
+    }
     evaModel??=art.createEvaModel();
     evaModel.pose(body,view.yaw);
-    return true;
+    return evaModel.model;
   }
   function renderForeground(renderer,viewCamera){
     const clear=renderer.autoClear,background=scene.background;

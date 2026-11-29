@@ -2,7 +2,7 @@
 // Everything is generated in code at load time (canvas textures drawn from math, merged primitives, a lofted hull).
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {buildHangarControl} from './hangar-control.js';
+import {bayControlStairs,buildHangarControl} from './hangar-control.js';
 import {worldSign} from './archive-hall.js';
 
 export const WALL_Z=15.03;                 // centre of the lobby stone wall (0.18 thick)
@@ -146,7 +146,8 @@ function hullTexture(){
     for(let i=0;i<90;i++){g.fillStyle='rgba(40,46,56,.5)';g.beginPath();g.arc(r()*w,r()*h,1.5,0,7);g.fill()} // rivets
     for(let i=0;i<14;i++){g.fillStyle='rgba(30,34,40,.7)';g.fillRect(w*(.3+r()*.5),h*(r()<.5?.19:.69)+r()*40,26,6)} // vents
     g.fillStyle='rgba(30,34,40,.9)';g.font='bold 34px sans-serif';g.textAlign='left';
-    g.fillText('EK-4471',w*.42,h*.082);g.save();g.translate(w*.42+110,0);g.scale(-1,1);g.fillText('EK-4471',0,h*.382);g.restore();
+    g.save();g.translate(w*.42+110,h*.082);g.scale(-1,-1);g.fillText('EK-4471',0,0);g.restore();
+    g.fillText('EK-4471',w*.42,h*.382);
     for(let i=0;i<30;i++){const x=r()*w,gr=g.createLinearGradient(0,0,0,150);gr.addColorStop(0,'rgba(60,50,40,.12)');gr.addColorStop(1,'rgba(60,50,40,0)');g.fillStyle=gr;g.save();g.translate(x,r()*h);g.fillRect(0,0,4,150);g.restore()}
     for(const y of [.018,.478,.568,.948].map(v=>v*h)){
       for(let x=105;x<w-18;x+=14){
@@ -231,25 +232,42 @@ function glassMaterial({color,opacity,rim=0.5,streak=0.1,tint=new THREE.Color(0x
 }
 
 // ---------- the ship ----------
-function hullGeometry(){
-  const N=100,M=64,pos=[],uv=[],idx=[];
-  const profiles=[[15.7,2.65,1.2],[14.6,4.85,0.95],[12.4,5.25,1.04],[8.1,5.72,1.02],
-    [6.6,6.12,1.04],[4.95,5.62,1.02],[3.8,5.52,1],[2.2,8.35,1.04],[-6.64,8.35,1.03],[-8.3,5.3,0.99]];
-  let segment=0;
-  for(let i=0;i<=N;i++){
-    const s=i/N,x=15.7-24*s;
-    while(segment<profiles.length-2&&x<profiles[segment+1][0])segment++;
-    const [a,w,h]=profiles[segment],[b,w1,h1]=profiles[segment+1],k=(x-a)/(b-a);
-    const W=THREE.MathUtils.lerp(w,w1,k),H=2.13*THREE.MathUtils.lerp(h,h1,k),Hb=2.3;
-    for(let j=0;j<=M;j++){
-      const a=j/M*Math.PI*2,c=Math.cos(a),sn=Math.sin(a),n=4.4;
-      const px=Math.sign(c)*Math.pow(Math.abs(c),2/n),py=Math.sign(sn)*Math.pow(Math.abs(sn),2/n);
-      const y=py*(py>0?H:Hb);
-      pos.push(x,y,px*W);uv.push(s,j/M);
-    }
+const noseX=15.7,sternX=-SHIP_AIRLOCK.z;
+// Longitudinal sections of the pressure hull. The wider aft sections enclose the quarters and keep the ramp central.
+const hullSections=[[noseX,.05,.08,.10],[15.56,1.53,.56,.62],[15.12,3.05,1.14,1.24],
+  [14.30,4.39,1.65,1.90],[12.68,4.96,2.06,2.13],[9.72,5.23,2.24,2.22],
+  [6.65,5.93,2.24,2.30],[4.25,6.45,2.29,2.32],[1.26,7.80,2.47,2.37],
+  [-2.82,8.43,2.56,2.41],[-5.63,8.28,2.45,2.40],[-7.18,7.36,2.17,2.36],[sternX,5.27,1.86,2.25]];
+const hullSlopes=hullSections.map((section,i)=>[1,2,3].map(axis=>{
+  const before=hullSections[i-1],after=hullSections[i+1];
+  const left=before&&(section[axis]-before[axis])/(section[0]-before[0]);
+  const right=after&&(after[axis]-section[axis])/(after[0]-section[0]);
+  if(!before)return right;
+  if(!after)return left;
+  return left*right>0?2*left*right/(left+right):0;
+}));
+
+function hullPoint(x,angle,offset=0){
+  let section=0;
+  while(section<hullSections.length-2&&x<hullSections[section+1][0])section++;
+  const start=hullSections[section],end=hullSections[section+1],length=end[0]-start[0];
+  const t=(x-start[0])/length,blend=t*t*(3-2*t);
+  function size(axis){
+    const m0=hullSlopes[section][axis-1],m1=hullSlopes[section+1][axis-1];
+    return THREE.MathUtils.lerp(start[axis],end[axis],blend)+t*(1-t)*length*((1-t)*m0-t*m1)+offset;
   }
-  for(let i=0;i<N;i++)for(let j=0;j<M;j++){
-    const a=i*(M+1)+j,b=a+M+1;idx.push(a,a+1,b,a+1,b+1,b);
+  const c=Math.cos(angle),s=Math.sin(angle),roundness=s>=0?.67:.58;
+  const lateral=Math.sign(c)*Math.abs(c)**roundness,vertical=Math.sign(s)*Math.abs(s)**roundness;
+  return [x,vertical*size(s>=0?2:3),lateral*size(1)];
+}
+function loftGeometry(rows,segments,point){
+  const pos=[],uv=[],idx=[];
+  for(let i=0;i<=rows;i++)for(let j=0;j<=segments;j++){
+    const u=i/rows,v=j/segments;
+    pos.push(...point(u,v));uv.push(u,v);
+  }
+  for(let i=0;i<rows;i++)for(let j=0;j<segments;j++){
+    const a=i*(segments+1)+j,b=a+segments+1;idx.push(a,a+1,b,a+1,b+1,b);
   }
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));
@@ -257,16 +275,30 @@ function hullGeometry(){
   g.setIndex(idx);g.computeVertexNormals();
   return g;
 }
+function canopyGeometry(from,to,trim=false){
+  return loftGeometry(12,20,(u,v)=>{
+    const angle=THREE.MathUtils.lerp(from,to,v),sweep=Math.abs(Math.cos(angle))**1.8;
+    const edge=trim?.15:0;
+    const x=THREE.MathUtils.lerp(15.05-2.62*sweep+edge,13.21-3.63*sweep-edge,u);
+    return hullPoint(x,angle,trim?.088:.11);
+  });
+}
+let shipHull,canopyFrame,canopyPanes,shipSkin,panelSkin;
 function wingGeometry(side,thick=0.15){
-  const p=[[2.3,1.0],[-3.3,5.7],[-4.9,5.6],[-5.9,1.3]];
-  const sh=new THREE.Shape();p.forEach(([x,z],i)=>{const y=-side*z;i?sh.lineTo(x,y):sh.moveTo(x,y)});
-  const g=new THREE.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:true,bevelThickness:0.04,bevelSize:0.05,bevelSegments:1,curveSegments:1});
+  const sh=new THREE.Shape();
+  sh.moveTo(3.10,-side*1.2);
+  sh.quadraticCurveTo(.1,-side*2.75,-3.4,-side*5.78);
+  sh.quadraticCurveTo(-4.3,-side*6.25,-5.4,-side*5.81);
+  sh.quadraticCurveTo(-5.9,-side*4.48,-5.6,-side*1.20);
+  sh.closePath();
+  const g=new THREE.ExtrudeGeometry(sh,{depth:thick,bevelEnabled:true,bevelThickness:.085,bevelSize:.12,bevelSegments:2,curveSegments:7});
   g.rotateX(-Math.PI/2);
   return g;
 }
 function finGeometry(){
   const sh=new THREE.Shape();
-  [[-3.2,0.2],[-5.9,3.3],[-7.0,3.3],[-6.6,0.1]].forEach(([x,y],i)=>i?sh.lineTo(x,y):sh.moveTo(x,y));
+  sh.moveTo(-2.80,.12);sh.quadraticCurveTo(-4.54,.38,-6.12,3.05);
+  sh.quadraticCurveTo(-6.56,3.59,-7.09,3.23);sh.lineTo(-6.68,.05);sh.closePath();
   const g=new THREE.ExtrudeGeometry(sh,{depth:0.1,bevelEnabled:true,bevelThickness:0.03,bevelSize:0.03,bevelSegments:1});
   g.translate(0,0,-0.05);return g;
 }
@@ -274,13 +306,19 @@ function nozzleGeometry(){
   const pts=[[0.5,0],[0.66,0.35],[0.7,1.6],[0.58,2.0],[0.7,2.35],[0.9,2.85],[0.84,2.85],[0.62,2.2],[0.0,2.1]].map(([r,y])=>new THREE.Vector2(r,y));
   const g=new THREE.LatheGeometry(pts,18);g.rotateZ(Math.PI/2);return g;
 }
+function nacelleGeometry(){
+  const profile=[[.98,0],[1.19,.16],[1.3,.71],[1.3,2.63],[1.19,3.94],[1.0,5.14],[.71,6.08],[.25,6.72],[0,6.84]];
+  const shell=new THREE.LatheGeometry(profile.map(([r,x])=>new THREE.Vector2(r,x)),26);
+  shell.rotateZ(-Math.PI/2);
+  return shell;
+}
 
 function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   const ship=new THREE.Group(),bag=makeBag();
   ship.name='Passenger ship exterior';
-  const hullSkin=Object.assign(hullTexture(),{flipY:false});
+  shipSkin??=Object.assign(hullTexture(),{flipY:false});
   const mats={
-    hull:new THREE.MeshStandardMaterial({map:hullSkin,bumpMap:hullSkin,bumpScale:.07,roughness:0.45,metalness:0.31}),
+    hull:new THREE.MeshStandardMaterial({map:shipSkin,bumpMap:shipSkin,bumpScale:.045,roughness:.42,metalness:.31}),
     plate:new THREE.MeshStandardMaterial({map:null,color:0xc4c9cf,roughness:0.5,metalness:0.3}),
     dark:new THREE.MeshStandardMaterial({color:0x6a737e,roughness:0.5,metalness:0.2,emissive:0x20262e,side:THREE.DoubleSide}),
     steel:new THREE.MeshStandardMaterial({color:0xaab3bd,roughness:0.35,metalness:0.4,emissive:0x1a1e24}),
@@ -289,22 +327,18 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
     gasket:new THREE.MeshStandardMaterial({color:0x172530,roughness:.66,metalness:.1}),
     workLight:new THREE.MeshBasicMaterial({color:0xc1dfeb}),
   };
-  const pl=plateTexture();pl.repeat.set(0.5,0.5);mats.plate.map=mats.plate.bumpMap=pl;mats.plate.bumpScale=.036;
-  const hull=new THREE.Mesh(hullGeometry(),mats.hull);ship.add(hull);
+  if(!panelSkin){panelSkin=plateTexture();panelSkin.repeat.set(.5,.5)}
+  mats.plate.map=mats.plate.bumpMap=panelSkin;mats.plate.bumpScale=.036;
+  shipHull??=loftGeometry(95,56,(u,v)=>hullPoint(THREE.MathUtils.lerp(noseX,sternX,u**1.18),v*Math.PI*2));
+  const hull=new THREE.Mesh(shipHull,mats.hull);ship.add(hull);
 
   // The glazed bridge spans the full flight deck. Its ledge and mullions follow the interior windows.
-  const glass=new THREE.MeshStandardMaterial({color:0x18313d,roughness:0.17,metalness:0.48,emissive:0x0e2631,emissiveIntensity:0.8});
-  for(let i=0;i<4;i++){
-    const side=i<2?-1:1,outer=i===0||i===3,z=side*(outer?3.14:1.07);
-    bag.box('gasket',outer?14.72:15.31,.76,z,.2,1.24,2.01,2,side*(outer?.34:.2));
-    const pane=new THREE.Mesh(new THREE.BoxGeometry(0.14,1.06,1.89),glass);
-    pane.position.set(outer?14.81:15.4,0.76,z);pane.rotation.y=side*(outer?0.34:0.2);ship.add(pane);
-  }
-  bag.box('steel',15.06,1.32,0,0.8,0.16,8.15,2);
-  bag.box('dark',15.33,0.1,0,0.41,0.21,7.25,2);
-  for(const z of [-4.21,-2.1,0,2.1,4.21])bag.box('dark',15.34-0.16*Math.abs(z),0.75,z,0.23,1.18,0.135,2,0,0,0.18);
-  bag.box('plate',15.68,-0.93,0,0.18,1.45,4.94,2);
-  bag.box('teal',15.79,-0.42,0,0.055,0.14,4.35,2);
+  const glass=new THREE.MeshStandardMaterial({color:0x254253,roughness:.19,metalness:.21,emissive:0x1b3847,emissiveIntensity:.65});
+  canopyFrame??=canopyGeometry(.20,Math.PI-.20,true);
+  const paneEdges=[.235,.69,Math.PI/2,Math.PI-.69,Math.PI-.235];
+  canopyPanes??=paneEdges.slice(0,-1).map((angle,i)=>canopyGeometry(angle+.023,paneEdges[i+1]-.023));
+  ship.add(new THREE.Mesh(canopyFrame,mats.gasket));
+  for(const pane of canopyPanes)ship.add(new THREE.Mesh(pane,glass));
   const stern=-SHIP_AIRLOCK.z;
   for(const z of [-3.72,3.72]){
     bag.box('plate',stern,-0.07,z,0.25,3.77,3.02,2);
@@ -330,28 +364,28 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
     bag.box('workLight',stern-.35,1.16,side*1.45,.078,.09,.51,2);
     bag.box('accent',stern-.35,-1.12,side*2.115,.071,.43,.12,2);
   }
+  const engineY=-.72,engineZ=7.32;
   for(const side of [-1,1]){
-    const window=new THREE.Mesh(new THREE.BoxGeometry(2.68,0.73,0.11),glass);
-    window.position.set(-3.18,0.62,side*8.13);ship.add(window);
-    bag.box('teal',-1.72,-0.88,side*5.45,3.2,0.15,0.14,2,0,0,side*.04);
+    const angle=side===1?.19:Math.PI-.19;
+    const sideGlass=loftGeometry(10,6,(u,v)=>hullPoint(THREE.MathUtils.lerp(-1.3,-4.7,u),angle+(v-.5)*.13,.025));
+    ship.add(new THREE.Mesh(sideGlass,glass));
     // Swept wings and nacelles sit behind the passenger deck and stay clear of the ramp.
     bag.put('plate',wingGeometry(side),-3.1,-1.11,side*3.75,0,0,0,new THREE.Vector3(0.85,1.7,0.94));
     bag.put('plate',finGeometry(),-3.2,0.72,side*3.37,side*0.32,0,0);
-    bag.cyl('plate',-6.39,-0.49,side*5.62,1.12,1.18,7.2,0,0,Math.PI/2,18);
-    bag.cyl('accent',-4.7,-0.49,side*5.62,1.15,1.15,0.48,0,0,Math.PI/2,18);
-    bag.put('dark',nozzleGeometry(),-8.4,-0.49,side*5.62,0,0,0,new THREE.Vector3(0.82,1.14,1.14));
-    bag.cyl('steel',-7.83,-0.49,side*5.62,1.1,1.1,0.24,0,0,Math.PI/2,18);
-    for(const x of [-9.25,-7.91,-5.67]){
-      bag.put('steel',new THREE.TorusGeometry(1.137,.039,7,24),x,-.49,side*5.62,0,Math.PI/2,0);
+    bag.put('plate',nacelleGeometry(),-9.65,engineY,side*engineZ);
+    bag.cyl('accent',-8.27,engineY,side*engineZ,1.305,1.305,.24,0,0,Math.PI/2,24);
+    bag.put('dark',nozzleGeometry(),-8.4,engineY,side*engineZ,0,0,0,new THREE.Vector3(.82,1.21,1.21));
+    for(const [x,r] of [[-9.71,1.13],[-7.24,1.31],[-5.67,1.2]]){
+      bag.put('steel',new THREE.TorusGeometry(r,.042,7,24),x,engineY,side*engineZ,0,Math.PI/2,0);
     }
     for(let i=0;i<10;i++){
-      const angle=i*Math.PI/5,y=-.49+Math.cos(angle)*1.064,z=side*5.62+Math.sin(angle)*1.064;
+      const angle=i*Math.PI/5,y=engineY+Math.cos(angle)*1.068,z=side*engineZ+Math.sin(angle)*1.068;
       bag.box('gasket',-9.54,y,z,.72,.143,.22,2,0,0,angle);
     }
-    for(const x of [-1.72,-3.38,-4.78]){
-      bag.box('gasket',x,-.19,side*8.355,.85,.39,.105,2);
-      bag.box('dark',x,-.19,side*8.415,.74,.31,.047,2);
-      for(const dx of [-.27,.27])bag.box('steel',x+dx,-.15,side*8.445,.037,.041,.023,2);
+    for(const x of [2.9,1.45,-.25]){
+      const [,,z]=hullPoint(x,side===1?0:Math.PI,.04);
+      bag.box('gasket',x,-.30,z,.71,.22,.11,2,-side*.43);
+      bag.box('teal',x,-.30,z+side*.061,.52,.046,.025,2,-side*.43);
     }
   }
   bag.box('dark',3.1,2.12,0,2.85,0.39,2.14,2);
@@ -371,10 +405,11 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   // engine glow: faint discs plus soft additive sprites
   const glowMat=new THREE.MeshBasicMaterial({color:0x6fbaff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
   const sprites=[];
-  for(const [z,y,r,x] of [[5.62,-0.49,0.82,-10.73],[-5.62,-0.49,0.82,-10.73]]){
-    const d=new THREE.Mesh(new THREE.CircleGeometry(r,16),glowMat);d.rotation.y=-Math.PI/2;d.position.set(x+(z===0?0:0.05)-(x===-7.0?0.0:0),y,z);ship.add(d);
+  for(const z of [-engineZ,engineZ]){
+    const r=.82;
+    const d=new THREE.Mesh(new THREE.CircleGeometry(r,18),glowMat);d.rotation.y=-Math.PI/2;d.position.set(-10.69,engineY,z);ship.add(d);
     const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color:0x6aa8ff,transparent:true,opacity:0.5,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
-    s.scale.setScalar(r*4.2);s.position.set(d.position.x-0.35,y,z);ship.add(s);sprites.push(s);
+    s.scale.setScalar(r*4.2);s.position.set(d.position.x-.35,engineY,z);ship.add(s);sprites.push(s);
   }
 
   // running lights
@@ -565,9 +600,9 @@ export function buildHangar(parent){
   B('service',-9.4,.94,29.14,1.46,1.88,1.04,3);
   B('truss',-9.4,1.45,29.67,1.38,.48,.05,2);
   B('stripW',-9.84,1.13,29.704,.19,.07,.022,2);
-  for(let z=34.7;z<=50.4;z+=2.6){
-    B('truss',12.87,.029,z,.77,.05,.34,2);
-    B('cyan',12.87,.057,z,.48,.018,.092,2);
+  for(let z=bayControlStairs.z+2;z<=48;z+=2.6){
+    B('truss',bayControlStairs.x,.029,z,.77,.05,.34,2);
+    B('cyan',bayControlStairs.x,.057,z,.48,.018,.092,2);
   }
   B('yellow',-12,0.7,22,2.6,0.9,1.4,4);B('yellow',-12.6,1.45,22,1.2,0.7,1.3,4);B('truss',-12.6,1.55,21.32,1.0,0.5,0.04,4);
   for(const x of [-13,-11])for(const z of [21.4,22.6])bag.cyl('rubber',x,0.3,z,0.3,0.3,0.2,Math.PI/2,0,0,10);
@@ -644,7 +679,7 @@ export function buildHangar(parent){
   const keyLight=new THREE.PointLight(0xcfe3ff,330,26,2);keyLight.position.set(7,TOP-3,30);root.add(keyLight);
   const fill=new THREE.PointLight(0xffc99a,170,23,2);fill.position.set(14,7,44);root.add(fill);
   const towerWash=new THREE.PointLight(0x93d9fb,165,17,2);
-  towerWash.position.set(9.6,9.2,23.7);root.add(towerWash);
+  towerWash.position.set(5.4,9.2,22.3);root.add(towerWash);
 
   return {
     root,ship,tower,
