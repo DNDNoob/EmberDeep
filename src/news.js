@@ -7,6 +7,12 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'Watch your oxygen',
+    body:'When your tank runs dry in a vacuum, you lose one heart every ten seconds. Get to breathable air before your last heart runs out.'},
+  {date:'2026-11-29',title:'A sky that keeps moving',
+    body:'Try the new Flyby View for a look at the ship from the front quarter. Watch the twin stars, planets, and moons change position as Obera Post-Arcology follows its orbit, even while you are parked on the surface.'},
+  {date:'2026-11-29',title:'A smoother flight deck',
+    body:'The telescope and cockpit displays now put less strain on your browser during flight. If graphics briefly reset, the ship pauses until they return.'},
   {date:'2026-11-29',title:'The lobby door opens again',
     body:'Fixed a Floor Archive exhibit that could lock players in the bunk room. If an exhibit fails to load, you can still enter the lobby and visit the other displays.'},
   {date:'2026-11-29',title:'A closer look at Obera',

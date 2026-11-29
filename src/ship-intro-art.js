@@ -27,6 +27,7 @@ export function shipBox(parent,mat,x,y,z,w,h,d){
 function display(parent,x,y,z,w,h,width=960,height=540){
   const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
+  texture.generateMipmaps=false;texture.minFilter=THREE.LinearFilter;
   const mat=new THREE.MeshBasicMaterial({map:texture,toneMapped:false});
   const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat);
   mesh.position.set(x,y,z);parent.add(mesh);
@@ -58,14 +59,14 @@ const stationRows=[
 ];
 const rowTop=102,rowStep=46,rowHeight=41;
 
-export function buildIntroArt(scene){
+export function buildIntroArt(scene,orbits){
   const box=shipBox;
   const plate=metal(0x4b6068),edge=metal(0x252f37),trim=metal(0x76868a),
     deck=metal(0x343e43),black=metal(0x151f27),cloth=metal(0x293c47,0.95);
   const teal=emit(0x7dc4ca),amber=emit(0xffb46a),ice=emit(0xc2e9ff),red=emit(0xff654f);
   const viewport=new THREE.MeshBasicMaterial({color:0x89c9d9,transparent:true,opacity:0.045,depthWrite:false,side:THREE.DoubleSide});
   const skin=new THREE.Group();scene.add(skin);
-  const visibleSpace=buildShipApproach(scene,box,metal);
+  const visibleSpace=buildShipApproach(scene,box,metal,orbits);
   const wall=(x,y,z,w,h,d)=>box(skin,plate,x,y,z,w,h,d);
   const line=(x,y,z,w,h,d,mat=teal)=>box(skin,mat,x,y,z,w,h,d);
   function lamp(color,strength,x,y,z,range){
@@ -348,6 +349,7 @@ export function buildIntroArt(scene){
   for(const x of [-2.663,.127])box(skin,trim,x,1.56,-12.602,.032,1.19,.037);
   const terminal=display(skin,-1.27,1.56,-12.598,2.69,1.09);
   const scopeTarget=new THREE.WebGLRenderTarget(864,512);
+  let scopeRenderedAt=-Infinity;
   const scopeMaterial=new THREE.MeshBasicMaterial({map:scopeTarget.texture,toneMapped:false});
   const scopeSmall=new THREE.Mesh(new THREE.PlaneGeometry(0.85,0.506),scopeMaterial);
   const scopeWide=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.88),scopeMaterial);
@@ -369,14 +371,17 @@ export function buildIntroArt(scene){
     proxy(id,x,.044,.012,.245,.11,.02));
   pilotMount.add(pilotTarget,...chartButtons);
   const surfacePlate=sign(['SURFACE LANDING','STANDBY'],1.20,1.29,-12.94,.69,.45);
+  surfacePlate.material.map.generateMipmaps=false;
+  surfacePlate.material.map.minFilter=THREE.LinearFilter;
   const surfaceTarget=proxy('surfaceFlight',1.20,1.29,-12.92,.71,.47,.025);
-  let surfaceFrame='';
-  let pilotFrame='';
-  function drawPilot({manual,docked,parkedLabel,status,navigation,rejoining,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
+  let surfaceFrame='',surfaceMode='',surfaceDrawnAt=-Infinity;
+  let pilotFrame='',pilotMode='',pilotDrawnAt=-Infinity;
+  function drawPilot({time,manual,docked,parkedLabel,status,navigation,rejoining,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
     const position=Math.round(offset*50),power=Math.round(thrust*20);
-    const frame=[manual,docked,parkedLabel,status,navigation?.name,navigation?.range,rejoining,speed,position,power,controls,surfaceCoordinates].join('|');
-    if(frame===pilotFrame)return;
-    pilotFrame=frame;
+    const mode=[manual,docked,parkedLabel,status,navigation?.index,rejoining,controls,surfaceCoordinates].join('|');
+    const frame=[mode,navigation?.range,speed,position,power].join('|');
+    if(frame===pilotFrame||mode===pilotMode&&time-pilotDrawnAt<.1)return;
+    pilotFrame=frame;pilotMode=mode;pilotDrawnAt=time;
     pilotTarget.visible=!docked;
     for(const button of chartButtons)button.visible=!!navigation;
     const {rect,text}=pilot;
@@ -569,10 +574,10 @@ export function buildIntroArt(scene){
     tablet, cabin:skin,targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons,
       suitTarget,oxygenTarget,surfaceTarget],
     setSuit(worn){suit.visible=!worn;suitSign.setLabel(['EVA SUIT',worn?'IN USE':'STOWED'])},createEvaModel,
-    setSurface(mode,detail){
+    setSurface(mode,detail,time){
       const frame=mode+detail;
-      if(surfaceFrame===frame)return;
-      surfaceFrame=frame;
+      if(surfaceFrame===frame||mode===surfaceMode&&time-surfaceDrawnAt<.1)return;
+      surfaceFrame=frame;surfaceMode=mode;surfaceDrawnAt=time;
       surfaceTarget.visible=mode!=='';
       surfacePlate.setLabel([mode==='launch'?'LIFTOFF':'SURFACE LANDING',detail]);
     },
@@ -584,7 +589,13 @@ export function buildIntroArt(scene){
     },
     update:animate,
     renderSky:visibleSpace.renderSky,
-    renderScope(renderer){renderer.setRenderTarget(scopeTarget);visibleSpace.renderScope(renderer);renderer.setRenderTarget(null)},
+    renderScope(renderer,time){
+      if(time-scopeRenderedAt<1/12)return;
+      const previous=renderer.getRenderTarget();
+      renderer.setRenderTarget(scopeTarget);
+      try{visibleSpace.renderScope(renderer);scopeRenderedAt=time}
+      finally{renderer.setRenderTarget(previous)}
+    },
     disposeScope(){scopeTarget.dispose()}
   };
 }

@@ -3,24 +3,43 @@ import {PLANETS,STARS,PLANET_STYLES,OBERA_MOONS,MIND_VAULT,KUIPER_BELT,SOLLEL_RI
   beltRocks,binaryPolar,moonOffset,orbitalPosition,orbitPolar} from './kepler-system.js';
 
 export const flightAU=18000000;
-// The reset date on the Orrery is the navigation chart's reference epoch.
-const day=0, orientation=.63;
-const up=new THREE.Vector3(0,1,0);
-const vault=new THREE.Vector3().fromArray(orbitalPosition(orbitPolar(MIND_VAULT,day),MIND_VAULT.tilt));
-const planetPlaces=PLANETS.map(planet=>orbitalPosition(orbitPolar(planet,day),planet.tilt));
-const obera=new THREE.Vector3().fromArray(planetPlaces[2]);
-const relative=coordinates=>new THREE.Vector3().fromArray(coordinates).sub(vault).applyAxisAngle(up,orientation).multiplyScalar(flightAU);
+const daysPerSecond=.06,orientation=.63;
+const cos=Math.cos(orientation),sin=Math.sin(orientation);
+const orbitAxes=new THREE.Matrix3().set(cos,0,sin,0,1,0,-sin,0,cos).multiplyScalar(flightAU);
 
 export const KEPLER_FLIGHT_BODIES=[
-  ...STARS.map((star,i)=>({...star,kind:'star',radius:star.flightRadius*flightAU,offset:relative(orbitalPosition(binaryPolar(day)[i]))})),
-  ...PLANETS.map((planet,i)=>{
+  ...STARS.map(star=>({...star,kind:'star',radius:star.flightRadius*flightAU})),
+  ...PLANETS.map(planet=>{
     const style=PLANET_STYLES[planet.id];
-    return {...planet,...style,kind:'planet',radius:style.flightRadius*flightAU,offset:relative(planetPlaces[i])};
+    return {...planet,...style,kind:'planet',radius:style.flightRadius*flightAU};
   }),
-  ...OBERA_MOONS.map(moon=>({...moon,kind:'moon',radius:PLANET_STYLES.c.flightRadius*moon.size*flightAU,
-    offset:relative(new THREE.Vector3().fromArray(moonOffset(moon,day)).add(obera).toArray())})),
-  {id:'belt',name:'Kuiper Belt',kind:'belt',radius:0,offset:relative(orbitalPosition(orbitPolar(KUIPER_BELT,day)))}
+  ...OBERA_MOONS.map(moon=>({...moon,kind:'moon',radius:PLANET_STYLES.c.flightRadius*moon.size*flightAU})),
+  {id:'belt',name:'Kuiper Belt',kind:'belt',radius:0}
 ];
+
+export function createKeplerEphemeris(){
+  const offsets=KEPLER_FLIGHT_BODIES.map(()=>new THREE.Vector3());
+  const vault=new THREE.Vector3(),obera=new THREE.Vector3();
+  let day=0;
+  // Keep docking and surface physics in the asteroid's local frame. The rest of the sky moves relative to its orbit.
+  function relative(out){return out.sub(vault).applyMatrix3(orbitAxes)}
+  function update(seconds){
+    day=seconds*daysPerSecond;
+    vault.fromArray(orbitalPosition(orbitPolar(MIND_VAULT,day),MIND_VAULT.tilt));
+    const stars=binaryPolar(day);
+    let index=0;
+    for(const polar of stars)relative(offsets[index++].fromArray(orbitalPosition(polar)));
+    for(const planet of PLANETS){
+      const position=offsets[index++].fromArray(orbitalPosition(orbitPolar(planet,day),planet.tilt));
+      if(planet.id==='c')obera.copy(position);
+      relative(position);
+    }
+    for(const moon of OBERA_MOONS)relative(offsets[index++].fromArray(moonOffset(moon,day)).add(obera));
+    relative(offsets[index].fromArray(orbitalPosition(orbitPolar(KUIPER_BELT,day))));
+  }
+  update(0);
+  return {offsets,update,relative,get beltPhase(){return day%KUIPER_BELT.period*2*Math.PI/KUIPER_BELT.period}};
+}
 
 function bodyTexture({id,color,kind}){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
@@ -60,9 +79,10 @@ function glowMap(){
   return new THREE.CanvasTexture(canvas);
 }
 
-export function createKeplerFlight(parent){
+export function createKeplerFlight(parent,orbits){
   const glow=glowMap(),sphere=new THREE.SphereGeometry(1,64,42);
-  const visuals=KEPLER_FLIGHT_BODIES.filter(body=>body.radius).map(body=>{
+  const visuals=KEPLER_FLIGHT_BODIES.flatMap((body,index)=>{
+    if(!body.radius)return [];
     const root=new THREE.Group();root.name=body.name;parent.add(root);
     const map=bodyTexture(body);
     const material=body.kind==='star'?new THREE.MeshBasicMaterial({map,toneMapped:false}):
@@ -83,35 +103,36 @@ export function createKeplerFlight(parent){
         ring.rotation.x=Math.PI/2-tilt;root.add(ring);
       }
     }
-    return {root,body,globe};
+    return [{root,body,globe,offset:orbits.offsets[index]}];
   });
-  const rocks=beltRocks().map(rock=>({...rock,offset:relative([
-    Math.cos(rock.angle)*rock.radius,rock.height,Math.sin(rock.angle)*rock.radius])}));
+  const rocks=beltRocks().map(rock=>({...rock,x:Math.cos(rock.angle)*rock.radius,z:Math.sin(rock.angle)*rock.radius}));
   const gravel=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),new THREE.MeshStandardMaterial({
     roughness:1,emissive:0x49434b,emissiveIntensity:.26
   }),rocks.length);
   gravel.name='Kuiper Belt';gravel.frustumCulled=false;parent.add(gravel);
   const tint=new THREE.Color();
   rocks.forEach(({color},i)=>gravel.setColorAt(i,tint.setHex(color)));
-  const pose=new THREE.Object3D(),delta=new THREE.Vector3(),origin=new THREE.Vector3();
+  const pose=new THREE.Object3D(),delta=new THREE.Vector3(),origin=new THREE.Vector3(),rockOffset=new THREE.Vector3();
   // Compress far render distances while preserving bearings and apparent sizes.
   // Navigation and proximity checks use the uncompressed coordinates.
-  function resolve(out,station,offset,ship){
-    delta.copy(station).add(offset).sub(ship);
+  function resolve(out,asteroid,offset,ship){
+    delta.copy(asteroid).add(offset).sub(ship);
     const distance=delta.length(),far=Math.max(0,distance-550000);
     const scale=distance?(550000+3100000*far/(far+3600000))/distance:1;
     const depthScale=far?scale:1;
     out.copy(ship).addScaledVector(delta,depthScale);
     return depthScale;
   }
-  return function update(station,flight,time){
+  return function update(asteroid,flight,time){
     const ship=flight?.position??origin;
-    for(const {root,body,globe} of visuals){
-      root.scale.setScalar(body.radius*resolve(root.position,station,body.offset,ship));
+    for(const {root,body,globe,offset} of visuals){
+      root.scale.setScalar(body.radius*resolve(root.position,asteroid,offset,ship));
       globe.rotation.y=time*(body.kind==='star'?.045:.022);
     }
+    const phase=orbits.beltPhase,c=Math.cos(phase),s=Math.sin(phase);
     rocks.forEach((rock,i)=>{
-      const scale=resolve(pose.position,station,rock.offset,ship);
+      orbits.relative(rockOffset.set(rock.x*c-rock.z*s,rock.height,rock.x*s+rock.z*c));
+      const scale=resolve(pose.position,asteroid,rockOffset,ship);
       pose.scale.setScalar(rock.size*flightAU*.10*scale);
       pose.rotation.set(rock.spin,rock.angle+time*.013,0);pose.updateMatrix();
       gravel.setMatrixAt(i,pose.matrix);
