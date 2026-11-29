@@ -7,6 +7,14 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'A closer look at Obera',
+    body:'Watch for blue-white ridges, rusty plains, and bright crater rims as you approach Obera Post-Arcology Station - XY489. The asteroid takes up a little less space on the lobby Orrery.'},
+  {date:'2026-11-29',title:'Easier entry from the bunk room',
+    body:'The lobby door can now open even if the game has trouble preloading the lighting.'},
+  {date:'2026-11-29',title:'More control on the way in',
+    body:'Open Settings before reaching the lobby, pitch the ship up or down in manual flight, and switch cameras during an EVA. Some asteroid rocks now make good stepping stones.'},
+  {date:'2026-11-29',title:'Hangar 3 gets a pressure check',
+    body:'Dock at the new cliffside bay and look for the raised control tower from the cockpit. Check the Ship Computer for atmosphere readings and the station’s fuel directory before heading out.'},
   {date:'2026-11-29',title:'A view from outside the ship',
     body:'From the pilot seat, switch to Chase View to see your ship flying through space. Look around the hull as you fly, then switch back to use the cockpit controls.'},
   {date:'2026-11-28',title:'Rough ground',

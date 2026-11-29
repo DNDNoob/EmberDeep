@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
+import {hangarAtmosphere,hangarFuel} from './hangar-systems.js';
 
-const X=-12.2,Z=25.5,Y=3.35,WIDTH=6.4,DEPTH=5.55;
-const doorZ=Z+DEPTH/2,top=doorZ+0.32,bottom=top+7.15,stairsX=X+0.9,stairsWidth=2.04;
+const X=11.15,Z=18.65,Y=6.15,WIDTH=6.4,DEPTH=5.55;
+const doorZ=Z+DEPTH/2,top=doorZ+0.32,bottom=top+13.28,stairsX=X+1.72,stairsWidth=2.16;
 const clamp=THREE.MathUtils.clamp;
 const cube=new THREE.BoxGeometry();
 
@@ -11,6 +12,7 @@ export function buildHangarControl(parent){
   const mat=color=>new THREE.MeshStandardMaterial({color,roughness:0.72,metalness:0.24});
   const steel=mat(0x556674),dark=mat(0x26343d),silver=mat(0x81888b),amber=mat(0xcaa147),cloth=mat(0x3a5760);
   const lit=new THREE.MeshBasicMaterial({color:0xe4d2a7});
+  const cyan=new THREE.MeshBasicMaterial({color:0x8ddff2});
   const glass=new THREE.MeshStandardMaterial({color:0x8ea8bc,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false});
   const targets=[];
   function box(material,x,y,z,w,h,d,container=group){
@@ -28,7 +30,19 @@ export function buildHangarControl(parent){
     return mesh;
   }
   box(steel,X,Y-0.12,Z,WIDTH,0.24,DEPTH);
+  box(dark,X,Y-.42,Z,WIDTH+.68,.45,DEPTH+.56);
   box(dark,X,Y+2.97,Z,WIDTH+0.22,0.22,DEPTH+0.25);
+  box(steel,X+5.5,Y-.27,Z,8.4,.51,4.18);
+  for(const z of [Z-1.65,Z+1.65]){
+    box(steel,17.2,Y-1.1,z,7.45,.29,.28).rotation.z=.25;
+    box(dark,20.49,Y-1.55,z,.62,4.7,.63);
+    box(cyan,X+4.46,Y-.37,z+.158,6.58,.06,.042);
+  }
+  box(cyan,X,Y-.37,doorZ+.24,WIDTH-.45,.075,.045);
+  const fascia=sign(['03  /  BAY CONTROL','ATMOSPHERE & DOCKING'],X,Y-.84,doorZ+.30,4.24,.64);
+  fascia.name='Bay Control cockpit-facing sign';
+  const towerId=sign('BAY CONTROL',X-1.65,Y+1.04,doorZ+.27,2.51,.35);
+  towerId.name='Bay Control window identifier';
   for(const x of [X-WIDTH/2+0.18,X+WIDTH/2-0.18]){
     for(const z of [Z-DEPTH/2+0.26,Z+DEPTH/2-0.26])box(steel,x,Y/2,z,0.24,Y,0.25);
     box(steel,x,Y+0.52,Z,0.16,1.04,DEPTH);
@@ -63,7 +77,7 @@ export function buildHangarControl(parent){
   landingLamp.position.set(stairsX+0.25,Y+2.57,doorZ+1.75);group.add(landingLamp);
 
   box(steel,stairsX,Y-0.12,top-0.02,stairsWidth,0.24,0.7);
-  const steps=22;
+  const steps=39;
   for(let i=0;i<steps;i++){
     const z=bottom-(i+0.5)*(bottom-top)/steps,y=Y*(i+1)/steps;
     box(dark,stairsX,y-0.079,z,stairsWidth,0.155,(bottom-top)/steps+0.035);
@@ -79,11 +93,22 @@ export function buildHangarControl(parent){
     }
   }
 
-  box(steel,X-0.99,Y+0.5,back+0.6,3.84,0.98,0.8);
-  box(silver,X-0.99,Y+1.006,back+0.64,3.9,0.085,0.91);
-  const screen=sign(['LOBBY ACCESS','30-SECOND OVERRIDE'],X-1.15,Y+1.36,back+0.43,2.07,0.64);
-  hit('override',X-1.15,Y+1.36,back+0.45,2.08,0.67,0.065);
-  box(amber,X-0.65,Y+1.067,back+0.86,0.24,0.052,0.13);
+  box(steel,X,Y+0.5,back+0.6,5.7,0.98,0.8);
+  box(silver,X,Y+1.006,back+0.64,5.82,0.085,0.91);
+  const screen=sign(['LOBBY ACCESS','PRESSURE INTERLOCK'],X-1.81,Y+1.38,back+.55,1.72,.65);
+  hit('override',X-1.81,Y+1.38,back+.57,1.72,.65,.065);
+  const atmosphere=sign(['HANGAR ATMOSPHERE','VACUUM / PRESSURIZE'],X+.03,Y+1.38,back+.55,1.76,.65);
+  const pressureTarget=hit('pressurize',X+.03,Y+1.38,back+.57,1.76,.65,.065);
+  const suitLocker=sign(['EVA SUIT LOCKER','PRESSURE INTERLOCK'],X+1.86,Y+1.38,back+.55,1.67,.65);
+  const suitTarget=hit('towerSuit',X+1.86,Y+1.38,back+.57,1.67,.65,.065);
+  const directory=hangarFuel.map(({bay,stock,access})=>bay+'   '+stock.padEnd(7)+'  '+access);
+  const fuelBoard=worldSign(group,[],X,Y+2.34,back+.36,5.56,.98,{
+    background:'#102027',border:'#5a7885',color:'#d5e6e4',font:'700 39px monospace',subFont:'500 25px monospace',
+    linePositions:[38,83,115,147,179,211]
+  });
+  fuelBoard.setLabel(['FUEL DEPOTS  /  HANGAR 03 EMPTY',...directory]);
+  fuelBoard.name='Bay Control fuel directory';
+  box(cyan,X,Y+.94,back+1.04,5.67,.033,.023);
   const papers=new THREE.MeshStandardMaterial({color:0xc6b58f,side:THREE.DoubleSide});
   for(const [x,z,ang] of [[-2.4,0.9,.6],[-1.85,.6,1.5],[-.44,-.39,.2],[1.8,-.83,.9],[.39,1.26,2.5]]){
     box(papers,X+x,Y+0.017,Z+z,0.24,0.016,0.32).rotation.y=ang;
@@ -107,7 +132,7 @@ export function buildHangarControl(parent){
   const badgeLabel=sign('BAY ACCESS',badgePosition.x,0.85,badgePosition.z,0.29,0.18);
   badgeLabel.rotation.set(-Math.PI/2,0,0.45);
   const badgeTarget=hit('badge',badgePosition.x,0.85,badgePosition.z,0.48,0.19,0.41);
-  let unlocked=false,towerLevel=false,climbing=false,label='';
+  let unlocked=false,towerLevel=false,climbing=false,label='',pressureLabel='',suitLabel='';
   function groundAt(x,z){
     if(towerLevel)return Y;
     if(!climbing||Math.abs(x-stairsX)>stairsWidth/2||z<doorZ||z>=bottom)return 0;
@@ -133,15 +158,25 @@ export function buildHangarControl(parent){
     aim(ray){
       for(const target of targets)target.updateWorldMatrix(true,false);
       const hit=ray.intersectObjects(targets.filter(mesh=>mesh.visible),false)[0];
-      if(hit?.object.userData.action==='override'&&!towerLevel)return null;
+      if(['override','pressurize','towerSuit'].includes(hit?.object.userData.action)&&!towerLevel)return null;
       return hit?.distance<2.5?hit.object.userData.action:null;
     },
     collect(){badge.visible=badgeLabel.visible=badgeTarget.visible=false},
     unlock(){unlocked=true;leaf.visible=false;reader.material.color.setHex(0x80e3ae);entrySign.setLabel(['BAY CONTROL','ACCESS GRANTED']);targets.find(mesh=>mesh.userData.action==='towerDoor').visible=false},
-    groundAt,collide,
-    update(seconds){
-      const text=seconds>0?'UNLOCKED  /  '+Math.ceil(seconds)+'s':'30-SECOND OVERRIDE';
+    groundAt,collide,resetWalker(){towerLevel=climbing=false},
+    update(seconds,pressure=0,suited=false){
+      const text=seconds>0?'UNLOCKED  /  '+Math.ceil(seconds)+'s':pressure===1?'30-SECOND OVERRIDE':'PRESSURE INTERLOCK';
       if(text!==label){label=text;screen.setLabel(['LOBBY ACCESS',text])}
+      const atm=hangarAtmosphere(pressure);
+      const status=pressure===0?'VACUUM / PRESSURIZE':atm.status+' / '+Math.round(pressure*100)+'%';
+      if(status!==pressureLabel){
+        pressureLabel=status;atmosphere.setLabel([atm.pressure+'  /  '+atm.oxygen,status]);
+        pressureTarget.visible=pressure<1;
+        fascia.setLabel(['03  /  BAY CONTROL',atm.status]);
+      }
+      const suit=pressure<1?'PRESSURE INTERLOCK':suited?'STOW SPACESUIT':'SUIT STOWED';
+      if(suit!==suitLabel){suitLabel=suit;suitLocker.setLabel(['EVA SUIT LOCKER',suit])}
+      suitTarget.visible=suited;
     }
   };
 }

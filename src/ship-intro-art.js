@@ -4,6 +4,7 @@ import {createJacket} from './jacket.js';
 import {createShipTablet} from './ship-tablet.js';
 import {buildShipApproach} from './ship-approach.js';
 import {SHIP_AIRLOCK} from './hangar.js';
+import {breathableOxygen,cabinPressure,hangarAtmosphere,hangarFuel,stationDesignation} from './hangar-systems.js';
 
 export const crewDoor={half:1.03};
 export const hatch={z:6.94,half:2.08};
@@ -52,9 +53,10 @@ const screenStyle={background:'#162329',border:'#69818a',color:'#dbe8df',font:'7
 const freezerCargo={temperature:'−196 °C',rackIds:['A','B','C'],slotsPerRack:4};
 const stationRows=[
   ['log','Flight log'],['scope','Aim telescope'],['window','Transfer to windows'],
-  ['hail','Hail station'],['obera','Hail Obera'],['cargo','Quantum Freezer cargo'],['launch','Launch ship']
+  ['hail','Hail station'],['obera','Hail Obera'],['cargo','Quantum Freezer cargo'],
+  ['atmosphere','Atmosphere sensors'],['fuel','Hangar fuel report'],['launch','Launch ship']
 ];
-const rowTop=102,rowStep=59,rowHeight=50;
+const rowTop=102,rowStep=46,rowHeight=41;
 
 export function buildIntroArt(scene){
   const box=shipBox;
@@ -148,7 +150,7 @@ export function buildIntroArt(scene){
   const fabric=metal(0xb5bec2,.84),joint=metal(0x454f53,.89),visor=metal(0x213944,.2);
   function suitPart(material,x,y,z,a,b,c){
     const part=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),material);
-    part.position.set(x,y,z);part.scale.set(a,b,c);suit.add(part);
+    part.position.set(x,y,z);part.scale.set(a,b,c);suit.add(part);return part;
   }
   suitPart(fabric,0,1.37,.14,.29,.35,.16);
   suitPart(fabric,0,1.87,.17,.232,.245,.218);
@@ -157,9 +159,9 @@ export function buildIntroArt(scene){
   box(suit,teal,0,1.47,.349,.105,.024,.014);
   for(const side of [-1,1]){
     suitPart(fabric,side*.32,1.36,.15,.102,.24,.104);
-    suitPart(joint,side*.37,1.09,.2,.095,.126,.099);
-    suitPart(fabric,side*.138,.81,.12,.126,.265,.119);
-    box(suit,joint,side*.14,.47,.173,.218,.197,.311);
+    suitPart(joint,side*.37,1.09,.2,.095,.126,.099).userData.stride=-side*.13;
+    suitPart(fabric,side*.138,.81,.12,.126,.265,.119).userData.stride=side*.14;
+    box(suit,joint,side*.14,.47,.173,.218,.197,.311).userData.stride=side*.24;
     box(suit,amber,side*.30,1.46,.245,.095,.034,.016);
     box(suit,joint,side*.115,1.11,.269,.145,.126,.066);
     for(let i=0;i<3;i++)box(suit,joint,side*.32,1.25+i*.028,.237,.092,.012,.054);
@@ -184,6 +186,25 @@ export function buildIntroArt(scene){
   }
   sign(['OXYGEN TANKS','160 BAR / READY'],1.69,2.23,3.18,1.23,.36,-Math.PI/2);
   const oxygenTarget=proxy('oxygen',1.58,1.19,3.18,.16,1.58,1.25);
+  function createEvaModel(){
+    const model=new THREE.Group(),outfit=suit.clone();outfit.visible=true;outfit.position.y=-.37;model.add(outfit);
+    model.name='Player EVA suit';
+    box(outfit,edge,0,1.32,-.11,.43,.51,.15);
+    for(const x of [-.125,.125]){
+      const tank=new THREE.Mesh(new THREE.CapsuleGeometry(.093,.41,6,12),tankMat);
+      tank.position.set(x,1.3,-.217);outfit.add(tank);
+    }
+    box(outfit,teal,0,1.49,-.282,.12,.028,.025);
+    const gait=outfit.children.filter(part=>part.userData.stride).map(part=>[part,part.position.z]);
+    model.traverse(object=>{object.userData.cam=true});
+    return {model,pose(body,yaw){
+      model.position.set(body.x,body.y,body.z);model.rotation.y=Math.PI-yaw;
+      const move=Math.min(1,Math.hypot(body.vx,body.vz));
+      const stride=Math.sin(body.bob*2)*move;
+      outfit.position.y=-.37+Math.abs(stride)*.032-(body.crouchBlend||0)*.26;
+      for(const [part,z] of gait)part.position.z=z+stride*part.userData.stride;
+    }};
+  }
   lamp(0xffd9a9,13,-4.95,2.52,-1.22,4.3);
   const airlock=new THREE.Group();skin.add(airlock);
   for(const side of [-1,1]){
@@ -429,14 +450,15 @@ export function buildIntroArt(scene){
   const seatTarget=proxy('seat',sx,0.91,sz,1.07,1.4,0.94);
   const beltTarget=proxy('seat',2.91,1.14,-11.18,1.18,0.44,0.04);
 
-  function drawComputer({mode,calls,scope,projected,queued,docked},focused){
+  function drawComputer({mode,calls,scope,projected,queued,docked,bayPressure},focused){
     const {rect,text,wrap}=terminal;
     const pale='#d5eeeb',cool='#8fbac1',gold='#ffbd86';
     rect(0,0,960,540,'#102229');rect(0,0,960,83,'#223a43');
     text('SHIP COMPUTER',27,52,37,pale,700);text(docked?'DOCKED':'FLIGHT SYSTEMS',691,53,24,cool,700);
+    text(stationDesignation,28,75,18,pale);
     stationRows.forEach(([id,label],i)=>{
       rect(22,rowTop+i*rowStep,300,rowHeight,id===focused?'#546968':id===mode?'#36505b':'#1c343e');
-      text(label,37,rowTop+i*rowStep+32,21,id===focused?'#fff0bc':pale,700);
+      text(label,37,rowTop+i*rowStep+28,21,id===focused?'#fff0bc':pale,700);
     });
     rect(348,113,586,399,'#07191f');rect(348,113,586,2,'#638786');
     scopeSmall.visible=scope&&mode==='scope';
@@ -461,6 +483,25 @@ export function buildIntroArt(scene){
       rect(371,406,540,70,'#1e3937');
       text('COOLING STABLE',388,437,23,mint,700);
       text('SEALS INTACT  /  BAY LOCKED',388,461,19,pale);
+    }else if(mode==='atmosphere'){
+      const atm=hangarAtmosphere(bayPressure);
+      text('ATMOSPHERE SENSORS',371,155,28,pale,700);
+      text('SHIP CABIN',371,210,23,cool,700);
+      text(cabinPressure+' kPa  /  '+breathableOxygen+'% O₂',371,248,25,pale);
+      rect(371,275,540,2,'#37545e');
+      text(docked?'HANGAR 03':'EXTERIOR',371,320,23,cool,700);
+      text(atm.pressure+'  /  '+atm.oxygen,371,358,25,pale);
+      text(atm.status,371,405,24,bayPressure===1?'#abdfc3':gold,700);
+      if(docked&&bayPressure<1)text('EVA SUIT AND OXYGEN REQUIRED',371,460,22,gold,700);
+    }else if(mode==='fuel'){
+      text('STATION FUEL DIRECTORY',371,155,26,pale,700);
+      text('HANGAR 03 DEPOT EMPTY',371,201,25,gold,700);
+      hangarFuel.forEach(({bay,stock,access},i)=>{
+        const y=250+i*47;
+        rect(371,y-26,539,39,bay==='03'?'#393333':'#163139');
+        text(bay,385,y,21,pale,700);text(stock,451,y,20,bay==='03'?gold:pale,700);
+        text(access,565,y,20,cool);
+      });
     }else if(mode==='liftoff'){
       text('SURFACE DEPARTURE',371,165,29,pale,700);
       text('AIRLOCK SEALED',371,222,26,cool,700);
@@ -469,7 +510,7 @@ export function buildIntroArt(scene){
       text('DEPARTURE CHECK',371,165,29,pale,700);
       text(docked?'LAUNCH ABORTED':'DOCKING IN PROGRESS',371,229,31,gold,700);
       wrap(docked?fuelWarning:'Launch is unavailable during approach.',371,298,27,530,pale,44);
-      if(docked)text('FUEL   /   BELOW LAUNCH MINIMUM',371,480,23,gold,700);
+      if(docked)text('HANGAR 03 FUEL DEPOT EMPTY',371,480,23,gold,700);
     }else if(mode==='obera'){
       text('OBERA UPLINK',371,160,29,pale,700);
       wrap(oberaError,371,214,23,535,gold,38);
@@ -527,7 +568,7 @@ export function buildIntroArt(scene){
   return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,drawPilot,
     tablet, cabin:skin,targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons,
       suitTarget,oxygenTarget,surfaceTarget],
-    setSuit(worn){suit.visible=!worn;suitSign.setLabel(['EVA SUIT',worn?'IN USE':'STOWED'])},
+    setSuit(worn){suit.visible=!worn;suitSign.setLabel(['EVA SUIT',worn?'IN USE':'STOWED'])},createEvaModel,
     setSurface(mode,detail){
       const frame=mode+detail;
       if(surfaceFrame===frame)return;

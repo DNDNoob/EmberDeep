@@ -37,7 +37,7 @@ export function worldSign(parent,text,x,y,z,width,height,options={}){
     ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle=lit?(options.color||'#ffdfb5'):'#686273';
     for(const [index,line] of lines.entries()){
       ctx.font=index===0?(options.font||'600 77px Georgia'):(options.subFont||'500 37px "Segoe UI"');
-      ctx.fillText(line,widthPx/2,lines.length===1?132:94+index*83,widthPx-28);
+      ctx.fillText(line,widthPx/2,options.linePositions?.[index]??(lines.length===1?132:94+index*83),widthPx-28);
     }
     if(progress!==null){
       ctx.fillStyle='#244940';ctx.fillRect(16,223,widthPx-32,14);

@@ -7642,15 +7642,18 @@ function roomInputDevice(){
 function roomControl(action){return roomControlLabel(action,roomInputDevice())}
 function roomInput(){
   const mode=state==='room'?ROOMS.controlMode():'walk',table=mode==='table',choice=mode==='choice';
+  const piloting=state==='title'&&hub.intro?.pitchEnabled;
   const ax=(a,b)=>(a?1:0)-(b?1:0);
   const actions=roomActions(keys,pad.roomButtons,{mode,mouse:mouseL,touchPress:touch.act,touchJump:touch.jump,touchCrouch:touch.crouch,keyboardSprint:keyboardSprint()});
   return {...actions,
     mx:clamp(ax(keys.KeyD,keys.KeyA)+pad.mx+touch.mx,-1,1),
-    my:clamp(ax(keys.KeyS||keys.ArrowDown&&!choice&&!table,keys.KeyW||keys.ArrowUp&&!choice&&!table)+pad.my+touch.my,-1,1),
+    my:clamp(ax(keys.KeyS||!piloting&&keys.ArrowDown&&!choice&&!table,keys.KeyW||!piloting&&keys.ArrowUp&&!choice&&!table)+pad.my+touch.my,-1,1),
     press:actions.press||(state==='title'&&!!keys.Enter)||(state==='room'&&ROOMS.kind==='theater'&&!!keys.KeyV),
     sprint:actions.sprint||Math.hypot(touch.mx,touch.my)>0.94,
     lx:(choice||table?0:ax(keys.ArrowRight,keys.ArrowLeft))+pad.lx*MOVE.padTurn,
-    ly:pad.ly};
+    ly:piloting?0:pad.ly,
+    flightPitch:piloting?clamp(ax(keys.ArrowUp,keys.ArrowDown)-pad.ly+ax(touch.jump,touch.crouch),-1,1):0,
+    jump:piloting&&touch.on?false:actions.jump,crouch:piloting&&touch.on?false:actions.crouch};
 }
 let doorMsgT=0, tipTimers=[];
 let mapBig=false, usingLock=false, pausedAt=0, flashT=0, sealMsgT=0, lowFuelSaid=false, pingT=0, beatT=0;
@@ -7934,9 +7937,14 @@ function resume(withLock){
   if(withLock)lock();
 }
 /* ---------- Esc in the lobby / a door room: a small box, or the pause panel with settings. Only this player's input is held. ---------- */
-let lobbyPaused=false,roomPaused=false;
+let lobbyPaused=false,roomPaused=false,introSettings=false;
 function freeInput(){for(const k in keys)keys[k]=false;mouseL=false;sprintLatched=false}
+function openIntroSettings(){
+  if(state!=='title'||!hub.intro?.active||activeStation||shipNameDone||loading)return false;
+  freeInput();openStation('settings');return true;
+}
 function lobbyPauseShow(){
+  if(openIntroSettings())return;
   if(lobbyPaused||state!=='title'||activeStation||loading||touch.on||archiveRun)return;
   lobbyPaused=true;pausedAt=performance.now();freeInput();
   $('lobbyPause').classList.remove('hidden');
@@ -9274,6 +9282,7 @@ addEventListener('keydown',e=>{
   if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
+  if((e.code==='Escape'||e.code==='KeyP')&&openIntroSettings()){e.preventDefault();return}
   if(e.code==='KeyJ'&&['title','play','room'].includes(state)){
   if(!e.repeat&&e.code==='KeyN'){
     if(doorLocalReady()&&doorInvites.size){e.preventDefault();doorControl('join');return}
@@ -9548,7 +9557,7 @@ function pollPad(){
   }else if(state==='title'){
     pad.sprint=B(6)||B(4);
     if(hit(11))hub.intro?.toggleCamera();
-    if(hit(2)||hit(7)||hit(9))hub.interact();
+    if(!(hit(9)&&openIntroSettings())&&(hit(2)||hit(7)||hit(9)))hub.interact();
   }
   else if(state==='room'&&archiveRun&&hit(8))finishArchive();
   else if(state==='talk'&&talk&&talk.inv)invPad(hit,gp);
@@ -11250,7 +11259,9 @@ function step(now){
     else update(dt);
   }
   else if(state==='title'){
-    hub.update(dt,lobbyPaused||shipNameDone?NOIN:roomInput(),raw,lobbyPaused);
+    hub.update(dt,lobbyPaused||introSettings||shipNameDone?NOIN:roomInput(),raw,lobbyPaused||introSettings);
+    setText('tJump',hub.intro?.pitchEnabled?'NOSE UP':'JUMP');
+    setText('tCrouch',hub.intro?.pitchEnabled?'NOSE DOWN':'CROUCH');
     if(sharedLift.trip&&!hub.riding&&!hub.intro?.active)hub.watchLift(sharedLift.trip.motion);
     else if(!hub.riding)hub.watchLift(null);
     // Leave the locked room's input and draw on the animation frame. The lobby gets one step in a separate idle callback.
@@ -11337,11 +11348,14 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
     cameraControl:()=>({keyboard:'J',controller:'R3',touch:''})[roomInputDevice()],
+    characterCamera:()=>cameraView,cycleCharacterCamera:()=>setCameraView(nextCameraView(cameraView)),
     flightControls:freeFlight=>{
       const turn=freeFlight?'turn':'strafe';
       const forward=roomInputDevice()==='keyboard'?'W thrust  /  S brake  /  A D '+turn:'Move stick  ↑ thrust  ↓ brake  ↔ '+turn;
-      const device=roomInputDevice(),cycle=device==='touch'?'  /  Tap ‹ › for destination':'  /  '+roomControl('alternate')+' next destination';
-      return freeFlight?[forward,roomControl('jump')+' rise  /  '+roomControl('crouch')+' descend'+cycle]:[forward];
+      const device=roomInputDevice();
+      const pitch=device==='touch'?'Nose up/down pitch  /  Tap ‹ › target':
+        device==='controller'?'Right stick pitch  /  Y next target':'↑ ↓ pitch  /  Space X vertical  /  Q target';
+      return freeFlight?[forward,pitch]:[forward];
     }
   }:null,
   floorTypeName,
@@ -11668,7 +11682,7 @@ function applySharedSetting(key,value){
 }
 
 function updateSettingsScreen(){
-  const session=terminalSession.session,interactive=MP.on&&activeStation==='settings';
+  const session=terminalSession.session,interactive=MP.on&&activeStation==='settings'&&!introSettings;
   const changed=settingsScreen.render({
     visible:MP.on&&(interactive||!!session),interactive,session,
     ownerName:session?terminalPlayerName(session.owner):'',
@@ -11734,10 +11748,14 @@ function showHub(on){
 }
 function openStation(id){
   const onFloor=state==='play'&&id==='lift'&&floorLiftInReach();
-  if(!onFloor&&(state!=='title'||loading||hub.riding||!hub.lobbyReady))return;
+  const inIntro=state==='title'&&!!hub.intro?.active&&id==='settings';
+  if(!onFloor&&(state!=='title'||loading||hub.riding||!hub.lobbyReady&&!inIntro))return;
+  introSettings=inIntro;
+  document.body.classList.toggle('intro-settings',inIntro);
   activeStation=id;
   board.toggleAttribute('data-lift',id==='lift');
-  if(!onFloor)hub.focusPanel(id);
+  if(inIntro)board.style.visibility='visible';
+  else if(!onFloor)hub.focusPanel(id);
   else board.style.visibility='hidden';
   initAudio();
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
@@ -11756,7 +11774,7 @@ function openStation(id){
   updateSettingsScreen();
 }
 function stationControls(){
-  const surface=MP.on&&activeStation==='settings'?settingsScreen.screen:board;
+  const surface=MP.on&&activeStation==='settings'&&!introSettings?settingsScreen.screen:board;
   return [...surface.querySelectorAll('button, select, input')].filter(el=>!el.disabled&&el.getClientRects().length);
 }
 function adjustStationControl(direction){
@@ -11772,10 +11790,11 @@ function adjustStationControl(direction){
 function closeStation(){
   const previous=activeStation;
   activeStation=null;
+  introSettings=false;
   editingLiftDepth=false;
   hub.focusPanel(null);
   board.classList.add('hidden');
-  document.body.classList.remove('hub-panel');
+  document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
   if(previous&&(board.contains(document.activeElement)||settingsScreen.screen.contains(document.activeElement)))document.activeElement.blur();
   updateSettingsScreen();
@@ -12227,19 +12246,25 @@ function pipeDraw0(){
   PIPE.busy=false;
 }
 let lobbyWarm,lobbyWarmFrame,lobbyWarmWaiting=false,lobbyWarmScheduled=false,lobbyWarmStatus='';
+async function tryLobbyWarmup(label,work){
+  try{await work()}catch(error){console.warn('Skipped lobby warmup: '+label,error)}
+}
 function* prepareLobby(){
   while(hub.buildLobbyStep())yield ['FURNISHING LOBBY',0.25];
   yield ['PREPARING ARCHIVES',0.5,refreshHub];
-  yield ['LIGHTING THE LOBBY',0.75,()=>hub.compileLobby()];
+  yield ['LIGHTING THE LOBBY',0.75,()=>tryLobbyWarmup('lobby shaders',()=>hub.compileLobby())];
   // the maze's own one-off set-up (its reflections, the wheel, the falling scene) is done here, behind the bunk room, instead of on the
   // lift ride, where it stalled the car
-  if(!hub.intro?.active)while(PIPE.pre.length)yield ['LIGHTING THE DEEP',0.85,PIPE.pre.shift()];
+  if(!hub.intro?.active)while(PIPE.pre.length){
+    const work=PIPE.pre.shift();
+    yield ['LIGHTING THE DEEP',0.85,()=>tryLobbyWarmup('maze render preparation',work)];
+  }
   // Draw to the same framebuffer as the lobby, then paint the locked bunk room over it in that frame.
-  yield ['FINISHING LOBBY',0.97,()=>new Promise((resolve,reject)=>{
+  yield ['FINISHING LOBBY',0.97,()=>tryLobbyWarmup('lobby preview frame',()=>new Promise((resolve,reject)=>{
     lobbyWarmFrame=(exposure,time)=>{
       try{hub.drawLobbyWarmFrame(exposure,time);resolve()}catch(error){reject(error)}
     };
-  })];
+  }))];
 }
 function scheduleLobbyWarm(){
   if(!lobbyWarm||lobbyWarmWaiting||lobbyWarmScheduled)return;
@@ -12254,7 +12279,7 @@ function scheduleLobbyWarm(){
 function advanceLobbyWarm(){
   if(!lobbyWarm||lobbyWarmWaiting)return;
   const fail=error=>{
-    lobbyWarm=null;console.error('Could not prepare the lobby',error);
+    lobbyWarm=null;lobbyWarmWaiting=false;console.error('Could not prepare the lobby during '+lobbyWarmStatus,error);
     hub.setLobbyStatus('LOBBY LOAD FAILED');
   };
   try{
@@ -12522,6 +12547,7 @@ function finishArchive(){
   toTitle();
 }
 $('closeStation').addEventListener('click',()=>closeStation());
+$('shipSettings').addEventListener('click',()=>openIntroSettings());
 $('archiveBack').addEventListener('click',finishArchive);
 
 // Initialize game state without recording a visit to the default floor.

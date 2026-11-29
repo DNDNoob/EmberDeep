@@ -477,6 +477,8 @@ export function buildHangar(parent){
     strip:new THREE.MeshBasicMaterial({color:0xe9f3ff,fog:true}),
     stripW:new THREE.MeshBasicMaterial({color:0xffe2b0,fog:true}),
     guide:new THREE.MeshBasicMaterial({color:0x73ceba,fog:true}),
+    cyan:new THREE.MeshBasicMaterial({color:0x7dd9f2,fog:true}),
+    service:new THREE.MeshStandardMaterial({color:0x314454,roughness:.63,metalness:.29}),
     rubber:new THREE.MeshStandardMaterial({color:0x15161a,roughness:0.9}),
   };
   const bag=makeBag(),B=bag.box;
@@ -504,6 +506,24 @@ export function buildHangar(parent){
     }
   }
   for(let x=-HALF+3;x<HALF;x+=6)B('truss',x,TOP-0.7,cz,0.3,0.3,D,4);
+  // Angled armored frames leave the service aisles and flight path clear.
+  for(const z of [21.2,31.4,42,52.5]){
+    for(const side of [-1,1]){
+      bag.box('service',side*17.55,10.9,z,.88,6.5,1.2,3,0,side*-.83);
+      bag.box('cyan',side*17.55,10.9,z+.611,.073,5.77,.025,2,0,side*-.83);
+      B('service',side*19.85,8.29,z,1.42,2.2,.97,3);
+      B('cyan',side*19.13,8.29,z+.498,.063,1.51,.028,2);
+    }
+    B('service',0,13.03,z,27.9,.52,1.28,3);
+    B('cyan',0,12.75,z,26.2,.041,.085,2);
+  }
+  for(const x of [-8.62,8.62]){
+    B('service',x,10.14,ZMIN+.41,1.44,4.7,.62,2);
+    for(let y=8.32;y<=11.95;y+=.42)B('truss',x,y,ZMIN+.745,1.12,.117,.056,2);
+    B('cyan',x,12.15,ZMIN+.794,1.1,.07,.043,2);
+  }
+  B('service',0,6.22,ZMIN+.45,14.1,.62,.86,3);
+  B('cyan',0,6.05,ZMIN+.90,12.5,.068,.036,2);
   // light strips under the trusses + a few lamp housings
   for(const x of [-14,-5,5,14])for(let z=ZMIN+5;z<ZMAX;z+=10){
     B('truss',x,TOP-2.35,z,0.9,0.12,4.2,4);B('strip',x,TOP-2.43,z,0.5,0.05,3.8,4);
@@ -542,6 +562,13 @@ export function buildHangar(parent){
   bag.cyl('pipe',-7.21,2.015,29,.115,.115,.22,0,0,0,12);
   bag.cyl('red',-7.21,2.13,29,.235,.235,.045,0,0,0,12);
   for(const x of [-8.3,-5.7])for(const z of [28.5,29.5])bag.cyl('rubber',x,0.25,z,0.25,0.25,0.18,0,0,Math.PI/2,10);
+  B('service',-9.4,.94,29.14,1.46,1.88,1.04,3);
+  B('truss',-9.4,1.45,29.67,1.38,.48,.05,2);
+  B('stripW',-9.84,1.13,29.704,.19,.07,.022,2);
+  for(let z=34.7;z<=50.4;z+=2.6){
+    B('truss',12.87,.029,z,.77,.05,.34,2);
+    B('cyan',12.87,.057,z,.48,.018,.092,2);
+  }
   B('yellow',-12,0.7,22,2.6,0.9,1.4,4);B('yellow',-12.6,1.45,22,1.2,0.7,1.3,4);B('truss',-12.6,1.55,21.32,1.0,0.5,0.04,4);
   for(const x of [-13,-11])for(const z of [21.4,22.6])bag.cyl('rubber',x,0.3,z,0.3,0.3,0.2,Math.PI/2,0,0,10);
   for(const x of [-12,-4,-14])for(const z of [30,33])bag.cyl('yellow',x,0.5,z,0.1,0.1,1.0,0,0,0,8);
@@ -561,6 +588,9 @@ export function buildHangar(parent){
     }
   }
   bag.flush(root,mats);
+  worldSign(root,['FUEL DEPOT 03','0% / EMPTY'],-9.4,1.52,29.71,1.21,.47,{
+    background:'#251e25',border:'#aa765a',color:'#ffd2a4',font:'700 47px monospace',subFont:'600 42px monospace'
+  });
   const bayMarker=worldSign(root,['BAY 03','SERVICE APRON'],12.32,5.19,ZMIN+.28,4.18,1.1,{
     background:'#23313c',border:'#69818a',color:'#e7dfc6',font:'700 66px monospace',subFont:'600 36px monospace'
   });
@@ -613,6 +643,8 @@ export function buildHangar(parent){
   // two real lights: cool overhead wash on the ship and a warm fill
   const keyLight=new THREE.PointLight(0xcfe3ff,330,26,2);keyLight.position.set(7,TOP-3,30);root.add(keyLight);
   const fill=new THREE.PointLight(0xffc99a,170,23,2);fill.position.set(14,7,44);root.add(fill);
+  const towerWash=new THREE.PointLight(0x93d9fb,165,17,2);
+  towerWash.position.set(9.6,9.2,23.7);root.add(towerWash);
 
   return {
     root,ship,tower,

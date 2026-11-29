@@ -179,7 +179,7 @@ export function createKeplerOrrery(){
 
   const moons=OBERA_MOONS.map(moon=>({...moon,mesh:sphere(c,moon.size*PLANET_STYLES.c.displayRadius,moon.color,true)}));
 
-  const station=new THREE.Group();station.scale.setScalar(0.134);model.add(station);
+  const station=new THREE.Group();station.scale.setScalar(0.109);model.add(station);
   const miniature=createDwarfPlanet(1,72,48);
   miniature.name=stationName;
   miniature.material.color.setHex(0xb8bac6);
@@ -252,7 +252,7 @@ export function createKeplerOrrery(){
     [b,tag(PLANETS[0].name),0.07],
     [d,tag(PLANETS[1].name),0.1],
     [c,tag(PLANETS[2].name),0.08],
-    [station,tag(stationName,512),0.25],
+    [station,tag(stationName,512),0.22],
     [beltBody,tag('Kuiper belt'),0.06]
   ];
   for(const moon of moons)tags.push([moon.mesh,tag(moon.name),0.05]);
@@ -269,7 +269,7 @@ export function createKeplerOrrery(){
   for(const moon of moons)mark(moon.mesh,moon.id,0.018);
   picks.push(beltHit);
   const foci={A,B,b,d,c,station,belt:beltBody,m0:moons[0].mesh,m1:moons[1].mesh,m2:moons[2].mesh};
-  const reaches={A:0.32,B:0.24,b:0.18,d:0.42,c:0.2,station:0.56,belt:0.16,m0:0.1,m1:0.09,m2:0.11};
+  const reaches={A:0.32,B:0.24,b:0.18,d:0.42,c:0.2,station:0.49,belt:0.16,m0:0.1,m1:0.09,m2:0.11};
   const names={A:'Mora',B:'Osi',station:stationName,belt:'Kuiper belt',m0:'Obera I',m1:'Obera II',m2:'Obera III'};
   for(const planet of PLANETS)names[planet.id]=planet.name;
   const focusV=new THREE.Vector3(),local=new THREE.Vector3();

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {heightGrid,makeRock,rockPush,rockSurface} from './rock-walking.js';
 
 const {clamp,smoothstep,lerp}=THREE.MathUtils;
 function hash(x,y){
@@ -16,29 +17,40 @@ function noise(x,y,period=0){
 
 let surface;
 function dwarfSurface(){
-  const w=1024,h=512,canvas=document.createElement('canvas');
+  const w=2048,h=1024,res=w/1024,canvas=document.createElement('canvas');
   canvas.width=w;canvas.height=h;
   const context=canvas.getContext('2d'),pixels=context.createImageData(w,h);
   const normals=new Uint8Array(w*h*4);
-  const height=new Float32Array(w*h),albedo=new Float32Array(w*h),random=rng(5291);
+  const height=new Float32Array(w*h),albedo=new Float32Array(w*h),province=new Float32Array(w*h),random=rng(5291);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const u=x/w,v=y/h,i=y*w+x;
     const broad=noise(u*8,v*5,8),warp=noise(u*32,v*17,32);
     const ridges=1-Math.abs(2*noise(u*64+warp*1.2,v*35,64)-1);
-    const scree=noise(u*256,v*137,256),dust=noise(u*512,v*303,512);
-    height[i]=1.6*broad+0.47*warp+0.32*ridges+0.15*scree+0.075*dust;
-    albedo[i]=93+25*broad+12*warp+5*ridges+11*scree+5*(dust-.5);
+    const scree=noise(u*256,v*137,256),dust=noise(u*1024,v*553,1024);
+    const iceField=noise(u*7+warp*.41,v*6,7)*.64+noise(u*15,v*8,15)*.36;
+    const band=Math.sin((u*5-v*3+warp*.12)*Math.PI*2);
+    const cold=smoothstep(iceField+.085*band,.51,.74);
+    const oxide=smoothstep(noise(u*8,v*5+warp*.39,8),.42,.80)*(1-cold);
+    const lane=smoothstep(band,.25,.87)*smoothstep(cold,.22,.68);
+    const groove=Math.cos((u*78+v*66+warp*.44)*Math.PI*2);
+    const striae=lane*(Math.max(0,groove)**5-.16);
+    province[i]=cold-oxide;
+    height[i]=1.6*broad+.47*warp+.32*ridges+.15*scree+.075*dust+.24*striae;
+    albedo[i]=91+26*broad+12*warp+5*ridges+11*scree+6*(dust-.5)+19*striae;
   }
 
   // Incised floors, slumped walls and broken ejecta share one height field.
   const craters=Array.from({length:310},()=>{
-    const x=random()*w,y=25+random()*(h-50),radius=2.6+random()**3.4*29;
+    const x=random()*w,y=25*res+random()*(h-50*res),radius=(2.6+random()**3.4*29)*res;
     return [x,y,radius,random()*.52,random()*Math.PI*2,random()<.07];
   });
-  craters.unshift([98,243,68,.4,1.4,false],[946,330,49,.35,4.2,false],[44,196,46,.29,2.2,true],[811,190,58,.37,0.7,false]);
+  const basins=[[98,243,68,.4,1.4,false],[946,330,49,.35,4.2,false],
+    [44,196,46,.29,2.2,true],[811,190,58,.37,.7,false]];
+  craters.unshift(...basins.map(([x,y,r,depth,phase,deposits])=>[x*res,y*res,r*res,depth,phase,deposits]));
+  for(let i=0;i<160;i++)craters.push([random()*w,(.06+.88*random())*h,2+random()*6,.42,random()*6.28,random()<.16]);
   for(const [cx,cy,r,depth,phase,deposits] of craters){
     const latitude=(cy/h-.5)*Math.PI,stretch=1/Math.max(.36,Math.cos(latitude));
-    const rx=r*stretch,reach=1.58;
+    const rx=r*stretch,reach=deposits?1.94:1.58;
     for(let y=Math.max(1,Math.floor(cy-r*reach));y<Math.min(h-1,cy+r*reach);y++){
       for(let x=Math.floor(cx-rx*reach);x<cx+rx*reach;x++){
         const dx=(x-cx)/rx,dy=(y-cy)/r;
@@ -49,28 +61,31 @@ function dwarfSurface(){
         const rim=smoothstep(d,.68,.98)*(1-smoothstep(d,1.01,1.24));
         const bowl=(1-smoothstep(d,.41,.99))*(.46+depth);
         const ejecta=(1-smoothstep(d,1.02,1.54))*smoothstep(d,.86,1.01);
-        const broken=.54+.46*noise(x*.19+phase,y*.16);
+        const broken=.54+.46*noise(x*.19/res+phase,y*.16/res);
         const index=y*w+((x%w)+w)%w;
-        height[index]+=r*.079*(.28*rim*broken-bowl+.09*ejecta);
+        height[index]+=r/res*.079*(.28*rim*broken-bowl+.09*ejecta);
         albedo[index]+=7*rim*broken+4*ejecta-4*bowl;
         if(deposits&&d<.57)albedo[index]+=28*(1-smoothstep(d,.06,.57))*broken;
+        if(deposits&&d>1.04)albedo[index]+=26*(1-smoothstep(d,1.12,1.94))*
+          Math.max(0,Math.cos(angle*11+phase+2*broken))**12;
       }
     }
   }
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
     const i=y*w+x,left=y*w+((x+w-1)%w),right=y*w+((x+1)%w);
     const down=Math.min(h-1,y+1)*w+x,up=Math.max(0,y-1)*w+x;
-    const slopeX=height[right]-height[left],slopeY=height[down]-height[up];
+    const slopeX=(height[right]-height[left])*res,slopeY=(height[down]-height[up])*res;
     const relief=clamp(slopeX*.74+slopeY*.49,-.24,.2);
     const value=albedo[i]*(1+relief*.86);
+    const frost=Math.max(0,province[i]),oxide=Math.max(0,-province[i]);
     const normalLength=Math.hypot(slopeX*.97,slopeY*.97,1);
     normals[i*4]=128-123*slopeX*.97/normalLength;
     normals[i*4+1]=128+123*slopeY*.97/normalLength;
     normals[i*4+2]=128+123/normalLength;
     normals[i*4+3]=255;
-    pixels.data[i*4]=value*1.05;
-    pixels.data[i*4+1]=value*.99;
-    pixels.data[i*4+2]=value*.94;
+    pixels.data[i*4]=value*1.035+54*frost+20*oxide;
+    pixels.data[i*4+1]=value*.97+68*frost-26*oxide;
+    pixels.data[i*4+2]=value*.92+80*frost-38*oxide;
     pixels.data[i*4+3]=255;
   }
   context.putImageData(pixels,0,0);
@@ -153,6 +168,44 @@ export function hangarTerrain(){
   terrain.add(rubble);return terrain;
 }
 
+export function createHangarCliff(){
+  const xs=Array.from({length:65},(_,i)=>{
+    const d=(i-32)/32;
+    return Math.sign(d)*(Math.abs(d)<.25?70*Math.abs(d):17.5+73*(Math.abs(d)-.25));
+  });
+  const ys=Array.from({length:25},(_,i)=>-8+i*1.8);
+  const vertices=[],colors=[],uvs=[],indices=[];
+  const dry=new THREE.Color(0x827263),slate=new THREE.Color(0x4f505c),color=new THREE.Color();
+  for(const y of ys)for(const x of xs){
+    const fold=noise(x*.105+y*.019,y*.105),strata=Math.sin(y*1.72+x*.13+fold*2);
+    const shelf=noise(x*.083,y*.088)*5.1+noise(x*.23,y*.22)*2.2+strata*.73;
+    const face=-17+shelf+smoothstep(Math.abs(x),16,32)*5;
+    const crest=smoothstep(y,12,35)*(noise(x*.055,6)*10-6-Math.abs(x)*.11);
+    vertices.push(x,y+crest,face);
+    uvs.push(x/11,y/11);
+    color.copy(dry).lerp(slate,clamp(.2+fold*.48+strata*.09,0,1));
+    color.multiplyScalar(.87+.27*noise(x*.19,y*.17)+strata*.044);
+    colors.push(color.r,color.g,color.b);
+  }
+  for(let row=0;row<ys.length-1;row++)for(let col=0;col<xs.length-1;col++){
+    const x=(xs[col]+xs[col+1])*.5;
+    if(Math.abs(x)<17.5&&ys[row]<6.4)continue;
+    const a=row*xs.length+col,b=a+xs.length;
+    indices.push(a,a+1,b,b,a+1,b+1);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const rock=screeTexture();rock.repeat.set(1,1);
+  const cliff=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
+    vertexColors:true,map:rock,bumpMap:rock,bumpScale:.78,roughness:1,side:THREE.DoubleSide
+  }));
+  cliff.name='Hangar 03 cliff face';
+  return cliff;
+}
+
 export function createLandingTerrain(parent){
   const size=2900,steps=208,stride=steps+1,closeSpacing=2.8,closeHalf=78;
   const axis=Float32Array.from({length:stride},(_,i)=>{
@@ -176,15 +229,16 @@ export function createLandingTerrain(parent){
     for(let i=0;i<points.count;i++){
       const x=points.getX(i),y=points.getY(i),z=points.getZ(i);
       const scale=.83+.33*noise(x*3.8+z*2.3+variant*9,y*4.3-z*2);
-      points.setXYZ(i,scale*x+.17*y*variant,scale*y,scale*z);
+      points.setXYZ(i,scale*x*(1+variant*.14)+.17*y*variant,scale*y,scale*z);
     }
     geometry.computeVertexNormals();
     const instances=new THREE.InstancedMesh(geometry,rockMaterial,112);parent.add(instances);
     instances.name='Asteroid boulder field';
-    return instances;
+    return {instances,grid:heightGrid(points.array,null)};
   });
   const pose=new THREE.Object3D(),color=new THREE.Color(),dust=new THREE.Color(),bedrock=new THREE.Color();
   const north=new THREE.Vector3(),nearRocks=[];
+  const rampRocks=[[-17,29],[7,35],[17,41]];
   const pal=[0x9a8978,0x93857e,0xa08b72];
   let seedX=0,seedZ=0;
 
@@ -275,36 +329,51 @@ export function createLandingTerrain(parent){
       const distance=i<3?40+random()*20:101+random()*99;
       return {x:Math.cos(angle)*distance,z:Math.sin(angle)*distance};
     });
-    for(const [variant,rubble] of rocks.entries()){
+    for(const [variant,{instances:rubble,grid}] of rocks.entries()){
       let count=0;
       for(let i=0;i<112;i++){
         const angle=turn+random()*Math.PI*2;
         const spread=random();
         const cluster=clusters[(i+variant*2)%clusters.length];
         const distance=i<60?spread**.8*36:42+spread**1.8*1200;
-        const x=Math.cos(angle)*distance+(i<60?cluster.x:0),z=Math.sin(angle)*distance+(i<60?cluster.z:0);
-        const scale=i<8?2.6+random()*4.7:.21+random()**2.5*(i<60?2.9:6.5);
+        const [x,z]=i===0?rampRocks[variant]:[
+          Math.cos(angle)*distance+(i<60?cluster.x:0),Math.sin(angle)*distance+(i<60?cluster.z:0)];
+        const scale=i===0?1.13:i<8?2.6+random()*4.7:.21+random()**2.5*(i<60?2.9:6.5);
         if(Math.hypot(x,z)<25+scale)continue;
+        if(i>0&&rampRocks.some(([rx,rz])=>Math.hypot(x-rx,z-rz)<1.5+scale))continue;
         const ground=height(x,z);
         if(Math.abs(height(x+scale,z)-ground)>scale*1.05||Math.abs(height(x,z+scale)-ground)>scale*1.05)continue;
         pose.position.set(x,ground-scale*.18,z);
-        pose.scale.set(scale*(1+random()*.27),scale*(.58+variant*.16),scale);
-        pose.rotation.set(random()*.43,angle,random()*.65);
+        const heightScale=scale*((i===0?.42:.62)+variant*.14);
+        pose.scale.set(scale,heightScale,scale);
+        pose.rotation.set(0,angle,0);
         pose.updateMatrix();rubble.setMatrixAt(count,pose.matrix);
         rubble.setColorAt(count++,color.copy(dust).lerp(bedrock,.36+random()*.46).multiplyScalar(.7+random()*.42));
-        if(Math.hypot(x,z)<390&&scale>.62)nearRocks.push({x,z,radius:scale*.9});
+        if(Math.hypot(x,z)<390&&scale>.29)nearRocks.push(makeRock(grid,{
+          x,z,rot:angle,sxz:scale,sy:heightScale,y0:ground,yo:-scale*.18
+        }));
       }
       rubble.count=count;rubble.instanceMatrix.needsUpdate=rubble.instanceColor.needsUpdate=true;
       rubble.computeBoundingSphere();
     }
   }
-  function collide(body){
+  function walkHeight(x,z){
+    let floor=height(x,z);
     for(const rock of nearRocks){
-      const x=body.x-rock.x,z=body.z-rock.z,dist=Math.hypot(x,z),radius=rock.radius+.24;
-      if(dist>=radius)continue;
-      body.x=rock.x+(dist?x/dist:1)*radius;
-      body.z=rock.z+(dist?z/dist:0)*radius;
+      if((x-rock.cx)**2+(z-rock.cz)**2>rock.rb**2)continue;
+      floor=Math.max(floor,rockSurface(rock,x,z));
+    }
+    return floor;
+  }
+  function collide(body,offset){
+    for(let pass=0;pass<3;pass++){
+      let pushed=false;
+      for(const rock of nearRocks){
+        const point=rockPush(rock,body.x,body.z,body.y+offset);
+        if(point){[body.x,body.z]=point;pushed=true}
+      }
+      if(!pushed)break;
     }
   }
-  return {shape,height,collide};
+  return {shape,height,walkHeight,collide};
 }

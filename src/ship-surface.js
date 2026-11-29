@@ -5,7 +5,6 @@ import {dwarfRadius} from './ship-approach.js';
 
 export const landingCeiling=32000,landingSpeed=8000;
 export const oxygenCapacity=180;
-const up=new THREE.Vector3(0,1,0);
 const departureAltitude=1150,walkLimit=380;
 
 export function createShipSurface(scene,flight){
@@ -15,6 +14,7 @@ export function createShipSurface(scene,flight){
   const normal=new THREE.Vector3(),ground=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
   const spaceFacing=new THREE.Quaternion(),surfaceFacing=new THREE.Quaternion(),basis=new THREE.Matrix4();
   const orientation=new THREE.Quaternion();
+  const inertialFacing=new THREE.Euler();
   let altitude=0,initialAltitude=0,progress=0,duration=1,motion='';
   const clearance=SHIP_DOCK.y;
 
@@ -22,7 +22,7 @@ export function createShipSurface(scene,flight){
     normal.copy(flight.position).sub(planet).normalize();
     ground.copy(planet).addScaledVector(normal,dwarfRadius);
     initialAltitude=flight.position.distanceTo(planet)-dwarfRadius;
-    spaceFacing.setFromAxisAngle(up,flight.yaw);
+    spaceFacing.setFromEuler(inertialFacing.set(flight.pitch,-flight.yaw,0,'YXZ')).invert();
     forward.set(Math.sin(flight.yaw),0,-Math.cos(flight.yaw)).projectOnPlane(normal);
     if(forward.lengthSq()<.00001)forward.set(0,1,0).projectOnPlane(normal);
     forward.normalize();right.crossVectors(forward,normal).normalize();
@@ -62,7 +62,7 @@ export function createShipSurface(scene,flight){
   function groundAt(x,z){
     if(Math.abs(x)<hangarRamp.width/2+.13&&z>=-hangarRamp.top-.12&&z<=-hangarRamp.bottom+.25)
       return hangarRamp.height(-z)-clearance;
-    return terrain.height(x,z)-clearance;
+    return terrain.walkHeight(x,z)-clearance;
   }
   function collide(body,origin){
     const radius=Math.hypot(body.x,body.z);
@@ -75,7 +75,7 @@ export function createShipSurface(scene,flight){
       if(body.z>7.85&&Math.abs(body.x)<1.83)body.z=-hangarRamp.top+.005;
       else body.x=body.x<0?-5.3:5.3;
     }
-    terrain.collide(body);
+    terrain.collide(body,clearance);
     const {x,z}=origin,base=terrain.height(x,z),feet=body.y+clearance;
     function tooSteep(nx,nz){
       const floor=terrain.height(nx,nz);
