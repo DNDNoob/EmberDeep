@@ -122,7 +122,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   let closingHangar=0;
   const intro=shipIntro&&createShipIntro({...shipIntro,sfx,appearance,
     ready:()=>lobbyReady,tower:()=>hangar?.tower,door:progress=>hangarFront?.setAccess(progress),
-    hangarClearance:lobbyClearance,
+    hangarClearance:lobbyClearance,createAvatar,
     arrive(x,z,yaw,pitch){
       closingHangar=1;
       channel=null;Object.assign(walker.b,{x,z,y:0,vx:0,vz:0,vy:0,bob:0});

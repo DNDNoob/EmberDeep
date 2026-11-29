@@ -124,14 +124,14 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     }
     shownLook=look;shownName=name;shownColor=color;shownJacket=jacketColor;shownWearing=wearing;
   }
-  function aim(ray,side,playerDepth){
+  function aim(ray,side,playerDepth,eye=ray.ray.origin){
     if(playerDepth<3.7||Math.abs(side)>2.02)return null;
     const targets=[controls,basinTarget];
     if(ship)targets.push(mirrorTarget);
     if(jacket.bulge.visible)targets.push(jacket.bulge);
     for(const target of targets)target.updateWorldMatrix(true,false);
     const hit=ray.intersectObjects(targets,false)[0];
-    if(!hit||hit.distance>2.5)return null;
+    if(!hit||hit.point.distanceTo(eye)>2.5)return null;
     if(hit.object===jacket.bulge)return {action:'key',label:approved?'Take the key from your pocket':'Inspect the pocket bulge'};
     if(hit.object===mirrorTarget)return {action:'mirror',label:'Look in mirror'};
     if(hit.object===basinTarget)return {wash:true,label:ship?'Use sink':'Wash face to restore defaults'};

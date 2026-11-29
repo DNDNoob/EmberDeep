@@ -60,14 +60,14 @@ export function cameraViewRig(){
   };
 }
 
-export function sceneCameraClearance(root){
+export function sceneCameraClearance(root,{includeInstances=false}={}){
   const ray=new THREE.Raycaster(),hits=[];
   return (origin,direction,distance)=>{
     root.updateMatrixWorld();
     ray.set(origin,direction);
     ray.far=distance+0.16;
     root.traverseVisible(object=>{
-      if(!object.isMesh||object.isInstancedMesh||object.userData.cam)return;
+      if(!object.isMesh||object.isInstancedMesh&&!includeInstances||object.userData.cam)return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
       if(!materials.some(mat=>mat.visible&&mat.depthWrite&&(!mat.transparent||mat.opacity>=0.9)))return;
       object.raycast(ray,hits);
