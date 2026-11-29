@@ -288,10 +288,19 @@ export function createArchiveHall(kind,entries,asset){
     box(bay,iron,0,2.65,back-0.06,2.28,0.15,0.28);
     for(const x of [-1.09,1.09])box(bay,iron,x,1.35,back,0.095,2.74,0.21);
     box(bay,entry.data?inlay:iron,0,2.55,back+0.15,1.85,0.025,0.09);
+    let exhibit,unavailable=false;
+    if(kind==='doors'||kind!=='glitches'&&entry.data){
+      try{exhibit=asset(entry)}catch(error){
+        unavailable=true;
+        console.warn('Could not build archive exhibit '+kind+'/'+entry.id,error);
+      }
+    }
     if(kind==='doors'){
       box(bay,brass,0,0.075,0.11,1.78,0.15,0.87);
-      const model=asset(entry);model.position.y=0.15;model.scale.setScalar(1.94);bay.add(model);
-      if(model.userData.faceViewer)lenses.push(model.userData.faceViewer);
+      if(exhibit){
+        exhibit.position.y=0.15;exhibit.scale.setScalar(1.94);bay.add(exhibit);
+        if(exhibit.userData.faceViewer)lenses.push(exhibit.userData.faceViewer);
+      }
       if(!entry.data)worldSign(bay,'?',0,2.55,0.27,0.60,0.51,{font:'700 151px Georgia'});
     }else{
       box(bay,iron,0,0.47,0,1.88,0.94,1.0);
@@ -300,8 +309,7 @@ export function createArchiveHall(kind,entries,asset){
         const screen=glitchScreen(bay,entry.id,entry.name,!!entry.data);
         if(screen.draw)screens.push(screen);
         playback=screen.play;
-      }else if(entry.data){
-        const exhibit=asset(entry);
+      }else if(exhibit){
         if(kind==='floors'){
           // Mount the tray in the model's own plane. The rear wall sits
           // behind the full swept footprint of the tilted diorama.
@@ -318,17 +326,18 @@ export function createArchiveHall(kind,entries,asset){
           box(bay,glass,0,1.67,0.38,1.47,1.43,0.02);
           box(bay,iron,0,2.41,0.06,1.53,0.09,0.68);
         }
-      }else{
+      }else if(!unavailable){
         worldSign(bay,'?',0,1.61,0.01,1.33,0.9,{font:'700 133px Georgia',background:'#252434',color:'#b8a5be'});
       }
     }
+    if(unavailable)worldSign(bay,'Exhibit unavailable',0,1.61,0.28,1.62,0.34,{font:'600 49px Georgia'}).name='Unavailable archive exhibit';
     if(entry.data){
       const plaqueY=kind==='doors'?0.23:kind==='floors'?0.66:0.75;
       const plaqueZ=kind==='floors'?0.63:0.556;
       box(bay,brass,0,plaqueY,plaqueZ,1.5,0.23,0.065);
       worldSign(bay,entry.name,0,plaqueY,plaqueZ+0.034,1.47,0.20,{font:'600 107px Georgia'});
     }
-    if(kind!=='glitches'||playback){
+    if(!unavailable&&(kind!=='glitches'||playback)){
       const hit=box(bay,proxy,0,1.42,0.37,2.04,2.75,0.34);
       hit.userData.entry=playback?{...entry,playClip:playback}:entry;
       targets.push(hit);
