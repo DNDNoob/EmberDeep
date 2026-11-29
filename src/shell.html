@@ -223,14 +223,22 @@
   body.hub-panel #menuHub,body.hub-room #toast{visibility:hidden}
   #shipIntroHud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ecf2ed}
   #shipGoal{position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,48px);padding:10px 15px 10px 13px;border-left:2px solid #8dd5cc;background:linear-gradient(90deg,#101d24ed,#101d2480);font:500 clamp(13px,1.8vw,17px) 'Segoe UI',sans-serif;text-shadow:0 1px 4px #000}
-  #shipOxygen{position:absolute;top:clamp(62px,9vh,88px);left:clamp(14px,4vw,48px);padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
+  #shipVitals{position:absolute;top:clamp(62px,9vh,88px);left:clamp(14px,4vw,48px)}
+  #shipOxygen,#shipHearts{width:max-content;padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
   #shipOxygen.reserve{border-color:#ffb673;color:#ffdbac}
+  #shipHearts{margin-top:4px;color:#ffa2a4;letter-spacing:.17em}
+  #shipEVALost:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:#090c15c9;text-align:center;pointer-events:auto}
+  #shipEVALost section{width:min(370px,88vw);padding:24px;box-sizing:border-box;border:1px solid #946c70;background:#151b25;color:#fff0e7}
+  #shipEVALost h2{margin:0 0 12px;font:600 clamp(22px,5vw,30px) 'Segoe UI',sans-serif}
+  #shipEVARetry{padding:10px 15px;border:1px solid #bd9190;background:#372730;color:#fff0e7;cursor:pointer}
+  #shipIntroHud:has(#shipEVALost:not([hidden])) :is(#shipGoal,#shipVitals,#shipCaption,#shipSettings){visibility:hidden}
   #shipCamera{position:absolute;top:clamp(14px,4vh,34px);right:clamp(14px,4vw,48px);text-align:right}
   #shipCameraToggle,body.touch #shipCameraToggle{pointer-events:auto;padding:8px 11px;border:1px solid #5d858e;border-radius:3px;background:#101f28ed;color:#e9f6f3;font:600 14px 'Segoe UI',sans-serif;cursor:pointer}
   #shipCameraToggle:hover,#shipCameraToggle:focus-visible{border-color:#d0f0ec;background:#1e3540}
   #shipSettings,body.touch #shipSettings{position:absolute;left:clamp(14px,4vw,48px);bottom:clamp(14px,4vh,34px);pointer-events:auto;padding:8px 11px;border:1px solid #5d858e;border-radius:3px;background:#101f28ed;color:#e9f6f3;font:600 14px 'Segoe UI',sans-serif;box-shadow:none}
   #shipCameraReadout:not([hidden]){margin-top:6px;padding:7px 10px;background:#0b171ee8;color:#c3e6ea;font:600 12px monospace}
-  body:has(#shipIntroHud:not([hidden]) #shipCamera:not([hidden]) [aria-pressed="true"]) :is(#hubCross,#tFlash){visibility:hidden}
+  body:has(#shipIntroHud.ship-exterior:not([hidden])) :is(#hubCross,#tFlash),
+  body:has(#shipEVALost:not([hidden])) :is(#hubCross,#touch){visibility:hidden}
   @media(max-width:600px){#shipCamera{top:auto;bottom:112px}#shipCameraReadout:not([hidden]){max-width:68vw}}
   #shipInteraction,#shipCaption{position:absolute;left:50%;transform:translateX(-50%);max-width:84vw;width:max-content;text-align:center;text-shadow:0 1px 4px #000}
   #shipInteraction:not(:empty){top:56%;padding:6px 11px;background:#081219d9;border:1px solid #5d7f84;font:600 14px 'Segoe UI',sans-serif;color:#fff0cf}
@@ -363,9 +371,12 @@
 
 <div id="menuHub" aria-label="Door Simulator entrance hall"><div id="hubCross" aria-hidden="true"></div></div>
 <div id="shipIntroHud" hidden>
-  <div id="shipGoal"></div><div id="shipOxygen" hidden></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
-  <div id="shipCamera" hidden><button id="shipCameraToggle" type="button" aria-pressed="false">Chase view</button><div id="shipCameraReadout" hidden></div></div>
+  <div id="shipGoal"></div><div id="shipVitals"><div id="shipOxygen" hidden></div><div id="shipHearts" role="img" hidden></div></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
+  <div id="shipCamera" hidden><button id="shipCameraToggle" type="button">Chase view</button><div id="shipCameraReadout" hidden></div></div>
   <button id="shipSettings" type="button">Settings</button>
+  <div id="shipEVALost" role="alertdialog" aria-modal="true" aria-labelledby="shipEVATitle" hidden>
+    <section><h2 id="shipEVATitle">You suffocated</h2><button id="shipEVARetry" type="button">Retry from ship</button></section>
+  </div>
 </div>
 <form id="shipNameForm" hidden aria-label="Edit jacket nametag">
   <label for="shipName">Jacket nametag</label>

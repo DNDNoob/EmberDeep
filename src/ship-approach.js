@@ -27,7 +27,7 @@ export function sampleApproach(elapsed,shipOffset,station,planet,beacon){
   beacon.set(x+217500,36000,z+initialRange-490000);
 }
 
-export function buildShipApproach(scene,box,metal){
+export function buildShipApproach(scene,box,metal,orbits){
   const space=new THREE.Group();
   const sky=new THREE.Group();
   scene.add(space,sky);
@@ -47,7 +47,7 @@ export function buildShipApproach(scene,box,metal){
   const dwarf=createDwarfPlanet(dwarfRadius);
   dwarf.name='Dwarf planet';space.add(dwarf);
   const system=new THREE.Group();space.add(system);
-  const updateSystem=createKeplerFlight(system);
+  const updateSystem=createKeplerFlight(system,orbits);
   const rockLight=new THREE.DirectionalLight(0xffdabe,2.2);
   rockLight.position.set(-40,28,20);rockLight.layers.enable(1);space.add(rockLight,rockLight.target);
   const fill=new THREE.HemisphereLight(0xaec9ef,0x5f433e,0.5);space.add(fill);
@@ -208,7 +208,7 @@ export function buildShipApproach(scene,box,metal){
   const origin=new THREE.Vector3(),inertialFacing=new THREE.Euler();
   function update(elapsed,time,shipOffset=0,flight){
     sampleApproach(elapsed,shipOffset,station.position,dwarf.position,survey.position);
-    updateSystem(station.position,flight,time);
+    updateSystem(dwarf.position,flight,time);
     const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
     dwarf.layers.set(altitude>4200?2:1);
     dwarf.visible=!flight?.surfaceLocal;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {approachTimeAtRange,dwarfRadius,sampleApproach} from './ship-approach.js';
-import {flightAU,KEPLER_FLIGHT_BODIES} from './kepler-flight.js';
+import {createKeplerEphemeris,flightAU,KEPLER_FLIGHT_BODIES} from './kepler-flight.js';
 
 const {clamp,damp}=THREE.MathUtils;
 const localSpeed=115000,cruiseSpeed=1050000,chartRadius=flightAU*2.05,rendezvousRange=8500;
@@ -10,14 +10,15 @@ export function createShipCruise(){
   const position=new THREE.Vector3(),velocity=new THREE.Vector3();
   const station=new THREE.Vector3(),planet=new THREE.Vector3(),relay=new THREE.Vector3();
   const forward=new THREE.Vector3(),radial=new THREE.Vector3(),tangent=new THREE.Vector3(),closestPoint=new THREE.Vector3();
-  const bodies=KEPLER_FLIGHT_BODIES.map(body=>({name:body.name.toUpperCase(),offset:body.offset,center:new THREE.Vector3(),
+  const orbits=createKeplerEphemeris();
+  const bodies=KEPLER_FLIGHT_BODIES.map((body,index)=>({name:body.name.toUpperCase(),offset:orbits.offsets[index],center:new THREE.Vector3(),
     radius:body.radius*(body.kind==='star'?1.24:1.015)}));
   const solids=[{center:planet,radius:dwarfRadius+460},{center:relay,radius:1800},...bodies.filter(body=>body.radius)];
   const targets=[{name:'EMBERDEEP',center:station},{name:'SURVEY RELAY',center:relay},...bodies,
     {name:'ASTEROID SURFACE',center:planet,radius:dwarfRadius}];
   let selected=0;
   const cruise={position,yaw:0,pitch:0,orientation:null,surfaceLocal:false,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
-    planet,stop(){velocity.set(0,0,0)},
+    planet,orbits,stop(){velocity.set(0,0,0)},
     get altitude(){return position.distanceTo(planet)-dwarfRadius},
     get speed(){return velocity.length()},
     get target(){
@@ -28,8 +29,9 @@ export function createShipCruise(){
 
   function sampleChart(elapsed,lateral){
     sampleApproach(elapsed,lateral,station,planet,relay);
-    for(const body of bodies)body.center.copy(station).add(body.offset);
+    updateBodies();
   }
+  function updateBodies(){for(const body of bodies)body.center.copy(planet).add(body.offset)}
   function chooseTarget(step){selected=(selected+step+targets.length)%targets.length}
 
   function engage(elapsed,lateral){
@@ -69,6 +71,7 @@ export function createShipCruise(){
     }
   }
   function tick(dt,input){
+    updateBodies();
     if(cruise.returning){
       moveTowardCourse(dt);
       cruise.yaw=damp(wrapAngle(cruise.yaw),0,2.2,dt);

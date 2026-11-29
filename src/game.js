@@ -64,9 +64,9 @@ const SAFE=+lsGet('safe',0)||0, WANT_GTX=!!lsGet('gtx',false);
 const QSET=lsGet('quality','auto');
 const IS_TOUCH=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
 let Q=SAFE?0:QSET==='low'?0:QSET==='medium'?1:QSET==='high'?2:(IS_TOUCH?1:2);
-function gameViewport(scale){
+function gameViewport(scale,pixelBudget=2560*1440){
   const width=Math.max(1,innerWidth),height=Math.max(1,innerHeight);
-  const pixelRatio=Math.min(Math.min(window.devicePixelRatio||1,2)*scale,Math.sqrt(2560*1440/(width*height)));
+  const pixelRatio=Math.min(Math.min(window.devicePixelRatio||1,2)*scale,Math.sqrt(pixelBudget/(width*height)));
   return {width,height,pixelRatio};
 }
 let renderer=null;
@@ -10675,8 +10675,14 @@ if(POST){
   fxaaPass=new ShaderPass(FXAAShader);composer.addPass(fxaaPass);
 }
 const rendererSize=new THREE.Vector2();
+let shipContextLost=false;
+canvas.addEventListener('webglcontextlost',()=>{shipContextLost=true});
+canvas.addEventListener('webglcontextrestored',()=>{shipContextLost=false});
 function resize(){
-  const {width:w,height:h,pixelRatio:pr}=gameViewport(rs);
+  const aboard=state==='title'&&hub.intro?.active;
+  // Flight draws the sky and cockpit separately. Bound the cost of both passes on high-DPI screens.
+  const pixelBudget=aboard?(IS_TOUCH?960*960:1920*1080):undefined;
+  const {width:w,height:h,pixelRatio:pr}=gameViewport(rs,pixelBudget);
   const key=w+'x'+h+'@'+pr.toFixed(3);if(key===viewKey)return;viewKey=key;
   renderer.getSize(rendererSize);
   if(rendererSize.x!==w||rendererSize.y!==h||renderer.getPixelRatio()!==pr)renderer.setDrawingBufferSize(w,h,pr);
@@ -11287,6 +11293,7 @@ function frame(now){
 let frameEma=1/60;
 const workBudget=()=>frameEma<0.018?4:frameEma<0.026?2:1;
 function frameBody(now){
+  if(shipContextLost&&state==='title'&&hub.intro?.active){last=now;return}
   advanceLoading(now);
   const raw=step(now);
   if(raw>0&&raw<0.5)frameEma+=(raw-frameEma)*0.1;
@@ -11306,7 +11313,7 @@ function frameBody(now){
           warm(exposure,time);
         }else if(PIPE.draw&&hub.warmStill()&&!activeStation)pipeDraw();   // the one heavy warm-up frame waits for a moment you stand still
         hub.render(exposure,time,mazeExposure());
-        if(warm&&!window.__norender)selfCheck();
+        if(warm&&!window.__norender&&!hub.intro?.active)selfCheck();
       }
       else if((state==='room'||ROOMS.watching)&&ROOMS.active){resize();renderer.toneMappingExposure=1;ROOMS.render()}
       else if(FX.frozen&&BRK&&BRK.active&&state!=='room'){resize();renderer.toneMappingExposure=1;BRK.render(raw)}
@@ -11347,6 +11354,7 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
+    releaseInput(){freeInput();usingLock=false;if(document.pointerLockElement===canvas)document.exitPointerLock()},
     cameraControl:()=>({keyboard:'J',controller:'R3',touch:''})[roomInputDevice()],
     characterCamera:()=>cameraView,cycleCharacterCamera:()=>setCameraView(nextCameraView(cameraView)),
     flightControls:freeFlight=>{
