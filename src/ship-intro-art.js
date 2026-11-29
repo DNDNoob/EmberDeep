@@ -140,6 +140,50 @@ export function buildIntroArt(scene){
   for(const z of [0.8,3.1,5.45,7.68]){
     line(0,2.78,z,2.1,0.052,0.12,ice);lamp(0xc9e3ef,12,0,2.57,z,4.5);
   }
+  const suitBay=new THREE.Group();suitBay.position.set(-1.94,0,3.02);suitBay.rotation.y=Math.PI/2;skin.add(suitBay);
+  box(suitBay,edge,0,1.31,-.13,1.28,2.44,.26);
+  box(suitBay,black,0,1.27,.014,1.09,2.16,.056);
+  box(suitBay,trim,0,.23,.13,1.19,.16,.39);
+  const suit=new THREE.Group();suitBay.add(suit);
+  const fabric=metal(0xb5bec2,.84),joint=metal(0x454f53,.89),visor=metal(0x213944,.2);
+  function suitPart(material,x,y,z,a,b,c){
+    const part=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),material);
+    part.position.set(x,y,z);part.scale.set(a,b,c);suit.add(part);
+  }
+  suitPart(fabric,0,1.37,.14,.29,.35,.16);
+  suitPart(fabric,0,1.87,.17,.232,.245,.218);
+  suitPart(visor,0,1.89,.322,.193,.132,.092);
+  box(suit,edge,0,1.43,.313,.23,.19,.064);
+  box(suit,teal,0,1.47,.349,.105,.024,.014);
+  for(const side of [-1,1]){
+    suitPart(fabric,side*.32,1.36,.15,.102,.24,.104);
+    suitPart(joint,side*.37,1.09,.2,.095,.126,.099);
+    suitPart(fabric,side*.138,.81,.12,.126,.265,.119);
+    box(suit,joint,side*.14,.47,.173,.218,.197,.311);
+    box(suit,amber,side*.30,1.46,.245,.095,.034,.016);
+    box(suit,joint,side*.115,1.11,.269,.145,.126,.066);
+    for(let i=0;i<3;i++)box(suit,joint,side*.32,1.25+i*.028,.237,.092,.012,.054);
+  }
+  const suitSign=sign(['EVA SUIT','STOWED'], -1.72,2.43,3.02,1.1,.32,Math.PI/2);
+  const suitTarget=proxy('suit',-1.55,1.36,3.02,.18,2,1.16);
+
+  const tankBay=new THREE.Group();tankBay.position.set(1.93,0,3.18);tankBay.rotation.y=-Math.PI/2;skin.add(tankBay);
+  box(tankBay,edge,0,1.15,-.12,1.36,1.96,.22);
+  box(tankBay,black,0,1.12,.015,1.22,1.61,.055);
+  box(tankBay,trim,0,.46,.15,1.29,.13,.36);
+  const tankMat=metal(0x8eb9c2,.49);
+  for(const x of [-.37,0,.37]){
+    const tank=new THREE.Mesh(new THREE.CapsuleGeometry(.124,.68,7,14),tankMat);
+    tank.position.set(x,1.02,.175);tankBay.add(tank);
+    const collar=new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,.081,14),edge);
+    collar.position.set(x,1.17,.176);tankBay.add(collar);
+    const stem=new THREE.Mesh(new THREE.CylinderGeometry(.039,.056,.085,10),trim);
+    stem.position.set(x,1.49,.185);tankBay.add(stem);
+    box(tankBay,amber,x,1.54,.19,.08,.074,.08);
+    box(tankBay,teal,x,1.08,.306,.061,.023,.016);
+  }
+  sign(['OXYGEN TANKS','160 BAR / READY'],1.69,2.23,3.18,1.23,.36,-Math.PI/2);
+  const oxygenTarget=proxy('oxygen',1.58,1.19,3.18,.16,1.58,1.25);
   lamp(0xffd9a9,13,-4.95,2.52,-1.22,4.3);
   const airlock=new THREE.Group();skin.add(airlock);
   for(const side of [-1,1]){
@@ -303,10 +347,13 @@ export function buildIntroArt(scene){
   const chartButtons=[['previousTarget',-.894],['nextTarget',.894]].map(([id,x])=>
     proxy(id,x,.044,.012,.245,.11,.02));
   pilotMount.add(pilotTarget,...chartButtons);
+  const surfacePlate=sign(['SURFACE LANDING','STANDBY'],1.20,1.29,-12.94,.69,.45);
+  const surfaceTarget=proxy('surfaceFlight',1.20,1.29,-12.92,.71,.47,.025);
+  let surfaceFrame='';
   let pilotFrame='';
-  function drawPilot({manual,docked,status,navigation,rejoining,speed,offset,tolerance,thrust,controls}){
+  function drawPilot({manual,docked,parkedLabel,status,navigation,rejoining,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
     const position=Math.round(offset*50),power=Math.round(thrust*20);
-    const frame=[manual,docked,status,navigation?.name,navigation?.range,rejoining,speed,position,power,controls].join('|');
+    const frame=[manual,docked,parkedLabel,status,navigation?.name,navigation?.range,rejoining,speed,position,power,controls,surfaceCoordinates].join('|');
     if(frame===pilotFrame)return;
     pilotFrame=frame;
     pilotTarget.visible=!docked;
@@ -316,7 +363,7 @@ export function buildIntroArt(scene){
     rect(0,0,660,240,'#0c1b21');
     rect(0,0,660,49,'#233a45');
     text(navigation?'FLIGHT CONTROL':manual&&!rejoining?'MANUAL DOCKING':'APPROACH CONTROL',20,33,27,pale,700);
-    text(docked?'DOCKED':rejoining?'ASSIST':manual?'MANUAL':'AUTO',530,32,23,manual?amber:mint,700);
+    text(docked?parkedLabel:rejoining?'ASSIST':manual?'MANUAL':'AUTO',508,32,21,manual?amber:mint,700);
     text(status,20,83,23,pale,700);
     if(navigation){
       text(speed+' KM/S',509,83,20,cool,700);
@@ -335,13 +382,16 @@ export function buildIntroArt(scene){
       text('THRUST',20,151,19,cool,700);
       rect(115,140,100,11,'#213843');rect(115,140,power*5,11,mint);
       text(controls[0],20,180,20,pale);
+    }else if(surfaceCoordinates){
+      text(surfaceCoordinates,20,136,23,cool);
     }else if(rejoining){
       text('Aligning with the approach lane.',20,139,23,cool);
     }else if(!docked){
       text('Autopilot is flying the ship.',20,139,24,cool);
     }
     rect(0,197,660,43,docked?'#213b38':manual?'#3b3630':'#24434b');
-    text(docked?'AIRLOCK RELEASED':manual?'RESUME AUTOPILOT':'TAKE MANUAL CONTROL',20,226,23,manual?amber:mint,700);
+    text(docked?(parkedLabel==='DOCKED'?'AIRLOCK RELEASED':'SURFACE OPERATIONS'):manual?'RESUME AUTOPILOT':'TAKE MANUAL CONTROL',
+      20,226,23,manual?amber:mint,700);
     pilot.changed();
   }
   for(let i=0;i<12;i++){
@@ -411,6 +461,10 @@ export function buildIntroArt(scene){
       rect(371,406,540,70,'#1e3937');
       text('COOLING STABLE',388,437,23,mint,700);
       text('SEALS INTACT  /  BAY LOCKED',388,461,19,pale);
+    }else if(mode==='liftoff'){
+      text('SURFACE DEPARTURE',371,165,29,pale,700);
+      text('AIRLOCK SEALED',371,222,26,cool,700);
+      wrap('Liftoff initiated. Remain in the pilot seat until the ship clears the surface.',371,287,27,530,pale,44);
     }else if(mode==='launch'){
       text('DEPARTURE CHECK',371,165,29,pale,700);
       text(docked?'LAUNCH ABORTED':'DOCKING IN PROGRESS',371,229,31,gold,700);
@@ -471,7 +525,16 @@ export function buildIntroArt(scene){
     skin.add(batch);
   }
   return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,drawPilot,
-    tablet, targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons],
+    tablet, cabin:skin,targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons,
+      suitTarget,oxygenTarget,surfaceTarget],
+    setSuit(worn){suit.visible=!worn;suitSign.setLabel(['EVA SUIT',worn?'IN USE':'STOWED'])},
+    setSurface(mode,detail){
+      const frame=mode+detail;
+      if(surfaceFrame===frame)return;
+      surfaceFrame=frame;
+      surfaceTarget.visible=mode!=='';
+      surfacePlate.setLabel([mode==='launch'?'LIFTOFF':'SURFACE LANDING',detail]);
+    },
     setSeat(belted,docked){beltCard.setLabel(['PILOT SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
     setHatch(label,amount){
       if(label!==lastHatchLabel){lastHatchLabel=label;hatchStatus.setLabel(['AFT AIRLOCK',label])}

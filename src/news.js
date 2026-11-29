@@ -7,6 +7,12 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-28',title:'Rough ground',
+    body:'Step off the stern ramp to find layered cliffs, overlapping impact craters, and fields of scattered boulders. The terrain changes with your landing site.'},
+  {date:'2026-11-28',title:'Touch down beyond the hangar',
+    body:'Fly low over the asteroid and select Surface Landing to touch down where you choose. Suit up and grab an oxygen tank near the aft airlock before stepping onto the surface.'},
+  {date:'2026-11-28',title:'Obera Post-Arcology',
+    body:'The asteroid on the lobby Orrery has a new nameplate and takes up a little less space. Look closer to see the craters and hangar.'},
   {date:'2026-11-28',title:'Chart a course through Kepler-47',
     body:'Use the flight console to chart a flyby of the twin stars, planets, moons, or Kuiper Belt from the lobby Orrery. The Orrery’s Mind Vault miniature now shows the same cratered surface and hangar you see on approach.'},
   {date:'2026-11-28',title:'Leave the flight path',

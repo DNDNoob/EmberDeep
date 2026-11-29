@@ -9,6 +9,7 @@ const X=-18.62,Z=4,REACH=1.58;
 const DAY=1.15,SIM=0.5/24;
 const SPEEDS=[1,4,12];
 const TELESCOPE_MAG=0.9;
+const stationName='Obera Post-Arcology';
 export {TELESCOPE_MAG};
 
 function flat([r,theta],tilt=0){
@@ -178,9 +179,9 @@ export function createKeplerOrrery(){
 
   const moons=OBERA_MOONS.map(moon=>({...moon,mesh:sphere(c,moon.size*PLANET_STYLES.c.displayRadius,moon.color,true)}));
 
-  const station=new THREE.Group();station.scale.setScalar(0.16);model.add(station);
+  const station=new THREE.Group();station.scale.setScalar(0.134);model.add(station);
   const miniature=createDwarfPlanet(1,72,48);
-  miniature.name='Orrery Mind Vault';
+  miniature.name=stationName;
   miniature.material.color.setHex(0xb8bac6);
   station.add(miniature);
   // A raised hangar marker makes the station readable at tabletop scale.
@@ -229,19 +230,19 @@ export function createKeplerOrrery(){
   const beltHit=new THREE.Mesh(new THREE.TorusGeometry((beltInner+beltOuter)/2,0.07,6,40),new THREE.MeshBasicMaterial({visible:false}));
   beltHit.rotation.x=Math.PI/2;beltHit.position.y=0.6;beltHit.userData.orreryId='belt';model.add(beltHit);
 
-  function tag(text){
+  function tag(text,width=256){
     const canvas=document.createElement('canvas');
-    canvas.width=256;canvas.height=64;
+    canvas.width=width;canvas.height=64;
     const ctx=canvas.getContext('2d');
     ctx.font='600 40px Georgia, serif';
     ctx.fillStyle='#ffe7c2';
     ctx.textAlign='center';
     ctx.textBaseline='middle';
-    ctx.fillText(text,128,34);
+    ctx.fillText(text,width/2,34);
     const map=new THREE.CanvasTexture(canvas);
     map.colorSpace=THREE.SRGBColorSpace;
     const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false}));
-    sprite.scale.set(0.34,0.085,1);
+    sprite.scale.set(0.34*width/256,0.085,1);
     model.add(sprite);
     return sprite;
   }
@@ -251,7 +252,7 @@ export function createKeplerOrrery(){
     [b,tag(PLANETS[0].name),0.07],
     [d,tag(PLANETS[1].name),0.1],
     [c,tag(PLANETS[2].name),0.08],
-    [station,tag('Mind Vault'),0.28],
+    [station,tag(stationName,512),0.25],
     [beltBody,tag('Kuiper belt'),0.06]
   ];
   for(const moon of moons)tags.push([moon.mesh,tag(moon.name),0.05]);
@@ -268,8 +269,8 @@ export function createKeplerOrrery(){
   for(const moon of moons)mark(moon.mesh,moon.id,0.018);
   picks.push(beltHit);
   const foci={A,B,b,d,c,station,belt:beltBody,m0:moons[0].mesh,m1:moons[1].mesh,m2:moons[2].mesh};
-  const reaches={A:0.32,B:0.24,b:0.18,d:0.42,c:0.2,station:0.62,belt:0.16,m0:0.1,m1:0.09,m2:0.11};
-  const names={A:'Mora',B:'Osi',station:'Mind Vault',belt:'Kuiper belt',m0:'Obera I',m1:'Obera II',m2:'Obera III'};
+  const reaches={A:0.32,B:0.24,b:0.18,d:0.42,c:0.2,station:0.56,belt:0.16,m0:0.1,m1:0.09,m2:0.11};
+  const names={A:'Mora',B:'Osi',station:stationName,belt:'Kuiper belt',m0:'Obera I',m1:'Obera II',m2:'Obera III'};
   for(const planet of PLANETS)names[planet.id]=planet.name;
   const focusV=new THREE.Vector3(),local=new THREE.Vector3();
 

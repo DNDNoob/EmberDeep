@@ -223,6 +223,8 @@
   body.hub-panel #menuHub,body.hub-room #toast{visibility:hidden}
   #shipIntroHud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ecf2ed}
   #shipGoal{position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,48px);padding:10px 15px 10px 13px;border-left:2px solid #8dd5cc;background:linear-gradient(90deg,#101d24ed,#101d2480);font:500 clamp(13px,1.8vw,17px) 'Segoe UI',sans-serif;text-shadow:0 1px 4px #000}
+  #shipOxygen{position:absolute;top:clamp(62px,9vh,88px);left:clamp(14px,4vw,48px);padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
+  #shipOxygen.reserve{border-color:#ffb673;color:#ffdbac}
   #shipInteraction,#shipCaption{position:absolute;left:50%;transform:translateX(-50%);max-width:84vw;width:max-content;text-align:center;text-shadow:0 1px 4px #000}
   #shipInteraction:not(:empty){top:56%;padding:6px 11px;background:#081219d9;border:1px solid #5d7f84;font:600 14px 'Segoe UI',sans-serif;color:#fff0cf}
   #shipCaption:not(:empty){bottom:10%;padding:9px 14px;background:#0b151dea;font:500 clamp(14px,2vw,18px) 'Segoe UI',sans-serif;border-bottom:1px solid #77999c}
@@ -352,7 +354,7 @@
 
 <div id="menuHub" aria-label="Door Simulator entrance hall"><div id="hubCross" aria-hidden="true"></div></div>
 <div id="shipIntroHud" hidden>
-  <div id="shipGoal"></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
+  <div id="shipGoal"></div><div id="shipOxygen" hidden></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
 </div>
 <form id="shipNameForm" hidden aria-label="Edit jacket nametag">
   <label for="shipName">Jacket nametag</label>
