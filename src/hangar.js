@@ -275,7 +275,7 @@ function nozzleGeometry(){
   const g=new THREE.LatheGeometry(pts,18);g.rotateZ(Math.PI/2);return g;
 }
 
-function buildShip(glowMap,surfaceRamp=false){
+function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   const ship=new THREE.Group(),bag=makeBag();
   ship.name='Passenger ship exterior';
   const hullSkin=Object.assign(hullTexture(),{flipY:false});
@@ -358,7 +358,7 @@ function buildShip(glowMap,surfaceRamp=false){
   bag.cyl('steel',1.74,2.63,0.41,0.055,0.08,1.43,0,0,0.37,8);
 
   const V=(x,y,z)=>new THREE.Vector3(x,y,z);
-  for(const [x,z] of [[11.4,0],[-4.1,-4.15],[-4.1,4.15]]){
+  if(!flight)for(const [x,z] of [[11.4,0],[-4.1,-4.15],[-4.1,4.15]]){
     bag.rod('steel',V(x,-1.43,z*0.66),V(x-.37,-5.18,z),0.16);
     bag.rod('dark',V(x+.91,-1.79,z*.73),V(x-.32,-4.07,z*.94),0.105);
     bag.cyl('dark',x-.32,-5.39,z,0.57,0.68,0.24,0,0,0,16);
@@ -391,9 +391,9 @@ function buildShip(glowMap,surfaceRamp=false){
   lamp(3.28,2.38,0,0xff4040,'beacon');lamp(1.55,-2.22,0,0xff4040,'beacon2');
   lamp(-8.64,-0.66,8.91,0xffffff,'strobe');lamp(-8.64,-0.66,-8.91,0xffffff,'strobe');
   return {group:ship,mats,glow:glowMat,sprites,lights,sternHatch,
-    update(t){
-      glowMat.opacity=0.5+0.07*Math.sin(t*3.1)+0.04*Math.sin(t*7.7);
-      sprites.forEach((s,i)=>{s.material.opacity=0.42+0.06*Math.sin(t*2.3+i)});
+    update(t,power=0){
+      glowMat.opacity=0.5+0.07*Math.sin(t*3.1)+0.04*Math.sin(t*7.7)+.20*power;
+      sprites.forEach((s,i)=>{s.material.opacity=0.42+0.06*Math.sin(t*2.3+i)+.26*power});
       for(const l of lights){
         let k=1;
         if(l.kind==='beacon')k=Math.sin(t*3.6)>0.55?1:0.08;
@@ -428,7 +428,7 @@ function buildSternRamp(parent,x,z,mats){
 }
 
 export function createSurfaceShip(parent){
-  const glow=glowTexture(),ship=buildShip(glow,true);
+  const glow=glowTexture(),ship=buildShip(glow,{surfaceRamp:true});
   ship.group.position.y=SHIP.y;ship.group.rotation.y=SHIP.yaw;parent.add(ship.group);
   const ramp=buildSternRamp(parent,0,0,{
     truss:new THREE.MeshStandardMaterial({color:0x3a414b,roughness:.6,metalness:.4}),
@@ -444,6 +444,18 @@ export function createSurfaceShip(parent){
     ship.sternHatch.visible=!deployed;
     if(outside)ship.update(time);
   }};
+}
+
+export function createFlightShip(parent){
+  const ship=buildShip(glowTexture(),{flight:true});
+  ship.group.position.y=SHIP.y-SHIP_DOCK.y;
+  ship.group.rotation.y=SHIP.yaw;parent.add(ship.group);
+  ship.group.traverse(object=>object.layers.set(3));
+  const key=new THREE.DirectionalLight(0xe5efff,2.35);
+  key.position.set(-18,22,28);key.layers.set(3);
+  const fill=new THREE.HemisphereLight(0xbcdbff,0x777084,1.05);
+  fill.layers.set(3);parent.add(key,fill);
+  return ship;
 }
 
 // ---------- the hangar ----------
