@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {createBunkRoom} from './bunk-room.js';
 import {createRoomWalker,bobY,crouchOffset,lookBy,lookStep} from './movement.js';
 import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,hangarRamp} from './hangar.js';
-import {approachTiming} from './ship-approach.js';
+import {approachTiming,approachLane} from './ship-approach.js';
+import {createShipCruise} from './ship-cruise.js';
 import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply,fuelWarning} from './ship-intro-art.js';
 
 const warning='Error. Response not detected. Check Ship Computer for details.';
@@ -12,13 +13,15 @@ const eye=1.64,bodyRadius=0.25;
 const bunkPose={x:quartersX-1.95,z:4.35,yaw:-Math.PI/2+0.19,pitch:0.12};
 const standingPose={x:quartersX-0.96,z:4.52};
 const overrideDuration=30;
+const waitForFlightDeck=112;
 const clamp=THREE.MathUtils.clamp;
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
-export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,editName}){
+export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,flightControls,editName}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x030910);
-  scene.add(new THREE.HemisphereLight(0xe4f3ff,0x707378,1.73));
+  const cabinFill=new THREE.HemisphereLight(0xe4f3ff,0x707378,1.73);
+  cabinFill.layers.enable(2);scene.add(cabinFill);
   const camera=new THREE.PerspectiveCamera(63,1,0.045,6000000);
   camera.layers.enable(1);scene.add(camera);
   const dockCamera=new THREE.PerspectiveCamera();
@@ -39,6 +42,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   let airlock=0,airlockOpen=false,grounded=false,seat=false,impact=0,down=false,recover=0;
   let editing=false,focused=null,selected=null,contactRead=false,doorOpen=0,arrived=false;
   let callSent=false,accepted=false;
+  let manual=false,cruising=false,assistedApproach=false,lateral=0,strafe=0,thrust=0,cycleHeld=false;
+  const cruise=createShipCruise();
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
     ceilingAt:()=>stage==='hangar'?9:0.77,groundAt,collide});
   const body=walker.b;
@@ -128,7 +133,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     else if(!crewUnlocked)objective='Unlock the crew quarters.';
     else if(down)objective='Get back on your feet.';
     else if(terminal.docked)objective='Leave through the airlock.';
-    else if(accepted)objective=seat?'Stay seated until touchdown.':'Fasten the seatbelt at the landing seat.';
+    else if(cruise.returning)objective=assistedApproach?'Follow the approach assist to Emberdeep.':'Autopilot is rejoining the Emberdeep route.';
+    else if(cruising)objective='Fly freely or resume autopilot to Emberdeep.';
+    else if(manual&&accepted)objective=elapsed<approachTiming.entry?'Guide the ship through the hangar doors.':'Line up with the landing pad.';
+    else if(accepted)objective=seat?'Stay seated or take manual control.':'Fasten the seatbelt at the pilot seat.';
     else if(!contactRead)objective='Check the Ship Computer on the flight deck.';
     else objective='Check the station or prepare for docking.';
   }
@@ -186,14 +194,15 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   }
   const labels={
     rise:'Get out of bed',recover:'Get up',jacket:'Put on jacket',quarters:'Open crew quarters',
-    hatch:'Open airlock',
+    hatch:'Open airlock',previousTarget:'Previous destination',nextTarget:'Next destination',
     log:'Read contact history',read:'Check Ship Computer',scope:'Aim telescope',window:'Transfer telescope feed to windows',
-    hail:'Hail station',obera:'Hail Obera',queue:'Queue message for relay',wait:'Await clearance',launch:'Launch ship',
+    hail:'Hail station',obera:'Hail Obera',queue:'Queue message for relay',wait:'Await clearance',launch:'Launch ship',cargo:'Check Quantum Freezer cargo',
     badge:'Pick up bay access badge',towerDoor:'Use Bay Control door',override:'Unlock lobby door for 30 seconds'
   };
   function label(id){
     if(typeof id==='object')return id.label;
     if(id==='seat')return seat?'Unfasten seatbelt':terminal.docked?'Sit down':'Sit and fasten seatbelt';
+    if(id==='pilot')return manual?'Resume autopilot':seat?'Take manual control':'Sit and take manual control';
     if(id==='window'&&terminal.projected)return 'Restore cockpit window view';
     if(id==='quarters'&&key)return 'Unlock crew quarters';
     if(id==='towerDoor'&&badge)return 'Unlock Bay Control';
@@ -245,6 +254,14 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       case 'seat':
         setSeat(!seat);
         break;
+      case 'pilot':
+        if(!seat)setSeat(true);
+        setManual(!manual);
+        sfx('pick');break;
+      case 'previousTarget':
+      case 'nextTarget':
+        cruise.chooseTarget(id==='nextTarget'?1:-1);
+        sfx('pick');break;
       case 'badge':
         badge=true;tower().collect();sfx('pick');say('Bay Operations access badge.');break;
       case 'towerDoor':
@@ -260,11 +277,34 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   }
   function setSeat(on){
     seat=on;
+    if(!on&&manual)setManual(false);
     if(on){
       Object.assign(body,{x:seatPosition.x,z:seatPosition.z-0.36,y:0,vx:0,vz:0,vy:0});
       view.yaw=0;view.pitch=0;
     }
     art.setSeat(seat,terminal.docked);sfx('pick');
+  }
+  function setManual(on){
+    manual=on;
+    if(!on){
+      if(cruising&&!cruise.returning)rejoinCourse(false);
+      assistedApproach=false;
+      return;
+    }
+    contactRead=true;
+    terminal.projected=false;
+    art.drawComputer(terminal,focused);
+    if(!accepted){
+      assistedApproach=false;
+      cruising=true;cruise.engage(elapsed,lateral);
+    }
+    say(accepted?'Manual docking control engaged.':'Manual flight control engaged.');
+  }
+  function rejoinCourse(assist){
+    assistedApproach=assist;
+    elapsed=cruise.returnToCourse();lateral=0;
+    if(elapsed<approachTiming.hail)callSent=false;
+    say(assist?'Emberdeep approach assist engaged. Manual docking follows bay clearance.':'Autopilot is rejoining the Emberdeep route.',4);
   }
   function useComputer(id){
     contactRead=true;
@@ -273,7 +313,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       terminal.scope=true;terminal.mode='scope';
     }
     if(id==='window'){
-      terminal.scope=true;terminal.projected=!terminal.projected;terminal.mode='scope';
+      if(manual)say('Telescope feed stays on the Ship Computer during manual flight.');
+      terminal.scope=true;terminal.projected=!manual&&!terminal.projected;terminal.mode='scope';
     }
     if(id==='hail'){
       terminal.mode='hail';terminal.calls++;
@@ -287,18 +328,50 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       terminal.queued=true;say('Message queued for relay.');
     }
     if(id==='wait')say('Uplink standing by for line-of-sight clearance.');
+    if(id==='cargo')terminal.mode='cargo';
     if(id==='launch'){
       terminal.mode='launch';
       if(terminal.docked){sfx('shipWarning');say(fuelWarning,6.2,'launch')}
-      else say('Manual launch is unavailable during approach.');
+      else say('Launch is unavailable during approach.');
     }
     art.drawComputer(terminal,focused);sfx('pick');
   }
   function look(dx,dy){if(!editing&&!down)lookBy(view,dx,dy)}
-  function tickApproach(dt){
+  function tickApproach(dt,input){
     if(!startedApproach&&body.z<cockpit.entry-0.2)startedApproach=true;
-    if(!startedApproach||terminal.docked)return;
-    elapsed+=dt;
+    if(terminal.docked)return;
+    if(cruising){
+      if(input.alternate&&!cycleHeld&&!cruise.returning)cruise.chooseTarget(1);
+      cycleHeld=!!input.alternate;
+      const result=cruise.tick(dt,input);
+      if(result==='rendezvous')rejoinCourse(true);
+      if(result==='joined')cruising=false;
+      return;
+    }
+    const {accepted:handoff,entry,land}=approachTiming;
+    if(!accepted){
+      elapsed=Math.min(startedApproach?handoff:waitForFlightDeck,elapsed+dt*(assistedApproach?4:1));
+      lateral=approachLane.offset*THREE.MathUtils.smoothstep(elapsed,handoff-7,handoff);
+    }else if(manual){
+      const outside=elapsed<entry;
+      const limit=outside?approachLane.offset:approachLane.gate;
+      strafe=THREE.MathUtils.damp(strafe,(input.mx||0)*(outside?2:.85),8,dt);
+      lateral=clamp(lateral+strafe*dt,-limit,limit);
+      const throttle=clamp(-(input.my||0),0,1);
+      thrust=THREE.MathUtils.damp(thrust,throttle,throttle>0?5:input.my>0?15:8,dt);
+      elapsed+=thrust*dt*(outside?1.45:1.65);
+    }else{
+      elapsed+=dt;
+      lateral=THREE.MathUtils.damp(lateral,0,1.5,dt);
+      strafe=thrust=0;
+    }
+    // The interlocks hold at the pressure doors and pad while the ship is out of line.
+    if(elapsed>=entry&&(!ready()||Math.abs(lateral)>approachLane.gate)){
+      elapsed=entry-.001;thrust=0;
+    }
+    if(elapsed>=land&&Math.abs(lateral)>approachLane.pad){
+      elapsed=land-.001;thrust=0;
+    }
     if(elapsed>=approachTiming.hail&&!callSent){
       callSent=true;sfx('shipWarning');say(dockingRequest,2.85,'send');
     }
@@ -310,12 +383,27 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     }
     if(elapsed>=approachTiming.land){
       elapsed=approachTiming.land;terminal.docked=true;
+      lateral=strafe=thrust=0;manual=assistedApproach=false;
       impact=1;down=!seat;
       art.setSeat(seat,true);art.setHatch('DOCKED',airlock);
       terminal.projected=false;art.drawComputer(terminal,focused);
       sfx(seat?'shipLand':'shipFall');
       say(seat?'Docking complete. Airlock released.':'You hit the deck. Docking complete.',4);
     }
+  }
+  function updatePilot(){
+    const outside=elapsed<approachTiming.entry;
+    const aligned=Math.abs(lateral)<=(outside?approachLane.gate:approachLane.pad);
+    const status=terminal.docked?'DOCKING COMPLETE':cruise.returning?'REJOINING EMBERDEEP ROUTE':
+      cruising?(cruise.limited?'NAVIGATION LIMIT':'FREE FLIGHT'):assistedApproach&&!accepted?'EMBERDEEP APPROACH ASSIST':
+      !accepted?'DESTINATION  EMBERDEEP':
+      !manual?'AUTOPILOT ENGAGED':outside&&!ready()?'WAITING FOR HANGAR':
+      !aligned?(outside?'CENTER FOR BAY ENTRY':'CENTER OVER LANDING PAD'):(outside?'BAY ENTRY ALIGNED':'LANDING PAD ALIGNED');
+    const navigation=cruising&&!cruise.returning?cruise.target:null;
+    art.drawPilot({manual,docked:terminal.docked,status,navigation,rejoining:cruise.returning||assistedApproach&&!accepted,
+      speed:Math.round(cruise.speed/1000),
+      offset:lateral/approachLane.offset,tolerance:(outside?approachLane.gate:approachLane.pad)/approachLane.offset,
+      thrust,controls:manual?flightControls(!!navigation):[]});
   }
   function enterHangar(){
     stage='hangar';
@@ -350,8 +438,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         art.setHatch(airlock===1?'OPEN':'CYCLING',airlock);
       }
       bunk.vanity.update(dt);
-      tickApproach(dt);
     }
+    if(stage!=='hangar')tickApproach(dt,input);
+    if(stage==='ship')updatePilot();
     impact=Math.max(0,impact-dt);recover=Math.max(0,recover-dt);
     if(stage==='ship'||stage==='hangar'){
       if(!down){
@@ -385,7 +474,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     }
     hint=selected?controls()+' · '+label(selected):'';
     updateObjective();updateHud();
-    art.update(clock,elapsed);
+    art.update(clock,elapsed,lateral,cruising?cruise:null);
   }
   function render(renderer,exposure,renderHangar){
     const aspect=innerWidth/innerHeight;
@@ -401,18 +490,23 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       const approach=1-THREE.MathUtils.smoothstep(elapsed,approachTiming.entry,approachTiming.land);
       dockCamera.copy(camera,false);
       dockCamera.position.add(dockOffset);
+      dockCamera.position.x+=lateral;
       dockCamera.position.z+=approach*(HANGAR_BACK-SHIP_DOCK.z+8);
       dockCamera.position.y+=approach*1.45;
       dockCamera.far=135;dockCamera.updateProjectionMatrix();
       dockCamera.layers.set(0);dockCamera.updateMatrixWorld();
       renderHangar(dockCamera,true,airlockOpen);
-      const clear=renderer.autoClear,background=scene.background;
-      renderer.autoClear=false;scene.background=null;camera.layers.disable(1);renderer.clearDepth();
-      try{renderer.render(scene,camera)}
-      finally{renderer.autoClear=clear;scene.background=background;camera.layers.enable(1)}
+      camera.layers.disable(1);
+      try{renderCabin(renderer)}finally{camera.layers.enable(1)}
       return;
     }
-    renderer.setRenderTarget(null);renderer.render(scene,camera);
+    renderer.setRenderTarget(null);art.renderSky(renderer,camera);renderCabin(renderer);
+  }
+  function renderCabin(renderer){
+    const clear=renderer.autoClear,background=scene.background;
+    renderer.autoClear=false;scene.background=null;renderer.clearDepth();
+    try{renderer.render(scene,camera)}
+    finally{renderer.autoClear=clear;scene.background=background}
   }
   function show(on){shown=on;updateHud()}
   function cancel(closeDoor=true){
@@ -420,12 +514,14 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     if(closeDoor)door(0);
     art.disposeScope();updateHud();
   }
-  refreshJacket();art.drawComputer(terminal,null);position();updateObjective();updateHud();
+  refreshJacket();art.drawComputer(terminal,null);updatePilot();position();updateObjective();updateHud();
   return {update,render,look,show,cancel,wakeAlarm,
     use(x,y){return use(aim(x,y))},
     get active(){return active},get editing(){return editing},get aimed(){return !!selected&&shown},
     get position(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch}},
     get camera(){return camera},
-    get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime,...terminal}}
+    get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime,manual,lateral,thrust,
+      cruising,returning:cruise.returning,speed:cruise.speed,heading:cruise.yaw,flightPosition:cruise.position.toArray(),
+      destination:cruise.targetIndex,...terminal}}
   };
 }

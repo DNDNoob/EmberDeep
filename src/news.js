@@ -7,6 +7,14 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-28',title:'Chart a course through Kepler-47',
+    body:'Use the flight console to chart a flyby of the twin stars, planets, moons, or Kuiper Belt from the lobby Orrery. The Orrery’s Mind Vault miniature now shows the same cratered surface and hangar you see on approach.'},
+  {date:'2026-11-28',title:'Leave the flight path',
+    body:'Take the controls as soon as you reach the flight deck. Fly past the Survey Relay, head straight for Emberdeep’s approach lane, or let autopilot bring you back on course.'},
+  {date:'2026-11-28',title:'Take the pilot seat',
+    body:'Take manual control on final approach and guide your ship through the hangar doors to the landing pad. You can hand the controls back to autopilot at any time during docking.'},
+  {date:'2026-11-28',title:'A closer look at the bay',
+    body:'Take a closer look at the dwarf planet’s cratered terrain, the hangar, and your ship. The Ship Computer now reports the condition of the cargo in the Quantum Freezer.'},
   {date:'2026-11-28',title:'A clearer approach',
     body:'Look out for rougher terrain on the dwarf planet and new guide lights around the hangar. The Obera Register now carries sponsored listings alongside its headlines.'},
   {date:'2026-11-28',title:'Incoming from Obera',

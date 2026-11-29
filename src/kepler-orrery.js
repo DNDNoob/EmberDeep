@@ -1,26 +1,15 @@
 import * as THREE from 'three';
-import {BINARY,PLANETS,binaryPolar,orbitalPosition,orbitPolar} from './kepler-system.js';
+import {BINARY,PLANETS,STARS,PLANET_STYLES,OBERA_MOONS,MIND_VAULT,KUIPER_BELT,SOLLEL_RINGS,
+  beltRocks,binaryPolar,moonOffset,orbitalPosition,orbitPolar} from './kepler-system.js';
+import {createDwarfPlanet} from './dwarf-terrain.js';
 
 // Left rock wall sits near x = -20.6; the observation window is the far wall at x ≈ +21, z = 4.
 // Table radius is 1.34, so the center is just clear of the stone that knobs into the room.
 const X=-18.62,Z=4,REACH=1.58;
 const DAY=1.15,SIM=0.5/24;
-const STATION={a:0.493,e:0.018,period:110.93,phase:0.9,tilt:0.18};
-const BELT={a:1.18,e:0.01,period:420,phase:0.4};
 const SPEEDS=[1,4,12];
 const TELESCOPE_MAG=0.9;
 export {TELESCOPE_MAG};
-
-const rockShader=new THREE.ShaderMaterial({
-  vertexShader:`varying vec3 vN;varying vec3 vL;void main(){vL=position;vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
-  fragmentShader:`varying vec3 vN;varying vec3 vL;
-    void main(){
-      if(length(vL.yz)<0.4&&vL.x>-0.06) discard;
-      float lit=0.28+0.72*max(dot(normalize(vN),normalize(vec3(0.25,1.0,0.35))),0.0);
-      float grit=fract(sin(dot(vL,vec3(12.9,78.2,37.1)))*43758.5);
-      gl_FragColor=vec4(mix(vec3(0.32,0.27,0.24),vec3(0.55,0.48,0.4),grit)*lit,1.0);
-    }`
-});
 
 function flat([r,theta],tilt=0){
   // The disk stays on the wood. Bodies sit high enough that a tilted moon
@@ -44,15 +33,13 @@ const WINDOW_TINTS=[
 
 export function windowSky(time){
   const t=(time||0)*DAY*SIM,spin=(time||0)*0.35*SIM;
-  const station=orbitalPosition(orbitPolar(STATION,t),STATION.tilt);
+  const station=orbitalPosition(orbitPolar(MIND_VAULT,t),MIND_VAULT.tilt);
   const [mora,osi]=binaryPolar(t).map(polar=>orbitalPosition(polar));
   const [yuron,sollel,obera]=PLANETS.map(planet=>orbitalPosition(orbitPolar(planet,t),planet.tilt));
-  const moons=[[4.4,2.1,0.3],[6.8,5.4,0.9],[9.6,11.5,1.15]].map(([orbit,period,incl])=>{
-    const th=(t/period)*Math.PI*2+incl*2,R=orbit*0.026,lz=Math.sin(th)*R;
-    return add3(obera,[Math.cos(th)*R,-Math.sin(incl)*lz,Math.cos(incl)*lz]);
-  });
+  const moons=OBERA_MOONS.map(moon=>add3(obera,moonOffset(moon,t)));
   const places=[mora,osi,yuron,sollel,obera,...moons];
-  const radii=[0.055,0.032,0.022,0.034,0.026,0.32*0.026,0.24*0.026,0.4*0.026];
+  const radii=[...STARS.map(star=>star.displayRadius),...PLANETS.map(planet=>PLANET_STYLES[planet.id].displayRadius),
+    ...OBERA_MOONS.map(moon=>moon.size*PLANET_STYLES.c.displayRadius)];
   const kinds=[1,1,0,2,4,3,3,3];
   let forward=norm3(sub3(obera,station));
   let right=cross3([0,1,0],forward);
@@ -178,36 +165,41 @@ export function createKeplerOrrery(){
   const rim=new THREE.Mesh(new THREE.TorusGeometry(1.16,0.012,6,56),brass);
   rim.rotation.x=Math.PI/2;rim.position.y=-0.004;model.add(rim);
 
-  const A=sphere(model,0.055,0xfff1d2,true);
-  const B=sphere(model,0.032,0xff8a45,true);
-  const b=sphere(model,0.022,0xb7c9d6,false);
-  const d=sphere(model,0.034,0xe6d3ae,false);
-  const c=sphere(model,0.026,0x9fd0bf,false);
-  const rings=new THREE.Mesh(new THREE.RingGeometry(1.6,5.4,64),new THREE.MeshBasicMaterial({
-    color:0xd7c4a1,side:THREE.DoubleSide,transparent:true,opacity:0.72,depthWrite:false
-  }));
-  rings.rotation.x=Math.PI/2-0.5;rings.scale.setScalar(0.034);d.add(rings);
-
-  const moons=[[4.4,0.32,2.1,0.3,0xf4efe4,'Obera I','m0'],[6.8,0.24,5.4,0.9,0x9eb6c9,'Obera II','m1'],[9.6,0.4,11.5,1.15,0xd4895c,'Obera III','m2']].map(([orbit,size,period,incl,color,name,id])=>{
-    const pivot=new THREE.Group();pivot.rotation.x=incl;c.add(pivot);
-    const mesh=sphere(pivot,size*0.026,color,true);
-    return {pivot,mesh,orbit,period,phase:incl*2,name,id};
+  const [A,B]=STARS.map(star=>sphere(model,star.displayRadius,star.color,true));
+  const planets=PLANETS.map(planet=>{
+    const {displayRadius,color}=PLANET_STYLES[planet.id];
+    return sphere(model,displayRadius,color,false);
   });
+  const [b,d,c]=planets;
+  const rings=new THREE.Mesh(new THREE.RingGeometry(SOLLEL_RINGS.inner,SOLLEL_RINGS.outer,64),new THREE.MeshBasicMaterial({
+    color:SOLLEL_RINGS.color,side:THREE.DoubleSide,transparent:true,opacity:0.72,depthWrite:false
+  }));
+  rings.rotation.x=Math.PI/2-SOLLEL_RINGS.tilt;rings.scale.setScalar(PLANET_STYLES.d.displayRadius);d.add(rings);
+
+  const moons=OBERA_MOONS.map(moon=>({...moon,mesh:sphere(c,moon.size*PLANET_STYLES.c.displayRadius,moon.color,true)}));
 
   const station=new THREE.Group();station.scale.setScalar(0.16);model.add(station);
-  const rock=new THREE.IcosahedronGeometry(1,2);
-  const pos=rock.getAttribute('position'),v=new THREE.Vector3();
-  for(let i=0;i<pos.count;i++){
-    v.fromBufferAttribute(pos,i);
-    v.multiplyScalar(1+0.08*Math.sin(v.x*8+v.y*3)*Math.cos(v.z*6));
-    pos.setXYZ(i,v.x,v.y,v.z);
+  const miniature=createDwarfPlanet(1,72,48);
+  miniature.name='Orrery Mind Vault';
+  miniature.material.color.setHex(0xb8bac6);
+  station.add(miniature);
+  // A raised hangar marker makes the station readable at tabletop scale.
+  const hangar=new THREE.Group();hangar.rotation.y=Math.PI/2;hangar.position.set(.92,.24,0);station.add(hangar);
+  const hull=new THREE.MeshStandardMaterial({color:0x57676d,roughness:.65});
+  const trim=new THREE.MeshStandardMaterial({color:0x293840,roughness:.72});
+  const light=new THREE.MeshBasicMaterial({color:0x7dc9ee});
+  function marker(material,x,y,z,w,h,d){
+    const block=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+    block.position.set(x,y,z);hangar.add(block);
   }
-  rock.computeVertexNormals();
-  station.add(new THREE.Mesh(rock,rockShader));
-  const bay=new THREE.Mesh(new THREE.CylinderGeometry(0.34,0.34,1.0,16,1,true),new THREE.MeshBasicMaterial({color:0xf0c48a,side:THREE.BackSide}));
-  bay.rotation.z=Math.PI/2;bay.position.x=0.4;station.add(bay);
-  const cap=new THREE.Mesh(new THREE.CircleGeometry(0.34,12),new THREE.MeshBasicMaterial({color:0xf0c48a}));
-  cap.position.x=-0.02;cap.rotation.y=Math.PI/2;station.add(cap);
+  marker(hull,0,0,0,.52,.29,.24);
+  for(const x of [-.27,.27]){
+    marker(trim,x,.015,.059,.086,.32,.19);
+    marker(light,x,.025,.161,.019,.16,.012);
+  }
+  for(let y=-.102;y<=.102;y+=.042)marker(trim,0,y,.126,.443,.017,.014);
+  marker(trim,-.19,.25,0,.052,.29,.052);
+  marker(new THREE.MeshBasicMaterial({color:0xff8762}),-.19,.4,0,.07,.055,.07);
 
   const put=(mesh,p)=>mesh.position.copy(p);
   wire(model,0xf3e2b8,0.004,u=>flat(binaryPolar(u*BINARY.period)[0]));
@@ -215,12 +207,12 @@ export function createKeplerOrrery(){
   PLANETS.forEach((planet,i)=>wire(model,[0x9eb6c9,0xd7c4a1,0x7fbea8][i],0.007,
     u=>flat(orbitPolar(planet,u*planet.period),planet.tilt)));
   wire(model,0xc6a15a,0.005,u=>{
-    const p=flat(orbitPolar(STATION,u*STATION.period),STATION.tilt);
+    const p=flat(orbitPolar(MIND_VAULT,u*MIND_VAULT.period),MIND_VAULT.tilt);
     p.y+=0.22;
     return p;
   });
 
-  const beltInner=1.06,beltOuter=1.32;
+  const {inner:beltInner,outer:beltOuter}=KUIPER_BELT;
   const dust=new THREE.Mesh(new THREE.RingGeometry(beltInner,beltOuter,80),new THREE.MeshBasicMaterial({
     color:0xc5d2dc,side:THREE.DoubleSide,transparent:true,opacity:0.38,depthWrite:false
   }));
@@ -229,14 +221,8 @@ export function createKeplerOrrery(){
   const gravelMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:0.86,metalness:0.04});
   const gravel=new THREE.InstancedMesh(gravelGeo,gravelMat,200);
   const bit=new THREE.Object3D(),tint=new THREE.Color();
-  const bits=[];
-  let seed=47;
-  const rnd=()=>{seed=Math.imul(seed,1664525)+1013904223|0;return ((seed>>>0)%10000)/10000};
-  for(let i=0;i<200;i++){
-    bits.push({r:beltInner+(beltOuter-beltInner)*Math.sqrt(0.12+0.88*rnd()),th:rnd()*Math.PI*2,y:0.6+(rnd()-0.5)*0.05,s:0.004+rnd()*0.008,spin:rnd()*6});
-    tint.set(rnd()>0.7?'#e8eef2':rnd()>0.4?'#b7a898':'#7f8c96');
-    gravel.setColorAt(i,tint);
-  }
+  const bits=beltRocks();
+  bits.forEach((bit,i)=>gravel.setColorAt(i,tint.setHex(bit.color)));
   if(gravel.instanceColor)gravel.instanceColor.needsUpdate=true;
   model.add(gravel);
   const beltBody=sphere(model,0.018,0xd5ddd8,false);
@@ -288,7 +274,6 @@ export function createKeplerOrrery(){
   const focusV=new THREE.Vector3(),local=new THREE.Vector3();
 
   const origin=new THREE.Vector3();
-  const planets=[b,d,c];
   return {
     group,
     inReach(body){return Math.hypot(body.x-X,body.z-Z)<=3.25},
@@ -321,28 +306,24 @@ export function createKeplerOrrery(){
       put(A,flat(primary));
       put(B,flat(secondary));
       PLANETS.forEach((planet,i)=>put(planets[i],flat(orbitPolar(planet,t),planet.tilt)));
-      station.position.copy(flat(orbitPolar(STATION,t),STATION.tilt));
+      station.position.copy(flat(orbitPolar(MIND_VAULT,t),MIND_VAULT.tilt));
       station.position.y+=0.22;
       station.rotation.y=time*0.35*SIM;
       model.localToWorld(origin.set(0,0,0));
       b.up.set(0,1,0);b.lookAt(origin);
-      for(const moon of moons){
-        const th=(t/moon.period)*Math.PI*2+moon.phase;
-        const R=moon.orbit*0.026;
-        moon.mesh.position.set(Math.cos(th)*R,0,Math.sin(th)*R);
-      }
+      for(const moon of moons)moon.mesh.position.fromArray(moonOffset(moon,t));
       const spin=time*0.05*SIM;
       for(let i=0;i<bits.length;i++){
         const item=bits[i];
-        const th=item.th+spin;
-        bit.position.set(Math.cos(th)*item.r,item.y,Math.sin(th)*item.r);
+        const th=item.angle+spin;
+        bit.position.set(Math.cos(th)*item.radius,0.6+item.height,Math.sin(th)*item.radius);
         bit.rotation.set(item.spin,th,0);
-        bit.scale.setScalar(item.s);
+        bit.scale.setScalar(item.size);
         bit.updateMatrix();
         gravel.setMatrixAt(i,bit.matrix);
       }
       gravel.instanceMatrix.needsUpdate=true;
-      put(beltBody,flat(orbitPolar(BELT,t*0.35)));
+      put(beltBody,flat(orbitPolar(KUIPER_BELT,t*0.35)));
       beltBody.position.y=0.68;
       for(const [obj,sprite,lift] of tags){
         obj.getWorldPosition(local);
