@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'The lobby door opens again',
+    body:'Fixed a Floor Archive exhibit that could lock players in the bunk room. If an exhibit fails to load, you can still enter the lobby and visit the other displays.'},
   {date:'2026-11-29',title:'A closer look at Obera',
     body:'Watch for blue-white ridges, rusty plains, and bright crater rims as you approach Obera Post-Arcology Station - XY489. The asteroid takes up a little less space on the lobby Orrery.'},
   {date:'2026-11-29',title:'Easier entry from the bunk room',

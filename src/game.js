@@ -11724,7 +11724,7 @@ function rememberRoomMob(id,seed){
 function archivePreview(kind,id){
   const seed='OVERRIDE';
   if(kind==='glitches')return {preview:true};
-  if(kind==='floors')return {seed,depth:{maze:1,cave:3,back:4,dark:9,forest:7,archive:ARCHIVE_DEPTH,castle:CASTLE_DEPTH}[id]};
+  if(kind==='floors')return {seed,depth:{maze:1,cave:3,back:4,dark:9,forest:7,rings:6,archive:ARCHIVE_DEPTH,castle:CASTLE_DEPTH}[id]};
   const room=kind==='doors'?id:ROOM_MOBS[id]?.room;
   if(room)return {seed:hashStr(seed+room),depth:1,room};
   return {seed,depth:id==='librarian'?ARCHIVE_DEPTH:1,preview:true};
