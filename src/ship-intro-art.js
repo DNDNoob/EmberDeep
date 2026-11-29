@@ -49,11 +49,12 @@ function display(parent,x,y,z,w,h,width=960,height=540){
 }
 
 const screenStyle={background:'#162329',border:'#69818a',color:'#dbe8df',font:'700 64px monospace',subFont:'600 36px monospace'};
+const freezerCargo={temperature:'−196 °C',rackIds:['A','B','C'],slotsPerRack:4};
 const stationRows=[
   ['log','Flight log'],['scope','Aim telescope'],['window','Transfer to windows'],
-  ['hail','Hail station'],['obera','Hail Obera'],['launch','Launch ship']
+  ['hail','Hail station'],['obera','Hail Obera'],['cargo','Quantum Freezer cargo'],['launch','Launch ship']
 ];
-const rowTop=114,rowStep=65,rowHeight=56;
+const rowTop=102,rowStep=59,rowHeight=50;
 
 export function buildIntroArt(scene){
   const box=shipBox;
@@ -154,7 +155,7 @@ export function buildIntroArt(scene){
   let lastHatchLabel='IN FLIGHT';
   const hatchTarget=proxy('hatch',0,1.31,hatch.z-.18,4.08,2.43,0.06);
   const doorSign=sign('CREW QUARTERS',quartersX,2.61,-0.34,1.64,0.25,Math.PI);
-  const freezerSign=sign(['QUANTUM FREEZER','TEMPERATURE  /  −196 °C'],2.08,2.5,-4.73,1.9,0.46,-Math.PI/2);
+  const freezerSign=sign(['QUANTUM FREEZER','TEMPERATURE  /  '+freezerCargo.temperature],2.08,2.5,-4.73,1.9,0.46,-Math.PI/2);
   doorSign.name='Crew quarters sign';freezerSign.name='Quantum Freezer sign';
   const freezerZ=-4.73;
   for(const z of [freezerZ-1.03,freezerZ+1.03])box(skin,edge,2.18,1.37,z,0.23,2.74,0.13);
@@ -164,13 +165,24 @@ export function buildIntroArt(scene){
   wall(3.61,-0.04,freezerZ,2.93,0.12,2.48);
   wall(3.61,2.79,freezerZ,2.93,0.13,2.48);
   for(const z of [freezerZ-1.24,freezerZ+1.24])wall(3.61,1.41,z,2.93,2.82,0.1);
-  for(const [x,z] of [[3.52,-5.17],[4.48,-4.13],[4.53,-5.17]]){
+  const coldMetal=metal(0x708b9b,.39),rackSteel=metal(0x4b606d,.41);
+  const rackPositions=[[3.52,-5.17],[4.04,-4.59],[4.63,-4.04]];
+  for(const [rack,[x,z]] of rackPositions.entries()){
     box(skin,black,x,1.27,z,0.58,2.42,0.73);
-    for(let y=0.26;y<2.42;y+=0.18){
+    for(const y of [0.3,2.18,2.34]){
       box(skin,trim,x-0.3,y,z,0.045,0.116,0.61);
-      line(x-0.335,y,z+0.23,0.045,0.028,0.039,y%0.36<0.19?teal:ice);
+      line(x-0.335,y,z+0.23,0.045,0.028,0.039,ice);
+    }
+    for(let slot=0;slot<freezerCargo.slotsPerRack;slot++){
+      const y=.57+slot*.40;
+      box(skin,rackSteel,x-.27,y-.15,z,.21,.044,.59);
+      box(skin,coldMetal,x-.30,y,z,.20,.265,.50);
+      box(skin,trim,x-.416,y-.011,z+.018,.04,.15,.4);
+      for(const offset of [-.17,.17])box(skin,rackSteel,x-.438,y,z+offset,.035,.27,.076);
+      line(x-.445,y+.064,z+.092,.019,.025,.05,teal);
     }
     for(const side of [-1,1])line(x-0.33,1.25,z+side*0.33,0.035,2.22,0.025,teal);
+    sign('RACK '+freezerCargo.rackIds[rack],x-.34,2.03,z,.48,.14,-Math.PI/2);
   }
   for(const z of [-5.45,-4.02])line(3.58,2.61,z,2.3,0.068,0.11,ice);
   lamp(0x78d3ff,25,3.76,1.94,-4.68,4.3);
@@ -258,7 +270,7 @@ export function buildIntroArt(scene){
   box(skin,viewport,0,1.79,nose-0.1,8.62,1.91,0.029);
   line(0,0.86,nose+0.15,8.65,0.035,0.055);
   line(0,2.75,nose+0.15,8.65,0.035,0.055);
-  sign(['FLIGHT DECK','AUTONOMOUS APPROACH'],0,2.58,back+0.11,1.95,0.45);
+  sign(['FLIGHT DECK','DOCKING CONTROLS'],0,2.58,back+0.11,1.95,0.45);
   for(const x of [-2.86,2.86]){
     line(x,3.035,center,0.11,0.035,3.8,ice);
     lamp(0x98c9e0,14,x,2.78,center,6);
@@ -266,9 +278,11 @@ export function buildIntroArt(scene){
   }
   box(skin,edge,-0.94,0.49,-12.79,3.46,0.99,0.82);
   box(skin,plate,-0.94,0.93,-12.72,3.55,0.16,1.03);
+  box(skin,trim,-0.94,.904,-12.17,3.44,.048,.042);
   box(skin,edge,-1.27,1.56,-12.71,2.82,1.2,0.19);
+  for(const x of [-2.663,.127])box(skin,trim,x,1.56,-12.602,.032,1.19,.037);
   const terminal=display(skin,-1.27,1.56,-12.598,2.69,1.09);
-  const scopeTarget=new THREE.WebGLRenderTarget(672,400);
+  const scopeTarget=new THREE.WebGLRenderTarget(864,512);
   const scopeMaterial=new THREE.MeshBasicMaterial({map:scopeTarget.texture,toneMapped:false});
   const scopeSmall=new THREE.Mesh(new THREE.PlaneGeometry(0.85,0.506),scopeMaterial);
   const scopeWide=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.88),scopeMaterial);
@@ -277,8 +291,78 @@ export function buildIntroArt(scene){
   scopeSmall.visible=scopeWide.visible=false;skin.add(scopeSmall,scopeWide);
   box(skin,edge,2.55,0.47,-13.04,2.49,0.94,0.77);
   box(skin,plate,2.55,0.94,-13.04,2.62,0.13,0.86);
-  sign(['AUTOPILOT','FLIGHT CONTROL'],2.73,1.17,-13.13,1.61,0.37);
-  for(let i=0;i<12;i++)line(1.49+i*0.175,1.017,-12.88,0.088,0.025,0.1,i%4===0?amber:teal);
+  box(skin,trim,2.55,.876,-12.59,2.53,.07,.043);
+  const pilotWidth=2.07,pilotHeight=.75;
+  const pilotMount=new THREE.Group();pilotMount.position.set(2.64,1.34,-12.83);
+  pilotMount.rotation.x=-.63;skin.add(pilotMount);
+  box(pilotMount,edge,0,0,-.052,pilotWidth+.075,pilotHeight+.07,.09);
+  const pilot=display(pilotMount,0,0,0,pilotWidth,pilotHeight,660,240);
+  // The readouts stay visible when the player aims above the control button.
+  const buttonY=-pilotHeight*(218.5/240-.5);
+  const pilotTarget=proxy('pilot',0,buttonY,.012,pilotWidth,pilotHeight*43/240,.02);
+  const chartButtons=[['previousTarget',-.894],['nextTarget',.894]].map(([id,x])=>
+    proxy(id,x,.044,.012,.245,.11,.02));
+  pilotMount.add(pilotTarget,...chartButtons);
+  let pilotFrame='';
+  function drawPilot({manual,docked,status,navigation,rejoining,speed,offset,tolerance,thrust,controls}){
+    const position=Math.round(offset*50),power=Math.round(thrust*20);
+    const frame=[manual,docked,status,navigation?.name,navigation?.range,rejoining,speed,position,power,controls].join('|');
+    if(frame===pilotFrame)return;
+    pilotFrame=frame;
+    pilotTarget.visible=!docked;
+    for(const button of chartButtons)button.visible=!!navigation;
+    const {rect,text}=pilot;
+    const pale='#deefee',mint='#a4ddbd',cool='#9cbfc7',amber='#ffd18c';
+    rect(0,0,660,240,'#0c1b21');
+    rect(0,0,660,49,'#233a45');
+    text(navigation?'FLIGHT CONTROL':manual&&!rejoining?'MANUAL DOCKING':'APPROACH CONTROL',20,33,27,pale,700);
+    text(docked?'DOCKED':rejoining?'ASSIST':manual?'MANUAL':'AUTO',530,32,23,manual?amber:mint,700);
+    text(status,20,83,23,pale,700);
+    if(navigation){
+      text(speed+' KM/S',509,83,20,cool,700);
+      rect(7,89,78,34,'#24434b');rect(575,89,78,34,'#24434b');
+      text('‹',31,114,31,mint,700);text('›',606,114,31,mint,700);
+      text(navigation.name,104,113,23,mint,700);
+      text(navigation.index+' / '+navigation.count,459,112,17,cool);
+      text(navigation.range,104,139,20,pale);
+      text(controls[0],20,163,18,cool);text(controls[1],20,185,18,cool);
+    }else if(manual&&!rejoining){
+      const center=330,track=200,half=track*tolerance;
+      rect(center-track,111,track*2,6,'#395864');
+      rect(center-half,103,half*2,21,'#28504b');
+      rect(center-1,99,2,28,mint);
+      rect(center+position/50*track-5,101,10,26,Math.abs(position/50)<=tolerance?mint:amber);
+      text('THRUST',20,151,19,cool,700);
+      rect(115,140,100,11,'#213843');rect(115,140,power*5,11,mint);
+      text(controls[0],20,180,20,pale);
+    }else if(rejoining){
+      text('Aligning with the approach lane.',20,139,23,cool);
+    }else if(!docked){
+      text('Autopilot is flying the ship.',20,139,24,cool);
+    }
+    rect(0,197,660,43,docked?'#213b38':manual?'#3b3630':'#24434b');
+    text(docked?'AIRLOCK RELEASED':manual?'RESUME AUTOPILOT':'TAKE MANUAL CONTROL',20,226,23,manual?amber:mint,700);
+    pilot.changed();
+  }
+  for(let i=0;i<12;i++){
+    const x=1.49+i*.175;
+    box(skin,black,x,1.014,-12.88,.118,.028,.14);
+    line(x,1.039,-12.88,.077,.026,.1,i%4===0?amber:teal);
+  }
+  for(const x of [-2.2,-.94,.48,1.78,3.27]){
+    const z=x>1?-12.662:-12.379;
+    box(skin,black,x,.82,z,.52,.112,.035);
+    for(let i=0;i<5;i++)box(skin,trim,x-.19+i*.092,.82,z+.025,.038,.013,.018);
+  }
+  for(const x of [-3.42,3.42]){
+    box(skin,edge,x,.344,nose+.35,.91,.675,.56);
+    line(x,.691,nose+.41,.58,.026,.11,teal);
+    box(skin,trim,x,.542,nose+.63,.74,.075,.045);
+  }
+  for(const x of [-4.01,-1.07,1.07,4.01]){
+    box(skin,trim,x,2.79,nose+.164,.09,.155,.1);
+    box(skin,edge,x,2.72,nose+.247,.16,.088,.085);
+  }
 
   const {x:sx,z:sz}=seatPosition;
   box(skin,edge,sx,0.2,sz,0.64,0.36,0.66);
@@ -291,7 +375,7 @@ export function buildIntroArt(scene){
     box(skin,edge,sx+side*0.47,0.82,sz,0.15,0.08,0.52);
     box(skin,amber,sx+side*0.23,1.035,sz+0.231,0.071,0.63,0.025).rotation.z=side*0.14;
   }
-  const beltCard=sign(['LANDING SEAT','FASTEN SEATBELT'],2.91,1.14,-11.2,1.13,0.39);
+  const beltCard=sign(['PILOT SEAT','FASTEN SEATBELT'],2.91,1.14,-11.2,1.13,0.39);
   const seatTarget=proxy('seat',sx,0.91,sz,1.07,1.4,0.94);
   const beltTarget=proxy('seat',2.91,1.14,-11.18,1.18,0.44,0.04);
 
@@ -302,7 +386,7 @@ export function buildIntroArt(scene){
     text('SHIP COMPUTER',27,52,37,pale,700);text(docked?'DOCKED':'FLIGHT SYSTEMS',691,53,24,cool,700);
     stationRows.forEach(([id,label],i)=>{
       rect(22,rowTop+i*rowStep,300,rowHeight,id===focused?'#546968':id===mode?'#36505b':'#1c343e');
-      text(label,37,rowTop+i*rowStep+35,22,id===focused?'#fff0bc':pale,700);
+      text(label,37,rowTop+i*rowStep+32,21,id===focused?'#fff0bc':pale,700);
     });
     rect(348,113,586,399,'#07191f');rect(348,113,586,2,'#638786');
     scopeSmall.visible=scope&&mode==='scope';
@@ -310,10 +394,27 @@ export function buildIntroArt(scene){
     if(scopeSmall.visible){
       text('TELESCOPE  /  TRACKING',371,155,27,pale,700);
       text(projected?'OUTPUT: COCKPIT WINDOWS':'OUTPUT: SHIP COMPUTER',371,493,23,cool);
+    }else if(mode==='cargo'){
+      const mint='#abdfc3',count=freezerCargo.rackIds.length*freezerCargo.slotsPerRack;
+      text('QUANTUM FREEZER',371,155,30,pale,700);
+      text('CARGO MANIFEST  /  SEALED FREIGHT',371,192,22,cool,700);
+      rect(371,216,255,91,'#16313a');rect(648,216,263,91,'#16313a');
+      text(freezerCargo.temperature,387,258,31,pale,700);
+      text('HOLD TEMPERATURE',387,288,19,cool,700);
+      text(count+' / '+count,664,258,31,pale,700);
+      text('CANISTERS SECURED',664,288,19,cool,700);
+      freezerCargo.rackIds.forEach((id,i)=>{
+        const x=371+i*186;
+        text('RACK '+id,x,354,20,cool,700);
+        for(let slot=0;slot<freezerCargo.slotsPerRack;slot++)rect(x+slot*37,366,26,11,mint);
+      });
+      rect(371,406,540,70,'#1e3937');
+      text('COOLING STABLE',388,437,23,mint,700);
+      text('SEALS INTACT  /  BAY LOCKED',388,461,19,pale);
     }else if(mode==='launch'){
       text('DEPARTURE CHECK',371,165,29,pale,700);
-      text(docked?'LAUNCH ABORTED':'AUTOPILOT ENGAGED',371,229,31,gold,700);
-      wrap(docked?fuelWarning:'Manual launch is unavailable during approach.',371,298,27,530,pale,44);
+      text(docked?'LAUNCH ABORTED':'DOCKING IN PROGRESS',371,229,31,gold,700);
+      wrap(docked?fuelWarning:'Launch is unavailable during approach.',371,298,27,530,pale,44);
       if(docked)text('FUEL   /   BELOW LAUNCH MINIMUM',371,480,23,gold,700);
     }else if(mode==='obera'){
       text('OBERA UPLINK',371,160,29,pale,700);
@@ -346,8 +447,8 @@ export function buildIntroArt(scene){
     }
     return null;
   }
-  function animate(time,elapsed){
-    visibleSpace.update(elapsed,time);
+  function animate(time,elapsed,lateral,flight){
+    visibleSpace.update(elapsed,time,lateral,flight);
     bedAlarm.visible=time%1.65<0.84;
     bedLight.intensity=bedAlarm.visible?3:0.3;
     for(let i=0;i<126;i++){
@@ -369,15 +470,16 @@ export function buildIntroArt(scene){
     meshes.forEach((mesh,i)=>{mesh.updateMatrix();batch.setMatrixAt(i,mesh.matrix);mesh.removeFromParent()});
     skin.add(batch);
   }
-  return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,
-    tablet, targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget],
-    setSeat(belted,docked){beltCard.setLabel(['LANDING SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
+  return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,drawPilot,
+    tablet, targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons],
+    setSeat(belted,docked){beltCard.setLabel(['PILOT SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
     setHatch(label,amount){
       if(label!==lastHatchLabel){lastHatchLabel=label;hatchStatus.setLabel(['AFT AIRLOCK',label])}
       airlock.position.y=amount*2.78;
       hatchTarget.visible=amount===0;
     },
     update:animate,
+    renderSky:visibleSpace.renderSky,
     renderScope(renderer){renderer.setRenderTarget(scopeTarget);visibleSpace.renderScope(renderer);renderer.setRenderTarget(null)},
     disposeScope(){scopeTarget.dispose()}
   };

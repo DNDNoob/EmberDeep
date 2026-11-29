@@ -11333,7 +11333,13 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
   cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
-    controls:()=>roomControl('press'),editName:editShipName
+    controls:()=>roomControl('press'),editName:editShipName,
+    flightControls:freeFlight=>{
+      const turn=freeFlight?'turn':'strafe';
+      const forward=roomInputDevice()==='keyboard'?'W thrust  /  S brake  /  A D '+turn:'Move stick  ↑ thrust  ↓ brake  ↔ '+turn;
+      const device=roomInputDevice(),cycle=device==='touch'?'  /  Tap ‹ › for destination':'  /  '+roomControl('alternate')+' next destination';
+      return freeFlight?[forward,roomControl('jump')+' rise  /  '+roomControl('crouch')+' descend'+cycle]:[forward];
+    }
   }:null,
   floorTypeName,
   sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:buildHubVisitor,

@@ -583,7 +583,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
   function beginStudy(id){
     const anchor=orrery.focus(id);
-    if(!study)studyYaw=Math.atan2(anchor.x-camera.position.x,anchor.z-camera.position.z);
+    if(!study)studyYaw=Math.atan2(camera.position.x-anchor.x,camera.position.z-anchor.z);
     studyPitch=study?studyPitch:0.28;
     studyDist=orrery.reach(id);
     study=id;

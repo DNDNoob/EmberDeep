@@ -1,15 +1,36 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
-import {dwarfSurface,hangarTerrain} from './dwarf-terrain.js';
+import {createDwarfPlanet,hangarTerrain} from './dwarf-terrain.js';
+import {createKeplerFlight} from './kepler-flight.js';
 
 const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
 const basic=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 export const approachTiming={hail:153,accepted:156,entry:164,land:176};
-const dwarfRadius=470000,initialRange=2750000;
+export const approachLane={offset:2.8,gate:.9,pad:.32};
+export const dwarfRadius=470000;
+const initialRange=2750000,closestRange=8;
+
+export function approachTimeAtRange(range){
+  const fraction=Math.log(THREE.MathUtils.clamp(range,closestRange,initialRange)/closestRange)/Math.log(initialRange/closestRange);
+  return approachTiming.entry*(1-fraction)**(1/1.55);
+}
+
+export function sampleApproach(elapsed,shipOffset,station,planet,beacon){
+  const tracking=Math.min(1,elapsed/approachTiming.entry);
+  const range=closestRange*(initialRange/closestRange)**(1-tracking**1.55);
+  const x=range*.11*(1-tracking)-shipOffset,z=-14-range;
+  station.set(x,2.06,z);
+  const skim=1-THREE.MathUtils.smoothstep(range,450,25000);
+  const lateral=THREE.MathUtils.lerp(.25,.018,skim),vertical=THREE.MathUtils.lerp(.39,.999,skim);
+  planet.set(x-dwarfRadius*lateral,-dwarfRadius*vertical-6,
+    z-Math.sqrt(1-lateral*lateral-vertical*vertical)*dwarfRadius-105);
+  beacon.set(x+217500,36000,z+initialRange-490000);
+}
 
 export function buildShipApproach(scene,box,metal){
   const space=new THREE.Group();
-  scene.add(space);
+  const sky=new THREE.Group();
+  scene.add(space,sky);
   const rand=rng(422);
   const points=[],colors=[];
   for(let i=0;i<1600;i++){
@@ -20,34 +41,35 @@ export function buildShipApproach(scene,box,metal){
   const field=new THREE.BufferGeometry();
   field.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
   field.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  space.add(new THREE.Points(field,new THREE.PointsMaterial({size:1.3,sizeAttenuation:false,vertexColors:true,toneMapped:false})));
-
-  function sun(x,y,z,radius,core,halo){
-    const c=document.createElement('canvas');c.width=c.height=256;
-    const g=c.getContext('2d');
-    const gradient=g.createRadialGradient(128,128,1,128,128,126);
-    gradient.addColorStop(0,core);gradient.addColorStop(0.20,core);
-    gradient.addColorStop(0.215,halo);gradient.addColorStop(0.27,halo+'90');
-    gradient.addColorStop(0.48,halo+'20');gradient.addColorStop(1,halo+'00');
-    g.fillStyle=gradient;g.fillRect(0,0,256,256);
-    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
-    const star=new THREE.Sprite(new THREE.SpriteMaterial({map,blending:THREE.AdditiveBlending,depthWrite:false,toneMapped:false}));
-    star.position.set(x,y,z);star.scale.setScalar(radius);space.add(star);
-  }
-  sun(-185,34,-23,84,'#fff5cf','#ff8b3d');
-  sun(-194,12,-66,45,'#fff0da','#ff552b');
+  sky.add(new THREE.Points(field,new THREE.PointsMaterial({size:1.3,sizeAttenuation:false,vertexColors:true,toneMapped:false})));
 
   const station=new THREE.Group();space.add(station);
-  const dwarf=new THREE.Mesh(new THREE.SphereGeometry(dwarfRadius,144,92),
-    new THREE.MeshStandardMaterial({map:dwarfSurface(),roughness:0.98}));
-  dwarf.name='Dwarf planet';dwarf.rotation.set(0.09,0.82,-0.15);space.add(dwarf);
+  const dwarf=createDwarfPlanet(dwarfRadius);
+  dwarf.name='Dwarf planet';space.add(dwarf);
+  const system=new THREE.Group();space.add(system);
+  const updateSystem=createKeplerFlight(system);
   const rockLight=new THREE.DirectionalLight(0xffdabe,2.2);
-  rockLight.position.set(-40,28,20);rockLight.layers.enable(1);space.add(rockLight);
+  rockLight.position.set(-40,28,20);rockLight.layers.enable(1);space.add(rockLight,rockLight.target);
   const fill=new THREE.HemisphereLight(0xaec9ef,0x5f433e,0.5);space.add(fill);
 
   const frame=metal(0x394650),rib=metal(0x59656d),dark=metal(0x171f25),gate=metal(0x5e7075);
   const zinc=metal(0x88979a),safety=metal(0xbd813f),rubber=metal(0x151b22);
   const amber=basic(0xffb66f),white=basic(0xc4eeff),blue=basic(0x5baccc);
+  const survey=new THREE.Group();space.add(survey);
+  const buoy=new THREE.Mesh(new THREE.OctahedronGeometry(260),zinc);survey.add(buoy);
+  const collar=new THREE.Mesh(new THREE.TorusGeometry(600,32,8,36),rib);survey.add(collar);
+  const pole=new THREE.Mesh(new THREE.CylinderGeometry(22,22,1500,10),frame);survey.add(pole);
+  for(const side of [-1,1]){
+    box(survey,frame,side*628,0,0,1230,38,48);
+    box(survey,dark,side*880,0,0,610,340,39);
+    for(let i=0;i<6;i++){
+      const x=side*(625+i*100);
+      box(survey,metal(0x274756),x,0,26,87,307,11);
+    }
+    box(survey,blue,side*1250,0,0,88,88,88);
+  }
+  const surveyLamp=new THREE.Mesh(new THREE.SphereGeometry(72,10,8),white);
+  surveyLamp.position.y=780;survey.add(surveyLamp);
   // The bay mouth is in front of the rock. Its side walls lead into the landing bay.
   for(const x of [-6.1,6.1]){
     box(station,frame,x,0,-5.75,1.45,8.8,12);
@@ -126,10 +148,25 @@ export function buildShipApproach(scene,box,metal){
   });
   for(const x of [-13,-9.6,9.6,13]){
     box(station,frame,x,2,-9,2.6,7.7,5.8);
-    for(let y=-1;y<5;y+=0.71)box(station,blue,x,y,-6.08,1.57,0.12,0.035);
+    box(station,dark,x,1.86,-6.03,1.93,6.15,.14);
+    for(let y=-.84;y<4.8;y+=.71){
+      box(station,rib,x,y,-5.88,1.76,.19,.23);
+      box(station,blue,x,y-.13,-5.94,1.47,.057,.04);
+    }
+    for(const y of [-1.42,5.06])box(station,zinc,x,y,-5.88,2.32,.21,.26);
   }
-  box(station,rib,-5.8,9.2,-13,0.44,9.6,0.44);
-  for(let y=5.6;y<14;y+=1.8)box(station,frame,-5.8,y,-13,1.68,0.23,1.68);
+  const towerX=-5.8,towerZ=-13;
+  for(const x of [-.67,.67])for(const z of [-.67,.67])
+    box(station,rib,towerX+x,9.2,towerZ+z,.16,9.6,.16);
+  for(let i=0;i<5;i++){
+    const y=5.55+i*1.82;
+    box(station,frame,towerX,y,towerZ,1.68,.16,1.68);
+    const frontBrace=box(station,zinc,towerX,y+.91,towerZ+.67,.095,2.27,.095);
+    frontBrace.rotation.z=(i%2?1:-1)*.635;
+    const sideBrace=box(station,zinc,towerX+.67,y+.91,towerZ,.095,2.27,.095);
+    sideBrace.rotation.x=(i%2?-1:1)*.635;
+  }
+  box(station,frame,towerX,13.88,towerZ,1.73,.17,1.73);
   const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,8),basic(0xff5b53));
   beacon.position.set(-5.8,14.25,-13);station.add(beacon);
   const halo=document.createElement('canvas');halo.width=halo.height=64;
@@ -157,15 +194,21 @@ export function buildShipApproach(scene,box,metal){
 
   station.scale.set(1.75,1.2,1.15);
   space.traverse(o=>o.layers.set(1));
-  let distance=initialRange;
-  function update(elapsed,time){
-    const tracking=Math.min(1,elapsed/approachTiming.entry);
-    distance=8*Math.pow(initialRange/8,1-Math.pow(tracking,1.55));
-    station.position.set(distance*0.11*(1-tracking),2.06,-14-distance);
-    const skim=1-THREE.MathUtils.smoothstep(distance,450,25000);
-    const lateral=THREE.MathUtils.lerp(.25,.018,skim),vertical=THREE.MathUtils.lerp(.39,.999,skim);
-    dwarf.position.set(station.position.x-dwarfRadius*lateral,-dwarfRadius*vertical-6,
-      station.position.z-Math.sqrt(1-lateral*lateral-vertical*vertical)*dwarfRadius-105);
+  sky.traverse(o=>o.layers.set(2));
+  system.traverse(o=>o.layers.set(2));
+  rockLight.layers.enable(2);fill.layers.enable(2);
+  const origin=new THREE.Vector3();
+  function update(elapsed,time,shipOffset=0,flight){
+    sampleApproach(elapsed,shipOffset,station.position,dwarf.position,survey.position);
+    updateSystem(station.position,flight,time);
+    const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
+    dwarf.layers.set(altitude>4200?2:1);
+    const yaw=flight?.yaw??0;
+    space.rotation.y=sky.rotation.y=yaw;
+    if(flight)space.position.copy(flight.position).negate().applyQuaternion(space.quaternion);
+    else space.position.set(0,0,0);
+    survey.rotation.set(.14,time*.08,-.24);
+    surveyLamp.visible=time%2<1.32;
     const opening=THREE.MathUtils.smoothstep(elapsed,approachTiming.accepted,approachTiming.entry);
     leaves[0].position.x=-2.67-5.2*opening;leaves[1].position.x=2.67+5.2*opening;
     const flash=time%1.45<0.19;
@@ -174,10 +217,14 @@ export function buildShipApproach(scene,box,metal){
   }
   const scopeCamera=new THREE.PerspectiveCamera(24,1.68,0.1,6000000);
   scopeCamera.layers.set(1);
+  const distantCamera=new THREE.PerspectiveCamera();
   const opticalTarget=new THREE.Vector3();
   function aimScope(){
     scopeCamera.position.set(0,2.22,-13.67);
-    opticalTarget.set(station.position.x,station.position.y+5,station.position.z-8);
+    opticalTarget.copy(station.position);
+    opticalTarget.y+=5;opticalTarget.z-=8;
+    space.localToWorld(opticalTarget);
+    const distance=scopeCamera.position.distanceTo(opticalTarget);
     if(distance>130)scopeCamera.position.lerp(opticalTarget,1-130/distance);
     scopeCamera.fov=THREE.MathUtils.clamp(2*THREE.MathUtils.radToDeg(Math.atan(36/Math.min(130,Math.max(18,distance)))),24,78);
     scopeCamera.updateProjectionMatrix();
@@ -185,9 +232,19 @@ export function buildShipApproach(scene,box,metal){
     return scopeCamera;
   }
   update(0,0);
-  return {update,renderScope(renderer){
-    // The telescope resolves the local approach terrain at this magnification.
-    dwarf.visible=false;
-    try{renderer.render(scene,aimScope())}finally{dwarf.visible=true}
-  }};
+  return {update,
+    renderSky(renderer,camera){
+      distantCamera.copy(camera,false);
+      distantCamera.layers.set(2);
+      // A longer near plane keeps distant rings and stellar glows from z-fighting.
+      distantCamera.near=1800;
+      distantCamera.updateProjectionMatrix();
+      renderer.render(scene,distantCamera);
+    },
+    renderScope(renderer){
+      // The telescope resolves the local approach terrain at this magnification.
+      dwarf.visible=false;
+      try{renderer.render(scene,aimScope())}finally{dwarf.visible=true}
+    }
+  };
 }
