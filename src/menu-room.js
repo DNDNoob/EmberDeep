@@ -122,6 +122,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   let closingHangar=0;
   const intro=shipIntro&&createShipIntro({...shipIntro,sfx,appearance,
     ready:()=>lobbyReady,tower:()=>hangar?.tower,door:progress=>hangarFront?.setAccess(progress),
+    hangarClearance:lobbyClearance,
     arrive(x,z,yaw,pitch){
       closingHangar=1;
       channel=null;Object.assign(walker.b,{x,z,y:0,vx:0,vz:0,vy:0,bob:0});
@@ -732,12 +733,13 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
   function render(exposure,time,mazeExposure=exposure){
     if(intro?.active){
-      intro.render(renderer,exposure,(camera,fromFlightDeck=false,airlockOpen=false)=>{
+      intro.render(renderer,exposure,(camera,fromFlightDeck=false,airlockOpen=false,eva=null)=>{
         animateLobby(time,camera);pool();
         lights.update(camera,0.08);
         hangar.setFlightView(fromFlightDeck,airlockOpen);
+        if(eva)scene.add(eva);
         try{renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,camera)}
-        finally{hangar.setFlightView(false)}
+        finally{if(eva)eva.removeFromParent();hangar.setFlightView(false)}
       });
       return;
     }

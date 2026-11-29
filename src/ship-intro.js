@@ -5,7 +5,9 @@ import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRa
 import {approachTiming,approachLane} from './ship-approach.js';
 import {createShipCruise} from './ship-cruise.js';
 import {createShipSurface,landingCeiling,landingSpeed,oxygenCapacity} from './ship-surface.js';
-import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply,fuelWarning} from './ship-intro-art.js';
+import {bayPressureCycle} from './hangar-systems.js';
+import {CAMERA_VIEWS,cameraViewRig,nextCameraView} from './camera-view.js';
+import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply} from './ship-intro-art.js';
 
 const warning='Error. Response not detected. Check Ship Computer for details.';
 const dockingRequest='Sending docking sequence…';
@@ -18,7 +20,8 @@ const waitForFlightDeck=112;
 const clamp=THREE.MathUtils.clamp;
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
-export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,flightControls,cameraControl,editName}){
+export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,flightControls,cameraControl,
+  characterCamera,cycleCharacterCamera,hangarClearance,editName}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x030910);
   const cabinFill=new THREE.HemisphereLight(0xe4f3ff,0x707378,1.73);
@@ -27,6 +30,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   camera.layers.enable(1);scene.add(camera);
   const dockCamera=new THREE.PerspectiveCamera();
   const chaseCamera=new THREE.PerspectiveCamera(58,1,.6,6000000);
+  const evaCamera=new THREE.PerspectiveCamera(),evaRig=cameraViewRig();
+  let evaModel;
   chaseCamera.layers.set(1);chaseCamera.layers.enable(3);
   const chaseOrbit={yaw:.56,pitch:.29},orbitLimits=[.14,1.02];
   let flightShip,chase=false,flightPower=0,inputPaused=false;
@@ -41,11 +46,12 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     interaction=document.getElementById('shipInteraction'),caption=document.getElementById('shipCaption'),
     oxygenHud=document.getElementById('shipOxygen'),cameraPanel=document.getElementById('shipCamera'),
     cameraButton=document.getElementById('shipCameraToggle'),cameraReadout=document.getElementById('shipCameraReadout');
-  const terminal={mode:'log',calls:3,scope:false,projected:false,queued:false,docked:false};
+  const terminal={mode:'log',calls:3,scope:false,projected:false,queued:false,docked:false,bayPressure:0};
   let active=true,shown=true,stage='bunk',clock=0,rise=0,elapsed=0,startedApproach=false;
   let warned=false,captionUntil=0,objective='',hint='',subtitle='';
   let wearing=false,approved=false,key=false,crewOpen=0,crewUnlocked=false,inQuarters=true,news=false;
   let inGalley=false,badge=false,towerUnlocked=false,overrideTime=0;
+  let pressurizing=false;
   let airlock=0,airlockOpen=false,grounded=false,seat=false,impact=0,down=false,recover=0;
   let editing=false,focused=null,selected=null,contactRead=false,doorOpen=0,arrived=false;
   let callSent=false,accepted=false;
@@ -132,12 +138,16 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     art.syncJacket(appearance.getName(),appearance.getJacketColor(),appearance.getLook(),wearing);
     bunk.vanity.setJacket(wearing,approved,wearing&&!key);
   }
+  function vacuumAtHatch(){return surfaceLanded||terminal.docked&&terminal.bayPressure<1}
+  function changeSuit(on){suited=on;art.setSuit(on);sfx('pick')}
   function updateObjective(){
     if(stage==='surface'){
       objective=oxygen<45?'Return up the ramp for oxygen.':'Explore the surface. Return up the ramp to board.';
     }else if(stage==='hangar'){
       objective=overrideTime>0?'Reach the lobby. Override expires in '+Math.ceil(overrideTime)+'s.':
-        towerUnlocked?'Use the Bay Control console to unlock the lobby door.':
+        pressurizing?'Wait for Hangar 3 to finish pressurizing.':
+        towerUnlocked?terminal.bayPressure<1?'Use the Bay Control console to pressurize Hangar 3.':
+        suited?'Stow your spacesuit or unlock the lobby door at Bay Control.':'Unlock the lobby door at Bay Control.':
         badge?'Use the access badge to unlock Bay Control.':'Find a way into the Bay Control tower.';
     }else if(stage==='bunk'||stage==='rising')objective='Get out of bed.';
     else if(!wearing)objective='Put on your jacket.';
@@ -145,7 +155,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     else if(!key)objective='Select the bulge in the mirror to take the key.';
     else if(!crewUnlocked)objective='Unlock the crew quarters.';
     else if(down)objective='Get back on your feet.';
-    else if(terminal.docked)objective='Leave through the airlock.';
+    else if(terminal.docked)objective=vacuumAtHatch()&&(!suited||oxygen<=0)?
+      'Hangar 3 is in vacuum. Equip the EVA suit and oxygen by the aft airlock.':'Leave through the airlock.';
     else if(surface?.motion)objective=surface.motion==='landing'?'Stay seated for surface touchdown.':'Stay seated until liftoff is complete.';
     else if(surfaceLanded)objective=!suited?'Put on the EVA suit beside the aft airlock.':
       oxygen<=0?'Connect an oxygen tank across from the EVA locker.':'Open the aft airlock for a surface walk, or select Liftoff.';
@@ -163,9 +174,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     if(interaction.textContent!==hint)interaction.textContent=hint;
     const line=clock<captionUntil?subtitle:'';
     if(caption.textContent!==line)caption.textContent=line;
-    cameraPanel.hidden=!canUseChase();
+    const eva=canUseEva();
+    cameraPanel.hidden=!canUseChase()&&!eva;
     if(!cameraPanel.hidden){
-      const shortcut=cameraControl(),label=chase?'Cockpit view':'Chase view';
+      const shortcut=cameraControl(),label=eva?CAMERA_VIEWS[nextCameraView(characterCamera())]:chase?'Cockpit view':'Chase view';
       const button=shortcut?shortcut+' · '+label:label;
       if(cameraButton.textContent!==button){
         cameraButton.textContent=button;
@@ -180,7 +192,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         if(cameraReadout.textContent!==readout)cameraReadout.textContent=readout;
       }
     }
-    const showOxygen=suited&&(surfaceLanded||stage==='surface');
+    const showOxygen=suited&&vacuumAtHatch();
     oxygenHud.hidden=!showOxygen;
     if(showOxygen){
       const seconds=Math.ceil(oxygen);
@@ -240,7 +252,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     hatch:'Open airlock',previousTarget:'Previous destination',nextTarget:'Next destination',
     log:'Read contact history',read:'Check Ship Computer',scope:'Aim telescope',window:'Transfer telescope feed to windows',
     hail:'Hail station',obera:'Hail Obera',queue:'Queue message for relay',wait:'Await clearance',launch:'Launch ship',cargo:'Check Quantum Freezer cargo',
-    badge:'Pick up bay access badge',towerDoor:'Use Bay Control door',override:'Unlock lobby door for 30 seconds'
+    atmosphere:'Read atmosphere sensors',fuel:'Check hangar fuel report',pressurize:'Pressurize Hangar 3',
+    towerSuit:'Stow spacesuit',badge:'Pick up bay access badge',towerDoor:'Use Bay Control door',override:'Unlock lobby door for 30 seconds'
   };
   function label(id){
     if(typeof id==='object')return id.label;
@@ -295,7 +308,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         break;
       case 'hatch':
         if(!terminal.docked&&!surfaceLanded)say('Airlock sealed during flight.');
-        else if(surfaceLanded&&(!suited||oxygen<=0))say('Put on the EVA suit and connect an oxygen tank before opening the airlock.');
+        else if(vacuumAtHatch()&&(!suited||oxygen<=0))say('Put on the EVA suit and connect an oxygen tank before opening the airlock.');
         else if(!airlockOpen){airlockOpen=true;sfx('door')}
         break;
       case 'surfaceFlight':
@@ -303,10 +316,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         else if(surfaceApproach())landOnSurface();
         break;
       case 'suit':
-        if(suited&&surfaceLanded&&airlock>0){
-          closeSurfaceHatch();say('Airlock sealed. Suit stowed.');
+        if(suited&&vacuumAtHatch()&&(airlockOpen||airlock>0)){
+          sealAirlock();say('Airlock sealed. Suit stowed.');
         }
-        suited=!suited;art.setSuit(suited);sfx('pick');break;
+        changeSuit(!suited);break;
       case 'oxygen':
         if(!suited)say('Put on the EVA suit first.');
         else{oxygen=oxygenCapacity;sfx('pick');say('Oxygen tank connected.')}
@@ -328,8 +341,19 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         if(!badge)say('Bay Control requires an operations badge.');
         else{towerUnlocked=true;tower().unlock();sfx('door')}
         break;
+      case 'pressurize':
+        if(!pressurizing&&terminal.bayPressure<1){
+          pressurizing=true;sfx('door');say('Hangar pressurization started. Keep your suit on until the air is breathable.',5);
+        }
+        break;
+      case 'towerSuit':
+        if(terminal.bayPressure<1)say('Keep your spacesuit on until the hangar is pressurized.');
+        else if(suited){changeSuit(false);say('Spacesuit stowed. Hangar atmosphere is breathable.')}
+        break;
       case 'override':
-        overrideTime=overrideDuration;tower().update(overrideTime);sfx('door');say('Lobby access granted for 30 seconds.');break;
+        if(terminal.bayPressure<1)say('Pressurize Hangar 3 before opening the lobby door.');
+        else{overrideTime=overrideDuration;sfx('door');say('Lobby access granted for 30 seconds.')}
+        break;
       default:useComputer(id);
     }
     updateObjective();updateHud();
@@ -376,12 +400,12 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     surface.land(cruise.planet);
     say('Descending to the surface below you.',4);
   }
-  function closeSurfaceHatch(){
+  function sealAirlock(){
     airlockOpen=false;airlock=0;art.setHatch('SEALED',0);
   }
   function liftOff(){
     if(!seat)setSeat(true);
-    closeSurfaceHatch();
+    sealAirlock();
     surfaceLanded=false;manual=true;
     terminal.mode='liftoff';art.drawComputer(terminal,focused);
     surface.launch();
@@ -409,10 +433,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       terminal.queued=true;say('Message queued for relay.');
     }
     if(id==='wait')say('Uplink standing by for line-of-sight clearance.');
-    if(id==='cargo')terminal.mode='cargo';
+    if(id==='cargo'||id==='atmosphere'||id==='fuel')terminal.mode=id;
     if(id==='launch'){
       terminal.mode='launch';
-      if(terminal.docked){sfx('shipWarning');say(fuelWarning,6.2,'launch')}
+      if(terminal.docked){sfx('shipWarning');say('Launch aborted. Hangar 3 fuel depot is empty. See the hangar fuel report.',6.2,'launch')}
       else if(surfaceLanded)liftOff();
       else say('Launch is unavailable during approach.');
     }
@@ -421,7 +445,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   function canUseChase(){
     return active&&shown&&!inputPaused&&!editing&&stage==='ship'&&seat&&!terminal.docked&&!surfaceLanded&&elapsed<approachTiming.entry;
   }
+  function canUseEva(){return active&&shown&&!inputPaused&&!editing&&suited&&(stage==='surface'||stage==='hangar')}
   function toggleCamera(){
+    if(canUseEva()){cycleCharacterCamera();updateHud();return true}
     if(!canUseChase())return false;
     chase=!chase;
     if(chase)flightShip??=createFlightShip(scene);
@@ -497,10 +523,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       elapsed=approachTiming.land;terminal.docked=true;
       lateral=strafe=thrust=0;manual=assistedApproach=false;
       impact=1;down=!seat;
-      art.setSeat(seat,true);art.setHatch('DOCKED',airlock);
+      art.setSeat(seat,true);art.setHatch('VACUUM / EVA REQUIRED',airlock);
       terminal.projected=false;art.drawComputer(terminal,focused);
       sfx(seat?'shipLand':'shipFall');
-      say(seat?'Docking complete. Airlock released.':'You hit the deck. Docking complete.',4);
+      say(seat?'Docking complete. Hangar atmosphere is vacuum. EVA gear required.':'You hit the deck. Hangar atmosphere is vacuum. EVA gear required.',5);
     }
   }
   function updatePilot(){
@@ -541,12 +567,37 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     stage='surface';art.cabin.visible=bunk.group.visible=false;
     body.z=Math.max(body.z,SHIP_AIRLOCK.z+.14);
   }
-  function boardFromSurface(emergency=false){
+  function boardFromVacuum(emergency=false){
     stage='ship';art.cabin.visible=bunk.group.visible=true;
+    camera.far=6000000;camera.updateProjectionMatrix();
     Object.assign(body,{x:emergency?0:body.x,z:emergency?5.85:SHIP_AIRLOCK.z-.26,y:0,vx:0,vz:0,vy:0,bob:0});
     if(emergency){
-      closeSurfaceHatch();say('Oxygen depleted. Emergency recovery returned you to the airlock. Connect a fresh tank.',6);
+      sealAirlock();tower()?.resetWalker();
+      say('Oxygen depleted. Emergency recovery returned you to the airlock. Connect a fresh tank.',6);
     }
+  }
+  function updateBay(dt){
+    if(pressurizing){
+      const before=terminal.bayPressure;
+      terminal.bayPressure=Math.min(1,before+dt/bayPressureCycle);
+      if(Math.floor(before*100)!==Math.floor(terminal.bayPressure*100)&&terminal.mode==='atmosphere')
+        art.drawComputer(terminal,focused);
+      if(terminal.bayPressure===1){
+        pressurizing=false;
+        art.setHatch(airlock===1?'OPEN':'HANGAR BREATHABLE',airlock);
+        say('Hangar pressure stable. You can remove your spacesuit.',5);
+      }
+    }
+    overrideTime=Math.max(0,overrideTime-dt);
+    const next=clamp(doorOpen+(overrideTime>0?1:-1)*dt/.6,0,1);
+    if(next!==doorOpen){doorOpen=next;door(doorOpen)}
+    tower()?.update(overrideTime,terminal.bayPressure,suited);
+  }
+  function drainOxygen(dt){
+    const before=oxygen;
+    oxygen=Math.max(0,oxygen-dt);
+    if(before>=45&&oxygen<45){sfx('shipWarning');say('Oxygen reserve. Return to the ship.',4)}
+    if(oxygen===0)boardFromVacuum(true);
   }
   function update(dt,input,paused){
     if(!active||!shown)return;
@@ -587,21 +638,13 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
         if(!seat)walker.step(dt,stage==='hangar'?{...input,jump:false}:input,view.yaw);
       }
-      if(terminal.docked){
-        overrideTime=Math.max(0,overrideTime-dt);
-        const next=clamp(doorOpen+(overrideTime>0?1:-1)*dt/0.6,0,1);
-        if(next!==doorOpen){doorOpen=next;door(doorOpen)}
-        tower()?.update(overrideTime);
-      }
+      if(terminal.docked)updateBay(dt);
+      if(stage==='surface'||stage==='hangar'&&terminal.bayPressure<1)drainOxygen(dt);
       if(stage==='ship'&&airlock===1&&body.z>=SHIP_AIRLOCK.z){
         if(surfaceLanded)enterSurface();
         else enterHangar();
       }else if(stage==='surface'){
-        const before=oxygen;
-        oxygen=Math.max(0,oxygen-dt);
-        if(before>=45&&oxygen<45){sfx('shipWarning');say('Oxygen reserve. Return to the ship.',4)}
-        if(oxygen===0)boardFromSurface(true);
-        else if(body.z<=SHIP_AIRLOCK.z+.02&&body.z>7.8&&Math.abs(body.x)<1.86)boardFromSurface();
+        if(body.z<=SHIP_AIRLOCK.z+.02&&body.z>7.8&&Math.abs(body.x)<1.86)boardFromVacuum();
       }
       else if(stage==='hangar'&&!grounded){
         const local=hangarRamp.toLocal(body.x,body.z,rampPoint);
@@ -632,7 +675,11 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       camera.updateProjectionMatrix();
     }
     position();
-    if(stage==='hangar'){renderHangar(camera);return}
+    const exteriorEva=placeEvaCamera();
+    if(stage==='hangar'){
+      renderHangar(exteriorEva?evaCamera:camera,false,false,exteriorEva?evaModel.model:null);
+      return;
+    }
     renderer.toneMappingExposure=exposure;
     if(chase){
       const distance=Math.max(48,46/aspect),horizontal=distance*Math.cos(chaseOrbit.pitch);
@@ -657,7 +704,26 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       try{renderForeground(renderer,camera)}finally{camera.layers.enable(1)}
       return;
     }
-    renderer.setRenderTarget(null);art.renderSky(renderer,camera);renderForeground(renderer,camera);
+    const viewCamera=exteriorEva?evaCamera:camera;
+    renderer.setRenderTarget(null);art.renderSky(renderer,viewCamera);
+    if(exteriorEva)scene.add(evaModel.model);
+    try{renderForeground(renderer,viewCamera)}
+    finally{if(exteriorEva)evaModel.model.removeFromParent()}
+  }
+  function surfaceClearance(origin,direction,distance){
+    for(let d=.16;d<distance;d+=.16){
+      const x=origin.x+direction.x*d,z=origin.z+direction.z*d;
+      if(origin.y+direction.y*d<surface.groundAt(x,z)+.22)return Math.max(0,d-.16);
+    }
+    return distance;
+  }
+  function placeEvaCamera(){
+    if(!canUseEva()||characterCamera()==='first')return false;
+    evaCamera.copy(camera,false);
+    if(!evaRig.place(evaCamera,characterCamera(),eye,stage==='hangar'?hangarClearance:surfaceClearance))return false;
+    evaModel??=art.createEvaModel();
+    evaModel.pose(body,view.yaw);
+    return true;
   }
   function renderForeground(renderer,viewCamera){
     const clear=renderer.autoClear,background=scene.background;
@@ -675,11 +741,12 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   return {update,render,look,show,cancel,wakeAlarm,toggleCamera,
     use(x,y){return use(aim(x,y))},
     get active(){return active},get editing(){return editing},get aimed(){return !!selected&&shown},
+    get pitchEnabled(){return seat&&cruising&&manual&&!cruise.returning&&!surface?.motion&&!surfaceLanded},
     get position(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch}},
     get camera(){return camera},
     get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime,manual,lateral,thrust,
       cruising,returning:cruise.returning,speed:cruise.speed,heading:cruise.yaw,flightPosition:cruise.position.toArray(),
       destination:cruise.targetIndex,surfaceLanded,surfaceMotion:surface?.motion,surfaceCoordinates:surfaceLanded?surface.coordinates:null,
-      suited,oxygen,chase,altitude:cruise.altitude,...terminal}}
+      suited,oxygen,chase,flightPitch:cruise.pitch,characterView:characterCamera(),altitude:cruise.altitude,...terminal}}
   };
 }

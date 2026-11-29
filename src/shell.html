@@ -228,6 +228,7 @@
   #shipCamera{position:absolute;top:clamp(14px,4vh,34px);right:clamp(14px,4vw,48px);text-align:right}
   #shipCameraToggle,body.touch #shipCameraToggle{pointer-events:auto;padding:8px 11px;border:1px solid #5d858e;border-radius:3px;background:#101f28ed;color:#e9f6f3;font:600 14px 'Segoe UI',sans-serif;cursor:pointer}
   #shipCameraToggle:hover,#shipCameraToggle:focus-visible{border-color:#d0f0ec;background:#1e3540}
+  #shipSettings,body.touch #shipSettings{position:absolute;left:clamp(14px,4vw,48px);bottom:clamp(14px,4vh,34px);pointer-events:auto;padding:8px 11px;border:1px solid #5d858e;border-radius:3px;background:#101f28ed;color:#e9f6f3;font:600 14px 'Segoe UI',sans-serif;box-shadow:none}
   #shipCameraReadout:not([hidden]){margin-top:6px;padding:7px 10px;background:#0b171ee8;color:#c3e6ea;font:600 12px monospace}
   body:has(#shipIntroHud:not([hidden]) #shipCamera:not([hidden]) [aria-pressed="true"]) :is(#hubCross,#tFlash){visibility:hidden}
   @media(max-width:600px){#shipCamera{top:auto;bottom:112px}#shipCameraReadout:not([hidden]){max-width:68vw}}
@@ -245,6 +246,8 @@
   body.touch.hub-room #tJump,body.touch.hub-room #tFlash{width:58px;height:58px;bottom:18px}
   body.touch.hub-room #tFlash{right:91px}
   :is(#title,.shared-terminal){position:fixed;z-index:7;left:0;top:0;transform-origin:0 0;box-sizing:border-box;overflow:auto;touch-action:pan-y;background:#0d1d23;color:#c1ecd9;scrollbar-color:#43786e #0d1d23}
+  body.intro-settings #shipIntroHud,body.intro-settings #touch{visibility:hidden}
+  body.intro-settings #title{left:50%;top:50%;transform:translate(-50%,-50%)!important;width:min(740px,94vw)!important;height:auto!important;max-height:90dvh;outline:1px solid #5b817b;box-shadow:0 0 0 100vmax #050b10be}
   :is(#stationCard,[data-screen-id=stationCard]){position:relative;box-sizing:border-box;min-height:100%;width:100%;padding:22px 26px;font:16px Consolas,"Courier New",monospace;text-align:left;
     background:repeating-linear-gradient(0deg,#07131516 0 1px,transparent 1px 4px),radial-gradient(ellipse at 28% 0,#203c40,#101d24 65%,#101921)}
   :is(#stationCard,[data-screen-id=stationCard]) h1{margin:0 94px 18px 0;padding:0 0 11px;border-bottom:1px solid #416662;font:600 30px Consolas,"Courier New",monospace;color:#bdf1d5;letter-spacing:0;text-shadow:0 0 12px #81d7bc49}
@@ -362,6 +365,7 @@
 <div id="shipIntroHud" hidden>
   <div id="shipGoal"></div><div id="shipOxygen" hidden></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
   <div id="shipCamera" hidden><button id="shipCameraToggle" type="button" aria-pressed="false">Chase view</button><div id="shipCameraReadout" hidden></div></div>
+  <button id="shipSettings" type="button">Settings</button>
 </div>
 <form id="shipNameForm" hidden aria-label="Edit jacket nametag">
   <label for="shipName">Jacket nametag</label>

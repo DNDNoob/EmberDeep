@@ -16,7 +16,7 @@ export function createShipCruise(){
   const targets=[{name:'EMBERDEEP',center:station},{name:'SURVEY RELAY',center:relay},...bodies,
     {name:'ASTEROID SURFACE',center:planet,radius:dwarfRadius}];
   let selected=0;
-  const cruise={position,yaw:0,orientation:null,surfaceLocal:false,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
+  const cruise={position,yaw:0,pitch:0,orientation:null,surfaceLocal:false,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
     planet,stop(){velocity.set(0,0,0)},
     get altitude(){return position.distanceTo(planet)-dwarfRadius},
     get speed(){return velocity.length()},
@@ -72,20 +72,24 @@ export function createShipCruise(){
     if(cruise.returning){
       moveTowardCourse(dt);
       cruise.yaw=damp(wrapAngle(cruise.yaw),0,2.2,dt);
-      if(position.lengthSq()<4&&Math.abs(cruise.yaw)<.008){
-        position.set(0,0,0);cruise.yaw=0;cruise.returning=false;
+      cruise.pitch=damp(cruise.pitch,0,2.2,dt);
+      if(position.lengthSq()<4&&Math.abs(cruise.yaw)<.008&&Math.abs(cruise.pitch)<.008){
+        position.set(0,0,0);cruise.yaw=cruise.pitch=0;cruise.returning=false;
         return 'joined';
       }
       return;
     }
     cruise.yaw=wrapAngle(cruise.yaw+(input.mx||0)*.95*dt);
+    cruise.pitch=clamp(cruise.pitch+(input.flightPitch||0)*.83*dt,-1.4,1.4);
     const stationRange=position.distanceTo(station),relayRange=position.distanceTo(relay);
     const altitude=solids.reduce((nearest,{center,radius})=>Math.min(nearest,position.distanceTo(center)-radius),Infinity);
     const maxSpeed=THREE.MathUtils.lerp(localSpeed,cruiseSpeed,THREE.MathUtils.smoothstep(stationRange,3000000,5200000));
     const speed=clamp(Math.min(stationRange*.8,relayRange*.8,altitude*.9),3200,maxSpeed);
     const throttle=clamp(-(input.my||0),0,1);
     const climb=Number(!!input.jump)-Number(!!input.crouch);
-    forward.set(Math.sin(cruise.yaw)*throttle,climb*.65,-Math.cos(cruise.yaw)*throttle).multiplyScalar(speed);
+    const horizontal=throttle*Math.cos(cruise.pitch);
+    forward.set(Math.sin(cruise.yaw)*horizontal,Math.sin(cruise.pitch)*throttle+climb*.65,-Math.cos(cruise.yaw)*horizontal);
+    forward.clampLength(0,1).multiplyScalar(speed);
     velocity.lerp(forward,1-Math.exp(-(input.my>0?8:2.8)*dt));
     position.addScaledVector(velocity,dt);
     cruise.limited=false;
@@ -106,7 +110,7 @@ export function createShipCruise(){
     const km=Math.max(0,radial.length()-surfaceRadius)/1000;
     const bearing=wrapAngle(Math.atan2(radial.x,-radial.z)-cruise.yaw);
     const degrees=Math.round(Math.abs(THREE.MathUtils.radToDeg(bearing))/5)*5;
-    const elevation=THREE.MathUtils.radToDeg(Math.atan2(radial.y,Math.hypot(radial.x,radial.z)));
+    const elevation=THREE.MathUtils.radToDeg(Math.atan2(radial.y,Math.hypot(radial.x,radial.z))-cruise.pitch);
     const line=degrees<5?'AHEAD':degrees>=175?'BEHIND':degrees+'° '+(bearing<0?'L':'R');
     return (km<25?km.toFixed(1):km.toFixed(0))+' KM  '+line+(Math.abs(elevation)>10?(elevation>0?'  ↑':'  ↓'):'');
   }

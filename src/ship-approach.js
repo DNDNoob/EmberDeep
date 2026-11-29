@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
-import {createDwarfPlanet,hangarTerrain} from './dwarf-terrain.js';
+import {createDwarfPlanet,createHangarCliff,hangarTerrain} from './dwarf-terrain.js';
 import {createKeplerFlight} from './kepler-flight.js';
 
 const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
@@ -121,6 +121,14 @@ export function buildShipApproach(scene,box,metal){
     box(station,rib,side*12.28,4.68,-7.22,5.22,.48,6.1);
     for(let i=0;i<7;i++)box(station,zinc,side*(10.18+i*.66),4.99,-7.25,.077,.13,5.31);
     for(const z of [-8.1,-11.8,-15.4])box(station,amber,side*13.94,5.0,z,.12,.076,.34);
+    const flank=box(station,frame,side*9.23,3.46,-1.05,4.52,1.05,4.21);
+    flank.rotation.z=side*-.44;
+    const strip=box(station,blue,side*8.9,3.91,1.09,3.73,.079,.063);
+    strip.rotation.z=side*-.44;
+    box(station,dark,side*14.7,.30,-13.9,5.8,9.6,1.2);
+    box(station,frame,side*15.15,3.98,-9.7,5.17,1.72,10.1);
+    const berm=box(station,frame,side*16.83,1.47,-9.4,1.55,7.39,8.55);
+    berm.rotation.z=side*-.27;
   }
   const baySign=worldSign(station,['EMBERDEEP','HANGAR 03'],0,4.46,.73,5.46,.91,{
     background:'#202a2f',border:'#907451',color:'#ffe1ab',font:'700 72px monospace',subFont:'600 40px monospace'
@@ -155,7 +163,7 @@ export function buildShipApproach(scene,box,metal){
     }
     for(const y of [-1.42,5.06])box(station,zinc,x,y,-5.88,2.32,.21,.26);
   }
-  const towerX=-5.8,towerZ=-13;
+  const towerX=-10.3,towerZ=-3.1;
   for(const x of [-.67,.67])for(const z of [-.67,.67])
     box(station,rib,towerX+x,9.2,towerZ+z,.16,9.6,.16);
   for(let i=0;i<5;i++){
@@ -168,14 +176,14 @@ export function buildShipApproach(scene,box,metal){
   }
   box(station,frame,towerX,13.88,towerZ,1.73,.17,1.73);
   const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,8),basic(0xff5b53));
-  beacon.position.set(-5.8,14.25,-13);station.add(beacon);
+  beacon.position.set(towerX,14.25,towerZ);station.add(beacon);
   const halo=document.createElement('canvas');halo.width=halo.height=64;
   const g=halo.getContext('2d'),glow=g.createRadialGradient(32,32,0,32,32,32);
   glow.addColorStop(0,'#ffd1a9');glow.addColorStop(0.23,'#ff5535b0');glow.addColorStop(1,'#ff332200');
   g.fillStyle=glow;g.fillRect(0,0,64,64);
   const beaconGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(halo),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
   beaconGlow.position.copy(beacon.position);beaconGlow.scale.setScalar(4.3);station.add(beaconGlow);
-  const terrain=hangarTerrain();station.add(terrain);
+  station.add(hangarTerrain(),createHangarCliff());
   // Combine static hardware by material, while the two gate leaves remain independently animated.
   for(const parent of [station,...leaves]){
     const batches=new Map();
@@ -197,7 +205,7 @@ export function buildShipApproach(scene,box,metal){
   sky.traverse(o=>o.layers.set(2));
   system.traverse(o=>o.layers.set(2));
   rockLight.layers.enable(2);fill.layers.enable(2);
-  const origin=new THREE.Vector3();
+  const origin=new THREE.Vector3(),inertialFacing=new THREE.Euler();
   function update(elapsed,time,shipOffset=0,flight){
     sampleApproach(elapsed,shipOffset,station.position,dwarf.position,survey.position);
     updateSystem(station.position,flight,time);
@@ -205,7 +213,7 @@ export function buildShipApproach(scene,box,metal){
     dwarf.layers.set(altitude>4200?2:1);
     dwarf.visible=!flight?.surfaceLocal;
     if(flight?.orientation)space.quaternion.copy(flight.orientation);
-    else space.rotation.set(0,flight?.yaw??0,0);
+    else space.quaternion.setFromEuler(inertialFacing.set(flight?.pitch??0,-(flight?.yaw??0),0,'YXZ')).invert();
     sky.quaternion.copy(space.quaternion);
     if(flight)space.position.copy(flight.position).negate().applyQuaternion(space.quaternion);
     else space.position.set(0,0,0);
