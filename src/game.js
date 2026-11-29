@@ -9280,6 +9280,7 @@ addEventListener('keydown',e=>{
     if(state==='room'&&doorVisit?.first===MP.id){e.preventDefault();doorControl('invite');return}
   }
   if((e.code==='Tab'||e.target?.closest?.('#doorPartyActions,#doorPartyJoin')&&['Enter','NumpadEnter','Space'].includes(e.code))&&doorLocalReady()&&doorInvites.size)return;
+    if(state==='title'&&hub.intro?.toggleCamera())return;
     setCameraView(nextCameraView(cameraView));
     say(CAMERA_VIEWS[cameraView],1.4);
     return;
@@ -9546,6 +9547,7 @@ function pollPad(){
     if(hit(15)){if(POT.belt.length)potSel(1);else setBright(bright+0.15)}
   }else if(state==='title'){
     pad.sprint=B(6)||B(4);
+    if(hit(11))hub.intro?.toggleCamera();
     if(hit(2)||hit(7)||hit(9))hub.interact();
   }
   else if(state==='room'&&archiveRun&&hit(8))finishArchive();
@@ -11334,6 +11336,7 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
+    cameraControl:()=>({keyboard:'J',controller:'R3',touch:''})[roomInputDevice()],
     flightControls:freeFlight=>{
       const turn=freeFlight?'turn':'strafe';
       const forward=roomInputDevice()==='keyboard'?'W thrust  /  S brake  /  A D '+turn:'Move stick  ↑ thrust  ↓ brake  ↔ '+turn;

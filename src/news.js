@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'A view from outside the ship',
+    body:'From the pilot seat, switch to Chase View to see your ship flying through space. Look around the hull as you fly, then switch back to use the cockpit controls.'},
   {date:'2026-11-28',title:'Rough ground',
     body:'Step off the stern ramp to find layered cliffs, overlapping impact craters, and fields of scattered boulders. The terrain changes with your landing site.'},
   {date:'2026-11-28',title:'Touch down beyond the hangar',
