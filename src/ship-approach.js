@@ -203,8 +203,10 @@ export function buildShipApproach(scene,box,metal){
     updateSystem(station.position,flight,time);
     const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
     dwarf.layers.set(altitude>4200?2:1);
-    const yaw=flight?.yaw??0;
-    space.rotation.y=sky.rotation.y=yaw;
+    dwarf.visible=!flight?.surfaceLocal;
+    if(flight?.orientation)space.quaternion.copy(flight.orientation);
+    else space.rotation.set(0,flight?.yaw??0,0);
+    sky.quaternion.copy(space.quaternion);
     if(flight)space.position.copy(flight.position).negate().applyQuaternion(space.quaternion);
     else space.position.set(0,0,0);
     survey.rotation.set(.14,time*.08,-.24);
@@ -243,8 +245,9 @@ export function buildShipApproach(scene,box,metal){
     },
     renderScope(renderer){
       // The telescope resolves the local approach terrain at this magnification.
+      const visible=dwarf.visible;
       dwarf.visible=false;
-      try{renderer.render(scene,aimScope())}finally{dwarf.visible=true}
+      try{renderer.render(scene,aimScope())}finally{dwarf.visible=visible}
     }
   };
 }

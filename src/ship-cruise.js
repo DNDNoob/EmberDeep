@@ -13,11 +13,17 @@ export function createShipCruise(){
   const bodies=KEPLER_FLIGHT_BODIES.map(body=>({name:body.name.toUpperCase(),offset:body.offset,center:new THREE.Vector3(),
     radius:body.radius*(body.kind==='star'?1.24:1.015)}));
   const solids=[{center:planet,radius:dwarfRadius+460},{center:relay,radius:1800},...bodies.filter(body=>body.radius)];
-  const targets=[{name:'EMBERDEEP',center:station},{name:'SURVEY RELAY',center:relay},...bodies];
+  const targets=[{name:'EMBERDEEP',center:station},{name:'SURVEY RELAY',center:relay},...bodies,
+    {name:'ASTEROID SURFACE',center:planet,radius:dwarfRadius}];
   let selected=0;
-  const cruise={position,yaw:0,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
+  const cruise={position,yaw:0,orientation:null,surfaceLocal:false,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
+    planet,stop(){velocity.set(0,0,0)},
+    get altitude(){return position.distanceTo(planet)-dwarfRadius},
     get speed(){return velocity.length()},
-    get target(){const {name,center}=targets[selected];return {name,range:readout(center),index:selected+1,count:targets.length}},
+    get target(){
+      const {name,center,radius}=targets[selected];
+      return {name,range:readout(center,center===planet?radius:0),index:selected+1,count:targets.length};
+    },
     get targetIndex(){return selected}};
 
   function sampleChart(elapsed,lateral){
@@ -93,11 +99,11 @@ export function createShipCruise(){
       position.setLength(chartRadius);velocity.set(0,0,0);cruise.limited=true;
     }
     const closing=radial.copy(station).sub(position).dot(velocity)>0;
-    if(closing&&throttle>0&&stationRange<rendezvousRange)return 'rendezvous';
+    if(targets[selected].center!==planet&&closing&&throttle>0&&stationRange<rendezvousRange)return 'rendezvous';
   }
-  function readout(target){
+  function readout(target,surfaceRadius){
     radial.copy(target).sub(position);
-    const km=radial.length()/1000;
+    const km=Math.max(0,radial.length()-surfaceRadius)/1000;
     const bearing=wrapAngle(Math.atan2(radial.x,-radial.z)-cruise.yaw);
     const degrees=Math.round(Math.abs(THREE.MathUtils.radToDeg(bearing))/5)*5;
     const elevation=THREE.MathUtils.radToDeg(Math.atan2(radial.y,Math.hypot(radial.x,radial.z)));

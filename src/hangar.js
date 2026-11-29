@@ -275,7 +275,7 @@ function nozzleGeometry(){
   const g=new THREE.LatheGeometry(pts,18);g.rotateZ(Math.PI/2);return g;
 }
 
-function buildShip(glowMap){
+function buildShip(glowMap,surfaceRamp=false){
   const ship=new THREE.Group(),bag=makeBag();
   ship.name='Passenger ship exterior';
   const hullSkin=Object.assign(hullTexture(),{flipY:false});
@@ -313,8 +313,17 @@ function buildShip(glowMap){
   }
   for(const y of [-1.93,1.31])bag.box('dark',stern,y,0,0.32,0.26,4.56,2);
   bag.box('accent',stern-0.19,1.25,0,0.056,0.07,4.12,2);
-  bag.box('dark',stern+0.86,-0.35,0,0.18,2.93,3.96,2);
-  bag.box('teal',stern+0.75,0.91,0,0.08,0.08,3.8,2);
+  const sternHatch=new THREE.Group();ship.add(sternHatch);
+  const door=makeBag();
+  door.box('dark',stern+.86,-.35,0,.18,2.93,3.96,2);
+  door.box('teal',stern+.75,.91,0,.08,.08,3.8,2);
+  door.flush(sternHatch,mats);
+  if(surfaceRamp){
+    bag.box('gasket',stern+2.14,-.36,0,.16,2.98,4.03,2);
+    bag.box('steel',stern+1.09,-1.82,0,2.18,.14,3.99,2);
+    for(const z of [-1.95,1.95])bag.box('dark',stern+1.09,-.32,z,2.18,2.89,.16,2);
+    bag.box('workLight',stern+1.60,1.02,0,.11,.08,2.65,2);
+  }
   for(const side of [-1,1]){
     bag.box('gasket',stern-.174,.43,side*3.73,.11,.98,1.06,2);
     for(let i=0;i<5;i++)bag.box('steel',stern-.234,.106+i*.16,side*3.73,.083,.052,.84,2);
@@ -381,7 +390,7 @@ function buildShip(glowMap){
   lamp(-8.52,1.25,0,0xffffff,'tail');
   lamp(3.28,2.38,0,0xff4040,'beacon');lamp(1.55,-2.22,0,0xff4040,'beacon2');
   lamp(-8.64,-0.66,8.91,0xffffff,'strobe');lamp(-8.64,-0.66,-8.91,0xffffff,'strobe');
-  return {group:ship,mats,glow:glowMat,sprites,lights,
+  return {group:ship,mats,glow:glowMat,sprites,lights,sternHatch,
     update(t){
       glowMat.opacity=0.5+0.07*Math.sin(t*3.1)+0.04*Math.sin(t*7.7);
       sprites.forEach((s,i)=>{s.material.opacity=0.42+0.06*Math.sin(t*2.3+i)});
@@ -397,6 +406,44 @@ function buildShip(glowMap){
         l.sp.material.opacity=k*0.8;
       }
     }};
+}
+
+function buildSternRamp(parent,x,z,mats){
+  const ramp=new THREE.Group();parent.add(ramp);
+  const start=new THREE.Vector3(x,SHIP_DOCK.y,z-rampTop);
+  const end=new THREE.Vector3(x,.015,z-rampBottom),length=start.distanceTo(end);
+  ramp.position.copy(start).lerp(end,.5);
+  ramp.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(start,end,new THREE.Vector3(0,1,0)));
+  const rb=makeBag();
+  rb.box('truss',0,-.07,0,rampWidth,.14,length,2);
+  for(let z=-length/2+.17;z<length/2;z+=.28)rb.box('wall',0,.014,z,rampWidth-.25,.028,.061,2);
+  for(const x of [-1.98,1.98]){
+    rb.box('yellow',x,.029,0,.053,.061,length,2);
+    rb.box('truss',x,.72,0,.069,.059,length,2);
+    for(let z=-length/2+.22;z<length/2;z+=1.05)rb.box('truss',x,.36,z,.062,.72,.062,2);
+  }
+  rb.box('yellow',0,.024,-length/2+.24,rampWidth-.23,.035,.095,2);
+  rb.flush(ramp,mats);
+  return ramp;
+}
+
+export function createSurfaceShip(parent){
+  const glow=glowTexture(),ship=buildShip(glow,true);
+  ship.group.position.y=SHIP.y;ship.group.rotation.y=SHIP.yaw;parent.add(ship.group);
+  const ramp=buildSternRamp(parent,0,0,{
+    truss:new THREE.MeshStandardMaterial({color:0x3a414b,roughness:.6,metalness:.4}),
+    wall:new THREE.MeshStandardMaterial({color:0x737b7f,roughness:.82}),
+    yellow:new THREE.MeshStandardMaterial({color:0xd0a02a,roughness:.57})
+  });
+  const shadow=new THREE.Mesh(new THREE.PlaneGeometry(19,31),new THREE.MeshBasicMaterial({
+    map:glow,color:0x141115,opacity:.55,transparent:true,depthWrite:false
+  }));
+  shadow.rotation.x=-Math.PI/2;shadow.position.y=.026;parent.add(shadow);
+  return {update(time,outside,deployed){
+    ship.group.visible=shadow.visible=outside;ramp.visible=deployed;
+    ship.sternHatch.visible=!deployed;
+    if(outside)ship.update(time);
+  }};
 }
 
 // ---------- the hangar ----------
@@ -531,21 +578,7 @@ export function buildHangar(parent){
   // the ship
   const ship=buildShip(glowMap);
   ship.group.position.set(SHIP.x,SHIP.y,SHIP.z);ship.group.rotation.y=SHIP.yaw;root.add(ship.group);
-  const ramp=new THREE.Group();root.add(ramp);
-  const rampStart=hangarRamp.toWorld(rampX,hangarRamp.height(rampTop),rampTop);
-  const rampEnd=hangarRamp.toWorld(rampX,0.015,rampBottom),rampLength=rampStart.distanceTo(rampEnd);
-  ramp.position.copy(rampStart).lerp(rampEnd,0.5);
-  ramp.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(rampStart,rampEnd,new THREE.Vector3(0,1,0)));
-  const rb=makeBag();
-  rb.box('truss',0,-0.07,0,rampWidth,0.14,rampLength,2);
-  for(let z=-rampLength/2+0.17;z<rampLength/2;z+=0.28)rb.box('wall',0,0.014,z,rampWidth-0.25,0.028,0.061,2);
-  for(const x of [-1.98,1.98]){
-    rb.box('yellow',x,0.029,0,0.053,0.061,rampLength,2);
-    rb.box('truss',x,0.72,0,0.069,0.059,rampLength,2);
-    for(let z=-rampLength/2+0.22;z<rampLength/2;z+=1.05)rb.box('truss',x,0.36,z,0.062,0.72,0.062,2);
-  }
-  rb.box('yellow',0,0.024,-rampLength/2+0.24,rampWidth-0.23,0.035,0.095,2);
-  rb.flush(ramp,mats);
+  const ramp=buildSternRamp(root,SHIP_DOCK.x,SHIP_DOCK.z,mats);
   root.updateMatrixWorld(true);
   // fuel hose from a wall hydrant, across the floor, to a belly port on the ship
   const port=ship.group.localToWorld(new THREE.Vector3(-0.4,-0.78,0.0));
