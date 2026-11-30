@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import {ROOM_MOBS,spotted} from '../src/room-mobs.js';
 import {DOOR_KINDS} from '../src/rooms.js';
 import {roomMobExhibit} from '../src/room-mob-exhibits.js';
+import {ROOM_RESEARCH,creditResearch,newResearchArchive,readResearchArchive,researchPercent} from '../src/mob-research.js';
 
 const eye=[0,1.6,0],forward=[0,0,-1];
 assert.equal(spotted(eye,forward,[0,1.6,-4]),true);
@@ -19,6 +20,24 @@ for(const [id,mob] of Object.entries(ROOM_MOBS)){
   assert.ok(mob.name.length>1,id);
   assert.ok(Object.hasOwn(DOOR_KINDS,mob.room),id+' room');
 }
+
+const current=newResearchArchive('room-test');
+const savedHallArchive=current.slice(0,ROOM_RESEARCH[0].type);
+savedHallArchive[0].counts[0]=1;
+const restored=readResearchArchive(savedHallArchive);
+assert.equal(restored[0].counts[0],1);
+assert.deepEqual(ROOM_RESEARCH.map(mob=>mob.id),Object.keys(ROOM_MOBS));
+for(const mob of ROOM_RESEARCH){
+  const entry=restored[mob.type];
+  assert.equal(researchPercent(entry,mob),0);
+  assert.equal(creditResearch(mob,entry,'kill'),false);
+  assert.equal(creditResearch(mob,entry,'discover'),true);
+  assert.equal(creditResearch(mob,entry,'discover'),false);
+  assert.equal(researchPercent(entry,mob),100);
+}
+assert.deepEqual(readResearchArchive(structuredClone(restored)),restored);
+restored[ROOM_RESEARCH[0].type].trial={origin:1,won:false};
+assert.equal(readResearchArchive(restored),null);
 
 const box=new THREE.Box3(),size=new THREE.Vector3(),spot=new THREE.Vector3();
 for(const id of Object.keys(ROOM_MOBS)){

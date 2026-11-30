@@ -29,6 +29,36 @@ export const BOSSES = [
 // armor: what share of a weapon's damage gets through while the boss is guarded (5%). Every boss has its own way to be beaten (its hint):
 // working it opens the boss up for a few seconds, when weapons hit hard. Weapons alone barely scratch it. (The Gloop is knocked about by
 // every blow and burned in its furnaces; the Ember Heart takes heavy blows on its beat and heals from blows off it.)
+const ROTATING_BOSSES=BOSSES.length;
+export const SHADE_TRIAL_BOSS=BOSSES.length;
+BOSSES.push({id:'elderShade',name:'Elder Shade',title:'Shade research trial',arena:'The Shade Trial',research:true,bi:5,
+  hp:30,rad:.54,gems:20,col:'#9c72e4',armor:1,
+  hint:'Dodge its charges, then strike while it recovers',intro:'The air goes still. A towering Shade turns toward you.',taunt:'A low growl rattles the lift door.'});
+export const STALKER_TRIAL_BOSS=BOSSES.length;
+BOSSES.push({id:'stoneSentinel',name:'Stone Sentinel',title:'Stalker research trial',arena:'The Stalker Trial',research:true,bi:6,
+  hp:36,rad:.58,gems:24,col:'#79bdcc',armor:.35,
+  hint:'Pin it with your torch, then strike while it is stone',intro:'A stone figure shifts at the edge of your torchlight.',taunt:'Stone grinds against the floor.'});
+const hallTrials=[
+  [2,'wisp','The Lantern Wisp','volley',1,'#68b7ff'],
+  [3,'watcher','The Blackout Watcher','gaze',4,'#b8adc6'],
+  [4,'fizz','Dr. Fizz Uncorked','volley',3,'#f08b4e'],
+  [5,'granny','Grandmother of the Maze','rush',5,'#a4ca84'],
+  [7,'librarian','The Head Librarian','gaze',6,'#e5c68a'],
+  [8,'slug','The Slug Matriarch','volley',1,'#8bdd97'],
+  [9,'troll','The Hallbreaker','rush',0,'#bba16b'],
+  [10,'spider','The Brood Spider','pounce',2,'#ce8bd7'],
+  [11,'mimic','The False Delver','pounce',6,'#eaae71'],
+  [12,'lurk','The Long Shadow','gaze',5,'#918ae1']
+];
+export const HALL_TRIALS=new Map();
+for(const [type,id,name,mode,bi,col] of hallTrials){
+  HALL_TRIALS.set(type,BOSSES.length);
+  const hint={volley:'Dodge the volley, then strike during the pause',rush:'Sidestep the charge, then close in',
+    pounce:'Move as it winds up its leap, then counter',gaze:'Keep it in torchlight to expose it'}[mode];
+  BOSSES.push({id:id+'Trial',name,title:'Mob Archive trial',arena:'The '+(id==='fizz'?'Fizz':id==='lurk'?'Wrong Shadow':id[0].toUpperCase()+id.slice(1))+' Trial',
+    research:true,mobType:type,mode,bi,col,hp:mode==='rush'?38:32,armor:.65,rad:.55,gems:24,
+    hint,intro:'Your fieldwork led you here. Now face what waits in the hall.',taunt:'The trial begins.'});
+}
 export const BOSS = Object.fromEntries(BOSSES.map((b, i) => [b.id, {...b, i}]));
 
 // which boss guards a depth: floors 5, 10, 15 ... (bosses 1-10), then round again. cyc counts the times round (0 the first time).
@@ -36,7 +66,7 @@ export function bossAt(depth) {
   depth = depth | 0;
   if (depth < 5 || depth % 5) return null;
   const n = depth / 5 - 1;
-  return {i: n % BOSSES.length, cyc: Math.floor(n / BOSSES.length)};
+  return {i: n % ROTATING_BOSSES, cyc: Math.floor(n / ROTATING_BOSSES)};
 }
 // tougher each time round: 60% more health and 10% quicker a cycle, and more gems
 export const bossHp = (i, cyc) => Math.round(BOSSES[i].hp * (1 + 0.6 * cyc));
