@@ -22,6 +22,7 @@ import {hamletRoom} from './hamlet.js';
 import {bathroomRoom} from './bathroom.js';
 import {cameraViewRig,sceneCameraClearance} from './camera-view.js';
 import {neonRideRoom} from './neon-ride.js';
+import {rangerOverlook} from './ranger-overlook.js';
 import {MOVE,lookStep,lookBy,bobAdvance,bobY,createRoomWalker,crouchOffset} from './movement.js';
 import {spotted} from './room-mobs.js';
 import {PLANETS,binaryPolar,orbitalPosition,orbitPolar} from './kepler-system.js';
@@ -39,6 +40,7 @@ export const DOOR_KINDS={
   hamlet:{name:'a door into a little village',look:'hamlet'},
   bathroom:{name:'the bathroom',look:'bathroom',action:'USE'},   // wipe until the paper comes back white; the door stays locked until then
   neonride:{name:'the Neon Run',look:'neon',action:'FIRE',fadeIn:1.2},   // a dark ride: shoot the wooden aliens from the cart, win a prize
+  rangerOverlook:{name:'a mountain overlook',look:'rangerOverlook',touchUse:false},
 };
 const modeOf=k=>DOOR_KINDS[k]?.mode||'walk';
 
@@ -1594,7 +1596,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   const hamlet=(seed=7)=>hamletRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
   const bathroom=(seed=7)=>bathroomRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
   const neonride=(seed=7)=>neonRideRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
-  const KINDS={galaxy,fall,kiln,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride};
+  const overlook=(seed=7)=>rangerOverlook({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:rng32(seed),seed});
+  const KINDS={galaxy,fall,kiln,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook:overlook};
   for(const kind of Object.keys(DOOR_KINDS))if(!Object.hasOwn(KINDS,kind))throw new Error('Missing room factory for '+kind);
   A.mode=modeOf;
   A.controlMode=()=>cur?.controlMode?.()||modeOf(A.kind);

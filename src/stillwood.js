@@ -317,7 +317,7 @@ export function stillwoodWarm(seed){
 }
 export const stillwoodWarmState=seed=>WARM.get(bakeFam(seed))||null;
 // until a prop's bake lands (or is read from the cache) its slot shows one of these cheap stand-ins
-function placeholder(kind){
+export function stillwoodPlaceholder(kind){
   const T=THREE,m=(g,x,y,z,c,sx=1,sy=1,sz=1)=>{g.scale(sx,sy,sz);g.translate(x,y,z);return [g,...c]};
   const parts={
     fir:[m(new T.CylinderGeometry(0.1,0.2,1.2,5),0,0.6,0,[0.05,0.03,0.015]),m(new T.ConeGeometry(1.5,3.2,7),0,2.4,0,[0.012,0.05,0.025]),m(new T.ConeGeometry(0.9,2.4,7),0,4.2,0,[0.016,0.07,0.03])],
@@ -680,7 +680,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   };
   const matOf={bigrock:M.rock,bigmoss:M.rock,fir:M.fir,oak:M.oak,snag:M.snag,shrub:M.shrub,grass:M.grass,reed:M.reed,tulip:M.flower,daisy:M.flower,mossrock:M.rock,boulder:M.rock,slab:M.rock};
   const spec=bakeSpec(seed);
-  const holders={};for(const p of PROPS)holders[p.kind]=placeholder(p.kind);
+  const holders={};for(const p of PROPS)holders[p.kind]=stillwoodPlaceholder(p.kind);
   const slots=[],by={};
   for(const p of PROPS){
     by[p.kind]=[];

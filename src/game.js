@@ -13,6 +13,8 @@ import {validShipPresence,validShipWorld} from './ship-network.js';
 import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
+import {RANGER_RETURN,warmRangerOverlook} from './ranger-overlook.js';
+import {rangerModel} from './ranger-model.js';
 import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
 import {RINGS,ringsHalf,ringsLayout,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
@@ -2123,6 +2125,15 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  rangerOverlook:{
+    leaf(f){
+      slab(f,[0.021,0.52,0],[0.04,1.04,0.5],[0.18,0.32,0.28,6]);
+      slab(f,[0.045,0.53,0],[0.012,0.91,0.4],[0.27,0.46,0.37,6]);
+      for(const y of [0.15,0.94])slab(f,[0.054,y,0],[0.024,0.043,0.44],[0.2,0.24,0.19,4]);
+      doorKnob(f,[0.77,0.56,0.28,4]);
+    },
+    glow:null
+  },
   wood:{
     leaf(f,D,c){
       slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.3,0.17,0.08,6]);
@@ -7670,11 +7681,159 @@ function advanceLoading(now){
   $('loadingPhase').textContent=stages[transition.index]?.[0]||'Ready';
 }
 /* ---------- strange doors (the rooms themselves are in src/rooms.js) ---------- */
+// Each visitor earns one companion. The host resolves the kick against shared monsters.
+const rangerRewards=new Set(),rangerReceipts=new Map(),rangerPeerModels=new Map();
+let ranger=null,rangerVisual=null,rangerRequest=0;
+const rangerTarget=s=>s&&s.x>=0&&!s.dead&&!(s.down>0)&&s.type!==3&&(s.type!==6||s.role==='add');
+function clearRanger(){
+  ranger=null;rangerRewards.clear();rangerReceipts.clear();
+}
+function rangerRescue(){
+  ranger={floor:null,stride:0,kick:0,glitch:0,packed:1};
+}
+function rangerDefeat(owner,s,x,z,p){
+  if(!rangerTarget(s)||Math.hypot(p.x-x,p.z-z)>7||Math.hypot(s.x-x,s.z-z)>1.42+(s.rad||0)||
+     !los(x,z,s.x,s.z))return false;
+  s.hp=0;s.killer=owner;s.ks=s.kx=0;
+  wKill(s);
+  return true;
+}
+function rangerBurst(x,y,z){
+  if(Math.hypot(x-P.x,z-P.z)<12){
+    noise(0.48,0.26,460,0.85);tone(100,0.3,'triangle',0.15,0,-58);
+    wRing(x,z,0.85,'#d0ff70');
+  }
+  potBurst(x,y+0.32,z,[0.64,1,0.31],36,1);
+  potBurst(x,y+0.32,z,[1,0.49,0.09],23,0.78);
+}
+function rangerStepToward(q,x,z,dt,speed,stop=0){
+  const dx=x-q.x,dz=z-q.z,d=Math.hypot(dx,dz);
+  q.stride=0;
+  if(d<=stop+0.025)return true;
+  const step=Math.min(d-stop,speed*dt),nx=q.x+step*dx/d,nz=q.z+step*dz/d;
+  q.yaw=Math.atan2(dx,dz);
+  if(blocked(nx,nz))return false;
+  q.x=nx;q.z=nz;q.stride=Math.min(1,speed/2.8);
+  return true;
+}
+function rangerPark(q){
+  const backX=P.x-0.82*Math.cos(P.yaw),backZ=P.z-0.82*Math.sin(P.yaw);
+  const back=!blocked(backX,backZ);
+  Object.assign(q,{x:back?backX:P.x,z:back?backZ:P.z,y:P.y,stride:0});
+}
+function rangerFollow(q,dt){
+  const d=Math.hypot(q.x-P.x,q.z-P.z);
+  if(d>11){rangerPark(q);return}
+  if(los(q.x,q.z,P.x,P.z)&&rangerStepToward(q,P.x,P.z,dt,2.9,0.82))return;
+  const tx=Math.floor(q.x),tz=Math.floor(q.z),i=tz*F.W+tx;
+  let dist=F.dist?.[i];
+  if(!(dist>=0)){rangerPark(q);return}
+  let next=null;
+  for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
+    const x=tx+dx+0.5,z=tz+dz+0.5,value=F.dist[i+dx+dz*F.W];
+    if(value>=0&&value<dist&&!blocked(x,z)){dist=value;next=[x,z]}
+  }
+  if(!next||!rangerStepToward(q,...next,dt,2.9))rangerStepToward(q,tx+0.5,tz+0.5,dt,2.9);
+}
+function rangerTick(dt){
+  const q=ranger;
+  if(!q||state!=='play'||P.down||P.away||P.ko||archiveRun)return;
+  if(q.floor!==F){
+    if(q.killed){ranger=null;return}
+    Object.assign(q,{floor:F,yaw:Math.PI*0.5-P.yaw,target:null,attack:0,kick:0,ask:null});
+    rangerPark(q);
+  }
+  const packTarget=q.target||q.killed?0:1;
+  q.packed+=clamp(packTarget-q.packed,-dt*5,dt*5);
+  if(q.killed){
+    q.attack+=dt;
+    q.kick=clamp(q.attack/0.73,0,1);
+    if(q.attack>=0.73)q.kick=0;
+    q.glitch=clamp((q.attack-0.69)*3,0,1);
+    if(q.attack>=1.69){
+      rangerBurst(q.x,q.y,q.z);
+      if(MP.on)mpSend({k:'rangerBurst',d:R.depth,x:r3(q.x),y:r3(q.y),z:r3(q.z)});
+      ranger=null;return;
+    }
+    if(q.attack>0.8&&Math.floor(q.attack*14)!==Math.floor((q.attack-dt)*14))potBurst(q.x,q.y+0.36,q.z,[0.5,1,0.22],3,0.36);
+    return;
+  }
+  if(q.ask){
+    q.attack+=dt;
+    q.kick=q.attack>=0.73?0:q.attack/0.73;
+    if(R.time>=q.ask.retry){
+      q.ask.retry=R.time+0.55;
+      mpSend({k:'rangerKick',d:R.depth,i:q.ask.i,q:q.ask.id,x:r3(q.x),z:r3(q.z)},MP.hostId);
+    }
+    return;
+  }
+  if(!rangerTarget(q.target)){q.target=null;q.attack=0;q.kick=0}
+  if(!q.target&&!P.inSafe){
+    let nearest=3.5;
+    for(const s of F.shades){
+      if(!rangerTarget(s))continue;
+      const d=Math.hypot(s.x-q.x,s.z-q.z);
+      if(d<nearest&&los(q.x,q.z,s.x,s.z)){nearest=d;q.target=s}
+    }
+  }
+  if(q.target){
+    const s=q.target,d=Math.hypot(s.x-q.x,s.z-q.z);
+    if(d>5||!los(q.x,q.z,s.x,s.z)){q.target=null;q.attack=0;q.kick=0;return}
+    q.yaw=Math.atan2(s.x-q.x,s.z-q.z);
+    if(q.attack>0||d<=0.79+(s.rad||0)){
+      q.stride=0;q.attack+=dt;q.kick=q.attack/0.73;
+      if(d>0.27)rangerStepToward(q,s.x,s.z,dt,1.2,0.27);
+      if(q.attack>=0.42){
+        wSpark(q.x,q.y+0.33,q.z,'#b3ff80');
+        if(MP.guest){
+          q.ask={id:++rangerRequest,i:F.shades.indexOf(s),retry:R.time+0.55};
+          mpSend({k:'rangerKick',d:R.depth,i:q.ask.i,q:q.ask.id,x:r3(q.x),z:r3(q.z)},MP.hostId);
+        }else{
+          q.killed=rangerDefeat(potMe(),s,q.x,q.z,P);
+          if(!q.killed){q.target=null;q.attack=0;q.kick=0}
+        }
+      }
+    }else rangerStepToward(q,s.x,s.z,dt,3.75,0.62);
+  }else rangerFollow(q,dt);
+  const ground=F.castle?castleGround(F.castle,q.x,q.z,q.y,R.time):
+    F.archive?archiveGround(F.archive,q.x,q.z,q.y):0;
+  q.y+=(ground-q.y)*Math.min(1,dt*13);
+}
+function rangerPose(q){return [q.x,q.y,q.z,q.yaw,q.stride,q.kick,q.glitch,q.packed]}
+function rangerDisplay(model,pose,t){
+  model.visible=!!pose;
+  if(!pose)return;
+  const [x,y,z,yaw,stride,kick,glitch,packed]=pose;
+  model.position.set(x,y,z);model.rotation.y=yaw;
+  model.userData.pose(t,{stride,kick,glitch,packed});
+}
+function rangerModelForMaze(){
+  const model=rangerModel();model.name='ranger-companion';model.scale.setScalar(0.42);
+  model.userData.robot(true);scene.add(model);return model;
+}
+function rangerDraw(show,t){
+  const own=show&&ranger?.floor===F&&!P.down&&!P.away&&!archiveRun?rangerPose(ranger):null;
+  if(own)rangerVisual??=rangerModelForMaze();
+  if(rangerVisual)rangerDisplay(rangerVisual,own,t);
+  for(const [id,model] of rangerPeerModels){
+    model.visible=false;
+    if(!MP.peers.has(id)){model.userData.dispose();rangerPeerModels.delete(id)}
+  }
+  if(!show||!MP.on)return;
+  for(const p of MP.peers.values()){
+    if(!p.ranger||!p.run||p.d!==R.depth||p.away||p.down||!mpFresh(p))continue;
+    let model=rangerPeerModels.get(p.id);
+    if(!model){model=rangerModelForMaze();rangerPeerModels.set(p.id,model)}
+    rangerDisplay(model,p.ranger,t);
+  }
+}
+
 let nearDoor=null;
 const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
   say:(t,s)=>say(t,s),tone:(...a)=>tone(...a),noise:(...a)=>noise(...a),rumble:(...a)=>rumble(...a),
   hud:h=>{const el=$('roomHud');if(el.innerHTML!==h)el.innerHTML=h},
+  rangerLine:line=>{$('roomHud').textContent=line},
   hurtFx:()=>{const h=$('hurt');h.style.transition='none';h.style.opacity=1;requestAnimationFrame(()=>{h.style.transition='opacity .9s';h.style.opacity=0})},
   audio:()=>{initAudio();return ac?{ac,master,noise:noiseBuf}:null},
   // one blow from the room: true when it would be the killing one (the caller then ends the room with a death), otherwise it costs a heart as any creature's hit does
@@ -7686,7 +7845,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
   roomFinishing:(res,q)=>{
-    if(doorVisit?.isLead&&q&&['mirror','theater','hamlet'].includes(doorVisit.kind)){
+    if(doorVisit?.isLead&&q&&['mirror','theater','hamlet','rangerOverlook'].includes(doorVisit.kind)){
       doorRequest('frame',{i:doorVisit.i,ticket:doorVisit.ticket,turn:doorVisit.turn,q});
     }
   },
@@ -7744,13 +7903,23 @@ function roomWatch(showProgress=true){
   }
 }
 const doorSeed=D=>hashStr(R.seed+'#theater'+R.depth+','+D.tx+','+D.ty);
-// a floor with a still wood door bakes that forest in the background once the floor is up, so the room opens on the real trees
-let swWarmTimer=0;
-function stillwoodWarmSoon(){
-  clearTimeout(swWarmTimer);
-  const fl=F,D=fl&&fl.sdoors&&fl.sdoors.find(q=>q.kind==='stillwood'&&!q.used);if(!D)return;
-  const go=()=>{if(F!==fl)return;if(loading||state==='title'){swWarmTimer=setTimeout(go,1000);return}stillwoodWarm(doorSeed(D))};
-  swWarmTimer=setTimeout(go,1500);
+// Bake scenery in the background for strange doors on the current floor.
+let natureWarmTimer=0;
+function warmDoorNatureSoon(){
+  clearTimeout(natureWarmTimer);
+  const floor=F;
+  const doors=floor?.sdoors.filter(door=>!door.used&&(door.kind==='rangerOverlook'||door.kind==='stillwood'));
+  if(!doors?.length)return;
+  const go=async()=>{
+    if(F!==floor)return;
+    if(loading||state==='title'){natureWarmTimer=setTimeout(go,1000);return}
+    for(const door of doors){
+      if(F!==floor||door.used)continue;
+      const warm=door.kind==='rangerOverlook'?warmRangerOverlook:stillwoodWarm;
+      await warm(doorSeed(door));
+    }
+  };
+  natureWarmTimer=setTimeout(go,1500);
 }
 function enterDoor(D,onEnd,showProgress){
   nearDoor=null;clearPrompt();RW=null;document.body.classList.remove('rwatch');
@@ -7840,7 +8009,11 @@ function doorHostRecv(m,id){
       doorPublish('warp',{i:m.i,n,why});
       return;
     }
+    if(D.kind==='rangerOverlook'&&m.result==='rescue'&&room.shared?.t>=RANGER_RETURN-0.15){
+      rangerRewards.add(id);rangerReceipts.delete(id);
+    }
     if(leaveDoorParty(room,id))doorPublish('meta',doorMeta(m.i,room));
+    if(D.kind==='rangerOverlook'&&!room.members.size)room.shared=null;
   }else if(m.op==='pass'&&passDoorTurn(room,id)){
     doorPublish('meta',doorMeta(m.i,room));
   }else if(m.op==='start'&&D.kind==='neonride'&&!room.train&&doorLeader(room)===id){
@@ -7849,7 +8022,7 @@ function doorHostRecv(m,id){
   }else if(m.op==='frame'){
     if(Array.isArray(m.pose)&&m.pose.length===6&&m.pose.every(Number.isFinite))doorPublish('pose',{i:m.i,id,ticket:m.ticket,pose:m.pose});
     if(!m.q||typeof m.q!=='object'||m.turn!==room.turn||room.done||doorLeader(room)!==id||
-        !['kiln','moose','mirror','galaxy','theater','hamlet'].includes(D.kind))return;
+        !['kiln','moose','mirror','galaxy','theater','hamlet','rangerOverlook'].includes(D.kind))return;
     if(D.kind==='theater'&&room.shared?.st==='crying'&&m.q.st!=='crying')return;
     if(D.kind==='hamlet'&&room.shared?.dead&&!m.q.dead)return;
     room.shared=m.q;
@@ -7939,7 +8112,7 @@ function leaveSharedDoor(result){
 function partyRoomEnd(res){
   const credit=doorVisit?.credited;
   if(res.k==='warp'){leaveSharedDoor('warp');return}
-  leaveSharedDoor();
+  leaveSharedDoor(res.why==='rangerOverlook'&&res.k==='rescue'?'rescue':undefined);
   if(res.k==='leave'&&!['theater','stillwood','hamlet','moose'].includes(res.why))roomClose();
   else if(res.why==='hamlet'&&res.k==='win'&&!credit)roomClose();
   else roomEnd(res);
@@ -8026,6 +8199,7 @@ for(const [id,op] of [['doorPartyInvite','invite'],['doorPartyPass','pass'],['do
 function beginRoom(kind,onEnd,seed,showProgress=false){
   const door=DOOR_KINDS[kind]||{};
   state='room';P.away=true;P.vx=P.vz=0;mapBig=false;
+  if(kind==='rangerOverlook')$('toast').style.opacity=0;
   document.body.classList.add('inroom');
   document.body.classList.toggle('room-look-only',door.mode==='look');
   document.body.classList.toggle('room-cinematic',door.mode==='none');
@@ -8054,6 +8228,7 @@ function previewRoom(kind,seed=7){
 // leave whatever room we are in without its ending, because the floor itself is changing
 function roomLeave(){
   if(state!=='room')return;
+  if(ROOMS.kind==='rangerOverlook')leaveSharedDoor();
   ROOMS.abort();roomClose();
 }
 function roomClose(){
@@ -8118,6 +8293,14 @@ function roomEnd(res){
     return;
   }
   roomClose();
+  if(res.why==='rangerOverlook'){
+    if(res.k==='rescue'&&!archiveRun){
+      const entry=ACH_DEFS.rangerOverlook;
+      achieve('rangerOverlook',entry.title,entry.desc);
+      rangerRescue();
+    }
+    return;
+  }
   if(res.why==='moose'){
     const win=res.k==='win',id=win?'mooseWin':'mooseLose',entry=MOOSE_ACH[id];
     if(!res.beforePlay)achieve(id,entry.title,entry.desc);
@@ -8343,7 +8526,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   pkReapply();
   if(MP.guest&&MP.hostId)mpSend({k:'pkq',d:depth},MP.hostId);
   glReset();
-  stillwoodWarmSoon();
+  warmDoorNatureSoon();
   if(floorKind(depth+1)==='forest')setTimeout(warmForest,1200);
 }
 function onTileChange(){
@@ -8456,7 +8639,7 @@ function enterRun(seed,sd,floor,landing,liftTrip){
   mobResearch=research?.slice()||newResearchArchive(MP.guest?'':randSeed()+'-'+Date.now().toString(36));
   researchSequence=0;researchFatal=null;researchReturn=null;mobDiscoveryAt.fill(0);P.researchLastHit=0;
   roomLeave();
-  resetDoorParties();
+  resetDoorParties();clearRanger();
   sprintLatched=false;
   liftVisits.clear();liftResume=liftJourney=false;
   if(seed===autoSeed&&!$('seedIn').value.trim()){autoSeed=randSeed();reWarm=true}
@@ -8500,7 +8683,7 @@ function toTitle(){
   if(archiveRun){finishArchive();return}
   if(loading)closeLoading();
   endWallClip();
-  roomLeave();glFallEnd();GL.queued=null;
+  roomLeave();clearRanger();glFallEnd();GL.queued=null;
   if(MP.on)mpLeave(false);
   liftVisits.clear();liftResume=liftJourney=false;
   state='title';potHide();if(CRAWL.el)crawlHud(false);
@@ -8668,7 +8851,7 @@ function openDoor(quiet){
   if(!quiet){sfx('door');say('The gate grinds open',2.5)}
 }
 /* ---------- achievements: a tiny generic list, kept in localStorage (emberdeep.ach: id -> time first earned) ---------- */
-const ACH_DEFS={infinite:{title:"It's Bigger on the Inside",desc:'Discover your first infinite room'},knowledge:{title:'Knowledge is power',desc:'Silence the peasants of the picture house'},...MOOSE_ACH};
+const ACH_DEFS={rangerOverlook:{title:'Safe passage',desc:'Make it back from the mountain overlook'},infinite:{title:"It's Bigger on the Inside",desc:'Discover your first infinite room'},knowledge:{title:'Knowledge is power',desc:'Silence the peasants of the picture house'},...MOOSE_ACH};
 const ACH=(()=>{const a=store.get('ach',{});return a&&typeof a==='object'&&!Array.isArray(a)?a:{}})();
 function achLine(){const got=Object.keys(ACH_DEFS).filter(k=>ACH[k]);$('achLine').textContent=got.length?'Achievements: '+got.map(k=>ACH_DEFS[k].title).join(' · '):''}
 // the toast shows every time it is earned; the time it was first earned is kept
@@ -9254,6 +9437,7 @@ function mpRecv(m,from){
       if(m.look!==p.look)p.look=normalizeAppearance(m.look);
       p.positionAt=performance.now();
       p.d=m.d;p.x=+a[0];p.z=+a[1];p.y=+a[2];p.yaw=+a[3];p.pitch=+a[4];p.fu=+a[5];p.down=!!(a[6]&1);p.safe=!!(a[6]&2);p.run=!!(a[6]&4);p.away=!!(a[6]&8);p.mounted=!!(a[6]&16);p.unseen=!!(a[6]&32);p.hp=a[7];p.form=a[6]>>6&3;p.fat=!!(a[6]&256);p.pox=!!(a[6]&512);p.frz=!!(a[6]&1024);p.bob=!!(a[6]&2048);p.hedge=!!(a[6]&4096);p.curl=a[6]&8192?1:a[6]&16384?2:0;p.mirror=!!(a[6]&32768);p.crouched=!!(a[6]&65536);p.baby=!!(a[6]&131072);p.pf=a[8]|0;p.web=+a[9]||0;p.ko=+a[10]||0;p.slugs=a[11]|0;
+      p.ranger=Array.isArray(m.ranger)&&m.ranger.length===8&&m.ranger.every(Number.isFinite)&&Math.hypot(m.ranger[0]-p.x,m.ranger[2]-p.z)<12?m.ranger:null;
       if(p.rx===undefined||p.rd!==p.d||Math.hypot(p.x-p.rx,p.z-p.rz)>3){p.rx=p.x;p.rz=p.z;p.ry=p.y;p.ryaw=p.yaw;p.rpitch=p.pitch;p.rd=p.d}
       if(inRun&&here&&p.run&&!p.down&&!p.away)triggerCastleHatch(p.x,p.y,p.z);
       break;}
@@ -9302,6 +9486,30 @@ function mpRecv(m,from){
       const d=propInReach(F.haunted,p.x,p.z,p.y,p.yaw);
       if(d&&d===F.haunted.doors[m.i]){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}
       break;}
+    case 'rangerKick':{
+      if(!MP.host||!inRun||!here||!p.run||p.down||p.ko||p.safe||!mpFresh(p)||
+        !Number.isSafeInteger(m.q)||!Number.isInteger(m.i)||![m.x,m.z,p.x,p.z].every(Number.isFinite))break;
+      let receipt=rangerReceipts.get(from);
+      if(receipt?.id!==m.q){
+        const ok=rangerRewards.has(from)&&rangerDefeat(from,F.shades[m.i],m.x,m.z,p);
+        if(ok)rangerRewards.delete(from);
+        receipt={id:m.q,ok};
+        rangerReceipts.set(from,receipt);
+      }
+      mpSend({k:'rangerResult',d:R.depth,q:m.q,ok:receipt.ok},from);
+      break;
+    }
+    case 'rangerResult':{
+      if(!fromHost||!inRun||!here||!ranger?.ask||ranger.ask.id!==m.q)break;
+      ranger.ask=null;
+      if(m.ok)ranger.killed=true;
+      else Object.assign(ranger,{target:null,attack:0,kick:0});
+      break;
+    }
+    case 'rangerBurst':
+      if(inRun&&here&&p.run&&mpFresh(p)&&[m.x,m.y,m.z,p.x,p.z].every(Number.isFinite)&&
+        Math.hypot(m.x-p.x,m.z-p.z)<12&&Math.abs(m.y-(p.y||0))<3)rangerBurst(m.x,m.y,m.z);
+      break;
     case 'wh':{if(!MP.host||!inRun||!here||!Array.isArray(m.h))break;for(const h of m.h.slice(0,24))if(h&&Number.isInteger(h.i)&&Number.isFinite(+h.d)&&+h.d<50)wApply(h,from);break}
     case 'gw':{if(fromHost&&inRun&&here)grannyWoozy();break}
     case 'sr':{
@@ -9491,7 +9699,7 @@ function sendHubPresence(to){
   mpSend({k:'hub',a:[r3(x),r3(y),r3(z),r3(wrapA(yaw))],station,ride,ready,deepest,look:playerLook},to);
 }
 function sendRunPresence(to){
-  mpSend({k:'p',d:R.depth,a:[r3(P.x),r3(P.z),r3(P.y),r3(P.yaw),r3(P.pitch),Math.round(P.fuel),mpPosFlags(),P.hp,potFlags(),Math.round(P.web||0),P.ko>0?Math.ceil(P.ko):0,(P.slugs||[]).length],look:playerLook},to);
+  mpSend({k:'p',d:R.depth,a:[r3(P.x),r3(P.z),r3(P.y),r3(P.yaw),r3(P.pitch),Math.round(P.fuel),mpPosFlags(),P.hp,potFlags(),Math.round(P.web||0),P.ko>0?Math.ceil(P.ko):0,(P.slugs||[]).length],look:playerLook,ranger:ranger?.floor===F&&!P.away&&!P.down?rangerPose(ranger).map(r3):null},to);
 }
 let shipWorldTimer=0;
 function mpTick(raw){
@@ -10800,7 +11008,7 @@ function update(dt){
   } // end of the living player's turn
   wofTick(dt);if(state==='dead')return;
   potTick(dt);if(state==='dead')return;
-  wTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
+  wTick(dt);rangerTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
   // the humming rooms: lights that fail, knocking in the walls, a map that will not hold
   if(F.back){
     if(!MP.guest){
@@ -11687,6 +11895,7 @@ function render(t,fieldPhoto=false){
   if(!F){renderer.clear();return}
   UT.value=t;
   const title=state==='title';
+  rangerDraw(!title&&state!=='dead',t);
   const DC=title?null:danceCam(),SC=STUDIO&&STUDIO.cam||DC;
   const yaw=SC?SC.yaw:P.yaw, pitch=SC?SC.pitch:title?0:P.pitch;
   const riding=P.mounted&&!P.down&&!P.away;
@@ -12203,7 +12412,7 @@ function step(now){
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
   roomWatch();
-  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
+  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(ROOMS.kind==='rangerOverlook')document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
   const live=()=>state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'));
   // a fake hang: nothing moves for you, though the room carries on
@@ -12695,7 +12904,7 @@ function rememberMob(id,mob){
 }
 function rememberRoomMob(id,seed){
   const spec=ROOM_MOBS[id];
-  if(!spec||state!=='room'||archiveRun)return;
+  if(!spec||state!=='room'||archiveRun||(id==='ranger'&&previewStamina))return;
   const mob=ROOM_RESEARCH.find(mob=>mob.id===id);
   if(hasMobArchive()&&!mobResearch[mob.type].counts[0]){
     if(MP.guest){
