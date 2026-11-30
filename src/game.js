@@ -20,6 +20,10 @@ import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {animalHitEffects,mooseModel,scoutGooseModel,MOOSE_ACH,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {STILL,stillwoodWarm,stillwoodWarmState} from './stillwood.js';
 import {ROOM_MOBS} from './room-mobs.js';
+import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
+  creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
+import {createPhone} from './phone.js';
+import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
 import {roomActions,roomControlLabel} from './room-controls.js';
 import {CAMERA_VIEWS,cameraViewRig,nextCameraView} from './camera-view.js';
@@ -54,10 +58,31 @@ import {wheelModel,planSpin,spinAngle,pegPush,sliceAt,pickSlice,WOF_SLICES,WOF_N
 import {announce,statusStrip,tints,coinFlip,breakUI} from './wheel-screens.js';
 import {createBreaks} from './wheel-breaks.js';
 import {WEAPONS,WEAPON} from './weapons.js';
-import {BOSSES,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
+import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 
 const $ = id => document.getElementById(id);
+const phoneSettings=document.querySelector('.phone-settings');
+phoneSettings.append(...[...document.querySelectorAll('#pause [data-shared-settings]')].map(row=>row.cloneNode(true)));
+const phoneRoomSettings=document.createElement('div');
+phoneRoomSettings.className='phone-settings';
+phoneRoomSettings.append($('mpPause').querySelector('.voiceSel').closest('.row').cloneNode(true));
+const phoneHostControls=new Map();
+for(const id of ['hostOpts','brainOpts']){
+  const row=$(id).cloneNode(true);row.removeAttribute('id');
+  for(const el of row.querySelectorAll('input[id]')){
+    const source=$(el.id);el.removeAttribute('id');
+    if(el.classList.contains('proxChk'))continue;
+    phoneHostControls.set(el,source);
+    el.addEventListener('change',()=>{
+      if(!MP.host)return;
+      if(el.type==='checkbox')source.checked=el.checked;else source.value=el.value;
+      source.dispatchEvent(new Event('change'));
+    });
+  }
+  phoneRoomSettings.append(row);
+}
+phoneSettings.append(phoneRoomSettings);
 const canvas = $('gl');
 const lsGet=(k,d)=>{try{const v=localStorage.getItem('emberdeep.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem('emberdeep.'+k,JSON.stringify(v))}catch(e){}};
@@ -163,8 +188,9 @@ function floorTypeName(depth){
 function genFloor(seedStr,depth,look){
   const rng=mulberry32(hashStr(seedStr+'#'+depth));
   const ri=n=>(rng()*n)|0;
-  let kind=floorKind(depth);
-  const BA=kind==='arena'?bossAt(depth):null;   // a boss floor: one open arena
+  const trial=trialMob(look?.researchTrial);
+  let kind=trial?'arena':floorKind(depth);
+  const BA=trial?{i:BOSSES.indexOf(researchBoss(trial)),cyc:0,research:trial.id}:kind==='arena'?bossAt(depth):null;
   const cw=BA?8:kind==='rings'?ringsHalf():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
   const idx=(x,y)=>y*W+x;
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=ri(i+1);const t=a[i];a[i]=a[j];a[j]=t}return a};
@@ -1031,7 +1057,7 @@ const sanctuaryDisplay=createSanctuaryDisplay();
 sanctuaryDisplay.group.visible=false;
 scene.add(sanctuaryDisplay.group);
 function buildMesh(F,preview=false){
-  const v=[],{W,H,g}=F,Y=F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
+  const v=[],{W,H,g}=F,Y=F.boss?.research?2.2:F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
   if(F.start&&!F.lift&&!archiveRun)F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
   const dock=F.lift;
   if(F.rings){const mesh=ringsWorldMesh(F);if(preview)return mesh;installWorldMesh(F,mesh);return}
@@ -1849,18 +1875,18 @@ function buildLibrarian(s,t,exhibit=false){
   const y=exhibit||!F?.archive?0:archiveGround(F.archive,s.x,s.z,0);
   drawLibrarian({p:[s.x,y,s.z],R:rYaw(s.face??Math.PI)},s,t,{slab,seg,ball,rZ});
 }
-function buildShade(s,t,ex,ez){
+function buildShade(s,t,ex,ez,friendly=false,scale=1){
   const chase=s.state===1&&s.stun<=0,tp=Math.atan2(ez-s.z,ex-s.x),fa=chase&&!facingMoose(s)?tp:(s.face||0);
   const y=0.06+Math.sin(s.ph)*0.03;
-  const c=s.stun>0?[0.3,0.36,0.5,10]:chase?[0.34,0.08,0.12,10]:[0.2,0.14,0.33,10],cd=[c[0]*0.6,c[1]*0.6,c[2]*0.6,10];
-  const bone=[0.74,0.72,0.64,9];
-  const lean=chase?-0.3:-0.08,B={p:[s.x,y,s.z],R:m3(rYaw(fa),rZ(lean)),lo:[s.ph,0,0]};
+  const c=friendly?[0.25,0.57,0.47,10]:s.stun>0?[0.3,0.36,0.5,10]:chase?[0.34,0.08,0.12,10]:[0.2,0.14,0.33,10],cd=[c[0]*0.6,c[1]*0.6,c[2]*0.6,10];
+  const bone=friendly?[0.71,0.82,0.7,9]:[0.74,0.72,0.64,9];
+  const lean=chase?-0.3:-0.08,B={p:[s.x,y,s.z],R:m3(rYaw(fa),rZ(lean)).map(v=>v*scale),lo:[s.ph,0,0]};
   const sw=t*2.2+s.ph;
   seg(B,[0,0.16,0],[0,0.8,0],0.2,0.1,c);
   // ragged hem that trails behind
   for(let i=0;i<9;i++){
-    const a=i/9*Math.PI*2,r=0.185,w=Math.sin(sw+i*1.7)*0.03,dr=chase?0.14:0.05;
-    seg(B,[Math.cos(a)*r,0.2,Math.sin(a)*r],[Math.cos(a)*(r+0.03)-dr+w,-0.04-((i*7)%3)*0.035,Math.sin(a)*(r+0.03)+w],0.062,0.008,i%2?c:cd);
+    const a=i/9*Math.PI*2,r=0.185,w=Math.sin(sw+i*1.7)*0.03,dr=chase&&!friendly?0.14:0.05;
+    seg(B,[Math.cos(a)*r,0.2,Math.sin(a)*r],[Math.cos(a)*(r+0.03)-dr+w,friendly?-.025:-0.04-((i*7)%3)*0.035,Math.sin(a)*(r+0.03)+w],0.062,friendly?.027:.008,i%2?c:cd);
   }
   ball(B,[0,0.8,0],[0.1,0.07,0.17],c);
   const H=subF(B,[0.01,0.86,0],rZ(-lean*0.7+Math.sin(sw*0.5)*0.05));
@@ -1874,16 +1900,19 @@ function buildShade(s,t,ex,ez){
     seg(B,S,E,0.055,0.05,c);ball(B,E,0.05,c,true);
     seg(B,E,[E[0]+(W[0]-E[0])*0.45,E[1]+(W[1]-E[1])*0.45,E[2]+(W[2]-E[2])*0.45],0.05,0.06,cd);
     seg(B,E,W,0.017,0.014,bone);
-    for(let k=-1;k<=1;k++){const dx=W[0]-E[0],dy=W[1]-E[1],l=Math.hypot(dx,dy)||1;
+    for(let k=-1;k<=1&&!friendly;k++){const dx=W[0]-E[0],dy=W[1]-E[1],l=Math.hypot(dx,dy)||1;
       seg(B,W,[W[0]+dx/l*0.1,W[1]+dy/l*0.1-0.02-(rch?0:0.02),W[2]+k*0.028],0.009,0.002,bone)}
   }
   return {eyes:[fpt(H,[0.118,0.1,0.034]),fpt(H,[0.118,0.1,-0.034])],chase};
 }
-function buildStalker(s,t,ex,ez){
+function buildStalker(s,t,ex,ez,friendly=false,scale=1){
   const tp=facingMoose(s)?s.face||0:Math.atan2(ez-s.z,ex-s.x),k=s.stun>0?0.6:1;
-  const st=[0.62*k,0.6*k,0.55*k,9],sd=[0.4*k,0.39*k,0.36*k,9],hole=[0.03,0.03,0.03,0];
-  const pose=(Math.floor(s.x*3.1)+Math.floor(s.z*5.3))&3;
-  const B={p:[s.x,0,s.z],R:rYaw(tp),lo:[0.3,0,0.7]};
+  const sentinel=scale>1;
+  const st=friendly?[.53,.72,.66,9]:sentinel?[.32,.5,.58,9]:[0.62*k,0.6*k,0.55*k,9];
+  const sd=friendly?[.34,.51,.45,9]:sentinel?[.2,.31,.36,9]:[0.4*k,0.39*k,0.36*k,9];
+  const hole=friendly?[.13,.34,.26,7]:sentinel?(s.state===4?[.35,.87,1,7]:[1,.35,.12,7]):[0.03,0.03,0.03,0];
+  const pose=friendly?1:sentinel?s.state===4?1:3:(Math.floor(s.x*3.1)+Math.floor(s.z*5.3))&3;
+  const B={p:[s.x,0,s.z],R:rYaw(tp).map(v=>v*scale),lo:[0.3,0,0.7]};
   seg(B,[0,0,0],[0,0.04,0],0.215,0.21,sd);
   seg(B,[0,0.04,0],[0,0.56,0],0.2,0.105,st);
   for(let i=0;i<7;i++){const a=i/7*Math.PI*2+0.3;seg(B,[Math.cos(a)*0.19,0.03,Math.sin(a)*0.19],[Math.cos(a)*0.1,0.56,Math.sin(a)*0.1],0.03,0.014,sd)}
@@ -1892,6 +1921,10 @@ function buildStalker(s,t,ex,ez){
   seg(U,[0,0.0,0],[0,0.035,0],0.108,0.106,sd);
   const tilt=pose===3?0.35:pose===0?-0.25:0;
   const H=subF(U,[0,0.3,0],m3(rZ(tilt*0.6),rX(pose===3?0.3:0)));
+  if(sentinel)for(const z of[-1,1]){
+    slab(U,[-.015,.24,z*.13],[.11,.065,.095],sd,rZ(-.18));
+    seg(H,[-.04,.14,z*.055],[-.065,.27,z*.09],.046,.012,st);
+  }
   seg(U,[0,0.26,0],[0,0.31,0],0.035,0.033,st);
   ball(H,[0.005,0.09,0],[0.085,0.1,0.082],st);
   ball(H,[-0.02,0.1,0],[0.09,0.105,0.09],sd);
@@ -1908,7 +1941,7 @@ function buildStalker(s,t,ex,ez){
   for(const z of[-1,1]){
     const A=(pose===1&&z>0)?arms[2]:arms[pose],S=[0,0.24,z*0.13],E=[A[0][0],0.24+A[0][1],z*A[0][2]],W=[A[1][0],0.24+A[1][1],z*A[1][2]];
     limb(U,S,E,W,0.042,0.036,0.03,st,st,st,0.034);
-    if(pose>=1&&!(pose===1&&z<0))for(let q=-1;q<=1;q++){const dx=W[0]-E[0],dy=W[1]-E[1],l=Math.hypot(dx,dy)||1;seg(U,W,[W[0]+dx/l*0.08,W[1]+dy/l*0.08,W[2]+q*0.025],0.011,0.003,sd)}
+    if(!friendly&&pose>=1&&!(pose===1&&z<0))for(let q=-1;q<=1;q++){const dx=W[0]-E[0],dy=W[1]-E[1],l=Math.hypot(dx,dy)||1;seg(U,W,[W[0]+dx/l*0.08,W[1]+dy/l*0.08,W[2]+q*0.025],0.011,0.003,sd)}
   }
 }
 function buildWatcher(s,t,ex,ez){
@@ -2331,6 +2364,321 @@ let state='title';           // title | play | pause | trans | dead
 let F=null;                  // current floor
 const P={pick:0,spikeTraps:0,moose:false,mounted:false,y:0,vy:0,vx:0,vz:0,airSpeed:2.7,jumpQ:0,keys:0,x:0,z:0,yaw:0,pitch:0,hp:3,fuel:100,stam:100,winded:false,flash:1,ward:0,shards:0,inv:0,bob:0,tx:-1,ty:-1,stepPh:0};
 const R={seed:'',depth:1,score:0,time:0,gems:0,wind:false,pk:{},guide:0,mirror:false};
+let mobResearch=newResearchArchive(''),researchSequence=0,researchFatal=null,researchReturn=null,phoneHadLock=false;
+const mobDiscoveryAt=mobResearch.map(()=>0);
+let mobRecorder=null;
+const MOB_RECORD_TIME=12;
+const researchId=()=>mobResearch[0].id;
+const hasMobArchive=()=>!!F&&!archiveRun&&!!researchId();
+const mobStage=(type,at)=>!!mobResearch[type]&&hasMobArchive()&&researchPercent(mobResearch[type],researchMob(type))>=at;
+const phone=createPhone($('phone'),$('phoneOpen'),{
+  canUse:()=>hasMobArchive()&&state==='play'&&!loading&&!P.down&&!P.ko&&!chatOpen&&!activeStation,
+  onOpen(){
+    phoneHadLock=document.pointerLockElement===canvas;
+    if(phoneHadLock){usingLock=false;document.exitPointerLock()}
+    W.hold=false;
+    if(mobRecorder)requestMobRecorder('resume');
+  },
+  onClose(restore){
+    if(mobRecorder||MP.guest)requestMobRecorder('pause');
+    if(restore&&phoneHadLock&&state==='play'&&!loading)lock();phoneHadLock=false
+  },
+  onCapture:takeMobPhoto,
+  onRecord:toggleMobRecorder,
+  onPlaySound(type){initAudio();sfx(researchMob(type).sound)},
+  onTab(name){
+    if(name==='news')hub.markNewsSeen();
+    if(name==='settings')refreshPhoneSettings();
+    if(name==='calls')phone.calls(phoneCalls.present());
+    if(name==='chat')phoneChatLog.scrollTop=phoneChatLog.scrollHeight;
+  },
+  onChat:sendChatMessage,
+  onTrial:requestResearchTrial,
+  onCall(action,id){initAudio();phoneCalls.action(action,id)}
+});
+function refreshPhoneSettings(){
+  phoneRoomSettings.hidden=!MP.on;
+  document.querySelector('[data-phone-name]').value=$('nameIn').value;
+  for(const row of phoneRoomSettings.children)row.hidden=row!==phoneRoomSettings.firstElementChild&&!MP.host;
+  for(const [el,source] of phoneHostControls){
+    if(el.type==='checkbox')el.checked=source.checked;else el.value=source.value;
+  }
+  mpVoiceUI();
+}
+
+function updateMobResearch(type,next,announce=false){
+  const mob=researchMob(type),current=mobResearch[type];
+  const previous=next.id===current.id?researchPercent(current,mob):0;
+  const justRouted=!!next.trial&&!next.trial.won&&!current.trial;
+  mobResearch[type]=next;
+  if(justRouted&&P.down&&(state==='play'||state==='pause')&&R.depth===next.trial.origin){
+    Object.assign(P,{down:false,hp:maxHp(),half:false,inv:4});
+    say('You rise to face '+researchBoss(mob).arena+' with your team.',3);
+  }
+  phone.sync(mobResearch,MP.on,F?.boss?.research);
+  if(activeStation==='lift')updateLiftScreen();
+  if(announce&&mob.profile==='sighting'&&previous===0&&next.counts[0]){
+    say(mob.name+' sighting added to the Mob Archive.',3.5);
+  }else if(announce&&mob.profile!=='sighting'){
+    const unlocked=RESEARCH_UNLOCKS.filter(({at})=>previous<at&&researchPercent(next,mob)>=at&&(mob.profile==='defense'||at>=99));
+    if(unlocked.length)say(mob.name+' research unlocked · '+unlocked.map(({at,label})=>
+      at===100&&mob.profile!=='defense'?'Research complete':label).join(', '),3.5);
+  }
+}
+function requestResearchTrial(type){
+  if(!phone.open||state!=='play'||!canRouteTrial(type))return;
+  if(MP.guest){
+    sendRunPresence(MP.hostId);
+    mpSend({k:'researchTrial',id:researchId(),d:R.depth,type},MP.hostId);
+  }else routeResearchTrial(type);
+}
+function canRouteTrial(type){
+  const mob=researchMob(type);
+  return !!mob&&!!researchBoss(mob)&&hasMobArchive()&&!trialLiftLock()&&!mobResearch[type].trial&&mobStage(type,99);
+}
+function routeResearchTrial(type){
+  if(!canRouteTrial(type)||state!=='play'&&state!=='pause'||sharedLift.pending||sharedLift.trip)return;
+  changeResearchTrial(type,{origin:R.depth,won:false});
+  say('Elevator locked to '+researchBoss(researchMob(type)).arena+'. Board to continue.',4);
+}
+function publishMobResearch(type,next){
+  updateMobResearch(type,next,true);
+  mpSend({k:'mobResearch',type,research:next});
+}
+function changeResearchTrial(type,trial){
+  const current=mobResearch[type];
+  publishMobResearch(type,{...current,trial,revision:current.revision+1});
+}
+function trialLiftLock(){
+  if(!hasMobArchive())return null;
+  const active=F.boss?.research;
+  const mob=active?trialMob(active):RESEARCH_MOBS.find(({type})=>mobResearch[type].trial&&!mobResearch[type].trial.won);
+  const trial=mob&&mobResearch[mob.type].trial;
+  if(!trial)return null;
+  const {origin,won}=trial;
+  return active?{depth:origin,ready:won,returning:true,mob}:{depth:origin+1,ready:true,returning:false,mob};
+}
+function researchTrialLanding(seed,depth){
+  if(seed!==R.seed)return undefined;
+  return RESEARCH_MOBS.find(({type})=>{
+    const trial=mobResearch[type].trial;
+    return trial&&!trial.won&&depth===trial.origin+1;
+  })?.id;
+}
+function earnMobResearch(type,category,capture){
+  if(!researchMob(type)||!hasMobArchive()||MP.guest)return false;
+  const current=mobResearch[type];
+  const next={...current,counts:[...current.counts],photos:[...current.photos],events:[...current.events]};
+  if(!creditResearch(researchMob(type),next,category,capture))return false;
+  publishMobResearch(type,next);
+  return true;
+}
+function mobEncounterCredit(s,category){
+  if(!s||!researchMob(s.type)||!hasMobArchive()||MP.guest)return;
+  const key=category==='deal'?'researchDealt':'researchTaken';
+  if((s[key]||0)>=2)return;
+  if(earnMobResearch(s.type,category))s[key]=(s[key]||0)+1;
+}
+function mobVisible(s,p,capture=false){
+  if(!s||!researchMob(s.type)||s.x<0||s.dead||s.down>0)return false;
+  const dx=s.x-p.x,dz=s.z-p.z,d=Math.hypot(dx,dz);
+  return d<=(capture?7:9)&&dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw)>=d*(capture?.92:.52)&&
+    (!capture||Math.abs((p.pitch||0)-Math.atan2(researchMob(s.type).aim-((p.y||0)+EYE),d))<.35)&&los(p.x,p.z,s.x,s.z);
+}
+function discoverResearchMob(s){
+  const type=s.type;
+  if(!hasMobArchive()||mobResearch[type].counts[0]||!mobVisible(s,P)||P.ko)return;
+  if(!MP.guest)earnMobResearch(type,'discover');
+  else if(performance.now()>=mobDiscoveryAt[type]){
+    mobDiscoveryAt[type]=performance.now()+600;
+    sendRunPresence(MP.hostId);
+    mpSend({k:'mobEvidence',id:researchId(),d:R.depth,type,...researchPosition(s)},MP.hostId);
+  }
+}
+function researchSubjects(type){
+  if(type===11)return MIM.st===1||MIM.st===2?[MIM]:[];
+  if(type===12)return F.npcs.flatMap((n,i)=>n.type==='lurk'?[{...n,type,i}]:[]);
+  return F.shades.filter(s=>s.type===type);
+}
+function researchPosition(s){
+  const i=s.i??F.shades.indexOf(s);
+  return researchMob(s.type).private?{i,x:r3(s.x),z:r3(s.z),life:s.researchLife||0}:{i};
+}
+function reportedResearchSubject(type,m){
+  if(type===11)return MIM.st===1||MIM.st===2?MIM:null;
+  if(!researchMob(type)?.private)return F.shades[m.i];
+  if(type===12?F.npcs[m.i]?.type!=='lurk':F.shades[m.i]?.type!==type)return null;
+  if(!Number.isFinite(m.x)||!Number.isFinite(m.z)||m.x<1||m.z<1||m.x>=F.W-1||m.z>=F.H-1||
+    F.g[Math.floor(m.z)*F.W+Math.floor(m.x)]!==0)return null;
+  return {type,i:m.i,x:m.x,z:m.z,researchLife:Number.isSafeInteger(m.life)?m.life:0};
+}
+function recordMobPhoto(s,image){
+  const mob=researchMob(s.type),before=researchPercent(mobResearch[s.type],mob);
+  earnMobResearch(s.type,'discover');
+  if(!earnMobResearch(s.type,'record',{encounter:R.depth+'/'+(s.i??F.shades.indexOf(s))+'/'+(s.researchLife||0),depth:R.depth,image}))return false;
+  return researchPercent(mobResearch[s.type],mob)-before;
+}
+function takeMobPhoto(type){
+  const mob=researchMob(type);
+  if(!mob||!phone.open||P.down||P.ko||state!=='play'||loading||mobResearch[type].photos.length>=2)return;
+  const s=researchSubjects(type).filter(s=>mobVisible(s,P,true)).sort((a,b)=>Math.hypot(a.x-P.x,a.z-P.z)-Math.hypot(b.x-P.x,b.z-P.z))[0];
+  if(!s){phone.notice('Put a nearby '+mob.name+' in the center of your view.');return}
+  render(performance.now()/1000,true);
+  const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
+  const aim=new THREE.Vector3(s.x,mob.aim,s.z).project(camera);
+  if(Math.abs(aim.x)>w/canvas.width||Math.abs(aim.y)>h/canvas.height||aim.z>1){
+    phone.notice('Put the '+mob.name+' in the center of your view.');return;
+  }
+  const shot=document.createElement('canvas');shot.width=320;shot.height=180;
+  shot.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,320,180);
+  const image=shot.toDataURL('image/jpeg',.52);
+  if(!validResearchPhoto(image)){phone.notice('Photo could not be saved. Try again.');return}
+  if(MP.guest){
+    phone.notice('Submitting photo to the archive…');
+    sendRunPresence(MP.hostId);
+    mpSend({k:'mobEvidence',id:researchId(),d:R.depth,type,...researchPosition(s),image},MP.hostId);
+  }else mobPhotoResult(type,recordMobPhoto(s,image));
+}
+function mobPhotoResult(type,gain){
+  const {name}=researchMob(type);
+  phone.notice(gain===false?'Choose a different '+name+' encounter.':gain===null?'The '+name+' moved out of view. Try again.':
+    'Photo saved'+(gain?' · +'+gain+'% research':''));
+}
+function showMobRecorder(session){
+  mobRecorder=session;
+  phone.recording(session);
+  const name=session&&researchMob(session.type).name;
+  if(session)phone.notice(session.until===null?'Recording paused. Open the P.H.O.N.E. to resume.':
+    session.help?'Help requested. Keep the '+name+' and its target in view.':'Recording nearby '+name+' activity…');
+  else phone.notice('Recording ended.');
+}
+function toggleMobRecorder(help,type){
+  if(!phone.open||state!=='play'||loading||P.down||P.ko||!hasMobArchive()||
+    help&&(researchMob(type)?.profile!=='defense'||!mobStage(type,75)))return;
+  requestMobRecorder(help?'help':mobRecorder?'stop':'start',type);
+}
+function requestMobRecorder(mode,type){
+  if(!hasMobArchive())return;
+  if(MP.guest){
+    sendRunPresence(MP.hostId);
+    mpSend({k:'mobRecord',id:researchId(),d:R.depth,mode,type},MP.hostId);
+  }else setMobRecorder(potMe(),mode,type);
+}
+function setMobRecorder(id,mode,type){
+  const sessions=F.mobRecorders??(F.mobRecorders=new Map());
+  const prior=sessions.get(id);
+  let session=null;
+  if(mode==='pause'){
+    if(!prior||prior.until===null)return;
+    const remaining=prior.until-R.time;
+    if(remaining>0)session={...prior,until:null,remaining};
+  }else if(mode==='resume'){
+    if(prior?.until!==null)return;
+    session={...prior,until:R.time+prior.remaining};
+  }else if(mode!=='stop')session={until:R.time+MOB_RECORD_TIME,help:mode==='help',type};
+  if(session)sessions.set(id,session);else sessions.delete(id);
+  if(id===potMe())showMobRecorder(session);
+  else mpSend({k:'mobRecordState',id:researchId(),d:R.depth,session},id);
+}
+function activeMobRecorder(id){
+  const session=F.mobRecorders?.get(id);
+  return session?.until>R.time?session:null;
+}
+function mobEventInRange(p,x,z,kind){
+  const d=Math.hypot(x-p.x,z-p.z);
+  return d<=(kind==='sound'?10:8)&&los(p.x,p.z,x,z)&&
+    (kind==='sound'||(x-p.x)*Math.cos(p.yaw)+(z-p.z)*Math.sin(p.yaw)>=d*.52);
+}
+function captureMobEvent(kind,s,target=null,only=null){
+  const type=s.type,mob=researchMob(type);
+  if(!mob||s.x<0||!hasMobArchive()||MP.guest||!F.mobRecorders?.size||
+    mobResearch[type].events.some(event=>event.kind===kind))return;
+  const before=researchPercent(mobResearch[type],mob);
+  const witnesses=[];
+  for(const id of F.mobRecorders.keys()){
+    if((only||mob.private)&&id!==(only||potMe()))continue;
+    if(activeMobRecorder(id)?.type!==type)continue;
+    const p=id===potMe()?P:MP.peers.get(id);
+    if(!p||p.down||p.ko||p.away||(p===P?state!=='play'||!phone.open:!p.run||p.d!==R.depth||!mpFresh(p)))continue;
+    if(mobEventInRange(p,s.x,s.z,kind)&&(!target||mobEventInRange(p,target.x,target.z,kind)))witnesses.push(id);
+  }
+  if(!witnesses.length)return;
+  earnMobResearch(type,'discover');
+  const event={kind,depth:R.depth,time:Math.floor(R.time)};
+  if(target)event.target=researchMob(target.type)?.name||'Maze creature';
+  if(!earnMobResearch(type,'record',event))return;
+  const gain=researchPercent(mobResearch[type],mob)-before;
+  for(const id of witnesses){
+    if(id===potMe())mobEventSaved(type,kind,gain);
+    else mpSend({k:'mobEventSaved',id:researchId(),d:R.depth,type,kind,gain},id);
+  }
+}
+function privateMobEvent(kind,s){
+  if(!hasMobArchive()||s.x<0||mobResearch[s.type].events.some(event=>event.kind===kind))return;
+  if(!MP.guest){captureMobEvent(kind,s);return}
+  if(!phone.open||mobRecorder?.type!==s.type||mobRecorder.until<=R.time)return;
+  mpSend({k:'privateMobEvent',id:researchId(),d:R.depth,type:s.type,kind,...researchPosition(s)},MP.hostId);
+}
+function mobEventSaved(type,kind,gain){
+  const message=researchEventName(researchMob(type),kind)+' recorded'+(gain?' · +'+gain+'% research':'');
+  if(phone.open)phone.notice(message);else say(message,2.5);
+}
+function researchMobSound(s){
+  if(s.pe?.hush||s.researchGrowlAt>R.time||s.x<0)return;
+  const {type}=s;
+  s.researchGrowlAt=R.time+(type===0?4:.45);
+  if(mobEventInRange(P,s.x,s.z,'sound'))sfx(researchMob(type).sound);
+  if(hasMobArchive()){
+    captureMobEvent('sound',s);
+    mpSend({k:'researchMobSound',id:researchId(),d:R.depth,type,x:s.x,z:s.z});
+  }
+}
+function researchDrop(type,x,z){
+  const id=++researchSequence;
+  const drop=[id,x,z,type];
+  addResearchDrop(drop);
+  mpSend({k:'researchDrop',id:researchId(),d:R.depth,drop});
+}
+const validResearchDrop=drop=>Array.isArray(drop)&&(drop.length===3||drop.length===4)&&drop.every(Number.isFinite)&&
+  Number.isSafeInteger(drop[0])&&isResearchType(drop[3]??0);
+function addResearchDrop(drop){
+  if(!validResearchDrop(drop))return;
+  const [id,x,z,researchType=0]=drop;
+  if(F.items.some(it=>it.researchDrop===id))return;
+  F.items.push({type:'gem',x,z,tx:Math.floor(x),ty:Math.floor(z),got:false,ph:0,loc:true,researchDrop:id,researchType});
+}
+function claimResearchDrop(it,peer){
+  if(!it||it.got||MP.guest)return;
+  if(peer&&(Math.hypot(peer.x-it.x,peer.z-it.z)>.85||Math.abs(peer.y-(it.y||0))>.72))return;
+  earnMobResearch(it.researchType,'loot');
+  if(peer)it.got=true;
+  mpSend({k:'researchClaimed',id:researchId(),d:R.depth,drop:it.researchDrop,winner:peer?.id||MP.id});
+  if(!peer)collect(it,true);
+}
+function protectFromMob(s,targets,automatic){
+  if(s.stun>0||s.state<=0||s.type===3||s.type===6&&s.role!=='add')return;
+  let victim,guard;
+  for(const t of targets){
+    if(t.inSafe||Math.hypot(t.x-s.x,t.z-s.z)>=2.4||!los(t.x,t.z,s.x,s.z))continue;
+    if(researchMob(s.type)?.profile==='defense'&&mobStage(s.type,75)&&(!(s.researchRetaliate>R.time)||s.researchAttacker!==(t.loc?potMe():t.p.id)))continue;
+    const preferred=activeMobRecorder(t.loc?potMe():t.p.id);
+    if(!automatic.some(Boolean)&&!preferred?.help)continue;
+    const candidates=F.shades.filter(q=>q.type!==s.type&&researchMob(q.type)&&q.x>=0&&!q.dead&&!(q.down>0)&&!(q.stun>0)&&
+      !(q.researchRetaliate>R.time)&&!(q.researchGuard>R.time)&&Math.hypot(q.x-s.x,q.z-s.z)<3.5&&los(q.x,q.z,s.x,s.z));
+    guard=(preferred?.help&&candidates.find(q=>q.type===preferred.type))||candidates.find(q=>automatic[q.type]);
+    if(guard){victim=t;break}
+  }
+  if(!guard)return;
+  guard.researchGuard=R.time+6;
+  guard.face=Math.atan2(s.z-guard.z,s.x-guard.x);
+  s.stun=Math.max(s.stun||0,2.5);
+  s.state=0;
+  potBurst(s.x,.65,s.z,[.43,.84,.65],18,.75);
+  captureMobEvent('defense',guard,s);
+  mpSend({k:'mobGuard',id:researchId(),d:R.depth,type:guard.type,x:s.x,z:s.z,victim:victim.p?.id});
+  wApply({i:F.shades.indexOf(s),d:1.25,st:2.5},null);
+  if(victim.loc)say('A '+researchMob(guard.type).name+' came to your defense.',2);
+}
 const mooseLures=new Map(),mooseVisuals=[],mooseHeartMaps=[];
 const MOOSE_LURE_SPEED=5.2;
 let mooseEffects;
@@ -2638,7 +2986,7 @@ function buildTalk(){
     o.push({label:'Spike trap',sub:P.spikeTraps+' carried · damages the moose in Mosquito Outpost',cost:MOOSE_SPIKE_PRICE+' gems',off:wallet<MOOSE_SPIKE_PRICE,fn:()=>{
       wallet-=MOOSE_SPIKE_PRICE;store.set('wallet',wallet);P.spikeTraps++;sfx('key');talk.line='Set these ahead of the moose.';
     }});
-    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Restore one heart',cost:'6 gems',off:wallet<6,fn:()=>{wallet-=6;store.set('wallet',wallet);P.hp++;sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
+    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Restore one heart',cost:'6 gems',off:wallet<6,fn:()=>{wallet-=6;store.set('wallet',wallet);P.hp=Math.min(maxHp(),P.hp+1);sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
     const u0=o.length;
     for(const u of UPG){
       const lv=up[u.k]|0,max=u.cost.length;
@@ -3694,7 +4042,16 @@ function potFar(s,minD){   // somewhere well away from everyone
     if(F.g[i]===0&&!F.safeMask[i]&&!F.pocketMask[i]&&!inArchiveAlcove(rx+0.5,ry+0.5)&&(MD[i]>minD||tries>60&&MD[i]>4)){potPlace(s,rx+0.5,ry+0.5);return}
   }
 }
-function potKill(s,quiet){s.dead=true;banish(s,quiet);s.pe=null}
+function potKill(s,quiet){
+  if(!s.dead){
+    captureMobEvent('death',s);
+    if(!MP.guest&&hasMobArchive()&&researchMob(s.type)&&s.x>=0){
+      earnMobResearch(s.type,'kill');
+      if(mobResearch[s.type].counts[5]<researchTarget(researchMob(s.type),5))researchDrop(s.type,s.x,s.z);
+    }
+  }
+  s.dead=true;banish(s,quiet);s.pe=null
+}
 function potBanish(s){if(s.pe&&s.pe.nob>0){s.stun=Math.max(s.stun,3);return}if(s.type===0||s.type===3)banish(s,false);else{s.stun=Math.max(s.stun,8);potFar(s,12)}}
 // a player in the radius is pushed away from the middle (shockwaves, the black hole)
 function potShove(c,r,k,up){
@@ -3981,7 +4338,7 @@ function potMon(s,dt,TG,MD){
   if(e.clump&&pkk.cx!=null){if(Math.hypot(pkk.cx-s.x,pkk.cz-s.z)>0.4)potGo(s,pkk.cx,pkk.cz,dt,4);return true}
   if(e.berserk||e.dragon){   // goes for the other monsters instead
     let best=null,bd=15;for(const o of F.shades)if(o!==s&&o.x>0&&!o.dead&&o.type!==3){const d=Math.hypot(o.x-s.x,o.z-s.z);if(d<bd){bd=d;best=o}}
-    if(best){if(bd<0.55){if(e.dragon)pe(best,'burn',4);else best.stun=Math.max(best.stun,4);s.stun=0.6}else potGo(s,best.x,best.z,dt,3.4);return true}
+    if(best){if(bd<0.55){if(e.dragon)pe(best,'burn',4);else best.stun=Math.max(best.stun,4);s.stun=0.6;captureMobEvent('attack',s,best)}else potGo(s,best.x,best.z,dt,3.4);return true}
   }
   // drawn to: a wisp lure (wisps), a decoy (everything)
   for(const o of F.shades){
@@ -4081,7 +4438,7 @@ function potTick(dt){
     if(ps('hawk')){POT.hawkT=(POT.hawkT||0)-dt;if(POT.hawkT<=0){POT.hawkT=0.5;const r=Math.round(6*pmag('hawk'));for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const tx=P.tx+x,ty=P.ty+y;if(tx>=0&&ty>=0&&tx<F.W&&ty<F.H&&x*x+y*y<=r*r)F.seen[ty*F.W+tx]=1}}}
     if(ps('rot')){POT.rotT-=dt;if(POT.rotT<=0){POT.rotT=10;if(P.hp>1){P.hp--;P.inv=0.3;sfx('hurt');say('The rotgut gnaws at you',1.2)}}}
     {const b=ps('blur')?'blur(3px)':'';if(POT.blurK!==b){POT.blurK=b;if(!POT.stop)canvas.style.filter=b}}
-    if(ps('regen')||ps('bwine')){POT.regT-=dt;if(POT.regT<=0){POT.regT=15/Math.max(pmag('regen'),pmag('bwine'));if(P.hp<maxHp()){P.hp++;sfx('pick')}}}
+    if(ps('regen')||ps('bwine')){POT.regT-=dt;if(POT.regT<=0){POT.regT=15/Math.max(pmag('regen'),pmag('bwine'));if(P.hp<maxHp()){P.hp=Math.min(maxHp(),P.hp+1);sfx('pick')}}}
     if(ps('hic')){POT.hicT-=dt;if(POT.hicT<=0){POT.hicT=1.5+Math.random()*2.5;if(P.y<=0){P.vy=2.3;P.y=0.001;tone(700,0.08,'sine',0.1,0,300)}}}
     if(ps('sneeze')){POT.snzT-=dt;if(POT.snzT<=0){POT.snzT=5+Math.random()*4;potHold('sneeze',0.7);noise(0.3,0.25,1700,1.3);tone(500,0.2,'sawtooth',0.08,0,-200);say('Achoo!',0.8)}}
     if(ps('magnet'))for(const it of F.items){if(it.got||it.type==='shard'||it.type==='key'||it.type==='chest')continue;const dx=P.x-it.x,dz=P.z-it.z,d=Math.hypot(dx,dz);if(d<4.5*pmag('magnet')&&d>0.05){const k=Math.min(d,3*dt);it.x+=dx/d*k;it.z+=dz/d*k}}
@@ -4699,6 +5056,12 @@ function wApply(h,by){
   if(s.type===6&&s.role==='main'&&s.vt>0&&s.wcap!==undefined){dmg=Math.min(dmg,Math.max(0,s.wcap));s.wcap-=dmg;if(s.wcap<=0.001){s.vt=0;s.vulnK=1;s.wcap=undefined;bCapped(s)}}   // each opening only gives so much
   const big=s.type===6&&s.role!=='add';   // a boss shrugs off most of a stun and cannot be shoved or pinned
   s.hp-=dmg;s.hitT=0.25;s.hpShow=4;
+  if(researchMob(s.type)&&dmg>0&&by&&hasMobArchive()){
+    mobEncounterCredit(s,'deal');
+    s.researchAttacker=by;
+    s.researchRetaliate=R.time+45;
+    if(mobStage(s.type,75))s.think=0;
+  }
   if(h.st)s.stun=Math.max(s.stun,big?Math.min(+h.st,0.25):+h.st);if(s.type!==1&&s.type!==6&&h.st)s.state=0;
   if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].id==='gloop')gloopKnock(s,h);   // every blow knocks the Gloop flying
   if(h.kb>0&&(h.dx||h.dz)&&!big){   // knockback, and a slam if a wall gets in the way
@@ -4717,6 +5080,12 @@ function wApply(h,by){
 function wKill(s){
   if(s.type===6){bossKill(s);return}
   const burning=!!s.burnD,x=s.x,z=s.z,by=s.killer,near=Math.hypot(x-P.x,z-P.z)<14;
+  captureMobEvent('death',s);
+  if(s.type===8){captureMobEvent('behavior',s);researchMobSound(s)}
+  if(researchMob(s.type)&&by&&hasMobArchive()){
+    earnMobResearch(s.type,'kill');
+    if(mobResearch[s.type].counts[5]<researchTarget(researchMob(s.type),5))researchDrop(s.type,x,z);
+  }
   if(near){potBurst(x,0.5,z,s.type===2?[0.4,0.6,1]:s.type===1?[0.7,0.68,0.62]:[0.45,0.25,0.6],30,1);tone(110,0.5,'sawtooth',0.12,0,-80);noise(0.4,0.15,700,0.8)}
   s.x=s.z=-99;s.state=0;s.pe=null;s.bleed=s.burnD=null;s.markT=0;s.down=40+Math.random()*30;s.hp=0;
   if(s.type===10){s.down=4;s.lv=(s.lv||1)+1;spiSync=1;if(near)say('The spider curls up... then skitters off into the dark. It will be back, bigger.',3.5)}   // level up, back soon
@@ -4733,7 +5102,9 @@ function wReward(type){
 // the host's per-frame wound ticks, and monsters coming back
 function wMonTick(dt){
   for(const s of F.shades){
-    if(s.down>0){s.down-=dt;s.x=s.z=-99;if(s.down<=0){s.down=0;s.hp=s.hpMax=wMaxHp(s);potFar(s,14);s.stun=0;s.state=0}continue}
+    if(s.down>0){s.down-=dt;s.x=s.z=-99;if(s.down<=0){s.down=0;s.hp=s.hpMax=wMaxHp(s);potFar(s,14);s.stun=0;s.state=0;
+      if(researchMob(s.type)){s.researchLife=(s.researchLife||0)+1;s.researchDealt=s.researchTaken=s.researchRetaliate=0}
+    }continue}
     if(s.x<0||s.dead)continue;
     if(s.hitT>0)s.hitT-=dt;if(s.hpShow>0)s.hpShow-=dt;if(s.markT>0)s.markT-=dt;
     let dps=0;
@@ -4969,7 +5340,7 @@ function fizzTick(s,dt,TG,MD){
   s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;
   if(s.state===3){   // shaking itself up
     s.face=T?Math.atan2(T.z-s.z,T.x-s.x):s.face;
-    if(s.ft<=0){s.state=2;s.ft=FIZZ.spray;if(Math.hypot(s.x-P.x,s.z-P.z)<14){noise(0.25,0.4,3000,0.6);tone(900,0.3,'sine',0.1,0,-500)}}
+    if(s.ft<=0){s.state=2;s.ft=FIZZ.spray;captureMobEvent('behavior',s);researchMobSound(s)}
     return;
   }
   if(s.state===2){   // spraying: everyone in the cone gets fizzed
@@ -5083,7 +5454,7 @@ function grannyTick(s,dt,TG,MD){
     if(eu>0.35)mazeStep(s,T.x,T.z,dt,1.75*(s.pmul||1));s.face=s.yaw;
     if(eu<0.5&&T.inv<=0&&!(T.loc?P.hug:T.p.hug)){   // she got you: a big hug, and you must struggle free
       const dx=s.x-T.x,dz=s.z-T.z,l=Math.hypot(dx,dz)||1;potPlace(s,T.x+dx/l*0.42,T.z+dz/l*0.42);s.face=Math.atan2(-dz,-dx);
-      s.state=3;s.ft=GRAN.hug+1.5;
+      s.state=3;s.ft=GRAN.hug+1.5;captureMobEvent('behavior',s);researchMobSound(s);
       if(T.loc)grannyGrab(s);else{T.p.hug=true;setTimeout(()=>{if(T.p)T.p.hug=false},(GRAN.hug+1.5)*1000);mpSend({k:'gg',i:F.shades.indexOf(s)},T.p.id)}
     }
   }else{
@@ -5278,7 +5649,7 @@ function spiderTick(s,dt,TG,MD){
     const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99;
     if(T&&d>=0&&d<=SPI.hunt*Math.max(potSk(T),0.15)&&(s.calm||0)<=0){
       if(s.state===2&&(eu>1.2||nos))s.state=1;
-      else if(eu<0.55&&!nos)s.state=2;
+      else if(eu<0.55&&!nos){if(s.state!==2){captureMobEvent('behavior',s);researchMobSound(s)}s.state=2}
       else if(s.state!==2)s.state=1;
       if(eu>(s.state===2?0.32:0.25))mazeStep(s,T.x,T.z,dt,sp*(s.state===2?1.1:1));
       s.face=s.state===2?Math.atan2(T.z-s.z,T.x-s.x):s.yaw;
@@ -5372,7 +5743,7 @@ function koTry(){
 }
 function koUp(){   // a friend got you up: half a heart, and a limp
   if(!(P.ko>0))return;
-  P.ko=0;P.hp=1;P.half=true;P.inv=3;
+  P.ko=0;P.hp=1;P.half=true;P.inv=3;researchFatal=null;
   say('Back on your feet... just. You can only limp until you are healed.',4);
   if(ac){tone(440,0.2,'triangle',0.1);tone(660,0.3,'triangle',0.1,0.15)}
 }
@@ -5490,8 +5861,8 @@ function slugArt(){
 // ---- the models
 // The spider: a round dark abdomen with pale chevrons, a smaller head with eight glowing red eyes and two fangs, eight jointed legs
 // that ripple as it runs. Bigger with every level. When it spins it rears its abdomen up and silk spills from it.
-function buildSpider(s,t,ex,ez){
-  const k=SPI.size(s.lv||1),st=s.state|0,run=st===1||st===3||st===4,spin=st===2,stun=s.stun>0;
+function buildSpider(s,t,ex,ez,scale=1){
+  const k=SPI.size(s.lv||1)*scale,st=s.state|0,run=st===1||st===3||st===4,spin=st===2,stun=s.stun>0;
   const gait=(s.wk=(s.wk||0)+(run?0.32:st===0?0.12:spin?0.18:0)*(stun?0:1));
   const B={p:[s.x,0.045*k,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]},v=(x,y,z)=>[x*k,y*k,z*k];
   const dark=[0.035,0.028,0.03,3],hair=[0.06,0.045,0.04,2],pale=[0.7,0.66,0.58,2],eye=stun?[0.3,0.1,0.1,1]:[2.2,0.25,0.15,7],fang=[0.35,0.28,0.2,4];
@@ -5510,8 +5881,8 @@ function buildSpider(s,t,ex,ez){
   if(spin){const p=fpt(ab,v(-0.16,0,0));for(let i=0;i<5;i++){const a=t*7+i*1.3;spr(p[0]+Math.cos(a)*0.12,p[1]+0.1+((t*1.5+i*0.2)%1)*0.35,p[2]+Math.sin(a)*0.12,0.03,0.03,7,1,1,1,0.75,1)}}
 }
 // the slug: a long, glistening olive-brown body that ripples as it crawls, with two eye stalks waving on top
-function buildSlug(s,t,ex,ez){
-  const w=(s.wk=(s.wk||0)+(s.state===1?0.06:0.02)*(s.stun>0?0:1)),B={p:[s.x,0,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]};
+function buildSlug(s,t,ex,ez,scale=1){
+  const w=(s.wk=(s.wk||0)+(s.state===1?0.06:0.02)*(s.stun>0?0:1)),B={p:[s.x,0,s.z],R:rYaw(s.face||0).map(v=>v*scale),lo:[s.ph,0,0]};
   const body=[0.2,0.17,0.07,8],belly=[0.3,0.27,0.14,2],eye=[0.03,0.03,0.03,8];
   for(let i=0;i<6;i++){const x=0.09-i*0.04,r=0.035-Math.abs(i-1.5)*0.004,y=0.03+Math.sin(w*6-i*0.9)*0.006;ball(B,[x,y,Math.sin(w*3-i*0.6)*0.006],[0.03,r*0.9,r],body)}
   ball(B,[0.0,0.012,0],[0.13,0.012,0.04],belly,true);
@@ -5564,7 +5935,7 @@ function trollTick(s,dt,TG,MD){
   if(s.state===2){   // the club goes up...
     if(T)s.face=turnTo(s.face||0,Math.atan2(T.z-s.z,T.x-s.x),2.5*dt);
     if(s.ft<=0){   // ...and comes down
-      s.state=4;s.ft=TROLL.recover;
+      s.state=4;s.ft=TROLL.recover;captureMobEvent('behavior',s);captureMobEvent('sound',s);
       const fx=Math.cos(s.face),fz=Math.sin(s.face);let hit=false;
       for(const t of free){const dx=t.x-s.x,dz=t.z-s.z,l=Math.hypot(dx,dz);if(l>TROLL.reach||(dx*fx+dz*fz)<l*0.3||t.inv>0||!los(s.x,s.z,t.x,t.z))continue;
         hit=true;if(t.loc)trollClubbed(dx/(l||1),dz/(l||1));else{t.p.inv=1.6;mpSend({k:'hit',w:'club',dx:r3(dx/(l||1)),dz:r3(dz/(l||1))},t.p.id)}}
@@ -5700,8 +6071,8 @@ function buildGranny(s,t,ex,ez){
 // someone comes close ({k:'bst'}) and ends when every 'main' and 'part' is dead ({k:'bd'}): the seal breaks, gems, ingredients and a trophy.
 const BS={hz:[],nid:0,started:false,won:false,wake:0,el:null,card:null,cardT:0,dance:null,beat:0,mus:0,dust:0,reveal:0,frz:null,said:{},goo:0,cool:0,lastHit:0};
 const BADD={rat:{hp:2.5,rad:0.2,sp:2.5},candle:{hp:3,rad:0.18,sp:1.5},ember:{hp:2,rad:0.18,sp:2.1}};
-// the columns, fixed per boss (from its arena's layout)
-function bossPillars(i){return bossLayoutAt(i,'o')}
+// Columns follow the arena layout, with four freestanding pillars in the Stalker Trial.
+function bossPillars(i){return i===STALKER_TRIAL_BOSS?[[3,3],[13,3],[3,13],[13,13]]:bossLayoutAt(i,'o')}
 function bossSpawn(BA,W,H,shades){
   const D=BOSSES[BA.i],hp=bossHp(BA.i,BA.cyc),mk=(role,o)=>({type:6,boss:BA.i,role,x:-99,z:-99,gx:0,gy:0,px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,
     ph:shades.length*1.7,d:99,snd:0,face:Math.PI/2,t:0,c1:2,c2:3,c3:5,dead:true,...o});
@@ -5795,6 +6166,8 @@ function bossStart(quiet){
 function bossWin(){
   if(BS.won||!F||!F.boss)return;BS.won=true;BS.hz.length=0;BS.dance=null;BS.frz=null;danceHide();
   const B=F.boss,D=BOSSES[B.i],g=bossGems(B.i,B.cyc);
+  const mob=trialMob(B.research),trial=mob&&mobResearch[mob.type].trial;
+  if(trial&&!trial.won&&!MP.guest)changeResearchTrial(mob.type,{...trial,won:true});
   for(const q of F.shades)if(q.type===6&&q.role!=='main'){q.dead=true;q.x=q.z=-99}
   P.shards=3;wallet+=g;R.gems+=g;R.score+=1000*(B.i+1)*(1+B.cyc);store.set('wallet',wallet);
   const rare=[9,10,11,12],got=[];for(let k=0;k<3;k++){const i=rare[(Math.random()*rare.length)|0];POT.bag[i]++;got.push(INGREDIENTS[i].name)}potSaveBag();POT.hudK='';
@@ -5802,11 +6175,16 @@ function bossWin(){
   [523,659,784,1046].forEach((f,i)=>{tone(f,0.5,'triangle',0.12,i*0.14);tone(f/2,0.6,'sine',0.08,i*0.14)});
   wGainXp(wHeld(),80+25*B.i);
   bossCard(D.name+' is defeated!','+'+g+' gems  ·  '+got.join(', ')+'  ·  a trophy for the lobby');
-  say('The seal is broken. The way down is open.',5);
+  say(mob?mob.name+' research complete. Return to the elevator.':'The seal is broken. The way down is open.',5);
 }
 const bossTrophies=()=>{const t=store.get('trophies',{});return t&&typeof t==='object'&&!Array.isArray(t)?t:{}};
 // a new floor: forget the last fight
-function bossReset(){bpReset();BS.dcam=null;BS.groove=100;BS.hz.length=0;BS.started=false;BS.won=false;BS.wake=0;BS.dance=null;BS.frz=null;BS.dust=0;BS.reveal=0;BS.goo=0;BS.cool=0;BS.said={};danceHide();if(BS.el)BS.el.style.display='none'}
+function bossReset(){
+  bpReset();BS.dcam=null;BS.groove=100;BS.hz.length=0;BS.started=false;BS.won=false;BS.wake=0;BS.dance=null;
+  BS.frz=null;BS.dust=0;BS.reveal=0;BS.goo=0;BS.cool=0;BS.said={};danceHide();
+  if(BS.el)BS.el.style.display='none';
+  if(BS.card){BS.cardT=0;BS.card.style.opacity=0}
+}
 
 // ---- the host's turn for a boss creature (instead of the usual chase; after the shade loop's dead check)
 function bossTick(s,dt,TG){
@@ -5826,7 +6204,72 @@ function bossTick(s,dt,TG){
   if(s.role==='add'){addTick(s,dt,T0,T);return}
   if(s.role==='decoy')return;   // the Mimic moves its decoys itself
   s.t-=dt;s.c1-=dt;s.c2-=dt;s.c3-=dt;
-  BTICK[s.boss](s,dt,T0,T);
+  if(s.boss===SHADE_TRIAL_BOSS)elderShadeTick(s,dt,T0,T);
+  else if(s.boss===STALKER_TRIAL_BOSS)stoneSentinelTick(s,dt,T0,T);
+  else if(BOSSES[s.boss].mode)hallTrialTick(s,dt,T0,T);
+  else BTICK[s.boss](s,dt,T0,T);
+}
+function hallTrialTick(s,dt,targets,nearest){
+  const boss=BOSSES[s.boss],{mode,mobType}=boss,volley=mode==='volley';
+  if(s.state===4){if(s.t<=0)bSet(s,1,.8);return}
+  if(mode==='gaze'&&s.c3<=0&&mpWatched(targets,s,true)){
+    s.c3=6;bSet(s,4,2.4);s.vulnK=2.2;s.vt=2.4;return;
+  }
+  if(s.state===1){
+    if(bToward(s,nearest,volley?1.4:2,dt,volley?4:1.25)<(volley?8:5.5)&&s.t<=0)
+      bSet(s,2,mode==='rush'?.95:.8);
+  }else if(s.state===2){
+    if(s.t>.24)s.face=turnTo(s.face,bAim(s,nearest),2.8*dt);
+    if(s.t>0)return;
+    if(volley){
+      const count=mobType===2?5:3,color=hex3(boss.col);
+      for(let i=0;i<count;i++){
+        const center=i===(count-1)/2;
+        bShot(s,s.face+(i-(count-1)/2)*.25,{sp:mobType===2?5.1:4.35,r:.13,c:color,
+          fx:mobType===2&&!center?'fuel':mobType===8?'chill':'',y:mobType===8?.32:.58});
+      }
+      bSet(s,4,2.1);s.vulnK=2;s.vt=2.1;
+    }else{bSet(s,3,mode==='pounce'?.58:.85);s.hitSet=new Set()}
+  }else if(s.state===3){
+    const speed=mode==='pounce'?8:5.8;
+    const hit=bMove(s,Math.cos(s.face)*speed,Math.sin(s.face)*speed,dt);
+    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
+    if(hit||s.t<=0){bSet(s,4,2);s.vulnK=2;s.vt=2}
+  }
+}
+function elderShadeTick(s,dt,targets,nearest){
+  if(s.state===1){
+    const distance=bToward(s,nearest,1.65,dt,1.15);
+    if(s.t<=0&&distance<7){
+      bSet(s,2,.85);s.face=bAim(s,nearest);sfx('growl');
+    }
+  }else if(s.state===2){
+    if(s.t>.3)s.face=turnTo(s.face,bAim(s,nearest),2*dt);
+    if(s.t<=0){bSet(s,3,1.0);s.hitSet=new Set()}
+  }else if(s.state===3){
+    const hit=bMove(s,Math.cos(s.face)*6,Math.sin(s.face)*6,dt);
+    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
+    if(hit||s.t<=0){bSet(s,4,2.6);s.vulnK=2.5;s.vt=2.6;bShake(.18,s.x,s.z)}
+  }else if(s.state===4&&s.t<=0)bSet(s,1,1.1);
+}
+function stoneSentinelTick(s,dt,targets,nearest){
+  if(s.state===4){
+    if(s.t<=0){s.c3=2.8;bSet(s,1,.45)}
+    return;
+  }
+  if(s.c3<=0&&mpWatched(targets,s,true)){
+    bSet(s,4,1.8);s.vulnK=2.8;s.vt=1.8;return;
+  }
+  if(s.state===1){
+    if(bToward(s,nearest,2.1,dt,1.35)<6&&s.t<=0)bSet(s,2,.7);
+  }else if(s.state===2){
+    if(s.t>.25)s.face=turnTo(s.face,bAim(s,nearest),3*dt);
+    if(s.t<=0){bSet(s,3,.8);s.hitSet=new Set()}
+  }else if(s.state===3){
+    const hit=bMove(s,Math.cos(s.face)*6.6,Math.sin(s.face)*6.6,dt);
+    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
+    if(hit||s.t<=0)bSet(s,1,.8);
+  }
 }
 // minions: rats nip you (and go for whoever carries the cheese), candlelings snuff the candelabras (and your torch), embers burst on you
 function addTick(s,dt,T0,T){
@@ -6528,6 +6971,16 @@ function heartJudgeFx(on){
 // sounds and words when a boss changes what it is doing (heard by everyone, because everyone sees the state change)
 function bossCue(s,from,to){
   const d=Math.hypot(s.x-P.x,s.z-P.z),k=Math.max(0,1-d/18),id=BOSSES[s.boss].id;if(s.x<0)return;
+  if(BOSSES[s.boss].mode){
+    if(to===2)sfx(researchMob(BOSSES[s.boss].mobType).sound);
+    if(to===4)tone(260,.3,'triangle',.13*k,0,-80);
+    return;
+  }
+  if(id==='stoneSentinel'){
+    if(to===2)noise(.6,.18*k,145,1.5);
+    if(to===4)tone(330,.42,'triangle',.16*k,0,-130);
+    return;
+  }
   if(s.role==='add'){if(to===1&&id==='rat'&&d<15)tone(1800,0.15,'square',0.04*k,0,600);return}
   if(s.role==='decoy')return;
   const tell=(w,t)=>say(w,t||1.8);
@@ -6603,6 +7056,8 @@ function bossHud(){
     document.body.appendChild(BS.card);
     const du=document.createElement('div');du.id='bossDust';du.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .3s;background:radial-gradient(circle at 50% 50%,rgba(150,135,110,.55),rgba(95,85,70,.95))';document.body.appendChild(du)}
   const show=state==='play'&&BS.started&&!BS.won;
+  const top=F?.boss?.research&&MP.on?'40px':'14px';
+  if(BS.el.style.top!==top)BS.el.style.top=top;
   if(show){
     let hp=0,mx=0;for(const s of F.shades){if(s.type!==6||(s.role!=='main'&&s.role!=='part'))continue;mx+=s.hpMax;
       const alive=MP.guest?s.x>0:!s.dead;hp+=alive?(MP.guest?(s.hpPct?s.hpPct/100*s.hpMax:s.hpMax):Math.max(0,s.hp)):(s.born||s.seenOn||s.role==='main'?0:s.hpMax)}
@@ -6734,7 +7189,54 @@ function wPunch(){
 function bossDraw(s,t,ex,ez){
   const D=BOSSES[s.boss],ag=R.time-(s.sT||0),hpF=MP.guest?(s.hpPct?s.hpPct/100:1):clamp(s.hp/(s.hpMax||1),0,1);
   if(s.role==='add'){addDraw(s,t,ag);return}
-  BDRAW[s.boss](s,t,ag,hpF);
+  if(s.boss===SHADE_TRIAL_BOSS){
+    const threatening=s.state===2||s.state===3;
+    const model=buildShade({...s,state:Number(threatening),stun:s.state===4?.2:0},
+      t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),false,1.45);
+    for(const [x,y,z] of model.eyes)spr(x,y,z,.13,.13,7,threatening?1:.7,.27,1,1,1);
+  }else if(s.boss===STALKER_TRIAL_BOSS){
+    buildStalker(s,t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),false,1.7);
+    if(s.state===4)spr(s.x,1.1,s.z,.9,1.2,7,.24,.75,1,.32,1);
+  }else if(D.mode)drawHallTrial(s,t,ex,ez,D);
+  else BDRAW[s.boss](s,t,ag,hpF);
+}
+function drawHallTrial(s,t,ex,ez,boss){
+  const color=hex3(boss.col),model={...s,type:boss.mobType,lv:10};
+  switch(boss.mobType){
+    case 2:{
+      const y=.84+Math.sin(t*2.7)*.12;
+      spr(s.x,y,s.z,.59,.86,11,.53,.82,1.5,1,1);
+      for(let i=0;i<5;i++){
+        const a=t*(s.state===2?4:2)+i*Math.PI*2/5;
+        spr(s.x+Math.cos(a)*.55,y+Math.sin(2*a)*.14,s.z+Math.sin(a)*.55,.16,.21,11,.45,.73,1.4,.9,1);
+      }
+      break;}
+    case 3:buildWatcher(model,t,ex,ez);break;
+    case 4:buildFizz(model,t,ex,ez);break;
+    case 5:buildGranny(model,t,ex,ez);break;
+    case 7:buildLibrarian(model,t,true);break;
+    case 8:buildSlug(model,t,ex,ez,3.8);break;
+    case 9:buildTroll(model,t,ex,ez);break;
+    case 10:buildSpider(model,t,ex,ez,2);break;
+    case 11:{
+      const box=fr(s,.24),gold=[.86,.64,.29,6],wood=[.44,.24,.14,2],inner=[.09,.025,.02,2];
+      slab(box,[0,.14,0],[.36,.23,.33],wood);
+      slab(box,[.02,.36,0],[.36,.055,.33],inner);
+      const lid=subF(box,[-.32,.39,0],rZ(s.state===2||s.state===3?.64:.26));
+      slab(lid,[.34,0,0],[.37,.07,.34],wood);
+      for(const z of[-.25,.25]){
+        slab(box,[.37,.18,z],[.025,.22,.027],gold,true);
+        for(let i=0;i<4;i++)seg(box,[.34,.39,z*.8-i*.043],[.41,.28,z*.8-i*.043],.024,.005,[.91,.84,.71,4]);
+      }
+      spr(s.x,.72,s.z,.23,.13,7,1,.29,.07,.9,1);
+      break;}
+    case 12:{
+      const shape=buildShade({...model,state:s.state===3?1:0},t,ex,ez,false,1.35);
+      for(const [x,y,z] of shape.eyes)spr(x,y,z,.11,.11,7,.62,.49,1.2,1,1);
+      break;}
+  }
+  const vulnerable=s.state===4;
+  spr(s.x,.12,s.z,vulnerable?1.65:1.3,.29,7,color[0],color[1],color[2],vulnerable?.45:.24,1);
 }
 const fr=(s,y,R2,k)=>({p:[s.x,y,s.z],R:(R2?m3(rYaw(s.face||0),R2):rYaw(s.face||0)).map(q=>q*(k||1)),lo:[s.ph,0,0]});
 function addDraw(s,t,ag){
@@ -7241,7 +7743,10 @@ function doorHostRecv(m,id){
     return;
   }
   if(!room||!room.members.has(id)||room.members.get(id)!==m.ticket)return;
-  if(m.op==='invite'&&room.first===id){
+  if(m.op==='mobSighting'){
+    const mob=researchMob(m.type);
+    if(mob?.room===D.kind)earnMobResearch(mob.type,'discover');
+  }else if(m.op==='invite'&&room.first===id){
     let count=0;
     const invite=peerId=>{
       room.invites.set(peerId,performance.now()+DOOR_INVITE_MS);
@@ -7570,7 +8075,7 @@ function roomEnd(res){
     if(res.k==='dead'){mpSend({k:'sdr',r:'bathroom'});mpSys(myName()+' wiped too hard');P.hp=0;$('deadTitle').textContent='DEATH BY TOILET PAPER';die();return}
     achieve('bathroom','Squeaky clean','Wiped until the paper came back white');
     if(!res.reds)achieve('bathroomGentle','A gentle touch','Got clean in the bathroom without a single red wipe');
-    if(P.hp<maxHp())P.hp++;
+    if(P.hp<maxHp())P.hp=Math.min(maxHp(),P.hp+1);
     say(P.hp<maxHp()?'You feel lighter. +1 heart.':'You feel lighter.',3);sfx('door');
     return;
   }
@@ -7690,7 +8195,7 @@ document.querySelectorAll('.brightS').forEach(el=>{el.value=bright;el.addEventLi
 $('qSel').value=QSET;
 $('qSel').addEventListener('change',e=>{lsSet('quality',e.target.value);lsSet('safe',0);location.reload()});
 // the pause-panel copies save the same way but never reload: that would throw the run away
-const gfxNote=()=>document.querySelector('#pause .gfxNote').classList.remove('hidden');
+const gfxNote=()=>document.querySelectorAll('.gfxNote').forEach(el=>el.classList.remove('hidden'));
 document.querySelectorAll('.qSelP').forEach(el=>{el.value=QSET;el.addEventListener('change',()=>{lsSet('quality',el.value);lsSet('safe',0);$('qSel').value=el.value;document.querySelectorAll('.qSelP').forEach(o=>o.value=el.value);gfxNote()})});
 document.querySelectorAll('.gtxP').forEach(el=>{el.checked=WANT_GTX;el.addEventListener('change',()=>{lsSet('gtx',el.checked);lsSet('safe',0);$('gtx').checked=el.checked;document.querySelectorAll('.gtxP').forEach(o=>o.checked=el.checked);gfxNote()})});
 $('gtx').checked=WANT_GTX;
@@ -7735,9 +8240,11 @@ function loadFloor(depth,look){
 function installFloor(depth,nextFloor,prepared=false,landing=null){
   prepareMazeLighting();
   R.depth=depth;
-  if(!archiveRun&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
+  if(!archiveRun&&!nextFloor.boss?.research&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
   if(F?.npcs)for(const npc of F.npcs)disposeGpuRig(npc);
   R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();
+  if(mobRecorder)showMobRecorder(null);
+  F.mobRecorders?.clear();
   POT.zones=[];POT.proj=[];POT.fx=[];W.shots=[];P.fizz=0;P.woozy=0;P.hug=null;POT.hist=[];POT.apo=null;POT.stop=0;canvas.style.filter='';for(const k of['life','allmon','xray','gems','phase','hold'])POT.ps[k]=0;TK=null;WOF.here=false;panelLvl=1;P.grab=null;clearMooseLures();mimicReset();
   if(!(prepared&&landingOf.get(F)?.install())&&F.built!==2){buildMesh(F);buildStatic(F);buildSdf(F)}
   wofModel();
@@ -7850,7 +8357,7 @@ function compileScene(){
   }catch(e){return Promise.resolve()}
   finally{for(const o of hidden)o.visible=false;renderer.setRenderTarget(prev)}
 }
-function startRun(seed,depth,force,showProgress=false,onReady){
+function startRun(seed,depth,force,showProgress=false,onReady,look){
   if(MP.guest&&!force){mpJoinClick();return}
   const sd=force?depth:clamp(depth||URL_DEPTH||+$('startSel').value||1,1,Math.max(deepest,URL_DEPTH));
   seed=(seed||randSeed()).toUpperCase();
@@ -7859,13 +8366,19 @@ function startRun(seed,depth,force,showProgress=false,onReady){
     loadFloorWithProgress('Starting game',seed,sd,floor=>{
       enterRun(seed,sd,floor);
       if(onReady)onReady();
-    });
-  }else enterRun(seed,sd,genFloor(seed,sd));
+    },()=>genFloor(seed,sd,look));
+  }else enterRun(seed,sd,genFloor(seed,sd,look));
 }
 function startFromMenu(seed,depth){
   if(!loading)startRun(seed,depth,false,true);
 }
 function enterRun(seed,sd,floor,landing,liftTrip){
+  phone.close();
+  const research=MP.guest&&MP.run?.seed===seed?readResearchArchive(MP.run.research):null;
+  mobResearch=research?.slice()||newResearchArchive(MP.guest?'':randSeed()+'-'+Date.now().toString(36));
+  researchSequence=0;researchFatal=null;researchReturn=null;mobDiscoveryAt.fill(0);P.researchLastHit=0;
+  roomLeave();
+  resetDoorParties();
   sprintLatched=false;
   liftVisits.clear();liftResume=liftJourney=false;
   if(seed===autoSeed&&!$('seedIn').value.trim()){autoSeed=randSeed();reWarm=true}
@@ -7879,12 +8392,12 @@ function enterRun(seed,sd,floor,landing,liftTrip){
   installFloor(sd,floor,!!landing,landing);
   finishFloorArrival(sd,liftTrip);
 }
-  roomLeave();
-  resetDoorParties();
 function finishFloorArrival(depth,liftTrip){
   // Resetting the lift disposes its landing task. Transfer the floor first.
   if(!archiveRun)hub.reset();
   state='play';
+  phone.sync(mobResearch,MP.on,F?.boss?.research);
+  if(MP.guest&&MP.run?.seed===R.seed&&MP.run.d===depth)syncResearchDrops(MP.run);
   rememberFloor();
   ['title','pause','dead','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;
   $('hud').classList.remove('hidden');$('map').classList.remove('hidden');
@@ -7903,6 +8416,7 @@ function showTips(){
   t.forEach((msg,i)=>tipTimers.push(setTimeout(()=>{if(state==='play'&&R.depth===d)say(msg,4)},4200+i*4600)));
 }
 function toTitle(){
+  phone.close();
   sprintLatched=false;
   bossReset();
   if(archiveRun){finishArchive();return}
@@ -7911,7 +8425,7 @@ function toTitle(){
   roomLeave();glFallEnd();GL.queued=null;
   if(MP.on)mpLeave(false);
   liftVisits.clear();liftResume=liftJourney=false;
-  state='title';potHide();
+  state='title';potHide();if(CRAWL.el)crawlHud(false);
   ['pause','dead','hud','map','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;clearPrompt();
   $('toast').style.opacity=0;
   showHub(true);
@@ -7927,7 +8441,7 @@ function showBest(){
 function pause(){
   if(state!=='play')return;
   if(activeStation==='lift')closeStation();
-  sprintLatched=false;
+  sprintLatched=false;phone.close();
   state='pause';pausedAt=performance.now();mpPausePanel();
   $('pause').classList.remove('hidden');
 }
@@ -7979,6 +8493,12 @@ function say(t,secs){const el=$('toast');el.textContent=t;el.style.opacity=1;cle
 
 function die(){
   if(MP.on&&!MP.wiping&&state==='play'&&!archiveRun&&koTry())return;   // co-op: down, not out, while a friend can still come
+  researchReturn=null;
+  if(researchFatal&&researchFatal.id===researchId()){
+    if(MP.guest)mpSend({k:'researchWound',...researchFatal,death:true},MP.hostId);
+    else if(earnMobResearch(researchFatal.type,'death')&&!MP.on)researchReturn=researchMob(researchFatal.type);
+  }
+  researchFatal=null;phone.close();
   if(archiveRun){state='dead';queueMicrotask(finishArchive);return}
   if(loading)closeLoading();
   if(activeStation)closeStation();
@@ -7986,6 +8506,10 @@ function die(){
   roomLeave();GL.queued=null;R.xray=0;R.guide=0;POT.ps={};BS.dance=null;danceHide();
   if(MP.on&&!MP.wiping){mpDown();return}
   state='dead';clearPrompt();potHide();
+  const mob=trialMob(F.boss?.research);
+  if(mob&&!MP.guest&&!mobResearch[mob.type].trial?.won)researchReturn=mob;
+  $('shadeReturnBtn').textContent=mob?'RETRY '+mob.name.toUpperCase()+' TRIAL':'RETURN TO THIS RUN';
+  $('shadeReturnBtn').hidden=!researchReturn;
   mpDeadPanel();
   if(document.pointerLockElement)document.exitPointerLock();
   const b=store.get('best',null);
@@ -7996,8 +8520,28 @@ function die(){
   $('dead').classList.remove('hidden');
   sfx('die');
 }
+function returnFromShadeDeath(){
+  if(state!=='dead'||!researchReturn)return;
+  const mob=researchReturn;researchReturn=null;
+  if(F.boss?.research){
+    const depth=R.depth;
+    loadFloorWithProgress('Retrying '+researchBoss(mob).arena,R.seed,depth,floor=>{
+      Object.assign(P,{hp:maxHp(),fuel:Math.max(P.fuel,60),down:false,ko:0,half:false,inv:3});
+      installFloor(depth,floor);finishFloorArrival(depth);
+    },()=>genFloor(R.seed,depth,{researchTrial:mob.id}));
+    lock();
+    return;
+  }
+  Object.assign(P,{x:F.start.tx+.5,z:F.start.ty+.5,yaw:F.start.yaw,pitch:0,y:0,vx:0,vy:0,vz:0,
+    hp:maxHp(),inv:3,half:false,down:false,ko:0,eaten:0,web:0,slugs:[],mounted:false,crouched:false,crouchBlend:0,castleLadder:null});
+  onTileChange();
+  finishFloorArrival(R.depth);
+  say(mob.name+' death recorded. Your Mob Archive still has your research.',3);
+  lock();
+}
 function descend(n,why){
   if(archiveRun){finishArchive();return}
+  if(trialLiftLock()){say('Use the elevator for the research trial.',3);return}
   n=n||1;roomLeave();
   const firstClear=!why&&!liftVisits.get(R.depth)?.cleared;
   saveLiftFloor(firstClear);
@@ -8009,7 +8553,7 @@ function descend(n,why){
   loadFloorWithProgress('Descending to depth '+depth,R.seed,depth,floor=>{
     P.fuel=Math.min(100,P.fuel+25);lowFuelSaid=false;
     if(P.down){P.down=false;P.hp=maxHp();P.fuel=Math.max(P.fuel,50);P.inv=2;say('You rise again',2)}
-    if(P.ko>0){P.ko=0;P.half=false;P.hp=maxHp();P.inv=2;say('You rise again',2)}
+    if(P.ko>0){P.ko=0;P.half=false;P.hp=maxHp();P.inv=2;researchFatal=null;say('You rise again',2)}
     installFloor(depth,floor);
     rememberFloor();
     $('fade').style.transition='';$('fade').style.opacity=0;
@@ -8092,6 +8636,7 @@ let pkShake=0;const pkFx=[];
 // noclip pockets and anyone standing in a nook stay as they are, and while the gate is shut nothing may join its two sides.
 function pkWhy(tx,ty){
   if(!F||!Number.isInteger(tx)||!Number.isInteger(ty))return 'bad';
+  if(F.boss?.research)return 'kept';
   const W=F.W,H=F.H;
   if(tx<1||ty<1||tx>W-2||ty>H-2)return 'border';
   if(F.mazeH&&ty>=F.mazeH-1)return 'kept';
@@ -8186,12 +8731,18 @@ function setBlk(v){
     for(const s of F.shades)if(s.type===3&&s.x>0)banish(s,true);
   }
 }
-function hurt(s){
+function hurt(s,ticket=null){
   if(P.ko>0||P.eaten>0)return;   // down, or already the spider's: nothing more can hurt you
   if(wHurt(s))return;
   if(potHurt(s))return;
   if(P.ward){P.ward=0;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}sfx('seal');say('Your ward stone shatters',2);return}
-  P.hp--;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}
+  const type=ticket?.type??s?.type,studied=!!researchMob(type)&&hasMobArchive();
+  P.hp-=studied&&researchMob(type).profile==='defense'&&mobStage(type,25)?0.5:1;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}
+  if(P.half&&P.hp<=0.5)P.hp=0;
+  if(studied){
+    if(ticket)mpSend({k:'researchWound',...ticket},MP.hostId);
+    else mobEncounterCredit(s,'take');
+  }
   if(POT.hex>0||ps('doom')){if(POT.hex>0)POT.hex--;P.hp--;say(ps('doom')?'Doomed: the wound cuts twice as deep':'The hex bites: two hearts',1.8)}   // hexed: this wound costs two
   if(P.hp<=0&&potDying())return;
   if(P.hp<=0&&up.wind&&!R.wind){R.wind=true;P.hp=1;P.inv=3;say('Second wind. You are still standing.',3)}
@@ -8200,9 +8751,23 @@ function hurt(s){
   const h=$('hurt');h.style.transition='none';h.style.opacity=1;
   requestAnimationFrame(()=>{h.style.transition='opacity .9s';h.style.opacity=0});
   sfx('hurt');
-  if(P.hp<=0)die();
+  if(P.hp<=0){
+    if(studied)researchFatal=ticket||{id:researchId(),type};
+    die();
+  }
 }
-function collect(it){
+function collect(it,confirmed=false){
+  if(it.researchDrop&&!confirmed){
+    if(MP.guest){
+      const now=performance.now();
+      if(!(it.requestAt>now)){
+        it.requestAt=now+400;
+        sendRunPresence(MP.hostId);
+        mpSend({k:'researchPickup',id:researchId(),d:R.depth,drop:it.researchDrop},MP.hostId);
+      }
+    }else claimResearchDrop(it);
+    return;
+  }
   it.got=true;
   switch(it.type){
     case 'shard':P.shards++;R.score+=50;sfx('shard');
@@ -8212,7 +8777,7 @@ function collect(it){
     case 'flash':P.flash++;sfx('pick');break;
     case 'chest':wallet+=8;R.gems+=8;R.score+=60*R.depth;store.set('wallet',wallet);sfx('shard');say('You slipped through the wall. A hidden cache: 8 gems',4);break;
     case 'key':P.keys++;sfx('key');say('You found the gate key',2.5);break;
-    case 'heart':if(P.hp<maxHp())P.hp++;else R.score+=25;sfx('pick');break;
+    case 'heart':if(P.hp<maxHp())P.hp=Math.min(maxHp(),P.hp+1);else R.score+=25;sfx('pick');break;
     case 'ingr':POT.bag[it.ing]++;potSaveBag();POT.hudK='';tone(1046,0.1,'triangle',0.08);tone(1318,0.14,'triangle',0.07,0.07);say(INGREDIENTS[it.ing].name+(POT.bag[it.ing]>1?' ('+POT.bag[it.ing]+')':'')+'. The Brewer can use this.',2);break;
   }
   if(!it.loc)mpSend({k:'got',d:R.depth,i:F.items.indexOf(it)});
@@ -8257,9 +8822,14 @@ function mpOpen(code){
   room.onMessage=(m,from)=>{if(!m||!from||MP.room!==room)return;try{mpRecv(m,from)}catch(e){console.warn('emberdeep net',e)}};
 }
 function mpLeave(endIfDown){
+  if(doorVisit)roomLeave();
+  resetDoorParties();
+  phoneCalls.reset();
+  phoneChatLog.replaceChildren();
   if(MP.room)try{MP.room.leave()}catch(e){}
   Object.assign(MP,{room:null,on:false,host:false,guest:false,ship:false,hostId:null,run:null,wantJoin:false,code:'',follow:null});
   hub.intro?.releaseCrewSync();
+  phone.sync(mobResearch,false,F?.boss?.research);
   clearMooseLures();P.moosePending=null;
   for(const id of MP.peers.keys())VOX.detach(id);
   MP.peers.clear();
@@ -8271,8 +8841,6 @@ function mpLeave(endIfDown){
   if(P.down){P.down=false;if(endIfDown&&state!=='title'&&state!=='dead')die()}
   mpTitle();
 }
-  if(doorVisit)roomLeave();
-  resetDoorParties();
 // the host button: open a room, start a run, copy the invite link
 function mpHost(depth,seed=$('seedIn').value.trim(),landing){
   if(loading)return;
@@ -8335,8 +8903,17 @@ function mpJoinClick(){
 }
 function mpSendRun(to,liftTrip){
   if(!MP.host||!F)return;
-  const got=[];F.items.forEach((it,i)=>{if(it.got)got.push(i)});
-  mpSend({k:'run',seed:R.seed,d:R.depth,sd:R.startDepth,t:r2(R.time),got,door:F.doorOpen?1:0,pk:(R.pk[R.depth]||[]).slice(0,64),sh:P.shards,ke:P.keys,blk:F.blk|0,liftTrip},to);
+  const got=[],drops=[];F.items.forEach((it,i)=>{
+    if(it.got&&!it.loc)got.push(i);
+    if(it.researchDrop&&!it.got)drops.push([it.researchDrop,it.x,it.z,it.researchType]);
+  });
+  mpSend({k:'run',seed:R.seed,d:R.depth,sd:R.startDepth,t:r2(R.time),got,door:F.doorOpen?1:0,pk:(R.pk[R.depth]||[]).slice(0,64),sh:P.shards,ke:P.keys,blk:F.blk|0,liftTrip,research:mobResearch,drops,trialFloor:F.boss?.research},to);
+}
+function syncResearchDrops(r){
+  if(!Array.isArray(r.drops))return;
+  const outstanding=new Set(r.drops.map(drop=>drop[0]));
+  for(const it of F.items)if(it.researchDrop&&!outstanding.has(it.researchDrop))it.got=true;
+  for(const drop of r.drops)addResearchDrop(drop);
 }
 function mpApplyRun(r){
   startRun(r.seed,r.d,true,true,()=>{
@@ -8346,7 +8923,7 @@ function mpApplyRun(r){
     const spot=mpBeside(host.x,host.z,host.yaw||0);
     if(!spot)return;
     Object.assign(P,spot);onTileChange();
-  });
+  },r.trialFloor?{researchTrial:r.trialFloor===true?'shade':r.trialFloor}:undefined);
 }
 // stand next to a friend instead of the floor's far entrance, so joining doesn't look like vanishing
 function mpBeside(x,z,yaw){
@@ -8360,14 +8937,22 @@ function mpBeside(x,z,yaw){
 function mpRestoreRun(r){
   R.startDepth=r.sd;R.time=r.t;
   for(const i of r.got||[]){const it=F.items[i];if(it)it.got=true}
+  syncResearchDrops(r);
   if(r.door&&F.door)openDoor(true);
   if(Array.isArray(r.pk))for(const q of r.pk.slice(0,64))if(Array.isArray(q))pkApply(q[0],q[1],true);
   P.shards=r.sh|0;P.keys=r.ke|0;
+  const trial=trialMob(F.boss?.research);
+  if(trial&&mobResearch[trial.type].trial?.won){
+    BS.won=true;
+    const boss=bMain();if(boss){boss.dead=true;boss.x=boss.z=-99}
+  }
   if(F.back&&r.blk)F.blk=r.blk;
   say(`You joined ${hostName()}'s game`,3);
 }
 function mpGone(id){
+  phoneCalls.peerLeft(id);
   const p=MP.peers.get(id);MP.peers.delete(id);VOX.detach(id);
+  F?.mobRecorders?.delete(id);
   if(p&&p.greeted&&state!=='title'){say(p.name+' left',2.5);mpSys(p.name+' left')}
   if(MP.guest&&id===MP.hostId){
     MP.hostId=null;MP.run=null;
@@ -8404,6 +8989,7 @@ function mpRecv(m,from){
     sharedLift.waiting.push([m,from]);return;
   }
   switch(m.k){
+    case 'phoneCall':phoneCalls.receive(m,from);break;
     case 'shipPresence':
       if(!MP.ship||!validShipPresence(m.pose))return;
       p.ship=m.pose;p.hub=null;p.run=false;p.look=normalizeAppearance(m.look);
@@ -8487,8 +9073,16 @@ function mpRecv(m,from){
       mpTitle();break;
     case 'run':{
       if(!fromHost)return;
+      m.research=readResearchArchive(m.research);
       MP.run=m;
       const sameTrip=!!(m.liftTrip&&(m.liftTrip===sharedLift.trip?.id||m.liftTrip===sharedLift.lastTrip));
+      if(sameTrip&&inRun&&here&&m.seed===R.seed){
+        if(m.research)for(const {type} of ARCHIVE_MOBS){
+          const next=m.research[type];
+          if(next.id!==researchId()||next.revision>mobResearch[type].revision)updateMobResearch(type,next);
+        }
+        syncResearchDrops(m);
+      }
       // Same trip and already aboard: the landing walk enters the maze. Don't restart it.
       if(MP.wantJoin&&!hub.riding&&!sameTrip)mpApplyRun(m);
       // Anyone still in the hall gets the lift back, so they can catch up.
@@ -8496,6 +9090,86 @@ function mpRecv(m,from){
         sharedLift.trip=null;sharedLift.pending=0;hub.watchLift(null);updateLiftScreen();
       }
       mpTitle();break;}
+    case 'mobResearch':{
+      const {type,research}=m,current=MP.run?.research?.[type];
+      if(!fromHost||!validMobResearch(type,research)||research.id!==current?.id||research.revision<=current.revision)return;
+      MP.run.research[type]=research;
+      if(inRun&&researchId()===research.id)updateMobResearch(type,research,true);
+      break;}
+    case 'researchTrial':
+      if(MP.host&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&p.run&&!p.away&&!p.down&&!p.ko&&p.d===R.depth&&mpFresh(p))routeResearchTrial(m.type);
+      break;
+    case 'mobEvidence':{
+      if(!MP.host||!inRun||!here||m.id!==researchId()||!isResearchType(m.type)||!mpFresh(p)||!p.run||p.d!==R.depth||p.down||p.ko||p.away||!Number.isInteger(m.i))return;
+      const s=reportedResearchSubject(m.type,m),photo=m.image!==undefined;
+      if(photo&&!validResearchPhoto(m.image))return;
+      const seen=s?.type===m.type&&mobVisible(s,p,photo);
+      if(photo){
+        const gain=seen?recordMobPhoto(s,m.image):null;
+        mpSend({k:'mobPhotoResult',id:researchId(),type:m.type,gain},from);
+      }else if(seen)earnMobResearch(m.type,'discover');
+      break;}
+    case 'privateMobEvent':{
+      if(!MP.host||!inRun||!here||m.id!==researchId()||!researchMob(m.type)?.private||!['sound','behavior'].includes(m.kind)||
+        !p.run||p.d!==R.depth||p.down||p.away||!mpFresh(p)||!Number.isInteger(m.i)||mobResearch[m.type].events.some(e=>e.kind===m.kind))return;
+      const s=reportedResearchSubject(m.type,m);
+      if(s)captureMobEvent(m.kind,s,null,from);
+      break;}
+    case 'mobPhotoResult':
+      if(fromHost&&m.id===researchId()&&isResearchType(m.type)&&(m.gain===null||m.gain===false||Number.isInteger(m.gain)))mobPhotoResult(m.type,m.gain);
+      break;
+    case 'mobRecord':
+      if(MP.host&&inRun&&here&&m.id===researchId()&&mpFresh(p)&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&
+        (['stop','pause','resume'].includes(m.mode)||isResearchType(m.type)&&researchMob(m.type).profile!=='sighting'&&(m.mode==='start'||
+          m.mode==='help'&&researchMob(m.type).profile==='defense'&&mobStage(m.type,75))))
+        setMobRecorder(from,m.mode,m.type);
+      break;
+    case 'mobRecordState':
+      if(fromHost&&inRun&&here&&m.id===researchId()&&
+        (m.session===null||(m.session?.until===null||Number.isFinite(m.session?.until))&&typeof m.session.help==='boolean'&&isResearchType(m.session.type))){
+        showMobRecorder(m.session);
+        if(m.session?.until===null&&phone.open)requestMobRecorder('resume');
+      }
+      break;
+    case 'mobEventSaved':
+      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&
+        researchEventName(researchMob(m.type),m.kind)&&Number.isInteger(m.gain))mobEventSaved(m.type,m.kind,m.gain);
+      break;
+    case 'researchMobSound':
+      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)&&mobEventInRange(P,m.x,m.z,'sound'))
+        sfx(researchMob(m.type).sound);
+      break;
+    case 'researchDrop':{
+      if(!fromHost||!validResearchDrop(m.drop))return;
+      const run=MP.run;
+      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops)&&!run.drops.some(drop=>drop[0]===m.drop[0]))run.drops.push(m.drop);
+      if(inRun&&here&&m.id===researchId())addResearchDrop(m.drop);
+      break;}
+    case 'researchPickup':
+      if(MP.host&&inRun&&here&&m.id===researchId()&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&mpFresh(p)&&Number.isSafeInteger(m.drop))
+        claimResearchDrop(F.items.find(it=>it.researchDrop===m.drop),p);
+      break;
+    case 'researchClaimed':{
+      if(!fromHost||!Number.isSafeInteger(m.drop))return;
+      const run=MP.run;
+      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops))run.drops=run.drops.filter(drop=>drop[0]!==m.drop);
+      if(!inRun||!here||m.id!==researchId())return;
+      const it=F.items.find(it=>it.researchDrop===m.drop);
+      if(it&&!it.got){if(m.winner===MP.id)collect(it,true);else it.got=true}
+      break;}
+    case 'researchWound':{
+      if(!MP.host||m.id!==researchId())return;
+      const hit=p.researchHit;
+      if(!hit||m.q!==hit.q||m.type!==hit.s.type)return;
+      if(m.death&&hit.wounded){p.researchHit=null;earnMobResearch(hit.s.type,'death')}
+      else if(!m.death&&!hit.wounded){hit.wounded=true;mobEncounterCredit(hit.s,'take')}
+      break;}
+    case 'mobGuard':
+      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)){
+        potBurst(m.x,.65,m.z,[.43,.84,.65],18,.75);
+        if(m.victim===MP.id)say('A '+researchMob(m.type).name+' came to your defense.',2);
+      }
+      break;
     case 'p':{
       const a=m.a;if(!Array.isArray(a))return;
       p.hub=null;
@@ -8608,6 +9282,11 @@ function mpRecv(m,from){
       if(m.w==='drain'){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}
       else if(m.w==='chill'){P.chill=3.5;P.inv=1.6;sfx('drain');rumble(180,0.5,0.3);say('The shade chills you. Deeper down, its touch wounds.',2.6)}
       else if(m.w==='club'){if(P.inv<=0)trollClubbed(clamp(+m.dx||0,-1,1),clamp(+m.dz||0,-1,1))}
+      else if(m.w==='researchMob'){
+        if(here&&P.inv<=0&&m.id===researchId()&&isResearchType(m.type)&&Number.isSafeInteger(m.q)&&m.q>(P.researchLastHit||0)){
+          P.researchLastHit=m.q;hurt(null,{id:m.id,q:m.q,type:m.type});
+        }
+      }
       else if(P.inv<=0)hurt(null);
       break;
     case 'chat':{const t=String(m.t||'').slice(0,200);if(t){chatLine(p.name,p.hex,t);if(!chatOpen&&state==='play')sfx('pick')}break}
@@ -8661,8 +9340,9 @@ function mpDist(T,archiveRoute=false){
   F[memo]=key;F[field]=d;return d;
 }
 function mpNearest(T,x,z){let b=null,bd=1e9;for(const t of T){const d=(t.x-x)**2+(t.z-z)**2;if(d<bd){bd=d;b=t}}return b}
-function mpWatched(T,s){
+function mpWatched(T,s,lit=false){
   for(const t of T){
+    if(lit&&t.fuel<=0)continue;
     const eu=Math.hypot(s.x-t.x,s.z-t.z);if(eu>=9||eu>=torchRadius(t.fuel)+0.5)continue;
     const facing=((s.x-t.x)*Math.cos(t.yaw)+(s.z-t.z)*Math.sin(t.yaw))/Math.max(eu,0.001);
     if((facing>0.55||(t.mirror&&facing<-0.55))&&los(s.x,s.z,t.x,t.z))return true;   // the mirror on the back of the head watches behind
@@ -8670,12 +9350,20 @@ function mpWatched(T,s){
   return false;
 }
 function mpTouching(T,s){for(const t of T)if(!t.inSafe&&(!F.archive||t.y<.84)&&Math.hypot(s.x-t.x,s.z-t.z)<0.5)return t;return null}
-function mpHit(t,w){if(w!=='drain')t.p.inv=1.6;mpSend({k:'hit',w},t.p.id)}
+function mpHit(t,w,s){
+  if(w!=='drain')t.p.inv=1.6;
+  if(w==='researchMob'){
+    const q=++researchSequence;
+    t.p.researchHit={q,s,wounded:false};
+    mpSend({k:'hit',w,d:R.depth,id:researchId(),type:s.type,q},t.p.id);
+  }else mpSend({k:'hit',w},t.p.id);
+}
 function mpFollowShade(s,dt){
   if(s.nx===undefined)return;
   const dx=s.nx-s.x,dz=s.nz-s.z,k=Math.min(1,dt*12);
   s.x+=dx*k;s.z+=dz*k;
   if(s.stun>0)s.stun-=dt;
+  if(s.hitT>0)s.hitT-=dt;
 }
 // after you fall, the camera rides along with a friend who is still standing
 function mpAlive(){return [...MP.peers.values()].filter(p=>p.run&&!p.down&&p.d===R.depth&&p.rx!==undefined&&mpFresh(p))}
@@ -9009,6 +9697,10 @@ function mpDeadPanel(){
 }
 $('nameIn').value=store.get('name','')||'';
 $('nameIn').addEventListener('input',()=>{store.set('name',$('nameIn').value.trim().slice(0,16));if(MP.on)mpSend({k:'hi',n:myName(),h:MP.host})});
+document.querySelector('[data-phone-name]').addEventListener('change',event=>{
+  $('nameIn').value=event.target.value;
+  $('nameIn').dispatchEvent(new Event('input'));
+});
 $('hostBtn').addEventListener('click',()=>{
   if(MP.host){mpLeave(false);return}
   MP.host=true;MP.guest=false;mpOpen(newRoomCode());mpKeepRoomInUrl();
@@ -9025,6 +9717,16 @@ $('copyBtn').addEventListener('click',()=>{const el=$('mpLinkIn');try{navigator.
 
 /* ---------- chat: text in a box, voices in the maze ---------- */
 const VOX=createVoice(()=>ac);
+const callVoice=createVoice(()=>ac);
+const phoneCalls=createPhoneCalls({
+  getPeer:id=>MP.peers.get(id)?.greeted?MP.peers.get(id):null,
+  peers:()=>[...MP.peers.values()].filter(p=>p.greeted&&mpFresh(p)).map(({id,name})=>({id,name})),
+  identity:()=>MP.on?MP.id:null,
+  send:(id,message)=>mpSend(message,id),makeCode:newRoomCode,
+  openRoom:code=>openRoom(code,MP.local),voice:callVoice,
+  notice:message=>say(message,3),changed:()=>phone.calls(phoneCalls.present())
+});
+$('phoneRing').addEventListener('click',()=>{phone.select('calls');phone.show()});
 let voiceMode=['off','ptt','open'].includes(store.get('voice','off'))?store.get('voice','off'):'off';
 MP.prox=!!store.get('prox',true);MP.mimicOn=!!store.get('mimic',true);
 function mpCfg(){return {k:'cfg',prox:MP.prox,mimic:MP.mimicOn}}
@@ -9042,7 +9744,7 @@ async function mpVoiceSet(mode){
 function mpVoiceTick(dt){
   if(!MP.on){if(VOX.on)VOX.transmit(false);return}
   const live=state==='play'||state==='pause'||state==='talk';
-  const want=!!VOX.stream&&live&&!chatOpen&&(voiceMode==='open'||(voiceMode==='ptt'&&(keys.KeyC||touch.talk)));
+  const want=!!VOX.stream&&live&&!chatOpen&&!phoneCalls.usingMic&&(voiceMode==='open'||(voiceMode==='ptt'&&(keys.KeyC||touch.talk)));
   if(want!==VOX.on)VOX.transmit(want);
   VOX.tick(dt);
   for(const p of MP.peers.values())VOX.place(p.id,mpEar(p.rx,p.rz,p.d,p.run&&mpFresh(p)));
@@ -9060,6 +9762,7 @@ function mpEar(x,z,d,present){
 // text chat
 let chatOpen=false;
 const chatLog=$('chatLog'),chatIn=$('chatIn');
+const phoneChatLog=document.querySelector('[data-phone-chat]');
 function chatLine(name,col,text){
   const d=document.createElement('div');
   if(name){const b=document.createElement('b');b.textContent=name+': ';b.style.color=col;d.appendChild(b)}else d.className='sys';
@@ -9068,6 +9771,16 @@ function chatLine(name,col,text){
   chatLog.appendChild(d);
   while(chatLog.children.length>40)chatLog.firstChild.remove();
   chatLog.scrollTop=chatLog.scrollHeight;
+  if(MP.on){
+    phoneChatLog.appendChild(d.cloneNode(true));
+    while(phoneChatLog.children.length>40)phoneChatLog.firstChild.remove();
+    phoneChatLog.scrollTop=phoneChatLog.scrollHeight;
+  }
+}
+function sendChatMessage(text){
+  const t=text.trim().slice(0,200);
+  if(!MP.on||!t)return false;
+  mpSend({k:'chat',t});chatLine(myName(),'#ffc27a',t);return true;
 }
 const mpSys=t=>{if(MP.on)chatLine('','',t)};
 function chatOpenBox(){
@@ -9079,7 +9792,7 @@ function chatClose(send){
   if(!chatOpen)return;
   const t=chatIn.value.trim().slice(0,200);
   chatOpen=false;$('chat').classList.remove('open');chatIn.blur();
-  if(send&&t){mpSend({k:'chat',t});chatLine(myName(),'#ffc27a',t)}
+  if(send)sendChatMessage(t);
   if(state==='play'&&!touch.on)lock();
 }
 chatIn.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter'||e.code==='NumpadEnter')chatClose(true);else if(e.code==='Escape')chatClose(false)});
@@ -9098,7 +9811,10 @@ function mpVoiceUI(){
   $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`:'';
 }
 useStore(store);
-onVolumes(v=>VOX.setVolumes({voices:v.voices,mic:v.mic}));
+onVolumes(v=>{
+  const volumes={voices:v.voices,mic:v.mic};
+  VOX.setVolumes(volumes);callVoice.setVolumes(volumes);
+});
 document.querySelectorAll('.volSl').forEach(el=>{const k=el.dataset.bus,sync=()=>{el.value=Math.round(getVolumes()[k]*100)};sync();
   el.addEventListener('input',()=>{setVolumes({[k]:el.value/100});document.querySelectorAll('.volSl[data-bus='+k+']').forEach(o=>{if(o!==el)o.value=el.value})});el.addEventListener('pointerdown',()=>{if(!ac)initAudio();sync()})});
 document.querySelectorAll('.voiceSel').forEach(el=>{el.value=voiceMode;el.addEventListener('change',()=>mpVoiceSet(el.value))});
@@ -9163,7 +9879,7 @@ function mimicPick(id){
   let r=Math.random()*tot;for(let i=0;i<P2.length;i++){r-=w[i];if(r<=0)return P2[i]}
   return P2[P2.length-1];
 }
-const MIM={x:-99,z:-99,rx:-99,rz:-99,face:0,rface:0,st:0,as:'',vic:'',t:0,hid:53,sayT:5,gx:0,gy:0,px:-1,py:-1,walk:0,spd:0,lastKey:'',vd:null,vdKey:'',voice:null,depth:0};
+const MIM={type:11,x:-99,z:-99,rx:-99,rz:-99,face:0,rface:0,st:0,as:'',vic:'',t:0,hid:53,sayT:5,gx:0,gy:0,px:-1,py:-1,walk:0,spd:0,lastKey:'',vd:null,vdKey:'',voice:null,depth:0};
 // st: 0 hidden, 1 stalking, 2 revealing (eating), 3 recoiling from a flash
 function mimicReset(){Object.assign(MIM,{x:-99,z:-99,rx:-99,rz:-99,st:0,hid:40+Math.random()*33,t:0,vd:null,vdKey:'',as:'',vic:'',mooseLure:null})}
 const tid=t=>t.loc?MP.id:t.p.id;
@@ -9183,6 +9899,7 @@ function mimicHost(dt,TG){
       if(F.g[i]||F.safeMask[i]||F.pocketMask[i])continue;const d=MD[i];if(d>=12&&d<=26){best=[x,y];break}if(d>8&&!best)best=[x,y]}
     if(!best){M.hid=5;return}
     Object.assign(M,{x:best[0]+0.5,z:best[1]+0.5,gx:best[0],gy:best[1],px:-1,py:-1,st:1,t:0,sayT:4+Math.random()*4});
+    M.researchLife=(M.researchLife||0)+1;
     return;
   }
   M.t+=dt;
@@ -9219,6 +9936,7 @@ function mimicHost(dt,TG){
   // close enough: the chest opens
   if(eu<1.25&&!V.inSafe&&(V.loc?P.inv<=0:V.inv<=0)){
     M.st=2;M.t=0;M.face=Math.atan2(V.z-M.z,V.x-M.x);
+    captureMobEvent('behavior',M);captureMobEvent('sound',M);
     if(V.loc)mimicEat();else mpSend({k:'eat'},V.p.id);
   }
 }
@@ -9294,6 +10012,15 @@ addEventListener('keydown',e=>{
     return;
   }
   if(loading){if(e.code==='Tab'||e.code==='Enter'||e.code==='Space')e.preventDefault();return}
+  if(state==='dead'&&!$('shadeReturnBtn').hidden&&(e.code==='Tab'||e.target===$('shadeReturnBtn')&&['Enter','NumpadEnter','Space'].includes(e.code)))return;
+  if(phone.open&&(e.code==='Escape'||e.code==='KeyO'&&!e.target?.matches?.('input,select,textarea'))){
+    e.preventDefault();if(!e.repeat)phone.close(true);return;
+  }
+  if(phone.open&&e.target?.closest?.('#phone')&&['Enter','NumpadEnter','Space','Tab','ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.code))return;
+  if(e.code==='KeyO'&&state==='play'&&!e.target?.matches?.('input,select,textarea')){
+    if(!e.repeat)phone.show();
+    return;
+  }
   if(activeStation){
     if(e.code==='Escape'){e.preventDefault();closeStation();return}
     const scroll={ArrowUp:-60,ArrowDown:60,PageUp:-300,PageDown:300}[e.code];
@@ -9392,7 +10119,7 @@ const lobbyHadLock=()=>state==='title'&&!shipNameDone&&(usingLock||!!document.po
 addEventListener('blur',()=>{const lobby=lobbyHadLock();freeInput();pause();if(lobby)lobbyPauseShow()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const lobby=lobbyHadLock();sprintLatched=false;pause();if(lobby)lobbyPauseShow()}});
 document.addEventListener('mousemove',e=>{
-  const drag=(state==='title'||state==='room')&&(e.buttons&2);
+  const drag=(state==='title'||state==='room'||phone.open&&e.target===canvas)&&(e.buttons&2);
   if(loading||lobbyPaused||roomPaused||!['title','play','room'].includes(state)||(!drag&&document.pointerLockElement!==canvas))return;
   const mx=e.movementX,my=e.movementY;
   if(!isFinite(mx)||!isFinite(my)||Math.abs(mx)>600||Math.abs(my)>600)return;
@@ -9403,7 +10130,10 @@ document.addEventListener('mousemove',e=>{
   lookBy(P,mx*MOVE.mouse*sens,my*MOVE.mouse*sens,MOVE.pitch);
 });
 document.addEventListener('pointerlockchange',()=>{
-  if(document.pointerLockElement===canvas)usingLock=true;
+  if(document.pointerLockElement===canvas){
+    if(phone.open){phoneHadLock=true;usingLock=false;document.exitPointerLock()}
+    else usingLock=true;
+  }
   else if(usingLock){
     usingLock=false;
     if(state==='title'&&!shipNameDone)lobbyPauseShow();
@@ -9427,7 +10157,9 @@ canvas.addEventListener('click',e=>{
     if(document.pointerLockElement)hub.interact();
     else if(hub.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2))return;
     else if(!document.pointerLockElement&&!touch.on){closeStation();lock()}
-  }else if((state==='play'||state==='room'&&!onMooseTable())&&!document.pointerLockElement)lock();
+  }else if((state==='play'||state==='room'&&!onMooseTable())&&!document.pointerLockElement){
+    phone.close();lock();
+  }
 });
 const selectMooseTile=e=>ROOMS.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
 canvas.addEventListener('pointerdown',e=>{
@@ -9440,6 +10172,7 @@ canvas.addEventListener('contextmenu',e=>e.preventDefault());
 $('resumeBtn').addEventListener('click',()=>resume(true));
 $('lobbyPause').addEventListener('click',()=>{initAudio();lobbyPauseHide(true)});
 $('againBtn').addEventListener('click',()=>{startFromMenu();lock()});
+$('shadeReturnBtn').addEventListener('click',returnFromShadeDeath);
 // touch controls
 const touch={on:false,mx:0,my:0,jump:false,crouch:false,stickId:null,lookId:null,tapId:null,sx:0,sy:0,lx:0,ly:0};
 function enableTouch(){
@@ -9726,12 +10459,15 @@ function sfx(n){
     case 'key':tone(1046,0.15,'triangle',0.12);tone(1568,0.3,'triangle',0.12,0.1);break;
     case 'drain':tone(900,0.6,'sine',0.16,0,-720);break;
     case 'scrape':noise(0.2,0.12,140,2);break;
+    case 'fizz':noise(.35,.24,3100,.7);tone(920,.24,'sine',.07,0,-470);break;
+    case 'squelch':noise(.45,.17,480,.65);tone(180,.3,'sine',.08,0,-70);break;
+    case 'thump':noise(.17,.21,200,.85);tone(72,.23,'sine',.13,0,-25);break;
     case 'beat':tone(58,0.14,'sine',0.35);tone(52,0.16,'sine',0.25,0.17);break;
   }
 }
 
 /* ---------- the watcher: seen at the far end of a corridor, gone when you look back ---------- */
-function banish(s,quiet){s.x=-99;s.z=-99;s.hid=10+Math.random()*14;s.seen=0;if(!quiet)sfx('gone')}
+function banish(s,quiet){if(s.type===3)privateMobEvent('behavior',s);s.x=-99;s.z=-99;s.hid=10+Math.random()*14;s.seen=0;if(!quiet)sfx('gone')}
 function watcher(s,dt,pfx,pfz){
   s.vis=false;
   const bo=F.blk===2;
@@ -9746,7 +10482,8 @@ function watcher(s,dt,pfx,pfz){
       const i=z*F.W+x;
       if(F.g[i]!==0||F.safeMask[i]||!los(P.x,P.z,x+0.5,z+0.5))continue;
       s.x=x+0.5;s.z=z+0.5;s.gx=x;s.gy=z;s.seen=0;s.life=10+Math.random()*8;
-      if(!bo)sfx('watch');
+      s.researchLife=(s.researchLife||0)+1;
+      if(!bo){sfx('watch');privateMobEvent('sound',s)}
       return;
     }
     return;
@@ -9829,6 +10566,9 @@ function update(dt){
     floorLift.setGate(floorLiftGate);
   }
   R.time+=dt;xrayTick(dt);guideTick(dt);mooseLureTick(dt);scoutTick(dt);
+  if(!MP.guest&&F.mobRecorders?.size)for(const [id,session] of F.mobRecorders){
+    if(session.until!==null&&session.until<=R.time)F.mobRecorders.delete(id);
+  }
   // in a shared game the world keeps going while you pause or talk, but you stand still
   if(P.grab)mimicGrabTick(dt);
   const ctl=state==='play'&&!P.grab&&!GL.fall&&!(GL.rb&&!GL.rb.fwd)&&!FX.frozen&&FX.curl!==1&&!potHeld()&&!P.hug&&!BS.dance&&!danceFight()&&!(P.ko>0)&&!webLocked()&&!P.help;
@@ -9941,8 +10681,9 @@ function update(dt){
   // exit
   sealMsgT-=dt;
   if(!upstairs&&Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<0.42&&P.y>-0.2){
-    if(P.shards>=3){mpSend({k:'down',d:R.depth+1});descend();return}
-    if(sealMsgT<=0&&F.boss){sealMsgT=3;say(`The seal holds while ${BOSSES[F.boss.i].name} lives.`,2.5);sfx('seal')}
+    if(P.shards>=3&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
+    if(trialLiftLock()){if(sealMsgT<=0){sealMsgT=3;say('Continue with the elevator.',2)}}
+    else if(sealMsgT<=0&&F.boss){sealMsgT=3;say(`The seal holds while ${BOSSES[F.boss.i].name} lives.`,2.5);sfx('seal')}
     else if(sealMsgT<=0){sealMsgT=3;const n=3-P.shards;say(`The seal holds. ${n} shard${n>1?'s':''} to go.`,2.5);sfx('seal')}
   }
   // locked gate
@@ -9985,13 +10726,17 @@ function update(dt){
   let chasing=0,nearest=99;
   const pfx=Math.cos(P.yaw),pfz=Math.sin(P.yaw);
   const TG=MP.guest?null:mpTargets(), MD=MP.guest?null:mpDist(TG);
+  const neutral=[mobStage(0,75),mobStage(1,75)],guarding=[mobStage(0,100),mobStage(1,100)];
   const archiveTargets=F.archive&&TG?TG.filter(t=>!t.inSafe&&t.y<.84):null;
   const archiveDist=archiveTargets?mpDist(archiveTargets,true):null;
   if(TG)potPowers(dt,TG);
   for(const s of F.shades){
     if(s.dead||s.down>0){s.x=s.z=-99;s.state=0;s.vis=false;continue}
-    if(s.type<4)rememberMob(s.type,s);
-    else if(s.type===LIBRARIAN)rememberMob('librarian',s);
+    const species=researchMob(s.type);
+    if(species&&!P.down&&state==='play'){
+      discoverResearchMob(s);
+      rememberMob(hallArchiveId(species),s);
+    }
     s.ph+=dt*3;
     if(s.type===3){if(!P.down&&!followMoose(s,dt,1.9)){watcher(s,dt,pfx,pfz);if(state==='dead')return}continue}
     const cx=Math.floor(s.x),cz=Math.floor(s.z);
@@ -10000,11 +10745,14 @@ function update(dt){
       mpFollowShade(s,dt);
       s.think=(s.think||0)-dt;
       if(s.think<=0){s.think=0.2;s.vis=Math.hypot(s.x-P.x,s.z-P.z)<9&&los(s.x,s.z,P.x,P.z)}
-      if(s.stun<=0&&s.state===1&&dl>=0&&dl<=14&&(s.type===0||s.type===LIBRARIAN&&dl<=11||(s.type===1&&!s.frozen&&dl<=8))){chasing++;if(dl<nearest)nearest=dl;
-        if(s.type===1){s.snd=(s.snd||0)-dt;if(s.snd<=0){s.snd=0.45;sfx('scrape')}}}
+      if(s.stun<=0&&s.state===1&&dl>=0&&dl<=14&&(s.type===0||s.type===LIBRARIAN&&dl<=11||(s.type===1&&!s.frozen&&dl<=8))){chasing++;if(dl<nearest)nearest=dl}
       continue;
     }
     if(s.type===6){if(s.role==='add'&&potMon(s,dt,TG,MD))continue;bossTick(s,dt,TG);if(state==='dead')return;continue}
+    if((guarding.some(Boolean)||F.mobRecorders?.size)&&s.x>=0){
+      protectFromMob(s,TG,guarding);
+      if(s.down>0)continue;
+    }
     if(s.type===8&&(s.pool||s.ride)){if(s.ride)slugRideCheck(s);s.x=s.z=-99;continue}
     if(potMon(s,dt,TG,MD)){s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;continue}
     if(s.stun>0){s.stun-=dt;if(s.type>=4&&s.state>1)s.state=1;continue}
@@ -10015,10 +10763,12 @@ function update(dt){
     if(s.type===9){trollTick(s,dt,TG,MD);continue}
     if(followMoose(s,dt,s.type===1?3.15:2.95)){s.frozen=false;continue}
     const librarian=s.type===LIBRARIAN;
-    const targets=librarian?archiveTargets:TG,distances=librarian?archiveDist:MD;
+    const passive=neutral[s.type];
+    const targets=passive?(s.researchRetaliate>R.time?TG.filter(t=>(t.loc?potMe():t.p.id)===s.researchAttacker):[]):librarian?archiveTargets:TG;
+    const distances=passive?mpDist(targets):librarian?archiveDist:MD;
     const d=distances[cz*F.W+cx];s.d=d;
     const T=mpNearest(targets,s.x,s.z);
-    if(librarian&&!T&&s.state===1){s.state=0;s.think=0}
+    if((librarian||passive)&&!T&&s.state===1){s.state=0;s.think=0}
     const eu=T?Math.hypot(s.x-T.x,s.z-T.z):99, tDark=!!T&&T.fuel<=0;
     const chaseSpeed=Math.min(2.95+R.depth*0.06,3.6)+(tDark?0.35:0);
     s.think-=dt;
@@ -10028,26 +10778,30 @@ function update(dt){
       s.vis=T&&T.loc?tv:!P.down&&Math.hypot(s.x-P.x,s.z-P.z)<9&&los(s.x,s.z,P.x,P.z);
       const sk=T?potSk(T):1;   // potions change how far away you are noticed
       if(s.type===0){
-        if(s.state===0){if((d>=0&&d<=8*sk&&tv)||(d>=0&&d<=2*sk)||(tDark&&d>=0&&d<=12*sk)){s.state=1;if(dl>=0&&dl<=14&&!(s.pe&&s.pe.hush))sfx('growl')}}
+        if(passive)s.state=+!!(T&&!T.inSafe&&d>=0&&d<=14);
+        else if(s.state===0){if((d>=0&&d<=8*sk&&tv)||(d>=0&&d<=2*sk)||(tDark&&d>=0&&d<=12*sk))s.state=1}
         else if(d<0||d>14||sk===0&&d>1)s.state=0;
       }else if(librarian){
         if(!s.state&&tv&&d>=0&&d<=8*sk){
           s.state=1;
-          if(dl>=0&&dl<=11&&!(s.pe&&s.pe.hush))sfx('scrape');
+          captureMobEvent('behavior',s);researchMobSound(s);
         }else if(!T||d<0||d>11||sk===0)s.state=0;
-      }else if(s.type===1)s.state=(d>=0&&d<=45*Math.min(1,sk))?1:0;
+      }else if(s.type===1)s.state=+(d>=0&&d<=(passive?14:45)*Math.min(1,sk));
       else{if(s.state===0){if(d>=0&&d<=9*sk)s.state=1}else if(d<0||d>13||sk===0&&d>1)s.state=0}
-      if(s.calm>0){s.calm-=0.2;s.state=0}
+      if(s.calm>0){s.calm-=0.2;if(!passive)s.state=0}
       if(!T||T.inSafe)s.state=0;
+      if(s.type===0&&s.state===1)researchMobSound(s);
     }
     let sp;
     if(s.type===0){sp=s.state===1?chaseSpeed:1.15;if(s.state===1&&(TG.length<2||(dl>=0&&dl<=14))){chasing++;if(dl>=0&&dl<nearest)nearest=dl}}
     else if(s.type===1){
       // a stalker is stone while someone's torchlight is on it and they are facing it
       s.frozen=mpWatched(TG,s);
+      if(s.frozen&&F.mobRecorders?.size&&mpWatched(TG,s,true))captureMobEvent('freeze',s);
       if(s.frozen||s.state===0)continue;
       sp=3.15;
-      if(dl>=0&&dl<=8){chasing++;if(dl<nearest)nearest=dl;s.snd-=dt;if(s.snd<=0){s.snd=0.45;if(!(s.pe&&s.pe.hush))sfx('scrape')}}
+      if(dl>=0&&dl<=8){chasing++;if(dl<nearest)nearest=dl}
+      researchMobSound(s);
     }else if(librarian){
       sp=s.state===1?3.25:1.15;
       if(s.state===1&&dl>=0&&dl<=11){chasing++;nearest=Math.min(nearest,dl)}
@@ -10080,6 +10834,7 @@ function update(dt){
     if(hitT&&!potTouch(s,hitT)){
       if(s.type===2){
         // a wisp drinks some of the torch and flits away
+        if(hitT.fuel>0){earnMobResearch(s.type,'take');captureMobEvent('sound',s)}
         if(hitT.loc){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}else mpHit(hitT,'drain');
         for(let tries=0;tries<60;tries++){
           const rx=1+(Math.random()*(F.W-2)|0),ry=1+(Math.random()*(F.H-2)|0),rd=MD[ry*F.W+rx];
@@ -10093,14 +10848,14 @@ function update(dt){
           if(hitT.loc){P.chill=3.5;P.inv=1.6;sfx('drain');rumble(180,0.5,0.3);say('The shade chills you. Deeper down, its touch wounds.',2.6)}
           else mpHit(hitT,'chill');
         }else if(hitT.loc){hurt(s);if(state==='dead')return}
-        else{s.stun=2.5;s.calm=9;s.state=0;mpHit(hitT,'hurt')}
+        else{s.stun=2.5;s.calm=9;s.state=0;mpHit(hitT,researchMob(s.type)&&hasMobArchive()?'researchMob':'hurt',s)}
       }
     }
   }
   lurkTick(dt);if(state==='dead')return;
   if(TG)mimicHost(dt,TG);
   if(archiveMimic())mimicTick(dt);
-  if(MP.on&&MIM.st)rememberMob('mimic',MIM);
+  if(MP.on&&(MIM.st===1||MIM.st===2)){rememberMob('mimic',MIM);if(!P.down&&state==='play')discoverResearchMob(MIM)}
   // heartbeat when hunted
   CHASE.n=chasing;CHASE.near=nearest;
   if(chasing){beatT-=dt;if(beatT<=0){beatT=clamp(0.35+nearest*0.05,0.4,1.0);sfx('beat')}}
@@ -10123,15 +10878,18 @@ function update(dt){
 
 function lurkTick(dt){
   if(!F||P.away||!F.npcs||playerInArchiveCover()||underForestRoots(P.x,P.z,P.y,P.crouched)||F.archive&&P.y>.84)return;
-  for(const n of F.npcs){
+  for(const [i,n] of F.npcs.entries()){
     if(n.type!=='lurk'||n.x<0)continue;
+    const beforeX=n.x,beforeZ=n.z;
     const r=lurkStep(n,dt,{x:P.x,z:P.z,yaw:P.yaw,down:!!P.down||state!=='play'},{
       los:(x,z)=>los(P.x,P.z,x,z),
       open:(x,z)=>x>0&&z>0&&x<F.W-1&&z<F.H-1&&F.g[z*F.W+x]===0&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]&&!inArchiveAlcove(x+0.5,z+0.5)&&(!F.forestRoutes||!forestRootTile(F.forestRoutes,x,z)),
       rand:()=>Math.random(),
     });
-    if(n.aggro&&!n.said){n.said=1;sfx('growl');say('It noticed you looking.',2.4)}
-    if(r.looking)rememberMob('lurk',n);
+    const subject={type:12,i,x:n.x,z:n.z};
+    if(n.aggro&&!n.said){n.said=1;sfx('growl');privateMobEvent('sound',subject);say('It noticed you looking.',2.4)}
+    if(r.looking){rememberMob('lurk',n);discoverResearchMob(subject)}
+    if(Math.hypot(n.x-beforeX,n.z-beforeZ)>.025)privateMobEvent('behavior',subject);
     if(n.face!=null)n.yaw=n.face;
     if(r.hurt&&state==='play'&&!P.down&&P.inv<=0&&!P.away)hurt(null);
   }
@@ -10815,7 +11573,7 @@ const mazeAvatar=()=>Object.assign(localAvatarPose(),{
   weapon:wHeld(),mirror:R.mirror,crouchBlend:P.crouchBlend,baby:FX.baby>0,emote:EMO.id!=null?{id:EMO.id,t0:EMO.t0}:null,
 });
 
-function render(t){
+function render(t,fieldPhoto=false){
   resize();
   if(!F){renderer.clear();return}
   UT.value=t;
@@ -10829,7 +11587,7 @@ function render(t){
   {const cp=Math.cos(pitch);camera.position.set(ex,ey,ez);camera.lookAt(ex+cp*Math.cos(yaw),ey+Math.sin(pitch),ez+cp*Math.sin(yaw))}
   const viewAllowed=!SC&&!title&&state!=='dead'&&!P.down&&!P.away&&!P.hug&&!P.ko&&!P.eaten&&!GL.fall;
   const viewNow=cameraView==='first'&&EMO.id!=null?'second':cameraView;   // a dance in first person turns the camera round to watch it
-  mazeExternalView=viewAllowed&&viewNow!=='first'&&mazeView.place(camera,viewNow,EYE-crouchOffset(P,EYE),
+  mazeExternalView=!fieldPhoto&&viewAllowed&&viewNow!=='first'&&mazeView.place(camera,viewNow,EYE-crouchOffset(P,EYE),
     mazeCameraClearance,mazeCameraCeiling(ex,ey,ez));
   if(FX.flyT>0&&!title){const k=Math.min(1,FX.flyT/1.2);camera.rotateZ(Math.sin(t*FX.spin)*0.5*k);camera.rotateX(Math.cos(t*FX.spin*0.7)*0.25*k)}   // tumbling through the air
   if(FX.bob>0&&!title){camera.rotateZ(Math.sin(t*2.3)*0.06);camera.rotateX(Math.sin(t*1.7)*0.03)}
@@ -11017,13 +11775,13 @@ function render(t){
     else if(s.type===10)buildSpider(s,t,ex,ez);
     else if(s.type===8)buildSlug(s,t,ex,ez);
     else if(s.type===9)buildTroll(s,t,ex,ez);
-    else if(s.type===1)buildStalker(s,t,ex,ez);
+    else if(s.type===1)buildStalker(s,t,ex,ez,mobStage(1,100));
     else{
-      const o=buildShade(s,t,ex,ez);
-      if(s.stun<=0){
-        const ec=o.chase?[1.0,0.22,0.15]:[0.75,0.65,1.0];
+      const friendly=mobStage(0,100),o=buildShade(s,t,ex,ez,friendly);
+      if(s.stun<=0||friendly){
+        const ec=friendly?[0.60,1.0,0.76]:o.chase?[1.0,0.22,0.15]:[0.75,0.65,1.0];
         for(const e of o.eyes)spr(e[0],e[1],e[2],0.075,0.075,7,ec[0],ec[1],ec[2],1,1);
-        if(o.chase)spr(s.x,0.6,s.z,1.5,1.5,7,0.8,0.05,0.1,0.25,1);
+        if(o.chase&&!friendly)spr(s.x,0.6,s.z,1.5,1.5,7,0.8,0.05,0.1,0.25,1);
       }
     }
     if(s.pv)potMonPost(s,pn0,ps0,t);
@@ -11160,7 +11918,7 @@ function drawHUD(){
   setText('depthLine',GL.hudOv.depthLine||'Depth '+R.depth);
   setText('scoreLine','Score '+R.score);
   setText('seedLine','Seed '+R.seed);
-  {const full=Math.max(0,P.hp-(P.half?1:0)),half=P.half&&P.hp>0?1:0;setHTML('hearts','♥'.repeat(full)+(half?'<b class="half">♥</b>':'')+'<i>'+'♥'.repeat(Math.max(0,maxHp()-full-half))+'</i>')}
+  {const hp=Math.max(0,P.hp-(P.half?0.5:0)),full=Math.floor(hp),half=hp>full?1:0;setHTML('hearts','♥'.repeat(full)+(half?'<b class="half">♥</b>':'')+'<i>'+'♥'.repeat(Math.max(0,maxHp()-full-half))+'</i>')}
   setW('fuelFill',P.fuel);setW('stamFill',P.stam);
   setText('shards',GL.hudOv.shards||'◆ '+P.shards+' / 3 shards');
   setText('flashes','✦ '+P.flash+' flash'+(P.flash===1?'':'es')+(P.pick>0?'   ⛏ '+P.pick:'')+(wHeld()?'   ⚔ '+WEAPON[wHeld()].name:''));
@@ -11295,6 +12053,13 @@ function step(now){
   const raw=Math.max(0,(now-last)/1000);last=now;
   const dt=Math.min(raw,0.05);
   pollPad();
+  if(mobRecorder&&(mobRecorder.until!==null&&mobRecorder.until<=R.time||P.down||P.ko||state==='dead'||state==='title'))showMobRecorder(null);
+  phoneCalls.tick();
+  const phoneAvailable=hasMobArchive()&&state==='play'&&!loading&&!P.down&&!P.ko&&!activeStation&&!chatOpen;
+  $('phoneRing').hidden=!phoneAvailable||phone.open||!(phoneCalls.incoming||phoneCalls.active);
+  if(!$('phoneRing').hidden)setText('phoneRing',phoneCalls.incoming?'Incoming call':'Call active');
+  if(phone.open)phone.calls(phoneCalls.present());
+  phone.available(phoneAvailable);
   if(lobbyPaused&&(state!=='title'||activeStation||loading||touch.on))lobbyPauseHide(false);
   if(roomPaused&&(state!=='room'||touch.on))roomPauseHide(false);
   if(loading){mpTick(raw);return raw}
@@ -11384,7 +12149,7 @@ const archiveCatalog={
   floors:{title:'Floor Archive',action:'Explore',hint:'Reach a floor type during a descent to record it.',entries:{
     ...floorTypes}},
   mobs:{title:'Mob Archive',action:'Encounter',hint:'Spot creatures during a descent, in the maze or behind a strange door, to record them.',entries:{
-    0:'Shade',1:'Stalker',2:'Wisp',3:'Watcher',mimic:'Mimic',lurk:'Wrong Shadow',librarian:'Librarian',
+    ...Object.fromEntries(RESEARCH_MOBS.map(mob=>[hallArchiveId(mob),mob.name])),
     ...Object.fromEntries(Object.entries(ROOM_MOBS).map(([id,mob])=>[id,mob.name]))}},
   glitches:{title:'Glitch Archive',entries:GLITCH_ARCHIVE}
 };
@@ -11456,7 +12221,7 @@ function positionFloorLift(floor,depth){
   model.rotation.y=-dock.yaw-Math.PI/2;
   model.scale.setScalar(liftScale);
   floorLift.setGate(floorLiftGate);
-  floorLift.screen.setLabel(['FLOOR '+depth,floorTypeName(depth)]);
+  floorLift.screen.setLabel(['FLOOR '+depth,floor.boss?.research?floor.name:floorTypeName(depth)]);
 }
 function floorLiftPose(player=P){
   return F?.lift&&dockPosition(F.lift,player.x,player.z,liftScale);
@@ -11477,6 +12242,7 @@ $('newsList').replaceChildren(...NEWS.map(post=>{
   when.textContent=post.date;head.textContent=post.title;text.textContent=post.body;
   item.append(when,head,text);return item;
 }));
+document.querySelector('[data-phone-news]').replaceChildren(...[...$('newsList').children].map(el=>el.cloneNode(true)));
 const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
 let editingLiftDepth=false;
@@ -11484,9 +12250,12 @@ const sharedLift={selection:null,pending:0,trip:null,waiting:[],lastTrip:null};
 const liftVisits=new Map();
 let liftResume=false,liftJourney=false;
 function saveLiftFloor(cleared=false){
+  if(F.boss?.research)return;
   liftVisits.set(R.depth,{floor:F,shards:P.shards,keys:P.keys,bossStarted:BS.started,bossWon:BS.won,cleared:cleared||!!liftVisits.get(R.depth)?.cleared});
 }
 function liftFloor(seed,depth){
+  const researchTrial=researchTrialLanding(seed,depth);
+  if(researchTrial)return genFloor(seed,depth,{researchTrial});
   return seed===R.seed&&liftVisits.get(depth)?.floor||genFloor(seed,depth);
 }
 const terminalPlayerName=id=>id===MP.id?myName():MP.peers.get(id)?.name||'Delver';
@@ -11569,6 +12338,20 @@ function updateLiftScreen(){
   lobby.hidden=!onFloor;
   $('liftDeepest').hidden=onFloor;
   field.max=selection?.max||liftFloorLimit();
+  const researchLock=onFloor?trialLiftLock():null;
+  if(researchLock){
+    const {depth,ready,returning,mob}=researchLock,boss=researchBoss(mob);
+    field.max=Math.max(depth,+field.max);field.value=depth;
+    field.disabled=$('liftDeepest').disabled=true;
+    lobby.hidden=true;lobby.disabled=true;
+    go.disabled=!ready||!!selection?.pending;
+    go.textContent=returning?'Return to floor '+depth:'Travel to '+mob.name+' Trial';
+    $('liftRunType').textContent=returning?
+      ready?'Trial complete · return to the maze':'Defeat '+boss.name+' to release the elevator':
+      'Research route locked · '+mob.name+' Trial';
+    setText('liftFloorType',returning?'Floor '+depth+' · '+floorTypeName(depth):'Boss floor · '+boss.name);
+    return;
+  }
   if(joining){
     field.value=MP.run.d;
     field.disabled=$('liftDeepest').disabled=true;
@@ -11616,6 +12399,7 @@ function aboardSharedLift(id){
 }
 
 function selectLiftDepth(id,depth){
+  if(trialLiftLock())return;
   const max=sharedLift.selection?.max||liftFloorLimit();
   if(state!=='title'&&!liftIsOnFloor()||sharedLift.pending||sharedLift.trip||!aboardSharedLift(id)||!validLiftDepth(depth)||depth>max)return;
   sharedLift.selection={...sharedLift.selection,depth,max,by:terminalPlayerName(id)};
@@ -11623,11 +12407,12 @@ function selectLiftDepth(id,depth){
 }
 
 function requestLiftDeparture(id,{depth:requested,shortcut,lobby}){
-  const onFloor=liftIsOnFloor(),toLobby=lobby===true;
+  const onFloor=liftIsOnFloor(),researchLock=onFloor?trialLiftLock():null,toLobby=lobby===true&&!researchLock;
   if(state!=='title'&&!onFloor||sharedLift.pending||sharedLift.trip||!aboardSharedLift(id)||toLobby&&!onFloor)return;
-  const reached=partyDeepestFloor(),max=Math.max(40,reached);
+  if(researchLock&&!researchLock.ready)return;
+  const reached=partyDeepestFloor(),max=Math.max(40,reached,researchLock?.depth||0);
   const selected=sharedLift.selection?.depth||defaultLiftFloor();
-  const depth=toLobby?0:shortcut===true?reached:requested??selected;
+  const depth=researchLock?.depth??(toLobby?0:shortcut===true?reached:requested??selected);
   if(!toLobby&&(!validLiftDepth(depth)||depth>max))return;
   if(onFloor&&depth===R.depth){say('Choose another floor or the lobby.',2);return}
   sharedLift.pending=performance.now()+420;
@@ -11638,6 +12423,8 @@ function requestLiftDeparture(id,{depth:requested,shortcut,lobby}){
 function startSharedLift(packet){
   const from=packet.from??0;
   const floorRide=from>0;
+  const researchLock=floorRide?trialLiftLock():null;
+  if(researchLock&&(!researchLock.ready||packet.depth!==researchLock.depth))return;
   if((floorRide?!liftIsOnFloor()||R.depth!==from||R.seed!==packet.seed:state!=='title')||sharedLift.trip||typeof packet.id!=='string'||typeof packet.seed!=='string'||
     !(validLiftDepth(packet.depth)||floorRide&&packet.depth===0)||!validLiftDepth(packet.max)||packet.depth>packet.max||packet.depth===from||
     !Array.isArray(packet.members)||!packet.members.includes(packet.pilot))return;
@@ -11756,6 +12543,7 @@ function remember(kind,id,data){
   store.set('archive.'+kind,archive[kind]);
 }
 function rememberFloor(){
+  if(F.boss?.research)return;
   remember('floors',F.kind,{seed:R.seed,depth:R.depth,label:floorTag()});
 }
 function encounterSnapshot(){
@@ -11769,7 +12557,13 @@ function rememberMob(id,mob){
 }
 function rememberRoomMob(id,seed){
   const spec=ROOM_MOBS[id];
-  if(!spec||state!=='room')return;
+  if(!spec||state!=='room'||archiveRun)return;
+  const mob=ROOM_RESEARCH.find(mob=>mob.id===id);
+  if(hasMobArchive()&&!mobResearch[mob.type].counts[0]){
+    if(MP.guest){
+      if(doorVisit?.kind===spec.room)doorRequest('mobSighting',{i:doorVisit.i,ticket:doorVisit.ticket,type:mob.type});
+    }else earnMobResearch(mob.type,'discover');
+  }
   const door=archive.doors[spec.room]||{};
   const roomSeed=Number.isInteger(seed)?seed>>>0:Number.isInteger(door.seed)?door.seed>>>0:0;
   remember('mobs',id,{
@@ -11894,6 +12688,8 @@ function startFromLanding(depth,seed,floor,position,tripId){
   floorLiftGate=0;floorLift.setGate(0);
 }
 function beginFloorLift(depth,group=null){
+  const researchLock=trialLiftLock();
+  if(researchLock&&(!researchLock.ready||depth!==researchLock.depth))return false;
   if(!aboardFloorLift())return false;
   const {x,z}=floorLiftPose(),departure=landingView(F,worldMesh,true);
   hub.place(x,z,P.yaw-F.lift.yaw,P.pitch);
@@ -12124,6 +12920,7 @@ function liftCacheClear(defer=false){
   if(pending.length)afterLiftFrame(()=>{for(const {task} of pending)task.dispose()});
 }
 function preparedLanding(seed,depth){
+  if(researchTrialLanding(seed,depth))return prepareLanding(seed,depth);
   const key=seed+'#'+depth,e=liftCache.get(key);
   if(e){liftCache.delete(key);return e.task}
   return prepareLanding(seed,depth);
@@ -12362,6 +13159,14 @@ function departFromLift(shortcut=false){
     closeStation();mpJoinClick();return;
   }
   if(MP.on&&!MP.host&&!MP.hostId){say('Still looking for the host. Keep this page open.',2.5);return}
+  const researchLock=onFloor?trialLiftLock():null;
+  if(researchLock){
+    if(researchLock.ready){
+      if(MP.on)sendLiftAction({k:'liftDepart',depth:researchLock.depth});
+      else beginFloorLift(researchLock.depth);
+    }
+    return;
+  }
   if(MP.on&&shortcut){sendLiftAction({k:'liftDepart',shortcut:true});return}
   const depth=shortcut?deepest:$('liftDepth').valueAsNumber;
   if(!Number.isInteger(depth)||depth<1||depth>+$('liftDepth').max)return;
@@ -12378,10 +13183,11 @@ $('liftDestination').addEventListener('submit',event=>{
 });
 $('liftDeepest').addEventListener('click',()=>departFromLift(true));
 $('liftLobby').addEventListener('click',()=>{
-  if(state!=='play'||activeStation!=='lift'||!floorLiftInReach())return;
+  if(state!=='play'||activeStation!=='lift'||!floorLiftInReach()||trialLiftLock())return;
   if(MP.on)sendLiftAction({k:'liftDepart',lobby:true});else beginFloorLift(0);
 });
 $('liftDepth').addEventListener('input',()=>{
+  if(trialLiftLock()){updateLiftScreen();return}
   editingLiftDepth=true;
   updateLiftFloorType();
   const depth=$('liftDepth').valueAsNumber;
@@ -12393,10 +13199,10 @@ let exhibitBuffer=null;
 function exhibitModel(draw,animated=false){
   exhibitBuffer??={buf:new Float32Array(13*60000),n:0,cap:60000};
   function bake(time,stride){
-    const previous=TB;
+    const previous=TB,previousSprites=sprList.length;
     exhibitBuffer.n=0;
     TB=exhibitBuffer;
-    try{draw(time,stride)}finally{TB=previous}
+    try{draw(time,stride)}finally{TB=previous;sprList.length=previousSprites}
   }
   bake(0,0);
   const geometry=new THREE.BufferGeometry();
@@ -12491,7 +13297,12 @@ function exhibitAsset({kind,id,data}){
     if(id==='0')eyes=buildShade(mob,time,0,4).eyes;
     else if(id==='1')buildStalker(mob,time,0,4);
     else if(id==='3')eyes=buildWatcher(mob,time,0,4);
+    else if(id==='fizz')buildFizz(mob,time,0,4);
+    else if(id==='granny')buildGranny(mob,time,0,4);
     else if(id==='librarian')buildLibrarian(mob,time,true);
+    else if(id==='slug')buildSlug(mob,time,0,4,2.5);
+    else if(id==='troll')buildTroll(mob,time,0,4);
+    else if(id==='spider')buildSpider(mob,time,0,4,1.6);
     else if(id==='lurk')buildNpc({type:'lurk',guise:'map',x:0,z:0,ph:0.4,yaw:Math.PI/2,hy:0,hp:0,used:true},time,0,1.2,4,0.016);
     else{
       player.walk=time*7;player.spd=stride;player.rpitch=Math.sin(time*2.0)*0.17;
@@ -12582,8 +13393,12 @@ function replayMob(id,data){
     const i=F.npcs.findIndex(q=>q.type==='lurk');
     if(i>=0)F.npcs[i]=n;else F.npcs.push(n);
   }else{
-    F.shades.push({type:id==='librarian'?LIBRARIAN:Number(id),x,z,gx,gy,px:-1,py:-1,state:0,stun:0,think:0,vis:false,
-      frozen:false,ph:0,d:99,snd:0,hid:0,seen:0,life:16});
+    const species=RESEARCH_MOBS.find(mob=>hallArchiveId(mob)===id);
+    if(!species)return;
+    const mob={type:species.type,x,z,gx,gy,px:-1,py:-1,state:0,stun:0,think:0,vis:false,
+      frozen:false,ph:0,d:99,snd:0,hid:0,seen:0,life:16,...(id==='troll'?{rad:0.42}:{})};
+    mob.hp=mob.hpMax=wMaxHp(mob);
+    F.shades.push(mob);
   }
 }
 const archiveMimic=()=>archiveRun?.kind==='mobs'&&archiveRun.id==='mimic';

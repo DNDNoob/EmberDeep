@@ -224,19 +224,20 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   trophyCase.name='Trophy case';
   trophyCase.position.set(TROPHY.x,0,TROPHY.z);trophyCase.rotation.y=Math.PI/2;lobby.add(trophyCase);
   box(trophyCase,iron,0,1.25,-0.32,4.3,2.5,0.12);box(trophyCase,brass,0,2.55,-0.2,4.4,0.12,0.36);
-  for(const y of [0.08,1.08])box(trophyCase,dark,0,y+0.04,-0.12,4.3,0.12,0.42);
+  for(const y of [0,.52,1.04,1.56])box(trophyCase,dark,0,y,-0.12,4.3,0.10,0.42);
   for(const x of [-2.15,2.15])box(trophyCase,iron,x,1.25,-0.12,0.1,2.5,0.42);
   mounted(trophyCase,'TROPHIES',0,2.3,-0.25,1.7,0.28,{font:'bold 150px Georgia'});
   light(trophyCase,0xffd9a8,9,0,2.1,0.9,5);
   const dim=material(0x2c2a33),cupMat=new THREE.MeshStandardMaterial({color:0xe0b25a,metalness:0.8,roughness:0.3});
   const cupGeo=new THREE.CylinderGeometry(0.11,0.05,0.16,14),stemGeo=new THREE.CylinderGeometry(0.025,0.025,0.1,8),baseGeo=new THREE.CylinderGeometry(0.08,0.09,0.04,14),gemGeo=new THREE.OctahedronGeometry(0.06);
   BOSSES.forEach((b,i)=>{
-    const x=(i%5-2)*0.82,y=i<5?1.2:0.2,slot=new THREE.Group();slot.position.set(x,y,-0.1);trophyCase.add(slot);
+    const x=(i%6-2.5)*.68,y=1.61-.52*Math.floor(i/6),slot=new THREE.Group();
+    slot.position.set(x,y,-0.1);slot.scale.setScalar(.74);trophyCase.add(slot);
     const gem=new THREE.MeshBasicMaterial({color:new THREE.Color(b.col)});
     const parts=[new THREE.Mesh(baseGeo,cupMat),new THREE.Mesh(stemGeo,cupMat),new THREE.Mesh(cupGeo,cupMat),new THREE.Mesh(gemGeo,gem)];
     parts[0].position.y=0.02;parts[1].position.y=0.09;parts[2].position.y=0.22;parts[3].position.y=0.38;parts.forEach(m=>slot.add(m));
     const plate=worldSign(slot,['???',''],0,0.7,-0.21,0.74,0.2,{font:'600 60px Georgia',subFont:'500 46px "Segoe UI"',background:'#1d1a24',border:'#6d5a40'});
-    plate.position.set(0,0.64,-0.06);
+    plate.position.set(0,.51,.26);
     trophySlots.push({b,parts,cupMat,plate,gem,got:null});
   });
   function setTrophies(T,override=false){
@@ -244,7 +245,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const e=T&&T[q.b.id],earned=!!(e&&e.n>0),got=earned||override;
       const key=earned?e.n+'/'+e.best:override?'override':'';if(q.got===key)continue;q.got=key;
       q.parts.forEach((m,k)=>{m.material=got?(k===3?q.gem:cupMat):dim;m.visible=got||k<3});
-      q.plate.setLabel(got?[q.b.name,earned?'Beaten '+e.n+'x  ·  deepest '+e.best:'Admin Override']:['???','Waits on floor '+(5*(BOSSES.indexOf(q.b)+1))],got);
+      q.plate.setLabel(got?[q.b.name,earned?'Beaten '+e.n+'x  ·  deepest '+e.best:'Admin Override']:
+        ['???',q.b.research?'Mob Archive trial':'Waits on floor '+(5*(BOSSES.indexOf(q.b)+1))],got);
     }
   }
   setTrophies(null);

@@ -300,10 +300,111 @@
   .admin-override [role=status]{color:#a5efc0}
   .shared-terminal input:disabled,.shared-terminal select:disabled{opacity:.8}
   #archiveBack{position:fixed;z-index:8;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#322b40;color:#ffe7ca;border:1px solid #b48f77}
+  #phoneOpen,#phone{position:fixed;z-index:8}
+  #phoneOpen{right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));padding:8px 12px;background:#142b2b;color:#d6f5df;border:1px solid #568178;box-shadow:none;font:700 12px system-ui;text-shadow:none}
+  #phoneOpen kbd{margin-left:6px;color:#9fbab1}
+  #phone{right:max(14px,env(safe-area-inset-right));bottom:max(56px,calc(env(safe-area-inset-bottom) + 56px));width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 72px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;padding:17px 20px 18px;border:1px solid #567970;border-radius:16px;background:#102121;color:#e4f6eb;font:14px/1.35 system-ui;box-shadow:0 12px 42px #000a;text-align:left}
+  #phone header,#phone .phone-heading,#phone li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #phone h2,#phone h3,#phone p,#phone figure{margin:0}
+  #phone h2{font-size:20px;letter-spacing:.12em}
+  #phone h3{font-size:24px}
+  #phone small,#phone p,#phone figcaption{color:#afc8bd;font-size:12px}
+  #phone small{display:block}
+  #phone button{padding:7px 11px;background:#1a3130;color:#d9f7e4;border:1px solid #648980;border-radius:6px;box-shadow:none;text-shadow:none;font:650 13px system-ui}
+  #phone [aria-pressed=true],#phone [data-phone-capture]:enabled{background:#b1e1c3;color:#122a23;border-color:#b1e1c3}
+  #phone nav{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}
+  #phone .phone-settings{display:grid;gap:10px}
+  #phone .phone-settings .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0;text-align:left}
+  #phone .phone-settings label{display:grid;gap:3px;color:#d6eee1}
+  #phone .phone-settings label:has(input[type=checkbox]){display:flex;align-items:center;gap:7px}
+  #phone .phone-settings input{max-width:100%}
+  #phone .phone-settings input:not([type]),#phone .phone-settings input[type=text],#phone [data-phone-chat-input]{background:#192e2c;color:#e4f6eb;border:1px solid #567970;border-radius:5px;padding:6px 8px}
+  #phone .phone-settings .vols-h{grid-column:1/-1}
+  #phone [data-phone-news] article{border-top:1px solid #334b47;padding:10px 0}
+  #phone [data-phone-news] h2{font:700 15px system-ui;letter-spacing:0;margin:2px 0}
+  #phone [data-phone-news] time{font-size:11px;color:#98b9aa}
+  #phone [data-phone-chat] {max-height:220px;overflow:auto;overflow-wrap:anywhere;margin:8px 0}
+  #phone [data-phone-chat] > div{padding:3px 0}
+  #phone [data-phone-chat-form]{display:flex;gap:6px}
+  #phone [data-phone-chat-input]{flex:1;min-width:0;text-align:left}
+  #phone [data-phone-trial]{margin-top:10px;background:#b1e1c3;color:#122a23;border-color:#b1e1c3}
+  #phone [data-phone-trial-note]{margin-top:5px}
+  #phone .phone-mob{display:flex;align-items:center;gap:9px;margin:0 0 8px;font-size:12px;color:#afc8bd}
+  #phone .phone-mob select{flex:1;min-width:0}
+  #phone [data-phone-percent]{color:#b1e1c3;font-size:22px;font-weight:700}
+  #phone progress{appearance:none;width:100%;height:8px;border:0;border-radius:5px;background:#304642}
+  #phone progress::-webkit-progress-bar{background:#304642;border-radius:5px}
+  #phone progress::-webkit-progress-value{background:#a8dfba;border-radius:5px}
+  #phone ul{list-style:none;padding:0;margin:10px 0 0}
+  #phone li{border-top:1px solid #334b47;padding:5px 0}
+  #phone li span{color:#b7ccc4;font-variant-numeric:tabular-nums;white-space:nowrap}
+  #phone li.done span{color:#a7e4b9}
+  #phone [data-phone-unlocks] li{justify-content:flex-start}
+  #phone [data-phone-unlocks] li span{min-width:55px}
+  #phone [data-phone-status]:empty{display:none}
+  #phone [data-phone-status]{margin-top:8px;color:#dcf2b1}
+  #phone .phone-controls{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
+  #phone [data-phone-events] button{flex-shrink:0}
+  #phoneRing{position:fixed;right:18px;bottom:58px;z-index:8;padding:7px 10px;font:700 12px system-ui}
+  body.touch #phoneRing{bottom:calc(186px + env(safe-area-inset-bottom))}
+  #phone [data-phone-gallery]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #phone figure img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:5px;background:#071010}
+  #shadeReturnBtn{margin-top:8px}
+  body.touch #phoneOpen{right:max(12px,env(safe-area-inset-right));bottom:calc(145px + env(safe-area-inset-bottom))}
+  body.touch #phoneOpen kbd{display:none}
+  body.touch #phone{bottom:calc(182px + env(safe-area-inset-bottom));max-height:calc(100dvh - 194px)}
+  @media(max-height:540px){body.touch #phone{bottom:10px;max-height:calc(100dvh - 20px);right:98px;width:min(390px,calc(100vw - 110px))}}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<button id="phoneOpen" type="button" aria-controls="phone" aria-expanded="false" hidden>P.H.O.N.E. <kbd>O</kbd></button>
+<button id="phoneRing" type="button" hidden>Incoming call</button>
+<aside id="phone" aria-labelledby="phoneTitle" hidden>
+  <header><div><h2 id="phoneTitle">P.H.O.N.E.</h2><small>Personal Hardened Omni-Node Engine</small></div><button type="button" data-phone-close>Close</button></header>
+  <nav aria-label="P.H.O.N.E. apps">
+    <button type="button" data-phone-tab="archive">Mob Archive</button>
+    <button type="button" data-phone-tab="camera">Camera &amp; Recorder</button>
+    <button type="button" data-phone-tab="settings">Settings</button>
+    <button type="button" data-phone-tab="news">Update Log</button>
+    <button type="button" data-phone-tab="chat">Chat</button>
+    <button type="button" data-phone-tab="calls">Calls</button>
+  </nav>
+  <section data-phone-panel="archive">
+    <label class="phone-mob">Species <select data-phone-mob></select></label>
+    <div class="phone-heading"><div><h3 data-phone-species>Unidentified</h3><p data-phone-scope></p></div><div data-phone-percent>0%</div></div>
+    <progress data-phone-meter aria-label="Mob research" max="100" value="0"></progress>
+    <button type="button" data-phone-trial hidden>Finish research</button>
+    <p data-phone-trial-note role="status" hidden></p>
+    <ul data-phone-categories aria-label="Research categories"></ul>
+    <ul data-phone-unlocks aria-label="Research unlocks"></ul>
+  </section>
+  <section data-phone-panel="camera" hidden>
+    <label class="phone-mob">Record species <select data-phone-mob></select></label>
+    <p>Center the selected mob to take a photo. Keep the P.H.O.N.E. open to record nearby sounds and events for 12 seconds.</p>
+    <div class="phone-controls">
+      <button type="button" data-phone-capture>Take photo</button>
+      <button type="button" data-phone-record>Start recording</button>
+      <button type="button" data-phone-assist hidden>Call for help &amp; record</button>
+    </div>
+    <p data-phone-empty>No recordings in this run yet.</p>
+    <div data-phone-gallery></div>
+    <ul data-phone-events aria-label="Recorded Shade sounds and events"></ul>
+    <p data-phone-status role="status"></p>
+  </section>
+  <section data-phone-panel="settings" class="phone-settings" hidden><label>Your name <input data-phone-name class="plain" maxlength="16" autocomplete="off" placeholder="Delver"></label></section>
+  <section data-phone-panel="news" data-phone-news aria-label="Update Log" hidden></section>
+  <section data-phone-panel="chat" hidden>
+    <p data-phone-chat-off>Join a multiplayer run to chat.</p>
+    <div data-phone-chat role="log" aria-label="Room chat"></div>
+    <form data-phone-chat-form><input data-phone-chat-input class="plain" type="text" maxlength="200" aria-label="Chat message" autocomplete="off" placeholder="Message teammates"><button type="submit">Send</button></form>
+  </section>
+  <section data-phone-panel="calls" hidden>
+    <p data-phone-call-status role="status">Join a multiplayer run to call teammates.</p>
+    <ul data-phone-call-peers aria-label="Teammates"></ul>
+    <div class="phone-controls" data-phone-call-actions></div>
+  </section>
+</aside>
 <div id="vig" class="fx"></div>
 <div id="hurt" class="fx"></div>
 <div id="scare" class="fx"></div>
@@ -475,18 +576,18 @@
   <div class="sub kb">Click Resume to capture the mouse, or press Enter to keep playing with the keyboard.</div>
   <button id="resumeBtn">RESUME</button>
   <b class="setHead">Settings</b>
-  <div class="row">
+  <div class="row" data-shared-settings>
     <label><span class="kb">Mouse speed</span><span class="tc" style="display:inline">Look speed</span> <input class="sensP" type="range" min="0.4" max="2.5" step="0.1" value="1" aria-label="Mouse speed"></label>
     <label>Brightness <input class="brightS" type="range" min="0.6" max="3" step="0.05" value="1.3"></label>
     <label title="Tap Shift to start or stop sprinting."><input class="toggleSprint" type="checkbox"> Toggle sprint</label>
     <label>Camera view <select class="cameraView"><option value="first">First person</option><option value="third">Third person</option><option value="second">Second person</option></select></label>
   </div>
-  <div class="row">
+  <div class="row" data-shared-settings>
     <label>Graphics <select class="qSelP"><option value="auto">Auto</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select></label>
     <label class="gpu-option" title="Asks the browser to use the dedicated graphics card. Turn off if the picture goes black."><input class="gtxP" type="checkbox"> Prefer dedicated GPU</label>
   </div>
-  <div class="hint gfxNote hidden">Takes effect next time the game loads</div>
-  <div class="row vols"><b class="vols-h">Sound</b>
+  <div class="hint gfxNote hidden" data-shared-settings>Takes effect next time the game loads</div>
+  <div class="row vols" data-shared-settings><b class="vols-h">Sound</b>
     <label>Music <input class="volSl" data-bus="music" type="range" min="0" max="100" step="1" aria-label="Music volume"></label>
     <label>Effects <input class="volSl" data-bus="sfx" type="range" min="0" max="100" step="1" aria-label="Effects volume"></label>
     <label>Ambience <input class="volSl" data-bus="ambience" type="range" min="0" max="100" step="1" aria-label="Ambience volume"></label>
@@ -519,6 +620,7 @@
   <div class="stats" id="deadStats"></div>
   <div class="hint" id="mpDeadLine" style="color:#9fe3c4"></div>
   <button id="againBtn">TRY AGAIN</button>
+  <button id="shadeReturnBtn" type="button" hidden>RETURN TO THIS RUN</button>
   <div class="hint kb">Enter: new maze &nbsp;·&nbsp; R: retry the same seed &nbsp;·&nbsp; T: title<br>Controller: A new maze &nbsp;·&nbsp; X same seed &nbsp;·&nbsp; B title</div>
   <div class="row tc"><button id="retryBtn" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none">SAME SEED</button></div>
 </div>

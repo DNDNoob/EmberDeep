@@ -7,6 +7,18 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'More Mob Archive discoveries',
+    body:'More maze creatures now have exhibits and encounter replays in the lobby. The P.H.O.N.E. also tracks unusual sightings, and one teammate’s discovery counts for the whole run.'},
+  {date:'2026-11-29',title:'Trials for the maze creatures',
+    body:'Keep notes on the creatures you meet in the halls, from drifting Wisps to the things that watch from the dark. Finish a Mob Archive entry to send the elevator to its trial.'},
+  {date:'2026-11-29',title:'Study the Stalker',
+    body:'The Mob Archive now tracks Stalker research beside the Shade. Listen for stone scrapes, document what torchlight does, and finish your fieldwork to unlock a new trial.'},
+  {date:'2026-11-29',title:'Calls from the deep',
+    body:'The P.H.O.N.E. now carries Settings, the Update Log, room chat, and voice calls. Finish your Shade fieldwork to unlock an elevator route to the Elder Shade trial.'},
+  {date:'2026-11-29',title:'The Shade field recorder',
+    body:'Use the P.H.O.N.E. to save Shade growls, deaths, and fights to your run’s Mob Archive. Once a Shade trusts you enough, call for help and record it coming to your defense.'},
+  {date:'2026-11-29',title:'Field research comes to Emberdeep',
+    body:'Open your P.H.O.N.E. in the maze to track Shade research and take photos. Everyone in your run can add to the same Mob Archive.'},
   {date:'2026-11-29',title:'A crew for the crossing',
     body:'The ship tablet can now invite friends aboard, and the crew quarters has a family photo from Hodrim. In Hangar 3, leave someone at the lobby door before you trigger the short release from Bay Control.'},
   {date:'2026-11-29',title:'A lighter step on Obera',
