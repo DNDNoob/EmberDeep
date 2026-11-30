@@ -525,11 +525,12 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const entries=groups[portal.id],known=entries.filter(e=>e.data).length;
       const old=galleries.get(portal.id);
       const discovered=entries.filter(e=>e.discovered).length;
-      if(old?.known===known&&old.discovered===discovered)continue;
+      const fieldwork=entries.filter(e=>e.mastery||e.mastered).map(e=>e.id+Number(e.mastered)).join(',');
+      if(old?.known===known&&old.discovered===discovered&&old.fieldwork===fieldwork)continue;
       old?.dispose();
       const hall=createArchiveHall(portal.id,entries,asset);
       hall.group.position.set(portal.x,0,wallZ-6.55);lobby.add(hall.group);
-      galleries.set(portal.id,{...hall,known,discovered});
+      galleries.set(portal.id,{...hall,known,discovered,fieldwork});
       portal.sign.setLabel([portal.name,known+' / '+entries.length+(override?' available':' discovered')]);
     }
     targets.splice(0,targets.length,...hallTargets,...[...galleries.values()].flatMap(hall=>hall.targets));

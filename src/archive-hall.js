@@ -302,6 +302,23 @@ export function createArchiveHall(kind,entries,asset){
         if(exhibit.userData.faceViewer)lenses.push(exhibit.userData.faceViewer);
       }
       if(!entry.data)worldSign(bay,'?',0,2.55,0.27,0.60,0.51,{font:'700 151px Georgia'});
+      if(entry.mastery){
+        const {challenge,sign}=entry.fieldwork;
+        worldSign(bay,[entry.mastered?'✓ '+challenge:challenge,...sign],0,2.87,0.57,2.04,.61,
+          {font:'700 54px Georgia',subFont:'500 39px system-ui',linePositions:[49,124,198]});
+        const button=box(bay,proxy,0,2.87,.60,2.04,.61,.14);
+        button.userData.entry={...entry,masteryAction:true};targets.push(button);
+      }
+      if(entry.mastered&&entry.id==='stillwood'){
+        const pond=new THREE.Mesh(new THREE.CylinderGeometry(.24,.27,.075,24),material(0x526141));
+        pond.position.set(.76,.38,.62);bay.add(pond);
+        const water=new THREE.Mesh(new THREE.CircleGeometry(.188,24),material(0x408d96,{metalness:.2,emissive:0x143f53}));
+        water.rotation.x=-Math.PI/2;water.position.y=.04;pond.add(water);
+        for(const [x,z,h] of [[-.16,-.11,.14],[.16,-.1,.18],[.10,.14,.11]]){
+          const fir=new THREE.Mesh(new THREE.ConeGeometry(.046,h,7),material(0x30583d));
+          fir.position.set(x,.037+h*.5,z);pond.add(fir);
+        }
+      }
     }else{
       box(bay,iron,0,0.47,0,1.88,0.94,1.0);
       box(bay,brass,0,0.93,0,2.02,0.08,1.12);

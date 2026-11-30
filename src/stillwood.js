@@ -511,6 +511,7 @@ function mountainRing(seed,fogHex){
 }
 
 export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=7}){
+  const pondInterval=o.fieldworkSurvey?.()?26:STILL.pondEvery;
   const Q=o.low?0:1,low=!!o.low;
   const lvl=p=>{p.y=terrainRaw(p.x,p.z,seed);p.wy=p.y-0.04;return p};
   let ponds=[];
@@ -950,6 +951,18 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   S.G=G;
   const birds=createStillwoodBirds(group,{seed,low,ground:G,open:(x,z)=>pondDist(x,z)>2.4&&!trunkAt(x,z)&&!homeAt(x,z)});
   S.birds=()=>birds.birds.map(b=>({k:b.kind,mode:b.mode,y:+b.y.toFixed(2)}));
+  S.fieldworkSubject=()=>{
+    let closest=null,best=Infinity;
+    for(const {x,z,wy,r} of ponds){
+      const point=new THREE.Vector3(x,wy,z),distance=cam.position.distanceTo(point);
+      const projected=point.clone().project(cam);
+      if(distance<best&&distance<=r+14&&projected.z>=-1&&projected.z<=1&&Math.abs(projected.x)<=.5&&Math.abs(projected.y)<=.56){
+        closest=point;best=distance;
+      }
+    }
+    return closest;
+  };
+  let callIn=3;
   const blockedAt=(x,z)=>trunkAt(x,z)||rocks.some(r=>(r.cx-x)**2+(r.cz-z)**2<(r.rb+0.9)**2)||homeAt(x,z);
   const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,collide:b=>{
     for(const t of trees){
@@ -1163,7 +1176,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       // The first pond counts the path walked, including turns and backtracking.
       const last=ponds[ponds.length-1];
       if(!last)S.distance+=distance;
-      if(pendingPond===null&&(last?pondSpawnDue(b.x,b.z,last):S.distance>=STILL.pondEvery)){
+      if(pendingPond===null&&(last?pondSpawnDue(b.x,b.z,last,pondInterval):S.distance>=pondInterval)){
         const next=pondSpawnAt({seed,index:last?last.i+1:0,x:b.x,z:b.z,yaw:S.yaw,ponds});
         if(A.party()){
           pendingPond=next.i;
@@ -1231,6 +1244,14 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     UT.value=S.t;
     updatePonds(dt,b,moving);
     birds.step(dt,b.x,b.z,S.yaw);
+    if(!A.watching&&(callIn-=dt)<=0){
+      const heard=birds.birds.some(bird=>Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
+      callIn=heard?5:1;
+      if(heard){
+        o.tone(1750,.15,'sine',.022,0,360);o.tone(2400,.11,'sine',.017,.2,-330);
+        o.fieldworkCue?.('stillwood');
+      }
+    }
     for(const c of cottages){
       if(!c.open&&Math.hypot(b.x-c.dx,b.z-c.dz)<2.4)c.open=true;
       const home=cottageGroups.get(c.i);if(home)home.step(dt,S.t,c.open);

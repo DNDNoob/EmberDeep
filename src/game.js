@@ -25,6 +25,7 @@ import {ROOM_MOBS} from './room-mobs.js';
 import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
   creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
 import {createPhone} from './phone.js';
+import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
 import {roomActions,roomControlLabel} from './room-controls.js';
@@ -2417,24 +2418,143 @@ let mobRecorder=null;
 const MOB_RECORD_TIME=12;
 const researchId=()=>mobResearch[0].id;
 const hasMobArchive=()=>!!F&&!archiveRun&&!!researchId();
+let personalFieldwork=readFieldwork(store.get('doorFieldwork',{}));
+let sharedFieldwork={},fieldVisit=null,lastFieldworkScreen='';
+const fieldworkChoice=$('fieldworkRoom');
+for(const [id,{name}] of Object.entries(DOOR_FIELDWORK))fieldworkChoice.add(new Option(name,id));
+let fieldworkStatus='';
+const activeFieldwork=()=>state==='room'&&fieldVisit&&ROOMS.active&&!ROOMS.watching&&!loading;
+const canUsePhone=()=>!!(hasMobArchive()&&state==='play'||activeFieldwork()&&!roomPaused)&&!loading&&!P.down&&!P.ko&&!activeStation&&!chatOpen;
+const fieldworkEvidence=id=>archiveRun?.mastery===id?archiveRun.evidence:fieldworkEntry(personalFieldwork,sharedFieldwork,id);
+
+function drawFieldwork(){
+  if(!phone.open)return;
+  const id=fieldworkChoice.value,spec=DOOR_FIELDWORK[id],progress=fieldworkEvidence(id),here=activeFieldwork()&&fieldVisit.id===id;
+  const mastery=archiveRun?.mastery===id,recording=here&&fieldVisit.recording;
+  const key=JSON.stringify([id,progress,!!here,!!recording,mastery,MP.on,fieldworkStatus]);
+  if(key===lastFieldworkScreen)return;
+  lastFieldworkScreen=key;
+  setText('fieldworkName',spec.name);
+  setText('fieldworkScope',mastery?spec.challenge:MP.on?'Shared fieldwork':'Your fieldwork');
+  const taskRows=mastery?[
+    ...(id==='stillwood'?[[spec.photo,!!progress.photo],[spec.recording,!!progress.recording]]:[]),
+    ['Objective',false,spec.rules]
+  ]:[
+    ['Discovered',!!progress.returned,'Return to the maze after a live visit.'],
+    ['Documented',documented(progress),(progress.photo?spec.photo+' saved':'Photo needed')+' · '+(progress.recording?spec.recording+' saved':'Recording needed')],
+    ['Understood',understood(progress),progress.returned?spec.objective:'Complete a live visit to learn more.'],
+    ['Mastered',!!progress.mastered,progress.mastered?spec.reward:understood(progress)?spec.challenge+' · Start at its lobby exhibit.':'Unlock after completing your fieldwork.']
+  ];
+  $('fieldworkSteps').replaceChildren(...taskRows.map(([name,done,detail])=>{
+    const row=document.createElement('li'),label=document.createElement('div'),title=document.createElement('strong'),
+      description=document.createElement('small'),status=document.createElement('span');
+    title.textContent=name;description.textContent=detail||'';status.textContent=done?'✓':'—';
+    label.append(title,description);row.append(label,status);row.classList.toggle('done',done);return row;
+  }));
+  $('fieldworkNote').hidden=mastery||!documented(progress);
+  setText('fieldworkNote',spec.note);
+  const capture=here&&(!mastery||id==='stillwood');
+  $('fieldworkPhoto').hidden=!capture;$('fieldworkPhoto').disabled=!!progress.photo;
+  $('fieldworkRecord').hidden=!capture;$('fieldworkRecord').disabled=!!progress.recording;
+  setText('fieldworkRecord',recording&&!progress.recording?'Stop recording':'Start recording');
+  $('fieldworkPlay').hidden=!progress.recording;
+  setText('fieldworkStatus',fieldworkStatus||(!progress.recording&&recording?'Waiting for room audio…':''));
+  const photo=$('fieldworkEvidence');photo.hidden=!progress.photo;
+  if(progress.photo)photo.firstElementChild.src=progress.photo;
+}
+fieldworkChoice.addEventListener('change',()=>{fieldworkStatus='';drawFieldwork()});
+$('fieldworkPhoto').addEventListener('click',takeFieldworkPhoto);
+$('fieldworkRecord').addEventListener('click',()=>{
+  if(!activeFieldwork()||fieldVisit.id!==fieldworkChoice.value||!phone.open)return;
+  fieldVisit.recording=!fieldVisit.recording;fieldworkStatus='';drawFieldwork();
+});
+$('fieldworkPlay').addEventListener('click',()=>{
+  initAudio();
+  if(fieldworkChoice.value==='kiln')for(const [i,hz] of [330,495,660].entries())tone(hz,.25,'triangle',.14,i*.08);
+  else{tone(1750,.15,'sine',.07,0,360);tone(2400,.11,'sine',.05,.2,-330)}
+});
+function takeFieldworkPhoto(){
+  if(!activeFieldwork()||!phone.open||fieldVisit.id!==fieldworkChoice.value)return;
+  const {id}=fieldVisit,spec=DOOR_FIELDWORK[id];
+  if(fieldworkEvidence(id).photo)return;
+  ROOMS.render(true);ROOMS.cam.updateMatrixWorld();
+  const subject=ROOMS.state()?.fieldworkSubject?.();
+  if(!canSeeFieldSubject(ROOMS.cam,subject,id==='kiln'?15:30)){
+    fieldworkStatus='Center the '+spec.photo.toLowerCase()+' in the frame.';drawFieldwork();return;
+  }
+  const w=Math.min(canvas.width,canvas.height*16/9),h=w*9/16;
+  const shot=document.createElement('canvas');shot.width=320;shot.height=180;
+  shot.getContext('2d').drawImage(canvas,(canvas.width-w)/2,(canvas.height-h)/2,w,h,0,0,320,180);
+  const image=shot.toDataURL('image/jpeg',.42);
+  if(!validResearchPhoto(image)){fieldworkStatus='Try taking the photo again.';drawFieldwork();return}
+  reportFieldwork('photo',image);
+}
+function fieldworkCue(id){
+  if(activeFieldwork()&&fieldVisit.id===id&&fieldVisit.recording&&phone.open&&!fieldworkEvidence(id).recording)
+    reportFieldwork('recording',true);
+}
+function saveFieldwork(id,entry){
+  if(entry.returned&&fieldVisit?.id===id&&fieldVisit.archive)remember('doors',id,fieldVisit.archive);
+  personalFieldwork[id]={...personalFieldwork[id],...entry};
+  store.set('doorFieldwork',personalFieldwork);
+  if(id==='kiln'&&entry.mastered)$('phone').classList.add('ember-wallpaper');
+}
+if(personalFieldwork.kiln?.mastered)$('phone').classList.add('ember-wallpaper');
+function acceptFieldwork(id,changes,members){
+  if(archiveRun?.mastery===id){
+    Object.assign(archiveRun.evidence,changes);
+    if(MP.host)mpSend({k:'doorFieldwork',seed:R.seed,id,entry:archiveRun.evidence,mastery:true});
+  }else{
+    const entry=sharedFieldwork[id]={...sharedFieldwork[id],...changes};
+    if(!MP.on||members?.has(MP.id))saveFieldwork(id,changes);
+    if(MP.host){
+      mpSend({k:'doorFieldwork',seed:R.seed,run:researchId(),id,entry});
+      for(const peer of members?.keys()||[])if(peer!==MP.id)
+        mpSend({k:'doorFieldwork',seed:R.seed,run:researchId(),id,entry:changes,credit:true},peer);
+    }
+  }
+  drawFieldwork();
+}
+function reportFieldwork(key,value){
+  if(!fieldVisit)return;
+  if(doorVisit)doorRequest('fieldwork',{i:doorVisit.i,ticket:doorVisit.ticket,key,value});
+  else acceptFieldwork(fieldVisit.id,{[key]:value});
+  fieldworkStatus='';drawFieldwork();
+}
+function finishDoorFieldwork(result,snapshot){
+  if(!fieldVisit)return;
+  const {id}=fieldVisit;
+  if(doorVisit){
+    doorRequest('fieldworkFinish',{i:doorVisit.i,ticket:doorVisit.ticket,result:result.k,q:id==='kiln'?snapshot:null});
+    return;
+  }
+  const cleared=id==='kiln'?result.k==='win'&&snapshot?.cl>=4:result.k==='leave';
+  if(archiveRun?.mastery===id){
+    const won=cleared&&(id==='kiln'?Number.isSafeInteger(snapshot?.mv)&&snapshot.mv<=DOOR_FIELDWORK.kiln.moves:documented(archiveRun.evidence));
+    archiveRun.won=won;
+    if(won)saveFieldwork(id,{mastered:true});
+  }else if(cleared)acceptFieldwork(id,{returned:true,cleared:true});
+}
 const mobStage=(type,at)=>!!mobResearch[type]&&hasMobArchive()&&researchPercent(mobResearch[type],researchMob(type))>=at;
 const phone=createPhone($('phone'),$('phoneOpen'),{
-  canUse:()=>hasMobArchive()&&state==='play'&&!loading&&!P.down&&!P.ko&&!chatOpen&&!activeStation,
+  canUse:canUsePhone,
   onOpen(){
     phoneHadLock=document.pointerLockElement===canvas;
     if(phoneHadLock){usingLock=false;document.exitPointerLock()}
-    W.hold=false;
-    if(mobRecorder)requestMobRecorder('resume');
+    W.hold=false;freeInput();
+    if(activeFieldwork()){fieldworkChoice.value=fieldVisit.id;phone.select('fieldwork');drawFieldwork()}
+    else if(mobRecorder)requestMobRecorder('resume');
   },
   onClose(restore){
-    if(mobRecorder||MP.guest)requestMobRecorder('pause');
-    if(restore&&phoneHadLock&&state==='play'&&!loading)lock();phoneHadLock=false
+    if(state==='play'&&(mobRecorder||MP.guest))requestMobRecorder('pause');
+    if(restore&&phoneHadLock&&['play','room'].includes(state)&&!loading)lock();phoneHadLock=false
   },
   onCapture:takeMobPhoto,
   onRecord:toggleMobRecorder,
   onPlaySound(type){initAudio();sfx(researchMob(type).sound)},
   onTab(name){
     if(name==='news')hub.markNewsSeen();
+    if(name==='fieldwork')drawFieldwork();
     if(name==='settings')refreshPhoneSettings();
     if(name==='calls')phone.calls(phoneCalls.present());
     if(name==='chat')phoneChatLog.scrollTop=phoneChatLog.scrollHeight;
@@ -7830,6 +7950,8 @@ function rangerDraw(show,t){
 
 let nearDoor=null;
 const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
+  fieldworkCue,fieldworkLimit:()=>archiveRun?.mastery==='kiln'?DOOR_FIELDWORK.kiln.moves:0,
+  fieldworkSurvey:()=>archiveRun?.mastery==='stillwood',
   cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
   say:(t,s)=>say(t,s),tone:(...a)=>tone(...a),noise:(...a)=>noise(...a),rumble:(...a)=>rumble(...a),
   hud:h=>{const el=$('roomHud');if(el.innerHTML!==h)el.innerHTML=h},
@@ -7845,6 +7967,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
   roomFinishing:(res,q)=>{
+    finishDoorFieldwork(res,q);
     if(doorVisit?.isLead&&q&&['mirror','theater','hamlet','rangerOverlook'].includes(doorVisit.kind)){
       doorRequest('frame',{i:doorVisit.i,ticket:doorVisit.ticket,turn:doorVisit.turn,q});
     }
@@ -7925,7 +8048,9 @@ function enterDoor(D,onEnd,showProgress){
   nearDoor=null;clearPrompt();RW=null;document.body.classList.remove('rwatch');
   sfx('door');
   const seed=doorSeed(D);
-  remember('doors',D.kind,{seed,depth:R.depth,look:doorLookOf(D),tx:D.tx,ty:D.ty,ph:D.ph,stone:F.stone.slice()});
+  const exhibit={seed,depth:R.depth,look:doorLookOf(D),tx:D.tx,ty:D.ty,ph:D.ph,stone:F.stone.slice()};
+  if(Object.hasOwn(DOOR_FIELDWORK,D.kind))fieldVisit={id:D.kind,recording:false,archive:exhibit};
+  else remember('doors',D.kind,exhibit);
   beginRoom(D.kind,onEnd,seed,showProgress);
   if(DOOR_KINDS[D.kind]?.infinite)achieve('infinite',ACH_DEFS.infinite.title,ACH_DEFS.infinite.desc);
 }
@@ -7958,7 +8083,8 @@ function doorPublish(op,fields,to){
   if(to!==MP.id)mpSend(m,to);
 }
 function doorMeta(i,room){
-  return {i,first:room.first,lead:doorLeader(room),turn:room.turn,done:room.done,members:[...room.members],train:room.train,trainId:room.trainId};
+  return {i,first:room.first,lead:doorLeader(room),turn:room.turn,done:room.done,members:[...room.members],train:room.train,trainId:room.trainId,
+    ...(room.kind==='kiln'?{kiln:room.shared}:{})};
 }
 function requestDoorEntry(i,invited){
   if(!Number.isInteger(i)||!doorLocalReady()||doorEntry)return;
@@ -7989,7 +8115,31 @@ function doorHostRecv(m,id){
     return;
   }
   if(!room||!room.members.has(id)||room.members.get(id)!==m.ticket)return;
-  if(m.op==='mobSighting'){
+  if(m.op==='fieldwork'){
+    if(Object.hasOwn(DOOR_FIELDWORK,D.kind)&&!room.studyDone&&
+        (m.key==='photo'&&validResearchPhoto(m.value)||m.key==='recording'&&m.value===true)){
+      const old=archiveRun?.mastery===D.kind?archiveRun.evidence:sharedFieldwork[D.kind];
+      if(!old?.[m.key])acceptFieldwork(D.kind,{[m.key]:m.value},room.members);
+    }
+  }else if(m.op==='fieldworkFinish'){
+    if(!Object.hasOwn(DOOR_FIELDWORK,D.kind)||room.studyDone)return;
+    const kiln=D.kind==='kiln',mastery=archiveRun?.mastery===D.kind;
+    if(kiln&&doorLeader(room)!==id)return;
+    const board=kiln&&typeof m.q?.g==='string'&&m.q.g.length===KILN.W*KILN.H;
+    const cleared=kiln?board&&m.result==='win'&&m.q.o==='win'&&Number.isInteger(m.q.cl)&&m.q.cl>=KILN.need:m.result==='leave';
+    if(board){
+      room.shared=m.q;
+      doorPublish('shared',{i:m.i,id,turn:room.turn,q:m.q});
+    }
+    if(mastery){
+      room.studyDone=true;
+      const won=cleared&&(kiln?Number.isSafeInteger(m.q.mv)&&m.q.mv>=0&&m.q.mv<=DOOR_FIELDWORK.kiln.moves:documented(archiveRun.evidence));
+      if(won)saveFieldwork(D.kind,{mastered:true});
+      for(const peer of room.members.keys())if(peer!==MP.id)mpSend({k:'doorStudyResult',seed:R.seed,id:D.kind,won},peer);
+      // Finish after the room has processed its own exit callback.
+      queueMicrotask(()=>finishMastery(won));
+    }else if(cleared)acceptFieldwork(D.kind,{returned:true,cleared:true},room.members);
+  }else if(m.op==='mobSighting'){
     const mob=researchMob(m.type);
     if(mob?.room===D.kind)earnMobResearch(mob.type,'discover');
   }else if(m.op==='invite'&&room.first===id){
@@ -8012,10 +8162,21 @@ function doorHostRecv(m,id){
     if(D.kind==='rangerOverlook'&&m.result==='rescue'&&room.shared?.t>=RANGER_RETURN-0.15){
       rangerRewards.add(id);rangerReceipts.delete(id);
     }
-    if(leaveDoorParty(room,id))doorPublish('meta',doorMeta(m.i,room));
+    const board=room.shared;
+    if(leaveDoorParty(room,id)){
+      if(D.kind==='kiln'){
+        room.shared=room.members.size?board:null;
+        if(!room.members.size)room.first=null;
+      }
+      doorPublish('meta',doorMeta(m.i,room));
+    }
     if(D.kind==='rangerOverlook'&&!room.members.size)room.shared=null;
-  }else if(m.op==='pass'&&passDoorTurn(room,id)){
-    doorPublish('meta',doorMeta(m.i,room));
+  }else if(m.op==='pass'){
+    const board=D.kind==='kiln'?(m.q||room.shared):null;
+    if(passDoorTurn(room,id)){
+      if(D.kind==='kiln')room.shared=board;
+      doorPublish('meta',doorMeta(m.i,room));
+    }
   }else if(m.op==='start'&&D.kind==='neonride'&&!room.train&&doorLeader(room)===id){
     room.train=[...room.members.keys()].slice(0,8);room.trainId++;
     doorPublish('meta',doorMeta(m.i,room));
@@ -8056,10 +8217,10 @@ function updateDoorVisit(m){
   v.train=m.train;v.trainId=m.trainId;
   for(const id of v.poses.keys())if(!v.members.has(id))v.poses.delete(id);
   if(oldTurn!==v.turn&&TURN_ROOMS.has(v.kind)&&ROOMS.active){
-    v.shared=null;
+    v.shared=v.kind==='kiln'?m.kiln:null;
     v.restart='turn';
   }
-  if(v.isLead&&!wasLead&&v.shared)ROOMS.shared(v.shared);
+  if(v.isLead&&!wasLead&&v.shared)ROOMS.shared(v.shared,true);
   if(v.kind==='neonride'&&v.train?.includes(MP.id)&&NR.party?.id!==v.trainId){
     const seats=v.train.map(id=>{
       const p=MP.peers.get(id);
@@ -8137,8 +8298,8 @@ function prepareDoorRoom(){
   if(!v?.restart)return;
   const keepPosition=v.restart==='turn';
   v.restart=null;
-  ROOMS.restart(doorSeed(F.sdoors[v.i]),keepPosition);
-  if(v.shared&&!v.isLead)ROOMS.shared(v.shared);
+  ROOMS.restart(archiveRun?.mastery?DOOR_FIELDWORK[v.kind].seed:doorSeed(F.sdoors[v.i]),keepPosition);
+  if(v.shared&&(!v.isLead||v.kind==='kiln'))ROOMS.shared(v.shared,true);
 }
 function tickDoorParties(raw){
   if(doorFloor!==F)enterDoorFloor(F,R.depth);
@@ -8149,7 +8310,13 @@ function tickDoorParties(raw){
     for(const [i,room] of doorParties){
       for(const id of room.members.keys()){
         if(id!==MP.id&&(!MP.peers.has(id)||!mpFresh(MP.peers.get(id)))){
-          leaveDoorParty(room,id);doorPublish('meta',doorMeta(i,room));
+          const board=room.shared;
+          leaveDoorParty(room,id);
+          if(room.kind==='kiln'){
+            room.shared=room.members.size?board:null;
+            if(!room.members.size)room.first=null;
+          }
+          doorPublish('meta',doorMeta(i,room));
         }
       }
     }
@@ -8165,8 +8332,8 @@ function tickDoorParties(raw){
 function doorControl(op){
   if(op==='join'){const i=doorInvites.keys().next().value;requestDoorEntry(i,true);return}
   if(state!=='room'||!doorVisit||loading)return;
-  if(op==='exit'){if(!$('doorPartyExit').hidden)roomLeave();return}
-  doorRequest(op,{i:doorVisit.i,ticket:doorVisit.ticket});
+  if(op==='exit'){if(!$('doorPartyExit').hidden){if(archiveRun?.mastery)finishArchive();else roomLeave()}return}
+  doorRequest(op,{i:doorVisit.i,ticket:doorVisit.ticket,...(op==='pass'&&doorVisit.kind==='kiln'?{q:ROOMS.snap()}:{})});
 }
 function renderDoorControls(){
   if(!MP.on&&$('doorPartyActions').hidden&&$('doorPartyJoin').hidden)return;
@@ -8175,7 +8342,7 @@ function renderDoorControls(){
   $('doorPartyInvite').hidden=!v||v.first!==MP.id;
   $('doorPartyPass').hidden=!v||!v.isLead||!TURN_ROOMS.has(v.kind)||v.members.size<2;
   $('doorPartyStart').hidden=!v||!v.isLead||v.kind!=='neonride'||!!v.train;
-  $('doorPartyExit').hidden=!v||v.isLead&&(ONCE_ROOMS.has(v.kind)&&!v.done||['bathroom','moose'].includes(v.kind));
+  $('doorPartyExit').hidden=!v||!!archiveRun?.mastery||v.isLead&&(ONCE_ROOMS.has(v.kind)&&!v.done||['bathroom','moose'].includes(v.kind));
   const status=$('doorPartyStatus');
   const lead=v?.isLead?'Your turn':v?.lead?(MP.peers.get(v.lead)?.name||'Another player')+' is playing':'';
   const label=v&&TURN_ROOMS.has(v.kind)?lead:v?.kind==='neonride'&&!NR.party?(v.train?'Waiting for the next train':'Boarding the Neon Run'):'';
@@ -8232,6 +8399,8 @@ function roomLeave(){
   ROOMS.abort();roomClose();
 }
 function roomClose(){
+  leaveSharedDoor();
+  phone.close();fieldVisit=null;fieldworkStatus='';
   NR.party=null;NR.peers.clear();NR.events.length=0;
   if(previewStamina){
     const {stam,winded,spikeTraps}=previewStamina;
@@ -8243,7 +8412,6 @@ function roomClose(){
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
   if(mooseRelock){mooseRelock=false;if(!touch.on)lock()}
 }
-  leaveSharedDoor();
 /* ---------- burning eyes: after the mirror, for the rest of that floor, the creatures show through a wall or around a corner ---------- */
 const XR={list:[],t:0,pool:null};
 const xrayOn=()=>(R.xray>0&&R.xray===R.depth||ps('xray'))&&!!F;
@@ -8635,6 +8803,7 @@ function startFromMenu(seed,depth){
 }
 function enterRun(seed,sd,floor,landing,liftTrip){
   phone.close();
+  sharedFieldwork=MP.guest&&MP.run?.seed===seed?readFieldwork(MP.run.fieldwork):MP.host?readFieldwork(personalFieldwork):{};
   const research=MP.guest&&MP.run?.seed===seed?readResearchArchive(MP.run.research):null;
   mobResearch=research?.slice()||newResearchArchive(MP.guest?'':randSeed()+'-'+Date.now().toString(36));
   researchSequence=0;researchFatal=null;researchReturn=null;mobDiscoveryAt.fill(0);P.researchLastHit=0;
@@ -8665,7 +8834,7 @@ function finishFloorArrival(depth,liftTrip){
   if(!archiveRun){say(depth>1?`Depth ${depth}: ${floorTag()}`:'Find 3 shards to break the seal',4);showTips()}
   initAudio();
   if(liftTrip)for(const [message,from] of sharedLift.waiting.splice(0))mpRecv(message,from);
-  if(MP.host)mpSendRun(undefined,liftTrip);
+  if(MP.host&&!archiveRun?.mastery)mpSendRun(undefined,liftTrip);
   if(liftTrip)completeSharedLift(liftTrip);
 }
 const TIPS={2:['Spikes ahead: time them, or jump with Space','A locked gate needs its key. Blue wisps drink your torch.'],
@@ -8676,7 +8845,7 @@ function showTips(){
   const t=TIPS[R.depth];if(!t)return;const d=R.depth;
   t.forEach((msg,i)=>tipTimers.push(setTimeout(()=>{if(state==='play'&&R.depth===d)say(msg,4)},4200+i*4600)));
 }
-function toTitle(){
+function toTitle(keepParty=false){
   phone.close();
   sprintLatched=false;
   bossReset();
@@ -8684,7 +8853,7 @@ function toTitle(){
   if(loading)closeLoading();
   endWallClip();
   roomLeave();clearRanger();glFallEnd();GL.queued=null;
-  if(MP.on)mpLeave(false);
+  if(MP.on&&keepParty!==true)mpLeave(false);
   liftVisits.clear();liftResume=liftJourney=false;
   state='title';potHide();if(CRAWL.el)crawlHud(false);
   ['pause','dead','hud','map','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;clearPrompt();
@@ -9168,7 +9337,8 @@ function mpSendRun(to,liftTrip){
     if(it.got&&!it.loc)got.push(i);
     if(it.researchDrop&&!it.got)drops.push([it.researchDrop,it.x,it.z,it.researchType]);
   });
-  mpSend({k:'run',seed:R.seed,d:R.depth,sd:R.startDepth,t:r2(R.time),got,door:F.doorOpen?1:0,pk:(R.pk[R.depth]||[]).slice(0,64),sh:P.shards,ke:P.keys,blk:F.blk|0,liftTrip,research:mobResearch,drops,trialFloor:F.boss?.research},to);
+  if(archiveRun?.mastery)return;
+  mpSend({k:'run',seed:R.seed,d:R.depth,sd:R.startDepth,t:r2(R.time),got,door:F.doorOpen?1:0,pk:(R.pk[R.depth]||[]).slice(0,64),sh:P.shards,ke:P.keys,blk:F.blk|0,liftTrip,research:mobResearch,drops,trialFloor:F.boss?.research,fieldwork:sharedFieldwork},to);
 }
 function syncResearchDrops(r){
   if(!Array.isArray(r.drops))return;
@@ -9251,6 +9421,25 @@ function mpRecv(m,from){
   }
   switch(m.k){
     case 'phoneCall':phoneCalls.receive(m,from);break;
+    case 'doorFieldwork':{
+      if(!fromHost||m.seed!==R.seed||!Object.hasOwn(DOOR_FIELDWORK,m.id))return;
+      const entry=readFieldwork({[m.id]:m.entry})[m.id];
+      if(!entry)return;
+      if(m.mastery){if(archiveRun?.mastery===m.id)archiveRun.evidence=entry}
+      else if(m.run===researchId()&&!archiveRun){
+        if(m.credit)saveFieldwork(m.id,entry);
+        else{
+          sharedFieldwork[m.id]=entry;
+          if(MP.run?.seed===R.seed)MP.run.fieldwork=sharedFieldwork;
+        }
+      }
+      drawFieldwork();break;}
+    case 'doorStudyStart':
+      if(fromHost&&MP.guest&&state==='title'&&!hub.riding&&!hub.intro?.active)openMastery(m);
+      break;
+    case 'doorStudyResult':
+      if(fromHost&&m.seed===R.seed&&m.id===archiveRun?.mastery&&typeof m.won==='boolean')finishMastery(m.won);
+      break;
     case 'shipPresence':
       if(!MP.ship||!validShipPresence(m.pose))return;
       p.ship=m.pose;p.hub=null;p.run=false;p.look=normalizeAppearance(m.look);
@@ -9275,7 +9464,7 @@ function mpRecv(m,from){
         ride=m.ride;
         if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
       }
-      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,at:performance.now()};p.run=false;p.ship=null;
+      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;
       if(m.look!==p.look)p.look=normalizeAppearance(m.look);
       if(validLiftDepth(m.deepest))p.deepest=m.deepest;
       if(MP.host)terminalSession.expire();
@@ -9338,6 +9527,8 @@ function mpRecv(m,from){
       MP.run=m;
       const sameTrip=!!(m.liftTrip&&(m.liftTrip===sharedLift.trip?.id||m.liftTrip===sharedLift.lastTrip));
       if(sameTrip&&inRun&&here&&m.seed===R.seed){
+        sharedFieldwork=readFieldwork(m.fieldwork);
+        drawFieldwork();
         if(m.research)for(const {type} of ARCHIVE_MOBS){
           const next=m.research[type];
           if(next.id!==researchId()||next.revision>mobResearch[type].revision)updateMobResearch(type,next);
@@ -9696,7 +9887,8 @@ function sendHubPresence(to){
     mpSend({k:'shipPresence',pose:hub.intro.crewPresence(),look:playerLook},to);return;
   }
   const {x,y,z,yaw,station,ride,ready}=hub.presence;
-  mpSend({k:'hub',a:[r3(x),r3(y),r3(z),r3(wrapA(yaw))],station,ride,ready,deepest,look:playerLook},to);
+  mpSend({k:'hub',a:[r3(x),r3(y),r3(z),r3(wrapA(yaw))],station,ride,ready,
+    fieldworkReady:hub.lobbyReady&&!hub.riding&&!hub.intro?.active,deepest,look:playerLook},to);
 }
 function sendRunPresence(to){
   mpSend({k:'p',d:R.depth,a:[r3(P.x),r3(P.z),r3(P.y),r3(P.yaw),r3(P.pitch),Math.round(P.fuel),mpPosFlags(),P.hp,potFlags(),Math.round(P.web||0),P.ko>0?Math.ceil(P.ko):0,(P.slugs||[]).length],look:playerLook,ranger:ranger?.floor===F&&!P.away&&!P.down?rangerPose(ranger).map(r3):null},to);
@@ -10312,7 +10504,7 @@ addEventListener('keydown',e=>{
     e.preventDefault();if(!e.repeat)phone.close(true);return;
   }
   if(phone.open&&e.target?.closest?.('#phone')&&['Enter','NumpadEnter','Space','Tab','ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.code))return;
-  if(e.code==='KeyO'&&state==='play'&&!e.target?.matches?.('input,select,textarea')){
+  if(e.code==='KeyO'&&canUsePhone()&&!e.target?.matches?.('input,select,textarea')){
     if(!e.repeat)phone.show();
     return;
   }
@@ -12401,7 +12593,7 @@ function step(now){
   pollPad();
   if(mobRecorder&&(mobRecorder.until!==null&&mobRecorder.until<=R.time||P.down||P.ko||state==='dead'||state==='title'))showMobRecorder(null);
   phoneCalls.tick();
-  const phoneAvailable=hasMobArchive()&&state==='play'&&!loading&&!P.down&&!P.ko&&!activeStation&&!chatOpen;
+  const phoneAvailable=canUsePhone();
   $('phoneRing').hidden=!phoneAvailable||phone.open||!(phoneCalls.incoming||phoneCalls.active);
   if(!$('phoneRing').hidden)setText('phoneRing',phoneCalls.incoming?'Incoming call':'Call active');
   if(phone.open)phone.calls(phoneCalls.present());
@@ -12414,7 +12606,7 @@ function step(now){
   roomWatch();
   if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(ROOMS.kind==='rangerOverlook')document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
-  const live=()=>state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'));
+  const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room')));
   // a fake hang: nothing moves for you, though the room carries on
   if(GL.frz>0){GL.frz-=raw;if(GL.frz<=0)glUnfreeze();mpTick(raw);return raw}
   if(live()&&!STUDIO){
@@ -12932,7 +13124,11 @@ function refreshHub(){
   hub.syncArchives(Object.fromEntries(Object.entries(archiveCatalog).map(([kind,catalog])=>[kind,
     Object.entries(catalog.entries).map(([id,name])=>({
       kind,id,name,data:archive[kind][id]||(adminOverride?archivePreview(kind,id):undefined),
-      discovered:!!archive[kind][id]
+      discovered:!!archive[kind][id],
+      ...(kind==='doors'&&Object.hasOwn(DOOR_FIELDWORK,id)?{
+        fieldwork:DOOR_FIELDWORK[id],mastery:understood(personalFieldwork[id]||{}),
+        mastered:personalFieldwork[id]?.mastered===true
+      }:{})
     }))])),adminOverride);
 }
 function showHub(on){
@@ -13001,6 +13197,7 @@ function closeStation(){
 function useMenuAsset(entry){
   if(state!=='title'||loading)return;
   if(entry.playClip){entry.playClip();return}
+  if(entry.masteryAction){startMastery(entry.id);return}
   initAudio();
   if(entry.locked){sfx('seal');say('Locked. The hangar door will not budge.',2.6);return}
   if(entry.station){openStation(entry.station);return}
@@ -13708,6 +13905,49 @@ function startArchive(kind,id,data){
     }
   }]]);
 }
+function startMastery(id){
+  if(!Object.hasOwn(DOOR_FIELDWORK,id)||!understood(personalFieldwork[id]||{})||state!=='title'||loading||hub.riding||archiveRun)return;
+  if(MP.guest){say('The host can start a room mastery challenge.',3);return}
+  if(MP.on&&(MP.ship||sharedLift.trip||[...MP.peers.values()].some(p=>p.run&&mpFresh(p)))){
+    say('Bring the party back to the lobby first.',3);return;
+  }
+  const members=MP.host?[MP.id,...[...MP.peers.values()].filter(p=>p.hub?.fieldworkReady&&mpFresh(p)).map(p=>p.id)]:[];
+  const packet={k:'doorStudyStart',id,seed:'FIELDWORK-'+randSeed(),members};
+  if(MP.host)for(const peer of members.slice(1))mpSend(packet,peer);
+  openMastery(packet);
+}
+function openMastery({id,seed,members}){
+  if(archiveRun||loading||!Object.hasOwn(DOOR_FIELDWORK,id)||typeof seed!=='string'||!/^FIELDWORK-[A-Z0-9-]{1,32}$/i.test(seed)||
+      !Array.isArray(members)||members.length>24||MP.on&&(!members.includes(MP.id)||members[0]!== (MP.host?MP.id:MP.hostId)))return;
+  const spec=DOOR_FIELDWORK[id];
+  if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
+  archiveRun={kind:'doors',id,mastery:id,evidence:{},wallet,up:{...up},wantJoin:MP.wantJoin};
+  showLoading(spec.challenge,[['Preparing the room',()=>{
+    try{
+      const floor=genFloor(seed,1);
+      const i=floor.sdoors.push({kind:id,x:floor.start.tx+.5,z:floor.start.ty+.5,tx:floor.start.tx,ty:floor.start.ty})-1;
+      enterRun(seed,1,floor);
+      if(MP.on){
+        MP.wantJoin=true;
+        const room=createDoorParty(id);
+        for(const [index,peer] of members.entries())admitToDoor(room,peer,index+1);
+        doorParties.set(i,room);
+        doorVisit={i,ticket:room.members.get(MP.id),kind:id,poses:new Map()};
+        updateDoorVisit(doorMeta(i,room));
+      }
+      $('archiveBack').hidden=false;setText('archiveBack','Return to archive');
+      fieldVisit={id,recording:false};
+      beginRoom(id,()=>{if(!MP.on)finishMastery(archiveRun?.won===true)},spec.seed);
+    }catch(error){finishArchive();throw error}
+  }]]);
+}
+function finishMastery(won){
+  if(!archiveRun?.mastery)return;
+  const id=archiveRun.mastery;
+  if(won)saveFieldwork(id,{mastered:true});
+  finishArchive(true);
+  say(won?DOOR_FIELDWORK[id].challenge+' complete.':'Challenge ended. Try again from the Door Archive.',4);
+}
 function previewMobEncounter(data){
   if(F.haunted)return {...data,pose:[15.5,9.8,Math.PI/2,0],mob:[guardHome.x,guardHome.z]};
   if(F.archive){const z=F.archive.aisle;return {...data,pose:[9.5,z,0,0],mob:[11,z]}}
@@ -13760,9 +14000,15 @@ function replayMob(id,data){
   }
 }
 const archiveMimic=()=>archiveRun?.kind==='mobs'&&archiveRun.id==='mimic';
-function finishArchive(){
+function finishArchive(settled=false){
   if(!archiveRun)return;
-  const {wallet:bank,up:upgrades}=archiveRun;
+  const {wallet:bank,up:upgrades,mastery,wantJoin}=archiveRun;
+  if(mastery){
+    if(!settled&&MP.host)for(const peer of doorVisit?.members.keys()||[])if(peer!==MP.id)
+      mpSend({k:'doorStudyResult',id:mastery,seed:R.seed,won:false},peer);
+    leaveSharedDoor();
+    if(MP.on){MP.wantJoin=wantJoin;MP.run=null}
+  }
   wallet=bank;
   Object.assign(up,upgrades);
   glReset();
@@ -13775,11 +14021,11 @@ function finishArchive(){
   $('hurt').style.opacity=0;
   $('archiveBack').hidden=true;
   archiveRun=null;
-  toTitle();
+  toTitle(!!mastery);
 }
 $('closeStation').addEventListener('click',()=>closeStation());
 $('shipSettings').addEventListener('click',()=>openIntroSettings());
-$('archiveBack').addEventListener('click',finishArchive);
+$('archiveBack').addEventListener('click',()=>finishArchive());
 
 // Initialize game state without recording a visit to the default floor.
 R.seed=randSeed();F=genFloor(R.seed,1);
