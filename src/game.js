@@ -9,6 +9,7 @@ import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {makeSurfaces} from './textures.js';
 import {openRoom,newRoomCode,cleanCode} from './net.js';
+import {validShipPresence,validShipWorld} from './ship-network.js';
 import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
@@ -8223,7 +8224,7 @@ function collect(it){
    such as a pickup, a gate, a descent. See src/net.js for the connection itself. */
 const MP_COLS=[[0.31,0.76,0.97],[0.51,0.82,0.45],[0.78,0.45,0.9],[1.0,0.72,0.3],[0.97,0.42,0.62],[0.35,0.85,0.75],[1.0,0.92,0.42],[0.62,0.6,1.0]];
 const localPlayerColor=()=>MP.on?MP_COLS[hashStr(MP.id||'')%MP_COLS.length]:defaultPlayerColor;
-const MP={on:false,host:false,guest:false,local:false,room:null,code:'',id:'',hostId:null,peers:new Map(),run:null,wantJoin:false,wiping:false,pt:0,mt:0,follow:null};
+const MP={on:false,host:false,guest:false,ship:false,local:false,room:null,code:'',id:'',hostId:null,peers:new Map(),run:null,wantJoin:false,wiping:false,pt:0,mt:0,follow:null};
 const myName=()=>String(store.get('name','')||'').trim().slice(0,16)||'Delver';
 const toHex=c=>'#'+c.map(v=>Math.round(clamp(v,0,1)*255).toString(16).padStart(2,'0')).join('');
 const r2=v=>Math.round(v*100)/100, r3=v=>Math.round(v*1000)/1000;
@@ -8234,6 +8235,7 @@ function mpLink(){
   url.search='';
   url.hash='';
   url.searchParams.set('room',MP.code);
+  if(MP.ship)url.searchParams.set('ship','1');
   if(MP.local)url.searchParams.set('net','local');
   return url.href;
 }
@@ -8256,7 +8258,8 @@ function mpOpen(code){
 }
 function mpLeave(endIfDown){
   if(MP.room)try{MP.room.leave()}catch(e){}
-  Object.assign(MP,{room:null,on:false,host:false,guest:false,hostId:null,run:null,wantJoin:false,code:'',follow:null});
+  Object.assign(MP,{room:null,on:false,host:false,guest:false,ship:false,hostId:null,run:null,wantJoin:false,code:'',follow:null});
+  hub.intro?.releaseCrewSync();
   clearMooseLures();P.moosePending=null;
   for(const id of MP.peers.keys())VOX.detach(id);
   MP.peers.clear();
@@ -8264,7 +8267,7 @@ function mpLeave(endIfDown){
   resetSharedLift();
   if(hub.riding)hub.reset();
   if(chatOpen)chatClose(false);chatLog.textContent='';
-  try{const u=new URL(location.href);if(u.searchParams.has('room')){u.searchParams.delete('room');u.searchParams.delete('net');history.replaceState(null,'',u)}}catch(e){}
+  try{const u=new URL(location.href);if(u.searchParams.has('room')){u.searchParams.delete('room');u.searchParams.delete('ship');u.searchParams.delete('net');history.replaceState(null,'',u)}}catch(e){}
   if(P.down){P.down=false;if(endIfDown&&state!=='title'&&state!=='dead')die()}
   mpTitle();
 }
@@ -8285,12 +8288,27 @@ function mpHost(depth,seed=$('seedIn').value.trim(),landing){
 }
 // the room code in the address bar, so reloading the page reconnects to the same game
 function mpKeepRoomInUrl(){
-  try{const u=new URL(location.href);u.searchParams.set('room',MP.code);if(MP.local)u.searchParams.set('net','local');history.replaceState(null,'',u)}catch(e){}
+  try{const u=new URL(location.href);u.searchParams.set('room',MP.code);if(MP.ship)u.searchParams.set('ship','1');if(MP.local)u.searchParams.set('net','local');history.replaceState(null,'',u)}catch(e){}
+}
+function shipCrew(){
+  if(!MP.on||!MP.ship)return {id:'local',guest:false,members:[{id:'local'}]};
+  return {id:MP.id,guest:MP.guest,members:[{id:MP.id,ship:hub.intro?.active?hub.intro.crewPresence():null},
+    ...[...MP.peers.values()].filter(p=>p.seen===undefined||mpFresh(p))]};
+}
+function shipTabletStatus(){return MP.on&&MP.ship?{code:MP.code,count:shipCrew().members.length,link:mpLink()}:{};}
+function hostShipFromTablet(notify){
+  if(MP.on&&!MP.ship){notify('Leave your current room before hosting the ship.');return}
+  if(!MP.on){
+    MP.ship=true;MP.host=true;MP.guest=false;mpOpen(newRoomCode());mpKeepRoomInUrl();mpTitle();
+  }
+  const fallback=()=>notify('Room '+MP.code+'. Share the invite shown on the tablet.');
+  try{navigator.clipboard.writeText(mpLink()).then(()=>notify('Crew invite copied.'),fallback)}catch{fallback()}
 }
 // opened from an invite link (or reloaded in a game): connect straight away, start when the player clicks Join. If nobody at all is
 // there after a while (the game ended, or it was a solo host's own room), let go of the code instead of waiting forever.
 function mpPrepareJoin(code){
   MP.guest=true;MP.host=false;
+  MP.ship=introParams.get('ship')==='1';
   mpOpen(code);
   mpTitle();
   setTimeout(()=>{if(MP.on&&MP.guest&&MP.code===code&&!MP.hostId&&!MP.peers.size){mpLeave(false);say('That game has ended.',3)}},25000);
@@ -8356,7 +8374,13 @@ function mpGone(id){
     terminalSession.reset();
     if(hub.riding){mpLeave(false);return}
     resetSharedLift();
-    if(state==='title'||!MP.wantJoin){if(loading)closeLoading();mpTitle()}
+    if(state==='title'&&MP.ship&&hub.intro?.active){
+      const next=[MP.id,...[...MP.peers.values()].filter(peer=>mpFresh(peer)).map(peer=>peer.id)].sort()[0];
+      MP.host=next===MP.id;MP.guest=!MP.host;MP.hostId=MP.host?null:next;
+      if(MP.host){hub.intro.releaseCrewSync();mpSend({k:'hi',n:myName(),h:true})}
+      mpTitle();
+    }
+    else if(state==='title'||!MP.wantJoin){if(loading)closeLoading();mpTitle()}
     else mpElectHost();
   }else mpTitle();
 }
@@ -8380,6 +8404,19 @@ function mpRecv(m,from){
     sharedLift.waiting.push([m,from]);return;
   }
   switch(m.k){
+    case 'shipPresence':
+      if(!MP.ship||!validShipPresence(m.pose))return;
+      p.ship=m.pose;p.hub=null;p.run=false;p.look=normalizeAppearance(m.look);
+      break;
+    case 'shipWorld':
+      if(MP.ship&&fromHost&&validShipWorld(m.world))hub.intro?.syncCrewWorld(m.world);
+      break;
+    case 'shipAction':{
+      if(!MP.ship||!MP.host||!p.ship||!validShipPresence(m.pose)||m.pose.stage!==p.ship.stage||
+        Math.hypot(p.ship.x-m.pose.x,p.ship.y-m.pose.y,p.ship.z-m.pose.z)>3)return;
+      p.ship=m.pose;
+      hub.intro?.applyCrewAction(m.action,{id:p.id,ship:p.ship,selection:m.selection});
+      break;}
     case 'hub':{
       const a=m.a;
       if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
@@ -8391,7 +8428,7 @@ function mpRecv(m,from){
         ride=m.ride;
         if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
       }
-      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,at:performance.now()};p.run=false;
+      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,at:performance.now()};p.run=false;p.ship=null;
       if(m.look!==p.look)p.look=normalizeAppearance(m.look);
       if(validLiftDepth(m.deepest))p.deepest=m.deepest;
       if(MP.host)terminalSession.expire();
@@ -8442,6 +8479,7 @@ function mpRecv(m,from){
       if(m.h&&MP.guest&&(!MP.hostId||MP.hostId===from||!MP.peers.has(MP.hostId))){MP.hostId=from;p.host=true}
       if(!p.greeted){p.greeted=true;if(inRun)say(p.name+' joined',2.5);mpSys(p.name+' joined');if(MP.host&&state!=='title'&&state!=='dead')mpSendRun(from)}
       if(MP.host){
+        if(MP.ship&&hub.intro)mpSend({k:'shipWorld',world:hub.intro.crewWorld()},from);
         terminalSession.sync();
         if(!sharedLift.trip)publishLiftSelection(from);
         else if(hub.riding)mpSend({k:'liftStart',...sharedLift.trip.packet},from);
@@ -8671,14 +8709,22 @@ function sanctuaryPeers(floor){
   return peers;
 }
 function sendHubPresence(to){
+  if(MP.ship&&hub.intro?.active){
+    mpSend({k:'shipPresence',pose:hub.intro.crewPresence(),look:playerLook},to);return;
+  }
   const {x,y,z,yaw,station,ride,ready}=hub.presence;
   mpSend({k:'hub',a:[r3(x),r3(y),r3(z),r3(wrapA(yaw))],station,ride,ready,deepest,look:playerLook},to);
 }
 function sendRunPresence(to){
   mpSend({k:'p',d:R.depth,a:[r3(P.x),r3(P.z),r3(P.y),r3(P.yaw),r3(P.pitch),Math.round(P.fuel),mpPosFlags(),P.hp,potFlags(),Math.round(P.web||0),P.ko>0?Math.ceil(P.ko):0,(P.slugs||[]).length],look:playerLook},to);
 }
+let shipWorldTimer=0;
 function mpTick(raw){
   if(!MP.on)return;
+  if(MP.ship&&MP.host&&hub.intro){
+    shipWorldTimer-=raw;
+    if(shipWorldTimer<=0){shipWorldTimer=.1;mpSend({k:'shipWorld',world:hub.intro.crewWorld()})}
+  }
   if(MP.host){terminalSession.expire();tickSharedLift()}
   const dt=Math.min(raw,0.25);
   mimicTick(dt);
@@ -8944,7 +8990,8 @@ function mpTitle(){
   $('hubInviteLink').value=MP.host?mpLink():'';
   $('hostBtn').textContent=MP.host?'STOP HOSTING':'HOST FOR FRIENDS';
   $('hostBtn').setAttribute('aria-pressed',String(MP.host));
-  $('mpJoinLine').textContent=g?(MP.run?`${hostName()} is at depth ${MP.run.d}. ${n} player${n>1?'s':''} in room ${MP.code}.`:`Room ${MP.code} · ${n} in the lobby. Follow the host to the lift.`):
+  $('mpJoinLine').textContent=MP.ship&&MP.on&&hub.intro?.active?`Room ${MP.code} · ${n} aboard the ship`:
+    g?(MP.run?`${hostName()} is at depth ${MP.run.d}. ${n} player${n>1?'s':''} in room ${MP.code}.`:`Room ${MP.code} · ${n} in the lobby. Follow the host to the lift.`):
     MP.host?`Room ${MP.code} · ${n} in the lobby`:'';
 }
 function mpPausePanel(){
@@ -11347,13 +11394,16 @@ const archive=Object.fromEntries(Object.keys(archiveCatalog).map(kind=>{
   return [kind,saved&&typeof saved==='object'&&!Array.isArray(saved)?saved:{}];
 }));
 const introParams=new URLSearchParams(location.search);
-const startShipIntro=introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
+const startShipIntro=introParams.get('ship')==='1'&&introParams.has('room')||introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
   !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
 const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,
   cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
+    crew:shipCrew,tabletStatus:shipTabletStatus,hostFromTablet:hostShipFromTablet,
+    sendCrewAction:(action,pose,selection)=>{if(MP.hostId)mpSend({k:'shipAction',action,pose,selection},MP.hostId)},
+    createCrewAvatar:peer=>buildLocalAvatar({id:peer.id,peer}),
     releaseInput(){freeInput();usingLock=false;if(document.pointerLockElement===canvas)document.exitPointerLock()},
     cameraControl:()=>({keyboard:'J',controller:'R3',touch:''})[roomInputDevice()],
     characterCamera:()=>cameraView,cycleCharacterCamera:()=>setCameraView(nextCameraView(cameraView)),

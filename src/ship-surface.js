@@ -59,6 +59,12 @@ export function createShipSurface(scene,flight){
     }
     return result;
   }
+  function sync(state){
+    motion=state.motion;progress=state.progress;
+    if(motion)tick(0);
+    else if(state.landed)positionShip(clearance,1);
+    else{root.visible=false;flight.orientation=null;flight.surfaceLocal=false}
+  }
   function groundAt(x,z){
     if(Math.abs(x)<hangarRamp.width/2+.13&&z>=-hangarRamp.top-.12&&z<=-hangarRamp.bottom+.25)
       return hangarRamp.height(-z)-clearance;
@@ -87,7 +93,7 @@ export function createShipSurface(scene,flight){
       else{body.x=x;body.z=z}
     }
   }
-  return {land,launch,tick,groundAt,collide,
+  return {land,launch,tick,groundAt,collide,sync,snapshot:()=>({motion,progress,landed:!motion&&root.visible}),
     update(time,outside,airlock){ship.update(time,outside,airlock>0)},
     get motion(){return motion},
     get coordinates(){

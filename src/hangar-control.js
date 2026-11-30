@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
 import {hangarAtmosphere,hangarFuel} from './hangar-systems.js';
+import {lobbyReleaseSeconds} from './bay-lobby-gate.js';
 
 const X=5.45,Z=17.55,Y=5.35,WIDTH=7.3,DEPTH=4.28;
 const front=Z+DEPTH/2,back=Z-DEPTH/2,doorX=X+WIDTH/2;
@@ -9,7 +10,7 @@ export const bayControlStairs={x:bottom,z:stairsZ};
 const clamp=THREE.MathUtils.clamp;
 const cube=new THREE.BoxGeometry();
 
-export function buildHangarControl(parent){
+export function buildHangarControl(parent,lobby){
   const group=new THREE.Group();group.name='Hangar control tower';parent.add(group);
   const mat=color=>new THREE.MeshStandardMaterial({color,roughness:0.72,metalness:0.24});
   const steel=mat(0x556674),dark=mat(0x26343d),silver=mat(0x81888b),amber=mat(0xcaa147),cloth=mat(0x3a5760);
@@ -131,6 +132,42 @@ export function buildHangarControl(parent){
   const badgeLabel=sign('BAY ACCESS',badgePosition.x,0.85,badgePosition.z,0.29,0.18);
   badgeLabel.rotation.set(-Math.PI/2,0,0.45);
   const badgeTarget=hit('badge',badgePosition.x,0.85,badgePosition.z,0.48,0.19,0.41);
+  const holdLever=box(amber,lobby.x+lobby.w/2+.23,1.37,lobby.z+.39,.22,.47,.24);
+  box(dark,holdLever.position.x,1.65,holdLever.position.z,.37,.69,.15);
+  box(cyan,holdLever.position.x,1.76,lobby.z+.49,.16,.049,.045);
+  sign(['MANUAL HOLD','LOBBY DOOR'],lobby.x+lobby.w/2+.82,1.76,lobby.z+.50,.83,.35);
+  hit('holdDoor',holdLever.position.x,1.37,lobby.z+.57,.58,.64,.19);
+
+  const parked={x:lobby.x+4.1,z:lobby.z+3.78};
+  const robot=new THREE.Group();robot.name='Milo maintenance robot';group.add(robot);
+  robot.position.set(parked.x,0,parked.z);
+  const robotOrange=mat(0xc7603b),robotShell=mat(0x444654),robotEye=new THREE.MeshBasicMaterial({color:0x90f5df});
+  function pod(geo,paint,x,y,z){const mesh=new THREE.Mesh(geo,paint);mesh.position.set(x,y,z);robot.add(mesh);return mesh}
+  pod(new THREE.CylinderGeometry(.23,.42,.37,6),robotShell,0,.41,0);
+  pod(new THREE.SphereGeometry(.38,18,12),robotOrange,0,.66,0).scale.set(1,.86,1.07);
+  pod(new THREE.SphereGeometry(.29,18,12),robotShell,0,.89,.13).scale.set(1,.58,.98);
+  for(const side of [-1,1]){
+    pod(new THREE.CapsuleGeometry(.15,.41,4,9),dark,side*.38,.20,0).rotation.x=Math.PI/2;
+    pod(new THREE.CylinderGeometry(.13,.13,.08,12),silver,side*.52,.19,.14).rotation.z=Math.PI/2;
+  }
+  pod(new THREE.SphereGeometry(.079,12,8),robotEye,-.08,.92,.39);
+  pod(new THREE.SphereGeometry(.042,10,6),robotEye,.103,.89,.377);
+  const mast=pod(new THREE.CylinderGeometry(.015,.027,.25,9),silver,.14,1.07,-.13);mast.rotation.z=-.26;
+  pod(new THREE.SphereGeometry(.037,9,7),cyan,.17,1.19,-.13);
+  const brace=box(steel,.34,.60,.13,.1,.59,.12,robot);brace.rotation.z=.74;
+  const robotTarget=hit('recruitRobot',parked.x,.63,parked.z,.98,1.22,.83);
+  const actionPoint=new THREE.Vector3();
+  let robotProgress=0;
+  function updateGate(gate,recruited,solo,dt){
+    robot.visible=solo;robotTarget.visible=solo&&!recruited;
+    robotProgress=solo&&recruited?Math.min(1,robotProgress+dt*.65):0;
+    const progress=THREE.MathUtils.smoothstep(robotProgress,0,1);
+    robot.position.set(THREE.MathUtils.lerp(parked.x,lobby.x+.81,progress),0,THREE.MathUtils.lerp(parked.z,lobby.z+.61,progress));
+    robot.rotation.y=gate.holder==='robot'?.62:0;
+    brace.rotation.z=gate.holder==='robot'?-1.12:.74;
+    holdLever.rotation.x=gate.holder?-.53:0;
+    return robotProgress===1;
+  }
   let unlocked=false,towerLevel=false,climbing=false,label='',pressureLabel='',suitLabel='';
   function groundAt(x,z){
     if(towerLevel)return Y;
@@ -159,12 +196,19 @@ export function buildHangarControl(parent){
       if(['override','pressurize','towerSuit'].includes(hit?.object.userData.action)&&!towerLevel)return null;
       return hit&&hit.point.distanceTo(eye)<2.5?hit.object.userData.action:null;
     },
+    inReach(action,{x,y,z}){
+      const target=targets.find(mesh=>mesh.visible&&mesh.userData.action===action);
+      if(!target)return false;
+      target.getWorldPosition(actionPoint);
+      return Math.hypot(x-actionPoint.x,y+1.64-actionPoint.y,z-actionPoint.z)<2.8;
+    },
+    updateGate,
     collect(){badge.visible=badgeLabel.visible=badgeTarget.visible=false},
-    unlock(){unlocked=true;leaf.visible=false;reader.material.color.setHex(0x80e3ae);entrySign.setLabel(['BAY CONTROL','ACCESS GRANTED']);targets.find(mesh=>mesh.userData.action==='towerDoor').visible=false},
+    unlock(){if(unlocked)return;unlocked=true;leaf.visible=false;reader.material.color.setHex(0x80e3ae);entrySign.setLabel(['BAY CONTROL','ACCESS GRANTED']);targets.find(mesh=>mesh.userData.action==='towerDoor').visible=false},
     groundAt,collide,ceilingAt:x=>towerLevel&&x<doorX+.1?Y+2.86:Infinity,
     resetWalker(){towerLevel=climbing=false},
-    update(seconds,pressure=0,suited=false){
-      const text=seconds>0?'UNLOCKED  /  '+Math.ceil(seconds)+'s':pressure===1?'30-SECOND OVERRIDE':'PRESSURE INTERLOCK';
+    update(gate,pressure=0,suited=false){
+      const text=gate.sealed?'TRANSFER COMPLETE':gate.holder?'DOOR HELD OPEN':gate.seconds>0?'RELEASED  /  '+Math.ceil(gate.seconds)+'s':pressure===1?lobbyReleaseSeconds+'-SECOND RELEASE':'PRESSURE INTERLOCK';
       if(text!==label){label=text;screen.setLabel(['LOBBY ACCESS',text])}
       const atm=hangarAtmosphere(pressure);
       const status=pressure===0?'VACUUM / PRESSURIZE':atm.status+' / '+Math.round(pressure*100)+'%';
