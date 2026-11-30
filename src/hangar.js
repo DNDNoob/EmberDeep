@@ -10,6 +10,29 @@ export const WINDOWS=[{x0:-6.4,x1:-0.7,y0:1.15,y1:4.25},{x0:0.7,x1:6.4,y0:1.15,y
 export const DOOR={x:-15.35,w:2.6,h:3.3};
 export const HANGAR_BACK=59;
 const HALF=21,ZMIN=15.12,ZMAX=HANGAR_BACK,TOP=14;
+const WEST=-3*HALF,EAST=HALF,WIDTH=EAST-WEST,CENTER=(WEST+EAST)/2;
+const emptyBerth={x:-38.2,z:36};
+export const hangarHall={wall:-59,entrance:23,width:3.2,ceiling:3.65,door:56.4};
+export function constrainHangarWalk(body,previousX,radius){
+  const {wall,entrance,width,door}=hangarHall;
+  body.x=THREE.MathUtils.clamp(body.x,WEST+.8,EAST-.8);
+  body.z=Math.min(body.z,ZMAX-1);
+  if(Math.abs(body.z-entrance)>width/2-radius){
+    body.x=previousX<wall?Math.min(body.x,wall-radius-.12):Math.max(body.x,wall+radius+.12);
+  }
+  if(body.x<wall)body.z=Math.min(body.z,door-radius-.15);
+}
+
+export function hangarHallClearance(origin,direction,distance){
+  const {wall,entrance,width,ceiling,door}=hangarHall;
+  for(let d=.15;d<distance;d+=.15){
+    const x=origin.x+d*direction.x,y=origin.y+d*direction.y,z=origin.z+d*direction.z;
+    if(x<WEST+.12||x>EAST-.12||z>=ZMAX-.1||
+      Math.abs(x-wall)<.25&&(Math.abs(z-entrance)>width/2||y>=ceiling)||
+      x<wall&&(z>=door-.1||y>=ceiling))return Math.max(0,d-.15);
+  }
+  return distance;
+}
 export const SHIP_DOCK={x:3.8,y:3.7,z:36};
 const SHIP={...SHIP_DOCK,y:5.52,yaw:Math.PI/2};
 export const SHIP_AIRLOCK={z:8.3,x:0};
@@ -76,7 +99,7 @@ function plateTexture(){
   },{repeat:true,aniso:8});
 }
 function floorTexture(){
-  const w=1536,h=Math.round(w*(ZMAX-ZMIN)/(2*HALF)),px=w/(2*HALF),sx=x=>(x+HALF)*px,sz=z=>(z-ZMIN)*px;
+  const w=2304,h=Math.round(w*(ZMAX-ZMIN)/WIDTH),px=w/WIDTH,sx=x=>(x-WEST)*px,sz=z=>(z-ZMIN)*px;
   return canvasTex(w,h,(g)=>{
     const r=rngOf(21);
     g.fillStyle='#4f545b';g.fillRect(0,0,w,h);
@@ -86,7 +109,7 @@ function floorTexture(){
       gr.addColorStop(0,'rgba(14,16,20,.35)');gr.addColorStop(1,'rgba(14,16,20,0)');g.fillStyle=gr;g.fillRect(x-rad,y-rad,rad*2,rad*2);
     }
     g.strokeStyle='rgba(15,17,22,.6)';g.lineWidth=2; // slab joints
-    for(let x=-HALF;x<=HALF;x+=4){g.beginPath();g.moveTo(sx(x),0);g.lineTo(sx(x),h);g.stroke()}
+    for(let x=WEST;x<=EAST;x+=4){g.beginPath();g.moveTo(sx(x),0);g.lineTo(sx(x),h);g.stroke()}
     for(let z=ZMIN;z<=ZMAX;z+=4){g.beginPath();g.moveTo(0,sz(z));g.lineTo(w,sz(z));g.stroke()}
     // Wear follows the service routes instead of being spread uniformly across the bay.
     for(const x of [-11.4,-10.6,12.6,13.4]){
@@ -96,7 +119,7 @@ function floorTexture(){
       }
     }
     for(let i=0;i<54;i++){
-      const x=sx(-HALF+1+r()*(2*HALF-2)),y=sz(ZMIN+1+r()*(ZMAX-ZMIN-2));
+      const x=sx(WEST+1+r()*(WIDTH-2)),y=sz(ZMIN+1+r()*(ZMAX-ZMIN-2));
       g.strokeStyle='rgba(183,181,172,.10)';g.lineWidth=1;
       g.beginPath();g.moveTo(x,y);g.lineTo(x+4+r()*35,y+1+r()*4);g.stroke();
     }
@@ -107,13 +130,27 @@ function floorTexture(){
     };
     hazard(0,0,w,px*0.55);hazard(0,h-px*0.55,w,h);
     hazard(0,0,px*0.55,h);hazard(w-px*0.55,0,w,h);
-    const cx=sx(SHIP.x),cy=sz(SHIP.z); // landing pad
-    g.strokeStyle='#e0b53a';g.lineWidth=px*0.34;g.beginPath();g.ellipse(cx,cy,px*10.15,px*14.3,0,0,Math.PI*2);g.stroke();
-    g.strokeStyle='#e9ecef';g.lineWidth=px*0.13;g.beginPath();g.ellipse(cx,cy,px*9.4,px*13.3,0,0,Math.PI*2);g.stroke();
-    g.setLineDash([px*0.9,px*0.6]);g.beginPath();g.arc(cx,cy,px*6.6,0,7);g.stroke();g.setLineDash([]);
-    g.lineWidth=px*0.12;g.beginPath();g.moveTo(cx-px*9,cy);g.lineTo(cx+px*9,cy);g.moveTo(cx,cy-px*9);g.lineTo(cx,cy+px*9);g.stroke();
-    g.fillStyle='rgba(235,238,240,.82)';g.font=`bold ${px*2.6}px sans-serif`;g.textAlign='center';g.textBaseline='middle';
-    g.font=`bold ${px*1.7}px sans-serif`;g.save();g.translate(cx,sz(17.1));g.rotate(Math.PI);g.fillText('BAY 3',0,0);g.restore();
+    for(const [berth,label] of [[SHIP,'03 / A'],[emptyBerth,'03 / B']]){
+      const cx=sx(berth.x),cy=sz(berth.z);
+      g.strokeStyle='#e0b53a';g.lineWidth=px*.34;g.beginPath();g.ellipse(cx,cy,px*10.15,px*14.3,0,0,Math.PI*2);g.stroke();
+      g.strokeStyle='#e9ecef';g.lineWidth=px*.13;g.beginPath();g.ellipse(cx,cy,px*9.4,px*13.3,0,0,Math.PI*2);g.stroke();
+      g.setLineDash([px*.9,px*.6]);g.beginPath();g.arc(cx,cy,px*6.6,0,7);g.stroke();g.setLineDash([]);
+      g.lineWidth=px*.12;g.beginPath();g.moveTo(cx-px*9,cy);g.lineTo(cx+px*9,cy);g.moveTo(cx,cy-px*9);g.lineTo(cx,cy+px*9);g.stroke();
+      g.fillStyle='rgba(235,238,240,.82)';g.textAlign='center';g.textBaseline='middle';
+      g.font=`bold ${px*1.7}px sans-serif`;g.save();g.translate(cx,sz(18));g.rotate(Math.PI);g.fillText(label,0,0);g.restore();
+    }
+    // Twin exhaust fans break up Berth B's stencils, while its taxi arrows curve toward the shared gate.
+    for(const side of [-1,1]){
+      g.save();g.translate(sx(emptyBerth.x+side*3.25),sz(42));g.rotate(side*.12);g.scale(1,2.7);
+      const soot=g.createRadialGradient(0,0,0,0,0,px*3.6);
+      soot.addColorStop(0,'rgba(18,14,16,.89)');soot.addColorStop(.4,'rgba(37,26,23,.64)');soot.addColorStop(1,'rgba(31,24,24,0)');
+      g.fillStyle=soot;g.fillRect(-px*3.6,-px*3.6,px*7.2,px*7.2);g.restore();
+    }
+    for(let t=.08;t<1;t+=.15){
+      const x=THREE.MathUtils.lerp(emptyBerth.x,SHIP.x,THREE.MathUtils.smoothstep(t,0,1)),z=49+t*8;
+      g.save();g.translate(sx(x),sz(z));g.rotate(-1.34);
+      g.strokeStyle='#c99849';g.lineWidth=px*.13;g.beginPath();g.moveTo(-px*.64,px*.39);g.lineTo(0,-px*.16);g.lineTo(px*.64,px*.39);g.stroke();g.restore();
+    }
     g.strokeStyle='#4aa37f';g.lineWidth=px*0.2; // walkway lane
     g.strokeRect(sx(-19.4),sz(16.6),sx(-7)-sx(-19.4),sz(40.4)-sz(16.6));
     g.fillStyle='#4aa37f';g.font=`bold ${px*0.9}px sans-serif`;g.fillText('FOOT TRAFFIC',sx(-13.2),sz(18));
@@ -122,7 +159,7 @@ function floorTexture(){
     g.fillStyle='#a5adab';g.font=`bold ${px*.62}px monospace`;
     g.fillText('SERVICE STAGING',sx(15.64),sz(27.24));
     for(const side of [-1,1]){
-      const x=cx+side*px*2.48;
+      const x=sx(SHIP.x)+side*px*2.48;
       g.fillStyle='#a8b1b2';
       for(let z=47;z<=56;z+=2.3)g.fillRect(x-px*.12,sz(z),px*.24,px*.65);
     }
@@ -163,13 +200,13 @@ function hullTexture(){
     }
   },{repeat:false,aniso:8});
 }
-function doorTexture(ty=0.42){
+function doorTexture(ty=0.42,title='HANGAR'){
   return canvasTex(512,650,(g,w,h)=>{
     g.fillStyle='#6a737e';g.fillRect(0,0,w,h);
     for(let y=0;y<h;y+=64){g.fillStyle='rgba(0,0,0,.35)';g.fillRect(0,y,w,4);g.fillStyle='rgba(255,255,255,.1)';g.fillRect(0,y+4,w,2)}
     g.fillStyle='#d8aa2a';g.fillRect(0,0,w,56);g.fillRect(0,h-56,w,56);
     g.fillStyle='#1b1c20';for(let x=-60;x<w;x+=56){for(const y of [0,h-56]){g.beginPath();g.moveTo(x,y+56);g.lineTo(x+28,y+56);g.lineTo(x+84,y);g.lineTo(x+56,y);g.fill()}}
-    g.fillStyle='rgba(230,232,236,.9)';g.font='bold 120px sans-serif';g.textAlign='center';g.fillText('HANGAR',w/2,h*ty);
+    g.fillStyle='rgba(230,232,236,.9)';g.font='bold 120px sans-serif';g.textAlign='center';g.fillText(title,w/2,h*ty,w*.82);
     g.font='bold 52px sans-serif';g.fillText('AUTHORIZED ONLY',w/2,h*ty+70);
     g.fillStyle='#cc2d2d';g.fillRect(w*.3,h*(ty-0.15),w*.4,10);
     g.fillStyle='rgba(20,22,28,.7)';g.fillRect(w/2-3,60,6,h-120);
@@ -494,6 +531,80 @@ export function createFlightShip(parent){
 }
 
 // ---------- the hangar ----------
+function buildHangarHall(root,bag,mats,glowMap){
+  const {wall,entrance,width,ceiling,door}=hangarHall;
+  const B=bag.box,center=(WEST+wall)/2,start=ZMIN+.22,middle=(door+start)/2,depth=door-start;
+  const entryStart=entrance-width/2,entryEnd=entrance+width/2;
+  B('service',center,.014,middle,wall-WEST,.028,depth,2);
+  B('ceil',center,ceiling+.14,middle,wall-WEST+.2,.28,depth,2);
+  B('truss',wall,ceiling-.24,middle,.24,.48,depth,2);
+  B('wall',wall,ceiling/2,(start+entryStart)/2,.24,ceiling,entryStart-start,2);
+  B('truss',wall,.55,(entryEnd+door)/2,.22,1.1,door-entryEnd,2);
+  for(const x of [WEST+.4,wall-.4])B('yellow',x,.034,middle,.063,.012,depth,2);
+  for(const z of [entryStart,entryEnd])B('truss',wall,ceiling/2,z,.36,ceiling,.24,2);
+  const lastWindow=door-1;
+  for(let from=entryEnd;from<lastWindow;from+=5){
+    const to=Math.min(from+5,lastWindow),z=(from+to)/2;
+    B('hallwayGlass',wall,2.25,z,.034,2.29,to-from,2);
+    B('truss',wall,2.15,to,.34,2.93,.18,2);
+    B('cyan',wall+.131,1.15,z,.025,.035,to-from-.16,2);
+  }
+  B('wall',wall,ceiling/2,door-.5,.24,ceiling,1,2);
+  B('wall',wall,ceiling/2,(door+ZMAX)/2,.24,ceiling,ZMAX-door,2);
+  B('wall',center,ceiling/2,door+.13,wall-WEST,ceiling,.26,2);
+  const frameOptions={background:'#341b21',border:'#a24e44',color:'#ffb6a0',font:'700 57px monospace',subFont:'700 41px monospace'};
+  const sign=worldSign(root,['SERVICE HALL','EMERGENCY POWER'],wall+.15,3.4,entrance,2.95,.58,frameOptions);
+  sign.rotation.y=Math.PI/2;
+  worldSign(root,['SERVICE ACCESS','LOCKED'],center,2.85,door-.09,2.36,.56,frameOptions).rotation.y=Math.PI;
+  const leaf=new THREE.Mesh(new THREE.PlaneGeometry(2.42,2.59),
+    new THREE.MeshStandardMaterial({map:doorTexture(.46,'SERVICE'),roughness:.7,metalness:.24}));
+  leaf.position.set(center,1.3,door-.02);leaf.rotation.y=Math.PI;root.add(leaf);
+  for(const side of [-1,1]){
+    B('truss',center+side*1.25,1.4,door-.06,.12,2.8,.18,2);
+    B('emergency',center+side*1.27,2.62,door-.17,.08,.24,.04,2);
+  }
+  B('truss',center+.99,1.31,door-.11,.29,.39,.18,2);
+  B('emergency',center+.99,1.4,door-.21,.16,.065,.023,2);
+  const glow=new THREE.SpriteMaterial({map:glowMap,color:0xff401e,opacity:.42,blending:THREE.AdditiveBlending,depthWrite:false});
+  const floorGlow=new THREE.MeshBasicMaterial({map:glowMap,color:0xc92919,opacity:.43,transparent:true,
+    blending:THREE.AdditiveBlending,depthWrite:false});
+  mats.hallwayGlow=floorGlow;
+  for(let z=entrance;z<=door;z+=5.2){
+    B('truss',center,ceiling-.1,z,.99,.18,.34,2);
+    B('emergency',center,ceiling-.218,z,.7,.05,.19,2);
+    const halo=new THREE.Sprite(glow);halo.position.set(center,ceiling-.26,z);halo.scale.set(1.45,.67,1);root.add(halo);
+    bag.put('hallwayGlow',new THREE.PlaneGeometry(3.5,4.7),center,.048,z,-Math.PI/2);
+  }
+  for(const z of [31,50]){
+    const light=new THREE.PointLight(0xff4028,49,9,2);
+    light.position.set(center,ceiling-.43,z);root.add(light);
+  }
+  return leaf;
+}
+
+function addDepartureEquipment(bag,root){
+  const B=bag.box,{x,z}=emptyBerth;
+  for(const offset of [-8.9,8.9]){
+    B('truss',x+offset,.04,z+5,.42,.076,2.1,2);
+    for(const dz of [-.67,0,.67])B('stripW',x+offset,.082,z+5+dz,.18,.018,.29,2);
+  }
+  // Unstowed chocks and a disconnected umbilical are left together just outside the touchdown marks.
+  for(const [dx,dz,angle] of [[-10.5,-3,.32],[-11,-2.1,-.12]]){
+    bag.box('yellow',x+dx,.16,z+dz,.71,.29,.35,2,angle);
+    bag.box('rubber',x+dx,.29,z+dz,.67,.056,.27,2,angle);
+  }
+  B('service',x-11.7,.58,z-4.7,1.12,1.16,.92,2);
+  B('stripW',x-11.7,.91,z-4.22,.43,.075,.027,2);
+  const hose=new THREE.CatmullRomCurve3([[-11.7,.64,-4.15],[-12,.13,-3.38],[-11.45,.07,-2.65],
+    [-10.73,.07,-2.9],[-10.2,.07,-2.48],[-9.55,.11,-2.6]].map(([dx,y,dz])=>new THREE.Vector3(x+dx,y,z+dz)));
+  bag.put('rubber',new THREE.TubeGeometry(hose,24,.047,7,false));
+  bag.cyl('pipe',x-9.55,.11,z-2.6,.145,.145,.37,0,0,Math.PI/2,12);
+  bag.cyl('yellow',x-9.39,.11,z-2.6,.153,.153,.068,0,0,Math.PI/2,12);
+  worldSign(root,['BERTH B','DEPARTURE CLEARANCE ACTIVE'],x,4.8,ZMIN+.29,7.8,1.33,{
+    background:'#29241c',border:'#b68742',color:'#ffdda1',font:'700 67px monospace',subFont:'700 38px monospace'
+  });
+}
+
 export function buildHangar(parent){
   const root=new THREE.Group();parent.add(root);
   root.name='Station hangar';
@@ -515,42 +626,48 @@ export function buildHangar(parent){
     cyan:new THREE.MeshBasicMaterial({color:0x7dd9f2,fog:true}),
     service:new THREE.MeshStandardMaterial({color:0x314454,roughness:.63,metalness:.29}),
     rubber:new THREE.MeshStandardMaterial({color:0x15161a,roughness:0.9}),
+    emergency:new THREE.MeshBasicMaterial({color:0xff4c32,toneMapped:false}),
+    hallwayGlass:new THREE.MeshBasicMaterial({color:0x84c6db,transparent:true,opacity:.13,depthWrite:false}),
   };
   const bag=makeBag(),B=bag.box;
   const D=ZMAX-ZMIN,cz=(ZMIN+ZMAX)/2;
   // floor, ceiling, walls
-  bag.put('floor',new THREE.PlaneGeometry(HALF*2,D),0,0,cz,-Math.PI/2,0,0);
-  B('ceil',0,TOP+0.1,cz,HALF*2,0.2,D,4);
-  B('wall',0,TOP/2,ZMAX+0.1,HALF*2,TOP,0.2,4);
-  for(const s of [-1,1])B('wall',s*(HALF+0.1),TOP/2,cz,0.2,TOP,D,4);
+  bag.put('floor',new THREE.PlaneGeometry(WIDTH,D),CENTER,0,cz,-Math.PI/2,0,0);
+  B('ceil',CENTER,TOP+0.1,cz,WIDTH,0.2,D,4);
+  B('wall',CENTER,TOP/2,ZMAX+0.1,WIDTH,TOP,0.2,4);
+  for(const x of [WEST-.1,EAST+.1])B('wall',x,TOP/2,cz,.2,TOP,D,4);
+  B('wall',(WEST-HALF)/2,TOP/2,ZMIN+.12,2*HALF,TOP,.24,4);
   for(const [x0,x1,y0,y1] of wallRects(0,TOP,HALF+0.2))B('wall',(x0+x1)/2,(y0+y1)/2,ZMIN+0.12,x1-x0,y1-y0,0.24,4);
   // pilasters and rails
-  for(let z=ZMIN+4;z<ZMAX;z+=5)for(const s of [-1,1]){B('truss',s*(HALF-0.25),TOP/2,z,0.5,TOP,0.5,4);B('truss',s*(HALF-0.3),3.6,z,0.7,0.22,D*0+5,4)}
-  for(let x=-HALF+3;x<HALF;x+=6)B('truss',x,TOP/2,ZMAX-0.25,0.5,TOP,0.5,4);
-  for(const y of [4.2,9.4])B('truss',0,y,ZMAX-0.1,HALF*2,0.3,0.3,4);
+  for(let z=ZMIN+4;z<ZMAX;z+=5){
+    B('truss',EAST-.25,TOP/2,z,.5,TOP,.5,4);
+    B('truss',EAST-.3,3.6,z,.7,.22,5,4);
+  }
+  for(let x=WEST+3;x<EAST;x+=6)B('truss',x,TOP/2,ZMAX-0.25,0.5,TOP,0.5,4);
+  for(const y of [4.2,9.4])B('truss',CENTER,y,ZMAX-0.1,WIDTH,0.3,0.3,4);
   // yellow safety line at the base of the walls
-  B('yellow',0,0.18,ZMAX-0.02,HALF*2,0.16,0.04,4);
-  for(const s of [-1,1])B('yellow',s*(HALF-0.01),0.18,cz,0.04,0.16,D,4);
+  B('yellow',CENTER,0.18,ZMAX-0.02,WIDTH,0.16,0.04,4);
+  for(const x of [WEST+.01,EAST-.01])B('yellow',x,.18,cz,.04,.16,D,4);
   // roof trusses
   for(let z=ZMIN+2.5;z<ZMAX;z+=5){
-    B('truss',0,TOP-0.35,z,HALF*2,0.35,0.4,4);B('truss',0,TOP-2.0,z,HALF*2,0.3,0.34,4);
-    const n=28,seg=HALF*2/n;
+    B('truss',CENTER,TOP-0.35,z,WIDTH,0.35,0.4,4);B('truss',CENTER,TOP-2.0,z,WIDTH,0.3,0.34,4);
+    const n=56,seg=WIDTH/n;
     for(let i=0;i<n;i++){
-      const x0=-HALF+i*seg,up=i%2===0,len=Math.hypot(seg,1.65);
+      const x0=WEST+i*seg,up=i%2===0,len=Math.hypot(seg,1.65);
       bag.box('truss',x0+seg/2,TOP-1.18,z,len,0.16,0.2,4,0,up?Math.atan2(1.65,seg):-Math.atan2(1.65,seg));
     }
   }
-  for(let x=-HALF+3;x<HALF;x+=6)B('truss',x,TOP-0.7,cz,0.3,0.3,D,4);
+  for(let x=WEST+3;x<EAST;x+=6)B('truss',x,TOP-0.7,cz,0.3,0.3,D,4);
   // Angled armored frames leave the service aisles and flight path clear.
-  for(const z of [21.2,31.4,42,52.5]){
+  for(const z of [21.2,31.4,42,52.5])for(const offset of [0,-2*HALF]){
     for(const side of [-1,1]){
-      bag.box('service',side*17.55,10.9,z,.88,6.5,1.2,3,0,side*-.83);
-      bag.box('cyan',side*17.55,10.9,z+.611,.073,5.77,.025,2,0,side*-.83);
-      B('service',side*19.85,8.29,z,1.42,2.2,.97,3);
-      B('cyan',side*19.13,8.29,z+.498,.063,1.51,.028,2);
+      bag.box('service',offset+side*17.55,10.9,z,.88,6.5,1.2,3,0,side*-.83);
+      bag.box('cyan',offset+side*17.55,10.9,z+.611,.073,5.77,.025,2,0,side*-.83);
+      B('service',offset+side*19.85,8.29,z,1.42,2.2,.97,3);
+      B('cyan',offset+side*19.13,8.29,z+.498,.063,1.51,.028,2);
     }
-    B('service',0,13.03,z,27.9,.52,1.28,3);
-    B('cyan',0,12.75,z,26.2,.041,.085,2);
+    B('service',offset,13.03,z,27.9,.52,1.28,3);
+    B('cyan',offset,12.75,z,26.2,.041,.085,2);
   }
   for(const x of [-8.62,8.62]){
     B('service',x,10.14,ZMIN+.41,1.44,4.7,.62,2);
@@ -560,7 +677,7 @@ export function buildHangar(parent){
   B('service',0,6.22,ZMIN+.45,14.1,.62,.86,3);
   B('cyan',0,6.05,ZMIN+.90,12.5,.068,.036,2);
   // light strips under the trusses + a few lamp housings
-  for(const x of [-14,-5,5,14])for(let z=ZMIN+5;z<ZMAX;z+=10){
+  for(const x of [-53,-43,-33,-23,-14,-5,5,14])for(let z=ZMIN+5;z<ZMAX;z+=10){
     B('truss',x,TOP-2.35,z,0.9,0.12,4.2,4);B('strip',x,TOP-2.43,z,0.5,0.05,3.8,4);
     for(const dz of [-1.92,1.92])B('pipe',x,TOP-2.4,z+dz,.72,.13,.21,3);
     for(const side of [-1,1])B('pipe',x+side*.365,TOP-2.41,z,.063,.053,3.68,3);
@@ -576,7 +693,7 @@ export function buildHangar(parent){
   // pipes and fuel lines along the walls
   for(const y of [1.0,1.45,2.4])bag.cyl('pipe',0,y,ZMAX-0.55,0.09,0.09,HALF*2-1,0,0,Math.PI/2,10);
   for(let x=-HALF+3;x<HALF;x+=6)for(const y of [1.0,1.45,2.4])bag.cyl('pipe',x,y,ZMAX-0.55,0.14,0.14,0.14,0,0,Math.PI/2,10);
-  for(const s of [-1,1])for(const y of [1.2,2.2])bag.cyl('pipe',s*(HALF-0.5),y,cz,0.1,0.1,D-1,Math.PI/2,0,0,10);
+  for(const y of [1.2,2.2])bag.cyl('pipe',EAST-.5,y,cz,.1,.1,D-1,Math.PI/2,0,0,10);
   for(const x of [-13,12])bag.cyl('red',x,1.5,ZMAX-0.45,0.16,0.16,3,0,0,0,10);
   // props: crates, cart, tug, fuel tanks, bollards
   const cr=[[-18,0.7,19,1.4,1.4,1.4],[-18,2.05,19,1.2,1.3,1.2],[-16.3,0.55,19.4,1.1,1.1,1.1],[16,0.7,37,1.4,1.4,1.4],[17.6,0.55,37.4,1.1,1.1,1.1],[16.4,1.9,37,1.1,1.3,1.1],[-19,0.7,38,1.5,1.4,1.5]];
@@ -615,13 +732,14 @@ export function buildHangar(parent){
     }
   }
   for(const z of [24.3,32.4,40.5,48.6,55.1]){
-    for(const x of [-20.27,20.27]){
-      B('pipe',x,.71,z,.29,1.42,1.1,2);
-      B('truss',x+Math.sign(x)*-.17,.87,z,.075,.77,.89,2);
-      for(const dz of [-.31,.31])B('yellow',x+Math.sign(x)*-.219,.96,z+dz,.035,.53,.063,2);
-      B('stripW',x+Math.sign(x)*-.226,1.03,z,.027,.068,.22,2);
-    }
+    const x=EAST-.73;
+    B('pipe',x,.71,z,.29,1.42,1.1,2);
+    B('truss',x-.17,.87,z,.075,.77,.89,2);
+    for(const dz of [-.31,.31])B('yellow',x-.219,.96,z+dz,.035,.53,.063,2);
+    B('stripW',x-.226,1.03,z,.027,.068,.22,2);
   }
+  const serviceDoor=buildHangarHall(root,bag,mats,glowMap);
+  addDepartureEquipment(bag,root);
   bag.flush(root,mats);
   worldSign(root,['FUEL DEPOT 03','0% / EMPTY'],-9.4,1.52,29.71,1.21,.47,{
     background:'#251e25',border:'#aa765a',color:'#ffd2a4',font:'700 47px monospace',subFont:'600 42px monospace'
@@ -657,9 +775,11 @@ export function buildHangar(parent){
   ship.group.position.set(SHIP.x,SHIP.y,SHIP.z);ship.group.rotation.y=SHIP.yaw;root.add(ship.group);
   const ramp=buildSternRamp(root,SHIP_DOCK.x,SHIP_DOCK.z,mats);
   root.updateMatrixWorld(true);
-  // fuel hose from a wall hydrant, across the floor, to a belly port on the ship
+  // The docked ship's hose runs from the depot to a belly port, clear of the shared taxi lane.
   const port=ship.group.localToWorld(new THREE.Vector3(-0.4,-0.78,0.0));
-  const hose=new THREE.CatmullRomCurve3([new THREE.Vector3(-HALF+0.6,1.0,ZMAX-3),new THREE.Vector3(-8,0.1,33),new THREE.Vector3(0,0.08,30),new THREE.Vector3(port.x-1.5,0.1,port.z+1.2),new THREE.Vector3(port.x-0.6,0.6,port.z+0.3),port]);
+  const hose=new THREE.CatmullRomCurve3([new THREE.Vector3(-7.21,1.95,29.73),new THREE.Vector3(-6.3,.1,31),
+    new THREE.Vector3(-3.2,.08,32),new THREE.Vector3(port.x-1.5,.1,port.z+1.2),
+    new THREE.Vector3(port.x-.6,.6,port.z+.3),port]);
   const serviceHose=new THREE.Mesh(new THREE.TubeGeometry(hose,48,0.07,6),mats.rubber);root.add(serviceHose);
 
   const shipShadow=new THREE.Group();root.add(shipShadow);
@@ -680,9 +800,17 @@ export function buildHangar(parent){
   const fill=new THREE.PointLight(0xffc99a,170,23,2);fill.position.set(14,7,44);root.add(fill);
   const towerWash=new THREE.PointLight(0x93d9fb,165,17,2);
   towerWash.position.set(5.4,9.2,22.3);root.add(towerWash);
+  const berthWash=new THREE.PointLight(0x9acbff,300,38,2);
+  berthWash.position.set(emptyBerth.x,9,emptyBerth.z);root.add(berthWash);
 
   return {
     root,ship,tower,
+    aimServiceDoor(ray,eye){
+      if(eye.x>=hangarHall.wall||eye.z<hangarHall.door-2.5)return null;
+      serviceDoor.updateWorldMatrix(true,false);
+      const hit=ray.intersectObject(serviceDoor,false)[0];
+      return hit&&hit.point.distanceTo(eye)<2.5?'serviceDoor':null;
+    },
     setFlightView(on,airlockOpen=false){ship.group.visible=serviceHose.visible=shipShadow.visible=!on;ramp.visible=!on||airlockOpen},
     update(t){
       ship.update(t);

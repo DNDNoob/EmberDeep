@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
-import {createDwarfPlanet,createHangarCliff,hangarTerrain} from './dwarf-terrain.js';
+import {createDwarfPlanet,hangarTerrain,approachTerrain,createSurfacePlume} from './dwarf-terrain.js';
 import {createKeplerFlight} from './kepler-flight.js';
 
 const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
@@ -9,6 +9,7 @@ export const approachTiming={hail:153,accepted:156,entry:164,land:176};
 export const approachLane={offset:2.8,gate:.9,pad:.32};
 export const dwarfRadius=470000;
 const initialRange=2750000,closestRange=8;
+const regionalRange=160000;
 
 export function approachTimeAtRange(range){
   const fraction=Math.log(THREE.MathUtils.clamp(range,closestRange,initialRange)/closestRange)/Math.log(initialRange/closestRange);
@@ -19,11 +20,12 @@ export function sampleApproach(elapsed,shipOffset,station,planet,beacon){
   const tracking=Math.min(1,elapsed/approachTiming.entry);
   const range=closestRange*(initialRange/closestRange)**(1-tracking**1.55);
   const x=range*.11*(1-tracking)-shipOffset,z=-14-range;
-  station.set(x,2.06,z);
-  const skim=1-THREE.MathUtils.smoothstep(range,450,25000);
-  const lateral=THREE.MathUtils.lerp(.25,.018,skim),vertical=THREE.MathUtils.lerp(.39,.999,skim);
-  planet.set(x-dwarfRadius*lateral,-dwarfRadius*vertical-6,
-    z-Math.sqrt(1-lateral*lateral-vertical*vertical)*dwarfRadius-105);
+  const descent=Math.min(range,regionalRange)*.125*THREE.MathUtils.smoothstep(range,30,490);
+  const regional=1-THREE.MathUtils.smoothstep(range,regionalRange,690000);
+  const latitude=THREE.MathUtils.lerp(.39,1,regional);
+  const offset=Math.sqrt(1-latitude*latitude)*dwarfRadius;
+  station.set(x,2.06-descent,z);
+  planet.set(x-offset*.46,station.y-dwarfRadius*latitude-7.06,z-offset*.888);
   beacon.set(x+217500,36000,z+initialRange-490000);
 }
 
@@ -183,7 +185,9 @@ export function buildShipApproach(scene,box,metal,orbits){
   g.fillStyle=glow;g.fillRect(0,0,64,64);
   const beaconGlow=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(halo),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,toneMapped:false}));
   beaconGlow.position.copy(beacon.position);beaconGlow.scale.setScalar(4.3);station.add(beaconGlow);
-  station.add(hangarTerrain(),createHangarCliff());
+  const region=approachTerrain(dwarfRadius);
+  const plume=createSurfacePlume(dwarfRadius);
+  station.add(region,plume.group,hangarTerrain(dwarfRadius));
   // Combine static hardware by material, while the two gate leaves remain independently animated.
   for(const parent of [station,...leaves]){
     const batches=new Map();
@@ -205,6 +209,7 @@ export function buildShipApproach(scene,box,metal,orbits){
   sky.traverse(o=>o.layers.set(2));
   system.traverse(o=>o.layers.set(2));
   rockLight.layers.enable(2);fill.layers.enable(2);
+  rockLight.layers.enable(3);fill.layers.enable(3);
   const origin=new THREE.Vector3(),inertialFacing=new THREE.Euler();
   function update(elapsed,time,shipOffset=0,flight){
     sampleApproach(elapsed,shipOffset,station.position,dwarf.position,survey.position);
@@ -212,6 +217,18 @@ export function buildShipApproach(scene,box,metal,orbits){
     const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
     dwarf.layers.set(altitude>4200?2:1);
     dwarf.visible=!flight?.surfaceLocal;
+    const range=station.position.distanceTo(flight?.position??origin);
+    const onRegionalChart=Math.abs(dwarf.position.x-station.position.x)<1&&Math.abs(dwarf.position.z-station.position.z)<1;
+    region.visible=onRegionalChart&&!flight?.surfaceLocal&&range<=regionalRange;
+    const terrainLayer=range>12000?2:range>2400?3:1;
+    region.layers.set(terrainLayer);
+    if(region.visible&&range>12000)dwarf.layers.set(2);
+    // Near the cut, the regional terrain owns the horizon. The orbit mesh clips
+    // into the terrain at grazing angles if it is drawn in the local pass.
+    if(region.visible&&range<=12000)dwarf.visible=false;
+    plume.group.visible=region.visible&&range<14000;
+    for(const puff of plume.group.children)puff.layers.set(terrainLayer);
+    plume.update(time);
     if(flight?.orientation)space.quaternion.copy(flight.orientation);
     else space.quaternion.setFromEuler(inertialFacing.set(flight?.pitch??0,-(flight?.yaw??0),0,'YXZ')).invert();
     sky.quaternion.copy(space.quaternion);
@@ -227,7 +244,9 @@ export function buildShipApproach(scene,box,metal,orbits){
   }
   const scopeCamera=new THREE.PerspectiveCamera(24,1.68,0.1,6000000);
   scopeCamera.layers.set(1);
+  scopeCamera.layers.enable(3);
   const distantCamera=new THREE.PerspectiveCamera();
+  const regionalCamera=new THREE.PerspectiveCamera();
   const opticalTarget=new THREE.Vector3();
   function aimScope(){
     scopeCamera.position.set(0,2.22,-13.67);
@@ -250,12 +269,24 @@ export function buildShipApproach(scene,box,metal,orbits){
       distantCamera.near=1800;
       distantCamera.updateProjectionMatrix();
       renderer.render(scene,distantCamera);
+      if(region.visible&&region.layers.isEnabled(3)){
+        regionalCamera.copy(camera,false);
+        regionalCamera.layers.set(3);
+        regionalCamera.near=.7;
+        regionalCamera.far=285000;
+        regionalCamera.updateProjectionMatrix();
+        const clear=renderer.autoClear,background=scene.background;
+        renderer.autoClear=false;scene.background=null;renderer.clearDepth();
+        try{renderer.render(scene,regionalCamera)}
+        finally{renderer.autoClear=clear;scene.background=background}
+      }
     },
     renderScope(renderer){
       // The telescope resolves the local approach terrain at this magnification.
-      const visible=dwarf.visible;
-      dwarf.visible=false;
-      try{renderer.render(scene,aimScope())}finally{dwarf.visible=visible}
+      const visible=dwarf.visible,regionVisible=region.visible,regionMask=region.layers.mask;
+      dwarf.visible=false;region.visible=true;region.layers.set(3);
+      try{renderer.render(scene,aimScope())}
+      finally{dwarf.visible=visible;region.visible=regionVisible;region.layers.mask=regionMask}
     }
   };
 }
