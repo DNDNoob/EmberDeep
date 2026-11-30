@@ -101,6 +101,11 @@ export function buildHangarControl(parent,lobby){
   const pressureTarget=hit('pressurize',X+.03,Y+1.38,back+.57,1.76,.65,.065);
   const suitLocker=sign(['EVA SUIT LOCKER','PRESSURE INTERLOCK'],X+1.86,Y+1.38,back+.55,1.67,.65);
   const suitTarget=hit('towerSuit',X+1.86,Y+1.38,back+.57,1.67,.65,.065);
+  const stationX=X-2.15,stationY=Y+1.35,stationZ=front-.48;
+  const bots=sign(['SERVICE BOTS','ONE SERVICE BOT OFFLINE'],stationX,stationY,stationZ,1.84,.66);
+  bots.rotation.y=Math.PI;
+  box(dark,stationX,stationY,stationZ+.07,1.95,.75,.13);
+  const botTarget=hit('powerBots',stationX,stationY,stationZ-.02,1.84,.66,.06);
   const directory=hangarFuel.map(({bay,stock,access})=>bay+'   '+stock.padEnd(7)+'  '+access);
   const fuelBoard=worldSign(group,[],X,Y+2.34,back+.36,5.56,.98,{
     background:'#102027',border:'#5a7885',color:'#d5e6e4',font:'700 39px monospace',subFont:'500 25px monospace',
@@ -109,6 +114,33 @@ export function buildHangarControl(parent,lobby){
   fuelBoard.setLabel(['FUEL DEPOTS  /  HANGAR 03 EMPTY',...directory]);
   fuelBoard.name='Bay Control fuel directory';
   box(cyan,X,Y+.94,back+1.04,5.67,.033,.023);
+  const suitRacks=new THREE.Group();
+  suitRacks.name='Three empty spacesuit racks';
+  suitRacks.position.set(leftWall+.11,Y,Z+.05);
+  suitRacks.rotation.y=Math.PI/2;group.add(suitRacks);
+  const rackWear=mat(0x8b7964),dust=mat(0x786e5d),darkDust=mat(0x514d45);
+  for(const [i,x] of [-1.07,0,1.07].entries()){
+    box(dark,x,1.08,.06,1.01,2.02,.12,suitRacks);
+    box(steel,x,.155,.30,1.01,.11,.48,suitRacks);
+    box(steel,x,2.065,.30,1.01,.16,.48,suitRacks);
+    for(const side of [-1,1]){
+      box(steel,x+side*.462,1.11,.30,.075,1.81,.48,suitRacks);
+      box(silver,x+side*.255,1.59,.24,.115,.089,.31,suitRacks);
+      box(rackWear,x+side*.255,1.627,.365,.11,.012,.085,suitRacks);
+      box(silver,x+side*.255,1.635,.401,.106,.09,.046,suitRacks);
+      box(darkDust,x+side*.17,.216,.312,.19,.013,.22,suitRacks);
+      box(dust,x+side*.29,.217,.361,.055,.014,.22,suitRacks);
+    }
+    box(dust,x,.215,.219,.79,.011,.138,suitRacks);
+    box(rackWear,x-.327,.223,.474,.19,.014,.025,suitRacks);
+    box(rackWear,x+.211,.225,.504,.13,.016,.014,suitRacks);
+    box(amber,x,1.322,.135,.247,.055,.03,suitRacks);
+    box(dark,x,1.258,.152,.079,.072,.052,suitRacks);
+    const number=worldSign(suitRacks,'EVA  0'+(i+1),x,2.064,.548,.64,.112,{
+      background:'#24282b',border:'#5e6564',color:'#cdc0a1',font:'700 118px monospace'
+    });
+    number.name='Empty EVA rack '+(i+1);
+  }
   const papers=new THREE.MeshStandardMaterial({color:0xc6b58f,side:THREE.DoubleSide});
   for(const [x,z,ang] of [[-2.4,0.9,.6],[-1.85,.6,1.5],[-.44,-.39,.2],[1.8,-.83,.9],[.39,1.26,2.5]]){
     box(papers,X+x,Y+0.017,Z+z,0.24,0.016,0.32).rotation.y=ang;
@@ -141,7 +173,7 @@ export function buildHangarControl(parent,lobby){
   const parked={x:lobby.x+4.1,z:lobby.z+3.78};
   const robot=new THREE.Group();robot.name='Milo maintenance robot';group.add(robot);
   robot.position.set(parked.x,0,parked.z);
-  const robotOrange=mat(0xc7603b),robotShell=mat(0x444654),robotEye=new THREE.MeshBasicMaterial({color:0x90f5df});
+  const robotOrange=mat(0xc7603b),robotShell=mat(0x444654),robotEye=new THREE.MeshBasicMaterial({color:0x223333});
   function pod(geo,paint,x,y,z){const mesh=new THREE.Mesh(geo,paint);mesh.position.set(x,y,z);robot.add(mesh);return mesh}
   pod(new THREE.CylinderGeometry(.23,.42,.37,6),robotShell,0,.41,0);
   pod(new THREE.SphereGeometry(.38,18,12),robotOrange,0,.66,0).scale.set(1,.86,1.07);
@@ -153,20 +185,47 @@ export function buildHangarControl(parent,lobby){
   pod(new THREE.SphereGeometry(.079,12,8),robotEye,-.08,.92,.39);
   pod(new THREE.SphereGeometry(.042,10,6),robotEye,.103,.89,.377);
   const mast=pod(new THREE.CylinderGeometry(.015,.027,.25,9),silver,.14,1.07,-.13);mast.rotation.z=-.26;
-  pod(new THREE.SphereGeometry(.037,9,7),cyan,.17,1.19,-.13);
+  pod(new THREE.SphereGeometry(.037,9,7),robotEye,.17,1.19,-.13);
+  const botLamp=new THREE.PointLight(0x85ffd0,0,2.7,2);
+  botLamp.position.set(0,.96,.46);robot.add(botLamp);
   const brace=box(steel,.34,.60,.13,.1,.59,.12,robot);brace.rotation.z=.74;
   const robotTarget=hit('recruitRobot',parked.x,.63,parked.z,.98,1.22,.83);
   const actionPoint=new THREE.Vector3();
-  let robotProgress=0;
-  function updateGate(gate,recruited,solo,dt){
-    robot.visible=solo;robotTarget.visible=solo&&!recruited;
-    robotProgress=solo&&recruited?Math.min(1,robotProgress+dt*.65):0;
-    const progress=THREE.MathUtils.smoothstep(robotProgress,0,1);
-    robot.position.set(THREE.MathUtils.lerp(parked.x,lobby.x+.81,progress),0,THREE.MathUtils.lerp(parked.z,lobby.z+.61,progress));
-    robot.rotation.y=gate.holder==='robot'?.62:0;
+  let powered=false,through=false,parkingAtDoor=false;
+  const lobbyTrail=[];
+  function rollTo(x,z,dt,speed,stop=.04){
+    const dx=x-robot.position.x,dz=z-robot.position.z,dist=Math.hypot(dx,dz);
+    if(dist<=stop)return true;
+    const travel=Math.min(dist-stop,speed*dt);
+    if(travel>0){
+      robot.position.x+=dx/dist*travel;robot.position.z+=dz/dist*travel;
+      robot.rotation.y=Math.atan2(dx,dz);
+    }
+    return dist-travel<=stop+.001;
+  }
+  function updateGate(gate,recruited,solo,dt,lobbyPlayer){
+    robotTarget.visible=solo&&!recruited;
+    parkingAtDoor||=powered&&(recruited||!!gate.holder||gate.sealed);
+    let ready=false;
+    if(parkingAtDoor&&!through){
+      const atSill=rollTo(lobby.x+.81,gate.sealed?lobby.z-1.27:lobby.z+.61,dt,gate.sealed?4.5:3.4);
+      through=gate.sealed&&atSill;
+      ready=atSill&&!gate.sealed;
+    }
+    if(through&&lobbyPlayer){
+      const x=clamp(lobbyPlayer.x,-19.7,19.7),z=clamp(lobbyPlayer.z,.75,lobby.z-1.1);
+      const last=lobbyTrail.at(-1);
+      if(!last||Math.hypot(last.x-x,last.z-z)>.64){
+        lobbyTrail.push({x,z});
+        if(lobbyTrail.length>30)lobbyTrail.shift();
+      }
+      const next=lobbyTrail[0];
+      if(rollTo(next.x,next.z,dt,4.1,lobbyTrail.length>2?.12:1.55)&&lobbyTrail.length>1)lobbyTrail.shift();
+    }
+    if(gate.holder==='robot')robot.rotation.y=.62;
     brace.rotation.z=gate.holder==='robot'?-1.12:.74;
     holdLever.rotation.x=gate.holder?-.53:0;
-    return robotProgress===1;
+    return ready;
   }
   let unlocked=false,towerLevel=false,climbing=false,label='',pressureLabel='',suitLabel='';
   function groundAt(x,z){
@@ -179,7 +238,8 @@ export function buildHangarControl(parent,lobby){
     if(!towerLevel&&unlocked&&inWidth&&b.x<doorX-.1&&b.y>Y-.38)towerLevel=true;
     if(towerLevel&&inWidth&&b.x>doorX+.17){towerLevel=false;climbing=true}
     if(towerLevel){
-      b.x=clamp(b.x,leftWall+.27,inWidth?doorX+.35:doorX-.27);
+      const besideRacks=Math.abs(b.z-(Z+.05))<1.82;
+      b.x=clamp(b.x,leftWall+(besideRacks?.87:.27),inWidth?doorX+.35:doorX-.27);
       b.z=clamp(b.z,back+1.19,front-.27);
       return;
     }
@@ -193,7 +253,7 @@ export function buildHangarControl(parent,lobby){
     aim(ray,eye){
       for(const target of targets)target.updateWorldMatrix(true,false);
       const hit=ray.intersectObjects(targets.filter(mesh=>mesh.visible),false)[0];
-      if(['override','pressurize','towerSuit'].includes(hit?.object.userData.action)&&!towerLevel)return null;
+      if(['override','pressurize','towerSuit','powerBots'].includes(hit?.object.userData.action)&&!towerLevel)return null;
       return hit&&hit.point.distanceTo(eye)<2.5?hit.object.userData.action:null;
     },
     inReach(action,{x,y,z}){
@@ -203,6 +263,11 @@ export function buildHangarControl(parent,lobby){
       return Math.hypot(x-actionPoint.x,y+1.64-actionPoint.y,z-actionPoint.z)<2.8;
     },
     updateGate,
+    powerBot(){
+      if(powered)return;
+      powered=true;robotEye.color.setHex(0x90f5df);botLamp.intensity=7;
+      bots.setLabel(['SERVICE BOTS','ONE SERVICE BOT ONLINE']);botTarget.visible=false;
+    },
     collect(){badge.visible=badgeLabel.visible=badgeTarget.visible=false},
     unlock(){if(unlocked)return;unlocked=true;leaf.visible=false;reader.material.color.setHex(0x80e3ae);entrySign.setLabel(['BAY CONTROL','ACCESS GRANTED']);targets.find(mesh=>mesh.userData.action==='towerDoor').visible=false},
     groundAt,collide,ceilingAt:x=>towerLevel&&x<doorX+.1?Y+2.86:Infinity,

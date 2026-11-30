@@ -11,8 +11,8 @@ export const crewDoor={half:1.03};
 export const hatch={z:6.94,half:2.08};
 export const quartersX=-5;
 export const galley={entry:-2.24,z:-6.52,half:0.87,minX:-5.58,minZ:-8.4,maxZ:-5.05};
-export const cockpit={front:-14.1,entry:-8.4,half:4.33};
-export const seatPosition={x:1.77,z:-11.02};
+export const cockpit={front:-14.1,entry:-8.4,half:4.33,computer:{x:-1.40,z:-13.25,halfWidth:1.34}};
+export const seatPosition={x:.60,z:-10.28};
 export const stationReply='Status: Offline';
 export const fuelWarning='Launch aborted. Insufficient fuel. Refuel the ship before departure.';
 export const oberaVoice='Transmission aborted. Target world is at superior conjunction. Stellar corona interference exceeds transceiver threshold.';
@@ -107,7 +107,7 @@ export function buildIntroArt(scene,orbits){
   box(quarters,metal(0x906848),2.27,0.955,1.57,1.12,0.045,1.38);
   for(const z of [1.02,2.11])box(quarters,trim,2.49,0.42,z,0.45,0.84,0.09);
   const tablet=createShipTablet(quarters,display,box,metal);
-  const familyPhoto=createShipFamilyPhoto(quarters,box,metal);
+  const familyPhoto=createShipFamilyPhoto(skin,box,metal);
 
   // Main passage. Openings are built into the bulkheads around the hatch and freezer glass.
   wall(0,-0.101,-4.2,4.48,0.2,8.52);wall(0,2.91,-4.2,4.52,0.18,8.54);
@@ -345,27 +345,32 @@ export function buildIntroArt(scene,orbits){
     lamp(0x98c9e0,14,x,2.78,center,6);
     box(skin,deck,x,0.017,center,1.8,0.04,5.2);
   }
-  box(skin,edge,-0.94,0.49,-12.79,3.46,0.99,0.82);
-  box(skin,plate,-0.94,0.93,-12.72,3.55,0.16,1.03);
-  box(skin,trim,-0.94,.904,-12.17,3.44,.048,.042);
-  box(skin,edge,-1.27,1.56,-12.71,2.82,1.2,0.19);
-  for(const x of [-2.663,.127])box(skin,trim,x,1.56,-12.602,.032,1.19,.037);
-  const terminal=display(skin,-1.27,1.56,-12.598,2.69,1.09);
+  // Rake the displays into the dash so the pilot sees the whole lower edge of the glass.
+  function consoleMount(x,y,z,w,h){
+    const mount=new THREE.Group();
+    mount.position.set(x,y,z);mount.rotation.x=-1.04;skin.add(mount);
+    box(mount,edge,0,0,-.071,w+.11,h+.09,.132);
+    for(const side of [-1,1])box(mount,trim,side*(w/2+.036),0,-.004,.026,h+.07,.036);
+    return mount;
+  }
+  for(const [x,w] of [[cockpit.computer.x,2.83],[.37,.81],[1.92,2.38]]){
+    box(skin,edge,x,.22,-13.29,w,.44,.82);
+    box(skin,plate,x,.448,-13.28,w+.12,.06,.97);
+    box(skin,trim,x,.428,-12.782,w-.08,.032,.026);
+    box(skin,edge,x,.615,-13.47,w*.85,.33,.32);
+  }
+  const computerMount=consoleMount(cockpit.computer.x,.805,cockpit.computer.z,2*cockpit.computer.halfWidth,1.09);
+  const terminal=display(computerMount,0,0,0,2*cockpit.computer.halfWidth,1.09);
   const scopeTarget=new THREE.WebGLRenderTarget(864,512);
   let scopeRenderedAt=-Infinity;
   const scopeMaterial=new THREE.MeshBasicMaterial({map:scopeTarget.texture,toneMapped:false});
   const scopeSmall=new THREE.Mesh(new THREE.PlaneGeometry(0.85,0.506),scopeMaterial);
   const scopeWide=new THREE.Mesh(new THREE.PlaneGeometry(4.26,1.88),scopeMaterial);
-  scopeSmall.position.set(-0.82,1.51,-12.595);
+  scopeSmall.position.set(.45,-.05,.004);computerMount.add(scopeSmall);
   scopeWide.position.set(1.83,1.786,nose+0.18);
-  scopeSmall.visible=scopeWide.visible=false;skin.add(scopeSmall,scopeWide);
-  box(skin,edge,2.55,0.47,-13.04,2.49,0.94,0.77);
-  box(skin,plate,2.55,0.94,-13.04,2.62,0.13,0.86);
-  box(skin,trim,2.55,.876,-12.59,2.53,.07,.043);
-  const pilotWidth=2.07,pilotHeight=.75;
-  const pilotMount=new THREE.Group();pilotMount.position.set(2.64,1.34,-12.83);
-  pilotMount.rotation.x=-.63;skin.add(pilotMount);
-  box(pilotMount,edge,0,0,-.052,pilotWidth+.075,pilotHeight+.07,.09);
+  scopeSmall.visible=scopeWide.visible=false;skin.add(scopeWide);
+  const pilotWidth=2.22,pilotHeight=.79;
+  const pilotMount=consoleMount(1.92,.844,-13.21,pilotWidth,pilotHeight);
   const pilot=display(pilotMount,0,0,0,pilotWidth,pilotHeight,660,240);
   // The readouts stay visible when the player aims above the control button.
   const buttonY=-pilotHeight*(218.5/240-.5);
@@ -373,10 +378,11 @@ export function buildIntroArt(scene,orbits){
   const chartButtons=[['previousTarget',-.894],['nextTarget',.894]].map(([id,x])=>
     proxy(id,x,.044,.012,.245,.11,.02));
   pilotMount.add(pilotTarget,...chartButtons);
-  const surfacePlate=sign(['SURFACE LANDING','STANDBY'],1.20,1.29,-12.94,.69,.45);
+  const surfaceMount=consoleMount(.37,.786,-13.20,.69,.45);
+  const surfacePlate=worldSign(surfaceMount,['SURFACE LANDING','STANDBY'],0,0,0,.69,.45,screenStyle);
   surfacePlate.material.map.generateMipmaps=false;
   surfacePlate.material.map.minFilter=THREE.LinearFilter;
-  const surfaceTarget=proxy('surfaceFlight',1.20,1.29,-12.92,.71,.47,.025);
+  const surfaceTarget=proxy('surfaceFlight',0,0,.014,.71,.47,.025);surfaceMount.add(surfaceTarget);
   let surfaceFrame='',surfaceMode='',surfaceDrawnAt=-Infinity;
   let pilotFrame='',pilotMode='',pilotDrawnAt=-Infinity;
   function drawPilot({time,manual,docked,parkedLabel,status,navigation,rejoining,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
@@ -424,14 +430,13 @@ export function buildIntroArt(scene,orbits){
     pilot.changed();
   }
   for(let i=0;i<12;i++){
-    const x=1.49+i*.175;
-    box(skin,black,x,1.014,-12.88,.118,.028,.14);
-    line(x,1.039,-12.88,.077,.026,.1,i%4===0?amber:teal);
+    const x=1.09+i*.175;
+    box(skin,black,x,.49,-12.875,.118,.028,.12);
+    line(x,.511,-12.875,.077,.026,.08,i%4===0?amber:teal);
   }
   for(const x of [-2.2,-.94,.48,1.78,3.27]){
-    const z=x>1?-12.662:-12.379;
-    box(skin,black,x,.82,z,.52,.112,.035);
-    for(let i=0;i<5;i++)box(skin,trim,x-.19+i*.092,.82,z+.025,.038,.013,.018);
+    box(skin,black,x,.322,-12.86,.52,.112,.035);
+    for(let i=0;i<5;i++)box(skin,trim,x-.19+i*.092,.322,-12.835,.038,.013,.018);
   }
   for(const x of [-3.42,3.42]){
     box(skin,edge,x,.344,nose+.35,.91,.675,.56);
@@ -454,9 +459,9 @@ export function buildIntroArt(scene,orbits){
     box(skin,edge,sx+side*0.47,0.82,sz,0.15,0.08,0.52);
     box(skin,amber,sx+side*0.23,1.035,sz+0.231,0.071,0.63,0.025).rotation.z=side*0.14;
   }
-  const beltCard=sign(['PILOT SEAT','FASTEN SEATBELT'],2.91,1.14,-11.2,1.13,0.39);
+  const beltCard=sign(['PILOT SEAT','FASTEN SEATBELT'],sx+1.14,.96,sz-.18,1.13,.39);
   const seatTarget=proxy('seat',sx,0.91,sz,1.07,1.4,0.94);
-  const beltTarget=proxy('seat',2.91,1.14,-11.18,1.18,0.44,0.04);
+  const beltTarget=proxy('seat',sx+1.14,.96,sz-.16,1.18,.44,.04);
 
   function drawComputer({mode,calls,scope,projected,queued,docked,bayPressure},focused){
     const {rect,text,wrap}=terminal;

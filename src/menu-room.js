@@ -671,7 +671,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
   function update(dt,input=zero,elapsed=dt,paused=false){
     if(intro?.active){intro.update(dt,input,paused);return}
-    intro?.updateAfterArrival(dt);
+    intro?.updateAfterArrival(dt,walker.b);
     if(study){
       studyYaw-=input.lx*dt*2.2;
       studyPitch=clamp(studyPitch-input.ly*dt*2.2,-1.05,1.15);

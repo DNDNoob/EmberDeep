@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {createBunkRoom} from './bunk-room.js';
 import {createRoomWalker,bobY,crouchOffset,lookBy,lookStep} from './movement.js';
-import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRamp,hangarHall,constrainHangarWalk} from './hangar.js';
+import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRamp,constrainHangarWalk} from './hangar.js';
 import {approachTiming,approachLane} from './ship-approach.js';
 import {createShipCruise} from './ship-cruise.js';
 import {createShipSurface,landingCeiling,landingSpeed,oxygenCapacity} from './ship-surface.js';
@@ -61,7 +61,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   let active=true,shown=true,stage='bunk',clock=0,rise=0,elapsed=0,startedApproach=false;
   let warned=false,captionUntil=0,objective='',hint='',subtitle='';
   let wearing=false,approved=false,key=false,crewOpen=0,crewUnlocked=false,inQuarters=true,tabletUser='';
-  let inGalley=false,badge=false,towerUnlocked=false,robotRecruited=false;
+  let inGalley=false,badge=false,towerUnlocked=false,robotRecruited=false,robotPowered=false;
   const gate=createBayLobbyGate(),passed=new Set(),crewModels=new Map();
   let guestWorld=null,orbitClock=0,landingSite=null,flightRevision=0;
   let pressurizing=false;
@@ -71,11 +71,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   let manual=false,cruising=false,assistedApproach=false,lateral=0,strafe=0,thrust=0,cycleHeld=false;
   let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0;
   const exposed=()=>stage==='surface'||stage==='hangar'&&terminal.bayPressure<1;
-  let walkFromX=0;
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
     gravityMul:()=>stage==='surface'?surfaceGravity:1,
-    ceilingAt:x=>stage==='ship'?.77:stage==='hangar'?
-      (x<hangarHall.wall?hangarHall.ceiling:tower().ceilingAt(x))-eye-.16:Infinity,groundAt,collide});
+    ceilingAt:x=>stage==='ship'?.77:stage==='hangar'?tower().ceilingAt(x)-eye-.16:Infinity,groundAt,collide});
   const body=walker.b;
 
   const atDoor=p=>Math.abs(p.x-DOOR.x)<DOOR.w/2+.7&&p.z>=WALL_Z-.76&&p.z<WALL_Z+1.65;
@@ -97,8 +95,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       tabletUser=kind==='close'?'':id;return;
     }
     if(action==='computer'){
+      const {x,z,halfWidth}=cockpit.computer;
+      const distance=Math.hypot(Math.max(0,Math.abs(ship.x-x)-halfWidth),ship.z-z);
       if(ship.stage==='ship'&&computerActions.has(actor.selection)&&!(actor.selection==='launch'&&surfaceLanded&&id!==crew().id)&&
-        Math.hypot(ship.x+1.27,ship.z+12.598)<3.25)useComputer(actor.selection);
+        distance<3)useComputer(actor.selection);
       return;
     }
     if(action==='hatch'){
@@ -122,7 +122,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       case 'pressurize': if(towerUnlocked&&terminal.bayPressure<1)pressurizing=true;break;
       case 'override': if(towerUnlocked&&terminal.bayPressure===1)gate.release();break;
       case 'holdDoor': if(atDoor(ship))gate.hold(id);break;
-      case 'recruitRobot': if(crew().members.length===1)robotRecruited=true;break;
+      case 'powerBots': if(towerUnlocked)setRobotPower();break;
+      case 'recruitRobot': if(robotPowered&&crew().members.length===1)robotRecruited=true;break;
     }
   }
   function nearTablet(ship){return ship?.stage==='ship'&&ship.x<quartersX+2.08&&Math.hypot(ship.x-quartersX-2,ship.z-1.57)<3}
@@ -133,11 +134,18 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   }
   function crewPresence(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch,stage,hearts,suited,geared:suited&&oxygen>0}}
 
-  function updateGate(dt){
+  function setRobotPower(playSound=true){
+    if(robotPowered)return;
+    robotPowered=true;tower()?.powerBot();
+    if(playSound)sfx('ding');
+  }
+  function updateGate(dt,lobbyPlayer){
     const session=crew(),solo=session.members.length===1;
     if(badge)tower()?.collect();
     if(towerUnlocked)tower()?.unlock();
-    const robotReady=tower()?.updateGate(gate.state,robotRecruited,solo,dt);
+    if(robotPowered)tower()?.powerBot();
+    const leader=session.guest?session.members.find(member=>member.host)?.hub:lobbyPlayer;
+    const robotReady=tower()?.updateGate(gate.state,robotRecruited,solo,dt,leader);
     if(!session.guest){
       const {holder}=gate.state;
       if(holder==='robot'&&!solo)gate.drop(holder);
@@ -169,7 +177,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         const pos=hangarRamp.toWorld(local.x,0,local.z);
         b.x=pos.x;b.z=pos.z;
       }else tower().collide(b);
-      constrainHangarWalk(b,walkFromX,bodyRadius);
+      constrainHangarWalk(b,bodyRadius);
       const through=canPassDoor()&&portal(b.x,DOOR.x,DOOR.w/2);
       b.z=Math.max(through?WALL_Z-0.76:WALL_Z+0.53,b.z);
       // Follow slopes on foot while leaving the vertical jump arc to the walker.
@@ -213,8 +221,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       if(Math.abs(b.x)>1.94)b.z=Math.min(b.z,cockpit.entry-0.26);
       b.z=Math.max(b.z,cockpit.front+0.41);
       b.x=clamp(b.x,-4.08,4.08);
-      if(b.x>-2.96&&b.x<1.04)b.z=Math.max(b.z,-12.0);
-      if(b.x>=1.04&&b.x<3.99)b.z=Math.max(b.z,-12.38);
+      if(b.x>-3.28&&b.x<3.5)b.z=Math.max(b.z,-12.52);
     }
   }
   function say(text,seconds=3,id){
@@ -243,13 +250,14 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         lobby.seconds>0?'The lobby door is released for '+Math.ceil(lobby.seconds)+'s.':
         pressurizing?'Wait for Hangar 3 to finish pressurizing.':
         towerUnlocked?terminal.bayPressure<1?'Use the Bay Control console to pressurize Hangar 3.':
-        crew().members.length===1&&!robotRecruited?'Find a way to hold the door while you use Bay Control.':
+        crew().members.length===1&&!robotPowered?'Restore power to the service bot at Bay Control.':
+        crew().members.length===1&&!robotRecruited?'Ask the service bot to help hold the lobby door.':
         crew().members.length>1?'Send a crewmate to the lobby door before using Bay Control.':'Use the lobby release at Bay Control.':
         badge?'Use the access badge to unlock Bay Control.':'Find a way into the Bay Control tower.';
     }else if(stage==='bunk'||stage==='rising')objective='Get out of bed.';
     else if(!wearing)objective='Put on your jacket.';
     else if(!approved)objective='Edit or approve your nametag at the mirror.';
-    else if(!key)objective='Select the bulge in the mirror to take the key.';
+    else if(!key)objective='Select the access card in the mirror.';
     else if(!crewUnlocked)objective='Unlock the crew quarters.';
     else if(down)objective='Get back on your feet.';
     else if(terminal.docked)objective=vacuumAtHatch()&&(!suited||oxygen<=0)?
@@ -340,10 +348,12 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       if(vanity)return vanity;
     }
     const hit=ray.intersectObjects(targetList.filter(o=>o.visible))[0];
-    if(hit&&hit.point.distanceTo(camera.position)<2.85){
+    const action=hit?.object.userData.action;
+    const flightControl=action==='pilot'||action==='previousTarget'||action==='nextTarget'||action==='surfaceFlight';
+    if(hit&&hit.point.distanceTo(camera.position)<(flightControl?3.15:2.85)){
       if(hit.object===art.terminal)return terminalAction(hit.uv);
       if(hit.object===art.tablet.mesh)return art.tablet.action(hit.uv);
-      return hit.object.userData.action;
+      return action;
     }
     return seat&&view.pitch< -0.44?'seat':null;
   }
@@ -358,7 +368,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     hail:'Hail station',obera:'Hail Obera',queue:'Queue message for relay',wait:'Await clearance',launch:'Launch ship',cargo:'Check Quantum Freezer cargo',
     atmosphere:'Read atmosphere sensors',fuel:'Check hangar fuel report',pressurize:'Pressurize Hangar 3',
     towerSuit:'Stow spacesuit',badge:'Pick up bay access badge',towerDoor:'Use Bay Control door',override:'Release lobby door for '+lobbyReleaseSeconds+' seconds',
-    holdDoor:'Hold lobby door',recruitRobot:'Ask the maintenance robot for help',serviceDoor:'Try service access door'
+    holdDoor:'Hold lobby door',powerBots:'Power on service bots',recruitRobot:'Ask the maintenance robot for help',
+    serviceDoor:'Try emergency access door'
   };
   function label(id){
     if(typeof id==='object')return id.label;
@@ -390,7 +401,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       case 'recover':
         down=false;recover=0.56;sfx('step');return true;
       case 'jacket':
-        wearing=true;refreshJacket();sfx('pick');say('Something hard presses against your jacket pocket.');break;
+        wearing=true;refreshJacket();sfx('pick');say('An access card peeks out of your jacket pocket.');break;
       case 'mirror':
         if(!wearing)say('Your jacket is still on the hanger.');
         else if(!approved)say('Check the nametag on the panel beside the mirror.');
@@ -407,7 +418,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         approved=true;refreshJacket();sfx('pick');break;
       case 'key':
         if(!approved)say('Edit or approve your nametag first.');
-        else{key=true;refreshJacket();sfx('pick');say('You found the crew quarters key.')}
+        else{key=true;refreshJacket();sfx('pick');say('You found the crew quarters access card.')}
         break;
       case 'quarters':
         if(!key)say('The crew quarters are locked.');
@@ -447,7 +458,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       case 'badge':
         sharedAction('badge');sfx('pick');say('Bay Operations access badge.');break;
       case 'serviceDoor':
-        sfx('door');say('The service access door is locked.');break;
+        sfx('door');say('The emergency access door is locked.');break;
+      case 'powerBots':
+        sharedAction('powerBots');break;
       case 'towerDoor':
         if(!badge)say('Bay Control requires an operations badge.');
         else{sharedAction('towerDoor');sfx('door')}
@@ -472,6 +485,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         break;
       }
       case 'recruitRobot':
+        if(!robotPowered){say('The service bot is offline.');break}
         sharedAction('recruitRobot');sfx('pick');say('Milo will hold the lobby door. Use the release at Bay Control.',5);break;
       default:
         if(id==='launch'&&surfaceLanded&&crew().guest)say('The host controls the ship.');
@@ -782,7 +796,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         else lookStep(view,dt,input.lx||0,input.ly||0);
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
         if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
-        if(!seat){walkFromX=body.x;walker.step(dt,input,view.yaw)}
+        if(!seat)walker.step(dt,input,view.yaw);
       }
       if(terminal.docked)updateBay(dt);
       if(stage==='ship'&&airlock===1&&body.z>=SHIP_AIRLOCK.z){
@@ -894,7 +908,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   }
   function crewWorld(){
     return {elapsed,lateral,orbitClock,startedApproach,callSent,accepted,docked:terminal.docked,manual,cruising,
-      airlockOpen,badge,towerUnlocked,pressurizing,bayPressure:terminal.bayPressure,crewUnlocked,gate:gate.state,passed:[...passed],
+      airlockOpen,badge,towerUnlocked,robotPowered,pressurizing,bayPressure:terminal.bayPressure,crewUnlocked,gate:gate.state,passed:[...passed],
       position:cruise.position.toArray(),yaw:cruise.yaw,pitch:cruise.pitch,returning:cruise.returning,
       site:landingSite,surface:surface?.snapshot(),surfaceLanded,tablet:art.tablet.snapshot(),tabletUser,
       computer:{mode:terminal.mode,calls:terminal.calls,scope:terminal.scope,projected:terminal.projected,queued:terminal.queued}};
@@ -922,6 +936,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     if(world.crewUnlocked&&!crewUnlocked){crewUnlocked=true;bunk.unlock()}
     if(world.badge&&!badge){badge=true;tower()?.collect()}
     if(world.towerUnlocked&&!towerUnlocked){towerUnlocked=true;tower()?.unlock()}
+    if(world.robotPowered)setRobotPower(!first);
     art.tablet.sync(world.tablet);tabletUser=world.tabletUser;
     gate.apply(world.gate);passed.clear();for(const id of world.passed)passed.add(id);
     manual=world.manual;cruising=world.cruising;
@@ -981,14 +996,14 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   refreshJacket();art.drawComputer(terminal,null);updatePilot();position();updateObjective();updateHud();
   return {update,render,look,show,cancel,wakeAlarm,toggleCamera,crewPresence,crewWorld,syncCrewWorld,applyCrewAction,
     releaseCrewSync(){guestWorld=null},
-    updateAfterArrival(dt){if(arrived){updateGate(dt);if(dt>0)updateCrewModels(dt)}},
+    updateAfterArrival(dt,player){if(arrived){updateGate(dt,player);if(dt>0)updateCrewModels(dt)}},
     hangarCrewAvatars:()=>arrived?crewAvatars('hangar'):[],
     use(x,y){return use(aim(x,y))},
     get active(){return active},get editing(){return editing},get aimed(){return !!selected&&shown},
     get pitchEnabled(){return seat&&cruising&&manual&&!cruise.returning&&!surface?.motion&&!surfaceLanded},
     get position(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch}},
     get camera(){return camera},
-    get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime:gate.state.seconds,lobbyGate:gate.state,robotRecruited,manual,lateral,thrust,
+    get state(){return {stage,clock,elapsed,wearing,approved,key,crewOpen,seat,down,airlock,arrived,badge,towerUnlocked,overrideTime:gate.state.seconds,lobbyGate:gate.state,robotRecruited,robotPowered,manual,lateral,thrust,
       cruising,returning:cruise.returning,speed:cruise.speed,heading:cruise.yaw,flightPosition:cruise.position.toArray(),
       destination:cruise.targetIndex,surfaceLanded,surfaceMotion:surface?.motion,surfaceCoordinates:surfaceLanded?surface.coordinates:null,
       suited,oxygen,hearts,chase:shipView==='chase',shipView,flightPitch:cruise.pitch,characterView:characterCamera(),altitude:cruise.altitude,...terminal}}

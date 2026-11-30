@@ -38,11 +38,17 @@ export function createJacket(parent,x,y,z,rotation,scale){
   bulge.name='Jacket pocket bulge';bulge.position.set(0.17,-0.171,0.128);
   bulge.rotation.z=-0.26;
   bulge.scale.set(0.108,0.077,0.064);bulge.visible=false;group.add(bulge);
+  const card=new THREE.Group();card.name='Pocket access card';card.position.set(.179,-.063,.143);
+  card.rotation.z=-.17;card.visible=false;group.add(card);
+  const cardFace=box(new THREE.MeshStandardMaterial({color:0xe6b76b,roughness:.66}),0,0,0,.109,.058,.013);
+  card.add(cardFace);
+  card.add(box(edge,-.017,.008,.008,.063,.009,.004));
+  card.add(box(hardware,.032,.013,.008,.014,.016,.004));
   const nametag=worldSign(group,'DELVER',-0.17,0.117,0.134,0.225,0.071,{
     background:'#162329',border:'#69818a',color:'#dbe8df',font:'700 100px monospace'
   });
   let lastName;
-  return {group,bulge,update(name,color,look){
+  return {group,bulge,card,cardFace,update(name,color,look){
     fabric.color.setHex(colors[color]);
     const selected=appearanceField.trim.colors[appearanceChoice(look,appearanceField.trim)];
     if(selected)trim.color.setRGB(...selected.slice(0,3));else trim.color.copy(hardware.color);
