@@ -531,11 +531,14 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   }
 
   /* ---------- the glass kiln: a walkable arcade hall ---------- */
-  function kiln(){
+  function kiln(seed){
     const {W,H}=KILN,C=0.2,BY=1.35,KZ=-6.3,CZ=-0.4,RX=6,RZ=7,RH=7.5,EYE=1.6,REACH=2.5,SNAP=0.2,SNAPT=0.15,RAD=0.32;
     const S={t:0,rep:0,softT:0,endT:0,shake:0,yaw:0,pitch:-0.05,vx:0,vz:6.2,vyaw:0,vpitch:-0.05,tx:0,tz:6.2,tyaw:0,tpitch:-0.05,tjy:0,hasPose:false,
       aim:-1,held:-1,pb:-1,pl:0,tb:-1,started:false,lit:0,jy:0,eyeY:EYE,sink:[0,0,0,0,0],hot:[0.6,0.6,0.6,0.6,0.6]};
-    const K=S.K=kilnGame(Math.random);
+    const limit=o.fieldworkLimit?.();
+    let sequence=limit?rng32(seed):null,draws=0;
+    const nextRandom=()=>{draws++;return sequence()};
+    const K=S.K=kilnGame(limit?nextRandom:Math.random);
     // walking, sprinting and jumping come from the shared walker (src/movement.js); the hall only says what is solid
     const WK=S.walker=createRoomWalker({o,eye:EYE,x:0,z:6.2,collide:b=>collide(b)});
     Object.defineProperty(S,'px',{get:()=>WK.b.x,set:v=>{WK.b.x=v}});Object.defineProperty(S,'pz',{get:()=>WK.b.z,set:v=>{WK.b.z=v}});
@@ -670,10 +673,11 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     };
     const hud=()=>o.hud(!A.watching&&!A.playing()?'<b>THE GLASS KILN</b>':K.over==='win'?'<b>The glass parts.</b>':K.over==='dead'?'<b>The kiln is full.</b>':
       !S.started?`<b>THE GLASS KILN</b><br>Walk to the console and press any button to light the kiln<br><small>${o.hint()}</small>`:
-      `<b>THE GLASS KILN</b><br>Rows burned <b>${K.cleared} / ${KILN.need}</b> &nbsp;·&nbsp; ash rises in ${Math.max(0,Math.ceil(K.ashT))}s<br><small>${o.hint()}</small>`);
+      `<b>THE GLASS KILN</b><br>Rows burned <b>${K.cleared} / ${KILN.need}</b> &nbsp;·&nbsp; ash rises in ${Math.max(0,Math.ceil(K.ashT))}s${limit?' &nbsp;·&nbsp; Moves left '+Math.max(0,limit-K.moved):''}<br><small>${o.hint()}</small>`);
+    S.fieldworkSubject=()=>S.started?new THREE.Vector3(0,BY+bh*.5,KZ):null;
     const landed=n=>{
       if(n<0)return;
-      if(n>0){o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);o.noise(0.35,0.25,2400,0.8);o.rumble(160,0.5,0.6);S.shake=0.25}
+      if(n>0){o.fieldworkCue?.('kiln');o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);o.noise(0.35,0.25,2400,0.8);o.rumble(160,0.5,0.6);S.shake=0.25}
       else{o.tone(110,0.09,'square',0.1,0,-30);o.rumble(50,0.2,0.3)}
       S.softT=0;
     };
@@ -774,7 +778,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         if(K.over==='win'){S.door.position.x=S.doorX+ss(0.2,1.5,S.endT)*1.5;S.glass.material.opacity=0.07*(1-ss(0,1,S.endT))}
         S.fade=ss(K.over==='win'?1.4:1.1,K.over==='win'?2.0:1.7,S.endT);
         hud();visuals(dt);draw();
-        if(S.endT>(K.over==='win'?2.0:1.7))finish({k:K.over==='win'?'win':'dead',why:'kiln'});
+        if(S.endT>(K.over==='win'?2.0:1.7))finish({k:K.over==='win'?'win':'dead',why:'kiln',moves:K.moved});
         return;
       }
       if(A.watching||!A.playing()){
@@ -787,6 +791,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         K.fallT+=dt;const iv=S.held===3?0.045:Math.max(0.45,1.0-K.cleared*0.1);
         if(K.fallT>=iv){K.fallT=0;landed(K.step())}
       }
+      if(limit&&K.moved>limit)K.over='dead';
       if(S.started){
         K.ashT-=dt;
         if(K.ashT<=0&&!K.over){K.ashT=KILN.ash;K.rise();o.noise(0.5,0.3,260,0.9);o.tone(80,0.4,'sawtooth',0.15,0,-20);S.shake=0.2}
@@ -794,17 +799,23 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       runes();visuals(dt);hud();draw();
     };
     S.snap=()=>{const p=K.piece,n=K.next,fl=[];for(const f of K.flash)if(f.t>0)fl.push([f.y,+f.t.toFixed(2)]);
-      return {g:Array.from(K.g).join(''),p:p?[p.col,p.x,p.y,p.c.flat()]:null,n:n?[n.col,n.c.flat()]:null,cl:K.cleared,a:+K.ashT.toFixed(1),o:K.over,f:fl,e:+S.endT.toFixed(2),
+      return {g:Array.from(K.g).join(''),p:p?[p.col,p.x,p.y,p.c.flat()]:null,n:n?[n.col,n.c.flat()]:null,cl:K.cleared,mv:K.moved,rd:draws,ft:K.fallT,a:+K.ashT.toFixed(1),o:K.over,f:fl,e:+S.endT.toFixed(2),
         x:+S.px.toFixed(2),z:+S.pz.toFixed(2),jy:+S.jy.toFixed(2),yw:+S.yaw.toFixed(2),pt:+S.pitch.toFixed(2),am:S.aim,hd:S.held,st:S.started?1:0}};
     const cells=a=>{if(!Array.isArray(a)||a.length<2||a.length>16||a.length%2)return null;const c=[];
       for(let i=0;i<a.length;i+=2){const x=a[i],y=a[i+1];if(!Number.isInteger(x)||!Number.isInteger(y)||Math.abs(x)>6||Math.abs(y)>6)return null;c.push([x,y])}return c};
-    S.apply=q=>{
+    S.apply=(q,quiet=false)=>{
       if(typeof q.g==='string'&&q.g.length===W*H&&/^[0-4]+$/.test(q.g))for(let i=0;i<W*H;i++)K.g[i]=q.g.charCodeAt(i)-48;
       if(q.p===null)K.piece=null;
       else if(Array.isArray(q.p)){const c=cells(q.p[3]),[col,x,y]=q.p;if(c&&Number.isInteger(col)&&col>=1&&col<=4&&Number.isInteger(x)&&Number.isInteger(y)&&x>-8&&x<16&&y>-8&&y<40)K.piece={c,col,x,y}}
       if(q.n===null)K.next=null;
       else if(Array.isArray(q.n)){const c=cells(q.n[1]),col=q.n[0];if(c&&Number.isInteger(col)&&col>=1&&col<=4)K.next={c,col}}
-      if(Number.isInteger(q.cl)&&q.cl>=0&&q.cl<100){if(q.cl>K.cleared){o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);S.shake=0.25}K.cleared=q.cl}
+      if(Number.isInteger(q.cl)&&q.cl>=0&&q.cl<100){if(q.cl>K.cleared&&!quiet){if(!A.watching)o.fieldworkCue?.('kiln');o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);S.shake=0.25}K.cleared=q.cl}
+      if(Number.isSafeInteger(q.mv)&&q.mv>=0)K.moved=q.mv;
+      if(limit&&Number.isSafeInteger(q.rd)&&q.rd>=0&&q.rd<=2000){
+        if(q.rd<draws){sequence=rng32(seed);draws=0}
+        while(draws<q.rd)nextRandom();
+      }
+      if(nf(q.ft))K.fallT=clamp(q.ft,0,1);
       if(nf(q.a))K.ashT=clamp(q.a,0,KILN.ash);
       if(q.o===null||q.o==='win'||q.o==='dead')K.over=q.o;
       if(Array.isArray(q.f)){K.flash=[];for(const f of q.f.slice(0,8))if(Array.isArray(f)&&Number.isInteger(f[0])&&nf(f[1])&&f[0]>=0&&f[0]<H)K.flash.push({y:f[0],t:clamp(f[1],0,0.45)})}
@@ -818,7 +829,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(Number.isInteger(q.hd)&&q.hd>=-1&&q.hd<5)setHeld(q.hd);
       if(q.st===0||q.st===1)S.started=q.st===1;else if(q.st===undefined)S.started=true;
     };
-    S.partyApply=q=>S.apply(q);
+    S.partyApply=S.apply;
     S.frame=()=>{
       cam.fov=fovFor(cam.aspect);
       const sh=S.shake>0?S.shake*0.12:0;
@@ -1639,7 +1650,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       cur.update(0,Z);
     }
   };
-  A.shared=q=>{if(cur&&!A.watching&&q)cur.partyApply?.(q)};
+  A.shared=(q,quiet=false)=>{if(cur&&!A.watching&&q)cur.partyApply?.(q,quiet)};
   A.partyInput=(kind,data,id,pose)=>cur?.partyInput?.(kind,data,id,pose);
   A.partyPose=()=>{
     const walker=cur?.walker,b=walker?.b;
@@ -1679,14 +1690,14 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
     }
   }
-  A.render=()=>{
+  A.render=(fieldPhoto=false)=>{
     if(!cur)return;
     const sz=renderer.getSize(new THREE.Vector2()),pr=renderer.getPixelRatio();
     cam.aspect=sz.x/Math.max(1,sz.y);
     if(cur.frame)cur.frame();
     cam.updateProjectionMatrix();
     const walker=cur.walker,view=o.cameraView?.()||'first';
-    externalView=!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
+    externalView=!fieldPhoto&&!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
       &&!cur.veil?.visible&&viewRig.place(cam,view,walker.eye-crouchOffset(walker.b,walker.eye),cameraClearance);
     const hand=cur.hand,showHand=hand?.visible;
     if(externalView){

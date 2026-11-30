@@ -300,9 +300,17 @@
   .admin-override [role=status]{color:#a5efc0}
   .shared-terminal input:disabled,.shared-terminal select:disabled{opacity:.8}
   #archiveBack{position:fixed;z-index:8;top:calc(12px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#322b40;color:#ffe7ca;border:1px solid #b48f77}
+  body.kilnroom #archiveBack{top:calc(105px + env(safe-area-inset-top))}
   #phoneOpen,#phone{position:fixed;z-index:8}
   #phoneOpen{right:max(18px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));padding:8px 12px;background:#142b2b;color:#d6f5df;border:1px solid #568178;box-shadow:none;font:700 12px system-ui;text-shadow:none}
   #phoneOpen kbd{margin-left:6px;color:#9fbab1}
+  body.inroom #phoneOpen{bottom:82px}
+  body.inroom.touch #phoneOpen{bottom:calc(145px + env(safe-area-inset-bottom))}
+  body.inroom:has(#phone:not([hidden])) #doorPartyActions{left:max(14px,env(safe-area-inset-left));right:auto}
+  @media(max-width:700px){body.inroom:has(#phone:not([hidden])) #doorPartyActions{display:none}}
+  #phone.ember-wallpaper{background:radial-gradient(ellipse at bottom right,#57301c,#122121 65%)}
+  #fieldworkNote{margin-top:9px}
+  #fieldworkEvidence img{max-width:100%;margin-top:8px}
   #phone{right:max(14px,env(safe-area-inset-right));bottom:max(56px,calc(env(safe-area-inset-bottom) + 56px));width:min(390px,calc(100vw - 28px));max-height:calc(100dvh - 72px);overflow:auto;overscroll-behavior:contain;touch-action:pan-y;box-sizing:border-box;padding:17px 20px 18px;border:1px solid #567970;border-radius:16px;background:#102121;color:#e4f6eb;font:14px/1.35 system-ui;box-shadow:0 12px 42px #000a;text-align:left}
   #phone header,#phone .phone-heading,#phone li{display:flex;align-items:center;justify-content:space-between;gap:12px}
   #phone h2,#phone h3,#phone p,#phone figure{margin:0}
@@ -364,6 +372,7 @@
   <header><div><h2 id="phoneTitle">P.H.O.N.E.</h2><small>Personal Hardened Omni-Node Engine</small></div><button type="button" data-phone-close>Close</button></header>
   <nav aria-label="P.H.O.N.E. apps">
     <button type="button" data-phone-tab="archive">Mob Archive</button>
+    <button type="button" data-phone-tab="fieldwork">Door Archive</button>
     <button type="button" data-phone-tab="camera">Camera &amp; Recorder</button>
     <button type="button" data-phone-tab="settings">Settings</button>
     <button type="button" data-phone-tab="news">Update Log</button>
@@ -378,6 +387,19 @@
     <p data-phone-trial-note role="status" hidden></p>
     <ul data-phone-categories aria-label="Research categories"></ul>
     <ul data-phone-unlocks aria-label="Research unlocks"></ul>
+  </section>
+  <section data-phone-panel="fieldwork" hidden>
+    <label class="phone-mob">Room <select id="fieldworkRoom"></select></label>
+    <div class="phone-heading"><h3 id="fieldworkName"></h3><small id="fieldworkScope"></small></div>
+    <ul id="fieldworkSteps"></ul>
+    <p id="fieldworkNote" hidden></p>
+    <div class="phone-controls">
+      <button type="button" id="fieldworkPhoto" hidden>Take photo</button>
+      <button type="button" id="fieldworkRecord" hidden>Start recording</button>
+      <button type="button" id="fieldworkPlay" hidden>Play recording</button>
+    </div>
+    <p id="fieldworkStatus" role="status"></p>
+    <figure id="fieldworkEvidence" hidden><img alt="Room fieldwork photo"></figure>
   </section>
   <section data-phone-panel="camera" hidden>
     <label class="phone-mob">Record species <select data-phone-mob></select></label>
