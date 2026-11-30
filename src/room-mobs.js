@@ -10,6 +10,7 @@ export const ROOM_MOBS={
   goose:{name:'Canada Goose',room:'moose'},
   mother:{name:'Mother Goose',room:'moose'},
   nightthing:{name:'The Night Thing',room:'hamlet'},
+  ranger:{name:'Ranger Robot',room:'rangerOverlook'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

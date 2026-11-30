@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {rangerModel} from './ranger-model.js';
 import {gooseModel,mooseModel} from './moose-defense.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
@@ -143,9 +144,13 @@ function marched(model,scale,flying,lift=0){
 export function roomMobExhibit(id){
   const group=new THREE.Group();
   const model=id==='guest'?guestModel():id==='teens'?teenPack():
-    id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():null;
+    id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():null;
   if(!model)return group;
-  if(id==='moose'){
+  if(id==='ranger'){
+    model.scale.setScalar(0.72);
+    model.userData.robot(true);
+    model.userData.exhibitPose=t=>model.userData.pose(t,{glitch:0.12});
+  }else if(id==='moose'){
     model.scale.setScalar(0.52);
     model.userData.exhibitPose=time=>model.userData.pose(time,1,0);
   }else if(id==='goose')marched(model,0.8,true,0.2);

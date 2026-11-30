@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-30',title:'A breath of fresh air',
+    body:'There’s another strange door to discover on your descent. Take a moment to enjoy the view.'},
   {date:'2026-11-30',title:'A clearer approach to Hangar 3',
     body:'The cockpit displays sit below the windshield and the station beacon blinks from the cliff top. Look for the family photo in the galley, then check the service bot status and the empty EVA racks in Bay Control.'},
   {date:'2026-11-29',title:'A closer look at Obera',
