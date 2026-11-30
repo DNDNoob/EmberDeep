@@ -39,13 +39,20 @@ export function createShipTablet(parent,display,box,metal){
   }
   const screen=display(group,0,0.014,0.033,0.799,0.947,720,880);
   const rowStart=162,rowHeight=101;
-  let open=false,article=-1;
+  let open=false,article=-1,crewPage=false,crew={};
   function draw(){
     const {text,rect,wrap}=screen;
     rect(0,0,720,880,'#122127');rect(0,0,720,113,'#253e46');
-    text('THE OBERA REGISTER',30,57,39,'#f0e7d6',700);
-    text('SYSTEM NEWS FEED',32,91,23,'#9bc4c2',700);
-    if(article<0){
+    text(crewPage?'CREW LINK':'THE OBERA REGISTER',30,57,39,'#f0e7d6',700);
+    text(crewPage?'EMBARKATION TERMINAL':'SYSTEM NEWS FEED',32,91,23,'#9bc4c2',700);
+    if(crewPage){
+      text(crew.code?'ROOM '+crew.code:'PRIVATE SHIP SESSION',33,173,30,'#f0e7d6',700);
+      wrap(crew.code?`${crew.count} aboard. Share the invite to bring your crew onto the ship.`:
+        'Host the ship here, then share the invite with your crew.',33,255,28,645,'#ccdfdc',40);
+      if(crew.code&&crew.link)wrap(crew.link,33,387,18,645,'#8db6bd',32);
+      rect(32,504,655,84,'#315158');
+      text(crew.code?'COPY CREW INVITE':'HOST THIS SHIP',54,557,29,'#fff1d2',700);
+    }else if(article<0){
       text('LATEST HEADLINES',30,147,23,'#ffbc83',700);
       articles.forEach(({section,title,sponsored},i)=>{
         const y=rowStart+i*rowHeight;
@@ -64,25 +71,44 @@ export function createShipTablet(parent,display,box,metal){
       let y=bottom+79;
       for(const paragraph of body)y=wrap(paragraph,30,y,26,654,'#ccdfdc',36)+59;
     }
-    rect(19,787,682,69,'#3b575b');
-    text(article<0?'CLOSE TABLET':'‹ BACK TO HEADLINES',34,829,24,'#f4e6cf',700);
+    rect(19,787,article<0&&!crewPage?330:682,69,'#3b575b');
+    text(article<0&&!crewPage?'CLOSE TABLET':'‹ BACK TO HEADLINES',34,829,24,'#f4e6cf',700);
+    if(article<0&&!crewPage){rect(362,787,339,69,'#3b575b');text('CREW LINK ›',385,829,24,'#f4e6cf',700)}
     screen.changed();
   }
   function action(uv){
     if(!open)return {kind:'tablet',label:'Open news tablet'};
     const y=(1-uv.y)*880;
+    if(crewPage){
+      if(y>=787&&y<=856)return {kind:'crewBack',label:'Back to headlines'};
+      if(y>=504&&y<=588)return {kind:'crewHost',label:crew.code?'Copy crew invite':'Host ship for friends'};
+      return null;
+    }
+    if(article<0&&y>=787&&y<=856&&uv.x>.50)return {kind:'crewPage',label:'Open Crew Link'};
     if(y>=787&&y<=856)return {kind:article<0?'close':'back',label:article<0?'Close tablet':'Back to headlines'};
     const row=Math.floor((y-rowStart)/rowHeight);
     if(article<0&&articles[row])return {kind:'article',index:row,label:articles[row].sponsored?'View advertisement':'Read headline'};
     return null;
   }
   function setOpen(value){
-    open=value;article=-1;
+    open=value;article=-1;crewPage=false;
     if(open){group.position.set(2.43,1.54,1.57);group.rotation.set(-0.13,-Math.PI/2,0,'YXZ')}
     else{group.position.set(2.18,1.009,1.58);group.rotation.set(-Math.PI/2,0,Math.PI/2)}
     draw();
   }
   function select(index){article=index;draw()}
+  function showCrew(value,page=true){
+    if(!page&&value.code===crew.code&&value.count===crew.count&&value.link===crew.link)return;
+    crew=value;
+    if(page)crewPage=true;
+    if(crewPage)draw();
+  }
+  function back(){crewPage=false;draw()}
+  function sync(state){
+    if(open!==state.open)setOpen(state.open);
+    if(article===state.article&&crewPage===state.crewPage)return;
+    article=state.article;crewPage=state.crewPage;draw();
+  }
   setOpen(false);
-  return {mesh:screen.mesh,action,setOpen,select};
+  return {mesh:screen.mesh,action,setOpen,select,showCrew,back,sync,snapshot:()=>({open,article,crewPage})};
 }

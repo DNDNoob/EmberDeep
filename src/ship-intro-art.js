@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
 import {createJacket} from './jacket.js';
 import {createShipTablet} from './ship-tablet.js';
+import {createShipFamilyPhoto} from './ship-family-photo.js';
 import {buildShipApproach} from './ship-approach.js';
 import {SHIP_AIRLOCK} from './hangar.js';
 import {breathableOxygen,cabinPressure,hangarAtmosphere,hangarFuel,stationDesignation} from './hangar-systems.js';
@@ -106,6 +107,7 @@ export function buildIntroArt(scene,orbits){
   box(quarters,metal(0x906848),2.27,0.955,1.57,1.12,0.045,1.38);
   for(const z of [1.02,2.11])box(quarters,trim,2.49,0.42,z,0.45,0.84,0.09);
   const tablet=createShipTablet(quarters,display,box,metal);
+  const familyPhoto=createShipFamilyPhoto(quarters,box,metal);
 
   // Main passage. Openings are built into the bulkheads around the hatch and freezer glass.
   wall(0,-0.101,-4.2,4.48,0.2,8.52);wall(0,2.91,-4.2,4.52,0.18,8.54);
@@ -191,14 +193,15 @@ export function buildIntroArt(scene,orbits){
     const model=new THREE.Group(),outfit=suit.clone();outfit.visible=true;outfit.position.y=-.37;model.add(outfit);
     model.name='Player EVA suit';
     box(outfit,edge,0,1.32,-.11,.43,.51,.15);
+    const tankGeometry=new THREE.CapsuleGeometry(.093,.41,6,12);
     for(const x of [-.125,.125]){
-      const tank=new THREE.Mesh(new THREE.CapsuleGeometry(.093,.41,6,12),tankMat);
+      const tank=new THREE.Mesh(tankGeometry,tankMat);
       tank.position.set(x,1.3,-.217);outfit.add(tank);
     }
     box(outfit,teal,0,1.49,-.282,.12,.028,.025);
     const gait=outfit.children.filter(part=>part.userData.stride).map(part=>[part,part.position.z]);
     model.traverse(object=>{object.userData.cam=true});
-    return {model,pose(body,yaw){
+    return {model,dispose:()=>tankGeometry.dispose(),pose(body,yaw){
       model.position.set(body.x,body.y,body.z);model.rotation.y=Math.PI-yaw;
       const move=Math.min(1,Math.hypot(body.vx,body.vz));
       const stride=Math.sin(body.bob*2)*move;
@@ -571,7 +574,7 @@ export function buildIntroArt(scene,orbits){
     skin.add(batch);
   }
   return {syncJacket,terminal:terminal.mesh,computerAction,drawComputer,drawPilot,
-    tablet, cabin:skin,targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons,
+    tablet,familyPhoto,cabin:skin,targets:[jacketTarget,quartersTarget,hatchTarget,seatTarget,beltTarget,pilotTarget,...chartButtons,
       suitTarget,oxygenTarget,surfaceTarget],
     setSuit(worn){suit.visible=!worn;suitSign.setLabel(['EVA SUIT',worn?'IN USE':'STOWED'])},createEvaModel,
     setSurface(mode,detail,time){

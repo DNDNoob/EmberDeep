@@ -119,12 +119,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
   }});
-  let closingHangar=0;
   const intro=shipIntro&&createShipIntro({...shipIntro,sfx,appearance,
     ready:()=>lobbyReady,tower:()=>hangar?.tower,door:progress=>hangarFront?.setAccess(progress),
     hangarClearance:lobbyClearance,createAvatar,
     arrive(x,z,yaw,pitch){
-      closingHangar=1;
       channel=null;Object.assign(walker.b,{x,z,y:0,vx:0,vz:0,vy:0,bob:0});
       bunk.place(x,z);view.yaw=yaw;view.pitch=pitch;
     }
@@ -669,10 +667,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
   function update(dt,input=zero,elapsed=dt,paused=false){
     if(intro?.active){intro.update(dt,input,paused);return}
-    if(closingHangar>0){
-      closingHangar=Math.max(0,closingHangar-dt/0.58);
-      hangarFront.setAccess(closingHangar);
-    }
+    intro?.updateAfterArrival(dt);
     if(study){
       studyYaw-=input.lx*dt*2.2;
       studyPitch=clamp(studyPitch-input.ly*dt*2.2,-1.05,1.15);
@@ -733,13 +728,13 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
   function render(exposure,time,mazeExposure=exposure){
     if(intro?.active){
-      intro.render(renderer,exposure,(camera,fromFlightDeck=false,airlockOpen=false,eva=null)=>{
+      intro.render(renderer,exposure,(camera,fromFlightDeck=false,airlockOpen=false,avatars=[])=>{
         animateLobby(time,camera);pool();
         lights.update(camera,0.08);
         hangar.setFlightView(fromFlightDeck,airlockOpen);
-        if(eva)scene.add(eva);
+        for(const avatar of avatars)scene.add(avatar);
         try{renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,camera)}
-        finally{if(eva)eva.removeFromParent();hangar.setFlightView(false)}
+        finally{for(const avatar of avatars)avatar.removeFromParent();hangar.setFlightView(false)}
       });
       return;
     }
@@ -765,6 +760,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }
     animateLobby(time,camera);
     placeCamera(scene,time);
+    const shipCrew=intro?.hangarCrewAvatars()??[];
+    for(const member of shipCrew)scene.add(member);
     try{
       const sharedVisible=sharedSettings&&!sharedSettings.hidden;
       if(sharedVisible){
@@ -776,6 +773,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       lights.update(camera,Math.min(0.1,Math.max(0,(time||0)-(lightT??(time||0)))));lightT=time||0;
       renderer.toneMappingExposure=THREE.MathUtils.lerp(exposure,mazeExposure,approach);renderer.setRenderTarget(null);renderer.render(scene,camera);
     }finally{
+      for(const member of shipCrew)member.removeFromParent();
       restoreCamera();
     }
   }

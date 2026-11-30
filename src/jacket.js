@@ -4,6 +4,7 @@ import {appearanceChoice,appearanceField} from './player-appearance.js';
 
 export const jacketColors=['Slate','Rust','Moss','Ocean','Plum','Charcoal','Gold'];
 const colors=[0x537077,0xbb6247,0x58734c,0x40799a,0x865d87,0x51575f,0xc3974d];
+export const jacketColorHex=index=>colors[index]??colors[0];
 const cube=new THREE.BoxGeometry();
 const shape=new THREE.Shape();
 const outline=[[-.31,-.36],[-.36,.19],[-.24,.36],[-.11,.4],[0,.28],[.11,.4],[.24,.36],[.36,.19],[.31,-.36]];

@@ -497,7 +497,7 @@ export function createFlightShip(parent){
 export function buildHangar(parent){
   const root=new THREE.Group();parent.add(root);
   root.name='Station hangar';
-  const tower=buildHangarControl(root);
+  const tower=buildHangarControl(root,{...DOOR,z:WALL_Z});
   const glowMap=glowTexture();
   const wallTex=wallTexture(),floorTex=floorTexture();
   const mats={

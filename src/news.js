@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'A crew for the crossing',
+    body:'The ship tablet can now invite friends aboard, and the crew quarters has a family photo from Hodrim. In Hangar 3, leave someone at the lobby door before you trigger the short release from Bay Control.'},
   {date:'2026-11-29',title:'A lighter step on Obera',
     body:'Lower gravity on the asteroid surface lets you jump higher and stay in the air longer.'},
   {date:'2026-11-29',title:'Stretch your legs',
