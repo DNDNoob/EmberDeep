@@ -35,6 +35,9 @@ import {hairAtlas,ATLAS_TILES} from './npc_hair.js';
 import {KEEPER} from './npc_recipes.js';
 import {createBabyFace,createFallVoid} from './babyface.js';
 import {pickVariant,VARIANTS} from './variants.js';
+import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,carveHaunted,buildHaunted,poseHaunted,disposeHaunted,buildGroundskeeper,hauntedDiorama,
+  hauntedStory,hauntedGround,hauntedCeiling,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,
+  guardHome,pedestal,courtyardAt} from './haunted-house.js';
 import {ARCHIVE_DEPTH,ARCHIVE_CEILING,ARCHIVE_CORRIDOR,ARCHIVE_BODY,BALCONY_Y,LIBRARIAN,isArchiveDepth,carveArchive,archiveGround,archiveBlocked,archiveHeadroom,archiveMobBlocked,archiveLowOpening,archiveHidden,drawArchive,drawLibrarian} from './forgotten-archive.js';
 import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom,
   castleHatchAt,startCastleHatch,castleWindowWall,drawCastleArchitecture,drawCastleDetails,drawCastleHatches,createCastleValley,
@@ -119,6 +122,7 @@ function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt
 function randSeed(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.random()*c.length|0];return s}
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 let archiveRun=null;
+const spikeBoots=(()=>{const saved=lsGet('spikeBoots',null);return {owned:saved?.owned===true,equipped:saved?.owned===true&&saved?.equipped===true}})();
 const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith']);
 const store={
   get:lsGet,
@@ -150,6 +154,8 @@ const BIOMES=[
   {base:26,name:'The Dark Forest',   wall:[0.7,0.9,0.7],  floor:[0.8,0.85,0.75], ceil:[0,0,0],        torch:[1.0,0.76,0.46], amb:[0.005,0.012,0.009], stone:[0.3,0.28,0.24], spec:[0.05,0.16,0.04], wet:0.45},
   {base:0,name:'Forgotten Archive',wall:[1.24,1.02,0.72],floor:[1.06,0.9,0.68],ceil:[0.86,0.77,0.61],torch:[1,0.81,0.57],amb:[0.072,0.055,0.038],stone:[0.58,0.42,0.28],spec:[0.11,0.12,0.04],wet:0},
   {base:0,name:'Abandoned Castle',grayStone:true,wall:[1.02,0.99,0.95],floor:[0.90,0.87,0.83],ceil:[0.78,0.75,0.72],torch:[1,0.95,0.87],amb:[0.073,0.070,0.065],stone:[0.43,0.41,0.39],spec:[0.11,0.10,0.09],wet:0.06},
+  {base:0,name:'Haunted House',wall:[.92,.88,.91],floor:[.88,.82,.79],ceil:[.8,.76,.82],torch:[1,.76,.52],
+    amb:[.125,.122,.154],stone:[.42,.33,.32],spec:[.11,.10,.09],wet:0},
 ];
 const ITEM={
   shard:{cell:0,col:[0.35,0.9,1.0], size:0.36},
@@ -180,18 +186,40 @@ function bfs(g,W,H,sx,sy){
 // every floor that is not a Humming Rooms floor moves on to the next biome
 const ORDER=[0,1,2,3,5,6,7];
 function biomeIx(depth){return ORDER[(depth-1-Math.floor(depth/4))%ORDER.length]}
-function floorKind(depth){if(bossAt(depth))return 'arena';if(isArchiveDepth(depth))return 'archive';if(isCastleDepth(depth))return 'castle';if(depth>=4&&depth%4===0)return 'back';if(depth>=7&&depth%8===7)return 'forest';if(depth>=3&&depth%4===3)return 'cave';if(depth>=5&&depth%4===1)return 'dark';if(depth>=6&&depth%8===6)return 'rings';return 'maze'}
-const floorTypes={maze:'Stone Maze',cave:'The Hollow',back:'The Humming Rooms',dark:'The Black Hush',forest:'The Dark Forest',archive:'Forgotten Archive',castle:'Abandoned Castle',rings:'The Turning Rings'};
+function floorKind(depth){if(bossAt(depth))return 'arena';if(isArchiveDepth(depth))return 'archive';if(isCastleDepth(depth))return 'castle';if(depth===HAUNTED_DEPTH)return 'haunted';if(depth>=4&&depth%4===0)return 'back';if(depth>=7&&depth%8===7)return 'forest';if(depth>=3&&depth%4===3)return 'cave';if(depth>=5&&depth%4===1)return 'dark';if(depth>=6&&depth%8===6)return 'rings';return 'maze'}
+const floorTypes={maze:'Stone Maze',cave:'The Hollow',back:'The Humming Rooms',dark:'The Black Hush',forest:'The Dark Forest',archive:'Forgotten Archive',castle:'Abandoned Castle',haunted:'Haunted House',rings:'The Turning Rings'};
 function floorTypeName(depth){
   if(depth===0)return 'Lobby';
   const boss=bossAt(depth);
   return boss?'Boss arena · '+BOSSES[boss.i].arena:floorTypes[floorKind(depth)];
+}
+function groundskeeper(x=guardHome.x,z=guardHome.z){
+  return {type:GROUNDSKEEPER,x,z,gx:Math.floor(x),gy:Math.floor(z),face:-Math.PI/2,ph:0,state:0,stun:0,think:0,
+    hp:12,hpMax:12,rad:.21};
+}
+function genHaunted(seed){
+  const W=41,H=41,g=new Uint8Array(W*H),haunted=carveHaunted(g,W);
+  const rng=mulberry32(hashStr(seed+'#haunted')),bi=11,biome=BIOMES[bi],variant=pickVariant(rng,bi,0);
+  const item=(type,x,z,y=0)=>({type,x,z,y,tx:Math.floor(x),ty:Math.floor(z),got:false,ph:rng()*Math.PI*2});
+  const [tx,ty]=haunted.start,[ex,ez]=haunted.exit;
+  haunted.seen=Array.from({length:3},()=>new Uint8Array(W*H));
+  return {kind:'haunted',name:'Haunted House',W,H,g,cw:20,ch:20,bi,biome,variant,base:biome.base,haunted,
+    fogK:.65,ambK:1,ambT:[1,1,1],torchT:[1,1,1],wet:0,stone:biome.stone,
+    tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},start:{tx,ty,yaw:Math.PI/2},exit:{tx:ex,ty:ez,x:ex+.5,z:ez+.5},
+    seen:haunted.seen[0],dist:bfs(g,W,H,tx,ty),pocketMask:new Uint8Array(W*H),safeMask:new Uint8Array(W*H),
+    panelAt:new Uint8Array(W*H),panels:[],phantoms:[],pockets:[],props:[],discs:[],sdoors:[],pillars:[],npcs:[],sconces:[],rubble:[],litter:[],frames:[],blk:0,
+    shades:[groundskeeper()],
+    traps:[[15,10],[15,13],[21,18],[13,20]].map(([tx,ty])=>({tx,ty,x:tx+.5,z:ty+.5,ph:rng()*2.8,up:false})),
+    items:[item('shard',23.5,12.45),item('shard',10,4.9,STORY),item('shard',9.5,17.65,2*STORY),
+      item('oil',18.3,4.25),item('oil',18.2,17.55,STORY),item('oil',22.9,18,2*STORY),
+      item('flash',14.5,6.9),item('heart',23.65,20.35),item('gem',9.35,12.9),item('gem',22.3,18.4)]};
 }
 function genFloor(seedStr,depth,look){
   const rng=mulberry32(hashStr(seedStr+'#'+depth));
   const ri=n=>(rng()*n)|0;
   const trial=trialMob(look?.researchTrial);
   let kind=trial?'arena':floorKind(depth);
+  if(kind==='haunted')return genHaunted(seedStr);
   const BA=trial?{i:BOSSES.indexOf(researchBoss(trial)),cyc:0,research:trial.id}:kind==='arena'?bossAt(depth):null;
   const cw=BA?8:kind==='rings'?ringsHalf():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
   const idx=(x,y)=>y*W+x;
@@ -658,7 +686,7 @@ renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.shadowMap.enabled=SHADOWS>0;
 renderer.shadowMap.type=Q>=2?THREE.PCFSoftShadowMap:THREE.PCFShadowMap;
-const scene=new THREE.Scene(),forestSky=new THREE.Color(0x111d29);
+const scene=new THREE.Scene(),forestSky=new THREE.Color(0x111d29),hauntedSky=new THREE.Color(0x485466);
 const camera=new THREE.PerspectiveCamera(72,1,0.03,60);
 scene.add(camera);
 scene.fog=new THREE.FogExp2(0x000000,0.062);
@@ -1062,6 +1090,11 @@ function buildMesh(F,preview=false){
   const v=[],{W,H,g}=F,Y=F.boss?.research?2.2:F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
   if(F.start&&!F.lift&&!archiveRun)F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
   const dock=F.lift;
+  if(F.haunted){
+    const mesh=buildHaunted(F,mulberry32(hashStr(String(F.variant.seed))));
+    if(preview)return mesh;
+    installWorldMesh(F,mesh);return;
+  }
   if(F.rings){const mesh=ringsWorldMesh(F);if(preview)return mesh;installWorldMesh(F,mesh);return}
   const quad=(p,n,uv,layer)=>{for(const i of[0,1,2,0,2,3])v.push(p[i][0],p[i][1],p[i][2],n[0],n[1],n[2],uv[i][0],uv[i][1],layer)};
   const wallQuad=F.castle?(p,n,uv,layer)=>drawCastlePerimeterWall(F.castle,quad,p,n,uv,layer):quad;
@@ -1252,7 +1285,10 @@ function installWorldMesh(F,mesh,deferCleanup=false){
   if(worldMesh){
     const previous=worldMesh;
     scene.remove(previous);
-    const gone=()=>{previous.geometry.dispose();for(const c of previous.children)c.geometry?.dispose()};
+    const gone=()=>{
+      if(previous.userData.haunted)disposeHaunted(previous);
+      else{previous.geometry.dispose();for(const c of previous.children)c.geometry?.dispose()}
+    };
     if(deferCleanup)afterLiftFrame(gone);else gone();
   }
   worldMesh=mesh;scene.add(worldMesh);
@@ -3044,9 +3080,33 @@ function pickTalk(){
   q.fn();if(talk)buildTalk();
 }
 function moveTalk(d){if(!talk)return;const n=talk.opts.length;talk.sel=(talk.sel+d+n)%n;buildTalk()}
-function act(flash=true){if(loading||FX.frozen)return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&helpStart())return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
+function useHaunted(showGuard=true){
+  const h=F.haunted;
+  if(!h)return false;
+  const d=propInReach(h,P.x,P.z,P.y,P.yaw);
+  if(d){
+    if(MP.guest){
+      sendRunPresence(MP.hostId);
+      mpSend({k:'hauntedProp',d:R.depth,i:h.doors.indexOf(d)},MP.hostId);
+    }else{d.opened=true;sfx('door')}
+    return true;
+  }
+  if(!spikeBoots.owned&&P.y<.65&&Math.hypot(P.x-pedestal.x,P.z-pedestal.z)<1.38){
+    if(!hauntedGuardGone()){if(!showGuard)return false;say('The Groundskeeper guards these boots.',2)}
+    else if(archiveRun)say('You can claim the boots during a descent.',2.5);
+    else{
+      spikeBoots.owned=spikeBoots.equipped=true;
+      store.set('spikeBoots',spikeBoots);
+      sfx('shard');say(SPIKE_BOOTS+' equipped',3);
+    }
+    return true;
+  }
+  return false;
+}
+const hauntedGuardGone=()=>!F.shades.some(s=>s.type===GROUNDSKEEPER&&!s.dead);
+function act(flash=true){if(loading||FX.frozen)return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
 // mouse: left click attacks with a weapon in hand (or talks / opens when you have none), right click flashes
-function clickL(){if(state!=='play')return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if(F&&F.boss&&!nearNpc&&!nearDoor)wPunch();else act(false)}
+function clickL(){if(state!=='play')return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(F.haunted&&useHaunted(false))return;else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if((F?.boss||F?.haunted)&&!nearNpc&&!nearDoor)wPunch();else act(false)}
 function clickR(){if(state!=='play')return;emoteStop();if(P.down){mpCycle();return}if(!loading&&!FX.frozen)useFlash()}
 
 /* ---------- the Wheel of Misfortune ---------- */
@@ -4888,10 +4948,15 @@ const invCss=()=>{const st=document.createElement('style');st.textContent=
   '#inv button:disabled{opacity:.35;cursor:default}#inv .sup div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px solid rgba(255,255,255,.06)}#inv .sup div span:last-child{color:#fff}'+
   '#inv .ifx{font-size:12px;line-height:1.6}#inv .hint{margin-top:10px;font-size:11px;opacity:.6;text-align:center}#tInv{left:calc(24px + env(safe-area-inset-left));top:calc(150px + env(safe-area-inset-top));width:54px;height:54px;font-size:11px}';
   document.head.appendChild(st)};
+function toggleSpikeBoots(){
+  if(!spikeBoots.owned||archiveRun)return;
+  spikeBoots.equipped=!spikeBoots.equipped;
+  store.set('spikeBoots',spikeBoots);sfx('pick');invBuild();
+}
 function invBuild(){
   if(!INV.el){invCss();INV.el=document.createElement('div');INV.el.id='inv';INV.el.className='hidden';document.body.appendChild(INV.el);
     INV.el.addEventListener('click',e=>{e.stopPropagation();const c=e.target.closest('[data-f]'),bt=e.target.closest('button[data-a]');
-      if(bt){const a=bt.dataset.a;if(a==='drink')invUse(false);else if(a==='throw')invUse(true);else if(a==='l')invMove(-1);else if(a==='r')invMove(1);else if(a==='set'){POT.sel=INV.focus;POT.hudK='';sfx('pick');invBuild()}else if(a==='close')closeTalk();return}
+      if(bt){const a=bt.dataset.a;if(a==='drink')invUse(false);else if(a==='throw')invUse(true);else if(a==='l')invMove(-1);else if(a==='r')invMove(1);else if(a==='set'){POT.sel=INV.focus;POT.hudK='';sfx('pick');invBuild()}else if(a==='boots')toggleSpikeBoots();else if(a==='close')closeTalk();return}
       if(c){INV.focus=+c.dataset.f;invBuild()}});}
   INV.focus=Math.min(INV.focus,invPC()+ING_N-1);
   const el=INV.el,f=INV.focus,hex=a=>'rgb('+a.map(v=>Math.round(Math.min(1,v)*255)).join(',')+')';
@@ -4916,6 +4981,9 @@ function invBuild(){
   const sup=row('Hearts','♥ '+P.hp+' / '+maxHp())+row('Torch',Math.round(P.fuel)+'%')+row('Flash bombs',P.flash)+row('Ward stone',P.ward?'yes':'—')+row('Gate keys',P.keys||'—')+
     row('Weapon',wHeld()?WEAPON[wHeld()].name+' · level '+wLevelOf(SMITH.xp[wHeld()]).L+(wLevelOf(SMITH.xp[wHeld()]).need?' ('+Math.floor(wLevelOf(SMITH.xp[wHeld()]).into)+'/'+wLevelOf(SMITH.xp[wHeld()]).need+' XP)':'')+(wChoice(wHeld())?' · choice waiting':''):'—')+
     row('Pickaxe',P.pick>0?P.pick+' swings':'—')+row('Spike traps',P.spikeTraps||'—')+row('Shards',P.shards+' / 3')+row('Gems this run',R.gems|0)+row('Ingredients',POT.bag.reduce((a,b)=>a+b,0))+row('Recipes known',potNamed()+' / '+MAX_ID+(POT.book.size>potNamed()?' + '+(POT.book.size-potNamed())+' blends':''));
+  const boots=spikeBoots.owned?'<h4>Footwear</h4><div>'+SPIKE_BOOTS+' · '+(spikeBoots.equipped?'Equipped':'In bag')+
+    '</div><div class="btns"><button data-a="boots"'+(archiveRun?' disabled':'')+'>'+(spikeBoots.equipped?'Unequip':'Equip')+
+    (touch.on?'':pad.id?' (L3)':' (F)')+'</button></div>':'';
   const L=[];potStatus(L);
   const fl=[['Pug',FX.pug],['Rat',FX.rat],['Plague rat',FX.plague],['Hedgehog',FX.hedge],['+200 lbs',FX.fat],['Moonwalk',FX.moon],['Bobblehead',FX.bob],['Smallpox',FX.pox],['Tinnitus',FX.tin]];
   for(const [n,v] of fl)if(v>0)L.push([n,v]);
@@ -4923,7 +4991,7 @@ function invBuild(){
   el.innerHTML='<div class="ih"><h3>INVENTORY</h3><span>● '+wallet+' gems · Level '+plLevel()+'</span></div><div class="cols"><div>'+
     '<h4>Potion belt · your hot bar'+(PC>BELT_MAX?' (first row) · the rest is in your bag':'')+'</h4><div class="row belt">'+belt+'</div>'+(f<PC?'<div class="det">'+det+'</div>':'')+
     '<h4>Ingredients</h4><div class="row ings">'+ings+'</div>'+(f>=PC?'<div class="det">'+det+'</div>':'')+
-    '</div><div><h4>Supplies</h4><div class="sup">'+sup+'</div><h4>On you</h4><div class="ifx">'+fx+'</div></div></div>'+
+    '</div><div><h4>Supplies</h4><div class="sup">'+sup+'</div>'+boots+'<h4>On you</h4><div class="ifx">'+fx+'</div></div></div>'+
     '<div class="hint">'+(touch.on?'Tap to choose · <button data-a="close">Close</button>':pad.id?'Stick or D-pad choose · A make active · Back drink · Y throw · LB / RB move · B close':'Arrows choose · Enter make active · H drink · B throw · Shift+← → move · I or Esc close')+'</div>';
   el.classList.remove('hidden');
   talk.opts=Array.from({length:PC+ING_N},(_,i)=>({fn:i<BELT_MAX?()=>{if(POT.belt[i]){POT.sel=i;POT.hudK='';sfx('pick')}}:()=>{}}));talk.sel=f;
@@ -4936,7 +5004,7 @@ function invKey(e){
   if(c==='ArrowLeft'||c==='KeyA')invNav(-1,0);else if(c==='ArrowRight'||c==='KeyD')invNav(1,0);
   else if(c==='ArrowUp'||c==='KeyW')invNav(0,-1);else if(c==='ArrowDown'||c==='KeyS')invNav(0,1);
   else if(c==='Enter'||c==='KeyE'||c==='Space'){talk.sel=INV.focus;pickTalk()}
-  else if(c==='KeyH')invUse(false);else if(c==='KeyB')invUse(true);
+  else if(c==='KeyF'){e.preventDefault();toggleSpikeBoots()}else if(c==='KeyH')invUse(false);else if(c==='KeyB')invUse(true);
   else if(/^Digit[1-6]$/.test(c)){INV.focus=+c.slice(5)-1;invBuild()}
 }
 function invPad(hit,gp){
@@ -4945,7 +5013,7 @@ function invPad(hit,gp){
   if(hit(14)||sx<0&&pad.psx!==-1)invNav(-1,0);else if(hit(15)||sx>0&&pad.psx!==1)invNav(1,0);
   pad.psy=sy;pad.psx=sx;
   if(hit(4))invMove(-1);if(hit(5))invMove(1);
-  if(hit(0)||hit(2)){talk.sel=INV.focus;pickTalk()}else if(hit(8))invUse(false);else if(hit(3))invUse(true);else if(hit(1)||hit(9)||hit(11))closeTalk();
+  if(hit(0)||hit(2)){talk.sel=INV.focus;pickTalk()}else if(hit(8))invUse(false);else if(hit(3))invUse(true);else if(hit(10)&&spikeBoots.owned)toggleSpikeBoots();else if(hit(1)||hit(9)||hit(11))closeTalk();
 }
 // little hot-bar pictures of each weapon
 const WICON={
@@ -5002,6 +5070,7 @@ function wCycle(){
 }
 // ---- attacking
 function wAttack(){
+  if(F.haunted&&P.y>1.25)return;
   const id=wHeld();if(!id||!canUse()||potHeld()||W.cd>0||FX.curl===1)return;
   if(FX.baby>0){if(!W.babyT||R.time-W.babyT>3){W.babyT=R.time;say('Your hands are too small to hold it.',1.6)}return}
   const w=WEAPON[id],st=wStats(id);
@@ -5089,6 +5158,13 @@ function wApply(h,by){
   if(s.hp<=0)wKill(s);
 }
 function wKill(s){
+  if(s.type===GROUNDSKEEPER){
+    s.dead=true;s.state=0;s.hp=0;s.pe=null;s.bleed=s.burnD=null;
+    potBurst(s.x,.57,s.z,[.58,.49,.30],30,.9);
+    if(Math.hypot(s.x-P.x,s.z-P.z)<12){sfx('seal');say('The Groundskeeper falls.',2.5)}
+    if(s.killer===potMe())wReward(s.type);else if(s.killer)mpSend({k:'wk',d:R.depth,t:s.type},s.killer);
+    return;
+  }
   if(s.type===6){bossKill(s);return}
   const burning=!!s.burnD,x=s.x,z=s.z,by=s.killer,near=Math.hypot(x-P.x,z-P.z)<14;
   captureMobEvent('death',s);
@@ -5138,7 +5214,7 @@ function wTick(dt){
     const q=W.shots[i];let end=false;
     for(let k=0;k<3&&!end;k++){
       const h=dt/3;q.x+=q.vx*h;q.z+=q.vz*h;q.t+=h;
-      if(solidAt(q.x,q.z)||q.t>q.life){end=true;break}
+      if(solidAt(q.x,q.z)||F.haunted&&hauntedBlocked(F.haunted,q.x,q.z,q.y,.02,.02)||q.t>q.life){end=true;break}
       for(const s of F.shades){
         if(s.x<0||s.dead||q.hit.has(s)||Math.hypot(s.x-q.x,s.z-q.z)>0.35+(s.rad||0))continue;
         q.hit.add(s);if(s.type===3){banish(s,false);continue}
@@ -7188,9 +7264,10 @@ function danceSelf(t){
 }
 // ---- bare fists: on a boss floor with no weapon in hand you still have your fists
 function wPunch(){
+  if(F.haunted&&P.y>1.25)return;
   if(!canUse()||potHeld()||W.cd>0)return;W.cd=0.5;W.swing=1;W.swingT=0.25;
   const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let best=null,bd=9;
-  for(const s of F.shades){if(s.x<0||s.dead||s.type===3)continue;const dx=s.x-P.x,dz=s.z-P.z,d=Math.hypot(dx,dz);if(d>1.05+(s.rad||0)||d<0.01)continue;if((dx*fx+dz*fz)/d<0.5&&d>0.45+(s.rad||0))continue;if(d<bd){bd=d;best=s}}
+  for(const s of F.shades){if(s.x<0||s.dead||s.type===3)continue;const dx=s.x-P.x,dz=s.z-P.z,d=Math.hypot(dx,dz);if(d>1.05+(s.rad||0)||d<0.01||F.haunted&&!los(P.x,P.z,s.x,s.z))continue;if((dx*fx+dz*fz)/d<0.5&&d>0.45+(s.rad||0))continue;if(d<bd){bd=d;best=s}}
   noise(0.1,0.1,900,0.8);
   if(best){wSend([wHit({dmg:1,stun:0.15,kb:0.1},best)]);tone(150,0.1,'square',0.1,0,-40);wSpark(best.x,0.55,best.z,'#e8d0b0')}
   if(!BS.said.fist){BS.said.fist=1;say('No weapon? Your fists will have to do. The Blacksmith can help next time.',3)}
@@ -8386,7 +8463,7 @@ $('gtx').addEventListener('change',e=>{lsSet('gtx',e.target.checked);lsSet('safe
 
 function playerEye(extra=0){
   const base=EYE*wofEye()*potEye();
-  const headroom=F.castle?castleHeadroom(F.castle,P.x,P.z,P.y,PR):F.archive?archiveHeadroom(F.archive,P.x,P.z,P.y,PR):
+  const headroom=F.haunted?hauntedCeiling(P.x,P.z,P.y):F.castle?castleHeadroom(F.castle,P.x,P.z,P.y,PR):F.archive?archiveHeadroom(F.archive,P.x,P.z,P.y,PR):
     F.forestRoutes&&forestRootAt(F.forestRoutes,P.x,P.z,PR)?ROOT_CLEARANCE:CAM_TOP+.06;
   return Math.min(headroom-.06,base+P.y+bobY(P,1)+extra-crouchOffset(P,base));
 }
@@ -8412,9 +8489,9 @@ function mazeCell(x,z){
   if((g&3)===1)return 1;
   return 0;
 }
-function los(x0,z0,x1,z1){
+function los(x0,z0,x1,z1,feet=0){
   const dx=x1-x0,dz=z1-z0,l=Math.hypot(dx,dz),n=Math.ceil(l/0.2);
-  for(let i=1;i<n;i++){const t=i/n;if(solidAt(x0+dx*t,z0+dz*t))return false}
+  for(let i=1;i<n;i++){const t=i/n;const x=x0+dx*t,z=z0+dz*t;if(solidAt(x,z)||F.haunted&&hauntedBlocked(F.haunted,x,z,feet+.8,.12,.038))return false}
   return true;
 }
 function loadFloor(depth,look){
@@ -8459,12 +8536,13 @@ function onTileChange(){
   F.dist=bfs(F.g,F.W,F.H,tx,tz);
   if(!outside&&F.pocketMask[P.ty*F.W+P.tx]){const q=F.pockets.find(q=>q.tx===P.tx&&q.ty===P.ty);
     if(q&&!q.found){q.found=true;if(state==='play')sfx('noclip')}}
+  if(F.haunted)F.seen=F.haunted.seen[hauntedStory(P.y)];
   const rad=F.dark?2:5;
   for(let y=P.ty-rad;y<=P.ty+rad;y++)for(let x=P.tx-rad;x<=P.tx+rad;x++){
     if(x<0||y<0||x>=F.W||y>=F.H)continue;
     const i=y*F.W+x;
     if(F.g[i]===1||F.g[i]===2||F.seen[i]||(F.pocketMask[i]&&i!==P.ty*F.W+P.tx))continue;
-    if(los(P.x,P.z,x+0.5,y+0.5))F.seen[i]=1;
+    if(los(P.x,P.z,x+0.5,y+0.5,F.haunted?hauntedStory(P.y)*STORY:0))F.seen[i]=1;
   }
 }
 // ?depth=N lets a new run begin at any depth from 1 to 40 without touching the saved record
@@ -8819,7 +8897,7 @@ let pkShake=0;const pkFx=[];
 // noclip pockets and anyone standing in a nook stay as they are, and while the gate is shut nothing may join its two sides.
 function pkWhy(tx,ty){
   if(!F||!Number.isInteger(tx)||!Number.isInteger(ty))return 'bad';
-  if(F.boss?.research)return 'kept';
+  if(F.boss?.research||F.haunted)return 'kept';
   const W=F.W,H=F.H;
   if(tx<1||ty<1||tx>W-2||ty>H-2)return 'border';
   if(F.mazeH&&ty>=F.mazeH-1)return 'kept';
@@ -9366,6 +9444,10 @@ function mpRecv(m,from){
     case 'm':{
       if(!fromHost||!inRun||!here)return;
       const e=m.t-R.time;if(Math.abs(e)>1)R.time=m.t;else R.time+=e*0.2;
+      if(F.haunted&&Number.isInteger(m.haunted)){
+        F.haunted.doors.forEach((d,i)=>{if(!d.opened&&(m.haunted&(1<<i))){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}});
+        if(m.haunted&4){const keeper=F.shades.find(s=>s.type===GROUNDSKEEPER);if(keeper)keeper.dead=true}
+      }
       if(F.back&&(m.b|0)!==(F.blk|0))setBlk(m.b|0);
       let j=0;const a=m.s||[],following=new Set(Array.isArray(m.ml)?m.ml:[]);
       for(const s of F.shades){
@@ -9399,6 +9481,11 @@ function mpRecv(m,from){
       P.moosePending=null;
       if(m.ok)finishMooseSacrifice();else say('Face an open hall and try again.',2);
       break;
+    case 'hauntedProp':{
+      if(!MP.host||!inRun||!here||!F.haunted||!p.run||p.down||p.away)break;
+      const d=propInReach(F.haunted,p.x,p.z,p.y,p.yaw);
+      if(d&&d===F.haunted.doors[m.i]){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}
+      break;}
     case 'rangerKick':{
       if(!MP.host||!inRun||!here||!p.run||p.down||p.ko||p.safe||!mpFresh(p)||
         !Number.isSafeInteger(m.q)||!Number.isInteger(m.i)||![m.x,m.z,p.x,p.z].every(Number.isFinite))break;
@@ -9579,7 +9666,7 @@ function mpSpectate(){
   const L=mpAlive(),f=L.find(p=>p.id===MP.follow)||L[0];
   MP.follow=f?f.id:null;
   if(!f)return;
-  P.x=f.rx;P.z=f.rz;P.y=F.archive||F.castle||F.forestRoutes?f.ry:0;P.crouched=f.crouched;P.crouchBlend=Number(!!f.crouched);P.yaw=f.ryaw;P.pitch=f.rpitch*0.6;P.fuel=f.fu;P.inSafe=f.safe;
+  P.x=f.rx;P.z=f.rz;P.y=F.archive||F.castle||F.forestRoutes||F.haunted?f.ry:0;P.crouched=f.crouched;P.crouchBlend=Number(!!f.crouched);P.yaw=f.ryaw;P.pitch=f.rpitch*0.6;P.fuel=f.fu;P.inSafe=f.safe;
   if(Math.floor(P.x)!==P.tx||Math.floor(P.z)!==P.ty)onTileChange();
 }
 function mpCycle(){const L=mpAlive();if(L.length<2)return;const i=L.findIndex(p=>p.id===MP.follow);MP.follow=L[(i+1)%L.length].id}
@@ -9663,7 +9750,7 @@ function mpTick(raw){
       }
       const M=MIM;
       const moose=[...mooseLures].map(([id,l])=>[id,r2(l.x),r2(l.z),r2(l.yaw),l.hp]);
-      mpSend({k:'m',d:R.depth,t:r2(R.time),b:F.blk|0,s:a,pv:pv.some(Boolean)?pv:undefined,hp:F.shades.some(q=>q.type!==3&&q.hpShow>0)?F.shades.filter(q=>q.type!==3).map(q=>q.hpShow>0&&q.hpMax>0?Math.max(1,Math.round(q.hp/q.hpMax*100)):0):undefined,moose,ml,mi:[r2(M.x),r2(M.z),r2(M.face),M.st,M.as,M.vic,r2(M.t)]});
+      mpSend({k:'m',d:R.depth,t:r2(R.time),b:F.blk|0,s:a,haunted:F.haunted?.doors.reduce((flags,d,i)=>flags|(d.opened?1<<i:0),hauntedGuardGone()?4:0),pv:pv.some(Boolean)?pv:undefined,hp:F.shades.some(q=>q.type!==3&&q.hpShow>0)?F.shades.filter(q=>q.type!==3).map(q=>q.hpShow>0&&q.hpMax>0?Math.max(1,Math.round(q.hp/q.hpMax*100)):0):undefined,moose,ml,mi:[r2(M.x),r2(M.z),r2(M.face),M.st,M.as,M.vic,r2(M.t)]});
     }
     // everyone is down: the run is over for the whole room
     if(P.down&&!mpAlive().length){mpSend({k:'wipe'});MP.wiping=true;die();MP.wiping=false}
@@ -10279,7 +10366,7 @@ addEventListener('keydown',e=>{
   if(toggleSprint&&!activeStation&&['title','play','room'].includes(state)&&(e.code==='ShiftLeft'||e.code==='ShiftRight'))sprintLatched=!sprintLatched;
   keys[e.code]=true;
   initAudio();
-  if(e.code==='KeyF'){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
+  if(e.code==='KeyF'&&!(state==='talk'&&talk?.inv)){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
   if(e.code==='KeyV'&&!(state==='room'&&ROOMS.kind==='theater'))toggleMute();   // in the picture house V is your voice when there is no microphone
   if(e.code==='BracketRight')setBright(bright+0.15);
   if(e.code==='BracketLeft')setBright(bright-0.15);
@@ -10457,8 +10544,8 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
   btn('tPause',()=>{touch.jump=touch.crouch=false;endStick();touch.lookId=null;touch.tapId=null;ROOMS.untap();pause()});
   btn('tMap',()=>{mapBig=!mapBig});
   btn('tPick',()=>{usePick()});
-  {const st=document.createElement('style');st.textContent='#tAtk{right:calc(210px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;font-size:12px}body:not(.hasweapon) #tAtk{display:none}';document.head.appendChild(st);
-   const b=document.createElement('div');b.id='tAtk';b.className='tbtn';b.textContent='ATTACK';$('touch').appendChild(b);btn('tAtk',()=>{touch.atk=true;wAttack()},()=>{touch.atk=false})}
+  {const st=document.createElement('style');st.textContent='#tAtk{right:calc(210px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;font-size:12px}body:not(.hasweapon):not(.haunted-combat) #tAtk{display:none}';document.head.appendChild(st);
+   const b=document.createElement('div');b.id='tAtk';b.className='tbtn';b.textContent='ATTACK';$('touch').appendChild(b);btn('tAtk',()=>{touch.atk=true;if(F.haunted&&!wHeld())wPunch();else wAttack()},()=>{touch.atk=false})}
   {const b=document.createElement('div');b.id='tInv';b.className='tbtn';b.textContent='BAG';$('touch').appendChild(b);btn('tInv',()=>{if(state==='play')invOpen();else if(talk&&talk.inv)closeTalk()})}
   btn('tMoose',()=>{useMoose()});
   btn('tLure',()=>{useMoose(true)});
@@ -10791,16 +10878,17 @@ function update(dt){
   const str=moon*(ctl?(keys.KeyD?1:0)-(keys.KeyA?1:0)+pad.mx+touch.mx:0);
   const fury=ctl&&ps('fury');if(fury&&Math.abs(fwd)<0.2&&Math.abs(str)<0.2)fwd=1;   // Fury Brew: you cannot stop running
   const J0=MOVE.jumpV,G0=MOVE.gravity,pvx=P.vx,pvz=P.vz;MOVE.jumpV=J0*potJump();MOVE.gravity=G0*potGrav();
-  const routes=F.forestRoutes,castle=F.castle;
+  const routes=F.forestRoutes,castle=F.castle,haunted=F.haunted;
+  if(haunted)for(const d of haunted.doors)if(d.opened)d.angle=Math.max(-Math.PI/2,d.angle-dt*2.1);
   const floorBlocked=castle?(x,z)=>castleFloorBlocked(x,z,P.y):blocked;
   const normalBlock=ps('phase')?potPhase:floorBlocked;
   if(ctl&&P.vy<=0)triggerCastleHatch(P.x,P.y,P.z);
-  const groundAt=castle?(x,z)=>castleGround(castle,x,z,P.y,R.time):F.archive?(x,z)=>archiveGround(F.archive,x,z,P.y):
+  const groundAt=haunted?(x,z)=>hauntedGround(x,z,P.y):castle?(x,z)=>castleGround(castle,x,z,P.y,R.time):F.archive?(x,z)=>archiveGround(F.archive,x,z,P.y):
     routes?(x,z)=>forestGround(routes,x,z,P.y):undefined;
   const height=()=>ARCHIVE_BODY*(P.crouched?MOVE.crouchEye:1);
-  const headroom=castle?(x,z)=>castleHeadroom(castle,x,z,P.y,PR):F.archive?(x,z)=>archiveHeadroom(F.archive,x,z,P.y,PR):
+  const headroom=haunted?(x,z)=>hauntedCeiling(x,z,P.y):castle?(x,z)=>castleHeadroom(castle,x,z,P.y,PR):F.archive?(x,z)=>archiveHeadroom(F.archive,x,z,P.y,PR):
     routes?(x,z)=>forestRootAt(routes,x,z,PR)?ROOT_CLEARANCE:Infinity:null;
-  const sceneryBlock=castle?(x,z)=>castleBlocked(castle,x,z,P.y,height(),PR):F.archive?(x,z)=>archiveBlocked(F.archive,x,z,P.y,height(),PR,P.y<=groundAt(P.x,P.z)):
+  const sceneryBlock=haunted?(x,z)=>hauntedBlocked(haunted,x,z,P.y,height(),PR):castle?(x,z)=>castleBlocked(castle,x,z,P.y,height(),PR):F.archive?(x,z)=>archiveBlocked(F.archive,x,z,P.y,height(),PR,P.y<=groundAt(P.x,P.z)):
     routes?(x,z)=>forestBlocked(routes,x,z,P.y,height(),PR):null;
   const wading=routes&&forestSubmerged(routes,P.x,P.z,P.y);
   const walkBlock=sceneryBlock?(x,z)=>normalBlock(x,z)||sceneryBlock(x,z):normalBlock;
@@ -10811,11 +10899,11 @@ function update(dt){
   const climbing=castle&&!P.mounted&&stepCastleLadder(castle,P,dt,(fx*fwd-fz*str)/moveScale,(fz*fwd+fx*str)/moveScale);
   const ev=climbing?{step:Math.floor(beforeY/.23)!==Math.floor(P.y/.23)}:stepMove(P,dt,{fwd,str,fx,fz,ctl,crouch,
     jump:FX.fat<=0&&!(FX.baby>0)&&potJump()>0&&(keys.Space||pad.jump||touch.jump),sprint:!(FX.baby>0)&&!P.half&&!((P.web||0)>=50)&&(fury||keyboardSprint()||pad.sprint||Math.hypot(touch.mx,touch.my)>0.94)},
-    {scale:1,speedMul:moveMul()*(P.mounted?1.25:1)*(wading?.49:1),lungs:up.lungs|0,blocked:walkBlock,groundAt,snap:castle?0.118:F.archive?0.115:0,
+    {scale:1,speedMul:moveMul()*(P.mounted?1.25:1)*(wading?.49:1),lungs:up.lungs|0,blocked:walkBlock,groundAt,snap:haunted?.119:castle?0.118:F.archive?0.115:0,
       canStand:headroom?()=>P.y+ARCHIVE_BODY<=headroom(P.x,P.z):null,
       ceilingAt:headroom?(x,z)=>headroom(x,z)-height():null});
   MOVE.jumpV=J0;MOVE.gravity=G0;
-  if(!F.archive&&!castle&&P.y>0.62&&(potGrav()<1||potJump()>1)){P.y=0.62;if(P.vy>0)P.vy=0}
+  if(!F.archive&&!castle&&!haunted&&P.y>0.62&&(potGrav()<1||potJump()>1)){P.y=0.62;if(P.vy>0)P.vy=0}
   if(ps('slick')&&ev.ground){const k=Math.min(1,1.4*dt),nvx=pvx+(P.vx-pvx)*k,nvz=pvz+(P.vz-pvz)*k,cx=P.x+(nvx-P.vx)*dt,cz=P.z+(nvz-P.vz)*dt;if(!slideBlock(cx,P.z))P.x=cx;if(!slideBlock(P.x,cz))P.z=cz;P.vx=nvx;P.vz=nvz}
   if(POT.slv){const q=POT.slv;q.t-=dt;const nx=P.x+q.vx*dt,nz=P.z+q.vz*dt;if(!climbing&&!slideBlock(nx,P.z))P.x=nx;if(!climbing&&!slideBlock(P.x,nz))P.z=nz;q.vx*=0.9;q.vz*=0.9;if(q.t<=0)POT.slv=null}
   if(ev.jumped)sfx('jump');
@@ -10823,7 +10911,7 @@ function update(dt){
   if(inWater&&!P.inWater&&!ps('hush'))noise(.17,.12,690,.62);
   P.inWater=!!inWater;
   if((ev.landed>0||ev.step)&&!ps('hush')){if(inWater)noise(.12,.09,810,.65);else sfx('step');if(ps('loud'))tone(55,0.12,'sine',0.25)}
-  const canClip=ctl&&ev.ground&&ev.sprint&&!P.chill&&!P.mounted&&!F.archive&&!F.castle&&!F.forestRoutes?.reserved(P.tx,P.ty);
+  const canClip=ctl&&ev.ground&&ev.sprint&&!P.chill&&!P.mounted&&!F.archive&&!F.castle&&!haunted&&!F.forestRoutes?.reserved(P.tx,P.ty);
   const impact=!!(ev.hitVX||ev.hitVZ);
   if(canClip&&impact&&P.clipRunup>=0.65&&R.time>=(P.clipReadyAt||0)){
     const full=MOVE.sprint*(1+0.06*(up.boots|0));
@@ -10836,7 +10924,8 @@ function update(dt){
   // A held or latched sprint cannot rearm against the wall. Only actual travel does.
   P.clipRunup=canClip&&!impact?Math.min(1,(P.clipRunup||0)+Math.hypot(P.x-beforeX,P.z-beforeZ)):0;
   }
-  const upstairs=aboveCastleGround();
+  const upstairs=aboveCastleGround()||!!F.haunted&&P.y>1.45;
+  if(F.haunted&&F.seen!==F.haunted.seen[hauntedStory(P.y)])onTileChange();
   if(!upstairs){
   for(const q of F.pillars){const ddx=P.x-q[0],ddz=P.z-q[1],dd=Math.hypot(ddx,ddz),m=0.2+PR;if(dd<m&&dd>1e-4){P.x=q[0]+ddx/dd*m;P.z=q[1]+ddz/dd*m}}
   if(F.safe){const ddx=P.x-F.safe.x,ddz=P.z-F.safe.z,dd=Math.hypot(ddx,ddz),m=0.3+PR;if(dd<m&&dd>1e-4){P.x=F.safe.x+ddx/dd*m;P.z=F.safe.z+ddz/dd*m}}
@@ -10860,9 +10949,14 @@ function update(dt){
     let nd=null;
     if(!upstairs&&!best&&ctl){let dd=0.72;for(const D of F.sdoors){if(D.used)continue;const d=Math.hypot(D.x-P.x,D.z-P.z);if(d<dd&&(D.x-P.x)*Math.cos(P.yaw)+(D.z-P.z)*Math.sin(P.yaw)>d*0.45){dd=d;nd=D}}}
     nearNpc=best;nearDoor=nd;
-    const lift=floorLiftInReach();
+    const lift=floorLiftInReach(),h=F.haunted;
+    const prop=h&&propInReach(h,P.x,P.z,P.y,P.yaw);
+    const boots=h&&!spikeBoots.owned&&P.y<.65&&Math.hypot(P.x-pedestal.x,P.z-pedestal.z)<1.38;
+    const useBtn=touch.on?'USE':pad.id?'X':'E';
+    const housePrompt=prop?useBtn+' · Examine '+prop.name:boots?
+      (hauntedGuardGone()?useBtn+' · Take '+SPIKE_BOOTS:'The Groundskeeper guards the boots'):'';
     if(state==='play'){
-      const action=helpTarget()?'HELP':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
+      const action=helpTarget()?'HELP':housePrompt?'USE':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
       if($('tFlash').textContent!==action)$('tFlash').textContent=action;
     }
     const pt=!best&&!nd&&state==='play'&&P.pick>0&&!P.down&&!P.away&&!P.grab?pkAim():null;
@@ -10875,14 +10969,14 @@ function update(dt){
       if(P.castleLadder)ladderHint='Toward the rungs: climb up · Away: climb down';
       else if(castleLadderNear(F.castle,P))ladderHint=P.y<.13?'Move into the ladder to climb up':'Move into the opening to climb down';
     }
-    if(state!=='room')setText('prompt',helpPrompt()||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?(touch.on?'USE':pad.id?'X':'E')+': use lift controls':best?(touch.on?'TALK':pad.id?'X':'E')+': speak with '+NPC[best.type].name:nd?(touch.on?'OPEN':pad.id?'X':'E')+': open the strange door':pt?pt.ok?(touch.on?'PICK':pad.id?'RB':'Q')+': break through this wall':'This wall will not break':''));}
+    if(state!=='room')setText('prompt',helpPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?(touch.on?'USE':pad.id?'X':'E')+': use lift controls':best?(touch.on?'TALK':pad.id?'X':'E')+': speak with '+NPC[best.type].name:nd?(touch.on?'OPEN':pad.id?'X':'E')+': open the strange door':pt?pt.ok?(touch.on?'PICK':pad.id?'RB':'Q')+': break through this wall':'This wall will not break':''));}
   if(P.fuel<20&&!lowFuelSaid){lowFuelSaid=true;say(P.fuel<=0?'Your torch is out':'Your torch is guttering. Find oil.',3)}
   if(P.inv>0)P.inv-=dt;
   if(P.chill>0){P.chill-=dt;$('chill').style.opacity=clamp(P.chill/1.2,0,1)}else if(P.chill<0||P.chill===0&&$('chill').style.opacity!=='0'){P.chill=0;$('chill').style.opacity='0'}
   if(flashT>0)flashT=Math.max(0,flashT-dt*1.6);
   // pickups
   for(const it of F.items){
-    if(it.got||P.y<-0.2||(F.archive||F.castle)&&Math.abs(P.y-(it.y||0))>.72)continue;
+    if(it.got||P.y<-0.2||(F.archive||F.castle||F.haunted)&&Math.abs(P.y-(it.y||0))>.72)continue;
     const dx=it.x-P.x,dz=it.z-P.z;
     if(dx*dx+dz*dz<0.2)collect(it);
   }
@@ -10908,7 +11002,7 @@ function update(dt){
     const e=trapExt(tr,R.time);
     if(e>0.5){
       if(!tr.up){tr.up=true;if(Math.abs(tr.x-P.x)+Math.abs(tr.z-P.z)<6)sfx('spike')}
-      if(P.inv<=0&&!P.away&&!P.mounted&&P.y<0.22&&P.y>-0.2&&Math.abs(tr.x-P.x)<0.42&&Math.abs(tr.z-P.z)<0.42){if(ps('bouncy')){P.vy=4.2;P.y=0.001;P.inv=1;tone(300,0.2,'sine',0.15,0,400)}else hurt(null);if(state==='dead')return}
+      if(P.inv<=0&&!P.away&&!P.mounted&&P.y<0.22&&P.y>-0.2&&Math.abs(tr.x-P.x)<0.42&&Math.abs(tr.z-P.z)<0.42){if(ps('bouncy')){P.vy=4.2;P.y=0.001;P.inv=1;tone(300,0.2,'sine',0.15,0,400)}else if(!spikeBoots.equipped)hurt(null);if(state==='dead')return}
     }else tr.up=false;
   }
   } // end of the living player's turn
@@ -10946,6 +11040,19 @@ function update(dt){
       rememberMob(hallArchiveId(species),s);
     }
     s.ph+=dt*3;
+    if(s.type===GROUNDSKEEPER){
+      s.vis=P.y<1.45&&s.x>0&&Math.hypot(s.x-P.x,s.z-P.z)<9&&los(P.x,P.z,s.x,s.z);
+      if(s.vis)rememberMob('groundskeeper',s);
+      if(MP.guest){mpFollowShade(s,dt);continue}
+      if(s.x<0){s.x=guardHome.x;s.z=guardHome.z}
+      if(s.stun>0){s.stun-=dt;continue}
+      const target=mpNearest(TG.filter(guardTarget),s.x,s.z);
+      if(stepGroundskeeper(s,dt,target)&&!potTouch(s,target)){
+        if(target.loc){hurt(s);if(state==='dead')return}
+        else mpHit(target,'hurt');
+      }
+      continue;
+    }
     if(s.type===3){if(!P.down&&!followMoose(s,dt,1.9)){watcher(s,dt,pfx,pfz);if(state==='dead')return}continue}
     const cx=Math.floor(s.x),cz=Math.floor(s.z);
     const dl=F.dist[cz*F.W+cx];
@@ -11723,6 +11830,7 @@ const cabinLampColor=new THREE.Color(liftCabinLamps.color).toArray();
 const mazeView=cameraViewRig(),mazeViewDirection=new THREE.Vector3(),mazeViewEye=new THREE.Vector3();
 let mazeExternalView=false;
 function mazeCameraCeiling(x,y,z){
+  if(F.haunted)return hauntedCeiling(x,z,y)-.09;
   if(F.castle)return castleHeadroom(F.castle,x,z,y,0.08)-0.09;
   if(F.archive)return archiveHeadroom(F.archive,x,z,y,0.08)-0.09;
   if(F.forest)return F.forestRoutes&&forestRootAt(F.forestRoutes,x,z,0.08)?ROOT_CLEARANCE-0.09:Infinity;
@@ -11734,6 +11842,7 @@ function mazeCameraClearance(origin,direction,distance){
     const x=origin.x+direction.x*d,y=origin.y+direction.y*d,z=origin.z+direction.z*d;
     const ground=F.forestRoutes?forestGround(F.forestRoutes,x,z,y):0;
     if(y<ground+0.08||y>mazeCameraCeiling(x,y,z)+1e-6||castleFloorBlocked(x,z,y)||
+      F.haunted&&hauntedBlocked(F.haunted,x,z,y-.07,.14,.08)||
       F.castle&&castleBlocked(F.castle,x,z,y-0.07,0.14,0.08)||
       F.archive&&archiveBlocked(F.archive,x,z,y-0.07,0.14,0.08,false)||
       F.forestRoutes&&forestBlocked(F.forestRoutes,x,z,y-0.07,0.14,0.08))return Math.max(0,d-0.08);
@@ -11815,7 +11924,7 @@ function render(t,fieldPhoto=false){
       mazeView.aimMarker(marker,camera,Math.max(range,0.6));
     }else{marker.style.left='';marker.style.top=''}
   }
-  scene.background=F.forest?forestSky:null;
+  scene.background=F.haunted?hauntedSky:F.forest?forestSky:null;
   if(forestGrp)FOREST.focus(forestGrp,ex,ez);
   const B=F.biome;
   const fwx=Math.cos(yaw),fwz=Math.sin(yaw),rx=-fwz,rz=fwx;
@@ -11861,6 +11970,18 @@ function render(t,fieldPhoto=false){
   for(const l of F.archive?.lamps||F.castle?.lamps||[]){
     const d=(l.x-ex)**2+(l.z-ez)**2;
     if(d<125)lights.push([d-8,l.x,l.y-0.11,l.z,F.castle?[1,.94,.85]:[1.0,.69,.37],2.2,6]);
+  }
+  if(F.haunted){
+    const level=hauntedStory(P.y);
+    for(const [x,y,z] of F.haunted.lamps){
+      const d=(x-ex)**2+(z-ez)**2;if(d<115&&hauntedStory(y)===level)lights.push([d,x,y,z,[1,.53,.25],1.35,5.1]);
+    }
+    for(const x of [10.5,13.2,19.8,23]){
+      const d=(x-ex)**2+(2-ez)**2;if(d<78)lights.push([d-4,x,level*STORY+1.24,2.15,[.48,.68,1],1.7,5.7]);
+    }
+    if(courtyardAt(ex,ez,.9))lights.push([-9,15.5,2.55,12.4,[.49,.68,1],2.4,9]);
+    if(!spikeBoots.owned)lights.push([(ex-pedestal.x)**2+(ez-pedestal.z)**2-4,pedestal.x,1.02,pedestal.z,[.48,1,.75],1.3,4.2]);
+    poseHaunted(F.haunted,F.shades.find(s=>s.type===GROUNDSKEEPER),spikeBoots.owned,t);
   }
   if(F.castle)for(const {x} of F.castle.windows){
     const d=(x-ex)**2+(1.25-ez)**2;
@@ -11971,7 +12092,7 @@ function render(t,fieldPhoto=false){
     for(let i=0;i<4;i++){const a=((t*0.35+i*0.25)%1);spr(X+Math.sin(i*2.4+t)*0.12*a,0.8+a*0.9,Z+Math.cos(i*1.7+t)*0.12*a,0.025,0.025,7,1.0,0.6,0.2,1-a,1)}
   }
   for(const s of F.shades){
-    const d2=(s.x-ex)**2+(s.z-ez)**2;if(d2>18*18)continue;
+    const d2=(s.x-ex)**2+(s.z-ez)**2;if(d2>18*18||s.type===GROUNDSKEEPER)continue;
     if((s.x-ex)*vwx+(s.z-ez)*vwz<-1.5)continue;
     if(s.pv&&potMonPre(s,t))continue;
     if(s.type===2){if(s.pv)potMonPost(s,CH.n,sprList.length,t);continue}
@@ -12024,7 +12145,7 @@ function render(t,fieldPhoto=false){
     if(it.got)continue;
     const d2=(it.x-ex)**2+(it.z-ez)**2;if(d2>18*18)continue;
     if(it.type==='ingr')continue;
-    const I=ITEM[it.type],y=0.42+Math.sin(t*2.2+it.ph)*0.05,c=I.col;
+    const I=ITEM[it.type],y=(it.y||0)+0.42+Math.sin(t*2.2+it.ph)*0.05,c=I.col;
     spr(it.x,y,it.z,I.size*2.6,I.size*2.6,7,c[0],c[1],c[2],0.4,1);
     if(it.type!=='shard'&&it.type!=='gem')spr(it.x,y,it.z,I.size,I.size,I.cell,1,1,1,1,0);
   }
@@ -12132,6 +12253,7 @@ function drawHUD(){
   setText('shards',GL.hudOv.shards||'◆ '+P.shards+' / 3 shards');
   setText('flashes','✦ '+P.flash+' flash'+(P.flash===1?'':'es')+(P.pick>0?'   ⛏ '+P.pick:'')+(wHeld()?'   ⚔ '+WEAPON[wHeld()].name:''));
   document.body.classList.toggle('hasweapon',!!wHeld()&&state==='play');
+  document.body.classList.toggle('haunted-combat',!!F.haunted&&state==='play');
   document.body.classList.toggle('haspick',P.pick>0&&state==='play');
   document.body.classList.toggle('hasmoose',P.moose&&!P.down&&state==='play');
   setText('tMoose',P.mounted?'DISMOUNT':'RIDE');
@@ -12195,6 +12317,7 @@ function drawMap(){
   const c=mctx;c.setTransform(dpr,0,0,dpr,0,0);
   c.clearRect(0,0,size,size);c.fillStyle='rgba(8,6,10,'+(mapBig?0.9:0.7)+')';c.fillRect(0,0,size,size);
   const castle=F.castle,upper=!!castle&&P.y>1.30;
+  const h=F.haunted,story=h?hauntedStory(P.y):0;
   let ts,ox,oy;
   if(mapBig&&upper){
     const {x0,x1,z0,z1}=castle.upperBounds;
@@ -12208,21 +12331,21 @@ function drawMap(){
   else{
   for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
     const i=y*F.W+x;
-    if(!F.seen[i])continue;
+    if(!F.seen[i]||h&&story&&courtyardAt(x+.5,y+.5))continue;
     c.fillStyle=F.safeMask[i]?'#c79a4e':F.scout?.mapped[i]?'#40696d':'#7d7263';
     c.fillRect(ox+x*ts,oy+y*ts,ts+0.5,ts+0.5);
   }
   if(F.door){const D=F.door,W2=F.W;if(F.seen[D.ty*W2+D.tx-1]||F.seen[D.ty*W2+D.tx+1]||F.seen[(D.ty-1)*W2+D.tx]||F.seen[(D.ty+1)*W2+D.tx]){c.fillStyle='#b5762a';c.fillRect(ox+D.tx*ts,oy+D.ty*ts,ts,ts)}}
   for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
   c.fillStyle='#c0392b';
-  for(const tr of F.traps)if(F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
+  for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
   if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
     c.fillStyle='#79dcca';
     c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);
   }
-  if(F.seen[F.exit.ty*F.W+F.exit.tx]||F.reveal){c.fillStyle=P.shards>=3?'#5dff9a':'#ff4a3a';c.fillRect(ox+F.exit.tx*ts,oy+F.exit.ty*ts,ts,ts)}
+  if(!story&&(F.seen[F.exit.ty*F.W+F.exit.tx]||F.reveal)){c.fillStyle=P.shards>=3?'#5dff9a':'#ff4a3a';c.fillRect(ox+F.exit.tx*ts,oy+F.exit.ty*ts,ts,ts)}
   for(const it of F.items){
-    if(it.got||castle&&it.y>1.30||(!F.seen[it.ty*F.W+it.tx]&&!(F.reveal&&it.type==='shard')&&!(it.type==='gem'&&ps('gems'))))continue;
+    if(it.got||castle&&it.y>1.30||h&&hauntedStory(it.y||0)!==story||(!F.seen[it.ty*F.W+it.tx]&&!(F.reveal&&it.type==='shard')&&!(it.type==='gem'&&ps('gems'))))continue;
     if(it.type==='ingr'){const g=INGREDIENTS[it.ing].col;dot(it.x,it.z,Math.max(1.6,ts*0.2),'rgb('+g.map(v=>Math.round(Math.min(1,v)*255)).join(',')+')');continue}
     dot(it.x,it.z,(it.type==='shard'||it.type==='key')?Math.max(3,ts*0.4):Math.max(1.6,ts*0.22),it.type==='shard'?'#7fe9ff':it.type==='key'?'#ffd35a':it.type==='oil'?'#ff9a2e':it.type==='gem'?'#ffd84a':it.type==='heart'?'#ff5a6a':'#ffffff');
   }
@@ -12231,7 +12354,21 @@ function drawMap(){
   for(const s of F.shades)if(s.vis||s.x>0&&(potSeen(s)||s.type===6))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===1?'#e6e0d2':s.type===2?'#5aa8ff':s.type===4?'#c0732a':s.type===5?'#ff8ad0':s.type===10?'#e8e4f0':s.type===8?'#a89a50':s.type===9?'#7f9a5a':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):s.state===1?'#ff2a4a':'#a07cff');
   }
   if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
-  for(const p of MP.peers.values()){if(!mpShown(p)||castle&&upper!==(p.ry>1.30))continue;
+  if(h){
+    c.strokeStyle='#272226';c.lineWidth=Math.max(1,ts*.14);c.beginPath();
+    for(const w of h.walls)if(w.level===story){
+      for(let lo=w.lo;lo<w.hi;lo=Math.min(w.hi,Math.floor(lo+.001)+1)){
+        const hi=Math.min(w.hi,Math.floor(lo+.001)+1),u=(lo+hi)/2;
+        const x=w.axis==='x'?w.at:u,z=w.axis==='x'?u:w.at;
+        if(!F.seen[Math.floor(z+.06)*F.W+Math.floor(x+.06)]&&!F.seen[Math.floor(z-.06)*F.W+Math.floor(x-.06)])continue;
+        c.moveTo(ox+(w.axis==='x'?w.at:lo)*ts,oy+(w.axis==='x'?lo:w.at)*ts);
+        c.lineTo(ox+(w.axis==='x'?w.at:hi)*ts,oy+(w.axis==='x'?hi:w.at)*ts);
+      }
+    }
+    c.stroke();c.fillStyle='#17171e';c.fillRect(5,5,108,18);
+    c.font='11px monospace';c.fillStyle='#ecd9ab';c.fillText(['GROUND FLOOR','SECOND FLOOR','THIRD FLOOR'][story],10,18);
+  }
+  for(const p of MP.peers.values()){if(!mpShown(p)||castle&&upper!==(p.ry>1.30)||h&&hauntedStory(p.ry)!==story)continue;
     c.save();c.translate(ox+p.rx*ts,oy+p.rz*ts);c.rotate(p.ryaw);c.fillStyle=p.down?'#777':p.hex;
     c.beginPath();c.moveTo(5,0);c.lineTo(-3.5,3.5);c.lineTo(-1.5,0);c.lineTo(-3.5,-3.5);c.closePath();c.fill();c.restore()}
   if(!P.down){
@@ -12358,6 +12495,7 @@ const archiveCatalog={
   floors:{title:'Floor Archive',action:'Explore',hint:'Reach a floor type during a descent to record it.',entries:{
     ...floorTypes}},
   mobs:{title:'Mob Archive',action:'Encounter',hint:'Spot creatures during a descent, in the maze or behind a strange door, to record them.',entries:{
+    groundskeeper:'Groundskeeper',
     ...Object.fromEntries(RESEARCH_MOBS.map(mob=>[hallArchiveId(mob),mob.name])),
     ...Object.fromEntries(Object.entries(ROOM_MOBS).map(([id,mob])=>[id,mob.name]))}},
   glitches:{title:'Glitch Archive',entries:GLITCH_ARCHIVE}
@@ -12756,7 +12894,7 @@ function rememberFloor(){
   remember('floors',F.kind,{seed:R.seed,depth:R.depth,label:floorTag()});
 }
 function encounterSnapshot(){
-  return {seed:R.seed,depth:R.depth,pose:[P.x,P.z,P.yaw,P.pitch],gate:F.doorOpen,breaks:R.pk[R.depth]?.slice(),blackout:F.blk,...(F.archive||F.castle?{y:P.y,crouched:P.crouched}:{})};
+  return {seed:R.seed,depth:R.depth,pose:[P.x,P.z,P.yaw,P.pitch],gate:F.doorOpen,breaks:R.pk[R.depth]?.slice(),blackout:F.blk,...(F.archive||F.castle||F.haunted?{y:P.y,crouched:P.crouched}:{})};
 }
 function rememberMob(id,mob){
   if(archiveRun||P.down||state!=='play'||Object.hasOwn(archive.mobs,id))return;
@@ -12785,10 +12923,10 @@ function rememberRoomMob(id,seed){
 function archivePreview(kind,id){
   const seed='OVERRIDE';
   if(kind==='glitches')return {preview:true};
-  if(kind==='floors')return {seed,depth:{maze:1,cave:3,back:4,dark:9,forest:7,rings:6,archive:ARCHIVE_DEPTH,castle:CASTLE_DEPTH}[id]};
+  if(kind==='floors')return {seed,depth:{maze:1,cave:3,back:4,dark:9,forest:7,rings:6,archive:ARCHIVE_DEPTH,castle:CASTLE_DEPTH,haunted:HAUNTED_DEPTH}[id]};
   const room=kind==='doors'?id:ROOM_MOBS[id]?.room;
   if(room)return {seed:hashStr(seed+room),depth:1,room};
-  return {seed,depth:id==='librarian'?ARCHIVE_DEPTH:1,preview:true};
+  return {seed,depth:id==='librarian'?ARCHIVE_DEPTH:id==='groundskeeper'?HAUNTED_DEPTH:1,preview:true};
 }
 function refreshHub(){
   hub.syncArchives(Object.fromEntries(Object.entries(archiveCatalog).map(([kind,catalog])=>[kind,
@@ -12963,7 +13101,7 @@ function passingLook(depth){
   const hit=lookMemo.get(depth);
   if(hit)return hit;
   const kind=floorKind(depth);
-  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:biomeIx(depth);
+  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:kind==='haunted'?11:biomeIx(depth);
   const B=BIOMES[bi];
   const look={kind:kind==='forest'?'forest':kind,forest:kind==='forest',dark:kind==='dark',back:kind==='back',
     stone:B.stone,name:kind==='cave'?'The Hollow':kind==='dark'?'The Black Hush':B.name,biome:B,base:B.base,wet:B.wet};
@@ -12972,7 +13110,7 @@ function passingLook(depth){
 }
 function glimpseSurf(depth,turn){
   const kind=floorKind(depth);
-  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:biomeIx(depth);
+  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:kind==='haunted'?11:biomeIx(depth);
   return bi+':'+kind+':'+turn;
 }
 function buildGlimpseProto(depth,turn){
@@ -13087,7 +13225,7 @@ function prepareLanding(seed,depth){
     },
     dispose(){
       if(task.model){task.model.removeFromParent();task.model=null}
-      if(task.own&&task.mesh&&!task.installed){task.mesh.geometry.dispose();task.mesh=null}
+      if(task.own&&task.mesh&&!task.installed){if(task.floor.haunted)disposeHaunted(task.mesh);else task.mesh.geometry.dispose();task.mesh=null}
       task.decor=null;
     }
   };
@@ -13466,7 +13604,10 @@ function followInCase(group,pose,float=false){
   return group;
 }
 function exhibitAsset({kind,id,data}){
-  if(kind==='floors')return floorDiorama(genFloor(data.seed,data.depth));
+  if(kind==='floors'){
+    const floor=genFloor(data.seed,data.depth);
+    return floor.haunted?hauntedDiorama():floorDiorama(floor);
+  }
   if(kind==='doors'){
     let look=data?.look||DOOR_KINDS[id].look;
     const disguises=DOOR_KINDS[id].disguise?doorDisguises():[];
@@ -13479,6 +13620,11 @@ function exhibitAsset({kind,id,data}){
     const skins=disguises.filter(skin=>skin!==look);
     skins.splice(Math.ceil(skins.length/2),0,look);
     return lenticularDoor(skins.map(model));
+  }
+  if(kind==='mobs'&&id==='groundskeeper'){
+    const group=new THREE.Group(),model=buildGroundskeeper();
+    model.scale.setScalar(.82);group.add(model);
+    return followInCase(group,time=>{model.rotation.z=.04*Math.sin(time*2.1)});
   }
   if(kind==='mobs'&&ROOM_MOBS[id]){
     const model=roomMobExhibit(id);
@@ -13563,6 +13709,7 @@ function startArchive(kind,id,data){
   }]]);
 }
 function previewMobEncounter(data){
+  if(F.haunted)return {...data,pose:[15.5,9.8,Math.PI/2,0],mob:[guardHome.x,guardHome.z]};
   if(F.archive){const z=F.archive.aisle;return {...data,pose:[9.5,z,0,0],mob:[11,z]}}
   for(let ty=1;ty<F.H-1;ty++)for(let tx=1;tx<F.W-1;tx++){
     if(!glOpen(tx,ty)||glTrapAt(tx,ty)||Math.hypot(F.exit.x-tx-0.5,F.exit.z-ty-0.5)<2)continue;
@@ -13584,8 +13731,8 @@ function restoreEncounter(data){
   const [x,z,yaw,pitch]=data.pose;
   if(!castleFloorBlocked(x,z,data.y||0)){
     Object.assign(P,{x,z,yaw,pitch});
-    if(F.archive||F.castle){
-      P.y=F.castle?castleGround(F.castle,x,z,data.y||0,R.time):archiveGround(F.archive,x,z,data.y||0);
+    if(F.archive||F.castle||F.haunted){
+      P.y=F.haunted?hauntedGround(x,z,data.y||0):F.castle?castleGround(F.castle,x,z,data.y||0,R.time):archiveGround(F.archive,x,z,data.y||0);
       P.crouched=!!data.crouched;P.crouchBlend=Number(P.crouched);
     }
     onTileChange();
@@ -13597,6 +13744,8 @@ function replayMob(id,data){
   const gx=Math.floor(x),gy=Math.floor(z);
   if(id==='mimic'){
     Object.assign(MIM,{x,z,gx,gy,st:1,depth:R.depth,as:'archive',vic:MP.id,sayT:Infinity});
+  }else if(id==='groundskeeper'){
+    F.shades.push(groundskeeper(x,z));
   }else if(id==='lurk'){
     const n={type:'lurk',guise:'map',x,z,ph:1.1,used:true,gx,gy,px:-1,py:-1,stare:0,aggro:false,face:0,hitT:0,yaw:0};
     const i=F.npcs.findIndex(q=>q.type==='lurk');

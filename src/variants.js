@@ -50,6 +50,10 @@ export const VARIANTS=[
    V('rain-darkened',{tex:0,tint:[.79,.78,.77],fogK:1.12}),
    V('pale limestone',{tex:0,tint:[1.04,1.02,1.00]}),
    V('slate-gray',{tex:0,tint:[.83,.84,.86]})],
+  [V('weathered',{tex:0}),
+   V('smoke-stained',{tex:0,fogK:1.1,ambT:[1.04,.88,.83]}),
+   V('moonlit',{tex:0,ambT:[.83,.92,1.2]}),
+   V('damp plaster',{tex:0,fogK:1.15,ambT:[.89,1.04,.99]})],
 ];
 // four named variants of this biome, plus a small continuous per-floor jitter (colour, light, noise seed) so even the same variant never repeats exactly
 export function pickVariant(rng,bi,force){
