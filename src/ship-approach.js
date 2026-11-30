@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
-import {createDwarfPlanet,hangarTerrain,approachTerrain,createSurfacePlume} from './dwarf-terrain.js';
+import {createDwarfPlanet,hangarTerrain,approachHeight,approachTerrain,createSurfacePlume} from './dwarf-terrain.js';
 import {createKeplerFlight} from './kepler-flight.js';
 
 const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
@@ -165,20 +165,21 @@ export function buildShipApproach(scene,box,metal,orbits){
     }
     for(const y of [-1.42,5.06])box(station,zinc,x,y,-5.88,2.32,.21,.26);
   }
-  const towerX=-10.3,towerZ=-3.1;
+  const towerX=-19,towerZ=-42,towerBase=approachHeight(towerX,towerZ,dwarfRadius)-.42;
+  box(station,frame,towerX,towerBase,towerZ,2.8,.85,2.8);
   for(const x of [-.67,.67])for(const z of [-.67,.67])
-    box(station,rib,towerX+x,9.2,towerZ+z,.16,9.6,.16);
+    box(station,rib,towerX+x,towerBase+4.8,towerZ+z,.16,9.6,.16);
   for(let i=0;i<5;i++){
-    const y=5.55+i*1.82;
+    const y=towerBase+1.15+i*1.82;
     box(station,frame,towerX,y,towerZ,1.68,.16,1.68);
     const frontBrace=box(station,zinc,towerX,y+.91,towerZ+.67,.095,2.27,.095);
     frontBrace.rotation.z=(i%2?1:-1)*.635;
     const sideBrace=box(station,zinc,towerX+.67,y+.91,towerZ,.095,2.27,.095);
     sideBrace.rotation.x=(i%2?-1:1)*.635;
   }
-  box(station,frame,towerX,13.88,towerZ,1.73,.17,1.73);
+  box(station,frame,towerX,towerBase+9.48,towerZ,1.73,.17,1.73);
   const beacon=new THREE.Mesh(new THREE.SphereGeometry(0.5,12,8),basic(0xff5b53));
-  beacon.position.set(towerX,14.25,towerZ);station.add(beacon);
+  beacon.position.set(towerX,towerBase+9.85,towerZ);station.add(beacon);
   const halo=document.createElement('canvas');halo.width=halo.height=64;
   const g=halo.getContext('2d'),glow=g.createRadialGradient(32,32,0,32,32,32);
   glow.addColorStop(0,'#ffd1a9');glow.addColorStop(0.23,'#ff5535b0');glow.addColorStop(1,'#ff332200');

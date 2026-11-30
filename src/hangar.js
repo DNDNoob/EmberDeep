@@ -12,24 +12,16 @@ export const HANGAR_BACK=59;
 const HALF=21,ZMIN=15.12,ZMAX=HANGAR_BACK,TOP=14;
 const WEST=-3*HALF,EAST=HALF,WIDTH=EAST-WEST,CENTER=(WEST+EAST)/2;
 const emptyBerth={x:-38.2,z:36};
-export const hangarHall={wall:-59,entrance:23,width:3.2,ceiling:3.65,door:56.4};
-export function constrainHangarWalk(body,previousX,radius){
-  const {wall,entrance,width,door}=hangarHall;
-  body.x=THREE.MathUtils.clamp(body.x,WEST+.8,EAST-.8);
+const hangarHall={wall:-59,entrance:23,width:3.2,ceiling:3.65,door:56.4};
+export function constrainHangarWalk(body,radius){
+  body.x=THREE.MathUtils.clamp(body.x,hangarHall.wall+radius+.16,EAST-.8);
   body.z=Math.min(body.z,ZMAX-1);
-  if(Math.abs(body.z-entrance)>width/2-radius){
-    body.x=previousX<wall?Math.min(body.x,wall-radius-.12):Math.max(body.x,wall+radius+.12);
-  }
-  if(body.x<wall)body.z=Math.min(body.z,door-radius-.15);
 }
 
 export function hangarHallClearance(origin,direction,distance){
-  const {wall,entrance,width,ceiling,door}=hangarHall;
   for(let d=.15;d<distance;d+=.15){
-    const x=origin.x+d*direction.x,y=origin.y+d*direction.y,z=origin.z+d*direction.z;
-    if(x<WEST+.12||x>EAST-.12||z>=ZMAX-.1||
-      Math.abs(x-wall)<.25&&(Math.abs(z-entrance)>width/2||y>=ceiling)||
-      x<wall&&(z>=door-.1||y>=ceiling))return Math.max(0,d-.15);
+    const x=origin.x+d*direction.x,z=origin.z+d*direction.z;
+    if(x<hangarHall.wall+.16||x>EAST-.12||z>=ZMAX-.1)return Math.max(0,d-.15);
   }
   return distance;
 }
@@ -535,6 +527,10 @@ function buildHangarHall(root,bag,mats,glowMap){
   const {wall,entrance,width,ceiling,door}=hangarHall;
   const B=bag.box,center=(WEST+wall)/2,start=ZMIN+.22,middle=(door+start)/2,depth=door-start;
   const entryStart=entrance-width/2,entryEnd=entrance+width/2;
+  // An opaque bulkhead and locked leaf hide the corridor and its windows from the bay.
+  for(const [from,to] of [[ZMIN,entryStart],[entryEnd,ZMAX]])
+    B('wall',wall+.02,TOP/2,(from+to)/2,.31,TOP,to-from,4);
+  B('wall',wall+.02,(TOP+2.88)/2,entrance,.31,TOP-2.88,width,4);
   B('service',center,.014,middle,wall-WEST,.028,depth,2);
   B('ceil',center,ceiling+.14,middle,wall-WEST+.2,.28,depth,2);
   B('truss',wall,ceiling-.24,middle,.24,.48,depth,2);
@@ -553,7 +549,7 @@ function buildHangarHall(root,bag,mats,glowMap){
   B('wall',wall,ceiling/2,(door+ZMAX)/2,.24,ceiling,ZMAX-door,2);
   B('wall',center,ceiling/2,door+.13,wall-WEST,ceiling,.26,2);
   const frameOptions={background:'#341b21',border:'#a24e44',color:'#ffb6a0',font:'700 57px monospace',subFont:'700 41px monospace'};
-  const sign=worldSign(root,['SERVICE HALL','EMERGENCY POWER'],wall+.15,3.4,entrance,2.95,.58,frameOptions);
+  const sign=worldSign(root,['EMERGENCY ACCESS','LOCKED'],wall+.219,3.4,entrance,2.95,.58,frameOptions);
   sign.rotation.y=Math.PI/2;
   worldSign(root,['SERVICE ACCESS','LOCKED'],center,2.85,door-.09,2.36,.56,frameOptions).rotation.y=Math.PI;
   const leaf=new THREE.Mesh(new THREE.PlaneGeometry(2.42,2.59),
@@ -565,6 +561,10 @@ function buildHangarHall(root,bag,mats,glowMap){
   }
   B('truss',center+.99,1.31,door-.11,.29,.39,.18,2);
   B('emergency',center+.99,1.4,door-.21,.16,.065,.023,2);
+  const entranceLeaf=new THREE.Mesh(new THREE.PlaneGeometry(width,2.89),leaf.material);
+  entranceLeaf.name='Locked emergency access door';
+  entranceLeaf.position.set(wall+.19,1.445,entrance);entranceLeaf.rotation.y=Math.PI/2;root.add(entranceLeaf);
+  B('emergency',wall+.263,2.78,entryEnd+.19,.065,.11,.13,2);
   const glow=new THREE.SpriteMaterial({map:glowMap,color:0xff401e,opacity:.42,blending:THREE.AdditiveBlending,depthWrite:false});
   const floorGlow=new THREE.MeshBasicMaterial({map:glowMap,color:0xc92919,opacity:.43,transparent:true,
     blending:THREE.AdditiveBlending,depthWrite:false});
@@ -579,7 +579,7 @@ function buildHangarHall(root,bag,mats,glowMap){
     const light=new THREE.PointLight(0xff4028,49,9,2);
     light.position.set(center,ceiling-.43,z);root.add(light);
   }
-  return leaf;
+  return entranceLeaf;
 }
 
 function addDepartureEquipment(bag,root){
@@ -806,7 +806,7 @@ export function buildHangar(parent){
   return {
     root,ship,tower,
     aimServiceDoor(ray,eye){
-      if(eye.x>=hangarHall.wall||eye.z<hangarHall.door-2.5)return null;
+      if(eye.x<=hangarHall.wall||Math.abs(eye.z-hangarHall.entrance)>4)return null;
       serviceDoor.updateWorldMatrix(true,false);
       const hit=ray.intersectObject(serviceDoor,false)[0];
       return hit&&hit.point.distanceTo(eye)<2.5?'serviceDoor':null;

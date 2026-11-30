@@ -32,7 +32,7 @@ export function createShipFamilyPhoto(parent,box,material){
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
   texture.magFilter=texture.minFilter=THREE.NearestFilter;texture.generateMipmaps=false;
   const frame=new THREE.Group();frame.name='Family photo from Hodrim';
-  frame.position.set(2.617,2.12,1.82);frame.rotation.y=-Math.PI/2;parent.add(frame);
+  frame.position.set(-3.77,1.96,-8.285);frame.scale.setScalar(.84);parent.add(frame);
   box(frame,material(0x493534),0,0,-.035,1.49,.98,.06);
   box(frame,material(0x9a7452),0,0,.003,1.41,.91,.023);
   const print=new THREE.Mesh(new THREE.PlaneGeometry(1.32,.825),new THREE.MeshBasicMaterial({map:texture}));

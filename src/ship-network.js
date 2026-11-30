@@ -10,6 +10,7 @@ export function validShipPresence(pose){
 
 export function validShipWorld(state){
   return state&&vector([state.elapsed,state.lateral,state.yaw,state.pitch,state.orbitClock],5)&&state.elapsed>=0&&state.elapsed<=180&&
+    (state.robotPowered===undefined||typeof state.robotPowered==='boolean')&&
     Math.abs(state.lateral)<=3&&Math.abs(state.pitch)<=1.4&&state.orbitClock>=0&&unit(state.bayPressure)&&vector(state.position,3)&&
     state.gate&&unit(state.gate.open)&&Number.isFinite(state.gate.seconds)&&state.gate.seconds>=0&&state.gate.seconds<=4&&
     typeof state.gate.holder==='string'&&state.gate.holder.length<=80&&typeof state.gate.sealed==='boolean'&&

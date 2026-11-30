@@ -167,7 +167,7 @@ const approachCraters=[
   [13800,30600,11800,1380],[-41200,49100,23800,2320],[-44800,-25900,24700,2250],
   [48400,-32400,14800,1800],[-5720,-10300,6900,744],
 ];
-function approachHeight(x,z,radius){
+export function approachHeight(x,z,radius){
   const distance=Math.hypot(x*1.75,z*1.15);
   const curvature=(Math.sqrt(Math.max(0,radius*radius-distance*distance))-radius)/1.2;
   const local=terrainHeight(x,z);

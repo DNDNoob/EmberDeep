@@ -128,11 +128,11 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     if(playerDepth<3.7||Math.abs(side)>2.02)return null;
     const targets=[controls,basinTarget];
     if(ship)targets.push(mirrorTarget);
-    if(jacket.bulge.visible)targets.push(jacket.bulge);
+    if(jacket.bulge.visible)targets.push(jacket.bulge,jacket.cardFace);
     for(const target of targets)target.updateWorldMatrix(true,false);
     const hit=ray.intersectObjects(targets,false)[0];
     if(!hit||hit.point.distanceTo(eye)>2.5)return null;
-    if(hit.object===jacket.bulge)return {action:'key',label:approved?'Take the key from your pocket':'Inspect the pocket bulge'};
+    if(hit.object===jacket.bulge||hit.object===jacket.cardFace)return {action:'key',label:approved?'Take the access card':'Inspect the access card'};
     if(hit.object===mirrorTarget)return {action:'mirror',label:'Look in mirror'};
     if(hit.object===basinTarget)return {wash:true,label:ship?'Use sink':'Wash face to restore defaults'};
     const y=(1-hit.uv.y)*screenHeight;
@@ -180,7 +180,7 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
   }
   function setJacket(on,nameApproved,bulge){
     wearing=on;approved=nameApproved;
-    jacket.group.visible=on;jacket.bulge.visible=bulge;
+    jacket.group.visible=on;jacket.bulge.visible=jacket.card.visible=bulge;
     draw(getLook(),getName());
   }
   return {aim,setHighlight,use,update,setJacket,sinkFront,sinkMin:mirrorX-0.565,sinkMax:mirrorX+0.565};
