@@ -113,7 +113,11 @@ function terrainHeight(x,z){
   const shoulder=smoothstep(Math.abs(x),13,47),outer=smoothstep(Math.abs(x),11,23);
   const ridge=shoulder*(8.7+9.3*rough)*shelf;
   const rubble=noise(x*.19,z*.18)*1.6+noise(x*.57,z*.55)*.53;
-  return -6.8+ridge+rubble+outer*1.5*noise(x*.08,z*.08);
+  const face=-19+7*noise(x*.073,1.2)+3.6*noise(x*.21,6.8)-5*shoulder;
+  const escarpment=(24+12*noise(x*.028,9.4)+4.8*noise(x*.17,z*.13))*
+    (1-smoothstep(z,face-12,face+5))*smoothstep(z,-135,-43)*
+    (1-smoothstep(Math.abs(x),37,92));
+  return -6.8+ridge+rubble+escarpment+outer*1.5*noise(x*.08,z*.08);
 }
 
 function screeTexture(){
@@ -132,21 +136,8 @@ function screeTexture(){
   return texture;
 }
 
-export function hangarTerrain(){
-  const geometry=new THREE.PlaneGeometry(195,286,105,142);
-  geometry.rotateX(-Math.PI/2);geometry.translate(0,0,32);
-  const points=geometry.attributes.position,colors=[];
-  const base=new THREE.Color(0x70665d),dark=new THREE.Color(0x493f39),color=new THREE.Color();
-  for(let i=0;i<points.count;i++){
-    const x=points.getX(i),z=points.getZ(i);
-    points.setY(i,terrainHeight(x,z));
-    color.copy(base).lerp(dark,noise(x*.13+41,z*.13)*.64).multiplyScalar(.76+.35*noise(x*.43,z*.46));
-    colors.push(color.r,color.g,color.b);
-  }
-  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  geometry.computeVertexNormals();
-  const terrain=new THREE.Group(),grain=screeTexture();
-  terrain.add(new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({vertexColors:true,map:grain,bumpMap:grain,bumpScale:.16,roughness:1})));
+export function hangarTerrain(radius){
+  const base=new THREE.Color(0x88796e),dark=new THREE.Color(0x4b413c),color=new THREE.Color();
   const random=rng(702),rockGeo=new THREE.IcosahedronGeometry(1,1),shape=rockGeo.attributes.position;
   for(let i=0;i<shape.count;i++){
     const x=shape.getX(i),y=shape.getY(i),z=shape.getZ(i);
@@ -157,53 +148,123 @@ export function hangarTerrain(){
   const rubble=new THREE.InstancedMesh(rockGeo,new THREE.MeshStandardMaterial({color:0xffffff,flatShading:true,roughness:1}),180);
   const pose=new THREE.Object3D();
   for(let i=0;i<rubble.count;i++){
-    const side=i%2?-1:1,x=side*(9.2+random()**1.5*61),z=-73+random()*130;
+    const side=i%2?-1:1,x=side*(9.2+random()**1.5*61),z=-7+random()*78;
     const size=.19+random()**2.4*2.08;
-    pose.position.set(x,terrainHeight(x,z)+size*.17,z);
+    pose.position.set(x,approachHeight(x,z,radius)-size*.12,z);
     pose.rotation.set(random()*.42,random()*Math.PI*2,random()*.66);
     pose.scale.set(size*(1+random()*.39),size*.63,size*.88);
     pose.updateMatrix();rubble.setMatrixAt(i,pose.matrix);
     rubble.setColorAt(i,color.copy(dark).lerp(base,random()*.88));
   }
-  terrain.add(rubble);return terrain;
+  return rubble;
 }
 
-export function createHangarCliff(){
-  const xs=Array.from({length:65},(_,i)=>{
-    const d=(i-32)/32;
-    return Math.sign(d)*(Math.abs(d)<.25?70*Math.abs(d):17.5+73*(Math.abs(d)-.25));
+// Relief at local, regional, and basin scales is sampled on the same ground.
+// The flat approach apron is cut into the terrain, leaving the highlands around it.
+const approachCraters=[
+  [-1820,5830,2450,380],[3200,2680,1380,172],[-530,-1890,545,82],
+  [395,-142,158,25],[-187,420,106,14],[229,735,211,31],
+  [13800,30600,11800,1380],[-41200,49100,23800,2320],[-44800,-25900,24700,2250],
+  [48400,-32400,14800,1800],[-5720,-10300,6900,744],
+];
+function approachHeight(x,z,radius){
+  const distance=Math.hypot(x*1.75,z*1.15);
+  const curvature=(Math.sqrt(Math.max(0,radius*radius-distance*distance))-radius)/1.2;
+  const local=terrainHeight(x,z);
+  const gully=1-Math.abs(2*noise(x*.0019,z*.00125)-1);
+  const highlands=(noise(x*.00048-14,z*.00062)**2)*1230*gully**2;
+  const foothills=noise(x*.007-1,z*.005+17)**2*103;
+  const shelf=noise(x*.025,z*.022)**2*14;
+  let relief=highlands*smoothstep(distance,220,4300)+foothills*smoothstep(distance,115,630)+shelf;
+  for(const [cx,cz,width,depth] of approachCraters){
+    if(Math.abs(x-cx)>width*1.42||Math.abs(z-cz)>width*1.42)continue;
+    const d=Math.hypot(x-cx,z-cz)/width*(.94+.12*noise(x/width*6,z/width*6));
+    relief+=depth*(.51*smoothstep(d,.72,.98)*(1-smoothstep(d,1.02,1.36))-
+      (1-smoothstep(d,.46,.94)));
+  }
+  const settled=1-smoothstep(distance,63000,223000);
+  return -6.8+curvature+lerp(local+6.8,relief+10,smoothstep(distance,70,255))*settled;
+}
+
+export function approachTerrain(radius){
+  const half=110,stride=2*half+1;
+  const axis=Float32Array.from({length:stride},(_,i)=>{
+    const distance=Math.abs(i-half);
+    const coordinate=distance<=24?distance*1.5:36+9.8*(Math.exp((distance-24)*.118)-1);
+    return Math.sign(i-half)*coordinate;
   });
-  const ys=Array.from({length:25},(_,i)=>-8+i*1.8);
-  const vertices=[],colors=[],uvs=[],indices=[];
-  const dry=new THREE.Color(0x827263),slate=new THREE.Color(0x4f505c),color=new THREE.Color();
-  for(const y of ys)for(const x of xs){
-    const fold=noise(x*.105+y*.019,y*.105),strata=Math.sin(y*1.72+x*.13+fold*2);
-    const shelf=noise(x*.083,y*.088)*5.1+noise(x*.23,y*.22)*2.2+strata*.73;
-    const face=-17+shelf+smoothstep(Math.abs(x),16,32)*5;
-    const crest=smoothstep(y,12,35)*(noise(x*.055,6)*10-6-Math.abs(x)*.11);
-    vertices.push(x,y+crest,face);
-    uvs.push(x/11,y/11);
-    color.copy(dry).lerp(slate,clamp(.2+fold*.48+strata*.09,0,1));
-    color.multiplyScalar(.87+.27*noise(x*.19,y*.17)+strata*.044);
+  const geometry=new THREE.PlaneGeometry(2,2,stride-1,stride-1);
+  const {position,uv}=geometry.attributes,colors=[];
+  const silt=new THREE.Color(0x857267),basalt=new THREE.Color(0x474859);
+  const oxide=new THREE.Color(0xa06449),frost=new THREE.Color(0xb6bec0),color=new THREE.Color();
+  for(let row=0;row<stride;row++)for(let col=0;col<stride;col++){
+    const i=row*stride+col,x=axis[col],z=axis[row],distance=Math.hypot(x,z);
+    const height=approachHeight(x,z,radius);
+    position.setXYZ(i,x,height,z);
+    uv.setXY(i,x/7.8,z/7.8);
+    const field=noise(x*.002+45,z*.0015+9),strata=noise(x*.023+6,z*.032);
+    const frostRidge=1-Math.abs(2*noise(x*.00035-8,z*.00028+12)-1);
+    color.copy(silt).lerp(basalt,smoothstep(field,.38,.83)*.77)
+      .lerp(oxide,smoothstep(noise(x*.0005,z*.00062),.48,.78)*.65)
+      .lerp(frost,smoothstep(frostRidge,.71,.96)*smoothstep(distance,350,3600)*.85)
+      .multiplyScalar(.74+.28*strata+.18*noise(x*.13,z*.12)+.09*Math.sin(height*.063+field*4));
     colors.push(color.r,color.g,color.b);
   }
-  for(let row=0;row<ys.length-1;row++)for(let col=0;col<xs.length-1;col++){
-    const x=(xs[col]+xs[col+1])*.5;
-    if(Math.abs(x)<17.5&&ys[row]<6.4)continue;
-    const a=row*xs.length+col,b=a+xs.length;
-    indices.push(a,a+1,b,b,a+1,b+1);
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-  geometry.setIndex(indices);geometry.computeVertexNormals();
-  const rock=screeTexture();rock.repeat.set(1,1);
-  const cliff=new THREE.Mesh(geometry,new THREE.MeshStandardMaterial({
-    vertexColors:true,map:rock,bumpMap:rock,bumpScale:.78,roughness:1,side:THREE.DoubleSide
-  }));
-  cliff.name='Hangar 03 cliff face';
-  return cliff;
+  geometry.computeVertexNormals();geometry.computeBoundingSphere();
+  const texture=screeTexture();texture.repeat.set(1,1);
+  const material=new THREE.MeshStandardMaterial({
+    vertexColors:true,map:texture,bumpMap:texture,bumpScale:.36,roughness:1,
+  });
+  material.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float deposits = texture2D(map, vMapUv * 0.026).r;
+      float weathering = texture2D(map, vMapUv * 0.19).r;
+      diffuseColor.rgb *= mix(0.57, 1.32, deposits) * mix(0.76, 1.19, weathering);
+    `);
+  };
+  const mesh=new THREE.Mesh(geometry,material);
+  mesh.name='Emberdeep approach highlands';
+  return mesh;
+}
+
+export function createSurfacePlume(radius){
+  const size=96,canvas=document.createElement('canvas');canvas.width=canvas.height=size;
+  const context=canvas.getContext('2d'),pixels=context.createImageData(size,size);
+  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
+    const u=x/size-.5,v=y/size-.5,i=(y*size+x)*4;
+    const grain=.65*noise(x*.077,y*.077)+.25*noise(x*.19,y*.19)+.1*noise(x*.41,y*.41);
+    const weight=1-smoothstep(Math.hypot(u,v)*(1.2-.38*grain),.07,.48);
+    const shade=75+153*grain-44*v;
+    pixels.data[i]=shade;
+    pixels.data[i+1]=shade*.97;
+    pixels.data[i+2]=shade*.93;
+    pixels.data[i+3]=255*weight*smoothstep(grain,.24,.76);
+  }
+  context.putImageData(pixels,0,0);
+  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+  const group=new THREE.Group(),random=rng(321);
+  group.name='Distant surface plume';
+  const puffs=Array.from({length:18},(_,i)=>{
+    const material=new THREE.SpriteMaterial({map,transparent:true,depthWrite:false,toneMapped:false});
+    const tuft=new THREE.Sprite(material);
+    const offset=random()*Math.PI*2;
+    group.add(tuft);return {tuft,phase:(i+random()*.36)/18,offset};
+  });
+  const x=-115,z=-310,base=approachHeight(x,z,radius)-2;
+  function update(time){
+    for(const {tuft,phase,offset} of puffs){
+      const age=(phase+time*.104)%1;
+      const spread=10+age*30,drift=age**1.45;
+      tuft.position.set(x+78*drift+Math.sin(age*8+offset)*spread*.24,
+        base+169*age,z-48*drift+Math.cos(offset)*spread*.18);
+      tuft.scale.set(spread,spread*.87,1);
+      tuft.material.rotation=offset+age*.45;
+      tuft.material.opacity=.79*smoothstep(age,0,.13)*(1-smoothstep(age,.55,1));
+    }
+  }
+  return {group,update};
 }
 
 export function createLandingTerrain(parent){

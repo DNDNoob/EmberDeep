@@ -7,7 +7,7 @@ import {createKeplerOrrery} from './kepler-orrery.js';
 import {NEWS} from './news.js';
 import {BOSSES} from './bosses.js';
 import {createLightPool} from './light-pool.js';
-import {DOOR,WALL_Z,buildHangar,buildHangarFront,wallRects,hangarRamp,SHIP_DOCK} from './hangar.js';
+import {DOOR,WALL_Z,buildHangar,buildHangarFront,wallRects,hangarRamp,SHIP_DOCK,hangarHallClearance} from './hangar.js';
 import {BUNK_DOOR,BUNK_SPAWN,createBunkRoom,isBunkPosition} from './bunk-room.js';
 import {createShipIntro} from './ship-intro.js';
 import {createLiftBay,createLiftPassage,createMineLanding,createMineRockGap,createShaftHead} from './mine-shaft.js';
@@ -30,6 +30,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x14121d);
   scene.fog=new THREE.Fog(0x17151f,24,64);
+  const hangarFog=new THREE.Fog(0x17151f,37,106);
   const lobby=new THREE.Group();scene.add(lobby);
   const bunk=createBunkRoom(sfx,appearance),bunkScene=new THREE.Scene();
   bunkScene.background=scene.background;
@@ -121,7 +122,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }});
   const intro=shipIntro&&createShipIntro({...shipIntro,sfx,appearance,
     ready:()=>lobbyReady,tower:()=>hangar?.tower,door:progress=>hangarFront?.setAccess(progress),
-    hangarClearance:lobbyClearance,createAvatar,
+    aimServiceDoor:(ray,eye)=>hangar?.aimServiceDoor(ray,eye),
+    hangarClearance:(origin,direction,distance)=>hangarHallClearance(origin,direction,lobbyClearance(origin,direction,distance)),createAvatar,
     arrive(x,z,yaw,pitch){
       channel=null;Object.assign(walker.b,{x,z,y:0,vx:0,vz:0,vy:0,bob:0});
       bunk.place(x,z);view.yaw=yaw;view.pitch=pitch;
@@ -735,8 +737,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
         lights.update(camera,0.08);
         hangar.setFlightView(fromFlightDeck,airlockOpen);
         for(const avatar of avatars)scene.add(avatar);
+        const fog=scene.fog;
+        scene.fog=hangarFog;
         try{renderer.toneMappingExposure=exposure;renderer.setRenderTarget(null);renderer.render(scene,camera)}
-        finally{for(const avatar of avatars)avatar.removeFromParent();hangar.setFlightView(false)}
+        finally{scene.fog=fog;for(const avatar of avatars)avatar.removeFromParent();hangar.setFlightView(false)}
       });
       return;
     }

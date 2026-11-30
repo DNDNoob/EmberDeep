@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {createBunkRoom} from './bunk-room.js';
 import {createRoomWalker,bobY,crouchOffset,lookBy,lookStep} from './movement.js';
-import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRamp} from './hangar.js';
+import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRamp,hangarHall,constrainHangarWalk} from './hangar.js';
 import {approachTiming,approachLane} from './ship-approach.js';
 import {createShipCruise} from './ship-cruise.js';
 import {createShipSurface,landingCeiling,landingSpeed,oxygenCapacity} from './ship-surface.js';
@@ -25,7 +25,7 @@ const computerActions=new Set(['read','log','scope','window','hail','obera','que
 const clamp=THREE.MathUtils.clamp;
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
-export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,arrive,controls,flightControls,cameraControl,
+export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,aimServiceDoor,arrive,controls,flightControls,cameraControl,
   characterCamera,cycleCharacterCamera,hangarClearance,createAvatar,editName,releaseInput,crew,tabletStatus,hostFromTablet,sendCrewAction,createCrewAvatar}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x030910);
@@ -71,9 +71,11 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
   let manual=false,cruising=false,assistedApproach=false,lateral=0,strafe=0,thrust=0,cycleHeld=false;
   let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0;
   const exposed=()=>stage==='surface'||stage==='hangar'&&terminal.bayPressure<1;
+  let walkFromX=0;
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
     gravityMul:()=>stage==='surface'?surfaceGravity:1,
-    ceilingAt:x=>stage==='ship'?.77:stage==='hangar'?tower().ceilingAt(x)-eye-.16:Infinity,groundAt,collide});
+    ceilingAt:x=>stage==='ship'?.77:stage==='hangar'?
+      (x<hangarHall.wall?hangarHall.ceiling:tower().ceilingAt(x))-eye-.16:Infinity,groundAt,collide});
   const body=walker.b;
 
   const atDoor=p=>Math.abs(p.x-DOOR.x)<DOOR.w/2+.7&&p.z>=WALL_Z-.76&&p.z<WALL_Z+1.65;
@@ -167,7 +169,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         const pos=hangarRamp.toWorld(local.x,0,local.z);
         b.x=pos.x;b.z=pos.z;
       }else tower().collide(b);
-      b.x=clamp(b.x,-20.2,20.2);b.z=Math.min(HANGAR_BACK-1,b.z);
+      constrainHangarWalk(b,walkFromX,bodyRadius);
       const through=canPassDoor()&&portal(b.x,DOOR.x,DOOR.w/2);
       b.z=Math.max(through?WALL_Z-0.76:WALL_Z+0.53,b.z);
       // Follow slopes on foot while leaving the vertical jump arc to the walker.
@@ -307,7 +309,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
       roll=-0.16*(1-riseAmount);
       pitch+=0.055*(1-riseAmount);
     }
-    if(seat)height=1.31;
+    if(seat)height=1.82;
     if(impact>0){
       const amplitude=seat?0.051:0.16;
       height+=Math.sin(impact*40)*impact*amplitude;
@@ -332,7 +334,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     // A shoulder camera can sit behind another prop in the narrow passage. Start picking near the player's eye.
     ray.near=pickCamera!==camera&&characterCamera()==='third'?
       Math.max(0,eyeFromCamera.subVectors(camera.position,ray.ray.origin).dot(ray.ray.direction)-bodyRadius):0;
-    if(stage==='hangar')return tower().aim(ray,camera.position);
+    if(stage==='hangar')return aimServiceDoor(ray,camera.position)||tower().aim(ray,camera.position);
     if(inQuarters){
       const vanity=bunk.vanity.aim(ray,body.x-quartersX,body.z,camera.position);
       if(vanity)return vanity;
@@ -356,7 +358,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
     hail:'Hail station',obera:'Hail Obera',queue:'Queue message for relay',wait:'Await clearance',launch:'Launch ship',cargo:'Check Quantum Freezer cargo',
     atmosphere:'Read atmosphere sensors',fuel:'Check hangar fuel report',pressurize:'Pressurize Hangar 3',
     towerSuit:'Stow spacesuit',badge:'Pick up bay access badge',towerDoor:'Use Bay Control door',override:'Release lobby door for '+lobbyReleaseSeconds+' seconds',
-    holdDoor:'Hold lobby door',recruitRobot:'Ask the maintenance robot for help'
+    holdDoor:'Hold lobby door',recruitRobot:'Ask the maintenance robot for help',serviceDoor:'Try service access door'
   };
   function label(id){
     if(typeof id==='object')return id.label;
@@ -444,6 +446,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         sfx('pick');break;
       case 'badge':
         sharedAction('badge');sfx('pick');say('Bay Operations access badge.');break;
+      case 'serviceDoor':
+        sfx('door');say('The service access door is locked.');break;
       case 'towerDoor':
         if(!badge)say('Bay Control requires an operations badge.');
         else{sharedAction('towerDoor');sfx('door')}
@@ -778,7 +782,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ar
         else lookStep(view,dt,input.lx||0,input.ly||0);
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
         if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
-        if(!seat)walker.step(dt,input,view.yaw);
+        if(!seat){walkFromX=body.x;walker.step(dt,input,view.yaw)}
       }
       if(terminal.docked)updateBay(dt);
       if(stage==='ship'&&airlock===1&&body.z>=SHIP_AIRLOCK.z){

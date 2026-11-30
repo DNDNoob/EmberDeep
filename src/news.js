@@ -7,6 +7,10 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-29',title:'A closer look at Obera',
+    body:'The flight into Hangar 3 now descends past craters, ridges, and rocky slopes. Keep an eye on the surface as the station comes into view.'},
+  {date:'2026-11-29',title:'Room for two in Hangar 3',
+    body:'Hangar 3 now has a second landing berth and a windowed service hall on emergency power. Take a look around the empty berth for signs of its last visitor.'},
   {date:'2026-11-29',title:'More Mob Archive discoveries',
     body:'More maze creatures now have exhibits and encounter replays in the lobby. The P.H.O.N.E. also tracks unusual sightings, and one teammate’s discovery counts for the whole run.'},
   {date:'2026-11-29',title:'Trials for the maze creatures',
