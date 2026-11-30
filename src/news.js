@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-30',title:'The Haunted House',
+    body:'There’s an abandoned mansion down at depth 17. Its windows look onto a fogbound forest, and the old stairs are still standing.'},
   {date:'2026-11-30',title:'A clearer approach to Hangar 3',
     body:'The cockpit displays sit below the windshield and the station beacon blinks from the cliff top. Look for the family photo in the galley, then check the service bot status and the empty EVA racks in Bay Control.'},
   {date:'2026-11-29',title:'A closer look at Obera',
