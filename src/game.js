@@ -8425,7 +8425,7 @@ function toTitle(){
   roomLeave();glFallEnd();GL.queued=null;
   if(MP.on)mpLeave(false);
   liftVisits.clear();liftResume=liftJourney=false;
-  state='title';potHide();
+  state='title';potHide();if(CRAWL.el)crawlHud(false);
   ['pause','dead','hud','map','talk'].forEach(id=>$(id).classList.add('hidden'));talk=null;clearPrompt();
   $('toast').style.opacity=0;
   showHub(true);

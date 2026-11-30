@@ -622,6 +622,7 @@ try{
     });
     assert.deepEqual(encounter,{state:'play',mobs:[type]},'Encounter replay for '+id);
     await solo.evaluate(()=>{__game.pause();document.getElementById('quitBtn').click()});
+    assert.equal(await solo.evaluate(()=>__game.crawl.el?.style.display), 'none', 'Replay status clears in the lobby');
   }
   assert.deepEqual(errors,[]);
   console.log('Shared research and room sightings, trial routes and victories, late joins, and lobby encounter replays passed.');
