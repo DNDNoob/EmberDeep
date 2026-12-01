@@ -88,6 +88,12 @@ export function recordingProgress({photos,events=[]}){
   return {field:Math.min(2,photos.length+events.filter(e=>e.kind!=='defense').length),defense:events.some(e=>e.kind==='defense')};
 }
 
+export function normalizeResearchRecord(value){
+  if(value.events)return value;
+  const {field}=recordingProgress(value);
+  return {...value,counts:[...value.counts.slice(0,-1),field],events:[]};
+}
+
 export function readResearchArchive(value){
   if(Array.isArray(value)){
     if(!validMobResearch(0,value[0])||![2,ROOM_RESEARCH_START,ROOM_RESEARCH_START+ROOM_RESEARCH.length].includes(value.length))return null;
@@ -95,14 +101,13 @@ export function readResearchArchive(value){
     for(const {type} of ARCHIVE_MOBS){
       if(type>=value.length)continue;
       if(!validMobResearch(type,value[type])||value[type].id!==value[0].id)return null;
-      archive[type]=value[type];
+      archive[type]=normalizeResearchRecord(value[type]);
     }
     return archive.filter(entry=>entry?.trial&&!entry.trial.won).length<=1?archive:null;
   }
   if(!validMobResearch(0,value))return null;
   const archive=newResearchArchive(value.id);
-  const {field}=recordingProgress(value);
-  archive[0]=value.events?value:{...value,counts:[...value.counts.slice(0,-1),field],events:[]};
+  archive[0]=normalizeResearchRecord(value);
   return archive;
 }
 

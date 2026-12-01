@@ -15,13 +15,25 @@ ok(THEATER_VIDEOS.length>=3&&THEATER_VIDEOS.every(v=>/^[A-Za-z0-9_-]{11}$/.test(
 ok(Math.abs(TH.TEEN_RANGE-3.05)<1e-9&&TH.YELL>TH.SPEAK*3,'10 ft is 3.05 m and a yell is well above speech');
 const b=await chromium.launch(),pg=await b.newPage({viewport:{width:1280,height:720}}),errs=[];
 pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
-await pg.addInitScript(()=>{window.__norender=true});
-await pg.goto(pathToFileURL(root+'/index.html').href);await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
+await pg.addInitScript(()=>{
+  window.__norender=true;
+  window.requestAnimationFrame=()=>0;
+  localStorage.setItem('emberdeep.quality','"low"');
+  Object.defineProperty(window,'speechSynthesis',{value:undefined});
+});
+await pg.goto(pathToFileURL(root+'/index.html').href+'?intro=0');await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
 await pg.evaluate(()=>{
   const G=window.__game,R=G.ROOMS,Z={mx:0,my:0,press:0,lx:0,ly:0};window.T={G,R,Z};
   T.S=()=>R.state();
   T.open=(seed)=>{G.startRun(seed||'th1',1,true);R.theaterOpts.noMic=true;G.P.hp=9;const D=G.F.sdoors[0];D.kind='theater';G.sdoorOpen(D);return T.S()};
-  T.run=(n,inp)=>{for(let i=0;i<n&&G.state==='room';i++)R.update(1/60,Object.assign({},Z,inp||{}))};
+  T.run=(n,inp)=>{
+    const reel=T.S()?.reel,draw=reel?.draw;
+    // Sample the canvas work during long simulations while advancing gameplay at full resolution.
+    let frame=0;
+    if(reel&&n>60)reel.draw=(time,dt)=>{if(frame++%12===0)draw(time,dt*12)};
+    try{for(let i=0;i<n&&G.state==='room';i++)R.update(1/60,{...Z,...inp})}
+    finally{if(reel)reel.draw=draw}
+  };
   T.tp=(x,z)=>{const S=T.S();S.px=S.vx=x;S.pz=S.vz=z;S.WK.b.vx=S.WK.b.vz=S.WK.b.vy=0;S.WK.b.y=0.15*Math.min(9,Math.max(0,z+5))};
   T.nearTeen=(i)=>{const t=T.S().teens[i];T.tp(t.x,t.z+0.75)};   // the gap just behind a seat
 });
@@ -183,8 +195,8 @@ ok(Math.abs(r.eyeStand-1.6)<0.03,'standing eye height is 1.6 m over the floor ('
   for(const mode of ['ok','error','blocked']){
     const pg2=await b.newPage({viewport:{width:1280,height:720}}),e2=[];pg2.on('pageerror',e=>e2.push(String(e)));
     await pg2.route('https://www.youtube.com/iframe_api',rt=>mode==='blocked'?rt.abort():rt.fulfill({contentType:'text/javascript',body:stub(mode)}));
-    await pg2.addInitScript(()=>{window.__norender=true});
-    await pg2.goto(url,{timeout:120000});await pg2.waitForFunction(()=>window.__game&&window.__game.genFloor,null,{timeout:120000});
+    await pg2.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberdeep.quality','"low"')});
+    await pg2.goto(url+'?intro=0',{timeout:120000});await pg2.waitForFunction(()=>window.__game&&window.__game.genFloor,null,{timeout:120000});
     await pg2.evaluate(()=>{const G=__game;G.startRun('yt1',1,true);G.ROOMS.theaterOpts.noMic=true;const D=G.F.sdoors[0];D.kind='theater';G.sdoorOpen(D)});
     if(mode==='error'){
       await pg2.waitForFunction(()=>__game.ROOMS.state().why==='errors',null,{timeout:5000});

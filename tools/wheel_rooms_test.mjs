@@ -28,9 +28,9 @@ await pg.evaluate(() => {
   P.x = w.x + w.nx * 1.25; P.z = w.z + w.nz * 1.25; P.yaw = Math.atan2(w.z - P.z, w.x - P.x); g.onTileChange();
   // land a given slice as if someone else spun it
   window.__land = (i, by = 'Aaron', mine = false, coin = 0) => {
-    const W = g.wof, TAU = Math.PI * 2, S = TAU / 22, a = W.angle, base = a - (((a % TAU) + TAU) % TAU) + TAU * 6;
+    const W = g.wof, plan = g.planSpin(i, W.angle, () => 0.5);
     W.done = true;
-    g.wofBegin({d: g.R.depth, i, c: coin, a0: a, a1: base + i * S + 0.18, dur: 12, n: by}, mine);
+    g.wofBegin({d: g.R.depth, i, c: coin, a0: plan.from, a1: plan.to, dur: plan.dur, n: by}, mine);
     W.t = W.plan.dur + 1; g.update(0.016);
   };
   window.__reset = () => { g.fx.curl = 0; g.fx.plague = 0; g.wofQ.length = 0; g.wofClear(); g.fx.moon = g.fx.fat = g.fx.pug = g.fx.rat = g.fx.tin = g.fx.loud = g.fx.bob = g.fx.pox = g.fx.hedge = 0; g.fx.frozen = null; g.fx.dying = false; g.wofQ.length = 0; g.P.away = false; g.P.down = false; g.P.hp = 3; };
@@ -177,8 +177,8 @@ check(rt.frozen.flags & 2, 'a frozen player still reads as safe');
 await pg.evaluate(() => { const g = window.__game; window.__reset(); g.wofClear(); g.MP.on = false; g.MP.peers.clear(); });
 const solo = await pg.evaluate(async () => {
   const g = window.__game; const ok = g.previewRoom('kiln', 3); if (!ok) return {ok};
-  const W = g.wof, TAU = Math.PI * 2, S = TAU / 22, a = W.angle, i = 15, base = a - (((a % TAU) + TAU) % TAU) + TAU * 6;
-  W.done = true; g.wofBegin({d: g.R.depth, i, c: 0, a0: a, a1: base + i * S + 0.18, dur: 12, n: 'Aaron'}, false);
+  const W = g.wof, i = 15, plan = g.planSpin(i, W.angle, () => 0.5);
+  W.done = true; g.wofBegin({d: g.R.depth, i, c: 0, a0: plan.from, a1: plan.to, dur: plan.dur, n: 'Aaron'}, false);
   W.t = W.plan.dur + 0.5;
   return {ok, state: g.state};
 });

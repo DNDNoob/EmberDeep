@@ -93,6 +93,7 @@ function buildHedge(F,faces,Q){
   const light=lin(fo?.dead>.5?[.34,.37,.15]:[.24,.41,.15]);
   const deepLeaves=mixc(deep,base,.64);
   const broad=faces.length>1150;
+  const doorFaces=new Set((F.sdoors||[]).map(d=>[d.tx+d.dx,d.ty+d.dz,-d.dx,-d.dz].join(',')));
   const segments=Q===0?6:7,rings=Q===0||broad?2:3;
   const tiers=[[.14,.27],[.65,.31],[.34,.71],[.83,.76],[.13,1.18],[.64,1.25]];
   for(const f of faces){
@@ -100,8 +101,10 @@ function buildHedge(F,faces,Q){
     const x0=dx?tx+(dx>0?1:0)-dx*INSET:tx-e0;
     const z0=dz?ty+(dz>0?1:0)-dz*INSET:ty-e0;
     const span=1+e0+e1;
-    const point=(u,y,d)=>[x0+ax*u*span+dx*d,y,z0+az*u*span+dz*d];
-    const rand=rngOf(hs(tx+','+ty+','+dx+','+dz)^seed);
+    const faceKey=[tx,ty,dx,dz].join(',');
+    const recess=doorFaces.has(faceKey)?.42:0;
+    const point=(u,y,d)=>[x0+ax*u*span+dx*(d-recess),y,z0+az*u*span+dz*(d-recess)];
+    const rand=rngOf(hs(faceKey)^seed);
     const emit=(a,b,c)=>front?mesh.tri(a.p,b.p,c.p,[a.n,b.n,c.n]):mesh.tri(a.p,c.p,b.p,[a.n,c.n,b.n]);
     for(const [anchor,height] of tiers){
       const u=anchor+(rand()-.5)*.24,y=height+(rand()-.5)*.23;

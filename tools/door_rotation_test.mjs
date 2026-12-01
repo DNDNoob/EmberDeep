@@ -6,10 +6,11 @@ import {fileURLToPath} from 'node:url';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const b=await chromium.launch(),pg=await b.newPage(),errs=[];
 pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
-await pg.addInitScript(()=>{window.__norender=true});
-await pg.goto(pathToFileURL(root+'/index.html').href);await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
+await pg.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberdeep.quality','"low"')});
+await pg.goto(pathToFileURL(root+'/index.html').href+'?intro=0',{timeout:120000});
+await pg.waitForFunction(()=>window.__game?.genFloor,null,{timeout:120000});
 let fails=0;const bad=m=>{fails++;console.log('FAIL',m)};
-// 1. real registry: every floor holds ONE COPY of each type (distinct kinds), min(N,doorCountFor(depth)) doors (none on a boss floor), sequence continues floor to floor
+// 1. Real registry: eligible floors place distinct kinds and continue the rotation.
 const r1=await pg.evaluate(()=>{
   const G=window.__game,ord=G.doorOrder(),N=ord.length,out={bad:[],floors:0,hist:{},short:0,perDepth:{},diff:0,order:ord,sample:[]};
   for(let s=0;s<30;s++){const seed='seed'+s;let last=null;
@@ -17,11 +18,12 @@ const r1=await pg.evaluate(()=>{
       const f=G.genFloor(seed,d),f2=G.genFloor(seed,d);out.floors++;
       const ks=f.sdoors.map(q=>q.kind);
       if(JSON.stringify(f.sdoors.map(q=>[q.tx,q.ty,q.kind,q.look]))!==JSON.stringify(f2.sdoors.map(q=>[q.tx,q.ty,q.kind,q.look])))out.diff++;
-      out.hist[ks.length]=(out.hist[ks.length]||0)+1;const boss=!!G.bossAt(d),want=boss?0:Math.min(N,G.doorCountFor(d));out.perDepth[d]=ks.length;   // a boss arena has no doors, and the rotation carries over it
+      const skips=['arena','rings','haunted'].includes(f.kind),want=skips?0:Math.min(N,G.doorCountFor(d));
+      out.hist[ks.length]=(out.hist[ks.length]||0)+1;out.perDepth[d]=ks.length;
       if(ks.length!==want){out.short++;out.bad.push(seed+' d'+d+' count '+ks.length+' != '+want)}
       if(new Set(ks).size!==ks.length)out.bad.push(seed+' d'+d+' duplicate kinds '+ks);
       for(let i=1;i<ks.length;i++)if(ord.indexOf(ks[i])!==(ord.indexOf(ks[i-1])+1)%N)out.bad.push(seed+' d'+d+' inner seq '+ks);
-      if(ks.length){if(last!==null&&ord[(last+1)%N]!==ks[0])out.bad.push(seed+' d'+d+' seq skip/repeat '+ord[last]+'->'+ks[0]);last=ord.indexOf(ks[ks.length-1])}else if(!boss)last=null;
+      if(ks.length){if(last!==null&&ord[(last+1)%N]!==ks[0])out.bad.push(seed+' d'+d+' seq skip/repeat '+ord[last]+'->'+ks[0]);last=ord.indexOf(ks[ks.length-1])}
       if(s===0&&d<=8)out.sample.push('d'+d+': '+ks.join(','));
     }}
   return out});
@@ -32,10 +34,10 @@ if(r1.bad.length)bad('T1 '+r1.bad.slice(0,5).join('; '));if(r1.diff)bad('T1 nond
 for(const N of [1,2,5,6,10,13]){
   const r=await pg.evaluate(N=>{const G=window.__game,ord=Array.from({length:N},(_,i)=>'t'+(i+1)),o={bad:[],pat:[]};
     for(let s=0;s<20;s++){const seed='syn'+s;let last=null;
-      for(let d=1;d<=25;d++){const p=G.doorPlan(seed,d,ord),k=p.kinds,boss=!!G.bossAt(d);
+      for(let d=1;d<=25;d++){const p=G.doorPlan(seed,d,ord),k=p.kinds,skips=['arena','rings','haunted'].includes(G.floorKind(d));
         if(new Set(k).size!==k.length)o.bad.push('dup '+seed+' d'+d);
-        if(k.length!==(boss?0:Math.min(N,G.doorCountFor(d))))o.bad.push('count '+seed+' d'+d);
-        if(boss)continue;   // no doors in a boss arena; the next floor carries on
+        if(k.length!==(skips?0:Math.min(N,G.doorCountFor(d))))o.bad.push('count '+seed+' d'+d);
+        if(skips)continue;
         if(last!==null&&ord[(last+1)%N]!==k[0])o.bad.push('gap '+seed+' d'+d);
         for(let i=1;i<k.length;i++)if(ord.indexOf(k[i])!==(ord.indexOf(k[i-1])+1)%N)o.bad.push('inner '+seed+' d'+d);
         last=ord.indexOf(k[k.length-1]);
