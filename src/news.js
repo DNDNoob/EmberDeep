@@ -9,6 +9,8 @@
 export const NEWS=[
   {date:'2026-12-01',title:'Small fixes for your descent',
     body:'Strange doors now resume their rotation after special floors and are easier to see in the Dark Forest. Creature sightings are logged quietly, and the Mob Archive keeps them straight. We also smoothed out the Still Wood scenery, softened the ambience, and improved quick exits from local multiplayer rooms.'},
+  {date:'2026-11-30',title:'More rooms in the Haunted House',
+    body:'The mansion now stretches into a maze of back rooms and branching halls. Bring a torch. You may recognize some of the things moving in the dark.'},
   {date:'2026-11-30',title:'Fieldwork behind strange doors',
     body:'Open the P.H.O.N.E.’s Door Archive to collect evidence with your crew. Finish your fieldwork to unlock two challenges in the lobby.'},
   {date:'2026-11-30',title:'The Haunted House',

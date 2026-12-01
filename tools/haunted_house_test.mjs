@@ -20,6 +20,10 @@ try{
     const check=(ok,message)=>{if(!ok)throw Error(message)};
     G.startRun('HAUNTED',depth,true);
     const {F,P}=G;
+    const expectedMobs=[0,1,2,3,4,5,8,9,10];
+    check(expectedMobs.every(type=>F.shades.some(s=>s.type===type)),'regular maze mobs share the mansion');
+    check(F.items.filter(it=>it.type==='shard').every(it=>it.z>35),'each shard sits deep in a rear wing');
+    for(const mob of F.shades.slice(1))mob.stun=40;
     check(F.name==='Haunted House'&&F.lift?.tx===16&&F.lift?.tz===0,'the lift docks at the front of the mansion');
     check(F.items.filter(it=>it.type==='shard').map(it=>it.y).join() === [0,story,story*2].join(),'one shard per story');
     const place=(x,y,z,yaw=Math.PI/2)=>{
