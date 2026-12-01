@@ -199,21 +199,30 @@ function groundskeeper(x=guardHome.x,z=guardHome.z){
     hp:12,hpMax:12,rad:.21};
 }
 function genHaunted(seed){
-  const W=41,H=41,g=new Uint8Array(W*H),haunted=carveHaunted(g,W);
-  const rng=mulberry32(hashStr(seed+'#haunted')),bi=11,biome=BIOMES[bi],variant=pickVariant(rng,bi,0);
+  const W=41,H=41,g=new Uint8Array(W*H);
+  const rng=mulberry32(hashStr(seed+'#haunted')),haunted=carveHaunted(g,W,rng);
+  const bi=11,biome=BIOMES[bi],variant=pickVariant(rng,bi,0);
   const item=(type,x,z,y=0)=>({type,x,z,y,tx:Math.floor(x),ty:Math.floor(z),got:false,ph:rng()*Math.PI*2});
   const [tx,ty]=haunted.start,[ex,ez]=haunted.exit;
+  const residents=[
+    [0,23,12],[0,12,25],[0,20,33],[1,8,33],[1,24,37],[2,10,17],[2,16,29],
+    [4,16,33],[5,20,29],[8,12,37],[9,20,37],[10,8,29]
+  ].map(([type,gx,gy])=>({type,x:gx+.5,z:gy+.5,gx,gy,px:-1,py:-1,state:0,stun:0,think:0,
+    vis:false,ph:rng()*6.28,d:99,snd:0,ft:0,fs:0,...(type===9?{rad:.42}:type===10?{lv:1}:{})}));
+  residents.push({type:3,x:-99,z:-99,hid:10+rng()*6,ph:0,state:0,stun:0});
   haunted.seen=Array.from({length:3},()=>new Uint8Array(W*H));
   return {kind:'haunted',name:'Haunted House',W,H,g,cw:20,ch:20,bi,biome,variant,base:biome.base,haunted,
     fogK:.65,ambK:1,ambT:[1,1,1],torchT:[1,1,1],wet:0,stone:biome.stone,
     tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},start:{tx,ty,yaw:Math.PI/2},exit:{tx:ex,ty:ez,x:ex+.5,z:ez+.5},
     seen:haunted.seen[0],dist:bfs(g,W,H,tx,ty),pocketMask:new Uint8Array(W*H),safeMask:new Uint8Array(W*H),
     panelAt:new Uint8Array(W*H),panels:[],phantoms:[],pockets:[],props:[],discs:[],sdoors:[],pillars:[],npcs:[],sconces:[],rubble:[],litter:[],frames:[],blk:0,
-    shades:[groundskeeper()],
+    shades:[groundskeeper(),...residents],
     traps:[[15,10],[15,13],[21,18],[13,20]].map(([tx,ty])=>({tx,ty,x:tx+.5,z:ty+.5,ph:rng()*2.8,up:false})),
-    items:[item('shard',23.5,12.45),item('shard',10,4.9,STORY),item('shard',9.5,17.65,2*STORY),
+    items:[item('shard',24.5,37.5),item('shard',8.5,37.5,STORY),item('shard',16.5,37.5,2*STORY),
       item('oil',18.3,4.25),item('oil',18.2,17.55,STORY),item('oil',22.9,18,2*STORY),
-      item('flash',14.5,6.9),item('heart',23.65,20.35),item('gem',9.35,12.9),item('gem',22.3,18.4)]};
+      item('flash',14.5,6.9),item('heart',23.65,20.35),item('gem',9.35,12.9),item('gem',22.3,18.4),
+      item('oil',20.5,29.5),item('oil',20.5,33.5,STORY),item('oil',12.5,33.5,2*STORY),
+      item('heart',12.5,29.5),item('flash',8.5,25.5),item('gem',24.5,33.5,STORY)]};
 }
 function genFloor(seedStr,depth,look){
   const rng=mulberry32(hashStr(seedStr+'#'+depth));
@@ -1985,7 +1994,7 @@ function buildStalker(s,t,ex,ez,friendly=false,scale=1){
 }
 function buildWatcher(s,t,ex,ez){
   const tp=facingMoose(s)?s.face||0:Math.atan2(ez-s.z,ex-s.x),c=[0.022,0.022,0.027,9],k=WALL_H*0.95/1.2;
-  const B={p:[s.x,0,s.z],R:rYaw(tp),lo:[0.3,0,0.7]};
+  const B={p:[s.x,s.y||0,s.z],R:rYaw(tp),lo:[0.3,0,0.7]};
   for(const z of[-1,1])limb(B,[0,0.62*k,z*0.04],[0.025,0.31*k,z*0.045],[0,0.01,z*0.045],0.028,0.021,0.016,c,c,c,0.02);
   const U=subF(B,[0,0.61*k,0],rZ(-0.05+Math.sin(t*0.6+s.ph)*0.025));
   seg(U,[0,0,0],[0,0.37*k,0],0.045,0.058,c);
@@ -2647,10 +2656,10 @@ function mobEncounterCredit(s,category){
   if(earnMobResearch(s.type,category))s[key]=(s[key]||0)+1;
 }
 function mobVisible(s,p,capture=false){
-  if(!s||!researchMob(s.type)||s.x<0||s.dead||s.down>0)return false;
+  if(!s||!researchMob(s.type)||s.x<0||s.dead||s.down>0||F.haunted&&Math.abs((p.y||0)-(s.y||0))>.84)return false;
   const dx=s.x-p.x,dz=s.z-p.z,d=Math.hypot(dx,dz);
   return d<=(capture?7:9)&&dx*Math.cos(p.yaw)+dz*Math.sin(p.yaw)>=d*(capture?.92:.52)&&
-    (!capture||Math.abs((p.pitch||0)-Math.atan2(researchMob(s.type).aim-((p.y||0)+EYE),d))<.35)&&los(p.x,p.z,s.x,s.z);
+    (!capture||Math.abs((p.pitch||0)-Math.atan2(researchMob(s.type).aim+(s.y||0)-((p.y||0)+EYE),d))<.35)&&los(p.x,p.z,s.x,s.z,s.y||0);
 }
 function discoverResearchMob(s){
   const type=s.type;
@@ -3480,13 +3489,16 @@ function mazeStep(o,gx,gz,dt,speed){
   const cx=Math.floor(o.x),cz=Math.floor(o.z),tx=Math.floor(gx),tz=Math.floor(gz);
   if(cx!==tx||cz!==tz){
     const key=tz*F.W+tx;o.dfT=(o.dfT||0)-dt;
-    if(!o.df||o.dfK!==key||o.dfT<=0){o.df=bfs(F.g,F.W,F.H,tx,tz);o.dfK=key;o.dfT=1}
+    if(!o.df||o.dfK!==key||o.dfT<=0){o.df=F.haunted?mpDist([{tx,ty:tz}]):bfs(F.g,F.W,F.H,tx,tz);o.dfK=key;o.dfT=1}
     const here=o.df[cz*F.W+cx];let bd=here<0?1e9:here,bn=null;
-    for(const q of DIRS){const nx=cx+q[0],nz=cz+q[1];if(nx<0||nz<0||nx>=F.W||nz>=F.H)continue;const nd=o.df[nz*F.W+nx];if(nd>=0&&nd<bd){bd=nd;bn=[nx,nz]}}
+    for(const q of DIRS){const nx=cx+q[0],nz=cz+q[1];if(nx<0||nz<0||nx>=F.W||nz>=F.H)continue;const nd=o.df[nz*F.W+nx];if(nd>=0&&nd<bd&&hauntedMobEdge(cx,cz,nx,nz)){bd=nd;bn=[nx,nz]}}
     if(bn){gx=bn[0]+0.5;gz=bn[1]+0.5}
+    else if(F.haunted)return;
   }
   const dx=gx-o.x,dz=gz-o.z,dl=Math.hypot(dx,dz)||1,sp=speed*dt;
-  o.x+=dx/dl*Math.min(sp,dl);o.z+=dz/dl*Math.min(sp,dl);o.yaw=Math.atan2(dz,dx);o.mv=Math.min(1,(o.mv||0)+dt*4);
+  const x=o.x+dx/dl*Math.min(sp,dl),z=o.z+dz/dl*Math.min(sp,dl);
+  if(F.haunted&&hauntedBlocked(F.haunted,x,z,0,.65,.12))return;
+  o.x=x;o.z=z;o.yaw=Math.atan2(dz,dx);o.mv=Math.min(1,(o.mv||0)+dt*4);
 }
 // a guest just follows where the host says the visitor is
 function followNet(o,dt){
@@ -4222,9 +4234,9 @@ function potPlace(s,x,z){
   const cx=Math.floor(x),cz=Math.floor(z);
   for(let r=0;r<6&&bx<0;r++)for(let dz=-r;dz<=r;dz++)for(let dx=-r;dx<=r;dx++){
     const nx=cx+dx,nz=cz+dz;if(nx<1||nz<1||nx>=W-1||nz>=F.H-1)continue;const i=nz*W+nx;
-    if(F.g[i]||F.safeMask[i]||F.pocketMask[i])continue;const d=Math.hypot(nx+0.5-x,nz+0.5-z);if(d<bd){bd=d;bx=nx;bz=nz}}
+    if(F.g[i]||F.safeMask[i]||F.pocketMask[i]||F.haunted&&hauntedBlocked(F.haunted,nx+.5,nz+.5,0,.65,.16))continue;const d=Math.hypot(nx+0.5-x,nz+0.5-z);if(d<bd){bd=d;bx=nx;bz=nz}}
   if(bx<0)return;
-  const ins=bd<0.71;s.x=ins?Math.min(bx+0.95,Math.max(bx+0.05,x)):bx+0.5;s.z=ins?Math.min(bz+0.95,Math.max(bz+0.05,z)):bz+0.5;s.gx=bx;s.gy=bz;s.px=-1;s.ag=null;
+  const ins=bd<0.71&&(!F.haunted||!hauntedBlocked(F.haunted,x,z,0,.65,.16));s.x=ins?Math.min(bx+0.95,Math.max(bx+0.05,x)):bx+0.5;s.z=ins?Math.min(bz+0.95,Math.max(bz+0.05,z)):bz+0.5;s.gx=bx;s.gy=bz;s.px=-1;s.ag=null;
 }
 function potFar(s,minD){   // somewhere well away from everyone
   const MD=mpDist(mpTargets());
@@ -5265,7 +5277,7 @@ function wApply(h,by){
   if(h.st)s.stun=Math.max(s.stun,big?Math.min(+h.st,0.25):+h.st);if(s.type!==1&&s.type!==6&&h.st)s.state=0;
   if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].id==='gloop')gloopKnock(s,h);   // every blow knocks the Gloop flying
   if(h.kb>0&&(h.dx||h.dz)&&!big){   // knockback, and a slam if a wall gets in the way
-    let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx])break;k=q}
+    let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx]||F.haunted&&hauntedBlocked(F.haunted,x,z,0,.65,.16))break;k=q}
     if(k>0)potPlace(s,s.x+h.dx*k,s.z+h.dz*k);
     if(k<h.kb-0.06){if(h.ws)s.stun=Math.max(s.stun,(+h.st||0)+ +h.ws);if(h.wp)mHold(s,'web',+h.wp)}
   }
@@ -8658,7 +8670,7 @@ function mazeCell(x,z){
   return 0;
 }
 function los(x0,z0,x1,z1,feet=0){
-  const dx=x1-x0,dz=z1-z0,l=Math.hypot(dx,dz),n=Math.ceil(l/0.2);
+  const dx=x1-x0,dz=z1-z0,l=Math.hypot(dx,dz),n=Math.ceil(l/(F.haunted?.1:.2));
   for(let i=1;i<n;i++){const t=i/n;const x=x0+dx*t,z=z0+dz*t;if(solidAt(x,z)||F.haunted&&hauntedBlocked(F.haunted,x,z,feet+.8,.12,.038))return false}
   return true;
 }
@@ -8997,7 +9009,7 @@ function useFlash(){
   const fx=$('flashfx');fx.style.transition='none';fx.style.opacity=0.85;
   requestAnimationFrame(()=>{fx.style.transition='opacity .7s';fx.style.opacity=0});
   let n=0;
-  for(const s of F.shades)if(s.type===3&&s.x>0&&Math.hypot(s.x-P.x,s.z-P.z)<9&&los(P.x,P.z,s.x,s.z)){banish(s,true);n++}
+  for(const s of F.shades)if(s.type===3&&s.x>0&&(!F.haunted||Math.abs(P.y-(s.y||0))<.84)&&Math.hypot(s.x-P.x,s.z-P.z)<9&&los(P.x,P.z,s.x,s.z,s.y||0)){banish(s,true);n++}
   n+=flashStun(P.x,P.z,up.powder|0);
   BS.reveal=2.5;   // a flash shows the Mime's walls
   for(const s of F.shades)if(s.x>0&&!s.dead&&!s.dropped&&s.type!==3&&s.type!==6&&Math.hypot(s.x-P.x,s.z-P.z)<6.5+1.25*(up.powder|0)&&los(P.x,P.z,s.x,s.z)){s.dropped=true;potLoot(s.x,s.z,'ingr',1,s.type===0?10:s.type===2?11:12)}   // a flash knocks a little of it loose
@@ -9812,16 +9824,27 @@ function mpTargets(){
   return T;
 }
 // path distance from every tile to the nearest player
+function hauntedMobEdge(x,z,nx,nz){
+  if(!F.haunted)return true;
+  const h=F.haunted,version=h.doors.map(d=>d.angle===-Math.PI/2?1:0).join('');
+  if(h.mobVersion!==version){h.mobVersion=version;h.mobEdges=new Map()}
+  const a=z*F.W+x,b=nz*F.W+nx,key=Math.min(a,b)*F.g.length+Math.max(a,b);
+  if(!h.mobEdges.has(key)){
+    const blocked=(u,v)=>hauntedBlocked(h,u,v,0,.68,.17);
+    h.mobEdges.set(key,!blocked(x+.5,z+.5)&&!blocked(nx+.5,nz+.5)&&!blocked((x+nx+1)/2,(z+nz+1)/2));
+  }
+  return h.mobEdges.get(key);
+}
 function mpDist(T,archiveRoute=false){
-  if(!archiveRoute&&!F.forestRoutes&&T.length===1&&T[0].loc)return F.dist;
-  const key=T.map(t=>t.tx+','+t.ty).join(';')+(F.door?'d':'');
+  if(!archiveRoute&&!F.forestRoutes&&!F.haunted&&T.length===1&&T[0].loc)return F.dist;
+  const key=T.map(t=>t.tx+','+t.ty).join(';')+(F.door?'d':'')+(F.haunted?.doors.map(d=>d.angle===-Math.PI/2?1:0).join('')||'');
   const field=archiveRoute?'archiveMd':'md',memo=field+'Key';
   if(F[memo]===key&&F[field])return F[field];
   const W=F.W,H=F.H,g=F.g,d=new Int16Array(W*H).fill(-1),q=new Int32Array(W*H);let qh=0,qt=0;
   for(const t of T){if(t.tx<0||t.ty<0||t.tx>=W||t.ty>=H)continue;const i=t.ty*W+t.tx;if(d[i]<0){d[i]=0;q[qt++]=i}}
   while(qh<qt){
     const c=q[qh++],cx=c%W,cy=(c/W)|0,nd=d[c]+1;
-    for(let k=0;k<4;k++){const nx=cx+DIRS[k][0],ny=cy+DIRS[k][1];if(nx<0||ny<0||nx>=W||ny>=H)continue;const n=ny*W+nx;if(g[n]===0&&d[n]<0&&(!F.forestRoutes||!forestRootTile(F.forestRoutes,nx,ny))&&(!archiveRoute||!archiveMobBlocked(F.archive,nx+.5,ny+.5))){d[n]=nd;q[qt++]=n}}
+    for(let k=0;k<4;k++){const nx=cx+DIRS[k][0],ny=cy+DIRS[k][1];if(nx<0||ny<0||nx>=W||ny>=H)continue;const n=ny*W+nx;if(g[n]===0&&d[n]<0&&hauntedMobEdge(cx,cy,nx,ny)&&(!F.forestRoutes||!forestRootTile(F.forestRoutes,nx,ny))&&(!archiveRoute||!archiveMobBlocked(F.archive,nx+.5,ny+.5))){d[n]=nd;q[qt++]=n}}
   }
   F[memo]=key;F[field]=d;return d;
 }
@@ -9835,7 +9858,7 @@ function mpWatched(T,s,lit=false){
   }
   return false;
 }
-function mpTouching(T,s){for(const t of T)if(!t.inSafe&&(!F.archive||t.y<.84)&&Math.hypot(s.x-t.x,s.z-t.z)<0.5)return t;return null}
+function mpTouching(T,s){for(const t of T)if(!t.inSafe&&(!F.archive||t.y<.84)&&Math.hypot(s.x-t.x,s.z-t.z)<0.5&&(!F.haunted||los(s.x,s.z,t.x,t.z)))return t;return null}
 function mpHit(t,w,s){
   if(w!=='drain')t.p.inv=1.6;
   if(w==='researchMob'){
@@ -10957,17 +10980,21 @@ function sfx(n){
 function banish(s,quiet){if(s.type===3)privateMobEvent('behavior',s);s.x=-99;s.z=-99;s.hid=10+Math.random()*14;s.seen=0;if(!quiet)sfx('gone')}
 function watcher(s,dt,pfx,pfz){
   s.vis=false;
-  const bo=F.blk===2;
+  const bo=F.blk===2,h=F.haunted,story=h?hauntedStory(P.y):0;
+  const feet=story*STORY;
+  if(h&&s.x>=0&&(s.y||0)!==feet){banish(s,true);return}
   if(s.x<0){
     s.hid-=dt;
     if(s.hid>0||P.inSafe)return;
     s.hid=0.8;
     for(let k=0;k<8;k++){
-      const a=P.yaw+(Math.random()-0.5)*(bo?6.28:0.9),r=bo?5+Math.random()*4:6.5+Math.random()*7;
+      const a=P.yaw+(Math.random()-0.5)*(bo?6.28:0.9),r=h?3.8+Math.random()*4:bo?5+Math.random()*4:6.5+Math.random()*7;
       const x=Math.floor(P.x+Math.cos(a)*r),z=Math.floor(P.z+Math.sin(a)*r);
       if(x<1||z<1||x>=F.W-1||z>=F.H-1)continue;
       const i=z*F.W+x;
-      if(F.g[i]!==0||F.safeMask[i]||!los(P.x,P.z,x+0.5,z+0.5))continue;
+      if(F.g[i]!==0||F.safeMask[i]||h&&(hauntedGround(x+.5,z+.5,feet)!==feet||hauntedBlocked(h,x+.5,z+.5,feet,.68,.18))||
+        !los(P.x,P.z,x+.5,z+.5,feet))continue;
+      if(h)s.y=feet;
       s.x=x+0.5;s.z=z+0.5;s.gx=x;s.gy=z;s.seen=0;s.life=10+Math.random()*8;
       s.researchLife=(s.researchLife||0)+1;
       if(!bo){sfx('watch');privateMobEvent('sound',s)}
@@ -10992,9 +11019,9 @@ function watcher(s,dt,pfx,pfz){
     if(eu<0.5&&P.inv<=0){hurt(null);banish(s,true)}
     return;
   }
-  const watched=(dx*pfx+dz*pfz)/Math.max(eu,0.001)>0.75&&los(P.x,P.z,s.x,s.z);
+  const watched=(dx*pfx+dz*pfz)/Math.max(eu,0.001)>0.75&&los(P.x,P.z,s.x,s.z,feet);
   if(watched)s.seen+=dt;else s.life-=dt;
-  if(eu<3.2)banish(s,false);
+  if(eu<(h?2.2:3.2))banish(s,false);
   else if(!watched&&(s.seen>0.5||s.life<=0))banish(s,true);
 }
 /* ---------- update ---------- */
@@ -11219,7 +11246,8 @@ function update(dt){
   // is closest; a guest only follows what the host sends. Watchers are private to each player.
   let chasing=0,nearest=99;
   const pfx=Math.cos(P.yaw),pfz=Math.sin(P.yaw);
-  const TG=MP.guest?null:mpTargets(), MD=MP.guest?null:mpDist(TG);
+  const TG=MP.guest?null:F.haunted?mpTargets().filter(t=>t.y<.84):mpTargets();
+  const MD=TG?mpDist(TG):null;
   const neutral=[mobStage(0,75),mobStage(1,75)],guarding=[mobStage(0,100),mobStage(1,100)];
   const archiveTargets=F.archive&&TG?TG.filter(t=>!t.inSafe&&t.y<.84):null;
   const archiveDist=archiveTargets?mpDist(archiveTargets,true):null;
@@ -11245,7 +11273,7 @@ function update(dt){
       }
       continue;
     }
-    if(s.type===3){if(!P.down&&!followMoose(s,dt,1.9)){watcher(s,dt,pfx,pfz);if(state==='dead')return}continue}
+    if(s.type===3){if(!P.down&&(F.haunted&&P.y>.84||!followMoose(s,dt,1.9))){watcher(s,dt,pfx,pfz);if(state==='dead')return}continue}
     const cx=Math.floor(s.x),cz=Math.floor(s.z);
     const dl=F.dist[cz*F.W+cx];
     if(MP.guest){
@@ -11315,7 +11343,7 @@ function update(dt){
     }else sp=s.state===1?2.95:1.4;
     let gx=s.gx+0.5,gz=s.gy+0.5;
     const direct=!!T&&s.state===1&&d>=0&&d<=1&&!T.inSafe&&(!librarian||!archiveMobBlocked(F.archive,T.x,T.z))&&
-      (!F.forestRoutes||!forestRootTile(F.forestRoutes,T.tx,T.ty));
+      (!F.forestRoutes||!forestRootTile(F.forestRoutes,T.tx,T.ty))&&(!F.haunted||los(s.x,s.z,T.x,T.z));
     if(direct){gx=T.x;gz=T.z;s.gx=cx;s.gy=cz}
     const dx=gx-s.x,dz=gz-s.z,l=Math.hypot(dx,dz),step=sp*dt*(s.pmul||1);
     if(l<=step+0.001){
@@ -11326,7 +11354,7 @@ function update(dt){
           const nx2=cx+k[0],ny2=cz+k[1];
           if(nx2<0||ny2<0||nx2>=F.W||ny2>=F.H||F.g[ny2*F.W+nx2]||F.safeMask[ny2*F.W+nx2]||F.pocketMask[ny2*F.W+nx2])continue;
           if(inArchiveAlcove(nx2+.5,ny2+.5)||librarian&&archiveMobBlocked(F.archive,nx2+.5,ny2+.5)||
-            F.forestRoutes&&forestRootTile(F.forestRoutes,nx2,ny2))continue;
+            F.forestRoutes&&forestRootTile(F.forestRoutes,nx2,ny2)||!hauntedMobEdge(cx,cz,nx2,ny2))continue;
           const nd=distances[ny2*F.W+nx2];
           if(nd>=0&&nd<bestD){bestD=nd;bestN=[nx2,ny2]}
           if(!(nx2===s.px&&ny2===s.py))opts.push([nx2,ny2]);
@@ -11345,7 +11373,7 @@ function update(dt){
         if(hitT.loc){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}else mpHit(hitT,'drain');
         for(let tries=0;tries<60;tries++){
           const rx=1+(Math.random()*(F.W-2)|0),ry=1+(Math.random()*(F.H-2)|0),rd=MD[ry*F.W+rx];
-          if(F.g[ry*F.W+rx]===0&&!F.safeMask[ry*F.W+rx]&&!F.pocketMask[ry*F.W+rx]&&!inArchiveAlcove(rx+0.5,ry+0.5)&&(rd>10||(tries>40&&rd>4))){s.x=rx+0.5;s.z=ry+0.5;s.gx=rx;s.gy=ry;s.px=-1;break}
+          if(F.g[ry*F.W+rx]===0&&!F.safeMask[ry*F.W+rx]&&!F.pocketMask[ry*F.W+rx]&&!inArchiveAlcove(rx+0.5,ry+0.5)&&(!F.haunted||!hauntedBlocked(F.haunted,rx+.5,ry+.5,0,.65,.16))&&(rd>10||(tries>40&&rd>4))){s.x=rx+0.5;s.z=ry+0.5;s.gx=rx;s.gy=ry;s.px=-1;break}
         }
         s.state=0;s.stun=1.5;
       }else if(hitT.inv<=0){
@@ -12543,7 +12571,7 @@ function drawMap(){
   }
   if(F.safe&&F.seen[F.safe.ty*F.W+F.safe.tx+1])dot(F.safe.x,F.safe.z,Math.max(2.5,ts*0.3),'#ff8a2a');
   for(const n of F.npcs)if(F.seen[Math.floor(n.z)*F.W+Math.floor(n.x)]){c.fillStyle=n.type==='lurk'&&n.aggro?'#ff2a4a':n.type==='keeper'?'#ffe0a0':'#8ff0d0';c.fillRect(ox+n.x*ts-2.5,oy+n.z*ts-2.5,5,5)}
-  for(const s of F.shades)if(s.vis||s.x>0&&(potSeen(s)||s.type===6))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===1?'#e6e0d2':s.type===2?'#5aa8ff':s.type===4?'#c0732a':s.type===5?'#ff8ad0':s.type===10?'#e8e4f0':s.type===8?'#a89a50':s.type===9?'#7f9a5a':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):s.state===1?'#ff2a4a':'#a07cff');
+  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===1?'#e6e0d2':s.type===2?'#5aa8ff':s.type===4?'#c0732a':s.type===5?'#ff8ad0':s.type===10?'#e8e4f0':s.type===8?'#a89a50':s.type===9?'#7f9a5a':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):s.state===1?'#ff2a4a':'#a07cff');
   }
   if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
   if(h){
@@ -13091,7 +13119,7 @@ function encounterSnapshot(){
 function rememberMob(id,mob){
   if(archiveRun||P.down||state!=='play'||Object.hasOwn(archive.mobs,id))return;
   const x=mob.x,z=mob.z,dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);
-  if(x<0||d>9||dx*Math.cos(P.yaw)+dz*Math.sin(P.yaw)<d*0.52||!los(P.x,P.z,x,z))return;
+  if(x<0||d>9||F.haunted&&Math.abs(P.y-(mob.y||0))>.84||dx*Math.cos(P.yaw)+dz*Math.sin(P.yaw)<d*0.52||!los(P.x,P.z,x,z,mob.y||0))return;
   remember('mobs',id,{...encounterSnapshot(),mob:[x,z]});
 }
 function rememberRoomMob(id,seed){
@@ -13995,6 +14023,7 @@ function replayMob(id,data){
     if(!species)return;
     const mob={type:species.type,x,z,gx,gy,px:-1,py:-1,state:0,stun:0,think:0,vis:false,
       frozen:false,ph:0,d:99,snd:0,hid:0,seen:0,life:16,...(id==='troll'?{rad:0.42}:{})};
+    if(F.haunted&&species.type===3)mob.y=hauntedStory(data.y||0)*STORY;
     mob.hp=mob.hpMax=wMaxHp(mob);
     F.shades.push(mob);
   }
