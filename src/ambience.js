@@ -294,7 +294,7 @@ registerAmbience('The Rustworks',{bed:8,echo:{time:0.26,fb:0.3,tone:2800,mix:0.5
   {every:[7,16],vol:[0.15,0.5],echo:0.3,play:a=>a.ping({f:a.rand(520,900),dur:0.5,amp:0.03})},
   {every:[3,9],vol:[0.2,0.8],echo:[0,0.5],play:a=>{a.drip({f:a.rand(900,1800),amp:0.12});a.ping({f:a.rand(900,1500),dur:0.25,amp:0.02})}}]});
 
-registerAmbience('The Glimmer Veins',{bed:8,echo:{time:0.35,fb:0.4,tone:3500,mix:0.7},beds:[
+registerAmbience('The Glimmer Veins',{bed:8,level:0.38,echo:{time:0.35,fb:0.4,tone:3500,mix:0.7},beds:[
   {type:'osc',wave:'sine',freq:392,gain:0.008,mod:[{target:'gain',rate:0.07,depth:0.8}]},
   {type:'osc',wave:'sine',freq:395,gain:0.006,mod:[{target:'gain',rate:0.05,depth:0.8}]},
   {type:'osc',wave:'sine',freq:588,gain:0.004,mod:[{target:'gain',rate:0.09,depth:0.9,walk:true}]},
@@ -303,7 +303,7 @@ registerAmbience('The Glimmer Veins',{bed:8,echo:{time:0.35,fb:0.4,tone:3500,mix
   {every:[3,9],vol:[0.15,0.6],echo:[0,0.5],play:a=>a.drip({f:a.rand(1000,2400),amp:0.1})}]});
 
 // the Dark Forest floor sets F.kind==='forest'
-registerAmbience('forest',{bed:8,level:1,echo:{time:0.55,fb:0.35,tone:2200,mix:0.5},beds:[
+registerAmbience('forest',{bed:8,level:0.72,echo:{time:0.55,fb:0.35,tone:2200,mix:0.5},beds:[
   {type:'noise',filter:{type:'bandpass',freq:480,q:0.7},gain:0.06,mod:[{target:'gain',rate:0.05,depth:0.6,walk:true},{target:'freq',rate:0.04,depth:0.5}]},
   {type:'noise',filter:{type:'bandpass',freq:1500,q:3},gain:0.012,mod:[{target:'gain',rate:0.07,depth:0.8,walk:true},{target:'freq',rate:0.05,depth:0.4,walk:true}]},
   {type:'noise',filter:{type:'highpass',freq:4000,q:0.5},gain:0.005,mod:[{target:'gain',rate:0.4,depth:0.8,walk:true}]}],shots:[

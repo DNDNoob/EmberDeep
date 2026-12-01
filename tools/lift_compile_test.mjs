@@ -21,7 +21,8 @@ const keys=()=>window.__game.renderer.info.programs.map(p=>(p.name||'?')+'|'+p.c
 async function scenario(br,srv,depth){
   const ctx=await br.newContext(),pg=await ctx.newPage(),errs=[];
   await pg.setViewportSize({width:+arg('w',320),height:+arg('h',180)});
-  pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+  pg.on('pageerror',e=>errs.push(e.stack||String(e)));
+  pg.on('console',m=>{if(m.type()==='error'&&!m.location().url.endsWith('/favicon.ico'))errs.push(m.text())});
   await pg.addInitScript(INIT);
   await pg.goto(srv.url+'index.html?intro=0');
   await pg.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:180000});
@@ -74,7 +75,7 @@ try{
     console.log(`depth ${depth}: arrived=${r.arrived} programs ${r.programs[0]} -> ${r.programs[1]}  new keys=${r.added.length}  peakLights=${r.peak}  linkProgram calls during ride/dock/arrival=${r.links} ${JSON.stringify(r.by)}`);
     for(const k of r.added)console.log('   + '+(arg('dump',false)?JSON.stringify(k.slice(0,330)):(k.length>260?k.slice(0,40)+' ... '+k.slice(-90):k)));
     if(r.errs.length)console.log('   page errors:',r.errs.slice(0,3));
-    if(!r.arrived||r.added.length||r.links){console.log(`FAIL depth ${depth}`);bad++}else console.log(`ok depth ${depth}`);
+    if(!r.arrived||r.added.length||r.links||r.errs.length){console.log(`FAIL depth ${depth}`);bad++}else console.log(`ok depth ${depth}`);
   }
 }finally{await br.close();srv.close()}
 if(bad){console.log(bad+' scenario(s) failed');process.exit(1)}

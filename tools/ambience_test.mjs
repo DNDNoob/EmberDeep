@@ -4,9 +4,9 @@ import {fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';import {serve} from './serve.mjs';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']}),pg=await b.newPage({viewport:{width:1280,height:720}}),errs=[];
-pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error'||(m.type()==='warning'&&/ambience/.test(m.text())))errs.push(m.text())});
+pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(!m.location().url.endsWith('/favicon.ico')&&(m.type()==='error'||(m.type()==='warning'&&/ambience/.test(m.text()))))errs.push(m.location().url+' '+m.text())});
 await pg.addInitScript(()=>{window.__norender=true});
-const srv=await serve(root);await pg.goto(srv.url+'index.html');await pg.waitForFunction(()=>window.__game&&window.__game.amb);
+const srv=await serve(root);await pg.goto(srv.url+'index.html?intro=0');await pg.waitForFunction(()=>window.__game&&window.__game.amb);
 let fails=0;const bad=m=>{fails++;console.log('FAIL',m)},ok=(c,m)=>{if(!c)bad(m);else console.log('ok  ',m)};
 const ev=(f,a)=>pg.evaluate(f,a);
 // ---- registry
@@ -100,4 +100,4 @@ for(const[n,pk,rms]of rows)console.log(n.padEnd(18),pk.toFixed(3),rms.toFixed(4)
 const ref=rows.find(r=>r[0]==='REF gem peak')[1];
 for(const[n,pk,rms]of rows){if(n.startsWith('REF'))continue;ok(pk<ref*1.6,n+' does not clip (peak '+pk.toFixed(3)+')');ok(rms<ref*0.25,n+' rms well below the gem sfx peak');if(!/dark|back/.test(n))ok(rms>0.001,n+' is audible (rms '+rms.toFixed(4)+')')}
 ok(errs.length===0,'no page errors'+(errs.length?': '+errs.join(' | '):''));
-await b.close();console.log(fails?fails+' FAILED':'all passed');process.exit(fails?1:0);
+await b.close();srv.close();console.log(fails?fails+' FAILED':'all passed');process.exit(fails?1:0);

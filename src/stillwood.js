@@ -704,7 +704,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const NEAR=low?10:15,AR=low?5:6;    // AR: chunks (16 m) generated round the player, so every prop's far distance is covered before it can be seen
   const bio=(x,z)=>{const b=biomeAt(x,z,seed),sp=sstep01((Math.hypot(x,z)-8)/16),pd=sstep01((pondDist(x,z)-2)/9),k=sp*pd;return [b.m*sp,b.d*k]};
   // ---- streaming: each 16 m chunk is generated once into a list of placed instances, cached, and assembled into the instanced meshes ----
-  const cache=new Map(),candCache=new Map(),bigCache=new Map();
+  const cache=new Map(),candCache=new Map(),bigCache=new Map(),staleChunks=new Set();
   let pondRecs=[];
   const mkRec=(kind,v,x,y,z,sxz,sy,rot,extra)=>{
     const arr=by[kind],sl=arr[Math.min(arr.length-1,Math.floor(v*arr.length))];
@@ -846,13 +846,22 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const offs=[];for(let dz=-AR-1;dz<=AR+1;dz++)for(let dx=-AR-1;dx<=AR+1;dx++){const d=Math.hypot(dx,dz);if(d<=AR+0.6)offs.push([dx,dz,d])}
   offs.sort((a,b)=>a[2]-b[2]);
   let curCX=1e9,curCZ=1e9,queue=[],dirty=true,lastAsm=0,dirX=0,dirZ=0;
-  const gen=(kx,kz)=>{const key=kx+','+kz;if(!cache.has(key))cache.set(key,genChunk(kx,kz))};
+  const gen=(kx,kz)=>{
+    const key=kx+','+kz;
+    if(staleChunks.delete(key)||!cache.has(key))cache.set(key,genChunk(kx,kz));
+  };
   // which chunks are still missing round (cx,cz), the ones ahead of the walker first
   function plan(cx,cz){
     queue=[];
-    for(const [dx,dz,d] of offs)if(!cache.has((cx+dx)+','+(cz+dz)))queue.push([cx+dx,cz+dz,d-0.7*(dx*dirX+dz*dirZ)]);
+    for(const [dx,dz,d] of offs){
+      const key=(cx+dx)+','+(cz+dz);
+      if(!cache.has(key)||staleChunks.has(key))queue.push([cx+dx,cz+dz,d-0.7*(dx*dirX+dz*dirZ)]);
+    }
     queue.sort((a,b)=>a[2]-b[2]);
-    if(cache.size>AR*AR*16){for(const k of cache.keys()){const [x,z]=k.split(',').map(Number);if(Math.hypot(x-cx,z-cz)>AR+3)cache.delete(k)}}
+    if(cache.size>AR*AR*16)for(const k of cache.keys()){
+      const [x,z]=k.split(',').map(Number);
+      if(Math.hypot(x-cx,z-cz)>AR+3){cache.delete(k);staleChunks.delete(k)}
+    }
   }
   // generate chunks for up to `ms` milliseconds (always at least one if any is missing)
   function pump(ms){
@@ -899,7 +908,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   }
   // after a change to the ponds or to a baked prop: regenerate (ponds) or reassemble (bakes)
   function invalidate(all){
-    if(all){cache.clear();candCache.clear();bigCache.clear();pondRecs=genPondRecs();curCX=1e9}
+    if(all){
+      // Keep distant coverage visible while the chunks are rebuilt to account for the new ponds.
+      for(const key of cache.keys())staleChunks.add(key);
+      candCache.clear();bigCache.clear();pondRecs=genPondRecs();curCX=1e9;
+    }
     dirty=true;lastAsm=0;
   }
   // bake in idle slices, one prop at a time; each lands in its InstancedMesh pair as soon as it is ready
@@ -1009,11 +1022,12 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   };
   const cottageGroups=new Map();
   let cottageWalk=0;
-  const clearHome=(x,z)=>{
+  const invalidateHome=(x,z)=>{
     const cx=Math.round(x/16),cz=Math.round(z/16);
-    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)cache.delete((cx+dx)+','+(cz+dz));
-    dirty=true;lastAsm=0;
-    rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
+    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
+      const key=(cx+dx)+','+(cz+dz);
+      if(cache.has(key))staleChunks.add(key);
+    }
   };
   const dropCottage=c=>{
     const g=cottageGroups.get(c.i);
@@ -1029,10 +1043,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     cottages.push(spec);cottageGroups.set(spec.i,home);
   };
   const setCottages=list=>{
-    for(const c of cottages)dropCottage(c);
+    for(const c of cottages){invalidateHome(c.x,c.z);dropCottage(c)}
     cottages.length=0;
-    for(const spec of list)mountCottage(spec);
-    if(list.length)clearHome(list[list.length-1].x,list[list.length-1].z);
+    for(const spec of list){mountCottage(spec);invalidateHome(spec.x,spec.z)}
+    curCX=1e9;
+    rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
   };
   S.cottages=()=>cottages.map(c=>({...c}));
   S.snap=()=>({sd:seed,x:+b.x.toFixed(2),z:+b.z.toFixed(2),y:+b.y.toFixed(2),yaw:+S.yaw.toFixed(3),pitch:+S.pitch.toFixed(3),dx:+S.doorX.toFixed(2),dz:+S.doorZ.toFixed(2),face:+S.doorFace.toFixed(3),pin:S.pinned?1:0,
@@ -1061,6 +1076,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     applyLandmarks(q);
     if(Number.isFinite(q.cw))cottageWalk=q.cw;
     walker.watch(0.1,q.x,q.z,clamp(q.y,-12,14));
+    rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
   };
   S.partyApply=q=>{
     applyLandmarks(q);
@@ -1195,10 +1211,12 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         }else{
           mountCottage(spec);
           while(cottages.length>STILL.cottageMax){
-            const old=cottages.shift();dropCottage(old);clearHome(old.x,old.z);
+            const old=cottages.shift();dropCottage(old);invalidateHome(old.x,old.z);
           }
           cottageWalk=0;
-          clearHome(spec.x,spec.z);
+          invalidateHome(spec.x,spec.z);
+          curCX=1e9;
+          rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
         }
         o.tone(220,0.7,'sine',0.02,0,-120);
       }

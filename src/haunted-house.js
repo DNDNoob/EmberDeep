@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HAUNTED_DEPTH=17;
-export const GROUNDSKEEPER=11;
+// Research uses 11 for the Mimic and starts room sightings at 13.
+export const GROUNDSKEEPER=64;
 export const STORY=2.42;
 export const SPIKE_BOOTS='Boots of Spike Resistance';
 const house={x0:6,x1:27,z0:2,z1:23};

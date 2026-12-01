@@ -131,8 +131,10 @@ const fight = await pg.evaluate(() => {
   r.kill = {down: m.down > 0, x: m.x, gems: g.wallet - w0};
   m.down = 0.05; run(3); r.back = {x: m.x, hp: m.hp, max: m.hpMax};
   // parry: a blow right after a swing is blocked; the maul's bulwark sometimes shrugs one off
-  window.__equip('sword', [0, 0, 0, 0, 3]); m = window.__arena(1); g.wAttack(); g.P.inv = 0; g.hurt(m); r.parry = [g.P.hp, m.stun > 0];
-  g.W.parryT = 0; g.P.inv = 0; g.P.hp = 3; g.hurt(m); r.noParry = g.P.hp;
+  window.__equip('sword', [0, 0, 0, 0, 3]); window.__arena(1); g.wAttack();
+  const attacker = {stun: 0};
+  g.P.inv = 0; g.hurt(attacker); r.parry = [g.P.hp, attacker.stun > 0];
+  g.W.parryT = 0; g.P.inv = 0; g.P.hp = 3; g.hurt(attacker); r.noParry = g.P.hp;
   // the spear lunges you forward
   window.__equip('spear', [0, 0, 0, 3, 0]); m = window.__arena(3); const px = g.P.x; g.wAttack(); r.lunge = g.P.x - px;
   // a blast bolt hurts what is beside its target

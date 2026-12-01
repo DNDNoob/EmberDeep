@@ -22,7 +22,7 @@ try{
   async function open(query=''){
     const page=await context.newPage();pages.push(page);
     page.on('pageerror',e=>errors.push(e.message));
-    await page.goto(server.url+'index.html?net=local'+query);
+    await page.goto(server.url+'index.html?intro=0&net=local'+query);
     await page.waitForFunction(()=>window.__game?.hub,null,{timeout:90000});
     return page;
   }

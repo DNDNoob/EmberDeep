@@ -56,6 +56,8 @@ try{
     P.inv=0;P.hp=3;
     walk(29,0);
     check(P.hp===2,'the Groundskeeper can wound the player');
+    const archive=JSON.parse(localStorage.getItem('emberdeep.archive.mobs'));
+    check(archive?.groundskeeper&&!archive.mimic,'the Groundskeeper records only its own archive entry');
     guard.stun=15;
     for(let i=0;i<12;i++){
       place(guard.x,0,guard.z-.62);

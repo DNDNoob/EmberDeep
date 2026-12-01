@@ -1,6 +1,6 @@
 // node tools/neon_party_test.mjs
-// The Neon Run in a shared game: whoever opens its door pulls the others onto the ride with them. Two players ride the lift to
-// floor 1 together; the host opens a Neon Run door; the guest must be pulled into the same ride (same course, the seat behind),
+// Two players ride the lift to floor 1 together. The host opens a Neon Run door and invites the guest,
+// then starts their shared ride (same course, the guest in the seat behind the host).
 // each sees the other's cart, a cutout the host shoots down falls for the guest too (and scores only for the host), and each
 // sees the other's score.
 import assert from 'node:assert/strict';
@@ -43,12 +43,30 @@ try{
   await until('Connection',g=>g.hub.lobbyReady&&g.MP.peers.size===1&&(g.MP.host||g.MP.hostId));
   await Promise.all(pages.map(page=>page.evaluate(()=>{__game.hub.place(0,-8.6,0,0);tick()})));
   await host.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',key:'e',bubbles:true}));
+    const seed=document.getElementById('seedIn');
+    for(let i=0;i<100;i++){
+      const candidate='NEON'+i;
+      if(__game.genFloor(candidate,1).sdoors.some(d=>d.kind==='neonride')){seed.value=candidate;break}
+    }
     document.getElementById('liftDestination').requestSubmit()});
   check(await until('Both on floor 1',g=>g.state==='play'&&g.R.depth===1&&[...g.MP.peers.values()].every(p=>p.run&&p.d===1)),'both players ride down to floor 1 together');
   // the host opens a Neon Run door
   await host.evaluate(()=>{const g=__game;for(const s of g.F.shades){s.x=s.z=-99;s.dead=true}
-    g.sdoorOpen({kind:'neonride',look:'neon',tx:2,ty:2,dx:1,dz:0,x:2.5,z:2.5,ph:0,used:false})});
-  check(await until('Both on the ride',g=>g.state==='room'&&g.ROOMS.kind==='neonride'),'the guest is pulled onto the ride along with the host');
+    const door=g.F.sdoors.find(d=>d.kind==='neonride');
+    if(!door)throw new Error('The lift did not use the Neon Run seed');
+    Object.assign(g.P,{x:door.tx+.5,z:door.ty+.5,yaw:Math.atan2(door.dz,door.dx)});
+    g.onTileChange();tick(1);g.sdoorOpen(door);
+  });
+  await host.evaluate(()=>document.getElementById('doorPartyInvite').click());
+  await guest.locator('#doorPartyJoin').click();
+  assert.ok(await until('Both board',g=>g.state==='room'&&g.ROOMS.kind==='neonride'));
+  await guest.locator('#doorPartyExit').click();
+  assert.ok(await until('Guest returns to the maze',g=>g.MP.host||g.state==='play'));
+  await host.evaluate(()=>document.getElementById('doorPartyInvite').click());
+  await guest.locator('#doorPartyJoin').click();
+  assert.ok(await until('Guest boards again',g=>g.state==='room'&&g.ROOMS.kind==='neonride'));
+  await host.evaluate(()=>document.getElementById('doorPartyStart').click());
+  assert.ok(await until('Shared ride starts',g=>g.NR.party?.seats.length===2&&g.ROOMS.state()?.t>0));
   const seats=await Promise.all(pages.map(p=>p.evaluate(()=>{const g=__game,S=g.ROOMS.state();return {me:g.NR.party&&g.NR.party.me,n:g.NR.party&&g.NR.party.seats.length,seed:S.seed,s:S.s,others:S.others?S.others.length:-1}})));
   check(seats[0].me===0&&seats[1].me===1&&seats[0].n===2&&seats[1].n===2,'the host has the front seat and the guest the one behind ('+JSON.stringify(seats)+')');
   check(seats[0].seed===seats[1].seed,'both ride the same course');

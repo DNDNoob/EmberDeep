@@ -62,6 +62,7 @@ function localRoom(code){
   const drop = from => {
     if(!known.delete(from)) return;
     const o = pcs.get(from); if(o){ try{ o.pc.close(); }catch(e){} pcs.delete(from); }
+    for(const key of senders.keys()) if(key.startsWith(from + '|')) senders.delete(key);
     if(room.onPeerLeave) room.onPeerLeave(from);
   };
   ch.onmessage = e => {
@@ -93,13 +94,22 @@ function localRoom(code){
       senders.delete(key);
     }
   };
+  const goodbye = () => post(null, {k: '__bye'});
+  const helloTimer = setTimeout(() => post(null, {k: '__hello'}), 30);
+  let left = false;
   room.leave = () => {
-    post(null, {k: '__bye'});
+    if(left) return;
+    left = true;
+    clearTimeout(helloTimer);
+    removeEventListener('pagehide', goodbye);
+    goodbye();
     for(const o of pcs.values()) try{ o.pc.close(); }catch(e){}
+    pcs.clear();
+    senders.clear();
+    known.clear();
     ch.close();
   };
-  addEventListener('pagehide', () => { try{ post(null, {k: '__bye'}); }catch(e){} });
-  setTimeout(() => post(null, {k: '__hello'}), 30);
+  addEventListener('pagehide', goodbye);
   return room;
 }
 

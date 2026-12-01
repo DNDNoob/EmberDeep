@@ -23,7 +23,7 @@ import {animalHitEffects,mooseModel,scoutGooseModel,MOOSE_ACH,MOOSE_SPIKE_PRICE}
 import {STILL,stillwoodWarm,stillwoodWarmState} from './stillwood.js';
 import {ROOM_MOBS} from './room-mobs.js';
 import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
-  creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
+  creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob,normalizeResearchRecord} from './mob-research.js';
 import {createPhone} from './phone.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
@@ -2300,8 +2300,8 @@ const doorCountFor=depth=>{const cw=Math.min(8+depth,20);return Math.max(2,Math.
 // and carrying on where the previous floor stopped (start point = per-seed offset + doors of earlier floors). Deterministic from (seed, depth, registry).
 const doorPlan=(seedStr,depth,order=doorOrder())=>{
   const N=order.length;if(!N)return{kinds:[],count:0};
-  // a boss arena has no strange doors, so it takes none from the rotation: the next floor carries on where the last one stopped
-  const per=d=>bossAt(d)?0:Math.min(N,doorCountFor(d));
+  // Floors without strange doors take no slots from the rotation.
+  const per=d=>['arena','rings','haunted'].includes(floorKind(d))?0:Math.min(N,doorCountFor(d));
   let cur=hashStr(seedStr+'#doorrot')%N;for(let d=1;d<depth;d++)cur+=per(d);
   const n=per(depth),kinds=[];for(let i=0;i<n;i++)kinds.push(order[(cur+i)%N]);
   return{kinds,count:n}};
@@ -2584,9 +2584,7 @@ function updateMobResearch(type,next,announce=false){
   }
   phone.sync(mobResearch,MP.on,F?.boss?.research);
   if(activeStation==='lift')updateLiftScreen();
-  if(announce&&mob.profile==='sighting'&&previous===0&&next.counts[0]){
-    say(mob.name+' sighting added to the Mob Archive.',3.5);
-  }else if(announce&&mob.profile!=='sighting'){
+  if(announce&&mob.profile!=='sighting'){
     const unlocked=RESEARCH_UNLOCKS.filter(({at})=>previous<at&&researchPercent(next,mob)>=at&&(mob.profile==='defense'||at>=99));
     if(unlocked.length)say(mob.name+' research unlocked · '+unlocked.map(({at,label})=>
       at===100&&mob.profile!=='defense'?'Research complete':label).join(', '),3.5);
@@ -9545,8 +9543,9 @@ function mpRecv(m,from){
     case 'mobResearch':{
       const {type,research}=m,current=MP.run?.research?.[type];
       if(!fromHost||!validMobResearch(type,research)||research.id!==current?.id||research.revision<=current.revision)return;
-      MP.run.research[type]=research;
-      if(inRun&&researchId()===research.id)updateMobResearch(type,research,true);
+      const next=normalizeResearchRecord(research);
+      MP.run.research[type]=next;
+      if(inRun&&researchId()===next.id)updateMobResearch(type,next,true);
       break;}
     case 'researchTrial':
       if(MP.host&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&p.run&&!p.away&&!p.down&&!p.ko&&p.d===R.depth&&mpFresh(p))routeResearchTrial(m.type);
