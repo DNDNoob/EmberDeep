@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-11-30',title:'More rooms in the Haunted House',
+    body:'The mansion now stretches into a maze of back rooms and branching halls. Bring a torch. You may recognize some of the things moving in the dark.'},
   {date:'2026-11-30',title:'Fieldwork behind strange doors',
     body:'Open the P.H.O.N.E.’s Door Archive to collect evidence with your crew. Finish your fieldwork to unlock two challenges in the lobby.'},
   {date:'2026-11-30',title:'The Haunted House',

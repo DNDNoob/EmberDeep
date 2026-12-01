@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const HAUNTED_DEPTH=17;
-export const GROUNDSKEEPER=11;
+// Research uses 11 for the Mimic and starts room sightings at 13.
+export const GROUNDSKEEPER=64;
 export const STORY=2.42;
 export const SPIKE_BOOTS='Boots of Spike Resistance';
-const house={x0:6,x1:27,z0:2,z1:23};
+const house={x0:6,x1:27,z0:2,z1:39};
 const court={x0:12,x1:19,z0:9,z1:16};
 const within=(r,x,z,p=0)=>x>r.x0-p&&x<r.x1+p&&z>r.z0-p&&z<r.z1+p;
 const steps=22,run=5.5,rise=STORY/steps;
@@ -21,7 +22,41 @@ export const hauntedStory=feet=>Math.min(2,Math.max(0,Math.floor((feet+rise*.6)/
 export const pedestal={x:15.5,z:14.85};
 export const guardHome={x:15.5,z:12.1};
 
-export function carveHaunted(grid,width){
+const wing={front:23,columns:5,rows:4,step:4};
+const wingRooms=Array.from({length:wing.columns*wing.rows},(_,i)=>({
+  x:8.5+(i%wing.columns)*wing.step,z:25.5+Math.floor(i/wing.columns)*wing.step
+}));
+const wingEntries=[wingRooms[0].x,wingRooms[wing.columns-1].x];
+
+function wingWalls(level,line,gap,random){
+  const links=[],{columns,rows,step,front}=wing;
+  for(let row=0;row<rows;row++)for(let col=0;col<columns;col++){
+    const room=row*columns+col,{x,z}=wingRooms[room];
+    if(col+1<columns)links.push({a:room,b:room+1,axis:'x',at:x+1.5,lo:front+row*step,door:z});
+    if(row+1<rows)links.push({a:room,b:room+columns,axis:'z',at:front+(row+1)*step,lo:house.x0+col*step,door:x});
+  }
+  // Start with a spanning tree, then open three extra connections for loops and alternate routes.
+  const parent=wingRooms.map((_,i)=>i);
+  const root=i=>{while(parent[i]!==i)i=parent[i];return i};
+  for(let i=links.length-1;i>0;i--){
+    const j=Math.floor(random()*(i+1));
+    [links[i],links[j]]=[links[j],links[i]];
+  }
+  const closed=[];
+  for(const link of links){
+    const a=root(link.a),b=root(link.b);
+    if(a===b)closed.push(link);
+    else parent[b]=a;
+  }
+  const solid=new Set(closed.slice(3));
+  for(const link of links){
+    const {axis,at,lo,door}=link,blocked=solid.has(link);
+    const hi=axis==='z'&&lo+step===26?house.x1:lo+step;
+    line(level,axis,at,lo,hi,blocked?[]:[gap(door,1.68)]);
+  }
+  line(level,'z',front,house.x0,house.x1,wingEntries.map(x=>gap(x,1.68)));
+}
+export function carveHaunted(grid,width,random=()=>.5){
   grid.fill(1);
   for(let z=house.z0;z<house.z1;z++)for(let x=house.x0;x<house.x1;x++){
     grid[z*width+x]=0;
@@ -35,9 +70,10 @@ export function carveHaunted(grid,width){
   };
   const gap=(x,w=1.44)=>[x-w/2,x+w/2];
   for(let level=0;level<3;level++){
-    line(level,'x',6,2,23,[],'outer');
-    line(level,'x',27,2,23,[],'outer');
-    line(level,'z',23,6,27,[],'outer');
+    line(level,'x',house.x0,house.z0,house.z1,[],'outer');
+    line(level,'x',house.x1,house.z0,house.z1,[],'outer');
+    line(level,'z',house.z1,house.x0,house.x1,[],'outer');
+    wingWalls(level,line,gap,random);
     const openings=windowXs[level].map(x=>gap(x,1.22));
     if(level===0)openings.splice(2,0,gap(16.5,1));
     line(level,'z',2,6,27,openings,'outer');
@@ -77,6 +113,9 @@ export function carveHaunted(grid,width){
     [10,3.9,5.2],[20.8,3.9,4],[11,3.9,12.4],[20,3.9,15.9],[17,3.95,17],[25.5,3.9,21.2],
     [10,6.35,4],[21,6.35,5.3],[11,6.35,12.2],[21,6.35,13.9],[10,6.35,21],[23,6.35,21]
   ];
+  for(let level=0;level<3;level++)for(const [i,{x,z}] of wingRooms.entries()){
+    if(i%2===level%2)lamps.push([x-.85,level*STORY+1.52,z-.88]);
+  }
   const furniture=[];
   return {start:[16,3],exit:[9,21],walls,stairsRails,doors,lamps,furniture};
 }
@@ -313,6 +352,28 @@ function furniture(m,h){
     table(x+1.28,STORY,4.73,.66,.57);
     seat(x+.81,STORY,6.85,.68,.6);
   }
+  for(let level=0;level<3;level++)for(const [i,{x,z}] of wingRooms.entries()){
+    const y=level*STORY,kind=(i+level*2)%5,px=x-1.33,pz=z-1.42;
+    if(kind===0){
+      bed(px,y,pz+.35,level%2?green:red);
+      rug(m,x+.12,y,z,1.45,2.35,red);
+    }else if(kind===1){
+      seat(px,y,pz,1.05,.58,1);
+      table(x+1.15,y,z+1.02,.7,.62);
+      rug(m,x,y,z,1.7,2.15,green);
+    }else if(kind===2){
+      table(px,y,pz,1.08,.68);
+      box(linen,px,y+.66,pz,.35,.035,.28,.23);
+      seat(x+1.12,y,z+1.05,.55,.62);
+    }else{
+      for(const [dx,dz] of [[0,0],[.65,.15],[0,.69]]){
+        const cx=px+dx,cz=pz+dz;
+        box(trim,cx,y+.25,cz,.49,.47,.52);
+        box(brown,cx,y+.28,cz-.259,.32,.057,.026,.75);
+        block(cx,y,cz,.49,.52,.49);
+      }
+    }
+  }
   for(const [x,z] of [[9,21.5],[24.4,20.8],[9.9,14.7],[21.7,6.3]]){
     const y=2*STORY;
     box(brown,x,y+.47,z,1.2,.94,.65);
@@ -410,7 +471,7 @@ export function buildHaunted(f,random){
     for(const x of windowXs[level])glass.box(0xffffff,x,level*STORY+1.2,1.98,1.17,1.2,.01);
   }
   for(const wall of h.walls)damagedWall(m,wall,random);
-  for(let z=2;z<23;z++)for(let x=6;x<27;x++){
+  for(let z=house.z0;z<house.z1;z++)for(let x=house.x0;x<house.x1;x++){
     if(courtyardAt(x+.5,z+.5))continue;
     m.box(shades(wood,random,.4),x+.5,3*STORY-.08,z+.5,.998,.16,.998);
   }
