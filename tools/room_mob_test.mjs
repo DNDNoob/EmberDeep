@@ -14,7 +14,7 @@ assert.equal(spotted(eye,forward,[0,1.6,-13]),false);
 assert.equal(spotted(eye,forward,[0,1.6,-4],3),false);
 assert.equal(spotted(eye,[0,0,-2],[0,1.6,-2]),true);
 
-assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker']);
+assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen']);
 for(const [id,mob] of Object.entries(ROOM_MOBS)){
   assert.equal(typeof mob.name,'string');
   assert.ok(mob.name.length>1,id);
@@ -58,7 +58,7 @@ for(const id of Object.keys(ROOM_MOBS)){
   });
   assert.ok(meshes>3,id);
   box.setFromObject(model,['red-squirrel','red-fox','woodland-rabbit','pond-frog','pond-fish'].includes(id));box.getSize(size);
-  const hovering=id==='honeybee'||id==='pond-fish';
+  const hovering=id==='honeybee'||id==='pond-fish'||id==='stillwood-queen';
   assert.ok(size.y>(hovering?0.25:0.7)&&size.y<1.42,id+' height '+size.y.toFixed(2));
   if(hovering)assert.ok(box.max.y<1.42,id+' display height');
   assert.ok(size.x<1.42&&size.z<1.55,id+' footprint '+size.x.toFixed(2)+'x'+size.z.toFixed(2));

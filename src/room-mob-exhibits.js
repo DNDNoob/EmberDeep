@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {rangerModel} from './assets/characters.js';
-import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel} from './assets/creatures.js';
+import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel} from './assets/creatures.js';
 import {rootwalkerModel} from './stillwood-rootwalker.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
@@ -147,7 +147,8 @@ export function roomMobExhibit(id){
   const model=id==='guest'?guestModel():id==='teens'?teenPack():
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
-    id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():null;
+    id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
+    id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -165,6 +166,16 @@ export function roomMobExhibit(id){
   }else if(id==='woodland-rabbit')model.scale.setScalar(1.63);
   else if(id==='pond-frog')model.scale.setScalar(4);
   else if(id==='rootwalker')model.scale.setScalar(0.28);
+  else if(id==='honey-bear'){model.scale.setScalar(0.58);model.position.y=0.045}
+  else if(id==='stillwood-queen'){
+    model.scale.setScalar(3.6);
+    model.position.y=0.75;
+    model.userData.exhibitPose=time=>{
+      model.position.y=0.75+Math.sin(time*2.1)*0.06;
+      model.rotation.y=Math.sin(time*1.26)*0.48;
+      model.userData.pose(time);
+    };
+  }
   else if(id==='pond-fish'){
     model.scale.setScalar(2.18);
     model.position.y=0.64;

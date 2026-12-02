@@ -2,7 +2,7 @@
 //   id    -> {group:'creature'|'prop'|'character', build:(opts)=>..., note:'one line'}
 //   build is exactly how the scenes already build it:
 //     creature   build() returns a THREE.Group, with userData.pose(...) where it animates (feet near y=0, units in meters)
-//     prop       build({variant=0,seed=0}) returns a Promise of {near,far} BufferGeometry; draw it with natureMaterial() in an InstancedMesh
+//     prop       build({variant=0,seed=0}) returns a model or a Promise of {near,far} BufferGeometry for natureMaterial()
 //     character  build() returns the model (ranger: a THREE.Group; keeper: the baked NPC recipe parts, posed by game.js)
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
@@ -22,6 +22,8 @@ export const ASSETS = {
   fox:          creature(() => C.foxModel(), 'red fox; Still Wood, Mob Archive'),
   bunny:        creature(() => C.bunnyModel(), 'woodland rabbit with swiveling ears'),
   bee:          creature(() => C.beeModel(), 'honeybee with buzzing wings'),
+  'honey-bear': creature(() => C.honeyBearModel(), 'upright yellow bear with a red work shirt, honey jar, and rage pose'),
+  'stillwood-queen': creature(() => C.queenBeeModel(), 'oversized queen with amber eyes, mandibles and a stinger'),
   fish:         creature(() => C.fishModel(), 'pond fish with a swishing tail'),
   frog:         creature(() => C.frogModel(), 'pond frog with a pulsing throat'),
   squirrel:     creature(() => C.squirrelModel(), 'red squirrel with a curled tail'),
@@ -39,6 +41,7 @@ export const ASSETS = {
   reed:     prop('reed', 'tall grass for pond edges, 2 variants'),
   tulip:    prop('tulip', 'tulip'),
   daisy:    prop('daisy', 'daisy'),
+  'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   // characters (characters.js)
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},

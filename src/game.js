@@ -23,6 +23,7 @@ import {animalHitEffects,MOOSE_ACH,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {STILL,stillwoodWarm,stillwoodWarmState} from './stillwood.js';
 import {validRootwalkerPose} from './stillwood-rootwalker.js';
+import {beeSenseTarget,senseMarker} from './stillwood-honey.js';
 import {ROOM_MOBS} from './room-mobs.js';
 import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
   creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob,normalizeResearchRecord} from './mob-research.js';
@@ -128,7 +129,11 @@ if(Q>0&&!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_
 function randSeed(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.random()*c.length|0];return s}
 let archiveRun=null;
 const spikeBoots=(()=>{const saved=lsGet('spikeBoots',null);return {owned:saved?.owned===true,equipped:saved?.owned===true&&saved?.equipped===true}})();
-const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith']);
+const honeyGear=(()=>{
+  const saved=lsGet('honeyGear',null);
+  return {shirt:saved?.shirt===true,glasses:saved?.glasses===true,jars:Math.max(0,saved?.jars|0)};
+})();
+const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith','honeyGear']);
 const store={
   get:lsGet,
   set(k,v){if(!archiveRun||!runSaveKeys.has(k))lsSet(k,v)}
@@ -5130,6 +5135,8 @@ function invBuild(){
   const boots=spikeBoots.owned?'<h4>Footwear</h4><div>'+SPIKE_BOOTS+' · '+(spikeBoots.equipped?'Equipped':'In bag')+
     '</div><div class="btns"><button data-a="boots"'+(archiveRun?' disabled':'')+'>'+(spikeBoots.equipped?'Unequip':'Equip')+
     (touch.on?'':pad.id?' (L3)':' (F)')+'</button></div>':'';
+  const honeyItems=(honeyGear.shirt?row('Red shirt','Honey Sense'):'')+
+    (honeyGear.glasses?row('Bee-eye glasses','Bee Sense'):'')+(honeyGear.jars?row('Honey jars',honeyGear.jars):'');
   const L=[];potStatus(L);
   const fl=[['Pug',FX.pug],['Rat',FX.rat],['Plague rat',FX.plague],['Hedgehog',FX.hedge],['+200 lbs',FX.fat],['Moonwalk',FX.moon],['Bobblehead',FX.bob],['Smallpox',FX.pox],['Tinnitus',FX.tin]];
   for(const [n,v] of fl)if(v>0)L.push([n,v]);
@@ -5137,7 +5144,8 @@ function invBuild(){
   el.innerHTML='<div class="ih"><h3>INVENTORY</h3><span>● '+wallet+' gems · Level '+plLevel()+'</span></div><div class="cols"><div>'+
     '<h4>Potion belt · your hot bar'+(PC>BELT_MAX?' (first row) · the rest is in your bag':'')+'</h4><div class="row belt">'+belt+'</div>'+(f<PC?'<div class="det">'+det+'</div>':'')+
     '<h4>Ingredients</h4><div class="row ings">'+ings+'</div>'+(f>=PC?'<div class="det">'+det+'</div>':'')+
-    '</div><div><h4>Supplies</h4><div class="sup">'+sup+'</div>'+boots+'<h4>On you</h4><div class="ifx">'+fx+'</div></div></div>'+
+    '</div><div><h4>Supplies</h4><div class="sup">'+sup+'</div>'+boots+
+    (honeyItems?'<h4>Still Wood gear</h4><div class="sup">'+honeyItems+'</div>':'')+'<h4>On you</h4><div class="ifx">'+fx+'</div></div></div>'+
     '<div class="hint">'+(touch.on?'Tap to choose · <button data-a="close">Close</button>':pad.id?'Stick or D-pad choose · A make active · Back drink · Y throw · LB / RB move · B close':'Arrows choose · Enter make active · H drink · B throw · Shift+← → move · I or Esc close')+'</div>';
   el.classList.remove('hidden');
   talk.opts=Array.from({length:PC+ING_N},(_,i)=>({fn:i<BELT_MAX?()=>{if(POT.belt[i]){POT.sel=i;POT.hudK='';sfx('pick')}}:()=>{}}));talk.sel=f;
@@ -7987,6 +7995,22 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   // one blow from the room: true when it would be the killing one (the caller then ends the room with a death), otherwise it costs a heart as any creature's hit does
   damage:()=>{if(!P.ward&&P.hp<=1&&!(up.wind&&!R.wind))return true;hurt(null);return false},
   hearts:()=>'♥'.repeat(Math.max(0,P.hp))+'<span style="opacity:.4">'+'♥'.repeat(Math.max(0,maxHp()-P.hp))+'</span>',
+  honeySense:()=>honeyGear.shirt,
+  honeyAction:aimed=>{
+    document.body.classList.toggle('honey-combat',aimed);
+    if(ROOMS.kind==='stillwood')$('tFlash').textContent=aimed?'ACT':'USE';
+  },
+  honeyReward:kind=>{
+    if(archiveRun)return;
+    if(kind==='bear'){
+      honeyGear.shirt=true;honeyGear.jars++;
+      say('Red shirt and honey collected. Honey Sense reveals nearby hives.',5);
+    }else if(kind==='queen'){
+      honeyGear.glasses=true;
+      say('Bee-eye glasses collected. Bee Sense reveals one hidden landmark per floor.',5);
+    }else if(kind==='gift')honeyGear.jars++;
+    store.set('honeyGear',honeyGear);sfx('shard');
+  },
   gems:n=>{wallet+=n;R.gems+=n;store.set('wallet',wallet)},sfx:n=>sfx(n),
   neon:{party:()=>NR.party,send:m=>mpSend({...m,room:doorVisit?.i,train:NR.party?.id}),peers:()=>NR.peers,take:()=>NR.events.splice(0)},
   mooseSpikes:()=>P.spikeTraps,useMooseSpike:()=>{if(P.spikeTraps<1)return false;P.spikeTraps--;return true},
@@ -8435,7 +8459,7 @@ function roomClose(){
     Object.assign(P,{stam,winded,spikeTraps});previewStamina=null;
   }
   roomPauseHide(false);
-  P.away=false;state='play';document.body.classList.remove('inroom','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
+  P.away=false;state='play';document.body.classList.remove('inroom','honey-combat','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
   $('tFlash').textContent='FLASH';
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
   if(mooseRelock){mooseRelock=false;if(!touch.on)lock()}
@@ -8478,6 +8502,19 @@ function xrayDraw(t){
   for(let i=0;i<XR.pool.length;i++){const sp=XR.pool[i],m=on&&XR.list[i];
     if(!m){sp.visible=false;continue}
     sp.visible=true;sp.position.set(m.x,0.95,m.z);sp.scale.set(m.t===1?1.0:0.9,m.t===1?2.3:1.9,1);sp.material.opacity=0.5+0.25*Math.sin(t*3.2+i*1.7)}
+}
+const beeSenseFloors=new WeakMap(),beeSenseMarkers=new Map();
+function drawBeeSense(){
+  for(const marker of beeSenseMarkers.values())marker.visible=false;
+  if(!honeyGear.glasses||archiveRun||state!=='play'||P.down||P.away||!F)return;
+  if(!beeSenseFloors.has(F))beeSenseFloors.set(F,beeSenseTarget(F,R.seed,R.depth));
+  const selected=beeSenseFloors.get(F);
+  if(!selected||selected.item.got)return;
+  const {kind,item}=selected;
+  let marker=beeSenseMarkers.get(kind);
+  if(!marker){marker=senseMarker(kind);beeSenseMarkers.set(kind,marker);scene.add(marker)}
+  const size=clamp(Math.hypot(item.x-P.x,item.z-P.z)*0.155,0.45,12);
+  marker.position.set(item.x,kind==='shard'?0.54:0.77,item.z);marker.scale.set(size,size*0.5,1);marker.visible=true;
 }
 function roomEnd(res){
   const fall=res.k==='dead'&&res.why==='fall';
@@ -12472,7 +12509,7 @@ function render(t,fieldPhoto=false){
   }
   if(flashT>0){const k=1-flashT,rr=0.4+k*5.5;
     for(let i=0;i<18;i++){const a=i/18*6.283+k;spr(ex+Math.cos(a)*rr,0.25+((i*7)%5)*0.16,ez+Math.sin(a)*rr,0.25,0.25,7,0.8,0.9,1.0,flashT*0.8,1)}}
-  pkFxDraw();xrayDraw(t);
+  pkFxDraw();xrayDraw(t);drawBeeSense();
   for(const m of DUST){
     const px=ex+((m[0]+Math.sin(t*0.21+m[3])*0.4-ex)%8+12)%8-4,pz=ez+((m[2]+Math.cos(t*0.17+m[3])*0.4-ez)%8+12)%8-4;
     const py=(0.05+((m[1]+t*0.012+Math.sin(t*0.3+m[3])*0.05)%1.15))*(F.archive?1.85:1);
