@@ -65,7 +65,7 @@ import {GLITCH_ARCHIVE} from './glitch-catalog.js';
 import {wheelModel,planSpin,spinAngle,pegPush,sliceAt,pickSlice,WOF_SLICES,WOF_N,WOF_W} from './wheel.js';
 import {announce,statusStrip,tints,coinFlip,breakUI} from './wheel-screens.js';
 import {createBreaks} from './wheel-breaks.js';
-import {createGlitchPark,PARK_GLITCH_DEPTH} from './glitch-park.js';
+import {createGlitchPark,PARK_FIRE_DEPTH} from './glitch-park.js';
 import {WEAPONS,WEAPON} from './weapons.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
@@ -3248,10 +3248,10 @@ function useHaunted(showGuard=true){
   return false;
 }
 const hauntedGuardGone=()=>!F.shades.some(s=>s.type===GROUNDSKEEPER&&!s.dead);
-function act(flash=true){if(loading||FX.frozen)return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
+function act(flash=true){if(loading||FX.frozen||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
 // mouse: left click attacks with a weapon in hand (or talks / opens when you have none), right click flashes
-function clickL(){if(state!=='play')return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(F.haunted&&useHaunted(false))return;else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if((F?.boss||F?.haunted)&&!nearNpc&&!nearDoor)wPunch();else act(false)}
-function clickR(){if(state!=='play')return;emoteStop();if(P.down){mpCycle();return}if(!loading&&!FX.frozen)useFlash()}
+function clickL(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(F.haunted&&useHaunted(false))return;else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if((F?.boss||F?.haunted)&&!nearNpc&&!nearDoor)wPunch();else act(false)}
+function clickR(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(!loading&&!FX.frozen)useFlash()}
 
 /* ---------- the Wheel of Misfortune ---------- */
 // Pat Sajak stands beside the wheel in every sanctuary. A spin costs 10 gems. The result is drawn when the spin starts and the disc is planned to
@@ -4136,7 +4136,7 @@ function beltTake(i){
   if(--q.n<=0){POT.belt.splice(i,1);if(i<POT.sel)POT.sel--;if(POT.sel>=Math.min(BELT_MAX,POT.belt.length))POT.sel=Math.max(0,Math.min(BELT_MAX,POT.belt.length)-1)}
   return id;
 }
-const canUse=()=>state==='play'&&!P.down&&!(P.ko>0)&&!webLocked()&&!P.away&&!loading&&!FX.frozen&&!P.grab;
+const canUse=()=>state==='play'&&!glParkHeld()&&!P.down&&!(P.ko>0)&&!webLocked()&&!P.away&&!loading&&!FX.frozen&&!P.grab;
 function potDrink(i){
   if(i!==undefined&&i<BELT_MAX)POT.sel=i;const k=i!==undefined?i:POT.sel;
   if(!canUse())return;
@@ -9190,7 +9190,7 @@ function setBlk(v){
   }
 }
 function hurt(s,ticket=null){
-  if(P.ko>0||P.eaten>0)return;   // down, or already the spider's: nothing more can hurt you
+  if(P.ko>0||P.eaten>0||glParkHeld())return;   // down, already the spider's, or away in the Frozen Frame's park: nothing more can hurt you
   if(wHurt(s))return;
   if(potHurt(s))return;
   if(P.ward){P.ward=0;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}sfx('seal');say('Your ward stone shatters',2);return}
@@ -9835,7 +9835,7 @@ const playerInArchiveCover=()=>inArchiveAlcove(P.x,P.z,P.y,P.crouched);
 const underForestRoots=(x,z,y,crouched)=>!!F.forestRoutes&&forestCover(F.forestRoutes,x,z,y,crouched);
 function mpTargets(){
   const T=[];
-  if(!P.down&&!(P.ko>0)&&!(P.eaten>0))T.push({x:P.x,z:P.z,y:P.y,yaw:P.yaw,fuel:P.fuel,inSafe:P.inSafe||(F.archive||F.castle)&&P.y>.84||playerInArchiveCover()||underForestRoots(P.x,P.z,P.y,P.crouched)||P.away||!!FX.frozen||potSafeAt(P.x,P.z),inv:P.inv,loc:true,mirror:R.mirror,tx:P.tx,ty:P.ty,pf:potFlags()});
+  if(!P.down&&!(P.ko>0)&&!(P.eaten>0))T.push({x:P.x,z:P.z,y:P.y,yaw:P.yaw,fuel:P.fuel,inSafe:P.inSafe||glParkHeld()||(F.archive||F.castle)&&P.y>.84||playerInArchiveCover()||underForestRoots(P.x,P.z,P.y,P.crouched)||P.away||!!FX.frozen||potSafeAt(P.x,P.z),inv:P.inv,loc:true,mirror:R.mirror,tx:P.tx,ty:P.ty,pf:potFlags()});
   if(MP.host)for(const p of MP.peers.values())
     if(p.run&&!p.down&&!(p.ko>0)&&p.d===R.depth&&p.x!==undefined&&mpFresh(p))T.push({x:p.x,z:p.z,y:p.y,yaw:p.yaw,fuel:p.fu,inSafe:p.safe||(F.archive||F.castle)&&p.y>.84||inArchiveAlcove(p.x,p.z,p.y,p.crouched)||underForestRoots(p.x,p.z,p.y,p.crouched)||potSafeAt(p.x,p.z),inv:p.inv,loc:false,mirror:!!p.mirror,p,tx:Math.floor(p.x),ty:Math.floor(p.z),pf:p.pf|0});
   return T;
@@ -9903,7 +9903,7 @@ function mpSpectate(){
 function mpCycle(){const L=mpAlive();if(L.length<2)return;const i=L.findIndex(p=>p.id===MP.follow);MP.follow=L[(i+1)%L.length].id}
 // flags packed into a[6] of the per-frame position message: 1 down, 2 safe, 4 run, 8 away, 16 mounted, 32 unseen,
 // 64+128 wheel form, 256 fat, 512 pox, 1024 frozen, 2048 bobblehead, 4096 hedgehog, 8192/16384 curl (1 / 2), 32768 mirror on the back of the head, 65536 crouched, 131072 a baby
-const mpPosFlags=()=>(P.down?1:0)|(P.inSafe||P.away||FX.frozen?2:0)|4|(P.away?8:0)|(P.mounted?16:0)|(P.unseen?32:0)|((wofForm()<4?wofForm():0)<<6)|(FX.fat>0?256:0)|(FX.pox>0?512:0)|(FX.frozen?1024:0)|(FX.bob>0?2048:0)|(FX.hedge>0?4096:0)|(FX.curl===1?8192:FX.curl===2?16384:0)|(R.mirror?32768:0)|(P.crouched?65536:0)|(FX.baby>0?131072:0);
+const mpPosFlags=()=>(P.down?1:0)|(P.inSafe||P.away||FX.frozen||glParkHeld()?2:0)|4|(P.away?8:0)|(P.mounted?16:0)|(P.unseen?32:0)|((wofForm()<4?wofForm():0)<<6)|(FX.fat>0?256:0)|(FX.pox>0?512:0)|(FX.frozen?1024:0)|(FX.bob>0?2048:0)|(FX.hedge>0?4096:0)|(FX.curl===1?8192:FX.curl===2?16384:0)|(R.mirror?32768:0)|(P.crouched?65536:0)|(FX.baby>0?131072:0);
 const mpFresh=p=>performance.now()-(p.seen||0)<15000;
 const mpShown=p=>MP.on&&p.run&&!p.away&&!p.unseen&&p.d===R.depth&&p.rx!==undefined&&state!=='title'&&mpFresh(p);
 function sanctuaryPeers(floor){
@@ -10480,7 +10480,7 @@ function mimicSay(key){
 }
 // you are the one it reached
 function mimicEat(){
-  if(P.down||P.grab||state==='title'||state==='dead')return;
+  if(P.down||P.grab||glParkHeld()||state==='title'||state==='dead')return;
   P.grab={t:0,x:MIM.rx>0?MIM.rx:P.x+Math.cos(P.yaw),z:MIM.rx>0?MIM.rz:P.z+Math.sin(P.yaw)};for(const k in keys)keys[k]=false;
   roomPauseHide(false);
   if(state==='pause'){$('pause').classList.add('hidden');state='play'}
@@ -11102,7 +11102,7 @@ function update(dt){
   }
   // in a shared game the world keeps going while you pause or talk, but you stand still
   if(P.grab)mimicGrabTick(dt);
-  const ctl=state==='play'&&!P.grab&&!GL.fall&&!(GL.rb&&!GL.rb.fwd)&&!FX.frozen&&FX.curl!==1&&!potHeld()&&!P.hug&&!BS.dance&&!danceFight()&&!(P.ko>0)&&!webLocked()&&!P.help;
+  const ctl=state==='play'&&!P.grab&&!GL.fall&&!glParkHeld()&&!(GL.rb&&!GL.rb.fwd)&&!FX.frozen&&FX.curl!==1&&!potHeld()&&!P.hug&&!BS.dance&&!danceFight()&&!(P.ko>0)&&!webLocked()&&!P.help;
   if(P.down)mpSpectate();
   else{
   // look and move: the shared movement system (src/movement.js), the same one the rooms use
@@ -11450,8 +11450,8 @@ function lurkTick(dt){
 /* ---------- fake glitches: things that look like bugs and are not ---------- */
 // Every one of these is deliberate. They are rare, they happen only on your own screen, and they
 // never start while something is hunting you, so they unsettle without ever costing a life.
-// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip') forces one for testing,
-// and __game.glitch('park') forces the Act 4 Frozen Frame (the park) on any floor.
+// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip') forces one for testing.
+// The freeze is the Frozen Frame (the park); __game.glitch('burn') forces the floor-11 version with the burning return on any floor.
 const GL={cd:60,used:{},frz:0,frzAfter:null,buzz:null,hist:[],histT:0,rb:null,rbN:0,figs:[],hole:null,fall:null,loop:null,
   ghosts:[],walked:null,queued:null,qT:0,peerH:new Map(),hudOv:{},hudSeq:null,chatT:0,dip:0,netEl:null,netT:0,park:null};
 const PARK=createGlitchPark(renderer,{audio:()=>ac&&!muted?ac:null,sfx});
@@ -11484,7 +11484,7 @@ function glTick(dt,chasing){
   if(GL.netT>0){GL.netT-=dt;if(GL.netT<=0)glNet('')}
   if(GL.chatT>0)GL.chatT-=dt;
   if(!BABY&&!GL.prep&&R.depth>=3){GL.prep=1;window.requestIdleCallback?requestIdleCallback(glFallBuild,{timeout:9000}):setTimeout(glFallBuild,3000)}   // build the face while nobody is looking
-  if(!GL.parkPrep&&R.depth>=PARK_GLITCH_DEPTH-1){GL.parkPrep=1;const w=()=>PARK.warm();window.requestIdleCallback?requestIdleCallback(w,{timeout:9000}):setTimeout(w,3000)}   // and the park
+  if(!GL.parkPrep){GL.parkPrep=1;const w=()=>PARK.warm();window.requestIdleCallback?requestIdleCallback(w,{timeout:9000}):setTimeout(w,3000)}   // and the park
   // a short memory of where you have been, for the rubber band and the fall
   GL.histT-=dt;
   if(GL.histT<=0){GL.histT=0.1;GL.hist.push([P.x,P.z,P.yaw]);if(GL.hist.length>40)GL.hist.shift();
@@ -11537,15 +11537,15 @@ function glStart(k,forced,snapshot){
   const started=glStartEffect(k,forced);
   if(started&&k!=='replay'&&!archiveRun){
     const rubber=k==='rubber'||k==='rubberfwd'?structuredClone(GL.rb):undefined;
-    remember('glitches',rubber?.fwd?'rubberfwd':k==='park'?'freeze':k,{...encounterSnapshot(),rubber,
+    remember('glitches',rubber?.fwd?'rubberfwd':k==='park'||k==='burn'?'freeze':k,{...encounterSnapshot(),rubber,
       hud:k==='hud'?GL.hudEvent:undefined});
   }
   return started;
 }
 function glStartEffect(k,forced){
   switch(k){
-    case 'freeze':return glFreeze();
-    case 'park':return glFreeze(true);
+    case 'freeze':case 'park':return glFreeze();
+    case 'burn':return glFreeze(true);
     case 'rubber':return glRubber(GL.rbN%2===1);
     case 'rubberfwd':return glRubber(true);
     case 'replay':return glReplay();
@@ -11560,17 +11560,15 @@ function glStartEffect(k,forced){
 }
 
 /* 1. the game hangs: the picture locks, the sound sticks, and when it lets go something has changed */
-function glFreeze(forcePark){
+function glFreeze(fire){
   // decide the aftermath now, so any rebuild happens inside the hitch where nobody can see it
   const r=Math.random();
   GL.frzAfter=r<0.45&&glWallBehind()?'wall':r<0.85?'figure':'turned';
   glBuzz();
-  // from Act 4 the hang is a way into the park; a host with friends keeps the short one, since the creatures wait on the host
-  if(forcePark||R.depth>=PARK_GLITCH_DEPTH&&!(MP.on&&MP.host&&mpAlive().length)){
-    try{PARK.stop();PARK.warm();PARK.forget();GL.park={i:0,t:0,show:'hitch',frame:'maze'};return true}
-    catch(e){console.error(e);GL.park=null}
-  }
-  GL.frz=1.1+Math.random()*0.6;
+  // the hang is a way into the park; from floor 11 the park comes back a second time, burning
+  try{PARK.stop();PARK.warm();PARK.forget();GL.park={i:0,t:0,show:'hitch',frame:'maze',seq:fire||R.depth>=PARK_FIRE_DEPTH?GL_PARK_FIRE:GL_PARK_CALM};return true}
+  catch(e){console.error(e);GL.park=null}
+  GL.frz=1.1+Math.random()*0.6;   // only if the park could not be built: the plain hang
   return true;
 }
 function glBuzz(){
@@ -11580,9 +11578,13 @@ function glBuzz(){
   const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.loop=true;g.gain.value=0.13;s.connect(g);g.connect(ac.destination);s.start();
   GL.buzz=s;master.gain.setValueAtTime(0,ac.currentTime);
 }
-/* the Frozen Frame from Act 4: the hang lets go into a sunny park; the buzz pulls you back to the maze; a second later the same
-   park again, on fire. Each stage is [what you see, seconds]. 'hitch' holds the last picture with the buzz on. */
-const GL_PARK=[['hitch',0.55],['park',4.6],['hitch',0.4],['maze',1.1],['hitch',0.35],['burn',4.8],['hitch',0.45]];
+/* the Frozen Frame: the hang lets go into a sunny park and the buzz pulls you back to the maze. From floor 11, a second later, the
+   same park again, on fire. Each stage is [what you see, seconds]. 'hitch' holds the last picture with the buzz on.
+   In a shared game the world keeps going while you are in the park (others still play, and the host runs the creatures), so you
+   stand still in the maze and count as safe until you are back: nothing can hurt you there. */
+const GL_PARK_CALM=[['hitch',0.55],['park',4.6],['hitch',0.45]];
+const GL_PARK_FIRE=[['hitch',0.55],['park',4.6],['hitch',0.4],['maze',1.1],['hitch',0.35],['burn',4.8],['hitch',0.45]];
+function glParkHeld(){return !!GL.park&&GL.park.show!=='maze'}
 function glParkShow(show){
   const G=GL.park;G.show=show;
   if(show==='hitch'){PARK.stop();glBuzz()}
@@ -11599,10 +11601,10 @@ function glParkTick(raw){
   if(state!=='play'){PARK.hush(true);return G.show!=='maze'}
   PARK.hush(false);
   G.t+=Math.min(raw,0.25);
-  while(G.t>=GL_PARK[G.i][1]){
-    G.t-=GL_PARK[G.i][1];G.i++;
-    if(G.i>=GL_PARK.length){glParkEnd();return false}
-    glParkShow(GL_PARK[G.i][0]);
+  while(G.t>=G.seq[G.i][1]){
+    G.t-=G.seq[G.i][1];G.i++;
+    if(G.i>=G.seq.length){glParkEnd();return false}
+    glParkShow(G.seq[G.i][0]);
   }
   if(G.show==='park'||G.show==='burn')PARK.step(Math.min(raw,0.05),roomInput());
   return G.show!=='maze';
@@ -11610,6 +11612,7 @@ function glParkTick(raw){
 function glParkEnd(silent){
   if(!GL.park)return;
   PARK.stop();GL.park=null;document.body.classList.remove('glitch-park');
+  if(!GL.buzz&&master&&ac)master.gain.setValueAtTime(muted?0:0.55,ac.currentTime);   // ended inside the park: the maze's sound comes back
   if(silent){glClearFreeze();GL.frzAfter=null}
   else glUnfreeze();
 }
@@ -12712,7 +12715,7 @@ function step(now){
   const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room')));
   // a fake hang: nothing moves for you, though the room carries on
   if(GL.frz>0){GL.frz-=raw;if(GL.frz<=0)glUnfreeze();mpTick(raw);return raw}
-  if(GL.park){if(state!=='play'&&state!=='pause')glParkEnd(true);else if(glParkTick(raw)){mpTick(raw);return raw}}
+  if(GL.park){if(state!=='play'&&state!=='pause')glParkEnd(true);else if(glParkTick(raw)&&!MP.on){mpTick(raw);return raw}}   // shared: the world goes on, below
   if(live()&&!STUDIO){
     // a host whose tab is in the background still runs the creatures, in catch-up steps
     if(raw>0.1&&MP.host&&document.hidden){let left=Math.min(raw,1);while(left>0&&live()){const s=Math.min(left,0.05);update(s);left-=s}}

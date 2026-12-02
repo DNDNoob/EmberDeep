@@ -1,4 +1,4 @@
-// node tools/glitch_park_test.mjs  -- the Act 4 Frozen Frame's park (src/glitch-park.js), headless: the set builds, you can walk,
+// node tools/glitch_park_test.mjs  -- the Frozen Frame's park (src/glitch-park.js), headless: the set builds, you can walk,
 // the people play in the sunny park and run in the burning one, trees come down near you, the second visit puts you back where
 // you left, and the made-up sound schedules without errors. Runs in plain Node (no browser): canvas, WebGL and audio are stubs.
 import {build} from 'esbuild';
@@ -22,7 +22,7 @@ const ac={currentTime:0,sampleRate:8000,destination:node(),createGain:node,creat
 const out=mkdtempSync(resolve(tmpdir(),'park-'));
 const r=await build({entryPoints:[root+'/src/glitch-park.js'],bundle:true,format:'esm',platform:'node',write:false,logLevel:'silent'});
 writeFileSync(out+'/park.mjs',r.outputFiles[0].text);
-const {createGlitchPark,PARK_GLITCH_DEPTH}=await import(pathToFileURL(out+'/park.mjs').href);
+const {createGlitchPark,PARK_FIRE_DEPTH}=await import(pathToFileURL(out+'/park.mjs').href);
 
 let fails=0;const ok=(c,m)=>{if(!c){fails++;console.log('FAIL',m)}else console.log('ok  ',m)};
 let renders=0;
@@ -31,7 +31,7 @@ const PARK=createGlitchPark(renderer,{audio:()=>ac,sfx(){}});
 const NO={mx:0,my:0,lx:0,ly:0,jump:false,sprint:false,crouch:false};
 const run=(secs,inp)=>{for(let i=0;i<Math.round(secs*60);i++){PARK.step(1/60,inp||NO);PARK.render()}};
 
-ok(PARK_GLITCH_DEPTH===26,'the park starts at floor 26, the first floor of Act 4');
+ok(PARK_FIRE_DEPTH===11,'the burning return starts at floor 11');
 PARK.warm();
 ok(!PARK.active,'nothing shows until it starts');
 

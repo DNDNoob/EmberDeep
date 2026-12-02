@@ -1,7 +1,7 @@
-// The Frozen Frame, from Act 4 on (floor 26 and deeper): the picture locks, the buzz starts, and then you are standing in a sunny
-// park. People stroll the path, two of them toss a frisbee, two kids kick a ball, a couple has a picnic. You can walk around for a few
-// seconds before the buzz pulls you back to the maze. A second later it drops you in the same park again, but now it is burning:
-// the sky is orange, the trees are on fire and coming down, and everyone is screaming and running.
+// The Frozen Frame: the picture locks, the buzz starts, and then you are standing in a sunny park. People stroll the path, two of
+// them toss a frisbee, two kids kick a ball, a couple has a picnic. You can walk around for a few seconds before the buzz pulls you
+// back to the maze. From floor 11 the buzz drops you back in the same park a second later, but now it is burning: the sky is
+// orange, the trees are on fire and coming down, and everyone is screaming and running.
 // It is the good life the envoy promises, and what it really is.
 //
 // The set has its own scene, lights and camera, like the Wheel's breaks, and uses the same toy-like people (wheel-breaks.js).
@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import {createRoomWalker,lookStep,lookBy,bobY} from './movement.js';
 import {person} from './wheel-breaks.js';
 
-// the first floor of Act 4 in the story plan; shallower floors keep the plain freeze
-export const PARK_GLITCH_DEPTH=26;
+// from this floor the park comes back a second time, on fire; shallower floors get only the sunny visit
+export const PARK_FIRE_DEPTH=11;
 
 const TAU=Math.PI*2,clamp=(v,a,b)=>v<a?a:v>b?b:v,ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
 const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
