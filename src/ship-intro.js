@@ -252,7 +252,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
         body.y+(surface.pad?.y??0)>8?'Follow tower signs to the crossings or take an elevator back to the street.':
         'Explore Obera I. The tower entrances are along the avenue.'):
-        oxygen<45?'Return up the ramp for oxygen.':'Explore the surface. Return up the ramp to board.';
+        oxygen<45?'Return up the ramp for oxygen.':surface.name==='OBERA III'?
+          'Follow the canyon to the caves. Leave enough oxygen for the walk back.':'Explore the surface. Return up the ramp to board.';
     }else if(stage==='hangar'){
       objective=lobby.holder===id?(waitingCrew(id)?'Keep holding the door while the crew passes.':'The crew is through. Step into the lobby.'):
         lobby.holder?'The door is held open. Cross into the lobby.':
@@ -635,6 +636,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         art.setSeat(seat,true);art.setHatch(surface.breathable?'BREATHABLE / SEALED':'SURFACE / SEALED',0);
         say(surface.pad?'Touchdown at '+surface.pad.name+'. The elevator is beyond the garden.':
           surface.name==='OBERA II'?'Touchdown on Obera II. The air is breathable.':
+          surface.name==='OBERA III'?'Touchdown on Obera III. Equip your EVA suit and oxygen for the canyon.':
           surface.breathable?'Touchdown on Obera I. Open the aft airlock to explore the city.':
           'Touchdown. Put on the EVA suit and connect oxygen before opening the ramp.',5);
         sfx('shipLand');

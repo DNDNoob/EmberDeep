@@ -7,6 +7,12 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'Beneath the red rock of Obera III',
+    body:'Land among red cliffs and follow the sandstone arches to a deep cave system. Bring an oxygen tank and look for glowing crystal gardens, strange fungi, and wildlife in the dark.'},
+  {date:'2026-12-02',title:'The undergrowth stirs',
+    body:'New leaves fan out across the Still Wood’s shrubs, and the oaks have lower boughs and mossy roots. Take a moment to listen as you pass beneath them.'},
+  {date:'2026-12-02',title:'Something in the Still Wood',
+    body:'The evergreens have fuller boughs, fresh needles, and weathered bark. When the woods go quiet, look twice at the trees.'},
   {date:'2026-12-02',title:'Old growth on Obera II',
     body:'Look closely at the jungle giants for split bark, lichen, and ferns growing right on the trunks. Their roots flare at ground level, and their branches twist into a thicker canopy overhead.'},
   {date:'2026-12-02',title:'Across the Obera II canopy',

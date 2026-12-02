@@ -9,8 +9,8 @@ export {getProp,natureMaterial,NATURE_KINDS,bakeProp} from '../nature.js';
 // ---- props: which baked kinds and how many seed variants, and how many instances each can hold ----
 // cap = [near, far]; far = farthest distance (m) an instance is drawn; near = distance (m) inside which the near LOD is used
 export const PROPS=[
-  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{palette:{leaf:'#3f7058',leaf2:'#72a06f',leafD:'#274a3c'}}},
-  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{palette:{leaf:'#4a7a42',leaf2:'#80a652',leafD:'#2d5330'}}},
+  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{needleSprays:true,palette:{leaf:'#426a49',leaf2:'#83a466',leafD:'#294535'}}},
+  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{leafClusters:true,palette:{stem:'#574738',leaf:'#4e7741',leaf2:'#95b965',leafD:'#2a4a2e'}}},
   {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
   {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
   {kind:'grass',n:3,cap:[110,200],far:24,near:9,opts:{palette:{base:'#3a5c2c',leaf:'#74a03c',tip:'#c6d062'}}},

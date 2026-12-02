@@ -3,13 +3,12 @@ import {createLandingTerrain} from './dwarf-terrain.js';
 import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
 import {createOberaCity} from './obera-city.js';
 import {createOberaJungle} from './obera-jungle.js';
+import {createOberaDesert} from './obera-desert.js';
 import {OBERA_ROOFTOPS} from './obera-towers.js';
 
 export const landingSpeed=8000;
 export const oxygenCapacity=180;
-const terrainColors={
-  m2:{dust:[0xbc805d,0xb57b5d,0xc48c69],rock:[0x763d32,0x8c4e37],relief:1.55}
-};
+const surfaceEnvironments={m0:createOberaCity,m1:createOberaJungle,m2:createOberaDesert};
 
 export function createShipSurface(scene,flight){
   const root=new THREE.Group();root.visible=false;root.layers.set(1);scene.add(root);
@@ -26,12 +25,13 @@ export function createShipSurface(scene,flight){
   const clearance=SHIP_DOCK.y;
   const city=()=>body?.id==='m0';
   const jungle=()=>body?.id==='m1';
+  const desert=()=>body?.id==='m2';
 
   function land(destination,offset,padId){
     body=destination;
     if(!terrains.has(body.id)){
       const group=new THREE.Group();root.add(group);
-      const surface=city()?createOberaCity(group):jungle()?createOberaJungle(group):createLandingTerrain(group,terrainColors[body.id]);
+      const surface=(surfaceEnvironments[body.id]??createLandingTerrain)(group);
       group.traverse(object=>object.layers.set(1));
       terrains.set(body.id,{group,surface});
     }
@@ -64,7 +64,7 @@ export function createShipSurface(scene,flight){
     altitude=height;
     follow();
     flight.orientation=orientation.copy(spaceFacing).slerp(surfaceFacing,rotation);
-    flight.surfaceLocal=height<(city()?4600:jungle()?620:160);
+    flight.surfaceLocal=height<(city()?4600:jungle()||desert()?620:160);
     root.visible=flight.surfaceLocal;
     root.position.y=-height;
   }
