@@ -8,6 +8,15 @@ For any wall art (murals, posters, paintings, signs with pictures), follow "Wall
 
 Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
 
+## Reuse, don't copy
+
+- Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters) and `src/movement.js`.
+- Also coming in this change series (update this line as they land): `src/assets/` (asset catalog) and `src/lib/materials.js`. <!-- TODO: fill in when those phases land -->
+- Import, never paste. If you need a variant, add an option or parameter to the shared version instead of forking a copy.
+- Room and door files may import from shared modules but must not become the home of something another scene uses. If a second scene needs it, move it to a shared module first.
+- `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`; extend its table when you add a shared helper.
+- `src/classic.js` is the frozen legacy fallback renderer. It is exempt from all of this; don't touch it.
+
 ## Update Log (player-facing changes)
 
 Every change a player can notice (new door, floor, creature, item, room, sound, setting, lobby feature, notable bug fix) must add a post at the top of `src/news.js` in the same commit/PR as the change. Rules:

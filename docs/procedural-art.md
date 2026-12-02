@@ -2,6 +2,8 @@
 
 Every surface, creature and character in Door Simulator is made from math at load time or in a shader. No photos, no painted textures, no downloaded models. This guide is the house style for building new areas and characters that way. It borrows its toolbox from [Abyssal Garden](https://github.com/Noniv/abyssal-garden) (MIT), an underwater scene in which everything is generated: terrain, two million kelp leaves, corals, fish and a stone whale tail.
 
+Before writing a helper, shape or shader chunk, read "Reuse, don't copy" in `AGENTS.md`: import the shared version instead of pasting it.
+
 ## The core idea
 
 Describe a shape as a **signed distance field (SDF)**, a function that says how far a point is from the surface (negative inside). Shapes combine with simple math. Turn the field into triangles once, at load time. Add detail with **noise**, and finish it in the **shader** with lighting tricks. Seed everything, so one seed always gives the same world, which also keeps multiplayer in sync.
