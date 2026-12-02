@@ -10,8 +10,8 @@ Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only i
 
 ## Reuse, don't copy
 
-- Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters) and `src/movement.js`.
-- Also coming in this change series (update this line as they land): `src/assets/` (asset catalog) and `src/lib/materials.js`. <!-- TODO: fill in when those phases land -->
+- Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`, `materials.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters) and `src/movement.js`.
+- Materials: `src/lib/materials.js` has the shared factories (`stone`, `wood`, `metal`, `cloth`, `painted`, `lamp`, `glow`, `glass`) with a cache; read its header for the cache/dispose rule (`unique:true` for anything you mutate). Also coming in this change series (update this line as it lands): `src/assets/` (asset catalog). <!-- TODO: fill in when that phase lands -->
 - Import, never paste. If you need a variant, add an option or parameter to the shared version instead of forking a copy.
 - Room and door files may import from shared modules but must not become the home of something another scene uses. If a second scene needs it, move it to a shared module first.
 - `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`; extend its table when you add a shared helper.

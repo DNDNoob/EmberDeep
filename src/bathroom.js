@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
 import {clamp,lerp} from './lib/math.js';
 import {mulberry32} from './lib/rng.js';
+import * as mats from './lib/materials.js';
 
 const EYE=1.6,SEAT_EYE=1.12;
 // the room: x from -1.3 to 1.3, z from 0 (the door wall) to -3.2 (the toilet wall)
@@ -47,7 +48,7 @@ export function bathroomRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   cam.fov=72;cam.near=0.05;cam.far=30;
   const prevBg=scene.background;scene.background=new THREE.Color(0x0c0c0e);
   const {halfW:hw,depth:dp}=LOO,H=2.5;
-  const std=(c,r=0.6,m=0,extra={})=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...extra});
+  const std=(c,r=0.6,m=0,extra={})=>mats.metal({color:c,roughness:r,metalness:m,...extra});   // shared; the animated ones below are built directly
   const box=(w,h,d,x,y,z,mat,parent=group)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);parent.add(m);return m};
   // shell: tiled floor, tiled walls to shoulder height and paint above, a plain ceiling
   const floorMat=new THREE.MeshStandardMaterial({map:tiles('#d9d6cc','#9c978a',6),roughness:0.35});floorMat.map.repeat.set(2,2.5);floorMat.map.wrapS=floorMat.map.wrapT=THREE.RepeatWrapping;

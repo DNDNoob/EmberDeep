@@ -13,6 +13,7 @@ import {createShipIntro} from './ship-intro.js';
 import {createLiftBay,createLiftPassage,createMineLanding,createMineRockGap,createShaftHead} from './mine-shaft.js';
 import {liftEye as eye,liftGateZ,liftCabinZ as shaftZ,liftCabinLamps,landingMazeZ} from './lift-dock.js';
 import {clampMM as clamp} from './lib/math.js';
+import * as mats from './lib/materials.js';
 
 const portals=[
   {id:'doors',x:-15.35,name:'Door Archive',color:0xb9c4ff},
@@ -42,11 +43,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   let avatar,externalView=false;
   const view={yaw:BUNK_SPAWN.yaw,pitch:0};
   const cube=new THREE.BoxGeometry();
-  const material=(color,options)=>new THREE.MeshStandardMaterial({color,roughness:0.78,...options});
+  const material=(color,options)=>mats.stone({color,roughness:0.78,...options});
   const stone=material(0x5b5965),dark=material(0x272530),iron=material(0x383540,{metalness:0.52});
   const brass=material(0xa68152,{metalness:0.44}),runner=material(0x572924),black=material(0x171620);
-  const gold=new THREE.MeshBasicMaterial({color:0xeab379});
-  const green=new THREE.MeshBasicMaterial({color:0x86d8b3});
+  const gold=mats.glow({color:0xeab379});
+  const green=mats.glow({color:0x86d8b3});
   const keyMaterial=material(0x6e7880,{roughness:0.57});
   const keyGeometry=new THREE.BoxGeometry(0.18,0.035,0.105);
   const proxy=new THREE.MeshBasicMaterial({visible:false});
@@ -230,7 +231,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   for(const x of [-2.15,2.15])box(trophyCase,iron,x,1.25,-0.12,0.1,2.5,0.42);
   mounted(trophyCase,'TROPHIES',0,2.3,-0.25,1.7,0.28,{font:'bold 150px Georgia'});
   light(trophyCase,0xffd9a8,9,0,2.1,0.9,5);
-  const dim=material(0x2c2a33),cupMat=new THREE.MeshStandardMaterial({color:0xe0b25a,metalness:0.8,roughness:0.3});
+  const dim=material(0x2c2a33),cupMat=mats.metal({color:0xe0b25a,metalness:0.8,roughness:0.3});
   const cupGeo=new THREE.CylinderGeometry(0.11,0.05,0.16,14),stemGeo=new THREE.CylinderGeometry(0.025,0.025,0.1,8),baseGeo=new THREE.CylinderGeometry(0.08,0.09,0.04,14),gemGeo=new THREE.OctahedronGeometry(0.06);
   BOSSES.forEach((b,i)=>{
     const x=(i%6-2.5)*.68,y=1.61-.52*Math.floor(i/6),slot=new THREE.Group();

@@ -26,6 +26,10 @@ const RULES = [
   {id: 'sdSphere',     re: def('sdSphere'),      skip: ['sculpt.js'], use: "sdSphere from './sculpt.js'"},
   {id: 'sdBox',        re: def('sdBox'),         skip: ['sculpt.js'], use: "sdBox from './sculpt.js'"},
   {id: 'sdCapsule',    re: def('sdCapsule'),     skip: ['sculpt.js'], use: "sdCapsule from './sculpt.js'"},
+  // material factories that live in src/lib/materials.js (stone, wood, metal, cloth, painted, lamp, glow and glass are common local
+  // variable names, so only the glass factory is matched by name; its shader is matched by body so a renamed copy is caught too)
+  {id: 'glassMaterial', re: /(?:function\s+glassMaterial\s*\(|(?:const|let|var)\s+glassMaterial\s*=)/, use: "glass from './lib/materials.js' (glass({basic:true,...}) for the flat pane)"},
+  {id: 'ribbed glass shader', re: /varying vec2 vGl;/, use: "glass from './lib/materials.js'"},
   // GLSL chunks that live in src/lib/glsl.js: matched by their body, so a renamed copy is still caught
   {id: 'GLSL HASH21',   re: /fract\(sin\(dot\(\w+,\s*vec2\(127\.1,\s*311\.7\)\)\)\s*\*\s*43758\.5453\)/,            use: "HASH21 from './lib/glsl.js'"},
   {id: 'GLSL HASH31',   re: /fract\(sin\(dot\(\w+,\s*vec3\(127\.1,\s*311\.7,\s*74\.7\)\)\)\s*\*\s*43758\.5453\)/,   use: "HASH31 from './lib/glsl.js'"},
@@ -58,7 +62,7 @@ for (const f of files) {
 const stale = Object.keys(ALLOW).filter(k => !used.has(k));
 for (const k of stale) fails.push(`ALLOW entry '${k}' no longer matches anything: remove it from tools/dup_check.mjs`);
 if (fails.length) {
-  console.log('dup_check FAILED\n  ' + fails.join('\n  ') + '\nShared helpers live in src/lib/ and src/sculpt.js; see "Reuse, don\'t copy" in AGENTS.md. For a true exception, add it to ALLOW with a reason.');
+  console.log('dup_check FAILED\n  ' + fails.join('\n  ') + '\nShared helpers live in src/lib/ (math, rng, glsl, materials) and src/sculpt.js; see "Reuse, don\'t copy" in AGENTS.md. For a true exception, add it to ALLOW with a reason.');
   process.exit(1);
 }
 console.log(`dup_check ok: ${files.length} files, ${RULES.length} rules, ${used.size} allowed exceptions`);

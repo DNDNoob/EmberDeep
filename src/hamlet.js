@@ -7,6 +7,7 @@ import {crossedDoor} from './stillwood.js';
 import {spotted} from './room-mobs.js';
 import {clamp} from './lib/math.js';
 import {mulberry32} from './lib/rng.js';
+import * as mat from './lib/materials.js';
 
 const EYE=1.6;
 const NAMES=['Pebble','Miso','Clover','Juniper','Bramble','Butter'];
@@ -24,20 +25,20 @@ export function hamletRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   group.add(hemi,sunL);
   const amb=new THREE.AmbientLight(0x243044,0.15);group.add(amb);
 
-  const grass=new THREE.MeshStandardMaterial({color:0x63a84a,roughness:1});
-  const dirt=new THREE.MeshStandardMaterial({color:0x8a6a3e,roughness:1});
-  const leaf=new THREE.MeshStandardMaterial({color:0x2f8f45,roughness:0.9});
-  const wood=new THREE.MeshStandardMaterial({color:0x6b4630,roughness:0.86});
-  const dark=new THREE.MeshStandardMaterial({color:0x241910,roughness:0.9});
-  const glass=new THREE.MeshStandardMaterial({color:0xffe3a0,emissive:0xffc56a,emissiveIntensity:0.85,roughness:0.25});
-  const stone=new THREE.MeshStandardMaterial({color:0xb7b1a4,roughness:0.95});
-  const skinM=new THREE.MeshStandardMaterial({color:0xffd2b8,roughness:0.7});
-  const legM=new THREE.MeshStandardMaterial({color:0x3a342c,roughness:0.85});
-  const eyeM=new THREE.MeshStandardMaterial({color:0x1b1a22,roughness:0.4});
-  const gold=new THREE.MeshStandardMaterial({color:0xf0c14a,emissive:0xc9892a,emissiveIntensity:0.45,roughness:0.4,metalness:0.4});
-  const obsid=new THREE.MeshStandardMaterial({color:0x1a2430,roughness:0.15,metalness:0.55,emissive:0x173047,emissiveIntensity:0.7});
-  const monsterM=new THREE.MeshStandardMaterial({color:0x2a2433,roughness:0.7});
-  const gore=new THREE.MeshStandardMaterial({color:0x6a2030,roughness:0.55});
+  const grass=mat.stone({color:0x63a84a,roughness:1});
+  const dirt=mat.stone({color:0x8a6a3e,roughness:1});
+  const leaf=mat.cloth({color:0x2f8f45,roughness:0.9});
+  const wood=mat.wood({color:0x6b4630,roughness:0.86});
+  const dark=mat.wood({color:0x241910,roughness:0.9});
+  const glass=mat.lamp({color:0xffe3a0,emissive:0xffc56a,emissiveIntensity:0.85,roughness:0.25});
+  const stone=mat.stone({color:0xb7b1a4,roughness:0.95});
+  const skinM=mat.cloth({color:0xffd2b8,roughness:0.7});
+  const legM=mat.cloth({color:0x3a342c,roughness:0.85});
+  const eyeM=mat.cloth({color:0x1b1a22,roughness:0.4});
+  const gold=mat.metal({color:0xf0c14a,emissive:0xc9892a,emissiveIntensity:0.45,roughness:0.4,metalness:0.4});
+  const obsid=mat.metal({color:0x1a2430,roughness:0.15,metalness:0.55,emissive:0x173047,emissiveIntensity:0.7});
+  const monsterM=mat.cloth({color:0x2a2433,roughness:0.7});
+  const gore=mat.cloth({color:0x6a2030,roughness:0.55});
 
   const ground=new THREE.Mesh(new THREE.BoxGeometry(36,0.4,40),grass);
   ground.position.set(0,-0.2,-12);group.add(ground);
@@ -53,8 +54,8 @@ export function hamletRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   }
   function house(x,z,w,d,wall,roof){
     const g=new THREE.Group();g.position.set(x,0,z);group.add(g);
-    const wallM=new THREE.MeshStandardMaterial({color:wall,roughness:0.92});
-    const roofM=new THREE.MeshStandardMaterial({color:roof,roughness:0.75});
+    const wallM=mat.stone({color:wall,roughness:0.92});
+    const roofM=mat.wood({color:roof,roughness:0.75});
     box(wallM,w,2.15,d,0,1.08,0,g);
     box(roofM,w+0.55,0.42,d+0.55,0,2.32,0,g);
     box(roofM,w*0.62,0.32,d*0.62,0,2.66,0,g);
@@ -99,7 +100,7 @@ export function hamletRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
 
   function person(color){
     const g=new THREE.Group();group.add(g);
-    const shirt=new THREE.MeshStandardMaterial({color,roughness:0.75});
+    const shirt=mat.cloth({color,roughness:0.75});
     const add=(mat,w,h,d,x,y,z)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);g.add(m);return m};
     const l1=add(legM,0.14,0.42,0.16,-0.1,0.28,0);
     const l2=add(legM,0.14,0.42,0.16,0.1,0.28,0);

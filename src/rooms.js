@@ -29,6 +29,7 @@ import {PLANETS,binaryPolar,orbitalPosition,orbitPolar} from './kepler-system.js
 import {clamp,lerp,TAU,smoothstep as ss} from './lib/math.js';
 import {mulberry32 as rng32} from './lib/rng.js';
 import {HASH21,VNOISE2} from './lib/glsl.js';
+import * as mats from './lib/materials.js';
 
 // Order is part of seeded door rotation. Add new IDs at the end.
 export const DOOR_KINDS={
@@ -481,7 +482,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     const shaft=new THREE.Mesh(new THREE.BoxGeometry(3,DEPTH,3),new THREE.MeshStandardMaterial({map:brick,side:THREE.BackSide,roughness:0.95}));
     shaft.position.y=-DEPTH/2+1.6;group.add(shaft);
     // what is waiting at the bottom
-    const iron=new THREE.MeshStandardMaterial({color:0x8a8478,roughness:0.5,metalness:0.6});
+    const iron=mats.metal({color:0x8a8478,roughness:0.5,metalness:0.6});
     for(let i=0;i<5;i++)for(let j=0;j<5;j++){const sp=new THREE.Mesh(new THREE.ConeGeometry(0.16,1.3+rnd()*0.7,6),iron);sp.position.set(-1.2+i*0.6+(rnd()-0.5)*0.15,-DEPTH+2.3,-1.2+j*0.6+(rnd()-0.5)*0.15);group.add(sp)}
     const floorY=-DEPTH+3.6;
     // the doorway, left behind above
@@ -551,7 +552,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     // the hall: four walls, floor, ceiling
     surf(RX*2,RH,0,RH/2,-RZ,0,0);surf(RX*2,RH,0,RH/2,RZ,0,Math.PI);surf(RZ*2,RH,-RX,RH/2,0,0,Math.PI/2);surf(RZ*2,RH,RX,RH/2,0,0,-Math.PI/2);
     surf(RX*2,RZ*2,0,0,0,-Math.PI/2,0,0.9);surf(RX*2,RZ*2,0,RH,0,Math.PI/2,0);
-    const iron=new THREE.MeshStandardMaterial({color:0x2a2622,roughness:0.55,metalness:0.4}),ironD=new THREE.MeshStandardMaterial({color:0x1a1714,roughness:0.6,metalness:0.4});
+    const iron=mats.metal({color:0x2a2622,roughness:0.55,metalness:0.4}),ironD=mats.metal({color:0x1a1714,roughness:0.6,metalness:0.4});
     const box=(w,h,d,x,y,z,mat,par)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat||iron);m.position.set(x,y,z);(par||group).add(m);return m};
     const plane=(w,h,x,y,z,map,k,par)=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map,color:new THREE.Color(k,k,k)}));m.position.set(x,y,z);(par||group).add(m);return m};
     for(const z of [-4,0,4])box(RX*2,0.35,0.5,0,RH-0.2,z,ironD);
@@ -583,7 +584,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     const DX=3.4;S.doorX=DX;
     for(const sx of [-1,1])box(0.28,2.9,0.5,DX+sx*0.95,1.45,-RZ+0.25,ironD);box(2.2,0.4,0.5,DX,3.05,-RZ+0.25,ironD);
     const gate=new THREE.Mesh(new THREE.PlaneGeometry(1.65,2.7),new THREE.MeshBasicMaterial({color:new THREE.Color(2.4,1.9,1.1)}));gate.position.set(DX,1.35,-RZ+0.03);group.add(gate);
-    S.door=box(1.65,2.7,0.2,DX,1.35,-RZ+0.2,new THREE.MeshStandardMaterial({color:0x3a2a1c,roughness:0.8}));
+    S.door=box(1.65,2.7,0.2,DX,1.35,-RZ+0.2,mats.wood({color:0x3a2a1c,roughness:0.8}));
     S.runes=[];
     for(let i=0;i<KILN.need;i++){const r=new THREE.Mesh(new THREE.OctahedronGeometry(0.13),new THREE.MeshBasicMaterial({color:0x221a14}));r.position.set(DX-0.45+i*0.3,3.05,-RZ+0.52);group.add(r);S.runes.push(r)}
     // stones: bright faces with a dark rim, coloured per cell
@@ -619,7 +620,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       c.textAlign='center';c.textBaseline='middle';c.font='bold 38px Georgia,serif';
       BTN.forEach((b,i)=>{const x=(BX[i]+1.3)/2.6*w;c.fillStyle=`rgb(${b[1].join(',')})`;c.fillText(b[0],x,h*0.84)});
       c.fillStyle='rgba(255,154,64,0.35)';c.font='bold 22px Georgia,serif';c.fillText('HOLD  ◂ ▸  TO  SLIDE   ·   HOLD  FASTER  TO  FALL  FASTER',w/2,h*0.1)});
-    const dm=new THREE.MeshStandardMaterial({color:0x2a2622,roughness:0.55,metalness:0.4});
+    const dm=mats.metal({color:0x2a2622,roughness:0.55,metalness:0.4});
     const deckM=new THREE.Mesh(new THREE.BoxGeometry(2.6,0.1,0.9),[dm,dm,new THREE.MeshStandardMaterial({map:plate,roughness:0.7,metalness:0.3}),dm,dm,dm]);deck.add(deckM);
     const icon=(c,w,i)=>{c.fillStyle='#fff1d6';c.strokeStyle='#2a1204';c.lineWidth=w*0.035;c.lineJoin='round';c.lineCap='round';const P=(pts)=>{c.beginPath();pts.forEach((p,j)=>j?c.lineTo(p[0]*w,p[1]*w):c.moveTo(p[0]*w,p[1]*w));c.closePath();c.fill();c.stroke()};
       if(i===0)P([[0.64,0.25],[0.27,0.5],[0.64,0.75]]);else if(i===1)P([[0.36,0.25],[0.73,0.5],[0.36,0.75]]);

@@ -54,6 +54,10 @@ idea → SDF (primitives + smooth-min + noise) → mesh (surface nets, once) →
 - **Triplanar** sampling of a baked noise texture at a few scales for large world surfaces, so there are no UV seams.
 - Keep the material-id system in `paintedMaterial` (one id per surface type) and add ids rather than one-off shaders.
 
+### Materials
+
+Plain three.js materials (props, rooms, lamps, glass) come from `src/lib/materials.js`: `stone`, `wood`, `metal`, `cloth`, `painted` (vertex colors), `lamp` (emissive, lit), `glow` (unlit MeshBasic) and `glass` (`glass({basic:true,...})` for the flat pane, otherwise the rim-and-streak glass). Call them with the same options you would give the three.js constructor; identical options share one instance. Pass `unique:true` for anything you change at runtime (color, opacity, emissive, map) or that its room disposes. Textured materials are never shared. Any `onBeforeCompile` material needs a `customProgramCacheKey`. Read the file header before adding a family.
+
 ## 6. Atmosphere
 
 - Fog with real in-scattering (`(1 - exp(-a*d)) / a`) tinted per area, so depth reads through colour.

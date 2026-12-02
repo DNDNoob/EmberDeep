@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {outpostArcade,outpostCamera,walkOutpost,TABLE_HEIGHT,TABLE_SCALE,EYE} from './moose-arcade.js';
 import {spotted} from './room-mobs.js';
 import {clampMM as clamp} from './lib/math.js';
+import * as mats from './lib/materials.js';
 
 export const MOOSE_TOWER_PRICE=3;
 export const MOOSE_SPIKE_PRICE=5;
@@ -214,7 +215,7 @@ export function animalHitEffects(group,scale=1){
 export function gooseModel(){
   const root=new THREE.Group(),ball=new THREE.IcosahedronGeometry(1,1);
   const neck=new THREE.Group();neck.position.set(0,.36,.13);root.add(neck);
-  const mat=color=>new THREE.MeshStandardMaterial({color,roughness:.9,flatShading:true});
+  const mat=color=>mats.cloth({color,roughness:.9,flatShading:true});
   const gray=mat(0x81745d),wing=mat(0x5e5346),black=mat(0x262629),white=mat(0xf0e7d4);
   const part=(m,x,y,z,sx,sy,sz,parent=root)=>{
     const p=mesh(parent,ball,m,x,y,z);p.scale.set(sx,sy,sz);return p;
@@ -250,9 +251,9 @@ export function gooseModel(){
 
 export function scoutGooseModel(){
   const root=gooseModel(),blade=new THREE.BoxGeometry(1,1,1);
-  const metal=new THREE.MeshStandardMaterial({color:0x414b58,metalness:.55,roughness:.43});
-  const paint=new THREE.MeshStandardMaterial({color:0xe4b04d,metalness:.32,roughness:.4});
-  const light=new THREE.MeshBasicMaterial({color:0x51eaff});
+  const metal=mats.metal({color:0x414b58,metalness:.55,roughness:.43});
+  const paint=mats.metal({color:0xe4b04d,metalness:.32,roughness:.4});
+  const light=mats.glow({color:0x51eaff});
   const block=(parent,mat,x,y,z,sx,sy,sz)=>{
     const o=mesh(parent,blade,mat,x,y,z);o.scale.set(sx,sy,sz);return o;
   };
@@ -306,7 +307,7 @@ function flagTexture(american){
 
 export function mooseModel(zombie=false) {
   const root=new THREE.Group(),body=new THREE.Group();root.add(body);
-  const mat=(c)=>new THREE.MeshStandardMaterial({color:c,roughness:.86,flatShading:true});
+  const mat=(c)=>mats.cloth({color:c,roughness:.86,flatShading:true});
   const coat=mat(zombie?0x51664e:0x634538),dark=mat(zombie?0x263c32:0x352620),tan=mat(zombie?0x98a694:0xb38c69);
   const eye=new THREE.MeshStandardMaterial({color:zombie?0x9cf87f:0x24201d,emissive:zombie?0x426829:0x000000,roughness:.5});
   const ball=new THREE.IcosahedronGeometry(1,1),cube=new THREE.BoxGeometry(1,1,1);
@@ -373,7 +374,7 @@ export function mooseDefenseRoom({group:room,scene,cam,o,A,onClear,finish}){
   cam.fov=48;cam.near=.1;cam.far=95;
   scene.fog=new THREE.FogExp2(0x151d27,.025);
 
-  const material=(color,emissive=0)=>new THREE.MeshStandardMaterial({color,emissive,roughness:.88,flatShading:true});
+  const material=(color,emissive=0)=>mats.lamp({color,emissive,roughness:.88,flatShading:true});
   const rim=material(0x334845),pine=material(0x26423e),pineL=material(0x52746c);
   const timber=material(0x4b3930),steel=material(0x364345),warm=material(0xf2bb66,0x9c4c16);
   const lit=material(0xba9064,0x3b2917),cyan=material(0x77c9bf,0x194845),spike=material(0xaeb7bd);

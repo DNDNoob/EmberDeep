@@ -11,6 +11,7 @@ import {createRoomWalker,lookStep,lookBy,bobY} from './movement.js';
 import {person} from './wheel-breaks.js';
 import {TAU,clamp,ease} from './lib/math.js';
 import {mulberry32 as rng} from './lib/rng.js';
+import * as mat from './lib/materials.js';
 
 // from this floor the park comes back a second time, on fire; shallower floors get only the sunny visit
 export const PARK_FIRE_DEPTH=11;
@@ -51,7 +52,7 @@ function build(){
   for(let i=0;i<26;i++){const a=r()*TAU,d=3+r()*24,m=new THREE.Mesh(new THREE.CircleGeometry(1.2+r()*2.6,20),scorchM);m.rotation.x=-Math.PI/2;m.position.set(Math.cos(a)*d,0.02+i*0.0004,Math.sin(a)*d);m.visible=false;sc.add(m);S.scorch.push(m)}
 
   // props
-  const wood=new THREE.MeshStandardMaterial({color:0x8a5a32,roughness:0.8}),iron=new THREE.MeshStandardMaterial({color:0x2a2c30,roughness:0.5,metalness:0.6});
+  const wood=mat.wood({color:0x8a5a32,roughness:0.8}),iron=mat.metal({color:0x2a2c30,roughness:0.5,metalness:0.6});
   const box=new THREE.BoxGeometry(1,1,1),cyl=new THREE.CylinderGeometry(1,1,1,12);
   const put=(geo,m,x,y,z,sx,sy,sz,parent)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);(parent||sc).add(o);return o};
   for(const a of[0.5,2.35,4.2]){                                                      // benches facing the lawn
@@ -61,17 +62,17 @@ function build(){
   }
   S.lamps=[];
   for(const a of[1.25,3.3,5.3]){const x=Math.cos(a)*(PATH_R+1.4),z=Math.sin(a)*(PATH_R+1.4);put(cyl,iron,x,1.6,z,0.06,3.2,0.06);
-    S.lamps.push(put(new THREE.SphereGeometry(1,12,8),new THREE.MeshStandardMaterial({color:0xfff6dc,emissive:0xffe6a0,emissiveIntensity:0.2}),x,3.25,z,0.2,0.24,0.2))}
+    S.lamps.push(put(new THREE.SphereGeometry(1,12,8),mat.lamp({color:0xfff6dc,emissive:0xffe6a0,emissiveIntensity:0.2,roughness:1,unique:true}),x,3.25,z,0.2,0.24,0.2))}
   // a picnic blanket with a basket
   const blanketT=cvTex(64,64,(x,w,h)=>{for(let i=0;i<8;i++)for(let j=0;j<8;j++){x.fillStyle=(i+j)%2?'#d8433a':'#f4efe4';x.fillRect(i*8,j*8,8,8)}});
   S.calm.blanket=new THREE.MeshStandardMaterial({map:blanketT,roughness:0.9});S.burn.blanket=new THREE.MeshStandardMaterial({map:blanketT,color:0x4a3a30,roughness:1});
   S.blanket=put(new THREE.PlaneGeometry(1,1),S.calm.blanket,-5.2,0.03,3.6,2.2,1.8,1);S.blanket.rotation.x=-Math.PI/2;
-  put(box,new THREE.MeshStandardMaterial({color:0xb08040,roughness:0.9}),-4.6,0.15,3.2,0.45,0.3,0.3);
+  put(box,mat.wood({color:0xb08040,roughness:0.9}),-4.6,0.15,3.2,0.45,0.3,0.3);
 
   // trees: round toy canopies on a trunk; a few around the lawn, a thick border all round
-  const trunkCalm=new THREE.MeshStandardMaterial({color:0x6a4a2e,roughness:0.9}),trunkBurn=new THREE.MeshStandardMaterial({color:0x1a120e,roughness:1});
-  S.calm.leaves=[0x3f8a34,0x4f9a3c,0x5aa844,0x377a2e].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:0.85,flatShading:true}));
-  S.burn.leaves=new THREE.MeshStandardMaterial({color:0x1c1410,emissive:0xff5010,emissiveIntensity:0.6,roughness:1,flatShading:true});
+  const trunkCalm=mat.wood({color:0x6a4a2e,roughness:0.9}),trunkBurn=mat.wood({color:0x1a120e,roughness:1});
+  S.calm.leaves=[0x3f8a34,0x4f9a3c,0x5aa844,0x377a2e].map(c=>mat.cloth({color:c,roughness:0.85,flatShading:true}));
+  S.burn.leaves=mat.lamp({color:0x1c1410,emissive:0xff5010,emissiveIntensity:0.6,roughness:1,flatShading:true,unique:true});   // its glow flickers
   S.calm.trunk=trunkCalm;S.burn.trunk=trunkBurn;
   const blob=new THREE.IcosahedronGeometry(1,1),trunkG=new THREE.CylinderGeometry(0.22,0.34,1,9);trunkG.translate(0,0.5,0);
   const spots=[];
@@ -117,8 +118,8 @@ function build(){
   const t1=mk('toss'),t2=mk('toss');t1.home=[-1.5,-3.6];t2.home=[3.4,0.8];t1.mate=t2;t2.mate=t1;t1.first=true;
   const k1=mk('kick',{h:0.68,w:0.85}),k2=mk('kick',{h:0.62,w:0.82});k1.home=[2.2,4.8];k2.home=[5.6,2.4];k1.mate=k2;k2.mate=k1;k1.first=true;
   const s1=mk('sit'),s2=mk('sit');s1.home=[-5.7,3.3];s2.home=[-4.9,4.3];
-  S.disc=put(new THREE.CylinderGeometry(0.15,0.15,0.03,16),new THREE.MeshStandardMaterial({color:0xff3a2a}),0,1,0,1,1,1);
-  S.ball=put(new THREE.SphereGeometry(0.16,14,10),new THREE.MeshStandardMaterial({color:0xf4f4f4,roughness:0.6}),0,0.16,0,1,1,1);
+  S.disc=put(new THREE.CylinderGeometry(0.15,0.15,0.03,16),mat.cloth({color:0xff3a2a,roughness:1}),0,1,0,1,1,1);
+  S.ball=put(new THREE.SphereGeometry(0.16,14,10),mat.cloth({color:0xf4f4f4,roughness:0.6}),0,0.16,0,1,1,1);
   return S;
 }
 

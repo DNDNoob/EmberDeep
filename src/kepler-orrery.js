@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {BINARY,PLANETS,STARS,PLANET_STYLES,OBERA_MOONS,MIND_VAULT,KUIPER_BELT,SOLLEL_RINGS,
   beltRocks,binaryPolar,moonOffset,orbitalPosition,orbitPolar} from './kepler-system.js';
 import {createDwarfPlanet} from './dwarf-terrain.js';
+import * as mat from './lib/materials.js';
 
 // Left rock wall sits near x = -20.6; the observation window is the far wall at x ≈ +21, z = 4.
 // Table radius is 1.34, so the center is just clear of the stone that knobs into the room.
@@ -128,15 +129,15 @@ function control(group,brass,z){
 export function createKeplerOrrery(){
   const group=new THREE.Group();
   group.position.set(X,0,Z);
-  const timber=new THREE.MeshStandardMaterial({color:0x2a211c,roughness:0.78});
-  const brass=new THREE.MeshStandardMaterial({color:0xc6a15a,metalness:0.86,roughness:0.28});
+  const timber=mat.wood({color:0x2a211c,roughness:0.78});
+  const brass=mat.metal({color:0xc6a15a,metalness:0.86,roughness:0.28});
   const top=new THREE.Mesh(new THREE.CylinderGeometry(1.34,1.34,0.08,40),timber);
   top.position.y=0.74;group.add(top);
   const lip=new THREE.Mesh(new THREE.TorusGeometry(1.34,0.016,8,48),brass);
   lip.rotation.x=Math.PI/2;lip.position.y=0.78;group.add(lip);
   for(let k=0;k<6;k++){
     const a=(k/6)*Math.PI*2;
-    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,0.7,6),new THREE.MeshStandardMaterial({color:0x4b3930,roughness:0.84}));
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,0.7,6),mat.wood({color:0x4b3930,roughness:0.84}));
     leg.position.set(Math.cos(a)*1.05,0.35,Math.sin(a)*1.05);group.add(leg);
   }
   group.add(plate());
@@ -161,7 +162,7 @@ export function createKeplerOrrery(){
 
   const model=new THREE.Group();
   model.position.y=0.84;model.scale.setScalar(0.78);group.add(model);
-  const base=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.2,0.028,48),new THREE.MeshStandardMaterial({color:0x161311,roughness:0.55,metalness:0.4}));
+  const base=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.2,0.028,48),mat.metal({color:0x161311,roughness:0.55,metalness:0.4}));
   base.position.y=-0.02;model.add(base);
   const rim=new THREE.Mesh(new THREE.TorusGeometry(1.16,0.012,6,56),brass);
   rim.rotation.x=Math.PI/2;rim.position.y=-0.004;model.add(rim);
@@ -186,9 +187,9 @@ export function createKeplerOrrery(){
   station.add(miniature);
   // A raised hangar marker makes the station readable at tabletop scale.
   const hangar=new THREE.Group();hangar.rotation.y=Math.PI/2;hangar.position.set(.92,.24,0);station.add(hangar);
-  const hull=new THREE.MeshStandardMaterial({color:0x57676d,roughness:.65});
-  const trim=new THREE.MeshStandardMaterial({color:0x293840,roughness:.72});
-  const light=new THREE.MeshBasicMaterial({color:0x7dc9ee});
+  const hull=mat.stone({color:0x57676d,roughness:.65});
+  const trim=mat.stone({color:0x293840,roughness:.72});
+  const light=mat.glow({color:0x7dc9ee});
   function marker(material,x,y,z,w,h,d){
     const block=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
     block.position.set(x,y,z);hangar.add(block);
@@ -200,7 +201,7 @@ export function createKeplerOrrery(){
   }
   for(let y=-.102;y<=.102;y+=.042)marker(trim,0,y,.126,.443,.017,.014);
   marker(trim,-.19,.25,0,.052,.29,.052);
-  marker(new THREE.MeshBasicMaterial({color:0xff8762}),-.19,.4,0,.07,.055,.07);
+  marker(mat.glow({color:0xff8762}),-.19,.4,0,.07,.055,.07);
 
   const put=(mesh,p)=>mesh.position.copy(p);
   wire(model,0xf3e2b8,0.004,u=>flat(binaryPolar(u*BINARY.period)[0]));

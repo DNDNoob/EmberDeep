@@ -5,6 +5,7 @@ import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {bayControlStairs,buildHangarControl} from './hangar-control.js';
 import {worldSign} from './archive-hall.js';
 import {mulberry32 as rngOf} from './lib/rng.js';
+import {metal,stone,wood,cloth,lamp as litMaterial,glow as glowMaterial,glass} from './lib/materials.js';
 
 export const WALL_Z=15.03;                 // centre of the lobby stone wall (0.18 thick)
 export const WINDOWS=[{x0:-6.4,x1:-0.7,y0:1.15,y1:4.25},{x0:0.7,x1:6.4,y0:1.15,y1:4.25}];
@@ -241,25 +242,6 @@ function makeBag(){
   };
 }
 
-// Glass with a fresnel rim and a couple of faint reflection streaks.
-function glassMaterial({color,opacity,rim=0.5,streak=0.1,tint=new THREE.Color(0x7fd0e0),side=THREE.FrontSide}){
-  const m=new THREE.MeshStandardMaterial({color,roughness:0.08,metalness:0,transparent:true,opacity,depthWrite:false,side});
-  m.onBeforeCompile=sh=>{
-    sh.uniforms.uTint={value:tint};
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGl;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGl=position.xy;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 vGl;\nuniform vec3 uTint;')
-      .replace('#include <opaque_fragment>',`
-        float fr=pow(1.0-abs(dot(normalize(normal),normalize(vViewPosition))),3.0);
-        float band=smoothstep(0.0,0.06,fract(vGl.x*0.22+vGl.y*0.34))*(1.0-smoothstep(0.06,0.16,fract(vGl.x*0.22+vGl.y*0.34)));
-        float band2=smoothstep(0.0,0.03,fract(vGl.x*0.22+vGl.y*0.34+0.37))*(1.0-smoothstep(0.03,0.06,fract(vGl.x*0.22+vGl.y*0.34+0.37)));
-        float k=${rim.toFixed(2)}*fr+${streak.toFixed(2)}*(band+0.6*band2);
-        outgoingLight+=uTint*k;
-        diffuseColor.a=clamp(diffuseColor.a+k*0.9,0.0,1.0);
-        #include <opaque_fragment>`);
-  };
-  return m;
-}
-
 // ---------- the ship ----------
 const noseX=15.7,sternX=-SHIP_AIRLOCK.z;
 // Longitudinal sections of the pressure hull. The wider aft sections enclose the quarters and keep the ramp central.
@@ -347,14 +329,14 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   ship.name='Passenger ship exterior';
   shipSkin??=Object.assign(hullTexture(),{flipY:false});
   const mats={
-    hull:new THREE.MeshStandardMaterial({map:shipSkin,bumpMap:shipSkin,bumpScale:.045,roughness:.42,metalness:.31}),
-    plate:new THREE.MeshStandardMaterial({map:null,color:0xc4c9cf,roughness:0.5,metalness:0.3}),
-    dark:new THREE.MeshStandardMaterial({color:0x6a737e,roughness:0.5,metalness:0.2,emissive:0x20262e,side:THREE.DoubleSide}),
-    steel:new THREE.MeshStandardMaterial({color:0xaab3bd,roughness:0.35,metalness:0.4,emissive:0x1a1e24}),
-    accent:new THREE.MeshStandardMaterial({color:0xe07a2e,roughness:0.5,metalness:0.2}),
-    teal:new THREE.MeshStandardMaterial({color:0x2f9fa6,roughness:0.45,metalness:0.2}),
-    gasket:new THREE.MeshStandardMaterial({color:0x172530,roughness:.66,metalness:.1}),
-    workLight:new THREE.MeshBasicMaterial({color:0xc1dfeb}),
+    hull:metal({map:shipSkin,bumpMap:shipSkin,bumpScale:.045,roughness:.42,metalness:.31}),
+    plate:metal({map:null,color:0xc4c9cf,roughness:0.5,metalness:0.3,unique:true}),   // its map is set below
+    dark:metal({color:0x6a737e,roughness:0.5,metalness:0.2,emissive:0x20262e,side:THREE.DoubleSide}),
+    steel:metal({color:0xaab3bd,roughness:0.35,metalness:0.4,emissive:0x1a1e24}),
+    accent:metal({color:0xe07a2e,roughness:0.5,metalness:0.2}),
+    teal:metal({color:0x2f9fa6,roughness:0.45,metalness:0.2}),
+    gasket:metal({color:0x172530,roughness:.66,metalness:.1}),
+    workLight:glowMaterial({color:0xc1dfeb}),
   };
   if(!panelSkin){panelSkin=plateTexture();panelSkin.repeat.set(.5,.5)}
   mats.plate.map=mats.plate.bumpMap=panelSkin;mats.plate.bumpScale=.036;
@@ -362,12 +344,12 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   const hull=new THREE.Mesh(shipHull,mats.hull);ship.add(hull);
 
   // The glazed bridge spans the full flight deck. Its ledge and mullions follow the interior windows.
-  const glass=new THREE.MeshStandardMaterial({color:0x254253,roughness:.19,metalness:.21,emissive:0x1b3847,emissiveIntensity:.65});
+  const bridgeGlass=litMaterial({color:0x254253,roughness:.19,metalness:.21,emissive:0x1b3847,emissiveIntensity:.65});
   canopyFrame??=canopyGeometry(.20,Math.PI-.20,true);
   const paneEdges=[.235,.69,Math.PI/2,Math.PI-.69,Math.PI-.235];
   canopyPanes??=paneEdges.slice(0,-1).map((angle,i)=>canopyGeometry(angle+.023,paneEdges[i+1]-.023));
   ship.add(new THREE.Mesh(canopyFrame,mats.gasket));
-  for(const pane of canopyPanes)ship.add(new THREE.Mesh(pane,glass));
+  for(const pane of canopyPanes)ship.add(new THREE.Mesh(pane,bridgeGlass));
   const stern=-SHIP_AIRLOCK.z;
   for(const z of [-3.72,3.72]){
     bag.box('plate',stern,-0.07,z,0.25,3.77,3.02,2);
@@ -397,7 +379,7 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   for(const side of [-1,1]){
     const angle=side===1?.19:Math.PI-.19;
     const sideGlass=loftGeometry(10,6,(u,v)=>hullPoint(THREE.MathUtils.lerp(-1.3,-4.7,u),angle+(v-.5)*.13,.025));
-    ship.add(new THREE.Mesh(sideGlass,glass));
+    ship.add(new THREE.Mesh(sideGlass,bridgeGlass));
     // Swept wings and nacelles sit behind the passenger deck and stay clear of the ramp.
     bag.put('plate',wingGeometry(side),-3.1,-1.11,side*3.75,0,0,0,new THREE.Vector3(0.85,1.7,0.94));
     bag.put('plate',finGeometry(),-3.2,0.72,side*3.37,side*0.32,0,0);
@@ -432,7 +414,7 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   bag.flush(ship,mats);
 
   // engine glow: faint discs plus soft additive sprites
-  const glowMat=new THREE.MeshBasicMaterial({color:0x6fbaff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
+  const glowMat=glowMaterial({color:0x6fbaff,transparent:true,opacity:0.55,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false,unique:true});   // opacity animated
   const sprites=[];
   for(const z of [-engineZ,engineZ]){
     const r=.82;
@@ -444,7 +426,7 @@ function buildShip(glowMap,{surfaceRamp=false,flight=false}={}){
   // running lights
   const lights=[];
   const lamp=(x,y,z,color,kind)=>{
-    const m=new THREE.MeshBasicMaterial({color,fog:false}),mesh=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),m);
+    const m=glowMaterial({color,fog:false,unique:true}),mesh=new THREE.Mesh(new THREE.SphereGeometry(0.09,8,6),m);
     mesh.position.set(x,y,z);ship.add(mesh);
     const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:glowMap,color,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
     sp.scale.setScalar(0.9);sp.position.copy(mesh.position);ship.add(sp);
@@ -495,9 +477,9 @@ export function createSurfaceShip(parent){
   const glow=glowTexture(),ship=buildShip(glow,{surfaceRamp:true});
   ship.group.position.y=SHIP.y;ship.group.rotation.y=SHIP.yaw;parent.add(ship.group);
   const ramp=buildSternRamp(parent,0,0,{
-    truss:new THREE.MeshStandardMaterial({color:0x3a414b,roughness:.6,metalness:.4}),
-    wall:new THREE.MeshStandardMaterial({color:0x737b7f,roughness:.82}),
-    yellow:new THREE.MeshStandardMaterial({color:0xd0a02a,roughness:.57})
+    truss:metal({color:0x3a414b,roughness:.6,metalness:.4}),
+    wall:stone({color:0x737b7f,roughness:.82}),
+    yellow:stone({color:0xd0a02a,roughness:.57})
   });
   const shadow=new THREE.Mesh(new THREE.PlaneGeometry(19,31),new THREE.MeshBasicMaterial({
     map:glow,color:0x141115,opacity:.55,transparent:true,depthWrite:false
@@ -614,20 +596,20 @@ export function buildHangar(parent){
   const mats={
     wall:new THREE.MeshStandardMaterial({map:wallTex,bumpMap:wallTex,bumpScale:.08,roughness:0.67,metalness:0.2}),
     floor:new THREE.MeshStandardMaterial({map:floorTex,roughness:0.69,metalness:0.08}),
-    truss:new THREE.MeshStandardMaterial({color:0x3a414b,roughness:0.55,metalness:0.45}),
-    ceil:new THREE.MeshStandardMaterial({color:0x22262d,roughness:0.8}),
-    yellow:new THREE.MeshStandardMaterial({color:0xd0a02a,roughness:0.55,metalness:0.2}),
-    crate:new THREE.MeshStandardMaterial({color:0x6a5a44,roughness:0.8}),
-    pipe:new THREE.MeshStandardMaterial({color:0x8c929a,roughness:0.4,metalness:0.6}),
-    red:new THREE.MeshStandardMaterial({color:0xa23a32,roughness:0.5,metalness:0.3}),
-    strip:new THREE.MeshBasicMaterial({color:0xe9f3ff,fog:true}),
-    stripW:new THREE.MeshBasicMaterial({color:0xffe2b0,fog:true}),
-    guide:new THREE.MeshBasicMaterial({color:0x73ceba,fog:true}),
-    cyan:new THREE.MeshBasicMaterial({color:0x7dd9f2,fog:true}),
-    service:new THREE.MeshStandardMaterial({color:0x314454,roughness:.63,metalness:.29}),
-    rubber:new THREE.MeshStandardMaterial({color:0x15161a,roughness:0.9}),
-    emergency:new THREE.MeshBasicMaterial({color:0xff4c32,toneMapped:false}),
-    hallwayGlass:new THREE.MeshBasicMaterial({color:0x84c6db,transparent:true,opacity:.13,depthWrite:false}),
+    truss:metal({color:0x3a414b,roughness:0.55,metalness:0.45}),
+    ceil:stone({color:0x22262d,roughness:0.8}),
+    yellow:metal({color:0xd0a02a,roughness:0.55,metalness:0.2}),
+    crate:wood({color:0x6a5a44,roughness:0.8}),
+    pipe:metal({color:0x8c929a,roughness:0.4,metalness:0.6}),
+    red:metal({color:0xa23a32,roughness:0.5,metalness:0.3}),
+    strip:glowMaterial({color:0xe9f3ff,fog:true}),
+    stripW:glowMaterial({color:0xffe2b0,fog:true}),
+    guide:glowMaterial({color:0x73ceba,fog:true}),
+    cyan:glowMaterial({color:0x7dd9f2,fog:true}),
+    service:metal({color:0x314454,roughness:.63,metalness:.29}),
+    rubber:cloth({color:0x15161a,roughness:0.9}),
+    emergency:glowMaterial({color:0xff4c32,toneMapped:false}),
+    hallwayGlass:glass({basic:true,color:0x84c6db,opacity:.13}),
   };
   const bag=makeBag(),B=bag.box;
   const D=ZMAX-ZMIN,cz=(ZMIN+ZMAX)/2;
@@ -823,12 +805,12 @@ export function buildHangar(parent){
 // ---------- window frames and the locked blast door (lobby side) ----------
 export function buildHangarFront(parent){
   const mats={
-    frame:new THREE.MeshStandardMaterial({color:0x4a4858,roughness:0.55,metalness:0.2,emissive:0x16151c}),
-    brass:new THREE.MeshStandardMaterial({color:0xa68152,roughness:0.5,metalness:0.44}),
-    door:new THREE.MeshStandardMaterial({color:0x7a828c,roughness:0.55,metalness:0.1,emissive:0x1c1f24}),
-    doorDark:new THREE.MeshStandardMaterial({color:0x3a3e46,roughness:0.6,metalness:0.1,emissive:0x101216}),
+    frame:metal({color:0x4a4858,roughness:0.55,metalness:0.2,emissive:0x16151c}),
+    brass:metal({color:0xa68152,roughness:0.5,metalness:0.44}),
+    door:metal({color:0x7a828c,roughness:0.55,metalness:0.1,emissive:0x1c1f24}),
+    doorDark:metal({color:0x3a3e46,roughness:0.6,metalness:0.1,emissive:0x101216}),
     hazard:new THREE.MeshStandardMaterial({map:doorTexture(),roughness:0.6,metalness:0,emissive:0x383c44}),
-    black:new THREE.MeshStandardMaterial({color:0x12151a,roughness:0.5}),
+    black:stone({color:0x12151a,roughness:0.5}),
   };
   const bag=makeBag(),B=bag.box,zf=WALL_Z-0.09; // lobby-facing stone face
   for(const w of WINDOWS){
@@ -862,7 +844,7 @@ export function buildHangarFront(parent){
   leaf.add(haz);
 
   // red lamp in a cage above the door, plus a dim red status light on the keypad
-  const lampMat=new THREE.MeshBasicMaterial({color:0xff2418}),lamp=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,10),lampMat);
+  const lampMat=glowMaterial({color:0xff2418,unique:true}),lamp=new THREE.Mesh(new THREE.SphereGeometry(0.17,14,10),lampMat);
   lamp.position.set(dx,dh+0.62,zf-0.2);parent.add(lamp);
   const cage=makeBag();cage.box('frame',dx,dh+0.62,zf-0.12,0.5,0.46,0.12);
   for(const s of [-1,1])cage.box('brass',dx+s*0.24,dh+0.62,zf-0.26,0.03,0.4,0.03);
@@ -870,7 +852,7 @@ export function buildHangarFront(parent){
   cage.flush(parent,mats);
   const glow=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTexture(),color:0xff2a1a,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,fog:false}));
   glow.scale.setScalar(1.1);glow.position.copy(lamp.position);glow.position.z-=0.1;parent.add(glow);
-  const led=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.04,0.02),new THREE.MeshBasicMaterial({color:0xff3322}));led.position.set(kx,1.62,zf-0.12);parent.add(led);
+  const led=new THREE.Mesh(new THREE.BoxGeometry(0.1,0.04,0.02),glowMaterial({color:0xff3322,unique:true}));led.position.set(kx,1.62,zf-0.12);parent.add(led);
   const redLight=new THREE.PointLight(0xff2a1a,4,6,2);redLight.position.set(dx,dh+0.4,zf-0.9);parent.add(redLight);
   let open=false;
   const sign=canvasTex(512,128,(g,w,h)=>{
@@ -882,9 +864,9 @@ export function buildHangarFront(parent){
   plate.position.set(dx,dh+1.3,zf-0.03);plate.rotation.y=Math.PI;parent.add(plate);
 
   // window glass
-  const glass=glassMaterial({color:0x9cc4d4,opacity:0.1,rim:0.55,streak:0.22,tint:new THREE.Color(0x9fdcf0),side:THREE.DoubleSide});
+  const windowGlass=glass({color:0x9cc4d4,opacity:0.1,rim:0.55,streak:0.22,tint:new THREE.Color(0x9fdcf0),side:THREE.DoubleSide});
   for(const w of WINDOWS){
-    const g=new THREE.Mesh(new THREE.PlaneGeometry(w.x1-w.x0,w.y1-w.y0),glass);
+    const g=new THREE.Mesh(new THREE.PlaneGeometry(w.x1-w.x0,w.y1-w.y0),windowGlass);
     g.position.set((w.x0+w.x1)/2,(w.y0+w.y1)/2,WALL_Z);g.rotation.y=Math.PI;g.renderOrder=5;parent.add(g);
   }
   const doorLabels=['LOCKED','LOBBY ACCESS'].map((label,i)=>canvasTex(512,128,(g,w,h)=>{

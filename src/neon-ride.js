@@ -15,6 +15,7 @@
 import * as THREE from 'three';
 import {MOVE,lookStep} from './movement.js';
 import {mulberry32} from './lib/rng.js';
+import * as mats from './lib/materials.js';
 
 export const NEON={gap:2.7,speed:3.3,start:3,eye:1.22,barrier:2.05,popAhead:13,stayBehind:2.5,cooldown:0.2,hold:0.3,steps:24,step:9,
   wide:10,high:7,           // the ride building: half its width, and its height
@@ -135,8 +136,9 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   cam.fov=74;cam.near=0.05;cam.far=140;
   const prevBg=scene.background,prevFog=scene.fog;scene.background=new THREE.Color(0x010003);scene.fog=new THREE.FogExp2(0x020006,0.05);
   const owned=[];const own=x=>{owned.push(x);return x};
-  const basic=(c,extra={})=>own(new THREE.MeshBasicMaterial({color:c,toneMapped:false,...extra}));
-  const std=(c,r=0.7,m=0,extra={})=>own(new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m,...extra}));
+  // shared through lib/materials.js; anything the ride recolors or fades later passes unique:true
+  const basic=(c,extra={})=>own(mats.glow({color:c,toneMapped:false,...extra}));
+  const std=(c,r=0.7,m=0,extra={})=>own(mats.metal({color:c,roughness:r,metalness:m,...extra}));
   const NEONS=[0xff3ad6,0x2af0ff,0xb6ff2a,0xffa22a,0x8a5aff];
   // light: a dim violet black light, a cool lamp riding on the cart; the cutouts' paint and the painted walls glow by themselves
   group.add(new THREE.HemisphereLight(0x3a1a78,0x05020c,0.32));
@@ -208,7 +210,7 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const ufo=new THREE.Group();ufo.position.set(p.x+rt.x*6.6,4.6,p.z+rt.z*6.6);ufo.scale.setScalar(0.55);group.add(ufo);wire(ufo.position.x,4.9,ufo.position.z);
     const hull=new THREE.Mesh(own(new THREE.SphereGeometry(3,32,12)),std(0x8a8ca0,0.3,0.8));hull.scale.y=0.22;ufo.add(hull);
     const dome=new THREE.Mesh(own(new THREE.SphereGeometry(1.2,24,12,0,6.28,0,Math.PI/2)),own(new THREE.MeshStandardMaterial({color:0x7ae8ff,emissive:0x2af0ff,emissiveIntensity:0.8,transparent:true,opacity:0.75})));dome.position.y=0.4;ufo.add(dome);
-    const bulbs=[];for(let i=0;i<14;i++){const a=i/14*6.28,b=new THREE.Mesh(own(new THREE.SphereGeometry(0.13,8,6)),basic(0xffef3a));b.position.set(Math.cos(a)*2.85,0,Math.sin(a)*2.85);ufo.add(b);bulbs.push(b)}
+    const bulbs=[];for(let i=0;i<14;i++){const a=i/14*6.28,b=new THREE.Mesh(own(new THREE.SphereGeometry(0.13,8,6)),basic(0xffef3a,{unique:true}));b.position.set(Math.cos(a)*2.85,0,Math.sin(a)*2.85);ufo.add(b);bulbs.push(b)}
     const beam=new THREE.Mesh(own(new THREE.ConeGeometry(2.2,4.2,24,1,true)),own(new THREE.MeshBasicMaterial({color:0x6affb0,transparent:true,opacity:0.1,side:THREE.DoubleSide,depthWrite:false,toneMapped:false})));beam.position.y=-2.2;ufo.add(beam);
     spin.push([ufo,0.25]);ufoBulbs=bulbs}
   // the cart: a low tub with neon trim, a padded safety bar in front of you, and a scoreboard on the dash
@@ -260,10 +262,10 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     x.font='bold 76px "Courier New",monospace';x.fillStyle=col;x.shadowColor=col;x.shadowBlur=20;x.fillText(big,w/2,106);x.shadowBlur=0;board.needsUpdate=true};
   const dash=new THREE.Mesh(own(new THREE.PlaneGeometry(0.36,0.112)),own(new THREE.MeshBasicMaterial({map:board,toneMapped:false})));dash.position.set(0,0.86,-0.88);dash.rotation.x=-0.5;cart.add(dash);   // on the nose, low in the view looking ahead
   // your gun is the one on your cart; its muzzle flash, and the bolts
-  const tur=cart.userData.tur,muzzle=new THREE.Mesh(own(new THREE.SphereGeometry(0.06,10,8)),basic(0xb6ff2a,{transparent:true,opacity:0}));muzzle.position.copy(cart.userData.tip.position);tur.add(muzzle);
+  const tur=cart.userData.tur,muzzle=new THREE.Mesh(own(new THREE.SphereGeometry(0.06,10,8)),basic(0xb6ff2a,{transparent:true,opacity:0,unique:true}));muzzle.position.copy(cart.userData.tip.position);tur.add(muzzle);
   const aimDir=(h,p)=>new THREE.Vector3(-Math.sin(h)*Math.cos(p),Math.sin(p),-Math.cos(h)*Math.cos(p));   // a heading and pitch as a direction
   const bolts=[];const boltGeo=own(new THREE.CylinderGeometry(0.012,0.012,1,6));boltGeo.rotateX(Math.PI/2);boltGeo.translate(0,0,-0.5);
-  for(let i=0;i<4;i++){const b=new THREE.Mesh(boltGeo,basic(0xb6ff2a,{transparent:true,opacity:0,depthWrite:false}));b.visible=false;group.add(b);bolts.push({m:b,t:0})}
+  for(let i=0;i<4;i++){const b=new THREE.Mesh(boltGeo,basic(0xb6ff2a,{transparent:true,opacity:0,depthWrite:false,unique:true}));b.visible=false;group.add(b);bolts.push({m:b,t:0})}
   // wood chips when a cutout is hit
   const chipGeo=own(new THREE.BoxGeometry(0.05,0.02,0.08)),chipMat=std(0xc79a62,0.8),chips=[];
   for(let i=0;i<40;i++){const m=new THREE.Mesh(chipGeo,chipMat);m.visible=false;group.add(m);chips.push({m,v:new THREE.Vector3(),t:0})}
@@ -342,7 +344,7 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const AL=C.alien,stopU=C.stop/L,stopP=curve.getPointAt(stopU),stopT=curve.getTangentAt(stopU),stopR=new THREE.Vector3(-stopT.z,0,stopT.x).normalize();
   const alien=new THREE.Group();{const p=curve.getPointAt(AL.s/L),t=curve.getTangentAt(AL.s/L),rt=new THREE.Vector3(-t.z,0,t.x).normalize();
     alien.position.set(p.x+rt.x*AL.side*AL.off,0,p.z+rt.z*AL.side*AL.off);group.add(alien);alien.lookAt(stopP.x,0,stopP.z)}   // +z faces the stopped train
-  const pitRing=new THREE.Mesh(own(new THREE.TorusGeometry(1.9,0.07,8,48)),basic(0x39ff6e));pitRing.rotation.x=Math.PI/2;pitRing.position.y=0.04;alien.add(pitRing);
+  const pitRing=new THREE.Mesh(own(new THREE.TorusGeometry(1.9,0.07,8,48)),basic(0x39ff6e,{unique:true}));pitRing.rotation.x=Math.PI/2;pitRing.position.y=0.04;alien.add(pitRing);
   const pitHole=new THREE.Mesh(own(new THREE.CircleGeometry(1.85,40)),basic(0x000000));pitHole.rotation.x=-Math.PI/2;pitHole.position.y=0.02;alien.add(pitHole);
   const pitGlow=new THREE.PointLight(0x39ff6e,0,9,1.5);pitGlow.position.y=0.6;alien.add(pitGlow);
   const AB=new THREE.Group();AB.position.y=-8;alien.add(AB);   // the body, risen out of the pit or sunk down into it

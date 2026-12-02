@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {spotted} from './room-mobs.js';
 import {mulberry32} from './lib/rng.js';
+import {stone,wood,metal,cloth,lamp} from './lib/materials.js';
 
 /* ---------- the allow-list ----------
    ONLY these videos are ever played, and nothing else can be reached: the player is created with no controls, no keyboard, no suggestions,
@@ -117,13 +118,13 @@ export function createTheater(env){
     const M={
       carpet:new THREE.MeshStandardMaterial({map:carpet,roughness:1}),
       wall:new THREE.MeshStandardMaterial({map:wallT,roughness:0.95}),
-      ceil:new THREE.MeshStandardMaterial({color:0x2a1218,roughness:1,emissive:0x211821,emissiveIntensity:0.26}),
-      velvet:new THREE.MeshStandardMaterial({color:0x77152c,roughness:0.92}),
-      seat:new THREE.MeshStandardMaterial({color:0x9b293f,roughness:0.84}),
-      seatD:new THREE.MeshStandardMaterial({color:0x3c1722,roughness:0.79}),
-      wood:new THREE.MeshStandardMaterial({color:0x4a2a18,roughness:0.7}),
-      black:new THREE.MeshStandardMaterial({color:0x08080a,roughness:0.6}),
-      brass:new THREE.MeshStandardMaterial({color:0xc29a3a,roughness:0.42,metalness:0.42}),
+      ceil:lamp({color:0x2a1218,roughness:1,emissive:0x211821,emissiveIntensity:0.26,unique:true}),   // quad() sets its side
+      velvet:cloth({color:0x77152c,roughness:0.92}),
+      seat:cloth({color:0x9b293f,roughness:0.84}),
+      seatD:cloth({color:0x3c1722,roughness:0.79}),
+      wood:wood({color:0x4a2a18,roughness:0.7}),
+      black:stone({color:0x08080a,roughness:0.6}),
+      brass:metal({color:0xc29a3a,roughness:0.42,metalness:0.42}),
     };
     const box=(w,h,d,x,y,z,m,par)=>{const q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m||M.black);q.position.set(x,y,z);(par||group).add(q);return q};
     const quad=(pts,uv,m)=>{const g=new THREE.BufferGeometry(),p=[],u=[];for(const i of [0,1,2,0,2,3]){p.push(...pts[i]);u.push(...uv[i])}
@@ -221,7 +222,7 @@ export function createTheater(env){
       c.font='22px Georgia,serif';c.fillStyle='#8a7a5a';c.fillText('THE PICTURE HOUSE · EST. LONG AGO',w/2,610)}),color:new THREE.Color(1.35,1.3,1.2)}));
     box(1.12,1.52,0.06,-0.6,eY+1.75,ZB-0.03,M.brass);
     // the side exit and its sign
-    box(0.12,2.5,1.5,RX-0.04,1.25,EXIT.z,M.black);box(0.1,2.2,1.2,RX-0.1,1.1,EXIT.z,new THREE.MeshStandardMaterial({color:0x2c3a34,roughness:0.6,metalness:0.3}));box(0.08,0.1,1.0,RX-0.18,1.05,EXIT.z,M.brass);
+    box(0.12,2.5,1.5,RX-0.04,1.25,EXIT.z,M.black);box(0.1,2.2,1.2,RX-0.1,1.1,EXIT.z,metal({color:0x2c3a34,roughness:0.6,metalness:0.3}));box(0.08,0.1,1.0,RX-0.18,1.05,EXIT.z,M.brass);
     S.exitDoor=null;
     const exitTex=tex(256,96,(c,w,h)=>{c.fillStyle='#fff';c.fillRect(0,0,w,h);c.fillStyle='#000';c.fillRect(6,6,w-12,h-12);c.fillStyle='#fff';c.font='bold 66px Arial,Helvetica,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('EXIT',w/2,h/2+4)});
     box(0.1,0.34,0.9,RX-0.07,2.82,EXIT.z,M.black);

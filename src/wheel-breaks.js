@@ -9,9 +9,10 @@
 // Characters are built from rounded parts (spheres and capsules) in the same toy-like proportions as the maze's NPCs.
 import * as THREE from 'three';
 import {TAU,clamp,ease} from './lib/math.js';
+import {cloth} from './lib/materials.js';
 
-const mats=new Map();
-const mat=(c,o)=>{const k=c+JSON.stringify(o||{});let m=mats.get(k);if(!m){m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.72,metalness:0},o||{}));mats.set(k,m)}return m};
+// shared and cached by lib/materials.js (these are never mutated); the people in the breaks all draw from this pool
+const mat=(c,o)=>cloth({color:c,roughness:0.72,metalness:0,...o});
 const G={ball:new THREE.SphereGeometry(1,20,14),box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(1,1,1,18),cap:new THREE.CapsuleGeometry(1,1,6,14)};
 function part(parent,geo,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(G[geo],typeof m==='number'||typeof m==='string'?mat(m):m);o.position.set(x,y,z);o.scale.set(sx,sy==null?sx:sy,sz==null?sx:sz);parent.add(o);return o}
 const grp=(parent,x,y,z)=>{const g=new THREE.Group();g.position.set(x||0,y||0,z||0);if(parent)parent.add(g);return g};

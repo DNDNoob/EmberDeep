@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
 import {clampMM as clamp} from './lib/math.js';
 import {HASH31,VNOISE3} from './lib/glsl.js';
+import * as mats from './lib/materials.js';
 
 const EYE=1.6, PORTAL_Z=-18, TURN=4.1, SCREAM=4.65, VANISH=6.45;
 const smooth=THREE.MathUtils.smoothstep;
@@ -52,9 +53,9 @@ function makeSky(group,rand,low){
 function makeHead(parent,variant){
   const root=new THREE.Group();
   parent.add(root);
-  const stone=new THREE.MeshStandardMaterial({color:variant,roughness:1,flatShading:true});
-  const shadow=new THREE.MeshStandardMaterial({color:0x29232d,roughness:1,flatShading:true});
-  const eye=new THREE.MeshBasicMaterial({color:0x42151d});
+  const stone=mats.stone({color:variant,roughness:1,flatShading:true});
+  const shadow=mats.stone({color:0x29232d,roughness:1,flatShading:true});
+  const eye=mats.glow({color:0x42151d,unique:true});   // its color is animated
   const box=(w,h,d,x,y,z,mat=stone,angle=0)=>{
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
     mesh.position.set(x,y,z);mesh.rotation.z=angle;root.add(mesh);
@@ -124,7 +125,7 @@ export function monolithRoom({group,cam,o,A,finish,rand,seed}){
   front.position.set(1,2,5);group.add(front);
 
   const platform=new THREE.Mesh(new THREE.CylinderGeometry(2.36,2.2,.29,12),
-    new THREE.MeshStandardMaterial({color:0x232134,roughness:.85,flatShading:true}));
+    mats.stone({color:0x232134,roughness:.85,flatShading:true}));
   platform.position.y=-.145;group.add(platform);
   const revealPath=makePath(group);
   const stones=[0x807079,0x777b87,0x8d7876,0x686d82];
