@@ -2,6 +2,18 @@
 import assert from 'node:assert/strict';
 import {STILL,horizForward,lookDir,placeBehind,rayHitsPond,crossedDoor,stillStep,doorSeen,waterFill,viewFov,terrainH,terrainRaw,mirrorPoint,mirrorYaw,biomeAt,rockSurface,rockPush,jumpTop,jumpReach,heightGrid,domeGrid,makeRock,STEP_MIN,placeLine,HILL,pondSpawnDue,pondSpawnAt,cottageSpawnDue,cottageSpawnAt,clearField,segDist} from '../src/stillwood.js';
 import {cottagePush,cottageInside,cottageWorld} from '../src/stillwood-cottage.js';
+import {stillwoodSites} from '../src/stillwood-detail.js';
+
+for(const seed of [0,7,83,0xffffffff]){
+  const landmarks=stillwoodSites(seed,0,0,220).filter(site=>site.key.includes(':'));
+  assert.deepEqual(new Set(landmarks.map(site=>site.kind)),new Set(['statue','arch','lamppost']));
+  for(const [i,site] of landmarks.entries()){
+    assert.deepEqual(stillwoodSites(seed,site.x,site.z,0.1),[site],'same placement across streamed regions');
+    for(const other of landmarks.slice(i+1)){
+      assert.ok(Math.hypot(site.x-other.x,site.z-other.z)>=18,'architecture stands apart');
+    }
+  }
+}
 
 const pond={x:0,z:-16,r:STILL.pondR};
 const fresh=()=>({

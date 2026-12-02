@@ -357,7 +357,7 @@ function guardian(root,stone,moss,weathered){
   }
 }
 
-function stonework(root,solid,ground,broken){
+function stonework(root,solid,ground,kind,broken){
   const stone=[0x74756b,0x858478,0x64695e,0x969081,0x777567].map(c=>material(c));
   const moss=material(0x64774a);
   const block=new THREE.IcosahedronGeometry(1,1);
@@ -376,7 +376,15 @@ function stonework(root,solid,ground,broken){
     const m=mesh(p,g,stone[index++%stone.length],x,y,z);
     m.rotation.z=tilt;
   };
-  const arch=group(root,-4.8,ground(-4.8,-6.4),-6.4);
+  if(kind==='statue'){
+    const statue=group(root,0,ground(0,0),0);
+    chipped(statue,0,0.08,0,1.18,0.28,0.94,broken?0.06:0);
+    chipped(statue,0,0.27,0,1.04,0.18,0.79);
+    guardian(statue,stone,moss,broken);
+    solid.push([0,0,0.56]);
+    return;
+  }
+  const arch=group(root,0,ground(0,0),0);
   arch.rotation.y=0.08;
   for(const s of [-1,1]){
     for(let row=0;row<5;row++)chipped(arch,s*(1.23+0.025*Math.sin(row*3)),row*0.34+0.06,0,0.72-row*0.027,0.36,0.74,0.04*s*Math.sin(row*4));
@@ -393,34 +401,32 @@ function stonework(root,solid,ground,broken){
   if(broken){
     chipped(arch,0.3,0.19,-0.55,0.78,0.48,0.54,-0.4);
     chipped(arch,-0.36,0.16,-1.05,0.63,0.39,0.5,0.12);
-    solid.push([-4.55,-7.0,0.36],[-5.23,-7.42,0.27]);
+    solid.push([0.25,-0.6,0.36],[-0.43,-1.02,0.27]);
   }
-  for(const [x,z,rows] of [[-7,-6.58,3],[-7.73,-6.68,2],[-8.39,-6.77,1],[-2.87,-6.18,2]]){
+  for(const [x,z,rows] of [[-2.2,-0.18,3],[-2.93,-0.28,2],[-3.59,-0.37,1],[1.93,0.22,2]]){
     const y=ground(x,z);
     for(let i=0;i<rows;i++)chipped(root,x+0.06*(i%2),y+0.1+i*0.29,z,0.76,0.31,0.68,(i+1)*0.031);
     solid.push([x,z,0.39]);
   }
-  solid.push([-6.02,-6.3,0.43],[-3.59,-6.5,0.43]);
+  solid.push([-1.22,0.1,0.43],[1.21,-0.1,0.43]);
   for(let i=0;i<14;i++){
-    const x=-4.8+Math.sin(i*2.6)*3.8,z=-6.4+Math.cos(i*4.6)*1.15,y=ground(x,z);
+    const x=Math.sin(i*2.6)*3.8,z=Math.cos(i*4.6)*1.15,y=ground(x,z);
     mesh(root,block,i%3===0?moss:stone[i%stone.length],x,y+0.041,z,0.1+(i%4)*0.067,0.1+(i%3)*0.034,0.16).rotation.y=i*2.1;
-  }
-  for(const [x,z,scale,turn,weathered] of [[-6.91,-5.06,1,0.21,broken],[-2.69,-6.95,0.83,-0.45,true]]){
-    const statue=group(root,x,ground(x,z),z);
-    statue.rotation.y=turn;statue.scale.setScalar(scale);
-    chipped(statue,0,0.08,0,1.18,0.28,0.94,weathered?0.06:0);
-    chipped(statue,0,0.27,0,1.04,0.18,0.79);
-    guardian(statue,stone,moss,weathered);
-    solid.push([x,z,0.56*scale]);
   }
 }
 
 export const DETAIL_OAK={x:5.85,z:-8.05};
 const ENTRANCE={key:'entrance',kind:'entrance',x:0,z:0,turn:0};
 const SITE_SPACING=48;
-const SITE_KINDS=['ruins','hives','hollow','wildlife'];
-const SITE_RADII={ruins:5.2,hives:4.15,hollow:6.1,wildlife:6};
-const SITE_OFFSETS={ruins:[5.3,6.2],hives:[-5.15,7.0]};
+const SITE_KINDS=['grove','hives','hollow','wildlife'];
+const SITE_RADII={grove:3.5,hives:4.15,hollow:6.1,wildlife:6};
+const SITE_OFFSETS={hives:[-5.15,7.0]};
+const LANDMARK_SPACING=56;
+const LANDMARKS=[
+  {kind:'statue',dx:0,dz:0,salt:0x125a321,radius:2.45,density:0.83},
+  {kind:'arch',dx:28,dz:0,salt:0x3958f2b,radius:4.35,density:0.86},
+  {kind:'lamppost',dx:14,dz:28,salt:0x523462d,radius:2.2,density:0.93},
+];
 
 function placementSeed(x,z,seed){
   let n=(seed^Math.imul(x,0x1f123bb5)^Math.imul(z,0x5f356495))|0;
@@ -429,19 +435,47 @@ function placementSeed(x,z,seed){
   return (n^(n>>>16))>>>0;
 }
 
-// One discovery per region, with seeded offsets and orientation shared by all visitors.
+function habitat(ix,iz,seed){
+  if(ix===0&&iz===0)return null;
+  const hash=placementSeed(ix,iz,seed);
+  const kind=SITE_KINDS[(ix+iz*2+seed)&3];
+  return {key:ix+','+iz,kind,x:ix*SITE_SPACING+((hash&255)/255-0.5)*17,
+    z:iz*SITE_SPACING+(((hash>>>8)&255)/255-0.5)*17,turn:(hash>>>16)/65536*TAU,radius:SITE_RADII[kind],seed:hash};
+}
+
+function nearHabitat(x,z,r,seed){
+  const reach=r+SITE_RADII.hollow+8.5;
+  for(let iz=Math.ceil((z-reach)/SITE_SPACING);iz<=Math.floor((z+reach)/SITE_SPACING);iz++){
+    for(let ix=Math.ceil((x-reach)/SITE_SPACING);ix<=Math.floor((x+reach)/SITE_SPACING);ix++){
+      const site=habitat(ix,iz,seed);
+      if(site&&Math.hypot(site.x-x,site.z-z)<site.radius+r)return true;
+    }
+  }
+  return false;
+}
+
+// Each structure has its own spawn roll and location. Offset grids keep the
+// three types at least 18 meters apart even at the edges of a search window.
 export function stillwoodSites(seed,x,z,reach){
   const out=[];
   const cell=v=>Math.round(v/SITE_SPACING);
   for(let iz=cell(z-reach-9);iz<=cell(z+reach+9);iz++){
     for(let ix=cell(x-reach-9);ix<=cell(x+reach+9);ix++){
-      if(ix===0&&iz===0)continue;
-      const hash=placementSeed(ix,iz,seed);
-      const px=ix*SITE_SPACING+((hash&255)/255-0.5)*17;
-      const pz=iz*SITE_SPACING+(((hash>>>8)&255)/255-0.5)*17;
-      if(Math.hypot(px-x,pz-z)>reach)continue;
-      const kind=SITE_KINDS[(ix+iz*2+seed)&3];
-      out.push({key:ix+','+iz,kind,x:px,z:pz,turn:(hash>>>16)/65536*TAU,radius:SITE_RADII[kind],seed:hash});
+      const site=habitat(ix,iz,seed);
+      if(site&&Math.hypot(site.x-x,site.z-z)<=reach)out.push(site);
+    }
+  }
+  for(const {kind,dx,dz,salt,radius,density} of LANDMARKS){
+    const firstX=Math.ceil((x-reach-dx-5)/LANDMARK_SPACING),lastX=Math.floor((x+reach-dx+5)/LANDMARK_SPACING);
+    const firstZ=Math.ceil((z-reach-dz-5)/LANDMARK_SPACING),lastZ=Math.floor((z+reach-dz+5)/LANDMARK_SPACING);
+    for(let iz=firstZ;iz<=lastZ;iz++)for(let ix=firstX;ix<=lastX;ix++){
+      const hash=placementSeed(ix,iz,seed^salt);
+      if(hash/0x100000000>=density)continue;
+      const px=ix*LANDMARK_SPACING+dx+((hash&255)/255-0.5)*10;
+      const pz=iz*LANDMARK_SPACING+dz+(((hash>>>8)&255)/255-0.5)*10;
+      if(Math.hypot(px-x,pz-z)>reach||Math.hypot(px,pz)<15||nearHabitat(px,pz,radius+1.5,seed))continue;
+      const turn=placementSeed(ix,iz,seed^salt^0x71ca679)/0x100000000*TAU;
+      out.push({key:kind+':'+ix+','+iz,kind,x:px,z:pz,turn,radius,seed:hash});
     }
   }
   return out;
@@ -458,9 +492,9 @@ export function detailOakAt(site){
   return sitePoint(site,DETAIL_OAK.x,DETAIL_OAK.z);
 }
 
-// Keep the entrance landmarks and their small clearings consistent in every seed.
+// Keep space for the hive oak near the entrance.
 export function stillwoodDetailClearance(x,z,pad=0){
-  return Math.hypot(x+5.5,z+6.4)<3.75+pad||Math.hypot(x-4.5,z+6.9)<3.5+pad;
+  return Math.hypot(x-4.5,z+6.9)<3.5+pad;
 }
 
 function disposeModel(root){
@@ -474,18 +508,16 @@ function disposeModel(root){
 function createSite(parent,{ground:worldGround,seed,low,site,animals}){
   const root=group(parent,site.x,0,site.z),pieces=new THREE.Group(),layout=new THREE.Group(),solid=[];
   const ground=(x,z)=>worldGround(...sitePoint(site,x,z));
-  const {kind}=site,ruins=kind==='entrance'||kind==='ruins',apiary=kind==='entrance'||kind==='hives';
+  const {kind}=site,grove=kind==='grove',apiary=kind==='entrance'||kind==='hives';
   root.name='Still Wood '+kind;
   root.rotation.y=site.turn;
   const offset=SITE_OFFSETS[kind];
   if(offset)layout.position.set(offset[0],0,offset[1]);
   root.add(layout);
-  if(ruins)stonework(pieces,solid,ground,kind==='ruins'&&(site.seed&1)===1);
-  const lamps=kind==='entrance'?[[-2.8,-4.55],[3.18,-5.05]]:ruins?[[-2.8,-4.55],[-7.65,-5.02]]:
-    apiary?[[3.18,-5.05]]:kind==='hollow'?[[2.65,1.35]]:[];
-  for(const [x,z] of lamps){
-    lamp(group(pieces,x,ground(x,z),z));
-    solid.push([x,z,0.2]);
+  if(kind==='statue'||kind==='arch')stonework(pieces,solid,ground,kind,(site.seed&1)===1);
+  if(kind==='lamppost'){
+    lamp(group(pieces,0,ground(0,0),0));
+    solid.push([0,0,0.2]);
   }
   const hives=[[4.35,-7.15,1.79,1],[6.96,-8.39,2.19,0.67]];
   if(apiary){
@@ -503,19 +535,19 @@ function createSite(parent,{ground:worldGround,seed,low,site,animals}){
     }
   }
   const hollow=kind==='hollow'?makeHollowTree(site,ground,pieces):null;
-  if(ruins||apiary||hollow)layout.add(batch(pieces));
+  if(pieces.children.length)layout.add(batch(pieces));
   const [hx,hz,height]=hives[0],hy=ground(hx,hz)+height;
-  const squirrels=animals.take('red-squirrel',ruins||apiary?(low?1:2):kind==='wildlife'?1:0,squirrelModel);
+  const squirrels=animals.take('red-squirrel',grove||apiary?(low?1:2):kind==='wildlife'?1:0,squirrelModel);
   const bees=animals.take('honeybee',apiary?(low?3:6):0,beeModel);
   const foxes=animals.take('red-fox',kind==='wildlife'?1:0,foxModel);
   const bunnies=animals.take('woodland-rabbit',kind==='wildlife'?(low?2:3):hollow?1:0,bunnyModel);
-  layout.add(...squirrels,...bees,...foxes,...bunnies);
   const fauna=[
     {id:'red-squirrel',models:squirrels,range:6,height:0.28},
     {id:'honeybee',models:bees,range:3.5,height:0},
     {id:'red-fox',models:foxes,range:12,height:0.46},
     {id:'woodland-rabbit',models:bunnies,range:8,height:0.24},
   ].filter(a=>a.models.length);
+  for(const {models} of fauna)layout.add(...models);
   const phase=((site.seed??seed)%100)*0.061;
   const hunt=foxes.length?createFoxHunt(...sitePoint(site,-1.15+2.65*Math.cos(phase),0.1+2.65*Math.sin(phase)),site.turn-phase):null;
   const positionAnimal=(m,x,z,hop,angle,time,speed,dt=0)=>{
@@ -552,8 +584,8 @@ function createSite(parent,{ground:worldGround,seed,low,site,animals}){
       if(!root.visible)return false;
       for(let i=0;i<squirrels.length;i++){
         const m=squirrels[i],a=t*0.56+phase+i*2.7,r=0.72+i*0.25;
-        const sx=(ruins?-5:apiary?4.91:-2.8)+Math.cos(a)*r-i*0.55;
-        const sz=(ruins?-4.65:apiary?-5.59:1.6)+Math.sin(a)*r-i*0.58;
+        const sx=(grove?0:apiary?4.91:-2.8)+Math.cos(a)*r-i*0.55;
+        const sz=(grove?0:apiary?-5.59:1.6)+Math.sin(a)*r-i*0.58;
         positionAnimal(m,sx,sz,0.055*Math.max(0,Math.sin(a*14))**2,-a,t,undefined,dt);
       }
       for(let i=0;i<bees.length;i++){
