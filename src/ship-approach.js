@@ -217,7 +217,7 @@ export function buildShipApproach(scene,box,metal,orbits){
     updateSystem(dwarf.position,flight,time);
     const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
     dwarf.layers.set(altitude>4200?2:1);
-    dwarf.visible=!flight?.surfaceLocal;
+    dwarf.visible=!flight?.surfaceLocal||flight.localBody!=='asteroid';
     const range=station.position.distanceTo(flight?.position??origin);
     const onRegionalChart=Math.abs(dwarf.position.x-station.position.x)<1&&Math.abs(dwarf.position.z-station.position.z)<1;
     region.visible=onRegionalChart&&!flight?.surfaceLocal&&range<=regionalRange;

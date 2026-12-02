@@ -126,6 +126,7 @@ export function createKeplerFlight(parent,orbits){
   return function update(asteroid,flight,time){
     const ship=flight?.position??origin;
     for(const {root,body,globe,offset} of visuals){
+      root.visible=!flight?.surfaceLocal||flight.localBody!==body.id;
       root.scale.setScalar(body.radius*resolve(root.position,asteroid,offset,ship));
       globe.rotation.y=time*(body.kind==='star'?.045:.022);
     }

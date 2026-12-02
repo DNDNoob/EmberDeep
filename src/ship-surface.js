@@ -1,27 +1,50 @@
 import * as THREE from 'three';
 import {createLandingTerrain} from './dwarf-terrain.js';
 import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
-import {dwarfRadius} from './ship-approach.js';
+import {createOberaCity} from './obera-city.js';
+import {OBERA_ROOFTOPS} from './obera-towers.js';
 
-export const landingCeiling=32000,landingSpeed=8000;
+export const landingSpeed=8000;
 export const oxygenCapacity=180;
-const departureAltitude=1150,walkLimit=380;
+const terrainColors={
+  m1:{dust:[0x9aaebc,0xb2cad5,0x8ea3bb],rock:[0x586c83,0x657c93],relief:1.2},
+  m2:{dust:[0xbc805d,0xb57b5d,0xc48c69],rock:[0x763d32,0x8c4e37],relief:1.55}
+};
 
 export function createShipSurface(scene,flight){
   const root=new THREE.Group();root.visible=false;root.layers.set(1);scene.add(root);
-  const terrain=createLandingTerrain(root),ship=createSurfaceShip(root);
+  const terrains=new Map(),shipAnchor=new THREE.Group();root.add(shipAnchor);
+  const ship=createSurfaceShip(shipAnchor);
   root.traverse(object=>object.layers.set(1));
-  const normal=new THREE.Vector3(),ground=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
+  const normal=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
   const spaceFacing=new THREE.Quaternion(),surfaceFacing=new THREE.Quaternion(),basis=new THREE.Matrix4();
   const orientation=new THREE.Quaternion();
   const inertialFacing=new THREE.Euler();
+  const cityPose=new THREE.Vector3(),cityOrigin=new THREE.Vector3();
+  let terrain,body,pad,padX=0,padZ=0,padY=0,deck=SHIP_DOCK.y;
   let altitude=0,initialAltitude=0,progress=0,duration=1,motion='';
   const clearance=SHIP_DOCK.y;
+  const city=()=>body?.id==='m0';
 
-  function land(planet){
-    normal.copy(flight.position).sub(planet).normalize();
-    ground.copy(planet).addScaledVector(normal,dwarfRadius);
-    initialAltitude=flight.position.distanceTo(planet)-dwarfRadius;
+  function land(destination,offset,padId){
+    body=destination;
+    if(!terrains.has(body.id)){
+      const group=new THREE.Group();root.add(group);
+      const surface=city()?createOberaCity(group):createLandingTerrain(group,terrainColors[body.id]);
+      group.traverse(object=>object.layers.set(1));
+      terrains.set(body.id,{group,surface});
+    }
+    for(const [id,{group}] of terrains)group.visible=id===body.id;
+    const {group,surface}=terrains.get(body.id);
+    terrain=surface;
+    pad=city()?OBERA_ROOFTOPS.find(site=>site.id===padId):null;
+    // Keep the cabin and boarding ramp in ship coordinates while the city stays in its own layout.
+    padX=pad?.x??0;padZ=pad?.z??0;padY=pad?.y??0;deck=padY+clearance;
+    group.position.set(-padX,0,-padZ);
+    shipAnchor.position.y=padY;
+    normal.fromArray(offset);
+    initialAltitude=Math.max(deck,normal.length()-body.radius);
+    normal.normalize();
     spaceFacing.setFromEuler(inertialFacing.set(flight.pitch,-flight.yaw,0,'YXZ')).invert();
     forward.set(Math.sin(flight.yaw),0,-Math.cos(flight.yaw)).projectOnPlane(normal);
     if(forward.lengthSq()<.00001)forward.set(0,1,0).projectOnPlane(normal);
@@ -30,6 +53,7 @@ export function createShipSurface(scene,flight){
     terrain.shape(normal,right,forward);
     progress=0;duration=3.1+initialAltitude/16000;motion='landing';
     flight.stop();
+    flight.localBody=body.id;
     positionShip(initialAltitude,0);
   }
   function launch(){
@@ -37,51 +61,63 @@ export function createShipSurface(scene,flight){
   }
   function positionShip(height,rotation){
     altitude=height;
-    flight.position.copy(ground).addScaledVector(normal,height);
+    follow();
     flight.orientation=orientation.copy(spaceFacing).slerp(surfaceFacing,rotation);
-    flight.surfaceLocal=height<160;
+    flight.surfaceLocal=height<(city()?4600:160);
     root.visible=flight.surfaceLocal;
     root.position.y=-height;
   }
+  function follow(){flight.position.copy(body.center).addScaledVector(normal,body.radius+altitude)}
   function tick(dt){
     if(!motion)return;
     progress=Math.min(1,progress+dt/duration);
     const smooth=THREE.MathUtils.smoothstep(progress,0,1);
     if(motion==='landing'){
       // Ease down rapidly in orbit, then settle gently onto the local terrain.
-      positionShip(clearance+(initialAltitude-clearance)*(1-smooth)**3,THREE.MathUtils.smoothstep(progress,0,.58));
-    }else positionShip(clearance+(departureAltitude-clearance)*smooth,1-THREE.MathUtils.smoothstep(progress,.2,1));
+      positionShip(deck+(initialAltitude-deck)*(1-smooth)**3,THREE.MathUtils.smoothstep(progress,0,.58));
+    }else{
+      const departure=city()?4800:Math.max(1150,body.radius*.015+500);
+      positionShip(deck+(departure-deck)*smooth,1-THREE.MathUtils.smoothstep(progress,.2,1));
+    }
     if(progress<1)return;
     const result=motion;
     motion='';
     if(result==='launching'){
-      root.visible=false;flight.orientation=null;flight.surfaceLocal=false;
+      root.visible=false;flight.orientation=null;flight.surfaceLocal=false;flight.matchOrbit(body);
     }
     return result;
   }
   function sync(state){
+    terrain.sync?.(state.lifts);
     motion=state.motion;progress=state.progress;
     if(motion)tick(0);
-    else if(state.landed)positionShip(clearance,1);
+    else if(state.landed)positionShip(deck,1);
     else{root.visible=false;flight.orientation=null;flight.surfaceLocal=false}
   }
-  function groundAt(x,z){
-    if(Math.abs(x)<hangarRamp.width/2+.13&&z>=-hangarRamp.top-.12&&z<=-hangarRamp.bottom+.25)
+  const nearShipDeck=y=>!pad||y>=-clearance-.55&&y<=2;
+  function groundAt(x,z,y){
+    if(nearShipDeck(y)&&Math.abs(x)<hangarRamp.width/2+.13&&z>=-hangarRamp.top-.12&&z<=-hangarRamp.bottom+.25)
       return hangarRamp.height(-z)-clearance;
-    return terrain.walkHeight(x,z)-clearance;
+    return terrain.walkHeight(x+padX,z+padZ,y+deck)-deck;
   }
   function collide(body,origin){
-    const radius=Math.hypot(body.x,body.z);
+    const walkLimit=city()?670:380;
+    const radius=Math.hypot(body.x+padX,body.z+padZ);
     if(radius>walkLimit){
-      body.x*=walkLimit/radius;body.z*=walkLimit/radius;
+      body.x=(body.x+padX)*walkLimit/radius-padX;body.z=(body.z+padZ)*walkLimit/radius-padZ;
     }
-    if(body.z<-hangarRamp.bottom-.26&&body.z>-hangarRamp.top&&Math.abs(body.x)<hangarRamp.width/2+.18)
+    if(nearShipDeck(body.y)&&body.z<-hangarRamp.bottom-.26&&body.z>-hangarRamp.top&&Math.abs(body.x)<hangarRamp.width/2+.18)
       body.x=THREE.MathUtils.clamp(body.x,-1.83,1.83);
-    if(body.z>-13.6&&body.z<-hangarRamp.top&&Math.abs(body.x)<5.3){
+    if(nearShipDeck(body.y)&&body.z>-13.6&&body.z<-hangarRamp.top&&Math.abs(body.x)<5.3){
       if(body.z>7.85&&Math.abs(body.x)<1.83)body.z=-hangarRamp.top+.005;
       else body.x=body.x<0?-5.3:5.3;
     }
-    terrain.collide(body,clearance);
+    if(pad){
+      terrain.collide(onCity(body),deck,cityOrigin.set(origin.x+padX,0,origin.z+padZ));
+      body.x=cityPose.x-padX;body.z=cityPose.z-padZ;
+      return;
+    }
+    terrain.collide(body,clearance,origin);
     const {x,z}=origin,base=terrain.height(x,z),feet=body.y+clearance;
     function tooSteep(nx,nz){
       const floor=terrain.height(nx,nz);
@@ -93,9 +129,23 @@ export function createShipSurface(scene,flight){
       else{body.x=x;body.z=z}
     }
   }
-  return {land,launch,tick,groundAt,collide,sync,snapshot:()=>({motion,progress,landed:!motion&&root.visible}),
+  function onCity(pose){return cityPose.set(pose.x+padX,pose.y,pose.z+padZ)}
+  return {land,launch,tick,follow,groundAt,collide,sync,
+    snapshot:()=>({motion,progress,landed:!motion&&root.visible,lifts:terrain?.snapshot?.()}),
+    advance(time,walker){
+      if(!pad||!walker){terrain.advance?.(time,walker,deck);return}
+      terrain.advance(time,onCity(walker),deck);
+      walker.y=cityPose.y;walker.z=cityPose.z-padZ;
+    },
+    aim(ray,pose){return terrain.aim?.(ray,onCity(pose),deck)},
+    use(id,pose,time){return terrain.use?.(id,onCity(pose),deck,time)},
+    ceilingAt(x,z,y){return (terrain.ceilingAt?.(x+padX,z+padZ,y+deck)??Infinity)-deck},
+    cameraBlocked(x,y,z){return terrain.cameraBlocked?.(x+padX,y+deck,z+padZ)},
     update(time,outside,airlock){ship.update(time,outside,airlock>0)},
     get motion(){return motion},
+    get breathable(){return city()},
+    get pad(){return pad},
+    get name(){return body?.kind==='moon'?body.name:'ASTEROID'},
     get coordinates(){
       const lat=Math.round(THREE.MathUtils.radToDeg(Math.asin(normal.y))*10)/10;
       const lon=Math.round(THREE.MathUtils.radToDeg(Math.atan2(normal.z,normal.x))*10)/10;
