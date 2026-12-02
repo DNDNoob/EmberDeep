@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'Something in the Still Wood',
+    body:'The evergreens have fuller boughs, fresh needles, and weathered bark. When the woods go quiet, look twice at the trees.'},
   {date:'2026-12-02',title:'Old growth on Obera II',
     body:'Look closely at the jungle giants for split bark, lichen, and ferns growing right on the trunks. Their roots flare at ground level, and their branches twist into a thicker canopy overhead.'},
   {date:'2026-12-02',title:'Across the Obera II canopy',
