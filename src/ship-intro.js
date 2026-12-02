@@ -248,7 +248,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     const lobby=gate.state,id=crew().id;
     if(exposed()&&oxygen===0)objective=stage==='surface'?'No oxygen. Get back inside the ship.':'No oxygen. Get to the ship or pressurize the hangar.';
     else if(stage==='surface'){
-      objective=surface.name==='OBERA II'?'Explore the jungle. Follow the clearing back to the ship.':
+      objective=surface.atmospheric?'Explore Aurelia. The enclosed bridges lead to the conservatory and observatory.':
+        surface.name==='OBERA II'?'Explore the jungle. Follow the clearing back to the ship.':
         surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
         body.y+(surface.pad?.y??0)>8?'Follow tower signs to the crossings or take an elevator back to the street.':
         'Explore Obera I. The tower entrances are along the avenue.'):
@@ -273,13 +274,13 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     else if(terminal.docked)objective=vacuumAtHatch()&&(!suited||oxygen<=0)?
       'Hangar 3 is in vacuum. Equip the EVA suit and oxygen by the aft airlock.':'Leave through the airlock.';
     else if(surface?.motion)objective=surface.motion==='landing'?'Stay seated for surface touchdown.':'Stay seated until liftoff is complete.';
-    else if(surfaceLanded)objective=surface.breathable?'Open the aft airlock to explore '+(surface.name==='OBERA II'?'Obera II':'Obera I')+', or select Liftoff.':
+    else if(surfaceLanded)objective=surface.breathable?'Open the aft airlock to explore '+(surface.atmospheric?'Aurelia':surface.name==='OBERA II'?'Obera II':'Obera I')+', or select Liftoff.':
       !suited?'Put on the EVA suit beside the aft airlock.':
       oxygen<=0?'Connect an oxygen tank across from the EVA locker.':'Open the aft airlock for a surface walk, or select Liftoff.';
     else if(cruise.returning)objective=assistedApproach?'Follow the approach assist to Emberdeep.':'Autopilot is rejoining the Emberdeep route.';
     else if(cruise.approaching)objective='Matching orbit with '+cruise.approaching+'.';
     else if(surfaceApproach())objective='Use Surface Landing to touch down at '+landingName(surfaceApproach())+'.';
-    else if(cruising&&cruise.moonTarget)objective='Fly toward the selected moon or use Approach Assist.';
+    else if(cruising&&cruise.orbitalTarget)objective='Fly toward the selected destination or use Approach Assist.';
     else if(cruising)objective='Fly freely or resume autopilot to Emberdeep.';
     else if(manual&&accepted)objective=elapsed<approachTiming.entry?'Guide the ship through the hangar doors.':'Line up with the landing pad.';
     else if(accepted)objective=seat?'Stay seated or take manual control.':'Fasten the seatbelt at the pilot seat.';
@@ -451,7 +452,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         if(surfaceLanded)liftOff();
         else if(cruise.approaching)cruise.startApproach();
         else if(surfaceApproach())landOnSurface(surfaceApproach());
-        else if(cruise.moonTarget)cruise.startApproach();
+        else if(cruise.orbitalTarget)cruise.startApproach();
         break;
       case 'suit':
         if(suited&&vacuumAtHatch()&&(airlockOpen||airlock>0)){
@@ -549,7 +550,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   function surfaceApproach(){
     if(!cruising||cruise.returning||cruise.approaching||surface?.motion||surfaceLanded)return null;
     const nearby=cruise.landingBody();
-    return !cruise.moonTarget||nearby===cruise.moonTarget?nearby:null;
+    return !cruise.orbitalTarget||nearby===cruise.orbitalTarget?nearby:null;
   }
   const landingName=destination=>cruise.landingPad?.name??destination.name;
   function landOnSurface(destination){
@@ -635,6 +636,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         surfaceLanded=true;impact=.62;
         art.setSeat(seat,true);art.setHatch(surface.breathable?'BREATHABLE / SEALED':'SURFACE / SEALED',0);
         say(surface.pad?'Touchdown at '+surface.pad.name+'. The elevator is beyond the garden.':
+          surface.atmospheric?'Touchdown in Aurelia. Cabin pressure matches the arrivals dome.':
           surface.name==='OBERA II'?'Touchdown on Obera II. The air is breathable.':
           surface.name==='OBERA III'?'Touchdown on Obera III. Equip your EVA suit and oxygen for the canyon.':
           surface.breathable?'Touchdown on Obera I. Open the aft airlock to explore the city.':
@@ -706,7 +708,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     const siteName=surface?.pad?.name.toUpperCase()??surface?.name;
     const status=surfaceLanded?'LANDED · '+siteName:surface?.motion==='landing'?'DESCENDING TO '+siteName:
       surface?.motion==='launching'?'CLIMBING TO ORBIT':terminal.docked?'DOCKING COMPLETE':cruise.returning?'REJOINING EMBERDEEP ROUTE':
-      cruise.approaching?'MATCHING MOON ORBIT':
+      cruise.approaching?'MATCHING ORBIT':
       cruising?(cruise.limited?'NAVIGATION LIMIT':'FREE FLIGHT'):assistedApproach&&!accepted?'EMBERDEEP APPROACH ASSIST':
       !accepted?'DESTINATION  EMBERDEEP':
       !manual?'AUTOPILOT ENGAGED':outside&&!ready()?'WAITING FOR HANGAR':
@@ -719,7 +721,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       offset:lateral/approachLane.offset,tolerance:(outside?approachLane.gate:approachLane.pad)/approachLane.offset,
       thrust,controls:manual?flightControls(!!navigation):[]});
     const approaching=surfaceApproach(),altitude=cruising&&!parked?Math.max(0,cruise.altitude/1000):0;
-    const assist=cruising&&!parked&&!cruise.returning&&(cruise.approaching||cruise.moonTarget&&!approaching);
+    const assist=cruising&&!parked&&!cruise.returning&&(cruise.approaching||cruise.orbitalTarget&&!approaching);
     art.setSurface(surfaceLanded?'launch':approaching?'land':assist?'approach':'',
       surfaceLanded?siteName:approaching?cruise.speed>landingSpeed?'BRAKE TO LAND':landingName(approaching).toUpperCase():
       assist?cruise.approaching?'CANCEL ASSIST':cruise.destinationName:

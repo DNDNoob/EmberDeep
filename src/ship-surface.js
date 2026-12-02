@@ -4,11 +4,12 @@ import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
 import {createOberaCity} from './obera-city.js';
 import {createOberaJungle} from './obera-jungle.js';
 import {createOberaDesert} from './obera-desert.js';
+import {createOberaDomeCity} from './obera-dome-city.js';
 import {OBERA_ROOFTOPS} from './obera-towers.js';
 
 export const landingSpeed=8000;
 export const oxygenCapacity=180;
-const surfaceEnvironments={m0:createOberaCity,m1:createOberaJungle,m2:createOberaDesert};
+const surfaceEnvironments={c:createOberaDomeCity,m0:createOberaCity,m1:createOberaJungle,m2:createOberaDesert};
 
 export function createShipSurface(scene,flight){
   const root=new THREE.Group();root.visible=false;root.layers.set(1);scene.add(root);
@@ -26,6 +27,7 @@ export function createShipSurface(scene,flight){
   const city=()=>body?.id==='m0';
   const jungle=()=>body?.id==='m1';
   const desert=()=>body?.id==='m2';
+  const atmosphere=()=>body?.id==='c';
 
   function land(destination,offset,padId){
     body=destination;
@@ -44,7 +46,7 @@ export function createShipSurface(scene,flight){
     group.position.set(-padX,0,-padZ);
     shipAnchor.position.y=padY;
     normal.fromArray(offset);
-    initialAltitude=Math.max(deck,normal.length()-body.radius);
+    initialAltitude=Math.max(deck,normal.length()-body.radius-(body.atmosphereDeck??0));
     normal.normalize();
     spaceFacing.setFromEuler(inertialFacing.set(flight.pitch,-flight.yaw,0,'YXZ')).invert();
     forward.set(Math.sin(flight.yaw),0,-Math.cos(flight.yaw)).projectOnPlane(normal);
@@ -64,11 +66,12 @@ export function createShipSurface(scene,flight){
     altitude=height;
     follow();
     flight.orientation=orientation.copy(spaceFacing).slerp(surfaceFacing,rotation);
-    flight.surfaceLocal=height<(city()?4600:jungle()||desert()?620:160);
+    flight.surfaceLocal=height<(city()||atmosphere()?4600:jungle()||desert()?620:160);
     root.visible=flight.surfaceLocal;
     root.position.y=-height;
+    terrain.setApproach?.(motion?THREE.MathUtils.smoothstep(height,deck+4,deck+30):0);
   }
-  function follow(){flight.position.copy(body.center).addScaledVector(normal,body.radius+altitude)}
+  function follow(){flight.position.copy(body.center).addScaledVector(normal,body.radius+(body.atmosphereDeck??0)+altitude)}
   function tick(dt){
     if(!motion)return;
     progress=Math.min(1,progress+dt/duration);
@@ -77,7 +80,7 @@ export function createShipSurface(scene,flight){
       // Ease down rapidly in orbit, then settle gently onto the local terrain.
       positionShip(deck+(initialAltitude-deck)*(1-smooth)**3,THREE.MathUtils.smoothstep(progress,0,.58));
     }else{
-      const departure=city()?4800:Math.max(1150,body.radius*.015+500);
+      const departure=city()||atmosphere()?4800:Math.max(1150,body.radius*.015+500);
       positionShip(deck+(departure-deck)*smooth,1-THREE.MathUtils.smoothstep(progress,.2,1));
     }
     if(progress<1)return;
@@ -144,10 +147,11 @@ export function createShipSurface(scene,flight){
     cameraBlocked(x,y,z){return terrain.cameraBlocked?.(x+padX,y+deck,z+padZ)},
     update(time,outside,airlock){ship.update(time,outside,airlock>0)},
     get motion(){return motion},
-    get breathable(){return city()||jungle()},
+    get breathable(){return city()||jungle()||atmosphere()},
+    get atmospheric(){return atmosphere()},
     get fog(){return root.visible?terrain.fog:null},
     get pad(){return pad},
-    get name(){return body?.kind==='moon'?body.name:'ASTEROID'},
+    get name(){return body?.id==='asteroid'?'ASTEROID':body?.name},
     get coordinates(){
       const lat=Math.round(THREE.MathUtils.radToDeg(Math.asin(normal.y))*10)/10;
       const lon=Math.round(THREE.MathUtils.radToDeg(Math.atan2(normal.z,normal.x))*10)/10;

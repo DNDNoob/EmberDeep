@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'A city above Obera’s clouds',
+    body:'Select Aurelia on the flight chart and descend to a city floating in Obera’s atmosphere. Cross its glass bridges to visit the cloudwater gardens and an observatory with a view straight down.'},
   {date:'2026-12-02',title:'Beneath the red rock of Obera III',
     body:'Land among red cliffs and follow the sandstone arches to a deep cave system. Bring an oxygen tank and look for glowing crystal gardens, strange fungi, and wildlife in the dark.'},
   {date:'2026-12-02',title:'The undergrowth stirs',

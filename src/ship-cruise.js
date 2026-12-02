@@ -6,6 +6,7 @@ import {OBERA_ROOFTOPS} from './obera-towers.js';
 const {clamp,damp}=THREE.MathUtils;
 const localSpeed=115000,cruiseSpeed=1050000,chartRadius=flightAU*2.05,rendezvousRange=8500;
 const orbitMatchRange=600000,orbitReleaseRange=780000,approachAltitude=18000;
+const orbitalDestination=body=>body?.kind==='moon'||!!body?.atmosphereDeck;
 export const landingCeiling=32000;
 const wrapAngle=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
 
@@ -16,28 +17,32 @@ export function createShipCruise(){
   const orbits=createKeplerEphemeris();
   const bodies=KEPLER_FLIGHT_BODIES.map((body,index)=>({...body,name:body.name.toUpperCase(),offset:orbits.offsets[index],center:new THREE.Vector3()}));
   const asteroid={id:'asteroid',name:'ASTEROID SURFACE',center:planet,radius:dwarfRadius};
-  const moons=bodies.filter(body=>body.kind==='moon'),landable=[asteroid,...moons];
+  const atmosphere=bodies.find(body=>body.id==='c');
+  atmosphere.atmosphereDeck=10500;
+  atmosphere.name='OBERA · AURELIA';
+  const orbiting=bodies.filter(orbitalDestination),landable=[asteroid,...orbiting];
   const solids=[{center:planet,radius:dwarfRadius+460},{center:relay,radius:1800},...bodies.filter(body=>body.radius).map(body=>
     ({center:body.center,radius:body.radius*(body.kind==='star'?1.24:1.015)}))];
-  const obera=moons.find(moon=>moon.id==='m0');
+  const obera=bodies.find(moon=>moon.id==='m0');
   const targets=[{name:'EMBERDEEP',center:station},{name:'SURVEY RELAY',center:relay},...bodies,asteroid,
     ...OBERA_ROOFTOPS.map(pad=>({name:pad.name.toUpperCase(),center:obera.center,radius:obera.radius,kind:'moon',body:obera,pad}))];
   const previousCenter=new THREE.Vector3(),waypoint=new THREE.Vector3(),approachDirection=new THREE.Vector3();
   let selected=0,frame=null,approach=null;
   const altitudeAt=body=>position.distanceTo(body.center)-body.radius;
-  function landingBody(){return landable.find(body=>altitudeAt(body)<=landingCeiling)}
+  const landingAltitude=body=>altitudeAt(body)-(body.atmosphereDeck??0);
+  function landingBody(){return landable.find(body=>landingAltitude(body)>=0&&landingAltitude(body)<=landingCeiling)}
   const cruise={position,yaw:0,pitch:0,orientation:null,surfaceLocal:false,returning:false,limited:false,engage,returnToCourse,tick,chooseTarget,
     planet,orbits,updateBodies,landingBody,surfaceBody:id=>landable.find(body=>body.id===id)??asteroid,
     stop(){velocity.set(0,0,0)},matchOrbit,startApproach,
     get approaching(){return approach&&targets[selected].name},
-    get moonTarget(){const target=targets[selected];return target.kind==='moon'?target.body??target:null},
+    get orbitalTarget(){const target=targets[selected];return orbitalDestination(target)?target.body??target:null},
     get landingPad(){return targets[selected].pad},
     get destinationName(){return targets[selected].name},
-    get altitude(){return altitudeAt(landingBody()??cruise.moonTarget??asteroid)},
+    get altitude(){return landingAltitude(landingBody()??cruise.orbitalTarget??asteroid)},
     get speed(){return velocity.length()},
     get target(){
-      const {name,center,radius,kind}=targets[selected];
-      return {name,range:readout(center,center===planet||kind==='moon'?radius:0),index:selected+1,count:targets.length};
+      const target=targets[selected],{name,center,radius,atmosphereDeck}=target;
+      return {name,range:readout(center,center===planet||orbitalDestination(target)?radius+(atmosphereDeck??0):0),index:selected+1,count:targets.length};
     },
     get targetIndex(){return selected}};
 
@@ -47,19 +52,19 @@ export function createShipCruise(){
   }
   function updateBodies(){for(const body of bodies)body.center.copy(planet).add(body.offset)}
   function matchOrbit(body){
-    frame=body?.kind==='moon'?body:null;
+    frame=orbitalDestination(body)?body:null;
     if(frame)previousCenter.copy(frame.center);
   }
   function startApproach(){
     if(approach){approach=null;return}
-    approach=cruise.moonTarget;
+    approach=cruise.orbitalTarget;
     if(!approach)return;
     if(frame!==approach)matchOrbit(null);
     velocity.set(0,0,0);
   }
-  function approachMoon(dt){
+  function approachBody(dt){
     approachDirection.copy(position).sub(approach.center).normalize();
-    waypoint.copy(approach.center).addScaledVector(approachDirection,approach.radius+approachAltitude);
+    waypoint.copy(approach.center).addScaledVector(approachDirection,approach.radius+(approach.atmosphereDeck??0)+approachAltitude);
     forward.copy(waypoint).sub(position);
     const distance=forward.length();
     if(distance<1200&&frame===approach){approach=null;velocity.set(0,0,0);return}
@@ -136,14 +141,14 @@ export function createShipCruise(){
       }
       return;
     }
-    // Near a moon, thrust and braking operate relative to its moving center.
+    // Near a destination, thrust and braking operate relative to its moving center.
     if(frame){
       position.add(frame.center).sub(previousCenter);
       previousCenter.copy(frame.center);
       if(altitudeAt(frame)>orbitReleaseRange)matchOrbit(null);
     }
     if(!frame){
-      const candidates=approach?[approach]:moons;
+      const candidates=approach?[approach]:orbiting;
       const nearby=candidates.find(body=>altitudeAt(body)<orbitMatchRange);
       if(nearby)matchOrbit(nearby);
     }
@@ -154,7 +159,7 @@ export function createShipCruise(){
     const speed=clamp(Math.min(stationRange*.8,relayRange*.8,altitude*.9),3200,maxSpeed);
     const throttle=clamp(-(input.my||0),0,1);
     const climb=Number(!!input.jump)-Number(!!input.crouch);
-    if(assisting)approachMoon(dt);
+    if(assisting)approachBody(dt);
     else{
       cruise.yaw=wrapAngle(cruise.yaw+(input.mx||0)*.95*dt);
       cruise.pitch=clamp(cruise.pitch+(input.flightPitch||0)*.83*dt,-1.4,1.4);
