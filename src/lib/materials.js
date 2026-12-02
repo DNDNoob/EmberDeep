@@ -83,8 +83,9 @@ const flatGlass=basic('glass:basic',{transparent:true,depthWrite:false});
 // Glass with a fresnel rim and a couple of faint reflection streaks (moved here from hangar.js, same shader).
 // tint is a uniform, so it is not baked into the program; rim and streak are, so they are part of the program cache key.
 function ribbedGlass(opt){
-  const {color,opacity,rim=0.5,streak=0.1,tint=new THREE.Color(0x7fd0e0),side=THREE.FrontSide}=opt;
-  const m=new THREE.MeshStandardMaterial({color,roughness:0.08,metalness:0,transparent:true,opacity,depthWrite:false,side});
+  const {color,opacity,roughness=.08,metalness=0,rim=0.5,streak=0.1,tint=new THREE.Color(0x7fd0e0),side=THREE.FrontSide}=opt;
+  const m=new THREE.MeshStandardMaterial({color,roughness,metalness,transparent:true,opacity,depthWrite:false,side});
+  if(rim===0&&streak===0)return m;
   m.onBeforeCompile=sh=>{
     sh.uniforms.uTint={value:tint};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vGl;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGl=position.xy;');

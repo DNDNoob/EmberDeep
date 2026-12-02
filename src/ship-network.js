@@ -23,7 +23,7 @@ export function validShipWorld(state){
     typeof state.gate.holder==='string'&&state.gate.holder.length<=80&&typeof state.gate.sealed==='boolean'&&
     Array.isArray(state.passed)&&state.passed.every(id=>typeof id==='string'&&id.length<=80)&&
     (!state.site||Number.isInteger(state.site.id)&&vector(state.site.position,3)&&vector([state.site.yaw,state.site.pitch],2)&&
-      (state.site.body===undefined||['asteroid','m0','m1','m2'].includes(state.site.body))&&
+      (state.site.body===undefined||['asteroid','c','m0','m1','m2'].includes(state.site.body))&&
       (state.site.pad===undefined||state.site.body==='m0'&&OBERA_ROOFTOPS.some(pad=>pad.id===state.site.pad))&&
       (state.site.offset===undefined||vector(state.site.offset,3)&&Math.hypot(...state.site.offset)>0))&&
     (!state.surface||['','landing','launching'].includes(state.surface.motion)&&unit(state.surface.progress)&&
