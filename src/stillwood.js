@@ -10,6 +10,7 @@ import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDe
 import {createPondLife} from './stillwood-pond-life.js';
 import {applyRootwalkerPose,createRootwalker,rootwalkerModel,rootwalkerPose,stepRootwalker,validRootwalkerPose,ROOT_SETTLE,ROOT_WAKE} from './stillwood-rootwalker.js';
 import {spotted} from './room-mobs.js';
+import {createHoneyEncounter} from './stillwood-honey.js';
 import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
 
 import {heightGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
@@ -950,6 +951,29 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const rootwalker=createRootwalker(seed),rootModel=rootwalkerModel();
   rootModel.visible=false;group.add(rootModel);
   const rootOpen=(x,z)=>pondDist(x,z)>0.4&&!blockedAt(x,z);
+  // A flying target can be visible above a pond, rock, or the walking
+  // clearance around a trunk. Trace at the actual height of the attack.
+  const airVisible=(eye,q)=>{
+    const dx=q.x-eye[0],dy=q.y-eye[1],dz=q.z-eye[2],steps=Math.ceil(Math.hypot(dx,dz)/0.32);
+    const trunks=trees.filter(t=>Math.abs(t.x-eye[0])<6&&Math.abs(t.z-eye[2])<6);
+    for(let i=1;i<steps;i++){
+      const a=i/steps,x=eye[0]+dx*a,y=eye[1]+dy*a,z=eye[2]+dz*a,g=H(x,z);
+      if(y<g+0.09||y<g+2.9&&homeAt(x,z))return false;
+      if(trunks.some(t=>Math.hypot(t.x-x,t.z-z)<t.s.r*t.k*0.84&&y<g+t.k*4.4))return false;
+      if(rocks.some(r=>Math.hypot(r.cx-x,r.cz-z)<r.rb&&rockSurface(r,x,z)>y))return false;
+      if(y<g+3.1&&detail.hollows.some(h=>h.blocks(x,z)))return false;
+    }
+    return true;
+  };
+  let honeyDeath=false,hivePing=0;
+  const honey=createHoneyEncounter(group,{seed,o,ground:H,lootGround:G,open:rootOpen,airVisible,report:reportWildlife,onDeath:()=>{
+    honeyDeath=true;finish({k:'dead',why:'stillwood'});
+  }});
+  S.honeyEncounter=()=>({
+    mode:honey.state.mode,bear:{...honey.state.bear},queen:{...honey.state.queen},
+    workers:honey.state.workers.map(p=>({...p})),rooted:honey.state.rooted,carry:honey.carrying(),fall:honey.state.fall,aim:honey.state.pose,
+  });
+  S.aimed=honey.aimed;
   let rootNetwork=null,rootPublish=0,rootSound=0,rootGait=0,rootHit=0,rootWasActive=false,rootSeen=false;
   S.rootwalker=()=>({mode:rootwalker.mode,x:rootwalker.x,z:rootwalker.z,yaw:rootwalker.yaw,speed:rootwalker.speed,age:rootwalker.age});
   function updateRootwalker(dt,body,eye,dir,live){
@@ -1089,7 +1113,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   S.snap=()=>({sd:seed,x:+b.x.toFixed(2),z:+b.z.toFixed(2),y:+b.y.toFixed(2),yaw:+S.yaw.toFixed(3),pitch:+S.pitch.toFixed(3),dx:+S.doorX.toFixed(2),dz:+S.doorZ.toFixed(2),face:+S.doorFace.toFixed(3),pin:S.pinned?1:0,
     spent:S.spentPond,unlocked:S.unlocked,hidden:S.hidden,cw:+cottageWalk.toFixed(1),cr:+(b.crouchBlend||0).toFixed(2),
     po:ponds.map(p=>[p.x,p.z,p.r,p.fx,p.fz,p.i]),
-    co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0]),rw:rootwalkerPose(rootwalker)});
+    co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0]),rw:rootwalkerPose(rootwalker),hc:honey.snap()});
   const applyLandmarks=q=>{
     if(Array.isArray(q.po)&&q.po.length<=STILL.pondMax){
       const list=q.po.filter(a=>Array.isArray(a)&&a.length>=6&&a.slice(0,6).every(Number.isFinite)).map(a=>({x:a[0],z:a[1],r:clamp(a[2],3,8),fx:a[3],fz:a[4],i:Math.max(0,a[5]|0)}));
@@ -1112,6 +1136,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     applyLandmarks(q);
     if(Number.isFinite(q.cw))cottageWalk=q.cw;
     if(A.watching)b.crouchBlend=clamp(Number.isFinite(q.cr)?q.cr:0,0,1);
+    if(A.watching)honey.watch(q.hc);
     if(validRootwalkerPose(q.rw)){
       rootNetwork=q.rw;applyRootwalkerPose(rootwalker,q.rw);
       if(!A.watching){rootwalker.mark='local';rootwalker.goal={x:q.x,z:q.z}}
@@ -1216,7 +1241,8 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const poseCam=dt=>{
     if(camY===null||b.y>G(b.x,b.z)+0.05||Math.abs(b.y-camY)>3)camY=b.y;else camY+=(b.y-camY)*Math.min(1,dt*16);
     cam.position.set(b.x,EYE+camY+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);
-    cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
+    const shake=honey.shake();
+    cam.rotation.set(S.pitch+0.014*shake*Math.sin(S.t*36),-S.yaw,0.019*shake*Math.sin(S.t*49),'YXZ');
   };
   // safety net: if the forest is not baked yet, hold the room behind a black fade (up to HOLD_MAX s) so it never opens on stand-ins
   let holdT=0,holding=!A.watching;
@@ -1226,11 +1252,14 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(S.ready||holdT>HOLD_MAX){holding=false;S.fade=0;S.in=0;o.hud('')}
       else{S.fade=1;o.hud('<small>The wood is growing... '+Math.round(100*bake.done/bake.total)+'%</small>');return}   // so the black is never a mystery
     }
-    S.t+=dt;let moving=false;
+    S.t+=dt;let moving=false,landed=0;
     if(!A.watching){
       lookStep(S,dt,input.lx,input.ly,MOVE.roomPitch);
       const ox=b.x,oz=b.z;
-      walker.step(dt,input,S.yaw);
+      if(!honey.carrying()){
+        if(honey.locked())b.jumpQ=b.vx=b.vz=0;
+        landed=walker.step(dt,honey.locked()?{...input,mx:0,my:0,jump:false}:input,S.yaw).landed;
+      }
       const distance=Math.hypot(b.x-ox,b.z-oz);
       moving=distance>dt*0.4;
       rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
@@ -1293,7 +1322,6 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         finish({k:'leave',why:'stillwood'});return;
       }
       const near=pondDist(b.x,b.z)<14;
-      o.hud(A.watching?'<small>'+(A.label||'')+'</small>':'');   // no instructions: the room is discovered, not explained
       if(near&&!A.watching&&Math.floor(S.t)%5===0&&S.t%5<dt)o.tone(880+Math.sin(S.t)*40,0.12,'sine',0.015);
     }else{
       o.hud('<small>'+(A.label||'')+'</small>');
@@ -1310,6 +1338,18 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     if(A.watching)poseCam(dt);
     const eye=[cam.position.x,cam.position.y,cam.position.z],dir=lookDir(S.yaw,S.pitch);
     const live=!A.watching&&!o.archiving?.();
+    const honeyLine=honey.step(dt,{body:b,eye,dir,input,hives:detail.apiaries,shelter:!!detail.shelter(b),landed,live,
+      watching:A.watching,survey:o.fieldworkSurvey?.()});
+    if(honeyDeath)return;
+    if(!A.watching){
+      o.honeyAction?.(honey.aimed());
+      const dialogue=honey.dialogue();
+      o.hud((honeyLine?'<div class="honey-room-hint">'+honeyLine+'</div><small>'+o.hearts()+'</small>':'')+
+        (dialogue?'<div class="honey-room-dialogue"><small>Honey Runner</small><div>'+dialogue+'</div></div>':''));
+      if((hivePing-=dt)<=0){
+        hivePing=0.33;honey.markers(live&&o.honeySense?.(),detail.nests,b);
+      }
+    }
     if(updateRootwalker(dt,b,eye,dir,live))return;
     updatePonds(dt,b,moving,eye,dir,live?reportWildlife:null);
     birds.step(dt,b.x,b.z,S.yaw);
@@ -1328,6 +1368,8 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
   };
   onClear(()=>{
+    o.honeyAction?.(false);
+    honey.dispose();
     rootModel.userData.dispose();
     detail.dispose();
     deadClear=true;birds.dispose();for(const c of cottages)dropCottage(c);scene.background=prevBg;rt.dispose();mtn.geometry.dispose();mtn.material.dispose();ghostBody.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});ghostDoor.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});

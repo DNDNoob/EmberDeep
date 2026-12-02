@@ -276,6 +276,120 @@ export function beeModel(){
   return root;
 }
 
+// ---- Still Wood honey encounter and its loot ----
+function shirtModel(loose=false){
+  const g=new THREE.Group(),cloth=material(0xa83224),hem=material(0xe07543),seam=material(0x63251e),metal=material(0xc68b46,{metalness:0.25});
+  const orb=new THREE.SphereGeometry(1,12,8),ring=new THREE.TorusGeometry(1,0.065,5,20);
+  const profile=[[0.44,-0.48],[0.49,-0.43],[0.5,-0.22],[0.49,0.03],[0.45,0.21],[0.35,0.37],[0.22,0.42]]
+    .map(([r,y])=>new THREE.Vector2(r,y));
+  const fabric=new THREE.LatheGeometry(profile,22);fabric.scale(1,1,0.73);
+  mesh(g,fabric,cloth,0,0,0);
+  mesh(g,ring,hem,0,0.41,0,0.223,0.164,0.36).rotation.x=Math.PI/2;
+  mesh(g,ring,seam,0,-0.44,0,0.484,0.353,0.28).rotation.x=Math.PI/2;
+  mesh(g,orb,seam,0,-0.13,0.356,0.021,0.33,0.018);
+  mesh(g,new THREE.BoxGeometry(1,1,1),hem,0.19,-0.04,0.33,0.14,0.128,0.024).rotation.y=0.29;
+  for(let i=0;i<4;i++)mesh(g,orb,metal,0,0.16-i*0.15,0.374,0.022,0.021,0.014);
+  if(loose)for(const side of [-1,1]){
+    mesh(g,orb,cloth,side*0.44,0.19,0,0.23,0.15,0.16).rotation.z=-side*0.52;
+    mesh(g,orb,hem,side*0.57,0.09,0,0.11,0.115,0.148).rotation.z=-side*0.52;
+  }
+  return g;
+}
+
+function jarModel(){
+  const g=new THREE.Group(),orb=new THREE.SphereGeometry(1,14,10),rim=new THREE.CylinderGeometry(1,1,1,14);
+  const crock=material(0x835230),honey=material(0xf4ab33,{emissive:0x69380b,emissiveIntensity:0.48}),rope=material(0xf0c888);
+  mesh(g,orb,crock,0,0,0,0.22,0.24,0.21);
+  mesh(g,rim,crock,0,0.16,0,0.133,0.15,0.133);
+  mesh(g,rim,rope,0,0.23,0,0.148,0.04,0.148);
+  mesh(g,orb,honey,0,0.249,0,0.119,0.027,0.118);
+  mesh(g,orb,honey,0.09,0.106,0.101,0.049,0.108,0.037);
+  return g;
+}
+
+function glassesModel(){
+  const g=new THREE.Group(),lens=new THREE.IcosahedronGeometry(1,1),ring=new THREE.TorusGeometry(1,0.14,5,12);
+  const amber=material(0xdb9724,{metalness:0.28,emissive:0xa25704,emissiveIntensity:0.35}),dark=material(0x31251e);
+  mesh(g,new THREE.BoxGeometry(1,1,1),dark,0,0,0,0.51,0.07,0.065);
+  for(const side of [-1,1]){
+    mesh(g,ring,dark,side*0.16,0,0,0.142,0.112,0.09);
+    mesh(g,lens,amber,side*0.16,0,0.032,0.134,0.105,0.067);
+  }
+  return g;
+}
+
+export function honeyBearModel(){
+  const root=new THREE.Group(),torso=group(root,0,1.02,0),head=group(torso,0,0.57,0.02);
+  const orb=new THREE.SphereGeometry(1,18,12);
+  const fur=material(0xd9a633),gold=material(0xf2c85e),warm=material(0xad7331),ink=material(0x252020);
+  const red=material(0xb23425,{emissive:0x751708,emissiveIntensity:0.16});
+  const eyes=[],arms=[],legs=[];
+  mesh(torso,orb,fur,0,-0.09,0,0.53,0.53,0.37);
+  mesh(torso,orb,gold,0,-0.25,0.24,0.32,0.29,0.14);
+  const shirt=shirtModel();shirt.position.y=0.12;shirt.scale.set(1.13,0.74,1.23);torso.add(shirt);
+  mesh(head,orb,fur,0,0.13,0,0.43,0.38,0.35);
+  mesh(head,orb,warm,0,-0.01,0.282,0.28,0.153,0.153);
+  const mouth=mesh(head,orb,ink,0,-0.064,0.354,0.106,0.047,0.053);
+  mesh(head,orb,gold,0,0.016,0.365,0.243,0.127,0.135);
+  mesh(head,orb,ink,0,0.07,0.485,0.109,0.065,0.041);
+  for(const s of [-1,1]){
+    mesh(head,orb,fur,s*0.34,0.37,-0.02,0.137,0.151,0.098);
+    mesh(head,orb,warm,s*0.346,0.39,0.041,0.09,0.096,0.046);
+    mesh(head,orb,warm,s*0.175,0.208,0.281,0.112,0.077,0.053).rotation.z=s*0.18;
+    eyes.push(mesh(head,orb,ink,s*0.158,0.174,0.327,0.041,0.045,0.024));
+    const a=group(torso,s*0.43,0.24,0.025),l=group(root,s*0.25,0.66,0);
+    mesh(a,orb,red,0,-0.1,0,0.189,0.224,0.19);
+    mesh(a,orb,fur,s*0.045,-0.31,0.03,0.123,0.22,0.13);
+    mesh(a,orb,gold,s*0.065,-0.477,0.088,0.145,0.132,0.143);
+    mesh(l,orb,fur,0,-0.21,0,0.164,0.29,0.172);
+    mesh(l,orb,warm,0,-0.52,0.083,0.185,0.137,0.225);
+    arms.push(a);legs.push(l);
+  }
+  const pupil=material(0xff3024,{emissive:0xff1205,emissiveIntensity:1.8}),jar=jarModel();
+  jar.position.set(-0.07,-0.40,0.225);jar.rotation.x=-0.35;arms[0].add(jar);
+  root.userData.pose=(t,pace=0.58,rage=false,attack=0,fallen=0,carrying=true,spitting=0,offering=0,speaking=false)=>{
+    const gait=t*8.6;
+    torso.position.y=1.02+Math.abs(Math.sin(gait))*pace*0.11;
+    torso.rotation.set(-0.12*pace-0.25*attack,Math.sin(gait)*0.1*pace,Math.cos(gait)*0.09*pace);
+    head.rotation.set(spitting*0.26,-0.12*Math.sin(t*2.5)*(1-attack),0.04*Math.sin(t*4));
+    mouth.scale.y=0.047+spitting*0.09+(speaking?0.035*Math.abs(Math.sin(t*10)):0);
+    for(let i=0;i<2;i++){
+      const step=Math.sin(gait+i*Math.PI)*pace;
+      arms[i].rotation.set(-step*0.73-attack*(i?1.83:1.12)-(i===0&&carrying?0.65+offering*0.62:0),0,(i*2-1)*(0.12+attack*0.37));
+      legs[i].rotation.x=step*0.68;
+      eyes[i].material=rage?pupil:ink;
+    }
+    jar.visible=carrying;
+    root.rotation.z=fallen*Math.PI*0.48;
+    root.position.y-=fallen*0.09;
+  };
+  root.userData.dispose=()=>{for(const eye of eyes)eye.material=ink;pupil.dispose();disposeModel(root)};
+  return root;
+}
+
+export function queenBeeModel(workerScale=1.35){
+  const root=beeModel(),orb=new THREE.SphereGeometry(1,10,7);
+  const chitin=material(0x704019),amber=material(0xffb33d,{emissive:0xf18513,emissiveIntensity:0.46});
+  const horn=new THREE.ConeGeometry(1,1,7);
+  for(const s of [-1,1]){
+    mesh(root,orb,amber,s*0.029,0.011,0.082,0.014,0.023,0.009);
+    mesh(root,horn,chitin,s*0.018,0.052,0.048,0.008,0.04,0.008).rotation.z=s*0.22;
+    mesh(root,orb,chitin,s*0.033,-0.046,0.057,0.013,0.025,0.013).rotation.z=s*0.53;
+  }
+  mesh(root,horn,chitin,0,0,-0.146,0.01,0.041,0.01).rotation.x=-Math.PI/2;
+  root.scale.setScalar(workerScale*4);
+  return root;
+}
+
+export function honeyLootModel(){
+  const root=new THREE.Group();
+  const shirt=shirtModel(true),jar=jarModel(),glasses=glassesModel();
+  shirt.name='shirt';jar.name='jar';glasses.name='glasses';
+  shirt.position.x=-0.32;shirt.scale.setScalar(0.63);jar.position.x=0.25;
+  glasses.position.y=0.26;glasses.scale.setScalar(1.55);
+  root.add(shirt,jar,glasses);return root;
+}
+
 // ---- goose, drone goose, moose (Moose Defense and the Mob Archive) ----
 function meshAt(group,geometry,material,x,y,z) {
   const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);group.add(m);return m;
