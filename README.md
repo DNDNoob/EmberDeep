@@ -63,7 +63,7 @@ Every kind of floor has its own faint background sound: dripping water on the mo
 
 From depth 2, every minute or two, something goes wrong on purpose. It only happens on your own screen, and never while a creature is hunting you.
 
-- **A hang:** the picture freezes and the sound sticks on one buzzing note. When it lets go, the way you came may be walled up, you may be facing the other way, or something pale is standing ahead.
+- **A hang:** the picture freezes and the sound sticks on one buzzing note. When it lets go, the way you came may be walled up, you may be facing the other way, or something pale is standing ahead. From depth 26 (Act 4 of the story) the hang lets go into a sunny park full of people instead. You can walk around for a few seconds before the buzz pulls you back to the maze, and a second later you are back in the same spot in the park, but now it is burning and everyone is screaming and running. Solo and guests only: a host with friends keeps the short hang, because the creatures wait on the host.
 - **Rubber-banding:** "Reconnecting…" and you are snapped back a few steps. Another time you are snapped forward somewhere you have never been, and your footsteps carry on behind you. In a shared game it says it is reconnecting to *you*, your friends see a frozen copy of you left standing where you were, and sometimes a friend in front of you rewinds and walks the last two seconds again.
 - **A lying HUD:** the wrong depth, a fourth shard, a garbled message, or a chat line from someone who is not in your game (in a shared game, it is from you).
 - **A T-posing figure:** arms straight out, lit from nowhere, sliding toward you in jerky steps. Look away and it is gone.
@@ -74,7 +74,7 @@ From depth 2, every minute or two, something goes wrong on purpose. It only happ
 
 From depth 2, some floors also hide a neighbor whose shadow is wrong. It wears a cartographer's or a delver's face and wanders. It does not hunt unless you look at it for too long. The shadow on the floor is a different, worse shape.
 
-For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip')` in the console forces one.
+For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip')` in the console forces one. `__game.glitch('park')` forces the depth-26 hang (the park) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
 
 ### Adding a glitch
 

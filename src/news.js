@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'A brighter place, for a moment',
+    body:'Far down in the descent, an old hiccup has started to linger. Some say it takes you somewhere sunny. Enjoy it while it lasts.'},
   {date:'2026-12-01',title:'Landmarks on their own',
     body:'Stone guardians, ruined arches, and lampposts now stand on their own throughout the Still Wood. Wander off in any direction and see what turns up.'},
   {date:'2026-12-01',title:'Guardians in the Still Wood',

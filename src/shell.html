@@ -362,6 +362,8 @@
   body.touch #phoneOpen kbd{display:none}
   body.touch #phone{bottom:calc(182px + env(safe-area-inset-bottom));max-height:calc(100dvh - 194px)}
   @media(max-height:540px){body.touch #phone{bottom:10px;max-height:calc(100dvh - 20px);right:98px;width:min(390px,calc(100vw - 110px))}}
+/* the Act 4 Frozen Frame: the maze HUD is not there in the park */
+body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 </style>
 </head>
 <body>
