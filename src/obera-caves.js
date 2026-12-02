@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {lcg} from './lib/rng.js';
 
 const {clamp,lerp,smoothstep}=THREE.MathUtils;
 export const caveStart=94,caveEnd=236;
@@ -27,10 +28,7 @@ export function tintCave(out,x,y,z){
 }
 
 export function createOberaCaves(parent,rockMaterial){
-  const rand=seed=>{
-    let state=seed;
-    return ()=>((state=Math.imul(state,1664525)+1013904223|0)>>>0)/4294967296;
-  };
+  const rand=lcg;
   const random=rand(91733),color=new THREE.Color(),reddish=new THREE.Color(0xb46243),darkRed=new THREE.Color(0x6f352d);
   const inner=new THREE.MeshBasicMaterial({map:rockMaterial.map,vertexColors:true,side:THREE.DoubleSide});
   const ringSteps=44,zSteps=92;

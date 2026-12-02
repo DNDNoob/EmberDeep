@@ -9,6 +9,7 @@
 // Everything works in plain numbers (no vector objects) so the SDFs stay cheap to evaluate.
 
 /* ---------- distance primitives (all take the sample point first) ---------- */
+import {smoothstep} from './lib/math.js';
 export const sdSphere = (x, y, z, r) => Math.hypot(x, y, z) - r;
 // Ellipsoid: the usual "good enough" approximation, exact on the surface's zero set.
 export function sdEllipsoid(x, y, z, rx, ry, rz) {
@@ -42,7 +43,7 @@ export function smin(a, b, k) { const h = Math.max(k - Math.abs(a - b), 0) / k; 
 export const smax = (a, b, k) => -smin(-a, -b, k);   // smooth intersection
 export const sub = (a, b) => Math.max(a, -b);         // hard subtraction a minus b
 export const ssub = (a, b, k) => smax(a, -b, k);      // smooth subtraction (carves soft sockets)
-export const smoothstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+export {smoothstep};
 
 /* ---------- seeded noise ---------- */
 let SEED = 1337;

@@ -1,0 +1,402 @@
+// Creature models: one home for every animal and monster that more than one scene builds (rooms, the Mob Archive, game.js).
+// Each builder returns a THREE.Group with userData.pose(...) where it animates. Build exactly as the rooms do: scene.add(fooModel()).
+// Materials come from src/lib/materials.js or are per model; the stillwood animals merge rigid parts with batch().
+import * as THREE from 'three';
+import * as mats from '../lib/materials.js';
+
+// ---- private-ish helpers shared with src/stillwood-detail.js (its scenery builds from the same kit) ----
+export const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});
+export const group=(parent,x=0,y=0,z=0)=>{
+  const g=new THREE.Group();
+  g.position.set(x,y,z);
+  parent.add(g);
+  return g;
+};
+export function mesh(parent,geometry,mat,x,y,z,sx=1,sy=1,sz=1){
+  const m=new THREE.Mesh(geometry,mat);
+  m.position.set(x,y,z);
+  m.scale.set(sx,sy,sz);
+  parent.add(m);
+  return m;
+}
+
+// Merge rigid parts by material while leaving wings, limbs and tails free to move.
+export function batch(root){
+  root.updateMatrixWorld(true);
+  const bins=new Map(),originals=new Set(),result=new THREE.Group();
+  root.traverse(m=>{
+    if(!m.isMesh)return;
+    if(!bins.has(m.material))bins.set(m.material,[]);
+    bins.get(m.material).push(m);
+    originals.add(m.geometry);
+  });
+  const v=new THREE.Vector3(),normalMatrix=new THREE.Matrix3();
+  for(const [mat,parts] of bins){
+    const length=parts.reduce((n,m)=>n+(m.geometry.index?.count??m.geometry.attributes.position.count),0)*3;
+    const positions=new Float32Array(length),normals=new Float32Array(length);
+    const colors=mat.vertexColors?new Float32Array(length):null;
+    let offset=0;
+    for(const {geometry,matrixWorld} of parts){
+      const {position,normal,color}=geometry.attributes,index=geometry.index;
+      normalMatrix.getNormalMatrix(matrixWorld);
+      for(let i=0,count=index?.count??position.count;i<count;i++,offset+=3){
+        const k=index?index.array[i]:i;
+        v.fromBufferAttribute(position,k).applyMatrix4(matrixWorld).toArray(positions,offset);
+        v.fromBufferAttribute(normal,k).applyNormalMatrix(normalMatrix).toArray(normals,offset);
+        if(colors)v.fromBufferAttribute(color,k).toArray(colors,offset);
+      }
+    }
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.BufferAttribute(positions,3));
+    g.setAttribute('normal',new THREE.BufferAttribute(normals,3));
+    if(colors)g.setAttribute('color',new THREE.BufferAttribute(colors,3));
+    result.add(new THREE.Mesh(g,mat));
+  }
+  for(const geo of originals)geo.dispose();
+  return result;
+}
+
+export function disposeModel(root){
+  const geometries=new Set(),materials=new Set();
+  root.traverse(m=>{if(m.isMesh){geometries.add(m.geometry);materials.add(m.material)}});
+  for(const g of geometries)g.dispose();
+  for(const m of materials)m.dispose();
+  root.removeFromParent();
+}
+
+// ---- Still Wood animals ----
+export function frogModel(){
+  const root=new THREE.Group(),body=new THREE.Group(),throat=new THREE.Group();
+  const olive=material(0x70894a),lime=material(0xa8aa5d),back=material(0x435a33),cream=material(0xc8c187),gold=material(0xc6a64b),black=material(0x26231c);
+  const orb=new THREE.SphereGeometry(1,12,8);
+  const shape=(p,m,x,y,z,a,b,c)=>mesh(p,orb,m,x,y,z,a,b,c);
+  shape(body,olive,0,0.09,-0.03,0.112,0.079,0.142);
+  shape(body,lime,0,0.106,0.075,0.103,0.071,0.096);
+  shape(body,back,0,0.092,0.149,0.083,0.014,0.012);
+  shape(throat,cream,0,0.061,0.119,0.081,0.036,0.049);
+  for(const s of [-1,1]){
+    shape(body,back,s*0.079,0.146,0.106,0.039,0.041,0.043);
+    shape(body,gold,s*0.086,0.16,0.135,0.028,0.028,0.017);
+    shape(body,black,s*0.087,0.164,0.15,0.02,0.009,0.008);
+    shape(body,olive,s*0.116,0.065,-0.036,0.046,0.059,0.094).rotation.y=s*0.29;
+    shape(body,lime,s*0.085,0.038,-0.084,0.072,0.024,0.038);
+    shape(body,back,s*0.084,0.041,0.085,0.027,0.069,0.027).rotation.x=-0.45;
+    for(let i=0;i<3;i++)shape(body,lime,s*(0.069+i*0.017),0.019,0.118+i*0.013,0.008,0.009,0.032);
+    for(let i=0;i<3;i++)shape(body,back,s*(0.037+i*0.021),0.157-i*0.014,-0.062-i*0.019,0.019-i*0.002,0.01,0.015);
+  }
+  const vocal=batch(throat),torso=batch(body);
+  vocal.position.y=torso.position.y=0.024;
+  root.add(torso,vocal);
+  root.userData.pose=(t,hop=0)=>{
+    vocal.scale.y=1+Math.pow(0.5+0.5*Math.sin(t*3.2),4)*0.23;
+    root.rotation.x=hop*0.21;
+  };
+  return root;
+}
+
+export function fishModel(){
+  const root=new THREE.Group(),body=new THREE.Group(),tail=new THREE.Group();
+  const tan=material(0xc49c57,{roughness:0.62}),light=material(0xe2c692,{roughness:0.72}),brown=material(0x745d39),eye=material(0x272724);
+  const orb=new THREE.SphereGeometry(1,14,10);
+  mesh(body,orb,tan,0,0,0.015,0.065,0.094,0.24);
+  mesh(body,orb,brown,0,0.054,-0.026,0.057,0.046,0.172);
+  mesh(body,orb,light,0,-0.044,0.027,0.058,0.048,0.171);
+  mesh(body,orb,tan,0,0.009,0.163,0.059,0.064,0.091);
+  for(const s of [-1,1]){
+    mesh(body,orb,eye,s*0.051,0.03,0.197,0.014,0.017,0.017);
+    mesh(body,orb,brown,s*0.058,0.007,0.117,0.007,0.052,0.017).rotation.x=-0.25;
+    mesh(body,orb,light,s*0.07,-0.018,0.025,0.052,0.011,0.071).rotation.y=s*0.5;
+    for(let i=0;i<5;i++)mesh(body,orb,brown,s*(0.063-i*0.003),0.017+i*0.007,0.09-i*0.042,0.005,0.01,0.019);
+  }
+  const fin=(g,m,points)=>{
+    const geom=new THREE.BufferGeometry();
+    geom.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));
+    geom.computeVertexNormals();g.add(new THREE.Mesh(geom,m));
+  };
+  const finMat=material(0xaa8547,{side:THREE.DoubleSide});
+  fin(body,finMat,[[0,0.073,0.08],[0,0.14,-0.038],[0,0.064,-0.158]]);
+  fin(tail,finMat,[[0,0,0.021],[0,-0.104,-0.13],[0,-0.013,-0.091],[0,0,0.021],[0,0.013,-0.09],[0,0.101,-0.147],[0,0,0.021],[0,-0.014,-0.091],[0,0.014,-0.091]]);
+  const fluke=batch(tail);fluke.position.z=-0.211;
+  root.add(batch(body),fluke);
+  root.userData.pose=t=>{fluke.rotation.y=0.49*Math.sin(t*9);root.rotation.z=0.075*Math.sin(t*5)};
+  return root;
+}
+
+export function squirrelModel(){
+  const root=new THREE.Group(),body=new THREE.Group(),tail=new THREE.Group();
+  const russet=material(0x9b4c28),cream=material(0xe1bd87),dark=material(0x2b1c17),nut=material(0x6c4421);
+  const sphere=new THREE.SphereGeometry(1,12,8),tailGeo=sphere.clone();
+  const fur=(p,m,x,y,z,a,b,c)=>mesh(p,p===tail?tailGeo:sphere,m,x,y,z,a,b,c);
+  fur(body,russet,0,0.2,0,0.114,0.18,0.12).rotation.x=-0.22;
+  fur(body,cream,0,0.2,0.08,0.076,0.128,0.059);
+  fur(body,russet,0,0.35,0.079,0.096,0.09,0.095);
+  fur(body,cream,0,0.321,0.15,0.065,0.047,0.055);
+  fur(body,dark,0,0.337,0.195,0.025,0.017,0.017);
+  for(const side of [-1,1]){
+    fur(body,russet,side*0.063,0.416,0.058,0.031,0.066,0.024).rotation.z=-side*0.18;
+    fur(body,cream,side*0.063,0.424,0.074,0.015,0.043,0.009);
+    fur(body,dark,side*0.077,0.368,0.136,0.019,0.021,0.016);
+    fur(body,cream,side*0.084,0.376,0.146,0.006,0.006,0.005);
+    fur(body,russet,side*0.085,0.075,0.018,0.058,0.066,0.085);
+    fur(body,cream,side*0.085,0.027,0.08,0.039,0.027,0.063);
+    fur(body,russet,side*0.052,0.222,0.122,0.028,0.065,0.03).rotation.x=-0.67;
+  }
+  fur(body,nut,0,0.233,0.168,0.033,0.045,0.028);
+  const tailFur=material(0xa6572e),tailTip=material(0xc37742);
+  // A tapered, curled silhouette, with overlapping tufts along the curve.
+  for(const [y,z,w,h,d,tilt] of [[0.08,-0.16,0.062,0.082,0.14,0.54],[0.2,-0.27,0.091,0.16,0.099,0.44],[0.34,-0.31,0.113,0.172,0.108,0.02],[0.46,-0.26,0.1,0.12,0.1,-0.62],[0.51,-0.18,0.056,0.068,0.101,-0.78]]){
+    fur(tail,y>0.42?tailTip:tailFur,0,y,z,w,h,d).rotation.x=tilt;
+  }
+  const torso=batch(body),brush=batch(tail);
+  brush.position.y=0.028;
+  root.add(torso,brush);
+  root.userData.pose=t=>{
+    torso.rotation.x=0.028*Math.sin(t*4);
+    brush.rotation.z=0.2*Math.sin(t*2.7);
+    brush.rotation.x=0.11*Math.sin(t*3.4);
+  };
+  return root;
+}
+
+export function foxModel(){
+  const root=new THREE.Group(),body=new THREE.Group();
+  const red=material(0xb9582c),back=material(0x93401e),white=material(0xe9d9bc),dark=material(0x332823);
+  const orb=new THREE.SphereGeometry(1,12,8);
+  const shape=(p,m,x,y,z,a,b,c)=>mesh(p,orb,m,x,y,z,a,b,c);
+  shape(body,back,0,0.44,-0.07,0.185,0.18,0.385);
+  shape(body,red,0,0.48,0.07,0.185,0.175,0.34);
+  shape(body,white,0,0.395,0.17,0.15,0.13,0.26);
+  shape(body,red,0,0.53,0.32,0.155,0.198,0.161).rotation.x=0.34;
+  shape(body,white,0,0.525,0.412,0.137,0.094,0.152);
+  shape(body,red,0,0.605,0.409,0.138,0.119,0.149);
+  shape(body,red,0,0.566,0.534,0.079,0.058,0.111);
+  shape(body,dark,0,0.554,0.627,0.047,0.032,0.033);
+  const ears=new THREE.ConeGeometry(1,1,4);
+  for(const s of [-1,1]){
+    shape(body,dark,s*0.109,0.634,0.497,0.023,0.019,0.022);
+    shape(body,white,s*0.125,0.638,0.506,0.006,0.006,0.006);
+    mesh(body,ears,back,s*0.105,0.756,0.371,0.078,0.208,0.065).rotation.z=-s*0.14;
+    mesh(body,ears,white,s*0.106,0.762,0.402,0.046,0.13,0.029).rotation.z=-s*0.14;
+  }
+  const legs=[];
+  for(const s of [-1,1])for(const z of [0.245,-0.285]){
+    const leg=new THREE.Group();
+    shape(leg,red,0,-0.116,0,0.066,z<0?0.156:0.143,0.077);
+    shape(leg,dark,0,-0.269,0.015,0.043,0.119,0.043);
+    shape(leg,dark,0,-0.347,0.047,0.048,0.042,0.066);
+    const limb=batch(leg);
+    limb.position.set(s*0.116,0.39,z);
+    legs.push(limb);root.add(limb);
+  }
+  const tail=new THREE.Group();
+  shape(tail,back,0,-0.09,-0.24,0.122,0.106,0.28).rotation.x=-0.32;
+  shape(tail,red,0,-0.156,-0.39,0.116,0.106,0.22).rotation.x=-0.19;
+  shape(tail,white,0,-0.192,-0.552,0.072,0.074,0.14).rotation.x=-0.08;
+  const brush=batch(tail);
+  brush.position.set(0,0.47,-0.305);
+  root.add(batch(body),brush);
+  root.userData.pose=(t,run=0.5)=>{
+    for(let i=0;i<legs.length;i++)legs[i].rotation.x=Math.sin(t*(5+4*run)+(i===0||i===3?0:Math.PI))*(0.08+run*0.54);
+    brush.rotation.y=0.18*Math.sin(t*4.1);brush.rotation.x=0.095*Math.cos(t*5);
+  };
+  return root;
+}
+
+export function bunnyModel(){
+  const root=new THREE.Group(),body=new THREE.Group(),head=new THREE.Group();
+  const fur=material(0x987b63),cream=material(0xe0c7a7),pink=material(0xb77e74),dark=material(0x302726);
+  const orb=new THREE.SphereGeometry(1,12,8);
+  const shape=(p,m,x,y,z,a,b,c)=>mesh(p,orb,m,x,y,z,a,b,c);
+  shape(body,fur,0,0.203,-0.071,0.149,0.163,0.206);
+  shape(body,fur,0,0.205,0.067,0.111,0.128,0.13);
+  shape(body,cream,0,0.221,-0.267,0.07,0.067,0.074);
+  shape(head,fur,0,0.03,0.012,0.106,0.102,0.114);
+  shape(head,cream,0,0.001,0.086,0.082,0.053,0.053);
+  shape(head,pink,0,0.018,0.134,0.02,0.013,0.011);
+  for(const s of [-1,1]){
+    shape(body,fur,s*0.106,0.117,-0.083,0.069,0.1,0.133);
+    shape(body,cream,s*0.097,0.032,-0.029,0.042,0.035,0.093);
+    shape(body,fur,s*0.06,0.049,0.135,0.038,0.044,0.057);
+    shape(head,dark,s*0.083,0.051,0.082,0.023,0.027,0.016);
+    shape(head,cream,s*0.091,0.06,0.092,0.006,0.006,0.004);
+    shape(head,fur,s*0.057,0.208,-0.015,0.039,0.137,0.029).rotation.z=-s*0.19;
+    shape(head,pink,s*0.061,0.212,0.005,0.025,0.098,0.013).rotation.z=-s*0.19;
+  }
+  const ears=batch(head);
+  ears.position.set(0,0.291,0.137);
+  root.add(batch(body),ears);
+  root.userData.pose=(t,run=0)=>{
+    ears.rotation.y=Math.sin(t*2.65)*0.21;
+    ears.rotation.x=0.085*Math.sin(t*4.3)+run*0.16;
+  };
+  return root;
+}
+
+export function beeModel(){
+  const root=new THREE.Group(),body=new THREE.Group();
+  const gold=material(0xe6a637),black=material(0x392619),eye=material(0x181619);
+  const wingMat=material(0xe5f3ec,{roughness:0.34,transparent:true,opacity:0.8,depthWrite:false});
+  const sphere=new THREE.SphereGeometry(1,10,8);
+  const abdomen=new THREE.SphereGeometry(1,16,12);
+  // Paint the stripes on the abdomen itself so its silhouette stays smooth.
+  const striped=abdomen.toNonIndexed(),colors=[];
+  abdomen.dispose();
+  const pos=striped.attributes.position;
+  for(let i=0;i<pos.count;i+=3){
+    const y=(pos.getY(i)+pos.getY(i+1)+pos.getY(i+2))/3;
+    const color=(y>-0.78&&y<-0.44||y>-0.21&&y<0.21||y>0.45&&y<0.73?black:gold).color;
+    for(let j=0;j<3;j++)colors.push(color.r,color.g,color.b);
+  }
+  striped.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  const stripes=new THREE.Mesh(striped,material(0xffffff,{vertexColors:true}));
+  stripes.scale.set(0.053,0.084,0.055);
+  stripes.rotation.x=Math.PI/2;
+  stripes.position.z=-0.052;
+  root.add(stripes);
+  mesh(body,sphere,black,0,0,0.009,0.047,0.047,0.045);
+  mesh(body,sphere,gold,0,0.024,0.012,0.04,0.023,0.042);
+  mesh(body,sphere,black,0,0,0.053,0.034,0.035,0.032);
+  const wings=[];
+  for(const s of [-1,1]){
+    mesh(body,sphere,eye,s*0.025,0.007,0.069,0.014,0.019,0.013);
+    mesh(body,sphere,black,s*0.018,0.037,0.068,0.004,0.028,0.005).rotation.z=-s*0.37;
+    mesh(body,sphere,black,s*0.026,0.059,0.068,0.007,0.007,0.007);
+    for(let k=0;k<3;k++)mesh(body,sphere,black,s*0.041,-0.034,0.031-k*0.031,0.025,0.005,0.006).rotation.z=-s*0.55;
+    const wing=group(root,s*0.027,0.031,0.004);
+    mesh(wing,sphere.clone(),wingMat,s*0.061,0,-0.019,0.077,0.004,0.026).rotation.y=s*0.28;
+    mesh(wing,sphere.clone(),wingMat,s*0.037,0,-0.044,0.05,0.003,0.018).rotation.y=s*0.5;
+    wings.push(wing);
+  }
+  root.add(batch(body));
+  root.userData.pose=t=>{
+    const flap=0.28+0.7*Math.sin(t*47);
+    wings[0].rotation.z=-flap;
+    wings[1].rotation.z=flap;
+  };
+  return root;
+}
+
+// ---- goose, drone goose, moose (Moose Defense and the Mob Archive) ----
+function meshAt(group,geometry,material,x,y,z) {
+  const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);group.add(m);return m;
+}
+
+export function gooseModel(){
+  const root=new THREE.Group(),ball=new THREE.IcosahedronGeometry(1,1);
+  const neck=new THREE.Group();neck.position.set(0,.36,.13);root.add(neck);
+  const mat=color=>mats.cloth({color,roughness:.9,flatShading:true});
+  const gray=mat(0x81745d),wing=mat(0x5e5346),black=mat(0x262629),white=mat(0xf0e7d4);
+  const part=(m,x,y,z,sx,sy,sz,parent=root)=>{
+    const p=meshAt(parent,ball,m,x,y,z);p.scale.set(sx,sy,sz);return p;
+  };
+  part(gray,0,.32,-.09,.24,.23,.38);
+  part(black,0,.31,-.43,.12,.10,.19);
+  part(black,0,.22,.05,.095,.31,.11,neck).rotation.x=.28;
+  part(black,0,.48,.15,.12,.14,.15,neck);
+  part(black,0,.47,.305,.066,.045,.09,neck);
+  const wings=[];
+  for(const side of [-1,1]){
+    part(white,side*.094,.43,.146,.035,.060,.082,neck);
+    const joint=new THREE.Group();joint.position.set(side*.165,.36,-.17);root.add(joint);
+    part(wing,0,0,0,.10,.16,.29,joint).rotation.x=-.18;
+    wings.push({joint,side});
+  }
+  const feet=[-.10,.10].map(x=>part(black,x,.09,.015,.057,.065,.126));
+  root.userData.pose=(time,slow,flying=false)=>{
+    wings.forEach(({joint,side})=>{
+      joint.children[0].scale.x=flying?.36:.10;
+      joint.children[0].position.x=flying?side*.24:0;
+      joint.rotation.z=flying?side*Math.sin(time*19)*.74:0;
+    });
+    feet.forEach((foot,i)=>{
+      const step=Math.sin(time*(slow?11:20)+i*Math.PI);
+      foot.position.z=flying?-.13:.015+step*.105;
+      foot.position.y=flying?.16:.07+Math.max(0,step)*.06;
+    });
+  };
+  root.userData.neck=neck;
+  return root;
+}
+
+export function scoutGooseModel(){
+  const root=gooseModel(),blade=new THREE.BoxGeometry(1,1,1);
+  const metal=mats.metal({color:0x414b58,metalness:.55,roughness:.43});
+  const paint=mats.metal({color:0xe4b04d,metalness:.32,roughness:.4});
+  const light=mats.glow({color:0x51eaff});
+  const block=(parent,mat,x,y,z,sx,sy,sz)=>{
+    const o=meshAt(parent,blade,mat,x,y,z);o.scale.set(sx,sy,sz);return o;
+  };
+  block(root,paint,0,.65,-.1,.36,.23,.34);
+  block(root,light,0,.67,.08,.20,.07,.04);
+  const rotors=[];
+  for(const x of [-.44,.44])for(const z of [-.48,.23]){
+    const arm=block(root,metal,x*.5,.67,(z-.10)*.5,.65,.065,.065);
+    arm.rotation.y=-Math.atan2(z+.10,x);
+    block(root,paint,x,.69,z,.14,.12,.14);
+    const hub=new THREE.Group();root.add(hub);hub.position.set(x,.79,z);
+    block(hub,metal,0,0,0,.45,.025,.060);rotors.push(hub);
+  }
+  root.userData.pose=time=>{
+    rotors.forEach((hub,i)=>hub.rotation.y=time*(i%2===0?33:-33)+i);
+    root.userData.neck.rotation.x=1.85+Math.sin(time*5)*.13;
+    root.userData.neck.rotation.z=Math.sin(time*4)*.12;
+  };
+  return root;
+}
+
+export function mooseModel(zombie=false) {
+  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+  const mat=(c)=>mats.cloth({color:c,roughness:.86,flatShading:true});
+  const coat=mat(zombie?0x51664e:0x634538),dark=mat(zombie?0x263c32:0x352620),tan=mat(zombie?0x98a694:0xb38c69);
+  const eye=new THREE.MeshStandardMaterial({color:zombie?0x9cf87f:0x24201d,emissive:zombie?0x426829:0x000000,roughness:.5});
+  const ball=new THREE.IcosahedronGeometry(1,1),cube=new THREE.BoxGeometry(1,1,1);
+  const part=(parent,g,m,x,y,z,sx,sy,sz)=>{
+    const o=meshAt(parent,g,m,x,y,z);o.scale.set(sx,sy,sz);return o;
+  };
+  part(body,ball,coat,0,.97,-.10,.40,.43,.79);
+  part(body,ball,dark,0,1.13,.39,.35,.40,.42);
+  part(body,ball,coat,0,1.43,.56,.28,.49,.25).rotation.x=.53;
+  part(body,ball,dark,0,1.55,.83,.26,.30,.32);
+  part(body,ball,coat,0,1.43,1.06,.24,.23,.37);
+  part(body,ball,dark,0,1.45,1.32,.22,.17,.13);
+  part(body,ball,dark,0,1.03,-.79,.16,.13,.22);
+  const legs=[];
+  for(const side of [-1,1]){
+    part(body,ball,coat,side*.28,1.75,.72,.16,.09,.15).rotation.z=side*.5;
+    part(body,ball,eye,side*.236,1.62,.99,.042,.045,.042);
+    const rack=new THREE.Group();rack.position.set(side*.20,1.76,.69);
+    rack.rotation.z=-side*.27;body.add(rack);
+    part(rack,cube,tan,side*.20,.16,0,.46,.065,.08).rotation.z=side*.56;
+    part(rack,ball,tan,side*.50,.32,-.03,.30,.22,.075).rotation.z=side*.45;
+    for(let i=0;i<4;i++){
+      const tine=part(rack,new THREE.ConeGeometry(.070,.28+i*.025,5),tan,side*(.31+i*.156),.47+i*.046,-.035,1,1,1);
+      tine.rotation.z=-side*(.14+i*.16);
+    }
+    for(const z of [-.58,.45]){
+      const hip=new THREE.Group();hip.position.set(side*.25,.81,z);root.add(hip);
+      part(hip,cube,coat,0,-.22,0,.15,.49,.17);
+      part(hip,cube,dark,0,-.64,0,.10,.38,.105);
+      part(hip,cube,dark,0,-.787,.03,.16,.105,.19);
+      legs.push({hip,phase:(side===1)===(z>0)?0:Math.PI});
+    }
+  }
+  if(zombie){
+    part(body,cube,dark,0,1.28,-.21,.57,.1,.56);
+    for(const side of [-1,1])part(body,cube,tan,side*.30,1.1,-.25,.07,.32,.19);
+  }
+  const tints=[[coat,0x634538,0x51664e],[dark,0x352620,0x263c32],[tan,0xb38c69,0x98a694],[eye,0x24201d,0x9cf87f]]
+    .map(([m,from,to])=>[m,new THREE.Color(from),new THREE.Color(to)]);
+  const glow=new THREE.Color(0x74c344);
+  root.userData.tint=factor=>{
+    for(const [m,a,b] of tints)m.color.lerpColors(a,b,factor);
+    eye.emissive.copy(glow).multiplyScalar(THREE.MathUtils.smoothstep(factor,.48,1)*.68);
+  };
+  root.userData.pose=(t,gait,fallen=0)=>{
+    const stride=t*10;
+    body.position.y=Math.abs(Math.sin(stride))*.055*gait;
+    for(const {hip,phase} of legs)hip.rotation.x=Math.sin(stride+phase)*.43*gait;
+    root.rotation.z=-1.16*fallen;
+    root.position.y=.25*fallen;
+  };
+  return root;
+}

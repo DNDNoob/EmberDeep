@@ -2,7 +2,7 @@
 // Each dance is a pose for any moment of it: where the hands are, how the body turns, leans, bounces and bends its knees, and how far
 // each leg steps. buildPlayer in game.js draws a Delver in that pose, so everyone in the game sees the same dance.
 // Positions are in the player model's own units (x forward, y up, z to the right; the shoulders sit at y 0.225, z +-0.1).
-const TAU = Math.PI * 2;
+import {TAU} from './lib/math.js';
 const sq = x => (Math.sin(x) >= 0 ? 1 : -1);
 export const BPM = 120;
 export const EMOTES = [

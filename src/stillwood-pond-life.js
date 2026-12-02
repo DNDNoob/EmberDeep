@@ -1,4 +1,4 @@
-import {fishModel,frogModel} from './stillwood-detail.js';
+import {fishModel,frogModel} from './assets/creatures.js';
 import {spotted} from './room-mobs.js';
 
 export function createPondLife(group,low){

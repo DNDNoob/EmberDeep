@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,scaleFor,crouchOffset} from './movement.js';
 import {getProp,natureMaterial} from './nature.js';
+import {PROPS,bakeFam,bakeSpec,stillwoodPlaceholder} from './assets/props.js';
 import {createStillwoodBirds} from './stillwood-birds.js';
 import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDetailClearance} from './stillwood-detail.js';
 import {createPondLife} from './stillwood-pond-life.js';
@@ -12,10 +13,11 @@ import {spotted} from './room-mobs.js';
 import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
 
 import {heightGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
+import {clamp,lerp} from './lib/math.js';
+import {HASH21,VNOISE2} from './lib/glsl.js';
 export {heightGrid,domeGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
 
 const EYE=1.6;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 
 export const STILL={
   behind:4.2, doorHalf:0.52, doorH:2.2, pondR:5.5, pondEvery:304.8, pondMax:3,
@@ -213,25 +215,6 @@ function hash2(x,z,seed){
   h=Math.imul(h^(h>>>13),1274126177);
   return ((h^(h>>>16))>>>0)/4294967296;
 }
-function mergeParts(parts){
-  let n=0;
-  for(const [g] of parts)n+=g.attributes.position.count;
-  const pos=new Float32Array(n*3),col=new Float32Array(n*3);
-  let o=0;
-  for(const [g,r,gc,b] of parts){
-    const p=g.attributes.position;
-    for(let i=0;i<p.count;i++){
-      pos[(o+i)*3]=p.getX(i);pos[(o+i)*3+1]=p.getY(i);pos[(o+i)*3+2]=p.getZ(i);
-      col[(o+i)*3]=r;col[(o+i)*3+1]=gc;col[(o+i)*3+2]=b;
-    }
-    o+=p.count;g.dispose();
-  }
-  const out=new THREE.BufferGeometry();
-  out.setAttribute('position',new THREE.BufferAttribute(pos,3));
-  out.setAttribute('color',new THREE.BufferAttribute(col,3));
-  out.computeVertexNormals();
-  return out;
-}
 // ---- hills: a smooth seeded height field, flattened round the spawn and into a basin under every pond (same maths runs in the ground shader) ----
 export const HILL={amp1:4.6,len1:64,amp2:1.3,len2:30,flat0:5,flat1:14,pondFlat0:1.5,pondFlat1:9,dish:0.35,rag:1.6};
 const sstep01=t=>{t=t<0?0:t>1?1:t;return t*t*(3-2*t)};
@@ -256,7 +239,6 @@ export function terrainH(x,z,seed,ponds=[]){
 }
 
 // ---- terrain and placement helpers (pure, seeded: every player gets the same wood) ----
-const lerp=(a,b,t)=>a+(b-a)*t;
 const sstep=t=>t*t*(3-2*t);
 // 0..1 value noise on a 14 m lattice; high values are sunny clearings (the ground shader reads the same field)
 export function clearField(x,z,seed){
@@ -271,39 +253,10 @@ export function segDist(px,pz,ax,az,bx,bz){
 // extra independent random numbers for a cell
 const hr=(x,z,seed,k)=>hash2(Math.round(x*4)+k*7919,Math.round(z*4)-k*104729,seed+k*15485863);
 
-// ---- props: which baked kinds and how many seed variants, and how many instances each can hold ----
-// cap = [near, far]; far = farthest distance (m) an instance is drawn; near = distance (m) inside which the near LOD is used
-const PROPS=[
-  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{needleSprays:true,palette:{leaf:'#426a49',leaf2:'#83a466',leafD:'#294535'}}},
-  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{leafClusters:true,palette:{stem:'#574738',leaf:'#4e7741',leaf2:'#95b965',leafD:'#2a4a2e'}}},
-  {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
-  {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
-  {kind:'grass',n:3,cap:[110,200],far:24,near:9,opts:{palette:{base:'#3a5c2c',leaf:'#74a03c',tip:'#c6d062'}}},
-  {kind:'tulip',n:1,cap:[110,60],far:24,near:10},
-  {kind:'daisy',n:1,cap:[110,60],far:24,near:10},
-  {kind:'reed',bake:'grass',n:2,cap:[40,40],far:44,near:14,opts:{tall:true}},
-  {kind:'slab',n:2,cap:[24,12],far:36,near:18,opts:{size:0.9}},
-  {kind:'boulder',n:1,cap:[40,60],far:44,near:15},
-  {kind:'bigrock',bake:'boulder',n:2,cap:[14,30],far:66,near:22,opts:{size:4.5,budget:{near:5000,far:900}}},
-  {kind:'bigmoss',bake:'mossrock',n:1,cap:[10,20],far:66,near:22,opts:{size:4.5,budget:{near:5000,far:900},palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
-  {kind:'snag',n:1,cap:[40,80],far:60,near:14},
-];
 const REFL_SKIP=new Set(['grass','tulip','daisy','slab','reed']);
 const ROCKY=new Set(['bigrock','bigmoss','boulder','mossrock']);
 const HOLD_MAX=4;   // a first visit (nothing baked or cached yet) opens on stand-ins after this, rather than a long black wait
 const BAKE_ORDER=['fir0','shrub0','mossrock0','oak0','grass0','tulip0','daisy0','reed0','slab0','bigrock0','boulder0','fir1','grass1','oak1','shrub1','bigmoss0','snag0','fir2','mossrock1','reed1','bigrock1','grass2','slab1'];
-// which prop each BAKE_ORDER id is for a room seed: the room and stillwoodWarm both read this, so their getProp keys always match
-const bakeFam=seed=>(seed%3)*10;
-function bakeSpec(seed){
-  const fam=bakeFam(seed),spec={};
-  for(const p of PROPS)for(let i=0;i<p.n;i++)spec[p.kind+i]={bake:p.bake||p.kind,pseed:fam+i+1,opts:Object.assign({sliceMs:5},p.opts)};
-  return spec;
-}
-// The maze shares these exact bakes with the room, including their palette and cache keys.
-export function stillwoodProp(id,seed=0){
-  const {bake,pseed,opts}=bakeSpec(seed)[id];
-  return getProp(bake,pseed,opts);
-}
 // Bake a room's whole prop set ahead of time, one prop at a time in idle slices. Props depend only on seed%3, so it is shared per family and safe to call again.
 const WARM=new Map();
 export function stillwoodWarm(seed){
@@ -320,30 +273,6 @@ export function stillwoodWarm(seed){
   WARM.set(fam,w);return w.promise;
 }
 export const stillwoodWarmState=seed=>WARM.get(bakeFam(seed))||null;
-// until a prop's bake lands (or is read from the cache) its slot shows one of these cheap stand-ins
-export function stillwoodPlaceholder(kind){
-  const T=THREE,m=(g,x,y,z,c,sx=1,sy=1,sz=1)=>{g.scale(sx,sy,sz);g.translate(x,y,z);return [g,...c]};
-  const parts={
-    fir:[m(new T.CylinderGeometry(0.1,0.2,1.2,5),0,0.6,0,[0.05,0.03,0.015]),m(new T.ConeGeometry(1.5,3.2,7),0,2.4,0,[0.012,0.05,0.025]),m(new T.ConeGeometry(0.9,2.4,7),0,4.2,0,[0.016,0.07,0.03])],
-    oak:[m(new T.CylinderGeometry(0.2,0.34,3,6),0,1.5,0,[0.06,0.04,0.02]),m(new T.IcosahedronGeometry(2,0),0,4.4,0,[0.03,0.09,0.03],1.2,0.9,1.2)],
-    snag:[m(new T.CylinderGeometry(0.1,0.35,4.6,5),0,2.3,0,[0.1,0.085,0.07])],
-    shrub:[m(new T.IcosahedronGeometry(0.5,0),0,0.28,0,[0.03,0.09,0.03],1,0.6,1)],
-    tulip:[m(new T.ConeGeometry(0.22,0.5,5),0,0.25,0,[0.2,0.06,0.05])],
-    daisy:[m(new T.ConeGeometry(0.22,0.45,5),0,0.22,0,[0.25,0.24,0.16])],
-    mossrock:[m(new T.DodecahedronGeometry(0.5,0),0,0.2,0,[0.07,0.1,0.06],1.2,0.7,1)],
-    bigrock:[m(new T.DodecahedronGeometry(1.8,0),0,1.1,0,[0.1,0.1,0.09],1.1,0.7,1)],
-    bigmoss:[m(new T.DodecahedronGeometry(1.8,0),0,1.0,0,[0.07,0.1,0.06],1.2,0.65,1)],
-    boulder:[m(new T.DodecahedronGeometry(0.4,0),0,0.14,0,[0.1,0.1,0.09],1.2,0.6,1)],
-    grass:[m(new T.ConeGeometry(0.14,0.32,5),0,0.16,0,[0.05,0.12,0.03])],
-    reed:[m(new T.ConeGeometry(0.12,1.2,5),0,0.6,0,[0.06,0.12,0.04])],
-    slab:[m(new T.CylinderGeometry(0.45,0.5,0.4,6),0,0.2,0,[0.12,0.12,0.1])],
-  }[kind];
-  const g=mergeParts(parts);
-  const n=g.attributes.position.count;
-  g.setAttribute('aSw',new THREE.BufferAttribute(new Float32Array(n),1));
-  g.setAttribute('aLf',new THREE.BufferAttribute(new Float32Array(n),1));
-  return g;
-}
 // a trunk radius read from the baked mesh: the lower vertices just above the roots
 function trunkRadius(g){
   const p=g.attributes.position.array,d=[];
@@ -391,8 +320,8 @@ function groundMaterial(Q,seed,U3){
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvW=(modelMatrix*vec4(position,1.0)).xz;transformed.y+=terrH(vW);vH=transformed.y;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec2 vW;varying float vH;uniform vec4 uPondsT[3];uniform int uSeedP;uniform int uSeed;uniform int uSeedC;uniform int uSeedD;uniform vec3 uPonds[3];uniform vec4 uSegs[3];
-float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+${HASH21}
+${VNOISE2}
 float hs(ivec2 c){uint h=(uint(c.x)*374761393u)^(uint(c.y)*668265263u)^uint(uSeed);h=(h^(h>>13))*1274126177u;return float(h^(h>>16))/4294967296.0;}
 float hsB(ivec2 c,int sd){uint h=(uint(c.x)*374761393u)^(uint(c.y)*668265263u)^uint(sd);h=(h^(h>>13))*1274126177u;return float(h^(h>>16))/4294967296.0;}
 float vnB(vec2 q,int sd){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=ivec2(i);return mix(mix(hsB(c,sd),hsB(c+ivec2(1,0),sd),f.x),mix(hsB(c+ivec2(0,1),sd),hsB(c+ivec2(1,1),sd),f.x),f.y);}
@@ -406,24 +335,24 @@ float clearF(vec2 p){vec2 q=p/14.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=
   float cl=smoothstep(${CLEAR_AT-0.1}+.2*bd,${CLEAR_AT+0.06}+.2*bd,clearF(vW));cl=max(cl*(1.-.7*bd),bm);
   vec3 c=mix(vec3(.075,.150,.055),vec3(.170,.255,.075),cl);
   c=mix(c,vec3(.255,.305,.085),bm*.55);c=mix(c,vec3(.050,.085,.036),bd*.7);
-  float mo=vn(vW*.21+3.);c=mix(c,vec3(.035,.095,.045),smoothstep(.5,.78,mo)*.65*(1.-cl));
-  float lt=smoothstep(.56,.78,vn(vW*.46+9.));lt=max(lt,bd*smoothstep(.3,.65,vn(vW*.55+4.)));c=mix(c,vec3(.12,.10,.045),lt*(.4+.35*bd)*(1.-cl));
-  float ds=smoothstep(.6,.85,vn(vW*.9+21.));c=mix(c,vec3(.10,.085,.05),ds*.35);
-  float gr=.78+.4*vn(vW*3.7)*vn(vW*13.+5.)+.18*(vn(vW*1.3)-.5);c*=gr;
+  float mo=vnoise2(vW*.21+3.);c=mix(c,vec3(.035,.095,.045),smoothstep(.5,.78,mo)*.65*(1.-cl));
+  float lt=smoothstep(.56,.78,vnoise2(vW*.46+9.));lt=max(lt,bd*smoothstep(.3,.65,vnoise2(vW*.55+4.)));c=mix(c,vec3(.12,.10,.045),lt*(.4+.35*bd)*(1.-cl));
+  float ds=smoothstep(.6,.85,vnoise2(vW*.9+21.));c=mix(c,vec3(.10,.085,.05),ds*.35);
+  float gr=.78+.4*vnoise2(vW*3.7)*vnoise2(vW*13.+5.)+.18*(vnoise2(vW*1.3)-.5);c*=gr;
   float hA=1e9,dn=1e9,dp=1e9;
   for(int i=0;i<3;i++){
     vec4 q=uPondsT[i];if(length(vW-q.xy)<q.z+9.){hA=min(hA,vH-(q.w-.04));dn=min(dn,length(vW-q.xy)-q.z-${HILL.rag.toFixed(2)}*(vnB(vW/3.5,uSeedP)-.5));}
     vec4 sg=uSegs[i];vec2 ab=sg.zw-sg.xy;float t=clamp(dot(vW-sg.xy,ab)/max(dot(ab,ab),1e-3),0.,1.);
     dp=min(dp,length(vW-sg.xy-ab*t));
   }
-  dp+=(vn(vW*2.)-.5)*.5;
-  c=mix(c,vec3(.115,.085,.05)*(.8+.4*vn(vW*8.)),(1.-smoothstep(.3,.95,dp))*.55);
+  dp+=(vnoise2(vW*2.)-.5)*.5;
+  c=mix(c,vec3(.115,.085,.05)*(.8+.4*vnoise2(vW*8.)),(1.-smoothstep(.3,.95,dp))*.55);
   // the bank: height above the water decides it, so it follows the irregular shore. Dark mud at the waterline, a pale silt rim, mossy damp above.
-  float nb=vn(vW*2.2)-.5;
+  float nb=vnoise2(vW*2.2)-.5;
   c=mix(c,vec3(.03,.05,.03),(1.-smoothstep(.2,2.4,dn+nb*.8))*.4);
-  c=mix(c,vec3(.19,.16,.095)*(.85+.3*vn(vW*10.)),smoothstep(-.1,.15,dn+nb*.2)*(1.-smoothstep(.3,.75,dn+nb*.3))*.5);
+  c=mix(c,vec3(.19,.16,.095)*(.85+.3*vnoise2(vW*10.)),smoothstep(-.1,.15,dn+nb*.2)*(1.-smoothstep(.3,.75,dn+nb*.3))*.5);
   float wet=1.-smoothstep(.0,.6,dn+nb*.25);
-  c=mix(c,vec3(.045,.036,.024)*(.8+.5*vn(vW*9.)),wet*.85);
+  c=mix(c,vec3(.045,.036,.024)*(.8+.5*vnoise2(vW*9.)),wet*.85);
   diffuseColor.rgb=c;
 }`);
   };
@@ -554,9 +483,9 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   // through the shallows and fades to dark in the middle; the mirror image is the planar reflection, tinted and darkened.
   const waterFS=TERR_GLSL+`uniform sampler2D uRefl;uniform mat4 uTex;uniform float uReflOn;uniform float uTime;uniform vec2 uCenter;uniform float uR;uniform vec4 uRip[4];uniform vec3 uFog;uniform float uFogD;uniform float uQ;uniform float uShim;
     varying vec3 vW;
-    float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-    float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
-    float wave(vec2 p,float t){return vn(p*1.7+vec2(t*.06,t*.04))*.5+vn(p*4.3+vec2(-t*.09,t*.07))*.3+vn(p*11.+vec2(t*.17,-t*.13))*.2;}
+    ${HASH21}
+    ${VNOISE2}
+    float wave(vec2 p,float t){return vnoise2(p*1.7+vec2(t*.06,t*.04))*.5+vnoise2(p*4.3+vec2(-t*.09,t*.07))*.3+vnoise2(p*11.+vec2(t*.17,-t*.13))*.2;}
     void main(){
       vec2 p=vW.xz;
       float depth=vW.y-terrH(p);
@@ -577,9 +506,9 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       vec3 refl=uReflOn>.5?texture2D(uRefl,ruv).rgb*vec3(.8,.93,.86):mix(treeC,uFog,.6);
       // what lies under the surface: the bed (silt, stones) seen through the shallows, nothing but dark in the middle
       vec2 bp=p+N.xz*.18;
-      float st=smoothstep(.6,.7,vn(bp*6.5+3.)),sj=vn(bp*2.7+7.);
-      vec3 bedC=mix(vec3(.06,.05,.03),vec3(.12,.105,.065),sj);bedC=mix(bedC,vec3(.3,.29,.26)*(.7+.5*vn(bp*19.)),st*.75);
-      float lite=.55+.45*vn(bp*1.3+uTime*.03);
+      float st=smoothstep(.6,.7,vnoise2(bp*6.5+3.)),sj=vnoise2(bp*2.7+7.);
+      vec3 bedC=mix(vec3(.06,.05,.03),vec3(.12,.105,.065),sj);bedC=mix(bedC,vec3(.3,.29,.26)*(.7+.5*vnoise2(bp*19.)),st*.75);
+      float lite=.55+.45*vnoise2(bp*1.3+uTime*.03);
       if(uQ>.5){vec2 q2=p*1.3;float c1=sin(q2.x*6.+sin(q2.y*4.+uTime*.6)*1.5+uTime*.5)*sin(q2.y*5.-uTime*.4+sin(q2.x*3.)*2.);lite+=pow(clamp(c1*.5+.5,0.,1.),5.)*.5*(1.-smoothstep(.1,.9,depth));}
       vec3 tr=exp(-depth*vec3(2.3,1.05,1.5)*3.6);
       vec3 body=mix(vec3(.010,.036,.032),bedC*lite*vec3(.95,1.,.85),tr);
@@ -587,12 +516,12 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       vec3 col=mix(body,refl,F);
       // sun glints on the fine ripples
       vec3 L=normalize(vec3(40.,55.,18.));vec3 Rv=reflect(-V,N);float sd=max(dot(Rv,L),0.);
-      col+=vec3(1.,.96,.82)*(pow(sd,220.)*2.4+pow(sd,26.)*.12)*(.6+.4*vn(p*14.+uTime*.8));
+      col+=vec3(1.,.96,.82)*(pow(sd,220.)*2.4+pow(sd,26.)*.12)*(.6+.4*vnoise2(p*14.+uTime*.8));
       // a little scum and foam along the waterline
-      float band=smoothstep(.0,.02,depth)*(1.-smoothstep(.02,.06+.09*vn(p*4.2+1.),depth));
-      float flk=.5+.5*vn(p*17.+uTime*.05);
+      float band=smoothstep(.0,.02,depth)*(1.-smoothstep(.02,.06+.09*vnoise2(p*4.2+1.),depth));
+      float flk=.5+.5*vnoise2(p*17.+uTime*.05);
       col=mix(col,vec3(.62,.66,.46)*(.7+.3*flk),band*.55);
-      col=mix(col,vec3(.35,.4,.2),smoothstep(.55,.8,vn(p*2.6+9.))*(1.-smoothstep(.0,.35,depth))*.4);
+      col=mix(col,vec3(.35,.4,.2),smoothstep(.55,.8,vnoise2(p*2.6+9.))*(1.-smoothstep(.0,.35,depth))*.4);
       col+=vec3(.24,.3,.27)*rp*.45;
       col+=vec3(.35,.5,.38)*uShim*exp(-pow((length(p-uCenter)/uR-(1.-uShim)*1.15)*6.,2.))*.7+vec3(.1,.16,.12)*uShim*.35;
       float fogf=1.-exp(-uFogD*uFogD*dist*dist);col=mix(col,uFog,fogf);

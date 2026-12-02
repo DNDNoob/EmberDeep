@@ -4,6 +4,11 @@ import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
 import {GLITCH_ARCHIVE} from './src/glitch-catalog.js';
 // version hash of the kit sources: keys the baked-mesh cache (IndexedDB) so a changed kit or recipe never loads stale meshes
 const kitInputs=readdirSync('src').filter(f=>/^(npc_|sculpt).*\.js$/.test(f)||f==='nature.js'||f==='anthro.js'||f==='ansur2_stats.json').sort();
+// the shared helpers in src/lib feed the kit (rng, math), so a change there invalidates baked meshes too
+const libInputs=readdirSync('src/lib').filter(f=>f.endsWith('.js')).sort().map(f=>'lib/'+f);
+kitInputs.push(...libInputs);
+// stillwoodProp's bake recipes (kinds, seeds, palettes) live in src/assets/props.js, so a change there invalidates baked meshes too
+kitInputs.push('assets/props.js');
 let kh=2166136261;for(const f of kitInputs)for(const c of readFileSync('src/'+f,'utf8')){kh^=c.charCodeAt(0);kh=Math.imul(kh,16777619)}
 const KIT_HASH=(kh>>>0).toString(36);
 const dev=process.argv.includes('--dev');

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import {stillwoodProp,stillwoodPlaceholder} from './stillwood.js';
+import {stillwoodProp,stillwoodPlaceholder} from './assets/props.js';
 import {createOberaTowers} from './obera-towers.js';
+import {lcg} from './lib/rng.js';
 
 // A fixed seed gives every crew the same streets, façades, and gardens.
 export function createOberaCity(parent){
-  let seed=17289;
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  const random=lcg(17289);
   const between=(min,max)=>min+(max-min)*random();
   const basic=color=>new THREE.MeshBasicMaterial({color});
   const metal=(color,roughness=.65)=>new THREE.MeshStandardMaterial({color,roughness,metalness:.22});

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
+import {TAU} from './lib/math.js';
 
-const TAU=Math.PI*2;
 // Keep the original pose IDs readable by archived sightings.
 const MODES=['dormant','roam','notice','chase','circle','strike','retreat','tree','wake','settle'];
 export const ROOT_WAKE=4.2;

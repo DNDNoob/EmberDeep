@@ -1,11 +1,11 @@
 import * as THREE from 'three';
+import {lcg} from './lib/rng.js';
 import {sweptWood as sweep} from './obera-tree-art.js';
 import {caveStart,caveEnd,caveSection,tintCave,createOberaCaves} from './obera-caves.js';
 
 export function createOberaDesert(parent){
   const {lerp,smoothstep}=THREE.MathUtils;
-  let seed=39623;
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  const random=lcg(39623);
   const mesas=[
     [-172,109,78,82,112],[127,149,96,68,96],[-93,222,83,65,69],
     [87,262,114,66,92],[-221,-86,126,95,83],[179,-146,89,103,94]

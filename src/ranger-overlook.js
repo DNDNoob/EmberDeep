@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,crouchOffset,lookStep} from './movement.js';
 import {spotted} from './room-mobs.js';
-import {rangerModel} from './ranger-model.js';
+import {rangerModel} from './assets/characters.js';
 import {natureMaterial} from './nature.js';
-import {stillwoodPlaceholder,stillwoodProp} from './stillwood.js';
+import {stillwoodPlaceholder,stillwoodProp} from './assets/props.js';
 
 const OVERLOOK_PROPS={fir:'fir0',grass:'grass0',mossrock:'mossrock0'};
 export async function warmRangerOverlook(seed,receive){

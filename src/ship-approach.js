@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
 import {createDwarfPlanet,hangarTerrain,approachHeight,approachTerrain,createSurfacePlume} from './dwarf-terrain.js';
 import {createKeplerFlight} from './kepler-flight.js';
+import {lcg as rng} from './lib/rng.js';
 
-const rng=(seed)=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
 const basic=color=>new THREE.MeshBasicMaterial({color,toneMapped:false});
 export const approachTiming={hail:153,accepted:156,entry:164,land:176};
 export const approachLane={offset:2.8,gate:.9,pad:.32};

@@ -10,8 +10,9 @@
 //                      noise stretched along u, varying across v, anisotropic highlight along the flow, root/tip tinting.
 //   - rootT(x,y,z)     0 at the root .. 1 at the tip of the nearest lock (paint: roots darker, tips lighter/yellower)
 import {smin, smoothstep} from './sculpt.js';
+import {lcg} from './lib/rng.js';
 
-export const rng = seed => { let s = (seed | 0) >>> 0 || 1; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296; };
+export const rng = seed => lcg((seed | 0) >>> 0 || 1);
 const cl = (v, a, b) => Math.min(b, Math.max(a, v));
 
 // list: [{pts: [[x,y,z]...], rad: [r...] (same length), id?: 0..1}]

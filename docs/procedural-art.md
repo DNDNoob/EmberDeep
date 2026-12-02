@@ -2,6 +2,8 @@
 
 Every surface, creature and character in Door Simulator is made from math at load time or in a shader. No photos, no painted textures, no downloaded models. This guide is the house style for building new areas and characters that way. It borrows its toolbox from [Abyssal Garden](https://github.com/Noniv/abyssal-garden) (MIT), an underwater scene in which everything is generated: terrain, two million kelp leaves, corals, fish and a stone whale tail.
 
+Before writing a helper, shape or shader chunk, read "Reuse, don't copy" in `AGENTS.md`: import the shared version instead of pasting it.
+
 ## The core idea
 
 Describe a shape as a **signed distance field (SDF)**, a function that says how far a point is from the surface (negative inside). Shapes combine with simple math. Turn the field into triangles once, at load time. Add detail with **noise**, and finish it in the **shader** with lighting tricks. Seed everything, so one seed always gives the same world, which also keeps multiplayer in sync.
@@ -51,6 +53,10 @@ idea → SDF (primitives + smooth-min + noise) → mesh (surface nets, once) →
 - **Fake subsurface** for skin, leaves, wax and fungus: let a little light through when back-lit and warm up the shadow edge (wrap lighting).
 - **Triplanar** sampling of a baked noise texture at a few scales for large world surfaces, so there are no UV seams.
 - Keep the material-id system in `paintedMaterial` (one id per surface type) and add ids rather than one-off shaders.
+
+### Materials
+
+Plain three.js materials (props, rooms, lamps, glass) come from `src/lib/materials.js`: `stone`, `wood`, `metal`, `cloth`, `painted` (vertex colors), `lamp` (emissive, lit), `glow` (unlit MeshBasic) and `glass` (`glass({basic:true,...})` for the flat pane, otherwise the rim-and-streak glass). Call them with the same options you would give the three.js constructor; identical options share one instance. Pass `unique:true` for anything you change at runtime (color, opacity, emissive, map) or that its room disposes. Textured materials are never shared. Any `onBeforeCompile` material needs a `customProgramCacheKey`. Read the file header before adding a family.
 
 ## 6. Atmosphere
 

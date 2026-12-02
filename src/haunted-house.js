@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {painted,glow as glowMat,glass as glassMat} from './lib/materials.js';
 
 export const HAUNTED_DEPTH=17;
 // Research uses 11 for the Mimic and starts room sightings at 13.
@@ -187,10 +188,10 @@ export function stepGroundskeeper(s,dt,target){
 const stone=0x4b4142,brick=0x75504b,trim=0x4e3431,wood=0x36231f,gold=0xbb8f53;
 const brown=0x6c3e31,linen=0x9c8773,iron=0x303638,leaf=0x424b35;
 const red=0x692c36,green=0x435749,plaster=0x726665;
-const modelMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.89});
-const skyMaterial=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,toneMapped:false});
-const glassMaterial=new THREE.MeshBasicMaterial({color:0x9cc9d9,transparent:true,opacity:.11,depthWrite:false,side:THREE.DoubleSide});
-const lightMaterial=new THREE.MeshBasicMaterial({vertexColors:true});
+const modelMaterial=painted({roughness:.89});
+const skyMaterial=glowMat({vertexColors:true,fog:false,toneMapped:false});
+const paneMaterial=glassMat({basic:true,color:0x9cc9d9,opacity:.11,side:THREE.DoubleSide});
+const lightMaterial=glowMat({vertexColors:true});
 const unitBox=new THREE.BoxGeometry();
 const unitSphere=new THREE.IcosahedronGeometry(1,1);
 const unitPipe=new THREE.CylinderGeometry(1,1,1,8);
@@ -536,7 +537,7 @@ export function buildHaunted(f,random){
   const doorMeshes=h.doors.map(d=>doorModel(d));
   const boots=bootsModel();boots.position.set(x,.75,z);
   const guard=buildGroundskeeper();
-  root.add(forestBackdrop(random),glass.mesh(glassMaterial),glow.mesh(lightMaterial),...doorMeshes,boots,guard);
+  root.add(forestBackdrop(random),glass.mesh(paneMaterial),glow.mesh(lightMaterial),...doorMeshes,boots,guard);
   h.visuals={doorMeshes,boots,guard};
   poseHaunted(h,f.shades.find(s=>s.type===GROUNDSKEEPER),false,0);
   return root;

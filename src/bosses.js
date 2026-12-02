@@ -2,6 +2,7 @@
 // that they come round again, tougher each time (more health, a little quicker). Beating one breaks the seal on the way down, pays out
 // gems and rare ingredients, and puts its trophy in the lobby for good. The fights themselves live in game.js; this file holds what
 // they are, and the pure parts (which boss is where, how a cycle scales it, the dance charts) so they can be tested on their own.
+import {mulberry32} from './lib/rng.js';
 export const BOSSES = [
   {id: 'rat', hint: 'Set the cheese at a drain, then whack him while he eats', armor: 0.05, name: 'King Ratbag', title: 'Lord of the Sewers', arena: 'The Sewer Throne', bi: 6, hp: 280, rad: 0.55, gems: 25, col: '#9a8270',
     intro: 'Something enormous is gnawing on the dark.', taunt: 'SQUEEEEAK!'},
@@ -76,8 +77,7 @@ export const bossGems = (i, cyc) => Math.round(BOSSES[i].gems * (1 + 0.5 * cyc))
 // ---- the Boogie Man's dance charts: arrows in four lanes (0 left, 1 down, 2 up, 3 right), the same for everyone with the same seed.
 // Round 1 is a steady quarter-note walk; later rounds add eighth notes, jumps (two lanes at once) and a quicker tempo.
 export function danceChart(seed, round) {
-  let a = (seed >>> 0) || 1;
-  const rnd = () => {a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296};
+  const rnd = mulberry32((seed >>> 0) || 1);
   const bpm = Math.min(96 + 14 * (round - 1), 168), beat = 60 / bpm, bars = 6 + Math.min(round, 4);
   const notes = [];let last = -1;
   for (let b = 0; b < bars * 4; b++) {

@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createJungleWildlife} from './obera-wildlife.js';
-import {stillwoodProp} from './stillwood.js';
+import {stillwoodProp} from './assets/props.js';
+import {lcg} from './lib/rng.js';
 import {createJunglePlatforms} from './obera-platforms.js';
 import {createJungleWater,extendJungleHeight,nearJungleWater,riverCenter} from './obera-waters.js';
 import {createJungleTreeArt,sweptWood} from './obera-tree-art.js';
 
 export function createOberaJungle(parent){
-  let seed=60219;
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  let random=lcg(60219);
   const between=(a,b)=>a+(b-a)*random(),{lerp,smoothstep}=THREE.MathUtils;
   const route=z=>Math.sin((z-20)*.026)*6;
   const pond=(x,z)=>Math.hypot((x-27)/16,(z-61)/21);
@@ -184,7 +184,7 @@ export function createOberaJungle(parent){
   }
 
   // This seed preserves the established tree positions, including the trunks at the platform landings.
-  seed=1282612809;
+  random=lcg(1282612809);
   for(const [x,z,h,r] of [[-16,42,103,3.7],[19,48,125,4.5],[-22,74,143,4.7],[50,70,151,4.2],[-7,117,172,5.3],[26,103,157,4.9],[-38,19,98,3.3],[42,29,116,3.7]])tree(x,z,h,r,true);
   for(let i=0;i<177;i++){
     const x=between(-290,290),z=between(-180,340);

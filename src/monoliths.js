@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
+import {clampMM as clamp} from './lib/math.js';
+import {HASH31,VNOISE3} from './lib/glsl.js';
+import * as mats from './lib/materials.js';
 
 const EYE=1.6, PORTAL_Z=-18, TURN=4.1, SCREAM=4.65, VANISH=6.45;
-const clamp=THREE.MathUtils.clamp;
 const smooth=THREE.MathUtils.smoothstep;
 
 function makeSky(group,rand,low){
@@ -13,22 +15,18 @@ function makeSky(group,rand,low){
       void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`varying vec3 direction;
       uniform float seed;
-      float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-      float noise(vec3 p){
-        vec3 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
-        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
-                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
-      }
+      ${HASH31}
+      ${VNOISE3}
       void main(){
         vec3 d=normalize(direction), p=d*4.2+vec3(seed,0,0);
-        float n=.55*noise(p)+.27*noise(p*2.2)+.12*noise(p*5.1)+.06*noise(p*11.3);
+        float n=.55*vnoise3(p)+.27*vnoise3(p*2.2)+.12*vnoise3(p*5.1)+.06*vnoise3(p*11.3);
         float band=exp(-3.2*abs(d.y-.25*d.x+.15));
-        vec3 col=vec3(.008,.008,.028)+mix(vec3(.48,.055,.38),vec3(.06,.32,.64),noise(p*.94))*
+        vec3 col=vec3(.008,.008,.028)+mix(vec3(.48,.055,.38),vec3(.06,.32,.64),vnoise3(p*.94))*
           smoothstep(.30,.80,n)*band;
         vec2 q=mat2(.90,-.44,.44,.90)*(d.xy-vec2(-.29,.24));
         q.y*=2.5;
         float r=length(q), a=atan(q.y,q.x);
-        float arm=.5+.5*cos(2.0*a-18.0*r+2.0*noise(p*5.0));
+        float arm=.5+.5*cos(2.0*a-18.0*r+2.0*vnoise3(p*5.0));
         float galaxy=exp(-7.4*r)*(0.27+0.73*pow(arm,4.0));
         col+=step(.0,-d.z)*(vec3(.45,.37,.77)*galaxy+vec3(1,.63,.37)*exp(-31.0*r));
         gl_FragColor=vec4(col,1.0);
@@ -55,9 +53,9 @@ function makeSky(group,rand,low){
 function makeHead(parent,variant){
   const root=new THREE.Group();
   parent.add(root);
-  const stone=new THREE.MeshStandardMaterial({color:variant,roughness:1,flatShading:true});
-  const shadow=new THREE.MeshStandardMaterial({color:0x29232d,roughness:1,flatShading:true});
-  const eye=new THREE.MeshBasicMaterial({color:0x42151d});
+  const stone=mats.stone({color:variant,roughness:1,flatShading:true});
+  const shadow=mats.stone({color:0x29232d,roughness:1,flatShading:true});
+  const eye=mats.glow({color:0x42151d,unique:true});   // its color is animated
   const box=(w,h,d,x,y,z,mat=stone,angle=0)=>{
     const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
     mesh.position.set(x,y,z);mesh.rotation.z=angle;root.add(mesh);
@@ -127,7 +125,7 @@ export function monolithRoom({group,cam,o,A,finish,rand,seed}){
   front.position.set(1,2,5);group.add(front);
 
   const platform=new THREE.Mesh(new THREE.CylinderGeometry(2.36,2.2,.29,12),
-    new THREE.MeshStandardMaterial({color:0x232134,roughness:.85,flatShading:true}));
+    mats.stone({color:0x232134,roughness:.85,flatShading:true}));
   platform.position.y=-.145;group.add(platform);
   const revealPath=makePath(group);
   const stones=[0x807079,0x777b87,0x8d7876,0x686d82];
