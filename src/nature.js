@@ -147,7 +147,11 @@ function addOakLeaves(near,seed,count){
       }
     }
   }
-  for(const [name,values] of Object.entries({pos,nor,col,sw,lf})){
+  appendFoliage(near,{pos,nor,col,sw,lf});
+}
+
+function appendFoliage(near,attributes){
+  for(const [name,values] of Object.entries(attributes)){
     const combined=new Float32Array(near[name].length+values.length);
     combined.set(near[name]);combined.set(values,near[name].length);
     near[name]=combined;
@@ -227,7 +231,45 @@ function oak(R, P, opts) {
 
 /* ---------- 2. fir ---------- */
 const PAL_FIR = {bark: '#5e4733', leaf: '#244a35', leaf2: '#3d6c4a', leafD: '#14301f'};
-function fir(R, P) {
+const FIR_BARK_HIGHLIGHT=hex2rgb('#9b795b').map(srgb2lin);
+const NEEDLES_PER_SPRAY=7;
+function addFirNeedles(near,seed,count){
+  const random=mulberry(seed^0x712ca),pos=[],nor=[],col=[],sw=[],lf=[],anchors=[];
+  const center=new THREE.Vector3(),radial=new THREE.Vector3(),across=new THREE.Vector3(),
+    normal=new THREE.Vector3(),tip=new THREE.Vector3(),foot=new THREE.Vector3(),width=new THREE.Vector3();
+  const tint=new THREE.Color(0x648a50),color=new THREE.Color();
+  for(let attempt=0;attempt<15*count&&anchors.length<count;attempt++){
+    const i=Math.floor(random()*near.lf.length),j=i*3;
+    if(near.lf[i]<0.9)continue;
+    center.fromArray(near.pos,j);
+    const r=Math.hypot(center.x,center.z);
+    if(r<0.27||random()>Math.min(1,0.44+r*0.53)||anchors.some(p=>p.distanceToSquared(center)<0.075))continue;
+    anchors.push(center.clone());
+    normal.fromArray(near.nor,j);
+    radial.set(center.x/r,-0.18,center.z/r);
+    across.set(-radial.z,0,radial.x);
+    const size=0.19+random()*0.2;
+    color.fromArray(near.col,j).lerp(tint,0.25+random()*0.3);
+    for(let needle=0;needle<NEEDLES_PER_SPRAY;needle++){
+      const offset=(needle-3)/3,span=1-Math.abs(offset)*0.28;
+      foot.copy(center).addScaledVector(normal,0.018).addScaledVector(radial,Math.abs(offset)*0.068-0.008);
+      tip.copy(foot).addScaledVector(radial,size*span).addScaledVector(across,offset*size*0.64);
+      tip.y+=0.04*Math.cos(offset*3)+0.036*(random()-0.45);
+      width.copy(across).multiplyScalar(0.013+0.008*random());
+      width.y=0.011*Math.cos(needle*3.5);
+      const a=foot.clone().sub(width),b=foot.clone().add(width);
+      for(const v of [a,b,tip,tip,b,a]){
+        pos.push(v.x,v.y,v.z);nor.push(normal.x,normal.y,normal.z);
+        const light=v===tip?1.12:0.87;
+        col.push(color.r*light,color.g*light,color.b*light);
+        sw.push(near.sw[i]);lf.push(1);
+      }
+    }
+  }
+  appendFoliage(near,{pos,nor,col,sw,lf});
+}
+
+function fir(R, P, opts) {
   const H = 5.3 + R() * 1.7, nt = 6 + (R() * 3 | 0), R0 = 1.5 + R() * 0.4, y0 = 1.0 + R() * 0.4, tiers = [];
   for (let i = 0; i < nt; i++) {
     const f = i / (nt - 1), apex = y0 + 0.55 + f * (H - y0 - 1.2);
@@ -249,7 +291,8 @@ function fir(R, P) {
       const th = a + j * sector * 0.5, idx = Math.floor(th / sector), am = th - idx * sector - sector / 2, t = r * am;
       const h = ihash(idx * 2 + j, T.sd), L = T.R * (j ? 0.62 + 0.22 * h : 0.8 + 0.28 * h), dr = T.drop * (j ? 0.7 : 0.95) * (0.85 + 0.3 * h);
       const rad = (0.045 + 0.08 * (1 - clamp(r / L, 0, 1))) * Math.min(1, 0.55 + T.R / 1.1);
-      const bd = (bough(r, y, t, 0.1 * T.R, T.apex - 0.03, 0.55 * L, T.apex - 0.25 * dr, L, T.apex - dr) - rad) * 0.7;
+      const lift=opts.needleSprays?(h-0.5)*0.24:0;
+      const bd = (bough(r, y, t, 0.1 * T.R, T.apex - 0.03, 0.55 * L, T.apex - 0.25 * dr+lift*0.4, L, T.apex - dr+lift) - rad) * 0.7;
       d = Math.min(d, bd);
     }
     return d - 0.02 * (1 - Math.abs(2 * noise(x * 8 + T.sd, y * 8, z * 8) - 1));
@@ -263,7 +306,10 @@ function fir(R, P) {
     bounds: [-0.5, -0.1, -0.5, 0.5, H + 0.2, 0.5], cell: ccell, farCell: 0.16, farInflate: 0, w: 0.5,
     cull: (x, y, z) => gc(y) || tiersSd(x, y, z) < -0.1,
     shade(x, y, z, nx, ny, nz, ao, o) {
-      setc(o, P.bark); mulo(o, (1.1 + 0.6 * noise(x * 10, y * 2, z * 10)) * Math.pow(ao, 0.6)); o[3] = 0; o[4] = 0;
+      const fleck=noise(x*10,y*2,z*10);
+      if(opts.needleSprays)mixc(o,P.bark,FIR_BARK_HIGHLIGHT,smoothstep(0.18,0.9,fleck)*0.68);
+      else setc(o,P.bark);
+      mulo(o, (1.1 + 0.6 * fleck) * Math.pow(ao, 0.6)); o[3] = 0; o[4] = 0;
     },
   };
   const tierAt = y => { let b = tiers[0], bd = 1e9; for (const T of tiers) { const d = Math.abs(y - (T.apex - T.drop * 0.55)); if (d < bd) { bd = d; b = T; } } return b; };
@@ -274,7 +320,7 @@ function fir(R, P) {
       const nd = 1 - Math.abs(2 * noise(x * 14 + ph, y * 14, z * 14) - 1);   // needle streaks
       const t = clamp(0.1 + 0.55 * tip + 0.35 * ny + (nd - 0.5) * 0.3 + (noise(x * 4, y * 4, z * 4) - 0.5) * 0.3, 0, 1);
       if (t < 0.45) mixc(o, P.leafD, P.leaf, t / 0.45); else mixc(o, P.leaf, P.leaf2, (t - 0.45) / 0.55);
-      mulo(o, Math.pow(ao, 1.2) * (0.55 + 0.6 * tip) * (0.85 + 0.3 * fy));
+      mulo(o, Math.pow(ao, opts.needleSprays?0.96:1.2) * (0.55 + 0.6 * tip) * (0.85 + 0.3 * fy));
       o[3] = 0.25 + 0.75 * smoothstep(0.1, 1.4, r) * (0.5 + 0.5 * fy); o[4] = 1;
     },
   };
@@ -798,7 +844,8 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   const t0 = performance.now(), S = hashStr(kind + ':' + seed) | 0, R = mulberry(S);
   const budget = Object.assign({}, NATURE_BUDGET[kind], opts.budget);
   const oakLeafCount=kind==='oak'&&opts.lobedLeaves?Math.min(120,Math.floor(budget.near*0.27/OAK_LEAF_EDGE.length)):0;
-  budget.near-=oakLeafCount*OAK_LEAF_EDGE.length;
+  const firSprays=kind==='fir'&&opts.needleSprays?Math.min(104,Math.floor(budget.near*0.23/(2*NEEDLES_PER_SPRAY))):0;
+  budget.near-=oakLeafCount*OAK_LEAF_EDGE.length+firSprays*2*NEEDLES_PER_SPRAY;
   const run = function* (g) { for (;;) { setSeed(S); const r = g.next(); if (r.done) return r.value; yield; } };
   const P = makePalette(rec[1], R, opts.palette, opts.jitter ?? rec[2]);
   setSeed(S);
@@ -906,6 +953,7 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   const t1 = performance.now();
   const near = yield* finish(nearM, []), t2 = performance.now(), far = yield* finish(farM, farRe);
   if(oakLeafCount)addOakLeaves(near,S,oakLeafCount);
+  if(firSprays)addFirNeedles(near,S,firSprays);
   const t3 = performance.now();
   return {near, far, stats: {tris: near.pos.length / 9, farTris: far.pos.length / 9, ms: t3 - t0, meshMs: tMesh - t0, simpMs: t1 - tMesh, sculptMs: t1 - t0, nearMs: t2 - t1, farMs: t3 - t2, rawTris: raws.reduce((a, b) => a + b, 0)}};
 }
@@ -952,7 +1000,7 @@ export function getProp(kind, seed = 1, opts = {}) {
 /* ============================================================================================================================
    Material: vertex colours + sway (same aSw/uTime scheme as forest.js); Q>0 adds a fresnel rim and fake subsurface on leaf/petal verts.
    ============================================================================================================================ */
-export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, oakDetail = false, wind = [0.8, 0.6]} = {}) {
+export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, oakDetail = false, firDetail = false, wind = [0.8, 0.6]} = {}) {
   // wind: a gust wave travels along `wind` (phase from the instance's world position). Per vertex:
   //  aSw * sway          : fine sway of tips (grass, flowers, shrubs: thin things that really do bend)
   //  mask * y^2 * bend   : whole-plant lean from the base, growing with height. Same shift for every vertex at one height, so
@@ -1003,6 +1051,48 @@ float oakFoliage(vec2 uv){
   diffuseColor.rgb*=1.+foliage*strengths*vLf;
 }`);
     }
+    if (firDetail && Q > 0) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFirPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFirPos=position;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vFirPos;
+vec2 firBark(float angle,float y){
+  float column=angle*13./6.2831853+.21*sin(5.*angle+y*4.)+.085*sin(9.*angle-y*15.);
+  float sides=abs(fract(column)-.5);
+  float seam=smoothstep(.34,.494,sides);
+  float slab=y*8.+mod(floor(column),13.)*.39+.19*sin(5.*angle+y*5.);
+  float breaks=smoothstep(.39,.5,abs(fract(slab)-.5));
+  float raised=1.-max(seam,breaks*.73);
+  float fibers=.5+.5*sin(angle*73.+y*7.+1.8*sin(angle*17.+y*14.));
+  float weather=.5+.5*sin(angle*8.+y*10.)*cos(angle*17.-y*3.);
+  float lichen=smoothstep(.65,.98,weather)*smoothstep(-.1,.52,sin(angle*29.+y*39.)*cos(angle*43.-y*27.));
+  return vec2(raised*.77+fibers*.17,lichen);
+}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+float firRelief=0.;
+{
+  float r=length(vFirPos.xz),a=atan(vFirPos.z,vFirPos.x);
+  float sweep=a*34.+r*12.+vFirPos.y*16.;
+  float wave=sin(sweep+1.4*sin(r*29.-a*14.)+sin(vFirPos.y*43.));
+  float grain=sin(sweep*3.-vFirPos.y*32.+r*9.);
+  float detail=1.-smoothstep(9.,23.,length(vViewPosition));
+  if(vLf>.5){
+    diffuseColor.rgb*=1.+detail*(.16*wave+.10*grain);
+  }else if(detail>0.){
+    vec2 bark=firBark(a,vFirPos.y);
+    firRelief=bark.x*.009*detail;
+    diffuseColor.rgb*=mix(1.,.53+bark.x*.92,detail);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.205,.125),bark.y*detail*.5);
+  }
+}`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+  vec3 r1=cross(dy,normal),r2=cross(normal,dx);
+  float det=dot(dx,r1);
+  vec3 grad=sign(det)*(dFdx(firRelief)*r1+dFdy(firRelief)*r2);
+  if(abs(det)>1e-8)normal=normalize(abs(det)*normal-grad);
+}`);
+    }
     if (Q > 0) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLf;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
         '{vec3 V=normalize(vViewPosition);vec3 N=normalize(vNormal);float fr=pow(1.-clamp(dot(N,V),0.,1.),3.);\n' +
@@ -1012,6 +1102,6 @@ float oakFoliage(vec2 uv){
         'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.6)*directionalLights[0].color*tr*vLf*.5;\n#endif\n}');
   };
   const m = Q === 0 ? new THREE.MeshLambertMaterial({vertexColors: true}) : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88, metalness: 0});
-  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? (oakDetail?'Oak':1) : 0);
+  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? (oakDetail?'Oak':firDetail?'Fir':1) : 0);
   return m;
 }

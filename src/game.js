@@ -21,6 +21,7 @@ import {RINGS,ringsHalf,ringsLayout,ringsRaster,ringsTurn,ringsOptions} from './
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {animalHitEffects,mooseModel,scoutGooseModel,MOOSE_ACH,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {STILL,stillwoodWarm,stillwoodWarmState} from './stillwood.js';
+import {validRootwalkerPose} from './stillwood-rootwalker.js';
 import {ROOM_MOBS} from './room-mobs.js';
 import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
   creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob,normalizeResearchRecord} from './mob-research.js';
@@ -8223,6 +8224,7 @@ function doorHostEvent(m,id,room){
     const shared=room.shared??={};
     const valid=(length)=>Array.isArray(m.data)&&m.data.length===length&&m.data.every(Number.isFinite);
     if(m.kind==='pin'&&!shared.pin&&valid(3))shared.pin=m.data;
+    else if(m.kind==='rw'&&id===doorLeader(room)&&validRootwalkerPose(m.data))shared.rw=m.data;
     else if((m.kind==='po'&&valid(6))||(m.kind==='co'&&valid(5))){
       const list=shared[m.kind]??=[],index=m.kind==='po'?5:3;
       if(m.data[index]!==((list.at(-1)?.[index]??-1)+1))return;
@@ -8550,6 +8552,9 @@ function roomEnd(res){
     return;
   }
   if(res.why==='stillwood'){
+    if(res.k==='dead'){
+      P.hp=0;$('deadTitle').textContent='THE WOOD TAKES YOU';die();return;
+    }
     achieve('stillwood','Held in the water','Saw the door behind you in a still pond, and walked back out');
     if(!R.mirror){R.mirror=true;say('You step back through. Something from the water came with you: a small mirror now rides on the back of your head.',5)}
     else say('You step back through. The wood does not follow.',3.5);

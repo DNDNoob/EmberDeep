@@ -17,6 +17,7 @@ export const ROOM_MOBS={
   'woodland-rabbit':{name:'Woodland Rabbit',room:'stillwood'},
   'pond-frog':{name:'Pond Frog',room:'stillwood'},
   'pond-fish':{name:'Pond Fish',room:'stillwood'},
+  rootwalker:{name:'Rootwalker',room:'stillwood'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

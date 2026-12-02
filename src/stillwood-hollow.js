@@ -149,6 +149,7 @@ export function makeHollowTree(site,ground,pieces){
   }
   const radius=(x,z)=>Math.hypot(x-site.x,z-site.z);
   return {
+    site,
     floor(x,z,terrain){
       if(radius(x,z)>2.8)return terrain;
       const [lx,lz]=local(x,z);
@@ -162,6 +163,12 @@ export function makeHollowTree(site,ground,pieces){
       return Math.hypot(lx,lz)<1.17||Math.abs(lx)<SLIT+0.06&&lz>0&&lz<1.81;
     },
     inside:(x,z)=>radius(x,z)<0.9,
+    covers(x,z){
+      if(radius(x,z)<0.9)return true;
+      if(radius(x,z)>1.74)return false;
+      const [lx,lz]=local(x,z);
+      return Math.abs(lx)<SLIT&&lz>0;
+    },
     blocks:(x,z)=>radius(x,z)<2.05,
     push(body){
       const d=radius(body.x,body.z);

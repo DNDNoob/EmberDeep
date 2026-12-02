@@ -7,6 +7,7 @@ import {getProp,natureMaterial} from './nature.js';
 import {createStillwoodBirds} from './stillwood-birds.js';
 import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDetailClearance} from './stillwood-detail.js';
 import {createPondLife} from './stillwood-pond-life.js';
+import {applyRootwalkerPose,createRootwalker,rootwalkerModel,rootwalkerPose,stepRootwalker,validRootwalkerPose} from './stillwood-rootwalker.js';
 import {spotted} from './room-mobs.js';
 import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
 
@@ -273,7 +274,7 @@ const hr=(x,z,seed,k)=>hash2(Math.round(x*4)+k*7919,Math.round(z*4)-k*104729,see
 // ---- props: which baked kinds and how many seed variants, and how many instances each can hold ----
 // cap = [near, far]; far = farthest distance (m) an instance is drawn; near = distance (m) inside which the near LOD is used
 const PROPS=[
-  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{palette:{leaf:'#3f7058',leaf2:'#72a06f',leafD:'#274a3c'}}},
+  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{needleSprays:true,palette:{leaf:'#426a49',leaf2:'#83a466',leafD:'#294535'}}},
   {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{palette:{leaf:'#4a7a42',leaf2:'#80a652',leafD:'#2d5330'}}},
   {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
   {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
@@ -680,7 +681,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const UT={value:0};
   // wind: trees lean from the trunk as bodies (crowns move most) with a few cm of coherent clump drift; shrubs and grass sway outright; rocks never move
   const M={
-    fir:natureMaterial({Q,UT,sway:0,bend:0.007,clump:0.024,dip:0.05}),
+    fir:natureMaterial({Q,UT,sway:0,bend:0.007,clump:0.024,dip:0.05,firDetail:true}),
     oak:natureMaterial({Q,UT,sway:0,bend:0.0055,clump:0.011,oakDetail:true}),
     snag:natureMaterial({Q,UT,sway:0,bend:0.004}),
     shrub:natureMaterial({Q,UT,sway:0.07,bend:0.02}),
@@ -1017,6 +1018,64 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   S.peerCrouchAt=(x,z)=>Number(!detail.canStand({x,z}));
   const blockedAt=(x,z)=>trunkAt(x,z)||rocks.some(r=>(r.cx-x)**2+(r.cz-z)**2<(r.rb+0.9)**2)||homeAt(x,z)||
     detail.solids.some(([sx,sz,r])=>Math.hypot(x-sx,z-sz)<r+0.58)||detail.hollows.some(h=>h.blocks(x,z));
+  const rootwalker=createRootwalker(seed),rootModel=rootwalkerModel();
+  rootModel.visible=false;group.add(rootModel);
+  const rootOpen=(x,z)=>pondDist(x,z)>0.4&&!blockedAt(x,z);
+  let rootNetwork=null,rootPublish=0,rootSound=0,rootGait=0,rootHit=0,rootWasActive=false,rootSeen=false;
+  S.rootwalker=()=>({mode:rootwalker.mode,x:rootwalker.x,z:rootwalker.z,yaw:rootwalker.yaw,speed:rootwalker.speed});
+  function updateRootwalker(dt,body,eye,dir,live){
+    if(o.fieldworkSurvey?.())return false;
+    const party=A.party(),previous=rootwalker.mode;
+    if(A.watching||party&&!party.isLead){
+      rootwalker.age+=dt;
+      if(rootNetwork)applyRootwalkerPose(rootwalker,rootNetwork,dt);
+    }else{
+      const players=[{id:'local',x:body.x,y:body.y,z:body.z,yaw:S.yaw,shelter:detail.shelter(body)}];
+      for(const [id,{pose,at}] of o.roomPeers?.()||[]){
+        if(performance.now()-at>1400)continue;
+        const [x,y,z,yaw]=pose;
+        if(Math.hypot(x-body.x,z-body.z)>55)continue;
+        players.push({id,x,y,z,yaw,shelter:detail.shelter({x,z})});
+      }
+      stepRootwalker(rootwalker,Math.min(dt,0.05),{players,hollows:detail.hollows.map(h=>h.site),open:rootOpen,ground:H});
+      rootPublish-=dt;
+      const active=rootwalker.mode!=='dormant';
+      if(party&&(active&&rootPublish<=0||active!==rootWasActive||previous!==rootwalker.mode)){
+        o.roomEvent('rw',rootwalkerPose(rootwalker));
+        rootPublish=0.16;
+      }
+      rootWasActive=active;
+    }
+    rootHit=Math.max(0,rootHit-dt);
+    const {mode,x,z,yaw,speed,age}=rootwalker,d=Math.hypot(x-body.x,z-body.z);
+    rootModel.visible=mode!=='dormant'&&d<61;
+    if(!rootModel.visible)return false;
+    const y=H(x,z);
+    rootModel.position.set(x,y,z);rootModel.rotation.y=yaw;
+    const pace=Math.min(1,speed/7.9);
+    rootGait+=dt*(0.19+pace*1.66);
+    const strike=mode==='strike'?Math.sin(Math.PI*Math.min(1,age/0.72)):0;
+    rootModel.userData.pose(rootGait,mode==='notice'?0:pace,strike);
+    rootSound-=dt;
+    if(mode!==previous){rootSound=0}
+    if(d<28&&rootSound<=0&&mode!=='notice'){
+      const gain=Math.max(0.04,1-d/29),fast=mode==='chase';
+      o.noise(fast?0.15:0.36,(fast?0.15:0.12)*gain,fast?210:390,0.7);
+      if(fast||mode==='strike')o.tone(54,0.16,'sine',0.065*gain);
+      rootSound=fast?0.29:mode==='circle'?0.68:mode==='strike'?0.65:1.12;
+    }
+    if(live&&!rootSeen&&spotted(eye,dir,[x,y+2.5,z],21)){
+      const steps=Math.ceil(d/1.7);
+      let clear=true;
+      for(let i=1;i<steps;i++)if(!rootOpen(body.x+(x-body.x)*i/steps,body.z+(z-body.z)*i/steps)){clear=false;break}
+      if(clear){rootSeen=true;reportWildlife('rootwalker')}
+    }
+    if(!A.watching&&mode==='strike'&&age>=0.28&&age<=0.62&&d<1.22&&Math.abs(body.y-y)<1.5&&!detail.shelter(body)&&rootHit===0){
+      rootHit=2.6;o.hurtFx?.();o.rumble?.(170,0.7,0.35);
+      if(o.damage?.()){finish({k:'dead',why:'stillwood'});return true}
+    }
+    return false;
+  }
   const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,canStand:detail.canStand,collide:b=>{
     for(const t of trees){
       const dx=b.x-t.x,dz=b.z-t.z,d=Math.hypot(dx,dz),m=0.32+treeR(t);
@@ -1096,7 +1155,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   S.snap=()=>({sd:seed,x:+b.x.toFixed(2),z:+b.z.toFixed(2),y:+b.y.toFixed(2),yaw:+S.yaw.toFixed(3),pitch:+S.pitch.toFixed(3),dx:+S.doorX.toFixed(2),dz:+S.doorZ.toFixed(2),face:+S.doorFace.toFixed(3),pin:S.pinned?1:0,
     spent:S.spentPond,unlocked:S.unlocked,hidden:S.hidden,cw:+cottageWalk.toFixed(1),cr:+(b.crouchBlend||0).toFixed(2),
     po:ponds.map(p=>[p.x,p.z,p.r,p.fx,p.fz,p.i]),
-    co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0])});
+    co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0]),rw:rootwalkerPose(rootwalker)});
   const applyLandmarks=q=>{
     if(Array.isArray(q.po)&&q.po.length<=STILL.pondMax){
       const list=q.po.filter(a=>Array.isArray(a)&&a.length>=6&&a.slice(0,6).every(Number.isFinite)).map(a=>({x:a[0],z:a[1],r:clamp(a[2],3,8),fx:a[3],fz:a[4],i:Math.max(0,a[5]|0)}));
@@ -1119,11 +1178,19 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     applyLandmarks(q);
     if(Number.isFinite(q.cw))cottageWalk=q.cw;
     if(A.watching)b.crouchBlend=clamp(Number.isFinite(q.cr)?q.cr:0,0,1);
+    if(validRootwalkerPose(q.rw)){
+      rootNetwork=q.rw;applyRootwalkerPose(rootwalker,q.rw);
+      if(!A.watching){rootwalker.mark='local';rootwalker.goal={x:q.x,z:q.z}}
+    }
     walker.watch(0.1,q.x,q.z,clamp(q.y,-12,14));
     rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
   };
-  S.partyApply=q=>{
+  S.partyApply=(q,quiet)=>{
     applyLandmarks(q);
+    if(validRootwalkerPose(q.rw)&&(!A.playing()||quiet)){
+      rootNetwork=q.rw;
+      if(A.playing())applyRootwalkerPose(rootwalker,q.rw);
+    }
     if(q.po&&pendingPond!==null&&q.po.at(-1)?.[5]>=pendingPond)pendingPond=null;
     if(q.co&&pendingCottage!==null&&q.co.at(-1)?.[3]>=pendingCottage){pendingCottage=null;cottageWalk=0}
     const pin=q.pin;
@@ -1309,13 +1376,14 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     if(A.watching)poseCam(dt);
     const eye=[cam.position.x,cam.position.y,cam.position.z],dir=lookDir(S.yaw,S.pitch);
     const live=!A.watching&&!o.archiving?.();
+    if(updateRootwalker(dt,b,eye,dir,live))return;
     updatePonds(dt,b,moving,eye,dir,live?reportWildlife:null);
     birds.step(dt,b.x,b.z,S.yaw);
     detail.step(S.t,dt,b,eye,dir,live?wildlifeReport:null,birds,(x,z)=>pondDist(x,z)>0.6&&!blockedAt(x,z));
     if(!A.watching&&(callIn-=dt)<=0){
       const heard=birds.birds.some(bird=>bird.mode!=='cover'&&Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
       callIn=heard?5:1;
-      if(heard){
+      if(heard&&rootwalker.mode!=='notice'&&rootwalker.mode!=='chase'){
         o.tone(1750,.15,'sine',.022,0,360);o.tone(2400,.11,'sine',.017,.2,-330);
         o.fieldworkCue?.('stillwood');
       }
@@ -1326,6 +1394,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
   };
   onClear(()=>{
+    rootModel.userData.dispose();
     detail.dispose();
     deadClear=true;birds.dispose();for(const c of cottages)dropCottage(c);scene.background=prevBg;rt.dispose();mtn.geometry.dispose();mtn.material.dispose();ghostBody.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});ghostDoor.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
     const gs=new Set([ground.geometry,padGeo,cupGeo,waterGeo,...Object.values(holders)]);
