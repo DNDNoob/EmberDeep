@@ -42,6 +42,8 @@ import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,carveHaunted,buildHaunted,
 import {ARCHIVE_DEPTH,ARCHIVE_CEILING,ARCHIVE_CORRIDOR,ARCHIVE_BODY,BALCONY_Y,LIBRARIAN,isArchiveDepth,carveArchive,archiveGround,archiveBlocked,archiveHeadroom,archiveMobBlocked,archiveLowOpening,archiveHidden,drawArchive,drawLibrarian} from './forgotten-archive.js';
 import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom,
   castleHatchAt,startCastleHatch,castleWindowWall,drawCastleArchitecture,drawCastleDetails,drawCastleHatches,createCastleValley,
+  CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,
+  drawCastleHearthEffects,placeCastleFurnishings,
   castleLadderNear,stepCastleLadder,castleTunnelAt,drawCastlePerimeterWall} from './abandoned-castle.js';
 import {createForest,CORE_H,warmForest} from './forest.js';
 import {carveForestRoutes,creekBanks,forestGround,forestSubmerged,forestRootAt,forestRootTile,forestCover,forestBlocked,
@@ -154,7 +156,7 @@ const BIOMES=[
   {base:23,name:'The Glimmer Veins',  wall:[0.8,0.85,1.05], floor:[0.8,0.85,1.0],  ceil:[0.6,0.65,0.85], torch:[0.98,0.86,0.72], amb:[0.012,0.016,0.03], stone:[0.28,0.3,0.36], spec:[0.4,0.45,0.25], wet:0.35},
   {base:26,name:'The Dark Forest',   wall:[0.7,0.9,0.7],  floor:[0.8,0.85,0.75], ceil:[0,0,0],        torch:[1.0,0.76,0.46], amb:[0.005,0.012,0.009], stone:[0.3,0.28,0.24], spec:[0.05,0.16,0.04], wet:0.45},
   {base:0,name:'Forgotten Archive',wall:[1.24,1.02,0.72],floor:[1.06,0.9,0.68],ceil:[0.86,0.77,0.61],torch:[1,0.81,0.57],amb:[0.072,0.055,0.038],stone:[0.58,0.42,0.28],spec:[0.11,0.12,0.04],wet:0},
-  {base:0,name:'Abandoned Castle',grayStone:true,wall:[1.02,0.99,0.95],floor:[0.90,0.87,0.83],ceil:[0.78,0.75,0.72],torch:[1,0.95,0.87],amb:[0.073,0.070,0.065],stone:[0.43,0.41,0.39],spec:[0.11,0.10,0.09],wet:0.06},
+  {base:0,name:'Abandoned Castle',grayStone:true,wall:[1.02,0.99,0.95],floor:[0.90,0.87,0.83],ceil:[0.78,0.75,0.72],torch:[1,0.76,0.48],amb:[0.094,0.072,0.051],stone:[0.43,0.41,0.39],spec:[0.11,0.10,0.09],wet:0.06},
   {base:0,name:'Haunted House',wall:[.92,.88,.91],floor:[.88,.82,.79],ceil:[.8,.76,.82],torch:[1,.76,.52],
     amb:[.125,.122,.154],stone:[.42,.33,.32],spec:[.11,.10,.09],wet:0},
 ];
@@ -361,7 +363,15 @@ function genFloor(seedStr,depth,look){
     }
     if(sc.length){const c=sc[ri(sc.length)];safe={tx:c[0],ty:c[1]}}
   }else{
-    const rx=ri(cw-1),ry=castle?8+ri(ch-9):archive?5+ri(ch-6):ri(ch-1);
+    let rx=ri(cw-1),ry=castle?8+ri(ch-9):archive?5+ri(ch-6):ri(ch-1);
+    if(castle){
+      // Keep the sanctuary's floor and ceiling clear of the new access chambers.
+      const overlaps=()=>[0,1,2].some(dz=>[0,1,2].some(dx=>castle.reserved(rx*2+1+dx,ry*2+1+dz)));
+      while(overlaps()){
+        rx=(rx+1)%(cw-1);
+        if(!rx)ry=8+(ry-7)%(ch-9);
+      }
+    }
     for(let y=ry*2+1;y<=ry*2+3;y++)for(let x=rx*2+1;x<=rx*2+3;x++)g[idx(x,y)]=0;
     safe={tx:rx*2+2,ty:ry*2+2};
   }
@@ -817,6 +827,7 @@ function sweepWorld(){
   SURFS.sweep(new Set([...keep].map(material=>material.map)));
 }
 function getWorldMat(F,k){
+  if(k===CASTLE_VALLEY_LAYER)return castleTunnelValleyMaterial();
   if(k===8&&F.forestRoutes)return creekMaterial;
   const office=k>=10,kd=k%10,panel=kd===4||kd===6,B=F.biome,stoneFr=kd===7;
   const base=office?13:stoneFr?0:F.base,tex=office||kd===3||panel||stoneFr?null:F.tex;
@@ -1083,6 +1094,8 @@ function makeSpriteTexture(){
   // 11 wisp flame
   cell(11,()=>{const g=x.createRadialGradient(64,80,2,64,74,46);g.addColorStop(0,'#ffffff');g.addColorStop(0.35,'#9fd2ff');g.addColorStop(1,'rgba(40,90,255,0)');
     x.fillStyle=g;x.beginPath();x.moveTo(64,6);x.bezierCurveTo(96,50,108,76,96,100);x.bezierCurveTo(84,124,44,124,32,100);x.bezierCurveTo(20,76,36,48,64,6);x.fill()});
+  cell(12,()=>{const g=x.createLinearGradient(0,12,0,124);g.addColorStop(0,'rgba(255,72,9,0)');g.addColorStop(.32,'#f45812');g.addColorStop(.72,'#ffbd44');g.addColorStop(1,'#ffe5a1');
+    x.fillStyle=g;x.beginPath();x.moveTo(66,5);x.bezierCurveTo(47,52,109,54,102,102);x.bezierCurveTo(100,126,26,132,23,105);x.bezierCurveTo(19,74,58,66,66,5);x.fill()});
   const tex=new THREE.CanvasTexture(cv);
   tex.flipY=false;tex.premultiplyAlpha=true;tex.colorSpace=THREE.SRGBColorSpace;
   tex.wrapS=tex.wrapT=THREE.ClampToEdgeWrapping;tex.generateMipmaps=true;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.magFilter=THREE.LinearFilter;
@@ -1098,7 +1111,10 @@ sanctuaryDisplay.group.visible=false;
 scene.add(sanctuaryDisplay.group);
 function buildMesh(F,preview=false){
   const v=[],{W,H,g}=F,Y=F.boss?.research?2.2:F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
-  if(F.start&&!F.lift&&!archiveRun)F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
+  if(F.start&&!F.lift&&!archiveRun){
+    F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
+    if(F.castle&&F.lift)placeCastleFurnishings(F.castle,F.lift);
+  }
   const dock=F.lift;
   if(F.haunted){
     const mesh=buildHaunted(F,mulberry32(hashStr(String(F.variant.seed))));
@@ -2376,7 +2392,7 @@ function buildStatic(F){
       for(const a of[-1,1])for(const b of[-1,1])slab(f,[lx+a*0.028,0.665,lz+b*0.028],[0.008,0.1,0.008],iron);
     }else{slab(f,[0,0.72,0],[0.05,0.2,0.05],iron);slab(f,[-q.dx*0.07,0.82,-q.dz*0.07],[0.12,0.04,0.12],iron)}}
   if(F.archive)drawArchive(F.archive,I,{slab,seg,rZ,rX});
-  if(F.castle)drawCastleDetails(F.castle,I,{slab,seg});
+  if(F.castle)drawCastleDetails(F.castle,I,{slab,seg,emit,ball});
   if(F.forestRoutes)drawForestRoutes(F.forestRoutes,I,{slab,seg,ball,emit,mesh6,rZ});
   for(const pr of F.props)buildProp(pr,F);
   for(const D of F.sdoors){
@@ -12188,7 +12204,7 @@ function render(t,fieldPhoto=false){
   }
   for(const l of F.archive?.lamps||F.castle?.lamps||[]){
     const d=(l.x-ex)**2+(l.z-ez)**2;
-    if(d<125)lights.push([d-8,l.x,l.y-0.11,l.z,F.castle?[1,.94,.85]:[1.0,.69,.37],2.2,6]);
+    if(d<125)lights.push([d-8,l.x,l.y-0.11,l.z,F.castle?[1,.68,.35]:[1.0,.69,.37],F.castle?2.85:2.2,6]);
   }
   if(F.haunted){
     const level=hauntedStory(P.y);
@@ -12204,7 +12220,15 @@ function render(t,fieldPhoto=false){
   }
   if(F.castle)for(const {x} of F.castle.windows){
     const d=(x-ex)**2+(1.25-ez)**2;
-    if(d<64)lights.push([d-6,x,3.12,1.22,[.72,.82,1],.82,4.1]);
+    if(d<64)lights.push([d-6,x,3.12,1.22,[1,.84,.62],.82,4.1]);
+  }
+  if(F.castle&&ey<CASTLE_GALLERY)for(const {x,z} of F.castle.hearths){
+    const d=(x-ex)**2+(z+.58-ez)**2;
+    if(d<64)lights.push([d-12,x,.52,z+.77,[1,.49,.20],2.6+.26*Math.sin(t*12+x)+.13*Math.sin(t*27),5.8]);
+  }
+  if(F.castle&&ey>CASTLE_GALLERY)for(const {x,z,nx,nz} of F.castle.tunnelWindows){
+    const d=(x-ex)**2+(z-ez)**2;
+    if(d<36)lights.push([d-3,x+nx*.28,3.03,z+nz*.28,[1,.84,.62],.82,3.4]);
   }
   if(F.lift&&floorLift.model.visible){
     const {x,z,fx,fz}=F.lift,ahead=(landingMazeZ-liftMouthLamp.z)*liftScale;
@@ -12268,6 +12292,7 @@ function render(t,fieldPhoto=false){
   if(F.castle){
     TB=CH;
     drawCastleHatches(F.castle,R.time,(x,z)=>({p:[x,0,z],R:rYaw(0)}),{slab,subF,rX});
+    drawCastleHearthEffects(F.castle,t,ex,ez,spr);
     for(const l of F.castle.lamps)if((l.x-ex)**2+(l.z-ez)**2<110)spr(l.x,l.y,l.z,.08,.14,11,1,.65,.24,.76,1);
   }
   for(const tr of F.traps){
@@ -12518,7 +12543,10 @@ function drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size){
     }
   };
   for(const stair of castle.stairs)marker(upper?stair.landingX+.45:stair.x,stair.z,'↕','#f4d197');
-  for(const ladder of castle.ladders)marker(ladder.x-ladder.nx*.28,ladder.z-ladder.nz*.28,'≡','#8ee3d2');
+  for(const ladder of castle.ladders){
+    const offset=upper?-.28:.65;
+    marker(ladder.x+ladder.nx*offset,ladder.z+ladder.nz*offset,'≡','#8ee3d2');
+  }
   c.fillStyle='#111b21';c.fillRect(5,5,upper?90:98,18);
   c.fillStyle='#e8d9b7';c.font='11px monospace';c.textAlign='left';
   c.fillText(upper?'UPPER FLOOR':'GROUND FLOOR',10,14);
@@ -12678,7 +12706,7 @@ function frameBody(now){
   if(loading&&loading.index<loading.stages.length)return;
   mpVoiceTick(Math.min(raw,0.1));chatTick();
   if(state==='play'&&!STUDIO&&!loading)adapt(raw);
-  setHum();updateAmbience(Math.min(raw,0.1),{F,state,hold:GL.frz>0||!!GL.fall||P.away});
+  setHum();updateAmbience(Math.min(raw,0.1),{F,state,hold:GL.frz>0||!!GL.fall||P.away,listener:P});
   updateMusic(Math.min(raw,0.1),{F,state,lift:state==='title'&&hub.riding,chasing:CHASE.n,nearest:CHASE.near,inRoom:state==='room'||ROOMS.watching||ROOMS.active,room:ROOMS.kind,voiceActive:MP.on&&[...MP.peers.keys()].some(id=>VOX.speaking(id))});
   if(GL.frz<=0){
     const warm=state==='title'&&lobbyWarmFrame;
