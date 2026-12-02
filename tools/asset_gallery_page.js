@@ -22,7 +22,9 @@ document.body.appendChild(labels);
 async function make(id) {
   const a = ASSETS[id];
   if (a.group === 'prop') {
-    const {near} = await a.build({variant: 0, seed: 1});
+    const model = await a.build({variant: 0, seed: 1});
+    if (model.isObject3D) return model;
+    const {near} = model;
     const im = new THREE.InstancedMesh(near, nmat, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.frustumCulled = false; return im;
   }
   if (id === 'keeper') return null;   // baked NPC parts are posed by game.js, not a scene object

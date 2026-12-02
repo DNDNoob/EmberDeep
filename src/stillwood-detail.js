@@ -160,6 +160,7 @@ const SITE_SPACING=48;
 const SITE_KINDS=['grove','hives','hollow','wildlife'];
 const SITE_RADII={grove:3.5,hives:4.15,hollow:6.1,wildlife:6};
 const SITE_OFFSETS={hives:[-5.15,7.0]};
+const NESTS=[[4.35,-7.15,1.79,1],[6.96,-8.39,2.19,0.67]];
 const LANDMARK_SPACING=56;
 const LANDMARKS=[
   {kind:'statue',dx:0,dz:0,salt:0x125a321,radius:2.45,density:0.83},
@@ -251,10 +252,9 @@ function createSite(parent,{ground:worldGround,seed,low,site,animals}){
     lamp(group(pieces,0,ground(0,0),0));
     solid.push([0,0,0.2]);
   }
-  const hives=[[4.35,-7.15,1.79,1],[6.96,-8.39,2.19,0.67]];
   if(apiary){
     const branch=material(0x5e4935);
-    for(const [x,z,height,scale] of hives){
+    for(const [x,z,height,scale] of NESTS){
       const y=ground(x,z)+height;
       const nest=group(pieces,x,y,z);
       nest.scale.setScalar(scale);
@@ -268,7 +268,7 @@ function createSite(parent,{ground:worldGround,seed,low,site,animals}){
   }
   const hollow=kind==='hollow'?makeHollowTree(site,ground,pieces):null;
   if(pieces.children.length)layout.add(batch(pieces));
-  const [hx,hz,height]=hives[0],hy=ground(hx,hz)+height;
+  const [hx,hz,height]=NESTS[0],hy=ground(hx,hz)+height;
   const squirrels=animals.take('red-squirrel',grove||apiary?(low?1:2):kind==='wildlife'?1:0,squirrelModel);
   const bees=animals.take('honeybee',apiary?(low?3:6):0,beeModel);
   const foxes=animals.take('red-fox',kind==='wildlife'?1:0,foxModel);
@@ -367,17 +367,28 @@ export function streamStillwoodDetails(parent,{ground,seed,low,sitesNear}){
       }
     }
   };
-  let solids=[],hollows=[],pending=[],defer=false;
+  let solids=[],hollows=[],apiaries=[],nests=[],pending=[],defer=false;
   const targets=[];
   const near=(x,z)=>hollows.find(h=>h.nearRoof(x,z));
   const mount=site=>active.set(site.key,createSite(parent,{ground,seed,low,site,animals}));
   const refresh=()=>{
     solids=[...active.values()].flatMap(d=>d.solid);
     hollows=[...active.values()].flatMap(d=>d.hollow?[d.hollow]:[]);
+    apiaries=[...active.values()].flatMap(({site})=>{
+      if(site.kind!=='hives'&&site.kind!=='entrance')return [];
+      const hives=NESTS.map(([x,z,height,scale])=>{
+        const [wx,wz]=sitePoint(site,x,z);
+        return {x:wx,z:wz,y:ground(wx,wz)+height+scale*0.34};
+      });
+      return [{...hives[0],key:site.key,hives}];
+    });
+    nests=apiaries.flatMap(a=>a.hives);
   };
   return {
     get solids(){return solids},
     get hollows(){return hollows},
+    get apiaries(){return apiaries},
+    get nests(){return nests},
     habitats:()=>[...active.values()].filter(d=>d.hunt).map(d=>d.site),
     hunts:()=>[...active.values()].filter(d=>d.hunt).map(d=>({...d.hunt,target:undefined,site:d.site.key})),
     list:()=>[...active.values()].map(d=>({...d.site})),
