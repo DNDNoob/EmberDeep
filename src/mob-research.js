@@ -96,7 +96,8 @@ export function normalizeResearchRecord(value){
 
 export function readResearchArchive(value){
   if(Array.isArray(value)){
-    if(!validMobResearch(0,value[0])||![2,ROOM_RESEARCH_START,ROOM_RESEARCH_START+ROOM_RESEARCH.length].includes(value.length))return null;
+    const count=value.length;
+    if(!validMobResearch(0,value[0])||count!==2&&(count<ROOM_RESEARCH_START||count>ROOM_RESEARCH_START+ROOM_RESEARCH.length))return null;
     const archive=newResearchArchive(value[0].id);
     for(const {type} of ARCHIVE_MOBS){
       if(type>=value.length)continue;

@@ -1686,6 +1686,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       const travel=Math.hypot(dx,dz),blend=travel>2?1:0.25;
       b.vx=dx*0.4;b.vz=dz*0.4;b.bob+=travel*blend*1.5;
       b.x+=dx*blend;b.y+=(y-b.y)*blend;b.z+=dz*blend;
+      b.crouchBlend+=((cur.peerCrouchAt?.(b.x,b.z)||0)-b.crouchBlend)*0.3;
       avatar.visible=externalView||Math.hypot(x-cur.walker.b.x,z-cur.walker.b.z)>0.35;
       avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
     }

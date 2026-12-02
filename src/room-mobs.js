@@ -11,6 +11,12 @@ export const ROOM_MOBS={
   mother:{name:'Mother Goose',room:'moose'},
   nightthing:{name:'The Night Thing',room:'hamlet'},
   ranger:{name:'Ranger Robot',room:'rangerOverlook'},
+  'red-squirrel':{name:'Red Squirrel',room:'stillwood'},
+  honeybee:{name:'Honeybee',room:'stillwood'},
+  'red-fox':{name:'Red Fox',room:'stillwood'},
+  'woodland-rabbit':{name:'Woodland Rabbit',room:'stillwood'},
+  'pond-frog':{name:'Pond Frog',room:'stillwood'},
+  'pond-fish':{name:'Pond Fish',room:'stillwood'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

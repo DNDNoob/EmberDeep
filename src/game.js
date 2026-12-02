@@ -8020,6 +8020,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   rewardMooseGems:n=>{if(previewStamina)previewStamina.mooseGems+=n;else{wallet+=n;R.gems+=n;store.set('wallet',wallet)}},
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
   mob:(id,seed)=>rememberRoomMob(id,seed),
+  archiving:()=>!!archiveRun,
 
   control:roomControl,
   inputDevice:roomInputDevice,
@@ -13162,6 +13163,7 @@ function rememberRoomMob(id,seed){
   const roomSeed=Number.isInteger(seed)?seed>>>0:Number.isInteger(door.seed)?door.seed>>>0:0;
   remember('mobs',id,{
     seed:roomSeed,depth:R.depth||door.depth||1,room:spec.room,
+    ...(spec.room==='stillwood'?{roomPose:ROOMS.snap()}:{}),
     pose:[P.x,P.z,P.yaw,P.pitch],gate:!!F?.doorOpen,breaks:R.pk?.[R.depth]?.slice(),blackout:F?.blk||0,
     look:door.look,tx:door.tx,ty:door.ty,ph:door.ph,stone:door.stone||F?.stone?.slice()
   });
@@ -13949,6 +13951,7 @@ function startArchive(kind,id,data){
       if(roomReplay){
         previewStamina={stam:P.stam,winded:P.winded,spikeTraps:P.spikeTraps,mooseGems:wallet};
         beginRoom(kind==='doors'?id:data.room,finishArchive,data.seed);
+        if(kind==='mobs'&&data.room==='stillwood'&&data.roomPose)ROOMS.state()?.apply(data.roomPose);
       }else if(kind==='mobs'){
         if(data.preview)data=previewMobEncounter(data);
         restoreEncounter(data);
