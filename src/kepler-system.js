@@ -21,7 +21,7 @@ export const PLANET_STYLES={
 export const SOLLEL_RINGS={inner:1.6,outer:5.4,tilt:.5,color:0xd7c4a1};
 export const OBERA_MOONS=[
   {id:'m0',name:'Obera I',orbit:4.4,size:.32,period:2.1,inclination:.3,color:0xf4efe4},
-  {id:'m1',name:'Obera II',orbit:6.8,size:.24,period:5.4,inclination:.9,color:0x9eb6c9},
+  {id:'m1',name:'Obera II',orbit:6.8,size:.24,period:5.4,inclination:.9,color:0x65aa7e},
   {id:'m2',name:'Obera III',orbit:9.6,size:.4,period:11.5,inclination:1.15,color:0xd4895c}
 ];
 export const MIND_VAULT={a:.493,e:.018,period:110.93,phase:.9,tilt:.18};

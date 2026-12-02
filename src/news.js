@@ -7,8 +7,14 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'Old growth on Obera II',
+    body:'Look closely at the jungle giants for split bark, lichen, and ferns growing right on the trunks. Their roots flare at ground level, and their branches twist into a thicker canopy overhead.'},
+  {date:'2026-12-02',title:'Across the Obera II canopy',
+    body:'Follow the jungle river to a pair of waterfalls below the mountains. Look for wooden ramps that lead to small platforms among the giant trees.'},
+  {date:'2026-12-02',title:'Under the canopy of Obera II',
+    body:'Land in a breathable jungle beneath trees that tower hundreds of feet overhead. Watch for prismwings in the canopy and six-legged grazers along the trail.'},
   {date:'2026-12-02',title:'Fly to the Obera moons',
-    body:'Fly to Obera I, II, and III and step out onto each surface. On Obera I, land at street level or on the rooftop gardens of Meridian Spire and Helix Tower, then take a glass elevator to the avenue or one of four skybridges. Bring an EVA suit and oxygen when you visit the other two moons.'},
+    body:'Fly to Obera I, II, and III and step out onto each surface. On Obera I, land at street level or on the rooftop gardens of Meridian Spire and Helix Tower, then take a glass elevator to the avenue or one of four skybridges. Bring an EVA suit and oxygen when you visit Obera III.'},
   {date:'2026-12-02',title:'A brighter place, for a moment',
     body:'An old hiccup has started to linger. Some say it takes you somewhere sunny, even with friends along. Enjoy it while it lasts.'},
   {date:'2026-12-01',title:'Landmarks on their own',
