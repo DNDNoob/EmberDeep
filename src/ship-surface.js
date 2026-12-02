@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import {createLandingTerrain} from './dwarf-terrain.js';
 import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
 import {createOberaCity} from './obera-city.js';
+import {createOberaJungle} from './obera-jungle.js';
 import {OBERA_ROOFTOPS} from './obera-towers.js';
 
 export const landingSpeed=8000;
 export const oxygenCapacity=180;
 const terrainColors={
-  m1:{dust:[0x9aaebc,0xb2cad5,0x8ea3bb],rock:[0x586c83,0x657c93],relief:1.2},
   m2:{dust:[0xbc805d,0xb57b5d,0xc48c69],rock:[0x763d32,0x8c4e37],relief:1.55}
 };
 
@@ -25,12 +25,13 @@ export function createShipSurface(scene,flight){
   let altitude=0,initialAltitude=0,progress=0,duration=1,motion='';
   const clearance=SHIP_DOCK.y;
   const city=()=>body?.id==='m0';
+  const jungle=()=>body?.id==='m1';
 
   function land(destination,offset,padId){
     body=destination;
     if(!terrains.has(body.id)){
       const group=new THREE.Group();root.add(group);
-      const surface=city()?createOberaCity(group):createLandingTerrain(group,terrainColors[body.id]);
+      const surface=city()?createOberaCity(group):jungle()?createOberaJungle(group):createLandingTerrain(group,terrainColors[body.id]);
       group.traverse(object=>object.layers.set(1));
       terrains.set(body.id,{group,surface});
     }
@@ -63,7 +64,7 @@ export function createShipSurface(scene,flight){
     altitude=height;
     follow();
     flight.orientation=orientation.copy(spaceFacing).slerp(surfaceFacing,rotation);
-    flight.surfaceLocal=height<(city()?4600:160);
+    flight.surfaceLocal=height<(city()?4600:jungle()?620:160);
     root.visible=flight.surfaceLocal;
     root.position.y=-height;
   }
@@ -143,7 +144,8 @@ export function createShipSurface(scene,flight){
     cameraBlocked(x,y,z){return terrain.cameraBlocked?.(x+padX,y+deck,z+padZ)},
     update(time,outside,airlock){ship.update(time,outside,airlock>0)},
     get motion(){return motion},
-    get breathable(){return city()},
+    get breathable(){return city()||jungle()},
+    get fog(){return root.visible?terrain.fog:null},
     get pad(){return pad},
     get name(){return body?.kind==='moon'?body.name:'ASTEROID'},
     get coordinates(){

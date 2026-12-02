@@ -248,7 +248,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     const lobby=gate.state,id=crew().id;
     if(exposed()&&oxygen===0)objective=stage==='surface'?'No oxygen. Get back inside the ship.':'No oxygen. Get to the ship or pressurize the hangar.';
     else if(stage==='surface'){
-      objective=surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
+      objective=surface.name==='OBERA II'?'Explore the jungle. Follow the clearing back to the ship.':
+        surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
         body.y+(surface.pad?.y??0)>8?'Follow tower signs to the crossings or take an elevator back to the street.':
         'Explore Obera I. The tower entrances are along the avenue.'):
         oxygen<45?'Return up the ramp for oxygen.':'Explore the surface. Return up the ramp to board.';
@@ -271,7 +272,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     else if(terminal.docked)objective=vacuumAtHatch()&&(!suited||oxygen<=0)?
       'Hangar 3 is in vacuum. Equip the EVA suit and oxygen by the aft airlock.':'Leave through the airlock.';
     else if(surface?.motion)objective=surface.motion==='landing'?'Stay seated for surface touchdown.':'Stay seated until liftoff is complete.';
-    else if(surfaceLanded)objective=surface.breathable?'Open the aft airlock to explore Obera I, or select Liftoff.':
+    else if(surfaceLanded)objective=surface.breathable?'Open the aft airlock to explore '+(surface.name==='OBERA II'?'Obera II':'Obera I')+', or select Liftoff.':
       !suited?'Put on the EVA suit beside the aft airlock.':
       oxygen<=0?'Connect an oxygen tank across from the EVA locker.':'Open the aft airlock for a surface walk, or select Liftoff.';
     else if(cruise.returning)objective=assistedApproach?'Follow the approach assist to Emberdeep.':'Autopilot is rejoining the Emberdeep route.';
@@ -633,6 +634,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         surfaceLanded=true;impact=.62;
         art.setSeat(seat,true);art.setHatch(surface.breathable?'BREATHABLE / SEALED':'SURFACE / SEALED',0);
         say(surface.pad?'Touchdown at '+surface.pad.name+'. The elevator is beyond the garden.':
+          surface.name==='OBERA II'?'Touchdown on Obera II. The air is breathable.':
           surface.breathable?'Touchdown on Obera I. Open the aft airlock to explore the city.':
           'Touchdown. Put on the EVA suit and connect oxygen before opening the ramp.',5);
         sfx('shipLand');
@@ -1016,10 +1018,11 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     return evaModel.model;
   }
   function renderForeground(renderer,viewCamera){
-    const clear=renderer.autoClear,background=scene.background;
+    const clear=renderer.autoClear,background=scene.background,fog=scene.fog;
+    scene.fog=surface?.fog??null;
     renderer.autoClear=false;scene.background=null;renderer.clearDepth();
     try{renderer.render(scene,viewCamera)}
-    finally{renderer.autoClear=clear;scene.background=background}
+    finally{renderer.autoClear=clear;scene.background=background;scene.fog=fog}
   }
   function show(on){shown=on;updateHud()}
   function cancel(closeDoor=true){
