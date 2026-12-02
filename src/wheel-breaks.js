@@ -21,7 +21,7 @@ const cvTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.he
 
 /* ---------- people ---------- */
 // o: skin, top, bottom, shoes, hair, style ('curls','short','pomp','bun'), w (girth), h (height), topMap (texture), sleeve
-function person(o){
+export function person(o){
   const g=new THREE.Group(),S=o.h||1,W=o.w||1,skin=mat(o.skin||0xe8b896,{roughness:0.55}),top=o.topMap?new THREE.MeshStandardMaterial({map:o.topMap,roughness:0.8}):mat(o.top),
         sleeve=mat(o.sleeve||o.top),bottom=mat(o.bottom),shoes=mat(o.shoes||0x2a2420),hair=mat(o.hair||0x3a2414,{roughness:0.9});
   const P={g};
@@ -57,7 +57,7 @@ function person(o){
   g.scale.setScalar(o.scale||1);
   return P;
 }
-const pose=(a,x,z,el)=>{a.sh.rotation.x=x;a.sh.rotation.z=z||0;a.el.rotation.x=el||0};
+export const pose=(a,x,z,el)=>{a.sh.rotation.x=x;a.sh.rotation.z=z||0;a.el.rotation.x=el||0};
 
 /* ---------- props ---------- */
 const GROC=[0xd23a2a,0x2a6ad0,0xf0b020,0x2a9a5a,0xe8e8e8,0x8a3ac0,0xf07a20,0x5a3010,0x40c0e0,0xc02060];
