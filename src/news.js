@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-01',title:'A warmer corner of the castle',
+    body:'New stairs and ladders connect the outer tunnels to the ground floor. Look out over the misty valley from the upper windows or follow the sound of a crackling fire to a bubbling pot of stew. Rugs, banners, and standing suits of armor decorate the halls.'},
   {date:'2026-12-01',title:'Small fixes for your descent',
     body:'Strange doors now resume their rotation after special floors and are easier to see in the Dark Forest. Creature sightings are logged quietly, and the Mob Archive keeps them straight. We also smoothed out the Still Wood scenery, softened the ambience, and improved quick exits from local multiplayer rooms.'},
   {date:'2026-11-30',title:'More rooms in the Haunted House',

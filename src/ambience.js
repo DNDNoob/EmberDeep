@@ -145,7 +145,28 @@ export function updateAmbience(dt,info){
       sh.t-=dt;if(sh.t>0)continue;
       sh.t=rand(sh.s.every[0],sh.s.every[1]);fire(cur,sh.s);
     }
+    if(lvl>0.8&&(offline||ac.state==='running')&&info.F?.castle&&info.listener?.y<1.1){
+      soundHearth(cur,info.F.castle.hearths,info.listener,dt);
+    }
   }catch(e){console.warn('ambience',e)}
+}
+
+function soundHearth(voice,hearths,listener,dt){
+  voice.hearthDelay=(voice.hearthDelay||0)-dt;
+  if(voice.hearthDelay>0)return;
+  let dx=0,dz=0,distance=6;
+  for(const {x,z} of hearths){
+    const near=Math.hypot(x-listener.x,z+.48-listener.z);
+    if(near<distance){distance=near;dx=x-listener.x;dz=z+.48-listener.z}
+  }
+  if(distance>=6)return;
+  voice.hearthDelay=rand(.6,1.2);
+  const gain=(1-distance/6)**1.4;
+  const pan=(-dx*Math.sin(listener.yaw)+dz*Math.cos(listener.yaw))/Math.max(1,distance);
+  const audio=makeApi(voice,gain,pan,1-gain,0);
+  audio.crackle({dur:.52,n:5,amp:.16});
+  audio.bubbles({dur:.48,n:3,amp:.045});
+  audio.seal();
 }
 
 /* ---------- one-shots ---------- */

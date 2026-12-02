@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {CASTLE_GALLERY,carveCastle,castleBlocked,castleGround,castleHeadroom,
+import {CASTLE_GALLERY,carveCastle,castleBlocked,castleGround,castleHeadroom,placeCastleFurnishings,
   castleHatchAt,isCastleDepth,startCastleHatch,stepCastleLadder,castleTunnelAt,drawCastlePerimeterWall} from '../src/abandoned-castle.js';
 import {newBody,stepMove} from '../src/movement.js';
 
@@ -7,9 +7,32 @@ assert(isCastleDepth(13));
 assert(isCastleDepth(29));
 assert(!isCastleDepth(14));
 
-const castle=carveCastle(new Uint8Array(41*41).fill(1),41,()=>0.75);
-assert.equal(castle.stairs.length,4);
-assert.equal(castle.ladders.length,2);
+const grid=new Uint8Array(41*41).fill(1);
+const castle=carveCastle(grid,41,()=>0.75);
+for(const fz of [-1,1])for(let x=2.5;x<18;x++){
+  placeCastleFurnishings(castle,{x,fz});
+  assert.equal(castle.hearths.length,2);
+  assert.equal(castle.armor.length,4);
+  const z=fz>0?1.35:16.35;
+  assert(!castleBlocked(castle,x,z,0,1.04,.22),'furnishings leave the lift approach clear');
+}
+placeCastleFurnishings(castle);
+assert.equal(castle.rugs.filter(r=>r.y===0).length,4);
+for(const {x0,x1,z0,z1} of castle.rugs.filter(r=>r.y===CASTLE_GALLERY)){
+  for(const x of [x0,x1])for(const z of [z0,z1]){
+    assert.equal(castleGround(castle,x,z,CASTLE_GALLERY,0),CASTLE_GALLERY,'tunnel rugs sit entirely on the floor');
+  }
+}
+assert.equal(castle.stairs.length,6);
+assert.equal(castle.ladders.length,4);
+assert.equal(castle.tunnels.access.length,4);
+for(const {x,z,size} of castle.tunnels.access){
+  assert(Math.hypot(x-castle.start[0],z-castle.start[1])>16,'the new access is away from the starting keep');
+  for(let tz=z-size;tz<z+size;tz++)for(let tx=x-size;tx<x+size;tx++){
+    assert(castle.reserved(tx,tz));
+    assert.equal(grid[tz*41+tx],0,'the lower maze is open around the access point');
+  }
+}
 const dt=1/60;
 for(const stair of castle.stairs){
   const radius=1.34;
@@ -108,6 +131,11 @@ for(const rng of [()=>0.2,()=>0.8]){
   for(const start of [[181,80],[100,171],[162,171]]){
     assert(castleTunnelAt(layout,start[0]/10,start[1]/10));
     assert(reachable(layout,castleTunnelAt.bind(null,layout),start,far),'every keep entrance reaches the far chamber through enclosed tunnels');
+  }
+  for(const {x,z,kind} of layout.tunnels.access){
+    const landing=kind==='stair'?[x+2.04,z-.14]:[x,z-.89];
+    const goal=landing.map(n=>Math.round(n*10));
+    assert(reachable(layout,castleTunnelAt.bind(null,layout),far,goal),'each landing connects to the tunnel network');
   }
   assert.equal(castleGround(layout,38.5,38.5,0,0),0,'the upper tunnels do not replace the lower maze floor');
   assert(castleHeadroom(layout,38.5,38.5,CASTLE_GALLERY,.22)<4,'distant passages have a stone roof');
