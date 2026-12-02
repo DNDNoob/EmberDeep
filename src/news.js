@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'Fly to the Obera moons',
+    body:'Fly to Obera I, II, and III and step out onto each surface. On Obera I, land at street level or on the rooftop gardens of Meridian Spire and Helix Tower, then take a glass elevator to the avenue or one of four skybridges. Bring an EVA suit and oxygen when you visit the other two moons.'},
   {date:'2026-12-02',title:'A brighter place, for a moment',
     body:'An old hiccup has started to linger. Some say it takes you somewhere sunny, even with friends along. Enjoy it while it lasts.'},
   {date:'2026-12-01',title:'Landmarks on their own',

@@ -267,7 +267,7 @@ export function createSurfacePlume(radius){
   return {group,update};
 }
 
-export function createLandingTerrain(parent){
+export function createLandingTerrain(parent,theme){
   const size=2900,steps=208,stride=steps+1,closeSpacing=2.8,closeHalf=78;
   const axis=Float32Array.from({length:stride},(_,i)=>{
     const cell=i-steps/2,d=Math.abs(cell);
@@ -300,7 +300,8 @@ export function createLandingTerrain(parent){
   const pose=new THREE.Object3D(),color=new THREE.Color(),dust=new THREE.Color(),bedrock=new THREE.Color();
   const north=new THREE.Vector3(),nearRocks=[];
   const rampRocks=[[-17,29],[7,35],[17,41]];
-  const pal=[0x9a8978,0x93857e,0xa08b72];
+  const pal=theme?.dust??[0x9a8978,0x93857e,0xa08b72];
+  const rock=theme?.rock??[0x645e60,0x78685e],reliefScale=theme?.relief??1;
   let seedX=0,seedZ=0;
 
   function cell(value){
@@ -339,7 +340,7 @@ export function createLandingTerrain(parent){
         aspect:.78+random()*.36,depth:radius*(.18+random()*.19),rim:radius*(.065+random()*.085),phase:random()*Math.PI*2};
     });
     dust.setHex(pal[Math.floor(random()*pal.length)]);
-    bedrock.setHex(random()<.5?0x645e60:0x78685e);
+    bedrock.setHex(random()<.5?rock[0]:rock[1]);
 
     function sample(x,z){
       const distance=Math.hypot(x,z),unpadded=smoothstep(distance,24,53);
@@ -364,7 +365,7 @@ export function createLandingTerrain(parent){
         const eroded=.63+.37*noise(east*.095+crater.phase,north*.09);
         impacts+=crater.rim*(rim*eroded+debris*.16)-crater.depth*bowl;
       }
-      return unpadded*(ground+hills+cliff+impacts-distance*distance/940000);
+      return unpadded*((ground+hills+cliff+impacts)*reliefScale-distance*distance/940000);
     }
     for(let i=0;i<points.count;i++){
       const x=axis[i%stride],z=axis[Math.floor(i/stride)];

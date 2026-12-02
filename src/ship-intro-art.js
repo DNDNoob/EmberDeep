@@ -587,7 +587,7 @@ export function buildIntroArt(scene,orbits){
       if(surfaceFrame===frame||mode===surfaceMode&&time-surfaceDrawnAt<.1)return;
       surfaceFrame=frame;surfaceMode=mode;surfaceDrawnAt=time;
       surfaceTarget.visible=mode!=='';
-      surfacePlate.setLabel([mode==='launch'?'LIFTOFF':'SURFACE LANDING',detail]);
+      surfacePlate.setLabel([mode==='launch'?'LIFTOFF':mode==='approach'?'APPROACH ASSIST':'SURFACE LANDING',detail]);
     },
     setSeat(belted,docked){beltCard.setLabel(['PILOT SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
     setHatch(label,amount){
