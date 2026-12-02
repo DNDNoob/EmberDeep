@@ -8,8 +8,8 @@
 //            "Skip Ad" lights up after five seconds and does nothing.
 // Characters are built from rounded parts (spheres and capsules) in the same toy-like proportions as the maze's NPCs.
 import * as THREE from 'three';
+import {TAU,clamp,ease} from './lib/math.js';
 
-const TAU=Math.PI*2,clamp=(v,a,b)=>v<a?a:v>b?b:v,ease=u=>u<0?0:u>1?1:u*u*(3-2*u);
 const mats=new Map();
 const mat=(c,o)=>{const k=c+JSON.stringify(o||{});let m=mats.get(k);if(!m){m=new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.72,metalness:0},o||{}));mats.set(k,m)}return m};
 const G={ball:new THREE.SphereGeometry(1,20,14),box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(1,1,1,18),cap:new THREE.CapsuleGeometry(1,1,6,14)};

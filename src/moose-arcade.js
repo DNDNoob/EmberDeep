@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import {drawCanadianRanger} from './art/canadian-ranger.js';
 import {drawUncleSam} from './art/uncle-sam.js';
 import {bobY,createRoomWalker,lookStep,MOVE,crouchOffset} from './movement.js';
+import {clampMM as clamp} from './lib/math.js';
 
 export const TABLE_SCALE=.42,TABLE_HEIGHT=1.06,EYE=1.61;
 const HALF_W=6.55,HALF_D=5.5,HEIGHT=3.65,TABLE_W=3.34,TABLE_D=2.09;
 const PANEL_W=1.24,PANEL_FRONT=2.59;
-const clamp=THREE.MathUtils.clamp;
 
 // wall murals are drawn once (192x108 pixel art) and reused when the room is re-entered
 let muralCanvases=null;

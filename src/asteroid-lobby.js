@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {BUNK_DOOR} from './bunk-room.js';
 import {TELESCOPE_MAG} from './kepler-orrery.js';
+import {HASH21} from './lib/glsl.js';
 
 const halfWidth=20.65, front=-7.14, rear=15.12, spring=5.5, rise=5.65;
 const rockMaterial=new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.94,side:THREE.DoubleSide});
@@ -157,15 +158,15 @@ function observationWindow(parent){
       uniform vec3 uUp;
       uniform vec4 uBody[8];
       uniform vec3 uTint[8];
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+      ${HASH21}
       vec3 stars(vec2 p,float scale,float chance,float seed){
         vec2 cell=floor(p*scale),uv=fract(p*scale);
-        float luck=hash(cell+seed);
-        vec2 offset=vec2(hash(cell+5.7),hash(cell-6.3))*0.72+0.14;
+        float luck=hash21(cell+seed);
+        vec2 offset=vec2(hash21(cell+5.7),hash21(cell-6.3))*0.72+0.14;
         float d=length(uv-offset);
         float width=max(length(fwidth(p))*scale,0.045);
         float bright=(1.0-smoothstep(0.035,width*1.07+0.066,d))*step(chance,luck);
-        return bright*mix(vec3(0.29,0.54,0.99),vec3(1.0,0.78,0.54),hash(cell+19.5))*(0.29+0.63*luck);
+        return bright*mix(vec3(0.29,0.54,0.99),vec3(1.0,0.78,0.54),hash21(cell+19.5))*(0.29+0.63*luck);
       }
       vec3 disc(vec3 sky,vec2 coords,vec2 center,float r,vec3 base,vec3 pale,float bands,float rocky){
         vec2 p=(coords-center)/max(r,1e-4);
@@ -175,7 +176,7 @@ function observationWindow(parent){
         vec3 n=vec3(p,sqrt(max(0.0,1.0-d2)));
         float sunlight=smoothstep(-0.22,0.58,dot(n,normalize(vec3(-0.48,0.66,0.42))));
         float stripe=sin(pr.y*(rocky>0.5?8.0:16.0)+pr.x*(rocky>0.5?2.4:1.3)+sin(pr.x*4.2+pr.y*6.0));
-        float grain=hash(floor(pr*vec2(rocky>0.5?22.0:7.0,rocky>0.5?16.0:5.0)+9.0));
+        float grain=hash21(floor(pr*vec2(rocky>0.5?22.0:7.0,rocky>0.5?16.0:5.0)+9.0));
         float mark=mix(smoothstep(0.18,0.82,stripe*0.5+0.5),grain,rocky);
         float rim=pow(max(0.0,1.0-n.z),2.7);
         vec3 surface=mix(base,pale,0.2+mark*bands)*(0.07+0.93*sunlight)+pale*rim*sunlight*0.3;

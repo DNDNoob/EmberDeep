@@ -5,18 +5,15 @@ import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
 import {crossedDoor} from './stillwood.js';
 import {spotted} from './room-mobs.js';
+import {clamp} from './lib/math.js';
+import {mulberry32} from './lib/rng.js';
 
 const EYE=1.6;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const NAMES=['Pebble','Miso','Clover','Juniper','Bramble','Butter'];
 const SHIRTS=[0xe25b45,0x3cb8b0,0xf0c14a,0x7d6bdc,0xef8f6b,0x5aa2e6];
 
-function mulberry(a){
-  return ()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296};
-}
-
 export function hamletRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
-  const rnd=mulberry((seed*1e6)|0);
+  const rnd=mulberry32((seed*1e6)|0);
   cam.fov=72;cam.near=0.08;cam.far=180;
   const sky=new THREE.Color(0x8ecaf2);
   const prevBg=scene.background;

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {appearanceChoice,appearanceField as fields} from './player-appearance.js';
 import {jacketColorHex} from './jacket.js';
+import {lcg} from './lib/rng.js';
 
 let backdrop;
 function café(){
@@ -9,8 +10,7 @@ function café(){
   const g=canvas.getContext('2d');
   const rect=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
   rect('#512d3d',0,0,192,120);rect('#19374b',7,9,178,64);rect('#4b576b',11,14,170,47);
-  let seed=416;
-  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  const rand=lcg(416);
   for(let x=12;x<181;x+=3+Math.floor(rand()*9)){
     const h=7+Math.floor(rand()*33),w=4+Math.floor(rand()*6);
     rect(rand()<.5?'#243c58':'#344758',x,59-h,w,h);

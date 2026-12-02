@@ -69,6 +69,9 @@ import {createGlitchPark,PARK_FIRE_DEPTH} from './glitch-park.js';
 import {WEAPONS,WEAPON} from './weapons.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
+import {mulberry32,hashStr} from './lib/rng.js';
+import {clamp} from './lib/math.js';
+import {HASH31C,VNOISE3C} from './lib/glsl.js';
 
 const $ = id => document.getElementById(id);
 const phoneSettings=document.querySelector('.phone-settings');
@@ -121,10 +124,7 @@ if(!renderer){
 const gl=renderer.getContext();
 if(Q>0&&!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))Q=0;
 /* ---------- utilities ---------- */
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
 function randSeed(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.random()*c.length|0];return s}
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 let archiveRun=null;
 const spikeBoots=(()=>{const saved=lsGet('spikeBoots',null);return {owned:saved?.owned===true,equipped:saved?.owned===true&&saved?.equipped===true}})();
 const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith']);
@@ -843,11 +843,9 @@ function getWorldMat(F,k){
 }
 // characters, creatures and decor: painted procedural materials on top of physically based shading
 const MAT_GLSL=`
-float h3(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
-float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
-  return mix(mix(mix(h3(i),h3(i+vec3(1,0,0)),f.x),mix(h3(i+vec3(0,1,0)),h3(i+vec3(1,1,0)),f.x),f.y),
-             mix(mix(h3(i+vec3(0,0,1)),h3(i+vec3(1,0,1)),f.x),mix(h3(i+vec3(0,1,1)),h3(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float fbm3(vec3 p){return n3(p)*0.6+n3(p*2.3)*0.3+n3(p*5.1)*0.1;}
+${HASH31C}
+${VNOISE3C}
+float fbm3(vec3 p){return vnoise3c(p)*0.6+vnoise3c(p*2.3)*0.3+vnoise3c(p*5.1)*0.1;}
 // Embroidery motifs from a per-vertex band coordinate (npc_kit trimBand 'band', stole borders): b.x = cell coordinate along the band
 // (one motif per unit, an integer count round a closed loop), b.y = 2*motif + v with v 0..1 across the band. Pattern only, no textures.
 float sdSegE(vec2 p,vec2 a,vec2 b){vec2 pa=p-a,ba=b-a;return length(pa-ba*clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0));}
@@ -905,14 +903,14 @@ function paintedMaterial(glowBase){
       alb=mix(alb,alb*vec3(1.06,0.9,0.86),smoothstep(0.45,0.75,fbm3(q*90.0))*0.5); // blotches and age spots
       mRough=0.66;mSss=0.28;mRimK=0.015;mBump=1.0;
     }else if(m==13){ // sculpted cloth: folds are in the geometry, so the shader only adds weave, nap and sheen
-      float folds=n3(vec3(q.x*55.0,q.y*5.0,q.z*55.0));
+      float folds=vnoise3c(vec3(q.x*55.0,q.y*5.0,q.z*55.0));
       float weave=sin(q.y*1500.0)*sin((q.x+q.z)*1500.0);
       alb*=(0.88+0.2*folds)*(0.93+0.14*mott)*(1.0+0.06*weave*fine*wFade);mRough=0.88;mRimK=0.09;mBump=1.0;
       if(!gl_FrontFacing)alb*=0.5; // simulated cloth is a single sheet: its inside (sleeve mouths, hem) is darker
       if(mo>2.5&&mo<3.5){ // stole: gold meander border worked into the cloth
-        float th=max(emb.x,emb.y);mEmb=th;alb=mix(alb,vec3(0.82,0.6,0.2)*(0.78+0.3*n3(q*400.0)),th);mRough=mix(0.9,0.45,th);mMetal=0.3*th;
+        float th=max(emb.x,emb.y);mEmb=th;alb=mix(alb,vec3(0.82,0.6,0.2)*(0.78+0.3*vnoise3c(q*400.0)),th);mRough=mix(0.9,0.45,th);mMetal=0.3*th;
       }else if(mo>4.5){ // leather: grain, no weave
-        float gr=fbm3(q*210.0);alb*=0.8+0.4*gr;alb*=1.0-0.35*smoothstep(0.55,0.75,n3(q*520.0));mRough=0.55;mRimK=0.02;mSss=0.0;
+        float gr=fbm3(q*210.0);alb*=0.8+0.4*gr;alb*=1.0-0.35*smoothstep(0.55,0.75,vnoise3c(q*520.0));mRough=0.55;mRimK=0.02;mSss=0.0;
       }
     }else if(m==15){ // sculpted trim: gold thread embroidery, a running pattern of stitched diamonds
       float a=atan(q.z,q.x)*40.0,st=abs(fract(a+q.y*120.0)-0.5)+abs(fract(q.y*160.0)-0.5);
@@ -921,7 +919,7 @@ function paintedMaterial(glowBase){
       }else{
         alb*=(0.82+0.3*smoothstep(0.35,0.45,st*(mo>0.5?0.0:1.0)+(mo>0.5?0.4:0.0)))*(0.9+0.2*mott);mRough=0.42;mMetal=0.35;mRimK=0.03;
         if(mo>0.5){ // embroidered band: dark ember ink over gold thread, border lines and beads
-          float ink=max(emb.x,emb.y);mEmb=ink;alb=mix(alb,vec3(0.36,0.05,0.03)*(0.8+0.4*n3(q*300.0)),ink*0.93);mMetal=0.35*(1.0-0.75*ink);mRough=mix(0.42,0.8,ink);
+          float ink=max(emb.x,emb.y);mEmb=ink;alb=mix(alb,vec3(0.36,0.05,0.03)*(0.8+0.4*vnoise3c(q*300.0)),ink*0.93);mMetal=0.35*(1.0-0.75*ink);mRough=mix(0.42,0.8,ink);
         }
       }
       mBump=1.0;
@@ -952,11 +950,11 @@ function paintedMaterial(glowBase){
         float ed=abs(vBand.x*2.0-1.0);if(ca<mix(0.3,0.5,smoothstep(0.6,0.95,vBand.y))+0.16*smoothstep(0.55,1.0,ed)+0.22*smoothstep(0.75,1.0,vBand.y)+(hs-0.5)*0.16)discard;
         alb*=st.rgb*0.78;alb=min(alb,vec3(0.62));mRough=0.7;mRimK=0.006;mBump=0.0;mHairH=0.0;
       }else{
-      float vw=fl.y+0.0011*(n3(vec3(fl.x*55.0,fl.y*140.0,2.0))-0.5)*fd1;      // strands wander a little along their length
-      float s1=n3(vec3(vw*f1,fl.x*f1*0.07,3.1)),s2=n3(vec3(vw*f2,fl.x*f2*0.055,7.7));
+      float vw=fl.y+0.0011*(vnoise3c(vec3(fl.x*55.0,fl.y*140.0,2.0))-0.5)*fd1;      // strands wander a little along their length
+      float s1=vnoise3c(vec3(vw*f1,fl.x*f1*0.07,3.1)),s2=vnoise3c(vec3(vw*f2,fl.x*f2*0.055,7.7));
       float strand=clamp(0.5+(mix(0.5,s1,fd1)*0.55+mix(0.5,s2,fd2)*0.45-0.5)*2.6,0.0,1.0); // 0..1, mean 0.5, stretched (value noise is low contrast)
       mHairH=(strand-0.5)*(0.35+0.65*fd1);
-      float yel=smoothstep(0.5,0.85,n3(vec3(fl.y*f1*0.3,fl.x*24.0,11.0))),dk=smoothstep(0.78,0.97,mix(0.5,s2,fd2));
+      float yel=smoothstep(0.5,0.85,vnoise3c(vec3(fl.y*f1*0.3,fl.x*24.0,11.0))),dk=smoothstep(0.78,0.97,mix(0.5,s2,fd2));
       alb*=(0.74+0.5*strand)*(1.0-0.22*dk);
       alb*=mix(vec3(1.0),vec3(1.05,0.97,0.78),yel*0.7);                          // yellowed strands among the white
       alb=mix(alb,vec3(0.52,0.42,0.38)*(0.8+0.4*strand),sk*0.55);                 // roots: stubble grey-brown where the hair meets skin
@@ -967,27 +965,27 @@ function paintedMaterial(glowBase){
       if(abs(det)>1e-12){vec3 tt=(dpx*vy-dpy*vx)/det;float tl=length(tt);if(tl>1e-9){mTan=tt/tl;mKK=(card||shell)?1.0:(1.0-sk)*(1.0-smoothstep(0.3,0.8,fwv*f1));}}
     }
     else if(m==2){
-      float folds=n3(vec3(q.x*55.0,q.y*5.0,q.z*55.0));
+      float folds=vnoise3c(vec3(q.x*55.0,q.y*5.0,q.z*55.0));
       float weave=sin(q.y*1500.0)*sin((q.x+q.z)*1500.0);
       alb*=(0.8+0.26*folds)*(0.93+0.14*mott)*(1.0+0.07*weave*fine);mRough=0.95;mRimK=0.03;
     }else if(m==3){
-      float bl=fbm3(q*50.0),scr=smoothstep(0.78,0.84,n3(vec3(q.x*260.0,q.y*22.0,q.z*260.0)));
+      float bl=fbm3(q*50.0),scr=smoothstep(0.78,0.84,vnoise3c(vec3(q.x*260.0,q.y*22.0,q.z*260.0)));
       alb*=0.72+0.45*bl;alb=mix(alb,alb*1.5+0.03,scr*0.5*fine);mRough=0.5;
     }else if(m==4){
-      float br=n3(vec3(q.x*26.0,q.y*420.0,q.z*26.0)),rust=smoothstep(0.6,0.82,fbm3(q*40.0));
+      float br=vnoise3c(vec3(q.x*26.0,q.y*420.0,q.z*26.0)),rust=smoothstep(0.6,0.82,fbm3(q*40.0));
       alb*=0.82+0.28*br*fine;alb=mix(alb,vec3(0.3,0.15,0.07),rust*0.5);mRough=mix(0.32,0.9,rust);mMetal=mix(0.55,0.0,rust);
     }else if(m==5){
-      float st=n3(vec3(q.x*150.0,q.y*8.0,q.z*150.0));alb*=0.68+0.55*st;mRough=0.42;
+      float st=vnoise3c(vec3(q.x*150.0,q.y*8.0,q.z*150.0));alb*=0.68+0.55*st;mRough=0.42;
     }else if(m==6){
-      float gr=n3(vec3(q.x*80.0,q.y*6.0,q.z*80.0)),pl=smoothstep(0.42,0.5,abs(fract(atan(q.z,q.x)*1.9+0.5)-0.5));
+      float gr=vnoise3c(vec3(q.x*80.0,q.y*6.0,q.z*80.0)),pl=smoothstep(0.42,0.5,abs(fract(atan(q.z,q.x)*1.9+0.5)-0.5));
       alb*=(0.7+0.36*gr)*(0.72+0.28*pl);mRough=0.78;
     }else if(m==7){mGlow=1.0;}
     else if(m==8){mRough=0.12;}
     else if(m==9){
-      float sp=fbm3(q*60.0),cr=smoothstep(0.035,0.0,abs(n3(q*13.0)-0.5));
+      float sp=fbm3(q*60.0),cr=smoothstep(0.035,0.0,abs(vnoise3c(q*13.0)-0.5));
       alb*=0.72+0.45*sp;alb*=1.0-cr*0.5;mRough=0.88;
     }else if(m==10){
-      float wv=n3(vec3(q.x*40.0,q.y*9.0,q.z*40.0));alb*=0.7+0.5*wv;mRough=1.0;mRim=1.0;
+      float wv=vnoise3c(vec3(q.x*40.0,q.y*9.0,q.z*40.0));alb*=0.7+0.5*wv;mRough=1.0;mRim=1.0;
     }else if(m==11){mRough=0.1;mGlow=0.55;}
     mCh=m==12?0.9:(m>=13&&m<=15)?1.0:(m==8?0.5:0.0);
     diffuseColor.rgb=pow(max(alb,vec3(0.0)),vec3(2.2));
@@ -996,8 +994,8 @@ function paintedMaterial(glowBase){
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   if(mBump>0.5){ // real bump from a procedural height (metres), so pores, weave and strands catch the light without any triangles
     vec3 q=vLoc.xyz;int m=int(floor(vLoc.w+0.002));float fn=clamp(1.6-vViewPosition.z*0.45,0.0,1.0);float hh=0.0;
-    if(m==12){hh=0.00012*n3(q*380.0)+mAux*0.0005*(1.0-abs(n3(vec3(q.x*70.0,q.y*330.0,q.z*70.0))*2.0-1.0));} // pores, and creases where the mesh asks for them
-    else if(m==13||m==15){hh=0.0006*(n3(q*160.0)-0.5)+0.0003*fn*mWeave*sin(q.y*1500.0)*sin((q.x+q.z)*1500.0)+0.0005*mEmb;}
+    if(m==12){hh=0.00012*vnoise3c(q*380.0)+mAux*0.0005*(1.0-abs(vnoise3c(vec3(q.x*70.0,q.y*330.0,q.z*70.0))*2.0-1.0));} // pores, and creases where the mesh asks for them
+    else if(m==13||m==15){hh=0.0006*(vnoise3c(q*160.0)-0.5)+0.0003*fn*mWeave*sin(q.y*1500.0)*sin((q.x+q.z)*1500.0)+0.0005*mEmb;}
     else if(m==14){hh=0.00045*mHairH;}
     vec2 dh=vec2(dFdx(hh),dFdy(hh))*fn;
     vec3 sX=dFdx(-vViewPosition),sY=dFdy(-vViewPosition),R1=cross(sY,normal),R2=cross(normal,sX);

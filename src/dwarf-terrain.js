@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import {heightGrid,makeRock,rockPush,rockSurface} from './rock-walking.js';
+import {lcg as rng} from './lib/rng.js';
 
 const {clamp,smoothstep,lerp}=THREE.MathUtils;
 function hash(x,y){
   const key=Math.imul(x+119,1597334677)^Math.imul(y+37,3812015801);
   return (Math.imul(key^(key>>>13),1274126177)>>>0)/4294967295;
 }
-const rng=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
 function noise(x,y,period=0){
   let ix=Math.floor(x);const iy=Math.floor(y),u=x-ix,v=y-iy;
   let right=ix+1;

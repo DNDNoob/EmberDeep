@@ -14,6 +14,8 @@
 
 /* ---------------------------------------------------------------- the sculpt */
 
+import {smin,smax} from './sculpt.js';
+import {lcg} from './lib/rng.js';
 const sq=v=>v*v;
 // distance to an ellipsoid (a cheap approximation that is good near the surface)
 function ell(x,y,z,cx,cy,cz,rx,ry,rz){
@@ -21,8 +23,6 @@ function ell(x,y,z,cx,cy,cz,rx,ry,rz){
   const k0=Math.sqrt(x*x+y*y+z*z),k1=Math.sqrt(sq(x/rx)+sq(y/ry)+sq(z/rz));
   return k1<1e-9?-Math.min(rx,ry,rz):k0*(k0-1)/k1;
 }
-const smin=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*0.25};
-const smax=(a,b,k)=>-smin(-a,-b,k);
 
 // where things sit (head space)
 export const FACE={
@@ -408,7 +408,7 @@ void main(){vec3 p=position;p.xz+=floor(uCam.xz/${S}.+0.5)*${S}.;vec4 w=modelMat
   const grid=new THREE.LineSegments(gg,gm);grid.frustumCulled=false;group.add(grid);
   // motes: world-fixed specks that wrap around the camera, so falling makes them stream upward
   const n=hi?420:150,mp=new Float32Array(n*3),ms=new Float32Array(n);
-  let sd=12345;const rnd=()=>(sd=(sd*1664525+1013904223)>>>0)/4294967296;
+  const rnd=lcg(12345);
   for(let i=0;i<n;i++){mp[i*3]=(rnd()-0.5)*2;mp[i*3+1]=rnd();mp[i*3+2]=(rnd()-0.5)*2;ms[i]=0.4+rnd()*rnd()*2.2}
   const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(mp,3));pg.setAttribute('aSize',new THREE.BufferAttribute(ms,1));
   const pm=new THREE.ShaderMaterial({uniforms:{...U,uPx:{value:1}},transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,

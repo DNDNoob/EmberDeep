@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {bayControlStairs,buildHangarControl} from './hangar-control.js';
 import {worldSign} from './archive-hall.js';
+import {mulberry32 as rngOf} from './lib/rng.js';
 
 export const WALL_Z=15.03;                 // centre of the lobby stone wall (0.18 thick)
 export const WINDOWS=[{x0:-6.4,x1:-0.7,y0:1.15,y1:4.25},{x0:0.7,x1:6.4,y0:1.15,y1:4.25}];
@@ -50,7 +51,6 @@ export function wallRects(bottom,top,half){
   return out;
 }
 
-const rngOf=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 function canvasTex(w,h,draw,{repeat=false,aniso=4}={}){
   const c=document.createElement('canvas');c.width=w;c.height=h;
   draw(c.getContext('2d'),w,h);

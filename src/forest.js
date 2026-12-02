@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 import {stillwoodProp} from './stillwood.js';
 import {natureMaterial} from './nature.js';
+import {hashStr as hs,mulberry32 as rngOf} from './lib/rng.js';
+import {HASH31C,VNOISE3C} from './lib/glsl.js';
 export const INSET=0.12, CORE_H=1.6;
 const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
-const hs=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0};
-const rngOf=a=>function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const ih=(x,y,z,s)=>{let h=(x*374761393+y*668265263+z*1013904223+s*1274126177)|0;h=Math.imul(h^(h>>>13),1274126177);h^=h>>>16;return(h>>>0)/4294967296};
 function vn3(x,y,z,s){const ix=Math.floor(x),iy=Math.floor(y),iz=Math.floor(z),fx=x-ix,fy=y-iy,fz=z-iz,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy),w=fz*fz*(3-2*fz);
   const L=(a,b,t)=>a+(b-a)*t,c=(i,j,k)=>ih(ix+i,iy+j,iz+k,s);
@@ -428,17 +428,11 @@ export function createForest({UT,Q,shadows}){
     sh.fragmentShader=sh.fragmentShader
       .replace('(nn-.5)*.3*fd','(nn-.5)*.06*fd')
       .replace('#include <common>',`#include <common>
-        float bushHash(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
-        float bushNoise(vec3 p){
-          vec3 a=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-          return mix(mix(mix(bushHash(a),bushHash(a+vec3(1,0,0)),f.x),
-                         mix(bushHash(a+vec3(0,1,0)),bushHash(a+vec3(1,1,0)),f.x),f.y),
-                     mix(mix(bushHash(a+vec3(0,0,1)),bushHash(a+vec3(1,0,1)),f.x),
-                         mix(bushHash(a+vec3(0,1,1)),bushHash(a+vec3(1,1,1)),f.x),f.y),f.z);
-        }`)
+        ${HASH31C}
+        ${VNOISE3C}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-        float crowns=bushNoise(vOP*vec3(15.,24.,15.));
-        float tips=bushNoise(vOP*vec3(47.,62.,47.)+7.3);
+        float crowns=vnoise3c(vOP*vec3(15.,24.,15.));
+        float tips=vnoise3c(vOP*vec3(47.,62.,47.)+7.3);
         float layers=smoothstep(.22,.79,crowns*.73+tips*.27);
         diffuseColor.rgb*=mix(.48,1.70,layers);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.18,1.08,.75),smoothstep(.52,.97,tips)*.48);

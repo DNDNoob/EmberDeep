@@ -15,6 +15,7 @@
    The walkable lobby (game state 'title': menu room, archives, lift ride) plays 'lobby', and 'elevator' while riding the lift down (info.lift); a chase plays 'chase' if it has tracks, otherwise ducks the floor track by CHASE_DUCK_DB.
    Silent: strange-door rooms (except those in ROOM_KEY, e.g. the still wood, which plays 'stillwood' via info.room), the Humming Rooms, dead. Paused: lowered. A voice-chat peer talking ducks by VOICE_DUCK_DB.
    Each list holds one or more URLs; one is picked at random when the track starts. Tracks loop. */
+import {clampMM as clamp} from './lib/math.js';
 export const MUSIC_TRACKS={lobby:['music/lobby-1.ogg','music/lobby-2.ogg'],elevator:['music/elevator-1.ogg','music/elevator-2.ogg'],stonework:['music/stonework-1.ogg','music/stonework-2.ogg'],moss:['music/moss-1.ogg','music/moss-2.ogg'],cinder:['music/cinder-1.ogg','music/cinder-2.ogg'],
   frost:['music/frost-1.ogg','music/frost-2.ogg'],hollow:['music/hollow-1.ogg','music/hollow-2.ogg'],blackhush:['music/blackhush-1.ogg','music/blackhush-2.ogg'],chase:['music/chase-1.ogg','music/chase-2.ogg'],
   'The Bone Galleries':['music/bones-1.ogg','music/bones-2.ogg'],'The Rustworks':['music/rust-1.ogg','music/rust-2.ogg'],'The Glimmer Veins':['music/glimmer-1.ogg','music/glimmer-2.ogg'],forest:['music/forest-1.ogg','music/forest-2.ogg'],
@@ -32,7 +33,7 @@ let volHook=null;
 export function onVolumes(fn){volHook=fn;if(fn)fn({...vol})}
 const FADE_TAU=1.0;           // seconds; 3 tau is the ~3 s crossfade
 const DUCK_TAU=0.35,CHASE_DUCK_DB=-6,VOICE_DUCK_DB=-8,PAUSE_LEVEL=0.35,CHASE_HOLD=2.5,DIE_AFTER=4.2;
-const db=x=>Math.pow(10,x/20),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const db=x=>Math.pow(10,x/20);
 
 let ac=null,mst=null,musicBus=null,sfxBus=null,ambBus=null,duck=null,store=null;
 const vol={...DEFAULT_VOL},voices=new Map(),bufs=new Map(),failed=new Set();

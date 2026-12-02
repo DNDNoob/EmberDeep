@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {landingMazeZ,liftBackZ,liftCabinZ,liftGateZ,liftMouthHalf,liftMouthHeight,liftMouthLamp} from './lift-dock.js';
+import {HASH31,VNOISE3} from './lib/glsl.js';
 
 const boxGeometry=new THREE.BoxGeometry();
 const boulderGeometry=new THREE.IcosahedronGeometry(1,1);
@@ -13,17 +14,12 @@ rock.onBeforeCompile=shader=>{
     #endif
     shaftRock=(modelMatrix*shaftPoint).xyz;`);
   shader.fragmentShader=`varying vec3 shaftRock;
-    float shaftHash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-    float shaftNoise(vec3 p){
-      vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
-      return mix(mix(mix(shaftHash(i),shaftHash(i+vec3(1,0,0)),f.x),
-                     mix(shaftHash(i+vec3(0,1,0)),shaftHash(i+vec3(1,1,0)),f.x),f.y),
-                 mix(mix(shaftHash(i+vec3(0,0,1)),shaftHash(i+vec3(1,0,1)),f.x),
-                     mix(shaftHash(i+vec3(0,1,1)),shaftHash(i+vec3(1,1,1)),f.x),f.y),f.z);
-    }\n`+shader.fragmentShader.replace('#include <color_fragment>',`
+    ${HASH31}
+    ${VNOISE3}
+`+shader.fragmentShader.replace('#include <color_fragment>',`
     #include <color_fragment>
     vec3 p=shaftRock;
-    float broad=shaftNoise(p*1.45),grain=shaftNoise(p*21.0);
+    float broad=vnoise3(p*1.45),grain=vnoise3(p*21.0);
     float bands=p.y*3.0+p.z*0.82-p.x*0.48+1.42*broad;
     float strata=smoothstep(-0.6,0.8,sin(bands));
     float seam=pow(max(0.0,sin(bands*0.58)),19.0)*smoothstep(0.31,0.61,broad);

@@ -9,6 +9,7 @@ import {bayPressureCycle} from './hangar-systems.js';
 import {createBayLobbyGate,lobbyReleaseSeconds} from './bay-lobby-gate.js';
 import {CAMERA_VIEWS,cameraViewRig,nextCameraView,sceneCameraClearance} from './camera-view.js';
 import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply} from './ship-intro-art.js';
+import {clampMM as clamp} from './lib/math.js';
 
 const warning='Error. Response not detected. Check Ship Computer for details.';
 const dockingRequest='Sending docking sequence…';
@@ -22,7 +23,6 @@ const surfaceGravity=.45;
 const shipViews=['cockpit','chase','flyby'];
 const shipViewLabels={cockpit:'Cockpit view',chase:'Chase view',flyby:'Flyby view'};
 const computerActions=new Set(['read','log','scope','window','hail','obera','queue','wait','cargo','atmosphere','fuel','launch']);
-const clamp=THREE.MathUtils.clamp;
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
 export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,aimServiceDoor,arrive,controls,flightControls,cameraControl,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {outpostArcade,outpostCamera,walkOutpost,TABLE_HEIGHT,TABLE_SCALE,EYE} from './moose-arcade.js';
 import {spotted} from './room-mobs.js';
+import {clampMM as clamp} from './lib/math.js';
 
 export const MOOSE_TOWER_PRICE=3;
 export const MOOSE_SPIKE_PRICE=5;
@@ -33,7 +34,6 @@ const RANGE=2.55,FLIGHT=.24,REVIVE_TIME=2.8,GOOSE_HP=8,LAST=PATH.length-1;
 const MOTHER_GOOSE={hp:252,speed:1.98,gems:0,geese:0};
 const HATCH_TIME=2.9;
 const roundRules=index=>MOOSE_ROUNDS[index]||MOTHER_GOOSE;
-const clamp=THREE.MathUtils.clamp;
 
 function along(distance){
   const index=clamp(Math.floor(distance),0,PATH.length-2),t=clamp(distance-index,0,1);

@@ -44,6 +44,7 @@
                {every:[14,40], vol:[.3,.8], play(a){a.tick({f:1800,q:2,dur:.02,amp:.12});a.tick({f:900,q:1,dur:.03,amp:.08,when:.03})}} ] }); // twig snap
    Do not make anything that sounds like a footstep, a knock, a growl or breathing: those are danger cues.
 */
+import {clampMM as clamp} from './lib/math.js';
 export const AMBIENCE_LEVEL=1;         // one tunable level for the whole ambience bus (master is 0.55 on top of this)
 const FADE_TAU=0.55;                   // seconds; a 3 tau fade is ~1.65 s
 const DIE_AFTER=3.2;                   // a faded-out voice is torn down after this many seconds
@@ -52,7 +53,7 @@ export function registerAmbience(key,spec){registry.set(key,spec);return spec}
 
 let ac=null,bus=null,noiseBuf=null,offline=false,cur=null;
 const dying=[],fired={};let shotsLive=0,last={},forced=null,rnd=Math.random;
-const rand=(a,b)=>a+rnd()*(b-a),pick=a=>a[(rnd()*a.length)|0],clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const rand=(a,b)=>a+rnd()*(b-a),pick=a=>a[(rnd()*a.length)|0];
 
 export function initAmbience(ctx,master,noise){
   killAll();

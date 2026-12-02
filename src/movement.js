@@ -2,7 +2,7 @@
 // All numbers are in MAZE units (eye height 0.62). A room in human scale (eye 1.6) passes scale = eye / 0.62,
 // so speeds, jump height, gravity and footstep timing are multiplied up and it FEELS the same as the maze.
 // To change how the whole game moves, change MOVE. Rooms only declare exceptions (see MODES in rooms.js).
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+import {clamp} from './lib/math.js';
 export const MOVE={
   eye:0.62,                    // the maze eye height the numbers below belong to
   crouchSpeed:0.54, crouchEye:0.61,

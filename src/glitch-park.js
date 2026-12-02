@@ -9,12 +9,12 @@
 import * as THREE from 'three';
 import {createRoomWalker,lookStep,lookBy,bobY} from './movement.js';
 import {person} from './wheel-breaks.js';
+import {TAU,clamp,ease} from './lib/math.js';
+import {mulberry32 as rng} from './lib/rng.js';
 
 // from this floor the park comes back a second time, on fire; shallower floors get only the sunny visit
 export const PARK_FIRE_DEPTH=11;
 
-const TAU=Math.PI*2,clamp=(v,a,b)=>v<a?a:v>b?b:v,ease=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
-const rng=seed=>()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const EYE=1.6,BOUND=30,PATH_R=9.8;
 const cvTex=(w,h,draw,rep)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;
   if(rep){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(rep,rep);t.anisotropy=4}return t};

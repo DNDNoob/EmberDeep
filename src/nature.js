@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import {sdEllipsoid, sdRoundCone, sdSphere, smin, smax, ssub, smoothstep, noise, fbm, worley, setSeed, sculptGen, simplifyGen, flattenGen} from './sculpt.js';
 import {loadBake, saveBake} from './npc_cache.js';
+import {mulberry32 as mulberry, hashStr} from './lib/rng.js';
+import {clamp, TAU} from './lib/math.js';
 
 export const NATURE_KINDS = ['oak', 'fir', 'snag', 'boulder', 'slab', 'mossrock', 'shrub', 'succulent', 'tulip', 'daisy', 'grass'];
 const KIT_HASH = typeof __KIT_HASH__ !== 'undefined' ? __KIT_HASH__ : 'dev';
@@ -16,12 +18,8 @@ export const NATURE_BUDGET = {
 };
 
 /* ---------- small helpers ---------- */
-const hashStr = s => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
-const mulberry = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const fract = x => x - Math.floor(x);
 const ihash = (i, s) => fract(Math.sin(i * 127.1 + s * 311.7) * 43758.5453);
-const TAU = Math.PI * 2;
 const srgb2lin = c => c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 const lin2srgb = c => c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 function hex2rgb(h) { if (Array.isArray(h)) return h; if (typeof h === 'string') h = parseInt(h.replace('#', ''), 16); return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; }

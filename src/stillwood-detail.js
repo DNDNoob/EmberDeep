@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {makeHollowTree} from './stillwood-hollow.js';
 import {createFoxHunt,stepFoxHunt} from './stillwood-hunt.js';
+import {TAU} from './lib/math.js';
 
-const TAU=2*Math.PI;
 const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});
 const group=(parent,x=0,y=0,z=0)=>{
   const g=new THREE.Group();

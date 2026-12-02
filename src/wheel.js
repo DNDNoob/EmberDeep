@@ -4,6 +4,8 @@
 // pointer when angle mod 2PI falls inside it, so sliceAt(angle) is the result, and planSpin() picks the final
 // angle for a result chosen up front: what the pointer shows is always what happens.
 import * as THREE from 'three';
+import {mulberry32 as rng} from './lib/rng.js';
+import {TAU} from './lib/math.js';
 
 export const WOF_SLICES=[
   {name:'Walmart',col:'#1b63c6'},
@@ -34,7 +36,6 @@ export const WOF_N=WOF_SLICES.length;
 export const WOF_W=Math.PI*2/WOF_N;              // one slice
 export const WOF_R=0.48;                         // disc radius (m)
 export const WOF_HUB=0.8;                        // height of the axle above the floor
-const TAU=Math.PI*2;
 const mod=(a,n)=>((a%n)+n)%n;
 
 export const sliceAt=a=>Math.floor(mod(a,TAU)/WOF_W)%WOF_N;
@@ -71,7 +72,6 @@ export function pegPush(angle){
 }
 
 let faceCanvas=null,bannerCanvas=null;
-function rng(seed){let s=seed>>>0;return()=>{s=(s+0x6D2B79F5)>>>0;let t=s;t=Math.imul(t^(t>>>15),t|1);t^=t+Math.imul(t^(t>>>7),t|61);return((t^(t>>>14))>>>0)/4294967296}}
 function grain(ctx,w,h,amt,seed){
   const r=rng(seed),im=ctx.getImageData(0,0,w,h),d=im.data;
   for(let i=0;i<d.length;i+=4){const n=(r()-0.5)*amt;d[i]+=n;d[i+1]+=n;d[i+2]+=n}

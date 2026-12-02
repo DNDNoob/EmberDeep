@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
 import {hangarAtmosphere,hangarFuel} from './hangar-systems.js';
 import {lobbyReleaseSeconds} from './bay-lobby-gate.js';
+import {clampMM as clamp} from './lib/math.js';
 
 const X=5.45,Z=17.55,Y=5.35,WIDTH=7.3,DEPTH=4.28;
 const front=Z+DEPTH/2,back=Z-DEPTH/2,doorX=X+WIDTH/2;
 const top=doorX+.42,bottom=19.55,stairsZ=Z,stairsWidth=2.06;
 export const bayControlStairs={x:bottom,z:stairsZ};
-const clamp=THREE.MathUtils.clamp;
 const cube=new THREE.BoxGeometry();
 
 export function buildHangarControl(parent,lobby){

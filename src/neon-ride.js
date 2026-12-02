@@ -14,6 +14,7 @@
 // board of everyone's scores. o.neon carries the messages: party(), send(m), peers() (their aim and score) and take() (their events).
 import * as THREE from 'three';
 import {MOVE,lookStep} from './movement.js';
+import {mulberry32} from './lib/rng.js';
 
 export const NEON={gap:2.7,speed:3.3,start:3,eye:1.22,barrier:2.05,popAhead:13,stayBehind:2.5,cooldown:0.2,hold:0.3,steps:24,step:9,
   wide:10,high:7,           // the ride building: half its width, and its height
@@ -30,7 +31,7 @@ export const NEON_PRIZES=[
 export const neonTier=score=>{let t=0;for(let i=0;i<NEON_PRIZES.length;i++)if(score>=NEON_PRIZES[i].min)t=i;return t};
 // what each cutout is worth
 export const NEON_PTS={alien:10,far:5,saucer:50,astronaut:-30,boss:100,bossHit:3,comet:15,cometHit:-20};   // boss: the big alien falls
-const rng=seed=>{let a=seed>>>0||1;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const rng=seed=>mulberry32(seed>>>0||1);
 // the course: the track's points, and the cutouts along it (s: metres along the track where it stands, side, how far off, what it is)
 export function neonCourse(seed){
   const r=rng(seed),pts=[new THREE.Vector3(0,0,8),new THREE.Vector3(0,0,0)];let h=0,x=0,z=0;

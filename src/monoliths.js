@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
+import {clampMM as clamp} from './lib/math.js';
+import {HASH31,VNOISE3} from './lib/glsl.js';
 
 const EYE=1.6, PORTAL_Z=-18, TURN=4.1, SCREAM=4.65, VANISH=6.45;
-const clamp=THREE.MathUtils.clamp;
 const smooth=THREE.MathUtils.smoothstep;
 
 function makeSky(group,rand,low){
@@ -13,22 +14,18 @@ function makeSky(group,rand,low){
       void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
     fragmentShader:`varying vec3 direction;
       uniform float seed;
-      float hash(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
-      float noise(vec3 p){
-        vec3 i=floor(p), f=fract(p);f=f*f*(3.0-2.0*f);
-        return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
-                   mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);
-      }
+      ${HASH31}
+      ${VNOISE3}
       void main(){
         vec3 d=normalize(direction), p=d*4.2+vec3(seed,0,0);
-        float n=.55*noise(p)+.27*noise(p*2.2)+.12*noise(p*5.1)+.06*noise(p*11.3);
+        float n=.55*vnoise3(p)+.27*vnoise3(p*2.2)+.12*vnoise3(p*5.1)+.06*vnoise3(p*11.3);
         float band=exp(-3.2*abs(d.y-.25*d.x+.15));
-        vec3 col=vec3(.008,.008,.028)+mix(vec3(.48,.055,.38),vec3(.06,.32,.64),noise(p*.94))*
+        vec3 col=vec3(.008,.008,.028)+mix(vec3(.48,.055,.38),vec3(.06,.32,.64),vnoise3(p*.94))*
           smoothstep(.30,.80,n)*band;
         vec2 q=mat2(.90,-.44,.44,.90)*(d.xy-vec2(-.29,.24));
         q.y*=2.5;
         float r=length(q), a=atan(q.y,q.x);
-        float arm=.5+.5*cos(2.0*a-18.0*r+2.0*noise(p*5.0));
+        float arm=.5+.5*cos(2.0*a-18.0*r+2.0*vnoise3(p*5.0));
         float galaxy=exp(-7.4*r)*(0.27+0.73*pow(arm,4.0));
         col+=step(.0,-d.z)*(vec3(.45,.37,.77)*galaxy+vec3(1,.63,.37)*exp(-31.0*r));
         gl_FragColor=vec4(col,1.0);

@@ -26,6 +26,9 @@ import {rangerOverlook} from './ranger-overlook.js';
 import {MOVE,lookStep,lookBy,bobAdvance,bobY,createRoomWalker,crouchOffset} from './movement.js';
 import {spotted} from './room-mobs.js';
 import {PLANETS,binaryPolar,orbitalPosition,orbitPolar} from './kepler-system.js';
+import {clamp,lerp,TAU,smoothstep as ss} from './lib/math.js';
+import {mulberry32 as rng32} from './lib/rng.js';
+import {HASH21,VNOISE2} from './lib/glsl.js';
 
 // Order is part of seeded door rotation. Add new IDs at the end.
 export const DOOR_KINDS={
@@ -44,11 +47,7 @@ export const DOOR_KINDS={
 };
 const modeOf=k=>DOOR_KINDS[k]?.mode||'walk';
 
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const ss=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)};
-const lerp=(a,b,t)=>a+(b-a)*t;
 // a small seeded generator (mulberry32): one per visit to the mirror room, so a room can be rebuilt exactly for a watcher
-const rng32=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 
 // the falling stones of the kiln: clusters of two to four cells
 const SHAPES=[
@@ -125,16 +124,16 @@ function canvasTex(w,h,draw,repeat){
   if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping}
   return t;
 }
-const rnd=(()=>{let a=1234567;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}})();
+const rnd=rng32(1234567);
 
 // the mirror room's shaders: one lit material for everything (wrap light in two zones, fresnel rim, patterns from world position) and the pane itself
 const LIT_VS=`varying vec3 vN;varying vec3 vW;varying vec2 vUv;
 void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;vN=normalize(transpose(inverse(mat3(modelMatrix)))*normal);vUv=uv;gl_Position=projectionMatrix*viewMatrix*w;}`;
-const NOISE_GLSL=`float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h1(i),h1(i+vec2(1.0,0.0)),f.x),mix(h1(i+vec2(0.0,1.0)),h1(i+vec2(1.0,1.0)),f.x),f.y);}
-float fb(vec2 p){return 0.5*n2(p)+0.3*n2(p*2.1+3.0)+0.2*n2(p*4.3+7.0);}
+const NOISE_GLSL=`${HASH21}
+${VNOISE2}
+float fb(vec2 p){return 0.5*vnoise2(p)+0.3*vnoise2(p*2.1+3.0)+0.2*vnoise2(p*4.3+7.0);}
 float vor(vec2 p){vec2 i=floor(p),f=fract(p);float d1=8.0,d2=8.0;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=vec2(h1(i+g),h1(i+g+17.3));vec2 r=g+o-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 o=vec2(hash21(i+g),hash21(i+g+17.3));vec2 r=g+o-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;}else if(d<d2)d2=d;}
   return sqrt(d2)-sqrt(d1);}`;
 const LIT_FS=`uniform vec3 uCol,uRimC;uniform float uRim,uSpec,uWrap,uGlow,uLit,uPat,uAlpha;
 uniform vec3 uLP[4],uLC[4],uBP,uBC,uAmbP,uAmbB;uniform float uWallZ;
@@ -148,7 +147,7 @@ vec3 pat(int k,vec3 p,vec3 n,vec3 c){
   vec2 q=abs(n.x)>0.6?p.zy:abs(n.z)>0.6?p.xy:p.xz;
   if(k==1){float m=fb(q*3.0)+0.35*fb(q*13.0);c*=0.5+0.75*m;float damp=smoothstep(1.3,0.0,p.y)*fb(q*2.0+9.0);c*=1.0-0.5*damp;float pe=smoothstep(0.6,0.64,fb(q*1.4+4.0));c=mix(c,c*vec3(0.62,0.56,0.5),pe*0.8);}
   else if(k==2){vec2 g=vec2(q.x/0.7+0.5*mod(floor(q.y/0.5),2.0),q.y/0.5);vec2 id=floor(g),f=fract(g);float j=min(min(f.x,1.0-f.x*1.0),min(f.y,1.0-f.y)*0.7);
-    c*=(0.65+0.6*h1(id))*(0.7+0.5*fb(q*8.0))*(0.45+0.55*smoothstep(0.0,0.05,j));}
+    c*=(0.65+0.6*hash21(id))*(0.7+0.5*fb(q*8.0))*(0.45+0.55*smoothstep(0.0,0.05,j));}
   else if(k==3){float y=p.y;
     if(y<1.05){float px=fract(q.x/0.85);float ins=smoothstep(0.05,0.08,px)*smoothstep(0.05,0.08,1.0-px)*smoothstep(0.12,0.15,y)*smoothstep(0.12,0.15,0.93-y);
       float gr=fb(vec2(q.x*6.0,y*50.0));c=uWain*(0.7+0.6*gr)*(0.7+0.4*ins);if(y>0.96)c=uTrim*(0.8+0.4*gr);}
@@ -156,7 +155,7 @@ vec3 pat(int k,vec3 p,vec3 n,vec3 c){
       c=mix(c*0.8,c*1.25,st);c=mix(c,vec3(0.37,0.24,0.10),dm*0.35*(1.0-st));c*=0.75+0.4*fb(q*2.5);}}
   else if(k==4){float row=floor(q.y/0.18),xo=q.x+row*0.73,len=floor(xo/1.4);vec2 id=vec2(len,row);float fx=fract(xo/1.4),fz=fract(q.y/0.18);
     float j=min(min(fz,1.0-fz)*0.18,min(fx,1.0-fx)*1.4);float gr=fb(vec2(q.x*3.0,q.y*60.0)+id*5.0);
-    c*=(0.55+0.75*h1(id))*(0.7+0.55*gr)*(0.5+0.5*smoothstep(0.0,0.006,j));
+    c*=(0.55+0.75*hash21(id))*(0.7+0.55*gr)*(0.5+0.5*smoothstep(0.0,0.006,j));
     vec2 r=q-uRug.xy;vec2 dd=abs(r);if(dd.x<uRug.z&&dd.y<uRug.w){float e=min(uRug.z-dd.x,uRug.w-dd.y);vec3 rc=uRugA;float lz=uRugP<0.5?abs(fract((r.x+r.y)*1.7)-0.5)+abs(fract((r.x-r.y)*1.7)-0.5):uRugP<1.5?abs(fract(r.x*2.6)-0.5)*1.45:abs(fract(max(dd.x/uRug.z,dd.y/uRug.w)*5.0)-0.5)*1.45;rc*=0.85+0.35*smoothstep(0.62,0.4,lz);
       if(e<0.2)rc=uRugB*(0.8+0.5*fb(q*30.0));if(e>0.2&&e<0.27)rc=uRugC;if(e>0.27&&e<0.45)rc=uRugA*0.88*(0.8+0.4*fb(q*12.0));if(e<0.05)rc=vec3(0.5,0.42,0.3);c=rc*(0.8+0.35*fb(q*40.0));}}
   else if(k==5){float g=fb(q*vec2(3.0,42.0));float kn=smoothstep(0.1,0.0,length(fract(q*vec2(0.9,2.2))-0.5)-0.04);c*=(0.6+0.7*g)*(1.0-0.3*kn);}
@@ -196,11 +195,11 @@ float cracks(vec2 p){
     vec2 d=p-h.xy;float r=length(d),a=atan(d.y,d.x);
     float R=(0.3+0.45*h.z)*(1.0+uK*1.3);
     prox=max(prox,1.0-smoothstep(R*0.3,R,r));
-    float ang=a*1.432394+h.w*13.0+(n2(vec2(r*6.0,h.w*9.0))-0.5)*0.9;
+    float ang=a*1.432394+h.w*13.0+(vnoise2(vec2(r*6.0,h.w*9.0))-0.5)*0.9;
     float da=abs(fract(ang+0.5)-0.5)*r*0.698;
     float spoke=(1.0-smoothstep(0.0,0.004+0.005*r,da))*(1.0-smoothstep(R*0.55,R,r));
-    float ring=abs(fract(r/0.17+n2(vec2(a*2.0,h.w))*0.6)-0.5)*0.17;
-    float rm=(1.0-smoothstep(0.0,0.0045,ring))*step(0.45,n2(vec2(a*2.5+h.w*7.0,floor(r/0.17))))*(1.0-smoothstep(R*0.3,R*0.75,r));
+    float ring=abs(fract(r/0.17+vnoise2(vec2(a*2.0,h.w))*0.6)-0.5)*0.17;
+    float rm=(1.0-smoothstep(0.0,0.0045,ring))*step(0.45,vnoise2(vec2(a*2.5+h.w*7.0,floor(r/0.17))))*(1.0-smoothstep(R*0.3,R*0.75,r));
     m=max(m,max(spoke,rm));
     m=max(m,(1.0-smoothstep(0.0,0.05+0.03*h.z,r))*h.z);
   }
@@ -844,7 +843,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // you stand in the back room of a one-way mirror; the timeline (seconds) is fixed, only the smashing and your choice move
   const MIR0={ENTER:17,K:[19,20.9,22.7],STOP:23.7,HEAD:24.4,BODY:26.6,WALK:28.2,SMASH:30.6,CAN:31.2,CHOICE:32.2,NB:13,BREAK:14,SZ:-4.1,LOOK:0.8};
   function mirror(seed){
-    const LOW=!!o.low,TAU=Math.PI*2,S={held:false,ht:-9,aim:false,splats:[],sn:0,spj:-1,spc:0,spt:[0,1.5,-1],btn:['USE',false],t:0,yaw:0,pitch:0.02,said:0,ch:0,ct:-1,bt:-1,sm:0,sel:-1,prev:null,lk:0,shk:0,leaveT:-1,want:null,touch:false,nb:0,blind:0,ph:'watch',eyeY:1.6,fr:false,fb:0,gb:-1,st:false,tg:'',tx:0,tz:0.1,tyaw:0,tpit:0.02,hasPose:false,dip:0,tjy:0,lamp:1,lampK:1,lockT:-9,lockC:0,locks:0};
+    const LOW=!!o.low,S={held:false,ht:-9,aim:false,splats:[],sn:0,spj:-1,spc:0,spt:[0,1.5,-1],btn:['USE',false],t:0,yaw:0,pitch:0.02,said:0,ch:0,ct:-1,bt:-1,sm:0,sel:-1,prev:null,lk:0,shk:0,leaveT:-1,want:null,touch:false,nb:0,blind:0,ph:'watch',eyeY:1.6,fr:false,fb:0,gb:-1,st:false,tg:'',tx:0,tz:0.1,tyaw:0,tpit:0.02,hasPose:false,dip:0,tjy:0,lamp:1,lampK:1,lockT:-9,lockC:0,locks:0};
     cam.fov=66;cam.near=0.05;cam.far=60;
     const wrap=a=>{a%=TAU;return a>Math.PI?a-TAU:a<-Math.PI?a+TAU:a},ang=(dx,dz)=>Math.atan2(dx,dz),nrm=(x,z)=>{const l=Math.hypot(x,z)||1;return[x/l,z/l]};
     const CC=c=>Array.isArray(c)?new THREE.Color().setRGB(c[0],c[1],c[2]):new THREE.Color(c);

@@ -4,10 +4,10 @@
 // clean; Back (Esc / B) stands up. A watcher sees the same visit from the snapshots (position, whether you are seated, the paper).
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
+import {clamp,lerp} from './lib/math.js';
+import {mulberry32} from './lib/rng.js';
 
 const EYE=1.6,SEAT_EYE=1.12;
-const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const lerp=(a,b,t)=>a+(b-a)*t;
 // the room: x from -1.3 to 1.3, z from 0 (the door wall) to -3.2 (the toilet wall)
 export const LOO={halfW:1.3,depth:3.2,toilet:{x:0,z:-2.78},sitFrom:1.15,gentle:0.7,clean:0.04,redsToHurt:3};
 // the rules, apart from the drawing, so they can be tested on their own. rand() is the visit's own dice.
@@ -42,7 +42,7 @@ const tiles=(base,line,n)=>canvasTex(256,256,(x,w,h)=>{
 });
 
 export function bathroomRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
-  let a=seed>>>0||1;const rand=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  const rand=mulberry32(seed>>>0||1);
   const G=looGame(rand);
   cam.fov=72;cam.near=0.05;cam.far=30;
   const prevBg=scene.background;scene.background=new THREE.Color(0x0c0c0e);

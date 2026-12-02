@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {lcg} from './lib/rng.js';
 import {PLANETS,STARS,PLANET_STYLES,OBERA_MOONS,MIND_VAULT,KUIPER_BELT,SOLLEL_RINGS,
   beltRocks,binaryPolar,moonOffset,orbitalPosition,orbitPolar} from './kepler-system.js';
 
@@ -45,8 +46,7 @@ function bodyTexture({id,color,kind}){
   const canvas=document.createElement('canvas');canvas.width=512;canvas.height=256;
   const ctx=canvas.getContext('2d'),image=ctx.createImageData(canvas.width,canvas.height);
   const rgb=new THREE.Color(color).convertLinearToSRGB().toArray();
-  let seed=id.charCodeAt(0)*365+(id.charCodeAt(1)||0);
-  const random=()=>((seed=Math.imul(seed,1664525)+1013904223|0)>>>0)/4294967296;
+  const random=lcg(id.charCodeAt(0)*365+(id.charCodeAt(1)||0));
   const tau=Math.PI*2;
   for(let y=0;y<canvas.height;y++)for(let x=0;x<canvas.width;x++){
     const u=tau*x/canvas.width,v=y/canvas.height,grain=random();
