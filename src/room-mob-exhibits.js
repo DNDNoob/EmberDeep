@@ -165,7 +165,7 @@ export function roomMobExhibit(id){
     model.userData.exhibitPose=time=>model.userData.pose(time,0.26);
   }else if(id==='woodland-rabbit')model.scale.setScalar(1.63);
   else if(id==='pond-frog')model.scale.setScalar(4);
-  else if(id==='rootwalker')model.scale.setScalar(0.34);
+  else if(id==='rootwalker')model.scale.setScalar(0.28);
   else if(id==='pond-fish'){
     model.scale.setScalar(2.18);
     model.position.y=0.64;

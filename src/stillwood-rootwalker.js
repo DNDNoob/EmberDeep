@@ -1,17 +1,21 @@
 import * as THREE from 'three';
 
 const TAU=Math.PI*2;
-const MODES=['dormant','roam','notice','chase','circle','strike','retreat'];
+// Keep the original pose IDs readable by archived sightings.
+const MODES=['dormant','roam','notice','chase','circle','strike','retreat','tree','wake','settle'];
+export const ROOT_WAKE=4.2;
+export const ROOT_SETTLE=2.4;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const point=(x,z,a,r)=>({x:x+Math.sin(a)*r,z:z+Math.cos(a)*r});
 
-export const rootwalkerPose=s=>[MODES.indexOf(s.mode),s.x,s.z,s.yaw,s.speed].map(v=>+v.toFixed(3));
-export const validRootwalkerPose=p=>Array.isArray(p)&&p.length===5&&p.every(Number.isFinite)&&
-  Number.isInteger(p[0])&&p[0]>=0&&p[0]<MODES.length&&Math.abs(p[3])<=Math.PI+0.01&&p[4]>=0&&p[4]<=8.5;
+export const rootwalkerPose=s=>[MODES.indexOf(s.mode),s.x,s.z,s.yaw,s.speed,Math.min(90,s.age)].map(v=>+v.toFixed(3));
+export const validRootwalkerPose=p=>Array.isArray(p)&&(p.length===5||p.length===6)&&p.every(Number.isFinite)&&
+  Number.isInteger(p[0])&&p[0]>=0&&p[0]<MODES.length&&Math.abs(p[3])<=Math.PI+0.01&&p[4]>=0&&p[4]<=8.5&&
+  (p.length===6?p[5]>=0&&p[5]<=90:p[0]<7);
 
 export function createRootwalker(seed){
-  return {seed,x:0,z:0,yaw:0,speed:0,mode:'dormant',timer:8,age:0,mark:null,home:null,goal:null,
+  return {seed,x:0,z:0,yaw:0,speed:0,mode:'dormant',timer:0,age:0,mark:null,home:null,goal:null,
     scan:0,contact:null,lost:0,pathSide:0,visits:0};
 }
 
@@ -19,7 +23,11 @@ export function applyRootwalkerPose(s,p,dt=0){
   if(!validRootwalkerPose(p))return;
   const mode=MODES[p[0]],d=Math.hypot(p[1]-s.x,p[2]-s.z);
   const blend=!dt||s.mode==='dormant'||d>8?1:Math.min(1,dt*12);
-  if(s.mode!==mode){s.age=0;s.timer=mode==='circle'?6:mode==='strike'?0.65:mode==='notice'?0.8:2}
+  if(!dt||s.mode!==mode){
+    s.age=p[5]??0;
+    const duration={tree:15,wake:ROOT_WAKE,settle:ROOT_SETTLE,circle:7.1,strike:0.72,notice:0.85,retreat:9.3}[mode]??0;
+    s.timer=Math.max(0,duration-s.age);
+  }
   s.mode=mode;
   s.x+=(p[1]-s.x)*blend;s.z+=(p[2]-s.z)*blend;
   s.yaw=wrap(s.yaw+wrap(p[3]-s.yaw)*blend);
@@ -65,20 +73,54 @@ export function stepRootwalker(s,dt,{players,hollows,open,ground}){
   s.age+=dt;s.timer-=dt;
   if(s.mode==='dormant'){
     if(s.timer>0)return;
-    const nearby=hollows.flatMap(tree=>players.filter(p=>!p.shelter&&distance(p,tree)<24).map(p=>({tree,p})))
+    const nearby=hollows.flatMap(tree=>players.filter(p=>distance(p,tree)<39).map(p=>({tree,p})))
       .sort((a,b)=>distance(a.p,a.tree)-distance(b.p,b.tree))[0];
     if(!nearby){s.timer=1.1;return}
-    const {tree,p}=nearby,a0=(s.seed%997)*0.031+s.visits*1.89+(p.yaw||0)+Math.PI;
+    const {tree}=nearby,a0=(s.seed%997)*0.031+s.visits*1.89;
     for(let i=0;i<12;i++){
       const a=a0+i*2.4,q=point(tree.x,tree.z,a,12+i%3*2);
-      if(players.some(player=>distance(player,q)<11)||!open(q.x,q.z))continue;
+      if(players.some(player=>distance(player,q)<15)||!open(q.x,q.z))continue;
       s.x=q.x;s.z=q.z;s.yaw=wrap(a+1.4);s.home=tree;s.goal=null;s.scan=0;s.contact=null;s.visits++;
-      mode(s,'roam',3);return;
+      mode(s,'tree');return;
     }
     s.timer=1.1;return;
   }
   if(players.every(p=>distance(p,s)>66)){
     s.speed=0;mode(s,'dormant',5);return;
+  }
+  if(s.mode==='tree'){
+    if(s.timer>0||(s.scan-=dt)>0)return;
+    s.scan=0.18;
+    let nearest=null;
+    for(const p of players){
+      const d=distance(p,s);
+      if(p.shelter||d>7.5||nearest&&d>=distance(nearest,s)||
+        Math.abs(p.y-ground(s.x,s.z))>2.2||!clearPath(s,p,open))continue;
+      nearest=p;
+    }
+    if(nearest){
+      s.mark=nearest.id;s.goal=nearest;mode(s,'wake',ROOT_WAKE);
+    }
+    return;
+  }
+  if(s.mode==='settle'){
+    if(s.timer<=0)mode(s,'tree',15);
+    return;
+  }
+  const mark=players.find(p=>p.id===s.mark);
+  if(s.mode==='wake'){
+    const target=mark||s.goal;
+    if(target&&s.age>ROOT_WAKE*0.64){
+      const turn=Math.atan2(target.x-s.x,target.z-s.z);
+      s.yaw=wrap(s.yaw+wrap(turn-s.yaw)*Math.min(1,dt*1.9));
+    }
+    if(s.timer<=0){
+      s.scan=0;s.contact=null;
+      if(mark?.shelter){s.home=mark.shelter;mode(s,'circle',7.1)}
+      else if(target){s.goal=target;mode(s,'chase')}
+      else mode(s,'roam',3);
+    }
+    return;
   }
   if(!s.home){
     const tree=hollows.reduce((a,h)=>!a||distance(s,h)<distance(s,a)?h:a,null);
@@ -88,7 +130,6 @@ export function stepRootwalker(s,dt,{players,hollows,open,ground}){
   if(!s.goal&&s.mode!=='roam'&&s.mode!=='circle'&&s.mode!=='strike'){
     retreat(s,players);
   }
-  const mark=players.find(p=>p.id===s.mark);
   if((s.mode==='notice'||s.mode==='chase'||s.mode==='strike')&&mark?.shelter){
     s.home=mark.shelter;s.speed=0;mode(s,'circle',7.1);
   }
@@ -136,9 +177,9 @@ export function stepRootwalker(s,dt,{players,hollows,open,ground}){
   }else if(s.mode==='strike'){
     if(s.timer<=0)retreat(s,players);
   }else if(s.mode==='retreat'){
-    move(s,s.goal,3.0,dt,open);
+    move(s,s.goal,Math.min(3,Math.max(0.7,distance(s,s.goal)*1.5)),dt,open);
     if(s.timer<=0||distance(s,s.goal)<0.6){
-      s.speed=0;mode(s,'dormant',15);
+      s.speed=0;s.scan=0;mode(s,'settle',ROOT_SETTLE);
     }
   }
 }
@@ -178,8 +219,12 @@ function rootwalkerBark(){
 }
 
 export function rootwalkerModel(){
-  const root=new THREE.Group(),chest=new THREE.Group(),legs=[],arms=[];
-  root.add(chest);
+  const root=new THREE.Group(),chest=new THREE.Group(),base=new THREE.Group(),legs=[],arms=[],eyes=[];
+  const crown=new THREE.Group(),facePivot=new THREE.Group(),face=new THREE.Group(),growthRings=new THREE.Group();
+  root.add(chest,base);
+  chest.add(crown,facePivot,growthRings);facePivot.add(face);
+  crown.position.y=3.18;
+  facePivot.position.z=0.33;face.position.z=-0.33;
   const [grain,relief]=rootwalkerBark();
   const bark=new THREE.MeshStandardMaterial({color:0x695643,map:grain,bumpMap:relief,bumpScale:0.072,
     emissive:0x594735,emissiveMap:grain,emissiveIntensity:0.15,roughness:0.98});
@@ -227,34 +272,43 @@ export function rootwalkerModel(){
   ],3));
   frondGeo.setIndex([0,2,1,0,3,2,1,2,4,2,3,4]);
   frondGeo.computeVertexNormals();
-  const fronds=(parent,x,y,z,scale,count,turn=0,lit=false)=>{
-    const transforms=new Map(),leaf=new THREE.Object3D(),twigs=[];
-    for(let i=0;i<count;i++){
-      const a=i*2.4,w=scale*(0.25+0.13*(i%4));
-      const material=lit&&i%4===0?crownLeaf:i%3?leafMoss:leafShade;
-      leaf.position.set(x+Math.cos(a)*scale*0.48,y+Math.sin(a)*scale*0.23,z+Math.cos(a*2)*scale*0.24);
-      leaf.scale.set(w,w*1.45,w);
-      leaf.rotation.set(0.21+0.31*Math.sin(a),turn+0.28*Math.cos(a),a);
-      leaf.updateMatrix();
-      if(!transforms.has(material))transforms.set(material,[]);
-      transforms.get(material).push(leaf.matrix.clone());
-      if(lit){
-        const {x:tipX,y:tipY,z:tipZ}=leaf.position,w=0.009;
-        twigs.push(x-w,y,z,x+w,y,z,tipX,tipY,tipZ,
-          x,y-w,z-w,x,y+w,z+w,tipX,tipY,tipZ);
-      }
-    }
+  const remember=(transforms,material,object)=>{
+    object.updateMatrix();
+    if(!transforms.has(material))transforms.set(material,[]);
+    transforms.get(material).push(object.matrix.clone());
+  };
+  const instances=(parent,geometry,transforms)=>{
     for(const [material,matrices] of transforms){
-      const cluster=new THREE.InstancedMesh(frondGeo,material,matrices.length);
+      const cluster=new THREE.InstancedMesh(geometry,material,matrices.length);
       matrices.forEach((matrix,i)=>cluster.setMatrixAt(i,matrix));
       parent.add(cluster);
     }
+  };
+  const plantFronds=(parent,{transforms,twigs})=>{
+    instances(parent,frondGeo,transforms);
     if(twigs.length){
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(twigs,3));
       geometry.computeVertexNormals();
       parent.add(new THREE.Mesh(geometry,twig));
     }
+  };
+  const fronds=(parent,x,y,z,scale,count,turn=0,lit=false,batch=null)=>{
+    const {transforms,twigs}=batch??{transforms:new Map(),twigs:[]},leaf=new THREE.Object3D();
+    for(let i=0;i<count;i++){
+      const a=i*2.4,w=scale*(0.25+0.13*(i%4));
+      const material=lit&&i%4===0?crownLeaf:i%3?leafMoss:leafShade;
+      leaf.position.set(x+Math.cos(a)*scale*0.48,y+Math.sin(a)*scale*0.23,z+Math.cos(a*2)*scale*0.24);
+      leaf.scale.set(w,w*1.45,w);
+      leaf.rotation.set(0.21+0.31*Math.sin(a),turn+0.28*Math.cos(a),a);
+      remember(transforms,material,leaf);
+      if(lit){
+        const {x:tipX,y:tipY,z:tipZ}=leaf.position,w=0.009;
+        twigs.push(x-w,y,z,x+w,y,z,tipX,tipY,tipZ,
+          x,y-w,z-w,x,y+w,z+w,tipX,tipY,tipZ);
+      }
+    }
+    if(!batch)plantFronds(parent,{transforms,twigs});
   };
   const mossPatch=(p,x,y,z,size)=>{
     for(let i=0;i<5;i++){
@@ -273,15 +327,15 @@ export function rootwalkerModel(){
   bentRoot(chest,[[0.01,2.29,0.03],[0.30,2.51,0],[0.58,2.63,-0.15],[0.77,2.80,-0.28]],0.34,0.083,bark);
   bentRoot(chest,[[0.12,2.26,0.05],[-0.17,2.43,-0.04],[-0.51,2.57,0.04],[-0.72,2.75,-0.10]],0.29,0.086,bark);
   chunk(chest,bark,-0.07,2.98,0.31,0.29,0.37,0.27).rotation.z=0.18;
-  chunk(chest,split,-0.09,3.04,0.46,0.183,0.26,0.125).rotation.z=0.2;
-  chunk(chest,hollow,-0.068,2.935,0.575,0.093,0.064,0.021).rotation.z=-0.25;
-  bentRoot(chest,[[-0.17,2.947,0.574],[-0.104,2.918,0.599],[-0.053,2.925,0.603],[-0.014,2.90,0.58]],0.026,0.007,split);
-  bentRoot(chest,[[-0.038,3.24,0.54],[-0.075,3.16,0.578],[-0.057,3.11,0.598],[-0.11,2.995,0.599]],0.024,0.009,hollow);
-  limb(chest,[-0.067,3.157,0.581],[-0.019,3.113,0.607],0.014,0.004,split);
-  limb(chest,[-0.058,3.113,0.603],[0.006,3.077,0.598],0.008,0.003,hollow);
+  chunk(face,split,-0.09,3.04,0.46,0.183,0.26,0.125).rotation.z=0.2;
+  chunk(face,hollow,-0.068,2.935,0.575,0.093,0.064,0.021).rotation.z=-0.25;
+  bentRoot(face,[[-0.17,2.947,0.574],[-0.104,2.918,0.599],[-0.053,2.925,0.603],[-0.014,2.90,0.58]],0.026,0.007,split);
+  bentRoot(face,[[-0.038,3.24,0.54],[-0.075,3.16,0.578],[-0.057,3.11,0.598],[-0.11,2.995,0.599]],0.024,0.009,hollow);
+  limb(face,[-0.067,3.157,0.581],[-0.019,3.113,0.607],0.014,0.004,split);
+  limb(face,[-0.058,3.113,0.603],[0.006,3.077,0.598],0.008,0.003,hollow);
   for(let i=0;i<5;i++){
     const x=-0.23+i*0.062,y=2.94+0.018*Math.cos(i*2.3);
-    bentRoot(chest,[[x,y,0.55],[x-0.02,y-0.14,0.52],[x+0.04,y-0.29,0.42],[x-0.035,y-0.36-0.045*(i%3),0.39]],0.035,0.007,i%2?split:bark);
+    bentRoot(face,[[x,y,0.55],[x-0.02,y-0.14,0.52],[x+0.04,y-0.29,0.42],[x-0.035,y-0.36-0.045*(i%3),0.39]],0.035,0.007,i%2?split:bark);
   }
   const boughs=[
     [[-0.13,3.07,0.17],[-0.37,3.43,0.04],[-0.75,3.61,-0.12],[-1.04,3.73,-0.22]],
@@ -298,7 +352,31 @@ export function rootwalkerModel(){
   }
   fronds(chest,-0.53,3.52,-0.055,0.25,8,0.35,true);
   fronds(chest,0.35,3.46,-0.24,0.24,8,0.2,true);
-  const knot=chunk(chest,split,0.095,2.34,0.365,0.19,0.25,0.072);
+  const crownLeaves={transforms:new Map(),twigs:[]},crownTufts=new Map(),tuft=new THREE.Object3D();
+  for(const [i,[x,y,z,size]] of [
+    [-0.91,0.71,-0.23,0.82],[-0.54,1.04,0.05,0.73],[0.13,1.35,-0.14,0.81],
+    [0.73,0.93,-0.28,0.94],[1.15,0.61,-0.25,0.62],[-0.16,0.81,-0.75,0.89],
+    [0.54,0.88,0.47,0.72],[-0.67,0.66,0.55,0.65],
+  ].entries()){
+    const tip=[x,y,z];
+    bentRoot(crown,[[-0.12,0.02,0.10],[x*0.45,y*0.62,z*0.54],tip],0.062,0.009);
+    for(let n=0;n<5;n++){
+      const a=i*4.1+n*2.4,s=size*(0.23+0.12*Math.sin(a*0.81)**2);
+      const cx=x+s*Math.cos(a),cy=y+s*(0.23+0.55*Math.cos(a*1.7)),cz=z+s*Math.sin(a);
+      tuft.position.set(cx,cy,cz);tuft.scale.set(s*1.35,s*0.74,s);
+      tuft.rotation.set(0.35*Math.sin(a),a,0.23*Math.cos(a));
+      remember(crownTufts,(i+n)%4===0?mossShade:moss,tuft);
+      fronds(crown,cx,cy+s*0.28,cz,s*1.22,6,a,true,crownLeaves);
+    }
+  }
+  instances(crown,orb,crownTufts);
+  plantFronds(crown,crownLeaves);
+  bentRoot(base,[[0.03,-0.13,-0.05],[-0.07,0.52,0.04],[0.045,1.03,0.005],[0.015,1.55,0],[0.02,1.73,0]],0.46,0.29);
+  for(let i=0;i<6;i++){
+    const a=i*2.4,w=0.62+0.22*Math.sin(i*8.1),x=Math.cos(a)*w,z=Math.sin(a)*w;
+    bentRoot(base,[[x*0.14,0.61,z*0.14],[x*0.49,0.17,z*0.49],[x,0.02,z],[x*1.17,-0.11,z*1.17]],0.14,0.008);
+  }
+  const knot=chunk(chest,bark,0.095,2.34,0.365,0.19,0.25,0.072);
   knot.rotation.z=-0.28;
   chunk(chest,bark,0.098,2.33,0.421,0.134,0.185,0.029).rotation.z=-0.29;
   chunk(chest,hollow,0.10,2.325,0.444,0.086,0.132,0.027).rotation.z=-0.32;
@@ -307,9 +385,9 @@ export function rootwalkerModel(){
       const a=-0.55+j*0.5,warp=1+0.075*Math.sin(a*4+i);
       return [0.1+Math.cos(a)*ring*warp,2.335+Math.sin(a)*ring*1.28*warp,0.436-i*0.012+0.008*Math.cos(a)];
     });
-    bentRoot(chest,arc,0.009,0.005,i%2?bark:split);
+    bentRoot(growthRings,arc,0.009,0.005,i%2?bark:split);
   }
-  limb(chest,[0.21,2.50,0.404],[0.152,2.19,0.409],0.017,0.007,split);
+  limb(growthRings,[0.21,2.50,0.404],[0.152,2.19,0.409],0.017,0.007,split);
   mossPatch(chest,-0.40,2.60,0.33,0.27);
   mossPatch(chest,0.27,1.97,0.26,0.19);
   mossPatch(chest,-0.23,3.25,0.39,0.14);
@@ -332,10 +410,11 @@ export function rootwalkerModel(){
   }
   for(const side of [-1,1]){
     const eye=-0.1+side*0.092,eyeY=3.051+side*0.011;
-    chunk(chest,hollow,eye,eyeY,0.596,0.065,0.041,0.025).rotation.z=side*0.18;
-    chunk(chest,core,eye,eyeY,0.618,0.039,0.014,0.012).rotation.z=side*0.24;
-    limb(chest,[eye-side*0.057,eyeY+0.023,0.617],[eye+side*0.062,eyeY+0.049,0.573],0.032,0.021,bark);
-    bentRoot(chest,[[eye+side*0.047,eyeY+0.034,0.601],[eye+side*0.079,eyeY,0.574],[eye+side*0.058,eyeY-0.085,0.571]],0.027,0.008,split);
+    const socket=chunk(face,hollow,eye,eyeY,0.596,0.065,0.041,0.025);
+    const pupil=chunk(face,core,eye,eyeY,0.618,0.039,0.014,0.012);
+    socket.rotation.z=side*0.18;pupil.rotation.z=side*0.24;eyes.push({socket,pupil});
+    limb(face,[eye-side*0.057,eyeY+0.023,0.617],[eye+side*0.062,eyeY+0.049,0.573],0.032,0.021,bark);
+    bentRoot(face,[[eye+side*0.047,eyeY+0.034,0.601],[eye+side*0.079,eyeY,0.574],[eye+side*0.058,eyeY-0.085,0.571]],0.027,0.008,split);
     limb(chest,[side*0.33,2.45,-0.04],[side*0.83,3.0,-0.20],0.14,0.018,split);
     limb(chest,[side*0.43,2.5,-0.1],[side*0.68,2.67,-0.55],0.12,0.02);
     for(let i=0;i<4;i++){
@@ -365,16 +444,30 @@ export function rootwalkerModel(){
     mossPatch(leg,side*0.20,-0.76,0.23,0.12);
     for(let i=0;i<3;i++)limb(leg,[side*0.20,-1.29,-0.09],[side*(0.08+i*0.13),-1.39,0.24-i*0.065],0.075,0.012);
   }
-  root.userData.pose=(time,pace=0.3,strike=0)=>{
-    const gait=time*TAU;
-    chest.position.y=Math.abs(Math.sin(gait))*pace*0.08;
-    chest.rotation.set(0.07+pace*0.18+strike*0.31,Math.sin(gait)*pace*0.1,Math.cos(gait)*0.065*pace);
+  root.userData.pose=(time,pace=0.3,strike=0,awake=1)=>{
+    const gait=time*TAU,smooth=THREE.MathUtils.smoothstep;
+    const stir=smooth(awake,0,0.40),boughs=smooth(awake,0.10,0.84),sight=smooth(awake,0.32,0.72),rise=smooth(awake,0.52,1);
+    const peel=Math.sin(rise*Math.PI);
+    chest.position.y=peel*0.095+Math.abs(Math.sin(gait))*pace*0.08;
+    chest.rotation.set(0.025+stir*0.045+pace*0.18+strike*0.31,Math.sin(gait)*pace*0.1,Math.cos(gait)*0.065*pace);
+    crown.scale.set(1.18-stir*0.30,1-stir*0.13,1.3-stir*0.28);
+    crown.rotation.z=(1-rise)*0.048*Math.sin(stir*Math.PI);
+    facePivot.scale.z=0.3+sight*0.7;
+    growthRings.visible=stir>0.01;
+    growthRings.position.z=-0.055*(1-sight);
+    base.visible=rise<0.995;
+    base.scale.setScalar(Math.max(0.01,1-rise));
     for(let i=0;i<2;i++){
-      const swing=Math.sin(gait+i*Math.PI)*pace;
-      legs[i].rotation.x=swing*0.58;legs[i].position.y=1.43+Math.max(0,swing)*0.15;
-      arms[i].rotation.x=-swing*0.6-strike*1.08-0.08;
+      const side=i*2-1,swing=Math.sin(gait+i*Math.PI)*pace,step=i?peel:peel*0.18;
+      legs[i].rotation.set(swing*0.58-step*0.23,0,-side*(1-rise)*0.19);
+      legs[i].position.set(side*(0.083+rise*0.167),1.43+Math.max(0,swing)*0.15+step*0.12,-0.14+rise*0.12+step*0.08);
+      arms[i].rotation.set(-swing*0.6-strike*1.08-0.08+(1-boughs)*(i?0.5:-0.42),
+        (1-boughs)*(i?0.43:0.37),side*(1-boughs)*(i?2.19:2.45));
+      const {socket,pupil}=eyes[i];
+      socket.visible=pupil.visible=sight>0.02;
+      socket.scale.y=0.041*sight;pupil.scale.y=0.014*sight;
     }
-    core.emissiveIntensity=0.63+pace*0.53+strike*0.7;
+    core.emissiveIntensity=sight*(0.63+pace*0.53+strike*0.7);
   };
   root.userData.dispose=()=>{
     const geometries=new Set();

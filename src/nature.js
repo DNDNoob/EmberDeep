@@ -115,35 +115,48 @@ const groundCull = cell => y => y < -cell * 0.15;
 /* ---------- 1. oak ---------- */
 const PAL_OAK = {bark: '#54402f', bark2: '#80695a', leaf: '#456d28', leaf2: '#6b9334', leafD: '#2a4c1f'};
 const OAK_LEAF_EDGE=[[0,0],[0.16,0.24],[0.32,0.22],[0.26,0.38],[0.43,0.46],[0.31,0.61],[0.33,0.73],[0.17,0.83],[0,1],[-0.17,0.83],[-0.33,0.73],[-0.31,0.61],[-0.43,0.46],[-0.26,0.38],[-0.32,0.22],[-0.16,0.24]];
+const SHRUB_LEAF_EDGE=[[0,0],[0.28,0.24],[0.39,0.53],[0.25,0.79],[0,1],[-0.25,0.79],[-0.39,0.53],[-0.28,0.24]];
+const LEAVES_PER_CLUSTER=3;
 
-function addOakLeaves(near,seed,count){
+function addBroadleafClusters(near,seed,count,shrub){
   const random=mulberry(seed);
-  const pos=[],nor=[],col=[],sw=[],lf=[],anchors=[];
-  const base=new THREE.Vector3(),normal=new THREE.Vector3(),across=new THREE.Vector3(),along=new THREE.Vector3();
-  const color=new THREE.Color(),leafTint=new THREE.Color(0x779748),face=new THREE.Vector3(),edge=new THREE.Vector3();
+  const pos=[],nor=[],col=[],sw=[],lf=[],anchors=[],outline=shrub?SHRUB_LEAF_EDGE:OAK_LEAF_EDGE;
+  const base=new THREE.Vector3(),normal=new THREE.Vector3(),along=new THREE.Vector3(),across=new THREE.Vector3();
+  const origin=new THREE.Vector3(),fan=new THREE.Vector3(),midrib=new THREE.Vector3();
+  const color=new THREE.Color(),leafTint=new THREE.Color(shrub?0x84ac48:0x8ea349),face=new THREE.Vector3(),edge=new THREE.Vector3();
   const point=(u,v,h)=>base.clone().addScaledVector(across,u).addScaledVector(along,v).addScaledVector(normal,h);
-  for(let attempt=0;attempt<count*8&&anchors.length<count;attempt++){
+  for(let attempt=0;attempt<count*16&&anchors.length<count;attempt++){
     const i=Math.floor(random()*near.lf.length),j=i*3;
     if(near.lf[i]<0.9)continue;
-    base.fromArray(near.pos,j);
-    if(anchors.some(p=>p.distanceToSquared(base)<0.11))continue;
-    anchors.push(base.clone());
+    origin.fromArray(near.pos,j);
+    if(anchors.some(p=>p.distanceToSquared(origin)<(shrub?0.006:0.12)))continue;
+    anchors.push(origin.clone());
     normal.fromArray(near.nor,j).normalize();
-    across.set(Math.cos(attempt),0.63,Math.sin(attempt)).cross(normal).normalize();
-    along.crossVectors(normal,across);
-    const len=0.19+random()*0.18;
-    const tipHeight=0.035+random()*0.14;
-    const center=point(0,len*0.51,0.059+tipHeight*0.45);
-    const rim=OAK_LEAF_EDGE.map(([u,v])=>point(len*u,len*v,0.014+v*tipHeight-u*u*0.12));
-    color.fromArray(near.col,j).lerp(leafTint,0.27).multiplyScalar(1.12+random()*0.42);
-    for(let k=0;k<rim.length;k++){
-      const a=rim[k],b=rim[(k+1)%rim.length];
-      face.subVectors(a,center).cross(edge.subVectors(b,center)).normalize();
-      for(const [p,tone] of [[center,1.07],[a,0.91],[b,0.91]]){
-        pos.push(p.x,p.y,p.z);
-        nor.push(face.x,face.y,face.z);
-        col.push(color.r*tone,color.g*tone,color.b*tone);
-        sw.push(near.sw[i]);lf.push(1);
+    const angle=random()*TAU,s=shrub?0.57:1;
+    fan.set(Math.cos(angle),0.63,Math.sin(angle)).cross(normal).normalize();
+    midrib.crossVectors(normal,fan);
+    for(let leaf=0;leaf<LEAVES_PER_CLUSTER;leaf++){
+      const spread=(leaf-1)*(0.74+random()*0.47);
+      base.copy(origin).addScaledVector(midrib,(leaf===1?0.062:0.014)*s)
+        .addScaledVector(fan,(leaf-1)*0.021*s);
+      along.copy(midrib).multiplyScalar(Math.cos(spread)).addScaledVector(fan,Math.sin(spread));
+      across.crossVectors(along,normal);
+      const len=(0.15+random()*0.14+(leaf===1?0.055:0))*s;
+      const tipHeight=(0.033+random()*0.13)*s;
+      const center=point(0,len*0.52,0.035*s+tipHeight*0.48);
+      const rim=outline.map(([u,v])=>point(len*u,len*v,0.011*s+v*tipHeight-u*u*0.055*s));
+      color.fromArray(near.col,j).lerp(leafTint,0.21+random()*0.22).multiplyScalar(0.91+random()*0.55);
+      for(let k=0;k<rim.length;k++){
+        const a=rim[k],b=rim[(k+1)%rim.length];
+        face.subVectors(a,center).cross(edge.subVectors(b,center)).normalize();
+        for(const [p,tone] of [[center,1.17],[a,0.91],[b,0.91]]){
+          pos.push(p.x,p.y,p.z);
+          nor.push(face.x,face.y,face.z);
+          col.push(color.r*tone,color.g*tone,color.b*tone);
+          // Real leaf blades get their vein color from the mesh. The canopy
+          // surface uses the projected leaf pattern instead.
+          sw.push(near.sw[i]);lf.push(0.84);
+        }
       }
     }
   }
@@ -180,6 +193,14 @@ function oak(R, P, opts) {
   }
   blobs.push([lx, th + 1.9 + R() * 0.4, lz, 1.0 + R() * 0.25]);
   for (let i = 0; i < 2; i++) blobs.push([lx + (R() - 0.5) * 1.8, th + 1.3 + R() * 0.6, lz + (R() - 0.5) * 1.8, 0.8 + R() * 0.25]);
+  if(opts.lobedLeaves){
+    for(let i=0;i<3;i++){
+      const a=la+i*TAU/3+R()*0.48,dx=Math.cos(a),dz=Math.sin(a),y=th-0.26+i*0.27;
+      const elbow=[lx+dx*0.95,y+0.24,lz+dz*0.95],tip=[lx+dx*(1.68+i*0.23),y+0.63,lz+dz*(1.68+i*0.23)];
+      segs.push(mkSeg([lx,y,lz],elbow,0.13,0.092),mkSeg(elbow,tip,0.092,0.036));
+      blobs.push([tip[0]+dx*0.22,tip[1]+0.22,tip[2]+dz*0.22,0.52+R()*0.20]);
+    }
+  }
   const ph = [R() * 50, R() * 50, R() * 50];
   const trunkD = segsSdf(segs);
   const blobsD = (x, y, z) => { let d = 1e9; for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const bd = Math.hypot(x - b[0], (y - b[1])*(opts.lobedLeaves?1.13:1), z - b[2]) - b[3]; d = d > 1e8 ? bd : smin(d, bd, opts.lobedLeaves?0.17:0.3); } return d; };
@@ -210,6 +231,12 @@ function oak(R, P, opts) {
       const f = fbm(x * 9 + ph[0], y * 2.4, z * 9, 2), r = noise(x * 14, y * 3, z * 14 + ph[1]);
       mixc(o, P.bark, P.bark2, clamp(0.35 + f * 1.6 + (r - 0.5) * 0.5 + ny * 0.1, 0, 1));
       mulo(o, (0.8 + 0.35 * noise(x * 3, y * 3, z * 3)) * Math.pow(ao, 1.1));
+      if(opts.lobedLeaves){
+        const split=1-Math.abs(2*noise(x*30+f,y*3.1,z*30-f)-1);
+        mulo(o,0.78+0.36*split);
+        const moss=smoothstep(0.47,0.78,noise(x*7,y*7,z*7+ph[2]))*(1-smoothstep(0.26,1.42,y));
+        o[0]*=1-0.28*moss;o[1]*=1+0.46*moss;o[2]*=1-0.26*moss;
+      }
       o[3] = y > th + 0.4 ? 0.12 : 0; o[4] = 0;
     },
   };
@@ -528,17 +555,29 @@ function mossrock(R, P, opts) {
 /* ---------- 7. shrub ---------- */
 const PAL_SHRUB = {leaf: '#37692f', leaf2: '#5c9238', leafD: '#1f4426', stem: '#5a4630', berry: '#b3262d'};
 function shrub(R, P, opts) {
-  const sc = opts.size ? opts.size / 1.0 : 1, Rs = (0.38 + R() * 0.18) * sc, Hs = (0.6 + R() * 0.3) * sc, nb = 44 + (R() * 14 | 0);
+  const sc = opts.size ? opts.size / 1.0 : 1, Rs = (0.38 + R() * 0.18) * sc, Hs = (0.6 + R() * 0.3) * sc;
+  const nb=(opts.leafClusters?40:44)+(R()*14|0);
   const ph = [R() * 40, R() * 40, R() * 40], blobs = [], segs = [];
   for (let i = 0; i < nb; i++) {
     let d = randDir(R); if (d[1] < 0.02) d[1] = -d[1] * 0.4 + 0.02;
     const rr = 0.45 + R() * 0.55, c = [d[0] * Rs * rr, Hs * 0.5 + d[1] * Hs * 0.55 * rr, d[2] * Rs * rr], r = (0.1 + R() * 0.07) * sc;
+    if(opts.leafClusters){
+      const fan=0.72+0.43*Math.pow(Math.cos(Math.atan2(d[2],d[0])*2+ph[0]),2);
+      c[0]*=1.27*fan;c[2]*=1.27*fan;
+      c[1]=c[1]*0.86+(fan-1)*Hs*0.55+Math.cos(i*2.4)*0.17*sc;
+    }
     c[1] = Math.max(c[1], r * 0.75 + 0.04 * sc);
     const n = normalize3([c[0] / Rs, (c[1] - Hs * 0.45) / Hs, c[2] / Rs]), fr = frame(n, [0, 1, 0]);
-    blobs.push({c, r, fr, tint: R(), s: [r * 1.1, r * 0.8, r * 1.0]});
+    blobs.push({c,r,fr,tint:R(),s:opts.leafClusters?[r*1.19,r*0.5,r]:[r*1.1,r*0.8,r]});
   }
   const nt = 7 + (R() * 3 | 0);
-  for (let i = 0; i < nt; i++) { const b = blobs[(i * 4 + (R() * 3 | 0)) % blobs.length]; segs.push(mkSeg([(R() - 0.5) * 0.08, -0.05, (R() - 0.5) * 0.08], [b.c[0] * 0.8, b.c[1] * 0.85, b.c[2] * 0.8], 0.032 * sc, 0.024 * sc, 0.05)); }
+  for (let i = 0; i < nt; i++) {
+    const b=blobs[(i*4+(R()*3|0))%blobs.length],base=[(R()-0.5)*0.08,-0.05,(R()-0.5)*0.08];
+    if(opts.leafClusters){
+      const mid=[b.c[0]*0.39,b.c[1]*0.53,b.c[2]*0.39];
+      segs.push(mkSeg(base,mid,0.034*sc,0.023*sc,0.04),mkSeg(mid,b.c,0.023*sc,0.012*sc,0.03));
+    }else segs.push(mkSeg(base,[b.c[0]*0.8,b.c[1]*0.85,b.c[2]*0.8],0.032*sc,0.024*sc,0.05));
+  }
   const twD = segsSdf(segs);
   const blobD = (b, x, y, z) => {
     const dx = x - b.c[0], dy = y - b.c[1], dz = z - b.c[2], f = b.fr;
@@ -551,10 +590,10 @@ function shrub(R, P, opts) {
   };
   const sdf = (x, y, z) => {
     let d = smin(leaves(x, y, z), twD(x, y, z), 0.03);
-    if (d < 0.05) d -= 0.012 * (1 - Math.abs(2 * noise(x * 20 + ph[0], y * 20, z * 20) - 1));
+    if (d < 0.05) d -= (opts.leafClusters?0.026:0.012) * (1 - Math.abs(2 * noise(x * 20 + ph[0], y * 20, z * 20) - 1));
     return d;
   };
-  const cell = 0.028 * sc, ext = Rs + 0.3 * sc, gc = groundCull(cell);
+  const cell = 0.028 * sc, ext = Rs*(opts.leafClusters?1.32:1) + 0.3 * sc, gc = groundCull(cell);
   const nearest = (x, y, z) => { let bi = 0, bd = 1e9; for (let i = 0; i < blobs.length; i++) { const b = blobs[i], d = Math.hypot(x - b.c[0], y - b.c[1], z - b.c[2]) / b.r; if (d < bd) { bd = d; bi = i; } } return [bi, bd]; };
   const part = {
     sdf: (x, y, z) => groundClip(sdf(x, y, z), y, cell), bounds: [-ext, -cell * 3, -ext, ext, Hs + 0.35 * sc, ext], cell, w: 1, cull: (x, y, z) => gc(y),
@@ -843,9 +882,11 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   const rec = RECIPES[kind]; if (!rec) throw new Error('nature: unknown kind ' + kind);
   const t0 = performance.now(), S = hashStr(kind + ':' + seed) | 0, R = mulberry(S);
   const budget = Object.assign({}, NATURE_BUDGET[kind], opts.budget);
-  const oakLeafCount=kind==='oak'&&opts.lobedLeaves?Math.min(120,Math.floor(budget.near*0.27/OAK_LEAF_EDGE.length)):0;
+  const shrubLeaves=kind==='shrub'&&opts.leafClusters;
+  const leafTris=(shrubLeaves?SHRUB_LEAF_EDGE:OAK_LEAF_EDGE).length*LEAVES_PER_CLUSTER;
+  const broadleafCount=shrubLeaves||kind==='oak'&&opts.lobedLeaves?Math.min(58,Math.floor(budget.near*(shrubLeaves?0.51:0.40)/leafTris)):0;
   const firSprays=kind==='fir'&&opts.needleSprays?Math.min(104,Math.floor(budget.near*0.23/(2*NEEDLES_PER_SPRAY))):0;
-  budget.near-=oakLeafCount*OAK_LEAF_EDGE.length+firSprays*2*NEEDLES_PER_SPRAY;
+  budget.near-=broadleafCount*leafTris+firSprays*2*NEEDLES_PER_SPRAY;
   const run = function* (g) { for (;;) { setSeed(S); const r = g.next(); if (r.done) return r.value; yield; } };
   const P = makePalette(rec[1], R, opts.palette, opts.jitter ?? rec[2]);
   setSeed(S);
@@ -952,7 +993,7 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   };
   const t1 = performance.now();
   const near = yield* finish(nearM, []), t2 = performance.now(), far = yield* finish(farM, farRe);
-  if(oakLeafCount)addOakLeaves(near,S,oakLeafCount);
+  if(broadleafCount)addBroadleafClusters(near,S,broadleafCount,shrubLeaves);
   if(firSprays)addFirNeedles(near,S,firSprays);
   const t3 = performance.now();
   return {near, far, stats: {tris: near.pos.length / 9, farTris: far.pos.length / 9, ms: t3 - t0, meshMs: tMesh - t0, simpMs: t1 - tMesh, sculptMs: t1 - t0, nearMs: t2 - t1, farMs: t3 - t2, rawTris: raws.reduce((a, b) => a + b, 0)}};
@@ -1000,7 +1041,7 @@ export function getProp(kind, seed = 1, opts = {}) {
 /* ============================================================================================================================
    Material: vertex colours + sway (same aSw/uTime scheme as forest.js); Q>0 adds a fresnel rim and fake subsurface on leaf/petal verts.
    ============================================================================================================================ */
-export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, oakDetail = false, firDetail = false, wind = [0.8, 0.6]} = {}) {
+export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, oakDetail = false, firDetail = false, shrubDetail = false, wind = [0.8, 0.6]} = {}) {
   // wind: a gust wave travels along `wind` (phase from the instance's world position). Per vertex:
   //  aSw * sway          : fine sway of tips (grass, flowers, shrubs: thin things that really do bend)
   //  mask * y^2 * bend   : whole-plant lean from the base, growing with height. Same shift for every vertex at one height, so
@@ -1027,28 +1068,43 @@ export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip
         'float dp=aLf*aSw*uDip*(.3+.7*gust)*(.6+.4*sin(uTime*1.1+ph));transformed.y-=dp;\n' +
         (Q > 0 ? 'vec3 q=position*.55+vec3(ph*.2,0.,ph*.3);\nvec3 cd=vec3(sin(uTime*.8+q.x+q.y*.7),sin(uTime*.65+q.z*1.2+1.3)*.5,sin(uTime*.9+q.y*.8+q.z+2.1));\ntransformed+=cd*aLf*m*uClump*(.35+.9*gust);\n' : '') +
         '}');
-    if (oakDetail && Q > 0) {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOakPos,vOakNormal;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOakPos=position;vOakNormal=normal;');
+    if ((oakDetail || shrubDetail) && Q > 0) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vBroadPos,vBroadNormal;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBroadPos=position;vBroadNormal=normal;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vOakPos,vOakNormal;
-float oakFoliage(vec2 uv){
-  vec2 grid=uv*vec2(10.5,8.);
+varying vec3 vBroadPos,vBroadNormal;
+float broadFoliage(vec2 uv){
+  vec2 grid=uv*vec2(${shrubDetail?'19.,14.':'10.5,8.'});
   grid.x+=mod(floor(grid.y),2.)*.5;
   vec2 cell=floor(grid),p=fract(grid)-.5;
   float r=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.54);
-  p.x+=(r-.5)*.72*p.y;
-  float profile=length(vec2(p.x*2.5,p.y*1.75));
+  p+=vec2(r-.5,fract(r*37.9)-.5)*.32;
+  p.x+=(r-.5)*1.8*p.y;
+  float profile=length(vec2(p.x*2.7,p.y*(1.42+.65*r)));
   float blade=1.-smoothstep(.66,.96,profile);
-  float vein=(1.-smoothstep(.017,.066,abs(p.x)))*blade;
-  return (blade-.45)*(.2+r*.29)+vein*.12;
+  float vein=(1.-smoothstep(.017,.065,abs(p.x)))*blade;
+  float branches=(1.-smoothstep(.04,.13,abs(fract(p.y*6.+abs(p.x)*4.)-.5)))*blade;
+  return (blade-.45)*(.12+r*.23)+vein*.084+branches*.039;
+}
+float oakGrain(vec2 p){
+  float x=p.x*37.+1.55*sin(p.y*2.6+p.x*8.)+.66*sin(p.y*7.2-p.x*13.);
+  float column=floor(x/6.2831853);
+  float cracks=pow(.5+.5*sin(x),9.);
+  float breaks=pow(.5+.5*sin(p.y*17.+column*2.31+sin(x)*1.4),13.);
+  float fiber=.5+.5*cos(x*3.1+p.y*9.);
+  return 1.-cracks*.39-breaks*.19+fiber*.14;
 }`).replace('#include <color_fragment>', `#include <color_fragment>
 {
-  vec3 w=pow(abs(normalize(vOakNormal)),vec3(4.));
+  vec3 w=pow(abs(normalize(vBroadNormal)),vec3(4.));
   w/=w.x+w.y+w.z;
-  float foliage=dot(w,vec3(oakFoliage(vOakPos.zy),oakFoliage(vOakPos.xz),oakFoliage(vOakPos.xy)));
-  float strengths=1.-smoothstep(8.,20.,length(vViewPosition));
-  diffuseColor.rgb*=1.+foliage*strengths*vLf;
+  float details=1.-smoothstep(5.,${shrubDetail?'12.':'19.'},length(vViewPosition));
+  if(vLf>.94&&details>0.){
+    float foliage=dot(w,vec3(broadFoliage(vBroadPos.zy),broadFoliage(vBroadPos.xz),broadFoliage(vBroadPos.xy)));
+    diffuseColor.rgb*=1.+foliage*details;
+  }${oakDetail?`else if(vLf<.2&&details>0.){
+    float grain=w.x*oakGrain(vBroadPos.zy)+w.z*oakGrain(vBroadPos.xy)+w.y;
+    diffuseColor.rgb*=mix(1.,grain,details);
+  }`:''}
 }`);
     }
     if (firDetail && Q > 0) {
@@ -1102,6 +1158,7 @@ float firRelief=0.;
         'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.6)*directionalLights[0].color*tr*vLf*.5;\n#endif\n}');
   };
   const m = Q === 0 ? new THREE.MeshLambertMaterial({vertexColors: true}) : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88, metalness: 0});
-  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? (oakDetail?'Oak':firDetail?'Fir':1) : 0);
+  if(oakDetail||shrubDetail)m.side=THREE.DoubleSide;
+  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? (oakDetail?'Oak':firDetail?'Fir':shrubDetail?'Shrub':1) : 0);
   return m;
 }

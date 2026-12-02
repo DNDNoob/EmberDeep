@@ -7,7 +7,7 @@ import {getProp,natureMaterial} from './nature.js';
 import {createStillwoodBirds} from './stillwood-birds.js';
 import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDetailClearance} from './stillwood-detail.js';
 import {createPondLife} from './stillwood-pond-life.js';
-import {applyRootwalkerPose,createRootwalker,rootwalkerModel,rootwalkerPose,stepRootwalker,validRootwalkerPose} from './stillwood-rootwalker.js';
+import {applyRootwalkerPose,createRootwalker,rootwalkerModel,rootwalkerPose,stepRootwalker,validRootwalkerPose,ROOT_SETTLE,ROOT_WAKE} from './stillwood-rootwalker.js';
 import {spotted} from './room-mobs.js';
 import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
 
@@ -275,7 +275,7 @@ const hr=(x,z,seed,k)=>hash2(Math.round(x*4)+k*7919,Math.round(z*4)-k*104729,see
 // cap = [near, far]; far = farthest distance (m) an instance is drawn; near = distance (m) inside which the near LOD is used
 const PROPS=[
   {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{needleSprays:true,palette:{leaf:'#426a49',leaf2:'#83a466',leafD:'#294535'}}},
-  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{palette:{leaf:'#4a7a42',leaf2:'#80a652',leafD:'#2d5330'}}},
+  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{leafClusters:true,palette:{stem:'#574738',leaf:'#4e7741',leaf2:'#95b965',leafD:'#2a4a2e'}}},
   {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
   {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
   {kind:'grass',n:3,cap:[110,200],far:24,near:9,opts:{palette:{base:'#3a5c2c',leaf:'#74a03c',tip:'#c6d062'}}},
@@ -684,7 +684,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     fir:natureMaterial({Q,UT,sway:0,bend:0.007,clump:0.024,dip:0.05,firDetail:true}),
     oak:natureMaterial({Q,UT,sway:0,bend:0.0055,clump:0.011,oakDetail:true}),
     snag:natureMaterial({Q,UT,sway:0,bend:0.004}),
-    shrub:natureMaterial({Q,UT,sway:0.07,bend:0.02}),
+    shrub:natureMaterial({Q,UT,sway:0.047,bend:0.042,clump:0.014,shrubDetail:true}),
     grass:natureMaterial({Q,UT,sway:0.06,bend:0.03}),
     reed:natureMaterial({Q,UT,sway:0.05,bend:0.09}),
     flower:natureMaterial({Q,UT,sway:0.06,bend:0.03}),
@@ -1022,7 +1022,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   rootModel.visible=false;group.add(rootModel);
   const rootOpen=(x,z)=>pondDist(x,z)>0.4&&!blockedAt(x,z);
   let rootNetwork=null,rootPublish=0,rootSound=0,rootGait=0,rootHit=0,rootWasActive=false,rootSeen=false;
-  S.rootwalker=()=>({mode:rootwalker.mode,x:rootwalker.x,z:rootwalker.z,yaw:rootwalker.yaw,speed:rootwalker.speed});
+  S.rootwalker=()=>({mode:rootwalker.mode,x:rootwalker.x,z:rootwalker.z,yaw:rootwalker.yaw,speed:rootwalker.speed,age:rootwalker.age});
   function updateRootwalker(dt,body,eye,dir,live){
     if(o.fieldworkSurvey?.())return false;
     const party=A.party(),previous=rootwalker.mode;
@@ -1042,7 +1042,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       const active=rootwalker.mode!=='dormant';
       if(party&&(active&&rootPublish<=0||active!==rootWasActive||previous!==rootwalker.mode)){
         o.roomEvent('rw',rootwalkerPose(rootwalker));
-        rootPublish=0.16;
+        rootPublish=rootwalker.mode==='tree'?1.5:0.16;
       }
       rootWasActive=active;
     }
@@ -1055,16 +1055,17 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     const pace=Math.min(1,speed/7.9);
     rootGait+=dt*(0.19+pace*1.66);
     const strike=mode==='strike'?Math.sin(Math.PI*Math.min(1,age/0.72)):0;
-    rootModel.userData.pose(rootGait,mode==='notice'?0:pace,strike);
+    const awake=mode==='tree'?0:mode==='wake'?clamp(age/ROOT_WAKE,0,1):mode==='settle'?clamp(1-age/ROOT_SETTLE,0,1):1;
+    rootModel.userData.pose(rootGait,mode==='notice'?0:pace,strike,awake);
     rootSound-=dt;
-    if(mode!==previous){rootSound=0}
-    if(d<28&&rootSound<=0&&mode!=='notice'){
-      const gain=Math.max(0.04,1-d/29),fast=mode==='chase';
-      o.noise(fast?0.15:0.36,(fast?0.15:0.12)*gain,fast?210:390,0.7);
-      if(fast||mode==='strike')o.tone(54,0.16,'sine',0.065*gain);
-      rootSound=fast?0.29:mode==='circle'?0.68:mode==='strike'?0.65:1.12;
+    if(mode!==previous)rootSound=mode==='wake'?0.3:0;
+    if(d<28&&rootSound<=0&&(speed>0||mode==='strike'||mode==='wake')){
+      const gain=Math.max(0.04,1-d/29),fast=mode==='chase',stirring=mode==='wake';
+      o.noise(stirring?0.7:fast?0.15:0.36,(fast?0.15:0.12)*gain,stirring?520-320*awake:fast?210:390,0.7);
+      if(fast||mode==='strike'||stirring&&awake>0.45)o.tone(stirring?44:54,stirring?0.38:0.16,'sine',0.065*gain);
+      rootSound=stirring?1.35:fast?0.29:mode==='circle'?0.68:mode==='strike'?0.65:1.12;
     }
-    if(live&&!rootSeen&&spotted(eye,dir,[x,y+2.5,z],21)){
+    if(live&&!rootSeen&&awake>0.53&&mode!=='settle'&&spotted(eye,dir,[x,y+2.5,z],21)){
       const steps=Math.ceil(d/1.7);
       let clear=true;
       for(let i=1;i<steps;i++)if(!rootOpen(body.x+(x-body.x)*i/steps,body.z+(z-body.z)*i/steps)){clear=false;break}
@@ -1099,6 +1100,10 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(d<reach){b.x=x+(d>1e-4?dx/d:1)*reach;b.z=z+(d>1e-4?dz/d:0)*reach}
     }
     for(const h of detail.hollows)h.push(b);
+    if(rootwalker.mode==='tree'||rootwalker.mode==='wake'||rootwalker.mode==='settle'){
+      const dx=b.x-rootwalker.x,dz=b.z-rootwalker.z,d=Math.hypot(dx,dz),reach=0.8;
+      if(d<reach){b.x=rootwalker.x+(d>1e-4?dx/d:1)*reach;b.z=rootwalker.z+(d>1e-4?dz/d:0)*reach}
+    }
   }});
   const b=walker.b;
   S.WK=walker;
@@ -1383,7 +1388,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     if(!A.watching&&(callIn-=dt)<=0){
       const heard=birds.birds.some(bird=>bird.mode!=='cover'&&Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
       callIn=heard?5:1;
-      if(heard&&rootwalker.mode!=='notice'&&rootwalker.mode!=='chase'){
+      if(heard&&rootwalker.mode!=='wake'&&rootwalker.mode!=='notice'&&rootwalker.mode!=='chase'){
         o.tone(1750,.15,'sine',.022,0,360);o.tone(2400,.11,'sine',.017,.2,-330);
         o.fieldworkCue?.('stillwood');
       }
