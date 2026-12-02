@@ -5,6 +5,9 @@ import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,scaleFor,crouchOffset} from './movement.js';
 import {getProp,natureMaterial} from './nature.js';
 import {createStillwoodBirds} from './stillwood-birds.js';
+import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDetailClearance} from './stillwood-detail.js';
+import {createPondLife} from './stillwood-pond-life.js';
+import {spotted} from './room-mobs.js';
 import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
 
 import {heightGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
@@ -197,7 +200,7 @@ export function pondSpawnAt({seed,index,x,z,yaw,ponds=[]}){
   for(let k=0;k<6;k++){
     const f=horizForward(ang),dist=25+10*h1;
     px=x+f[0]*dist;pz=z+f[1]*dist;
-    if(!ponds.some(p=>Math.hypot(px-p.x,pz-p.z)<p.r+r+8))break;
+    if(!stillwoodDetailClearance(px,pz,r+4)&&!ponds.some(p=>Math.hypot(px-p.x,pz-p.z)<p.r+r+8))break;
     ang+=0.7;
   }
   const q=v=>Math.round(v*100)/100;
@@ -273,7 +276,7 @@ const PROPS=[
   {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{palette:{leaf:'#3f7058',leaf2:'#72a06f',leafD:'#274a3c'}}},
   {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{palette:{leaf:'#4a7a42',leaf2:'#80a652',leafD:'#2d5330'}}},
   {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
-  {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
+  {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
   {kind:'grass',n:3,cap:[110,200],far:24,near:9,opts:{palette:{base:'#3a5c2c',leaf:'#74a03c',tip:'#c6d062'}}},
   {kind:'tulip',n:1,cap:[110,60],far:24,near:10},
   {kind:'daisy',n:1,cap:[110,60],far:24,near:10},
@@ -511,8 +514,8 @@ function mountainRing(seed,fogHex){
 }
 
 export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=7}){
-  const pondInterval=o.fieldworkSurvey?.()?26:STILL.pondEvery;
   const Q=o.low?0:1,low=!!o.low;
+  const pondInterval=o.fieldworkSurvey?.()?26:STILL.pondEvery;
   const lvl=p=>{p.y=terrainRaw(p.x,p.z,seed);p.wy=p.y-0.04;return p};
   let ponds=[];
   const H=(x,z)=>terrainH(x,z,seed,ponds);
@@ -600,8 +603,10 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const padMat=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}),cupMat=new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide});
   const waterGeo=new THREE.CircleGeometry(1,low?32:56);
   const PADS=low?7:13,MOTES=low?6:14;
+  const aquaticSeen=new Set();
   const pslots=[0,1,2].map(k=>{
     const g=new THREE.Group();g.visible=false;group.add(g);
+    const life=createPondLife(g,low);
     const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:false,toneMapped:true,
       uniforms:{uRefl:{value:rt.texture},uTex:reflU,uReflOn:{value:0},uTime:TW,uCenter:{value:new THREE.Vector2()},uR:{value:5},uRip:{value:[0,1,2,3].map(()=>new THREE.Vector4(0,0,-99,0))},uFog:{value:new THREE.Vector3(FOGC.r,FOGC.g,FOGC.b)},uFogD:{value:fogD},uQ:{value:Q},uShim:{value:0},
         uSeedA:{value:(seed^0x7a11)|0},uSeedB:{value:(seed^0x3c9d)|0},uSeedP:{value:(seed^0x1357)|0},uPondsT:GU.uPondsT},
@@ -615,7 +620,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     const mp=new Float32Array(MOTES*3),mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.BufferAttribute(mp,3));
     const motes=new THREE.Points(mg,new THREE.PointsMaterial({map:moteTex,size:0.16,transparent:true,opacity:0.85,depthWrite:false,blending:THREE.AdditiveBlending,color:0xeaffc0}));
     motes.frustumCulled=false;g.add(motes);
-    return {g,mat,water,pads,cups,motes,mp,pond:null,rip:0,nextDrip:0,lastWalk:-9,pads0:[]};
+    return {g,mat,water,pads,cups,motes,mp,life,pond:null,rip:0,nextDrip:0,lastWalk:-9,pads0:[]};
   });
   const dummy=new THREE.Object3D();
   function assignPond(p){
@@ -631,14 +636,18 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     for(let i=0;i<MOTES;i++){sl.mp[i*3]=0}
   }
   function setPonds(list){
+    const previous=ponds;
     ponds=list.map(lvl);
     for(const sl of pslots){sl.pond=null;sl.g.visible=false}
     GU.uPondsT.value.forEach(v=>v.set(1e5,1e5,1,0));GU.uPonds.value.forEach(v=>v.set(1e5,1e5,1));GU.uSegs.value.forEach(v=>v.set(1e5,1e5,1e5+1,1e5));
     ponds.forEach((p,k)=>{assignPond(p);GU.uPondsT.value[k].set(p.x,p.z,p.r,p.y);GU.uPonds.value[k].set(p.x,p.z,p.r);GU.uSegs.value[k].set(p.fx,p.fz,p.x,p.z)});
-    invalidate(true);
+    const same=(a,b)=>a.i===b.i&&a.x===b.x&&a.z===b.z&&a.r===b.r&&a.fx===b.fx&&a.fz===b.fz;
+    const changed=[...previous.filter(p=>!ponds.some(q=>same(p,q))),...ponds.filter(p=>!previous.some(q=>same(p,q)))];
+    pondRecs=genPondRecs();
+    invalidateAreas(changed.map(p=>[p.fx,p.fz,p.x,p.z,p.r+45]));
   }
   function pushRip(sl,x,z,amp){const R=sl.mat.uniforms.uRip.value;R[sl.rip++%4].set(x,z,TW.value,amp)}
-  function updatePonds(dt,b,moving){
+  function updatePonds(dt,b,moving,eye,dir,report){
     TW.value=S.t;
     const shim=Math.max(0,S.shim||0);
     for(const sl of pslots)sl.mat.uniforms.uShim.value=shim;
@@ -647,6 +656,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(S.t>sl.nextDrip){const h=hash2(Math.floor(S.t*7),p.i,seed),h2=hash2(Math.floor(S.t*5),p.i+9,seed),a=h*6.283,rr=Math.sqrt(h2)*p.r*0.75;
         pushRip(sl,p.x+Math.cos(a)*rr,p.z+Math.sin(a)*rr,0.7);sl.nextDrip=S.t+2.6+hash2(Math.floor(S.t),p.i+3,seed)*3.5}
       const dx=b.x-p.x,dz=b.z-p.z,dd=Math.hypot(dx,dz);
+      sl.life.step(p,S.t,H,dd<p.r+25,eye,dir,aquaticSeen,report);
       if(moving&&dd<p.r+1.3&&dd>p.r-0.8&&S.t-sl.lastWalk>0.45){sl.lastWalk=S.t;pushRip(sl,p.x+dx/dd*(p.r-0.15),p.z+dz/dd*(p.r-0.15),0.9)}
       const wy=0;
       for(let k=0;k<sl.pads0.length;k++){
@@ -671,7 +681,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   // wind: trees lean from the trunk as bodies (crowns move most) with a few cm of coherent clump drift; shrubs and grass sway outright; rocks never move
   const M={
     fir:natureMaterial({Q,UT,sway:0,bend:0.007,clump:0.024,dip:0.05}),
-    oak:natureMaterial({Q,UT,sway:0,bend:0.0055,clump:0.011}),
+    oak:natureMaterial({Q,UT,sway:0,bend:0.0055,clump:0.011,oakDetail:true}),
     snag:natureMaterial({Q,UT,sway:0,bend:0.004}),
     shrub:natureMaterial({Q,UT,sway:0.07,bend:0.02}),
     grass:natureMaterial({Q,UT,sway:0.06,bend:0.03}),
@@ -699,6 +709,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   let trees=[],rocks=[],cottages=[],deadClear=false,S=null;
   const treeR=t=>t.s.r*t.k+t.s.pad*Math.min(1.2,t.k);
   const homeAt=(x,z)=>cottages.some(c=>onCottagePad(c,x,z));
+  const sitesNear=(x,z,reach)=>stillwoodSites(seed,x,z,reach).filter(site=>pondDist(site.x,site.z)>site.radius+9&&
+    cottages.every(c=>Math.hypot(c.x-site.x,c.z-site.z)>site.radius+11));
+  const detail=streamStillwoodDetails(group,{ground:(x,z)=>terrainRaw(x,z,seed),seed,low,sitesNear});
+  const detailClear=(sites,x,z,pad=0)=>stillwoodDetailClearance(x,z,pad)||
+    sites.some(site=>Math.hypot(x-site.x,z-site.z)<site.radius+pad);
   const clearOf=(x,z)=>x*x+z*z<25||pondDist(x,z)<2.4||homeAt(x,z);
   function trunkAt(x,z){return trees.some(t=>(t.x-x)**2+(t.z-z)**2<(treeR(t)+0.9)**2)}
   const NEAR=low?10:15,AR=low?5:6;    // AR: chunks (16 m) generated round the player, so every prop's far distance is covered before it can be seen
@@ -719,19 +734,20 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   // big boulder candidates of one chunk (cached): never on the spawn, a pond or a path; a candidate gives way to a nearby higher-priority one
   function candsOf(kx,kz){
     const key=kx+','+kz;let c=candCache.get(key);if(c)return c;
+    const sites=sitesNear(kx*16,kz*16,26);
     c=[];const ox=kx*16-8,oz=kz*16-8;
     for(let j=0;j<5;j++)for(let i=0;i<5;i++){
       const x0=ox+1.6+i*3.2,z0=oz+1.6+j*3.2,R=k=>hr(x0,z0,seed,k);
       const x=x0+(R(101)-0.5)*3,z=z0+(R(102)-0.5)*3,dp=pondDist(x,z);
       if(R(103)>=(dp<16?0.03:0.011)*(low?0.7:1))continue;
       const sc=0.65+R(104)*0.8,fp=1.9*sc;
-      if(dp<fp+2.5||pathDist(x,z)<fp+1.2||Math.hypot(x,z)<9+fp)continue;
+      if(dp<fp+2.5||pathDist(x,z)<fp+1.2||Math.hypot(x,z)<9+fp||detailClear(sites,x,z,fp))continue;
       const big={x,z,r:fp,sc,rot:R(105)*6.283,sink:0.3+0.5*R(106),v:R(107),moss:R(108)<0.4,sat:[]};
       if(R(109)<0.5){      // an outcrop: a few smaller ones leaning on it
         const n=2+(R(110)*2|0);
         for(let k=0;k<n;k++){
           const a=R(111+k*3)*6.283,sc2=sc*(0.35+R(112+k*3)*0.35),fp2=1.9*sc2,d=fp*0.8+fp2*0.7,sx=x+Math.cos(a)*d,sz=z+Math.sin(a)*d;
-          if(pondDist(sx,sz)<fp2+2||pathDist(sx,sz)<fp2+1)continue;
+          if(pondDist(sx,sz)<fp2+2||pathDist(sx,sz)<fp2+1||detailClear(sites,sx,sz,fp2))continue;
           big.sat.push({x:sx,z:sz,r:fp2,sc:sc2,rot:R(113+k*3)*6.283,sink:0.2+0.4*R(114+k*3),v:R(115+k*3),moss:R(116+k*3)<0.4});
         }
       }
@@ -754,6 +770,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   }
   function genChunk(kx,kz){
     const recs=[],emit=(kind,v,x,y,z,sxz,sy,rot,extra)=>{const r=mkRec(kind,v,x,y,z,sxz,sy,rot,extra);recs.push(r);return r};
+    const sites=sitesNear(kx*16,kz*16,22);
+    const oaks=[[DETAIL_OAK.x,DETAIL_OAK.z],...sites.filter(site=>site.kind==='hives').map(detailOakAt)];
+    for(const [x,z] of oaks){
+      if(kx===Math.round(x/16)&&kz===Math.round(z/16))emit('oak',hr(x,z,seed,170),x,0,z,1,1,0.8,{tk:1});
+    }
     const bigRocks=[];
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const o of bigsOf(kx+dx,kz+dz))bigRocks.push(o);
     const rockBlock=(x,z,m)=>{for(const r of bigRocks)if(Math.hypot(x-r.x,z-r.z)<r.r+m)return true;return false};
@@ -774,13 +795,13 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         // trees: mostly fir, some oak, now and then a dead one
         const pt=(low?0.32:0.44)*(1+0.5*bd)*(low?1-0.45*bd:1)*(1-bm);
         const lone=bm>0.55&&R(3)>0.988; // a rare lone oak standing in the open
-        if(!clearOf(x,z)&&dPath>1.7&&((!clearing&&R(3)<pt)||lone)&&!rockBlock(x,z,0.9)){
+        if(!clearOf(x,z)&&!detailClear(sites,x,z)&&dPath>1.7&&((!clearing&&R(3)<pt)||lone)&&!rockBlock(x,z,0.9)){
           const kv=lone?0.7:bd>0.3?R(4)*0.85:R(4),kind=kv<0.6?'fir':kv<0.92?'oak':'snag',g=R(6),sc=(kind==='fir'?0.8:0.85)+g*g*0.65;
           emit(kind,R(5),x,0,z,sc*(0.92+R(11)*0.16),sc,R(7)*6.283,{th:R(10),bd,tk:sc});
         }
         // shrubs: under the trees, thinner in the sun
         const sx=x0+(R(12)-0.5)*3,sz=z0+(R(13)-0.5)*3;
-        if(pondDist(sx,sz)>0.9&&pathDist(sx,sz)>1&&!homeAt(sx,sz)&&R(14)<(clearing?0.1:0.26)*(1+0.5*bd)*(low?1-0.4*bd:1)*(1-0.85*bm)&&!rockBlock(sx,sz,0.4))
+        if(pondDist(sx,sz)>0.9&&pathDist(sx,sz)>1&&!homeAt(sx,sz)&&!detailClear(sites,sx,sz)&&R(14)<(clearing?0.1:0.26)*(1+0.5*bd)*(low?1-0.4*bd:1)*(1-0.85*bm)&&!rockBlock(sx,sz,0.4))
           emit('shrub',R(15),sx,0,sz,0.75+R(16)*0.8,0.75+R(17)*0.7,R(18)*6.283,{th:R(10),bd});
         // flower clumps: meadow clearings, round the ponds and beside the paths
         const fx=x0+(R(19)-0.5)*3,fz=z0+(R(20)-0.5)*3,dPf=pondDist(fx,fz),pf=pathDist(fx,fz);
@@ -797,7 +818,8 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
           const kk=g<4?80+g*6:140+g*6,gx=x0+(hr(x0,z0,seed,kk)-0.5)*3.2,gz=z0+(hr(x0,z0,seed,kk+1)-0.5)*3.2,dpg=pondDist(gx,gz);
           const inMeadow=clearField(gx,gz,seed)>CLEAR_AT-0.05;
           const wg=Math.max(inMeadow?0.95:dpg<4.5?0.85:0.3,gm*0.86)*(1-0.85*gd*(dpg<4.5?0.5:1));
-          if(dpg>0.5&&pathDist(gx,gz)>0.6&&!homeAt(gx,gz)&&hr(x0,z0,seed,kk+2)<wg*(low?0.55:1)){
+          if(dpg>0.5&&pathDist(gx,gz)>0.6&&!homeAt(gx,gz)&&
+            !sites.some(site=>site.kind==='hollow'&&Math.hypot(gx-site.x,gz-site.z)<2)&&hr(x0,z0,seed,kk+2)<wg*(low?0.55:1)){
             const s=2.4+hr(x0,z0,seed,kk+3)*1.6;
             emit('grass',hr(x0,z0,seed,kk+4),gx,0,gz,s,s*(0.8+hr(x0,z0,seed,kk+5)*0.6),hr(x0,z0,seed,kk+6)*6.283);
           }
@@ -805,7 +827,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         // loose stones
         const qx=x0+(R(32)-0.5)*3,qz=z0+(R(33)-0.5)*3;
         const [qm,qd]=bio(qx,qz);
-        if(pondDist(qx,qz)>1.4&&pathDist(qx,qz)>1.1&&!homeAt(qx,qz)&&R(34)<0.075*(1+1.3*qd)*(1-0.45*qm)){
+        if(pondDist(qx,qz)>1.4&&pathDist(qx,qz)>1.1&&!homeAt(qx,qz)&&!detailClear(sites,qx,qz)&&R(34)<0.075*(1+1.3*qd)*(1-0.45*qm)){
           const s=0.6+R(35)*0.9,mossy=R(36)<0.6+0.3*qd,sy=s*(0.8+R(38)*0.4);
           const rotQ=R(39)*6.283;
           emit(mossy?'mossrock':'boulder',R(37),qx,-0.2*s,qz,s,sy,rotQ,{rk:1});
@@ -846,21 +868,21 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const offs=[];for(let dz=-AR-1;dz<=AR+1;dz++)for(let dx=-AR-1;dx<=AR+1;dx++){const d=Math.hypot(dx,dz);if(d<=AR+0.6)offs.push([dx,dz,d])}
   offs.sort((a,b)=>a[2]-b[2]);
   let curCX=1e9,curCZ=1e9,queue=[],dirty=true,lastAsm=0,dirX=0,dirZ=0;
-  const gen=(kx,kz)=>{
-    const key=kx+','+kz;
-    if(staleChunks.delete(key)||!cache.has(key))cache.set(key,genChunk(kx,kz));
-  };
+  const gen=(kx,kz)=>{const key=kx+','+kz;if(staleChunks.delete(key)||!cache.has(key))cache.set(key,genChunk(kx,kz))};
   // which chunks are still missing round (cx,cz), the ones ahead of the walker first
   function plan(cx,cz){
     queue=[];
     for(const [dx,dz,d] of offs){
       const key=(cx+dx)+','+(cz+dz);
-      if(!cache.has(key)||staleChunks.has(key))queue.push([cx+dx,cz+dz,d-0.7*(dx*dirX+dz*dirZ)]);
+      if(staleChunks.has(key)||!cache.has(key))queue.push([cx+dx,cz+dz,d-0.7*(dx*dirX+dz*dirZ)]);
     }
     queue.sort((a,b)=>a[2]-b[2]);
-    if(cache.size>AR*AR*16)for(const k of cache.keys()){
-      const [x,z]=k.split(',').map(Number);
-      if(Math.hypot(x-cx,z-cz)>AR+3){cache.delete(k);staleChunks.delete(k)}
+    for(const records of [cache,candCache,bigCache]){
+      if(records.size<=AR*AR*16)continue;
+      for(const k of records.keys()){
+        const split=k.indexOf(','),x=+k.slice(0,split),z=+k.slice(split+1);
+        if(Math.hypot(x-cx,z-cz)>AR+4){records.delete(k);if(records===cache)staleChunks.delete(k)}
+      }
     }
   }
   // generate chunks for up to `ms` milliseconds (always at least one if any is missing)
@@ -899,20 +921,26 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   function rebuild(cx,cz,vx=0,vz=0,ms=3,sync=false){
     const L=Math.hypot(vx,vz);if(L>0.5){dirX=vx/L;dirZ=vz/L}
     const moved=cx!==curCX||cz!==curCZ;
-    if(moved){curCX=cx;curCZ=cz;plan(cx,cz);
+    if(moved){curCX=cx;curCZ=cz;detail.sync(cx*16,cz*16);plan(cx,cz);
       // the ring you can see right now is made before the frame ends; the rest is spread over the next frames
       for(const [dx,dz,d] of offs){if(d>2.2)break;gen(cx+dx,cz+dz)}
       plan(cx,cz);dirty=true}
     if(sync){while(queue.length)gen(...queue.shift())}else pump(ms);
     if(moved||(dirty&&performance.now()-lastAsm>150))assemble(cx,cz);
   }
-  // after a change to the ponds or to a baked prop: regenerate (ponds) or reassemble (bakes)
-  function invalidate(all){
-    if(all){
-      // Keep distant coverage visible while the chunks are rebuilt to account for the new ponds.
-      for(const key of cache.keys())staleChunks.add(key);
-      candCache.clear();bigCache.clear();pondRecs=genPondRecs();curCX=1e9;
+  // A pond changes its banks, approach path and nearby landmarks. Retain the
+  // streamed chunks beyond that area so a fresh landmark does not stall a run.
+  function invalidateAreas(areas){
+    if(!areas.length)return;
+    for(const records of [cache,candCache,bigCache]){
+      for(const key of records.keys()){
+        const split=key.indexOf(','),x=16*+key.slice(0,split),z=16*+key.slice(split+1);
+        if(!areas.some(([ax,az,bx,bz,r])=>segDist(x,z,ax,az,bx,bz)<r))continue;
+        if(records===cache)staleChunks.add(key);
+        else records.delete(key);
+      }
     }
+    curCX=1e9;
     dirty=true;lastAsm=0;
   }
   // bake in idle slices, one prop at a time; each lands in its InstancedMesh pair as soon as it is ready
@@ -921,7 +949,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     sl.near.geometry=p.near;sl.farM.geometry=p.far;sl.ready=true;
     const r=trunkRadius(p.near);if(r>0&&TRUNK0[sl.kind])sl.r=r;
     if(ROCKY.has(sl.kind)){if(!p.near.boundingBox)p.near.computeBoundingBox();const bb=p.near.boundingBox;sl.fp=(bb.max.x-bb.min.x+bb.max.z-bb.min.z)/4;sl.hh=bb.max.y;const gp=p.near.attributes.position;sl.grid=heightGrid(gp.array.length===gp.count*3?gp.array:Float32Array.from({length:gp.count*3},(_,i)=>gp.array[i]),p.near.index?p.near.index.array:null)}
-    invalidate(false)
+    dirty=true;lastAsm=0;
     sl.tris=[p.near.attributes.position.count/3,p.far.attributes.position.count/3];
   };
   (async()=>{
@@ -959,10 +987,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     let g=H(x,z);
     for(const r of rocks){if((x-r.cx)**2+(z-r.cz)**2>r.rb*r.rb)continue;const y=rockSurface(r,x,z);if(y>g)g=y}
     for(const c of cottages)if(cottageInside(c,x,z))g=c.y+0.14;
-    return g;
+    return detail.floor(x,z,g);
   };
   S.G=G;
-  const birds=createStillwoodBirds(group,{seed,low,ground:G,open:(x,z)=>pondDist(x,z)>2.4&&!trunkAt(x,z)&&!homeAt(x,z)});
+  const birds=createStillwoodBirds(group,{seed,low,ground:G,habitats:detail.habitats,
+    open:(x,z)=>pondDist(x,z)>2.4&&!trunkAt(x,z)&&!homeAt(x,z)});
   S.birds=()=>birds.birds.map(b=>({k:b.kind,mode:b.mode,y:+b.y.toFixed(2)}));
   S.fieldworkSubject=()=>{
     let closest=null,best=Infinity;
@@ -976,8 +1005,19 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     return closest;
   };
   let callIn=3;
-  const blockedAt=(x,z)=>trunkAt(x,z)||rocks.some(r=>(r.cx-x)**2+(r.cz-z)**2<(r.rb+0.9)**2)||homeAt(x,z);
-  const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,collide:b=>{
+  const reportWildlife=id=>{if(!o.archiving?.())o.mob?.(id,seed)};
+  const wildlifeReport={spotted,mob:reportWildlife};
+  S.detailSites=detail.list;
+  S.detailWildlife=detail.wildlife;
+  S.foxHunts=detail.hunts;
+  S.pondLife=()=>pslots.filter(s=>s.pond).flatMap(sl=>[
+    ...sl.life.frogs.map(m=>['pond-frog',m]),...sl.life.fish.map(m=>['pond-fish',m])
+  ].filter(([,m])=>m.visible).map(([id,m])=>({id,x:m.position.x+sl.pond.x,y:m.position.y+sl.pond.wy,z:m.position.z+sl.pond.z})));
+  S.inHollow=()=>detail.hidden(b);
+  S.peerCrouchAt=(x,z)=>Number(!detail.canStand({x,z}));
+  const blockedAt=(x,z)=>trunkAt(x,z)||rocks.some(r=>(r.cx-x)**2+(r.cz-z)**2<(r.rb+0.9)**2)||homeAt(x,z)||
+    detail.solids.some(([sx,sz,r])=>Math.hypot(x-sx,z-sz)<r+0.58)||detail.hollows.some(h=>h.blocks(x,z));
+  const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,canStand:detail.canStand,collide:b=>{
     for(const t of trees){
       const dx=b.x-t.x,dz=b.z-t.z,d=Math.hypot(dx,dz),m=0.32+treeR(t);
       if(d<m&&d>1e-4){b.x=t.x+dx/d*m;b.z=t.z+dz/d*m}
@@ -995,6 +1035,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     // last resort: still inside a stone after all that, so stand on it instead of being stuck
     for(const t of rocks){const y=rockSurface(t,b.x,b.z);if(y-b.y>0.2){b.y=y;b.vy=0;S.pops=(S.pops||0)+1}}
     cottagePush(b,cottages);
+    for(const [x,z,r] of detail.solids){
+      const dx=b.x-x,dz=b.z-z,d=Math.hypot(dx,dz),reach=r+0.32;
+      if(d<reach){b.x=x+(d>1e-4?dx/d:1)*reach;b.z=z+(d>1e-4?dz/d:0)*reach}
+    }
+    for(const h of detail.hollows)h.push(b);
   }});
   const b=walker.b;
   S.WK=walker;
@@ -1022,12 +1067,10 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   };
   const cottageGroups=new Map();
   let cottageWalk=0;
-  const invalidateHome=(x,z)=>{
-    const cx=Math.round(x/16),cz=Math.round(z/16);
-    for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++){
-      const key=(cx+dx)+','+(cz+dz);
-      if(cache.has(key))staleChunks.add(key);
-    }
+  const clearHome=changed=>{
+    // A cottage can also displace a clearing and its distant oak.
+    invalidateAreas(changed.map(c=>[c.x,c.z,c.x,c.z,45]));
+    rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
   };
   const dropCottage=c=>{
     const g=cottageGroups.get(c.i);
@@ -1043,15 +1086,15 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     cottages.push(spec);cottageGroups.set(spec.i,home);
   };
   const setCottages=list=>{
-    for(const c of cottages){invalidateHome(c.x,c.z);dropCottage(c)}
+    const previous=cottages.slice();
+    for(const c of cottages)dropCottage(c);
     cottages.length=0;
-    for(const spec of list){mountCottage(spec);invalidateHome(spec.x,spec.z)}
-    curCX=1e9;
-    rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
+    for(const spec of list)mountCottage(spec);
+    clearHome([...previous,...list]);
   };
   S.cottages=()=>cottages.map(c=>({...c}));
   S.snap=()=>({sd:seed,x:+b.x.toFixed(2),z:+b.z.toFixed(2),y:+b.y.toFixed(2),yaw:+S.yaw.toFixed(3),pitch:+S.pitch.toFixed(3),dx:+S.doorX.toFixed(2),dz:+S.doorZ.toFixed(2),face:+S.doorFace.toFixed(3),pin:S.pinned?1:0,
-    spent:S.spentPond,unlocked:S.unlocked,hidden:S.hidden,cw:+cottageWalk.toFixed(1),
+    spent:S.spentPond,unlocked:S.unlocked,hidden:S.hidden,cw:+cottageWalk.toFixed(1),cr:+(b.crouchBlend||0).toFixed(2),
     po:ponds.map(p=>[p.x,p.z,p.r,p.fx,p.fz,p.i]),
     co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0])});
   const applyLandmarks=q=>{
@@ -1075,6 +1118,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     S.unlocked=q.unlocked??true;S.hidden=q.hidden??false;
     applyLandmarks(q);
     if(Number.isFinite(q.cw))cottageWalk=q.cw;
+    if(A.watching)b.crouchBlend=clamp(Number.isFinite(q.cr)?q.cr:0,0,1);
     walker.watch(0.1,q.x,q.z,clamp(q.y,-12,14));
     rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
   };
@@ -1210,13 +1254,13 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
           o.roomEvent('co',[spec.x,spec.z,spec.face,spec.i,0]);
         }else{
           mountCottage(spec);
+          const changed=[spec];
           while(cottages.length>STILL.cottageMax){
-            const old=cottages.shift();dropCottage(old);invalidateHome(old.x,old.z);
+            const old=cottages.shift();
+            changed.push(old);dropCottage(old);
           }
           cottageWalk=0;
-          invalidateHome(spec.x,spec.z);
-          curCX=1e9;
-          rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
+          clearHome(changed);
         }
         o.tone(220,0.7,'sine',0.02,0,-120);
       }
@@ -1252,6 +1296,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(near&&!A.watching&&Math.floor(S.t)%5===0&&S.t%5<dt)o.tone(880+Math.sin(S.t)*40,0.12,'sine',0.015);
     }else{
       o.hud('<small>'+(A.label||'')+'</small>');
+      rebuild(Math.round(b.x/16),Math.round(b.z/16));
       moving=true;
     }
     S.shim=Math.max(0,(S.shim||0)-dt);
@@ -1260,10 +1305,15 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     ground.position.x=b.x;ground.position.z=b.z;
     mtn.position.set(cam.position.x,cam.position.y-1,cam.position.z);
     UT.value=S.t;
-    updatePonds(dt,b,moving);
+    detail.pump();
+    if(A.watching)poseCam(dt);
+    const eye=[cam.position.x,cam.position.y,cam.position.z],dir=lookDir(S.yaw,S.pitch);
+    const live=!A.watching&&!o.archiving?.();
+    updatePonds(dt,b,moving,eye,dir,live?reportWildlife:null);
     birds.step(dt,b.x,b.z,S.yaw);
+    detail.step(S.t,dt,b,eye,dir,live?wildlifeReport:null,birds,(x,z)=>pondDist(x,z)>0.6&&!blockedAt(x,z));
     if(!A.watching&&(callIn-=dt)<=0){
-      const heard=birds.birds.some(bird=>Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
+      const heard=birds.birds.some(bird=>bird.mode!=='cover'&&Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
       callIn=heard?5:1;
       if(heard){
         o.tone(1750,.15,'sine',.022,0,360);o.tone(2400,.11,'sine',.017,.2,-330);
@@ -1274,17 +1324,16 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(!c.open&&Math.hypot(b.x-c.dx,b.z-c.dz)<2.4)c.open=true;
       const home=cottageGroups.get(c.i);if(home)home.step(dt,S.t,c.open);
     }
-    // the eye follows the feet smoothly on the ground (stepping onto or off a stone does not pop) and exactly in the air
-    if(A.watching)poseCam(dt);
   };
   onClear(()=>{
+    detail.dispose();
     deadClear=true;birds.dispose();for(const c of cottages)dropCottage(c);scene.background=prevBg;rt.dispose();mtn.geometry.dispose();mtn.material.dispose();ghostBody.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});ghostDoor.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
     const gs=new Set([ground.geometry,padGeo,cupGeo,waterGeo,...Object.values(holders)]);
     for(const s of slots){gs.add(s.near.geometry);gs.add(s.farM.geometry);s.near.dispose();s.farM.dispose()}
     for(const g of gs)g.dispose();
     for(const m of Object.values(M))m.dispose();
     ground.material.dispose();padMat.dispose();cupMat.dispose();moteTex.dispose();
-    for(const sl of pslots){sl.mat.dispose();sl.motes.geometry.dispose();sl.motes.material.dispose();sl.pads.dispose();sl.cups.dispose()}
+    for(const sl of pslots){sl.life.dispose();sl.mat.dispose();sl.motes.geometry.dispose();sl.motes.material.dispose();sl.pads.dispose();sl.cups.dispose()}
   });
   return S;
 }

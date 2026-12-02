@@ -114,6 +114,46 @@ const groundCull = cell => y => y < -cell * 0.15;
 
 /* ---------- 1. oak ---------- */
 const PAL_OAK = {bark: '#54402f', bark2: '#80695a', leaf: '#456d28', leaf2: '#6b9334', leafD: '#2a4c1f'};
+const OAK_LEAF_EDGE=[[0,0],[0.16,0.24],[0.32,0.22],[0.26,0.38],[0.43,0.46],[0.31,0.61],[0.33,0.73],[0.17,0.83],[0,1],[-0.17,0.83],[-0.33,0.73],[-0.31,0.61],[-0.43,0.46],[-0.26,0.38],[-0.32,0.22],[-0.16,0.24]];
+
+function addOakLeaves(near,seed,count){
+  const random=mulberry(seed);
+  const pos=[],nor=[],col=[],sw=[],lf=[],anchors=[];
+  const base=new THREE.Vector3(),normal=new THREE.Vector3(),across=new THREE.Vector3(),along=new THREE.Vector3();
+  const color=new THREE.Color(),leafTint=new THREE.Color(0x779748),face=new THREE.Vector3(),edge=new THREE.Vector3();
+  const point=(u,v,h)=>base.clone().addScaledVector(across,u).addScaledVector(along,v).addScaledVector(normal,h);
+  for(let attempt=0;attempt<count*8&&anchors.length<count;attempt++){
+    const i=Math.floor(random()*near.lf.length),j=i*3;
+    if(near.lf[i]<0.9)continue;
+    base.fromArray(near.pos,j);
+    if(anchors.some(p=>p.distanceToSquared(base)<0.11))continue;
+    anchors.push(base.clone());
+    normal.fromArray(near.nor,j).normalize();
+    across.set(Math.cos(attempt),0.63,Math.sin(attempt)).cross(normal).normalize();
+    along.crossVectors(normal,across);
+    const len=0.19+random()*0.18;
+    const tipHeight=0.035+random()*0.14;
+    const center=point(0,len*0.51,0.059+tipHeight*0.45);
+    const rim=OAK_LEAF_EDGE.map(([u,v])=>point(len*u,len*v,0.014+v*tipHeight-u*u*0.12));
+    color.fromArray(near.col,j).lerp(leafTint,0.27).multiplyScalar(1.12+random()*0.42);
+    for(let k=0;k<rim.length;k++){
+      const a=rim[k],b=rim[(k+1)%rim.length];
+      face.subVectors(a,center).cross(edge.subVectors(b,center)).normalize();
+      for(const [p,tone] of [[center,1.07],[a,0.91],[b,0.91]]){
+        pos.push(p.x,p.y,p.z);
+        nor.push(face.x,face.y,face.z);
+        col.push(color.r*tone,color.g*tone,color.b*tone);
+        sw.push(near.sw[i]);lf.push(1);
+      }
+    }
+  }
+  for(const [name,values] of Object.entries({pos,nor,col,sw,lf})){
+    const combined=new Float32Array(near[name].length+values.length);
+    combined.set(near[name]);combined.set(values,near[name].length);
+    near[name]=combined;
+  }
+}
+
 function oak(R, P, opts) {
   const th = 1.7 + R() * 0.7, lx = (R() - 0.5) * 0.5, lz = (R() - 0.5) * 0.5, r0 = 0.3 + R() * 0.08, r1 = 0.19 + R() * 0.04;
   const segs = [], blobs = [];
@@ -138,7 +178,7 @@ function oak(R, P, opts) {
   for (let i = 0; i < 2; i++) blobs.push([lx + (R() - 0.5) * 1.8, th + 1.3 + R() * 0.6, lz + (R() - 0.5) * 1.8, 0.8 + R() * 0.25]);
   const ph = [R() * 50, R() * 50, R() * 50];
   const trunkD = segsSdf(segs);
-  const blobsD = (x, y, z) => { let d = 1e9; for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const bd = Math.hypot(x - b[0], y - b[1], z - b[2]) - b[3]; d = d > 1e8 ? bd : smin(d, bd, 0.3); } return d; };
+  const blobsD = (x, y, z) => { let d = 1e9; for (let i = 0; i < blobs.length; i++) { const b = blobs[i]; const bd = Math.hypot(x - b[0], (y - b[1])*(opts.lobedLeaves?1.13:1), z - b[2]) - b[3]; d = d > 1e8 ? bd : smin(d, bd, opts.lobedLeaves?0.17:0.3); } return d; };
   const canopy = (x, y, z) => {
     const d0 = blobsD(x, y, z);
     if (d0 > 0.5 || d0 < -0.5) return d0;
@@ -173,7 +213,7 @@ function oak(R, P, opts) {
     sdf: canopy, bounds: cb, cell: 0.19, farCell: 0.4, farInflate: 0, w: 4.5,
     shade(x, y, z, nx, ny, nz, ao, o) {
       const lump = 0.6 * noise(x * 4.3, y * 4.3 + ph[0], z * 4.3) + 0.4 * noise(x * 11, y * 11, z * 11 + ph[1]), big = fbm(x * 1.1, y * 1.1, z * 1.1 + ph[2], 2);
-      const t = clamp(0.5 + 0.7 * ny + (lump - 0.5) * 0.9 + (y - th - 1) * 0.07, 0, 1);
+      const t = clamp(0.5 + (opts.lobedLeaves?0.49:0.7) * ny + (lump - 0.5) * 0.9 + (y - th - 1) * 0.07, 0, 1);
       if (t < 0.5) mixc(o, P.leafD, P.leaf, t * 2); else mixc(o, P.leaf, P.leaf2, (t - 0.5) * 2);
       const cw = worley(x * 2.7 + ph[0], y * 2.7, z * 2.7); mulo(o, 0.7 + 0.5 * (1 - smoothstep(0.05, 0.6, cw)));
       o[0] *= 1 + big * 0.5; o[2] *= 1 - big * 0.3;
@@ -757,6 +797,8 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   const rec = RECIPES[kind]; if (!rec) throw new Error('nature: unknown kind ' + kind);
   const t0 = performance.now(), S = hashStr(kind + ':' + seed) | 0, R = mulberry(S);
   const budget = Object.assign({}, NATURE_BUDGET[kind], opts.budget);
+  const oakLeafCount=kind==='oak'&&opts.lobedLeaves?Math.min(120,Math.floor(budget.near*0.27/OAK_LEAF_EDGE.length)):0;
+  budget.near-=oakLeafCount*OAK_LEAF_EDGE.length;
   const run = function* (g) { for (;;) { setSeed(S); const r = g.next(); if (r.done) return r.value; yield; } };
   const P = makePalette(rec[1], R, opts.palette, opts.jitter ?? rec[2]);
   setSeed(S);
@@ -863,6 +905,7 @@ export function* bakePropGen(kind, seed = 1, opts = {}) {
   };
   const t1 = performance.now();
   const near = yield* finish(nearM, []), t2 = performance.now(), far = yield* finish(farM, farRe);
+  if(oakLeafCount)addOakLeaves(near,S,oakLeafCount);
   const t3 = performance.now();
   return {near, far, stats: {tris: near.pos.length / 9, farTris: far.pos.length / 9, ms: t3 - t0, meshMs: tMesh - t0, simpMs: t1 - tMesh, sculptMs: t1 - t0, nearMs: t2 - t1, farMs: t3 - t2, rawTris: raws.reduce((a, b) => a + b, 0)}};
 }
@@ -909,7 +952,7 @@ export function getProp(kind, seed = 1, opts = {}) {
 /* ============================================================================================================================
    Material: vertex colours + sway (same aSw/uTime scheme as forest.js); Q>0 adds a fresnel rim and fake subsurface on leaf/petal verts.
    ============================================================================================================================ */
-export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, wind = [0.8, 0.6]} = {}) {
+export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip = 0, oakDetail = false, wind = [0.8, 0.6]} = {}) {
   // wind: a gust wave travels along `wind` (phase from the instance's world position). Per vertex:
   //  aSw * sway          : fine sway of tips (grass, flowers, shrubs: thin things that really do bend)
   //  mask * y^2 * bend   : whole-plant lean from the base, growing with height. Same shift for every vertex at one height, so
@@ -936,6 +979,30 @@ export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip
         'float dp=aLf*aSw*uDip*(.3+.7*gust)*(.6+.4*sin(uTime*1.1+ph));transformed.y-=dp;\n' +
         (Q > 0 ? 'vec3 q=position*.55+vec3(ph*.2,0.,ph*.3);\nvec3 cd=vec3(sin(uTime*.8+q.x+q.y*.7),sin(uTime*.65+q.z*1.2+1.3)*.5,sin(uTime*.9+q.y*.8+q.z+2.1));\ntransformed+=cd*aLf*m*uClump*(.35+.9*gust);\n' : '') +
         '}');
+    if (oakDetail && Q > 0) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vOakPos,vOakNormal;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOakPos=position;vOakNormal=normal;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vOakPos,vOakNormal;
+float oakFoliage(vec2 uv){
+  vec2 grid=uv*vec2(10.5,8.);
+  grid.x+=mod(floor(grid.y),2.)*.5;
+  vec2 cell=floor(grid),p=fract(grid)-.5;
+  float r=fract(sin(dot(cell,vec2(127.1,311.7)))*43758.54);
+  p.x+=(r-.5)*.72*p.y;
+  float profile=length(vec2(p.x*2.5,p.y*1.75));
+  float blade=1.-smoothstep(.66,.96,profile);
+  float vein=(1.-smoothstep(.017,.066,abs(p.x)))*blade;
+  return (blade-.45)*(.2+r*.29)+vein*.12;
+}`).replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 w=pow(abs(normalize(vOakNormal)),vec3(4.));
+  w/=w.x+w.y+w.z;
+  float foliage=dot(w,vec3(oakFoliage(vOakPos.zy),oakFoliage(vOakPos.xz),oakFoliage(vOakPos.xy)));
+  float strengths=1.-smoothstep(8.,20.,length(vViewPosition));
+  diffuseColor.rgb*=1.+foliage*strengths*vLf;
+}`);
+    }
     if (Q > 0) sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLf;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' +
         '{vec3 V=normalize(vViewPosition);vec3 N=normalize(vNormal);float fr=pow(1.-clamp(dot(N,V),0.,1.),3.);\n' +
@@ -945,6 +1012,6 @@ export function natureMaterial({Q = 1, UT, sway = 0.03, bend = 0, clump = 0, dip
         'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.95,.6)*directionalLights[0].color*tr*vLf*.5;\n#endif\n}');
   };
   const m = Q === 0 ? new THREE.MeshLambertMaterial({vertexColors: true}) : new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.88, metalness: 0});
-  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? 1 : 0);
+  m.onBeforeCompile = patch; m.customProgramCacheKey = () => 'nature' + (Q > 0 ? (oakDetail?'Oak':1) : 0);
   return m;
 }

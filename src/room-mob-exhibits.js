@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {rangerModel} from './ranger-model.js';
 import {gooseModel,mooseModel} from './moose-defense.js';
+import {beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel} from './stillwood-detail.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
 
@@ -144,7 +145,9 @@ function marched(model,scale,flying,lift=0){
 export function roomMobExhibit(id){
   const group=new THREE.Group();
   const model=id==='guest'?guestModel():id==='teens'?teenPack():
-    id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():null;
+    id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
+    id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
+    id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -155,6 +158,30 @@ export function roomMobExhibit(id){
     model.userData.exhibitPose=time=>model.userData.pose(time,1,0);
   }else if(id==='goose')marched(model,0.8,true,0.2);
   else if(id==='mother')marched(model,1.28,false);
+  else if(id==='red-squirrel')model.scale.setScalar(1.56);
+  else if(id==='red-fox'){
+    model.scale.setScalar(0.91);
+    model.userData.exhibitPose=time=>model.userData.pose(time,0.26);
+  }else if(id==='woodland-rabbit')model.scale.setScalar(1.63);
+  else if(id==='pond-frog')model.scale.setScalar(4);
+  else if(id==='pond-fish'){
+    model.scale.setScalar(2.18);
+    model.position.y=0.64;
+    model.userData.exhibitPose=time=>{
+      model.rotation.y=0.65*time;
+      model.position.y=0.64+0.075*Math.sin(time*2);
+      model.userData.pose(time);
+    };
+  }
+  else if(id==='honeybee'){
+    model.scale.setScalar(3.35);
+    model.position.y=0.66;
+    model.userData.exhibitPose=time=>{
+      model.position.y=0.66+0.035*Math.sin(time*3);
+      model.rotation.y=time*0.6;
+      model.userData.pose(time);
+    };
+  }
   group.add(model);
   group.userData.pose=(time)=>model.userData.exhibitPose?model.userData.exhibitPose(time):model.userData.pose?.(time);
   group.userData.pose(0);

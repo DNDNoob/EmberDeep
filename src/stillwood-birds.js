@@ -33,6 +33,14 @@ function retarget(b,px,pz){
   b.tx=px+Math.sin(a)*d;b.tz=pz-Math.cos(a)*d;b.leg++;
 }
 function pickLand(b,ctx){
+  for(const site of ctx.habitats?.()||[]){
+    const d=Math.hypot(site.x-b.x,site.z-b.z);
+    if(d<7||d>27||b.r()>0.67)continue;
+    const a=b.r()*Math.PI*2,x=site.x+2.7*Math.sin(a),z=site.z+2.7*Math.cos(a);
+    if(Math.hypot(x-ctx.x,z-ctx.z)>7&&(!ctx.open||ctx.open(x,z))){
+      b.lx=x;b.lz=z;return true;
+    }
+  }
   for(let n=0;n<6;n++){
     const a=b.r()*Math.PI*2,d=8+b.r()*18,x=b.x+Math.sin(a)*d,z=b.z-Math.cos(a)*d;
     if(Math.hypot(x-ctx.x,z-ctx.z)<8)continue;
@@ -51,6 +59,11 @@ function park(b,ctx){
 
 export function stepBird(b,dt,ctx){
   const k=KINDS[b.kind];
+  if(b.mode==='cover'){
+    b.until-=dt;
+    if(b.until>0)return b;
+    park(b,ctx);
+  }
   if(Math.hypot(b.x-ctx.x,b.z-ctx.z)>92)park(b,ctx);
   const g=ctx.ground(b.x,b.z);
   let aim=g+k.cruise,spd=k.speed,flap=1;
@@ -87,16 +100,21 @@ export function stepBird(b,dt,ctx){
 
 export function stepFlock(birds,dt,ctx){for(const b of birds)stepBird(b,dt,ctx);return birds}
 
-export function createStillwoodBirds(group,{seed=1,ground,open,low=false}={}){
+export function createStillwoodBirds(group,{seed=1,ground,open,habitats,low=false}={}){
   const birds=MIX.map((_,i)=>spawnBird(i,seed));
   const meshes=birds.map(b=>{
     const m=createSdfBird(KINDS[b.kind],low);
     group.add(m);return m;
   });
-  const ctx={x:0,z:0,yaw:0,ground:ground||(()=>0),open};
+  const ctx={x:0,z:0,yaw:0,ground:ground||(()=>0),open,habitats};
   let time=0;
   return {
     birds,
+    flush(b,x,z){
+      const a=Math.atan2(b.x-x,-(b.z-z));
+      b.yaw=a;b.tx=b.x+18*Math.sin(a);b.tz=b.z-18*Math.cos(a);
+      b.mode='launch';b.until=1.15;
+    },
     step(dt,x,z,yaw=0){
       ctx.x=x;ctx.z=z;ctx.yaw=yaw;
       time+=dt;
@@ -104,6 +122,7 @@ export function createStillwoodBirds(group,{seed=1,ground,open,low=false}={}){
       while(left>1e-4){const h=Math.min(0.05,left);stepFlock(birds,h,ctx);left-=h}
       for(let i=0;i<birds.length;i++){
         const b=birds[i],m=meshes[i],k=KINDS[b.kind];
+        m.visible=b.mode!=='cover';
         const pitch=b.mode==='land'?0.34*(1-b.fold*0.35):b.mode==='perch'?0.06:-0.08;
         m.position.set(b.x,b.y+k.scale*0.16,b.z);
         m.rotation.set(pitch,Math.PI-b.yaw,-b.bank,'YXZ');
