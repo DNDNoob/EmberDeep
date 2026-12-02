@@ -3,6 +3,7 @@ import {outpostArcade,outpostCamera,walkOutpost,TABLE_HEIGHT,TABLE_SCALE,EYE} fr
 import {spotted} from './room-mobs.js';
 import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
+import {gooseModel,scoutGooseModel,mooseModel} from './assets/creatures.js';
 
 export const MOOSE_TOWER_PRICE=3;
 export const MOOSE_SPIKE_PRICE=5;
@@ -212,69 +213,6 @@ export function animalHitEffects(group,scale=1){
   return {burst,update,clear(){for(const pool of pools)for(const p of pool)p.mesh.visible=false}};
 }
 
-export function gooseModel(){
-  const root=new THREE.Group(),ball=new THREE.IcosahedronGeometry(1,1);
-  const neck=new THREE.Group();neck.position.set(0,.36,.13);root.add(neck);
-  const mat=color=>mats.cloth({color,roughness:.9,flatShading:true});
-  const gray=mat(0x81745d),wing=mat(0x5e5346),black=mat(0x262629),white=mat(0xf0e7d4);
-  const part=(m,x,y,z,sx,sy,sz,parent=root)=>{
-    const p=mesh(parent,ball,m,x,y,z);p.scale.set(sx,sy,sz);return p;
-  };
-  part(gray,0,.32,-.09,.24,.23,.38);
-  part(black,0,.31,-.43,.12,.10,.19);
-  part(black,0,.22,.05,.095,.31,.11,neck).rotation.x=.28;
-  part(black,0,.48,.15,.12,.14,.15,neck);
-  part(black,0,.47,.305,.066,.045,.09,neck);
-  const wings=[];
-  for(const side of [-1,1]){
-    part(white,side*.094,.43,.146,.035,.060,.082,neck);
-    const joint=new THREE.Group();joint.position.set(side*.165,.36,-.17);root.add(joint);
-    part(wing,0,0,0,.10,.16,.29,joint).rotation.x=-.18;
-    wings.push({joint,side});
-  }
-  const feet=[-.10,.10].map(x=>part(black,x,.09,.015,.057,.065,.126));
-  root.userData.pose=(time,slow,flying=false)=>{
-    wings.forEach(({joint,side})=>{
-      joint.children[0].scale.x=flying?.36:.10;
-      joint.children[0].position.x=flying?side*.24:0;
-      joint.rotation.z=flying?side*Math.sin(time*19)*.74:0;
-    });
-    feet.forEach((foot,i)=>{
-      const step=Math.sin(time*(slow?11:20)+i*Math.PI);
-      foot.position.z=flying?-.13:.015+step*.105;
-      foot.position.y=flying?.16:.07+Math.max(0,step)*.06;
-    });
-  };
-  root.userData.neck=neck;
-  return root;
-}
-
-export function scoutGooseModel(){
-  const root=gooseModel(),blade=new THREE.BoxGeometry(1,1,1);
-  const metal=mats.metal({color:0x414b58,metalness:.55,roughness:.43});
-  const paint=mats.metal({color:0xe4b04d,metalness:.32,roughness:.4});
-  const light=mats.glow({color:0x51eaff});
-  const block=(parent,mat,x,y,z,sx,sy,sz)=>{
-    const o=mesh(parent,blade,mat,x,y,z);o.scale.set(sx,sy,sz);return o;
-  };
-  block(root,paint,0,.65,-.1,.36,.23,.34);
-  block(root,light,0,.67,.08,.20,.07,.04);
-  const rotors=[];
-  for(const x of [-.44,.44])for(const z of [-.48,.23]){
-    const arm=block(root,metal,x*.5,.67,(z-.10)*.5,.65,.065,.065);
-    arm.rotation.y=-Math.atan2(z+.10,x);
-    block(root,paint,x,.69,z,.14,.12,.14);
-    const hub=new THREE.Group();root.add(hub);hub.position.set(x,.79,z);
-    block(hub,metal,0,0,0,.45,.025,.060);rotors.push(hub);
-  }
-  root.userData.pose=time=>{
-    rotors.forEach((hub,i)=>hub.rotation.y=time*(i%2===0?33:-33)+i);
-    root.userData.neck.rotation.x=1.85+Math.sin(time*5)*.13;
-    root.userData.neck.rotation.z=Math.sin(time*4)*.12;
-  };
-  return root;
-}
-
 function flagTexture(american){
   const c=document.createElement('canvas');c.width=380;c.height=200;
   const ctx=c.getContext('2d');
@@ -305,62 +243,6 @@ function flagTexture(american){
   const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;return tex;
 }
 
-export function mooseModel(zombie=false) {
-  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
-  const mat=(c)=>mats.cloth({color:c,roughness:.86,flatShading:true});
-  const coat=mat(zombie?0x51664e:0x634538),dark=mat(zombie?0x263c32:0x352620),tan=mat(zombie?0x98a694:0xb38c69);
-  const eye=new THREE.MeshStandardMaterial({color:zombie?0x9cf87f:0x24201d,emissive:zombie?0x426829:0x000000,roughness:.5});
-  const ball=new THREE.IcosahedronGeometry(1,1),cube=new THREE.BoxGeometry(1,1,1);
-  const part=(parent,g,m,x,y,z,sx,sy,sz)=>{
-    const o=mesh(parent,g,m,x,y,z);o.scale.set(sx,sy,sz);return o;
-  };
-  part(body,ball,coat,0,.97,-.10,.40,.43,.79);
-  part(body,ball,dark,0,1.13,.39,.35,.40,.42);
-  part(body,ball,coat,0,1.43,.56,.28,.49,.25).rotation.x=.53;
-  part(body,ball,dark,0,1.55,.83,.26,.30,.32);
-  part(body,ball,coat,0,1.43,1.06,.24,.23,.37);
-  part(body,ball,dark,0,1.45,1.32,.22,.17,.13);
-  part(body,ball,dark,0,1.03,-.79,.16,.13,.22);
-  const legs=[];
-  for(const side of [-1,1]){
-    part(body,ball,coat,side*.28,1.75,.72,.16,.09,.15).rotation.z=side*.5;
-    part(body,ball,eye,side*.236,1.62,.99,.042,.045,.042);
-    const rack=new THREE.Group();rack.position.set(side*.20,1.76,.69);
-    rack.rotation.z=-side*.27;body.add(rack);
-    part(rack,cube,tan,side*.20,.16,0,.46,.065,.08).rotation.z=side*.56;
-    part(rack,ball,tan,side*.50,.32,-.03,.30,.22,.075).rotation.z=side*.45;
-    for(let i=0;i<4;i++){
-      const tine=part(rack,new THREE.ConeGeometry(.070,.28+i*.025,5),tan,side*(.31+i*.156),.47+i*.046,-.035,1,1,1);
-      tine.rotation.z=-side*(.14+i*.16);
-    }
-    for(const z of [-.58,.45]){
-      const hip=new THREE.Group();hip.position.set(side*.25,.81,z);root.add(hip);
-      part(hip,cube,coat,0,-.22,0,.15,.49,.17);
-      part(hip,cube,dark,0,-.64,0,.10,.38,.105);
-      part(hip,cube,dark,0,-.787,.03,.16,.105,.19);
-      legs.push({hip,phase:(side===1)===(z>0)?0:Math.PI});
-    }
-  }
-  if(zombie){
-    part(body,cube,dark,0,1.28,-.21,.57,.1,.56);
-    for(const side of [-1,1])part(body,cube,tan,side*.30,1.1,-.25,.07,.32,.19);
-  }
-  const tints=[[coat,0x634538,0x51664e],[dark,0x352620,0x263c32],[tan,0xb38c69,0x98a694],[eye,0x24201d,0x9cf87f]]
-    .map(([m,from,to])=>[m,new THREE.Color(from),new THREE.Color(to)]);
-  const glow=new THREE.Color(0x74c344);
-  root.userData.tint=factor=>{
-    for(const [m,a,b] of tints)m.color.lerpColors(a,b,factor);
-    eye.emissive.copy(glow).multiplyScalar(THREE.MathUtils.smoothstep(factor,.48,1)*.68);
-  };
-  root.userData.pose=(t,gait,fallen=0)=>{
-    const stride=t*10;
-    body.position.y=Math.abs(Math.sin(stride))*.055*gait;
-    for(const {hip,phase} of legs)hip.rotation.x=Math.sin(stride+phase)*.43*gait;
-    root.rotation.z=-1.16*fallen;
-    root.position.y=.25*fallen;
-  };
-  return root;
-}
 
 export function mooseDefenseRoom({group:room,scene,cam,o,A,onClear,finish}){
   const S=mooseDefenseGame(),live=!A.watching;

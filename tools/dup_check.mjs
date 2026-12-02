@@ -1,5 +1,6 @@
 // node tools/dup_check.mjs  -- fails if a file in src/ defines its own copy of a helper that already lives in a shared module.
 // Scans src/*.js only. Skips src/lib/ (the shared home), src/classic.js (frozen legacy renderer) and src/art/.
+// Also: no file in src/ may import a model listed in the asset catalog (src/assets/) from anywhere but src/assets/ or the shared modules it wraps.
 // To forbid a new duplicate: add a row to RULES. For an intentional exception: add a row to ALLOW with a reason.
 import {readFileSync,readdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -59,10 +60,33 @@ for (const f of files) {
     fails.push(`${f}:${line}  defines its own ${r.id}: import ${r.use}`);
   }
 }
+
+// ---- asset catalog rule: names exported by src/assets/{creatures,props,characters}.js may only be imported from src/assets/ ----------
+const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js'];
+const KIT_HELPERS = new Set(['material', 'group', 'mesh', 'batch']);   // generic names creatures.js shares with stillwood-detail.js; not models
+const WRAPPED = new Set(['nature.js', 'npc_kit.js', 'npc_recipes.js', 'ranger-model.js']);   // shared modules the catalog re-exports from
+const catalogNames = new Set();
+for (const cf of CATALOG_FILES) {
+  const s = readFileSync(resolve(root, 'assets', cf), 'utf8');
+  for (const m of s.matchAll(/^export\s+(?:async\s+)?(?:function\*?|const|let|class)\s+([\w$]+)/gm)) catalogNames.add(m[1]);
+  for (const m of s.matchAll(/^export\s*\{([^}]*)\}/gm)) for (const n of m[1].split(',')) { const nm = n.trim().split(/\s+as\s+/).pop(); if (nm) catalogNames.add(nm); }
+}
+for (const n of KIT_HELPERS) catalogNames.delete(n);
+for (const f of files) {
+  const src = readFileSync(resolve(root, f), 'utf8');
+  for (const m of src.matchAll(/import\s*(?:[\w$]+\s*,\s*)?\{([^}]*)\}\s*from\s*'([^']+)'/g)) {
+    const from = m[2];
+    if (/(^|\/)assets\//.test(from) || WRAPPED.has(from.split('/').pop())) continue;
+    for (const n of m[1].split(',')) {
+      const name = n.trim().split(/\s+as\s+/)[0];
+      if (catalogNames.has(name)) fails.push(`${f}:${src.slice(0, m.index).split('\n').length}  imports catalog asset ${name} from ${from}: import it from './assets/...' (see src/assets/index.js)`);
+    }
+  }
+}
 const stale = Object.keys(ALLOW).filter(k => !used.has(k));
 for (const k of stale) fails.push(`ALLOW entry '${k}' no longer matches anything: remove it from tools/dup_check.mjs`);
 if (fails.length) {
   console.log('dup_check FAILED\n  ' + fails.join('\n  ') + '\nShared helpers live in src/lib/ (math, rng, glsl, materials) and src/sculpt.js; see "Reuse, don\'t copy" in AGENTS.md. For a true exception, add it to ALLOW with a reason.');
   process.exit(1);
 }
-console.log(`dup_check ok: ${files.length} files, ${RULES.length} rules, ${used.size} allowed exceptions`);
+console.log(`dup_check ok: ${files.length} files, ${RULES.length} rules, ${catalogNames.size} catalog names, ${used.size} allowed exceptions`);

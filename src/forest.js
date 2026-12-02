@@ -1,7 +1,7 @@
 // The Dark Forest: walls of undergrowth, pines, bushes and brambles. Every mesh here is made from math at load (noise-displaced
 // cones, tubes and blobs, instanced by type), and every position comes from a per-floor forest dice stream, never the main one.
 import * as THREE from 'three';
-import {stillwoodProp} from './stillwood.js';
+import {stillwoodProp} from './assets/props.js';
 import {natureMaterial} from './nature.js';
 import {hashStr as hs,mulberry32 as rngOf} from './lib/rng.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';

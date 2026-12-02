@@ -66,7 +66,7 @@ sometimes seen in the mirror, and the zombie-moose mount. Maze creatures
    the seed, the archive uses the seed already stored for that door, so
    the door has to have been opened on a real descent.
 3. Add a glass-case model for that id in `roomMobExhibit` in
-   `src/room-mob-exhibits.js`. Feet near y=0, height under 1.42, width
+   `src/room-mob-exhibits.js`. If another scene already builds the creature, import it from `src/assets/creatures.js` (see `src/assets/index.js`) instead of copying it. Feet near y=0, height under 1.42, width
    under 1.42, and a `userData.pose(time)`. An id with no model is an
    empty case.
 4. Append the same id, in the same order, to the expected key list in

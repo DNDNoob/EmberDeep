@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {stillwoodProp,stillwoodPlaceholder} from './stillwood.js';
+import {stillwoodProp,stillwoodPlaceholder} from './assets/props.js';
 import {createOberaTowers} from './obera-towers.js';
 import {lcg} from './lib/rng.js';
 

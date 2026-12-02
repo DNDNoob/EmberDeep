@@ -1,0 +1,47 @@
+// The asset catalog: every reusable model, one row each. CHECK THIS BEFORE MAKING A MODEL (see "Reuse, don't copy" in AGENTS.md).
+//   id    -> {group:'creature'|'prop'|'character', build:(opts)=>..., note:'one line'}
+//   build is exactly how the scenes already build it:
+//     creature   build() returns a THREE.Group, with userData.pose(...) where it animates (feet near y=0, units in meters)
+//     prop       build({variant=0,seed=0}) returns a Promise of {near,far} BufferGeometry; draw it with natureMaterial() in an InstancedMesh
+//     character  build() returns the model (ranger: a THREE.Group; keeper: the baked NPC recipe parts, posed by game.js)
+// New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
+// tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
+import * as C from './creatures.js';
+import * as P from './props.js';
+import * as H from './characters.js';
+
+const creature = (build, note) => ({group: 'creature', build, note});
+const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
+
+export const ASSETS = {
+  // creatures (creatures.js)
+  goose:        creature(() => C.gooseModel(), 'Canada goose with a posable neck, wings and feet; Moose Defense, Mob Archive'),
+  'scout-goose': creature(() => C.scoutGooseModel(), 'goose carrying a four-rotor drone frame; Moose Defense'),
+  moose:        creature(() => C.mooseModel(false), 'moose with antlers and walking legs; pose(t,gait,fallen)'),
+  'zombie-moose': creature(() => C.mooseModel(true), 'the same moose, green and rotting; tint(factor) fades between the two'),
+  fox:          creature(() => C.foxModel(), 'red fox; Still Wood, Mob Archive'),
+  bunny:        creature(() => C.bunnyModel(), 'woodland rabbit with swiveling ears'),
+  bee:          creature(() => C.beeModel(), 'honeybee with buzzing wings'),
+  fish:         creature(() => C.fishModel(), 'pond fish with a swishing tail'),
+  frog:         creature(() => C.frogModel(), 'pond frog with a pulsing throat'),
+  squirrel:     creature(() => C.squirrelModel(), 'red squirrel with a curled tail'),
+  // props (props.js): Still Wood's baked nature kinds, variant 0 at the given seed (seed%3 picks the palette family)
+  fir:      prop('fir', 'conifer, 3 variants'),
+  oak:      prop('oak', 'lobed-leaf oak, 2 variants'),
+  snag:     prop('snag', 'dead tree'),
+  shrub:    prop('shrub', 'shrub, 2 variants'),
+  mossrock: prop('mossrock', 'mossy rock, 2 variants'),
+  boulder:  prop('boulder', 'bare boulder'),
+  slab:     prop('slab', 'flat stone slab, 2 variants'),
+  bigrock:  prop('bigrock', 'large boulder (size 4.5), 2 variants'),
+  bigmoss:  prop('bigmoss', 'large mossy rock (size 4.5)'),
+  grass:    prop('grass', 'grass tuft, 3 variants'),
+  reed:     prop('reed', 'tall grass for pond edges, 2 variants'),
+  tulip:    prop('tulip', 'tulip'),
+  daisy:    prop('daisy', 'daisy'),
+  // characters (characters.js)
+  ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
+  keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
+};
+
+export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));

@@ -10,11 +10,12 @@ Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only i
 
 ## Reuse, don't copy
 
-- Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`, `materials.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters) and `src/movement.js`.
-- Materials: `src/lib/materials.js` has the shared factories (`stone`, `wood`, `metal`, `cloth`, `painted`, `lamp`, `glow`, `glass`) with a cache; read its header for the cache/dispose rule (`unique:true` for anything you mutate). Also coming in this change series (update this line as it lands): `src/assets/` (asset catalog). <!-- TODO: fill in when that phase lands -->
+- Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`, `materials.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters), `src/assets/` (models) and `src/movement.js`.
+- Materials: `src/lib/materials.js` has the shared factories (`stone`, `wood`, `metal`, `cloth`, `painted`, `lamp`, `glow`, `glass`) with a cache; read its header for the cache/dispose rule (`unique:true` for anything you mutate).
+- Models: `src/assets/` is the asset catalog. Check `src/assets/index.js` (`ASSETS`, `listAssets()`) before making any model. New reusable models go in `src/assets/` (`creatures.js`, `props.js`, `characters.js`) and get an `ASSETS` entry; never import a model from another room's file. A door-room-only creature still follows the Mob Archive rule above and may live in its room until a second scene uses it, then it moves to `src/assets/`. `node tools/asset_gallery.mjs` draws the catalog as a contact sheet.
 - Import, never paste. If you need a variant, add an option or parameter to the shared version instead of forking a copy.
 - Room and door files may import from shared modules but must not become the home of something another scene uses. If a second scene needs it, move it to a shared module first.
-- `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`; extend its table when you add a shared helper.
+- `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`, and on importing a catalog model from outside `src/assets/`; extend its table when you add a shared helper.
 - `src/classic.js` is the frozen legacy fallback renderer. It is exempt from all of this; don't touch it.
 
 ## Update Log (player-facing changes)

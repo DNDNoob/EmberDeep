@@ -1,0 +1,80 @@
+// Prop catalog: the baked nature props (trees, rocks, shrubs, grass, flowers) as the Still Wood room places them, plus their cheap stand-ins.
+// Every scene that wants a tree or rock imports it from here: stillwoodProp(id,seed) returns getProp(...) {near,far} geometry (async, cached);
+// stillwoodPlaceholder(kind) is the instant stand-in geometry until a bake lands. The engine itself (kinds, bake, natureMaterial) is src/nature.js.
+// Baked code: changing this file changes what stillwoodProp bakes, so build.mjs hashes it into KIT_HASH (the IndexedDB bake-cache key).
+import * as THREE from 'three';
+import {getProp} from '../nature.js';
+export {getProp,natureMaterial,NATURE_KINDS,bakeProp} from '../nature.js';
+
+// ---- props: which baked kinds and how many seed variants, and how many instances each can hold ----
+// cap = [near, far]; far = farthest distance (m) an instance is drawn; near = distance (m) inside which the near LOD is used
+export const PROPS=[
+  {kind:'fir',n:3,cap:[90,260],far:60,near:12.5,opts:{palette:{leaf:'#3f7058',leaf2:'#72a06f',leafD:'#274a3c'}}},
+  {kind:'shrub',n:2,cap:[110,130],far:34,near:14,opts:{palette:{leaf:'#4a7a42',leaf2:'#80a652',leafD:'#2d5330'}}},
+  {kind:'mossrock',n:2,cap:[60,70],far:44,near:15,opts:{palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
+  {kind:'oak',n:2,cap:[50,150],far:60,near:13,opts:{lobedLeaves:true,palette:{leaf:'#5b8040',leaf2:'#93b055',leafD:'#3d5e30'}}},
+  {kind:'grass',n:3,cap:[110,200],far:24,near:9,opts:{palette:{base:'#3a5c2c',leaf:'#74a03c',tip:'#c6d062'}}},
+  {kind:'tulip',n:1,cap:[110,60],far:24,near:10},
+  {kind:'daisy',n:1,cap:[110,60],far:24,near:10},
+  {kind:'reed',bake:'grass',n:2,cap:[40,40],far:44,near:14,opts:{tall:true}},
+  {kind:'slab',n:2,cap:[24,12],far:36,near:18,opts:{size:0.9}},
+  {kind:'boulder',n:1,cap:[40,60],far:44,near:15},
+  {kind:'bigrock',bake:'boulder',n:2,cap:[14,30],far:66,near:22,opts:{size:4.5,budget:{near:5000,far:900}}},
+  {kind:'bigmoss',bake:'mossrock',n:1,cap:[10,20],far:66,near:22,opts:{size:4.5,budget:{near:5000,far:900},palette:{moss:'#4f6e38',moss2:'#78914a',mossD:'#334d2a'}}},
+  {kind:'snag',n:1,cap:[40,80],far:60,near:14},
+];
+// which prop each BAKE_ORDER id is for a room seed: the room and stillwoodWarm both read this, so their getProp keys always match
+export const bakeFam=seed=>(seed%3)*10;
+export function bakeSpec(seed){
+  const fam=bakeFam(seed),spec={};
+  for(const p of PROPS)for(let i=0;i<p.n;i++)spec[p.kind+i]={bake:p.bake||p.kind,pseed:fam+i+1,opts:Object.assign({sliceMs:5},p.opts)};
+  return spec;
+}
+// The maze shares these exact bakes with the room, including their palette and cache keys.
+export function stillwoodProp(id,seed=0){
+  const {bake,pseed,opts}=bakeSpec(seed)[id];
+  return getProp(bake,pseed,opts);
+}
+function mergeParts(parts){
+  let n=0;
+  for(const [g] of parts)n+=g.attributes.position.count;
+  const pos=new Float32Array(n*3),col=new Float32Array(n*3);
+  let o=0;
+  for(const [g,r,gc,b] of parts){
+    const p=g.attributes.position;
+    for(let i=0;i<p.count;i++){
+      pos[(o+i)*3]=p.getX(i);pos[(o+i)*3+1]=p.getY(i);pos[(o+i)*3+2]=p.getZ(i);
+      col[(o+i)*3]=r;col[(o+i)*3+1]=gc;col[(o+i)*3+2]=b;
+    }
+    o+=p.count;g.dispose();
+  }
+  const out=new THREE.BufferGeometry();
+  out.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  out.setAttribute('color',new THREE.BufferAttribute(col,3));
+  out.computeVertexNormals();
+  return out;
+}
+// until a prop's bake lands (or is read from the cache) its slot shows one of these cheap stand-ins
+export function stillwoodPlaceholder(kind){
+  const T=THREE,m=(g,x,y,z,c,sx=1,sy=1,sz=1)=>{g.scale(sx,sy,sz);g.translate(x,y,z);return [g,...c]};
+  const parts={
+    fir:[m(new T.CylinderGeometry(0.1,0.2,1.2,5),0,0.6,0,[0.05,0.03,0.015]),m(new T.ConeGeometry(1.5,3.2,7),0,2.4,0,[0.012,0.05,0.025]),m(new T.ConeGeometry(0.9,2.4,7),0,4.2,0,[0.016,0.07,0.03])],
+    oak:[m(new T.CylinderGeometry(0.2,0.34,3,6),0,1.5,0,[0.06,0.04,0.02]),m(new T.IcosahedronGeometry(2,0),0,4.4,0,[0.03,0.09,0.03],1.2,0.9,1.2)],
+    snag:[m(new T.CylinderGeometry(0.1,0.35,4.6,5),0,2.3,0,[0.1,0.085,0.07])],
+    shrub:[m(new T.IcosahedronGeometry(0.5,0),0,0.28,0,[0.03,0.09,0.03],1,0.6,1)],
+    tulip:[m(new T.ConeGeometry(0.22,0.5,5),0,0.25,0,[0.2,0.06,0.05])],
+    daisy:[m(new T.ConeGeometry(0.22,0.45,5),0,0.22,0,[0.25,0.24,0.16])],
+    mossrock:[m(new T.DodecahedronGeometry(0.5,0),0,0.2,0,[0.07,0.1,0.06],1.2,0.7,1)],
+    bigrock:[m(new T.DodecahedronGeometry(1.8,0),0,1.1,0,[0.1,0.1,0.09],1.1,0.7,1)],
+    bigmoss:[m(new T.DodecahedronGeometry(1.8,0),0,1.0,0,[0.07,0.1,0.06],1.2,0.65,1)],
+    boulder:[m(new T.DodecahedronGeometry(0.4,0),0,0.14,0,[0.1,0.1,0.09],1.2,0.6,1)],
+    grass:[m(new T.ConeGeometry(0.14,0.32,5),0,0.16,0,[0.05,0.12,0.03])],
+    reed:[m(new T.ConeGeometry(0.12,1.2,5),0,0.6,0,[0.06,0.12,0.04])],
+    slab:[m(new T.CylinderGeometry(0.45,0.5,0.4,6),0,0.2,0,[0.12,0.12,0.1])],
+  }[kind];
+  const g=mergeParts(parts);
+  const n=g.attributes.position.count;
+  g.setAttribute('aSw',new THREE.BufferAttribute(new Float32Array(n),1));
+  g.setAttribute('aLf',new THREE.BufferAttribute(new Float32Array(n),1));
+  return g;
+}
