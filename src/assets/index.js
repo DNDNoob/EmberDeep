@@ -13,6 +13,7 @@ import * as H from './characters.js';
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
 
+const FOREST_LOOK = {bark: [.17, .1, .065], lit: [.1, .22, .11], dark: [.02, .05, .035]};   // the forest's 'pine' look
 export const ASSETS = {
   // creatures (creatures.js)
   goose:        creature(() => C.gooseModel(), 'Canada goose with a posable neck, wings and feet; Moose Defense, Mob Archive'),
@@ -39,6 +40,8 @@ export const ASSETS = {
   reed:     prop('reed', 'tall grass for pond edges, 2 variants'),
   tulip:    prop('tulip', 'tulip'),
   daisy:    prop('daisy', 'daisy'),
+  forestfir:  {group: 'prop', build: () => P.forestProp('fir', FOREST_LOOK), note: 'Dark Forest fir: the fir restyled dark and muted by a forest look, lean LOD budgets'},
+  forestsnag: {group: 'prop', build: () => P.forestProp('snag', FOREST_LOOK), note: 'Dark Forest snag, same treatment'},
   // characters (characters.js)
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},

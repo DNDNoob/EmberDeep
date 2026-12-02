@@ -1,7 +1,8 @@
 // The Dark Forest: walls of undergrowth, pines, bushes and brambles. Every mesh here is made from math at load (noise-displaced
 // cones, tubes and blobs, instanced by type), and every position comes from a per-floor forest dice stream, never the main one.
 import * as THREE from 'three';
-import {stillwoodProp} from './assets/props.js';
+import {stillwoodProp,stillwoodPlaceholder,forestProp} from './assets/props.js';
+import {VARIANTS} from './variants.js';
 import {natureMaterial} from './nature.js';
 import {hashStr as hs,mulberry32 as rngOf} from './lib/rng.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
@@ -163,58 +164,6 @@ function buildHedge(F,faces,Q){
 }
 
 /* ---------- the pieces ---------- */
-// tapering, gnarled trunk with a root flare; returns the centre line so branches can start on it
-function trunk(g,R,H,r0,pal,o){
-  const n=o.rad||6,lev=o.lev||[0,.07,.16,.28,.5,.75,1],rings=lev.length-1,lean=[(R()-.5)*.12,(R()-.5)*.12],pts=[],sd=(R()*1e3)|0;
-  for(let i=0;i<=rings;i++){const t=lev[i];pts.push([lean[0]*t*t*H*.5+Math.sin(t*5+sd)*.012,H*t,lean[1]*t*t*H*.5+Math.cos(t*4+sd)*.012])}
-  const bark=lin(pal.bark),bd=mulc(bark,.5);
-  tube(g,pts,n,i=>{const t=lev[i];return r0*(Math.pow(1-t,o.taper||.85)*.92+.08)+.07*Math.exp(-t*9)*r0/.12},
-    (i,j)=>{const k=.55+.9*vn3(j*1.7,i*.5,sd,3)+(j%2?.12:0);return mulc(mixc(bd,bark,Math.min(1,k)),1)},()=>0,
-    p=>1+(vn3(p[0]*9,p[1]*5,p[2]*9,sd)-.5)*.35,true);
-  return pts;
-}
-// a drooping, scalloped skirt of needles: apex fan plus a ring of long and short fingers hanging below the tier line
-function skirt(g,R,cx,y,cz,rad,hgt,pal,o){
-  const segs=o.segs||11,lit=lin(pal.lit),dk=lin(pal.dark),rim=[],mid=[];
-  const a0=R()*6.28;
-  for(let j=0;j<segs;j++){
-    const a=a0+(j+(R()-.5)*.35)/segs*6.2832,long=j%2===0,f=(long?1:.55+R()*.15)*(.86+.3*R()),rr=rad*f;
-    const droop=rr*(long?.42:.3)+.03;
-    const tipc=mulc(lit,(long?1.1:.8)*(.75+.5*R())),mc=mixc(dk,lit,.3+.3*R());
-    rim.push([cx+Math.cos(a)*rr,y-droop+(R()-.5)*.05,cz+Math.sin(a)*rr,tipc[0],tipc[1],tipc[2],o.sw*1]);
-    const mr=rad*.5*(.85+.3*R());
-    mid.push([cx+Math.cos(a)*mr,y+hgt*.4-(long?0:.03),cz+Math.sin(a)*mr,mc[0],mc[1],mc[2],o.sw*.4]);
-  }
-  const ap=[cx,y+hgt,cz,dk[0]*.7,dk[1]*.7,dk[2]*.7,0];
-  for(let j=0;j<segs;j++){const k=(j+1)%segs;
-    g.tri(ap,mid[j],mid[k]);g.tri(mid[j],rim[j],rim[k]);g.tri(mid[j],rim[k],mid[k]);
-  }
-}
-function pineTree(seed,pal,o){
-  const R=rngOf(seed),g=new Geo(),H=4,N=o.tiers||7,pts=trunk(g,R,H,.12,pal,{});
-  const y0=1.2,at=y=>{let i=0;while(i<pts.length-2&&pts[i+1][1]<y)i++;const f=Math.min(1,Math.max(0,(y-pts[i][1])/(pts[i+1][1]-pts[i][1])));return [pts[i][0]+(pts[i+1][0]-pts[i][0])*f,pts[i][2]+(pts[i+1][2]-pts[i][2])*f]};
-  for(let i=0;i<N;i++){
-    const t=i/(N-1),y=y0+t*(H-y0-.55),rad=(.52*Math.pow(1-t,.8)+.09)*(.9+.2*R()),hgt=(.62*(1-t*.4)+.15)*(.9+.2*R());
-    const c=at(y);skirt(g,R,c[0],y,c[1],rad,hgt,pal,{segs:t>.6?7:t>.3?8:9,sw:.6+t*.8});
-  }
-  const top=at(H);const lt=lin(pal.lit);
-  g.tri([top[0]-.04,H-.5,top[1],lt[0],lt[1],lt[2],1],[top[0]+.04,H-.5,top[1],lt[0],lt[1],lt[2],1],[top[0],H+.12,top[1],lt[0]*.8,lt[1]*.8,lt[2]*.8,1.6]);
-  return g.build();
-}
-function deadTree(seed,pal){
-  const R=rngOf(seed),g=new Geo(),H=3.6,pts=trunk(g,R,H,.11,pal,{rad:5,lev:[0,.1,.25,.45,.7,1],taper:.7}),bark=lin(pal.bark);
-  const nb=6;
-  for(let b=0;b<nb;b++){
-    const t=.28+.68*b/nb+R()*.06;let ix=0;while(ix<pts.length-2&&pts[ix+1][1]<H*t)ix++;const f=Math.min(1,Math.max(0,(H*t-pts[ix][1])/(pts[ix+1][1]-pts[ix][1])));
-    const s=[pts[ix][0]+(pts[ix+1][0]-pts[ix][0])*f,H*t,pts[ix][2]+(pts[ix+1][2]-pts[ix][2])*f];
-    const a=b*2.4+R()*.8,L=(.5+.9*(1-t))*(.7+.6*R()),up=.35+R()*.5,bp=[s];
-    for(let k=1;k<=4;k++){const q=k/4;bp.push([s[0]+Math.cos(a)*L*q+(R()-.5)*.1,s[1]+L*up*q+(k>2?.08*q:0)-L*.2*q*q*(R()),s[2]+Math.sin(a)*L*q+(R()-.5)*.1])}
-    tube(g,bp,3,i=>.034*(1-i/4)+.004,()=>mulc(bark,.8+.4*R()),i=>i/4,null,false);
-    if(R()<.7){const m=bp[2],a2=a+(R()<.5?1:-1)*(.6+R()*.5),L2=L*.45;
-      tube(g,[m,[m[0]+Math.cos(a2)*L2*.5,m[1]+L2*.3,m[2]+Math.sin(a2)*L2*.5],[m[0]+Math.cos(a2)*L2,m[1]+L2*.5,m[2]+Math.sin(a2)*L2]],3,i=>.016*(1-i/2)+.003,()=>mulc(bark,.9),i=>.6+i*.4,null,false)}
-  }
-  return g.build();
-}
 // lumpy cluster of leaf blobs; blobs are displaced icospheres, flat shaded, lighter toward the top and the tips
 function bushGeo(seed,pal,o){
   const R=rngOf(seed),g=new Geo(),nb=o.blobs||5,base=lin(pal.leaf),sd=(R()*1e3)|0;
@@ -396,16 +345,25 @@ export function place(F){
   return out;
 }
 const BUDGET=342000;
-const MODEL_BUDGET_WEIGHT={fir:6,shrub:3,oak:2,snag:4,mossrock:1};
-const MODEL_SCALE={fir:[.27,.61],oak:[.26,.47],snag:[.34,.57],shrub:[.40,.53],mossrock:[1,1]};
-const loadProp=kind=>stillwoodProp(kind+'0');
-let warming;
-export function warmForest(){
-  return warming??=(async()=>{
-    for(const kind of ['fir','shrub']){
-      try{await loadProp(kind)}catch(e){console.warn('Dark Forest scenery',kind,e)}
-    }
-  })();
+const MODEL_BUDGET_WEIGHT={fir:9,shrub:1,oak:2,snag:2,mossrock:1};
+// fir/snag instances are scaled from the catalog's 4.9 m / 5.4 m down to about 3.6 m / 3.4 m (the old pine / dead tree stood 4.1 / 3.6 m)
+const MODEL_SCALE={fir:[.31,.74],oak:[.26,.47],snag:[.40,.63],shrub:[.40,.53],mossrock:[1,1]};
+// fir and snag are restyled per floor look (palette from the look's fo colors); the rest are the plain Still Wood bakes
+const FOREST_KINDS=new Set(['fir','snag','oak']);
+const loadProp=(kind,fo)=>FOREST_KINDS.has(kind)?forestProp(kind,fo):stillwoodProp(kind+'0');
+const warming=new Map();
+// bakes (or loads from the bake cache) the models of one look; ix is the variant of the floor about to come (all four if omitted)
+export function warmForest(ix){
+  const looks=ix==null?[0,1,2,3]:[ix];
+  return Promise.all(looks.map(i=>{
+    if(!warming.has(i))warming.set(i,(async()=>{
+      const fo=VARIANTS[8][i].fo;
+      for(const kind of ['fir','snag','oak','shrub','mossrock']){
+        try{await loadProp(kind,fo)}catch(e){console.warn('Dark Forest scenery',kind,e)}
+      }
+    })());
+    return warming.get(i);
+  }));
 }
 
 /* ---------- building the scene objects ---------- */
@@ -525,21 +483,29 @@ export function createForest({UT,Q,shadows}){
     });
     const trees=thin(P.trees,.67),bushes=thin(P.bushes,.54);
     const live=trees.filter(t=>!t.dead),dead=trees.filter(t=>t.dead);
-    const pine=G(()=>pineTree(seed,fo,{tiers:fo.dead>.5?5:7}));
-    const snag=G(()=>deadTree(seed+1301,fo));
     const bush=G(()=>bushGeo(seed+53,fo,{blobs:3,sub:0,tufts:6}));
     const oaks=rank(live.filter(t=>t.pillar||t.sent)).slice(0,12);
     const oakSet=new Set(oaks);
+    const tint=[[.84,.92,.92],[.80,.85,.72],[.94,.82,.65],[.79,.97,.90]][F.variant.ix];
+    // trees stand a little inside their tile; the stand-ins and the baked models use the same spots
+    const settle=q=>{const cx=Math.floor(q.x)+.5,cz=Math.floor(q.z)+.5;return {...q,x:cx+(q.x-cx)*.78,z:cz+(q.z-cz)*.78}};
     const slots=[
-      {kind:'fir',list:rank(live.filter(t=>!oakSet.has(t))),geo:pine,name:'pine',near:3,far:42},
+      {kind:'fir',list:rank(live.filter(t=>!oakSet.has(t))),name:'fir',near:8,far:400},
       {kind:'shrub',list:rank(bushes),geo:bush,name:'bush',near:3,far:62},
-      {kind:'oak',list:oaks,geo:pine,name:'pine',near:2,far:10},
-      {kind:'snag',list:rank(dead),geo:snag,name:'dead',near:2,far:40},
+      {kind:'oak',list:oaks,near:2,far:10},
+      {kind:'snag',list:rank(dead),near:4,far:400},
       {kind:'mossrock',list:rank(P.rocks),near:1,far:24},
     ].filter(s=>s.list.length);
-    for(const s of slots)if(s.geo){
-      s.mesh=inst(s.geo,s.list,matA,s.kind==='snag'&&shadows,s.name);
-      add(s.mesh);
+    for(const s of slots){
+      if(FOREST_KINDS.has(s.kind)){
+        // the shared Still Wood stand-in shows (same spots, scale and tint) until this look's bake lands
+        s.holder=G(()=>stillwoodPlaceholder(s.kind));
+        s.mesh=inst(s.holder,s.list.map(settle),treeMat,false,s.kind,MODEL_SCALE[s.kind],tint);
+        add(s.mesh);
+      }else if(s.geo){
+        s.mesh=inst(s.geo,s.list,matA,s.kind==='snag'&&shadows,s.name);
+        add(s.mesh);
+      }
     }
     for(let v=0;v<3;v++){
       const L=thin(P.brambles.filter(b=>b.v===v),.58);
@@ -565,7 +531,6 @@ export function createForest({UT,Q,shadows}){
     F.fo.n=P;
     const weights=slots.reduce((sum,s)=>sum+MODEL_BUDGET_WEIGHT[s.kind],0);
     const headroom=Math.max(0,BUDGET-stats.tris-(F.fo.hedgeTris||0));
-    const tint=[[.84,.92,.92],[.80,.85,.72],[.94,.82,.65],[.79,.97,.90]][F.variant.ix];
     const tris=g=>g.attributes.position.count/3;
     // A cold visit can play while the shared models bake. Fit each batch to its share of the
     // triangle budget and leave its original vegetation in place if it doesn't fit.
@@ -575,16 +540,24 @@ export function createForest({UT,Q,shadows}){
         if(grp.userData.disposed)return;
         let allowance=Math.floor(headroom*MODEL_BUDGET_WEIGHT[s.kind]/weights)+spare;
         try{
-          const prop=await loadProp(s.kind);
+          const prop=await loadProp(s.kind,fo);
           if(grp.userData.disposed)return;
-          const old=s.geo?tris(s.geo):0;
+          const old=s.geo?tris(s.geo):0;   // (a forest tree's stand-in is swapped out whole, so it counts as nothing here)
           const deltaNear=tris(prop.near)-old,deltaFar=tris(prop.far)-old;
           const nearCap=Q===0?0:Q===1?Math.min(s.near,2):s.near;
-          const firstPair=allowance>=deltaNear+deltaFar&&s.list.length>1?1:0;
-          const near=Math.max(0,Math.min(nearCap,s.list.length,Math.max(firstPair,Math.floor(allowance*.54/Math.max(1,deltaNear)))));
-          allowance-=near*deltaNear;
-          const far=Math.max(0,Math.min(s.far,s.list.length-near,Math.floor(allowance/Math.max(1,deltaFar))));
-          allowance-=far*deltaFar;
+          let near,far;
+          if(FOREST_KINDS.has(s.kind)){
+            // every tree gets at least the far LOD, and the closest ones are upgraded to near within what is left
+            const n=s.list.length,base=n*deltaFar;
+            near=Math.max(0,Math.min(nearCap,n,Math.floor((allowance-base)/Math.max(1,deltaNear-deltaFar))));
+            far=n-near;allowance-=base+near*(deltaNear-deltaFar);
+          }else{
+            const firstPair=allowance>=deltaNear+deltaFar&&s.list.length>1?1:0;
+            near=Math.max(0,Math.min(nearCap,s.list.length,Math.max(firstPair,Math.floor(allowance*.54/Math.max(1,deltaNear)))));
+            allowance-=near*deltaNear;
+            far=Math.max(0,Math.min(s.far,s.list.length-near,Math.floor(allowance/Math.max(1,deltaFar))));
+            allowance-=far*deltaFar;
+          }
           if(near+far){
             if(s.mesh)remove(s.mesh);
             const mat=s.kind==='shrub'||s.kind==='mossrock'?coverMat:treeMat;
@@ -595,8 +568,7 @@ export function createForest({UT,Q,shadows}){
                 const hash=ih(Math.round(q.x*100),Math.round(q.z*100),2,seed);
                 return hash<.24?{...q,y:.99+hash}:q;
               }
-              const cx=Math.floor(q.x)+.5,cz=Math.floor(q.z)+.5;
-              return {...q,x:cx+(q.x-cx)*.78,z:cz+(q.z-cz)*.78};
+              return settle(q);
             });
             const nearMesh=near?inst(G(()=>prop.near.clone()),list.slice(0,near),mat,cast,s.kind,scale,tint):null;
             const farMesh=far?inst(G(()=>prop.far.clone()),list.slice(near),mat,cast,s.kind,scale,tint):null;
