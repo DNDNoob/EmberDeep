@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-02',title:'A makeover for the Dark Forest',
+    body:'The trees in the Dark Forest have fuller boughs and rougher bark, and each forest look tints them its own way. The firs and dead trunks still loom out of the gloom, just with more to see.'},
   {date:'2026-12-02',title:'Trouble in the Still Wood',
     body:'Sometimes the quiet gives way to hurried footsteps and an angry buzz. Keep your eyes open if you go looking for honey. You might find some company along the way.'},
   {date:'2026-12-02',title:'A city above Obera’s clouds',

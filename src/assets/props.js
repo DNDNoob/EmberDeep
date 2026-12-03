@@ -35,6 +35,21 @@ export function stillwoodProp(id,seed=0){
   const {bake,pseed,opts}=bakeSpec(seed)[id];
   return getProp(bake,pseed,opts);
 }
+// The Dark Forest's fir, oak and snag: the same baked kinds, restyled through the nature kit's palette opts from the floor look's `fo`
+// colors (so each per-floor look tints its trees) and baked with the lean budgets a 160-tree maze can afford (near LOD only for the closest few).
+// Per-look palettes are quantized to 8-bit hex, so every look has one stable bake-cache key.
+const hex=c=>'#'+c.map(v=>Math.round(Math.min(1,Math.max(0,v))*255).toString(16).padStart(2,'0')).join('');
+const mulc=(c,k)=>c.map(v=>v*k),mixc=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+export const FOREST_PROPS={
+  fir:{seed:1,opts:{needleSprays:true},budget:{near:2800,far:200},palette:fo=>({bark:hex(mulc(fo.bark,1.7)),leaf:hex(mulc(mixc(fo.lit,fo.dark,.15),1.5)),leaf2:hex(mulc(fo.lit,2.1)),leafD:hex(mulc(fo.dark,2.6))})},
+  oak:{seed:1,opts:{lobedLeaves:true},budget:{near:3000,far:300},palette:fo=>({bark:hex(mulc(fo.bark,1.25)),leaf:hex(mulc(fo.leaf,1.4)),leaf2:hex(mulc(fo.leaf,2)),leafD:hex(mulc(fo.dark,2.4))})},
+  snag:{seed:1,budget:{near:2800,far:200},palette:fo=>({bark:hex(mulc(fo.bark,1.8)),bark2:hex(mulc(fo.bark,2.6)),dark:hex(mulc(fo.bark,.7)),wood:hex(mulc(fo.bark,3))})},
+};
+export function forestPropOpts(kind,fo){
+  const f=FOREST_PROPS[kind];
+  return {sliceMs:5,...f.opts,budget:f.budget,palette:f.palette(fo)};
+}
+export function forestProp(kind,fo){return getProp(kind,FOREST_PROPS[kind].seed,forestPropOpts(kind,fo))}
 function mergeParts(parts){
   let n=0;
   for(const [g] of parts)n+=g.attributes.position.count;

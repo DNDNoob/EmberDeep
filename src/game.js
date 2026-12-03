@@ -8763,7 +8763,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   if(MP.guest&&MP.hostId)mpSend({k:'pkq',d:depth},MP.hostId);
   glReset();
   warmDoorNatureSoon();
-  if(floorKind(depth+1)==='forest')setTimeout(warmForest,1200);
+  if(floorKind(depth+1)==='forest'){const ix=(mulberry32(hashStr(R.seed+'#var#'+(depth+1)))()*4)|0;setTimeout(()=>warmForest(ix),1200)}
 }
 function onTileChange(){
   P.tx=Math.floor(P.x);P.ty=Math.floor(P.z);
