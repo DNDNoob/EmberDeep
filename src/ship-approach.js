@@ -212,9 +212,11 @@ export function buildShipApproach(scene,box,metal,orbits){
   rockLight.layers.enable(2);fill.layers.enable(2);
   rockLight.layers.enable(3);fill.layers.enable(3);
   const origin=new THREE.Vector3(),inertialFacing=new THREE.Euler();
-  function update(elapsed,time,shipOffset=0,flight){
+  function update(elapsed,time,shipOffset=0,flight,orbitTime=time){
     sampleApproach(elapsed,shipOffset,station.position,dwarf.position,survey.position);
-    updateSystem(dwarf.position,flight,time);
+    updateSystem(dwarf.position,flight,orbitTime);
+    if(flight?.surfaceLocal&&flight.localBody!=='asteroid')rockLight.layers.disable(1);
+    else rockLight.layers.enable(1);
     const altitude=dwarf.position.distanceTo(flight?.position??origin)-dwarfRadius;
     dwarf.layers.set(altitude>4200?2:1);
     dwarf.visible=!flight?.surfaceLocal||flight.localBody!=='asteroid';

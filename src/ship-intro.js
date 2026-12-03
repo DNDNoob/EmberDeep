@@ -557,9 +557,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     if(cruise.speed>landingSpeed){say('Brake before starting the landing sequence.');return}
     surface??=createShipSurface(scene,cruise);
     const offset=cruise.position.clone().sub(destination.center).toArray();
-    landingSite={id:++flightRevision,body:destination.id,pad:cruise.landingPad?.id,offset,
+    landingSite={id:++flightRevision,body:destination.id,pad:cruise.landingPad?.id,offset,time:orbitClock,
       position:cruise.position.toArray(),yaw:cruise.yaw,pitch:cruise.pitch};
-    surface.land(destination,offset,landingSite.pad);
+    surface.land(destination,offset,landingSite.pad,landingSite.time??orbitClock);
     say('Descending to '+landingName(destination)+'.',4);
   }
   function sealAirlock(){
@@ -792,8 +792,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     clock+=dt;
     orbitClock+=dt;
     cruise.orbits.update(orbitClock);
-    if(surfaceLanded||surface?.motion){cruise.updateBodies();surface.follow()}
-    if(surfaceLanded)surface.advance(orbitClock,stage==='surface'?body:null);
+    if(surfaceLanded||surface?.motion){cruise.updateBodies();surface.follow(orbitClock)}
+    if(surfaceLanded||(surface?.atmospheric&&surface.motion))surface.advance(orbitClock,stage==='surface'?body:null);
     if(guestWorld?.late&&ready()){
       arrived=true;cancel(false);arrive(DOOR.x,WALL_Z-.8,0,0);finish();return;
     }
@@ -868,7 +868,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     hint=selected?controls()+' · '+label(selected):'';
     updateObjective();updateHud();
     updateCrewModels(dt);
-    art.update(clock,elapsed,lateral,cruising?cruise:null);
+    if(surfaceLanded||surface?.motion)surface.updateSky();
+    art.update(clock,elapsed,lateral,cruising?cruise:null,orbitClock);
     surface?.update(clock,stage==='surface',airlock);
   }
   function render(renderer,exposure,renderHangar){
@@ -986,10 +987,11 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         cruise.position.fromArray(landingSite.position);cruise.yaw=landingSite.yaw;cruise.pitch=landingSite.pitch;
         const destination=cruise.surfaceBody(landingSite.body);
         const offset=landingSite.offset??cruise.position.clone().sub(destination.center).toArray();
-        surface??=createShipSurface(scene,cruise);surface.land(destination,offset,landingSite.pad);
+        surface??=createShipSurface(scene,cruise);surface.land(destination,offset,landingSite.pad,landingSite.time??orbitClock);
       }
-      surface.sync(world.surface);
-    }else if(surface?.motion||surfaceLanded)surface?.sync({motion:'',progress:1,landed:false});
+      surface.sync(world.surface,orbitClock);
+      surface.updateSky();
+    }else if(surface?.motion||surfaceLanded)surface?.sync({motion:'',progress:1,landed:false},orbitClock);
     surfaceLanded=world.surfaceLanded;
     if(!active)door(gate.state.open);
   }

@@ -555,8 +555,8 @@ export function buildIntroArt(scene,orbits){
     }
     return null;
   }
-  function animate(time,elapsed,lateral,flight){
-    visibleSpace.update(elapsed,time,lateral,flight);
+  function animate(time,elapsed,lateral,flight,orbitTime=time){
+    visibleSpace.update(elapsed,time,lateral,flight,orbitTime);
     bedAlarm.visible=time%1.65<0.84;
     bedLight.intensity=bedAlarm.visible?3:0.3;
     for(let i=0;i<126;i++){

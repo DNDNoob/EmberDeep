@@ -514,3 +514,177 @@ export function mooseModel(zombie=false) {
   };
   return root;
 }
+
+// Aurelia wildlife, modeled in meters with forward along +X.
+function aerialStrand(parent,points,radius,material){
+  const curve=new THREE.CatmullRomCurve3(points.map(point=>new THREE.Vector3(...point)));
+  return mesh(parent,new THREE.TubeGeometry(curve,18,radius,5),material,0,0,0);
+}
+
+export function cloudbackModel(){
+  const root=new THREE.Group();
+  const body=group(root);
+  const bladder=new THREE.SphereGeometry(1,52,28);
+  const positions=bladder.attributes.position,colors=[];
+  const shade=new THREE.Color(),purple=new THREE.Color(0x504168),coral=new THREE.Color(0xdc917b);
+  const gold=new THREE.Color(0xf2c995),ink=new THREE.Color(0x3d3556);
+  for(let i=0;i<positions.count;i++){
+    const x=positions.getX(i),y=positions.getY(i),z=positions.getZ(i);
+    const rib=Math.cos(x*27+y*1.8+z*z*2.2)*.5+.5;
+    const swell=1+Math.pow(rib,3)*.095;
+    positions.setXYZ(i,x*14,y*6.2*swell*(1+x*.10)+x*x*1.3,z*5.1*swell);
+    shade.copy(purple).lerp(coral,THREE.MathUtils.smoothstep(y,-.7,.55));
+    shade.lerp(gold,Math.pow(rib,9)*(.24+.45*Math.abs(z)));
+    shade.lerp(ink,(.5+.5*Math.sin(x*72+z*16))*Math.pow(Math.max(0,-y),3)*.24);
+    colors.push(shade.r,shade.g,shade.b);
+  }
+  bladder.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  bladder.computeVertexNormals();
+  mesh(body,bladder,mats.painted({roughness:.68}),0,0,0);
+  const ball=new THREE.SphereGeometry(1,18,12);
+  const skin=mats.cloth({color:0x7d5066}),lobe=mats.cloth({color:0xcf8d75}),dark=mats.cloth({color:0x251d39});
+  const bead=mats.glow({color:0xffd188}),filament=mats.lamp({color:0xca7d80,emissive:0x804152,emissiveIntensity:.54});
+  mesh(body,ball,skin,8.4,-3,0,5.3,2.5,3.38);
+  const fins=[],tassels=[];
+  for(const side of [-1,1]){
+    mesh(body,ball,dark,11.03,-1.62,side*3.04,.46,.43,.15);
+    mesh(body,ball,bead,11.12,-1.55,side*3.13,.19,.18,.10);
+    for(let j=0;j<6;j++){
+      const x=8.45-j*2.55,z=side*(4.09+j*.10);
+      mesh(body,ball,bead,x,-3.05-.10*Math.sin(j),z,.16,.11,.14);
+    }
+    const fin=group(body,-8.45,-1.9,side*3.6);
+    mesh(fin,ball,lobe,-2.8,-.16,side*1.75,4.42,.38,1.92).rotation.y=side*.49;
+    fins.push({fin,side});
+    for(let j=0;j<3;j++){
+      const strand=group(body,2.55-j*4.18,-3.7,side*2.86);
+      aerialStrand(strand,[[0,0,0],[-.62,-2.8,side*.62],[-2.1,-5.35,side*.03],[-4.9,-5.88,side*.58]],.096,filament);
+      mesh(strand,ball,bead,-4.9,-5.88,side*.58,.22,.12,.14);
+      tassels.push(strand);
+    }
+  }
+  root.userData.pose=t=>{
+    const breath=Math.sin(t*.81);
+    body.scale.set(1+.018*breath,1+.062*breath,1+.037*breath);
+    fins.forEach(({fin,side})=>fin.rotation.x=side*(.17+Math.sin(t*1.13)*.32));
+    tassels.forEach((strand,i)=>{strand.rotation.z=Math.sin(t*1.47-i*.64)*.26;strand.rotation.x=Math.cos(t+i)*.18});
+  };
+  return root;
+}
+
+function sweptFin(length,span,sweep){
+  const fin=new THREE.SphereGeometry(1,28,16),position=fin.attributes.position;
+  for(let i=0;i<position.count;i++){
+    const edge=(position.getZ(i)+1)*.5;
+    position.setXYZ(i,position.getX(i)*length*(1-.74*edge)-sweep*edge*edge,
+      position.getY(i)*.20*(1-.62*edge)+edge*edge*.41,span*edge);
+  }
+  fin.computeVertexNormals();
+  return fin;
+}
+
+function razorfinMembrane(){
+  // Span stations give the shoulder, elbow, wrist, and long outer finger distinct silhouettes.
+  const outline=[[0,1.23,-1.53,0],[.89,1.36,-1.55,.16],[1.94,1.20,-1.96,.28],
+    [3.08,1.47,-1.76,.25],[4.38,.83,-1.51,.05],[5.64,-.11,-1.31,-.14],
+    [6.69,-1.38,-2.04,-.30],[7.13,-2.24,-2.32,-.43]];
+  const edge=new THREE.Color(0x453044),skin=new THREE.Color(0xaa6253),light=new THREE.Color(0xe49774);
+  const shade=new THREE.Color(),positions=[],colors=[],indices=[];
+  const steps=7;
+  for(const [z,front,back,y] of outline)for(let j=0;j<=steps;j++){
+    const chord=j/steps;
+    positions.push(THREE.MathUtils.lerp(front,back,chord),y+Math.sin(chord*Math.PI)*.23,z);
+    shade.copy(skin).lerp(light,Math.sin(chord*Math.PI)*(.63+.17*Math.sin(z*2.2)));
+    shade.lerp(edge,.72*Math.pow(Math.max(0,1-chord),4)+.48*Math.pow(chord,7));
+    colors.push(shade.r,shade.g,shade.b);
+  }
+  for(let i=0;i<outline.length-1;i++)for(let j=0;j<steps;j++){
+    const a=i*(steps+1)+j,b=a+steps+1;
+    indices.push(a,b,a+1,a+1,b,b+1);
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  return geometry;
+}
+
+export function razorfinModel(){
+  const root=new THREE.Group();
+  const hide=mats.cloth({color:0x684252}),crest=mats.cloth({color:0xc66450});
+  const throat=mats.cloth({color:0xd7ae87}),beak=mats.cloth({color:0x4b3548});
+  const dark=mats.cloth({color:0x211726}),iris=mats.glow({color:0xffba5d});
+  const ball=new THREE.SphereGeometry(1,24,15),bill=new THREE.ConeGeometry(1,1,20);
+  mesh(root,ball,hide,-.24,.03,0,1.91,.59,.61);
+  mesh(root,ball,throat,.32,-.36,0,1.34,.32,.46);
+  mesh(root,ball,hide,-1.86,-.04,0,1.16,.25,.28);
+  mesh(root,ball,crest,-2.86,-.025,0,.42,.11,.46);
+  const wings=[],wing=razorfinMembrane(),wingMat=mats.painted({roughness:.8,side:THREE.DoubleSide});
+  for(const side of [-1,1]){
+    const joint=group(root,-.23,.07,side*.39);
+    joint.scale.z=side;
+    mesh(joint,wing,wingMat,0,0,0);
+    aerialStrand(joint,[[.85,.02,0],[1.29,.18,.89],[1.23,.28,1.94],[1.37,.26,3.08],[.82,.07,4.38],[-.14,-.11,5.64],[-2.24,-.43,7.13]],.077,hide);
+    aerialStrand(joint,[[1.37,.26,3.08],[.64,.34,3.66],[-.47,.29,3.82],[-1.61,.095,3.85]],.039,hide);
+    aerialStrand(joint,[[1.38,.25,3.08],[1.78,.27,3.11],[1.92,.17,3.22]],.057,beak);
+    wings.push(joint);
+    aerialStrand(root,[[-1.02,-.17,side*.31],[-1.48,-.53,side*.46],[-1.91,-.45,side*.42]],.082,hide);
+    for(const toe of [-1,1])aerialStrand(root,[[-1.8,-.46,side*.42],[-2.04,-.48,side*.42+toe*.09],[-2.17,-.53,side*.42+toe*.10]],.037,dark);
+  }
+  const head=group(root,1.33,.12,0);
+  aerialStrand(head,[[0,.07,0],[.31,.25,0],[.7,.48,0]],.32,hide);
+  mesh(head,ball,hide,.79,.52,0,.64,.40,.36);
+  mesh(head,sweptFin(.8,1.43,1.08),crest,.67,.68,0).rotation.x=-Math.PI/2;
+  mesh(head,bill,beak,1.67,.43,0,.19,1.92,.321).rotation.z=-Math.PI/2;
+  const jaw=group(head,.94,.32,0);
+  mesh(jaw,bill,throat,.82,-.032,0,.10,1.68,.24).rotation.z=-Math.PI/2;
+  for(const side of [-1,1]){
+    mesh(head,ball,dark,.93,.62,side*.302,.155,.129,.074);
+    mesh(head,ball,iris,.99,.641,side*.356,.074,.071,.035);
+    mesh(head,ball,dark,1.033,.643,side*.378,.024,.045,.020);
+  }
+  root.userData.pose=(t,strike=0,dive=0)=>{
+    const flap=Math.sin(t*2.48);
+    for(const joint of wings){
+      joint.rotation.x=joint.scale.z*(.065-dive*.21+flap*(.24-dive*.15));
+      joint.rotation.y=joint.scale.z*(.10*Math.cos(t*2.48)-dive*.37);
+    }
+    head.rotation.z=.052*Math.sin(t*2.3)-strike*.095;
+    jaw.rotation.z=-strike*.39;
+  };
+  return root;
+}
+
+export function glowbellModel(){
+  const root=new THREE.Group(),bell=group(root);
+  const canopy=mats.glass({color:0x9f7bfb,opacity:.49,rim:.37,streak:0,side:THREE.DoubleSide});
+  const edge=mats.lamp({color:0x947bea,emissive:0x784aff,emissiveIntensity:1.28});
+  const core=mats.glow({color:0xb9fffb}),vein=mats.lamp({color:0x80ccc9,emissive:0x45f7e1,emissiveIntensity:.93});
+  const body=new THREE.LatheGeometry([
+    [0,1.62],[.49,1.58],[.93,1.42],[1.36,1.13],[1.7,.72],[1.91,.22],[2.02,-.15],[1.96,-.31],[1.74,-.48],[0,-.52]
+  ].map(([r,y])=>new THREE.Vector2(r,y)),38);
+  mesh(bell,body,canopy,0,0,0);
+  const band=new THREE.TorusGeometry(1.94,.071,8,50);
+  mesh(bell,band,edge,0,-.25,0).rotation.x=Math.PI/2;
+  mesh(bell,band,vein,0,-.43,0,.92,.92,.65).rotation.x=Math.PI/2;
+  const ball=new THREE.SphereGeometry(1,17,12);
+  mesh(bell,ball,core,0,.19,0,.59,.6,.59);
+  const strands=[];
+  for(let i=0;i<8;i++){
+    const angle=i*Math.PI/4,ray=group(bell);
+    ray.rotation.y=angle;
+    aerialStrand(ray,[[.46,1.39,0],[1.08,1.23,0],[1.58,.76,0],[1.84,.17,0],[1.94,-.21,0]],.026,edge);
+    const strand=group(ray,1.67,-.42,0),length=2.45+(i%3)*.62;
+    aerialStrand(strand,[[0,0,0],[.34,-length*.25,.11],[-.2,-length*.56,.32],[.16,-length*.82,.24],[.36,-length,.48]],.044,i%2?vein:edge);
+    mesh(strand,ball,vein,.36,-length,.48,.062,.14,.062);
+    strands.push(strand);
+  }
+  root.userData.pose=t=>{
+    const pulse=Math.sin(t*2.14);
+    bell.scale.set(1+pulse*.067,1-pulse*.126,1+pulse*.067);
+    strands.forEach((strand,i)=>{
+      strand.rotation.set(.20*Math.sin(t*1.5+i*.69),0,.26*Math.sin(t*1.87-i*.86)+.09);
+    });
+  };
+  return root;
+}
