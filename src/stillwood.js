@@ -327,8 +327,35 @@ float hs(ivec2 c){uint h=(uint(c.x)*374761393u)^(uint(c.y)*668265263u)^uint(uSee
 float hsB(ivec2 c,int sd){uint h=(uint(c.x)*374761393u)^(uint(c.y)*668265263u)^uint(sd);h=(h^(h>>13))*1274126177u;return float(h^(h>>16))/4294967296.0;}
 float vnB(vec2 q,int sd){vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=ivec2(i);return mix(mix(hsB(c,sd),hsB(c+ivec2(1,0),sd),f.x),mix(hsB(c+ivec2(0,1),sd),hsB(c+ivec2(1,1),sd),f.x),f.y);}
 float clearF(vec2 p){vec2 q=p/14.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=ivec2(i);
-  return mix(mix(hs(c),hs(c+ivec2(1,0)),f.x),mix(hs(c+ivec2(0,1)),hs(c+ivec2(1,1)),f.x),f.y);}`)
+  return mix(mix(hs(c),hs(c+ivec2(1,0)),f.x),mix(hs(c+ivec2(0,1)),hs(c+ivec2(1,1)),f.x),f.y);}
+// Each cell has its own leaf color, angle, curl, and shape. The extra
+// margins keep the silhouettes inside the cells as they rotate.
+vec4 floorLeaf(vec2 uv,float aa){
+  vec2 id=floor(uv),p=fract(uv)-.5;
+  float r=hash21(id+14.2),s=hash21(id+71.7),a=r*6.2831853;
+  p-=vec2(s-.5,fract(s*17.4)-.5)*.19;
+  p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
+  p/=mix(.78,1.12,s);
+  float v=p.y/.32,u=p.x/.133;
+  float lobes=.78+.22*cos(v*12.+s*2.);
+  float shape=length(vec2(u/max(.55,lobes),v))+.14*abs(v);
+  float edge=1.-smoothstep(.91-aa,.99+aa,shape);
+  float midrib=1.-smoothstep(.03,.13+aa,abs(u+.09*sin(v*4.)));
+  float veins=1.-smoothstep(.055,.20+aa,abs(fract(v*2.6-abs(u)*.45)-.5));
+  return vec4(edge,clamp(.35+.34*u+.2*midrib+.09*veins,0.,1.),r,shape);
+}
+vec3 groundChip(vec2 uv,float aa){
+  vec2 cell=floor(uv),p=fract(uv)-.5;
+  float r=hash21(cell+47.),s=hash21(cell+37.);
+  p-=vec2(s-.5,fract(r*13.1)-.5)*.44;
+  p.x+=p.y*(r-.5);
+  float d=length(p*vec2(1.28,.92));
+  float size=mix(.085,.25,s*s);
+  float mask=1.-smoothstep(size-aa,size+aa,d);
+  return vec3(mask,clamp(.46+(p.x-p.y)*1.25,0.,1.),r);
+}`)
     .replace('#include <color_fragment>',`#include <color_fragment>
+float groundRelief=0.;
 {
   float bn=vnB(vW/${BIOME.len.toFixed(1)},uSeedC)*.86+vnB(vW/40.+vec2(7.3,-3.1),uSeedD)*.14;
   float sp=smoothstep(8.,24.,length(vW));
@@ -340,14 +367,39 @@ float clearF(vec2 p){vec2 q=p/14.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=
   float lt=smoothstep(.56,.78,vnoise2(vW*.46+9.));lt=max(lt,bd*smoothstep(.3,.65,vnoise2(vW*.55+4.)));c=mix(c,vec3(.12,.10,.045),lt*(.4+.35*bd)*(1.-cl));
   float ds=smoothstep(.6,.85,vnoise2(vW*.9+21.));c=mix(c,vec3(.10,.085,.05),ds*.35);
   float gr=.78+.4*vnoise2(vW*3.7)*vnoise2(vW*13.+5.)+.18*(vnoise2(vW*1.3)-.5);c*=gr;
-  float hA=1e9,dn=1e9,dp=1e9;
+  float dn=1e9,dp=1e9;
   for(int i=0;i<3;i++){
-    vec4 q=uPondsT[i];if(length(vW-q.xy)<q.z+9.){hA=min(hA,vH-(q.w-.04));dn=min(dn,length(vW-q.xy)-q.z-${HILL.rag.toFixed(2)}*(vnB(vW/3.5,uSeedP)-.5));}
+    vec4 q=uPondsT[i];if(length(vW-q.xy)<q.z+9.)dn=min(dn,length(vW-q.xy)-q.z-${HILL.rag.toFixed(2)}*(vnB(vW/3.5,uSeedP)-.5));
     vec4 sg=uSegs[i];vec2 ab=sg.zw-sg.xy;float t=clamp(dot(vW-sg.xy,ab)/max(dot(ab,ab),1e-3),0.,1.);
     dp=min(dp,length(vW-sg.xy-ab*t));
   }
   dp+=(vnoise2(vW*2.)-.5)*.5;
-  c=mix(c,vec3(.115,.085,.05)*(.8+.4*vnoise2(vW*8.)),(1.-smoothstep(.3,.95,dp))*.55);
+  float path=1.-smoothstep(.3,.95,dp);
+  c=mix(c,vec3(.115,.085,.05)*(.8+.4*vnoise2(vW*8.)),path*.55);
+  float pixel=max(length(dFdx(vW)),length(dFdy(vW)));
+  float local=1.-smoothstep(11.,25.,distance(vec3(vW.x,vH,vW.y),cameraPosition));
+  float crisp=local*(1.-smoothstep(.032,.095,pixel));
+  if(local>.01){
+    float flecks=vnoise2(vW*18.4+7.),grain=vnoise2(vW*63.+31.);
+    float dry=smoothstep(.43,.72,vnoise2(vW*1.43+18.))*(1.-cl*.38);
+    float moss=smoothstep(.43,.63,flecks+.28*(mo-.45))*(1.-path*.9)*(1.-dry*.75);
+    c=mix(c,vec3(.115,.177,.055)*(.64+.67*flecks),moss*local*.45);
+    c=mix(c,vec3(.112,.073,.036)*(.69+.46*flecks),dry*local*.46);
+    c*=1.+local*((flecks-.5)*.29+(grain-.5)*.37*(1.-smoothstep(.009,.037,pixel)));
+    groundRelief+=local*(flecks*.005+grain*.002);
+    if(crisp>.01){
+      vec3 stone=groundChip(vW*10.4,min(pixel*8.,.072)+.013);
+      float gravel=stone.x*smoothstep(.54-.29*path,.83-.31*path,stone.z)*crisp;
+      vec3 grit=mix(vec3(.075,.057,.037),vec3(.24,.205,.135),stone.y);
+      c=mix(c,grit,gravel*.70);groundRelief+=gravel*.012;
+      vec4 leaf=floorLeaf(vW*3.65,min(pixel*8.,.18)+.015);
+      float litter=leaf.x*smoothstep(.28,.50,leaf.z+dry*.19+lt*.105-path*.45-cl*.10)*crisp;
+      vec3 fallen=mix(vec3(.087,.042,.015),vec3(.30,.145,.043),leaf.z);
+      fallen=mix(fallen,vec3(.22,.164,.053),smoothstep(.62,.95,vnoise2(vW*.39+41.))*.69);
+      c=mix(c,fallen*(.65+.66*leaf.y),litter*.88);
+      groundRelief+=litter*(.006+.008*leaf.y);
+    }
+  }
   // the bank: height above the water decides it, so it follows the irregular shore. Dark mud at the waterline, a pale silt rim, mossy damp above.
   float nb=vnoise2(vW*2.2)-.5;
   c=mix(c,vec3(.03,.05,.03),(1.-smoothstep(.2,2.4,dn+nb*.8))*.4);
@@ -355,6 +407,16 @@ float clearF(vec2 p){vec2 q=p/14.;vec2 i=floor(q),f=q-i;f=f*f*(3.-2.*f);ivec2 c=
   float wet=1.-smoothstep(.0,.6,dn+nb*.25);
   c=mix(c,vec3(.045,.036,.024)*(.8+.5*vnoise2(vW*9.)),wet*.85);
   diffuseColor.rgb=c;
+}`);
+    if(Q>0)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
+{
+  vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
+  vec3 r1=cross(dy,normal),r2=cross(normal,dx);
+  float det=dot(dx,r1);
+  if(abs(det)>1e-8){
+    vec3 gradient=sign(det)*(dFdx(groundRelief)*r1+dFdy(groundRelief)*r2);
+    normal=normalize(abs(det)*normal-gradient);
+  }
 }`);
   };
   m.customProgramCacheKey=()=>'stillground'+Q;

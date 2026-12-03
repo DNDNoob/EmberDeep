@@ -65,7 +65,8 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
   let bear,queen,glob,loot,shirt,glasses,jar,home,lootAt,dodgeTarget,swarmCenter,stingI=0,wingBeat=0;
   let paw=0,spit=0,queenPhase='hunt',queenTimer=0,queenFrom,damageLock=0,stung=false;
   const friendRandom=mulberry32(hash(seed+'/bear-friend'));
-  let greeted=false,friendPace=0,friendTalkAt=0,friendTalkUntil=0,friendLine='',lastFriendLine=-1;
+  let reunited=false,greeted=false,friendPace=0,friendTalkAt=0,friendTalkUntil=0,friendLine='',lastFriendLine=-1;
+  let friendGoal=null,friendGap=Infinity,friendStalled=0;
   const hiveMarks=[];
   const hurt=()=>{
     if(damageLock>0)return false;
@@ -87,7 +88,7 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
     [shirt,jar,glasses]=loot.children;glasses.position.y=0;
   };
   const walkGoal=(p,target)=>{
-    if(p.detour&&dist(p,p.detour)>0.32)return p.detour;
+    if(p.detour&&dist(p,p.detour)>0.32&&open(p.detour.x,p.detour.z)&&clear(p,p.detour,open))return p.detour;
     p.detour=null;
     const angle=bearing(p,target),length=Math.min(dist(p,target),2.6);
     const next=ahead(p,angle,length);
@@ -123,7 +124,21 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
       if(air||open(next.x,next.z)){p.x=next.x;p.z=next.z;p.yaw=a+turn;return}
     }
   };
-  function start(body,hives){
+  function start(body,hives,dir,friend){
+    if(friend){
+      const heading=Math.atan2(dir[0],dir[2]);
+      const candidates=[4.75,3.6,5.9,7.4].flatMap(radius=>
+        [0.36,-0.55,0.92,-1.12,1.62,-1.8,2.46,-2.46,Math.PI].map(offset=>ahead(body,heading+offset,radius)))
+        .filter(p=>open(p.x,p.z));
+      const p=candidates.find(p=>clear(p,body,open))??candidates[0];
+      if(!p)return;
+      reunited=true;build();
+      friendTalkAt=S.t+0.85;
+      Object.assign(S.bear,p,{yaw:bearing(p,body),y:ground(p.x,p.z)});
+      if(friend==='glasses-pending')drop('queen',p);
+      else S.mode='companion';
+      return;
+    }
     for(const site of hives){
       if(!honeyApiary(seed,site.key)||dist(site,body)>33)continue;
       const a0=hash(seed+'/'+site.key)/0x100000000*TAU;
@@ -181,29 +196,42 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
       }
     }
   }
-  function friendStep(dt,body,dir,shelter){
+  function friendStep(dt,body,eye,dir,shelter){
     const b=S.bear,d=dist(b,body);
-    const speed=Math.hypot(body.vx,body.vz),heading=speed>0.6?Math.atan2(body.vx,body.vz):Math.atan2(dir[0],dir[2]);
+    const speed=Math.hypot(body.vx,body.vz);
     const ox=b.x,oz=b.z;
+    const canSeeBear=()=>airVisible?airVisible(eye,{x:b.x,y:ground(b.x,b.z)+1.3,z:b.z}):clear(b,body,open);
+    if(shelter||d<7||!friendGoal||dist(friendGoal,body)>4||d<friendGap-0.8){
+      friendGoal={x:body.x,z:body.z};friendGap=d;friendStalled=0;
+    }else friendStalled+=dt;
+    let rejoined=false;
     if(shelter)b.detour=null;
     else if(d>3.1){
-      const trailing=[Math.PI+0.35,Math.PI-0.55,2.25,-2.25].map(a=>ahead(body,heading+a,2.6));
-      const target=trailing.find(p=>open(p.x,p.z)&&clear(p,body,open))??body;
-      if(d>62&&!S.fall&&open(target.x,target.z)){
-        Object.assign(b,target,{yaw:bearing(target,body),detour:null});
+      const facing=Math.atan2(dir[0],dir[2]);
+      const trailing=speed>0.6?Math.atan2(body.vx,body.vz)+Math.PI:bearing(body,b);
+      const nearby=[2.6,3.8].flatMap(radius=>[0.25,-0.55,0.95,-0.95,1.65,-1.65,Math.PI]
+        .map(offset=>ahead(body,trailing+offset,radius)));
+      const safe=nearby.find(p=>open(p.x,p.z)&&clear(p,body,open))??nearby.find(p=>open(p.x,p.z));
+      const target=safe??body;
+      if(!S.fall&&safe&&(d>62||d>8&&friendStalled>2.8&&!canSeeBear())){
+        const behind=nearby.find(p=>Math.cos(bearing(body,p)-facing)<-0.4&&open(p.x,p.z))??target;
+        Object.assign(b,behind,{yaw:bearing(behind,body),detour:null});
+        friendStalled=0;rejoined=true;
       }else move(b,target,clamp(2.2+speed*0.78+(d-3.1)*0.55,2.7,12.4),dt);
     }else{
       b.detour=null;
       const angle=bearing(b,body)-b.yaw;
       b.yaw+=Math.atan2(Math.sin(angle),Math.cos(angle))*Math.min(1,dt*5);
     }
-    const pace=d>62?0:clamp(Math.hypot(b.x-ox,b.z-oz)/Math.max(dt,0.001)/6,0,1);
+    const pace=rejoined?0:clamp(Math.hypot(b.x-ox,b.z-oz)/Math.max(dt,0.001)/6,0,1);
     friendPace=lerp(friendPace,pace,Math.min(1,dt*8));
-    if(shelter||S.fall||S.t<friendTalkAt||dist(b,body)>(greeted?6.5:4.2)||
-      Math.abs(body.y-ground(b.x,b.z))>2.2||!clear(b,body,open))return;
+    if(shelter||S.fall||S.t<friendTalkAt||dist(b,body)>(greeted?6.5:4.8))return;
+    const y=ground(b.x,b.z);
+    if(Math.abs(body.y-y)>2.2||!canSeeBear())return;
     if(!greeted){
       greeted=true;
-      friendLine='Thank you for saving me! I saved a jar of honey for you.';
+      friendLine=reunited?'There you are! I remember what you did for me. Mind if I come along?':
+        'Thank you for saving me! I saved a jar of honey for you.';
     }else{
       let i=0;
       if(lastFriendLine>=0){
@@ -217,9 +245,9 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
     friendTalkAt=S.t+12+friendRandom()*13;
   }
   const friendly=()=>S.mode==='queen-loot'||S.mode==='companion';
-  function bearStep(dt,body,dir,shelter){
+  function bearStep(dt,body,eye,dir,shelter){
     const b=S.bear,d=dist(b,body);
-    if(friendly()){friendStep(dt,body,dir,shelter);return}
+    if(friendly()){friendStep(dt,body,eye,dir,shelter);return}
     if(S.mode==='chase'||S.mode==='swarm'||S.mode==='queen'){
       const a=bearing(home,b)+(S.mode==='chase'?0.91:1.2);
       move(b,ahead(home,a,12+3*Math.sin(S.t*0.46)),S.mode==='chase'?(d<6?1.6:3.7):4.35,dt);
@@ -321,7 +349,7 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
     const {mode,bear:b,queen:q}=S,t=S.t;
     bear.visible=mode!=='idle'&&mode!=='done';
     bear.position.set(b.x,b.y,b.z);bear.rotation.y=b.yaw;
-    const speech=friendly()&&t<friendTalkUntil,offer=speech&&lastFriendLine<0?Math.sin(Math.PI*clamp((friendTalkUntil-t)/4.6,0,1)):0;
+    const speech=friendly()&&t<friendTalkUntil,offer=speech&&!reunited&&lastFriendLine<0?Math.sin(Math.PI*clamp((friendTalkUntil-t)/4.6,0,1)):0;
     bear.userData.pose(t,friendly()?friendPace:mode==='bear-loot'?0:mode==='bear'&&paw>0?0.06:0.82,mode==='bear'||mode==='bear-loot',
       paw?Math.sin(Math.PI*paw/0.67):0,mode==='bear-loot'?1:0,mode==='chase'||mode==='bear'||offer>0,spit/0.59,offer,speech);
     queen.visible=mode==='queen';
@@ -367,11 +395,11 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
       if(watching||survey)return '';
       S.t+=dt;S.timer-=dt;S.cooldown=Math.max(0,S.cooldown-dt);
       S.rooted=Math.max(0,S.rooted-dt);S.shock=Math.max(0,S.shock-dt);damageLock=Math.max(0,damageLock-dt);
-      if(S.mode==='idle'&&S.timer<=0){S.timer=0.8;start(body,hives)}
+      if(S.mode==='idle'&&S.timer<=0){S.timer=0.8;start(body,hives,dir,live&&o.honeyFriend?.())}
       if(S.fall&&landed>0){S.fall=false;if(landed>3.8){o.noise(0.36,0.14,180,0.87);if(hurt())return ''}}
       if(S.mode==='idle'||S.mode==='done'){render();return ''}
       if(S.mode==='queen')queenStep(dt,body,shelter);
-      if(bearStep(dt,body,dir,shelter)||updateWorkers(dt,body,shelter))return '';
+      if(bearStep(dt,body,eye,dir,shelter)||updateWorkers(dt,body,shelter))return '';
       S.bear.y=ground(S.bear.x,S.bear.z);
       if(S.glob){
         const g=S.glob;g.x+=g.vx*dt;g.y+=g.vy*dt;g.z+=g.vz*dt;g.vy-=12*dt;g.t+=dt;
