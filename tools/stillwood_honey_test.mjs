@@ -10,16 +10,16 @@ const rolls=Array.from({length:200},(_,i)=>honeyApiary(i, 'entrance')).filter(Bo
 assert.ok(rolls>=38&&rolls<=76,'only a minority of sites/room seeds roll an encounter');
 assert.equal(queenBeeModel().scale.x,4*1.35);
 
-function encounter(){
+function encounter(savedFriend='',hiveSites=hives){
   const b={x:0,y:0,z:0,vx:0,vy:0,vz:0},rewards=[],sightings=[];
   let hits=0;
   const c=createHoneyEncounter(new Group(),{seed,ground:()=>0,open:()=>true,
-    o:{tone(){},noise(){},damage(){hits++;return false},honeyReward:k=>rewards.push(k)},
+    o:{tone(){},noise(){},damage(){hits++;return false},honeyFriend:()=>savedFriend,honeyReward:k=>rewards.push(k)},
     report:id=>sightings.push(id),onDeath:()=>assert.fail('unexpected player death')});
   const s=c.state;
   const frame=(target={x:b.x,y:b.y+1.5,z:b.z+1},press=false,landed=0,shelter=false)=>c.step(dt,{
     body:b,eye:[b.x,b.y+1.5,b.z],dir:[target.x-b.x,target.y-b.y-1.5,target.z-b.z],input:{press},
-    hives,shelter,landed,live:true,watching:false,survey:false,
+    hives:hiveSites,shelter,landed,live:true,watching:false,survey:false,
   });
   const near=(p,d)=>{b.x=p.x+d;b.z=p.z;b.y=0};
   const until=(check,max,step=()=>frame())=>{
@@ -27,7 +27,7 @@ function encounter(){
     assert.ok(check(),JSON.stringify({mode:s.mode,bear:s.bear,queen:s.queen,body:b}));
   };
   frame();
-  assert.equal(s.mode,'chase');
+  assert.equal(s.mode,savedFriend==='friend'?'companion':savedFriend==='glasses-pending'?'queen-loot':'chase');
   return {c,s,b,frame,near,until,rewards,sightings,hits:()=>hits};
 }
 
@@ -90,6 +90,25 @@ function encounter(){
   until(()=>c.dialogue()&&c.dialogue()!=="I'm so lucky to have a friend like you.",1800);
   assert.deepEqual(rewards,['gift','queen'],'the companion cannot repeat either reward');
   assert.equal(hits(),2,'the companion does not harm the player');
+  c.dispose();
+}
+
+for(const saved of ['friend','glasses-pending']){
+  const {c,s,b,frame,until,rewards,hits}=encounter(saved,[]);
+  until(()=>c.dialogue().includes('I remember what you did for me'),180);
+  assert.equal(s.queen.hp,5,'the reunion does not restart the fight');
+  assert.deepEqual(rewards,[],'returning does not duplicate the honey gift');
+  if(saved==='glasses-pending'){
+    const recovery=c.snap();
+    b.x=recovery[9]+0.85;b.z=recovery[10];
+    until(()=>s.mode==='companion',60,()=>frame({x:recovery[9],y:0.58,z:recovery[10]},true));
+  }
+  const previous=s.bear.x;
+  b.x+=12;
+  until(()=>Math.hypot(s.bear.x-b.x,s.bear.z-b.z)<4,300);
+  assert.ok(s.bear.x-previous>5,'the reunited bear follows the player again');
+  assert.deepEqual(rewards,saved==='glasses-pending'?['queen']:[]);
+  assert.equal(hits(),0);
   c.dispose();
 }
 

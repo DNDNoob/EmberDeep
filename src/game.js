@@ -131,7 +131,8 @@ let archiveRun=null;
 const spikeBoots=(()=>{const saved=lsGet('spikeBoots',null);return {owned:saved?.owned===true,equipped:saved?.owned===true&&saved?.equipped===true}})();
 const honeyGear=(()=>{
   const saved=lsGet('honeyGear',null);
-  return {shirt:saved?.shirt===true,glasses:saved?.glasses===true,jars:Math.max(0,saved?.jars|0)};
+  return {shirt:saved?.shirt===true,glasses:saved?.glasses===true,jars:Math.max(0,saved?.jars|0),
+    savedBear:saved?.savedBear===true||saved?.glasses===true};
 })();
 const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith','honeyGear']);
 const store={
@@ -7996,6 +7997,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   damage:()=>{if(!P.ward&&P.hp<=1&&!(up.wind&&!R.wind))return true;hurt(null);return false},
   hearts:()=>'♥'.repeat(Math.max(0,P.hp))+'<span style="opacity:.4">'+'♥'.repeat(Math.max(0,maxHp()-P.hp))+'</span>',
   honeySense:()=>honeyGear.shirt,
+  honeyFriend:()=>!archiveRun&&honeyGear.savedBear?(honeyGear.glasses?'friend':'glasses-pending'):'',
   honeyAction:aimed=>{
     document.body.classList.toggle('honey-combat',aimed);
     if(ROOMS.kind==='stillwood')$('tFlash').textContent=aimed?'ACT':'USE';
@@ -8008,7 +8010,9 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
     }else if(kind==='queen'){
       honeyGear.glasses=true;
       say('Bee-eye glasses collected. Bee Sense reveals one hidden landmark per floor.',5);
-    }else if(kind==='gift')honeyGear.jars++;
+    }else if(kind==='gift'){
+      honeyGear.savedBear=true;honeyGear.jars++;
+    }
     store.set('honeyGear',honeyGear);sfx('shard');
   },
   gems:n=>{wallet+=n;R.gems+=n;store.set('wallet',wallet)},sfx:n=>sfx(n),
