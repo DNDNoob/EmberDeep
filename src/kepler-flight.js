@@ -18,6 +18,12 @@ export const KEPLER_FLIGHT_BODIES=[
   {id:'belt',name:'Kuiper Belt',kind:'belt',radius:0}
 ];
 
+const surfaceRotationSeconds={c:144,m0:112,m1:160,m2:196};
+export function bodySpin(id,time){
+  const period=surfaceRotationSeconds[id];
+  return period?time*Math.PI*2/period:time*(id==='A'||id==='B'?.045:.022);
+}
+
 export function createKeplerEphemeris(){
   const offsets=KEPLER_FLIGHT_BODIES.map(()=>new THREE.Vector3());
   const vault=new THREE.Vector3(),obera=new THREE.Vector3();
@@ -128,7 +134,7 @@ export function createKeplerFlight(parent,orbits){
     for(const {root,body,globe,offset} of visuals){
       root.visible=!flight?.surfaceLocal||flight.localBody!==body.id;
       root.scale.setScalar(body.radius*resolve(root.position,asteroid,offset,ship));
-      globe.rotation.y=time*(body.kind==='star'?.045:.022);
+      globe.rotation.y=bodySpin(body.id,time);
     }
     const phase=orbits.beltPhase,c=Math.cos(phase),s=Math.sin(phase);
     rocks.forEach((rock,i)=>{

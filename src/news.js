@@ -7,6 +7,12 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-03',title:'Moving skies over Obera',
+    body:'Watch Mora and Osi rise and set from Aurelia and the three Obera moons. The same planets and moons you fly past now move overhead as daylight gives way to night.'},
+  {date:'2026-12-03',title:'Wildlife above the clouds',
+    body:'Look up from Aurelia’s glass walkways for giant cloudbacks and crested razorfins. Watch the razorfins fold their wings and dive for glowbells between the domes.'},
+  {date:'2026-12-03',title:'More streets above the clouds',
+    body:'Follow Aurelia’s glass walkways to the Lantern Market, West Terrace, and Skyworks. Step indoors to explore cafés, residences, workshops, and galleries.'},
   {date:'2026-12-03',title:'Familiar footsteps',
     body:'The Still Wood has a new carpet of fallen leaves, moss, and stony paths. On your next walk, you might hear a familiar voice.'},
   {date:'2026-12-02',title:'A makeover for the Dark Forest',

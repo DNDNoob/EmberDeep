@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createKeplerAtmosphere} from './kepler-atmosphere.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createJungleWildlife} from './obera-wildlife.js';
 import {stillwoodProp} from './assets/props.js';
@@ -48,24 +49,8 @@ export function createOberaJungle(parent){
   const map=new THREE.CanvasTexture(noise);map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.set(255,255);map.anisotropy=4;
   parent.add(new THREE.Mesh(mesh,new THREE.MeshStandardMaterial({map,bumpMap:map,bumpScale:.16,vertexColors:true,roughness:.97})));
 
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(2800,20,12),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,
-    vertexShader:'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`
-      varying vec3 direction;
-      void main(){
-        vec3 d=normalize(direction);
-        float up=smoothstep(-.03,.93,d.y);
-        float sun=pow(max(0.,dot(d,normalize(vec3(-.47,.80,.37)))),33.);
-        vec3 c=mix(vec3(.30,.43,.29),vec3(.055,.25,.31),up)+sun*vec3(.55,.49,.21);
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`
-  }));
-  sky.renderOrder=-10;parent.add(sky);
-  const sun=new THREE.DirectionalLight(0xffe0a0,2.4);sun.position.set(-58,96,38);parent.add(sun);
-  parent.add(new THREE.HemisphereLight(0xadf5e4,0x67553a,1.2));
   const fog=new THREE.FogExp2(0x608672,.0049);
+  const atmosphere=createKeplerAtmosphere(parent,'jungle',fog);
 
   const cylinder=new THREE.CylinderGeometry(.65,1,1,16,7),crown=new THREE.IcosahedronGeometry(1,2);
   const trunkVertices=cylinder.attributes.position;
@@ -264,6 +249,6 @@ export function createOberaJungle(parent){
     if(platforms.blocks(body.x,origin.z,feet,origin.x,origin.z))body.x=origin.x;
     if(platforms.blocks(body.x,body.z,feet,origin.x,origin.z))body.z=origin.z;
   }
-  return {shape(){},height,walkHeight:(x,z,feet)=>platforms.walkHeight(x,z,feet)??height(x,z),collide,fog,
+  return {shape(){},sunlight:atmosphere.update,height,walkHeight:(x,z,feet)=>platforms.walkHeight(x,z,feet)??height(x,z),collide,fog,
     advance(time){animate(time);flow(time)}};
 }

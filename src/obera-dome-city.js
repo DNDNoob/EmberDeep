@@ -1,12 +1,36 @@
 import * as THREE from 'three';
+import {createKeplerAtmosphere} from './kepler-atmosphere.js';
+import {createAureliaBuildings} from './aurelia-buildings.js';
+import {createAureliaWildlife} from './aurelia-wildlife.js';
 import {worldSign} from './archive-hall.js';
 import {stillwoodProp,stillwoodPlaceholder} from './assets/props.js';
 import {HASH21,VNOISE2} from './lib/glsl.js';
 import {metal as metalMaterial,glow,glass as glassMaterial,lamp,painted} from './lib/materials.js';
 
-const main={x:0,z:29,r:58,h:53},garden={x:123,z:38,r:36,h:33},observatory={x:-123,z:38,r:36,h:36};
-const districts=[main,garden,observatory],bridgeZ=38,bridgeHalf=5.2;
-const bridgeInner=54,bridgeOuter=91;
+const main={name:'Arrivals',x:0,z:29,r:58,h:53};
+const garden={name:'Conservatory',x:123,z:38,r:36,h:33};
+const observatory={name:'Observatory',x:-123,z:38,r:36,h:36};
+const market={name:'Lantern Market',x:0,z:173,r:43,h:39};
+const terrace={name:'West Terrace',x:-123,z:173,r:39,h:37};
+const skyworks={name:'Skyworks',x:123,z:173,r:40,h:41};
+const districts=[main,garden,observatory,market,terrace,skyworks],bridgeZ=38,bridgeHalf=5.2;
+const bridges=[
+  [main,garden,54,38,91,38],
+  [main,observatory,-54,38,-91,38],
+  [main,market,0,83,0,134],
+  [observatory,terrace,-123,70,-123,138],
+  [garden,skyworks,123,70,123,137],
+  [market,terrace,-39,173,-88,173],
+  [market,skyworks,39,173,87,173]
+].map(([from,to,ax,az,bx,bz])=>{
+  const span=Math.hypot(bx-ax,bz-az);
+  return {from,to,ax,az,bx,bz,span,dx:(bx-ax)/span,dz:(bz-az)/span};
+});
+
+function onBridge({ax,az,dx,dz,span},x,z,margin=0,endPad=.25){
+  const along=(x-ax)*dx+(z-az)*dz;
+  return along>=-endPad&&along<=span+endPad&&Math.abs((z-az)*dx-(x-ax)*dz)<bridgeHalf-margin;
+}
 
 export function createOberaDomeCity(parent){
   const time={value:0};
@@ -48,9 +72,9 @@ export function createOberaDomeCity(parent){
     return sign;
   }
 
-  createAtmosphere(parent,time);
-  const key=new THREE.DirectionalLight(0xffd1a2,2.19);key.position.set(-120,80,-75);parent.add(key);
-  parent.add(new THREE.HemisphereLight(0xd4ecff,0xa67569,1.06));
+  const atmosphere=createKeplerAtmosphere(parent,'aurelia');
+  createCloudSea(parent,time,atmosphere);
+  const animateWildlife=createAureliaWildlife(parent);
 
   function hullDeck({x,z,r},openFloor=false,level=0){
     if(openFloor){
@@ -77,7 +101,7 @@ export function createOberaDomeCity(parent){
 
   const shutters=[new THREE.Group(),new THREE.Group()];
   shutters.forEach((group,i)=>{group.name='Aurelia arrivals canopy '+i;parent.add(group)});
-  function dome(district,{level=0,airport=false,remote=false,port=0}={}){
+  function dome(district,{level=0,airport=false,remote=false}={}){
     const {x,z,r,h}=district,columns=remote?32:72,rows=remote?9:15;
     const regular=[],doors=[[],[]],step=Math.PI*2/columns;
     const at=(row,col)=>{
@@ -85,10 +109,11 @@ export function createOberaDomeCity(parent){
       const radius=r*Math.cos(elevation);
       return point(x+radius*Math.cos(angle),level+h*Math.sin(elevation),z+radius*Math.sin(angle));
     };
+    const portals=bridges.filter(link=>link.from===district||link.to===district);
     const opening=(p,q)=>{
       if(remote||Math.max(p.y,q.y)>8.5)return false;
       const mx=(p.x+q.x)*.5,mz=(p.z+q.z)*.5;
-      return Math.abs(mz-bridgeZ)<bridgeHalf+.85&&(district===main?Math.abs(mx)>52:(mx-x)*port>r-4);
+      return portals.some(link=>onBridge(link,mx,mz,-1.15,2));
     };
     function style(a,b,c){
       if(opening(a,c)||opening(a,b))return;
@@ -118,8 +143,17 @@ export function createOberaDomeCity(parent){
     }
     addGlass(regular,parent,glass);
     doors.forEach((array,i)=>addGlass(array,shutters[i],tintedGlass));
-    ring(ivory,x,level+.13,z,r-0.05,26);
-    ring(gold,x,level+.24,z,r-.28,5.1);
+    if(portals.length){
+      for(let i=0;i<columns;i++){
+        const a=at(0,i),b=at(0,i+1);
+        if(opening(a,b))continue;
+        line(ivory,point(a.x,.13,a.z),point(b.x,.13,b.z),.28);
+        line(gold,point(a.x,.24,a.z),point(b.x,.24,b.z),.059);
+      }
+    }else{
+      ring(ivory,x,level+.13,z,r-.05,26);
+      ring(gold,x,level+.24,z,r-.28,5.1);
+    }
     for(let i=0;i<columns;i+=3){
       const a=at(0,i);
       if(opening(a,a))continue;
@@ -127,31 +161,43 @@ export function createOberaDomeCity(parent){
     }
   }
 
-  function connector(side){
-    const x=side*(bridgeInner+bridgeOuter)/2,span=bridgeOuter-bridgeInner;
-    box(trim,x,-.63,bridgeZ,span,1.28,bridgeHalf*2);
-    box(porcelain,x,-.055,bridgeZ,span,.11,bridgeHalf*2-.12);
-    for(const z of [bridgeZ-bridgeHalf+.24,bridgeZ+bridgeHalf-.24]){
-      box(tintedGlass,x,1.93,z,span,3.82,.1);
-      box(hull,x,.96,z,span,.12,.22);
-      box(mint,x,.18,z,span,.11,.11);
-      box(gold,x,3.68,z,span,.12,.17);
+  function connector(link){
+    const {from,to,ax,az,dx,dz,span}=link;
+    const yaw=Math.atan2(-dz,dx);
+    function part(material,u,y,v,w,h,d){
+      box(material,ax+dx*u-dz*v,y,az+dz*u+dx*v,w,h,d,yaw);
     }
-    box(glass,x,3.85,bridgeZ,span,.11,bridgeHalf*2);
-    for(let i=0;i<9;i++){
-      const ax=side*(bridgeInner+i*span/8);
-      box(ivory,ax,3.85,bridgeZ,.25,.23,bridgeHalf*2);
-      for(const sign of [-1,1]){
-        box(ivory,ax,1.73,bridgeZ+sign*(bridgeHalf-.15),.24,3.57,.24);
-        box(pale,ax,.018,bridgeZ+sign*3.23,.095,.024,.72);
+    const center=span/2;
+    part(trim,center,-.64,0,span,1.27,bridgeHalf*2);
+    part(porcelain,center,-.065,0,span,.11,bridgeHalf*2-.12);
+    for(const side of [-1,1]){
+      const v=side*(bridgeHalf-.24);
+      part(tintedGlass,center,1.93,v,span,3.82,.075);
+      part(hull,center,.96,v,span,.12,.22);
+      part(mint,center,.18,v,span,.11,.11);
+      part(gold,center,3.68,v,span,.12,.17);
+      part(trim,center,-.035,side*4.2,span,.059,1.57);
+      part(sand,center,.004,side*3.34,span,.018,.08);
+    }
+    part(glass,center,3.85,0,span,.085,bridgeHalf*2);
+    const bays=Math.ceil(span/5.8);
+    for(let i=0;i<=bays;i++){
+      const u=i*span/bays;
+      part(ivory,u,3.85,0,.24,.21,bridgeHalf*2);
+      for(const side of [-1,1]){
+        part(ivory,u,1.73,side*(bridgeHalf-.15),.23,3.57,.23);
+        part(pale,u,.022,side*3.58,.085,.024,.62);
       }
     }
+    const heading=Math.atan2(dx,dz);
+    label([to.name.toUpperCase(),'WALKWAY'],ax+dx*1.28,3.17,az+dz*1.28,4.85,.83,heading+Math.PI);
+    label([from.name.toUpperCase(),'WALKWAY'],ax+dx*(span-1.28),3.17,az+dz*(span-1.28),4.85,.83,heading);
   }
   districts.forEach((district,i)=>{
-    hullDeck(district,i===2);
-    dome(district,{airport:i===0,port:i===1?-1:1});
+    hullDeck(district,district===observatory);
+    dome(district,{airport:i===0});
   });
-  for(const side of [-1,1])connector(side);
+  bridges.forEach(connector);
   const fleet=[
     [-276,10,43,-37], [284,-72,49,-67], [192,232,47,-54], [-243,242,52,-28],
     [374,169,62,-76], [-399,149,63,-85], [36,343,47,-58], [-186,-138,52,-56]
@@ -213,8 +259,7 @@ export function createOberaDomeCity(parent){
     box(mint,side*4.78,2.7,33.76,.072,4.81,.054);
     label(side>0?'CONSERVATORY →':'← OBSERVATORY',side*27,3.1,32,6.4,.94);
     planter(side*14,29,3.28,true);planter(side*21,55,3.44,false);
-    pavilion(side*34,60,6,8.7);pavilion(side*38,18,5.28,6.35);
-    label(side>0?'WEATHER STATION':'TRANSIT GALLERY',side*34,4,53.9,5.3,.72);
+    pavilion(side*38,18,5.28,6.35);
     bench(side*14,24,.1*side);bench(side*23,52,side*Math.PI/2);
     for(let k=0;k<4;k++){
       const x=side*(9+k*9);
@@ -272,6 +317,49 @@ export function createOberaDomeCity(parent){
     orbit.rotation.z+=i*1.3;
   }
 
+  const asphalt=metal(0x536e79),paving=metal(0x92aba8);
+  function avenue(x,z,length,yaw){
+    box(asphalt,x,.01,z,length,.02,9.8,yaw);
+    const nx=Math.sin(yaw),nz=Math.cos(yaw);
+    for(const side of [-1,1]){
+      const px=x+side*nx*4.62,pz=z+side*nz*4.62;
+      box(paving,px,.021,pz,length,.027,.51,yaw);
+      box(sand,x+side*nx*3.86,.023,z+side*nz*3.86,length,.012,.083,yaw);
+    }
+  }
+  function streetLamp(x,z){
+    box(trim,x,.16,z,.58,.32,.58);
+    box(hull,x,1.9,z,.13,3.7,.13);
+    box(pale,x,3.78,z,1.11,.15,.51);
+    fixtures.push({x,z,r:.24});
+  }
+  for(const district of [market,terrace,skyworks]){
+    const {x,z,r,name}=district;
+    avenue(x,z,2*(r-1),0);
+    avenue(x,z,2*(r-1),Math.PI/2);
+    box(paving,x,.036,z,9.75,.024,9.75);
+    for(const side of [-1,1])for(const direction of [-1,1]){
+      const px=x+side*8.9,pz=z+direction*23;
+      planter(px,pz,2.03,(side===direction)!==(district===market));
+      bench(px+side*4.1,z+direction*7.8,side*Math.PI/2);
+      streetLamp(x+side*5.74,z+direction*10.7);
+      for(let i=0;i<4;i++){
+        const q=side*(5.6+i*.91);
+        box(pale,x+q,.046,z+direction*5.0,.44,.015,.10);
+        box(pale,x+direction*5.0,.046,z+q,.10,.015,.44);
+      }
+    }
+    label([name.toUpperCase(),district===market?'SHOPS  /  CAFÉ':district===terrace?'RESIDENCES  /  COMMONS':'LAB  /  WORKSHOP'],x,4,z-33,7.2,1.04);
+    label(district===market?'ARRIVALS':district===terrace?'OBSERVATORY':'CONSERVATORY',x,3.4,z-33.05,4.1,.62,0);
+  }
+  for(const side of [-1,1]){
+    avenue(side*7.1,60,26,Math.PI/2);
+    streetLamp(side*13.25,71);
+  }
+  avenue(0,78,13,Math.PI/2);
+  label(['CITY DISTRICTS','LANTERN MARKET ↑'],0,4.22,77,8.5,1.34);
+  const buildings=createAureliaBuildings({box,stamp,label,plant});
+
   for(const [geo,batches] of parts)for(const [material,matrices] of batches){
     const batch=new THREE.InstancedMesh(geo,material,matrices.length);
     matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));parent.add(batch);
@@ -295,42 +383,28 @@ export function createOberaDomeCity(parent){
 
   function walks(x,z,margin=.25){
     if(districts.some(d=>Math.hypot(x-d.x,z-d.z)<d.r-margin))return true;
-    return Math.abs(x)>bridgeInner-.3&&Math.abs(x)<bridgeOuter+.3&&Math.abs(z-bridgeZ)<bridgeHalf-margin;
+    return bridges.some(link=>onBridge(link,x,z,margin));
   }
-  function blocked(x,z){
-    return !walks(x,z)||fixtures.some(item=>Math.hypot(x-item.x,z-item.z)<item.r+.21);
+  function blocked(x,z,feet){
+    return !walks(x,z)||buildings.collides(x,z,feet)||fixtures.some(item=>Math.hypot(x-item.x,z-item.z)<item.r+.21);
   }
   function collide(body,offset,origin){
-    if(blocked(body.x,origin.z))body.x=origin.x;
-    if(blocked(body.x,body.z))body.z=origin.z;
+    const feet=body.y+offset;
+    if(blocked(body.x,origin.z,feet))body.x=origin.x;
+    if(blocked(body.x,body.z,feet))body.z=origin.z;
   }
-  return {shape(){},height:()=>0,walkHeight:()=>0,collide,
-    cameraBlocked(x,y,z){return !walks(x,z,0)},
+  return {shape(){},sunlight:atmosphere.update,height:()=>0,walkHeight:()=>0,collide,
+    ceilingAt:buildings.ceilingAt,
+    cameraBlocked(x,y,z){return !walks(x,z,0)||buildings.cameraBlocked(x,y,z)},
     setApproach(open){shutters.forEach((group,i)=>{group.position.x=(i===0?-1:1)*open*16;group.position.y=open*1.3})},
-    advance(seconds){time.value=seconds;orrery.rotation.y=seconds*.17;globe.rotation.y=seconds*.23}};
+    advance(seconds){
+      time.value=seconds;
+      animateWildlife(seconds);
+      orrery.rotation.y=seconds*.17;globe.rotation.y=seconds*.23;
+    }};
 }
 
-function createAtmosphere(parent,time){
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(10000,34,20),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,
-    vertexShader:'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`
-      varying vec3 direction;
-      void main(){
-        vec3 d=normalize(direction),sun=normalize(vec3(-.64,.24,.73));
-        float a=max(dot(d,sun),0.);
-        float elevation=smoothstep(-.11,.81,d.y);
-        vec3 horizon=mix(vec3(.53,.35,.45),vec3(.91,.54,.32),pow(a,3.));
-        vec3 color=mix(horizon,vec3(.046,.133,.22),pow(elevation,.55));
-        color+=vec3(.62,.31,.14)*pow(a,29.)+vec3(1.12,.86,.50)*smoothstep(.99961,.99976,a);
-        float streak=sin(d.y*124.+sin(d.x*9.+d.z*6.)*2.6+sin(d.z*28.))*.5+.5;
-        color+=vec3(.22,.13,.10)*pow(streak,5.)*exp(-abs(d.y-.15)*8.)*.51;
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  }));
-  sky.renderOrder=-10;parent.add(sky);
-
+function createCloudSea(parent,time,{daylight,twilight}){
   const plane=new THREE.PlaneGeometry(15600,15600,154,154);plane.rotateX(-Math.PI/2);
   const pos=plane.attributes.position;
   for(let i=0;i<pos.count;i++){
@@ -339,14 +413,14 @@ function createAtmosphere(parent,time){
     pos.setY(i,-166+7.5*roll);
   }
   const clouds=new THREE.Mesh(plane,new THREE.ShaderMaterial({
-    uniforms:{time},
+    uniforms:{time,daylight,twilight},
     vertexShader:`
       varying vec3 location;
       void main(){location=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
     `,
     fragmentShader:`
       varying vec3 location;
-      uniform float time;
+      uniform float time,daylight,twilight;
       ${HASH21}
       ${VNOISE2}
       float billow(vec2 p){
@@ -361,6 +435,8 @@ function createAtmosphere(parent,time){
         vec3 color=mix(cold,light,clamp(cover*.82+contour*.26,0.,1.));
         float haze=1.-exp(-length(location.xz)*.00035);
         color=mix(color,vec3(.59,.48,.53),haze*.86);
+        vec3 dark=color*vec3(.11,.16,.27);
+        color=mix(dark,mix(color*vec3(.68,.43,.50),color,daylight),max(twilight*.65,daylight));
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`

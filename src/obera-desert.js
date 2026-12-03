@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createKeplerAtmosphere} from './kepler-atmosphere.js';
 import {lcg} from './lib/rng.js';
 import {sweptWood as sweep} from './obera-tree-art.js';
 import {caveStart,caveEnd,caveSection,tintCave,createOberaCaves} from './obera-caves.js';
@@ -89,27 +90,8 @@ export function createOberaDesert(parent){
   floorGeo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));floorGeo.computeVertexNormals();
   parent.add(new THREE.Mesh(floorGeo,caveFloor));
 
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(2850,28,16),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,
-    vertexShader:'varying vec3 direction;void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`
-      varying vec3 direction;
-      void main(){
-        vec3 d=normalize(direction),s=normalize(vec3(-.59,.28,.76));
-        float a=max(dot(d,s),0.);
-        float altitude=smoothstep(-.075,.83,d.y);
-        vec3 color=mix(vec3(.66,.31,.19),vec3(.083,.159,.258),pow(altitude,.55));
-        color+=vec3(.52,.28,.13)*pow(a,17.)+smoothstep(.9996,.9998,a)*vec3(1.3,.98,.56);
-        float cloud=sin(d.y*93.+sin(d.x*19.+d.z*6.)*1.95+d.z*4.)*.5+.5;
-        color+=vec3(.23,.119,.093)*pow(cloud,6.)*exp(-abs(d.y-.20)*11.)*.48;
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  }));
-  sky.renderOrder=-10;parent.add(sky);
-  const sun=new THREE.DirectionalLight(0xffd6a1,2.04);
-  sun.position.set(-70,50,42);parent.add(sun);
-  parent.add(new THREE.HemisphereLight(0xffd8b5,0x6b3c38,.93));
+  const fog=new THREE.FogExp2(0xc48971,.0028);
+  const atmosphere=createKeplerAtmosphere(parent,'desert',fog);
 
   const barriers=[];
   function arch(name,footA,footB,rise,radii){
@@ -160,7 +142,6 @@ export function createOberaDesert(parent){
   rocks.count=count;parent.add(rocks);
 
   const advance=createOberaCaves(parent,material);
-  const fog=new THREE.FogExp2(0xc48971,.0028);
   const inside=(x,z,margin=0)=>{
     if(z<caveStart)return true;
     if(z>=caveEnd-.25)return false;
@@ -180,6 +161,6 @@ export function createOberaDesert(parent){
     const s=caveSection(z),side=Math.min(1,Math.abs(x-s.center)/s.width);
     return s.floor+(Math.sqrt(1-side*side)**.66)*s.height*.94;
   }
-  return {shape(){},height,walkHeight:height,collide,ceilingAt,fog,advance,
+  return {shape(){},sunlight:atmosphere.update,height,walkHeight:height,collide,ceilingAt,fog,advance,
     cameraBlocked(x,y,z){return z>=caveStart&&(!inside(x,z,.065)||y>ceilingAt(x,z)-.13)}};
 }

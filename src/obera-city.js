@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {createKeplerAtmosphere} from './kepler-atmosphere.js';
 import {stillwoodProp,stillwoodPlaceholder} from './assets/props.js';
 import {createOberaTowers} from './obera-towers.js';
 import {lcg} from './lib/rng.js';
@@ -26,29 +27,7 @@ export function createOberaCity(parent){
     obstacles.push({x,z,w:w/2,d:d/2,h});
   }
 
-  const sky=new THREE.Mesh(new THREE.SphereGeometry(8500,28,16),new THREE.ShaderMaterial({
-    side:THREE.BackSide,depthWrite:false,fog:false,
-    vertexShader:'varying vec3 direction; void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-    fragmentShader:`
-      varying vec3 direction;
-      void main(){
-        vec3 d=normalize(direction);
-        vec3 sun=normalize(vec3(-.62,.09,.77));
-        float angle=max(dot(sun,d),0.);
-        float altitude=max(d.y,0.);
-        vec3 horizon=mix(vec3(.28,.48,.58),vec3(.98,.51,.31),pow(angle,4.));
-        vec3 color=mix(horizon,vec3(.027,.091,.19),pow(smoothstep(-.02,.79,altitude),.54));
-        color+=vec3(1.,.63,.32)*(.53*pow(angle,110.)+2.*smoothstep(.99972,.99983,angle));
-        float cloud=sin(d.x*39.+sin(d.z*19.)*2.+d.y*150.)*.5+.5;
-        color+=vec3(.25,.15,.12)*pow(cloud,5.)*exp(-abs(d.y-.17)*15.)*.45;
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  }));
-  sky.renderOrder=-10;parent.add(sky);
-  const sun=new THREE.DirectionalLight(0xffd7ad,2.15);
-  sun.position.set(-450,270,850);parent.add(sun);
-  parent.add(new THREE.HemisphereLight(0xaedaf7,0x627778,.84));
+  const atmosphere=createKeplerAtmosphere(parent,'city');
 
   function facade(colors){
     const canvas=document.createElement('canvas');canvas.width=256;canvas.height=256;
@@ -226,7 +205,7 @@ export function createOberaCity(parent){
     const oldHeight=walkHeight(origin.x,origin.z,feet),newHeight=walkHeight(body.x,body.z,feet);
     if(newHeight>oldHeight+.2||oldHeight>.22&&newHeight<oldHeight-.2)body.z=origin.z;
   }
-  return {shape(){},height:()=>0,walkHeight,collide,
+  return {shape(){},sunlight:atmosphere.update,height:()=>0,walkHeight,collide,
     advance:towers.advance,aim:towers.aim,use:towers.use,snapshot:towers.snapshot,sync:towers.sync,cameraBlocked:towers.cameraBlocked,
     ceilingAt(x,z,feet){
       const floor=towers.floorAt(x,z,feet);
