@@ -50,6 +50,7 @@ import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,cas
 import {createForest,CORE_H,warmForest} from './forest.js';
 import {carveForestRoutes,creekBanks,forestGround,forestSubmerged,forestRootAt,forestRootTile,forestCover,forestBlocked,
   ROOT_CLEARANCE,drawCreekTerrain,drawForestGround,drawForestRoutes} from './forest-routes.js';
+import {previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,genHaunted,groundskeeper,meshOwner} from './floors/index.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
@@ -197,172 +198,39 @@ function bfs(g,W,H,sx,sy){
 // every floor that is not a Humming Rooms floor moves on to the next biome
 const ORDER=[0,1,2,3,5,6,7];
 function biomeIx(depth){return ORDER[(depth-1-Math.floor(depth/4))%ORDER.length]}
-function floorKind(depth){if(bossAt(depth))return 'arena';if(isArchiveDepth(depth))return 'archive';if(isCastleDepth(depth))return 'castle';if(depth===HAUNTED_DEPTH)return 'haunted';if(depth>=4&&depth%4===0)return 'back';if(depth>=7&&depth%8===7)return 'forest';if(depth>=3&&depth%4===3)return 'cave';if(depth>=5&&depth%4===1)return 'dark';if(depth>=6&&depth%8===6)return 'rings';return 'maze'}
-const floorTypes={maze:'Stone Maze',cave:'The Hollow',back:'The Humming Rooms',dark:'The Black Hush',forest:'The Dark Forest',archive:'Forgotten Archive',castle:'Abandoned Castle',haunted:'Haunted House',rings:'The Turning Rings'};
+const floorKind=floorKindAt;   // priority order and per-kind rules live in src/floors/
 function floorTypeName(depth){
   if(depth===0)return 'Lobby';
   const boss=bossAt(depth);
-  return boss?'Boss arena · '+BOSSES[boss.i].arena:floorTypes[floorKind(depth)];
-}
-function groundskeeper(x=guardHome.x,z=guardHome.z){
-  return {type:GROUNDSKEEPER,x,z,gx:Math.floor(x),gy:Math.floor(z),face:-Math.PI/2,ph:0,state:0,stun:0,think:0,
-    hp:12,hpMax:12,rad:.21};
-}
-function genHaunted(seed){
-  const W=41,H=41,g=new Uint8Array(W*H);
-  const rng=mulberry32(hashStr(seed+'#haunted')),haunted=carveHaunted(g,W,rng);
-  const bi=11,biome=BIOMES[bi],variant=pickVariant(rng,bi,0);
-  const item=(type,x,z,y=0)=>({type,x,z,y,tx:Math.floor(x),ty:Math.floor(z),got:false,ph:rng()*Math.PI*2});
-  const [tx,ty]=haunted.start,[ex,ez]=haunted.exit;
-  const residents=[
-    [0,23,12],[0,12,25],[0,20,33],[1,8,33],[1,24,37],[2,10,17],[2,16,29],
-    [4,16,33],[5,20,29],[8,12,37],[9,20,37],[10,8,29]
-  ].map(([type,gx,gy])=>({type,x:gx+.5,z:gy+.5,gx,gy,px:-1,py:-1,state:0,stun:0,think:0,
-    vis:false,ph:rng()*6.28,d:99,snd:0,ft:0,fs:0,...(type===9?{rad:.42}:type===10?{lv:1}:{})}));
-  residents.push({type:3,x:-99,z:-99,hid:10+rng()*6,ph:0,state:0,stun:0});
-  haunted.seen=Array.from({length:3},()=>new Uint8Array(W*H));
-  return {kind:'haunted',name:'Haunted House',W,H,g,cw:20,ch:20,bi,biome,variant,base:biome.base,haunted,
-    fogK:.65,ambK:1,ambT:[1,1,1],torchT:[1,1,1],wet:0,stone:biome.stone,
-    tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},start:{tx,ty,yaw:Math.PI/2},exit:{tx:ex,ty:ez,x:ex+.5,z:ez+.5},
-    seen:haunted.seen[0],dist:bfs(g,W,H,tx,ty),pocketMask:new Uint8Array(W*H),safeMask:new Uint8Array(W*H),
-    panelAt:new Uint8Array(W*H),panels:[],phantoms:[],pockets:[],props:[],discs:[],sdoors:[],pillars:[],npcs:[],sconces:[],rubble:[],litter:[],frames:[],blk:0,
-    shades:[groundskeeper(),...residents],
-    traps:[[15,10],[15,13],[21,18],[13,20]].map(([tx,ty])=>({tx,ty,x:tx+.5,z:ty+.5,ph:rng()*2.8,up:false})),
-    items:[item('shard',24.5,37.5),item('shard',8.5,37.5,STORY),item('shard',16.5,37.5,2*STORY),
-      item('oil',18.3,4.25),item('oil',18.2,17.55,STORY),item('oil',22.9,18,2*STORY),
-      item('flash',14.5,6.9),item('heart',23.65,20.35),item('gem',9.35,12.9),item('gem',22.3,18.4),
-      item('oil',20.5,29.5),item('oil',20.5,33.5,STORY),item('oil',12.5,33.5,2*STORY),
-      item('heart',12.5,29.5),item('flash',8.5,25.5),item('gem',24.5,33.5,STORY)]};
+  return boss?'Boss arena · '+BOSSES[boss.i].arena:floorDef(floorKind(depth)).label;
 }
 function genFloor(seedStr,depth,look){
   const rng=mulberry32(hashStr(seedStr+'#'+depth));
   const ri=n=>(rng()*n)|0;
   const trial=trialMob(look?.researchTrial);
-  let kind=trial?'arena':floorKind(depth);
-  if(kind==='haunted')return genHaunted(seedStr);
-  const BA=trial?{i:BOSSES.indexOf(researchBoss(trial)),cyc:0,research:trial.id}:kind==='arena'?bossAt(depth):null;
-  const cw=BA?8:kind==='rings'?ringsHalf():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
+  let kind=trial?'arena':floorKind(depth),FD=floorDef(kind);
+  if(FD.generate)return FD.generate(seedStr,{BIOMES,pickVariant,bfs});
+  const BA=trial?{i:BOSSES.indexOf(researchBoss(trial)),cyc:0,research:trial.id}:FD.bossHall?bossAt(depth):null;
+  const cw=BA?8:FD.half?FD.half():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
   const idx=(x,y)=>y*W+x;
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=ri(i+1);const t=a[i];a[i]=a[j];a[j]=t}return a};
-  let g=null,stx=1,sty=1,cells=[];
-  if(kind==='cave'){
-    // cellular-automata cavern: keep the largest connected pocket
-    for(let attempt=0;attempt<12&&!g;attempt++){
-      let a=new Uint8Array(W*H);
-      for(let y=0;y<H;y++)for(let x=0;x<W;x++)a[idx(x,y)]=(x===0||y===0||x===W-1||y===H-1||rng()<0.42)?1:0;
-      for(let it=0;it<4;it++){
-        const b=new Uint8Array(W*H);
-        for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-          if(x===0||y===0||x===W-1||y===H-1){b[idx(x,y)]=1;continue}
-          let n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)n+=a[idx(x+dx,y+dy)];
-          b[idx(x,y)]=n>=5?1:0;
-        }
-        a=b;
-      }
-      const lab=new Int32Array(W*H);let bestL=0,bestN=0,L=0;
-      for(let i=0;i<W*H;i++){
-        if(a[i]||lab[i])continue;
-        L++;let n=0;const q=[i];lab[i]=L;
-        while(q.length){const c=q.pop();n++;const cx=c%W,cy=(c/W)|0;
-          for(const d of DIRS){const ni=idx(cx+d[0],cy+d[1]);if(!a[ni]&&!lab[ni]){lab[ni]=L;q.push(ni)}}}
-        if(n>bestN){bestN=n;bestL=L}
-      }
-      if(bestN<W*H*0.3)continue;
-      for(let i=0;i<W*H;i++)if(lab[i]!==bestL)a[i]=1;
-      g=a;
-    }
-    if(g){
-      const open=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!g[idx(x,y)])open.push([x,y]);
-      const st=open[ri(open.length)];stx=st[0];sty=st[1];
-      cells=open.filter(c=>(c[0]+c[1])%2===0);
-    }else kind='maze';
-  }
-  if(kind==='back'){
-    // liminal office: a lattice of partitions, wide halls with square columns, and dead-straight corridors
-    g=new Uint8Array(W*H);
-    for(let x=0;x<W;x++){g[idx(x,0)]=1;g[idx(x,H-1)]=1}
-    for(let y=0;y<H;y++){g[idx(0,y)]=1;g[idx(W-1,y)]=1}
-    for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2){
-      if(rng()<0.62){g[idx(x,y)]=1;for(const d of DIRS)if(rng()<0.44)g[idx(x+d[0],y+d[1])]=1}
-    }
-    const halls=3+(depth>>2);
-    for(let n=0;n<halls;n++){
-      const rw=3+ri(3),rh=3+ri(2),rx=ri(cw-rw+1),ry=ri(ch-rh+1);
-      for(let y=ry*2+1;y<=(ry+rh-1)*2+1;y++)for(let x=rx*2+1;x<=(rx+rw-1)*2+1;x++)g[idx(x,y)]=((x&1)===0&&(y&1)===0&&((x>>1)&1)===0&&((y>>1)&1)===0)?1:0;
-    }
-    for(let n=0;n<2;n++){const r=ri(ch)*2+1;for(let x=1;x<W-1;x++)g[idx(x,r)]=0;const c=ri(cw)*2+1;for(let y=1;y<H-1;y++)g[idx(c,y)]=0}
-    {const lab=new Int32Array(W*H);let bestL=0,bestN=0,Ln=0;
-      for(let i=0;i<W*H;i++){
-        if(g[i]||lab[i])continue;
-        Ln++;let n=0;const q=[i];lab[i]=Ln;
-        while(q.length){const c=q.pop();n++;const cx=c%W,cy=(c/W)|0;
-          for(const d of DIRS){const ni=idx(cx+d[0],cy+d[1]);if(!g[ni]&&!lab[ni]){lab[ni]=Ln;q.push(ni)}}}
-        if(n>bestN){bestN=n;bestL=Ln}
-      }
-      for(let i=0;i<W*H;i++)if(lab[i]!==bestL)g[i]=1;}
-    for(let cy=0;cy<ch;cy++)for(let cx=0;cx<cw;cx++)if(!g[idx(cx*2+1,cy*2+1)])cells.push([cx*2+1,cy*2+1]);
-    const stc=cells[ri(cells.length)];stx=stc[0];sty=stc[1];
-  }
-  if(kind==='arena'){
-    // the boss's arena: one big open hall, walls all round, you come in at the south end and the way down is at the north end
-    g=new Uint8Array(W*H).fill(1);
-    for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)g[idx(x,y)]=0;
-    for(const c of bossLayoutAt(BA.i,'#'))g[idx(c[0],c[1])]=1;   // some arenas are not open halls (the greenhouse, the showroom)
-    stx=cw;sty=H-2;
-    for(let y=1;y<H-1;y+=2)for(let x=1;x<W-1;x+=2)if(!g[idx(x,y)])cells.push([x,y]);
-  }
-  let RL=null;
-  if(kind==='rings'){
-    // the Turning Rings (src/rings.js): ten rings round a middle room; you come in at the bottom of the outermost ring
-    RL=ringsLayout(mulberry32(hashStr(seedStr+'#rings'+depth)),W);g=new Uint8Array(W*H).fill(1);
-    for(let i=0;i<W*H;i++)if(RL.layer[i]>=0)g[i]=RL.base[i];
-    stx=RL.c;sty=RL.c;for(let y=H-1;y>RL.c;y--)if(RL.layer[y*W+RL.c]===RINGS.n&&!g[y*W+RL.c]){sty=y;break}
-    for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!g[idx(x,y)])cells.push([x,y]);
-  }
-  if(kind!=='cave'&&kind!=='back'&&kind!=='arena'&&kind!=='rings'){
-    g=new Uint8Array(W*H).fill(1);
-    const vis=new Uint8Array(cw*ch);
-    const sx=ri(cw), sy=ri(ch);
-    const st=[[sx,sy]]; vis[sy*cw+sx]=1; g[idx(sx*2+1,sy*2+1)]=0;
-    while(st.length){
-      const cx=st[st.length-1][0], cy=st[st.length-1][1], opts=[];
-      for(const d of DIRS){const nx=cx+d[0],ny=cy+d[1];if(nx>=0&&ny>=0&&nx<cw&&ny<ch&&!vis[ny*cw+nx])opts.push(d)}
-      if(!opts.length){st.pop();continue}
-      const d=opts[ri(opts.length)];
-      g[idx(cx*2+1+d[0],cy*2+1+d[1])]=0; g[idx((cx+d[0])*2+1,(cy+d[1])*2+1)]=0;
-      vis[(cy+d[1])*cw+cx+d[0]]=1; st.push([cx+d[0],cy+d[1]]);
-    }
-    // braid: open up most of the dead ends so there are loops to escape through
-    for(let cy=0;cy<ch;cy++)for(let cx=0;cx<cw;cx++){
-      const tx=cx*2+1,ty=cy*2+1,closed=[];let open=0;
-      for(const d of DIRS){
-        if(g[idx(tx+d[0],ty+d[1])]===0)open++;
-        else{const nx=cx+d[0],ny=cy+d[1];if(nx>=0&&ny>=0&&nx<cw&&ny<ch)closed.push(d)}
-      }
-      if(open===1&&closed.length&&rng()<0.82){const d=closed[ri(closed.length)];g[idx(tx+d[0],ty+d[1])]=0}
-    }
-    // a few open chambers
-    const nRooms=Math.min(1+(depth>>1),5);
-    for(let i=0;i<nRooms;i++){
-      const rw=2+ri(2),rh=2+ri(2),rx=ri(cw-rw+1),ry=ri(ch-rh+1);
-      for(let y=ry*2+1;y<=(ry+rh-1)*2+1;y++)for(let x=rx*2+1;x<=(rx+rw-1)*2+1;x++)g[idx(x,y)]=0;
-    }
-    stx=sx*2+1; sty=sy*2+1;
-    for(let cy=0;cy<ch;cy++)for(let cx=0;cx<cw;cx++)cells.push([cx*2+1,cy*2+1]);
-  }
-  const archive=kind==='archive'?carveArchive(g,W,mulberry32(hashStr(seedStr+'#archive'+depth))):null;
-  const castle=kind==='castle'?carveCastle(g,W,mulberry32(hashStr(seedStr+'#castle'+depth))):null;
-  let forestRoutes=null;
-  const reserved=(x,z)=>archive?.reserved(x,z)||castle?.reserved(x,z)||forestRoutes?.reserved(x,z)||!!RL&&RL.layer[z*W+x]!==-1;   // nothing is fixed to the turning rings (or the middle room, whose walls turn)
-  const landmark=archive||castle;
-  if(landmark){
-    [stx,sty]=landmark.start;
+  // each kind carves its own base layout (cave, back, arena, rings); every other kind starts from the braided maze
+  const layoutCtx={W,H,cw,ch,depth,seedStr,rng,ri,idx,DIRS,BA,bossLayoutAt};
+  let lay=FD.layout?FD.layout(layoutCtx):null;
+  if(FD.layout&&!lay){kind='maze';FD=floorDef(kind)}   // a cavern too small to use becomes a maze
+  lay=lay||mazeLayout(layoutCtx);
+  let {g,stx,sty,cells}=lay;const RL=lay.RL||null;
+  const LM=FD.carve?FD.carve({g,W,seedStr,depth}):null;   // a landmark (archive hall, castle) carved before the sanctuary
+  let RT=null;   // what a later carve adds (the forest's creek and roots)
+  const reserved=(x,z)=>LM?.reserved(x,z)||RT?.reserved(x,z)||!!RL&&RL.layer[z*W+x]!==-1;   // nothing is fixed to the turning rings (or the middle room, whose walls turn)
+  if(LM){
+    [stx,sty]=LM.start;
     cells=cells.filter(([x,z])=>!reserved(x,z));
   }
   // sanctuary: a 3x3 safe room around a brazier (tile value 4). Creatures never enter it.
   let safe=null;
-  if(kind==='arena'||kind==='rings'){}
-  else if(kind==='cave'||kind==='back'){
+  if(FD.safe===false){}
+  else if(FD.safe==='free'){
     const sc=[];
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
       let ok=Math.abs(x-stx)+Math.abs(y-sty)>3;
@@ -371,15 +239,7 @@ function genFloor(seedStr,depth,look){
     }
     if(sc.length){const c=sc[ri(sc.length)];safe={tx:c[0],ty:c[1]}}
   }else{
-    let rx=ri(cw-1),ry=castle?8+ri(ch-9):archive?5+ri(ch-6):ri(ch-1);
-    if(castle){
-      // Keep the sanctuary's floor and ceiling clear of the new access chambers.
-      const overlaps=()=>[0,1,2].some(dz=>[0,1,2].some(dx=>castle.reserved(rx*2+1+dx,ry*2+1+dz)));
-      while(overlaps()){
-        rx=(rx+1)%(cw-1);
-        if(!rx)ry=8+(ry-7)%(ch-9);
-      }
-    }
+    const {rx,ry}=FD.safeCell?FD.safeCell({ri,cw,ch,carved:LM}):{rx:ri(cw-1),ry:ri(ch-1)};
     for(let y=ry*2+1;y<=ry*2+3;y++)for(let x=rx*2+1;x<=rx*2+3;x++)g[idx(x,y)]=0;
     safe={tx:rx*2+2,ty:ry*2+2};
   }
@@ -389,21 +249,15 @@ function genFloor(seedStr,depth,look){
     g[idx(safe.tx,safe.ty)]=4;safe.x=safe.tx+0.5;safe.z=safe.ty+0.5;
     cells=cells.filter(c=>g[idx(c[0],c[1])]===0);
   }
-  if(kind==='forest'&&(look?.bi==null||look.bi===8)){
-    forestRoutes=carveForestRoutes(g,W,H,[stx,sty],safe,bfs,mulberry32(hashStr(seedStr+'#creek'+depth)));
-    stx=forestRoutes.creek.x0+1;sty=forestRoutes.creek.z0+3;
+  if(FD.carveLate&&(look?.bi==null||look.bi===8)){
+    RT=FD.carveLate({g,W,H,start:[stx,sty],safe,bfs,seedStr,depth});
+    [stx,sty]=FD.startAt(RT);
     cells=cells.filter(([x,z])=>!reserved(x,z));
   }
   // pillars: free-standing columns in chambers, stalagmites in caverns (tile value 3)
   const pillars=[];
-  if(kind==='cave'){
-    for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
-      if(g[idx(x,y)]||(x+y)%2===0||(x===stx&&y===sty))continue;
-      let ok=true;for(let dy=-1;dy<=1&&ok;dy++)for(let dx=-1;dx<=1;dx++)if(g[idx(x+dx,y+dy)]){ok=false;break}
-      if(ok&&rng()<0.07){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
-    }
-  }else if(kind==='arena'){for(const c of bossPillars(BA.i,W,H)){g[idx(c[0],c[1])]=3;pillars.push([c[0]+0.5,c[1]+0.5])}}
-  else if(kind!=='back'&&!RL)for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2)if(!reserved(x,y)&&g[idx(x,y)]===0&&rng()<0.6){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
+  if(typeof FD.pillars==='function')FD.pillars({g,W,H,stx,sty,idx,rng,pillars,BA,bossPillars});
+  else if(FD.pillars!==false)for(let y=2;y<H-2;y+=2)for(let x=2;x<W-2;x+=2)if(!reserved(x,y)&&g[idx(x,y)]===0&&rng()<0.6){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
   const d0=bfs(g,W,H,stx,sty);
   // exit = farthest spot from the start
   let ex=stx,ey=sty,best=-1;
@@ -430,13 +284,7 @@ function genFloor(seedStr,depth,look){
   far=far.filter(c=>!safeMask[idx(c[0],c[1])]);
   const spawn=(type,n)=>{for(let i=0;i<n&&far.length;i++){const c=far.splice(ri(far.length),1)[0];
     shades.push({type,x:c[0]+0.5,z:c[1]+0.5,gx:c[0],gy:c[1],px:-1,py:-1,state:0,stun:0,think:rng()*0.2,vis:false,frozen:false,ph:rng()*6.28,d:99,snd:0})}};
-  if(BA){}
-  else if(archive){
-    const x=10.5,z=archive.aisle;
-    shades.push({type:LIBRARIAN,x,z,gx:Math.floor(x),gy:Math.floor(z),px:-1,py:-1,state:0,stun:0,think:0,vis:false,ph:0,d:99,snd:0,face:Math.PI});
-    spawn(0,3);spawn(2,1);
-  }
-  else if(kind==='back'){spawn(0,Math.max(1,Math.min(Math.floor(depth*0.3),4)));spawn(3,1+(depth>=12?1:0))}
+  if(FD.spawn)FD.spawn({spawn,shades,depth,carved:LM});
   else{
     spawn(0,Math.min(1+Math.floor((depth-1)*0.6),7));
     spawn(1,depth>=3?1+(depth>=7?1:0)+(depth>=11?1:0):0);
@@ -444,22 +292,22 @@ function genFloor(seedStr,depth,look){
   }
   for(const q of shades)if(q.type===3){q.hid=6+rng()*6;q.hx=q.x;q.hz=q.z;q.x=-99;q.z=-99}
   let pool=cand.filter(c=>d0[idx(c[0],c[1])]>2);
-  const nCells=RL?400:cw*ch;
+  const nCells=FD.cellCount||cw*ch;
   const take=(type,n)=>{for(let i=0;i<n&&pool.length;i++)put(type,pool.pop())};
-  take('oil',Math.round((Math.round(nCells/20)+1)*(kind==='dark'?1.5:1)));
+  take('oil',Math.round((Math.round(nCells/20)+1)*(FD.oilK||1)));
   take('flash',1+(depth>3?1:0));
   if(BA)take('oil',BA.i===4?5:2);   // the arena: a little more oil (a lot more where Mother Tallow blows out your torch)
   if(depth>1&&rng()<0.6)take('heart',1);
   // corridor tiles: exactly two open neighbours, opposite each other
   const corr=[];
-  if(kind!=='cave'&&kind!=='back'&&!BA)for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  if(FD.gate!==false&&!BA)for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
     if(reserved(x,y)||g[idx(x,y)]||safeMask[idx(x,y)]||((x&1)===(y&1)))continue;
     const l=g[idx(x-1,y)],r=g[idx(x+1,y)],u=g[idx(x,y-1)],dn=g[idx(x,y+1)];
     if((!l&&!r&&u&&dn)||(l&&r&&!u&&!dn))corr.push([x,y]);
   }
   // one locked gate that seals off part of the floor; its key is always on the near side
   let door=null,sanctuaryEntrance;
-  if(kind!=='cave'&&kind!=='back'&&!BA&&depth>=2){
+  if(FD.gate!==false&&!BA&&depth>=2){
     let total=0;for(let i=0;i<W*H;i++)if(!g[i])total++;
     for(const c of shuffle(corr.slice())){
       const di=idx(c[0],c[1]);
@@ -504,7 +352,7 @@ function genFloor(seedStr,depth,look){
   const traps=[];
   if(depth>=2&&!BA){
     let tc;
-    if(kind==='cave'){tc=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!g[idx(x,y)]&&!safeMask[idx(x,y)]&&(x+y)%2===1&&d0[idx(x,y)]>4)tc.push([x,y])}
+    if(FD.trapCells)tc=FD.trapCells({g,W,H,safeMask,d0,idx});
     else tc=corr.filter(c=>d0[idx(c[0],c[1])]>3&&g[idx(c[0],c[1])]===0&&!(door&&Math.abs(c[0]-door.tx)+Math.abs(c[1]-door.ty)<=2));
     shuffle(tc);
     const n=Math.min(2+depth,14);
@@ -512,11 +360,11 @@ function genFloor(seedStr,depth,look){
   }
   // wall torches and rubble
   const sconces=[],rubble=[];
-  if(kind!=='dark'&&kind!=='back'){
+  if(FD.sconces!==false){
     const sc=[];
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){if(reserved(x,y)||g[idx(x,y)]!==0)continue;
       for(const d of DIRS)if(g[idx(x+d[0],y+d[1])]===1){sc.push([x,y,d[0],d[1]]);break}}
-    shuffle(sc);const maxS=BA?14:Math.round(nCells/(kind==='cave'?30:16));
+    shuffle(sc);const maxS=BA?14:Math.round(nCells/(FD.sconceDiv||16));
     for(const c of sc){
       if(sconces.length>=maxS)break;
       const px=c[0]+0.5+c[2]*0.44,pz=c[1]+0.5+c[3]*0.44;
@@ -531,7 +379,7 @@ function genFloor(seedStr,depth,look){
     if(t)sconces.push({x:t[0]+0.5+t[2]*0.44,z:t[1]+0.5+t[3]*0.44,dx:t[2],dz:t[3],lx:t[0]+0.5+t[2]*0.2,lz:t[1]+0.5+t[3]*0.2,ph:k*0.8});
   }
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
-    if(kind==='back'||reserved(x,y)||g[idx(x,y)]!==0||rng()>0.16)continue;
+    if(FD.rubble===false||reserved(x,y)||g[idx(x,y)]!==0||rng()>0.16)continue;
     for(const d of DIRS)if(g[idx(x+d[0],y+d[1])]===1){
       const n=1+ri(3);
       for(let k=0;k<n;k++){const along=(rng()-0.5)*0.8,off=0.36+rng()*0.08;
@@ -541,10 +389,10 @@ function genFloor(seedStr,depth,look){
   }
   // fluorescent panels over the humming rooms
   const panels=[],panelAt=new Uint8Array(W*H);
-  if(kind==='back')for(const c of cells)if(rng()<0.72){const bad=rng()<0.13;panelAt[idx(c[0],c[1])]=bad?2:1;panels.push({x:c[0]+0.5,z:c[1]+0.5,ph:c[0]*1.7+c[1]*2.3,bad})}
+  if(FD.panels)for(const c of cells)if(rng()<0.72){const bad=rng()<0.13;panelAt[idx(c[0],c[1])]=bad?2:1;panels.push({x:c[0]+0.5,z:c[1]+0.5,ph:c[0]*1.7+c[1]*2.3,bad})}
   // noclip pockets: a wall you can walk through, hiding a scrap of somewhere else
   const pocketMask=new Uint8Array(W*H),phantoms=[],pockets=[];
-  if(kind!=='back'&&!BA&&!RL){
+  if(FD.pockets!==false){
     const pc=[];
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
       if(reserved(x,y)||g[idx(x,y)]!==1)continue;
@@ -574,7 +422,7 @@ function genFloor(seedStr,depth,look){
     for(const tr of traps)busy.add(idx(tr.tx,tr.ty));
     busy.add(idx(stx,sty));busy.add(idx(ex,ey));
     const special=['urn','shroom','ice','ember','urn','bones','barrel','ice'][bix];
-    const types=kind==='back'?['boxes','boxes','cabinet','cabinet','plant','chair','chair']:kind==='forest'?['log','log','stump','stump','fern','shroom','sack','bones','fern']:kind==='cave'?['bones','bones','sack',special,special,special,'urn']:['barrel','barrel','crate','crate','urn','sack','bones',special,special];
+    const types=FD.propTypes?FD.propTypes(special):['barrel','barrel','crate','crate','urn','sack','bones',special,special];
     const RAD={log:0.13,stump:0.14,barrel:0.13,crate:0.15,urn:0.09,sack:0.11,ice:0.08,ember:0.11,boxes:0.15,cabinet:0.14,plant:0.08,chair:0.13};
     const cands=[];
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
@@ -593,18 +441,18 @@ function genFloor(seedStr,depth,look){
         props.push({t,x:px,z:pz,r:rng()*6.28,s:sc,v:rng()<0.45?1:0});
         if(RAD[t])discs.push([px,pz,RAD[t]*sc]);
         used.add(i);nc++;
-      }else if((wx||wz)&&nw<maxW&&kind!=='back'){
+      }else if((wx||wz)&&nw<maxW&&FD.wallProps!==false){
         const dx=wx,dz=wx?0:wz;
-        if(kind!=='cave'&&rng()<0.4){
+        if(!FD.noBanners&&rng()<0.4){
           const bx=x+0.5+dx*0.5,bz=y+0.5+dz*0.5;
           if(sconces.some(q=>Math.hypot(q.x-bx,q.z-bz)<0.9))continue;
           props.push({t:'banner',x:bx,z:bz,r:Math.atan2(-dz,-dx),s:1,v:rng()<0.5?1:0});
         }else props.push({t:'chain',x:x+0.5+dx*0.38+(rng()-0.5)*0.1,z:y+0.5+dz*0.38+(rng()-0.5)*0.1,r:rng()*6.28,s:1,v:ri(3)});
         nw++;
-      }else if(kind==='cave'&&!wx&&!wz&&rng()<0.14)props.push({t:'stal',x:x+0.5+(rng()-0.5)*0.5,z:y+0.5+(rng()-0.5)*0.5,r:rng()*6.28,s:0.7+rng()*0.6,v:0});
+      }else if(FD.stal&&!wx&&!wz&&rng()<0.14)props.push({t:'stal',x:x+0.5+(rng()-0.5)*0.5,z:y+0.5+(rng()-0.5)*0.5,r:rng()*6.28,s:0.7+rng()*0.6,v:0});
     }}
   // a forest keeps no banners or chains: nothing to hang them on
-  if(kind==='forest')for(let i=props.length-1;i>=0;i--)if(props[i].t==='banner'||props[i].t==='chain')props.splice(i,1);
+  if(FD.stripBanners)for(let i=props.length-1;i>=0;i--)if(props[i].t==='banner'||props[i].t==='chain')props.splice(i,1);
   // strange doors: set into a wall, and what is behind one is never the maze. They draw on their own
   // dice so that the rest of the floor stays the same as it always was for a seed.
   const sdoors=[];
@@ -641,13 +489,12 @@ function genFloor(seedStr,depth,look){
   // face down an open corridor at the start
   let yaw=0;
   for(const d of DIRS){if(g[idx(stx+d[0],sty+d[1])]===0){yaw=Math.atan2(d[1],d[0]);break}}
-  if(archive)yaw=0;
-  if(BA)yaw=-Math.PI/2;   // into the arena, toward the boss
-  const bi=archive?9:castle?10:look&&look.bi!=null?look.bi:BA?BOSSES[BA.i].bi:kind==='back'?4:kind==='forest'?8:biomeIx(depth);
+  if(FD.yaw!==undefined)yaw=FD.yaw;   // the archive faces down its aisle; an arena faces the boss
+  const bi=FD.biForced?FD.bi:look&&look.bi!=null?look.bi:BA?BOSSES[BA.i].bi:FD.bi??biomeIx(depth);
   // looks are drawn last, from their own dice, so nothing above ever moves
   const vr=mulberry32(hashStr(seedStr+'#var#'+depth)),variant=pickVariant(vr,bi,look&&look.ix),B=BIOMES[bi];
   const litter=[];
-  if(variant.rubbleK>1&&kind!=='back'&&!archive&&!RL){
+  if(variant.rubbleK>1&&FD.litter!==false){
     const spots=[];
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=idx(x,y);if(g[i]!==0||safeMask[i]||pocketMask[i]||reserved(x,y)||(x===stx&&y===sty)||(x===ex&&y===ey))continue;
       for(const d of DIRS)if(g[idx(x+d[0],y+d[1])]===1){spots.push([x,y,d]);break}}
@@ -666,34 +513,11 @@ function genFloor(seedStr,depth,look){
   critterPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);
   trollPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);   // the troll, past floor 20, now and then   // the spider (floors ending in 9) and the slugs (ending in 4)
   grannyPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind);   // Granny, about one floor in twenty   // the Fizzler, about one floor in ten
-  const floor={W,H,g,cw,ch,kind:forest?'forest':kind==='forest'?'maze':kind,dark:kind==='dark',back:kind==='back',base:B.base,variant,litter,stone,wet:clamp(B.wet*variant.wetK,0,1),fogK:variant.fogK,ambK:variant.ambK,ambT:variant.ambT,torchT:variant.torch,tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},panels,panelAt,pocketMask,phantoms,pockets,blk:0,boT:22+rng()*25,props,discs,safe,safeMask,npcs,reveal:false,door,sdoors,traps,pillars,sconces,rubble,frames:[],start:{tx:stx,ty:sty,yaw},exit:{tx:ex,ty:ey,x:ex+0.5,z:ey+0.5},items,shades,
+  const floor={W,H,g,cw,ch,kind:forest?'forest':FD.forest?'maze':kind,dark:!!FD.dark,back:!!FD.back,base:B.base,variant,litter,stone,wet:clamp(B.wet*variant.wetK,0,1),fogK:variant.fogK,ambK:variant.ambK,ambT:variant.ambT,torchT:variant.torch,tex:{v:variant.tex,seed:variant.seed,tint:variant.tint},panels,panelAt,pocketMask,phantoms,pockets,blk:0,boT:22+rng()*25,props,discs,safe,safeMask,npcs,reveal:false,door,sdoors,traps,pillars,sconces,rubble,frames:[],start:{tx:stx,ty:sty,yaw},exit:{tx:ex,ty:ey,x:ex+0.5,z:ey+0.5},items,shades,
           seen:new Uint8Array(W*H),dist:d0,bi,biome:B,...(forest?{forest:true,fo:{seed:seedStr,depth}}:{}),
           ...(BA?{boss:BA,music:'silent',bossWalls:bossLayoutAt(BA.i,'#').length>0}:{}),...(RL?{rings:RL}:{}),   // no floor music in an arena: the fight brings its own
-          name:BA?BOSSES[BA.i].arena:RL?'The Turning Rings':kind==='cave'?'The Hollow':kind==='dark'?'The Black Hush':BIOMES[bi].name};
-  if(forestRoutes){
-    floor.forestRoutes=forestRoutes;
-    const {creek:c,arch,oak}=forestRoutes;
-    const nearBank=creekBanks(c,c.bridge)[0]-.52;
-    for(const [x,z,dx,dz] of [[nearBank,c.bridge-.72,0,1],[oak.x-.69,oak.z+.52,1,0],[arch.x+.93,arch.z-.57,-1,0]]){
-      sconces.push({x,z,dx,dz,lx:x-dx*.22,lz:z-dz*.22,ph:x+z});
-    }
-  }
-  if(archive){
-    floor.archive=archive;
-    for(const z of [3.04,7.06])items.push({type:'gem',tx:7,ty:Math.floor(z),x:7.16,z,y:BALCONY_Y,got:false,ph:z});
-  }
-  if(castle){
-    floor.castle=castle;
-    floor.tex.gray=B.grayStone;
-    const [north,south]=items.filter(it=>it.type==='shard');
-    Object.assign(north,{x:17.43,z:1.88,tx:17,ty:1,y:CASTLE_GALLERY});
-    const {x,z}=castle.tunnels.far;
-    Object.assign(south,{x,z,tx:Math.floor(x),ty:Math.floor(z),y:CASTLE_GALLERY});
-    items.push({type:'oil',x:17.18,z:12.72,tx:17,ty:12,y:CASTLE_GALLERY,got:false,ph:2.9});
-    for(const [x,z] of [[22.5,8],[28.5,20.5],[16.2,32.5],[34.5,32.5]]){
-      items.push({type:'oil',x,z,tx:Math.floor(x),ty:Math.floor(z),y:CASTLE_GALLERY,got:false,ph:x+z});
-    }
-  }
+          name:BA?BOSSES[BA.i].arena:FD.genTitle||FD.title||BIOMES[bi].name};
+  if(LM||RT)FD.extend(floor,{carved:LM||RT,items,sconces,B});   // this kind's own data and items
   if(sanctuaryEntrance){
     attachSanctuary(floor,sanctuaryEntrance);
     floor.dist=bfs(floor.g,W,floor.H,stx,sty);
@@ -841,7 +665,7 @@ function getWorldMat(F,k){
   const base=office?13:stoneFr?0:F.base,tex=office||kd===3||panel||stoneFr?null:F.tex;
   const layer=kd===3?12:F.rings&&kd===0?28:base+(panel?3:kd===5||stoneFr?0:kd);   // the Turning Rings have walls of their own
   const kind=kd===3?3:panel?2:kd===5||stoneFr?0:kd;
-  const wet=kind===1?(office?0.25:F.kind==='cave'?1:F.wet):0;
+  const wet=kind===1?(office?0.25:floorDef(F.kind).wet??F.wet):0;
   const gl2=office?BIOMES[4].spec:B.spec,g=kind===3?0.15:gl2[kind];
   const key=[layer,kd,wet,tex?SURFS.key(tex):'',F.rings?'turn':''].join(':');
   let m=worldMats.get(key);
@@ -2332,7 +2156,7 @@ const doorCountFor=depth=>{const cw=Math.min(8+depth,20);return Math.max(2,Math.
 const doorPlan=(seedStr,depth,order=doorOrder())=>{
   const N=order.length;if(!N)return{kinds:[],count:0};
   // Floors without strange doors take no slots from the rotation.
-  const per=d=>['arena','rings','haunted'].includes(floorKind(d))?0:Math.min(N,doorCountFor(d));
+  const per=d=>floorDef(floorKind(d)).noDoors?0:Math.min(N,doorCountFor(d));
   let cur=hashStr(seedStr+'#doorrot')%N;for(let d=1;d<depth;d++)cur+=per(d);
   const n=per(depth),kinds=[];for(let i=0;i<n;i++)kinds.push(order[(cur+i)%N]);
   return{kinds,count:n}};
@@ -5569,7 +5393,7 @@ function smithTalk(o){
 // so guests see the shaking and the spray, and the host sends each sprayed guest its share of fizz ({k:'fz'}).
 const FIZZ={range:2.6,cone:0.55,shake:0.8,spray:1.7,rest:3,rate:0.55};
 function fizzPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
-  if(kind==='back'||kind==='arena')return;
+  if(floorDef(kind).noPlace?.fizz)return;
   const r=mulberry32(hashStr(seedStr+'#fizz#'+depth));if(r()>=0.1)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
@@ -5668,7 +5492,7 @@ function buildFizz(s,t,ex,ez){
 // breathes the perfume a {k:'gw'}; her voice is each player's own speech synthesizer, louder the closer she is.
 const GRAN={puff:0.9,rest:4,cloud:1.9,wooze:6,hug:4.5,press:0.075,leak:0.12,line:'Come give granny some sugar!'};
 function grannyPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
-  if(kind==='back'||kind==='arena')return;
+  if(floorDef(kind).noPlace?.granny)return;
   const r=mulberry32(hashStr(seedStr+'#granny#'+depth));if(r()>=0.05)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
@@ -5853,7 +5677,7 @@ let koSkip=false,spiSync=0;
 const webLocked=()=>(P.web||0)>=SPI.lock||(P.eaten||0)>0;
 const webMul=()=>(P.ko>0?0:1)*(1-0.72*Math.min(1,(P.web||0)/SPI.lock))*(P.half?0.42:1);
 function critterPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
-  if(kind==='arena')return;
+  if(floorDef(kind).noPlace?.critter)return;
   const spider=depth%10===9,slug=depth%10===4;if(!spider&&!slug)return;   // floors 4, 24, 44... are always the Backrooms: the slugs live there too
   const r=mulberry32(hashStr(seedStr+'#crawl#'+depth));
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>(spider?14:8))spots.push([x,y])}
@@ -6149,7 +5973,7 @@ function crawlDrawPeer(p,t){
 // The host runs him: 0 wander, 1 hunt, 2 club raised, 3 beating on a wall, 4 getting his club back.
 const TROLL={from:21,odds:0.125,speed:1.55,wander:0.6,hunt:18,smell:8,windup:0.8,recover:1.3,reach:1.5,swing:1.5,save:6,hp:40};
 function trollPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
-  if(depth<TROLL.from||kind==='back'||kind==='arena')return;
+  if(depth<TROLL.from||floorDef(kind).noPlace?.troll)return;
   const r=mulberry32(hashStr(seedStr+'#troll#'+depth));if(r()>=TROLL.odds)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>16)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
@@ -8747,7 +8571,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   if(MP.guest&&MP.hostId)mpSend({k:'pkq',d:depth},MP.hostId);
   glReset();
   warmDoorNatureSoon();
-  if(floorKind(depth+1)==='forest'){const ix=(mulberry32(hashStr(R.seed+'#var#'+(depth+1)))()*4)|0;setTimeout(()=>warmForest(ix),1200)}
+  floorDef(floorKind(depth+1)).warmNext?.(depth+1,R.seed);
 }
 function onTileChange(){
   P.tx=Math.floor(P.x);P.ty=Math.floor(P.z);
@@ -12820,7 +12644,7 @@ const archiveCatalog={
   doors:{title:'Door Archive',action:'Enter',hint:'Open strange doors during a descent to record them.',entries:Object.fromEntries(
     Object.entries(DOOR_KINDS).map(([id,door])=>[id,door.name[0].toUpperCase()+door.name.slice(1)]))},
   floors:{title:'Floor Archive',action:'Explore',hint:'Reach a floor type during a descent to record it.',entries:{
-    ...floorTypes}},
+    ...FLOOR_LABELS}},
   mobs:{title:'Mob Archive',action:'Encounter',hint:'Spot creatures during a descent, in the maze or behind a strange door, to record them.',entries:{
     groundskeeper:'Groundskeeper',
     ...Object.fromEntries(RESEARCH_MOBS.map(mob=>[hallArchiveId(mob),mob.name])),
@@ -13251,7 +13075,7 @@ function rememberRoomMob(id,seed){
 function archivePreview(kind,id){
   const seed='OVERRIDE';
   if(kind==='glitches')return {preview:true};
-  if(kind==='floors')return {seed,depth:{maze:1,cave:3,back:4,dark:9,forest:7,rings:6,archive:ARCHIVE_DEPTH,castle:CASTLE_DEPTH,haunted:HAUNTED_DEPTH}[id]};
+  if(kind==='floors')return {seed,depth:previewDepthOf(id)};
   const room=kind==='doors'?id:ROOM_MOBS[id]?.room;
   if(room)return {seed:hashStr(seed+room),depth:1,room};
   return {seed,depth:id==='librarian'?ARCHIVE_DEPTH:id==='groundskeeper'?HAUNTED_DEPTH:1,preview:true};
@@ -13434,16 +13258,17 @@ function passingLook(depth){
   const hit=lookMemo.get(depth);
   if(hit)return hit;
   const kind=floorKind(depth);
-  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:kind==='haunted'?11:biomeIx(depth);
+  const bi=floorDef(kind).bi??biomeIx(depth);
   const B=BIOMES[bi];
-  const look={kind:kind==='forest'?'forest':kind,forest:kind==='forest',dark:kind==='dark',back:kind==='back',
-    stone:B.stone,name:kind==='cave'?'The Hollow':kind==='dark'?'The Black Hush':B.name,biome:B,base:B.base,wet:B.wet};
+  const FD=floorDef(kind);
+  const look={kind,forest:!!FD.forest,dark:!!FD.dark,back:!!FD.back,
+    stone:B.stone,name:FD.title||B.name,biome:B,base:B.base,wet:B.wet};
   lookMemo.set(depth,look);
   return look;
 }
 function glimpseSurf(depth,turn){
   const kind=floorKind(depth);
-  const bi=kind==='back'?4:kind==='forest'?8:kind==='archive'?9:kind==='castle'?10:kind==='haunted'?11:biomeIx(depth);
+  const bi=floorDef(kind).bi??biomeIx(depth);
   return bi+':'+kind+':'+turn;
 }
 function buildGlimpseProto(depth,turn){
@@ -13451,7 +13276,7 @@ function buildGlimpseProto(depth,turn){
   const hit=glimpseProto.get(surf);
   if(hit)return hit;
   const kind=floorKind(depth);
-  const forest=kind==='forest';
+  const forest=!!floorDef(kind).forest;
   const W=5,H=6,g=new Uint8Array(W*H).fill(1);
   for(let y=1;y<=2;y++)for(let x=1;x<=3;x++)g[y*W+x]=0;
   g[3*W+2]=0;g[4*W+2]=0;
