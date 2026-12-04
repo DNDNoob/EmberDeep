@@ -82,6 +82,42 @@ try{
   checkDef(t,'_template.js');
 }catch(e){bad('src/mobs/_template.js does not load: '+e.message)}
 
+// ---- player forms (src/forms/): a pug, a rat, a plague rat, a hedgehog, a baby ------------------------------------------------------
+// One descriptor per body, registered in src/forms/index.js. game.js must not grow its own buildHedgehog/buildCritter/buildBaby back.
+const {FORM_DEFS,formDef,drawForm}=await imp('forms/index.js');
+const FORM_KNOWN=new Set(['form','id','draw']);
+const formNums=new Set(),formIds=new Set();
+for(const d of FORM_DEFS){
+  const at=`form ${d.id}`;
+  if(!Number.isInteger(d.form)||d.form<1)bad(`${at}: form must be the integer wofForm() returns (1 and up)`);
+  if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word`);
+  for(const key of Object.keys(d))if(!FORM_KNOWN.has(key))bad(`${at}: unknown field '${key}' (add it to FORM_KNOWN in tools/mob_check.mjs and to the field list in src/forms/index.js)`);
+  if(typeof d.draw!=='function')bad(`${at}: draw(p,t,self,ctx) is required`);
+  if(formNums.has(d.form))bad(`${at}: form ${d.form} registered twice`);if(formIds.has(d.id))bad(`${at}: id registered twice`);
+  formNums.add(d.form);formIds.add(d.id);
+  if(formDef(d.form)!==d)bad(`${at}: formDef(${d.form}) does not return its own descriptor`);
+}
+{const idx=readFileSync(resolve(root,'src/forms/index.js'),'utf8');
+ for(const f of readdirSync(resolve(root,'src/forms'))){
+  if(!f.endsWith('.js')||/^(index|_template)\.js$/.test(f))continue;
+  if(!idx.includes(`'./${f}'`))bad(`src/forms/${f} is not imported by src/forms/index.js`);
+  if(/from\s+['"]\.\.\/game\.js['"]/.test(readFileSync(resolve(root,'src/forms',f),'utf8')))bad(`src/forms/${f} imports game.js: take what you need from ctx (FORM_CTX in game.js) or src/lib/`)}}
+// smoke: every form draws in node with stub primitives, in the first-person and third-person bodies (a missing ctx name shows here, not in the game)
+{const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};
+ const ctx={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rZ:ident,m3:ident,viewY:y=>0.5+y,crying:()=>true};
+ for(const d of FORM_DEFS)for(const self of [false,true])for(const curl of [0,1,2]){
+  try{const r=drawForm({id:'me',rx:1,rz:1,ry:0.1,ryaw:0.5,rpitch:0.2,walk:2,spd:2,curl,fat:true,pox:true},1.5,d.form,self,ctx);
+   if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`form ${d.id}: draw must return {torch:[x,y,z]}`)}
+  catch(e){bad(`form ${d.id}: draw(self=${self},curl=${curl}) throws ${e.message}`)}}}
+// game.js keeps no body-building functions of its own for the forms
+for(const [i,line] of lines.entries()){
+  if(/^\s*\/\//.test(line))continue;
+  const m=line.match(/\b(?:function\s+|(?:const|let)\s+)(build(?:Hedgehog|Critter|Baby))\b/);
+  if(m)bad(`src/game.js:${i+1} defines ${m[1]}: player forms live in src/forms/ (docs/mobs.md, "Player forms and avatars")`);
+  const c=line.match(/\bbuild(?:Hedgehog|Critter|Baby)\(/);
+  if(c)bad(`src/game.js:${i+1} calls ${c[0]}: use drawForm(p,t,form,self,FORM_CTX)`);
+}
+
 // ---- the standard pose signature on the catalog models ---------------------------------------------------------------------------
 // Every model in src/assets/creatures.js that animates takes pose(t,{...}) and pose(t,a,b,...) alike; adaptPose records the positional order.
 const C=await imp('assets/creatures.js');
@@ -103,4 +139,4 @@ for(const [name,build] of Object.entries(C)){
 if(!posed)bad('no animated model found in src/assets/creatures.js: has the *Model naming changed?');
 
 if(fails.length){console.error('mob_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
-console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${posed} catalog poses take the options form`);
+console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${FORM_DEFS.length} player forms, ${posed} catalog poses take the options form`);

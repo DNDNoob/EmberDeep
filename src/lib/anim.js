@@ -5,8 +5,8 @@
 //
 // Still inline in other creatures (candidates for the next migrations; do not invent a second copy, add the option here):
 //   breathing  chest/stomach rise `Math.sin(t*k+ph)*amp` (granny, keeper, librarian)       -> sway()
+//   (the player forms in src/forms/ and the avatars in src/avatars/ now use hop(), gait(), stride(), sway() and blink() below)
 //   blink      `((t*rate+ph)%1)<closed?0.1:1` (granny, now blink() below; the keeper and the critters still write their own)
-//   hop        `Math.abs(Math.sin(t*6+ph))*0.1` (critter, baby)                             -> bob()
 //   tick-side head turns (granny, fizz, watcher) already use turnToward()
 
 /** Signed shortest angle from a to b, in (-PI, PI]. */
@@ -29,6 +29,15 @@ export const blink=(t,rate,ph,closed,shut=0.1)=>((t*rate+ph)%1)<closed?shut:1;
 
 /** Rectified sine bob: |sin(phase*freq+off)|*amp. A walker's body rising on each footfall (phase=walk, freq=3). */
 export const bob=(phase,amp,freq=1,off=0)=>Math.abs(Math.sin(phase*freq+off))*amp;
+
+/** A walker's body rising on each footfall, written with a cosine: |cos(phase*freq)|*amp*mv, mv the 0..1 gait. The player forms and avatars (phase=walk). */
+export const hop=(phase,amp,mv=1,freq=1)=>Math.abs(Math.cos(phase*freq))*amp*mv;
+
+/** 0..1 gait from a speed: min(1, speed/top); a missing speed counts as 0. The player forms use it (top = the speed that is a full stride). */
+export const gait=(spd,top)=>Math.min(1,(spd||0)/top);
+
+/** A leg or arm swing scaled by the gait: sin(phase*freq)*mv. The player forms' feet (phase=walk, freq 1.2 to 1.4, mv=gait()). */
+export const stride=(phase,freq,mv)=>Math.sin(phase*freq)*mv;
 
 /** Position within a repeating cycle of `period` seconds, 0..1 (also right for negative t). */
 export const cycle=(t,period)=>((t%period)+period)%period/period;

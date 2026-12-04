@@ -20,6 +20,7 @@ import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorPa
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
 import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
+import {drawForm,formOf} from './forms/index.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
@@ -3671,122 +3672,11 @@ function wofDraw(t,ex,ey,ez,dtR){
   if(F)for(const n of F.npcs)if(n.sick>0&&!n.fall){const y=0.5+Math.sin(t*2+n.ph)*0.1;spr(n.x+(n.ox||0),y,n.z+(n.oz||0),0.5,0.5,7,0.4,0.9,0.2,0.35,1)}
   if(F&&!MP.guest)for(const s of F.shades)if(s.sick>0&&!s.dead&&s.x>0)spr(s.x,0.6,s.z,0.7,0.7,7,0.4,0.9,0.2,0.4,1);
 }
-// pug, large rat or plague rat. self: the first-person body (no back of the head in the way, the muzzle hangs under the camera).
-// Returns where the torch is held (in the mouth).
-// the hedgehog: a spiny brown dome on a pale face with a long pointed snout. curl 1: a tight ball of spines (nothing can hurt you);
-// curl 2: the same ball, rolling. self: the first-person view (snout and paws, or a ring of spines framing the view when curled).
-const SPINES=(()=>{const L=[];for(let i=0;i<90;i++){const y=1-(i+0.5)/90*2,r=Math.sqrt(1-y*y),a=i*2.39996;L.push([Math.cos(a)*r,y,Math.sin(a)*r])}return L})();
-// the Circle of Life: born again as a baby who can only crawl. Self: your own chubby hands patting the floor at the bottom of the view,
-// one of them clutching the torch. Seen by others: a crawling baby in a onesie and a diaper, with a pacifier and a curl of hair.
-function buildBaby(p,t,self){
-  const mv=Math.min(1,(p.spd||0)/1.5),w=(p.walk||0)*1.6,sw=Math.sin(w)*mv,c=p.col||[0.62,0.32,0.2];
-  const skin=[0.95,0.74,0.62,1],cheek=[1,0.55,0.55,1],onesie=[0.55+c[0]*0.4,0.62+c[1]*0.35,0.7+c[2]*0.3,2],diaper=[0.96,0.96,0.93,2],dark=[0.05,0.04,0.04,8],wood=[0.36,0.23,0.12,6],paci=[0.4,0.75,0.95,4],hair=[0.55,0.38,0.2,5];
-  if(self){
-    skin[0]*=0.55;skin[1]*=0.55;skin[2]*=0.55;onesie[0]*=0.55;onesie[1]*=0.55;onesie[2]*=0.55;   // right by the torch: darker, or the flame washes them out
-    const H={p:[p.rx,Math.min(CAM_TOP,EYE*wofEye()+(p.ry||0)),p.rz],R:m3(rYaw(p.ryaw),rZ(clamp(p.rpitch||0,-0.9,0.9)))};
-    // the left hand pats down in front, hand over hand; the right holds the torch up and wobbles (low in the view, like the torch hand)
-    const lift=Math.max(0,Math.sin(w))*0.025*mv,reach=Math.cos(w)*0.03*mv;
-    seg(H,[0.1,-0.17,-0.13],[0.22+reach,-0.11+lift,-0.09],0.03,0.026,onesie);ball(H,[0.235+reach,-0.11+lift,-0.09],[0.03,0.021,0.027],skin,true);
-    for(let i=0;i<4;i++)ball(H,[0.262+reach,-0.113+lift,-0.105+i*0.011],0.007,skin,true);   // tiny fingers
-    const wob=Math.sin(t*5)*0.006;
-    seg(H,[0.1,-0.17,0.14],[0.2,-0.1+wob,0.1],0.03,0.026,onesie);ball(H,[0.21,-0.095+wob,0.1],0.027,skin,true);
-    const tb=[0.215,-0.1+wob,0.1],tt=[0.24,-0.01+wob,0.095];seg(H,tb,tt,0.007,0.008,wood);
-    return {torch:fpt(H,[tt[0],tt[1]+0.03,tt[2]])};
-  }
-  const bob=Math.abs(Math.cos(w))*0.012*mv,B={p:[p.rx,Math.max(0,p.ry||0)+bob,p.rz],R:rYaw(p.ryaw)};
-  ball(B,[0,0.2,0],[0.15,0.09,0.1],onesie);                                       // the body, on all fours
-  ball(B,[-0.13,0.2,0],[0.09,0.085,0.1],diaper);ball(B,[-0.16,0.24,0],0.012,[0.9,0.85,0.4,4],true);   // the diaper and its pin
-  for(const z of[-1,1]){const st=sw*z;
-    limb(B,[0.1,0.24,z*0.08],[0.13+0.04*st,0.12,z*0.1],[0.16+0.07*st,0.015,z*0.09],0.035,0.03,0.026,onesie,skin,skin,0.03);   // arms
-    limb(B,[-0.12,0.18,z*0.06],[-0.06-0.05*st,0.035,z*0.07],[-0.22-0.03*st,0.05,z*0.065],0.04,0.035,0.03,onesie,onesie,skin,0.032)}   // knees down, feet up behind
-  const H=subF(B,[0.21,0.28,0],rZ(clamp(p.rpitch||0,-0.4,0.4)*0.5+0.15));
-  ball(H,[0,0,0],0.1,skin);ball(H,[-0.02,0.08,0],[0.04,0.03,0.04],hair,true);ball(H,[0.01,0.11,0.01],[0.012,0.03,0.012],hair,true);
-  for(const z of[-1,1]){ball(H,[0.085,0.02,z*0.035],0.013,dark,true);ball(H,[0.08,-0.025,z*0.055],[0.02,0.014,0.02],cheek,true);ball(H,[0,0.0,z*0.098],[0.02,0.03,0.012],skin,true)}
-  const cry=(FX.cryShow||0)>0&&self===false&&p.id===(MP.on?MP.id:'me');
-  if(cry)ball(H,[0.095,-0.04,0],[0.006,0.022,0.026],dark,true);
-  else{ball(H,[0.1,-0.04,0],[0.012,0.018,0.018],paci,true);slab(H,[0.108,-0.04,0],[0.004,0.03,0.035],paci)}   // the pacifier
-  const tb=[0.18,0.08,0.09],tt=[0.22,0.3,0.1];seg(B,tb,tt,0.009,0.011,wood);     // the torch, in a fist
-  return {torch:fpt(B,[tt[0],tt[1]+0.02,tt[2]])};
-}
-function buildHedgehog(p,t,self){
-  const curl=p.curl||0,mv=Math.min(1,(p.spd||0)/2.7),w=p.walk||0,sw=Math.sin(w*1.4)*mv;
-  const spine=[0.36,0.26,0.17,5],tip=[0.86,0.8,0.66,5],belly=[0.82,0.7,0.54,5],black=[0.04,0.03,0.03,8],skinP=[0.86,0.66,0.6,1],wood=[0.36,0.23,0.12,6];
-  const B={p:[p.rx,Math.max(0,p.ry||0),p.rz],R:rYaw(p.ryaw)};
-  if(self){
-    const H={p:[p.rx,Math.min(CAM_TOP,EYE*wofEye()+(p.ry||0)),p.rz],R:m3(rYaw(p.ryaw),rZ(clamp(p.rpitch||0,-0.9,0.9)))};
-    if(curl){ // tucked in: your own spines bristle round the edges of the view, and spin when you roll
-      const spin=curl===2?(p.walk||0)*2.2:Math.sin(t*20)*0.03;
-      for(let i=0;i<28;i++){const a=i/28*Math.PI*2+spin,c=Math.cos(a),s=Math.sin(a),r0=0.2,r1=0.12+0.02*((i*7)%3);
-        seg(H,[0.16,s*r0*0.75,c*r0],[0.19,s*r1*0.75,c*r1],0.008,0.001,i%3?spine:tip)}
-      return {torch:fpt(H,[0.22,-0.1,0.12])};
-    }
-    const Hk={p:fpt(H,[0.04,-0.05,0]),R:H.R};
-    seg(Hk,[0.03,-0.01,0],[0.17,-0.035,0],0.04,0.012,belly);ball(Hk,[0.175,-0.035,0],0.014,black,true);       // the snout
-    for(const z of[-1,1]){const st=sw*z;seg(B,[0.2,0.1,z*0.06],[0.21+0.05*st,0.01,z*0.065],0.022,0.018,belly);ball(B,[0.22+0.05*st,0.012,z*0.065],[0.02,0.01,0.018],skinP,true)}
-    const tp=[0.2,-0.07,0.12];seg(Hk,[0.12,-0.05,0.02],tp,0.006,0.008,wood);return {torch:fpt(Hk,[tp[0],tp[1]+0.015,tp[2]])};
-  }
-  if(curl){ // a tight ball, spines out; rolling turns it over and over
-    const r=0.15,roll=curl===2?-(p.walk||0)*2.2:0,shiver=curl===1?Math.sin(t*30)*0.004:0;
-    const C={p:fpt(B,[0,r+0.01+shiver,0]),R:m3(B.R,rZ(roll))};
-    ball(C,[0,0,0],r,spine);
-    for(let i=0;i<SPINES.length;i++){const d=SPINES[i];seg(C,[d[0]*r*0.9,d[1]*r*0.9,d[2]*r*0.9],[d[0]*(r+0.075),d[1]*(r+0.075),d[2]*(r+0.075)],0.014,0.002,i%3?spine:tip)}
-    if(curl===1)ball(C,[0.13,-0.06,0],0.014,black,true);                                                      // a nose poking out
-    return {torch:fpt(B,[0.1,0.33,0.1])};
-  }
-  const bob=Math.abs(Math.cos(w*1.4))*0.01*mv,U={p:fpt(B,[0,bob,0]),R:B.R};
-  ball(U,[0.02,0.12,0],[0.2,0.1,0.14],belly);                                                                    // pale underside
-  ball(U,[-0.01,0.16,0],[0.2,0.13,0.15],spine);                                                                  // the spiny back
-  for(let i=0;i<SPINES.length;i++){const d=SPINES[i];if(d[1]<-0.05||d[0]>0.75)continue;
-    const c=[-0.01+d[0]*0.18,0.16+d[1]*0.11,d[2]*0.135],e=[-0.01+d[0]*0.26-0.05,0.16+d[1]*0.18+0.02,d[2]*0.2];
-    seg(U,c,e,0.013,0.002,i%3?spine:tip)}
-  for(const [x,z] of[[0.11,1],[0.11,-1],[-0.1,1],[-0.1,-1]]){const st=(x>0?sw:-sw)*(z>0?1:-1);
-    seg(U,[x,0.08,z*0.07],[x+0.05*st,0.01,z*0.075],0.022,0.018,belly);ball(U,[x+0.05*st+0.01,0.012,z*0.075],[0.022,0.01,0.018],skinP,true)}
-  const H=subF(U,[0.17,0.13,0],rZ(clamp(p.rpitch||0,-0.5,0.5)*0.5));
-  ball(H,[0,0,0],[0.075,0.07,0.075],belly);
-  seg(H,[0.04,-0.01,0],[0.13,-0.03,0],0.04,0.012,belly);ball(H,[0.135,-0.03,0],0.014,black,true);              // the pointed snout
-  for(const z of[-1,1]){ball(H,[0.045,0.025,z*0.042],0.013,black,true);ball(H,[-0.01,0.06,z*0.05],[0.014,0.02,0.012],skinP,true)}
-  const ta=[0.11,-0.04,-0.07],tb=[0.13,0.05,0.11];seg(H,ta,tb,0.008,0.01,wood);                                 // the torch, in its mouth
-  return {torch:fpt(H,[tb[0],tb[1]+0.02,tb[2]])};
-}
-function buildCritter(p,t,form,self){
-  if(form===5)return buildBaby(p,t,self);
-  if(form===4)return buildHedgehog(p,t,self);
-  const pug=form===1,K=pug?1:1.3,mv=Math.min(1,(p.spd||0)/2.7),w=p.walk||0,sw=Math.sin(w*1.2)*mv;
-  const fur=pug?[0.84,0.68,0.46,5]:form===3?[0.2,0.18,0.15,5]:[0.48,0.46,0.44,5],furD=pug?[0.7,0.54,0.34,5]:form===3?[0.13,0.12,0.1,5]:[0.36,0.34,0.33,5];
-  const black=[0.06,0.05,0.05,5],pink=[0.92,0.6,0.62,1],eyeC=form===3?[2.4,0.2,0.1,7]:[0.03,0.02,0.02,8],wood=[0.36,0.23,0.12,6];
-  const bob=Math.abs(Math.cos(w*1.2))*0.012*mv;
-  const B={p:[p.rx,Math.max(0,p.ry||0)+bob,p.rz],R:rYaw(p.ryaw)},v=(x,y,z)=>[x*K,y*K,z*K];
-  const fat=p.fat?1.35:1;
-  if(!self){ball(B,v(0,0.2,0),[0.19*K,0.12*K*fat,0.12*K*fat],fur);ball(B,v(0.1,0.21,0),[0.1*K,0.12*K,0.11*K*fat],pug?furD:fur)}
-  for(const [x,z] of self?[[0.2,1],[0.2,-1]]:[[0.12,1],[0.12,-1],[-0.12,1],[-0.12,-1]]){const st=(x>0?sw:-sw)*(z>0?1:-1);
-    seg(B,v(x,0.16,z*0.075),v(x+0.06*st,0.02,z*0.08),0.035*K,0.03*K,fur);ball(B,v(x+0.06*st+0.01,0.018,z*0.08),[0.03*K,0.016*K,0.026*K],pug?furD:pink,true)}
-  if(self){}
-  else if(pug){ball(B,v(-0.19,0.3,0),0.032*K,fur,true);ball(B,v(-0.16,0.34,0.02),0.028*K,fur,true);ball(B,v(-0.13,0.33,-0.01),0.024*K,furD,true)}   // curly tail
-  else{let pr=v(-0.18,0.18,0);for(let k=1;k<=6;k++){const q=v(-0.18-k*0.06,0.18-k*0.022,Math.sin(t*3+k*0.8)*0.025*k);seg(B,pr,q,(0.02-k*0.0025)*K,(0.02-(k+1)*0.0025)*K,pink);pr=q}}
-  if(p.pox&&!self)for(let i=0;i<6;i++)ball(B,v(((i*37)%30-15)*0.01,0.26+((i*13)%7)*0.006,((i*23)%20-10)*0.01),0.012*K,[0.8,0.12,0.1,1],true);
-  // head: on the player it follows the camera so the muzzle stays at the bottom of the view
-  const H=self?{p:[p.rx,Math.min(CAM_TOP,EYE*wofEye()+(p.ry||0)),p.rz],R:m3(rYaw(p.ryaw),rZ(clamp(p.rpitch||0,-0.9,0.9)))}
-                 :subF(B,v(0.2,0.29,0),rZ(clamp(p.rpitch||0,-0.5,0.5)*0.6));
-  const Hk=self?{p:fpt(H,[0.04*K,-0.05*K,0]),R:H.R}:H;
-  if(pug){
-    if(!self){ball(Hk,[0,0,0],[0.11*K,0.1*K,0.12*K],fur);for(const z of[-1,1]){ball(Hk,[0.07*K,0.03*K,z*0.05*K],0.027*K,[0.95,0.95,0.92,8],true);ball(Hk,[0.09*K,0.03*K,z*0.05*K],0.016*K,eyeC,true)}}
-    if(!self)for(const z of[-1,1])ball(Hk,[0.0,0.08*K,z*0.1*K],[0.03*K,0.05*K,0.02*K],black,true);                          // ears
-    ball(Hk,[0.1*K,-0.03*K,0],[0.05*K,0.045*K,0.07*K],black);                                                    // the flat black muzzle
-    ball(Hk,[0.135*K,-0.01*K,0],[0.012*K,0.012*K,0.02*K],[0.02,0.02,0.02,8],true);
-    slab(Hk,[0.12*K,-0.075*K,0.01*K],[0.012*K,0.025*K,0.016*K],pink);                                           // tongue
-  }else{
-    if(!self){ball(Hk,[0,0,0],[0.09*K,0.08*K,0.085*K],fur);for(const z of[-1,1])ball(Hk,[0.05*K,0.03*K,z*0.045*K],0.014*K,eyeC,true)}
-    if(!self)for(const z of[-1,1])ball(Hk,[-0.02*K,0.07*K,z*0.07*K],[0.012*K,0.04*K,0.035*K],pink,true);                 // round ears
-    seg(Hk,[0.05*K,-0.01*K,0],[0.17*K,-0.04*K,0],0.05*K,0.02*K,furD);ball(Hk,[0.175*K,-0.04*K,0],0.016*K,pink,true);  // snout and nose
-    for(const z of[-1,1])for(const a of[-0.4,0,0.4])seg(Hk,[0.16*K,-0.035*K,z*0.012*K],[0.15*K,(-0.035+a*0.05)*K,z*0.13*K],0.002*K,0.001*K,[0.9,0.9,0.85,5]);  // whiskers
-    for(const z of[-1,1])slab(Hk,[0.16*K,-0.065*K,z*0.006*K],[0.006*K,0.014*K,0.005*K],[0.96,0.9,0.6,5]);        // front teeth
-  }
-  // the torch, carried in the mouth
-  const ta=[0.1*K,-0.05*K,-0.09*K],tb=[0.13*K,0.04*K,0.13*K];
-  if(self){const tp=[0.2*K,-0.06*K,0.12*K];seg(Hk,[0.11*K,-0.06*K,0.02*K],tp,0.006,0.008,wood);return {torch:fpt(Hk,[tp[0],tp[1]+0.015,tp[2]])}}
-  seg(Hk,ta,tb,0.008,0.01,wood);
-  return {torch:fpt(Hk,[tb[0],tb[1]+0.02,tb[2]])};
-}
+// the player forms (pug, rat, plague rat, hedgehog, baby): one descriptor per body in src/forms/, drawn through drawForm(p,t,form,self,FORM_CTX).
+// viewY: where the camera sits in your own first-person body; crying: the baby weeps for the local player after a hit.
+const FORM_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rZ,m3,
+  viewY:ry=>Math.min(CAM_TOP,EYE*wofEye()+ry),
+  crying:p=>(FX.cryShow||0)>0&&p.id===(MP.on?MP.id:'me')};
 /* ---------- the Brewer: ingredients, brewing, and 100 potions to drink or throw (data and recipes in src/potions.js) ---------- */
 // Ingredients lie about every maze (placed from their own dice, so the rest of the floor never moves). The Brewer stands by the Keeper in
 // every sanctuary and turns two of anything into a potion: two ingredients make tier 1, two tier-1 potions make tier 2, and so on to tier 4.
@@ -4693,7 +4583,7 @@ function potMonPre(s,t){
   const pv=s.pv|0,c=pv&31;
   if(pv&1024)spr(s.x,(s.type===2?0.85:1.05)+Math.sin(t*3+s.ph)*0.03,s.z,0.1,0.1,7,1,0.4,0.6,0.9,1);   // a pet: a little pink heart-glow
   if(c===9){if(Math.sin(t*7+s.ph)>0.6)spr(s.x,0.5,s.z,0.5,0.9,7,0.7,0.7,0.9,0.08,1);return true}
-  if(c>=6&&c<=8){s.wk=(s.wk||0)+0.1;buildCritter({rx:s.x,rz:s.z,ry:0,ryaw:s.face||0,walk:s.wk,spd:2},t,c-5,false);return true}
+  if(c>=6&&c<=8){s.wk=(s.wk||0)+0.1;drawForm({rx:s.x,rz:s.z,ry:0,ryaw:s.face||0,walk:s.wk,spd:2},t,c-5,false,FORM_CTX);return true}
   return false;
 }
 const PV_COL={1:[0.7,0.9,1.25],4:[0.62,0.6,0.56],5:[1.6,1.15,0.3],10:[0.75,0.85,1.1],11:[1.3,0.55,0.25]};
@@ -9509,9 +9399,7 @@ function playerCloakTrim(frame,v,look){
 
 // friends drawn in the maze, built from the same jointed parts as everyone else
 function buildPlayer(p,t,rev,et){
-  if(p.baby&&!rev)return buildBaby(p,t,false);
-  if(p.hedge&&!rev)return buildHedgehog(p,t,false);
-  if(p.form&&!rev)return buildCritter(p,t,p.form,false);
+  if(!rev&&formOf(p))return drawForm(p,t,formOf(p),false,FORM_CTX);   // a pug, rat, hedgehog or baby (src/forms/)
   rev=rev||0;et=et||0;
   const look=p.look||0,c=appearanceColor(look,appearanceField.cloak)||p.col;
   const cloak=[c[0]*0.72,c[1]*0.72,c[2]*0.72,2],cloakD=[c[0]*0.42,c[1]*0.42,c[2]*0.42,2];
@@ -11853,7 +11741,7 @@ function render(t,fieldPhoto=false){
   HB.n=0;
   if(!title&&state!=='dead'&&!P.down&&!DC&&!mazeExternalView){
     const fm=wofForm();
-    TB=HB;const q=fm?buildCritter({rx:P.x,rz:P.z,ry:P.y,ryaw:yaw,rpitch:pitch,walk:P.bob,spd:Math.hypot(P.vx,P.vz),fat:FX.fat>0,pox:FX.pox>0,curl:FX.curl},t,fm,true).torch:buildHand(t,ex,ey,ez,yaw,pitch);if(!fm)wDrawHand(t,ex,ey,ez,yaw,pitch);TB=CH;
+    TB=HB;const q=fm?drawForm({rx:P.x,rz:P.z,ry:P.y,ryaw:yaw,rpitch:pitch,walk:P.bob,spd:Math.hypot(P.vx,P.vz),fat:FX.fat>0,pox:FX.pox>0,curl:FX.curl},t,fm,true,FORM_CTX).torch:buildHand(t,ex,ey,ez,yaw,pitch);if(!fm)wDrawHand(t,ex,ey,ez,yaw,pitch);TB=CH;
     const hk=0.3,b=HB.buf;
     for(let i=0;i<HB.n;i++){const o=i*13;b[o]=ex+(b[o]-ex)*hk;b[o+1]=ey+(b[o+1]-ey)*hk;b[o+2]=ez+(b[o+2]-ez)*hk}
     const hx=ex+(q[0]-ex)*hk,hy=ey+(q[1]-ey)*hk,hz=ez+(q[2]-ez)*hk,lit=P.fuel>0;

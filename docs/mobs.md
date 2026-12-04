@@ -8,7 +8,7 @@ that more than one creature needs lives in `src/lib/anim.js`.
 ## Creatures on the registry today
 
 Every maze creature: `shade` (type 0), `stalker` (1), `watcher` (3), `fizz` (4), `granny` (5), `librarian` (7), `slug` (8), `troll` (9)
-and `spider` (10). The NPCs, the critters and the avatars still use the old `buildX` functions in `src/game.js`, and the creatures
+and `spider` (10). The NPCs still use the old `buildX` functions in `src/game.js` (the player forms and avatars moved: see "Player forms and avatars" below), and the creatures
 that live in their own files (the Still Wood rootwalker and honey runner, the Obera and Aurelia wildlife) are unchanged. They move over
 one at a time; nothing breaks while they wait.
 
@@ -66,8 +66,10 @@ vertex. Check it before writing a sine.
 
 - `blink(t,rate,ph,closed,shut)`: eyes shut for a moment on a slow loop; the lid scale to hand `face()` (granny).
 
-Breathing and hopping are still written inline in the keeper and the critters. When you migrate one of them, extract the helper here
-(using the creature's own numbers as arguments), do not write a second copy.
+- `hop(phase,amp,mv,freq)`: `|cos(phase*freq)|*amp*mv`, the body rising on each footfall, written with a cosine (player forms and avatars).
+- `gait(spd,top)` and `stride(phase,freq,mv)`: the 0 to 1 gait from a speed, and the leg swing scaled by it (player forms).
+
+Breathing is still written inline in the keeper. When you migrate it, extract the helper here (using its own numbers as arguments), do not write a second copy.
 
 ## The standard pose signature (catalog models)
 
@@ -83,6 +85,14 @@ pose(t, {speed, state, attack, fallen, ...extra})
 every call site: each builder ends with `return adaptPose(root, [...names])`, listing the option name of each positional
 argument in the old order (the moose's `pose(t, gait, fallen)` is `['speed', 'fallen']`). Write new models with options in
 mind, and keep the ranger's `pose(t, {stride, ...})` style. `tools/mob_check.mjs` checks that both forms agree on every model.
+
+## Player forms and avatars
+
+Bodies the player wears are not maze creatures, so they have their own registries. **Forms** (`src/forms/`): the pug, rat, plague rat,
+hedgehog and baby that the wheel, potions and transformations turn you into. One descriptor per body (`form` is what `wofForm()` returns,
+`id`, `draw(p,t,self,ctx)` returning `{torch}`), registered in `src/forms/index.js`; `game.js` calls `drawForm(p,t,form,self,FORM_CTX)` and
+`formOf(p)` and never defines a `buildHedgehog`-style function. Same rules as creatures: import from `src/lib/` only (take game state from
+`FORM_CTX`), use `hop`/`gait`/`stride`/`sway` from `src/lib/anim.js`, and `tools/mob_check.mjs` checks the registry and that every form draws.
 
 ## Adding a creature
 
