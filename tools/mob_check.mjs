@@ -19,7 +19,7 @@ const gameSrc=readFileSync(resolve(root,'src/game.js'),'utf8');
 // ---- game.js lines that still mention a migrated creature ------------------------------------------------------------------
 // Each row: a regex matching the whole source line, how many lines it covers (so a new copy is caught), and why it stays.
 const ALLOW=[
-  {re:/^window\.__game=\{.*trollTick:\(s,dt,TG,MD\)=>/,n:1,why:'test hook: the old window.__game.trollTick/trollWall names forward to the descriptor so tools/troll_test.mjs and the console keep working'},
+  {re:/^window\.__game=\{.*\b\w+Tick:mobTickHook\(/,n:1,why:'test hook: the old window.__game.trollTick/spiderTick/slugTick... names forward to the descriptor (mobTickHook) so the tools/*_test.mjs files and the console keep working'},
   {re:/if\(s\.type!==9\|\|s\.x<0\|\|s\.dead\)continue;/,n:1,why:'trollClientTick: every client (guests too) plays his footsteps and the club boom; audio and camera shake belong to game.js, not the descriptor'},
 ];
 // types whose every `type===n` / `type!==n` comparison must be in ALLOW (the creature is wholly a descriptor). The others only forbid
@@ -27,7 +27,7 @@ const ALLOW=[
 // with the stalker, the librarian and the potion monsters, and many potion/weapon rules test s.type===0).
 const STRICT=new Set([9]);
 const cap=s=>s[0].toUpperCase()+s.slice(1);
-const used=ALLOW.map(()=>0);
+const used=ALLOW.map(()=>new Set());   // the lines each row covered (a line that mentions several creatures counts once)
 const lines=gameSrc.split('\n');
 for(const d of MOB_DEFS){
   const names=new RegExp(`\\b(?:build${cap(d.id)}|${d.id}Tick|${d.id}Wall|draw${cap(d.id)})\\b`);
@@ -39,10 +39,10 @@ for(const d of MOB_DEFS){
     if(!hit)return;
     const k=ALLOW.findIndex(a=>a.re.test(line));
     if(k<0)bad(`src/game.js:${i+1} ${hit} (${d.id} is in src/mobs/): put the look/brain in src/mobs/${d.id}.js and go through mobDef(s.type), or add an ALLOW row in tools/mob_check.mjs with a reason.`);
-    else used[k]++;
+    else used[k].add(i);
   });
 }
-ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k]===0)bad(`stale ALLOW row ${a.re}: remove it from tools/mob_check.mjs`)});
+ALLOW.forEach((a,k)=>{if(used[k].size>a.n)bad(`game.js has ${used[k].size} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k].size===0)bad(`stale ALLOW row ${a.re}: remove it from tools/mob_check.mjs`)});
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------

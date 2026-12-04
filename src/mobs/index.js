@@ -16,13 +16,17 @@
 // ctx is MOB_CTX in game.js: the draw primitives (seg, ball, slab, limb, subF, fpt, rYaw, rX, rZ, m3, spr), the game state a creature reads
 // (getters F, P, R), and the helpers behavior needs (los, mazeStep, mpNearest, ...). Creature files import from src/lib/ and never from game.js.
 import shade from './shade.js';
+import slug from './slug.js';
+import spider from './spider.js';
 import stalker from './stalker.js';
 import troll from './troll.js';
 import watcher from './watcher.js';
 
-export const MOB_DEFS=[shade,stalker,watcher,troll];
+export const MOB_DEFS=[shade,stalker,watcher,slug,spider,troll];
 export const MOB_TYPES=Object.fromEntries(MOB_DEFS.map(d=>[d.type,d]));
 export const MOB_IDS=Object.fromEntries(MOB_DEFS.map(d=>[d.id,d]));
 /** The descriptor for a shade type number, or undefined for a creature still on the old chains in game.js. */
 export const mobDef=type=>MOB_TYPES[type];
 export {TROLL} from './troll.js';
+export {SPI} from './spider.js';
+export {SLUG} from './slug.js';
