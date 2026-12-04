@@ -14,7 +14,8 @@ import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
 import {RANGER_RETURN} from './ranger-overlook.js';
-import {roomDef,ROOM_ACHIEVEMENTS} from './door-rooms/index.js';
+import {roomDef} from './door-rooms/index.js';
+import {ACHIEVEMENTS,ACH_LINE} from './achievements.js';
 import {rangerModel} from './assets/characters.js';
 import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
@@ -51,6 +52,7 @@ import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysi
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
+import {drawPanels as drawHudPanels,drawMap as drawMapPanel,hudCache,setText,setHTML,setW} from './hud/index.js';
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
@@ -6969,7 +6971,7 @@ function enterDoor(D,onEnd,showProgress){
   if(Object.hasOwn(DOOR_FIELDWORK,D.kind))fieldVisit={id:D.kind,recording:false,archive:exhibit};
   else remember('doors',D.kind,exhibit);
   beginRoom(D.kind,onEnd,seed,showProgress);
-  if(DOOR_KINDS[D.kind]?.infinite)achieve('infinite',ACH_DEFS.infinite.title,ACH_DEFS.infinite.desc);
+  if(DOOR_KINDS[D.kind]?.infinite)achieve('infinite');
 }
 function sdoorOpen(D,showProgress=false){
   if(loading||state!=='play'||D.used||P.down||P.grab)return;
@@ -7940,14 +7942,16 @@ function openDoor(quiet){
   if(!quiet){sfx('door');say('The gate grinds open',2.5)}
 }
 /* ---------- achievements: a tiny generic list, kept in localStorage (emberdeep.ach: id -> time first earned) ---------- */
-// Room achievements are declared by their room (door-rooms/*.js, `achievements`); the title-screen list below keeps its own order.
-const ACH_DEFS={rangerOverlook:ROOM_ACHIEVEMENTS.rangerOverlook,infinite:{title:"It's Bigger on the Inside",desc:'Discover your first infinite room'},knowledge:ROOM_ACHIEVEMENTS.knowledge,mooseWin:ROOM_ACHIEVEMENTS.mooseWin,mooseLose:ROOM_ACHIEVEMENTS.mooseLose};
-const achieveRoom=id=>achieve(id,ROOM_ACHIEVEMENTS[id].title,ROOM_ACHIEVEMENTS[id].desc);
+// The table of every achievement is src/achievements.js (room achievements come from their room's descriptor); achieve(id) looks the id up there.
+const achieveRoom=id=>achieve(id);
 const ACH=(()=>{const a=store.get('ach',{});return a&&typeof a==='object'&&!Array.isArray(a)?a:{}})();
-function achLine(){const got=Object.keys(ACH_DEFS).filter(k=>ACH[k]);$('achLine').textContent=got.length?'Achievements: '+got.map(k=>ACH_DEFS[k].title).join(' · '):''}
+function achLine(){const got=ACH_LINE.filter(k=>ACH[k]);$('achLine').textContent=got.length?'Achievements: '+got.map(k=>ACHIEVEMENTS[k].title).join(' · '):''}
 // the toast shows every time it is earned; the time it was first earned is kept
-function achieve(id,title,desc){
+function achieve(id){
+  const def=ACHIEVEMENTS[id];
+  if(!def){console.error('Unknown achievement id: '+id);return}
   if(archiveRun)return;
+  const title=def.title,desc=def.desc;
   if(!ACH[id]){ACH[id]=Date.now();store.set('ach',ACH)}
   const el=$('achToast');el.innerHTML='<small>ACHIEVEMENT</small><b>'+title+'</b>'+(desc?'<span>'+desc+'</span>':'');el.classList.add('on');
   clearTimeout(achTimer);achTimer=setTimeout(()=>el.classList.remove('on'),5200);achLine();
@@ -11223,162 +11227,11 @@ function selfCheck(){
   $('diag').innerHTML='<span style="color:#ff9a6a">The graphics driver is drawing a black picture (code '+err+'). Please send this line to Claude: '+gpuName()+'</span>';
 }
 /* ---------- HUD + map ---------- */
-const hudCache={};
-function setText(id,v){if(hudCache[id]!==v){hudCache[id]=v;$(id).textContent=v}}
-function setHTML(id,v){if(hudCache[id]!==v){hudCache[id]=v;$(id).innerHTML=v}}
-function setW(id,p){const v=Math.round(p)+'%';if(hudCache[id]!==v){hudCache[id]=v;$(id).style.width=v}}
-function drawHUD(){
-  setText('depthName',F.name);
-  setText('depthLine',GL.hudOv.depthLine||'Depth '+R.depth);
-  setText('scoreLine','Score '+R.score);
-  setText('seedLine','Seed '+R.seed);
-  {const hp=Math.max(0,P.hp-(P.half?0.5:0)),full=Math.floor(hp),half=hp>full?1:0;setHTML('hearts','♥'.repeat(full)+(half?'<b class="half">♥</b>':'')+'<i>'+'♥'.repeat(Math.max(0,maxHp()-full-half))+'</i>')}
-  setW('fuelFill',P.fuel);setW('stamFill',P.stam);
-  setText('shards',GL.hudOv.shards||'◆ '+P.shards+' / 3 shards');
-  setText('flashes','✦ '+P.flash+' flash'+(P.flash===1?'':'es')+(P.pick>0?'   ⛏ '+P.pick:'')+(wHeld()?'   ⚔ '+WEAPON[wHeld()].name:''));
-  document.body.classList.toggle('hasweapon',!!wHeld()&&state==='play');
-  document.body.classList.toggle('haunted-combat',!!F.haunted&&state==='play');
-  document.body.classList.toggle('haspick',P.pick>0&&state==='play');
-  document.body.classList.toggle('hasmoose',P.moose&&!P.down&&state==='play');
-  setText('tMoose',P.mounted?'DISMOUNT':'RIDE');
-  const lure=mooseLures.get(MP.guest?MP.id:'');
-  const pet=P.moose?(P.mounted?'Riding zombie moose · +25% speed':'Zombie moose')+
-    (isTouchUi()?'':isPadUi()?' · ↑ ride / ↓ lure':' · R ride / G lure'):
-    lure?.hp>0?'Released moose '+ '♥'.repeat(lure.hp)+'♡'.repeat(3-lure.hp):'';
-  setText('mooseLine',[P.spikeTraps?P.spikeTraps+' spike trap'+(P.spikeTraps===1?'':'s'):'',pet].filter(Boolean).join(' · '));
-  const scout=F?.scout;
-  setText('scoutLine',scout?'Turbo 6000 G · '+(scout.contacts.length?scout.contacts.length+' hostile'+(scout.contacts.length===1?'':'s')+' marked':'scouting'):'');
-  setText('keysLine',(P.keys?'⚷ gate key':'')+(P.ward?(P.keys?' · ':'')+'◈ ward stone':''));
-  setText('embers','● '+wallet+(wallet===1?' gem':' gems')+' · Level '+plLevel());
-  setText('mpLine',mpHudLine());
-  setText('fps',fpsShown?Math.round(fpsShown)+' fps · '+Math.round(rs*100)+'% res':'');
-}
-const mapCv=$('map'),mctx=mapCv.getContext('2d');let mapMode='';
-function drawCastleUpperMap(c,castle,ts,ox,oy,dot){
-  if(!P.down){
-    const px=Math.floor(P.x),pz=Math.floor(P.z);
-    for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){
-      if(dx*dx+dz*dz>6)continue;
-      const i=(pz+dz)*F.W+px+dx;
-      if(castle.mapTiles.has(i))castle.upperSeen.add(i);
-    }
-  }
-  c.fillStyle='#627986';
-  for(const i of castle.upperSeen)for(const tile of castle.mapTiles.get(i)){
-    c.fillRect(ox+tile.x0*ts,oy+tile.z0*ts,(tile.x1-tile.x0)*ts+.45,(tile.z1-tile.z0)*ts+.45);
-  }
-  for(const it of F.items){
-    if(it.got||!(it.y>1.30)||!castle.upperSeen.has(it.ty*F.W+it.tx)&&!(F.reveal&&it.type==='shard'))continue;
-    dot(it.x,it.z,it.type==='shard'?Math.max(3,ts*.4):Math.max(1.6,ts*.22),it.type==='shard'?'#7fe9ff':'#ff9a2e');
-  }
-}
-function drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size){
-  c.save();
-  c.textBaseline='middle';c.textAlign='center';
-  c.fillStyle='#f4d197';c.font='bold '+Math.max(9,ts*.87)+'px monospace';
-  const marker=(x,z,symbol,color)=>{
-    const i=Math.floor(z)*F.W+Math.floor(x);
-    if(upper?castle.upperSeen.has(i):F.seen[i]){
-      c.fillStyle=color;c.fillText(symbol,ox+x*ts,oy+z*ts);
-    }
-  };
-  for(const stair of castle.stairs)marker(upper?stair.landingX+.45:stair.x,stair.z,'↕','#f4d197');
-  for(const ladder of castle.ladders){
-    const offset=upper?-.28:.65;
-    marker(ladder.x+ladder.nx*offset,ladder.z+ladder.nz*offset,'≡','#8ee3d2');
-  }
-  c.fillStyle='#111b21';c.fillRect(5,5,upper?90:98,18);
-  c.fillStyle='#e8d9b7';c.font='11px monospace';c.textAlign='left';
-  c.fillText(upper?'UPPER FLOOR':'GROUND FLOOR',10,14);
-  if(mapBig){
-    c.fillStyle='#f4d197';c.fillText('↕ Stairs',12,size-14);
-    c.fillStyle='#8ee3d2';c.fillText('≡ Ladder',79,size-14);
-  }
-  c.restore();
-}
-function drawMap(){
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  const size=mapBig?Math.round(Math.min(innerHeight*0.82,innerWidth*(touch.on?0.9:0.6),760)):(touch.on?130:190);
-  const mode=size+':'+dpr;
-  if(mode!==mapMode){mapMode=mode;mapCv.width=mapCv.height=Math.round(size*dpr);mapCv.style.width=mapCv.style.height=size+'px';mapCv.classList.toggle('big',mapBig)}
-  const c=mctx;c.setTransform(dpr,0,0,dpr,0,0);
-  c.clearRect(0,0,size,size);c.fillStyle='rgba(8,6,10,'+(mapBig?0.9:0.7)+')';c.fillRect(0,0,size,size);
-  const castle=F.castle,upper=!!castle&&P.y>1.30;
-  const h=F.haunted,story=h?hauntedStory(P.y):0;
-  let ts,ox,oy;
-  if(mapBig&&upper){
-    const {x0,x1,z0,z1}=castle.upperBounds;
-    ts=(size-76)/Math.max(x1-x0,z1-z0);ox=size/2-(x0+x1)*ts/2;oy=size/2-(z0+z1)*ts/2;
-  }else if(mapBig){ts=size/Math.max(F.W,F.H);ox=(size-F.W*ts)/2;oy=(size-F.H*ts)/2}
-  else{ts=touch.on?7:9;ox=size/2-P.x*ts;oy=size/2-P.z*ts}
-  const x0=Math.max(0,Math.floor(-ox/ts)),x1=Math.min(F.W-1,Math.ceil((size-ox)/ts));
-  const y0=Math.max(0,Math.floor(-oy/ts)),y1=Math.min(F.H-1,Math.ceil((size-oy)/ts));
-  const dot=(x,z,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(ox+x*ts,oy+z*ts,r,0,7);c.fill()};
-  if(upper)drawCastleUpperMap(c,castle,ts,ox,oy,dot);
-  else{
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    const i=y*F.W+x;
-    if(!F.seen[i]||h&&story&&courtyardAt(x+.5,y+.5))continue;
-    c.fillStyle=F.safeMask[i]?'#c79a4e':F.scout?.mapped[i]?'#40696d':'#7d7263';
-    c.fillRect(ox+x*ts,oy+y*ts,ts+0.5,ts+0.5);
-  }
-  if(F.door){const D=F.door,W2=F.W;if(F.seen[D.ty*W2+D.tx-1]||F.seen[D.ty*W2+D.tx+1]||F.seen[(D.ty-1)*W2+D.tx]||F.seen[(D.ty+1)*W2+D.tx]){c.fillStyle='#b5762a';c.fillRect(ox+D.tx*ts,oy+D.ty*ts,ts,ts)}}
-  for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
-  c.fillStyle='#c0392b';
-  for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
-  if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
-    c.fillStyle='#79dcca';
-    c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);
-  }
-  if(!story&&(F.seen[F.exit.ty*F.W+F.exit.tx]||F.reveal)){c.fillStyle=P.shards>=3?'#5dff9a':'#ff4a3a';c.fillRect(ox+F.exit.tx*ts,oy+F.exit.ty*ts,ts,ts)}
-  for(const it of F.items){
-    if(it.got||castle&&it.y>1.30||h&&hauntedStory(it.y||0)!==story||(!F.seen[it.ty*F.W+it.tx]&&!(F.reveal&&it.type==='shard')&&!(it.type==='gem'&&ps('gems'))))continue;
-    if(it.type==='ingr'){const g=INGREDIENTS[it.ing].col;dot(it.x,it.z,Math.max(1.6,ts*0.2),'rgb('+g.map(v=>Math.round(Math.min(1,v)*255)).join(',')+')');continue}
-    dot(it.x,it.z,(it.type==='shard'||it.type==='key')?Math.max(3,ts*0.4):Math.max(1.6,ts*0.22),it.type==='shard'?'#7fe9ff':it.type==='key'?'#ffd35a':it.type==='oil'?'#ff9a2e':it.type==='gem'?'#ffd84a':it.type==='heart'?'#ff5a6a':'#ffffff');
-  }
-  if(F.safe&&F.seen[F.safe.ty*F.W+F.safe.tx+1])dot(F.safe.x,F.safe.z,Math.max(2.5,ts*0.3),'#ff8a2a');
-  for(const n of F.npcs)if(F.seen[Math.floor(n.z)*F.W+Math.floor(n.x)]){c.fillStyle=n.type==='lurk'&&n.aggro?'#ff2a4a':n.type==='keeper'?'#ffe0a0':'#8ff0d0';c.fillRect(ox+n.x*ts-2.5,oy+n.z*ts-2.5,5,5)}
-  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===2?'#5aa8ff':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):mobDef(s.type)?.mapColor||(s.state===1?'#ff2a4a':'#a07cff'));
-  }
-  if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
-  if(h){
-    c.strokeStyle='#272226';c.lineWidth=Math.max(1,ts*.14);c.beginPath();
-    for(const w of h.walls)if(w.level===story){
-      for(let lo=w.lo;lo<w.hi;lo=Math.min(w.hi,Math.floor(lo+.001)+1)){
-        const hi=Math.min(w.hi,Math.floor(lo+.001)+1),u=(lo+hi)/2;
-        const x=w.axis==='x'?w.at:u,z=w.axis==='x'?u:w.at;
-        if(!F.seen[Math.floor(z+.06)*F.W+Math.floor(x+.06)]&&!F.seen[Math.floor(z-.06)*F.W+Math.floor(x-.06)])continue;
-        c.moveTo(ox+(w.axis==='x'?w.at:lo)*ts,oy+(w.axis==='x'?lo:w.at)*ts);
-        c.lineTo(ox+(w.axis==='x'?w.at:hi)*ts,oy+(w.axis==='x'?hi:w.at)*ts);
-      }
-    }
-    c.stroke();c.fillStyle='#17171e';c.fillRect(5,5,108,18);
-    c.font='11px monospace';c.fillStyle='#ecd9ab';c.fillText(['GROUND FLOOR','SECOND FLOOR','THIRD FLOOR'][story],10,18);
-  }
-  for(const p of MP.peers.values()){if(!mpShown(p)||castle&&upper!==(p.ry>1.30)||h&&hauntedStory(p.ry)!==story)continue;
-    c.save();c.translate(ox+p.rx*ts,oy+p.rz*ts);c.rotate(p.ryaw);c.fillStyle=p.down?'#777':p.hex;
-    c.beginPath();c.moveTo(5,0);c.lineTo(-3.5,3.5);c.lineTo(-1.5,0);c.lineTo(-3.5,-3.5);c.closePath();c.fill();c.restore()}
-  if(!P.down){
-  c.save();c.translate(ox+P.x*ts,oy+P.z*ts);c.rotate(P.yaw);
-  c.fillStyle='#ffc27a';c.beginPath();c.moveTo(6,0);c.lineTo(-4,4);c.lineTo(-2,0);c.lineTo(-4,-4);c.closePath();c.fill();c.restore();
-  }
-  if(F.back&&!F.scout){
-    const S2=mapCv.width,tk=Math.floor(R.time*7),r=k=>{const v=Math.sin(tk*12.9898+k*78.233)*43758.5453;return v-Math.floor(v)};
-    c.setTransform(1,0,0,1,0,0);
-    if(F.blk===2){c.fillStyle='#050406';c.fillRect(0,0,S2,S2)}
-    else if(r(0)<0.4||F.blk===1)for(let i=0;i<3;i++){const y=Math.floor(r(1+i)*S2),h=Math.floor(3+r(4+i)*S2*0.09),dx=Math.floor((r(7+i)-0.5)*S2*0.3);c.drawImage(mapCv,0,y,S2,h,dx,y,S2,h)}
-    c.fillStyle='rgba(255,240,170,0.45)';for(let i=0;i<(F.blk===2?90:36);i++)c.fillRect(Math.random()*S2,Math.random()*S2,2*dpr,dpr);
-  }
-  if(F.scout){
-    const scout=F.scout;
-    dot(scout.x,scout.z,Math.max(2.5,ts*.3),'#52eeff');
-    for(const m of scout.contacts){
-      const x=ox+m.x*ts,z=oy+m.z*ts,r=Math.max(3.4,ts*.42);
-      c.strokeStyle='#ff6477';c.lineWidth=1.5;c.beginPath();
-      c.moveTo(x,z-r);c.lineTo(x+r,z);c.lineTo(x,z+r);c.lineTo(x-r,z);c.closePath();c.stroke();
-    }
-  }
-}
+// The panels live in src/hud/ (one file each, registered in src/hud/index.js; docs/hud.md). drawHUD only loops over them, reading the game through HUD_CTX.
+const HUD_CTX={get F(){return F},get P(){return P},get R(){return R},get MP(){return MP},get GL(){return GL},get state(){return state},get wallet(){return wallet},
+  get mapBig(){return mapBig},get fpsShown(){return fpsShown},get rs(){return rs},touch,ROOMS,WEAPON,mooseLures,
+  maxHp,plLevel,wHeld,mpHudLine,isTouchUi,isPadUi,ps,potSeen,mpShown};
+function drawHUD(){drawHudPanels(HUD_CTX)}
 
 /* ---------- main loop ---------- */
 let last=performance.now(),wasPlaying=false;
@@ -11467,7 +11320,7 @@ function frameBody(now){
       else if(FX.frozen&&BRK&&BRK.active&&state!=='room'){resize();renderer.toneMappingExposure=1;BRK.render(raw)}
       else render(now/1000);
     }
-    if(state!=='title'){drawHUD();if(state!=='room'&&!ROOMS.watching)drawMap()}
+    if(state!=='title')drawHUD();
     mpTags();
   }
 }
@@ -12950,6 +12803,6 @@ function guardProbe(steps){
     g.traverse(o=>{q=fnvF(q,Float64Array.from(o.matrixWorld.elements));q=fnvS(q,o.visible?'v':'h')});res.push({t:s.t,hash:q})}
   return {model:mh,res};
 }
-window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
