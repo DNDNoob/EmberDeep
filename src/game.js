@@ -60,6 +60,8 @@ import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
+import {createAccount} from './account.js';
+import {createSaveFiles} from './saves.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
 import {floorDiorama,lenticularDoor} from './archive-hall.js';
 import {GLITCH_ARCHIVE} from './glitch-catalog.js';
@@ -98,7 +100,8 @@ for(const id of ['hostOpts','brainOpts']){
 phoneSettings.append(phoneRoomSettings);
 const canvas = $('gl');
 const lsGet=(k,d)=>{try{const v=localStorage.getItem('emberdeep.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
-const lsSet=(k,v)=>{try{localStorage.setItem('emberdeep.'+k,JSON.stringify(v))}catch(e){}};
+let onSaveWrite=null;   // set below: src/account.js mirrors progress writes to the player's account
+const lsSet=(k,v)=>{try{localStorage.setItem('emberdeep.'+k,JSON.stringify(v));onSaveWrite?.(k)}catch(e){}};
 const SAFE=+lsGet('safe',0)||0, WANT_GTX=!!lsGet('gtx',false);
 const QSET=lsGet('quality','auto');
 const IS_TOUCH=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
@@ -12060,6 +12063,67 @@ const settingsScreen=createSettingsScreen(board,{
     else if(MP.hostId){sendHubPresence(MP.hostId);mpSend(action,MP.hostId)}
   },
 });
+// Player accounts (src/account.js): optional Google sign-in that keeps progress on the player's account.
+// Both copies of the settings panel (solo, and the shared-game terminal) carry the account row.
+const accountEls=id=>[...document.querySelectorAll(`#${id},[data-screen-id=${id}]`)];
+const account=createAccount({
+  ui:Object.fromEntries(Object.entries({status:'accountStatus',signIn:'accountSignIn',signOut:'accountSignOut',choice:'accountChoice',
+    choiceText:'accountChoiceText',useCloud:'accountUseCloud',useLocal:'accountUseLocal'}).map(([k,id])=>[k,accountEls(id)])),
+  canReload:()=>state==='title'&&!MP.on,   // loading a newer account save reloads the page, so never mid-run or in a shared game
+  playerName:myName,
+});
+onSaveWrite=key=>account.changed(key);
+// Save files (src/saves.js): New game, Load and Delete on the settings terminal. Switching files swaps the saved keys and
+// reloads, so it is only offered in the lobby outside a shared game; the shared-game terminal just says so.
+const saveFiles=createSaveFiles();
+function renderSaveFiles(){
+  const list=$('saveList'),note=$('saveNote'),newBtn=$('saveNew');
+  if(!list)return;
+  const files=saveFiles.list(),busy=list.dataset.busy==='1';
+  const can=state==='title'&&!MP.on&&!archiveRun&&!busy;
+  note.textContent=busy?'Loading your save file...'
+    :!can?'Leave any shared game to start, load or delete save files.'
+    :files.length>=saveFiles.max?`All ${saveFiles.max} save files are in use. Delete one to start a new game.`
+    :`Save files: ${files.length} of ${saveFiles.max}. Each is its own game, and your name and look carry over.`;
+  newBtn.disabled=!can||files.length>=saveFiles.max;
+  list.replaceChildren(...files.map(f=>{
+    const row=document.createElement('div');row.className='row account-row save-row';
+    const label=document.createElement('span');label.className='hint';
+    label.textContent=`Save ${f.n}: ${f.summary}${f.active?' (playing now)':''}`;
+    const load=document.createElement('button');load.type='button';load.className='account-alt';load.textContent='Load';
+    load.hidden=f.active;load.disabled=!can;
+    load.addEventListener('click',()=>{if(saveFiles.load(f.n))saveFilesReload()});
+    const del=document.createElement('button');del.type='button';del.className='save-del';del.textContent='Delete';del.disabled=!can;
+    del.addEventListener('click',()=>{
+      // two presses: the first arms the button for a few seconds
+      if(del.dataset.armed!=='1'){
+        del.dataset.armed='1';del.textContent=f.active?'Press again to delete this game':'Press again to delete';
+        setTimeout(()=>{if(del.isConnected){del.dataset.armed='';del.textContent='Delete'}},4000);
+        return;
+      }
+      const r=saveFiles.remove(f.n);
+      if(!r.deleted)return;
+      if(r.reload)saveFilesReload();
+      else{account.changed('saves');renderSaveFiles()}
+    });
+    row.append(label,load,del);
+    return row;
+  }));
+}
+async function saveFilesReload(){
+  $('saveList').dataset.busy='1';renderSaveFiles();
+  account.changed('saves');
+  // give a signed-in player's account the new save files before the page reloads
+  await Promise.race([account.push().catch(()=>{}),new Promise(r=>setTimeout(r,3000))]);
+  location.reload();
+}
+$('saveNew')?.addEventListener('click',()=>{if(saveFiles.newGame())saveFilesReload()});
+for(const el of document.querySelectorAll('[data-screen-id=saveFiles]')){
+  const hint=document.createElement('div');hint.className='hint';
+  hint.textContent='Leave the shared game to start, load or delete save files.';
+  el.replaceChildren(hint);
+}
+renderSaveFiles();
 hub.sharedSettings(settingsScreen.screen,settingsScreen.display);
 const overrideForms=[board,settingsScreen.screen].map(screen=>screen.querySelector('.admin-override'));
 function resetOverrideForms(){
@@ -12400,7 +12464,7 @@ function openStation(id){
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
   $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':'Field Guide';
   if(id==='news')hub.markNewsSeen();
-  if(id==='settings')resetOverrideForms();
+  if(id==='settings'){resetOverrideForms();account.warm();renderSaveFiles()}
   if(id==='lift'){
     editingLiftDepth=false;
     $('liftDepth').value=onFloor?nextLiftFloor(R.depth,liftFloorLimit()):defaultLiftFloor();
