@@ -1,13 +1,14 @@
 // The host keeps one record per physical door. Array order is admission order.
-export const TURN_ROOMS=new Set(['kiln','moose','bathroom']);
-export const ONCE_ROOMS=new Set(['mirror','fall','galaxy']);
+// Which rooms take turns, run once or board a train is declared per room (door-rooms/*.js, `party`).
+import {TURN_ROOMS,ONCE_ROOMS,roomDef} from './door-rooms/index.js';
+export {TURN_ROOMS,ONCE_ROOMS};
 
 export function createDoorParty(kind){
   return {kind,first:null,members:new Map(),invites:new Map(),turn:0,done:false,shared:null,train:null,trainId:0,contributors:new Set()};
 }
 
 export function doorLeader(room){
-  if(room.kind==='neonride')return [...room.members.keys()].find(id=>!room.train?.includes(id))??null;
+  if(roomDef(room.kind)?.party==='train')return [...room.members.keys()].find(id=>!room.train?.includes(id))??null;
   if(ONCE_ROOMS.has(room.kind))return room.done?null:room.first;
   return room.members.keys().next().value??null;
 }

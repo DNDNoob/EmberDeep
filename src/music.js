@@ -16,13 +16,14 @@
    Silent: strange-door rooms (except those in ROOM_KEY, e.g. the still wood, which plays 'stillwood' via info.room), the Humming Rooms, dead. Paused: lowered. A voice-chat peer talking ducks by VOICE_DUCK_DB.
    Each list holds one or more URLs; one is picked at random when the track starts. Tracks loop. */
 import {clampMM as clamp} from './lib/math.js';
+import {ROOM_MUSIC} from './door-rooms/index.js';
 export const MUSIC_TRACKS={lobby:['music/lobby-1.ogg','music/lobby-2.ogg'],elevator:['music/elevator-1.ogg','music/elevator-2.ogg'],stonework:['music/stonework-1.ogg','music/stonework-2.ogg'],moss:['music/moss-1.ogg','music/moss-2.ogg'],cinder:['music/cinder-1.ogg','music/cinder-2.ogg'],
   frost:['music/frost-1.ogg','music/frost-2.ogg'],hollow:['music/hollow-1.ogg','music/hollow-2.ogg'],blackhush:['music/blackhush-1.ogg','music/blackhush-2.ogg'],chase:['music/chase-1.ogg','music/chase-2.ogg'],
   'The Bone Galleries':['music/bones-1.ogg','music/bones-2.ogg'],'The Rustworks':['music/rust-1.ogg','music/rust-2.ogg'],'The Glimmer Veins':['music/glimmer-1.ogg','music/glimmer-2.ogg'],forest:['music/forest-1.ogg','music/forest-2.ogg'],
   // the still wood: the sparsest, quietest of the existing loops (a few bright, slow notes), re-used rather than a new file
   stillwood:['music/glimmer-1.ogg']};
 // strange-door rooms are silent unless listed here (room kind -> track key)
-const ROOM_KEY={stillwood:'stillwood'};
+const ROOM_KEY=ROOM_MUSIC;   // declared per room (door-rooms/*.js, `music`)
 const BIOME_KEY={'The Old Stonework':'stonework','Mossgrown Halls':'moss','Cinder Warrens':'cinder','The Frostvault':'frost','The Dark Forest':'forest'};
 const KIND_KEY={cave:'hollow',dark:'blackhush',forest:'forest'};
 export const DEFAULT_VOL={music:0.35,sfx:1,ambience:1,voices:1,mic:1};
