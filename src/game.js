@@ -1755,18 +1755,6 @@ function buildLibrarian(s,t,exhibit=false){
   const y=exhibit||!F?.archive?0:archiveGround(F.archive,s.x,s.z,0);
   drawLibrarian({p:[s.x,y,s.z],R:rYaw(s.face??Math.PI)},s,t,{slab,seg,ball,rZ});
 }
-function buildWatcher(s,t,ex,ez){
-  const tp=facingMoose(s)?s.face||0:Math.atan2(ez-s.z,ex-s.x),c=[0.022,0.022,0.027,9],k=WALL_H*0.95/1.2;
-  const B={p:[s.x,s.y||0,s.z],R:rYaw(tp),lo:[0.3,0,0.7]};
-  for(const z of[-1,1])limb(B,[0,0.62*k,z*0.04],[0.025,0.31*k,z*0.045],[0,0.01,z*0.045],0.028,0.021,0.016,c,c,c,0.02);
-  const U=subF(B,[0,0.61*k,0],rZ(-0.05+Math.sin(t*0.6+s.ph)*0.025));
-  seg(U,[0,0,0],[0,0.37*k,0],0.045,0.058,c);
-  seg(U,[0,0.36*k,0],[0.01,0.45*k,0],0.02,0.017,c);
-  const H=subF(U,[0.012,0.5*k,0],rX(Math.sin(t*0.23+s.ph)*0.18+0.2));
-  ball(H,[0,0,0],[0.046,0.068*k,0.046],c);
-  for(const z of[-1,1])limb(U,[0,0.35*k,z*0.072],[0.012,0.03*k,z*0.088],[0.035,-0.3*k,z*0.082],0.021,0.016,0.012,c,c,c,0.017);
-  return [fpt(H,[0.043,0.012,-0.018]),fpt(H,[0.043,0.012,0.018])];
-}
 function buildHand(t,ex,ey,ez,yaw,pitch){
   const sw=Math.sin(P.bob)*0.006,up=Math.abs(Math.cos(P.bob))*0.007+Math.sin(t*1.3)*0.002-Math.min(0.03,Math.max(-0.03,P.vy*0.006));
   const f={p:[ex,ey,ez],R:m3(rYaw(yaw),rZ(pitch*0.85)),lo:[0.2,0.4,0.6]};
@@ -5907,7 +5895,7 @@ function trollThud(x,z,k){
 function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;const v=1-d/14;tone(85,0.7,'sawtooth',0.14*v,0,-20);tone(62,0.8,'sawtooth',0.12*v,0.05,-15);noise(0.6,0.12*v,700,0.6)}
 // What a creature descriptor in src/mobs/ may touch (docs/mobs.md): the draw primitives, the game state it reads (live getters, because F is
 // swapped per floor), and the helpers behavior needs. TG (targets) and MD (distance field) are set by the update loop before a tick.
-const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,
+const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
   los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,
   thud:trollThud,roar:trollRoar,clubbed:trollClubbed};
@@ -7112,7 +7100,7 @@ function drawHallTrial(s,t,ex,ez,boss){
         spr(s.x+Math.cos(a)*.55,y+Math.sin(2*a)*.14,s.z+Math.sin(a)*.55,.16,.21,11,.45,.73,1.4,.9,1);
       }
       break;}
-    case 3:buildWatcher(model,t,ex,ez);break;
+    case 3:mobDef(3).model(model,t,ex,ez,MOB_CTX);break;
     case 4:buildFizz(model,t,ex,ez);break;
     case 5:buildGranny(model,t,ex,ez);break;
     case 7:buildLibrarian(model,t,true);break;
@@ -12079,8 +12067,7 @@ function render(t,fieldPhoto=false){
     if(s.pv&&potMonPre(s,t))continue;
     if(s.type===2){if(s.pv)potMonPost(s,CH.n,sprList.length,t);continue}
     const pn0=CH.n,ps0=sprList.length;
-    if(s.type===3){const e=buildWatcher(s,t,ex,ez);if(F.blk===2)for(const q of e)spr(q[0],q[1],q[2],0.045,0.045,7,0.95,0.92,0.8,1,1)}
-    else if(s.type===6)bossDraw(s,t,ex,ez);
+    if(s.type===6)bossDraw(s,t,ex,ez);
     else if(s.type===4)buildFizz(s,t,ex,ez);
     else if(s.type===5)buildGranny(s,t,ex,ez);
     else if(s.type===LIBRARIAN)buildLibrarian(s,t);
@@ -13637,7 +13624,7 @@ function exhibitAsset({kind,id,data}){
     mob.ph=Math.sin(time*2.2)*0.8;
     if(id==='0')eyes=mobDef(0).model(mob,time,0,4,MOB_CTX).eyes;
     else if(id==='1')mobDef(1).model(mob,time,0,4,MOB_CTX);
-    else if(id==='3')eyes=buildWatcher(mob,time,0,4);
+    else if(id==='3')eyes=mobDef(3).model(mob,time,0,4,MOB_CTX);
     else if(id==='fizz')buildFizz(mob,time,0,4);
     else if(id==='granny')buildGranny(mob,time,0,4);
     else if(id==='librarian')buildLibrarian(mob,time,true);

@@ -18,8 +18,9 @@
 import shade from './shade.js';
 import stalker from './stalker.js';
 import troll from './troll.js';
+import watcher from './watcher.js';
 
-export const MOB_DEFS=[shade,stalker,troll];
+export const MOB_DEFS=[shade,stalker,watcher,troll];
 export const MOB_TYPES=Object.fromEntries(MOB_DEFS.map(d=>[d.type,d]));
 export const MOB_IDS=Object.fromEntries(MOB_DEFS.map(d=>[d.id,d]));
 /** The descriptor for a shade type number, or undefined for a creature still on the old chains in game.js. */
