@@ -21,7 +21,6 @@ const gameSrc=readFileSync(resolve(root,'src/game.js'),'utf8');
 const ALLOW=[
   {re:/^window\.__game=\{.*trollTick:\(s,dt,TG,MD\)=>/,n:1,why:'test hook: the old window.__game.trollTick/trollWall names forward to the descriptor so tools/troll_test.mjs and the console keep working'},
   {re:/if\(s\.type!==9\|\|s\.x<0\|\|s\.dead\)continue;/,n:1,why:'trollClientTick: every client (guests too) plays his footsteps and the club boom; audio and camera shake belong to game.js, not the descriptor'},
-  {re:/s\.type===9\?'#7f9a5a'/,n:1,why:'minimap dot color chain for every creature; becomes a descriptor field when the rest of the creatures migrate'},
 ];
 // types whose every `type===n` / `type!==n` comparison must be in ALLOW (the creature is wholly a descriptor). The others only forbid
 // draw/tick branches, because their gameplay is still shared code (the shade is the default maze mob: its brain sits in the update loop
@@ -47,7 +46,7 @@ ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching 
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall']);
+const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor']);
 const FN=['draw','model','tick','wall'];
 function checkDef(d,at){
   if(!Number.isInteger(d.type))bad(`${at}: type must be the integer shade type`);

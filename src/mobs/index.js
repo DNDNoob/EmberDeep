@@ -10,14 +10,16 @@
 //   tick(s,dt,ctx)            optional: the behavior for one update step; ctx.TG (targets) and ctx.MD (distance field) are set by the loop.
 //                             Return nothing; the loop `continue`s after a tick, so a creature with a tick owns its whole turn
 //   wall     optional extra the creature's own tick uses and the console can reach (the troll's wall finder)
+//   mapColor the minimap dot color (a CSS color); omitted: the default red-when-hunting / purple dot
 //   hp       base hit points before the depth scaling (wMaxHp)        gems   the gems it drops
 //   pose     'standard': the Mob Archive may drive it through the standard pose signature (src/lib/anim.js). Omitted: not yet
 // ctx is MOB_CTX in game.js: the draw primitives (seg, ball, slab, limb, subF, fpt, rYaw, rX, rZ, m3, spr), the game state a creature reads
 // (getters F, P, R), and the helpers behavior needs (los, mazeStep, mpNearest, ...). Creature files import from src/lib/ and never from game.js.
 import shade from './shade.js';
+import stalker from './stalker.js';
 import troll from './troll.js';
 
-export const MOB_DEFS=[shade,troll];
+export const MOB_DEFS=[shade,stalker,troll];
 export const MOB_TYPES=Object.fromEntries(MOB_DEFS.map(d=>[d.type,d]));
 export const MOB_IDS=Object.fromEntries(MOB_DEFS.map(d=>[d.id,d]));
 /** The descriptor for a shade type number, or undefined for a creature still on the old chains in game.js. */
