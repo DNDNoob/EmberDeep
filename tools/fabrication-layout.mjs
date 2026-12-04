@@ -5,7 +5,7 @@ const colors={
   brown:'#895234',wood:'#a47046',green:'#438844',teal:'#22898e',blue:'#315ca8',
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',
 };
-const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule';
+const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge';
 const placements='base|above|below|left|right|front|back|sides|ends|feet|corners|cut-front|cut-top|center';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}))?$`);
@@ -44,7 +44,10 @@ function attach(row,parent){
   if(placement==='sides')axis=0;
   if(placement==='cut-front')axis=2;
   // Stacked parts and feet stay upright. Radial pieces on a face point out of it.
-  const part={...orientShape(shape,dimensions,axis),color,subtract:placement.startsWith('cut-')};
+  const depthwiseWedge=shape==='wedge'&&axis===2;
+  const size=depthwiseWedge?[dimensions[2],dimensions[1],dimensions[0]]:dimensions;
+  const part={...orientShape(shape,size,axis),color,subtract:placement.startsWith('cut-')};
+  if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
   if(!parent)return [{...part,at:[0,half[1],0]}];
   const at=parent.at.slice();
@@ -58,10 +61,13 @@ function attach(row,parent){
   const offset=parent.half[axis]+half[axis]-joint;
   if(face){
     at[axis]+=face[1]*offset;
+    if(shape==='wedge'&&face[1]<0)part.rotate[1]+=180;
     return [{...part,at}];
   }
   if(placement==='sides'||placement==='ends'){
-    return [-1,1].map(sign=>({...part,at:at.map((value,i)=>i===axis?value+sign*offset:value)}));
+    return [-1,1].map(sign=>({...part,
+      rotate:shape==='wedge'&&sign<0?[0,part.rotate[1]+180,0]:part.rotate,
+      at:at.map((value,i)=>i===axis?value+sign*offset:value)}));
   }
   const edgeX=Math.max(0,(parent.half[0]-half[0])*.79);
   const edgeZ=Math.max(0,(parent.half[2]-half[2])*.77);
@@ -70,7 +76,7 @@ function attach(row,parent){
 }
 
 const wordShape={spherical:'sphere',cylindrical:'cylinder',conical:'cone',domed:'dome',peaked:'roof',
-  rounded:'ellipsoid',round:'sphere',oval:'ellipsoid',rectangular:'box',boxy:'box',flat:'box'};
+  rounded:'ellipsoid',round:'sphere',oval:'ellipsoid',rectangular:'box',boxy:'box',triangular:'wedge',swept:'wedge'};
 const words=Object.keys(wordShape).join('|');
 
 function describePart(name,shape,placement,prompt){
@@ -89,10 +95,12 @@ function describePart(name,shape,placement,prompt){
     if(placement==='base'||placement.startsWith('cut-'))placement='above';
   }
   const named=tokens.map(token=>token.replace(/s$/,'')).join('|');
+  const thin=new RegExp(`\\b(?:flat|thin)\\s+(?:[a-z]+\\s+){0,2}(?:${named})s?\\b`).test(prompt);
+  if(thin&&tokens.some(token=>/^(?:fin|wing)s?$/.test(token)))shape='wedge';
   const pair=new RegExp(`\\b(?:two|pair of|matching)\\s+(?:[a-z]+\\s+){0,3}(?:${named})s?\\b`).test(prompt);
   if(pair&&!opening&&!top)placement=/\b(?:leg|foot|feet)s?$/.test(name)?'feet':'sides';
   const lower=pair&&/\b(?:near|at) (?:the )?base\b/.test(prompt);
-  return {shape,placement,top,lower};
+  return {shape,placement,top,lower,thin,opening};
 }
 
 export function readFabricationLayout(text,prompt=''){
@@ -137,7 +145,17 @@ export function readFabricationLayout(text,prompt=''){
       halfSize[0]=Math.max(.025,parent.half[0]*.94);
       halfSize[2]=Math.max(.025,parent.half[2]*.94);
     }
-    const anchor=described.lower&&parent?{...parent,at:[parent.at[0],parent.at[1]-parent.half[1]*.53,parent.at[2]]}:parent;
+    if(parent&&described.opening){
+      const axis=placement==='cut-top'?1:2;
+      halfSize[axis]=Math.max(halfSize[axis],parent.half[axis]*.49);
+    }
+    if(described.thin&&(shape==='box'||shape==='wedge')){
+      const axis=placement==='above'||placement==='below'?1:2;
+      const span=Math.min(...halfSize.filter((_,index)=>index!==axis));
+      halfSize[axis]=Math.min(halfSize[axis],Math.max(.025,span*.28));
+    }
+    const drop=described.lower&&parent?(shape==='wedge'?Math.max(0,parent.half[1]-halfSize[1]):parent.half[1]*.53):0;
+    const anchor=drop?{...parent,at:[parent.at[0],parent.at[1]-drop,parent.at[2]]}:parent;
     const placed=attach({shape,color:colors[color],placement,dimensions:halfSize},anchor);
     parts.push(...placed);
     if(parts.length>24)throw new Error('The plan contains too many parts.');

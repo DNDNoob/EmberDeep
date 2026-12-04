@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'More definition in fabricated props',
+    body:'Text-built props can have thin, tapered panels and deeper openings. Cut surfaces darken toward the interior so details are easier to read.'},
   {date:'2026-12-04',title:'A 3D printer in the lobby',
     body:'The fabricator has moved to the right of the orrery. Watch the print head lay down layers while it works, then see the finished prop on the bed.'},
   {date:'2026-12-04',title:'A pack on the EVA suit',

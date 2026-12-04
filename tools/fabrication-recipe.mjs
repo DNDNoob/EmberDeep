@@ -1,6 +1,6 @@
 import {sdBox,sdEllipsoid} from '../src/sculpt.js';
 
-const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof'];
+const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge'];
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
 }
@@ -44,6 +44,11 @@ function primitive(shape,[a,b,c]){
     case 'roof': {
       const slope=1/Math.hypot(1/a,1/(2*b));
       return {extent:[a,b,c],distance:(x,y,z)=>Math.max((Math.abs(x)/a+(y+b)/(2*b)-1)*slope,-y-b,Math.abs(z)-c)};
+    }
+    case 'wedge': {
+      const slope=b*.84/a, normal=1/Math.hypot(1,slope);
+      return {extent:[a,b,c],distance:(x,y,z)=>Math.max(
+        Math.abs(x)-a,-y-b,Math.abs(z)-c,(y+.84*b+slope*(x-a))*normal)};
     }
   }
 }
@@ -91,8 +96,14 @@ export function compileFabricationRecipe(recipe){
     color(x,y,z){
       let closest=Infinity,color=solids[0].rgb;
       for(const part of solids){
-        const d=Math.abs(part.sdf(x,y,z));
+        const d=part.sdf(x,y,z);
         if(d<closest){closest=d;color=part.rgb;}
+      }
+      for(const cut of cuts){
+        if(-cut.sdf(x,y,z)>closest){
+          const light=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
+          return color.map(channel=>Math.round(channel*light));
+        }
       }
       return color;
     },
