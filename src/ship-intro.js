@@ -54,7 +54,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   const eyeFromCamera=new THREE.Vector3();
   const hud=document.getElementById('shipIntroHud'),goal=document.getElementById('shipGoal'),
     interaction=document.getElementById('shipInteraction'),caption=document.getElementById('shipCaption'),
-    oxygenHud=document.getElementById('shipOxygen'),cameraPanel=document.getElementById('shipCamera'),
+    oxygenHud=document.getElementById('shipOxygen'),solarHud=document.getElementById('shipSolar'),cameraPanel=document.getElementById('shipCamera'),
     cameraButton=document.getElementById('shipCameraToggle'),cameraReadout=document.getElementById('shipCameraReadout'),
     heartsHud=document.getElementById('shipHearts'),lostHud=document.getElementById('shipEVALost'),retry=document.getElementById('shipEVARetry');
   const terminal={mode:'log',calls:3,scope:false,projected:false,queued:false,docked:false,bayPressure:0};
@@ -69,7 +69,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   let editing=false,focused=null,selected=null,contactRead=false,arrived=false;
   let callSent=false,accepted=false;
   let manual=false,cruising=false,assistedApproach=false,lateral=0,strafe=0,thrust=0,cycleHeld=false;
-  let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0;
+  let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0,solar=1,jetBurn=false,jetTold=false,jetSnd=0;
   const exposed=()=>stage==='surface'&&!surface.breathable||stage==='hangar'&&terminal.bayPressure<1;
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
     gravityMul:()=>stage==='surface'?surfaceGravity:1,
@@ -137,7 +137,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     if(crew().guest)sendCrewAction(action,ship,selection);
     else applyCrewAction(action,{id:crew().id,ship,selection});
   }
-  function crewPresence(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch,stage,hearts,suited,geared:suited&&oxygen>0}}
+  function crewPresence(){return {x:body.x,y:body.y,z:body.z,yaw:view.yaw,pitch:view.pitch,stage,hearts,suited,geared:suited&&oxygen>0,jet:jetBurn}}
 
   function setRobotPower(playSound=true){
     if(robotPowered)return;
@@ -243,7 +243,36 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     art.familyPhoto.update(appearance.getLook(),appearance.getColor(),appearance.getJacketColor(),wearing);
   }
   function vacuumAtHatch(){return surfaceLanded&&!surface.breathable||terminal.docked&&terminal.bayPressure<1}
-  function changeSuit(on){suited=on;art.setSuit(on);sfx('pick')}
+  function changeSuit(on){
+    suited=on;art.setSuit(on);sfx('pick');jetBurn=false;
+    if(on&&!jetTold){jetTold=true;say('The pack on your back is solar. Hold jump where the sky is open.',4)}
+  }
+  function openSky(){
+    if(stage==='surface'&&surface)return !(surface.ceilingAt(body.x,body.z,body.y)<body.y+12);
+    return false;
+  }
+  function launchRoom(){
+    if(stage==='ship')return 0.95-body.y;
+    if(stage==='hangar')return tower().ceilingAt(body.x)-eye-.16-body.y;
+    if(stage==='surface'&&surface)return surface.ceilingAt(body.x,body.z,body.y)-eye-.16-body.y;
+    return 0;
+  }
+  function stepJetpack(dt,input){
+    jetBurn=false;
+    if(!suited||seat||down)return;
+    if(openSky())solar=Math.min(1,solar+dt*0.2);
+    const room=launchRoom();
+    const sc=walker.scale;
+    const roof=stage==='hangar'?26:stage==='surface'?42:0.95;
+    if(input.jump&&solar>0.05&&room>1.15){
+      if(walker.ev?.jumped&&solar>=0.16){body.vy=Math.max(body.vy,6.4*sc);solar-=0.16;jetBurn=true}
+      else if(walker.ev&&!walker.ev.ground){body.vy=Math.min(7.2*sc,body.vy+16*sc*dt);solar=Math.max(0,solar-dt*0.62);jetBurn=true}
+    }
+    if(body.y>roof){body.y=roof;if(body.vy>0)body.vy=0;jetBurn=jetBurn&&body.y<roof}
+    if(!jetBurn){jetSnd=0;return}
+    jetSnd-=dt;
+    if(jetSnd<=0){sfx('jet');jetSnd=0.22}
+  }
   function updateObjective(){
     const lobby=gate.state,id=crew().id;
     if(exposed()&&oxygen===0)objective=stage==='surface'?'No oxygen. Get back inside the ship.':'No oxygen. Get to the ship or pressurize the hangar.';
@@ -318,6 +347,13 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         'OXYGEN  '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
       if(oxygenHud.textContent!==text)oxygenHud.textContent=text;
       oxygenHud.classList.toggle('reserve',oxygen<45);
+    }
+    const showSolar=suited&&(stage==='ship'||stage==='hangar'||stage==='surface');
+    solarHud.hidden=!showSolar;
+    if(showSolar){
+      const text='SOLAR  '+Math.round(solar*100)+'%';
+      if(solarHud.textContent!==text)solarHud.textContent=text;
+      solarHud.classList.toggle('dim',solar<0.2);
     }
     heartsHud.hidden=!showOxygen&&hearts===maxHearts;
     const health='♥'.repeat(hearts)+'♡'.repeat(maxHearts-hearts);
@@ -833,7 +869,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
         if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
         if(!seat)walker.step(dt,input,view.yaw);
-      }
+        stepJetpack(dt,input);
+      }else jetBurn=false;
       if(terminal.docked)updateBay(dt);
       if(stage==='ship'&&airlock===1&&body.z>=SHIP_AIRLOCK.z){
         if(surfaceLanded)enterSurface();
@@ -936,7 +973,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=(p.y-b.y)*weight;
       b.bob+=Math.hypot(b.vx,b.vz)*dt*.9;
       remote.area=area;remote.suit=p.suited;
-      if(p.suited){remote.eva??=art.createEvaModel();remote.eva.pose(b,p.yaw)}
+      if(p.suited){remote.eva??=art.createEvaModel();remote.eva.pose(b,p.yaw,!!p.jet)}
       else remote.model.userData.pose(clock,b,p.yaw,p.pitch,eye);
     }
     for(const [id,{model,eva}] of crewModels)if(!visible.has(id)){
@@ -1020,7 +1057,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       return crewAvatar;
     }
     evaModel??=art.createEvaModel();
-    evaModel.pose(body,view.yaw);
+    evaModel.pose(body,view.yaw,jetBurn);
     return evaModel.model;
   }
   function renderForeground(renderer,viewCamera){

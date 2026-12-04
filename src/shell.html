@@ -232,8 +232,10 @@
   #shipIntroHud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ecf2ed}
   #shipGoal{position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,48px);padding:10px 15px 10px 13px;border-left:2px solid #8dd5cc;background:linear-gradient(90deg,#101d24ed,#101d2480);font:500 clamp(13px,1.8vw,17px) 'Segoe UI',sans-serif;text-shadow:0 1px 4px #000}
   #shipVitals{position:absolute;top:clamp(62px,9vh,88px);left:clamp(14px,4vw,48px)}
-  #shipOxygen,#shipHearts{width:max-content;padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
+  #shipOxygen,#shipHearts,#shipSolar{width:max-content;padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
   #shipOxygen.reserve{border-color:#ffb673;color:#ffdbac}
+  #shipSolar{margin-top:4px;border-color:#e2b15a;color:#ffe3a8}
+  #shipSolar.dim{border-color:#8d7048;color:#cbb892}
   #shipHearts{margin-top:4px;color:#ffa2a4;letter-spacing:.17em}
   #shipEVALost:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:#090c15c9;text-align:center;pointer-events:auto}
   #shipEVALost section{width:min(370px,88vw);padding:24px;box-sizing:border-box;border:1px solid #946c70;background:#151b25;color:#fff0e7}
@@ -512,7 +514,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 
 <div id="menuHub" aria-label="Door Simulator entrance hall"><div id="hubCross" aria-hidden="true"></div></div>
 <div id="shipIntroHud" hidden>
-  <div id="shipGoal"></div><div id="shipVitals"><div id="shipOxygen" hidden></div><div id="shipHearts" role="img" hidden></div></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
+  <div id="shipGoal"></div><div id="shipVitals"><div id="shipOxygen" hidden></div><div id="shipSolar" hidden></div><div id="shipHearts" role="img" hidden></div></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
   <div id="shipCamera" hidden><button id="shipCameraToggle" type="button">Chase view</button><div id="shipCameraReadout" hidden></div></div>
   <button id="shipSettings" type="button">Settings</button>
   <div id="shipEVALost" role="alertdialog" aria-modal="true" aria-labelledby="shipEVATitle" hidden>

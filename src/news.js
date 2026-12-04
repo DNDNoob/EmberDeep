@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'A pack on the EVA suit',
+    body:'The suit by the aft airlock has been refit. The pack on its back drinks sunlight.'},
   {date:'2026-12-04',title:'Color in the quiet',
     body:'Some stone floors are humming now. The rings there are not all the same color.'},
   {date:'2026-12-04',title:'A coil on the stone',

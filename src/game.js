@@ -10000,6 +10000,7 @@ function sfx(n){
     case 'ding':tone(1046,0.22,'sine',0.16);tone(1568,0.32,'sine',0.11,0.07);break;
     case 'die':tone(220,1.6,'sawtooth',0.2,0,-180);break;
     case 'jump':tone(190,0.13,'sine',0.07,0,140);break;
+    case 'jet':noise(0.16,0.11,160,0.7);tone(120,0.14,'sawtooth',0.035,0,90);break;
     case 'spike':noise(0.07,0.22,3200,3);break;
     case 'door':tone(90,0.8,'sawtooth',0.14,0,-40);noise(0.7,0.2,300,1);break;
     case 'key':tone(1046,0.15,'triangle',0.12);tone(1568,0.3,'triangle',0.12,0.1);break;
