@@ -6,7 +6,7 @@ When adding a glitch, ship its Glitch Archive animation and gameplay clip in the
 
 For any wall art (murals, posters, paintings, signs with pictures), follow "Wall art, posters and murals" in `docs/procedural-art.md`: generate pixel art at load time; never ship bitmaps.
 
-Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
+Strange-door rooms follow `docs/strange-doors.md`. A room is one descriptor file in `src/door-rooms/` (start from `_template.js`, append it to `ROOM_DEFS` in `src/door-rooms/index.js`); never add a `kind==='<id>'` branch to `src/game.js`. `node tools/room_check.mjs` must pass. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, list it in the descriptor's `mobs`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
 
 ## Reuse, don't copy
 
@@ -15,6 +15,8 @@ Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only i
 - Models: `src/assets/` is the asset catalog. Check `src/assets/index.js` (`ASSETS`, `listAssets()`) before making any model. New reusable models go in `src/assets/` (`creatures.js`, `props.js`, `characters.js`) and get an `ASSETS` entry; never import a model from another room's file. A door-room-only creature still follows the Mob Archive rule above and may live in its room until a second scene uses it, then it moves to `src/assets/`. `node tools/asset_gallery.mjs` draws the catalog as a contact sheet.
 - Import, never paste. If you need a variant, add an option or parameter to the shared version instead of forking a copy.
 - Room and door files may import from shared modules but must not become the home of something another scene uses. If a second scene needs it, move it to a shared module first.
+- Floor types (arena, archive, castle, haunted, back, forest, cave, dark, rings, maze) are one descriptor each in `src/floors/`; see `docs/floors.md`. Start from `_template.js`, register it in `src/floors/index.js`, and never add `F.<kind>?` chains or `kind==='<floor>'` tests to `src/game.js`. `node tools/floor_check.mjs` (also run by `room_check`) enforces it.
+- Input: keys, controller buttons, touch buttons and their on-screen labels live in the `ACTIONS` table in `src/input.js`. Add a row and read it with `actionPressed`/`padMatch`/`controlLabel`; never hard-code `e.code`, a button index or a `touch.on?'USE':pad.id?'X':'E'` ternary. `node tools/controls_test.mjs` must pass (see "Controls" in `docs/strange-doors.md`).
 - `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`, and on importing a catalog model from outside `src/assets/`; extend its table when you add a shared helper.
 - `src/classic.js` is the frozen legacy fallback renderer. It is exempt from all of this; don't touch it.
 

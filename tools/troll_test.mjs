@@ -26,6 +26,8 @@ const check = (ok, what) => { console.log((ok ? 'ok   ' : 'FAIL ') + what); if (
 const spawn = await pg.evaluate(() => {
   const g = window.__game;let shallow = 0, n = 0, has = 0, det = true;
   for (let k = 0; k < 500; k++) { const seed = 'TR' + k, d = 1 + (k % 40), F = g.genFloor(seed, d);if (F.back || F.boss) continue;
+    // The Haunted House (depth 17) deliberately houses one of every creature, a resident troll included.
+    if (F.kind === 'haunted') continue;
     const t = F.shades.filter(s => s.type === 9);
     if (d <= 20) { if (t.length) shallow++; continue; }
     n++; if (t.length) has++;

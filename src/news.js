@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'Controls tune-up',
+    body:'Door invites with N work again. Controller Menu now pauses in the lobby and inside rooms (rounds start with RT), phones get a Pause button in both, and the click that grabs your mouse no longer presses a button.'},
   {date:'2026-12-03',title:'Moving skies over Obera',
     body:'Watch Mora and Osi rise and set from Aurelia and the three Obera moons. The same planets and moons you fly past now move overhead as daylight gives way to night.'},
   {date:'2026-12-03',title:'Wildlife above the clouds',
