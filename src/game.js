@@ -31,7 +31,8 @@ import {createPhone} from './phone.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
-import {roomActions,roomControlLabel} from './room-controls.js';
+import {roomActions} from './room-controls.js';
+import {ACTIONS,PAD,actionPressed,actionIndex,held,padMatch,controlLabel,devicePick,currentDevice,noteDevice,configureInput,isTypingTarget,isTextEntry,touchButton} from './input.js';
 import {CAMERA_VIEWS,cameraViewRig,nextCameraView} from './camera-view.js';
 import {KEEPER,bakeRecipe,bakeRecipeIdle,bakeIsDone,bakeStarted,bakeExport,bakePrime,KIT_HASH} from './assets/characters.js';
 import {loadBake,saveBake,cacheStats} from './npc_cache.js';
@@ -3027,7 +3028,7 @@ function buildTalk(){
     d.innerHTML='<span>'+(i<9?(i+1)+'. ':'')+q.label+(q.sub?'<small>'+q.sub+'</small>':'')+'</span><span class="cost">'+q.cost+'</span>';
     d.addEventListener('click',e=>{e.stopPropagation();talk.sel=i;pickTalk()});box.appendChild(d)});
   const se=box.querySelector('.sel');if(se&&se.scrollIntoView)se.scrollIntoView({block:'nearest'});
-  $('talkHint').textContent=touch.on?'Tap a choice':pad.id?'D-pad or stick to choose · A to pick · B to leave':'Up and Down to choose · Enter to pick · Esc to leave';
+  $('talkHint').textContent=isTouchUi()?'Tap a choice':isPadUi()?'D-pad or stick to choose · A to pick · B to leave':'Up and Down to choose · Enter to pick · Esc to leave';
 }
 function pickTalk(){
   if(!talk)return;const q=talk.opts[talk.sel];if(!q)return;
@@ -3241,7 +3242,7 @@ function wofPersonal(r){
     case 14:FX.moon=FX_DUR.moon;break;
     case 15:FX.bob=FX_DUR.bob;break;
     case 16:wofLightsOut();break;
-    case 18:if(mine){FX.hedge=FX_DUR.hedge;setTimeout(()=>say(touch.on?'You are a hedgehog. CURL: nothing can hurt you. ROLL: super speed.':'You are a hedgehog. Hold Z to curl up (nothing can hurt you). Hold X to roll at super speed.',6),2500)}break;
+    case 18:if(mine){FX.hedge=FX_DUR.hedge;setTimeout(()=>say(isTouchUi()?'You are a hedgehog. CURL: nothing can hurt you. ROLL: super speed.':'You are a hedgehog. Hold Z to curl up (nothing can hurt you). Hold X to roll at super speed.',6),2500)}break;
     case 19:if(mine)wofScene('birth',()=>{if(!wofLive())return;FX.baby=FX_DUR.baby;FX.cryT=2;say('Congratulations, it is a baby. You can only crawl.',4)});break;
   }
 }
@@ -3340,9 +3341,7 @@ function hedgeButtons(){
   document.head.appendChild(st);
   for(const [id,label,key] of[['tCurl','CURL','curl'],['tRoll','ROLL','roll']]){
     const b=document.createElement('div');b.id=id;b.className='tbtn';b.textContent=label;
-    const on=e=>{e.preventDefault();e.stopPropagation();touch[key]=true},off=e=>{e.preventDefault();touch[key]=false};
-    b.addEventListener('touchstart',on,{passive:false});b.addEventListener('touchend',off);b.addEventListener('touchcancel',off);
-    $('touch').appendChild(b);
+    $('touch').appendChild(b);touchButton(b,()=>{touch[key]=true},()=>{touch[key]=false});
   }
 }
 
@@ -3676,7 +3675,7 @@ function wofTick(dt){
   // the hedgehog: hold Z (pad LB, touch CURL) to curl into a ball of spines, X (pad R3, touch ROLL) to roll
   // a baby cries now and then: a wail that wavers and falls
   if(FX.baby>0&&!away&&!P.down){FX.cryT-=dt;if(FX.cryShow>0)FX.cryShow-=dt;if(FX.cryT<=0){FX.cryT=7+Math.random()*9;FX.cryShow=1.4;for(let i=0;i<3;i++){tone(520-i*30,0.35,'sawtooth',0.035,i*0.42,-160);tone(1040-i*60,0.3,'triangle',0.02,i*0.42,-300)}}}
-  FX.curl=!away&&FX.hedge>0&&!P.down&&!FX.frozen?((keys.KeyZ||pad.curl||touch.curl)?1:(keys.KeyX||pad.roll||touch.roll)?2:0):0;
+  FX.curl=!away&&FX.hedge>0&&!P.down&&!FX.frozen?((held('hedgeCurl',keys)||pad.curl||touch.curl)?1:(held('hedgeRoll',keys)||pad.roll||touch.roll)?2:0):0;
   document.body.classList.toggle('hedgehog',FX.hedge>0&&!away);if(FX.hedge>0&&!away)hedgeButtons();
   if(FX.curl===1){P.inv=Math.max(P.inv,0.25);P.vx*=0.8;P.vz*=0.8}
   if(F&&!MP.guest){   // spines hurt: a shade that runs into a curled hedgehog recoils, stunned
@@ -3715,7 +3714,7 @@ function wofTick(dt){
   // what is on you right now
   const L=[],f=wofForm();
   if(f===5)L.push(['Baby: crawling',FX.baby]);
-  if(f===4)L.push([FX.curl===1?'Hedgehog: curled up':FX.curl===2?'Hedgehog: rolling':(touch.on?'Hedgehog':'Hedgehog · Z curl · X roll'),FX.hedge]);
+  if(f===4)L.push([FX.curl===1?'Hedgehog: curled up':FX.curl===2?'Hedgehog: rolling':(isTouchUi()?'Hedgehog':'Hedgehog · Z curl · X roll'),FX.hedge]);
   else if(f&&f<4)L.push([['','Pug','Rat','Plague rat'][f],f===3?FX.plague:f===2?FX.rat:FX.pug]);
   if(FX.fat>0)L.push(['+200 lbs',FX.fat]);
   if(FX.loud>0)L.push([FX.loudN>1?`Hearing aids x${FX.loudN} (${Math.pow(10,FX.loudN).toLocaleString()}x louder)`:'Hearing aids',FX.loud]);
@@ -4191,7 +4190,7 @@ const PFX={
   62:{u:()=>{psSet('midas',60);psSet('magnet',60)},m:s=>mHold(s,'gold',15),gems:4},
   63:{u:()=>{if(P.ward){P.ward=0;say('Your ward stone dissolves',2)}POT.ps.stoneskin=0},m:s=>pe(s,'weak3',60)},
   64:{u:()=>psSet('lantern',120),m:(s,c)=>{if(s.type===2){pe(s,'pet',120);pe(s,'calm',120);pk(s).own=c.by}else pe(s,'glow',30)}},
-  65:{u:()=>{FX.hedge=60;setTimeout(()=>say(touch.on?'A hedgehog! CURL: nothing can hurt you. ROLL: super speed.':'A hedgehog! Hold Z to curl up, X to roll.',4),1500)},m:s=>pe(s,'spines',30)},
+  65:{u:()=>{FX.hedge=60;setTimeout(()=>say(isTouchUi()?'A hedgehog! CURL: nothing can hurt you. ROLL: super speed.':'A hedgehog! Hold Z to curl up, X to roll.',4),1500)},m:s=>pe(s,'spines',30)},
   66:{u:()=>psSet('moon',30),m:s=>mHold(s,'float',10)},
   67:{A:(c)=>{
       if(c.drink){for(const s of potMons(c.x,c.z,6,false))pe(s,'tslow',20);if(c.mine)psSet('syrup',20);return}
@@ -4826,7 +4825,7 @@ function potHud(){
       const s=e.target.closest('.s');if(!s||s.classList.contains('e'))return;e.preventDefault();e.stopPropagation();const i=+s.dataset.i;if(touch.on&&POT.sel===i&&performance.now()-POT.tapT<400)potDrink(i);POT.sel=i;POT.tapT=performance.now();POT.hudK=''});
     if($('touch'))for(const [id,label,fn] of[['tDrink','DRINK',()=>potDrink()],['tThrow','THROW',()=>potThrow()]]){
       const b=document.createElement('div');b.id=id;b.className='tbtn';b.textContent=label;
-      b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();fn()},{passive:false});$('touch').appendChild(b)}
+      $('touch').appendChild(b);touchButton(b,fn)}
     POT.dom={d,ov,xh,nm:d.querySelector('.nm'),sl:d.querySelector('.sl'),wl:d.querySelector('.wl'),hi:d.querySelector('.hi')};
   }
   const D=POT.dom,show=(state==='play'||state==='talk'&&!(talk&&talk.inv))&&!P.down;
@@ -4845,7 +4844,7 @@ function potHud(){
     D.wl.innerHTML=own.map((id,i)=>{const q=wLevelOf(SMITH.xp[id]),ch=wChoice(id);return '<div class="w'+(SMITH.eq===id?' on':'')+'" data-w="'+id+'" title="'+WEAPON[id].name+' · level '+q.L+(q.need?' · '+Math.floor(q.into)+'/'+q.need+' XP':'')+(ch?' · a choice waits at the Blacksmith':'')+'">'+WICON[id]+
       '<i>'+(SMITH.eq===id?'IN HAND':'')+'</i><b class="lv'+(ch?' ch':'')+'">'+q.L+(ch?'!':'')+'</b><div class="xp" style="width:'+(q.need?(q.into/q.need*100).toFixed(0):100)+'%"></div><div class="cd"></div></div>'}).join('');
     const extra=POT.belt.slice(BELT_MAX).reduce((a,b)=>a+b.n,0);
-    D.hi.textContent=(extra?'+'+extra+' more in your bag · ':'')+(nIng?'⚗ '+nIng+' ingredient'+(nIng===1?'':'s')+' · ':'')+(POT.belt.length?(touch.on?'tap a bottle · DRINK · THROW · BAG':pad.id?'D-pad ← → choose · Back drink · B throw · R3 inventory':'1-6 choose · H drink · B throw · I inventory'):(touch.on?'BAG: inventory':pad.id?'R3: inventory':'I: inventory'))+(own.length>1?(touch.on?' · tap a weapon to hold it':' · Y switch weapon'):'');
+    D.hi.textContent=(extra?'+'+extra+' more in your bag · ':'')+(nIng?'⚗ '+nIng+' ingredient'+(nIng===1?'':'s')+' · ':'')+(POT.belt.length?(isTouchUi()?'tap a bottle · DRINK · THROW · BAG':isPadUi()?'D-pad ← → choose · Back drink · B throw · R3 inventory':'1-6 choose · H drink · B throw · I inventory'):(isTouchUi()?'BAG: inventory':isPadUi()?'R3: inventory':'I: inventory'))+(own.length>1?(isTouchUi()?' · tap a weapon to hold it':' · Y switch weapon'):'');
   }
   // the weapon's cooldown on its slot, and the crosshair while one is in hand
   const held=wHeld(),cdEl=held&&D.wl.querySelector('.w.on .cd');
@@ -4941,7 +4940,7 @@ function invBuild(){
     row('Pickaxe',P.pick>0?P.pick+' swings':'—')+row('Spike traps',P.spikeTraps||'—')+row('Shards',P.shards+' / 3')+row('Gems this run',R.gems|0)+row('Ingredients',POT.bag.reduce((a,b)=>a+b,0))+row('Recipes known',potNamed()+' / '+MAX_ID+(POT.book.size>potNamed()?' + '+(POT.book.size-potNamed())+' blends':''));
   const boots=spikeBoots.owned?'<h4>Footwear</h4><div>'+SPIKE_BOOTS+' · '+(spikeBoots.equipped?'Equipped':'In bag')+
     '</div><div class="btns"><button data-a="boots"'+(archiveRun?' disabled':'')+'>'+(spikeBoots.equipped?'Unequip':'Equip')+
-    (touch.on?'':pad.id?' (L3)':' (F)')+'</button></div>':'';
+    (isTouchUi()?'':isPadUi()?' (L3)':' (F)')+'</button></div>':'';
   const honeyItems=(honeyGear.shirt?row('Red shirt','Honey Sense'):'')+
     (honeyGear.glasses?row('Bee-eye glasses','Bee Sense'):'')+(honeyGear.jars?row('Honey jars',honeyGear.jars):'');
   const L=[];potStatus(L);
@@ -4953,7 +4952,7 @@ function invBuild(){
     '<h4>Ingredients</h4><div class="row ings">'+ings+'</div>'+(f>=PC?'<div class="det">'+det+'</div>':'')+
     '</div><div><h4>Supplies</h4><div class="sup">'+sup+'</div>'+boots+
     (honeyItems?'<h4>Still Wood gear</h4><div class="sup">'+honeyItems+'</div>':'')+'<h4>On you</h4><div class="ifx">'+fx+'</div></div></div>'+
-    '<div class="hint">'+(touch.on?'Tap to choose · <button data-a="close">Close</button>':pad.id?'Stick or D-pad choose · A make active · Back drink · Y throw · LB / RB move · B close':'Arrows choose · Enter make active · H drink · B throw · Shift+← → move · I or Esc close')+'</div>';
+    '<div class="hint">'+(isTouchUi()?'Tap to choose · <button data-a="close">Close</button>':isPadUi()?'Stick or D-pad choose · A make active · Back drink · Y throw · LB / RB move · B close':'Arrows choose · Enter make active · H drink · B throw · Shift+← → move · I or Esc close')+'</div>';
   el.classList.remove('hidden');
   talk.opts=Array.from({length:PC+ING_N},(_,i)=>({fn:i<BELT_MAX?()=>{if(POT.belt[i]){POT.sel=i;POT.hudK='';sfx('pick')}}:()=>{}}));talk.sel=f;
 }
@@ -5580,7 +5579,7 @@ function grannyHugHud(){
   const left=Math.max(0,h.t/GRAN.hug),squeeze=1-left;
   e.querySelector('.gb').style.width=(h.prog*100).toFixed(0)+'%';
   e.querySelector('.gt').style.transform='scale('+(1+(h.last>0?0.12:0))+')';
-  e.querySelector('.gs').textContent=(touch.on?'Tap the screen':pad.id?'Mash A':'Click (or Space)')+' as fast as you can · '+h.t.toFixed(1)+' s';
+  e.querySelector('.gs').textContent=(isTouchUi()?'Tap the screen':isPadUi()?'Mash A':'Click (or Space)')+' as fast as you can · '+h.t.toFixed(1)+' s';
   e.querySelector('.gv').style.background='radial-gradient(ellipse at center,rgba(240,170,150,0) '+(55-45*squeeze).toFixed(0)+'%,rgba(235,160,140,.85) '+(85-35*squeeze).toFixed(0)+'%,rgba(120,60,50,.95) 100%)';
 }
 // woozy: the view swims, you drift off line and slow down
@@ -5613,7 +5612,7 @@ function emoteNext(){
   if(state!=='play'||P.down||P.ko>0||P.away||P.eaten>0||FX.frozen||P.hug||P.grab||P.mounted||FX.baby>0||FX.hedge>0||wofForm()||webLocked())return false;
   const id=EMO.id==null?(EMO.last+1)%EMOTES.length:(EMO.id+1)%EMOTES.length;
   EMO.id=id;EMO.last=id;EMO.t0=R.time;EMO.beat=-1;
-  say(EMOTES[id].name+'  ·  '+(touch.on?'DANCE':'T')+' for the next one, move to stop',2.2);
+  say(EMOTES[id].name+'  ·  '+controlLabel('emote')+' for the next one, move to stop',2.2);
   mpSend({k:'emo',e:id});
   return true;
 }
@@ -5634,8 +5633,7 @@ function emoteButton(){
   if(EMO.btn||!$('touch'))return;
   const b=document.createElement('div');b.id='tDance';b.className='tbtn';b.textContent='DANCE';
   b.style.cssText='bottom:calc(282px + env(safe-area-inset-bottom));right:calc(24px + env(safe-area-inset-right));width:60px;height:60px;font-size:11px';
-  b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();emoteNext()},{passive:false});
-  $('touch').appendChild(b);EMO.btn=b;
+  $('touch').appendChild(b);touchButton(b,emoteNext);EMO.btn=b;
 }
 emoteButton();
 /* ---------- the Silk Spinner (creature type 10), the face slugs (creature type 8), and being downed ---------- */
@@ -5759,7 +5757,7 @@ function slugOn(i){
   say(P.slugs.length>1?'Another slug! You cannot see a thing!':'A slug crawls up your leg and onto your face! '+slugKey()+' to peel it off.',3);
   if(ac){noise(0.5,0.18,500,0.6);tone(180,0.4,'sine',0.06,0,-60)}
 }
-const slugKey=()=>touch.on?'Tap PEEL':pad.id?'Press Y':'Press U';
+const slugKey=()=>devicePick('Press '+controlLabel('slugPeel'),'Press '+controlLabel('slugPeel'),'Tap '+controlLabel('slugPeel'));
 function slugPeel(){
   if(!P.slugs||!P.slugs.length||state!=='play'||P.down)return false;
   const i=P.slugs.pop(),x=P.x+Math.cos(P.yaw)*1.1,z=P.z+Math.sin(P.yaw)*1.1;
@@ -5821,7 +5819,7 @@ function helpTick(dt){
   }else if(Math.random()<dt*6&&ac)noise(0.05,0.06,h.ko?600:3000,2);
 }
 function helpPrompt(){
-  const k=touch.on?'USE':pad.id?'X':'E';
+  const k=controlLabel('use');
   if(P.help){const p=MP.peers.get(P.help.id),f=P.help.t/(P.help.ko?KO.help:KO.free);return (P.help.ko?'Helping ':'Cutting ')+(p?p.name:'')+(P.help.ko?' up':' loose')+'... '+Math.round(f*100)+'%'}
   const p=helpTarget();if(!p)return '';
   return k+': '+(p.ko>0?'help '+p.name+' up ('+Math.ceil(p.ko)+' s)':'cut '+p.name+' loose');
@@ -5868,7 +5866,7 @@ function crawlHud(live){
     CRAWL.el=mk('left:50%;bottom:120px;transform:translateX(-50%);z-index:7;text-align:center;color:#fff;text-shadow:0 2px 6px #000;font:700 15px system-ui;display:none');
     CRAWL.el.innerHTML='<div class="ct"></div><div style="width:min(300px,70vw);height:12px;margin:5px auto 0;border:2px solid #fff;border-radius:8px;overflow:hidden;background:rgba(0,0,0,.5)"><div class="cb" style="height:100%;width:0"></div></div>';
     if($('touch')){const b=document.createElement('div');b.id='tPeel';b.className='tbtn';b.textContent='PEEL';b.style.cssText='bottom:calc(212px + env(safe-area-inset-bottom));right:calc(160px + env(safe-area-inset-right));width:64px;height:64px;font-size:12px;display:none';
-      b.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();slugPeel()},{passive:false});$('touch').appendChild(b);CRAWL.peel=b}
+      $('touch').appendChild(b);touchButton(b,slugPeel);CRAWL.peel=b}
   }
   const web=live?(P.web||0)/SPI.lock:0,n=live?P.slugs.length:0,ko=live&&P.ko>0;
   const wo=Math.min(0.92,web*0.95);if(Math.abs((+CRAWL.web.style.opacity||0)-wo)>0.01)CRAWL.web.style.opacity=wo.toFixed(2);
@@ -6826,7 +6824,7 @@ function bpUse(){
 }
 const bpPrompt=()=>{
   if(BP.light)return 'Relighting... '+Math.min(100,Math.round(BP.light.t/1.3*100))+'%';
-  const p=BP.near,l=p?BPLABEL[p.kind](p):'';if(l)return (touch.on?'USE':pad.id?'X':'E')+': '+l;
+  const p=BP.near,l=p?BPLABEL[p.kind](p):'';if(l)return controlLabel('use')+': '+l;
   return BP.carry?'Carrying '+(BP.carry==='cheese'?'a wheel of cheese':'a bowling ball (heavy)'):'';
 };
 // the guest's copy of the props, the pickups and the extras
@@ -8207,7 +8205,7 @@ for(const [id,op] of [['doorPartyInvite','invite'],['doorPartyPass','pass'],['do
 }
 function beginRoom(kind,onEnd,seed,showProgress=false){
   const door=DOOR_KINDS[kind]||{};
-  state='room';P.away=true;P.vx=P.vz=0;mapBig=false;
+  state='room';P.away=true;P.vx=P.vz=0;mapBig=false;sprintLatched=false;
   if(door.cinematic)$('toast').style.opacity=0;
   document.body.classList.add('inroom');
   document.body.classList.toggle('room-look-only',door.mode==='look');
@@ -8248,7 +8246,7 @@ function roomClose(){
     const {stam,winded,spikeTraps}=previewStamina;
     Object.assign(P,{stam,winded,spikeTraps});previewStamina=null;
   }
-  roomPauseHide(false);
+  roomPauseHide(false);sprintLatched=false;
   P.away=false;state='play';document.body.classList.remove('inroom','honey-combat','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
   $('tFlash').textContent='FLASH';
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
@@ -8329,7 +8327,7 @@ function roomEnd(res){
     if(win){
       P.moose=true;sfx('shard');
       if(res.drone){activateScout();say('Turbo 6000 G is scouting and marking creatures on this floor.',6)}
-      else say(touch.on?'Zombie moose earned · RIDE to mount · LURE to sacrifice':'Zombie moose earned · R or D-pad up to ride · G or D-pad down to sacrifice',6);
+      else say(isTouchUi()?'Zombie moose earned · RIDE to mount · LURE to sacrifice':'Zombie moose earned · R or D-pad up to ride · G or D-pad down to sacrifice',6);
     }
     else say(res.forfeited?'You forfeited Mosquito Outpost and returned to the maze.':'The moose got through. You return to the maze.',3);
     return;
@@ -8425,12 +8423,12 @@ function mirrorBtns(){
   const action=ROOMS.state()?.touchAction;
   if(action)setText('tFlash',action);
 }
-let roomDevice='';
-function roomInputDevice(){
-  if(roomDevice&&!(roomDevice==='controller'&&!pad.id))return roomDevice;
-  return pad.id?'controller':touch.on?'touch':'keyboard';
-}
-function roomControl(action){return roomControlLabel(action,roomInputDevice())}
+// One device tracker for every prompt (see src/input.js): the last one the player used, else what is connected.
+configureInput({fallback:()=>touch.on?'touch':pad.id?'controller':'keyboard',hasPad:()=>!!pad.id});
+function roomInputDevice(){return currentDevice()}
+function isTouchUi(){return currentDevice()==='touch'}
+function isPadUi(){return currentDevice()==='controller'}
+function roomControl(action){return controlLabel(action)}
 function roomInput(){
   const mode=state==='room'?ROOMS.controlMode():'walk',table=mode==='table',choice=mode==='choice';
   const piloting=state==='title'&&hub.intro?.pitchEnabled;
@@ -8744,9 +8742,11 @@ function openIntroSettings(){
   if(state!=='title'||!hub.intro?.active||activeStation||shipNameDone||loading)return false;
   freeInput();openStation('settings');return true;
 }
-function lobbyPauseShow(){
+// `chosen` is a deliberate pause (controller Menu, touch Pause button); losing the mouse pointer is not,
+// and never pauses a touch screen, which has no pointer to lose.
+function lobbyPauseShow(chosen=false){
   if(openIntroSettings())return;
-  if(lobbyPaused||state!=='title'||activeStation||loading||touch.on||archiveRun)return;
+  if(lobbyPaused||state!=='title'||activeStation||loading||touch.on&&!chosen||archiveRun)return;
   lobbyPaused=true;pausedAt=performance.now();freeInput();
   $('lobbyPause').classList.remove('hidden');
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
@@ -8756,10 +8756,13 @@ function lobbyPauseHide(withLock){
   lobbyPaused=false;$('lobbyPause').classList.add('hidden');
   if(withLock&&!touch.on)lock();
 }
-function roomPauseShow(){
-  if(roomPaused||state!=='room'||archiveRun||touch.on||onMooseTable())return;
-  const mode=ROOMS.controlMode();
-  if(mode==='table'||mode==='read')return;
+function roomPauseShow(chosen=false){
+  if(roomPaused||state!=='room'||archiveRun||touch.on&&!chosen)return;
+  if(!chosen){
+    if(onMooseTable())return;
+    const mode=ROOMS.controlMode();
+    if(mode==='table'||mode==='read')return;
+  }
   roomPaused=true;pausedAt=performance.now();freeInput();
   mpPausePanel();document.querySelector('#pause .gfxNote').classList.add('hidden');
   $('pause').classList.remove('hidden');
@@ -10019,7 +10022,7 @@ function mpHudLine(){
   if(!MP.on)return '';
   const n=[...MP.peers.values()].filter(p=>p.run&&mpFresh(p)).length+1;
   let s=`Room ${MP.code} · ${n} player${n>1?'s':''}`;
-  if(VOX.stream)s+=VOX.on?' · 🎙 talking':voiceMode==='ptt'?(touch.on?' · hold TALK':' · hold C to talk'):'';
+  if(VOX.stream)s+=VOX.on?' · 🎙 talking':voiceMode==='ptt'?(isTouchUi()?' · hold TALK':' · hold C to talk'):'';
   if(!touch.on)s+=' · Enter to chat';
   if(P.down){const f=MP.peers.get(MP.follow);s+=f?` · watching ${f.name}`+(mpAlive().length>1?' (E to switch)':''):' · fallen'}
   return s;
@@ -10101,7 +10104,7 @@ async function mpVoiceSet(mode){
 function mpVoiceTick(dt){
   if(!MP.on){if(VOX.on)VOX.transmit(false);return}
   const live=state==='play'||state==='pause'||state==='talk';
-  const want=!!VOX.stream&&live&&!chatOpen&&!phoneCalls.usingMic&&(voiceMode==='open'||(voiceMode==='ptt'&&(keys.KeyC||touch.talk)));
+  const want=!!VOX.stream&&live&&!chatOpen&&!phoneCalls.usingMic&&(voiceMode==='open'||(voiceMode==='ptt'&&(held('voice',keys)||touch.talk)));
   if(want!==VOX.on)VOX.transmit(want);
   VOX.tick(dt);
   for(const p of MP.peers.values())VOX.place(p.id,mpEar(p.rx,p.rz,p.d,p.run&&mpFresh(p)));
@@ -10363,6 +10366,9 @@ $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim(
 
 /* ---------- input ---------- */
 const keys={};
+// The scene the binding table is asked about: the game state, with the lobby and room pause overlays as their own scenes.
+const inputScene=()=>lobbyPaused?'lobbyPause':roomPaused?'roomPause':state;
+const ap=(id,e)=>actionPressed(id,e,inputScene());
 addEventListener('keydown',e=>{
   if(shipNameDone){
     if(e.code==='Escape'){e.preventDefault();closeShipName(false)}
@@ -10370,11 +10376,11 @@ addEventListener('keydown',e=>{
   }
   if(loading){if(e.code==='Tab'||e.code==='Enter'||e.code==='Space')e.preventDefault();return}
   if(state==='dead'&&!$('shadeReturnBtn').hidden&&(e.code==='Tab'||e.target===$('shadeReturnBtn')&&['Enter','NumpadEnter','Space'].includes(e.code)))return;
-  if(phone.open&&(e.code==='Escape'||e.code==='KeyO'&&!e.target?.matches?.('input,select,textarea'))){
+  if(phone.open&&(e.code==='Escape'||actionPressed('phone',e)&&!isTypingTarget(e.target))){
     e.preventDefault();if(!e.repeat)phone.close(true);return;
   }
   if(phone.open&&e.target?.closest?.('#phone')&&['Enter','NumpadEnter','Space','Tab','ArrowUp','ArrowDown','PageUp','PageDown'].includes(e.code))return;
-  if(e.code==='KeyO'&&canUsePhone()&&!e.target?.matches?.('input,select,textarea')){
+  if(actionPressed('phone',e)&&canUsePhone()&&!isTypingTarget(e.target)){
     if(!e.repeat)phone.show();
     return;
   }
@@ -10390,85 +10396,85 @@ addEventListener('keydown',e=>{
     }
   }
   const roomMode=state==='room'?ROOMS.controlMode():'';
-  if(roomMode&&!e.repeat)roomDevice='keyboard';
-  if(archiveRun&&(e.code==='KeyT'||e.code==='Escape'&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
-    e.preventDefault();finishArchive();return;
-  }
-  if(e.target?.matches?.('select, input')){
+  if(!e.repeat)noteDevice('keyboard');
+  // Typing in a field (input, select, textarea, contenteditable) never reaches a game binding, archive finish included.
+  if(isTypingTarget(e.target)){
     const walking=activeStation&&/^Key[WASD]$/.test(e.code);
-    const editing=e.target.matches('input[type=text]:not([readonly]), input[type=number], input[type=password]');
-    if(!walking||editing)return;
+    if(!walking||isTextEntry(e.target))return;
+  }
+  if(archiveRun&&(actionPressed('finishArchive',e)||actionPressed('finishArchiveEsc',e)&&state==='room'&&roomMode!=='table'&&roomMode!=='read')){
+    e.preventDefault();finishArchive();return;
   }
   if((state==='title'||activeStation)&&(e.code==='Tab'||e.target?.closest?.('button')&&(e.code==='Enter'||e.code==='Space')))return;
   if(e.target===$('archiveBack')&&(e.code==='Enter'||e.code==='Space'))return;
   if(state==='room'&&(e.code==='Tab'||e.target?.closest?.('button')&&['Enter','NumpadEnter','Space'].includes(e.code)))return;
   if(lobbyPaused||roomPaused){
-    const go=['Enter','NumpadEnter','KeyP'].includes(e.code)||(lobbyPaused&&e.code==='Space')||(e.code==='Escape'&&performance.now()-pausedAt>300);
+    const go=ap('overlayResume',e)||ap('lobbyResumeAlt',e)||(ap('overlayBack',e)&&performance.now()-pausedAt>300);
     if(go||e.code==='Tab'||e.code==='Space')e.preventDefault();
     if(e.repeat)return;
     if(go){if(lobbyPaused)lobbyPauseHide(true);else roomPauseHide(false)}
-    else if(roomPaused&&e.code==='KeyT')toTitle();
+    else if(roomPaused&&ap('quitToTitle',e))toTitle();
     return;
   }
   if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
-  if((e.code==='Escape'||e.code==='KeyP')&&openIntroSettings()){e.preventDefault();return}
-  if(!e.repeat&&e.code==='KeyN'){
+  if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
+  if(!e.repeat&&actionPressed('doorParty',e)){
     if(doorLocalReady()&&doorInvites.size){e.preventDefault();doorControl('join');return}
     if(state==='room'&&doorVisit?.first===MP.id){e.preventDefault();doorControl('invite');return}
   }
   if((e.code==='Tab'||e.target?.closest?.('#doorPartyActions,#doorPartyJoin')&&['Enter','NumpadEnter','Space'].includes(e.code))&&doorLocalReady()&&doorInvites.size)return;
-  if(e.code==='KeyJ'&&['title','play','room'].includes(state)){
+  if(actionPressed('camera',e,state)){
     if(state==='title'&&hub.intro?.toggleCamera())return;
     setCameraView(nextCameraView(cameraView));
     say(CAMERA_VIEWS[cameraView],1.4);
     return;
   }
-  if(toggleSprint&&!activeStation&&['title','play','room'].includes(state)&&(e.code==='ShiftLeft'||e.code==='ShiftRight'))sprintLatched=!sprintLatched;
+  if(toggleSprint&&!activeStation&&actionPressed('sprint',e,state))sprintLatched=!sprintLatched;
   keys[e.code]=true;
   initAudio();
-  if(e.code==='KeyF'&&!(state==='talk'&&talk?.inv)){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
-  if(e.code==='KeyV'&&!(state==='room'&&roomDef(ROOMS.kind)?.voiceKey))toggleMute();   // in the picture house V is your voice when there is no microphone
-  if(e.code==='BracketRight')setBright(bright+0.15);
-  if(e.code==='BracketLeft')setBright(bright-0.15);
+  if(actionPressed('fullscreen',e)&&!(state==='talk'&&talk?.inv)){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(()=>{})}
+  if(actionPressed('mute',e)&&!(state==='room'&&roomDef(ROOMS.kind)?.voiceKey))toggleMute();   // in the picture house V is your voice when there is no microphone
+  if(actionPressed('brightUp',e))setBright(bright+0.15);
+  if(actionPressed('brightDown',e))setBright(bright-0.15);
   if(state==='title'){
-    if(e.code==='KeyE'||e.code==='Enter'){e.preventDefault();hub.interact()}
+    if(ap('titleUse',e)){e.preventDefault();hub.interact()}
   }
-  else if(state==='play'&&P.hug&&['Space','KeyE','Enter'].includes(e.code)){grannyMash()}
+  else if(state==='play'&&P.hug&&ap('grannyMash',e)){grannyMash()}
   else if(state==='play'&&BS.dance&&danceKey(e.code)){}
   else if(state==='play'){
-    if(e.code==='Space')P.jumpQ=MOVE.jumpBuffer;
-    if(e.code==='KeyE')act(false);
-    if(e.code==='KeyY')wCycle();
-    if(e.code==='KeyU')slugPeel();
-    if(e.code==='KeyQ')usePick();
-    if(e.code==='KeyR')useMoose();
-    if(e.code==='KeyG')useMoose(true);
-    if(e.code==='KeyM'||e.code==='Tab')mapBig=!mapBig;
-    if(/^Digit[1-6]$/.test(e.code)){const i=+e.code.slice(5)-1;if(i<POT.belt.length){POT.sel=i;POT.hudK='';sfx('pick')}}
-    if(e.code==='KeyH')potDrink();
-    if(e.code==='KeyI')invOpen();
-    if(e.code==='KeyB')potThrow();
-    if(e.code==='Escape'||e.code==='KeyP')pause();
-    if(e.code==='KeyT')emoteNext();   // dance (chat is on Enter)
-    if((e.code==='Enter'||e.code==='NumpadEnter')&&MP.on){e.preventDefault();chatOpenBox()}
+    if(ap('jump',e))P.jumpQ=MOVE.jumpBuffer;
+    if(ap('use',e))act(false);
+    if(ap('weaponCycle',e))wCycle();
+    if(ap('slugPeel',e))slugPeel();
+    if(ap('pickaxe',e))usePick();
+    if(ap('ride',e))useMoose();
+    if(ap('lure',e))useMoose(true);
+    if(ap('map',e))mapBig=!mapBig;
+    {const i=actionIndex('beltSlot',e,state);if(i>=0&&i<POT.belt.length){POT.sel=i;POT.hudK='';sfx('pick')}}
+    if(ap('drink',e))potDrink();
+    if(ap('inventory',e))invOpen();
+    if(ap('throw',e))potThrow();
+    if(ap('pause',e))pause();
+    if(ap('emote',e))emoteNext();   // dance (chat is on Enter)
+    if(ap('chat',e)&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='room'){
-    if((e.code==='KeyT'||roomMode!=='table'&&(e.code==='Enter'||e.code==='NumpadEnter'))&&MP.on){e.preventDefault();chatOpenBox()}
+    if((ap('roomChat',e)||roomMode!=='table'&&ap('roomChatEnter',e))&&MP.on){e.preventDefault();chatOpenBox()}
   }else if(state==='talk'&&talk&&talk.inv)invKey(e);
   else if(state==='talk'){
-    if(e.code==='Escape'||e.code==='KeyQ')closeTalk();
-    else if(e.code==='ArrowUp'||e.code==='KeyW')moveTalk(-1);
-    else if(e.code==='ArrowDown'||e.code==='KeyS')moveTalk(1);
-    else if(e.code==='Enter'||e.code==='KeyE'||e.code==='Space')pickTalk();
-    else if(/^Digit[1-9]$/.test(e.code)){const i=+e.code.slice(5)-1;if(talk&&i<talk.opts.length){talk.sel=i;pickTalk()}}
+    if(ap('talkClose',e))closeTalk();
+    else if(ap('talkUp',e))moveTalk(-1);
+    else if(ap('talkDown',e))moveTalk(1);
+    else if(ap('talkPick',e))pickTalk();
+    else{const i=actionIndex('talkChoose',e,state);if(i>=0&&talk&&i<talk.opts.length){talk.sel=i;pickTalk()}}
   }else if(state==='pause'){
-    if(e.code==='Enter'||e.code==='KeyP'||(e.code==='Escape'&&performance.now()-pausedAt>300))resume(false);
-    if(e.code==='KeyT')toTitle();
+    if(ap('pauseResume',e)||(ap('pauseBack',e)&&performance.now()-pausedAt>300))resume(false);
+    if(ap('quitToTitle',e))toTitle();
   }else if(state==='dead'){
-    if(e.code==='Enter')startFromMenu();
-    if(e.code==='KeyR')startFromMenu(R.seed,R.startDepth);
-    if(e.code==='KeyT')toTitle();
+    if(ap('deadRestart',e))startFromMenu();
+    if(ap('deadRetry',e))startFromMenu(R.seed,R.startDepth);
+    if(ap('quitToTitle',e))toTitle();
   }
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
@@ -10481,7 +10487,8 @@ document.addEventListener('mousemove',e=>{
   const mx=e.movementX,my=e.movementY;
   if(!isFinite(mx)||!isFinite(my)||Math.abs(mx)>600||Math.abs(my)>600)return;
   if(state==='title'){hub.look(mx*MOVE.mouse*sens,my*MOVE.mouse*sens);return}
-  if(state==='room'){if(mx||my)roomDevice='keyboard';ROOMS.look(mx*MOVE.mouse*sens,my*MOVE.mouse*sens);return}
+  if(mx||my)noteDevice('keyboard');
+  if(state==='room'){ROOMS.look(mx*MOVE.mouse*sens,my*MOVE.mouse*sens);return}
   if(glLook(mx*MOVE.mouse*sens,-my*MOVE.mouse*sens))return;
   if(FX.frozen){if(BRK)BRK.look(mx*MOVE.mouse*sens,my*MOVE.mouse*sens);return}
   lookBy(P,mx*MOVE.mouse*sens,my*MOVE.mouse*sens,MOVE.pitch);
@@ -10500,7 +10507,7 @@ document.addEventListener('pointerlockchange',()=>{
 });
 const onMooseTable=()=>state==='room'&&ROOMS.kind==='moose'&&ROOMS.state()?.table;
 document.addEventListener('pointerdown',e=>{
-  if(state==='room')roomDevice=e.pointerType==='touch'?'touch':'keyboard';
+  noteDevice(e.pointerType==='touch'?'touch':'keyboard');
 });
 $('roomHud').addEventListener('click',e=>{
   const choice=e.target.closest('button[data-room-choice]');
@@ -10522,7 +10529,8 @@ const selectMooseTile=e=>ROOMS.tap(e.clientX/innerWidth*2-1,1-e.clientY/innerHei
 canvas.addEventListener('pointerdown',e=>{
   if(!loading&&onMooseTable()&&e.button===0)selectMooseTile(e);
 });
-canvas.addEventListener('mousedown',e=>{if(loading)return;if(state==='room'&&!onMooseTable()&&e.button===0)mouseL=true;if(state!=='play'||document.pointerLockElement!==canvas)return;if(e.button===0){if(grannyMash())return;W.hold=true;clickL()}else if(e.button===2)clickR();else if(e.button===1){e.preventDefault();potThrow()}});
+canvas.addEventListener('mousedown',e=>{if(loading)return;if(state==='room'&&!onMooseTable()&&e.button===0&&document.pointerLockElement===canvas)mouseL=true;   // the click that grabs the pointer is not a press
+  if(state!=='play'||document.pointerLockElement!==canvas)return;if(e.button===0){if(grannyMash())return;W.hold=true;clickL()}else if(e.button===2)clickR();else if(e.button===1){e.preventDefault();potThrow()}});
 canvas.addEventListener('wheel',e=>{if(state==='play'&&document.pointerLockElement===canvas&&POT.belt.length>1){e.preventDefault();potSel(e.deltaY>0?1:-1)}},{passive:false});
 addEventListener('mouseup',e=>{if(e.button===0){mouseL=false;W.hold=false}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
@@ -10538,7 +10546,7 @@ function enableTouch(){
   upd();addEventListener('resize',upd);
 }
 if(window.matchMedia&&matchMedia('(pointer:coarse)').matches)enableTouch();
-addEventListener('touchstart',()=>{enableTouch();if(state==='room')roomDevice='touch';initAudio()},{passive:true});
+addEventListener('touchstart',()=>{enableTouch();noteDevice('touch');initAudio()},{passive:true});
 document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true,passive:true});   // any tap struggles out of Granny's hug
 {
   const layer=$('touch'),base=$('stickBase'),knob=$('stickKnob'),SR=52;
@@ -10591,11 +10599,7 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
     }
   };
   layer.addEventListener('touchend',end);layer.addEventListener('touchcancel',end);
-  const btn=(id,down,up)=>{const el=$(id);
-    el.addEventListener('touchstart',e=>{e.preventDefault();e.stopPropagation();el.classList.add('on');down()},{passive:false});
-    const u=e=>{e.preventDefault();e.stopPropagation();el.classList.remove('on');if(up)up()};
-    el.addEventListener('touchend',u);el.addEventListener('touchcancel',u);
-    el.addEventListener('touchmove',e=>{e.preventDefault();e.stopPropagation()},{passive:false});};
+  const btn=touchButton;   // src/input.js: the shared touch-button factory
   btn('tJump',()=>{touch.jump=true;if(state==='play')P.jumpQ=MOVE.jumpBuffer},()=>{touch.jump=false});
   btn('tCrouch',()=>{touch.crouch=true},()=>{touch.crouch=false});
   btn('tFlash',()=>{
@@ -10603,7 +10607,10 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
     if(state==='play')act();
     else if(state==='title')hub.interact();
   },()=>{touch.act=false});
-  btn('tPause',()=>{touch.jump=touch.crouch=false;endStick();touch.lookId=null;touch.tapId=null;ROOMS.untap();pause()});
+  btn('tPause',()=>{
+    touch.jump=touch.crouch=false;endStick();touch.lookId=null;touch.tapId=null;ROOMS.untap();
+    if(state==='title')lobbyPauseShow(true);else if(state==='room')roomPauseShow(true);else pause();   // lobby and rooms pause too
+  });
   btn('tMap',()=>{mapBig=!mapBig});
   btn('tPick',()=>{usePick()});
   {const st=document.createElement('style');st.textContent='#tAtk{right:calc(210px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom));width:74px;height:74px;font-size:12px}body:not(.hasweapon):not(.haunted-combat) #tAtk{display:none}';document.head.appendChild(st);
@@ -10640,72 +10647,75 @@ function pollPad(){
   if(loading){pad.prev=gp.buttons.map((_,i)=>B(i));return}
   if(state==='room'||state==='title')pad.roomButtons=gp.buttons.map((_,i)=>B(i));
   const hit=i=>B(i)&&!pad.prev[i];
+  const ph=id=>padMatch(id,hit),pd=id=>padMatch(id,B);   // edge / held test for an action's buttons (src/input.js)
   const curve=v=>{const a=Math.abs(v);if(a<0.2)return 0;const k=(a-0.2)/0.8;return Math.sign(v)*k};
   pad.mx=curve(gp.axes[0]||0);pad.my=curve(gp.axes[1]||0);
   const lx=curve(gp.axes[2]||0),ly=curve(gp.axes[3]||0);
   pad.lx=lx*(0.45+0.55*Math.abs(lx))*sens;pad.ly=ly*(0.45+0.55*Math.abs(ly))*sens;
-  if(state==='room'&&(pad.roomButtons.some(Boolean)||pad.mx||pad.my||lx||ly))roomDevice='controller';
+  if(gp.buttons.some((_,i)=>B(i))||pad.mx||pad.my||lx||ly)noteDevice('controller');
   if(lobbyPaused||roomPaused){
-    if(hit(0)||hit(9)||(lobbyPaused&&hit(1)))lobbyPaused?lobbyPauseHide(false):roomPauseHide(false);
-    else if(roomPaused&&hit(8))toTitle();
+    if(ph('overlayResume')||(lobbyPaused&&ph('lobbyResumeAlt')))lobbyPaused?lobbyPauseHide(false):roomPauseHide(false);
+    else if(roomPaused&&ph('quitToTitle'))toTitle();
     for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
     return;
   }
   if(activeStation&&(state==='play'||state==='title')){
-    pad.sprint=B(6)||state==='title'&&B(4);
-    if(hit(1)||hit(8))closeStation();
-    else if(hit(0)||hit(2)){
+    pad.sprint=pd('sprintHold')||state==='title'&&pd('titleSprint');
+    if(ph('stationClose'))closeStation();
+    else if(ph('stationActivate')){
       const controls=stationControls();
       (controls.includes(document.activeElement)?document.activeElement:controls[0])?.click();
-    }else if(hit(12)||hit(13)){
-      if(!scrollNews(hit(12)?-90:90)){
+    }else if(ph('stationUp')||ph('stationDown')){
+      if(!scrollNews(ph('stationUp')?-90:90)){
         const controls=stationControls(),i=controls.indexOf(document.activeElement);
-        controls[i<0?0:(i+(hit(12)?-1:1)+controls.length)%controls.length]?.focus();
+        controls[i<0?0:(i+(ph('stationUp')?-1:1)+controls.length)%controls.length]?.focus();
       }
-    }else if(hit(14)||hit(15))adjustStationControl(hit(14)?-1:1);
+    }else if(ph('stationLeft')||ph('stationRight'))adjustStationControl(ph('stationLeft')?-1:1);
   }else if(state==='play'){
-    if(archiveRun&&hit(8)){finishArchive();pad.prev[8]=true;return}
-    if(P.hug&&(hit(0)||hit(2)||hit(7))){grannyMash();pad.prev=gp.buttons.map((_,i)=>B(i));return}
-    pad.jump=B(0)&&performance.now()>padHold;
-    pad.curl=FX.hedge>0&&B(4);pad.roll=FX.hedge>0&&B(11);   // the hedgehog borrows LB and the right stick click
-    if(B(6))pad.sprint=true;
-    if(hit(10))pad.sprintLatch=!pad.sprintLatch;
+    if(archiveRun&&ph('finishArchive')){finishArchive();pad.prev[PAD.BACK]=true;return}
+    if(P.hug&&ph('grannyMash')){grannyMash();pad.prev=gp.buttons.map((_,i)=>B(i));return}
+    pad.jump=pd('jump')&&performance.now()>padHold;
+    pad.curl=FX.hedge>0&&pd('hedgeCurl');pad.roll=FX.hedge>0&&pd('hedgeRoll');   // the hedgehog borrows LB and the right stick click
+    if(pd('sprintHold'))pad.sprint=true;
+    if(ph('sprintLatch'))pad.sprintLatch=!pad.sprintLatch;
     if(Math.hypot(pad.mx,pad.my)<0.3)pad.sprintLatch=false;
     if(pad.sprintLatch)pad.sprint=true;
-    if(hit(2)||hit(1)&&!POT.belt.length)act(false);
-    if(hit(7))clickL();
-    if(B(7)&&wHeld()&&!nearNpc&&!nearDoor)wAttack();
-    if(hit(4)&&!(FX.hedge>0))useFlash();
-    if(hit(1)&&POT.belt.length)potThrow();
-    if(hit(8))potDrink();
-    if(hit(11)&&!(FX.hedge>0))invOpen();
-    if(hit(5))usePick();
-    if(hit(12))useMoose();
-    if(hit(13))pad.crouchStart=performance.now();
-    if(B(13)&&pad.crouchStart!==undefined)pad.crouch=performance.now()-pad.crouchStart>=180;
-    if(!B(13)&&pad.prev[13]&&pad.crouchStart!==undefined){
-      if(performance.now()-pad.crouchStart<180)useMoose(true);
+    if(ph('use')||ph('useAlt')&&!POT.belt.length)act(false);
+    if(ph('attack'))clickL();
+    if(pd('attack')&&wHeld()&&!nearNpc&&!nearDoor)wAttack();
+    if(ph('flash')&&!(FX.hedge>0))useFlash();
+    if(ph('throw')&&POT.belt.length)potThrow();
+    if(ph('drink'))potDrink();
+    if(ph('inventory')&&!(FX.hedge>0))invOpen();
+    if(ph('pickaxe'))usePick();
+    if(ph('ride'))useMoose();
+    if(ph('crouch'))pad.crouchStart=performance.now();
+    if(pd('crouch')&&pad.crouchStart!==undefined)pad.crouch=performance.now()-pad.crouchStart>=180;
+    if(!pd('crouch')&&padMatch('crouch',i=>pad.prev[i])&&pad.crouchStart!==undefined){
+      if(performance.now()-pad.crouchStart<180)useMoose(true);   // a tap on the crouch button lures
       pad.crouchStart=undefined;
     }
-    if(hit(3)&&!slugPeel())mapBig=!mapBig;
-    if(hit(9))pause();
-    if(hit(14)){if(POT.belt.length)potSel(-1);else setBright(bright-0.15)}
-    if(hit(15)){if(POT.belt.length)potSel(1);else setBright(bright+0.15)}
+    if(ph('map')&&!slugPeel())mapBig=!mapBig;
+    if(ph('pause'))pause();
+    if(ph('beltPrev')){if(POT.belt.length)potSel(-1);else setBright(bright-0.15)}
+    if(ph('beltNext')){if(POT.belt.length)potSel(1);else setBright(bright+0.15)}
   }else if(state==='title'){
-    pad.sprint=B(6)||B(4);
-    if(hit(11))hub.intro?.toggleCamera();
-    if(!(hit(9)&&openIntroSettings())&&(hit(2)||hit(7)||hit(9)))hub.interact();
+    pad.sprint=pd('titleSprint');
+    if(ph('titleCamera'))hub.intro?.toggleCamera();
+    if(ph('pause'))lobbyPauseShow(true);   // ship settings when the intro is up, else the lobby pause
+    else if(ph('titleUse'))hub.interact();
   }
-  else if(state==='room'&&archiveRun&&hit(8))finishArchive();
+  else if(state==='room'&&archiveRun&&ph('finishArchive'))finishArchive();
+  else if(state==='room'&&ph('pause'))roomPauseShow(true);
   else if(state==='talk'&&talk&&talk.inv)invPad(hit,gp);
   else if(state==='talk'){
     const sy=(gp.axes[1]||0)>0.6?1:(gp.axes[1]||0)<-0.6?-1:0;
-    if(hit(12)||(sy<0&&pad.psy!==-1))moveTalk(-1);else if(hit(13)||(sy>0&&pad.psy!==1))moveTalk(1);
+    if(ph('talkUp')||(sy<0&&pad.psy!==-1))moveTalk(-1);else if(ph('talkDown')||(sy>0&&pad.psy!==1))moveTalk(1);
     pad.psy=sy;
-    if(hit(0)||hit(2))pickTalk();else if(hit(1)||hit(9))closeTalk();
+    if(ph('talkPick'))pickTalk();else if(ph('talkClose'))closeTalk();
   }
-  else if(state==='pause'){if(hit(0)||hit(9))resume(false);else if(hit(8))toTitle()}
-  else if(state==='dead'){if(hit(0)||hit(9))startFromMenu();else if(hit(2))startFromMenu(R.seed,R.startDepth);else if(hit(8)||hit(1))toTitle()}
+  else if(state==='pause'){if(ph('pauseResume'))resume(false);else if(ph('quitToTitle'))toTitle()}
+  else if(state==='dead'){if(ph('deadRestart'))startFromMenu();else if(ph('deadRetry'))startFromMenu(R.seed,R.startDepth);else if(ph('quitToTitle')||ph('deadTitle'))toTitle()}
   for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
 }
 addEventListener('gamepadconnected',()=>{});
@@ -10956,7 +10966,7 @@ function update(dt){
   const wading=routes&&forestSubmerged(routes,P.x,P.z,P.y);
   const walkBlock=sceneryBlock?(x,z)=>normalBlock(x,z)||sceneryBlock(x,z):normalBlock;
   const slideBlock=sceneryBlock?(x,z)=>floorBlocked(x,z)||sceneryBlock(x,z):blocked;
-  const crouch=ctl&&!P.mounted&&(keys.ControlLeft||keys.ControlRight||keys.KeyX&&!FX.hedge||pad.crouch||touch.crouch);
+  const crouch=ctl&&!P.mounted&&(held('crouch',keys)&&(!FX.hedge||keys.ControlLeft||keys.ControlRight)||pad.crouch||touch.crouch);
   const beforeX=P.x,beforeZ=P.z;
   const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw),moveScale=Math.max(1,Math.hypot(fwd,str)),beforeY=P.y;
   const climbing=castle&&!P.mounted&&stepCastleLadder(castle,P,dt,(fx*fwd-fz*str)/moveScale,(fz*fwd+fx*str)/moveScale);
@@ -11015,7 +11025,7 @@ function update(dt){
     const lift=floorLiftInReach(),h=F.haunted;
     const prop=h&&propInReach(h,P.x,P.z,P.y,P.yaw);
     const boots=h&&!spikeBoots.owned&&P.y<.65&&Math.hypot(P.x-pedestal.x,P.z-pedestal.z)<1.38;
-    const useBtn=touch.on?'USE':pad.id?'X':'E';
+    const useBtn=controlLabel('use');
     const housePrompt=prop?useBtn+' · Examine '+prop.name:boots?
       (hauntedGuardGone()?useBtn+' · Take '+SPIKE_BOOTS:'The Groundskeeper guards the boots'):'';
     if(state==='play'){
@@ -11026,13 +11036,13 @@ function update(dt){
     const inRoots=underForestRoots(P.x,P.z,P.y,P.crouched);
     const low=!P.crouched&&(F.archive&&archiveLowOpening(F.archive,P.x,P.z,P.y,P.yaw)||
       F.forestRoutes&&forestRootAt(F.forestRoutes,P.x+Math.cos(P.yaw)*.39,P.z+Math.sin(P.yaw)*.39,PR));
-    const crouchHint=touch.on?'Hold Crouch':pad.id?'Hold D-pad ↓ to crouch':'Hold X to crouch';
+    const crouchHint='Hold '+controlLabel('crouch')+devicePick(' to crouch',' to crouch','');
     let ladderHint='';
     if(F.castle&&!P.mounted){
       if(P.castleLadder)ladderHint='Toward the rungs: climb up · Away: climb down';
       else if(castleLadderNear(F.castle,P))ladderHint=P.y<.13?'Move into the ladder to climb up':'Move into the opening to climb down';
     }
-    if(state!=='room')setText('prompt',helpPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?(touch.on?'USE':pad.id?'X':'E')+': use lift controls':best?(touch.on?'TALK':pad.id?'X':'E')+': speak with '+NPC[best.type].name:nd?(touch.on?'OPEN':pad.id?'X':'E')+': open the strange door':pt?pt.ok?(touch.on?'PICK':pad.id?'RB':'Q')+': break through this wall':'This wall will not break':''));}
+    if(state!=='room')setText('prompt',helpPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?controlLabel('use')+': use lift controls':best?controlLabel('talk')+': speak with '+NPC[best.type].name:nd?controlLabel('open')+': open the strange door':pt?pt.ok?controlLabel('pickaxe')+': break through this wall':'This wall will not break':''));}
   if(P.fuel<20&&!lowFuelSaid){lowFuelSaid=true;say(P.fuel<=0?'Your torch is out':'Your torch is guttering. Find oil.',3)}
   if(P.inv>0)P.inv-=dt;
   if(P.chill>0){P.chill-=dt;$('chill').style.opacity=clamp(P.chill/1.2,0,1)}else if(P.chill<0||P.chill===0&&$('chill').style.opacity!=='0'){P.chill=0;$('chill').style.opacity='0'}
@@ -12377,7 +12387,7 @@ function drawHUD(){
   setText('tMoose',P.mounted?'DISMOUNT':'RIDE');
   const lure=mooseLures.get(MP.guest?MP.id:'');
   const pet=P.moose?(P.mounted?'Riding zombie moose · +25% speed':'Zombie moose')+
-    (touch.on?'':pad.id?' · ↑ ride / ↓ lure':' · R ride / G lure'):
+    (isTouchUi()?'':isPadUi()?' · ↑ ride / ↓ lure':' · R ride / G lure'):
     lure?.hp>0?'Released moose '+ '♥'.repeat(lure.hp)+'♡'.repeat(3-lure.hp):'';
   setText('mooseLine',[P.spikeTraps?P.spikeTraps+' spike trap'+(P.spikeTraps===1?'':'s'):'',pet].filter(Boolean).join(' · '));
   const scout=F?.scout;
@@ -12527,8 +12537,8 @@ function step(now){
   if(!$('phoneRing').hidden)setText('phoneRing',phoneCalls.incoming?'Incoming call':'Call active');
   if(phone.open)phone.calls(phoneCalls.present());
   phone.available(phoneAvailable);
-  if(lobbyPaused&&(state!=='title'||activeStation||loading||touch.on))lobbyPauseHide(false);
-  if(roomPaused&&(state!=='room'||touch.on))roomPauseHide(false);
+  if(lobbyPaused&&(state!=='title'||activeStation||loading))lobbyPauseHide(false);
+  if(roomPaused&&state!=='room')roomPauseHide(false);
   if(loading){mpTick(raw);return raw}
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
@@ -14014,6 +14024,6 @@ function gripProbe(ts,talking){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='
   for(const t of ts){buildNpc(n,t,P.x,0.7,P.z,0.016);res.push({t,...GRIP_DBG})}talk=save;return res}
 function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];buildNpc(n,1,e[0],e[1],e[2],0.016);let t0=performance.now();
   for(let i=0;i<iters;i++){CH.n=0;buildNpc(n,1+i*0.016,e[0],e[1],e[2],0.016)}return (performance.now()-t0)/iters}
-window.__game={toTitle,closeStation,die,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick,trollWall,canUse,SPI,SLUG,KO,spiderTick,slugTick,slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick,trollWall,canUse,SPI,SLUG,KO,spiderTick,slugTick,slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

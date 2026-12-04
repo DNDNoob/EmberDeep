@@ -63,7 +63,8 @@ try{
       if(g.state==='room')g.roomLeave();
       if(g.talk)g.closeTalk();
       if(g.state==='pause')g.resume(false);
-      if(g.roomPaused||g.lobbyPaused){g.resume(false)}
+      if(g.roomPaused)g.resume(false);
+      if(g.lobbyPaused)g.lobbyPauseHide(false);
       for(const k in g.keys)g.keys[k]=false;
       if(!document.getElementById('chat').hidden)g.chatClose(false);
     };
