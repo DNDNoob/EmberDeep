@@ -19,6 +19,7 @@ Strange-door rooms follow `docs/strange-doors.md`. A room is one descriptor file
 - Creatures: a maze creature's look and brain are one descriptor in `src/mobs/` (start from `_template.js`, register it in `src/mobs/index.js`, see `docs/mobs.md`); `game.js` reaches it through `mobDef(s.type)`, never a new `buildX` or `s.type===N` branch. Walk cycles, swings, bobs, strike timing and head turns come from `src/lib/anim.js`, and catalog models take `pose(t,{speed,state,attack,fallen,...})`. `node tools/mob_check.mjs` (also run by `room_check`) enforces it.
 - Input: keys, controller buttons, touch buttons and their on-screen labels live in the `ACTIONS` table in `src/input.js`. Add a row and read it with `actionPressed`/`padMatch`/`controlLabel`; never hard-code `e.code`, a button index or a `touch.on?'USE':pad.id?'X':'E'` ternary. `node tools/controls_test.mjs` must pass (see "Controls" in `docs/strange-doors.md`).
 - `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`, and on importing a catalog model from outside `src/assets/`; extend its table when you add a shared helper.
+- Checks: `room_check` (which includes `floor_check`, `mob_check` and `dup_check`) and a fresh-`index.html` check run automatically on every push and PR via GitHub Actions (`.github/workflows/checks.yml`); a copy-paste or stale build shows as a failed check.
 - `src/classic.js` is the frozen legacy fallback renderer. It is exempt from all of this; don't touch it.
 
 ## Update Log (player-facing changes)
