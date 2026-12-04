@@ -75,6 +75,7 @@ import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossG
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
 import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine} from './maze-puzzles.js';
+import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js';
 import {clamp} from './lib/math.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
 
@@ -531,6 +532,8 @@ function genFloor(seedStr,depth,look){
   potPlaceBrewer(safe,npcs);smithPlace(safe,npcs);
   const latch=planMazeLatch(floor,seedStr,depth);
   if(latch)Object.defineProperty(floor,'latch',{value:latch,writable:true});
+  const riddler=planRiddler(floor,seedStr,depth);
+  if(riddler)Object.defineProperty(floor,'riddler',{value:riddler,writable:true});
   return floor;
 }
 function trapExt(tr,time){const t=(time+tr.ph)%2.8;return t<0.12?t/0.12:t<1.0?1:t<1.2?1-(t-1)/0.2:0}
@@ -2627,7 +2630,7 @@ function useHaunted(showGuard=true){
   return false;
 }
 const hauntedGuardGone=()=>!F.shades.some(s=>s.type===GROUNDSKEEPER&&!s.dead);
-function act(flash=true){if(loading||FX.frozen||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
+function act(flash=true){if(loading||FX.frozen||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(state==='play'&&riddlerUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
 // mouse: left click attacks with a weapon in hand (or talks / opens when you have none), right click flashes
 function clickL(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(F.haunted&&useHaunted(false))return;else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if((F?.boss||F?.haunted)&&!nearNpc&&!nearDoor)wPunch();else act(false)}
 function clickR(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(!loading&&!FX.frozen)useFlash()}
@@ -4492,6 +4495,7 @@ function wSend(hits){
 // ---- the host: health, knockback, wounds and death
 function wApply(h,by){
   const s=F.shades[h.i];if(!s||s.x<0||s.dead||s.type===3||s.down>0)return;
+  if(s.gate)return;
   if(!(s.hpMax>0)){s.hpMax=wMaxHp(s);s.hp=s.hpMax}
   if(s.type===6){if(s.immune&&!h.ddr){if(by===potMe()&&(BS.said.imm||0)<R.time-4){BS.said.imm=R.time;say('It does not even flinch. He only respects the dance.',2.2)}return}if(!bossStruck(s,by))return}
   const e=s.pe||{};if(e.dodge&&Math.random()<0.5){s.hpShow=1;return}   // Lucky Clover / Phantom Step on a monster: half the blows miss
@@ -5162,7 +5166,7 @@ function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;co
 const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
   los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,face,potPlace,grannyWoozy,grannyGrab,fizzMe,fizzRattle,noise,
-  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,
+  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,riddlerMind,
   get MP(){return MP},tone,shake:v=>{pkShake=Math.max(pkShake,v)}};
 // the old window.__game.<name>Tick(s,dt,TG,MD) test hooks: set the targets and the distance field, then run the descriptor's tick
 const mobTickHook=type=>(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(type).tick(s,dt,MOB_CTX)};
@@ -7564,7 +7568,13 @@ function solidAt(x,z){
 }
 let panelLvl=1;
 function torchRadius(fu){const mine=fu===undefined&&state!=='title';if(fu===undefined)fu=state==='title'?100:P.fuel;return (1.6+6.0*Math.sqrt(Math.max(0,fu)/100))*(atmosphereOf(F).torchK??1)*(mine?potTorch():1)}
-function blocked(x,z){return solidAt(x-PR,z-PR)||solidAt(x+PR,z-PR)||solidAt(x-PR,z+PR)||solidAt(x+PR,z+PR)||BS.hz.length>0&&bossWallAt(x,z)}
+function blocked(x,z){return solidAt(x-PR,z-PR)||solidAt(x+PR,z-PR)||solidAt(x-PR,z+PR)||solidAt(x+PR,z+PR)||BS.hz.length>0&&bossWallAt(x,z)||riddlerBlocks(x,z)}
+function riddlerBlocks(x,z){
+  if(!F?.shades)return false;
+  const tx=Math.floor(x),ty=Math.floor(z);
+  for(const s of F.shades)if(s.gate&&!s.dead&&s.state!==2&&s.gx===tx&&s.gy===ty)return true;
+  return false;
+}
 const aboveCastleGround=(feet=P.y)=>!!F?.castle&&feet>=CASTLE_GALLERY-.118;
 const castleFloorBlocked=(x,z,feet)=>!(aboveCastleGround(feet)&&castleTunnelAt(F.castle,x,z))&&blocked(x,z);
 function mazeCell(x,z){
@@ -7603,6 +7613,21 @@ function syncLatchMarks(){
       m.rotation.y=-dir;latchMarks.add(m);
     };
     tick(L.a,0xe7c27a,ang);tick(L.b,0x9fd7ff,ang+Math.PI);
+  }else if(L.kind==='tally'){
+    for(const p of L.plates){
+      ring(p,0xcbb892,0.18,0.38);
+      const n=p[2],cracked=p[3];
+      for(let i=0;i<n+(cracked?1:0);i++){
+        const ang=-0.7+i*0.42,broken=cracked&&i===n;
+        const m=new THREE.Mesh(new THREE.BoxGeometry(0.045,0.02,0.045),new THREE.MeshBasicMaterial({color:broken?0x5a4038:0xf0e2c4,transparent:true,opacity:broken?0.55:0.95,depthWrite:false}));
+        m.rotation.x=-Math.PI/2;m.position.set(p[0]+0.5+Math.cos(ang)*0.12,0.05,p[1]+0.5+Math.sin(ang)*0.12);latchMarks.add(m);
+        if(broken){const slash=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.012,0.012),new THREE.MeshBasicMaterial({color:0x2a1814,depthWrite:false}));slash.rotation.x=-Math.PI/2;slash.rotation.z=0.8;slash.position.set(m.position.x,0.062,m.position.z);latchMarks.add(slash)}
+      }
+    }
+    for(let i=0;i<L.sum;i++){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,6),new THREE.MeshBasicMaterial({color:0xffe1a8,transparent:true,opacity:0.92,depthWrite:false}));
+      m.position.set(L.mark[0]+0.5+(i-(L.sum-1)/2)*0.09,0.72,L.mark[1]+0.5);latchMarks.add(m);
+    }
   }else{
     ring(L.a,L.kind==='lantern'?0xffb15a:0xe7c27a,0.16,0.36);ring(L.b,0x9fd7ff,0.16,0.36);
   }
@@ -7625,7 +7650,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   R.depth=depth;
   if(!archiveRun&&!nextFloor.boss?.research&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
   if(F?.npcs)for(const npc of F.npcs)disposeGpuRig(npc);
-  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();syncLatchMarks();
+  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();syncLatchMarks();spawnRiddler(F);
   if(mobRecorder)showMobRecorder(null);
   F.mobRecorders?.clear();
   POT.zones=[];POT.proj=[];POT.fx=[];W.shots=[];P.fizz=0;P.woozy=0;P.hug=null;POT.hist=[];POT.apo=null;POT.stop=0;canvas.style.filter='';for(const k of['life','allmon','xray','gems','phase','hold'])POT.ps[k]=0;TK=null;WOF.here=false;panelLvl=1;P.grab=null;clearMooseLures();mimicReset();
@@ -7669,7 +7694,8 @@ function onTileChange(){
   }
   if(F.latch&&!F.latch.noticed&&state==='play'){
     const L=F.latch,see=q=>F.seen[q[1]*F.W+q[0]];
-    if(see(L.a)||see(L.b)){L.noticed=true;say(latchLine(L,'notice'),3.2)}
+    const plates=L.plates?L.plates:[L.a,L.b];
+    if(plates.some(see)){L.noticed=true;say(latchLine(L,'notice'),3.2)}
   }
 }
 // ?depth=N lets a new run begin at any depth from 1 to 40 without touching the saved record
@@ -8589,6 +8615,12 @@ function mpRecv(m,from){
         if(m.victim===MP.id)say('A '+researchMob(m.type).name+' came to your defense.',2);
       }
       break;
+    case 'rd':
+      if(fromHost&&inRun&&here&&m.d===R.depth)riddleApply(m);
+      break;
+    case 'rda':
+      if(MP.host&&inRun&&here&&m.d===R.depth){const s=F.shades[m.i|0];if(s&&s.gate&&typeof m.g==='string')riddleJudge(s,m.g)}
+      break;
     case 'p':{
       const a=m.a;if(!Array.isArray(a))return;
       p.hub=null;
@@ -9186,6 +9218,112 @@ function mpBinary(buf,meta,from){
 // the moment returns {key}. Anything that fails just falls back to the built-in choice.
 // the service moved from port 7792 to 7794; a saved old default follows it
 const BRAIN={on:!!store.get('brain',false),url:String(store.get('brainUrl','http://127.0.0.1:7794/emberdeep')).replace('127.0.0.1:7792/','127.0.0.1:7794/'),next:'',busy:false,ok:null};
+const RID={s:null,open:false};
+function spawnRiddler(floor){
+  const plan=floor&&floor.riddler;
+  if(!plan||floor.shades.some(s=>s.gate))return;
+  floor.shades.push(riddlerShade(plan));
+}
+function riddlerHere(){
+  if(!F||state!=='play'||P.down)return null;
+  let best=null,bd=1.75;
+  for(const s of F.shades){
+    if(!s.gate||s.dead||s.state===2||s.x<0)continue;
+    const d=Math.hypot(s.x-P.x,s.z-P.z);
+    if(d<bd&&los(P.x,P.z,s.x,s.z)){bd=d;best=s}
+  }
+  return best;
+}
+function riddlerPrompt(){
+  const s=riddlerHere();
+  if(!s)return '';
+  if(s.tries>=3)return 'The figure has gone quiet.';
+  if(!s.riddle)return 'The figure is thinking.';
+  return controlLabel('use')+': answer the figure';
+}
+function riddlerNear(){return !!riddlerHere()}
+function riddleBox(){
+  if(RID.el)return;
+  const el=document.createElement('div');
+  el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);width:min(520px,92vw);z-index:8;display:none;text-align:center;font-family:Georgia,serif;color:#f3e6cf;text-shadow:0 2px 6px #000';
+  const q=document.createElement('div');q.style.cssText='font-size:18px;line-height:1.35;margin-bottom:8px';
+  const input=document.createElement('input');input.maxLength=80;input.autocomplete='off';
+  input.placeholder='Answer, then Enter. Esc to step back.';
+  input.style.cssText='width:100%;box-sizing:border-box;font:16px Georgia,serif;padding:8px 10px;background:rgba(20,14,10,.88);color:#f3e6cf;border:1px solid rgba(230,197,106,.5)';
+  input.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();riddleSubmit()}else if(e.code==='Escape'){e.preventDefault();riddleClose()}});
+  el.append(q,input);document.body.appendChild(el);RID.el=el;RID.q=q;RID.input=input;
+}
+function riddleOpen(s){
+  riddleBox();RID.s=s;RID.open=true;RID.q.textContent=s.riddle+'  ('+(3-(s.tries|0))+' left)';
+  RID.el.style.display='block';RID.input.value='';for(const k in keys)keys[k]=false;
+  if(document.pointerLockElement)document.exitPointerLock();RID.input.focus();
+}
+function riddleClose(){
+  if(!RID.open)return;RID.open=false;RID.s=null;RID.el.style.display='none';RID.input.blur();
+  if(state==='play'&&!touch.on)lock();
+}
+function riddlerUse(){
+  const s=riddlerHere();if(!s||s.state===2)return false;
+  if(s.tries>=3){say('The figure has nothing more to say. The hall stays shut.',2.6);return true}
+  if(!s.riddle){say('The figure is still thinking.',2);return true}
+  riddleOpen(s);return true;
+}
+function riddleBroadcast(s,line){
+  if(!MP.on||!MP.host||!F)return;
+  mpSend({k:'rd',d:R.depth,i:F.shades.indexOf(s),q:s.riddle||'',n:s.tries|0,st:s.state|0,say:line||''});
+}
+function riddleApply(m){
+  const s=F&&F.shades&&F.shades[m.i|0];if(!s||!s.gate)return;
+  if(typeof m.q==='string'&&m.q)s.riddle=m.q.slice(0,240);
+  if(Number.isInteger(m.n))s.tries=m.n;
+  if((m.st|0)===2)s.state=2;
+  if(m.say)say(String(m.say).slice(0,240),3.2);
+}
+function riddleSpeak(s){
+  if(!s.riddle||s.said||s.state===2||s.tries>=3)return;
+  if(Math.hypot(s.x-P.x,s.z-P.z)>3.5)return;
+  s.said=true;say('A hooded figure: "'+s.riddle+'"',6.5);
+}
+function riddleFetch(s){
+  s.busy=true;
+  const salt=String(R.seed)+'#'+R.depth+'#'+s.gx+','+s.gy+'#'+Math.random().toString(36).slice(2);
+  const done=(riddle,answer,local)=>{s.busy=false;s.riddle=String(riddle).slice(0,240);s.answer=String(answer).slice(0,80);s.local=!!local;s.said=false;riddleBroadcast(s,'');riddleSpeak(s)};
+  const fb=()=>{const q=fallbackRiddle(salt);done(q.riddle,q.answer,true)};
+  fetch(BRAIN.url+'/riddle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({depth:R.depth,salt})})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      if(j&&typeof j.riddle==='string'&&j.riddle.trim()&&typeof j.answer==='string'&&j.answer.trim()){BRAIN.ok=true;done(j.riddle,j.answer,false)}
+      else fb();
+    }).catch(()=>{BRAIN.ok=false;fb()});
+}
+function riddleJudge(s,guess){
+  if(!s||s.judging||s.state===2||s.tries>=3)return;
+  const g=String(guess||'').trim().slice(0,80);if(!g)return;
+  s.judging=true;
+  const finish=ok=>{
+    s.judging=false;
+    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);tone(196,0.22,'sine',0.07,0,262);return}
+    s.tries=(s.tries|0)+1;const left=3-s.tries;
+    const line=left>0?'That is not it. '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The hall stays shut.';
+    riddleBroadcast(s,line);say(line,3);
+  };
+  if(s.local||!s.answer){finish(riddleMatch(g,s.answer));return}
+  fetch(BRAIN.url+'/judge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({riddle:s.riddle,answer:s.answer,guess:g})})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      if(j&&typeof j.ok==='boolean'){BRAIN.ok=true;finish(j.ok)}else finish(riddleMatch(g,s.answer));
+    }).catch(()=>{BRAIN.ok=false;finish(riddleMatch(g,s.answer))});
+}
+function riddleSubmit(){
+  const s=RID.s,guess=RID.input?RID.input.value:'';riddleClose();if(!s)return;
+  if(MP.guest){if(MP.hostId)mpSend({k:'rda',d:R.depth,i:F.shades.indexOf(s),g:String(guess).slice(0,80)},MP.hostId);return}
+  riddleJudge(s,guess);
+}
+function riddlerMind(s){
+  riddleSpeak(s);
+  if(MP.guest||s.state===2||s.tries>=3||s.riddle||s.busy)return;
+  let near=Math.hypot(s.x-P.x,s.z-P.z)<9;
+  if(!near&&MP.host)for(const p of MP.peers.values())if(p.run&&!p.down&&p.d===R.depth&&p.x!==undefined&&mpFresh(p)&&Math.hypot(s.x-p.x,s.z-p.z)<9)near=true;
+  if(near)riddleFetch(s);
+}
 function mimicHear(id,c){
   if(!MP.host||!BRAIN.on)return;
   fetch(BRAIN.url+'/transcribe',{method:'POST',headers:{'Content-Type':c.type||'audio/webm'},body:c.buf.slice(0)})
@@ -10001,7 +10139,7 @@ function update(dt){
     const housePrompt=prop?useBtn+' · Examine '+prop.name:boots?
       (hauntedGuardGone()?useBtn+' · Take '+SPIKE_BOOTS:'The Groundskeeper guards the boots'):'';
     if(state==='play'){
-      const action=helpTarget()?'HELP':housePrompt?'USE':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
+      const action=riddlerNear()?'ANSWER':helpTarget()?'HELP':housePrompt?'USE':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
       if($('tFlash').textContent!==action)$('tFlash').textContent=action;
     }
     const pt=!best&&!nd&&state==='play'&&P.pick>0&&!P.down&&!P.away&&!P.grab?pkAim():null;
@@ -10014,7 +10152,7 @@ function update(dt){
       if(P.castleLadder)ladderHint='Toward the rungs: climb up · Away: climb down';
       else if(castleLadderNear(F.castle,P))ladderHint=P.y<.13?'Move into the ladder to climb up':'Move into the opening to climb down';
     }
-    if(state!=='room')setText('prompt',helpPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?controlLabel('use')+': use lift controls':best?controlLabel('talk')+': speak with '+NPC[best.type].name:nd?controlLabel('open')+': open the strange door':pt?pt.ok?controlLabel('pickaxe')+': break through this wall':'This wall will not break':''));}
+    if(state!=='room')setText('prompt',helpPrompt()||riddlerPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?controlLabel('use')+': use lift controls':best?controlLabel('talk')+': speak with '+NPC[best.type].name:nd?controlLabel('open')+': open the strange door':pt?pt.ok?controlLabel('pickaxe')+': break through this wall':'This wall will not break':''));}
   if(P.fuel<20&&!lowFuelSaid){lowFuelSaid=true;say(P.fuel<=0?'Your torch is out':'Your torch is guttering. Find oil.',3)}
   if(P.inv>0)P.inv-=dt;
   if(P.chill>0){P.chill-=dt;$('chill').style.opacity=clamp(P.chill/1.2,0,1)}else if(P.chill<0||P.chill===0&&$('chill').style.opacity!=='0'){P.chill=0;$('chill').style.opacity='0'}
@@ -10091,7 +10229,10 @@ function update(dt){
   const archiveDist=archiveTargets?mpDist(archiveTargets,true):null;
   if(TG)potPowers(dt,TG);
   for(const s of F.shades){
-    if(s.dead||s.down>0){s.x=s.z=-99;s.state=0;s.vis=false;continue}
+    if(s.dead||s.down>0){
+      if(s.gate&&s.state!==2){s.dead=false;s.down=0;s.hp=s.hpMax||8;s.x=s.gx+0.5;s.z=s.gy+0.5}
+      else{s.x=s.z=-99;s.state=0;s.vis=false;continue}
+    }
     const species=researchMob(s.type);
     if(species&&!P.down&&state==='play'){
       discoverResearchMob(s);
@@ -11383,7 +11524,7 @@ function drawMap(){
   for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
   c.fillStyle='#c0392b';
   for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
-  if(F.latch&&!story){const mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};mark(F.latch.a,'#e7c27a');mark(F.latch.b,'#9fd7ff')}
+  if(F.latch&&!story){const L=F.latch,mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};if(L.plates)for(const p of L.plates)mark(p,'#d7c4a2');else{mark(L.a,'#e7c27a');mark(L.b,'#9fd7ff')}}
   if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
     c.fillStyle='#79dcca';
     c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);

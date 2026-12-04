@@ -3,7 +3,7 @@
 // A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells','gaze','still','trade'];
+const KINDS=['split','lantern','bells','gaze','still','trade','tally'];
 const LINES={
   split:{
     notice:'Two pale rings in the dust. The floor is counting.',
@@ -35,6 +35,11 @@ const LINES={
     step:'This ring already knows that foot.',
     seal:'The seal wants the rings worn differently.',
   },
+  tally:{
+    notice:'Four rings, and a little count hanging in the air.',
+    step:'One ring answers. The count is not finished.',
+    seal:'The scratches and the grooves are still arguing.',
+  },
 };
 
 function walk(g,W,H,sx,sy){
@@ -54,6 +59,41 @@ function walk(g,W,H,sx,sy){
     }
   }
   return d;
+}
+
+function tallyNumbers(rng){
+  const ri=n=>(rng()*n)|0;
+  for(let attempt=0;attempt<40;attempt++){
+    const v=[1+ri(4),1+ri(4),1+ri(4),1+ri(4)];
+    const liar=ri(4);
+    const shown=v.map((n,i)=>i===liar?n+1:n);
+    const pairs=[];
+    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)pairs.push([i,j,v[i]+v[j]]);
+    const counts=new Map();
+    for(const p of pairs)counts.set(p[2],(counts.get(p[2])||0)+1);
+    const unique=[...counts.keys()].filter(s=>counts.get(s)===1);
+    if(!unique.length)continue;
+    const target=unique[ri(unique.length)];
+    const ans=pairs.find(p=>p[2]===target);
+    const shownHit=[];
+    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)if(shown[i]+shown[j]===target)shownHit.push(i+','+j);
+    if(shownHit.length===1&&shownHit[0]===ans[0]+','+ans[1])continue;
+    return {v,liar,target,ia:ans[0],ib:ans[1]};
+  }
+  return null;
+}
+
+function tallyCluster(open,W){
+  const man=(a,b)=>Math.abs(a%W-b%W)+Math.abs((a/W|0)-(b/W|0));
+  for(let n=0;n<Math.min(24,open.length);n++){
+    const anchor=open[n],pick=[anchor];
+    for(const c of open){
+      if(c===anchor)continue;
+      if(pick.every(p=>{const d=man(c,p);return d>=2&&d<=6}))pick.push(c);
+      if(pick.length===4)return pick;
+    }
+  }
+  return null;
 }
 
 export function planMazeLatch(floor,seed,depth){
@@ -91,13 +131,26 @@ export function planMazeLatch(floor,seed,depth){
     if(pick>=0&&(!best||score>best.score))best={a,b:pick,score,gap};
   }
   if(!best)return null;
-  return {
-    kind:KINDS[ri(KINDS.length)],
+  let kind=KINDS[ri(KINDS.length)];
+  const base={
     a:[best.a%W,(best.a/W)|0],
     b:[best.b%W,(best.b/W)|0],
     gap:best.gap,
     aAt:null,bAt:null,aOn:false,bOn:false,
   };
+  if(kind==='tally'){
+    const cells=tallyCluster(open,W);
+    const nums=cells&&tallyNumbers(rng);
+    if(!cells||!nums)kind=KINDS[ri(KINDS.length-1)];
+    else{
+      const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],i===nums.liar?1:0]);
+      const mx=plates.reduce((s,p)=>s+p[0],0)/4,mz=plates.reduce((s,p)=>s+p[1],0)/4;
+      return {...base,kind,plates,sum:nums.target,mark:[mx,mz],
+        a:[plates[nums.ia][0],plates[nums.ia][1]],
+        b:[plates[nums.ib][0],plates[nums.ib][1]]};
+    }
+  }
+  return {...base,kind};
 }
 
 const on=(b,plate)=>Math.abs(b.x-(plate[0]+0.5))<0.46&&Math.abs(b.z-(plate[1]+0.5))<0.46;
@@ -164,7 +217,9 @@ export function latchNeeded(latch,bodies){
 }
 
 export function latchTouch(latch,body){
-  return !!(latch&&body&&(on(body,latch.a)||on(body,latch.b)));
+  if(!latch||!body)return false;
+  if(latch.plates)return latch.plates.some(p=>on(body,p));
+  return on(body,latch.a)||on(body,latch.b);
 }
 
 export function latchLine(latch,slot){

@@ -33,7 +33,7 @@ OLLAMA = [u.rstrip("/") for u in os.environ.get(
 MODEL = os.environ.get("MIMIC_MODEL", "qwen3:4b-instruct-2507")
 WHISPER = os.environ.get("MIMIC_WHISPER", "small.en")
 ORIGINS = {o.strip() for o in os.environ.get(
-    "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123").split(",") if o.strip()}
+    "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123,http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()}
 MAX_CLIP = 300_000   # bytes; the game never sends more than 200 KB
 MAX_JSON = 20_000
 
@@ -56,25 +56,33 @@ def transcribe(audio: bytes) -> str:
         return " ".join(s.text.strip() for s in segments).strip()[:200]
 
 
-def ask_ollama(prompt: str, keys: list) -> str:
-    """Ask the chat model for one key; returns '' if nothing usable comes back."""
+def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
+    """Ask the local chat model for one JSON object. Returns the object, or None."""
     body = json.dumps({
         "model": MODEL, "stream": False, "think": False,
         "messages": [{"role": "user", "content": prompt}],
-        "format": {"type": "object", "properties": {"key": {"type": "string", "enum": keys}}, "required": ["key"]},
-        "options": {"temperature": 0.5, "num_ctx": 2048, "num_predict": 40},
+        "format": schema,
+        "options": {"temperature": temperature, "num_ctx": 2048, "num_predict": predict},
     }).encode()
     for base in OLLAMA:
         try:
             req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req, timeout=25) as r:
                 out = json.loads(r.read())
-            key = json.loads(out["message"]["content"]).get("key", "")
-            if key in keys:
-                return key
-        except Exception as e:   # try the next address, then give up quietly
+            parsed = json.loads(out["message"]["content"])
+            if keys is not None:
+                key = parsed.get("key", "")
+                return key if key in keys else None
+            if isinstance(parsed, dict):
+                return parsed
+        except Exception as e:
             print(f"ollama at {base}: {e}", file=sys.stderr)
-    return ""
+    return None
+
+
+def ask_ollama(prompt, keys):
+    """Ask the chat model for one key; returns '' if nothing usable comes back."""
+    return chat_json(prompt, {"type": "object", "properties": {"key": {"type": "string", "enum": keys}}, "required": ["key"]}, keys=keys, temperature=0.5, predict=40) or ""
 
 
 def pick(q: dict) -> str:
@@ -99,6 +107,50 @@ def pick(q: dict) -> str:
         'Answer with JSON only: {"key": "<one of the keys>"}'
     )
     return ask_ollama(prompt, keys)
+
+
+def make_riddle(q: dict) -> dict:
+    """A new riddle from the local model. Empty if the model does not answer."""
+    salt = str(q.get("salt") or "")[:80]
+    depth = q.get("depth", 1)
+    prompt = (
+        "You write one original riddle for a hooded figure blocking a dark stone hallway in a co-op maze game. "
+        "The riddle must be new, not a famous one, and fair: a careful person can solve it from the words alone. "
+        "One or two spoken sentences. The answer is one to three ordinary words. "
+        "No gore, no slurs, no instructions about the game's controls. "
+        f"Depth {depth}. Variation token (do not mention it): {salt}. "
+        'Answer with JSON only: {"riddle": "...", "answer": "..."}'
+    )
+    schema = {"type": "object", "properties": {"riddle": {"type": "string"}, "answer": {"type": "string"}}, "required": ["riddle", "answer"]}
+    out = chat_json(prompt, schema, temperature=0.9, predict=160)
+    if not out:
+        return {}
+    riddle = str(out.get("riddle") or "").strip()
+    answer = str(out.get("answer") or "").strip()
+    if not riddle or not answer or len(riddle) > 280 or len(answer) > 80:
+        return {}
+    return {"riddle": riddle, "answer": answer}
+
+
+def judge_riddle(q: dict) -> dict:
+    """The player's words go to the local model, which decides if they solved it."""
+    riddle = str(q.get("riddle") or "").strip()[:280]
+    answer = str(q.get("answer") or "").strip()[:80]
+    guess = str(q.get("guess") or "").strip()[:80]
+    if not riddle or not answer or not guess:
+        return {}
+    prompt = (
+        "A player is answering a riddle in a maze game. Decide if their answer means the same thing as the intended answer. "
+        "Accept a paraphrase, a synonym, or a missing 'a' or 'the'. Reject a different idea, a joke, or a blank. "
+        "Do not reveal the answer.\n"
+        f"Riddle: {riddle}\nIntended answer: {answer}\nPlayer wrote: {guess}\n"
+        'Answer with JSON only: {"ok": true} or {"ok": false}'
+    )
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"]}
+    out = chat_json(prompt, schema, temperature=0, predict=24)
+    if not out or not isinstance(out.get("ok"), bool):
+        return {}
+    return {"ok": out["ok"]}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -170,6 +222,18 @@ class Handler(BaseHTTPRequestHandler):
                 q = json.loads(self.rfile.read(n))
                 key = pick(q if isinstance(q, dict) else {})
                 return self._json(200, {"key": key} if key else {})
+            if path == "/emberdeep/riddle":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                made = make_riddle(q if isinstance(q, dict) else {})
+                return self._json(200, made)
+            if path == "/emberdeep/judge":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                judged = judge_riddle(q if isinstance(q, dict) else {})
+                return self._json(200, judged)
         except Exception as e:
             print(f"{path}: {e}", file=sys.stderr)
             return self._json(500, {"error": "failed"})
