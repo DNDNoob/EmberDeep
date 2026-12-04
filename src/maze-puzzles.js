@@ -3,7 +3,8 @@
 // A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells','gaze','still','trade','tally'];
+const KINDS=['split','lantern','bells','gaze','still','trade','away','tally','twins'];
+const SIMPLE=['split','lantern','bells','gaze','still','trade','away'];
 const LINES={
   split:{
     notice:'Two pale rings in the dust. The floor is counting.',
@@ -40,6 +41,16 @@ const LINES={
     step:'One ring answers. The count is not finished.',
     seal:'The scratches and the grooves are still arguing.',
   },
+  away:{
+    notice:'The marks on the rings face outward.',
+    step:'You are still turned inward.',
+    seal:'The seal is looking the other way.',
+  },
+  twins:{
+    notice:'Four rings. Two of them are the same.',
+    step:'This one does not have a partner.',
+    seal:'The seal is waiting on the pair.',
+  },
 };
 
 function walk(g,W,H,sx,sy){
@@ -59,6 +70,17 @@ function walk(g,W,H,sx,sy){
     }
   }
   return d;
+}
+
+function twinNumbers(rng){
+  const ri=n=>(rng()*n)|0;
+  const twin=1+ri(4);
+  const pool=[1,2,3,4].filter(n=>n!==twin);
+  const o1=pool[ri(pool.length)];
+  const rest=pool.filter(n=>n!==o1);
+  const v=[twin,twin,o1,rest[ri(rest.length)]];
+  for(let i=3;i>0;i--){const j=ri(i+1),t=v[i];v[i]=v[j];v[j]=t}
+  return {v,ia:v.indexOf(twin),ib:v.lastIndexOf(twin)};
 }
 
 function tallyNumbers(rng){
@@ -138,14 +160,14 @@ export function planMazeLatch(floor,seed,depth){
     gap:best.gap,
     aAt:null,bAt:null,aOn:false,bOn:false,
   };
-  if(kind==='tally'){
+  if(kind==='tally'||kind==='twins'){
     const cells=tallyCluster(open,W);
-    const nums=cells&&tallyNumbers(rng);
-    if(!cells||!nums)kind=KINDS[ri(KINDS.length-1)];
+    const nums=cells&&(kind==='tally'?tallyNumbers(rng):twinNumbers(rng));
+    if(!cells||!nums)kind=SIMPLE[ri(SIMPLE.length)];
     else{
-      const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],i===nums.liar?1:0]);
+      const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],kind==='tally'&&i===nums.liar?1:0]);
       const mx=plates.reduce((s,p)=>s+p[0],0)/4,mz=plates.reduce((s,p)=>s+p[1],0)/4;
-      return {...base,kind,plates,sum:nums.target,mark:[mx,mz],
+      return {...base,kind,plates,sum:nums.target||0,mark:[mx,mz],
         a:[plates[nums.ia][0],plates[nums.ia][1]],
         b:[plates[nums.ib][0],plates[nums.ib][1]]};
     }
@@ -160,6 +182,12 @@ function facing(body,plate){
   const dx=(plate[0]+0.5)-body.x,dz=(plate[1]+0.5)-body.z,len=Math.hypot(dx,dz);
   if(len<0.05)return false;
   return (Math.cos(body.yaw)*dx+Math.sin(body.yaw)*dz)/len>0.5;
+}
+function facingAway(body,plate){
+  if(typeof body.yaw!=='number')return false;
+  const dx=(plate[0]+0.5)-body.x,dz=(plate[1]+0.5)-body.z,len=Math.hypot(dx,dz);
+  if(len<0.2)return false;
+  return (Math.cos(body.yaw)*dx+Math.sin(body.yaw)*dz)/len<-0.45;
 }
 
 export function latchTick(latch,bodies,time){
@@ -201,6 +229,7 @@ export function latchHeld(latch,bodies){
   if(latch.kind==='lantern')return A.some(p=>(p.fuel??0)>35&&B.some(q=>q.id!==p.id));
   if(latch.kind==='bells')return latch.aAt!=null&&latch.bAt!=null&&Math.abs(latch.aAt-latch.bAt)<=2.4;
   if(latch.kind==='gaze')return A.some(p=>facing(p,latch.b)&&B.some(q=>q.id!==p.id&&facing(q,latch.a)));
+  if(latch.kind==='away')return A.some(p=>facingAway(p,latch.b)&&B.some(q=>q.id!==p.id&&facingAway(q,latch.a)));
   if(latch.kind==='still'){
     const q=latch.quiet||{},now=latch.t??0;
     return A.some(p=>q[p.id]&&now-q[p.id].t>=1.6&&B.some(b=>b.id!==p.id&&q[b.id]&&now-q[b.id].t>=1.6));

@@ -178,6 +178,24 @@ function glitchScreen(parent,id,name,known){
         }
         ctx.fillStyle=held?'#eab8a1':'#c4dfbc';ctx.font='13px monospace';
         ctx.fillText(held?'CAUGHT IN STONE':phase>=29?'PUSHED THROUGH':'APPROACHING WALL',25,172);
+      }else if(id==='song'){
+        ctx.fillStyle='#120e0c';ctx.fillRect(14,42,width-28,height-70);
+        ctx.strokeStyle='#6d5b48';
+        for(const side of [-1,1]){
+          ctx.beginPath();ctx.moveTo(width/2,70);ctx.lineTo(width/2+side*150,188);ctx.stroke();
+        }
+        ctx.beginPath();ctx.moveTo(70,188);ctx.lineTo(width-70,188);ctx.stroke();
+        const bob=Math.sin(tick/5)*2,mouth=(tick%8<4)?7:3;
+        const kid=(ox,a)=>{
+          ctx.globalAlpha=a;
+          ctx.fillStyle='#d7c4ae';ctx.fillRect(183+ox,86+bob,16,14);
+          ctx.fillStyle='#241814';ctx.fillRect(181+ox,82+bob,20,8);
+          ctx.fillStyle='#c5c9cf';ctx.fillRect(176+ox,100+bob,30,42);
+          ctx.fillStyle='#6a3030';ctx.fillRect(188+ox,96+bob,5,mouth);
+          ctx.globalAlpha=1;
+        };
+        if(tick%9<2)kid(8,0.35);
+        kid(0,1);
       }else if(id==='hud'){
         ctx.fillStyle='#dc87b7';ctx.font='bold 26px monospace';
         ctx.fillText(tick%18<10?'DEPTH  -1':'D█PTH  ∞',48,109);

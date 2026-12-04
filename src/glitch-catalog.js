@@ -9,4 +9,5 @@ export const GLITCH_ARCHIVE=Object.freeze({
   fall:'Falling Through the World',
   loop:'Repeating Hall',
   clip:'Passed Through a Wall',
+  song:'Child\'s Song',
 });

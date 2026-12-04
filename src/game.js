@@ -7613,7 +7613,16 @@ function syncLatchMarks(){
       m.rotation.y=-dir;latchMarks.add(m);
     };
     tick(L.a,0xe7c27a,ang);tick(L.b,0x9fd7ff,ang+Math.PI);
-  }else if(L.kind==='tally'){
+  }else if(L.kind==='away'){
+    ring(L.a,0xb7c4b0,0.16,0.34);ring(L.b,0xb7c4b0,0.16,0.34);
+    const ang=Math.atan2(L.b[1]-L.a[1],L.b[0]-L.a[0]);
+    const tick=(plate,color,dir)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.015,0.045),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.95,depthWrite:false}));
+      m.position.set(plate[0]+0.5+Math.cos(dir)*0.28,0.04,plate[1]+0.5+Math.sin(dir)*0.28);
+      m.rotation.y=-dir;latchMarks.add(m);
+    };
+    tick(L.a,0xd5e0cf,ang+Math.PI);tick(L.b,0xd5e0cf,ang);
+  }else if(L.kind==='tally'||L.kind==='twins'){
     for(const p of L.plates){
       ring(p,0xcbb892,0.18,0.38);
       const n=p[2],cracked=p[3];
@@ -7624,7 +7633,7 @@ function syncLatchMarks(){
         if(broken){const slash=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.012,0.012),new THREE.MeshBasicMaterial({color:0x2a1814,depthWrite:false}));slash.rotation.x=-Math.PI/2;slash.rotation.z=0.8;slash.position.set(m.position.x,0.062,m.position.z);latchMarks.add(slash)}
       }
     }
-    for(let i=0;i<L.sum;i++){
+    if(L.kind==='tally')for(let i=0;i<L.sum;i++){
       const m=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,6),new THREE.MeshBasicMaterial({color:0xffe1a8,transparent:true,opacity:0.92,depthWrite:false}));
       m.position.set(L.mark[0]+0.5+(i-(L.sum-1)/2)*0.09,0.72,L.mark[1]+0.5);latchMarks.add(m);
     }
@@ -10408,14 +10417,14 @@ function lurkTick(dt){
 /* ---------- fake glitches: things that look like bugs and are not ---------- */
 // Every one of these is deliberate. They are rare, they happen only on your own screen, and they
 // never start while something is hunting you, so they unsettle without ever costing a life.
-// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip') forces one for testing.
+// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip'|'song') forces one for testing.
 // The freeze is the Frozen Frame (the park); __game.glitch('burn') forces the floor-11 version with the burning return on any floor.
 const GL={cd:60,used:{},frz:0,frzAfter:null,buzz:null,hist:[],histT:0,rb:null,rbN:0,figs:[],hole:null,fall:null,loop:null,
   ghosts:[],walked:null,queued:null,qT:0,peerH:new Map(),hudOv:{},hudSeq:null,chatT:0,dip:0,netEl:null,netT:0,park:null};
 const PARK=createGlitchPark(renderer,{audio:()=>ac&&!muted?ac:null,sfx});
 function glReset(){
   endWallClip();
-  glParkEnd(true);glFallEnd();glClearFreeze();GL.queued=null;
+  glParkEnd(true);glFallEnd();glClearFreeze();glSongEnd();GL.queued=null;
   GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.frz=0;GL.frzAfter=null;GL.hist=[];GL.rb=null;
   GL.figs=[];GL.ghosts=[];GL.fall=null;GL.loop=null;GL.hudOv={};GL.hudSeq=null;GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
   glHoleOff();
@@ -10466,6 +10475,7 @@ function glTick(dt,chasing){
   const opts=[['freeze',3],['rubber',3],['hud',4],['tpose',2],['hole',2.5]];
   if(R.depth>=3)opts.push(['fall',1]);
   if(MP.on&&mpAlive().length)opts.push(['replay',2]);
+  if(F.haunted||F.castle)opts.push(['song',5]);
   const ok=opts.filter(o=>(GL.used[o[0]]|0)<(o[0]==='hud'?2:1));
   let sum=0;for(const o of ok)sum+=o[1];
   let r=Math.random()*sum,pick=null;for(const o of ok){r-=o[1];if(r<=0){pick=o[0];break}}
@@ -10513,6 +10523,7 @@ function glStartEffect(k,forced){
     case 'fall':return glFall();
     case 'loop':return glLoopTry(forced);
     case 'clip':return glClipForce();
+    case 'song':return glSong();
   }
   return false;
 }
@@ -10710,8 +10721,84 @@ function glFigure(kind){
   if(kind==='tpose')noise(0.3,0.05,4200,3);
   return true;
 }
+function glSongBegin(){
+  glSongEnd();
+  if(!ac||!sfxBus)return;
+  const dry=ac.createGain(),delay=ac.createDelay(1),fb=ac.createGain(),dull=ac.createBiquadFilter(),out=ac.createGain(),pan=ac.createStereoPanner();
+  delay.delayTime.value=0.27;fb.gain.value=0.34;dull.type='lowpass';dull.frequency.value=1600;out.gain.value=0.0001;
+  const osc=ac.createOscillator(),over=ac.createOscillator(),og=ac.createGain();
+  osc.type='sine';over.type='triangle';og.gain.value=0.2;
+  osc.connect(dry);over.connect(og);og.connect(dry);
+  dry.connect(out);dry.connect(delay);delay.connect(dull);dull.connect(fb);fb.connect(delay);dull.connect(out);
+  out.connect(pan);pan.connect(sfxBus);
+  osc.start();over.start();
+  GL.song={osc,over,out,pan};
+}
+function glSongEnd(){
+  const s=GL.song;if(!s)return;GL.song=null;
+  if(!ac)return;
+  try{s.out.gain.cancelScheduledValues(ac.currentTime);s.out.gain.setTargetAtTime(0.0001,ac.currentTime,0.04)}catch(e){}
+  try{s.osc.stop(ac.currentTime+0.25);s.over.stop(ac.currentTime+0.25)}catch(e){}
+}
+function glSongMix(f){
+  const s=GL.song;if(!s||!ac)return;
+  const notes=[784,698,659,587,659,698,784,880,784,659,587,523];
+  const freq=notes[Math.floor(f.t/0.34)%notes.length]*(1+0.012*Math.sin(f.t*11));
+  s.osc.frequency.setTargetAtTime(freq,ac.currentTime,0.03);
+  s.over.frequency.setTargetAtTime(freq*2,ac.currentTime,0.03);
+  const d=Math.hypot(f.x-P.x,f.z-P.z);
+  const vol=(muted?0:0.05)*Math.max(0.2,1-d/16);
+  s.out.gain.setTargetAtTime(Math.max(0.0001,vol),ac.currentTime,0.08);
+  const ang=Math.atan2(f.z-P.z,f.x-P.x)-P.yaw;
+  s.pan.pan.setTargetAtTime(clamp(Math.sin(ang),-0.75,0.75),ac.currentTime,0.06);
+}
+function glSong(){
+  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
+  const wall=(x,z)=>{
+    if(F.haunted)return hauntedBlocked(F.haunted,x,z,P.y,.5,.18);
+    if(F.castle)return castleFloorBlocked(x,z,P.y);
+    return blocked(x,z);
+  };
+  let spot=null;
+  for(let d=2.8;d<8.2;d+=0.35){
+    const x=P.x+fx*d,z=P.z+fz*d;
+    if(wall(x,z))break;
+    if(d>=4)spot=[x,z];
+  }
+  if(!spot)return false;
+  let y=0;
+  if(F.haunted)y=hauntedGround(spot[0],spot[1],P.y);
+  else if(aboveCastleGround())y=CASTLE_GALLERY;
+  GL.figs.push({kind:'song',x:spot[0],z:spot[1],sx:spot[0],sz:spot[1],y,yaw:0,t:0,seen:0,away:0,tick:0});
+  glSongBegin();
+  return true;
+}
+function drawSinger(f,t){
+  const skin=[0.96,0.82,0.74,1],gown=[0.82,0.84,0.88,2],hair=[0.2,0.14,0.12,5],shoe=[0.15,0.12,0.1,3],mouth=[0.62,0.22,0.24,1];
+  const yaw=Math.atan2(P.z-f.z,P.x-f.x),open=0.006+Math.max(0,Math.sin(t*8))*0.016,sc=0.7;
+  const paint=(ox,oz)=>{
+    const B={p:[f.x+ox,f.y||0,f.z+oz],R:rYaw(yaw),lo:[0,0,0]};
+    ball(B,[0.03*sc,0.02,0.03*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
+    ball(B,[-0.03*sc,0.02,-0.01*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
+    seg(B,[0,0.05,0],[0,0.46*sc,0],0.1*sc,0.075*sc,gown);
+    ball(B,[0.01*sc,0.58*sc,0],[0.075*sc,0.082*sc,0.07*sc],skin);
+    ball(B,[-0.015*sc,0.64*sc,-0.01*sc],[0.08*sc,0.04*sc,0.072*sc],hair);
+    ball(B,[0.055*sc,0.55*sc,0],[0.012*sc,open,0.018*sc],mouth,true);
+  };
+  if(((t*7)|0)%8===0)paint(Math.cos(yaw+1.4)*0.12,Math.sin(yaw+1.4)*0.12);
+  paint(0,0);
+}
 function glFigTick(dt){
   for(const f of GL.figs){
+    if(f.kind==='song'){
+      f.t+=dt;
+      const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
+      const inView=d<14&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.35&&los(P.x,P.z,f.x,f.z,f.y||0);
+      if(inView){f.seen+=dt;f.away=0}else f.away+=dt;
+      glSongMix(f);
+      if(d<1.55||(f.seen>0.15&&f.away>0.45)||f.t>12){f.dead=true;glSongEnd()}
+      continue;
+    }
     f.t+=dt;
     const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
     const inView=d<12&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.6&&los(P.x,P.z,f.x,f.z);
@@ -10727,7 +10814,7 @@ function glFigTick(dt){
   GL.figs=GL.figs.filter(f=>!f.dead);
 }
 function glDraw(t,ex,ez,fwx,fwz){
-  for(const f of GL.figs)drawTpose(f,t);
+  for(const f of GL.figs){if(f.kind==='song')drawSinger(f,t);else drawTpose(f,t)}
   const rewind=GL.archiveRewind;
   if(rewind){
     const [rx,rz,ryaw,ry]=rewind.h[Math.floor(rewind.i)];

@@ -82,11 +82,12 @@ From depth 2, every minute or two, something goes wrong on purpose. It only happ
 - **A wall that never loaded:** a gap showing a grey floor that goes on forever and one lit doorway. Walk up and the wall pops back in.
 - **Falling through the floor** (depth 3 and deeper): you sink under the maze, fall toward a dark grid, and wake at the start of the floor, with the map showing only the path you walked.
 - **A hall that loops** (the Humming Rooms only): you are quietly put back at the start of a long hall. On the third pass a light is dead. On the fourth, something is standing at the far end.
+- **A child singing** (the Haunted House and the Abandoned Castle only): down the hall, a small voice, a little late, as if the stone is repeating it. A child is standing there. Get close, or look away, and the child and the song are both gone.
 - **A wall that is not there:** a small chance, once each time you slam into a wall at a full sprint, that the stone takes you. You are held inside it and cannot breathe, and then you are pushed through into the open cell beyond. It never opens a locked gate. In a shared game the others cannot see you for the rest of that floor. You can still see them and hear them.
 
 From depth 2, some floors also hide a neighbor whose shadow is wrong. It wears a cartographer's or a delver's face and wanders. It does not hunt unless you look at it for too long. The shadow on the floor is a different, worse shape.
 
-For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
+For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip' | 'song')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
 
 ### Adding a glitch
 
