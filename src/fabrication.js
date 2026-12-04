@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
+import {fetchFabrication} from './fabrication-access.js';
 import {
-  FABRICATION_API,FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
+  FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
   MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
   decodeFabricationMesh,fabricationSpotFree,readFabricationPlacement,validFabricationAsset,
 } from './fabrication-protocol.js';
@@ -12,7 +13,7 @@ const linearColor=Float32Array.from({length:256},(_,byte)=>{
 });
 
 async function api(path,options){
-  const response=await fetch(FABRICATION_API+path,options);
+  const response=await fetchFabrication(path,options);
   const data=await response.json().catch(()=>null);
   if(!response.ok||!data)throw new Error(data?.error||'The fabrication service is unavailable.');
   return data;
@@ -23,7 +24,7 @@ export function fetchFabricationAsset(id){
   if(!validFabricationAsset(id))return Promise.reject(new Error('Invalid prop ID.'));
   if(assets.has(id))return assets.get(id);
   if(assets.size>=24)assets.delete(assets.keys().next().value);
-  const loaded=fetch(FABRICATION_API+'/assets/'+id).then(async response=>{
+  const loaded=fetchFabrication('/assets/'+id).then(async response=>{
     const bytes=Number(response.headers.get('Content-Length'));
     if(!response.ok||!bytes||bytes>MAX_FABRICATION_BYTES)throw new Error('This prop is unavailable.');
     return decodeFabricationMesh(await response.arrayBuffer());
@@ -47,18 +48,22 @@ export function fabricationGeometry(data){
   return geometry;
 }
 
-export function createFabricationPanel({canUse,startPreview,announce}){
+export function createFabricationPanel({canUse,startPreview,rotatePrint,announce}){
   const input=document.getElementById('fabricationPrompt');
   const method=document.getElementById('fabricationMethod');
   const generate=document.getElementById('fabricationGenerate');
   const preview=document.getElementById('fabricationPreview');
+  const rotate=document.getElementById('fabricationScreenRotate');
   const status=document.getElementById('fabricationStatus');
   let asset=null,working=false,available=false,checking=false,demo=false,imageAvailable=false,openTextAvailable=false,message='';
-  let autoScale=1;
+  let autoScale=1,turn=0,statusRevision=0;
   function draw(){
     generate.disabled=working||!available||input.value.trim().length<3;
     preview.hidden=!asset;
     preview.disabled=working;
+    rotate.hidden=!asset;
+    rotate.disabled=working;
+    rotate.textContent=`Rotate (${turn*45}°)`;
     method.disabled=working||!available;
     let hint='';
     if(demo&&method.value==='image')hint='Demo mode uses a sample turnaround.';
@@ -74,12 +79,13 @@ export function createFabricationPanel({canUse,startPreview,announce}){
   });
   async function finish(job){
     const until=Date.now()+180000;
+    const pollMs=job.mode==='text'?300:650;
     let reported=job.phase;
     while(job.state==='working'){
       if(Date.now()>until)throw new Error('The fabricator took too long. Try a simpler prop.');
       if(FABRICATION_PHASES.includes(job.phase)){message=job.phase+'…';draw()}
       if(job.phase!==reported&&FABRICATION_PHASES.includes(job.phase)){reported=job.phase;announce(reported)}
-      await new Promise(resolve=>setTimeout(resolve,650));
+      await new Promise(resolve=>setTimeout(resolve,pollMs));
       job=await api('/jobs/'+job.id);
     }
     if(job.state!=='ready'||!validFabricationAsset(job.asset))throw new Error(job.error||'The prop could not be generated.');
@@ -91,7 +97,7 @@ export function createFabricationPanel({canUse,startPreview,announce}){
   }
   generate.onclick=async()=>{
     if(working||!available||!canUse())return;
-    working=true;asset=null;message='Starting fabrication…';draw();
+    working=true;asset=null;turn=0;message='Starting fabrication…';draw();
     announce('Starting fabrication');
     try{
       const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -102,27 +108,37 @@ export function createFabricationPanel({canUse,startPreview,announce}){
     }catch(error){message=error.message;announce('Build failed')}
     finally{working=false;draw()}
   };
+  rotate.onclick=()=>{
+    if(!asset||working||!canUse())return;
+    turn=(turn+1)%8;
+    rotatePrint(asset,turn);
+    draw();
+  };
   preview.onclick=async()=>{
     if(!asset||!canUse()||working)return;
     try{
       const data=await fetchFabricationAsset(asset);
-      if(canUse())startPreview(asset,data,autoScale);
+      if(canUse())startPreview(asset,data,autoScale,turn);
     }catch(error){message=error.message;draw()}
   };
   draw();
-  return {
-    open(){
-      if(checking||available)return;
+  function open(refresh=false){
+      if(!refresh&&(checking||available))return;
+      const revision=++statusRevision;
+      if(refresh){available=false;asset=null;assets.clear()}
       checking=true;message='';draw();
       api('/status').then(result=>{
+        if(revision!==statusRevision)return;
         available=result.available===true;demo=result.demo===true;
         imageAvailable=result.imageAvailable===true||demo;
         openTextAvailable=result.openTextAvailable===true;
         method.querySelector('option[value="image"]').disabled=!imageAvailable;
-        if(!available)message='The fabrication service is offline.';
-      }).catch(()=>{message='The fabrication service is offline.'}).finally(()=>{checking=false;draw()});
-    },
-  };
+        if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':'The fabrication service is offline.';
+      }).catch(()=>{if(revision===statusRevision)message='The fabrication service is offline.'}).finally(()=>{
+        if(revision===statusRevision){checking=false;draw()}
+      });
+  }
+  return {open,refreshAccess:()=>open(true)};
 }
 
 export function createFabricationStage(parent,onPlace){
@@ -259,8 +275,8 @@ export function createFabricationStage(parent,onPlace){
   slider.oninput=()=>setScale(Number(slider.value));
   return {
     get editing(){return !!preview},
-    preview(asset,data,defaultScale=1){
-      cancel();nextYaw=0;
+    preview(asset,data,defaultScale=1,turn=0){
+      cancel();nextYaw=turn;
       const mesh=model(data,true);mesh.visible=false;mesh.name='Fabrication preview';
       group.add(mesh);preview={asset,mesh};controls.hidden=false;confirm.disabled=true;
       autoScale=defaultScale;
