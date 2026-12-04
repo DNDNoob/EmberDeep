@@ -7622,6 +7622,22 @@ function syncLatchMarks(){
       m.rotation.y=-dir;latchMarks.add(m);
     };
     tick(L.a,0xd5e0cf,ang+Math.PI);tick(L.b,0xd5e0cf,ang);
+  }else if(L.kind==='rope'){
+    ring(L.a,0xb08948,0.16,0.36);ring(L.b,0x6b5344,0.16,0.34);
+    const coil=new THREE.Group();coil.userData.rope=1;
+    for(let i=0;i<3;i++){
+      const m=new THREE.Mesh(new THREE.TorusGeometry(0.11+i*0.02,0.016,6,16),new THREE.MeshBasicMaterial({color:0xc4a46a}));
+      m.rotation.x=Math.PI/2;m.position.y=0.045+i*0.018;coil.add(m);
+    }
+    coil.position.set(L.a[0]+0.5,0,L.a[1]+0.5);latchMarks.add(coil);latchMarks.userData.coil=coil;
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.46,0.08),new THREE.MeshBasicMaterial({color:0x6b5344}));
+    post.position.set(L.b[0]+0.5,0.25,L.b[1]+0.5);latchMarks.add(post);
+    const segs=[];
+    for(let i=0;i<16;i++){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.032,6,5),new THREE.MeshBasicMaterial({color:0xc4a46a}));
+      m.userData.rope=1;m.visible=false;latchMarks.add(m);segs.push(m);
+    }
+    latchMarks.userData.segs=segs;
   }else if(L.kind==='tally'||L.kind==='twins'){
     for(const p of L.plates){
       ring(p,0xcbb892,0.18,0.38);
@@ -7641,6 +7657,20 @@ function syncLatchMarks(){
     ring(L.a,L.kind==='lantern'?0xffb15a:0xe7c27a,0.16,0.36);ring(L.b,0x9fd7ff,0.16,0.36);
   }
   scene.add(latchMarks);
+}
+function poseRope(){
+  const L=F&&F.latch;
+  if(!latchMarks||!L||L.kind!=='rope')return;
+  const segs=latchMarks.userData.segs,reach=L.reach||0;
+  const ax=L.a[0]+0.5,az=L.a[1]+0.5,bx=L.b[0]+0.5,bz=L.b[1]+0.5;
+  const sag=0.05+0.26*(1-Math.min(1,reach));
+  if(segs)for(let i=0;i<segs.length;i++){
+    const t=(i+1)/(segs.length+1),along=t*reach,m=segs[i];
+    m.visible=reach>0.03;
+    m.position.set(ax+(bx-ax)*along,0.07+Math.sin(t*Math.PI)*sag*Math.min(1,reach*1.2),az+(bz-az)*along);
+  }
+  const coil=latchMarks.userData.coil;
+  if(coil){const s=0.32+0.68*(1-Math.min(1,reach));coil.scale.set(s,s,s)}
 }
 function latchBodies(){
   const B=[];
@@ -11166,7 +11196,7 @@ function render(t,fieldPhoto=false){
   resize();
   if(!F){renderer.clear();return}
   UT.value=t;
-  if(latchMarks){const k=0.92+0.08*Math.sin(t*(F.latch?.kind==='still'?0.7:2.4));latchMarks.visible=state==='play'||state==='pause';for(const m of latchMarks.children)m.scale.set(k,k,1)}
+  if(latchMarks){const k=0.92+0.08*Math.sin(t*(F.latch?.kind==='still'?0.7:2.4));latchMarks.visible=state==='play'||state==='pause';for(const m of latchMarks.children)if(!m.userData.rope)m.scale.set(k,k,1);poseRope()}
   const title=state==='title';
   rangerDraw(!title&&state!=='dead',t);
   const DC=title?null:danceCam(),SC=STUDIO&&STUDIO.cam||DC;

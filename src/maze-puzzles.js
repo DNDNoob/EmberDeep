@@ -3,8 +3,8 @@
 // A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells','gaze','still','trade','away','tally','twins'];
-const SIMPLE=['split','lantern','bells','gaze','still','trade','away'];
+const KINDS=['split','lantern','bells','gaze','still','trade','away','rope','tally','twins'];
+const SIMPLE=['split','lantern','bells','gaze','still','trade','away','rope'];
 const LINES={
   split:{
     notice:'Two pale rings in the dust. The floor is counting.',
@@ -50,6 +50,11 @@ const LINES={
     notice:'Four rings. Two of them are the same.',
     step:'This one does not have a partner.',
     seal:'The seal is waiting on the pair.',
+  },
+  rope:{
+    notice:'A coil of rope, and a bare hitch.',
+    step:'The rope is still in the coil.',
+    seal:'The seal is waiting on the rope.',
   },
 };
 
@@ -218,6 +223,33 @@ export function latchTick(latch,bodies,time){
       if(on(body,latch.b))s.b=true;
     }
   }
+  if(latch.kind==='rope'){
+    const R=latch.rope||(latch.rope={holder:null,walker:null,reach:0,tied:false});
+    const ax=latch.a[0]+0.5,az=latch.a[1]+0.5,bx=latch.b[0]+0.5,bz=latch.b[1]+0.5;
+    const span=Math.max(0.5,Math.hypot(bx-ax,bz-az));
+    const holders=bodies.filter(b=>on(b,latch.a));
+    const holder=holders.find(b=>b.id===R.holder)||holders[0];
+    if(!holder){R.holder=null;R.walker=null;R.reach=0;R.tied=false}
+    else{
+      R.holder=holder.id;
+      if(R.tied){
+        if(!bodies.some(b=>b.id!==holder.id&&on(b,latch.b))){R.tied=false;R.reach=0;R.walker=null}
+        else R.reach=1;
+      }else{
+        let walker=R.walker&&bodies.find(b=>b.id===R.walker&&b.id!==holder.id);
+        if(!walker){
+          walker=bodies.find(b=>b.id!==holder.id&&Math.hypot(b.x-ax,b.z-az)<1.25);
+          R.walker=walker?walker.id:null;
+          R.reach=0;
+        }
+        if(walker){
+          R.reach=Math.min(1,Math.hypot(walker.x-ax,walker.z-az)/span);
+          if(on(walker,latch.b)){R.tied=true;R.reach=1}
+        }
+      }
+    }
+    latch.reach=R.reach;latch.tied=R.tied;
+  }
 }
 
 export function latchHeld(latch,bodies){
@@ -238,6 +270,7 @@ export function latchHeld(latch,bodies){
     const seen=latch.seen||{};
     return A.some(p=>seen[p.id]?.b&&B.some(q=>q.id!==p.id&&seen[q.id]?.a));
   }
+  if(latch.kind==='rope')return !!latch.tied;
   return true;
 }
 
