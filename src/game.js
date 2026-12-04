@@ -9,7 +9,6 @@ import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {makeSurfaces} from './textures.js';
 import {openRoom,newRoomCode,cleanCode} from './net.js';
-import {validShipPresence,validShipWorld} from './ship-network.js';
 import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
@@ -28,8 +27,9 @@ import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
 import {beeSenseTarget,senseMarker} from './stillwood-honey.js';
 import {ROOM_MOBS} from './room-mobs.js';
-import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
-  creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob,normalizeResearchRecord} from './mob-research.js';
+import {handleMessage,queuedInLift} from './mp/index.js';
+import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
+  creditResearch,validResearchPhoto,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
 import {createPhone} from './phone.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
@@ -55,7 +55,6 @@ import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
-import {isBunkPosition} from './bunk-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
@@ -8338,390 +8337,12 @@ function mpRecv(m,from){
   const inRun=state!=='title'&&state!=='dead'&&!(MP.guest&&!MP.wantJoin);
   const here=m.d===R.depth;
   if(state==='title'&&hub.riding&&sharedLift.trip&&m.d===sharedLift.trip.depth&&sharedLift.trip.members.includes(from)
-    &&['got','pk','door'].includes(m.k)&&sharedLift.waiting.length<256){
+    &&queuedInLift(m.k)&&sharedLift.waiting.length<256){
     sharedLift.waiting.push([m,from]);return;
   }
-  switch(m.k){
-    case 'phoneCall':phoneCalls.receive(m,from);break;
-    case 'doorFieldwork':{
-      if(!fromHost||m.seed!==R.seed||!Object.hasOwn(DOOR_FIELDWORK,m.id))return;
-      const entry=readFieldwork({[m.id]:m.entry})[m.id];
-      if(!entry)return;
-      if(m.mastery){if(archiveRun?.mastery===m.id)archiveRun.evidence=entry}
-      else if(m.run===researchId()&&!archiveRun){
-        if(m.credit)saveFieldwork(m.id,entry);
-        else{
-          sharedFieldwork[m.id]=entry;
-          if(MP.run?.seed===R.seed)MP.run.fieldwork=sharedFieldwork;
-        }
-      }
-      drawFieldwork();break;}
-    case 'doorStudyStart':
-      if(fromHost&&MP.guest&&state==='title'&&!hub.riding&&!hub.intro?.active)openMastery(m);
-      break;
-    case 'doorStudyResult':
-      if(fromHost&&m.seed===R.seed&&m.id===archiveRun?.mastery&&typeof m.won==='boolean')finishMastery(m.won);
-      break;
-    case 'shipPresence':
-      if(!MP.ship||!validShipPresence(m.pose))return;
-      p.ship=m.pose;p.hub=null;p.run=false;p.look=normalizeAppearance(m.look);
-      break;
-    case 'shipWorld':
-      if(MP.ship&&fromHost&&validShipWorld(m.world))hub.intro?.syncCrewWorld(m.world);
-      break;
-    case 'shipAction':{
-      if(!MP.ship||!MP.host||!p.ship||!validShipPresence(m.pose)||m.pose.stage!==p.ship.stage||
-        Math.hypot(p.ship.x-m.pose.x,p.ship.y-m.pose.y,p.ship.z-m.pose.z)>3)return;
-      p.ship=m.pose;
-      hub.intro?.applyCrewAction(m.action,{id:p.id,ship:p.ship,selection:m.selection});
-      break;}
-    case 'hub':{
-      const a=m.a;
-      if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
-      const [x,y,z,yaw]=a;
-      if(Math.abs(x)>21&&!isBunkPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
-      const station=['settings','guide','news','lift'].includes(m.station)?m.station:null;
-      let ride=null;
-      if(m.ride&&sharedLift.trip&&m.ride===sharedLift.trip.id){
-        ride=m.ride;
-        if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
-      }
-      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;
-      if(m.look!==p.look)p.look=normalizeAppearance(m.look);
-      if(validLiftDepth(m.deepest))p.deepest=m.deepest;
-      if(MP.host)terminalSession.expire();
-      break;}
-    case 'terminalSelect':
-      if(MP.host)terminalSession.select(from,m);
-      break;
-    case 'terminalState':
-      if(MP.guest&&fromHost)terminalSession.update(m.session,m.revision);
-      break;
-    case 'liftPick':
-      if(MP.host)selectLiftDepth(from,m.depth);
-      break;
-    case 'liftDepart':
-      if(MP.host)requestLiftDeparture(from,m);
-      break;
-    case 'liftSelection':
-      if(fromHost&&(validLiftDepth(m.depth)||m.depth===0&&m.pending)&&validLiftDepth(m.max)&&m.depth<=m.max&&!sharedLift.trip){
-        const reached=validLiftDepth(m.deepest)&&m.deepest<=m.max?m.deepest:1;
-        sharedLift.selection={depth:m.depth,max:m.max,deepest:reached,by:String(m.by||'').slice(0,16),pending:!!m.pending};
-        updateLiftScreen();
-      }
-      break;
-    case 'liftStart':
-      if(fromHost)startSharedLift(m);
-      break;
-    case 'liftMotion':
-      if(fromHost&&sharedLift.trip?.id===m.id&&[m.travel,m.extra].every(Number.isFinite)){
-        const previous=sharedLift.trip.motion;
-        if(previous&&(m.travel<previous.travel||m.extra<previous.extra||previous.docked&&!m.docked))return;
-        sharedLift.trip.motion={travel:m.travel,extra:m.extra,y:Number.isFinite(m.y)?m.y:undefined,docked:!!m.docked,gaps:Array.isArray(m.gaps)?m.gaps:null};
-        if(m.docked)updateLiftScreen();
-      }
-      break;
-    case 'liftHold':
-      if(fromHost&&state==='play')say('Everyone in the run needs to board the lift.',3);
-      break;
-    case 'liftLobby':
-      if(fromHost){MP.run=null;mpTitle()}
-      break;
-    case 'liftAbort':
-      if(fromHost&&sharedLift.trip?.id===m.id){
-        hub.resetLift();resetSharedLift();mpTitle();
-      }
-      break;
-    case 'hi':
-      p.name=String(m.n||'Delver').slice(0,16);
-      if(m.h&&MP.guest&&(!MP.hostId||MP.hostId===from||!MP.peers.has(MP.hostId))){MP.hostId=from;p.host=true}
-      if(!p.greeted){p.greeted=true;if(inRun)say(p.name+' joined',2.5);mpSys(p.name+' joined');if(MP.host&&state!=='title'&&state!=='dead')mpSendRun(from)}
-      if(MP.host){
-        if(MP.ship&&hub.intro)mpSend({k:'shipWorld',world:hub.intro.crewWorld()},from);
-        terminalSession.sync();
-        if(!sharedLift.trip)publishLiftSelection(from);
-        else if(hub.riding)mpSend({k:'liftStart',...sharedLift.trip.packet},from);
-      }
-      mpTitle();break;
-    case 'run':{
-      if(!fromHost)return;
-      m.research=readResearchArchive(m.research);
-      MP.run=m;
-      const sameTrip=!!(m.liftTrip&&(m.liftTrip===sharedLift.trip?.id||m.liftTrip===sharedLift.lastTrip));
-      if(sameTrip&&inRun&&here&&m.seed===R.seed){
-        sharedFieldwork=readFieldwork(m.fieldwork);
-        drawFieldwork();
-        if(m.research)for(const {type} of ARCHIVE_MOBS){
-          const next=m.research[type];
-          if(next.id!==researchId()||next.revision>mobResearch[type].revision)updateMobResearch(type,next);
-        }
-        syncResearchDrops(m);
-      }
-      // Same trip and already aboard: the landing walk enters the maze. Don't restart it.
-      if(MP.wantJoin&&!hub.riding&&!sameTrip)mpApplyRun(m);
-      // Anyone still in the hall gets the lift back, so they can catch up.
-      if(!hub.riding&&sharedLift.trip){
-        sharedLift.trip=null;sharedLift.pending=0;hub.watchLift(null);updateLiftScreen();
-      }
-      mpTitle();break;}
-    case 'mobResearch':{
-      const {type,research}=m,current=MP.run?.research?.[type];
-      if(!fromHost||!validMobResearch(type,research)||research.id!==current?.id||research.revision<=current.revision)return;
-      const next=normalizeResearchRecord(research);
-      MP.run.research[type]=next;
-      if(inRun&&researchId()===next.id)updateMobResearch(type,next,true);
-      break;}
-    case 'researchTrial':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&p.run&&!p.away&&!p.down&&!p.ko&&p.d===R.depth&&mpFresh(p))routeResearchTrial(m.type);
-      break;
-    case 'mobEvidence':{
-      if(!MP.host||!inRun||!here||m.id!==researchId()||!isResearchType(m.type)||!mpFresh(p)||!p.run||p.d!==R.depth||p.down||p.ko||p.away||!Number.isInteger(m.i))return;
-      const s=reportedResearchSubject(m.type,m),photo=m.image!==undefined;
-      if(photo&&!validResearchPhoto(m.image))return;
-      const seen=s?.type===m.type&&mobVisible(s,p,photo);
-      if(photo){
-        const gain=seen?recordMobPhoto(s,m.image):null;
-        mpSend({k:'mobPhotoResult',id:researchId(),type:m.type,gain},from);
-      }else if(seen)earnMobResearch(m.type,'discover');
-      break;}
-    case 'privateMobEvent':{
-      if(!MP.host||!inRun||!here||m.id!==researchId()||!researchMob(m.type)?.private||!['sound','behavior'].includes(m.kind)||
-        !p.run||p.d!==R.depth||p.down||p.away||!mpFresh(p)||!Number.isInteger(m.i)||mobResearch[m.type].events.some(e=>e.kind===m.kind))return;
-      const s=reportedResearchSubject(m.type,m);
-      if(s)captureMobEvent(m.kind,s,null,from);
-      break;}
-    case 'mobPhotoResult':
-      if(fromHost&&m.id===researchId()&&isResearchType(m.type)&&(m.gain===null||m.gain===false||Number.isInteger(m.gain)))mobPhotoResult(m.type,m.gain);
-      break;
-    case 'mobRecord':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&mpFresh(p)&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&
-        (['stop','pause','resume'].includes(m.mode)||isResearchType(m.type)&&researchMob(m.type).profile!=='sighting'&&(m.mode==='start'||
-          m.mode==='help'&&researchMob(m.type).profile==='defense'&&mobStage(m.type,75))))
-        setMobRecorder(from,m.mode,m.type);
-      break;
-    case 'mobRecordState':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&
-        (m.session===null||(m.session?.until===null||Number.isFinite(m.session?.until))&&typeof m.session.help==='boolean'&&isResearchType(m.session.type))){
-        showMobRecorder(m.session);
-        if(m.session?.until===null&&phone.open)requestMobRecorder('resume');
-      }
-      break;
-    case 'mobEventSaved':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&
-        researchEventName(researchMob(m.type),m.kind)&&Number.isInteger(m.gain))mobEventSaved(m.type,m.kind,m.gain);
-      break;
-    case 'researchMobSound':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)&&mobEventInRange(P,m.x,m.z,'sound'))
-        sfx(researchMob(m.type).sound);
-      break;
-    case 'researchDrop':{
-      if(!fromHost||!validResearchDrop(m.drop))return;
-      const run=MP.run;
-      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops)&&!run.drops.some(drop=>drop[0]===m.drop[0]))run.drops.push(m.drop);
-      if(inRun&&here&&m.id===researchId())addResearchDrop(m.drop);
-      break;}
-    case 'researchPickup':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&mpFresh(p)&&Number.isSafeInteger(m.drop))
-        claimResearchDrop(F.items.find(it=>it.researchDrop===m.drop),p);
-      break;
-    case 'researchClaimed':{
-      if(!fromHost||!Number.isSafeInteger(m.drop))return;
-      const run=MP.run;
-      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops))run.drops=run.drops.filter(drop=>drop[0]!==m.drop);
-      if(!inRun||!here||m.id!==researchId())return;
-      const it=F.items.find(it=>it.researchDrop===m.drop);
-      if(it&&!it.got){if(m.winner===MP.id)collect(it,true);else it.got=true}
-      break;}
-    case 'researchWound':{
-      if(!MP.host||m.id!==researchId())return;
-      const hit=p.researchHit;
-      if(!hit||m.q!==hit.q||m.type!==hit.s.type)return;
-      if(m.death&&hit.wounded){p.researchHit=null;earnMobResearch(hit.s.type,'death')}
-      else if(!m.death&&!hit.wounded){hit.wounded=true;mobEncounterCredit(hit.s,'take')}
-      break;}
-    case 'mobGuard':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)){
-        potBurst(m.x,.65,m.z,[.43,.84,.65],18,.75);
-        if(m.victim===MP.id)say('A '+researchMob(m.type).name+' came to your defense.',2);
-      }
-      break;
-    case 'p':{
-      const a=m.a;if(!Array.isArray(a))return;
-      p.hub=null;
-      if(m.look!==p.look)p.look=normalizeAppearance(m.look);
-      p.positionAt=performance.now();
-      p.d=m.d;p.x=+a[0];p.z=+a[1];p.y=+a[2];p.yaw=+a[3];p.pitch=+a[4];p.fu=+a[5];p.down=!!(a[6]&1);p.safe=!!(a[6]&2);p.run=!!(a[6]&4);p.away=!!(a[6]&8);p.mounted=!!(a[6]&16);p.unseen=!!(a[6]&32);p.hp=a[7];p.form=a[6]>>6&3;p.fat=!!(a[6]&256);p.pox=!!(a[6]&512);p.frz=!!(a[6]&1024);p.bob=!!(a[6]&2048);p.hedge=!!(a[6]&4096);p.curl=a[6]&8192?1:a[6]&16384?2:0;p.mirror=!!(a[6]&32768);p.crouched=!!(a[6]&65536);p.baby=!!(a[6]&131072);p.pf=a[8]|0;p.web=+a[9]||0;p.ko=+a[10]||0;p.slugs=a[11]|0;
-      p.ranger=Array.isArray(m.ranger)&&m.ranger.length===8&&m.ranger.every(Number.isFinite)&&Math.hypot(m.ranger[0]-p.x,m.ranger[2]-p.z)<12?m.ranger:null;
-      if(p.rx===undefined||p.rd!==p.d||Math.hypot(p.x-p.rx,p.z-p.rz)>3){p.rx=p.x;p.rz=p.z;p.ry=p.y;p.ryaw=p.yaw;p.rpitch=p.pitch;p.rd=p.d}
-      if(inRun&&here&&p.run&&!p.down&&!p.away)triggerCastleHatch(p.x,p.y,p.z);
-      break;}
-    case 'm':{
-      if(!fromHost||!inRun||!here)return;
-      const e=m.t-R.time;if(Math.abs(e)>1)R.time=m.t;else R.time+=e*0.2;
-      if(F.haunted&&Number.isInteger(m.haunted)){
-        F.haunted.doors.forEach((d,i)=>{if(!d.opened&&(m.haunted&(1<<i))){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}});
-        if(m.haunted&4){const keeper=F.shades.find(s=>s.type===GROUNDSKEEPER);if(keeper)keeper.dead=true}
-      }
-      if(F.back&&(m.b|0)!==(F.blk|0))setBlk(m.b|0);
-      let j=0;const a=m.s||[],following=new Set(Array.isArray(m.ml)?m.ml:[]);
-      for(const s of F.shades){
-        if(s.type===3)continue;
-        if(j+5>=a.length)break;
-        s.mooseFollowing=following.has(j/6);
-        s.nx=a[j];s.nz=a[j+1];s.face=a[j+2];s.state=a[j+3];s.stun=a[j+4];s.frozen=!!a[j+5];s.pv=Array.isArray(m.pv)?m.pv[j/6]|0:0;{const hp=Array.isArray(m.hp)?m.hp[j/6]|0:0;if(hp){if(s.hpPct&&hp<s.hpPct)s.hitT=0.25;s.hpPct=hp;s.hpShow=1.2}else s.hpPct=0}j+=6;
-        s.gx=Math.floor(s.nx);s.gy=Math.floor(s.nz);s.px=-1;
-        if(s.x<0||Math.hypot(s.nx-s.x,s.nz-s.z)>2.5){s.x=s.nx;s.z=s.nz}
-      }
-      if(Array.isArray(m.mi)){const q=m.mi;Object.assign(MIM,{x:+q[0],z:+q[1],face:+q[2],st:q[3]|0,as:String(q[4]||''),vic:String(q[5]||'')});if(MIM.st===2||MIM.st===3){if(Math.abs(MIM.t-q[6])>0.3)MIM.t=+q[6]}}
-      const ids=new Set();
-      if(Array.isArray(m.moose))for(const q of m.moose.slice(0,32)){
-        if(!Array.isArray(q)||typeof q[0]!=='string'||q.length<4||!q.slice(1,4).every(Number.isFinite))continue;
-        const [id,x,z,yaw,hearts]=q,hp=Number.isInteger(hearts)?Math.max(0,Math.min(3,hearts)):3;ids.add(id);
-        let lure=mooseLures.get(id);
-        if(!lure){lure={x,z};mooseLures.set(id,lure);if(hp&&Math.hypot(x-P.x,z-P.z)<15)sfx('moose')}
-        if(hp<lure.hp)sprayMooseHit(x,z);
-        Object.assign(lure,{nx:x,nz:z,yaw,hp,active:hp>0});
-      }
-      for(const id of mooseLures.keys())if(!ids.has(id))mooseLures.delete(id);
-      break;}
-    case 'mooseLure':{
-      if(!MP.host||!inRun||!here||!p.run||p.down||p.away||p.safe||!Number.isSafeInteger(m.q))return;
-      const near=[m.x,m.z,m.yaw].every(Number.isFinite)&&Math.hypot(m.x-p.x,m.z-p.z)<1.5;
-      if(p.mooseRequest!==m.q){p.mooseRequest=m.q;p.mooseResult=near&&startMooseLure(from,m.x,m.z,m.yaw)}
-      mpSend({k:'mooseResult',d:R.depth,q:m.q,ok:p.mooseResult},from);
-      break;}
-    case 'mooseResult':
-      if(!fromHost||!inRun||P.moosePending?.q!==m.q||P.moosePending?.depth!==m.d)return;
-      P.moosePending=null;
-      if(m.ok)finishMooseSacrifice();else say('Face an open hall and try again.',2);
-      break;
-    case 'hauntedProp':{
-      if(!MP.host||!inRun||!here||!F.haunted||!p.run||p.down||p.away)break;
-      const d=propInReach(F.haunted,p.x,p.z,p.y,p.yaw);
-      if(d&&d===F.haunted.doors[m.i]){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}
-      break;}
-    case 'rangerKick':{
-      if(!MP.host||!inRun||!here||!p.run||p.down||p.ko||p.safe||!mpFresh(p)||
-        !Number.isSafeInteger(m.q)||!Number.isInteger(m.i)||![m.x,m.z,p.x,p.z].every(Number.isFinite))break;
-      let receipt=rangerReceipts.get(from);
-      if(receipt?.id!==m.q){
-        const ok=rangerRewards.has(from)&&rangerDefeat(from,F.shades[m.i],m.x,m.z,p);
-        if(ok)rangerRewards.delete(from);
-        receipt={id:m.q,ok};
-        rangerReceipts.set(from,receipt);
-      }
-      mpSend({k:'rangerResult',d:R.depth,q:m.q,ok:receipt.ok},from);
-      break;
-    }
-    case 'rangerResult':{
-      if(!fromHost||!inRun||!here||!ranger?.ask||ranger.ask.id!==m.q)break;
-      ranger.ask=null;
-      if(m.ok)ranger.killed=true;
-      else Object.assign(ranger,{target:null,attack:0,kick:0});
-      break;
-    }
-    case 'rangerBurst':
-      if(inRun&&here&&p.run&&mpFresh(p)&&[m.x,m.y,m.z,p.x,p.z].every(Number.isFinite)&&
-        Math.hypot(m.x-p.x,m.z-p.z)<12&&Math.abs(m.y-(p.y||0))<3)rangerBurst(m.x,m.y,m.z);
-      break;
-    case 'wh':{if(!MP.host||!inRun||!here||!Array.isArray(m.h))break;for(const h of m.h.slice(0,24))if(h&&Number.isInteger(h.i)&&Number.isFinite(+h.d)&&+h.d<50)wApply(h,from);break}
-    case 'gw':{if(fromHost&&inRun&&here)grannyWoozy();break}
-    case 'sr':{
-      if(!inRun||!here||m.seed!==R.seed||state==='trans')break;
-      if(MP.host)doorHostRecv(m,from);else if(fromHost)doorClientRecv(m);
-      break;}
-    case 'emo':{const e=m.e|0;p.emote=e>=0&&e<EMOTES.length?{id:e,t0:R.time}:null;break}
-    case 'nrSt':{if(NR.party&&m.room===doorVisit?.i&&m.train===NR.party.id&&NR.party.seats.some(q=>q.id===from))NR.peers.set(from,{y:clamp(+m.y||0,-4,4),p:clamp(+m.p||0,-2,2),sc:m.sc|0,e:m.e?1:0});break}
-    case 'nrShot':case 'nrHit':{if(NR.party&&m.room===doorVisit?.i&&m.train===NR.party.id&&state==='room'&&ROOMS.kind==='neonride'&&NR.party.seats.some(q=>q.id===from)){NR.events.push({k:m.k,id:m.id|0,to:Array.isArray(m.to)?m.to.slice(0,3).map(Number):null,by:from});if(NR.events.length>200)NR.events.shift()}break}
-    case 'slx':{if(fromHost&&inRun&&here&&F.shades.some(q=>q.type===8)){const n=Math.min(m.n|0,F.shades.length+400);while(F.shades.length<n)slugNew()}break}
-    case 'spe':{if(fromHost&&inRun&&here)spiderEaten();break}
-    case 'spl':{if(fromHost&&inRun&&here&&Array.isArray(m.a))for(const q of m.a){const s=Array.isArray(q)&&F.shades[q[0]|0];if(s&&s.type===10)s.lv=clamp(q[1]|0,1,99)}break}
-    case 'slc':{if(fromHost&&inRun&&here&&F.shades[m.i|0]&&F.shades[m.i|0].type===8)slugOn(m.i|0);break}
-    case 'slf':{if(MP.host&&inRun&&here){const s=F.shades[m.i|0];if(s&&s.type===8&&s.ride&&s.rideBy===from&&Number.isFinite(+m.x)&&Number.isFinite(+m.z))slugDrop(s,+m.x,+m.z)}break}
-    case 'kup':{if(inRun&&here&&P.ko>0&&Number.isFinite(p.x)&&Math.hypot(p.x-P.x,p.z-P.z)<3)koUp();break}
-    case 'unweb':{if(inRun&&here&&webLocked()&&!(P.eaten>0)&&Number.isFinite(p.x)&&Math.hypot(p.x-P.x,p.z-P.z)<3){P.web=50;say((p.name||'A friend')+' cuts you loose! The silk still clings, though.',3);sfx('pick')}break}
-    case 'bz':{if(fromHost&&inRun&&here&&F.boss&&m.h&&typeof m.h==='object'){const h={...m.h,t:0};if(!BS.hz.some(q=>q.id===h.id))BS.hz.push(h)}break}
-    case 'bsx':{if(fromHost&&inRun&&here&&F.boss)bpApply(m);break}
-    case 'ring':{if(fromHost&&inRun&&here&&F.rings){ringsSnap(m.q);ringsStart({a:clamp(m.a|0,1,RINGS.n),b:clamp(m.b|0,1,RINGS.n),da:m.da>0?1:-1})}break}
-    case 'ringw':{if(fromHost&&inRun&&here&&F.rings)ringsWarn();break}
-    case 'ringq':{if(fromHost&&inRun&&here&&F.rings&&!F.rings.anim)ringsSnap(m.q);break}
-    case 'bpa':{if(!MP.guest&&inRun&&here&&F.boss&&p){if(m.it!==undefined)bpTake(m.it|0,from);else bpAct(m.i|0,from,{x:p.x,z:p.z})}break}
-    case 'bfx2':{if(fromHost&&inRun&&here&&F.boss){if(m.w==='blow')bpBlowFx(+m.x||0,+m.z||0)}break}
-    case 'bdm':{if(inRun&&here&&p){p.dz={lane:clamp(m.l|0,0,3),t:R.time}}break}
-    case 'bst':{if(fromHost&&inRun&&here)bossStart(true);break}
-    case 'bd':{if(fromHost&&inRun&&here)bossWin();break}
-    case 'bfx':{if(fromHost&&inRun&&here&&m.w==='fuel')bFuelMe(Math.min(60,+m.a||0),String(m.why||'').slice(0,80));break}
-    case 'gg':{if(fromHost&&inRun&&here&&F.shades[m.i])grannyGrab(F.shades[m.i]);break}
-    case 'gf':{if(MP.host&&inRun&&here&&F.shades[m.i]){p.hug=false;grannyLet(F.shades[m.i],p.x,p.z)}break}
-    case 'fz':{if(fromHost&&inRun&&here&&Number.isFinite(+m.a))fizzMe(Math.min(0.5,+m.a));break}
-    case 'wk':{if(fromHost&&inRun&&here)wReward(m.t|0);break}
-    case 'pt':{if(!inRun||!here||!potInfo(m.id)||![m.x,m.z].every(Number.isFinite))break;potLand(m,false);break}
-    case 'pth':{if(!inRun||!here||!potInfo(m.id)||!Array.isArray(m.a)||!m.a.every(Number.isFinite))break;const a=m.a;POT.proj.push({id:m.id,x:a[0],y:a[1],z:a[2],vx:a[3],vy:a[4],vz:a[5],t:0,mine:false,rot:0});break}
-    case 'got':{
-      if(!inRun||!here)return;
-      const it=F.items[m.i];if(!it||it.got)return;
-      it.got=true;
-      if(it.type==='shard'){P.shards++;sfx('shard');say(P.shards>=3?`${p.name} found the last shard. Find the way down.`:`${p.name} found a shard (${P.shards} of 3)`,2.5)}
-      else if(it.type==='key'){P.keys++;sfx('key');say(p.name+' found the gate key',2.5)}
-      break;}
-    case 'door':if(inRun&&here&&F.door)openDoor(false);break;
-    case 'rv':if(m.q&&typeof m.q==='object'&&typeof m.w==='string'&&Object.hasOwn(DOOR_KINDS,m.w)){p.rv={w:m.w,q:m.q,d:m.d,at:performance.now()};if(RW&&RW.id===from&&RW.w===m.w)ROOMS.sync(m.q)}break;
-    case 'sdr':if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':p.name+' was buried in the glass kiln',3);break;
-    case 'warp':{
-      const n=(m.d|0)-R.depth;
-      if(inRun&&state!=='trans'&&n>=1&&n<=3)mpDescend(n,p.name+' woke a black hole. It throws you all '+n+(n>1?' floors':' floor')+' down');
-      break;}
-    case 'down':if(inRun&&state!=='trans'&&m.d===R.depth+1){say(p.name+' found the way down',2);mpDescend()}break;
-    case 'pk':
-      if(!inRun||!here||p.down||state==='trans')return;
-      if(pkApply(m.x,m.y,false)){say(p.name+' broke through a wall',2.5);mpSys(p.name+' broke through a wall')}
-      break;
-    case 'tpk':
-      if(!fromHost||!inRun||!here||state==='trans')return;
-      if(pkApply(m.x,m.y,false)&&Math.hypot(m.x+0.5-P.x,m.y+0.5-P.z)<14)say('CRASH! The troll smashes straight through the wall!',3);
-      break;
-    case 'pks':
-      if(!fromHost||!inRun||!here||!Array.isArray(m.t))return;
-      for(const q of m.t.slice(0,64))if(Array.isArray(q))pkApply(q[0],q[1],true);
-      break;
-    case 'pkq':if(MP.host&&inRun&&here&&m.d===R.depth&&(R.pk[R.depth]||[]).length)mpSend({k:'pks',d:R.depth,t:R.pk[R.depth].slice(0,64)},from);break;
-    case 'fl':if(MP.host&&inRun&&here)flashStun(+m.x,+m.z,+m.p);break;
-    case 'hit':
-      if(!fromHost||!inRun||P.down||P.away||state==='trans')return;
-      if(m.w==='drain'){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}
-      else if(m.w==='chill'){P.chill=3.5;P.inv=1.6;sfx('drain');rumble(180,0.5,0.3);say('The shade chills you. Deeper down, its touch wounds.',2.6)}
-      else if(m.w==='club'){if(P.inv<=0)trollClubbed(clamp(+m.dx||0,-1,1),clamp(+m.dz||0,-1,1))}
-      else if(m.w==='researchMob'){
-        if(here&&P.inv<=0&&m.id===researchId()&&isResearchType(m.type)&&Number.isSafeInteger(m.q)&&m.q>(P.researchLastHit||0)){
-          P.researchLastHit=m.q;hurt(null,{id:m.id,q:m.q,type:m.type});
-        }
-      }
-      else if(P.inv<=0)hurt(null);
-      break;
-    case 'chat':{const t=String(m.t||'').slice(0,200);if(t){chatLine(p.name,p.hex,t);if(!chatOpen&&state==='play')sfx('pick')}break}
-    case 'cfg':if(fromHost){MP.prox=!!m.prox;MP.mimicOn=!!m.mimic;mpVoiceUI()}break;
-    case 'say':if(fromHost&&inRun&&typeof m.key==='string')mimicSay(m.key);break;
-    case 'eat':if(fromHost&&inRun)mimicEat();break;
-    case 'gl':glRecv(m,p);break;
-    case 'wipe':if(fromHost&&inRun){MP.wiping=true;die();MP.wiping=false}break;
-    case 'wof':{if(!inRun)break;const ok=Number.isInteger(m.i)&&m.i>=0&&m.i<WOF_N&&[m.a0,m.a1,m.dur].every(Number.isFinite)&&m.dur>3&&m.dur<30&&m.a1>m.a0&&m.a1-m.a0<400&&sliceAt(m.a1)===m.i;
-      if(ok&&WOF.done)wofBegin(m,false);break}
-    case 'rr':if(fromHost&&inRun&&rrValid(m.s)&&(!RR||m.s.ver>RR.ver||m.s.seats.length!==RR.seats.length)){RR=m.s;rrShow()}break;
-    case 'rra':if(MP.host&&RR&&(m.a==='spin'||m.a==='shoot'))rrApply(m.a,from);break;
-    case 'cg':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){CG=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!CG)CG=cgNew(m.x,m.z);
-      CG.tx=m.x;CG.tz=m.z;CG.tyaw=m.y;CG.mv=+m.m||0;CG.chew=m.c?1:0;CG.t=+m.t||0;CG.age=0;break}
-    case 'cgb':if(fromHost&&inRun)cgBitten();break;
-    case 'ts':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){TS=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!TS)TS=tsNew(m.x,m.z);
-      TS.tx=m.x;TS.tz=m.z;TS.tyaw=m.y;TS.mv=+m.m||0;TS.pitching=!!m.p;TS.age=0;break}
-    case 'tk':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){TK=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!TK)TK={x:m.x,z:m.z,yaw:m.y,walk:0,mv:0,gig:0,pause:0,t:0,gT:0,age:0,last:{},n:{type:'tickle',x:m.x,z:m.z,ph:1.7,used:true,lock:true,yaw:0,hy:0,hp:0}};
-      TK.tx=m.x;TK.tz=m.z;TK.tyaw=m.y;TK.mv=+m.m||0;TK.gig=+m.g||0;TK.pause=m.p?1:0;TK.t=+m.t||0;TK.age=0;break}
-  }
+  const ctx=Object.create(MP_CTX);
+  ctx.p=p;ctx.fromHost=fromHost;ctx.inRun=inRun;ctx.here=here;
+  handleMessage(m,from,ctx);   // every message kind is declared in src/mp/ (docs/multiplayer.md); there is no switch here
 }
 // the host's view of everyone the creatures can hunt
 function inArchiveAlcove(x,z,y=0,crouched=false){return !!F.archive&&archiveHidden(F.archive,x,z,y,crouched)}
@@ -12950,6 +12571,33 @@ function guardProbe(steps){
     g.traverse(o=>{q=fnvF(q,Float64Array.from(o.matrixWorld.elements));q=fnvS(q,o.visible?'v':'h')});res.push({t:s.t,hash:q})}
   return {model:mh,res};
 }
+// What the multiplayer message handlers (src/mp/*.js) may reach in this file: functions and objects by name, and the let variables that get
+// reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
+// every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
+const MP_CTX={
+  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  chatLine,claimResearchDrop,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
+  flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
+  mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
+  phone,phoneCalls,pkApply,potBurst,potLand,publishLiftSelection,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
+  reportedResearchSubject,requestLiftDeparture,requestMobRecorder,researchId,resetSharedLift,ringsSnap,ringsStart,ringsWarn,
+  routeResearchTrial,rrApply,rrShow,rrValid,rumble,saveFieldwork,say,selectLiftDepth,setBlk,setMobRecorder,sfx,sharedLift,showMobRecorder,
+  slugDrop,slugNew,slugOn,spiderEaten,sprayMooseHit,startMooseLure,startSharedLift,syncResearchDrops,terminalSession,triggerCastleHatch,
+  trollClubbed,tsNew,updateLiftScreen,updateMobResearch,validLiftDepth,validResearchDrop,wApply,wReward,webLocked,wofBegin,
+  get CG(){return CG},set CG(v){CG=v},
+  get F(){return F},
+  get RR(){return RR},set RR(v){RR=v},
+  get RW(){return RW},
+  get TK(){return TK},set TK(v){TK=v},
+  get TS(){return TS},set TS(v){TS=v},
+  get archiveRun(){return archiveRun},
+  get chatOpen(){return chatOpen},
+  get doorVisit(){return doorVisit},
+  get mobResearch(){return mobResearch},
+  get ranger(){return ranger},
+  get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
+  get state(){return state}
+};
 window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
