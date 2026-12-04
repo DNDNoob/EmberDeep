@@ -10628,12 +10628,12 @@ addEventListener('keydown',e=>{
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if((e.code==='Escape'||e.code==='KeyP')&&openIntroSettings()){e.preventDefault();return}
-  if(e.code==='KeyJ'&&['title','play','room'].includes(state)){
   if(!e.repeat&&e.code==='KeyN'){
     if(doorLocalReady()&&doorInvites.size){e.preventDefault();doorControl('join');return}
     if(state==='room'&&doorVisit?.first===MP.id){e.preventDefault();doorControl('invite');return}
   }
   if((e.code==='Tab'||e.target?.closest?.('#doorPartyActions,#doorPartyJoin')&&['Enter','NumpadEnter','Space'].includes(e.code))&&doorLocalReady()&&doorInvites.size)return;
+  if(e.code==='KeyJ'&&['title','play','room'].includes(state)){
     if(state==='title'&&hub.intro?.toggleCamera())return;
     setCameraView(nextCameraView(cameraView));
     say(CAMERA_VIEWS[cameraView],1.4);
