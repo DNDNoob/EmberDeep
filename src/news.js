@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'The mazes are listening',
+    body:'Some stone mazes have gone quiet in a new way. If you go down with company, pay attention to the floor. It may be counting.'},
   {date:'2026-12-04',title:'Up to five save files',
     body:'Start a new game from the Settings terminal and keep your old one. Keep up to five save files, load any of them, or delete the ones you are done with. Your name and look carry over, and signed-in players find every save file on their account.'},
   {date:'2026-12-04',title:'Take your progress anywhere',

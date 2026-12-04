@@ -74,6 +74,7 @@ import {WEAPONS,WEAPON} from './weapons.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
+import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine} from './maze-puzzles.js';
 import {clamp} from './lib/math.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
 
@@ -528,6 +529,8 @@ function genFloor(seedStr,depth,look){
   if(safe?.wheel)npcs.push({type:'pat',x:safe.wheel.pat[0],z:safe.wheel.pat[1],ph:(safe.tx*7.31+safe.ty*3.7)%6.28,used:true,
     yaw:Math.atan2(safe.wheel.nz,safe.wheel.nx)});
   potPlaceBrewer(safe,npcs);smithPlace(safe,npcs);
+  const latch=planMazeLatch(floor,seedStr,depth);
+  if(latch)Object.defineProperty(floor,'latch',{value:latch,writable:true});
   return floor;
 }
 function trapExt(tr,time){const t=(time+tr.ph)%2.8;return t<0.12?t/0.12:t<1.0?1:t<1.2?1-(t-1)/0.2:0}
@@ -7577,6 +7580,26 @@ function los(x0,z0,x1,z1,feet=0){
   for(let i=1;i<n;i++){const t=i/n;const x=x0+dx*t,z=z0+dz*t;if(solidAt(x,z)||F.haunted&&hauntedBlocked(F.haunted,x,z,feet+.8,.12,.038))return false}
   return true;
 }
+let latchMarks=null;
+function syncLatchMarks(){
+  if(latchMarks){scene.remove(latchMarks);latchMarks.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material.dispose)o.material.dispose()});latchMarks=null}
+  const L=F&&F.latch;if(!L)return;
+  latchMarks=new THREE.Group();
+  const ring=(plate,color)=>{
+    const m=new THREE.Mesh(new THREE.RingGeometry(0.16,0.36,28),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;m.position.set(plate[0]+0.5,0.035,plate[1]+0.5);latchMarks.add(m);
+  };
+  ring(L.a,L.kind==='lantern'?0xffb15a:0xe7c27a);ring(L.b,0x9fd7ff);scene.add(latchMarks);
+}
+function latchBodies(){
+  const B=[];
+  if(!P.down&&!P.away&&!(P.ko>0))B.push({id:MP.id||'me',x:P.x,z:P.z,fuel:P.fuel});
+  if(MP.on)for(const p of MP.peers.values()){
+    if(!p.run||p.down||p.away||p.ko||p.d!==R.depth||p.x===undefined||!mpFresh(p))continue;
+    B.push({id:p.id,x:p.x,z:p.z,fuel:p.fu??0});
+  }
+  return B;
+}
 function loadFloor(depth,look){
   installFloor(depth,genFloor(R.seed,depth,look));
 }
@@ -7585,7 +7608,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   R.depth=depth;
   if(!archiveRun&&!nextFloor.boss?.research&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
   if(F?.npcs)for(const npc of F.npcs)disposeGpuRig(npc);
-  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();
+  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();syncLatchMarks();
   if(mobRecorder)showMobRecorder(null);
   F.mobRecorders?.clear();
   POT.zones=[];POT.proj=[];POT.fx=[];W.shots=[];P.fizz=0;P.woozy=0;P.hug=null;POT.hist=[];POT.apo=null;POT.stop=0;canvas.style.filter='';for(const k of['life','allmon','xray','gems','phase','hold'])POT.ps[k]=0;TK=null;WOF.here=false;panelLvl=1;P.grab=null;clearMooseLures();mimicReset();
@@ -7626,6 +7649,10 @@ function onTileChange(){
     const i=y*F.W+x;
     if(F.g[i]===1||F.g[i]===2||F.seen[i]||(F.pocketMask[i]&&i!==P.ty*F.W+P.tx))continue;
     if(los(P.x,P.z,x+0.5,y+0.5,F.haunted?hauntedStory(P.y)*STORY:0))F.seen[i]=1;
+  }
+  if(F.latch&&!F.latch.noticed&&state==='play'){
+    const L=F.latch,see=q=>F.seen[q[1]*F.W+q[0]];
+    if(see(L.a)||see(L.b)){L.noticed=true;say(latchLine(L,'notice'),3.2)}
   }
 }
 // ?depth=N lets a new run begin at any depth from 1 to 40 without touching the saved record
@@ -9983,10 +10010,22 @@ function update(dt){
   }
   // exit
   sealMsgT-=dt;
+  if(F.latch&&state==='play'){
+    const crowd=latchBodies();
+    latchTick(F.latch,crowd,R.time);
+    const held=latchHeld(F.latch,crowd);
+    if(held&&latchNeeded(F.latch,crowd)&&!F.latch.was){F.latch.was=true;tone(196,0.22,'sine',0.07,0,262)}
+    else if(!held)F.latch.was=false;
+    if(!F.latch.stood&&latchTouch(F.latch,{x:P.x,z:P.z})){F.latch.stood=true;say(latchLine(F.latch,'step'),2.8)}
+  }
   if(!upstairs&&Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<0.42&&P.y>-0.2){
-    if(P.shards>=3&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
+    const crowd=latchBodies();
+    const needLatch=latchNeeded(F.latch,crowd);
+    const heldLatch=!needLatch||latchHeld(F.latch,crowd);
+    if(P.shards>=3&&heldLatch&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
     if(trialLiftLock()){if(sealMsgT<=0){sealMsgT=3;say('Continue with the elevator.',2)}}
     else if(sealMsgT<=0&&F.boss){sealMsgT=3;say(`The seal holds while ${BOSSES[F.boss.i].name} lives.`,2.5);sfx('seal')}
+    else if(sealMsgT<=0&&P.shards>=3&&needLatch&&!heldLatch){sealMsgT=3;say(latchLine(F.latch,'seal'),2.8);sfx('seal')}
     else if(sealMsgT<=0){sealMsgT=3;const n=3-P.shards;say(`The seal holds. ${n} shard${n>1?'s':''} to go.`,2.5);sfx('seal')}
   }
   // locked gate
@@ -10882,6 +10921,7 @@ function render(t,fieldPhoto=false){
   resize();
   if(!F){renderer.clear();return}
   UT.value=t;
+  if(latchMarks){const k=0.92+0.08*Math.sin(t*2.4);latchMarks.visible=state==='play'||state==='pause';for(const m of latchMarks.children)m.scale.set(k,k,1)}
   const title=state==='title';
   rangerDraw(!title&&state!=='dead',t);
   const DC=title?null:danceCam(),SC=STUDIO&&STUDIO.cam||DC;
@@ -11326,6 +11366,7 @@ function drawMap(){
   for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
   c.fillStyle='#c0392b';
   for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
+  if(F.latch&&!story){const mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};mark(F.latch.a,'#e7c27a');mark(F.latch.b,'#9fd7ff')}
   if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
     c.fillStyle='#79dcca';
     c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);
