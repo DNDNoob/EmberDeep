@@ -1,0 +1,21 @@
+rules_version = '2';
+// Ember Deep player accounts. Publish these in the Firebase console
+// (project ember-deep > Firestore > Rules) whenever they change.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // One cloud save per signed-in player. Only that player can read or change it.
+    match /players/{uid} {
+      allow read, delete: if request.auth != null && request.auth.uid == uid;
+      allow create, update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'save', 'savedAt', 'rev'])
+        && request.resource.data.save is map
+        && request.resource.data.savedAt is int
+        && request.resource.data.rev is string && request.resource.data.rev.size() <= 40
+        && request.resource.data.name is string && request.resource.data.name.size() <= 16;
+    }
+    // Everything else stays locked.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

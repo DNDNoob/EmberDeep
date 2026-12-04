@@ -7,6 +7,10 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'Up to five save files',
+    body:'Start a new game from the Settings terminal and keep your old one. Keep up to five save files, load any of them, or delete the ones you are done with. Your name and look carry over, and signed-in players find every save file on their account.'},
+  {date:'2026-12-04',title:'Take your progress anywhere',
+    body:'Sign in with Google from the Settings terminal to save your gems, upgrades, and discoveries to your account. Sign in on another computer or phone to pick up right where you left off. Signing in is optional, and the game still saves on this device as before.'},
   {date:'2026-12-04',title:'Controls tune-up',
     body:'Door invites with N work again. Controller Menu now pauses in the lobby and inside rooms (rounds start with RT), phones get a Pause button in both, and the click that grabs your mouse no longer presses a button.'},
   {date:'2026-12-03',title:'Moving skies over Obera',
