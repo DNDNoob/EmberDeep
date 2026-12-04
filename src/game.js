@@ -66,7 +66,8 @@ import {createAccount} from './account.js';
 import {createSaveFiles} from './saves.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
 import {floorDiorama,lenticularDoor} from './archive-hall.js';
-import {GLITCH_ARCHIVE} from './glitch-catalog.js';
+import {GLITCH_ARCHIVE,glitchDef,hooked,glitchNet,DIRECTED} from './glitches/index.js';
+import {glOpen as glOpenAt,glTrapAt as glTrapAtCell} from './glitches/util.js';
 import {wheelModel,planSpin,spinAngle,pegPush,sliceAt,pickSlice,WOF_SLICES,WOF_N,WOF_W} from './wheel.js';
 import {announce,statusStrip,tints,coinFlip,breakUI} from './wheel-screens.js';
 import {createBreaks} from './wheel-breaks.js';
@@ -9836,30 +9837,45 @@ function lurkTick(dt){
 /* ---------- fake glitches: things that look like bugs and are not ---------- */
 // Every one of these is deliberate. They are rare, they happen only on your own screen, and they
 // never start while something is hunting you, so they unsettle without ever costing a life.
+// Each glitch is one descriptor in src/glitches/ (docs/glitches.md); this is only the scheduler: when one may start, which, how long until
+// the next, and the loops that hand ticks, draws and messages to the descriptors through GLITCH_CTX.
 // __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip') forces one for testing.
 // The freeze is the Frozen Frame (the park); __game.glitch('burn') forces the floor-11 version with the burning return on any floor.
 const GL={cd:60,used:{},frz:0,frzAfter:null,buzz:null,hist:[],histT:0,rb:null,rbN:0,figs:[],hole:null,fall:null,loop:null,
   ghosts:[],walked:null,queued:null,qT:0,peerH:new Map(),hudOv:{},hudSeq:null,chatT:0,dip:0,netEl:null,netT:0,park:null};
 const PARK=createGlitchPark(renderer,{audio:()=>ac&&!muted?ac:null,sfx});
+// What the glitch descriptors may reach in this file (docs/glitches.md). They never import game.js; a descriptor that needs another name adds it here.
+const GLITCH_CTX={
+  GL,P,R,MP,PARK,THREE,scene,camera,renderer,MOVE,DIRS,WALL_H,EYE,MP_COLS,PARK_FIRE_DEPTH,$,
+  blocked,solidAt,los,onTileChange,bfs,buildMesh,spr,drawTpose,drawPlayer,noclipDest,mazeCell,beginWallClip,endWallClip,roomInput,
+  say,sfx,tone,noise,chatLine,remember,encounterSnapshot,mpSend,mpAlive,myName,r2,hashStr,toHex,
+  net:glNet,calm:glCalm,start:glStart,
+  get F(){return F},get state(){return state},get Q(){return Q},get ac(){return ac},get muted(){return muted},get master(){return master},
+  get archiveRun(){return archiveRun},get gtaoPass(){return gtaoPass}
+};
+const glOpen=(x,y)=>glOpenAt(GLITCH_CTX,x,y),glTrapAt=(x,y)=>glTrapAtCell(GLITCH_CTX,x,y);   // maze cell tests the glitches share (also used by the mob preview)
+function glParkHeld(){return glitchDef('freeze').api.held(GLITCH_CTX)}
+function glParkTick(raw){return glitchDef('freeze').api.parkTick(GLITCH_CTX,raw)}
+function glParkEnd(silent){return glitchDef('freeze').api.parkEnd(GLITCH_CTX,silent)}
+function glUnfreeze(){return glitchDef('freeze').api.unfreeze(GLITCH_CTX)}
+function glFallEnd(waking){return glitchDef('fall').end(GLITCH_CTX,waking)}
+function glFallBuild(){return glitchDef('fall').api.build(GLITCH_CTX)}
+// mouse and touch look during the fall and the park only nudge the view
+function glLook(dyaw,dpitch){for(const d of hooked('look'))if(d.look(GLITCH_CTX,dyaw,dpitch))return true;return false}
 function glReset(){
-  endWallClip();
-  glParkEnd(true);glFallEnd();glClearFreeze();GL.queued=null;
-  GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.frz=0;GL.frzAfter=null;GL.hist=[];GL.rb=null;
-  GL.figs=[];GL.ghosts=[];GL.fall=null;GL.loop=null;GL.hudOv={};GL.hudSeq=null;GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
-  glHoleOff();
-  GL.loop=null;GL.archiveRewind=null;
-  for(const p of MP.peers.values())p.glRep=null;
+  for(const d of hooked('end'))d.end(GLITCH_CTX);
+  GL.queued=null;
+  GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.hist=[];
+  GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
 }
-const glOpen=(x,y)=>x>0&&y>0&&x<F.W-1&&y<F.H-1&&F.g[y*F.W+x]===0&&!F.safeMask[y*F.W+x]&&!F.pocketMask[y*F.W+x];
-const glTrapAt=(x,y)=>F.traps.some(tr=>tr.tx===x&&tr.ty===y)||(F.door&&F.door.tx===x&&F.door.ty===y);
 function glNet(text,secs){
   if(!GL.netEl){const el=document.createElement('div');el.style.cssText='position:fixed;left:50%;top:38px;transform:translateX(-50%);font:13px system-ui,sans-serif;letter-spacing:.06em;color:#9fe3c4;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6;white-space:nowrap';document.body.appendChild(el);GL.netEl=el}
   GL.netEl.textContent=text;GL.netEl.style.display=text?'block':'none';GL.netT=secs||0;
 }
-// is the moment right? nothing hunting, nothing open, feet on the ground
+// is the moment right? nothing hunting, nothing open, feet on the ground, no glitch already running
 function glCalm(chasing){
   return state==='play'&&!P.down&&!P.away&&!P.grab&&!P.inSafe&&!chasing&&R.depth>=2&&!chatOpen&&P.y===0&&
-    GL.frz<=0&&!GL.park&&!GL.rb&&!GL.fall&&!GL.loop&&!GL.figs.length&&!GL.hole&&!GL.hudSeq;
+    !hooked('busy').some(d=>d.busy(GLITCH_CTX));
 }
 function glTick(dt,chasing){
   if(!F||state==='title')return;
@@ -9869,8 +9885,7 @@ function glTick(dt,chasing){
   }
   if(GL.netT>0){GL.netT-=dt;if(GL.netT<=0)glNet('')}
   if(GL.chatT>0)GL.chatT-=dt;
-  if(!BABY&&!GL.prep&&R.depth>=3){GL.prep=1;window.requestIdleCallback?requestIdleCallback(glFallBuild,{timeout:9000}):setTimeout(glFallBuild,3000)}   // build the face while nobody is looking
-  if(!GL.parkPrep){GL.parkPrep=1;const w=()=>PARK.warm();window.requestIdleCallback?requestIdleCallback(w,{timeout:9000}):setTimeout(w,3000)}   // and the park
+  for(const d of hooked('prep'))d.prep(GLITCH_CTX);   // build the heavy sets while nobody is looking
   // a short memory of where you have been, for the rubber band and the fall
   GL.histT-=dt;
   if(GL.histT<=0){GL.histT=0.1;GL.hist.push([P.x,P.z,P.yaw]);if(GL.hist.length>40)GL.hist.shift();
@@ -9878,23 +9893,16 @@ function glTick(dt,chasing){
       if(!p.glRep){h.push([p.rx,p.rz,p.ryaw,p.ry]);if(h.length>30)h.shift()}}}
   if(P.tx>=0&&GL.walked)GL.walked[P.ty*F.W+P.tx]=1;
   if(GL.dip>0){GL.dip-=dt;panelLvl*=0.04}
-  glRubberTick(dt);glHudTick(dt);glFigTick(dt);glHoleTick(dt);glFallTick(dt);glLoopTick(dt,chasing);
-  for(const g of GL.ghosts){g.t-=dt;if(Math.hypot(g.x-P.x,g.z-P.z)<1.8)g.t=Math.min(g.t,0.05)}
-  GL.ghosts=GL.ghosts.filter(g=>g.t>0);
-  for(const p of MP.peers.values())if(p.glRep){p.glRep.i+=dt*10;if(p.glRep.i>=p.glRep.h.length)p.glRep=null}
-  if(GL.archiveRewind){
-    GL.archiveRewind.i+=dt*10;
-    if(GL.archiveRewind.i>=GL.archiveRewind.h.length)GL.archiveRewind=null;
-  }
+  for(const d of hooked('tick'))d.tick(GLITCH_CTX,dt,chasing);
+  for(const d of hooked('late'))d.late(GLITCH_CTX,dt);
   // the director: every so often, if the moment is right, something goes wrong
   if(archiveRun)return;
   if(!glCalm(chasing)){if(chasing)GL.cd=Math.max(GL.cd,8);return}
   GL.cd-=dt;
   if(GL.cd>0)return;
-  const opts=[['freeze',3],['rubber',3],['hud',4],['tpose',2],['hole',2.5]];
-  if(R.depth>=3)opts.push(['fall',1]);
-  if(MP.on&&mpAlive().length)opts.push(['replay',2]);
-  const ok=opts.filter(o=>(GL.used[o[0]]|0)<(o[0]==='hud'?2:1));
+  const opts=[];
+  for(const d of DIRECTED)if(!d.director.when||d.director.when(GLITCH_CTX))opts.push([d.id,d.director.weight,d.director.max||1]);
+  const ok=opts.filter(o=>(GL.used[o[0]]|0)<o[2]);
   let sum=0;for(const o of ok)sum+=o[1];
   let r=Math.random()*sum,pick=null;for(const o of ok){r-=o[1];if(r<=0){pick=o[0];break}}
   if(pick&&glStart(pick)){GL.used[pick]=(GL.used[pick]|0)+1;GL.cd=F.back?35+Math.random()*35:60+Math.random()*70}
@@ -9907,452 +9915,23 @@ function glTest(k){
   if(state==='pause'||state==='trans'){GL.queued=k;GL.qT=0.6;return 'queued: click Resume and it starts'}
   return 'not now: start a run first';
 }
+// k is an id or a console alias; a snapshot replays an Archive record instead of rolling a new one
 function glStart(k,forced,snapshot){
   if(state!=='play')return false;
-  if(snapshot?.rubber){
-    GL.rb=structuredClone(snapshot.rubber);
-    glNet('Reconnecting…',GL.rb.fwd?1.2:1.7);
-    return true;
-  }
-  if(snapshot?.rewind){
-    GL.archiveRewind={h:snapshot.rewind,i:0};
-    glNet('Reconnecting…',1.5);
-    return true;
-  }
-  if(snapshot?.hud)return glHud(snapshot.hud);
-  const started=glStartEffect(k,forced);
-  if(started&&k!=='replay'&&!archiveRun){
-    const rubber=k==='rubber'||k==='rubberfwd'?structuredClone(GL.rb):undefined;
-    remember('glitches',rubber?.fwd?'rubberfwd':k==='park'||k==='burn'?'freeze':k,{...encounterSnapshot(),rubber,
-      hud:k==='hud'?GL.hudEvent:undefined});
+  const def=glitchDef(k);
+  if(snapshot&&def?.restore){const r=def.restore(GLITCH_CTX,snapshot);if(r!==undefined)return r}
+  const started=def?def.start(GLITCH_CTX,{k,forced}):false;
+  if(started&&def.record!==false&&!archiveRun){
+    const rec=def.record?.(GLITCH_CTX,k)||{id:def.id,data:{}};
+    remember('glitches',rec.id,{...encounterSnapshot(),...rec.data});
   }
   return started;
 }
-function glStartEffect(k,forced){
-  switch(k){
-    case 'freeze':case 'park':return glFreeze();
-    case 'burn':return glFreeze(true);
-    case 'rubber':return glRubber(GL.rbN%2===1);
-    case 'rubberfwd':return glRubber(true);
-    case 'replay':return glReplay();
-    case 'hud':return glHud();
-    case 'tpose':return glFigure('tpose');
-    case 'hole':return glHole();
-    case 'fall':return glFall();
-    case 'loop':return glLoopTry(forced);
-    case 'clip':return glClipForce();
-  }
-  return false;
-}
-
-/* 1. the game hangs: the picture locks, the sound sticks, and when it lets go something has changed */
-function glFreeze(fire){
-  // decide the aftermath now, so any rebuild happens inside the hitch where nobody can see it
-  const r=Math.random();
-  GL.frzAfter=r<0.45&&glWallBehind()?'wall':r<0.85?'figure':'turned';
-  glBuzz();
-  // the hang is a way into the park; from floor 11 the park comes back a second time, burning
-  try{PARK.stop();PARK.warm();PARK.forget();GL.park={i:0,t:0,show:'hitch',frame:'maze',seq:fire||R.depth>=PARK_FIRE_DEPTH?GL_PARK_FIRE:GL_PARK_CALM};return true}
-  catch(e){console.error(e);GL.park=null}
-  GL.frz=1.1+Math.random()*0.6;   // only if the park could not be built: the plain hang
-  return true;
-}
-function glBuzz(){
-  if(GL.buzz||!ac||muted)return;
-  const n=Math.floor(ac.sampleRate*0.065),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
-  for(let i=0;i<n;i++){const t=i/ac.sampleRate;d[i]=0.5*((t*120)%1-0.5)+0.35*Math.sin(t*55*6.283)+0.25*(Math.random()*2-1)}
-  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.loop=true;g.gain.value=0.13;s.connect(g);g.connect(ac.destination);s.start();
-  GL.buzz=s;master.gain.setValueAtTime(0,ac.currentTime);
-}
-/* the Frozen Frame: the hang lets go into a sunny park and the buzz pulls you back to the maze. From floor 11, a second later, the
-   same park again, on fire. Each stage is [what you see, seconds]. 'hitch' holds the last picture with the buzz on.
-   In a shared game the world keeps going while you are in the park (others still play, and the host runs the creatures), so you
-   stand still in the maze and count as safe until you are back: nothing can hurt you there. */
-const GL_PARK_CALM=[['hitch',0.55],['park',4.6],['hitch',0.45]];
-const GL_PARK_FIRE=[['hitch',0.55],['park',4.6],['hitch',0.4],['maze',1.1],['hitch',0.35],['burn',4.8],['hitch',0.45]];
-function glParkHeld(){return !!GL.park&&GL.park.show!=='maze'}
-function glParkShow(show){
-  const G=GL.park;G.show=show;
-  if(show==='hitch'){PARK.stop();glBuzz()}
-  else if(show==='maze'){glClearFreeze();G.frame='maze'}
-  else{
-    if(GL.buzz){try{GL.buzz.stop()}catch(e){}GL.buzz=null}   // the maze stays silent; the park has its own sound
-    PARK.start(show);G.frame='park';
-  }
-  document.body.classList.toggle('glitch-park',G.frame==='park');
-}
-// returns true while the park holds the frame (the maze does not run)
-function glParkTick(raw){
-  const G=GL.park;
-  if(state!=='play'){PARK.hush(true);return G.show!=='maze'}
-  PARK.hush(false);
-  G.t+=Math.min(raw,0.25);
-  while(G.t>=G.seq[G.i][1]){
-    G.t-=G.seq[G.i][1];G.i++;
-    if(G.i>=G.seq.length){glParkEnd();return false}
-    glParkShow(G.seq[G.i][0]);
-  }
-  if(G.show==='park'||G.show==='burn')PARK.step(Math.min(raw,0.05),roomInput());
-  return G.show!=='maze';
-}
-function glParkEnd(silent){
-  if(!GL.park)return;
-  PARK.stop();GL.park=null;document.body.classList.remove('glitch-park');
-  if(!GL.buzz&&master&&ac)master.gain.setValueAtTime(muted?0:0.55,ac.currentTime);   // ended inside the park: the maze's sound comes back
-  if(silent){glClearFreeze();GL.frzAfter=null}
-  else glUnfreeze();
-}
-// wall up the way you came, but only where the floor stays in one piece
-function glWallBehind(){
-  const H=GL.hist;if(H.length<12)return false;
-  const W=F.W;
-  for(let back=8;back<H.length;back++){
-    const q=H[H.length-1-back],tx=Math.floor(q[0]),ty=Math.floor(q[1]);
-    if(Math.abs(tx-P.tx)+Math.abs(ty-P.ty)<2)continue;
-    if(!glOpen(tx,ty)||glTrapAt(tx,ty)||(tx===F.exit.tx&&ty===F.exit.ty)||(tx===F.start.tx&&ty===F.start.ty))return false;
-    if(F.items.some(it=>!it.got&&it.tx===tx&&it.ty===ty))return false;
-    if(F.npcs.some(n=>Math.floor(n.x)===tx&&Math.floor(n.z)===ty))return false;
-    if(F.sdoors&&F.sdoors.some(D=>D.tx===tx&&D.ty===ty))return false;
-    const i=ty*W+tx,before=bfs(F.g,W,F.H,P.tx,P.ty);let nb=0;for(let j=0;j<before.length;j++)if(before[j]>=0)nb++;
-    F.g[i]=1;
-    const after=bfs(F.g,W,F.H,P.tx,P.ty);let na=0;for(let j=0;j<after.length;j++)if(after[j]>=0)na++;
-    if(na!==nb-1){F.g[i]=0;return false}
-    buildMesh(F);F.dist=after;F.seen[i]=0;
-    return true;
-  }
-  return false;
-}
-function glClearFreeze(){
-  if(GL.buzz){try{GL.buzz.stop()}catch(e){}GL.buzz=null;if(master)master.gain.setValueAtTime(muted?0:0.55,ac.currentTime)}
-}
-function glUnfreeze(){
-  glClearFreeze();
-  const a=GL.frzAfter;GL.frzAfter=null;
-  if(a==='figure'&&!glFigure('pale'))P.yaw+=Math.PI;
-  else if(a==='turned')P.yaw+=Math.PI;
-}
-
-/* 2. rubber-banding: snapped back like a lag spike, and the second time, snapped forward */
-function glRubber(fwd){
-  if(GL.hist.length<25)return false;
-  let dest=null;
-  if(fwd){
-    // somewhere you have not been yet, a fair walk away, with nothing waiting there
-    const C=[];
-    for(let y=1;y<F.H-1;y++)for(let x=1;x<F.W-1;x++){
-      const d=F.dist[y*F.W+x];if(d<10||d>26||!glOpen(x,y)||F.seen[y*F.W+x]||glTrapAt(x,y))continue;
-      if((x===F.exit.tx&&y===F.exit.ty)||F.shades.some(s=>Math.hypot(s.x-x-0.5,s.z-y-0.5)<6))continue;
-      C.push([x+0.5,y+0.5]);
-    }
-    if(!C.length)return false;
-    dest=C[(Math.random()*C.length)|0];
-  }
-  GL.rbN++;
-  GL.rb={t:0,fwd,dest,from:[P.x,P.z,P.yaw],a:GL.hist[GL.hist.length-6],b:GL.hist[GL.hist.length-13],stage:0};
-  glNet(MP.on?`Reconnecting to ${myName()}…`:'Reconnecting…',fwd?1.2:1.7);
-  return true;
-}
-function glRubberTick(dt){
-  const B=GL.rb;if(!B)return;
-  B.t+=dt;
-  const snap=(x,z,yaw)=>{if(blocked(x,z))return;P.x=x;P.z=z;if(yaw!==undefined)P.yaw=yaw;P.vx=P.vz=0;onTileChange()};
-  if(!B.fwd){
-    if(B.stage===0&&B.t>0.22){B.stage=1;snap(B.a[0],B.a[1])}
-    else if(B.stage===1&&B.t>0.5){B.stage=2;snap(B.b[0],B.b[1])}
-    else if(B.stage===2&&B.t>0.62){B.stage=3;snap(B.a[0],B.a[1])}
-    else if(B.stage===3&&B.t>0.75){B.stage=4;snap(B.b[0],B.b[1]);glTellRoom(B.from);GL.rb=null}
-    return;
-  }
-  if(B.stage===0&&B.t>0.35){
-    B.stage=1;snap(B.dest[0],B.dest[1]);glTellRoom(B.from);
-    // your own footsteps carry on from where you were
-    for(let i=0;i<6;i++)setTimeout(()=>{if(state!=='play'||!ac)return;noise(0.12,0.06*(1-i/7),F.back?120:240+Math.random()*80,1)},420+i*480);
-    GL.rb=null;
-  }
-}
-// friends see a copy of you left standing where you were, torch flame stuck mid-flicker
-function glTellRoom(from){if(MP.on&&!P.unseen)mpSend({k:'gl',w:'rb',d:R.depth,x:r2(from[0]),z:r2(from[1]),yaw:r2(from[2])})}
 function glRecv(m,p){
   if(p.unseen)return;
-  if(m.w==='rb'&&m.d===R.depth&&state!=='title'&&state!=='dead'&&isFinite(+m.x)&&isFinite(+m.z))
-    GL.ghosts.push({x:+m.x,z:+m.z,yaw:+m.yaw||0,col:p.col,id:p.id,t:7+Math.random()*3});
+  glitchNet(GLITCH_CTX,m,p);
 }
-// multiplayer only: a friend in front of you rewinds two seconds and walks it again
-function glReplay(){
-  let best=null,bd=13;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-  for(const p of mpAlive()){if(p.unseen)continue;const d=Math.hypot(p.rx-P.x,p.rz-P.z),h=GL.peerH.get(p.id);
-    if(d<bd&&h&&h.length>=20&&((p.rx-P.x)*fx+(p.rz-P.z)*fz)/Math.max(d,0.1)>0.5&&los(P.x,P.z,p.rx,p.rz)){bd=d;best=p}}
-  if(!best)return false;
-  best.glRep={h:GL.peerH.get(best.id).slice(-20),i:0};
-  remember('glitches','replay',{...encounterSnapshot(),rewind:best.glRep.h.map(pose=>pose.slice())});
-  glNet(`Reconnecting to ${best.name}…`,1.5);
-  return true;
-}
-
-/* 3. the HUD lies */
-const GL_LINES=()=>[`The seal holds. ${4+((Math.random()*3)|0)} shards to go.`,'A sanctuary. Nothing can follow you here.','You rise again',`Depth ${R.depth}: ${F.name}`,'Your torch is out'];
-function glGarble(s){const c='▒░█▓';let o='';for(const ch of s){const r=Math.random();o+=r<0.1?c[(Math.random()*4)|0]:r<0.14?ch+ch:r<0.17?'':ch}return o}
-function glHud(event){
-  if(!event)event=randomHudEvent();
-  GL.hudEvent=event;
-  if(event.seq)GL.hudSeq={t:0,...event.seq};
-  else if(event.toast)say(event.toast,2.4);
-  else{
-    // A fake chat line uses the local display name in multiplayer.
-    const nm=MP.on?myName():'Delver',col=MP.on?toHex(MP_COLS[hashStr(MP.id||'')%MP_COLS.length]):'#8f8a80';
-    GL.chatT=15;chatLine(nm,col,event.chat);
-    sfx('pick');
-  }
-  return true;
-}
-function randomHudEvent(){
-  const r=Math.random();
-  if(r<0.4){
-    const wrong=['Depth 0','Depth -1','Depth '+(-R.depth),'Depth ∞','Depth '+(R.depth+Math.floor(20+Math.random()*60))][(Math.random()*5)|0];
-    return {seq:{end:2.4,k:'depthLine',a:wrong}};
-  }
-  if(r<0.62)return {seq:{end:2,k:'shards',a:P.shards>=2?'◆ '+P.shards+' / 4 shards':'◆ '+(P.shards+1)+' / 3 shards'}};
-  if(r<0.8){const lines=GL_LINES();return {toast:glGarble(lines[(Math.random()*lines.length)|0])}}
-  return {chat:['is anyone else down here','hello?','i can hear you walking','which way did you go'][(Math.random()*4)|0]};
-}
-function glHudTick(dt){
-  const S=GL.hudSeq;if(!S)return;
-  S.t+=dt;
-  if(S.t>=S.end){GL.hudSeq=null;GL.hudOv={};return}
-  const on=Math.sin(S.t*23)+Math.sin(S.t*7.3)>0.2;
-  GL.hudOv={};if(on)GL.hudOv[S.k]=S.a;
-}
-
-/* 4. a stiff figure, arms out, sliding and always turned to you. Look away and it is gone */
-function glFigure(kind){
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let spot=null;
-  for(let d=2.6;d<6.5;d+=0.25){const x=P.x+fx*d,z=P.z+fz*d;if(solidAt(x,z)||blocked(x,z))break;if(d>=3.2)spot=[x,z]}
-  if(!spot)return false;
-  let col;
-  const L=MP.on?mpAlive():[];
-  if(kind==='pale')col=[0.92,0.9,0.84];
-  else if(L.length)col=L[(Math.random()*L.length)|0].col;
-  else col=MP_COLS[hashStr(myName())%MP_COLS.length];
-  GL.figs.push({kind,x:spot[0],z:spot[1],sx:spot[0],sz:spot[1],yaw:0,col,t:0,seen:0,away:0,tick:0});
-  if(kind==='tpose')noise(0.3,0.05,4200,3);
-  return true;
-}
-function glFigTick(dt){
-  for(const f of GL.figs){
-    f.t+=dt;
-    const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-    const inView=d<12&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.6&&los(P.x,P.z,f.x,f.z);
-    if(inView){f.seen+=dt;f.away=0}else f.away+=dt;
-    // moves and turns in jerky steps, as if its updates arrive late
-    f.tick-=dt;
-    if(f.tick<=0){f.tick=0.16;f.yaw=Math.atan2(dz,dx);
-      if(f.kind==='tpose'&&d>1.4){const k=0.5*0.16/d,nx=f.x+dx*k,nz=f.z+dz*k;if(!blocked(nx,nz)){f.sx=nx;f.sz=nz}}}
-    f.x=f.sx;f.z=f.sz;
-    if((f.seen>0.2&&f.away>0.3)||f.away>4||f.t>14){f.dead=true}
-    else if(d<1.35){f.dead=true;noise(0.25,0.06,1700,0.7)}
-  }
-  GL.figs=GL.figs.filter(f=>!f.dead);
-}
-function glDraw(t,ex,ez,fwx,fwz){
-  for(const f of GL.figs)drawTpose(f,t);
-  const rewind=GL.archiveRewind;
-  if(rewind){
-    const [rx,rz,ryaw,ry]=rewind.h[Math.floor(rewind.i)];
-    const p={id:'archive',col:MP_COLS[2],rx,rz,ryaw,ry,rpitch:0,spd:1.5,walk:t*8};
-    const {torch:q}=drawPlayer(p,t);
-    spr(q[0],q[1],q[2],0.38,0.38,7,1,0.5,0.15,0.45,1);
-  }
-  // the copy of a friend left behind by a rubber band, flame frozen mid-flicker
-  for(const g of GL.ghosts){
-    if((g.x-ex)**2+(g.z-ez)**2>18*18||(g.x-ex)*fwx+(g.z-ez)*fwz<-1.5)continue;
-    const q=drawPlayer({id:g.id,col:g.col,rx:g.x,rz:g.z,ry:0,ryaw:g.yaw,rpitch:0,spd:0,walk:0},1.234).torch;
-    spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1);
-  }
-}
-
-/* 5. a wall that never loaded: through the gap, a grey floor that goes on forever and one lit doorway */
-const holeMat=new THREE.ShaderMaterial({
-  uniforms:{uN:{value:new THREE.Vector3()},uC:{value:new THREE.Vector3()},uA:{value:1}},
-  vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragmentShader:`varying vec3 vW;uniform vec3 uN,uC;uniform float uA;
-  void main(){
-    vec3 d=normalize(vW-cameraPosition);
-    float fy=cameraPosition.y-1.3;
-    vec3 col=mix(vec3(0.075),vec3(0.095),clamp(d.y*2.5,0.0,1.0));
-    if(d.y<-0.001){float tt=(cameraPosition.y-fy)/(-d.y);vec2 p=(cameraPosition+d*tt).xz;vec2 g=abs(fract(p*0.5)-0.5);
-      float line=smoothstep(0.47,0.5,max(g.x,g.y));float fade=exp(-tt*0.025);col=mix(vec3(0.075),mix(vec3(0.07),vec3(0.035),line),fade);}
-    float dn=dot(d,-uN);
-    if(dn>0.01){vec3 dc=uC-uN*45.0;float tt=dot(dc-cameraPosition,-uN)/dn;vec3 q=cameraPosition+d*tt;
-      vec3 sd=vec3(-uN.z,0.0,uN.x);float u=dot(q-dc,sd),v=q.y-fy;
-      if(abs(u)<0.7&&v>0.0&&v<2.3)col=vec3(1.0,0.86,0.58)*0.9;
-      else col+=vec3(0.5,0.4,0.25)*0.08*exp(-length(vec2(u,v-1.1))*0.6);}
-    gl_FragColor=vec4(col*uA,1.0);
-  }`,
-  fog:false,side:THREE.DoubleSide
-});
-function glHole(){
-  // a wall face a few steps ahead, square to the view
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let best=null,bs=-1;
-  for(let y=P.ty-7;y<=P.ty+7;y++)for(let x=P.tx-7;x<=P.tx+7;x++){
-    if(x<1||y<1||x>=F.W-1||y>=F.H-1||F.g[y*F.W+x]!==0)continue;
-    for(const k of DIRS){
-      const wx=x+k[0],wy=y+k[1];if(F.g[wy*F.W+wx]!==1)continue;
-      if(F.sdoors&&F.sdoors.some(D=>D.tx===x&&D.ty===y&&D.dx===k[0]&&D.dz===k[1]))continue;
-      const cx=x+0.5+k[0]*0.5,cz=y+0.5+k[1]*0.5,dx=cx-P.x,dz=cz-P.z,d=Math.hypot(dx,dz);
-      if(d<3.2||d>7.5)continue;
-      const facing=(k[0]*dx+k[1]*dz)/d,ahead=(dx*fx+dz*fz)/d;
-      if(facing<0.55||ahead<0.8||!los(P.x,P.z,x+0.5,y+0.5))continue;
-      const sc=ahead*facing+Math.random()*0.1;if(sc>bs){bs=sc;best={x,y,k,cx,cz}}
-    }
-  }
-  if(!best)return false;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,WALL_H),holeMat);
-  const n=[-best.k[0],0,-best.k[1]];
-  m.position.set(best.cx+n[0]*0.004,WALL_H/2,best.cz+n[2]*0.004);
-  m.rotation.y=Math.atan2(n[0],n[2]);
-  holeMat.uniforms.uN.value.set(n[0],0,n[2]);holeMat.uniforms.uC.value.set(best.cx,WALL_H/2,best.cz);holeMat.uniforms.uA.value=1;
-  scene.add(m);GL.hole={m,cx:best.cx,cz:best.cz,t:0,pop:0};
-  return true;
-}
-function glHoleOff(){if(GL.hole){scene.remove(GL.hole.m);GL.hole.m.geometry.dispose();GL.hole=null}}
-function glHoleTick(dt){
-  const h=GL.hole;if(!h)return;
-  h.t+=dt;
-  const d=Math.hypot(h.cx-P.x,h.cz-P.z);
-  // walk up to it and it pops in, after a stutter
-  if(d<1.9&&!h.pop)h.pop=0.3;
-  if(h.pop){h.pop-=dt;h.m.visible=Math.sin(h.pop*90)>0;if(h.pop<=0){glHoleOff();return}}
-  if(h.t>45)glHoleOff();
-}
-
-/* 6. falling through the floor, out of the underside of the maze, down a black void to a giant baby, and into its mouth */
-// Sink through the stone, hang a beat, then fall (gently, to a terminal speed) while the camera eases to look down
-// at the face. The mouth opens as you near it; you drop in, the screen goes dark, and you wake at the start.
-const FALL={hang:1.6,tFall:5.2,vt:19,tau:1.4,wake:8.4,pitch:-1.35,gridY:-5,far:420};
-FALL.dist=FALL.vt*(FALL.tFall-FALL.tau*(1-Math.exp(-FALL.tFall/FALL.tau)));   // metres from where you hang to the lips
-let BABY=null,VOID=null;
-function glFallBuild(){   // built once, kept for every later fall
-  if(BABY)return true;
-  try{BABY=createBabyFace(THREE,{quality:Q});VOID=createFallVoid(THREE,{quality:Q})}catch(e){BABY=VOID=null;console.warn('glFallBuild failed',e);return false}
-  return true;
-}
-// mouse and touch look during the fall only nudge the view
-function glLook(dyaw,dpitch){
-  if(GL.park&&GL.park.show!=='maze'){if(GL.park.show!=='hitch')PARK.look(dyaw,-dpitch);return true}
-  const L=GL.fall;if(!L)return false;P.yaw+=dyaw*0.3;L.li=clamp(L.li+dpitch*0.3,-0.25,0.25);return true}
-function glFall(){
-  if(glTrapAt(P.tx,P.ty)||Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<2||!glFallBuild())return false;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw),g=BABY.group;
-  GL.fall={t:0,li:0,fx,fz,x0:P.x,z0:P.z,far:camera.far,ao:gtaoPass&&gtaoPass.enabled,sy:0,coo:0,wind:0};
-  P.vx=P.vz=0;P.inv=99;
-  // the head lies face-up: its forehead points the way you were looking, so it is the right way up on screen
-  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-fz,0,fx),new THREE.Vector3(fx,0,fz),new THREE.Vector3(0,1,0)));
-  GL.fall.lipY=EYE-0.95-FALL.dist;                                          // camera height as it crosses the lips
-  scene.add(g,VOID.group);camera.far=FALL.far;camera.updateProjectionMatrix();if(gtaoPass)gtaoPass.enabled=false;
-  BABY.update(0,{camPos:camera.position,open:0,t:0,fade:0});VOID.update(0,{camPos:camera.position,t:0,fade:0,gridY:FALL.gridY});
-  renderer.compile(scene,camera);
-  tone(70,2.6,'sine',0.12,0.3,-40);noise(0.25,0.08,2400,3);
-  return true;
-}
-// tear everything down; safe to call at any time, whatever stage the fall is in
-function glFallEnd(waking){
-  const L=GL.fall;GL.fall=null;
-  if(BABY&&BABY.group.parent)scene.remove(BABY.group);
-  if(VOID&&VOID.group.parent)scene.remove(VOID.group);
-  if(!L)return;
-  camera.far=L.far;camera.updateProjectionMatrix();if(gtaoPass)gtaoPass.enabled=L.ao;
-  const f=$('fade').style;f.transition='';if(!waking)f.opacity=0;
-  P.y=0;P.vy=0;P.pitch=0;if(P.inv>50)P.inv=0;
-}
-function glFallTick(dt){
-  const L=GL.fall;if(!L)return;
-  L.t+=dt;const t=L.t,sm=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
-  const tf=Math.max(0,t-FALL.hang),k=FALL.tau;
-  if(t<0.9)P.y=-0.85*(t/0.9)**2;                 // sink slowly through the stone
-  else if(t<FALL.hang)P.y=-0.85-0.05*(t-0.9);    // hang for a moment just under it, looking at the underside
-  else P.y=-0.95-FALL.vt*(tf-k*(1-Math.exp(-tf/k)));   // then drop, up to a terminal speed
-  const vy=tf>0?FALL.vt*(1-Math.exp(-tf/k)):0;
-  // look down at the face: ease the pitch, with a slow sway, and let the player's own input push a little
-  if(t>1.45)P.pitch+=(FALL.pitch-0.17*sm(3.5,6.4,t)+L.li+0.035*Math.sin(t*1.7)-P.pitch)*(1-Math.exp(-dt*1.8));
-  const cam=glFallCam||(glFallCam=new THREE.Vector3());cam.set(P.x,EYE+P.y,P.z);
-  // where the face is: under you at first, sliding so that its mouth is directly beneath you when you reach it
-  const e=sm(0,FALL.tFall,tf),mouthD=(-BABY.mouth[1])*BABY.scale,lipD=BABY.lipZ*BABY.scale;
-  BABY.group.position.set(L.x0+L.fx*mouthD*e,L.lipY-lipD,L.z0+L.fz*mouthD*e);
-  const toLip=cam.y-L.lipY;                                    // metres still to fall to the lips
-  const open=0.10+0.90*sm(55,6,toLip)+(tf>0?0.05*Math.sin(t*5)*sm(60,30,toLip):0);
-  const fade=sm(1.5,3.2,t);
-  BABY.update(dt,{camPos:cam,open:t>FALL.hang+FALL.tFall+0.6?Math.max(0,1-(t-FALL.hang-FALL.tFall-0.6)*2):open,t,fade});
-  VOID.update(dt,{camPos:cam,t,fade:sm(0.9,1.6,t),gridY:FALL.gridY,px:renderer.getPixelRatio()});
-  // sound: wind that rises with speed, a coo as the face wakes, a giggle as the mouth opens, a rising coo at the gape
-  if(vy>0&&t>L.wind){L.wind=t+0.45;noise(0.9,0.06+0.07*vy/FALL.vt,200+vy*22,0.6)}
-  if(tf>1.2&&L.coo<1){L.coo=1;tone(392,0.5,'sine',0.05,0,+90,-0.2);tone(588,0.5,'sine',0.02,0,+130,-0.2)}
-  if(tf>2.6&&L.coo<2){L.coo=2;[440,523,587,523,659,740].forEach((f,i)=>tone(f,0.11,'sine',0.06,i*0.12,f*0.08,(i%2?0.3:-0.3)))}
-  if(tf>FALL.tFall-0.9&&L.coo<3){L.coo=3;tone(330,0.9,'sine',0.07,0,+330);tone(660,0.9,'sine',0.025,0.02,+500)}
-  const tl=FALL.hang+FALL.tFall;                              // the moment you pass the lips
-  if(t>tl-0.3&&!L.dark){L.dark=1;const f=$('fade').style;f.transition='opacity .5s ease-in';f.opacity=1}
-  if(t>tl+0.6&&!L.gulp){L.gulp=1;tone(95,0.3,'sine',0.28,0,-45);noise(0.2,0.2,300,1.4);tone(70,0.4,'sine',0.2,0.32,-30)}
-  if(t>FALL.wake){
-    // wake at the start of the floor. The map remembers only the path you walked
-    glFallEnd(true);
-    P.x=F.start.tx+0.5;P.z=F.start.ty+0.5;P.yaw=F.start.yaw;P.pitch=0;P.y=0;P.vy=0;P.inv=2;
-    if(GL.walked)for(let i=0;i<F.seen.length;i++)F.seen[i]=GL.walked[i];
-    $('fade').style.opacity=1;
-    onTileChange();tone(48,0.4,'sine',0.3);noise(0.2,0.2,200,1);
-    say('Something enormous giggles, far beneath the floor.',4);
-    setTimeout(()=>{$('fade').style.opacity=0},400);
-  }
-}
-let glFallCam=null;
-
-/* 7. the humming rooms: a long hall that quietly puts you back at its start */
-function glLoopTry(forced){
-  if(!F.back&&!forced)return false;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw),ax=Math.abs(fx)>Math.abs(fz)?0:1,dir=Math.sign(ax?fz:fx)||1;
-  if(!forced&&Math.abs(ax?fz:fx)<0.85)return false;
-  const at=(s)=>ax?glOpen(P.tx,P.ty+s*dir):glOpen(P.tx+s*dir,P.ty);
-  let n=0;while(n<14&&at(n+1))n++;
-  if(n<9)return false;
-  const p0=ax?P.ty:P.tx;
-  GL.loop={ax,dir,a:p0+1*dir,b:p0+6*dir,pass:0,fig:null};
-  return true;
-}
-function glLoopTick(dt,chasing){
-  if(!GL.loop){
-    if(!archiveRun&&F.back&&!GL.used.loop&&GL.cd<25&&glCalm(chasing)&&(Math.abs(P.vx)+Math.abs(P.vz))>1&&glStart('loop')){GL.used.loop=1}
-    return;
-  }
-  const Lp=GL.loop,pos=Lp.ax?P.z:P.x,cross=Lp.ax?P.x:P.z,rel=(pos-(Lp.b+0.5))*Lp.dir;
-  // turned back past the start, wandered off sideways, or something is coming: let go
-  const side=Math.abs(cross-((Lp.ax?P.tx:P.ty)+0.5));
-  if(chasing||(pos-(Lp.a+0.5))*Lp.dir<-2.5||side>0.9||state!=='play'){glLoopEnd();return}
-  if(rel>0&&Lp.pass<4){
-    const j=5*Lp.dir,nx=Lp.ax?P.x:P.x-j,nz=Lp.ax?P.z-j:P.z;
-    if(blocked(nx,nz)){glLoopEnd();return}
-    P.x=nx;P.z=nz;onTileChange();Lp.pass++;GL.dip=0.09;
-    for(let i=0;i<GL.hist.length;i++){if(Lp.ax)GL.hist[i][1]-=j;else GL.hist[i][0]-=j}
-    if(Lp.pass===2){
-      // the third time through, one light in the hall is dead
-      for(const q of F.panels){const u=Lp.ax?q.z:q.x,w=Lp.ax?q.x:q.z;if(Math.abs(w-cross)<1.2&&u>=Math.min(Lp.a,Lp.b)-1&&u<=Math.max(Lp.a,Lp.b)+2){q.dead=true}}
-      sfx('powerdown');
-    }
-    if(Lp.pass===3){
-      // the fourth time, something is standing at the far end
-      const fx=Lp.ax?P.tx+0.5:Lp.b+3*Lp.dir+0.5,fz=Lp.ax?Lp.b+3*Lp.dir+0.5:P.ty+0.5;
-      if(!blocked(fx,fz)){GL.figs.push({kind:'pale',x:fx,z:fz,sx:fx,sz:fz,yaw:0,col:[0.92,0.9,0.84],t:-6,seen:0,away:-8,tick:0});Lp.fig=true}
-    }
-  }else if(rel>0&&Lp.pass>=4&&rel>1.5)glLoopEnd();
-}
-function glClipForce(){
-  if(!F)return false;
-  for(let i=0;i<8;i++){
-    const a=P.yaw+i*Math.PI/4;
-    const dest=noclipDest({x:P.x,z:P.z,hitVX:Math.cos(a)*MOVE.sprint,hitVZ:Math.sin(a)*MOVE.sprint,sprint:true,fullSpeed:MOVE.sprint*0.9,roll:0,chance:1,cell:mazeCell,W:F.W,H:F.H});
-    if(dest&&!blocked(dest.x,dest.z))return beginWallClip(dest,Math.cos(a)*MOVE.sprint,Math.sin(a)*MOVE.sprint,a);
-  }
-  return false;
-}
-function glLoopEnd(){if(!GL.loop)return;for(const q of F.panels)q.dead=false;GL.loop=null}
+function glDraw(t,ex,ez,fwx,fwz){for(const d of hooked('draw'))d.draw(GLITCH_CTX,t,ex,ez,fwx,fwz)}
 
 /* ---------- render ---------- */
 let rs=1,rsCeil=1,fAcc=0,fN=0,goodSecs=0,lastRaise=-99,clock=0,fpsShown=0;
@@ -12451,6 +12030,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
