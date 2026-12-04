@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'Take your progress anywhere',
+    body:'Sign in with Google from the Settings terminal to save your gems, upgrades, and discoveries to your account. Sign in on another computer or phone to pick up right where you left off. Signing in is optional, and the game still saves on this device as before.'},
   {date:'2026-12-03',title:'Moving skies over Obera',
     body:'Watch Mora and Osi rise and set from Aurelia and the three Obera moons. The same planets and moons you fly past now move overhead as daylight gives way to night.'},
   {date:'2026-12-03',title:'Wildlife above the clouds',

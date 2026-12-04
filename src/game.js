@@ -61,6 +61,7 @@ import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
+import {createAccount} from './account.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
 import {floorDiorama,lenticularDoor} from './archive-hall.js';
 import {GLITCH_ARCHIVE} from './glitch-catalog.js';
@@ -99,7 +100,8 @@ for(const id of ['hostOpts','brainOpts']){
 phoneSettings.append(phoneRoomSettings);
 const canvas = $('gl');
 const lsGet=(k,d)=>{try{const v=localStorage.getItem('emberdeep.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}};
-const lsSet=(k,v)=>{try{localStorage.setItem('emberdeep.'+k,JSON.stringify(v))}catch(e){}};
+let onSaveWrite=null;   // set below: src/account.js mirrors progress writes to the player's account
+const lsSet=(k,v)=>{try{localStorage.setItem('emberdeep.'+k,JSON.stringify(v));onSaveWrite?.(k)}catch(e){}};
 const SAFE=+lsGet('safe',0)||0, WANT_GTX=!!lsGet('gtx',false);
 const QSET=lsGet('quality','auto');
 const IS_TOUCH=!!(window.matchMedia&&matchMedia('(pointer:coarse)').matches);
@@ -12970,6 +12972,16 @@ const settingsScreen=createSettingsScreen(board,{
     else if(MP.hostId){sendHubPresence(MP.hostId);mpSend(action,MP.hostId)}
   },
 });
+// Player accounts (src/account.js): optional Google sign-in that keeps progress on the player's account.
+// Both copies of the settings panel (solo, and the shared-game terminal) carry the account row.
+const accountEls=id=>[...document.querySelectorAll(`#${id},[data-screen-id=${id}]`)];
+const account=createAccount({
+  ui:Object.fromEntries(Object.entries({status:'accountStatus',signIn:'accountSignIn',signOut:'accountSignOut',choice:'accountChoice',
+    choiceText:'accountChoiceText',useCloud:'accountUseCloud',useLocal:'accountUseLocal'}).map(([k,id])=>[k,accountEls(id)])),
+  canReload:()=>state==='title'&&!MP.on,   // loading a newer account save reloads the page, so never mid-run or in a shared game
+  playerName:myName,
+});
+onSaveWrite=key=>account.changed(key);
 hub.sharedSettings(settingsScreen.screen,settingsScreen.display);
 const overrideForms=[board,settingsScreen.screen].map(screen=>screen.querySelector('.admin-override'));
 function resetOverrideForms(){
@@ -13310,7 +13322,7 @@ function openStation(id){
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
   $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':'Field Guide';
   if(id==='news')hub.markNewsSeen();
-  if(id==='settings')resetOverrideForms();
+  if(id==='settings'){resetOverrideForms();account.warm()}
   if(id==='lift'){
     editingLiftDepth=false;
     $('liftDepth').value=onFloor?nextLiftFloor(R.depth,liftFloorLimit()):defaultLiftFloor();

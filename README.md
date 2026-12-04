@@ -18,6 +18,14 @@ Click **Host for friends** on the title screen. The invite link is copied for yo
 - Shards and gate keys count for the whole team. Anyone reaching the open seal takes everyone down. A player who falls watches a friend and comes back on the next floor; if everyone falls, the host can start again for the room.
 - Add `&net=local` to a room link to test with two tabs on one computer without any network.
 
+## Accounts and cloud saves
+
+Signing in is optional. On the Settings terminal, **Sign in with Google** keeps your progress (gems, upgrades, records, archives, appearance and name tag) on your account, so it follows you to any device. Device settings such as graphics, look speed and volumes stay on each device.
+
+- First sign-in uploads this device's progress. Signing in on a device that already has different progress asks which save to keep.
+- While signed in, progress uploads a few seconds after it changes. A newer save made on another device loads (with a quick reload) the next time you open the game in the lobby.
+- Developers: `src/account.js` holds the sign-in and sync; it loads the Firebase SDK from Google's CDN only when needed, so `index.html` still runs offline. Firebase project: `ember-deep` (console.firebase.google.com). Saves live in Firestore at `players/<uid>`. `firebase/firestore.rules` holds the security rules; publish them in the Firebase console (Firestore > Rules) when they change. Sign-in only works on authorized domains (dndnoob.github.io and localhost); add others under Authentication > Settings > Authorized domains. `node tools/account_test.mjs` checks the sync logic.
+
 ## Chat, voice and the mimic
 
 - **Text chat:** press Enter (or T) in a shared game. On a phone, use the CHAT button.
