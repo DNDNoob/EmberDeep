@@ -26,6 +26,8 @@ const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b
 const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
 
 const inventoryInstructions='You are a product designer. List 3 to 5 physical parts that distinguish the named object. Only mention components normally present. Describe their relative positions. Use everyday nouns. Example: shopping cart → wire basket, two pairs of wheels underneath, push handle behind. Example: padlock → thick metal body, U-shaped shackle on top, keyhole in the front. Output one short line of noun phrases.';
+const planningBudgetMs=8200;
+const inventoryLimit=64;
 
 export async function createFabricationPlanner({
   endpoint=process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434',
@@ -45,20 +47,25 @@ export async function createFabricationPlanner({
   }catch{return null;}
   const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
   if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
-  async function chat(system,prompt,options,timeout){
-    let response;
+  const inventories=new Map();
+  async function chat(system,prompt,options,signal){
     try{
-      response=await local('/api/chat',{method:'POST',signal:AbortSignal.timeout(timeout),
+      const response=await local('/api/chat',{method:'POST',signal,
         headers:{'Content-Type':'application/json'},
         body:JSON.stringify({model,stream:false,think:false,keep_alive:'15m',
           options:{num_ctx:4096,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
         }),
       });
-    }catch{throw new Error('The local text model is unavailable. Try again in a moment.');}
-    if(!response.ok)throw new Error('The local text model could not plan this prop.');
-    return (await response.json()).message?.content;
+      if(!response.ok)throw new Error(`Planning response ${response.status}`);
+      return (await response.json()).message?.content;
+    }catch{
+      if(signal.aborted)throw new Error('The text model ran out of planning time. Try again in a moment.');
+      throw new Error('The local text model is unavailable. Try again in a moment.');
+    }
   }
-  return {model,modelBytes:entry.size,async plan(prompt){
+  return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
+    const deadline=AbortSignal.timeout(planningBudgetMs);
+    const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
     const label=prompt.trim();
     const subjectLabel=label.split(/\s+with\s+/i,1)[0];
     const short=label.split(/\s+/).length<=3;
@@ -67,16 +74,25 @@ export async function createFabricationPlanner({
     let inventory='';
     if(label&&(short||positionedPart)&&!simpleSolid.test(label)&&!explicitSolid.test(label)){
       const subject=subjectLabel[0].toUpperCase()+subjectLabel.slice(1);
-      inventory=(await chat(inventoryInstructions,subject,{temperature:0,num_predict:90,seed:212},2400).catch(()=>''))?.trim()??'';
+      const key=subject.toLowerCase().replace(/\s+/g,' ');
+      const cached=inventories.get(key);
+      inventory=cached??(await chat(inventoryInstructions,subject,{temperature:0,num_predict:80,seed:212},signal))?.trim()??'';
       const assembled=assembleFabricationComponents(inventory,definition,label);
-      if(assembled)return assembled;
+      if(assembled){
+        if(inventory){
+          inventories.delete(key);
+          if(inventories.size>=inventoryLimit)inventories.delete(inventories.keys().next().value);
+          inventories.set(key,inventory);
+        }
+        return assembled;
+      }
     }
     let tooSimple=false;
     let correction='';
     const brief=[prompt,definition&&'Meaning: '+definition,inventory&&'Physical features: '+inventory].filter(Boolean).join('\n');
     for(let attempt=0;attempt<2;attempt++){
       const rows=await chat(short||correction?instructions+'\n'+shortInstructions:instructions,brief+correction,
-        {temperature:.15,repeat_penalty:1.12,num_predict:300,seed:212+attempt},80_000);
+        {temperature:.15,repeat_penalty:1.12,num_predict:short?150:300,seed:212+attempt},signal);
       try{
         const plan=readFabricationLayout(rows,prompt);
         if(plan.parts.length>1||plan.parts[0].shape!=='box'||simpleSolid.test(prompt))return plan;

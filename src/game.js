@@ -60,6 +60,7 @@ import {appearanceChoice,appearanceField,normalizeAppearance} from './player-app
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
+import {createHostedFabricationClient} from './fabrication-access.js';
 import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
   readFabricationPlacement,validFabricationAsset,validFabricationPlacementId} from './fabrication-protocol.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
@@ -8290,7 +8291,7 @@ const r2=v=>Math.round(v*100)/100, r3=v=>Math.round(v*1000)/1000;
 const wrapA=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
 function mpSend(m,to){if(MP.on&&MP.room)MP.room.send(m,to)}
 function mpLink(){
-  const url=new URL(location.href);
+  const url=new URL(MP.host&&!MP.local&&hostedFabrication.inviteOrigin||location.href);
   url.search='';
   url.hash='';
   url.searchParams.set('room',MP.code);
@@ -8315,8 +8316,10 @@ function mpOpen(code){
   room.onBinary=(buf,meta,from)=>{if(MP.room===room&&from)try{mpBinary(buf,meta||{},from)}catch(e){console.warn('emberdeep clip',e)}};
   if(VOX.send)room.addStream(VOX.send);
   room.onMessage=(m,from)=>{if(!m||!from||MP.room!==room)return;try{mpRecv(m,from)}catch(e){console.warn('emberdeep net',e)}};
+  hostedFabrication.tick();
 }
 function mpLeave(endIfDown){
+  hostedFabrication.leave();
   if(doorVisit)roomLeave();
   resetDoorParties();
   phoneCalls.reset();
@@ -8449,6 +8452,7 @@ function mpRestoreRun(r){
 function mpGone(id){
   phoneCalls.peerLeft(id);
   const p=MP.peers.get(id);MP.peers.delete(id);VOX.detach(id);
+  hostedFabrication.peerLeft(id);
   F?.mobRecorders?.delete(id);
   if(p&&p.greeted&&state!=='title'){say(p.name+' left',2.5);mpSys(p.name+' left')}
   if(MP.guest&&id===MP.hostId){
@@ -8540,6 +8544,10 @@ function mpRecv(m,from){
       break;
     case 'terminalState':
       if(MP.guest&&fromHost)terminalSession.update(m.session,m.revision);
+      break;
+    case 'fabricationRoomProof':
+    case 'fabricationRoomReady':
+      hostedFabrication.receive(m,from);
       break;
     case 'fabricationActivity':
       if(p.hub&&!p.run&&FABRICATION_PHASES.includes(m.phase)){
@@ -12002,12 +12010,20 @@ function fabricatorUsesTerminal(){
 }
 const fabricationPanel=createFabricationPanel({
   canUse:fabricatorUsesTerminal,
-  startPreview(asset,data,scale){closeStation();hub.fabrication.preview(asset,data,scale)},
+  startPreview(asset,data,scale,turn){closeStation();hub.fabrication.preview(asset,data,scale,turn)},
+  rotatePrint:(asset,turn)=>hub.rotateFabricationPrint(asset,turn),
   announce(phase,asset){
     if(!FABRICATION_PHASES.includes(phase))return;
     hub.setFabricationActivity(null,myName(),phase,asset);
     if(MP.on){if(state==='title')sendHubPresence();mpSend({k:'fabricationActivity',phase,asset})}
   },
+});
+const hostedFabrication=createHostedFabricationClient({
+  roomInfo:()=>({room:MP.room,code:MP.code,local:MP.local,ownHost:MP.host,hostId:MP.guest?MP.hostId:null,
+    peers:[...MP.peers.values()].filter(p=>p.greeted&&mpFresh(p)).map(p=>p.id)}),
+  send:mpSend,
+  inviteChanged:()=>{if(MP.on)mpTitle()},
+  accessChanged:()=>{fabricationPanel.refreshAccess();hub.fabrication.sync(fabricated)},
 });
 resetFabrication(false);
 function placeFabrication(placement){

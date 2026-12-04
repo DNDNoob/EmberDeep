@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'Fabricate together in a hosted game',
+    body:'Friends can use a shared fabricator while connected to the host’s game. Rotate a finished print on the screen to choose its starting angle, and give slower text jobs up to ten seconds.'},
   {date:'2026-12-04',title:'Props assembled from individual parts',
     body:'The text fabricator can combine parts in new ways. Short descriptions draw on common object meanings to help it choose shapes, openings, and attachments.'},
   {date:'2026-12-04',title:'More shapes from short prompts',

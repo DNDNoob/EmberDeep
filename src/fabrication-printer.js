@@ -86,7 +86,7 @@ export function createFabricationPrinter(){
   });
   layers.visible=false;
 
-  let busy=false,time=0,currentAsset,finished;
+  let busy=false,time=0,currentAsset,finished,rotation=0;
   function clearResult(){
     if(!finished)return;
     finished.removeFromParent();
@@ -105,12 +105,14 @@ export function createFabricationPrinter(){
     const output=phase==='Ready to place'?asset:undefined;
     if(output===currentAsset)return;
     currentAsset=output;
+    rotation=0;
     clearResult();
     if(output)void fetchFabricationAsset(output).then(data=>{
       if(currentAsset!==output||busy)return;
       finished=new THREE.Mesh(fabricationGeometry(data),data.colors?objectMaterial:neutral);
       finished.name='Printed prop on bed';
       finished.position.set(chamberX,bedY+.013,0);
+      finished.rotation.y=rotation;
       finished.scale.setScalar(.60);
       group.add(finished);
     }).catch(()=>{});
@@ -140,5 +142,9 @@ export function createFabricationPrinter(){
     for(let i=0;i<paths.length;i++)paths[i].visible=i<=index;
   }
   animate(0);
-  return {group,screen,setActivity,animate};
+  return {group,screen,setActivity,animate,rotateResult(asset,turn){
+    if(asset!==currentAsset)return;
+    rotation=turn*Math.PI/4;
+    if(finished)finished.rotation.y=rotation;
+  }};
 }

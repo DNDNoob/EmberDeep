@@ -137,4 +137,6 @@ Run `node tools/fabrication-benchmark.mjs --text-comparison --samples 5` to meas
 
 The command-line server listens on localhost. For a private multiplayer deployment, put it behind an HTTPS reverse proxy with the public address in `FABRICATION_ORIGIN` and a shared `FABRICATION_PASSWORD`. Sign in as `fabrication` with that password. The game and fabrication API use the same origin.
 
+For room-only sharing from the host PC, set `FABRICATION_SHARE_ORIGIN` to the public HTTPS origin and forward that origin to the loopback guest port, `8788` by default (`FABRICATION_SHARE_PORT`). Open the private host page at `http://127.0.0.1:8787/` and use **Host for friends**. The game copies an invite on the public origin. Keep the private host page, Fabricator server, tunnel, and Ollama running during the session. The guest listener authorizes text jobs and room meshes only for connected members of the host’s room. The host listener and Ollama stay on loopback.
+
 New upright human figures patrol a short route in the bay after placement. The route stays inside the marked area and checks nearby placements for clearance. Shared players see the same route and walking phase. Prompts for statues and figurines create static props. Regenerate saved figures to give them the walking rig.
