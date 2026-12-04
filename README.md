@@ -120,3 +120,21 @@ eyeY = 1.6 + WK.b.y + bobY(WK.b,WK.scale);          // camera height
 `groundAt(x,z)` gives floor height (a ledge, a slope), `ceilingAt(x,z)` the highest the body may rise, `speedMul()` a room's own slowdown.
 
 Declaring an exception: `MODES` next to `KINDS` in `createRooms` (`src/rooms.js`). A room that is not listed walks. `'look'` allows turning only (galaxy: floating), `'none'` allows no control (fall: a cinematic). Give every exception a one-line reason. `tools/movement_test.mjs` checks the maze numbers, that rooms match the maze in eye-heights, and the exceptions.
+
+## Fabrication terminal
+
+The lobby's **3D Fabricator** sits to the right of the orrery as you face it. Enter a decorative prop prompt at the printer's control screen. The print head moves while the job runs, and the finished prop appears on the bed. Choose **Preview in bay** and aim at an open spot in front of the printer. Use the **Size** slider or the **− / +** keys to resize. **Auto size** restores the starting size estimated from the description. Press **R** to rotate, **E** to place, or **Esc** to cancel. The placement controls also work with touch. In a shared room, the host validates the prop's size and position and synchronizes both with players who join later. Props carry per-vertex colors from their text recipe or reference views. Older saved meshes use a neutral material and their original scale.
+
+Render the game with `npm run build`, then run `npm run fabrication` and open the printed address. **Text only** can build props from a local Ollama model. Start Ollama and pull `qwen2.5-coder:1.5b` before starting the game server. The default Ollama address is `http://127.0.0.1:11434`. Set `FABRICATION_OLLAMA_URL` to another loopback address or `FABRICATION_TEXT_MODEL` to another installed model under 1 GB. The model supplies a plan of colored 3D parts and cutouts. EmberDeep checks the plan and bakes it without reference images or an image API key. The local model is checked when the game server starts.
+
+**Automatic** and **Text only** use procedural shapes for mugs, pines, balls, and bushes. Basketballs get panel seams, and bushes get an overlapping, textured canopy. These props work without Ollama. Other text-only prompts use the local model. Automatic can also use the image provider when the local model is unavailable. Model planning time is separate from SDF bake time.
+
+The open-ended planner describes named parts with a primitive, color, dimensions, and a relation to another part. EmberDeep aligns parts at their shared face, expands mirrored pairs, and cuts openings from the resulting SDF. The planner uses the same shape and placement vocabulary for every free-form prompt. Explicit descriptions such as a cylindrical body, peaked roof, or round entry give it more geometry to work with.
+
+Use `npm run fabrication -- --demo` to compare text-only results with the cached mug, pine, and lantern turnarounds. For new turnarounds, set `OPENAI_API_KEY` in the server environment. The API key stays on the server. The reference-image path uses FFmpeg on PATH and the bundled `tools/image-to-sdf` folder. Set `EMBERDEEP_SDF_DIR` or `FABRICATION_WEIGHTS` to use another location or checkpoint. Baked meshes are stored in `.fabrication-cache`. Ordinary props use resolution 72. Upright human figures use resolution 108 with finer mesh sampling and fitted face and hand geometry where supported by the outlines. The figure pipeline can mirror profile views when the feet point in the opposite direction from the expected camera.
+
+Run `node tools/fabrication-benchmark.mjs --text-comparison --samples 5` to measure bake times and checkpoint size for the two methods.
+
+The command-line server listens on localhost. For a private multiplayer deployment, put it behind an HTTPS reverse proxy with the public address in `FABRICATION_ORIGIN` and a shared `FABRICATION_PASSWORD`. Sign in as `fabrication` with that password. The game and fabrication API use the same origin.
+
+New upright human figures patrol a short route in the bay after placement. The route stays inside the marked area and checks nearby placements for clearance. Shared players see the same route and walking phase. Prompts for statues and figurines create static props. Regenerate saved figures to give them the walking rig.
