@@ -37,6 +37,7 @@ const compare=process.env.FABRICATION_TEST_COMPARE==='1';
 const openText=process.env.FABRICATION_TEST_OPEN_TEXT==='1';
 const natural=process.env.FABRICATION_TEST_NATURAL==='1';
 const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
+const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
 const printer=process.env.FABRICATION_TEST_PRINTER==='1';
 const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x},-Math.PI/2,0); __game.hub.update(1/60)`;
 const lookAtBay=`__game.hub.place(${FABRICATION_BAY.x-3.03},${FABRICATION_BAY.z},Math.PI/2,-.43); __game.hub.update(1/60)`;
@@ -105,7 +106,14 @@ async function page(url,debugOrigin){
   await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Page.navigate',{url});
   await until(()=>evaluate('!!window.__game?.hub.lobbyReady'),'lobby to load');
-  return {evaluate,errors,async close(){await cdp('Target.closeTarget',{targetId:target.id});},async shot(name){
+  return {evaluate,errors,async close(){
+    const response=await fetch(debugOrigin+'/json/close/'+target.id);
+    assert(response.ok,'the browser closed the completed test page');
+  },async click(x,y){
+    await cdp('Page.bringToFront');
+    await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x,y});
+    await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x,y});
+  },async shot(name){
     if(!shots)return;
     await cdp('Page.bringToFront');
     await delay(450);
@@ -156,7 +164,19 @@ async function page(url,debugOrigin){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=layout?[
+  const cases=shortPrompts?[
+    ['trashcan','trashcan'],
+    ['tree','tree'],
+    ['football','football'],
+    ['shovel','shovel'],
+    ['birdhouse','Birdhouse'],
+    ['mailbox','Mailbox'],
+    ['wheelbarrow','Wheelbarrow'],
+    ['apple','Apple'],
+    ['watering-can','watering can'],
+    ['telescope','telescope'],
+    ['red-watering-can','red watering can with spout on the left'],
+  ]:layout?[
     ['hydrant','A red fire hydrant with a cylindrical body, a domed top and two silver side outlets'],
     ['birdhouse','A small wooden birdhouse with a peaked red roof and a round entry hole'],
     ['rocket','A tall narrow teal model rocket with a cylindrical body, a conical orange nose and two flat gray fins near the base'],
@@ -169,13 +189,13 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const textOnly=openText||natural||layout;
-  const focused=layout&&process.env.FABRICATION_TEST_LAYOUT_CASE;
-  const selected=focused?cases.filter(([kind])=>kind===focused):cases;
+  const textOnly=openText||natural||layout||shortPrompts;
+  const focused=(layout||shortPrompts)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
     const player=await page(url,debugOrigin);
-    const closeup=kind==='mug'||kind==='basketball';
+    const closeup=kind==='mug'||kind==='basketball'||kind==='football';
     assert(await player.evaluate("document.getElementById('hostBtn').click(); __game.MP.code"));
     await player.evaluate(`${lookAtPrinter}; __game.hub.interact();
       const input=document.getElementById('fabricationPrompt'); input.value=${JSON.stringify(prompt)};
@@ -218,19 +238,26 @@ async function compareMethods(url,debugOrigin){
       if(!prop)return null;
       const {x,z,asset}=prop.userData.fabricationAnchor;
       const count=prop.geometry.index.count/3;
-      return {x,z,asset,count,colored:!!prop.geometry.attributes.color};
+      prop.geometry.computeBoundingBox();
+      const {min,max}=prop.geometry.boundingBox;
+      return {x,z,asset,count,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
     })()`),'placed '+kind);
     assert(placed.colored&&placed.count>100);
+    if(kind==='shovel')assert(placed.size[1]>3*placed.size[0],'the blade, shaft, and grip make a tall tool');
+    if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=closeup?1.01:layout?.39:0, dz=closeup?1.16:2.18;
-    const aimHeight=closeup?.40:kind==='bush'?.60:.88;
+    const dx=closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts)?.39:0;
+    const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
+    const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
+    const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
       const hub=__game.hub;
-      hub.place(${placed.x+dx},${placed.z+dz},-${Math.atan2(dx,dz)},0);
+      hub.place(${placed.x+dx},${placed.z+dz},${yaw},0);
       hub.update(1/60); __game.hubRender();
       const drop=hub.camera.position.y-${aimHeight};
-      hub.place(${placed.x+dx},${placed.z+dz},-${Math.atan2(dx,dz)},-Math.atan2(drop,${Math.hypot(dx,dz)}));
+      hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
       hub.update(1/60);
     }`);
     await player.shot(kind+'-'+mode);
@@ -311,7 +338,7 @@ try{
   const url=origin+'/?intro=0&net=local';
   if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout){
+  }else if(compare||openText||natural||layout||shortPrompts){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);
@@ -319,8 +346,29 @@ try{
   assert(room);
   const guest=await page(url+'&room='+room,debugOrigin);
   await until(()=>guest.evaluate('!!__game.MP.hostId'),'host handshake');
-  await guest.evaluate(`${lookAtPrinter}; __game.hub.interact()`);
+  const screen=await guest.evaluate(`(() => {
+    __game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x+.58},-Math.PI/2,0);
+    __game.hub.update(1/60); __game.hubRender();
+    const {camera,scene}=__game.hub;
+    const printer=scene.getObjectByName('Fabrication printer');
+    const point=printer.localToWorld(camera.position.clone().set(${FABRICATION_SCREEN.x},${FABRICATION_SCREEN.y},${FABRICATION_SCREEN.z}));
+    point.project(camera);
+    return [(point.x+1)*innerWidth/2,(1-point.y)*innerHeight/2];
+  })()`);
+  assert(Math.abs(screen[0]-640)>60,'the screen click is off-center');
+  await guest.click(...screen);
   assert.equal(await guest.evaluate('__game.activeStation'),'fabrication');
+  const inputPoint=await guest.evaluate(`(() => {
+    __game.hubRender();
+    const input=document.getElementById('fabricationPrompt');
+    const {left,top,width,height}=input.getBoundingClientRect();
+    const x=left+width/2,y=top+height/2;
+    return document.elementFromPoint(x,y)===input?[x,y]:null;
+  })()`);
+  assert(inputPoint,'clicking the world screen shows a visible prompt input');
+  await guest.click(...inputPoint);
+  assert.equal(await guest.evaluate('document.activeElement.id'),'fabricationPrompt');
+  await guest.shot('fabrication-screen-click');
   await guest.evaluate('__game.hub.place(-12, 6, 0, 0); __game.hub.update(1/60)');
   assert.equal(await guest.evaluate('__game.activeStation'),null,'walking away closes the terminal');
   const prompt=customSheet?'A trail cartographer in an olive jacket and rust-orange pants':'A forest-green pine tree with a brown trunk';

@@ -7,6 +7,18 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'Props assembled from individual parts',
+    body:'The text fabricator can combine parts in new ways. Short descriptions draw on common object meanings to help it choose shapes, openings, and attachments.'},
+  {date:'2026-12-04',title:'More shapes from short prompts',
+    body:'The fabricator can build branching foliage, ribbed containers with lids, and long-handled blades. It can also give an American football its pointed shape and laces.'},
+  {date:'2026-12-04',title:'The fabricator finds the parts',
+    body:'Short text prompts now start by identifying the parts an object needs. The fabricator can build details like hollow trays, wheel hubs, front panels, and mounting posts.'},
+  {date:'2026-12-04',title:'More detail from short prop prompts',
+    body:'Try typing “Birdhouse” at the fabricator. Short text prompts get more attention to defining features, and wooden panels can show boards and grain.'},
+  {date:'2026-12-04',title:'The fabricator screen opens again',
+    body:'Click the printer screen from the aisle to open the prop controls right on the display.'},
+  {date:'2026-12-04',title:'More definition in fabricated props',
+    body:'Text-built props can have thin, tapered panels and deeper openings. Cut surfaces darken toward the interior so details are easier to read.'},
   {date:'2026-12-04',title:'A 3D printer in the lobby',
     body:'The fabricator has moved to the right of the orrery. Watch the print head lay down layers while it works, then see the finished prop on the bed.'},
   {date:'2026-12-04',title:'A pack on the EVA suit',

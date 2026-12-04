@@ -16,7 +16,8 @@ import {liftEye as eye,liftGateZ,liftCabinZ as shaftZ,liftCabinLamps,landingMaze
 
 import {createFabricationStage} from './fabrication.js';
 import {createFabricationPrinter} from './fabrication-printer.js';
-import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationDeskReach} from './fabrication-protocol.js';import {clampMM as clamp} from './lib/math.js';
+import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationDeskReach} from './fabrication-protocol.js';
+import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 
 const portals=[
@@ -588,10 +589,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   const stationForm=document.getElementById('title');
   function projectPanel(width,height,id,form,viewCamera=camera,model=null){
     const desk=terminals[id];
+    const mount=model??desk.mount;
     const w=desk.w||terminalWidth,h=desk.h||terminalHeight;
     const projected=panelCorners.map(([x,y])=>{
       worldPoint.set(desk.x+(desk.f||1)*x*w/terminalWidth,desk.y+y*h/terminalHeight,desk.z+(desk.f||1)*0.015);
-      if(model)model.localToWorld(worldPoint);
+      if(mount)mount.localToWorld(worldPoint);
       worldPoint.applyMatrix4(viewCamera.matrixWorldInverse);
       if(worldPoint.z>=-viewCamera.near)return null;
       worldPoint.applyMatrix4(viewCamera.projectionMatrix);
