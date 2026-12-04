@@ -19,16 +19,14 @@ const gameSrc=readFileSync(resolve(root,'src/game.js'),'utf8');
 // ---- game.js lines that still mention a migrated creature ------------------------------------------------------------------
 // Each row: a regex matching the whole source line, how many lines it covers (so a new copy is caught), and why it stays.
 const ALLOW=[
-  {re:/^window\.__game=\{.*trollTick:\(s,dt,TG,MD\)=>/,n:1,why:'test hook: the old window.__game.trollTick/trollWall names forward to the descriptor so tools/troll_test.mjs and the console keep working'},
-  {re:/if\(s\.type!==9\|\|s\.x<0\|\|s\.dead\)continue;/,n:1,why:'trollClientTick: every client (guests too) plays his footsteps and the club boom; audio and camera shake belong to game.js, not the descriptor'},
-  {re:/s\.type===9\?'#7f9a5a'/,n:1,why:'minimap dot color chain for every creature; becomes a descriptor field when the rest of the creatures migrate'},
+  {re:/^window\.__game=\{.*\b\w+Tick:mobTickHook\(/,n:1,why:'test hook: the old window.__game.trollTick/spiderTick/slugTick... names forward to the descriptor (mobTickHook) so the tools/*_test.mjs files and the console keep working'},
 ];
 // types whose every `type===n` / `type!==n` comparison must be in ALLOW (the creature is wholly a descriptor). The others only forbid
 // draw/tick branches, because their gameplay is still shared code (the shade is the default maze mob: its brain sits in the update loop
 // with the stalker, the librarian and the potion monsters, and many potion/weapon rules test s.type===0).
 const STRICT=new Set([9]);
 const cap=s=>s[0].toUpperCase()+s.slice(1);
-const used=ALLOW.map(()=>0);
+const used=ALLOW.map(()=>new Set());   // the lines each row covered (a line that mentions several creatures counts once)
 const lines=gameSrc.split('\n');
 for(const d of MOB_DEFS){
   const names=new RegExp(`\\b(?:build${cap(d.id)}|${d.id}Tick|${d.id}Wall|draw${cap(d.id)})\\b`);
@@ -40,15 +38,15 @@ for(const d of MOB_DEFS){
     if(!hit)return;
     const k=ALLOW.findIndex(a=>a.re.test(line));
     if(k<0)bad(`src/game.js:${i+1} ${hit} (${d.id} is in src/mobs/): put the look/brain in src/mobs/${d.id}.js and go through mobDef(s.type), or add an ALLOW row in tools/mob_check.mjs with a reason.`);
-    else used[k]++;
+    else used[k].add(i);
   });
 }
-ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k]===0)bad(`stale ALLOW row ${a.re}: remove it from tools/mob_check.mjs`)});
+ALLOW.forEach((a,k)=>{if(used[k].size>a.n)bad(`game.js has ${used[k].size} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k].size===0)bad(`stale ALLOW row ${a.re}: remove it from tools/mob_check.mjs`)});
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall']);
-const FN=['draw','model','tick','wall'];
+const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor','clientTick']);
+const FN=['draw','model','tick','wall','clientTick'];
 function checkDef(d,at){
   if(!Number.isInteger(d.type))bad(`${at}: type must be the integer shade type`);
   if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word (the src/mob-research.js id)`);
@@ -56,6 +54,7 @@ function checkDef(d,at){
   if(typeof d.draw!=='function')bad(`${at}: draw(s,t,ex,ez,ctx) is required`);
   for(const key of FN)if(d[key]!==undefined&&typeof d[key]!=='function')bad(`${at}: ${key} must be a function`);
   for(const key of ['hp','gems'])if(d[key]!==undefined&&!(typeof d[key]==='number'&&d[key]>=0))bad(`${at}: ${key} must be a non-negative number`);
+  if(d.mapColor!==undefined&&!/^#[0-9a-f]{6}$/i.test(d.mapColor))bad(`${at}: mapColor must be a #rrggbb string`);
   if(d.pose!==undefined&&d.pose!=='standard')bad(`${at}: pose must be 'standard' (or omitted)`);
 }
 const types=new Set(),ids=new Set();

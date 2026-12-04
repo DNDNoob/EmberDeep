@@ -40,14 +40,14 @@ import {hairAtlas,ATLAS_TILES} from './npc_hair.js';
 import {createBabyFace,createFallVoid} from './babyface.js';
 import {pickVariant,VARIANTS} from './variants.js';
 import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,poseHaunted,buildGroundskeeper,hauntedDiorama,hauntedStory,hauntedGround,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,guardHome,pedestal,courtyardAt} from './haunted-house.js';
-import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden,drawLibrarian} from './forgotten-archive.js';
+import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden} from './forgotten-archive.js';
 import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCastleValley,CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,drawCastleHearthEffects,castleLadderNear,stepCastleLadder,castleTunnelAt} from './abandoned-castle.js';
 import {createForest,CORE_H} from './forest.js';
 import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes} from './forest-routes.js';
 import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,groundskeeper,meshOwner} from './floors/index.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
-import {mobDef,TROLL} from './mobs/index.js';
+import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
@@ -1751,61 +1751,6 @@ function buildNpc(n,t,ex,ey,ez,dtR){
 }
 /* ---------- creatures in the same jointed style ---------- */
 const facingMoose=s=>s.mooseLure?.active||MP.guest&&s.mooseFollowing;
-function buildLibrarian(s,t,exhibit=false){
-  const y=exhibit||!F?.archive?0:archiveGround(F.archive,s.x,s.z,0);
-  drawLibrarian({p:[s.x,y,s.z],R:rYaw(s.face??Math.PI)},s,t,{slab,seg,ball,rZ});
-}
-function buildStalker(s,t,ex,ez,friendly=false,scale=1){
-  const tp=facingMoose(s)?s.face||0:Math.atan2(ez-s.z,ex-s.x),k=s.stun>0?0.6:1;
-  const sentinel=scale>1;
-  const st=friendly?[.53,.72,.66,9]:sentinel?[.32,.5,.58,9]:[0.62*k,0.6*k,0.55*k,9];
-  const sd=friendly?[.34,.51,.45,9]:sentinel?[.2,.31,.36,9]:[0.4*k,0.39*k,0.36*k,9];
-  const hole=friendly?[.13,.34,.26,7]:sentinel?(s.state===4?[.35,.87,1,7]:[1,.35,.12,7]):[0.03,0.03,0.03,0];
-  const pose=friendly?1:sentinel?s.state===4?1:3:(Math.floor(s.x*3.1)+Math.floor(s.z*5.3))&3;
-  const B={p:[s.x,0,s.z],R:rYaw(tp).map(v=>v*scale),lo:[0.3,0,0.7]};
-  seg(B,[0,0,0],[0,0.04,0],0.215,0.21,sd);
-  seg(B,[0,0.04,0],[0,0.56,0],0.2,0.105,st);
-  for(let i=0;i<7;i++){const a=i/7*Math.PI*2+0.3;seg(B,[Math.cos(a)*0.19,0.03,Math.sin(a)*0.19],[Math.cos(a)*0.1,0.56,Math.sin(a)*0.1],0.03,0.014,sd)}
-  const U=subF(B,[0,0.54,0],rZ(pose>=2?-0.22:-0.05));
-  ball(U,[0,0.14,0],[0.09,0.15,0.125],st);
-  seg(U,[0,0.0,0],[0,0.035,0],0.108,0.106,sd);
-  const tilt=pose===3?0.35:pose===0?-0.25:0;
-  const H=subF(U,[0,0.3,0],m3(rZ(tilt*0.6),rX(pose===3?0.3:0)));
-  if(sentinel)for(const z of[-1,1]){
-    slab(U,[-.015,.24,z*.13],[.11,.065,.095],sd,rZ(-.18));
-    seg(H,[-.04,.14,z*.055],[-.065,.27,z*.09],.046,.012,st);
-  }
-  seg(U,[0,0.26,0],[0,0.31,0],0.035,0.033,st);
-  ball(H,[0.005,0.09,0],[0.085,0.1,0.082],st);
-  ball(H,[-0.02,0.1,0],[0.09,0.105,0.09],sd);
-  seg(H,[-0.06,0.08,0],[-0.1,-0.12,0],0.06,0.03,sd);
-  for(const z of[-0.034,0.034])ball(H,[0.076,0.095,z],[0.012,0.02,0.017],hole,true);
-  ball(H,[0.09,0.065,0],[0.014,0.018,0.012],st,true);
-  ball(H,[0.078,0.03,0],pose>=2?[0.012,0.03,0.022]:[0.008,0.006,0.02],hole,true);
-  const arms=[
-    [[0.13,-0.06,0.17],[0.1,0.1,0.045]],   // hands over the face
-    [[0.05,-0.08,0.17],[0.07,-0.2,0.15]],  // arms at the sides
-    [[0.2,-0.04,0.17],[0.42,0.02,0.1]],    // reaching for you
-    [[0.08,0.1,0.25],[0.2,0.28,0.2]],      // raised to strike
-  ];
-  for(const z of[-1,1]){
-    const A=(pose===1&&z>0)?arms[2]:arms[pose],S=[0,0.24,z*0.13],E=[A[0][0],0.24+A[0][1],z*A[0][2]],W=[A[1][0],0.24+A[1][1],z*A[1][2]];
-    limb(U,S,E,W,0.042,0.036,0.03,st,st,st,0.034);
-    if(!friendly&&pose>=1&&!(pose===1&&z<0))for(let q=-1;q<=1;q++){const dx=W[0]-E[0],dy=W[1]-E[1],l=Math.hypot(dx,dy)||1;seg(U,W,[W[0]+dx/l*0.08,W[1]+dy/l*0.08,W[2]+q*0.025],0.011,0.003,sd)}
-  }
-}
-function buildWatcher(s,t,ex,ez){
-  const tp=facingMoose(s)?s.face||0:Math.atan2(ez-s.z,ex-s.x),c=[0.022,0.022,0.027,9],k=WALL_H*0.95/1.2;
-  const B={p:[s.x,s.y||0,s.z],R:rYaw(tp),lo:[0.3,0,0.7]};
-  for(const z of[-1,1])limb(B,[0,0.62*k,z*0.04],[0.025,0.31*k,z*0.045],[0,0.01,z*0.045],0.028,0.021,0.016,c,c,c,0.02);
-  const U=subF(B,[0,0.61*k,0],rZ(-0.05+Math.sin(t*0.6+s.ph)*0.025));
-  seg(U,[0,0,0],[0,0.37*k,0],0.045,0.058,c);
-  seg(U,[0,0.36*k,0],[0.01,0.45*k,0],0.02,0.017,c);
-  const H=subF(U,[0.012,0.5*k,0],rX(Math.sin(t*0.23+s.ph)*0.18+0.2));
-  ball(H,[0,0,0],[0.046,0.068*k,0.046],c);
-  for(const z of[-1,1])limb(U,[0,0.35*k,z*0.072],[0.012,0.03*k,z*0.088],[0.035,-0.3*k,z*0.082],0.021,0.016,0.012,c,c,c,0.017);
-  return [fpt(H,[0.043,0.012,-0.018]),fpt(H,[0.043,0.012,0.018])];
-}
 function buildHand(t,ex,ey,ez,yaw,pitch){
   const sw=Math.sin(P.bob)*0.006,up=Math.abs(Math.cos(P.bob))*0.007+Math.sin(t*1.3)*0.002-Math.min(0.03,Math.max(-0.03,P.vy*0.006));
   const f={p:[ex,ey,ez],R:m3(rYaw(yaw),rZ(pitch*0.85)),lo:[0.2,0.4,0.6]};
@@ -4995,7 +4940,7 @@ function wGainXp(id,a){
 const W_KILL_XP={0:12,1:20,2:8,4:18,5:16,8:4,9:80,10:22};
 const wXpFor=L=>{let x=0;for(let k=1;k<L;k++)x+=wNeed(k);return x};   // total XP to reach level L
 const wHeld=()=>SMITH.eq&&SMITH.own[SMITH.eq]?SMITH.eq:'';
-const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===1?10:s.type===2?3:s.type===4?8:s.type===5?7:6)*(1+0.06*Math.max(0,R.depth-1));
+const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===2?3:6)*(1+0.06*Math.max(0,R.depth-1));
 function wCycle(){
   const L=WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id);if(!L.length){say('No weapons yet. The Blacksmith in the sanctuary forges them.',2.5);return}
   const i=L.indexOf(SMITH.eq);SMITH.eq=L[(i+1)%L.length];smithSave();sfx('key');say(WEAPON[SMITH.eq].name+' in hand',1.5);
@@ -5115,7 +5060,7 @@ function wKill(s){
 }
 function wReward(type){
   wGainXp(wHeld(),W_KILL_XP[type]||10);
-  const g=mobDef(type)?.gems??(type===1?3:type===2?1:type===4?4:type===5?3:2);wallet+=g;R.gems+=g;R.score+=25*R.depth;store.set('wallet',wallet);sfx('gem');
+  const g=mobDef(type)?.gems??(type===2?1:2);wallet+=g;R.gems+=g;R.score+=25*R.depth;store.set('wallet',wallet);sfx('gem');
   say('Slain! +'+g+' gem'+(g>1?'s':''),1.4);
 }
 // the host's per-frame wound ticks, and monsters coming back
@@ -5344,51 +5289,12 @@ function smithTalk(o){
 // itself up and blasts a cone of foam: standing in the foam fills your fizz meter, and a full meter costs a heart. It can be stunned,
 // beaten, potioned and killed like the rest. The host runs it; the state (0 roam, 1 hunt, 2 spray, 3 shake) streams with the others,
 // so guests see the shaking and the spray, and the host sends each sprayed guest its share of fizz ({k:'fz'}).
-const FIZZ={range:2.6,cone:0.55,shake:0.8,spray:1.7,rest:3,rate:0.55};
 function fizzPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
   if(floorDef(kind).noPlace?.fizz)return;
   const r=mulberry32(hashStr(seedStr+'#fizz#'+depth));if(r()>=0.1)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
   shades.push({type:4,x:c[0]+0.5,z:c[1]+0.5,gx:c[0],gy:c[1],px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,ph:r()*6.28,d:99,snd:0,ft:0,fs:0});
-}
-// the host's turn for a Fizzler (after potions and stuns have had their say)
-function fizzTick(s,dt,TG,MD){
-  const T=mpNearest(TG,s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-  const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99,sk=T?potSk(T):1;
-  s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;
-  if(s.state===3){   // shaking itself up
-    s.face=T?Math.atan2(T.z-s.z,T.x-s.x):s.face;
-    if(s.ft<=0){s.state=2;s.ft=FIZZ.spray;captureMobEvent('behavior',s);researchMobSound(s)}
-    return;
-  }
-  if(s.state===2){   // spraying: everyone in the cone gets fizzed
-    if(T){const want=Math.atan2(T.z-s.z,T.x-s.x);let df=want-(s.face||0);while(df>Math.PI)df-=Math.PI*2;while(df<-Math.PI)df+=Math.PI*2;s.face=(s.face||0)+Math.sign(df)*Math.min(Math.abs(df),1.2*dt)}
-    for(const t of TG){
-      if(t.inSafe)continue;const dx=t.x-s.x,dz=t.z-s.z,dd=Math.hypot(dx,dz);
-      if(dd>FIZZ.range||dd<0.01)continue;
-      const fx=Math.cos(s.face),fz=Math.sin(s.face);if((dx*fx+dz*fz)/dd<Math.cos(FIZZ.cone)||!los(s.x,s.z,t.x,t.z))continue;
-      const amt=FIZZ.rate*dt*(1.2-dd/FIZZ.range*0.6);
-      if(t.loc)fizzMe(amt);else{t.p.fzAcc=(t.p.fzAcc||0)+amt;if(t.p.fzAcc>0.08){mpSend({k:'fz',a:r3(t.p.fzAcc)},t.p.id);t.p.fzAcc=0}}
-    }
-    if(s.ft<=0){s.state=1;s.ft=FIZZ.rest}
-    return;
-  }
-  // roaming and hunting: it waddles, slower than you
-  const hunt=!!T&&!T.inSafe&&d>=0&&d<=11*Math.max(sk,0.15)&&(s.calm||0)<=0;
-  s.state=hunt?1:0;
-  if(hunt){
-    if(eu<FIZZ.range*0.85&&s.ft<=0&&los(s.x,s.z,T.x,T.z)){s.state=3;s.ft=FIZZ.shake;s.face=Math.atan2(T.z-s.z,T.x-s.x);if(Math.hypot(s.x-P.x,s.z-P.z)<14)fizzRattle();return}
-    if(eu>0.9){mazeStep(s,T.x,T.z,dt,2.1*(s.pmul||1));s.face=s.yaw}
-  }else{
-    if(!s.wg||Math.hypot(s.wg[0]-s.x,s.wg[1]-s.z)<0.3||s.fs<=0){
-      s.fs=6;for(let k=0;k<20;k++){const x=cx+((Math.random()*9)|0)-4,z=cz+((Math.random()*9)|0)-4;if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[z*F.W+x]&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]){s.wg=[x+0.5,z+0.5];break}}
-    }
-    if(s.wg){mazeStep(s,s.wg[0],s.wg[1],dt,1.1*(s.pmul||1));s.face=s.yaw}
-  }
-  if(s.calm>0)s.calm-=dt;
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
-  s.snd-=dt;if(s.snd<=0){s.snd=1.4+Math.random();if(Math.hypot(s.x-P.x,s.z-P.z)<9)noise(0.5,0.05,5200,1.5)}   // a constant faint fizz
 }
 // you, getting fizzed
 function fizzMe(a){
@@ -5409,33 +5315,6 @@ function fizzPlayerTick(dt){
     document.body.appendChild(FIZZ.el)}
   const o=state==='play'&&!P.down?Math.min(1,(P.fizz||0)*1.2):0;if(Math.abs((+FIZZ.el.style.opacity||0)-o)>0.02)FIZZ.el.style.opacity=o.toFixed(2);
 }
-// the bottle: a two-litre of cola with stubby arms and legs, a plain orange label with an angry face on it, and a cap that pops off to spray
-function buildFizz(s,t,ex,ez){
-  const st=s.state|0,shake=st===3?Math.sin(t*60)*0.05:0,spray=st===2,walk=(s.wk=(s.wk||0)+(st<2?0.12:0));
-  const fa=s.face||0,B={p:[s.x+shake*Math.cos(t*47),0.06+Math.abs(Math.sin(walk*3))*0.02,s.z+shake*Math.sin(t*53)],R:m3(rYaw(fa),rZ(st===2?0.25:st===3?Math.sin(t*41)*0.12:-0.05)).map(q=>q*1.5),lo:[s.ph,0,0]};   // a big bottle: about 1.1 m
-  const cola=[0.22,0.08,0.03,8],plastic=[0.5,0.35,0.25,8],label=[0.72,0.38,0.08,7],white=[0.78,0.76,0.7,7],cap=[0.85,0.85,0.82,4],skin=[0.3,0.14,0.06,8],black=[0.03,0.02,0.02,8];
-  // legs and petal feet
-  for(const z of[-1,1]){const sw=Math.sin(walk*3+(z>0?0:Math.PI))*0.05;seg(B,[0,0.12,z*0.06],[sw,0.0,z*0.075],0.025,0.02,skin);ball(B,[sw+0.02,0.005,z*0.075],[0.04,0.015,0.03],skin,true)}
-  for(let i=0;i<5;i++){const a=i/5*6.283;ball(B,[Math.cos(a)*0.06,0.11,Math.sin(a)*0.06],[0.045,0.04,0.045],plastic,true)}
-  // the bottle, in bands of one radius: the label is part of the wall, not a skin wrapped round it (a skin just off the surface reads
-  // as a crevice to the ambient-occlusion pass at high quality, which darkened the whole label)
-  seg(B,[0,0.12,0],[0,0.27,0],0.115,0.115,cola);seg(B,[0,0.27,0],[0,0.37,0],0.115,0.115,label);seg(B,[0,0.37,0],[0,0.385,0],0.115,0.115,white);
-  seg(B,[0,0.385,0],[0,0.41,0],0.115,0.115,label);seg(B,[0,0.41,0],[0,0.5,0],0.115,0.115,cola);
-  seg(B,[0,0.5,0],[0,0.62,0],0.115,0.04,cola);seg(B,[0,0.62,0],[0,0.68,0],0.04,0.038,plastic);
-  if(!spray)seg(B,[0,0.68,0],[0,0.715,0],0.045,0.045,cap);           // the cap pops off when it sprays
-  // an angry face on the label
-  const fx=0.116;for(const z of[-1,1]){ball(B,[fx,0.345,z*0.035],[0.008,0.018,0.014],white,true);ball(B,[fx+0.004,0.343,z*0.033],[0.006,0.01,0.008],black,true);
-    slab(B,[fx+0.002,0.37,z*0.035],[0.004,0.004,0.02],black,rX(z*0.5))}
-  slab(B,[fx+0.002,0.305,0],[0.004,spray?0.016:0.006,0.03],black);
-  // stubby arms, waving when it shakes
-  for(const z of[-1,1]){const up=st===3?0.12+Math.sin(t*30+z)*0.05:0.02;seg(B,[0,0.42,z*0.11],[0.06,0.33+up,z*0.17],0.02,0.018,skin);ball(B,[0.06,0.33+up,z*0.17],0.022,skin,true)}
-  // bubbles rising inside, and foam when it sprays
-  for(let i=0;i<6;i++){const k=(t*0.8+i/6+s.ph)%1;const p=fpt(B,[Math.cos(i*2.1)*0.07,0.14+k*0.45,Math.sin(i*2.1)*0.07]);spr(p[0],p[1],p[2],0.035,0.035,7,1,0.8,0.5,0.6*(1-k),1)}
-  if(spray){const tip=fpt(B,[0,0.72,0]),dir=[Math.cos(fa),Math.sin(fa)];
-    for(let i=0;i<14;i++){const k=((t*3+i/14)%1),r=k*FIZZ.range,j=(Math.sin(i*7.3+t*9))*0.25*k;
-      spr(tip[0]+dir[0]*r-dir[1]*j,tip[1]-k*0.35+Math.sin(i*3+t*11)*0.05,tip[2]+dir[1]*r+dir[0]*j,0.1+k*0.25,0.1+k*0.25,7,1,0.96,0.88,0.75*(1-k*0.6),0)}}
-  return fpt(B,[0.12,0.345,0]);
-}
 
 
 /* ---------- Granny (creature type 5): "Come give granny some sugar!" ---------- */
@@ -5443,47 +5322,12 @@ function buildFizz(s,t,ex,ez){
 // when she is close she gives you a puff of her perfume: you go woozy (the view swims, you drift and slow down). If she then reaches
 // you, she plants a big kiss on you, and that costs a heart. The host runs her (state 0 roam, 1 hunt, 2 puff) and sends each guest who
 // breathes the perfume a {k:'gw'}; her voice is each player's own speech synthesizer, louder the closer she is.
-const GRAN={puff:0.9,rest:4,cloud:1.9,wooze:6,hug:4.5,press:0.075,leak:0.12,line:'Come give granny some sugar!'};
 function grannyPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
   if(floorDef(kind).noPlace?.granny)return;
   const r=mulberry32(hashStr(seedStr+'#granny#'+depth));if(r()>=0.05)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
   shades.push({type:5,x:c[0]+0.5,z:c[1]+0.5,gx:c[0],gy:c[1],px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,ph:r()*6.28,d:99,snd:0,ft:0,fs:0});
-}
-function grannyTick(s,dt,TG,MD){
-  const T=mpNearest(TG,s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-  const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99,sk=T?potSk(T):1;
-  s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;
-  if(s.state===3){   // hugging someone: she holds on until they break free (or are smothered)
-    if(s.ft<=0){s.state=0;s.stun=Math.max(s.stun,2);s.calm=4}
-    return;
-  }
-  if(s.state===2){   // a puff of perfume: everyone in the cloud goes woozy
-    if(T)s.face=Math.atan2(T.z-s.z,T.x-s.x);
-    if(!s.puffed&&s.ft<GRAN.puff*0.5){s.puffed=true;
-      for(const t of TG){if(t.inSafe||Math.hypot(t.x-s.x,t.z-s.z)>GRAN.cloud||!los(s.x,s.z,t.x,t.z))continue;if(t.loc)grannyWoozy();else mpSend({k:'gw'},t.p.id)}}
-    if(s.ft<=0){s.state=1;s.ft=GRAN.rest;s.puffed=false}
-    return;
-  }
-  const hunt=!!T&&!T.inSafe&&d>=0&&d<=12*Math.max(sk,0.15)&&(s.calm||0)<=0;
-  s.state=hunt?1:0;
-  if(hunt){
-    if(eu<1.5&&s.ft<=0&&los(s.x,s.z,T.x,T.z)){s.state=2;s.ft=GRAN.puff;s.puffed=false;return}
-    if(eu>0.35)mazeStep(s,T.x,T.z,dt,1.75*(s.pmul||1));s.face=s.yaw;
-    if(eu<0.5&&T.inv<=0&&!(T.loc?P.hug:T.p.hug)){   // she got you: a big hug, and you must struggle free
-      const dx=s.x-T.x,dz=s.z-T.z,l=Math.hypot(dx,dz)||1;potPlace(s,T.x+dx/l*0.42,T.z+dz/l*0.42);s.face=Math.atan2(-dz,-dx);
-      s.state=3;s.ft=GRAN.hug+1.5;captureMobEvent('behavior',s);researchMobSound(s);
-      if(T.loc)grannyGrab(s);else{T.p.hug=true;setTimeout(()=>{if(T.p)T.p.hug=false},(GRAN.hug+1.5)*1000);mpSend({k:'gg',i:F.shades.indexOf(s)},T.p.id)}
-    }
-  }else{
-    if(!s.wg||Math.hypot(s.wg[0]-s.x,s.wg[1]-s.z)<0.3||s.fs<=0){
-      s.fs=7;for(let k=0;k<20;k++){const x=cx+((Math.random()*9)|0)-4,z=cz+((Math.random()*9)|0)-4;if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[z*F.W+x]&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]){s.wg=[x+0.5,z+0.5];break}}
-    }
-    if(s.wg){mazeStep(s,s.wg[0],s.wg[1],dt,0.9*(s.pmul||1));s.face=s.yaw}
-  }
-  if(s.calm>0)s.calm-=dt;
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
 }
 // every client: she calls out now and then, if you are near enough to hear her
 let granVoice;
@@ -5622,8 +5466,6 @@ emoteButton();
 // Downed (co-op only): losing your last heart while a friend is still standing on the floor puts you down for 30 s instead of out.
 // A friend can help you up (E beside you, 2.5 s); you get up on half a heart and can only limp until you are healed to a whole one.
 // Nobody comes in time, and you are out like before (spectating until the next floor).
-const SPI={lock:100,rate:l=>7+1.6*l,speed:l=>Math.min(1.3+0.12*l,3.6),size:l=>Math.min(0.62+0.07*l,2.4),hp:l=>4+1.5*l,retreat:l=>Math.max(4,9-0.25*l),hunt:16};
-const SLUG={pool:20,start:3,hunt:10,speed:()=>Math.min(0.55+0.012*R.depth,0.95)};
 const KO={time:30,help:2.5,free:2};
 let koSkip=false,spiSync=0;
 const webLocked=()=>(P.web||0)>=SPI.lock||(P.eaten||0)>0;
@@ -5638,42 +5480,12 @@ function critterPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
   if(spider)shades.push(mk(10,{lv:1}));
   if(slug)for(let k=0;k<SLUG.pool;k++){const o=mk(8,{});if(k>=SLUG.start){o.pool=1;o.x=o.z=-99}shades.push(o)}
 }
-const tWeb=t=>t.loc?(P.web||0):(t.p.web||0);
 function crawlWander(s,dt,sp){
   const cx=Math.floor(s.x),cz=Math.floor(s.z);
   if(!s.wg||Math.hypot(s.wg[0]-s.x,s.wg[1]-s.z)<0.3||s.fs<=0){
     s.fs=7;for(let k=0;k<20;k++){const x=cx+((Math.random()*9)|0)-4,z=cz+((Math.random()*9)|0)-4;if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[z*F.W+x]&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]){s.wg=[x+0.5,z+0.5];break}}
   }
   if(s.wg){mazeStep(s,s.wg[0],s.wg[1],dt,sp);s.face=s.yaw}
-}
-// the host: the spider hunts, spins, and when someone is wrapped tight it goes off and comes back for them
-function spiderTick(s,dt,TG,MD){
-  const lv=s.lv||1,sp=SPI.speed(lv)*(s.pmul||1),nos=!!(s.pe&&s.pe.unsilk>0);
-  s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;if(s.calm>0)s.calm-=dt;s.rad=0.22*SPI.size(lv);
-  const free=TG.filter(t=>!t.inSafe),locked=free.filter(t=>tWeb(t)>=SPI.lock);
-  if(s.state===3){   // off to clear a corner of its larder
-    if(s.wg)mazeStep(s,s.wg[0],s.wg[1],dt,sp);s.face=s.yaw;
-    if(s.ft<=0)s.state=4;
-  }else if(s.state===4){   // and back for its meal
-    const T=mpNearest(locked,s.x,s.z);
-    if(!T)s.state=0;
-    else{mazeStep(s,T.x,T.z,dt,sp*1.15);s.face=s.yaw;if(Math.hypot(T.x-s.x,T.z-s.z)<0.6)spiderEat(s,T)}
-  }else if(locked.length&&(s.calm||0)<=0){
-    const T=mpNearest(locked,s.x,s.z);s.state=3;s.ft=SPI.retreat(lv);s.wg=null;
-    for(let k=0;k<60;k++){const x=Math.floor(T.x)+((Math.random()*19)|0)-9,z=Math.floor(T.z)+((Math.random()*19)|0)-9,i=z*F.W+x;   // a short way off, so it is never gone long
-      if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[i]&&!F.safeMask[i]&&!F.pocketMask[i]&&Math.hypot(x+0.5-T.x,z+0.5-T.z)>5){s.wg=[x+0.5,z+0.5];break}}
-  }else{
-    const T=mpNearest(free.filter(t=>tWeb(t)<SPI.lock),s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-    const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99;
-    if(T&&d>=0&&d<=SPI.hunt*Math.max(potSk(T),0.15)&&(s.calm||0)<=0){
-      if(s.state===2&&(eu>1.2||nos))s.state=1;
-      else if(eu<0.55&&!nos){if(s.state!==2){captureMobEvent('behavior',s);researchMobSound(s)}s.state=2}
-      else if(s.state!==2)s.state=1;
-      if(eu>(s.state===2?0.32:0.25))mazeStep(s,T.x,T.z,dt,sp*(s.state===2?1.1:1));
-      s.face=s.state===2?Math.atan2(T.z-s.z,T.x-s.x):s.yaw;
-    }else{s.state=0;crawlWander(s,dt,sp*0.55)}
-  }
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
 }
 function spiderEat(s,T){
   if(T.loc)spiderEaten();else mpSend({k:'spe',d:R.depth},T.p.id);
@@ -5685,21 +5497,6 @@ function spiderEaten(){
   if(P.eaten>0||P.down||state!=='play')return;
   P.eaten=2.6;P.web=SPI.lock;P.ko=0;say('The spider wraps you up and drags you into the dark...',3);
   if(ac){noise(1.2,0.25,1800,0.8);tone(140,1.6,'sawtooth',0.12,0,-90)}
-}
-// the host: a slug crawls at whoever is nearest, and climbs up their face when it reaches them
-function slugTick(s,dt,TG,MD){
-  const sp=SLUG.speed()*(s.pmul||1);s.fs=(s.fs||0)-dt;if(s.calm>0)s.calm-=dt;
-  const T=mpNearest(TG.filter(t=>!t.inSafe),s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-  const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99;
-  if(T&&d>=0&&d<=SLUG.hunt*Math.max(potSk(T),0.15)&&(s.calm||0)<=0){
-    s.state=1;if(eu>0.25)mazeStep(s,T.x,T.z,dt,sp);s.face=s.yaw;
-    if(eu<0.45&&T.inv<=0){   // no limit on how many can pile onto one face
-      const i=F.shades.indexOf(s);s.ride=1;s.rideBy=T.loc?'me':T.p.id;s.x=s.z=-99;s.state=0;
-      if(T.loc)slugOn(i);else mpSend({k:'slc',d:R.depth,i},T.p.id);
-      return;
-    }
-  }else{s.state=0;crawlWander(s,dt,sp*0.5)}
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
 }
 // a slug riding someone who has gone (left, fallen, off the floor) drops off where it can
 function slugRideCheck(s){
@@ -5877,35 +5674,6 @@ function slugArt(){
   return c.toDataURL();
 }
 // ---- the models
-// The spider: a round dark abdomen with pale chevrons, a smaller head with eight glowing red eyes and two fangs, eight jointed legs
-// that ripple as it runs. Bigger with every level. When it spins it rears its abdomen up and silk spills from it.
-function buildSpider(s,t,ex,ez,scale=1){
-  const k=SPI.size(s.lv||1)*scale,st=s.state|0,run=st===1||st===3||st===4,spin=st===2,stun=s.stun>0;
-  const gait=(s.wk=(s.wk||0)+(run?0.32:st===0?0.12:spin?0.18:0)*(stun?0:1));
-  const B={p:[s.x,0.045*k,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]},v=(x,y,z)=>[x*k,y*k,z*k];
-  const dark=[0.035,0.028,0.03,3],hair=[0.06,0.045,0.04,2],pale=[0.7,0.66,0.58,2],eye=stun?[0.3,0.1,0.1,1]:[2.2,0.25,0.15,7],fang=[0.35,0.28,0.2,4];
-  const ab=subF(B,v(-0.16,0.07+(spin?0.05:0),0),rZ(spin?-0.6:-0.15));
-  ball(ab,[0,0,0],[0.16*k,0.12*k,0.13*k],dark);
-  for(let i=0;i<3;i++)slab(ab,v(0.02-i*0.06,0.1-i*0.012,0),[0.012*k,0.005*k,(0.06-i*0.012)*k],pale);
-  ball(B,v(0,0.06,0),[0.08*k,0.06*k,0.075*k],hair);                       // the head and thorax
-  for(const z of[-1,1]){ball(B,v(0.075,0.085,z*0.022),0.013*k,eye,true);ball(B,v(0.08,0.07,z*0.04),0.01*k,eye,true);ball(B,v(0.065,0.1,z*0.012),0.008*k,eye,true);ball(B,v(0.07,0.095,z*0.035),0.007*k,eye,true);
-    seg(B,v(0.08,0.04,z*0.018),v(0.11,0.0,z*0.012),0.008*k,0.003*k,fang)}
-  for(let i=0;i<4;i++)for(const z of[-1,1]){
-    const ph=gait*3+i*1.6+(z>0?Math.PI:0),lift=run||spin?Math.max(0,Math.sin(ph))*0.05:0,sw=run?Math.cos(ph)*0.05:0;
-    const ax=0.04-i*0.035,fx=ax+0.06-i*0.06+sw,hip=v(ax,0.06,z*0.05),knee=v(ax+0.02-i*0.015,0.16+lift,z*(0.16+i*0.012)),foot=v(fx,-0.04+lift*0.5,z*(0.26+i*0.01));
-    seg(B,hip,knee,0.014*k,0.011*k,hair);seg(B,knee,foot,0.011*k,0.005*k,dark)
-  }
-  if(!stun)for(const z of[-1,1]){const p=fpt(B,v(0.08,0.08,z*0.03));spr(p[0],p[1],p[2],0.05*k,0.05*k,7,1.0,0.15,0.1,0.35,1)}
-  if(spin){const p=fpt(ab,v(-0.16,0,0));for(let i=0;i<5;i++){const a=t*7+i*1.3;spr(p[0]+Math.cos(a)*0.12,p[1]+0.1+((t*1.5+i*0.2)%1)*0.35,p[2]+Math.sin(a)*0.12,0.03,0.03,7,1,1,1,0.75,1)}}
-}
-// the slug: a long, glistening olive-brown body that ripples as it crawls, with two eye stalks waving on top
-function buildSlug(s,t,ex,ez,scale=1){
-  const w=(s.wk=(s.wk||0)+(s.state===1?0.06:0.02)*(s.stun>0?0:1)),B={p:[s.x,0,s.z],R:rYaw(s.face||0).map(v=>v*scale),lo:[s.ph,0,0]};
-  const body=[0.2,0.17,0.07,8],belly=[0.3,0.27,0.14,2],eye=[0.03,0.03,0.03,8];
-  for(let i=0;i<6;i++){const x=0.09-i*0.04,r=0.035-Math.abs(i-1.5)*0.004,y=0.03+Math.sin(w*6-i*0.9)*0.006;ball(B,[x,y,Math.sin(w*3-i*0.6)*0.006],[0.03,r*0.9,r],body)}
-  ball(B,[0.0,0.012,0],[0.13,0.012,0.04],belly,true);
-  for(const z of[-1,1]){const tip=[0.15+Math.sin(t*2+z)*0.01,0.1+Math.sin(t*3+z*2)*0.01,z*0.025];seg(B,[0.11,0.05,z*0.012],tip,0.006,0.004,body);ball(B,tip,0.009,eye,true)}
-}
 // what the others look like: lying down when they are down, silk wrapped round them, slugs on their face
 function crawlDrawPeer(p,t){
   const H=EYE+(p.ry||0);
@@ -5946,63 +5714,21 @@ function trollThud(x,z,k){
 function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;const v=1-d/14;tone(85,0.7,'sawtooth',0.14*v,0,-20);tone(62,0.8,'sawtooth',0.12*v,0.05,-15);noise(0.6,0.12*v,700,0.6)}
 // What a creature descriptor in src/mobs/ may touch (docs/mobs.md): the draw primitives, the game state it reads (live getters, because F is
 // swapped per floor), and the helpers behavior needs. TG (targets) and MD (distance field) are set by the update loop before a tick.
-const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,
+const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
-  los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,
-  thud:trollThud,roar:trollRoar,clubbed:trollClubbed};
-// every client: his footsteps shake the floor, the club on a wall booms, and he grunts when it goes up
-function trollClientTick(dt){
+  los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,face,potPlace,grannyWoozy,grannyGrab,fizzMe,fizzRattle,noise,
+  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,
+  get MP(){return MP},tone,shake:v=>{pkShake=Math.max(pkShake,v)}};
+// the old window.__game.<name>Tick(s,dt,TG,MD) test hooks: set the targets and the distance field, then run the descriptor's tick
+const mobTickHook=type=>(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(type).tick(s,dt,MOB_CTX)};
+// every client: a creature's clientTick (src/mobs/): the troll's footsteps shake the floor, the club on a wall booms, and he grunts when it goes up
+function mobClientTick(dt){
   if(!F||state!=='play')return;
   for(const s of F.shades){
-    if(s.type!==9||s.x<0||s.dead)continue;
-    const st=s.state|0,d=Math.hypot(s.x-P.x,s.z-P.z);
-    if(MP.guest){if(st===2&&s.lastSt!==2)trollRoar(s);if(st===4&&s.lastSt===2)trollThud(s.x+Math.cos(s.face||0)*0.8,s.z+Math.sin(s.face||0)*0.8,0.8);
-      if(st===3){s.bc=(s.bc===undefined?TROLL.swing*0.8:s.bc)-dt;if(s.bc<=0){s.bc=TROLL.swing;trollThud(s.x+Math.cos(s.face||0),s.z+Math.sin(s.face||0),1)}}else s.bc=undefined}
-    s.lastSt=st;
-    if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;tone(48,0.18,'sine',0.22*v,0,-10);noise(0.08,0.08*v,150,1);if(d<4)pkShake=Math.max(pkShake,0.08*v)}}
+    if(s.x<0||s.dead)continue;
+    mobDef(s.type)?.clientTick?.(s,dt,MOB_CTX);
   }
 }
-// Granny: a small, stooped old lady in a lavender floral dress and a pink cardigan, white hair in a bun, big glasses, pearls,
-// a handbag on one arm and a perfume atomizer in the other hand. Arms wide when she is coming for you; the atomizer up when she puffs.
-function buildGranny(s,t,ex,ez){
-  const st=s.state|0,walk=(s.wk=(s.wk||0)+(st===1?0.09:st===0?0.05:0)),puff=st===2,hug=st===1;
-  const tp=Math.atan2(ez-s.z,ex-s.x),fa=hug||puff?tp:st===3?(s.face||0):(s.face||0);
-  const B={p:[s.x,Math.abs(Math.sin(walk*3))*0.008,s.z],R:rYaw(fa),lo:[s.ph,0,0]},S=0.85,v=(x,y,z)=>[x*S,y*S,z*S];
-  const dress=[0.62,0.52,0.78,2],dot=[0.95,0.85,0.95,2],card=[0.95,0.62,0.72,2],skin=[0.93,0.76,0.66,1],hair=[0.95,0.95,0.97,5],shoe=[0.2,0.14,0.1,3],
-        pearl=[1,1,0.95,8],bag=[0.45,0.18,0.12,3],gold=[0.85,0.65,0.25,4],glass=[0.7,0.85,1.0,8],lip=[0.85,0.1,0.2,1],perf=[1.4,0.6,1.1,7];
-  for(const z of[-1,1]){const sw=Math.sin(walk*3+(z>0?0:Math.PI))*0.04;
-    seg(B,v(0,0.3,z*0.05),v(sw,0.05,z*0.055),0.03*S,0.025*S,[0.85,0.72,0.62,2]);ball(B,v(sw+0.025,0.025,z*0.055),[0.05*S,0.022*S,0.032*S],shoe,true)}
-  seg(B,v(0,0.12,0),v(0,0.52,0),0.17*S,0.11*S,dress);                                                 // the skirt
-  for(let i=0;i<10;i++){const a=i*0.63,h=0.16+((i*7)%5)*0.07,r=(0.165-((i*7)%5)*0.012)*S;ball(B,[Math.cos(a)*r,h*S,Math.sin(a)*r],0.012*S,dot,true)}
-  const U=subF(B,v(0,0.5,0),rZ(-0.28));                                                                 // stooped
-  ball(U,v(0,0.12,0),[0.09*S,0.13*S,0.12*S],card);
-  for(let i=0;i<5;i++)ball(U,v(0.085,0.2-i*0.012,(i-2)*0.018),0.008*S,pearl,true);
-  for(const z of[-1,1])ball(U,v(0,0.21,z*0.1),[0.05*S,0.04*S,0.05*S],card,true);
-  // arms: wide open when she comes for you; the atomizer raised when she puffs; the bag on the other arm
-  const wrap=st===3;
-  const R1=wrap?v(0.26,0.2+Math.sin(t*9)*0.01,0.05):hug?v(0.2,0.25+Math.sin(t*5)*0.02,0.24):puff?v(0.22,0.33,0.06):v(0.1,0.06,0.13);
-  limb(U,v(0,0.21,0.1),wrap?v(0.14,0.2,0.2):hug?v(0.08,0.19,0.2):v(0.06,0.1,0.14),R1,0.03*S,0.026*S,0.02*S,card,card,skin,0.024*S);
-  ball(U,[R1[0]+0.02*S,R1[1]+0.03*S,R1[2]],[0.022*S,0.04*S,0.022*S],perf,true);ball(U,[R1[0]-0.03*S,R1[1]+0.01*S,R1[2]],[0.02*S,0.02*S,0.02*S],[0.9,0.3,0.5,2],true);
-  const L1=wrap?v(0.26,0.2+Math.cos(t*9)*0.01,-0.05):hug?v(0.2,0.25+Math.cos(t*5)*0.02,-0.24):v(0.08,0.07,-0.14);
-  limb(U,v(0,0.21,-0.1),wrap?v(0.14,0.2,-0.2):hug?v(0.08,0.19,-0.2):v(0.05,0.12,-0.15),L1,0.03*S,0.026*S,0.02*S,card,card,skin,0.024*S);
-  if(!hug&&!wrap){slab(U,[L1[0],L1[1]-0.07*S,L1[2]],[0.04*S,0.04*S,0.018*S],bag);seg(U,[L1[0]-0.02*S,L1[1]-0.03*S,L1[2]],[L1[0]+0.02*S,L1[1]-0.03*S,L1[2]],0.004,0.004,gold)}
-  seg(U,v(0,0.24,0),v(0.01,0.29,0),0.03*S,0.028*S,skin);
-  const H=subF(U,v(0.01,0.285,0),m3(rYaw(0),rZ(0.25+(st===1?Math.sin(t*3)*0.05:0))));
-  const HS={p:H.p,R:H.R.map(q=>q*S)},talking=(s.talkT||0)>0;if(talking)s.talkT-=1/60;
-  face(HS,{skin,blink:((t*0.3+s.ph)%1)<0.04?0.1:1,iris:[0.4,0.55,0.75],brow:hair,browH:0.006,browTilt:0.25,eyeS:0.85,nose:[0.016,0.018,0.014],ears:true,mouth:lip,mouthW:hug?0.014:0.026,talk:talking?Math.max(0,Math.sin(t*10))*0.008:0});
-  ball(HS,[0.087,0.034,0],[0.008,hug?0.012:0.007,hug?0.014:0.026],lip,true);                           // puckered for a kiss
-  for(const z of[-1,1]){seg(HS,[0.09,0.085,z*0.034],[0.092,0.085,z*0.034],0.022,0.022,gold);ball(HS,[0.093,0.085,z*0.034],[0.002,0.018,0.018],glass,true)}
-  ball(HS,[-0.01,0.12,0],[0.088,0.06,0.09],hair);ball(HS,[-0.07,0.13,0],[0.04,0.045,0.045],hair);            // white hair, in a bun
-  for(const z of[-1,1])ball(HS,[0.05,0.045,z*0.06],[0.02,0.015,0.015],[1,0.6,0.62,1],true);                 // rosy cheeks
-  // the perfume cloud
-  if(puff||(s.cloudT||0)>0){
-    if(puff)s.cloudT=1.6;else s.cloudT-=1/60;
-    const a=Math.min(1,s.cloudT);for(let i=0;i<10;i++){const q=(t*0.4+i/10)%1,ang=i*0.63+t*0.3,r=0.3+q*GRAN.cloud*0.8;
-      spr(s.x+Math.cos(ang)*r,0.4+Math.sin(i*2+t)*0.25,s.z+Math.sin(ang)*r,0.5+q*0.5,0.5+q*0.5,7,1,0.6,0.85,0.22*a*(1-q*0.5),1)}
-  }
-  return null;
-}
-
 /* ---------- the bosses (creature type 6): every fifth floor is an open arena with a boss in it (src/bosses.js says which) ---------- */
 // The boss and its helpers are ordinary creatures in F.shades (so weapons, flashes, potions, health bars and the network all reach them),
 // with role 'main' (the boss), 'part' (a piece that has to die too: the Gloop's children) or 'add' / 'decoy' (minions). Every slot exists
@@ -7135,7 +6861,7 @@ function bossDraw(s,t,ex,ez){
       t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),MOB_CTX,{scale:1.45});
     for(const [x,y,z] of model.eyes)spr(x,y,z,.13,.13,7,threatening?1:.7,.27,1,1,1);
   }else if(s.boss===STALKER_TRIAL_BOSS){
-    buildStalker(s,t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),false,1.7);
+    mobDef(1).model(s,t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),MOB_CTX,{scale:1.7});
     if(s.state===4)spr(s.x,1.1,s.z,.9,1.2,7,.24,.75,1,.32,1);
   }else if(D.mode)drawHallTrial(s,t,ex,ez,D);
   else BDRAW[s.boss](s,t,ag,hpF);
@@ -7151,13 +6877,13 @@ function drawHallTrial(s,t,ex,ez,boss){
         spr(s.x+Math.cos(a)*.55,y+Math.sin(2*a)*.14,s.z+Math.sin(a)*.55,.16,.21,11,.45,.73,1.4,.9,1);
       }
       break;}
-    case 3:buildWatcher(model,t,ex,ez);break;
-    case 4:buildFizz(model,t,ex,ez);break;
-    case 5:buildGranny(model,t,ex,ez);break;
-    case 7:buildLibrarian(model,t,true);break;
-    case 8:buildSlug(model,t,ex,ez,3.8);break;
+    case 3:mobDef(3).model(model,t,ex,ez,MOB_CTX);break;
+    case 4:mobDef(4).draw(model,t,ex,ez,MOB_CTX);break;
+    case 5:mobDef(5).draw(model,t,ex,ez,MOB_CTX);break;
+    case 7:mobDef(7).draw(model,t,ex,ez,MOB_CTX,{exhibit:true});break;
+    case 8:mobDef(8).draw(model,t,ex,ez,MOB_CTX,{scale:3.8});break;
     case 9:mobDef(9).draw(model,t,ex,ez,MOB_CTX);break;
-    case 10:buildSpider(model,t,ex,ez,2);break;
+    case 10:mobDef(10).draw(model,t,ex,ez,MOB_CTX,{scale:2});break;
     case 11:{
       const box=fr(s,.24),gold=[.86,.64,.29,6],wood=[.44,.24,.14,2],inner=[.09,.025,.02,2];
       slab(box,[0,.14,0],[.36,.23,.33],wood);
@@ -10974,7 +10700,7 @@ function update(dt){
   } // end of the living player's turn
   wofTick(dt);if(state==='dead')return;
   potTick(dt);if(state==='dead')return;
-  wTick(dt);rangerTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
+  wTick(dt);rangerTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);mobClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
   // the humming rooms: lights that fail, knocking in the walls, a map that will not hold
   if(F.back){
     if(!MP.guest){
@@ -11038,10 +10764,6 @@ function update(dt){
     if(s.type===8&&(s.pool||s.ride)){if(s.ride)slugRideCheck(s);s.x=s.z=-99;continue}
     if(potMon(s,dt,TG,MD)){s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;continue}
     if(s.stun>0){s.stun-=dt;if(s.type>=4&&s.state>1)s.state=1;continue}
-    if(s.type===4){fizzTick(s,dt,TG,MD);continue}
-    if(s.type===5){grannyTick(s,dt,TG,MD);continue}
-    if(s.type===10){spiderTick(s,dt,TG,MD);continue}
-    if(s.type===8){slugTick(s,dt,TG,MD);continue}
     const md=mobDef(s.type);if(md?.tick){MOB_CTX.TG=TG;MOB_CTX.MD=MD;md.tick(s,dt,MOB_CTX);continue}   // creatures moved to src/mobs/ own their turn
     if(followMoose(s,dt,s.type===1?3.15:2.95)){s.frozen=false;continue}
     const librarian=s.type===LIBRARIAN;
@@ -12118,15 +11840,8 @@ function render(t,fieldPhoto=false){
     if(s.pv&&potMonPre(s,t))continue;
     if(s.type===2){if(s.pv)potMonPost(s,CH.n,sprList.length,t);continue}
     const pn0=CH.n,ps0=sprList.length;
-    if(s.type===3){const e=buildWatcher(s,t,ex,ez);if(F.blk===2)for(const q of e)spr(q[0],q[1],q[2],0.045,0.045,7,0.95,0.92,0.8,1,1)}
-    else if(s.type===6)bossDraw(s,t,ex,ez);
-    else if(s.type===4)buildFizz(s,t,ex,ez);
-    else if(s.type===5)buildGranny(s,t,ex,ez);
-    else if(s.type===LIBRARIAN)buildLibrarian(s,t);
-    else if(s.type===10)buildSpider(s,t,ex,ez);
-    else if(s.type===8)buildSlug(s,t,ex,ez);
-    else if(s.type===1)buildStalker(s,t,ex,ez,mobStage(1,100));
-    else (mobDef(s.type)||mobDef(0)).draw(s,t,ex,ez,MOB_CTX);   // the troll, the shade and anything else already in src/mobs/ (the old fallback was the shade)
+    if(s.type===6)bossDraw(s,t,ex,ez);
+    else mobDef(s.type)?.draw(s,t,ex,ez,MOB_CTX);   // every maze creature is a descriptor in src/mobs/ now
     if(s.pv)potMonPost(s,pn0,ps0,t);
     if(s.hitT>0){const W2=CH.w||13,b=CH.buf;for(let i=pn0;i<CH.n;i++){const o=i*W2;b[o+6]=b[o+6]*0.5+0.9;b[o+7]=b[o+7]*0.5+0.08;b[o+8]=b[o+8]*0.5+0.06}}
   }
@@ -12367,7 +12082,7 @@ function drawMap(){
   }
   if(F.safe&&F.seen[F.safe.ty*F.W+F.safe.tx+1])dot(F.safe.x,F.safe.z,Math.max(2.5,ts*0.3),'#ff8a2a');
   for(const n of F.npcs)if(F.seen[Math.floor(n.z)*F.W+Math.floor(n.x)]){c.fillStyle=n.type==='lurk'&&n.aggro?'#ff2a4a':n.type==='keeper'?'#ffe0a0':'#8ff0d0';c.fillRect(ox+n.x*ts-2.5,oy+n.z*ts-2.5,5,5)}
-  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===1?'#e6e0d2':s.type===2?'#5aa8ff':s.type===4?'#c0732a':s.type===5?'#ff8ad0':s.type===10?'#e8e4f0':s.type===8?'#a89a50':s.type===9?'#7f9a5a':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):s.state===1?'#ff2a4a':'#a07cff');
+  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===2?'#5aa8ff':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):mobDef(s.type)?.mapColor||(s.state===1?'#ff2a4a':'#a07cff'));
   }
   if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
   if(h){
@@ -13676,14 +13391,14 @@ function exhibitAsset({kind,id,data}){
   const model=exhibitModel((time,stride)=>{
     mob.ph=Math.sin(time*2.2)*0.8;
     if(id==='0')eyes=mobDef(0).model(mob,time,0,4,MOB_CTX).eyes;
-    else if(id==='1')buildStalker(mob,time,0,4);
-    else if(id==='3')eyes=buildWatcher(mob,time,0,4);
-    else if(id==='fizz')buildFizz(mob,time,0,4);
-    else if(id==='granny')buildGranny(mob,time,0,4);
-    else if(id==='librarian')buildLibrarian(mob,time,true);
-    else if(id==='slug')buildSlug(mob,time,0,4,2.5);
+    else if(id==='1')mobDef(1).model(mob,time,0,4,MOB_CTX);
+    else if(id==='3')eyes=mobDef(3).model(mob,time,0,4,MOB_CTX);
+    else if(id==='fizz')mobDef(4).draw(mob,time,0,4,MOB_CTX);
+    else if(id==='granny')mobDef(5).draw(mob,time,0,4,MOB_CTX);
+    else if(id==='librarian')mobDef(7).draw(mob,time,0,4,MOB_CTX,{exhibit:true});
+    else if(id==='slug')mobDef(8).draw(mob,time,0,4,MOB_CTX,{scale:2.5});
     else if(id==='troll')mobDef(9).draw(mob,time,0,4,MOB_CTX);
-    else if(id==='spider')buildSpider(mob,time,0,4,1.6);
+    else if(id==='spider')mobDef(10).draw(mob,time,0,4,MOB_CTX,{scale:1.6});
     else if(id==='lurk')buildNpc({type:'lurk',guise:'map',x:0,z:0,ph:0.4,yaw:Math.PI/2,hy:0,hp:0,used:true},time,0,1.2,4,0.016);
     else{
       player.walk=time*7;player.spd=stride;player.rpitch=Math.sin(time*2.0)*0.17;
@@ -13909,6 +13624,6 @@ function gripProbe(ts,talking){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='
   for(const t of ts){buildNpc(n,t,P.x,0.7,P.z,0.016);res.push({t,...GRIP_DBG})}talk=save;return res}
 function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];buildNpc(n,1,e[0],e[1],e[2],0.016);let t0=performance.now();
   for(let i=0;i<iters;i++){CH.n=0;buildNpc(n,1+i*0.016,e[0],e[1],e[2],0.016)}return (performance.now()-t0)/iters}
-window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(9).tick(s,dt,MOB_CTX)},trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick,slugTick,slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
