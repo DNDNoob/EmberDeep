@@ -266,6 +266,15 @@ async function testPrinter(url,debugOrigin){
   assert.equal(await guest.evaluate('__game.activeStation'),'fabrication');
   await until(()=>guest.evaluate("!document.getElementById('fabricationMethod').disabled"),'fabrication service');
   await guest.evaluate(`{
+    // Hold the ready response while the observer samples the working animation.
+    const fetchJob=window.fetch.bind(window);
+    const observed=new Promise(resolve=>{window.finishPrintObservation=resolve});
+    window.fetch=async (path,options)=>{
+      const response=await fetchJob(path,options);
+      if(typeof path==='string'&&path.startsWith('/api/fabrication/jobs/')&&response.ok&&
+        (await response.clone().json()).state==='ready')await observed;
+      return response;
+    };
     const input=document.getElementById('fabricationPrompt');input.value='A red fire hydrant with a cylindrical body, a domed top and two silver side outlets';
     input.dispatchEvent(new Event('input'));
     document.getElementById('fabricationMethod').value='text';
@@ -273,9 +282,10 @@ async function testPrinter(url,debugOrigin){
   }`);
   await until(()=>host.evaluate(working),'the shared printer starts while the guest job runs');
   const first=await host.evaluate(nozzle);
-  await until(()=>host.evaluate(`${working}&&Math.abs(${nozzle}-(${first}))>.1`),'the print head moves');
+  await until(()=>host.evaluate(`__game.hub.update(1/15); ${working}&&Math.abs(${nozzle}-(${first}))>.1`),'the print head moves');
   await host.shot('printer-working');
   await host.recordPrinter(working);
+  await guest.evaluate('window.finishPrintObservation()');
   await until(()=>guest.evaluate("!document.getElementById('fabricationPreview').hidden"),'generated prop');
   await until(()=>host.evaluate(`!${working}&&${output}`),'printer stops and displays the shared result');
   assert(await guest.evaluate(output));
