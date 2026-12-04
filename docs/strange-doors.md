@@ -211,7 +211,7 @@ conditions when adding a costly graphics effect.
 Before shipping, verify that the main interaction works on keyboard,
 controller, and touch, and that the room leaves no lingering HUD, audio,
 or controls after exit. Run `node tools/room_check.mjs` (it also runs
-`tools/dup_check.mjs`), `tools/movement_test.mjs` and
+`tools/dup_check.mjs` and `tools/floor_check.mjs`), `tools/movement_test.mjs` and
 `tools/door_rotation_test.mjs` against a fresh build. Run
 `tools/room_controls_test.mjs` when changing bindings or focus,
 `tools/room_fxaa_test.mjs` when changing room rendering, and

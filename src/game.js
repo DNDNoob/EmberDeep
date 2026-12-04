@@ -18,7 +18,7 @@ import {roomDef,ROOM_ACHIEVEMENTS} from './door-rooms/index.js';
 import {rangerModel} from './assets/characters.js';
 import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
-import {RINGS,ringsHalf,ringsLayout,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
+import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
@@ -38,19 +38,12 @@ import {loadBake,saveBake,cacheStats} from './npc_cache.js';
 import {hairAtlas,ATLAS_TILES} from './npc_hair.js';
 import {createBabyFace,createFallVoid} from './babyface.js';
 import {pickVariant,VARIANTS} from './variants.js';
-import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,carveHaunted,buildHaunted,poseHaunted,disposeHaunted,buildGroundskeeper,hauntedDiorama,
-  hauntedStory,hauntedGround,hauntedCeiling,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,
-  guardHome,pedestal,courtyardAt} from './haunted-house.js';
-import {ARCHIVE_DEPTH,ARCHIVE_CEILING,ARCHIVE_CORRIDOR,ARCHIVE_BODY,BALCONY_Y,LIBRARIAN,isArchiveDepth,carveArchive,archiveGround,archiveBlocked,archiveHeadroom,archiveMobBlocked,archiveLowOpening,archiveHidden,drawArchive,drawLibrarian} from './forgotten-archive.js';
-import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom,
-  castleHatchAt,startCastleHatch,castleWindowWall,drawCastleArchitecture,drawCastleDetails,drawCastleHatches,createCastleValley,
-  CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,
-  drawCastleHearthEffects,placeCastleFurnishings,
-  castleLadderNear,stepCastleLadder,castleTunnelAt,drawCastlePerimeterWall} from './abandoned-castle.js';
-import {createForest,CORE_H,warmForest} from './forest.js';
-import {carveForestRoutes,creekBanks,forestGround,forestSubmerged,forestRootAt,forestRootTile,forestCover,forestBlocked,
-  ROOT_CLEARANCE,drawCreekTerrain,drawForestGround,drawForestRoutes} from './forest-routes.js';
-import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,genHaunted,groundskeeper,meshOwner} from './floors/index.js';
+import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,poseHaunted,buildGroundskeeper,hauntedDiorama,hauntedStory,hauntedGround,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,guardHome,pedestal,courtyardAt} from './haunted-house.js';
+import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden,drawLibrarian} from './forgotten-archive.js';
+import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCastleValley,CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,drawCastleHearthEffects,castleLadderNear,stepCastleLadder,castleTunnelAt} from './abandoned-castle.js';
+import {createForest,CORE_H} from './forest.js';
+import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes} from './forest-routes.js';
+import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,groundskeeper,meshOwner} from './floors/index.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
