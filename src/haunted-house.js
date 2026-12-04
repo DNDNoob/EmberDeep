@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {painted,glow as glowMat,glass as glassMat} from './lib/materials.js';
+import {batch as makeBatch} from './lib/batch.js';
+import groundskeeper from './characters/groundskeeper.js';   // the model (a catalog asset) and its per-frame pose
 
 export const HAUNTED_DEPTH=17;
 // Research uses 11 for the Mimic and starts room sightings at 13.
@@ -192,39 +193,8 @@ const modelMaterial=painted({roughness:.89});
 const skyMaterial=glowMat({vertexColors:true,fog:false,toneMapped:false});
 const paneMaterial=glassMat({basic:true,color:0x9cc9d9,opacity:.11,side:THREE.DoubleSide});
 const lightMaterial=glowMat({vertexColors:true});
-const unitBox=new THREE.BoxGeometry();
-const unitSphere=new THREE.IcosahedronGeometry(1,1);
-const unitPipe=new THREE.CylinderGeometry(1,1,1,8);
-const unitCone=new THREE.ConeGeometry(1,1,7);
-const axisY=new THREE.Vector3(0,1,0);
 const color=new THREE.Color();
-function batch(){
-  const parts=[];
-  function paint(geometry,c,x,y,z,sx,sy,sz,rotation){
-    const g=geometry.index?geometry.toNonIndexed():geometry.clone();
-    g.scale(sx,sy,sz);
-    if(typeof rotation==='number')g.rotateY(rotation);
-    else if(rotation)g.applyQuaternion(rotation);
-    g.translate(x,y,z);
-    color.setHex(c);
-    const colors=new Float32Array(g.attributes.position.count*3);
-    for(let i=0;i<colors.length;i+=3)color.toArray(colors,i);
-    g.setAttribute('color',new THREE.BufferAttribute(colors,3));
-    parts.push(g);
-  }
-  const box=(c,x,y,z,sx,sy,sz,angle)=>paint(unitBox,c,x,y,z,sx,sy,sz,angle);
-  const ellipsoid=(c,x,y,z,sx,sy,sz,angle)=>paint(unitSphere,c,x,y,z,sx,sy,sz,angle);
-  const pipe=(c,a,b,r)=>{
-    const from=new THREE.Vector3(...a),to=new THREE.Vector3(...b),v=to.clone().sub(from);
-    const l=v.length(),m=from.addScaledVector(v,.5);
-    if(l>0)paint(unitPipe,c,m.x,m.y,m.z,r,l,r,new THREE.Quaternion().setFromUnitVectors(axisY,v.normalize()));
-  };
-  return {box,ellipsoid,pipe,cone:(...args)=>paint(unitCone,...args),mesh(material=modelMaterial){
-    const geometry=mergeGeometries(parts);
-    for(const p of parts)p.dispose();
-    return new THREE.Mesh(geometry,material);
-  }};
-}
+const batch=()=>makeBatch(modelMaterial);   // src/lib/batch.js
 function shades(hex,random,amount=.23){
   return color.setHex(hex).multiplyScalar(1+(random()-.5)*amount).getHex();
 }
@@ -536,47 +506,18 @@ export function buildHaunted(f,random){
   root.userData.haunted=true;
   const doorMeshes=h.doors.map(d=>doorModel(d));
   const boots=bootsModel();boots.position.set(x,.75,z);
-  const guard=buildGroundskeeper();
+  const guard=groundskeeper.model();
   root.add(forestBackdrop(random),glass.mesh(paneMaterial),glow.mesh(lightMaterial),...doorMeshes,boots,guard);
   h.visuals={doorMeshes,boots,guard};
   poseHaunted(h,f.shades.find(s=>s.type===GROUNDSKEEPER),false,0);
   return root;
-}
-export function buildGroundskeeper(){
-  const coat=0x37483e,hide=0x524a44,bone=0xb5a691;
-  const b=batch(),g=batch();
-  b.ellipsoid(coat,0,.53,0,.27,.37,.21);
-  for(const x of [-.11,.11]){
-    b.box(hide,x,.18,0,.13,.35,.13);
-    b.box(iron,x,.065,.041,.16,.13,.24);
-  }
-  b.ellipsoid(bone,0,.87,.034,.135,.145,.123);
-  b.box(hide,0,.97,.027,.34,.047,.30);
-  b.ellipsoid(hide,0,1.02,.014,.13,.10,.116);
-  b.box(iron,0,.47,.16,.43,.059,.12);
-  b.box(gold,0,.47,.23,.082,.066,.022);
-  for(const x of [-.05,.05])g.ellipsoid(0xf5a55d,x,.873,.145,.023,.018,.014);
-  b.pipe(coat,[-.19,.69,.01],[-.26,.46,.21],.075);
-  b.pipe(coat,[.19,.69,.04],[.34,.61,.22],.077);
-  b.ellipsoid(bone,.34,.60,.24,.062,.059,.067);
-  b.pipe(brown,[.34,.3,.24],[.34,1.43,.28],.025);
-  b.pipe(iron,[.23,1.40,.27],[.45,1.40,.27],.026);
-  for(const x of [.23,.34,.45])b.pipe(iron,[x,1.40,.27],[x,1.59,.30],.015);
-  const mesh=b.mesh();
-  mesh.add(g.mesh(lightMaterial));
-  return mesh;
 }
 export function poseHaunted(h,guard,bootsOwned,time){
   h.doors.forEach((d,i)=>{
     h.visuals.doorMeshes[i].rotation.y=-d.angle;
   });
   h.visuals.boots.visible=!bootsOwned;
-  const g=h.visuals.guard;
-  g.visible=!!guard&&guard.x>0&&!guard.dead;
-  if(g.visible){
-    g.position.set(guard.x,(guard.state?Math.abs(Math.sin(time*13))*.05:0),guard.z);
-    g.rotation.y=Math.PI/2-guard.face;
-  }
+  groundskeeper.idle(h.visuals.guard,guard,time);
 }
 
 export function disposeHaunted(mesh){

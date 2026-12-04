@@ -4,16 +4,19 @@
 // argument, so a creature of any size or speed can use it.
 //
 // Still inline in other creatures (candidates for the next migrations; do not invent a second copy, add the option here):
-//   breathing  chest/stomach rise `Math.sin(t*k+ph)*amp` (granny, keeper, librarian)       -> sway()
+//   breathing  chest/stomach rise `Math.sin(t*k+ph)*amp` (granny, librarian)               -> breathe() / sway() (the NPCs and the Keeper use breathe() now)
 //   (the player forms in src/forms/ and the avatars in src/avatars/ now use hop(), gait(), stride(), sway() and blink() below)
-//   blink      `((t*rate+ph)%1)<closed?0.1:1` (granny, now blink() below; the keeper and the critters still write their own)
+//   blink      `((t*rate+ph)%1)<closed?0.1:1` (granny, now blink() below; the NPCs and the Keeper use it; the critters still write their own)
 //   tick-side head turns (granny, fizz, watcher) already use turnToward()
 
 /** Signed shortest angle from a to b, in (-PI, PI]. */
 export const angDiff=(a,b)=>{let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
 
+/** The signed step that closes a gap d by at most k: sign(d)*min(|d|,k). turnToward() is a+turnStep(angDiff(a,b),k); NPCs that need the step itself (the Keeper turning to face you) call it directly. */
+export const turnStep=(d,k)=>Math.sign(d)*Math.min(Math.abs(d),k);
+
 /** Ease angle a toward b by at most k radians (a pre-multiplied step: pass rate*dt). A missing a counts as 0. Head turns, body turns, aiming. */
-export const turnToward=(a,b,k)=>{a=a||0;const d=angDiff(a,b);return a+Math.sign(d)*Math.min(Math.abs(d),k)};
+export const turnToward=(a,b,k)=>{a=a||0;const d=angDiff(a,b);return a+turnStep(d,k)};
 
 /**
  * Advance a walk or run cycle phase stored on the creature (s[key], default 'wk') by `rate` per drawn frame, frozen while stunned.
@@ -26,6 +29,12 @@ export const sway=(phase,amp,freq=1,off=0)=>Math.sin(phase*freq+off)*amp;
 
 /** Eyes shut for a moment on a slow loop: `closed` is the share of each 1/rate-second cycle (offset by ph) the lids are down; returns `shut` then (a lid scale), else 1. */
 export const blink=(t,rate,ph,closed,shut=0.1)=>((t*rate+ph)%1)<closed?shut:1;
+
+/** The idle chest swell: sin(t*rate+ph), -1..1 (NPCs: rate 1.7, so their chest rises by `swell*0.004` m and the Keeper's staff arm swings on it). */
+export const breathe=(t,ph,rate=1.7)=>sway(t,1,rate,ph);
+
+/** The positive half of a sine, max(0,sin(phase*freq))*amp: a jaw that opens and shuts while someone talks, a hand that jabs forward. */
+export const pulse=(phase,amp,freq=1)=>Math.max(0,Math.sin(phase*freq))*amp;
 
 /** Rectified sine bob: |sin(phase*freq+off)|*amp. A walker's body rising on each footfall (phase=walk, freq=3). */
 export const bob=(phase,amp,freq=1,off=0)=>Math.abs(Math.sin(phase*freq+off))*amp;

@@ -8,7 +8,7 @@ that more than one creature needs lives in `src/lib/anim.js`.
 ## Creatures on the registry today
 
 Every maze creature: `shade` (type 0), `stalker` (1), `watcher` (3), `fizz` (4), `granny` (5), `librarian` (7), `slug` (8), `troll` (9)
-and `spider` (10). The NPCs still use the old `buildX` functions in `src/game.js` (the player forms and avatars moved: see "Player forms and avatars" below), and the creatures
+and `spider` (10). The NPCs and the Keeper moved too (see "NPCs and the Keeper" below, `src/characters/`), as did the player forms and avatars ("Player forms and avatars"), and the creatures
 that live in their own files (the Still Wood rootwalker and honey runner, the Obera and Aurelia wildlife) are unchanged. They move over
 one at a time; nothing breaks while they wait.
 
@@ -69,7 +69,9 @@ vertex. Check it before writing a sine.
 - `hop(phase,amp,mv,freq)`: `|cos(phase*freq)|*amp*mv`, the body rising on each footfall, written with a cosine (player forms and avatars).
 - `gait(spd,top)` and `stride(phase,freq,mv)`: the 0 to 1 gait from a speed, and the leg swing scaled by it (player forms).
 
-Breathing is still written inline in the keeper. When you migrate it, extract the helper here (using its own numbers as arguments), do not write a second copy.
+- `breathe(t,ph,rate)`: the idle chest swell `sin(t*rate+ph)` (NPCs and the Keeper: rate 1.7, chest rise `breathe()*0.004`). `pulse(phase,amp,freq)`: `max(0,sin(phase*freq))*amp`, a jaw opening while someone talks. `turnStep(d,k)`: the capped step `turnToward` takes.
+
+Breathing in the granny and the librarian is still written inline. When you migrate it, use `breathe` (its own numbers as arguments), do not write a second copy.
 
 ## The standard pose signature (catalog models)
 
@@ -110,6 +112,34 @@ because both Still Wood and the Mob Archive build it; its behavior stays in `src
 ASSETS `prismwing`, `sailback`, `lanternback`) with `pose(t,{flap,rate,phase})` and `pose(t,{speed,phase})`; `src/obera-wildlife.js` keeps only their
 placement and loop paths. They are not Mob Archive exhibits. The rule: every new model goes in `src/assets/` with an `ASSETS` entry and the
 standard pose adapter from the start, even if one scene uses it.
+
+## NPCs and the Keeper
+
+The people of the maze and the safe room are not creatures, so they have their own registry (`src/characters/`, `characterDef(id)`), one descriptor per character, in
+the same style as the avatars. The NPCs are the Keeper, Ilse (`map`, a Lurk's map-seller guise), Brakk (`delver`), Pat Sajak (`pat`), the timeshare salesman (`sales`),
+the Crunch Gremlin (`crunch`), the Tickle Monster (`tickle`), the Brewer (`brewer`) and the Smith (`smith`). `game.js` calls
+`drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX)` and never defines a `buildNpc`-style function (`tools/mob_check.mjs` fails on it). This was a pure refactor: no NPC looks or moves differently.
+`node tools/char_probe.mjs --file a.html --out a.json` hashes every NPC's primitives and the Keeper's GPU parts over about 45 steps each (near, far, talking, blink frames, the LODs,
+walking, the party) plus the Groundskeeper model and pose; run it on a build before and after a change to one of them and the digests must match.
+
+- **The shared idle** is `drawNpc` in `src/characters/index.js` and runs before every draw: face you within 5 m (`turnStep`), ease the head to look at you within 6 m or sway it gently
+  when you are away (`sway`, `lerp`), breathe (`breathe`), blink (`blink`: shut for 3.5% of each 4.3 s), and nod and open the jaw while you talk to it (`pulse`). It hands each
+  draw `s={t,ph,dist,br,breath,blink,nod,jaw,talking}`.
+- **A descriptor** (`src/characters/_template.js`) has `id` (the NPC's `n.type`, or the Lurk's guise `map`), `draw(n,B,s,out,ctx)` that emits the body for one frame, and optional
+  `seated`, `headY` (eye height), `faceSafe` (the Keeper faces the safe room before you speak to him) and `warm` (start baking the sculpt within this many meters). `out` gets `top`
+  (where the "has something for you" marker floats), and `lantern`, `lamp`, `cauldron` or `anvil` for the effects `game.js` still draws (spark sprites, the clang, the bubbling pot).
+- **The Keeper** (`keeper.js`, `frames.js`): the sculpted body is the recipe `KEEPER` (catalog entry `keeper`, baked by `src/npc_kit.js`), posed by `humanoidFrames` (the base, torso, head, jaw
+  and hanging-beard frames) and drawn through `ctx.drawRecipe`, the GPU parts plumbing that stays in `game.js` with the bake itself (`keeperWarm`, `keeperReady`). The staff, lantern and belt gem
+  are primitives, and the staff hand is locked to the rod (`tools/npc_grip.mjs`). Until the bake finishes, or with `?npc=classic`, the old all-primitive Keeper is drawn.
+- **Models vs drawn NPCs.** The NPCs are drawn each frame from primitives into the character buffer, like the avatars, so they are descriptors with a `draw`, not THREE models.
+  The Groundskeeper (`src/characters/groundskeeper.js`) is a real model: `groundskeeperModel()` in `src/assets/characters.js` (ASSETS `groundskeeper`, built with `src/lib/batch.js`, `pose(t,{state,x,z,face})`),
+  and its descriptor has `model` and `idle(g,guard,time)` (visible while it stands in the courtyard alive, then placed and bobbing while it chases). Its brain (`stepGroundskeeper`) stays in
+  `src/haunted-house.js` with the house; the Mob Archive's case uses the same model.
+- **ctx** is `CHAR_CTX` in `game.js`: the draw primitives (`seg`, `ball`, `slab`, `limb`, `subF`, `fpt`, `rYaw`, `rX`, `rZ`, `m3`, `face`), `ID3`, live getters (`F`, `Q`, `talk`, `studio`), `classic`
+  (`?npc=classic`), the game state some NPCs read (`WOF` and `PAT_PARTY` for Pat, `POT` for the Brewer's flask) and `keeperReady`, `keeperWarm`, `drawRecipe`. Files in `src/characters/` import from
+  `src/lib/` and `src/assets/` only, never from `game.js`.
+- **Still in `game.js`**: where NPCs spawn (`F.npcs`), what they say and sell (the Keeper's shop, `potTalk`, `smithTalk`), the Pat party and `smithFx` / `potCauldronFx` (the sparks and bubbles
+  the `out` fields ask for), the Lurk's shadow, and the player's own first-person hand (`buildHand`, which is the player's body, not an NPC).
 
 ## Adding a creature
 

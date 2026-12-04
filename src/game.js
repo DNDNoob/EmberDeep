@@ -22,6 +22,7 @@ import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {drawForm,formOf} from './forms/index.js';
 import {avatarDef,hubVisitor,localAvatar,mirrorPortrait} from './avatars/index.js';
+import {drawNpc,gripDebug,characterDef} from './characters/index.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
@@ -41,7 +42,7 @@ import {loadBake,saveBake,cacheStats} from './npc_cache.js';
 import {hairAtlas,ATLAS_TILES} from './npc_hair.js';
 import {createBabyFace,createFallVoid} from './babyface.js';
 import {pickVariant,VARIANTS} from './variants.js';
-import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,poseHaunted,buildGroundskeeper,hauntedDiorama,hauntedStory,hauntedGround,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,guardHome,pedestal,courtyardAt} from './haunted-house.js';
+import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,poseHaunted,hauntedDiorama,hauntedStory,hauntedGround,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,guardHome,pedestal,courtyardAt} from './haunted-house.js';
 import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden} from './forgotten-archive.js';
 import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCastleValley,CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,drawCastleHearthEffects,castleLadderNear,stepCastleLadder,castleTunnelAt} from './abandoned-castle.js';
 import {createForest,CORE_H} from './forest.js';
@@ -1297,15 +1298,6 @@ function emitS(mesh,f,c,col,col2,mat,R2,sc,dr){
 }
 // Standard humanoid frames for a recipe: B at the feet, U at the waist (lean + breathing), H at the neck
 // (tracks the player, nods, idles), J = H moved down by the jaw while talking.
-function humanoidFrames(rec,n,B,t,ph,breath,nod,jaw){
-  const rig=rec.rig,S=rec.proportions&&rec.proportions.height||1,wa=rig.waist,ne=rig.neck; // S: overall figure scale (proportions.height)
-  const U=subF(B,[wa[0]*S,wa[1]*S,wa[2]*S],rZ(rig.lean));
-  const H=subF(U,[ne[0]*S,(ne[1]+breath)*S,ne[2]*S],m3(m3(rYaw(n.hy),rZ(n.hp+(rig.headTilt??0.12)+nod)),rX(Math.sin(t*0.5+ph)*0.03)));
-  const fr={B,U:{p:fpt(U,[0,breath*S,0]),R:U.R},U0:U,H,J:subF(H,[0,-jaw*(rig.jaw/0.006)*S,0])};
-  // D: head origin, but turning and nodding only a fraction as much as the head (what a hanging beard follows)
-  if(rig.drape){const k=rig.drape.follow;fr.D=subF(U,[(ne[0]+rig.drape.push)*S,(ne[1]+breath)*S,ne[2]*S],m3(rYaw(n.hy*k),rZ((n.hp+(rig.headTilt??0.12)+nod)*k)))}
-  return fr;
-}
 // ---- GPU posing for sculpted recipes ----
 // Each baked rigid part is uploaded once as a static BufferGeometry (same 13-float layout and the same emitS maths as the old CPU
 // path, written with an identity frame) and drawn with a per-group model matrix built from the frame {p,R} and the figure scale.
@@ -1313,7 +1305,7 @@ function humanoidFrames(rec,n,B,t,ph,breath,nod,jaw){
 // eyeballs, irises, lower lids; ...). Eyelids get their own group (matrix = H * rotate about the eye axis). Drape parts (neck, beard)
 // blend between two frames per vertex, so they run a small vertex-shader blend (uRel = frame1^-1 * frame2) with a private material.
 const GPU_RIGS=new Set();
-const NPC_T={ms:0,n:0,tris:0,draws:0}; // CPU time spent in buildNpc, and what the sculpted characters submit to the GPU
+const NPC_T={ms:0,n:0,tris:0,draws:0}; // CPU time spent in drawNpc (src/characters/), and what the sculpted characters submit to the GPU
 function gpuGroups(baked){
   if(baked.groups)return baked.groups;
   const rec=baked.recipe,pal=rec.palette,G=new Map(),ec=rec.eyes,E=baked.eyes;
@@ -1403,356 +1395,6 @@ function drawRecipe(baked,lod,fr,blink,owner){
       u.uDr.value.set(d.y0,d.y1,1/(d.y1-d.y0))}
     else if(x.mat)x.mat.u.uDr.value.set(1e9,1e9+1,1); // no second frame: stay rigid
     mesh.visible=true;NPC_T.tris+=mesh.geometry.userData.tris;NPC_T.draws++}
-}
-// ?npc=classic keeps the old primitive Keeper for comparison
-// The Keeper: recipe KEEPER in src/npc_recipes.js, posed here; the staff and lantern stay primitive.
-let GRIP_DBG=null;
-function buildKeeperSculpt(n,B,t,ph,breath,br,blink,jaw,nod,out,lod){
-  const K=bakeRecipe(KEEPER),A=K.anchors,fr=humanoidFrames(KEEPER,n,B,t,ph,breath,nod,jaw),U=fr.U0;
-  const S=KEEPER.proportions.height||1,q3=(x,y,z)=>[x*S,y*S,z*S]; // props are authored at 1:1 and scaled with the figure
-  const wood=[0.3,0.2,0.12,6];
-  // The grip is locked: the staff stands on the floor and the hand sits at a fixed point of the figure's base frame (U0 has no breathing),
-  // so the hand never slides along the rod. The arm absorbs the torso's breathing instead: the sleeve/arm frame 'arm0' is U turned about
-  // the shoulder so the wrist stays on the hand (one-bone aim, an error of a mm or two at the cuff).
-  const g=A.gripAt,hw=fpt(U,q3(g[0],g[1],g[2]));
-  fr.grip={p:hw,R:m3(B.R,A.gripR)};
-  {const s0=fpt(fr.U,q3(...A.shoulder0)),w0=fpt(fr.U,q3(g[0],g[1],g[2])),a=[w0[0]-s0[0],w0[1]-s0[1],w0[2]-s0[2]],b=[hw[0]-s0[0],hw[1]-s0[1],hw[2]-s0[2]],la=Math.hypot(...a),lb=Math.hypot(...b);
-    const ax=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],sn=Math.hypot(...ax)/(la*lb),cs=(a[0]*b[0]+a[1]*b[1]+a[2]*b[2])/(la*lb);
-    let Q=ID3;if(sn>1e-9){const k=[ax[0]/(sn*la*lb),ax[1]/(sn*la*lb),ax[2]/(sn*la*lb)],C=1-cs;
-      Q=[cs+k[0]*k[0]*C,k[0]*k[1]*C-k[2]*sn,k[0]*k[2]*C+k[1]*sn,k[1]*k[0]*C+k[2]*sn,cs+k[1]*k[1]*C,k[1]*k[2]*C-k[0]*sn,k[2]*k[0]*C-k[1]*sn,k[2]*k[1]*C+k[0]*sn,cs+k[2]*k[2]*C]}
-    const d=[fr.U.p[0]-s0[0],fr.U.p[1]-s0[1],fr.U.p[2]-s0[2]];
-    fr.arm0={p:[s0[0]+Q[0]*d[0]+Q[1]*d[1]+Q[2]*d[2],s0[1]+Q[3]*d[0]+Q[4]*d[1]+Q[5]*d[2],s0[2]+Q[6]*d[0]+Q[7]*d[1]+Q[8]*d[2]],R:m3(Q,fr.U.R)};
-    // wrist drift of the sleeve mouth relative to the hand, for tools/npc_grip.mjs
-    const wc=fpt(fr.arm0,q3(g[0],g[1],g[2]));GRIP_DBG={hand:hw,wrist:wc,staffY:0,cuffErr:Math.hypot(wc[0]-hw[0],wc[1]-hw[1],wc[2]-hw[2])}}
-  fr.rest=subF(fr.U,q3(...A.restAt),A.restR);
-  drawRecipe(K,lod,fr,blink,n);
-  ball(fr.U,q3(...A.gem),0.012*S,[0.7,0.28,0.08,7],true); // belt gem: a faint warm glint, no light of its own
-  const sp=fpt(fr.grip,[A.gripAxis[0]*S,A.gripAxis[1]*S,(A.gripAxis[2]||0)*S]),SB={p:[sp[0],0,sp[2]],R:B.R};GRIP_DBG.rodPoint=sp;GRIP_DBG.rodBase=SB.p;
-  const sg=(a,b,r0,r1,col)=>seg(SB,q3(...a),q3(...b),r0*S,r1*S,col),sb=(c,r,col)=>ball(SB,q3(...c),typeof r==='number'?r*S:r.map(v=>v*S),col,true),sl=(c,z,col)=>slab(SB,q3(...c),q3(...z),col);
-  sg([0,0,0],[0.003,0.34,-0.002],0.0092,0.0086,wood);sg([0.003,0.34,-0.002],[-0.002,0.68,0.003],0.0086,0.0079,wood);sg([-0.002,0.68,0.003],[0,1.0,0],0.0079,0.0075,wood);   // staff radius = KEEPER grip hand gripR
-  sb([0.003,0.34,-0.002],[0.011,0.02,0.011],wood);sb([-0.002,0.68,0.003],[0.0098,0.018,0.0098],wood);
-  sg([0,1.0,0],[0.07,1.06,0],0.0095,0.008,wood);
-  sg([0.07,1.06,0],[0.07,1.0,0],0.004,0.004,[0.15,0.14,0.13,4]);
-  sl([0.07,0.955,0],[0.05,0.012,0.05],[0.16,0.15,0.14,4]);sl([0.07,0.885,0],[0.05,0.012,0.05],[0.16,0.15,0.14,4]);
-  for(const q of[[-1,-1],[1,-1],[-1,1],[1,1]])sl([0.07+q[0]*0.021,0.92,q[1]*0.021],[0.006,0.07,0.006],[0.16,0.15,0.14,4]);
-  sb([0.07,0.918,0],0.018,[3.0,1.5,0.4,7]);
-  out.lantern=fpt(SB,q3(0.07,0.918,0));
-  out.top=1.05*S;
-}
-function buildNpc(n,t,ex,ey,ez,dtR){
-  const dxp=ex-n.x,dzp=ez-n.z,dist=Math.hypot(dxp,dzp),toP=Math.atan2(dzp,dxp);
-  const kind=n.type==='lurk'?(n.guise==='delver'?'delver':'map'):n.type;
-  const seated=kind==='delver';
-  if(n.yaw===undefined){
-    n.hy=0;n.hp=0;
-    if(seated){ // sit with the back to a wall when there is one
-      n.yaw=n.wy!==undefined?n.wy:toP;
-    }else n.yaw=kind==='keeper'&&F.safe?Math.atan2(F.safe.z-n.z,F.safe.x-n.x):toP;
-  }
-  if(!Number.isFinite(n.hy))n.hy=0;
-  if(!Number.isFinite(n.hp))n.hp=0;
-  const wrap=a=>{while(a>Math.PI)a-=Math.PI*2;while(a<-Math.PI)a+=Math.PI*2;return a};
-  if(kind==='keeper'&&dist<30)keeperWarm();
-  const talking=talk&&talk.npc===n;
-  let diff=wrap(toP-n.yaw);
-  if(!seated&&!n.lock&&dist<5&&(Math.abs(diff)>0.45||talking)){const st=Math.sign(diff)*Math.min(Math.abs(diff),2.6*dtR);n.yaw+=st;diff-=st}
-  const lim=seated?1.25:1.0,wantY=n.lockHead?0:dist<6?clamp(diff,-lim,lim):Math.sin(t*0.4+n.ph)*0.35;
-  const headY0=seated?0.62:kind==='keeper'?0.968*(KEEPER.proportions.height||1):0.84,wantP=dist<6?clamp(Math.atan2(ey-headY0,Math.max(dist,0.3)),-0.45,0.4):0;
-  const k=Math.min(1,dtR*6);n.hy+=(wantY-n.hy)*k;n.hp+=(wantP-n.hp)*k;
-  if(n.pose){n.hy=n.pose[0];n.hp=n.pose[1]}
-  const ph=n.ph,br=Math.sin(t*1.7+ph),breath=br*0.004;
-  const blink=STUDIO&&STUDIO.blink!=null?STUDIO.blink:STUDIO&&STUDIO.open?1:((t*0.23+ph)%1)<0.035?0.12:1;
-  const nod=talking?Math.sin(t*5.5)*0.05:0,jaw=talking?Math.max(0,Math.sin(t*9))*0.006:0;
-  const B={p:[n.x+(n.ox||0),(n.fall||0)*0.07+(n.oy||0),n.z+(n.oz||0)],R:n.fall?m3(rYaw(n.yaw),rZ(n.fall*1.48)):rYaw(n.yaw)};   // fall: a plague victim, lying on its back
-  const out={top:1,lantern:null};
-  if(kind==='keeper'&&!NPC_CLASSIC&&dist<14&&keeperReady())buildKeeperSculpt(n,B,t,ph,breath,br,blink,jaw,nod,out,STUDIO&&STUDIO.lod!=null?STUDIO.lod:Q>=1?(dist<6?0:dist<9.5?1:2):(dist<8?1:2)); // near / mid / far; low quality never uses the near LOD
-  else if(kind==='keeper'){
-    const robe=[0.36,0.1,0.07,2],robeD=[0.24,0.07,0.06,2],gold=[0.8,0.58,0.18,2],skin=[0.8,0.6,0.47,1],white=[0.9,0.9,0.86,5],wood=[0.3,0.2,0.12,6];
-    seg(B,[0,0,0],[0,0.05,0],0.178,0.172,gold);
-    seg(B,[0,0.05,0],[0,0.5,0],0.172,0.092,robe);
-    const U=subF(B,[0,0.48,0],rZ(-0.15));
-    seg(U,[0,-0.01,0],[0,0.045,0],0.1,0.098,gold);
-    ball(U,[0.1,0.02,0],0.02,[2.2,0.9,0.25,7],true);
-    ball(U,[0,0.14+breath,0],[0.08,0.14,0.108],robe);
-    ball(U,[-0.035,0.245+breath,0],[0.085,0.04,0.115],robeD);
-    // staff arm
-    const sw=br*0.01;
-    const S1=[0,0.215+breath,0.118],E1=[0.07,0.11+breath,0.16],W1=[0.19,0.17+sw,0.17];
-    limb(U,S1,E1,W1,0.04,0.045,0.062,robe,robe,skin,0.028);
-    seg(U,[W1[0]-0.03,W1[1]-0.008,W1[2]-0.002],[W1[0]-0.02,W1[1]-0.005,W1[2]-0.001],0.064,0.065,gold);
-    const hw=fpt(U,W1),SB={p:[hw[0],0,hw[2]],R:B.R};
-    seg(SB,[0,0,0],[0,1.0,0],0.013,0.011,wood);
-    seg(SB,[0,1.0,0],[0.07,1.06,0],0.011,0.009,wood);
-    seg(SB,[0.07,1.06,0],[0.07,1.0,0],0.004,0.004,[0.15,0.14,0.13,4]);
-    slab(SB,[0.07,0.955,0],[0.05,0.012,0.05],[0.16,0.15,0.14,4]);slab(SB,[0.07,0.885,0],[0.05,0.012,0.05],[0.16,0.15,0.14,4]);
-    for(const q of[[-1,-1],[1,-1],[-1,1],[1,1]])slab(SB,[0.07+q[0]*0.021,0.92,q[1]*0.021],[0.006,0.07,0.006],[0.16,0.15,0.14,4]);
-    ball(SB,[0.07,0.918,0],0.018,[3.0,1.5,0.4,7],true);
-    out.lantern=fpt(SB,[0.07,0.918,0]);
-    // resting arm, hand tucked at the sash
-    limb(U,[0,0.215+breath,-0.118],[0.03,0.09+breath,-0.15],[0.1,0.06,-0.06],0.04,0.045,0.06,robe,robe,skin,0.028);
-    seg(U,[0,0.25+breath,0],[0.005,0.3+breath,0],0.032,0.03,skin);
-    const H=subF(U,[0.005,0.295+breath,0],m3(m3(rYaw(n.hy),rZ(n.hp+0.12+nod)),rX(Math.sin(t*0.5+ph)*0.03)));
-    face(H,{skin,blink,iris:[0.55,0.3,0.1],brow:white,browH:0.012,browTilt:0.25,browOut:0.004,eyeS:0.85,nose:[0.02,0.022,0.016],talk:jaw});
-    ball(H,[-0.03,0.07,0],[0.075,0.088,0.089],white);
-    ball(H,[0,0.08,0.083],[0.016,0.026,0.011],skin,true);ball(H,[0,0.08,-0.083],[0.016,0.026,0.011],skin,true);
-    ball(H,[0.06,0.03,0.022],[0.022,0.012,0.026],white,true);ball(H,[0.06,0.03,-0.022],[0.022,0.012,0.026],white,true);
-    ball(H,[0.045,0.0,0],[0.045,0.045,0.062],white);
-    seg(H,[0.05,-0.01-jaw,0],[0.085,-0.21-jaw,0],0.048,0.01,white);
-    out.top=1.0;
-  }else if(kind==='map'){
-    const S=0.94,v=(x,y,z)=>[x*S,y*S,z*S];
-    const teal=[0.08,0.4,0.42,2],tealD=[0.05,0.27,0.3,2],cream=[0.86,0.8,0.66,2],leg=[0.2,0.14,0.11,2],boot=[0.36,0.21,0.1,3],belt=[0.3,0.17,0.08,3],
-          hair=[0.55,0.2,0.07,5],skin=[0.92,0.71,0.57,1],must=[0.9,0.62,0.14,2];
-    const sway=Math.sin(t*0.9+ph)*0.006;
-    for(const z of[-1,1]){
-      const hip=v(0,0.45,z*0.052),knee=v(0.012*z,0.25,z*0.058),ank=v(0,0.05,z*0.062);
-      seg(B,hip,knee,0.047*S,0.038*S,leg);ball(B,knee,0.04*S,boot,true);seg(B,knee,ank,0.04*S,0.03*S,boot);
-      seg(B,v(0.012*z,0.235,z*0.058),v(0.012*z,0.262,z*0.058),0.043*S,0.045*S,cream);
-      ball(B,v(0.03,0.028,z*0.064),[0.062*S,0.03*S,0.036*S],boot,true);
-    }
-    const U=subF(B,v(sway,0.45,0),rX(sway*2));
-    ball(U,v(0,0.02,0),[0.07*S,0.06*S,0.088*S],tealD);
-    seg(U,v(0,-0.1,0),v(0,0.07,0),0.118*S,0.076*S,teal);
-    seg(U,v(0,-0.1,0),v(0,-0.08,0),0.121*S,0.117*S,cream);
-    seg(U,v(0,0.045,0),v(0,0.075,0),0.081*S,0.079*S,belt);
-    slab(U,v(0.078,0.06,0),[0.012*S,0.03*S,0.03*S],[0.85,0.68,0.25,4]);
-    ball(U,v(0,0.17+breath,0),[0.064*S,0.115*S,0.088*S],teal);
-    slab(U,v(-0.01,0.0,0.105),[0.06*S,0.07*S,0.03*S],belt);slab(U,v(-0.01,0.025,0.122),[0.062*S,0.03*S,0.008*S],[0.4,0.25,0.12,3]);
-    seg(U,v(0.02,0.27,-0.07),v(-0.01,0.03,0.1),0.011*S,0.011*S,belt);
-    seg(U,v(0,0.245+breath,0),v(0,0.275+breath,0),0.055*S,0.045*S,must);
-    seg(U,v(-0.04,0.255+breath,0.02),v(-0.085,0.12+breath,0.03+sway*3),0.02*S,0.012*S,must);
-    // arm holding the rolled map up in front
-    const lift=talking?0.03+Math.sin(t*3)*0.01:0;
-    const W1=v(0.15,0.2+lift+breath,0.05);
-    limb(U,v(0,0.225+breath,0.1),v(0.045,0.1+breath,0.135),W1,0.03*S,0.027*S,0.023*S,cream,cream,skin,0.026*S);
-    seg(U,[W1[0]+0.005,W1[1]-0.07*S,W1[2]-0.03*S],[W1[0]+0.012,W1[1]+0.1*S,W1[2]+0.035*S],0.019*S,0.019*S,[0.9,0.84,0.66]);
-    seg(U,[W1[0]+0.008,W1[1]+0.0*S,W1[2]],[W1[0]+0.009,W1[1]+0.02*S,W1[2]+0.007*S],0.0205*S,0.0205*S,[0.7,0.15,0.12,2]);
-    // other hand on the hip
-    limb(U,v(0,0.225+breath,-0.1),v(-0.03,0.1+breath,-0.185),v(0.03,0.035,-0.1),0.03*S,0.027*S,0.023*S,cream,cream,skin,0.026*S);
-    seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.027*S,0.026*S,skin);
-    const H=subF(U,v(0.003,0.305+breath,0),m3(m3(rYaw(n.hy),rZ(n.hp+nod)),rX(Math.sin(t*0.6+ph)*0.05)));
-    const HS={p:H.p,R:H.R.map(q=>q*S)};
-    face(HS,{skin,blink,iris:[0.15,0.5,0.3],brow:[0.4,0.15,0.06,5],browH:0.005,browTilt:-0.1,eyeS:1.3,nose:[0.011,0.012,0.01],mouth:[0.72,0.3,0.28],mouthW:0.02,talk:jaw});
-    ball(HS,[-0.014,0.1,0],[0.092,0.092,0.091],hair);
-    ball(HS,[0.058,0.15,0.012],[0.04,0.028,0.07],hair);
-    ball(HS,[0.03,0.09,0.078],[0.03,0.07,0.02],hair,true);ball(HS,[0.03,0.09,-0.078],[0.03,0.07,0.02],hair,true);
-    ball(HS,[-0.085,0.16,0],0.036,hair);
-    seg(HS,[-0.095,0.15,0],[-0.14+sway*2,-0.04,sway*6],0.03,0.01,hair);
-    seg(HS,[-0.09,0.145,0],[-0.1,0.13,0],0.033,0.033,must);
-    out.top=0.98;
-  }else if(n.type==='delver'){
-    const lea=[0.4,0.24,0.12,3],leaD=[0.27,0.16,0.09,3],iron=[0.42,0.44,0.48,4],ironD=[0.25,0.26,0.29,4],skin=[0.78,0.56,0.44,1],beard=[0.42,0.22,0.1,5],
-          cloth=[0.3,0.3,0.24,2],band=[0.88,0.86,0.8,2],boot=[0.22,0.14,0.09,3];
-    // legs stretched out on the floor, one of them bandaged
-    limb(B,[0.02,0.1,0.08],[0.27,0.075,0.1],[0.5,0.05,0.11],0.062,0.052,0.042,cloth,cloth,null);
-    ball(B,[0.52,0.075,0.11],[0.04,0.07,0.045],boot,true);seg(B,[0.4,0.058,0.105],[0.5,0.05,0.11],0.05,0.046,boot);
-    limb(B,[0.02,0.1,-0.08],[0.25,0.19,-0.1],[0.44,0.05,-0.125],0.062,0.052,0.042,cloth,cloth,null);
-    ball(B,[0.47,0.07,-0.128],[0.04,0.07,0.045],boot,true);seg(B,[0.37,0.1,-0.115],[0.44,0.05,-0.125],0.05,0.046,boot);
-    for(const q of[0.3,0.48,0.66]){const a=[0.02+0.23*q,0.1+0.09*q,-0.08-0.02*q],b2=[a[0]+0.045,a[1]+0.018,a[2]-0.004];seg(B,a,b2,0.066-q*0.008,0.065-q*0.008,band)}
-    ball(B,[0.15,0.2,-0.092],[0.02,0.012,0.02],[0.55,0.08,0.06],true);
-    ball(B,[0,0.1,0],[0.11,0.085,0.13],leaD);
-    const U=subF(B,[-0.02,0.11,0],rZ(0.2));
-    ball(U,[0,0.17+breath,0],[0.105,0.15,0.135],lea);
-    seg(U,[0,0.03,0],[0,0.075,0],0.123,0.128,[0.2,0.12,0.07,3]);slab(U,[0.12,0.052,0],[0.02,0.045,0.05],iron);
-    seg(U,[0.03,0.3,0.1],[0.06,0.05,-0.1],0.014,0.014,[0.2,0.12,0.07,3]);
-    for(const z of[-1,1])ball(U,[0,0.275+breath,z*0.135],[0.065,0.045,0.07],iron);
-    // one hand on the good knee, the other clamped over the wound
-    limb(U,[0,0.26+breath,0.14],[0.11,0.12,0.19],[0.27,0.06,0.12],0.05,0.045,0.04,cloth,leaD,skin,0.04);
-    const grip=Math.sin(t*2.1+ph)*0.004;
-    limb(U,[0,0.26+breath,-0.14],[0.1,0.13+grip,-0.2],[0.22,0.13+grip,-0.1],0.05,0.045,0.04,cloth,leaD,skin,0.04);
-    seg(U,[0,0.3+breath,0],[0.01,0.35+breath,0],0.045,0.042,skin);
-    const H=subF(U,[0.01,0.34+breath,0],m3(m3(rYaw(n.hy),rZ(n.hp-0.2+nod+Math.sin(t*0.8+ph)*0.03)),rX(0.06)));
-    const HS={p:H.p,R:H.R.map(q=>q*1.08)};
-    face(HS,{skin,blink,iris:[0.3,0.22,0.12],brow:beard,browH:0.011,browTilt:0.3,browUp:-0.008,eyeS:0.8,eyeY:0.08,nose:[0.024,0.024,0.021],ears:true,talk:jaw});
-    ball(HS,[0.0,0.128,0],[0.096,0.072,0.094],iron);
-    seg(HS,[0.0,0.098,0],[0.0,0.113,0],0.099,0.097,ironD);
-    seg(HS,[0,0.19,0],[0,0.215,0],0.02,0.008,ironD);
-    slab(HS,[0.094,0.15,0],[0.02,0.035,0.03],ironD);ball(HS,[0.107,0.15,0],0.012,[2.6,1.9,0.6,7],true);
-    ball(HS,[0.045,0.0,0],[0.062,0.07,0.082],beard);
-    ball(HS,[0.07,0.035,0.028],[0.025,0.014,0.03],beard,true);ball(HS,[0.07,0.035,-0.028],[0.025,0.014,0.03],beard,true);
-    seg(HS,[0.06,-0.04-jaw,0.03],[0.085,-0.15-jaw,0.035],0.026,0.008,beard);seg(HS,[0.06,-0.04-jaw,-0.03],[0.085,-0.15-jaw,-0.035],0.026,0.008,beard);
-    slab(HS,[0.088,-0.1-jaw,0.034],[0.02,0.014,0.02],iron);slab(HS,[0.088,-0.1-jaw,-0.034],[0.02,0.014,0.02],iron);
-    // pickaxe and pack on the floor beside him
-    seg(B,[0.0,0.018,0.27],[0.42,0.018,0.36],0.014,0.012,[0.33,0.21,0.11,6]);
-    seg(B,[0.42,0.02,0.36],[0.39,0.03,0.5],0.02,0.004,iron);seg(B,[0.42,0.02,0.36],[0.45,0.03,0.22],0.02,0.004,iron);
-    ball(B,[-0.03,0.07,-0.27],[0.09,0.075,0.08],[0.33,0.27,0.16,2]);seg(B,[-0.03,0.13,-0.27],[-0.03,0.16,-0.27],0.05,0.035,[0.24,0.19,0.11,3]);
-    out.top=0.72;out.lamp=fpt(HS,[0.107,0.15,0]);
-  }else if(n.type==='pat'){
-    // Pat Sajak: a small man (about three and a half feet tall) in a sharp navy suit, red tie and silver hair, presenting the wheel
-    const S=0.6,v=(x,y,z)=>[x*S,y*S,z*S];
-    const suit=[0.11,0.13,0.27,2],suitD=[0.06,0.07,0.16,2],shirt=[0.93,0.93,0.9,2],tie=[0.72,0.07,0.1,2],shoe=[0.05,0.04,0.04,4],
-          skin=[0.92,0.7,0.57,1],hair=[0.8,0.78,0.76,5],card=[0.96,0.9,0.72,2];
-    const sway=Math.sin(t*0.9+ph)*0.006,dead=!!n.fall;
-    // which hand is on the wheel's side
-    const W0=F&&F.safe&&F.safe.wheel,sd=W0?(Math.hypot(fpt(B,[0,0,0.3])[0]-W0.x,fpt(B,[0,0,0.3])[2]-W0.z)<Math.hypot(fpt(B,[0,0,-0.3])[0]-W0.x,fpt(B,[0,0,-0.3])[2]-W0.z)?1:-1):1;
-    const pt=dead?0:WOF.party||0,shout=pt>0&&pt<PAT_PARTY.shout||!dead&&WOF.yell>0,dance=pt>=PAT_PARTY.shout&&pt<PAT_PARTY.end,bt=(pt-PAT_PARTY.shout)*4,sh=Math.sin(bt*Math.PI);
-    const present=dead?0:!WOF.done?1:0.35+0.3*Math.max(0,Math.sin(t*0.6+ph)),bounce=!WOF.done?Math.abs(Math.sin(t*6))*0.01:shout?Math.min(1,(pt||1)*5)*0.02:dance?Math.abs(sh)*0.04:0;
-    for(const z of[-1,1]){
-      // the shuffle: one foot kicks out and back while the other slides, swapping every beat
-      const kk=dance?Math.max(0,z*sh):0,sl=dance?Math.sin(bt*Math.PI*0.5)*0.03:0;
-      const hip=v(0,0.45,z*0.055),knee=v(0.012+0.16*kk,0.25+0.1*kk,z*(0.058+0.03*kk)+sl),ank=v(0.22*kk-0.05*(dance?1-kk:0),0.06+0.14*kk,z*(0.06+0.09*kk)+sl);
-      seg(B,hip,knee,0.052*S,0.044*S,suit);ball(B,knee,0.044*S,suit,true);seg(B,knee,ank,0.044*S,0.038*S,suit);
-      ball(B,[ank[0]+0.035*S,ank[1]-0.028*S,ank[2]],[0.072*S,0.034*S,0.04*S],shoe,true);
-    }
-    const U=subF(B,v(sway,0.45+bounce,0),dance?m3(rX(sway*2+sh*0.12),rYaw(0.45*Math.sin(bt*Math.PI*0.5))):shout?rZ(0.18*Math.min(1,(pt||1)*5)):rX(sway*2));
-    seg(U,v(0,-0.1,0),v(0,0.08,0),0.12*S,0.088*S,suit);                       // jacket skirt
-    seg(U,v(0,0.04,0),v(0,0.07,0),0.09*S,0.088*S,suitD);                       // waist seam
-    ball(U,v(0,0.17+breath,0),[0.072*S,0.122*S,0.098*S],suit);                // chest
-    slab(U,v(0.064,0.205+breath,0),[0.012*S,0.058*S,0.03*S],shirt,rZ(0.12));  // shirt front
-    slab(U,v(0.074,0.185+breath,0),[0.008*S,0.072*S,0.011*S],tie,rZ(0.12));
-    ball(U,v(0.072,0.25+breath,0),[0.014*S,0.014*S,0.016*S],tie,true);
-    for(const z of[-1,1])slab(U,v(0.062,0.2+breath,z*0.037),[0.01*S,0.068*S,0.016*S],suitD,m3(rX(-z*0.38),rZ(0.12)));   // lapels
-    slab(U,v(0.066,0.215+breath,-sd*0.06),[0.006*S,0.012*S,0.016*S],shirt);    // pocket square
-    for(const z of[-1,1])ball(U,v(-0.005,0.24+breath,z*0.096),[0.052*S,0.042*S,0.05*S],suit,true);
-    // presenting arm: out towards the wheel, palm open
-    const lift=present*0.11;
-    let E1=v(0.05,0.14+lift*0.6+breath,sd*0.17),W1=v(0.1+0.04*present,0.12+lift*1.4+breath,sd*(0.22+0.07*present));
-    // shouting: both fists in the air. dancing: arms pumping to the beat
-    const pump=z=>dance?Math.max(0,z*sh):0;
-    if(shout){E1=v(0.02,0.33,sd*0.16);W1=v(0.04,0.47+Math.sin(t*14)*0.01,sd*0.17)}
-    else if(dance){E1=v(0.07,0.15+0.05*pump(sd),sd*0.16);W1=v(0.17,0.16+0.2*pump(sd),sd*0.12)}
-    limb(U,v(0,0.23+breath,sd*0.1),E1,W1,0.034*S,0.03*S,0.025*S,suit,suit,null);
-    seg(U,[W1[0]-0.01*S,W1[1]-0.004*S,W1[2]-sd*0.014*S],W1,0.027*S,0.026*S,shirt);
-    ball(U,[W1[0]+0.012*S,W1[1]+0.004*S,W1[2]+sd*0.012*S],[0.026*S,0.012*S,0.03*S],skin,true);
-    // the other hand holds the cue cards at the chest
-    const W2=shout?v(0.04,0.47+Math.cos(t*14)*0.01,-sd*0.17):dance?v(0.17,0.16+0.2*pump(-sd),-sd*0.12):v(0.13,0.13+breath,-sd*0.05);
-    limb(U,v(0,0.23+breath,-sd*0.1),shout?v(0.02,0.33,-sd*0.16):dance?v(0.07,0.15,-sd*0.15):v(0.03,0.11+breath,-sd*0.15),W2,0.034*S,0.03*S,0.025*S,suit,suit,skin,0.028*S);
-    slab(U,[W2[0]+0.012*S,W2[1]+0.04*S,W2[2]],[0.004*S,0.05*S,0.036*S],card,rZ(-0.25));
-    seg(U,v(0,0.262+breath,0),v(0,0.288+breath,0),0.036*S,0.034*S,shirt);    // collar
-    seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.03*S,0.028*S,skin);
-    const H=subF(U,v(0.003,0.305+breath,0),m3(m3(rYaw(dance?n.hy*0.3:n.hy),rZ(n.hp+nod+(dead?0.4:0)+(shout?0.45:0)+(dance?0.08*Math.abs(sh):0))),rX(Math.sin(t*0.6+ph)*0.04+(dance?Math.sin(bt*Math.PI)*0.12:0))));
-    const K=S*1.25,HS={p:H.p,R:H.R.map(q=>q*K)};                              // a big friendly head on a small man
-    face(HS,{skin,blink:dead?0.05:blink,iris:[0.35,0.45,0.62],brow:[0.62,0.6,0.58,5],browH:0.008,browTilt:-0.18,browUp:0.004,eyeS:1.05,nose:[0.017,0.019,0.016],ears:true,
-      mouth:[0.45,0.12,0.12],mouthW:0.034,talk:WOF.yell>0&&!dead?0.006+Math.abs(Math.sin(t*13))*0.016:shout?0.018:dance?0.008:jaw+(!WOF.done?Math.max(0,Math.sin(t*7))*0.006:0.003)});
-    slab(HS,[0.083,0.041,0],[0.004,0.004,0.028],[0.98,0.97,0.94,5]);           // the grin
-    ball(HS,[0.07,0.05,0.045],[0.012,0.008,0.014],[0.95,0.6,0.5,1],true);ball(HS,[0.07,0.05,-0.045],[0.012,0.008,0.014],[0.95,0.6,0.5,1],true);
-    ball(HS,[-0.014,0.122,0],[0.087,0.052,0.089],hair);                         // silver hair, neatly parted
-    ball(HS,[-0.05,0.075,0],[0.055,0.07,0.088],hair,true);
-    for(const z of[-1,1])ball(HS,[-0.008,0.092,z*0.076],[0.042,0.032,0.02],hair,true);
-    ball(HS,[0.04,0.148,0.018],[0.04,0.018,0.066],hair);
-    slab(HS,[0.0,0.17,-0.035],[0.06,0.004,0.004],[0.55,0.53,0.5,5]);            // the part
-    out.top=0.6;
-  }else if(n.type==='sales'){
-    // The timeshare salesman: teal polo with the collar popped, khakis, loafers, a lanyard, sunglasses up on his gelled hair, a clipboard,
-    // and the other hand always making a point
-    const S=0.97,v=(x,y,z)=>[x*S,y*S,z*S];
-    const polo=[0.06,0.55,0.52,2],poloD=[0.04,0.4,0.38,2],khaki=[0.72,0.62,0.44,2],shoe=[0.32,0.18,0.09,4],skin=[0.9,0.7,0.55,1],hair=[0.32,0.2,0.1,6],
-          board=[0.55,0.38,0.2,6],paper=[0.96,0.96,0.92,2],lan=[0.1,0.2,0.7,2],glass=[0.03,0.03,0.04,8];
-    const w=n.walk||0,mv=n.mv||0,sw=Math.sin(w)*mv,bob=Math.abs(Math.cos(w))*0.018*mv,pitch=n.pitch?1:0;
-    for(const z of[-1,1]){
-      const st=sw*z,hip=v(0,0.45,z*0.055),knee=v(0.012+0.09*st,0.25+0.03*Math.max(0,st),z*0.06),ank=v(0.17*st,0.05+0.06*Math.max(0,-st),z*0.064);
-      seg(B,hip,knee,0.05*S,0.042*S,khaki);ball(B,knee,0.042*S,khaki,true);seg(B,knee,ank,0.042*S,0.036*S,khaki);
-      ball(B,[ank[0]+0.03*S,ank[1]-0.02*S,ank[2]],[0.068*S,0.03*S,0.036*S],shoe,true);
-    }
-    const U=subF(B,v(0,0.45+bob,0),m3(rYaw(sw*0.12),rZ(-0.06*mv+0.03*pitch*Math.sin(t*3))));
-    seg(U,v(0,-0.1,0),v(0,0.07,0),0.118*S,0.08*S,khaki);
-    seg(U,v(0,0.04,0),v(0,0.075,0),0.082*S,0.08*S,[0.2,0.12,0.06,3]);                                   // belt
-    ball(U,v(0,0.16+breath,0),[0.068*S,0.12*S,0.096*S],polo);
-    for(const z of[-1,1])slab(U,v(0.02,0.285+breath,z*0.03),[0.03*S,0.022*S,0.014*S],poloD,rX(z*0.6));  // popped collar
-    slab(U,v(0.066,0.24+breath,0),[0.006*S,0.04*S,0.012*S],poloD);
-    for(const z of[-1,1])seg(U,v(0.04,0.27+breath,z*0.03),v(0.072,0.14+breath,z*0.004),0.004*S,0.004*S,lan);  // lanyard
-    slab(U,v(0.074,0.11+breath,0),[0.004*S,0.03*S,0.022*S],paper);slab(U,v(0.0762,0.12+breath,0),[0.002*S,0.008*S,0.018*S],[0.8,0.1,0.1,2]);
-    for(const z of[-1,1])ball(U,v(-0.005,0.235+breath,z*0.096),[0.05*S,0.04*S,0.05*S],polo,true);
-    // clipboard arm and the pointing, persuading arm
-    const W1=v(0.15,0.12+breath,0.08);
-    limb(U,v(0,0.225+breath,0.1),v(0.03,0.11+breath,0.15),W1,0.034*S,0.03*S,0.024*S,polo,skin,skin,0.026*S);
-    slab(U,[W1[0]+0.02*S,W1[1]+0.03*S,W1[2]-0.03*S],[0.006*S,0.075*S,0.055*S],board,rZ(-0.5));
-    slab(U,[W1[0]+0.026*S,W1[1]+0.03*S,W1[2]-0.03*S],[0.003*S,0.065*S,0.047*S],paper,rZ(-0.5));
-    const g=pitch?Math.sin(t*4):Math.sin(t*1.5)*0.3,W2=v(0.17+0.04*g,0.2+0.06*Math.abs(g)+breath,-0.13-0.03*g);
-    limb(U,v(0,0.225+breath,-0.1),v(0.05,0.13+breath,-0.17),W2,0.034*S,0.03*S,0.024*S,polo,skin,skin,0.026*S);
-    seg(U,W2,[W2[0]+0.04*S,W2[1]+0.01*S,W2[2]],0.006*S,0.005*S,skin);                                   // the finger, making a point
-    seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.03*S,0.028*S,skin);
-    const H=subF(U,v(0.003,0.305+breath,0),m3(m3(rYaw(n.hy||0),rZ((n.hp||0)+0.05)),rX(Math.sin(t*(pitch?2.2:0.7)+ph)*0.05)));
-    const HS={p:H.p,R:H.R.map(q=>q*S)};
-    face(HS,{skin,blink,iris:[0.25,0.4,0.3],brow:hair,browH:0.008,browTilt:-0.2,browUp:0.006,eyeS:1,nose:[0.018,0.019,0.016],ears:true,mouth:[0.5,0.14,0.14],mouthW:0.036,talk:pitch?Math.max(0,Math.sin(t*10))*0.012:0.003});
-    slab(HS,[0.083,0.04,0],[0.004,0.005,0.03],[0.99,0.99,0.97,5]);                                    // a very white smile
-    ball(HS,[-0.01,0.12,0],[0.09,0.058,0.092],hair);ball(HS,[0.03,0.16,0],[0.06,0.03,0.07],hair);        // gelled
-    for(const z of[-1,1])slab(HS,[0.03,0.178,z*0.03],[0.02,0.008,0.022],glass);slab(HS,[0.035,0.18,0],[0.004,0.004,0.012],glass);  // sunglasses up top
-    out.top=S;
-  }else if(n.type==='crunch'){
-    // The Crunch Gremlin: a short, stout cave gremlin in rust-orange hide, a heavy stone jaw that grinds, a pretzel in each fist,
-    // and a trail of crumbs behind it
-    const S=0.66,v=(x,y,z)=>[x*S,y*S,z*S];
-    const hide=[0.76,0.33,0.12,5],hideD=[0.55,0.22,0.08,5],belly=[0.9,0.62,0.36,5],stone=[0.48,0.47,0.45,9],stoneD=[0.34,0.33,0.32,9],tooth=[0.92,0.9,0.8,9],
-          eyeW=[0.98,0.9,0.4,7],pupil=[0.05,0.03,0.02,8],pretz=[0.62,0.36,0.12,6],salt=[0.98,0.98,0.95,9],claw=[0.25,0.18,0.12,4];
-    const w=n.walk||0,mv=n.mv||0,sw=Math.sin(w)*mv,bob=Math.abs(Math.cos(w))*0.03*mv,chew=n.chew||0,jaw=0.02+Math.max(0,Math.sin(t*(chew?16:5)))*(chew?0.09:0.035);
-    for(const z of[-1,1]){const st=sw*z;   // short thick legs, waddling
-      const hip=v(0,0.32,z*0.11),ft=v(0.1*st,0.04,z*0.13);seg(B,hip,ft,0.08*S,0.065*S,hideD);ball(B,[ft[0]+0.03*S,ft[1]-0.01*S,ft[2]],[0.1*S,0.05*S,0.07*S],hideD,true);
-      for(const c of[-1,0,1])seg(B,[ft[0]+0.1*S,0.02*S,ft[2]+c*0.03*S],[ft[0]+0.14*S,0.01*S,ft[2]+c*0.035*S],0.012*S,0.004*S,claw)}
-    const U=subF(B,v(0,0.3+bob,0),m3(rYaw(sw*0.2),rZ(-0.12*mv+Math.sin(t*2.2)*0.03)));
-    ball(U,v(0,0.22,0),[0.26*S,0.27*S,0.27*S],hide);                                    // the round barrel of a body
-    ball(U,v(0.1,0.17,0),[0.18*S,0.2*S,0.21*S],belly);
-    for(let i=0;i<7;i++){const a=i*0.9;ball(U,v(-0.08+Math.cos(a)*0.12,0.3+Math.sin(a*1.7)*0.12,Math.sin(a)*0.18),0.03*S,hideD,true)}   // knobbly warts
-    // stubby arms, a pretzel in each fist, taking turns going to the mouth
-    for(const z of[-1,1]){const lift=Math.max(0,Math.sin(t*3+(z>0?0:Math.PI)))*(chew?1:0.5);
-      const Sh=v(0.02,0.36,z*0.25),E=v(0.12,0.26+lift*0.08,z*0.31),Wr=v(0.24+lift*0.04,0.3+lift*0.2,z*(0.24-lift*0.1));
-      limb(U,Sh,E,Wr,0.07*S,0.06*S,0.05*S,hide,hide,hideD,0.065*S);
-      const P0=subF(U,[Wr[0]+0.04*S,Wr[1]+0.03*S,Wr[2]],rX(z*0.6));                     // a pretzel: three loops
-      seg(P0,[0,0,-0.05*S],[0,0.06*S,0],0.014*S,0.014*S,pretz);seg(P0,[0,0.06*S,0],[0,0,0.05*S],0.014*S,0.014*S,pretz);seg(P0,[0,0,-0.05*S],[0,0,0.05*S],0.014*S,0.014*S,pretz);
-      ball(P0,[0,0.035*S,-0.025*S],0.006*S,salt,true);ball(P0,[0,0.03*S,0.03*S],0.006*S,salt,true)}
-    // the head sits low on the shoulders: heavy brow, little yellow eyes, and a stone jaw that grinds
-    const H=subF(U,v(0.12,0.48,0),m3(rYaw((n.hy||0)*0.6),rZ((n.hp||0)*0.5+0.05)));
-    ball(H,v(0,0,0),[0.16*S,0.13*S,0.17*S],hide);
-    slab(H,v(0.12,0.06,0),[0.05*S,0.03*S,0.15*S],hideD,rZ(-0.25));                       // the brow
-    for(const z of[-1,1]){ball(H,v(0.14,0.03,z*0.065),[0.03*S,0.03*S,0.03*S],eyeW,true);ball(H,v(0.165,0.03,z*0.065),[0.012*S,0.016*S,0.012*S],pupil,true);
-      ball(H,v(-0.02,0.1,z*0.15),[0.03*S,0.07*S,0.03*S],hideD,true)}                  // ears like horns
-    ball(H,v(0.17,-0.01,0),[0.035*S,0.03*S,0.04*S],hideD,true);                          // a snub nose
-    const J=subF(H,v(0.04,-0.06-jaw,0),rZ(-jaw*1.2));                                     // the stone jaw
-    slab(J,v(0.08,-0.03,0),[0.12*S,0.05*S,0.15*S],stone);slab(J,v(0.08,-0.06,0),[0.11*S,0.02*S,0.14*S],stoneD);
-    for(let i=0;i<6;i++)slab(J,v(0.17,0.03,-0.1+i*0.04),[0.012*S,0.025*S,0.012*S],tooth);
-    slab(H,v(0.14,-0.06,0),[0.06*S,0.02*S,0.14*S],stone);for(let i=0;i<5;i++)slab(H,v(0.18,-0.08,-0.08+i*0.04),[0.01*S,0.02*S,0.012*S],tooth);
-    out.top=0.62*S;
-  }else if(n.type==='tickle'){
-    // The Tickle Monster: a sleazy old man, hunched, bald on top with a grey comb-over and mullet, open trench coat, sunglasses, gold chain,
-    // both hands out in front pumping and wiggling like he is already tickling someone
-    const S=0.97,v=(x,y,z)=>[x*S,y*S,z*S];
-    const coat=[0.55,0.46,0.3,2],coatD=[0.38,0.31,0.2,2],pants=[0.32,0.22,0.15,2],shoe=[0.9,0.88,0.84,4],tank=[0.9,0.88,0.74,2],stain=[0.68,0.6,0.38,2],
-          skin=[0.84,0.64,0.54,1],hair=[0.76,0.75,0.73,5],gold=[1.0,0.78,0.22,4],glass=[0.03,0.03,0.04,8],fur=[0.8,0.78,0.76,5],spot=[0.62,0.44,0.34,1];
-    const w=n.walk||0,mv=n.mv||0,sw=Math.sin(w)*mv,bob=Math.abs(Math.cos(w))*0.02*mv,gig=n.gig||0,shake=Math.sin(t*26)*0.014*gig,reach=n.reach==null?0.5:n.reach;
-    for(const z of[-1,1]){
-      const st=sw*z,hip=v(0,0.45,z*0.055),knee=v(0.012+0.09*st,0.25+0.03*Math.max(0,st),z*0.06),ank=v(0.17*st,0.05+0.06*Math.max(0,-st),z*0.064);
-      seg(B,hip,knee,0.05*S,0.042*S,pants);ball(B,knee,0.042*S,pants,true);seg(B,knee,ank,0.042*S,0.05*S,pants);   // flares
-      ball(B,[ank[0]+0.03*S,ank[1]-0.02*S,ank[2]],[0.066*S,0.03*S,0.036*S],shoe,true);
-    }
-    const U=subF(B,v(0,0.45+bob+shake,0),m3(rYaw(sw*0.15),rZ(-0.14*mv-0.16)));   // an old man's stoop
-    // the coat: skirt to the knee, open down the front
-    for(const z of[-1,1])seg(U,v(-0.012,0.05,z*0.05),v(-0.02-0.04*mv,-0.24,z*0.075),0.075*S,0.1*S,coat);
-    seg(U,v(-0.03,0.05,0),v(-0.06-0.05*mv,-0.24,0),0.07*S,0.1*S,coatD);
-    ball(U,v(-0.012,0.17+breath,0),[0.07*S,0.128*S,0.104*S],coat);
-    slab(U,v(0.056,0.15+breath,0),[0.016*S,0.09*S,0.045*S],tank);
-    ball(U,v(0.07,0.11,0.015),[0.006*S,0.018*S,0.015*S],stain,true);
-    for(let i=0;i<9;i++)ball(U,v(0.072,0.22+((i*7)%5)*0.007+breath,((i*5)%9-4)*0.006),0.004*S,fur,true);       // chest hair
-    for(let i=0;i<7;i++){const a=(i/6-0.5)*2.2;ball(U,v(0.07+Math.cos(a)*0.004,0.245-Math.cos(a)*0.03+breath,Math.sin(a)*0.04),0.004*S,gold,true)}
-    ball(U,v(0.075,0.212+breath,0),0.008*S,gold,true);
-    for(const z of[-1,1]){slab(U,v(0.05,0.17+breath,z*0.06),[0.014*S,0.11*S,0.02*S],coatD,rX(z*0.18));slab(U,v(0.0,0.29+breath,z*0.05),[0.03*S,0.035*S,0.012*S],coatD,rX(z*0.5))} // lapels, popped collar
-    // arms out in front, fingers going
-    for(const z of[-1,1]){
-      const pump=Math.sin(t*11+(z>0?0:Math.PI)),r=reach*(0.75+0.25*pump);   // hands take turns jabbing forward
-      const Sh=v(0,0.23+breath,z*0.11),E=v(0.07+0.05*r,0.15+0.05*r,z*0.17),Wr=v(0.13+0.13*r,0.16+0.07*r+Math.sin(t*14+z)*0.014,z*(0.13-0.03*r)+Math.cos(t*11+z)*0.008);
-      limb(U,Sh,E,Wr,0.04*S,0.036*S,0.03*S,coat,coat,null);
-      ball(U,Wr,[0.026*S,0.022*S,0.03*S],skin,true);
-      for(let f=0;f<4;f++){const fz=Wr[2]+(f-1.5)*0.012*S,wig=Math.sin(t*24+f*1.7+z)*0.03;seg(U,[Wr[0]+0.015*S,Wr[1],fz],[Wr[0]+0.05*S,Wr[1]+(wig-0.008)*S,fz+wig*0.2*S],0.007*S,0.005*S,skin)}
-      ball(U,[Wr[0]-0.004,Wr[1]+0.012*S,Wr[2]],0.006*S,spot,true);
-    }
-    seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.03*S,0.028*S,skin);
-    const H=subF(U,v(0.003,0.305+breath,0),m3(m3(rYaw(n.hy||0),rZ((n.hp||0)+0.08+Math.sin(t*13)*0.06*gig)),rX(Math.sin(t*0.8+ph)*0.05)));
-    const HS={p:H.p,R:H.R.map(q=>q*S)};
-    face(HS,{skin,blink,iris:[0.3,0.25,0.18],brow:hair,browH:0.012,browTilt:-0.3,eyeS:1,nose:[0.02,0.02,0.017],ears:true,mouth:[0.4,0.1,0.1],mouthW:0.034,talk:0.006+gig*Math.max(0,Math.sin(t*18))*0.012});
-    for(const z of[-1,1])slab(HS,[0.088,0.088,z*0.033],[0.006,0.017,0.024],glass);slab(HS,[0.09,0.093,0],[0.004,0.004,0.012],gold);   // sunglasses
-    slab(HS,[0.09,0.058,0],[0.006,0.006,0.03],[0.6,0.58,0.56,5]);                                             // thin grey moustache
-    for(const z of[-1,1])ball(HS,[-0.02,0.08,z*0.07],[0.06,0.04,0.03],hair,true);                            // grey fringe over the ears
-    ball(HS,[-0.055,0.08,0],[0.045,0.06,0.08],hair,true);
-    for(let k=0;k<4;k++)seg(HS,[0.0,0.172,0.05-k*0.004],[0.05-k*0.01,0.168,-0.055+k*0.01],0.004,0.004,hair); // the comb-over, four strands
-    seg(HS,[-0.07,0.07,0],[-0.11,-0.07,0],0.045,0.022,hair);                                                  // a thin grey mullet
-    ball(HS,[0.02,0.17,0.03],0.01,spot,true);ball(HS,[-0.02,0.16,-0.04],0.008,spot,true);                    // liver spots
-    for(const z of[-1,1]){ball(HS,[0.05,0.03,z*0.05],[0.03,0.035,0.03],skin,true);                            // jowls
-      slab(HS,[0.085,0.11,z*0.034],[0.008,0.007,0.026],hair,rX(z*0.25))}                                     // bushy grey brows over the shades
-    ball(HS,[0.098,0.06,0],[0.016,0.018,0.016],[0.88,0.55,0.48,1],true);                                    // a red old nose
-    for(const z of[-1,1])seg(HS,[0.086,0.072,z*0.05],[0.08,0.064,z*0.062],0.002,0.002,[0.6,0.42,0.34,1]);   // crow's feet
-    out.top=S;
-  }else if(n.type==='brewer')potBuildBrewer(n,B,t,ph,breath,blink,talking,out);
-  else if(n.type==='smith')smithBuild(n,B,t,ph,breath,blink,talking,out);
-  return out;
 }
 /* ---------- creatures in the same jointed style ---------- */
 const facingMoose=s=>s.mooseLure?.active||MP.guest&&s.mooseFollowing;
@@ -3668,10 +3310,10 @@ function wofDraw(t,ex,ey,ez,dtR){
   WOF.grp.visible=show;
   if(show){WOF.grp.position.set(w.x,0,w.z);WOF.grp.rotation.y=w.yaw;WOF.grp.scale.setScalar(WOF_SCALE);WOF.grp.userData.pose(WOF.here||WOF.done?WOF.angle:WOF.angle,WOF.flap,t,!WOF.done&&WOF.here?'spin':WOF.win>0?'win':'idle')}
   bombDraw(t);
-  if(CG){const n=CG.n;n.x=CG.x;n.z=CG.z;n.yaw=CG.yaw;n.walk=CG.walk;n.mv=CG.mv;n.chew=CG.chew>0;buildNpc(n,t,ex,ey,ez,dtR);
+  if(CG){const n=CG.n;n.x=CG.x;n.z=CG.z;n.yaw=CG.yaw;n.walk=CG.walk;n.mv=CG.mv;n.chew=CG.chew>0;drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX);
     if(CG.mv>0.3&&Math.random()<0.3)spr(CG.x-Math.cos(CG.yaw)*0.15,0.03,CG.z-Math.sin(CG.yaw)*0.15,0.05,0.05,7,0.8,0.55,0.25,0.8,0)}   // crumbs
-  if(TS){const n=TS.n;n.x=TS.x;n.z=TS.z;n.yaw=TS.yaw;n.walk=TS.walk;n.mv=TS.mv;n.pitch=TS.pitching;buildNpc(n,t,ex,ey,ez,dtR)}
-  if(TK){const n=TK.n;n.x=TK.x;n.z=TK.z;n.yaw=TK.yaw;n.walk=TK.walk;n.mv=TK.mv;n.gig=TK.gig;n.reach=TK.pause>0?1:0.7;buildNpc(n,t,ex,ey,ez,dtR)}
+  if(TS){const n=TS.n;n.x=TS.x;n.z=TS.z;n.yaw=TS.yaw;n.walk=TS.walk;n.mv=TS.mv;n.pitch=TS.pitching;drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX)}
+  if(TK){const n=TK.n;n.x=TK.x;n.z=TK.z;n.yaw=TK.yaw;n.walk=TK.walk;n.mv=TK.mv;n.gig=TK.gig;n.reach=TK.pause>0?1:0.7;drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX)}
   // sickly green around everything that is dying
   if(F)for(const n of F.npcs)if(n.sick>0&&!n.fall){const y=0.5+Math.sin(t*2+n.ph)*0.1;spr(n.x+(n.ox||0),y,n.z+(n.oz||0),0.5,0.5,7,0.4,0.9,0.2,0.35,1)}
   if(F&&!MP.guest)for(const s of F.shades)if(s.sick>0&&!s.dead&&s.x>0)spr(s.x,0.6,s.z,0.7,0.7,7,0.4,0.9,0.2,0.4,1);
@@ -4367,57 +4009,6 @@ const BREWER_LINES=['Two of anything makes something. Usually something.','Bring
   'Potions brew into potions. The deeper the brew, the stranger the drink.','Mind which way you throw. A bottle does not care who it lands on.','I have brewed a hundred things in this pot. Most of them were not soup.'];
 
 // the Brewer: a stooped old alchemist in a patched robe and a pointed hat, goggles up on his brow, stirring his cauldron
-function potBuildBrewer(n,B,t,ph,breath,blink,talking,out){
-  const robe=[0.1,0.24,0.15,2],robeD=[0.06,0.16,0.1,2],patch=[0.42,0.3,0.12,2],apron=[0.4,0.26,0.14,3],skin=[0.86,0.66,0.52,1],white=[0.92,0.92,0.9,5],
-        hat=[0.16,0.08,0.3,2],band=[0.75,0.55,0.18,4],brass=[0.78,0.58,0.22,4],wood=[0.35,0.22,0.12,6],iron=[0.07,0.07,0.08,4];
-  const b=F.safe&&F.safe.brew,stir=t*1.6+ph;
-  // where the cauldron is in his own frame
-  let cl=[0.25,0,0.35];if(b){const dx=b.cx-B.p[0],dz=b.cz-B.p[2],c=Math.cos(n.yaw),s=Math.sin(n.yaw);cl=[c*dx+s*dz,0,-s*dx+c*dz]}
-  seg(B,[0,0,0],[0,0.47,0],0.16,0.1,robe);
-  for(let i=0;i<8;i++){const a=i/8*6.283;seg(B,[Math.cos(a)*0.15,0.03,Math.sin(a)*0.15],[Math.cos(a)*0.1,0.4,Math.sin(a)*0.1],0.028,0.012,i%2?robe:robeD)}
-  slab(B,[0.13,0.2,0.05],[0.012,0.05,0.04],patch,rZ(0.12));
-  slab(B,[0.11,0.28,0],[0.02,0.17,0.075],apron,rZ(0.18));
-  const a=-0.32,toB=v=>{const c=Math.cos(a),s=Math.sin(a);return [c*v[0]-s*v[1],0.45+s*v[0]+c*v[1],v[2]]};   // the hunched upper body, as points in the body frame
-  const U=subF(B,[0,0.45,0],rZ(a));
-  seg(U,[0,-0.02,0],[0,0.04,0],0.1,0.097,[0.3,0.18,0.08,3]);
-  for(let i=0;i<5;i++)ball(U,[0.06*Math.cos(i*0.6-1.2),0.01,0.095*Math.sin(i*0.6-1.2)],0.014,[[1.4,0.3,0.2,7],[0.3,1.4,0.5,7],[0.4,0.6,1.6,7],[1.5,1.2,0.3,7],[1.1,0.3,1.4,7]][i],true);
-  ball(U,[0,0.14+breath,0],[0.085,0.14,0.112],robe);
-  ball(U,[-0.03,0.25+breath,0],[0.08,0.045,0.12],robeD);
-  // the stirring arm reaches the ladle into the pot
-  const pot=[cl[0],0.27,cl[2]],tip=[pot[0]+Math.cos(stir)*0.05,0.27,pot[2]+Math.sin(stir)*0.05],sh=toB([0,0.22+breath,Math.sign(cl[2]||1)*0.115]);
-  const dx=tip[0]-sh[0],dz=tip[2]-sh[2],dl=Math.hypot(dx,dz)||1,hand=[sh[0]+dx/dl*Math.min(0.24,dl*0.6),0.36,sh[2]+dz/dl*Math.min(0.24,dl*0.6)];
-  const el=[(sh[0]+hand[0])/2+0.02,(sh[1]+hand[1])/2-0.06,(sh[2]+hand[2])/2];
-  limb(B,sh,el,hand,0.04,0.036,0.026,robe,robe,skin,0.026);
-  seg(B,[hand[0],hand[1]+0.05,hand[2]],tip,0.008,0.007,wood);ball(B,tip,0.02,wood,true);
-  // the other hand holds up a little flask, and shakes it while he talks
-  const sh2=toB([0,0.22+breath,-Math.sign(cl[2]||1)*0.115]),wv=talking?Math.sin(t*7)*0.03:0,h2=[sh2[0]+0.17,0.42+wv+(talking?0.05:0),sh2[2]*0.7];
-  limb(B,sh2,[sh2[0]+0.06,0.36,sh2[2]*1.1],h2,0.04,0.036,0.026,robe,robe,skin,0.026);
-  const fc=POT.lastCol||[0.4,1.6,0.6];
-  ball(B,[h2[0]+0.01,h2[1]+0.045,h2[2]],0.03,[fc[0]*1.6,fc[1]*1.6,fc[2]*1.6,7]);seg(B,[h2[0]+0.01,h2[1]+0.07,h2[2]],[h2[0]+0.01,h2[1]+0.1,h2[2]],0.01,0.009,[0.7,0.85,0.9,8]);
-  seg(U,[0,0.25+breath,0],[0.02,0.3+breath,0],0.03,0.028,skin);
-  const H=subF(U,[0.02,0.295+breath,0],m3(m3(rYaw(n.hy||0),rZ((n.hp||0)+0.32+(talking?Math.sin(t*5.5)*0.05:0))),rX(Math.sin(t*0.5+ph)*0.04)));
-  face(H,{skin,blink,iris:[0.3,0.55,0.25],brow:white,browH:0.014,browTilt:0.3,browOut:0.006,eyeS:0.9,nose:[0.03,0.028,0.022],ears:true,talk:talking?Math.max(0,Math.sin(t*9))*0.008:0});
-  ball(H,[-0.02,0.08,0.07],[0.04,0.05,0.03],white,true);ball(H,[-0.02,0.08,-0.07],[0.04,0.05,0.03],white,true);
-  ball(H,[0.06,0.03,0],[0.04,0.03,0.06],white);seg(H,[0.06,0.0-(talking?0.006:0),0],[0.07,-0.2,0.0],0.055,0.012,white);   // beard
-  ball(H,[0.075,0.04,0.025],[0.02,0.008,0.03],white,true);ball(H,[0.075,0.04,-0.025],[0.02,0.008,0.03],white,true);       // moustache
-  for(const z of[-0.034,0.034]){seg(H,[0.07,0.145,z],[0.088,0.145,z],0.02,0.02,brass);ball(H,[0.089,0.145,z],[0.004,0.015,0.015],[0.4,1.3,0.6,7],true)}
-  seg(H,[-0.08,0.14,0],[0.07,0.145,0],0.088,0.088,[0.25,0.15,0.08,3]);
-  seg(H,[0,0.16,0],[0,0.172,0],0.17,0.165,hat);seg(H,[0,0.172,0],[0,0.2,0],0.1,0.098,band);
-  seg(H,[0,0.2,0],[-0.03,0.34,0],0.098,0.05,hat);seg(H,[-0.03,0.34,0],[-0.12,0.42,0.02],0.05,0.004,hat);
-  ball(H,[0.04,0.24,0.07],0.012,[1.6,1.4,0.5,7],true);ball(H,[-0.02,0.3,-0.05],0.009,[1.6,1.4,0.5,7],true);
-  out.top=0.95;
-  // the cauldron
-  if(b){
-    const C={p:[b.cx,0,b.cz],R:rYaw(0)};
-    for(let i=0;i<3;i++){const q=i/3*6.283+0.4;seg(C,[Math.cos(q)*0.14,0.12,Math.sin(q)*0.14],[Math.cos(q)*0.17,0,Math.sin(q)*0.17],0.016,0.012,iron)}
-    for(let i=0;i<5;i++){const q=i/5*6.283;seg(C,[Math.cos(q)*0.08,0.01,Math.sin(q)*0.08],[Math.cos(q+0.4)*0.02,0.08,Math.sin(q+0.4)*0.02],0.018,0.01,wood)}
-    ball(C,[0,0.2,0],[0.17,0.12,0.17],iron);
-    seg(C,[0,0.26,0],[0,0.29,0],0.15,0.16,iron);
-    const lc=POT.lastCol||[0.35,1.4,0.5];
-    ball(C,[0,0.285,0],[0.14,0.008,0.14],[lc[0]*1.8,lc[1]*1.8,lc[2]*1.8,7],true);
-    out.cauldron=[b.cx,0.29,b.cz,lc];
-  }
-}
 function potCauldronFx(q,t){
   const [x,y,z,c]=q;
   spr(x,y+0.02,z,0.42,0.18,7,c[0],c[1],c[2],0.55,1);
@@ -5093,49 +4684,6 @@ function smithPlace(safe,npcs){
 function smithCollide(){
   const b=F.safe&&F.safe.smith;if(!b)return;const q=b.disc,dx=P.x-q[0],dz=P.z-q[1],d=Math.hypot(dx,dz),m=q[2]+PR;
   if(d<m&&d>1e-4){const nx=q[0]+dx/d*m,nz=q[1]+dz/d*m;if(!blocked(nx,nz)){P.x=nx;P.z=nz}}
-}
-function smithBuild(n,B,t,ph,breath,blink,talking,out){
-  const skin=[0.7,0.48,0.34,1],apron=[0.3,0.18,0.09,3],shirt=[0.3,0.26,0.22,2],pants=[0.18,0.16,0.15,2],boot=[0.14,0.1,0.07,3],hair=[0.08,0.07,0.06,5],
-        iron=[0.12,0.12,0.13,4],wood=[0.38,0.24,0.12,6];
-  const b=F.safe&&F.safe.smith;let al=[0.45,0,0];
-  if(b){const dx=b.ax-B.p[0],dz=b.az-B.p[2],c=Math.cos(n.yaw),s=Math.sin(n.yaw);al=[c*dx+s*dz,0,-s*dx+c*dz]}
-  // strikes the bar every 1.6 s (unless he is talking to you)
-  const cyc=talking?0.2:((t*0.62+ph)%1),raise=cyc<0.75?Math.sin(cyc/0.75*Math.PI*0.5):1-(cyc-0.75)/0.25,hitNow=!talking&&cyc>0.97;
-  for(const z of[-1,1]){
-    seg(B,[0,0.46,z*0.07],[0.01,0.24,z*0.08],0.062,0.052,pants);ball(B,[0.01,0.24,z*0.08],0.052,pants,true);seg(B,[0.01,0.24,z*0.08],[0,0.06,z*0.085],0.052,0.045,pants);
-    ball(B,[0.04,0.035,z*0.085],[0.08,0.04,0.05],boot,true);
-  }
-  const U=subF(B,[0,0.46,0],rZ(-0.08));
-  seg(U,[0,-0.04,0],[0,0.06,0],0.13,0.12,[0.22,0.14,0.07,3]);
-  ball(U,[0,0.17+breath,0],[0.1,0.15,0.15],shirt);
-  slab(U,[0.1,0.1,0],[0.02,0.2,0.11],apron,rZ(0.05));
-  for(const z of[-1,1])ball(U,[0,0.28+breath,z*0.15],[0.07,0.06,0.07],shirt,true);
-  // where the anvil's face is, in his frame; the hammer arm comes down on it
-  const top=[al[0]-0.02,0.3,al[2]],side=Math.sign(al[2]||1);
-  const sh=fpt({p:[0,0.46,0],R:rZ(-0.08)},[0,0.28+breath,side*0.15]),hand=[sh[0]+0.16+0.05*raise,0.42+0.3*raise,sh[2]+(top[2]-sh[2])*0.6];
-  limb(B,sh,[sh[0]+0.08,sh[1]-0.08+0.12*raise,sh[2]+(hand[2]-sh[2])*0.5],hand,0.05,0.045,0.035,skin,skin,skin,0.035);
-  const hd=[hand[0]+0.06+0.05*(1-raise),hand[1]+0.02-0.12*(1-raise),hand[2]];
-  seg(B,hand,hd,0.01,0.01,wood);slab(B,hd,[0.03,0.025,0.025],iron);
-  // tongs holding the bar
-  const sh2=fpt({p:[0,0.46,0],R:rZ(-0.08)},[0,0.28+breath,-side*0.15]),h2=[sh2[0]+0.18,0.36,sh2[2]+(top[2]-sh2[2])*0.45];
-  limb(B,sh2,[sh2[0]+0.1,0.32,sh2[2]],h2,0.05,0.045,0.035,skin,skin,skin,0.035);
-  seg(B,h2,top,0.006,0.005,iron);
-  seg(U,[0,0.3+breath,0],[0.01,0.35+breath,0],0.05,0.048,skin);
-  const H=subF(U,[0.01,0.345+breath,0],m3(m3(rYaw(n.hy||0),rZ((n.hp||0)+0.05)),rX(Math.sin(t*0.5+ph)*0.03)));
-  const HS={p:H.p,R:H.R.map(q=>q*1.08)};
-  face(HS,{skin,blink,iris:[0.3,0.22,0.15],brow:hair,browH:0.014,browTilt:-0.15,browOut:0.006,eyeS:0.9,nose:[0.024,0.024,0.02],ears:true,talk:talking?Math.max(0,Math.sin(t*9))*0.008:0});
-  ball(HS,[0.06,0.0,0],[0.05,0.07,0.075],hair);ball(HS,[0.075,0.04,0],[0.02,0.01,0.04],hair,true);   // a thick black beard and moustache
-  for(const z of[-1,1])ball(HS,[0.0,0.06,z*0.075],[0.03,0.04,0.012],hair,true);
-  ball(HS,[0.0,0.13,0],[0.082,0.05,0.084],[skin[0]*1.05,skin[1]*1.05,skin[2]*1.05,1]);                  // bald and shining
-  out.top=1.0;
-  if(b){
-    const A={p:[b.ax,0,b.az],R:rYaw(n.yaw)};
-    seg(A,[0,0,0],[0,0.18,0],0.09,0.06,iron);slab(A,[0,0.22,0],[0.1,0.04,0.065],iron);
-    seg(A,[0.1,0.22,0],[0.2,0.23,0],0.04,0.004,iron);slab(A,[-0.11,0.23,0],[0.03,0.03,0.05],iron);
-    const glow=0.8+0.2*Math.sin(t*3);
-    slab(A,[0,0.27,0],[0.06,0.008,0.012],[2.6*glow,0.9*glow,0.25,7]);
-    out.anvil=[b.ax,0.28,b.az,hitNow];
-  }
 }
 function smithFx(q,t){
   const [x,y,z,hit]=q;spr(x,y,z,0.35,0.2,7,1,0.45,0.1,0.5,1);
@@ -9339,6 +8887,10 @@ function mpTick(raw){
 const AVATAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,AV,get ID3(){return ID3},forms:FORM_CTX,
   time:()=>R.time,heldWeapon:wDrawHeldWeapon,
   exhibitModel,EYE,localPose:()=>localAvatarPose(),meId:()=>MP.on?MP.id:'me',localColor:()=>localPlayerColor(),look:()=>playerLook};
+// the NPCs (src/characters/): the Keeper, Ilse, Brakk, Pat, the salesman, the gremlin, the tickle monster, the Brewer and the Smith. CHAR_CTX hands them the draw
+// primitives, the live floor/talk/studio/quality state they read, the wheel and brew state, and the sculpt plumbing (keeperReady/keeperWarm, drawRecipe).
+const CHAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,get ID3(){return ID3},get F(){return F},get Q(){return Q},get talk(){return talk},get studio(){return STUDIO},
+  classic:NPC_CLASSIC,WOF,PAT_PARTY,POT,keeperReady,keeperWarm,drawRecipe};
 const drawPlayer=(p,t,rev,et)=>avatarDef('player').draw(p,t,rev,et,AVATAR_CTX);
 const drawTpose=(f,t)=>avatarDef('tpose').draw(f,t,AVATAR_CTX);
 const mpDrawn=p=>mpShown(p)&&!p.down&&!(P.down&&p.id===MP.follow);
@@ -11517,7 +11069,7 @@ function render(t,fieldPhoto=false){
     if(lurk&&d2<144)poseLurkShadow(n,t);
     if((n.x-ex)*fwx+(n.z-ez)*fwz<-1.5)continue;
     if(lurk)TB=LURK;
-    const tN=performance.now();const o=buildNpc(n,t,ex,ey,ez,dtR);NPC_T.ms+=performance.now()-tN;NPC_T.n++;
+    const tN=performance.now();const o=drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX);NPC_T.ms+=performance.now()-tN;NPC_T.n++;
     if(lurk)TB=CH;
     if(o.lantern){const q=o.lantern,fl=1+Math.sin(t*10+n.ph)*0.1;spr(q[0],q[1]+0.012,q[2],0.045*fl,0.07*fl,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.3,1)}
     if(o.lamp){const q=o.lamp;spr(q[0],q[1],q[2],0.22,0.22,7,1.0,0.75,0.3,0.4,1)}
@@ -13105,7 +12657,7 @@ function exhibitAsset({kind,id,data}){
     return lenticularDoor(skins.map(model));
   }
   if(kind==='mobs'&&id==='groundskeeper'){
-    const group=new THREE.Group(),model=buildGroundskeeper();
+    const group=new THREE.Group(),model=characterDef('groundskeeper').model();
     model.scale.setScalar(.82);group.add(model);
     return followInCase(group,time=>{model.rotation.z=.04*Math.sin(time*2.1)});
   }
@@ -13141,7 +12693,7 @@ function exhibitAsset({kind,id,data}){
     else if(id==='slug')mobDef(8).draw(mob,time,0,4,MOB_CTX,{scale:2.5});
     else if(id==='troll')mobDef(9).draw(mob,time,0,4,MOB_CTX);
     else if(id==='spider')mobDef(10).draw(mob,time,0,4,MOB_CTX,{scale:1.6});
-    else if(id==='lurk')buildNpc({type:'lurk',guise:'map',x:0,z:0,ph:0.4,yaw:Math.PI/2,hy:0,hp:0,used:true},time,0,1.2,4,0.016);
+    else if(id==='lurk')drawNpc({type:'lurk',guise:'map',x:0,z:0,ph:0.4,yaw:Math.PI/2,hy:0,hp:0,used:true},time,0,1.2,4,0.016,CHAR_CTX);
     else{
       player.walk=time*7;player.spd=stride;player.rpitch=Math.sin(time*2.0)*0.17;
       drawPlayer(player,time,0.62+0.11*Math.sin(time*2.1),0.9);
@@ -13363,9 +12915,41 @@ function keeperWarm(){if(NPC_CLASSIC||KEEPER_WARM)return;KEEPER_WARM=true;(KEEPE
 function keeperReady(){if(bakeIsDone(KEEPER))return true;if(STUDIO||PROBE_SYNC){bakeRecipe(KEEPER);keeperSave();return true}keeperWarm();return false}
 // grip locking check for tools/npc_grip.mjs: builds the Keeper at the given times (optionally talking) and reports where the hand holds the rod
 function gripProbe(ts,talking){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper'),save=talk,res=[];if(talking)talk={npc:n};
-  for(const t of ts){buildNpc(n,t,P.x,0.7,P.z,0.016);res.push({t,...GRIP_DBG})}talk=save;return res}
-function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];buildNpc(n,1,e[0],e[1],e[2],0.016);let t0=performance.now();
-  for(let i=0;i<iters;i++){CH.n=0;buildNpc(n,1+i*0.016,e[0],e[1],e[2],0.016)}return (performance.now()-t0)/iters}
-window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+  for(const t of ts){drawNpc(n,t,P.x,0.7,P.z,0.016,CHAR_CTX);res.push({t,...gripDebug()})}talk=save;return res}
+function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];drawNpc(n,1,e[0],e[1],e[2],0.016,CHAR_CTX);let t0=performance.now();
+  for(let i=0;i<iters;i++){CH.n=0;drawNpc(n,1+i*0.016,e[0],e[1],e[2],0.016,CHAR_CTX)}return (performance.now()-t0)/iters}
+// hash probe for animation slice 4 (tools/char_probe.mjs): builds one NPC over a list of steps and hashes the primitives and GPU parts it emits
+const FNV0=hashStr('');   // the FNV-1a offset basis
+const fnvF=(h,a)=>{const u=new Uint32Array(a.buffer,a.byteOffset,a.length);for(let i=0;i<u.length;i++){h^=u[i];h=Math.imul(h,16777619)>>>0}return h};
+const fnvS=(h,str)=>{for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)>>>0}return h};
+function rigHash(n){
+  const R=n.gpuRig;if(!R)return 0;let h=FNV0;
+  for(const x of R.groups)for(const m of x.meshes){if(!m)continue;
+    h=fnvF(h,Float64Array.from(m.matrixWorld.elements));h=fnvS(h,m.visible?'v':'h');
+    for(const k of['position','normal','color','aLoc','aBand']){const at=m.geometry.attributes[k];if(at)h=fnvF(h,at.data.array)}
+    const mt=m.material;h=fnvS(h,[mt.type,mt.roughness,mt.metalness,mt.vertexColors,mt.transparent,mt.alphaTest,mt.side].join('|'));
+    if(x.mat)h=fnvF(h,Float64Array.from([...x.mat.u.uRel.value.elements,...x.mat.u.uDr.value.toArray()]))}
+  return h;
+}
+function npcProbe(spec,steps){
+  PROBE_SYNC=true;const n=JSON.parse(JSON.stringify(spec)),res=[],saveTalk=talk,saveSt=STUDIO,saveTB=TB,w0={party:WOF.party,yell:WOF.yell,done:WOF.done};
+  for(const s of steps){
+    talk=s.talk?{npc:n}:null;WOF.party=s.party||0;WOF.yell=s.yell||0;WOF.done=s.done!==false;
+    STUDIO=s.studio?{blink:s.blink,open:s.open,lod:s.lod}:null;
+    Object.assign(n,s.set||{});const saveSafe=F.safe;if(s.safe)F.safe=Object.assign({x:0,z:0},s.safe);
+    TB=CH;CH.n=0;const o=drawNpc(n,s.t,s.ex,s.ey,s.ez,s.dtR==null?0.016:s.dtR,CHAR_CTX);F.safe=saveSafe;
+    res.push({t:s.t,n:CH.n,buf:fnvF(FNV0,CH.buf.subarray(0,CH.n*13)),rig:rigHash(n),out:fnvS(FNV0,JSON.stringify(o)),st:fnvS(FNV0,JSON.stringify([n.yaw,n.hy,n.hp]))});
+  }
+  talk=saveTalk;STUDIO=saveSt;TB=saveTB;Object.assign(WOF,w0);return res;
+}
+function guardProbe(steps){
+  const g=characterDef('groundskeeper').model(),root=new THREE.Group();root.add(g);const h={doors:[],visuals:{doorMeshes:[],boots:{visible:true},guard:g}},res=[];
+  let mh=FNV0;g.traverse(o=>{if(!o.isMesh)return;for(const k of['position','color','normal'])if(o.geometry.attributes[k])mh=fnvF(mh,o.geometry.attributes[k].array);
+    mh=fnvS(mh,[o.material.type,o.material.roughness,o.material.metalness,o.material.vertexColors,o.material.fog,o.material.toneMapped,o.material.transparent].join('|')+o.material.color?.getHex())});
+  for(const s of steps){poseHaunted(h,s.guard,false,s.t);root.updateMatrixWorld(true);let q=FNV0;
+    g.traverse(o=>{q=fnvF(q,Float64Array.from(o.matrixWorld.elements));q=fnvS(q,o.visible?'v':'h')});res.push({t:s.t,hash:q})}
+  return {model:mh,res};
+}
+window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
