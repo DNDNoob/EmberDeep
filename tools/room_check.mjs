@@ -1,0 +1,102 @@
+// node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
+// For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
+// every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check.
+// Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
+import {readFileSync,readdirSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {resolve,dirname} from 'node:path';
+
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
+const src=f=>readFileSync(resolve(root,'src',f),'utf8');
+const imp=f=>import(pathToFileURL(resolve(root,'src',f)).href);
+const fails=[];const bad=m=>fails.push(m);
+
+const {ROOM_DEFS,DOOR_KINDS}=await imp('door-rooms/index.js');
+const {ROOM_MOBS}=await imp('room-mobs.js');
+const {roomMobExhibit}=await imp('room-mob-exhibits.js');
+const gameSrc=src('game.js'),roomsSrc=src('rooms.js');
+
+// ---- game.js kind literals that are intentionally still there ------------------------------------------------------------
+// Each row: a regex that matches the whole source line, why it stays, and how many lines it covers (so a new copy is caught).
+const ALLOW=[
+  {re:/ROOMS\.kind==='stillwood'\)\$\('tFlash'\)/,n:1,why:'Honey combat relabels the touch button; tied to the stillwood room state, no other room has an ACT mode'},
+  {re:/D\.kind==='rangerOverlook'&&m\.result==='rescue'/,n:1,why:'host-side rescue reward uses RANGER_RETURN and the ranger reward sets that live in game.js'},
+  {re:/D\.kind==='theater'&&room\.shared\?\.st==='crying'/,n:1,why:'host-side frame filter on theater state; needs the frame guard order in doorHostRecv'},
+  {re:/D\.kind==='hamlet'&&room\.shared\?\.dead/,n:1,why:'host-side frame filter on hamlet state; needs the frame guard order in doorHostRecv'},
+  {re:/res\.why==='rangerOverlook'&&res\.k==='rescue'\?'rescue'/,n:1,why:'party exit reason for the rescue, handled with the ranger reward above'},
+  {re:/res\.why==='hamlet'&&res\.k==='win'&&!credit/,n:1,why:'hamlet win without a credit closes the room; credit is party state in game.js'},
+  {re:/res\.why==='(rangerOverlook|moose|hamlet|bathroom|neonride|stillwood|theater|mirror)'/,n:9,why:'roomEnd outcome bodies: prizes, deaths, hearts and toasts use game.js state (P, R, wallet, die). Achievements already come from the descriptors'},
+  {re:/res\.why==='fall'/,n:1,why:'roomEnd death text for the fall room'},
+  {re:/ROOMS\.kind!=='mirror'/,n:1,why:'mirrorBtns drives the mirror room touch buttons from room state'},
+  {re:/ROOMS\.kind==='neonride'&&NR\.party/,n:1,why:'neon ride shot messages are routed into the NR party state in game.js'},
+  {re:/ROOMS\.kind==='moose'&&ROOMS\.state\(\)\?\.table/,n:1,why:'tabletop camera mode of the moose room reads room state for the pointer lock'},
+];
+
+const ids=ROOM_DEFS.map(d=>d.id);
+const idAlt=ids.join('|');
+const KIND_TEST=new RegExp(`(?:\\bkind|\\bwhy|\\bw|\\broom)\\s*[!=]==?\\s*'(?:${idAlt})'|\\[(?:'(?:${idAlt})',?\\s*){2,}\\]\\.includes`);
+const lines=gameSrc.split('\n');
+const used=ALLOW.map(()=>0);
+lines.forEach((line,i)=>{
+  if(/^\s*\/\//.test(line))return;
+  // count every comparison on the line: each must be covered by an allow row
+  const hits=line.match(new RegExp(KIND_TEST.source,'g'));
+  if(!hits)return;
+  const k=ALLOW.findIndex(a=>a.re.test(line));
+  if(k<0)bad(`src/game.js:${i+1} compares a door kind (${hits[0].trim()}). Put the flag or hook on the room descriptor in src/door-rooms/ and read it with roomDef(kind), or add an ALLOW row in tools/room_check.mjs with a reason.`);
+  else used[k]++;
+});
+ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k]===0)bad(`stale ALLOW row ${a.re}: remove it from tools/room_check.mjs`)});
+
+// ---- descriptors ---------------------------------------------------------------------------------------------------------
+const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').map(s=>s.trim()).filter(Boolean);
+const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
+const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
+  'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
+  'warm','music','achievements','mobs','fieldwork','build']);
+const PARTY=new Set([undefined,'turn','once','train']);
+for(const d of ROOM_DEFS){
+  const at=`door room ${d.id}`;
+  if(!/^[A-Za-z][A-Za-z0-9]*$/.test(d.id))bad(`${at}: id must be camelCase letters and digits`);
+  if(typeof d.name!=='string'||!d.name)bad(`${at}: name is required (the sentence fragment shown for the door, e.g. 'a room behind a mirror')`);
+  if(!Array.isArray(d.achievements))bad(`${at}: achievements must be an array (use [] to say the room has none)`);
+  else for(const a of d.achievements)if(!a.id||!a.title||!a.desc)bad(`${at}: achievement needs id, title and desc`);
+  if(!PARTY.has(d.party))bad(`${at}: party must be 'turn', 'once' or 'train' (or omitted for shared)`);
+  if(typeof d.build!=='function'&&!inline.includes(d.id))bad(`${at}: needs build(ctx) or a factory in the INLINE table of src/rooms.js`);
+  if(d.look&&!d.disguise&&!new RegExp(`\\n  ${d.look}:\\{`).test(looksBlock))bad(`${at}: look '${d.look}' has no DOOR_LOOKS entry in src/game.js`);
+  if(d.mode&&!['look','none','walk'].includes(d.mode))bad(`${at}: mode must be 'look', 'none' or 'walk'`);
+  for(const key of Object.keys(d))if(!KNOWN.has(key))bad(`${at}: unknown field '${key}' (add it to KNOWN in tools/room_check.mjs when a feature reads it)`);
+  if(d.fieldwork)for(const key of ['name','photo','recording','note','objective','challenge','seed','reward','rules','sign','range'])
+    if(d.fieldwork[key]===undefined)bad(`${at}: fieldwork.${key} is missing`);
+  // creatures
+  for(const id of d.mobs||[]){
+    const spec=ROOM_MOBS[id];
+    if(!spec)bad(`${at}: creature '${id}' is not in ROOM_MOBS (src/room-mobs.js)`);
+    else if(spec.room!==d.id)bad(`${at}: ROOM_MOBS.${id}.room is '${spec.room}'`);
+    let model=null;try{model=roomMobExhibit(id)}catch(e){bad(`${at}: exhibit model for '${id}' throws: ${e.message}`)}
+    if(model&&!model.children.length)bad(`${at}: creature '${id}' has no glass-case model in src/room-mob-exhibits.js`);
+    const spots=readdirSync(resolve(root,'src')).some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
+    if(!spots)bad(`${at}: nothing calls o.mob for '${id}' (spot it once on a live visit)`);
+  }
+}
+for(const [id,spec] of Object.entries(ROOM_MOBS)){
+  const d=DOOR_KINDS[spec.room];
+  if(!d)bad(`ROOM_MOBS.${id}: room '${spec.room}' is not a registered door room`);
+  else if(!(d.mobs||[]).includes(id))bad(`ROOM_MOBS.${id}: list '${id}' in mobs on src/door-rooms/${spec.room}.js`);
+}
+
+// ---- the starter template must stay loadable and unregistered ---------------------------------------------------------------
+try{
+  const t=(await imp('door-rooms/_template.js')).default;
+  if(DOOR_KINDS[t.id])bad(`_template.js is registered as '${t.id}': copy it instead of registering it`);
+  for(const key of Object.keys(t))if(!KNOWN.has(key))bad(`_template.js uses unknown field '${key}'`);
+}catch(e){bad('src/door-rooms/_template.js does not load: '+e.message)}
+
+// ---- dup_check -----------------------------------------------------------------------------------------------------------
+const dup=spawnSync(process.execPath,[resolve(root,'tools/dup_check.mjs')],{encoding:'utf8'});
+if(dup.status!==0)bad('dup_check failed:\n'+(dup.stdout+dup.stderr).trim());
+
+if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
+console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);

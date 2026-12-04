@@ -6,7 +6,7 @@ When adding a glitch, ship its Glitch Archive animation and gameplay clip in the
 
 For any wall art (murals, posters, paintings, signs with pictures), follow "Wall art, posters and murals" in `docs/procedural-art.md`: generate pixel art at load time; never ship bitmaps.
 
-Strange-door rooms follow `docs/strange-doors.md`. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
+Strange-door rooms follow `docs/strange-doors.md`. A room is one descriptor file in `src/door-rooms/` (start from `_template.js`, append it to `ROOM_DEFS` in `src/door-rooms/index.js`); never add a `kind==='<id>'` branch to `src/game.js`. `node tools/room_check.mjs` must pass. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, list it in the descriptor's `mobs`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
 
 ## Reuse, don't copy
 

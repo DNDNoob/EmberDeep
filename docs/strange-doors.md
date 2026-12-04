@@ -13,16 +13,30 @@ the answer). Atmospheric sound is fine; a spectator's name label is not a hint.
 
 ## Build the playable version
 
-1. Append a stable ID to `DOOR_KINDS` in `src/rooms.js`. Keep existing IDs
-   and their order because seeded floors rotate through them. Give the
-   room a display name and a door look from `DOOR_LOOKS` in `src/game.js`.
-   Add a new look if the room needs its own leaf or keyhole cue.
-2. Register a scene factory in `KINDS` inside `createRooms`. Use the
-   kiln or mirror for an in-file example and the picture house for a
-   room in its own module. Start with the spawn, walkable geometry,
-   and one interaction before adding final lighting and props.
+A room is declared once, in its own file under `src/door-rooms/`. The
+registry in `src/door-rooms/index.js` builds `DOOR_KINDS`, the party lists
+(`TURN_ROOMS`, `ONCE_ROOMS`), the music map and the fieldwork table from the
+descriptors, so there is nothing else to edit for the basics.
+
+1. Copy `src/door-rooms/_template.js` to `src/door-rooms/<id>.js`. It shows a
+   minimal descriptor and a builder that uses the shared walker
+   (`createRoomWalker`), the shared materials (`src/lib/materials.js`) and the
+   asset catalog (`src/assets/`). Fill in `id`, `name`, `look`, the
+   `achievements` list (`[]` says the room has none) and `build(ctx)`.
+2. Import the descriptor in `src/door-rooms/index.js` and append it to the END
+   of `ROOM_DEFS`. Order is part of seeded door rotation, so never reorder or
+   remove an entry. Add a leaf and keyhole cue for the new look to `DOOR_LOOKS`
+   in `src/game.js` (or reuse an existing look).
+   Per-room behavior is a descriptor flag or hook, never a new
+   `kind==='<id>'` test in `src/game.js`: read it with `roomDef(kind)`. The
+   fields in use are listed in the template. Add a field only when a feature
+   reads it, and add it to `KNOWN` in `tools/room_check.mjs`.
+   Rooms that must share closure helpers with `createRooms` (galaxy, fall,
+   kiln, mirror, theater) are built there and listed in its `INLINE` table;
+   a new room should use `build(ctx)` instead.
 3. Finish the scene through the room manager. Wire the outcome through
-   `roomEnd` when it changes rewards, health, or depth. For a room that
+   `roomEnd` in `src/game.js` (award achievements with `achieveRoom(id)`;
+   the title and description come from the descriptor) when it changes rewards, health, or depth. For a room that
    supports spectating, send the seed and state that a watcher needs to
    reconstruct the same visit.
 
@@ -55,7 +69,7 @@ sometimes seen in the mirror, and the zombie-moose mount. Maze creatures
 1. Append a stable id to `ROOM_MOBS` in `src/room-mobs.js`. Keep existing
    ids and their order. New exhibits are added at the end of the hall.
    Each entry is `{name, room}`, and `room` is that creature's
-   `DOOR_KINDS` id. Listing it is what adds the case, the save, and
+   `DOOR_KINDS` id. List the id in the room descriptor's `mobs` too. Listing it is what adds the case, the save, and
    Encounter replay. Encounter reopens that room with the recorded seed.
 2. The first time the player looks at the creature during a live visit,
    call `o.mob?.(id, seed)`. Use `spotted()` from `src/room-mobs.js`:
@@ -196,7 +210,8 @@ conditions when adding a costly graphics effect.
 
 Before shipping, verify that the main interaction works on keyboard,
 controller, and touch, and that the room leaves no lingering HUD, audio,
-or controls after exit. Run `tools/movement_test.mjs` and
+or controls after exit. Run `node tools/room_check.mjs` (it also runs
+`tools/dup_check.mjs`), `tools/movement_test.mjs` and
 `tools/door_rotation_test.mjs` against a fresh build. Run
 `tools/room_controls_test.mjs` when changing bindings or focus,
 `tools/room_fxaa_test.mjs` when changing room rendering, and
