@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'More than one quiet',
+    body:'Stone mazes are keeping more than one kind of quiet now. Each maze picks its own. It will not be the same quiet as the last.'},
   {date:'2026-12-04',title:'The mazes are listening',
     body:'Some stone mazes have gone quiet in a new way. If you go down with company, pay attention to the floor. It may be counting.'},
   {date:'2026-12-04',title:'Up to five save files',

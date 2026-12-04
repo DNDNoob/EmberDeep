@@ -1,9 +1,9 @@
-// Two-player latches on stone-maze floors. Planned from its own dice so the
-// maze, items and doors stay where they always were for a seed. A lone delver
-// is never blocked. With a friend on the floor, the way down also wants the latch.
+// One two-player latch per stone-maze floor. The kind is drawn from this floor's
+// own dice, so both players get the same puzzle and the rest of the maze never moves.
+// A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells'];
+const KINDS=['split','lantern','bells','gaze','still','trade'];
 const LINES={
   split:{
     notice:'Two pale rings in the dust. The floor is counting.',
@@ -19,6 +19,21 @@ const LINES={
     notice:'The rings hum, a little off your footsteps.',
     step:'You arrived. Something else has not.',
     seal:'The way down remembers who came late.',
+  },
+  gaze:{
+    notice:'Two rings, and a mark like a glance.',
+    step:'It is looking past you.',
+    seal:'The seal will not meet your eyes.',
+  },
+  still:{
+    notice:'These rings sit heavier than the rest of the floor.',
+    step:'The dust has not settled.',
+    seal:'The way down is waiting for the floor to forget your steps.',
+  },
+  trade:{
+    notice:'Each ring is wearing the other color.',
+    step:'This ring already knows that foot.',
+    seal:'The seal wants the rings worn differently.',
   },
 };
 
@@ -87,8 +102,16 @@ export function planMazeLatch(floor,seed,depth){
 
 const on=(b,plate)=>Math.abs(b.x-(plate[0]+0.5))<0.46&&Math.abs(b.z-(plate[1]+0.5))<0.46;
 
+function facing(body,plate){
+  if(typeof body.yaw!=='number')return false;
+  const dx=(plate[0]+0.5)-body.x,dz=(plate[1]+0.5)-body.z,len=Math.hypot(dx,dz);
+  if(len<0.05)return false;
+  return (Math.cos(body.yaw)*dx+Math.sin(body.yaw)*dz)/len>0.5;
+}
+
 export function latchTick(latch,bodies,time){
   if(!latch)return;
+  latch.t=time;
   const a=bodies.some(b=>on(b,latch.a));
   const b=bodies.some(b=>on(b,latch.b));
   if(a&&!latch.aOn)latch.aAt=time;
@@ -96,6 +119,24 @@ export function latchTick(latch,bodies,time){
   if(b&&!latch.bOn)latch.bAt=time;
   if(!b)latch.bAt=null;
   latch.aOn=a;latch.bOn=b;
+  if(latch.kind==='still'){
+    const q=latch.quiet||(latch.quiet={}),live=new Set();
+    for(const body of bodies){
+      if(!on(body,latch.a)&&!on(body,latch.b))continue;
+      live.add(body.id);
+      const p=q[body.id];
+      if(!p||Math.hypot(body.x-p.x,body.z-p.z)>0.07)q[body.id]={x:body.x,z:body.z,t:time};
+    }
+    for(const id of Object.keys(q))if(!live.has(id))delete q[id];
+  }
+  if(latch.kind==='trade'){
+    const seen=latch.seen||(latch.seen={});
+    for(const body of bodies){
+      const s=seen[body.id]||(seen[body.id]={a:false,b:false});
+      if(on(body,latch.a))s.a=true;
+      if(on(body,latch.b))s.b=true;
+    }
+  }
 }
 
 export function latchHeld(latch,bodies){
@@ -106,6 +147,15 @@ export function latchHeld(latch,bodies){
   if(!pair)return false;
   if(latch.kind==='lantern')return A.some(p=>(p.fuel??0)>35&&B.some(q=>q.id!==p.id));
   if(latch.kind==='bells')return latch.aAt!=null&&latch.bAt!=null&&Math.abs(latch.aAt-latch.bAt)<=2.4;
+  if(latch.kind==='gaze')return A.some(p=>facing(p,latch.b)&&B.some(q=>q.id!==p.id&&facing(q,latch.a)));
+  if(latch.kind==='still'){
+    const q=latch.quiet||{},now=latch.t??0;
+    return A.some(p=>q[p.id]&&now-q[p.id].t>=1.6&&B.some(b=>b.id!==p.id&&q[b.id]&&now-q[b.id].t>=1.6));
+  }
+  if(latch.kind==='trade'){
+    const seen=latch.seen||{};
+    return A.some(p=>seen[p.id]?.b&&B.some(q=>q.id!==p.id&&seen[q.id]?.a));
+  }
   return true;
 }
 
