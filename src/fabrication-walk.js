@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import {FABRICATION_MODEL_SIZE,fabricationBayForPoint} from './fabrication-protocol.js';
+import {TAU} from './lib/math.js';
 
 const {clamp,smoothstep}=THREE.MathUtils;
-const TAU=Math.PI*2;
 const SPEED=.46,CYCLE=1.12,STANCE=.60;
 const TURN=.65;
 

@@ -1,4 +1,6 @@
 import {readFabricationLayout} from './fabrication-layout.mjs';
+import {assembleFabricationComponents} from './fabrication-components.mjs';
+import {describePropNoun} from './fabrication-lexicon.mjs';
 
 const instructions=[
   "Design the user's 3D prop. Return one line per part, nothing else.",
@@ -19,6 +21,12 @@ const instructions=[
   "cap cone blue 14 8 14 above deck"
 ].join('\n');
 
+const shortInstructions='Give the prop a recognizable silhouette. Use separate rows for its defining parts, such as a stem, lid, wheel, handle, roof, or support. Use cut-front or cut-top for an actual opening. Keep a simple geometric solid simple.';
+const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b/i;
+const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
+
+const inventoryInstructions='You are a product designer. List 3 to 5 physical parts that distinguish the named object. Only mention components normally present. Describe their relative positions. Use everyday nouns. Example: shopping cart → wire basket, two pairs of wheels underneath, push handle behind. Example: padlock → thick metal body, U-shaped shackle on top, keyhole in the front. Output one short line of noun phrases.';
+
 export async function createFabricationPlanner({
   endpoint=process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434',
   model=process.env.FABRICATION_TEXT_MODEL??'qwen2.5-coder:1.5b',
@@ -37,24 +45,46 @@ export async function createFabricationPlanner({
   }catch{return null;}
   const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
   if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
+  async function chat(system,prompt,options,timeout){
+    let response;
+    try{
+      response=await local('/api/chat',{method:'POST',signal:AbortSignal.timeout(timeout),
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model,stream:false,think:false,keep_alive:'15m',
+          options:{num_ctx:4096,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
+        }),
+      });
+    }catch{throw new Error('The local text model is unavailable. Try again in a moment.');}
+    if(!response.ok)throw new Error('The local text model could not plan this prop.');
+    return (await response.json()).message?.content;
+  }
   return {model,modelBytes:entry.size,async plan(prompt){
-    let correction='';
-    for(let attempt=0;attempt<2;attempt++){
-      let response;
-      try{
-        response=await local('/api/chat',{method:'POST',signal:AbortSignal.timeout(80_000),
-          headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({model,stream:false,think:false,keep_alive:'15m',
-            options:{temperature:.15,repeat_penalty:1.12,num_predict:300,num_ctx:4096,seed:212+attempt},
-            messages:[{role:'system',content:instructions},{role:'user',content:prompt+correction}],
-          }),
-        });
-      }catch{throw new Error('The local text model is unavailable. Try again in a moment.');}
-      if(!response.ok)throw new Error('The local text model could not plan this prop.');
-      const data=await response.json();
-      try{return readFabricationLayout(data.message?.content,prompt);}
-      catch{correction='\nUse one base, assign a parent to every other part, and return at most eight lines.';}
+    const label=prompt.trim();
+    const subjectLabel=label.split(/\s+with\s+/i,1)[0];
+    const short=label.split(/\s+/).length<=3;
+    const positionedPart=/\bwith\b.+\b(?:on|at|to) (?:the )?(?:left|right|front|back)\b/i.test(label);
+    const definition=describePropNoun(label);
+    let inventory='';
+    if(label&&(short||positionedPart)&&!simpleSolid.test(label)&&!explicitSolid.test(label)){
+      const subject=subjectLabel[0].toUpperCase()+subjectLabel.slice(1);
+      inventory=(await chat(inventoryInstructions,subject,{temperature:0,num_predict:90,seed:212},2400).catch(()=>''))?.trim()??'';
+      const assembled=assembleFabricationComponents(inventory,definition,label);
+      if(assembled)return assembled;
     }
+    let tooSimple=false;
+    let correction='';
+    const brief=[prompt,definition&&'Meaning: '+definition,inventory&&'Physical features: '+inventory].filter(Boolean).join('\n');
+    for(let attempt=0;attempt<2;attempt++){
+      const rows=await chat(short||correction?instructions+'\n'+shortInstructions:instructions,brief+correction,
+        {temperature:.15,repeat_penalty:1.12,num_predict:300,seed:212+attempt},80_000);
+      try{
+        const plan=readFabricationLayout(rows,prompt);
+        if(plan.parts.length>1||plan.parts[0].shape!=='box'||simpleSolid.test(prompt))return plan;
+        tooSimple=true;
+        correction='\nThe previous plan was an unadorned box. Pick a suitable base shape and add the physical features that identify this object. Give each feature its own row.';
+      }catch{correction='\nUse one base, assign a parent to every other part, and return at most eight lines.';}
+    }
+    if(tooSimple)throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
     throw new Error('The text model could not produce a complete shape. Try a shorter description.');
   }};
 }

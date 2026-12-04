@@ -1,6 +1,8 @@
-import {sdBox,sdEllipsoid} from '../src/sculpt.js';
+import {noise,sdBox,sdEllipsoid,smin} from '../src/sculpt.js';
 
-const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge'];
+const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
+  'flutedCylinder','leafCluster','scoop','spindle'];
+const finishes=['wood','foliage','laced'];
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
 }
@@ -13,11 +15,12 @@ export function validateFabricationRecipe(recipe){
     if(!part||!shapes.includes(part.shape)||!validVector(part.at,-2,2)||!validVector(part.size,.025,1.5)||
       (part.rotate!==undefined&&!validVector(part.rotate,-180,180))||
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
+      (part.finish!==undefined&&!finishes.includes(part.finish))||
       typeof part.color!=='string'||!(/^#[0-9a-f]{6}$/i.test(part.color))){
       throw new Error('The text model returned an invalid shape part.');
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
-      color:part.color.toLowerCase(),subtract:part.subtract===true};
+      color:part.color.toLowerCase(),finish:part.finish,subtract:part.subtract===true};
   });
   if(parts.every(part=>part.subtract))throw new Error('The shape plan needs at least one solid part.');
   return {parts};
@@ -31,7 +34,44 @@ function flatCylinder(r,y,h){
 function primitive(shape,[a,b,c]){
   switch(shape){
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
+    case 'taperBox': {
+      const bevel=Math.min(a,b,c)*.22;
+      return {extent:[a,b,c],distance:(x,y,z)=>{
+        const taper=.82+.18*Math.min(1,Math.max(-1,y/b));
+        return sdBox(x,y,z,a*taper,b,c*taper,bevel);
+      }};
+    }
+    case 'arch': {
+      const rise=Math.min(a,b*1.35),spring=b-rise;
+      return {extent:[a,b,c],distance:(x,y,z)=>Math.max(
+        (Math.hypot(x/a,Math.max(0,y-spring)/rise)-1)*Math.min(a,rise),-y-b,Math.abs(z)-c)};
+    }
     case 'ellipsoid': return {extent:[a,b,c],distance:(x,y,z)=>sdEllipsoid(x,y,z,a,b,c)};
+    case 'flutedCylinder': return {extent:[a,b,c],distance:(x,y,z)=>{
+      const t=Math.min(1,Math.max(0,.5+y/(2*b)));
+      const rib=.96+.04*Math.cos(18*Math.atan2(z/c,x/a));
+      return flatCylinder((Math.hypot(x/a,z/c)-rib*(.86+.14*t))*Math.min(a,c),y,b);
+    }};
+    case 'scoop': return {extent:[a,b,c],distance:(x,y,z)=>{
+      const height=Math.max(0,Math.min(1,.5+y/(2*b)));
+      const width=a*Math.min(1,.17+2.05*Math.sqrt(height));
+      const bend=c*(x*x/(a*a)-.38*height);
+      return Math.max(Math.abs(y)-b,Math.abs(x)-width,Math.abs(z-bend)-c*.31);
+    }};
+    case 'spindle': {
+      const r=(b+c)*.5, radius=(a*a+r*r)/(2*r);
+      return {extent:[a,r,r],distance:(x,y,z)=>Math.hypot(x,Math.hypot(y,z)+radius-r)-radius};
+    }
+    case 'leafCluster': {
+      const smoothing=.07*Math.min(a,b,c);
+      return {extent:[a*1.08,b*1.13,c*1.08],distance:(x,y,z)=>{
+        let field=sdEllipsoid(x,y,z,a*.79,b*.79,c*.79);
+        field=smin(field,sdEllipsoid(x+a*.4,y-b*.12,z+c*.17,a*.61,b*.78,c*.71),smoothing);
+        field=smin(field,sdEllipsoid(x-a*.36,y+b*.20,z-c*.22,a*.65,b*.70,c*.67),smoothing);
+        field=smin(field,sdEllipsoid(x-a*.08,y-b*.48,z+c*.24,a*.58,b*.63,c*.62),smoothing);
+        return Math.abs(field)<.032?field+(noise(x*51,y*53,z*48)-.5)*.037:field;
+      }};
+    }
     case 'cylinder': return {extent:[a,b,c],distance:(x,y,z)=>flatCylinder((Math.hypot(x/a,z/c)-1)*Math.min(a,c),y,b)};
     case 'cone': {
       const slope=(c-a)/(2*b), factor=1/Math.hypot(1,slope), width=Math.max(a,c);
@@ -70,13 +110,34 @@ export function fabricationPartHalfExtents(part){
 }
 
 function composePart(part){
-  const {at:[px,py,pz],color,subtract}=part;
+  const {at:[px,py,pz],color,finish,shape,subtract}=part;
   const {distance,half,m}=orientPart(part);
   const rgb=subtract?null:[1,3,5].map(i=>Number.parseInt(color.slice(i,i+2),16));
-  return {at:part.at,half,rgb,sdf(x,y,z){
+  return {at:part.at,half,rgb,finish,wood:finish==='wood'&&shape==='box',sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
+}
+
+function woodTone(part,x,y,z){
+  const alongX=(x-part.at[0])/part.half[0];
+  const alongZ=(z-part.at[2])/part.half[2];
+  const across=Math.abs(alongZ)>Math.abs(alongX)?alongX:alongZ;
+  const along=(y-part.at[1])/part.half[1];
+  const boards=(across+1)*2;
+  const seam=1-.18*Math.max(0,1-12*Math.abs(boards-Math.round(boards)));
+  const grain=Math.sin(49*across+2*Math.sin(6*along))+Math.sin(102*across+along*2)*.35;
+  return seam*(1+.065*grain+.04*Math.cos(Math.floor(boards)*3));
+}
+
+function spindleColor(part,x,y,z){
+  const position=Math.abs(x-part.at[0])/part.half[0];
+  const centerline=Math.abs(z-part.at[2]);
+  const top=y>part.at[1]+part.half[1]*.64;
+  const stitch=Math.abs((x+.018)/.043-Math.round((x+.018)/.043));
+  if(position>.64&&position<.75||top&&position<.34&&(centerline<.016||centerline<.069&&stitch<.23))return [233,225,208];
+  const tint=.90+.17*noise(x*133,y*142,z*124);
+  return part.rgb.map(channel=>Math.round(channel*tint));
 }
 
 export function compileFabricationRecipe(recipe){
@@ -94,18 +155,21 @@ export function compileFabricationRecipe(recipe){
       return d;
     },
     color(x,y,z){
-      let closest=Infinity,color=solids[0].rgb;
+      let closest=Infinity,surface=solids[0];
       for(const part of solids){
         const d=part.sdf(x,y,z);
-        if(d<closest){closest=d;color=part.rgb;}
+        if(d<closest){closest=d;surface=part;}
       }
+      let light=surface.wood?woodTone(surface,x,y,z):1;
+      if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
       for(const cut of cuts){
         if(-cut.sdf(x,y,z)>closest){
-          const light=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
-          return color.map(channel=>Math.round(channel*light));
+          light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
+          break;
         }
       }
-      return color;
+      const color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
+      return light===1?color:color.map(channel=>Math.round(channel*light));
     },
   };
 }

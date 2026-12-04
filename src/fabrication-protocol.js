@@ -26,7 +26,7 @@ export function fabricationScaleFor(prompt){
   if(/\b(miniature|figurine|doll|toy)\b/i.test(prompt))meters=.35;
   else if(/\b(person|man|woman|human|cartographer|explorer|guard|life.size)\b/i.test(prompt))meters=1.75;
   else if(/\b(tree|pine|fir|conifer|palm)\b/i.test(prompt))meters=2.4;
-  else if(/\bbasketballs?\b/i.test(prompt))meters=.37;
+  else if(/\b(?:basketball|football)s?\b/i.test(prompt))meters=.37;
   else if(/\b(coin|ring|key|gem)\b/i.test(prompt))meters=.37;
   else if(/\b(lantern|mug|bottle|book|vase|helmet)\b/i.test(prompt))meters=.48;
   else if(/\b(stool|chair|basket|crate)\b/i.test(prompt))meters=.8;

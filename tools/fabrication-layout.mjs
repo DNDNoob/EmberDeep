@@ -8,7 +8,7 @@ const colors={
 const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge';
 const placements='base|above|below|left|right|front|back|sides|ends|feet|corners|cut-front|cut-top|center';
 const rowPattern=new RegExp(
-  `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}))?$`);
+  `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
 
 function orientShape(shape,dimensions,axis){
@@ -37,7 +37,7 @@ function orientShape(shape,dimensions,axis){
 }
 
 function attach(row,parent){
-  const {shape,dimensions,color,placement}=row;
+  const {shape,dimensions,color,finish,placement}=row;
   const face=directional[placement];
   let axis=face?.[0]??1;
   if(placement==='ends')axis=parent.half.indexOf(Math.max(...parent.half));
@@ -46,7 +46,7 @@ function attach(row,parent){
   // Stacked parts and feet stay upright. Radial pieces on a face point out of it.
   const depthwiseWedge=shape==='wedge'&&axis===2;
   const size=depthwiseWedge?[dimensions[2],dimensions[1],dimensions[0]]:dimensions;
-  const part={...orientShape(shape,size,axis),color,subtract:placement.startsWith('cut-')};
+  const part={...orientShape(shape,size,axis),color,finish,subtract:placement.startsWith('cut-')};
   if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
   if(!parent)return [{...part,at:[0,half[1],0]}];
@@ -82,7 +82,7 @@ const words=Object.keys(wordShape).join('|');
 function describePart(name,shape,placement,prompt){
   const tokens=name.split('-');
   const top=tokens.find(token=>/^(roof|top|cap|lid|crown|nose)$/.test(token));
-  const opening=tokens.some(token=>/^(hole|opening|entry|aperture|bore)$/.test(token));
+  const opening=tokens.some(token=>/^(hole|opening|entry|entrance|aperture|bore)$/.test(token));
   const matching=tokens.find(token=>new RegExp(`\\b(?:${words})\\s+(?:[a-z]+\\s+){0,2}${token}s?\\b`).test(prompt));
   if(matching){
     const requested=new RegExp(`\\b(${words})\\s+(?:[a-z]+\\s+){0,2}${matching}s?\\b`).exec(prompt);
@@ -90,9 +90,13 @@ function describePart(name,shape,placement,prompt){
   }
   if(opening){
     if(shape==='sphere'||shape==='ellipsoid')shape='cylinder';
-    if(!placement.startsWith('cut-'))placement=/\b(?:top opening|open top|top hole)\b/.test(prompt)?'cut-top':'cut-front';
+    const face=tokens.find(token=>token==='front'||token==='top')??
+      /\b(?:hole|opening|entry|entrance|aperture) (?:in|on|through) (?:the )?(front|top)\b/.exec(prompt)?.[1]??
+      /\b(front|top) (?:entry |entrance )?(?:hole|opening|aperture)\b/.exec(prompt)?.[1];
+    if(face)placement='cut-'+face;
+    else if(!placement.startsWith('cut-'))placement=/\bopen top\b/.test(prompt)?'cut-top':'cut-front';
   }else if(top&&(/\b(?:roof|domed top|conical top|pointed nose)\b/.test(prompt)||placement==='base')){
-    if(placement==='base'||placement.startsWith('cut-'))placement='above';
+    if(shape==='roof'||placement==='base'||placement.startsWith('cut-'))placement='above';
   }
   const named=tokens.map(token=>token.replace(/s$/,'')).join('|');
   const thin=new RegExp(`\\b(?:flat|thin)\\s+(?:[a-z]+\\s+){0,2}(?:${named})s?\\b`).test(prompt);
@@ -115,14 +119,15 @@ export function readFabricationLayout(text,prompt=''){
     const match=rowPattern.exec(trimmed.replace(new RegExp(`^([a-z][\\w-]*(?: [a-z][\\w-]*){1,2}) (?=${shapes} )`),
       name=>name.trim().replaceAll(' ','-')+' '));
     if(!match)continue;
-    const [,name,rawShape,color,w,h,d,rawPlacement,reference]=match;
+    const [,rawName,rawShape,color,w,h,d,rawPlacement,reference]=match;
+    const name=rawName.replaceAll('_','-');
     if(rows.has(name))continue;
     const described=describePart(name,rawShape,rawPlacement,description);
     let {shape,placement}=root?described:{shape:described.shape,placement:'base'};
     const dimensions=[w,h,d].map(Number);
     if(dimensions.some(value=>value<1||value>48))throw new Error('Shape dimensions are out of range.');
     if(placement==='base'&&root)placement=described.top?'above':'center';
-    const parent=placement==='base'?null:rows.get(reference)??root;
+    const parent=placement==='base'?null:rows.get(reference?.replace(/[ _]/g,'-'))??root;
     if(!parent&&placement!=='base')throw new Error('The first part must define the base.');
     if(described.top==='nose'&&parent&&parent.half[1]>=Math.max(parent.half[0],parent.half[2])){
       placement='above';
@@ -155,12 +160,19 @@ export function readFabricationLayout(text,prompt=''){
       halfSize[axis]=Math.min(halfSize[axis],Math.max(.025,span*.28));
     }
     const drop=described.lower&&parent?(shape==='wedge'?Math.max(0,parent.half[1]-halfSize[1]):parent.half[1]*.53):0;
-    const anchor=drop?{...parent,at:[parent.at[0],parent.at[1]-drop,parent.at[2]]}:parent;
-    const placed=attach({shape,color:colors[color],placement,dimensions:halfSize},anchor);
+    let anchor=drop?{...parent,at:[parent.at[0],parent.at[1]-drop,parent.at[2]]}:parent;
+    if(placement==='below'&&parent?.frontCutBody){
+      const body=parent.frontCutBody;
+      const y=Math.max(body.at[1]-body.half[1]+halfSize[1],parent.at[1]-parent.half[1]-halfSize[1]-.03);
+      anchor={...body,at:[parent.at[0],y,body.at[2]]};
+      placement='front';
+    }
+    const placed=attach({shape,color:colors[color],finish:color==='wood'?'wood':undefined,placement,dimensions:halfSize},anchor);
     parts.push(...placed);
     if(parts.length>24)throw new Error('The plan contains too many parts.');
     const first=placed[0];
     const referencePart={at:first.at,half:fabricationPartHalfExtents(first)};
+    if(placement==='cut-front')referencePart.frontCutBody=parent;
     rows.set(name,referencePart);
     root??=referencePart;
   }
