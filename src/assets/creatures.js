@@ -7,6 +7,7 @@ import * as mats from '../lib/materials.js';
 import {adaptPose} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
 export {sdfBirdModel} from './sdf-bird.js';
+export {sdfRaccoonModel} from './sdf-raccoon.js';
 
 // ---- private-ish helpers shared with src/stillwood-detail.js (its scenery builds from the same kit) ----
 export const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});

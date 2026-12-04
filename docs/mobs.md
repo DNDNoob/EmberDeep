@@ -111,7 +111,7 @@ because both Still Wood and the Mob Archive build it; its behavior stays in `src
 (`src/aurelia-wildlife.js`) already build catalog models and only steer them. The Obera jungle animals are catalog models too (`prismwingModel`, `grazerModel`;
 ASSETS `prismwing`, `sailback`, `lanternback`) with `pose(t,{flap,rate,phase})` and `pose(t,{speed,phase})`; `src/obera-wildlife.js` keeps only their
 placement and loop paths. The same split applies to the Obera cave jelly and crawler (`caveJellyModel`, `caveCrawlerModel`), the Still Wood
-SDF birds (`src/assets/sdf-bird.js`, `sdfBirdModel`), the wheel's toy people (`personModel` in `src/assets/characters.js`, parts in `src/assets/toy.js`)
+SDF birds (`src/assets/sdf-bird.js`, `sdfBirdModel`), the raccoon (`src/assets/sdf-raccoon.js`, `sdfRaccoonModel`, `pose(t,{phase,sniff,wag})`), the wheel's toy people (`personModel` in `src/assets/characters.js`, parts in `src/assets/toy.js`)
 and the Kepler orrery (`src/assets/orrery.js`, kept out of `props.js` so edits don't invalidate the baked-mesh cache). They are not Mob Archive exhibits. The rule: every new model goes in `src/assets/` with an `ASSETS` entry and the
 standard pose adapter from the start, even if one scene uses it.
 
