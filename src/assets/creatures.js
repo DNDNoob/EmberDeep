@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
 import {adaptPose} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
+export {sdfBirdModel} from './sdf-bird.js';
 
 // ---- private-ish helpers shared with src/stillwood-detail.js (its scenery builds from the same kit) ----
 export const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});
@@ -1115,4 +1116,93 @@ export function grazerModel({kind='sailback',scale=1,kit=jungleKit()}={}){
   };
   root.userData.pose(0);
   return adaptPose(root,['speed','phase']);
+}
+
+// ---- Obera III's cave wildlife (the lumen medusa jelly and the glassback crawler; src/obera-caves.js places and drifts them) ----
+// Look only. Materials are the cave's own (no cache, glowing standard materials) so the look is the one the cave always had; pass a `kit` to share
+// geometries and materials between animals (the cave builds one and hands it to every jelly and crawler).
+export function caveKit(){
+  const glow=(color,intensity=1)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:intensity,roughness:.45});
+  return {
+    sphere:new THREE.SphereGeometry(1,16,10),shell:new THREE.IcosahedronGeometry(1,1),needle:new THREE.ConeGeometry(1,1,7),cable:new THREE.CylinderGeometry(.61,1,1,7),
+    bell:new THREE.MeshPhysicalMaterial({color:0xa1efe0,emissive:0x369f9d,emissiveIntensity:.46,roughness:.24,metalness:.16,transparent:true,opacity:.57,depthWrite:false}),
+    core:glow(0xadf5d3,.81),ink:new THREE.MeshStandardMaterial({color:0x532f64,roughness:.42,metalness:.29}),rose:glow(0xd941a6,.67)
+  };
+}
+const cvUp=new THREE.Vector3(0,1,0),cvV=new THREE.Vector3(),cvA=new THREE.Vector3(),cvB=new THREE.Vector3();
+function cvPart(group,geo,mat,x,y,z,sx,sy,sz){
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);group.add(mesh);return mesh;
+}
+function cvSegment(mesh,start,end,r){
+  cvV.subVectors(end,start);mesh.position.copy(start).lerp(end,.5);
+  mesh.scale.set(r,cvV.length(),r);mesh.quaternion.setFromUnitVectors(cvUp,cvV.normalize());
+}
+
+/**
+ * Lumen medusa: a translucent glowing jelly (bell about 1.7 m across at scale 1) with a pale core, eight bead ring and eight four-part tendrils.
+ * Options: scale (uniform), kit. pose(t,{phase}): the bell pulses and the tendrils sway; phase offsets the pulse (the cave passes the jelly's index).
+ * Position, heading and drift are the scene's.
+ */
+export function caveJellyModel({scale=1,kit=caveKit()}={}){
+  const {sphere,shell,cable,bell,core}=kit;
+  const group=new THREE.Group();group.name='Obera III lumen medusa';
+  const canopy=cvPart(group,sphere,bell,0,.24,0,.83,.42,.78);
+  cvPart(group,sphere,core,0,.07,0,.39,.17,.38);
+  for(let j=0;j<8;j++){
+    const angle=j*Math.PI/4;
+    cvPart(group,shell,core,Math.cos(angle)*.68,-.035,Math.sin(angle)*.67,.083,.071,.09);
+  }
+  const tails=Array.from({length:8},()=>Array.from({length:4},()=>cvPart(group,cable,core,0,0,0,1,1,1)));
+  group.scale.setScalar(scale);
+  group.userData.pose=(time,phase=0)=>{
+    const pulse=1+.086*Math.sin(time*3.1+phase);
+    canopy.scale.set(.83*pulse,.42/pulse,.78*pulse);
+    tails.forEach((tail,j)=>{
+      const angle=j*Math.PI/4,dx=Math.cos(angle),dz=Math.sin(angle);
+      cvA.set(dx*.57,-.02,dz*.54);
+      tail.forEach((mesh,k)=>{
+        const bend=.12*Math.sin(time*2.2+j+k*.73)*k;
+        cvB.set(dx*(.56+k*.047)-dz*bend,-.31-k*.31,dz*(.56+k*.053)+dx*bend);
+        cvSegment(mesh,cvA,cvB,.032-k*.006);cvA.copy(cvB);
+      });
+    });
+  };
+  group.userData.pose(0);
+  return adaptPose(group,['phase']);
+}
+
+/**
+ * Glassback crawler: an eight-legged cave stalker (dark glassy shell, rose spines and fangs; nose toward +z). Options: scale (uniform), kit.
+ * pose(t,{phase}): the legs walk; phase offsets the stride (the cave passes the crawler's index). Position and heading are the scene's.
+ */
+export function caveCrawlerModel({scale=1,kit=caveKit()}={}){
+  const {sphere,shell,needle,cable,ink,rose}=kit;
+  const group=new THREE.Group();group.name='Obera III glassback crawler';
+  cvPart(group,shell,ink,0,.61,-.08,.64,.47,1.03);
+  cvPart(group,shell,ink,0,.53,.85,.48,.3,.47);
+  for(let j=0;j<4;j++){
+    cvPart(group,shell,rose,0,.88+Math.sin(j*.8)*.073,j*.35-.56,.37-j*.026,.171,.236);
+    for(const side of [-1,1])cvPart(group,sphere,rose,side*.36,.65,1.02-j*.084,.057,.054,.063);
+  }
+  for(const side of [-1,1]){
+    const fang=cvPart(group,needle,rose,side*.26,.49,1.32,.13,.61,.12);fang.rotation.x=1.46;fang.rotation.z=side*.42;
+  }
+  const legs=[];
+  for(const side of [-1,1])for(let j=0;j<4;j++){
+    legs.push({side,j,upper:cvPart(group,cable,ink,0,0,0,1,1,1),lower:cvPart(group,cable,rose,0,0,0,1,1,1)});
+  }
+  group.scale.setScalar(scale);
+  const knee=new THREE.Vector3(),foot=new THREE.Vector3(),hip=new THREE.Vector3();
+  group.userData.pose=(time,phase=0)=>{
+    for(const {side,j,upper,lower} of legs){
+      const step=time*7.3+j*Math.PI+Number(side>0)*Math.PI+phase;
+      const swing=Math.sin(step)*.31,lift=Math.max(0,Math.cos(step))*.22,z=.73-j*.45;
+      hip.set(side*.4,.58,z);knee.set(side*.96,.50+lift,z+swing*.57);
+      foot.set(side*1.09,.04+lift,z+swing);
+      cvSegment(upper,hip,knee,.083);cvSegment(lower,knee,foot,.069);
+    }
+  };
+  group.userData.pose(0);
+  return adaptPose(group,['phase']);
 }

@@ -1,6 +1,7 @@
-// The still-wood birds are the same signed-distance model as the close-up study,
-// marched in the bird's own frame so feathers, eyes and the wing cycle survive the forest.
+// The Still Wood birds (swallow, swift, kite): a signed-distance bird, ray-marched in its own frame inside a bounding box so feathers, eyes and the
+// wing cycle survive the forest. Catalog model sdfBirdModel(kind,low), re-exported by creatures.js; src/stillwood-birds.js owns placement and flight.
 import * as THREE from 'three';
+import {adaptPose} from '../lib/anim.js';
 
 const LOOK = {
   swallow: {
@@ -407,7 +408,12 @@ function lin(rgb) {
   return c;
 }
 
-export function createSdfBird(kind, low = false) {
+/**
+ * kind: {id:'swallow'|'swift'|'kite', scale} (default a swallow; the look comes from the id); low: the cheaper shader budget. Returns the bounding-box mesh (about 5.4 m
+ * across before kind.scale). pose(t,{phase,mode,fold}): phase is the wing-cycle position, mode is the flight mode ('fly' glides, 'perch' sits,
+ * 'land' and 'launch' fold the wings by fold 0..1; default 'fly'); t is the clock for the shader. Position, heading and bank are the scene's.
+ */
+export function sdfBirdModel(kind = {id: 'swallow', scale: 0.42}, low = false) {
   const look = LOOK[kind.id] || LOOK.swallow;
   const uniforms = {
     uCam: { value: new THREE.Vector3(0, 0.4, 3) },
@@ -472,13 +478,13 @@ export function createSdfBird(kind, low = false) {
     uniforms.uAo.value = !low && !mirror && dist < 20 ? 1 : 0;
     uniforms.uBump.value = !mirror && dist < 14 ? 1 : 0;
   };
-  mesh.userData.pose = (b, time) => {
-    uniforms.uFlap.value = b.phase;
+  mesh.userData.pose = (time, phase = 0, mode = 'fly', fold = 0) => {
+    uniforms.uFlap.value = phase;
     uniforms.uTime.value = time;
-    const sitting = b.mode === 'perch';
-    uniforms.uStance.value = sitting ? 1 : b.mode === 'launch' || b.mode === 'land' ? b.fold : 0;
-    uniforms.uGlide.value = b.mode === 'fly' ? look.glide : 0;
-    uniforms.uAmp.value = look.flapAmp * (sitting ? 0.05 : 1 - b.fold * 0.75);
+    const sitting = mode === 'perch';
+    uniforms.uStance.value = sitting ? 1 : mode === 'launch' || mode === 'land' ? fold : 0;
+    uniforms.uGlide.value = mode === 'fly' ? look.glide : 0;
+    uniforms.uAmp.value = look.flapAmp * (sitting ? 0.05 : 1 - fold * 0.75);
   };
-  return mesh;
+  return adaptPose(mesh, ['phase', 'mode', 'fold']);
 }
