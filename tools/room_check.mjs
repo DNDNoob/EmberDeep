@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check and mp_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check and hud_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
