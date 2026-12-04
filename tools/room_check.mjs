@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check and hud_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check, item_check and hud_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -106,5 +106,8 @@ if(mob.status!==0)bad('mob_check failed:\n'+(mob.stdout+mob.stderr).trim());
 const mpc=spawnSync(process.execPath,[resolve(root,'tools/mp_check.mjs')],{encoding:'utf8'});
 if(mpc.status!==0)bad('mp_check failed:\n'+(mpc.stdout+mpc.stderr).trim());
 
+// ---- item_check (the potion and weapon registry in src/items/) ----------------------------------------------------------------
+const itc=spawnSync(process.execPath,[resolve(root,'tools/item_check.mjs')],{encoding:'utf8'});
+if(itc.status!==0)bad('item_check failed:\n'+(itc.stdout+itc.stderr).trim());
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);
