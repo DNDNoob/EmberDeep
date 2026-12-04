@@ -2,7 +2,7 @@
 // See src/floors/index.js for the hook list. A forest look on another floor has no routes, so every route hook checks for them.
 import {mulberry32,hashStr} from '../lib/rng.js';
 import {warmForest} from '../forest.js';
-import {carveForestRoutes,creekBanks,forestGround,forestRootAt,forestBlocked,ROOT_CLEARANCE} from '../forest-routes.js';
+import {carveForestRoutes,creekBanks,forestGround,forestRootAt,forestBlocked,ROOT_CLEARANCE,drawForestGround,drawCreekTerrain} from '../forest-routes.js';
 
 export default {
   kind:'forest',label:'The Dark Forest',previewDepth:7,bi:8,forest:true,
@@ -31,6 +31,10 @@ export default {
     cameraGround:(F,x,z,y)=>forestGround(F.forestRoutes,x,z,y),
   },
   cameraCeiling:(F,x,z)=>F.forestRoutes&&forestRootAt(F.forestRoutes,x,z,0.08)?ROOT_CLEARANCE-0.09:Infinity,
+  reserved:(F,x,z)=>F.forestRoutes?.reserved(x,z),
+  sconceY:.68,sky:'forest',env:.012,
+  groundQuad:(F,x,y,quad)=>!!F.forestRoutes&&drawForestGround(F.forestRoutes.creek,x,y,quad),   // true when the creek drew this tile's floor
+  drawExtra:(F,quad)=>{if(F.forestRoutes)drawCreekTerrain(F.forestRoutes.creek,quad)},
   noClipAt:(F,tx,ty)=>!!F.forestRoutes?.reserved(tx,ty),
   warmNext(depth,seed){const ix=(mulberry32(hashStr(seed+'#var#'+depth))()*4)|0;setTimeout(()=>warmForest(ix),1200)},
 };

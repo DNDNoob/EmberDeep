@@ -1,6 +1,6 @@
 // Floor type 'castle' (the Abandoned Castle; the keep lives in src/abandoned-castle.js). See src/floors/index.js for the hook list.
 import {mulberry32,hashStr} from '../lib/rng.js';
-import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom} from '../abandoned-castle.js';
+import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom,drawCastlePerimeterWall,castleWindowWall,placeCastleFurnishings,drawCastleArchitecture,drawCastleDetails} from '../abandoned-castle.js';
 
 export default {
   kind:'castle',label:'Abandoned Castle',previewDepth:CASTLE_DEPTH,bi:10,biForced:true,multilevel:true,balcony:true,
@@ -29,8 +29,21 @@ export default {
       items.push({type:'oil',x,z,tx:Math.floor(x),ty:Math.floor(z),y:CASTLE_GALLERY,got:false,ph:x+z});
     }
   },
-  ceiling:()=>CASTLE_CEILING,
-  topAt:(F,x,z,wallH)=>F.castle.reserved(x,z)?undefined:wallH,
+  reserved:(F,x,z)=>F.castle?.reserved(x,z),
+  stepWalls:true,              // walls show the step between the gallery ceiling and the corridors'
+  ceiling:F=>F.castle?CASTLE_CEILING:undefined,
+  topAt:(F,x,z,wallH)=>F.castle&&!F.castle.reserved(x,z)?wallH:undefined,
+  uvHeight:(F,wallH)=>F.castle?wallH:undefined,
+  wallQuad:(F,quad)=>F.castle?(p,n,uv,layer)=>drawCastlePerimeterWall(F.castle,quad,p,n,uv,layer):undefined,
+  northWall(F,quad,x,y,top,pk){   // a window in the north wall: true when it drew the wall
+    if(y===1&&F.castle?.windows.some(window=>window.tx===x)){castleWindowWall(quad,x,y,top,pk);return true}
+    return false;
+  },
+  afterDock(F){if(F.castle&&F.lift)placeCastleFurnishings(F.castle,F.lift)},
+  drawExtra:(F,quad)=>{if(F.castle)drawCastleArchitecture(F.castle,quad)},
+  drawStatic:(F,I,t)=>{if(F.castle)drawCastleDetails(F.castle,I,t)},
+  lamps:{list:F=>F.castle?.lamps,col:[1,.68,.35],power:2.85},
+  sconceTint:true,             // wall torches burn in the biome's torch color
   physics:{
     has:F=>!!F.castle,
     ground:(F,x,z,y,t)=>castleGround(F.castle,x,z,y,t),

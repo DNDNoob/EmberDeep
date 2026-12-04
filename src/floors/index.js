@@ -59,4 +59,7 @@ export const meshOwner=mesh=>ORDER.find(d=>d.ownsMesh&&d.ownsMesh(mesh))||null;
 // the Floor Archive's entries: the order players already know first, then any kind added later (a boss arena has no entry of its own)
 const KNOWN_ORDER=['maze','cave','back','dark','forest','archive','castle','haunted','rings'];
 export const FLOOR_LABELS=Object.fromEntries([...KNOWN_ORDER,...FLOOR_KINDS.filter(k=>!KNOWN_ORDER.includes(k)&&BY_KIND.get(k).archiveEntry!==false)].map(k=>[k,BY_KIND.get(k).label]));
+// the descriptor that sets a floor's atmosphere (torch reach, ambient light). It follows the floor's own dark/back flags first, so a forest look
+// drawn over a dark floor keeps the darkness; otherwise it is the floor's kind
+export const atmosphereOf=F=>F.dark?BY_KIND.get('dark'):F.back?BY_KIND.get('back'):floorDef(F.kind);
 export const previewDepthOf=kind=>BY_KIND.get(kind)?.previewDepth;

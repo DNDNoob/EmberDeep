@@ -50,7 +50,7 @@ import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,cas
 import {createForest,CORE_H,warmForest} from './forest.js';
 import {carveForestRoutes,creekBanks,forestGround,forestSubmerged,forestRootAt,forestRootTile,forestCover,forestBlocked,
   ROOT_CLEARANCE,drawCreekTerrain,drawForestGround,drawForestRoutes} from './forest-routes.js';
-import {previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,genHaunted,groundskeeper,meshOwner} from './floors/index.js';
+import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,genHaunted,groundskeeper,meshOwner} from './floors/index.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
@@ -940,25 +940,24 @@ const sanctuaryDisplay=createSanctuaryDisplay();
 sanctuaryDisplay.group.visible=false;
 scene.add(sanctuaryDisplay.group);
 function buildMesh(F,preview=false){
-  const v=[],{W,H,g}=F,Y=F.boss?.research?2.2:F.castle?CASTLE_CEILING:F.archive?ARCHIVE_CEILING:WALL_H;
+  const FD=floorDef(F.kind),v=[],{W,H,g}=F,Y=F.boss?.research?2.2:FD.ceiling?.(F)??WALL_H;
   if(F.start&&!F.lift&&!archiveRun){
     F.lift=mountLiftDock(F,bfs(g,W,H,F.start.tx,F.start.ty));
-    if(F.castle&&F.lift)placeCastleFurnishings(F.castle,F.lift);
+    FD.afterDock?.(F);
   }
   const dock=F.lift;
-  if(F.haunted){
-    const mesh=buildHaunted(F,mulberry32(hashStr(String(F.variant.seed))));
-    if(preview)return mesh;
-    installWorldMesh(F,mesh);return;
+  const own=FD.mesh?.(F);   // a floor that is one hand-built mesh (the haunted house)
+  if(own){
+    if(preview)return own;
+    installWorldMesh(F,own);return;
   }
   if(F.rings){const mesh=ringsWorldMesh(F);if(preview)return mesh;installWorldMesh(F,mesh);return}
   const quad=(p,n,uv,layer)=>{for(const i of[0,1,2,0,2,3])v.push(p[i][0],p[i][1],p[i][2],n[0],n[1],n[2],uv[i][0],uv[i][1],layer)};
-  const wallQuad=F.castle?(p,n,uv,layer)=>drawCastlePerimeterWall(F.castle,quad,p,n,uv,layer):quad;
+  const wallQuad=FD.wallQuad?.(F,quad)??quad;
   const wall=(x,y)=>x<0||y<0||x>=W||y>=H?!(dock&&x===dock.tx-dock.fx&&y===dock.tz-dock.fz):g[y*W+x]===1;
   const fr=F.forest,room=F.safe?.room;
   const topAt=(x,z)=>room&&F.safeMask[z*W+x]&&z>=room.front?SANCTUARY_HEIGHT:
-    F.castle&&!F.castle.reserved(x,z)?WALL_H:
-    F.archive&&!F.archive.reserved(x,z)?ARCHIVE_CORRIDOR:Y;
+    FD.topAt?.(F,x,z,WALL_H)??Y;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
     if(g[y*W+x]===1)continue;
     const indoor=room&&F.safeMask[y*W+x];
@@ -966,27 +965,18 @@ function buildMesh(F,preview=false){
     const top=topAt(x,y);
     const pk=F.pocketMask[y*W+x]?10:0;
     const fu=[[x/2,y/2],[(x+1)/2,y/2],[(x+1)/2,(y+1)/2],[x/2,(y+1)/2]];
-    if(!F.forestRoutes||!drawForestGround(F.forestRoutes.creek,x,y,quad)){
+    if(!FD.groundQuad?.(F,x,y,quad)){
       quad([[x,0,y],[x+1,0,y],[x+1,0,y+1],[x,0,y+1]],[0,1,0],fu,1+pk);
     }
     // The sky is open above the hedges. Only pockets and the sanctuary keep a ceiling.
     if(!fr||pk||indoor)quad([[x,top,y],[x+1,top,y],[x+1,top,y+1],[x,top,y+1]],[0,-1,0],fu,(pk?4:F.panelAt[y*W+x]===2?6:F.panelAt[y*W+x]?4:2)+pk);
     if(fr&&!pk&&!indoor)continue;
-    const uvHeight=F.castle?WALL_H:Y,uvTop=1-top/uvHeight;
-    if(F.archive&&dock&&x===dock.tx&&y===dock.tz){
-      const bottom=WALL_H,uv=[[0,1-bottom/Y],[1,1-bottom/Y],[1,uvTop],[0,uvTop]];
-      if(dock.fx){
-        const edge=x+(dock.fx<0?1:0);
-        quad([[edge,bottom,y],[edge,bottom,y+1],[edge,top,y+1],[edge,top,y]],[dock.fx,0,0],uv,0);
-      }else{
-        const edge=y+(dock.fz<0?1:0);
-        quad([[x,bottom,edge],[x+1,bottom,edge],[x+1,top,edge],[x,top,edge]],[0,0,dock.fz],uv,0);
-      }
-    }
+    const uvHeight=FD.uvHeight?.(F,WALL_H)??Y,uvTop=1-top/uvHeight;
+    if(dock)FD.dockWall?.(F,{dock,x,y,top,uvTop,quad,Y,WALL_H});
     if(wall(x+1,y))wallQuad([[x+1,0,y],[x+1,0,y+1],[x+1,top,y+1],[x+1,top,y]],[-1,0,0],[[y,1],[y+1,1],[y+1,uvTop],[y,uvTop]],pk);
     if(wall(x-1,y))wallQuad([[x,0,y],[x,0,y+1],[x,top,y+1],[x,top,y]],[1,0,0],[[y,1],[y+1,1],[y+1,uvTop],[y,uvTop]],pk);
     if(wall(x,y+1))wallQuad([[x,0,y+1],[x+1,0,y+1],[x+1,top,y+1],[x,top,y+1]],[0,0,-1],[[x,1],[x+1,1],[x+1,uvTop],[x,uvTop]],pk);
-    if(F.archive||F.castle){
+    if(FD.stepWalls){
       for(const [dx,dz] of DIRS){
         if(x+dx<0||x+dx>=W||y+dz<0||y+dz>=H||wall(x+dx,y+dz))continue;
         const lower=topAt(x+dx,y+dz);
@@ -1001,14 +991,13 @@ function buildMesh(F,preview=false){
         }
       }
     }
-    if(wall(x,y-1)||tall&&y===room.front&&!F.archive){
+    if(wall(x,y-1)||tall&&y===room.front&&FD.sanctuaryFront!==false){
       const bottom=wall(x,y-1)?0:Y;
-      if(y===1&&F.castle?.windows.some(window=>window.tx===x))castleWindowWall(quad,x,y,top,pk);
+      if(FD.northWall?.(F,quad,x,y,top,pk)){}
       else wallQuad([[x,bottom,y],[x+1,bottom,y],[x+1,top,y],[x,top,y]],[0,0,1],[[x,1-bottom/uvHeight],[x+1,1-bottom/uvHeight],[x+1,uvTop],[x,uvTop]],pk);
     }
   }
-  if(F.forestRoutes)drawCreekTerrain(F.forestRoutes.creek,quad);
-  if(F.castle)drawCastleArchitecture(F.castle,quad);
+  FD.drawExtra?.(F,quad);
   let hedges=null;
   if(fr){
     const faces=FOREST.faces(F),under=new Set();
@@ -1142,7 +1131,8 @@ function installWorldMesh(F,mesh,deferCleanup=false){
     const previous=worldMesh;
     scene.remove(previous);
     const gone=()=>{
-      if(previous.userData.haunted)disposeHaunted(previous);
+      const own=meshOwner(previous);
+      if(own)own.disposeMesh(previous);
       else{previous.geometry.dispose();for(const c of previous.children)c.geometry?.dispose()}
     };
     if(deferCleanup)afterLiftFrame(gone);else gone();
@@ -2221,8 +2211,7 @@ function buildStatic(F){
       slab(f,[lx,0.725,lz],[0.082,0.02,0.082],iron);slab(f,[lx,0.745,lz],[0.04,0.02,0.04],iron);
       for(const a of[-1,1])for(const b of[-1,1])slab(f,[lx+a*0.028,0.665,lz+b*0.028],[0.008,0.1,0.008],iron);
     }else{slab(f,[0,0.72,0],[0.05,0.2,0.05],iron);slab(f,[-q.dx*0.07,0.82,-q.dz*0.07],[0.12,0.04,0.12],iron)}}
-  if(F.archive)drawArchive(F.archive,I,{slab,seg,rZ,rX});
-  if(F.castle)drawCastleDetails(F.castle,I,{slab,seg,emit,ball});
+  floorDef(F.kind).drawStatic?.(F,I,{slab,seg,rZ,rX,emit,ball});
   if(F.forestRoutes)drawForestRoutes(F.forestRoutes,I,{slab,seg,ball,emit,mesh6,rZ});
   for(const pr of F.props)buildProp(pr,F);
   for(const D of F.sdoors){
@@ -4078,9 +4067,9 @@ function potPlace(s,x,z){
   const cx=Math.floor(x),cz=Math.floor(z);
   for(let r=0;r<6&&bx<0;r++)for(let dz=-r;dz<=r;dz++)for(let dx=-r;dx<=r;dx++){
     const nx=cx+dx,nz=cz+dz;if(nx<1||nz<1||nx>=W-1||nz>=F.H-1)continue;const i=nz*W+nx;
-    if(F.g[i]||F.safeMask[i]||F.pocketMask[i]||F.haunted&&hauntedBlocked(F.haunted,nx+.5,nz+.5,0,.65,.16))continue;const d=Math.hypot(nx+0.5-x,nz+0.5-z);if(d<bd){bd=d;bx=nx;bz=nz}}
+    if(F.g[i]||F.safeMask[i]||F.pocketMask[i]||floorDef(F.kind).mobBlocked?.(F,nx+.5,nz+.5))continue;const d=Math.hypot(nx+0.5-x,nz+0.5-z);if(d<bd){bd=d;bx=nx;bz=nz}}
   if(bx<0)return;
-  const ins=bd<0.71&&(!F.haunted||!hauntedBlocked(F.haunted,x,z,0,.65,.16));s.x=ins?Math.min(bx+0.95,Math.max(bx+0.05,x)):bx+0.5;s.z=ins?Math.min(bz+0.95,Math.max(bz+0.05,z)):bz+0.5;s.gx=bx;s.gy=bz;s.px=-1;s.ag=null;
+  const ins=bd<0.71&&!floorDef(F.kind).mobBlocked?.(F,x,z);s.x=ins?Math.min(bx+0.95,Math.max(bx+0.05,x)):bx+0.5;s.z=ins?Math.min(bz+0.95,Math.max(bz+0.05,z)):bz+0.5;s.gx=bx;s.gy=bz;s.px=-1;s.ag=null;
 }
 function potFar(s,minD){   // somewhere well away from everyone
   const MD=mpDist(mpTargets());
@@ -5124,7 +5113,7 @@ function wApply(h,by){
   if(h.st)s.stun=Math.max(s.stun,big?Math.min(+h.st,0.25):+h.st);if(s.type!==1&&s.type!==6&&h.st)s.state=0;
   if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].id==='gloop')gloopKnock(s,h);   // every blow knocks the Gloop flying
   if(h.kb>0&&(h.dx||h.dz)&&!big){   // knockback, and a slam if a wall gets in the way
-    let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx]||F.haunted&&hauntedBlocked(F.haunted,x,z,0,.65,.16))break;k=q}
+    let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx]||floorDef(F.kind).mobBlocked?.(F,x,z))break;k=q}
     if(k>0)potPlace(s,s.x+h.dx*k,s.z+h.dz*k);
     if(k<h.kb-0.06){if(h.ws)s.stun=Math.max(s.stun,(+h.st||0)+ +h.ws);if(h.wp)mHold(s,'web',+h.wp)}
   }
@@ -7774,8 +7763,7 @@ function rangerTick(dt){
       }
     }else rangerStepToward(q,s.x,s.z,dt,3.75,0.62);
   }else rangerFollow(q,dt);
-  const ground=F.castle?castleGround(F.castle,q.x,q.z,q.y,R.time):
-    F.archive?archiveGround(F.archive,q.x,q.z,q.y):0;
+  const ground=floorPhysics(F)?.mobGround?.(F,q.x,q.z,q.y,R.time)??0;
   q.y+=(ground-q.y)*Math.min(1,dt*13);
 }
 function rangerPose(q){return [q.x,q.y,q.z,q.yaw,q.stride,q.kick,q.glitch,q.packed]}
@@ -8507,8 +8495,7 @@ $('gtx').addEventListener('change',e=>{lsSet('gtx',e.target.checked);lsSet('safe
 
 function playerEye(extra=0){
   const base=EYE*wofEye()*potEye();
-  const headroom=F.haunted?hauntedCeiling(P.x,P.z,P.y):F.castle?castleHeadroom(F.castle,P.x,P.z,P.y,PR):F.archive?archiveHeadroom(F.archive,P.x,P.z,P.y,PR):
-    F.forestRoutes&&forestRootAt(F.forestRoutes,P.x,P.z,PR)?ROOT_CLEARANCE:CAM_TOP+.06;
+  const PH=floorPhysics(F),headroom=(PH?(PH.eyeHeadroom||PH.headroom)(F,P.x,P.z,P.y,PR):null)??CAM_TOP+.06;
   return Math.min(headroom-.06,base+P.y+bobY(P,1)+extra-crouchOffset(P,base));
 }
 
@@ -8521,7 +8508,7 @@ function solidAt(x,z){
   return (F.g[ty*F.W+tx]&3)===1||F.g[ty*F.W+tx]===2;
 }
 let panelLvl=1;
-function torchRadius(fu){const mine=fu===undefined&&state!=='title';if(fu===undefined)fu=state==='title'?100:P.fuel;return (1.6+6.0*Math.sqrt(Math.max(0,fu)/100))*(F.dark?0.5:1)*(F.back?0.45:1)*(mine?potTorch():1)}
+function torchRadius(fu){const mine=fu===undefined&&state!=='title';if(fu===undefined)fu=state==='title'?100:P.fuel;return (1.6+6.0*Math.sqrt(Math.max(0,fu)/100))*(atmosphereOf(F).torchK??1)*(mine?potTorch():1)}
 function blocked(x,z){return solidAt(x-PR,z-PR)||solidAt(x+PR,z-PR)||solidAt(x-PR,z+PR)||solidAt(x+PR,z+PR)||BS.hz.length>0&&bossWallAt(x,z)}
 const aboveCastleGround=(feet=P.y)=>!!F?.castle&&feet>=CASTLE_GALLERY-.118;
 const castleFloorBlocked=(x,z,feet)=>!(aboveCastleGround(feet)&&castleTunnelAt(F.castle,x,z))&&blocked(x,z);
@@ -8949,7 +8936,7 @@ function pkWhy(tx,ty){
   if(tx<1||ty<1||tx>W-2||ty>H-2)return 'border';
   if(F.mazeH&&ty>=F.mazeH-1)return 'kept';
   if(F.g[ty*W+tx]!==1)return 'notwall';
-  if(F.archive?.reserved(tx,ty)||F.castle?.reserved(tx,ty)||F.forestRoutes?.reserved(tx,ty))return 'kept';
+  if(floorDef(F.kind).reserved?.(F,tx,ty))return 'kept';
   const near=(x,y,r)=>Math.abs(x-tx)<=r&&Math.abs(y-ty)<=r;
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const i=(ty+dy)*W+tx+dx;if(F.safeMask[i]||F.pocketMask[i])return 'kept'}
   if(F.door&&near(F.door.tx,F.door.ty,1))return 'gate';
@@ -9685,9 +9672,9 @@ const playerInArchiveCover=()=>inArchiveAlcove(P.x,P.z,P.y,P.crouched);
 const underForestRoots=(x,z,y,crouched)=>!!F.forestRoutes&&forestCover(F.forestRoutes,x,z,y,crouched);
 function mpTargets(){
   const T=[];
-  if(!P.down&&!(P.ko>0)&&!(P.eaten>0))T.push({x:P.x,z:P.z,y:P.y,yaw:P.yaw,fuel:P.fuel,inSafe:P.inSafe||glParkHeld()||(F.archive||F.castle)&&P.y>.84||playerInArchiveCover()||underForestRoots(P.x,P.z,P.y,P.crouched)||P.away||!!FX.frozen||potSafeAt(P.x,P.z),inv:P.inv,loc:true,mirror:R.mirror,tx:P.tx,ty:P.ty,pf:potFlags()});
+  if(!P.down&&!(P.ko>0)&&!(P.eaten>0))T.push({x:P.x,z:P.z,y:P.y,yaw:P.yaw,fuel:P.fuel,inSafe:P.inSafe||glParkHeld()||floorDef(F.kind).balcony&&P.y>.84||playerInArchiveCover()||underForestRoots(P.x,P.z,P.y,P.crouched)||P.away||!!FX.frozen||potSafeAt(P.x,P.z),inv:P.inv,loc:true,mirror:R.mirror,tx:P.tx,ty:P.ty,pf:potFlags()});
   if(MP.host)for(const p of MP.peers.values())
-    if(p.run&&!p.down&&!(p.ko>0)&&p.d===R.depth&&p.x!==undefined&&mpFresh(p))T.push({x:p.x,z:p.z,y:p.y,yaw:p.yaw,fuel:p.fu,inSafe:p.safe||(F.archive||F.castle)&&p.y>.84||inArchiveAlcove(p.x,p.z,p.y,p.crouched)||underForestRoots(p.x,p.z,p.y,p.crouched)||potSafeAt(p.x,p.z),inv:p.inv,loc:false,mirror:!!p.mirror,p,tx:Math.floor(p.x),ty:Math.floor(p.z),pf:p.pf|0});
+    if(p.run&&!p.down&&!(p.ko>0)&&p.d===R.depth&&p.x!==undefined&&mpFresh(p))T.push({x:p.x,z:p.z,y:p.y,yaw:p.yaw,fuel:p.fu,inSafe:p.safe||floorDef(F.kind).balcony&&p.y>.84||inArchiveAlcove(p.x,p.z,p.y,p.crouched)||underForestRoots(p.x,p.z,p.y,p.crouched)||potSafeAt(p.x,p.z),inv:p.inv,loc:false,mirror:!!p.mirror,p,tx:Math.floor(p.x),ty:Math.floor(p.z),pf:p.pf|0});
   return T;
 }
 // path distance from every tile to the nearest player
@@ -9747,7 +9734,7 @@ function mpSpectate(){
   const L=mpAlive(),f=L.find(p=>p.id===MP.follow)||L[0];
   MP.follow=f?f.id:null;
   if(!f)return;
-  P.x=f.rx;P.z=f.rz;P.y=F.archive||F.castle||F.forestRoutes||F.haunted?f.ry:0;P.crouched=f.crouched;P.crouchBlend=Number(!!f.crouched);P.yaw=f.ryaw;P.pitch=f.rpitch*0.6;P.fuel=f.fu;P.inSafe=f.safe;
+  P.x=f.rx;P.z=f.rz;P.y=floorPhysics(F)?f.ry:0;P.crouched=f.crouched;P.crouchBlend=Number(!!f.crouched);P.yaw=f.ryaw;P.pitch=f.rpitch*0.6;P.fuel=f.fu;P.inSafe=f.safe;
   if(Math.floor(P.x)!==P.tx||Math.floor(P.z)!==P.ty)onTileChange();
 }
 function mpCycle(){const L=mpAlive();if(L.length<2)return;const i=L.findIndex(p=>p.id===MP.follow);MP.follow=L[(i+1)%L.length].id}
@@ -10964,18 +10951,15 @@ function update(dt){
   const str=moon*(ctl?(keys.KeyD?1:0)-(keys.KeyA?1:0)+pad.mx+touch.mx:0);
   const fury=ctl&&ps('fury');if(fury&&Math.abs(fwd)<0.2&&Math.abs(str)<0.2)fwd=1;   // Fury Brew: you cannot stop running
   const J0=MOVE.jumpV,G0=MOVE.gravity,pvx=P.vx,pvz=P.vz;MOVE.jumpV=J0*potJump();MOVE.gravity=G0*potGrav();
-  const routes=F.forestRoutes,castle=F.castle,haunted=F.haunted;
+  const routes=F.forestRoutes,castle=F.castle,haunted=F.haunted,PH=floorPhysics(F),FD=floorDef(F.kind);
   if(haunted)for(const d of haunted.doors)if(d.opened)d.angle=Math.max(-Math.PI/2,d.angle-dt*2.1);
   const floorBlocked=castle?(x,z)=>castleFloorBlocked(x,z,P.y):blocked;
   const normalBlock=ps('phase')?potPhase:floorBlocked;
   if(ctl&&P.vy<=0)triggerCastleHatch(P.x,P.y,P.z);
-  const groundAt=haunted?(x,z)=>hauntedGround(x,z,P.y):castle?(x,z)=>castleGround(castle,x,z,P.y,R.time):F.archive?(x,z)=>archiveGround(F.archive,x,z,P.y):
-    routes?(x,z)=>forestGround(routes,x,z,P.y):undefined;
+  const groundAt=PH?(x,z)=>PH.ground(F,x,z,P.y,R.time):undefined;
   const height=()=>ARCHIVE_BODY*(P.crouched?MOVE.crouchEye:1);
-  const headroom=haunted?(x,z)=>hauntedCeiling(x,z,P.y):castle?(x,z)=>castleHeadroom(castle,x,z,P.y,PR):F.archive?(x,z)=>archiveHeadroom(F.archive,x,z,P.y,PR):
-    routes?(x,z)=>forestRootAt(routes,x,z,PR)?ROOT_CLEARANCE:Infinity:null;
-  const sceneryBlock=haunted?(x,z)=>hauntedBlocked(haunted,x,z,P.y,height(),PR):castle?(x,z)=>castleBlocked(castle,x,z,P.y,height(),PR):F.archive?(x,z)=>archiveBlocked(F.archive,x,z,P.y,height(),PR,P.y<=groundAt(P.x,P.z)):
-    routes?(x,z)=>forestBlocked(routes,x,z,P.y,height(),PR):null;
+  const headroom=PH?(x,z)=>PH.headroom(F,x,z,P.y,PR):null;
+  const sceneryBlock=PH?(x,z)=>PH.blocked(F,x,z,P.y,height(),PR,P):null;
   const wading=routes&&forestSubmerged(routes,P.x,P.z,P.y);
   const walkBlock=sceneryBlock?(x,z)=>normalBlock(x,z)||sceneryBlock(x,z):normalBlock;
   const slideBlock=sceneryBlock?(x,z)=>floorBlocked(x,z)||sceneryBlock(x,z):blocked;
@@ -10985,11 +10969,11 @@ function update(dt){
   const climbing=castle&&!P.mounted&&stepCastleLadder(castle,P,dt,(fx*fwd-fz*str)/moveScale,(fz*fwd+fx*str)/moveScale);
   const ev=climbing?{step:Math.floor(beforeY/.23)!==Math.floor(P.y/.23)}:stepMove(P,dt,{fwd,str,fx,fz,ctl,crouch,
     jump:FX.fat<=0&&!(FX.baby>0)&&potJump()>0&&(keys.Space||pad.jump||touch.jump),sprint:!(FX.baby>0)&&!P.half&&!((P.web||0)>=50)&&(fury||keyboardSprint()||pad.sprint||Math.hypot(touch.mx,touch.my)>0.94)},
-    {scale:1,speedMul:moveMul()*(P.mounted?1.25:1)*(wading?.49:1),lungs:up.lungs|0,blocked:walkBlock,groundAt,snap:haunted?.119:castle?0.118:F.archive?0.115:0,
+    {scale:1,speedMul:moveMul()*(P.mounted?1.25:1)*(wading?.49:1),lungs:up.lungs|0,blocked:walkBlock,groundAt,snap:PH?.snap??0,
       canStand:headroom?()=>P.y+ARCHIVE_BODY<=headroom(P.x,P.z):null,
       ceilingAt:headroom?(x,z)=>headroom(x,z)-height():null});
   MOVE.jumpV=J0;MOVE.gravity=G0;
-  if(!F.archive&&!castle&&!haunted&&P.y>0.62&&(potGrav()<1||potJump()>1)){P.y=0.62;if(P.vy>0)P.vy=0}
+  if(!FD.multilevel&&P.y>0.62&&(potGrav()<1||potJump()>1)){P.y=0.62;if(P.vy>0)P.vy=0}
   if(ps('slick')&&ev.ground){const k=Math.min(1,1.4*dt),nvx=pvx+(P.vx-pvx)*k,nvz=pvz+(P.vz-pvz)*k,cx=P.x+(nvx-P.vx)*dt,cz=P.z+(nvz-P.vz)*dt;if(!slideBlock(cx,P.z))P.x=cx;if(!slideBlock(P.x,cz))P.z=cz;P.vx=nvx;P.vz=nvz}
   if(POT.slv){const q=POT.slv;q.t-=dt;const nx=P.x+q.vx*dt,nz=P.z+q.vz*dt;if(!climbing&&!slideBlock(nx,P.z))P.x=nx;if(!climbing&&!slideBlock(P.x,nz))P.z=nz;q.vx*=0.9;q.vz*=0.9;if(q.t<=0)POT.slv=null}
   if(ev.jumped)sfx('jump');
@@ -10997,7 +10981,7 @@ function update(dt){
   if(inWater&&!P.inWater&&!ps('hush'))noise(.17,.12,690,.62);
   P.inWater=!!inWater;
   if((ev.landed>0||ev.step)&&!ps('hush')){if(inWater)noise(.12,.09,810,.65);else sfx('step');if(ps('loud'))tone(55,0.12,'sine',0.25)}
-  const canClip=ctl&&ev.ground&&ev.sprint&&!P.chill&&!P.mounted&&!F.archive&&!F.castle&&!haunted&&!F.forestRoutes?.reserved(P.tx,P.ty);
+  const canClip=ctl&&ev.ground&&ev.sprint&&!P.chill&&!P.mounted&&!FD.multilevel&&!FD.noClipAt?.(F,P.tx,P.ty);
   const impact=!!(ev.hitVX||ev.hitVZ);
   if(canClip&&impact&&P.clipRunup>=0.65&&R.time>=(P.clipReadyAt||0)){
     const full=MOVE.sprint*(1+0.06*(up.boots|0));
@@ -11062,7 +11046,7 @@ function update(dt){
   if(flashT>0)flashT=Math.max(0,flashT-dt*1.6);
   // pickups
   for(const it of F.items){
-    if(it.got||P.y<-0.2||(F.archive||F.castle||F.haunted)&&Math.abs(P.y-(it.y||0))>.72)continue;
+    if(it.got||P.y<-0.2||floorDef(F.kind).multilevel&&Math.abs(P.y-(it.y||0))>.72)continue;
     const dx=it.x-P.x,dz=it.z-P.z;
     if(dx*dx+dz*dz<0.2)collect(it);
   }
@@ -11240,7 +11224,7 @@ function update(dt){
         if(hitT.loc){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}else mpHit(hitT,'drain');
         for(let tries=0;tries<60;tries++){
           const rx=1+(Math.random()*(F.W-2)|0),ry=1+(Math.random()*(F.H-2)|0),rd=MD[ry*F.W+rx];
-          if(F.g[ry*F.W+rx]===0&&!F.safeMask[ry*F.W+rx]&&!F.pocketMask[ry*F.W+rx]&&!inArchiveAlcove(rx+0.5,ry+0.5)&&(!F.haunted||!hauntedBlocked(F.haunted,rx+.5,ry+.5,0,.65,.16))&&(rd>10||(tries>40&&rd>4))){s.x=rx+0.5;s.z=ry+0.5;s.gx=rx;s.gy=ry;s.px=-1;break}
+          if(F.g[ry*F.W+rx]===0&&!F.safeMask[ry*F.W+rx]&&!F.pocketMask[ry*F.W+rx]&&!inArchiveAlcove(rx+0.5,ry+0.5)&&!floorDef(F.kind).mobBlocked?.(F,rx+.5,ry+.5)&&(rd>10||(tries>40&&rd>4))){s.x=rx+0.5;s.z=ry+0.5;s.gx=rx;s.gy=ry;s.px=-1;break}
         }
         s.state=0;s.stun=1.5;
       }else if(hitT.inv<=0){
@@ -11966,22 +11950,16 @@ const cabinLampColor=new THREE.Color(liftCabinLamps.color).toArray();
 const mazeView=cameraViewRig(),mazeViewDirection=new THREE.Vector3(),mazeViewEye=new THREE.Vector3();
 let mazeExternalView=false;
 function mazeCameraCeiling(x,y,z){
-  if(F.haunted)return hauntedCeiling(x,z,y)-.09;
-  if(F.castle)return castleHeadroom(F.castle,x,z,y,0.08)-0.09;
-  if(F.archive)return archiveHeadroom(F.archive,x,z,y,0.08)-0.09;
-  if(F.forest)return F.forestRoutes&&forestRootAt(F.forestRoutes,x,z,0.08)?ROOT_CLEARANCE-0.09:Infinity;
-  return CAM_TOP;
+  const FD=floorDef(F.kind);
+  return FD.cameraCeiling?FD.cameraCeiling(F,x,z,y):CAM_TOP;
 }
 
 function mazeCameraClearance(origin,direction,distance){
+  const PH=floorPhysics(F);
   for(let d=0.04;d<=distance+0.04;d+=0.04){
     const x=origin.x+direction.x*d,y=origin.y+direction.y*d,z=origin.z+direction.z*d;
-    const ground=F.forestRoutes?forestGround(F.forestRoutes,x,z,y):0;
-    if(y<ground+0.08||y>mazeCameraCeiling(x,y,z)+1e-6||castleFloorBlocked(x,z,y)||
-      F.haunted&&hauntedBlocked(F.haunted,x,z,y-.07,.14,.08)||
-      F.castle&&castleBlocked(F.castle,x,z,y-0.07,0.14,0.08)||
-      F.archive&&archiveBlocked(F.archive,x,z,y-0.07,0.14,0.08,false)||
-      F.forestRoutes&&forestBlocked(F.forestRoutes,x,z,y-0.07,0.14,0.08))return Math.max(0,d-0.08);
+    const ground=PH?.cameraGround?.(F,x,z,y)??0;
+    if(y<ground+0.08||y>mazeCameraCeiling(x,y,z)+1e-6||castleFloorBlocked(x,z,y)||PH?.cameraBlocked?.(F,x,z,y))return Math.max(0,d-0.08);
   }
   return distance;
 }
@@ -12060,7 +12038,8 @@ function render(t,fieldPhoto=false){
       mazeView.aimMarker(marker,camera,Math.max(range,0.6));
     }else{marker.style.left='';marker.style.top=''}
   }
-  scene.background=F.haunted?hauntedSky:F.forest?forestSky:null;
+  const FD=floorDef(F.kind);
+  scene.background=FD.sky==='haunted'?hauntedSky:FD.sky==='forest'?forestSky:null;
   if(forestGrp)FOREST.focus(forestGrp,ex,ez);
   const B=F.biome;
   const fwx=Math.cos(yaw),fwz=Math.sin(yaw),rx=-fwz,rz=fwx;
@@ -12074,7 +12053,8 @@ function render(t,fieldPhoto=false){
   {const pl=F.back?0.05+0.95*panelLvl:1;
     const aK=F.ambK||1;
     const aT=F.ambT||[1,1,1],a0=B.amb[0]*aK*aT[0],a1=B.amb[1]*aK*aT[1],a2=B.amb[2]*aK*aT[2];
-    L.amb=F.dark?AMB_ZERO:F.back?[a0*pl,a1*pl,a2*pl]:[a0,a1,a2];
+    const AT=atmosphereOf(F);
+    L.amb=AT.ambZero?AMB_ZERO:AT.back?[a0*pl,a1*pl,a2*pl]:[a0,a1,a2];
     L.fog=[a0*2.2*pl,a1*2.2*pl,a2*2.2*pl];scene.fog.density=0.062*(F.fogK||1)*(ps('cat')?0.6:1);
     if(F.forest){
       L.amb=[a0+.004,a1+.008,a2+.013];
@@ -12083,7 +12063,7 @@ function render(t,fieldPhoto=false){
     }
     {const ak=F.back?2.5:LK.amb;ambLight.color.setRGB(L.amb[0]*ak,L.amb[1]*ak,L.amb[2]*ak)}
     scene.fog.color.setRGB(L.fog[0],L.fog[1],L.fog[2]);
-    if(scene.environment)scene.environmentIntensity=F.dark?0.01:F.back?0.3*pl:F.forest?0.012:LK.env;}
+    if(scene.environment)scene.environmentIntensity=typeof AT.env==='function'?AT.env(pl):AT.env??LK.env;}
   torchLight.position.set(L.tx,L.ty,L.tz);
   // The torch's shadow is a cube map: six extra passes over the scene. Redrawing it up to ~45 times a second instead of every frame
   // halves that at 60 fps or more and changes nothing you can see (at 30 fps it is still every frame). Anything else that draws the
@@ -12103,9 +12083,9 @@ function render(t,fieldPhoto=false){
       if(d<100)lights.push([d-3,c.mid,1.12,z,[.38,.65,.73],1.06,4.5]);
     }
   }
-  for(const l of F.archive?.lamps||F.castle?.lamps||[]){
+  for(const l of FD.lamps?.list(F)||[]){
     const d=(l.x-ex)**2+(l.z-ez)**2;
-    if(d<125)lights.push([d-8,l.x,l.y-0.11,l.z,F.castle?[1,.68,.35]:[1.0,.69,.37],F.castle?2.85:2.2,6]);
+    if(d<125)lights.push([d-8,l.x,l.y-0.11,l.z,FD.lamps.col,FD.lamps.power,6]);
   }
   if(F.haunted){
     const level=hauntedStory(P.y);
@@ -12157,7 +12137,7 @@ function render(t,fieldPhoto=false){
   for(const q of F.pockets){const d=(q.x-ex)**2+(q.z-ez)**2;if(d<140)lights.push([d,q.x,1.0,q.z,PANEL_COL,q.found?1.1:0.55,2.3])}
   for(const q of F.sconces){const d=(q.lx-ex)**2+(q.lz-ez)**2;if(d<200){
     const fl=1+Math.sin(t*9+q.ph)*0.07+Math.sin(t*17.3+q.ph*2)*0.05;q.fl=fl;
-    lights.push([d-6,q.lx,F.forest?0.68:0.9,q.lz,F.castle?B.torch:SCONCE_COL,1.25*fl,4.6,'s'+q.lx+','+q.lz])}}
+    lights.push([d-6,q.lx,FD.sconceY??0.9,q.lz,FD.sconceTint?B.torch:SCONCE_COL,1.25*fl,4.6,'s'+q.lx+','+q.lz])}}
   if(F.safe){const d=(F.safe.x-ex)**2+(F.safe.z-ez)**2;if(d<400){
     const fl=1+Math.sin(t*8.3)*0.08+Math.sin(t*19.1)*0.05;F.safe.fl=fl;
     lights.push([d-30,F.safe.x,0.85,F.safe.z,[1.0,0.56,0.2],2.3*fl,7.5,'safe'])}}
@@ -13045,7 +13025,7 @@ function rememberFloor(){
   remember('floors',F.kind,{seed:R.seed,depth:R.depth,label:floorTag()});
 }
 function encounterSnapshot(){
-  return {seed:R.seed,depth:R.depth,pose:[P.x,P.z,P.yaw,P.pitch],gate:F.doorOpen,breaks:R.pk[R.depth]?.slice(),blackout:F.blk,...(F.archive||F.castle||F.haunted?{y:P.y,crouched:P.crouched}:{})};
+  return {seed:R.seed,depth:R.depth,pose:[P.x,P.z,P.yaw,P.pitch],gate:F.doorOpen,breaks:R.pk[R.depth]?.slice(),blackout:F.blk,...(floorDef(F.kind).multilevel?{y:P.y,crouched:P.crouched}:{})};
 }
 function rememberMob(id,mob){
   if(archiveRun||P.down||state!=='play'||Object.hasOwn(archive.mobs,id))return;
@@ -13383,7 +13363,7 @@ function prepareLanding(seed,depth){
     },
     dispose(){
       if(task.model){task.model.removeFromParent();task.model=null}
-      if(task.own&&task.mesh&&!task.installed){if(task.floor.haunted)disposeHaunted(task.mesh);else task.mesh.geometry.dispose();task.mesh=null}
+      if(task.own&&task.mesh&&!task.installed){if(meshOwner(task.mesh))meshOwner(task.mesh).disposeMesh(task.mesh);else task.mesh.geometry.dispose();task.mesh=null}
       task.decor=null;
     }
   };
@@ -13933,8 +13913,8 @@ function restoreEncounter(data){
   const [x,z,yaw,pitch]=data.pose;
   if(!castleFloorBlocked(x,z,data.y||0)){
     Object.assign(P,{x,z,yaw,pitch});
-    if(F.archive||F.castle||F.haunted){
-      P.y=F.haunted?hauntedGround(x,z,data.y||0):F.castle?castleGround(F.castle,x,z,data.y||0,R.time):archiveGround(F.archive,x,z,data.y||0);
+    if(floorDef(F.kind).multilevel){
+      P.y=floorPhysics(F).ground(F,x,z,data.y||0,R.time);
       P.crouched=!!data.crouched;P.crouchBlend=Number(P.crouched);
     }
     onTileChange();

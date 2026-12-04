@@ -34,6 +34,7 @@ export default {
   at:depth=>depth>=4&&depth%4===0,
   layout:backLayout,
   safe:'free',pillars:false,gate:false,pockets:false,rubble:false,sconces:false,wallProps:false,litter:false,
+  torchK:.45,env:pl=>.3*pl,    // the torch reaches less than half as far; the panels set the ambient level
   panels:true,                 // fluorescent panels over the cells
   noPlace:{fizz:1,troll:1,granny:1},    // the Fizzler and the troll stay out of the Backrooms
   spawn({spawn,depth}){spawn(0,Math.max(1,Math.min(Math.floor(depth*0.3),4)));spawn(3,1+(depth>=12?1:0))},

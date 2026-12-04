@@ -38,6 +38,7 @@ export default {
   kind:'haunted',label:'Haunted House',previewDepth:HAUNTED_DEPTH,bi:11,multilevel:true,noDoors:true,
   at:depth=>depth===HAUNTED_DEPTH,
   generate:genHaunted,
+  sky:'haunted',
   physics:{
     has:F=>!!F.haunted,
     ground:(F,x,z,y)=>hauntedGround(x,z,y),
@@ -48,7 +49,7 @@ export default {
   },
   cameraCeiling:(F,x,z,y)=>hauntedCeiling(x,z,y)-.09,
   mobBlocked:(F,x,z)=>hauntedBlocked(F.haunted,x,z,0,.65,.16),
-  mesh:(F,c)=>buildHaunted(F,mulberry32(hashStr(String(F.variant.seed)))),
+  mesh:F=>F.haunted?buildHaunted(F,mulberry32(hashStr(String(F.variant.seed)))):undefined,
   ownsMesh:mesh=>!!mesh.userData.haunted,
   disposeMesh:disposeHaunted,
 };
