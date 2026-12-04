@@ -1,0 +1,458 @@
+import assert from 'node:assert/strict';
+import {execFile,spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {existsSync} from 'node:fs';
+import {copyFile,mkdir,mkdtemp,readFile,readdir,realpath,rm,writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {setTimeout as delay} from 'node:timers/promises';
+import {promisify} from 'node:util';
+import {createFabricationServer} from './fabrication-server.mjs';
+import {FABRICATION_BAY,FABRICATION_DESK,FABRICATION_SCREEN,decodeFabricationMesh,encodeFabricationMesh,
+  readFabricationPlacement} from '../src/fabrication-protocol.js';
+
+const tetrahedron={
+  P:Float32Array.of(0,0,0,1,0,0,0,1,0,0,0,1),
+  T:Int32Array.of(0,1,2,0,2,3,0,3,1,1,3,2),
+};
+const vertexColors=Uint8Array.from({length:12},(_,i)=>i*17);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron)).colors,null);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).figure,false);
+assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).colors,vertexColors);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,true)).figure,true);
+
+const chrome=process.env.LIFT_BROWSER||[
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  '/usr/bin/chromium',
+].find(path=>existsSync(path));
+assert(chrome,'Set LIFT_BROWSER to a Chromium executable.');
+const tempParent=await realpath(tmpdir());
+const temp=await mkdtemp(join(tempParent,'emberdeep-fabrication-test-'));
+const shots=process.env.SHOTS&&resolve(process.env.SHOTS);
+if(shots)await mkdir(shots,{recursive:true});
+const customSheet=process.env.FABRICATION_TEST_SHEET;
+const compare=process.env.FABRICATION_TEST_COMPARE==='1';
+const openText=process.env.FABRICATION_TEST_OPEN_TEXT==='1';
+const natural=process.env.FABRICATION_TEST_NATURAL==='1';
+const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
+const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
+const printer=process.env.FABRICATION_TEST_PRINTER==='1';
+const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x},-Math.PI/2,0); __game.hub.update(1/60)`;
+const lookAtBay=`__game.hub.place(${FABRICATION_BAY.x-3.03},${FABRICATION_BAY.z},Math.PI/2,-.43); __game.hub.update(1/60)`;
+const oldPlacement={asset:'a'.repeat(64),x:-15.35,z:8.2,yaw:0};
+assert.equal(readFabricationPlacement(oldPlacement),null);
+assert.deepEqual(readFabricationPlacement(oldPlacement,{allowPreviousBay:true}),{...oldPlacement,scale:1});
+let root;
+if(customSheet){
+  const source=fileURLToPath(new URL('./image-to-sdf/',import.meta.url));
+  const weights=join(source,'runs/three-hour-2026-12-03/champion-0053.json');
+  root=join(temp,'fixture-sdf');
+  await mkdir(join(root,'examples'),{recursive:true});
+  await Promise.all([
+    ...((await readdir(source)).filter(name=>name.endsWith('.mjs')).map(name=>copyFile(join(source,name),join(root,name)))),
+    copyFile(existsSync(weights)?weights:join(source,'multiview-weights.json'),join(root,'multiview-weights.json')),
+    copyFile(customSheet,join(root,'examples/lantern-sheet.jpg')),
+  ]);
+}
+const {origin,close}=await createFabricationServer({port:0,demo:true,cache:join(temp,'assets'),root});
+const profile=join(temp,'browser');
+const browser=spawn(chrome,[
+  '--headless=new','--no-first-run','--disable-background-networking','--disable-renderer-backgrounding',
+  '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
+  '--enable-unsafe-swiftshader','--use-angle=swiftshader','--remote-debugging-port=0',
+  '--window-size=1280,800','--user-data-dir='+profile,'about:blank',
+],{stdio:'ignore',windowsHide:true});
+const clients=[];
+async function until(check,label,timeout=90000){
+  const end=Date.now()+timeout;
+  do{
+    const result=await check();
+    if(result)return result;
+    await delay(120);
+  }while(Date.now()<end);
+  throw new Error('Timed out waiting for '+label+'.');
+}
+
+async function page(url,debugOrigin){
+  const target=await fetch(debugOrigin+'/json/new?'+encodeURIComponent(url),{method:'PUT'}).then(response=>response.json());
+  const socket=new WebSocket(target.webSocketDebuggerUrl);
+  await once(socket,'open');
+  clients.push(socket);
+  let seq=0;
+  const pending=new Map(),errors=[];
+  socket.addEventListener('message',({data})=>{
+    const message=JSON.parse(data);
+    if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+    const request=pending.get(message.id);
+    if(request){
+      pending.delete(message.id);
+      if(message.error)request.reject(new Error(message.error.message));else request.ok(message.result);
+    }
+  });
+  function cdp(method,params={}){
+    return new Promise((ok,reject)=>{
+      const id=++seq;pending.set(id,{ok,reject});socket.send(JSON.stringify({id,method,params}));
+    });
+  }
+  async function evaluate(expression){
+    const {result,exceptionDetails}=await cdp('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+    if(exceptionDetails)throw new Error(exceptionDetails.exception?.description||exceptionDetails.text);
+    return result.value;
+  }
+  await cdp('Runtime.enable');
+  await cdp('Page.enable');
+  await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+  await cdp('Page.navigate',{url});
+  await until(()=>evaluate('!!window.__game?.hub.lobbyReady'),'lobby to load');
+  return {evaluate,errors,async close(){
+    const response=await fetch(debugOrigin+'/json/close/'+target.id);
+    assert(response.ok,'the browser closed the completed test page');
+  },async click(x,y){
+    await cdp('Page.bringToFront');
+    await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x,y});
+    await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x,y});
+  },async shot(name){
+    if(!shots)return;
+    await cdp('Page.bringToFront');
+    await delay(450);
+    const {data}=await cdp('Page.captureScreenshot',{format:'png',fromSurface:true});
+    await writeFile(join(shots,name+'.png'),Buffer.from(data,'base64'));
+  },async recordPrinter(work){
+    if(!shots)return;
+    await cdp('Page.bringToFront');
+    const frames=join(temp,'printer-frames');
+    await mkdir(frames);
+    let count=0;
+    while(count<28&&await evaluate(work)){
+      const {data}=await cdp('Page.captureScreenshot',{format:'jpeg',quality:83,fromSurface:true});
+      await writeFile(join(frames,String(count++).padStart(3,'0')+'.jpg'),Buffer.from(data,'base64'));
+      await delay(100);
+    }
+    if(count>2)await promisify(execFile)('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate','8','-i',join(frames,'%03d.jpg'),
+      '-vf','scale=900:-1,split[a][b];[a]palettegen[p];[b][p]paletteuse','-loop','0',join(shots,'printer-working.gif')]);
+  },async recordWalk(walkAt){
+    if(!shots)return;
+    await cdp('Page.bringToFront');
+    await cdp('Emulation.setDeviceMetricsOverride',{width:960,height:600,deviceScaleFactor:1,mobile:false});
+    const frames=join(temp,'walk-frames');
+    await mkdir(frames);
+    // Render fixed 100 ms steps so software-rendering speed does not change the clip's gait.
+    await evaluate(`window.fabricationTestWallClock=Date.now; window.fabricationTestCaptureTime=${walkAt+350};
+      Date.now=()=>window.fabricationTestCaptureTime`);
+    try{
+      for(let i=0;i<36;i++){
+        await evaluate(`window.fabricationTestCaptureTime=${walkAt+350+i*100};
+          __game.hub.fabrication.animate(window.fabricationTestCaptureTime); __game.hubRender()`);
+        const {data}=await cdp('Page.captureScreenshot',{format:i===11?'png':'jpeg',quality:i===11?undefined:87,fromSurface:true});
+        const buffer=Buffer.from(data,'base64');
+        if(i===11){
+          await writeFile(join(shots,'fabricated-person-walking.png'),buffer);
+          await writeFile(join(frames,'011.png'),buffer);
+        }else await writeFile(join(frames,String(i).padStart(3,'0')+'.jpg'),buffer);
+      }
+    }finally{
+      await evaluate('Date.now=window.fabricationTestWallClock; delete window.fabricationTestWallClock; delete window.fabricationTestCaptureTime');
+    }
+    const run=promisify(execFile);
+    await run('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',join(frames,'011.png'),'-frames:v','1',join(frames,'011.jpg')]);
+    await run('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate','10','-i',join(frames,'%03d.jpg'),
+      '-vf','split[a][b];[a]palettegen[p];[b][p]paletteuse','-loop','0',join(shots,'person-walking.gif')]);
+  }};
+}
+
+async function compareMethods(url,debugOrigin){
+  const assets=new Set(), results=[];
+  const cases=shortPrompts?[
+    ['trashcan','trashcan'],
+    ['tree','tree'],
+    ['football','football'],
+    ['shovel','shovel'],
+    ['birdhouse','Birdhouse'],
+    ['mailbox','Mailbox'],
+    ['wheelbarrow','Wheelbarrow'],
+    ['apple','Apple'],
+    ['watering-can','watering can'],
+    ['telescope','telescope'],
+    ['red-watering-can','red watering can with spout on the left'],
+  ]:layout?[
+    ['hydrant','A red fire hydrant with a cylindrical body, a domed top and two silver side outlets'],
+    ['birdhouse','A small wooden birdhouse with a peaked red roof and a round entry hole'],
+    ['rocket','A tall narrow teal model rocket with a cylindrical body, a conical orange nose and two flat gray fins near the base'],
+  ]:natural?[
+    ['basketball','A basketball'],
+    ['bush','A dense green bush'],
+  ]:openText?[
+    ['robot','A teal robot with a round head, two arms and two red feet'],
+  ]:[
+    ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
+    ['pine','A forest-green pine tree with a brown trunk'],
+  ];
+  const textOnly=openText||natural||layout||shortPrompts;
+  const focused=(layout||shortPrompts)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
+  assert(selected.length,'the requested fabrication test case exists');
+  for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
+    const player=await page(url,debugOrigin);
+    const closeup=kind==='mug'||kind==='basketball'||kind==='football';
+    assert(await player.evaluate("document.getElementById('hostBtn').click(); __game.MP.code"));
+    await player.evaluate(`${lookAtPrinter}; __game.hub.interact();
+      const input=document.getElementById('fabricationPrompt'); input.value=${JSON.stringify(prompt)};
+      input.dispatchEvent(new Event('input'))`);
+    assert.equal(await player.evaluate('__game.activeStation'),'fabrication');
+    await until(()=>player.evaluate("!document.getElementById('fabricationGenerate').disabled"),'fabrication service');
+    await player.evaluate(`const method=document.getElementById('fabricationMethod');
+      method.value=${JSON.stringify(mode)}; method.dispatchEvent(new Event('change'))`);
+    if(kind===cases[0][0]&&mode==='text'){
+      assert(await player.evaluate(`[...document.querySelectorAll('#fabricationMethod,#fabricationGenerate')].every(el=>{
+        const r=el.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
+      })`),'fabrication method and generate button fit the viewport');
+      await player.shot('fabrication-method');
+    }
+    await player.evaluate("performance.mark('test-fabrication-start'); document.getElementById('fabricationGenerate').click()");
+    await until(()=>player.evaluate("!document.getElementById('fabricationPreview').hidden"),kind+' '+mode+' preview');
+    const readyMs=Math.round(await player.evaluate("performance.now()-performance.getEntriesByName('test-fabrication-start')[0].startTime"));
+    const facing=await player.evaluate('__game.hub.presence.yaw');
+    await player.evaluate("document.getElementById('fabricationPreview').click()");
+    await until(()=>player.evaluate('__game.hub.fabrication.editing'),'placement mode');
+    assert.equal(await player.evaluate('__game.hub.presence.yaw'),facing,'preview keeps the player facing the same way');
+    assert(await player.evaluate(`(() => {
+      const thumbnail=document.getElementById('fabricationThumbnail');
+      return !thumbnail.hidden&&document.getElementById('fabricationConfirm').disabled&&
+        !__game.hub.scene.getObjectByName('Fabrication preview')?.visible;
+    })()`),'the model appears in the thumbnail while the player faces the terminal');
+    if(kind===cases[0][0]&&mode==='text')await player.shot('preview-facing-terminal');
+    await player.evaluate(`{
+      const slider=document.getElementById('fabricationScale');
+      slider.value=${closeup?1:1.65}; slider.dispatchEvent(new Event('input'));
+      ${lookAtBay};
+    }`);
+    await until(()=>player.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placeable preview');
+    assert(await player.evaluate(`document.getElementById('fabricationThumbnail').hidden&&
+      __game.hub.scene.getObjectByName('Fabrication preview')?.visible`),'the preview moves into the bay when the player aims at an open spot');
+    if(kind===cases[0][0]&&mode==='text')await player.shot('preview-aiming-at-bay');
+    await player.evaluate("document.getElementById('fabricationConfirm').click()");
+    const placed=await until(()=>player.evaluate(`(()=>{
+      const prop=__game.hub.scene.getObjectByName('Fabricated prop');
+      if(!prop)return null;
+      const {x,z,asset}=prop.userData.fabricationAnchor;
+      const count=prop.geometry.index.count/3;
+      prop.geometry.computeBoundingBox();
+      const {min,max}=prop.geometry.boundingBox;
+      return {x,z,asset,count,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
+    })()`),'placed '+kind);
+    assert(placed.colored&&placed.count>100);
+    if(kind==='shovel')assert(placed.size[1]>3*placed.size[0],'the blade, shaft, and grip make a tall tool');
+    if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
+    assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
+    assets.add(placed.asset);
+    const dx=closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts)?.39:0;
+    const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
+    const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
+    const yaw=-Math.atan2(dx,dz);
+    await player.evaluate(`{
+      const hub=__game.hub;
+      hub.place(${placed.x+dx},${placed.z+dz},${yaw},0);
+      hub.update(1/60); __game.hubRender();
+      const drop=hub.camera.position.y-${aimHeight};
+      hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
+      hub.update(1/60);
+    }`);
+    await player.shot(kind+'-'+mode);
+    assert.deepEqual(player.errors,[]);
+    results.push({kind,mode,readyMs,triangles:placed.count});
+    await player.close();
+  }
+  if(shots){
+    const run=promisify(execFile);
+    for(const [kind] of textOnly?[]:cases){
+      await run('ffmpeg',['-hide_banner','-loglevel','error','-y','-i',join(shots,kind+'-text.png'),
+        '-i',join(shots,kind+'-image.png'),'-filter_complex','[0:v]crop=860:690:210:55[l];[1:v]crop=860:690:210:55[r];[l][r]hstack',
+        '-frames:v','1',join(shots,kind+'-comparison.png')]);
+    }
+    await writeFile(join(shots,'game-comparison.json'),JSON.stringify(results,null,2)+'\n');
+  }
+  console.log(JSON.stringify(results,null,2));
+}
+
+async function testPrinter(url,debugOrigin){
+  const host=await page(url,debugOrigin);
+  const room=await host.evaluate("document.getElementById('hostBtn').click(); __game.MP.code");
+  assert(room);
+  const guest=await page(url+'&room='+room,debugOrigin);
+  await until(()=>guest.evaluate('!!__game.MP.hostId'),'host handshake');
+  const working="__game.hub.scene.getObjectByName('Printer deposited layers').visible";
+  const nozzle="__game.hub.scene.getObjectByName('Printer nozzle').position.x";
+  const output="!!__game.hub.scene.getObjectByName('Printed prop on bed')";
+  await host.evaluate('__game.hub.place(-12.65,2.2,-Math.PI/2,-.065); __game.hub.update(1/60)');
+  assert.equal(await host.evaluate(working),false);
+  await host.shot('printer-by-orrery');
+  await guest.evaluate(`${lookAtPrinter}; __game.hub.interact()`);
+  assert.equal(await guest.evaluate('__game.activeStation'),'fabrication');
+  await until(()=>guest.evaluate("!document.getElementById('fabricationMethod').disabled"),'fabrication service');
+  await guest.evaluate(`{
+    // Hold the ready response while the observer samples the working animation.
+    const fetchJob=window.fetch.bind(window);
+    const observed=new Promise(resolve=>{window.finishPrintObservation=resolve});
+    window.fetch=async (path,options)=>{
+      const response=await fetchJob(path,options);
+      if(typeof path==='string'&&path.startsWith('/api/fabrication/jobs/')&&response.ok&&
+        (await response.clone().json()).state==='ready')await observed;
+      return response;
+    };
+    const input=document.getElementById('fabricationPrompt');input.value='A red fire hydrant with a cylindrical body, a domed top and two silver side outlets';
+    input.dispatchEvent(new Event('input'));
+    document.getElementById('fabricationMethod').value='text';
+    document.getElementById('fabricationGenerate').click();
+  }`);
+  await until(()=>host.evaluate(working),'the shared printer starts while the guest job runs');
+  const first=await host.evaluate(nozzle);
+  await until(()=>host.evaluate(`__game.hub.update(1/15); ${working}&&Math.abs(${nozzle}-(${first}))>.1`),'the print head moves');
+  await host.shot('printer-working');
+  await host.recordPrinter(working);
+  await guest.evaluate('window.finishPrintObservation()');
+  await until(()=>guest.evaluate("!document.getElementById('fabricationPreview').hidden"),'generated prop');
+  await until(()=>host.evaluate(`!${working}&&${output}`),'printer stops and displays the shared result');
+  assert(await guest.evaluate(output));
+  await host.evaluate('__game.hub.place(-14.89,.4,-Math.PI/2,-.125); __game.hub.update(1/60)');
+  await host.shot('printer-finished');
+  await guest.evaluate("document.getElementById('fabricationPreview').click()");
+  await guest.evaluate(lookAtBay);
+  await until(()=>guest.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placement in the new bay');
+  await guest.evaluate("document.getElementById('fabricationConfirm').click()");
+  await until(()=>host.evaluate("!!__game.hub.scene.getObjectByName('Fabricated prop')"),'shared placed print');
+  assert.deepEqual([...host.errors,...guest.errors],[]);
+  console.log('Printer placement, shared motion, finished bed model, and new-bay placement passed.');
+}
+
+try{
+  const port=await until(()=>readFile(join(profile,'DevToolsActivePort'),'utf8').then(text=>text.split(/\r?\n/)[0],()=>null),'Chrome debugging port');
+  const debugOrigin='http://127.0.0.1:'+port;
+  const crossOrigin=await fetch(origin+'/api/fabrication/jobs',{
+    method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.invalid'},
+    body:JSON.stringify({prompt:'An antique brass lantern'}),
+  });
+  assert.equal(crossOrigin.status,403);
+  const url=origin+'/?intro=0&net=local';
+  if(printer){
+    await testPrinter(url,debugOrigin);
+  }else if(compare||openText||natural||layout||shortPrompts){
+    await compareMethods(url,debugOrigin);
+  }else{
+  const host=await page(url,debugOrigin);
+  const room=await host.evaluate(`document.getElementById('hostBtn').click(); __game.MP.code`);
+  assert(room);
+  const guest=await page(url+'&room='+room,debugOrigin);
+  await until(()=>guest.evaluate('!!__game.MP.hostId'),'host handshake');
+  const screen=await guest.evaluate(`(() => {
+    __game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x+.58},-Math.PI/2,0);
+    __game.hub.update(1/60); __game.hubRender();
+    const {camera,scene}=__game.hub;
+    const printer=scene.getObjectByName('Fabrication printer');
+    const point=printer.localToWorld(camera.position.clone().set(${FABRICATION_SCREEN.x},${FABRICATION_SCREEN.y},${FABRICATION_SCREEN.z}));
+    point.project(camera);
+    return [(point.x+1)*innerWidth/2,(1-point.y)*innerHeight/2];
+  })()`);
+  assert(Math.abs(screen[0]-640)>60,'the screen click is off-center');
+  await guest.click(...screen);
+  assert.equal(await guest.evaluate('__game.activeStation'),'fabrication');
+  const inputPoint=await guest.evaluate(`(() => {
+    __game.hubRender();
+    const input=document.getElementById('fabricationPrompt');
+    const {left,top,width,height}=input.getBoundingClientRect();
+    const x=left+width/2,y=top+height/2;
+    return document.elementFromPoint(x,y)===input?[x,y]:null;
+  })()`);
+  assert(inputPoint,'clicking the world screen shows a visible prompt input');
+  await guest.click(...inputPoint);
+  assert.equal(await guest.evaluate('document.activeElement.id'),'fabricationPrompt');
+  await guest.shot('fabrication-screen-click');
+  await guest.evaluate('__game.hub.place(-12, 6, 0, 0); __game.hub.update(1/60)');
+  assert.equal(await guest.evaluate('__game.activeStation'),null,'walking away closes the terminal');
+  const prompt=customSheet?'A trail cartographer in an olive jacket and rust-orange pants':'A forest-green pine tree with a brown trunk';
+  await guest.evaluate(`${lookAtPrinter}; __game.hub.interact();
+    const field=document.getElementById('fabricationPrompt');field.value=${JSON.stringify(prompt)};
+    field.dispatchEvent(new Event('input'));
+    document.getElementById('fabricationMethod').value='image';`);
+  await until(()=>guest.evaluate("!document.getElementById('fabricationGenerate').disabled"),'fabrication service');
+  await guest.evaluate("document.getElementById('fabricationGenerate').click()");
+  await until(()=>guest.evaluate("!document.getElementById('fabricationPreview').hidden"),'generated mesh');
+  assert(await guest.evaluate(`[...document.querySelectorAll('#stationTitle,#fabricationPrompt,#fabricationPreview')].every(el=>{
+    const r=el.getBoundingClientRect();
+    return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
+  })`),'fabrication controls fit on the screen');
+  await guest.shot('fabrication-terminal');
+  await guest.evaluate(`document.getElementById('fabricationPreview').click()`);
+  await until(()=>guest.evaluate('__game.hub.fabrication.editing'),'placement mode');
+  assert.equal(await guest.evaluate("document.getElementById('fabricationSize').value"),customSheet?'1.75 m':'2.40 m');
+  await guest.evaluate(lookAtBay);
+  await until(()=>guest.evaluate("__game.hub.scene.getObjectByName('Fabrication preview')?.visible"),'visible preview');
+  await guest.evaluate(`(function(){
+    const slider=document.getElementById('fabricationScale');
+    slider.value='1';slider.dispatchEvent(new Event('input'));
+  })()`);
+  assert.equal(await guest.evaluate("__game.hub.scene.getObjectByName('Fabrication preview').scale.x"),1);
+  await guest.evaluate("document.getElementById('fabricationAutoSize').click()");
+  assert.equal(await guest.evaluate("document.getElementById('fabricationSize').value"),customSheet?'1.75 m':'2.40 m');
+  await guest.evaluate("document.getElementById('fabricationRotate').click()");
+  await guest.shot('fabrication-preview');
+  await guest.evaluate(`(function(){
+    const slider=document.getElementById('fabricationScale');
+    slider.value='1.65';slider.dispatchEvent(new Event('input'));
+  })()`);
+  await guest.evaluate("document.getElementById('fabricationConfirm').click()");
+  const position=`(()=>{const mesh=__game.hub.scene.getObjectByName('Fabricated prop');
+    if(!mesh)return null;
+    const anchor=mesh.userData.fabricationAnchor;
+    const colors=mesh.geometry.attributes.color?.array;
+    let foliage=0,bark=0;
+    for(let i=0;colors&&i<colors.length;i+=3){
+      const [r,g,b]=colors.subarray(i,i+3);
+      if(g>1.1*r&&g>1.25*b)foliage++;
+      if(r>1.25*g&&g>1.25*b)bark++;
+    }
+    return [anchor.x,mesh.position.y,anchor.z,anchor.yaw,mesh.geometry.index.count/3,foliage,bark,colors?.length||0,mesh.scale.x,!!mesh.isSkinnedMesh,anchor.walkAt]})()`;
+  const placed=await until(()=>guest.evaluate(position),'guest prop');
+  assert.deepEqual(await until(()=>host.evaluate(position),'host prop'),placed);
+  assert.equal(placed[3],Math.PI/4);
+  assert.equal(placed[8],1.65);
+  assert.equal(placed[9],!!customSheet,'the person walks and ordinary props stay decorative');
+  assert(placed[4]>100);
+  assert(placed[7]>100,'the shared mesh has vertex colors');
+  if(!customSheet)assert(placed[5]>100&&placed[6]>100,'the shared pine has green foliage and brown bark');
+  assert.equal(await guest.evaluate('__game.hub.fabrication.editing'),false);
+  await guest.evaluate(`__game.hub.place(${placed[0]}, ${placed[2]+2.25}, 0, -.43); __game.hub.update(1/60)`);
+  await guest.shot('fabricated-prop');
+  const walkState=`(()=>{const mesh=__game.hub.scene.getObjectByName('Fabricated prop');
+    if(!mesh?.isSkinnedMesh)return null;
+    const thighs=mesh.skeleton.bones.filter(bone=>bone.name==='Fabrication thigh');
+    return [mesh.position.x,mesh.position.z,mesh.rotation.y,...thighs.map(bone=>bone.rotation.x)]})()`;
+  const sample=`__game.hub.fabrication.animate(${placed[10]+1225}); ${walkState}`;
+  if(customSheet){
+    await until(async()=>{
+      const motion=await guest.evaluate(walkState);
+      return motion&&Math.hypot(motion[0]-placed[0],motion[1]-placed[2])>.35&&Math.abs(motion[3]-motion[4])>.22;
+    },'a real walk stride');
+    assert.deepEqual(await guest.evaluate(sample),await host.evaluate(sample),'peers agree on patrol position and stride at the same time');
+    await guest.evaluate(`__game.hub.place(${placed[0]+1.80}, ${placed[2]+4.72}, -.23, -.19); __game.hub.update(1/60)`);
+    await guest.shot('fabricated-person-walking');
+    await guest.recordWalk(placed[10]);
+  }
+  const late=await page(url+'&room='+room,debugOrigin);
+  assert.deepEqual(await until(()=>late.evaluate(position),'late join prop'),placed);
+  if(customSheet)assert.deepEqual(await late.evaluate(sample),await host.evaluate(sample),'late join preserves the walk phase');
+  assert.deepEqual([...host.errors,...guest.errors,...late.errors],[]);
+  console.log(`Fabrication terminal, walk-away, demo mesh job, color, rotation, auto and manual sizing, host placement, and late join passed (${placed[4]} triangles).`);
+  }
+}finally{
+  for(const socket of clients)socket.close();
+  if(browser.exitCode===null){
+    browser.kill();
+    await Promise.race([once(browser,'exit'),delay(5000)]).catch(()=>{});
+  }
+  await close();
+  const checked=await realpath(temp);
+  if(dirname(checked)===tempParent)await rm(checked,{recursive:true,force:true,maxRetries:4,retryDelay:300});
+}

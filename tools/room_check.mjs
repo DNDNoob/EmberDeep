@@ -105,6 +105,9 @@ if(mob.status!==0)bad('mob_check failed:\n'+(mob.stdout+mob.stderr).trim());
 // ---- mp_check (the multiplayer message registry in src/mp/) --------------------------------------------------------------------
 const mpc=spawnSync(process.execPath,[resolve(root,'tools/mp_check.mjs')],{encoding:'utf8'});
 if(mpc.status!==0)bad('mp_check failed:\n'+(mpc.stdout+mpc.stderr).trim());
+// ---- hud_check (the HUD panel registry in src/hud/ and the achievement table) ----
+const hud=spawnSync(process.execPath,[resolve(root,'tools/hud_check.mjs')],{encoding:'utf8'});
+if(hud.status!==0)bad('hud_check failed:\n'+(hud.stdout+hud.stderr).trim());
 
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);

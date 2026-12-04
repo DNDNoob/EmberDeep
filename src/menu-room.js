@@ -13,6 +13,10 @@ import {BUNK_DOOR,BUNK_SPAWN,createBunkRoom,isBunkPosition} from './bunk-room.js
 import {createShipIntro} from './ship-intro.js';
 import {createLiftBay,createLiftPassage,createMineLanding,createMineRockGap,createShaftHead} from './mine-shaft.js';
 import {liftEye as eye,liftGateZ,liftCabinZ as shaftZ,liftCabinLamps,landingMazeZ} from './lift-dock.js';
+
+import {createFabricationStage} from './fabrication.js';
+import {createFabricationPrinter} from './fabrication-printer.js';
+import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationDeskReach} from './fabrication-protocol.js';
 import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 
@@ -28,12 +32,15 @@ const TROPHY={x:-19.98,z:12.36};
 const screenWidth=900,screenHeight=596;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
-export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName}){
+export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x14121d);
   scene.fog=new THREE.Fog(0x17151f,24,64);
   const hangarFog=new THREE.Fog(0x17151f,37,106);
   const lobby=new THREE.Group();scene.add(lobby);
+  const fabrication=createFabricationStage(lobby,fabricate);
+  const printer=createFabricationPrinter();
+  lobby.add(printer.group);
   const bunk=createBunkRoom(sfx,appearance),bunkScene=new THREE.Scene();
   bunkScene.background=scene.background;
   bunkScene.add(bunk.group,new THREE.HemisphereLight(0xddd5f9,0x877075,1.22));
@@ -54,6 +61,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   const proxy=new THREE.MeshBasicMaterial({visible:false});
   const hallTargets=[],targets=[],terminals={},galleries=new Map();
   const visitors=new Map(),stationLabels={};
+  let fabricationLine='',lastPrint=null;
+  const printerJobs=new Map();
   const zero={mx:0,my:0,lx:0,ly:0};
   let ride=null,focus=null,panel=null,guest=null,hosting=false,channel=null;
   let sharedSettings=null;
@@ -118,6 +127,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(Math.abs(b.x-desk.x)<2.48&&d>-0.45&&d<0.57)b.z=desk.z+f*0.57;
     }
     if(Math.abs(b.z-TROPHY.z)<2.45&&b.x<TROPHY.x+0.61)b.x=TROPHY.x+0.61;
+    const printerDepth=FABRICATION_DESK.depth/2+.24;
+    const dx=b.x-FABRICATION_DESK.x,dz=b.z-FABRICATION_DESK.z;
+    if(Math.abs(dx)<printerDepth&&Math.abs(dz)<FABRICATION_DESK.width/2+.24){
+      b.x=FABRICATION_DESK.x+(dx<0?-printerDepth:printerDepth);
+    }
     orrery?.block(b);
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
@@ -221,6 +235,19 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }
     box(desk,settings?green:gold,w*.45,y-h/2-.13,0.012,0.071,0.041,0.024);
     target(desk,{station:id},0,y,0.025,w,h,0.04);
+  }
+
+  terminals.fabrication={...FABRICATION_SCREEN,mount:printer.group};
+  stationLabels.fabrication={name:'3D Fabricator',sub:'Generate a prop',screen:printer.screen,text:''};
+  target(printer.group,{station:'fabrication'},0,1.3,FABRICATION_SCREEN.z+.025,FABRICATION_DESK.width,1.89,.04);
+
+  function syncPrinter(){
+    const activity=[...printerJobs.values()].at(-1)??lastPrint;
+    fabricationLine=activity?activity.name+' · '+activity.phase:'';
+    const label=stationLabels.fabrication;
+    label.text=fabricationLine;
+    label.screen.setLabel([label.name,fabricationLine||'READY  /  '+label.sub]);
+    printer.setActivity(activity?.phase,activity?.asset);
   }
 
   // The trophy case faces the room from the side wall near the hangar.
@@ -521,7 +548,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     study=null;orreryAim=bunkAim=null;orreryHint.textContent='';
   }
   // the lobby is only the active view on the title screen; elsewhere it shows no hint and ignores the orrery keys
-  function setActive(on){active=!!on;intro?.show(active);if(!active){study=null;orreryAim=bunkAim=null;bunk.highlight(null);orreryHint.textContent=''}}
+  function setActive(on){active=!!on;intro?.show(active);if(!active){fabrication.cancel();study=null;orreryAim=bunkAim=null;bunk.highlight(null);orreryHint.textContent=''}}
   function syncArchives(groups,override=false){
     for(const portal of portals){
       const entries=groups[portal.id],known=entries.filter(e=>e.data).length;
@@ -546,7 +573,9 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const entry=hit.object.userData.entry;
       const distance=hit.point.distanceTo(camera.position);
       if(entry.lift&&(ride||walker.b.z>wallZ-0.3||distance>4.3))continue;
-      if(entry.station&&(terminals[entry.station].f||1)*(walker.b.z-terminals[entry.station].z)<=0.06)continue;
+      if(entry.station==='fabrication'){
+        if(!fabricationDeskReach(walker.b))continue;
+      }else if(entry.station&&(terminals[entry.station].f||1)*(walker.b.z-terminals[entry.station].z)<=0.06)continue;
       if(ride&&!entry.lift)continue;
       if(entry.kind){
         const portal=portals.find(p=>p.id===entry.kind);
@@ -560,10 +589,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   const stationForm=document.getElementById('title');
   function projectPanel(width,height,id,form,viewCamera=camera,model=null){
     const desk=terminals[id];
+    const mount=model??desk.mount;
     const w=desk.w||terminalWidth,h=desk.h||terminalHeight;
     const projected=panelCorners.map(([x,y])=>{
       worldPoint.set(desk.x+(desk.f||1)*x*w/terminalWidth,desk.y+y*h/terminalHeight,desk.z+(desk.f||1)*0.015);
-      if(model)model.localToWorld(worldPoint);
+      if(mount)mount.localToWorld(worldPoint);
       worldPoint.applyMatrix4(viewCamera.matrixWorldInverse);
       if(worldPoint.z>=-viewCamera.near)return null;
       worldPoint.applyMatrix4(viewCamera.projectionMatrix);
@@ -573,6 +603,19 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       projected.every(([,y])=>y<0)||projected.every(([,y])=>y>height)){
       form.style.visibility='hidden';return false;
     }
+    if(id==='fabrication'){
+      // Keep the controls reachable when a close view crops the physical screen.
+      const xs=projected.map(p=>p[0]),ys=projected.map(p=>p[1]);
+      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
+      const margin=14,s=Math.min(1,(width-2*margin)/(right-left),(height-2*margin)/(bottom-top));
+      if(s<=0)return false;
+      const cx=(left+right)/2,cy=(top+bottom)/2;
+      const hw=(right-left)*s/2,hh=(bottom-top)*s/2;
+      const px=clamp(cx,margin+hw,width-margin-hw),py=clamp(cy,margin+hh,height-margin-hh);
+      for(const point of projected){
+        point[0]=px+(point[0]-cx)*s;point[1]=py+(point[1]-cy)*s;
+      }
+    }
     const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=projected;
     const dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3;
     const dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
@@ -580,7 +623,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     if(!Number.isFinite(det)||Math.abs(det)<0.001){form.style.visibility='hidden';return false}
     // A projective transform pins all four corners of the native form to the display.
     const u=(dx3*dy2-dx2*dy3)/det,v=(dx1*dy3-dx3*dy1)/det;
-    const logicalWidth=width<620?480:screenWidth,logicalHeight=width<620?318:screenHeight;
+    const logicalWidth=width<620?480:screenWidth;
+    const logicalHeight=id==='fabrication'?(width<620?286:510):(width<620?318:screenHeight);
     form.style.width=logicalWidth+'px';
     form.style.height=logicalHeight+'px';
     form.style.transform=`matrix3d(${(x1-x0+u*x1)/logicalWidth},${(y1-y0+u*y1)/logicalWidth},0,${u/logicalWidth},${(x3-x0+v*x3)/logicalHeight},${(y3-y0+v*y3)/logicalHeight},0,${v/logicalHeight},0,0,1,0,${x0},${y0},0,1)`;
@@ -663,12 +707,19 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     for(const [id,{model}] of visitors)if(!seen.has(id)){
       model.removeFromParent();model.geometry.dispose();model.material.dispose();visitors.delete(id);
     }
+    let jobsChanged=false;
+    for(const [id,job] of printerJobs){
+      if((id!==null&&!seen.has(id))||performance.now()-job.updated>182000){
+        printerJobs.delete(id);jobsChanged=true;
+      }
+    }
+    if(jobsChanged)syncPrinter();
     for(const [id,label] of Object.entries(stationLabels)){
       if(id==='lift')continue;
-      const name=users[id]||'';
+      const name=id==='fabrication'&&fabricationLine?fabricationLine:users[id]||'';
       if(label.text===name)continue;
       label.text=name;
-      if(name)label.screen.setLabel([label.name,name+' at terminal']);
+      if(name)label.screen.setLabel([label.name,id==='fabrication'&&fabricationLine?name:name+' at terminal']);
       else label.screen.setLabel(label.idle?label.idle():[label.name,'READY  /  '+label.sub]);
     }
   }
@@ -681,7 +732,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }else lookStep(view,dt,input.lx,input.ly);
     if(!study){bunk.update(dt,walker.b);walker.step(dt,input,view.yaw)}
     tickLift(Math.min(elapsed,0.25));
-    if(active&&!ride)orrery?.animate(dt);
+    if(active&&!ride){orrery?.animate(dt);printer.animate(dt)}
     pose();if(ride)cabin.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer.set(0,0),camera);
     bunkAim=active&&!ride?bunk.aim(raycaster,walker.b):null;
@@ -693,10 +744,14 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }
     if(panel){
       const desk=terminals[panel];
-      if(panel==='lift'&&!onLiftPlatform(walker.b)||(desk.f||1)*(walker.b.z-desk.z)<=0.08||
-        Math.hypot(walker.b.x-desk.x,walker.b.z-desk.z)>(panel==='lift'?4:6.5))onLeavePanel();
+      const outOfReach=panel==='fabrication'?!fabricationDeskReach(walker.b):
+        (panel==='lift'&&!onLiftPlatform(walker.b))||(desk.f||1)*(walker.b.z-desk.z)<=0.08||
+        Math.hypot(walker.b.x-desk.x,walker.b.z-desk.z)>(panel==='lift'?4:6.5);
+      if(outOfReach)onLeavePanel();
     }
     focus=aim();
+    if(active)fabrication.animate();
+    if(fabrication.editing&&!paused&&!ride)fabrication.aim(camera,walker.b);
     raycaster.setFromCamera(pointer.set(0,0),camera);
     orreryAim=pickOrrery();
     const control=orreryAim&&orrery.controlLabel(orreryAim);
@@ -807,7 +862,17 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
   return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
-    intro,wakeIntro(){intro?.wakeAlarm()},
+    intro,wakeIntro(){intro?.wakeAlarm()},fabrication,
+    setFabricationActivity(id,name,phase,asset){
+      const activity={name,phase,asset,updated:performance.now()};
+      printerJobs.delete(id);
+      if(FABRICATION_WORK_PHASES.includes(phase))printerJobs.set(id,activity);
+      else lastPrint=activity;
+      syncPrinter();
+    },
+    clearFabricationActivity(){
+      printerJobs.clear();lastPrint=null;syncPrinter();
+    },
     get lobbyReady(){return lobbyReady},get bunkDoorOpen(){return bunk.open},
     canWarmLift,warmStill,
     buildLobbyStep(){const build=lobbyBuilders.shift();if(!build)return false;build();return true},
@@ -917,6 +982,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     interact(){
       if(intro?.active){intro.use();return}
       pose();
+      if(fabrication.editing){if(fabrication.aim(camera,walker.b))fabrication.commit();return}
       raycaster.setFromCamera(pointer.set(0,0),camera);
       const vanityHit=active&&!ride&&bunk.aim(raycaster,walker.b);
       if(vanityHit){bunk.use(vanityHit);return}
@@ -936,6 +1002,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(intro?.active)return intro.use(x,y);
       pose();
       const aimCamera=externalView&&!study?displayCamera:camera;
+      if(fabrication.editing)return fabrication.aim(aimCamera,walker.b,x,y)&&fabrication.commit();
       raycaster.setFromCamera(pointer.set(x,y),aimCamera);
       const vanityHit=active&&!ride&&bunk.aim(raycaster,walker.b);
       if(vanityHit){bunk.use(vanityHit);return true}

@@ -13,6 +13,7 @@ defineMessages('lobby',{
     if(MP.host){
       if(MP.ship&&hub.intro)mpSend({k:'shipWorld',world:hub.intro.crewWorld()},from);
       terminalSession.sync();
+      ctx.publishFabrication(from);
       if(!sharedLift.trip)publishLiftSelection(from);
       else if(hub.riding)mpSend({k:'liftStart',...sharedLift.trip.packet},from);
     }

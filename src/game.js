@@ -60,6 +60,9 @@ import {createMenuRoom,onLiftPlatform} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
+import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
+import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
+  readFabricationPlacement,validFabricationAsset,validFabricationPlacementId} from './fabrication-protocol.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
 import {createAccount} from './account.js';
@@ -75,6 +78,8 @@ import {WEAPONS,WEAPON} from './weapons.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
+import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine,CHORD_NOTES} from './maze-puzzles.js';
+import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js';
 import {clamp} from './lib/math.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
 
@@ -529,6 +534,10 @@ function genFloor(seedStr,depth,look){
   if(safe?.wheel)npcs.push({type:'pat',x:safe.wheel.pat[0],z:safe.wheel.pat[1],ph:(safe.tx*7.31+safe.ty*3.7)%6.28,used:true,
     yaw:Math.atan2(safe.wheel.nz,safe.wheel.nx)});
   potPlaceBrewer(safe,npcs);smithPlace(safe,npcs);
+  const latch=planMazeLatch(floor,seedStr,depth);
+  if(latch)Object.defineProperty(floor,'latch',{value:latch,writable:true});
+  const riddler=planRiddler(floor,seedStr,depth);
+  if(riddler)Object.defineProperty(floor,'riddler',{value:riddler,writable:true});
   return floor;
 }
 function trapExt(tr,time){const t=(time+tr.ph)%2.8;return t<0.12?t/0.12:t<1.0?1:t<1.2?1-(t-1)/0.2:0}
@@ -2625,7 +2634,7 @@ function useHaunted(showGuard=true){
   return false;
 }
 const hauntedGuardGone=()=>!F.shades.some(s=>s.type===GROUNDSKEEPER&&!s.dead);
-function act(flash=true){if(loading||FX.frozen||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
+function act(flash=true){if(loading||FX.frozen||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(state==='play'&&(helpStart()||useHaunted()))return;if(state==='play'&&F&&F.boss&&bpUse())return;if(state==='play'&&riddlerUse())return;if(floorLiftInReach())openStation('lift');else if(state==='play'&&nearNpc)openTalk(nearNpc);else if(state==='play'&&nearDoor)sdoorOpen(nearDoor,true);else if(flash)useFlash()}
 // mouse: left click attacks with a weapon in hand (or talks / opens when you have none), right click flashes
 function clickL(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(floorLiftInReach())act(false);else if(F.haunted&&useHaunted(false))return;else if(wHeld()&&!nearNpc&&!nearDoor)wAttack();else if((F?.boss||F?.haunted)&&!nearNpc&&!nearDoor)wPunch();else act(false)}
 function clickR(){if(state!=='play'||glParkHeld())return;emoteStop();if(P.down){mpCycle();return}if(!loading&&!FX.frozen)useFlash()}
@@ -4490,6 +4499,7 @@ function wSend(hits){
 // ---- the host: health, knockback, wounds and death
 function wApply(h,by){
   const s=F.shades[h.i];if(!s||s.x<0||s.dead||s.type===3||s.down>0)return;
+  if(s.gate)return;
   if(!(s.hpMax>0)){s.hpMax=wMaxHp(s);s.hp=s.hpMax}
   if(s.type===6){if(s.immune&&!h.ddr){if(by===potMe()&&(BS.said.imm||0)<R.time-4){BS.said.imm=R.time;say('It does not even flinch. He only respects the dance.',2.2)}return}if(!bossStruck(s,by))return}
   const e=s.pe||{};if(e.dodge&&Math.random()<0.5){s.hpShow=1;return}   // Lucky Clover / Phantom Step on a monster: half the blows miss
@@ -5160,7 +5170,7 @@ function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;co
 const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
   los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,face,potPlace,grannyWoozy,grannyGrab,fizzMe,fizzRattle,noise,
-  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,
+  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,riddlerMind,
   get MP(){return MP},tone,shake:v=>{pkShake=Math.max(pkShake,v)}};
 // the old window.__game.<name>Tick(s,dt,TG,MD) test hooks: set the targets and the distance field, then run the descriptor's tick
 const mobTickHook=type=>(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(type).tick(s,dt,MOB_CTX)};
@@ -7562,7 +7572,13 @@ function solidAt(x,z){
 }
 let panelLvl=1;
 function torchRadius(fu){const mine=fu===undefined&&state!=='title';if(fu===undefined)fu=state==='title'?100:P.fuel;return (1.6+6.0*Math.sqrt(Math.max(0,fu)/100))*(atmosphereOf(F).torchK??1)*(mine?potTorch():1)}
-function blocked(x,z){return solidAt(x-PR,z-PR)||solidAt(x+PR,z-PR)||solidAt(x-PR,z+PR)||solidAt(x+PR,z+PR)||BS.hz.length>0&&bossWallAt(x,z)}
+function blocked(x,z){return solidAt(x-PR,z-PR)||solidAt(x+PR,z-PR)||solidAt(x-PR,z+PR)||solidAt(x+PR,z+PR)||BS.hz.length>0&&bossWallAt(x,z)||riddlerBlocks(x,z)}
+function riddlerBlocks(x,z){
+  if(!F?.shades)return false;
+  const tx=Math.floor(x),ty=Math.floor(z);
+  for(const s of F.shades)if(s.gate&&!s.dead&&s.state!==2&&s.gx===tx&&s.gy===ty)return true;
+  return false;
+}
 const aboveCastleGround=(feet=P.y)=>!!F?.castle&&feet>=CASTLE_GALLERY-.118;
 const castleFloorBlocked=(x,z,feet)=>!(aboveCastleGround(feet)&&castleTunnelAt(F.castle,x,z))&&blocked(x,z);
 function mazeCell(x,z){
@@ -7578,6 +7594,127 @@ function los(x0,z0,x1,z1,feet=0){
   for(let i=1;i<n;i++){const t=i/n;const x=x0+dx*t,z=z0+dz*t;if(solidAt(x,z)||F.haunted&&hauntedBlocked(F.haunted,x,z,feet+.8,.12,.038))return false}
   return true;
 }
+let latchMarks=null;
+function syncLatchMarks(){
+  if(latchMarks){scene.remove(latchMarks);latchMarks.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material&&o.material.dispose)o.material.dispose()});latchMarks=null}
+  const L=F&&F.latch;if(!L)return;
+  latchMarks=new THREE.Group();
+  const ring=(plate,color,inner,outer,y)=>{
+    const m=new THREE.Mesh(new THREE.RingGeometry(inner,outer,28),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.92,side:THREE.DoubleSide,depthWrite:false}));
+    m.rotation.x=-Math.PI/2;m.position.set(plate[0]+0.5,y||0.035,plate[1]+0.5);latchMarks.add(m);
+  };
+  if(L.kind==='trade'){
+    ring(L.a,0xe7c27a,0.16,0.26);ring(L.a,0x9fd7ff,0.26,0.38,0.045);
+    ring(L.b,0x9fd7ff,0.16,0.26);ring(L.b,0xe7c27a,0.26,0.38,0.045);
+  }else if(L.kind==='still'){
+    ring(L.a,0xb9a48a,0.2,0.42);ring(L.b,0x7f92a3,0.2,0.42);
+  }else if(L.kind==='gaze'){
+    ring(L.a,0xe7c27a,0.16,0.34);ring(L.b,0x9fd7ff,0.16,0.34);
+    const ang=Math.atan2(L.b[1]-L.a[1],L.b[0]-L.a[0]);
+    const tick=(plate,color,dir)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.015,0.045),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.95,depthWrite:false}));
+      m.position.set(plate[0]+0.5+Math.cos(dir)*0.28,0.04,plate[1]+0.5+Math.sin(dir)*0.28);
+      m.rotation.y=-dir;latchMarks.add(m);
+    };
+    tick(L.a,0xe7c27a,ang);tick(L.b,0x9fd7ff,ang+Math.PI);
+  }else if(L.kind==='away'){
+    ring(L.a,0xb7c4b0,0.16,0.34);ring(L.b,0xb7c4b0,0.16,0.34);
+    const ang=Math.atan2(L.b[1]-L.a[1],L.b[0]-L.a[0]);
+    const tick=(plate,color,dir)=>{
+      const m=new THREE.Mesh(new THREE.BoxGeometry(0.22,0.015,0.045),new THREE.MeshBasicMaterial({color,transparent:true,opacity:0.95,depthWrite:false}));
+      m.position.set(plate[0]+0.5+Math.cos(dir)*0.28,0.04,plate[1]+0.5+Math.sin(dir)*0.28);
+      m.rotation.y=-dir;latchMarks.add(m);
+    };
+    tick(L.a,0xd5e0cf,ang+Math.PI);tick(L.b,0xd5e0cf,ang);
+  }else if(L.kind==='rope'){
+    ring(L.a,0xb08948,0.16,0.36);ring(L.b,0x6b5344,0.16,0.34);
+    const coil=new THREE.Group();coil.userData.rope=1;
+    for(let i=0;i<3;i++){
+      const m=new THREE.Mesh(new THREE.TorusGeometry(0.11+i*0.02,0.016,6,16),new THREE.MeshBasicMaterial({color:0xc4a46a}));
+      m.rotation.x=Math.PI/2;m.position.y=0.045+i*0.018;coil.add(m);
+    }
+    coil.position.set(L.a[0]+0.5,0,L.a[1]+0.5);latchMarks.add(coil);latchMarks.userData.coil=coil;
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.46,0.08),new THREE.MeshBasicMaterial({color:0x6b5344}));
+    post.position.set(L.b[0]+0.5,0.25,L.b[1]+0.5);latchMarks.add(post);
+    const segs=[];
+    for(let i=0;i<16;i++){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.032,6,5),new THREE.MeshBasicMaterial({color:0xc4a46a}));
+      m.userData.rope=1;m.visible=false;latchMarks.add(m);segs.push(m);
+    }
+    latchMarks.userData.segs=segs;
+  }else if(L.kind==='chord'){
+    for(const p of L.plates){
+      const note=CHORD_NOTES[p[2]]||CHORD_NOTES[0];
+      ring(p,note.color,0.16,0.4);
+      const disc=new THREE.Mesh(new THREE.CircleGeometry(0.09,18),new THREE.MeshBasicMaterial({color:note.color,transparent:true,opacity:0.5,side:THREE.DoubleSide,depthWrite:false}));
+      disc.rotation.x=-Math.PI/2;disc.position.set(p[0]+0.5,0.05,p[1]+0.5);latchMarks.add(disc);
+    }
+  }else if(L.kind==='tally'||L.kind==='twins'){
+    for(const p of L.plates){
+      ring(p,0xcbb892,0.18,0.38);
+      const n=p[2],cracked=p[3];
+      for(let i=0;i<n+(cracked?1:0);i++){
+        const ang=-0.7+i*0.42,broken=cracked&&i===n;
+        const m=new THREE.Mesh(new THREE.BoxGeometry(0.045,0.02,0.045),new THREE.MeshBasicMaterial({color:broken?0x5a4038:0xf0e2c4,transparent:true,opacity:broken?0.55:0.95,depthWrite:false}));
+        m.rotation.x=-Math.PI/2;m.position.set(p[0]+0.5+Math.cos(ang)*0.12,0.05,p[1]+0.5+Math.sin(ang)*0.12);latchMarks.add(m);
+        if(broken){const slash=new THREE.Mesh(new THREE.BoxGeometry(0.07,0.012,0.012),new THREE.MeshBasicMaterial({color:0x2a1814,depthWrite:false}));slash.rotation.x=-Math.PI/2;slash.rotation.z=0.8;slash.position.set(m.position.x,0.062,m.position.z);latchMarks.add(slash)}
+      }
+    }
+    if(L.kind==='tally')for(let i=0;i<L.sum;i++){
+      const m=new THREE.Mesh(new THREE.SphereGeometry(0.035,8,6),new THREE.MeshBasicMaterial({color:0xffe1a8,transparent:true,opacity:0.92,depthWrite:false}));
+      m.position.set(L.mark[0]+0.5+(i-(L.sum-1)/2)*0.09,0.72,L.mark[1]+0.5);latchMarks.add(m);
+    }
+  }else{
+    ring(L.a,L.kind==='lantern'?0xffb15a:0xe7c27a,0.16,0.36);ring(L.b,0x9fd7ff,0.16,0.36);
+  }
+  scene.add(latchMarks);
+}
+function poseRope(){
+  const L=F&&F.latch;
+  if(!latchMarks||!L||L.kind!=='rope')return;
+  const segs=latchMarks.userData.segs,reach=L.reach||0;
+  const ax=L.a[0]+0.5,az=L.a[1]+0.5,bx=L.b[0]+0.5,bz=L.b[1]+0.5;
+  const sag=0.05+0.26*(1-Math.min(1,reach));
+  if(segs)for(let i=0;i<segs.length;i++){
+    const t=(i+1)/(segs.length+1),along=t*reach,m=segs[i];
+    m.visible=reach>0.03;
+    m.position.set(ax+(bx-ax)*along,0.07+Math.sin(t*Math.PI)*sag*Math.min(1,reach*1.2),az+(bz-az)*along);
+  }
+  const coil=latchMarks.userData.coil;
+  if(coil){const s=0.32+0.68*(1-Math.min(1,reach));coil.scale.set(s,s,s)}
+}
+function latchBodies(){
+  const B=[];
+  if(!P.down&&!P.away&&!(P.ko>0))B.push({id:MP.id||'me',x:P.x,z:P.z,fuel:P.fuel,yaw:P.yaw});
+  if(MP.on)for(const p of MP.peers.values()){
+    if(!p.run||p.down||p.away||p.ko||p.d!==R.depth||p.x===undefined||!mpFresh(p))continue;
+    B.push({id:p.id,x:p.x,z:p.z,fuel:p.fu??0,yaw:p.yaw||0});
+  }
+  return B;
+}
+function chordHear(dt,crowd){
+  const L=F.latch;
+  if(!L||L.kind!=='chord'||!L.notes||!L.mark)return;
+  const d=Math.hypot(P.x-(L.mark[0]+0.5),P.z-(L.mark[1]+0.5));
+  if(d<14&&!L.was){
+    const cycle=2.3;
+    L.chordT=(L.chordT||0)+dt;
+    const phase=Math.floor(L.chordT/cycle),u=L.chordT-phase*cycle;
+    const slot=u<0.5?0:u<1.05?1:-1;
+    if(slot!==L.chordSlot){
+      L.chordSlot=slot;
+      if(slot>=0)tone(CHORD_NOTES[L.notes[slot]].freq,0.4,'sine',0.04*Math.max(0.2,1-d/14));
+    }
+  }
+  const now=new Set();
+  for(const b of crowd)for(let i=0;i<L.plates.length;i++){
+    const p=L.plates[i];
+    if(Math.abs(b.x-(p[0]+0.5))<0.46&&Math.abs(b.z-(p[1]+0.5))<0.46)now.add(b.id+'#'+i);
+  }
+  const prev=L.chordFeet||new Set();
+  if(d<16)for(const key of now)if(!prev.has(key))tone(CHORD_NOTES[L.plates[+key.slice(key.indexOf('#')+1)][2]].freq,0.26,'triangle',0.07);
+  L.chordFeet=now;
+}
 function loadFloor(depth,look){
   installFloor(depth,genFloor(R.seed,depth,look));
 }
@@ -7586,7 +7723,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   R.depth=depth;
   if(!archiveRun&&!nextFloor.boss?.research&&depth>deepest&&!(URL_DEPTH&&depth===R.startDepth)){deepest=depth;store.set('deepest',deepest)}
   if(F?.npcs)for(const npc of F.npcs)disposeGpuRig(npc);
-  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();
+  R.xray=0;R.guide=0;GD.have=false;GD.key='';F=nextFloor;bossReset();syncLatchMarks();spawnRiddler(F);
   if(mobRecorder)showMobRecorder(null);
   F.mobRecorders?.clear();
   POT.zones=[];POT.proj=[];POT.fx=[];W.shots=[];P.fizz=0;P.woozy=0;P.hug=null;POT.hist=[];POT.apo=null;POT.stop=0;canvas.style.filter='';for(const k of['life','allmon','xray','gems','phase','hold'])POT.ps[k]=0;TK=null;WOF.here=false;panelLvl=1;P.grab=null;clearMooseLures();mimicReset();
@@ -7627,6 +7764,11 @@ function onTileChange(){
     const i=y*F.W+x;
     if(F.g[i]===1||F.g[i]===2||F.seen[i]||(F.pocketMask[i]&&i!==P.ty*F.W+P.tx))continue;
     if(los(P.x,P.z,x+0.5,y+0.5,F.haunted?hauntedStory(P.y)*STORY:0))F.seen[i]=1;
+  }
+  if(F.latch&&!F.latch.noticed&&state==='play'){
+    const L=F.latch,see=q=>F.seen[q[1]*F.W+q[0]];
+    const plates=L.plates?L.plates:[L.a,L.b];
+    if(plates.some(see)){L.noticed=true;say(latchLine(L,'notice'),3.2)}
   }
 }
 // ?depth=N lets a new run begin at any depth from 1 to 40 without touching the saved record
@@ -8167,6 +8309,7 @@ function mpPeer(id){
 const hostName=()=>{const h=MP.peers.get(MP.hostId);return h?h.name:'the host'};
 function mpOpen(code){
   MP.code=code;MP.on=true;MP.local=new URLSearchParams(location.search).get('net')==='local';
+  resetFabrication(true);
   resetSharedLift();
   const room=openRoom(code,MP.local);MP.room=room;MP.id=room.id;
   room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host)mpSend(mpCfg(),id);if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
@@ -8183,6 +8326,7 @@ function mpLeave(endIfDown){
   phoneChatLog.replaceChildren();
   if(MP.room)try{MP.room.leave()}catch(e){}
   Object.assign(MP,{room:null,on:false,host:false,guest:false,ship:false,hostId:null,run:null,wantJoin:false,code:'',follow:null});
+  resetFabrication(false);
   hub.intro?.releaseCrewSync();
   phone.sync(mobResearch,false,F?.boss?.research);
   clearMooseLures();P.moosePending=null;
@@ -8767,6 +8911,112 @@ function mpBinary(buf,meta,from){
 // the moment returns {key}. Anything that fails just falls back to the built-in choice.
 // the service moved from port 7792 to 7794; a saved old default follows it
 const BRAIN={on:!!store.get('brain',false),url:String(store.get('brainUrl','http://127.0.0.1:7794/emberdeep')).replace('127.0.0.1:7792/','127.0.0.1:7794/'),next:'',busy:false,ok:null};
+const RID={s:null,open:false};
+function spawnRiddler(floor){
+  const plan=floor&&floor.riddler;
+  if(!plan||floor.shades.some(s=>s.gate))return;
+  floor.shades.push(riddlerShade(plan));
+}
+function riddlerHere(){
+  if(!F||state!=='play'||P.down)return null;
+  let best=null,bd=1.75;
+  for(const s of F.shades){
+    if(!s.gate||s.dead||s.state===2||s.x<0)continue;
+    const d=Math.hypot(s.x-P.x,s.z-P.z);
+    if(d<bd&&los(P.x,P.z,s.x,s.z)){bd=d;best=s}
+  }
+  return best;
+}
+function riddlerPrompt(){
+  const s=riddlerHere();
+  if(!s)return '';
+  if(s.tries>=3)return 'The figure has gone quiet.';
+  if(!s.riddle)return 'The figure is thinking.';
+  return controlLabel('use')+': answer the figure';
+}
+function riddlerNear(){return !!riddlerHere()}
+function riddleBox(){
+  if(RID.el)return;
+  const el=document.createElement('div');
+  el.style.cssText='position:fixed;left:50%;bottom:18%;transform:translateX(-50%);width:min(520px,92vw);z-index:8;display:none;text-align:center;font-family:Georgia,serif;color:#f3e6cf;text-shadow:0 2px 6px #000';
+  const q=document.createElement('div');q.style.cssText='font-size:18px;line-height:1.35;margin-bottom:8px';
+  const input=document.createElement('input');input.maxLength=80;input.autocomplete='off';
+  input.placeholder='Answer, then Enter. Esc to step back.';
+  input.style.cssText='width:100%;box-sizing:border-box;font:16px Georgia,serif;padding:8px 10px;background:rgba(20,14,10,.88);color:#f3e6cf;border:1px solid rgba(230,197,106,.5)';
+  input.addEventListener('keydown',e=>{e.stopPropagation();if(e.code==='Enter'||e.code==='NumpadEnter'){e.preventDefault();riddleSubmit()}else if(e.code==='Escape'){e.preventDefault();riddleClose()}});
+  el.append(q,input);document.body.appendChild(el);RID.el=el;RID.q=q;RID.input=input;
+}
+function riddleOpen(s){
+  riddleBox();RID.s=s;RID.open=true;RID.q.textContent=s.riddle+'  ('+(3-(s.tries|0))+' left)';
+  RID.el.style.display='block';RID.input.value='';for(const k in keys)keys[k]=false;
+  if(document.pointerLockElement)document.exitPointerLock();RID.input.focus();
+}
+function riddleClose(){
+  if(!RID.open)return;RID.open=false;RID.s=null;RID.el.style.display='none';RID.input.blur();
+  if(state==='play'&&!touch.on)lock();
+}
+function riddlerUse(){
+  const s=riddlerHere();if(!s||s.state===2)return false;
+  if(s.tries>=3){say('The figure has nothing more to say. The hall stays shut.',2.6);return true}
+  if(!s.riddle){say('The figure is still thinking.',2);return true}
+  riddleOpen(s);return true;
+}
+function riddleBroadcast(s,line){
+  if(!MP.on||!MP.host||!F)return;
+  mpSend({k:'rd',d:R.depth,i:F.shades.indexOf(s),q:s.riddle||'',n:s.tries|0,st:s.state|0,say:line||''});
+}
+function riddleApply(m){
+  const s=F&&F.shades&&F.shades[m.i|0];if(!s||!s.gate)return;
+  if(typeof m.q==='string'&&m.q)s.riddle=m.q.slice(0,240);
+  if(Number.isInteger(m.n))s.tries=m.n;
+  if((m.st|0)===2)s.state=2;
+  if(m.say)say(String(m.say).slice(0,240),3.2);
+}
+function riddleSpeak(s){
+  if(!s.riddle||s.said||s.state===2||s.tries>=3)return;
+  if(Math.hypot(s.x-P.x,s.z-P.z)>3.5)return;
+  s.said=true;say('A hooded figure: "'+s.riddle+'"',6.5);
+}
+function riddleFetch(s){
+  s.busy=true;
+  const salt=String(R.seed)+'#'+R.depth+'#'+s.gx+','+s.gy+'#'+Math.random().toString(36).slice(2);
+  const done=(riddle,answer,local)=>{s.busy=false;s.riddle=String(riddle).slice(0,240);s.answer=String(answer).slice(0,80);s.local=!!local;s.said=false;riddleBroadcast(s,'');riddleSpeak(s)};
+  const fb=()=>{const q=fallbackRiddle(salt);done(q.riddle,q.answer,true)};
+  fetch(BRAIN.url+'/riddle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({depth:R.depth,salt})})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      if(j&&typeof j.riddle==='string'&&j.riddle.trim()&&typeof j.answer==='string'&&j.answer.trim()){BRAIN.ok=true;done(j.riddle,j.answer,false)}
+      else fb();
+    }).catch(()=>{BRAIN.ok=false;fb()});
+}
+function riddleJudge(s,guess){
+  if(!s||s.judging||s.state===2||s.tries>=3)return;
+  const g=String(guess||'').trim().slice(0,80);if(!g)return;
+  s.judging=true;
+  const finish=ok=>{
+    s.judging=false;
+    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);tone(196,0.22,'sine',0.07,0,262);return}
+    s.tries=(s.tries|0)+1;const left=3-s.tries;
+    const line=left>0?'That is not it. '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The hall stays shut.';
+    riddleBroadcast(s,line);say(line,3);
+  };
+  if(s.local||!s.answer){finish(riddleMatch(g,s.answer));return}
+  fetch(BRAIN.url+'/judge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({riddle:s.riddle,answer:s.answer,guess:g})})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      if(j&&typeof j.ok==='boolean'){BRAIN.ok=true;finish(j.ok)}else finish(riddleMatch(g,s.answer));
+    }).catch(()=>{BRAIN.ok=false;finish(riddleMatch(g,s.answer))});
+}
+function riddleSubmit(){
+  const s=RID.s,guess=RID.input?RID.input.value:'';riddleClose();if(!s)return;
+  if(MP.guest){if(MP.hostId)mpSend({k:'rda',d:R.depth,i:F.shades.indexOf(s),g:String(guess).slice(0,80)},MP.hostId);return}
+  riddleJudge(s,guess);
+}
+function riddlerMind(s){
+  riddleSpeak(s);
+  if(MP.guest||s.state===2||s.tries>=3||s.riddle||s.busy)return;
+  let near=Math.hypot(s.x-P.x,s.z-P.z)<9;
+  if(!near&&MP.host)for(const p of MP.peers.values())if(p.run&&!p.down&&p.d===R.depth&&p.x!==undefined&&mpFresh(p)&&Math.hypot(s.x-p.x,s.z-p.z)<9)near=true;
+  if(near)riddleFetch(s);
+}
 function mimicHear(id,c){
   if(!MP.host||!BRAIN.on)return;
   fetch(BRAIN.url+'/transcribe',{method:'POST',headers:{'Content-Type':c.type||'audio/webm'},body:c.buf.slice(0)})
@@ -8992,6 +9242,15 @@ addEventListener('keydown',e=>{
   if(actionPressed('brightUp',e))setBright(bright+0.15);
   if(actionPressed('brightDown',e))setBright(bright-0.15);
   if(state==='title'){
+    if(hub.fabrication.editing&&['Escape','KeyQ','KeyR','Minus','Equal'].includes(e.code)){
+      e.preventDefault();
+      if(!e.repeat){
+        if(e.code==='KeyR')hub.fabrication.rotate();
+        else if(e.code==='Minus'||e.code==='Equal')hub.fabrication.resize(e.code==='Minus'?-.1:.1);
+        else hub.fabrication.cancel();
+      }
+      return;
+    }
     if(ap('titleUse',e)){e.preventDefault();hub.interact()}
   }
   else if(state==='play'&&P.hug&&ap('grannyMash',e)){grannyMash()}
@@ -9254,6 +9513,9 @@ function pollPad(){
     if(ph('beltNext')){if(POT.belt.length)potSel(1);else setBright(bright+0.15)}
   }else if(state==='title'){
     pad.sprint=pd('titleSprint');
+    if(hub.fabrication.editing&&hit(1))hub.fabrication.cancel();
+    if(hub.fabrication.editing&&hit(3))hub.fabrication.rotate();
+    if(hub.fabrication.editing&&(hit(14)||hit(15)))hub.fabrication.resize(hit(14)?-.1:.1);
     if(ph('titleCamera'))hub.intro?.toggleCamera();
     if(ph('pause'))lobbyPauseShow(true);   // ship settings when the intro is up, else the lobby pause
     else if(ph('titleUse'))hub.interact();
@@ -9374,6 +9636,7 @@ function sfx(n){
     case 'ding':tone(1046,0.22,'sine',0.16);tone(1568,0.32,'sine',0.11,0.07);break;
     case 'die':tone(220,1.6,'sawtooth',0.2,0,-180);break;
     case 'jump':tone(190,0.13,'sine',0.07,0,140);break;
+    case 'jet':noise(0.16,0.11,160,0.7);tone(120,0.14,'sawtooth',0.035,0,90);break;
     case 'spike':noise(0.07,0.22,3200,3);break;
     case 'door':tone(90,0.8,'sawtooth',0.14,0,-40);noise(0.7,0.2,300,1);break;
     case 'key':tone(1046,0.15,'triangle',0.12);tone(1568,0.3,'triangle',0.12,0.1);break;
@@ -9582,7 +9845,7 @@ function update(dt){
     const housePrompt=prop?useBtn+' · Examine '+prop.name:boots?
       (hauntedGuardGone()?useBtn+' · Take '+SPIKE_BOOTS:'The Groundskeeper guards the boots'):'';
     if(state==='play'){
-      const action=helpTarget()?'HELP':housePrompt?'USE':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
+      const action=riddlerNear()?'ANSWER':helpTarget()?'HELP':housePrompt?'USE':lift?'USE':best?'TALK':nd?'OPEN':'FLASH';
       if($('tFlash').textContent!==action)$('tFlash').textContent=action;
     }
     const pt=!best&&!nd&&state==='play'&&P.pick>0&&!P.down&&!P.away&&!P.grab?pkAim():null;
@@ -9595,7 +9858,7 @@ function update(dt){
       if(P.castleLadder)ladderHint='Toward the rungs: climb up · Away: climb down';
       else if(castleLadderNear(F.castle,P))ladderHint=P.y<.13?'Move into the ladder to climb up':'Move into the opening to climb down';
     }
-    if(state!=='room')setText('prompt',helpPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?controlLabel('use')+': use lift controls':best?controlLabel('talk')+': speak with '+NPC[best.type].name:nd?controlLabel('open')+': open the strange door':pt?pt.ok?controlLabel('pickaxe')+': break through this wall':'This wall will not break':''));}
+    if(state!=='room')setText('prompt',helpPrompt()||riddlerPrompt()||housePrompt||ladderHint||(F.boss&&!best&&!nd&&!lift&&bpPrompt()?bpPrompt():playerInArchiveCover()?(P.z>=2?'Hidden under the reading desk':'Hidden in the alcove'):inRoots?'Hidden under the roots':low?crouchHint:lift?controlLabel('use')+': use lift controls':best?controlLabel('talk')+': speak with '+NPC[best.type].name:nd?controlLabel('open')+': open the strange door':pt?pt.ok?controlLabel('pickaxe')+': break through this wall':'This wall will not break':''));}
   if(P.fuel<20&&!lowFuelSaid){lowFuelSaid=true;say(P.fuel<=0?'Your torch is out':'Your torch is guttering. Find oil.',3)}
   if(P.inv>0)P.inv-=dt;
   if(P.chill>0){P.chill-=dt;$('chill').style.opacity=clamp(P.chill/1.2,0,1)}else if(P.chill<0||P.chill===0&&$('chill').style.opacity!=='0'){P.chill=0;$('chill').style.opacity='0'}
@@ -9608,10 +9871,23 @@ function update(dt){
   }
   // exit
   sealMsgT-=dt;
+  if(F.latch&&state==='play'){
+    const crowd=latchBodies();
+    latchTick(F.latch,crowd,R.time);
+    const held=latchHeld(F.latch,crowd);
+    if(held&&latchNeeded(F.latch,crowd)&&!F.latch.was){F.latch.was=true;tone(196,0.22,'sine',0.07,0,262)}
+    else if(!held)F.latch.was=false;
+    if(!F.latch.stood&&latchTouch(F.latch,{x:P.x,z:P.z})){F.latch.stood=true;say(latchLine(F.latch,'step'),2.8)}
+    chordHear(dt,crowd);
+  }
   if(!upstairs&&Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<0.42&&P.y>-0.2){
-    if(P.shards>=3&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
+    const crowd=latchBodies();
+    const needLatch=latchNeeded(F.latch,crowd);
+    const heldLatch=!needLatch||latchHeld(F.latch,crowd);
+    if(P.shards>=3&&heldLatch&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
     if(trialLiftLock()){if(sealMsgT<=0){sealMsgT=3;say('Continue with the elevator.',2)}}
     else if(sealMsgT<=0&&F.boss){sealMsgT=3;say(`The seal holds while ${BOSSES[F.boss.i].name} lives.`,2.5);sfx('seal')}
+    else if(sealMsgT<=0&&P.shards>=3&&needLatch&&!heldLatch){sealMsgT=3;say(latchLine(F.latch,'seal'),2.8);sfx('seal')}
     else if(sealMsgT<=0){sealMsgT=3;const n=3-P.shards;say(`The seal holds. ${n} shard${n>1?'s':''} to go.`,2.5);sfx('seal')}
   }
   // locked gate
@@ -9660,7 +9936,10 @@ function update(dt){
   const archiveDist=archiveTargets?mpDist(archiveTargets,true):null;
   if(TG)potPowers(dt,TG);
   for(const s of F.shades){
-    if(s.dead||s.down>0){s.x=s.z=-99;s.state=0;s.vis=false;continue}
+    if(s.dead||s.down>0){
+      if(s.gate&&s.state!==2){s.dead=false;s.down=0;s.hp=s.hpMax||8;s.x=s.gx+0.5;s.z=s.gy+0.5}
+      else{s.x=s.z=-99;s.state=0;s.vis=false;continue}
+    }
     const species=researchMob(s.type);
     if(species&&!P.down&&state==='play'){
       discoverResearchMob(s);
@@ -9836,14 +10115,14 @@ function lurkTick(dt){
 /* ---------- fake glitches: things that look like bugs and are not ---------- */
 // Every one of these is deliberate. They are rare, they happen only on your own screen, and they
 // never start while something is hunting you, so they unsettle without ever costing a life.
-// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip') forces one for testing.
+// __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip'|'song') forces one for testing.
 // The freeze is the Frozen Frame (the park); __game.glitch('burn') forces the floor-11 version with the burning return on any floor.
 const GL={cd:60,used:{},frz:0,frzAfter:null,buzz:null,hist:[],histT:0,rb:null,rbN:0,figs:[],hole:null,fall:null,loop:null,
   ghosts:[],walked:null,queued:null,qT:0,peerH:new Map(),hudOv:{},hudSeq:null,chatT:0,dip:0,netEl:null,netT:0,park:null};
 const PARK=createGlitchPark(renderer,{audio:()=>ac&&!muted?ac:null,sfx});
 function glReset(){
   endWallClip();
-  glParkEnd(true);glFallEnd();glClearFreeze();GL.queued=null;
+  glParkEnd(true);glFallEnd();glClearFreeze();glSongEnd();GL.queued=null;
   GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.frz=0;GL.frzAfter=null;GL.hist=[];GL.rb=null;
   GL.figs=[];GL.ghosts=[];GL.fall=null;GL.loop=null;GL.hudOv={};GL.hudSeq=null;GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
   glHoleOff();
@@ -9894,6 +10173,7 @@ function glTick(dt,chasing){
   const opts=[['freeze',3],['rubber',3],['hud',4],['tpose',2],['hole',2.5]];
   if(R.depth>=3)opts.push(['fall',1]);
   if(MP.on&&mpAlive().length)opts.push(['replay',2]);
+  if(floorDef(F.kind).songGlitch)opts.push(['song',5]);
   const ok=opts.filter(o=>(GL.used[o[0]]|0)<(o[0]==='hud'?2:1));
   let sum=0;for(const o of ok)sum+=o[1];
   let r=Math.random()*sum,pick=null;for(const o of ok){r-=o[1];if(r<=0){pick=o[0];break}}
@@ -9941,6 +10221,7 @@ function glStartEffect(k,forced){
     case 'fall':return glFall();
     case 'loop':return glLoopTry(forced);
     case 'clip':return glClipForce();
+    case 'song':return glSong();
   }
   return false;
 }
@@ -10138,8 +10419,84 @@ function glFigure(kind){
   if(kind==='tpose')noise(0.3,0.05,4200,3);
   return true;
 }
+function glSongBegin(){
+  glSongEnd();
+  if(!ac||!sfxBus)return;
+  const dry=ac.createGain(),delay=ac.createDelay(1),fb=ac.createGain(),dull=ac.createBiquadFilter(),out=ac.createGain(),pan=ac.createStereoPanner();
+  delay.delayTime.value=0.27;fb.gain.value=0.34;dull.type='lowpass';dull.frequency.value=1600;out.gain.value=0.0001;
+  const osc=ac.createOscillator(),over=ac.createOscillator(),og=ac.createGain();
+  osc.type='sine';over.type='triangle';og.gain.value=0.2;
+  osc.connect(dry);over.connect(og);og.connect(dry);
+  dry.connect(out);dry.connect(delay);delay.connect(dull);dull.connect(fb);fb.connect(delay);dull.connect(out);
+  out.connect(pan);pan.connect(sfxBus);
+  osc.start();over.start();
+  GL.song={osc,over,out,pan};
+}
+function glSongEnd(){
+  const s=GL.song;if(!s)return;GL.song=null;
+  if(!ac)return;
+  try{s.out.gain.cancelScheduledValues(ac.currentTime);s.out.gain.setTargetAtTime(0.0001,ac.currentTime,0.04)}catch(e){}
+  try{s.osc.stop(ac.currentTime+0.25);s.over.stop(ac.currentTime+0.25)}catch(e){}
+}
+function glSongMix(f){
+  const s=GL.song;if(!s||!ac)return;
+  const notes=[784,698,659,587,659,698,784,880,784,659,587,523];
+  const freq=notes[Math.floor(f.t/0.34)%notes.length]*(1+0.012*Math.sin(f.t*11));
+  s.osc.frequency.setTargetAtTime(freq,ac.currentTime,0.03);
+  s.over.frequency.setTargetAtTime(freq*2,ac.currentTime,0.03);
+  const d=Math.hypot(f.x-P.x,f.z-P.z);
+  const vol=(muted?0:0.05)*Math.max(0.2,1-d/16);
+  s.out.gain.setTargetAtTime(Math.max(0.0001,vol),ac.currentTime,0.08);
+  const ang=Math.atan2(f.z-P.z,f.x-P.x)-P.yaw;
+  s.pan.pan.setTargetAtTime(clamp(Math.sin(ang),-0.75,0.75),ac.currentTime,0.06);
+}
+function glSong(){
+  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
+  const wall=(x,z)=>{
+    if(F.haunted)return hauntedBlocked(F.haunted,x,z,P.y,.5,.18);
+    if(F.castle)return castleFloorBlocked(x,z,P.y);
+    return blocked(x,z);
+  };
+  let spot=null;
+  for(let d=2.8;d<8.2;d+=0.35){
+    const x=P.x+fx*d,z=P.z+fz*d;
+    if(wall(x,z))break;
+    if(d>=4)spot=[x,z];
+  }
+  if(!spot)return false;
+  let y=0;
+  if(F.haunted)y=hauntedGround(spot[0],spot[1],P.y);
+  else if(aboveCastleGround())y=CASTLE_GALLERY;
+  GL.figs.push({kind:'song',x:spot[0],z:spot[1],sx:spot[0],sz:spot[1],y,yaw:0,t:0,seen:0,away:0,tick:0});
+  glSongBegin();
+  return true;
+}
+function drawSinger(f,t){
+  const skin=[0.96,0.82,0.74,1],gown=[0.82,0.84,0.88,2],hair=[0.2,0.14,0.12,5],shoe=[0.15,0.12,0.1,3],mouth=[0.62,0.22,0.24,1];
+  const yaw=Math.atan2(P.z-f.z,P.x-f.x),open=0.006+Math.max(0,Math.sin(t*8))*0.016,sc=0.7;
+  const paint=(ox,oz)=>{
+    const B={p:[f.x+ox,f.y||0,f.z+oz],R:rYaw(yaw),lo:[0,0,0]};
+    ball(B,[0.03*sc,0.02,0.03*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
+    ball(B,[-0.03*sc,0.02,-0.01*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
+    seg(B,[0,0.05,0],[0,0.46*sc,0],0.1*sc,0.075*sc,gown);
+    ball(B,[0.01*sc,0.58*sc,0],[0.075*sc,0.082*sc,0.07*sc],skin);
+    ball(B,[-0.015*sc,0.64*sc,-0.01*sc],[0.08*sc,0.04*sc,0.072*sc],hair);
+    ball(B,[0.055*sc,0.55*sc,0],[0.012*sc,open,0.018*sc],mouth,true);
+  };
+  if(((t*7)|0)%8===0)paint(Math.cos(yaw+1.4)*0.12,Math.sin(yaw+1.4)*0.12);
+  paint(0,0);
+}
 function glFigTick(dt){
   for(const f of GL.figs){
+    if(f.kind==='song'){
+      f.t+=dt;
+      const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
+      const inView=d<14&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.35&&los(P.x,P.z,f.x,f.z,f.y||0);
+      if(inView){f.seen+=dt;f.away=0}else f.away+=dt;
+      glSongMix(f);
+      if(d<1.55||(f.seen>0.15&&f.away>0.45)||f.t>12){f.dead=true;glSongEnd()}
+      continue;
+    }
     f.t+=dt;
     const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
     const inView=d<12&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.6&&los(P.x,P.z,f.x,f.z);
@@ -10155,7 +10512,7 @@ function glFigTick(dt){
   GL.figs=GL.figs.filter(f=>!f.dead);
 }
 function glDraw(t,ex,ez,fwx,fwz){
-  for(const f of GL.figs)drawTpose(f,t);
+  for(const f of GL.figs){if(f.kind==='song')drawSinger(f,t);else drawTpose(f,t)}
   const rewind=GL.archiveRewind;
   if(rewind){
     const [rx,rz,ryaw,ry]=rewind.h[Math.floor(rewind.i)];
@@ -10507,6 +10864,7 @@ function render(t,fieldPhoto=false){
   resize();
   if(!F){renderer.clear();return}
   UT.value=t;
+  if(latchMarks){const k=0.92+0.08*Math.sin(t*(F.latch?.kind==='still'?0.7:2.4));latchMarks.visible=state==='play'||state==='pause';for(const m of latchMarks.children)if(!m.userData.rope)m.scale.set(k,k,1);poseRope()}
   const title=state==='title';
   rangerDraw(!title&&state!=='dead',t);
   const DC=title?null:danceCam(),SC=STUDIO&&STUDIO.cam||DC;
@@ -10972,7 +11330,7 @@ const archive=Object.fromEntries(Object.keys(archiveCatalog).map(kind=>{
 const introParams=new URLSearchParams(location.search);
 const startShipIntro=introParams.get('ship')==='1'&&introParams.has('room')||introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
   !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
-const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,
+const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,fabricate:placeFabrication,
   cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
@@ -11056,6 +11414,84 @@ $('newsList').replaceChildren(...NEWS.map(post=>{
 document.querySelector('[data-phone-news]').replaceChildren(...[...$('newsList').children].map(el=>el.cloneNode(true)));
 const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
+let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
+const fabricationPending=new Set();
+function readFabricationRecords(values){
+  if(!Array.isArray(values)||values.length>FABRICATION_LIMIT)return null;
+  const records=[],ids=new Set();
+  for(const value of values){
+    const place=readFabricationPlacement(value,{allowPreviousBay:true});
+    if(!place||!validFabricationPlacementId(value.id)||ids.has(value.id)||!fabricationSpotFree(place,records))return null;
+    const walkAt=Number.isSafeInteger(value.walkAt)&&value.walkAt>=0?value.walkAt:0;
+    ids.add(value.id);records.push({...place,id:value.id,walkAt});
+  }
+  return records;
+}
+function resetFabrication(shared){
+  fabricationScope++;fabricationRevision=0;fabricationRequest=null;fabricationPending.clear();
+  hub.fabrication.cancel();hub.clearFabricationActivity();
+  hub.fabrication.setClock();
+  fabricated=shared?[]:readFabricationRecords(store.get('fabricationPlaced',[]))||[];
+  hub.fabrication.sync(fabricated);
+}
+function fabricationNotice(message){
+  if(state!=='title')return;
+  const notice=$('fabricationNotice');
+  clearTimeout(fabricationToast);notice.textContent=message;
+  fabricationToast=setTimeout(()=>{notice.textContent=''},3000);
+}
+function publishFabrication(to){
+  mpSend({k:'fabricationState',revision:fabricationRevision,placed:fabricated,time:Date.now()},to);
+}
+function fabricatorUsesTerminal(){
+  return state==='title'&&activeStation==='fabrication'&&!hub.riding&&fabricationDeskReach(hub.presence);
+}
+const fabricationPanel=createFabricationPanel({
+  canUse:fabricatorUsesTerminal,
+  startPreview(asset,data,scale){closeStation();hub.fabrication.preview(asset,data,scale)},
+  announce(phase,asset){
+    if(!FABRICATION_PHASES.includes(phase))return;
+    hub.setFabricationActivity(null,myName(),phase,asset);
+    if(MP.on){if(state==='title')sendHubPresence();mpSend({k:'fabricationActivity',phase,asset})}
+  },
+});
+resetFabrication(false);
+function placeFabrication(placement){
+  if(MP.guest){
+    if(!MP.hostId){fabricationNotice('The room host is unavailable.');return}
+    fabricationRequest=crypto.randomUUID();
+    sendHubPresence(MP.hostId);
+    mpSend({k:'fabricationPlace',request:fabricationRequest,placement},MP.hostId);
+    fabricationNotice('Asking the host to place your prop…');
+  }else void acceptFabrication(placement);
+}
+async function acceptFabrication(value,from,request){
+  const placement=readFabricationPlacement(value),scope=fabricationScope;
+  const actor=from?MP.peers.get(from):null;
+  const respond=ok=>{
+    if(from)mpSend({k:'fabricationResult',request,ok},from);
+    else fabricationNotice(ok?'Prop placed.':fabricated.length>=FABRICATION_LIMIT?'The fabrication bay is full.':'That spot is unavailable. Preview the prop and choose another.');
+  };
+  if(!placement||from&&(!actor?.hub||actor.run||actor.hub.ride||performance.now()-actor.hub.at>4000)||
+    !from&&(state!=='title'||hub.riding)){respond(false);return}
+  const position=from?actor.hub:hub.presence;
+  if(Math.abs(position.y)>1.5||Math.hypot(position.x-placement.x,position.z-placement.z)>FABRICATION_REACH+.05){respond(false);return}
+  const canPlace=()=>fabricated.length<FABRICATION_LIMIT&&fabricationSpotFree(placement,fabricated);
+  if(!canPlace()){respond(false);return}
+  if(from&&fabricationPending.has(from))return;
+  if(from)fabricationPending.add(from);
+  try{
+    await fetchFabricationAsset(placement.asset);
+    if(scope!==fabricationScope||from&&!MP.peers.has(from))return;
+    if(!canPlace()){respond(false);return}
+    fabricated=[...fabricated,{...placement,id:crypto.randomUUID(),walkAt:Date.now()}];
+    hub.fabrication.sync(fabricated);
+    if(MP.host){fabricationRevision++;publishFabrication()}
+    else store.set('fabricationPlaced',fabricated);
+    respond(true);
+  }catch{if(scope===fabricationScope)respond(false)}
+  finally{if(from&&scope===fabricationScope)fabricationPending.delete(from)}
+}
 let editingLiftDepth=false;
 const sharedLift={selection:null,pending:0,trip:null,waiting:[],lastTrip:null};
 const liftVisits=new Map();
@@ -11467,7 +11903,7 @@ function refreshHub(){
 }
 function showHub(on){
   closeStation();
-  if(!on)settingsScreen.screen.hidden=true;
+  if(!on){settingsScreen.screen.hidden=true;$('fabricationNotice').textContent=''}
   $('menuHub').hidden=!on;
   hub.setActive(on);
   document.body.classList.toggle('hub-room',on);
@@ -11479,6 +11915,8 @@ function openStation(id){
   const onFloor=state==='play'&&id==='lift'&&floorLiftInReach();
   const inIntro=state==='title'&&!!hub.intro?.active&&id==='settings';
   if(!onFloor&&(state!=='title'||loading||hub.riding||!hub.lobbyReady&&!inIntro))return;
+  if(id==='fabrication'&&!fabricationDeskReach(hub.presence))return;
+  hub.fabrication.cancel();
   introSettings=inIntro;
   document.body.classList.toggle('intro-settings',inIntro);
   activeStation=id;
@@ -11488,8 +11926,9 @@ function openStation(id){
   else board.style.visibility='hidden';
   initAudio();
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
-  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':'Field Guide';
+  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':id==='fabrication'?'3D Fabricator':'Field Guide';
   if(id==='news')hub.markNewsSeen();
+  if(id==='fabrication')fabricationPanel.open();
   if(id==='settings'){resetOverrideForms();account.warm();renderSaveFiles()}
   if(id==='lift'){
     editingLiftDepth=false;
@@ -12428,11 +12867,11 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
-  phone,phoneCalls,pkApply,potBurst,potLand,publishLiftSelection,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
+  phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
   reportedResearchSubject,requestLiftDeparture,requestMobRecorder,researchId,resetSharedLift,ringsSnap,ringsStart,ringsWarn,
   routeResearchTrial,rrApply,rrShow,rrValid,rumble,saveFieldwork,say,selectLiftDepth,setBlk,setMobRecorder,sfx,sharedLift,showMobRecorder,
   slugDrop,slugNew,slugOn,spiderEaten,sprayMooseHit,startMooseLure,startSharedLift,syncResearchDrops,terminalSession,triggerCastleHatch,
@@ -12440,6 +12879,9 @@ const MP_CTX={
   get CG(){return CG},set CG(v){CG=v},
   get F(){return F},
   get RR(){return RR},set RR(v){RR=v},
+  get fabricated(){return fabricated},set fabricated(v){fabricated=v},
+  get fabricationRequest(){return fabricationRequest},set fabricationRequest(v){fabricationRequest=v},
+  get fabricationRevision(){return fabricationRevision},set fabricationRevision(v){fabricationRevision=v},
   get RW(){return RW},
   get TK(){return TK},set TK(v){TK=v},
   get TS(){return TS},set TS(v){TS=v},

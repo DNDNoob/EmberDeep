@@ -11,7 +11,7 @@ defineMessages('hub',{
     if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
     const [x,y,z,yaw]=a;
     if(Math.abs(x)>21&&!isBunkPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
-    const station=['settings','guide','news','lift'].includes(m.station)?m.station:null;
+    const station=['settings','guide','news','lift','fabrication'].includes(m.station)?m.station:null;
     let ride=null;
     if(m.ride&&sharedLift.trip&&m.ride===sharedLift.trip.id){
       ride=m.ride;

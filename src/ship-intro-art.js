@@ -169,6 +169,23 @@ export function buildIntroArt(scene,orbits){
     box(suit,joint,side*.115,1.11,.269,.145,.126,.066);
     for(let i=0;i<3;i++)box(suit,joint,side*.32,1.25+i*.028,.237,.092,.012,.054);
   }
+  const solarCell=new THREE.MeshStandardMaterial({color:0x143044,roughness:.32,metalness:.62,emissive:0x114861,emissiveIntensity:.45});
+  const pack=new THREE.Group();suit.add(pack);
+  box(pack,joint,0,1.38,-.08,.36,.46,.2);
+  box(pack,edge,0,1.4,-.19,.3,.34,.06);
+  const panel=new THREE.Mesh(new THREE.BoxGeometry(.4,.018,.24),solarCell);
+  panel.position.set(0,1.66,-.02);panel.rotation.x=-.42;pack.add(panel);
+  for(let i=-1;i<=1;i++){
+    const line=new THREE.Mesh(new THREE.BoxGeometry(.36,.008,.008),emit(0xe2b15a));
+    line.position.set(0,.012,i*.06);panel.add(line);
+  }
+  for(const x of [-.09,.09]){
+    const nozzle=new THREE.Mesh(new THREE.CylinderGeometry(.028,.046,.11,8),edge);
+    nozzle.position.set(x,1.1,-.08);pack.add(nozzle);
+    const flame=new THREE.Mesh(new THREE.ConeGeometry(.05,.28,7),emit(0xff9a3a));
+    flame.name='jet-flame';flame.visible=false;flame.rotation.x=Math.PI;flame.position.set(x,.9,-.08);pack.add(flame);
+  }
+  suit.position.z=.18;
   const suitSign=sign(['EVA SUIT','STOWED'], -1.72,2.43,3.02,1.1,.32,Math.PI/2);
   const suitTarget=proxy('suit',-1.55,1.36,3.02,.18,2,1.16);
 
@@ -190,23 +207,24 @@ export function buildIntroArt(scene,orbits){
   sign(['OXYGEN TANKS','160 BAR / READY'],1.69,2.23,3.18,1.23,.36,-Math.PI/2);
   const oxygenTarget=proxy('oxygen',1.58,1.19,3.18,.16,1.58,1.25);
   function createEvaModel(){
-    const model=new THREE.Group(),outfit=suit.clone();outfit.visible=true;outfit.position.y=-.37;model.add(outfit);
+    const model=new THREE.Group(),outfit=suit.clone();outfit.visible=true;outfit.position.set(0,-.37,0);model.add(outfit);
     model.name='Player EVA suit';
-    box(outfit,edge,0,1.32,-.11,.43,.51,.15);
-    const tankGeometry=new THREE.CapsuleGeometry(.093,.41,6,12);
-    for(const x of [-.125,.125]){
+    const tankGeometry=new THREE.CapsuleGeometry(.07,.28,6,12);
+    for(const x of [-.2,.2]){
       const tank=new THREE.Mesh(tankGeometry,tankMat);
-      tank.position.set(x,1.3,-.217);outfit.add(tank);
+      tank.position.set(x,1.58,-.12);outfit.add(tank);
     }
-    box(outfit,teal,0,1.49,-.282,.12,.028,.025);
+    box(outfit,teal,0,1.72,-.16,.16,.02,.02);
     const gait=outfit.children.filter(part=>part.userData.stride).map(part=>[part,part.position.z]);
     model.traverse(object=>{object.userData.cam=true});
-    return {model,dispose:()=>tankGeometry.dispose(),pose(body,yaw){
+    return {model,dispose:()=>tankGeometry.dispose(),pose(body,yaw,burn){
       model.position.set(body.x,body.y,body.z);model.rotation.y=Math.PI-yaw;
       const move=Math.min(1,Math.hypot(body.vx,body.vz));
       const stride=Math.sin(body.bob*2)*move;
       outfit.position.y=-.37+Math.abs(stride)*.032-(body.crouchBlend||0)*.26;
       for(const [part,z] of gait)part.position.z=z+stride*part.userData.stride;
+      const flicker=burn?0.75+Math.sin((body.bob||0)*48)*.25:1;
+      model.traverse(part=>{if(part.name==='jet-flame'){part.visible=!!burn;part.scale.set(1,flicker,1)}});
     }};
   }
   lamp(0xffd9a9,13,-4.95,2.52,-1.22,4.3);

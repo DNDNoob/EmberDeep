@@ -5,6 +5,7 @@ import {mobDef} from '../mobs/index.js';
 import {BOSSES} from '../bosses.js';
 import {INGREDIENTS} from '../potions.js';
 import {hauntedStory,courtyardAt} from '../haunted-house.js';
+import {CHORD_NOTES} from '../maze-puzzles.js';
 let mapCv=null,mctx=null,mapMode='';
 function drawCastleUpperMap(H,c,castle,ts,ox,oy,dot){
   const {P,F}=H;
@@ -82,6 +83,7 @@ export function drawMap(H){
   for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
   c.fillStyle='#c0392b';
   for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
+  if(F.latch&&!story){const L=F.latch,mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};if(L.kind==='chord'&&L.plates)for(const p of L.plates)mark(p,CHORD_NOTES[p[2]].hex);else if(L.plates)for(const p of L.plates)mark(p,'#d7c4a2');else{mark(L.a,'#e7c27a');mark(L.b,'#9fd7ff')}}
   if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
     c.fillStyle='#79dcca';
     c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);

@@ -232,8 +232,10 @@
   #shipIntroHud{position:fixed;inset:0;pointer-events:none;z-index:6;color:#ecf2ed}
   #shipGoal{position:absolute;top:clamp(14px,4vh,34px);left:clamp(14px,4vw,48px);padding:10px 15px 10px 13px;border-left:2px solid #8dd5cc;background:linear-gradient(90deg,#101d24ed,#101d2480);font:500 clamp(13px,1.8vw,17px) 'Segoe UI',sans-serif;text-shadow:0 1px 4px #000}
   #shipVitals{position:absolute;top:clamp(62px,9vh,88px);left:clamp(14px,4vw,48px)}
-  #shipOxygen,#shipHearts{width:max-content;padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
+  #shipOxygen,#shipHearts,#shipSolar{width:max-content;padding:7px 11px;background:#0a171de8;border-left:2px solid #8dd5cc;color:#cff9ed;font:700 14px monospace}
   #shipOxygen.reserve{border-color:#ffb673;color:#ffdbac}
+  #shipSolar{margin-top:4px;border-color:#e2b15a;color:#ffe3a8}
+  #shipSolar.dim{border-color:#8d7048;color:#cbb892}
   #shipHearts{margin-top:4px;color:#ffa2a4;letter-spacing:.17em}
   #shipEVALost:not([hidden]){position:absolute;inset:0;display:grid;place-items:center;background:#090c15c9;text-align:center;pointer-events:auto}
   #shipEVALost section{width:min(370px,88vw);padding:24px;box-sizing:border-box;border:1px solid #946c70;background:#151b25;color:#fff0e7}
@@ -283,6 +285,30 @@
   #newsList time{display:block;font-size:13px;color:#7fb4a6;letter-spacing:.06em}
   #newsList h2{margin:2px 0 5px;font:600 20px Consolas,"Courier New",monospace;color:#e9e1b8}
   #newsList p{margin:0;line-height:1.45;color:#c1ecd9}
+  .fabrication-label{margin-top:16px}
+  #fabricationPrompt{width:min(100%,690px);padding:11px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
+  #fabricationStatus{min-height:1.5em;color:#c8e6dc}
+  #fabricationActions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+  #fabricationMethod{margin-left:8px;padding:7px;background:#24443e;color:#e0f3e9;border:1px solid #6e9a8a;border-radius:3px;font:inherit}
+  #fabricationActions button,#fabricationControls button{background:#24443e;color:#e0f3e9;border:1px solid #6e9a8a}
+  #fabricationActions button:disabled,#fabricationControls button:disabled{opacity:.5;cursor:default}
+  #fabricationActions #fabricationPreview,#fabricationControls #fabricationConfirm{background:#a7dbc2;color:#102c24}
+  #fabricationControls{position:fixed;left:50%;bottom:clamp(26px,6vh,62px);transform:translateX(-50%);z-index:8;width:max-content;
+    max-width:calc(100vw - 28px);box-sizing:border-box;padding:11px 15px;background:#10232aeb;border:1px solid #548678;
+    color:#e0f3e9;font:15px Consolas,"Courier New",monospace;text-align:center}
+  #fabricationControls[hidden]{display:none}
+  #fabricationThumbnail{display:block;width:clamp(88px,20vh,168px);height:auto;margin:0 auto 8px;
+    background:radial-gradient(ellipse at center,#2c544d,#142825);border:1px solid #51796a;border-radius:5px}
+  #fabricationThumbnail[hidden]{display:none}
+  #fabricationNotice:not(:empty){position:fixed;left:50%;bottom:9%;transform:translateX(-50%);z-index:8;max-width:85vw;
+    padding:9px 13px;background:#10232aeb;border:1px solid #548678;color:#e0f3e9;
+    font:15px Consolas,"Courier New",monospace;text-align:center;pointer-events:none}
+  #fabricationControls span{display:block;margin-bottom:8px}
+  #fabricationControls button{font:inherit;margin:2px;padding:6px 10px;border-radius:3px}
+  .fabrication-sizing{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+  #fabricationScale{width:108px;accent-color:#92dcb9}
+  #fabricationSize{min-width:6ch}
+  body.touch #fabricationControls{bottom:80px}
   :is(#stationCard,[data-screen-id=stationCard]) .keys{margin:0 0 15px;font-size:15px}
   :is(#stationCard,[data-screen-id=stationCard]) .keys b{color:#9ee5c9}
   :is(#stationCard,[data-screen-id=stationCard]) .hint,:is(#stationCard,[data-screen-id=stationCard]) .sub{margin:8px 0;text-align:left;line-height:1.45;color:#b8d4cc}
@@ -512,7 +538,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 
 <div id="menuHub" aria-label="Door Simulator entrance hall"><div id="hubCross" aria-hidden="true"></div></div>
 <div id="shipIntroHud" hidden>
-  <div id="shipGoal"></div><div id="shipVitals"><div id="shipOxygen" hidden></div><div id="shipHearts" role="img" hidden></div></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
+  <div id="shipGoal"></div><div id="shipVitals"><div id="shipOxygen" hidden></div><div id="shipSolar" hidden></div><div id="shipHearts" role="img" hidden></div></div><div id="shipInteraction"></div><div id="shipCaption" role="status"></div>
   <div id="shipCamera" hidden><button id="shipCameraToggle" type="button">Chase view</button><div id="shipCameraReadout" hidden></div></div>
   <button id="shipSettings" type="button">Settings</button>
   <div id="shipEVALost" role="alertdialog" aria-modal="true" aria-labelledby="shipEVATitle" hidden>
@@ -525,6 +551,20 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <div><button id="shipNameCancel" type="button">Cancel</button><button type="submit">Approve</button></div>
 </form>
 <button id="archiveBack" hidden>Return to archive</button>
+<div id="fabricationNotice" role="status"></div>
+<div id="fabricationControls" hidden>
+  <canvas id="fabricationThumbnail" width="168" height="132" role="img" aria-label="Generated prop preview" hidden></canvas>
+  <span id="fabricationPlacementHint"></span>
+  <div class="fabrication-sizing">
+    <label for="fabricationScale">Size</label>
+    <input id="fabricationScale" type="range" step="0.01">
+    <output id="fabricationSize" for="fabricationScale"></output>
+    <button id="fabricationAutoSize" type="button">Auto size</button>
+  </div>
+  <button id="fabricationRotate" type="button">Rotate</button>
+  <button id="fabricationCancel" type="button">Cancel</button>
+  <button id="fabricationConfirm" type="button">Place</button>
+</div>
 <div id="title" class="hidden">
   <section id="stationCard" aria-labelledby="stationTitle">
   <button id="closeStation" type="button" aria-label="Exit terminal">Exit</button>
@@ -540,6 +580,24 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <p id="liftFloorType" aria-live="polite"></p>
   </div>
   <div data-station-panel="news" hidden><div id="newsList" tabindex="0" aria-label="Update log"></div></div>
+  <div data-station-panel="fabrication" hidden>
+    <p class="hint">Generate a decorative object, then preview and place it in the marked bay.</p>
+    <label class="fabrication-label" for="fabricationPrompt">Prop description
+      <input id="fabricationPrompt" type="text" maxlength="240" placeholder="A squat blue enamel camping mug" autocomplete="off">
+    </label>
+    <label class="fabrication-label" for="fabricationMethod">Method
+      <select id="fabricationMethod" aria-describedby="fabricationStatus">
+        <option value="auto">Automatic</option>
+        <option value="text">Text only</option>
+        <option value="image">Reference images</option>
+      </select>
+    </label>
+    <div id="fabricationActions">
+      <button id="fabricationGenerate" type="button" disabled>Generate</button>
+      <button id="fabricationPreview" type="button" hidden>Preview in bay</button>
+    </div>
+    <p id="fabricationStatus" role="status"></p>
+  </div>
   <div data-station-panel="guide" hidden>
   <div class="keys kb">
     <b>W A S D</b><span>Move</span>

@@ -82,11 +82,12 @@ From depth 2, every minute or two, something goes wrong on purpose. It only happ
 - **A wall that never loaded:** a gap showing a grey floor that goes on forever and one lit doorway. Walk up and the wall pops back in.
 - **Falling through the floor** (depth 3 and deeper): you sink under the maze, fall toward a dark grid, and wake at the start of the floor, with the map showing only the path you walked.
 - **A hall that loops** (the Humming Rooms only): you are quietly put back at the start of a long hall. On the third pass a light is dead. On the fourth, something is standing at the far end.
+- **A child singing** (the Haunted House and the Abandoned Castle only): down the hall, a small voice, a little late, as if the stone is repeating it. A child is standing there. Get close, or look away, and the child and the song are both gone.
 - **A wall that is not there:** a small chance, once each time you slam into a wall at a full sprint, that the stone takes you. You are held inside it and cannot breathe, and then you are pushed through into the open cell beyond. It never opens a locked gate. In a shared game the others cannot see you for the rest of that floor. You can still see them and hear them.
 
 From depth 2, some floors also hide a neighbor whose shadow is wrong. It wears a cartographer's or a delver's face and wanders. It does not hunt unless you look at it for too long. The shadow on the floor is a different, worse shape.
 
-For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
+For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip' | 'song')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
 
 ### Adding a glitch
 
@@ -119,3 +120,21 @@ eyeY = 1.6 + WK.b.y + bobY(WK.b,WK.scale);          // camera height
 `groundAt(x,z)` gives floor height (a ledge, a slope), `ceilingAt(x,z)` the highest the body may rise, `speedMul()` a room's own slowdown.
 
 Declaring an exception: `MODES` next to `KINDS` in `createRooms` (`src/rooms.js`). A room that is not listed walks. `'look'` allows turning only (galaxy: floating), `'none'` allows no control (fall: a cinematic). Give every exception a one-line reason. `tools/movement_test.mjs` checks the maze numbers, that rooms match the maze in eye-heights, and the exceptions.
+
+## Fabrication terminal
+
+The lobby's **3D Fabricator** sits to the right of the orrery as you face it. Enter a decorative prop prompt at the printer's control screen. The print head moves while the job runs, and the finished prop appears on the bed. Choose **Preview in bay** and aim at an open spot in front of the printer. Use the **Size** slider or the **− / +** keys to resize. **Auto size** restores the starting size estimated from the description. Press **R** to rotate, **E** to place, or **Esc** to cancel. The placement controls also work with touch. In a shared room, the host validates the prop's size and position and synchronizes both with players who join later. Props carry per-vertex colors from their text recipe or reference views. Older saved meshes use a neutral material and their original scale.
+
+Render the game with `npm run build`, then run `npm run fabrication` and open the printed address. **Text only** can build props from a local Ollama model. Start Ollama and pull `qwen2.5-coder:1.5b` before starting the game server. The default Ollama address is `http://127.0.0.1:11434`. Set `FABRICATION_OLLAMA_URL` to another loopback address or `FABRICATION_TEXT_MODEL` to another installed model under 1 GB. The model supplies a plan of colored 3D parts and cutouts. EmberDeep checks the plan and bakes it without reference images or an image API key. The local model is checked when the game server starts.
+
+**Automatic** and **Text only** use procedural shapes for mugs, pines, balls, and bushes. Basketballs get panel seams, and bushes get an overlapping, textured canopy. These props work without Ollama. Other text-only prompts use the local model. Automatic can also use the image provider when the local model is unavailable. Model planning time is separate from SDF bake time.
+
+For short open-ended descriptions, the text model identifies visible parts. EmberDeep combines that inventory with physical noun definitions from the bundled [Princeton WordNet 3.0](https://wordnet.princeton.edu/) lexicon. It chooses a body shape and attaches each recognized part using shared geometry rules. Descriptive prompts can also produce a part-by-part layout with dimensions and relative placements. Both paths bake a new SDF locally. See the [WordNet license](tools/fabrication-data/WORDNET-LICENSE.txt).
+
+Use `npm run fabrication -- --demo` to compare text-only results with the cached mug, pine, and lantern turnarounds. For new turnarounds, set `OPENAI_API_KEY` in the server environment. The API key stays on the server. The reference-image path uses FFmpeg on PATH and the bundled `tools/image-to-sdf` folder. Set `EMBERDEEP_SDF_DIR` or `FABRICATION_WEIGHTS` to use another location or checkpoint. Baked meshes are stored in `.fabrication-cache`. Ordinary props use resolution 72. Upright human figures use resolution 108 with finer mesh sampling and fitted face and hand geometry where supported by the outlines. The figure pipeline can mirror profile views when the feet point in the opposite direction from the expected camera.
+
+Run `node tools/fabrication-benchmark.mjs --text-comparison --samples 5` to measure bake times and checkpoint size for the two methods.
+
+The command-line server listens on localhost. For a private multiplayer deployment, put it behind an HTTPS reverse proxy with the public address in `FABRICATION_ORIGIN` and a shared `FABRICATION_PASSWORD`. Sign in as `fabrication` with that password. The game and fabrication API use the same origin.
+
+New upright human figures patrol a short route in the bay after placement. The route stays inside the marked area and checks nearby placements for clearance. Shared players see the same route and walking phase. Prompts for statues and figurines create static props. Regenerate saved figures to give them the walking rig.

@@ -7,12 +7,12 @@ that more than one creature needs lives in `src/lib/anim.js`.
 
 ## Creatures on the registry today
 
-Every maze creature: `shade` (type 0), `stalker` (1), `watcher` (3), `fizz` (4), `granny` (5), `librarian` (7), `slug` (8), `troll` (9)
-and `spider` (10). The NPCs and the Keeper moved too (see "NPCs and the Keeper" below, `src/characters/`), as did the player forms and avatars ("Player forms and avatars"), and the creatures
+Every maze creature: `shade` (type 0), `stalker` (1), `watcher` (3), `fizz` (4), `granny` (5), `librarian` (7), `slug` (8), `troll` (9),
+`spider` (10) and `riddler` (its type sits after the strange-door creatures, so older research saves keep their slots). The NPCs and the Keeper moved too (see "NPCs and the Keeper" below, `src/characters/`), as did the player forms and avatars ("Player forms and avatars"), and the creatures
 that live in their own files (the Still Wood rootwalker and honey runner, the Obera and Aurelia wildlife) are unchanged. They move over
 one at a time; nothing breaks while they wait.
 
-Which creatures have their own `tick` (they own their whole turn in the update loop): `fizz`, `granny`, `slug`, `spider`, `troll`. The shade,
+Which creatures have their own `tick` (they own their whole turn in the update loop): `fizz`, `granny`, `slug`, `spider`, `troll`, `riddler`. The shade,
 the stalker and the librarian share the ordinary maze-mob brain in `game.js` (it is the default branch of the update loop, with archive-aware
 targets for the librarian), and the watcher's behavior (`watcher()` / `banish()`, which read the camera) stays there too, so those have a look and
 no tick. The slug and spider have no `hp` because `wMaxHp` scales them by their own rules (a flat 2, and `SPI.hp(level)`).
@@ -111,7 +111,7 @@ because both Still Wood and the Mob Archive build it; its behavior stays in `src
 (`src/aurelia-wildlife.js`) already build catalog models and only steer them. The Obera jungle animals are catalog models too (`prismwingModel`, `grazerModel`;
 ASSETS `prismwing`, `sailback`, `lanternback`) with `pose(t,{flap,rate,phase})` and `pose(t,{speed,phase})`; `src/obera-wildlife.js` keeps only their
 placement and loop paths. The same split applies to the Obera cave jelly and crawler (`caveJellyModel`, `caveCrawlerModel`), the Still Wood
-SDF birds (`src/assets/sdf-bird.js`, `sdfBirdModel`), the wheel's toy people (`personModel` in `src/assets/characters.js`, parts in `src/assets/toy.js`)
+SDF birds (`src/assets/sdf-bird.js`, `sdfBirdModel`), the raccoon (`src/assets/sdf-raccoon.js`, `sdfRaccoonModel`, `pose(t,{phase,sniff,wag})`), the wheel's toy people (`personModel` in `src/assets/characters.js`, parts in `src/assets/toy.js`)
 and the Kepler orrery (`src/assets/orrery.js`, kept out of `props.js` so edits don't invalidate the baked-mesh cache). They are not Mob Archive exhibits. The rule: every new model goes in `src/assets/` with an `ASSETS` entry and the
 standard pose adapter from the start, even if one scene uses it.
 

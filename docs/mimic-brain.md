@@ -31,6 +31,14 @@ Body:
 `as` is the player the mimic is pretending to be, `victim` is who it is hunting, and `distance` is in tiles.
 Reply: `{"key": "id:3"}`, one of the given keys. Pick the line most likely to make `victim` walk toward `as` (calls for help, "come here", "I found it"), and avoid `last`. A small model (qwen3:4b-instruct) is plenty. It is asked a second or two before the line is needed, so a reply within about 1.5 s is used right away and a slower reply is used for the line after.
 
+`POST /emberdeep/riddle`
+Body: `{"depth": 3, "salt": "some unique token"}`.
+Reply: `{"riddle": "...", "answer": "..."}`. One original riddle. The game asks this when someone walks up to the hooded figure in a stone maze. A reply within about 20 seconds is used. If this fails, the game asks a smaller built-in question instead.
+
+`POST /emberdeep/judge`
+Body: `{"riddle": "...", "answer": "a shadow", "guess": "shadow"}`.
+Reply: `{"ok": true}` or `{"ok": false}`. The player's words come here. Accept a paraphrase. Do not send the answer back to the page.
+
 ## Browser rules the service must follow
 
 The game page is served over https from GitHub Pages and calls `http://127.0.0.1`. Chrome allows this only if the service replies to the `OPTIONS` preflight with:
