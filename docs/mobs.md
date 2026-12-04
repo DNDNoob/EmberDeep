@@ -106,8 +106,10 @@ they are game state or scene wiring and not a body: `localAvatarPose`/`mazeAvata
 **Creatures in their own files.** The Rootwalker's model (`rootwalkerModel`) is now in `src/assets/creatures.js` with an `ASSETS` entry (`rootwalker`),
 because both Still Wood and the Mob Archive build it; its behavior stays in `src/stillwood-rootwalker.js`. It takes `pose(t,pace,strike,awake)` or
 `pose(t,{pace,strike,awake})` like every catalog model. The honey runner, queen and bees (`src/stillwood-honey.js`) and the Aurelia wildlife
-(`src/aurelia-wildlife.js`) already build catalog models and only steer them. The Obera jungle animals (`src/obera-wildlife.js`) are path-and-mesh
-closures with no pose of their own and no archive exhibit, so they wait until a second scene wants one.
+(`src/aurelia-wildlife.js`) already build catalog models and only steer them. The Obera jungle animals are catalog models too (`prismwingModel`, `grazerModel`;
+ASSETS `prismwing`, `sailback`, `lanternback`) with `pose(t,{flap,rate,phase})` and `pose(t,{speed,phase})`; `src/obera-wildlife.js` keeps only their
+placement and loop paths. They are not Mob Archive exhibits. The rule: every new model goes in `src/assets/` with an `ASSETS` entry and the
+standard pose adapter from the start, even if one scene uses it.
 
 ## Adding a creature
 

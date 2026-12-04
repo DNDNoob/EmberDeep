@@ -992,3 +992,127 @@ export function rootwalkerModel(){
   };
   return adaptPose(root,['pace','strike','awake']);   // pose(time,pace,strike,awake) or pose(time,{pace,strike,awake})
 }
+
+// ---- Obera II jungle wildlife: prismwing (bird) and grazer (sailback / lanternback) ----
+// Look only: Obera's jungle (src/obera-wildlife.js) owns the loop paths and calls pose each frame. Materials stay local (unlike mats.*, they use
+// emissiveIntensity .64 and no cache) so the look is exactly the one the jungle always had. A `kit` (geometries and materials) can be passed to
+// share them between animals; with none, each call builds its own.
+export function jungleKit(){
+  const skin=(color,emissive=0)=>new THREE.MeshStandardMaterial({color,emissive,emissiveIntensity:.64,roughness:.67});
+  return {
+    shell:new THREE.IcosahedronGeometry(1,2),orb:new THREE.SphereGeometry(1,14,9),horn:new THREE.ConeGeometry(1,1,8),bone:new THREE.CylinderGeometry(.62,1,1,8),
+    ink:skin(0x231d31),blue:skin(0x327790),cream:skin(0xffca82),orange:skin(0xf28358),plum:skin(0x67446f),
+    glow:skin(0x70f9d8,0x42dcb7),gold:skin(0xffd8a0,0xde7438),eye:skin(0x12141e)
+  };
+}
+const jwUp=new THREE.Vector3(0,1,0),jwAxis=new THREE.Vector3();
+function jwPoseSegment(m,a,b,radius){
+  jwAxis.subVectors(b,a);m.position.copy(a).lerp(b,.5);
+  m.scale.set(radius,jwAxis.length(),radius);m.quaternion.setFromUnitVectors(jwUp,jwAxis.normalize());
+}
+function jwSegment(group,mat,a,b,radius,geometry){
+  const limb=new THREE.Mesh(geometry,mat);group.add(limb);jwPoseSegment(limb,a,b,radius);return limb;
+}
+function jwOval(group,mat,x,y,z,w,h,d,geometry){
+  const m=new THREE.Mesh(geometry,mat);m.position.set(x,y,z);m.scale.set(w,h,d);group.add(m);return m;
+}
+const jwVec=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+/**
+ * Prismwing: a glider with two membrane wings (about 5.4 m across at scale 1; nose toward +z). Options: variant (0 teal membrane, 1 coral),
+ * scale (uniform), kit. pose(t,{flap,rate,phase}) sets the wing angle to sin(t*rate+phase)*flap radians (defaults .34, 7.3, 0); positional
+ * order is flap, rate, phase. Position, heading and bank are the scene's.
+ */
+export function prismwingModel({variant=0,scale=1,kit=jungleKit()}={}){
+  const {orb,horn,ink,blue,cream,orange,plum,glow,eye,shell}=kit;
+  const root=new THREE.Group();root.name='Obera II prismwing';
+  jwOval(root,blue,0,0,0,.23,.26,.73,orb);
+  jwOval(root,glow,0,-.2,.24,.159,.11,.37,shell);
+  jwOval(root,orange,0,.09,.54,.195,.20,.25,shell);
+  jwSegment(root,cream,jwVec(0,.06,.61),jwVec(0,-.005,1.11),.125,horn);
+  for(const side of [-1,1]){
+    jwOval(root,eye,side*.161,.124,.67,.042,.06,.049,orb);
+    jwSegment(root,plum,jwVec(side*.08,.205,.51),jwVec(side*.15,.46,.12),.073,horn);
+    jwSegment(root,blue,jwVec(side*.09,.03,-.52),jwVec(side*.33,.04,-1.52),.105,horn);
+  }
+  const membrane=new THREE.MeshStandardMaterial({color:variant%2?0xf29064:0x63d1c6,side:THREE.DoubleSide,roughness:.58,
+    emissive:variant%2?0x9b352b:0x237977,emissiveIntensity:.36});
+  const wingShape=new THREE.BufferGeometry();
+  wingShape.setAttribute('position',new THREE.Float32BufferAttribute([
+    0,0,.38, .84,.035,.42, 1.87,.035,.17,
+    0,0,.38, 1.87,.035,.17, 2.72,0,-.71,
+    0,0,.38, 2.72,0,-.71, 1.43,-.02,-.37,
+    0,0,.38, 1.43,-.02,-.37, .84,-.02,-.75,
+    0,0,.38, .84,-.02,-.75, 0,0,-.52
+  ],3));wingShape.computeVertexNormals();
+  const wings=[-1,1].map(side=>{
+    const pivot=new THREE.Group();pivot.position.x=side*.15;pivot.scale.x=side;root.add(pivot);
+    pivot.add(new THREE.Mesh(wingShape,membrane));
+    jwSegment(pivot,ink,jwVec(0,.005,.38),jwVec(1.87,.045,.17),.073,kit.bone);
+    jwSegment(pivot,cream,jwVec(1.87,.045,.17),jwVec(2.72,.01,-.71),.051,kit.bone);
+    jwSegment(pivot,plum,jwVec(.58,.02,.34),jwVec(.84,.008,-.75),.047,kit.bone);
+    jwSegment(pivot,glow,jwVec(1.15,.044,.29),jwVec(1.56,.02,-.38),.033,kit.bone);
+    return pivot;
+  });
+  root.scale.setScalar(scale);
+  root.userData.pose=(t,flap=.34,rate=7.3,phase=0)=>{
+    const f=Math.sin(t*rate+phase)*flap;
+    wings.forEach((wing,i)=>{wing.rotation.z=(i===0?-1:1)*f});
+  };
+  return adaptPose(root,['flap','rate','phase']);
+}
+
+/**
+ * Jungle grazer, six legs, nose toward +z, feet at y=0 at scale 1. kind 'sailback' (teal, cream armor, plum sail spines) or 'lanternback'
+ * (plum, orange armor, gold lanterns). Options: kind, scale, kit. pose(t,{speed,phase}): speed scales the stride (default 1), phase offsets the
+ * leg and tail cycles (the scene passes the animal's index; legs use phase*1.4). Positional order is speed, phase. The scene owns position and heading.
+ */
+export function grazerModel({kind='sailback',scale=1,kit=jungleKit()}={}){
+  const {orb,horn,bone,shell,ink,blue,cream,orange,plum,glow,gold,eye}=kit,lantern=kind==='lanternback';
+  const root=new THREE.Group();root.name=lantern?'Obera II lanternback':'Obera II sailback';
+  const teal=lantern?plum:blue,armor=lantern?orange:cream;
+  jwOval(root,teal,0,1.04,0,.57,.53,1.24,orb);
+  jwOval(root,ink,0,.92,-.42,.48,.38,.94,shell);
+  jwOval(root,armor,0,1.32,-.23,.62,.37,.9,shell);
+  jwOval(root,teal,0,1.24,1,.34,.51,.53,orb).rotation.x=-.34;
+  jwOval(root,armor,0,1.31,1.43,.41,.26,.36,shell);
+  jwOval(root,ink,0,1.06,1.62,.32,.146,.27,shell);
+  for(let i=0;i<5;i++){
+    const z=-.73+i*.33;
+    if(lantern)jwOval(root,gold,0,1.68+.1*Math.sin(i),z,.17,.22,.18,orb);
+    else jwSegment(root,plum,jwVec(0,1.48,z),jwVec(0,2.25-Math.abs(i-2)*.24,z-.27),.15,horn);
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<2;i++){
+      jwOval(root,eye,side*(.306+i*.019),1.41-i*.13,1.54-i*.04,.059,.049,.046,orb);
+      jwOval(root,glow,side*(.35+i*.015),1.42-i*.13,1.563-i*.04,.016,.016,.02,orb);
+    }
+    jwSegment(root,armor,jwVec(side*.25,1.5,1.32),jwVec(side*.62,2.11,1.38),.087,horn);
+    for(let i=0;i<4;i++)jwOval(root,lantern?gold:glow,side*(.59-i*.009),1.32-i*.012,.57-i*.37,.047,.067,.126,shell);
+  }
+  const tail=new THREE.Group();tail.position.set(0,1.01,-1.11);root.add(tail);
+  jwSegment(tail,teal,jwVec(0,0,0),jwVec(0,.23,-1.07),.22,bone);
+  jwSegment(tail,armor,jwVec(0,.23,-1.03),jwVec(0,.61,-1.76),.13,horn);
+  const legs=[];
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    const hip=jwVec(side*.38,.97,.73-i*.66);
+    const upper=jwOval(root,teal,0,0,0,1,1,1,bone),lower=jwOval(root,armor,0,0,0,1,1,1,bone);
+    const ankle=jwOval(root,ink,0,0,0,.13,.082,.22,shell);
+    legs.push({side,i,hip,upper,lower,ankle});
+  }
+  root.scale.setScalar(scale);
+  const knee=jwVec(0,0,0),foot=jwVec(0,0,0);
+  root.userData.pose=(t,speed=1,phase=0)=>{
+    tail.rotation.y=Math.sin(t*3.8+phase)*.26;
+    for(const {side,i,hip,upper,lower,ankle} of legs){
+      const step=t*6.3+i*Math.PI+Number(side>0)*Math.PI+phase*1.4;
+      const shift=Math.sin(step)*.35*speed,raise=Math.max(0,Math.cos(step))*.29*speed;
+      knee.set(side*.77,.57+raise,hip.z+.23+shift*.44);
+      foot.set(side*.70,.085+raise,hip.z+.07+shift);
+      jwPoseSegment(upper,hip,knee,.125);jwPoseSegment(lower,knee,foot,.095);
+      ankle.position.copy(foot);
+    }
+  };
+  root.userData.pose(0);
+  return adaptPose(root,['speed','phase']);
+}

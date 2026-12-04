@@ -32,6 +32,9 @@ export const ASSETS = {
   fish:         creature(() => C.fishModel(), 'pond fish with a swishing tail'),
   frog:         creature(() => C.frogModel(), 'pond frog with a pulsing throat'),
   squirrel:     creature(() => C.squirrelModel(), 'red squirrel with a curled tail'),
+  prismwing:    creature(() => C.prismwingModel({variant: 1}), 'Obera II glider with two membrane wings; pose(t,{flap,rate,phase}); variant 0 teal / 1 coral'),
+  sailback:     creature(() => C.grazerModel({kind: 'sailback'}), 'Obera II six-legged grazer with a spined sail; pose(t,{speed,phase})'),
+  lanternback:  creature(() => C.grazerModel({kind: 'lanternback'}), 'Obera II grazer in plum and orange with gold lanterns on its back; same pose as the sailback'),
   // props (props.js): Still Wood's baked nature kinds, variant 0 at the given seed (seed%3 picks the palette family)
   fir:      prop('fir', 'conifer, 3 variants'),
   oak:      prop('oak', 'lobed-leaf oak, 2 variants'),

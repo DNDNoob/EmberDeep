@@ -8,8 +8,8 @@ import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
 import {spotted} from '../room-mobs.js';
 import {mulberry32} from '../lib/rng.js';
 import * as mats from '../lib/materials.js';   // shared factories: stone, wood, metal, cloth, painted, lamp, glow, glass
-// Models come from the asset catalog (src/assets/index.js, ASSETS). A creature only this room uses may live next to the room
-// until a second scene needs it; either way it needs a glass-case model in src/room-mob-exhibits.js (see the creature steps below).
+// Models come from the asset catalog (src/assets/index.js, ASSETS). Every new model, even one only this room uses, goes in
+// src/assets/ (creatures.js or props.js) with an ASSETS entry and the standard pose(t,{...}) adapter; this file keeps placement and behavior. A creature also needs a glass-case model in src/room-mob-exhibits.js (see the creature steps below).
 import {ASSETS} from '../assets/index.js';
 
 const EYE=1.6,HALF=3;   // eye height and half the room width in meters
