@@ -7,10 +7,15 @@ that more than one creature needs lives in `src/lib/anim.js`.
 
 ## Creatures on the registry today
 
-`shade` (type 0) and `troll` (type 9). Every other creature (stalker, watcher, fizz, granny, librarian, slug, spider, the
-NPCs, the critters and the avatars) still uses the old `buildX` functions in `src/game.js`, and the creatures that live in
-their own files (the Still Wood rootwalker and honey runner, the Obera and Aurelia wildlife) are unchanged. They move over
+Every maze creature: `shade` (type 0), `stalker` (1), `watcher` (3), `fizz` (4), `granny` (5), `librarian` (7), `slug` (8), `troll` (9)
+and `spider` (10). The NPCs, the critters and the avatars still use the old `buildX` functions in `src/game.js`, and the creatures
+that live in their own files (the Still Wood rootwalker and honey runner, the Obera and Aurelia wildlife) are unchanged. They move over
 one at a time; nothing breaks while they wait.
+
+Which creatures have their own `tick` (they own their whole turn in the update loop): `fizz`, `granny`, `slug`, `spider`, `troll`. The shade,
+the stalker and the librarian share the ordinary maze-mob brain in `game.js` (it is the default branch of the update loop, with archive-aware
+targets for the librarian), and the watcher's behavior (`watcher()` / `banish()`, which read the camera) stays there too, so those have a look and
+no tick. The slug and spider have no `hp` because `wMaxHp` scales them by their own rules (a flat 2, and `SPI.hp(level)`).
 
 ## A descriptor
 
@@ -25,7 +30,13 @@ The fields are listed at the top of `src/mobs/index.js`.
 - `tick(s, dt, ctx)` is optional: one update step of behavior. A creature with a tick owns its whole turn in the update
   loop; one without it uses the ordinary maze-mob brain in `game.js`.
 - `hp` (before depth scaling) and `gems` feed `wMaxHp` and the gem drop.
+- `mapColor` (a `#rrggbb` string) is the creature's dot on the minimap; leave it out for the default red-when-hunting / purple dot.
+- `clientTick(s,dt,ctx)` runs on every client (host and guests) each frame for each live creature of the type, while the player is in play: the
+  troll's footsteps and club boom. `ctx.tone`, `ctx.noise`, `ctx.shake(v)` and `ctx.MP` reach the audio, the camera shake and the network flags.
 - `pose: 'standard'` (not used yet) marks a creature the Mob Archive may drive through the standard pose signature.
+
+Per-creature constants that other game code reads (`TROLL`, `SPI`, `SLUG`, `FIZZ`, `GRAN`) live in the creature's file and are re-exported from
+`src/mobs/index.js`; `game.js` imports them from there.
 
 `ctx` is `MOB_CTX` in `src/game.js`. It carries the draw primitives (`seg`, `ball`, `slab`, `limb`, `subF`, `fpt`, `rYaw`,
 `rX`, `rZ`, `m3`, `spr`), live getters for the game state a creature reads (`F`, `P`, `R`), `TG` and `MD` (the targets and
@@ -37,7 +48,7 @@ Creature files import from `src/lib/` only, never from `game.js`. If a creature 
 
 Anything that touches the player, the camera or the audio, because those are game state, not creature state: the troll's
 placement (`trollPlace`), the club hit (`trollClubbed`), the thud and roar, and the every-client footsteps
-(`trollClientTick`). They reach the descriptor through `ctx` (`ctx.clubbed`, `ctx.thud`, `ctx.roar`). Behavior shared by
+(`trollThud`, `trollRoar`). They reach the descriptor through `ctx` (`ctx.clubbed`, `ctx.thud`, `ctx.roar`). Behavior shared by
 several creatures also stays: the shade's brain is the default branch of the update loop, shared with the stalker, the
 librarian and the potion monsters.
 
@@ -53,8 +64,10 @@ vertex. Check it before writing a sine.
 - `rampWhile(s, key, on, step)`: a per-frame ramp that eases a raise in and resets when it ends (the troll's club).
 - `angDiff(a, b)` and `turnToward(a, b, k)`: head and body turns by at most `k` radians.
 
-Breathing, blinking and hopping are still written inline in the granny, the keeper and the critters. When you migrate one
-of them, extract the helper here (using the creature's own numbers as arguments), do not write a second copy.
+- `blink(t,rate,ph,closed,shut)`: eyes shut for a moment on a slow loop; the lid scale to hand `face()` (granny).
+
+Breathing and hopping are still written inline in the keeper and the critters. When you migrate one of them, extract the helper here
+(using the creature's own numbers as arguments), do not write a second copy.
 
 ## The standard pose signature (catalog models)
 
