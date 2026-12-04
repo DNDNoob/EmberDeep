@@ -1,0 +1,160 @@
+// node tools/controls_test.mjs [--update]
+// Binding snapshot: for each scene (lobby, play, door rooms of each control mode, talk, pause,
+// lobby/room pause, dead) press every key, controller button and touch button, and record what
+// observably changes. The result is compared to tools/controls_snapshot.json so a refactor of the
+// input code cannot silently move a binding. Run with --update to accept an intended change; the
+// diff of the snapshot file is then the review of exactly which bindings moved.
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {readFileSync,writeFileSync,existsSync} from 'node:fs';
+import {serve} from './serve.mjs';
+
+const {chromium}=createRequire(import.meta.url)('playwright');
+const SNAP=fileURLToPath(new URL('./controls_snapshot.json',import.meta.url));
+const update=process.argv.includes('--update');
+const server=await serve(fileURLToPath(new URL('../',import.meta.url)));
+const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+
+const KEYS=[
+  ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c=>'Key'+c),
+  ...[1,2,3,4,5,6,7,8,9,0].map(n=>'Digit'+n),
+  'ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space','Enter','NumpadEnter','Escape','Tab','Backspace',
+  'ShiftLeft','ControlLeft','BracketLeft','BracketRight','PageUp','PageDown',
+];
+const BUTTONS=Array.from({length:16},(_,i)=>i);
+const TOUCH=['tJump','tCrouch','tFlash','tPause','tMap','tPick','tAtk','tInv','tMoose','tLure','tTalk','tChat'];
+const SCENES=['title','play','room-walk','room-table','room-choice','room-read','talk','pause','dead','lobbyPaused','roomPaused'];
+
+const out={};
+const errors=[];
+try{
+  const context=await browser.newContext({viewport:{width:800,height:500}});
+  await context.addInitScript(()=>{
+    localStorage.setItem('emberdeep.quality','"low"');
+    window.__norender=true;
+    window.requestAnimationFrame=fn=>{window.nextFrame=fn;return 0};
+    window.testClock=performance.now();
+    window.tick=(n=2)=>{for(let i=0;i<n;i++)window.nextFrame(window.testClock+=1000/60)};
+    window.pressedPad=[];window.mockPad=false;
+    Object.defineProperty(navigator,'getGamepads',{value:()=>window.mockPad?[{
+      id:'Test controller',index:0,connected:true,mapping:'standard',axes:[0,0,0,0],
+      buttons:Array.from({length:16},(_,i)=>({pressed:window.pressedPad.includes(i),value:+window.pressedPad.includes(i)})),
+    }]:[]});
+    Math.random=(()=>{let s=12345;return()=>((s=(s*1664525+1013904223)>>>0)/4294967296)})();
+  });
+  const page=await context.newPage();
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(server.url+'index.html?intro=0');
+  await page.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:90000});
+  await page.evaluate(()=>{window.mockPad=true;tick(3)});
+
+  // Put the game into a scene from wherever the previous input left it.
+  const setup=scene=>page.evaluate(async scene=>{
+    const g=__game,idle={mx:0,my:0,lx:0,ly:0};
+    window.pressedPad=[];
+    const leave=()=>{
+      if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
+      if(g.activeStation)g.closeStation();
+      if(g.state==='room')g.roomLeave();
+      if(g.talk)g.closeTalk();
+      if(g.state==='pause')g.resume(false);
+      if(g.roomPaused||g.lobbyPaused){g.resume(false)}
+      for(const k in g.keys)g.keys[k]=false;
+      if(!document.getElementById('chat').hidden)g.chatClose(false);
+    };
+    leave();tick(2);leave();
+    if(g.state==='dead'||g.state==='title'||g.state==='pause'||g.state==='talk'||g.state==='room')g.toTitle();
+    tick(3);
+    const play=()=>{
+      g.startRun('CTRL1',1,true);tick(2);
+      for(const s of g.F.shades){s.x=s.z=-99;s.dead=true}
+      Object.assign(g.P,{x:g.F.start.tx+.5,z:g.F.start.ty+.5,hp:3,stam:100,inv:0});
+    };
+    const room=async(kind,seed)=>{play();if(!g.previewRoom(kind,seed))throw new Error('no preview '+kind);for(let i=0;i<46;i++)g.ROOMS.update(1/60,idle);tick(2)};
+    switch(scene){
+      case 'title':break;
+      case 'play':play();break;
+      case 'room-walk':await room('kiln',7);break;
+      case 'room-table':{
+        await room('moose',7);
+        for(let i=0;i<27;i++)g.ROOMS.update(1/60,{my:-1});
+        window.pressedPad=[2];tick(2);window.pressedPad=[];tick(2);
+        break}
+      case 'room-choice':{
+        await room('mirror',777);
+        const s=g.ROOMS.state();Object.assign(s,s.canAim);
+        g.ROOMS.update(1/60,{press:true});g.ROOMS.update(1/60,{});
+        while(s.t<s.mir.CHOICE+.2)g.ROOMS.update(1/60,{});
+        break}
+      case 'room-read':await room('bathroom',7);break;
+      case 'talk':play();g.openTalk({type:'keeper',ph:0});tick(2);break;
+      case 'pause':play();g.pause();tick(2);break;
+      case 'dead':play();g.P.hp=0;g.die();tick(2);break;
+      case 'lobbyPaused':break;
+      case 'roomPaused':await room('kiln',7);break;
+    }
+    tick(2);
+    return {state:g.state,mode:g.state==='room'?g.ROOMS.controlMode():'',kind:g.state==='room'?g.ROOMS.kind:''};
+  },scene);
+
+  // Observable effects of one input.
+  const sig=()=>page.evaluate(()=>{
+    const g=__game,vis=id=>{const e=document.getElementById(id);return !!e&&!e.hidden&&!e.classList.contains('hidden')&&getComputedStyle(e).display!=='none'};
+    let ri={};try{if(g.state==='room')ri=Object.fromEntries(Object.entries(g.roomInput()).filter(([,v])=>v&&typeof v!=='object'&&v!==0).map(([k,v])=>[k,typeof v==='number'?+v.toFixed(1):v]))}catch(e){}
+    return {
+      state:g.state,lobbyPaused:g.lobbyPaused,roomPaused:g.roomPaused,station:g.activeStation||'',
+      mode:g.state==='room'?g.ROOMS.controlMode():'',kind:g.state==='room'?g.ROOMS.kind:'',
+      toast:document.getElementById('toast').textContent,
+      vis:['pause','talk','dead','lobbyPause','chat','phone'].filter(vis).join(','),
+      body:[...document.body.classList].filter(c=>c!=='playing').sort().join(' '),
+      keys:Object.keys(g.keys).filter(k=>g.keys[k]).join(','),
+      ri,jumpQ:+(g.P.jumpQ||0)>0,sel:g.pot.sel,depth:g.R.depth,
+      emote:g.EMO.id,hedge:+(g.fx.hedge||0)>0,touch:[g.touch.jump,g.touch.crouch,g.touch.act,g.touch.talk].map(Boolean).join(''),
+      talk:g.talk?g.talk.sel:null,wcur:g.W&&(g.W.cur??g.W.sel??null),
+    };
+  });
+  const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+  for(const scene of SCENES){
+    const rec=out[scene]={};
+    const run=async(label,action,after)=>{
+      const info=await setup(scene);
+      if(scene==='pause'||scene==='lobbyPaused'||scene==='roomPaused'){
+        // These scenes are entered by the pointer-lock-lost path; a fresh one needs >300 ms before Esc counts.
+        if(scene==='lobbyPaused')await page.evaluate(()=>{__game.simLockLost()});
+        else if(scene==='roomPaused')await page.evaluate(()=>{__game.simLockLost()});
+        await sleep(330);
+      }
+      await page.evaluate(a=>new Function('return '+a)()(),action.press);
+      await page.evaluate(()=>tick(2));
+      const s=await sig();
+      await page.evaluate(a=>new Function('return '+a)()(),action.release);
+      await page.evaluate(()=>tick(2));
+      rec[label]={...s};
+      if(!rec.__scene)rec.__scene=info;
+    };
+    for(const code of KEYS)await run('key:'+code,{
+      press:`()=>window.dispatchEvent(new KeyboardEvent('keydown',{code:'${code}',key:'${code}',bubbles:true,cancelable:true}))`,
+      release:`()=>window.dispatchEvent(new KeyboardEvent('keyup',{code:'${code}',key:'${code}',bubbles:true}))`});
+    for(const b of BUTTONS)await run('pad:'+b,{
+      press:`()=>{window.pressedPad=[${b}];tick(1)}`,release:`()=>{window.pressedPad=[];tick(1)}`});
+    for(const id of TOUCH)await run('touch:'+id,{
+      press:`()=>document.getElementById('${id}').dispatchEvent(new Event('touchstart',{bubbles:true,cancelable:true}))`,
+      release:`()=>document.getElementById('${id}').dispatchEvent(new Event('touchend',{bubbles:true,cancelable:true}))`});
+    console.log('scene',scene,JSON.stringify(rec.__scene));
+  }
+}finally{
+  await browser.close();server.close?.();
+}
+if(errors.length)console.log('page errors:',[...new Set(errors)].slice(0,5));
+const text=JSON.stringify(out,null,1);
+if(update||!existsSync(SNAP)){writeFileSync(SNAP,text+'\n');console.log('snapshot written',SNAP);process.exit(0)}
+const base=JSON.parse(readFileSync(SNAP,'utf8'));
+let diffs=0;
+for(const scene of new Set([...Object.keys(base),...Object.keys(out)]))
+  for(const label of new Set([...Object.keys(base[scene]||{}),...Object.keys(out[scene]||{})])){
+    const a=JSON.stringify(base[scene]?.[label]),b=JSON.stringify(out[scene]?.[label]);
+    if(a!==b){diffs++;console.log('DIFF',scene,label,'\n  was',a,'\n  now',b)}
+  }
+console.log(diffs?`${diffs} binding(s) changed`:'bindings match the snapshot');
+process.exit(diffs?1:0);
