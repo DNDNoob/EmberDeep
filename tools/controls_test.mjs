@@ -153,6 +153,63 @@ try{
 }finally{
   await browser.close();server.close?.();
 }
+
+// ---- behaviors that are not a single binding -------------------------------------------------
+let extraFails=0;
+const check=(ok,what)=>{console.log((ok?'ok   ':'FAIL ')+what);if(!ok)extraFails++};
+if(!process.env.SCENES){
+  const b2=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+  const srv2=await serve(fileURLToPath(new URL('../',import.meta.url)));
+  try{
+    const init=()=>{
+      localStorage.setItem('emberdeep.quality','"low"');window.__norender=true;
+      window.requestAnimationFrame=fn=>{window.nextFrame=fn;return 0};window.testClock=performance.now();
+      window.tick=(n=2)=>{for(let i=0;i<n;i++)window.nextFrame(window.testClock+=1000/60)};
+    };
+    const boot=async page=>{
+      await page.goto(srv2.url+'index.html?intro=0');
+      await page.waitForFunction(()=>window.__game?.hub);
+      for(let i=0;i<400&&!await page.evaluate(()=>{tick(6);return __game.hub.lobbyReady});i++)await new Promise(r=>setTimeout(r,60));
+    };
+    // desktop: the click that grabs the pointer is not a press; typing in a field is not a binding
+    const dctx=await b2.newContext({viewport:{width:800,height:500}});await dctx.addInitScript(init);
+    const d=await dctx.newPage();await boot(d);
+    await d.evaluate(()=>{const g=__game;g.startRun('ROOMCONTROLS',2,true);tick(2);g.previewRoom('kiln',7);for(let i=0;i<46;i++)g.ROOMS.update(1/60,{});tick(2)});
+    await d.evaluate(()=>{document.getElementById('game')||0;const c=document.querySelector('canvas');c.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));tick(2)});
+    check(!await d.evaluate(()=>__game.roomInput().press),'room: a click without pointer lock (the re-capture click) is not a press');
+    await d.evaluate(()=>{window.dispatchEvent(new MouseEvent('mouseup',{button:0}));tick(1);
+      const c=document.querySelector('canvas');Object.defineProperty(document,'pointerLockElement',{configurable:true,get:()=>c});
+      c.dispatchEvent(new MouseEvent('mousedown',{button:0,bubbles:true}));tick(1)});
+    check(await d.evaluate(()=>__game.roomInput().press),'room: a click while the pointer is captured still presses');
+    await d.evaluate(()=>{window.dispatchEvent(new MouseEvent('mouseup',{button:0}));delete document.pointerLockElement;tick(1)});
+    const typed=await d.evaluate(()=>{
+      const out={};
+      for(const [name,make] of Object.entries({textarea:()=>document.createElement('textarea'),select:()=>document.createElement('select'),
+        input:()=>document.createElement('input'),editable:()=>{const e=document.createElement('div');e.setAttribute('contenteditable','true');e.tabIndex=0;return e}})){
+        const el=make();document.body.appendChild(el);el.focus();
+        const before=document.getElementById('toast').textContent;
+        el.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyJ',key:'j',bubbles:true,cancelable:true}));
+        out[name]=document.getElementById('toast').textContent===before&&!__game.keys.KeyJ;
+        el.remove();
+      }
+      return out});
+    for(const [k,v] of Object.entries(typed))check(v,'typing in a '+k+' does not trigger game keys');
+    // phone: the on-screen pause button works in the lobby and in a room
+    const mctx=await b2.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true});await mctx.addInitScript(init);
+    const m=await mctx.newPage();await boot(m);
+    await m.evaluate(()=>{window.dispatchEvent(new Event('touchstart'));tick(4)});
+    check(await m.locator('#tPause').isVisible(),'touch: the pause button is visible in the lobby');
+    await m.locator('#tPause').tap();await m.evaluate(()=>tick(2));
+    check(await m.evaluate(()=>__game.lobbyPaused||!!__game.activeStation),'touch: the lobby pause button pauses (or opens ship settings)');
+    await m.evaluate(()=>{if(__game.lobbyPaused)__game.lobbyPauseHide(false);else __game.hub.intro?.active&&document.getElementById('shipSettings')&&0;tick(2)});
+    await m.evaluate(()=>{const g=__game;if(g.activeStation)g.closeStation();g.startRun('ROOMCONTROLS',2,true);tick(3);g.previewRoom('kiln',7);for(let i=0;i<46;i++)g.ROOMS.update(1/60,{});tick(4)});
+    check(await m.locator('#tPause').isVisible(),'touch: the pause button is visible in a door room');
+    await m.locator('#tPause').tap();await m.evaluate(()=>tick(3));
+    check(await m.evaluate(()=>__game.roomPaused&&__game.state==='room'),'touch: the room pause button pauses the room');
+    await m.locator('#resumeBtn').tap();await m.evaluate(()=>tick(3));
+    check(await m.evaluate(()=>!__game.roomPaused),'touch: Resume returns to the room');
+  }finally{await b2.close();srv2.close()}
+}
 if(errors.length)console.log('page errors:',[...new Set(errors)].slice(0,5));
 const text=JSON.stringify(out,null,1);
 if(update||!existsSync(SNAP)){writeFileSync(SNAP,text+'\n');console.log('snapshot written',SNAP);process.exit(0)}
@@ -164,4 +221,4 @@ for(const scene of new Set([...Object.keys(base),...Object.keys(out)]))
     if(a!==b){diffs++;console.log('DIFF',scene,label,'\n  was',a,'\n  now',b)}
   }
 console.log(diffs?`${diffs} binding(s) changed`:'bindings match the snapshot');
-process.exit(diffs?1:0);
+process.exit(diffs||extraFails?1:0);

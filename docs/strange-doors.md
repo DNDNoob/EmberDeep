@@ -145,7 +145,8 @@ temporary `table`, `choice`, or `read` focus.
 | Step back (`back`) | Esc | B | Visible Back, Close, or Step away action. |
 | Alternate action (`alternate`) | Q | Y | Labeled action button. |
 | Additional tool (`tool`) | Z | RB | Labeled action button. |
-| Start a ready round (`start`) | Enter | Menu | Start round button. |
+| Start a ready round (`start`) | Enter | RT | Start round button. |
+| Pause | P, or Esc when the mouse is released | Menu | Pause button (top right). |
 
 - Keep walking and looking available at stations. A tabletop or choice
   overlay can reserve arrows and D-pad for selection while the player still
@@ -164,6 +165,30 @@ temporary `table`, `choice`, or `read` focus.
 - Declare look-only or cinematic rooms in the registry. They should only
   show controls the player can use, and spectators should never operate
   the room they are watching.
+
+### Controls
+
+Every binding lives in one table, `ACTIONS` in `src/input.js`: for each
+action its keyboard codes, controller buttons, touch button id, on-screen
+label per device (keyboard, controller, touch) and the scenes it applies
+to. A room declares which actions it uses (through `roomInput()` and
+`controlMode()`); it never hard-codes a key or a button index.
+
+- Show labels with `o.control(action)` (or `controlLabel(action)`). It
+  follows the device the player used last, so never branch on
+  `touch.on` or `pad.id` for a prompt.
+- Menu pauses everywhere, so a room must not reuse it. Controller Back
+  is free in rooms (it finishes an archive run only). RT starts a round.
+- A new action is one row. The same key in another scene is a separate
+  row on purpose (Q is the pickaxe in the maze and Alternate in a room).
+- Key handlers skip form fields through `isTypingTarget`; do not test
+  `e.target.matches(...)` yourself.
+- Rebinding is not built. When it is, a settings screen only needs to edit
+  or override rows (`overrideActions`), because nothing else knows a key.
+- `node tools/controls_test.mjs` presses every key, button and touch button
+  in every scene and diffs the result against `tools/controls_snapshot.json`.
+  A deliberate binding change is accepted with `--update`, and the snapshot
+  diff in the commit is its review.
 
 ### Existing rooms
 

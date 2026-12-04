@@ -7,7 +7,7 @@ import {roomActions} from '../src/room-controls.js';
 const actions=(mode,keys={},pressed=[])=>roomActions(keys,Object.assign([],Object.fromEntries(pressed.map(i=>[i,true]))),{mode});
 for(const [action,key,button] of [
   ['press','KeyE',2],['back','Escape',1],['alternate','KeyQ',3],['tool','KeyZ',5],
-  ['start','Enter',9],['navUp','ArrowUp',12],['navDown','ArrowDown',13],['navLeft','ArrowLeft',14],['navRight','ArrowRight',15],
+  ['start','Enter',7],['navUp','ArrowUp',12],['navDown','ArrowDown',13],['navLeft','ArrowLeft',14],['navRight','ArrowRight',15],
 ]){
   assert.ok(actions('table',{[key]:true})[action]);
   assert.ok(actions('table',{},[button])[action]);
@@ -133,11 +133,11 @@ try{
   assert.equal(await page.evaluate(()=>__game.ROOMS.controlMode()),'table');
   await pad([15]); // Center path tile, beside the initial snow tile.
   await page.evaluate(()=>{for(let i=0;i<36;i++)__game.ROOMS.update(1/60,{})});
-  assert.match(await page.locator('.moose-hint').textContent(),/X tower.*Y spikes.*RB syrup.*Menu start.*B back/);
+  assert.match(await page.locator('.moose-hint').textContent(),/X tower.*Y spikes.*RB syrup.*RT start.*B back/);
   await screenshot('room-controls-outpost.png');
   await pad([0]);
   assert.equal(await page.evaluate(()=>__game.ROOMS.state().phase),'build');
-  await pad([9]);
+  await pad([7]);
   assert.equal(await page.evaluate(()=>__game.ROOMS.state().phase),'run');
   await pad([1]);
   assert.equal(await page.evaluate(()=>__game.ROOMS.controlMode()),'walk');

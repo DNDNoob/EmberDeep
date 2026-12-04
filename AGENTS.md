@@ -16,6 +16,7 @@ Strange-door rooms follow `docs/strange-doors.md`. A room is one descriptor file
 - Import, never paste. If you need a variant, add an option or parameter to the shared version instead of forking a copy.
 - Room and door files may import from shared modules but must not become the home of something another scene uses. If a second scene needs it, move it to a shared module first.
 - Floor types (arena, archive, castle, haunted, back, forest, cave, dark, rings, maze) are one descriptor each in `src/floors/`; see `docs/floors.md`. Start from `_template.js`, register it in `src/floors/index.js`, and never add `F.<kind>?` chains or `kind==='<floor>'` tests to `src/game.js`. `node tools/floor_check.mjs` (also run by `room_check`) enforces it.
+- Input: keys, controller buttons, touch buttons and their on-screen labels live in the `ACTIONS` table in `src/input.js`. Add a row and read it with `actionPressed`/`padMatch`/`controlLabel`; never hard-code `e.code`, a button index or a `touch.on?'USE':pad.id?'X':'E'` ternary. `node tools/controls_test.mjs` must pass (see "Controls" in `docs/strange-doors.md`).
 - `node tools/dup_check.mjs` must pass. It fails on local copies of helpers that already live in `src/lib/` or `src/sculpt.js`, and on importing a catalog model from outside `src/assets/`; extend its table when you add a shared helper.
 - `src/classic.js` is the frozen legacy fallback renderer. It is exempt from all of this; don't touch it.
 
