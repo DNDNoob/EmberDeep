@@ -45,7 +45,8 @@ try{
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
   await page.goto(server.url+'index.html?intro=0');
-  await page.waitForFunction(()=>window.__game?.hub?.lobbyReady,null,{timeout:90000});
+  await page.waitForFunction(()=>window.__game?.hub);
+  for(let i=0;i<400&&!await page.evaluate(()=>{window.tick?.(6);return __game.hub.lobbyReady});i++)await new Promise(r=>setTimeout(r,60));
   await page.evaluate(()=>{window.mockPad=true;tick(3)});
 
   // Put the game into a scene from wherever the previous input left it.
@@ -65,12 +66,12 @@ try{
     leave();tick(2);leave();
     if(g.state==='dead'||g.state==='title'||g.state==='pause'||g.state==='talk'||g.state==='room')g.toTitle();
     tick(3);
-    const play=()=>{
-      g.startRun('CTRL1',1,true);tick(2);
+    const play=(depth=1)=>{
+      g.startRun('ROOMCONTROLS',depth,true);tick(2);
       for(const s of g.F.shades){s.x=s.z=-99;s.dead=true}
       Object.assign(g.P,{x:g.F.start.tx+.5,z:g.F.start.ty+.5,hp:3,stam:100,inv:0});
     };
-    const room=async(kind,seed)=>{play();if(!g.previewRoom(kind,seed))throw new Error('no preview '+kind);for(let i=0;i<46;i++)g.ROOMS.update(1/60,idle);tick(2)};
+    const room=async(kind,seed)=>{play(2);if(!g.previewRoom(kind,seed))throw new Error('no preview '+kind);for(let i=0;i<46;i++)g.ROOMS.update(1/60,idle);tick(2)};
     switch(scene){
       case 'title':break;
       case 'play':play();break;
@@ -78,7 +79,7 @@ try{
       case 'room-table':{
         await room('moose',7);
         for(let i=0;i<27;i++)g.ROOMS.update(1/60,{my:-1});
-        window.pressedPad=[2];tick(2);window.pressedPad=[];tick(2);
+        g.ROOMS.update(1/60,{});g.ROOMS.update(1/60,{press:true});g.ROOMS.update(1/60,{});if(g.ROOMS.controlMode()!=='table')throw new Error('moose table mode not reached '+JSON.stringify({m:g.ROOMS.controlMode(),st:g.state,ri:g.roomInput(),rp:g.roomPaused,t:JSON.stringify(g.touch),ae:document.activeElement?.id,mp:g.MP.on,chat:document.getElementById('chat').hidden}));
         break}
       case 'room-choice':{
         await room('mirror',777);
@@ -86,7 +87,7 @@ try{
         g.ROOMS.update(1/60,{press:true});g.ROOMS.update(1/60,{});
         while(s.t<s.mir.CHOICE+.2)g.ROOMS.update(1/60,{});
         break}
-      case 'room-read':await room('bathroom',7);break;
+      case 'room-read':await room('bathroom',7);g.ROOMS.state().sit=true;break;
       case 'talk':play();g.openTalk({type:'keeper',ph:0});tick(2);break;
       case 'pause':play();g.pause();tick(2);break;
       case 'dead':play();g.P.hp=0;g.die();tick(2);break;
