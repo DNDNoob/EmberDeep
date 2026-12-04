@@ -23,8 +23,9 @@ const KEYS=[
 ];
 const BUTTONS=Array.from({length:16},(_,i)=>i);
 const TOUCH=['tJump','tCrouch','tFlash','tPause','tMap','tPick','tAtk','tInv','tMoose','tLure','tTalk','tChat'];
-const SCENES=['title','play','room-walk','room-table','room-choice','room-read','talk','pause','dead','lobbyPaused','roomPaused'];
+const ALL_SCENES=['title','play','room-walk','room-table','room-choice','room-read','talk','pause','dead','lobbyPaused','roomPaused'];
 
+const SCENES=process.env.SCENES?process.env.SCENES.split(','):ALL_SCENES;
 const out={};
 const errors=[];
 try{
@@ -44,10 +45,13 @@ try{
   });
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(server.url+'index.html?intro=0');
-  await page.waitForFunction(()=>window.__game?.hub);
-  for(let i=0;i<400&&!await page.evaluate(()=>{window.tick?.(6);return __game.hub.lobbyReady});i++)await new Promise(r=>setTimeout(r,60));
-  await page.evaluate(()=>{window.mockPad=true;tick(3)});
+  // A fresh page per scene keeps one scene's leftovers from changing the next.
+  const boot=async()=>{
+    await page.goto(server.url+'index.html?intro=0');
+    await page.waitForFunction(()=>window.__game?.hub);
+    for(let i=0;i<400&&!await page.evaluate(()=>{window.tick?.(6);return __game.hub.lobbyReady});i++)await new Promise(r=>setTimeout(r,60));
+    await page.evaluate(()=>{window.mockPad=true;tick(3)});
+  };
 
   // Put the game into a scene from wherever the previous input left it.
   const setup=scene=>page.evaluate(async scene=>{
@@ -117,6 +121,7 @@ try{
   const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
   for(const scene of SCENES){
+    await boot();
     const rec=out[scene]={};
     const run=async(label,action,after)=>{
       const info=await setup(scene);
