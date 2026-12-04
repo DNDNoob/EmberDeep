@@ -47,7 +47,7 @@ import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes
 import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,groundskeeper,meshOwner} from './floors/index.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
-import {mobDef,TROLL,SPI,SLUG} from './mobs/index.js';
+import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
@@ -4944,7 +4944,7 @@ function wGainXp(id,a){
 const W_KILL_XP={0:12,1:20,2:8,4:18,5:16,8:4,9:80,10:22};
 const wXpFor=L=>{let x=0;for(let k=1;k<L;k++)x+=wNeed(k);return x};   // total XP to reach level L
 const wHeld=()=>SMITH.eq&&SMITH.own[SMITH.eq]?SMITH.eq:'';
-const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===2?3:s.type===4?8:s.type===5?7:6)*(1+0.06*Math.max(0,R.depth-1));
+const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===2?3:6)*(1+0.06*Math.max(0,R.depth-1));
 function wCycle(){
   const L=WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id);if(!L.length){say('No weapons yet. The Blacksmith in the sanctuary forges them.',2.5);return}
   const i=L.indexOf(SMITH.eq);SMITH.eq=L[(i+1)%L.length];smithSave();sfx('key');say(WEAPON[SMITH.eq].name+' in hand',1.5);
@@ -5064,7 +5064,7 @@ function wKill(s){
 }
 function wReward(type){
   wGainXp(wHeld(),W_KILL_XP[type]||10);
-  const g=mobDef(type)?.gems??(type===2?1:type===4?4:type===5?3:2);wallet+=g;R.gems+=g;R.score+=25*R.depth;store.set('wallet',wallet);sfx('gem');
+  const g=mobDef(type)?.gems??(type===2?1:2);wallet+=g;R.gems+=g;R.score+=25*R.depth;store.set('wallet',wallet);sfx('gem');
   say('Slain! +'+g+' gem'+(g>1?'s':''),1.4);
 }
 // the host's per-frame wound ticks, and monsters coming back
@@ -5293,51 +5293,12 @@ function smithTalk(o){
 // itself up and blasts a cone of foam: standing in the foam fills your fizz meter, and a full meter costs a heart. It can be stunned,
 // beaten, potioned and killed like the rest. The host runs it; the state (0 roam, 1 hunt, 2 spray, 3 shake) streams with the others,
 // so guests see the shaking and the spray, and the host sends each sprayed guest its share of fizz ({k:'fz'}).
-const FIZZ={range:2.6,cone:0.55,shake:0.8,spray:1.7,rest:3,rate:0.55};
 function fizzPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
   if(floorDef(kind).noPlace?.fizz)return;
   const r=mulberry32(hashStr(seedStr+'#fizz#'+depth));if(r()>=0.1)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
   shades.push({type:4,x:c[0]+0.5,z:c[1]+0.5,gx:c[0],gy:c[1],px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,ph:r()*6.28,d:99,snd:0,ft:0,fs:0});
-}
-// the host's turn for a Fizzler (after potions and stuns have had their say)
-function fizzTick(s,dt,TG,MD){
-  const T=mpNearest(TG,s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-  const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99,sk=T?potSk(T):1;
-  s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;
-  if(s.state===3){   // shaking itself up
-    s.face=T?Math.atan2(T.z-s.z,T.x-s.x):s.face;
-    if(s.ft<=0){s.state=2;s.ft=FIZZ.spray;captureMobEvent('behavior',s);researchMobSound(s)}
-    return;
-  }
-  if(s.state===2){   // spraying: everyone in the cone gets fizzed
-    if(T){const want=Math.atan2(T.z-s.z,T.x-s.x);let df=want-(s.face||0);while(df>Math.PI)df-=Math.PI*2;while(df<-Math.PI)df+=Math.PI*2;s.face=(s.face||0)+Math.sign(df)*Math.min(Math.abs(df),1.2*dt)}
-    for(const t of TG){
-      if(t.inSafe)continue;const dx=t.x-s.x,dz=t.z-s.z,dd=Math.hypot(dx,dz);
-      if(dd>FIZZ.range||dd<0.01)continue;
-      const fx=Math.cos(s.face),fz=Math.sin(s.face);if((dx*fx+dz*fz)/dd<Math.cos(FIZZ.cone)||!los(s.x,s.z,t.x,t.z))continue;
-      const amt=FIZZ.rate*dt*(1.2-dd/FIZZ.range*0.6);
-      if(t.loc)fizzMe(amt);else{t.p.fzAcc=(t.p.fzAcc||0)+amt;if(t.p.fzAcc>0.08){mpSend({k:'fz',a:r3(t.p.fzAcc)},t.p.id);t.p.fzAcc=0}}
-    }
-    if(s.ft<=0){s.state=1;s.ft=FIZZ.rest}
-    return;
-  }
-  // roaming and hunting: it waddles, slower than you
-  const hunt=!!T&&!T.inSafe&&d>=0&&d<=11*Math.max(sk,0.15)&&(s.calm||0)<=0;
-  s.state=hunt?1:0;
-  if(hunt){
-    if(eu<FIZZ.range*0.85&&s.ft<=0&&los(s.x,s.z,T.x,T.z)){s.state=3;s.ft=FIZZ.shake;s.face=Math.atan2(T.z-s.z,T.x-s.x);if(Math.hypot(s.x-P.x,s.z-P.z)<14)fizzRattle();return}
-    if(eu>0.9){mazeStep(s,T.x,T.z,dt,2.1*(s.pmul||1));s.face=s.yaw}
-  }else{
-    if(!s.wg||Math.hypot(s.wg[0]-s.x,s.wg[1]-s.z)<0.3||s.fs<=0){
-      s.fs=6;for(let k=0;k<20;k++){const x=cx+((Math.random()*9)|0)-4,z=cz+((Math.random()*9)|0)-4;if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[z*F.W+x]&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]){s.wg=[x+0.5,z+0.5];break}}
-    }
-    if(s.wg){mazeStep(s,s.wg[0],s.wg[1],dt,1.1*(s.pmul||1));s.face=s.yaw}
-  }
-  if(s.calm>0)s.calm-=dt;
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
-  s.snd-=dt;if(s.snd<=0){s.snd=1.4+Math.random();if(Math.hypot(s.x-P.x,s.z-P.z)<9)noise(0.5,0.05,5200,1.5)}   // a constant faint fizz
 }
 // you, getting fizzed
 function fizzMe(a){
@@ -5358,33 +5319,6 @@ function fizzPlayerTick(dt){
     document.body.appendChild(FIZZ.el)}
   const o=state==='play'&&!P.down?Math.min(1,(P.fizz||0)*1.2):0;if(Math.abs((+FIZZ.el.style.opacity||0)-o)>0.02)FIZZ.el.style.opacity=o.toFixed(2);
 }
-// the bottle: a two-litre of cola with stubby arms and legs, a plain orange label with an angry face on it, and a cap that pops off to spray
-function buildFizz(s,t,ex,ez){
-  const st=s.state|0,shake=st===3?Math.sin(t*60)*0.05:0,spray=st===2,walk=(s.wk=(s.wk||0)+(st<2?0.12:0));
-  const fa=s.face||0,B={p:[s.x+shake*Math.cos(t*47),0.06+Math.abs(Math.sin(walk*3))*0.02,s.z+shake*Math.sin(t*53)],R:m3(rYaw(fa),rZ(st===2?0.25:st===3?Math.sin(t*41)*0.12:-0.05)).map(q=>q*1.5),lo:[s.ph,0,0]};   // a big bottle: about 1.1 m
-  const cola=[0.22,0.08,0.03,8],plastic=[0.5,0.35,0.25,8],label=[0.72,0.38,0.08,7],white=[0.78,0.76,0.7,7],cap=[0.85,0.85,0.82,4],skin=[0.3,0.14,0.06,8],black=[0.03,0.02,0.02,8];
-  // legs and petal feet
-  for(const z of[-1,1]){const sw=Math.sin(walk*3+(z>0?0:Math.PI))*0.05;seg(B,[0,0.12,z*0.06],[sw,0.0,z*0.075],0.025,0.02,skin);ball(B,[sw+0.02,0.005,z*0.075],[0.04,0.015,0.03],skin,true)}
-  for(let i=0;i<5;i++){const a=i/5*6.283;ball(B,[Math.cos(a)*0.06,0.11,Math.sin(a)*0.06],[0.045,0.04,0.045],plastic,true)}
-  // the bottle, in bands of one radius: the label is part of the wall, not a skin wrapped round it (a skin just off the surface reads
-  // as a crevice to the ambient-occlusion pass at high quality, which darkened the whole label)
-  seg(B,[0,0.12,0],[0,0.27,0],0.115,0.115,cola);seg(B,[0,0.27,0],[0,0.37,0],0.115,0.115,label);seg(B,[0,0.37,0],[0,0.385,0],0.115,0.115,white);
-  seg(B,[0,0.385,0],[0,0.41,0],0.115,0.115,label);seg(B,[0,0.41,0],[0,0.5,0],0.115,0.115,cola);
-  seg(B,[0,0.5,0],[0,0.62,0],0.115,0.04,cola);seg(B,[0,0.62,0],[0,0.68,0],0.04,0.038,plastic);
-  if(!spray)seg(B,[0,0.68,0],[0,0.715,0],0.045,0.045,cap);           // the cap pops off when it sprays
-  // an angry face on the label
-  const fx=0.116;for(const z of[-1,1]){ball(B,[fx,0.345,z*0.035],[0.008,0.018,0.014],white,true);ball(B,[fx+0.004,0.343,z*0.033],[0.006,0.01,0.008],black,true);
-    slab(B,[fx+0.002,0.37,z*0.035],[0.004,0.004,0.02],black,rX(z*0.5))}
-  slab(B,[fx+0.002,0.305,0],[0.004,spray?0.016:0.006,0.03],black);
-  // stubby arms, waving when it shakes
-  for(const z of[-1,1]){const up=st===3?0.12+Math.sin(t*30+z)*0.05:0.02;seg(B,[0,0.42,z*0.11],[0.06,0.33+up,z*0.17],0.02,0.018,skin);ball(B,[0.06,0.33+up,z*0.17],0.022,skin,true)}
-  // bubbles rising inside, and foam when it sprays
-  for(let i=0;i<6;i++){const k=(t*0.8+i/6+s.ph)%1;const p=fpt(B,[Math.cos(i*2.1)*0.07,0.14+k*0.45,Math.sin(i*2.1)*0.07]);spr(p[0],p[1],p[2],0.035,0.035,7,1,0.8,0.5,0.6*(1-k),1)}
-  if(spray){const tip=fpt(B,[0,0.72,0]),dir=[Math.cos(fa),Math.sin(fa)];
-    for(let i=0;i<14;i++){const k=((t*3+i/14)%1),r=k*FIZZ.range,j=(Math.sin(i*7.3+t*9))*0.25*k;
-      spr(tip[0]+dir[0]*r-dir[1]*j,tip[1]-k*0.35+Math.sin(i*3+t*11)*0.05,tip[2]+dir[1]*r+dir[0]*j,0.1+k*0.25,0.1+k*0.25,7,1,0.96,0.88,0.75*(1-k*0.6),0)}}
-  return fpt(B,[0.12,0.345,0]);
-}
 
 
 /* ---------- Granny (creature type 5): "Come give granny some sugar!" ---------- */
@@ -5392,47 +5326,12 @@ function buildFizz(s,t,ex,ez){
 // when she is close she gives you a puff of her perfume: you go woozy (the view swims, you drift and slow down). If she then reaches
 // you, she plants a big kiss on you, and that costs a heart. The host runs her (state 0 roam, 1 hunt, 2 puff) and sends each guest who
 // breathes the perfume a {k:'gw'}; her voice is each player's own speech synthesizer, louder the closer she is.
-const GRAN={puff:0.9,rest:4,cloud:1.9,wooze:6,hug:4.5,press:0.075,leak:0.12,line:'Come give granny some sugar!'};
 function grannyPlace(seedStr,depth,g,W,H,safeMask,pocketMask,d0,shades,kind){
   if(floorDef(kind).noPlace?.granny)return;
   const r=mulberry32(hashStr(seedStr+'#granny#'+depth));if(r()>=0.05)return;
   const spots=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!g[i]&&!safeMask[i]&&!pocketMask[i]&&d0[i]>12)spots.push([x,y])}
   if(!spots.length)return;const c=spots[(r()*spots.length)|0];
   shades.push({type:5,x:c[0]+0.5,z:c[1]+0.5,gx:c[0],gy:c[1],px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,ph:r()*6.28,d:99,snd:0,ft:0,fs:0});
-}
-function grannyTick(s,dt,TG,MD){
-  const T=mpNearest(TG,s.x,s.z),cx=Math.floor(s.x),cz=Math.floor(s.z),d=MD?MD[cz*F.W+cx]:-1;
-  const eu=T?Math.hypot(T.x-s.x,T.z-s.z):99,sk=T?potSk(T):1;
-  s.ft=(s.ft||0)-dt;s.fs=(s.fs||0)-dt;
-  if(s.state===3){   // hugging someone: she holds on until they break free (or are smothered)
-    if(s.ft<=0){s.state=0;s.stun=Math.max(s.stun,2);s.calm=4}
-    return;
-  }
-  if(s.state===2){   // a puff of perfume: everyone in the cloud goes woozy
-    if(T)s.face=Math.atan2(T.z-s.z,T.x-s.x);
-    if(!s.puffed&&s.ft<GRAN.puff*0.5){s.puffed=true;
-      for(const t of TG){if(t.inSafe||Math.hypot(t.x-s.x,t.z-s.z)>GRAN.cloud||!los(s.x,s.z,t.x,t.z))continue;if(t.loc)grannyWoozy();else mpSend({k:'gw'},t.p.id)}}
-    if(s.ft<=0){s.state=1;s.ft=GRAN.rest;s.puffed=false}
-    return;
-  }
-  const hunt=!!T&&!T.inSafe&&d>=0&&d<=12*Math.max(sk,0.15)&&(s.calm||0)<=0;
-  s.state=hunt?1:0;
-  if(hunt){
-    if(eu<1.5&&s.ft<=0&&los(s.x,s.z,T.x,T.z)){s.state=2;s.ft=GRAN.puff;s.puffed=false;return}
-    if(eu>0.35)mazeStep(s,T.x,T.z,dt,1.75*(s.pmul||1));s.face=s.yaw;
-    if(eu<0.5&&T.inv<=0&&!(T.loc?P.hug:T.p.hug)){   // she got you: a big hug, and you must struggle free
-      const dx=s.x-T.x,dz=s.z-T.z,l=Math.hypot(dx,dz)||1;potPlace(s,T.x+dx/l*0.42,T.z+dz/l*0.42);s.face=Math.atan2(-dz,-dx);
-      s.state=3;s.ft=GRAN.hug+1.5;captureMobEvent('behavior',s);researchMobSound(s);
-      if(T.loc)grannyGrab(s);else{T.p.hug=true;setTimeout(()=>{if(T.p)T.p.hug=false},(GRAN.hug+1.5)*1000);mpSend({k:'gg',i:F.shades.indexOf(s)},T.p.id)}
-    }
-  }else{
-    if(!s.wg||Math.hypot(s.wg[0]-s.x,s.wg[1]-s.z)<0.3||s.fs<=0){
-      s.fs=7;for(let k=0;k<20;k++){const x=cx+((Math.random()*9)|0)-4,z=cz+((Math.random()*9)|0)-4;if(x>0&&z>0&&x<F.W-1&&z<F.H-1&&!F.g[z*F.W+x]&&!F.safeMask[z*F.W+x]&&!F.pocketMask[z*F.W+x]){s.wg=[x+0.5,z+0.5];break}}
-    }
-    if(s.wg){mazeStep(s,s.wg[0],s.wg[1],dt,0.9*(s.pmul||1));s.face=s.yaw}
-  }
-  if(s.calm>0)s.calm-=dt;
-  s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
 }
 // every client: she calls out now and then, if you are near enough to hear her
 let granVoice;
@@ -5821,7 +5720,7 @@ function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;co
 // swapped per floor), and the helpers behavior needs. TG (targets) and MD (distance field) are set by the update loop before a tick.
 const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
-  los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,
+  los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,face,potPlace,grannyWoozy,grannyGrab,fizzMe,fizzRattle,noise,
   thud:trollThud,roar:trollRoar,clubbed:trollClubbed};
 // the old window.__game.<name>Tick(s,dt,TG,MD) test hooks: set the targets and the distance field, then run the descriptor's tick
 const mobTickHook=type=>(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(type).tick(s,dt,MOB_CTX)};
@@ -5837,47 +5736,6 @@ function trollClientTick(dt){
     if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;tone(48,0.18,'sine',0.22*v,0,-10);noise(0.08,0.08*v,150,1);if(d<4)pkShake=Math.max(pkShake,0.08*v)}}
   }
 }
-// Granny: a small, stooped old lady in a lavender floral dress and a pink cardigan, white hair in a bun, big glasses, pearls,
-// a handbag on one arm and a perfume atomizer in the other hand. Arms wide when she is coming for you; the atomizer up when she puffs.
-function buildGranny(s,t,ex,ez){
-  const st=s.state|0,walk=(s.wk=(s.wk||0)+(st===1?0.09:st===0?0.05:0)),puff=st===2,hug=st===1;
-  const tp=Math.atan2(ez-s.z,ex-s.x),fa=hug||puff?tp:st===3?(s.face||0):(s.face||0);
-  const B={p:[s.x,Math.abs(Math.sin(walk*3))*0.008,s.z],R:rYaw(fa),lo:[s.ph,0,0]},S=0.85,v=(x,y,z)=>[x*S,y*S,z*S];
-  const dress=[0.62,0.52,0.78,2],dot=[0.95,0.85,0.95,2],card=[0.95,0.62,0.72,2],skin=[0.93,0.76,0.66,1],hair=[0.95,0.95,0.97,5],shoe=[0.2,0.14,0.1,3],
-        pearl=[1,1,0.95,8],bag=[0.45,0.18,0.12,3],gold=[0.85,0.65,0.25,4],glass=[0.7,0.85,1.0,8],lip=[0.85,0.1,0.2,1],perf=[1.4,0.6,1.1,7];
-  for(const z of[-1,1]){const sw=Math.sin(walk*3+(z>0?0:Math.PI))*0.04;
-    seg(B,v(0,0.3,z*0.05),v(sw,0.05,z*0.055),0.03*S,0.025*S,[0.85,0.72,0.62,2]);ball(B,v(sw+0.025,0.025,z*0.055),[0.05*S,0.022*S,0.032*S],shoe,true)}
-  seg(B,v(0,0.12,0),v(0,0.52,0),0.17*S,0.11*S,dress);                                                 // the skirt
-  for(let i=0;i<10;i++){const a=i*0.63,h=0.16+((i*7)%5)*0.07,r=(0.165-((i*7)%5)*0.012)*S;ball(B,[Math.cos(a)*r,h*S,Math.sin(a)*r],0.012*S,dot,true)}
-  const U=subF(B,v(0,0.5,0),rZ(-0.28));                                                                 // stooped
-  ball(U,v(0,0.12,0),[0.09*S,0.13*S,0.12*S],card);
-  for(let i=0;i<5;i++)ball(U,v(0.085,0.2-i*0.012,(i-2)*0.018),0.008*S,pearl,true);
-  for(const z of[-1,1])ball(U,v(0,0.21,z*0.1),[0.05*S,0.04*S,0.05*S],card,true);
-  // arms: wide open when she comes for you; the atomizer raised when she puffs; the bag on the other arm
-  const wrap=st===3;
-  const R1=wrap?v(0.26,0.2+Math.sin(t*9)*0.01,0.05):hug?v(0.2,0.25+Math.sin(t*5)*0.02,0.24):puff?v(0.22,0.33,0.06):v(0.1,0.06,0.13);
-  limb(U,v(0,0.21,0.1),wrap?v(0.14,0.2,0.2):hug?v(0.08,0.19,0.2):v(0.06,0.1,0.14),R1,0.03*S,0.026*S,0.02*S,card,card,skin,0.024*S);
-  ball(U,[R1[0]+0.02*S,R1[1]+0.03*S,R1[2]],[0.022*S,0.04*S,0.022*S],perf,true);ball(U,[R1[0]-0.03*S,R1[1]+0.01*S,R1[2]],[0.02*S,0.02*S,0.02*S],[0.9,0.3,0.5,2],true);
-  const L1=wrap?v(0.26,0.2+Math.cos(t*9)*0.01,-0.05):hug?v(0.2,0.25+Math.cos(t*5)*0.02,-0.24):v(0.08,0.07,-0.14);
-  limb(U,v(0,0.21,-0.1),wrap?v(0.14,0.2,-0.2):hug?v(0.08,0.19,-0.2):v(0.05,0.12,-0.15),L1,0.03*S,0.026*S,0.02*S,card,card,skin,0.024*S);
-  if(!hug&&!wrap){slab(U,[L1[0],L1[1]-0.07*S,L1[2]],[0.04*S,0.04*S,0.018*S],bag);seg(U,[L1[0]-0.02*S,L1[1]-0.03*S,L1[2]],[L1[0]+0.02*S,L1[1]-0.03*S,L1[2]],0.004,0.004,gold)}
-  seg(U,v(0,0.24,0),v(0.01,0.29,0),0.03*S,0.028*S,skin);
-  const H=subF(U,v(0.01,0.285,0),m3(rYaw(0),rZ(0.25+(st===1?Math.sin(t*3)*0.05:0))));
-  const HS={p:H.p,R:H.R.map(q=>q*S)},talking=(s.talkT||0)>0;if(talking)s.talkT-=1/60;
-  face(HS,{skin,blink:((t*0.3+s.ph)%1)<0.04?0.1:1,iris:[0.4,0.55,0.75],brow:hair,browH:0.006,browTilt:0.25,eyeS:0.85,nose:[0.016,0.018,0.014],ears:true,mouth:lip,mouthW:hug?0.014:0.026,talk:talking?Math.max(0,Math.sin(t*10))*0.008:0});
-  ball(HS,[0.087,0.034,0],[0.008,hug?0.012:0.007,hug?0.014:0.026],lip,true);                           // puckered for a kiss
-  for(const z of[-1,1]){seg(HS,[0.09,0.085,z*0.034],[0.092,0.085,z*0.034],0.022,0.022,gold);ball(HS,[0.093,0.085,z*0.034],[0.002,0.018,0.018],glass,true)}
-  ball(HS,[-0.01,0.12,0],[0.088,0.06,0.09],hair);ball(HS,[-0.07,0.13,0],[0.04,0.045,0.045],hair);            // white hair, in a bun
-  for(const z of[-1,1])ball(HS,[0.05,0.045,z*0.06],[0.02,0.015,0.015],[1,0.6,0.62,1],true);                 // rosy cheeks
-  // the perfume cloud
-  if(puff||(s.cloudT||0)>0){
-    if(puff)s.cloudT=1.6;else s.cloudT-=1/60;
-    const a=Math.min(1,s.cloudT);for(let i=0;i<10;i++){const q=(t*0.4+i/10)%1,ang=i*0.63+t*0.3,r=0.3+q*GRAN.cloud*0.8;
-      spr(s.x+Math.cos(ang)*r,0.4+Math.sin(i*2+t)*0.25,s.z+Math.sin(ang)*r,0.5+q*0.5,0.5+q*0.5,7,1,0.6,0.85,0.22*a*(1-q*0.5),1)}
-  }
-  return null;
-}
-
 /* ---------- the bosses (creature type 6): every fifth floor is an open arena with a boss in it (src/bosses.js says which) ---------- */
 // The boss and its helpers are ordinary creatures in F.shades (so weapons, flashes, potions, health bars and the network all reach them),
 // with role 'main' (the boss), 'part' (a piece that has to die too: the Gloop's children) or 'add' / 'decoy' (minions). Every slot exists
@@ -7027,8 +6885,8 @@ function drawHallTrial(s,t,ex,ez,boss){
       }
       break;}
     case 3:mobDef(3).model(model,t,ex,ez,MOB_CTX);break;
-    case 4:buildFizz(model,t,ex,ez);break;
-    case 5:buildGranny(model,t,ex,ez);break;
+    case 4:mobDef(4).draw(model,t,ex,ez,MOB_CTX);break;
+    case 5:mobDef(5).draw(model,t,ex,ez,MOB_CTX);break;
     case 7:buildLibrarian(model,t,true);break;
     case 8:mobDef(8).draw(model,t,ex,ez,MOB_CTX,{scale:3.8});break;
     case 9:mobDef(9).draw(model,t,ex,ez,MOB_CTX);break;
@@ -10913,8 +10771,6 @@ function update(dt){
     if(s.type===8&&(s.pool||s.ride)){if(s.ride)slugRideCheck(s);s.x=s.z=-99;continue}
     if(potMon(s,dt,TG,MD)){s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;continue}
     if(s.stun>0){s.stun-=dt;if(s.type>=4&&s.state>1)s.state=1;continue}
-    if(s.type===4){fizzTick(s,dt,TG,MD);continue}
-    if(s.type===5){grannyTick(s,dt,TG,MD);continue}
     const md=mobDef(s.type);if(md?.tick){MOB_CTX.TG=TG;MOB_CTX.MD=MD;md.tick(s,dt,MOB_CTX);continue}   // creatures moved to src/mobs/ own their turn
     if(followMoose(s,dt,s.type===1?3.15:2.95)){s.frozen=false;continue}
     const librarian=s.type===LIBRARIAN;
@@ -11992,8 +11848,6 @@ function render(t,fieldPhoto=false){
     if(s.type===2){if(s.pv)potMonPost(s,CH.n,sprList.length,t);continue}
     const pn0=CH.n,ps0=sprList.length;
     if(s.type===6)bossDraw(s,t,ex,ez);
-    else if(s.type===4)buildFizz(s,t,ex,ez);
-    else if(s.type===5)buildGranny(s,t,ex,ez);
     else if(s.type===LIBRARIAN)buildLibrarian(s,t);
     else (mobDef(s.type)||mobDef(0)).draw(s,t,ex,ez,MOB_CTX);   // the troll, the shade and anything else already in src/mobs/ (the old fallback was the shade)
     if(s.pv)potMonPost(s,pn0,ps0,t);
@@ -12236,7 +12090,7 @@ function drawMap(){
   }
   if(F.safe&&F.seen[F.safe.ty*F.W+F.safe.tx+1])dot(F.safe.x,F.safe.z,Math.max(2.5,ts*0.3),'#ff8a2a');
   for(const n of F.npcs)if(F.seen[Math.floor(n.z)*F.W+Math.floor(n.x)]){c.fillStyle=n.type==='lurk'&&n.aggro?'#ff2a4a':n.type==='keeper'?'#ffe0a0':'#8ff0d0';c.fillRect(ox+n.x*ts-2.5,oy+n.z*ts-2.5,5,5)}
-  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===2?'#5aa8ff':s.type===4?'#c0732a':s.type===5?'#ff8ad0':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):mobDef(s.type)?.mapColor||(s.state===1?'#ff2a4a':'#a07cff'));
+  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===2?'#5aa8ff':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):mobDef(s.type)?.mapColor||(s.state===1?'#ff2a4a':'#a07cff'));
   }
   if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
   if(h){
@@ -13547,8 +13401,8 @@ function exhibitAsset({kind,id,data}){
     if(id==='0')eyes=mobDef(0).model(mob,time,0,4,MOB_CTX).eyes;
     else if(id==='1')mobDef(1).model(mob,time,0,4,MOB_CTX);
     else if(id==='3')eyes=mobDef(3).model(mob,time,0,4,MOB_CTX);
-    else if(id==='fizz')buildFizz(mob,time,0,4);
-    else if(id==='granny')buildGranny(mob,time,0,4);
+    else if(id==='fizz')mobDef(4).draw(mob,time,0,4,MOB_CTX);
+    else if(id==='granny')mobDef(5).draw(mob,time,0,4,MOB_CTX);
     else if(id==='librarian')buildLibrarian(mob,time,true);
     else if(id==='slug')mobDef(8).draw(mob,time,0,4,MOB_CTX,{scale:2.5});
     else if(id==='troll')mobDef(9).draw(mob,time,0,4,MOB_CTX);
@@ -13778,6 +13632,6 @@ function gripProbe(ts,talking){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='
   for(const t of ts){buildNpc(n,t,P.x,0.7,P.z,0.016);res.push({t,...GRIP_DBG})}talk=save;return res}
 function benchNpc(iters){PROBE_SYNC=true;const n=F.npcs.find(q=>q.type==='keeper');const e=[P.x,0.7,P.z];buildNpc(n,1,e[0],e[1],e[2],0.016);let t0=performance.now();
   for(let i=0;i<iters;i++){CH.n=0;buildNpc(n,1+i*0.016,e[0],e[1],e[2],0.016)}return (performance.now()-t0)/iters}
-window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick,fizzMe,FIZZ,grannyTick,grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

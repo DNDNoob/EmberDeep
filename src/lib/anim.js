@@ -5,7 +5,7 @@
 //
 // Still inline in other creatures (candidates for the next migrations; do not invent a second copy, add the option here):
 //   breathing  chest/stomach rise `Math.sin(t*k+ph)*amp` (granny, keeper, librarian)       -> sway()
-//   blink      `((t*rate+ph)%1)<closed?0.1:1` (granny)                                      -> blink() when a second creature needs it
+//   blink      `((t*rate+ph)%1)<closed?0.1:1` (granny, now blink() below; the keeper and the critters still write their own)
 //   hop        `Math.abs(Math.sin(t*6+ph))*0.1` (critter, baby)                             -> bob()
 //   tick-side head turns (granny, fizz, watcher) already use turnToward()
 
@@ -23,6 +23,9 @@ export const walkPhase=(s,rate,stunned=false,key='wk')=>(s[key]=(s[key]||0)+rate
 
 /** A sine swing: sin(phase*freq+off)*amp. Legs and arms (phase=walk, freq=3), idle sway and cloth ripple (phase=t, off=s.ph), hover bob. */
 export const sway=(phase,amp,freq=1,off=0)=>Math.sin(phase*freq+off)*amp;
+
+/** Eyes shut for a moment on a slow loop: `closed` is the share of each 1/rate-second cycle (offset by ph) the lids are down; returns `shut` then (a lid scale), else 1. */
+export const blink=(t,rate,ph,closed,shut=0.1)=>((t*rate+ph)%1)<closed?shut:1;
 
 /** Rectified sine bob: |sin(phase*freq+off)|*amp. A walker's body rising on each footfall (phase=walk, freq=3). */
 export const bob=(phase,amp,freq=1,off=0)=>Math.abs(Math.sin(phase*freq+off))*amp;
