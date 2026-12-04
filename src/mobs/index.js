@@ -9,6 +9,7 @@
 //   model(...)  optional: the bare body when a caller needs it without the extras draw adds (the shade's eye lights, its friendly option)
 //   tick(s,dt,ctx)            optional: the behavior for one update step; ctx.TG (targets) and ctx.MD (distance field) are set by the loop.
 //                             Return nothing; the loop `continue`s after a tick, so a creature with a tick owns its whole turn
+//   wall     optional extra the creature's own tick uses and the console can reach (the troll's wall finder)
 //   hp       base hit points before the depth scaling (wMaxHp)        gems   the gems it drops
 //   pose     'standard': the Mob Archive may drive it through the standard pose signature (src/lib/anim.js). Omitted: not yet
 // ctx is MOB_CTX in game.js: the draw primitives (seg, ball, slab, limb, subF, fpt, rYaw, rX, rZ, m3, spr), the game state a creature reads
@@ -21,4 +22,4 @@ export const MOB_TYPES=Object.fromEntries(MOB_DEFS.map(d=>[d.type,d]));
 export const MOB_IDS=Object.fromEntries(MOB_DEFS.map(d=>[d.id,d]));
 /** The descriptor for a shade type number, or undefined for a creature still on the old chains in game.js. */
 export const mobDef=type=>MOB_TYPES[type];
-export {TROLL,trollWall} from './troll.js';
+export {TROLL} from './troll.js';

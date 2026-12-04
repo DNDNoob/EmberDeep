@@ -101,4 +101,4 @@ function draw(s,t,ex,ez,ctx){
   for(let i=0;i<3;i++){const f=0.6+i*0.15,p=[hand[0]+Math.cos(ca)*0.52*f,hand[1]+Math.sin(ca)*0.52*f,0.33+(i-1)*0.06];ball(U,p,0.03,nail,true)}
 }
 
-export default {type:9,id:'troll',hp:40,gems:12,draw,tick};
+export default {type:9,id:'troll',hp:40,gems:12,draw,tick,wall:trollWall};

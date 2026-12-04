@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check and floor_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check and mob_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -100,6 +100,9 @@ if(dup.status!==0)bad('dup_check failed:\n'+(dup.stdout+dup.stderr).trim());
 // ---- floor_check (the floor-type registry in src/floors/) -----------------------------------------------------------------
 const flr=spawnSync(process.execPath,[resolve(root,'tools/floor_check.mjs')],{encoding:'utf8'});
 if(flr.status!==0)bad('floor_check failed:\n'+(flr.stdout+flr.stderr).trim());
+// ---- mob_check (the creature registry in src/mobs/ and the standard pose signature) --------------------------------------------
+const mob=spawnSync(process.execPath,[resolve(root,'tools/mob_check.mjs')],{encoding:'utf8'});
+if(mob.status!==0)bad('mob_check failed:\n'+(mob.stdout+mob.stderr).trim());
 
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);
