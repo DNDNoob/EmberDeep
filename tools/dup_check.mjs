@@ -21,6 +21,8 @@ const RULES = [
   {id: 'lcg',          re: /1664525/,            use: "lcg from './lib/rng.js'"},
   {id: 'clamp',        re: def('clamp'),         use: "clamp (or clampMM for THREE.MathUtils semantics) from './lib/math.js'"},
   {id: 'lerp',         re: def('lerp'),          use: "lerp from './lib/math.js'"},
+  {id: 'angD',         re: def('angD'),       use: "angDiff from './lib/anim.js' (import {angDiff as angD} if you want the short name)"},
+  {id: 'turnTo',       re: def('turnTo'),     use: "turnToward from './lib/anim.js'"},
   {id: 'TAU',          re: /(?:const|let|var)\s+TAU\s*=|[,;]\s*TAU\s*=\s*(?:2\s*\*\s*)?Math\.PI/, use: "TAU from './lib/math.js'"},
   {id: 'smin',         re: def('smin'),          skip: ['sculpt.js'], use: "smin from './sculpt.js'"},
   {id: 'smax',         re: def('smax'),          skip: ['sculpt.js'], use: "smax from './sculpt.js'"},

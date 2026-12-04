@@ -1,8 +1,10 @@
 // Creature models: one home for every animal and monster that more than one scene builds (rooms, the Mob Archive, game.js).
-// Each builder returns a THREE.Group with userData.pose(...) where it animates. Build exactly as the rooms do: scene.add(fooModel()).
+// Each builder returns a THREE.Group with userData.pose(...) where it animates. pose takes the standard options form pose(t,{speed,state,
+// attack,fallen,...extra}) as well as the old positional form (see adaptPose in src/lib/anim.js and docs/mobs.md). Build exactly as the rooms do: scene.add(fooModel()).
 // Materials come from src/lib/materials.js or are per model; the stillwood animals merge rigid parts with batch().
 import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
+import {adaptPose} from '../lib/anim.js';
 
 // ---- private-ish helpers shared with src/stillwood-detail.js (its scenery builds from the same kit) ----
 export const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});
@@ -91,7 +93,7 @@ export function frogModel(){
     vocal.scale.y=1+Math.pow(0.5+0.5*Math.sin(t*3.2),4)*0.23;
     root.rotation.x=hop*0.21;
   };
-  return root;
+  return adaptPose(root,['hop']);
 }
 
 export function fishModel(){
@@ -119,7 +121,7 @@ export function fishModel(){
   const fluke=batch(tail);fluke.position.z=-0.211;
   root.add(batch(body),fluke);
   root.userData.pose=t=>{fluke.rotation.y=0.49*Math.sin(t*9);root.rotation.z=0.075*Math.sin(t*5)};
-  return root;
+  return adaptPose(root,[]);
 }
 
 export function squirrelModel(){
@@ -155,7 +157,7 @@ export function squirrelModel(){
     brush.rotation.z=0.2*Math.sin(t*2.7);
     brush.rotation.x=0.11*Math.sin(t*3.4);
   };
-  return root;
+  return adaptPose(root,[]);
 }
 
 export function foxModel(){
@@ -199,7 +201,7 @@ export function foxModel(){
     for(let i=0;i<legs.length;i++)legs[i].rotation.x=Math.sin(t*(5+4*run)+(i===0||i===3?0:Math.PI))*(0.08+run*0.54);
     brush.rotation.y=0.18*Math.sin(t*4.1);brush.rotation.x=0.095*Math.cos(t*5);
   };
-  return root;
+  return adaptPose(root,['speed']);
 }
 
 export function bunnyModel(){
@@ -229,7 +231,7 @@ export function bunnyModel(){
     ears.rotation.y=Math.sin(t*2.65)*0.21;
     ears.rotation.x=0.085*Math.sin(t*4.3)+run*0.16;
   };
-  return root;
+  return adaptPose(root,['speed']);
 }
 
 export function beeModel(){
@@ -273,7 +275,7 @@ export function beeModel(){
     wings[0].rotation.z=-flap;
     wings[1].rotation.z=flap;
   };
-  return root;
+  return adaptPose(root,[]);
 }
 
 // ---- Still Wood honey encounter and its loot ----
@@ -364,7 +366,7 @@ export function honeyBearModel(){
     root.position.y-=fallen*0.09;
   };
   root.userData.dispose=()=>{for(const eye of eyes)eye.material=ink;pupil.dispose();disposeModel(root)};
-  return root;
+  return adaptPose(root,['speed','rage','attack','fallen','carrying','spitting','offering','speaking']);
 }
 
 export function queenBeeModel(workerScale=1.35){
@@ -429,7 +431,7 @@ export function gooseModel(){
     });
   };
   root.userData.neck=neck;
-  return root;
+  return adaptPose(root,['slow','flying']);
 }
 
 export function scoutGooseModel(){
@@ -455,7 +457,7 @@ export function scoutGooseModel(){
     root.userData.neck.rotation.x=1.85+Math.sin(time*5)*.13;
     root.userData.neck.rotation.z=Math.sin(time*4)*.12;
   };
-  return root;
+  return adaptPose(root,[]);
 }
 
 export function mooseModel(zombie=false) {
@@ -512,7 +514,7 @@ export function mooseModel(zombie=false) {
     root.rotation.z=-1.16*fallen;
     root.position.y=.25*fallen;
   };
-  return root;
+  return adaptPose(root,['speed','fallen']);
 }
 
 // Aurelia wildlife, modeled in meters with forward along +X.
@@ -569,7 +571,7 @@ export function cloudbackModel(){
     fins.forEach(({fin,side})=>fin.rotation.x=side*(.17+Math.sin(t*1.13)*.32));
     tassels.forEach((strand,i)=>{strand.rotation.z=Math.sin(t*1.47-i*.64)*.26;strand.rotation.x=Math.cos(t+i)*.18});
   };
-  return root;
+  return adaptPose(root,[]);
 }
 
 function sweptFin(length,span,sweep){
@@ -652,7 +654,7 @@ export function razorfinModel(){
     head.rotation.z=.052*Math.sin(t*2.3)-strike*.095;
     jaw.rotation.z=-strike*.39;
   };
-  return root;
+  return adaptPose(root,['strike','dive']);
 }
 
 export function glowbellModel(){
@@ -686,5 +688,5 @@ export function glowbellModel(){
       strand.rotation.set(.20*Math.sin(t*1.5+i*.69),0,.26*Math.sin(t*1.87-i*.86)+.09);
     });
   };
-  return root;
+  return adaptPose(root,[]);
 }
