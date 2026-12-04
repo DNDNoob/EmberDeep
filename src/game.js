@@ -59,6 +59,9 @@ import {isBunkPosition} from './bunk-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
+import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
+import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
+  readFabricationPlacement,validFabricationAsset,validFabricationPlacementId} from './fabrication-protocol.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
 import {createAccount} from './account.js';
@@ -8303,6 +8306,7 @@ function mpPeer(id){
 const hostName=()=>{const h=MP.peers.get(MP.hostId);return h?h.name:'the host'};
 function mpOpen(code){
   MP.code=code;MP.on=true;MP.local=new URLSearchParams(location.search).get('net')==='local';
+  resetFabrication(true);
   resetSharedLift();
   const room=openRoom(code,MP.local);MP.room=room;MP.id=room.id;
   room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host)mpSend(mpCfg(),id);if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
@@ -8319,6 +8323,7 @@ function mpLeave(endIfDown){
   phoneChatLog.replaceChildren();
   if(MP.room)try{MP.room.leave()}catch(e){}
   Object.assign(MP,{room:null,on:false,host:false,guest:false,ship:false,hostId:null,run:null,wantJoin:false,code:'',follow:null});
+  resetFabrication(false);
   hub.intro?.releaseCrewSync();
   phone.sync(mobResearch,false,F?.boss?.research);
   clearMooseLures();P.moosePending=null;
@@ -8519,7 +8524,7 @@ function mpRecv(m,from){
       if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
       const [x,y,z,yaw]=a;
       if(Math.abs(x)>21&&!isBunkPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
-      const station=['settings','guide','news','lift'].includes(m.station)?m.station:null;
+      const station=['settings','guide','news','lift','fabrication'].includes(m.station)?m.station:null;
       let ride=null;
       if(m.ride&&sharedLift.trip&&m.ride===sharedLift.trip.id){
         ride=m.ride;
@@ -8535,6 +8540,26 @@ function mpRecv(m,from){
       break;
     case 'terminalState':
       if(MP.guest&&fromHost)terminalSession.update(m.session,m.revision);
+      break;
+    case 'fabricationActivity':
+      if(p.hub&&!p.run&&FABRICATION_PHASES.includes(m.phase)){
+        hub.setFabricationActivity(from,p.name,m.phase,validFabricationAsset(m.asset)?m.asset:undefined);
+      }
+      break;
+    case 'fabricationPlace':
+      if(MP.host&&validFabricationPlacementId(m.request))void acceptFabrication(m.placement,from,m.request);
+      break;
+    case 'fabricationState':
+      if(MP.guest&&fromHost&&Number.isSafeInteger(m.revision)&&m.revision>fabricationRevision){
+        const next=readFabricationRecords(m.placed);
+        if(next){fabricationRevision=m.revision;fabricated=next;hub.fabrication.setClock(m.time);hub.fabrication.sync(next)}
+      }
+      break;
+    case 'fabricationResult':
+      if(MP.guest&&fromHost&&m.request===fabricationRequest){
+        fabricationRequest=null;
+        fabricationNotice(m.ok===true?'Prop placed.':'That spot is unavailable. Preview the prop and choose another.');
+      }
       break;
     case 'liftPick':
       if(MP.host)selectLiftDepth(from,m.depth);
@@ -8578,6 +8603,7 @@ function mpRecv(m,from){
       if(MP.host){
         if(MP.ship&&hub.intro)mpSend({k:'shipWorld',world:hub.intro.crewWorld()},from);
         terminalSession.sync();
+        publishFabrication(from);
         if(!sharedLift.trip)publishLiftSelection(from);
         else if(hub.riding)mpSend({k:'liftStart',...sharedLift.trip.packet},from);
       }
@@ -9618,6 +9644,15 @@ addEventListener('keydown',e=>{
   if(actionPressed('brightUp',e))setBright(bright+0.15);
   if(actionPressed('brightDown',e))setBright(bright-0.15);
   if(state==='title'){
+    if(hub.fabrication.editing&&['Escape','KeyQ','KeyR','Minus','Equal'].includes(e.code)){
+      e.preventDefault();
+      if(!e.repeat){
+        if(e.code==='KeyR')hub.fabrication.rotate();
+        else if(e.code==='Minus'||e.code==='Equal')hub.fabrication.resize(e.code==='Minus'?-.1:.1);
+        else hub.fabrication.cancel();
+      }
+      return;
+    }
     if(ap('titleUse',e)){e.preventDefault();hub.interact()}
   }
   else if(state==='play'&&P.hug&&ap('grannyMash',e)){grannyMash()}
@@ -9880,6 +9915,9 @@ function pollPad(){
     if(ph('beltNext')){if(POT.belt.length)potSel(1);else setBright(bright+0.15)}
   }else if(state==='title'){
     pad.sprint=pd('titleSprint');
+    if(hub.fabrication.editing&&hit(1))hub.fabrication.cancel();
+    if(hub.fabrication.editing&&hit(3))hub.fabrication.rotate();
+    if(hub.fabrication.editing&&(hit(14)||hit(15)))hub.fabrication.resize(hit(14)?-.1:.1);
     if(ph('titleCamera'))hub.intro?.toggleCamera();
     if(ph('pause'))lobbyPauseShow(true);   // ship settings when the intro is up, else the lobby pause
     else if(ph('titleUse'))hub.interact();
@@ -11845,7 +11883,7 @@ const archive=Object.fromEntries(Object.keys(archiveCatalog).map(kind=>{
 const introParams=new URLSearchParams(location.search);
 const startShipIntro=introParams.get('ship')==='1'&&introParams.has('room')||introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
   !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
-const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,
+const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,fabricate:placeFabrication,
   cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
@@ -11929,6 +11967,84 @@ $('newsList').replaceChildren(...NEWS.map(post=>{
 document.querySelector('[data-phone-news]').replaceChildren(...[...$('newsList').children].map(el=>el.cloneNode(true)));
 const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
+let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
+const fabricationPending=new Set();
+function readFabricationRecords(values){
+  if(!Array.isArray(values)||values.length>FABRICATION_LIMIT)return null;
+  const records=[],ids=new Set();
+  for(const value of values){
+    const place=readFabricationPlacement(value,{allowPreviousBay:true});
+    if(!place||!validFabricationPlacementId(value.id)||ids.has(value.id)||!fabricationSpotFree(place,records))return null;
+    const walkAt=Number.isSafeInteger(value.walkAt)&&value.walkAt>=0?value.walkAt:0;
+    ids.add(value.id);records.push({...place,id:value.id,walkAt});
+  }
+  return records;
+}
+function resetFabrication(shared){
+  fabricationScope++;fabricationRevision=0;fabricationRequest=null;fabricationPending.clear();
+  hub.fabrication.cancel();hub.clearFabricationActivity();
+  hub.fabrication.setClock();
+  fabricated=shared?[]:readFabricationRecords(store.get('fabricationPlaced',[]))||[];
+  hub.fabrication.sync(fabricated);
+}
+function fabricationNotice(message){
+  if(state!=='title')return;
+  const notice=$('fabricationNotice');
+  clearTimeout(fabricationToast);notice.textContent=message;
+  fabricationToast=setTimeout(()=>{notice.textContent=''},3000);
+}
+function publishFabrication(to){
+  mpSend({k:'fabricationState',revision:fabricationRevision,placed:fabricated,time:Date.now()},to);
+}
+function fabricatorUsesTerminal(){
+  return state==='title'&&activeStation==='fabrication'&&!hub.riding&&fabricationDeskReach(hub.presence);
+}
+const fabricationPanel=createFabricationPanel({
+  canUse:fabricatorUsesTerminal,
+  startPreview(asset,data,scale){closeStation();hub.fabrication.preview(asset,data,scale)},
+  announce(phase,asset){
+    if(!FABRICATION_PHASES.includes(phase))return;
+    hub.setFabricationActivity(null,myName(),phase,asset);
+    if(MP.on){if(state==='title')sendHubPresence();mpSend({k:'fabricationActivity',phase,asset})}
+  },
+});
+resetFabrication(false);
+function placeFabrication(placement){
+  if(MP.guest){
+    if(!MP.hostId){fabricationNotice('The room host is unavailable.');return}
+    fabricationRequest=crypto.randomUUID();
+    sendHubPresence(MP.hostId);
+    mpSend({k:'fabricationPlace',request:fabricationRequest,placement},MP.hostId);
+    fabricationNotice('Asking the host to place your prop…');
+  }else void acceptFabrication(placement);
+}
+async function acceptFabrication(value,from,request){
+  const placement=readFabricationPlacement(value),scope=fabricationScope;
+  const actor=from?MP.peers.get(from):null;
+  const respond=ok=>{
+    if(from)mpSend({k:'fabricationResult',request,ok},from);
+    else fabricationNotice(ok?'Prop placed.':fabricated.length>=FABRICATION_LIMIT?'The fabrication bay is full.':'That spot is unavailable. Preview the prop and choose another.');
+  };
+  if(!placement||from&&(!actor?.hub||actor.run||actor.hub.ride||performance.now()-actor.hub.at>4000)||
+    !from&&(state!=='title'||hub.riding)){respond(false);return}
+  const position=from?actor.hub:hub.presence;
+  if(Math.abs(position.y)>1.5||Math.hypot(position.x-placement.x,position.z-placement.z)>FABRICATION_REACH+.05){respond(false);return}
+  const canPlace=()=>fabricated.length<FABRICATION_LIMIT&&fabricationSpotFree(placement,fabricated);
+  if(!canPlace()){respond(false);return}
+  if(from&&fabricationPending.has(from))return;
+  if(from)fabricationPending.add(from);
+  try{
+    await fetchFabricationAsset(placement.asset);
+    if(scope!==fabricationScope||from&&!MP.peers.has(from))return;
+    if(!canPlace()){respond(false);return}
+    fabricated=[...fabricated,{...placement,id:crypto.randomUUID(),walkAt:Date.now()}];
+    hub.fabrication.sync(fabricated);
+    if(MP.host){fabricationRevision++;publishFabrication()}
+    else store.set('fabricationPlaced',fabricated);
+    respond(true);
+  }catch{if(scope===fabricationScope)respond(false)}
+  finally{if(from&&scope===fabricationScope)fabricationPending.delete(from)}
+}
 let editingLiftDepth=false;
 const sharedLift={selection:null,pending:0,trip:null,waiting:[],lastTrip:null};
 const liftVisits=new Map();
@@ -12340,7 +12456,7 @@ function refreshHub(){
 }
 function showHub(on){
   closeStation();
-  if(!on)settingsScreen.screen.hidden=true;
+  if(!on){settingsScreen.screen.hidden=true;$('fabricationNotice').textContent=''}
   $('menuHub').hidden=!on;
   hub.setActive(on);
   document.body.classList.toggle('hub-room',on);
@@ -12352,6 +12468,8 @@ function openStation(id){
   const onFloor=state==='play'&&id==='lift'&&floorLiftInReach();
   const inIntro=state==='title'&&!!hub.intro?.active&&id==='settings';
   if(!onFloor&&(state!=='title'||loading||hub.riding||!hub.lobbyReady&&!inIntro))return;
+  if(id==='fabrication'&&!fabricationDeskReach(hub.presence))return;
+  hub.fabrication.cancel();
   introSettings=inIntro;
   document.body.classList.toggle('intro-settings',inIntro);
   activeStation=id;
@@ -12361,8 +12479,9 @@ function openStation(id){
   else board.style.visibility='hidden';
   initAudio();
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
-  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':'Field Guide';
+  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':id==='fabrication'?'3D Fabricator':'Field Guide';
   if(id==='news')hub.markNewsSeen();
+  if(id==='fabrication')fabricationPanel.open();
   if(id==='settings'){resetOverrideForms();account.warm();renderSaveFiles()}
   if(id==='lift'){
     editingLiftDepth=false;

@@ -1,0 +1,310 @@
+import * as THREE from 'three';
+import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
+import {
+  FABRICATION_API,FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
+  MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
+  decodeFabricationMesh,fabricationSpotFree,readFabricationPlacement,validFabricationAsset,
+} from './fabrication-protocol.js';
+
+const linearColor=Float32Array.from({length:256},(_,byte)=>{
+  const value=byte/255;
+  return value<=.04045?value/12.92:((value+.055)/1.055)**2.4;
+});
+
+async function api(path,options){
+  const response=await fetch(FABRICATION_API+path,options);
+  const data=await response.json().catch(()=>null);
+  if(!response.ok||!data)throw new Error(data?.error||'The fabrication service is unavailable.');
+  return data;
+}
+
+const assets=new Map();
+export function fetchFabricationAsset(id){
+  if(!validFabricationAsset(id))return Promise.reject(new Error('Invalid prop ID.'));
+  if(assets.has(id))return assets.get(id);
+  if(assets.size>=24)assets.delete(assets.keys().next().value);
+  const loaded=fetch(FABRICATION_API+'/assets/'+id).then(async response=>{
+    const bytes=Number(response.headers.get('Content-Length'));
+    if(!response.ok||!bytes||bytes>MAX_FABRICATION_BYTES)throw new Error('This prop is unavailable.');
+    return decodeFabricationMesh(await response.arrayBuffer());
+  }).catch(error=>{
+    if(assets.get(id)===loaded)assets.delete(id);
+    throw error;
+  });
+  assets.set(id,loaded);
+  return loaded;
+}
+
+export function fabricationGeometry(data){
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.BufferAttribute(data.positions,3));
+  geometry.setIndex(new THREE.BufferAttribute(data.indices,1));
+  geometry.computeVertexNormals();
+  if(data.colors){
+    const colors=Float32Array.from(data.colors,value=>linearColor[value]);
+    geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+  }
+  return geometry;
+}
+
+export function createFabricationPanel({canUse,startPreview,announce}){
+  const input=document.getElementById('fabricationPrompt');
+  const method=document.getElementById('fabricationMethod');
+  const generate=document.getElementById('fabricationGenerate');
+  const preview=document.getElementById('fabricationPreview');
+  const status=document.getElementById('fabricationStatus');
+  let asset=null,working=false,available=false,checking=false,demo=false,imageAvailable=false,openTextAvailable=false,message='';
+  let autoScale=1;
+  function draw(){
+    generate.disabled=working||!available||input.value.trim().length<3;
+    preview.hidden=!asset;
+    preview.disabled=working;
+    method.disabled=working||!available;
+    let hint='';
+    if(demo&&method.value==='image')hint='Demo mode uses a sample turnaround.';
+    else if(method.value==='text'||!imageAvailable)hint=openTextAvailable
+      ?'Describe the prop’s shape, parts, and colors.'
+      :'Mugs, balls, bushes, and pines are available. Connect a local text model for other props.';
+    status.textContent=message||(checking?'Connecting…':available?hint:'');
+  }
+  input.addEventListener('input',draw);
+  method.addEventListener('change',()=>{message='';asset=null;draw()});
+  input.addEventListener('keydown',event=>{
+    if(event.key==='Enter'){event.preventDefault();if(!generate.disabled)generate.click()}
+  });
+  async function finish(job){
+    const until=Date.now()+180000;
+    let reported=job.phase;
+    while(job.state==='working'){
+      if(Date.now()>until)throw new Error('The fabricator took too long. Try a simpler prop.');
+      if(FABRICATION_PHASES.includes(job.phase)){message=job.phase+'…';draw()}
+      if(job.phase!==reported&&FABRICATION_PHASES.includes(job.phase)){reported=job.phase;announce(reported)}
+      await new Promise(resolve=>setTimeout(resolve,650));
+      job=await api('/jobs/'+job.id);
+    }
+    if(job.state!=='ready'||!validFabricationAsset(job.asset))throw new Error(job.error||'The prop could not be generated.');
+    await fetchFabricationAsset(job.asset);
+    asset=job.asset;
+    autoScale=Number.isFinite(job.scale)?Math.max(MIN_FABRICATION_SCALE,Math.min(MAX_FABRICATION_SCALE,job.scale)):1;
+    message='Prop ready. Preview it in the fabrication bay.';
+    announce('Ready to place',asset);
+  }
+  generate.onclick=async()=>{
+    if(working||!available||!canUse())return;
+    working=true;asset=null;message='Starting fabrication…';draw();
+    announce('Starting fabrication');
+    try{
+      const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({prompt:input.value.trim(),mode:method.value})});
+      if(!/^[a-f0-9]{32}$/.test(job.id))throw new Error('The fabrication service returned an invalid job.');
+      if(FABRICATION_PHASES.includes(job.phase))announce(job.phase);
+      await finish(job);
+    }catch(error){message=error.message;announce('Build failed')}
+    finally{working=false;draw()}
+  };
+  preview.onclick=async()=>{
+    if(!asset||!canUse()||working)return;
+    try{
+      const data=await fetchFabricationAsset(asset);
+      if(canUse())startPreview(asset,data,autoScale);
+    }catch(error){message=error.message;draw()}
+  };
+  draw();
+  return {
+    open(){
+      if(checking||available)return;
+      checking=true;message='';draw();
+      api('/status').then(result=>{
+        available=result.available===true;demo=result.demo===true;
+        imageAvailable=result.imageAvailable===true||demo;
+        openTextAvailable=result.openTextAvailable===true;
+        method.querySelector('option[value="image"]').disabled=!imageAvailable;
+        if(!available)message='The fabrication service is offline.';
+      }).catch(()=>{message='The fabrication service is offline.'}).finally(()=>{checking=false;draw()});
+    },
+  };
+}
+
+export function createFabricationStage(parent,onPlace){
+  const group=new THREE.Group(),placed=new Map();
+  group.name='Fabrication bay';
+  parent.add(group);
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(FABRICATION_BAY.width,FABRICATION_BAY.depth),
+    new THREE.MeshBasicMaterial({color:0x32776b,transparent:true,opacity:.22,depthWrite:false}));
+  floor.rotation.x=-Math.PI/2;floor.position.set(FABRICATION_BAY.x,.014,FABRICATION_BAY.z);group.add(floor);
+  const outline=new THREE.LineSegments(new THREE.EdgesGeometry(floor.geometry),new THREE.LineBasicMaterial({color:0x75cbae}));
+  outline.rotation.copy(floor.rotation);outline.position.copy(floor.position);outline.position.y=.018;group.add(outline);
+  const solid=new THREE.MeshStandardMaterial({color:0xc7bba3,roughness:.78,metalness:.11});
+  const ghostMat=new THREE.MeshStandardMaterial({color:0x8affd4,emissive:0x176a4d,roughness:.8,opacity:.66,transparent:true});
+  const painted=new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.86});
+  const paintedGhost=painted.clone();
+  paintedGhost.transparent=true;paintedGhost.opacity=.68;
+  paintedGhost.emissive.setHex(0x195848);paintedGhost.emissiveIntensity=.36;
+  // A little fill keeps colors readable under the bay's dark lighting.
+  for(const material of [painted,paintedGhost]){
+    material.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.48;');
+    };
+  }
+  const controls=document.getElementById('fabricationControls');
+  const thumbnail=document.getElementById('fabricationThumbnail');
+  const hint=document.getElementById('fabricationPlacementHint');
+  const confirm=document.getElementById('fabricationConfirm');
+  const slider=document.getElementById('fabricationScale');
+  const sizeLabel=document.getElementById('fabricationSize');
+  const ray=new THREE.Raycaster(),pointer=new THREE.Vector2(),point=new THREE.Vector3();
+  const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.015);
+  let preview=null,records=[],target=null,hitPoint=null,nextYaw=0,scale=1,autoScale=1,clockOffset=0;
+  let thumbnailView,thumbnailUnavailable=false,bayBehind=false;
+  const heading=new THREE.Vector3();
+  function model(data,previewing=false){
+    const geometry=fabricationGeometry(data);
+    const material=data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
+    if(!data.figure||previewing)return new THREE.Mesh(geometry,material);
+    const rig=rigFabricationFigure(geometry,material);
+    rig.mesh.userData.fabricationRig=rig;
+    return rig.mesh;
+  }
+  function drawThumbnail(){
+    if(thumbnailUnavailable)return;
+    if(!thumbnailView){
+      try{
+        const renderer=new THREE.WebGLRenderer({canvas:thumbnail,alpha:true,antialias:true});
+        renderer.setSize(thumbnail.width,thumbnail.height,false);
+        const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-1,1,1,-1,.01,20);
+        const key=new THREE.DirectionalLight(0xffedd9,2.3);
+        key.position.set(2,4,3);
+        scene.add(key,new THREE.HemisphereLight(0xe7f8ff,0x806755,1.8));
+        thumbnailView={renderer,scene,camera};
+      }catch{thumbnailUnavailable=true;return}
+    }
+    const {renderer,scene,camera}=thumbnailView;
+    if(!preview.thumbnail){
+      const {geometry}=preview.mesh;
+      geometry.computeBoundingSphere();
+      const center=geometry.boundingSphere.center;
+      const radius=Math.max(.06,geometry.boundingSphere.radius);
+      const size=radius*1.15;
+      camera.top=size;camera.bottom=-size;
+      camera.right=size*thumbnail.width/thumbnail.height;camera.left=-camera.right;
+      camera.position.copy(center).addScaledVector(new THREE.Vector3(.9,.62,1.2),radius*3);
+      camera.lookAt(center);camera.updateProjectionMatrix();
+      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('color')?painted:solid);
+      scene.add(preview.thumbnail);
+    }
+    if(preview.thumbnailYaw===nextYaw)return;
+    preview.thumbnail.rotation.y=nextYaw*Math.PI/4;
+    renderer.render(scene,camera);
+    preview.thumbnailYaw=nextYaw;
+  }
+  function setPose(mesh,record){
+    mesh.position.set(record.x,.025,record.z);mesh.rotation.y=record.yaw;mesh.scale.setScalar(record.scale??1);
+  }
+  function installPatrol(entry,record){
+    entry.record=record;
+    if(entry.mesh?.userData.fabricationRig)entry.patrol=fabricationPatrol(record,records);
+  }
+  function animate(now=Date.now()+clockOffset){
+    for(const {mesh,record,patrol} of placed.values()){
+      if(!patrol)continue;
+      const step=patrol((now-record.walkAt)/1000);
+      mesh.position.set(step.x,.025,step.z);mesh.rotation.y=step.yaw;
+      mesh.userData.fabricationRig.pose(step.steps,step.activity);
+    }
+  }
+  function retarget(){
+    target=hitPoint?readFabricationPlacement({...hitPoint,asset:preview.asset,yaw:nextYaw*Math.PI/4,scale}):null;
+    if(target&&!fabricationSpotFree(target,records))target=null;
+    preview.mesh.visible=!!target;confirm.disabled=!target;
+    if(!target)drawThumbnail();
+    thumbnail.hidden=!!target||thumbnailUnavailable;
+    const message=target?'Choose Place or press E. Rotate with R.':bayBehind
+      ?'Turn around toward the marked bay, then aim at an open spot.'
+      :'Aim down at an open spot inside the marked bay.';
+    if(hint.textContent!==message)hint.textContent=message;
+    if(target)setPose(preview.mesh,target);
+    return !!target;
+  }
+  function setScale(value){
+    if(!preview||!Number.isFinite(value))return;
+    scale=Math.max(MIN_FABRICATION_SCALE,Math.min(MAX_FABRICATION_SCALE,value));
+    slider.value=String(scale);
+    sizeLabel.value=(scale*FABRICATION_MODEL_SIZE).toFixed(2)+' m';
+    retarget();
+  }
+  function cancel(){
+    if(!preview)return false;
+    preview.thumbnail?.removeFromParent();
+    preview.mesh.removeFromParent();preview.mesh.geometry.dispose();
+    preview=target=hitPoint=null;controls.hidden=true;thumbnail.hidden=true;bayBehind=false;
+    return true;
+  }
+  function rotate(){
+    if(!preview)return;
+    nextYaw=(nextYaw+1)%8;
+    retarget();
+  }
+  function commit(){
+    if(!preview||!target)return false;
+    const placement=target;
+    cancel();onPlace(placement);
+    return true;
+  }
+  confirm.onclick=commit;
+  document.getElementById('fabricationRotate').onclick=rotate;
+  document.getElementById('fabricationCancel').onclick=cancel;
+  document.getElementById('fabricationAutoSize').onclick=()=>setScale(autoScale);
+  slider.min=String(MIN_FABRICATION_SCALE);slider.max=String(MAX_FABRICATION_SCALE);
+  slider.oninput=()=>setScale(Number(slider.value));
+  return {
+    get editing(){return !!preview},
+    preview(asset,data,defaultScale=1){
+      cancel();nextYaw=0;
+      const mesh=model(data,true);mesh.visible=false;mesh.name='Fabrication preview';
+      group.add(mesh);preview={asset,mesh};controls.hidden=false;confirm.disabled=true;
+      autoScale=defaultScale;
+      setScale(autoScale);
+    },
+    aim(camera,player,x=0,y=0){
+      if(!preview)return false;
+      camera.getWorldDirection(heading);
+      bayBehind=heading.x*(FABRICATION_BAY.x-player.x)+heading.z*(FABRICATION_BAY.z-player.z)<-.25;
+      ray.setFromCamera(pointer.set(x,y),camera);
+      const hit=ray.ray.intersectPlane(ground,point);
+      hitPoint=hit&&Math.hypot(point.x-player.x,point.z-player.z)<=FABRICATION_REACH?{x:point.x,z:point.z}:null;
+      return retarget();
+    },
+    cancel,rotate,commit,resize(delta){setScale(scale+delta)},
+    animate,
+    setClock(hostTime){
+      const offset=hostTime-Date.now();
+      clockOffset=Number.isSafeInteger(hostTime)&&Math.abs(offset)<86400000?offset:0;
+    },
+    sync(next){
+      records=next;
+      if(preview)retarget();
+      const ids=new Set(records.map(record=>record.id));
+      for(const [id,entry] of placed){
+        if(ids.has(id))continue;
+        if(entry.mesh){entry.mesh.removeFromParent();entry.mesh.skeleton?.dispose();entry.mesh.geometry.dispose()}
+        placed.delete(id);
+      }
+      for(const record of records){
+        if(placed.has(record.id)){installPatrol(placed.get(record.id),record);continue}
+        const entry={mesh:null};placed.set(record.id,entry);
+        fetchFabricationAsset(record.asset).then(data=>{
+          if(placed.get(record.id)!==entry)return;
+          entry.mesh=model(data);
+          entry.mesh.name='Fabricated prop';
+          entry.mesh.userData.fabricationAnchor=record;
+          setPose(entry.mesh,record);group.add(entry.mesh);
+          installPatrol(entry,record);
+          animate();
+        }).catch(()=>{
+          if(placed.get(record.id)===entry)placed.delete(record.id);
+        });
+      }
+    },
+  };
+}

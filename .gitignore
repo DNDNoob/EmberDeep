@@ -1,3 +1,7 @@
 node_modules/
 shots/
 tools/nature-gallery.html
+
+.fabrication-cache/
+.fabrication-models/
+.fabrication-*.log
