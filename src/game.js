@@ -74,7 +74,7 @@ import {WEAPONS,WEAPON} from './weapons.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
-import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine} from './maze-puzzles.js';
+import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine,CHORD_NOTES} from './maze-puzzles.js';
 import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js';
 import {clamp} from './lib/math.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
@@ -7638,6 +7638,13 @@ function syncLatchMarks(){
       m.userData.rope=1;m.visible=false;latchMarks.add(m);segs.push(m);
     }
     latchMarks.userData.segs=segs;
+  }else if(L.kind==='chord'){
+    for(const p of L.plates){
+      const note=CHORD_NOTES[p[2]]||CHORD_NOTES[0];
+      ring(p,note.color,0.16,0.4);
+      const disc=new THREE.Mesh(new THREE.CircleGeometry(0.09,18),new THREE.MeshBasicMaterial({color:note.color,transparent:true,opacity:0.5,side:THREE.DoubleSide,depthWrite:false}));
+      disc.rotation.x=-Math.PI/2;disc.position.set(p[0]+0.5,0.05,p[1]+0.5);latchMarks.add(disc);
+    }
   }else if(L.kind==='tally'||L.kind==='twins'){
     for(const p of L.plates){
       ring(p,0xcbb892,0.18,0.38);
@@ -7680,6 +7687,29 @@ function latchBodies(){
     B.push({id:p.id,x:p.x,z:p.z,fuel:p.fu??0,yaw:p.yaw||0});
   }
   return B;
+}
+function chordHear(dt,crowd){
+  const L=F.latch;
+  if(!L||L.kind!=='chord'||!L.notes||!L.mark)return;
+  const d=Math.hypot(P.x-(L.mark[0]+0.5),P.z-(L.mark[1]+0.5));
+  if(d<14&&!L.was){
+    const cycle=2.3;
+    L.chordT=(L.chordT||0)+dt;
+    const phase=Math.floor(L.chordT/cycle),u=L.chordT-phase*cycle;
+    const slot=u<0.5?0:u<1.05?1:-1;
+    if(slot!==L.chordSlot){
+      L.chordSlot=slot;
+      if(slot>=0)tone(CHORD_NOTES[L.notes[slot]].freq,0.4,'sine',0.04*Math.max(0.2,1-d/14));
+    }
+  }
+  const now=new Set();
+  for(const b of crowd)for(let i=0;i<L.plates.length;i++){
+    const p=L.plates[i];
+    if(Math.abs(b.x-(p[0]+0.5))<0.46&&Math.abs(b.z-(p[1]+0.5))<0.46)now.add(b.id+'#'+i);
+  }
+  const prev=L.chordFeet||new Set();
+  if(d<16)for(const key of now)if(!prev.has(key))tone(CHORD_NOTES[L.plates[+key.slice(key.indexOf('#')+1)][2]].freq,0.26,'triangle',0.07);
+  L.chordFeet=now;
 }
 function loadFloor(depth,look){
   installFloor(depth,genFloor(R.seed,depth,look));
@@ -10211,6 +10241,7 @@ function update(dt){
     if(held&&latchNeeded(F.latch,crowd)&&!F.latch.was){F.latch.was=true;tone(196,0.22,'sine',0.07,0,262)}
     else if(!held)F.latch.was=false;
     if(!F.latch.stood&&latchTouch(F.latch,{x:P.x,z:P.z})){F.latch.stood=true;say(latchLine(F.latch,'step'),2.8)}
+    chordHear(dt,crowd);
   }
   if(!upstairs&&Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<0.42&&P.y>-0.2){
     const crowd=latchBodies();
@@ -11641,7 +11672,7 @@ function drawMap(){
   for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
   c.fillStyle='#c0392b';
   for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
-  if(F.latch&&!story){const L=F.latch,mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};if(L.plates)for(const p of L.plates)mark(p,'#d7c4a2');else{mark(L.a,'#e7c27a');mark(L.b,'#9fd7ff')}}
+  if(F.latch&&!story){const L=F.latch,mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};if(L.kind==='chord'&&L.plates)for(const p of L.plates)mark(p,CHORD_NOTES[p[2]].hex);else if(L.plates)for(const p of L.plates)mark(p,'#d7c4a2');else{mark(L.a,'#e7c27a');mark(L.b,'#9fd7ff')}}
   if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
     c.fillStyle='#79dcca';
     c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);

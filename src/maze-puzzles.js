@@ -3,7 +3,7 @@
 // A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells','gaze','still','trade','away','rope','tally','twins'];
+const KINDS=['split','lantern','bells','gaze','still','trade','away','rope','tally','twins','chord'];
 const SIMPLE=['split','lantern','bells','gaze','still','trade','away','rope'];
 const LINES={
   split:{
@@ -56,6 +56,11 @@ const LINES={
     step:'The rope is still in the coil.',
     seal:'The seal is waiting on the rope.',
   },
+  chord:{
+    notice:'Four colors, and a small tune in the stone.',
+    step:'The stone answers with one voice.',
+    seal:'The two voices are not the ones in the stone.',
+  },
 };
 
 function walk(g,W,H,sx,sy){
@@ -76,6 +81,22 @@ function walk(g,W,H,sx,sy){
   }
   return d;
 }
+
+function chordNotes(rng){
+  const ri=n=>(rng()*n)|0;
+  const pairs=[[0,2],[0,3],[2,3],[1,2],[1,3]];
+  const pair=pairs[ri(pairs.length)];
+  const v=[0,1,2,3];
+  for(let i=3;i>0;i--){const j=ri(i+1),t=v[i];v[i]=v[j];v[j]=t}
+  return {v,ia:v.indexOf(pair[0]),ib:v.indexOf(pair[1]),notes:pair};
+}
+
+export const CHORD_NOTES=Object.freeze([
+  {hex:'#e7a04a',color:0xe7a04a,freq:392},
+  {hex:'#3aa89a',color:0x3aa89a,freq:415},
+  {hex:'#8d6cc8',color:0x8d6cc8,freq:494},
+  {hex:'#d46a8a',color:0xd46a8a,freq:587},
+]);
 
 function twinNumbers(rng){
   const ri=n=>(rng()*n)|0;
@@ -165,14 +186,14 @@ export function planMazeLatch(floor,seed,depth){
     gap:best.gap,
     aAt:null,bAt:null,aOn:false,bOn:false,
   };
-  if(kind==='tally'||kind==='twins'){
+  if(kind==='tally'||kind==='twins'||kind==='chord'){
     const cells=tallyCluster(open,W);
-    const nums=cells&&(kind==='tally'?tallyNumbers(rng):twinNumbers(rng));
+    const nums=cells&&(kind==='tally'?tallyNumbers(rng):kind==='twins'?twinNumbers(rng):chordNotes(rng));
     if(!cells||!nums)kind=SIMPLE[ri(SIMPLE.length)];
     else{
       const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],kind==='tally'&&i===nums.liar?1:0]);
       const mx=plates.reduce((s,p)=>s+p[0],0)/4,mz=plates.reduce((s,p)=>s+p[1],0)/4;
-      return {...base,kind,plates,sum:nums.target||0,mark:[mx,mz],
+      return {...base,kind,plates,sum:nums.target||0,notes:nums.notes||null,mark:[mx,mz],
         a:[plates[nums.ia][0],plates[nums.ia][1]],
         b:[plates[nums.ib][0],plates[nums.ib][1]]};
     }
