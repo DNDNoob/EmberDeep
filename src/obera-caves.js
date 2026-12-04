@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {lcg} from './lib/rng.js';
+import {caveKit,caveJellyModel,caveCrawlerModel} from './assets/creatures.js';
 
 const {clamp,lerp,smoothstep}=THREE.MathUtils;
 export const caveStart=94,caveEnd=236;
@@ -154,7 +155,7 @@ export function createOberaCaves(parent,rockMaterial){
   const dust=new THREE.Points(dustGeo,new THREE.PointsMaterial({color:0xdaf3e4,size:.108,transparent:true,opacity:.69,
     depthWrite:false,blending:THREE.AdditiveBlending}));
   dust.frustumCulled=false;parent.add(dust);
-  const wildlife=createCaveWildlife(parent,sphere);
+  const wildlife=createCaveWildlife(parent);
   function advance(time){
     spores.forEach(([x,y,z],i)=>{
       dustPos[i*3]=x+Math.sin(time*.49+i)*.63;
@@ -168,79 +169,27 @@ export function createOberaCaves(parent,rockMaterial){
   return advance;
 }
 
-function createCaveWildlife(parent,sphere){
-  const glow=(color,intensity=1)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:intensity,roughness:.45});
-  const bell=new THREE.MeshPhysicalMaterial({color:0xa1efe0,emissive:0x369f9d,emissiveIntensity:.46,
-    roughness:.24,metalness:.16,transparent:true,opacity:.57,depthWrite:false});
-  const core=glow(0xadf5d3,.81),ink=new THREE.MeshStandardMaterial({color:0x532f64,roughness:.42,metalness:.29});
-  const rose=glow(0xd941a6,.67),shell=new THREE.IcosahedronGeometry(1,1),needle=new THREE.ConeGeometry(1,1,7);
-  const cable=new THREE.CylinderGeometry(.61,1,1,7);
-  const up=new THREE.Vector3(0,1,0),v=new THREE.Vector3(),a=new THREE.Vector3(),b=new THREE.Vector3();
-  function part(group,geo,mat,x,y,z,sx,sy,sz){
-    const mesh=new THREE.Mesh(geo,mat);
-    mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);group.add(mesh);return mesh;
-  }
-  function segment(mesh,start,end,r){
-    v.subVectors(end,start);mesh.position.copy(start).lerp(end,.5);
-    mesh.scale.set(r,v.length(),r);mesh.quaternion.setFromUnitVectors(up,v.normalize());
-  }
+// Placement and drift paths only: the jelly and the crawler are catalog models (caveJellyModel and caveCrawlerModel in src/assets/creatures.js).
+function createCaveWildlife(parent){
+  const kit=caveKit();
 
   function drifter(i){
-    const group=new THREE.Group();group.name='Obera III lumen medusa';parent.add(group);
-    const canopy=part(group,sphere,bell,0,.24,0,.83,.42,.78);
-    part(group,sphere,core,0,.07,0,.39,.17,.38);
-    for(let j=0;j<8;j++){
-      const angle=j*Math.PI/4;
-      part(group,shell,core,Math.cos(angle)*.68,-.035,Math.sin(angle)*.67,.083,.071,.09);
-    }
-    const tails=Array.from({length:8},()=>Array.from({length:4},()=>part(group,cable,core,0,0,0,1,1,1)));
-    group.scale.setScalar(i===0?1.42:.86+i*.23);
+    const group=caveJellyModel({scale:i===0?1.42:.86+i*.23,kit});parent.add(group);
     return time=>{
       const t=time*.49+i*2.18;
       const x=8+Math.cos(t)*(4.9+i*.9),z=145.5+Math.sin(t)*(6.8+i*1.8);
       group.position.set(x,.15+i*.98+.8*Math.sin(t*1.39),z);
       group.rotation.set(Math.sin(t)*.18,t*.7,Math.cos(t)*.17);
-      const pulse=1+.086*Math.sin(time*3.1+i);
-      canopy.scale.set(.83*pulse,.42/pulse,.78*pulse);
-      tails.forEach((tail,j)=>{
-        const angle=j*Math.PI/4,dx=Math.cos(angle),dz=Math.sin(angle);
-        a.set(dx*.57,-.02,dz*.54);
-        tail.forEach((mesh,k)=>{
-          const bend=.12*Math.sin(time*2.2+j+k*.73)*k;
-          b.set(dx*(.56+k*.047)-dz*bend,-.31-k*.31,dz*(.56+k*.053)+dx*bend);
-          segment(mesh,a,b,.032-k*.006);a.copy(b);
-        });
-      });
+      group.userData.pose(time,{phase:i});
     };
   }
   function crawler(i){
-    const group=new THREE.Group();group.name='Obera III glassback crawler';parent.add(group);
-    part(group,shell,ink,0,.61,-.08,.64,.47,1.03);
-    part(group,shell,ink,0,.53,.85,.48,.3,.47);
-    for(let j=0;j<4;j++){
-      part(group,shell,rose,0,.88+Math.sin(j*.8)*.073,j*.35-.56,.37-j*.026,.171,.236);
-      for(const side of [-1,1])part(group,sphere,rose,side*.36,.65,1.02-j*.084,.057,.054,.063);
-    }
-    for(const side of [-1,1]){
-      const fang=part(group,needle,rose,side*.26,.49,1.32,.13,.61,.12);fang.rotation.x=1.46;fang.rotation.z=side*.42;
-    }
-    const legs=[];
-    for(const side of [-1,1])for(let j=0;j<4;j++){
-      legs.push({side,j,upper:part(group,cable,ink,0,0,0,1,1,1),lower:part(group,cable,rose,0,0,0,1,1,1)});
-    }
-    group.scale.setScalar(i===0?1.23:.87);
-    const knee=new THREE.Vector3(),foot=new THREE.Vector3(),hip=new THREE.Vector3();
+    const group=caveCrawlerModel({scale:i===0?1.23:.87,kit});parent.add(group);
     return time=>{
       const angle=time*.47+i*2.37,x=-8+Math.sin(angle)*6.6,z=210+Math.cos(angle)*8.3;
       group.position.set(x,caveSection(z).floor+.035,z);
       group.rotation.y=Math.atan2(Math.cos(angle)*6.6,-Math.sin(angle)*8.3);
-      for(const {side,j,upper,lower} of legs){
-        const step=time*7.3+j*Math.PI+Number(side>0)*Math.PI+i;
-        const swing=Math.sin(step)*.31,lift=Math.max(0,Math.cos(step))*.22,z=.73-j*.45;
-        hip.set(side*.4,.58,z);knee.set(side*.96,.50+lift,z+swing*.57);
-        foot.set(side*1.09,.04+lift,z+swing);
-        segment(upper,hip,knee,.083);segment(lower,knee,foot,.069);
-      }
+      group.userData.pose(time,{phase:i});
     };
   }
   const actors=[drifter(0),drifter(1),drifter(2),crawler(0),crawler(1)];

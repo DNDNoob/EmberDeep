@@ -1,6 +1,6 @@
 // Swallows, swifts and a kite over the still wood. They wander, then sit on the grass.
-// The body is the signed-distance bird from the close-up study, not a stand-in of spheres.
-import {createSdfBird} from './stillwood-bird-sdf.js';
+// The body is the signed-distance bird in the asset catalog (sdfBirdModel); this file keeps the kinds, placement and flight.
+import {sdfBirdModel} from './assets/creatures.js';
 import {mulberry32 as rng} from './lib/rng.js';
 
 const KINDS=[
@@ -100,7 +100,7 @@ export function stepFlock(birds,dt,ctx){for(const b of birds)stepBird(b,dt,ctx);
 export function createStillwoodBirds(group,{seed=1,ground,open,habitats,low=false}={}){
   const birds=MIX.map((_,i)=>spawnBird(i,seed));
   const meshes=birds.map(b=>{
-    const m=createSdfBird(KINDS[b.kind],low);
+    const m=sdfBirdModel(KINDS[b.kind],low);
     group.add(m);return m;
   });
   const ctx={x:0,z:0,yaw:0,ground:ground||(()=>0),open,habitats};
@@ -123,7 +123,7 @@ export function createStillwoodBirds(group,{seed=1,ground,open,habitats,low=fals
         const pitch=b.mode==='land'?0.34*(1-b.fold*0.35):b.mode==='perch'?0.06:-0.08;
         m.position.set(b.x,b.y+k.scale*0.16,b.z);
         m.rotation.set(pitch,Math.PI-b.yaw,-b.bank,'YXZ');
-        m.userData.pose(b,time);
+        m.userData.pose(time,{phase:b.phase,mode:b.mode,fold:b.fold});
       }
     },
     dispose(){

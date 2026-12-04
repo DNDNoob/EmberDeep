@@ -64,7 +64,7 @@ for (const f of files) {
 }
 
 // ---- asset catalog rule: names exported by src/assets/{creatures,props,characters}.js may only be imported from src/assets/ ----------
-const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js'];
+const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js', 'orrery.js'];
 const KIT_HELPERS = new Set(['material', 'group', 'mesh', 'batch']);   // generic names creatures.js shares with stillwood-detail.js; not models
 const WRAPPED = new Set(['nature.js', 'npc_kit.js', 'npc_recipes.js', 'ranger-model.js']);   // shared modules the catalog re-exports from
 const catalogNames = new Set();
@@ -85,6 +85,19 @@ for (const f of files) {
     }
   }
 }
+// ---- catalog-first rule: a model with its own pose(t,{...}) belongs in src/assets/ -----------------------------------------------------
+// Any file under src/ (outside src/assets/, src/lib/ and classic.js) that assigns userData.pose is building a model of its own. Files listed
+// here already did before the rule and are tolerated (migrate them when touched); a new file fails. Models without a pose are not detected.
+const LEGACY_POSE = new Set(['ranger-model.js', 'game.js', 'room-mob-exhibits.js', 'avatars/rigs.js']);
+const walk = (d, rel = '') => readdirSync(d, {withFileTypes: true}).flatMap(e => e.isDirectory() ? (['assets', 'lib'].includes(e.name) && !rel ? [] : walk(resolve(d, e.name), rel + e.name + '/')) : (e.name.endsWith('.js') && e.name !== 'classic.js' ? [rel + e.name] : []));
+const poseSeen = new Set();
+for (const f of walk(root)) {
+  const src = readFileSync(resolve(root, f), 'utf8'), hit = src.match(/userData\.pose\s*=[^=]/);
+  if (!hit) continue;
+  if (LEGACY_POSE.has(f)) { poseSeen.add(f); continue; }
+  fails.push(`${f}:${src.slice(0, hit.index).split('\n').length}  builds a model with its own userData.pose outside src/assets/: put the model in src/assets/ with an ASSETS entry and keep only placement and behavior here`);
+}
+for (const f of LEGACY_POSE) if (!poseSeen.has(f)) fails.push(`LEGACY_POSE entry '${f}' no longer assigns userData.pose: remove it from tools/dup_check.mjs`);
 const stale = Object.keys(ALLOW).filter(k => !used.has(k));
 for (const k of stale) fails.push(`ALLOW entry '${k}' no longer matches anything: remove it from tools/dup_check.mjs`);
 if (fails.length) {

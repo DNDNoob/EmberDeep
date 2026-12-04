@@ -3,6 +3,8 @@
 // and id, no import of game.js, no orphan files in src/mobs/. Also fails when src/game.js grows a draw/tick branch for a migrated creature
 // (buildTroll, trollTick, `s.type===9?build...`) outside ALLOW below, and when a catalog model in src/assets/creatures.js has a pose() that
 // does not accept the options form pose(t,{speed,state,attack,fallen,...}) (adaptPose in src/lib/anim.js).
+// Also the character registry (src/characters/: the NPCs, the Keeper and the Groundskeeper): fields, registration, a smoke draw of every NPC
+// in node, the Groundskeeper's standard pose, and no buildNpc-style functions left in game.js.
 // Workflow: docs/mobs.md. Start from src/mobs/_template.js. Run by tools/room_check.mjs.
 import {readFileSync,readdirSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
@@ -82,6 +84,127 @@ try{
   checkDef(t,'_template.js');
 }catch(e){bad('src/mobs/_template.js does not load: '+e.message)}
 
+// ---- player forms (src/forms/): a pug, a rat, a plague rat, a hedgehog, a baby ------------------------------------------------------
+// One descriptor per body, registered in src/forms/index.js. game.js must not grow its own buildHedgehog/buildCritter/buildBaby back.
+const {FORM_DEFS,formDef,drawForm}=await imp('forms/index.js');
+const FORM_KNOWN=new Set(['form','id','draw']);
+const formNums=new Set(),formIds=new Set();
+for(const d of FORM_DEFS){
+  const at=`form ${d.id}`;
+  if(!Number.isInteger(d.form)||d.form<1)bad(`${at}: form must be the integer wofForm() returns (1 and up)`);
+  if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word`);
+  for(const key of Object.keys(d))if(!FORM_KNOWN.has(key))bad(`${at}: unknown field '${key}' (add it to FORM_KNOWN in tools/mob_check.mjs and to the field list in src/forms/index.js)`);
+  if(typeof d.draw!=='function')bad(`${at}: draw(p,t,self,ctx) is required`);
+  if(formNums.has(d.form))bad(`${at}: form ${d.form} registered twice`);if(formIds.has(d.id))bad(`${at}: id registered twice`);
+  formNums.add(d.form);formIds.add(d.id);
+  if(formDef(d.form)!==d)bad(`${at}: formDef(${d.form}) does not return its own descriptor`);
+}
+{const idx=readFileSync(resolve(root,'src/forms/index.js'),'utf8');
+ for(const f of readdirSync(resolve(root,'src/forms'))){
+  if(!f.endsWith('.js')||/^(index|_template)\.js$/.test(f))continue;
+  if(!idx.includes(`'./${f}'`))bad(`src/forms/${f} is not imported by src/forms/index.js`);
+  if(/from\s+['"]\.\.\/game\.js['"]/.test(readFileSync(resolve(root,'src/forms',f),'utf8')))bad(`src/forms/${f} imports game.js: take what you need from ctx (FORM_CTX in game.js) or src/lib/`)}}
+// smoke: every form draws in node with stub primitives, in the first-person and third-person bodies (a missing ctx name shows here, not in the game)
+{const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};
+ const ctx={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rZ:ident,m3:ident,viewY:y=>0.5+y,crying:()=>true};
+ for(const d of FORM_DEFS)for(const self of [false,true])for(const curl of [0,1,2]){
+  try{const r=drawForm({id:'me',rx:1,rz:1,ry:0.1,ryaw:0.5,rpitch:0.2,walk:2,spd:2,curl,fat:true,pox:true},1.5,d.form,self,ctx);
+   if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`form ${d.id}: draw must return {torch:[x,y,z]}`)}
+  catch(e){bad(`form ${d.id}: draw(self=${self},curl=${curl}) throws ${e.message}`)}}}
+// ---- avatars (src/avatars/): the Delver, the T-pose figure and the rigs that stand a player in a room ----------------------------------
+const {AVATAR_DEFS,avatarDef}=await imp('avatars/index.js');
+const avIds=new Set();
+for(const d of AVATAR_DEFS){
+  const at=`avatar ${d.id}`;
+  if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word`);
+  for(const key of Object.keys(d))if(!['id','draw'].includes(key))bad(`${at}: unknown field '${key}' (add it to tools/mob_check.mjs and to the field list in src/avatars/index.js)`);
+  if(typeof d.draw!=='function')bad(`${at}: draw(...,ctx) is required`);
+  if(avIds.has(d.id))bad(`${at}: id registered twice`);avIds.add(d.id);
+  if(avatarDef(d.id)!==d)bad(`${at}: avatarDef('${d.id}') does not return its own descriptor`);
+}
+{const idx=readFileSync(resolve(root,'src/avatars/index.js'),'utf8');
+ for(const f of readdirSync(resolve(root,'src/avatars'))){
+  if(!f.endsWith('.js')||f==='index.js')continue;
+  if(!idx.includes(`'./${f}'`)&&!readdirSync(resolve(root,'src/avatars')).some(g=>g!==f&&readFileSync(resolve(root,'src/avatars',g),'utf8').includes(`'./${f}'`)))bad(`src/avatars/${f} is not imported by src/avatars/index.js (or by a file it imports)`);
+  if(/from\s+['"]\.\.\/game\.js['"]/.test(readFileSync(resolve(root,'src/avatars',f),'utf8')))bad(`src/avatars/${f} imports game.js: take what you need from ctx (AVATAR_CTX in game.js) or src/lib/`)}}
+// smoke: the Delver and the T-pose draw in node with stub primitives, dancing, holding a weapon, as a form, and mid-Mimic-turn
+{const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};
+ const forms={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rZ:ident,m3:ident,viewY:y=>0.5+y,crying:()=>false};
+ const ctx={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rX:ident,rZ:ident,m3:ident,face:noop,AV:1.07,ID3:I,forms,time:()=>5,heldWeapon:noop};
+ const base={id:'me',col:[0.6,0.3,0.2],look:0,rx:1,rz:1,ry:0,ryaw:0.5,rpitch:0.2,spd:1,walk:2,crouchBlend:0.3};
+ for(const [name,p,rev] of [['plain',base],['emote',{...base,spd:0,emote:{id:0,t0:3}}],['weapon',{...base,weapon:'sword',fat:true,pox:true,bob:true,mirror:true}],['dance',{...base,dz:{t:4.8,lane:2}}],['ko',{...base,ko:2}],['form',{...base,hedge:true,curl:1}],['mimic',base,0.6]])
+  try{const r=avatarDef('player').draw(p,1.5,rev,0.5,ctx);if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`avatar player (${name}): draw must return {torch:[x,y,z]}`)}
+  catch(e){bad(`avatar player (${name}): draw throws ${e.message}`)}
+ for(const kind of ['pale','tpose'])try{avatarDef('tpose').draw({x:0,z:0,yaw:0.3,col:[0.5,0.5,0.5],kind},1,ctx)}catch(e){bad(`avatar tpose (${kind}): draw throws ${e.message}`)}}
+// game.js keeps no body-building functions of its own for the forms or the avatars
+for(const [i,line] of lines.entries()){
+  if(/^\s*\/\//.test(line))continue;
+  const m=line.match(/\b(?:function\s+|(?:const|let)\s+)(build(?:Hedgehog|Critter|Baby|Player|Tpose)|playerHead|playerCloakTrim|mimicMaw)\b/);
+  if(m)bad(`src/game.js:${i+1} defines ${m[1]}: player forms live in src/forms/ and avatars in src/avatars/ (docs/mobs.md, "Player forms and avatars")`);
+  const c=line.match(/\bbuild(?:Hedgehog|Critter|Baby|Player|Tpose)\(/);
+  if(c)bad(`src/game.js:${i+1} calls ${c[0]}: use drawForm(p,t,form,self,FORM_CTX) / avatarDef('player').draw(p,t,rev,et,AVATAR_CTX)`);
+}
+
+// ---- characters (src/characters/): the NPCs, the Keeper and the Groundskeeper ----------------------------------------------------------
+// One descriptor per character, registered in src/characters/index.js. A drawn NPC has draw(n,B,s,out,ctx); a model character (the Groundskeeper)
+// has model() and idle(). game.js must not grow its own buildNpc/buildKeeperSculpt/potBuildBrewer/smithBuild/humanoidFrames back.
+const {CHARACTER_DEFS,characterDef,drawNpc}=await imp('characters/index.js');
+const CH_KNOWN=new Set(['id','draw','model','idle','seated','headY','faceSafe','warm']);
+const chIds=new Set();
+for(const d of CHARACTER_DEFS){
+  const at=`character ${d.id}`;
+  if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word`);
+  for(const key of Object.keys(d))if(!CH_KNOWN.has(key))bad(`${at}: unknown field '${key}' (add it to CH_KNOWN in tools/mob_check.mjs and to the field list in src/characters/index.js)`);
+  if((typeof d.draw==='function')===(typeof d.model==='function'))bad(`${at}: exactly one of draw(n,B,s,out,ctx) (a drawn NPC) and model() (a catalog model) is required`);
+  if(typeof d.model==='function'&&typeof d.idle!=='function')bad(`${at}: a model character needs idle(model,state,time)`);
+  for(const key of ['headY','warm'])if(d[key]!==undefined&&!(typeof d[key]==='number'&&d[key]>0))bad(`${at}: ${key} must be a positive number`);
+  if(chIds.has(d.id))bad(`${at}: id registered twice`);chIds.add(d.id);
+  if(characterDef(d.id)!==d)bad(`${at}: characterDef('${d.id}') does not return its own descriptor`);
+}
+{const idx=readFileSync(resolve(root,'src/characters/index.js'),'utf8'),dir=readdirSync(resolve(root,'src/characters'));
+ for(const f of dir){
+  if(!f.endsWith('.js')||/^(index|_template)\.js$/.test(f))continue;
+  const used=idx.includes(`'./${f}'`)||dir.some(g=>g!==f&&readFileSync(resolve(root,'src/characters',g),'utf8').includes(`'./${f}'`));
+  if(!used)bad(`src/characters/${f} is not imported by src/characters/index.js (or by a file it imports)`);
+  if(/from\s+['"]\.\.\/game\.js['"]/.test(readFileSync(resolve(root,'src/characters',f),'utf8')))bad(`src/characters/${f} imports game.js: take what you need from ctx (CHAR_CTX in game.js) or src/lib/`)}}
+// smoke: every drawn NPC draws in node with stub primitives, idle and talking, near and far, with and without the safe-room props it reads
+{const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};let prims=0;const cnt=()=>{prims++};
+ const F={safe:{x:5,z:5,wheel:{x:2,z:3},brew:{cx:1,cz:1},smith:{ax:1,az:1}}};
+ const mk=o=>({seg:cnt,ball:cnt,slab:cnt,limb:cnt,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rX:ident,rZ:ident,m3:ident,face:cnt,ID3:I,F,Q:1,talk:null,studio:null,classic:true,
+   WOF:{party:0,yell:0,done:true},PAT_PARTY:{shout:1.3,end:6.6},POT:{lastCol:null},keeperReady:()=>false,keeperWarm:noop,drawRecipe:noop,...o});
+ const specs=[['keeper',{type:'keeper'}],['map',{type:'lurk',guise:'map'}],['delver',{type:'delver'}],['pat',{type:'pat'}],['sales',{type:'sales',walk:1,mv:1,pitch:true}],
+   ['crunch',{type:'crunch',walk:1,mv:1,chew:true}],['tickle',{type:'tickle',walk:1,mv:1,gig:1,reach:1}],['brewer',{type:'brewer'}],['smith',{type:'smith',lock:true}]];
+ for(const [id,spec] of specs){
+  if(!characterDef(id))bad(`character ${id}: no descriptor registered for the NPC type '${id}' (src/characters/index.js)`);
+  for(const [name,eye,talking,wof] of [['near',[1.5,0.7,0.5],false,{}],['talking',[1.2,0.7,0.2],true,{}],['far',[30,0.7,20],false,{}],['party',[1.5,0.7,0.5],false,{party:2.5}],['dead',[1.5,0.7,0.5],false,{fall:1}]]){
+   const n={ph:1.3,x:0,z:0,used:true,...spec,...(wof.fall?{fall:1}:{})},ctx=mk({talk:talking?{npc:n}:null,WOF:{party:wof.party||0,yell:0,done:true}});
+   try{const out=drawNpc(n,2.5,eye[0],eye[1],eye[2],0.016,ctx);
+    if(!(Number.isFinite(out.top)&&out.top>0))bad(`character ${id} (${name}): drawNpc must return out.top, a positive height`);
+    if(!Number.isFinite(n.hy)||!Number.isFinite(n.hp)||!Number.isFinite(n.yaw))bad(`character ${id} (${name}): the idle left a non-finite yaw or head angle`)}
+   catch(e){bad(`character ${id} (${name}): drawNpc throws ${e.message}`)}}
+  }
+ if(!prims)bad('character smoke: nothing was drawn (are the stub primitives wired?)');
+ // a Lurk in its delver guise sits and draws nothing of its own
+ try{const n={type:'lurk',guise:'delver',ph:0.4,x:0,z:0},out=drawNpc(n,1,2,0.7,0,0.016,mk({}));if(out.top!==1)bad('character: a Lurk in its delver guise draws nothing (out.top stays 1)')}catch(e){bad('character lurk delver guise throws '+e.message)}}
+// the Groundskeeper: the model builds, takes the standard pose in both forms and is shown or hidden by idle()
+try{
+  const gk=characterDef('groundskeeper'),a=gk.model(),b=gk.model();
+  if(!Array.isArray(a.userData.poseOrder))bad('character groundskeeper: its pose() does not take the options form (adaptPose, src/lib/anim.js)');
+  else{a.userData.pose(1.7,1,3,4,0.5);b.userData.pose(1.7,{state:1,x:3,z:4,face:0.5});
+   if(JSON.stringify([a.position.toArray(),a.rotation.y])!==JSON.stringify([b.position.toArray(),b.rotation.y]))bad('character groundskeeper: pose(t,{...}) and pose(t,...positional) disagree')}
+  gk.idle(a,{x:3,z:4,face:0.5,state:1,dead:false},1.7);if(!a.visible)bad('character groundskeeper: idle() hides a live guard');
+  gk.idle(a,{x:3,z:4,face:0.5,state:1,dead:true},1.7);if(a.visible)bad('character groundskeeper: idle() shows a dead guard');
+  gk.idle(a,undefined,1.7);if(a.visible)bad('character groundskeeper: idle() shows a guard that does not exist');
+}catch(e){bad('character groundskeeper: '+e.message)}
+// game.js keeps no body-building functions of its own for the NPCs
+for(const [i,line] of lines.entries()){
+  if(/^\s*\/\//.test(line))continue;
+  const m=line.match(/\b(?:function\s+|(?:const|let)\s+)(buildNpc|buildKeeperSculpt|humanoidFrames|potBuildBrewer|smithBuild|buildGroundskeeper)\b/);
+  if(m)bad(`src/game.js:${i+1} defines ${m[1]}: the NPCs live in src/characters/ (docs/mobs.md, "NPCs and the Keeper")`);
+  const c=line.match(/\b(?:buildNpc|buildKeeperSculpt|potBuildBrewer|smithBuild|buildGroundskeeper)\(/);
+  if(c)bad(`src/game.js:${i+1} calls ${c[0]}: use drawNpc(n,t,ex,ey,ez,dtR,CHAR_CTX) / characterDef('groundskeeper').model()`);
+}
+
 // ---- the standard pose signature on the catalog models ---------------------------------------------------------------------------
 // Every model in src/assets/creatures.js that animates takes pose(t,{...}) and pose(t,a,b,...) alike; adaptPose records the positional order.
 const C=await imp('assets/creatures.js');
@@ -103,4 +226,4 @@ for(const [name,build] of Object.entries(C)){
 if(!posed)bad('no animated model found in src/assets/creatures.js: has the *Model naming changed?');
 
 if(fails.length){console.error('mob_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
-console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${posed} catalog poses take the options form`);
+console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${FORM_DEFS.length} player forms, ${AVATAR_DEFS.length} avatars, ${CHARACTER_DEFS.length} characters, ${posed} catalog poses take the options form`);

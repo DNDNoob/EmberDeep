@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
 import {adaptPose} from '../lib/anim.js';
+import {TAU} from '../lib/math.js';
+export {sdfBirdModel} from './sdf-bird.js';
 
 // ---- private-ish helpers shared with src/stillwood-detail.js (its scenery builds from the same kit) ----
 export const material=(color,extra)=>new THREE.MeshStandardMaterial({color,roughness:0.87,...extra});
@@ -689,4 +691,518 @@ export function glowbellModel(){
     });
   };
   return adaptPose(root,[]);
+}
+
+// ---- the Rootwalker (Still Wood, Mob Archive): a walking stump of bark and moss that wakes, stalks and strikes. Moved here from
+// src/stillwood-rootwalker.js (its behavior stays there) now that the Mob Archive builds it too. pose(time,pace,strike,awake) or the options form.
+function rootwalkerBark(){
+  const width=256,height=384,color=new Uint8Array(width*height*4),heightMap=new Uint8Array(color.length);
+  for(let row=0;row<height;row++){
+    const y=row/height;
+    for(let col=0;col<width;col++){
+      const x=col/width*TAU;
+      const bend=0.21*Math.sin(y*10+x*3)+0.055*Math.sin(y*36+x*7);
+      const warped=11*x+bend*14;
+      const strip=Math.floor(warped/TAU),r=Math.sin(strip*8.11);
+      const coarse=0.5+0.5*Math.sin(warped);
+      const fine=0.5+0.5*Math.sin(29*x+bend*23+y*4);
+      const interruptions=0.5+0.5*Math.sin(y*43+2.5*Math.sin(x*11));
+      const splits=Math.pow(coarse,9)*(39+30*interruptions)+Math.pow(fine,10)*18;
+      const broken=Math.pow(0.5+0.5*Math.sin(y*66+r*8+2*Math.sin(x*17)),15)*Math.pow(coarse,2);
+      const fiber=Math.sin(x*72+bend*31+y*19)*6+Math.cos(x*109+y*37)*3;
+      const raised=210-splits-broken*26+fiber;
+      const weather=13*Math.sin(x*6+y*18)+10*Math.cos(y*30-x*13);
+      const lichen=Math.max(0,Math.sin(x*10+y*34)*Math.cos(x*19-y*29)+0.36*Math.sin(x*31+y*11)-0.86);
+      const light=THREE.MathUtils.clamp(raised+weather+lichen*68,0,255),i=(row*width+col)*4;
+      color[i]=light;color[i+1]=Math.min(255,light*(0.95+lichen*0.2));
+      color[i+2]=Math.min(255,light*(0.86+lichen*0.24));color[i+3]=255;
+      heightMap[i]=heightMap[i+1]=heightMap[i+2]=THREE.MathUtils.clamp(raised+lichen*17,0,255);
+      heightMap[i+3]=255;
+    }
+  }
+  return [color,heightMap].map(pixels=>{
+    const map=new THREE.DataTexture(pixels,width,height);
+    map.wrapS=THREE.RepeatWrapping;
+    map.magFilter=THREE.LinearFilter;map.minFilter=THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps=true;map.needsUpdate=true;
+    return map;
+  });
+}
+
+export function rootwalkerModel(){
+  const root=new THREE.Group(),chest=new THREE.Group(),base=new THREE.Group(),legs=[],arms=[],eyes=[];
+  const crown=new THREE.Group(),facePivot=new THREE.Group(),face=new THREE.Group(),growthRings=new THREE.Group();
+  root.add(chest,base);
+  chest.add(crown,facePivot,growthRings);facePivot.add(face);
+  crown.position.y=3.18;
+  facePivot.position.z=0.33;face.position.z=-0.33;
+  const [grain,relief]=rootwalkerBark();
+  const bark=new THREE.MeshStandardMaterial({color:0x695643,map:grain,bumpMap:relief,bumpScale:0.072,
+    emissive:0x594735,emissiveMap:grain,emissiveIntensity:0.15,roughness:0.98});
+  const split=new THREE.MeshStandardMaterial({color:0xb29a72,map:grain,bumpMap:relief,bumpScale:0.033,
+    emissive:0x715634,emissiveMap:grain,emissiveIntensity:0.13,roughness:0.95});
+  const moss=new THREE.MeshStandardMaterial({color:0x627744,roughness:1});
+  const mossShade=new THREE.MeshStandardMaterial({color:0x3d512e,roughness:1});
+  const leafMoss=moss.clone(),leafShade=mossShade.clone();
+  leafMoss.side=leafShade.side=THREE.DoubleSide;
+  const crownLeaf=new THREE.MeshStandardMaterial({color:0x81945b,side:THREE.DoubleSide,roughness:0.88});
+  const twig=new THREE.MeshStandardMaterial({color:0x61513b,side:THREE.DoubleSide,roughness:0.94});
+  const hollow=new THREE.MeshStandardMaterial({color:0x211b17,roughness:1});
+  const fungus=new THREE.MeshStandardMaterial({color:0xa78a59,roughness:0.92});
+  const core=new THREE.MeshStandardMaterial({color:0x9c6b28,emissive:0xb76e26,emissiveIntensity:0.75});
+  const orb=new THREE.IcosahedronGeometry(1,1);
+  const chunk=(p,m,x,y,z,sx,sy,sz)=>{
+    const o=new THREE.Mesh(orb,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);p.add(o);return o;
+  };
+  const limb=(p,a,b,w0,w1,m=bark)=>{
+    const x=new THREE.Vector3(...a),y=new THREE.Vector3(...b),d=y.clone().sub(x);
+    const o=new THREE.Mesh(new THREE.CylinderGeometry(w1,w0,d.length(),6),m);
+    o.position.copy(x).lerp(y,0.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());p.add(o);
+  };
+  const bentRoot=(parent,points,base,tip,material=bark)=>{
+    const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+    const rings=points.length*3,sides=7;
+    const geo=new THREE.TubeGeometry(curve,rings,1,sides,false);
+    const positions=geo.attributes.position,uv=geo.attributes.uv,sample=new THREE.Vector3();
+    for(let ring=0;ring<=rings;ring++){
+      const t=ring/rings,center=curve.getPointAt(t);
+      for(let side=0;side<=sides;side++){
+        const i=ring*(sides+1)+side;
+        const radius=THREE.MathUtils.lerp(base,tip,t)*(1+0.16*Math.cos(side*TAU*2/sides+t*5));
+        sample.fromBufferAttribute(positions,i).sub(center).multiplyScalar(radius).add(center);
+        positions.setXYZ(i,sample.x,sample.y,sample.z);
+        uv.setXY(i,side/sides,t);
+      }
+    }
+    geo.computeVertexNormals();
+    parent.add(new THREE.Mesh(geo,material));
+  };
+  const frondGeo=new THREE.BufferGeometry();
+  frondGeo.setAttribute('position',new THREE.Float32BufferAttribute([
+    0,0,0,-0.31,0.36,0.15,0,0.44,0.36,0.31,0.47,0.17,0.07,1,0.13
+  ],3));
+  frondGeo.setIndex([0,2,1,0,3,2,1,2,4,2,3,4]);
+  frondGeo.computeVertexNormals();
+  const remember=(transforms,material,object)=>{
+    object.updateMatrix();
+    if(!transforms.has(material))transforms.set(material,[]);
+    transforms.get(material).push(object.matrix.clone());
+  };
+  const instances=(parent,geometry,transforms)=>{
+    for(const [material,matrices] of transforms){
+      const cluster=new THREE.InstancedMesh(geometry,material,matrices.length);
+      matrices.forEach((matrix,i)=>cluster.setMatrixAt(i,matrix));
+      parent.add(cluster);
+    }
+  };
+  const plantFronds=(parent,{transforms,twigs})=>{
+    instances(parent,frondGeo,transforms);
+    if(twigs.length){
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(twigs,3));
+      geometry.computeVertexNormals();
+      parent.add(new THREE.Mesh(geometry,twig));
+    }
+  };
+  const fronds=(parent,x,y,z,scale,count,turn=0,lit=false,batch=null)=>{
+    const {transforms,twigs}=batch??{transforms:new Map(),twigs:[]},leaf=new THREE.Object3D();
+    for(let i=0;i<count;i++){
+      const a=i*2.4,w=scale*(0.25+0.13*(i%4));
+      const material=lit&&i%4===0?crownLeaf:i%3?leafMoss:leafShade;
+      leaf.position.set(x+Math.cos(a)*scale*0.48,y+Math.sin(a)*scale*0.23,z+Math.cos(a*2)*scale*0.24);
+      leaf.scale.set(w,w*1.45,w);
+      leaf.rotation.set(0.21+0.31*Math.sin(a),turn+0.28*Math.cos(a),a);
+      remember(transforms,material,leaf);
+      if(lit){
+        const {x:tipX,y:tipY,z:tipZ}=leaf.position,w=0.009;
+        twigs.push(x-w,y,z,x+w,y,z,tipX,tipY,tipZ,
+          x,y-w,z-w,x,y+w,z+w,tipX,tipY,tipZ);
+      }
+    }
+    if(!batch)plantFronds(parent,{transforms,twigs});
+  };
+  const mossPatch=(p,x,y,z,size)=>{
+    for(let i=0;i<5;i++){
+      const a=i*2.4,v=size*(0.39+0.1*(i%3));
+      const tuft=chunk(p,i%3?moss:mossShade,x+Math.cos(a)*size*0.55,y+Math.sin(a)*size*0.37,z+i*0.007,v,v*0.53,v*0.59);
+      tuft.rotation.z=a;
+    }
+  };
+  const shelf=(p,x,y,z,size,angle)=>{
+    const underside=chunk(p,fungus,x,y,z,size,0.026,size*0.65);
+    underside.rotation.y=angle;
+    const cap=chunk(p,split,x,y+0.025,z,size*0.98,0.045,size*0.67);
+    cap.rotation.y=angle;
+  };
+  bentRoot(chest,[[0.02,1.40,0],[-0.12,1.78,-0.04],[0.07,2.29,0.06],[0.025,2.78,0.13],[-0.11,3.33,0.20],[-0.22,3.49,0.07]],0.44,0.085,bark);
+  bentRoot(chest,[[0.01,2.29,0.03],[0.30,2.51,0],[0.58,2.63,-0.15],[0.77,2.80,-0.28]],0.34,0.083,bark);
+  bentRoot(chest,[[0.12,2.26,0.05],[-0.17,2.43,-0.04],[-0.51,2.57,0.04],[-0.72,2.75,-0.10]],0.29,0.086,bark);
+  chunk(chest,bark,-0.07,2.98,0.31,0.29,0.37,0.27).rotation.z=0.18;
+  chunk(face,split,-0.09,3.04,0.46,0.183,0.26,0.125).rotation.z=0.2;
+  chunk(face,hollow,-0.068,2.935,0.575,0.093,0.064,0.021).rotation.z=-0.25;
+  bentRoot(face,[[-0.17,2.947,0.574],[-0.104,2.918,0.599],[-0.053,2.925,0.603],[-0.014,2.90,0.58]],0.026,0.007,split);
+  bentRoot(face,[[-0.038,3.24,0.54],[-0.075,3.16,0.578],[-0.057,3.11,0.598],[-0.11,2.995,0.599]],0.024,0.009,hollow);
+  limb(face,[-0.067,3.157,0.581],[-0.019,3.113,0.607],0.014,0.004,split);
+  limb(face,[-0.058,3.113,0.603],[0.006,3.077,0.598],0.008,0.003,hollow);
+  for(let i=0;i<5;i++){
+    const x=-0.23+i*0.062,y=2.94+0.018*Math.cos(i*2.3);
+    bentRoot(face,[[x,y,0.55],[x-0.02,y-0.14,0.52],[x+0.04,y-0.29,0.42],[x-0.035,y-0.36-0.045*(i%3),0.39]],0.035,0.007,i%2?split:bark);
+  }
+  const boughs=[
+    [[-0.13,3.07,0.17],[-0.37,3.43,0.04],[-0.75,3.61,-0.12],[-1.04,3.73,-0.22]],
+    [[-0.37,3.43,0.04],[-0.52,3.69,-0.12],[-0.64,3.88,-0.19]],
+    [[-0.71,3.60,-0.11],[-0.84,3.70,0.02],[-1.01,3.83,-0.01]],
+    [[0.03,2.98,0.14],[0.27,3.36,-0.07],[0.62,3.54,-0.14],[0.91,3.55,-0.32]],
+    [[0.29,3.37,-0.07],[0.37,3.63,-0.24],[0.57,3.77,-0.37]],
+    [[0.61,3.53,-0.14],[0.77,3.64,-0.04],[1.04,3.68,-0.09]],
+  ];
+  for(const [i,path] of boughs.entries()){
+    bentRoot(chest,path,i%3===0?0.148:0.069,0.009,i%3===0?bark:split);
+    const [x,y,z]=path.at(-1);
+    fronds(chest,x,y,z,0.26+0.035*(i%3),10,i%2?0.8:0.2,true);
+  }
+  fronds(chest,-0.53,3.52,-0.055,0.25,8,0.35,true);
+  fronds(chest,0.35,3.46,-0.24,0.24,8,0.2,true);
+  const crownLeaves={transforms:new Map(),twigs:[]},crownTufts=new Map(),tuft=new THREE.Object3D();
+  for(const [i,[x,y,z,size]] of [
+    [-0.91,0.71,-0.23,0.82],[-0.54,1.04,0.05,0.73],[0.13,1.35,-0.14,0.81],
+    [0.73,0.93,-0.28,0.94],[1.15,0.61,-0.25,0.62],[-0.16,0.81,-0.75,0.89],
+    [0.54,0.88,0.47,0.72],[-0.67,0.66,0.55,0.65],
+  ].entries()){
+    const tip=[x,y,z];
+    bentRoot(crown,[[-0.12,0.02,0.10],[x*0.45,y*0.62,z*0.54],tip],0.062,0.009);
+    for(let n=0;n<5;n++){
+      const a=i*4.1+n*2.4,s=size*(0.23+0.12*Math.sin(a*0.81)**2);
+      const cx=x+s*Math.cos(a),cy=y+s*(0.23+0.55*Math.cos(a*1.7)),cz=z+s*Math.sin(a);
+      tuft.position.set(cx,cy,cz);tuft.scale.set(s*1.35,s*0.74,s);
+      tuft.rotation.set(0.35*Math.sin(a),a,0.23*Math.cos(a));
+      remember(crownTufts,(i+n)%4===0?mossShade:moss,tuft);
+      fronds(crown,cx,cy+s*0.28,cz,s*1.22,6,a,true,crownLeaves);
+    }
+  }
+  instances(crown,orb,crownTufts);
+  plantFronds(crown,crownLeaves);
+  bentRoot(base,[[0.03,-0.13,-0.05],[-0.07,0.52,0.04],[0.045,1.03,0.005],[0.015,1.55,0],[0.02,1.73,0]],0.46,0.29);
+  for(let i=0;i<6;i++){
+    const a=i*2.4,w=0.62+0.22*Math.sin(i*8.1),x=Math.cos(a)*w,z=Math.sin(a)*w;
+    bentRoot(base,[[x*0.14,0.61,z*0.14],[x*0.49,0.17,z*0.49],[x,0.02,z],[x*1.17,-0.11,z*1.17]],0.14,0.008);
+  }
+  const knot=chunk(chest,bark,0.095,2.34,0.365,0.19,0.25,0.072);
+  knot.rotation.z=-0.28;
+  chunk(chest,bark,0.098,2.33,0.421,0.134,0.185,0.029).rotation.z=-0.29;
+  chunk(chest,hollow,0.10,2.325,0.444,0.086,0.132,0.027).rotation.z=-0.32;
+  for(const [i,ring] of [[0,0.112],[1,0.145],[2,0.174]]){
+    const arc=Array.from({length:10},(_,j)=>{
+      const a=-0.55+j*0.5,warp=1+0.075*Math.sin(a*4+i);
+      return [0.1+Math.cos(a)*ring*warp,2.335+Math.sin(a)*ring*1.28*warp,0.436-i*0.012+0.008*Math.cos(a)];
+    });
+    bentRoot(growthRings,arc,0.009,0.005,i%2?bark:split);
+  }
+  limb(growthRings,[0.21,2.50,0.404],[0.152,2.19,0.409],0.017,0.007,split);
+  mossPatch(chest,-0.40,2.60,0.33,0.27);
+  mossPatch(chest,0.27,1.97,0.26,0.19);
+  mossPatch(chest,-0.23,3.25,0.39,0.14);
+  fronds(chest,-0.40,2.60,0.42,0.31,9);
+  fronds(chest,0.25,1.98,0.35,0.23,8);
+  const spine=[[-0.15,3.19,0.13],[-0.11,2.87,-0.091],[0.14,2.58,-0.253],[0.06,2.19,-0.27],[0.16,1.71,-0.24]];
+  bentRoot(chest,spine,0.135,0.035,split);
+  for(let i=0;i<5;i++){
+    const y=2.78-i*0.18,side=i%2?1:-1;
+    bentRoot(chest,[[0.06,y,-0.22],[side*0.19,y+0.05,-0.38],[side*(0.29+i*0.035),y-0.06,-0.42]],0.074-i*0.006,0.007,i%2?split:bark);
+  }
+  fronds(chest,0.22,2.48,-0.28,0.38,11,Math.PI);
+  shelf(chest,-0.24,2.32,-0.215,0.13,-0.52);
+  shelf(chest,-0.23,2.23,-0.237,0.088,-0.52);
+  for(let i=0;i<3;i++)shelf(chest,0.47+i*0.018,2.46-i*0.11,0.25+i*0.022,0.143-i*0.027,0.42);
+  const vine=[[-0.37,2.64,0.36],[-0.28,2.44,0.39],[-0.32,2.25,0.37],[-0.19,2.08,0.32],[-0.21,1.84,0.29]];
+  for(let i=0;i<vine.length-1;i++){
+    limb(chest,vine[i],vine[i+1],0.019,0.015,mossShade);
+    chunk(chest,moss,vine[i][0]-0.032,vine[i][1]-0.06,vine[i][2]+0.022,0.058,0.031,0.014).rotation.z=i%2?0.7:-0.8;
+  }
+  for(const side of [-1,1]){
+    const eye=-0.1+side*0.092,eyeY=3.051+side*0.011;
+    const socket=chunk(face,hollow,eye,eyeY,0.596,0.065,0.041,0.025);
+    const pupil=chunk(face,core,eye,eyeY,0.618,0.039,0.014,0.012);
+    socket.rotation.z=side*0.18;pupil.rotation.z=side*0.24;eyes.push({socket,pupil});
+    limb(face,[eye-side*0.057,eyeY+0.023,0.617],[eye+side*0.062,eyeY+0.049,0.573],0.032,0.021,bark);
+    bentRoot(face,[[eye+side*0.047,eyeY+0.034,0.601],[eye+side*0.079,eyeY,0.574],[eye+side*0.058,eyeY-0.085,0.571]],0.027,0.008,split);
+    limb(chest,[side*0.33,2.45,-0.04],[side*0.83,3.0,-0.20],0.14,0.018,split);
+    limb(chest,[side*0.43,2.5,-0.1],[side*0.68,2.67,-0.55],0.12,0.02);
+    for(let i=0;i<4;i++){
+      const x=side*(0.19+0.09*i);
+      limb(chest,[x*0.4,1.63,0.16],[x,2.58+0.055*i,0.35-0.05*i],0.027+i*0.014,0.027,split);
+      chunk(chest,moss,x,2.51+Math.sin(i+side)*0.24,-0.025,0.11,0.1,0.12);
+    }
+    const arm=new THREE.Group();
+    arm.position.set(side*0.50,2.47,0.12);chest.add(arm);arms.push(arm);
+    bentRoot(arm,[[0,0,0],[side*0.14,-0.19,0.03],[side*0.34,-0.55,-0.04],[side*0.29,-0.84,0.10],[side*0.38,-1.18,0.25]],0.185,0.079,bark);
+    limb(arm,[side*0.15,-0.16,0.10],[side*0.38,-0.63,0.105],0.049,0.028,split);
+    limb(arm,[side*0.37,-0.59,0.08],[side*0.43,-1.15,0.28],0.039,0.018,bark);
+    mossPatch(arm,side*0.33,-0.58,0.087,0.132);
+    chunk(arm,bark,side*0.39,-1.19,0.265,0.114,0.126,0.073).rotation.z=side*0.25;
+    for(let i=0;i<4;i++){
+      const x=side*(0.293+i*0.063),y=-1.27+0.026*Math.abs(i-1);
+      const end=[x+side*(i-1)*0.015,y-0.21+0.041*Math.abs(i-1),0.446+0.012*i];
+      bentRoot(arm,[[x,y,0.29],[x+side*0.029,y-0.103,0.34+0.008*i],end],0.039-i*0.004,0.011,split);
+      limb(arm,end,[end[0]-side*0.014,end[1]-0.032,end[2]+0.061],0.017,0.0028,bark);
+    }
+    bentRoot(arm,[[side*0.305,-1.16,0.263],[side*0.235,-1.24,0.34],[side*0.254,-1.35,0.397]],0.049,0.01,bark);
+    const leg=new THREE.Group();
+    leg.position.set(side*0.25,1.43,-0.02);root.add(leg);legs.push(leg);
+    bentRoot(leg,[[0,0,0],[side*0.09,-0.29,-0.03],[side*0.18,-0.68,0.18],[side*0.16,-1.0,0.04],[side*0.20,-1.31,-0.08]],0.21,0.085,bark);
+    limb(leg,[side*0.08,-0.33,0.22],[side*0.18,-0.74,0.29],0.044,0.023,split);
+    limb(leg,[side*0.15,-0.73,0.27],[side*0.25,-1.25,0.04],0.033,0.014,bark);
+    mossPatch(leg,side*0.20,-0.76,0.23,0.12);
+    for(let i=0;i<3;i++)limb(leg,[side*0.20,-1.29,-0.09],[side*(0.08+i*0.13),-1.39,0.24-i*0.065],0.075,0.012);
+  }
+  root.userData.pose=(time,pace=0.3,strike=0,awake=1)=>{
+    const gait=time*TAU,smooth=THREE.MathUtils.smoothstep;
+    const stir=smooth(awake,0,0.40),boughs=smooth(awake,0.10,0.84),sight=smooth(awake,0.32,0.72),rise=smooth(awake,0.52,1);
+    const peel=Math.sin(rise*Math.PI);
+    chest.position.y=peel*0.095+Math.abs(Math.sin(gait))*pace*0.08;
+    chest.rotation.set(0.025+stir*0.045+pace*0.18+strike*0.31,Math.sin(gait)*pace*0.1,Math.cos(gait)*0.065*pace);
+    crown.scale.set(1.18-stir*0.30,1-stir*0.13,1.3-stir*0.28);
+    crown.rotation.z=(1-rise)*0.048*Math.sin(stir*Math.PI);
+    facePivot.scale.z=0.3+sight*0.7;
+    growthRings.visible=stir>0.01;
+    growthRings.position.z=-0.055*(1-sight);
+    base.visible=rise<0.995;
+    base.scale.setScalar(Math.max(0.01,1-rise));
+    for(let i=0;i<2;i++){
+      const side=i*2-1,swing=Math.sin(gait+i*Math.PI)*pace,step=i?peel:peel*0.18;
+      legs[i].rotation.set(swing*0.58-step*0.23,0,-side*(1-rise)*0.19);
+      legs[i].position.set(side*(0.083+rise*0.167),1.43+Math.max(0,swing)*0.15+step*0.12,-0.14+rise*0.12+step*0.08);
+      arms[i].rotation.set(-swing*0.6-strike*1.08-0.08+(1-boughs)*(i?0.5:-0.42),
+        (1-boughs)*(i?0.43:0.37),side*(1-boughs)*(i?2.19:2.45));
+      const {socket,pupil}=eyes[i];
+      socket.visible=pupil.visible=sight>0.02;
+      socket.scale.y=0.041*sight;pupil.scale.y=0.014*sight;
+    }
+    core.emissiveIntensity=sight*(0.63+pace*0.53+strike*0.7);
+  };
+  root.userData.dispose=()=>{
+    const geometries=new Set();
+    root.traverse(o=>{
+      if(o.isMesh)geometries.add(o.geometry);
+      if(o.isInstancedMesh)o.dispose();
+    });
+    for(const g of geometries)g.dispose();
+    grain.dispose();relief.dispose();
+    for(const m of [bark,split,moss,mossShade,leafMoss,leafShade,crownLeaf,twig,hollow,fungus,core])m.dispose();
+    root.removeFromParent();
+  };
+  return adaptPose(root,['pace','strike','awake']);   // pose(time,pace,strike,awake) or pose(time,{pace,strike,awake})
+}
+
+// ---- Obera II jungle wildlife: prismwing (bird) and grazer (sailback / lanternback) ----
+// Look only: Obera's jungle (src/obera-wildlife.js) owns the loop paths and calls pose each frame. Materials stay local (unlike mats.*, they use
+// emissiveIntensity .64 and no cache) so the look is exactly the one the jungle always had. A `kit` (geometries and materials) can be passed to
+// share them between animals; with none, each call builds its own.
+export function jungleKit(){
+  const skin=(color,emissive=0)=>new THREE.MeshStandardMaterial({color,emissive,emissiveIntensity:.64,roughness:.67});
+  return {
+    shell:new THREE.IcosahedronGeometry(1,2),orb:new THREE.SphereGeometry(1,14,9),horn:new THREE.ConeGeometry(1,1,8),bone:new THREE.CylinderGeometry(.62,1,1,8),
+    ink:skin(0x231d31),blue:skin(0x327790),cream:skin(0xffca82),orange:skin(0xf28358),plum:skin(0x67446f),
+    glow:skin(0x70f9d8,0x42dcb7),gold:skin(0xffd8a0,0xde7438),eye:skin(0x12141e)
+  };
+}
+const jwUp=new THREE.Vector3(0,1,0),jwAxis=new THREE.Vector3();
+function jwPoseSegment(m,a,b,radius){
+  jwAxis.subVectors(b,a);m.position.copy(a).lerp(b,.5);
+  m.scale.set(radius,jwAxis.length(),radius);m.quaternion.setFromUnitVectors(jwUp,jwAxis.normalize());
+}
+function jwSegment(group,mat,a,b,radius,geometry){
+  const limb=new THREE.Mesh(geometry,mat);group.add(limb);jwPoseSegment(limb,a,b,radius);return limb;
+}
+function jwOval(group,mat,x,y,z,w,h,d,geometry){
+  const m=new THREE.Mesh(geometry,mat);m.position.set(x,y,z);m.scale.set(w,h,d);group.add(m);return m;
+}
+const jwVec=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+/**
+ * Prismwing: a glider with two membrane wings (about 5.4 m across at scale 1; nose toward +z). Options: variant (0 teal membrane, 1 coral),
+ * scale (uniform), kit. pose(t,{flap,rate,phase}) sets the wing angle to sin(t*rate+phase)*flap radians (defaults .34, 7.3, 0); positional
+ * order is flap, rate, phase. Position, heading and bank are the scene's.
+ */
+export function prismwingModel({variant=0,scale=1,kit=jungleKit()}={}){
+  const {orb,horn,ink,blue,cream,orange,plum,glow,eye,shell}=kit;
+  const root=new THREE.Group();root.name='Obera II prismwing';
+  jwOval(root,blue,0,0,0,.23,.26,.73,orb);
+  jwOval(root,glow,0,-.2,.24,.159,.11,.37,shell);
+  jwOval(root,orange,0,.09,.54,.195,.20,.25,shell);
+  jwSegment(root,cream,jwVec(0,.06,.61),jwVec(0,-.005,1.11),.125,horn);
+  for(const side of [-1,1]){
+    jwOval(root,eye,side*.161,.124,.67,.042,.06,.049,orb);
+    jwSegment(root,plum,jwVec(side*.08,.205,.51),jwVec(side*.15,.46,.12),.073,horn);
+    jwSegment(root,blue,jwVec(side*.09,.03,-.52),jwVec(side*.33,.04,-1.52),.105,horn);
+  }
+  const membrane=new THREE.MeshStandardMaterial({color:variant%2?0xf29064:0x63d1c6,side:THREE.DoubleSide,roughness:.58,
+    emissive:variant%2?0x9b352b:0x237977,emissiveIntensity:.36});
+  const wingShape=new THREE.BufferGeometry();
+  wingShape.setAttribute('position',new THREE.Float32BufferAttribute([
+    0,0,.38, .84,.035,.42, 1.87,.035,.17,
+    0,0,.38, 1.87,.035,.17, 2.72,0,-.71,
+    0,0,.38, 2.72,0,-.71, 1.43,-.02,-.37,
+    0,0,.38, 1.43,-.02,-.37, .84,-.02,-.75,
+    0,0,.38, .84,-.02,-.75, 0,0,-.52
+  ],3));wingShape.computeVertexNormals();
+  const wings=[-1,1].map(side=>{
+    const pivot=new THREE.Group();pivot.position.x=side*.15;pivot.scale.x=side;root.add(pivot);
+    pivot.add(new THREE.Mesh(wingShape,membrane));
+    jwSegment(pivot,ink,jwVec(0,.005,.38),jwVec(1.87,.045,.17),.073,kit.bone);
+    jwSegment(pivot,cream,jwVec(1.87,.045,.17),jwVec(2.72,.01,-.71),.051,kit.bone);
+    jwSegment(pivot,plum,jwVec(.58,.02,.34),jwVec(.84,.008,-.75),.047,kit.bone);
+    jwSegment(pivot,glow,jwVec(1.15,.044,.29),jwVec(1.56,.02,-.38),.033,kit.bone);
+    return pivot;
+  });
+  root.scale.setScalar(scale);
+  root.userData.pose=(t,flap=.34,rate=7.3,phase=0)=>{
+    const f=Math.sin(t*rate+phase)*flap;
+    wings.forEach((wing,i)=>{wing.rotation.z=(i===0?-1:1)*f});
+  };
+  return adaptPose(root,['flap','rate','phase']);
+}
+
+/**
+ * Jungle grazer, six legs, nose toward +z, feet at y=0 at scale 1. kind 'sailback' (teal, cream armor, plum sail spines) or 'lanternback'
+ * (plum, orange armor, gold lanterns). Options: kind, scale, kit. pose(t,{speed,phase}): speed scales the stride (default 1), phase offsets the
+ * leg and tail cycles (the scene passes the animal's index; legs use phase*1.4). Positional order is speed, phase. The scene owns position and heading.
+ */
+export function grazerModel({kind='sailback',scale=1,kit=jungleKit()}={}){
+  const {orb,horn,bone,shell,ink,blue,cream,orange,plum,glow,gold,eye}=kit,lantern=kind==='lanternback';
+  const root=new THREE.Group();root.name=lantern?'Obera II lanternback':'Obera II sailback';
+  const teal=lantern?plum:blue,armor=lantern?orange:cream;
+  jwOval(root,teal,0,1.04,0,.57,.53,1.24,orb);
+  jwOval(root,ink,0,.92,-.42,.48,.38,.94,shell);
+  jwOval(root,armor,0,1.32,-.23,.62,.37,.9,shell);
+  jwOval(root,teal,0,1.24,1,.34,.51,.53,orb).rotation.x=-.34;
+  jwOval(root,armor,0,1.31,1.43,.41,.26,.36,shell);
+  jwOval(root,ink,0,1.06,1.62,.32,.146,.27,shell);
+  for(let i=0;i<5;i++){
+    const z=-.73+i*.33;
+    if(lantern)jwOval(root,gold,0,1.68+.1*Math.sin(i),z,.17,.22,.18,orb);
+    else jwSegment(root,plum,jwVec(0,1.48,z),jwVec(0,2.25-Math.abs(i-2)*.24,z-.27),.15,horn);
+  }
+  for(const side of [-1,1]){
+    for(let i=0;i<2;i++){
+      jwOval(root,eye,side*(.306+i*.019),1.41-i*.13,1.54-i*.04,.059,.049,.046,orb);
+      jwOval(root,glow,side*(.35+i*.015),1.42-i*.13,1.563-i*.04,.016,.016,.02,orb);
+    }
+    jwSegment(root,armor,jwVec(side*.25,1.5,1.32),jwVec(side*.62,2.11,1.38),.087,horn);
+    for(let i=0;i<4;i++)jwOval(root,lantern?gold:glow,side*(.59-i*.009),1.32-i*.012,.57-i*.37,.047,.067,.126,shell);
+  }
+  const tail=new THREE.Group();tail.position.set(0,1.01,-1.11);root.add(tail);
+  jwSegment(tail,teal,jwVec(0,0,0),jwVec(0,.23,-1.07),.22,bone);
+  jwSegment(tail,armor,jwVec(0,.23,-1.03),jwVec(0,.61,-1.76),.13,horn);
+  const legs=[];
+  for(const side of [-1,1])for(let i=0;i<3;i++){
+    const hip=jwVec(side*.38,.97,.73-i*.66);
+    const upper=jwOval(root,teal,0,0,0,1,1,1,bone),lower=jwOval(root,armor,0,0,0,1,1,1,bone);
+    const ankle=jwOval(root,ink,0,0,0,.13,.082,.22,shell);
+    legs.push({side,i,hip,upper,lower,ankle});
+  }
+  root.scale.setScalar(scale);
+  const knee=jwVec(0,0,0),foot=jwVec(0,0,0);
+  root.userData.pose=(t,speed=1,phase=0)=>{
+    tail.rotation.y=Math.sin(t*3.8+phase)*.26;
+    for(const {side,i,hip,upper,lower,ankle} of legs){
+      const step=t*6.3+i*Math.PI+Number(side>0)*Math.PI+phase*1.4;
+      const shift=Math.sin(step)*.35*speed,raise=Math.max(0,Math.cos(step))*.29*speed;
+      knee.set(side*.77,.57+raise,hip.z+.23+shift*.44);
+      foot.set(side*.70,.085+raise,hip.z+.07+shift);
+      jwPoseSegment(upper,hip,knee,.125);jwPoseSegment(lower,knee,foot,.095);
+      ankle.position.copy(foot);
+    }
+  };
+  root.userData.pose(0);
+  return adaptPose(root,['speed','phase']);
+}
+
+// ---- Obera III's cave wildlife (the lumen medusa jelly and the glassback crawler; src/obera-caves.js places and drifts them) ----
+// Look only. Materials are the cave's own (no cache, glowing standard materials) so the look is the one the cave always had; pass a `kit` to share
+// geometries and materials between animals (the cave builds one and hands it to every jelly and crawler).
+export function caveKit(){
+  const glow=(color,intensity=1)=>new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:intensity,roughness:.45});
+  return {
+    sphere:new THREE.SphereGeometry(1,16,10),shell:new THREE.IcosahedronGeometry(1,1),needle:new THREE.ConeGeometry(1,1,7),cable:new THREE.CylinderGeometry(.61,1,1,7),
+    bell:new THREE.MeshPhysicalMaterial({color:0xa1efe0,emissive:0x369f9d,emissiveIntensity:.46,roughness:.24,metalness:.16,transparent:true,opacity:.57,depthWrite:false}),
+    core:glow(0xadf5d3,.81),ink:new THREE.MeshStandardMaterial({color:0x532f64,roughness:.42,metalness:.29}),rose:glow(0xd941a6,.67)
+  };
+}
+const cvUp=new THREE.Vector3(0,1,0),cvV=new THREE.Vector3(),cvA=new THREE.Vector3(),cvB=new THREE.Vector3();
+function cvPart(group,geo,mat,x,y,z,sx,sy,sz){
+  const mesh=new THREE.Mesh(geo,mat);
+  mesh.position.set(x,y,z);mesh.scale.set(sx,sy,sz);group.add(mesh);return mesh;
+}
+function cvSegment(mesh,start,end,r){
+  cvV.subVectors(end,start);mesh.position.copy(start).lerp(end,.5);
+  mesh.scale.set(r,cvV.length(),r);mesh.quaternion.setFromUnitVectors(cvUp,cvV.normalize());
+}
+
+/**
+ * Lumen medusa: a translucent glowing jelly (bell about 1.7 m across at scale 1) with a pale core, eight bead ring and eight four-part tendrils.
+ * Options: scale (uniform), kit. pose(t,{phase}): the bell pulses and the tendrils sway; phase offsets the pulse (the cave passes the jelly's index).
+ * Position, heading and drift are the scene's.
+ */
+export function caveJellyModel({scale=1,kit=caveKit()}={}){
+  const {sphere,shell,cable,bell,core}=kit;
+  const group=new THREE.Group();group.name='Obera III lumen medusa';
+  const canopy=cvPart(group,sphere,bell,0,.24,0,.83,.42,.78);
+  cvPart(group,sphere,core,0,.07,0,.39,.17,.38);
+  for(let j=0;j<8;j++){
+    const angle=j*Math.PI/4;
+    cvPart(group,shell,core,Math.cos(angle)*.68,-.035,Math.sin(angle)*.67,.083,.071,.09);
+  }
+  const tails=Array.from({length:8},()=>Array.from({length:4},()=>cvPart(group,cable,core,0,0,0,1,1,1)));
+  group.scale.setScalar(scale);
+  group.userData.pose=(time,phase=0)=>{
+    const pulse=1+.086*Math.sin(time*3.1+phase);
+    canopy.scale.set(.83*pulse,.42/pulse,.78*pulse);
+    tails.forEach((tail,j)=>{
+      const angle=j*Math.PI/4,dx=Math.cos(angle),dz=Math.sin(angle);
+      cvA.set(dx*.57,-.02,dz*.54);
+      tail.forEach((mesh,k)=>{
+        const bend=.12*Math.sin(time*2.2+j+k*.73)*k;
+        cvB.set(dx*(.56+k*.047)-dz*bend,-.31-k*.31,dz*(.56+k*.053)+dx*bend);
+        cvSegment(mesh,cvA,cvB,.032-k*.006);cvA.copy(cvB);
+      });
+    });
+  };
+  group.userData.pose(0);
+  return adaptPose(group,['phase']);
+}
+
+/**
+ * Glassback crawler: an eight-legged cave stalker (dark glassy shell, rose spines and fangs; nose toward +z). Options: scale (uniform), kit.
+ * pose(t,{phase}): the legs walk; phase offsets the stride (the cave passes the crawler's index). Position and heading are the scene's.
+ */
+export function caveCrawlerModel({scale=1,kit=caveKit()}={}){
+  const {sphere,shell,needle,cable,ink,rose}=kit;
+  const group=new THREE.Group();group.name='Obera III glassback crawler';
+  cvPart(group,shell,ink,0,.61,-.08,.64,.47,1.03);
+  cvPart(group,shell,ink,0,.53,.85,.48,.3,.47);
+  for(let j=0;j<4;j++){
+    cvPart(group,shell,rose,0,.88+Math.sin(j*.8)*.073,j*.35-.56,.37-j*.026,.171,.236);
+    for(const side of [-1,1])cvPart(group,sphere,rose,side*.36,.65,1.02-j*.084,.057,.054,.063);
+  }
+  for(const side of [-1,1]){
+    const fang=cvPart(group,needle,rose,side*.26,.49,1.32,.13,.61,.12);fang.rotation.x=1.46;fang.rotation.z=side*.42;
+  }
+  const legs=[];
+  for(const side of [-1,1])for(let j=0;j<4;j++){
+    legs.push({side,j,upper:cvPart(group,cable,ink,0,0,0,1,1,1),lower:cvPart(group,cable,rose,0,0,0,1,1,1)});
+  }
+  group.scale.setScalar(scale);
+  const knee=new THREE.Vector3(),foot=new THREE.Vector3(),hip=new THREE.Vector3();
+  group.userData.pose=(time,phase=0)=>{
+    for(const {side,j,upper,lower} of legs){
+      const step=time*7.3+j*Math.PI+Number(side>0)*Math.PI+phase;
+      const swing=Math.sin(step)*.31,lift=Math.max(0,Math.cos(step))*.22,z=.73-j*.45;
+      hip.set(side*.4,.58,z);knee.set(side*.96,.50+lift,z+swing*.57);
+      foot.set(side*1.09,.04+lift,z+swing);
+      cvSegment(upper,hip,knee,.083);cvSegment(lower,knee,foot,.069);
+    }
+  };
+  group.userData.pose(0);
+  return adaptPose(group,['phase']);
 }

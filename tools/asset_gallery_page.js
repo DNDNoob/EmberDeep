@@ -27,7 +27,7 @@ async function make(id) {
     const {near} = model;
     const im = new THREE.InstancedMesh(near, nmat, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.frustumCulled = false; return im;
   }
-  if (id === 'keeper') return null;   // baked NPC parts are posed by game.js, not a scene object
+  if (id === 'keeper') return null;   // baked NPC parts are posed by src/characters/keeper.js, not a scene object
   return a.build();
 }
 async function main() {
@@ -48,7 +48,7 @@ for (let i = 0; i < ids.length; i++) {
       renderer.setViewport(x, y, CW, CH); renderer.setScissor(x, y, CW, CH); renderer.render(scene, cam);
       scene.remove(obj, floor);
       status[id] = 'ok';
-    } else { renderer.setViewport(x, y, CW, CH); renderer.setScissor(x, y, CW, CH); renderer.setClearColor(0xe6e8ea); renderer.clear(); note = 'character (baked parts, posed in game)'; status[id] = 'label-only'; }
+    } else { renderer.setViewport(x, y, CW, CH); renderer.setScissor(x, y, CW, CH); renderer.setClearColor(0xe6e8ea); renderer.clear(); note = 'character (baked parts, posed by src/characters/keeper.js)'; status[id] = 'label-only'; }
   } catch (e) { status[id] = 'ERR ' + e.message; note = 'ERR ' + e.message.slice(0, 40); }
   const l = document.createElement('div');
   l.style.cssText = `position:absolute;left:${x + 8}px;top:${(Math.floor(i / COLS)) * CH + 6}px;width:${CW - 16}px`;

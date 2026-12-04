@@ -9,55 +9,14 @@
 // Characters are built from rounded parts (spheres and capsules) in the same toy-like proportions as the maze's NPCs.
 import * as THREE from 'three';
 import {TAU,clamp,ease} from './lib/math.js';
-import {cloth} from './lib/materials.js';
+import {mat,G,part,grp} from './assets/toy.js';
+import {personModel as person} from './assets/characters.js';
 
-// shared and cached by lib/materials.js (these are never mutated); the people in the breaks all draw from this pool
-const mat=(c,o)=>cloth({color:c,roughness:0.72,metalness:0,...o});
-const G={ball:new THREE.SphereGeometry(1,20,14),box:new THREE.BoxGeometry(1,1,1),cyl:new THREE.CylinderGeometry(1,1,1,18),cap:new THREE.CapsuleGeometry(1,1,6,14)};
-function part(parent,geo,m,x,y,z,sx,sy,sz){const o=new THREE.Mesh(G[geo],typeof m==='number'||typeof m==='string'?mat(m):m);o.position.set(x,y,z);o.scale.set(sx,sy==null?sx:sy,sz==null?sx:sz);parent.add(o);return o}
-const grp=(parent,x,y,z)=>{const g=new THREE.Group();g.position.set(x||0,y||0,z||0);if(parent)parent.add(g);return g};
-// a limb segment hanging from a pivot: capsule of radius r and length len pointing down -y
-const limb=(pv,r,len,m)=>{const o=new THREE.Mesh(new THREE.CapsuleGeometry(r,Math.max(0.001,len-2*r),6,12),typeof m==='number'?mat(m):m);o.position.y=-len/2+r*0.5;pv.add(o);return o};
+// the toy kit (mat, G, part, grp) is shared with the person model: src/assets/toy.js
 const cvTex=(w,h,draw)=>{const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;t.userData.cv=c;return t};
 
 /* ---------- people ---------- */
-// o: skin, top, bottom, shoes, hair, style ('curls','short','pomp','bun'), w (girth), h (height), topMap (texture), sleeve
-export function person(o){
-  const g=new THREE.Group(),S=o.h||1,W=o.w||1,skin=mat(o.skin||0xe8b896,{roughness:0.55}),top=o.topMap?new THREE.MeshStandardMaterial({map:o.topMap,roughness:0.8}):mat(o.top),
-        sleeve=mat(o.sleeve||o.top),bottom=mat(o.bottom),shoes=mat(o.shoes||0x2a2420),hair=mat(o.hair||0x3a2414,{roughness:0.9});
-  const P={g};
-  // legs
-  for(const s of[-1,1]){const hip=grp(g,s*0.1*W,0.92*S,0);limb(hip,0.08*W,0.44*S,bottom);const knee=grp(hip,0,-0.44*S,0);limb(knee,0.065*W,0.42*S,bottom);
-    part(knee,'box',shoes,0,-0.44*S,0.05,0.1*W,0.07,0.24);P[s<0?'legL':'legR']={hip,knee}}
-  // body
-  const ch=grp(g,0,0.92*S,0);P.chest=ch;
-  part(ch,'ball',bottom,0,0.04,0,0.2*W,0.14,0.15*W);
-  part(ch,'cap',top,0,0.3*S,0,0.19*W,0.18*S,0.15*W);
-  if(o.belly)part(ch,'ball',top,0,0.2*S,0.08*W,0.2*W,0.2*S,0.16*W);
-  part(ch,'ball',top,0,0.5*S,0,0.25*W,0.1,0.15*W);                                       // shoulders
-  // arms
-  for(const s of[-1,1]){const sh=grp(ch,s*0.24*W,0.5*S,0);limb(sh,0.06*W,0.3*S,sleeve);const el=grp(sh,0,-0.3*S,0);limb(el,0.052*W,0.26*S,o.forearm?mat(o.forearm):skin);
-    const hand=part(el,'ball',skin,0,-0.3*S,0.01,0.05,0.06,0.04);P[s<0?'armL':'armR']={sh,el,hand}}
-  // head
-  part(ch,'cyl',skin,0,0.6*S,0,0.055,0.12,0.055);
-  const hd=grp(ch,0,0.74*S,0);P.head=hd;
-  part(hd,'ball',skin,0,0,0,0.125,0.14,0.13);
-  for(const s of[-1,1]){part(hd,'ball',0xf6f4ee,s*0.045,0.025,0.105,0.026,0.026,0.016);part(hd,'ball',o.eye||0x2a1c12,s*0.045,0.025,0.118,0.012,0.014,0.008);
-    part(hd,'ball',skin,s*0.125,0,0,0.025,0.04,0.02);
-    const b=part(hd,'box',o.brow||hair,s*0.045,0.065,0.112,0.05,0.012,0.012);b.rotation.z=-s*(o.browTilt||0.08)}
-  part(hd,'ball',skin,0,-0.01,0.128,0.022,0.03,0.025);                                     // nose
-  P.mouth=part(hd,'box',0x7a2a26,0,-0.065,0.112,0.05,0.012,0.01);
-  if(o.smile)part(hd,'box',0xf8f6f0,0,-0.06,0.116,0.042,0.008,0.006);
-  if(o.glasses)for(const s of[-1,1]){const r=new THREE.Mesh(new THREE.TorusGeometry(0.03,0.005,6,16),mat(0x2a1e14));r.position.set(s*0.045,0.025,0.125);hd.add(r)}
-  const st=o.style||'short';
-  if(st==='curls'){for(let i=0;i<34;i++){const a=i/34*TAU*2.3,yy=0.02+(i%5)*0.03,r=0.125-(i%5)*0.012;part(hd,'ball',hair,Math.cos(a)*r,yy+0.04,Math.sin(a)*r*0.95-0.01,0.042)}
-    part(hd,'ball',hair,0,0.1,-0.01,0.12,0.07,0.12);part(hd,'ball',hair,0,0.17,-0.06,0.06)}
-  else if(st==='pomp'){part(hd,'ball',hair,0,0.08,-0.01,0.13,0.08,0.13);part(hd,'ball',hair,0,0.15,0.05,0.1,0.07,0.09)}
-  else if(st==='bun'){part(hd,'ball',hair,0,0.06,-0.02,0.132,0.11,0.13);part(hd,'ball',hair,0,0.12,-0.11,0.06)}
-  else{part(hd,'ball',hair,0,0.06,-0.02,0.13,0.1,0.135)}
-  g.scale.setScalar(o.scale||1);
-  return P;
-}
+// the person model is a catalog asset (personModel in src/assets/characters.js); the scenes below pose its limbs
 export const pose=(a,x,z,el)=>{a.sh.rotation.x=x;a.sh.rotation.z=z||0;a.el.rotation.x=el||0};
 
 /* ---------- props ---------- */
@@ -226,7 +185,7 @@ function buildDmv(){
   const chairM=mat(0x2f5aa0,{roughness:0.5}),legM=mat(0x9a9a9a,{metalness:0.6,roughness:0.4});
   const seat=(x,z)=>{part(sc,'box',chairM,x,0.45,z,0.46,0.06,0.44);part(sc,'box',chairM,x,0.72,z+0.2,0.46,0.5,0.05);for(const a of[-0.2,0.2])for(const b of[-0.18,0.18])part(sc,'cyl',legM,x+a,0.22,z+b,0.015,0.44,0.015)};
   for(let r=0;r<3;r++)for(let c=0;c<6;c++)seat(-2.5+c*0.55,-1.4+r*1.0);
-  const waiting=[];const sit=(x,z,o)=>{const p=person(o);p.g.position.set(x,-0.47,z);for(const Lg of[p.legL,p.legR]){Lg.hip.rotation.x=-1.5;Lg.knee.rotation.x=1.5}p.g.rotation.y=Math.PI;sc.add(p.g);waiting.push(p);return p};
+  const waiting=[];const sit=(x,z,o)=>{const p=person(o);p.g.position.set(x,-0.47,z);p.g.userData.pose(0,{sit:true});p.g.rotation.y=Math.PI;sc.add(p.g);waiting.push(p);return p};
   sit(-2.5,-1.4,{top:0x7a2a2a,bottom:0x2a2a3a,hair:0x1a1a1a,style:'short'});
   sit(-1.4,-1.4,{top:0x3a6a3a,bottom:0x4a3a2a,hair:0x6a4a2a,style:'bun'});
   sit(-0.3,-1.4,{top:0xc0a060,bottom:0x2a3a5a,hair:0xaaaaaa,style:'short',glasses:true});
@@ -311,7 +270,7 @@ function buildRoulette(rr,me){
     const sd={seat:rr.seats[i],ch,a,x,z,face};
     if(i!==mi){const c=rr.seats[i].col||[0.5,0.5,0.5],hex=new THREE.Color(c[0],c[1],c[2]).getHex();
       const p=person({top:hex,sleeve:hex,bottom:0x2a2a30,hair:[0x2a1a0a,0x6a4a2a,0x1a1a1a,0xb08a50][i%4],style:['short','bun','pomp','curls'][i%4],w:1.0});
-      p.g.position.set(x,-0.47,z);p.g.rotation.y=face;for(const Lg of[p.legL,p.legR]){Lg.hip.rotation.x=-1.5;Lg.knee.rotation.x=1.5}sc.add(p.g);sd.p=p;
+      p.g.position.set(x,-0.47,z);p.g.rotation.y=face;p.g.userData.pose(0,{sit:true});sc.add(p.g);sd.p=p;
       const tag=sign(0.6,0.12,(cx,w,h)=>{cx.fillStyle='rgba(0,0,0,.6)';cx.fillRect(0,0,w,h);cx.fillStyle='#fff';cx.font='bold 34px Arial';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(String(rr.seats[i].name||'Delver').slice(0,16),w/2,h/2)},0.8);
       tag.position.set(x,1.72,z);tag.rotation.y=face+Math.PI;sc.add(tag)}
     seats.push(sd);

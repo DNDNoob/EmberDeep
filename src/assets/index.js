@@ -3,12 +3,13 @@
 //   build is exactly how the scenes already build it:
 //     creature   build() returns a THREE.Group, with userData.pose(...) where it animates (feet near y=0, units in meters)
 //     prop       build({variant=0,seed=0}) returns a model or a Promise of {near,far} BufferGeometry for natureMaterial()
-//     character  build() returns the model (ranger: a THREE.Group; keeper: the baked NPC recipe parts, posed by game.js)
+//     character  build() returns the model (toy-person: the rig's .g group; ranger, groundskeeper: a THREE.Group; keeper: the baked NPC recipe parts, posed by src/characters/keeper.js)
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
 import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
+import * as O from './orrery.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -25,12 +26,21 @@ export const ASSETS = {
   bee:          creature(() => C.beeModel(), 'honeybee with buzzing wings'),
   'honey-bear': creature(() => C.honeyBearModel(), 'upright yellow bear with a red work shirt, honey jar, and rage pose'),
   'stillwood-queen': creature(() => C.queenBeeModel(), 'oversized queen with amber eyes, mandibles and a stinger'),
+  rootwalker:   creature(() => C.rootwalkerModel(), 'Still Wood bark-and-moss walker that wakes from a stump; pose(t,pace,strike,awake) or pose(t,{pace,strike,awake}); Mob Archive'),
   cloudback:    creature(() => C.cloudbackModel(), 'giant Aurelia gasbag with a ribbed bladder and trailing feelers'),
   razorfin:     creature(() => C.razorfinModel(), 'crested aerial hunter with membranous wings and an articulated beak'),
   glowbell:     creature(() => C.glowbellModel(), 'floating Aurelia jelly with a glowing bell and pulsing tendrils'),
   fish:         creature(() => C.fishModel(), 'pond fish with a swishing tail'),
   frog:         creature(() => C.frogModel(), 'pond frog with a pulsing throat'),
   squirrel:     creature(() => C.squirrelModel(), 'red squirrel with a curled tail'),
+  prismwing:    creature(() => C.prismwingModel({variant: 1}), 'Obera II glider with two membrane wings; pose(t,{flap,rate,phase}); variant 0 teal / 1 coral'),
+  sailback:     creature(() => C.grazerModel({kind: 'sailback'}), 'Obera II six-legged grazer with a spined sail; pose(t,{speed,phase})'),
+  lanternback:  creature(() => C.grazerModel({kind: 'lanternback'}), 'Obera II grazer in plum and orange with gold lanterns on its back; same pose as the sailback'),
+  'cave-jelly':   creature(() => C.caveJellyModel({scale: 1.2}), 'Obera III lumen medusa: translucent glowing jelly with a pulsing bell and eight tendrils; pose(t,{phase})'),
+  'cave-crawler': creature(() => C.caveCrawlerModel(), 'Obera III glassback crawler: eight-legged cave stalker with rose spines; pose(t,{phase})'),
+  swallow:      creature(() => C.sdfBirdModel({id: 'swallow', scale: 0.42}), 'Still Wood swallow: ray-marched signed-distance bird; pose(t,{phase,mode,fold})'),
+  swift:        creature(() => C.sdfBirdModel({id: 'swift', scale: 0.38}), 'Still Wood swift: the same bird, long swept wings and dark plumage'),
+  kite:         creature(() => C.sdfBirdModel({id: 'kite', scale: 0.72}), 'Still Wood kite: the same bird, broad rusty wings and a pale head'),
   // props (props.js): Still Wood's baked nature kinds, variant 0 at the given seed (seed%3 picks the palette family)
   fir:      prop('fir', 'conifer, 3 variants'),
   oak:      prop('oak', 'lobed-leaf oak, 2 variants'),
@@ -47,9 +57,12 @@ export const ASSETS = {
   daisy:    prop('daisy', 'daisy'),
   forestfir:  {group: 'prop', build: () => P.forestProp('fir', FOREST_LOOK), note: 'Dark Forest fir: the fir restyled dark and muted by a forest look, lean LOD budgets'},
   forestsnag: {group: 'prop', build: () => P.forestProp('snag', FOREST_LOOK), note: 'Dark Forest snag, same treatment'},
+  orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   // characters (characters.js)
+  'toy-person': {group: 'character', build: () => H.personModel({skin: 0xc99470, top: 0x1d4f9d, sleeve: 0xf2f2f2, bottom: 0x2a2a30, hair: 0x4a2a16, style: 'bun', w: 1.05, h: 0.98, brow: 0x3a2010}).g, note: 'the Wheel breaks\' toy person (cashier look): parametric humanoid rig; pose(t,{armL,armR,head,chest,mouth,sit})'},
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
+  groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
 

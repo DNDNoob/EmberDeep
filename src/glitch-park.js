@@ -8,7 +8,7 @@
 // Walking is the shared room walker at human scale. game.js owns the timing (glPark* in the fake-glitch section).
 import * as THREE from 'three';
 import {createRoomWalker,lookStep,lookBy,bobY} from './movement.js';
-import {person} from './wheel-breaks.js';
+import {personModel as person} from './assets/characters.js';
 import {TAU,clamp,ease} from './lib/math.js';
 import {mulberry32 as rng} from './lib/rng.js';
 import * as mat from './lib/materials.js';
