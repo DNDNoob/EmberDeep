@@ -50,7 +50,9 @@ export function describeSave(save){
   const num=(k,f)=>{try{return f(JSON.parse(save[k]))}catch{return 0}};
   const depth=Math.max(1,num('deepest',v=>+v||0),num('best',v=>+v?.depth||0));
   const gems=Math.max(0,num('wallet',v=>+v||0));
-  return `depth ${depth}, ${gems} gem${gems===1?'':'s'}`;
+  // other save files (src/saves.js) wait in "saves"
+  const more=Math.max(0,num('saves',v=>Array.isArray(v?.files)?v.files.length-1:0));
+  return `depth ${depth}, ${gems} gem${gems===1?'':'s'}${more?`, plus ${more} more save file${more===1?'':'s'}`:''}`;
 }
 
 function loadSdk(){

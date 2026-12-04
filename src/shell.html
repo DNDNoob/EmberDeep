@@ -305,6 +305,9 @@
   .account-row .hint{margin:0!important;flex:1 1 260px}
   .account-row .account-main{background:#2a5049;color:#e3fbef;border:1px solid #79b39d}
   .account-row .account-alt{background:#193430;color:#d0f4df;border:1px solid #608f7d}
+  .account-row .save-del{background:#3d1f1b;color:#ffd9cf;border:1px solid #a8695c}
+  .account-row button:disabled{opacity:.45;cursor:default}
+  .save-row{margin:4px 0!important}
   .admin-override input{width:6em;padding:8px;color:#dbf7e8;background:#111f24;border:1px solid #517571;border-radius:3px;font:inherit}
   .admin-override [hidden]{display:none}
   .admin-override button{font-size:13px;padding:8px 15px}
@@ -567,6 +570,13 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <span id="accountChoiceText" class="hint"></span>
     <button id="accountUseCloud" class="account-main" type="button">Use my account save</button>
     <button id="accountUseLocal" class="account-alt" type="button">Keep this device’s save</button>
+  </div>
+  <div id="saveFiles" class="save-files">
+    <div class="row account-row">
+      <span id="saveNote" class="hint">Save files</span>
+      <button id="saveNew" class="account-main" type="button">New game</button>
+    </div>
+    <div id="saveList"></div>
   </div>
   <div class="hint" id="mpJoinLine" style="color:#9fe3c4;margin-top:10px"></div>
   <div class="row" id="hubInvite" hidden>
