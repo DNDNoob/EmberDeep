@@ -94,6 +94,15 @@ hedgehog and baby that the wheel, potions and transformations turn you into. One
 `formOf(p)` and never defines a `buildHedgehog`-style function. Same rules as creatures: import from `src/lib/` only (take game state from
 `FORM_CTX`), use `hop`/`gait`/`stride`/`sway` from `src/lib/anim.js`, and `tools/mob_check.mjs` checks the registry and that every form draws.
 
+**Avatars** (`src/avatars/`): the Delver every player is drawn with (`player.js`: `draw(p,t,rev,et,ctx)` returns `{torch}`; `head.js` and `maw.js`
+are its head, cloak trim and the Mimic's maw), and the glitch's T-pose figure (`tpose.js`), registered in `src/avatars/index.js` and reached as
+`avatarDef('player').draw(...)` (`drawPlayer` in `game.js`). `rigs.js` holds the animated meshes built around the Delver: `localAvatar` (the player
+or a peer in a door room), `hubVisitor` (a lobby visitor) and `mirrorPortrait`. Their ctx is `AVATAR_CTX` (primitives, `AV`, `ID3`, the run clock
+`time()`, `heldWeapon`, the forms ctx, and `exhibitModel`, `EYE`, `localPose()`, `meId()`, `localColor()`, `look()` for the rigs). Emotes stay in
+`src/emotes.js`: `player.js` calls `emotePose(id, time-t0)` and poses the body, so a dance is the same for everyone. Still in `game.js`, because
+they are game state or scene wiring and not a body: `localAvatarPose`/`mazeAvatar` (they read the player, the effects and the emote state),
+`poseLurkShadow` (it moves the Lurk's shadow mesh, not an avatar), and the glitch that spawns the T-pose figures.
+
 ## Adding a creature
 
 1. Copy `src/mobs/_template.js` to `src/mobs/<id>.js`. The file name is the id.

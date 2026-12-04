@@ -21,6 +21,7 @@ import {NEON_PRIZES,neonTier} from './neon-ride.js';
 import {RINGS,ringsRaster,ringsTurn,ringsOptions} from './rings.js';
 import {EMOTES,emotePose,BPM as EMOTE_BPM} from './emotes.js';
 import {drawForm,formOf} from './forms/index.js';
+import {avatarDef,hubVisitor,localAvatar,mirrorPortrait} from './avatars/index.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
@@ -6727,7 +6728,7 @@ function danceSelf(t){
   if(m)P.yaw=turnTo(P.yaw,Math.atan2(m.z-P.z,m.x-P.x),0.2);   // you face your partner
   BS.self=BS.self||{};Object.assign(BS.self,{id,col:localPlayerColor(),look:playerLook,rx:P.x,rz:P.z,ry:P.y,ryaw:P.yaw,rpitch:0,spd:0,walk:0,
     dz:BS.move||{lane:-1,t:R.time-1},fat:FX.fat>0,pox:FX.pox>0,baby:FX.baby>0});
-  const q=buildPlayer(BS.self,t).torch;
+  const q=drawPlayer(BS.self,t).torch;
   if(P.fuel>0){spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1)}
 }
 // ---- bare fists: on a boss floor with no weapon in hand you still have your fists
@@ -7299,7 +7300,7 @@ let nearDoor=null;
 const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fieldworkCue,fieldworkLimit:()=>DOOR_FIELDWORK[archiveRun?.mastery]?.moves||0,
   fieldworkSurvey:()=>!!DOOR_FIELDWORK[archiveRun?.mastery]?.evidenceTasks,
-  cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
+  cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   say:(t,s)=>say(t,s),tone:(...a)=>tone(...a),noise:(...a)=>noise(...a),rumble:(...a)=>rumble(...a),
   hud:h=>{const el=$('roomHud');if(el.innerHTML!==h)el.innerHTML=h},
   rangerLine:line=>{$('roomHud').textContent=line},
@@ -7339,7 +7340,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
     }
   },
   roomEvent:(kind,data)=>doorVisit&&doorRequest('event',{i:doorVisit.i,ticket:doorVisit.ticket,kind,data}),
-  roomPeers:()=>doorVisit?.poses,createPeerAvatar:buildDoorAvatar,
+  roomPeers:()=>doorVisit?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
   mooseTableFocus:on=>{
     document.body.classList.toggle('moose-table',on);mouseL=false;
     if(on){
@@ -9330,148 +9331,13 @@ function mpTick(raw){
     if(P.down&&!mpAlive().length){mpSend({k:'wipe'});MP.wiping=true;die();MP.wiping=false}
   }
 }
-const appearanceColor=(look,field)=>field.colors[appearanceChoice(look,field)];
-function playerHead(H,look,skin,cloak,cloakD,blink){
-  const {face:shape,hair:hairStyle,hairColor,beard:facialHair,tattoo:ink,eyes,accessory}=appearanceField;
-  const scales=shape.scales[appearanceChoice(look,shape)];
-  const head=scales===shape.scales[0]?H:{p:H.p,R:H.R.map((value,i)=>value*scales[i%3])};
-  const hair=appearanceChoice(look,hairStyle),color=appearanceColor(look,hairColor);
-  face(head,{skin,blink,iris:appearanceColor(look,eyes),brow:color,browH:0.006,eyeS:1.1,ears:hair!==0,
-    nose:[0.012,0.013,0.011],mouth:[0.6,0.32,0.3],mouthW:0.022});
-  if(hair===0){
-    ball(head,[-0.03,0.1,0],[0.088,0.1,0.094],cloak);
-    ball(head,[-0.05,0.04,0],[0.07,0.07,0.09],cloakD,true);
-  }else if(hair!==4){
-    ball(head,[-0.024,0.111,0],[0.068,0.075,0.083],color);
-    ball(head,[0.009,0.155,0],[0.071,0.037,0.082],color);
-    if(hair===2){
-      ball(head,[0.033,0.177,-0.018],[0.055,0.039,0.065],color);
-      ball(head,[0.05,0.151,0.047],[0.022,0.033,0.027],color,true);
-    }
-    if(hair===3)for(const side of [-1,1]){
-      for(let i=0;i<6;i++)ball(head,[0.007+0.005*(i%2),0.109-i*0.026,side*(0.073+0.004*(i%2))],
-        [0.019,0.023,0.019],color,true);
-      ball(head,[0.007,-0.027,side*0.075],[0.014,0.009,0.014],cloak,true);
-    }
-  }
-  const beard=appearanceChoice(look,facialHair);
-  if(beard===1)ball(head,[0.052,0.026,0],[0.029,0.021,0.056],color,true);
-  if(beard===2||beard===3)for(const side of [-1,1]){
-    seg(head,[0.089,0.047,0],[0.073,0.035,side*0.035],0.008,0.004,color);
-  }
-  if(beard===3)ball(head,[0.05,0.011,0],[0.039,0.038,0.061],color);
-  if(beard===4)ball(head,[0.075,0.013,0],[0.019,0.027,0.026],color,true);
-  const tattoo=appearanceChoice(look,ink),pigment=[0.045,0.16,0.18,1];
-  if(tattoo===1){
-    seg(head,[0.079,0.064,-0.039],[0.068,0.049,-0.05],0.003,0.0025,pigment);
-    seg(head,[0.073,0.063,-0.049],[0.062,0.049,-0.058],0.003,0.0025,pigment);
-  }
-  if(tattoo===2)slab(head,[0.074,0.058,-0.044],[0.006,0.016,0.016],pigment,rX(Math.PI/4));
-  if(tattoo===3)for(let i=0;i<3;i++)ball(head,[0.078-i*0.005,0.059,-0.036-i*0.009],0.0035,pigment,true);
-  const adornment=appearanceChoice(look,accessory),gold=[0.69,0.49,0.25,4],dark=[0.08,0.055,0.035,3];
-  if(adornment===1){
-    for(const side of [-1,1]){
-      const z=side*.039;
-      for(let i=0;i<8;i++){
-        const a=i*Math.PI/4,b=a+Math.PI/4;
-        seg(head,[.096,.088+Math.cos(a)*.026,z+Math.sin(a)*.028],[.096,.088+Math.cos(b)*.026,z+Math.sin(b)*.028],.0024,.0024,gold);
-      }
-      seg(head,[.096,.089,side*.067],[-.019,.09,side*.083],.0025,.002,gold);
-    }
-    seg(head,[.098,.092,-.012],[.098,.092,.012],.0025,.0025,gold);
-  }else if(adornment===2){
-    ball(head,[.085,.102,-.039],[.015,.026,.031],dark,true);
-    seg(head,[.084,.119,-.052],[-.025,.129,-.087],.004,.004,dark);
-    seg(head,[.090,.096,-.012],[.069,.084,.054],.004,.004,dark);
-  }else if(adornment===3)for(const side of [-1,1]){
-    for(let i=0;i<8;i++){
-      const a=i*Math.PI/4,b=a+Math.PI/4;
-      seg(head,[.003+Math.sin(a)*.012,.057+Math.cos(a)*.015,side*.087],[.003+Math.sin(b)*.012,.057+Math.cos(b)*.015,side*.087],.003,.003,gold);
-    }
-  }
-}
-function playerCloakTrim(frame,v,look){
-  const trim=appearanceColor(look,appearanceField.trim);
-  if(!trim)return;
-  for(const side of [-1,1])seg(frame,v(.057,.243,side*.045),v(.068,.106,side*.066),.009,.006,trim);
-  ball(frame,v(.072,.196,0),v(.016,.018,.019),trim,true);
-}
-
-// friends drawn in the maze, built from the same jointed parts as everyone else
-function buildPlayer(p,t,rev,et){
-  if(!rev&&formOf(p))return drawForm(p,t,formOf(p),false,FORM_CTX);   // a pug, rat, hedgehog or baby (src/forms/)
-  rev=rev||0;et=et||0;
-  const look=p.look||0,c=appearanceColor(look,appearanceField.cloak)||p.col;
-  const cloak=[c[0]*0.72,c[1]*0.72,c[2]*0.72,2],cloakD=[c[0]*0.42,c[1]*0.42,c[2]*0.42,2];
-  const leg=[0.22,0.17,0.13,2],boot=[0.3,0.19,0.1,3],belt=[0.3,0.17,0.08,3],skin=appearanceColor(look,appearanceField.skin),wood=[0.36,0.23,0.12,6],rag=[0.13,0.1,0.08,2];
-  const S=AV,v=(x,y,z)=>[x*S,y*S,z*S],ph=hashStr(p.id)%100;
-  const em=!rev&&p.emote&&!(p.ko>0)&&!(p.spd>0.6)?emotePose(p.emote.id,R.time-p.emote.t0):null;   // dancing (src/emotes.js)
-  const crouch=rev?0:Math.max(p.crouchBlend||0,em?em.crouch:0),hipY=.45-.31*crouch;
-  const mv=Math.min(1,p.spd/2.7),w=p.walk,sw=Math.sin(w)*mv,bob=Math.abs(Math.cos(w))*0.018*mv,breath=Math.sin(t*1.7+ph)*0.004;
-  const B={p:[p.rx,Math.max(0,p.ry),p.rz],R:rYaw(p.ryaw)};
-  if(p.ko>0&&!rev){B.p[1]=0.06;B.R=m3(B.R,rZ(1.45))}   // down: flat on their back
-  if(em){B.p[1]+=em.lift;B.R=m3(B.R,m3(rYaw(em.turn),m3(rX(em.lean),rZ(-em.bend))))}
-  // the dance-off: a groove while the round lasts, and a move for each arrow hit (lane 0 left, 1 down, 2 up, 3 right)
-  const dz=p.dz&&R.time-p.dz.t<0.55?p.dz:null,dk=dz?Math.sin(Math.min(1,(R.time-dz.t)/0.55)*Math.PI)**0.6:0,dl=dz?dz.lane:-1,dancing=p.dz&&R.time-p.dz.t<3;
-  if(dancing){B.p[1]+=Math.abs(Math.sin(R.time*7+ph))*0.02+(dl===2?0.07*dk:dl===1?-0.05*dk:0);B.R=m3(B.R,rX((dl===0?-0.22:dl===3?0.22:0)*dk+Math.sin(R.time*3.5+ph)*0.06))}
-  for(const z of[-1,1]){
-    const st=em?em.legs[z>0?1:0]:sw*z;
-    const hip=v(0,hipY,z*.052),knee=v(.012+.09*st+.125*crouch,.25+.03*Math.max(0,st)-.11*crouch,z*.058),ank=v(.17*st,.05+.06*Math.max(0,-st),z*.062);
-    seg(B,hip,knee,0.047*S,0.038*S,leg);ball(B,knee,0.04*S,leg,true);seg(B,knee,ank,0.04*S,0.03*S,boot);
-    ball(B,[ank[0]+0.03,ank[1]-0.02,ank[2]],[0.062*S,0.03*S,0.036*S],boot,true);
-  }
-  const U=subF(B,v(0,hipY+bob,0),m3(rYaw(sw*0.12),rZ(-0.06*mv-.23*crouch)));
-  ball(U,v(0,0.02,0),[0.075*S,0.06*S,0.09*S],cloakD);
-  seg(U,v(0,-0.1,0),v(0,0.07,0),0.12*S,0.078*S,cloak);
-  seg(U,v(0,0.045,0),v(0,0.075,0),0.083*S,0.081*S,belt);
-  if(rev<=0)ball(U,v(0,0.17+breath,0),[0.066*S,0.115*S,0.09*S],cloak);
-  if(rev<=0)playerCloakTrim(U,v,look);
-  if(p.fat&&rev<=0){ball(U,v(0.05,0.05,0),[0.15*S,0.15*S,0.17*S],cloak);ball(U,v(0.0,0.19+breath,0),[0.11*S,0.12*S,0.15*S],cloak);for(const z of[-1,1])ball(B,v(0,0.36,z*0.07),[0.08*S,0.1*S,0.07*S],cloakD)}   // 200 extra pounds
-  else mimicMaw(U,v,S,rev,t,et,cloak);
-  ball(U,v(-0.035,0.2+breath,0),[0.055*S,0.12*S,0.095*S],cloakD);
-  const la=-sw*0.09;
-  const mix=(a,b,k)=>a.map((q,i)=>q+(b[i]-q)*k);
-  let LH=v(0.02+la,0.01,-0.115),LE=v(-0.01+la*0.6,0.11+breath,-0.135),W1=v(0.16,0.17+breath,0.12),RE=v(0.05,0.11+breath,0.15);
-  if(em){const elb=(sh,h,zs)=>[(sh[0]+h[0])/2+0.03*S,(sh[1]+h[1])/2-0.03*S,(sh[2]+h[2])/2+zs*0.04*S];LH=v(...em.L);W1=v(...em.R);LE=elb(v(0,0.225,-0.1),LH,-1);RE=elb(v(0,0.225,0.1),W1,1)}
-  if(dz){
-    const L2=dl===0?v(0.02,0.4,-0.34):dl===2?v(0.03,0.52,-0.12):dl===1?v(0.16,0.12,-0.1):v(0.04,0.2,-0.2);
-    const R2=dl===3?v(0.02,0.4,0.34):dl===2?v(0.03,0.52,0.12):dl===1?v(0.18,0.12,0.1):v(0.04,0.2,0.2);
-    LH=mix(LH,L2,dk);W1=mix(W1,R2,dk);LE=mix(LE,[(0+LH[0])/2,(0.225*S+LH[1])/2,(-0.1*S+LH[2])/2-0.03*S],dk);RE=mix(RE,[(0+W1[0])/2,(0.225*S+W1[1])/2,(0.1*S+W1[2])/2+0.03*S],dk);
-  }
-  limb(U,v(0,0.225+breath,-0.1),LE,LH,0.03*S,0.027*S,0.023*S,cloak,cloak,skin,0.026*S);
-  limb(U,v(0,0.225+breath,0.1),RE,W1,0.03*S,0.027*S,0.023*S,cloak,cloak,skin,0.026*S);
-  if(p.weapon)wDrawHeldWeapon(t,p.weapon,subF(U,[LH[0]-0.2,LH[1]+0.16,LH[2]+0.16]),[0.2,-0.16,-0.16]);
-  const tb=[W1[0]+0.004,W1[1]-0.05,W1[2]],tt=[W1[0]+0.03,W1[1]+0.13,W1[2]];
-  seg(U,tb,tt,0.011,0.013,wood);ball(U,tt,[0.02,0.018,0.02],rag,true);
-  seg(U,v(0,0.27+breath,0),v(0.003,0.31+breath,0),0.027*S,0.026*S,skin);
-  const H=subF(U,v(0.003-0.03*rev,0.305+breath+0.02*rev,0),rev?m3(rZ(rev*1.05),rX(rev*0.35+Math.sin(t*23)*0.04*rev)):m3(rZ(clamp(p.rpitch,-0.6,0.6)*0.7),rYaw(em&&em.head||0)));
-  const bk=p.bob?3:1,HS={p:H.p,R:H.R.map(q=>q*S*bk)};   // Bobblehead: the head grows from the neck and wobbles
-  if(p.bob){const w=m3(rZ(Math.sin(t*6+ph)*0.25),rX(Math.sin(t*4.3+ph)*0.2));HS.R=m3(HS.R,w)}
-  playerHead(HS,look,skin,cloak,cloakD,((t*0.23+ph*0.01)%1)<0.035?0.12:1);
-  if(p.pox)for(let i=0;i<7;i++)ball(HS,[0.075+((i*3)%4)*0.004,0.03+((i*7)%9)*0.011,((i*5)%11-5)*0.011],0.007,[0.82,0.12,0.1,1],true);   // smallpox
-  if(p.mirror)ball(HS,[-0.098,0.085,0],[0.012,0.046,0.046],[0.78,0.9,0.96,1],true);   // a small round mirror on the back of the head
-  return {torch:fpt(U,[tt[0],tt[1]+0.035,tt[2]])};
-}
-// the chest splits like a pair of doors: a ring of teeth, a red throat, and tentacles that reach
-function mimicMaw(U,v,S,rev,t,et,cloak){
-  const flesh=[0.55,0.06,0.1,1],dark=[0.9,0.04,0.03,7],bone=[0.86,0.82,0.7,9],tent=[0.5,0.12,0.24,1],tentD=[0.32,0.06,0.15,1];
-  for(const sd of[-1,1]){const D=subF(U,v(0.01,0.17,sd*0.085),rYaw(-sd*rev*1.5));ball(D,[0.03,0,-sd*0.045*S],[0.058*S,0.112*S,0.046*S],cloak)}
-  ball(U,v(0.005,0.17,0),[0.05*S,0.105*S,0.075*S],flesh);
-  ball(U,v(0.03,0.17,0),[0.03*S,0.07*S,0.045*S],dark,true);
-  const n=14;
-  for(let i=0;i<n;i++){const a=i/n*Math.PI*2,c=Math.cos(a),sn=Math.sin(a),o=v(0.05,0.17+0.1*sn,0.07*c),tip=v(0.075+0.02*rev,0.17+0.1*sn*(1-0.55*rev),0.07*c*(1-0.55*rev));
-    seg(U,o,v(0.085+0.03*rev,0.17+0.1*sn*(1-0.6*rev),0.07*c*(1-0.6*rev)),0.016*S,0.0015,bone)}
-  const L=rev*(0.22+0.3*Math.min(1,et*1.5));
-  for(let i=0;i<8;i++){
-    const a=i/8*Math.PI*2+0.4,oy=Math.sin(a)*0.05,oz=Math.cos(a)*0.035,sp=0.5+0.2*(i%3);
-    let prev=v(0.04,0.17+oy,oz);
-    for(let k=1;k<=8;k++){const f=k/8,w=Math.sin(t*7+i*1.7+f*4)*0.07*f;
-      const curl=Math.sin(f*3.2+t*5+i)*0.35*f;
-      const q=[0.04*S+L*f*(1-0.25*f*f),(0.17+oy)*S+(Math.sin(a)*sp*f+Math.cos(a)*curl)*L+w*L,oz*S+(Math.cos(a)*sp*f-Math.sin(a)*curl)*L];
-      seg(U,prev,q,(0.03-0.024*(k-1)/8)*S,(0.03-0.024*k/8)*S,k%2?tent:tentD);prev=q}
-    ball(U,prev,0.008,tentD,true);
-  }
-}
+// the avatars (src/avatars/): the Delver every player wears, the T-pose figure and the rigs that stand a player in a room. AVATAR_CTX hands them the draw
+// primitives and the few game facts they read (the run clock for emotes, the held weapon, the local player's color and look, exhibitModel).
+const AVATAR_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,AV,get ID3(){return ID3},forms:FORM_CTX,
+  time:()=>R.time,heldWeapon:wDrawHeldWeapon,
+  exhibitModel,EYE,localPose:()=>localAvatarPose(),meId:()=>MP.on?MP.id:'me',localColor:()=>localPlayerColor(),look:()=>playerLook};
+const drawPlayer=(p,t,rev,et)=>avatarDef('player').draw(p,t,rev,et,AVATAR_CTX);
+const drawTpose=(f,t)=>avatarDef('tpose').draw(f,t,AVATAR_CTX);
 const mpDrawn=p=>mpShown(p)&&!p.down&&!(P.down&&p.id===MP.follow);
 function mpDrawPlayers(t,ex,ez,fwx,fwz){
   if(!MP.on)return;
@@ -9481,7 +9347,7 @@ function mpDrawPlayers(t,ex,ez,fwx,fwz){
     const rp=p.glRep&&p.glRep.h[Math.floor(p.glRep.i)],sv=rp&&[p.rx,p.rz,p.ryaw,p.ry];
     if(rp){p.rx=rp[0];p.rz=rp[1];p.ryaw=rp[2];p.ry=rp[3]}
     if(p.mounted)p.ry+=.35;
-    const q=buildPlayer(p,t).torch;crawlDrawPeer(p,t);
+    const q=drawPlayer(p,t).torch;crawlDrawPeer(p,t);
     if(p.mounted)p.ry-=.35;
     if(rp){p.rx=sv[0];p.rz=sv[1];p.ryaw=sv[2];p.ry=sv[3]}
     if(p.fu>0){const k=0.55+0.45*Math.sqrt(p.fu/100),fl=1+Math.sin(t*13+p.walk)*0.08+Math.sin(t*29.3)*0.06;
@@ -9850,7 +9716,7 @@ function mimicDraw(t,ex,ez){
   if((M.rx-ex)**2+(M.rz-ez)**2>18*18)return;
   const as=MP.peers.get(M.as),col=as?as.col:MP_COLS[hashStr(M.as||'')%MP_COLS.length];
   const rev=M.st===2?clamp(M.t/0.45,0,1):M.st===3?Math.sin(clamp(M.t/0.7,0,1)*Math.PI)*0.7:0;
-  const q=buildPlayer({id:M.as+'~',col,look:as?.look,rx:M.rx,ry:0,rz:M.rz,ryaw:M.rface,rpitch:0,spd:M.spd,walk:M.walk},t,rev,M.st===2?M.t:0);
+  const q=drawPlayer({id:M.as+'~',col,look:as?.look,rx:M.rx,ry:0,rz:M.rz,ryaw:M.rface,rpitch:0,spd:M.spd,walk:M.walk},t,rev,M.st===2?M.t:0);
   if(rev<0.5){const k=1,fl=1+Math.sin(t*13)*0.08;
     spr(q.torch[0],q.torch[1]+0.02,q.torch[2],0.07*k*fl,0.12*k*fl,11,1.0,0.6,0.2,1,1);
     spr(q.torch[0],q.torch[1],q.torch[2],0.5*k,0.5*k,7,1.0,0.5,0.15,0.22*fl,1)}
@@ -11108,43 +10974,19 @@ function glFigTick(dt){
   }
   GL.figs=GL.figs.filter(f=>!f.dead);
 }
-function buildTpose(f,t){
-  // drawn 'fullbright', evenly lit from nowhere, like a model whose lighting never loaded
-  const c=f.col,k=f.kind==='pale'?0.32:0.4,FB=11,cloak=[c[0]*k,c[1]*k,c[2]*k,FB],cloakD=[c[0]*k*0.6,c[1]*k*0.6,c[2]*k*0.6,FB];
-  const pale=f.kind==='pale',leg=pale?cloakD:[0.13,0.1,0.08,FB],boot=pale?cloakD:[0.16,0.1,0.05,FB],skin=pale?[0.36,0.35,0.33,FB]:[0.42,0.32,0.25,FB];
-  const S=AV,v=(x,y,z)=>[x*S,y*S,z*S];
-  const B={p:[f.x,0,f.z],R:rYaw(f.yaw)};
-  for(const z of[-1,1]){
-    const hip=v(0,0.45,z*0.052),knee=v(0.012,0.25,z*0.058),ank=v(0,0.05,z*0.062);
-    seg(B,hip,knee,0.047*S,0.038*S,leg);ball(B,knee,0.04*S,leg,true);seg(B,knee,ank,0.04*S,0.03*S,boot);
-    ball(B,[ank[0]+0.03,ank[1]-0.02,ank[2]],[0.062*S,0.03*S,0.036*S],boot,true);
-  }
-  const U=subF(B,v(0,0.45,0),ID3);
-  ball(U,v(0,0.02,0),[0.075*S,0.06*S,0.09*S],cloakD);
-  seg(U,v(0,-0.1,0),v(0,0.07,0),0.12*S,0.078*S,cloak);
-  ball(U,v(0,0.17,0),[0.066*S,0.115*S,0.09*S],cloak);
-  ball(U,v(-0.035,0.2,0),[0.055*S,0.12*S,0.095*S],cloakD);
-  // arms dead straight out to the sides, palms down, the default pose of a model with no animation
-  for(const z of[-1,1])limb(U,v(0,0.225,z*0.1),v(0,0.225,z*0.26),v(0,0.225,z*0.41),0.03*S,0.027*S,0.023*S,cloak,cloak,skin,0.026*S);
-  seg(U,v(0,0.27,0),v(0,0.31,0),0.027*S,0.026*S,skin);
-  const H=subF(U,v(0,0.305,0),ID3),HS={p:H.p,R:H.R.map(q=>q*S)};
-  face(HS,{skin,blink:1,iris:pale?[0.05,0.05,0.05]:[0.3,0.25,0.18],brow:[0.25,0.16,0.1,5],browH:0.006,eyeS:pale?1.4:1.1,nose:[0.012,0.013,0.011],mouth:[0.6,0.32,0.3],mouthW:0.022});
-  ball(HS,[-0.03,0.1,0],[0.088,0.1,0.094],cloak);
-  ball(HS,[-0.05,0.04,0],[0.07,0.07,0.09],cloakD,true);
-}
 function glDraw(t,ex,ez,fwx,fwz){
-  for(const f of GL.figs)buildTpose(f,t);
+  for(const f of GL.figs)drawTpose(f,t);
   const rewind=GL.archiveRewind;
   if(rewind){
     const [rx,rz,ryaw,ry]=rewind.h[Math.floor(rewind.i)];
     const p={id:'archive',col:MP_COLS[2],rx,rz,ryaw,ry,rpitch:0,spd:1.5,walk:t*8};
-    const {torch:q}=buildPlayer(p,t);
+    const {torch:q}=drawPlayer(p,t);
     spr(q[0],q[1],q[2],0.38,0.38,7,1,0.5,0.15,0.45,1);
   }
   // the copy of a friend left behind by a rubber band, flame frozen mid-flicker
   for(const g of GL.ghosts){
     if((g.x-ex)**2+(g.z-ez)**2>18*18||(g.x-ex)*fwx+(g.z-ez)*fwz<-1.5)continue;
-    const q=buildPlayer({id:g.id,col:g.col,rx:g.x,rz:g.z,ry:0,ryaw:g.yaw,rpitch:0,spd:0,walk:0},1.234).torch;
+    const q=drawPlayer({id:g.id,col:g.col,rx:g.x,rz:g.z,ry:0,ryaw:g.yaw,rpitch:0,spd:0,walk:0},1.234).torch;
     spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1);
   }
 }
@@ -11475,35 +11317,6 @@ function localAvatarPose(){
   return {id,col:localPlayerColor(),look:playerLook,rx:0,ry:0,rz:0,ryaw:0,rpitch:0,spd:0,walk:0};
 }
 
-function buildDoorAvatar(id,peer){return buildLocalAvatar({id,peer})}
-function buildLocalAvatar(remote){
-  const pose=localAvatarPose();
-  const avatar=exhibitModel(time=>buildPlayer(pose,time),true);
-  avatar.name='Local player';
-  avatar.userData.cam=true;
-  avatar.frustumCulled=false;
-  // Keep the same vertex colors readable in rooms lit by custom shaders.
-  avatar.material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight += diffuseColor.rgb * 0.08;\n#include <opaque_fragment>');
-  };
-  const animate=avatar.userData.pose;
-  avatar.userData.pose=(time,body,yaw,pitch,eye)=>{
-    pose.id=remote?.id||(MP.on?MP.id:'me');
-    pose.col=remote?.peer?.col||(remote?[0.7,0.7,0.8]:localPlayerColor());
-    pose.look=remote?.peer?.look||playerLook;
-    pose.crouchBlend=body.crouchBlend;
-    pose.rpitch=pitch;
-    pose.spd=Math.hypot(body.vx,body.vz)*EYE/eye;
-    pose.walk=body.bob;
-    avatar.position.set(body.x,body.y,body.z);
-    avatar.rotation.y=Math.PI/2-yaw;
-    avatar.scale.setScalar(eye/EYE);
-    animate(time,0);
-  };
-  return avatar;
-}
-
 const mazeAvatar=()=>Object.assign(localAvatarPose(),{
   rx:P.x,ry:P.y+(P.mounted?0.35:0),rz:P.z,ryaw:P.yaw,rpitch:P.pitch,
   spd:Math.hypot(P.vx,P.vz),walk:P.bob,form:wofForm(),fat:FX.fat>0,pox:FX.pox>0,bob:FX.bob>0,curl:FX.curl,
@@ -11711,7 +11524,7 @@ function render(t,fieldPhoto=false){
   }
   wofDraw(t,ex,ey,ez,dtR);}
   if(mazeExternalView){
-    const q=buildPlayer(mazeAvatar(),t).torch;
+    const q=drawPlayer(mazeAvatar(),t).torch;
     if(P.fuel>0){spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1)}
   }
   if(DC)danceSelf(t);drawMoose(t,title||!!STUDIO);drawScout(t,title||!!STUDIO);mpDrawPlayers(t,ex,ez,vwx,vwz);mimicDraw(t,ex,ez);glDraw(t,ex,ez,vwx,vwz);
@@ -12131,13 +11944,13 @@ const introParams=new URLSearchParams(location.search);
 const startShipIntro=introParams.get('ship')==='1'&&introParams.has('room')||introParams.get('intro')==='1'||(introParams.get('intro')!=='0'&&
   !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
 const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,
-  cameraView:()=>cameraView,createAvatar:buildLocalAvatar,
+  cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
     crew:shipCrew,tabletStatus:shipTabletStatus,hostFromTablet:hostShipFromTablet,
     sendCrewAction:(action,pose,selection)=>{if(MP.hostId)mpSend({k:'shipAction',action,pose,selection},MP.hostId)},
-    createCrewAvatar:peer=>buildLocalAvatar({id:peer.id,peer}),
+    createCrewAvatar:peer=>localAvatar({id:peer.id,peer},AVATAR_CTX),
     releaseInput(){freeInput();usingLock=false;if(document.pointerLockElement===canvas)document.exitPointerLock()},
     cameraControl:()=>({keyboard:'J',controller:'R3',touch:''})[roomInputDevice()],
     characterCamera:()=>cameraView,cycleCharacterCamera:()=>setCameraView(nextCameraView(cameraView)),
@@ -12151,9 +11964,9 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
     }
   }:null,
   floorTypeName,
-  sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:buildHubVisitor,
+  sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:peer=>hubVisitor(peer,AVATAR_CTX),
   appearance:{getLook:()=>playerLook,setLook:setPlayerLook,getName:myName,getColor:localPlayerColor,
-    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,buildPortrait:buildMirrorPortrait}});
+    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,buildPortrait:(look,baseColor,wearingJacket)=>mirrorPortrait(look,baseColor,wearingJacket,AVATAR_CTX)}});
 const shipNameForm=$('shipNameForm'),shipName=$('shipName');
 let shipNameDone=null,shipNameRelock=false;
 function editShipName(done){
@@ -12688,29 +12501,6 @@ function finishLiftInLobby(tripId){
   }
   showBest();mpTitle();
   sfx('descend');
-}
-function buildHubVisitor(peer){
-  const pose={id:peer.id,col:peer.col,look:peer.look,rx:0,ry:0,rz:0,ryaw:0,rpitch:0,spd:0,walk:0};
-  const avatar=exhibitModel((time,stride)=>{pose.spd=stride*2.7;buildPlayer(pose,time)},true);
-  const animate=avatar.userData.pose;
-  avatar.userData.pose=(time,stride,pace)=>{pose.walk=pace;animate(time,stride)};
-  avatar.scale.setScalar(1.62/EYE);
-  return avatar;
-}
-function buildMirrorPortrait(look,baseColor,wearingJacket=false){
-  const color=appearanceColor(look,appearanceField.cloak)||baseColor;
-  const cloak=[color[0]*0.72,color[1]*0.72,color[2]*0.72,2],shadow=[color[0]*0.42,color[1]*0.42,color[2]*0.42,2];
-  const skin=appearanceColor(look,appearanceField.skin);
-  return exhibitModel(()=>{
-    const head={p:[0,0,0],R:rYaw(-Math.PI/2).map(value=>value*2.35)};
-    if(!wearingJacket){
-      ball(head,[-0.013,-0.108,0],[0.063,0.079,0.146],cloak);
-      ball(head,[0.023,-0.075,0.0],[0.049,0.045,0.104],shadow,true);
-      playerCloakTrim(subF(head,[0,-.29,0]),(x,y,z)=>[x,y,z*1.28],look);
-    }else ball(head,[-0.01,-0.03,0],[0.045,0.056,0.074],cloak);
-    seg(head,[0.008,-0.082,0],[0.008,0.038,0],0.035,0.033,skin);
-    playerHead(head,look,skin,cloak,shadow,1);
-  });
 }
 function landingView(floor,world,copyGeometry=false){
   const {x:ex,z:ez,yaw}=floor.lift;
@@ -13290,7 +13080,7 @@ function exhibitAsset({kind,id,data}){
     else if(id==='lurk')buildNpc({type:'lurk',guise:'map',x:0,z:0,ph:0.4,yaw:Math.PI/2,hy:0,hp:0,used:true},time,0,1.2,4,0.016);
     else{
       player.walk=time*7;player.spd=stride;player.rpitch=Math.sin(time*2.0)*0.17;
-      buildPlayer(player,time,0.62+0.11*Math.sin(time*2.1),0.9);
+      drawPlayer(player,time,0.62+0.11*Math.sin(time*2.1),0.9);
     }
   },true);
   group.add(model);

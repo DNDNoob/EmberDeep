@@ -109,13 +109,38 @@ for(const d of FORM_DEFS){
   try{const r=drawForm({id:'me',rx:1,rz:1,ry:0.1,ryaw:0.5,rpitch:0.2,walk:2,spd:2,curl,fat:true,pox:true},1.5,d.form,self,ctx);
    if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`form ${d.id}: draw must return {torch:[x,y,z]}`)}
   catch(e){bad(`form ${d.id}: draw(self=${self},curl=${curl}) throws ${e.message}`)}}}
-// game.js keeps no body-building functions of its own for the forms
+// ---- avatars (src/avatars/): the Delver, the T-pose figure and the rigs that stand a player in a room ----------------------------------
+const {AVATAR_DEFS,avatarDef}=await imp('avatars/index.js');
+const avIds=new Set();
+for(const d of AVATAR_DEFS){
+  const at=`avatar ${d.id}`;
+  if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word`);
+  for(const key of Object.keys(d))if(!['id','draw'].includes(key))bad(`${at}: unknown field '${key}' (add it to tools/mob_check.mjs and to the field list in src/avatars/index.js)`);
+  if(typeof d.draw!=='function')bad(`${at}: draw(...,ctx) is required`);
+  if(avIds.has(d.id))bad(`${at}: id registered twice`);avIds.add(d.id);
+  if(avatarDef(d.id)!==d)bad(`${at}: avatarDef('${d.id}') does not return its own descriptor`);
+}
+{const idx=readFileSync(resolve(root,'src/avatars/index.js'),'utf8');
+ for(const f of readdirSync(resolve(root,'src/avatars'))){
+  if(!f.endsWith('.js')||f==='index.js')continue;
+  if(!idx.includes(`'./${f}'`)&&!readdirSync(resolve(root,'src/avatars')).some(g=>g!==f&&readFileSync(resolve(root,'src/avatars',g),'utf8').includes(`'./${f}'`)))bad(`src/avatars/${f} is not imported by src/avatars/index.js (or by a file it imports)`);
+  if(/from\s+['"]\.\.\/game\.js['"]/.test(readFileSync(resolve(root,'src/avatars',f),'utf8')))bad(`src/avatars/${f} imports game.js: take what you need from ctx (AVATAR_CTX in game.js) or src/lib/`)}}
+// smoke: the Delver and the T-pose draw in node with stub primitives, dancing, holding a weapon, as a form, and mid-Mimic-turn
+{const I=[1,0,0,0,1,0,0,0,1],ident=()=>I,fr=()=>({p:[0,0,0],R:I}),noop=()=>{};
+ const forms={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rZ:ident,m3:ident,viewY:y=>0.5+y,crying:()=>false};
+ const ctx={seg:noop,ball:noop,slab:noop,limb:noop,subF:fr,fpt:()=>[0,0,0],rYaw:ident,rX:ident,rZ:ident,m3:ident,face:noop,AV:1.07,ID3:I,forms,time:()=>5,heldWeapon:noop};
+ const base={id:'me',col:[0.6,0.3,0.2],look:0,rx:1,rz:1,ry:0,ryaw:0.5,rpitch:0.2,spd:1,walk:2,crouchBlend:0.3};
+ for(const [name,p,rev] of [['plain',base],['emote',{...base,spd:0,emote:{id:0,t0:3}}],['weapon',{...base,weapon:'sword',fat:true,pox:true,bob:true,mirror:true}],['dance',{...base,dz:{t:4.8,lane:2}}],['ko',{...base,ko:2}],['form',{...base,hedge:true,curl:1}],['mimic',base,0.6]])
+  try{const r=avatarDef('player').draw(p,1.5,rev,0.5,ctx);if(!Array.isArray(r?.torch)||r.torch.length!==3)bad(`avatar player (${name}): draw must return {torch:[x,y,z]}`)}
+  catch(e){bad(`avatar player (${name}): draw throws ${e.message}`)}
+ for(const kind of ['pale','tpose'])try{avatarDef('tpose').draw({x:0,z:0,yaw:0.3,col:[0.5,0.5,0.5],kind},1,ctx)}catch(e){bad(`avatar tpose (${kind}): draw throws ${e.message}`)}}
+// game.js keeps no body-building functions of its own for the forms or the avatars
 for(const [i,line] of lines.entries()){
   if(/^\s*\/\//.test(line))continue;
-  const m=line.match(/\b(?:function\s+|(?:const|let)\s+)(build(?:Hedgehog|Critter|Baby))\b/);
-  if(m)bad(`src/game.js:${i+1} defines ${m[1]}: player forms live in src/forms/ (docs/mobs.md, "Player forms and avatars")`);
-  const c=line.match(/\bbuild(?:Hedgehog|Critter|Baby)\(/);
-  if(c)bad(`src/game.js:${i+1} calls ${c[0]}: use drawForm(p,t,form,self,FORM_CTX)`);
+  const m=line.match(/\b(?:function\s+|(?:const|let)\s+)(build(?:Hedgehog|Critter|Baby|Player|Tpose)|playerHead|playerCloakTrim|mimicMaw)\b/);
+  if(m)bad(`src/game.js:${i+1} defines ${m[1]}: player forms live in src/forms/ and avatars in src/avatars/ (docs/mobs.md, "Player forms and avatars")`);
+  const c=line.match(/\bbuild(?:Hedgehog|Critter|Baby|Player|Tpose)\(/);
+  if(c)bad(`src/game.js:${i+1} calls ${c[0]}: use drawForm(p,t,form,self,FORM_CTX) / avatarDef('player').draw(p,t,rev,et,AVATAR_CTX)`);
 }
 
 // ---- the standard pose signature on the catalog models ---------------------------------------------------------------------------
@@ -139,4 +164,4 @@ for(const [name,build] of Object.entries(C)){
 if(!posed)bad('no animated model found in src/assets/creatures.js: has the *Model naming changed?');
 
 if(fails.length){console.error('mob_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
-console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${FORM_DEFS.length} player forms, ${posed} catalog poses take the options form`);
+console.log(`mob_check ok: ${MOB_DEFS.length} creatures (${MOB_DEFS.map(d=>d.id).join(', ')}), ${ALLOW.length} allowed game.js lines, ${FORM_DEFS.length} player forms, ${AVATAR_DEFS.length} avatars, ${posed} catalog poses take the options form`);
