@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {mkdirSync} from 'node:fs';
 import {join} from 'node:path';
-import {chromium} from 'playwright';
+import {createRequire} from 'node:module';
+const {chromium}=createRequire(import.meta.url)('playwright');
 
 const shots=process.env.STILLWOOD_SHOTS;
 if(shots)mkdirSync(shots,{recursive:true});

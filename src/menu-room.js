@@ -5,6 +5,7 @@ import {createArchiveHall, worldSign} from './archive-hall.js';
 import {buildAsteroidLobby,TELESCOPE_PANEL} from './asteroid-lobby.js';
 import {createKeplerOrrery} from './kepler-orrery.js';
 import {NEWS} from './news.js';
+import {actionPressed,isTypingTarget} from './input.js';
 import {BOSSES} from './bosses.js';
 import {createLightPool} from './light-pool.js';
 import {DOOR,WALL_Z,buildHangar,buildHangarFront,wallRects,hangarRamp,SHIP_DOCK,hangarHallClearance} from './hangar.js';
@@ -793,8 +794,12 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     if(!label.text)label.screen.setLabel(newsIdle());
   }
   addEventListener('keydown',e=>{
-    if(!active||!study)return;
-    if(e.code==='KeyQ'||e.code==='Escape'||e.code==='Backspace')study=null;
+    if(!active||!study||isTypingTarget(e.target))return;
+    if(actionPressed('studyExit',e)){
+      study=null;
+      // Esc here only leaves the study view; the game must not also open pause or settings for it.
+      if(e.code==='Escape'){e.preventDefault();e.stopImmediatePropagation()}
+    }
   });
   addEventListener('wheel',e=>{
     if(!active||!study)return;

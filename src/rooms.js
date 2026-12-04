@@ -15,14 +15,8 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {createTheater} from './theater.js';
-import {monolithRoom} from './monoliths.js';
-import {mooseDefenseRoom} from './moose-defense.js';
-import {stillwoodRoom} from './stillwood.js';
-import {hamletRoom} from './hamlet.js';
-import {bathroomRoom} from './bathroom.js';
 import {cameraViewRig,sceneCameraClearance} from './camera-view.js';
-import {neonRideRoom} from './neon-ride.js';
-import {rangerOverlook} from './ranger-overlook.js';
+import {DOOR_KINDS} from './door-rooms/index.js';
 import {MOVE,lookStep,lookBy,bobAdvance,bobY,createRoomWalker,crouchOffset} from './movement.js';
 import {spotted} from './room-mobs.js';
 import {PLANETS,binaryPolar,orbitalPosition,orbitPolar} from './kepler-system.js';
@@ -31,21 +25,8 @@ import {mulberry32 as rng32} from './lib/rng.js';
 import {HASH21,VNOISE2} from './lib/glsl.js';
 import * as mats from './lib/materials.js';
 
-// Order is part of seeded door rotation. Add new IDs at the end.
-export const DOOR_KINDS={
-  galaxy:{name:'a door full of stars',look:'galaxy',mode:'look'}, // zero-gravity scene with no floor
-  kiln:{name:'the glass kiln',look:'kiln',action:'PRESS',css:'kilnroom'},
-  fall:{name:'a door with no floor behind it',disguise:true,mode:'none',fadeIn:0.18}, // cinematic fall
-  mirror:{name:'a room behind a mirror',look:'mirror',action:'USE',css:'mirroom',fadeIn:1.4},
-  theater:{name:'the picture house',look:'theater',action:'TALK'},
-  monoliths:{name:'the whispering monoliths',look:'monoliths',touchUse:false},
-  moose:{name:'Mosquito Outpost',look:'moose',css:'mooseroom'}, // walkable arcade with a tabletop camera
-  stillwood:{name:'a door into the still wood',look:'stillwood',touchUse:false,infinite:true},
-  hamlet:{name:'a door into a little village',look:'hamlet'},
-  bathroom:{name:'the bathroom',look:'bathroom',action:'USE'},   // wipe until the paper comes back white; the door stays locked until then
-  neonride:{name:'the Neon Run',look:'neon',action:'FIRE',fadeIn:1.2},   // a dark ride: shoot the wooden aliens from the cart, win a prize
-  rangerOverlook:{name:'a mountain overlook',look:'rangerOverlook',touchUse:false},
-};
+// The door-room registry (src/door-rooms/) owns the kinds, their order and their flags.
+export {DOOR_KINDS};
 const modeOf=k=>DOOR_KINDS[k]?.mode||'walk';
 
 // a small seeded generator (mulberry32): one per visit to the mirror room, so a room can be rebuilt exactly for a watcher
@@ -1601,28 +1582,27 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   }
 
   const theater=createTheater({renderer,scene,cam,o,A,canvasTex,glow,clamp,ss,lerp,nf,rnd,getGroup:()=>group,onClear:fn=>clearHooks.push(fn),finish:r=>finish(r),createRoomWalker,MOVE,lookStep,bobAdvance,bobY,crouchOffset});
-  const monoliths=(seed=7)=>monolithRoom({group,cam,o,A,finish,rand:rng32(seed),seed});
-  const moose=()=>mooseDefenseRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn)});
-  const stillwood=(seed=7)=>stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
-  const hamlet=(seed=7)=>hamletRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
-  const bathroom=(seed=7)=>bathroomRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
-  const neonride=(seed=7)=>neonRideRoom({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),seed});
-  const overlook=(seed=7)=>rangerOverlook({group,scene,cam,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:rng32(seed),seed});
-  const KINDS={galaxy,fall,kiln,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook:overlook};
-  for(const kind of Object.keys(DOOR_KINDS))if(!Object.hasOwn(KINDS,kind))throw new Error('Missing room factory for '+kind);
+  // rooms built inside this closure (they share its helpers); every other room is built by its descriptor's build(ctx)
+  const INLINE={galaxy,fall,kiln,mirror,theater};
+  const make=(kind,seed)=>{
+    const def=DOOR_KINDS[kind];
+    if(!def?.build)return (INLINE[kind]||kiln)(seed);
+    return def.build({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:()=>rng32(seed===undefined?7:seed),seed:seed===undefined?7:seed});
+  };
+  for(const def of Object.values(DOOR_KINDS))if(!def.build&&!Object.hasOwn(INLINE,def.id))throw new Error('Missing room factory for '+def.id);
   A.mode=modeOf;
   A.controlMode=()=>cur?.controlMode?.()||modeOf(A.kind);
   // a room only ever sees the controls its mode allows
-  const gate=(k,inp)=>{const m=modeOf(k);return m==='walk'?inp:m==='look'||k==='fall'&&!A.playing()?{lx:inp.lx||0,ly:inp.ly||0}:Z};
+  const gate=(k,inp)=>{const m=modeOf(k);return m==='walk'?inp:m==='look'||m==='none'&&!A.playing()?{lx:inp.lx||0,ly:inp.ly||0}:Z};
   const build=(kind,seed)=>{
     setup();A.active=true;A.kind=kind;held=false;
-    cur=(KINDS[kind]||kiln)(seed);
+    cur=make(kind,seed);
     cur.fade=0;cur.in=0;
   };
   // watching someone else's room: the same scene, driven by their snapshots instead of our input
   A.watch=(kind,q)=>{
     if(A.active)A.abort();
-    if(!KINDS[kind])return;
+    if(!DOOR_KINDS[kind])return;
     done=null;A.watching=true;
     build(kind,q&&q.sd);
     A.sync(q);cur.update(0,Z);
@@ -1635,7 +1615,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   A.start=(kind,cb,seed)=>{
     if(A.active)A.abort();
     A.watching=false;setup();done=cb;A.active=true;A.kind=kind;
-    cur=(KINDS[kind]||kiln)(seed!==undefined?seed:(Math.random()*4294967296)>>>0);
+    cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0);
     cur.fade=0;cur.in=0;
     cur.update(0,Z);
   };

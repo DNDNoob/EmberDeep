@@ -11,6 +11,8 @@ export const NEWS=[
     body:'Start a new game from the Settings terminal and keep your old one. Keep up to five save files, load any of them, or delete the ones you are done with. Your name and look carry over, and signed-in players find every save file on their account.'},
   {date:'2026-12-04',title:'Take your progress anywhere',
     body:'Sign in with Google from the Settings terminal to save your gems, upgrades, and discoveries to your account. Sign in on another computer or phone to pick up right where you left off. Signing in is optional, and the game still saves on this device as before.'},
+  {date:'2026-12-04',title:'Controls tune-up',
+    body:'Door invites with N work again. Controller Menu now pauses in the lobby and inside rooms (rounds start with RT), phones get a Pause button in both, and the click that grabs your mouse no longer presses a button.'},
   {date:'2026-12-03',title:'Moving skies over Obera',
     body:'Watch Mora and Osi rise and set from Aurelia and the three Obera moons. The same planets and moons you fly past now move overhead as daylight gives way to night.'},
   {date:'2026-12-03',title:'Wildlife above the clouds',
