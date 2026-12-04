@@ -67,6 +67,18 @@ function tick(s,dt,ctx){
   s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);s.px=-1;
 }
 
+// every client (guests too): his footsteps shake the floor, the club on a wall booms, and he grunts when it goes up. The loop in game.js
+// (mobClientTick) skips the dead and the ones off the map, and runs only while the player is in play. A guest has no tick, so it works out the
+// club's rise, fall and blows from the state the host sends.
+function clientTick(s,dt,ctx){
+  const {P,MP,thud,roar,tone,noise,shake}=ctx;
+  const st=s.state|0,d=Math.hypot(s.x-P.x,s.z-P.z);
+  if(MP.guest){if(st===2&&s.lastSt!==2)roar(s);if(st===4&&s.lastSt===2)thud(s.x+Math.cos(s.face||0)*0.8,s.z+Math.sin(s.face||0)*0.8,0.8);
+    if(st===3){s.bc=(s.bc===undefined?TROLL.swing*0.8:s.bc)-dt;if(s.bc<=0){s.bc=TROLL.swing;thud(s.x+Math.cos(s.face||0),s.z+Math.sin(s.face||0),1)}}else s.bc=undefined}
+  s.lastSt=st;
+  if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;tone(48,0.18,'sine',0.22*v,0,-10);noise(0.08,0.08*v,150,1);if(d<4)shake(0.08*v)}}
+}
+
 // the troll: big, hunched and gray-green, with a jutting jaw, two tusks, a great lump of a nose, little yellow eyes under a heavy brow,
 // a hide loincloth, and a knotted club in his right hand: hanging when he walks, up over his head before he swings, down when he hits.
 function draw(s,t,ex,ez,ctx){
@@ -101,4 +113,4 @@ function draw(s,t,ex,ez,ctx){
   for(let i=0;i<3;i++){const f=0.6+i*0.15,p=[hand[0]+Math.cos(ca)*0.52*f,hand[1]+Math.sin(ca)*0.52*f,0.33+(i-1)*0.06];ball(U,p,0.03,nail,true)}
 }
 
-export default {type:9,id:'troll',hp:40,gems:12,mapColor:'#7f9a5a',draw,tick,wall:trollWall};
+export default {type:9,id:'troll',hp:40,gems:12,mapColor:'#7f9a5a',draw,tick,clientTick,wall:trollWall};

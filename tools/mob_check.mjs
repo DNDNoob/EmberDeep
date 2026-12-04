@@ -20,7 +20,6 @@ const gameSrc=readFileSync(resolve(root,'src/game.js'),'utf8');
 // Each row: a regex matching the whole source line, how many lines it covers (so a new copy is caught), and why it stays.
 const ALLOW=[
   {re:/^window\.__game=\{.*\b\w+Tick:mobTickHook\(/,n:1,why:'test hook: the old window.__game.trollTick/spiderTick/slugTick... names forward to the descriptor (mobTickHook) so the tools/*_test.mjs files and the console keep working'},
-  {re:/if\(s\.type!==9\|\|s\.x<0\|\|s\.dead\)continue;/,n:1,why:'trollClientTick: every client (guests too) plays his footsteps and the club boom; audio and camera shake belong to game.js, not the descriptor'},
 ];
 // types whose every `type===n` / `type!==n` comparison must be in ALLOW (the creature is wholly a descriptor). The others only forbid
 // draw/tick branches, because their gameplay is still shared code (the shade is the default maze mob: its brain sits in the update loop
@@ -46,8 +45,8 @@ ALLOW.forEach((a,k)=>{if(used[k].size>a.n)bad(`game.js has ${used[k].size} lines
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor']);
-const FN=['draw','model','tick','wall'];
+const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor','clientTick']);
+const FN=['draw','model','tick','wall','clientTick'];
 function checkDef(d,at){
   if(!Number.isInteger(d.type))bad(`${at}: type must be the integer shade type`);
   if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word (the src/mob-research.js id)`);
@@ -55,6 +54,7 @@ function checkDef(d,at){
   if(typeof d.draw!=='function')bad(`${at}: draw(s,t,ex,ez,ctx) is required`);
   for(const key of FN)if(d[key]!==undefined&&typeof d[key]!=='function')bad(`${at}: ${key} must be a function`);
   for(const key of ['hp','gems'])if(d[key]!==undefined&&!(typeof d[key]==='number'&&d[key]>=0))bad(`${at}: ${key} must be a non-negative number`);
+  if(d.mapColor!==undefined&&!/^#[0-9a-f]{6}$/i.test(d.mapColor))bad(`${at}: mapColor must be a #rrggbb string`);
   if(d.pose!==undefined&&d.pose!=='standard')bad(`${at}: pose must be 'standard' (or omitted)`);
 }
 const types=new Set(),ids=new Set();

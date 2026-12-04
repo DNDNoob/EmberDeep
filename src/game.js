@@ -40,7 +40,7 @@ import {hairAtlas,ATLAS_TILES} from './npc_hair.js';
 import {createBabyFace,createFallVoid} from './babyface.js';
 import {pickVariant,VARIANTS} from './variants.js';
 import {HAUNTED_DEPTH,STORY,GROUNDSKEEPER,SPIKE_BOOTS,poseHaunted,buildGroundskeeper,hauntedDiorama,hauntedStory,hauntedGround,hauntedBlocked,propInReach,guardTarget,stepGroundskeeper,guardHome,pedestal,courtyardAt} from './haunted-house.js';
-import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden,drawLibrarian} from './forgotten-archive.js';
+import {ARCHIVE_DEPTH,ARCHIVE_BODY,LIBRARIAN,archiveGround,archiveMobBlocked,archiveLowOpening,archiveHidden} from './forgotten-archive.js';
 import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCastleValley,CASTLE_VALLEY_LAYER,castleTunnelValleyMaterial,drawCastleHearthEffects,castleLadderNear,stepCastleLadder,castleTunnelAt} from './abandoned-castle.js';
 import {createForest,CORE_H} from './forest.js';
 import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes} from './forest-routes.js';
@@ -1751,10 +1751,6 @@ function buildNpc(n,t,ex,ey,ez,dtR){
 }
 /* ---------- creatures in the same jointed style ---------- */
 const facingMoose=s=>s.mooseLure?.active||MP.guest&&s.mooseFollowing;
-function buildLibrarian(s,t,exhibit=false){
-  const y=exhibit||!F?.archive?0:archiveGround(F.archive,s.x,s.z,0);
-  drawLibrarian({p:[s.x,y,s.z],R:rYaw(s.face??Math.PI)},s,t,{slab,seg,ball,rZ});
-}
 function buildHand(t,ex,ey,ez,yaw,pitch){
   const sw=Math.sin(P.bob)*0.006,up=Math.abs(Math.cos(P.bob))*0.007+Math.sin(t*1.3)*0.002-Math.min(0.03,Math.max(-0.03,P.vy*0.006));
   const f={p:[ex,ey,ez],R:m3(rYaw(yaw),rZ(pitch*0.85)),lo:[0.2,0.4,0.6]};
@@ -5721,19 +5717,16 @@ function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;co
 const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
   get F(){return F},get P(){return P},get R(){return R},TG:null,MD:null,
   los,mazeStep,mpNearest,potSk,captureMobEvent,mpSend,r3,pkApply,pkWhy,say,crawlWander,researchMobSound,spiderEat,slugOn,face,potPlace,grannyWoozy,grannyGrab,fizzMe,fizzRattle,noise,
-  thud:trollThud,roar:trollRoar,clubbed:trollClubbed};
+  thud:trollThud,roar:trollRoar,clubbed:trollClubbed,
+  get MP(){return MP},tone,shake:v=>{pkShake=Math.max(pkShake,v)}};
 // the old window.__game.<name>Tick(s,dt,TG,MD) test hooks: set the targets and the distance field, then run the descriptor's tick
 const mobTickHook=type=>(s,dt,TG,MD)=>{MOB_CTX.TG=TG;MOB_CTX.MD=MD;return mobDef(type).tick(s,dt,MOB_CTX)};
-// every client: his footsteps shake the floor, the club on a wall booms, and he grunts when it goes up
-function trollClientTick(dt){
+// every client: a creature's clientTick (src/mobs/): the troll's footsteps shake the floor, the club on a wall booms, and he grunts when it goes up
+function mobClientTick(dt){
   if(!F||state!=='play')return;
   for(const s of F.shades){
-    if(s.type!==9||s.x<0||s.dead)continue;
-    const st=s.state|0,d=Math.hypot(s.x-P.x,s.z-P.z);
-    if(MP.guest){if(st===2&&s.lastSt!==2)trollRoar(s);if(st===4&&s.lastSt===2)trollThud(s.x+Math.cos(s.face||0)*0.8,s.z+Math.sin(s.face||0)*0.8,0.8);
-      if(st===3){s.bc=(s.bc===undefined?TROLL.swing*0.8:s.bc)-dt;if(s.bc<=0){s.bc=TROLL.swing;trollThud(s.x+Math.cos(s.face||0),s.z+Math.sin(s.face||0),1)}}else s.bc=undefined}
-    s.lastSt=st;
-    if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;tone(48,0.18,'sine',0.22*v,0,-10);noise(0.08,0.08*v,150,1);if(d<4)pkShake=Math.max(pkShake,0.08*v)}}
+    if(s.x<0||s.dead)continue;
+    mobDef(s.type)?.clientTick?.(s,dt,MOB_CTX);
   }
 }
 /* ---------- the bosses (creature type 6): every fifth floor is an open arena with a boss in it (src/bosses.js says which) ---------- */
@@ -6887,7 +6880,7 @@ function drawHallTrial(s,t,ex,ez,boss){
     case 3:mobDef(3).model(model,t,ex,ez,MOB_CTX);break;
     case 4:mobDef(4).draw(model,t,ex,ez,MOB_CTX);break;
     case 5:mobDef(5).draw(model,t,ex,ez,MOB_CTX);break;
-    case 7:buildLibrarian(model,t,true);break;
+    case 7:mobDef(7).draw(model,t,ex,ez,MOB_CTX,{exhibit:true});break;
     case 8:mobDef(8).draw(model,t,ex,ez,MOB_CTX,{scale:3.8});break;
     case 9:mobDef(9).draw(model,t,ex,ez,MOB_CTX);break;
     case 10:mobDef(10).draw(model,t,ex,ez,MOB_CTX,{scale:2});break;
@@ -10707,7 +10700,7 @@ function update(dt){
   } // end of the living player's turn
   wofTick(dt);if(state==='dead')return;
   potTick(dt);if(state==='dead')return;
-  wTick(dt);rangerTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);trollClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
+  wTick(dt);rangerTick(dt);if(!MP.guest)wMonTick(dt);bossClientTick(dt);ringsTick(dt);if(state==='dead')return;fizzPlayerTick(dt);grannyPlayerTick(dt);crawlPlayerTick(dt);mobClientTick(dt);emoteTick(dt);grannyVoiceTick(dt);
   // the humming rooms: lights that fail, knocking in the walls, a map that will not hold
   if(F.back){
     if(!MP.guest){
@@ -11848,8 +11841,7 @@ function render(t,fieldPhoto=false){
     if(s.type===2){if(s.pv)potMonPost(s,CH.n,sprList.length,t);continue}
     const pn0=CH.n,ps0=sprList.length;
     if(s.type===6)bossDraw(s,t,ex,ez);
-    else if(s.type===LIBRARIAN)buildLibrarian(s,t);
-    else (mobDef(s.type)||mobDef(0)).draw(s,t,ex,ez,MOB_CTX);   // the troll, the shade and anything else already in src/mobs/ (the old fallback was the shade)
+    else mobDef(s.type)?.draw(s,t,ex,ez,MOB_CTX);   // every maze creature is a descriptor in src/mobs/ now
     if(s.pv)potMonPost(s,pn0,ps0,t);
     if(s.hitT>0){const W2=CH.w||13,b=CH.buf;for(let i=pn0;i<CH.n;i++){const o=i*W2;b[o+6]=b[o+6]*0.5+0.9;b[o+7]=b[o+7]*0.5+0.08;b[o+8]=b[o+8]*0.5+0.06}}
   }
@@ -13403,7 +13395,7 @@ function exhibitAsset({kind,id,data}){
     else if(id==='3')eyes=mobDef(3).model(mob,time,0,4,MOB_CTX);
     else if(id==='fizz')mobDef(4).draw(mob,time,0,4,MOB_CTX);
     else if(id==='granny')mobDef(5).draw(mob,time,0,4,MOB_CTX);
-    else if(id==='librarian')buildLibrarian(mob,time,true);
+    else if(id==='librarian')mobDef(7).draw(mob,time,0,4,MOB_CTX,{exhibit:true});
     else if(id==='slug')mobDef(8).draw(mob,time,0,4,MOB_CTX,{scale:2.5});
     else if(id==='troll')mobDef(9).draw(mob,time,0,4,MOB_CTX);
     else if(id==='spider')mobDef(10).draw(mob,time,0,4,MOB_CTX,{scale:1.6});
