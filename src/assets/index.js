@@ -25,6 +25,7 @@ export const ASSETS = {
   bee:          creature(() => C.beeModel(), 'honeybee with buzzing wings'),
   'honey-bear': creature(() => C.honeyBearModel(), 'upright yellow bear with a red work shirt, honey jar, and rage pose'),
   'stillwood-queen': creature(() => C.queenBeeModel(), 'oversized queen with amber eyes, mandibles and a stinger'),
+  rootwalker:   creature(() => C.rootwalkerModel(), 'Still Wood bark-and-moss walker that wakes from a stump; pose(t,pace,strike,awake) or pose(t,{pace,strike,awake}); Mob Archive'),
   cloudback:    creature(() => C.cloudbackModel(), 'giant Aurelia gasbag with a ribbed bladder and trailing feelers'),
   razorfin:     creature(() => C.razorfinModel(), 'crested aerial hunter with membranous wings and an articulated beak'),
   glowbell:     creature(() => C.glowbellModel(), 'floating Aurelia jelly with a glowing bell and pulsing tendrils'),

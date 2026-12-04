@@ -1,3 +1,6 @@
+// Obera II's jungle wildlife (prismwings and lanternback/sailback grazers). Each animal is a closure that builds its mesh and also flies or walks its own
+// loop (position, heading and limbs from one clock), so the model and its path are one thing: they stay here, with no pose(t,{...}) of their own, until
+// a second scene needs one of them (then split the model into src/assets/creatures.js with adaptPose and keep the path here). Not a Mob Archive exhibit.
 import * as THREE from 'three';
 
 export function createJungleWildlife(parent,height){

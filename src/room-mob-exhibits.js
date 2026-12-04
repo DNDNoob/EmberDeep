@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {rangerModel} from './assets/characters.js';
-import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel} from './assets/creatures.js';
-import {rootwalkerModel} from './stillwood-rootwalker.js';
+import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel} from './assets/creatures.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
 

@@ -103,6 +103,12 @@ or a peer in a door room), `hubVisitor` (a lobby visitor) and `mirrorPortrait`. 
 they are game state or scene wiring and not a body: `localAvatarPose`/`mazeAvatar` (they read the player, the effects and the emote state),
 `poseLurkShadow` (it moves the Lurk's shadow mesh, not an avatar), and the glitch that spawns the T-pose figures.
 
+**Creatures in their own files.** The Rootwalker's model (`rootwalkerModel`) is now in `src/assets/creatures.js` with an `ASSETS` entry (`rootwalker`),
+because both Still Wood and the Mob Archive build it; its behavior stays in `src/stillwood-rootwalker.js`. It takes `pose(t,pace,strike,awake)` or
+`pose(t,{pace,strike,awake})` like every catalog model. The honey runner, queen and bees (`src/stillwood-honey.js`) and the Aurelia wildlife
+(`src/aurelia-wildlife.js`) already build catalog models and only steer them. The Obera jungle animals (`src/obera-wildlife.js`) are path-and-mesh
+closures with no pose of their own and no archive exhibit, so they wait until a second scene wants one.
+
 ## Adding a creature
 
 1. Copy `src/mobs/_template.js` to `src/mobs/<id>.js`. The file name is the id.
