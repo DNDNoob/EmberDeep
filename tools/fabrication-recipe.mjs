@@ -1,7 +1,7 @@
 import {noise,sdBox,sdEllipsoid,smin} from '../src/sculpt.js';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle'];
+  'flutedCylinder','leafCluster','scoop','spindle','blade'];
 const finishes=['wood','foliage','laced'];
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
@@ -58,6 +58,14 @@ function primitive(shape,[a,b,c]){
       const bend=c*(x*x/(a*a)-.38*height);
       return Math.max(Math.abs(y)-b,Math.abs(x)-width,Math.abs(z-bend)-c*.31);
     }};
+    case 'blade': {
+      const radius=.58*Math.min(a,b,c);
+      return {extent:[a*1.26,b,c],distance:(x,y,z)=>{
+        const span=Math.max(0,Math.min(1,.5+y/(2*b)));
+        const sweep=a*.26*span*span;
+        return sdBox(x-sweep,y,z,a*(.59+.41*span),b,c,radius);
+      }};
+    }
     case 'spindle': {
       const r=(b+c)*.5, radius=(a*a+r*r)/(2*r);
       return {extent:[a,r,r],distance:(x,y,z)=>Math.hypot(x,Math.hypot(y,z)+radius-r)-radius};
@@ -113,7 +121,7 @@ function composePart(part){
   const {at:[px,py,pz],color,finish,shape,subtract}=part;
   const {distance,half,m}=orientPart(part);
   const rgb=subtract?null:[1,3,5].map(i=>Number.parseInt(color.slice(i,i+2),16));
-  return {at:part.at,half,rgb,finish,wood:finish==='wood'&&shape==='box',sdf(x,y,z){
+  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
@@ -147,10 +155,15 @@ export function compileFabricationRecipe(recipe){
   const high=[0,1,2].map(i=>Math.max(...solids.map(part=>part.at[i]+part.half[i])));
   const size=Math.max(...high.map((end,i)=>end-low[i]));
   const margin=.04*size;
+  const fillet=.013*size;
   return {kind:'generated',parts:parts.length,bounds:[...low.map(n=>n-margin),...high.map(n=>n+margin)],
     sdf(x,y,z){
-      let d=Infinity;
-      for(const part of solids)d=Math.min(d,part.sdf(x,y,z));
+      let d=Infinity,material;
+      for(const part of solids){
+        const sample=part.sdf(x,y,z);
+        if(material===part.material&&Math.abs(d-sample)<fillet)d=smin(d,sample,fillet);
+        else if(sample<d){d=sample;material=part.material}
+      }
       for(const part of cuts)d=Math.max(d,-part.sdf(x,y,z));
       return d;
     },

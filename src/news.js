@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-04',title:'More detail in short Fabricator prompts',
+    body:'The Fabricator can repeat parts in rows and circles, leaving gaps between bars, rungs, and blades. Curved bowls can have a hollow, open top.'},
   {date:'2026-12-04',title:'Print together from the web',body:'Join a friend through their web invite to use their 3D Fabricator while they host the room.'},
   {date:'2026-12-04',title:'Fabricate together in a hosted game',
     body:'Friends can use a shared fabricator while connected to the host’s game. Rotate a finished print on the screen to choose its starting angle, and give slower text jobs up to ten seconds.'},

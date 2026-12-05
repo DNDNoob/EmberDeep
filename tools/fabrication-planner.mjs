@@ -5,7 +5,7 @@ import {describePropNoun} from './fabrication-lexicon.mjs';
 const instructions=[
   "Design the user's 3D prop. Return one line per part, nothing else.",
   "Line syntax: name shape color width height depth placement parent",
-  "Shapes: box sphere ellipsoid cylinder cone dome roof torus capsule",
+  "Shapes: box sphere ellipsoid cylinder cone dome roof torus capsule wedge arch spindle scoop blade",
   "Colors: red orange yellow cream white brown wood green teal blue purple pink black gray silver gold",
   "Use positive integer full dimensions. Typical overall size 24 units. First part ends \"base\". Other placements: above below left right front back sides ends feet corners cut-front cut-top. Parent is a part name already declared. \"sides\" makes a mirrored pair. \"ends\" does the same along the longest axis. \"feet\" makes two legs below. \"cut-front\" makes a front opening. Pick a silhouette that matches the requested object.",
   "Example: a green stool with four gray legs",
@@ -21,7 +21,7 @@ const instructions=[
   "cap cone blue 14 8 14 above deck"
 ].join('\n');
 
-const shortInstructions='Give the prop a recognizable silhouette. Use separate rows for its defining parts, such as a stem, lid, wheel, handle, roof, or support. Use cut-front or cut-top for an actual opening. Keep a simple geometric solid simple.';
+const shortInstructions='Give the prop a recognizable silhouette. Use separate rows for defining parts. Use cut-front or cut-top for an actual opening. For evenly spaced parts, radial-front-3 repeats three around the front of the parent; radial-top-4 repeats four around the top. Keep a simple geometric solid simple.';
 const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b/i;
 const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
 
@@ -70,9 +70,10 @@ export async function createFabricationPlanner({
     const subjectLabel=label.split(/\s+with\s+/i,1)[0];
     const short=label.split(/\s+/).length<=3;
     const positionedPart=/\bwith\b.+\b(?:on|at|to) (?:the )?(?:left|right|front|back)\b/i.test(label);
+    const repeatedPart=/\bwith\b.+\b(?:[2-8]|two|three|four|five|six|seven|eight) (?:\w+ ){0,2}blades\b/i.test(label);
     const definition=describePropNoun(label);
     let inventory='';
-    if(label&&(short||positionedPart)&&!simpleSolid.test(label)&&!explicitSolid.test(label)){
+    if(label&&(short||positionedPart||repeatedPart)&&!simpleSolid.test(label)&&!explicitSolid.test(label)){
       const subject=subjectLabel[0].toUpperCase()+subjectLabel.slice(1);
       const key=subject.toLowerCase().replace(/\s+/g,' ');
       const cached=inventories.get(key);
