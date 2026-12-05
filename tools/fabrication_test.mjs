@@ -167,6 +167,12 @@ async function page(url,debugOrigin){
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
   const cases=shortPrompts?[
+    ['ladder','Ladder'],
+    ['gate','Gate'],
+    ['xylophone','Xylophone'],
+    ['desk-fan','Desk fan'],
+    ['windmill','Windmill'],
+    ['goblet','Goblet'],
     ['trashcan','trashcan'],
     ['tree','tree'],
     ['football','football'],

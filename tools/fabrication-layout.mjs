@@ -1,12 +1,13 @@
 import {fabricationPartHalfExtents,validateFabricationRecipe} from './fabrication-recipe.mjs';
+import {repeatFabricationPart} from './fabrication-patterns.mjs';
 
 const colors={
   red:'#b53028',orange:'#df6b29',yellow:'#e6b638',cream:'#eee3c4',white:'#eeeee5',
   brown:'#895234',wood:'#a47046',green:'#438844',teal:'#22898e',blue:'#315ca8',
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',
 };
-const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge';
-const placements='base|above|below|left|right|front|back|sides|ends|feet|corners|cut-front|cut-top|center';
+const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge|arch|spindle|scoop|blade';
+const placements='base|above|below|left|right|front|back|sides|ends|feet|corners|cut-front|cut-top|center|radial-(?:front|top)(?:-[2-8])?';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
@@ -51,6 +52,13 @@ function attach(row,parent){
   const half=fabricationPartHalfExtents(part);
   if(!parent)return [{...part,at:[0,half[1],0]}];
   const at=parent.at.slice();
+  const radial=/^radial-(front|top)(?:-([2-8]))?$/.exec(placement);
+  if(radial){
+    const [,face,count='4']=radial;
+    const normal=face==='front'?2:1;
+    at[normal]+=parent.half[normal]+half[2]*.45;
+    return repeatFabricationPart(part,{center:at,axis:face,count:Number(count),radius:half[1]*.70});
+  }
   if(placement==='center')return [{...part,at}];
   if(part.subtract){
     // Put most of the cavity behind the face, leaving the cut visibly open.
