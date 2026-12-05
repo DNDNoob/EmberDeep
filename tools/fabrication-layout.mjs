@@ -1,5 +1,5 @@
-import {fabricationPartHalfExtents,validateFabricationRecipe} from './fabrication-recipe.mjs';
-import {repeatFabricationPart} from './fabrication-patterns.mjs';
+import {compileFabricationRecipe,fabricationPartDistance,fabricationPartHalfExtents,validateFabricationRecipe} from './fabrication-recipe.mjs';
+import {repeatAlong,repeatFabricationPart} from './fabrication-patterns.mjs';
 
 const colors={
   red:'#b53028',orange:'#df6b29',yellow:'#e6b638',cream:'#eee3c4',white:'#eeeee5',
@@ -7,10 +7,72 @@ const colors={
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',
 };
 const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge|arch|spindle|scoop|blade';
-const placements='base|above|below|left|right|front|back|sides|ends|feet|corners|cut-front|cut-top|center|radial-(?:front|top)(?:-[2-8])?';
+const countSuffix='(?:-(?:[2-9]|10))';
+const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|cut-front|cut-top|center|'+
+  'radial-(?:front|top)'+countSuffix+'?|row-[xy]'+countSuffix;
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
+const minimumWall=.04;
+
+// Locate an actual surface along a face normal, including on rounded parents.
+function surface(part,axis,sign,point=part.at){
+  const ray=point.slice();
+  const outer=part.at[axis]+sign*(part.half[axis]+.01);
+  for(let step=1;step<=20;step++){
+    ray[axis]=outer-sign*(2*part.half[axis]+.02)*step/20;
+    if(part.distance(...ray)>=0)continue;
+    let inside=ray[axis],outside=inside+sign*(2*part.half[axis]+.02)/20;
+    for(let i=0;i<5;i++){
+      ray[axis]=(inside+outside)/2;
+      if(part.distance(...ray)<0)inside=ray[axis];
+      else outside=ray[axis];
+    }
+    return inside;
+  }
+  return null;
+}
+
+function snap(part,parent,axis,sign){
+  const child={...part,half:fabricationPartHalfExtents(part),distance:fabricationPartDistance(part)};
+  // Sample off-center on open rings and tubes, whose centerline may be empty.
+  const across=[0,1,2].filter(i=>i!==axis);
+  const leads=[part.at,...across.flatMap(i=>[-.68,.68].map(offset=>
+    part.at.map((value,j)=>i===j?value+offset*child.half[j]:value)))];
+  let best;
+  for(const point of leads){
+    const parentFace=surface(parent,axis,sign,point);
+    const childFace=surface(child,axis,-sign,point);
+    if(parentFace==null||childFace==null)continue;
+    const shift=parentFace-childFace-sign*Math.min(.045,parent.half[axis]*.24,child.half[axis]*.32);
+    if(best===undefined||sign*shift>sign*best)best=shift;
+  }
+  if(best!==undefined)part.at[axis]+=best;
+  return part;
+}
+
+function cavity(part,parent,axis){
+  const at=parent.at.slice();
+  const face=surface(parent,axis,1);
+  if(face==null)return null;
+  // Set the hull inset from the parent, with the cutter extending beyond the entry face.
+  const span=face-parent.at[axis]+parent.half[axis];
+  const half=fabricationPartHalfExtents(part);
+  const depth=Math.max(minimumWall,Math.min(half[axis]*1.45,span-minimumWall));
+  const localAxis=1;
+  const lateral=[0,2];
+  const dimensions=part.size.slice();
+  for(const i of lateral){
+    const worldAxis=axis===2&&i===2?1:i;
+    dimensions[i]=Math.max(.025,Math.min(dimensions[i],parent.half[worldAxis]-minimumWall));
+  }
+  dimensions[localAxis]=(depth+minimumWall)*.5;
+  at[axis]=face+(minimumWall-depth)*.5;
+  if(axis===1&&parent.shape==='dome'&&parent.rotate[0]===180){
+    return {...part,shape:'dome',rotate:parent.rotate,at,size:dimensions};
+  }
+  return {...part,at,size:dimensions};
+}
 
 function orientShape(shape,dimensions,axis){
   let [w,h,d]=dimensions;
@@ -38,54 +100,119 @@ function orientShape(shape,dimensions,axis){
 }
 
 function attach(row,parent){
-  const {shape,dimensions,color,finish,placement}=row;
+  const {shape,dimensions,color,finish,placement,upturned}=row;
   const face=directional[placement];
   let axis=face?.[0]??1;
   if(placement==='ends')axis=parent.half.indexOf(Math.max(...parent.half));
   if(placement==='sides')axis=0;
+  if(placement.startsWith('row-'))axis=2;
   if(placement==='cut-front')axis=2;
   // Stacked parts and feet stay upright. Radial pieces on a face point out of it.
   const depthwiseWedge=shape==='wedge'&&axis===2;
   const size=depthwiseWedge?[dimensions[2],dimensions[1],dimensions[0]]:dimensions;
   const part={...orientShape(shape,size,axis),color,finish,subtract:placement.startsWith('cut-')};
+  if(upturned)part.rotate[0]=180;
   if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
   if(!parent)return [{...part,at:[0,half[1],0]}];
   const at=parent.at.slice();
-  const radial=/^radial-(front|top)(?:-([2-8]))?$/.exec(placement);
+  const radial=/^radial-(front|top)(?:-(\d+))?$/.exec(placement);
   if(radial){
     const [,face,count='4']=radial;
     const normal=face==='front'?2:1;
     at[normal]+=parent.half[normal]+half[2]*.45;
-    return repeatFabricationPart(part,{center:at,axis:face,count:Number(count),radius:half[1]*.70});
+    return repeatFabricationPart(part,{center:at,axis:face,count:Number(count),radius:half[1]*.70})
+      .map(copy=>snap(copy,parent,normal,1));
+  }
+  const supports=/^feet-(\d+)$/.exec(placement);
+  if(supports){
+    const count=Number(supports[1]);
+    const reach=count===2?.66:.59;
+    const radius=parent.half[0]*reach,levelRadius=parent.half[2]*reach;
+    const clearance=Math.max(.025,Math.min(radius,levelRadius)*Math.sin(Math.PI/count)*.78);
+    if(['cylinder','capsule','box'].includes(part.shape)){
+      part.size[0]=Math.min(part.size[0],clearance);
+      part.size[2]=Math.min(part.size[2],clearance);
+    }
+    at[1]-=parent.half[1]+half[1]-.035;
+    const feet=repeatFabricationPart(part,{center:at,axis:'top',count,radius,levelRadius,upright:true,phase:count===2?.25:0})
+      .map(copy=>snap(copy,parent,1,-1));
+    const floor=Math.min(...feet.map(foot=>foot.at[1]));
+    return feet.map(foot=>{
+      const extension=(foot.at[1]-floor)*.5;
+      if(!extension||!['cylinder','capsule','box'].includes(foot.shape))return foot;
+      const size=foot.size.slice();
+      size[1]+=extension;
+      foot.at[1]-=extension;
+      return {...foot,size};
+    });
+  }
+  const line=/^row-([xy])-(\d+)$/.exec(placement);
+  if(line){
+    const cross=line[1]==='x'?0:1;
+    const count=Number(line[2]);
+    const span=parent.half[cross]*1.48;
+    const localCross=cross===1&&part.rotate[0]===90?2:cross;
+    part.size[localCross]=Math.min(part.size[localCross],Math.max(.025,.40*span/(count-1)));
+    const copies=repeatAlong({...part,at},{axis:cross,count,span});
+    return copies.map(copy=>snap(copy,parent,2,1));
   }
   if(placement==='center')return [{...part,at}];
   if(part.subtract){
-    // Put most of the cavity behind the face, leaving the cut visibly open.
-    at[axis]+=parent.half[axis]-half[axis]*.63;
-    return [{...part,at}];
+    const cutter=orientShape(shape==='box'?'box':'cylinder',dimensions,axis);
+    // Align the cutter's local Y axis to the entry direction, also for rectangular cuts.
+    if(cutter.shape==='box'&&axis===2){
+      cutter.size=[dimensions[0],dimensions[2],dimensions[1]];
+      cutter.rotate=[90,0,0];
+    }
+    const fitted=cavity({...part,...cutter},parent,axis);
+    return fitted?[fitted]:[];
   }
   const joint=Math.min(.075,half[axis]*.36,parent.half[axis]*.38);
   const offset=parent.half[axis]+half[axis]-joint;
   if(face){
     at[axis]+=face[1]*offset;
     if(shape==='wedge'&&face[1]<0)part.rotate[1]+=180;
-    return [{...part,at}];
+    return [snap({...part,at},parent,axis,face[1])];
   }
   if(placement==='sides'||placement==='ends'){
-    return [-1,1].map(sign=>({...part,
+    return [-1,1].map(sign=>snap({...part,
       rotate:shape==='wedge'&&sign<0?[0,part.rotate[1]+180,0]:part.rotate,
-      at:at.map((value,i)=>i===axis?value+sign*offset:value)}));
+      at:at.map((value,i)=>i===axis?value+sign*offset:value)},parent,axis,sign));
   }
   const edgeX=Math.max(0,(parent.half[0]-half[0])*.79);
   const edgeZ=Math.max(0,(parent.half[2]-half[2])*.77);
   const levels=placement==='corners'?[-edgeZ,edgeZ]:[0];
-  return [-edgeX,edgeX].flatMap(x=>levels.map(z=>({...part,at:[at[0]+x,at[1]-offset,at[2]+z]})));
+  return [-edgeX,edgeX].flatMap(x=>levels.map(z=>snap({...part,at:[at[0]+x,at[1]-offset,at[2]+z]},parent,1,-1)));
 }
 
 const wordShape={spherical:'sphere',cylindrical:'cylinder',conical:'cone',domed:'dome',peaked:'roof',
   rounded:'ellipsoid',round:'sphere',oval:'ellipsoid',rectangular:'box',boxy:'box',triangular:'wedge',swept:'wedge'};
 const words=Object.keys(wordShape).join('|');
+const countWords={two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+const countLanguage='[2-9]|10|'+Object.keys(countWords).join('|');
+const supportNames='legs?|feet|foot|supports?|posts?';
+const faceNames='knobs?|buttons?|lights?|pegs?|studs?|pins?';
+const handleNames='handles?|grips?';
+const openTop=/\b(?:open[- ]top|open (?:bowl|cavity|mouth)|hollow(?:ed)? (?:bowl|interior))\b/;
+const openFront=/\b(?:front (?:hole|opening|entry|aperture)|(?:hole|opening|entry|aperture) (?:in|on|through) (?:the )?front)\b/;
+
+function repeatRequested(name,placement,prompt){
+  const tokens=name.replace(/\d+$/, '').split('-');
+  const names=[supportNames,faceNames,handleNames].find(group=>tokens.some(token=>new RegExp(`^(?:${group})$`).test(token)))??
+    tokens.filter(token=>token.length>2).map(token=>token.replace(/s$/,'')+'s?').join('|');
+  if(!names)return null;
+  const requested=new RegExp(`\\b(${countLanguage}) (?:[a-z]+ ){0,2}(?:${names})\\b`).exec(prompt);
+  if(!requested)return null;
+  const count=countWords[requested[1]]??Number(requested[1]);
+  const existing=/^(radial-(?:top|front)|row-[xy]|feet)(?:-\d+)?$/.exec(placement)?.[1];
+  const support=names===supportNames;
+  const color=Object.keys(colors).find(value=>requested[0].split(' ').includes(value));
+  const type=support?'feet':existing??(/\b(?:around|spokes|blades)\b/.test(requested[0])?'radial-front':'row-x');
+  const sideHandles=count===2&&names===handleNames&&/\bsides?\b/.test(requested[0]);
+  const pairedSides=count===2&&!support&&(sideHandles||placement==='sides');
+  return {placement:pairedSides?'sides':`${type}-${count}`,key:requested.index,color:colors[color],sideHandles};
+}
 
 function describePart(name,shape,placement,prompt){
   const tokens=name.split('-');
@@ -117,7 +244,7 @@ function describePart(name,shape,placement,prompt){
 
 export function readFabricationLayout(text,prompt=''){
   if(typeof text!=='string'||text.length>6500)throw new Error('Invalid shape plan length.');
-  const rows=new Map(),parts=[];
+  const rows=new Map(),parts=[],usedCounts=new Set(),openings=[];
   const description=prompt.toLowerCase();
   const subject=description.split(/\b(?:with|and)\b/,1)[0];
   const block=text.match(/```[^\r\n]*\r?\n([\s\S]+?)```/)?.[1]??text;
@@ -132,6 +259,15 @@ export function readFabricationLayout(text,prompt=''){
     if(rows.has(name))continue;
     const described=describePart(name,rawShape,rawPlacement,description);
     let {shape,placement}=root?described:{shape:described.shape,placement:'base'};
+    const upturned=!root&&/\bopen bowl\b/.test(description)&&['box','dome','ellipsoid'].includes(shape);
+    if(upturned)shape='dome';
+    const repeat=root&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,placement,description);
+    if(repeat){
+      if(usedCounts.has(repeat.key))continue;
+      usedCounts.add(repeat.key);
+      placement=repeat.placement;
+      if(repeat.sideHandles&&(shape==='box'||shape==='cylinder'))shape='torus';
+    }
     const dimensions=[w,h,d].map(Number);
     if(dimensions.some(value=>value<1||value>48))throw new Error('Shape dimensions are out of range.');
     if(placement==='base'&&root)placement=described.top?'above':'center';
@@ -141,6 +277,11 @@ export function readFabricationLayout(text,prompt=''){
       placement='above';
     }
     const halfSize=dimensions.map(n=>Math.max(.025,n/40));
+    if(repeat?.sideHandles&&shape==='torus'){
+      halfSize[0]=Math.min(halfSize[0],.045);
+      halfSize[1]=Math.max(halfSize[1],.12);
+      halfSize[2]=Math.max(halfSize[2],.12);
+    }
     if(!parent&&/\b(?:tall|slender|narrow)\b/.test(subject)){
       const scale=Math.min(1,halfSize[1]*.54/Math.max(halfSize[0],halfSize[2]));
       halfSize[0]=Math.max(.025,halfSize[0]*scale);
@@ -175,14 +316,54 @@ export function readFabricationLayout(text,prompt=''){
       anchor={...body,at:[parent.at[0],y,body.at[2]]};
       placement='front';
     }
-    const placed=attach({shape,color:colors[color],finish:color==='wood'?'wood':undefined,placement,dimensions:halfSize},anchor);
+    const placed=attach({shape,color:repeat?.color??colors[color],finish:color==='wood'?'wood':undefined,
+      placement,dimensions:halfSize,upturned},anchor);
+    if(!placed.length)continue;
+    if(placement.startsWith('cut-'))openings.push({part:placed[0],axis:placement==='cut-top'?1:2});
     parts.push(...placed);
     if(parts.length>24)throw new Error('The plan contains too many parts.');
     const first=placed[0];
-    const referencePart={at:first.at,half:fabricationPartHalfExtents(first)};
+    const referencePart={at:first.at,shape:first.shape,rotate:first.rotate,half:fabricationPartHalfExtents(first),
+      distance:fabricationPartDistance(first)};
     if(placement==='cut-front')referencePart.frontCutBody=parent;
     rows.set(name,referencePart);
     root??=referencePart;
   }
-  return validateFabricationRecipe({parts});
+  if(root&&openTop.test(description)&&!openings.some(opening=>opening.axis===1)){
+    const cap=parts[0];
+    const shape=cap.shape==='box'||cap.shape==='roof'?'box':'cylinder';
+    const part=cavity({shape,size:root.half,at:root.at,rotate:[0,0,0],color:cap.color,subtract:true},root,1);
+    if(!part)throw new Error('The model could not make the requested opening.');
+    parts.push(part);
+    openings.push({part,axis:1});
+  }
+  if(root&&openFront.test(description)&&!openings.some(opening=>opening.axis===2)){
+    const radius=Math.max(.025,Math.min(root.half[0],root.half[1])*.53);
+    const part=cavity({shape:'cylinder',size:[radius,root.half[2]*.65,radius],at:root.at,
+      rotate:[90,0,0],color:parts[0].color,subtract:true},root,2);
+    if(!part)throw new Error('The model could not make the requested opening.');
+    parts.push(part);
+    openings.push({part,axis:2});
+  }
+  if(root){
+    const [,height]=root.half;
+    const radius=Math.max(.025,Math.min(root.half[0],root.half[2])*.12);
+    const defaults=[['feet','feet','cylinder',[radius,Math.max(.085,height*.72),radius]],
+      ['knobs','front','cylinder',[.065,.065,.051]],['handles','sides','torus',[.056,.125,.125]]];
+    for(const [name,face,shape,dimensions] of defaults){
+      const count=repeatRequested(name,face,description);
+      if(count&&!usedCounts.has(count.key))parts.push(...attach({shape,color:count.color??parts[0].color,
+        placement:count.placement,dimensions},root));
+    }
+  }
+  const plan=validateFabricationRecipe({parts});
+  if(openings.length){
+    const {sdf}=compileFabricationRecipe(plan);
+    for(const {part,axis} of openings){
+      const point=part.at.slice(),half=fabricationPartHalfExtents(part)[axis];
+      point[axis]+=half*.8;
+      if(sdf(...part.at)<=0||sdf(...point)<=0)throw new Error('The model could not clear the requested opening.');
+    }
+  }
+  return plan;
 }

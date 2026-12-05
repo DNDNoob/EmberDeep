@@ -14,7 +14,7 @@ const gameDir=fileURLToPath(new URL('../',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.ogg':'audio/ogg','.mp3':'audio/mpeg','.png':'image/png'};
 const idPattern=/^[a-f0-9]{32}$/;
 const pagesOrigin=new URL(FABRICATION_PAGES_URL).origin;
-const textJobBudgetMs=9200;
+const textJobBudgetMs=4400;
 const promptTemplate=[
   'Make one clean reference sheet of the same decorative video game prop in three equal-width columns.',
   'Left is a direct front view, middle is a direct right-side view at 90 degrees, right is a front-right view at 45 degrees.',

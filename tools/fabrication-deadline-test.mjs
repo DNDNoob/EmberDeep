@@ -6,9 +6,13 @@ import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createFabricationServer} from './fabrication-server.mjs';
+import {readFabricationLayout} from './fabrication-layout.mjs';
+import {compileFabricationRecipe,fabricationPartDistance} from './fabrication-recipe.mjs';
 
-const inventoryCalls=[];
-const layoutCalls=[];
+const modelCalls=[];
+const reply='Features: open container, supports\nbowl cylinder red 20 10 20 base\n'+
+  'opening cylinder black 15 8 15 cut-top bowl\nlegs cylinder silver 3 8 3 feet-2 bowl';
+const bowlPrompt='A red dish with an open bowl and five silver legs';
 const model=createServer(async (request,response)=>{
   const send=data=>{
     response.writeHead(200,{'Content-Type':'application/json'});
@@ -22,14 +26,18 @@ const model=createServer(async (request,response)=>{
   for await(const chunk of request)chunks.push(chunk);
   const {messages}=JSON.parse(Buffer.concat(chunks));
   const prompt=messages.at(-1).content.toLowerCase();
-  const inventory=messages[0].content.includes('product designer');
-  (inventory?inventoryCalls:layoutCalls).push(prompt);
-  const message=inventory&&prompt.endsWith('mailbox')?'box, front door, support post':'facets, mineral';
-  const duration=!inventory?1450:({unfamiliarshape:10_000,geode:7500,'red mailbox':5600})[prompt]??2650;
+  modelCalls.push(prompt);
+  const streamed=prompt.startsWith('mailbox');
+  const duration=prompt.startsWith('unfamiliarshape')?10_000:prompt.startsWith('red mailbox')?5600:750;
   // Send headers first to catch a timeout while the model response body is pending.
-  response.writeHead(200,{'Content-Type':'application/json'});
+  response.writeHead(200,{'Content-Type':streamed?'application/x-ndjson':'application/json'});
   response.flushHeaders();
-  const timer=setTimeout(()=>response.end(JSON.stringify({message:{content:message}})),duration);
+  const timer=setTimeout(()=>{
+    if(streamed){
+      // A complete feature line is enough, even if the model leaves its layout stream open.
+      response.write(JSON.stringify({message:{content:'Features: box, front door, support post\nbody'}})+'\n');
+    }else response.end(JSON.stringify({message:{content:reply}}));
+  },duration);
   response.once('close',()=>clearTimeout(timer));
 });
 model.listen(0,'127.0.0.1');
@@ -49,7 +57,7 @@ async function submit(prompt){
   });
   assert.equal(submitted.status,202);
   let job=await submitted.json();
-  while(job.state==='working'&&performance.now()-start<10000){
+  while(job.state==='working'&&performance.now()-start<5000){
     await wait(90);
     job=await fetch(api+'/jobs/'+job.id).then(response=>response.json());
   }
@@ -59,36 +67,47 @@ async function submit(prompt){
     assert((await asset.arrayBuffer()).byteLength>100);
   }
   const ms=Math.round(performance.now()-start);
-  assert(ms<10000&&job.state!=='working',JSON.stringify({prompt,ms,job}));
+  assert(ms<5000&&job.state!=='working',JSON.stringify({prompt,ms,job}));
   return {job,ms};
 }
 
 try{
+  const plan=readFabricationLayout(reply,bowlPrompt);
+  const [body,,...supports]=plan.parts;
+  const touchesBody=fabricationPartDistance(body);
+  assert.equal(supports.length,5);
+  for(const leg of supports){
+    const [x,,z]=leg.at;
+    assert(touchesBody(x,.012,z)<0&&fabricationPartDistance(leg)(x,.012,z)<0,'each support joins the bowl');
+  }
+  const {sdf}=compileFabricationRecipe(plan);
+  assert(sdf(0,.49,0)>0&&sdf(0,.34,0)>0,'the top opening reaches into the bowl');
+  assert(sdf(0,.08,0)<0&&sdf(.48,.4,0)<0,'the cavity preserves a floor and walls');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');
   assert.equal(cold.job.detail.parts,5);
-  assert.equal(layoutCalls.length,0);
+  assert.equal(modelCalls.length,1);
   const repeat=await submit('mailbox');
   assert.equal(repeat.job.asset,cold.job.asset);
-  assert.deepEqual(inventoryCalls,['mailbox']);
+  assert.equal(modelCalls.length,1);
   assert(repeat.ms<cold.ms);
 
   const slow=await submit('Red mailbox');
-  assert.equal(slow.job.state,'ready');
-  assert(slow.ms>5000,'a usable plan over five seconds still completes within the extended budget');
+  assert.equal(slow.job.state,'failed');
+  assert.match(slow.job.error,/ran out of planning time/);
 
   const stalled=await submit('unfamiliarshape');
   assert.equal(stalled.job.state,'failed');
   assert.match(stalled.job.error,/ran out of planning time/);
-  assert.equal(layoutCalls.length,0,'an inventory timeout must not trigger a new model call');
+  assert.equal(modelCalls.length,3,'a timeout must not trigger a new model call');
 
-  const sharedDeadline=await submit('geode');
-  assert.equal(sharedDeadline.job.state,'failed');
-  assert.match(sharedDeadline.job.error,/ran out of planning time/);
-  assert.equal(layoutCalls.length,1,'the layout fallback only receives the remaining budget');
-  console.log({delayedMailboxMs:cold.ms,cachedMailboxMs:repeat.ms,extendedMailboxMs:slow.ms,
-    stalledInventoryMs:stalled.ms,sharedDeadlineMs:sharedDeadline.ms});
+  const exact=await submit(bowlPrompt);
+  assert.equal(exact.job.state,'ready');
+  assert.equal(exact.job.detail.parts,7,'the requested count wins over the model’s two supports');
+  assert.equal(modelCalls.length,4,'all operations use the single model response');
+  console.log({mailboxMs:cold.ms,cachedMailboxMs:repeat.ms,slowModelMs:slow.ms,stalledModelMs:stalled.ms,
+    exactCountMs:exact.ms});
 }finally{
   await close();
   model.closeAllConnections();
