@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-05',title:'Fabricate curved parts',
+    body:'Text prompts can now give props curved stems and right-angle bends. Tell the Fabricator which way a part should bend or ask it to attach another piece at the tip.'},
   {date:'2026-12-05',title:'Faster, more precise Fabricator plans',
     body:'The text Fabricator can plan a prop in one pass. Give it a number of supports or parts in a row, or ask for an open top or front opening.'},
   {date:'2026-12-04',title:'More detail in short Fabricator prompts',

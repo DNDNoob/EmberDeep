@@ -39,6 +39,17 @@ const natural=process.env.FABRICATION_TEST_NATURAL==='1';
 const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
 const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
 const oneCall=process.env.FABRICATION_TEST_ONE_CALL==='1';
+const bends=process.env.FABRICATION_TEST_BENDS==='1';
+let modelCalls=0;
+if(bends){
+  const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
+  const nativeFetch=globalThis.fetch;
+  globalThis.fetch=(input,options)=>{
+    const url=new URL(input);
+    if(url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST')modelCalls++;
+    return nativeFetch(input,options);
+  };
+}
 const printer=process.env.FABRICATION_TEST_PRINTER==='1';
 const hostedUrl=process.env.FABRICATION_TEST_HOSTED_URL;
 const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x},-Math.PI/2,0); __game.hub.update(1/60)`;
@@ -168,7 +179,11 @@ async function page(url,debugOrigin){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=oneCall?[
+  const cases=bends?[
+    ['periscope','A tall silver periscope with two short right-angle ends'],
+    ['lamp-left','A gooseneck desk lamp with a black round base, a teal arm that bends left, and a cream shade at its tip'],
+    ['lamp-right','A gooseneck desk lamp with a black round base, a teal arm that bends right, and a cream shade at its tip'],
+  ]:oneCall?[
     ['fuse-panel','A black fuse panel with six yellow knobs in a row on the front'],
     ['umbrella-stand','A blue umbrella stand with an open top and two silver side handles'],
     ['lantern-housing','A teal lantern housing with a round front opening and three feet'],
@@ -204,8 +219,8 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const textOnly=openText||natural||layout||shortPrompts||oneCall;
-  const focused=(layout||shortPrompts||oneCall)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const textOnly=openText||natural||layout||shortPrompts||oneCall||bends;
+  const focused=(layout||shortPrompts||oneCall||bends)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
@@ -225,6 +240,7 @@ async function compareMethods(url,debugOrigin){
       })`),'fabrication method and generate button fit the viewport');
       await player.shot('fabrication-method');
     }
+    const callsBefore=modelCalls;
     await player.evaluate(`{
       const preview=document.getElementById('fabricationPreview');
       const started=performance.now();
@@ -236,14 +252,15 @@ async function compareMethods(url,debugOrigin){
     }`);
     let readyMs;
     try{
-      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',oneCall?5200:undefined));
+      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',oneCall||bends?5200:undefined));
     }catch(error){
       await player.shot(kind+'-failed');
       const status=await player.evaluate("document.getElementById('fabricationStatus').textContent");
       throw new Error(error.message+' '+status);
     }
-    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(oneCall?5000:0));
+    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(oneCall||bends?5000:0));
     if(budget)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
+    if(bends)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
     await until(()=>player.evaluate('__game.hub.fabrication.editing'),'placement mode');
@@ -256,7 +273,7 @@ async function compareMethods(url,debugOrigin){
     if(kind===cases[0][0]&&mode==='text')await player.shot('preview-facing-terminal');
     await player.evaluate(`{
       const slider=document.getElementById('fabricationScale');
-      slider.value=${closeup?1:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
+      slider.value=${closeup?1:bends?1.5:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
       ${lookAtBay};
     }`);
     await until(()=>player.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placeable preview');
@@ -274,11 +291,29 @@ async function compareMethods(url,debugOrigin){
       return {x,z,asset,count,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
     })()`),'placed '+kind);
     assert(placed.colored&&placed.count>100);
+    if(bends){
+      const silhouette=await player.evaluate(`(()=>{
+        const geo=__game.hub.scene.getObjectByName('Fabricated prop').geometry;
+        const p=geo.attributes.position;
+        const {min,max}=geo.boundingBox;
+        const groups=[[],[],[]];
+        for(let i=0;i<p.count;i++){
+          const height=(p.getY(i)-min.y)/(max.y-min.y);
+          if(height<.18)groups[0].push(p.getX(i));
+          if(height>.42&&height<.58)groups[1].push(p.getX(i));
+          if(height>.76)groups[2].push(p.getX(i));
+        }
+        return groups.map(xs=>xs.reduce((sum,x)=>sum+x,0)/xs.length);
+      })()`);
+      const [low,middle,high]=silhouette;
+      if(kind==='periscope')assert(high-middle>.04&&middle-low>.04,'the baked ends point in opposite directions');
+      else assert((high-low)*(kind==='lamp-left'?-1:1)>.10,`${kind} bends in the requested direction in the mesh`);
+    }
     if(kind==='shovel')assert(placed.size[1]>3*placed.size[0],'the blade, shaft, and grip make a tall tool');
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+    const dx=bends?.045:kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
       kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
     const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
     const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
@@ -293,7 +328,7 @@ async function compareMethods(url,debugOrigin){
     }`);
     await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count});
+    results.push({kind,mode,readyMs,triangles:placed.count,...(bends&&{modelCalls:modelCalls-callsBefore})});
     await player.close();
   }
   if(shots){
@@ -416,7 +451,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);

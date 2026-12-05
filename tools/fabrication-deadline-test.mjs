@@ -7,7 +7,7 @@ import {dirname,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createFabricationServer} from './fabrication-server.mjs';
 import {readFabricationLayout} from './fabrication-layout.mjs';
-import {compileFabricationRecipe,fabricationPartDistance} from './fabrication-recipe.mjs';
+import {compileFabricationRecipe,fabricationBendAnchors,fabricationPartDistance} from './fabrication-recipe.mjs';
 
 const modelCalls=[];
 const reply='Features: open container, supports\nbowl cylinder red 20 10 20 base\n'+
@@ -83,6 +83,20 @@ try{
   const {sdf}=compileFabricationRecipe(plan);
   assert(sdf(0,.49,0)>0&&sdf(0,.34,0)>0,'the top opening reaches into the bowl');
   assert(sdf(0,.08,0)<0&&sdf(.48,.4,0)<0,'the cavity preserves a floor and walls');
+
+  const curvedRows='base cylinder black 14 3 14 base\narm bend-left teal 9 23 2 above base\ncap dome cream 10 5 10 tip arm';
+  const left=readFabricationLayout(curvedRows,'A round base with an arm that bends left');
+  const right=readFabricationLayout(curvedRows,'A round base with an arm that bends right');
+  const curveTip=fabricationBendAnchors(left.parts[1]);
+  const mirroredTip=fabricationBendAnchors(right.parts[1]);
+  assert(curveTip.tip[0]<-.3&&mirroredTip.tip[0]>.3);
+  assert.equal(left.parts[2].at[0],curveTip.tip[0],'the cap attaches to the curved part’s tip');
+  assert.equal(right.parts[2].at[0],mirroredTip.tip[0]);
+  assert(fabricationPartDistance(left.parts[0])(...curveTip.start)<0,'the curve starts inside its mounting face');
+  const angled=readFabricationLayout('shaft cylinder silver 4 26 4 base','A shaft with two short right-angle ends');
+  const [topEnd,bottomEnd]=angled.parts.slice(1).map(fabricationBendAnchors);
+  assert(angled.parts.length===3&&topEnd.tip[0]>0&&bottomEnd.tip[0]<0);
+  for(const end of [topEnd,bottomEnd])assert(Math.abs(end.tip[1]-end.previous[1])<1e-8,'the tip turns at a right angle');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

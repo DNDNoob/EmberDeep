@@ -1,15 +1,17 @@
-import {compileFabricationRecipe,fabricationPartDistance,fabricationPartHalfExtents,validateFabricationRecipe} from './fabrication-recipe.mjs';
+import {compileFabricationRecipe,fabricationBendAnchors,fabricationPartDistance,fabricationPartHalfExtents,validateFabricationRecipe} from './fabrication-recipe.mjs';
 import {repeatAlong,repeatFabricationPart} from './fabrication-patterns.mjs';
+import {fabricationBendRequest,fabricationBendShapes,isFabricationBend} from './fabrication-bends.mjs';
 
 const colors={
   red:'#b53028',orange:'#df6b29',yellow:'#e6b638',cream:'#eee3c4',white:'#eeeee5',
   brown:'#895234',wood:'#a47046',green:'#438844',teal:'#22898e',blue:'#315ca8',
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',
 };
-const shapes='box|sphere|ellipsoid|cylinder|cone|dome|roof|torus|capsule|wedge|arch|spindle|scoop|blade';
+const shapes=['box','sphere','ellipsoid','cylinder','cone','dome','roof','torus','capsule','wedge','arch','spindle','scoop','blade',
+  ...fabricationBendShapes].join('|');
 const countSuffix='(?:-(?:[2-9]|10))';
 const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|cut-front|cut-top|center|'+
-  'radial-(?:front|top)'+countSuffix+'?|row-[xy]'+countSuffix;
+  'radial-(?:front|top)'+countSuffix+'?|row-[xy]'+countSuffix+'|tip';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
@@ -99,9 +101,27 @@ function orientShape(shape,dimensions,axis){
   return {shape,size:[w,h,d],rotate};
 }
 
+function mountBend(part,parent,[axis,sign]){
+  const at=parent.at.slice();
+  const face=surface(parent,axis,sign);
+  if(face===null)throw new Error('The model could not attach the requested bend.');
+  part.rotate=axis===0?[0,0,-90*sign]:axis===2?[90*sign,0,0]:[0,0,sign<0?180:0];
+  at[axis]=face-sign*Math.min(.025,part.size[2]*.45);
+  const {start}=fabricationBendAnchors({...part,at:[0,0,0]});
+  part.at=at.map((value,i)=>value-start[i]);
+  return part;
+}
+
+function tipDirection({tip,previous}){
+  const delta=tip.map((coordinate,i)=>coordinate-previous[i]);
+  const axis=delta.reduce((best,value,i)=>Math.abs(value)>Math.abs(delta[best])?i:best,0);
+  return [axis,Math.sign(delta[axis])];
+}
+
 function attach(row,parent){
   const {shape,dimensions,color,finish,placement,upturned}=row;
-  const face=directional[placement];
+  const tip=parent?.bend&&(placement==='tip'||placement==='above');
+  const face=tip?tipDirection(parent.bend):directional[placement];
   let axis=face?.[0]??1;
   if(placement==='ends')axis=parent.half.indexOf(Math.max(...parent.half));
   if(placement==='sides')axis=0;
@@ -114,7 +134,14 @@ function attach(row,parent){
   if(upturned)part.rotate[0]=180;
   if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
+  if(isFabricationBend(shape)&&parent)return [mountBend(part,parent,directional[placement]??directional.above)];
   if(!parent)return [{...part,at:[0,half[1],0]}];
+  if(tip){
+    const [normal,sign]=face;
+    const at=parent.bend.tip.slice();
+    at[normal]+=sign*(half[normal]-.025);
+    return [snap({...part,at},parent,normal,sign)];
+  }
   const at=parent.at.slice();
   const radial=/^radial-(front|top)(?:-(\d+))?$/.exec(placement);
   if(radial){
@@ -196,6 +223,14 @@ const faceNames='knobs?|buttons?|lights?|pegs?|studs?|pins?';
 const handleNames='handles?|grips?';
 const openTop=/\b(?:open[- ]top|open (?:bowl|cavity|mouth)|hollow(?:ed)? (?:bowl|interior))\b/;
 const openFront=/\b(?:front (?:hole|opening|entry|aperture)|(?:hole|opening|entry|aperture) (?:in|on|through) (?:the )?front)\b/;
+const curvedPart=/\b(?:neck|stem|arm|shaft|pipe|tube|handle|rod|hose|support)s?\b/;
+
+function oppositeElbows(parent,color){
+  const radius=Math.max(.032,Math.min(.14,parent.half[0],parent.half[2]));
+  const size=[Math.max(.105,radius*1.6),Math.max(.045,radius*.65),radius];
+  return [directional.above,directional.below].map(face=>
+    mountBend({shape:'elbow-right',size,color,subtract:false},parent,face));
+}
 
 function repeatRequested(name,placement,prompt){
   const tokens=name.replace(/\d+$/, '').split('-');
@@ -246,6 +281,7 @@ export function readFabricationLayout(text,prompt=''){
   if(typeof text!=='string'||text.length>6500)throw new Error('Invalid shape plan length.');
   const rows=new Map(),parts=[],usedCounts=new Set(),openings=[];
   const description=prompt.toLowerCase();
+  const bendRequest=fabricationBendRequest(description);
   const subject=description.split(/\b(?:with|and)\b/,1)[0];
   const block=text.match(/```[^\r\n]*\r?\n([\s\S]+?)```/)?.[1]??text;
   let root;
@@ -259,6 +295,14 @@ export function readFabricationLayout(text,prompt=''){
     if(rows.has(name))continue;
     const described=describePart(name,rawShape,rawPlacement,description);
     let {shape,placement}=root?described:{shape:described.shape,placement:'base'};
+    if(bendRequest.oppositeEnds&&root&&(isFabricationBend(shape)||/\b(?:elbow|end|bend|tip)s?\b/.test(name)))continue;
+    if(bendRequest.oppositeEnds&&!root)shape='cylinder';
+    if(!root&&shape==='sphere'&&/\bround (?:base|foot|pedestal)\b/.test(description))shape='cylinder';
+    const modeledBend=isFabricationBend(shape);
+    const namedStem=root&&curvedPart.test(name)&&['box','cylinder','capsule'].includes(shape);
+    if(bendRequest.side&&(modeledBend||namedStem&&!parts.some(part=>isFabricationBend(part.shape)))){
+      shape=(shape.startsWith('elbow')?'elbow-':'bend-')+bendRequest.side;
+    }
     const upturned=!root&&/\bopen bowl\b/.test(description)&&['box','dome','ellipsoid'].includes(shape);
     if(upturned)shape='dome';
     const repeat=root&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,placement,description);
@@ -271,12 +315,23 @@ export function readFabricationLayout(text,prompt=''){
     const dimensions=[w,h,d].map(Number);
     if(dimensions.some(value=>value<1||value>48))throw new Error('Shape dimensions are out of range.');
     if(placement==='base'&&root)placement=described.top?'above':'center';
-    const parent=placement==='base'?null:rows.get(reference?.replace(/[ _]/g,'-'))??root;
+    const namedParent=rows.get(reference?.replace(/[ _]/g,'-'));
+    if(placement==='tip'&&!namedParent?.bend)continue;
+    const parent=placement==='base'?null:namedParent??root;
     if(!parent&&placement!=='base')throw new Error('The first part must define the base.');
     if(described.top==='nose'&&parent&&parent.half[1]>=Math.max(parent.half[0],parent.half[2])){
       placement='above';
     }
     const halfSize=dimensions.map(n=>Math.max(.025,n/40));
+    if(isFabricationBend(shape)){
+      halfSize[0]=Math.min(.60,Math.max(.12,halfSize[0]));
+      halfSize[1]=Math.min(.90,Math.max(.18,halfSize[1]));
+      halfSize[2]=Math.min(.095,halfSize[2]);
+    }
+    if(bendRequest.oppositeEnds&&!parent){
+      const radius=Math.min(.12,Math.max(.055,Math.min(halfSize[0],halfSize[2])));
+      halfSize.splice(0,3,radius,Math.min(.82,Math.max(.54,...halfSize)),radius);
+    }
     if(repeat?.sideHandles&&shape==='torus'){
       halfSize[0]=Math.min(halfSize[0],.045);
       halfSize[1]=Math.max(halfSize[1],.12);
@@ -324,10 +379,15 @@ export function readFabricationLayout(text,prompt=''){
     if(parts.length>24)throw new Error('The plan contains too many parts.');
     const first=placed[0];
     const referencePart={at:first.at,shape:first.shape,rotate:first.rotate,half:fabricationPartHalfExtents(first),
+      bend:isFabricationBend(first.shape)?fabricationBendAnchors(first):null,
       distance:fabricationPartDistance(first)};
     if(placement==='cut-front')referencePart.frontCutBody=parent;
     rows.set(name,referencePart);
     root??=referencePart;
+  }
+  if(root&&bendRequest.oppositeEnds)parts.push(...oppositeElbows(root,parts[0].color));
+  if(bendRequest.side&&!parts.some(part=>isFabricationBend(part.shape))){
+    throw new Error('The model could not make the requested bend.');
   }
   if(root&&openTop.test(description)&&!openings.some(opening=>opening.axis===1)){
     const cap=parts[0];
