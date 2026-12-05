@@ -1,7 +1,8 @@
 import {noise,sdBox,sdEllipsoid,smin} from '../src/sculpt.js';
+import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade'];
+  'flutedCylinder','leafCluster','scoop','spindle','blade',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
@@ -33,6 +34,7 @@ function flatCylinder(r,y,h){
 
 function primitive(shape,[a,b,c]){
   switch(shape){
+    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':return fabricationBend(shape,[a,b,c]);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
     case 'taperBox': {
       const bevel=Math.min(a,b,c)*.22;
@@ -108,13 +110,20 @@ function orientPart({shape,size,rotate}){
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance}=primitive(shape,size);
+  const {extent,distance,path}=primitive(shape,size);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
-  return {distance,half,m};
+  return {distance,half,m,path};
 }
 
 export function fabricationPartHalfExtents(part){
   return orientPart(part).half;
+}
+
+export function fabricationBendAnchors(part){
+  const {m,path}=orientPart(part);
+  if(!path)return null;
+  const toWorld=([x,y,z])=>part.at.map((at,axis)=>at+m[axis*3]*x+m[axis*3+1]*y+m[axis*3+2]*z);
+  return {start:toWorld(path[0]),tip:toWorld(path.at(-1)),previous:toWorld(path.at(-2))};
 }
 
 function composePart(part){

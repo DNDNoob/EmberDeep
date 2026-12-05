@@ -1,6 +1,7 @@
 import {readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {describePropNoun} from './fabrication-lexicon.mjs';
+import {fabricationBendRequest} from './fabrication-bends.mjs';
 
 const instructions=[
   "Write only the essential part rows for this 3D prop, usually 2 to 4. Use single-word part names. No headings or descriptions.",
@@ -23,6 +24,16 @@ const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
 const shortInstructions=[
   'You are a product designer. List 3 to 5 physical parts that distinguish the named object. Only mention components normally present. Describe their relative positions. Use everyday nouns. Example: shopping cart → wire basket, two pairs of wheels underneath, push handle behind. Example: padlock → thick metal body, U-shaped shackle on top, keyhole in the front. First output one short line of noun phrases.',
   'After that first line, give up to four geometry rows: name shape color width height depth placement parent. Use box, sphere, cylinder, cone, roof, torus or capsule with integer sizes. The first geometry row ends in base. For the other rows, use above, below, left, right, front, back, sides, cut-top or cut-front and name their parent.',
+].join('\n');
+const bendInstructions=[
+  'Write only the essential rows of a colored 3D prop. Syntax: name shape color width height depth placement parent.',
+  'Use single-word names and integers 1 to 30. First part ends in base. Other parts use above, below, left, right, front, back, or tip and name a parent.',
+  'Shapes: box cylinder cone dome sphere torus bend-left bend-right elbow-left elbow-right. Colors: black gray silver gold red green blue teal cream white brown wood.',
+  'A bend is a tall stem that arcs left or right as viewed from the front. Its width is lateral reach, height is rise, and depth is tube thickness. Attach a head at tip. If asked for two right-angle ends, use an upright shaft as base and the assembler adds the ends.',
+  'Example for a curved support extending left from a round pedestal with a cream cap:',
+  'base cylinder black 14 3 14 base',
+  'stem bend-left green 9 23 2 above base',
+  'cap dome cream 10 5 10 tip stem',
 ].join('\n');
 
 const planningBudgetMs=3650;
@@ -88,7 +99,9 @@ export async function createFabricationPlanner({
     const label=prompt.trim();
     const key=label.toLowerCase().replace(/\s+/g,' ');
     if(plans.has(key))return plans.get(key);
-    const short=label.split(/\s+/).length<=3;
+    const bend=fabricationBendRequest(label);
+    const useBendPlan=bend.side||bend.oppositeEnds;
+    const short=!useBendPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
     const brief=short?subject:definition?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
@@ -96,7 +109,7 @@ export async function createFabricationPlanner({
       const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
-    const response=await chat(short?shortInstructions:instructions,brief,
+    const response=await chat(useBendPlan?bendInstructions:short?shortInstructions:instructions,brief,
       {temperature:0,repeat_penalty:1.05,num_predict:short?105:115,seed:212},signal,planFromFeatures);
     const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label);
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
