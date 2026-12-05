@@ -1,19 +1,19 @@
 import {TAU} from '../src/lib/math.js';
 
-export function repeatFabricationPart(part,{center,axis,count,radius}){
+export function repeatFabricationPart(part,{center,axis,count,radius,levelRadius=radius,upright=false,phase=0}){
   return Array.from({length:count},(_,index)=>{
-    const angle=index*TAU/count;
+    const angle=(index/count+phase)*TAU;
     const degrees=index*360/count;
     const spin=degrees>180?degrees-360:degrees;
     const [x,y,z]=center;
     const radialX=Math.sin(angle)*radius;
-    const radialSpan=Math.cos(angle)*radius;
+    const radialSpan=Math.cos(angle)*levelRadius;
     return {...part,at:axis==='top'?[x+radialX,y,z+radialSpan]:[x+radialX,y+radialSpan,z],
-      rotate:axis==='top'?[90,spin,0]:[0,0,-spin]};
+      rotate:upright?part.rotate:axis==='top'?[90,spin,0]:[0,0,-spin]};
   });
 }
 
-function repeatAlong(part,{axis,count,span,lengthAxis}){
+export function repeatAlong(part,{axis,count,span,lengthAxis}){
   return Array.from({length:count},(_,index)=>{
     const fraction=index/(count-1);
     const at=part.at.map((value,i)=>i===axis?value+(fraction-.5)*span:value);
@@ -26,6 +26,8 @@ const crosspieces=/\b(?:rungs|crossbars|crosspieces)\b/;
 const supports=/\b(?:parallel members|side rails|rails|legs|uprights)\b/;
 const spacedBars=/\b(?:bars|pickets|slats)\b/;
 const frame=/\b(?:frame|barrier|enclos(?:e|ure)|posts)\b/;
+const openBarrier=/\bbarrier\b/;
+const solidBarrier=/\b(?:solid|privacy|sheet)\b/;
 const pitched=/\b(?:tuned|chromatic|different lengths|varying lengths|graded lengths)\b/;
 
 // Match relationships between physical parts supplied by the brief and the planner.
@@ -49,7 +51,7 @@ export function composeFabricationBars(evidence,prompt,tint){
     return [...repeatAlong(rest,{axis:2,count:2,span:.37}),
       ...bars.map((part,i)=>i%2?{...part,color:tint??'#c18750'}:part)];
   }
-  if(spacedBars.test(evidence)&&frame.test(evidence)){
+  if(frame.test(evidence)&&(spacedBars.test(evidence)||openBarrier.test(evidence)&&!solidBarrier.test(evidence))){
     const side=rail([0,.50,0],[.045,.50,.043]);
     const cross=rail([0,.52,0],[.65,.035,.035]);
     const upright=rail([0,.52,0],[.025,.36,.026]);

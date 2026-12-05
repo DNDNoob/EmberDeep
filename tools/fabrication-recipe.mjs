@@ -127,6 +127,10 @@ function composePart(part){
   }};
 }
 
+export function fabricationPartDistance(part){
+  return composePart(part).sdf;
+}
+
 function woodTone(part,x,y,z){
   const alongX=(x-part.at[0])/part.half[0];
   const alongZ=(z-part.at[2])/part.half[2];

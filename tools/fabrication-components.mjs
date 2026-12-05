@@ -16,7 +16,7 @@ const featureWords={
   tray:/\b(?:basket|tray|open tub|basin)s?\b/,
   vessel:/\b(?:bin|container|vessel|jug|canister|drum|bottle|jar)s?\b/,
   housing:/\b(?:box|housing|case|enclosure|cabinet)s?\b/,
-  tube:/\b(?:optical tube|cylinder|barrel|cylindrical body)s?\b/,
+  tube:/\b(?:tube|cylinder|barrel|cylindrical body)s?\b/,
   wheel:/\b(?:wheels?|tires?)\b/,
   foot:/\b(?:feet|legs|tripod)\b/,
   post:/\b(?:post|pedestal)s?\b/,
@@ -43,12 +43,12 @@ function primaryPart(roles,evidence){
   }
   if(has('blade')&&has('handle')&&!has('housing')&&!has('spout'))return ['scoop',[.20,.235,.047],steel];
   if(has('tray')||has('wheel'))return ['taperBox',[.40,.16,.58],green];
+  if(has('lens')&&has('tube'))return ['cylinder',[.15,.58,.15],'#445b72',[90,0,0]];
   if(has('housing')||has('door')||has('roof')){
     const curved=/\b(?:curved top|arched|rounded top)\b/.test(evidence);
     const shape=curved&&!has('roof')?'arch':'box';
     return [shape,has('post')?[.29,.255,.48]:[.34,.34,.31],has('roof')?wood:'#426a86'];
   }
-  if(has('lens')&&has('tube'))return ['cylinder',[.15,.58,.15],'#445b72',[90,0,0]];
   if(has('vessel')||has('lid')||has('spout')){
     const ribbed=has('lid')&&!has('spout')&&/\b(?:metal|ribbed|trash|refuse|rubbish)\b/.test(evidence);
     return [ribbed?'flutedCylinder':'cylinder',has('spout')?[.38,.31,.27]:[.35,.45,.35],has('spout')?green:steel];

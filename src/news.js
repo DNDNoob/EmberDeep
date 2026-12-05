@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-05',title:'Faster, more precise Fabricator plans',
+    body:'The text Fabricator can plan a prop in one pass. Give it a number of supports or parts in a row, or ask for an open top or front opening.'},
   {date:'2026-12-04',title:'More detail in short Fabricator prompts',
     body:'The Fabricator can repeat parts in rows and circles, leaving gaps between bars, rungs, and blades. Curved bowls can have a hollow, open top.'},
   {date:'2026-12-04',title:'Print together from the web',body:'Join a friend through their web invite to use their 3D Fabricator while they host the room.'},

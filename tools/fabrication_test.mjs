@@ -38,6 +38,7 @@ const openText=process.env.FABRICATION_TEST_OPEN_TEXT==='1';
 const natural=process.env.FABRICATION_TEST_NATURAL==='1';
 const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
 const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
+const oneCall=process.env.FABRICATION_TEST_ONE_CALL==='1';
 const printer=process.env.FABRICATION_TEST_PRINTER==='1';
 const hostedUrl=process.env.FABRICATION_TEST_HOSTED_URL;
 const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x},-Math.PI/2,0); __game.hub.update(1/60)`;
@@ -60,10 +61,11 @@ if(customSheet){
 const {origin,close}=hostedUrl?{origin:'http://127.0.0.1:8787',close:async()=>{}}:
   await createFabricationServer({port:0,demo:true,cache:join(temp,'assets'),root});
 const profile=join(temp,'browser');
+const angle=process.env.FABRICATION_TEST_ANGLE||'swiftshader';
 const browser=spawn(chrome,[
   '--headless=new','--no-first-run','--disable-background-networking','--disable-renderer-backgrounding',
   '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
-  '--enable-unsafe-swiftshader','--use-angle=swiftshader','--remote-debugging-port=0',
+  '--enable-unsafe-swiftshader','--use-angle='+angle,'--remote-debugging-port=0',
   '--window-size=1280,800','--user-data-dir='+profile,'about:blank',
 ],{stdio:'ignore',windowsHide:true});
 const clients=[];
@@ -166,7 +168,12 @@ async function page(url,debugOrigin){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=shortPrompts?[
+  const cases=oneCall?[
+    ['fuse-panel','A black fuse panel with six yellow knobs in a row on the front'],
+    ['umbrella-stand','A blue umbrella stand with an open top and two silver side handles'],
+    ['lantern-housing','A teal lantern housing with a round front opening and three feet'],
+    ['incense-burner','A red incense burner with an open bowl and five silver feet'],
+  ]:shortPrompts?[
     ['ladder','Ladder'],
     ['gate','Gate'],
     ['xylophone','Xylophone'],
@@ -197,8 +204,8 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const textOnly=openText||natural||layout||shortPrompts;
-  const focused=(layout||shortPrompts)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const textOnly=openText||natural||layout||shortPrompts||oneCall;
+  const focused=(layout||shortPrompts||oneCall)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
@@ -227,8 +234,15 @@ async function compareMethods(url,debugOrigin){
       observer.observe(preview,{attributes:true,attributeFilter:['hidden','disabled']});
       document.getElementById('fabricationGenerate').click();
     }`);
-    const readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview'));
-    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS);
+    let readyMs;
+    try{
+      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',oneCall?5200:undefined));
+    }catch(error){
+      await player.shot(kind+'-failed');
+      const status=await player.evaluate("document.getElementById('fabricationStatus').textContent");
+      throw new Error(error.message+' '+status);
+    }
+    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(oneCall?5000:0));
     if(budget)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
@@ -242,7 +256,7 @@ async function compareMethods(url,debugOrigin){
     if(kind===cases[0][0]&&mode==='text')await player.shot('preview-facing-terminal');
     await player.evaluate(`{
       const slider=document.getElementById('fabricationScale');
-      slider.value=${closeup?1:1.65}; slider.dispatchEvent(new Event('input'));
+      slider.value=${closeup?1:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
       ${lookAtBay};
     }`);
     await until(()=>player.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placeable preview');
@@ -264,8 +278,8 @@ async function compareMethods(url,debugOrigin){
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
-      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts)?.39:0;
+    const dx=kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
     const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
     const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
@@ -402,7 +416,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);
