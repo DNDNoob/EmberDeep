@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {extname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {Worker} from 'node:worker_threads';
-import {FABRICATION_API,FABRICATION_PROMPT_LIMIT,fabricationScaleFor,validFabricationAsset} from '../src/fabrication-protocol.js';
+import {FABRICATION_API,FABRICATION_PAGES_URL,FABRICATION_PROMPT_LIMIT,fabricationScaleFor,validFabricationAsset} from '../src/fabrication-protocol.js';
 import {textPropKind} from './fabrication-text.mjs';
 import {createFabricationPlanner} from './fabrication-planner.mjs';
 import {createFabricationRoomAccess} from './fabrication-room-access.mjs';
@@ -13,6 +13,7 @@ import {createFabricationRoomAccess} from './fabrication-room-access.mjs';
 const gameDir=fileURLToPath(new URL('../',import.meta.url));
 const types={'.html':'text/html; charset=utf-8','.ogg':'audio/ogg','.mp3':'audio/mpeg','.png':'image/png'};
 const idPattern=/^[a-f0-9]{32}$/;
+const pagesOrigin=new URL(FABRICATION_PAGES_URL).origin;
 const textJobBudgetMs=9200;
 const promptTemplate=[
   'Make one clean reference sheet of the same decorative video game prop in three equal-width columns.',
@@ -168,11 +169,28 @@ export async function createFabricationServer({
       return response.end();
     }
     const path=new URL(request.url,requestOrigin).pathname;
+    const browserOrigin=request.headers.origin;
+    const remoteApi=remote&&path.startsWith(FABRICATION_API+'/');
+    const fromPages=remoteApi&&browserOrigin===pagesOrigin;
+    if(remoteApi){
+      response.setHeader('Vary','Origin');
+      if(fromPages)response.setHeader('Access-Control-Allow-Origin',pagesOrigin);
+      if(browserOrigin&&!fromPages&&browserOrigin!==requestOrigin){
+        return json(response,403,{error:'Unexpected fabrication origin.'});
+      }
+      if(fromPages&&request.method==='OPTIONS'){
+        if(path===FABRICATION_API+'/host-room')return json(response,403,{error:'Room access is managed from the host PC.'});
+        response.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS',
+          'Access-Control-Allow-Headers':'Content-Type, X-EmberDeep-Room, X-EmberDeep-Proof','Cache-Control':'no-store'});
+        return response.end();
+      }
+    }
     const roomCode=request.headers['x-emberdeep-room'];
     const member=remote?roomAccess.authorize(request.headers['x-emberdeep-proof'],roomCode):null;
     if(path===FABRICATION_API+'/status'&&request.method==='GET'){
       if(remote)return json(response,200,{available:!!member,demo:false,imageAvailable:false,openTextAvailable:!!member&&!!planner,hostRoomRequired:true});
-      return json(response,200,{available:true,demo,imageAvailable,openTextAvailable:!!planner,shareOrigin:published?.origin});
+      return json(response,200,{available:true,demo,imageAvailable,openTextAvailable:!!planner,
+        shareOrigin:published?.origin,pagesUrl:published?FABRICATION_PAGES_URL:undefined});
     }
     if(path===FABRICATION_API+'/host-room'&&request.method==='POST'){
       if(remote||!published||request.headers.origin!==origin||!/^application\/json\b/.test(request.headers['content-type']||'')){
@@ -183,11 +201,11 @@ export async function createFabricationServer({
       const ok=state?.end===true?roomAccess.end(state.id):state&&roomAccess.sync(state);
       return json(response,ok?200:400,{ok:!!ok});
     }
-    if(remote&&path.startsWith(FABRICATION_API+'/')&&!member){
+    if(remoteApi&&!member){
       return json(response,403,{error:'Join the host’s game to use the fabricator.'});
     }
     if(path===FABRICATION_API+'/jobs'&&request.method==='POST'){
-      if(request.headers.origin!==requestOrigin||!/^application\/json\b/.test(request.headers['content-type']||'')){
+      if((browserOrigin!==requestOrigin&&!fromPages)||!/^application\/json\b/.test(request.headers['content-type']||'')){
         return json(response,403,{error:'Open the game from the fabrication service to submit prompts.'});
       }
       let prompt,requested;
