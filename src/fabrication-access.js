@@ -1,17 +1,20 @@
-import {FABRICATION_API} from './fabrication-protocol.js';
+import {FABRICATION_API,FABRICATION_PAGES_URL} from './fabrication-protocol.js';
 
 const digestPattern=/^[a-f0-9]{64}$/;
 const hex=bytes=>Array.from(new Uint8Array(bytes),byte=>byte.toString(16).padStart(2,'0')).join('');
-let accessHeaders;
+let accessHeaders,accessOrigin;
 export function fetchFabrication(path,options){
   if(!accessHeaders)return fetch(FABRICATION_API+path,options);
   const headers=new Headers(options?.headers);
   for(const [name,value] of Object.entries(accessHeaders))headers.set(name,value);
-  return fetch(FABRICATION_API+path,{...options,headers});
+  const crossOrigin=accessOrigin?{credentials:'omit',redirect:'error'}:{};
+  return fetch((accessOrigin||'')+FABRICATION_API+path,{...options,...crossOrigin,headers});
 }
 
 export function createHostedFabricationClient({roomInfo,send,inviteChanged,accessChanged}){
-  let publicOrigin,guestPage=false,host,guest,keyRoom,keyHost;
+  const pages=new URL(FABRICATION_PAGES_URL);
+  const onPages=location.origin===pages.origin&&location.pathname.startsWith(pages.pathname);
+  let publicOrigin,inviteUrl,guestPage=onPages,host,guest,keyRoom,keyHost;
   const sendRoomState=(state,keepalive=false)=>fetchFabrication('/host-room',{
     method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(state),keepalive,
   });
@@ -20,6 +23,7 @@ export function createHostedFabricationClient({roomInfo,send,inviteChanged,acces
     const hadAccess=guest?.admitted;
     guest=null;keyRoom=null;keyHost=null;
     if(guestPage)accessHeaders=null;
+    accessOrigin=null;
     if(hadAccess)accessChanged();
   }
   function clearHost(){
@@ -45,7 +49,7 @@ export function createHostedFabricationClient({roomInfo,send,inviteChanged,acces
     session.pending=true;session.dirty=false;session.next=performance.now()+3000;
     void sendRoomState({id:session.id,code:session.code,members}).then(response=>{
       if(response.ok&&host===session){
-        for(const {peer,digest} of members)send({k:'fabricationRoomReady',digest},peer);
+        for(const {peer,digest} of members)send({k:'fabricationRoomReady',digest,code:session.code,origin:publicOrigin},peer);
       }
     }).catch(()=>{}).finally(()=>{
       session.pending=false;
@@ -59,7 +63,7 @@ export function createHostedFabricationClient({roomInfo,send,inviteChanged,acces
       keyRoom=info.room;keyHost=info.hostId;
       const session={room:info.room,hostId:info.hostId,proof:hex(crypto.getRandomValues(new Uint8Array(32))),next:0,admitted:false};
       guest=session;
-      accessHeaders={'X-EmberDeep-Room':info.code,'X-EmberDeep-Proof':session.proof};
+      if(!onPages)accessHeaders={'X-EmberDeep-Room':info.code,'X-EmberDeep-Proof':session.proof};
       void crypto.subtle.digest('SHA-256',new TextEncoder().encode(session.proof)).then(digest=>{
         if(guest!==session)return;
         session.digest=hex(digest);tick();
@@ -76,16 +80,17 @@ export function createHostedFabricationClient({roomInfo,send,inviteChanged,acces
     else clearHost();
     if(guestPage)syncGuest(info);
   }
-  void fetchFabrication('/status').then(response=>response.ok?response.json():null).then(config=>{
+  if(!onPages)void fetchFabrication('/status').then(response=>response.ok?response.json():null).then(config=>{
     if(!config)return;
     publicOrigin=config.shareOrigin;guestPage=config.hostRoomRequired===true;
+    inviteUrl=config.pagesUrl||publicOrigin;
     if(publicOrigin)inviteChanged();
     tick();
   }).catch(()=>{});
   const timer=setInterval(tick,2200);
   addEventListener('pagehide',()=>{clearInterval(timer);clearHost();clearGuest()});
   return {
-    get inviteOrigin(){return publicOrigin},
+    get inviteOrigin(){return inviteUrl},
     tick,
     leave(){clearHost();clearGuest()},
     peerLeft(peer){
@@ -101,6 +106,13 @@ export function createHostedFabricationClient({roomInfo,send,inviteChanged,acces
           roster.set(peer,message.digest);host.dirty=true;tick();
         }
       }else if(message.k==='fabricationRoomReady'&&guest&&peer===info.hostId&&message.digest===guest.digest&&!guest.admitted){
+        if(onPages){
+          if(message.code!==info.code||guest.room!==info.room||typeof message.origin!=='string')return;
+          const endpoint=URL.parse(message.origin);
+          if(!endpoint||endpoint.protocol!=='https:'||endpoint.origin!==message.origin||endpoint.origin===pages.origin)return;
+          accessOrigin=endpoint.origin;
+          accessHeaders={'X-EmberDeep-Room':info.code,'X-EmberDeep-Proof':guest.proof};
+        }
         guest.admitted=true;accessChanged();
       }
     },

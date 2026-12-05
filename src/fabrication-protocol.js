@@ -1,4 +1,5 @@
 export const FABRICATION_API='/api/fabrication';
+export const FABRICATION_PAGES_URL='https://dndnoob.github.io/EmberDeep/';
 export const FABRICATION_DESK={x:-18.55,z:.4,width:3.35,depth:1.4};
 export const FABRICATION_SCREEN={x:.90,y:1.49,z:.71,w:1.34,h:1.0};
 export const FABRICATION_BAY={x:-13.86,z:.4,width:4.72,depth:4.12};

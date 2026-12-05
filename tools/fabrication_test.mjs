@@ -339,11 +339,13 @@ async function testPrinter(url,debugOrigin){
 }
 
 async function testHosted(debugOrigin){
+  const {pagesUrl}=await fetch(origin+'/api/fabrication/status').then(response=>response.json());
+  const inviteBase=pagesUrl||hostedUrl+'/';
   const host=await page(origin+'/?intro=0',debugOrigin);
   await host.evaluate("document.getElementById('hostBtn').click()");
   const invite=await until(()=>host.evaluate(`(() => {
     const link=document.getElementById('hubInviteLink').value;
-    return link.startsWith(${JSON.stringify(hostedUrl+'/?room=')})?link:null;
+    return link.startsWith(${JSON.stringify(inviteBase+'?room=')})?link:null;
   })()`),'public room invite');
   try{
     const guest=await page(invite,debugOrigin);
