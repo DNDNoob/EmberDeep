@@ -10,6 +10,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createFabricationServer} from './fabrication-server.mjs';
 import {readFabricationLayout} from './fabrication-layout.mjs';
+import {usesFabricationGraph} from './fabrication-planner.mjs';
 import {compileFabricationRecipe,fabricationBendAnchors,fabricationEndFrame,fabricationPartDistance} from './fabrication-recipe.mjs';
 import {FABRICATION_BAY,FABRICATION_DESK,FABRICATION_SCREEN,decodeFabricationMesh,encodeFabricationMesh,
   readFabricationPlacement} from '../src/fabrication-protocol.js';
@@ -45,13 +46,15 @@ const bends=process.env.FABRICATION_TEST_BENDS==='1';
 const endDetails=process.env.FABRICATION_TEST_END_DETAILS==='1';
 const combined=process.env.FABRICATION_TEST_COMBINED==='1';
 const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
+const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
 const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
 const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.mjs')).readFabricationLayout:readFabricationLayout;
+const graphRequest=baselineRoot?(await importBaseline('tools/fabrication-planner.mjs')).usesFabricationGraph:usesFabricationGraph;
 let modelCalls=0;
 let modelRows;
-if(bends||endDetails||combined||attachments){
+if(bends||endDetails||combined||attachments||proportions){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
   globalThis.fetch=async (input,options)=>{
@@ -59,7 +62,7 @@ if(bends||endDetails||combined||attachments){
     const isModel=url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST';
     if(isModel)modelCalls++;
     const response=await nativeFetch(input,options);
-    if((endDetails||combined||attachments)&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
+    if((endDetails||combined||attachments||proportions)&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
     return response;
   };
 }
@@ -269,6 +272,37 @@ function combinedChecks(kind,prompt,rows){
   return features;
 }
 
+function proportionChecks(kind,prompt,rows){
+  let parts;
+  try{({parts}=layoutReader(rows,prompt,{graph:graphRequest(prompt)}));}
+  catch(error){
+    if(!baseline)throw error;
+    return {proportions:false,offset:false,details:false};
+  }
+  const {sdf}=compileFabricationRecipe({parts});
+  const byColor=color=>parts.filter(part=>part.color===color&&!part.subtract);
+  const [base]=parts;
+  if(kind==='boot-scraper'){
+    const [left]=byColor('#23262d').filter(part=>part!==base),[right]=byColor('#895234');
+    return {proportions:base.color==='#555d67'&&base.size[1]<base.size[0]*.4&&
+        !!left&&!!right&&[left,right].every(rail=>rail.size[2]>rail.size[0]*2.5&&rail.size[2]>rail.size[1]*1.8),
+      offset:!!left&&!!right&&left.at[0]<base.at[0]-base.size[0]*.65&&right.at[0]>base.at[0]+base.size[0]*.65,
+      details:!!left&&!!right&&[left,right].every(rail=>rail.at[1]>base.at[1]+base.size[1])};
+  }
+  if(kind==='hanging-planter'){
+    const [bowl]=byColor('#438844'),[hanger]=byColor('#a0a7ad');
+    const start=hanger?.shape==='hook'?fabricationBendAnchors(hanger).start:hanger?.at;
+    return {proportions:!!bowl&&bowl.size[1]<Math.min(bowl.size[0],bowl.size[2])*.48,
+      offset:!!bowl&&!!start&&start[2]<bowl.at[2]-bowl.size[2]*.64,
+      details:!!bowl&&!!hanger&&!!start&&hanger.at[1]>bowl.at[1]&&sdf(...start)<0&&
+        parts.some(part=>part.subtract&&sdf(...part.at)>0)};
+  }
+  const [plate]=byColor('#315ca8'),[deck]=byColor('#a47046'),braces=byColor('#e6b638');
+  return {proportions:!!plate&&!!deck&&plate.size[2]<plate.size[1]*.22&&deck.size[1]<Math.min(deck.size[0],deck.size[2])*.23,
+    offset:!!plate&&!!deck&&deck.at[1]<plate.at[1]-plate.size[1]*.6&&deck.at[2]>plate.at[2]+plate.size[2],
+    details:!!deck&&braces.length===2&&braces.every(brace=>brace.at[1]<deck.at[1]&&Math.abs(brace.at[2]-deck.at[2])<.03)};
+}
+
 function attachmentChecks(kind,prompt,rows){
   const {parts}=layoutReader(rows,prompt,{graph:!baseline,combined:!!baseline});
   const {sdf}=compileFabricationRecipe({parts});
@@ -305,7 +339,11 @@ function attachmentChecks(kind,prompt,rows){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=attachments?[
+  const cases=proportions?[
+    ["boot-scraper","A boot scraper with a wide low gray base, a long narrow black brush on top near the left edge, and a long narrow brown brush on top near the right edge"],
+    ["hanging-planter","A hanging planter with a wide shallow green bowl with an open top and a slender silver hanger above the bowl near its back edge"],
+    ["fold-down-table","Fold-down table made from a thin tall blue wall plate with a wide thin wooden tabletop on its front near the lower edge and two yellow wedge braces under the tabletop"],
+  ]:attachments?[
     ["wall-bracket","Wall bracket made from a tall thin gray wall plate with a wide thin wooden shelf on its front and two black hooks under the shelf"],
     ["control-panel","A black control panel with three yellow knobs on its front and a red warning light above the panel"],
     ["two-bin-rack","A gray pedestal with a green box on the left and a blue box on the right. Only the green box has an open top"],
@@ -360,7 +398,7 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const timed=oneCall||bends||endDetails||combined||attachments;
+  const timed=oneCall||bends||endDetails||combined||attachments||proportions;
   const textOnly=openText||natural||layout||shortPrompts||timed;
   const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
@@ -407,9 +445,9 @@ async function compareMethods(url,debugOrigin){
     }
     const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends||endDetails||combined||attachments)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails||combined||attachments||proportions)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     if(endDetails)checkEndGeometry(kind,prompt,modelRows);
-    const features=attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
+    const features=proportions?proportionChecks(kind,prompt,modelRows):attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
     if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
@@ -463,11 +501,11 @@ async function compareMethods(url,debugOrigin){
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
+    const dx=proportions?(kind==='boot-scraper'?.78:kind==='hanging-planter'?-1.12:1.06):attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
       kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
       kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
-    const dz=kind==='spyglass'||kind==='inspection-viewer'?.95:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
-    const aimHeight=attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
+    const dz=proportions?(kind==='boot-scraper'?1.64:2.10):kind==='spyglass'||kind==='inspection-viewer'?.95:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
+    const aimHeight=proportions?(kind==='boot-scraper'?.25:kind==='hanging-planter'?.83:.93):attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
       closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
@@ -480,7 +518,7 @@ async function compareMethods(url,debugOrigin){
     }`);
     await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments)&&{modelCalls:modelCalls-callsBefore}),
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions)&&{modelCalls:modelCalls-callsBefore}),
       ...(features&&{features})});
     await player.close();
   }
@@ -604,7 +642,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);

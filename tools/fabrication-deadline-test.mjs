@@ -111,6 +111,12 @@ try{
   assert.equal(attached[2].at[1],attached[1].at[1]);
   assert.equal(alternate[2].at[1],alternate[0].at[1]);
   assert.throws(()=>readFabricationLayout(tree.replace('front beam','front missing'),'',{graph:true}),/attachment reference/);
+  const sized=readFabricationLayout('plate box blue 18 20 4 base\ndeck box wood r10 r1 12 front plate @y-7','',{graph:true}).parts;
+  assert.equal(sized[1].size[0],sized[0].size[0],'relative width tracks the mounting part');
+  assert.equal(sized[1].size[1],sized[0].size[1]*.1);
+  assert(sized[1].at[1]<sized[0].at[1]-sized[0].size[1]*.68,'the joint is below the center');
+  assert(sized[1].at[2]>sized[0].at[2],'a tangential offset does not move the part off the face');
+  assert.throws(()=>readFabricationLayout('plate box blue r10 20 4 base','',{graph:true}),/dimensions/);
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');
