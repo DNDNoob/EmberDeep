@@ -23,7 +23,8 @@ const instructions=[
 const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b/i;
 const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
 const shortInstructions=[
-  'You are a product designer. List 3 to 5 physical parts that distinguish the named object. Only mention components normally present. Describe their relative positions. Use everyday nouns. Example: shopping cart → wire basket, two pairs of wheels underneath, push handle behind. Example: padlock → thick metal body, U-shaped shackle on top, keyhole in the front. First output one short line of noun phrases.',
+  'Start immediately with one line of 3 to 5 concise comma-separated physical parts. No heading, prose, or leading blank line. Include obvious counts and positions. Keep the first line under 24 words.',
+  'First line example for a padlock: thick metal body, U-shaped shackle on top, keyhole in the front.',
   'After that first line, give up to four geometry rows: name shape color width height depth placement parent. Use box, sphere, cylinder, cone, roof, torus or capsule with integer sizes. The first geometry row ends in base. For the other rows, use above, below, left, right, front, back, sides, cut-top or cut-front and name their parent.',
 ].join('\n');
 const bendInstructions=[
@@ -160,7 +161,7 @@ export async function createFabricationPlanner({
     const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
-    const brief=short?subject:definition&&!combination&&!graph?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
+    const brief=definition&&!combination&&!graph?`${short?subject:label}\nMeaning: ${definition.slice(0,short?110:220)}`:short?subject:label;
     const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
       const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
       return assembleFabricationComponents(inventory,definition,label);

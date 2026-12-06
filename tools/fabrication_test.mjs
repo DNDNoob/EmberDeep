@@ -47,6 +47,7 @@ const endDetails=process.env.FABRICATION_TEST_END_DETAILS==='1';
 const combined=process.env.FABRICATION_TEST_COMBINED==='1';
 const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
+const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
 const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
@@ -54,7 +55,7 @@ const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.
 const graphRequest=baselineRoot?(await importBaseline('tools/fabrication-planner.mjs')).usesFabricationGraph:usesFabricationGraph;
 let modelCalls=0;
 let modelRows;
-if(bends||endDetails||combined||attachments||proportions){
+if(bends||endDetails||combined||attachments||proportions||displayProps){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
   globalThis.fetch=async (input,options)=>{
@@ -339,7 +340,10 @@ function attachmentChecks(kind,prompt,rows){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=proportions?[
+  const cases=displayProps?[
+    ["rally-car","Red rally car"],
+    ["sci-fi-prop","A decorative sci-fi bazooka display prop with a horizontal long purple rectangular body, a small teal box above the body and gold spheres at both ends of the body"],
+  ]:proportions?[
     ["boot-scraper","A boot scraper with a wide low gray base, a long narrow black brush on top near the left edge, and a long narrow brown brush on top near the right edge"],
     ["hanging-planter","A hanging planter with a wide shallow green bowl with an open top and a slender silver hanger above the bowl near its back edge"],
     ["fold-down-table","Fold-down table made from a thin tall blue wall plate with a wide thin wooden tabletop on its front near the lower edge and two yellow wedge braces under the tabletop"],
@@ -398,7 +402,7 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const timed=oneCall||bends||endDetails||combined||attachments||proportions;
+  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps;
   const textOnly=openText||natural||layout||shortPrompts||timed;
   const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
@@ -445,7 +449,7 @@ async function compareMethods(url,debugOrigin){
     }
     const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends||endDetails||combined||attachments||proportions)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails||combined||attachments||proportions||displayProps)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     if(endDetails)checkEndGeometry(kind,prompt,modelRows);
     const features=proportions?proportionChecks(kind,prompt,modelRows):attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
     if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
@@ -501,11 +505,11 @@ async function compareMethods(url,debugOrigin){
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=proportions?(kind==='boot-scraper'?.78:kind==='hanging-planter'?-1.12:1.06):attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
+    const dx=displayProps?(kind==='rally-car'?2.0:.85):proportions?(kind==='boot-scraper'?.78:kind==='hanging-planter'?-1.12:1.06):attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
       kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
       kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
     const dz=proportions?(kind==='boot-scraper'?1.64:2.10):kind==='spyglass'||kind==='inspection-viewer'?.95:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
-    const aimHeight=proportions?(kind==='boot-scraper'?.25:kind==='hanging-planter'?.83:.93):attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
+    const aimHeight=displayProps?.57:proportions?(kind==='boot-scraper'?.25:kind==='hanging-planter'?.83:.93):attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
       closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
@@ -518,7 +522,7 @@ async function compareMethods(url,debugOrigin){
     }`);
     await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions)&&{modelCalls:modelCalls-callsBefore}),
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps)&&{modelCalls:modelCalls-callsBefore}),
       ...(features&&{features})});
     await player.close();
   }
@@ -642,7 +646,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);

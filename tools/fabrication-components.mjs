@@ -18,6 +18,7 @@ const featureWords={
   housing:/\b(?:box|housing|case|enclosure|cabinet)s?\b/,
   tube:/\b(?:tube|cylinder|barrel|cylindrical body)s?\b/,
   wheel:/\b(?:wheels?|tires?)\b/,
+  cabin:/\b(?:cabins?|cockpits?|cabs?|windshields?|windscreens?)\b/,
   foot:/\b(?:feet|legs|tripod)\b/,
   post:/\b(?:post|pedestal)s?\b/,
   roof:/\b(?:roof|canopy)s?\b/,
@@ -82,6 +83,8 @@ export function assembleFabricationComponents(inventory,definition='',prompt='')
   if(bars)return validateFabricationRecipe({parts:bars});
   const roles=new Set(Object.keys(featureWords).filter(name=>featureWords[name].test(evidence)));
   const has=name=>roles.has(name);
+  const coveredBody=has('cabin')||has('roof')||
+    /\b(?:motor|road|passenger) vehicle\b/.test(definition)&&!(/\b(?:open[- ]top|roofless|convertible)\b/i.test(`${prompt} ${inventory}`));
   const base=primaryPart(roles,evidence);
   if(!base)return null;
   const [shape,dimensions,baseColor,rotate]=base;
@@ -127,13 +130,16 @@ export function assembleFabricationComponents(inventory,definition='',prompt='')
     add('cylinder',[0,.034,0],[w*.62,.034,d*.62],color);
   }
 
-  if(shape==='taperBox'||has('opening')||has('spout')&&!has('lid')){
+  if(shape==='taperBox'&&has('tray')||has('opening')||has('spout')&&!has('lid')){
     if(shape==='taperBox'||shape==='cylinder'||shape==='flutedCylinder'){
       const cut=shape==='flutedCylinder'?'cylinder':shape;
       add(cut,[0,y+.085,0],[w-.05,h,d-.05],color,{subtract:true});
     }
   }
-  if(has('roof'))add('roof',[0,top+.105,0],[w+.056,.13,d+.045],'#ae493d');
+  if(has('wheel')&&!has('tray')&&coveredBody){
+    add('taperBox',[0,top+.08,-depth*.06],[w*.78,.12,depth*.55],'#344b61');
+    add('box',[0,top+.18,-depth*.06],[w*.66,.026,depth*.46],color);
+  }else if(has('roof'))add('roof',[0,top+.105,0],[w+.056,.13,d+.045],'#ae493d');
   if(has('door')){
     if(has('roof')){
       add('cylinder',[0,y+.04,depth-.04],[.084,.16,.084],dark,{rotate:[90,0,0],subtract:true});
@@ -188,7 +194,7 @@ export function assembleFabricationComponents(inventory,definition='',prompt='')
     if(has('blade')&&shape==='scoop'){
       shaft(add,[0,top-.06,.015],[0,top+1.03,.015],.032,wood);
       add('torus',[0,top+1.04,.015],[.071,.025,.025],dark,{rotate:[90,0,0]});
-    }else if(has('wheel')){
+    }else if(has('wheel')&&has('tray')){
       for(const side of [-1,1]){
         shaft(add,[side*w*.59,elevation+.026,depth*.54],[side*w*.59,elevation+.095,-depth*1.47],.031,dark);
         shaft(add,[side*w*.59,elevation+.095,-depth*1.40],[side*w*.59,elevation+.10,-depth*1.69],.034,wood);
