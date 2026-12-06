@@ -24,6 +24,9 @@ assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron)).colors,nu
 assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).figure,false);
 assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).colors,vertexColors);
 assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,true)).figure,true);
+const vertexGloss=Uint8Array.of(0,128,255,0);
+assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss)).gloss,vertexGloss);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).gloss,null);
 
 const chrome=process.env.LIFT_BROWSER||[
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -49,7 +52,8 @@ const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
 const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
 const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
-const surfacePatches=process.env.FABRICATION_TEST_SURFACE_PATCHES==='1';
+const recesses=process.env.FABRICATION_TEST_RECESSES==='1';
+const surfacePatches=recesses||process.env.FABRICATION_TEST_SURFACE_PATCHES==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
 const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
@@ -345,6 +349,7 @@ async function compareMethods(url,debugOrigin){
   const cases=surfacePatches?[
     ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear. Small upper side windows and lower side panel seams."],
     ["cabinet","Tall teal cabinet with one centered upper front window and two lower front panel seams."],
+    ...(recesses?[["equipment-case","Wide low gray equipment case with one small upper front window and two lower front panel seams."]]:[]),
   ]:sections?[
     ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear."],
     ["sci-fi-prop","Sealed decorative sci-fi bazooka prop in purple with three cross-sections: rounded ends and a wider cylindrical middle."],
@@ -492,7 +497,7 @@ async function compareMethods(url,debugOrigin){
       return {x,z,asset,count,scale:prop.scale.y,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
     })()`),'placed '+kind);
     assert(placed.colored&&placed.count>100);
-    let windowVertices;
+    let windowVertices,glossVertices;
     if(surfacePatches){
       windowVertices=await player.evaluate(`(()=>{
         const color=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.color;
@@ -504,6 +509,16 @@ async function compareMethods(url,debugOrigin){
         return tinted;
       })()`);
       if(!baseline)assert(windowVertices>=12,`${kind} keeps its window tint in the baked mesh`);
+      if(recesses){
+        glossVertices=await player.evaluate(`(()=>{
+          const gloss=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.fabricationGloss;
+          if(!gloss)return 0;
+          let glossy=0;
+          for(let i=0;i<gloss.count;i++)if(gloss.getX(i)>.7)glossy++;
+          return glossy;
+        })()`);
+        if(!baseline)assert(glossVertices>=12,`${kind} keeps its glossy inset in the placed mesh`);
+      }
     }
     if(bends){
       const silhouette=await player.evaluate(`(()=>{
@@ -564,6 +579,7 @@ async function compareMethods(url,debugOrigin){
     assert.deepEqual(player.errors,[]);
     results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)&&{modelCalls:modelCalls-callsBefore}),
       ...(surfacePatches&&{windowVertices}),
+      ...(recesses&&{glossVertices}),
       ...(features&&{features})});
     await player.close();
   }

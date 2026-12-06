@@ -146,6 +146,18 @@ try{
   assert.notDeepEqual(marked.color(.135,.2,.15),bare.color(.135,.2,.15),'only the seam outline is colored');
   assert.deepEqual(marked.color(0,.2,.15),bare.color(0,.2,.15));
   assert.equal(marked.sdf(.135,.2,.15),bare.sdf(.135,.2,.15),'a patch does not change the body mesh');
+  const recessedPanel={...panel,patches:[
+    {kind:'window',face:'front',at:[0,.5],size:[.45,.25],depth:1.18},
+    {kind:'seam',face:'front',at:[0,-.5],size:[.45,.24],depth:1.05},
+  ]};
+  const recessed=compileFabricationRecipe({parts:[recessedPanel]});
+  assert(recessed.sdf(0,.6,.145)>0&&recessed.sdf(0,.6,.11)<0,'the window has a recessed floor');
+  assert(recessed.sdf(.135,.2,.146)>0&&recessed.sdf(0,.2,.146)<0,'the seam carves the outline alone');
+  assert(recessed.appearance(0,.6,.136).gloss>200&&recessed.appearance(0,.6,-.15).gloss===0);
+  const thin=compileFabricationRecipe({parts:[recessedPanel,
+    {...panel,at:[0,.4,-.018],size:[.26,.36,.145],subtract:true},
+  ]});
+  assert(thin.sdf(0,.6,.145)<0,'a recess leaves a thin wall intact');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

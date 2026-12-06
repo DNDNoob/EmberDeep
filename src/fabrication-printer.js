@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
-import {fabricationGeometry,fetchFabricationAsset} from './fabrication.js';
+import {fabricationGeometry,fetchFabricationAsset,styleFabricationMaterial} from './fabrication.js';
 import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES} from './fabrication-protocol.js';
 
 export function createFabricationPrinter(){
@@ -17,6 +17,7 @@ export function createFabricationPrinter(){
   const amber=material(0xffb764,{emissive:0xd54e14,emissiveIntensity:1.5});
   const filament=material(0x79e8dc,{emissive:0x26988a,emissiveIntensity:1.35});
   const objectMaterial=material(0xffffff,{vertexColors:true,emissive:0x1b3737});
+  const glossyObject=styleFabricationMaterial(objectMaterial.clone(),{gloss:true});
   const neutral=material(0xc7bba3,{emissive:0x2a2418});
   const cube=new THREE.BoxGeometry();
   const box=(parent,mat,x,y,z,w,h,d)=>{
@@ -109,7 +110,7 @@ export function createFabricationPrinter(){
     clearResult();
     if(output)void fetchFabricationAsset(output).then(data=>{
       if(currentAsset!==output||busy)return;
-      finished=new THREE.Mesh(fabricationGeometry(data),data.colors?objectMaterial:neutral);
+      finished=new THREE.Mesh(fabricationGeometry(data),data.gloss?glossyObject:data.colors?objectMaterial:neutral);
       finished.name='Printed prop on bed';
       finished.position.set(chamberX,bedY+.013,0);
       finished.rotation.y=rotation;

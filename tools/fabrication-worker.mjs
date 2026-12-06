@@ -11,14 +11,21 @@ import {compileFabricationRecipe} from './fabrication-recipe.mjs';
 function bakeText(prompt,resolution,plan){
   const start=performance.now();
   const recipe=plan?compileFabricationRecipe(plan,resolution):textFabricationRecipe(prompt);
-  const {bounds,sdf,color,kind}=recipe;
+  const {bounds,sdf,color,appearance,kind}=recipe;
   const cell=Math.max(...bounds.slice(3).map((end,axis)=>end-bounds[axis]))/(resolution-1);
   const planned=performance.now();
   const mesh=sculptIndexed(sdf,bounds,cell);
   const meshed=performance.now();
   const colors=new Uint8Array(mesh.P.length);
-  for(let i=0;i<colors.length;i+=3)colors.set(color(mesh.P[i],mesh.P[i+1],mesh.P[i+2]),i);
-  const buffer=encodeFabricationMesh(mesh,colors);
+  const gloss=appearance?new Uint8Array(mesh.P.length/3):undefined;
+  for(let i=0;i<colors.length;i+=3){
+    if(appearance){
+      const surface=appearance(mesh.P[i],mesh.P[i+1],mesh.P[i+2]);
+      colors.set(surface.color,i);
+      gloss[i/3]=surface.gloss;
+    }else colors.set(color(mesh.P[i],mesh.P[i+1],mesh.P[i+2]),i);
+  }
+  const buffer=encodeFabricationMesh(mesh,colors,false,gloss);
   const done=performance.now();
   return {buffer,detail:{source:'text',kind,resolution,parts:recipe.parts},timing:{
     decodeMs:0,reconstructionMs:planned-start,meshMs:meshed-planned,
