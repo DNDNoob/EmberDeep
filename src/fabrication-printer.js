@@ -18,6 +18,7 @@ export function createFabricationPrinter(){
   const filament=material(0x79e8dc,{emissive:0x26988a,emissiveIntensity:1.35});
   const objectMaterial=material(0xffffff,{vertexColors:true,emissive:0x1b3737});
   const glossyObject=styleFabricationMaterial(objectMaterial.clone(),{gloss:true});
+  const outlinedObject=styleFabricationMaterial(objectMaterial.clone(),{gloss:true,outlines:true});
   const neutral=material(0xc7bba3,{emissive:0x2a2418});
   const cube=new THREE.BoxGeometry();
   const box=(parent,mat,x,y,z,w,h,d)=>{
@@ -110,7 +111,7 @@ export function createFabricationPrinter(){
     clearResult();
     if(output)void fetchFabricationAsset(output).then(data=>{
       if(currentAsset!==output||busy)return;
-      finished=new THREE.Mesh(fabricationGeometry(data),data.gloss?glossyObject:data.colors?objectMaterial:neutral);
+      finished=new THREE.Mesh(fabricationGeometry(data),data.outlines?outlinedObject:data.gloss?glossyObject:data.colors?objectMaterial:neutral);
       finished.name='Printed prop on bed';
       finished.position.set(chamberX,bedY+.013,0);
       finished.rotation.y=rotation;

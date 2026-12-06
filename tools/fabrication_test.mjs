@@ -27,6 +27,11 @@ assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColor
 const vertexGloss=Uint8Array.of(0,128,255,0);
 assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss)).gloss,vertexGloss);
 assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).gloss,null);
+const vertexOutlines=Uint8Array.from({length:16},(_,i)=>i*17);
+const detailedMesh=decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss,vertexOutlines));
+assert.deepEqual(detailedMesh.gloss,vertexGloss);
+assert.deepEqual(detailedMesh.outlines,vertexOutlines);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss)).outlines,null);
 
 const chrome=process.env.LIFT_BROWSER||[
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -52,7 +57,8 @@ const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
 const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
 const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
-const recesses=process.env.FABRICATION_TEST_RECESSES==='1';
+const distances=process.env.FABRICATION_TEST_DISTANCES==='1';
+const recesses=distances||process.env.FABRICATION_TEST_RECESSES==='1';
 const surfacePatches=recesses||process.env.FABRICATION_TEST_SURFACE_PATCHES==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
@@ -123,6 +129,10 @@ async function page(url,debugOrigin){
   socket.addEventListener('message',({data})=>{
     const message=JSON.parse(data);
     if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+    if(distances&&message.method==='Runtime.consoleAPICalled'&&message.params.type==='error'){
+      const detail=message.params.args.map(value=>value.value??value.description??'').join(' ');
+      if(/WebGLProgram|shader error/i.test(detail))errors.push(detail);
+    }
     const request=pending.get(message.id);
     if(request){
       pending.delete(message.id);
@@ -497,7 +507,7 @@ async function compareMethods(url,debugOrigin){
       return {x,z,asset,count,scale:prop.scale.y,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
     })()`),'placed '+kind);
     assert(placed.colored&&placed.count>100);
-    let windowVertices,glossVertices;
+    let windowVertices,glossVertices,outlineVertices;
     if(surfacePatches){
       windowVertices=await player.evaluate(`(()=>{
         const color=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.color;
@@ -518,6 +528,16 @@ async function compareMethods(url,debugOrigin){
           return glossy;
         })()`);
         if(!baseline)assert(glossVertices>=12,`${kind} keeps its glossy inset in the placed mesh`);
+      }
+      if(distances){
+        outlineVertices=await player.evaluate(`(()=>{
+          const outline=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.fabricationOutlines;
+          if(!outline)return 0;
+          let count=0;
+          for(let i=0;i<outline.count;i++)if(outline.getZ(i)>.9||outline.getW(i)>.9)count++;
+          return count;
+        })()`);
+        if(!baseline)assert(outlineVertices>=24,`${kind} contains the baked outline fields`);
       }
     }
     if(bends){
@@ -557,7 +577,38 @@ async function compareMethods(url,debugOrigin){
       hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
       hub.update(1/60);
     }`);
-    if(sections||surfacePatches){
+    if(distances){
+      await player.evaluate(`{
+        const {hub,renderer}=__game;
+        const target=hub.camera.position.clone().set(${placed.x},${placed.size[1]*placed.scale*.48},${placed.z});
+        const render=renderer.render;
+        const lights=[];
+        hub.scene.traverse(object=>{if(object.isLight)lights.push(object)});
+        window.distanceFrame={target,meters:2,level:1,actual:0};
+        renderer.render=function(scene,camera){
+          if(scene!==hub.scene||camera!==hub.camera)return render.call(this,scene,camera);
+          const {meters,level}=window.distanceFrame;
+          const y=1.56-target.y;
+          const reach=Math.sqrt(meters*meters-y*y);
+          const azimuth=${kind==='rally-car'?1.30:.46};
+          const eye=camera.position.clone(),view=camera.quaternion.clone();
+          camera.position.set(target.x+reach*Math.sin(azimuth),target.y+y,target.z+reach*Math.cos(azimuth));
+          camera.lookAt(target);
+          window.distanceFrame.actual=camera.position.distanceTo(target);
+          const intensity=lights.map(light=>light.intensity);
+          for(let i=0;i<lights.length;i++)lights[i].intensity=intensity[i]*level;
+          try{return render.call(this,scene,camera)}finally{
+            for(let i=0;i<lights.length;i++)lights[i].intensity=intensity[i];
+            camera.position.copy(eye); camera.quaternion.copy(view);
+          }
+        };
+      }`);
+      for(const [lighting,level] of [['bright',1.15],['dim',.24]])for(const meters of [2,4,6]){
+        const actual=await player.evaluate(`Object.assign(window.distanceFrame,{meters:${meters},level:${level}}); __game.hubRender(); window.distanceFrame.actual`);
+        assert(Math.abs(actual-meters)<.02,`${kind} camera distance is ${actual}, expected ${meters}`);
+        await player.shot(`${kind}-${lighting}-${meters}m`);
+      }
+    }else if(sections||surfacePatches){
       const longZ=surfacePatches||placed.size[2]>=placed.size[0];
       const displayScale=surfacePatches?placed.scale:1;
       const distance=Math.max(1.75,Math.max(...placed.size)*displayScale*1.55);
@@ -580,6 +631,7 @@ async function compareMethods(url,debugOrigin){
     results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)&&{modelCalls:modelCalls-callsBefore}),
       ...(surfacePatches&&{windowVertices}),
       ...(recesses&&{glossVertices}),
+      ...(distances&&{outlineVertices}),
       ...(features&&{features})});
     await player.close();
   }
