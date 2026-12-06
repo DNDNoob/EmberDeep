@@ -241,9 +241,10 @@ function spindleColor(part,x,y,z){
   return part.rgb.map(channel=>Math.round(channel*tint));
 }
 
-function surfacePatchAt(part,x,y,z,cell){
+function surfacePatchAt(part,x,y,z,cell,outlines){
   if(!part.patches?.length)return null;
   const local=part.toLocal(x,y,z);
+  let surface=null;
   for(const {kind,axes:[axis,sign,u,v],at,size,depth=0} of part.patches){
     if(sign*local[axis]<0)continue;
     const du=local[u]-at[0]*part.extent[u],dv=local[v]-at[1]*part.extent[v];
@@ -252,13 +253,24 @@ function surfacePatchAt(part,x,y,z,cell){
     const a=Math.abs(du)-hu+radius,b=Math.abs(dv)-hv+radius;
     const edge=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(0,Math.max(a,b))-radius;
     const mask=kind==='window'?edge:Math.abs(edge)-Math.max(cell*(depth?1.02:.78),Math.min(hu,hv)*.085);
-    if(mask>cell*.48)continue;
+    if(mask>(outlines?cell*4:cell*.48))continue;
     const offset=local.slice();
     offset[axis]+=sign*cell*.4;
-    if(part.distance(...offset)-part.distance(...local)<cell*.13)continue;
-    return {kind,mask,depth,axis,sign,gradient:Math.max(0,dv/hv)};
+    const facing=part.distance(...offset)-part.distance(...local);
+    if(facing<cell*.13)continue;
+    if(outlines&&facing>=cell*.215){
+      const channel=kind==='window'?0:1;
+      if(outlines[channel+2]===0||Math.abs(edge)<Math.abs(outlines[channel])){
+        outlines[channel]=edge;
+        outlines[channel+2]=255;
+      }
+    }
+    if(!surface&&mask<=cell*.48){
+      surface={kind,mask,depth,axis,sign,gradient:Math.max(0,dv/hv)};
+      if(!outlines)return surface;
+    }
   }
-  return null;
+  return surface;
 }
 
 export function compileFabricationRecipe(recipe,resolution=72){
@@ -270,7 +282,7 @@ export function compileFabricationRecipe(recipe,resolution=72){
   const margin=.04*size;
   const fillet=.013*size;
   const cell=(size+2*margin)/(resolution-1);
-  const hasGloss=solids.some(part=>part.patches?.some(patch=>patch.depth&&patch.kind==='window'));
+  const hasDetails=solids.some(part=>part.patches?.length);
   for(const part of solids)part.recess=part.patches?.some(patch=>patch.depth);
   function samplePart(part,x,y,z){
     const d=part.sdf(x,y,z);
@@ -289,7 +301,7 @@ export function compileFabricationRecipe(recipe,resolution=72){
     }
     return d+depth;
   }
-  function surfaceAppearance(x,y,z){
+  function surfaceAppearance(x,y,z,withOutlines=false){
     let closest=Infinity,surface=solids[0];
     for(const part of solids){
       const d=samplePart(part,x,y,z);
@@ -306,7 +318,8 @@ export function compileFabricationRecipe(recipe,resolution=72){
       }
     }
     let color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
-    const patch=cutSurface?null:surfacePatchAt(surface,x,y,z,cell);
+    const outline=withOutlines?[4*cell,4*cell,0,0]:null;
+    const patch=cutSurface?null:surfacePatchAt(surface,x,y,z,cell,outline);
     let gloss=0;
     if(patch){
       const ink=patch.kind==='window'?[29,51,70].map(channel=>channel+Math.round(17*patch.gradient)):[24,26,31];
@@ -314,10 +327,13 @@ export function compileFabricationRecipe(recipe,resolution=72){
       color=color.map((channel,i)=>Math.round(channel+(ink[i]-channel)*opacity));
       if(patch.kind==='window'&&patch.depth)gloss=Math.round(255*opacity);
     }
-    return {color:light===1?color:color.map(channel=>Math.round(channel*light)),gloss};
+    if(outline){
+      for(let i=0;i<2;i++)outline[i]=Math.round(Math.max(0,Math.min(255,(outline[i]/cell+4)*255/8)));
+    }
+    return {color:light===1?color:color.map(channel=>Math.round(channel*light)),gloss,outline};
   }
   return {kind:'generated',parts:parts.length,bounds:[...low.map(n=>n-margin),...high.map(n=>n+margin)],
-    appearance:hasGloss?surfaceAppearance:undefined,
+    appearance:hasDetails?(x,y,z)=>surfaceAppearance(x,y,z,true):undefined,
     sdf(x,y,z){
       let d=Infinity,material;
       for(const part of solids){

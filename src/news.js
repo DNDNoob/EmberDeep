@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-06',title:'Keep Fabricator details visible farther away',
+    body:'Window rims and panel seams stay easier to see as you step back. The emphasis fades when the prop gets too distant for the detail to hold.'},
   {date:'2026-12-06',title:'Recessed windows and seams on printed props',
     body:'Fabricated windows now sit in shallow glossy insets, and panel seams are cut into the surface. The details follow curved bodies as well as flat faces.'},
   {date:'2026-12-06',title:'Add windows and panel seams to printed props',

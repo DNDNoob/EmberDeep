@@ -46,11 +46,12 @@ export function fabricationGeometry(data){
     geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   }
   if(data.gloss)geometry.setAttribute('fabricationGloss',new THREE.BufferAttribute(data.gloss,1,true));
+  if(data.outlines)geometry.setAttribute('fabricationOutlines',new THREE.BufferAttribute(data.outlines,4,true));
   return geometry;
 }
 
-export function styleFabricationMaterial(material,{fill=0,gloss=false}={}){
-  material.customProgramCacheKey=()=>'fabrication-'+fill+'-'+gloss;
+export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=false}={}){
+  material.customProgramCacheKey=()=>'fabrication-'+fill+'-'+gloss+'-'+outlines;
   material.onBeforeCompile=shader=>{
     if(gloss){
       shader.vertexShader=shader.vertexShader
@@ -64,6 +65,26 @@ export function styleFabricationMaterial(material,{fill=0,gloss=false}={}){
     const reflection=gloss?'\n totalEmissiveRadiance += vec3(0.12, 0.18, 0.24) * vFabricationGloss * pow(1.0 - abs(normal.z), 2.0);':'';
     shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
       '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * '+fill.toFixed(3)+';'+reflection);
+    if(outlines){
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\n attribute vec4 fabricationOutlines; varying vec4 vFabricationOutlines;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vFabricationOutlines = fabricationOutlines;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\n varying vec4 vFabricationOutlines;')
+        .replace('#include <opaque_fragment>',[
+          'vec2 field = vFabricationOutlines.xy * 8.0 - 4.0;',
+          'vec2 pixelsFromEdge = abs(field) / clamp(fwidth(field), vec2(0.028), vec2(0.85));',
+          'float viewDistance = length(vViewPosition);',
+          'float legibility = smoothstep(1.35, 3.5, viewDistance) * (1.0 - smoothstep(7.0, 10.0, viewDistance));',
+          'vec2 outline = (1.0 - smoothstep(vec2(0.55), vec2(1.65), pixelsFromEdge)) * smoothstep(vec2(0.65), vec2(0.94), vFabricationOutlines.zw) * legibility;',
+          'float lit = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));',
+          'vec3 windowRim = vec3(0.11, 0.17, 0.23);',
+          'vec3 seamRim = mix(vec3(0.083, 0.095, 0.112), vec3(0.016, 0.021, 0.028), step(0.10, lit));',
+          'outgoingLight = mix(outgoingLight, windowRim, outline.x * 0.82);',
+          'outgoingLight = mix(outgoingLight, seamRim, outline.y * 0.78);',
+          '#include <opaque_fragment>',
+        ].join('\n'));
+    }
   };
   return material;
 }
@@ -179,6 +200,8 @@ export function createFabricationStage(parent,onPlace){
   // A little fill keeps colors readable under the bay's dark lighting.
   const glossy=styleFabricationMaterial(painted.clone(),{fill:.48,gloss:true});
   const glossyGhost=styleFabricationMaterial(paintedGhost.clone(),{fill:.48,gloss:true});
+  const outlined=styleFabricationMaterial(painted.clone(),{fill:.48,gloss:true,outlines:true});
+  const outlinedGhost=styleFabricationMaterial(paintedGhost.clone(),{fill:.48,gloss:true,outlines:true});
   for(const material of [painted,paintedGhost])styleFabricationMaterial(material,{fill:.48});
   const controls=document.getElementById('fabricationControls');
   const thumbnail=document.getElementById('fabricationThumbnail');
@@ -193,7 +216,8 @@ export function createFabricationStage(parent,onPlace){
   const heading=new THREE.Vector3();
   function model(data,previewing=false){
     const geometry=fabricationGeometry(data);
-    const material=data.gloss?(previewing?glossyGhost:glossy):data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
+    const material=data.outlines?(previewing?outlinedGhost:outlined):data.gloss?(previewing?glossyGhost:glossy):
+      data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
     if(!data.figure||previewing)return new THREE.Mesh(geometry,material);
     const rig=rigFabricationFigure(geometry,material);
     rig.mesh.userData.fabricationRig=rig;
@@ -223,7 +247,8 @@ export function createFabricationStage(parent,onPlace){
       camera.right=size*thumbnail.width/thumbnail.height;camera.left=-camera.right;
       camera.position.copy(center).addScaledVector(new THREE.Vector3(.9,.62,1.2),radius*3);
       camera.lookAt(center);camera.updateProjectionMatrix();
-      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('fabricationGloss')?glossy:geometry.hasAttribute('color')?painted:solid);
+      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('fabricationOutlines')?outlined:
+        geometry.hasAttribute('fabricationGloss')?glossy:geometry.hasAttribute('color')?painted:solid);
       scene.add(preview.thumbnail);
     }
     if(preview.thumbnailYaw===nextYaw)return;

@@ -154,6 +154,11 @@ try{
   assert(recessed.sdf(0,.6,.145)>0&&recessed.sdf(0,.6,.11)<0,'the window has a recessed floor');
   assert(recessed.sdf(.135,.2,.146)>0&&recessed.sdf(0,.2,.146)<0,'the seam carves the outline alone');
   assert(recessed.appearance(0,.6,.136).gloss>200&&recessed.appearance(0,.6,-.15).gloss===0);
+  const encodedRim=recessed.appearance(.135,.6,.15).outline;
+  const encodedSeam=recessed.appearance(.135,.2,.145).outline;
+  assert(Math.abs(encodedRim[0]-127.5)<2&&encodedRim[2]===255,'the window edge is encoded at the projected face');
+  assert(Math.abs(encodedSeam[1]-127.5)<2&&encodedSeam[3]===255,'the seam has its own signed edge');
+  assert.deepEqual(recessed.appearance(.135,.6,-.15).outline,[255,255,0,0],'opposite faces have no outline coverage');
   const thin=compileFabricationRecipe({parts:[recessedPanel,
     {...panel,at:[0,.4,-.018],size:[.26,.36,.145],subtract:true},
   ]});

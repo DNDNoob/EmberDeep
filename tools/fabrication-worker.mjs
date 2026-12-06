@@ -18,14 +18,16 @@ function bakeText(prompt,resolution,plan){
   const meshed=performance.now();
   const colors=new Uint8Array(mesh.P.length);
   const gloss=appearance?new Uint8Array(mesh.P.length/3):undefined;
+  const outlines=appearance?new Uint8Array(mesh.P.length/3*4):undefined;
   for(let i=0;i<colors.length;i+=3){
     if(appearance){
       const surface=appearance(mesh.P[i],mesh.P[i+1],mesh.P[i+2]);
       colors.set(surface.color,i);
       gloss[i/3]=surface.gloss;
+      outlines.set(surface.outline,i/3*4);
     }else colors.set(color(mesh.P[i],mesh.P[i+1],mesh.P[i+2]),i);
   }
-  const buffer=encodeFabricationMesh(mesh,colors,false,gloss);
+  const buffer=encodeFabricationMesh(mesh,colors,false,gloss,outlines);
   const done=performance.now();
   return {buffer,detail:{source:'text',kind,resolution,parts:recipe.parts},timing:{
     decodeMs:0,reconstructionMs:planned-start,meshMs:meshed-planned,
