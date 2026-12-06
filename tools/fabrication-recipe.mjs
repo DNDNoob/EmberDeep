@@ -1,8 +1,10 @@
 import {noise,sdBox,sdEllipsoid,smin} from '../src/sculpt.js';
 import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
+import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade',...fabricationBendShapes];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum',...fabricationBendShapes];
+const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
@@ -16,12 +18,13 @@ export function validateFabricationRecipe(recipe){
     if(!part||!shapes.includes(part.shape)||!validVector(part.at,-2,2)||!validVector(part.size,.025,1.5)||
       (part.rotate!==undefined&&!validVector(part.rotate,-180,180))||
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
+      (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
       typeof part.color!=='string'||!(/^#[0-9a-f]{6}$/i.test(part.color))){
       throw new Error('The text model returned an invalid shape part.');
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
-      color:part.color.toLowerCase(),finish:part.finish,subtract:part.subtract===true};
+      color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true};
   });
   if(parts.every(part=>part.subtract))throw new Error('The shape plan needs at least one solid part.');
   return {parts};
@@ -32,9 +35,9 @@ function flatCylinder(r,y,h){
   return Math.hypot(Math.max(0,r),Math.max(0,v))+Math.min(Math.max(r,v),0);
 }
 
-function primitive(shape,[a,b,c]){
+function primitive(shape,[a,b,c],bore){
   switch(shape){
-    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':return fabricationBend(shape,[a,b,c]);
+    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
     case 'taperBox': {
       const bevel=Math.min(a,b,c)*.22;
@@ -82,11 +85,29 @@ function primitive(shape,[a,b,c]){
         return Math.abs(field)<.032?field+(noise(x*51,y*53,z*48)-.5)*.037:field;
       }};
     }
-    case 'cylinder': return {extent:[a,b,c],distance:(x,y,z)=>flatCylinder((Math.hypot(x/a,z/c)-1)*Math.min(a,c),y,b)};
-    case 'cone': {
+    case 'cylinder': {
+      const ra=fabricationBoreRadius(a),rc=fabricationBoreRadius(c);
+      const depth=Math.min(b*.8,fabricationSocketDepth(Math.min(a,c)));
+      return {extent:[a,b,c],distance(x,y,z){
+        const body=flatCylinder((Math.hypot(x/a,z/c)-1)*Math.min(a,c),y,b);
+        if(!bore)return body;
+        const radial=(Math.hypot(x/ra,z/rc)-1)*Math.min(ra,rc);
+        if(bore==='through')return Math.max(body,-flatCylinder(radial,y,b+.025));
+        const innerY=bore==='both'?Math.abs(y):bore==='start'?-y:y;
+        return Math.max(body,-Math.max(radial,b-depth-innerY));
+      }};
+    }
+    case 'cone': case 'frustum': {
       const slope=(c-a)/(2*b), factor=1/Math.hypot(1,slope), width=Math.max(a,c);
-      return {extent:[width,b,width],distance:(x,y,z)=>Math.max(
-        (Math.hypot(x,z)-a-(Math.max(-b,Math.min(b,y))+b)*slope)*factor,Math.abs(y)-b)};
+      const floor=bore==='start'||bore==='both'||bore==='through'?-b-.025:-b+.04;
+      const ceiling=bore==='tip'||bore==='both'||bore==='through'?b+.025:b-.04;
+      return {extent:[width,b,width],distance(x,y,z){
+        const radius=a+(Math.max(-b,Math.min(b,y))+b)*slope;
+        const radial=Math.hypot(x,z);
+        const body=Math.max((radial-radius)*factor,Math.abs(y)-b);
+        if(!bore)return body;
+        return Math.max(body,-Math.max((radial-fabricationBoreRadius(radius))*factor,floor-y,y-ceiling));
+      }};
     }
     case 'torus': return {extent:[a+b,b,a+b],distance:(x,y,z)=>Math.hypot(Math.hypot(x,z)-a,y)-b};
     case 'capsule': return {extent:[a,a+b,a],distance:(x,y,z)=>Math.hypot(x,Math.max(0,Math.abs(y)-b),z)-a};
@@ -103,14 +124,14 @@ function primitive(shape,[a,b,c]){
   }
 }
 
-function orientPart({shape,size,rotate}){
+function orientPart({shape,size,rotate,bore}){
   const [rx,ry,rz]=rotate.map(angle=>angle*Math.PI/180);
   const [sx,sy,sz]=[Math.sin(rx),Math.sin(ry),Math.sin(rz)];
   const [cx,cy,cz]=[Math.cos(rx),Math.cos(ry),Math.cos(rz)];
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance,path}=primitive(shape,size);
+  const {extent,distance,path}=primitive(shape,size,bore);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
   return {distance,half,m,path};
 }
@@ -119,11 +140,30 @@ export function fabricationPartHalfExtents(part){
   return orientPart(part).half;
 }
 
+function partWorldPoint(part,m,[x,y,z]){
+  return part.at.map((at,axis)=>at+m[axis*3]*x+m[axis*3+1]*y+m[axis*3+2]*z);
+}
+
 export function fabricationBendAnchors(part){
   const {m,path}=orientPart(part);
   if(!path)return null;
-  const toWorld=([x,y,z])=>part.at.map((at,axis)=>at+m[axis*3]*x+m[axis*3+1]*y+m[axis*3+2]*z);
-  return {start:toWorld(path[0]),tip:toWorld(path.at(-1)),previous:toWorld(path.at(-2))};
+  return {start:partWorldPoint(part,m,path[0]),next:partWorldPoint(part,m,path[1]),
+    tip:partWorldPoint(part,m,path.at(-1)),previous:partWorldPoint(part,m,path.at(-2))};
+}
+
+export function fabricationEndFrame(part,side){
+  if(!boreShapes.includes(part.shape))return null;
+  const {m,path}=orientPart(part);
+  const start=side==='start';
+  const sign=start?-1:1;
+  const point=path?(start?path[0]:path.at(-1)):[0,sign*part.size[1],0];
+  const inward=path?(start?path[1]:path.at(-2)):[0,0,0];
+  const at=partWorldPoint(part,m,point);
+  const behind=partWorldPoint(part,m,inward);
+  const delta=at.map((v,i)=>v-behind[i]);
+  const length=Math.hypot(...delta);
+  const radius=path?part.size[2]:part.shape==='frustum'?part.size[start?0:2]:Math.min(part.size[0],part.size[2]);
+  return {at,normal:delta.map(value=>value/length),radius};
 }
 
 function composePart(part){

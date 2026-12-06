@@ -9,6 +9,8 @@ import {fileURLToPath} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createFabricationServer} from './fabrication-server.mjs';
+import {readFabricationLayout} from './fabrication-layout.mjs';
+import {compileFabricationRecipe,fabricationBendAnchors,fabricationEndFrame} from './fabrication-recipe.mjs';
 import {FABRICATION_BAY,FABRICATION_DESK,FABRICATION_SCREEN,decodeFabricationMesh,encodeFabricationMesh,
   readFabricationPlacement} from '../src/fabrication-protocol.js';
 
@@ -40,14 +42,19 @@ const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
 const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
 const oneCall=process.env.FABRICATION_TEST_ONE_CALL==='1';
 const bends=process.env.FABRICATION_TEST_BENDS==='1';
+const endDetails=process.env.FABRICATION_TEST_END_DETAILS==='1';
 let modelCalls=0;
-if(bends){
+let modelRows;
+if(bends||endDetails){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
-  globalThis.fetch=(input,options)=>{
+  globalThis.fetch=async (input,options)=>{
     const url=new URL(input);
-    if(url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST')modelCalls++;
-    return nativeFetch(input,options);
+    const isModel=url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST';
+    if(isModel)modelCalls++;
+    const response=await nativeFetch(input,options);
+    if(endDetails&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
+    return response;
   };
 }
 const printer=process.env.FABRICATION_TEST_PRINTER==='1';
@@ -177,9 +184,54 @@ async function page(url,debugOrigin){
   }};
 }
 
+function checkEndGeometry(kind,prompt,rows){
+  const plan=readFabricationLayout(rows,prompt);
+  const {sdf}=compileFabricationRecipe(plan);
+  const isPeriscope=kind==='periscope-ends';
+  const isDrain=kind==='drain-elbow';
+  const isShade=kind==='lamp-shade';
+  const bodies=plan.parts.filter(part=>isDrain?part.shape.startsWith('elbow')&&part.bore==='through':
+    isShade?part.shape==='frustum'&&part.bore==='start':part.bore==='tip');
+  assert.equal(bodies.length,isPeriscope?2:1,`${kind} has the requested detailed ends`);
+  const sides=isDrain?['start','tip']:isShade?['start']:['tip'];
+  for(const body of bodies){
+    if(isDrain){
+      const {start,next,tip}=fabricationBendAnchors(body);
+      for(const [a,b] of [[start,next],[next,tip]])for(const t of [0,.25,.5,.75,1]){
+        assert(sdf(...a.map((value,i)=>value+(b[i]-value)*t))>0,'the drain passage is continuous across the bend');
+      }
+    }
+    if(isShade){
+      const ceiling=fabricationEndFrame(body,'tip');
+      assert(sdf(...ceiling.at.map((value,i)=>value-ceiling.normal[i]*.015))<0,'the other end of the shade stays closed');
+    }
+    for(const side of sides){
+      const {at,normal,radius}=fabricationEndFrame(body,side);
+      const behind=depth=>at.map((value,i)=>value-normal[i]*depth);
+      assert(sdf(...behind(.008))>0,`${kind} has a visible open mouth before the rim or insert`);
+      const axis=Math.abs(normal[2])>.8?0:2;
+      const lip=behind(.007);
+      lip[axis]+=.99*radius;
+      assert(sdf(...lip)<0,`${kind} retains a solid rim around the mouth`);
+      if(!isDrain&&!isShade){
+        const lens=plan.parts.find(part=>!part.bore&&part.shape==='cylinder'&&part.color==='#315ca8'&&
+          Math.hypot(...part.at.map((value,i)=>value-at[i]))<.15);
+        assert(lens,`${kind} has an insert behind its rim`);
+        const inset=normal.reduce((sum,value,i)=>sum+value*(at[i]-lens.at[i]),0)-lens.size[1];
+        assert(inset>.01&&sdf(...lens.at)<0,`${kind} has a seated, recessed lens`);
+      }
+    }
+  }
+}
+
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=bends?[
+  const cases=endDetails?[
+    ['periscope-ends','A tall silver periscope with two short right-angle ends, recessed blue lenses at both ends, and dark gray rims'],
+    ['drain-elbow','A gray drain elbow lying flat with a 90-degree bend, an open passage at both ends, and silver rims'],
+    ['spyglass','A horizontal brass spyglass with a dark blue recessed lens and a gold rim at the front'],
+    ['lamp-shade','A cream tapered lamp shade, tipped on its side, open underneath, with a dark gray rim'],
+  ]:bends?[
     ['periscope','A tall silver periscope with two short right-angle ends'],
     ['lamp-left','A gooseneck desk lamp with a black round base, a teal arm that bends left, and a cream shade at its tip'],
     ['lamp-right','A gooseneck desk lamp with a black round base, a teal arm that bends right, and a cream shade at its tip'],
@@ -219,8 +271,9 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const textOnly=openText||natural||layout||shortPrompts||oneCall||bends;
-  const focused=(layout||shortPrompts||oneCall||bends)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const timed=oneCall||bends||endDetails;
+  const textOnly=openText||natural||layout||shortPrompts||timed;
+  const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
@@ -252,15 +305,16 @@ async function compareMethods(url,debugOrigin){
     }`);
     let readyMs;
     try{
-      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',oneCall||bends?5200:undefined));
+      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',timed?5200:undefined));
     }catch(error){
       await player.shot(kind+'-failed');
       const status=await player.evaluate("document.getElementById('fabricationStatus').textContent");
       throw new Error(error.message+' '+status);
     }
-    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(oneCall||bends?5000:0));
+    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(endDetails)checkEndGeometry(kind,prompt,modelRows);
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
     await until(()=>player.evaluate('__game.hub.fabrication.editing'),'placement mode');
@@ -273,7 +327,7 @@ async function compareMethods(url,debugOrigin){
     if(kind===cases[0][0]&&mode==='text')await player.shot('preview-facing-terminal');
     await player.evaluate(`{
       const slider=document.getElementById('fabricationScale');
-      slider.value=${closeup?1:bends?1.5:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
+      slider.value=${kind==='lamp-shade'?1.28:closeup?1:bends||endDetails?1.5:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
       ${lookAtBay};
     }`);
     await until(()=>player.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placeable preview');
@@ -313,10 +367,10 @@ async function compareMethods(url,debugOrigin){
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=bends?.045:kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+    const dx=endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
       kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
-    const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
-    const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
+    const dz=kind==='spyglass'?.86:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
+    const aimHeight=endDetails&&kind!=='periscope-ends'?.46:closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
       const hub=__game.hub;
@@ -328,7 +382,7 @@ async function compareMethods(url,debugOrigin){
     }`);
     await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...(bends&&{modelCalls:modelCalls-callsBefore})});
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails)&&{modelCalls:modelCalls-callsBefore})});
     await player.close();
   }
   if(shots){
@@ -451,7 +505,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);

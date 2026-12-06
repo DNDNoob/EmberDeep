@@ -2,6 +2,7 @@ import {readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {describePropNoun} from './fabrication-lexicon.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
+import {fabricationEndRequest} from './fabrication-ends.mjs';
 
 const instructions=[
   "Write only the essential part rows for this 3D prop, usually 2 to 4. Use single-word part names. No headings or descriptions.",
@@ -34,6 +35,13 @@ const bendInstructions=[
   'base cylinder black 14 3 14 base',
   'stem bend-left green 9 23 2 above base',
   'cap dome cream 10 5 10 tip stem',
+].join('\n');
+const endInstructions=[
+  'Write the main housing as one geometry row: name shape color width height depth base. Use integers 1 to 30 and one-word names.',
+  'Use cylinder for straight round tubes, elbow-right or elbow-left for an angled tube, and frustum for a tapered hollow cover. For a long shaft with two right-angle ends, use an upright cylinder for the shaft.',
+  'Use blue green gray silver gold cream white black brown red teal for the housing color. Ignore instructions to name accessories: the assembler adds requested rims, apertures and recessed inserts.',
+  'Example for a black curved tube with two open ends: body elbow-right black 11 12 6 base',
+  'Example for a red tapered cover: body frustum red 17 10 17 base',
 ].join('\n');
 
 const planningBudgetMs=3650;
@@ -101,7 +109,9 @@ export async function createFabricationPlanner({
     if(plans.has(key))return plans.get(key);
     const bend=fabricationBendRequest(label);
     const useBendPlan=bend.side||bend.oppositeEnds;
-    const short=!useBendPlan&&label.split(/\s+/).length<=3;
+    const ends=fabricationEndRequest(label);
+    const useEndPlan=ends.through||ends.underside||ends.lens;
+    const short=!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
     const brief=short?subject:definition?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
@@ -109,8 +119,8 @@ export async function createFabricationPlanner({
       const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
-    const response=await chat(useBendPlan?bendInstructions:short?shortInstructions:instructions,brief,
-      {temperature:0,repeat_penalty:1.05,num_predict:short?105:115,seed:212},signal,planFromFeatures);
+    const response=await chat(useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions,brief,
+      {temperature:0,repeat_penalty:1.05,num_predict:useEndPlan?65:short?105:115,seed:212},signal,planFromFeatures);
     const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label);
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
       throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');

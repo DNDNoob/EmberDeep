@@ -1,4 +1,5 @@
 import {sdCapsule} from '../src/sculpt.js';
+import {fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 export const fabricationBendShapes=['bend-left','bend-right','elbow-left','elbow-right'];
 export const isFabricationBend=shape=>fabricationBendShapes.includes(shape);
@@ -9,7 +10,7 @@ export function fabricationBendRequest(text){
   return {oppositeEnds,side:direction?.[1]?.toLowerCase()??direction?.[2]?.toLowerCase()};
 }
 
-export function fabricationBend(shape,[width,rise,radius]){
+export function fabricationBend(shape,[width,rise,radius],bore){
   const sign=shape.endsWith('left')?-1:1;
   const points=shape.startsWith('elbow')?[[0,0],[0,1],[1,1]]:[[0,0],[0,.52]];
   if(shape.startsWith('bend')){
@@ -22,9 +23,37 @@ export function fabricationBend(shape,[width,rise,radius]){
   const path=points.map(([x,y])=>[sign*(x*2-1)*width,(y*2-1)*rise,0]);
   const spans=path.slice(1).map((point,index)=>[...path[index],...point]);
   const extent=[width+radius,Math.max(...path.map(point=>Math.abs(point[1])))+radius,radius];
-  return {extent,path,distance(x,y,z){
+  const ends=[0,path.length-1].map((index,side)=>{
+    const [x,y,z]=path[index];
+    const [nx,ny,nz]=path[side?index-1:1];
+    const length=Math.hypot(x-nx,y-ny,z-nz);
+    return [x,y,z,(x-nx)/length,(y-ny)/length,(z-nz)/length];
+  });
+  const startOpen=bore==='through'||bore==='start'||bore==='both';
+  const tipOpen=bore==='through'||bore==='tip'||bore==='both';
+  if(!bore)return {extent,path,distance(x,y,z){
     let result=Infinity;
     for(const span of spans)result=Math.min(result,sdCapsule(x,y,z,...span,radius));
     return result;
+  }};
+  const inner=fabricationBoreRadius(radius),depth=fabricationSocketDepth(radius);
+  return {extent,path,distance(x,y,z){
+    let result=Infinity;
+    let boreDistance=Infinity;
+    for(let i=0;i<spans.length;i++){
+      const span=spans[i];
+      let field=sdCapsule(x,y,z,...span,radius);
+      const end=i===0&&startOpen?ends[0]:i===spans.length-1&&tipOpen?ends[1]:null;
+      if(end){
+        const [ax,ay,az,nx,ny,nz]=end;
+        const along=(x-ax)*nx+(y-ay)*ny+(z-az)*nz;
+        field=Math.max(field,along);
+        if(bore!=='through')boreDistance=Math.min(boreDistance,sdCapsule(x,y,z,
+          ax-nx*depth,ay-ny*depth,az-nz*depth,ax+nx*radius,ay+ny*radius,az+nz*radius,inner));
+      }
+      if(bore==='through')boreDistance=Math.min(boreDistance,sdCapsule(x,y,z,...span,inner));
+      result=Math.min(result,field);
+    }
+    return Math.max(result,-boreDistance);
   }};
 }

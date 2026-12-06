@@ -132,6 +132,7 @@ Render the game with `npm run build`, then run `npm run fabrication` and open th
 For open-ended text prompts, EmberDeep makes one local model call to get the parts and their placements. Short prompts can use physical noun definitions from the bundled [Princeton WordNet 3.0](https://wordnet.princeton.edu/) lexicon. The planner attaches parts to their surfaces, expands repeated parts, and cuts openings before baking the SDF at resolution 72. See the [WordNet license](tools/fabrication-data/WORDNET-LICENSE.txt).
 
 Text prompts can also describe curved stems, right-angle ends, and pieces attached at a bend's tip. Left and right are relative to the front of the prop.
+Straight and bent tubes can have continuous open passages, colored rims, and recessed inserts. A tapered cover can open underneath and retain a closed top.
 
 Use `npm run fabrication -- --demo` to compare text-only results with the cached mug, pine, and lantern turnarounds. For new turnarounds, set `OPENAI_API_KEY` in the server environment. The API key stays on the server. The reference-image path uses FFmpeg on PATH and the bundled `tools/image-to-sdf` folder. Set `EMBERDEEP_SDF_DIR` or `FABRICATION_WEIGHTS` to use another location or checkpoint. Baked meshes are stored in `.fabrication-cache`. Ordinary props use resolution 72. Upright human figures use resolution 108 with finer mesh sampling and fitted face and hand geometry where supported by the outlines. The figure pipeline can mirror profile views when the feet point in the opposite direction from the expected camera.
 
