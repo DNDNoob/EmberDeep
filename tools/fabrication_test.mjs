@@ -48,6 +48,7 @@ const combined=process.env.FABRICATION_TEST_COMBINED==='1';
 const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
 const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
+const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
 const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
@@ -55,7 +56,7 @@ const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.
 const graphRequest=baselineRoot?(await importBaseline('tools/fabrication-planner.mjs')).usesFabricationGraph:usesFabricationGraph;
 let modelCalls=0;
 let modelRows;
-if(bends||endDetails||combined||attachments||proportions||displayProps){
+if(bends||endDetails||combined||attachments||proportions||displayProps||sections){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
   globalThis.fetch=async (input,options)=>{
@@ -340,7 +341,11 @@ function attachmentChecks(kind,prompt,rows){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=displayProps?[
+  const cases=sections?[
+    ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear."],
+    ["sci-fi-prop","Sealed decorative sci-fi bazooka prop in purple with three cross-sections: rounded ends and a wider cylindrical middle."],
+    ["kayak","Yellow kayak with three cross-sections: pointed bow and stern, wide low middle, and a small open-top cockpit."],
+  ]:displayProps?[
     ["rally-car","Red rally car"],
     ["sci-fi-prop","A decorative sci-fi bazooka display prop with a horizontal long purple rectangular body, a small teal box above the body and gold spheres at both ends of the body"],
   ]:proportions?[
@@ -402,7 +407,7 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps;
+  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections;
   const textOnly=openText||natural||layout||shortPrompts||timed;
   const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
@@ -449,7 +454,7 @@ async function compareMethods(url,debugOrigin){
     }
     const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends||endDetails||combined||attachments||proportions||displayProps)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails||combined||attachments||proportions||displayProps||sections)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     if(endDetails)checkEndGeometry(kind,prompt,modelRows);
     const features=proportions?proportionChecks(kind,prompt,modelRows):attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
     if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
@@ -520,9 +525,26 @@ async function compareMethods(url,debugOrigin){
       hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
       hub.update(1/60);
     }`);
-    await player.shot(kind+'-'+mode);
+    if(sections){
+      const longZ=placed.size[2]>=placed.size[0];
+      const distance=Math.max(1.75,Math.max(...placed.size)*1.55);
+      const frame=async (dx,dz,suffix)=>{
+        const yaw=-Math.atan2(dx,dz);
+        await player.evaluate(`{
+          const hub=__game.hub;
+          hub.place(${placed.x+dx},${placed.z+dz},${yaw},0);
+          hub.update(1/60);
+          const drop=hub.camera.position.y-${placed.size[1]*.50};
+          hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
+          hub.update(1/60);
+        }`);
+        await player.shot(kind+'-'+suffix);
+      };
+      await frame(longZ?distance:0,longZ?0:distance,'side');
+      await frame(distance*.72,distance*.72,'three-quarter');
+    }else await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps)&&{modelCalls:modelCalls-callsBefore}),
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections)&&{modelCalls:modelCalls-callsBefore}),
       ...(features&&{features})});
     await player.close();
   }
@@ -646,7 +668,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);
