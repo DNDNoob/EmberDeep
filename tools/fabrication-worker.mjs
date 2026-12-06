@@ -10,7 +10,7 @@ import {compileFabricationRecipe} from './fabrication-recipe.mjs';
 
 function bakeText(prompt,resolution,plan){
   const start=performance.now();
-  const recipe=plan?compileFabricationRecipe(plan):textFabricationRecipe(prompt);
+  const recipe=plan?compileFabricationRecipe(plan,resolution):textFabricationRecipe(prompt);
   const {bounds,sdf,color,kind}=recipe;
   const cell=Math.max(...bounds.slice(3).map((end,axis)=>end-bounds[axis]))/(resolution-1);
   const planned=performance.now();

@@ -135,6 +135,17 @@ try{
   assert(profileField(.14,y,0)<0&&profileField(.14,y,-.6)>0,'the middle is wider than the rear');
   assert(profileField(0,y+.12,0)<0&&profileField(0,y+.12,.6)>0,'height follows the profile');
   assert(profileField(0,y,.75)>0,'the profile closes at the ends');
+  const panel={shape:'box',at:[0,.4,0],size:[.3,.4,.15],color:'#22898e'};
+  const bare=compileFabricationRecipe({parts:[panel]});
+  const marked=compileFabricationRecipe({parts:[{...panel,patches:[
+    {kind:'window',face:'front',at:[0,.5],size:[.45,.25]},
+    {kind:'seam',face:'front',at:[0,-.5],size:[.45,.24]},
+  ]}]});
+  assert.notDeepEqual(marked.color(0,.6,.15),bare.color(0,.6,.15),'the front window tints the body');
+  assert.deepEqual(marked.color(0,.6,-.15),bare.color(0,.6,-.15),'the window does not wrap to the rear');
+  assert.notDeepEqual(marked.color(.135,.2,.15),bare.color(.135,.2,.15),'only the seam outline is colored');
+  assert.deepEqual(marked.color(0,.2,.15),bare.color(0,.2,.15));
+  assert.equal(marked.sdf(.135,.2,.15),bare.sdf(.135,.2,.15),'a patch does not change the body mesh');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

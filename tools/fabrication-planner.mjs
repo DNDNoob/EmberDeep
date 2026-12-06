@@ -3,6 +3,7 @@ import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {describePropNoun} from './fabrication-lexicon.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
+import {validateFabricationRecipe} from './fabrication-recipe.mjs';
 
 const instructions=[
   "Write only the essential part rows for this 3D prop, usually 2 to 4. Use single-word part names. No headings or descriptions.",
@@ -77,6 +78,49 @@ const sectionInstructions=[
 const sectionFormat={type:'array',minItems:13,maxItems:13,prefixItems:[
   palette,dimension,dimension,dimension,...Array.from({length:9},()=>({type:'integer',minimum:1,maximum:9})),
 ]};
+
+const patchLanguage=/\b(?:(one|two|three|[1-3]) )?(?:(small|centered) )?(?:(upper|lower) )?(?:(left|right|front|back|top|side) )?(windows?|panel seams?)\b/gi;
+function surfaceRequests(label){
+  return Array.from(label.matchAll(patchLanguage),([,quantity,modifier,level,face,detail])=>({
+    count:({one:1,two:2,three:3})[quantity]??Number(quantity??1),
+    level:level==='upper'?1:level==='lower'?-1:0,
+    faces:face==='side'?['left','right']:[face??'front'],kind:detail.startsWith('window')?'window':'seam',modifier,
+  })).slice(0,4);
+}
+
+const patchCenter={type:'integer',minimum:-8,maximum:8};
+const patchSpan={type:'integer',minimum:2,maximum:9};
+function surfaceFormat(body,requests){
+  const prefixItems=[...body,...requests.flatMap(()=>[patchCenter,patchCenter,patchSpan,patchSpan])];
+  return {type:'array',minItems:prefixItems.length,maxItems:prefixItems.length,prefixItems};
+}
+
+function surfacePrompt(sectional,requests){
+  const body=sectional?sectionInstructions:
+    'Output a compact JSON array starting with [color,width,height,depth] for a single solid rectangular body. Use integer dimensions 1-30.';
+  const order=requests.map(({kind,faces,level,count})=>`${count} ${kind} on ${faces.join('/')} ${level>0?'upper':level<0?'lower':'center'}`).join(', ');
+  return `${body}\nAppend four integers for each surface detail in order: center U, center V, half width, half height. Centers -8 to 8; V up. Sizes 2 to 9. Mirrored or repeated details share one set. Details: ${order}.`;
+}
+
+function attachSurfacePatches(plan,requests,values){
+  if(values.length!==requests.length*4)throw new Error('The text model did not complete the surface details.');
+  const patches=requests.flatMap(({kind,level,faces,count,modifier},index)=>{
+    const [x,y,w,h]=values.slice(index*4,index*4+4);
+    if([x,y,w,h].some(value=>!Number.isInteger(value))||Math.max(Math.abs(x),Math.abs(y))>8||Math.min(w,h)<2||Math.max(w,h)>9){
+      throw new Error('Invalid surface detail proportions.');
+    }
+    const halfWidth=Math.min(w/10,count===1?(modifier==='small'?.38:.83):.82/count);
+    const halfHeight=Math.min(h/10,level?.39:.84);
+    const yLimit=Math.max(.08,.94-halfHeight);
+    const shoulder=level>0?.48:.29;
+    const v=level?level*Math.min(yLimit,Math.max(shoulder,Math.abs(y/10))):Math.max(-yLimit,Math.min(yLimit,y/10));
+    return faces.flatMap(face=>Array.from({length:count},(_,column)=>{
+      const center=count===1?(modifier==='centered'?0:Math.max(-.94+halfWidth,Math.min(.94-halfWidth,x/10))):(2*column+1-count)*.91/count;
+      return {kind,face,at:[center,v],size:[halfWidth,halfHeight]};
+    }));
+  });
+  return validateFabricationRecipe({parts:plan.parts.map((part,index)=>index===0?{...part,patches}:part)});
+}
 
 function sectionRows(response,label){
   let profile;
@@ -196,7 +240,9 @@ export async function createFabricationPlanner({
   }
   return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
     const label=prompt.trim();
-    const graph=usesFabricationGraph(label);
+    const patchRequests=surfaceRequests(label.toLowerCase());
+    const surfaceDetails=patchRequests.length>0&&(sectionLanguage.test(label)||/\b(?:panel seams?|flush windows?)\b/i.test(label));
+    const graph=usesFabricationGraph(label)||surfaceDetails;
     const sectional=graph&&sectionLanguage.test(label);
     const combination=graph?null:fabricationCombination(label);
     const deadline=AbortSignal.timeout(graph||combination?3950:planningBudgetMs);
@@ -217,14 +263,28 @@ export async function createFabricationPlanner({
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
-    const system=sectional?sectionInstructions:graph?graphInstructions:parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
+    const bodyFormat=sectional?sectionFormat.prefixItems:[palette,dimension,dimension,dimension];
+    const system=surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
+      parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
     const response=await chat(system,brief,
-      {temperature:0,repeat_penalty:1.05,num_predict:sectional?70:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
-      planFromFeatures,sectional?sectionFormat:parts?combinedFormat(parts):undefined);
-    const rows=sectional?sectionRows(response.rows,label):response.rows;
-    const plan=response.plan??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+      {temperature:0,repeat_penalty:1.05,num_predict:surfaceDetails?100:sectional?70:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
+      planFromFeatures,surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):undefined);
+    let values;
+    if(surfaceDetails){
+      try{values=JSON.parse(response.rows);}catch{throw new Error('The text model did not complete the surface details.');}
+      if(!Array.isArray(values)||values.length!==bodyFormat.length+4*patchRequests.length)throw new Error('Invalid surface detail plan.');
+    }
+    let rows=response.rows;
+    if(sectional)rows=sectionRows(surfaceDetails?JSON.stringify(values.slice(0,13)):rows,label);
+    else if(surfaceDetails){
+      const [color,w,h,d]=values;
+      if(!palette.enum.includes(color)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30))throw new Error('Invalid body dimensions.');
+      rows=`body box ${color} ${w} ${h} ${d} base`;
+    }
+    let plan=response.plan??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+    if(surfaceDetails)plan=attachSurfacePatches(plan,patchRequests,values.slice(bodyFormat.length));
     if(sectional&&!plan.parts.some(part=>part.shape==='section'))throw new Error('The text model could not make a three-section body.');
-    if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
+    if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!surfaceDetails&&!simpleSolid.test(label)){
       throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
     }
     if(plans.size>=cacheLimit)plans.delete(plans.keys().next().value);

@@ -6,6 +6,7 @@ const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof
   'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
+const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
 }
@@ -20,6 +21,10 @@ export function validateFabricationRecipe(recipe){
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
       (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
+      (part.patches!==undefined&&(!Array.isArray(part.patches)||part.patches.length>12||part.subtract||
+        !part.patches.every(patch=>patch&&Object.hasOwn(patchFaces,patch.face)&&['window','seam'].includes(patch.kind)&&
+          Array.isArray(patch.at)&&patch.at.length===2&&validVector([...patch.at,0],-1,1)&&
+          Array.isArray(patch.size)&&patch.size.length===2&&validVector([...patch.size,1],.05,1))))||
       (part.shape==='section'&&(!Array.isArray(part.sections)||part.sections.length!==3||
         !part.sections.every(section=>validVector(section,1/9,1))||
         part.levelBase!==undefined&&typeof part.levelBase!=='boolean'))||
@@ -28,6 +33,7 @@ export function validateFabricationRecipe(recipe){
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
       color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
+      ...(part.patches&&{patches:part.patches}),
       ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
   if(parts.every(part=>part.subtract))throw new Error('The shape plan needs at least one solid part.');
@@ -161,7 +167,7 @@ function orientPart({shape,size,rotate,bore,sections,levelBase}){
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
   const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
-  return {distance,half,m,path};
+  return {distance,extent,half,m,path};
 }
 
 export function fabricationPartHalfExtents(part){
@@ -196,9 +202,14 @@ export function fabricationEndFrame(part,side){
 
 function composePart(part){
   const {at:[px,py,pz],color,finish,shape,subtract}=part;
-  const {distance,half,m}=orientPart(part);
+  const {distance,extent,half,m}=orientPart(part);
   const rgb=subtract?null:[1,3,5].map(i=>Number.parseInt(color.slice(i,i+2),16));
-  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',sdf(x,y,z){
+  const toLocal=(x,y,z)=>{
+    x-=px;y-=py;z-=pz;
+    return [m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];
+  };
+  const patches=part.patches?.map(patch=>({...patch,axes:patchFaces[patch.face]}));
+  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
@@ -229,7 +240,29 @@ function spindleColor(part,x,y,z){
   return part.rgb.map(channel=>Math.round(channel*tint));
 }
 
-export function compileFabricationRecipe(recipe){
+function surfacePatchColor(part,color,x,y,z,cell){
+  if(!part.patches?.length)return color;
+  const local=part.toLocal(x,y,z);
+  for(const {kind,axes:[axis,sign,u,v],at,size} of part.patches){
+    if(sign*local[axis]<0)continue;
+    const du=local[u]-at[0]*part.extent[u],dv=local[v]-at[1]*part.extent[v];
+    const hu=size[0]*part.extent[u],hv=size[1]*part.extent[v];
+    const radius=Math.min(hu,hv)*.20;
+    const a=Math.abs(du)-hu+radius,b=Math.abs(dv)-hv+radius;
+    const edge=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(0,Math.max(a,b))-radius;
+    const mask=kind==='window'?edge:Math.abs(edge)-Math.max(cell*.78,Math.min(hu,hv)*.085);
+    if(mask>cell*.48)continue;
+    const offset=local.slice();
+    offset[axis]+=sign*cell*.4;
+    if(part.distance(...offset)-part.distance(...local)<cell*.13)continue;
+    const ink=kind==='window'?[29,51,70].map(channel=>channel+Math.round(17*Math.max(0,dv/hv))):[24,26,31];
+    const opacity=Math.max(0,Math.min(1,.52-mask/cell));
+    return color.map((channel,i)=>Math.round(channel+(ink[i]-channel)*opacity));
+  }
+  return color;
+}
+
+export function compileFabricationRecipe(recipe,resolution=72){
   const parts=validateFabricationRecipe(recipe).parts.map(composePart);
   const solids=parts.filter(part=>part.rgb), cuts=parts.filter(part=>!part.rgb);
   const low=[0,1,2].map(i=>Math.min(...solids.map(part=>part.at[i]-part.half[i])));
@@ -237,6 +270,7 @@ export function compileFabricationRecipe(recipe){
   const size=Math.max(...high.map((end,i)=>end-low[i]));
   const margin=.04*size;
   const fillet=.013*size;
+  const cell=(size+2*margin)/(resolution-1);
   return {kind:'generated',parts:parts.length,bounds:[...low.map(n=>n-margin),...high.map(n=>n+margin)],
     sdf(x,y,z){
       let d=Infinity,material;
@@ -256,13 +290,15 @@ export function compileFabricationRecipe(recipe){
       }
       let light=surface.wood?woodTone(surface,x,y,z):1;
       if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
+      let cutSurface=false;
       for(const cut of cuts){
         if(-cut.sdf(x,y,z)>closest){
+          cutSurface=true;
           light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
           break;
         }
       }
-      const color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
+      const color=surface.finish==='laced'?spindleColor(surface,x,y,z):cutSurface?surface.rgb:surfacePatchColor(surface,surface.rgb,x,y,z,cell);
       return light===1?color:color.map(channel=>Math.round(channel*light));
     },
   };
