@@ -127,6 +127,14 @@ try{
   const shorthand=readFabricationLayout('box blue 18 20 4 base\nblock wood r10 r1 12 front box','',{graph:true}).parts;
   assert.equal(shorthand[1].shape,'box');
   assert.equal(shorthand[1].size[0],shorthand[0].size[0]);
+  const hull=readFabricationLayout('body section blue 10 8 28 base ~225/999/436','',{graph:true});
+  const {sdf:profileField}=compileFabricationRecipe(hull);
+  const [profileBody]=hull.parts;
+  const y=profileBody.at[1];
+  assert.equal(profileBody.sections.length,3);
+  assert(profileField(.14,y,0)<0&&profileField(.14,y,-.6)>0,'the middle is wider than the rear');
+  assert(profileField(0,y+.12,0)<0&&profileField(0,y+.12,.6)>0,'height follows the profile');
+  assert(profileField(0,y,.75)>0,'the profile closes at the ends');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

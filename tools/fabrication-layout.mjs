@@ -8,10 +8,10 @@ const colors={
   brown:'#895234',wood:'#a47046',green:'#438844',teal:'#22898e',blue:'#315ca8',
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',brass:'#b89447',
 };
-const shapes=['box','sphere','ellipsoid','cylinder','cone','dome','roof','torus','capsule','wedge','arch','spindle','scoop','blade','frustum',
+const shapes=['box','sphere','ellipsoid','cylinder','cone','dome','roof','torus','capsule','wedge','arch','spindle','scoop','blade','frustum','section',
   ...fabricationBendShapes].join('|');
 const countSuffix='(?:-(?:[2-9]|10))';
-const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|cut-front|cut-top|center|'+
+const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|axles|cut-front|cut-top|center|'+
   'radial-(?:front|top)'+countSuffix+'?|(?:row-[xy]|under-x)'+countSuffix+'|tip';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
@@ -145,23 +145,36 @@ function tipDirection({tip,previous}){
 }
 
 function attach(row,parent){
-  const {shape,dimensions,color,finish,placement,upturned,horizontal,flatBend,faceShift}=row;
+  const {shape,dimensions,color,finish,placement,upturned,horizontal,flatBend,faceShift,sections,levelBase}=row;
   const tip=parent?.bend&&(placement==='tip'||placement==='above');
   const face=tip?tipDirection(parent.bend):directional[placement];
   let axis=face?.[0]??1;
   if(placement==='ends')axis=parent.half.indexOf(Math.max(...parent.half));
-  if(placement==='sides')axis=0;
+  if(placement==='sides'||placement==='axles')axis=0;
   if(placement.startsWith('row-'))axis=2;
   if(placement==='cut-front')axis=2;
   // Stacked parts and feet stay upright. Radial pieces on a face point out of it.
   const depthwiseWedge=shape==='wedge'&&axis===2;
   const size=depthwiseWedge?[dimensions[2],dimensions[1],dimensions[0]]:dimensions;
   const part={...orientShape(shape,size,axis),color,finish,subtract:placement.startsWith('cut-')};
+  if(sections)Object.assign(part,{sections,levelBase});
   if(horizontal)part.rotate=[0,0,-90];
   if(flatBend)part.rotate=[-90,0,0];
   if(upturned)part.rotate[0]=180;
   if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
+  if(placement==='axles'&&parent){
+    const radius=Math.min(Math.max(.08,Math.min(parent.half[0]*.55,parent.half[2]*.21)),Math.max(.08,half[1]));
+    const tire={...part,size:[radius,Math.max(.04,Math.min(half[0],radius*.50)),radius]};
+    return [-1,1].flatMap(side=>[-1,1].flatMap(end=>{
+      const at=[parent.at[0]+side*parent.half[0],parent.at[1]-parent.half[1]*.73,
+        parent.at[2]+end*parent.half[2]*.59];
+      const wheel={...tire,at};
+      if(!snap(wheel,parent,0,side))return [];
+      const hubAt=wheel.at.map((value,i)=>i===0?value+side*tire.size[1]*.80:value);
+      return [wheel,{...wheel,at:hubAt,size:[radius*.51,.025,radius*.51],color:colors.gray}];
+    }));
+  }
   if(flatBend&&parent){
     // Mount at the side of the elbow, leaving both end faces clear of the support.
     const {next}=fabricationBendAnchors({...part,at:[0,0,0]});
@@ -427,7 +440,9 @@ function rowsFromGraph(text,prompt){
   const names=new Map();
   const pairedEnds=new Set();
   return lines.map((line,index)=>{
-    const [body,...offsets]=line.trim().replace(/\s+/g,' ').split(/ *@/);
+    const profile=/\s+~([1-9]{3})[/-]([1-9]{3})[/-]([1-9]{3})\s*$/.exec(line);
+    const sections=profile?.slice(1).map(code=>Array.from(code,digit=>Number(digit)/9));
+    const [body,...offsets]=(profile?line.slice(0,profile.index):line).trim().replace(/\s+/g,' ').split(/ *@/);
     const match=graphRow.exec(body)??graphRow.exec(body.replace(unnamedGraphRow,
       (_,kind,color)=>`${kind} ${kind==='block'?'box':kind} ${color} `));
     if(!match)throw new Error('The text model did not complete the attachment plan.');
@@ -462,15 +477,17 @@ function rowsFromGraph(text,prompt){
     const remainder=nounMatch?clause.slice(nounMatch.index+nounMatch[0].length):'';
     const relation=remainder.match(graphRelations);
     const direct=relation&&(relation[1]?'ends':relation[2]||relation[3]==='top'||relation[0]==='on top'?'above':relation[3]??'below');
-    const explicitFace=face==='base'||face.startsWith('cut-')?face:direct??face;
+    const axles=!!parent&&/\b(?:wheel|tire)s?\b/.test(name)&&/\b(?:four|4) (?:\w+ ){0,2}(?:wheels|tires)\b/.test(prompt);
+    const explicitFace=axles?'axles':face==='base'||face.startsWith('cut-')?face:direct??face;
     const target=remainder.match(/\b(?:above|below|under(?:neath)?|behind) the ([a-z-]+)\b/)?.[1];
     if(parent&&target){
       const targets=[...names].filter(([,part])=>part.solid&&part.role.test(target));
       if(targets.length===1)parent=targets[0][0];
     }
     names.set(name,{solid:!face.startsWith('cut-'),role:matchNoun});
-    const shape=shapes.split('|').includes(kind)?kind:modifiers.includes('thin')?'box':
+    const shape=sections?'section':axles?'cylinder':shapes.split('|').includes(kind)?kind:modifiers.includes('thin')?'box':
       /\b(?:round|spherical)\b/.test(prompt)?'sphere':'cylinder';
+    if(shape==='section'&&!sections)throw new Error('The text model did not supply three cross-sections.');
     const endKey=`${parent} ${noun} ${shape} ${requestedColor??color}`;
     if(explicitFace==='ends'&&pairedEnds.has(endKey)){
       names.delete(name);
@@ -494,7 +511,7 @@ function rowsFromGraph(text,prompt){
     }
     const row=[name,shape,requestedColor??color,...dimensions.map(({value})=>value),explicitFace,parent].filter(Boolean).join(' ');
     if(!rowPattern.test(row))throw new Error('Invalid attachment geometry.');
-    return {row,dimensions,faceShift:faceShift.some(Boolean)?faceShift:undefined,modifiers};
+    return {row,dimensions,faceShift:faceShift.some(Boolean)?faceShift:undefined,modifiers,sections};
   }).filter(Boolean);
 }
 
@@ -510,6 +527,7 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
   const lower=block.toLowerCase();
   const combination=combined?fabricationCombination(description):null;
   const lines=graph?rowsFromGraph(lower,description):combination?rowsFromComposition(lower,fabricationCompositionParts(combination)):lower.split(/\r?\n/);
+  const levelBase=graph&&lines.some(({row})=>/ axles /.test(row));
   const scopedEnds=new Map();
   let root;
   for(const entry of lines){
@@ -554,7 +572,7 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
       !root&&/\bopen bowl\b/.test(description)&&['box','dome','ellipsoid'].includes(shape);
     if(upturned)shape='dome';
     const repeatPlacement=graph&&placement==='below'?'under-x':placement;
-    const repeat=root&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,repeatPlacement,description);
+    const repeat=root&&placement!=='axles'&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,repeatPlacement,description);
     if(repeat){
       if(usedCounts.has(repeat.key))continue;
       usedCounts.add(repeat.key);
@@ -577,6 +595,10 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
     }
     const halfSize=dimensions.map((n,axis)=>Math.max(.025,
       graph&&entry.dimensions[axis].relative?Math.min(.90,parent.half[axis]*n/10):n/40));
+    if(shape==='section'&&!parent){
+      halfSize[2]=Math.max(halfSize[2],halfSize[0]*1.35);
+      halfSize[1]=Math.min(halfSize[1],halfSize[2]*.55);
+    }
     if(graph){
       const {modifiers}=entry;
       const wide=modifiers.includes('wide'),thin=modifiers.includes('thin'),tall=modifiers.includes('tall');
@@ -695,8 +717,9 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
       else if(bendRequest.side&&isFabricationBend(shape))tint=namedDetailColor(description,'arms?|necks?|stems?',tint);
     }
     const placed=attach({shape,color:repeat?.color??tint,finish:color==='wood'?'wood':undefined,
-      placement,dimensions:halfSize,upturned,horizontal,flatBend,faceShift:graph?entry.faceShift:undefined},anchor);
-    if(!placed.length){
+      placement,dimensions:halfSize,upturned,horizontal,flatBend,faceShift:graph?entry.faceShift:undefined,
+      sections:graph?entry.sections:undefined,levelBase},anchor);
+    if(!placed.length||placement==='axles'&&placed.length!==8){
       if(graph)throw new Error('The model could not build an attachment.');
       continue;
     }

@@ -3,7 +3,7 @@ import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
 import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum',...fabricationBendShapes];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 function validVector(value,low,high){
@@ -20,11 +20,15 @@ export function validateFabricationRecipe(recipe){
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
       (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
+      (part.shape==='section'&&(!Array.isArray(part.sections)||part.sections.length!==3||
+        !part.sections.every(section=>validVector(section,1/9,1))||
+        part.levelBase!==undefined&&typeof part.levelBase!=='boolean'))||
       typeof part.color!=='string'||!(/^#[0-9a-f]{6}$/i.test(part.color))){
       throw new Error('The text model returned an invalid shape part.');
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
-      color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true};
+      color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
+      ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
   if(parts.every(part=>part.subtract))throw new Error('The shape plan needs at least one solid part.');
   return {parts};
@@ -35,8 +39,32 @@ function flatCylinder(r,y,h){
   return Math.hypot(Math.max(0,r),Math.max(0,v))+Math.min(Math.max(r,v),0);
 }
 
-function primitive(shape,[a,b,c],bore){
+function sectionalBody(a,b,c,sections,levelBase){
+  const [rear,middle,front]=sections;
+  const maxWidth=Math.max(rear[0],middle[0],front[0]);
+  const maxHeight=Math.max(rear[1],middle[1],front[1]);
+  return {extent:[a*maxWidth,b*maxHeight,c],distance(x,y,z){
+    const end=z<0?rear:front;
+    const t=Math.min(1,Math.abs(z)/c);
+    const shoulder=1-.22*end[2];
+    const blend=Math.min(1,t/shoulder);
+    const eased=blend*blend*(3-2*blend);
+    const cap=(t-shoulder)/(1-shoulder);
+    const taper=cap>0?Math.sqrt(Math.max(.0001,1-cap*cap)):1;
+    const width=a*(middle[0]+(end[0]-middle[0])*eased)*taper;
+    const crown=b*(middle[1]+(end[1]-middle[1])*eased);
+    const height=crown*taper;
+    const round=Math.min(width,height)*(middle[2]+(end[2]-middle[2])*eased)*.96;
+    const centerY=levelBase?crown-b*maxHeight:0;
+    const dx=Math.abs(x)-width+round,dy=Math.abs(y-centerY)-height+round;
+    const section=Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(0,Math.max(dx,dy))-round;
+    return Math.max(section,Math.abs(z)-c);
+  }};
+}
+
+function primitive(shape,[a,b,c],bore,sections,levelBase){
   switch(shape){
+    case 'section': return sectionalBody(a,b,c,sections,levelBase);
     case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':case 'hook':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
     case 'taperBox': {
@@ -124,14 +152,14 @@ function primitive(shape,[a,b,c],bore){
   }
 }
 
-function orientPart({shape,size,rotate,bore}){
+function orientPart({shape,size,rotate,bore,sections,levelBase}){
   const [rx,ry,rz]=rotate.map(angle=>angle*Math.PI/180);
   const [sx,sy,sz]=[Math.sin(rx),Math.sin(ry),Math.sin(rz)];
   const [cx,cy,cz]=[Math.cos(rx),Math.cos(ry),Math.cos(rz)];
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance,path}=primitive(shape,size,bore);
+  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
   return {distance,half,m,path};
 }

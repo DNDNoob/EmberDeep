@@ -62,10 +62,59 @@ const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
 const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|on top|attached to|near (?:its|the) \w+ edge)\b/i;
+const sectionLanguage=/\b(?:cross[- ]sections?|profile from (?:front to back|end to end))\b/i;
 export function usesFabricationGraph(label){
   const {side,oppositeEnds}=fabricationBendRequest(label);
   const {through,underside,lens}=fabricationEndRequest(label);
-  return !side&&!oppositeEnds&&!through&&!underside&&!lens&&/\b(?:and|with)\b/i.test(label)&&attachmentLanguage.test(label);
+  return !side&&!oppositeEnds&&!through&&!underside&&!lens&&(sectionLanguage.test(label)||
+    /\b(?:and|with)\b/i.test(label)&&attachmentLanguage.test(label));
+}
+const sectionInstructions=[
+  'Design the exterior silhouette of one seamless long body. Return a compact JSON array: [color,width,height,length,rearWidth,rearHeight,rearRoundness,middleWidth,middleHeight,middleRoundness,frontWidth,frontHeight,frontRoundness].',
+  'Overall sizes 1-30. Cross-section dimensions and roundness are 1-9, where 9 is largest or roundest. Use width 1 for pointed tips. Use a larger height in the middle for a raised center. The assembler adds specifically requested wheels or openings.',
+  'Example for a blue streamlined float with low pointed tips: ["blue",9,5,28,1,3,8,9,9,9,1,3,8].',
+].join('\n');
+const sectionFormat={type:'array',minItems:13,maxItems:13,prefixItems:[
+  palette,dimension,dimension,dimension,...Array.from({length:9},()=>({type:'integer',minimum:1,maximum:9})),
+]};
+
+function sectionRows(response,label){
+  let profile;
+  try{profile=JSON.parse(response);}catch{throw new Error('The text model did not complete the cross-sections.');}
+  if(!Array.isArray(profile)||profile.length!==13)throw new Error('The text model did not supply three cross-sections.');
+  const [modeledColor,w,h,d,...knots]=profile;
+  if(!palette.enum.includes(modeledColor)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30)||
+    knots.some(value=>!Number.isInteger(value)||value<1||value>9))throw new Error('Invalid cross-section dimensions.');
+  const color=label.toLowerCase().match(/\b(?:black|gray|silver|gold|brass|red|green|blue|teal|cream|white|brown|wood|yellow|orange|purple|pink)\b/)?.[0]??modeledColor;
+  const groups=[knots.slice(0,3),knots.slice(3,6),knots.slice(6,9)];
+  const [rear,middle,front]=groups;
+  if(/\b(?:wide|wider|broad) (?:middle|center|cabin)\b/i.test(label))middle[0]=Math.max(8,middle[0]);
+  if(/\brounded (?:ends|tips)\b/i.test(label)){
+    for(const end of [rear,front]){
+      end[0]=Math.max(end[0],Math.round(middle[0]*.62));
+      end[1]=Math.max(end[1],Math.round(middle[1]*.68));
+      end[2]=Math.max(end[2],7);
+    }
+  }
+  if(/\blow (?:front|hood)\b/i.test(label)){
+    middle[1]=Math.max(8,middle[1]);
+    front[1]=Math.min(front[1],Math.round(middle[1]*.58));
+  }
+  if(!/\bpointed\b/i.test(label)&&/\b(?:four|4) (?:\w+ ){0,2}(?:tires|wheels)\b/i.test(label)){
+    for(const end of [rear,front]){
+      end[0]=Math.max(end[0],Math.round(middle[0]*.71));
+      end[1]=Math.max(end[1],Math.round(middle[1]*.48));
+    }
+  }
+  const rows=[`body section ${color} ${w} ${h} ${d} base ~${groups.map(group=>group.join('')).join('/')}`];
+  if(/\b(?:four|4) (?:\w+ ){0,2}(?:tires|wheels)\b/i.test(label)){
+    const diameter=Math.max(5,Math.round(w*.55));
+    rows.push(`wheels cylinder black 3 ${diameter} ${diameter} axles body`);
+  }
+  if(/\bopen[- ]top\b/i.test(label)){
+    rows.push('opening cylinder black r5 r8 r3 cut-top body');
+  }
+  return rows.join('\n');
 }
 const graphInstructions=[
   'Output only geometry lines: name shape color width height depth face parent. No headings.',
@@ -148,6 +197,7 @@ export async function createFabricationPlanner({
   return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
     const label=prompt.trim();
     const graph=usesFabricationGraph(label);
+    const sectional=graph&&sectionLanguage.test(label);
     const combination=graph?null:fabricationCombination(label);
     const deadline=AbortSignal.timeout(graph||combination?3950:planningBudgetMs);
     const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
@@ -167,11 +217,13 @@ export async function createFabricationPlanner({
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
-    const system=graph?graphInstructions:parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
+    const system=sectional?sectionInstructions:graph?graphInstructions:parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
     const response=await chat(system,brief,
-      {temperature:0,repeat_penalty:1.05,num_predict:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
-      planFromFeatures,parts?combinedFormat(parts):undefined);
-    const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label,{combined:!!combination,graph});
+      {temperature:0,repeat_penalty:1.05,num_predict:sectional?70:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
+      planFromFeatures,sectional?sectionFormat:parts?combinedFormat(parts):undefined);
+    const rows=sectional?sectionRows(response.rows,label):response.rows;
+    const plan=response.plan??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+    if(sectional&&!plan.parts.some(part=>part.shape==='section'))throw new Error('The text model could not make a three-section body.');
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
       throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
     }
