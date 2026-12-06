@@ -97,6 +97,14 @@ try{
   const [topEnd,bottomEnd]=angled.parts.slice(1).map(fabricationBendAnchors);
   assert(angled.parts.length===3&&topEnd.tip[0]>0&&bottomEnd.tip[0]<0);
   for(const end of [topEnd,bottomEnd])assert(Math.abs(end.tip[1]-end.previous[1])<1e-8,'the tip turns at a right angle');
+  const combinedRows=JSON.stringify([
+    ['cylinder','black',14,3,14],['bend-left','teal',9,20,2],['frustum','cream',12,6,12],
+  ]);
+  const composed=readFabricationLayout(combinedRows,'A round base with three silver feet, an arm that bends left, and a tapered cover open underneath',{combined:true});
+  assert.equal(composed.parts[0].bore,undefined,'the foundation stays solid');
+  assert.equal(composed.parts[1].shape,'bend-left');
+  assert.equal(composed.parts[2].bore,'start','only the named cover gets the opening');
+  assert.equal(composed.parts.filter(part=>part.color==='#a0a7ad').length,3);
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

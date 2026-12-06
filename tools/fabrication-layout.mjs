@@ -121,7 +121,7 @@ function tipDirection({tip,previous}){
 }
 
 function attach(row,parent){
-  const {shape,dimensions,color,finish,placement,upturned}=row;
+  const {shape,dimensions,color,finish,placement,upturned,horizontal,flatBend}=row;
   const tip=parent?.bend&&(placement==='tip'||placement==='above');
   const face=tip?tipDirection(parent.bend):directional[placement];
   let axis=face?.[0]??1;
@@ -133,9 +133,17 @@ function attach(row,parent){
   const depthwiseWedge=shape==='wedge'&&axis===2;
   const size=depthwiseWedge?[dimensions[2],dimensions[1],dimensions[0]]:dimensions;
   const part={...orientShape(shape,size,axis),color,finish,subtract:placement.startsWith('cut-')};
+  if(horizontal)part.rotate=[0,0,-90];
+  if(flatBend)part.rotate=[-90,0,0];
   if(upturned)part.rotate[0]=180;
   if(depthwiseWedge)part.rotate[1]=-90;
   const half=fabricationPartHalfExtents(part);
+  if(flatBend&&parent){
+    // Mount at the side of the elbow, leaving both end faces clear of the support.
+    const {next}=fabricationBendAnchors({...part,at:[0,0,0]});
+    const top=surface(parent,1,1)??parent.at[1]+parent.half[1];
+    return [{...part,at:[parent.at[0]-next[0],top+half[1]-.014,parent.at[2]-next[2]]}];
+  }
   if(isFabricationBend(shape)&&parent)return [mountBend(part,parent,directional[placement]??directional.above)];
   if(!parent)return [{...part,at:[0,half[1],0]}];
   if(tip){
@@ -226,6 +234,57 @@ const handleNames='handles?|grips?';
 const openTop=/\b(?:open[- ]top|open (?:bowl|cavity|mouth)|hollow(?:ed)? (?:bowl|interior))\b/;
 const openFront=/\b(?:front (?:hole|opening|entry|aperture)|(?:hole|opening|entry|aperture) (?:in|on|through) (?:the )?front)\b/;
 const curvedPart=/\b(?:neck|stem|arm|shaft|pipe|tube|handle|rod|hose|support)s?\b/;
+const countFeature=new RegExp(`\\b(?:${countLanguage}) (?:[a-z]+ ){0,2}(?:${supportNames}|${faceNames}|${handleNames}|blades?|rungs?|spokes?)\\b`);
+const endTag=/\s+@(underside|through|lens)\s*$/;
+const tubePart=/\b(?:pipe|tube|elbow|barrel|sleeve|duct)s?\b/;
+const coverPart=/\b(?:shade|cover|shell|hood)s?\b/;
+
+export function fabricationCombination(prompt){
+  const text=prompt.toLowerCase();
+  const bend=fabricationBendRequest(text),ends=fabricationEndRequest(text);
+  const curve=!!(bend.side||bend.oppositeEnds);
+  const cavity=openTop.test(text)?'cut-top':openFront.test(text)?'cut-front':null;
+  const repeat=countFeature.test(text);
+  const end=ends.underside?'underside':ends.through?'through':ends.lens?'lens':null;
+  return [curve,cavity,repeat,end].filter(Boolean).length>1?{curve,side:bend.side,elbows:ends.elbows,cavity,repeat,end}:null;
+}
+
+export function fabricationCompositionParts({side,elbows,cavity,end}){
+  const parts=[{name:'base',shapes:['box','cylinder','dome'],placement:'base'}];
+  if(side)parts.push({name:'arm',shapes:['bend-'+side],placement:'above',parent:'base'});
+  if(end==='underside')parts.push({name:'cover',shapes:['frustum'],placement:side?'tip':'above',parent:side?'arm':'base',detail:end});
+  if(end==='through')parts.push({name:'pipe',shapes:elbows?['elbow-left','elbow-right']:['cylinder','elbow-left','elbow-right'],
+    placement:'above',parent:'base',detail:end});
+  if(end==='lens')parts.push({name:'tube',shapes:['cylinder'],placement:side?'tip':'above',parent:side?'arm':'base',detail:end});
+  if(cavity)parts.push({name:'opening',shapes:['box','cylinder'],placement:cavity,parent:'base'});
+  return parts;
+}
+
+function scopedEndType(name,shape,annotation,requested,taken){
+  if(requested.underside&&!taken.has('underside')&&
+     (shape==='frustum'||coverPart.test(name)))return 'underside';
+  if(requested.through&&!taken.has('through')&&
+     (shape.startsWith('elbow')||tubePart.test(name)))return 'through';
+  if(requested.lens&&!taken.has('lens')&&tubePart.test(name))return 'lens';
+  return annotation&&requested[annotation]&&!taken.has(annotation)?annotation:null;
+}
+
+function rowsFromComposition(text,slots){
+  if(!text.trimStart().startsWith('['))return text.split(/\r?\n/);
+  // The token cap can fall after a complete row and before the closing bracket.
+  const rows=[];
+  for(const match of text.matchAll(/\[[^\[\]]+\]/g)){
+    let values;
+    try{values=JSON.parse(match[0]);}catch{continue}
+    const slot=slots[rows.length];
+    if(!Array.isArray(values)||values.length!==5||!slot)continue;
+    const links=slot.parent?[slot.parent]:[];
+    if(slot.detail)links.push('@'+slot.detail);
+    rows.push([slot.name,...values,slot.placement,...links].join(' '));
+  }
+  if(rows.length!==slots.length)throw new Error('The text model did not complete the combined shape plan.');
+  return rows;
+}
 
 function oppositeElbows(parent,color){
   const radius=Math.max(.032,Math.min(.14,parent.half[0],parent.half[2]));
@@ -311,7 +370,7 @@ function describePart(name,shape,placement,prompt){
   return {shape,placement,top,lower,thin,opening};
 }
 
-export function readFabricationLayout(text,prompt=''){
+export function readFabricationLayout(text,prompt='',{combined=false}={}){
   if(typeof text!=='string'||text.length>6500)throw new Error('Invalid shape plan length.');
   const rows=new Map(),parts=[],usedCounts=new Set(),openings=[];
   const description=prompt.toLowerCase();
@@ -320,9 +379,15 @@ export function readFabricationLayout(text,prompt=''){
   const useEnds=endRequest.through||endRequest.underside||endRequest.lens;
   const subject=description.split(/\b(?:with|and)\b/,1)[0];
   const block=text.match(/```[^\r\n]*\r?\n([\s\S]+?)```/)?.[1]??text;
+  const lower=block.toLowerCase();
+  const combination=combined?fabricationCombination(description):null;
+  const lines=combination?rowsFromComposition(lower,fabricationCompositionParts(combination)):lower.split(/\r?\n/);
+  const scopedEnds=new Map();
   let root;
-  for(const line of block.toLowerCase().split(/\r?\n/)){
-    const trimmed=line.trim().replace(/^[-*]\s+|^\d+\.\s+/,'').replace(/\bdark\s*gray\b/g,'gray');
+  for(const line of lines){
+    const annotation=combined?endTag.exec(line):null;
+    const trimmed=(annotation?line.slice(0,annotation.index):line).trim()
+      .replace(/^[-*]\s+|^\d+\.\s+/,'').replace(/\bdark\s*gray\b/g,'gray');
     const match=rowPattern.exec(trimmed.replace(new RegExp(`^([a-z][\\w-]*(?: [a-z][\\w-]*){1,2}) (?=${shapes} )`),
       name=>name.trim().replaceAll(' ','-')+' '));
     if(!match)continue;
@@ -331,8 +396,16 @@ export function readFabricationLayout(text,prompt=''){
     if(rows.has(name))continue;
     const described=describePart(name,rawShape,rawPlacement,description);
     let {shape,placement}=root?described:{shape:described.shape,placement:'base'};
-    if(root&&useEnds&&/\b(?:rim|lens|lenses|insert|opening|bore|collar)s?\b/.test(name))continue;
-    if(!root&&useEnds){
+    const detail=combined?scopedEndType(name,shape,annotation?.[1],endRequest,scopedEnds):null;
+    const platform=combined&&!root&&/\bplatform\b/.test(description);
+    const shallowTray=combined&&!root&&openTop.test(description)&&/\btray\b/.test(subject);
+    if(platform||shallowTray)shape='box';
+    if(detail==='underside')shape='frustum';
+    if(detail==='through'&&endRequest.elbows&&!shape.startsWith('elbow'))shape='elbow-'+(bendRequest.side||'right');
+    if(detail==='lens'||detail==='through'&&!isFabricationBend(shape))shape='cylinder';
+    if(root&&useEnds&&/\b(?:rim|lens|lenses|insert|bore|collar|passage)s?\b/.test(name))continue;
+    if(root&&!combined&&useEnds&&/\bopenings?\b/.test(name))continue;
+    if(!root&&useEnds&&!combined){
       if(endRequest.through&&endRequest.elbows&&!shape.startsWith('elbow'))shape='elbow-'+(bendRequest.side||'right');
       else if(endRequest.underside&&/\b(?:tapered|conical)\b/.test(description))shape='frustum';
       else if(!endRequest.elbows&&/\b(?:horizontal|straight)\b/.test(description)&&!bendRequest.side)shape='cylinder';
@@ -366,12 +439,21 @@ export function readFabricationLayout(text,prompt=''){
       placement='above';
     }
     const halfSize=dimensions.map(n=>Math.max(.025,n/40));
+    if(platform||shallowTray||combined&&!root&&bendRequest.side&&endRequest.underside){
+      const minSpan=platform?.30:.22;
+      halfSize[0]=Math.max(halfSize[0],minSpan);
+      halfSize[2]=Math.max(halfSize[2],minSpan);
+      halfSize[1]=Math.min(halfSize[1],.1,Math.min(halfSize[0],halfSize[2])*.32);
+    }
     if(isFabricationBend(shape)){
       halfSize[0]=Math.min(.60,Math.max(.12,halfSize[0]));
       halfSize[1]=Math.min(.90,Math.max(.18,halfSize[1]));
-      halfSize[2]=useEnds?Math.min(.23,halfSize[0]*.80,halfSize[1]*.80,Math.max(.09,halfSize[2])):Math.min(.095,halfSize[2]);
+      halfSize[2]=detail==='through'||useEnds&&!combined?Math.min(.23,halfSize[0]*.80,halfSize[1]*.80,Math.max(.09,halfSize[2])):
+        Math.min(.095,halfSize[2]);
     }
-    if(!root&&useEnds&&shape==='cylinder'&&/\bhorizontal\b/.test(description)){
+    const horizontal=combined&&detail==='lens'&&/\bhorizontal\b/.test(description);
+    const flatBend=combined&&detail==='through'&&shape.startsWith('elbow')&&/\b(?:lying flat|horizontal)\b/.test(description);
+    if((horizontal||!root&&useEnds&&!combined&&/\bhorizontal\b/.test(description))&&shape==='cylinder'){
       const radius=Math.max(.09,Math.min(.24,...halfSize));
       halfSize.splice(0,3,radius,Math.max(.32,...halfSize),radius);
     }
@@ -418,17 +500,33 @@ export function readFabricationLayout(text,prompt=''){
       anchor={...body,at:[parent.at[0],y,body.at[2]]};
       placement='front';
     }
-    const placed=attach({shape,color:repeat?.color??colors[color],finish:color==='wood'?'wood':undefined,
-      placement,dimensions:halfSize,upturned},anchor);
+    let tint=colors[color];
+    if(combined){
+      if(!root)tint=namedDetailColor(description,'bases?|plates?|pedestals?|platforms?',tint);
+      else if(detail==='underside')tint=namedDetailColor(description,'shades?|covers?|shells?|hoods?',tint);
+      else if(detail==='through')tint=namedDetailColor(description,'pipes?|elbows?|tubes?',tint);
+      else if(detail==='lens'){
+        const subjectColor=subject.split(/\W+/).find(word=>Object.hasOwn(colors,word));
+        tint=namedDetailColor(description,'tubes?|barrels?',colors[subjectColor]??tint);
+      }
+      else if(bendRequest.side&&isFabricationBend(shape))tint=namedDetailColor(description,'arms?|necks?|stems?',tint);
+    }
+    const placed=attach({shape,color:repeat?.color??tint,finish:color==='wood'?'wood':undefined,
+      placement,dimensions:halfSize,upturned,horizontal,flatBend},anchor);
     if(!placed.length)continue;
     const first=placed[0];
-    if(!root&&useEnds){
+    if(!root&&useEnds&&!combined){
       if(/\b(?:lying flat|tipped on its side)\b/.test(description))first.rotate=[-90,0,0];
       else if(/\bhorizontal\b/.test(description))first.rotate=[0,0,-90];
       first.at[1]=fabricationPartHalfExtents(first)[1];
     }
     if(placement.startsWith('cut-'))openings.push({part:placed[0],axis:placement==='cut-top'?1:2});
     parts.push(...placed);
+    if(detail){
+      const bodies=scopedEnds.get(detail)??[];
+      bodies.push(...placed);
+      scopedEnds.set(detail,bodies);
+    }
     if(parts.length>24)throw new Error('The plan contains too many parts.');
     const referencePart={at:first.at,shape:first.shape,rotate:first.rotate,half:fabricationPartHalfExtents(first),
       bend:isFabricationBend(first.shape)?fabricationBendAnchors(first):null,
@@ -441,9 +539,15 @@ export function readFabricationLayout(text,prompt=''){
     const ends=oppositeElbows(root,parts[0].color);
     parts.push(...ends);
     if(useEnds)for(const end of ends)addEndDetails(parts,end,['tip'],endRequest,description);
-  }else if(root&&useEnds){
+  }else if(root&&useEnds&&!combined){
     const sides=endRequest.through?['start','tip']:endRequest.underside?['start']:['tip'];
     addEndDetails(parts,parts[0],sides,endRequest,description);
+  }
+  if(combined){
+    for(const [detail,bodies] of scopedEnds){
+      const sides=detail==='through'?['start','tip']:detail==='underside'?['start']:['tip'];
+      for(const body of bodies)addEndDetails(parts,body,sides,{...endRequest,through:detail==='through',lens:detail==='lens'},description);
+    }
   }
   if(bendRequest.side&&!parts.some(part=>isFabricationBend(part.shape))){
     throw new Error('The model could not make the requested bend.');
@@ -467,7 +571,8 @@ export function readFabricationLayout(text,prompt=''){
   if(root){
     const [,height]=root.half;
     const radius=Math.max(.025,Math.min(root.half[0],root.half[2])*.12);
-    const defaults=[['feet','feet','cylinder',[radius,Math.max(.085,height*.72),radius]],
+    const legHeight=Math.max(.085,combined?Math.min(.18,height*.72):height*.72);
+    const defaults=[['feet','feet','cylinder',[radius,legHeight,radius]],
       ['knobs','front','cylinder',[.065,.065,.051]],['handles','sides','torus',[.056,.125,.125]]];
     for(const [name,face,shape,dimensions] of defaults){
       const count=repeatRequested(name,face,description);
