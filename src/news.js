@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-06',title:'Add windows and panel seams to printed props',
+    body:'Ask for tinted windows or panel seams and the Fabricator can place them directly on a prop’s surface, including on curved bodies.'},
   {date:'2026-12-06',title:'Shape a continuous body in the Fabricator',
     body:'Describe front, middle, and rear cross-sections to give a prop pointed tips, rounded ends, or a raised center in one continuous shape.'},
   {date:'2026-12-06',title:'Faster short Fabricator prompts',
