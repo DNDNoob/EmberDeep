@@ -45,7 +45,27 @@ export function fabricationGeometry(data){
     const colors=Float32Array.from(data.colors,value=>linearColor[value]);
     geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   }
+  if(data.gloss)geometry.setAttribute('fabricationGloss',new THREE.BufferAttribute(data.gloss,1,true));
   return geometry;
+}
+
+export function styleFabricationMaterial(material,{fill=0,gloss=false}={}){
+  material.customProgramCacheKey=()=>'fabrication-'+fill+'-'+gloss;
+  material.onBeforeCompile=shader=>{
+    if(gloss){
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\n attribute float fabricationGloss; varying float vFabricationGloss;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vFabricationGloss = fabricationGloss;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\n varying float vFabricationGloss;')
+        .replace('#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.16, vFabricationGloss);');
+    }
+    const reflection=gloss?'\n totalEmissiveRadiance += vec3(0.12, 0.18, 0.24) * vFabricationGloss * pow(1.0 - abs(normal.z), 2.0);':'';
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * '+fill.toFixed(3)+';'+reflection);
+  };
+  return material;
 }
 
 export function createFabricationPanel({canUse,startPreview,rotatePrint,announce}){
@@ -157,12 +177,9 @@ export function createFabricationStage(parent,onPlace){
   paintedGhost.transparent=true;paintedGhost.opacity=.68;
   paintedGhost.emissive.setHex(0x195848);paintedGhost.emissiveIntensity=.36;
   // A little fill keeps colors readable under the bay's dark lighting.
-  for(const material of [painted,paintedGhost]){
-    material.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.48;');
-    };
-  }
+  const glossy=styleFabricationMaterial(painted.clone(),{fill:.48,gloss:true});
+  const glossyGhost=styleFabricationMaterial(paintedGhost.clone(),{fill:.48,gloss:true});
+  for(const material of [painted,paintedGhost])styleFabricationMaterial(material,{fill:.48});
   const controls=document.getElementById('fabricationControls');
   const thumbnail=document.getElementById('fabricationThumbnail');
   const hint=document.getElementById('fabricationPlacementHint');
@@ -176,7 +193,7 @@ export function createFabricationStage(parent,onPlace){
   const heading=new THREE.Vector3();
   function model(data,previewing=false){
     const geometry=fabricationGeometry(data);
-    const material=data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
+    const material=data.gloss?(previewing?glossyGhost:glossy):data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
     if(!data.figure||previewing)return new THREE.Mesh(geometry,material);
     const rig=rigFabricationFigure(geometry,material);
     rig.mesh.userData.fabricationRig=rig;
@@ -206,7 +223,7 @@ export function createFabricationStage(parent,onPlace){
       camera.right=size*thumbnail.width/thumbnail.height;camera.left=-camera.right;
       camera.position.copy(center).addScaledVector(new THREE.Vector3(.9,.62,1.2),radius*3);
       camera.lookAt(center);camera.updateProjectionMatrix();
-      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('color')?painted:solid);
+      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('fabricationGloss')?glossy:geometry.hasAttribute('color')?painted:solid);
       scene.add(preview.thumbnail);
     }
     if(preview.thumbnailYaw===nextYaw)return;

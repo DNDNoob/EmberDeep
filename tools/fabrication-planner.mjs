@@ -116,7 +116,7 @@ function attachSurfacePatches(plan,requests,values){
     const v=level?level*Math.min(yLimit,Math.max(shoulder,Math.abs(y/10))):Math.max(-yLimit,Math.min(yLimit,y/10));
     return faces.flatMap(face=>Array.from({length:count},(_,column)=>{
       const center=count===1?(modifier==='centered'?0:Math.max(-.94+halfWidth,Math.min(.94-halfWidth,x/10))):(2*column+1-count)*.91/count;
-      return {kind,face,at:[center,v],size:[halfWidth,halfHeight]};
+      return {kind,face,at:[center,v],size:[halfWidth,halfHeight],depth:kind==='window'?1.18:1.05};
     }));
   });
   return validateFabricationRecipe({parts:plan.parts.map((part,index)=>index===0?{...part,patches}:part)});
