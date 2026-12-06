@@ -60,6 +60,20 @@ const operationExamples={
 const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
+const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|attached to)\b/i;
+export function usesFabricationGraph(label){
+  const {side,oppositeEnds}=fabricationBendRequest(label);
+  const {through,underside,lens}=fabricationEndRequest(label);
+  return !side&&!oppositeEnds&&!through&&!underside&&!lens&&/\b(?:and|with)\b/i.test(label)&&attachmentLanguage.test(label);
+}
+const graphInstructions=[
+  'Output only geometry lines: name shape color width height depth face parent. No headings.',
+  'Use one-word names, and use only these shapes: box cylinder sphere dome torus cone capsule wedge roof frustum hook. Colors: black gray silver gold red green blue teal cream white brown wood yellow. Integer sizes 1-30 in X width, Y height, Z depth. Horizontal boards are thin in Y and deep in Z; vertical plates are tall in Y and thin in Z.',
+  'First row is the main support with base and no parent. Never add a separate row for the whole object if the support is already a named part. Other rows end with a face and the exact name of an earlier part. Faces: above below left right front back ends sides. Use ends for both ends. Use shape hook below its parent. For repeated pieces, output one plural row on the requested face.',
+  'Use a box or cylinder cut-top or cut-front row named opening for an open container, naming the specific container as parent.',
+  'Example for a tall post with a crosspiece on top and five silver spheres along its front:',
+  'post box black 3 20 3 base\ncrosspiece box black 18 3 3 above post\nspheres sphere silver 2 2 2 front crosspiece',
+].join('\n');
 
 function combinedFormat(parts){
   const rows=parts.map(({shapes})=>({type:'array',minItems:5,maxItems:5,
@@ -131,8 +145,9 @@ export async function createFabricationPlanner({
   }
   return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
     const label=prompt.trim();
-    const combination=fabricationCombination(label);
-    const deadline=AbortSignal.timeout(combination?3950:planningBudgetMs);
+    const graph=usesFabricationGraph(label);
+    const combination=graph?null:fabricationCombination(label);
+    const deadline=AbortSignal.timeout(graph||combination?3950:planningBudgetMs);
     const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
     signal.throwIfAborted();
     const key=label.toLowerCase().replace(/\s+/g,' ');
@@ -141,20 +156,20 @@ export async function createFabricationPlanner({
     const useBendPlan=bend.side||bend.oppositeEnds;
     const ends=fabricationEndRequest(label);
     const useEndPlan=ends.through||ends.underside||ends.lens;
-    const short=!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
+    const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
-    const brief=short?subject:definition&&!combination?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
+    const brief=short?subject:definition&&!combination&&!graph?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
     const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
       const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
-    const system=parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
+    const system=graph?graphInstructions:parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
     const response=await chat(system,brief,
-      {temperature:0,repeat_penalty:1.05,num_predict:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
+      {temperature:0,repeat_penalty:1.05,num_predict:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
       planFromFeatures,parts?combinedFormat(parts):undefined);
-    const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label,{combined:!!combination});
+    const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label,{combined:!!combination,graph});
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
       throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
     }

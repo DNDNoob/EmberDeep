@@ -1,7 +1,7 @@
 import {sdCapsule} from '../src/sculpt.js';
 import {fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
-export const fabricationBendShapes=['bend-left','bend-right','elbow-left','elbow-right'];
+export const fabricationBendShapes=['bend-left','bend-right','elbow-left','elbow-right','hook'];
 export const isFabricationBend=shape=>fabricationBendShapes.includes(shape);
 
 export function fabricationBendRequest(text){
@@ -12,7 +12,8 @@ export function fabricationBendRequest(text){
 
 export function fabricationBend(shape,[width,rise,radius],bore){
   const sign=shape.endsWith('left')?-1:1;
-  const points=shape.startsWith('elbow')?[[0,0],[0,1],[1,1]]:[[0,0],[0,.52]];
+  const points=shape==='hook'?[[0,0],[0,.65],[.11,.85],[.32,.97],[.60,1],[.83,.91],[.97,.70],[1,.46]]:
+    shape.startsWith('elbow')?[[0,0],[0,1],[1,1]]:[[0,0],[0,.52]];
   if(shape.startsWith('bend')){
     // A straight start leads into a cubic arc whose final tangent points down.
     for(let step=1;step<=7;step++){

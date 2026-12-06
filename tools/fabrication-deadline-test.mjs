@@ -105,6 +105,12 @@ try{
   assert.equal(composed.parts[1].shape,'bend-left');
   assert.equal(composed.parts[2].bore,'start','only the named cover gets the opening');
   assert.equal(composed.parts.filter(part=>part.color==='#a0a7ad').length,3);
+  const tree='post box black 5 16 5 base\nbeam box blue 15 3 4 above post\ncap sphere red 4 4 4 front beam';
+  const attached=readFabricationLayout(tree,'',{graph:true}).parts;
+  const alternate=readFabricationLayout(tree.replace('front beam','front post'),'',{graph:true}).parts;
+  assert.equal(attached[2].at[1],attached[1].at[1]);
+  assert.equal(alternate[2].at[1],alternate[0].at[1]);
+  assert.throws(()=>readFabricationLayout(tree.replace('front beam','front missing'),'',{graph:true}),/attachment reference/);
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

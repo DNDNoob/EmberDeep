@@ -44,13 +44,14 @@ const oneCall=process.env.FABRICATION_TEST_ONE_CALL==='1';
 const bends=process.env.FABRICATION_TEST_BENDS==='1';
 const endDetails=process.env.FABRICATION_TEST_END_DETAILS==='1';
 const combined=process.env.FABRICATION_TEST_COMBINED==='1';
+const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
 const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
 const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
 const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.mjs')).readFabricationLayout:readFabricationLayout;
 let modelCalls=0;
 let modelRows;
-if(bends||endDetails||combined){
+if(bends||endDetails||combined||attachments){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
   globalThis.fetch=async (input,options)=>{
@@ -58,7 +59,7 @@ if(bends||endDetails||combined){
     const isModel=url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST';
     if(isModel)modelCalls++;
     const response=await nativeFetch(input,options);
-    if((endDetails||combined)&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
+    if((endDetails||combined||attachments)&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
     return response;
   };
 }
@@ -268,9 +269,48 @@ function combinedChecks(kind,prompt,rows){
   return features;
 }
 
+function attachmentChecks(kind,prompt,rows){
+  const {parts}=layoutReader(rows,prompt,{graph:!baseline,combined:!!baseline});
+  const {sdf}=compileFabricationRecipe({parts});
+  const colors={gray:'#555d67',wood:'#a47046',black:'#23262d',yellow:'#e6b638',red:'#b53028',
+    blue:'#315ca8',green:'#438844',silver:'#a0a7ad'};
+  const colored=name=>parts.filter(part=>part.color===colors[name]&&!part.subtract);
+  const [base]=parts;
+  if(kind==='wall-bracket'){
+    const [shelf]=colored('wood');
+    const hooks=colored('black').filter(part=>part.shape==='hook');
+    const shelfField=shelf?fabricationPartDistance(shelf):null;
+    return {shelfInFront:!!shelf&&shelf.at[2]>base.at[2]+.06,hookCount:hooks.length===2,
+      hooksUnderShelf:hooks.length===2&&!!shelfField&&hooks.every(part=>{
+        const {start}=fabricationBendAnchors(part);
+        return part.at[1]<shelf.at[1]&&shelfField(...start)<0;
+      })};
+  }
+  if(kind==='control-panel'){
+    const knobs=colored('yellow'),[light]=colored('red');
+    return {knobCount:knobs.length===3,knobsInFront:knobs.length===3&&knobs.every(part=>part.at[2]>base.at[2]),
+      lightAbove:!!light&&light.at[1]>base.at[1]+base.size[1]};
+  }
+  if(kind==='two-bin-rack'){
+    const [green]=colored('green'),[blue]=colored('blue');
+    return {sides:!!green&&!!blue&&green.at[0]<base.at[0]&&blue.at[0]>base.at[0],
+      greenOpen:!!green&&parts.some(part=>part.subtract&&Math.abs(part.at[0]-green.at[0])<.02&&sdf(...part.at)>0),
+      blueSolid:!!blue&&sdf(...blue.at)<0};
+  }
+  const [bar]=colored('blue'),ends=colored('silver');
+  return {barAbove:!!bar&&bar.at[1]>base.at[1]+base.size[1],endCount:ends.length===2,
+    atBarEnds:!!bar&&ends.length===2&&ends[0].at[0]<bar.at[0]-bar.size[0]&&ends[1].at[0]>bar.at[0]+bar.size[0]&&
+      ends.every(part=>Math.abs(part.at[1]-bar.at[1])<.03)};
+}
+
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=combined?[
+  const cases=attachments?[
+    ["wall-bracket","Wall bracket made from a tall thin gray wall plate with a wide thin wooden shelf on its front and two black hooks under the shelf"],
+    ["control-panel","A black control panel with three yellow knobs on its front and a red warning light above the panel"],
+    ["two-bin-rack","A gray pedestal with a green box on the left and a blue box on the right. Only the green box has an open top"],
+    ["crossbar","A red post with a blue crossbar on its top and silver spheres at both ends of the crossbar"],
+  ]:combined?[
     ['bent-lamp','A black desk lamp with three silver feet, a teal arm that bends left, and a cream tapered shade open underneath with a dark gray rim'],
     ['pipe-platform','A gray platform on four black feet supporting a teal elbow pipe lying flat with an open passage at both ends and silver rims'],
     ['inspection-viewer','A brass inspection viewer with a horizontal tube, a recessed blue lens, and a black pedestal with three silver feet'],
@@ -320,7 +360,7 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const timed=oneCall||bends||endDetails||combined;
+  const timed=oneCall||bends||endDetails||combined||attachments;
   const textOnly=openText||natural||layout||shortPrompts||timed;
   const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
@@ -367,9 +407,9 @@ async function compareMethods(url,debugOrigin){
     }
     const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends||endDetails||combined)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails||combined||attachments)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     if(endDetails)checkEndGeometry(kind,prompt,modelRows);
-    const features=combined?combinedChecks(kind,prompt,modelRows):null;
+    const features=attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
     if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
@@ -423,11 +463,11 @@ async function compareMethods(url,debugOrigin){
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
+    const dx=attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
       kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
       kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
     const dz=kind==='spyglass'||kind==='inspection-viewer'?.95:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
-    const aimHeight=combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
+    const aimHeight=attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
       closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
@@ -440,7 +480,7 @@ async function compareMethods(url,debugOrigin){
     }`);
     await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined)&&{modelCalls:modelCalls-callsBefore}),
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments)&&{modelCalls:modelCalls-callsBefore}),
       ...(features&&{features})});
     await player.close();
   }
@@ -564,7 +604,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);
