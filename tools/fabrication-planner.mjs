@@ -60,7 +60,7 @@ const operationExamples={
 const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
-const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|attached to)\b/i;
+const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|on top|attached to|near (?:its|the) \w+ edge)\b/i;
 export function usesFabricationGraph(label){
   const {side,oppositeEnds}=fabricationBendRequest(label);
   const {through,underside,lens}=fabricationEndRequest(label);
@@ -70,9 +70,10 @@ const graphInstructions=[
   'Output only geometry lines: name shape color width height depth face parent. No headings.',
   'Use one-word names, and use only these shapes: box cylinder sphere dome torus cone capsule wedge roof frustum hook. Colors: black gray silver gold red green blue teal cream white brown wood yellow. Integer sizes 1-30 in X width, Y height, Z depth. Horizontal boards are thin in Y and deep in Z; vertical plates are tall in Y and thin in Z.',
   'First row is the main support with base and no parent. Never add a separate row for the whole object if the support is already a named part. Other rows end with a face and the exact name of an earlier part. Faces: above below left right front back ends sides. Use ends for both ends. Use shape hook below its parent. For repeated pieces, output one plural row on the requested face.',
+  'An attached size r8 means 80% of the parent size along that axis. Keep ordinary sizes for other dimensions. Optional suffix @x-7 @y5 or @z-8 shifts the joint along the face, in tenths of half the parent span. Positive x is right, y is up, z is front. Use enough depth for horizontal boards and slenderness for strips.',
   'Use a box or cylinder cut-top or cut-front row named opening for an open container, naming the specific container as parent.',
   'Example for a tall post with a crosspiece on top and five silver spheres along its front:',
-  'post box black 3 20 3 base\ncrosspiece box black 18 3 3 above post\nspheres sphere silver 2 2 2 front crosspiece',
+  'post box black 3 20 3 base\ncrosspiece box black 18 3 r10 above post\nspheres sphere silver 2 2 2 front crosspiece @y4',
 ].join('\n');
 
 function combinedFormat(parts){
