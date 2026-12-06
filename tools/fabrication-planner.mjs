@@ -1,4 +1,4 @@
-import {readFabricationLayout} from './fabrication-layout.mjs';
+import {fabricationCombination,fabricationCompositionParts,readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {describePropNoun} from './fabrication-lexicon.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
@@ -44,6 +44,35 @@ const endInstructions=[
   'Example for a red tapered cover: body frustum red 17 10 17 base',
 ].join('\n');
 
+const combinedInstructions=[
+  'Output minified JSON with rows [shape,color,width,height,depth]. Choose good proportions and the requested colors. The rows follow the listed part order. Use the whole requested shape, with a broad low foundation when it supports other parts.',
+  'The assembler places the parts, adds requested rims and feet, and handles hollow or insert details. Example of sizes for a round foundation and curved arm: [["cylinder","black",14,3,14],["bend-left","teal",9,20,2]].',
+].join('\n');
+const operationExamples={
+  curve:'For a tall arcing support use a slim tube such as ["bend-left","green",9,20,2].',
+  cavity:'For a rectangular recess use ["box","black",14,8,8]. It should fit inside the housing.',
+  repeat:'For a foundation resting on several feet use a broad footprint such as ["box","gray",16,4,12].',
+  underside:'A tapered cover with an open underside can be ["frustum","cream",12,6,12].',
+  through:'A horizontal elbow on a separate platform can be ["elbow-right","teal",11,11,5].',
+  lens:'A long tube containing a recessed insert can be ["cylinder","gold",5,20,5].',
+};
+
+const dimension={type:'integer',minimum:1,maximum:30};
+const choice=(...values)=>({type:'string',enum:values});
+const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
+
+function combinedFormat(parts){
+  const rows=parts.map(({shapes})=>({type:'array',minItems:5,maxItems:5,
+    prefixItems:[choice(...shapes),palette,dimension,dimension,dimension]}));
+  return {type:'array',minItems:rows.length,maxItems:rows.length,prefixItems:rows};
+}
+
+function combinedPrompt({curve,cavity,repeat,end},parts){
+  const examples=[curve&&operationExamples.curve,end&&operationExamples[end],cavity&&operationExamples.cavity,
+    repeat&&operationExamples.repeat].filter(Boolean).slice(0,2);
+  return [combinedInstructions,'Part order: '+parts.map(part=>part.name).join(', ')+'.',...examples].join('\n');
+}
+
 const planningBudgetMs=3650;
 const cacheLimit=64;
 
@@ -66,11 +95,11 @@ export async function createFabricationPlanner({
   const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
   if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
   const plans=new Map();
-  async function chat(system,prompt,options,signal,planFromFeatures){
+  async function chat(system,prompt,options,signal,planFromFeatures,format){
     try{
       const response=await local('/api/chat',{method:'POST',signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,stream:!!planFromFeatures,think:false,keep_alive:'15m',
+        body:JSON.stringify({model,stream:!!planFromFeatures,think:false,keep_alive:'15m',format,
           options:{num_ctx:2048,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
         }),
       });
@@ -101,27 +130,31 @@ export async function createFabricationPlanner({
     }
   }
   return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
-    const deadline=AbortSignal.timeout(planningBudgetMs);
+    const label=prompt.trim();
+    const combination=fabricationCombination(label);
+    const deadline=AbortSignal.timeout(combination?3950:planningBudgetMs);
     const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
     signal.throwIfAborted();
-    const label=prompt.trim();
     const key=label.toLowerCase().replace(/\s+/g,' ');
     if(plans.has(key))return plans.get(key);
     const bend=fabricationBendRequest(label);
     const useBendPlan=bend.side||bend.oppositeEnds;
     const ends=fabricationEndRequest(label);
     const useEndPlan=ends.through||ends.underside||ends.lens;
-    const short=!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
+    const short=!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
-    const brief=short?subject:definition?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
+    const brief=short?subject:definition&&!combination?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
     const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
       const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
       return assembleFabricationComponents(inventory,definition,label);
     }:undefined;
-    const response=await chat(useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions,brief,
-      {temperature:0,repeat_penalty:1.05,num_predict:useEndPlan?65:short?105:115,seed:212},signal,planFromFeatures);
-    const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label);
+    const parts=combination?fabricationCompositionParts(combination):null;
+    const system=parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
+    const response=await chat(system,brief,
+      {temperature:0,repeat_penalty:1.05,num_predict:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
+      planFromFeatures,parts?combinedFormat(parts):undefined);
+    const plan=response.plan??planFromFeatures?.(response.rows)??readFabricationLayout(response.rows,label,{combined:!!combination});
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!simpleSolid.test(label)){
       throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
     }

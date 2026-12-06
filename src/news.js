@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-06',title:'Combine more Fabricator details',
+    body:'A single text prompt can now combine bent parts, counted supports, and hollow covers on the same prop. Each detail stays on the part it belongs to.'},
   {date:'2026-12-05',title:'Print open ends and recessed details',
     body:'The Fabricator can leave a passage open through a bend, give a hollow cover a rim, or seat a lens inside the end of a tube.'},
   {date:'2026-12-05',title:'Fabricate curved parts',
