@@ -37,7 +37,7 @@ function flatCylinder(r,y,h){
 
 function primitive(shape,[a,b,c],bore){
   switch(shape){
-    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':return fabricationBend(shape,[a,b,c],bore);
+    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':case 'hook':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
     case 'taperBox': {
       const bevel=Math.min(a,b,c)*.22;

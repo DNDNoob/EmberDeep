@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-06',title:'Attach Fabricator parts to each other',
+    body:'Text props can now hang hooks under a shelf, attach details to the ends of a bar, or leave one compartment open while another stays solid.'},
   {date:'2026-12-06',title:'Combine more Fabricator details',
     body:'A single text prompt can now combine bent parts, counted supports, and hollow covers on the same prop. Each detail stays on the part it belongs to.'},
   {date:'2026-12-05',title:'Print open ends and recessed details',

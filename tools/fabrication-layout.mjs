@@ -12,7 +12,7 @@ const shapes=['box','sphere','ellipsoid','cylinder','cone','dome','roof','torus'
   ...fabricationBendShapes].join('|');
 const countSuffix='(?:-(?:[2-9]|10))';
 const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|cut-front|cut-top|center|'+
-  'radial-(?:front|top)'+countSuffix+'?|row-[xy]'+countSuffix+'|tip';
+  'radial-(?:front|top)'+countSuffix+'?|(?:row-[xy]|under-x)'+countSuffix+'|tip';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
@@ -144,7 +144,23 @@ function attach(row,parent){
     const top=surface(parent,1,1)??parent.at[1]+parent.half[1];
     return [{...part,at:[parent.at[0]-next[0],top+half[1]-.014,parent.at[2]-next[2]]}];
   }
-  if(isFabricationBend(shape)&&parent)return [mountBend(part,parent,directional[placement]??directional.above)];
+  const under=/^under-x-(\d+)$/.exec(placement);
+  if(under){
+    const count=Number(under[1]);
+    const span=parent.half[0]*1.30;
+    const axis=1,sign=-1;
+    const centers=repeatAlong({...part,at:parent.at},{axis:0,count,span});
+    return centers.map(copy=>{
+      const anchor={...parent,at:[copy.at[0],parent.at[1],parent.at[2]]};
+      if(isFabricationBend(shape)){
+        copy.size[0]=Math.max(.025,Math.min(copy.size[0],span/(count-1)*.26));
+        return mountBend(copy,anchor,[axis,sign]);
+      }
+      copy.at[axis]-=parent.half[axis]+half[axis];
+      return snap(copy,parent,axis,sign);
+    });
+  }
+  if(isFabricationBend(shape)&&parent&&!/^row-/.test(placement))return [mountBend(part,parent,directional[placement]??directional.above)];
   if(!parent)return [{...part,at:[0,half[1],0]}];
   if(tip){
     const [normal,sign]=face;
@@ -333,7 +349,7 @@ function repeatRequested(name,placement,prompt){
   const requested=new RegExp(`\\b(${countLanguage}) (?:[a-z]+ ){0,2}(?:${names})\\b`).exec(prompt);
   if(!requested)return null;
   const count=countWords[requested[1]]??Number(requested[1]);
-  const existing=/^(radial-(?:top|front)|row-[xy]|feet)(?:-\d+)?$/.exec(placement)?.[1];
+  const existing=/^(radial-(?:top|front)|row-[xy]|under-x|feet)(?:-\d+)?$/.exec(placement)?.[1];
   const support=names===supportNames;
   const color=Object.keys(colors).find(value=>requested[0].split(' ').includes(value));
   const type=support?'feet':existing??(/\b(?:around|spokes|blades)\b/.test(requested[0])?'radial-front':'row-x');
@@ -370,7 +386,41 @@ function describePart(name,shape,placement,prompt){
   return {shape,placement,top,lower,thin,opening};
 }
 
-export function readFabricationLayout(text,prompt='',{combined=false}={}){
+const graphRow=new RegExp(`^([a-z][a-z0-9_ -]*?) ([a-z-]+) (${Object.keys(colors).join('|')}) (\\d{1,2}) (\\d{1,2}) (\\d{1,2}) (${placements})(?: ([a-z][a-z0-9_ -]*))?$`);
+const graphName=value=>value.trim().replace(/[ _]+/g,'-');
+const graphNoun=name=>name.split('-').at(-1).replace(/s$/,'');
+const graphRelations=/\b(?:(?:at|on) (both|each) ends?|(?:below|under(?:neath)?) (?:an?|the)|on (?:its|the) (front|back|left|right|top))\b/;
+
+function rowsFromGraph(text,prompt){
+  const lines=text.trim().split(/\r?\n/).filter(line=>line.trim());
+  if(!lines.length||lines.length>6)throw new Error('Invalid attachment plan.');
+  const names=new Map();
+  return lines.map((line,index)=>{
+    const match=graphRow.exec(line.trim().replace(/\s+/g,' '));
+    if(!match)throw new Error('The text model did not complete the attachment plan.');
+    const [,label,kind,color,w,h,d,face,ref]=match;
+    const alias=graphName(label);
+    const name=names.has(alias)?`${color}-${alias}`:alias;
+    const parent=ref&&graphName(ref);
+    if(names.has(name)||(index?face==='base'||!names.get(parent)?.solid:face!=='base'||parent)){
+      throw new Error('Invalid attachment reference.');
+    }
+    names.set(name,{solid:!face.startsWith('cut-')});
+    const noun=graphNoun(name);
+    const matchNoun=new RegExp(`\\b${noun}s?\\b`);
+    const clauses=prompt.split(/[,.;]|\band\b/).filter(clause=>matchNoun.test(clause));
+    const clause=clauses.find(clause=>new RegExp(`\\b${color}(?:en)?\\b`).test(clause))??clauses[0];
+    const relation=clause?.slice(clause.search(matchNoun)+noun.length).match(graphRelations);
+    const direct=relation&&(relation[1]?'ends':relation[2]==='top'?'above':relation[2]??'below');
+    const explicitFace=face==='base'||face.startsWith('cut-')?face:direct??face;
+    const shape=shapes.split('|').includes(kind)?kind:/\b(?:round|spherical)\b/.test(prompt)?'sphere':'cylinder';
+    const row=[name,shape,color,w,h,d,explicitFace,parent].filter(Boolean).join(' ');
+    if(!rowPattern.test(row))throw new Error('Invalid attachment geometry.');
+    return row;
+  });
+}
+
+export function readFabricationLayout(text,prompt='',{combined=false,graph=false}={}){
   if(typeof text!=='string'||text.length>6500)throw new Error('Invalid shape plan length.');
   const rows=new Map(),parts=[],usedCounts=new Set(),openings=[];
   const description=prompt.toLowerCase();
@@ -381,7 +431,7 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
   const block=text.match(/```[^\r\n]*\r?\n([\s\S]+?)```/)?.[1]??text;
   const lower=block.toLowerCase();
   const combination=combined?fabricationCombination(description):null;
-  const lines=combination?rowsFromComposition(lower,fabricationCompositionParts(combination)):lower.split(/\r?\n/);
+  const lines=graph?rowsFromGraph(lower,description):combination?rowsFromComposition(lower,fabricationCompositionParts(combination)):lower.split(/\r?\n/);
   const scopedEnds=new Map();
   let root;
   for(const line of lines){
@@ -396,6 +446,7 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
     if(rows.has(name))continue;
     const described=describePart(name,rawShape,rawPlacement,description);
     let {shape,placement}=root?described:{shape:described.shape,placement:'base'};
+    if(graph)placement=rawPlacement;
     const detail=combined?scopedEndType(name,shape,annotation?.[1],endRequest,scopedEnds):null;
     const platform=combined&&!root&&/\bplatform\b/.test(description);
     const shallowTray=combined&&!root&&openTop.test(description)&&/\btray\b/.test(subject);
@@ -417,11 +468,12 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
     const modeledBend=isFabricationBend(shape);
     const namedStem=root&&curvedPart.test(name)&&['box','cylinder','capsule'].includes(shape);
     if(bendRequest.side&&(modeledBend||namedStem&&!parts.some(part=>isFabricationBend(part.shape)))){
-      shape=(shape.startsWith('elbow')?'elbow-':'bend-')+bendRequest.side;
+      if(shape!=='hook')shape=(shape.startsWith('elbow')?'elbow-':'bend-')+bendRequest.side;
     }
     const upturned=!root&&/\bopen bowl\b/.test(description)&&['box','dome','ellipsoid'].includes(shape);
     if(upturned)shape='dome';
-    const repeat=root&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,placement,description);
+    const repeatPlacement=graph&&placement==='below'?'under-x':placement;
+    const repeat=root&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,repeatPlacement,description);
     if(repeat){
       if(usedCounts.has(repeat.key))continue;
       usedCounts.add(repeat.key);
@@ -432,7 +484,11 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
     if(dimensions.some(value=>value<1||value>48))throw new Error('Shape dimensions are out of range.');
     if(placement==='base'&&root)placement=described.top?'above':'center';
     const namedParent=rows.get(reference?.replace(/[ _]/g,'-'));
-    if(placement==='tip'&&!namedParent?.bend)continue;
+    if(graph&&root&&!namedParent)throw new Error('The attachment parent could not be built.');
+    if(placement==='tip'&&!namedParent?.bend){
+      if(graph)throw new Error('Only a curved part has an attachment tip.');
+      continue;
+    }
     const parent=placement==='base'?null:namedParent??root;
     if(!parent&&placement!=='base')throw new Error('The first part must define the base.');
     if(described.top==='nose'&&parent&&parent.half[1]>=Math.max(parent.half[0],parent.half[2])){
@@ -445,7 +501,11 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
       halfSize[2]=Math.max(halfSize[2],minSpan);
       halfSize[1]=Math.min(halfSize[1],.1,Math.min(halfSize[0],halfSize[2])*.32);
     }
-    if(isFabricationBend(shape)){
+    if(shape==='hook'){
+      halfSize[0]=Math.max(.075,Math.min(.20,halfSize[0]));
+      halfSize[1]=Math.max(.075,Math.min(.18,halfSize[1]));
+      halfSize[2]=Math.min(.042,halfSize[2],halfSize[1]*.36);
+    }else if(isFabricationBend(shape)){
       halfSize[0]=Math.min(.60,Math.max(.12,halfSize[0]));
       halfSize[1]=Math.min(.90,Math.max(.18,halfSize[1]));
       halfSize[2]=detail==='through'||useEnds&&!combined?Math.min(.23,halfSize[0]*.80,halfSize[1]*.80,Math.max(.09,halfSize[2])):
@@ -488,9 +548,14 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
       halfSize[axis]=Math.max(halfSize[axis],parent.half[axis]*.49);
     }
     if(described.thin&&(shape==='box'||shape==='wedge')){
-      const axis=placement==='above'||placement==='below'?1:2;
+      const horizontalSlab=graph&&/\b(?:shelf|ledge|deck|board|platform)\b/.test(name);
+      const axis=horizontalSlab||placement==='above'||placement==='below'?1:2;
       const span=Math.min(...halfSize.filter((_,index)=>index!==axis));
       halfSize[axis]=Math.min(halfSize[axis],Math.max(.025,span*.28));
+    }
+    if(graph&&!parent&&shape==='box'&&/\b(?:tall thin|thin tall) (?:\w+ ){0,2}(?:wall|mounting|back) plate\b/.test(description)){
+      halfSize[1]=Math.max(halfSize[1],halfSize[0]*.9);
+      halfSize[2]=Math.min(halfSize[2],Math.max(.025,halfSize[0]*.18));
     }
     const drop=described.lower&&parent?(shape==='wedge'?Math.max(0,parent.half[1]-halfSize[1]):parent.half[1]*.53):0;
     let anchor=drop?{...parent,at:[parent.at[0],parent.at[1]-drop,parent.at[2]]}:parent;
@@ -513,7 +578,10 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
     }
     const placed=attach({shape,color:repeat?.color??tint,finish:color==='wood'?'wood':undefined,
       placement,dimensions:halfSize,upturned,horizontal,flatBend},anchor);
-    if(!placed.length)continue;
+    if(!placed.length){
+      if(graph)throw new Error('The model could not build an attachment.');
+      continue;
+    }
     const first=placed[0];
     if(!root&&useEnds&&!combined){
       if(/\b(?:lying flat|tipped on its side)\b/.test(description))first.rotate=[-90,0,0];
@@ -528,7 +596,7 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
       scopedEnds.set(detail,bodies);
     }
     if(parts.length>24)throw new Error('The plan contains too many parts.');
-    const referencePart={at:first.at,shape:first.shape,rotate:first.rotate,half:fabricationPartHalfExtents(first),
+    const referencePart={at:first.at,shape:first.shape,color:first.color,rotate:first.rotate,half:fabricationPartHalfExtents(first),
       bend:isFabricationBend(first.shape)?fabricationBendAnchors(first):null,
       distance:fabricationPartDistance(first)};
     if(placement==='cut-front')referencePart.frontCutBody=parent;
@@ -553,9 +621,14 @@ export function readFabricationLayout(text,prompt='',{combined=false}={}){
     throw new Error('The model could not make the requested bend.');
   }
   if(root&&openTop.test(description)&&!openings.some(opening=>opening.axis===1)){
-    const cap=parts[0];
-    const shape=cap.shape==='box'||cap.shape==='roof'?'box':'cylinder';
-    const part=cavity({shape,size:root.half,at:root.at,rotate:[0,0,0],color:cap.color,subtract:true},root,1);
+    const owner=graph?/\b(?:the|only) ([a-z]+(?: [a-z]+){0,2}) (?:has|with) an? open[- ]top\b/.exec(description)?.[1]:null;
+    const words=owner?.split(' ');
+    const ownerColor=words?.find(word=>Object.hasOwn(colors,word));
+    const targets=words?[...rows].filter(([name,part])=>graphNoun(name)===words.at(-1)&&(!ownerColor||part.color===colors[ownerColor])):[];
+    if(owner&&targets.length!==1)throw new Error('The model could not identify which part to open.');
+    const housing=targets[0]?.[1]??root;
+    const shape=housing.shape==='box'||housing.shape==='roof'?'box':'cylinder';
+    const part=cavity({shape,size:housing.half,at:housing.at,rotate:[0,0,0],color:housing.color,subtract:true},housing,1);
     if(!part)throw new Error('The model could not make the requested opening.');
     parts.push(part);
     openings.push({part,axis:1});
