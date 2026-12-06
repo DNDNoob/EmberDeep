@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {dirname,join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
 import {createFabricationServer} from './fabrication-server.mjs';
+import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {readFabricationLayout} from './fabrication-layout.mjs';
 import {compileFabricationRecipe,fabricationBendAnchors,fabricationPartDistance} from './fabrication-recipe.mjs';
 
@@ -72,6 +73,12 @@ async function submit(prompt){
 }
 
 try{
+  const wheeledBody=assembleFabricationComponents('solid body, enclosed cabin, four wheels');
+  const wheeledTray=assembleFabricationComponents('open tray, four wheels, a push handle');
+  assert.equal(wheeledBody.parts.filter(part=>part.color==='#22272a').length,4);
+  assert(wheeledBody.parts.some(part=>part.color==='#344b61'));
+  assert(!wheeledBody.parts.some(part=>part.subtract));
+  assert(wheeledTray.parts.some(part=>part.subtract));
   const plan=readFabricationLayout(reply,bowlPrompt);
   const [body,,...supports]=plan.parts;
   const touchesBody=fabricationPartDistance(body);
@@ -117,6 +124,9 @@ try{
   assert(sized[1].at[1]<sized[0].at[1]-sized[0].size[1]*.68,'the joint is below the center');
   assert(sized[1].at[2]>sized[0].at[2],'a tangential offset does not move the part off the face');
   assert.throws(()=>readFabricationLayout('plate box blue r10 20 4 base','',{graph:true}),/dimensions/);
+  const shorthand=readFabricationLayout('box blue 18 20 4 base\nblock wood r10 r1 12 front box','',{graph:true}).parts;
+  assert.equal(shorthand[1].shape,'box');
+  assert.equal(shorthand[1].size[0],shorthand[0].size[0]);
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

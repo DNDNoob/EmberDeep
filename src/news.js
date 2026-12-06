@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-06',title:'Faster short Fabricator prompts',
+    body:'Short prop requests can reach the preview faster. Wheeled props can now distinguish an open cargo tray from a solid body with a cabin.'},
   {date:'2026-12-06',title:'Shape and position Fabricator parts',
     body:'Describe a wide, thin surface or ask for a part near an edge. Text props can now size parts relative to each other and attach them away from the center.'},
   {date:'2026-12-06',title:'Attach Fabricator parts to each other',

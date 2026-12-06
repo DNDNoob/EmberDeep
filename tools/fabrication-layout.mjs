@@ -414,6 +414,7 @@ function describePart(name,shape,placement,prompt){
 
 const graphDimension='(r?\\d{1,2})';
 const graphRow=new RegExp(`^([a-z][a-z0-9_ -]*?) ([a-z-]+) (${Object.keys(colors).join('|')}) ${graphDimension} ${graphDimension} ${graphDimension} (${placements})(?: ([a-z][a-z0-9_ -]*))?$`);
+const unnamedGraphRow=new RegExp(`^(${shapes}|block) (${Object.keys(colors).join('|')}) `);
 const graphName=value=>value.trim().replace(/[ _]+/g,'-');
 const graphNoun=name=>name.split('-').at(-1).replace(/s$/,'');
 const graphRole={top:'(?:table)?top',tabletop:'(?:table)?top',wallplate:'wall[- ]?plate'};
@@ -424,9 +425,11 @@ function rowsFromGraph(text,prompt){
   const lines=text.trim().split(/\r?\n/).filter(line=>line.trim());
   if(!lines.length||lines.length>6)throw new Error('Invalid attachment plan.');
   const names=new Map();
+  const pairedEnds=new Set();
   return lines.map((line,index)=>{
     const [body,...offsets]=line.trim().replace(/\s+/g,' ').split(/ *@/);
-    const match=graphRow.exec(body);
+    const match=graphRow.exec(body)??graphRow.exec(body.replace(unnamedGraphRow,
+      (_,kind,color)=>`${kind} ${kind==='block'?'box':kind} ${color} `));
     if(!match)throw new Error('The text model did not complete the attachment plan.');
     const [,label,kind,color,w,h,d,face,ref]=match;
     const alias=graphName(label);
@@ -468,6 +471,12 @@ function rowsFromGraph(text,prompt){
     names.set(name,{solid:!face.startsWith('cut-'),role:matchNoun});
     const shape=shapes.split('|').includes(kind)?kind:modifiers.includes('thin')?'box':
       /\b(?:round|spherical)\b/.test(prompt)?'sphere':'cylinder';
+    const endKey=`${parent} ${noun} ${shape} ${requestedColor??color}`;
+    if(explicitFace==='ends'&&pairedEnds.has(endKey)){
+      names.delete(name);
+      return null;
+    }
+    if(explicitFace==='ends')pairedEnds.add(endKey);
     const dimensions=[w,h,d].map(value=>({relative:value.startsWith('r'),value:Number(value.replace(/^r/,''))}));
     if(dimensions.some(({relative,value})=>value<1||value>(relative?30:48)||relative&&!parent)){
       throw new Error('Attachment dimensions are out of range.');
@@ -486,7 +495,7 @@ function rowsFromGraph(text,prompt){
     const row=[name,shape,requestedColor??color,...dimensions.map(({value})=>value),explicitFace,parent].filter(Boolean).join(' ');
     if(!rowPattern.test(row))throw new Error('Invalid attachment geometry.');
     return {row,dimensions,faceShift:faceShift.some(Boolean)?faceShift:undefined,modifiers};
-  });
+  }).filter(Boolean);
 }
 
 export function readFabricationLayout(text,prompt='',{combined=false,graph=false}={}){
@@ -586,6 +595,11 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
       if(tall&&thin&&!parent){
         halfSize[1]=Math.max(halfSize[1],halfSize[0]*.73);
         halfSize[2]=Math.min(halfSize[2],Math.max(.025,halfSize[0]*.15));
+      }
+      if(!parent&&shape==='box'&&/\b(?:horizontal long|long horizontal)\b/.test(description)){
+        halfSize[0]=Math.max(...halfSize);
+        halfSize[1]=Math.min(halfSize[1],Math.max(.025,halfSize[0]*.34));
+        halfSize[2]=Math.min(halfSize[2],Math.max(.025,halfSize[0]*.53));
       }
       if(narrow&&long&&parent){
         halfSize[2]=Math.max(halfSize[2],parent.half[2]*.84);
