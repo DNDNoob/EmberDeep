@@ -7,6 +7,9 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-07',title:'Hoverbike controls fixed',
+    body:'The hoverbike on the surface now mounts and dismounts with R, and the objective text stays visible while you are near it or riding.'},
+
   {date:'2026-12-07',title:'Hangar door sync in multiplayer',
     body:'When the hangar door to the lobby opens for the crew, everyone can walk through. The open state is shared so the rest of the party is not left behind.'},
 

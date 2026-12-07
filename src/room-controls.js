@@ -16,6 +16,7 @@ export function roomActions(keys,buttons,{mode,mouse=false,touchPress=false,touc
     navUp:(table||choice)&&action('navUp'),navDown:(table||choice)&&action('navDown'),
     navLeft:(table||choice)&&action('navLeft'),navRight:(table||choice)&&action('navRight'),
     sprint:!!(keyboardSprint||padHeld('sprintHold',buttons)||padHeld('sprintLatch',buttons)),
+    ride:action('shipRide')||action('ride'),
   };
 }
 

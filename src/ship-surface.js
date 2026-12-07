@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {createLandingTerrain} from './dwarf-terrain.js';
 import {hoverbikeModel} from './assets/hoverbike.js';
-import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
+import {createSurfaceShip,SHIP_DOCK,SHIP_AIRLOCK,hangarRamp} from './hangar.js';
 import {createOberaCity} from './obera-city.js';
 import {createOberaJungle} from './obera-jungle.js';
 import {createOberaDesert} from './obera-desert.js';
