@@ -81,8 +81,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   const atDoor=p=>Math.abs(p.x-DOOR.x)<DOOR.w/2+.7&&p.z>=WALL_Z-.76&&p.z<WALL_Z+1.65;
   const waitingCrew=id=>crew().members.some(({id:member,ship})=>member!==id&&!passed.has(member)&&(!ship||ship.hearts>0));
   function canPassDoor(){
-    const {holder,open,sealed}=gate.state,id=crew().id;
-    return !sealed&&open>=.99&&(holder?holder!==id||!waitingCrew(id):false);
+    const {open,sealed}=gate.state;
+    // Open state is synced from the host; any player may pass while the door is open.
+    return !sealed&&open>=.99;
   }
   function applyCrewAction(action,actor){
     const {id,ship}=actor;

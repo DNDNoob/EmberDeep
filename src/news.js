@@ -7,6 +7,9 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-07',title:'Hangar door sync in multiplayer',
+    body:'When the hangar door to the lobby opens for the crew, everyone can walk through. The open state is shared so the rest of the party is not left behind.'},
+
   {date:'2026-12-07',title:'Hoverbike on the surface',
     body:'When you step out of the ship onto a world, a hoverbike is waiting near the airlock. Mount it with R to ride faster across the surface, then press R again to hop off.'},
   {date:'2026-12-06',title:'Keep Fabricator details visible farther away',
