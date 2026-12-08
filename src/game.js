@@ -78,7 +78,10 @@ import {createBreaks} from './wheel-breaks.js';
 import {createGlitchPark,PARK_FIRE_DEPTH} from './glitch-park.js';
 import {WEAPONS,WEAPON} from './weapons.js';
 import {itemDef,POTION_DEFS} from './items/index.js';
-import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
+import {BOSSES,bossAt,bossHp,bossSpeed,bossGems,danceChart} from './bosses.js';
+import {bossDef,BOSS_ITEMS,PROP_LABELS} from './bosses/index.js';
+import {bSet,bDist,bAim} from './bosses/kit.js';
+import {danceHide as hideDance} from './bosses/dance.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
 import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine,CHORD_NOTES} from './maze-puzzles.js';
@@ -4276,7 +4279,7 @@ function wHit(st,s,dbl=1){
   const dx=s.x-P.x,dz=s.z-P.z,l=Math.hypot(dx,dz)||1;
   const h={i:F.shades.indexOf(s),d:Math.round(d*100)/100,st:st.stun||0,kb:st.kb||0,dx:r3(dx/l),dz:r3(dz/l)};
   if(st.bleed)h.bl=st.bleed;if(st.burn)h.bu=st.burn;
-  if(s.type===6&&s.role==='main'&&F.boss&&bDef().id==='heart'){h.bt=heartOnBeat()?1:0;heartJudgeFx(h.bt)}
+  if(s.type===6&&s.role==='main'&&F.boss&&bDef().strike)bDef().strike(s,h,BOSS_CTX);   // the striker judges the blow (the Heart's beat)
   const mk=(st.mark||0)||(st.markOnBleed&&st.bleed?4:0)||(st.markShade&&s.type===0?5:0);if(mk){h.mk=mk;h.mb=st.markBonus||0.15}
   if(st.root&&Math.random()<st.root){h.rt=st.rootT;if(st.rootQuake)h.rq=1}
   if(st.smoke){h.sm=st.smoke;if(st.slowSmoke)h.sl=st.smoke}
@@ -4297,8 +4300,7 @@ function wApply(h,by){
   if(s.type===6){if(s.immune&&!h.ddr){if(by===potMe()&&(BS.said.imm||0)<R.time-4){BS.said.imm=R.time;say('It does not even flinch. He only respects the dance.',2.2)}return}if(!bossStruck(s,by))return}
   const e=s.pe||{};if(e.dodge&&Math.random()<0.5){s.hpShow=1;return}   // Lucky Clover / Phantom Step on a monster: half the blows miss
   let dmg=+h.d*(s.markT>0?1+(s.markB||0):1)*(e.tough?0.5:1)*(e.vuln?(s.pk&&s.pk.vm||2):1)*bossArmor(s);
-  if(s.type===6&&s.role==='main'&&BOSSES[s.boss].id==='heart'&&h.bt!==undefined){   // the Ember Heart: on the beat a heavy blow, off it the heart drinks it in
-    if(h.bt)dmg=+h.d*2.4;else{s.hp=Math.min(s.hpMax,s.hp+ +h.d*0.7);s.hpShow=4;s.healT=0.5;return}}
+  if(s.type===6&&s.role==='main'&&BOSSES[s.boss].adjust){const r=BOSSES[s.boss].adjust(s,h,dmg,BOSS_CTX);if(r===null)return;dmg=r}   // the Ember Heart: on the beat a heavy blow, off it the heart drinks it in
   if(s.type===6&&s.role==='main'&&s.vt>0&&s.wcap!==undefined){dmg=Math.min(dmg,Math.max(0,s.wcap));s.wcap-=dmg;if(s.wcap<=0.001){s.vt=0;s.vulnK=1;s.wcap=undefined;bCapped(s)}}   // each opening only gives so much
   const big=s.type===6&&s.role!=='add';   // a boss shrugs off most of a stun and cannot be shoved or pinned
   s.hp-=dmg;s.hitT=0.25;s.hpShow=4;
@@ -4309,7 +4311,7 @@ function wApply(h,by){
     if(mobStage(s.type,75))s.think=0;
   }
   if(h.st)s.stun=Math.max(s.stun,big?Math.min(+h.st,0.25):+h.st);if(s.type!==1&&s.type!==6&&h.st)s.state=0;
-  if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].id==='gloop')gloopKnock(s,h);   // every blow knocks the Gloop flying
+  if(s.type===6&&(s.role==='main'||s.role==='part')&&BOSSES[s.boss].knock)BOSSES[s.boss].knock(s,h,BOSS_CTX);   // every blow knocks the Gloop flying
   if(h.kb>0&&(h.dx||h.dz)&&!big){   // knockback, and a slam if a wall gets in the way
     let k=0;for(let q=0.05;q<=h.kb;q+=0.05){const x=s.x+h.dx*q,z=s.z+h.dz*q,tx=Math.floor(x),tz=Math.floor(z);if(tx<0||tz<0||tx>=F.W||tz>=F.H||F.g[tz*F.W+tx]||F.safeMask[tz*F.W+tx]||floorDef(F.kind).mobBlocked?.(F,x,z))break;k=q}
     if(k>0)potPlace(s,s.x+h.dx*k,s.z+h.dz*k);
@@ -4962,27 +4964,43 @@ function mobClientTick(dt){
 // makes it and sends it ({k:'bz'}), and every player simulates the same hazard and checks it against themselves. The fight starts when
 // someone comes close ({k:'bst'}) and ends when every 'main' and 'part' is dead ({k:'bd'}): the seal breaks, gems, ingredients and a trophy.
 const BS={hz:[],nid:0,started:false,won:false,wake:0,el:null,card:null,cardT:0,dance:null,beat:0,mus:0,dust:0,reveal:0,frz:null,said:{},goo:0,cool:0,lastHit:0};
-const BADD={rat:{hp:2.5,rad:0.2,sp:2.5},candle:{hp:3,rad:0.18,sp:1.5},ember:{hp:2,rad:0.18,sp:2.1}};
+// What a boss descriptor in src/bosses/ may touch (docs/mobs.md, "Bosses and dance battles"): the draw primitives, the game state it reads
+// (live getters, because F, R and state are swapped as you play), the arena helpers (bMove, bToward, bHit, bzAdd ...) and the host's hazards.
+const BOSS_CTX={get $(){return $},get BOSSES(){return BOSSES},get BP(){return BP},get BS(){return BS},get BSOLID(){return BSOLID},get EYE(){return EYE},get F(){return F},get FX(){return FX},get ID3(){return ID3},get MOB_CTX(){return MOB_CTX},get MP(){return MP},get P(){return P},get PR(){return PR},get R(){return R},get ZERO3(){return ZERO3},get ac(){return ac},get bAdds(){return bAdds},get bDef(){return bDef},get bFuel(){return bFuel},get bHit(){return bHit},get bMain(){return bMain},get bMeId(){return bMeId},get bMove(){return bMove},get bNearProp(){return bNearProp},get bOpen(){return bOpen},get bPush(){return bPush},get bShake(){return bShake},get bShot(){return bShot},get bSpd(){return bSpd},get bToward(){return bToward},get bWho(){return bWho},get ball(){return ball},get bossKill(){return bossKill},get bpAct(){return bpAct},get bpSound(){return bpSound},get bzAdd(){return bzAdd},get drawPlayer(){return drawPlayer},get fpt(){return fpt},get fr(){return fr},get hex3(){return hex3},get hurt(){return hurt},get limb(){return limb},get mobDef(){return mobDef},get localPlayerColor(){return localPlayerColor},get los(){return los},get m3(){return m3},get mpDrawn(){return mpDrawn},get mpSend(){return mpSend},get mpTargets(){return mpTargets},get mpWatched(){return mpWatched},get noise(){return noise},get playerLook(){return playerLook},get potBurst(){return potBurst},get r2(){return r2},get r3(){return r3},get rX(){return rX},get rYaw(){return rYaw},get rZ(){return rZ},get researchMob(){return researchMob},get say(){return say},get seg(){return seg},get sfx(){return sfx},get slab(){return slab},get solidAt(){return solidAt},get spr(){return spr},get state(){return state},get subF(){return subF},get tone(){return tone},get touch(){return touch},get wKill(){return wKill},get wSend(){return wSend},
+  shake:v=>{pkShake=Math.max(pkShake,v)},tell:(w,t)=>say(w,t||1.8)};
+// the dance battle of the fight you are in (a boss descriptor with a `dance` field), or null
+const bDance=()=>F&&F.boss?bDef().dance:null;
+const danceHide=()=>hideDance(BOSS_CTX);
+const danceStart=h=>{const d=bDance();if(d)d.start(h,BOSS_CTX)};
+const danceKey=code=>{const d=bDance();return d?d.key(code,BOSS_CTX):false};
+const danceTick=dt=>{const d=BS.dance&&bDance();if(d)d.tick(dt,BOSS_CTX)};
+function danceFight(){const d=bDance();return !!(d&&d.fight(BOSS_CTX))}
+function danceCam(){return danceFight()?bDance().cam(BOSS_CTX):null}
+function danceSelf(t){bDance().self(t,BOSS_CTX)}
+// the old window.__game test hooks, now one hook on each descriptor
+const mimicPos=si=>bossDef('mimic').mimicPos(si,BOSS_CTX);
+const heartBeat=()=>bossDef('heart').heartBeat(BOSS_CTX);
+const heartOnBeat=()=>bossDef('heart').heartOnBeat(BOSS_CTX);
+const handAng=i=>bossDef('cuckoo').handAng(i,BOSS_CTX);
+const dillPlan=(s,T0)=>bossDef('dill').dillPlan(s,T0,BOSS_CTX);
 // Columns follow the arena layout, with four freestanding pillars in the Stalker Trial.
-function bossPillars(i){return i===STALKER_TRIAL_BOSS?[[3,3],[13,3],[3,13],[13,13]]:bossLayoutAt(i,'o')}
+function bossPillars(i){const D=BOSSES[i];return D.pillars?D.pillars():bossLayoutAt(i,'o')}
 function bossSpawn(BA,W,H,shades){
   const D=BOSSES[BA.i],hp=bossHp(BA.i,BA.cyc),mk=(role,o)=>({type:6,boss:BA.i,role,x:-99,z:-99,gx:0,gy:0,px:-1,py:-1,state:0,stun:0,think:0,vis:false,frozen:false,
     ph:shades.length*1.7,d:99,snd:0,face:Math.PI/2,t:0,c1:2,c2:3,c3:5,dead:true,...o});
   const cx=W/2,cz=H/2-1;
-  shades.push(mk('main',{x:cx,z:cz,dead:false,hp,hpMax:hp,rad:D.rad,size:1,immune:D.id==='boogie'}));
+  shades.push(mk('main',{x:cx,z:cz,dead:false,hp,hpMax:hp,rad:D.rad,size:1,immune:!!D.immune}));
   const k=1+0.6*BA.cyc;
-  if(D.id==='gloop'){for(let i=0;i<2;i++)shades.push(mk('part',{size:0.6,rad:0.45,hp:Math.round(50*k),hpMax:Math.round(50*k)}));
-    for(let i=0;i<4;i++)shades.push(mk('part',{size:0.35,rad:0.27,hp:Math.round(20*k),hpMax:Math.round(20*k)}))}
-  const adds=D.id==='rat'?['rat',6]:D.id==='tallow'?['candle',4]:D.id==='heart'?['ember',6]:null;
-  if(adds)for(let i=0;i<adds[1];i++){const a=BADD[adds[0]];shades.push(mk('add',{kind:adds[0],rad:a.rad,hp:a.hp*k,hpMax:a.hp*k,size:1}))}
-  if(D.id==='mimic')for(let i=0;i<5;i++)shades.push(mk('decoy',{rad:0.45,hp:1,hpMax:1,size:1}));
+  if(D.parts)for(const q of D.parts)for(let i=0;i<q.n;i++)shades.push(mk('part',{size:q.size,rad:q.rad,hp:Math.round(q.hp*k),hpMax:Math.round(q.hp*k)}));
+  const a=D.adds;
+  if(a)for(let i=0;i<a.n;i++)shades.push(mk('add',{kind:a.kind,rad:a.rad,hp:a.hp*k,hpMax:a.hp*k,size:1}));
+  if(D.decoys)for(let i=0;i<D.decoys;i++)shades.push(mk('decoy',{rad:0.45,hp:1,hpMax:1,size:1}));
 }
 const bMain=()=>F&&F.boss?F.shades.find(q=>q.type===6&&q.role==='main'):null;
 const bDef=()=>BOSSES[F.boss.i];
 const bSpd=s=>bossSpeed(F.boss.cyc)*(s.pe&&s.pe.slow>0?0.55:1)*(s.pe&&s.pe.zip>0?1.3:1)*(POT.stop>0?0:1);
 const bMe=()=>MP.on?MP.id:'me';
 const bWho=t=>t.loc?bMe():t.p.id;
-function bSet(s,st,t){s.state=st;s.t=t||0}
 // move a boss through its arena: the walls (the edge, and any inside) and the columns stop it; what it ran into (1 x, 2 z, 4 a column)
 const bWallAt=(x,z,r)=>{const q=Math.min(r,0.42);return solidAt(x-q,z-q)||solidAt(x+q,z-q)||solidAt(x-q,z+q)||solidAt(x+q,z+q)};
 function bMove(s,vx,vz,dt){
@@ -4997,8 +5015,6 @@ function bToward(s,T,sp,dt,stop=0){
   const dx=T.x-s.x,dz=T.z-s.z,d=Math.hypot(dx,dz)||1e-4;s.face=turnTo(s.face,Math.atan2(dz,dx),5*dt);
   if(d>stop)bMove(s,dx/d*sp,dz/d*sp,dt);return d;
 }
-const bDist=(s,t)=>Math.hypot(t.x-s.x,t.z-s.z);
-const bAim=(s,t)=>Math.atan2(t.z-s.z,t.x-s.x);
 // a blow from a boss: the local player takes it here, a guest is told
 function bHit(t){
   if(!t||t.inSafe||t.inv>0)return false;
@@ -5027,11 +5043,7 @@ function bossKill(s){
   s.x=s.z=-99;s.dead=true;s.hp=0;s.state=0;s.pe=null;s.bleed=s.burnD=null;s.markT=0;s.down=0;s.hpShow=0;
   if(s.role==='add'){if(s.killer===potMe()&&Math.random()<0.5){wallet++;R.gems++;store.set('wallet',wallet)}return}
   if(s.role==='decoy')return;
-  if(D.id==='gloop'&&s.size>0.3){   // the Gloop splits into two smaller ones
-    const kids=F.shades.filter(q=>q.type===6&&q.role==='part'&&q.dead&&!q.born&&Math.abs(q.size-(s.size>0.9?0.6:0.35))<0.01).slice(0,2);
-    kids.forEach((q,j)=>{const a=(s.face||0)+(j?1.6:-1.6);q.x=clamp(x+Math.cos(a)*0.6,1.5,F.W-1.5);q.z=clamp(z+Math.sin(a)*0.6,1.5,F.H-1.5);q.dead=false;q.born=true;q.hp=q.hpMax;q.state=3;q.t=0.6;q.stun=0;q.c1=2+j});
-    if(near)say(s.size>0.9?'The Gloop splits in two!':'It splits again!',1.6);
-  }
+  if(D.kill)D.kill(s,x,z,near,BOSS_CTX);   // a part dies: the Gloop splits into two smaller ones
   if(!F.shades.some(q=>q.type===6&&!q.dead&&(q.role==='main'||q.role==='part'))){mpSend({k:'bd',d:R.depth});bossWin()}
 }
 // a thrown potion: a boss shrugs off its magic, but the glass and the brew still burn (stronger brews hurt more)
@@ -5049,9 +5061,9 @@ function bossStart(quiet){
   if(!MP.guest&&!quiet)mpSend({k:'bst',d:R.depth});
   const D=bDef();bossCard(D.name,D.hint+(F.boss.cyc?'  ·  round '+(F.boss.cyc+1):''));
   tone(55,1.6,'sawtooth',0.18,0,-20);tone(82,1.6,'sawtooth',0.12,0.05,-25);noise(1.2,0.12,300,0.5);rumble(400,0.6,0.6);
-  if(D.id!=='mime')setTimeout(()=>{if(F&&F.boss&&!BS.won)say(D.taunt,2.2)},1600);
-  if(!MP.guest&&D.id==='gloop')for(const f of BP.props)if(f.kind==='furnace')bzAdd({k:'pool',x:r3(f.x+f.ex[0]*0.45),z:r3(f.z+f.ex[1]*0.45),r:0.5,life:1e5,c:[0.9,0.3,0.05],fx:'burn'});   // the furnace mouths are hot underfoot
-  {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&D.id!=='boogie')say(D.hint+'.',4)},4200)}
+  if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won)say(D.taunt,2.2)},1600);
+  if(D.start)D.start(BOSS_CTX);
+  {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&!D.noHintRepeat)say(D.hint+'.',4)},4200)}
 }
 function bossWin(){
   if(BS.won||!F||!F.boss)return;BS.won=true;BS.hz.length=0;BS.dance=null;BS.frz=null;danceHide();
@@ -5091,431 +5103,18 @@ function bossTick(s,dt,TG){
   if(s.stun>0){s.stun-=dt;return}
   if(!T0.length)return;
   const T=mpNearest(T0,s.x,s.z);
-  if(s.role==='add'){addTick(s,dt,T0,T);return}
+  if(s.role==='add'){BOSSES[s.boss].addTick(s,dt,T0,T,BOSS_CTX);return}
   if(s.role==='decoy')return;   // the Mimic moves its decoys itself
   s.t-=dt;s.c1-=dt;s.c2-=dt;s.c3-=dt;
-  if(s.boss===SHADE_TRIAL_BOSS)elderShadeTick(s,dt,T0,T);
-  else if(s.boss===STALKER_TRIAL_BOSS)stoneSentinelTick(s,dt,T0,T);
-  else if(BOSSES[s.boss].mode)hallTrialTick(s,dt,T0,T);
-  else BTICK[s.boss](s,dt,T0,T);
-}
-function hallTrialTick(s,dt,targets,nearest){
-  const boss=BOSSES[s.boss],{mode,mobType}=boss,volley=mode==='volley';
-  if(s.state===4){if(s.t<=0)bSet(s,1,.8);return}
-  if(mode==='gaze'&&s.c3<=0&&mpWatched(targets,s,true)){
-    s.c3=6;bSet(s,4,2.4);s.vulnK=2.2;s.vt=2.4;return;
-  }
-  if(s.state===1){
-    if(bToward(s,nearest,volley?1.4:2,dt,volley?4:1.25)<(volley?8:5.5)&&s.t<=0)
-      bSet(s,2,mode==='rush'?.95:.8);
-  }else if(s.state===2){
-    if(s.t>.24)s.face=turnTo(s.face,bAim(s,nearest),2.8*dt);
-    if(s.t>0)return;
-    if(volley){
-      const count=mobType===2?5:3,color=hex3(boss.col);
-      for(let i=0;i<count;i++){
-        const center=i===(count-1)/2;
-        bShot(s,s.face+(i-(count-1)/2)*.25,{sp:mobType===2?5.1:4.35,r:.13,c:color,
-          fx:mobType===2&&!center?'fuel':mobType===8?'chill':'',y:mobType===8?.32:.58});
-      }
-      bSet(s,4,2.1);s.vulnK=2;s.vt=2.1;
-    }else{bSet(s,3,mode==='pounce'?.58:.85);s.hitSet=new Set()}
-  }else if(s.state===3){
-    const speed=mode==='pounce'?8:5.8;
-    const hit=bMove(s,Math.cos(s.face)*speed,Math.sin(s.face)*speed,dt);
-    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
-    if(hit||s.t<=0){bSet(s,4,2);s.vulnK=2;s.vt=2}
-  }
-}
-function elderShadeTick(s,dt,targets,nearest){
-  if(s.state===1){
-    const distance=bToward(s,nearest,1.65,dt,1.15);
-    if(s.t<=0&&distance<7){
-      bSet(s,2,.85);s.face=bAim(s,nearest);sfx('growl');
-    }
-  }else if(s.state===2){
-    if(s.t>.3)s.face=turnTo(s.face,bAim(s,nearest),2*dt);
-    if(s.t<=0){bSet(s,3,1.0);s.hitSet=new Set()}
-  }else if(s.state===3){
-    const hit=bMove(s,Math.cos(s.face)*6,Math.sin(s.face)*6,dt);
-    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
-    if(hit||s.t<=0){bSet(s,4,2.6);s.vulnK=2.5;s.vt=2.6;bShake(.18,s.x,s.z)}
-  }else if(s.state===4&&s.t<=0)bSet(s,1,1.1);
-}
-function stoneSentinelTick(s,dt,targets,nearest){
-  if(s.state===4){
-    if(s.t<=0){s.c3=2.8;bSet(s,1,.45)}
-    return;
-  }
-  if(s.c3<=0&&mpWatched(targets,s,true)){
-    bSet(s,4,1.8);s.vulnK=2.8;s.vt=1.8;return;
-  }
-  if(s.state===1){
-    if(bToward(s,nearest,2.1,dt,1.35)<6&&s.t<=0)bSet(s,2,.7);
-  }else if(s.state===2){
-    if(s.t>.25)s.face=turnTo(s.face,bAim(s,nearest),3*dt);
-    if(s.t<=0){bSet(s,3,.8);s.hitSet=new Set()}
-  }else if(s.state===3){
-    const hit=bMove(s,Math.cos(s.face)*6.6,Math.sin(s.face)*6.6,dt);
-    for(const t of targets)if(bDist(s,t)<s.rad+.35&&!s.hitSet.has(bWho(t))&&bHit(t))s.hitSet.add(bWho(t));
-    if(hit||s.t<=0)bSet(s,1,.8);
-  }
-}
-// minions: rats nip you (and go for whoever carries the cheese), candlelings snuff the candelabras (and your torch), embers burst on you
-function addTick(s,dt,T0,T){
-  const a=BADD[s.kind],sp=a.sp*bSpd(s);
-  if(s.kind==='candle'){const c=bNearProp(s,'cand',p=>p.st===1);if(c&&bDist(s,c)<7){if(bToward(s,c,sp*1.25,dt,0)<0.5){c.st=0;BP.dirty=true;bpSound('snuff',c)}
-      for(const t of T0)if(bDist(s,t)<s.rad+0.28){bFuel(t,25,'A candleling snuffs at your torch');s.killer=null;bossKill(s);return}return}}
-  if(s.kind==='rat'){const it=BP.items.find(q=>q.holder);const h=it&&T0.find(t=>bWho(t)===it.holder);if(h)T=h}   // they can smell the cheese
-  bToward(s,T,sp,dt,0);
-  for(const t of T0)if(bDist(s,t)<s.rad+0.28){
-    if(s.kind==='candle')bFuel(t,25,'A candleling snuffs at your torch');else if(bHit(t)&&s.kind==='rat')bDrop(bWho(t));
-    s.killer=null;bossKill(s);return;
-  }
+  BOSSES[s.boss].tick(s,dt,T0,T,BOSS_CTX);
 }
 const bNearProp=(s,kind,f)=>{let b=null,bd=1e9;for(const p of BP.props)if(p.kind===kind&&(!f||f(p))){const d=Math.hypot(p.x-s.x,p.z-s.z);if(d<bd){bd=d;b=p}}return b};
-// a bitten player drops what they carry (a step away, so they do not just pick it up again)
-function bDrop(w){
-  const it=BP.items.find(q=>q.holder===w);if(!it)return;const t=mpTargets().find(q=>bWho(q)===w),a=Math.random()*6.283;
-  it.holder='';it.x=r2(clamp((t?t.x:F.W/2)+Math.cos(a)*1.1,1.5,F.W-1.5));it.z=r2(clamp((t?t.z:F.H/2)+Math.sin(a)*1.1,1.5,F.H-1.5));BP.dirty=true;
-}
-// what each boss does (the host): T0 everyone it can hunt, T the nearest
-const BTICK=[
-  // 0 King Ratbag: lives in the drains. Set the cheese at a drain mouth and he comes out to eat it, wide open for a whacking (whack him
-  // enough and he bolts); leave him hungry and he bursts out of a drain near someone, bites, and brings his subjects
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),pipes=BP.props.filter(p=>p.kind==='pipe'),p2=s.hp<s.hpMax*0.5;if(!pipes.length)return;
-    const home=p=>{s.x=p.x-p.ex[0]*0.3;s.z=p.z-p.ex[1]*0.3;s.face=Math.atan2(p.ex[1],p.ex[0]);s.gx=Math.floor(s.x);s.gy=Math.floor(s.z)};
-    let p=pipes[s.pipe|0]||pipes[0];
-    switch(s.state){
-      case 1:{home(p);if(pipes.some(q=>q.st===1))s.t=Math.min(s.t,0.7);if(s.t>0)break;
-        const bait=pipes.find(q=>q.st===1);
-        if(bait){p=bait;s.eat=1}
-        else{const tg=T0[(Math.random()*T0.length)|0]||T,near=pipes.slice().sort((a,b)=>bDist(a,tg)-bDist(b,tg));p=near[(Math.random()*Math.min(3,near.length))|0];s.eat=0;
-          if(p2)for(const q of near.slice(3).sort(()=>Math.random()-0.5).slice(0,2))if(q.st===0){q.st=2;q.t=1.2}}   // in a rage he rattles other drains too
-        s.pipe=pipes.indexOf(p);home(p);bSet(s,2,s.eat?1.2:p2?0.8:1.2);BP.dirty=true;break}
-      case 2:home(p);if(s.t<=0){
-        if(s.eat&&p.st===1){const e=p2?2.8:3.6;p.st=3;p.t=e;s.x=p.x+p.ex[0]*1.05;s.z=p.z+p.ex[1]*1.05;s.face=Math.atan2(-p.ex[1],-p.ex[0]);bSet(s,3,e);bOpen(s,0,e,0.14);BP.dirty=true}
-        else{s.x=p.x+p.ex[0]*0.7;s.z=p.z+p.ex[1]*0.7;s.face=bAim(s,T);s.hitSet={};bSet(s,4,1/Math.min(sp,1.3));bAdds('rat',p2?3:2,{x:s.x,z:s.z})}}
-        break;
-      case 3:if(s.t<=0){p.st=0;p.t=0;BP.dirty=true;BP.spawnT=2.5;bSet(s,5,3);s.fast=0}break;   // he has finished the cheese: back down the drain
-      case 4:{const v=6.6*sp,hit=bMove(s,Math.cos(s.face)*v,Math.sin(s.face)*v,dt);
-        for(const t of T0){const w=bWho(t);if(!s.hitSet[w]&&bDist(s,t)<s.rad+0.32){s.hitSet[w]=1;if(bHit(t))bDrop(w)}}
-        if(hit||s.t<=0)bSet(s,5,4);break}
-      case 5:{const q=bNearProp(s,'pipe');
-        if(bToward(s,{x:q.x+q.ex[0]*0.25,z:q.z+q.ex[1]*0.25},(s.fast?5.2:3.6)*sp,dt,0)<0.35||s.t<=0){s.pipe=pipes.indexOf(q);s.fast=0;bSet(s,1,p2?1.2+Math.random()*1.5:2+Math.random()*2.5);break}
-        if(!s.fast)for(const t of T0)if(bDist(s,t)<s.rad+0.3&&!(s.bt>0)){if(bHit(t))bDrop(bWho(t));s.bt=1}
-        if(s.bt>0)s.bt-=dt;break}
-      default:s.pipe=0;bSet(s,5,3);
-    }
-  },
-  // 1 The Boogie Man: weapons do nothing; dance-offs (src/bosses.js charts), round after round, until he drops
-  (s,dt,T0,T)=>{
-    s.face=turnTo(s.face,bAim(s,T),2*dt);
-    const cx=F.W/2,cz=F.H/2-1;if(Math.hypot(s.x-cx,s.z-cz)>0.3)bMove(s,(cx-s.x)*0.8,(cz-s.z)*0.8,dt);
-    // each round: your dance (every arrow you hit hurts him), then his (every arrow is an attack: hit it to dodge). States 1 a breather,
-    // 2 your dance, 3 "my turn", 4 his dance.
-    const go=part=>{const seed=(Math.random()*1e9)|0,ch=danceChart(seed,s.round+(part==='him'?1:0));bzAdd({k:'ddr',seed,round:s.round,part,delay:2.4,life:2.4+ch.len+1});return 2.4+ch.len+1.2};
-    if(s.state===1&&s.t<=0){s.round=(s.round|0)+1;bSet(s,2,go('you'))}
-    else if(s.state===2&&s.t<=0)bSet(s,3,1.6);
-    else if(s.state===3&&s.t<=0)bSet(s,4,go('him'));
-    else if(s.state===4&&s.t<=0)bSet(s,1,2.2);
-  },
-  // 2 The Gloop (and every piece of it): hops after you and splats. Every blow knocks it flying: bank it off the bumpers and into one of
-  // the furnaces to burn it. Burned enough, it splits, and every piece has to go in too.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),big=s.size>0.9;
-    if(s.state===7){gloopFly(s,dt);return}
-    switch(s.state){
-      case 1:if(s.t<=0){const d=bDist(s,T),a=bAim(s,T),hop=Math.min(Math.max(d-s.rad*0.5,0.4),1.4+1.2*s.size);s.face=a;s.vx=Math.cos(a)*hop/0.6;s.vz=Math.sin(a)*hop/0.6;bSet(s,2,0.6)}break;
-      case 2:bMove(s,s.vx*sp,s.vz*sp,dt);if(s.t<=0){
-        for(const t of T0)if(bDist(s,t)<s.rad+0.25)bHit(t);
-        if(s.size>0.5)bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3,max:0.8+1.2*s.size,w:0.14,hh:0.2,c:[0.4,1,0.3]});
-        bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.3+0.4*s.size,life:6,c:[0.25,0.75,0.15],fx:'goo'});bSet(s,3,0.35)}break;
-      case 3:if(s.t<=0){
-        if(big&&s.c1<=0){s.c1=7.5;s.lx=T.x;s.lz=T.z;bzAdd({k:'mark',x:r3(T.x),z:r3(T.z),r:1.2,delay:1.4,c:[0.4,1,0.3],ring:3});bSet(s,4,0.5)}
-        else bSet(s,1,(0.65-0.25*(1-s.size))/Math.min(sp,1.4))}break;
-      case 4:if(s.t<=0){s.vx=(s.lx-s.x)/0.9;s.vz=(s.lz-s.z)/0.9;s.face=Math.atan2(s.vz,s.vx);bSet(s,5,0.9)}break;
-      case 5:bMove(s,s.vx,s.vz,dt);if(s.t<=0){bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:1.1,life:7,c:[0.25,0.75,0.15],fx:'goo'});bShake(0.6,s.x,s.z);bSet(s,3,0.9)}break;
-      default:bSet(s,1,0.4);
-    }
-  },
-  // 3 The Big Dill: runs from you through the greenhouse rows. Chase him into a dead end (the levers shut the gates and make more of them),
-  // or run him ragged and catch him, and he curls up where you can hit him. He spits frozen seeds back at whoever chases him.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),dn=bDist(s,T);
-    s.tire=clamp((s.tire||0)+(dn<4.5?dt/24:-dt/9),0,1);
-    switch(s.state){
-      case 1:case 6:{
-        s.rt=(s.rt||0)-dt;if(s.rt<=0||!s.goal){s.rt=0.2;s.goal=dillPlan(s,T0)}
-        const v=(s.state===6?4.6:3.55-1.25*s.tire)*sp;if(Math.hypot(s.goal.x-s.x,s.goal.z-s.z)>0.05)bToward(s,s.goal,v,dt,0);
-        if(s.state===6){if(s.t<=0)bSet(s,1);break}
-        if(dn<s.rad+0.5||s.cornered&&dn<1.9){bSet(s,5,4.5);bOpen(s,0.05,4.5,0.14);s.tire=0;break}
-        if(s.c1<=0&&dn<4.2&&los(s.x,s.z,T.x,T.z)){s.c1=2.4+Math.random();const a=bAim(s,T);for(let i=-1;i<=1;i++)bShot(s,a+i*0.22,{sp:5,r:0.1,c:[0.85,0.95,0.6],fx:'chill',y:0.6})}
-        s.pT=(s.pT||0)-dt;if(s.pT<=0&&dn<5){s.pT=1.2;bzAdd({k:'pool',x:r3(s.x),z:r3(s.z),r:0.42,life:4,c:[0.7,0.85,0.95],fx:'goo'})}   // frost where he has run
-        break}
-      case 5:if(s.t<=0){bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:4,max:2.6,w:0.16,hh:0.25,c:[0.7,0.9,1]});bSet(s,6,1.8);s.goal=null}break;   // he bursts out of his ball, and off he goes
-      default:bSet(s,1);
-    }
-  },
-  // 4 Mother Tallow: she goes round snuffing the candelabras (and so do her candlelings). While four or more burn she stands in the light
-  // and can be hurt; in the dark she cannot. Relight them. Hurt her enough in one go and she flares and blows most of them out.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),p2=s.hp<s.hpMax*0.5;
-    switch(s.state){
-      case 1:{
-        if(!s.sum1&&s.hp<s.hpMax*0.65||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.35){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2);return}
-        const c=s.c2<=0?bNearProp(s,'cand',p=>p.st===1):null;
-        if(c){if(bToward(s,c,1.35*sp,dt,0.85)<0.95){s.cand=c.i;bSet(s,2,0.9);break}}
-        else bToward(s,T,1.0*sp,dt,1.6);
-        if(s.c1<=0&&bDist(s,T)<5.5){bSet(s,3,0.8);s.c1=7.5}
-        else if(s.c3<=0){bSet(s,4,0.7);s.c3=p2?3.8:5.2}
-        break}
-      case 2:{const c=BP.props[s.cand];if(c)s.face=turnTo(s.face,bAim(s,c),4*dt);if(s.t<=0){if(c&&c.st===1){c.st=0;BP.dirty=true;bpSound('snuff',c)}s.c2=p2?2.6:3.8;bSet(s,1)}break}
-      case 3:s.face=turnTo(s.face,bAim(s,T),2.5*dt);if(s.t<=0){bzAdd({k:'cone',fx:'snuff',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.5,len:6,life:1.4});bSet(s,6,1.4)}break;
-      case 4:if(s.t<=0){for(const t of T0.slice(0,3))for(let k=0;k<(T0.length>1?1:3);k++){const a=Math.random()*6.283,r=k?0.7+Math.random()*1.3:0;
-          bzAdd({k:'mark',x:r3(clamp(t.x+Math.cos(a)*r,1.5,F.W-1.5)),z:r3(clamp(t.z+Math.sin(a)*r,1.5,F.H-1.5)),r:0.75,delay:1.25+k*0.2,c:[1,0.85,0.5],pool:{r:0.65,life:7,c:[0.95,0.88,0.65],fx:'goo'}})}
-        bSet(s,1)}break;
-      case 5:if(s.t<=0){bAdds('candle',2);bSet(s,1)}break;
-      case 6:if(s.t<=0)bSet(s,1);break;
-      case 7:if(s.t<=0){const lit=BP.props.filter(p=>p.kind==='cand'&&p.st===1).sort((a,b)=>bDist(s,a)-bDist(s,b));
-        for(const c of lit.slice(0,Math.max(2,lit.length-2)))c.st=0;BP.dirty=true;
-        bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:5,max:7,w:0.18,hh:0.3,c:[1,0.9,0.6]});bSet(s,1);s.c2=3}break;   // she flares, and the wind of it blows the candles out
-      default:bSet(s,1);
-    }
-  },
-  // 5 The Grand Mimic: hops, lashes its tongue (and reels you in), spits coins. Then it shuts, its decoys line up beside it, and they all
-  // shuffle. Keep your eye on it: strike the right chest and it is dazed and open; strike a wrong one and that one bites. Faster each round.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),dec=F.shades.filter(q=>q.type===6&&q.role==='decoy');
-    switch(s.state){
-      case 1:{bToward(s,T,1.6*sp,dt,1.1);
-        if(s.c3<=0){mimicDeal(s,dec);return}
-        if(s.c1<=0&&bDist(s,T)<3.6){bSet(s,2,0.55);s.c1=3.4}
-        else if(s.c2<=0){bSet(s,4,0.5);s.c2=5}
-        break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),4*dt);if(s.t<=0){bzAdd({k:'line',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),len:3.8,w:0.22,life:0.45,pull:1,ow:s.rad+0.45});bSet(s,3,0.5)}break;
-      case 3:if(s.t<=0)bSet(s,1);break;
-      case 4:if(s.t<=0){for(let i=0;i<10;i++)bShot(s,s.face+(Math.random()-0.5)*1.6,{sp:3.5+Math.random()*2.5,r:0.09,c:[1,0.8,0.25],y:0.35,life:3});bSet(s,1)}break;
-      case 5:case 6:mimicMove(dec);if(s.t<=0){if(s.state===5)bSet(s,6,BP.x.sh?BP.x.sh.len:3);else{mimicMove(dec,true);bSet(s,7,7);for(const q of dec)if(!q.dead)q.state=7}}break;
-      case 7:if(s.t<=0)mimicEnd(s,dec,'slow');break;   // too slow: it bursts out laughing
-      case 8:if(s.t<=0)bSet(s,1);break;
-      default:bSet(s,1);
-    }
-  },
-  // 6 Sir Suckalot: chases you and blasts dust; then he sucks, dragging you and loose junk to his nozzle. Walk a bowling ball into his
-  // suction: three of them and his bag bursts and he is on his back, wide open. Every time, he gets back up angrier.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),rg=Math.min(s.rage|0,4);
-    switch(s.state){
-      case 1:{bToward(s,T,(1.5+0.15*rg)*sp,dt,1.6);
-        if(s.c1<=0){bSet(s,2,0.8);s.c1=Math.max(4,7-0.8*rg)}
-        else if(s.c2<=0){bSet(s,5,0.6);s.c2=5.5}
-        break}
-      case 2:s.face=turnTo(s.face,bAim(s,T),3*dt);if(s.t<=0){const L=3.6+0.6*rg;bzAdd({k:'cone',fx:'pull',x:r3(s.x),z:r3(s.z),yaw:r3(s.face),cone:0.65,len:8.5,life:L,ow:s.rad+0.35,pk:r2(1+0.12*rg)});s.jT=0.3;bSet(s,3,L)}break;
-      case 3:s.jT-=dt;if(s.jT<=0){s.jT=0.95-0.12*rg;vacJunk(s)}if(s.t<=0)bSet(s,1);break;   // (a ball held in the suction is checked in bpHost)
-      case 4:if(s.t<=0){bSet(s,1);s.c1=Math.min(s.c1,2.5)}break;   // choking on a ball
-      case 5:if(s.t<=0){bzAdd({k:'dust',x:r3(s.x),z:r3(s.z),r:3.4,life:0.5});for(let i=0;i<8;i++)bShot(s,i/8*6.283+Math.random()*0.3,{sp:4,r:0.1,c:[0.7,0.6,0.5],y:0.3,life:2.5});bSet(s,1)}break;
-      case 7:if(s.t<=0){bSet(s,1);s.c1=3;s.rage=(s.rage|0)+1}break;   // back on his wheels, and angrier
-      default:bSet(s,1);
-    }
-  },
-  // 7 The Mime: he copies whoever stands in the spotlight, mirrored across the middle of the stage and a moment late. Walk him onto a
-  // trapdoor and pull a lever (or have a friend pull it) and down he goes, stuck and open for a beating. Touch him and he hits you; now
-  // and then he mimes a bow, a box or a rope at someone. Not a sound.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),free=s.state<9;s.hist=s.hist||[];
-    let pp=T0.find(t=>bWho(t)===BP.x.pp);
-    if(free&&(!pp||(s.ppT=(s.ppT||0)-dt)<=0)){mimeCast(s,T0);pp=T0.find(t=>bWho(t)===BP.x.pp)}
-    if(free&&pp){s.hist.push([R.time,pp.x,pp.z]);while(s.hist.length>2&&s.hist[1][0]<R.time-1.25)s.hist.shift();
-      const h=s.hist[0],g={x:clamp(h[1],1.4,F.W-1.4),z:clamp(F.H-h[2],1.4,F.H-1.4)};
-      if(Math.hypot(g.x-s.x,g.z-s.z)>0.03){const d=Math.hypot(g.x-s.x,g.z-s.z),v=Math.min(6.5*sp,d/dt);bMove(s,(g.x-s.x)/d*v,(g.z-s.z)/d*v,dt)}
-      s.face=turnTo(s.face,bAim(s,pp),6*dt)}
-    if(free){
-      for(const t of T0){const w=bWho(t);s.tch=s.tch||{};if(bDist(s,t)<s.rad+0.33&&!(s.tch[w]>R.time)){s.tch[w]=R.time+1.3;bHit(t)}}
-      for(const p of BP.props)if(p.kind==='trap'&&p.st===1&&Math.hypot(s.x-p.x,s.z-p.z)<0.8){s.x=p.x;s.z=p.z;s.trap=p.i;s.hist.length=0;bSet(s,9,0.8);return}}
-    const vic=T0.find(t=>bWho(t)===s.vic)||T;
-    switch(s.state){
-      case 1:if(s.c1<=0){s.c1=Math.max(3.5,6-0.5*F.boss.cyc);const vs=T0.length>1?T0.filter(t=>t!==pp):T0,v=vs[(Math.random()*vs.length)|0];s.vic=v?bWho(v):'';bSet(s,[2,3,5][(Math.random()*3)|0],0.9)}break;
-      case 2:if(s.t<=0){const h=0.85,x=vic.x,z=vic.z,W=(a,b,c,e)=>bzAdd({k:'wall',x0:r3(a),z0:r3(b),x1:r3(c),z1:r3(e),life:4.5});
-        W(x-h,z-h,x+h,z-h);W(x+h,z-h,x+h,z+h);W(x+h,z+h,x-h,z+h);W(x-h,z+h,x-h,z-h);bSet(s,1)}break;
-      case 3:if(s.t<=0){const a=bAim(s,vic);bzAdd({k:'cone',fx:'tug',x:r3(s.x),z:r3(s.z),yaw:r3(a),cone:0.35,len:8,life:1.4,ow:s.rad+0.4});bSet(s,4,1.4)}break;
-      case 4:if(s.t<=0)bSet(s,1);break;
-      case 5:if(s.t<=0){bShot(s,bAim(s,vic),{sp:8,r:0.08,c:[0.9,0.9,1],y:0.75,life:2.2,sz:0.4});bSet(s,6,0.4)}break;
-      case 6:if(s.t<=0)bSet(s,1);break;
-      case 9:if(s.t<=0){bSet(s,10,4.5);bOpen(s,0.12,4.5,0.14)}break;   // down the trapdoor, and stuck in it to the waist
-      case 10:if(s.t<=0)bSet(s,11,0.8);break;
-      case 11:if(s.t<=0){bSet(s,1);s.ppT=0;s.trap=-1;s.c1=2}break;   // he climbs out, and the spotlight moves on
-      default:bSet(s,1);
-    }
-  },
-  // 8 The Cuckoo Clock: stands in the middle of its own face while the hands sweep the floor (jump the low minute hand, stay ahead of the
-  // tall hour hand), swings its pendulum at anyone close, rolls gears and flings springs. On the hour it chimes: freeze while the bird
-  // calls, then the bird hangs out, worn out, and you can hit it.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),p2=s.hp<s.hpMax*0.5;
-    s.x=F.W/2;s.z=F.H/2;s.gx=Math.floor(s.x);s.gy=Math.floor(s.z);
-    if(!BP.x.hd){BP.x.hd=[-Math.PI/2,0,0,Math.PI*0.25,0,0,1];clockHands(true,p2)}
-    if(p2&&!s.p2){s.p2=1;if(s.state<4)clockHands(true,true)}
-    s.face=turnTo(s.face,bAim(s,T),0.9*dt);
-    if(s.state<4){const pa=s.face+Math.sin(R.time*2.4)*0.9;   // the swing follows the shared clock, so everyone sees it where it hits
-      for(const t of T0){const d=bDist(s,t);if(d<s.rad+1.4&&d>s.rad*0.5&&Math.abs(angD(pa,bAim(s,t)))<0.28&&!(s.pT>0)){if(bHit(t))s.pT=1}}}
-    if(s.pT>0)s.pT-=dt;
-    switch(s.state){
-      case 1:if(s.c3<=0){bSet(s,4,1.6);s.hour=(s.hour|0)%3+1}
-        else if(s.c1<=0){bSet(s,2,0.7);s.c1=p2?4:5.5}
-        else if(s.c2<=0){bSet(s,3,0.6);s.c2=7}
-        break;
-      case 2:if(s.t<=0){for(const t of T0.length>1?T0:[T,T]){const a=bAim(s,t)+(Math.random()-0.5)*0.7;
-        bzAdd({k:'roll',x:r3(s.x+Math.cos(a)*0.8),z:r3(s.z+Math.sin(a)*0.8),vx:r3(Math.cos(a)*3.2*sp),vz:r3(Math.sin(a)*3.2*sp),r:0.27,life:6})}bSet(s,1)}break;
-      case 3:if(s.t<=0){for(const t of T0)for(let k=0;k<2;k++){const a=Math.random()*6.283,r=k*1.2;bzAdd({k:'mark',x:r3(clamp(t.x+Math.cos(a)*r,1.5,F.W-1.5)),z:r3(clamp(t.z+Math.sin(a)*r,1.5,F.H-1.5)),r:0.7,delay:1.2+k*0.25,c:[0.9,0.75,0.4]})}bSet(s,1)}break;
-      case 4:if(s.t<=0){clockHands(false);const dur=0.9*s.hour+1.2;bzAdd({k:'freeze',life:dur,n:s.hour});bSet(s,5,dur)}break;
-      case 5:if(s.t<=0){bSet(s,6,3.4);bOpen(s,0,3.4,0.14)}break;
-      case 6:if(s.t<=0){bSet(s,1);s.c3=12+Math.random()*3;s.c1=Math.max(s.c1,2);clockHands(true,p2)}break;
-      default:bSet(s,1);
-    }
-  },
-  // 9 The Ember Heart: everything here keeps its beat, and you can hear it and see it. Strike on the beat for a heavy blow; strike off it
-  // and the heart drinks the blow and heals. Its vents erupt in patterns on the beat, and the beat quickens as it weakens.
-  (s,dt,T0,T)=>{
-    const sp=bSpd(s),f=clamp(s.hp/s.hpMax,0,1),p2=f<0.5,bpm=Math.round(64+34*(1-f)+(p2?8:0));
-    if(!BP.x.bt||Math.abs(BP.x.bt[2]-bpm)>=2)heartTempo(bpm);
-    bToward(s,T,0.45*sp,dt,2.2);
-    if(!s.sum1&&s.hp<s.hpMax*0.66||s.sum1&&!s.sum2&&s.hp<s.hpMax*0.33){if(s.sum1)s.sum2=1;else s.sum1=1;bSet(s,5,1.2)}
-    const b=Math.floor(heartBeat());if(b!==s.lb){s.lb=b;heartBeatHost(s,b,T0,p2)}
-    if(s.state===5&&s.t<=0){bAdds('ember',3,s);bSet(s,1)}
-    else if(s.state>1&&s.state<5&&s.t<=0)bSet(s,1);
-    else if(!s.state)bSet(s,1);
-  },
-];
-// ---- the Gloop's pinball
-function gloopKnock(s,h){
-  if(!(h.dx||h.dz))return;const v=(s.size>0.9?5.2:s.size>0.5?6.8:8.2)*(0.85+Math.min(+h.d||1,6)*0.05);
-  s.vx=h.dx*v;s.vz=h.dz*v;s.face=Math.atan2(s.vz,s.vx);s.stun=0;bSet(s,7,0);
-}
-function gloopFly(s,dt){
-  const hit=bMove(s,s.vx,s.vz,dt);if(hit&1)s.vx=-s.vx*0.85;if(hit&2)s.vz=-s.vz*0.85;if(hit&3)bShake(0.15,s.x,s.z);
-  for(const b of BP.props)if(b.kind==='bumper'){const dx=s.x-b.x,dz=s.z-b.z,d=Math.hypot(dx,dz),m=0.42+s.rad*0.85;
-    if(d<m&&d>1e-4){const nx=dx/d,nz=dz/d,vn=s.vx*nx+s.vz*nz;if(vn<0){s.vx-=2*vn*nx;s.vz-=2*vn*nz}
-      const v0=Math.hypot(s.vx,s.vz)||1,v=Math.max(v0*1.15,6);s.vx*=v/v0;s.vz*=v/v0;s.x=b.x+nx*m;s.z=b.z+nz*m;b.st=1;b.t=0.35;BP.dirty=true;bpSound('boing',b)}}
-  for(const f of BP.props)if(f.kind==='furnace'){const mx=f.x+f.ex[0]*0.3,mz=f.z+f.ex[1]*0.3;
-    if(Math.hypot(s.x-mx,s.z-mz)<0.85+s.rad*0.5&&s.vx*f.ex[0]+s.vz*f.ex[1]<=0.5){gloopBurn(s,f);return}}
-  const k=Math.exp(-1.15*dt);s.vx*=k;s.vz*=k;s.face=Math.atan2(s.vz,s.vx);
-  if(Math.hypot(s.vx,s.vz)<1.2)bSet(s,3,0.5);
-}
-function gloopBurn(s,f){
-  f.st=2;f.t=1.5;BP.dirty=true;bpSound('roar',f);
-  potBurst(s.x,0.5,s.z,[1,0.5,0.1],50,1.6);bShake(0.6,s.x,s.z);
-  if(s.role==='main'){s.hp-=0.34*s.hpMax;s.hitT=0.4;s.hpShow=5}else s.hp=0;
-  if(s.hp<=0){s.killer=null;wKill(s);return}
-  s.x=f.x+f.ex[0]*(s.rad+0.7);s.z=f.z+f.ex[1]*(s.rad+0.7);s.vx=f.ex[0]*5.5;s.vz=(Math.random()-0.5)*4;bSet(s,7,0);   // spat back out, smoking
-}
-// ---- the Big Dill's run: away from everyone, toward the open tile he can reach first that is farthest from them all
-function dillPlan(s,T0){
-  const W=F.W,N=W*F.H,g=F.g,open=i=>g[i]===0&&!BSOLID.has(i);
-  const dp=new Int16Array(N).fill(-1),q=[];
-  for(const t of T0){const i=Math.floor(t.z)*W+Math.floor(t.x);if(i>=0&&i<N&&dp[i]<0&&g[i]===0){dp[i]=0;q.push(i)}}
-  for(let h=0;h<q.length;h++){const i=q[h];for(const j of[i-1,i+1,i-W,i+W])if(dp[j]<0&&open(j)){dp[j]=dp[i]+1;q.push(j)}}
-  const me=Math.floor(s.z)*W+Math.floor(s.x),dd=new Int16Array(N).fill(-1),par=new Int32Array(N).fill(-1),q2=[me];dd[me]=0;
-  let best=me,bv=-1e9;
-  for(let h=0;h<q2.length;h++){const i=q2[h],pd=dp[i]<0?40:dp[i];
-    const v=pd-dd[i]*0.3-(i!==me&&pd<=dd[i]?50:0);   // never run at someone: a tile they reach first is no good
-    if(v>bv){bv=v;best=i}
-    if(dd[i]>=10)continue;
-    for(const j of[i-1,i+1,i-W,i+W])if(dd[j]<0&&open(j)&&dp[j]!==0){dd[j]=dd[i]+1;par[j]=i;q2.push(j)}}
-  s.cornered=best===me&&dp[me]>=0&&dp[me]<=1;   // nowhere better than where he stands, and someone right there
-  let i=best;while(par[i]>=0&&par[i]!==me)i=par[i];
-  return {x:i%W+0.5,z:Math.floor(i/W)+0.5};
-}
-// the greenhouse gates: shut ones are walls (for everyone, the Dill included)
-function bGates(){BSOLID.clear();for(const p of BP.props)if(p.kind==='gate'&&p.st===1)BSOLID.add(Math.floor(p.z)*F.W+Math.floor(p.x))}
-// ---- the Mimic's shell game: the chests line up, the real one shows its teeth for a moment, then they swap in pairs, each pair
-// swinging round each other. Everyone works the same positions out from the schedule (BP.x.sh), so the swaps look the same for all.
-function mimicDeal(s,dec){
-  const r=s.round=(s.round|0)+1,n=Math.min(3+r,1+dec.length),cx=F.W/2,cz=F.H/2;
-  const slots=[];for(let k=0;k<n;k++)slots.push([r2(cx+(k-(n-1)/2)*1.7),r2(cz)]);
-  const who=[s,...dec.slice(0,n-1)],order=who.map((q,k)=>k).sort(()=>Math.random()-0.5);
-  const d=r2(Math.max(0.3,0.75-0.07*r)),ns=4+2*Math.min(r,5),sw=[];
-  for(let k=0;k<ns;k++){const a=(Math.random()*n)|0;let b=(Math.random()*(n-1))|0;if(b>=a)b++;sw.push([a,b])}
-  const show=1.9;
-  BP.x.sh={t0:r2(R.time+show),d,sw,slots,c:who.map((q,k)=>[F.shades.indexOf(q),order[k]]),len:r2(ns*d+0.3)};BP.x.pk=0;BP.dirty=true;
-  who.forEach((q,k)=>{const sl=slots[order[k]];q.x=sl[0];q.z=sl[1];q.face=Math.PI/2;if(q!==s){q.dead=false;q.hp=1;q.state=5;q.stun=0}});
-  bSet(s,5,show);
-}
-function mimicPos(si){
-  const S=BP.x.sh;if(!S||!S.c)return null;const e=S.c.find(c=>c[0]===si);if(!e)return null;
-  let sl=e[1];const t=(R.time-S.t0)/S.d;
-  for(let k=0;k<S.sw.length;k++){
-    if(t<k)return S.slots[sl];
-    const [a,b]=S.sw[k];if(sl!==a&&sl!==b)continue;const o=sl===a?b:a;
-    if(t<k+1){const f=t-k,e2=f*f*(3-2*f),A=S.slots[sl],B=S.slots[o],mx=(A[0]+B[0])/2,mz=(A[1]+B[1])/2,rr=Math.hypot(B[0]-A[0],B[1]-A[1])/2,an=Math.atan2(A[1]-mz,A[0]-mx)+Math.PI*e2;
-      return [mx+Math.cos(an)*rr,mz+Math.sin(an)*Math.max(rr*0.6,0.9)]}
-    sl=o;
-  }
-  return S.slots[sl];
-}
-function mimicMove(dec,snap){
-  const m=bMain();for(const q of [m,...dec]){if(q.dead&&q!==m)continue;const p=mimicPos(F.shades.indexOf(q));if(!p)continue;q.x=p[0];q.z=p[1];q.gx=Math.floor(q.x);q.gy=Math.floor(q.z);q.face=Math.PI/2}
-}
-// how a round ends: 'found' (the right chest), 'wrong' (a decoy, which bites whoever struck it), or 'slow'
-function mimicEnd(m,dec,why,q,by){
-  for(const d of dec)if(!d.dead){d.killer=null;bossKill(d)}
-  BP.x.sh=null;BP.x.pk=1;BP.dirty=true;m.c3=why==='found'?9:7;m.c1=2;m.c2=Math.max(m.c2,2);
-  if(why==='found'){bSet(m,1);bOpen(m,0.1,4.5,0.14);m.stun=1.4;return}
-  if(why==='wrong'&&by){const t=mpTargets().find(t=>bWho(t)===by);if(t)bHit(t)}
-  for(let i=0;i<8;i++)bShot(m,i/8*6.283,{sp:3.5,r:0.09,c:[1,0.8,0.25],y:0.35,life:2.2});
-  bSet(m,8,1.6);
-}
 // a blow lands on a boss creature (the host, from wApply, by = who struck it): false when it does no harm
-function bossStruck(s,by){
-  const id=BOSSES[s.boss].id;
-  if(id==='mimic'){const m=bMain();if(!m)return false;
-    if(m.state===7&&!BP.x.pk&&(s===m||s.role==='decoy')){const dec=F.shades.filter(q=>q.type===6&&q.role==='decoy');if(s===m)mimicEnd(m,dec,'found');else mimicEnd(m,dec,'wrong',s,by);return false}
-    if(s.role==='decoy'||m.state>=5&&m.state<=7)return false;
-    return true}
-  if(id==='rat'&&s.role==='main'&&(s.state<=2))return false;   // down a drain, out of reach
-  return true;
-}
+function bossStruck(s,by){const D=BOSSES[s.boss];return D.struck?D.struck(s,by,BOSS_CTX):true}
 // a window of weakness ran out of health to give: the boss shakes it off
 function bCapped(s){
-  const id=BOSSES[s.boss].id;
-  if(id==='rat'&&s.state===3){const p=BP.props.filter(q=>q.kind==='pipe')[s.pipe|0];if(p){p.st=0;p.t=0}BP.dirty=true;BP.spawnT=2.5;s.fast=1;bSet(s,5,3)}
-  else if(id==='dill'&&s.state===5)s.t=Math.min(s.t,0.3);
-  else if(id==='tallow')bSet(s,7,0.7);
-  else if(id==='vac'&&s.state===7)s.t=Math.min(s.t,0.4);
-  else if(id==='mime'&&s.state===10)bSet(s,11,0.8);
-  else if(id==='cuckoo'&&s.state===6)s.t=Math.min(s.t,0.3);
-  else s.stun=0;
-}
-// ---- the vacuum's junk: stools and boxes skidding across the floor into his nozzle
-function vacJunk(s){
-  const a=s.face+(Math.random()-0.5)*1.1,r=7.5,x=clamp(s.x+Math.cos(a)*r,1.4,F.W-1.4),z=clamp(s.z+Math.sin(a)*r,1.4,F.H-1.4);
-  const d=Math.hypot(s.x-x,s.z-z)||1,v=4.2;if(d<2.5||!los(x,z,s.x,s.z))return;
-  bzAdd({k:'roll',sk:(Math.random()*3)|0,x:r3(x),z:r3(z),vx:r3((s.x-x)/d*v),vz:r3((s.z-z)/d*v),r:0.26,life:r3(Math.max(0.3,(d-s.rad-0.35)/v))});
-}
-// ---- the Mime's spotlight: someone new each time
-function mimeCast(s,T0){
-  if(!T0.length)return;const c=T0.filter(t=>bWho(t)!==BP.x.pp),t=(c.length?c:T0)[(Math.random()*(c.length||T0.length))|0];
-  BP.x.pp=bWho(t);s.ppT=22;s.hist.length=0;BP.dirty=true;
-}
-// ---- the clock's hands: angle = a0 + w (time - t0), on the shared clock. Stopped while it chimes.
-const handAng=i=>{const h=BP.x.hd;return h?h[i*3]+h[i*3+1]*(R.time-h[i*3+2]):0};
-function clockHands(run,fast){
-  const am=handAng(0),ah=handAng(1),w=run?(fast?[0.78,0.27]:[0.55,0.19]):[0,0],t=r2(R.time);
-  BP.x.hd=[r3(am%(Math.PI*2)),w[0],t,r3(ah%(Math.PI*2)),w[1],t,fast?2:1];BP.dirty=true;
-}
-// ---- the heart's beat: beats = b0 + (time - t0) bpm / 60, on the shared clock
-const heartBeat=()=>{const b=BP.x.bt;return b?b[0]+(R.time-b[1])*b[2]/60:0};
-function heartTempo(bpm){BP.x.bt=[r3(heartBeat()),r2(R.time),bpm];BP.dirty=true}
-// how close to a beat a blow is (the striker judges it, with the clock everyone shares)
-function heartOnBeat(){const b=BP.x.bt;if(!b)return false;const v=heartBeat(),f=v-Math.floor(v);return Math.min(f,1-f)*60/b[2]<0.14}
-// the host, once a beat: the vents erupt in patterns two beats after they glow, the heart throws a shockwave or fireballs
-function heartBeatHost(s,b,T0,p2){
-  const T=60/(BP.x.bt?BP.x.bt[2]:64),vents=BP.props.filter(p=>p.kind==='vent');
-  if(b%4===0){const set=(b/4)%2;for(const v of vents)if(v.ex===set||p2&&(b/4)%3===2){v.st=1;v.t=2*T;bzAdd({k:'mark',x:v.x,z:v.z,r:0.8,delay:r3(2*T),c:[1,0.4,0.05],pillar:1})}BP.dirty=true;if(s.state<=1)bSet(s,4,0.3)}
-  if(b%8===6){bzAdd({k:'ring',x:r3(s.x),z:r3(s.z),v:3.1,max:9,w:0.17,hh:0.28,c:[1,0.4,0.08]});if(s.state<=1)bSet(s,2,0.3)}
-  if(b%6===3){for(const t of T0){const a=bAim(s,t);for(let i=-1;i<=1;i++)bShot(s,a+i*0.2,{sp:4.6,r:0.14,c:[1,0.5,0.1],y:0.6,fx:'burn',sz:1.4})}if(s.state<=1)bSet(s,3,0.3)}
-  if(p2&&b%4===2)for(let k=0;k<6;k++){const x=2+((Math.random()*(F.W-4))|0),z=2+((Math.random()*(F.H-4))|0);bzAdd({k:'mark',x:x+0.5,z:z+0.5,r:0.5,delay:r3(2*T),c:[1,0.35,0.05],sq:1})}
+  const D=BOSSES[s.boss];
+  if(D.capped)D.capped(s,BOSS_CTX);else s.stun=0;
 }
 
 // ---- every boss but the Boogie Man has its own way to be beaten, worked with things in its arena: drains and cheese, bumpers and
@@ -5525,54 +5124,11 @@ function heartBeatHost(s,b,T0,p2){
 // {k:'bpa'}, and the host streams the lot back ({k:'bsx'}) when anything changes, and once a second anyway.
 const BP={props:[],items:[],nid:0,dirty:false,syncT:0,near:null,carry:null,spawnT:3,x:{},light:null};
 const bMeId=()=>MP.on?MP.id:'me';
-// arena layouts (17 x 17: '#' a wall, 'o' a column, '.' open; you come in at the bottom, the way down is at the top)
-const B_OPEN=c=>{const L=[];for(let y=0;y<17;y++){let r='';for(let x=0;x<17;x++)r+=x===0||y===0||x===16||y===16?'#':c.some(q=>q[0]===x&&q[1]===y)?'o':'.';L.push(r)}return L};
-const BLAYOUT={
-  rat:B_OPEN([[4,4],[12,4],[4,12],[12,12]]),gloop:B_OPEN([]),tallow:B_OPEN([[4,4],[12,4],[4,12],[12,12]]),mimic:B_OPEN([[3,4],[13,4],[3,12],[13,12]]),
-  mime:B_OPEN([]),cuckoo:B_OPEN([]),heart:B_OPEN([[3,3],[13,3],[3,13],[13,13]]),
-  dill:[   // the greenhouse: planter rows, loops, and dead ends (more of them once the gates shut)
-    '#################',
-    '#...#.......#...#',
-    '#.#.#.#####.#.#.#',
-    '#.#...#...#...#.#',
-    '#.#####.#.#####.#',
-    '#.......#.......#',
-    '#.###.#####.###.#',
-    '#...#.......#...#',
-    '###.###.#.###.###',
-    '#.....#.#.#.....#',
-    '#.###.#...#.###.#',
-    '#.#.#.......#.#.#',
-    '#.#.###.#.###.#.#',
-    '#...#...#...#...#',
-    '#.#.#.##.##.#.#.#',
-    '#.#...........#.#',
-    '#################'],
-  vac:[   // the showroom: display counters to hide behind (his suction does not get round them)
-    '#################','#...............#','#...............#','#...............#','#...##.....##...#','#...............#','#...............#','#...............#',
-    '#...............#','#...............#','#.......#.......#','#...##.....##...#','#...............#','#...............#','#...............#','#...............#','#################'],
-};
-function bossLayoutAt(i,ch){const L=BLAYOUT[BOSSES[i].id];const out=[];if(L)for(let y=1;y<16;y++)for(let x=1;x<16;x++)if(L[y][x]===ch)out.push([x,y]);return out}
-// the arena's things: [kind, x, z, extra]
-const BPROPS={
-  rat:()=>{const L=[];for(const z of[4.5,11.5])L.push(['pipe',1.0,z,[1,0]],['pipe',16.0,z,[-1,0]]);for(const x of[4.5,12.5])L.push(['pipe',x,1.0,[0,1]],['pipe',x,16.0,[0,-1]]);return L},
-  gloop:()=>[['bumper',4.8,5.2],['bumper',12.2,5.2],['bumper',8.5,10.4],['bumper',4.8,12.7],['bumper',12.2,12.7],['furnace',1.0,8.5,[1,0]],['furnace',16.0,8.5,[-1,0]]],
-  dill:()=>[['gate',3.5,5.5],['gate',13.5,5.5],['gate',6.5,13.5],['gate',10.5,13.5],['glever',1.3,13.5,[1,0]],['glever',15.7,13.5,[-1,0]],['glever',1.3,5.5,[1,0]],['glever',15.7,5.5,[-1,0]]],
-  tallow:()=>Array.from({length:7},(_,i)=>{const a=-Math.PI/2+i*Math.PI*2/7;return ['cand',r2(8.5+Math.cos(a)*5.4),r2(8.5+Math.sin(a)*5.4),i%2===0&&i<6?1:0]}),
-  vac:()=>[['rack',2.1,14.7],['rack',14.9,14.7]],
-  mime:()=>[['trap',4.5,4.5],['trap',12.5,4.5],['trap',8.5,3.5],['mlever',1.3,12.5,[1,0]],['mlever',15.7,12.5,[-1,0]]],
-  heart:()=>Array.from({length:8},(_,i)=>{const a=i*Math.PI/4+Math.PI/8;return ['vent',r2(8.5+Math.cos(a)*4.6),r2(8.5+Math.sin(a)*4.6),i%2]}),
-};
-const BPLABEL={
-  pipe:p=>BP.carry==='cheese'?(p.st===0?'set the cheese at this drain':''):p.st===1?'the cheese is set: wait for it...':'',
-  cand:p=>p.st?'':'relight the candelabra',
-  glever:p=>p.cd>0?'the gates are shut':'shut the greenhouse gates',
-  mlever:p=>p.cd>0?'':'pull the trapdoor lever',
-};
+function bossLayoutAt(i,ch){const L=BOSSES[i].layout;const out=[];if(L)for(let y=1;y<16;y++)for(let x=1;x<16;x++)if(L[y][x]===ch)out.push([x,y]);return out}
 function bpReset(){
   BP.props.length=0;BP.items.length=0;BP.carry=null;BP.near=null;BP.spawnT=3;BP.dirty=false;BP.x={};BP.light=null;BSOLID.clear();
-  if(!F||!F.boss)return;const f=BPROPS[BOSSES[F.boss.i].id];if(!f)return;
-  f(F.W,F.H).forEach((q,i)=>BP.props.push({i,kind:q[0],x:q[1],z:q[2],ex:q[3],st:q[0]==='cand'?q[3]:0,t:0,cd:0,w:0}));
+  if(!F||!F.boss)return;const f=BOSSES[F.boss.i].props;if(!f)return;
+  f(BOSS_CTX).forEach((q,i)=>BP.props.push({i,kind:q[0],x:q[1],z:q[2],ex:q[3],st:q[0]==='cand'?q[3]:0,t:0,cd:0,w:0}));
 }
 // the host: open a boss up. frac: a share of its health the trick itself takes; t: seconds open (weapons at full force); cap: the most
 // of its health that window can give
@@ -5596,13 +5152,7 @@ function bpAct(i,who,at){
   const p=BP.props[i];if(!p||!F||!F.boss||BS.won)return;const m=bMain();if(!m)return;
   if(at&&Math.hypot(at.x-p.x,at.z-p.z)>1.7)return;
   const held=BP.items.find(q=>q.holder===who);
-  switch(p.kind){
-    case 'pipe':if(p.st===0&&held&&held.kind==='cheese'){BP.items.splice(BP.items.indexOf(held),1);p.st=1;bpSound('bait',p)}break;
-    case 'cand':if(p.st===0){p.st=1;bpSound('light',p)}break;
-    case 'glever':if(p.cd<=0){const busy=g=>mpTargets().some(t=>Math.floor(t.x)===Math.floor(g.x)&&Math.floor(t.z)===Math.floor(g.z))||Math.floor(m.x)===Math.floor(g.x)&&Math.floor(m.z)===Math.floor(g.z);
-      for(const q of BP.props){if(q.kind==='glever')q.cd=14;if(q.kind==='gate'&&!busy(q)){q.st=1;q.t=10}}bGates();bpSound('gate',p)}break;
-    case 'mlever':if(p.cd<=0){for(const q of BP.props){if(q.kind==='mlever')q.cd=2.2;if(q.kind==='trap'){q.st=1;q.t=1.1}}bpSound('lever',p)}break;
-  }
+  const D=bDef();if(D.act)D.act(p,held,m,who,BOSS_CTX);
   BP.dirty=true;
 }
 // a player picks up a carried thing
@@ -5620,29 +5170,16 @@ function bpSound(k,p){
 }
 // the host's turn for the props: timers, pickups, and what each trick does
 function bpHost(dt,TG){
-  const m=bMain(),id=BOSSES[F.boss.i].id;if(!m||BS.won)return;
+  const m=bMain();if(!m||BS.won)return;
   for(const p of BP.props){if(p.cd>0)p.cd-=dt;if(p.t>0){p.t-=dt;if(p.t<=0)bpExpire(p)}}
   {const all=mpTargets();for(const it of BP.items)if(it.holder&&!all.some(t=>bWho(t)===it.holder)){it.holder='';it.x=F.W/2;it.z=F.H/2+1.5;BP.dirty=true}}   // someone went down holding it
-  // the rat's cheese: one wheel at a time, in the middle, whenever none is out
-  if(id==='rat'&&BS.started&&!BP.items.length&&!BP.props.some(p=>p.kind==='pipe'&&(p.st===1||p.st===3))){BP.spawnT-=dt;if(BP.spawnT<=0){BP.spawnT=2.5;BP.items.push({id:++BP.nid,kind:'cheese',x:F.W/2,z:F.H/2+2,holder:''});BP.dirty=true}}
-  // the vacuum's bowling balls: one waits on each ball return
-  if(id==='vac'&&BS.started)for(const r of BP.props)if(r.kind==='rack'&&!BP.items.some(q=>q.rk===r.i)&&BP.items.length<3){r.w=(r.w||0)+dt;if(r.w>3){r.w=0;BP.items.push({id:++BP.nid,kind:'ball',x:r.x,z:r.z-0.1,holder:'',rk:r.i});BP.dirty=true}}
-  // a ball held right in his suction is ripped away and jams the hose; the third bursts his bag
-  if(id==='vac'&&m.state===3)for(const t of TG){const it=BP.items.find(q=>q.holder===bWho(t));if(!it)continue;
-    const a=Math.atan2(t.z-m.z,t.x-m.x),d=Math.hypot(t.x-m.x,t.z-m.z);
-    if(d<3&&Math.abs(angD(m.face,a))<0.75){BP.items.splice(BP.items.indexOf(it),1);m.clogs=(m.clogs|0)+1;BP.x.cl=m.clogs;BP.dirty=true;
-      if(m.clogs>=3){m.clogs=0;BP.x.cl=0;bSet(m,7,6);bOpen(m,0.1,6,0.16);bzAdd({k:'dust',x:r3(m.x),z:r3(m.z),r:4,life:0.5})}else bSet(m,4,1.3);break}}
-  // Mother Tallow stands in the light while four candelabras burn
-  if(id==='tallow'){const n=BP.props.filter(p=>p.kind==='cand'&&p.st===1).length,ex=n>=4&&m.state!==7;
-    if(ex&&!BP.x.ex){BP.x.ex=1;bOpen(m,0,1e4,0.15);BP.dirty=true}
-    else if(!ex&&BP.x.ex){BP.x.ex=0;m.vt=0;m.vulnK=1;BP.dirty=true}}
+  const D=bDef();if(D.host)D.host(m,dt,TG,BOSS_CTX);
   BP.syncT-=dt;if(MP.on&&(BP.dirty||BP.syncT<=0)){BP.syncT=1;BP.dirty=false;
     mpSend({k:'bsx',d:R.depth,p:BP.props.map(p=>[p.st,r2(p.t),r2(p.cd),r2(p.w)]),it:BP.items.map(q=>[q.id,q.kind,q.x,q.z,q.holder]),bx:BP.x})}
 }
 function bpExpire(p){
-  if(p.kind==='gate'){p.st=0;bGates()}
-  else if(p.kind==='pipe'){if(p.st===2)p.st=0}
-  else if(p.kind!=='cand')p.st=0;
+  const D=bDef();
+  if(D.expire)D.expire(p,BOSS_CTX);else p.st=0;
   BP.dirty=true;
 }
 // ---- everyone: pick-ups by walking over them, relighting, the prompt, and the prop under your hand
@@ -5653,116 +5190,47 @@ function bpClient(dt){
   if(state!=='play'||P.down){BP.near=null;BP.light=null;return}
   if(!BP.carry)for(const it of BP.items)if(!it.holder&&Math.hypot(it.x-P.x,it.z-P.z)<0.6){
     if(MP.guest)mpSend({k:'bpa',d:R.depth,it:it.id},MP.hostId);else bpTake(it.id,me);
-    it.holder=me;say(it.kind==='cheese'?'You heave up a wheel of cheese. Something down here loves cheese.':'You heft a bowling ball. It is very heavy.',2.2);sfx('pick');break}
-  let best=null,bd=1.3;for(const p of BP.props){if(!BPLABEL[p.kind]||!BPLABEL[p.kind](p))continue;const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd){bd=d;best=p}}
+    it.holder=me;say(BOSS_ITEMS.get(it.kind).take,2.2);sfx('pick');break}
+  let best=null,bd=1.3;for(const p of BP.props){if(!PROP_LABELS[p.kind]||!PROP_LABELS[p.kind](p,BOSS_CTX))continue;const d=Math.hypot(p.x-P.x,p.z-P.z);if(d<bd){bd=d;best=p}}
   BP.near=best;
-  if(BP.light){const p=BP.props[BP.light.i];   // relighting takes a moment, standing by it
-    if(!p||p.st||Math.hypot(p.x-P.x,p.z-P.z)>1.7)BP.light=null;
-    else if((BP.light.t+=dt)>=1.3){BP.light=null;if(MP.guest)mpSend({k:'bpa',d:R.depth,i:p.i},MP.hostId);else bpAct(p.i,me,{x:P.x,z:P.z});p.st=1}}
+  const D=bDef();if(D.client)D.client(dt,me,BOSS_CTX);
 }
 function bpUse(){
   const p=BP.near;if(!p)return false;
-  if(p.kind==='cand'){if(!p.st&&!BP.light){BP.light={i:p.i,t:0};noise(0.15,0.05,2500,2)}return true}
+  const D=bDef();if(D.use&&D.use(p,BOSS_CTX))return true;
   if(MP.guest)mpSend({k:'bpa',d:R.depth,i:p.i},MP.hostId);else bpAct(p.i,bMeId(),{x:P.x,z:P.z});
   return true;
 }
 const bpPrompt=()=>{
   if(BP.light)return 'Relighting... '+Math.min(100,Math.round(BP.light.t/1.3*100))+'%';
-  const p=BP.near,l=p?BPLABEL[p.kind](p):'';if(l)return controlLabel('use')+': '+l;
-  return BP.carry?'Carrying '+(BP.carry==='cheese'?'a wheel of cheese':'a bowling ball (heavy)'):'';
+  const p=BP.near,l=p?PROP_LABELS[p.kind](p,BOSS_CTX):'';if(l)return controlLabel('use')+': '+l;
+  return BP.carry?'Carrying '+BOSS_ITEMS.get(BP.carry).held:'';
 };
 // the guest's copy of the props, the pickups and the extras
 function bpApply(m){
   if(!Array.isArray(m.p)||!Array.isArray(m.it))return;
-  let gates=false;
+  let gates=false;const D=bDef();
   m.p.forEach((q,i)=>{const p=BP.props[i];if(p&&Array.isArray(q)){const was=p.st;p.st=q[0]|0;p.t=+q[1]||0;p.cd=+q[2]||0;p.w=+q[3]||0;if(was===p.st)return;
-    if(p.kind==='gate')gates=true;
-    else if(p.kind==='bumper'&&p.st===1)bpSound('boing',p);else if(p.kind==='furnace'&&p.st===2)bpSound('roar',p);
-    else if(p.kind==='cand')bpSound(p.st?'light':'snuff',p);else if(p.kind==='trap'&&p.st===1)bpSound('trap',p);else if(p.kind==='pipe'&&p.st===1)bpSound('bait',p)}});
-  if(gates){bGates();bpSound('gate',BP.props.find(p=>p.kind==='gate'))}
-  BP.items=m.it.filter(Array.isArray).slice(0,8).map(q=>({id:q[0]|0,kind:q[1]==='ball'?'ball':'cheese',x:+q[2]||0,z:+q[3]||0,holder:String(q[4]||'')}));
+    if(D.applyChange&&D.applyChange(p,BOSS_CTX))gates=true}});
+  if(gates&&D.applyDone)D.applyDone(BOSS_CTX);
+  BP.items=m.it.filter(Array.isArray).slice(0,8).map(q=>({id:q[0]|0,kind:BOSS_ITEMS.has(q[1])?q[1]:'cheese',x:+q[2]||0,z:+q[3]||0,holder:String(q[4]||'')}));
   if(m.bx&&typeof m.bx==='object')BP.x=m.bx;
 }
 // ---- drawing the props and the pickups
 function bpDraw(t){
-  if(!F||!F.boss)return;const flat={p:[0,0,0],R:ID3,lo:ZERO3},wood=[0.45,0.3,0.15,6],iron=[0.32,0.32,0.34,4],brass=[1,0.75,0.3,4],m=bMain(),id=bDef().id;
-  for(const p of BP.props){const f={p:[p.x,0,p.z],R:ID3,lo:ZERO3};
-    switch(p.kind){
-      case 'pipe':{const a=Math.atan2(p.ex[1],p.ex[0]),Pf={p:[p.x,0.34,p.z],R:rYaw(a)},sh=p.st===2||m&&m.state===2&&Math.hypot(m.x-p.x,m.z-p.z)<0.7?Math.sin(t*40)*0.015:0;
-        seg(Pf,[-0.12,sh,0],[0.1,sh,0],0.34,0.34,[0.26,0.27,0.25,4]);seg(Pf,[0.1,sh,0],[0.14,sh,0],0.37,0.37,[0.2,0.21,0.2,4]);
-        seg(Pf,[0.08,sh,0],[0.145,sh,0],0.27,0.27,[0.01,0.01,0.01,8]);   // the dark inside
-        slab(flat,[p.x+p.ex[0]*0.35,0.006,p.z+p.ex[1]*0.35],[0.3+0.2*Math.abs(p.ex[1]),0.004,0.3+0.2*Math.abs(p.ex[0])],[0.18,0.22,0.1,8]);   // a slimy trickle
-        if(sh)for(const z of[-1,1])ball(Pf,[0.11,0.04,z*0.08],0.035,[3,0.3,0.15,7],true);   // eyes in the dark
-        if(p.st===1||p.st===3){const k=p.st===3?Math.max(0.25,p.t/3.6):1,C={p:[p.x+p.ex[0]*0.6,0,p.z+p.ex[1]*0.6],R:rYaw(t*0.2),lo:ZERO3},y=0.09*k+0.01;
-          seg(C,[0,0,0],[0,y*2,0],0.24*Math.sqrt(k),0.24*Math.sqrt(k),[1.25,1.0,0.3,7]);for(let i=0;i<4;i++)ball(C,[Math.cos(i*1.7)*0.14*k,y*2,Math.sin(i*1.7)*0.14*k],0.025,[0.6,0.45,0.1,8],true);
-          spr(C.p[0],0.4,C.p[2],0.5,0.5,7,1,0.85,0.3,0.25+0.15*Math.sin(t*5),1)}
-        else if(BP.carry==='cheese'&&p.st===0)spr(p.x+p.ex[0]*0.5,0.4,p.z+p.ex[1]*0.5,0.4,0.4,7,1,0.9,0.4,0.35+0.3*Math.sin(t*6),1);
-        break}
-      case 'bumper':{const fl=p.st===1?1:0;seg(f,[0,0,0],[0,0.28,0],0.33,0.3,[0.25,0.25,0.3,4]);
-        for(let i=0;i<3;i++)seg(f,[0,0.28+i*0.09,0],[0,0.37+i*0.09,0],0.36,0.36,i%2?[1.6+fl*2,1.5+fl*2,1.3+fl,7]:[1.4+fl*2,0.12+fl,0.12,7]);
-        ball(f,[0,0.56,0],[0.36,0.1,0.36],[1.8+fl*2,0.3+fl,0.25,7]);if(fl)spr(p.x,0.5,p.z,1.6,1.6,7,1,0.5,0.4,0.5,1);break}
-      case 'furnace':{const a=Math.atan2(p.ex[1],p.ex[0]),Fu={p:[p.x,0,p.z],R:rYaw(a)},br=[0.35,0.16,0.1,8],roar=p.st===2?1:0;
-        slab(Fu,[0.05,0.6,0],[0.12,0.6,0.95],br);slab(Fu,[0.14,1.22,0],[0.18,0.06,1],br);
-        for(const z of[-1,1])slab(Fu,[0.14,0.45,z*0.82],[0.16,0.45,0.13],br);
-        slab(Fu,[0.07,0.45,0],[0.02,0.4,0.68],[2.2+roar*2,0.7+roar,0.1,7]);
-        for(let i=0;i<8;i++){const k=(t*(1.2+roar*2)+i/8)%1;spr(p.x+p.ex[0]*(0.15+k*0.3)+Math.sin(i*2.1)*0.3*Math.abs(p.ex[1]),0.15+k*(0.8+roar),p.z+Math.cos(i*2.1)*0.5*Math.abs(p.ex[0]),0.3,0.4,11,1,0.5,0.1,(1-k)*(0.6+roar*0.4),1)}
-        if(roar)spr(p.x+p.ex[0]*0.6,0.6,p.z+p.ex[1]*0.6,2.5,2.5,7,1,0.45,0.1,0.6*Math.min(1,p.t),1);break}
-      case 'gate':{const along=solidAt(p.x-1,p.z)&&solidAt(p.x+1,p.z),G={p:[p.x,0,p.z],R:rYaw(along?0:Math.PI/2),lo:ZERO3},sh=p.st===1;   // the panel spans the corridor
-        for(const z of[-0.48,0.48])seg(G,[0,0,z],[0,1.1,z],0.05,0.05,iron);
-        if(sh){slab(G,[0,0.55,0],[0.02,0.55,0.46],[0.55,0.75,0.85,7]);for(let i=-2;i<=2;i++)seg(G,[0,0.02,i*0.18],[0,1.08,i*0.18],0.015,0.015,iron);seg(G,[0,1.08,-0.48],[0,1.08,0.48],0.025,0.025,iron);seg(G,[0,0.55,-0.48],[0,0.55,0.48],0.02,0.02,iron)}
-        break}
-      case 'glever':case 'mlever':{const a=Math.atan2(p.ex[1],p.ex[0]),Lv={p:[p.x,0.6,p.z],R:rYaw(a)};slab(Lv,[-0.24,0,0],[0.05,0.22,0.15],iron);const on=p.cd>(p.kind==='glever'?4:0.6),an=on?-0.9:0.9;
-        const hdl=[-0.2+Math.sin(Math.abs(an))*0.1,Math.cos(an)*0.26,0];seg(Lv,[-0.2,0,0],hdl,0.018,0.018,iron);ball(Lv,hdl,0.045,p.kind==='glever'?[0.3,1.6,0.4,7]:[1.6,0.2,0.1,7],true);
-        if(!(p.cd>0))spr(p.x,0.9,p.z,0.4,0.4,7,p.kind==='glever'?0.4:1,p.kind==='glever'?1:0.3,0.3,0.25+0.15*Math.sin(t*4),1);break}
-      case 'cand':{const g2=[0.75,0.6,0.25,4],lit=p.st===1,rl=BP.light&&BP.light.i===p.i;
-        seg(f,[0,0,0],[0,0.05,0],0.2,0.16,g2);seg(f,[0,0.05,0],[0,0.78,0],0.035,0.03,g2);
-        for(let i=0;i<3;i++){const a=i*2.094+0.3,x=Math.cos(a)*0.24,z=Math.sin(a)*0.24;seg(f,[0,0.62,0],[x,0.72,z],0.02,0.02,g2);seg(f,[x,0.72,z],[x,0.77,z],0.04,0.035,g2);
-          seg(f,[x,0.77,z],[x,0.9,z],0.025,0.025,[0.93,0.88,0.7,8]);
-          if(lit){spr(p.x+x,0.95,p.z+z,0.05,0.11,11,1,0.65,0.25,1,1)}else if(rl&&Math.random()<0.5)spr(p.x+x,0.93,p.z+z,0.06,0.06,7,1,0.8,0.4,1,1)}
-        seg(f,[0,0.78,0],[0,0.93,0],0.025,0.025,[0.93,0.88,0.7,8]);if(lit){spr(p.x,0.99,p.z,0.06,0.12,11,1,0.65,0.25,1,1);spr(p.x,0.9,p.z,1.4,1.4,7,1,0.6,0.2,0.18,1)}
-        else for(let i=0;i<2;i++){const k=(t*0.6+i/2+p.i*0.3)%1;spr(p.x,0.93+k*0.3,p.z,0.08+k*0.2,0.08+k*0.2,7,0.6,0.6,0.62,0.25*(1-k),0)}
-        break}
-      case 'rack':{slab(f,[0,0.2,0],[0.4,0.2,0.3],[0.15,0.15,0.4,4]);slab(f,[0,0.41,0],[0.42,0.02,0.32],[0.6,0.6,0.65,4]);for(const z of[-0.15,0.15])seg(f,[-0.35,0.45,z],[0.35,0.45,z],0.03,0.03,[0.7,0.7,0.75,4]);break}
-      case 'trap':{const open=p.st===1||m&&m.trap===p.i&&m.state>=9;
-        slab(flat,[p.x,0.004,p.z],[0.62,0.004,0.62],[0.28,0.18,0.09,6]);
-        if(open){slab(flat,[p.x,0.008,p.z],[0.55,0.004,0.55],[0.005,0.005,0.005,8]);for(const s2 of[-1,1])slab({p:[p.x+s2*0.55,0.02,p.z],R:rZ(s2*1.2)},[s2*0.27,0,0],[0.27,0.015,0.53],[0.42,0.28,0.14,6])}
-        else{slab(flat,[p.x,0.009,p.z],[0.53,0.004,0.53],[0.42,0.28,0.14,6]);slab(flat,[p.x,0.012,p.z],[0.53,0.004,0.015],[0.2,0.12,0.06,6])}
-        break}
-      case 'vent':{const g2=p.st===1?1+Math.sin(t*20)*0.3:0,pu=heartPulse();slab(flat,[p.x,0.006,p.z],[0.55,0.006,0.55],[0.1,0.06,0.05,4]);
-        slab(flat,[p.x,0.01,p.z],[0.45,0.004,0.45],[0.8+1.6*pu+2.5*g2,0.2+0.5*pu+0.8*g2,0.03,7]);for(let i=-2;i<=2;i++)slab(flat,[p.x+i*0.18,0.02,p.z],[0.025,0.01,0.5],iron);
-        if(g2)spr(p.x,0.3,p.z,1.2,1.2,7,1,0.4,0.05,0.5,1);break}
-    }
-  }
-  if(id==='mime'){for(let x=1.5;x<F.W-1;x+=1.25){slab(flat,[x,0.04,8.5],[0.12,0.04,0.08],[0.12,0.1,0.1,4]);spr(x,0.1,8.4,0.3,0.2,7,1,0.85,0.5,0.6,1)}   // the footlights along the edge of the stage
-    const pp=mimePuppeteer();if(pp){if(BP.x.pp!==bMeId())for(let i=0;i<3;i++)spr(pp.x,0.3+i*0.6,pp.z,0.9-i*0.2,0.9-i*0.2,7,1,0.95,0.75,0.12,1);ball(flat,[pp.x,0.012,pp.z],[0.75,0.003,0.75],BP.x.pp===bMeId()?[0.45,0.42,0.33,7]:[1.1,1.0,0.8,7],true)}
-    if(m&&m.x>0)ball(flat,[m.x,0.012,m.z],[0.7,0.003,0.7],[0.6,0.56,0.45,7],true)}
-  if(id==='cuckoo')clockFaceDraw(t);
-  if(id==='tallow'&&m&&m.x>0&&!BP.x.ex)for(let i=0;i<10;i++){const a=t*0.5+i*0.63,r=0.5+0.25*Math.sin(t+i);spr(m.x+Math.cos(a)*r,0.3+((i*0.31+t*0.15)%1)*1.2,m.z+Math.sin(a)*r,0.5,0.5,7,0.02,0.01,0.03,0.55,0)}   // a veil of shadow round her
+  if(!F||!F.boss)return;const m=bMain(),D=bDef();
+  for(const p of BP.props)if(D.drawProp)D.drawProp(p,t,m,BOSS_CTX);
+  if(D.drawExtra)D.drawExtra(t,m,BOSS_CTX);   // the boss's own extras: the clock face, the footlights, her veil
   for(const it of BP.items){
     let x=it.x,z=it.z,y=0.08;
     if(it.holder){if(it.holder===bMeId())continue;const pp=MP.peers.get(it.holder);if(!pp||pp.rx===undefined)continue;x=pp.rx+Math.cos(pp.ryaw)*0.3;z=pp.rz+Math.sin(pp.ryaw)*0.3;y=0.55}
     const f={p:[x,y+(it.holder?0:Math.sin(t*3+it.id)*0.02),z],R:rYaw(t*0.6+it.id),lo:ZERO3};
-    if(it.kind==='cheese'){seg(f,[0,0,0],[0,0.16,0],0.22,0.22,[1.25,1.0,0.3,7]);for(let i=0;i<5;i++)ball(f,[Math.cos(i*1.3)*0.13,0.16,Math.sin(i*1.3)*0.13],0.025,[0.6,0.45,0.1,8],true);spr(x,y+0.25,z,0.6,0.6,7,1,0.85,0.3,0.3,1)}
-    else{ball(f,[0,0.11,0],0.11,[0.08,0.06,0.2,4]);for(const q of[[0.07,0.17,0.02],[0.08,0.15,-0.04],[0.09,0.12,0.03]])ball(f,q,0.015,[0.01,0.01,0.01,8],true)}
+    BOSS_ITEMS.get(it.kind).draw(it,f,x,y,z,BOSS_CTX);
   }
   // what you carry, held up at the bottom of the view
   if(BP.carry&&!danceCam()){const cp=Math.cos(P.pitch),fx=Math.cos(P.yaw)*cp,fz=Math.sin(P.yaw)*cp,rx=-Math.sin(P.yaw),rz=Math.cos(P.yaw),e=EYE*wofEye()+P.y;
     const x=P.x+fx*0.35+rx*-0.12,z=P.z+fz*0.35+rz*-0.12,y=e-0.22+Math.sin(P.pitch)*0.35,f={p:[x,y,z],R:rYaw(P.yaw),lo:ZERO3};
-    if(BP.carry==='cheese')seg(f,[0,-0.04,0],[0,0.04,0],0.1,0.1,[1.25,1.0,0.3,7]);else ball(f,[0,0,0],0.07,[0.08,0.06,0.2,4])}
-}
-const mimePuppeteer=()=>{const id=BP.x.pp;if(!id)return null;if(id===bMeId())return P.down?null:{x:P.x,z:P.z};const p=MP.peers.get(id);return p&&p.rx!==undefined?{x:p.rx,z:p.rz}:null};
-// the heart's pulse, 1 on the beat falling away to 0, for anything that throbs with it
-const heartPulse=()=>{if(!BP.x.bt)return 0;const v=heartBeat(),f=v-Math.floor(v);return f<0.08?1-f*2:Math.max(0,0.84-(f-0.08)*1.6)};
-// the clock face on the floor, and its two (or three) hands
-function clockFaceDraw(t){
-  const cx=F.W/2,cz=F.H/2,flat={p:[0,0,0],R:ID3,lo:ZERO3},br=[1,0.75,0.3,4],dk=[0.12,0.08,0.05,8];
-  ball(flat,[cx,0.004,cz],[7.3,0.002,7.3],[0.3,0.22,0.12,6],true);ball(flat,[cx,0.006,cz],[6.9,0.002,6.9],[0.42,0.38,0.3,8],true);
-  for(let i=0;i<12;i++){const a=i/12*Math.PI*2-Math.PI/2,x=cx+Math.cos(a)*6.4,z=cz+Math.sin(a)*6.4;slab({p:[x,0.01,z],R:rYaw(a)},[0,0,0],i%3?[0.35,0.006,0.07]:[0.6,0.006,0.12],dk)}
-  if(!BP.x.hd)return;const n=BP.x.hd[6]||1,H=(a,len,tall,w)=>{const ux=Math.cos(a),uz=Math.sin(a),Hf={p:[cx,0,cz],R:rYaw(a),lo:ZERO3};
-    if(tall){slab(Hf,[0.55+len/2,0.6,0],[len/2,0.6,0.09],[0.08,0.07,0.08,4]);slab(Hf,[0.55+len,0.6,0],[0.25,0.6,0.2],[0.08,0.07,0.08,4])}
-    else{slab(Hf,[0.55+len/2,0.12,0],[len/2,0.07,0.11],br);slab(Hf,[0.55+len,0.12,0],[0.2,0.07,0.22],br,rYaw(Math.PI/4))}
-    if(w)for(let i=0;i<4;i++)spr(cx+ux*(1+i*1.8),tall?1.2:0.25,cz+uz*(1+i*1.8),0.25,0.25,7,1,0.8,0.4,0.25,1)};
-  const run=BP.x.hd[1]!==0;H(handAng(0),6.6,false,run);if(n>1)H(handAng(0)+Math.PI,6.6,false,run);H(handAng(1),4.4,true,false);
+    BOSS_ITEMS.get(BP.carry).carry(f,BOSS_CTX)}
 }
 // ---- everyone, every frame: hazards, auras, the fight's music and its screens
 function bossClientTick(dt){
@@ -5842,101 +5310,25 @@ function bossWallAt(x,z){
 const bossMoveMul=()=>(BS.goo>0?0.55:1)*(BS.cool>0?0.75:1)*(BP.carry?0.82:1);
 // everyone, during a fight: what plays out on your own side (the clock's hands sweeping into you, the spotlight landing on you, ...)
 function bossLiveTick(dt,live,m,D){
-  if(D.id==='cuckoo'&&BP.x.hd&&live&&P.inv<=0){const cx=F.W/2,cz=F.H/2,dx=P.x-cx,dz=P.z-cz,n=BP.x.hd[6]||1;
-    const hand=(a,len,low,w)=>{const ux=Math.cos(a),uz=Math.sin(a),al=dx*ux+dz*uz,off=-dx*uz+dz*ux;if(!(al>0.5&&al<len+0.6&&Math.abs(off)<0.2+PR&&(!low||P.y<0.28)))return false;
-      hurt(null);const g=w>=0?1:-1;bPush(-uz*g*0.7,ux*g*0.7);return true};   // and it shoves you along ahead of it
-    const wm=BP.x.hd[1],wh=BP.x.hd[4];
-    if(hand(handAng(0),6.6,true,wm)||n>1&&hand(handAng(0)+Math.PI,6.6,true,wm)){if((BS.said.mh||0)<R.time-8){BS.said.mh=R.time;say('The minute hand sweeps you off your feet. Jump it!',1.8)}}
-    else if(hand(handAng(1),4.4,false,wh)){if((BS.said.hh||0)<R.time-8){BS.said.hh=R.time;say('The hour hand is too tall to jump. Keep ahead of it!',1.8)}}}
-  if(D.id==='tallow'){const e=!!BP.x.ex;if(e!==!!BS.said.ex){BS.said.ex=e;if(e)say('Four candelabras burn: she stands in the light! Hit her now!',2.4);else say('The dark hides her again. Relight the candelabras!',2.2)}}
-  if(D.id==='mime'){const pp=BP.x.pp||'';if(pp!==BS.said.pp){BS.said.pp=pp;if(pp===bMeId())say('The spotlight is on you. He copies your every move, mirrored!',3);else if(pp&&MP.on){const q=MP.peers.get(pp);say('The spotlight is on '+(q&&q.name||'someone')+'.',2)}}}
-  if(D.id==='rat'&&BP.carry==='cheese'&&!BS.said.ch){BS.said.ch=1;say('Set it at the mouth of a drain, and get ready.',2.4)}
-  if(D.id==='vac'&&BP.carry==='ball'&&!BS.said.bb){BS.said.bb=1;say('Wait for him to suck, then walk it right into the nozzle.',2.4)}
-}
-// the striker's own feedback on the Heart: on the beat, or off it
-function heartJudgeFx(on){
-  if(on){tone(70,0.25,'sine',0.25);noise(0.15,0.2,900,0.6);BS.beatHit=R.time}
-  else{tone(300,0.3,'sine',0.06,0,-200);BS.beatMiss=R.time;if((BS.said.off||0)<R.time-6){BS.said.off=R.time;say('Off the beat! The Heart drinks the blow in.',1.8)}}
+  if(D.live)D.live(dt,live,m,BOSS_CTX);
 }
 // sounds and words when a boss changes what it is doing (heard by everyone, because everyone sees the state change)
 function bossCue(s,from,to){
-  const d=Math.hypot(s.x-P.x,s.z-P.z),k=Math.max(0,1-d/18),id=BOSSES[s.boss].id;if(s.x<0)return;
-  if(BOSSES[s.boss].mode){
-    if(to===2)sfx(researchMob(BOSSES[s.boss].mobType).sound);
-    if(to===4)tone(260,.3,'triangle',.13*k,0,-80);
-    return;
-  }
-  if(id==='stoneSentinel'){
-    if(to===2)noise(.6,.18*k,145,1.5);
-    if(to===4)tone(330,.42,'triangle',.16*k,0,-130);
-    return;
-  }
-  if(s.role==='add'){if(to===1&&id==='rat'&&d<15)tone(1800,0.15,'square',0.04*k,0,600);return}
+  const d=Math.hypot(s.x-P.x,s.z-P.z),k=Math.max(0,1-d/18),D=BOSSES[s.boss];if(s.x<0)return;
+  if(s.role==='add'){if(D.addCue)D.addCue(s,from,to,k,d,BOSS_CTX);return}
   if(s.role==='decoy')return;
-  const tell=(w,t)=>say(w,t||1.8);
-  if(id==='rat'){
-    if(to===1&&from===0){noise(0.8,0.2,400,0.5);tell('King Ratbag dives into the drains!',2)}
-    if(to===2){for(let i=0;i<5;i++)noise(0.07,0.12*k,2500,3,i*0.12);tone(1500,0.3,'sawtooth',0.05*k,0.3,900);if(!BS.said.rattle){BS.said.rattle=1;tell('Something rattles in a drain...')}}
-    if(to===3){tone(1200,0.3,'sawtooth',0.08,0,-300);tell(BS.said.eat?'He is eating! WHACK HIM!':'He comes out for the cheese! WHACK HIM while he eats!',2);BS.said.eat=1}
-    if(to===4){tone(2000,0.6,'sawtooth',0.1*k,0,-900);noise(0.4,0.2*k,1200,0.8)}
-    if(to===5&&from===3){tone(2400,0.5,'sawtooth',0.09*k,0,-1200);tell(s.vt>0||s.hp<=0?'':'SQUEAK! He bolts back into the drains.',1.6)}}
-  if(id==='gloop'){if(to===2)tone(180,0.25,'sine',0.12*k,0,220);if(to===3&&from===2)noise(0.25,0.18*k*s.size,250,0.8);if(to===4){tone(90,0.6,'sine',0.15*k,0,140)}if(to===3&&from===5){tone(50,0.6,'sine',0.35*k);noise(0.5,0.3*k,180,0.5)}
-    if(to===7){tone(220,0.18,'square',0.1*k,0,-120);noise(0.12,0.15*k,1500,1.5)}}
-  if(id==='dill'){if(to===5){tell(BS.said.dc?'Got him! Hit him while he is curled up!':'Cornered! The Big Dill curls up into a ball. Hit him!',2);BS.said.dc=1;noise(0.5,0.15*k,1500,1)}if(to===6)noise(0.6,0.2*k,600,0.7)}
-  if(id==='tallow'){if(to===2){noise(0.9,0.08*k,600,1);tone(300,0.9,'sine',0.04*k,0,-150)}if(to===3)noise(1.4,0.2*k,900,0.4);if(to===5)tell('Mother Tallow lights her little ones.');if(to===7){noise(1,0.3,700,0.4);tell('She flares up, and the wind of it blows the candles out!',2)}}
-  if(id==='mimic'){if(to===2||to===4){tone(120,0.12,'square',0.12*k);tone(90,0.12,'square',0.12*k,0.13)}if(to===3)noise(0.25,0.15*k,1800,1.5);
-    if(to===5){tell('It shuts its lid, and more chests appear. Watch the real one!',2.2);for(let i=0;i<6;i++)noise(0.12,0.1*k,700,1,i*0.1)}
-    if(to===7)tell('Which one is it? Strike it!',2);
-    if(to===1&&from===7){tone(80,0.6,'sawtooth',0.18*k,0,-40);tell('Found it!',1.4)}
-    if(to===8&&from===7){for(let i=0;i<5;i++)tone(300-i*30,0.12,'square',0.08*k,i*0.12);tell('CHOMP! Wrong chest. It laughs at you.',2)}}
-  if(id==='vac'){if(to===2)tone(120,0.8,'sawtooth',0.07*k,0,500);if(to===3){tone(620,3.2,'sawtooth',0.05*k,0,60);noise(3.2,0.09*k,2200,0.7)}
-    if(to===4){tone(300,0.15,'square',0.12,0,-200);tone(160,0.6,'sawtooth',0.1,0.15,-90);tell('CLONK! The ball jams his hose!',1.8)}
-    if(to===7){noise(0.8,0.35,400,0.5);tone(50,0.8,'sine',0.3);tell('His bag BURSTS! He is on his back. Hit him!',2.2)}
-    if(to===1&&from===7)tell('He is back on his wheels, and angrier.',1.8);if(to===5)tone(90,0.4,'square',0.1*k,0,-50)}
-  if(id==='mime'){if(to===9){noise(0.4,0.25*k,300,0.6);tell('Down the trapdoor! He is stuck. Get him!',2)}return}   // otherwise: not a sound
-  if(id==='cuckoo'){if(to===4){for(let i=0;i<4;i++)tone(1320,0.08,'triangle',0.08,i*0.3);tell(BS.said.ck?'The clock is about to strike...':'The clock is about to strike. Get close, and when the bird calls, FREEZE.',2.6);BS.said.ck=1}
-    if(to===6){tone(500,0.6,'triangle',0.06,0,-250);tell('The bird hangs out, worn out. Hit it!',1.8)}if(to===2)tone(200,0.4,'square',0.05*k,0,-80)}
-  if(id==='heart'){if(to===5)tell('Embers break loose from the Heart!',1.6)}
-  if(id==='boogie'&&to===1&&from===2)say(BS.said.round?'Again! Faster!':'Not bad. Again!',1.6),BS.said.round=1;
+  if(D.cue)D.cue(s,from,to,k,d,BOSS_CTX);
 }
 // a simple driving beat under the fight (the Boogie Man brings his own; the Mime has none at all)
 function bossMusic(dt){
-  if(state!=='play'||!ac)return;const id=bDef().id;
-  if(id==='boogie'){if(!BS.won)disco();return}   // the Disco Pit always has its song playing, from the moment you walk in
-  if(!BS.started||BS.won||id==='mime')return;
-  if(id==='heart'){   // the Heart's own beat, on the clock everyone shares: a thump on every beat, scheduled just ahead
-    const v=heartBeat(),n=Math.floor(v)+1,bp=BP.x.bt?BP.x.bt[2]:64,w=(n-v)*60/bp;
-    if(n!==BS.hb&&w<0.12){BS.hb=n;tone(48,0.26,'sine',0.32,w,-8);noise(0.06,0.08,400,1,w);tone(41,0.2,'sine',0.12,w+0.2*60/bp);if(n%4===0)tone(96,0.5,'sawtooth',0.03,w,-30)}
-    return}
-  const bpm=id==='cuckoo'?120:112;BS.mus-=dt;
-  if(BS.mus<=0){BS.mus+=60/bpm;BS.beat=(BS.beat+1)%16;const b=BS.beat;
-    if(id==='cuckoo'){tone(b%2?1760:1320,0.04,'triangle',0.05);if(b%4===0)tone(55,0.25,'sine',0.18)}
-    else{if(b%4===0||b%8===6)tone(52,0.22,'sine',0.22,0,-25);if(b%2===1)noise(0.05,0.035,7000,2);if(b%8===4)noise(0.12,0.07,1500,1);if(b%16===0)tone(110,1.8,'sawtooth',0.035,0,0)}}
+  if(state!=='play'||!ac)return;const D=bDef();
+  if(D.musicAlways){D.musicAlways(dt,BOSS_CTX);return}   // the Disco Pit always has its song playing, from the moment you walk in
+  if(!BS.started||BS.won||D.silent)return;
+  if(D.music){D.music(dt,BOSS_CTX);return}   // the Heart's own beat
+  const bt=D.beat||BOSS_BEAT;BS.mus-=dt;
+  if(BS.mus<=0){BS.mus+=60/bt.bpm;BS.beat=(BS.beat+1)%16;bt.step(BS.beat,BOSS_CTX)}
 }
-// ---- the Disco Pit's song: four on the floor, offbeat hats, an octave-jumping bass, chord stabs and a little hook, in A minor.
-// Scheduled a moment ahead on the audio clock, in sixteenths; during a dance-off it locks to that round's tempo and its count-in.
-const DISCO={next:0,step:0,bpm:116,chords:[[220,261.6,329.6],[146.8,174.6,220],[196,246.9,293.7],[130.8,164.8,196]],hook:[880,0,784,880,0,1046,988,0,880,0,784,659,0,784,0,0]};
-function disco(){
-  const now=ac.currentTime,D=BS.dance;
-  if(D&&!D.locked){   // a round starts: line the sixteenths up with the chart (its count-in included)
-    D.locked=true;const sx=D.ch.beat/4,pn=performance.now()/1000,n=Math.ceil((pn-D.t0)/sx);
-    DISCO.sx=sx;DISCO.next=now+(D.t0+n*sx-pn);DISCO.step=((n%64)+64)%64;
-  }
-  if(!D)DISCO.sx=60/DISCO.bpm/4;
-  if(DISCO.next<now-0.2||DISCO.next>now+1)DISCO.next=now+0.05;
-  while(DISCO.next<now+0.12){discoStep(DISCO.step,Math.max(0,DISCO.next-now),DISCO.sx);DISCO.step=(DISCO.step+1)%64;DISCO.next+=DISCO.sx}
-}
-function discoStep(i,w,sx){
-  const b=i%16,bar=i>>4,ch=DISCO.chords[bar];
-  if(b%4===0)tone(58,0.2,'sine',0.3,w,-28);                                  // kick
-  if(b===4||b===12)noise(0.12,0.1,1700,0.9,w);                              // clap
-  if(b%4===2)noise(0.09,0.05,9000,1.5,w);                                   // open hat on the offbeat
-  else if(b%2===1)noise(0.03,0.025,11000,2,w);                              // closed hat
-  if(b%2===0)tone(ch[0]/(b%4===0?4:2),sx*1.7,'sawtooth',0.07,w);           // octave bass
-  if(b===3||b===6||b===11)for(const f of ch)tone(f,sx*1.2,'square',0.018,w); // chord stabs
-  if(b===0)for(const f of ch)tone(f*2,sx*15,'triangle',0.012,w);            // strings
-  const h=DISCO.hook[b];if(bar%2===1&&h)tone(h,sx*1.6,'triangle',0.035,w);   // the hook, every other bar
-}
+const BOSS_BEAT={bpm:112,step(b){if(b%4===0||b%8===6)tone(52,0.22,'sine',0.22,0,-25);if(b%2===1)noise(0.05,0.035,7000,2);if(b%8===4)noise(0.12,0.07,1500,1);if(b%16===0)tone(110,1.8,'sawtooth',0.035,0,0)}};
 // the health bar and the title cards
 function bossHud(){
   if(!BS.el){BS.el=document.createElement('div');BS.el.style.cssText='position:fixed;top:14px;left:50%;transform:translateX(-50%);width:min(560px,80vw);z-index:6;pointer-events:none;font-family:Georgia,serif;text-align:center;color:#f3e3c8;text-shadow:0 2px 6px #000;display:none';
@@ -5958,113 +5350,12 @@ function bossHud(){
   if((BS.el.style.display!=='none')!==show)BS.el.style.display=show?'block':'none';
   if(BS.cardT>0&&R.time>BS.cardT){BS.cardT=0;BS.card.style.opacity=0}
   const dl=$('bossDust');if(dl)dl.style.opacity=BS.dust>0?Math.min(1,BS.dust/1.5)*0.85:0;
-  // the Heart's beat, at the bottom of the screen: it swells on every beat (strike then)
-  const hb=show&&bDef().id==='heart'&&BP.x.bt;
-  if(hb&&!BS.beatEl){BS.beatEl=document.createElement('div');BS.beatEl.style.cssText='position:fixed;bottom:118px;left:50%;width:54px;height:54px;margin-left:-27px;border-radius:50%;z-index:6;pointer-events:none;border:3px solid #ffb070;box-shadow:0 0 18px #ff5a10';document.body.appendChild(BS.beatEl)}
-  if(BS.beatEl){BS.beatEl.style.display=hb?'block':'none';if(hb){const k=heartPulse(),ok=R.time-(BS.beatHit||-9)<0.25,bad=R.time-(BS.beatMiss||-9)<0.25;
-    BS.beatEl.style.transform='scale('+(0.75+0.45*k).toFixed(3)+')';BS.beatEl.style.background=ok?'rgba(120,255,140,.8)':bad?'rgba(120,120,140,.6)':'rgba(255,'+Math.round(90+80*k)+',30,'+(0.15+0.7*k).toFixed(2)+')'}}
+  // a boss's own screen bits (the Heart's beat, at the bottom of the screen)
+  const hd=show&&bDef().hud;if(hd)hd(show,BOSS_CTX);else if(BS.beatEl)BS.beatEl.style.display='none';
 }
 function bossCard(a,b){bossHud();BS.card.innerHTML='<div style="font-size:46px;letter-spacing:4px">'+a+'</div><div style="font-size:19px;margin-top:6px;font-style:italic">'+b+'</div>';BS.card.style.opacity=1;BS.cardT=R.time+4}
 
-// ---- the Boogie Man's dance-off: arrows rise up four lanes; press the matching arrow (or W A S D) as each one meets the top.
-// You stand still while you dance. Every arrow you hit hurts him; miss too many and he zaps you.
-const LANE_KEYS={ArrowLeft:0,KeyA:0,ArrowDown:1,KeyS:1,ArrowUp:2,KeyW:2,ArrowRight:3,KeyD:3};
-const LANE_COL=['#ff5fd2','#5fd8ff','#7dff6a','#ffb24a'];
-function danceStart(h){
-  const ch=danceChart(h.seed,h.round),t0=performance.now()/1000+h.delay;
-  const him=h.part==='him';
-  BS.dance={ch,t0,notes:ch.notes.map(n=>({...n,j:null})),groove:BS.groove??100,fb:'',fbT:0,beatN:-8,round:h.round,cmb:0,him};
-  say(him?'My turn! Hit the arrows to dodge his moves.':'DANCE OFF! Round '+h.round+': your turn. Every arrow you hit hurts him.',2.6);
-  danceShow();
-}
-function danceKey(code){
-  const L=LANE_KEYS[code];const D=BS.dance;if(L===undefined||!D)return false;
-  const now=performance.now()/1000-D.t0;let best=null,bd=9;
-  for(const n of D.notes){if(n.j||n.lane!==L)continue;const e=Math.abs(now-n.t);if(e<bd){bd=e;best=n}if(n.t>now+0.5)break}
-  D.flash=D.flash||[0,0,0,0];D.flash[L]=0.12;
-  const j=best?judge(now-best.t):null;
-  if(!j)return true;   // a stray press costs nothing
-  best.j=j;D.cmb++;D.groove=Math.min(100,D.groove+(j==='perfect'?5:2));D.fb=D.him?'DODGE':j==='perfect'?'PERFECT':'GOOD';D.fbT=0.5;BS.groove=D.groove;
-  tone([523,587,659,784][L]*(j==='perfect'?2:1),0.08,'triangle',0.06);
-  const m=bMain();if(m&&!D.him)wSend([{i:F.shades.indexOf(m),d:j==='perfect'?3:2,ddr:1}]);
-  if(D.him){best.dodge=R.time;noise(0.08,0.06,5000,2)}
-  BS.move={lane:L,t:R.time};mpSend({k:'bdm',d:R.depth,l:L});
-  return true;
-}
-function danceTick(dt){
-  const D=BS.dance;if(!D)return;
-  if(P.down||!F||!F.boss||BS.won){BS.dance=null;danceHide();return}
-  if(state!=='play')return;
-  const now=performance.now()/1000-D.t0;
-  // the beat
-  for(const n of D.notes)if(!n.j&&now-n.t>0.15){n.j='miss';D.cmb=0;D.fbT=0.5;
-    if(D.him){   // his move lands on you: four of those and it costs a heart
-      D.groove-=25;D.fb='HIT!';n.hitT=R.time;tone(140,0.18,'sawtooth',0.1,0,-60);const h=$('hurt');h.style.transition='none';h.style.opacity=0.45;requestAnimationFrame(()=>{h.style.transition='opacity .5s';h.style.opacity=0});pkShake=Math.max(pkShake,0.25)}
-    else{D.groove-=16;D.fb='MISS'}
-    if(D.groove<=0){D.groove=60;if(P.inv<=0){hurt(null);say(D.him?'He got you! Keep dodging.':'Out of step! The Boogie Man zaps you.',1.6)}}
-    BS.groove=D.groove}
-  if(D.fbT>0)D.fbT-=dt;if(D.flash)for(let i=0;i<4;i++)D.flash[i]=Math.max(0,D.flash[i]-dt);
-  if(now>D.ch.len+0.6){BS.dance=null;danceHide();return}
-  danceDraw(now);
-}
-function danceShow(){
-  if(!BS.dc){const c=document.createElement('canvas');c.width=360;c.height=640;c.style.cssText='position:fixed;top:50%;right:3vw;transform:translateY(-50%);height:min(78vh,620px);z-index:6;pointer-events:none;display:none';   // to the side, so the dance floor shows
-    c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),L=clamp(Math.floor((e.clientX-r.left)/r.width*4),0,3);danceKey(['ArrowLeft','ArrowDown','ArrowUp','ArrowRight'][L]);e.preventDefault()});
-    document.body.appendChild(c);BS.dc=c}
-  BS.dc.style.display='block';BS.dc.style.pointerEvents=touch.on?'auto':'none';
-}
-function danceHide(){if(BS.dc)BS.dc.style.display='none'}
-function danceArrow(x,y,L,s,col,fill){
-  x.save();x.beginPath();x.translate(s.x,y);x.rotate([-Math.PI/2,Math.PI,0,Math.PI/2][L]);   // drawn pointing up, turned to its lane: left, down, up, right
-  x.moveTo(0,-s.r);x.lineTo(s.r*0.95,s.r*0.05);x.lineTo(s.r*0.38,s.r*0.05);x.lineTo(s.r*0.38,s.r*0.85);x.lineTo(-s.r*0.38,s.r*0.85);x.lineTo(-s.r*0.38,s.r*0.05);x.lineTo(-s.r*0.95,s.r*0.05);x.closePath();
-  if(fill){x.fillStyle=col;x.fill()}x.lineWidth=4;x.strokeStyle=fill?'#fff':col;x.stroke();x.restore();
-}
-function danceDraw(now){
-  const c=BS.dc,x=c.getContext('2d'),D=BS.dance,W=c.width,H=c.height,top=70,spd=420;
-  x.clearRect(0,0,W,H);x.fillStyle='rgba(10,0,20,.45)';x.fillRect(0,0,W,H);
-  const lx=L=>W*(L+0.5)/4;
-  for(let L=0;L<4;L++){const f=D.flash&&D.flash[L]>0;danceArrow(x,top,L,{x:lx(L),r:32},f?'#fff':LANE_COL[L],false)}
-  for(const n of D.notes){if(n.j&&n.j!=='miss')continue;const y=top+(n.t-now)*spd;if(y>H+40||y<-40)continue;danceArrow(x,y,n.lane,{x:lx(n.lane),r:30},n.j==='miss'?'#555':LANE_COL[n.lane],true)}
-  x.fillStyle='rgba(0,0,0,.6)';x.fillRect(20,H-28,W-40,12);x.fillStyle=D.groove>40?'#7dff6a':'#ff5a4a';x.fillRect(20,H-28,(W-40)*clamp(D.groove/100,0,1),12);
-  x.font='bold 20px Georgia';x.textAlign='center';x.fillStyle='#ffe1b0';x.fillText('GROOVE',W/2,H-36);
-  if(now<0){x.font='bold 64px Georgia';x.fillText(String(Math.ceil(-now)),W/2,H/2)}
-  x.font='bold 18px Georgia';x.fillStyle=D.him?'#ff8ad8':'#9cf';x.fillText(D.him?'HIS TURN: DODGE':'YOUR TURN: ATTACK',W/2,top+48);
-  if(D.fbT>0){x.font='bold 34px Georgia';x.fillStyle=D.fb==='MISS'||D.fb==='HIT!'?'#ff6a5a':D.fb==='PERFECT'?'#fff27a':'#9cf';x.fillText(D.fb,W/2,top+90)}
-  if(D.cmb>4){x.font='bold 22px Georgia';x.fillStyle='#fff';x.fillText(D.cmb+' combo',W/2,top+124)}
-}
 
-// ---- the dance-off camera: during a round everyone's view pulls back to take in the whole dance floor (every player and the
-// Boogie Man), and you see yourself dance with the others
-function danceFight(){return !!(F&&F.boss&&BOSSES[F.boss.i].id==='boogie'&&BS.started&&!BS.won&&!P.down&&state==='play')}
-// shots, each held for two bars of the music: [angle from behind the dancers, distance, height, drift]
-const DANCE_SHOTS=[[0,1,1.08,0.18],[0.95,0.82,0.92,-0.3],[-0.95,0.82,0.92,0.3],[Math.PI,0.9,1.1,0.12],[0.45,0.62,0.62,0.35],[-0.5,1.05,1.15,-0.2],[Math.PI-0.7,0.7,0.75,-0.25],[1.6,0.95,1.0,0.22]];
-function danceCam(){
-  if(!danceFight())return null;
-  const m=bMain();if(!m||m.x<0)return null;
-  const pts=[[P.x,P.z]];if(MP.on)for(const p of MP.peers.values())if(mpDrawn(p)&&p.rx!==undefined)pts.push([p.rx,p.rz]);
-  let ax=0,az=0;for(const q of pts){ax+=q[0];az+=q[1]}ax/=pts.length;az/=pts.length;
-  let dx=ax-m.x,dz=az-m.z,l=Math.hypot(dx,dz);if(l<0.3){dx=0;dz=1;l=1}dx/=l;dz/=l;
-  const mx=(ax+m.x)/2,mz=(az+m.z)/2;let sp=1;for(const q of[...pts,[m.x,m.z]])sp=Math.max(sp,Math.hypot(q[0]-mx,q[1]-mz));
-  // which shot: cut on the bar line of whatever is playing (the round's chart, or the song between rounds)
-  const D=BS.dance,beat=D?D.ch.beat:60/DISCO.bpm,tt=D?performance.now()/1000-D.t0:R.time,n=Math.floor(tt/(beat*8)),ix=((n%DANCE_SHOTS.length)+DANCE_SHOTS.length)%DANCE_SHOTS.length;
-  const sh=D&&D.him&&n%3===1?[Math.PI,0.75,0.85,0.2]:DANCE_SHOTS[ix],ph=(tt/(beat*8))-n;   // his turn often cuts to behind him, looking at you
-  const base=Math.atan2(dz,dx)+sh[0]+sh[3]*(ph-0.5)*1.2,want=(sp/Math.tan(0.55)+0.55)*sh[1];
-  const x=clamp(mx+Math.cos(base)*want,1.35,F.W-1.35),z=clamp(mz+Math.sin(base)*want,1.35,F.H-1.35),y=Math.min(1.15,sh[2]),d=Math.hypot(mx-x,mz-z)||1;
-  const C=BS.dcam||(BS.dcam={x:P.x,z:P.z,y:EYE,yaw:P.yaw,pitch:0,ix});
-  const cut=C.ix!==ix&&D;C.ix=ix;const k=cut?0.35:0.06;   // a quick swing on the cut, then a slow drift
-  C.x+=(x-C.x)*k;C.z+=(z-C.z)*k;C.y+=(y-C.y)*k;
-  const yaw=Math.atan2(mz-C.z,mx-C.x),pitch=-Math.atan2(C.y-0.6,d);
-  C.yaw+=angD(C.yaw,yaw)*Math.min(1,k*2);C.pitch+=(pitch-C.pitch)*Math.min(1,k*2);
-  return {x:C.x,y:C.y,z:C.z,yaw:C.yaw,pitch:C.pitch};
-}
-function danceSelf(t){
-  const id=MP.on?MP.id:'me',m=bMain();
-  if(m)P.yaw=turnTo(P.yaw,Math.atan2(m.z-P.z,m.x-P.x),0.2);   // you face your partner
-  BS.self=BS.self||{};Object.assign(BS.self,{id,col:localPlayerColor(),look:playerLook,rx:P.x,rz:P.z,ry:P.y,ryaw:P.yaw,rpitch:0,spd:0,walk:0,
-    dz:BS.move||{lane:-1,t:R.time-1},fat:FX.fat>0,pox:FX.pox>0,baby:FX.baby>0});
-  const q=drawPlayer(BS.self,t).torch;
-  if(P.fuel>0){spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1)}
-}
 // ---- bare fists: on a boss floor with no weapon in hand you still have your fists
 function wPunch(){
   if(F.haunted&&P.y>1.25)return;
@@ -6079,263 +5370,10 @@ function wPunch(){
 // ---- drawing
 function bossDraw(s,t,ex,ez){
   const D=BOSSES[s.boss],ag=R.time-(s.sT||0),hpF=MP.guest?(s.hpPct?s.hpPct/100:1):clamp(s.hp/(s.hpMax||1),0,1);
-  if(s.role==='add'){addDraw(s,t,ag);return}
-  if(s.boss===SHADE_TRIAL_BOSS){
-    const threatening=s.state===2||s.state===3;
-    const model=mobDef(0).model({...s,state:Number(threatening),stun:s.state===4?.2:0},
-      t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),MOB_CTX,{scale:1.45});
-    for(const [x,y,z] of model.eyes)spr(x,y,z,.13,.13,7,threatening?1:.7,.27,1,1,1);
-  }else if(s.boss===STALKER_TRIAL_BOSS){
-    mobDef(1).model(s,t,s.x+Math.cos(s.face),s.z+Math.sin(s.face),MOB_CTX,{scale:1.7});
-    if(s.state===4)spr(s.x,1.1,s.z,.9,1.2,7,.24,.75,1,.32,1);
-  }else if(D.mode)drawHallTrial(s,t,ex,ez,D);
-  else BDRAW[s.boss](s,t,ag,hpF);
-}
-function drawHallTrial(s,t,ex,ez,boss){
-  const color=hex3(boss.col),model={...s,type:boss.mobType,lv:10};
-  switch(boss.mobType){
-    case 2:{
-      const y=.84+Math.sin(t*2.7)*.12;
-      spr(s.x,y,s.z,.59,.86,11,.53,.82,1.5,1,1);
-      for(let i=0;i<5;i++){
-        const a=t*(s.state===2?4:2)+i*Math.PI*2/5;
-        spr(s.x+Math.cos(a)*.55,y+Math.sin(2*a)*.14,s.z+Math.sin(a)*.55,.16,.21,11,.45,.73,1.4,.9,1);
-      }
-      break;}
-    case 3:mobDef(3).model(model,t,ex,ez,MOB_CTX);break;
-    case 4:mobDef(4).draw(model,t,ex,ez,MOB_CTX);break;
-    case 5:mobDef(5).draw(model,t,ex,ez,MOB_CTX);break;
-    case 7:mobDef(7).draw(model,t,ex,ez,MOB_CTX,{exhibit:true});break;
-    case 8:mobDef(8).draw(model,t,ex,ez,MOB_CTX,{scale:3.8});break;
-    case 9:mobDef(9).draw(model,t,ex,ez,MOB_CTX);break;
-    case 10:mobDef(10).draw(model,t,ex,ez,MOB_CTX,{scale:2});break;
-    case 11:{
-      const box=fr(s,.24),gold=[.86,.64,.29,6],wood=[.44,.24,.14,2],inner=[.09,.025,.02,2];
-      slab(box,[0,.14,0],[.36,.23,.33],wood);
-      slab(box,[.02,.36,0],[.36,.055,.33],inner);
-      const lid=subF(box,[-.32,.39,0],rZ(s.state===2||s.state===3?.64:.26));
-      slab(lid,[.34,0,0],[.37,.07,.34],wood);
-      for(const z of[-.25,.25]){
-        slab(box,[.37,.18,z],[.025,.22,.027],gold,true);
-        for(let i=0;i<4;i++)seg(box,[.34,.39,z*.8-i*.043],[.41,.28,z*.8-i*.043],.024,.005,[.91,.84,.71,4]);
-      }
-      spr(s.x,.72,s.z,.23,.13,7,1,.29,.07,.9,1);
-      break;}
-    case 12:{
-      const shape=mobDef(0).model({...model,state:s.state===3?1:0},t,ex,ez,MOB_CTX,{scale:1.35});
-      for(const [x,y,z] of shape.eyes)spr(x,y,z,.11,.11,7,.62,.49,1.2,1,1);
-      break;}
-  }
-  const vulnerable=s.state===4;
-  spr(s.x,.12,s.z,vulnerable?1.65:1.3,.29,7,color[0],color[1],color[2],vulnerable?.45:.24,1);
+  if(s.role==='add'){D.addDraw(s,t,ag,BOSS_CTX);return}
+  D.draw(s,t,ag,hpF,ex,ez,BOSS_CTX);
 }
 const fr=(s,y,R2,k)=>({p:[s.x,y,s.z],R:(R2?m3(rYaw(s.face||0),R2):rYaw(s.face||0)).map(q=>q*(k||1)),lo:[s.ph,0,0]});
-function addDraw(s,t,ag){
-  if(s.kind==='rat'){ratModel(s,t,0.3,false,ag);return}
-  if(s.kind==='candle'){const B=fr(s,Math.abs(Math.sin(t*9+s.ph))*0.03),wax=[0.92,0.86,0.66,8];seg(B,[0,0.04,0],[0,0.3,0],0.07,0.065,wax);ball(B,[0.07,0.24,0],[0.005,0.012,0.04],[0.05,0.03,0.02,8],true);
-    for(const z of[-1,1])seg(B,[0,0.06,z*0.04],[Math.sin(t*12+z)*0.05,0,z*0.05],0.02,0.018,wax);seg(B,[0,0.3,0],[0,0.34,0],0.006,0.006,[0.05,0.04,0.03,8]);
-    spr(s.x,0.38,s.z,0.06,0.1,11,1,0.6,0.2,1,1);spr(s.x,0.38,s.z,0.4,0.4,7,1,0.55,0.15,0.35,1);return}
-  if(s.kind==='ember'){const y=0.5+Math.sin(t*4+s.ph)*0.08;ball({p:[s.x,y,s.z],R:ID3},[0,0,0],0.09,[3,0.9,0.15,7],true);spr(s.x,y+0.05,s.z,0.22,0.3,11,1,0.5,0.1,1,1);spr(s.x,y,s.z,0.7,0.7,7,1,0.4,0.1,0.4,1);return}
-}
-// King Ratbag, and his subjects (the same rat at a third of the size, without the crown)
-function ratModel(s,t,k,king,ag){
-  const st=king?s.state|0:1,walk=(s.wk=(s.wk||0)+(st===3?0.45:st===1?0.2:0.05)),fur=king?[0.32,0.27,0.24,2]:[0.3,0.26,0.24,2],pink=[0.85,0.55,0.55,1],dark=[0.05,0.04,0.04,8];
-  let rz=0,lift=0;if(st===2){rz=0.28+Math.sin(t*30)*0.03;lift=0.08}if(st===3)rz=-0.08;if(st===4)rz=Math.sin(t*3)*0.1;if(st===6){rz=0.22;lift=0.02}
-  const B=fr(s,lift*k,m3(rZ(rz),st===4?rX(0.25):[1,0,0,0,1,0,0,0,1]),k);
-  ball(B,[0,0.48,0],[0.62,0.36,0.4],fur);ball(B,[-0.34,0.44,0],[0.42,0.38,0.42],fur);ball(B,[0.1,0.32,0],[0.5,0.2,0.3],[0.42,0.37,0.33,2]);
-  const bite=st===5?Math.sin(Math.min(1,ag/0.42)*Math.PI)*0.15:st===6?Math.abs(Math.sin(t*13))*0.07:0;   // (6: nibbling the cheese)
-  const H=subF(B,[0.55+bite,0.55,0],rZ(st===3?-0.15:0.05));
-  ball(H,[0.12,0,0],[0.3,0.22,0.23],fur);ball(H,[0.38,-0.05,0],[0.15,0.11,0.12],fur);ball(H,[0.53,-0.04,0],0.04,pink,true);
-  for(const z of[-1,1]){ball(H,[0.25,0.07,z*0.12],0.04,[2.8,0.25,0.15,7],true);ball(H,[0.02,0.22,z*0.15],[0.05,0.11,0.1],fur,true);ball(H,[0.03,0.21,z*0.15],[0.03,0.08,0.07],pink,true);
-    slab(H,[0.47,-0.13,z*0.022],[0.01,0.045,0.016],[0.95,0.9,0.7,8]);
-    for(let w=0;w<3;w++)seg(H,[0.45,-0.04,z*0.07],[0.5,-0.04+(w-1)*0.05,z*0.3],0.004,0.002,[0.8,0.78,0.72,8])}
-  if(st===5)slab(H,[0.42,-0.15,0],[0.08,0.01,0.08],dark);
-  if(king){   // a little gold crown, slightly askew
-    const C=subF(H,[0.05,0.24,0],rX(0.15)),gold=[1.3,0.95,0.3,4];seg(C,[0,0,0],[0,0.07,0],0.13,0.13,gold);
-    for(let i=0;i<6;i++){const a=i/6*6.283;seg(C,[Math.cos(a)*0.12,0.07,Math.sin(a)*0.12],[Math.cos(a)*0.1,0.15,Math.sin(a)*0.1],0.025,0.002,gold)}
-    ball(C,[0.13,0.04,0],0.025,[2.5,0.2,0.3,7],true)}
-  for(const [x,z,p] of[[0.35,-0.22,0],[0.35,0.22,Math.PI],[-0.35,-0.25,Math.PI],[-0.35,0.25,0]]){
-    const sw=st===2&&x>0?Math.sin(t*30+p)*0.12:Math.sin(walk*2+p)*0.12;
-    seg(B,[x,0.32,z],[x+sw,0.04,z*1.05],0.08,0.05,fur);ball(B,[x+sw+0.04,0.03,z*1.05],[0.08,0.03,0.05],pink,true)}
-  let p=[-0.72,0.4,0];const a0=Math.sin(t*3+s.ph)*0.4;
-  for(let i=0;i<9;i++){const q=[p[0]-0.14,p[1]-0.03+(i>4?0.02:0),p[2]+Math.sin(a0+i*0.6)*0.06];seg(B,p,q,0.05*(1-i/10)+0.008,0.05*(1-(i+1)/10)+0.008,pink);p=q}
-  if(king&&st===4)for(let i=0;i<4;i++){const a=t*5+i*1.57,q=fpt(H,[0.1,0.35,0]);spr(q[0]+Math.cos(a)*0.25,q[1],q[2]+Math.sin(a)*0.25,0.07,0.07,7,1,0.95,0.4,1,1)}
-}
-const BDRAW=[
-  // King Ratbag: nothing to see while he is down a drain (the drain shows his eyes); out of it he eats, charges or scurries
-  (s,t,ag)=>{const st=s.state|0;if(st===1||st===2)return;const k=s.state;s.state=st===3?6:st===4?3:1;ratModel(s,t,1,true,ag);s.state=k;
-    if(st===3&&s.hitT>0)for(let i=0;i<5;i++){const a=t*6+i*1.26;spr(s.x+Math.cos(a)*0.4,1.0,s.z+Math.sin(a)*0.4,0.1,0.1,7,1,0.95,0.4,1,1)}},
-  // the Boogie Man: a long-limbed shadow in a white disco suit, sunglasses, an enormous afro, under a disco ball on a floor of lights
-  (s,t,ag)=>{
-    const cx=F.W/2,cz=F.H/2-1,bt=BS.dance?(performance.now()/1000-BS.dance.t0)/BS.dance.ch.beat:t*1.8;
-    for(let x=-3;x<=3;x++)for(let z=-3;z<=3;z++){const v=(Math.floor(bt)+x*3+z*5)%4,c=hex3(LANE_COL[(v+4)%4]),k=0.25+0.35*((x+z+Math.floor(bt))%2===0?1:0);slab({p:[cx+x,0.006,cz+z],R:ID3},[0,0,0],[0.46,0.004,0.46],[c[0]*k,c[1]*k,c[2]*k,7])}
-    {const db={p:[cx,1.05,cz],R:rYaw(t*0.8)};ball(db,[0,0,0],0.13,[0.9,0.9,1,4]);seg(db,[0,0.12,0],[0,0.2,0],0.005,0.005,[0.3,0.3,0.3,4]);
-      for(let i=0;i<8;i++){const a=t*0.8+i*0.785,e=0.4+0.3*Math.sin(t*3+i);spr(cx+Math.cos(a)*0.14,1.05+Math.sin(i*2.1)*0.08,cz+Math.sin(a)*0.14,0.05,0.05,7,e*2,e*2,e*2.2,1,1)}}
-    const his=s.state===4,dance=s.state===2||his,sw=Math.sin(bt*Math.PI)*(his?0.2:dance?0.1:0.05),pt=Math.floor(bt*(his?2:1))%2,suit=[0.95,0.93,0.88,2],sk=[0.1,0.04,0.16,8],gl=[0.03,0.02,0.04,4];
-    const B=fr(s,0,rZ(0),1.05),U=subF(B,[0,0.5,0],m3(rX(sw),rZ(-0.05)));
-    for(const z of[-1,1]){const k=z>0?sw:-sw;seg(B,[0,0.5,z*0.06],[0.02,0.25,z*(0.08+Math.max(0,k))],0.05,0.045,suit);seg(B,[0.02,0.25,z*(0.08+Math.max(0,k))],[0,0.06,z*0.1],0.045,0.1,suit);slab(B,[0.03,0.03,z*0.1],[0.07,0.03,0.045],[0.95,0.75,0.2,4])}
-    seg(U,[0,0,0],[0,0.3,0],0.09,0.12,suit);slab(U,[0.1,0.22,0],[0.01,0.1,0.06],sk);
-    for(const z of[-1,1])slab(U,[0.11,0.27,z*0.06],[0.01,0.04,0.05],suit,rX(z*0.5));
-    for(const z of[-1,1]){const up=dance?(pt===(z>0?1:0)):z>0,sh=[0,0.28,z*0.13];
-      if(s.state===3&&z>0)limb(U,sh,[0.2,0.3,z*0.16],[0.42,0.34,z*0.12],0.04,0.035,0.03,suit,suit,sk,0.035);   // "my turn": he points at you
-      else if(his&&up)limb(U,sh,[0.18,0.36,z*0.18],[0.36,0.42,z*0.12],0.04,0.035,0.03,suit,suit,sk,0.035);   // throwing a move at you
-      else if(up)limb(U,sh,[0.05,0.45,z*0.2],[0.08,0.66,z*0.24],0.04,0.035,0.03,suit,suit,sk,0.035);
-      else limb(U,sh,[0.1,0.16,z*0.22],[0.12,0.0,z*0.32],0.04,0.035,0.03,suit,suit,sk,0.035)}
-    seg(U,[0,0.3,0],[0,0.36,0],0.04,0.04,sk);
-    const Hd=subF(U,[0,0.44,0],rZ(Math.sin(bt*Math.PI*2)*0.08));
-    ball(Hd,[0,0,0],[0.085,0.1,0.085],sk);ball(Hd,[-0.02,0.08,0],[0.2,0.17,0.2],[0.06,0.03,0.07,5]);
-    slab(Hd,[0.085,0.015,0],[0.012,0.022,0.075],gl);for(const z of[-1,1])ball(Hd,[0.098,0.015,z*0.035],0.014,[2.6,0.5,2.2,7],true);
-    slab(Hd,[0.08,-0.05,0],[0.01,0.008,0.035],[2,2,2,7]);   // a grin
-    spr(s.x,1.0,s.z,1.6,1.6,7,0.6,0.1,0.5,0.15,1);
-    const D=BS.dance;
-    if(D&&D.him&&!P.down){   // every arrow of his turn is a glittering shot flying at you, arriving with its arrow
-      const now=performance.now()/1000-D.t0,fx=s.x+Math.cos(s.face||0)*0.3,fz=s.z+Math.sin(s.face||0)*0.3,FL=1.3;
-      for(const n of D.notes){
-        const c=hex3(LANE_COL[n.lane]),left=n.t-now;
-        if(!n.j&&left>0&&left<FL){const k=1-left/FL,side=(n.lane-1.5)*0.35*Math.sin(k*Math.PI);
-          const x=fx+(P.x-fx)*k+side*Math.sin(s.face||0),z=fz+(P.z-fz)*k-side*Math.cos(s.face||0),y=0.85+Math.sin(k*Math.PI)*0.25-0.2*k;
-          ball({p:[x,y,z],R:ID3},[0,0,0],0.05,[c[0]*2.5,c[1]*2.5,c[2]*2.5,7],true);spr(x,y,z,0.32,0.32,7,c[0],c[1],c[2],0.8,1);
-          for(let q=1;q<4;q++){const k2=Math.max(0,k-q*0.04);spr(fx+(P.x-fx)*k2,0.85+Math.sin(k2*Math.PI)*0.25-0.2*k2,fz+(P.z-fz)*k2,0.12,0.12,7,c[0],c[1],c[2],0.5-q*0.12,1)}}
-        else if(n.dodge&&R.time-n.dodge<0.4){const a=(R.time-n.dodge)/0.4;for(let q=0;q<6;q++){const an=q*1.05+n.lane;spr(P.x+Math.cos(an)*a*0.8,0.8+Math.sin(q*2)*a*0.4,P.z+Math.sin(an)*a*0.8,0.08,0.08,7,c[0],c[1],c[2],1-a,1)}}
-        else if(n.hitT&&R.time-n.hitT<0.3){const a=(R.time-n.hitT)/0.3;spr(P.x,0.8,P.z,0.3+a,0.3+a,7,1,0.3,0.6,0.8*(1-a),1)}
-      }
-    }
-  },
-  // the Gloop: a shining green blob with two bobbing eyes (squashes when it lands, stretches when it jumps)
-  (s,t,ag)=>{
-    const z=s.size,st=s.state|0;let y=0,sq=1;
-    if(st===2){const p=clamp(ag/0.6,0,1);y=Math.sin(p*Math.PI)*0.45*Math.sqrt(z);sq=1.15}
-    else if(st===5){const p=clamp(ag/0.9,0,1);y=Math.sin(p*Math.PI)*0.75;sq=1.2}
-    else if(st===1||st===4){sq=0.8+0.2*Math.cos(t*14)}
-    else if(st===3){const p=clamp(ag/0.3,0,1);sq=0.65+0.35*p}
-    else if(st===7){sq=0.7+0.05*Math.sin(t*30);y=0.05}   // knocked flying
-    const crust=false,r=0.62*z,B={p:[s.x,y,s.z],R:rYaw(s.face||0),lo:[s.ph,0,0]},g=crust?[0.42,0.32,0.18,6]:[0.18,0.62,0.12,8];   // baked under a lamp: a cracked brown crust
-    ball(B,[0,r*0.75*sq,0],[r/Math.sqrt(sq),r*0.75*sq,r/Math.sqrt(sq)],g);
-    if(crust)for(let i=0;i<8;i++){const a=i*0.8;slab(B,[Math.cos(a)*r*0.8,r*(0.5+0.3*Math.sin(i*1.7)),Math.sin(a)*r*0.8],[0.01,r*0.25,0.006],[0.12,0.08,0.04,8],rYaw(a))}
-    else ball(B,[0,r*0.75*sq,0],[r*0.55,r*0.5*sq,r*0.55],[0.3,1.1,0.2,7]);
-    for(const q of[-1,1]){const e=fpt(B,[r*0.6,r*1.05*sq,q*r*0.3]);ball({p:e,R:B.R},[0,0,0],0.11*z+0.02,[0.95,0.95,0.9,8],true);ball({p:e,R:B.R},[0.07*z+0.01,0,0],0.05*z+0.01,[0.02,0.02,0.02,8],true)}
-    for(let i=0;i<3;i++){const k=(t*0.5+i/3+s.ph)%1,q=fpt(B,[Math.cos(i*2)*r*0.4,r*(0.2+k*1.1)*sq,Math.sin(i*2)*r*0.4]);spr(q[0],q[1],q[2],0.05*z+0.02,0.05*z+0.02,7,0.6,1,0.5,0.7*(1-k),1)}
-    if(s.role==='main'&&st===4)spr(s.x,0.5,s.z,1.8,1.8,7,0.3,1,0.2,0.3,1);
-  },
-  // the Big Dill: a tall cucumber in sunglasses, with stubby vine arms; lying down to roll; darker and lumpier once pickled
-  (s,t,ag)=>{
-    const pk=!!s.frozen||s.stun>0,st=s.state|0,g=s.stun>0?[0.3,0.32,0.08,8]:pk?[0.2,0.28,0.06,8]:[0.12,0.38,0.1,8],gl=pk?[0.32,0.42,0.12,8]:[0.35,0.65,0.25,8],dk=[0.03,0.03,0.04,4];
-    let B;
-    if(st===5){B={p:[s.x,0.24,s.z],R:m3(rYaw(s.face||0),rX(Math.PI/2)),lo:[s.ph,0,0]};B.p=[s.x-Math.sin(s.face||0)*0.5,0.24,s.z+Math.cos(s.face||0)*0.5];   // curled up on the floor
-      for(let i=0;i<5;i++){const a=t*5+i*1.26;spr(s.x+Math.cos(a)*0.45,0.75,s.z+Math.sin(a)*0.45,0.1,0.1,7,1,0.95,0.5,1,1)}}
-    else{const w=st===1||st===6?0.18+Math.sin(t*(st===6?24:16))*0.08:0;B=fr(s,Math.abs(Math.sin(t*(st===6?24:16)))*0.05,rZ(-w))}   // running, leaning into it
-    seg(B,[0,0.08,0],[0,0.95,0],0.2,0.19,g);ball(B,[0,0.95,0],[0.19,0.12,0.19],g);ball(B,[0,0.08,0],[0.2,0.08,0.2],g);
-    for(let i=0;i<6;i++){const a=i/6*6.283;seg(B,[Math.cos(a)*0.19,0.12,Math.sin(a)*0.19],[Math.cos(a)*0.18,0.92,Math.sin(a)*0.18],0.022,0.02,gl)}
-    for(let i=0;i<(pk?26:14);i++){const a=i*2.4,h=0.15+((i*0.37)%1)*0.75;ball(B,[Math.cos(a)*0.2,h,Math.sin(a)*0.2],pk?0.035:0.022,gl,true)}
-    slab(B,[0.19,0.78,0],[0.02,0.04,0.13],dk);for(const z of[-1,1])ball(B,[0.2,0.78,z*0.065],[0.012,0.035,0.05],[0.3,0.6,0.9,4],true);   // sunglasses
-    slab(B,[0.195,0.62,0],[0.01,st===2?0.035:0.01,0.06],dk);
-    if(st!==4)for(const z of[-1,1]){const up=st===2?0.1:Math.sin(t*4+z)*0.03;seg(B,[0,0.55,z*0.19],[0.12,0.35+up,z*0.32],0.025,0.02,gl);ball(B,[0.12,0.35+up,z*0.32],0.035,gl,true);
-      seg(B,[0,0.1,z*0.1],[Math.sin(t*6+(z>0?0:3))*0.06*(st===1?1:0),0,z*0.12],0.03,0.025,gl)}
-    for(let i=0;i<5;i++){const a=t*0.7+i*1.26,r=1.2+Math.sin(t+i)*0.4;spr(s.x+Math.cos(a)*r,0.15+((t*0.3+i*0.2)%1)*0.7,s.z+Math.sin(a)*r,0.06,0.06,7,0.6,0.85,1.2,0.6,1)}
-  },
-  // Mother Tallow: a great melting candle with a sorrowful face; she is shorter the more she is hurt, and her flame flares to blow
-  (s,t,ag,hpF)=>{
-    const h=0.45+0.5*hpF,st=s.state|0,wax=[0.93,0.86,0.66,8],ws=[0.85,0.76,0.55,8],dk=[0.12,0.06,0.04,8];
-    const B=fr(s,0,rZ(st===2?-0.12:st===3?0.12:Math.sin(t*1.5)*0.03));
-    ball(B,[0,0.02,0],[0.5,0.04,0.5],ws);seg(B,[0,0.02,0],[0,h,0],0.3,0.27,wax);ball(B,[0,h,0],[0.27,0.05,0.27],wax);
-    for(let i=0;i<9;i++){const a=i*0.7+0.3,l=0.12+((i*0.41)%1)*0.3;seg(B,[Math.cos(a)*0.28,h-0.02,Math.sin(a)*0.28],[Math.cos(a)*0.3,h-l,Math.sin(a)*0.3],0.035,0.03,wax);ball(B,[Math.cos(a)*0.3,h-l,Math.sin(a)*0.3],0.04,wax,true)}
-    const fy=h-0.15;for(const z of[-1,1]){ball(B,[0.27,fy,z*0.09],[0.02,0.04,0.035],dk,true);seg(B,[0.27,fy-0.04,z*0.09],[0.29,fy-0.12,z*0.1],0.008,0.004,[0.7,0.6,0.4,8])}
-    ball(B,[0.275,fy-0.12,0],[0.015,st===2?0.04:0.02,st===2?0.03:0.04],dk,true);
-    for(const z of[-1,1]){const up=st===4?0.25:0.05;seg(B,[0,h-0.25,z*0.27],[0.2,h-0.3+up,z*0.4],0.05,0.04,wax);ball(B,[0.2,h-0.3+up,z*0.4],0.05,wax,true)}
-    seg(B,[0,h+0.04,0],[0,h+0.1,0],0.01,0.01,dk);
-    const top=fpt(B,[0,h+0.16,0]),fl=(st===7?2.6:st===3?0.4:st===2?0.6:1+Math.sin(t*11)*0.1)*(BP.x.ex?1.5:0.75);   // brighter in the light of the candles
-    if(s.stun>0)for(let i=0;i<5;i++){const k=(t*0.7+i/5)%1;spr(top[0]+Math.sin(i*2+t)*0.05,top[1]+k*0.5,top[2],0.08+k*0.15,0.08+k*0.15,7,0.6,0.6,0.62,0.35*(1-k),0)}   // blown out: a curl of smoke
-    else{spr(top[0],top[1]+0.03*fl,top[2],0.09*fl,0.18*fl,11,1,0.62,0.22,1,1);spr(top[0],top[1],top[2],0.6,0.6,7,1,0.55,0.15,0.25*fl,1)}
-    if(st===3)for(let i=0;i<10;i++){const k=((t*2.5+i/10)%1),a=(s.face||0)+(Math.sin(i*5.3)*0.5);spr(s.x+Math.cos(a)*k*5.5,0.6+Math.sin(i*3)*0.2,s.z+Math.sin(a)*k*5.5,0.15+k*0.3,0.15+k*0.3,7,0.8,0.8,0.85,0.25*(1-k),0)}
-  },
-  // the Grand Mimic: a treasure chest with a mouth full of teeth and a very long tongue; shut, it looks like any other chest
-  (s,t,ag)=>{const m=bMain();let q=s;if(m&&(m.state===5||m.state===6)&&BP.x.sh){const p=mimicPos(F.shades.indexOf(s));if(p)q=Object.assign({},s,{x:p[0],z:p[1],face:Math.PI/2})}mimicModel(q,t,ag)},
-  // Sir Suckalot: an upright vacuum cleaner with headlamp eyes, a swelling bag and a trunk of a hose
-  (s,t,ag)=>{
-    const st=s.state|0,red=[0.55,0.06,0.05,4],gr=[0.35,0.35,0.37,4],bag=[0.75,0.68,0.55,2],dk=[0.03,0.03,0.03,8],hot=st===7||st===4;
-    const B=st===7?fr(s,0.22,rZ(1.45),1.2):fr(s,Math.abs(Math.sin(t*(st===3?30:3)))*0.01,rZ(st===3?-0.1:0),1.2);   // 7: on his back, wheels spinning
-    slab(B,[0.12,0.08,0],[0.2,0.07,0.24],hot?[1.6,0.2,0.05,7]:red);slab(B,[0.33,0.05,0],[0.02,0.03,0.22],dk);
-    for(const z of[-1,1]){ball(B,[0.3,0.11,z*0.14],0.035,[2.4,2.2,1.6,7],true);ball(B,[-0.04,0.05,z*0.22],[0.05,0.05,0.025],dk,true)}
-    seg(B,[-0.02,0.12,0],[-0.12,0.95,0],0.03,0.025,gr);seg(B,[-0.12,0.95,0],[-0.06,1.02,0],0.02,0.02,dk);
-    const inf=st===3?1.25+Math.sin(t*8)*0.05:st===5?1.3:1;ball(B,[-0.07,0.55,0],[0.13*inf,0.3,0.15*inf],bag);slab(B,[-0.07,0.3,0],[0.08,0.03,0.1],red);
-    // the hose: from the bag round to the front, reaching for you when it sucks
-    let p=[-0.02,0.35,0.12];const reach=st===3?1:st===2?0.6:0.2;
-    for(let i=0;i<7;i++){const k=(i+1)/7,q=[0.05+k*(0.2+0.45*reach),0.35+Math.sin(k*Math.PI)*0.25-k*0.2*reach+Math.sin(t*3+i)*0.02,0.12-k*0.12];seg(B,p,q,0.035,0.035,gr);p=q}
-    seg(B,p,[p[0]+0.06,p[1]-0.02,p[2]],0.035,0.06,dk);
-    if(st===3)for(let i=0;i<8;i++){const k=(t*2+i/8)%1,a=(s.face||0)+Math.sin(i*4.1)*0.5,r=(1-k)*6;spr(s.x+Math.cos(a)*r,0.3+Math.sin(i*2.7)*0.25,s.z+Math.sin(a)*r,0.05,0.05,7,0.8,0.8,0.8,0.6*k,0)}
-    if(hot)for(let i=0;i<5;i++){const k=(t*0.8+i/5)%1;spr(s.x+Math.sin(i*3)*0.15,0.9+k*0.4,s.z+Math.cos(i*3)*0.15,0.15+k*0.3,0.15+k*0.3,7,0.5,0.5,0.5,0.4*(1-k),0)}
-  },
-  // the Mime: white face, black beret, striped shirt; every move a pantomime
-  (s,t,ag)=>{
-    const st=s.state|0,wh=[0.95,0.95,0.93,8],bk=[0.04,0.04,0.05,2],gl=[0.98,0.98,0.98,2],red=[0.8,0.05,0.1,8];
-    const dy=st===9?-0.85*Math.min(1,ag/0.8):st===10?-0.8+Math.abs(Math.sin(t*3))*0.06:st===11?-0.8*(1-Math.min(1,ag/0.8)):0;   // down a trapdoor, and climbing out
-    const tip=(st===1?Math.abs(Math.sin(t*5))*0.04:0)+dy,lean=st===4?-0.25:st===8?0.25:0;
-    const B=fr(s,tip,rZ(lean),1.05),U=subF(B,[0,0.46,0]);
-    for(const z of[-1,1]){const k=st===1?Math.sin(t*5+(z>0?0:Math.PI))*0.15:0;seg(B,[0,0.46,z*0.05],[k,0.03,z*0.06],0.035,0.03,bk);slab(B,[k+0.03,0.02,z*0.06],[0.06,0.02,0.03],bk)}
-    for(let i=0;i<6;i++)seg(U,[0,i*0.05,0],[0,i*0.05+0.05,0],0.085,0.085,i%2?wh:bk);
-    const A=(z,e,h)=>{limb(U,[0,0.27,z*0.1],e,h,0.028,0.025,0.022,z>0?wh:bk,z>0?bk:wh,gl,0.035)};
-    if(st===2){const k=Math.sin(t*6)*0.04;A(1,[0.12,0.25,0.16],[0.22,0.32+k,0.1]);A(-1,[0.12,0.25,-0.16],[0.22,0.32-k,-0.1])}
-    else if(st===3||st===4){const k=Math.sin(t*(st===4?8:3))*0.08;A(1,[0.12,0.22,0.1],[0.25,0.25+k,0.02]);A(-1,[0.1,0.2,-0.08],[0.2,0.18-k,-0.02])}
-    else if(st===5||st===6){A(-1,[0.15,0.3,-0.12],[0.32,0.32,-0.05]);A(1,[0.02,0.32,0.15],[st===6?0.2:-0.05,0.32,0.05])}
-    else if(st===7||st===8){A(1,[0.14,0.3,0.12],[0.3,0.35,0.12]);A(-1,[0.14,0.3,-0.12],[0.3,0.35,-0.12])}
-    else if(st>=9){const k=Math.sin(t*9)*0.08;A(1,[0.05,0.42,0.2],[0.1,0.62+k,0.24]);A(-1,[0.05,0.42,-0.2],[0.1,0.62-k,-0.24])}   // waving for help, silently
-    else{const k=Math.sin(t*5)*0.1;A(1,[0.02+k,0.12,0.14],[0.05+k,0.0,0.15]);A(-1,[0.02-k,0.12,-0.14],[0.05-k,0.0,-0.15])}
-    seg(U,[0,0.3,0],[0,0.34,0],0.03,0.03,wh);
-    const Hd=subF(U,[0,0.42,0],rZ(Math.sin(t*1.3)*0.08));ball(Hd,[0,0,0],[0.08,0.095,0.075],wh);
-    for(const z of[-1,1]){slab(Hd,[0.075,0.02,z*0.03],[0.004,0.03,0.008],bk);ball(Hd,[0.077,0.015,z*0.03],0.009,bk,true)}
-    ball(Hd,[0.078,-0.045,0],[0.008,0.012,0.02],red,true);ball(Hd,[-0.01,0.08,0.01],[0.09,0.025,0.09],bk);ball(Hd,[-0.01,0.105,0.01],0.012,bk,true);
-  },
-  // the Cuckoo Clock: a carved wooden clock on little legs, a swinging pendulum blade, and the bird
-  (s,t,ag)=>{
-    const st=s.state|0,wd=[0.35,0.2,0.1,6],wl=[0.48,0.3,0.15,6],cr=[0.9,0.85,0.7,8],dk=[0.05,0.04,0.03,8],br=[1,0.75,0.3,4];
-    const B=fr(s,0,rZ(st===4?Math.sin(t*25)*0.03:0),1.15);
-    for(const z of[-1,1]){const k=st===1?Math.sin(t*4+(z>0?0:3))*0.06:0;seg(B,[0,0.25,z*0.1],[k,0.02,z*0.12],0.03,0.025,wd);ball(B,[k+0.03,0.02,z*0.12],[0.05,0.02,0.035],wd,true)}
-    slab(B,[0,0.62,0],[0.17,0.38,0.26],wd);slab(B,[0.17,0.62,0],[0.01,0.34,0.22],wl);
-    for(const z of[-1,1])slab(B,[0,1.05,z*0.13],[0.21,0.015,0.17],wl,rX(z*-0.62));
-    seg(B,[0.17,0.68,0],[0.2,0.68,0],0.15,0.15,cr);
-    const hr=s.stun>0?1:t*0.15,mn=s.stun>0?4:t*1.8;slab(B,[0.205,0.68+Math.cos(hr)*0.05,Math.sin(hr)*0.05],[0.005,0.06,0.01],dk,rX(-hr));slab(B,[0.205,0.68+Math.cos(mn)*0.07,Math.sin(mn)*0.07],[0.005,0.09,0.006],dk,rX(-mn));
-    for(const z of[-1,1]){ball(B,[0.2,0.75,z*0.06],[0.01,0.025,0.02],dk,true);slab(B,[0.2,0.79,z*0.06],[0.005,0.006,0.03],dk,rX(z*0.5))}
-    const open=st===4?Math.min(1,ag/0.4)*0.3:st===5||st===6?1:0;
-    slab(B,[0.18,0.93,0],[0.01,0.06,0.05],dk);
-    if(open>0){slab(B,[0.19,0.93,0.05+open*0.04],[0.005,0.06,0.025],wl);const out=st===5?0.12+Math.abs(Math.sin(t*6))*0.06:st===6?0.2:0.04*open;
-      const Bd=subF(B,[0.18+out,0.93,0]);ball(Bd,[0,0,0],[0.05,0.045,0.04],[1.4,1.1,0.2,7],true);seg(Bd,[0.04,0.005,0],[0.09,0,0],0.015,0.002,[1.6,0.6,0.1,7]);ball(Bd,[0.03,0.02,0.02],0.008,dk,true)}
-    else slab(B,[0.19,0.93,0],[0.005,0.06,0.05],wl);
-    // the pendulum blade sweeps in front (the host works out the same swing for the hits)
-    const pa=s.stun>0||st>=4?0:Math.sin(R.time*2.4)*0.9,P0=fpt(B,[0.2,0.4,0]);   // while it chimes the pendulum hangs still
-    const P1=[s.x+Math.cos((s.face||0)+pa)*1.4,0.35,s.z+Math.sin((s.face||0)+pa)*1.4];
-    seg({p:[0,0,0],R:ID3},P0,P1,0.012,0.012,br);ball({p:P1,R:rYaw(-((s.face||0)+pa))},[0,0,0],[0.03,0.12,0.12],[0.85,0.85,0.9,4]);
-    for(const z of[-1,1]){seg(B,[0.1,0.24,z*0.08],[0.1,0.05+Math.sin(t+z)*0.03,z*0.08],0.004,0.004,dk);ball(B,[0.1,0.04+Math.sin(t+z)*0.03,z*0.08],[0.03,0.06,0.03],wd,true)}
-  },
-  // the Ember Heart: a great beating heart of coal and embers, chained in the air, with one burning eye
-  (s,t,ag)=>{
-    const pulse=heartPulse(),k=1+0.12*pulse+(s.state===2?0.06:0);
-    const y=0.62+Math.sin(t*0.9)*0.04,B={p:[s.x,y,s.z],R:rYaw(s.face||0).map(q=>q*k),lo:[s.ph,0,0]},coal=[0.12,0.05,0.04,8],hot=s.stun>0?[0.1,0.09,0.09,8]:[1.6+1.2*pulse,0.45+0.3*pulse,0.06,7];
-    if(s.stun>0)for(let i=0;i<8;i++){const q=(t*0.9+i/8)%1;spr(s.x+Math.sin(i*2.1)*0.35,y+0.2+q*0.6,s.z+Math.cos(i*1.3)*0.35,0.2+q*0.4,0.2+q*0.4,7,0.75,0.75,0.78,0.35*(1-q),0)}   // quenched: black and steaming
-    ball(B,[0,0,0],[0.42,0.38,0.42],coal);for(const z of[-1,1])ball(B,[0,0.18,z*0.2],[0.3,0.25,0.26],coal);seg(B,[0,-0.15,0],[0,-0.5,0],0.3,0.02,coal);
-    for(let i=0;i<14;i++){const a=i*2.39,h=(i*0.37)%1*0.7-0.35;slab(B,[Math.cos(a)*0.41*(1-Math.abs(h)*0.6),h,Math.sin(a)*0.41*(1-Math.abs(h)*0.6)],[0.012,0.08,0.012],hot,m3(rYaw(-a),rX(i)))}
-    ball(B,[0.38,0.05,0],[0.05,0.12,0.12],[1.4,1.1,0.5,7]);ball(B,[0.41,0.05,0],[0.02,0.08,0.03],[0.02,0.01,0,8],true);
-    for(const z of[-0.12,0.1])seg(B,[-0.05,0.3,z],[-0.05,0.62/k,z*1.5],0.06,0.05,[0.25,0.08,0.06,8]);
-    for(const [cx,cz] of[[1.6,0],[-1.6,0],[0,1.6],[0,-1.6]]){const a=[s.x+cx*0.9,0.05,s.z+cz*0.9];seg({p:[0,0,0],R:ID3},[s.x+cx*0.2,y-0.2,s.z+cz*0.2],a,0.015,0.015,[0.25,0.24,0.26,4])}
-    spr(s.x,y,s.z,1.6,1.6,7,1,0.35,0.08,0.04+0.06*pulse,1);
-    for(let i=0;i<5;i++){const q=(t*0.6+i/5)%1;spr(s.x+Math.sin(i*2.7+t)*0.3,y+q*0.6,s.z+Math.cos(i*1.9+t)*0.3,0.04,0.04,7,1,0.5,0.1,1-q,1)}
-  },
-];
-function mimicModel(s,t,ag){
-  const st=s.state|0,shut=s.role==='decoy'||st===5&&ag>1.3||st===6||st===7,wd=[0.42,0.24,0.1,6],gold=[1.1,0.8,0.25,4],dk=[0.05,0.02,0.02,8],tooth=[0.95,0.92,0.82,8];
-  const hop=!shut&&st===1?Math.abs(Math.sin(t*6+s.ph))*0.1:0;
-  const B=fr(s,hop,rZ(0),1.2);
-  slab(B,[0,0.16,0],[0.24,0.16,0.33],wd);for(const z of[-0.22,0,0.22])slab(B,[0,0.16,z],[0.245,0.165,0.02],gold);
-  const lid=shut?0:st===8?0.9+0.3*Math.abs(Math.sin(t*12)):st===5?1.1:st===2||st===3?1.2:st===4?0.9:0.35+0.25*Math.abs(Math.sin(t*3));
-  const L=subF(B,[-0.24,0.32,0],rZ(lid));
-  slab(L,[0.24,0.05,0],[0.24,0.05,0.33],wd);seg(L,[0.24,0.1,-0.33],[0.24,0.1,0.33],0.24,0.24,wd);
-  for(const z of[-0.22,0,0.22])slab(L,[0.24,0.06,z],[0.25,0.06,0.02],gold);slab(L,[0.49,0.0,0],[0.02,0.04,0.04],gold);
-  if(!shut){for(let i=0;i<7;i++){const z=(i-3)*0.09;seg(B,[0.22,0.31,z],[0.22,0.37,z],0.02,0.002,tooth);seg(L,[0.46,0,z],[0.46,-0.06,z],0.02,0.002,tooth)}
-    slab(B,[0,0.3,0],[0.22,0.01,0.31],[0.35,0.02,0.04,8]);
-    for(const z of[-1,1])ball(B,[0.05,0.42,z*0.12],0.035,[2.6,1.8,0.2,7],true);
-    if(st===3){const ex2=clamp(ag/0.2,0,1)*3.8/1.2;let p=[0.1,0.3,0];for(let i=1;i<=8;i++){const q=[0.1+ex2*i/8,0.3+Math.sin(i+t*20)*0.02,Math.sin(i*1.3+t*15)*0.03];seg(B,p,q,0.05,0.045,[0.85,0.3,0.4,1]);p=q}ball(B,p,0.07,[0.85,0.3,0.4,1],true)}
-    else if(st!==4)seg(B,[0.1,0.3,0],[0.3,0.25,0.05],0.05,0.04,[0.85,0.3,0.4,1]);
-    for(let i=0;i<3;i++){const k=(t*0.7+i/3)%1;const q=fpt(B,[0.15,0.35+k*0.2,(i-1)*0.15]);spr(q[0],q[1],q[2],0.04,0.04,1,1,0.85,0.4,1-k,0)}}
-}
 // the hazards
 function bzDraw(t,ex,ez){
   if(!F||!F.boss)return;bpDraw(t);const flat={p:[0,0,0],R:ID3,lo:ZERO3};
@@ -6367,13 +5405,11 @@ function bzDraw(t,ex,ez){
 // the boss's own glow, so it reads in the dark
 function bossLights(lights,ex,ez){
   if(!F||!F.boss)return;
-  for(const s of F.shades){if(s.type!==6||s.x<0||(s.role!=='main'&&s.role!=='part'))continue;const d=(s.x-ex)**2+(s.z-ez)**2,c=hex3(BOSSES[s.boss].col),k=BOSSES[s.boss].id==='tallow'||BOSSES[s.boss].id==='heart'?0.5:0.9,l=Math.sqrt(d)||1,o=Math.min(l*0.6,(s.rad||0.4)+0.7);
+  for(const s of F.shades){if(s.type!==6||s.x<0||(s.role!=='main'&&s.role!=='part'))continue;const d=(s.x-ex)**2+(s.z-ez)**2,c=hex3(BOSSES[s.boss].col),k=BOSSES[s.boss].lightK??0.9,l=Math.sqrt(d)||1,o=Math.min(l*0.6,(s.rad||0.4)+0.7);
     lights.push([d-8,s.x+(ex-s.x)/l*o,0.75,s.z+(ez-s.z)/l*o,c,k,5])/* lit from your side, so its face shows */}
+  const D=bDef();
   for(const p of BP.props){const d=(p.x-ex)**2+(p.z-ez)**2;if(d>160)continue;
-    if(p.kind==='cand'&&p.st===1)lights.push([d-3,p.x,1.0,p.z,[1,0.62,0.25],1.5,4.5]);
-    else if(p.kind==='furnace')lights.push([d-2,p.x+p.ex[0]*0.6,0.6,p.z+p.ex[1]*0.6,[1,0.45,0.1],p.st===2?2.6:1.1,4.5]);
-    else if(p.kind==='bumper'&&p.st===1)lights.push([d,p.x,0.7,p.z,[1,0.3,0.25],1.4,3]);
-    else if(p.kind==='vent'&&(p.st===1||d<30))lights.push([d+(p.st?-2:6),p.x,0.3,p.z,[1,0.4,0.08],p.st?1.8:0.4+0.6*heartPulse(),3])}
+    if(D.light)D.light(p,d,lights,BOSS_CTX)}
   for(const h of BS.hz)if(h.k==='shot'&&h.sz>=1){const d=(h.x-ex)**2+(h.z-ez)**2;if(d<60)lights.push([d+2,h.x,h.y,h.z,h.c,0.7,2])}
 }
 

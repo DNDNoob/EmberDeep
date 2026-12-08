@@ -143,6 +143,38 @@ walking, the party) plus the Groundskeeper model and pose; run it on a build bef
 - **Still in `game.js`**: where NPCs spawn (`F.npcs`), what they say and sell (the Keeper's shop, `potTalk`, `smithTalk`), the Pat party and `smithFx` / `potCauldronFx` (the sparks and bubbles
   the `out` fields ask for), the Lurk's shadow, and the player's own first-person hand (`buildHand`, which is the player's body, not an NPC).
 
+## Bosses and dance battles
+
+Every fifth floor is an arena with a boss in it, and the Mob Archive trials are boss fights too. Each boss is one descriptor in `src/bosses/<id>.js` (the ten that
+come round every fifth floor: rat, boogie, gloop, dill, tallow, mimic, vac, mime, cuckoo, heart; then the Elder Shade, the Stone Sentinel and the hall trials in
+`hall-trials.js`), registered in `src/bosses/index.js`. `src/bosses.js` only lists them in floor order (`BOSSES`) and holds the pure parts (`bossAt`, `bossHp`,
+`bossSpeed`, `bossGems`). The generic arena flow stays in `src/game.js`: it spawns the boss, runs the shared timers, damage, armor, the win and the loss, and asks the
+descriptor through `bossDef(id)` or `BOSSES[i]` for everything that is one boss's own: data (name, hp, arena layout, hint), brain (`tick`, `addTick`, `struck`,
+`adjust`, `host`, `live`), look (`draw`, `addDraw`, `drawProp`, `drawExtra`), props and pickups (`props`, `labels`, `item`, `act`, `use`) and music. The field
+list is at the top of `src/bosses/index.js`.
+
+- Hooks take `ctx` last. `ctx` is `BOSS_CTX` in `src/game.js`: draw primitives (`seg`, `ball`, `slab`, `spr`, `fr`), the game state a boss reads (`F`, `P`, `R`, `BS`,
+  `BP`, `MP`), its helpers (`bToward`, `bShot`, `bHit`, `hurt`, `say`, `sfx`, `tone`, `noise`, `mobDef`) and the multiplayer send. A boss needing another name adds a getter
+  to `BOSS_CTX`.
+- Boss files import from `src/lib/` and `src/bosses/` only, never from `game.js` and never from `src/mobs/` (use `ctx.mobDef`; the registries would form an import cycle).
+- Shared pieces: `kit.js` (the `bSet` state machine, `bDist`, `bAim`, the open-arena layout), `levers.js` (the lever drawing), `hall-trials.js` (the trial look and brain).
+- Bosses are drawn into the character buffer, like the creatures in `src/mobs/`, so a boss is not a catalog model. A boss that needs a THREE model follows the
+  catalog-first rule: the model goes in `src/assets/` with an `ASSETS` entry and the `pose(t,{...})` adapter, and the descriptor only places it.
+- A dance battle is a mode of a boss: a descriptor with a `dance` field (`{chart,judge,start,key,tick,show,fight,cam,self}`, see `boogie.js`). The song, the arrows,
+  the dance camera and your dancer are in `src/bosses/dance.js`; the chart (`danceChart(seed,round)`, `judge`) is pure, in `dance-chart.js`, and the same for everyone with the same seed.
+- Multiplayer: boss messages (`bz`, `bsx`, `bpa`, `bst`, `bd`, ...) stay in `src/mp/boss.js` and reach `bossStart`, `bossWin`, `bpAct` and friends through `MP_CTX`.
+  The wire format does not change.
+
+### Adding a boss
+
+1. Copy `src/bosses/_template.js` to `src/bosses/<id>.js` and fill in the data, `tick` and `draw`.
+2. Register it in `src/bosses/index.js`. A new rotating boss goes after the ten (ask first: saves, trophies and tests depend on the order); a research trial goes in `BOSS_DEFS`
+   after them.
+3. Run `node tools/boss_check.mjs` (also run by `room_check`), rebuild, and fight it.
+
+`node tools/boss_check.mjs` fails on a missing field, an unknown field, a hook that is not a function, an unregistered file, a `game.js` import, an impure dance chart,
+a boss that cannot be drawn in node, and on any `boss.id==='x'`-style branch (or the old `BTICK`/`BDRAW`/`BPROPS` tables) in `src/game.js`.
+
 ## Adding a creature
 
 1. Copy `src/mobs/_template.js` to `src/mobs/<id>.js`. The file name is the id.
