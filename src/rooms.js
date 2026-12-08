@@ -15,6 +15,7 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {createTheater} from './theater.js';
+import {sfx} from './sfx.js';
 import {cameraViewRig,sceneCameraClearance} from './camera-view.js';
 import {DOOR_KINDS} from './door-rooms/index.js';
 import {MOVE,lookStep,lookBy,bobAdvance,bobY,createRoomWalker,crouchOffset} from './movement.js';
@@ -240,7 +241,7 @@ class RoomGTAOPass extends GTAOPass {
 export function createRooms(renderer,o0){
   // a watcher is not the one in the room: no speech or shaking for them, and a fast-forward makes no sound
   const o=Object.assign({},o0,{say:(...a)=>{if(!A.watching)o0.say(...a)},rumble:(...a)=>{if(!A.watching)o0.rumble(...a)},
-    tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
+    snd:(...a)=>{if(!A.mute)sfx(...a)},tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
     mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)}});
   const nf=v=>typeof v==='number'&&isFinite(v),Z={mx:0,my:0,press:0,lx:0,ly:0};
   const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,0.05,2000);
@@ -375,9 +376,9 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(!A.watching)o.hud('<small>'+o.hint('galaxy')+'</small>');
       if(aftermath)S.said=4;
       if(S.said===0&&t>0.9){S.said=1;o.say('You are floating. There is no floor, and no maze.',4)}
-      if(S.said===1&&t>HOLE_AT){S.said=2;o.say('The twin stars go dark.',3.5);o.tone(55,3.5,'sawtooth',0.2,0,-30);o.noise(2.5,0.25,180,0.7)}
+      if(S.said===1&&t>HOLE_AT){S.said=2;o.say('The twin stars go dark.',3.5);o.snd('galaxyDark')}
       if(S.said===2&&t>EAT+1.6){S.said=3;o.say('It is pulling everything in.',3.5)}
-      if(S.said===3&&t>END-0.1){S.said=4;o.noise(1.4,0.6,900,0.5);o.tone(880,1.2,'sine',0.25,0,-700);o.rumble(900,1,1)}
+      if(S.said===3&&t>END-0.1){S.said=4;o.snd('galaxyEnd');o.rumble(900,1,1)}
       // The observed orbital model gives way to the door's fictional collapse.
       const col=ss(HOLE_AT,EAT,t),pull=ss(EAT,END,t);
       const day=t*4+36*pull*pull;
@@ -484,12 +485,12 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         return;
       }
       S.t+=dt;const t=S.t;
-      if(S.said===0){S.said=1;o.say('Hands in the dark shove you through.',2.5);o.noise(0.25,0.5,300,0.8);o.tone(70,0.3,'square',0.2,0,-30);o.rumble(300,1,0.8)}
+      if(S.said===0){S.said=1;o.say('Hands in the dark shove you through.',2.5);o.snd('fallShove');o.rumble(300,1,0.8)}
       if(!S.hit){
         if(t>0.32){S.v+=13*dt;S.y-=S.v*dt}
         S.windT-=dt;
         if(t>0.3&&S.windT<=0){S.windT=0.16;const k=clamp(S.v/26,0,1);o.noise(0.35,0.08+0.45*k,500+1900*k,0.7)}
-        if(S.y<=floorY){S.y=floorY;S.hit=true;S.hitT=t;o.hurtFx();o.noise(0.5,0.9,160,0.9);o.tone(60,0.5,'sawtooth',0.4,0,-40);o.rumble(600,1,1)}
+        if(S.y<=floorY){S.y=floorY;S.hit=true;S.hitT=t;o.hurtFx();o.snd('fallImpact');o.rumble(600,1,1)}
       }
       const sh=clamp(S.v/26,0,1)*0.05;
       // lurch forward off the sill, then tip to look straight down the shaft
@@ -658,7 +659,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     S.fieldworkSubject=()=>S.started?new THREE.Vector3(0,BY+bh*.5,KZ):null;
     const landed=n=>{
       if(n<0)return;
-      if(n>0){o.fieldworkCue?.('kiln');o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);o.noise(0.35,0.25,2400,0.8);o.rumble(160,0.5,0.6);S.shake=0.25}
+      if(n>0){o.fieldworkCue?.('kiln');o.snd('kilnLine');o.rumble(160,0.5,0.6);S.shake=0.25}
       else{o.tone(110,0.09,'square',0.1,0,-30);o.rumble(50,0.2,0.3)}
       S.softT=0;
     };
@@ -751,8 +752,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(K.over&&!A.watching&&!A.playing()){runes();visuals(dt);hud();draw();return}
       if(K.over){
         if(S.endT===0){
-          if(K.over==='win'){o.tone(392,0.5,'sine',0.2);o.tone(523,0.6,'sine',0.2,0.15);o.tone(784,0.9,'sine',0.2,0.3);o.noise(0.9,0.2,1800,0.6)}
-          else{o.tone(90,0.9,'sawtooth',0.3,0,-50);o.noise(0.8,0.5,220,0.8);o.rumble(500,1,0.8);S.shake=0.7}
+          if(K.over==='win'){o.snd('kilnWin')}
+          else{o.snd('kilnLose');o.rumble(500,1,0.8);S.shake=0.7}
         }
         S.endT+=dt;
         if(!A.watching)setHeld(-1,true);
@@ -775,7 +776,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(limit&&K.moved>limit)K.over='dead';
       if(S.started){
         K.ashT-=dt;
-        if(K.ashT<=0&&!K.over){K.ashT=KILN.ash;K.rise();o.noise(0.5,0.3,260,0.9);o.tone(80,0.4,'sawtooth',0.15,0,-20);S.shake=0.2}
+        if(K.ashT<=0&&!K.over){K.ashT=KILN.ash;K.rise();o.snd('kilnAsh');S.shake=0.2}
       }
       runes();visuals(dt);hud();draw();
     };
@@ -790,7 +791,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       else if(Array.isArray(q.p)){const c=cells(q.p[3]),[col,x,y]=q.p;if(c&&Number.isInteger(col)&&col>=1&&col<=4&&Number.isInteger(x)&&Number.isInteger(y)&&x>-8&&x<16&&y>-8&&y<40)K.piece={c,col,x,y}}
       if(q.n===null)K.next=null;
       else if(Array.isArray(q.n)){const c=cells(q.n[1]),col=q.n[0];if(c&&Number.isInteger(col)&&col>=1&&col<=4)K.next={c,col}}
-      if(Number.isInteger(q.cl)&&q.cl>=0&&q.cl<100){if(q.cl>K.cleared&&!quiet){if(!A.watching)o.fieldworkCue?.('kiln');o.tone(330,0.25,'triangle',0.2);o.tone(495,0.3,'triangle',0.18,0.08);o.tone(660,0.4,'triangle',0.16,0.16);S.shake=0.25}K.cleared=q.cl}
+      if(Number.isInteger(q.cl)&&q.cl>=0&&q.cl<100){if(q.cl>K.cleared&&!quiet){if(!A.watching)o.fieldworkCue?.('kiln');o.snd('kilnChord');S.shake=0.25}K.cleared=q.cl}
       if(Number.isSafeInteger(q.mv)&&q.mv>=0)K.moved=q.mv;
       if(limit&&Number.isSafeInteger(q.rd)&&q.rd>=0&&q.rd<=2000){
         if(q.rd<draws){sequence=rng32(seed);draws=0}
@@ -1207,7 +1208,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       ceilingAt:(x,z)=>(S.gb>=0&&Math.abs(x)<PW+0.1&&z>WZ-0.5&&z<WZ+0.25?PY1-0.12:(z<WZ-0.3?PH:BH)-0.15)-1.6,
       sound:e=>{
         if(e.jumped)o.sfx('jump');
-        if(e.landed>0.8){S.dip=Math.min(0.1,0.03+0.02*e.landed);o.sfx('step');o.noise(0.1,0.16,150,0.9);o.tone(58,0.12,'sine',0.12)}
+        if(e.landed>0.8){S.dip=Math.min(0.1,0.03+0.02*e.landed);o.sfx('step');o.snd('mirrorLand')}
         else if(e.step&&!A.watching)o.noise(0.07,0.03,170+(WK.b.stepPh&1)*30,1);
       }});
     Object.defineProperty(S,'px',{get:()=>WK.b.x,set:v=>{WK.b.x=v}});Object.defineProperty(S,'pz',{get:()=>WK.b.z,set:v=>{WK.b.z=v}});Object.defineProperty(S,'jy',{get:()=>WK.b.y,set:v=>{WK.b.y=v}});
@@ -1274,7 +1275,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         M.rv+=clamp((S.st&&S.lamp<0.5?1:0)-M.rv,-dt/0.6,dt/0.6);
         const close=M.rv>0.6&&Math.hypot(S.px-C[0],S.pz-C[2])<1.5;
         M.lean+=clamp((close?1:0)-M.lean,-dt*0.5,dt*0.3);
-        if(close&&!M.knocked&&M.rv>0.9){M.knocked=true;S.knocks=(S.knocks||0)+1;o.noise(0.08,0.1,220,1.4);o.tone(140,0.12,'sine',0.14,0,-40);o.tone(120,0.1,'sine',0.08,0.02,-30)}
+        if(close&&!M.knocked&&M.rv>0.9){M.knocked=true;S.knocks=(S.knocks||0)+1;o.snd('mirrorKnock')}
         M.pose();
       };
       M.snap=()=>({kn:M.knocked?1:0});
@@ -1290,7 +1291,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       for(const sg of[-1,1]){const p=box(b,lit(0xffffff,{map:pg,wrap:0.6,rim:0.2,rc:[0.5,0.4,0.3]}),sg*0.115,0.02,0,0.22,0.014,0.28);p.rotation.z=-sg*0.06}
       S.book=[+bx.toFixed(2),+bz.toFixed(2)];
       B.aimed=(ox,oy,oz,fx,fy,fz)=>{if(!S.st)return false;const rx=bx-ox,ry=0.8-oy,rz=bz-oz,al=rx*fx+ry*fy+rz*fz;return al>0.2&&al<1.8&&Math.hypot(rx-fx*al,ry-fy*al,rz-fz*al)<0.3};
-      B.toggle=()=>{if(B.st===1){B.st=2;o.tone(300,0.12,'triangle',0.05);return}B.st=1;o.noise(0.2,0.08,2600,1);o.tone(240,0.1,'triangle',0.04);
+      B.toggle=()=>{if(B.st===1){B.st=2;o.tone(300,0.12,'triangle',0.05);return}B.st=1;o.snd('mirrorToggle');
         if(!B.paid){B.paid=true;o.gems(5);o.sfx('shard');o.say('+5 gems tucked in the book.',3.5)}};
       B.html=()=>`<div style="position:fixed;left:50%;top:50%;transform:translate(-50%,-50%) rotate(-1.2deg);width:min(90vw,470px);box-sizing:border-box;padding:30px 34px 26px;text-align:left;font:italic 20px/1.55 'Segoe Script','Bradley Hand','Lucida Handwriting','Snell Roundhand',Georgia,'Times New Roman',serif;letter-spacing:0;color:#2a1810;text-shadow:none;background:radial-gradient(ellipse at 28% 18%,rgba(255,246,218,.97),rgba(226,200,146,.98) 62%,rgba(168,128,76,1) 100%);border-radius:3px;box-shadow:inset 0 0 38px rgba(110,70,30,.55),0 8px 40px #000,0 0 0 1px rgba(60,35,15,.8)">To whoever stood behind the glass:<br>Thank you for not looking. Most of them look.<br>Please take something for your trouble.<br><span style="display:block;text-align:right;margin-top:6px">&mdash; the Guest</span><small style="display:block;margin-top:14px;font:12px sans-serif;color:#6a5030;text-align:center;letter-spacing:.06em">${o.inputDevice()==='touch'?'Tap Close or walk away':o.control('back')+' to close, or walk away'}</small></div>`;
       B.snap=()=>({eb:B.st,bp:B.paid?1:0});
@@ -1306,10 +1307,10 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     // ---- the lamp that rules the parlor: the one nearest the little mirror is the switch for every light in the room ----
     const LN=Math.hypot(LA[0]-S.mini[0],LA[1]-S.mini[1])<=Math.hypot(LB[0]-S.mini[0],LB[1]-S.mini[1])?LA:LB;S.lampAt=LN.slice();{const q=LO[LN===LA?0:1];q.d=Math.min(q.d,0.4)}
     const lampAim=(ox,oy,oz,fx,fy,fz)=>{const rx=LN[0]-ox,rz=LN[1]-oz,d2=fx*fx+fz*fz;if(d2<1e-4)return false;const al=(rx*fx+rz*fz)/d2,y=oy+fy*al;return al>0.1&&al<1.6&&y>0.1&&y<1.95&&Math.hypot(rx-fx*al,rz-fz*al)<0.4};
-    const setLamp=on=>{S.lamp=on?1:0;o.noise(0.03,0.2,3200,2);o.tone(1500,0.025,'square',0.05,0,-500);o.tone(90,0.06,'sine',0.1,0.01)};
+    const setLamp=on=>{S.lamp=on?1:0;o.snd('mirrorLamp')};
     const toggleLamp=()=>setLamp(S.lamp?0:1);
     // the far door is locked: a rattle and a thud, and it stays shut
-    const lockedDoor=()=>{if(S.t<S.lockC)return;S.lockC=S.t+1.0;S.lockT=S.t;S.locks++;for(let i=0;i<3;i++)o.tone(1700-i*160,0.035,'square',0.05,i*0.08);o.noise(0.2,0.35,160,0.8);o.tone(70,0.25,'sine',0.22,0.22);o.say("It's locked.",2.2)};
+    const lockedDoor=()=>{if(S.t<S.lockC)return;S.lockC=S.t+1.0;S.lockT=S.t;S.locks++;for(let i=0;i<3;i++)o.tone(1700-i*160,0.035,'square',0.05,i*0.08);o.snd('mirrorLocked');o.say("It's locked.",2.2)};
     // ---- update ----
     let T0=0;const at=x=>T0<x&&S.t>=x;
     S.update=(dt,inp)=>{
@@ -1324,8 +1325,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       S.lampK+=clamp(S.lamp-S.lampK,-dt/0.35,dt/0.35);
       if(S.gb>=0&&!S.st&&S.pz<WZ-0.32)stepIn();
       // sound of the parlor
-      if(at(MIR.ENTER)){o.noise(0.5,0.8,180,0.6);o.tone(55,0.7,'sawtooth',0.35,0,-25);o.rumble(500,1,0.8);S.shk=Math.max(S.shk,0.25)}
-      for(let i=0;i<MIR.K.length;i++)if(at(MIR.K[i])){o.noise(0.35,0.7,260,0.7);o.tone(80,0.35,'square',0.3,0,-45);o.tone(45,0.6,'sine',0.35,0.05,-15);o.rumble(350,1,0.9);S.shk=Math.max(S.shk,0.3)}
+      if(at(MIR.ENTER)){o.snd('mirrorEnter');o.rumble(500,1,0.8);S.shk=Math.max(S.shk,0.25)}
+      for(let i=0;i<MIR.K.length;i++)if(at(MIR.K[i])){o.snd('mirrorSlam');o.rumble(350,1,0.9);S.shk=Math.max(S.shk,0.3)}
       if(at(MIR.HEAD)){o.tone(62,2.8,'sawtooth',0.1,0,-14)}if(at(MIR.HEAD+2.4)){o.tone(150,1.4,'sine',0.14,0,40)}
       if(at(MIR.WALK))for(let i=0;i<5;i++)o.tone(46,0.13,'sine',0.22,i*0.42);
       if(t<MIR.WALK&&t>MIR.ENTER&&Math.random()<dt*0.5)o.noise(0.08,0.1,3000,2);
@@ -1337,7 +1338,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       if(!W&&!S.noted&&t>=MIR.ENTER+0.35&&mp.x<40&&spotted([S.px,S.eyeY,S.pz],[fx,fy,fz],[mp.x,2.2,mp.z])){
         S.noted=true;o.mob?.('guest',S.seed);
       }
-      if(!aftermath&&mp.wa>0&&S.ch!==2){const a=Math.floor(mp.w/Math.PI);if(S.fs!==undefined&&a!==S.fs){o.tone(50,0.14,'sine',0.25);o.noise(0.14,0.25,110,0.8)}S.fs=a}else S.fs=undefined;
+      if(!aftermath&&mp.wa>0&&S.ch!==2){const a=Math.floor(mp.w/Math.PI);if(S.fs!==undefined&&a!==S.fs){o.snd('mirrorFoot')}S.fs=a}else S.fs=undefined;
       // is the can under the crosshair? a generous ray test, and the only thing that ever says so
       {const ey=S.eyeY;let tg='';const c=S.canC,rx=c[0]-S.px,ry=c[1]-ey,rz=c[2]-S.pz,al=rx*fx+ry*fy+rz*fz;
         if(!S.held&&S.ch===0&&S.bt<0&&al>0.2&&al<3.4&&Math.hypot(rx-fx*al,ry-fy*al,rz-fz*al)<0.17)tg='can';
@@ -1386,32 +1387,32 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       emM.update(dt);
       if(!observing&&S.leaveT>=0&&t-S.leaveT>=0.7){finish({k:'win',why:'mirror'});return}
       // after it gives
-      if(!observing&&S.bt>=0){const d=t-S.bt;if(at(S.bt+0.75)){o.hurtFx();o.noise(0.6,0.8,300,0.6);o.tone(70,0.6,'sawtooth',0.4,0,-40)}if(d>=1.9){finish({k:'dead',why:'mirror'});return}}
+      if(!observing&&S.bt>=0){const d=t-S.bt;if(at(S.bt+0.75)){o.hurtFx();o.snd('mirrorCaught')}if(d>=1.9){finish({k:'dead',why:'mirror'});return}}
       S.shk=Math.max(0,S.shk-dt*1.4);
       draw(t,dt,mp);
       if(observing){S.fade=0;S.blur=0}
     };
     // ---- the choice ----
     const LK={PROMPT:11.6};
-    const grab=()=>{S.held=true;S.ht=S.t;S.can.visible=false;o.tone(900,0.05,'triangle',0.08);o.noise(0.08,0.12,2500,1)};
+    const grab=()=>{S.held=true;S.ht=S.t;S.can.visible=false;o.snd('mirrorGrab')};
     // a squirt at the glass before it gives: a jet, then splats and runs on the pane. Nothing in the room minds.
     const spray=(fx,fy,fz)=>{
-      S.spc=S.t+0.9;S.spj=S.t+0.55;o.noise(0.6,0.3,4500,0.5);o.tone(260,0.35,'sawtooth',0.04,0,-120);
+      S.spc=S.t+0.9;S.spj=S.t+0.55;o.snd('mirrorSpray');
       const s=fz<-0.05?(WZ-0.04-S.pz)/fz:6,hx=S.px+fx*s,hy=S.eyeY+fy*s;S.spt=[hx,hy,S.pz+fz*s];
       if(fz<-0.05&&Math.abs(hx)<PW-0.08&&hy>PY0+0.08&&hy<PY1-0.08){const sp=[hx+(Math.random()-0.5)*0.05,hy-(PY0+PY1)/2+(Math.random()-0.5)*0.05,S.t+0.3,Math.random()];if(S.splats.length<10)S.splats.push(sp);else S.splats[S.sn++%10]=sp}
     };
     const pick=c=>{
       if(!S.held){S.held=true;S.ht=S.t-1;S.can.visible=false}
       S.ch=c;S.ct=S.t;S.sp0=S.sm;S.mt=0;
-      if(c===1){o.tone(140,0.5,'sawtooth',0.25,0.4,160);o.noise(1.3,0.35,4500,0.5)}
+      if(c===1){o.snd('mirrorBloom')}
       else o.tone(500,0.08,'triangle',0.1);
     };
     S.pick=pick;
     const blow=i=>{
       const k=i%HP.length;S.hitT[k]=S.t;S.shk=Math.max(S.shk,0.14);
-      o.tone(62+Math.random()*10,0.28,'sawtooth',0.3,0,-30);o.noise(0.22,0.55,170,0.7);o.noise(0.35,0.3,3600,2);o.tone(2200+Math.random()*900,0.16,'triangle',0.05,0,-1300);o.rumble(160,0.9,0.5);
+      o.snd('mirrorBreakIn');o.rumble(160,0.9,0.5);
     };
-    const shatter=(quiet=false)=>{S.pane.visible=false;S.drip.visible=false;S.shards.visible=true;if(quiet)return;o.noise(1.0,0.9,2800,0.8);o.noise(0.9,0.7,500,0.8);o.tone(1700,0.5,'triangle',0.1,0,-1200);o.tone(60,0.9,'sawtooth',0.4,0,-30);o.rumble(800,1,1);S.shk=0.5};
+    const shatter=(quiet=false)=>{S.pane.visible=false;S.drip.visible=false;S.shards.visible=true;if(quiet)return;o.snd('mirrorShatter');o.rumble(800,1,1);S.shk=0.5};
     // ---- drawing ----
     const hudHtml=()=>{
       if(A.watching||!A.playing())return;
@@ -1528,9 +1529,9 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
         veil=veilK(c);burn=ss(0.9,1.5,c);
         if(at(S.ct+0.9)){o.hurtFx();o.noise(1.0,0.4,4500,0.5)}
         if(at(S.ct+1.0))o.say('You spray yourself in the eyes.',3);
-        for(const x of [0.9,1.4,1.9,2.4,2.9,3.3])if(at(S.ct+x)){o.tone(60,0.25,'sawtooth',0.28,0,-30);o.noise(0.3,0.5,170,0.7);o.rumble(150,0.8,0.4)}
-        for(let i=0;i<9;i++)if(at(S.ct+5.2+i*0.55)){const dist=1-i/9;o.tone(48,0.15,'sine',0.26*dist+0.03);o.noise(0.14,0.22*dist+0.02,110,0.8)}
-        if(at(S.ct+LK.PROMPT-6.6+5.0))o.tone(70,0.4,'sine',0.14);if(at(S.ct+LK.PROMPT-6.6+5.5)){o.noise(0.3,0.4,200,0.7);o.tone(55,0.4,'sine',0.25)}}
+        for(const x of [0.9,1.4,1.9,2.4,2.9,3.3])if(at(S.ct+x)){o.snd('mirrorThud');o.rumble(150,0.8,0.4)}
+        for(let i=0;i<9;i++)if(at(S.ct+5.2+i*0.55)){const dist=1-i/9;o.snd('mirrorHeartbeat',{dist})}
+        if(at(S.ct+LK.PROMPT-6.6+5.0))o.tone(70,0.4,'sine',0.14);if(at(S.ct+LK.PROMPT-6.6+5.5)){o.snd('mirrorThudEnd')}}
       S.veil.visible=veil>0.01;S.veil.material.uniforms.uK.value=veil;S.veil.material.uniforms.uT.value=t;
       if(S.veil.visible){S.veil.position.copy(cam.position).add(v3.set(0,0,-0.25).applyQuaternion(camQ));S.veil.quaternion.copy(camQ);const h=2*0.25*Math.tan(cam.fov*Math.PI/360)*1.4;S.veil.scale.set(h*2.2,h,1)}
       // mist particles

@@ -340,14 +340,14 @@ export function rangerOverlook({group,scene,cam,o,A,finish,onClear,rand,seed}){
     }
     if(before<LAUNCH&&t>=LAUNCH)o.noise(2.4,0.18,320,0.8);
     if(before<TRANSFORM&&t>=TRANSFORM){
-      o.tone(95,0.8,'square',0.095,0,490);o.noise(0.5,0.15,1350,1);
+      o.snd('rangerLaunch');
     }
     if(before<SPLIT+0.2&&t>=SPLIT+0.2){
       line('RANGER  ·  Must protect all dungeon crawlers.');
-      o.tone(145,0.28,'triangle',0.08);o.tone(205,0.24,'triangle',0.07,0.19);
+      o.snd('rangerBeep');
     }
     if(before<LIFTOFF&&t>=LIFTOFF){line('');o.noise(1.75,0.16,1350,0.8)}
-    if(before<BLAST&&t>=BLAST){o.noise(2.5,0.31,125,0.85);o.tone(48,1.2,'sine',0.17,0,-17)}
+    if(before<BLAST&&t>=BLAST){o.snd('rangerBlast')}
     if(before<BLAST+2.55&&t>=BLAST+2.55){o.noise(1.25,0.18,370,1);o.rumble(0.65,0.9)}
   }
 

@@ -1,4 +1,5 @@
 // hammer: a Blacksmith weapon (see src/weapons.js for the stat fields stats() returns).
+import {sfx} from '../../sfx.js';
 import {lv} from '../define.js';
 
 export default {
@@ -15,9 +16,9 @@ export default {
       bleed: A[0] ? 0.6 : 0, quakeR: lv(L, 1) ? 0.5 + 0.25 * lv(L, 1) : 0, quakeT: 0.5 + 0.3 * lv(L, 1), quakeSmoke: !!A[1],
       shatter: 1 + 0.2 * lv(L, 2), killShards: A[2] ? 2 : 0, wallStun: 0.6 * lv(L, 3), wallPin: A[3] ? 2 : 0,
       block: 0.08 * lv(L, 4), blockBurn: !!A[4]}),
-  onSwing: (st, X) => { X.noise(0.16, 0.13, 500, 0.8); },
+  onSwing: (st, X) => { sfx('swingHammer'); },
   // The maul also shakes the screen.
-  onHit: (hits, X) => { X.tone(70, 0.12, 'square', 0.12, 0, -40); X.pkShake = Math.max(X.pkShake, 0.35); },
+  onHit: (hits, X) => { sfx('hitHammer'); X.pkShake = Math.max(X.pkShake, 0.35); },
   draw: (D) => {
     const {f, e, dir, at, seg, slab, wood, dark} = D;
     const d=dir(0.5+0.8*e,1-1.4*e,0.2);

@@ -110,9 +110,7 @@ function makePath(group){
 const syllables=[[90,520,1090],[112,380,1640],[77,690,1210],[96,430,860],[125,310,1360],[83,595,1720],[102,450,980]];
 function speak(o,index,pan){
   const [pitch,formant,upper]=syllables[index];
-  o.tone(pitch,.23,'triangle',.074,0,-16,pan);
-  o.tone(formant,.15,'sine',.025,.018,-formant*.28,pan);
-  o.tone(upper,.17,'sine',.013,.028,-upper*.13,pan);
+  o.snd('monolithVoice',{pitch,formant,upper,pan});
 }
 
 // Walkable throughout. The opening platform holds the player until the star path appears.
@@ -181,10 +179,7 @@ export function monolithRoom({group,cam,o,A,finish,rand,seed}){
     if(t>=SCREAM&&!screamed){
       screamed=true;
       if(!A.watching){
-        o.tone(690,1.6,'sawtooth',.105,0,-310,-.64);
-        o.tone(926,1.65,'sawtooth',.1,0,-420,.63);
-        o.tone(427,1.67,'square',.072,0,-130,0);
-        o.noise(1.7,.15,1550,.8);
+        o.snd('monolithRoar');
       }
     }
     if(t>=VANISH&&!vanished){

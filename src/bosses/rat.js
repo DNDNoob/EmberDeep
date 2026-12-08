@@ -2,6 +2,7 @@
 // whacking (whack him enough and he bolts); leave him hungry and he bursts out of a drain near someone, bites, and brings his subjects.
 // States: 1 in a drain, 2 rattling it, 3 eating the cheese, 4 the ambush charge, 5 scurrying between drains. Everything the fight
 // needs from the game (the host's hazards, the props, the pickups) arrives through ctx (BOSS_CTX in game.js, see docs/mobs.md).
+import {sfx} from '../sfx.js';
 import {bSet,bDist,bAim,B_OPEN} from './kit.js';
 import {clamp} from '../lib/math.js';
 
@@ -120,7 +121,7 @@ const cue=(s,from,to,k,d,ctx)=>{const {BS,noise,tell,tone}=ctx;
     if(to===1&&from===0){noise(0.8,0.2,400,0.5);tell('King Ratbag dives into the drains!',2)}
     if(to===2){for(let i=0;i<5;i++)noise(0.07,0.12*k,2500,3,i*0.12);tone(1500,0.3,'sawtooth',0.05*k,0.3,900);if(!BS.said.rattle){BS.said.rattle=1;tell('Something rattles in a drain...')}}
     if(to===3){tone(1200,0.3,'sawtooth',0.08,0,-300);tell(BS.said.eat?'He is eating! WHACK HIM!':'He comes out for the cheese! WHACK HIM while he eats!',2);BS.said.eat=1}
-    if(to===4){tone(2000,0.6,'sawtooth',0.1*k,0,-900);noise(0.4,0.2*k,1200,0.8)}
+    if(to===4){sfx('ratScreech',{k})}
     if(to===5&&from===3){tone(2400,0.5,'sawtooth',0.09*k,0,-1200);tell(s.vt>0||s.hp<=0?'':'SQUEAK! He bolts back into the drains.',1.6)}
 };
 const addCue=(s,from,to,k,d,ctx)=>{const {tone}=ctx;if(to===1&&d<15)tone(1800,0.15,'square',0.04*k,0,600)};

@@ -1,6 +1,7 @@
 // Boss 5, Mother Tallow: she goes round snuffing the candelabras (and so do her candlelings). While four or more burn she stands in the
 // light and can be hurt; in the dark she cannot. Relight them. Hurt her enough in one go and she flares and blows most of them out.
 // States: 1 prowling, 2 snuffing a candelabra, 3 blowing out a cone, 4 calling down wax, 5 lighting her little ones, 6 recovering, 7 flaring.
+import {sfx} from '../sfx.js';
 import {bSet,bDist,bAim,B_OPEN} from './kit.js';
 import {turnToward as turnTo} from '../lib/anim.js';
 import {clamp} from '../lib/math.js';
@@ -105,7 +106,7 @@ const drawExtra=(t,m,ctx)=>{const {BP,spr}=ctx;
 };
 const light=(p,d,lights)=>{if(p.kind==='cand'&&p.st===1)lights.push([d-3,p.x,1.0,p.z,[1,0.62,0.25],1.5,4.5])};
 const cue=(s,from,to,k,d,ctx)=>{const {noise,tell,tone}=ctx;
-if(to===2){noise(0.9,0.08*k,600,1);tone(300,0.9,'sine',0.04*k,0,-150)}if(to===3)noise(1.4,0.2*k,900,0.4);if(to===5)tell('Mother Tallow lights her little ones.');if(to===7){noise(1,0.3,700,0.4);tell('She flares up, and the wind of it blows the candles out!',2)}
+if(to===2){sfx('tallowSigh',{k})}if(to===3)noise(1.4,0.2*k,900,0.4);if(to===5)tell('Mother Tallow lights her little ones.');if(to===7){noise(1,0.3,700,0.4);tell('She flares up, and the wind of it blows the candles out!',2)}
 };
 const live=(dt,live,m,ctx)=>{const {BP,BS,say}=ctx;
 const e=!!BP.x.ex;if(e!==!!BS.said.ex){BS.said.ex=e;if(e)say('Four candelabras burn: she stands in the light! Hit her now!',2.4);else say('The dark hides her again. Relight the candelabras!',2.2)}

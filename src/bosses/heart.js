@@ -1,6 +1,7 @@
 // Boss 10, The Ember Heart: everything here keeps its beat, and you can hear it and see it. Strike on the beat for a heavy blow; strike off it
 // and the heart drinks the blow and heals. Its vents erupt in patterns on the beat, and the beat quickens as it weakens.
 // States: 1 beating, 2 a shockwave, 3 fireballs, 4 the vents, 5 calling its embers.
+import {sfx} from '../sfx.js';
 import {bSet,bDist,bAim,B_OPEN} from './kit.js';
 import {clamp} from '../lib/math.js';
 
@@ -33,7 +34,7 @@ function heartBeatHost(s,b,T0,p2,ctx){const {BP,F,bShot,bzAdd,r3}=ctx;
 const heartPulse=(ctx)=>{const {BP}=ctx;if(!BP.x.bt)return 0;const v=heartBeat(ctx),f=v-Math.floor(v);return f<0.08?1-f*2:Math.max(0,0.84-(f-0.08)*1.6)};
 // the striker's own feedback on the Heart: on the beat, or off it
 function heartJudgeFx(on,ctx){const {BS,R,noise,say,tone}=ctx;
-  if(on){tone(70,0.25,'sine',0.25);noise(0.15,0.2,900,0.6);BS.beatHit=R.time}
+  if(on){sfx('heartJudge');BS.beatHit=R.time}
   else{tone(300,0.3,'sine',0.06,0,-200);BS.beatMiss=R.time;if((BS.said.off||0)<R.time-6){BS.said.off=R.time;say('Off the beat! The Heart drinks the blow in.',1.8)}}
 }
 // the Ember Heart: a great beating heart of coal and embers, chained in the air, with one burning eye
@@ -87,7 +88,7 @@ const light=(p,d,lights,ctx)=>{
 const music=(dt,ctx)=>{const {BP,BS,noise,tone}=ctx;
    // the Heart's own beat, on the clock everyone shares: a thump on every beat, scheduled just ahead
     const v=heartBeat(ctx),n=Math.floor(v)+1,bp=BP.x.bt?BP.x.bt[2]:64,w=(n-v)*60/bp;
-    if(n!==BS.hb&&w<0.12){BS.hb=n;tone(48,0.26,'sine',0.32,w,-8);noise(0.06,0.08,400,1,w);tone(41,0.2,'sine',0.12,w+0.2*60/bp);if(n%4===0)tone(96,0.5,'sawtooth',0.03,w,-30)}
+    if(n!==BS.hb&&w<0.12){BS.hb=n;sfx('heartBeat',{w,bp});if(n%4===0)tone(96,0.5,'sawtooth',0.03,w,-30)}
     return
 };
 // the Heart's beat, at the bottom of the screen: it swells on every beat (strike then)

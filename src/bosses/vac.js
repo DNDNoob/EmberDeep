@@ -1,6 +1,7 @@
 // Boss 7, Sir Suckalot: chases you and blasts dust; then he sucks, dragging you and loose junk to his nozzle. Walk a bowling ball into his
 // suction: three of them and his bag bursts and he is on his back, wide open. Every time, he gets back up angrier.
 // States: 1 chasing, 2 winding up the suck, 3 sucking, 4 choking on a ball, 5 blasting dust, 7 on his back (open).
+import {sfx} from '../sfx.js';
 import {bSet,bAim} from './kit.js';
 import {turnToward as turnTo} from '../lib/anim.js';
 import {clamp} from '../lib/math.js';
@@ -68,9 +69,9 @@ const ballItem={
   carry:(f,ctx)=>{const {ball}=ctx;return ball(f,[0,0,0],0.07,[0.08,0.06,0.2,4])},
 };
 const cue=(s,from,to,k,d,ctx)=>{const {noise,tell,tone}=ctx;
-if(to===2)tone(120,0.8,'sawtooth',0.07*k,0,500);if(to===3){tone(620,3.2,'sawtooth',0.05*k,0,60);noise(3.2,0.09*k,2200,0.7)}
-    if(to===4){tone(300,0.15,'square',0.12,0,-200);tone(160,0.6,'sawtooth',0.1,0.15,-90);tell('CLONK! The ball jams his hose!',1.8)}
-    if(to===7){noise(0.8,0.35,400,0.5);tone(50,0.8,'sine',0.3);tell('His bag BURSTS! He is on his back. Hit him!',2.2)}
+if(to===2)tone(120,0.8,'sawtooth',0.07*k,0,500);if(to===3){sfx('vacWhine',{k})}
+    if(to===4){sfx('vacRev');tell('CLONK! The ball jams his hose!',1.8)}
+    if(to===7){sfx('vacBlast');tell('His bag BURSTS! He is on his back. Hit him!',2.2)}
     if(to===1&&from===7)tell('He is back on his wheels, and angrier.',1.8);if(to===5)tone(90,0.4,'square',0.1*k,0,-50)
 };
 const live=(dt,live,m,ctx)=>{const {BP,BS,say}=ctx;

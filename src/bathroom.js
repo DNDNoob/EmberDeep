@@ -117,10 +117,10 @@ export function bathroomRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   function wipe(){
     if(!S.sit||G.done)return;
     const r=G.wipe(S.t);showPaper();
-    o.noise(0.18,0.12,2600,0.8);o.noise(0.12,0.08,1400,0.6);
-    if(r.k==='red'){o.tone(392,0.25,'sawtooth',0.06,0,-150);o.tone(330,0.3,'square',0.04,0.08,-120);
+    o.snd('bathTap');
+    if(r.k==='red'){o.snd('bathBuzz');
       if(r.hurt){if(o.damage&&o.damage()){finish({k:'dead',why:'bathroom'});return true}o.hurtFx&&o.hurtFx()}}
-    else if(r.k==='done'){o.tone(784,0.2,'triangle',0.06);o.tone(1046,0.3,'triangle',0.06,0.12);o.noise(0.1,0.15,1200,2,0.3);   // and the lock clicks open
+    else if(r.k==='done'){o.snd('bathDone');   // and the lock clicks open
       lockMat.emissive.setHex(0x2aff5a);lock.material.color.setHex(0x003300);lockLight.color.setHex(0x3aff6a)}
     return false;
   }
@@ -128,7 +128,7 @@ export function bathroomRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(on===S.sit)return;S.sit=on;
     if(on){S.stand={x:b.x,z:b.z,yaw:S.yaw,pitch:S.pitch};S.yaw=Math.PI;S.pitch=-0.12;o.noise(0.15,0.05,700,0.6)}
     else{
-      if(G.done&&!S.flush){S.flush=1;o.noise(1.6,0.22,500,0.5);o.noise(1.2,0.1,2400,0.7);o.tone(180,1.2,'sine',0.05,0.1,-90)}
+      if(G.done&&!S.flush){S.flush=1;o.snd('bathFlush')}
       const q=S.stand||{x:0,z:-1.8,yaw:Math.PI,pitch:0};walker.watch(0,q.x,q.z,0);b.x=q.x;b.z=q.z;S.yaw=q.yaw;S.pitch=q.pitch;paper.visible=false}
   }
   S.controlMode=()=>S.sit?'read':'walk';
@@ -156,10 +156,10 @@ export function bathroomRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         else if(press&&nearDoor()){
           if(!A.playing()){finish({k:'leave'});return}
           if(G.done){finish({k:'win',why:'bathroom',reds:G.redTotal});return}
-          o.tone(110,0.2,'square',0.05);o.noise(0.25,0.12,600,1);   // the handle rattles: locked
+          o.snd('bathHandle');   // the handle rattles: locked
         }
       }
-      if(S.said===0&&S.t>0.4){S.said=1;o.noise(0.12,0.2,900,2);o.tone(220,0.08,'square',0.05,0.05)}   // the bolt clicks shut behind you
+      if(S.said===0&&S.t>0.4){S.said=1;o.snd('bathBolt')}   // the bolt clicks shut behind you
     }
     // no instructions (door rooms are discovered, not explained): only a watcher's name label
     o.hud(A.watching?'<small>'+(A.label||'')+'</small>':'');
