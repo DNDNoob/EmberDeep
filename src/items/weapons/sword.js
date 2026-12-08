@@ -1,4 +1,5 @@
 // sword: a Blacksmith weapon (see src/weapons.js for the stat fields stats() returns).
+import {sfx} from '../../sfx.js';
 import {lv} from '../define.js';
 
 export default {
@@ -15,9 +16,9 @@ export default {
       shatter: A[0] ? 1.5 : 1, bleed: 0.3 * lv(L, 1), markOnBleed: !!A[1], step: A[2] ? 0.4 : 0, every: lv(L, 2) >= 5 ? 4 : 0,
       spin: 0.1 * lv(L, 3), spinStun: !!A[3], parry: lv(L, 4) ? 0.15 + 0.05 * lv(L, 4) : 0, parryQuake: !!A[4]}),
   // The swing's whoosh.
-  onSwing: (st, X) => { X.noise(0.16, 0.13, 1400, 0.8); },
+  onSwing: (st, X) => { sfx('swingSteel'); },
   // A blow lands on at least one monster.
-  onHit: (hits, X) => { X.tone(140, 0.12, 'square', 0.12, 0, -40); },
+  onHit: (hits, X) => { sfx('hitSteel'); },
   // The blade in the left hand (D: the hand frame, the swing pose and the drawing primitives from game.js).
   draw: (D) => {
     const {f, h, e, dir, at, seg, slab, lea, brass} = D;

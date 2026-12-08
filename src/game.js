@@ -87,6 +87,7 @@ import {mulberry32,hashStr} from './lib/rng.js';
 import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchTouch,latchLine,CHORD_NOTES} from './maze-puzzles.js';
 import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js';
 import {clamp} from './lib/math.js';
+import {tone,noise,sfx,bindAudio,setSfxEnv} from './sfx.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
 
 const $ = id => document.getElementById(id);
@@ -1888,8 +1889,8 @@ $('fieldworkRecord').addEventListener('click',()=>{
 });
 $('fieldworkPlay').addEventListener('click',()=>{
   initAudio();
-  if(DOOR_FIELDWORK[fieldworkChoice.value]?.cue==='chord')for(const [i,hz] of [330,495,660].entries())tone(hz,.25,'triangle',.14,i*.08);
-  else{tone(1750,.15,'sine',.07,0,360);tone(2400,.11,'sine',.05,.2,-330)}
+  if(DOOR_FIELDWORK[fieldworkChoice.value]?.cue==='chord')sfx('fieldworkChord');
+  else{sfx('fieldworkPing')}
 });
 function takeFieldworkPhoto(){
   if(!activeFieldwork()||!phone.open||fieldVisit.id!==fieldworkChoice.value)return;
@@ -2666,7 +2667,7 @@ const FX_TIMERS=['baby','hedge','moon','bob','pug','rat','plague','fat','loud','
 const FX_DUR={baby:120,hedge:120,moon:60,bob:120,form:120,fat:120,loud:30,tin:60,plague:120,pox:300,tickled:3};
 let TK=null,TS=null,wofOut=null,tinNode=null,BRK=null;
 // the first-person breaks (Walmart, the ad) are their own little 3D scenes, drawn instead of the maze while they run
-const brk=()=>BRK||(BRK=createBreaks(renderer,{ui:breakUI,onBeep:k=>{if(!ac)return;if(k==='ding'){tone(880,0.5,'sine',0.12);tone(660,0.8,'sine',0.1,0.28)}else tone(2350,0.08,'square',0.06)}}));
+const brk=()=>BRK||(BRK=createBreaks(renderer,{ui:breakUI,onBeep:k=>{if(!ac)return;if(k==='ding'){sfx('breakDing')}else tone(2350,0.08,'square',0.06)}}));
 const wofForm=()=>FX.baby>0?5:FX.hedge>0?4:FX.plague>0?3:FX.pug>0&&FX.rat>0?(FX.last==='rat'?2:1):FX.rat>0?2:FX.pug>0?1:0;   // 0 you, 1 pug, 2 rat, 3 plague rat, 4 hedgehog, 5 a crawling baby
 const wofSpeed=()=>(FX.baby>0?0.5:1)*(FX.hedge>0&&FX.curl===2?3.2:1)*(FX.fat>0?0.1:1)*(FX.tickled>0?0.3:1)*(FX.stag>0?0.35:1);
 const wofEye=()=>wofForm()===4?(FX.curl?0.3:0.38):[1,0.42,0.55,0.55,0.38,0.4][wofForm()];
@@ -2699,7 +2700,7 @@ function patParty(dt){
   const d=w?Math.hypot(w.x-P.x,w.z-P.z):99,k=Math.max(0,1-d/16);
   if(t0<0.05&&t>=0.05&&k>0){
     if(d<10)say('Pat: "WOOOOO-HOOOOO! WHAT A SPIN!"',2.8);
-    if(ac){tone(330,0.55,'sawtooth',0.14*k,0,520);tone(495,0.55,'square',0.05*k,0,780);tone(880,0.5,'sawtooth',0.12*k,0.6,-260);noise(0.9,0.05*k,1500,0.8)}
+    if(ac){sfx('patSpin',{k})}
   }
   if(t>=PAT_PARTY.shout&&t<PAT_PARTY.end&&k>0&&ac){   // a little shuffle beat: kick, hat, kick, hat
     const b0=Math.floor((t0-PAT_PARTY.shout)*4),b1=Math.floor((t-PAT_PARTY.shout)*4);
@@ -2804,7 +2805,7 @@ function wofPersonal(r){
   const i=r.i,sl=WOF_SLICES[i],mine=r.mine,coin=r.coin;
   const desc=i===7&&FX.loud>0?`Another pair on top of the last. Everything is now ${Math.pow(10,(FX.loudN||1)+1).toLocaleString()}x louder.`:WOF_DESC[i];
   announce(sl.name.toUpperCase()+'!',(mine?'':r.by+' spun. ')+desc,sl.col);
-  if(ac){tone(392,0.32,'sawtooth',0.09,0.1,-12);tone(370,0.32,'sawtooth',0.09,0.45,-12);tone(349,0.32,'sawtooth',0.09,0.8,-12);tone(330,1.1,'sawtooth',0.09,1.15,-40)} // sad trombone
+  if(ac){sfx('sadTrombone')} // sad trombone
   switch(i){
     case 0:if(mine)wofScene('walmart');break;
     case 1:wofScene('ad');break;   // everyone in the game sits through the ad
@@ -2888,7 +2889,7 @@ function giggle(x,z,vol,pitch){
     ng.gain.setValueAtTime(0.12*k,t);ng.gain.exponentialRampToValueAtTime(0.0001,t+0.09);s.connect(f);f.connect(ng);ng.connect(sfxBus);s.start(t,Math.random()*0.5);s.stop(t+0.1);
   }
 }
-function cough(){if(!ac)return;noise(0.22,0.3,650,1.3);tone(190,0.16,'sawtooth',0.1,0,-80);tone(170,0.16,'sawtooth',0.09,0.26,-70)}
+function cough(){if(!ac)return;sfx('cough')}
 
 /* ---------- the Tickle Monster ---------- */
 // walk a visitor one step along the maze towards (gx,gz): a distance field from the target's tile, refreshed each second or when it moves on
@@ -2956,7 +2957,7 @@ function rrShow(){   // join the table (or keep sitting at it) and react to what
   if(FX.frozen!=='roulette'){FX.frozen='roulette';if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}brk().start('roulette',()=>{},{rr:()=>RR,me:rrMe(),act:rrAct})}
   if(ac){if(RR.ev==='spin')for(let i=0;i<14;i++)tone(1400+Math.random()*300,0.02,'square',0.05,i*0.06);
     else if(RR.ev==='click')tone(900,0.05,'square',0.12);
-    else if(RR.ev==='bang'){noise(1.2,1,1400,0.5);noise(0.6,0.9,250,0.7);tone(60,0.9,'sawtooth',0.4,0,-30)}}
+    else if(RR.ev==='bang'){sfx('revolverBang')}}
   if(RR.phase==='end')rrEnd();
 }
 function rrAct(a){
@@ -3032,7 +3033,7 @@ function bombBoom(B0,d){
   if(away&&wofLive())say('Somewhere beyond the door, something goes BOOM.',3);
   if(away)noise(1.4,0.12,70,0.5);   // a muffled thud through the wall
   else{
-    noise(1.6,0.9*Math.max(0.25,k),110,0.5);noise(0.9,0.7*Math.max(0.2,k),700,0.6);tone(42,1.6,'sawtooth',0.45*Math.max(0.25,k),0,-22);
+    sfx('bombBlast',{k});
     pkShake=Math.max(pkShake,0.5+k*1.5);rumble(400,1,1);
     if(d<10)breakUI.flash(1);
   }
@@ -3254,7 +3255,7 @@ function wofTick(dt){
   if(!away)wofReplayTick(dt);
   // the hedgehog: hold Z (pad LB, touch CURL) to curl into a ball of spines, X (pad R3, touch ROLL) to roll
   // a baby cries now and then: a wail that wavers and falls
-  if(FX.baby>0&&!away&&!P.down){FX.cryT-=dt;if(FX.cryShow>0)FX.cryShow-=dt;if(FX.cryT<=0){FX.cryT=7+Math.random()*9;FX.cryShow=1.4;for(let i=0;i<3;i++){tone(520-i*30,0.35,'sawtooth',0.035,i*0.42,-160);tone(1040-i*60,0.3,'triangle',0.02,i*0.42,-300)}}}
+  if(FX.baby>0&&!away&&!P.down){FX.cryT-=dt;if(FX.cryShow>0)FX.cryShow-=dt;if(FX.cryT<=0){FX.cryT=7+Math.random()*9;FX.cryShow=1.4;sfx('babyCry')}}
   FX.curl=!away&&FX.hedge>0&&!P.down&&!FX.frozen?((held('hedgeCurl',keys)||pad.curl||touch.curl)?1:(held('hedgeRoll',keys)||pad.roll||touch.roll)?2:0):0;
   document.body.classList.toggle('hedgehog',FX.hedge>0&&!away);if(FX.hedge>0&&!away)hedgeButtons();
   if(FX.curl===1){P.inv=Math.max(P.inv,0.25);P.vx*=0.8;P.vz*=0.8}
@@ -3423,7 +3424,7 @@ function potDrink(i){
   if(potHeld()&&POT.holdK!=='sneeze'){say('You can\'t move to drink',1.2);return}
   const id=beltTake(k);if(!id)return;
   const p=potInfo(id);
-  tone(300,0.12,'sine',0.1,0,-80);tone(260,0.12,'sine',0.1,0.15,-80);tone(220,0.16,'sine',0.1,0.3,-60);
+  sfx('potionSip');
   say('You drink the '+p.name+'. '+p.you,3.2);
   const m={k:'pt',d:R.depth,id,x:r3(P.x),z:r3(P.z),w:'d',by:potMe(),yaw:r3(P.yaw)};
   if(potParts(id).some(q=>PFX[q]&&PFX[q].area))mpSend(m);
@@ -3471,7 +3472,7 @@ function potProjTick(dt){
   }
 }
 function potBurst(x,y,z,c,n=26,big=1){
-  noise(0.35,0.16,2600,1.2);tone(1900+Math.random()*300,0.18,'triangle',0.05,0,-600);
+  sfx('potionBurst');
   for(let i=0;i<n;i++){const a=Math.random()*6.283,u=Math.random()*2.2*big;
     POT.fx.push({x,y,z,vx:Math.cos(a)*u,vy:0.8+Math.random()*2.4*big,vz:Math.sin(a)*u,t:0,life:0.6+Math.random()*0.6,c,s:0.05+Math.random()*0.06})}
   POT.fx.push({x,y:0.06,z,ring:SPLASH*big,t:0,life:0.6,c});
@@ -3727,7 +3728,7 @@ function potTick(dt){
     {const b=ps('blur')?'blur(3px)':'';if(POT.blurK!==b){POT.blurK=b;if(!POT.stop)canvas.style.filter=b}}
     if(ps('regen')||ps('bwine')){POT.regT-=dt;if(POT.regT<=0){POT.regT=15/Math.max(pmag('regen'),pmag('bwine'));if(P.hp<maxHp()){P.hp=Math.min(maxHp(),P.hp+1);sfx('pick')}}}
     if(ps('hic')){POT.hicT-=dt;if(POT.hicT<=0){POT.hicT=1.5+Math.random()*2.5;if(P.y<=0){P.vy=2.3;P.y=0.001;tone(700,0.08,'sine',0.1,0,300)}}}
-    if(ps('sneeze')){POT.snzT-=dt;if(POT.snzT<=0){POT.snzT=5+Math.random()*4;potHold('sneeze',0.7);noise(0.3,0.25,1700,1.3);tone(500,0.2,'sawtooth',0.08,0,-200);say('Achoo!',0.8)}}
+    if(ps('sneeze')){POT.snzT-=dt;if(POT.snzT<=0){POT.snzT=5+Math.random()*4;potHold('sneeze',0.7);sfx('sneeze');say('Achoo!',0.8)}}
     if(ps('magnet'))for(const it of F.items){if(it.got||it.type==='shard'||it.type==='key'||it.type==='chest')continue;const dx=P.x-it.x,dz=P.z-it.z,d=Math.hypot(dx,dz);if(d<4.5*pmag('magnet')&&d>0.05){const k=Math.min(d,3*dt);it.x+=dx/d*k;it.z+=dz/d*k}}
     if(ps('fire')||ps('wyrm')){POT.fireT-=dt;if(POT.fireT<=0){POT.fireT=0.03;const a=P.yaw+(Math.random()-0.5)*0.5,u=3+Math.random()*2,y=Math.min(CAM_TOP,EYE*potEye())-0.15;
       POT.fx.push({x:P.x+Math.cos(P.yaw)*0.25,y,z:P.z+Math.sin(P.yaw)*0.25,vx:Math.cos(a)*u,vy:0.3+Math.random()*0.6,vz:Math.sin(a)*u,t:0,life:0.45,c:ps('drake')?[1,0.25,0.05]:[1,0.42,0.08],s:0.08,fire:1})}}
@@ -3842,7 +3843,7 @@ function potBrew(a,b){
   const p=potInfo(id),fresh=!POT.book.has(id);
   POT.book.add(id);potFinishBrew(id);
   if(id===SLUDGE){tone(110,0.5,'sawtooth',0.1,0,-40);return (a.ing!=null)!==(b.ing!=null)?'An ingredient and a potion do not mix. Murky Sludge.':'Murky Sludge. Well, it is something.'}
-  [523,659,784].forEach((f,i)=>tone(f*(1+p.tier*0.12),0.3,'triangle',0.1,i*0.1));
+  sfx('brewChime',{tier:p.tier});
   return (fresh?(p.mix?'A new blend! ':'A new recipe! '):'')+p.name+' ('+(p.debuff?'a debuff, for throwing; ':'a buff; ')+'tier '+p.tier+'). '+(p.debuff?p.mon:p.you);
 }
 function potAutoBrew(){
@@ -4225,7 +4226,7 @@ function wGainXp(id,a){
   if(!id||!SMITH.own[id]||!(a>0)||archiveRun)return;
   const L0=wLevelOf(SMITH.xp[id]).L;SMITH.xp[id]+=a;const L1=wLevelOf(SMITH.xp[id]).L;
   if(!W.saveT)W.saveT=setTimeout(()=>{W.saveT=0;smithSave()},1500);POT.hudK='';
-  if(L1>L0){smithSave();[659,880,1175].forEach((f,i)=>tone(f,0.25,'triangle',0.1,i*0.09));
+  if(L1>L0){smithSave();sfx('levelUp');
     say(WEAPON[id].name+' reached level '+L1+'!'+(L1===W_PATH_AT?' Visit the Blacksmith to choose its path.':L1===W_SECOND_AT?' Visit the Blacksmith: a second path, or a mutation.':''),3.2)}
 }
 const W_KILL_XP={0:12,1:20,2:8,4:18,5:16,8:4,9:80,10:22};
@@ -4341,7 +4342,7 @@ function wKill(s){
     earnMobResearch(s.type,'kill');
     if(mobResearch[s.type].counts[5]<researchTarget(researchMob(s.type),5))researchDrop(s.type,x,z);
   }
-  if(near){potBurst(x,0.5,z,s.type===2?[0.4,0.6,1]:s.type===1?[0.7,0.68,0.62]:[0.45,0.25,0.6],30,1);tone(110,0.5,'sawtooth',0.12,0,-80);noise(0.4,0.15,700,0.8)}
+  if(near){potBurst(x,0.5,z,s.type===2?[0.4,0.6,1]:s.type===1?[0.7,0.68,0.62]:[0.45,0.25,0.6],30,1);sfx('shadeDeath')}
   s.x=s.z=-99;s.state=0;s.pe=null;s.bleed=s.burnD=null;s.markT=0;s.down=40+Math.random()*30;s.hp=0;
   if(s.type===10){s.down=4;s.lv=(s.lv||1)+1;spiSync=1;if(near)say('The spider curls up... then skitters off into the dark. It will be back, bigger.',3.5)}   // level up, back soon
   if(s.type===8){s.down=0;slugSplit(s)}   // one gone, three more
@@ -4412,7 +4413,7 @@ function wHurt(s){
   if(W.parryT>0||W.safeT>0){
     if(s){s.stun=Math.max(s.stun,2.5);s.state=0;s.calm=6}
     if(W.parryT>0&&st.parryQuake){wRing(P.x,P.z,1.6,'#fff');const hs=[];for(const o of F.shades)if(o.x>0&&!o.dead&&o.type!==3&&Math.hypot(o.x-P.x,o.z-P.z)<1.6){const dx=o.x-P.x,dz=o.z-P.z,l=Math.hypot(dx,dz)||1;hs.push({i:F.shades.indexOf(o),d:0,st:2,kb:0.8,dx:r3(dx/l),dz:r3(dz/l)})}if(hs.length)wSend(hs)}
-    tone(1800,0.2,'triangle',0.12);tone(1200,0.3,'triangle',0.08,0.05);say(W.parryT>0?'Parried!':'Untouchable!',1.2);P.inv=1;return true;
+    sfx('parry');say(W.parryT>0?'Parried!':'Untouchable!',1.2);P.inv=1;return true;
   }
   if(st.block&&Math.random()<st.block){
     if(s){s.stun=Math.max(s.stun,1.5);if(st.blockBurn)wSend([{i:F.shades.indexOf(s),d:0,bu:1}])}
@@ -4472,7 +4473,7 @@ function smithCollide(){
 }
 function smithFx(q,t){
   const [x,y,z,hit]=q;spr(x,y,z,0.35,0.2,7,1,0.45,0.1,0.5,1);
-  if(hit&&(W.clangT||0)<t-0.4){W.clangT=t;const d=Math.hypot(x-P.x,z-P.z);if(d<10){const k=1-d/10;tone(1650,0.35,'triangle',0.09*k);tone(2470,0.25,'sine',0.05*k);noise(0.08,0.12*k,5000,3)}
+  if(hit&&(W.clangT||0)<t-0.4){W.clangT=t;const d=Math.hypot(x-P.x,z-P.z);if(d<10){const k=1-d/10;sfx('clang',{k})}
     for(let i=0;i<14;i++){const a=Math.random()*6.283,u=0.6+Math.random()*1.6;POT.fx.push({x,y,z,vx:Math.cos(a)*u,vy:1.2+Math.random()*1.6,vz:Math.sin(a)*u,t:0,life:0.5,c:[1,0.6,0.2],s:0.025})}}
 }
 const SMITH_LINES=['Steel does not care what it cuts. Pick one and I will make it sing.','Bring me gems and I will bring you an edge.','A blade is only half the work. The rest is how you swing it.','Down there, they only respect what hurts them.'];
@@ -4531,7 +4532,7 @@ function fizzMe(a){
   if(Math.random()<0.25)noise(0.12,0.08,4200+Math.random()*2000,2);
   if(P.fizz>=1){P.fizz=0.35;P.inv=0;say('You fizz over!',1.6);hurt(null)}
 }
-function fizzRattle(){if(!ac)return;for(let i=0;i<8;i++)noise(0.05,0.12,1200+i*120,3);tone(140,0.7,'square',0.04,0,60)}
+function fizzRattle(){if(!ac)return;sfx('fizzRattle')}
 function fizzPlayerTick(dt){
   if(P.fizzT>0)P.fizzT-=dt;else if(P.fizz>0)P.fizz=Math.max(0,P.fizz-0.12*dt);
   if(!FIZZ.el){   // foam creeping up from the bottom of the screen: lots of small soft bubbles over a brown wash
@@ -4583,7 +4584,7 @@ function grannyGrab(s){
   if(P.hug||P.down||state!=='play')return;
   P.hug={i:F.shades.indexOf(s),t:GRAN.hug,prog:0.15,last:0};P.vx=P.vz=0;
   grannyKiss();say('Granny has you in a big hug! CLICK as fast as you can to break free!',3);
-  if(ac){tone(220,0.6,'sine',0.12,0,-60);noise(0.5,0.2,400,0.7)}
+  if(ac){sfx('grannyHug')}
 }
 function grannyMash(){
   const h=P.hug;if(!h)return false;
@@ -4602,7 +4603,7 @@ function grannyHugTick(dt){
 function grannyFree(ok){
   const h=P.hug;if(!h)return;P.hug=null;
   const s=F.shades[h.i];
-  if(ok){say('You wriggle free!',1.8);P.inv=1.5;if(ac){tone(660,0.15,'triangle',0.1);tone(880,0.2,'triangle',0.1,0.1)}}
+  if(ok){say('You wriggle free!',1.8);P.inv=1.5;if(ac){sfx('hugBreak')}}
   else{say('Smothered in grandma rolls...',3);if(ac)tone(90,1.2,'sine',0.2,0,-40);P.ward=0;P.inv=0;P.hp=Math.min(P.hp,1);hurt(null)}
   if(MP.guest)mpSend({k:'gf',d:R.depth,i:h.i},MP.hostId);else if(s)grannyLet(s,P.x,P.z);
 }
@@ -4631,11 +4632,11 @@ function grannyWoozy(){
   if(ps('immune')){say('The Panacea clears the perfume right away',1.6);return}
   const was=P.woozy>0;P.woozy=GRAN.wooze;
   if(!was)say('Oof, that perfume... everything is swimming',2.4);
-  if(ac){noise(0.6,0.15,6000,0.7);tone(600,0.8,'sine',0.06,0,-250)}
+  if(ac){sfx('grannyPerfume')}
 }
 function grannyKiss(){
   say('Granny plants a big wet kiss on you!',2.4);
-  if(ac){noise(0.12,0.3,2500,4);tone(900,0.12,'sine',0.1,0.05,-500)}
+  if(ac){sfx('grannyKiss')}
   P.kissT=2.5;
 }
 function grannyPlayerTick(dt){
@@ -4670,7 +4671,7 @@ function emoteTick(dt){
   // the beat: a kick on every beat, a hat between, and a little bass line that changes with the dance
   const b=Math.floor((R.time-EMO.t0)*EMOTE_BPM/60*2);
   if(b!==EMO.beat&&ac){EMO.beat=b;const on=b%2===0,bars=[[55,55,65,49],[49,49,73,49],[62,62,55,69],[55,82,65,73],[73,65,55,49],[65,73,82,73]][EMO.id];
-    if(on){tone(60,0.18,'sine',0.12,0,-40);tone(bars[(b/2|0)%4],0.22,'sawtooth',0.03,0,-10)}else noise(0.04,0.03,7000,2)}
+    if(on){sfx('emoteBeat',{note:bars[(b/2|0)%4]})}else noise(0.04,0.03,7000,2)}
 }
 function emoteButton(){
   if(EMO.btn||!$('touch'))return;
@@ -4723,7 +4724,7 @@ function spiderEat(s,T){
 function spiderEaten(){
   if(P.eaten>0||P.down||state!=='play')return;
   P.eaten=2.6;P.web=SPI.lock;P.ko=0;say('The spider wraps you up and drags you into the dark...',3);
-  if(ac){noise(1.2,0.25,1800,0.8);tone(140,1.6,'sawtooth',0.12,0,-90)}
+  if(ac){sfx('spiderWrap')}
 }
 // a slug riding someone who has gone (left, fallen, off the floor) drops off where it can
 function slugRideCheck(s){
@@ -4751,14 +4752,14 @@ function slugOn(i){
   if(P.down||state!=='play'){if(!MP.guest)slugDrop(F.shades[i],P.x,P.z);else mpSend({k:'slf',d:R.depth,i,x:r3(P.x),z:r3(P.z)},MP.hostId);return}
   if(!P.slugs.includes(i))P.slugs.push(i);
   say(P.slugs.length>1?'Another slug! You cannot see a thing!':'A slug crawls up your leg and onto your face! '+slugKey()+' to peel it off.',3);
-  if(ac){noise(0.5,0.18,500,0.6);tone(180,0.4,'sine',0.06,0,-60)}
+  if(ac){sfx('slugOn')}
 }
 const slugKey=()=>devicePick('Press '+controlLabel('slugPeel'),'Press '+controlLabel('slugPeel'),'Tap '+controlLabel('slugPeel'));
 function slugPeel(){
   if(!P.slugs||!P.slugs.length||state!=='play'||P.down)return false;
   const i=P.slugs.pop(),x=P.x+Math.cos(P.yaw)*1.1,z=P.z+Math.sin(P.yaw)*1.1;
   if(MP.guest)mpSend({k:'slf',d:R.depth,i,x:r3(x),z:r3(z)},MP.hostId);else slugDrop(F.shades[i],x,z);
-  if(ac){noise(0.18,0.3,900,1.5);tone(320,0.12,'sine',0.08,0,-200)}
+  if(ac){sfx('slugOff')}
   say(P.slugs.length?'Peeled one off! '+P.slugs.length+' to go.':'You peel the slug off. Ugh.',1.6);
   return true;
 }
@@ -4767,7 +4768,7 @@ function webClear(){
   if(P.eaten>0)return;
   const had=(P.web||0)>0;P.web=0;if(POT.ps.hold>0)POT.ps.hold=0;
   say(had?'The webs fizz and dissolve away!':'Nothing sticky on you. You smell faintly of matches.',2);
-  if(had&&ac){noise(0.6,0.15,5000,1.2);tone(900,0.3,'sine',0.05,0,-500)}
+  if(had&&ac){sfx('webDissolve')}
 }
 // ---- downed (co-op)
 function koHelpers(){
@@ -4787,7 +4788,7 @@ function koUp(){   // a friend got you up: half a heart, and a limp
   if(!(P.ko>0))return;
   P.ko=0;P.hp=1;P.half=true;P.inv=3;researchFatal=null;
   say('Back on your feet... just. You can only limp until you are healed.',4);
-  if(ac){tone(440,0.2,'triangle',0.1);tone(660,0.3,'triangle',0.1,0.15)}
+  if(ac){sfx('koRecover')}
 }
 // helping a friend: E beside someone who is down (help them up) or wrapped tight (cut them loose), then stay close
 function helpTarget(){
@@ -4936,9 +4937,9 @@ function trollClubbed(dx,dz){
 }
 function trollThud(x,z,k){
   const d=Math.hypot(x-P.x,z-P.z);if(d>16)return;const v=clamp(1-d/16,0.1,1)*k;
-  noise(0.35,0.5*v,260,0.7);tone(55,0.45,'sine',0.35*v,0,-25);pkShake=Math.max(pkShake,0.45*v);if(d<5)rumble(160,0.6*v,0.4*v);
+  sfx('stomp',{v});pkShake=Math.max(pkShake,0.45*v);if(d<5)rumble(160,0.6*v,0.4*v);
 }
-function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;const v=1-d/14;tone(85,0.7,'sawtooth',0.14*v,0,-20);tone(62,0.8,'sawtooth',0.12*v,0.05,-15);noise(0.6,0.12*v,700,0.6)}
+function trollRoar(s){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d>14||!ac)return;const v=1-d/14;sfx('trollRoar',{v})}
 // What a creature descriptor in src/mobs/ may touch (docs/mobs.md): the draw primitives, the game state it reads (live getters, because F is
 // swapped per floor), and the helpers behavior needs. TG (targets) and MD (distance field) are set by the update loop before a tick.
 const MOB_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,spr,facingMoose,mobStage,DIRS,WALL_H,
@@ -5039,7 +5040,7 @@ function bShake(k,x,z){if(Math.hypot(x-P.x,z-P.z)<9)pkShake=Math.max(pkShake,k)}
 // a boss part or a minion has died (the host, from wKill)
 function bossKill(s){
   const x=s.x,z=s.z,D=BOSSES[s.boss],near=Math.hypot(x-P.x,z-P.z)<14,col=hex3(D.col);
-  if(near){potBurst(x,0.4,z,s.role==='decoy'?[0.75,0.7,0.6]:col,s.role==='main'?60:24,s.role==='main'?2:1);tone(s.role==='main'?70:160,0.5,'sawtooth',0.12,0,-60);noise(0.4,0.15,700,0.8)}
+  if(near){potBurst(x,0.4,z,s.role==='decoy'?[0.75,0.7,0.6]:col,s.role==='main'?60:24,s.role==='main'?2:1);sfx('bossDown',{main:s.role==='main'})}
   s.x=s.z=-99;s.dead=true;s.hp=0;s.state=0;s.pe=null;s.bleed=s.burnD=null;s.markT=0;s.down=0;s.hpShow=0;
   if(s.role==='add'){if(s.killer===potMe()&&Math.random()<0.5){wallet++;R.gems++;store.set('wallet',wallet)}return}
   if(s.role==='decoy')return;
@@ -5060,7 +5061,7 @@ function bossStart(quiet){
   if(m&&!MP.guest){const n=Math.max(1,mpTargets().length),k=1+0.75*(n-1);for(const q of F.shades)if(q.type===6&&(q.role==='main'||q.role==='part')){q.hpMax=Math.round(q.hpMax*k);q.hp=q.hpMax}}   // +75% for each extra player
   if(!MP.guest&&!quiet)mpSend({k:'bst',d:R.depth});
   const D=bDef();bossCard(D.name,D.hint+(F.boss.cyc?'  ·  round '+(F.boss.cyc+1):''));
-  tone(55,1.6,'sawtooth',0.18,0,-20);tone(82,1.6,'sawtooth',0.12,0.05,-25);noise(1.2,0.12,300,0.5);rumble(400,0.6,0.6);
+  sfx('bossIntro');rumble(400,0.6,0.6);
   if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won)say(D.taunt,2.2)},1600);
   if(D.start)D.start(BOSS_CTX);
   {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&!D.noHintRepeat)say(D.hint+'.',4)},4200)}
@@ -5074,7 +5075,7 @@ function bossWin(){
   P.shards=3;wallet+=g;R.gems+=g;R.score+=1000*(B.i+1)*(1+B.cyc);store.set('wallet',wallet);
   const rare=[9,10,11,12],got=[];for(let k=0;k<3;k++){const i=rare[(Math.random()*rare.length)|0];POT.bag[i]++;got.push(INGREDIENTS[i].name)}potSaveBag();POT.hudK='';
   if(!archiveRun){const T=bossTrophies(),e=T[D.id]||{n:0,best:0};e.n++;e.best=Math.max(e.best,R.depth);T[D.id]=e;store.set('trophies',T);hub.setTrophies?.(T,adminOverride)}
-  [523,659,784,1046].forEach((f,i)=>{tone(f,0.5,'triangle',0.12,i*0.14);tone(f/2,0.6,'sine',0.08,i*0.14)});
+  sfx('bossWin');
   wGainXp(wHeld(),80+25*B.i);
   bossCard(D.name+' is defeated!','+'+g+' gems  ·  '+got.join(', ')+'  ·  a trophy for the lobby');
   say(mob?mob.name+' research complete. Return to the elevator.':'The seal is broken. The way down is open.',5);
@@ -5140,7 +5141,7 @@ function bOpen(s,frac,t,cap){
 }
 // (the old name, for anything still calling it)
 function bossBlow(s,frac,vt){bOpen(s,frac,vt,0.13);if(s&&!MP.guest)s.stun=Math.max(s.stun,vt)}
-function bpBlowFx(x,z){if(Math.hypot(x-P.x,z-P.z)<14){tone(90,0.5,'sawtooth',0.18,0,-50);noise(0.4,0.2,600,0.6);bShake(0.5,x,z)}potBurst(x,0.6,z,hex3(bDef().col),40,1.5)}
+function bpBlowFx(x,z){if(Math.hypot(x-P.x,z-P.z)<14){sfx('bossBlow');bShake(0.5,x,z)}potBurst(x,0.6,z,hex3(bDef().col),40,1.5)}
 // how much of a weapon's blow gets through: the boss's armor, unless something has opened it up
 function bossArmor(s){
   if(s.type!==6||s.role==='add'||s.role==='decoy')return 1;
@@ -5159,14 +5160,14 @@ function bpAct(i,who,at){
 function bpTake(id,who){const it=BP.items.find(q=>q.id===id);if(!it||it.holder||BP.items.some(q=>q.holder===who))return;it.holder=who;it.rk=-1;BP.dirty=true}
 function bpSound(k,p){
   const d=Math.hypot(p.x-P.x,p.z-P.z);if(d>18)return;const v=1-d/18;
-  if(k==='bait'){tone(660,0.1,'triangle',0.06*v);tone(880,0.1,'triangle',0.05*v,0.08)}
-  else if(k==='snuff'){noise(0.35,0.12*v,1500,1);tone(240,0.3,'sine',0.03*v,0,-120)}
-  else if(k==='light'){noise(0.2,0.1*v,3000,2);tone(520,0.25,'triangle',0.05*v,0,200)}
-  else if(k==='boing'){tone(330,0.25,'square',0.09*v,0,500);tone(660,0.2,'triangle',0.06*v,0.03,300)}
-  else if(k==='roar'){noise(1.2,0.35*v,700,0.5);tone(70,0.8,'sawtooth',0.2*v,0,-30)}
-  else if(k==='gate'){for(let i=0;i<4;i++)noise(0.08,0.16*v,1800,2,i*0.07);tone(110,0.5,'square',0.08*v,0.2,-30)}
-  else if(k==='lever'){tone(160,0.2,'square',0.1*v);noise(0.3,0.12*v,900,1,0.1)}
-  else if(k==='trap'){noise(0.25,0.2*v,500,0.8);tone(80,0.3,'sine',0.15*v)}
+  if(k==='bait'){sfx('bossBait',{v})}
+  else if(k==='snuff'){sfx('bossSnuff',{v})}
+  else if(k==='light'){sfx('bossLight',{v})}
+  else if(k==='boing'){sfx('bossBoing',{v})}
+  else if(k==='roar'){sfx('bossRoar',{v})}
+  else if(k==='gate'){sfx('bossGate',{v})}
+  else if(k==='lever'){sfx('bossLever',{v})}
+  else if(k==='trap'){sfx('bossTrap',{v})}
 }
 // the host's turn for the props: timers, pickups, and what each trick does
 function bpHost(dt,TG){
@@ -5295,7 +5296,7 @@ function bzStep(h,dt,live,me){
       break}
     case 'ddr':if(!h.on){h.on=1;if(live)danceStart(h)}break;
     case 'freeze':if(!h.on){h.on=1;BS.frz={t:0,life:h.life,n:h.n,hit:false};$('chill').style.boxShadow='inset 0 0 160px rgba(255,40,30,.65)';
-      for(let i=0;i<h.n;i++){tone(880,0.18,'square',0.12,0.35+i*0.55);tone(698,0.3,'square',0.12,0.55+i*0.55)}say('CUCKOO! Freeze!',1.5)}break;
+      for(let i=0;i<h.n;i++){sfx('cuckooCall',{i})}say('CUCKOO! Freeze!',1.5)}break;
     case 'dust':if(!h.on){h.on=1;if(live&&d<h.r){BS.dust=4;say('A cloud of dust! You can barely see.',1.6)}noise(0.6,0.2,500,0.5)}break;
   }
 }
@@ -5437,7 +5438,7 @@ function ringsTick(dt){
   RG.sy=(RG.sy||0)-dt;if(MP.on&&RG.sy<=0){RG.sy=5;mpSend({k:'ringq',d:R.depth,q:RG.q.slice()})}   // for anyone who has just come down
 }
 function ringsWarn(){
-  const RG=F.rings;tone(46,2.6,'sawtooth',0.07,0,-6);noise(2.6,0.06,180,0.4);rumble(500,0.3,0.3);
+  const RG=F.rings;sfx('ringsWarn');rumble(500,0.3,0.3);
   if(!RG.said){RG.said=1;say('The floor shudders. Something in this maze is about to turn...',3)}
 }
 function ringsStart(p){
@@ -5446,7 +5447,7 @@ function ringsStart(p){
   for(const it of F.items)if(!it.got)add(it,'x','z');
   for(const n of F.npcs)add(n,'x','z');
   if(!MP.guest)for(const s of F.shades){if(s.x>0)add(s,'x','z');else if(s.hx!==undefined)add(s,'hx','hz')}
-  noise(0.5,0.25,300,0.6);tone(60,0.8,'sawtooth',0.1,0,-20);
+  sfx('ringsGrind');
   if(!RG.said2){RG.said2=1;say('Two of the rings grind round, opposite ways!',2.5)}
 }
 function ringsStep(dt){
@@ -5474,7 +5475,7 @@ function ringsCommit(){
   for(const q of A.objs){const [x,z]=ringRot(q.x0,q.z0,q.sg*Math.PI/2);q.o[q.xk]=x;q.o[q.zk]=z;ringsTurnTiles(q.o,q.sg)}
   ringsTurnLayer(A.a,A.da);ringsTurnLayer(A.b,-A.da);
   F.dist=bfs(F.g,F.W,F.H,F.start.tx,F.start.ty);
-  noise(0.4,0.2,150,0.6);tone(50,0.4,'sine',0.2);
+  sfx('ringsSettle');
 }
 // catch up with the host's rings (someone who has just come down, or missed a turn)
 function ringsSnap(q){
@@ -5539,7 +5540,7 @@ function rangerDefeat(owner,s,x,z,p){
 }
 function rangerBurst(x,y,z){
   if(Math.hypot(x-P.x,z-P.z)<12){
-    noise(0.48,0.26,460,0.85);tone(100,0.3,'triangle',0.15,0,-58);
+    sfx('rangerBurst');
     wRing(x,z,0.85,'#d0ff70');
   }
   potBurst(x,y+0.32,z,[0.64,1,0.31],36,1);
@@ -5698,7 +5699,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
     }
     store.set('honeyGear',honeyGear);sfx('shard');
   },
-  gems:n=>{wallet+=n;R.gems+=n;store.set('wallet',wallet)},sfx:n=>sfx(n),
+  gems:n=>{wallet+=n;R.gems+=n;store.set('wallet',wallet)},sfx:(n,o)=>sfx(n,o),
   neon:{party:()=>NR.party,send:m=>mpSend({...m,room:doorVisit?.i,train:NR.party?.id}),peers:()=>NR.peers,take:()=>NR.events.splice(0)},
   mooseSpikes:()=>P.spikeTraps,useMooseSpike:()=>{if(P.spikeTraps<1)return false;P.spikeTraps--;return true},
   mooseGems:()=>previewStamina?.mooseGems??wallet,
@@ -6993,7 +6994,7 @@ function pkRecord(tx,ty){const a=R.pk[R.depth]||(R.pk[R.depth]=[]);if(!a.some(q=
 function pkApply(x,y,quiet){
   if(!Number.isInteger(x)||!Number.isInteger(y)||pkWhy(x,y))return false;
   pkOpen(x,y);pkRecord(x,y);pkFx.push(...pkDebris(x,y));
-  if(!quiet){const d=Math.hypot(x+0.5-P.x,y+0.5-P.z);if(d<12){const v=clamp(1-d/12,0.2,1);noise(0.3,0.45*v,500,0.8);tone(90,0.25,'sawtooth',0.18*v,0,-50);pkShake=Math.max(pkShake,0.5*v)}}
+  if(!quiet){const d=Math.hypot(x+0.5-P.x,y+0.5-P.z);if(d<12){const v=clamp(1-d/12,0.2,1);sfx('pickBlow',{v});pkShake=Math.max(pkShake,0.5*v)}}
   return true;
 }
 // after a floor is rebuilt (or its gate opens) the holes already made for this floor come back
@@ -7021,7 +7022,7 @@ function usePick(){
   pkApply(a.tx,a.ty,true);
   P.pick--;P.inv=Math.max(P.inv,0.4);
   mpSend({k:'pk',d:R.depth,x:a.tx,y:a.ty});
-  noise(0.5,0.7,380,0.7);noise(0.25,0.5,1800,1);tone(70,0.4,'sawtooth',0.3,0,-40);tone(180,0.08,'square',0.25,0.03,-100);tone(1400,0.12,'triangle',0.12,0.01,-800);
+  sfx('pickBreak');
   pkShake=1;rumble(260,0.9,0.6);
   say('The wall gives way. The pick crumbles in your hands.',3.5);
   mpSys(myName()+' broke through a wall');
@@ -7083,7 +7084,7 @@ function collect(it,confirmed=false){
     case 'chest':wallet+=8;R.gems+=8;R.score+=60*R.depth;store.set('wallet',wallet);sfx('shard');say('You slipped through the wall. A hidden cache: 8 gems',4);break;
     case 'key':P.keys++;sfx('key');say('You found the gate key',2.5);break;
     case 'heart':if(P.hp<maxHp())P.hp=Math.min(maxHp(),P.hp+1);else R.score+=25;sfx('pick');break;
-    case 'ingr':POT.bag[it.ing]++;potSaveBag();POT.hudK='';tone(1046,0.1,'triangle',0.08);tone(1318,0.14,'triangle',0.07,0.07);say(INGREDIENTS[it.ing].name+(POT.bag[it.ing]>1?' ('+POT.bag[it.ing]+')':'')+'. The Brewer can use this.',2);break;
+    case 'ingr':POT.bag[it.ing]++;potSaveBag();POT.hudK='';sfx('ingredient');say(INGREDIENTS[it.ing].name+(POT.bag[it.ing]>1?' ('+POT.bag[it.ing]+')':'')+'. The Brewer can use this.',2);break;
   }
   if(!it.loc)mpSend({k:'got',d:R.depth,i:F.items.indexOf(it)});
 }
@@ -7805,7 +7806,7 @@ function riddleJudge(s,guess){
   s.judging=true;
   const finish=ok=>{
     s.judging=false;
-    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);tone(196,0.22,'sine',0.07,0,262);return}
+    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);sfx('latchOpen');return}
     s.tries=(s.tries|0)+1;const left=3-s.tries;
     const line=left>0?'That is not it. '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The hall stays shut.';
     riddleBroadcast(s,line);say(line,3);
@@ -8348,6 +8349,7 @@ addEventListener('gamepadconnected',()=>{});
 
 /* ---------- audio (all synthesized) ---------- */
 let ac=null,master=null,sfxBus=null,CHASE={n:0,near:99},muted=store.get('muted',false),noiseBuf=null;
+setSfxEnv({back:()=>!!(F&&F.back)});   // the one piece of game state the sound table reads: the Humming Rooms change the footsteps
 function initAudio(){
   if(ac){if(ac.state==='suspended')ac.resume();return}
   try{
@@ -8359,7 +8361,8 @@ function initAudio(){
     initAmbience(ac,buses.ambience,noiseBuf);
     // low ambient drone
     for(const[f,v]of[[55,0.05],[82.6,0.03],[110.7,0.015]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(sfxBus);o.start()}
-  }catch(e){ac=null}
+    bindAudio(ac,sfxBus,noiseBuf);
+  }catch(e){ac=null;bindAudio(null)}
 }
 // fluorescent buzz and the air handling of the humming rooms
 let humG=null,hvG=null,humB=-1,hvB=-1;
@@ -8379,16 +8382,6 @@ function setHum(){
   if(h!==hvB){hvB=h;hvG.gain.setTargetAtTime(h,ac.currentTime,0.5)}
 }
 function toggleMute(){muted=!muted;store.set('muted',muted);if(master)master.gain.value=muted?0:0.55;say(muted?'Sound off':'Sound on',1)}
-function tone(freq,dur,type,vol,when,slide,pan){
-  if(!ac)return;
-  const t=ac.currentTime+(when||0),o=ac.createOscillator(),g=ac.createGain();
-  o.type=type||'sine';o.frequency.setValueAtTime(freq,t);
-  if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(20,freq+slide),t+dur);
-  g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(vol||0.2,t+0.012);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-  o.connect(g);let out=g;
-  if(pan&&ac.createStereoPanner){const p=ac.createStereoPanner();p.pan.value=clamp(pan,-1,1);g.connect(p);out=p}
-  out.connect(sfxBus);o.start(t);o.stop(t+dur+0.05);
-}
 const shipVoiceBuffers=new Map();
 let currentShipVoice=null,shipVoiceTurn=0;
 async function playShipVoice(id){
@@ -8408,56 +8401,6 @@ async function playShipVoice(id){
     currentShipVoice=source;
     source.start(ac.currentTime+(id==='warning'?0.61:0));
   }catch(error){console.warn('Ship Computer audio could not play',error)}
-}
-function noise(dur,vol,freq,q,when){
-  if(!ac)return;
-  const t=ac.currentTime+(when||0),s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();
-  s.buffer=noiseBuf;s.loop=true;f.type='bandpass';f.frequency.value=freq;f.Q.value=q||1;
-  g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur);
-  s.connect(f);f.connect(g);g.connect(sfxBus);s.start(t,Math.random()*0.5);s.stop(t+dur+0.02);
-}
-function sfx(n){
-  switch(n){
-    case 'shipWarning':tone(790,0.21,'triangle',0.25);tone(612,0.28,'triangle',0.25,0.27);break;
-    case 'shipLand':case 'shipFall':
-      noise(0.66,0.28,118,0.95);tone(55,0.58,'triangle',0.36,0,-25);
-      if(n==='shipFall')noise(0.32,0.38,365,0.9,0.12);
-      break;
-    case 'washFace':noise(0.7,0.19,1750,0.71);noise(0.17,0.13,2650,0.9,0.32);break;
-    case 'scare':tone(70,1.4,'sawtooth',0.55,0,-30);tone(466,1.1,'square',0.22,0,-260);tone(493,1.1,'sawtooth',0.22,0.02,-300);
-      tone(1250,0.6,'sawtooth',0.18,0.05,-900);noise(1.3,0.7,1600,0.6);noise(0.5,0.6,300,0.8);break;
-    case 'step':if(F&&F.back)noise(0.12,0.1,110+Math.random()*50,0.8);else noise(0.09,0.12,260+Math.random()*120,1.2);break;
-    case 'watch':tone(196,1.8,'sine',0.05);tone(207.6,1.8,'sine',0.05);break;
-    case 'gone':noise(0.4,0.07,1700,0.7);tone(240,0.5,'sine',0.04,0,-120);break;
-    case 'powerdown':tone(120,1.5,'sawtooth',0.1,0,-98);noise(0.12,0.2,2600,2);break;
-    case 'powerup':noise(0.1,0.25,3000,2);tone(45,0.5,'sawtooth',0.1,0,80);break;
-    case 'knock':{const pan=Math.random()*2-1,n=2+((Math.random()*3)|0);for(let i=0;i<n;i++)tone(74,0.13,'sine',0.11,i*0.27,-22,pan);break}
-    case 'noclip':tone(520,0.6,'sine',0.08,0,-320);tone(780,0.6,'sine',0.05,0.05,-480);noise(0.45,0.08,5200,4);break;
-    case 'gem':tone(1320,0.12,'triangle',0.12);tone(1760,0.16,'triangle',0.1,0.06);break;
-    case 'shard':[660,880,1320,1760].forEach((f,i)=>tone(f,0.5,'sine',0.14,i*0.09));break;
-    case 'oil':tone(330,0.25,'triangle',0.15,0,220);noise(0.3,0.08,900,2);break;
-    case 'pick':tone(740,0.12,'square',0.06);tone(988,0.2,'square',0.06,0.08);break;
-    case 'flash':noise(0.6,0.4,2400,0.6);tone(1800,0.5,'sine',0.15,0,-1500);break;
-    case 'hurt':tone(160,0.35,'sawtooth',0.25,0,-100);noise(0.25,0.3,400,1);break;
-    case 'growl':tone(70,0.8,'sawtooth',0.14,0,40);break;
-    case 'moose':tone(104,.95,'triangle',.34,0,-43);tone(185,.68,'sawtooth',.10,.09,-103);tone(244,.48,'triangle',.09,.18,-128);noise(.54,.09,500,1);break;
-    case 'scout':tone(780,.09,'sine',.027);tone(1040,.12,'sine',.022,.09);break;
-    case 'seal':tone(110,0.4,'square',0.08,0,-30);break;
-    case 'descend':[440,330,247,165].forEach((f,i)=>tone(f,0.6,'triangle',0.14,i*0.12));break;
-    case 'ding':tone(1046,0.22,'sine',0.16);tone(1568,0.32,'sine',0.11,0.07);break;
-    case 'die':tone(220,1.6,'sawtooth',0.2,0,-180);break;
-    case 'jump':tone(190,0.13,'sine',0.07,0,140);break;
-    case 'jet':noise(0.16,0.11,160,0.7);tone(120,0.14,'sawtooth',0.035,0,90);break;
-    case 'spike':noise(0.07,0.22,3200,3);break;
-    case 'door':tone(90,0.8,'sawtooth',0.14,0,-40);noise(0.7,0.2,300,1);break;
-    case 'key':tone(1046,0.15,'triangle',0.12);tone(1568,0.3,'triangle',0.12,0.1);break;
-    case 'drain':tone(900,0.6,'sine',0.16,0,-720);break;
-    case 'scrape':noise(0.2,0.12,140,2);break;
-    case 'fizz':noise(.35,.24,3100,.7);tone(920,.24,'sine',.07,0,-470);break;
-    case 'squelch':noise(.45,.17,480,.65);tone(180,.3,'sine',.08,0,-70);break;
-    case 'thump':noise(.17,.21,200,.85);tone(72,.23,'sine',.13,0,-25);break;
-    case 'beat':tone(58,0.14,'sine',0.35);tone(52,0.16,'sine',0.25,0.17);break;
-  }
 }
 
 /* ---------- the watcher: seen at the far end of a corridor, gone when you look back ---------- */
@@ -8526,7 +8469,7 @@ function beginWallClip(dest,vx,vz,yaw){
   P.x=x;P.z=z;P.vx=P.vz=P.vy=0;P.y=0;P.clipRunup=0;P.unseen=true;
   if(yaw!=null)P.yaw=yaw;
   const f=$('fade').style;f.transition='none';f.opacity='0.55';
-  tone(52,0.9,'sine',0.2,0,-18);noise(0.75,0.22,110,0.4);tone(140,0.16,'sine',0.05,0.28,-30);
+  sfx('wallClip');
   return true;
 }
 function wallClipTick(dt){
@@ -8555,7 +8498,7 @@ function triggerCastleHatch(x,y,z){
   if(!F?.castle||Math.abs(y-CASTLE_GALLERY)>.11)return;
   const index=castleHatchAt(F.castle,x,z);
   if(startCastleHatch(F.castle.hatches[index],R.time)&&Math.hypot(x-P.x,z-P.z)<6){
-    noise(.28,.20,290,.75);tone(100,.22,'triangle',.11,0,-55);
+    sfx('castleHatch');
   }
 }
 function update(dt){
@@ -8686,7 +8629,7 @@ function update(dt){
     const crowd=latchBodies();
     latchTick(F.latch,crowd,R.time);
     const held=latchHeld(F.latch,crowd);
-    if(held&&latchNeeded(F.latch,crowd)&&!F.latch.was){F.latch.was=true;tone(196,0.22,'sine',0.07,0,262)}
+    if(held&&latchNeeded(F.latch,crowd)&&!F.latch.was){F.latch.was=true;sfx('latchOpen')}
     else if(!held)F.latch.was=false;
     if(!F.latch.stood&&latchTouch(F.latch,{x:P.x,z:P.z})){F.latch.stood=true;say(latchLine(F.latch,'step'),2.8)}
     chordHear(dt,crowd);
@@ -8899,7 +8842,7 @@ function update(dt){
       const k=1-bd/16,rx=-Math.sin(P.yaw),rz=Math.cos(P.yaw);
       const pan=((tx-P.x)*rx+(tz-P.z)*rz)/Math.max(bd,0.5);
       const base=P.shards>=3?523:880;
-      tone(base,0.35,'sine',0.02+0.2*k*k,0,0,pan);tone(base*1.5,0.3,'sine',0.01+0.1*k*k,0.07,0,pan);
+      sfx('shardHum',{base,k,pan});
     }
   }
 }
@@ -11213,6 +11156,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

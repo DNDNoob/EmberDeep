@@ -405,23 +405,23 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(local&&party&&!A.watching)o.neon.send({k:'nrHit',id:P.t.id});
     const t=P.t,v=t.kind==='alien'?NEON_PTS.alien+(t.off>6?NEON_PTS.far:0):NEON_PTS[t.kind];
     if(local){S.score+=v;if(t.kind==='astronaut')S.friendly++;sayBoard();
-      o.noise(0.08,0.25,1800,1.5);o.tone(t.kind==='astronaut'?140:520,0.12,t.kind==='astronaut'?'sawtooth':'triangle',0.07,0,t.kind==='astronaut'?-60:200);
-      if(t.kind==='boss'){o.tone(392,0.15,'square',0.05,0.1);o.tone(523,0.15,'square',0.05,0.25);o.tone(784,0.3,'square',0.05,0.4)}}
+      o.snd('neonCutout',{astro:t.kind==='astronaut'});
+      if(t.kind==='boss'){o.snd('neonFanfare')}}
     const pp=pops.find(z=>z.t<=0)||pops[0];pp.s.material.map=popOf(v);pp.s.material.needsUpdate=true;pp.s.position.copy(pt);pp.t=1;pp.s.visible=true;
   }
   // a comet shot out of the air (local: by you, so it scores), or the alien hit (everyone's blows count against its health)
   function hitComet(K,local=true){
     if(K.gone||K.landed)return;K.gone=true;K.g.visible=false;for(const tm of K.tail)tm.visible=false;burst(K.g.position,K.col,14);
     if(!S.hits.includes(K.c.id))S.hits.push(K.c.id);
-    if(local){S.score+=NEON_PTS.comet;sayBoard();o.noise(0.25,0.2,2500,1);o.tone(880,0.12,'triangle',0.06,0,400);
+    if(local){S.score+=NEON_PTS.comet;sayBoard();o.snd('neonComet');
       const pp=pops.find(z=>z.t<=0)||pops[0];pp.s.material.map=popOf(NEON_PTS.comet);pp.s.material.needsUpdate=true;pp.s.position.copy(K.g.position);pp.t=1;pp.s.visible=true;
       if(party&&!A.watching)o.neon.send({k:'nrHit',id:K.c.id})}
   }
   function hitAlien(pt,local=true){
     if(AS.dead||AS.gone||AS.hp<=0)return;AS.hp--;AS.flash=0.15;burst(pt,0x39ff6e,6);
-    if(local){S.score+=NEON_PTS.bossHit;sayBoard();o.tone(140,0.15,'sawtooth',0.06,0,-60);o.noise(0.1,0.12,1200,1.5);if(party&&!A.watching)o.neon.send({k:'nrHit',id:9000})}
+    if(local){S.score+=NEON_PTS.bossHit;sayBoard();o.snd('neonBossHit');if(party&&!A.watching)o.neon.send({k:'nrHit',id:9000})}
     if(AS.hp<=0){AS.dead=true;AS.endT=S.bt;S.score+=NEON_PTS.boss;sayBoard();   // it falls, and everyone on the train gets the bonus
-      o.tone(90,1.4,'sawtooth',0.12,0,-60);o.noise(1.4,0.3,500,0.5);o.tone(392,0.15,'square',0.05,0.5);o.tone(523,0.15,'square',0.05,0.65);o.tone(784,0.4,'square',0.05,0.8);
+      o.snd('neonBossDown');
       const pp=pops.find(z=>z.t<=0)||pops[0];pp.s.material.map=popOf(NEON_PTS.boss);pp.s.material.needsUpdate=true;pp.s.position.copy(pt);pp.t=1.5;pp.s.visible=true;o.say('The alien falls! +'+NEON_PTS.boss,2.5)}
   }
   function fire(){
@@ -434,7 +434,7 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const from=muzzle.getWorldPosition(new THREE.Vector3()),to=hit?hit.point:ray.ray.at(30,new THREE.Vector3());
     const b=bolts.find(z=>z.t<=0)||bolts[0];b.m.position.copy(from);b.m.lookAt(to);b.m.scale.set(1,1,from.distanceTo(to));b.t=0.12;b.m.visible=true;
     muzzle.material.opacity=1;
-    o.tone(1400,0.09,'square',0.035,0,-1100);o.noise(0.05,0.05,5000,2);
+    o.snd('neonShot');
     let id=-1;
     if(hit){const P=panels.find(P=>P.front===hit.object);
       if(P){hitPanel(P,hit.point);id=P.t.id}
@@ -467,9 +467,9 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         S.v+=THREE.MathUtils.clamp(want-S.v,-2*dt,1.2*dt);S.s=Math.min(end,S.s+S.v*dt);
         if(!S.bossDone&&left<0.5&&S.v<0.3&&S.bt<0){S.bt=0;o.say('Something stirs in the pit...',2)}
         if(S.bossDone&&left<0.5&&S.v<0.3){S.ended=true;S.endT=S.t;S.tier=neonTier(S.score);sayBoard();prizeModels[S.tier].visible=true;
-          o.tone(523,0.18,'triangle',0.08);o.tone(659,0.18,'triangle',0.08,0.15);o.tone(784,0.18,'triangle',0.08,0.3);o.tone(1046,0.4,'triangle',0.08,0.45)}
+          o.snd('neonStart')}
       }
-      if(S.t>0.5&&S.t-dt<=0.5){o.tone(880,0.4,'sine',0.06);o.tone(1320,0.6,'sine',0.04,0.05)}   // the bell
+      if(S.t>0.5&&S.t-dt<=0.5){o.snd('neonBell')}   // the bell
       if(S.bt>=0&&!S.bossDone){S.bt+=dt;if((AS.dead&&S.bt-AS.endT>3)||S.bt>NEON.bossFor){S.bossDone=true;if(!AS.dead&&!AS.gone){AS.gone=true;AS.endT=S.bt;o.say('The alien sinks back into its pit. The ride rolls on...',2.5)}}}
       if(!S.ended&&S.t>NEON.start){S.cd-=dt;if(press&&S.cd<=0){fire();S.holdT=0}else if(pressNow){S.holdT+=dt;if(S.holdT>=NEON.hold&&S.cd<=0){fire();S.holdT=0}}}
       if(S.ended&&press&&S.t-S.endT>1.2){finish({k:'win',why:'neonride',score:S.score,tier:S.tier,friendly:S.friendly,shots:S.shots,hits:S.hits.length});return}
@@ -531,18 +531,18 @@ export function neonRideRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       for(const R of arms){let a=0.15;
         for(const K of comets){if(K.c.hand!==R.sx)continue;const d=bt-K.c.t;if(d>-0.95&&d<0.45){a=d<-0.15?THREE.MathUtils.lerp(0.15,2.7,Math.min(1,(d+0.95)/0.6)):THREE.MathUtils.lerp(2.7,-0.6,Math.min(1,(d+0.15)/0.6));break}}
         R.sh.rotation.x=-a;R.sh.rotation.z=R.sx*0.25;R.el.rotation.x=-Math.max(0,a-1.4)*0.6}
-      if(on&&!S.bossDone&&bt>0.2&&bt-dt<=0.2){o.tone(70,1.6,'sawtooth',0.1,0,-25);o.noise(1.8,0.2,400,0.5)}
+      if(on&&!S.bossDone&&bt>0.2&&bt-dt<=0.2){o.snd('neonBoss')}
       // the comets
       for(const K of comets){const d=bt-K.c.t,live=on&&!AS.dead&&!AS.gone&&!K.gone&&!K.landed&&d>-0.85;
         if(!live&&!(K.landed||K.gone)){K.g.visible=false;for(const tm of K.tail)tm.visible=false;continue}
         if(K.gone||K.landed)continue;
         K.g.visible=true;
         if(d<0){const R=arms.find(R=>R.sx===K.c.hand);R.hand.updateWorldMatrix(true,false);R.hand.getWorldPosition(K.g.position);for(const tm of K.tail)tm.visible=false;continue}   // glowing in its hand
-        if(d<0.05&&!K.thrown){K.thrown=1;o.noise(0.4,0.08,600,1);o.tone(300,0.5,'sawtooth',0.03,0,-200)}
+        if(d<0.05&&!K.thrown){K.thrown=1;o.snd('neonThrow')}
         const k=d/NEON.flight;cometAt(K,k,K.g.position);K.core.rotation.x+=dt*6;K.core.rotation.y+=dt*4;
         K.tail.forEach((tm,j)=>{const kk=k-(j+1)*0.025;tm.visible=kk>0;if(kk>0)cometAt(K,kk,tm.position)});
         if(k>=1){K.landed=true;K.g.visible=false;for(const tm of K.tail)tm.visible=false;burst(K.to,K.col,16);   // it reaches the train
-          if(K.seat===me&&!A.watching){S.score+=NEON_PTS.cometHit;sayBoard();o.hurtFx&&o.hurtFx();o.noise(0.6,0.35,700,0.6);o.tone(60,0.5,'sine',0.25);S.shake=0.4;
+          if(K.seat===me&&!A.watching){S.score+=NEON_PTS.cometHit;sayBoard();o.hurtFx&&o.hurtFx();o.snd('neonCrash');S.shake=0.4;
             const pp=pops.find(z=>z.t<=0)||pops[0];pp.s.material.map=popOf(NEON_PTS.cometHit);pp.s.material.needsUpdate=true;pp.s.position.copy(K.to).add(stopT.clone().multiplyScalar(-1.2));pp.t=1;pp.s.visible=true}}}
       for(const z of sparks)if(z.t>0){z.t-=dt;z.v.y-=6*dt;z.m.position.addScaledVector(z.v,dt);z.m.material.opacity=Math.min(1,z.t*2);if(z.t<=0)z.m.visible=false}}
     for(const [m,k] of spin)m.rotation.y+=dt*k;

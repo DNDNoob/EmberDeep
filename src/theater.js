@@ -584,13 +584,13 @@ export function createTheater(env){
     const near=()=>{let m=1e9;for(const T of S.teens)m=Math.min(m,Math.hypot(T.x-S.px,T.z-S.pz));return m};
     S.nearest=near;
     function say(T,text,cls,kind){return bubble(T,text,cls,kind)}
-    const blip=(f,when)=>{o.tone(f,0.14,'triangle',0.13,when||0,f*0.45);o.tone(f*1.5,0.1,'sine',0.05,when||0)};
+    const blip=(f,when)=>{o.snd('theaterBlip',{f,when})};
     function toHuh(){
       if(S.st!=='calm')return;
       S.st='huh';S.stT=0;S.entLocked=true;S.speechT=0;
       S.teens.forEach((T,i)=>{say(T,'huh?','','head');blip(300+i*43,i*0.012)});
       speak('huh?',1.7,1.1,true);
-      o.noise(0.3,0.55,160,0.7);o.tone(70,0.25,'square',0.25,0.02,-30);if(o.rumble)o.rumble(250,0.8,0.7);S.shake=0.35;   // the door slams
+      o.snd('theaterSlam');if(o.rumble)o.rumble(250,0.8,0.7);S.shake=0.35;   // the door slams
       o.say('The door slams shut behind you.',2.5);
       for(const T of S.teens)lookAtNow(T);
     }
@@ -612,10 +612,10 @@ export function createTheater(env){
       S.st='crying';S.stT=0;S.unlocked=true;recStop();for(let i=S.bubbles.length-1;i>=0;i--){S.bubbles[i].el.remove();S.bubbles.splice(i,1)}   // the insults stop at once, and so do their bubbles
       if(synth)try{synth.cancel()}catch(e){}
       S.teens.forEach((T,i)=>{say(T,i%2?'waaah':'wahhh...','cry','stay');
-        o.tone(360+i*30,0.9,'sawtooth',0.07,i*0.05,-120);o.tone(420+i*25,0.7,'triangle',0.08,0.5+i*0.06,-100)});
+        o.snd('theaterCry',{i})});
       o.noise(0.8,0.1,1200,1.2);
       // the exit unlocks: a crisp two-part click
-      o.tone(1900,0.03,'square',0.2,0.25);o.noise(0.04,0.5,3600,3);o.tone(820,0.05,'square',0.22,0.36,-200);o.noise(0.06,0.5,1800,2);
+      o.snd('theaterSwitch');
       o.say('Click. The exit unlocks.',3);
     }
     function heard(text){
@@ -743,11 +743,11 @@ export function createTheater(env){
         }
         // the doors
         if(S.pz>ZB-0.55&&Math.abs(S.px-ENT.x)<0.9){
-          if(S.entLocked){if(S.rattleT<=0){S.rattleT=1.3;o.noise(0.12,0.3,260,2);o.tone(110,0.1,'square',0.12);o.say('The door will not open.',1.5)}}
+          if(S.entLocked){if(S.rattleT<=0){S.rattleT=1.3;o.snd('doorRattle');o.say('The door will not open.',1.5)}}
           else if(!S.over){S.over='leave';S.overT=0}
         }
         if(S.rattleT<=0&&S.px>RX-0.55&&Math.abs(S.pz-EXIT.z)<0.85){
-          if(!S.unlocked){S.rattleT=1.3;o.noise(0.12,0.3,260,2);o.tone(110,0.1,'square',0.12);o.say('Locked.',1.2)}
+          if(!S.unlocked){S.rattleT=1.3;o.snd('doorRattle');o.say('Locked.',1.2)}
           else if(!S.over){S.over='win';S.overT=0}
         }
       }

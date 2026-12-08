@@ -1,4 +1,5 @@
 // censer: a Blacksmith weapon (see src/weapons.js for the stat fields stats() returns).
+import {sfx} from '../../sfx.js';
 import {lv} from '../define.js';
 
 export default {
@@ -14,8 +15,8 @@ export default {
     stats: (L, A) => ({dmg: 1.6, cd: 0.6 * (A[4] ? 0.8 : 1), range: 1.55, arc: 140, multi: true, kb: 0.25, stun: 0.3, light: 2 * (1 + 0.25 * lv(L, 0)), markShade: !!A[0],
       smoke: lv(L, 1) ? 2 + lv(L, 1) : 0, slowSmoke: !!A[1], burn: 0.25 * lv(L, 2), killBlast: A[2] && lv(L, 2) ? 2.5 : 0,
       aura: 0.3 * lv(L, 3), auraPulse: A[3] && lv(L, 3) ? 6 : 0, fuel: 2 * lv(L, 4)}),
-  onSwing: (st, X) => { X.noise(0.16, 0.13, 1400, 0.8); },
-  onHit: (hits, X) => { X.tone(140, 0.12, 'square', 0.12, 0, -40); },
+  onSwing: (st, X) => { sfx('swingSteel'); },
+  onHit: (hits, X) => { sfx('hitSteel'); },
   // Returns the point the censer's glow is drawn at.
   draw: (D) => {
     const {t, f, h, p, e, seg, ball, fpt, brass} = D;

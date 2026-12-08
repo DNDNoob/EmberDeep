@@ -1,4 +1,5 @@
 // spear: a Blacksmith weapon (see src/weapons.js for the stat fields stats() returns).
+import {sfx} from '../../sfx.js';
 import {lv} from '../define.js';
 
 export default {
@@ -14,8 +15,8 @@ export default {
     stats: (L, A) => ({dmg: 2.6, cd: 0.7, range: 1.9 + 0.3 * lv(L, 0), arc: 25 + 15 * lv(L, 2), multi: !!A[0] || lv(L, 2) > 0, kb: 0.3, stun: 0.3,
       root: 0.12 * lv(L, 1), rootT: 1.5, rootQuake: !!A[1], spin: A[2] ? 0.2 : 0, lunge: lv(L, 3) ? 0.3 + 0.15 * lv(L, 3) : 0, lungeSafe: !!A[3],
       jav: lv(L, 4) ? {every: 6 - lv(L, 4), dmg: 2.5, blast: A[4] ? 0.7 : 0} : null}),
-  onSwing: (st, X) => { X.noise(0.16, 0.13, 1400, 0.8); },
-  onHit: (hits, X) => { X.tone(140, 0.12, 'square', 0.12, 0, -40); },
+  onSwing: (st, X) => { sfx('swingSteel'); },
+  onHit: (hits, X) => { sfx('hitSteel'); },
   draw: (D) => {
     const {f, e, up, sw, seg, steel, wood} = D;
     const th=0.16*e,a=[0.12+th,-0.2+up,-0.12+sw],b=[0.5+th,-0.1+up,-0.06+sw];

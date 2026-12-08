@@ -1,6 +1,7 @@
 // Falling Through the World: falling through the floor, out of the underside of the maze, down a black void to a giant baby, and into its mouth.
 // Sink through the stone, hang a beat, then fall (gently, to a terminal speed) while the camera eases to look down at the face. The mouth opens
 // as you near it; you drop in, the screen goes dark, and you wake at the start.
+import {sfx} from '../sfx.js';
 import {createBabyFace,createFallVoid} from '../babyface.js';
 import {glTrapAt} from './util.js';
 import {clamp,DEFAULT_STROKE} from './art.js';
@@ -79,19 +80,19 @@ export default {
     VOID.update(dt,{camPos:cam,t,fade:sm(0.9,1.6,t),gridY:FALL.gridY,px:c.renderer.getPixelRatio()});
     // sound: wind that rises with speed, a coo as the face wakes, a giggle as the mouth opens, a rising coo at the gape
     if(vy>0&&t>L.wind){L.wind=t+0.45;noise(0.9,0.06+0.07*vy/FALL.vt,200+vy*22,0.6)}
-    if(tf>1.2&&L.coo<1){L.coo=1;tone(392,0.5,'sine',0.05,0,+90,-0.2);tone(588,0.5,'sine',0.02,0,+130,-0.2)}
+    if(tf>1.2&&L.coo<1){L.coo=1;sfx('fallCoo1')}
     if(tf>2.6&&L.coo<2){L.coo=2;[440,523,587,523,659,740].forEach((f,i)=>tone(f,0.11,'sine',0.06,i*0.12,f*0.08,(i%2?0.3:-0.3)))}
-    if(tf>FALL.tFall-0.9&&L.coo<3){L.coo=3;tone(330,0.9,'sine',0.07,0,+330);tone(660,0.9,'sine',0.025,0.02,+500)}
+    if(tf>FALL.tFall-0.9&&L.coo<3){L.coo=3;sfx('fallCoo3')}
     const tl=FALL.hang+FALL.tFall;                              // the moment you pass the lips
     if(t>tl-0.3&&!L.dark){L.dark=1;const f=c.$('fade').style;f.transition='opacity .5s ease-in';f.opacity=1}
-    if(t>tl+0.6&&!L.gulp){L.gulp=1;tone(95,0.3,'sine',0.28,0,-45);noise(0.2,0.2,300,1.4);tone(70,0.4,'sine',0.2,0.32,-30)}
+    if(t>tl+0.6&&!L.gulp){L.gulp=1;sfx('fallGulp')}
     if(t>FALL.wake){
       // wake at the start of the floor. The map remembers only the path you walked
       end(c,true);
       P.x=F.start.tx+0.5;P.z=F.start.ty+0.5;P.yaw=F.start.yaw;P.pitch=0;P.y=0;P.vy=0;P.inv=2;
       if(GL.walked)for(let i=0;i<F.seen.length;i++)F.seen[i]=GL.walked[i];
       c.$('fade').style.opacity=1;
-      c.onTileChange();tone(48,0.4,'sine',0.3);noise(0.2,0.2,200,1);
+      c.onTileChange();sfx('fallLand');
       c.say('Something enormous giggles, far beneath the floor.',4);
       setTimeout(()=>{c.$('fade').style.opacity=0},400);
     }

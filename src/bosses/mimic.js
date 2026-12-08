@@ -2,6 +2,7 @@
 // all shuffle. Keep your eye on it: strike the right chest and it is dazed and open; strike a wrong one and that one bites. Faster each round.
 // States: 1 hopping, 2 winding up the tongue, 3 lashing, 4 spitting coins, 5 dealing (chests line up), 6 shuffling, 7 waiting to be struck,
 // 8 laughing at you. The shell game runs on a schedule on the shared clock (BP.x.sh), so everyone sees the same swaps.
+import {sfx} from '../sfx.js';
 import {bSet,bDist,bAim,B_OPEN} from './kit.js';
 import {turnToward as turnTo} from '../lib/anim.js';
 import {clamp} from '../lib/math.js';
@@ -90,7 +91,7 @@ const m=bMain();if(!m)return false;
     return true
 };
 const cue=(s,from,to,k,d,ctx)=>{const {noise,tell,tone}=ctx;
-if(to===2||to===4){tone(120,0.12,'square',0.12*k);tone(90,0.12,'square',0.12*k,0.13)}if(to===3)noise(0.25,0.15*k,1800,1.5);
+if(to===2||to===4){sfx('mimicClack',{k})}if(to===3)noise(0.25,0.15*k,1800,1.5);
     if(to===5){tell('It shuts its lid, and more chests appear. Watch the real one!',2.2);for(let i=0;i<6;i++)noise(0.12,0.1*k,700,1,i*0.1)}
     if(to===7)tell('Which one is it? Strike it!',2);
     if(to===1&&from===7){tone(80,0.6,'sawtooth',0.18*k,0,-40);tell('Found it!',1.4)}

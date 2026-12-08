@@ -1,4 +1,5 @@
 // crossbow: a Blacksmith weapon (see src/weapons.js for the stat fields stats() returns).
+import {sfx} from '../../sfx.js';
 import {lv} from '../define.js';
 
 export default {
@@ -15,7 +16,7 @@ export default {
       shot: {speed: 18, pierce: lv(L, 2), pinLast: !!A[2], blast: lv(L, 3) ? 0.4 + 0.15 * lv(L, 3) : 0, blastFrac: 0.4, extraEvery: A[1] ? 3 : 0},
       burn: A[3] && lv(L, 3) ? 0.5 : 0, mark: lv(L, 4) ? 3 + 2 * lv(L, 4) : 0, markBonus: 0.1 * lv(L, 4), bleed: A[4] && lv(L, 4) ? 0.4 : 0}),
   // Shot weapons call onShoot for every bolt they loose instead of onSwing and onHit.
-  onShoot: (X) => { X.tone(220, 0.12, 'triangle', 0.12, 0, -120); X.noise(0.12, 0.12, 2400, 2); },
+  onShoot: (X) => { sfx('crossbow'); },
   draw: (D) => {
     const {f, e, up, sw, seg, steel, wood, dark, W} = D;
     const k=0.02*e,c=[0.24-k,-0.15+up+e*0.01,-0.08+sw];

@@ -1,6 +1,7 @@
 // Boss 3, The Gloop (and every piece of it): hops after you and splats. Every blow knocks it flying: bank it off the bumpers and into
 // one of the furnaces to burn it. Burned enough, it splits, and every piece has to go in too.
 // States: 1 waiting to hop, 2 hopping, 3 splatted, 4 winding up a leap, 5 leaping, 7 flying (knocked).
+import {sfx} from '../sfx.js';
 import {bSet,bDist,bAim,B_OPEN} from './kit.js';
 import {clamp} from '../lib/math.js';
 
@@ -97,8 +98,8 @@ const light=(p,d,lights)=>{
 };
 const applyChange=(p,ctx)=>{const {bpSound}=ctx;if(p.kind==='bumper'&&p.st===1)bpSound('boing',p);else if(p.kind==='furnace'&&p.st===2)bpSound('roar',p)};
 const cue=(s,from,to,k,d,ctx)=>{const {noise,tone}=ctx;
-if(to===2)tone(180,0.25,'sine',0.12*k,0,220);if(to===3&&from===2)noise(0.25,0.18*k*s.size,250,0.8);if(to===4){tone(90,0.6,'sine',0.15*k,0,140)}if(to===3&&from===5){tone(50,0.6,'sine',0.35*k);noise(0.5,0.3*k,180,0.5)}
-    if(to===7){tone(220,0.18,'square',0.1*k,0,-120);noise(0.12,0.15*k,1500,1.5)}
+if(to===2)tone(180,0.25,'sine',0.12*k,0,220);if(to===3&&from===2)noise(0.25,0.18*k*s.size,250,0.8);if(to===4){tone(90,0.6,'sine',0.15*k,0,140)}if(to===3&&from===5){sfx('gloopBurst',{k})}
+    if(to===7){sfx('gloopLand',{k})}
 };
 
 export default {
