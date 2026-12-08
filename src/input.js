@@ -71,6 +71,7 @@ export const ACTIONS={
   map:row(K('KeyM','Tab'),[PAD.Y],'tMap',['M','Y','Map'],['play']),
   pickaxe:row(K('KeyQ'),[PAD.RB],'tPick',['Q','RB','PICK'],['play']),
   ride:row(K('KeyR'),[PAD.UP],'tMoose',['R','D-pad ↑','RIDE'],['play']),
+  shipRide:row(K('KeyR'),[PAD.UP],null,['R','D-pad ↑','RIDE'],['title']),
   lure:row(K('KeyG'),[PAD.DOWN],'tLure',['G','D-pad ↓','LURE'],['play']),
   beltSlot:row(digits(6),[],null,['1-6','',''],['play']),
   beltPrev:row([],[PAD.LEFT],null,['','D-pad ←',''],['play']),

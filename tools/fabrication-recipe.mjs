@@ -1,8 +1,12 @@
 import {noise,sdBox,sdEllipsoid,smin} from '../src/sculpt.js';
+import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
+import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle'];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section',...fabricationBendShapes];
+const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
+const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
 function validVector(value,low,high){
   return Array.isArray(value)&&value.length===3&&value.every(n=>Number.isFinite(n)&&n>=low&&n<=high);
 }
@@ -15,12 +19,23 @@ export function validateFabricationRecipe(recipe){
     if(!part||!shapes.includes(part.shape)||!validVector(part.at,-2,2)||!validVector(part.size,.025,1.5)||
       (part.rotate!==undefined&&!validVector(part.rotate,-180,180))||
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
+      (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
+      (part.patches!==undefined&&(!Array.isArray(part.patches)||part.patches.length>12||part.subtract||
+        !part.patches.every(patch=>patch&&Object.hasOwn(patchFaces,patch.face)&&['window','seam'].includes(patch.kind)&&
+          Array.isArray(patch.at)&&patch.at.length===2&&validVector([...patch.at,0],-1,1)&&
+          Array.isArray(patch.size)&&patch.size.length===2&&validVector([...patch.size,1],.05,1)&&
+          (patch.depth===undefined||Number.isFinite(patch.depth)&&patch.depth>=0&&patch.depth<=1.7))))||
+      (part.shape==='section'&&(!Array.isArray(part.sections)||part.sections.length!==3||
+        !part.sections.every(section=>validVector(section,1/9,1))||
+        part.levelBase!==undefined&&typeof part.levelBase!=='boolean'))||
       typeof part.color!=='string'||!(/^#[0-9a-f]{6}$/i.test(part.color))){
       throw new Error('The text model returned an invalid shape part.');
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
-      color:part.color.toLowerCase(),finish:part.finish,subtract:part.subtract===true};
+      color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
+      ...(part.patches&&{patches:part.patches}),
+      ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
   if(parts.every(part=>part.subtract))throw new Error('The shape plan needs at least one solid part.');
   return {parts};
@@ -31,8 +46,33 @@ function flatCylinder(r,y,h){
   return Math.hypot(Math.max(0,r),Math.max(0,v))+Math.min(Math.max(r,v),0);
 }
 
-function primitive(shape,[a,b,c]){
+function sectionalBody(a,b,c,sections,levelBase){
+  const [rear,middle,front]=sections;
+  const maxWidth=Math.max(rear[0],middle[0],front[0]);
+  const maxHeight=Math.max(rear[1],middle[1],front[1]);
+  return {extent:[a*maxWidth,b*maxHeight,c],distance(x,y,z){
+    const end=z<0?rear:front;
+    const t=Math.min(1,Math.abs(z)/c);
+    const shoulder=1-.22*end[2];
+    const blend=Math.min(1,t/shoulder);
+    const eased=blend*blend*(3-2*blend);
+    const cap=(t-shoulder)/(1-shoulder);
+    const taper=cap>0?Math.sqrt(Math.max(.0001,1-cap*cap)):1;
+    const width=a*(middle[0]+(end[0]-middle[0])*eased)*taper;
+    const crown=b*(middle[1]+(end[1]-middle[1])*eased);
+    const height=crown*taper;
+    const round=Math.min(width,height)*(middle[2]+(end[2]-middle[2])*eased)*.96;
+    const centerY=levelBase?crown-b*maxHeight:0;
+    const dx=Math.abs(x)-width+round,dy=Math.abs(y-centerY)-height+round;
+    const section=Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(0,Math.max(dx,dy))-round;
+    return Math.max(section,Math.abs(z)-c);
+  }};
+}
+
+function primitive(shape,[a,b,c],bore,sections,levelBase){
   switch(shape){
+    case 'section': return sectionalBody(a,b,c,sections,levelBase);
+    case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':case 'hook':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
     case 'taperBox': {
       const bevel=Math.min(a,b,c)*.22;
@@ -58,6 +98,14 @@ function primitive(shape,[a,b,c]){
       const bend=c*(x*x/(a*a)-.38*height);
       return Math.max(Math.abs(y)-b,Math.abs(x)-width,Math.abs(z-bend)-c*.31);
     }};
+    case 'blade': {
+      const radius=.58*Math.min(a,b,c);
+      return {extent:[a*1.26,b,c],distance:(x,y,z)=>{
+        const span=Math.max(0,Math.min(1,.5+y/(2*b)));
+        const sweep=a*.26*span*span;
+        return sdBox(x-sweep,y,z,a*(.59+.41*span),b,c,radius);
+      }};
+    }
     case 'spindle': {
       const r=(b+c)*.5, radius=(a*a+r*r)/(2*r);
       return {extent:[a,r,r],distance:(x,y,z)=>Math.hypot(x,Math.hypot(y,z)+radius-r)-radius};
@@ -72,11 +120,29 @@ function primitive(shape,[a,b,c]){
         return Math.abs(field)<.032?field+(noise(x*51,y*53,z*48)-.5)*.037:field;
       }};
     }
-    case 'cylinder': return {extent:[a,b,c],distance:(x,y,z)=>flatCylinder((Math.hypot(x/a,z/c)-1)*Math.min(a,c),y,b)};
-    case 'cone': {
+    case 'cylinder': {
+      const ra=fabricationBoreRadius(a),rc=fabricationBoreRadius(c);
+      const depth=Math.min(b*.8,fabricationSocketDepth(Math.min(a,c)));
+      return {extent:[a,b,c],distance(x,y,z){
+        const body=flatCylinder((Math.hypot(x/a,z/c)-1)*Math.min(a,c),y,b);
+        if(!bore)return body;
+        const radial=(Math.hypot(x/ra,z/rc)-1)*Math.min(ra,rc);
+        if(bore==='through')return Math.max(body,-flatCylinder(radial,y,b+.025));
+        const innerY=bore==='both'?Math.abs(y):bore==='start'?-y:y;
+        return Math.max(body,-Math.max(radial,b-depth-innerY));
+      }};
+    }
+    case 'cone': case 'frustum': {
       const slope=(c-a)/(2*b), factor=1/Math.hypot(1,slope), width=Math.max(a,c);
-      return {extent:[width,b,width],distance:(x,y,z)=>Math.max(
-        (Math.hypot(x,z)-a-(Math.max(-b,Math.min(b,y))+b)*slope)*factor,Math.abs(y)-b)};
+      const floor=bore==='start'||bore==='both'||bore==='through'?-b-.025:-b+.04;
+      const ceiling=bore==='tip'||bore==='both'||bore==='through'?b+.025:b-.04;
+      return {extent:[width,b,width],distance(x,y,z){
+        const radius=a+(Math.max(-b,Math.min(b,y))+b)*slope;
+        const radial=Math.hypot(x,z);
+        const body=Math.max((radial-radius)*factor,Math.abs(y)-b);
+        if(!bore)return body;
+        return Math.max(body,-Math.max((radial-fabricationBoreRadius(radius))*factor,floor-y,y-ceiling));
+      }};
     }
     case 'torus': return {extent:[a+b,b,a+b],distance:(x,y,z)=>Math.hypot(Math.hypot(x,z)-a,y)-b};
     case 'capsule': return {extent:[a,a+b,a],distance:(x,y,z)=>Math.hypot(x,Math.max(0,Math.abs(y)-b),z)-a};
@@ -93,30 +159,65 @@ function primitive(shape,[a,b,c]){
   }
 }
 
-function orientPart({shape,size,rotate}){
+function orientPart({shape,size,rotate,bore,sections,levelBase}){
   const [rx,ry,rz]=rotate.map(angle=>angle*Math.PI/180);
   const [sx,sy,sz]=[Math.sin(rx),Math.sin(ry),Math.sin(rz)];
   const [cx,cy,cz]=[Math.cos(rx),Math.cos(ry),Math.cos(rz)];
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance}=primitive(shape,size);
+  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
-  return {distance,half,m};
+  return {distance,extent,half,m,path};
 }
 
 export function fabricationPartHalfExtents(part){
   return orientPart(part).half;
 }
 
+function partWorldPoint(part,m,[x,y,z]){
+  return part.at.map((at,axis)=>at+m[axis*3]*x+m[axis*3+1]*y+m[axis*3+2]*z);
+}
+
+export function fabricationBendAnchors(part){
+  const {m,path}=orientPart(part);
+  if(!path)return null;
+  return {start:partWorldPoint(part,m,path[0]),next:partWorldPoint(part,m,path[1]),
+    tip:partWorldPoint(part,m,path.at(-1)),previous:partWorldPoint(part,m,path.at(-2))};
+}
+
+export function fabricationEndFrame(part,side){
+  if(!boreShapes.includes(part.shape))return null;
+  const {m,path}=orientPart(part);
+  const start=side==='start';
+  const sign=start?-1:1;
+  const point=path?(start?path[0]:path.at(-1)):[0,sign*part.size[1],0];
+  const inward=path?(start?path[1]:path.at(-2)):[0,0,0];
+  const at=partWorldPoint(part,m,point);
+  const behind=partWorldPoint(part,m,inward);
+  const delta=at.map((v,i)=>v-behind[i]);
+  const length=Math.hypot(...delta);
+  const radius=path?part.size[2]:part.shape==='frustum'?part.size[start?0:2]:Math.min(part.size[0],part.size[2]);
+  return {at,normal:delta.map(value=>value/length),radius};
+}
+
 function composePart(part){
   const {at:[px,py,pz],color,finish,shape,subtract}=part;
-  const {distance,half,m}=orientPart(part);
+  const {distance,extent,half,m}=orientPart(part);
   const rgb=subtract?null:[1,3,5].map(i=>Number.parseInt(color.slice(i,i+2),16));
-  return {at:part.at,half,rgb,finish,wood:finish==='wood'&&shape==='box',sdf(x,y,z){
+  const toLocal=(x,y,z)=>{
+    x-=px;y-=py;z-=pz;
+    return [m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];
+  };
+  const patches=part.patches?.map(patch=>({...patch,axes:patchFaces[patch.face]}));
+  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,matrix:m,sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
+}
+
+export function fabricationPartDistance(part){
+  return composePart(part).sdf;
 }
 
 function woodTone(part,x,y,z){
@@ -140,36 +241,111 @@ function spindleColor(part,x,y,z){
   return part.rgb.map(channel=>Math.round(channel*tint));
 }
 
-export function compileFabricationRecipe(recipe){
+function surfacePatchAt(part,x,y,z,cell,outlines){
+  if(!part.patches?.length)return null;
+  const local=part.toLocal(x,y,z);
+  let surface=null;
+  for(const {kind,axes:[axis,sign,u,v],at,size,depth=0} of part.patches){
+    if(sign*local[axis]<0)continue;
+    const du=local[u]-at[0]*part.extent[u],dv=local[v]-at[1]*part.extent[v];
+    const hu=size[0]*part.extent[u],hv=size[1]*part.extent[v];
+    const radius=Math.min(hu,hv)*.20;
+    const a=Math.abs(du)-hu+radius,b=Math.abs(dv)-hv+radius;
+    const edge=Math.hypot(Math.max(0,a),Math.max(0,b))+Math.min(0,Math.max(a,b))-radius;
+    const mask=kind==='window'?edge:Math.abs(edge)-Math.max(cell*(depth?1.02:.78),Math.min(hu,hv)*.085);
+    if(mask>(outlines?cell*4:cell*.48))continue;
+    const offset=local.slice();
+    offset[axis]+=sign*cell*.4;
+    const facing=part.distance(...offset)-part.distance(...local);
+    if(facing<cell*.13)continue;
+    if(outlines&&facing>=cell*.215){
+      const channel=kind==='window'?0:1;
+      if(outlines[channel+2]===0||Math.abs(edge)<Math.abs(outlines[channel])){
+        outlines[channel]=edge;
+        outlines[channel+2]=255;
+      }
+    }
+    if(!surface&&mask<=cell*.48){
+      surface={kind,mask,depth,axis,sign,gradient:Math.max(0,dv/hv)};
+      if(!outlines)return surface;
+    }
+  }
+  return surface;
+}
+
+export function compileFabricationRecipe(recipe,resolution=72){
   const parts=validateFabricationRecipe(recipe).parts.map(composePart);
   const solids=parts.filter(part=>part.rgb), cuts=parts.filter(part=>!part.rgb);
   const low=[0,1,2].map(i=>Math.min(...solids.map(part=>part.at[i]-part.half[i])));
   const high=[0,1,2].map(i=>Math.max(...solids.map(part=>part.at[i]+part.half[i])));
   const size=Math.max(...high.map((end,i)=>end-low[i]));
   const margin=.04*size;
+  const fillet=.013*size;
+  const cell=(size+2*margin)/(resolution-1);
+  const hasDetails=solids.some(part=>part.patches?.length);
+  for(const part of solids)part.recess=part.patches?.some(patch=>patch.depth);
+  function samplePart(part,x,y,z){
+    const d=part.sdf(x,y,z);
+    if(!part.recess||d>cell*.7||d<-cell*2.4)return d;
+    const patch=surfacePatchAt(part,x,y,z,cell);
+    if(!patch?.depth||patch.mask>=0)return d;
+    const depth=patch.depth*cell*Math.min(1,-patch.mask/(cell*.76));
+    const point=part.toLocal(x,y,z);
+    // Require enough uncut material under the groove before displacing the surface.
+    const distance=depth+cell*.68+Math.max(0,d);
+    point[patch.axis]-=patch.sign*distance;
+    if(part.distance(...point)>-cell*.35)return d;
+    if(cuts.length){
+      const world=partWorldPoint(part,part.matrix,point);
+      if(cuts.some(cut=>cut.sdf(...world)<cell*.38))return d;
+    }
+    return d+depth;
+  }
+  function surfaceAppearance(x,y,z,withOutlines=false){
+    let closest=Infinity,surface=solids[0];
+    for(const part of solids){
+      const d=samplePart(part,x,y,z);
+      if(d<closest){closest=d;surface=part;}
+    }
+    let light=surface.wood?woodTone(surface,x,y,z):1;
+    if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
+    let cutSurface=false;
+    for(const cut of cuts){
+      if(-cut.sdf(x,y,z)>closest){
+        cutSurface=true;
+        light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
+        break;
+      }
+    }
+    let color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
+    const outline=withOutlines?[4*cell,4*cell,0,0]:null;
+    const patch=cutSurface?null:surfacePatchAt(surface,x,y,z,cell,outline);
+    let gloss=0;
+    if(patch){
+      const ink=patch.kind==='window'?[29,51,70].map(channel=>channel+Math.round(17*patch.gradient)):[24,26,31];
+      const opacity=Math.max(0,Math.min(1,.52-patch.mask/cell));
+      color=color.map((channel,i)=>Math.round(channel+(ink[i]-channel)*opacity));
+      if(patch.kind==='window'&&patch.depth)gloss=Math.round(255*opacity);
+    }
+    if(outline){
+      for(let i=0;i<2;i++)outline[i]=Math.round(Math.max(0,Math.min(255,(outline[i]/cell+4)*255/8)));
+    }
+    return {color:light===1?color:color.map(channel=>Math.round(channel*light)),gloss,outline};
+  }
   return {kind:'generated',parts:parts.length,bounds:[...low.map(n=>n-margin),...high.map(n=>n+margin)],
+    appearance:hasDetails?(x,y,z)=>surfaceAppearance(x,y,z,true):undefined,
     sdf(x,y,z){
-      let d=Infinity;
-      for(const part of solids)d=Math.min(d,part.sdf(x,y,z));
+      let d=Infinity,material;
+      for(const part of solids){
+        const sample=samplePart(part,x,y,z);
+        if(material===part.material&&Math.abs(d-sample)<fillet)d=smin(d,sample,fillet);
+        else if(sample<d){d=sample;material=part.material}
+      }
       for(const part of cuts)d=Math.max(d,-part.sdf(x,y,z));
       return d;
     },
     color(x,y,z){
-      let closest=Infinity,surface=solids[0];
-      for(const part of solids){
-        const d=part.sdf(x,y,z);
-        if(d<closest){closest=d;surface=part;}
-      }
-      let light=surface.wood?woodTone(surface,x,y,z):1;
-      if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
-      for(const cut of cuts){
-        if(-cut.sdf(x,y,z)>closest){
-          light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
-          break;
-        }
-      }
-      const color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
-      return light===1?color:color.map(channel=>Math.round(channel*light));
+      return surfaceAppearance(x,y,z).color;
     },
   };
 }

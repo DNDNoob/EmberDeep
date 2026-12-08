@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {createLandingTerrain} from './dwarf-terrain.js';
-import {createSurfaceShip,SHIP_DOCK,hangarRamp} from './hangar.js';
+import {hoverbikeModel} from './assets/hoverbike.js';
+import {createSurfaceShip,SHIP_DOCK,SHIP_AIRLOCK,hangarRamp} from './hangar.js';
 import {createOberaCity} from './obera-city.js';
 import {createOberaJungle} from './obera-jungle.js';
 import {createOberaDesert} from './obera-desert.js';
@@ -16,6 +17,7 @@ export function createShipSurface(scene,flight){
   const root=new THREE.Group();root.visible=false;root.layers.set(1);scene.add(root);
   const terrains=new Map(),shipAnchor=new THREE.Group();root.add(shipAnchor);
   const ship=createSurfaceShip(shipAnchor);
+  const bike=hoverbikeModel();bike.position.set(2.5,0.2,SHIP_AIRLOCK.z+1.2);root.add(bike);
   root.traverse(object=>object.layers.set(1));
   const normal=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3();
   const spaceFacing=new THREE.Quaternion(),landFacing=new THREE.Quaternion(),surfaceFacing=new THREE.Quaternion();
@@ -157,7 +159,7 @@ export function createShipSurface(scene,flight){
     }
   }
   function onCity(pose){return cityPose.set(pose.x+padX,pose.y,pose.z+padZ)}
-  return {land,launch,tick,follow,updateSky,groundAt,collide,sync,
+  return {land,launch,tick,follow,updateSky,groundAt,collide,sync,bike,
     snapshot:()=>({motion,progress,landed:!motion&&root.visible,lifts:terrain?.snapshot?.()}),
     advance(time,walker){
       if(!pad||!walker){terrain.advance?.(time,walker,deck);return}

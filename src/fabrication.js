@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
+import {fetchFabrication} from './fabrication-access.js';
 import {
-  FABRICATION_API,FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
+  FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
   MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
   decodeFabricationMesh,fabricationSpotFree,readFabricationPlacement,validFabricationAsset,
 } from './fabrication-protocol.js';
@@ -12,7 +13,7 @@ const linearColor=Float32Array.from({length:256},(_,byte)=>{
 });
 
 async function api(path,options){
-  const response=await fetch(FABRICATION_API+path,options);
+  const response=await fetchFabrication(path,options);
   const data=await response.json().catch(()=>null);
   if(!response.ok||!data)throw new Error(data?.error||'The fabrication service is unavailable.');
   return data;
@@ -23,7 +24,7 @@ export function fetchFabricationAsset(id){
   if(!validFabricationAsset(id))return Promise.reject(new Error('Invalid prop ID.'));
   if(assets.has(id))return assets.get(id);
   if(assets.size>=24)assets.delete(assets.keys().next().value);
-  const loaded=fetch(FABRICATION_API+'/assets/'+id).then(async response=>{
+  const loaded=fetchFabrication('/assets/'+id).then(async response=>{
     const bytes=Number(response.headers.get('Content-Length'));
     if(!response.ok||!bytes||bytes>MAX_FABRICATION_BYTES)throw new Error('This prop is unavailable.');
     return decodeFabricationMesh(await response.arrayBuffer());
@@ -44,21 +45,66 @@ export function fabricationGeometry(data){
     const colors=Float32Array.from(data.colors,value=>linearColor[value]);
     geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
   }
+  if(data.gloss)geometry.setAttribute('fabricationGloss',new THREE.BufferAttribute(data.gloss,1,true));
+  if(data.outlines)geometry.setAttribute('fabricationOutlines',new THREE.BufferAttribute(data.outlines,4,true));
   return geometry;
 }
 
-export function createFabricationPanel({canUse,startPreview,announce}){
+export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=false}={}){
+  material.customProgramCacheKey=()=>'fabrication-'+fill+'-'+gloss+'-'+outlines;
+  material.onBeforeCompile=shader=>{
+    if(gloss){
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\n attribute float fabricationGloss; varying float vFabricationGloss;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vFabricationGloss = fabricationGloss;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\n varying float vFabricationGloss;')
+        .replace('#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.16, vFabricationGloss);');
+    }
+    const reflection=gloss?'\n totalEmissiveRadiance += vec3(0.12, 0.18, 0.24) * vFabricationGloss * pow(1.0 - abs(normal.z), 2.0);':'';
+    shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * '+fill.toFixed(3)+';'+reflection);
+    if(outlines){
+      shader.vertexShader=shader.vertexShader
+        .replace('#include <common>','#include <common>\n attribute vec4 fabricationOutlines; varying vec4 vFabricationOutlines;')
+        .replace('#include <begin_vertex>','#include <begin_vertex>\n vFabricationOutlines = fabricationOutlines;');
+      shader.fragmentShader=shader.fragmentShader
+        .replace('#include <common>','#include <common>\n varying vec4 vFabricationOutlines;')
+        .replace('#include <opaque_fragment>',[
+          'vec2 field = vFabricationOutlines.xy * 8.0 - 4.0;',
+          'vec2 pixelsFromEdge = abs(field) / clamp(fwidth(field), vec2(0.028), vec2(0.85));',
+          'float viewDistance = length(vViewPosition);',
+          'float legibility = smoothstep(1.35, 3.5, viewDistance) * (1.0 - smoothstep(7.0, 10.0, viewDistance));',
+          'vec2 outline = (1.0 - smoothstep(vec2(0.55), vec2(1.65), pixelsFromEdge)) * smoothstep(vec2(0.65), vec2(0.94), vFabricationOutlines.zw) * legibility;',
+          'float lit = dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722));',
+          'vec3 windowRim = vec3(0.11, 0.17, 0.23);',
+          'vec3 seamRim = mix(vec3(0.083, 0.095, 0.112), vec3(0.016, 0.021, 0.028), step(0.10, lit));',
+          'outgoingLight = mix(outgoingLight, windowRim, outline.x * 0.82);',
+          'outgoingLight = mix(outgoingLight, seamRim, outline.y * 0.78);',
+          '#include <opaque_fragment>',
+        ].join('\n'));
+    }
+  };
+  return material;
+}
+
+export function createFabricationPanel({canUse,startPreview,rotatePrint,announce}){
   const input=document.getElementById('fabricationPrompt');
   const method=document.getElementById('fabricationMethod');
   const generate=document.getElementById('fabricationGenerate');
   const preview=document.getElementById('fabricationPreview');
+  const rotate=document.getElementById('fabricationScreenRotate');
   const status=document.getElementById('fabricationStatus');
   let asset=null,working=false,available=false,checking=false,demo=false,imageAvailable=false,openTextAvailable=false,message='';
-  let autoScale=1;
+  let autoScale=1,turn=0,statusRevision=0;
   function draw(){
     generate.disabled=working||!available||input.value.trim().length<3;
     preview.hidden=!asset;
     preview.disabled=working;
+    rotate.hidden=!asset;
+    rotate.disabled=working;
+    rotate.textContent=`Rotate (${turn*45}°)`;
     method.disabled=working||!available;
     let hint='';
     if(demo&&method.value==='image')hint='Demo mode uses a sample turnaround.';
@@ -74,12 +120,13 @@ export function createFabricationPanel({canUse,startPreview,announce}){
   });
   async function finish(job){
     const until=Date.now()+180000;
+    const pollMs=job.mode==='text'?300:650;
     let reported=job.phase;
     while(job.state==='working'){
       if(Date.now()>until)throw new Error('The fabricator took too long. Try a simpler prop.');
       if(FABRICATION_PHASES.includes(job.phase)){message=job.phase+'…';draw()}
       if(job.phase!==reported&&FABRICATION_PHASES.includes(job.phase)){reported=job.phase;announce(reported)}
-      await new Promise(resolve=>setTimeout(resolve,650));
+      await new Promise(resolve=>setTimeout(resolve,pollMs));
       job=await api('/jobs/'+job.id);
     }
     if(job.state!=='ready'||!validFabricationAsset(job.asset))throw new Error(job.error||'The prop could not be generated.');
@@ -91,7 +138,7 @@ export function createFabricationPanel({canUse,startPreview,announce}){
   }
   generate.onclick=async()=>{
     if(working||!available||!canUse())return;
-    working=true;asset=null;message='Starting fabrication…';draw();
+    working=true;asset=null;turn=0;message='Starting fabrication…';draw();
     announce('Starting fabrication');
     try{
       const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -102,27 +149,37 @@ export function createFabricationPanel({canUse,startPreview,announce}){
     }catch(error){message=error.message;announce('Build failed')}
     finally{working=false;draw()}
   };
+  rotate.onclick=()=>{
+    if(!asset||working||!canUse())return;
+    turn=(turn+1)%8;
+    rotatePrint(asset,turn);
+    draw();
+  };
   preview.onclick=async()=>{
     if(!asset||!canUse()||working)return;
     try{
       const data=await fetchFabricationAsset(asset);
-      if(canUse())startPreview(asset,data,autoScale);
+      if(canUse())startPreview(asset,data,autoScale,turn);
     }catch(error){message=error.message;draw()}
   };
   draw();
-  return {
-    open(){
-      if(checking||available)return;
+  function open(refresh=false){
+      if(!refresh&&(checking||available))return;
+      const revision=++statusRevision;
+      if(refresh){available=false;asset=null;assets.clear()}
       checking=true;message='';draw();
       api('/status').then(result=>{
+        if(revision!==statusRevision)return;
         available=result.available===true;demo=result.demo===true;
         imageAvailable=result.imageAvailable===true||demo;
         openTextAvailable=result.openTextAvailable===true;
         method.querySelector('option[value="image"]').disabled=!imageAvailable;
-        if(!available)message='The fabrication service is offline.';
-      }).catch(()=>{message='The fabrication service is offline.'}).finally(()=>{checking=false;draw()});
-    },
-  };
+        if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':'The fabrication service is offline.';
+      }).catch(()=>{if(revision===statusRevision)message='The fabrication service is offline.'}).finally(()=>{
+        if(revision===statusRevision){checking=false;draw()}
+      });
+  }
+  return {open,refreshAccess:()=>open(true)};
 }
 
 export function createFabricationStage(parent,onPlace){
@@ -141,12 +198,11 @@ export function createFabricationStage(parent,onPlace){
   paintedGhost.transparent=true;paintedGhost.opacity=.68;
   paintedGhost.emissive.setHex(0x195848);paintedGhost.emissiveIntensity=.36;
   // A little fill keeps colors readable under the bay's dark lighting.
-  for(const material of [painted,paintedGhost]){
-    material.onBeforeCompile=shader=>{
-      shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * 0.48;');
-    };
-  }
+  const glossy=styleFabricationMaterial(painted.clone(),{fill:.48,gloss:true});
+  const glossyGhost=styleFabricationMaterial(paintedGhost.clone(),{fill:.48,gloss:true});
+  const outlined=styleFabricationMaterial(painted.clone(),{fill:.48,gloss:true,outlines:true});
+  const outlinedGhost=styleFabricationMaterial(paintedGhost.clone(),{fill:.48,gloss:true,outlines:true});
+  for(const material of [painted,paintedGhost])styleFabricationMaterial(material,{fill:.48});
   const controls=document.getElementById('fabricationControls');
   const thumbnail=document.getElementById('fabricationThumbnail');
   const hint=document.getElementById('fabricationPlacementHint');
@@ -160,7 +216,8 @@ export function createFabricationStage(parent,onPlace){
   const heading=new THREE.Vector3();
   function model(data,previewing=false){
     const geometry=fabricationGeometry(data);
-    const material=data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
+    const material=data.outlines?(previewing?outlinedGhost:outlined):data.gloss?(previewing?glossyGhost:glossy):
+      data.colors?(previewing?paintedGhost:painted):(previewing?ghostMat:solid);
     if(!data.figure||previewing)return new THREE.Mesh(geometry,material);
     const rig=rigFabricationFigure(geometry,material);
     rig.mesh.userData.fabricationRig=rig;
@@ -190,7 +247,8 @@ export function createFabricationStage(parent,onPlace){
       camera.right=size*thumbnail.width/thumbnail.height;camera.left=-camera.right;
       camera.position.copy(center).addScaledVector(new THREE.Vector3(.9,.62,1.2),radius*3);
       camera.lookAt(center);camera.updateProjectionMatrix();
-      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('color')?painted:solid);
+      preview.thumbnail=new THREE.Mesh(geometry,geometry.hasAttribute('fabricationOutlines')?outlined:
+        geometry.hasAttribute('fabricationGloss')?glossy:geometry.hasAttribute('color')?painted:solid);
       scene.add(preview.thumbnail);
     }
     if(preview.thumbnailYaw===nextYaw)return;
@@ -259,8 +317,8 @@ export function createFabricationStage(parent,onPlace){
   slider.oninput=()=>setScale(Number(slider.value));
   return {
     get editing(){return !!preview},
-    preview(asset,data,defaultScale=1){
-      cancel();nextYaw=0;
+    preview(asset,data,defaultScale=1,turn=0){
+      cancel();nextYaw=turn;
       const mesh=model(data,true);mesh.visible=false;mesh.name='Fabrication preview';
       group.add(mesh);preview={asset,mesh};controls.hidden=false;confirm.disabled=true;
       autoScale=defaultScale;

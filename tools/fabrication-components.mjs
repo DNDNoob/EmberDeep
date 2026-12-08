@@ -1,4 +1,5 @@
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
+import {composeFabricationBars,repeatFabricationPart} from './fabrication-patterns.mjs';
 
 const steel='#83929e',dark='#333d47',wood='#a47046',bark='#795032',green='#568451';
 const hue={red:'#b7473d',orange:'#c47540',yellow:'#d3a939',green:'#568451',blue:'#476e8c',
@@ -11,11 +12,13 @@ const featureWords={
   ball:/\bballs?\b/,
   elongated:/\b(?:oblong|spindle|prolate|elongated|pointed ends?|oval)\b/,
   blade:/\b(?:blades?|scoop|spade|shovel head)\b/,
+  rotor:/\b(?:rotors?|motors?|propellers?)\b/,
   tray:/\b(?:basket|tray|open tub|basin)s?\b/,
   vessel:/\b(?:bin|container|vessel|jug|canister|drum|bottle|jar)s?\b/,
   housing:/\b(?:box|housing|case|enclosure|cabinet)s?\b/,
-  tube:/\b(?:optical tube|cylinder|barrel|cylindrical body)s?\b/,
+  tube:/\b(?:tube|cylinder|barrel|cylindrical body)s?\b/,
   wheel:/\b(?:wheels?|tires?)\b/,
+  cabin:/\b(?:cabins?|cockpits?|cabs?|windshields?|windscreens?)\b/,
   foot:/\b(?:feet|legs|tripod)\b/,
   post:/\b(?:post|pedestal)s?\b/,
   roof:/\b(?:roof|canopy)s?\b/,
@@ -23,6 +26,8 @@ const featureWords={
   lid:/\b(?:lid|cap|cover)s?\b/,
   handle:/\b(?:handle|grip)s?\b/,
   lens:/\b(?:lens|lenses|eyepiece|objective)\b/,
+  bowl:/\bbowls?\b/,
+  stem:/\bstems?\b/,
   spout:/\b(?:spout|nozzle)s?\b/,
   opening:/\b(?:open top|open mouth|hollow|opening|holes?)\b/,
   flag:/\bflags?\b/,
@@ -30,6 +35,8 @@ const featureWords={
 
 function primaryPart(roles,evidence){
   const has=name=>roles.has(name);
+  if(has('rotor')&&has('blade'))return has('housing')?['cylinder',[.065,.31,.065],dark]:['cone',[.185,.42,.075],wood];
+  if(has('bowl')&&has('stem'))return ['dome',[.32,.21,.32],'#79a5af',[180,0,0]];
   if(has('trunk'))return ['cone',[.075,.43,.042],bark];
   if(has('ball')){
     const shape=has('elongated')?'spindle':'ellipsoid';
@@ -37,12 +44,12 @@ function primaryPart(roles,evidence){
   }
   if(has('blade')&&has('handle')&&!has('housing')&&!has('spout'))return ['scoop',[.20,.235,.047],steel];
   if(has('tray')||has('wheel'))return ['taperBox',[.40,.16,.58],green];
+  if(has('lens')&&has('tube'))return ['cylinder',[.15,.58,.15],'#445b72',[90,0,0]];
   if(has('housing')||has('door')||has('roof')){
     const curved=/\b(?:curved top|arched|rounded top)\b/.test(evidence);
     const shape=curved&&!has('roof')?'arch':'box';
     return [shape,has('post')?[.29,.255,.48]:[.34,.34,.31],has('roof')?wood:'#426a86'];
   }
-  if(has('lens')&&has('tube'))return ['cylinder',[.15,.58,.15],'#445b72',[90,0,0]];
   if(has('vessel')||has('lid')||has('spout')){
     const ribbed=has('lid')&&!has('spout')&&/\b(?:metal|ribbed|trash|refuse|rubbish)\b/.test(evidence);
     return [ribbed?'flutedCylinder':'cylinder',has('spout')?[.38,.31,.27]:[.35,.45,.35],has('spout')?green:steel];
@@ -71,19 +78,25 @@ function partDirection(prompt,part,fallback){
 
 export function assembleFabricationComponents(inventory,definition='',prompt=''){
   const evidence=(inventory+' '+definition).toLowerCase();
+  const tint=Object.keys(hue).find(color=>new RegExp('\\b'+color+'\\b','i').test(prompt));
+  const bars=composeFabricationBars(evidence,prompt,hue[tint]);
+  if(bars)return validateFabricationRecipe({parts:bars});
   const roles=new Set(Object.keys(featureWords).filter(name=>featureWords[name].test(evidence)));
   const has=name=>roles.has(name);
+  const coveredBody=has('cabin')||has('roof')||
+    /\b(?:motor|road|passenger) vehicle\b/.test(definition)&&!(/\b(?:open[- ]top|roofless|convertible)\b/i.test(`${prompt} ${inventory}`));
   const base=primaryPart(roles,evidence);
   if(!base)return null;
   const [shape,dimensions,baseColor,rotate]=base;
-  const tint=Object.keys(hue).find(color=>new RegExp('\\b'+color+'\\b','i').test(prompt));
   const color=hue[tint]??baseColor;
   const size=dimensions.map((value,i)=>i===1&&/\btall\b/i.test(prompt)&&!rotate?value*1.24:value);
   const [w,h,d]=size;
+  const radialAssembly=has('rotor')&&has('blade');
+  const elevatedBowl=has('bowl')&&has('stem')&&shape==='dome';
   const horizontal=rotate?.[0]===90;
   const depth=horizontal?h:d;
   const halfHeight=horizontal?d:h;
-  const elevation=has('post')?.57:has('wheel')?.36:horizontal?.43:0;
+  const elevation=has('post')?.57:has('wheel')?.36:horizontal?.43:elevatedBowl?.33:0;
   const y=halfHeight+elevation, top=y+halfHeight;
   const [spoutX,spoutZ]=partDirection(prompt,'spout','front');
   const spoutDepth=spoutX?w:depth;
@@ -94,13 +107,39 @@ export function assembleFabricationComponents(inventory,definition='',prompt='')
   add(shape,[0,y,0],size,color,{rotate,finish:shape==='box'&&has('roof')?'wood':
     shape==='spindle'&&/\b(?:inflated|laced|leather)\b/.test(evidence)?'laced':undefined});
 
-  if(shape==='taperBox'||has('opening')||has('spout')&&!has('lid')){
+  if(radialAssembly){
+    const guarded=has('housing'),hubY=guarded?top-.025:top-.10;
+    const faceZ=guarded?.095:.13;
+    const rootWidth=guarded?.25:.22;
+    add('cylinder',[0,.045,0],[rootWidth,.045,rootWidth],dark);
+    add('cylinder',[0,hubY,0],[.105,.12,.105],steel,{rotate:[90,0,0]});
+    add('cylinder',[0,hubY,faceZ+.075],[.074,.045,.074],dark,{rotate:[90,0,0]});
+    const countWord=/\b([2-8]|two|three|four|five|six|seven|eight) (?:\w+ ){0,2}blades\b/.exec((prompt+' '+evidence).toLowerCase())?.[1];
+    const count=({two:2,three:3,four:4,five:5,six:6,seven:7,eight:8})[countWord]??(Number(countWord)||(guarded?3:4));
+    parts.push(...repeatFabricationPart({shape:'blade',size:[guarded?.077:.060,.158,.036],color:guarded?'#588ca4':wood},
+      {center:[0,hubY,faceZ+.048],axis:'front',count,radius:.175}));
+    if(guarded){
+      add('torus',[0,hubY,faceZ+.072],[.385,.03,.025],steel,{rotate:[90,0,0]});
+      shaft(add,[0,hubY-.385,faceZ],[0,hubY-.04,0],.025,dark);
+    }
+  }
+  if(elevatedBowl){
+    add('dome',[0,y+.059,0],[w-.048,h-.031,d-.048],color,{rotate,subtract:true});
+    add('torus',[0,top-.024,0],[w-.018,.025,.025],color);
+    shaft(add,[0,.057,0],[0,elevation+.041,0],.052,color);
+    add('cylinder',[0,.034,0],[w*.62,.034,d*.62],color);
+  }
+
+  if(shape==='taperBox'&&has('tray')||has('opening')||has('spout')&&!has('lid')){
     if(shape==='taperBox'||shape==='cylinder'||shape==='flutedCylinder'){
       const cut=shape==='flutedCylinder'?'cylinder':shape;
       add(cut,[0,y+.085,0],[w-.05,h,d-.05],color,{subtract:true});
     }
   }
-  if(has('roof'))add('roof',[0,top+.105,0],[w+.056,.13,d+.045],'#ae493d');
+  if(has('wheel')&&!has('tray')&&coveredBody){
+    add('taperBox',[0,top+.08,-depth*.06],[w*.78,.12,depth*.55],'#344b61');
+    add('box',[0,top+.18,-depth*.06],[w*.66,.026,depth*.46],color);
+  }else if(has('roof'))add('roof',[0,top+.105,0],[w+.056,.13,d+.045],'#ae493d');
   if(has('door')){
     if(has('roof')){
       add('cylinder',[0,y+.04,depth-.04],[.084,.16,.084],dark,{rotate:[90,0,0],subtract:true});
@@ -155,7 +194,7 @@ export function assembleFabricationComponents(inventory,definition='',prompt='')
     if(has('blade')&&shape==='scoop'){
       shaft(add,[0,top-.06,.015],[0,top+1.03,.015],.032,wood);
       add('torus',[0,top+1.04,.015],[.071,.025,.025],dark,{rotate:[90,0,0]});
-    }else if(has('wheel')){
+    }else if(has('wheel')&&has('tray')){
       for(const side of [-1,1]){
         shaft(add,[side*w*.59,elevation+.026,depth*.54],[side*w*.59,elevation+.095,-depth*1.47],.031,dark);
         shaft(add,[side*w*.59,elevation+.095,-depth*1.40],[side*w*.59,elevation+.10,-depth*1.69],.034,wood);

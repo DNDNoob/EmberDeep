@@ -70,6 +70,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   let callSent=false,accepted=false;
   let manual=false,cruising=false,assistedApproach=false,lateral=0,strafe=0,thrust=0,cycleHeld=false;
   let surface=null,surfaceLanded=false,suited=false,oxygen=0,hearts=maxHearts,noAirTime=0,solar=1,jetBurn=false,jetTold=false,jetSnd=0;
+  let mounted=false,bikeSpeed=0,rideHeld=false;
   const exposed=()=>stage==='surface'&&!surface.breathable||stage==='hangar'&&terminal.bayPressure<1;
   const walker=createRoomWalker({eye,x:bunkPose.x,z:bunkPose.z,speedMul:()=>0.68,o:{sfx},
     gravityMul:()=>stage==='surface'?surfaceGravity:1,
@@ -80,8 +81,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   const atDoor=p=>Math.abs(p.x-DOOR.x)<DOOR.w/2+.7&&p.z>=WALL_Z-.76&&p.z<WALL_Z+1.65;
   const waitingCrew=id=>crew().members.some(({id:member,ship})=>member!==id&&!passed.has(member)&&(!ship||ship.hearts>0));
   function canPassDoor(){
-    const {holder,open,sealed}=gate.state,id=crew().id;
-    return !sealed&&open>=.99&&(holder?holder!==id||!waitingCrew(id):false);
+    const {open,sealed}=gate.state;
+    // Open state is synced from the host; any player may pass while the door is open.
+    return !sealed&&open>=.99;
   }
   function applyCrewAction(action,actor){
     const {id,ship}=actor;
@@ -277,13 +279,19 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     const lobby=gate.state,id=crew().id;
     if(exposed()&&oxygen===0)objective=stage==='surface'?'No oxygen. Get back inside the ship.':'No oxygen. Get to the ship or pressurize the hangar.';
     else if(stage==='surface'){
-      objective=surface.atmospheric?'Explore Aurelia. The enclosed bridges lead to the conservatory and observatory.':
-        surface.name==='OBERA II'?'Explore the jungle. Follow the clearing back to the ship.':
-        surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
-        body.y+(surface.pad?.y??0)>8?'Follow tower signs to the crossings or take an elevator back to the street.':
-        'Explore Obera I. The tower entrances are along the avenue.'):
-        oxygen<45?'Return up the ramp for oxygen.':surface.name==='OBERA III'?
-          'Follow the canyon to the caves. Leave enough oxygen for the walk back.':'Explore the surface. Return up the ramp to board.';
+      if(surface.bike&&!mounted&&Math.hypot(body.x-surface.bike.position.x,body.z-surface.bike.position.z)<2.5){
+        objective='Press R to mount the hoverbike.';
+      }else if(mounted){
+        objective='Ride the hoverbike. Press R to dismount.';
+      }else{
+        objective=surface.atmospheric?'Explore Aurelia. The enclosed bridges lead to the conservatory and observatory.':
+          surface.name==='OBERA II'?'Explore the jungle. Follow the clearing back to the ship.':
+          surface.breathable?(surface.pad&&Math.abs(body.y+SHIP_DOCK.y)<2?'Follow the rooftop path to the elevator. Select Street lobby to reach the avenue.':
+          body.y+(surface.pad?.y??0)>8?'Follow tower signs to the crossings or take an elevator back to the street.':
+          'Explore Obera I. The tower entrances are along the avenue.'):
+          oxygen<45?'Return up the ramp for oxygen.':surface.name==='OBERA III'?
+            'Follow the canyon to the caves. Leave enough oxygen for the walk back.':'Explore the surface. Return up the ramp to board.';
+      }
     }else if(stage==='hangar'){
       objective=lobby.holder===id?(waitingCrew(id)?'Keep holding the door while the crew passes.':'The crew is through. Step into the lobby.'):
         lobby.holder?'The door is held open. Cross into the lobby.':
@@ -867,8 +875,30 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         if(exteriorShip())lookStep(shipOrbits[shipView],dt,input.lx||0,input.ly||0,orbitLimits);
         else lookStep(view,dt,input.lx||0,input.ly||0);
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
-        if(stage==='surface')surfaceOrigin.set(body.x,0,body.z);
-        if(!seat)walker.step(dt,input,view.yaw);
+        if(stage==='surface'){
+          surfaceOrigin.set(body.x,0,body.z);
+          const ridePressed=!!input.ride&&!rideHeld;
+          rideHeld=!!input.ride;
+          if(surface.bike&&!mounted&&Math.hypot(body.x-surface.bike.position.x,body.z-surface.bike.position.z)<2.2){
+            if(ridePressed){mounted=true;say('You mount the hoverbike.',2);sfx('pick')}
+          }
+          if(mounted&&ridePressed){mounted=false;say('You dismount.',1.5);sfx('pick')}
+        }
+        if(stage==='surface'&&mounted&&surface.bike){
+          const bike=surface.bike;
+          const turn=(input.lx||0)*1.8*dt;
+          view.yaw+=turn;
+          const thrust=Math.max(0,-(input.my||0));
+          bikeSpeed=THREE.MathUtils.damp(bikeSpeed,thrust*8.5,4,dt);
+          const dx=Math.sin(view.yaw)*bikeSpeed*dt;
+          const dz=-Math.cos(view.yaw)*bikeSpeed*dt;
+          body.x+=dx;body.z+=dz;
+          body.y=surface.groundAt(body.x,body.z)+0.35;
+          bike.position.set(body.x,body.y-0.25,body.z);
+          bike.rotation.y=view.yaw;
+          bike.userData.pose(clock,{speed:bikeSpeed/8,hover:1});
+          if(input.jump)body.y+=0.8;
+        }else if(!seat)walker.step(dt,input,view.yaw);
         stepJetpack(dt,input);
       }else jetBurn=false;
       if(terminal.docked)updateBay(dt);

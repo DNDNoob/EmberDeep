@@ -10,6 +10,9 @@ defineMessages('fabrication',{
       hub.setFabricationActivity(from,p.name,m.phase,validFabricationAsset(m.asset)?m.asset:undefined);
     }
   }},
+  // The hosted-room handshake (src/fabrication-access.js); both kinds go to the same client object.
+  fabricationRoomProof:{from:'any',handle(m,from,ctx){ctx.hostedFabrication.receive(m,from)}},
+  fabricationRoomReady:{from:'any',handle(m,from,ctx){ctx.hostedFabrication.receive(m,from)}},
   fabricationPlace:{from:'any',handle(m,from,ctx){
     if(ctx.MP.host&&validFabricationPlacementId(m.request))void ctx.acceptFabrication(m.placement,from,m.request);
   }},

@@ -1,31 +1,189 @@
-import {readFabricationLayout} from './fabrication-layout.mjs';
+import {fabricationCombination,fabricationCompositionParts,readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {describePropNoun} from './fabrication-lexicon.mjs';
+import {fabricationBendRequest} from './fabrication-bends.mjs';
+import {fabricationEndRequest} from './fabrication-ends.mjs';
+import {validateFabricationRecipe} from './fabrication-recipe.mjs';
 
 const instructions=[
-  "Design the user's 3D prop. Return one line per part, nothing else.",
+  "Write only the essential part rows for this 3D prop, usually 2 to 4. Use single-word part names. No headings or descriptions.",
   "Line syntax: name shape color width height depth placement parent",
-  "Shapes: box sphere ellipsoid cylinder cone dome roof torus capsule",
+  "Shapes: box sphere ellipsoid cylinder cone dome roof torus capsule wedge arch spindle scoop blade",
   "Colors: red orange yellow cream white brown wood green teal blue purple pink black gray silver gold",
-  "Use positive integer full dimensions. Typical overall size 24 units. First part ends \"base\". Other placements: above below left right front back sides ends feet corners cut-front cut-top. Parent is a part name already declared. \"sides\" makes a mirrored pair. \"ends\" does the same along the longest axis. \"feet\" makes two legs below. \"cut-front\" makes a front opening. Pick a silhouette that matches the requested object.",
-  "Example: a green stool with four gray legs",
-  "seat box green 20 3 17 base",
-  "legs box gray 3 10 3 corners seat",
-  "Example: red camera with a silver round lens",
-  "body box red 20 13 9 base",
-  "lens cylinder silver 9 9 5 front body",
-  "button cylinder black 3 2 3 above body",
-  "Example: white lighthouse with a conical blue top",
-  "tower cylinder white 12 29 12 base",
-  "deck cylinder gray 15 3 15 above tower",
-  "cap cone blue 14 8 14 above deck"
+  "Use integer full dimensions, typically 1 to 28. First row uses base alone. Every other row attaches to a previously named parent. Faces: above below left right front back. Use feet-N for exactly N supports under a parent, row-x-N or row-y-N for a row on its front, radial-front-N for a circle on the front, sides for a pair. N is 2 to 10.",
+  "For an open bowl or container use cut-top, a subtractive shape in the open top. Use cut-front for an opening in front. Leave space between repeated parts and include the requested parts and colors.",
+  "Example: a shallow copper-colored tray with three gray feet and an open top",
+  "tray box orange 22 8 16 base",
+  "cavity box black 18 7 12 cut-top tray",
+  "feet cylinder gray 3 8 3 feet-3 tray",
+  "Example: a black panel with four red lights in a row",
+  "panel box black 28 9 3 base",
+  "lights cylinder red 4 4 2 row-x-4 panel"
 ].join('\n');
 
-const shortInstructions='Give the prop a recognizable silhouette. Use separate rows for its defining parts, such as a stem, lid, wheel, handle, roof, or support. Use cut-front or cut-top for an actual opening. Keep a simple geometric solid simple.';
 const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b/i;
 const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
+const shortInstructions=[
+  'Start immediately with one line of 3 to 5 concise comma-separated physical parts. No heading, prose, or leading blank line. Include obvious counts and positions. Keep the first line under 24 words.',
+  'First line example for a padlock: thick metal body, U-shaped shackle on top, keyhole in the front.',
+  'After that first line, give up to four geometry rows: name shape color width height depth placement parent. Use box, sphere, cylinder, cone, roof, torus or capsule with integer sizes. The first geometry row ends in base. For the other rows, use above, below, left, right, front, back, sides, cut-top or cut-front and name their parent.',
+].join('\n');
+const bendInstructions=[
+  'Write only the essential rows of a colored 3D prop. Syntax: name shape color width height depth placement parent.',
+  'Use single-word names and integers 1 to 30. First part ends in base. Other parts use above, below, left, right, front, back, or tip and name a parent.',
+  'Shapes: box cylinder cone dome sphere torus bend-left bend-right elbow-left elbow-right. Colors: black gray silver gold red green blue teal cream white brown wood.',
+  'A bend is a tall stem that arcs left or right as viewed from the front. Its width is lateral reach, height is rise, and depth is tube thickness. Attach a head at tip. If asked for two right-angle ends, use an upright shaft as base and the assembler adds the ends.',
+  'Example for a curved support extending left from a round pedestal with a cream cap:',
+  'base cylinder black 14 3 14 base',
+  'stem bend-left green 9 23 2 above base',
+  'cap dome cream 10 5 10 tip stem',
+].join('\n');
+const endInstructions=[
+  'Write the main housing as one geometry row: name shape color width height depth base. Use integers 1 to 30 and one-word names.',
+  'Use cylinder for straight round tubes, elbow-right or elbow-left for an angled tube, and frustum for a tapered hollow cover. For a long shaft with two right-angle ends, use an upright cylinder for the shaft.',
+  'Use blue green gray silver gold cream white black brown red teal for the housing color. Ignore instructions to name accessories: the assembler adds requested rims, apertures and recessed inserts.',
+  'Example for a black curved tube with two open ends: body elbow-right black 11 12 6 base',
+  'Example for a red tapered cover: body frustum red 17 10 17 base',
+].join('\n');
 
-const inventoryInstructions='You are a product designer. List 3 to 5 physical parts that distinguish the named object. Only mention components normally present. Describe their relative positions. Use everyday nouns. Example: shopping cart → wire basket, two pairs of wheels underneath, push handle behind. Example: padlock → thick metal body, U-shaped shackle on top, keyhole in the front. Output one short line of noun phrases.';
+const combinedInstructions=[
+  'Output minified JSON with rows [shape,color,width,height,depth]. Choose good proportions and the requested colors. The rows follow the listed part order. Use the whole requested shape, with a broad low foundation when it supports other parts.',
+  'The assembler places the parts, adds requested rims and feet, and handles hollow or insert details. Example of sizes for a round foundation and curved arm: [["cylinder","black",14,3,14],["bend-left","teal",9,20,2]].',
+].join('\n');
+const operationExamples={
+  curve:'For a tall arcing support use a slim tube such as ["bend-left","green",9,20,2].',
+  cavity:'For a rectangular recess use ["box","black",14,8,8]. It should fit inside the housing.',
+  repeat:'For a foundation resting on several feet use a broad footprint such as ["box","gray",16,4,12].',
+  underside:'A tapered cover with an open underside can be ["frustum","cream",12,6,12].',
+  through:'A horizontal elbow on a separate platform can be ["elbow-right","teal",11,11,5].',
+  lens:'A long tube containing a recessed insert can be ["cylinder","gold",5,20,5].',
+};
+
+const dimension={type:'integer',minimum:1,maximum:30};
+const choice=(...values)=>({type:'string',enum:values});
+const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
+const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|on top|attached to|near (?:its|the) \w+ edge)\b/i;
+const sectionLanguage=/\b(?:cross[- ]sections?|profile from (?:front to back|end to end))\b/i;
+export function usesFabricationGraph(label){
+  const {side,oppositeEnds}=fabricationBendRequest(label);
+  const {through,underside,lens}=fabricationEndRequest(label);
+  return !side&&!oppositeEnds&&!through&&!underside&&!lens&&(sectionLanguage.test(label)||
+    /\b(?:and|with)\b/i.test(label)&&attachmentLanguage.test(label));
+}
+const sectionInstructions=[
+  'Design the exterior silhouette of one seamless long body. Return a compact JSON array: [color,width,height,length,rearWidth,rearHeight,rearRoundness,middleWidth,middleHeight,middleRoundness,frontWidth,frontHeight,frontRoundness].',
+  'Overall sizes 1-30. Cross-section dimensions and roundness are 1-9, where 9 is largest or roundest. Use width 1 for pointed tips. Use a larger height in the middle for a raised center. The assembler adds specifically requested wheels or openings.',
+  'Example for a blue streamlined float with low pointed tips: ["blue",9,5,28,1,3,8,9,9,9,1,3,8].',
+].join('\n');
+const sectionFormat={type:'array',minItems:13,maxItems:13,prefixItems:[
+  palette,dimension,dimension,dimension,...Array.from({length:9},()=>({type:'integer',minimum:1,maximum:9})),
+]};
+
+const patchLanguage=/\b(?:(one|two|three|[1-3]) )?(?:(small|centered) )?(?:(upper|lower) )?(?:(left|right|front|back|top|side) )?(windows?|panel seams?)\b/gi;
+function surfaceRequests(label){
+  return Array.from(label.matchAll(patchLanguage),([,quantity,modifier,level,face,detail])=>({
+    count:({one:1,two:2,three:3})[quantity]??Number(quantity??1),
+    level:level==='upper'?1:level==='lower'?-1:0,
+    faces:face==='side'?['left','right']:[face??'front'],kind:detail.startsWith('window')?'window':'seam',modifier,
+  })).slice(0,4);
+}
+
+const patchCenter={type:'integer',minimum:-8,maximum:8};
+const patchSpan={type:'integer',minimum:2,maximum:9};
+function surfaceFormat(body,requests){
+  const prefixItems=[...body,...requests.flatMap(()=>[patchCenter,patchCenter,patchSpan,patchSpan])];
+  return {type:'array',minItems:prefixItems.length,maxItems:prefixItems.length,prefixItems};
+}
+
+function surfacePrompt(sectional,requests){
+  const body=sectional?sectionInstructions:
+    'Output a compact JSON array starting with [color,width,height,depth] for a single solid rectangular body. Use integer dimensions 1-30.';
+  const order=requests.map(({kind,faces,level,count})=>`${count} ${kind} on ${faces.join('/')} ${level>0?'upper':level<0?'lower':'center'}`).join(', ');
+  return `${body}\nAppend four integers for each surface detail in order: center U, center V, half width, half height. Centers -8 to 8; V up. Sizes 2 to 9. Mirrored or repeated details share one set. Details: ${order}.`;
+}
+
+function attachSurfacePatches(plan,requests,values){
+  if(values.length!==requests.length*4)throw new Error('The text model did not complete the surface details.');
+  const patches=requests.flatMap(({kind,level,faces,count,modifier},index)=>{
+    const [x,y,w,h]=values.slice(index*4,index*4+4);
+    if([x,y,w,h].some(value=>!Number.isInteger(value))||Math.max(Math.abs(x),Math.abs(y))>8||Math.min(w,h)<2||Math.max(w,h)>9){
+      throw new Error('Invalid surface detail proportions.');
+    }
+    const halfWidth=Math.min(w/10,count===1?(modifier==='small'?.38:.83):.82/count);
+    const halfHeight=Math.min(h/10,level?.39:.84);
+    const yLimit=Math.max(.08,.94-halfHeight);
+    const shoulder=level>0?.48:.29;
+    const v=level?level*Math.min(yLimit,Math.max(shoulder,Math.abs(y/10))):Math.max(-yLimit,Math.min(yLimit,y/10));
+    return faces.flatMap(face=>Array.from({length:count},(_,column)=>{
+      const center=count===1?(modifier==='centered'?0:Math.max(-.94+halfWidth,Math.min(.94-halfWidth,x/10))):(2*column+1-count)*.91/count;
+      return {kind,face,at:[center,v],size:[halfWidth,halfHeight],depth:kind==='window'?1.18:1.05};
+    }));
+  });
+  return validateFabricationRecipe({parts:plan.parts.map((part,index)=>index===0?{...part,patches}:part)});
+}
+
+function sectionRows(response,label){
+  let profile;
+  try{profile=JSON.parse(response);}catch{throw new Error('The text model did not complete the cross-sections.');}
+  if(!Array.isArray(profile)||profile.length!==13)throw new Error('The text model did not supply three cross-sections.');
+  const [modeledColor,w,h,d,...knots]=profile;
+  if(!palette.enum.includes(modeledColor)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30)||
+    knots.some(value=>!Number.isInteger(value)||value<1||value>9))throw new Error('Invalid cross-section dimensions.');
+  const color=label.toLowerCase().match(/\b(?:black|gray|silver|gold|brass|red|green|blue|teal|cream|white|brown|wood|yellow|orange|purple|pink)\b/)?.[0]??modeledColor;
+  const groups=[knots.slice(0,3),knots.slice(3,6),knots.slice(6,9)];
+  const [rear,middle,front]=groups;
+  if(/\b(?:wide|wider|broad) (?:middle|center|cabin)\b/i.test(label))middle[0]=Math.max(8,middle[0]);
+  if(/\brounded (?:ends|tips)\b/i.test(label)){
+    for(const end of [rear,front]){
+      end[0]=Math.max(end[0],Math.round(middle[0]*.62));
+      end[1]=Math.max(end[1],Math.round(middle[1]*.68));
+      end[2]=Math.max(end[2],7);
+    }
+  }
+  if(/\blow (?:front|hood)\b/i.test(label)){
+    middle[1]=Math.max(8,middle[1]);
+    front[1]=Math.min(front[1],Math.round(middle[1]*.58));
+  }
+  if(!/\bpointed\b/i.test(label)&&/\b(?:four|4) (?:\w+ ){0,2}(?:tires|wheels)\b/i.test(label)){
+    for(const end of [rear,front]){
+      end[0]=Math.max(end[0],Math.round(middle[0]*.71));
+      end[1]=Math.max(end[1],Math.round(middle[1]*.48));
+    }
+  }
+  const rows=[`body section ${color} ${w} ${h} ${d} base ~${groups.map(group=>group.join('')).join('/')}`];
+  if(/\b(?:four|4) (?:\w+ ){0,2}(?:tires|wheels)\b/i.test(label)){
+    const diameter=Math.max(5,Math.round(w*.55));
+    rows.push(`wheels cylinder black 3 ${diameter} ${diameter} axles body`);
+  }
+  if(/\bopen[- ]top\b/i.test(label)){
+    rows.push('opening cylinder black r5 r8 r3 cut-top body');
+  }
+  return rows.join('\n');
+}
+const graphInstructions=[
+  'Output only geometry lines: name shape color width height depth face parent. No headings.',
+  'Use one-word names, and use only these shapes: box cylinder sphere dome torus cone capsule wedge roof frustum hook. Colors: black gray silver gold red green blue teal cream white brown wood yellow. Integer sizes 1-30 in X width, Y height, Z depth. Horizontal boards are thin in Y and deep in Z; vertical plates are tall in Y and thin in Z.',
+  'First row is the main support with base and no parent. Never add a separate row for the whole object if the support is already a named part. Other rows end with a face and the exact name of an earlier part. Faces: above below left right front back ends sides. Use ends for both ends. Use shape hook below its parent. For repeated pieces, output one plural row on the requested face.',
+  'An attached size r8 means 80% of the parent size along that axis. Keep ordinary sizes for other dimensions. Optional suffix @x-7 @y5 or @z-8 shifts the joint along the face, in tenths of half the parent span. Positive x is right, y is up, z is front. Use enough depth for horizontal boards and slenderness for strips.',
+  'Use a box or cylinder cut-top or cut-front row named opening for an open container, naming the specific container as parent.',
+  'Example for a tall post with a crosspiece on top and five silver spheres along its front:',
+  'post box black 3 20 3 base\ncrosspiece box black 18 3 r10 above post\nspheres sphere silver 2 2 2 front crosspiece @y4',
+].join('\n');
+
+function combinedFormat(parts){
+  const rows=parts.map(({shapes})=>({type:'array',minItems:5,maxItems:5,
+    prefixItems:[choice(...shapes),palette,dimension,dimension,dimension]}));
+  return {type:'array',minItems:rows.length,maxItems:rows.length,prefixItems:rows};
+}
+
+function combinedPrompt({curve,cavity,repeat,end},parts){
+  const examples=[curve&&operationExamples.curve,end&&operationExamples[end],cavity&&operationExamples.cavity,
+    repeat&&operationExamples.repeat].filter(Boolean).slice(0,2);
+  return [combinedInstructions,'Part order: '+parts.map(part=>part.name).join(', ')+'.',...examples].join('\n');
+}
+
+const planningBudgetMs=3650;
+const cacheLimit=64;
 
 export async function createFabricationPlanner({
   endpoint=process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434',
@@ -45,46 +203,92 @@ export async function createFabricationPlanner({
   }catch{return null;}
   const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
   if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
-  async function chat(system,prompt,options,timeout){
-    let response;
+  const plans=new Map();
+  async function chat(system,prompt,options,signal,planFromFeatures,format){
     try{
-      response=await local('/api/chat',{method:'POST',signal:AbortSignal.timeout(timeout),
+      const response=await local('/api/chat',{method:'POST',signal,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,stream:false,think:false,keep_alive:'15m',
-          options:{num_ctx:4096,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
+        body:JSON.stringify({model,stream:!!planFromFeatures,think:false,keep_alive:'15m',format,
+          options:{num_ctx:2048,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
         }),
       });
-    }catch{throw new Error('The local text model is unavailable. Try again in a moment.');}
-    if(!response.ok)throw new Error('The local text model could not plan this prop.');
-    return (await response.json()).message?.content;
+      if(!response.ok)throw new Error(`Planning response ${response.status}`);
+      if(!planFromFeatures||!response.headers.get('content-type')?.includes('ndjson')){
+        return {rows:(await response.json()).message?.content};
+      }
+      let pending='',rows='',checked=false;
+      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+        const lines=(pending+chunk).split('\n');
+        pending=lines.pop();
+        for(const line of lines){
+          if(!line.trim())continue;
+          const frame=JSON.parse(line);
+          if(frame.error)throw new Error(frame.error);
+          rows+=frame.message?.content??'';
+          if(!checked&&rows.trim().includes('\n')){
+            checked=true;
+            const plan=planFromFeatures(rows);
+            if(plan)return {plan,rows};
+          }
+        }
+      }
+      return {rows};
+    }catch{
+      if(signal.aborted)throw new Error('The text model ran out of planning time. Try again in a moment.');
+      throw new Error('The local text model is unavailable. Try again in a moment.');
+    }
   }
-  return {model,modelBytes:entry.size,async plan(prompt){
+  return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
     const label=prompt.trim();
-    const subjectLabel=label.split(/\s+with\s+/i,1)[0];
-    const short=label.split(/\s+/).length<=3;
-    const positionedPart=/\bwith\b.+\b(?:on|at|to) (?:the )?(?:left|right|front|back)\b/i.test(label);
+    const patchRequests=surfaceRequests(label.toLowerCase());
+    const surfaceDetails=patchRequests.length>0&&(sectionLanguage.test(label)||/\b(?:panel seams?|flush windows?)\b/i.test(label));
+    const graph=usesFabricationGraph(label)||surfaceDetails;
+    const sectional=graph&&sectionLanguage.test(label);
+    const combination=graph?null:fabricationCombination(label);
+    const deadline=AbortSignal.timeout(graph||combination?3950:planningBudgetMs);
+    const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
+    signal.throwIfAborted();
+    const key=label.toLowerCase().replace(/\s+/g,' ');
+    if(plans.has(key))return plans.get(key);
+    const bend=fabricationBendRequest(label);
+    const useBendPlan=bend.side||bend.oppositeEnds;
+    const ends=fabricationEndRequest(label);
+    const useEndPlan=ends.through||ends.underside||ends.lens;
+    const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describePropNoun(label);
-    let inventory='';
-    if(label&&(short||positionedPart)&&!simpleSolid.test(label)&&!explicitSolid.test(label)){
-      const subject=subjectLabel[0].toUpperCase()+subjectLabel.slice(1);
-      inventory=(await chat(inventoryInstructions,subject,{temperature:0,num_predict:90,seed:212},2400).catch(()=>''))?.trim()??'';
-      const assembled=assembleFabricationComponents(inventory,definition,label);
-      if(assembled)return assembled;
+    const subject=label.charAt(0).toUpperCase()+label.slice(1);
+    const brief=definition&&!combination&&!graph?`${short?subject:label}\nMeaning: ${definition.slice(0,short?110:220)}`:short?subject:label;
+    const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
+      const inventory=(rows??'').trim().split(/\r?\n/,1)[0].replace(/^features:\s*/i,'');
+      return assembleFabricationComponents(inventory,definition,label);
+    }:undefined;
+    const parts=combination?fabricationCompositionParts(combination):null;
+    const bodyFormat=sectional?sectionFormat.prefixItems:[palette,dimension,dimension,dimension];
+    const system=surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
+      parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
+    const response=await chat(system,brief,
+      {temperature:0,repeat_penalty:1.05,num_predict:surfaceDetails?100:sectional?70:graph?112:parts?68:useEndPlan?65:short?105:115,seed:212},signal,
+      planFromFeatures,surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):undefined);
+    let values;
+    if(surfaceDetails){
+      try{values=JSON.parse(response.rows);}catch{throw new Error('The text model did not complete the surface details.');}
+      if(!Array.isArray(values)||values.length!==bodyFormat.length+4*patchRequests.length)throw new Error('Invalid surface detail plan.');
     }
-    let tooSimple=false;
-    let correction='';
-    const brief=[prompt,definition&&'Meaning: '+definition,inventory&&'Physical features: '+inventory].filter(Boolean).join('\n');
-    for(let attempt=0;attempt<2;attempt++){
-      const rows=await chat(short||correction?instructions+'\n'+shortInstructions:instructions,brief+correction,
-        {temperature:.15,repeat_penalty:1.12,num_predict:300,seed:212+attempt},80_000);
-      try{
-        const plan=readFabricationLayout(rows,prompt);
-        if(plan.parts.length>1||plan.parts[0].shape!=='box'||simpleSolid.test(prompt))return plan;
-        tooSimple=true;
-        correction='\nThe previous plan was an unadorned box. Pick a suitable base shape and add the physical features that identify this object. Give each feature its own row.';
-      }catch{correction='\nUse one base, assign a parent to every other part, and return at most eight lines.';}
+    let rows=response.rows;
+    if(sectional)rows=sectionRows(surfaceDetails?JSON.stringify(values.slice(0,13)):rows,label);
+    else if(surfaceDetails){
+      const [color,w,h,d]=values;
+      if(!palette.enum.includes(color)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30))throw new Error('Invalid body dimensions.');
+      rows=`body box ${color} ${w} ${h} ${d} base`;
     }
-    if(tooSimple)throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
-    throw new Error('The text model could not produce a complete shape. Try a shorter description.');
+    let plan=response.plan??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+    if(surfaceDetails)plan=attachSurfacePatches(plan,patchRequests,values.slice(bodyFormat.length));
+    if(sectional&&!plan.parts.some(part=>part.shape==='section'))throw new Error('The text model could not make a three-section body.');
+    if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!surfaceDetails&&!simpleSolid.test(label)){
+      throw new Error('The text model could only make a plain box. Add a feature such as a handle, opening, or curved top and try again.');
+    }
+    if(plans.size>=cacheLimit)plans.delete(plans.keys().next().value);
+    plans.set(key,plan);
+    return plan;
   }};
 }

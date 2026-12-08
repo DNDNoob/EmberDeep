@@ -5,10 +5,13 @@ import {existsSync} from 'node:fs';
 import {copyFile,mkdir,mkdtemp,readFile,readdir,realpath,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import {createFabricationServer} from './fabrication-server.mjs';
+import {readFabricationLayout} from './fabrication-layout.mjs';
+import {usesFabricationGraph} from './fabrication-planner.mjs';
+import {compileFabricationRecipe,fabricationBendAnchors,fabricationEndFrame,fabricationPartDistance} from './fabrication-recipe.mjs';
 import {FABRICATION_BAY,FABRICATION_DESK,FABRICATION_SCREEN,decodeFabricationMesh,encodeFabricationMesh,
   readFabricationPlacement} from '../src/fabrication-protocol.js';
 
@@ -21,6 +24,14 @@ assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron)).colors,nu
 assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).figure,false);
 assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).colors,vertexColors);
 assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,true)).figure,true);
+const vertexGloss=Uint8Array.of(0,128,255,0);
+assert.deepEqual(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss)).gloss,vertexGloss);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors)).gloss,null);
+const vertexOutlines=Uint8Array.from({length:16},(_,i)=>i*17);
+const detailedMesh=decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss,vertexOutlines));
+assert.deepEqual(detailedMesh.gloss,vertexGloss);
+assert.deepEqual(detailedMesh.outlines,vertexOutlines);
+assert.equal(decodeFabricationMesh(encodeFabricationMesh(tetrahedron,vertexColors,false,vertexGloss)).outlines,null);
 
 const chrome=process.env.LIFT_BROWSER||[
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -38,7 +49,38 @@ const openText=process.env.FABRICATION_TEST_OPEN_TEXT==='1';
 const natural=process.env.FABRICATION_TEST_NATURAL==='1';
 const layout=process.env.FABRICATION_TEST_LAYOUT==='1';
 const shortPrompts=process.env.FABRICATION_TEST_SHORT_PROMPTS==='1';
+const oneCall=process.env.FABRICATION_TEST_ONE_CALL==='1';
+const bends=process.env.FABRICATION_TEST_BENDS==='1';
+const endDetails=process.env.FABRICATION_TEST_END_DETAILS==='1';
+const combined=process.env.FABRICATION_TEST_COMBINED==='1';
+const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
+const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
+const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
+const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
+const distances=process.env.FABRICATION_TEST_DISTANCES==='1';
+const recesses=distances||process.env.FABRICATION_TEST_RECESSES==='1';
+const surfacePatches=recesses||process.env.FABRICATION_TEST_SURFACE_PATCHES==='1';
+const baselineRoot=process.env.FABRICATION_TEST_BASELINE_ROOT;
+const importBaseline=path=>import(pathToFileURL(resolve(baselineRoot,path)).href);
+const baseline=baselineRoot?await importBaseline('tools/fabrication-server.mjs'):null;
+const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.mjs')).readFabricationLayout:readFabricationLayout;
+const graphRequest=baselineRoot?(await importBaseline('tools/fabrication-planner.mjs')).usesFabricationGraph:usesFabricationGraph;
+let modelCalls=0;
+let modelRows;
+if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches){
+  const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
+  const nativeFetch=globalThis.fetch;
+  globalThis.fetch=async (input,options)=>{
+    const url=new URL(input);
+    const isModel=url.origin===modelOrigin&&url.pathname==='/api/chat'&&options?.method==='POST';
+    if(isModel)modelCalls++;
+    const response=await nativeFetch(input,options);
+    if((endDetails||combined||attachments||proportions)&&isModel&&response.ok)modelRows=(await response.clone().json()).message?.content;
+    return response;
+  };
+}
 const printer=process.env.FABRICATION_TEST_PRINTER==='1';
+const hostedUrl=process.env.FABRICATION_TEST_HOSTED_URL;
 const lookAtPrinter=`__game.hub.place(${FABRICATION_DESK.x+2.18},${FABRICATION_DESK.z-FABRICATION_SCREEN.x},-Math.PI/2,0); __game.hub.update(1/60)`;
 const lookAtBay=`__game.hub.place(${FABRICATION_BAY.x-3.03},${FABRICATION_BAY.z},Math.PI/2,-.43); __game.hub.update(1/60)`;
 const oldPlacement={asset:'a'.repeat(64),x:-15.35,z:8.2,yaw:0};
@@ -56,12 +98,14 @@ if(customSheet){
     copyFile(customSheet,join(root,'examples/lantern-sheet.jpg')),
   ]);
 }
-const {origin,close}=await createFabricationServer({port:0,demo:true,cache:join(temp,'assets'),root});
+const {origin,close}=hostedUrl?{origin:'http://127.0.0.1:8787',close:async()=>{}}:
+  await (baseline?.createFabricationServer??createFabricationServer)({port:0,demo:true,cache:join(temp,'assets'),root});
 const profile=join(temp,'browser');
+const angle=process.env.FABRICATION_TEST_ANGLE||'swiftshader';
 const browser=spawn(chrome,[
   '--headless=new','--no-first-run','--disable-background-networking','--disable-renderer-backgrounding',
   '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
-  '--enable-unsafe-swiftshader','--use-angle=swiftshader','--remote-debugging-port=0',
+  '--enable-unsafe-swiftshader','--use-angle='+angle,'--remote-debugging-port=0',
   '--window-size=1280,800','--user-data-dir='+profile,'about:blank',
 ],{stdio:'ignore',windowsHide:true});
 const clients=[];
@@ -85,6 +129,10 @@ async function page(url,debugOrigin){
   socket.addEventListener('message',({data})=>{
     const message=JSON.parse(data);
     if(message.method==='Runtime.exceptionThrown')errors.push(message.params.exceptionDetails.exception?.description||message.params.exceptionDetails.text);
+    if(distances&&message.method==='Runtime.consoleAPICalled'&&message.params.type==='error'){
+      const detail=message.params.args.map(value=>value.value??value.description??'').join(' ');
+      if(/WebGLProgram|shader error/i.test(detail))errors.push(detail);
+    }
     const request=pending.get(message.id);
     if(request){
       pending.delete(message.id);
@@ -162,9 +210,198 @@ async function page(url,debugOrigin){
   }};
 }
 
+function checkEndGeometry(kind,prompt,rows){
+  const plan=readFabricationLayout(rows,prompt);
+  const {sdf}=compileFabricationRecipe(plan);
+  const isPeriscope=kind==='periscope-ends';
+  const isDrain=kind==='drain-elbow';
+  const isShade=kind==='lamp-shade';
+  const bodies=plan.parts.filter(part=>isDrain?part.shape.startsWith('elbow')&&part.bore==='through':
+    isShade?part.shape==='frustum'&&part.bore==='start':part.bore==='tip');
+  assert.equal(bodies.length,isPeriscope?2:1,`${kind} has the requested detailed ends`);
+  const sides=isDrain?['start','tip']:isShade?['start']:['tip'];
+  for(const body of bodies){
+    if(isDrain){
+      const {start,next,tip}=fabricationBendAnchors(body);
+      for(const [a,b] of [[start,next],[next,tip]])for(const t of [0,.25,.5,.75,1]){
+        assert(sdf(...a.map((value,i)=>value+(b[i]-value)*t))>0,'the drain passage is continuous across the bend');
+      }
+    }
+    if(isShade){
+      const ceiling=fabricationEndFrame(body,'tip');
+      assert(sdf(...ceiling.at.map((value,i)=>value-ceiling.normal[i]*.015))<0,'the other end of the shade stays closed');
+    }
+    for(const side of sides){
+      const {at,normal,radius}=fabricationEndFrame(body,side);
+      const behind=depth=>at.map((value,i)=>value-normal[i]*depth);
+      assert(sdf(...behind(.008))>0,`${kind} has a visible open mouth before the rim or insert`);
+      const axis=Math.abs(normal[2])>.8?0:2;
+      const lip=behind(.007);
+      lip[axis]+=.99*radius;
+      assert(sdf(...lip)<0,`${kind} retains a solid rim around the mouth`);
+      if(!isDrain&&!isShade){
+        const lens=plan.parts.find(part=>!part.bore&&part.shape==='cylinder'&&part.color==='#315ca8'&&
+          Math.hypot(...part.at.map((value,i)=>value-at[i]))<.15);
+        assert(lens,`${kind} has an insert behind its rim`);
+        const inset=normal.reduce((sum,value,i)=>sum+value*(at[i]-lens.at[i]),0)-lens.size[1];
+        assert(inset>.01&&sdf(...lens.at)<0,`${kind} has a seated, recessed lens`);
+      }
+    }
+  }
+}
+
+function combinedChecks(kind,prompt,rows){
+  const {parts}=layoutReader(rows,prompt,{combined:!baseline});
+  const {sdf}=compileFabricationRecipe({parts});
+  const base=parts[0];
+  const [count,tint]=kind==='pipe-platform'?[4,'#23262d']:kind==='footed-tray'?[5,'#e6b638']:[3,'#a0a7ad'];
+  const feet=parts.filter(part=>part.at[1]<base.at[1]&&!part.subtract&&part.color===tint&&['box','cylinder','capsule'].includes(part.shape));
+  const features={feet:feet.length===count};
+  if(kind==='bent-lamp'){
+    const arm=parts.find(part=>part.shape==='bend-left');
+    const hood=parts.find(part=>part.shape==='frustum'&&part.bore==='start');
+    features.bend=!!arm;
+    features.openShade=!!hood&&sdf(...fabricationEndFrame(hood,'start').at)>0;
+    const tip=arm?fabricationEndFrame(arm,'tip'):null;
+    const armDistance=arm?fabricationPartDistance(arm):null;
+    const shadeDistance=hood?fabricationPartDistance(hood):null;
+    features.attachedShade=!!(tip&&shadeDistance)&&[0,.2,.4,.6,.8].some(fraction=>{
+      const point=tip.at.map((value,i)=>value+tip.normal[i]*tip.radius*fraction);
+      return armDistance(...point)<0&&shadeDistance(...point)<0;
+    });
+  }else if(kind==='pipe-platform'){
+    const pipe=parts.find(part=>part.bore==='through'&&part.shape.startsWith('elbow'));
+    features.platform=base.shape==='box'&&!!pipe&&pipe.at[1]>base.at[1];
+    const path=pipe?fabricationBendAnchors(pipe):null;
+    features.clearPassage=!!path&&[path.start,path.next,path.tip].every(point=>sdf(...point)>0);
+  }else if(kind==='inspection-viewer'){
+    const tube=parts.find(part=>part.bore==='tip'&&part.shape==='cylinder');
+    features.pedestal=base.color==='#23262d'&&!!tube&&tube.at[1]>base.at[1];
+    const end=tube?fabricationEndFrame(tube,'tip'):null;
+    features.recessedLens=!!end&&Math.abs(end.normal[0])>.9&&sdf(...end.at)>0&&parts.some(part=>
+      part.color==='#315ca8'&&!part.bore&&sdf(...part.at)<0&&end.normal.reduce((sum,value,i)=>
+        sum+value*(end.at[i]-part.at[i]),0)>part.size[1]+.01);
+  }else{
+    const cavity=parts.find(part=>part.subtract);
+    features.tray=base.shape==='box'&&base.color==='#22898e';
+    features.openTop=!!cavity&&sdf(...cavity.at)>0;
+  }
+  return features;
+}
+
+function proportionChecks(kind,prompt,rows){
+  let parts;
+  try{({parts}=layoutReader(rows,prompt,{graph:graphRequest(prompt)}));}
+  catch(error){
+    if(!baseline)throw error;
+    return {proportions:false,offset:false,details:false};
+  }
+  const {sdf}=compileFabricationRecipe({parts});
+  const byColor=color=>parts.filter(part=>part.color===color&&!part.subtract);
+  const [base]=parts;
+  if(kind==='boot-scraper'){
+    const [left]=byColor('#23262d').filter(part=>part!==base),[right]=byColor('#895234');
+    return {proportions:base.color==='#555d67'&&base.size[1]<base.size[0]*.4&&
+        !!left&&!!right&&[left,right].every(rail=>rail.size[2]>rail.size[0]*2.5&&rail.size[2]>rail.size[1]*1.8),
+      offset:!!left&&!!right&&left.at[0]<base.at[0]-base.size[0]*.65&&right.at[0]>base.at[0]+base.size[0]*.65,
+      details:!!left&&!!right&&[left,right].every(rail=>rail.at[1]>base.at[1]+base.size[1])};
+  }
+  if(kind==='hanging-planter'){
+    const [bowl]=byColor('#438844'),[hanger]=byColor('#a0a7ad');
+    const start=hanger?.shape==='hook'?fabricationBendAnchors(hanger).start:hanger?.at;
+    return {proportions:!!bowl&&bowl.size[1]<Math.min(bowl.size[0],bowl.size[2])*.48,
+      offset:!!bowl&&!!start&&start[2]<bowl.at[2]-bowl.size[2]*.64,
+      details:!!bowl&&!!hanger&&!!start&&hanger.at[1]>bowl.at[1]&&sdf(...start)<0&&
+        parts.some(part=>part.subtract&&sdf(...part.at)>0)};
+  }
+  const [plate]=byColor('#315ca8'),[deck]=byColor('#a47046'),braces=byColor('#e6b638');
+  return {proportions:!!plate&&!!deck&&plate.size[2]<plate.size[1]*.22&&deck.size[1]<Math.min(deck.size[0],deck.size[2])*.23,
+    offset:!!plate&&!!deck&&deck.at[1]<plate.at[1]-plate.size[1]*.6&&deck.at[2]>plate.at[2]+plate.size[2],
+    details:!!deck&&braces.length===2&&braces.every(brace=>brace.at[1]<deck.at[1]&&Math.abs(brace.at[2]-deck.at[2])<.03)};
+}
+
+function attachmentChecks(kind,prompt,rows){
+  const {parts}=layoutReader(rows,prompt,{graph:!baseline,combined:!!baseline});
+  const {sdf}=compileFabricationRecipe({parts});
+  const colors={gray:'#555d67',wood:'#a47046',black:'#23262d',yellow:'#e6b638',red:'#b53028',
+    blue:'#315ca8',green:'#438844',silver:'#a0a7ad'};
+  const colored=name=>parts.filter(part=>part.color===colors[name]&&!part.subtract);
+  const [base]=parts;
+  if(kind==='wall-bracket'){
+    const [shelf]=colored('wood');
+    const hooks=colored('black').filter(part=>part.shape==='hook');
+    const shelfField=shelf?fabricationPartDistance(shelf):null;
+    return {shelfInFront:!!shelf&&shelf.at[2]>base.at[2]+.06,hookCount:hooks.length===2,
+      hooksUnderShelf:hooks.length===2&&!!shelfField&&hooks.every(part=>{
+        const {start}=fabricationBendAnchors(part);
+        return part.at[1]<shelf.at[1]&&shelfField(...start)<0;
+      })};
+  }
+  if(kind==='control-panel'){
+    const knobs=colored('yellow'),[light]=colored('red');
+    return {knobCount:knobs.length===3,knobsInFront:knobs.length===3&&knobs.every(part=>part.at[2]>base.at[2]),
+      lightAbove:!!light&&light.at[1]>base.at[1]+base.size[1]};
+  }
+  if(kind==='two-bin-rack'){
+    const [green]=colored('green'),[blue]=colored('blue');
+    return {sides:!!green&&!!blue&&green.at[0]<base.at[0]&&blue.at[0]>base.at[0],
+      greenOpen:!!green&&parts.some(part=>part.subtract&&Math.abs(part.at[0]-green.at[0])<.02&&sdf(...part.at)>0),
+      blueSolid:!!blue&&sdf(...blue.at)<0};
+  }
+  const [bar]=colored('blue'),ends=colored('silver');
+  return {barAbove:!!bar&&bar.at[1]>base.at[1]+base.size[1],endCount:ends.length===2,
+    atBarEnds:!!bar&&ends.length===2&&ends[0].at[0]<bar.at[0]-bar.size[0]&&ends[1].at[0]>bar.at[0]+bar.size[0]&&
+      ends.every(part=>Math.abs(part.at[1]-bar.at[1])<.03)};
+}
+
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=shortPrompts?[
+  const cases=surfacePatches?[
+    ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear. Small upper side windows and lower side panel seams."],
+    ["cabinet","Tall teal cabinet with one centered upper front window and two lower front panel seams."],
+    ...(recesses?[["equipment-case","Wide low gray equipment case with one small upper front window and two lower front panel seams."]]:[]),
+  ]:sections?[
+    ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear."],
+    ["sci-fi-prop","Sealed decorative sci-fi bazooka prop in purple with three cross-sections: rounded ends and a wider cylindrical middle."],
+    ["kayak","Yellow kayak with three cross-sections: pointed bow and stern, wide low middle, and a small open-top cockpit."],
+  ]:displayProps?[
+    ["rally-car","Red rally car"],
+    ["sci-fi-prop","A decorative sci-fi bazooka display prop with a horizontal long purple rectangular body, a small teal box above the body and gold spheres at both ends of the body"],
+  ]:proportions?[
+    ["boot-scraper","A boot scraper with a wide low gray base, a long narrow black brush on top near the left edge, and a long narrow brown brush on top near the right edge"],
+    ["hanging-planter","A hanging planter with a wide shallow green bowl with an open top and a slender silver hanger above the bowl near its back edge"],
+    ["fold-down-table","Fold-down table made from a thin tall blue wall plate with a wide thin wooden tabletop on its front near the lower edge and two yellow wedge braces under the tabletop"],
+  ]:attachments?[
+    ["wall-bracket","Wall bracket made from a tall thin gray wall plate with a wide thin wooden shelf on its front and two black hooks under the shelf"],
+    ["control-panel","A black control panel with three yellow knobs on its front and a red warning light above the panel"],
+    ["two-bin-rack","A gray pedestal with a green box on the left and a blue box on the right. Only the green box has an open top"],
+    ["crossbar","A red post with a blue crossbar on its top and silver spheres at both ends of the crossbar"],
+  ]:combined?[
+    ['bent-lamp','A black desk lamp with three silver feet, a teal arm that bends left, and a cream tapered shade open underneath with a dark gray rim'],
+    ['pipe-platform','A gray platform on four black feet supporting a teal elbow pipe lying flat with an open passage at both ends and silver rims'],
+    ['inspection-viewer','A brass inspection viewer with a horizontal tube, a recessed blue lens, and a black pedestal with three silver feet'],
+    ['footed-tray','A teal footed paint tray with an open top and five yellow feet'],
+  ]:endDetails?[
+    ['periscope-ends','A tall silver periscope with two short right-angle ends, recessed blue lenses at both ends, and dark gray rims'],
+    ['drain-elbow','A gray drain elbow lying flat with a 90-degree bend, an open passage at both ends, and silver rims'],
+    ['spyglass','A horizontal brass spyglass with a dark blue recessed lens and a gold rim at the front'],
+    ['lamp-shade','A cream tapered lamp shade, tipped on its side, open underneath, with a dark gray rim'],
+  ]:bends?[
+    ['periscope','A tall silver periscope with two short right-angle ends'],
+    ['lamp-left','A gooseneck desk lamp with a black round base, a teal arm that bends left, and a cream shade at its tip'],
+    ['lamp-right','A gooseneck desk lamp with a black round base, a teal arm that bends right, and a cream shade at its tip'],
+  ]:oneCall?[
+    ['fuse-panel','A black fuse panel with six yellow knobs in a row on the front'],
+    ['umbrella-stand','A blue umbrella stand with an open top and two silver side handles'],
+    ['lantern-housing','A teal lantern housing with a round front opening and three feet'],
+    ['incense-burner','A red incense burner with an open bowl and five silver feet'],
+  ]:shortPrompts?[
+    ['ladder','Ladder'],
+    ['gate','Gate'],
+    ['xylophone','Xylophone'],
+    ['desk-fan','Desk fan'],
+    ['windmill','Windmill'],
+    ['goblet','Goblet'],
     ['trashcan','trashcan'],
     ['tree','tree'],
     ['football','football'],
@@ -189,8 +426,9 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const textOnly=openText||natural||layout||shortPrompts;
-  const focused=(layout||shortPrompts)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
+  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches;
+  const textOnly=openText||natural||layout||shortPrompts||timed;
+  const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
@@ -210,9 +448,35 @@ async function compareMethods(url,debugOrigin){
       })`),'fabrication method and generate button fit the viewport');
       await player.shot('fabrication-method');
     }
-    await player.evaluate("performance.mark('test-fabrication-start'); document.getElementById('fabricationGenerate').click()");
-    await until(()=>player.evaluate("!document.getElementById('fabricationPreview').hidden"),kind+' '+mode+' preview');
-    const readyMs=Math.round(await player.evaluate("performance.now()-performance.getEntriesByName('test-fabrication-start')[0].startTime"));
+    const callsBefore=modelCalls;
+    await player.evaluate(`{
+      const preview=document.getElementById('fabricationPreview');
+      const started=performance.now();
+      const observer=new MutationObserver(()=>{
+        if(!preview.hidden&&!preview.disabled){window.fabricationReadyMs=performance.now()-started;observer.disconnect()}
+      });
+      observer.observe(preview,{attributes:true,attributeFilter:['hidden','disabled']});
+      document.getElementById('fabricationGenerate').click();
+    }`);
+    let readyMs;
+    try{
+      readyMs=Math.round(await until(()=>player.evaluate('window.fabricationReadyMs'),kind+' '+mode+' preview',timed?5200:undefined));
+    }catch(error){
+      await player.shot(kind+'-failed');
+      const status=await player.evaluate("document.getElementById('fabricationStatus').textContent");
+      if(baseline){
+        results.push({kind,mode,error:status||error.message,modelCalls:modelCalls-callsBefore});
+        await player.close();
+        continue;
+      }
+      throw new Error(error.message+' '+status);
+    }
+    const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
+    if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
+    if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(endDetails)checkEndGeometry(kind,prompt,modelRows);
+    const features=proportions?proportionChecks(kind,prompt,modelRows):attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
+    if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
     const facing=await player.evaluate('__game.hub.presence.yaw');
     await player.evaluate("document.getElementById('fabricationPreview').click()");
     await until(()=>player.evaluate('__game.hub.fabrication.editing'),'placement mode');
@@ -225,7 +489,7 @@ async function compareMethods(url,debugOrigin){
     if(kind===cases[0][0]&&mode==='text')await player.shot('preview-facing-terminal');
     await player.evaluate(`{
       const slider=document.getElementById('fabricationScale');
-      slider.value=${closeup?1:1.65}; slider.dispatchEvent(new Event('input'));
+      slider.value=${kind==='footed-tray'?1.12:kind==='lamp-shade'?1.28:closeup?1:bends||endDetails?1.5:oneCall?1.25:1.65}; slider.dispatchEvent(new Event('input'));
       ${lookAtBay};
     }`);
     await until(()=>player.evaluate("!document.getElementById('fabricationConfirm').disabled"),'placeable preview');
@@ -240,17 +504,70 @@ async function compareMethods(url,debugOrigin){
       const count=prop.geometry.index.count/3;
       prop.geometry.computeBoundingBox();
       const {min,max}=prop.geometry.boundingBox;
-      return {x,z,asset,count,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
+      return {x,z,asset,count,scale:prop.scale.y,colored:!!prop.geometry.attributes.color,size:[max.x-min.x,max.y-min.y,max.z-min.z]};
     })()`),'placed '+kind);
     assert(placed.colored&&placed.count>100);
+    let windowVertices,glossVertices,outlineVertices;
+    if(surfacePatches){
+      windowVertices=await player.evaluate(`(()=>{
+        const color=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.color;
+        let tinted=0;
+        for(let i=0;i<color.count;i++){
+          const r=color.getX(i),g=color.getY(i),b=color.getZ(i);
+          if(r<.06&&b<.25&&b>g*1.2&&g>r*1.22)tinted++;
+        }
+        return tinted;
+      })()`);
+      if(!baseline)assert(windowVertices>=12,`${kind} keeps its window tint in the baked mesh`);
+      if(recesses){
+        glossVertices=await player.evaluate(`(()=>{
+          const gloss=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.fabricationGloss;
+          if(!gloss)return 0;
+          let glossy=0;
+          for(let i=0;i<gloss.count;i++)if(gloss.getX(i)>.7)glossy++;
+          return glossy;
+        })()`);
+        if(!baseline)assert(glossVertices>=12,`${kind} keeps its glossy inset in the placed mesh`);
+      }
+      if(distances){
+        outlineVertices=await player.evaluate(`(()=>{
+          const outline=__game.hub.scene.getObjectByName('Fabricated prop').geometry.attributes.fabricationOutlines;
+          if(!outline)return 0;
+          let count=0;
+          for(let i=0;i<outline.count;i++)if(outline.getZ(i)>.9||outline.getW(i)>.9)count++;
+          return count;
+        })()`);
+        if(!baseline)assert(outlineVertices>=24,`${kind} contains the baked outline fields`);
+      }
+    }
+    if(bends){
+      const silhouette=await player.evaluate(`(()=>{
+        const geo=__game.hub.scene.getObjectByName('Fabricated prop').geometry;
+        const p=geo.attributes.position;
+        const {min,max}=geo.boundingBox;
+        const groups=[[],[],[]];
+        for(let i=0;i<p.count;i++){
+          const height=(p.getY(i)-min.y)/(max.y-min.y);
+          if(height<.18)groups[0].push(p.getX(i));
+          if(height>.42&&height<.58)groups[1].push(p.getX(i));
+          if(height>.76)groups[2].push(p.getX(i));
+        }
+        return groups.map(xs=>xs.reduce((sum,x)=>sum+x,0)/xs.length);
+      })()`);
+      const [low,middle,high]=silhouette;
+      if(kind==='periscope')assert(high-middle>.04&&middle-low>.04,'the baked ends point in opposite directions');
+      else assert((high-low)*(kind==='lamp-left'?-1:1)>.10,`${kind} bends in the requested direction in the mesh`);
+    }
     if(kind==='shovel')assert(placed.size[1]>3*placed.size[0],'the blade, shaft, and grip make a tall tool');
     if(kind==='football')assert(placed.size[0]>1.7*placed.size[1],'the laced ball is elongated');
     assert(!assets.has(placed.asset),'each method and prop yields a separate asset');
     assets.add(placed.asset);
-    const dx=closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
-      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts)?.39:0;
-    const dz=closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
-    const aimHeight=closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
+    const dx=displayProps?(kind==='rally-car'?2.0:.85):proportions?(kind==='boot-scraper'?.78:kind==='hanging-planter'?-1.12:1.06):attachments?(kind==='crossbar'?.50:1.15):combined?(kind==='inspection-viewer'?2.2:kind==='bent-lamp'?.95:1.1):endDetails?(kind==='spyglass'?2.65:1.50):bends?.045:
+      kind==='umbrella-stand'||kind==='incense-burner'?.94:closeup?1.01:kind==='wheelbarrow'?1.9:kind.includes('watering-can')?-1.12:
+      kind==='mailbox'||kind==='telescope'?1.12:(layout||shortPrompts||oneCall)?.39:0;
+    const dz=proportions?(kind==='boot-scraper'?1.64:2.10):kind==='spyglass'||kind==='inspection-viewer'?.95:closeup?1.16:kind==='wheelbarrow'?1.65:kind==='tree'?2.6:2.18;
+    const aimHeight=displayProps?.57:proportions?(kind==='boot-scraper'?.25:kind==='hanging-planter'?.83:.93):attachments?.72:combined&&kind!=='bent-lamp'||endDetails&&kind!=='periscope-ends'?.54:
+      closeup?.40:kind==='bush'?.60:kind==='wheelbarrow'?.68:kind==='tree'?1.15:.88;
     const yaw=-Math.atan2(dx,dz);
     await player.evaluate(`{
       const hub=__game.hub;
@@ -260,9 +577,62 @@ async function compareMethods(url,debugOrigin){
       hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
       hub.update(1/60);
     }`);
-    await player.shot(kind+'-'+mode);
+    if(distances){
+      await player.evaluate(`{
+        const {hub,renderer}=__game;
+        const target=hub.camera.position.clone().set(${placed.x},${placed.size[1]*placed.scale*.48},${placed.z});
+        const render=renderer.render;
+        const lights=[];
+        hub.scene.traverse(object=>{if(object.isLight)lights.push(object)});
+        window.distanceFrame={target,meters:2,level:1,actual:0};
+        renderer.render=function(scene,camera){
+          if(scene!==hub.scene||camera!==hub.camera)return render.call(this,scene,camera);
+          const {meters,level}=window.distanceFrame;
+          const y=1.56-target.y;
+          const reach=Math.sqrt(meters*meters-y*y);
+          const azimuth=${kind==='rally-car'?1.30:.46};
+          const eye=camera.position.clone(),view=camera.quaternion.clone();
+          camera.position.set(target.x+reach*Math.sin(azimuth),target.y+y,target.z+reach*Math.cos(azimuth));
+          camera.lookAt(target);
+          window.distanceFrame.actual=camera.position.distanceTo(target);
+          const intensity=lights.map(light=>light.intensity);
+          for(let i=0;i<lights.length;i++)lights[i].intensity=intensity[i]*level;
+          try{return render.call(this,scene,camera)}finally{
+            for(let i=0;i<lights.length;i++)lights[i].intensity=intensity[i];
+            camera.position.copy(eye); camera.quaternion.copy(view);
+          }
+        };
+      }`);
+      for(const [lighting,level] of [['bright',1.15],['dim',.24]])for(const meters of [2,4,6]){
+        const actual=await player.evaluate(`Object.assign(window.distanceFrame,{meters:${meters},level:${level}}); __game.hubRender(); window.distanceFrame.actual`);
+        assert(Math.abs(actual-meters)<.02,`${kind} camera distance is ${actual}, expected ${meters}`);
+        await player.shot(`${kind}-${lighting}-${meters}m`);
+      }
+    }else if(sections||surfacePatches){
+      const longZ=surfacePatches||placed.size[2]>=placed.size[0];
+      const displayScale=surfacePatches?placed.scale:1;
+      const distance=Math.max(1.75,Math.max(...placed.size)*displayScale*1.55);
+      const frame=async (dx,dz,suffix)=>{
+        const yaw=-Math.atan2(dx,dz);
+        await player.evaluate(`{
+          const hub=__game.hub;
+          hub.place(${placed.x+dx},${placed.z+dz},${yaw},0);
+          hub.update(1/60);
+          const drop=hub.camera.position.y-${placed.size[1]*displayScale*.50};
+          hub.place(${placed.x+dx},${placed.z+dz},${yaw},-Math.atan2(drop,${Math.hypot(dx,dz)}));
+          hub.update(1/60);
+        }`);
+        await player.shot(kind+'-'+suffix);
+      };
+      await frame(longZ?distance:0,longZ?0:distance,'side');
+      await frame(distance*.72,distance*.72,'three-quarter');
+    }else await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count});
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)&&{modelCalls:modelCalls-callsBefore}),
+      ...(surfacePatches&&{windowVertices}),
+      ...(recesses&&{glossVertices}),
+      ...(distances&&{outlineVertices}),
+      ...(features&&{features})});
     await player.close();
   }
   if(shots){
@@ -327,6 +697,51 @@ async function testPrinter(url,debugOrigin){
   console.log('Printer placement, shared motion, finished bed model, and new-bay placement passed.');
 }
 
+async function testHosted(debugOrigin){
+  const {pagesUrl}=await fetch(origin+'/api/fabrication/status').then(response=>response.json());
+  const inviteBase=pagesUrl||hostedUrl+'/';
+  const host=await page(origin+'/?intro=0',debugOrigin);
+  await host.evaluate("document.getElementById('hostBtn').click()");
+  const invite=await until(()=>host.evaluate(`(() => {
+    const link=document.getElementById('hubInviteLink').value;
+    return link.startsWith(${JSON.stringify(inviteBase+'?room=')})?link:null;
+  })()`),'public room invite');
+  try{
+    const guest=await page(invite,debugOrigin);
+    await until(()=>guest.evaluate('!!__game.MP.hostId'),'online WebRTC host handshake',45_000);
+    await guest.evaluate(`${lookAtPrinter}; __game.hub.interact();
+      const input=document.getElementById('fabricationPrompt'); input.value='Mailbox'; input.dispatchEvent(new Event('input'));
+      document.getElementById('fabricationMethod').value='text';`);
+    await until(()=>guest.evaluate("!document.getElementById('fabricationGenerate').disabled"),'joined Fabricator authorization',25_000);
+    const timings=[];
+    for(const prompt of ['Mailbox','Telescope']){
+      await guest.evaluate(`{
+        const input=document.getElementById('fabricationPrompt'); input.value=${JSON.stringify(prompt)};
+        input.dispatchEvent(new Event('input'));
+        const preview=document.getElementById('fabricationPreview'),started=performance.now();
+        window.hostedReadyMs=0;
+        const ready=new MutationObserver(()=>{
+          if(!preview.hidden&&!preview.disabled){window.hostedReadyMs=performance.now()-started;ready.disconnect()}
+        });
+        ready.observe(preview,{attributes:true,attributeFilter:['hidden','disabled']});
+        document.getElementById('fabricationGenerate').click();
+      }`);
+      const ms=Math.round(await until(()=>guest.evaluate('window.hostedReadyMs'),'HTTPS '+prompt+' preview',20_000));
+      assert(ms<10_000,`${prompt} took ${ms} ms over HTTPS`);
+      timings.push(`${prompt} ${ms} ms`);
+    }
+    await guest.evaluate("document.getElementById('fabricationScreenRotate').click()");
+    assert.match(await guest.evaluate("document.getElementById('fabricationScreenRotate').textContent"),/45°/);
+    await guest.shot('hosted-fabrication-rotation');
+    await host.evaluate("document.getElementById('hostBtn').click()");
+    await until(()=>guest.evaluate("document.getElementById('fabricationGenerate').disabled"),'revocation after host stops',25_000);
+    assert.deepEqual([...host.errors,...guest.errors],[]);
+    console.log(`Hosted WebRTC previews over HTTPS: ${timings.join(', ')}. Rotation and host-stop revocation passed.`);
+  }finally{
+    await host.evaluate("if(__game.MP.host)document.getElementById('hostBtn').click()");
+  }
+}
+
 try{
   const port=await until(()=>readFile(join(profile,'DevToolsActivePort'),'utf8').then(text=>text.split(/\r?\n/)[0],()=>null),'Chrome debugging port');
   const debugOrigin='http://127.0.0.1:'+port;
@@ -336,9 +751,11 @@ try{
   });
   assert.equal(crossOrigin.status,403);
   const url=origin+'/?intro=0&net=local';
-  if(printer){
+  if(hostedUrl){
+    await testHosted(debugOrigin);
+  }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);
@@ -379,6 +796,9 @@ try{
   await until(()=>guest.evaluate("!document.getElementById('fabricationGenerate').disabled"),'fabrication service');
   await guest.evaluate("document.getElementById('fabricationGenerate').click()");
   await until(()=>guest.evaluate("!document.getElementById('fabricationPreview').hidden"),'generated mesh');
+  await guest.evaluate("document.getElementById('fabricationScreenRotate').click()");
+  assert.match(await guest.evaluate("document.getElementById('fabricationScreenRotate').textContent"),/45°/);
+  await guest.shot('fabrication-screen-rotation');
   assert(await guest.evaluate(`[...document.querySelectorAll('#stationTitle,#fabricationPrompt,#fabricationPreview')].every(el=>{
     const r=el.getBoundingClientRect();
     return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight
@@ -416,7 +836,7 @@ try{
     return [anchor.x,mesh.position.y,anchor.z,anchor.yaw,mesh.geometry.index.count/3,foliage,bark,colors?.length||0,mesh.scale.x,!!mesh.isSkinnedMesh,anchor.walkAt]})()`;
   const placed=await until(()=>guest.evaluate(position),'guest prop');
   assert.deepEqual(await until(()=>host.evaluate(position),'host prop'),placed);
-  assert.equal(placed[3],Math.PI/4);
+  assert.equal(placed[3],Math.PI/2);
   assert.equal(placed[8],1.65);
   assert.equal(placed[9],!!customSheet,'the person walks and ordinary props stay decorative');
   assert(placed[4]>100);

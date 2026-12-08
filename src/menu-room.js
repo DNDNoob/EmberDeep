@@ -870,6 +870,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       else lastPrint=activity;
       syncPrinter();
     },
+    rotateFabricationPrint:printer.rotateResult,
     clearFabricationActivity(){
       printerJobs.clear();lastPrint=null;syncPrinter();
     },
