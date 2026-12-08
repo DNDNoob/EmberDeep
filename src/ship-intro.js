@@ -20,8 +20,9 @@ const standingPose={x:quartersX-0.96,z:4.52};
 const waitForFlightDeck=112;
 const maxHearts=3,suffocationInterval=10;
 const surfaceGravity=.45;
-const shipViews=['cockpit','chase','flyby'];
-const shipViewLabels={cockpit:'Cockpit view',chase:'Chase view',flyby:'Flyby view'};
+// Flight view rides straight behind the ship facing its heading, so steering reads the same way on screen.
+const shipViews=['flight','cockpit','chase','flyby'];
+const shipViewLabels={flight:'Flight view',cockpit:'Cockpit view',chase:'Chase view',flyby:'Flyby view'};
 const computerActions=new Set(['read','log','scope','window','hail','obera','queue','wait','cargo','atmosphere','fuel','launch']);
 const portal=(value,center,half)=>Math.abs(value-center)<half-bodyRadius;
 
@@ -41,6 +42,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   const shipOrbits={chase:{yaw:.56,pitch:.29},flyby:{yaw:2.48,pitch:.38}},orbitLimits=[.14,1.02];
   let flightShip,shipView='cockpit',flightPower=0,inputPaused=false;
   const exteriorShip=()=>shipView!=='cockpit';
+  const orbitingShip=()=>!!shipOrbits[shipView];
+  const lean={pitch:0,roll:0,x:0,y:0,lastPitch:0,lastYaw:0};
   const dockOffset=new THREE.Vector3(SHIP_DOCK.x,SHIP_DOCK.y,SHIP_DOCK.z);
   const bunk=createBunkRoom(sfx,appearance,{ship:true});
   bunk.group.position.set(quartersX,0,0);bunk.group.rotation.y=0;scene.add(bunk.group);
@@ -321,8 +324,10 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     else if(cruising)objective='Fly freely or resume autopilot to Emberdeep.';
     else if(manual&&accepted)objective=elapsed<approachTiming.entry?'Guide the ship through the hangar doors.':'Line up with the landing pad.';
     else if(accepted)objective=seat?'Stay seated or take manual control.':'Fasten the seatbelt at the pilot seat.';
+    else if(!startedApproach&&elapsed>=waitForFlightDeck)objective='Sit in the pilot seat and begin the asteroid approach.';
     else if(!contactRead)objective='Check the Ship Computer on the flight deck.';
-    else objective='Check the station or prepare for docking.';
+    else if(!startedApproach)objective='Check the station, then begin the asteroid approach from the pilot seat.';
+    else objective='Stay seated while autopilot flies the approach.';
   }
   function updateHud(){
     hud.hidden=!active||!shown||editing;
@@ -437,7 +442,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     if(id==='pilot')return manual?'Resume autopilot':seat?'Take manual control':'Sit and take manual control';
     if(id==='suit')return suited?'Stow spacesuit':'Put on spacesuit';
     if(id==='oxygen')return oxygen>0?'Swap oxygen tank':'Connect oxygen tank';
-    if(id==='surfaceFlight')return surfaceLanded?'Lift off':cruise.approaching?'Cancel approach assist':
+    if(id==='surfaceFlight')return canBeginApproach()?(seat?'Begin asteroid approach':'Sit and begin asteroid approach'):surfaceLanded?'Lift off':cruise.approaching?'Cancel approach assist':
       surfaceApproach()?'Land at '+landingName(surfaceApproach()):'Approach '+cruise.destinationName;
     if(id==='window'&&terminal.projected)return 'Restore cockpit window view';
     if(id==='quarters'&&key)return 'Unlock crew quarters';
@@ -493,7 +498,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         break;
       case 'surfaceFlight':
         if(crew().guest){say('The host controls the ship.');break}
-        if(surfaceLanded)liftOff();
+        if(canBeginApproach())beginApproach();
+        else if(surfaceLanded)liftOff();
         else if(cruise.approaching)cruise.startApproach();
         else if(surfaceApproach())landOnSurface(surfaceApproach());
         else if(cruise.orbitalTarget)cruise.startApproach();
@@ -584,9 +590,19 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       cruising=true;cruise.engage(elapsed,lateral);
     }
     say(accepted?'Manual docking control engaged.':'Manual flight control engaged.');
+    flyFromFlightView();
+  }
+  function canBeginApproach(){
+    return !startedApproach&&!accepted&&!cruising&&!terminal.docked&&!surfaceLanded&&!surface?.motion;
+  }
+  function beginApproach(){
+    if(!seat)setSeat(true);
+    startedApproach=true;contactRead=true;
+    sfx('shipWarning');say('Asteroid approach sequence initiated. Autopilot is taking the ship in to Emberdeep.',4);
   }
   function rejoinCourse(assist){
     assistedApproach=assist;
+    if(assist)startedApproach=true;
     elapsed=cruise.returnToCourse();lateral=0;
     if(elapsed<approachTiming.hail)callSent=false;
     say(assist?'Emberdeep approach assist engaged. Manual docking follows bay clearance.':'Autopilot is rejoining the Emberdeep route.',4);
@@ -659,20 +675,40 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   function toggleCamera(){
     if(canUseWalkingView()){cycleCharacterCamera();updateHud();return true}
     if(!canUseShipView())return false;
-    shipView=nextShipView();
-    if(exteriorShip())flightShip??=createFlightShip(scene);
-    selected=null;hint='';updateHud();
+    setShipView(nextShipView());
+    updateHud();
     return true;
   }
+  function setShipView(id){
+    shipView=id;
+    if(exteriorShip())flightShip??=createFlightShip(scene);
+    selected=null;hint='';
+  }
+  // Flying the ship yourself starts in the flight view; the camera button still cycles back to the cockpit.
+  function flyFromFlightView(){
+    if(canUseShipView()&&shipView==='cockpit')setShipView('flight');
+  }
   cameraButton.addEventListener('click',()=>{if(toggleCamera())cameraButton.blur()});
+  // The hull leads pitch and turns: nose up and a little higher when climbing, banked and drifting into a turn.
+  function leanShip(dt){
+    if(dt<=0)return;
+    const pitchRate=(cruise.pitch-lean.lastPitch)/dt;
+    const yawRate=Math.atan2(Math.sin(cruise.yaw-lean.lastYaw),Math.cos(cruise.yaw-lean.lastYaw))/dt;
+    lean.lastPitch=cruise.pitch;lean.lastYaw=cruise.yaw;
+    const flying=cruising&&!surface?.motion&&!surfaceLanded;
+    const pitch=flying?clamp(pitchRate*.42,-.36,.36):0;
+    const roll=flying?clamp(-yawRate*.5,-.5,.5):clamp(-strafe*.14,-.3,.3);
+    lean.pitch=THREE.MathUtils.damp(lean.pitch,pitch,4,dt);
+    lean.roll=THREE.MathUtils.damp(lean.roll,roll,4,dt);
+    lean.y=lean.pitch*3.2;lean.x=-lean.roll*2.4;
+  }
   function look(dx,dy){
     if(hearts===0||editing||down)return;
-    if(exteriorShip())lookBy(shipOrbits[shipView],dx,dy,orbitLimits);
-    else lookBy(view,dx,dy);
+    if(orbitingShip())lookBy(shipOrbits[shipView],dx,dy,orbitLimits);
+    else if(!exteriorShip())lookBy(view,dx,dy);
   }
   function tickApproach(dt,input){
     if(crew().guest)return;
-    if(!startedApproach&&body.z<cockpit.entry-0.2)startedApproach=true;
     if(terminal.docked)return;
     if(surface?.motion){
       const result=surface.tick(dt);
@@ -690,6 +726,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
         art.setSeat(seat,false);
         if(terminal.mode==='liftoff'){terminal.mode='log';art.drawComputer(terminal,focused)}
         say('Liftoff complete. Manual flight control engaged.');
+        flyFromFlightView();
       }
       return;
     }
@@ -704,7 +741,9 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     }
     const {accepted:handoff,entry,land}=approachTiming;
     if(!accepted){
-      elapsed=Math.min(startedApproach?handoff:waitForFlightDeck,elapsed+dt*(assistedApproach?4:1));
+      // The ship coasts in and holds short of the station until the pilot starts the approach from the seat.
+      if(startedApproach)elapsed=Math.min(handoff,elapsed+dt*(assistedApproach?4:1));
+      else if(elapsed<waitForFlightDeck)elapsed=Math.min(waitForFlightDeck,elapsed+dt);
       lateral=approachLane.offset*THREE.MathUtils.smoothstep(elapsed,handoff-7,handoff);
     }else if(manual){
       const outside=elapsed<entry;
@@ -754,20 +793,21 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       surface?.motion==='launching'?'CLIMBING TO ORBIT':terminal.docked?'DOCKING COMPLETE':cruise.returning?'REJOINING EMBERDEEP ROUTE':
       cruise.approaching?'MATCHING ORBIT':
       cruising?(cruise.limited?'NAVIGATION LIMIT':'FREE FLIGHT'):assistedApproach&&!accepted?'EMBERDEEP APPROACH ASSIST':
-      !accepted?'DESTINATION  EMBERDEEP':
+      !accepted?(startedApproach?'APPROACHING  EMBERDEEP':elapsed>=waitForFlightDeck?'HOLDING  ·  EMBERDEEP':'DESTINATION  EMBERDEEP'):
       !manual?'AUTOPILOT ENGAGED':outside&&!ready()?'WAITING FOR HANGAR':
       !aligned?(outside?'CENTER FOR BAY ENTRY':'CENTER OVER LANDING PAD'):(outside?'BAY ENTRY ALIGNED':'LANDING PAD ALIGNED');
     const navigation=cruising&&!cruise.returning&&!parked?cruise.target:null;
     art.drawPilot({time:clock,manual:manual&&!parked,docked:parked,parkedLabel:terminal.docked?'DOCKED':surfaceLanded?'LANDED':'ASSIST',
-      status,navigation,rejoining:cruise.returning||assistedApproach&&!accepted,
+      status,navigation,rejoining:cruise.returning||assistedApproach&&!accepted,holding:!startedApproach&&!cruising&&!parked,
       surfaceCoordinates:surfaceLanded?surface.coordinates:'',
       speed:Math.round(cruise.speed/1000),
       offset:lateral/approachLane.offset,tolerance:(outside?approachLane.gate:approachLane.pad)/approachLane.offset,
       thrust,controls:manual?flightControls(!!navigation):[]});
     const approaching=surfaceApproach(),altitude=cruising&&!parked?Math.max(0,cruise.altitude/1000):0;
     const assist=cruising&&!parked&&!cruise.returning&&(cruise.approaching||cruise.orbitalTarget&&!approaching);
-    art.setSurface(surfaceLanded?'launch':approaching?'land':assist?'approach':'',
-      surfaceLanded?siteName:approaching?cruise.speed>landingSpeed?'BRAKE TO LAND':landingName(approaching).toUpperCase():
+    const begin=canBeginApproach();
+    art.setSurface(begin?'asteroid':surfaceLanded?'launch':approaching?'land':assist?'approach':'',
+      begin?'BEGIN SEQUENCE':surfaceLanded?siteName:approaching?cruise.speed>landingSpeed?'BRAKE TO LAND':landingName(approaching).toUpperCase():
       assist?cruise.approaching?'CANCEL ASSIST':cruise.destinationName:
       altitude>0?Math.round(altitude)+' KM ALTITUDE':'STANDBY',clock);
   }
@@ -864,16 +904,18 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     }
     if(stage!=='hangar'&&stage!=='surface')tickApproach(dt,input);
     if(exteriorShip()&&!canUseShipView())shipView='cockpit';
+    leanShip(dt);
     if(exteriorShip()){
       flightPower=THREE.MathUtils.damp(flightPower,manual?Math.max(0,-(input.my||0)):.52,4.2,dt);
       flightShip.update(clock,flightPower);
+      flightShip.lean(lean.pitch,lean.roll,lean.x,lean.y);
     }
     if(stage==='ship')updatePilot();
     impact=Math.max(0,impact-dt);recover=Math.max(0,recover-dt);
     if(stage==='ship'||stage==='hangar'||stage==='surface'){
       if(!down){
-        if(exteriorShip())lookStep(shipOrbits[shipView],dt,input.lx||0,input.ly||0,orbitLimits);
-        else lookStep(view,dt,input.lx||0,input.ly||0);
+        if(orbitingShip())lookStep(shipOrbits[shipView],dt,input.lx||0,input.ly||0,orbitLimits);
+        else if(!exteriorShip())lookStep(view,dt,input.lx||0,input.ly||0);
         if(seat&&(terminal.docked||surfaceLanded)&&impact===0&&Math.hypot(input.mx||0,input.my||0)>0.2)setSeat(false);
         if(stage==='surface'){
           surfaceOrigin.set(body.x,0,body.z);
@@ -955,10 +997,17 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     }
     renderer.toneMappingExposure=exposure;
     if(exteriorShip()){
-      const orbit=shipOrbits[shipView],distance=Math.max(48,46/aspect),horizontal=distance*Math.cos(orbit.pitch);
       exteriorCamera.aspect=aspect;exteriorCamera.updateProjectionMatrix();
-      exteriorCamera.position.set(Math.sin(orbit.yaw)*horizontal,2+Math.sin(orbit.pitch)*distance,Math.cos(orbit.yaw)*horizontal);
-      exteriorCamera.lookAt(0,1.5,-2);
+      if(orbitingShip()){
+        const orbit=shipOrbits[shipView],distance=Math.max(48,46/aspect),horizontal=distance*Math.cos(orbit.pitch);
+        exteriorCamera.position.set(Math.sin(orbit.yaw)*horizontal,2+Math.sin(orbit.pitch)*distance,Math.cos(orbit.yaw)*horizontal);
+        exteriorCamera.lookAt(0,1.5,-2);
+      }else{
+        // Straight behind and above the ship, looking down its heading.
+        const distance=Math.max(40,38/aspect);
+        exteriorCamera.position.set(0,2+distance*.27,distance);
+        exteriorCamera.lookAt(0,2+distance*.1,-distance*1.6);
+      }
       renderer.setRenderTarget(null);art.renderSky(renderer,exteriorCamera);renderForeground(renderer,exteriorCamera);
       return;
     }
