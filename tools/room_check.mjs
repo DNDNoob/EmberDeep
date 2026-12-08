@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check, item_check and hud_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check, item_check, glitch_check and hud_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -108,6 +108,9 @@ if(mpc.status!==0)bad('mp_check failed:\n'+(mpc.stdout+mpc.stderr).trim());
 // ---- hud_check (the HUD panel registry in src/hud/ and the achievement table) ----
 const hud=spawnSync(process.execPath,[resolve(root,'tools/hud_check.mjs')],{encoding:'utf8'});
 if(hud.status!==0)bad('hud_check failed:\n'+(hud.stdout+hud.stderr).trim());
+// ---- glitch_check (the glitch registry in src/glitches/ and the Glitch Archive) -------------------------------------------------
+const glc=spawnSync(process.execPath,[resolve(root,'tools/glitch_check.mjs')],{encoding:'utf8'});
+if(glc.status!==0)bad('glitch_check failed:\n'+(glc.stdout+glc.stderr).trim());
 
 // ---- item_check (the potion and weapon registry in src/items/) ----------------------------------------------------------------
 const itc=spawnSync(process.execPath,[resolve(root,'tools/item_check.mjs')],{encoding:'utf8'});
