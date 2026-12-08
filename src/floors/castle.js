@@ -3,7 +3,7 @@ import {mulberry32,hashStr} from '../lib/rng.js';
 import {CASTLE_DEPTH,CASTLE_CEILING,CASTLE_GALLERY,isCastleDepth,carveCastle,castleGround,castleBlocked,castleHeadroom,drawCastlePerimeterWall,castleWindowWall,placeCastleFurnishings,drawCastleArchitecture,drawCastleDetails} from '../abandoned-castle.js';
 
 export default {
-  kind:'castle',label:'Abandoned Castle',previewDepth:CASTLE_DEPTH,bi:10,biForced:true,multilevel:true,balcony:true,
+  kind:'castle',label:'Abandoned Castle',songGlitch:true,previewDepth:CASTLE_DEPTH,bi:10,biForced:true,multilevel:true,balcony:true,
   at:isCastleDepth,
   carve:({g,W,seedStr,depth})=>carveCastle(g,W,mulberry32(hashStr(seedStr+'#castle'+depth))),
   safeCell({ri,ch,cw,carved}){

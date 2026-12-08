@@ -5,3 +5,5 @@ tools/nature-gallery.html
 .fabrication-cache/
 .fabrication-models/
 .fabrication-*.log
+
+.claude/worktrees/

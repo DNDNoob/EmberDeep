@@ -48,7 +48,10 @@ descriptors, so there is nothing else to edit for the basics.
   mechanics call for it.
 - Give each room at least one achievement tied to an action or outcome
   specific to that room. Check that the intended trigger awards it in
-  a real visit through a strange door.
+  a real visit through a strange door. Declare it in the descriptor's
+  `achievements`; it joins the table in `src/achievements.js` by itself,
+  and `roomEnd` awards it with `achieveRoom(id)` (id only; see
+  `docs/hud.md`, "Achievements").
 - Sign minigames in the room itself. Put the game's name on a cabinet,
   tabletop, marquee, or nearby wall sign so players can discover it by
   walking through the space. Keep the play station physically reachable

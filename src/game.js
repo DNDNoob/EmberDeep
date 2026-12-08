@@ -9,12 +9,12 @@ import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {makeSurfaces} from './textures.js';
 import {openRoom,newRoomCode,cleanCode} from './net.js';
-import {validShipPresence,validShipWorld} from './ship-network.js';
 import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
 import {createRooms,kilnGame,KILN,DOOR_KINDS} from './rooms.js';
 import {RANGER_RETURN} from './ranger-overlook.js';
-import {roomDef,ROOM_ACHIEVEMENTS} from './door-rooms/index.js';
+import {roomDef} from './door-rooms/index.js';
+import {ACHIEVEMENTS,ACH_LINE} from './achievements.js';
 import {rangerModel} from './assets/characters.js';
 import {TURN_ROOMS,ONCE_ROOMS,createDoorParty,doorLeader,admitToDoor,leaveDoorParty,passDoorTurn} from './door-party.js';
 import {NEON_PRIZES,neonTier} from './neon-ride.js';
@@ -28,8 +28,9 @@ import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
 import {beeSenseTarget,senseMarker} from './stillwood-honey.js';
 import {ROOM_MOBS} from './room-mobs.js';
-import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ARCHIVE_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
-  creditResearch,validResearchPhoto,validMobResearch,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob,normalizeResearchRecord} from './mob-research.js';
+import {handleMessage,queuedInLift} from './mp/index.js';
+import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchArchive,readResearchArchive,researchPercent,
+  creditResearch,validResearchPhoto,isResearchType,researchMob,researchTarget,researchEventName,researchBoss,trialMob} from './mob-research.js';
 import {createPhone} from './phone.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
@@ -51,11 +52,11 @@ import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysi
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
+import {drawPanels as drawHudPanels,drawMap as drawMapPanel,hudCache,setText,setHTML,setW} from './hud/index.js';
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
-import {isBunkPosition} from './bunk-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
@@ -69,12 +70,14 @@ import {createAccount} from './account.js';
 import {createSaveFiles} from './saves.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
 import {floorDiorama,lenticularDoor} from './archive-hall.js';
-import {GLITCH_ARCHIVE} from './glitch-catalog.js';
+import {GLITCH_ARCHIVE,glitchDef,hooked,glitchNet,DIRECTED} from './glitches/index.js';
+import {glOpen as glOpenAt,glTrapAt as glTrapAtCell} from './glitches/util.js';
 import {wheelModel,planSpin,spinAngle,pegPush,sliceAt,pickSlice,WOF_SLICES,WOF_N,WOF_W} from './wheel.js';
 import {announce,statusStrip,tints,coinFlip,breakUI} from './wheel-screens.js';
 import {createBreaks} from './wheel-breaks.js';
 import {createGlitchPark,PARK_FIRE_DEPTH} from './glitch-park.js';
 import {WEAPONS,WEAPON} from './weapons.js';
+import {itemDef,POTION_DEFS} from './items/index.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
@@ -3333,7 +3336,7 @@ function wofDraw(t,ex,ey,ez,dtR){
 const FORM_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rZ,m3,
   viewY:ry=>Math.min(CAM_TOP,EYE*wofEye()+ry),
   crying:p=>(FX.cryShow||0)>0&&p.id===(MP.on?MP.id:'me')};
-/* ---------- the Brewer: ingredients, brewing, and 100 potions to drink or throw (data and recipes in src/potions.js) ---------- */
+/* ---------- the Brewer: ingredients, brewing, and 100 potions to drink or throw (recipes in src/potions.js, each potion's data and effects in src/items/potions/, see docs/items.md) ---------- */
 // Ingredients lie about every maze (placed from their own dice, so the rest of the floor never moves). The Brewer stands by the Keeper in
 // every sanctuary and turns two of anything into a potion: two ingredients make tier 1, two tier-1 potions make tier 2, and so on to tier 4.
 // Potions ride on a six-slot belt: drink one (H, pad Back, touch DRINK) or throw it (B, middle click, pad B, touch THROW).
@@ -3420,7 +3423,7 @@ function potDrink(i){
   tone(300,0.12,'sine',0.1,0,-80);tone(260,0.12,'sine',0.1,0.15,-80);tone(220,0.16,'sine',0.1,0.3,-60);
   say('You drink the '+p.name+'. '+p.you,3.2);
   const m={k:'pt',d:R.depth,id,x:r3(P.x),z:r3(P.z),w:'d',by:potMe(),yaw:r3(P.yaw)};
-  if(potParts(id).some(q=>PFX[q]&&PFX[q].A))mpSend(m);
+  if(potParts(id).some(q=>PFX[q]&&PFX[q].area))mpSend(m);
   potLand(m,true);
 }
 const nearPotHint=()=>'No potions. The Brewer by the Keeper makes them from what you find in the maze.';
@@ -3458,7 +3461,7 @@ function potProjTick(dt){
         potBurst(land[0],Math.max(0.05,Math.min(q.y,1)),land[1],hex3(potInfo(q.id).col));
         const m={k:'pt',d:R.depth,id:q.id,x:r3(land[0]),z:r3(land[1]),w:'t',by:potMe(),yaw:r3(P.yaw)};
         // the Swap Draught needs everyone to agree which creature it was
-        if(potParts(q.id).includes(70)){let bi=-1,bd=SPLASH;F.shades.forEach((s,j)=>{if(s.x>0&&!s.dead&&s.type!==3){const d=Math.hypot(s.x-m.x,s.z-m.z);if(d<bd){bd=d;bi=j}}});m.si=bi;m.ux=r3(P.x);m.uz=r3(P.z)}
+        for(const part of potParts(q.id))PFX[part].throwMsg?.(m,ITEM_CTX);
         mpSend(m);potLand(m,true);
       }
     }
@@ -3489,19 +3492,16 @@ function potLand(m,mine){
 function potLand1(m,mine,quiet){
   const fx=PFX[m.id];if(!fx||!F)return;
   const c={id:m.id,x:m.x,z:m.z,by:m.by,mine,host:!MP.guest,drink:m.w==='d',yaw:m.yaw||0,m};
-  if(m.rv||m.id===14&&!c.drink&&P.down&&MP.on){   // Smelling Salts get a fallen friend back on their feet, beside whoever used them
-    if(P.down&&!mine){P.down=false;P.hp=1;P.inv=2.5;P.x=c.x;P.z=c.z;onTileChange();say('Smelling salts! You are back on your feet.',3);sfx('shard')}
-    if(m.rv)return;
-  }
-  if(m.id===14&&!c.drink&&!mine&&P.ko>0&&Math.hypot(P.x-c.x,P.z-c.z)<SPLASH)koUp();   // and a downed one
+  const pre=(m.rv?REVIVER:fx).preLand;   // Smelling Salts get a fallen friend back on their feet, beside whoever used them (and wake a downed one)
+  if(pre&&pre(m,c,mine,ITEM_CTX))return;
   if(!mine&&!c.drink&&!quiet)potBurst(c.x,0.1,c.z,hex3(potInfo(m.id).col));
-  if(c.drink&&!mine&&!fx.A)return;
-  const you=()=>{if(BAD.has(m.id)&&ps('immune')){say('The Panacea keeps it off you',1.6);return}fx.u&&fx.u(c)};
-  if(fx.A){if(c.drink&&mine&&!fx.Aonly)you();fx.A(c,you);if(c.drink&&mine)return;}
+  if(c.drink&&!mine&&!fx.area)return;
+  const you=()=>{if(BAD.has(m.id)&&ps('immune')){say('The Panacea keeps it off you',1.6);return}fx.drink&&fx.drink(c,ITEM_CTX)};
+  if(fx.area){if(c.drink&&mine&&!fx.areaOnly)you();fx.area(c,ITEM_CTX);if(c.drink&&mine)return;}
   else if(c.drink){if(mine)you();return}
   else{
     if(meIn(c,SPLASH))you();
-    if(c.host)for(const s of potMons(c.x,c.z,SPLASH,true))fx.m&&fx.m(s,c);
+    if(c.host)for(const s of potMons(c.x,c.z,SPLASH,true))fx.splash&&fx.splash(s,c,ITEM_CTX);
     if(c.host&&F.boss)bossPotion(c);
   }
   if(mine&&fx.gems&&!c.drink)for(const s of F.shades)if(s.x>0&&!s.dead&&s.type!==3&&Math.hypot(s.x-c.x,s.z-c.z)<(fx.gr||SPLASH))potLoot(s.x,s.z,'gem',fx.gems);
@@ -3551,227 +3551,20 @@ function potShove(c,r,k,up){
   P.vx+=dx/d*k;P.vz+=dz/d*k;if(up){P.vy=up;P.y=Math.max(P.y,0.001)}
   POT.slv={vx:dx/d*k,vz:dz/d*k,t:0.5};
 }
-// ---- what each potion does. u: to a player it lands on (or who drinks it). m: to a monster in the splash (run by the host).
-// A: an area potion (replaces the plain splash; c.drink when it was drunk, notUser(c) leaves the drinker out). gems: the user's loot per monster.
+// ---- what each potion does lives on its descriptor (src/items/potions/): drink(c,X) to a player it lands on (or who drinks it), splash(s,c,X) to a monster in
+// the splash (run by the host), area(c,X) for an area potion (replaces the plain splash; c.drink when it was drunk, notUser(c) leaves the drinker out). Helpers they use are below.
 const mHold=(s,k,t)=>{if(k==='ice'&&s.pe&&s.pe.warm)return;pe(s,k,t);s.state=0};
 const potZone=(k,c,r,t,o)=>{t*=POT.k;POT.zones.push(Object.assign({k,x:c.x,z:c.z,r,t,T:t,by:c.by,id:c.id},o||{}))};
 const youHold=(k,t,msg)=>{potHold(k,t);if(msg)say(msg,2)};
-function potRandom(c,list){   // Chaos Draught: a random tier 1-2 effect on everything in reach
-  const pool=[];for(let i=1;i<=70;i++)if(i!==40&&i!==60&&i!==70&&i!==38&&PFX[i]&&!PFX[i].A)pool.push(i);
-  if(meIn(c,8))({...PFX[pool[(Math.random()*pool.length)|0]]}).u?.(c);
-  for(const s of list)PFX[pool[(Math.random()*pool.length)|0]].m?.(s,c);
-}
-function potRewind(){
-  const h=POT.hist.find(q=>R.time-q.t>=9.5)||POT.hist[POT.hist.length-1];
-  if(!h){say('Nothing to rewind to',1.5);return}
-  P.x=h.x;P.z=h.z;P.hp=Math.max(P.hp,h.hp);P.fuel=Math.max(P.fuel,h.fuel);P.vx=P.vz=0;onTileChange();
-  sfx('noclip');say('Ten seconds back',2);
-}
 function potToSanctuary(){
   const s=F.safe;if(s){P.x=s.x+0.55;P.z=s.z-0.05}else{P.x=F.start.tx+0.5;P.z=F.start.ty+0.5}
   P.vx=P.vz=0;P.y=0;onTileChange();sfx('noclip');
 }
-function potBlink(d){
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let k=0;
-  for(let s=0.1;s<=d;s+=0.1){if(blocked(P.x+fx*s,P.z+fz*s))break;k=s}
-  P.x+=fx*k;P.z+=fz*k;onTileChange();sfx('noclip');
-}
-const PFX={
-  1:{u:()=>{P.hp=Math.min(maxHp(),P.hp+Math.max(1,Math.round(POT.m)));sfx('pick')},m:s=>{s.stun=0}},
-  2:{u:()=>{P.fuel=100;lowFuelSaid=false;sfx('oil')},m:(s)=>{if(s.type===2){potFar(s,10);s.stun=2;pe(s,'calm',20)}else pe(s,'glow',40)}},
-  3:{u:()=>psSet('quick',45),m:s=>pe(s,'fast',30)},
-  4:{u:()=>psSet('molasses',20),m:s=>pe(s,'slow',20)},
-  5:{u:()=>youHold('ice',3,'Frozen solid!'),m:s=>mHold(s,'ice',6)},
-  6:{u:()=>{if(P.ward){P.ward=0;say('The flames eat your ward stone',2)}else{P.inv=0;hurt(null)}},m:s=>{pe(s,'burn',4)}},
-  7:{u:()=>psSet('glow',60),m:s=>pe(s,'glow',60)},
-  8:{u:()=>psSet('shadow',45),m:s=>pe(s,'invis',30)},
-  9:{u:()=>psSet('feather',45),m:s=>pe(s,'drift',25)},
-  10:{u:()=>psSet('lead',25),m:s=>{if(s.type===2)mHold(s,'stuck',10);else pe(s,'heavy',30)}},
-  11:{u:()=>youHold('web',3,'Webbed!'),m:s=>mHold(s,'web',8)},
-  12:{u:()=>psSet('slick',25),m:s=>{pe(s,'fast',15);pe(s,'lost',15)}},
-  13:{u:()=>youHold('sleep',4,'So... sleepy...'),m:s=>mHold(s,'sleep',12)},
-  14:{u:c=>{POT.ps.hold=0;POT.ps.molasses=0;P.chill=0;if(c.drink&&MP.on)mpSend({k:'pt',d:R.depth,id:14,x:r3(P.x),z:r3(P.z),w:'t',by:potMe(),rv:1})},
-      m:(s,c)=>{for(const k of['sleep','dream','ice','web','stuck'])if(s.pe)delete s.pe[k];s.stun=0;s.calm=0;s.state=1;pe(s,'fast',10)}},
-  15:{u:()=>psSet('calm',60),m:s=>pe(s,'calm',15)},
-  16:{u:()=>psSet('fury',20),m:s=>{pe(s,'frenzy',20);s.state=1;s.calm=0}},
-  17:{u:()=>psSet('tiny',60),m:s=>pe(s,'tiny',30)},
-  18:{u:()=>psSet('huge',60),m:s=>pe(s,'huge',30)},
-  19:{u:()=>{FX.pug=60;FX.last='pug'},m:s=>pe(s,'pug',60)},
-  20:{u:()=>{FX.rat=60;FX.last='rat'},m:s=>{pe(s,'rat',60)}},
-  21:{u:()=>psSet('invis',20),m:s=>pe(s,'invis',30)},
-  22:{u:()=>psSet('xray',30),m:s=>pe(s,'reveal',60)},
-  23:{u:()=>psSet('hush',60),m:s=>pe(s,'hush',60)},
-  24:{u:()=>psSet('loud',30),m:s=>pe(s,'loud',30)},
-  25:{u:()=>psSet('stoneskin',90),m:s=>mHold(s,'stone',10)},
-  26:{u:()=>psSet('stare',30),m:s=>pe(s,'stare',30)},
-  27:{u:()=>psSet('wbane',60),m:s=>{if(s.type===2)potKill(s,false);else pe(s,'harm',30)}},
-  28:{u:()=>psSet('wlure',30),m:s=>pe(s,'wlure',30)},
-  29:{u:()=>psSet('decoy',30),m:s=>pe(s,'decoy',20)},
-  30:{u:()=>psSet('repel',30),m:s=>pe(s,'repel',30)},
-  31:{u:()=>webClear(),m:s=>pe(s,'unsilk',20)},   // Web-Be-Gone
-  32:{u:()=>psSet('sneeze',30),m:s=>pe(s,'sneeze',30)},
-  33:{u:()=>psSet('bouncy',60),m:s=>{pe(s,'fast',15);pe(s,'lost',15)}},
-  34:{u:()=>psSet('magnet',30),A:(c)=>{
-      if(c.drink)return;
-      if(meIn(c,SPLASH))psSet('magnet',30);
-      for(const s of potMons(c.x,c.z,6,false)){pe(s,'clump',3);Object.assign(pk(s),{cx:c.x,cz:c.z})}}},
-  35:{u:()=>psSet('gems',120),m:s=>{s.stun=Math.max(s.stun,4)},gems:3},
-  36:{u:()=>psSet('warm',120),m:s=>{pe(s,'warm',120);if(s.pe.ice)delete s.pe.ice}},
-  37:{u:()=>{for(let y=-8;y<=8;y++)for(let x=-8;x<=8;x++){const tx=P.tx+x,ty=P.ty+y;if(tx>=0&&ty>=0&&tx<F.W&&ty<F.H&&x*x+y*y<=64)F.seen[ty*F.W+tx]=1}psSet('xray',6);tone(1400,0.4,'sine',0.08);tone(1400,0.4,'sine',0.04,0.4)},m:s=>pe(s,'lost',20)},
-  38:{u:()=>potBlink(4*POT.m),m:(s,c)=>{const dx=s.x-c.x,dz=s.z-c.z,d=Math.hypot(dx,dz)||1,k=4*POT.m;potPlace(s,s.x+dx/d*k,s.z+dz/d*k)}},
-  39:{u:()=>{if(P.ward){P.ward=0;say('Your ward stone crumbles to sand',2)}},m:s=>pe(s,'weak',60)},
-  40:{u:()=>{say('It tastes of nothing much.',1.5)},m:s=>pe(s,'sludge',15)},
-  // ---- tier 2
-  41:{u:()=>psSet('wind',45),m:s=>{pe(s,'zip',15);pe(s,'lost',15)}},
-  42:{u:()=>{youHold('ice',6,'Frozen to the bone!');psSet('molasses',14)},m:s=>{mHold(s,'ice',15);pe(s,'dfz',15)}},
-  43:{u:()=>psSet('fire',20),m:s=>{pe(s,'burn',6);pe(s,'fireaura',6)}},
-  44:{u:()=>{psSet('daybreak',45);psSet('repel',45)},m:s=>{pe(s,'glow',30);s.stun=Math.max(s.stun,3);for(const o of potMons(s.x,s.z,3,true))if(o.type===0)o.stun=Math.max(o.stun,5)}},
-  45:{u:()=>psSet('invis',30),m:s=>{pe(s,'invis',30);pe(s,'lost',30)}},
-  46:{u:()=>{youHold('sleep',6,'A deep, dreamless sleep...');POT.wake='heal'},m:s=>mHold(s,'sleep',30)},
-  47:{u:()=>{psSet('berserk',30);POT.ps.hold=0},m:s=>{pe(s,'berserk',20);s.calm=0}},
-  48:{u:()=>{psSet('regen',120);POT.regT=15},m:s=>pe(s,'rec',60)},
-  49:{u:()=>youHold('stone',10,'Gargoyle skin: nothing can hurt you, and you cannot move'),m:s=>mHold(s,'stone',30)},
-  50:{u:()=>psSet('medusa',30),m:s=>{for(const o of potMons(s.x,s.z,4,true))mHold(o,'stone',10)}},
-  51:{u:()=>psSet('huge',60),m:s=>{pe(s,'huge',20);mHold(s,'stuck',20)}},
-  52:{u:()=>{psSet('pixie',60);psSet('tiny',60)},m:s=>{pe(s,'tiny',30);pe(s,'drift',30)}},
-  53:{u:()=>{FX.pug=60;FX.last='pug';psSet('ignored',60)},m:(s,c)=>{pe(s,'pug',60);pe(s,'pet',60);pk(s).own=c.by}},
-  54:{u:()=>{FX.plague=60;FX.dying=false},m:s=>{pe(s,'plague',45)}},
-  55:{u:()=>{psSet('invis',30);psSet('hush',30)},m:s=>pe(s,'ghost',30)},
-  56:{A:(c)=>{
-      potBurst(c.x,0.5,c.z,[1,1,0.4],40,2);tone(60,0.9,'sawtooth',0.3,0,-30);noise(0.8,0.5,200,0.6);pkShake=Math.max(pkShake,0.6);
-      potShove(c,4,6,2);
-      for(const s of potMons(c.x,c.z,4,false)){const dx=s.x-c.x,dz=s.z-c.z,d=Math.hypot(dx,dz)||1;potPlace(s,s.x+dx/d*2,s.z+dz/d*2);s.stun=Math.max(s.stun,3);s.state=0}}},
-  57:{A:(c)=>{potZone('web',c,2,10)}},
-  58:{u:()=>psSet('banish',30),m:s=>potBanish(s)},
-  59:{A:(c)=>{
-      if(c.drink){for(const s of potMons(c.x,c.z,12,false)){pe(s,'pet',20);pk(s).own=c.by}return}
-      const L=potMons(c.x,c.z,SPLASH,true);if(meIn(c,SPLASH))psSet('decoy',20);
-      if(!L.length)return;const ld=L[0];pe(ld,'lead',20);pe(ld,'harm',20);
-      for(const s of potMons(ld.x,ld.z,10,false))if(s!==ld){pe(s,'follow',20);pk(s).ldr=F.shades.indexOf(ld)}}},
-  60:{u:()=>{potToSanctuary();say('Back in the sanctuary',2)},m:s=>potFar(s,15)},
-  61:{u:()=>{F.seen.fill(1);psSet('xray',40);psSet('allmon',40)},m:s=>pe(s,'reveal',120)},
-  62:{u:()=>{psSet('midas',60);psSet('magnet',60)},m:s=>mHold(s,'gold',15),gems:4},
-  63:{u:()=>{if(P.ward){P.ward=0;say('Your ward stone dissolves',2)}POT.ps.stoneskin=0},m:s=>pe(s,'weak3',60)},
-  64:{u:()=>psSet('lantern',120),m:(s,c)=>{if(s.type===2){pe(s,'pet',120);pe(s,'calm',120);pk(s).own=c.by}else pe(s,'glow',30)}},
-  65:{u:()=>{FX.hedge=60;setTimeout(()=>say(isTouchUi()?'A hedgehog! CURL: nothing can hurt you. ROLL: super speed.':'A hedgehog! Hold Z to curl up, X to roll.',4),1500)},m:s=>pe(s,'spines',30)},
-  66:{u:()=>psSet('moon',30),m:s=>mHold(s,'float',10)},
-  67:{A:(c)=>{
-      if(c.drink){for(const s of potMons(c.x,c.z,6,false))pe(s,'tslow',20);if(c.mine)psSet('syrup',20);return}
-      if(meIn(c,SPLASH))psSet('tslow',15);
-      for(const s of potMons(c.x,c.z,SPLASH,true))pe(s,'tslow',30)}},
-  68:{u:()=>psSet('mirror',30),m:s=>pe(s,'mirror',30)},
-  69:{u:()=>psSet('hearth',120),m:s=>pe(s,'harm',60)},
-  70:{A:(c)=>{
-      const m=c.m;
-      if(c.drink){   // swap with the nearest creature
-        let best=null,bd=10;for(const s of F.shades)if(s.x>0&&!s.dead&&s.type!==3){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d<bd&&los(P.x,P.z,s.x,s.z)){bd=d;best=s}}
-        if(!c.mine)return;
-        if(!best){say('Nothing near enough to swap with',2);return}
-        const i=F.shades.indexOf(best),bx=best.x,bz=best.z;
-        mpSend({k:'pt',d:R.depth,id:70,x:r3(bx),z:r3(bz),w:'t',by:potMe(),si:i,ux:r3(P.x),uz:r3(P.z),sw:1});
-        if(!MP.guest)potPlace(best,P.x,P.z);
-        P.x=bx;P.z=bz;onTileChange();sfx('noclip');return;
-      }
-      const s=F.shades[m.si];
-      if(c.mine&&s&&s.x>0&&m.ux!=null&&!m.sw){P.x=s.x;P.z=s.z;onTileChange();sfx('noclip')}
-      if(c.host&&s&&s.x>0&&m.ux!=null)potPlace(s,+m.ux,+m.uz);}},
-  // ---- tier 3
-  71:{A:(c)=>{
-      if(c.drink){if(c.mine)psSet('storm',30);return}
-      tone(120,0.5,'sawtooth',0.2,0,800);noise(0.5,0.4,4000,1);
-      const L=potMons(c.x,c.z,8,true);for(const s of L){s.stun=Math.max(s.stun,6);s.state=0;POT.fx.push({bolt:[c.x,c.z,s.x,s.z],t:0,life:0.5})}
-      if(meIn(c,3))youHold('ice',1,'Zap!')}},
-  72:{A:(c)=>{
-      potBurst(c.x,0.4,c.z,[0.75,0.95,1],50,3.3);tone(2400,1.2,'sine',0.12,0,-2000);
-      if(meIn(c,6,false)&&notUser(c))youHold('ice',ps('warm')?0:20,ps('warm')?'':'Absolute zero!');
-      for(const s of potMons(c.x,c.z,6,false))mHold(s,'ice',20)}},
-  73:{A:(c)=>{
-      flashT=1;potBurst(c.x,0.6,c.z,[1,0.97,0.75],60,4);sfx('flash');
-      for(const s of F.shades){if(s.x<0||s.dead||Math.hypot(s.x-c.x,s.z-c.z)>14||!los(c.x,c.z,s.x,s.z))continue;
-        if(s.type===3)banish(s,true);else if(c.host){if(s.type===0)potBanish(s);else{s.stun=Math.max(s.stun,6);s.state=0}}}}},
-  74:{u:()=>{psSet('phase',10);say('You can walk through walls. Mind where you are when it ends.',3)},m:s=>potKill(s,false)},
-  75:{u:()=>{psSet('wyrm',45);say('You are a drake! Fire pours from your jaws.',3)},m:s=>pe(s,'dragon',30)},
-  76:{A:(c)=>{for(const s of potMons(c.x,c.z,14,true))mHold(s,'stone',45);potBurst(c.x,0.5,c.z,[0.6,0.6,0.55],40,3)}},
-  77:{A:(c)=>{const L=potMons(c.x,c.z,14,false).sort((a,b)=>Math.hypot(a.x-c.x,a.z-c.z)-Math.hypot(b.x-c.x,b.z-c.z)).slice(0,3);
-      for(const s of L){pe(s,'pet',120);pk(s).own=c.by;s.stun=0}}},
-  78:{A:(c)=>{potZone('plague',c,2.5,20)}},
-  79:{u:()=>potRewind(),m:s=>{const h=s.hist&&s.hist[0];if(h)potPlace(s,h[0],h[1])}},
-  80:{u:()=>{youHold('dream',8,'You dream of the whole floor...');psSet('invuln',8);F.seen.fill(1);psSet('allmon',20)},m:s=>mHold(s,'dream',60)},
-  81:{A:(c)=>{potZone('fort',c,1.7,30)}},
-  82:{A:(c)=>{potZone('hole',c,6,4)}},
-  83:{A:(c)=>{const k=c.drink?1.4:0;potZone('hedge',{x:c.x+Math.cos(c.yaw)*k,z:c.z+Math.sin(c.yaw)*k,by:c.by,id:83},1.2,30)}},
-  84:{A:(c)=>{
-      if(c.drink&&c.mine){psSet('repel',60);psSet('lantern',120)}
-      for(const s of potMons(c.x,c.z,1e4,false))if(s.type===2){pe(s,'pet',120);pe(s,'calm',120);pk(s).own=c.by}}},
-  85:{u:()=>{},A:(c)=>{const k=c.drink?1.2:0;potZone('portal',{x:c.x+Math.cos(c.yaw)*k,z:c.z+Math.sin(c.yaw)*k,by:c.by,id:85},0.55,20)},Aonly:true},
-  86:{A:(c)=>{
-      potBurst(c.x,0.3,c.z,[0.85,0.85,1],40,3);tone(80,1,'sine',0.3,0,-40);
-      if(meIn(c,6,false)&&notUser(c)){P.vy=5.5;P.y=Math.max(P.y,0.001);POT.slam=1}
-      for(const s of potMons(c.x,c.z,6,false)){mHold(s,'float',1.2);s.stun=Math.max(s.stun,5)}}},
-  87:{u:()=>{psSet('gold3',90);psSet('hearth',90);psSet('magnet',90);P.fuel=100},m:s=>mHold(s,'gold',20),gems:5},
-  88:{u:()=>{F.seen.fill(1);F.reveal=true;psSet('allmon',9999);psSet('xray',60)},m:s=>pe(s,'reveal',9999)},
-  89:{u:()=>{psSet('life',9999);say('Second Life: if you fall on this floor, you come back',3)},m:s=>pe(s,'nob',60)},
-  90:{A:(c)=>{potBurst(c.x,0.5,c.z,[1,0.3,1],50,4);potRandom(c,potMons(c.x,c.z,8,false))},Aonly:true},
-  // ---- tier 4
-  91:{A:(c)=>{
-      flashT=0.7;potBurst(c.x,0.5,c.z,[1,0.85,0.3],60,4);sfx('shard');
-      const L=F.shades.filter(s=>s.x>0&&!s.dead&&s.type!==3&&Math.hypot(s.x-c.x,s.z-c.z)<14&&los(c.x,c.z,s.x,s.z));
-      if(c.mine)for(const s of L)potLoot(s.x,s.z,'gem',3);
-      if(c.host)for(const s of L){mHold(s,'gold',1.5);pk(s).gone=1}},Aonly:true},
-  92:{u:()=>{R.hpBonus=(R.hpBonus|0)+1;P.hp=maxHp();psSet('undying',60);psSet('invuln',3);sfx('shard');say('Elixir of Life: +1 heart for this run, and you cannot die for a minute',3.5)},m:s=>{s.pe=null;pe(s,'nob',120)}},
-  93:{A:(c)=>{
-      flashT=1;potBurst(c.x,0.5,c.z,[1,0.1,0.05],70,5);tone(40,3,'sawtooth',0.4,0,-15);noise(2.5,0.6,150,0.5);pkShake=1;
-      say('Apocalypse. The floor is burning.',4);
-      if(!P.down&&!P.away)setTimeout(()=>{if(state==='play'&&!P.down){P.inv=0;hurt(null)}},600);
-      if(c.host)POT.apo={t:0,n:0,T:20}},Aonly:true},
-  94:{u:()=>psSet('arch',60),m:s=>{s.stun=Math.max(s.stun,20);s.state=0}},
-  95:{A:(c)=>{POT.stop=10;say('Time stops.',2.5);tone(900,1.5,'sine',0.12,0,-850)},Aonly:true},
-  96:{u:()=>{psSet('drake',60);psSet('wyrm',60);say('Dragon Ascension! Your fire burns shades away.',3)},m:s=>potKill(s,false)},
-  97:{A:(c)=>{if(c.mine&&state==='play'){mpSend({k:'down',d:R.depth+1});descend(1,'The World Key turns')}},Aonly:true},
-  98:{A:(c)=>{if(c.mine){POT.pnd=3;say('Pandemonium! The wheel spins itself. Three times.',3.5)}},Aonly:true},
-  99:{u:()=>{potCure();psSet('immune',180);POT.ps.hold=0;sfx('shard')},m:s=>{s.pe=null;s.stun=0}},
-  100:{A:(c)=>{say('The Lord of the Deep: every monster on the floor answers to '+(c.mine?'you':'them'),3);
-      for(const s of potMons(c.x,c.z,1e4,false)){pe(s,'pet',120);pk(s).own=c.by;s.stun=0}},Aonly:true},
-  // ---- more buffs
-  101:{u:()=>psSet('lungs',45),m:s=>pe(s,'fast',20)},
-  102:{u:()=>psSet('cat',60),m:s=>pe(s,'keen',30)},
-  103:{u:()=>psSet('lucky',90),m:s=>pe(s,'dodge',20)},
-  104:{u:()=>{POT.thick=Math.max(POT.thick,Math.round(2*POT.m));say('Thick Hide: the next '+POT.thick+' wounds will only chill you',2.5)},m:s=>pe(s,'tough',30)},
-  105:{u:()=>psSet('qsilver',40),m:s=>pe(s,'zip',20)},
-  106:{u:()=>{P.hp=Math.min(maxHp(),P.hp+Math.round(2*POT.m));psSet('bwine',60);POT.regT=10;sfx('pick')},m:s=>{s.hp=s.hpMax||s.hp;s.bleed=s.burnD=null}},
-  107:{u:()=>{psSet('hawk',60);psSet('xray',60)},m:s=>pe(s,'keen',30)},
-  108:{u:()=>{psSet('titan',60);P.hp=Math.min(maxHp(),P.hp+1);say('Titan\'s Draught: +1 heart while it lasts',2.5)},m:s=>{pe(s,'huge',60);if(s.hpMax>0){s.hpMax*=2;s.hp*=2}else{s.hpMax=wMaxHp(s)*2;s.hp=s.hpMax}}},
-  109:{u:()=>{psSet('aegis',120);POT.aegis=Math.max(POT.aegis,Math.round(3*POT.m/TIER_M[3]))},m:s=>pe(s,'steady',30)},
-  110:{u:()=>psSet('phantom',60),m:s=>pe(s,'dodge',30)},
-  111:{u:()=>{P.hp=maxHp();for(const [k,t] of[['qsilver',180],['glow',180],['bwine',180],['ambro',180]])psSet(k,t);POT.aegis=Math.max(POT.aegis,2);psSet('aegis',180);P.fuel=100;sfx('shard')},
-      m:s=>{pe(s,'zip',30);pe(s,'tough',30);if(s.hpMax>0)s.hp=s.hpMax}},
-  112:{A:(c)=>{
-      if(c.drink){if(c.mine)psSet('godspeed',30);for(const s of potMons(c.x,c.z,1e4,false))pe(s,'tslow',30);say('Godspeed: the whole floor slows to a crawl',2.5)}
-      else{for(const s of potMons(c.x,c.z,SPLASH,true))pe(s,'zip',30);if(meIn(c,SPLASH))psSet('godspeed',30)}}},
-  // ---- more debuffs (drink them and suffer; throw them and the monster suffers)
-  113:{u:()=>psSet('blur',20),m:s=>{pe(s,'lost',20);pe(s,'slow',20)}},
-  114:{u:()=>{const o=POT.belt.map((b,i)=>i).filter(i=>i!==POT.sel);if(o.length){const i=o[(Math.random()*o.length)|0],nm=potInfo(POT.belt[i].id).name;beltTake(i);say('Butterfingers! You drop your '+nm,2.5);sfx('spike')}else say('Butterfingers! Luckily you had nothing else to drop',2)},
-      m:(s,c)=>{s.stun=Math.max(s.stun,3);if(c.mine)potLoot(s.x,s.z,'gem',1)}},
-  115:{u:()=>psSet('weak',30),m:s=>{pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,2)}},
-  116:{u:()=>psSet('sap',25),m:s=>pe(s,'exhaust',25)},
-  117:{u:()=>{POT.hex=Math.max(POT.hex,1);say('Hexed! Your next wound will cost two hearts',2.5)},m:s=>{pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,2.5)}},
-  118:{u:()=>{youHold('web',4,'Vines wrap your legs!');psSet('molasses',10)},m:s=>{mHold(s,'web',10);pe(s,'slow',20)}},
-  119:{u:()=>psSet('night',15),m:s=>pe(s,'fear',15)},
-  120:{u:()=>{psSet('rot',30);POT.rotT=10},m:s=>{s.bleed={dps:1*POT.m,t:15*POT.k}}},
-  121:{u:()=>{youHold('ice',5,'A grave chill freezes you');psSet('molasses',15)},m:s=>{mHold(s,'ice',20);pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,4)}},
-  122:{u:()=>{FX.moon=Math.max(FX.moon,30*POT.k);P.woozy=Math.max(P.woozy||0,30*POT.k)},m:s=>{pe(s,'berserk',30);s.calm=0}},
-  123:{A:(c)=>{
-      if(c.drink){if(c.mine){F.seen.fill(0);psSet('night',20);say('Oblivion: you forget everything you have seen',3)}return}
-      potBurst(c.x,0.5,c.z,[0.1,0.1,0.15],50,3);tone(50,1.5,'sine',0.25,0,-20);
-      for(const s of potMons(c.x,c.z,8,false))potKill(s,false);
-      for(const s of F.shades)if(s.type===3&&s.x>0&&Math.hypot(s.x-c.x,s.z-c.z)<8)banish(s,true);
-      if(meIn(c,SPLASH))psSet('night',20)}},
-  124:{A:(c)=>{
-      if(c.drink){if(c.mine){psSet('doom',30);psSet('decoy',30);say('Doomed! Everything on the floor is coming for you',3)}return}
-      potBurst(c.x,0.4,c.z,[0.4,0,0.05],50,3.5);tone(70,1.2,'sawtooth',0.2,0,-30);
-      for(const s of potMons(c.x,c.z,10,false)){s.bleed={dps:3*POT.m/TIER_M[4],t:10*POT.k/TIER_K[4]};pe(s,'slow',10/TIER_K[4])}
-      if(meIn(c,SPLASH))psSet('doom',30)}},
-};
+// What an item hook may touch (the X argument of drink/splash/area/onSwing/onHit...). Let-variables are live through get/set; the rest are the same functions
+// and objects game.js uses. Items never import game.js; add a name here when a hook needs one.
+const ITEM_CTX={get FX(){return FX},get MP(){return MP},get P(){return P},get POT(){return POT},get R(){return R},get SPLASH(){return SPLASH},get TIER_K(){return TIER_K},get TIER_M(){return TIER_M},get banish(){return banish},get beltTake(){return beltTake},get blocked(){return blocked},get descend(){return descend},get hurt(){return hurt},get isTouchUi(){return isTouchUi},get koUp(){return koUp},get los(){return los},get maxHp(){return maxHp},get meIn(){return meIn},get mpSend(){return mpSend},get noise(){return noise},get notUser(){return notUser},get onTileChange(){return onTileChange},get pe(){return pe},get pk(){return pk},get potBanish(){return potBanish},get potBurst(){return potBurst},get potCure(){return potCure},get potFar(){return potFar},get potInfo(){return potInfo},get potKill(){return potKill},get potLoot(){return potLoot},get potMe(){return potMe},get potMons(){return potMons},get potPlace(){return potPlace},get potShove(){return potShove},get potToSanctuary(){return potToSanctuary},get potZone(){return potZone},get ps(){return ps},get psSet(){return psSet},get r3(){return r3},get say(){return say},get sfx(){return sfx},get tone(){return tone},get wMaxHp(){return wMaxHp},get webClear(){return webClear},get youHold(){return youHold},get mHold(){return mHold},get itemDef(){return itemDef},
+  get F(){return F},set F(v){F=v},get state(){return state},set state(v){state=v},get flashT(){return flashT},set flashT(v){flashT=v},get lowFuelSaid(){return lowFuelSaid},set lowFuelSaid(v){lowFuelSaid=v},get pkShake(){return pkShake},set pkShake(v){pkShake=v}};
+const PFX=POTION_DEFS,REVIVER=POTION_DEFS.find(d=>d&&d.reviveMsg);   // every potion's descriptor by id (src/items/potions/): the effects of drinking, splashing a player and splashing a monster live there
 // ---- monsters under a potion (host only). Returns true when the potion moved this creature this frame (the usual hunt is skipped).
 const PM_HOLD=['ice','web','sleep','dream','stone','gold','stuck','float'];
 const potHarmless=s=>{const e=s.pe;return !!e&&!!(e.pug||e.rat||e.plague||e.ghost||e.pet||e.harm||e.lead||e.drift&&e.tiny)};
@@ -4397,7 +4190,7 @@ const WICON={
 function potSel(d){if(!POT.belt.length)return;POT.sel=(POT.sel+d+POT.belt.length)%POT.belt.length;POT.hudK='';sfx('pick')}
 
 
-/* ---------- the Blacksmith and his weapons (data in src/weapons.js) ---------- */
+/* ---------- the Blacksmith and his weapons (numbers and models in src/items/weapons/, see docs/items.md) ---------- */
 // He works an anvil in the last free corner of every sanctuary. Weapons, path levels and augments are bought with gems and kept forever.
 // Left click (pad RT, touch ATTACK) attacks with the weapon in hand; Y switches weapons. Monsters now have health: weapons wound them in
 // their own ways (bleeding, burning, pinning, knocking into walls...) and a monster that dies comes back somewhere else a while later.
@@ -4450,9 +4243,9 @@ function wAttack(){
   const dbl=st.every&&W.n%st.every===0?2:1;
   if(w.kind==='shot'){
     wShoot(st,0);if(st.shot.extraEvery&&W.n%st.shot.extraEvery===0)wShoot(st,0.06);
-    tone(220,0.12,'triangle',0.12,0,-120);noise(0.12,0.12,2400,2);return;
+    itemDef(id).onShoot(ITEM_CTX);return;
   }
-  noise(0.16,0.13,id==='hammer'?500:1400,0.8);
+  itemDef(id).onSwing(st,ITEM_CTX);
   const spin=Math.random()<(st.spin||0),arc=(spin?360:st.arc)*Math.PI/360,fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
   if(st.lunge){potBlinkSafe(st.lunge);if(st.lungeSafe)W.safeT=0.4}
   if(st.step)potBlinkSafe(st.step);
@@ -4471,7 +4264,7 @@ function wAttack(){
   }
   if(spin){wRing(P.x,P.z,st.range,st.spinStun?'#fff4c0':w.col);if(st.spinStun)for(const [,s] of T)if(s.type===0)hits.push({i:F.shades.indexOf(s),d:0,st:1.5})}
   if(st.jav&&W.n%st.jav.every===0)wShoot({dmg:st.jav.dmg,stun:0.3,kb:0.2,shot:{speed:15,pierce:1,blast:st.jav.blast,blastFrac:0.6}},0,true);
-  if(hits.length){wSend(hits);tone(id==='hammer'?70:140,0.12,'square',0.12,0,-40);if(id==='hammer')pkShake=Math.max(pkShake,0.35)}
+  if(hits.length){wSend(hits);itemDef(id).onHit(hits,ITEM_CTX)}
   if(st.parry)W.parryT=st.parry;
   if(st.fuel&&hits.length){P.fuel=Math.min(100,P.fuel+st.fuel*hits.length);lowFuelSaid=false}
 }
@@ -4642,28 +4435,7 @@ function wDrawHeldWeapon(t,id,f,h){
   const lea=[0.3,0.2,0.12,3],steel=[0.75,0.76,0.8,4],dark=[0.2,0.18,0.17,4],wood=[0.4,0.26,0.13,6],brass=[0.8,0.6,0.25,4];
   const p=W.swing,e=p*p*(3-2*p),up=h[1]+0.16,sw=h[2]+0.16;
   const dir=(a,b,c)=>{const l=Math.hypot(a,b,c);return [a/l,b/l,c/l]},at=(d,k)=>[h[0]+d[0]*k,h[1]+d[1]*k,h[2]+d[2]*k];
-  if(id==='sword'){
-    const d=dir(0.55+0.4*e,1-1.6*e,0.25+0.5*e);
-    seg(f,at(d,-0.025),at(d,0.025),0.009,0.009,lea);slab(f,at(d,0.03),[0.005,0.005,0.024],brass);seg(f,at(d,0.034),at(d,0.15),0.008,0.002,[0.62,0.63,0.68,4]);
-  }else if(id==='hammer'){
-    const d=dir(0.5+0.8*e,1-1.4*e,0.2);
-    seg(f,at(d,-0.02),at(d,0.11),0.007,0.007,wood);const hd=at(d,0.12);slab(f,hd,[0.022,0.017,0.034],dark);
-  }else if(id==='crossbow'){
-    const k=0.02*e,c=[0.24-k,-0.15+up+e*0.01,-0.08+sw];
-    seg(f,[c[0]-0.12,c[1]-0.02,c[2]],[c[0]+0.06,c[1],c[2]],0.013,0.011,wood);
-    seg(f,[c[0]+0.05,c[1],c[2]-0.07],[c[0]+0.03,c[1],c[2]+0.07],0.006,0.006,dark);
-    seg(f,[c[0]+0.03,c[1]+0.004,c[2]-0.07],[c[0]-0.02,c[1]+0.006,c[2]],0.0015,0.0015,[0.9,0.9,0.85,5]);seg(f,[c[0]+0.03,c[1]+0.004,c[2]+0.07],[c[0]-0.02,c[1]+0.006,c[2]],0.0015,0.0015,[0.9,0.9,0.85,5]);
-    if(W.cd<0.1)seg(f,[c[0]-0.02,c[1]+0.012,c[2]],[c[0]+0.09,c[1]+0.012,c[2]],0.003,0.003,steel);
-  }else if(id==='spear'){
-    const th=0.16*e,a=[0.12+th,-0.2+up,-0.12+sw],b=[0.5+th,-0.1+up,-0.06+sw];
-    seg(f,a,b,0.007,0.007,wood);seg(f,b,[b[0]+0.07,b[1]+0.017,b[2]+0.009],0.014,0.001,steel);
-  }else if(id==='censer'){
-    const sa=Math.sin(t*2.2)*0.25+(1-2*e)*0.9*(p>0?1:0),L=0.06,c=[h[0]+Math.sin(sa)*0.05,h[1]-L*Math.cos(sa*0.5),h[2]+Math.sin(sa)*0.06];
-    for(let i=1;i<6;i++){const k=i/6;ball(f,[h[0]+(c[0]-h[0])*k,h[1]+(c[1]-h[1])*k,h[2]+(c[2]-h[2])*k],0.004,brass,true)}
-    ball(f,c,0.02,brass);ball(f,[c[0],c[1]+0.008,c[2]],[0.014,0.005,0.014],[2.4,1.1,0.3,7],true);
-    return fpt(f,c);
-  }
-  return null;
+  return itemDef(id).draw({t,f,h,p,e,up,sw,dir,at,seg,slab,ball,fpt,W,lea,steel,dark,wood,brass});
 }
 // bolts in flight, health bars and the hit flash (spr and CH primitives, drawn with the creatures)
 function wDraw(t,ex,ez,rx,rz){
@@ -6980,7 +6752,7 @@ function enterDoor(D,onEnd,showProgress){
   if(Object.hasOwn(DOOR_FIELDWORK,D.kind))fieldVisit={id:D.kind,recording:false,archive:exhibit};
   else remember('doors',D.kind,exhibit);
   beginRoom(D.kind,onEnd,seed,showProgress);
-  if(DOOR_KINDS[D.kind]?.infinite)achieve('infinite',ACH_DEFS.infinite.title,ACH_DEFS.infinite.desc);
+  if(DOOR_KINDS[D.kind]?.infinite)achieve('infinite');
 }
 function sdoorOpen(D,showProgress=false){
   if(loading||state!=='play'||D.used||P.down||P.grab)return;
@@ -8083,14 +7855,16 @@ function openDoor(quiet){
   if(!quiet){sfx('door');say('The gate grinds open',2.5)}
 }
 /* ---------- achievements: a tiny generic list, kept in localStorage (emberdeep.ach: id -> time first earned) ---------- */
-// Room achievements are declared by their room (door-rooms/*.js, `achievements`); the title-screen list below keeps its own order.
-const ACH_DEFS={rangerOverlook:ROOM_ACHIEVEMENTS.rangerOverlook,infinite:{title:"It's Bigger on the Inside",desc:'Discover your first infinite room'},knowledge:ROOM_ACHIEVEMENTS.knowledge,mooseWin:ROOM_ACHIEVEMENTS.mooseWin,mooseLose:ROOM_ACHIEVEMENTS.mooseLose};
-const achieveRoom=id=>achieve(id,ROOM_ACHIEVEMENTS[id].title,ROOM_ACHIEVEMENTS[id].desc);
+// The table of every achievement is src/achievements.js (room achievements come from their room's descriptor); achieve(id) looks the id up there.
+const achieveRoom=id=>achieve(id);
 const ACH=(()=>{const a=store.get('ach',{});return a&&typeof a==='object'&&!Array.isArray(a)?a:{}})();
-function achLine(){const got=Object.keys(ACH_DEFS).filter(k=>ACH[k]);$('achLine').textContent=got.length?'Achievements: '+got.map(k=>ACH_DEFS[k].title).join(' · '):''}
+function achLine(){const got=ACH_LINE.filter(k=>ACH[k]);$('achLine').textContent=got.length?'Achievements: '+got.map(k=>ACHIEVEMENTS[k].title).join(' · '):''}
 // the toast shows every time it is earned; the time it was first earned is kept
-function achieve(id,title,desc){
+function achieve(id){
+  const def=ACHIEVEMENTS[id];
+  if(!def){console.error('Unknown achievement id: '+id);return}
   if(archiveRun)return;
+  const title=def.title,desc=def.desc;
   if(!ACH[id]){ACH[id]=Date.now();store.set('ach',ACH)}
   const el=$('achToast');el.innerHTML='<small>ACHIEVEMENT</small><b>'+title+'</b>'+(desc?'<span>'+desc+'</span>':'');el.classList.add('on');
   clearTimeout(achTimer);achTimer=setTimeout(()=>el.classList.remove('on'),5200);achLine();
@@ -8486,421 +8260,12 @@ function mpRecv(m,from){
   const inRun=state!=='title'&&state!=='dead'&&!(MP.guest&&!MP.wantJoin);
   const here=m.d===R.depth;
   if(state==='title'&&hub.riding&&sharedLift.trip&&m.d===sharedLift.trip.depth&&sharedLift.trip.members.includes(from)
-    &&['got','pk','door'].includes(m.k)&&sharedLift.waiting.length<256){
+    &&queuedInLift(m.k)&&sharedLift.waiting.length<256){
     sharedLift.waiting.push([m,from]);return;
   }
-  switch(m.k){
-    case 'phoneCall':phoneCalls.receive(m,from);break;
-    case 'doorFieldwork':{
-      if(!fromHost||m.seed!==R.seed||!Object.hasOwn(DOOR_FIELDWORK,m.id))return;
-      const entry=readFieldwork({[m.id]:m.entry})[m.id];
-      if(!entry)return;
-      if(m.mastery){if(archiveRun?.mastery===m.id)archiveRun.evidence=entry}
-      else if(m.run===researchId()&&!archiveRun){
-        if(m.credit)saveFieldwork(m.id,entry);
-        else{
-          sharedFieldwork[m.id]=entry;
-          if(MP.run?.seed===R.seed)MP.run.fieldwork=sharedFieldwork;
-        }
-      }
-      drawFieldwork();break;}
-    case 'doorStudyStart':
-      if(fromHost&&MP.guest&&state==='title'&&!hub.riding&&!hub.intro?.active)openMastery(m);
-      break;
-    case 'doorStudyResult':
-      if(fromHost&&m.seed===R.seed&&m.id===archiveRun?.mastery&&typeof m.won==='boolean')finishMastery(m.won);
-      break;
-    case 'shipPresence':
-      if(!MP.ship||!validShipPresence(m.pose))return;
-      p.ship=m.pose;p.hub=null;p.run=false;p.look=normalizeAppearance(m.look);
-      break;
-    case 'shipWorld':
-      if(MP.ship&&fromHost&&validShipWorld(m.world))hub.intro?.syncCrewWorld(m.world);
-      break;
-    case 'shipAction':{
-      if(!MP.ship||!MP.host||!p.ship||!validShipPresence(m.pose)||m.pose.stage!==p.ship.stage||
-        Math.hypot(p.ship.x-m.pose.x,p.ship.y-m.pose.y,p.ship.z-m.pose.z)>3)return;
-      p.ship=m.pose;
-      hub.intro?.applyCrewAction(m.action,{id:p.id,ship:p.ship,selection:m.selection});
-      break;}
-    case 'hub':{
-      const a=m.a;
-      if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
-      const [x,y,z,yaw]=a;
-      if(Math.abs(x)>21&&!isBunkPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
-      const station=['settings','guide','news','lift','fabrication'].includes(m.station)?m.station:null;
-      let ride=null;
-      if(m.ride&&sharedLift.trip&&m.ride===sharedLift.trip.id){
-        ride=m.ride;
-        if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
-      }
-      p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;
-      if(m.look!==p.look)p.look=normalizeAppearance(m.look);
-      if(validLiftDepth(m.deepest))p.deepest=m.deepest;
-      if(MP.host)terminalSession.expire();
-      break;}
-    case 'terminalSelect':
-      if(MP.host)terminalSession.select(from,m);
-      break;
-    case 'terminalState':
-      if(MP.guest&&fromHost)terminalSession.update(m.session,m.revision);
-      break;
-    case 'fabricationRoomProof':
-    case 'fabricationRoomReady':
-      hostedFabrication.receive(m,from);
-      break;
-    case 'fabricationActivity':
-      if(p.hub&&!p.run&&FABRICATION_PHASES.includes(m.phase)){
-        hub.setFabricationActivity(from,p.name,m.phase,validFabricationAsset(m.asset)?m.asset:undefined);
-      }
-      break;
-    case 'fabricationPlace':
-      if(MP.host&&validFabricationPlacementId(m.request))void acceptFabrication(m.placement,from,m.request);
-      break;
-    case 'fabricationState':
-      if(MP.guest&&fromHost&&Number.isSafeInteger(m.revision)&&m.revision>fabricationRevision){
-        const next=readFabricationRecords(m.placed);
-        if(next){fabricationRevision=m.revision;fabricated=next;hub.fabrication.setClock(m.time);hub.fabrication.sync(next)}
-      }
-      break;
-    case 'fabricationResult':
-      if(MP.guest&&fromHost&&m.request===fabricationRequest){
-        fabricationRequest=null;
-        fabricationNotice(m.ok===true?'Prop placed.':'That spot is unavailable. Preview the prop and choose another.');
-      }
-      break;
-    case 'liftPick':
-      if(MP.host)selectLiftDepth(from,m.depth);
-      break;
-    case 'liftDepart':
-      if(MP.host)requestLiftDeparture(from,m);
-      break;
-    case 'liftSelection':
-      if(fromHost&&(validLiftDepth(m.depth)||m.depth===0&&m.pending)&&validLiftDepth(m.max)&&m.depth<=m.max&&!sharedLift.trip){
-        const reached=validLiftDepth(m.deepest)&&m.deepest<=m.max?m.deepest:1;
-        sharedLift.selection={depth:m.depth,max:m.max,deepest:reached,by:String(m.by||'').slice(0,16),pending:!!m.pending};
-        updateLiftScreen();
-      }
-      break;
-    case 'liftStart':
-      if(fromHost)startSharedLift(m);
-      break;
-    case 'liftMotion':
-      if(fromHost&&sharedLift.trip?.id===m.id&&[m.travel,m.extra].every(Number.isFinite)){
-        const previous=sharedLift.trip.motion;
-        if(previous&&(m.travel<previous.travel||m.extra<previous.extra||previous.docked&&!m.docked))return;
-        sharedLift.trip.motion={travel:m.travel,extra:m.extra,y:Number.isFinite(m.y)?m.y:undefined,docked:!!m.docked,gaps:Array.isArray(m.gaps)?m.gaps:null};
-        if(m.docked)updateLiftScreen();
-      }
-      break;
-    case 'liftHold':
-      if(fromHost&&state==='play')say('Everyone in the run needs to board the lift.',3);
-      break;
-    case 'liftLobby':
-      if(fromHost){MP.run=null;mpTitle()}
-      break;
-    case 'liftAbort':
-      if(fromHost&&sharedLift.trip?.id===m.id){
-        hub.resetLift();resetSharedLift();mpTitle();
-      }
-      break;
-    case 'hi':
-      p.name=String(m.n||'Delver').slice(0,16);
-      if(m.h&&MP.guest&&(!MP.hostId||MP.hostId===from||!MP.peers.has(MP.hostId))){MP.hostId=from;p.host=true}
-      if(!p.greeted){p.greeted=true;if(inRun)say(p.name+' joined',2.5);mpSys(p.name+' joined');if(MP.host&&state!=='title'&&state!=='dead')mpSendRun(from)}
-      if(MP.host){
-        if(MP.ship&&hub.intro)mpSend({k:'shipWorld',world:hub.intro.crewWorld()},from);
-        terminalSession.sync();
-        publishFabrication(from);
-        if(!sharedLift.trip)publishLiftSelection(from);
-        else if(hub.riding)mpSend({k:'liftStart',...sharedLift.trip.packet},from);
-      }
-      mpTitle();break;
-    case 'run':{
-      if(!fromHost)return;
-      m.research=readResearchArchive(m.research);
-      MP.run=m;
-      const sameTrip=!!(m.liftTrip&&(m.liftTrip===sharedLift.trip?.id||m.liftTrip===sharedLift.lastTrip));
-      if(sameTrip&&inRun&&here&&m.seed===R.seed){
-        sharedFieldwork=readFieldwork(m.fieldwork);
-        drawFieldwork();
-        if(m.research)for(const {type} of ARCHIVE_MOBS){
-          const next=m.research[type];
-          if(next.id!==researchId()||next.revision>mobResearch[type].revision)updateMobResearch(type,next);
-        }
-        syncResearchDrops(m);
-      }
-      // Same trip and already aboard: the landing walk enters the maze. Don't restart it.
-      if(MP.wantJoin&&!hub.riding&&!sameTrip)mpApplyRun(m);
-      // Anyone still in the hall gets the lift back, so they can catch up.
-      if(!hub.riding&&sharedLift.trip){
-        sharedLift.trip=null;sharedLift.pending=0;hub.watchLift(null);updateLiftScreen();
-      }
-      mpTitle();break;}
-    case 'mobResearch':{
-      const {type,research}=m,current=MP.run?.research?.[type];
-      if(!fromHost||!validMobResearch(type,research)||research.id!==current?.id||research.revision<=current.revision)return;
-      const next=normalizeResearchRecord(research);
-      MP.run.research[type]=next;
-      if(inRun&&researchId()===next.id)updateMobResearch(type,next,true);
-      break;}
-    case 'researchTrial':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&p.run&&!p.away&&!p.down&&!p.ko&&p.d===R.depth&&mpFresh(p))routeResearchTrial(m.type);
-      break;
-    case 'mobEvidence':{
-      if(!MP.host||!inRun||!here||m.id!==researchId()||!isResearchType(m.type)||!mpFresh(p)||!p.run||p.d!==R.depth||p.down||p.ko||p.away||!Number.isInteger(m.i))return;
-      const s=reportedResearchSubject(m.type,m),photo=m.image!==undefined;
-      if(photo&&!validResearchPhoto(m.image))return;
-      const seen=s?.type===m.type&&mobVisible(s,p,photo);
-      if(photo){
-        const gain=seen?recordMobPhoto(s,m.image):null;
-        mpSend({k:'mobPhotoResult',id:researchId(),type:m.type,gain},from);
-      }else if(seen)earnMobResearch(m.type,'discover');
-      break;}
-    case 'privateMobEvent':{
-      if(!MP.host||!inRun||!here||m.id!==researchId()||!researchMob(m.type)?.private||!['sound','behavior'].includes(m.kind)||
-        !p.run||p.d!==R.depth||p.down||p.away||!mpFresh(p)||!Number.isInteger(m.i)||mobResearch[m.type].events.some(e=>e.kind===m.kind))return;
-      const s=reportedResearchSubject(m.type,m);
-      if(s)captureMobEvent(m.kind,s,null,from);
-      break;}
-    case 'mobPhotoResult':
-      if(fromHost&&m.id===researchId()&&isResearchType(m.type)&&(m.gain===null||m.gain===false||Number.isInteger(m.gain)))mobPhotoResult(m.type,m.gain);
-      break;
-    case 'mobRecord':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&mpFresh(p)&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&
-        (['stop','pause','resume'].includes(m.mode)||isResearchType(m.type)&&researchMob(m.type).profile!=='sighting'&&(m.mode==='start'||
-          m.mode==='help'&&researchMob(m.type).profile==='defense'&&mobStage(m.type,75))))
-        setMobRecorder(from,m.mode,m.type);
-      break;
-    case 'mobRecordState':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&
-        (m.session===null||(m.session?.until===null||Number.isFinite(m.session?.until))&&typeof m.session.help==='boolean'&&isResearchType(m.session.type))){
-        showMobRecorder(m.session);
-        if(m.session?.until===null&&phone.open)requestMobRecorder('resume');
-      }
-      break;
-    case 'mobEventSaved':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&
-        researchEventName(researchMob(m.type),m.kind)&&Number.isInteger(m.gain))mobEventSaved(m.type,m.kind,m.gain);
-      break;
-    case 'researchMobSound':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)&&mobEventInRange(P,m.x,m.z,'sound'))
-        sfx(researchMob(m.type).sound);
-      break;
-    case 'researchDrop':{
-      if(!fromHost||!validResearchDrop(m.drop))return;
-      const run=MP.run;
-      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops)&&!run.drops.some(drop=>drop[0]===m.drop[0]))run.drops.push(m.drop);
-      if(inRun&&here&&m.id===researchId())addResearchDrop(m.drop);
-      break;}
-    case 'researchPickup':
-      if(MP.host&&inRun&&here&&m.id===researchId()&&p.run&&p.d===R.depth&&!p.down&&!p.ko&&!p.away&&mpFresh(p)&&Number.isSafeInteger(m.drop))
-        claimResearchDrop(F.items.find(it=>it.researchDrop===m.drop),p);
-      break;
-    case 'researchClaimed':{
-      if(!fromHost||!Number.isSafeInteger(m.drop))return;
-      const run=MP.run;
-      if(run?.d===m.d&&run.research?.[0].id===m.id&&Array.isArray(run.drops))run.drops=run.drops.filter(drop=>drop[0]!==m.drop);
-      if(!inRun||!here||m.id!==researchId())return;
-      const it=F.items.find(it=>it.researchDrop===m.drop);
-      if(it&&!it.got){if(m.winner===MP.id)collect(it,true);else it.got=true}
-      break;}
-    case 'researchWound':{
-      if(!MP.host||m.id!==researchId())return;
-      const hit=p.researchHit;
-      if(!hit||m.q!==hit.q||m.type!==hit.s.type)return;
-      if(m.death&&hit.wounded){p.researchHit=null;earnMobResearch(hit.s.type,'death')}
-      else if(!m.death&&!hit.wounded){hit.wounded=true;mobEncounterCredit(hit.s,'take')}
-      break;}
-    case 'mobGuard':
-      if(fromHost&&inRun&&here&&m.id===researchId()&&isResearchType(m.type)&&[m.x,m.z].every(Number.isFinite)){
-        potBurst(m.x,.65,m.z,[.43,.84,.65],18,.75);
-        if(m.victim===MP.id)say('A '+researchMob(m.type).name+' came to your defense.',2);
-      }
-      break;
-    case 'rd':
-      if(fromHost&&inRun&&here&&m.d===R.depth)riddleApply(m);
-      break;
-    case 'rda':
-      if(MP.host&&inRun&&here&&m.d===R.depth){const s=F.shades[m.i|0];if(s&&s.gate&&typeof m.g==='string')riddleJudge(s,m.g)}
-      break;
-    case 'p':{
-      const a=m.a;if(!Array.isArray(a))return;
-      p.hub=null;
-      if(m.look!==p.look)p.look=normalizeAppearance(m.look);
-      p.positionAt=performance.now();
-      p.d=m.d;p.x=+a[0];p.z=+a[1];p.y=+a[2];p.yaw=+a[3];p.pitch=+a[4];p.fu=+a[5];p.down=!!(a[6]&1);p.safe=!!(a[6]&2);p.run=!!(a[6]&4);p.away=!!(a[6]&8);p.mounted=!!(a[6]&16);p.unseen=!!(a[6]&32);p.hp=a[7];p.form=a[6]>>6&3;p.fat=!!(a[6]&256);p.pox=!!(a[6]&512);p.frz=!!(a[6]&1024);p.bob=!!(a[6]&2048);p.hedge=!!(a[6]&4096);p.curl=a[6]&8192?1:a[6]&16384?2:0;p.mirror=!!(a[6]&32768);p.crouched=!!(a[6]&65536);p.baby=!!(a[6]&131072);p.pf=a[8]|0;p.web=+a[9]||0;p.ko=+a[10]||0;p.slugs=a[11]|0;
-      p.ranger=Array.isArray(m.ranger)&&m.ranger.length===8&&m.ranger.every(Number.isFinite)&&Math.hypot(m.ranger[0]-p.x,m.ranger[2]-p.z)<12?m.ranger:null;
-      if(p.rx===undefined||p.rd!==p.d||Math.hypot(p.x-p.rx,p.z-p.rz)>3){p.rx=p.x;p.rz=p.z;p.ry=p.y;p.ryaw=p.yaw;p.rpitch=p.pitch;p.rd=p.d}
-      if(inRun&&here&&p.run&&!p.down&&!p.away)triggerCastleHatch(p.x,p.y,p.z);
-      break;}
-    case 'm':{
-      if(!fromHost||!inRun||!here)return;
-      const e=m.t-R.time;if(Math.abs(e)>1)R.time=m.t;else R.time+=e*0.2;
-      if(F.haunted&&Number.isInteger(m.haunted)){
-        F.haunted.doors.forEach((d,i)=>{if(!d.opened&&(m.haunted&(1<<i))){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}});
-        if(m.haunted&4){const keeper=F.shades.find(s=>s.type===GROUNDSKEEPER);if(keeper)keeper.dead=true}
-      }
-      if(F.back&&(m.b|0)!==(F.blk|0))setBlk(m.b|0);
-      let j=0;const a=m.s||[],following=new Set(Array.isArray(m.ml)?m.ml:[]);
-      for(const s of F.shades){
-        if(s.type===3)continue;
-        if(j+5>=a.length)break;
-        s.mooseFollowing=following.has(j/6);
-        s.nx=a[j];s.nz=a[j+1];s.face=a[j+2];s.state=a[j+3];s.stun=a[j+4];s.frozen=!!a[j+5];s.pv=Array.isArray(m.pv)?m.pv[j/6]|0:0;{const hp=Array.isArray(m.hp)?m.hp[j/6]|0:0;if(hp){if(s.hpPct&&hp<s.hpPct)s.hitT=0.25;s.hpPct=hp;s.hpShow=1.2}else s.hpPct=0}j+=6;
-        s.gx=Math.floor(s.nx);s.gy=Math.floor(s.nz);s.px=-1;
-        if(s.x<0||Math.hypot(s.nx-s.x,s.nz-s.z)>2.5){s.x=s.nx;s.z=s.nz}
-      }
-      if(Array.isArray(m.mi)){const q=m.mi;Object.assign(MIM,{x:+q[0],z:+q[1],face:+q[2],st:q[3]|0,as:String(q[4]||''),vic:String(q[5]||'')});if(MIM.st===2||MIM.st===3){if(Math.abs(MIM.t-q[6])>0.3)MIM.t=+q[6]}}
-      const ids=new Set();
-      if(Array.isArray(m.moose))for(const q of m.moose.slice(0,32)){
-        if(!Array.isArray(q)||typeof q[0]!=='string'||q.length<4||!q.slice(1,4).every(Number.isFinite))continue;
-        const [id,x,z,yaw,hearts]=q,hp=Number.isInteger(hearts)?Math.max(0,Math.min(3,hearts)):3;ids.add(id);
-        let lure=mooseLures.get(id);
-        if(!lure){lure={x,z};mooseLures.set(id,lure);if(hp&&Math.hypot(x-P.x,z-P.z)<15)sfx('moose')}
-        if(hp<lure.hp)sprayMooseHit(x,z);
-        Object.assign(lure,{nx:x,nz:z,yaw,hp,active:hp>0});
-      }
-      for(const id of mooseLures.keys())if(!ids.has(id))mooseLures.delete(id);
-      break;}
-    case 'mooseLure':{
-      if(!MP.host||!inRun||!here||!p.run||p.down||p.away||p.safe||!Number.isSafeInteger(m.q))return;
-      const near=[m.x,m.z,m.yaw].every(Number.isFinite)&&Math.hypot(m.x-p.x,m.z-p.z)<1.5;
-      if(p.mooseRequest!==m.q){p.mooseRequest=m.q;p.mooseResult=near&&startMooseLure(from,m.x,m.z,m.yaw)}
-      mpSend({k:'mooseResult',d:R.depth,q:m.q,ok:p.mooseResult},from);
-      break;}
-    case 'mooseResult':
-      if(!fromHost||!inRun||P.moosePending?.q!==m.q||P.moosePending?.depth!==m.d)return;
-      P.moosePending=null;
-      if(m.ok)finishMooseSacrifice();else say('Face an open hall and try again.',2);
-      break;
-    case 'hauntedProp':{
-      if(!MP.host||!inRun||!here||!F.haunted||!p.run||p.down||p.away)break;
-      const d=propInReach(F.haunted,p.x,p.z,p.y,p.yaw);
-      if(d&&d===F.haunted.doors[m.i]){d.opened=true;if(Math.hypot(P.x-d.x,P.z-d.z)<4)sfx('door')}
-      break;}
-    case 'rangerKick':{
-      if(!MP.host||!inRun||!here||!p.run||p.down||p.ko||p.safe||!mpFresh(p)||
-        !Number.isSafeInteger(m.q)||!Number.isInteger(m.i)||![m.x,m.z,p.x,p.z].every(Number.isFinite))break;
-      let receipt=rangerReceipts.get(from);
-      if(receipt?.id!==m.q){
-        const ok=rangerRewards.has(from)&&rangerDefeat(from,F.shades[m.i],m.x,m.z,p);
-        if(ok)rangerRewards.delete(from);
-        receipt={id:m.q,ok};
-        rangerReceipts.set(from,receipt);
-      }
-      mpSend({k:'rangerResult',d:R.depth,q:m.q,ok:receipt.ok},from);
-      break;
-    }
-    case 'rangerResult':{
-      if(!fromHost||!inRun||!here||!ranger?.ask||ranger.ask.id!==m.q)break;
-      ranger.ask=null;
-      if(m.ok)ranger.killed=true;
-      else Object.assign(ranger,{target:null,attack:0,kick:0});
-      break;
-    }
-    case 'rangerBurst':
-      if(inRun&&here&&p.run&&mpFresh(p)&&[m.x,m.y,m.z,p.x,p.z].every(Number.isFinite)&&
-        Math.hypot(m.x-p.x,m.z-p.z)<12&&Math.abs(m.y-(p.y||0))<3)rangerBurst(m.x,m.y,m.z);
-      break;
-    case 'wh':{if(!MP.host||!inRun||!here||!Array.isArray(m.h))break;for(const h of m.h.slice(0,24))if(h&&Number.isInteger(h.i)&&Number.isFinite(+h.d)&&+h.d<50)wApply(h,from);break}
-    case 'gw':{if(fromHost&&inRun&&here)grannyWoozy();break}
-    case 'sr':{
-      if(!inRun||!here||m.seed!==R.seed||state==='trans')break;
-      if(MP.host)doorHostRecv(m,from);else if(fromHost)doorClientRecv(m);
-      break;}
-    case 'emo':{const e=m.e|0;p.emote=e>=0&&e<EMOTES.length?{id:e,t0:R.time}:null;break}
-    case 'nrSt':{if(NR.party&&m.room===doorVisit?.i&&m.train===NR.party.id&&NR.party.seats.some(q=>q.id===from))NR.peers.set(from,{y:clamp(+m.y||0,-4,4),p:clamp(+m.p||0,-2,2),sc:m.sc|0,e:m.e?1:0});break}
-    case 'nrShot':case 'nrHit':{if(NR.party&&m.room===doorVisit?.i&&m.train===NR.party.id&&state==='room'&&ROOMS.kind==='neonride'&&NR.party.seats.some(q=>q.id===from)){NR.events.push({k:m.k,id:m.id|0,to:Array.isArray(m.to)?m.to.slice(0,3).map(Number):null,by:from});if(NR.events.length>200)NR.events.shift()}break}
-    case 'slx':{if(fromHost&&inRun&&here&&F.shades.some(q=>q.type===8)){const n=Math.min(m.n|0,F.shades.length+400);while(F.shades.length<n)slugNew()}break}
-    case 'spe':{if(fromHost&&inRun&&here)spiderEaten();break}
-    case 'spl':{if(fromHost&&inRun&&here&&Array.isArray(m.a))for(const q of m.a){const s=Array.isArray(q)&&F.shades[q[0]|0];if(s&&s.type===10)s.lv=clamp(q[1]|0,1,99)}break}
-    case 'slc':{if(fromHost&&inRun&&here&&F.shades[m.i|0]&&F.shades[m.i|0].type===8)slugOn(m.i|0);break}
-    case 'slf':{if(MP.host&&inRun&&here){const s=F.shades[m.i|0];if(s&&s.type===8&&s.ride&&s.rideBy===from&&Number.isFinite(+m.x)&&Number.isFinite(+m.z))slugDrop(s,+m.x,+m.z)}break}
-    case 'kup':{if(inRun&&here&&P.ko>0&&Number.isFinite(p.x)&&Math.hypot(p.x-P.x,p.z-P.z)<3)koUp();break}
-    case 'unweb':{if(inRun&&here&&webLocked()&&!(P.eaten>0)&&Number.isFinite(p.x)&&Math.hypot(p.x-P.x,p.z-P.z)<3){P.web=50;say((p.name||'A friend')+' cuts you loose! The silk still clings, though.',3);sfx('pick')}break}
-    case 'bz':{if(fromHost&&inRun&&here&&F.boss&&m.h&&typeof m.h==='object'){const h={...m.h,t:0};if(!BS.hz.some(q=>q.id===h.id))BS.hz.push(h)}break}
-    case 'bsx':{if(fromHost&&inRun&&here&&F.boss)bpApply(m);break}
-    case 'ring':{if(fromHost&&inRun&&here&&F.rings){ringsSnap(m.q);ringsStart({a:clamp(m.a|0,1,RINGS.n),b:clamp(m.b|0,1,RINGS.n),da:m.da>0?1:-1})}break}
-    case 'ringw':{if(fromHost&&inRun&&here&&F.rings)ringsWarn();break}
-    case 'ringq':{if(fromHost&&inRun&&here&&F.rings&&!F.rings.anim)ringsSnap(m.q);break}
-    case 'bpa':{if(!MP.guest&&inRun&&here&&F.boss&&p){if(m.it!==undefined)bpTake(m.it|0,from);else bpAct(m.i|0,from,{x:p.x,z:p.z})}break}
-    case 'bfx2':{if(fromHost&&inRun&&here&&F.boss){if(m.w==='blow')bpBlowFx(+m.x||0,+m.z||0)}break}
-    case 'bdm':{if(inRun&&here&&p){p.dz={lane:clamp(m.l|0,0,3),t:R.time}}break}
-    case 'bst':{if(fromHost&&inRun&&here)bossStart(true);break}
-    case 'bd':{if(fromHost&&inRun&&here)bossWin();break}
-    case 'bfx':{if(fromHost&&inRun&&here&&m.w==='fuel')bFuelMe(Math.min(60,+m.a||0),String(m.why||'').slice(0,80));break}
-    case 'gg':{if(fromHost&&inRun&&here&&F.shades[m.i])grannyGrab(F.shades[m.i]);break}
-    case 'gf':{if(MP.host&&inRun&&here&&F.shades[m.i]){p.hug=false;grannyLet(F.shades[m.i],p.x,p.z)}break}
-    case 'fz':{if(fromHost&&inRun&&here&&Number.isFinite(+m.a))fizzMe(Math.min(0.5,+m.a));break}
-    case 'wk':{if(fromHost&&inRun&&here)wReward(m.t|0);break}
-    case 'pt':{if(!inRun||!here||!potInfo(m.id)||![m.x,m.z].every(Number.isFinite))break;potLand(m,false);break}
-    case 'pth':{if(!inRun||!here||!potInfo(m.id)||!Array.isArray(m.a)||!m.a.every(Number.isFinite))break;const a=m.a;POT.proj.push({id:m.id,x:a[0],y:a[1],z:a[2],vx:a[3],vy:a[4],vz:a[5],t:0,mine:false,rot:0});break}
-    case 'got':{
-      if(!inRun||!here)return;
-      const it=F.items[m.i];if(!it||it.got)return;
-      it.got=true;
-      if(it.type==='shard'){P.shards++;sfx('shard');say(P.shards>=3?`${p.name} found the last shard. Find the way down.`:`${p.name} found a shard (${P.shards} of 3)`,2.5)}
-      else if(it.type==='key'){P.keys++;sfx('key');say(p.name+' found the gate key',2.5)}
-      break;}
-    case 'door':if(inRun&&here&&F.door)openDoor(false);break;
-    case 'rv':if(m.q&&typeof m.q==='object'&&typeof m.w==='string'&&Object.hasOwn(DOOR_KINDS,m.w)){p.rv={w:m.w,q:m.q,d:m.d,at:performance.now()};if(RW&&RW.id===from&&RW.w===m.w)ROOMS.sync(m.q)}break;
-    case 'sdr':if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':p.name+' was buried in the glass kiln',3);break;
-    case 'warp':{
-      const n=(m.d|0)-R.depth;
-      if(inRun&&state!=='trans'&&n>=1&&n<=3)mpDescend(n,p.name+' woke a black hole. It throws you all '+n+(n>1?' floors':' floor')+' down');
-      break;}
-    case 'down':if(inRun&&state!=='trans'&&m.d===R.depth+1){say(p.name+' found the way down',2);mpDescend()}break;
-    case 'pk':
-      if(!inRun||!here||p.down||state==='trans')return;
-      if(pkApply(m.x,m.y,false)){say(p.name+' broke through a wall',2.5);mpSys(p.name+' broke through a wall')}
-      break;
-    case 'tpk':
-      if(!fromHost||!inRun||!here||state==='trans')return;
-      if(pkApply(m.x,m.y,false)&&Math.hypot(m.x+0.5-P.x,m.y+0.5-P.z)<14)say('CRASH! The troll smashes straight through the wall!',3);
-      break;
-    case 'pks':
-      if(!fromHost||!inRun||!here||!Array.isArray(m.t))return;
-      for(const q of m.t.slice(0,64))if(Array.isArray(q))pkApply(q[0],q[1],true);
-      break;
-    case 'pkq':if(MP.host&&inRun&&here&&m.d===R.depth&&(R.pk[R.depth]||[]).length)mpSend({k:'pks',d:R.depth,t:R.pk[R.depth].slice(0,64)},from);break;
-    case 'fl':if(MP.host&&inRun&&here)flashStun(+m.x,+m.z,+m.p);break;
-    case 'hit':
-      if(!fromHost||!inRun||P.down||P.away||state==='trans')return;
-      if(m.w==='drain'){P.fuel=Math.max(0,P.fuel-22);sfx('drain');say('A wisp drinks your flame',2)}
-      else if(m.w==='chill'){P.chill=3.5;P.inv=1.6;sfx('drain');rumble(180,0.5,0.3);say('The shade chills you. Deeper down, its touch wounds.',2.6)}
-      else if(m.w==='club'){if(P.inv<=0)trollClubbed(clamp(+m.dx||0,-1,1),clamp(+m.dz||0,-1,1))}
-      else if(m.w==='researchMob'){
-        if(here&&P.inv<=0&&m.id===researchId()&&isResearchType(m.type)&&Number.isSafeInteger(m.q)&&m.q>(P.researchLastHit||0)){
-          P.researchLastHit=m.q;hurt(null,{id:m.id,q:m.q,type:m.type});
-        }
-      }
-      else if(P.inv<=0)hurt(null);
-      break;
-    case 'chat':{const t=String(m.t||'').slice(0,200);if(t){chatLine(p.name,p.hex,t);if(!chatOpen&&state==='play')sfx('pick')}break}
-    case 'cfg':if(fromHost){MP.prox=!!m.prox;MP.mimicOn=!!m.mimic;mpVoiceUI()}break;
-    case 'say':if(fromHost&&inRun&&typeof m.key==='string')mimicSay(m.key);break;
-    case 'eat':if(fromHost&&inRun)mimicEat();break;
-    case 'gl':glRecv(m,p);break;
-    case 'wipe':if(fromHost&&inRun){MP.wiping=true;die();MP.wiping=false}break;
-    case 'wof':{if(!inRun)break;const ok=Number.isInteger(m.i)&&m.i>=0&&m.i<WOF_N&&[m.a0,m.a1,m.dur].every(Number.isFinite)&&m.dur>3&&m.dur<30&&m.a1>m.a0&&m.a1-m.a0<400&&sliceAt(m.a1)===m.i;
-      if(ok&&WOF.done)wofBegin(m,false);break}
-    case 'rr':if(fromHost&&inRun&&rrValid(m.s)&&(!RR||m.s.ver>RR.ver||m.s.seats.length!==RR.seats.length)){RR=m.s;rrShow()}break;
-    case 'rra':if(MP.host&&RR&&(m.a==='spin'||m.a==='shoot'))rrApply(m.a,from);break;
-    case 'cg':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){CG=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!CG)CG=cgNew(m.x,m.z);
-      CG.tx=m.x;CG.tz=m.z;CG.tyaw=m.y;CG.mv=+m.m||0;CG.chew=m.c?1:0;CG.t=+m.t||0;CG.age=0;break}
-    case 'cgb':if(fromHost&&inRun)cgBitten();break;
-    case 'ts':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){TS=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!TS)TS=tsNew(m.x,m.z);
-      TS.tx=m.x;TS.tz=m.z;TS.tyaw=m.y;TS.mv=+m.m||0;TS.pitching=!!m.p;TS.age=0;break}
-    case 'tk':{if(!fromHost||!inRun||m.d!==R.depth)break;if(m.end){TK=null;break}
-      if(![m.x,m.z,m.y].every(Number.isFinite))break;
-      if(!TK)TK={x:m.x,z:m.z,yaw:m.y,walk:0,mv:0,gig:0,pause:0,t:0,gT:0,age:0,last:{},n:{type:'tickle',x:m.x,z:m.z,ph:1.7,used:true,lock:true,yaw:0,hy:0,hp:0}};
-      TK.tx=m.x;TK.tz=m.z;TK.tyaw=m.y;TK.mv=+m.m||0;TK.gig=+m.g||0;TK.pause=m.p?1:0;TK.t=+m.t||0;TK.age=0;break}
-  }
+  const ctx=Object.create(MP_CTX);
+  ctx.p=p;ctx.fromHost=fromHost;ctx.inRun=inRun;ctx.here=here;
+  handleMessage(m,from,ctx);   // every message kind is declared in src/mp/ (docs/multiplayer.md); there is no switch here
 }
 // the host's view of everyone the creatures can hunt
 function inArchiveAlcove(x,z,y=0,crouched=false){return !!F.archive&&archiveHidden(F.archive,x,z,y,crouched)}
@@ -10525,30 +9890,46 @@ function lurkTick(dt){
 /* ---------- fake glitches: things that look like bugs and are not ---------- */
 // Every one of these is deliberate. They are rare, they happen only on your own screen, and they
 // never start while something is hunting you, so they unsettle without ever costing a life.
+// Each glitch is one descriptor in src/glitches/ (docs/glitches.md); this is only the scheduler: when one may start, which, how long until
+// the next, and the loops that hand ticks, draws and messages to the descriptors through GLITCH_CTX.
 // __game.glitch('freeze'|'rubber'|'rubberfwd'|'replay'|'hud'|'tpose'|'hole'|'fall'|'loop'|'clip'|'song') forces one for testing.
 // The freeze is the Frozen Frame (the park); __game.glitch('burn') forces the floor-11 version with the burning return on any floor.
 const GL={cd:60,used:{},frz:0,frzAfter:null,buzz:null,hist:[],histT:0,rb:null,rbN:0,figs:[],hole:null,fall:null,loop:null,
   ghosts:[],walked:null,queued:null,qT:0,peerH:new Map(),hudOv:{},hudSeq:null,chatT:0,dip:0,netEl:null,netT:0,park:null};
 const PARK=createGlitchPark(renderer,{audio:()=>ac&&!muted?ac:null,sfx});
+// What the glitch descriptors may reach in this file (docs/glitches.md). They never import game.js; a descriptor that needs another name adds it here.
+const drawSinger=(f,t)=>avatarDef('singer').draw(f,t,AVATAR_CTX);
+const GLITCH_CTX={
+  GL,P,R,MP,PARK,THREE,scene,camera,renderer,MOVE,DIRS,WALL_H,EYE,MP_COLS,PARK_FIRE_DEPTH,$,
+  blocked,solidAt,los,onTileChange,floorDef,hauntedBlocked,hauntedGround,castleFloorBlocked,aboveCastleGround,CASTLE_GALLERY,drawSinger,bfs,buildMesh,spr,drawTpose,drawPlayer,noclipDest,mazeCell,beginWallClip,endWallClip,roomInput,
+  say,sfx,tone,noise,chatLine,remember,encounterSnapshot,mpSend,mpAlive,myName,r2,hashStr,toHex,
+  net:glNet,calm:glCalm,start:glStart,
+  get F(){return F},get state(){return state},get Q(){return Q},get ac(){return ac},get muted(){return muted},get master(){return master},
+  get sfxBus(){return sfxBus},get archiveRun(){return archiveRun},get gtaoPass(){return gtaoPass}
+};
+const glOpen=(x,y)=>glOpenAt(GLITCH_CTX,x,y),glTrapAt=(x,y)=>glTrapAtCell(GLITCH_CTX,x,y);   // maze cell tests the glitches share (also used by the mob preview)
+function glParkHeld(){return glitchDef('freeze').api.held(GLITCH_CTX)}
+function glParkTick(raw){return glitchDef('freeze').api.parkTick(GLITCH_CTX,raw)}
+function glParkEnd(silent){return glitchDef('freeze').api.parkEnd(GLITCH_CTX,silent)}
+function glUnfreeze(){return glitchDef('freeze').api.unfreeze(GLITCH_CTX)}
+function glFallEnd(waking){return glitchDef('fall').end(GLITCH_CTX,waking)}
+function glFallBuild(){return glitchDef('fall').api.build(GLITCH_CTX)}
+// mouse and touch look during the fall and the park only nudge the view
+function glLook(dyaw,dpitch){for(const d of hooked('look'))if(d.look(GLITCH_CTX,dyaw,dpitch))return true;return false}
 function glReset(){
-  endWallClip();
-  glParkEnd(true);glFallEnd();glClearFreeze();glSongEnd();GL.queued=null;
-  GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.frz=0;GL.frzAfter=null;GL.hist=[];GL.rb=null;
-  GL.figs=[];GL.ghosts=[];GL.fall=null;GL.loop=null;GL.hudOv={};GL.hudSeq=null;GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
-  glHoleOff();
-  GL.loop=null;GL.archiveRewind=null;
-  for(const p of MP.peers.values())p.glRep=null;
+  for(const d of hooked('end'))d.end(GLITCH_CTX);
+  GL.queued=null;
+  GL.cd=F.back?28+Math.random()*30:55+Math.random()*60;GL.used={};GL.hist=[];
+  GL.dip=0;GL.walked=new Uint8Array(F.W*F.H);
 }
-const glOpen=(x,y)=>x>0&&y>0&&x<F.W-1&&y<F.H-1&&F.g[y*F.W+x]===0&&!F.safeMask[y*F.W+x]&&!F.pocketMask[y*F.W+x];
-const glTrapAt=(x,y)=>F.traps.some(tr=>tr.tx===x&&tr.ty===y)||(F.door&&F.door.tx===x&&F.door.ty===y);
 function glNet(text,secs){
   if(!GL.netEl){const el=document.createElement('div');el.style.cssText='position:fixed;left:50%;top:38px;transform:translateX(-50%);font:13px system-ui,sans-serif;letter-spacing:.06em;color:#9fe3c4;text-shadow:0 1px 3px #000;pointer-events:none;z-index:6;white-space:nowrap';document.body.appendChild(el);GL.netEl=el}
   GL.netEl.textContent=text;GL.netEl.style.display=text?'block':'none';GL.netT=secs||0;
 }
-// is the moment right? nothing hunting, nothing open, feet on the ground
+// is the moment right? nothing hunting, nothing open, feet on the ground, no glitch already running
 function glCalm(chasing){
   return state==='play'&&!P.down&&!P.away&&!P.grab&&!P.inSafe&&!chasing&&R.depth>=2&&!chatOpen&&P.y===0&&
-    GL.frz<=0&&!GL.park&&!GL.rb&&!GL.fall&&!GL.loop&&!GL.figs.length&&!GL.hole&&!GL.hudSeq;
+    !hooked('busy').some(d=>d.busy(GLITCH_CTX));
 }
 function glTick(dt,chasing){
   if(!F||state==='title')return;
@@ -10558,8 +9939,7 @@ function glTick(dt,chasing){
   }
   if(GL.netT>0){GL.netT-=dt;if(GL.netT<=0)glNet('')}
   if(GL.chatT>0)GL.chatT-=dt;
-  if(!BABY&&!GL.prep&&R.depth>=3){GL.prep=1;window.requestIdleCallback?requestIdleCallback(glFallBuild,{timeout:9000}):setTimeout(glFallBuild,3000)}   // build the face while nobody is looking
-  if(!GL.parkPrep){GL.parkPrep=1;const w=()=>PARK.warm();window.requestIdleCallback?requestIdleCallback(w,{timeout:9000}):setTimeout(w,3000)}   // and the park
+  for(const d of hooked('prep'))d.prep(GLITCH_CTX);   // build the heavy sets while nobody is looking
   // a short memory of where you have been, for the rubber band and the fall
   GL.histT-=dt;
   if(GL.histT<=0){GL.histT=0.1;GL.hist.push([P.x,P.z,P.yaw]);if(GL.hist.length>40)GL.hist.shift();
@@ -10567,24 +9947,16 @@ function glTick(dt,chasing){
       if(!p.glRep){h.push([p.rx,p.rz,p.ryaw,p.ry]);if(h.length>30)h.shift()}}}
   if(P.tx>=0&&GL.walked)GL.walked[P.ty*F.W+P.tx]=1;
   if(GL.dip>0){GL.dip-=dt;panelLvl*=0.04}
-  glRubberTick(dt);glHudTick(dt);glFigTick(dt);glHoleTick(dt);glFallTick(dt);glLoopTick(dt,chasing);
-  for(const g of GL.ghosts){g.t-=dt;if(Math.hypot(g.x-P.x,g.z-P.z)<1.8)g.t=Math.min(g.t,0.05)}
-  GL.ghosts=GL.ghosts.filter(g=>g.t>0);
-  for(const p of MP.peers.values())if(p.glRep){p.glRep.i+=dt*10;if(p.glRep.i>=p.glRep.h.length)p.glRep=null}
-  if(GL.archiveRewind){
-    GL.archiveRewind.i+=dt*10;
-    if(GL.archiveRewind.i>=GL.archiveRewind.h.length)GL.archiveRewind=null;
-  }
+  for(const d of hooked('tick'))d.tick(GLITCH_CTX,dt,chasing);
+  for(const d of hooked('late'))d.late(GLITCH_CTX,dt);
   // the director: every so often, if the moment is right, something goes wrong
   if(archiveRun)return;
   if(!glCalm(chasing)){if(chasing)GL.cd=Math.max(GL.cd,8);return}
   GL.cd-=dt;
   if(GL.cd>0)return;
-  const opts=[['freeze',3],['rubber',3],['hud',4],['tpose',2],['hole',2.5]];
-  if(R.depth>=3)opts.push(['fall',1]);
-  if(MP.on&&mpAlive().length)opts.push(['replay',2]);
-  if(F.haunted||F.castle)opts.push(['song',5]);
-  const ok=opts.filter(o=>(GL.used[o[0]]|0)<(o[0]==='hud'?2:1));
+  const opts=[];
+  for(const d of DIRECTED)if(!d.director.when||d.director.when(GLITCH_CTX))opts.push([d.id,d.director.weight,d.director.max||1]);
+  const ok=opts.filter(o=>(GL.used[o[0]]|0)<o[2]);
   let sum=0;for(const o of ok)sum+=o[1];
   let r=Math.random()*sum,pick=null;for(const o of ok){r-=o[1];if(r<=0){pick=o[0];break}}
   if(pick&&glStart(pick)){GL.used[pick]=(GL.used[pick]|0)+1;GL.cd=F.back?35+Math.random()*35:60+Math.random()*70}
@@ -10597,529 +9969,23 @@ function glTest(k){
   if(state==='pause'||state==='trans'){GL.queued=k;GL.qT=0.6;return 'queued: click Resume and it starts'}
   return 'not now: start a run first';
 }
+// k is an id or a console alias; a snapshot replays an Archive record instead of rolling a new one
 function glStart(k,forced,snapshot){
   if(state!=='play')return false;
-  if(snapshot?.rubber){
-    GL.rb=structuredClone(snapshot.rubber);
-    glNet('Reconnecting…',GL.rb.fwd?1.2:1.7);
-    return true;
-  }
-  if(snapshot?.rewind){
-    GL.archiveRewind={h:snapshot.rewind,i:0};
-    glNet('Reconnecting…',1.5);
-    return true;
-  }
-  if(snapshot?.hud)return glHud(snapshot.hud);
-  const started=glStartEffect(k,forced);
-  if(started&&k!=='replay'&&!archiveRun){
-    const rubber=k==='rubber'||k==='rubberfwd'?structuredClone(GL.rb):undefined;
-    remember('glitches',rubber?.fwd?'rubberfwd':k==='park'||k==='burn'?'freeze':k,{...encounterSnapshot(),rubber,
-      hud:k==='hud'?GL.hudEvent:undefined});
+  const def=glitchDef(k);
+  if(snapshot&&def?.restore){const r=def.restore(GLITCH_CTX,snapshot);if(r!==undefined)return r}
+  const started=def?def.start(GLITCH_CTX,{k,forced}):false;
+  if(started&&def.record!==false&&!archiveRun){
+    const rec=def.record?.(GLITCH_CTX,k)||{id:def.id,data:{}};
+    remember('glitches',rec.id,{...encounterSnapshot(),...rec.data});
   }
   return started;
 }
-function glStartEffect(k,forced){
-  switch(k){
-    case 'freeze':case 'park':return glFreeze();
-    case 'burn':return glFreeze(true);
-    case 'rubber':return glRubber(GL.rbN%2===1);
-    case 'rubberfwd':return glRubber(true);
-    case 'replay':return glReplay();
-    case 'hud':return glHud();
-    case 'tpose':return glFigure('tpose');
-    case 'hole':return glHole();
-    case 'fall':return glFall();
-    case 'loop':return glLoopTry(forced);
-    case 'clip':return glClipForce();
-    case 'song':return glSong();
-  }
-  return false;
-}
-
-/* 1. the game hangs: the picture locks, the sound sticks, and when it lets go something has changed */
-function glFreeze(fire){
-  // decide the aftermath now, so any rebuild happens inside the hitch where nobody can see it
-  const r=Math.random();
-  GL.frzAfter=r<0.45&&glWallBehind()?'wall':r<0.85?'figure':'turned';
-  glBuzz();
-  // the hang is a way into the park; from floor 11 the park comes back a second time, burning
-  try{PARK.stop();PARK.warm();PARK.forget();GL.park={i:0,t:0,show:'hitch',frame:'maze',seq:fire||R.depth>=PARK_FIRE_DEPTH?GL_PARK_FIRE:GL_PARK_CALM};return true}
-  catch(e){console.error(e);GL.park=null}
-  GL.frz=1.1+Math.random()*0.6;   // only if the park could not be built: the plain hang
-  return true;
-}
-function glBuzz(){
-  if(GL.buzz||!ac||muted)return;
-  const n=Math.floor(ac.sampleRate*0.065),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);
-  for(let i=0;i<n;i++){const t=i/ac.sampleRate;d[i]=0.5*((t*120)%1-0.5)+0.35*Math.sin(t*55*6.283)+0.25*(Math.random()*2-1)}
-  const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.loop=true;g.gain.value=0.13;s.connect(g);g.connect(ac.destination);s.start();
-  GL.buzz=s;master.gain.setValueAtTime(0,ac.currentTime);
-}
-/* the Frozen Frame: the hang lets go into a sunny park and the buzz pulls you back to the maze. From floor 11, a second later, the
-   same park again, on fire. Each stage is [what you see, seconds]. 'hitch' holds the last picture with the buzz on.
-   In a shared game the world keeps going while you are in the park (others still play, and the host runs the creatures), so you
-   stand still in the maze and count as safe until you are back: nothing can hurt you there. */
-const GL_PARK_CALM=[['hitch',0.55],['park',4.6],['hitch',0.45]];
-const GL_PARK_FIRE=[['hitch',0.55],['park',4.6],['hitch',0.4],['maze',1.1],['hitch',0.35],['burn',4.8],['hitch',0.45]];
-function glParkHeld(){return !!GL.park&&GL.park.show!=='maze'}
-function glParkShow(show){
-  const G=GL.park;G.show=show;
-  if(show==='hitch'){PARK.stop();glBuzz()}
-  else if(show==='maze'){glClearFreeze();G.frame='maze'}
-  else{
-    if(GL.buzz){try{GL.buzz.stop()}catch(e){}GL.buzz=null}   // the maze stays silent; the park has its own sound
-    PARK.start(show);G.frame='park';
-  }
-  document.body.classList.toggle('glitch-park',G.frame==='park');
-}
-// returns true while the park holds the frame (the maze does not run)
-function glParkTick(raw){
-  const G=GL.park;
-  if(state!=='play'){PARK.hush(true);return G.show!=='maze'}
-  PARK.hush(false);
-  G.t+=Math.min(raw,0.25);
-  while(G.t>=G.seq[G.i][1]){
-    G.t-=G.seq[G.i][1];G.i++;
-    if(G.i>=G.seq.length){glParkEnd();return false}
-    glParkShow(G.seq[G.i][0]);
-  }
-  if(G.show==='park'||G.show==='burn')PARK.step(Math.min(raw,0.05),roomInput());
-  return G.show!=='maze';
-}
-function glParkEnd(silent){
-  if(!GL.park)return;
-  PARK.stop();GL.park=null;document.body.classList.remove('glitch-park');
-  if(!GL.buzz&&master&&ac)master.gain.setValueAtTime(muted?0:0.55,ac.currentTime);   // ended inside the park: the maze's sound comes back
-  if(silent){glClearFreeze();GL.frzAfter=null}
-  else glUnfreeze();
-}
-// wall up the way you came, but only where the floor stays in one piece
-function glWallBehind(){
-  const H=GL.hist;if(H.length<12)return false;
-  const W=F.W;
-  for(let back=8;back<H.length;back++){
-    const q=H[H.length-1-back],tx=Math.floor(q[0]),ty=Math.floor(q[1]);
-    if(Math.abs(tx-P.tx)+Math.abs(ty-P.ty)<2)continue;
-    if(!glOpen(tx,ty)||glTrapAt(tx,ty)||(tx===F.exit.tx&&ty===F.exit.ty)||(tx===F.start.tx&&ty===F.start.ty))return false;
-    if(F.items.some(it=>!it.got&&it.tx===tx&&it.ty===ty))return false;
-    if(F.npcs.some(n=>Math.floor(n.x)===tx&&Math.floor(n.z)===ty))return false;
-    if(F.sdoors&&F.sdoors.some(D=>D.tx===tx&&D.ty===ty))return false;
-    const i=ty*W+tx,before=bfs(F.g,W,F.H,P.tx,P.ty);let nb=0;for(let j=0;j<before.length;j++)if(before[j]>=0)nb++;
-    F.g[i]=1;
-    const after=bfs(F.g,W,F.H,P.tx,P.ty);let na=0;for(let j=0;j<after.length;j++)if(after[j]>=0)na++;
-    if(na!==nb-1){F.g[i]=0;return false}
-    buildMesh(F);F.dist=after;F.seen[i]=0;
-    return true;
-  }
-  return false;
-}
-function glClearFreeze(){
-  if(GL.buzz){try{GL.buzz.stop()}catch(e){}GL.buzz=null;if(master)master.gain.setValueAtTime(muted?0:0.55,ac.currentTime)}
-}
-function glUnfreeze(){
-  glClearFreeze();
-  const a=GL.frzAfter;GL.frzAfter=null;
-  if(a==='figure'&&!glFigure('pale'))P.yaw+=Math.PI;
-  else if(a==='turned')P.yaw+=Math.PI;
-}
-
-/* 2. rubber-banding: snapped back like a lag spike, and the second time, snapped forward */
-function glRubber(fwd){
-  if(GL.hist.length<25)return false;
-  let dest=null;
-  if(fwd){
-    // somewhere you have not been yet, a fair walk away, with nothing waiting there
-    const C=[];
-    for(let y=1;y<F.H-1;y++)for(let x=1;x<F.W-1;x++){
-      const d=F.dist[y*F.W+x];if(d<10||d>26||!glOpen(x,y)||F.seen[y*F.W+x]||glTrapAt(x,y))continue;
-      if((x===F.exit.tx&&y===F.exit.ty)||F.shades.some(s=>Math.hypot(s.x-x-0.5,s.z-y-0.5)<6))continue;
-      C.push([x+0.5,y+0.5]);
-    }
-    if(!C.length)return false;
-    dest=C[(Math.random()*C.length)|0];
-  }
-  GL.rbN++;
-  GL.rb={t:0,fwd,dest,from:[P.x,P.z,P.yaw],a:GL.hist[GL.hist.length-6],b:GL.hist[GL.hist.length-13],stage:0};
-  glNet(MP.on?`Reconnecting to ${myName()}…`:'Reconnecting…',fwd?1.2:1.7);
-  return true;
-}
-function glRubberTick(dt){
-  const B=GL.rb;if(!B)return;
-  B.t+=dt;
-  const snap=(x,z,yaw)=>{if(blocked(x,z))return;P.x=x;P.z=z;if(yaw!==undefined)P.yaw=yaw;P.vx=P.vz=0;onTileChange()};
-  if(!B.fwd){
-    if(B.stage===0&&B.t>0.22){B.stage=1;snap(B.a[0],B.a[1])}
-    else if(B.stage===1&&B.t>0.5){B.stage=2;snap(B.b[0],B.b[1])}
-    else if(B.stage===2&&B.t>0.62){B.stage=3;snap(B.a[0],B.a[1])}
-    else if(B.stage===3&&B.t>0.75){B.stage=4;snap(B.b[0],B.b[1]);glTellRoom(B.from);GL.rb=null}
-    return;
-  }
-  if(B.stage===0&&B.t>0.35){
-    B.stage=1;snap(B.dest[0],B.dest[1]);glTellRoom(B.from);
-    // your own footsteps carry on from where you were
-    for(let i=0;i<6;i++)setTimeout(()=>{if(state!=='play'||!ac)return;noise(0.12,0.06*(1-i/7),F.back?120:240+Math.random()*80,1)},420+i*480);
-    GL.rb=null;
-  }
-}
-// friends see a copy of you left standing where you were, torch flame stuck mid-flicker
-function glTellRoom(from){if(MP.on&&!P.unseen)mpSend({k:'gl',w:'rb',d:R.depth,x:r2(from[0]),z:r2(from[1]),yaw:r2(from[2])})}
 function glRecv(m,p){
   if(p.unseen)return;
-  if(m.w==='rb'&&m.d===R.depth&&state!=='title'&&state!=='dead'&&isFinite(+m.x)&&isFinite(+m.z))
-    GL.ghosts.push({x:+m.x,z:+m.z,yaw:+m.yaw||0,col:p.col,id:p.id,t:7+Math.random()*3});
+  glitchNet(GLITCH_CTX,m,p);
 }
-// multiplayer only: a friend in front of you rewinds two seconds and walks it again
-function glReplay(){
-  let best=null,bd=13;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-  for(const p of mpAlive()){if(p.unseen)continue;const d=Math.hypot(p.rx-P.x,p.rz-P.z),h=GL.peerH.get(p.id);
-    if(d<bd&&h&&h.length>=20&&((p.rx-P.x)*fx+(p.rz-P.z)*fz)/Math.max(d,0.1)>0.5&&los(P.x,P.z,p.rx,p.rz)){bd=d;best=p}}
-  if(!best)return false;
-  best.glRep={h:GL.peerH.get(best.id).slice(-20),i:0};
-  remember('glitches','replay',{...encounterSnapshot(),rewind:best.glRep.h.map(pose=>pose.slice())});
-  glNet(`Reconnecting to ${best.name}…`,1.5);
-  return true;
-}
-
-/* 3. the HUD lies */
-const GL_LINES=()=>[`The seal holds. ${4+((Math.random()*3)|0)} shards to go.`,'A sanctuary. Nothing can follow you here.','You rise again',`Depth ${R.depth}: ${F.name}`,'Your torch is out'];
-function glGarble(s){const c='▒░█▓';let o='';for(const ch of s){const r=Math.random();o+=r<0.1?c[(Math.random()*4)|0]:r<0.14?ch+ch:r<0.17?'':ch}return o}
-function glHud(event){
-  if(!event)event=randomHudEvent();
-  GL.hudEvent=event;
-  if(event.seq)GL.hudSeq={t:0,...event.seq};
-  else if(event.toast)say(event.toast,2.4);
-  else{
-    // A fake chat line uses the local display name in multiplayer.
-    const nm=MP.on?myName():'Delver',col=MP.on?toHex(MP_COLS[hashStr(MP.id||'')%MP_COLS.length]):'#8f8a80';
-    GL.chatT=15;chatLine(nm,col,event.chat);
-    sfx('pick');
-  }
-  return true;
-}
-function randomHudEvent(){
-  const r=Math.random();
-  if(r<0.4){
-    const wrong=['Depth 0','Depth -1','Depth '+(-R.depth),'Depth ∞','Depth '+(R.depth+Math.floor(20+Math.random()*60))][(Math.random()*5)|0];
-    return {seq:{end:2.4,k:'depthLine',a:wrong}};
-  }
-  if(r<0.62)return {seq:{end:2,k:'shards',a:P.shards>=2?'◆ '+P.shards+' / 4 shards':'◆ '+(P.shards+1)+' / 3 shards'}};
-  if(r<0.8){const lines=GL_LINES();return {toast:glGarble(lines[(Math.random()*lines.length)|0])}}
-  return {chat:['is anyone else down here','hello?','i can hear you walking','which way did you go'][(Math.random()*4)|0]};
-}
-function glHudTick(dt){
-  const S=GL.hudSeq;if(!S)return;
-  S.t+=dt;
-  if(S.t>=S.end){GL.hudSeq=null;GL.hudOv={};return}
-  const on=Math.sin(S.t*23)+Math.sin(S.t*7.3)>0.2;
-  GL.hudOv={};if(on)GL.hudOv[S.k]=S.a;
-}
-
-/* 4. a stiff figure, arms out, sliding and always turned to you. Look away and it is gone */
-function glFigure(kind){
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let spot=null;
-  for(let d=2.6;d<6.5;d+=0.25){const x=P.x+fx*d,z=P.z+fz*d;if(solidAt(x,z)||blocked(x,z))break;if(d>=3.2)spot=[x,z]}
-  if(!spot)return false;
-  let col;
-  const L=MP.on?mpAlive():[];
-  if(kind==='pale')col=[0.92,0.9,0.84];
-  else if(L.length)col=L[(Math.random()*L.length)|0].col;
-  else col=MP_COLS[hashStr(myName())%MP_COLS.length];
-  GL.figs.push({kind,x:spot[0],z:spot[1],sx:spot[0],sz:spot[1],yaw:0,col,t:0,seen:0,away:0,tick:0});
-  if(kind==='tpose')noise(0.3,0.05,4200,3);
-  return true;
-}
-function glSongBegin(){
-  glSongEnd();
-  if(!ac||!sfxBus)return;
-  const dry=ac.createGain(),delay=ac.createDelay(1),fb=ac.createGain(),dull=ac.createBiquadFilter(),out=ac.createGain(),pan=ac.createStereoPanner();
-  delay.delayTime.value=0.27;fb.gain.value=0.34;dull.type='lowpass';dull.frequency.value=1600;out.gain.value=0.0001;
-  const osc=ac.createOscillator(),over=ac.createOscillator(),og=ac.createGain();
-  osc.type='sine';over.type='triangle';og.gain.value=0.2;
-  osc.connect(dry);over.connect(og);og.connect(dry);
-  dry.connect(out);dry.connect(delay);delay.connect(dull);dull.connect(fb);fb.connect(delay);dull.connect(out);
-  out.connect(pan);pan.connect(sfxBus);
-  osc.start();over.start();
-  GL.song={osc,over,out,pan};
-}
-function glSongEnd(){
-  const s=GL.song;if(!s)return;GL.song=null;
-  if(!ac)return;
-  try{s.out.gain.cancelScheduledValues(ac.currentTime);s.out.gain.setTargetAtTime(0.0001,ac.currentTime,0.04)}catch(e){}
-  try{s.osc.stop(ac.currentTime+0.25);s.over.stop(ac.currentTime+0.25)}catch(e){}
-}
-function glSongMix(f){
-  const s=GL.song;if(!s||!ac)return;
-  const notes=[784,698,659,587,659,698,784,880,784,659,587,523];
-  const freq=notes[Math.floor(f.t/0.34)%notes.length]*(1+0.012*Math.sin(f.t*11));
-  s.osc.frequency.setTargetAtTime(freq,ac.currentTime,0.03);
-  s.over.frequency.setTargetAtTime(freq*2,ac.currentTime,0.03);
-  const d=Math.hypot(f.x-P.x,f.z-P.z);
-  const vol=(muted?0:0.05)*Math.max(0.2,1-d/16);
-  s.out.gain.setTargetAtTime(Math.max(0.0001,vol),ac.currentTime,0.08);
-  const ang=Math.atan2(f.z-P.z,f.x-P.x)-P.yaw;
-  s.pan.pan.setTargetAtTime(clamp(Math.sin(ang),-0.75,0.75),ac.currentTime,0.06);
-}
-function glSong(){
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-  const wall=(x,z)=>{
-    if(F.haunted)return hauntedBlocked(F.haunted,x,z,P.y,.5,.18);
-    if(F.castle)return castleFloorBlocked(x,z,P.y);
-    return blocked(x,z);
-  };
-  let spot=null;
-  for(let d=2.8;d<8.2;d+=0.35){
-    const x=P.x+fx*d,z=P.z+fz*d;
-    if(wall(x,z))break;
-    if(d>=4)spot=[x,z];
-  }
-  if(!spot)return false;
-  let y=0;
-  if(F.haunted)y=hauntedGround(spot[0],spot[1],P.y);
-  else if(aboveCastleGround())y=CASTLE_GALLERY;
-  GL.figs.push({kind:'song',x:spot[0],z:spot[1],sx:spot[0],sz:spot[1],y,yaw:0,t:0,seen:0,away:0,tick:0});
-  glSongBegin();
-  return true;
-}
-function drawSinger(f,t){
-  const skin=[0.96,0.82,0.74,1],gown=[0.82,0.84,0.88,2],hair=[0.2,0.14,0.12,5],shoe=[0.15,0.12,0.1,3],mouth=[0.62,0.22,0.24,1];
-  const yaw=Math.atan2(P.z-f.z,P.x-f.x),open=0.006+Math.max(0,Math.sin(t*8))*0.016,sc=0.7;
-  const paint=(ox,oz)=>{
-    const B={p:[f.x+ox,f.y||0,f.z+oz],R:rYaw(yaw),lo:[0,0,0]};
-    ball(B,[0.03*sc,0.02,0.03*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
-    ball(B,[-0.03*sc,0.02,-0.01*sc],[0.035*sc,0.015,0.045*sc],shoe,true);
-    seg(B,[0,0.05,0],[0,0.46*sc,0],0.1*sc,0.075*sc,gown);
-    ball(B,[0.01*sc,0.58*sc,0],[0.075*sc,0.082*sc,0.07*sc],skin);
-    ball(B,[-0.015*sc,0.64*sc,-0.01*sc],[0.08*sc,0.04*sc,0.072*sc],hair);
-    ball(B,[0.055*sc,0.55*sc,0],[0.012*sc,open,0.018*sc],mouth,true);
-  };
-  if(((t*7)|0)%8===0)paint(Math.cos(yaw+1.4)*0.12,Math.sin(yaw+1.4)*0.12);
-  paint(0,0);
-}
-function glFigTick(dt){
-  for(const f of GL.figs){
-    if(f.kind==='song'){
-      f.t+=dt;
-      const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-      const inView=d<14&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.35&&los(P.x,P.z,f.x,f.z,f.y||0);
-      if(inView){f.seen+=dt;f.away=0}else f.away+=dt;
-      glSongMix(f);
-      if(d<1.55||(f.seen>0.15&&f.away>0.45)||f.t>12){f.dead=true;glSongEnd()}
-      continue;
-    }
-    f.t+=dt;
-    const dx=P.x-f.x,dz=P.z-f.z,d=Math.hypot(dx,dz),fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
-    const inView=d<12&&(-dx*fx-dz*fz)/Math.max(d,0.01)>0.6&&los(P.x,P.z,f.x,f.z);
-    if(inView){f.seen+=dt;f.away=0}else f.away+=dt;
-    // moves and turns in jerky steps, as if its updates arrive late
-    f.tick-=dt;
-    if(f.tick<=0){f.tick=0.16;f.yaw=Math.atan2(dz,dx);
-      if(f.kind==='tpose'&&d>1.4){const k=0.5*0.16/d,nx=f.x+dx*k,nz=f.z+dz*k;if(!blocked(nx,nz)){f.sx=nx;f.sz=nz}}}
-    f.x=f.sx;f.z=f.sz;
-    if((f.seen>0.2&&f.away>0.3)||f.away>4||f.t>14){f.dead=true}
-    else if(d<1.35){f.dead=true;noise(0.25,0.06,1700,0.7)}
-  }
-  GL.figs=GL.figs.filter(f=>!f.dead);
-}
-function glDraw(t,ex,ez,fwx,fwz){
-  for(const f of GL.figs){if(f.kind==='song')drawSinger(f,t);else drawTpose(f,t)}
-  const rewind=GL.archiveRewind;
-  if(rewind){
-    const [rx,rz,ryaw,ry]=rewind.h[Math.floor(rewind.i)];
-    const p={id:'archive',col:MP_COLS[2],rx,rz,ryaw,ry,rpitch:0,spd:1.5,walk:t*8};
-    const {torch:q}=drawPlayer(p,t);
-    spr(q[0],q[1],q[2],0.38,0.38,7,1,0.5,0.15,0.45,1);
-  }
-  // the copy of a friend left behind by a rubber band, flame frozen mid-flicker
-  for(const g of GL.ghosts){
-    if((g.x-ex)**2+(g.z-ez)**2>18*18||(g.x-ex)*fwx+(g.z-ez)*fwz<-1.5)continue;
-    const q=drawPlayer({id:g.id,col:g.col,rx:g.x,rz:g.z,ry:0,ryaw:g.yaw,rpitch:0,spd:0,walk:0},1.234).torch;
-    spr(q[0],q[1]+0.02,q[2],0.07,0.12,11,1.0,0.6,0.2,1,1);spr(q[0],q[1],q[2],0.5,0.5,7,1.0,0.5,0.15,0.25,1);
-  }
-}
-
-/* 5. a wall that never loaded: through the gap, a grey floor that goes on forever and one lit doorway */
-const holeMat=new THREE.ShaderMaterial({
-  uniforms:{uN:{value:new THREE.Vector3()},uC:{value:new THREE.Vector3()},uA:{value:1}},
-  vertexShader:`varying vec3 vW;void main(){vec4 w=modelMatrix*vec4(position,1.0);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
-  fragmentShader:`varying vec3 vW;uniform vec3 uN,uC;uniform float uA;
-  void main(){
-    vec3 d=normalize(vW-cameraPosition);
-    float fy=cameraPosition.y-1.3;
-    vec3 col=mix(vec3(0.075),vec3(0.095),clamp(d.y*2.5,0.0,1.0));
-    if(d.y<-0.001){float tt=(cameraPosition.y-fy)/(-d.y);vec2 p=(cameraPosition+d*tt).xz;vec2 g=abs(fract(p*0.5)-0.5);
-      float line=smoothstep(0.47,0.5,max(g.x,g.y));float fade=exp(-tt*0.025);col=mix(vec3(0.075),mix(vec3(0.07),vec3(0.035),line),fade);}
-    float dn=dot(d,-uN);
-    if(dn>0.01){vec3 dc=uC-uN*45.0;float tt=dot(dc-cameraPosition,-uN)/dn;vec3 q=cameraPosition+d*tt;
-      vec3 sd=vec3(-uN.z,0.0,uN.x);float u=dot(q-dc,sd),v=q.y-fy;
-      if(abs(u)<0.7&&v>0.0&&v<2.3)col=vec3(1.0,0.86,0.58)*0.9;
-      else col+=vec3(0.5,0.4,0.25)*0.08*exp(-length(vec2(u,v-1.1))*0.6);}
-    gl_FragColor=vec4(col*uA,1.0);
-  }`,
-  fog:false,side:THREE.DoubleSide
-});
-function glHole(){
-  // a wall face a few steps ahead, square to the view
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let best=null,bs=-1;
-  for(let y=P.ty-7;y<=P.ty+7;y++)for(let x=P.tx-7;x<=P.tx+7;x++){
-    if(x<1||y<1||x>=F.W-1||y>=F.H-1||F.g[y*F.W+x]!==0)continue;
-    for(const k of DIRS){
-      const wx=x+k[0],wy=y+k[1];if(F.g[wy*F.W+wx]!==1)continue;
-      if(F.sdoors&&F.sdoors.some(D=>D.tx===x&&D.ty===y&&D.dx===k[0]&&D.dz===k[1]))continue;
-      const cx=x+0.5+k[0]*0.5,cz=y+0.5+k[1]*0.5,dx=cx-P.x,dz=cz-P.z,d=Math.hypot(dx,dz);
-      if(d<3.2||d>7.5)continue;
-      const facing=(k[0]*dx+k[1]*dz)/d,ahead=(dx*fx+dz*fz)/d;
-      if(facing<0.55||ahead<0.8||!los(P.x,P.z,x+0.5,y+0.5))continue;
-      const sc=ahead*facing+Math.random()*0.1;if(sc>bs){bs=sc;best={x,y,k,cx,cz}}
-    }
-  }
-  if(!best)return false;
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,WALL_H),holeMat);
-  const n=[-best.k[0],0,-best.k[1]];
-  m.position.set(best.cx+n[0]*0.004,WALL_H/2,best.cz+n[2]*0.004);
-  m.rotation.y=Math.atan2(n[0],n[2]);
-  holeMat.uniforms.uN.value.set(n[0],0,n[2]);holeMat.uniforms.uC.value.set(best.cx,WALL_H/2,best.cz);holeMat.uniforms.uA.value=1;
-  scene.add(m);GL.hole={m,cx:best.cx,cz:best.cz,t:0,pop:0};
-  return true;
-}
-function glHoleOff(){if(GL.hole){scene.remove(GL.hole.m);GL.hole.m.geometry.dispose();GL.hole=null}}
-function glHoleTick(dt){
-  const h=GL.hole;if(!h)return;
-  h.t+=dt;
-  const d=Math.hypot(h.cx-P.x,h.cz-P.z);
-  // walk up to it and it pops in, after a stutter
-  if(d<1.9&&!h.pop)h.pop=0.3;
-  if(h.pop){h.pop-=dt;h.m.visible=Math.sin(h.pop*90)>0;if(h.pop<=0){glHoleOff();return}}
-  if(h.t>45)glHoleOff();
-}
-
-/* 6. falling through the floor, out of the underside of the maze, down a black void to a giant baby, and into its mouth */
-// Sink through the stone, hang a beat, then fall (gently, to a terminal speed) while the camera eases to look down
-// at the face. The mouth opens as you near it; you drop in, the screen goes dark, and you wake at the start.
-const FALL={hang:1.6,tFall:5.2,vt:19,tau:1.4,wake:8.4,pitch:-1.35,gridY:-5,far:420};
-FALL.dist=FALL.vt*(FALL.tFall-FALL.tau*(1-Math.exp(-FALL.tFall/FALL.tau)));   // metres from where you hang to the lips
-let BABY=null,VOID=null;
-function glFallBuild(){   // built once, kept for every later fall
-  if(BABY)return true;
-  try{BABY=createBabyFace(THREE,{quality:Q});VOID=createFallVoid(THREE,{quality:Q})}catch(e){BABY=VOID=null;console.warn('glFallBuild failed',e);return false}
-  return true;
-}
-// mouse and touch look during the fall only nudge the view
-function glLook(dyaw,dpitch){
-  if(GL.park&&GL.park.show!=='maze'){if(GL.park.show!=='hitch')PARK.look(dyaw,-dpitch);return true}
-  const L=GL.fall;if(!L)return false;P.yaw+=dyaw*0.3;L.li=clamp(L.li+dpitch*0.3,-0.25,0.25);return true}
-function glFall(){
-  if(glTrapAt(P.tx,P.ty)||Math.hypot(F.exit.x-P.x,F.exit.z-P.z)<2||!glFallBuild())return false;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw),g=BABY.group;
-  GL.fall={t:0,li:0,fx,fz,x0:P.x,z0:P.z,far:camera.far,ao:gtaoPass&&gtaoPass.enabled,sy:0,coo:0,wind:0};
-  P.vx=P.vz=0;P.inv=99;
-  // the head lies face-up: its forehead points the way you were looking, so it is the right way up on screen
-  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(-fz,0,fx),new THREE.Vector3(fx,0,fz),new THREE.Vector3(0,1,0)));
-  GL.fall.lipY=EYE-0.95-FALL.dist;                                          // camera height as it crosses the lips
-  scene.add(g,VOID.group);camera.far=FALL.far;camera.updateProjectionMatrix();if(gtaoPass)gtaoPass.enabled=false;
-  BABY.update(0,{camPos:camera.position,open:0,t:0,fade:0});VOID.update(0,{camPos:camera.position,t:0,fade:0,gridY:FALL.gridY});
-  renderer.compile(scene,camera);
-  tone(70,2.6,'sine',0.12,0.3,-40);noise(0.25,0.08,2400,3);
-  return true;
-}
-// tear everything down; safe to call at any time, whatever stage the fall is in
-function glFallEnd(waking){
-  const L=GL.fall;GL.fall=null;
-  if(BABY&&BABY.group.parent)scene.remove(BABY.group);
-  if(VOID&&VOID.group.parent)scene.remove(VOID.group);
-  if(!L)return;
-  camera.far=L.far;camera.updateProjectionMatrix();if(gtaoPass)gtaoPass.enabled=L.ao;
-  const f=$('fade').style;f.transition='';if(!waking)f.opacity=0;
-  P.y=0;P.vy=0;P.pitch=0;if(P.inv>50)P.inv=0;
-}
-function glFallTick(dt){
-  const L=GL.fall;if(!L)return;
-  L.t+=dt;const t=L.t,sm=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)};
-  const tf=Math.max(0,t-FALL.hang),k=FALL.tau;
-  if(t<0.9)P.y=-0.85*(t/0.9)**2;                 // sink slowly through the stone
-  else if(t<FALL.hang)P.y=-0.85-0.05*(t-0.9);    // hang for a moment just under it, looking at the underside
-  else P.y=-0.95-FALL.vt*(tf-k*(1-Math.exp(-tf/k)));   // then drop, up to a terminal speed
-  const vy=tf>0?FALL.vt*(1-Math.exp(-tf/k)):0;
-  // look down at the face: ease the pitch, with a slow sway, and let the player's own input push a little
-  if(t>1.45)P.pitch+=(FALL.pitch-0.17*sm(3.5,6.4,t)+L.li+0.035*Math.sin(t*1.7)-P.pitch)*(1-Math.exp(-dt*1.8));
-  const cam=glFallCam||(glFallCam=new THREE.Vector3());cam.set(P.x,EYE+P.y,P.z);
-  // where the face is: under you at first, sliding so that its mouth is directly beneath you when you reach it
-  const e=sm(0,FALL.tFall,tf),mouthD=(-BABY.mouth[1])*BABY.scale,lipD=BABY.lipZ*BABY.scale;
-  BABY.group.position.set(L.x0+L.fx*mouthD*e,L.lipY-lipD,L.z0+L.fz*mouthD*e);
-  const toLip=cam.y-L.lipY;                                    // metres still to fall to the lips
-  const open=0.10+0.90*sm(55,6,toLip)+(tf>0?0.05*Math.sin(t*5)*sm(60,30,toLip):0);
-  const fade=sm(1.5,3.2,t);
-  BABY.update(dt,{camPos:cam,open:t>FALL.hang+FALL.tFall+0.6?Math.max(0,1-(t-FALL.hang-FALL.tFall-0.6)*2):open,t,fade});
-  VOID.update(dt,{camPos:cam,t,fade:sm(0.9,1.6,t),gridY:FALL.gridY,px:renderer.getPixelRatio()});
-  // sound: wind that rises with speed, a coo as the face wakes, a giggle as the mouth opens, a rising coo at the gape
-  if(vy>0&&t>L.wind){L.wind=t+0.45;noise(0.9,0.06+0.07*vy/FALL.vt,200+vy*22,0.6)}
-  if(tf>1.2&&L.coo<1){L.coo=1;tone(392,0.5,'sine',0.05,0,+90,-0.2);tone(588,0.5,'sine',0.02,0,+130,-0.2)}
-  if(tf>2.6&&L.coo<2){L.coo=2;[440,523,587,523,659,740].forEach((f,i)=>tone(f,0.11,'sine',0.06,i*0.12,f*0.08,(i%2?0.3:-0.3)))}
-  if(tf>FALL.tFall-0.9&&L.coo<3){L.coo=3;tone(330,0.9,'sine',0.07,0,+330);tone(660,0.9,'sine',0.025,0.02,+500)}
-  const tl=FALL.hang+FALL.tFall;                              // the moment you pass the lips
-  if(t>tl-0.3&&!L.dark){L.dark=1;const f=$('fade').style;f.transition='opacity .5s ease-in';f.opacity=1}
-  if(t>tl+0.6&&!L.gulp){L.gulp=1;tone(95,0.3,'sine',0.28,0,-45);noise(0.2,0.2,300,1.4);tone(70,0.4,'sine',0.2,0.32,-30)}
-  if(t>FALL.wake){
-    // wake at the start of the floor. The map remembers only the path you walked
-    glFallEnd(true);
-    P.x=F.start.tx+0.5;P.z=F.start.ty+0.5;P.yaw=F.start.yaw;P.pitch=0;P.y=0;P.vy=0;P.inv=2;
-    if(GL.walked)for(let i=0;i<F.seen.length;i++)F.seen[i]=GL.walked[i];
-    $('fade').style.opacity=1;
-    onTileChange();tone(48,0.4,'sine',0.3);noise(0.2,0.2,200,1);
-    say('Something enormous giggles, far beneath the floor.',4);
-    setTimeout(()=>{$('fade').style.opacity=0},400);
-  }
-}
-let glFallCam=null;
-
-/* 7. the humming rooms: a long hall that quietly puts you back at its start */
-function glLoopTry(forced){
-  if(!F.back&&!forced)return false;
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw),ax=Math.abs(fx)>Math.abs(fz)?0:1,dir=Math.sign(ax?fz:fx)||1;
-  if(!forced&&Math.abs(ax?fz:fx)<0.85)return false;
-  const at=(s)=>ax?glOpen(P.tx,P.ty+s*dir):glOpen(P.tx+s*dir,P.ty);
-  let n=0;while(n<14&&at(n+1))n++;
-  if(n<9)return false;
-  const p0=ax?P.ty:P.tx;
-  GL.loop={ax,dir,a:p0+1*dir,b:p0+6*dir,pass:0,fig:null};
-  return true;
-}
-function glLoopTick(dt,chasing){
-  if(!GL.loop){
-    if(!archiveRun&&F.back&&!GL.used.loop&&GL.cd<25&&glCalm(chasing)&&(Math.abs(P.vx)+Math.abs(P.vz))>1&&glStart('loop')){GL.used.loop=1}
-    return;
-  }
-  const Lp=GL.loop,pos=Lp.ax?P.z:P.x,cross=Lp.ax?P.x:P.z,rel=(pos-(Lp.b+0.5))*Lp.dir;
-  // turned back past the start, wandered off sideways, or something is coming: let go
-  const side=Math.abs(cross-((Lp.ax?P.tx:P.ty)+0.5));
-  if(chasing||(pos-(Lp.a+0.5))*Lp.dir<-2.5||side>0.9||state!=='play'){glLoopEnd();return}
-  if(rel>0&&Lp.pass<4){
-    const j=5*Lp.dir,nx=Lp.ax?P.x:P.x-j,nz=Lp.ax?P.z-j:P.z;
-    if(blocked(nx,nz)){glLoopEnd();return}
-    P.x=nx;P.z=nz;onTileChange();Lp.pass++;GL.dip=0.09;
-    for(let i=0;i<GL.hist.length;i++){if(Lp.ax)GL.hist[i][1]-=j;else GL.hist[i][0]-=j}
-    if(Lp.pass===2){
-      // the third time through, one light in the hall is dead
-      for(const q of F.panels){const u=Lp.ax?q.z:q.x,w=Lp.ax?q.x:q.z;if(Math.abs(w-cross)<1.2&&u>=Math.min(Lp.a,Lp.b)-1&&u<=Math.max(Lp.a,Lp.b)+2){q.dead=true}}
-      sfx('powerdown');
-    }
-    if(Lp.pass===3){
-      // the fourth time, something is standing at the far end
-      const fx=Lp.ax?P.tx+0.5:Lp.b+3*Lp.dir+0.5,fz=Lp.ax?Lp.b+3*Lp.dir+0.5:P.ty+0.5;
-      if(!blocked(fx,fz)){GL.figs.push({kind:'pale',x:fx,z:fz,sx:fx,sz:fz,yaw:0,col:[0.92,0.9,0.84],t:-6,seen:0,away:-8,tick:0});Lp.fig=true}
-    }
-  }else if(rel>0&&Lp.pass>=4&&rel>1.5)glLoopEnd();
-}
-function glClipForce(){
-  if(!F)return false;
-  for(let i=0;i<8;i++){
-    const a=P.yaw+i*Math.PI/4;
-    const dest=noclipDest({x:P.x,z:P.z,hitVX:Math.cos(a)*MOVE.sprint,hitVZ:Math.sin(a)*MOVE.sprint,sprint:true,fullSpeed:MOVE.sprint*0.9,roll:0,chance:1,cell:mazeCell,W:F.W,H:F.H});
-    if(dest&&!blocked(dest.x,dest.z))return beginWallClip(dest,Math.cos(a)*MOVE.sprint,Math.sin(a)*MOVE.sprint,a);
-  }
-  return false;
-}
-function glLoopEnd(){if(!GL.loop)return;for(const q of F.panels)q.dead=false;GL.loop=null}
+function glDraw(t,ex,ez,fwx,fwz){for(const d of hooked('draw'))d.draw(GLITCH_CTX,t,ex,ez,fwx,fwz)}
 
 /* ---------- render ---------- */
 let rs=1,rsCeil=1,fAcc=0,fN=0,goodSecs=0,lastRaise=-99,clock=0,fpsShown=0;
@@ -11616,163 +10482,11 @@ function selfCheck(){
   $('diag').innerHTML='<span style="color:#ff9a6a">The graphics driver is drawing a black picture (code '+err+'). Please send this line to Claude: '+gpuName()+'</span>';
 }
 /* ---------- HUD + map ---------- */
-const hudCache={};
-function setText(id,v){if(hudCache[id]!==v){hudCache[id]=v;$(id).textContent=v}}
-function setHTML(id,v){if(hudCache[id]!==v){hudCache[id]=v;$(id).innerHTML=v}}
-function setW(id,p){const v=Math.round(p)+'%';if(hudCache[id]!==v){hudCache[id]=v;$(id).style.width=v}}
-function drawHUD(){
-  setText('depthName',F.name);
-  setText('depthLine',GL.hudOv.depthLine||'Depth '+R.depth);
-  setText('scoreLine','Score '+R.score);
-  setText('seedLine','Seed '+R.seed);
-  {const hp=Math.max(0,P.hp-(P.half?0.5:0)),full=Math.floor(hp),half=hp>full?1:0;setHTML('hearts','♥'.repeat(full)+(half?'<b class="half">♥</b>':'')+'<i>'+'♥'.repeat(Math.max(0,maxHp()-full-half))+'</i>')}
-  setW('fuelFill',P.fuel);setW('stamFill',P.stam);
-  setText('shards',GL.hudOv.shards||'◆ '+P.shards+' / 3 shards');
-  setText('flashes','✦ '+P.flash+' flash'+(P.flash===1?'':'es')+(P.pick>0?'   ⛏ '+P.pick:'')+(wHeld()?'   ⚔ '+WEAPON[wHeld()].name:''));
-  document.body.classList.toggle('hasweapon',!!wHeld()&&state==='play');
-  document.body.classList.toggle('haunted-combat',!!F.haunted&&state==='play');
-  document.body.classList.toggle('haspick',P.pick>0&&state==='play');
-  document.body.classList.toggle('hasmoose',P.moose&&!P.down&&state==='play');
-  setText('tMoose',P.mounted?'DISMOUNT':'RIDE');
-  const lure=mooseLures.get(MP.guest?MP.id:'');
-  const pet=P.moose?(P.mounted?'Riding zombie moose · +25% speed':'Zombie moose')+
-    (isTouchUi()?'':isPadUi()?' · ↑ ride / ↓ lure':' · R ride / G lure'):
-    lure?.hp>0?'Released moose '+ '♥'.repeat(lure.hp)+'♡'.repeat(3-lure.hp):'';
-  setText('mooseLine',[P.spikeTraps?P.spikeTraps+' spike trap'+(P.spikeTraps===1?'':'s'):'',pet].filter(Boolean).join(' · '));
-  const scout=F?.scout;
-  setText('scoutLine',scout?'Turbo 6000 G · '+(scout.contacts.length?scout.contacts.length+' hostile'+(scout.contacts.length===1?'':'s')+' marked':'scouting'):'');
-  setText('keysLine',(P.keys?'⚷ gate key':'')+(P.ward?(P.keys?' · ':'')+'◈ ward stone':''));
-  setText('embers','● '+wallet+(wallet===1?' gem':' gems')+' · Level '+plLevel());
-  setText('mpLine',mpHudLine());
-  setText('fps',fpsShown?Math.round(fpsShown)+' fps · '+Math.round(rs*100)+'% res':'');
-}
-const mapCv=$('map'),mctx=mapCv.getContext('2d');let mapMode='';
-function drawCastleUpperMap(c,castle,ts,ox,oy,dot){
-  if(!P.down){
-    const px=Math.floor(P.x),pz=Math.floor(P.z);
-    for(let dz=-2;dz<=2;dz++)for(let dx=-2;dx<=2;dx++){
-      if(dx*dx+dz*dz>6)continue;
-      const i=(pz+dz)*F.W+px+dx;
-      if(castle.mapTiles.has(i))castle.upperSeen.add(i);
-    }
-  }
-  c.fillStyle='#627986';
-  for(const i of castle.upperSeen)for(const tile of castle.mapTiles.get(i)){
-    c.fillRect(ox+tile.x0*ts,oy+tile.z0*ts,(tile.x1-tile.x0)*ts+.45,(tile.z1-tile.z0)*ts+.45);
-  }
-  for(const it of F.items){
-    if(it.got||!(it.y>1.30)||!castle.upperSeen.has(it.ty*F.W+it.tx)&&!(F.reveal&&it.type==='shard'))continue;
-    dot(it.x,it.z,it.type==='shard'?Math.max(3,ts*.4):Math.max(1.6,ts*.22),it.type==='shard'?'#7fe9ff':'#ff9a2e');
-  }
-}
-function drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size){
-  c.save();
-  c.textBaseline='middle';c.textAlign='center';
-  c.fillStyle='#f4d197';c.font='bold '+Math.max(9,ts*.87)+'px monospace';
-  const marker=(x,z,symbol,color)=>{
-    const i=Math.floor(z)*F.W+Math.floor(x);
-    if(upper?castle.upperSeen.has(i):F.seen[i]){
-      c.fillStyle=color;c.fillText(symbol,ox+x*ts,oy+z*ts);
-    }
-  };
-  for(const stair of castle.stairs)marker(upper?stair.landingX+.45:stair.x,stair.z,'↕','#f4d197');
-  for(const ladder of castle.ladders){
-    const offset=upper?-.28:.65;
-    marker(ladder.x+ladder.nx*offset,ladder.z+ladder.nz*offset,'≡','#8ee3d2');
-  }
-  c.fillStyle='#111b21';c.fillRect(5,5,upper?90:98,18);
-  c.fillStyle='#e8d9b7';c.font='11px monospace';c.textAlign='left';
-  c.fillText(upper?'UPPER FLOOR':'GROUND FLOOR',10,14);
-  if(mapBig){
-    c.fillStyle='#f4d197';c.fillText('↕ Stairs',12,size-14);
-    c.fillStyle='#8ee3d2';c.fillText('≡ Ladder',79,size-14);
-  }
-  c.restore();
-}
-function drawMap(){
-  const dpr=Math.min(window.devicePixelRatio||1,2);
-  const size=mapBig?Math.round(Math.min(innerHeight*0.82,innerWidth*(touch.on?0.9:0.6),760)):(touch.on?130:190);
-  const mode=size+':'+dpr;
-  if(mode!==mapMode){mapMode=mode;mapCv.width=mapCv.height=Math.round(size*dpr);mapCv.style.width=mapCv.style.height=size+'px';mapCv.classList.toggle('big',mapBig)}
-  const c=mctx;c.setTransform(dpr,0,0,dpr,0,0);
-  c.clearRect(0,0,size,size);c.fillStyle='rgba(8,6,10,'+(mapBig?0.9:0.7)+')';c.fillRect(0,0,size,size);
-  const castle=F.castle,upper=!!castle&&P.y>1.30;
-  const h=F.haunted,story=h?hauntedStory(P.y):0;
-  let ts,ox,oy;
-  if(mapBig&&upper){
-    const {x0,x1,z0,z1}=castle.upperBounds;
-    ts=(size-76)/Math.max(x1-x0,z1-z0);ox=size/2-(x0+x1)*ts/2;oy=size/2-(z0+z1)*ts/2;
-  }else if(mapBig){ts=size/Math.max(F.W,F.H);ox=(size-F.W*ts)/2;oy=(size-F.H*ts)/2}
-  else{ts=touch.on?7:9;ox=size/2-P.x*ts;oy=size/2-P.z*ts}
-  const x0=Math.max(0,Math.floor(-ox/ts)),x1=Math.min(F.W-1,Math.ceil((size-ox)/ts));
-  const y0=Math.max(0,Math.floor(-oy/ts)),y1=Math.min(F.H-1,Math.ceil((size-oy)/ts));
-  const dot=(x,z,r,col)=>{c.fillStyle=col;c.beginPath();c.arc(ox+x*ts,oy+z*ts,r,0,7);c.fill()};
-  if(upper)drawCastleUpperMap(c,castle,ts,ox,oy,dot);
-  else{
-  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
-    const i=y*F.W+x;
-    if(!F.seen[i]||h&&story&&courtyardAt(x+.5,y+.5))continue;
-    c.fillStyle=F.safeMask[i]?'#c79a4e':F.scout?.mapped[i]?'#40696d':'#7d7263';
-    c.fillRect(ox+x*ts,oy+y*ts,ts+0.5,ts+0.5);
-  }
-  if(F.door){const D=F.door,W2=F.W;if(F.seen[D.ty*W2+D.tx-1]||F.seen[D.ty*W2+D.tx+1]||F.seen[(D.ty-1)*W2+D.tx]||F.seen[(D.ty+1)*W2+D.tx]){c.fillStyle='#b5762a';c.fillRect(ox+D.tx*ts,oy+D.ty*ts,ts,ts)}}
-  for(const D of F.sdoors)if(F.seen[D.ty*F.W+D.tx]){c.fillStyle=D.used?'#4a4038':'#c58bff';c.fillRect(ox+(D.tx+0.5+D.dx*0.5)*ts-ts*0.25,oy+(D.ty+0.5+D.dz*0.5)*ts-ts*0.25,ts*0.5,ts*0.5)}
-  c.fillStyle='#c0392b';
-  for(const tr of F.traps)if(!story&&F.seen[tr.ty*F.W+tr.tx])c.fillRect(ox+(tr.tx+0.3)*ts,oy+(tr.ty+0.3)*ts,ts*0.4,ts*0.4);
-  if(F.latch&&!story){const L=F.latch,mark=(q,col)=>{if(F.seen[q[1]*F.W+q[0]]||F.reveal)dot(q[0]+0.5,q[1]+0.5,Math.max(2,ts*0.28),col)};if(L.kind==='chord'&&L.plates)for(const p of L.plates)mark(p,CHORD_NOTES[p[2]].hex);else if(L.plates)for(const p of L.plates)mark(p,'#d7c4a2');else{mark(L.a,'#e7c27a');mark(L.b,'#9fd7ff')}}
-  if(F.lift&&F.seen[F.lift.tz*F.W+F.lift.tx]){
-    c.fillStyle='#79dcca';
-    c.fillRect(ox+(F.lift.tx+0.23)*ts,oy+(F.lift.tz+0.23)*ts,ts*0.54,ts*0.54);
-  }
-  if(!story&&(F.seen[F.exit.ty*F.W+F.exit.tx]||F.reveal)){c.fillStyle=P.shards>=3?'#5dff9a':'#ff4a3a';c.fillRect(ox+F.exit.tx*ts,oy+F.exit.ty*ts,ts,ts)}
-  for(const it of F.items){
-    if(it.got||castle&&it.y>1.30||h&&hauntedStory(it.y||0)!==story||(!F.seen[it.ty*F.W+it.tx]&&!(F.reveal&&it.type==='shard')&&!(it.type==='gem'&&ps('gems'))))continue;
-    if(it.type==='ingr'){const g=INGREDIENTS[it.ing].col;dot(it.x,it.z,Math.max(1.6,ts*0.2),'rgb('+g.map(v=>Math.round(Math.min(1,v)*255)).join(',')+')');continue}
-    dot(it.x,it.z,(it.type==='shard'||it.type==='key')?Math.max(3,ts*0.4):Math.max(1.6,ts*0.22),it.type==='shard'?'#7fe9ff':it.type==='key'?'#ffd35a':it.type==='oil'?'#ff9a2e':it.type==='gem'?'#ffd84a':it.type==='heart'?'#ff5a6a':'#ffffff');
-  }
-  if(F.safe&&F.seen[F.safe.ty*F.W+F.safe.tx+1])dot(F.safe.x,F.safe.z,Math.max(2.5,ts*0.3),'#ff8a2a');
-  for(const n of F.npcs)if(F.seen[Math.floor(n.z)*F.W+Math.floor(n.x)]){c.fillStyle=n.type==='lurk'&&n.aggro?'#ff2a4a':n.type==='keeper'?'#ffe0a0':'#8ff0d0';c.fillRect(ox+n.x*ts-2.5,oy+n.z*ts-2.5,5,5)}
-  for(const s of F.shades)if(!story&&(s.vis||s.x>0&&(potSeen(s)||s.type===6)))dot(s.x,s.z,Math.max(3,ts*0.4),s.type===2?'#5aa8ff':s.type===6?(s.role==='add'?'#ff9060':BOSSES[s.boss].col):mobDef(s.type)?.mapColor||(s.state===1?'#ff2a4a':'#a07cff'));
-  }
-  if(castle)drawCastleMapMarkers(c,castle,upper,ts,ox,oy,size);
-  if(h){
-    c.strokeStyle='#272226';c.lineWidth=Math.max(1,ts*.14);c.beginPath();
-    for(const w of h.walls)if(w.level===story){
-      for(let lo=w.lo;lo<w.hi;lo=Math.min(w.hi,Math.floor(lo+.001)+1)){
-        const hi=Math.min(w.hi,Math.floor(lo+.001)+1),u=(lo+hi)/2;
-        const x=w.axis==='x'?w.at:u,z=w.axis==='x'?u:w.at;
-        if(!F.seen[Math.floor(z+.06)*F.W+Math.floor(x+.06)]&&!F.seen[Math.floor(z-.06)*F.W+Math.floor(x-.06)])continue;
-        c.moveTo(ox+(w.axis==='x'?w.at:lo)*ts,oy+(w.axis==='x'?lo:w.at)*ts);
-        c.lineTo(ox+(w.axis==='x'?w.at:hi)*ts,oy+(w.axis==='x'?hi:w.at)*ts);
-      }
-    }
-    c.stroke();c.fillStyle='#17171e';c.fillRect(5,5,108,18);
-    c.font='11px monospace';c.fillStyle='#ecd9ab';c.fillText(['GROUND FLOOR','SECOND FLOOR','THIRD FLOOR'][story],10,18);
-  }
-  for(const p of MP.peers.values()){if(!mpShown(p)||castle&&upper!==(p.ry>1.30)||h&&hauntedStory(p.ry)!==story)continue;
-    c.save();c.translate(ox+p.rx*ts,oy+p.rz*ts);c.rotate(p.ryaw);c.fillStyle=p.down?'#777':p.hex;
-    c.beginPath();c.moveTo(5,0);c.lineTo(-3.5,3.5);c.lineTo(-1.5,0);c.lineTo(-3.5,-3.5);c.closePath();c.fill();c.restore()}
-  if(!P.down){
-  c.save();c.translate(ox+P.x*ts,oy+P.z*ts);c.rotate(P.yaw);
-  c.fillStyle='#ffc27a';c.beginPath();c.moveTo(6,0);c.lineTo(-4,4);c.lineTo(-2,0);c.lineTo(-4,-4);c.closePath();c.fill();c.restore();
-  }
-  if(F.back&&!F.scout){
-    const S2=mapCv.width,tk=Math.floor(R.time*7),r=k=>{const v=Math.sin(tk*12.9898+k*78.233)*43758.5453;return v-Math.floor(v)};
-    c.setTransform(1,0,0,1,0,0);
-    if(F.blk===2){c.fillStyle='#050406';c.fillRect(0,0,S2,S2)}
-    else if(r(0)<0.4||F.blk===1)for(let i=0;i<3;i++){const y=Math.floor(r(1+i)*S2),h=Math.floor(3+r(4+i)*S2*0.09),dx=Math.floor((r(7+i)-0.5)*S2*0.3);c.drawImage(mapCv,0,y,S2,h,dx,y,S2,h)}
-    c.fillStyle='rgba(255,240,170,0.45)';for(let i=0;i<(F.blk===2?90:36);i++)c.fillRect(Math.random()*S2,Math.random()*S2,2*dpr,dpr);
-  }
-  if(F.scout){
-    const scout=F.scout;
-    dot(scout.x,scout.z,Math.max(2.5,ts*.3),'#52eeff');
-    for(const m of scout.contacts){
-      const x=ox+m.x*ts,z=oy+m.z*ts,r=Math.max(3.4,ts*.42);
-      c.strokeStyle='#ff6477';c.lineWidth=1.5;c.beginPath();
-      c.moveTo(x,z-r);c.lineTo(x+r,z);c.lineTo(x,z+r);c.lineTo(x-r,z);c.closePath();c.stroke();
-    }
-  }
-}
+// The panels live in src/hud/ (one file each, registered in src/hud/index.js; docs/hud.md). drawHUD only loops over them, reading the game through HUD_CTX.
+const HUD_CTX={get F(){return F},get P(){return P},get R(){return R},get MP(){return MP},get GL(){return GL},get state(){return state},get wallet(){return wallet},
+  get mapBig(){return mapBig},get fpsShown(){return fpsShown},get rs(){return rs},touch,ROOMS,WEAPON,mooseLures,
+  maxHp,plLevel,wHeld,mpHudLine,isTouchUi,isPadUi,ps,potSeen,mpShown};
+function drawHUD(){drawHudPanels(HUD_CTX)}
 
 /* ---------- main loop ---------- */
 let last=performance.now(),wasPlaying=false;
@@ -11861,7 +10575,7 @@ function frameBody(now){
       else if(FX.frozen&&BRK&&BRK.active&&state!=='room'){resize();renderer.toneMappingExposure=1;BRK.render(raw)}
       else render(now/1000);
     }
-    if(state!=='title'){drawHUD();if(state!=='room'&&!ROOMS.watching)drawMap()}
+    if(state!=='title')drawHUD();
     mpTags();
   }
 }
@@ -13433,6 +12147,36 @@ function guardProbe(steps){
     g.traverse(o=>{q=fnvF(q,Float64Array.from(o.matrixWorld.elements));q=fnvS(q,o.visible?'v':'h')});res.push({t:s.t,hash:q})}
   return {model:mh,res};
 }
-window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap,camera,scene,get BABY(){return BABY},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+// What the multiplayer message handlers (src/mp/*.js) may reach in this file: functions and objects by name, and the let variables that get
+// reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
+// every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
+const MP_CTX={
+  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
+  flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
+  mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
+  phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
+  reportedResearchSubject,requestLiftDeparture,requestMobRecorder,researchId,resetSharedLift,ringsSnap,ringsStart,ringsWarn,
+  routeResearchTrial,rrApply,rrShow,rrValid,rumble,saveFieldwork,say,selectLiftDepth,setBlk,setMobRecorder,sfx,sharedLift,showMobRecorder,
+  slugDrop,slugNew,slugOn,spiderEaten,sprayMooseHit,startMooseLure,startSharedLift,syncResearchDrops,terminalSession,triggerCastleHatch,
+  trollClubbed,tsNew,updateLiftScreen,updateMobResearch,validLiftDepth,validResearchDrop,wApply,wReward,webLocked,wofBegin,
+  get CG(){return CG},set CG(v){CG=v},
+  get F(){return F},
+  get RR(){return RR},set RR(v){RR=v},
+  get fabricated(){return fabricated},set fabricated(v){fabricated=v},
+  get fabricationRequest(){return fabricationRequest},set fabricationRequest(v){fabricationRequest=v},
+  get fabricationRevision(){return fabricationRevision},set fabricationRevision(v){fabricationRevision=v},
+  get RW(){return RW},
+  get TK(){return TK},set TK(v){TK=v},
+  get TS(){return TS},set TS(v){TS=v},
+  get archiveRun(){return archiveRun},
+  get chatOpen(){return chatOpen},
+  get doorVisit(){return doorVisit},
+  get mobResearch(){return mobResearch},
+  get ranger(){return ranger},
+  get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
+  get state(){return state}
+};
+window.__game={npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

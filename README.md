@@ -87,16 +87,18 @@ From depth 2, every minute or two, something goes wrong on purpose. It only happ
 
 From depth 2, some floors also hide a neighbor whose shadow is wrong. It wears a cartographer's or a delver's face and wanders. It does not hunt unless you look at it for too long. The shadow on the floor is a different, worse shape.
 
-For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip' | 'song')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless.
+For testing, `__game.glitch('freeze' | 'rubber' | 'rubberfwd' | 'replay' | 'hud' | 'tpose' | 'hole' | 'fall' | 'loop' | 'clip' | 'song')` in the console forces one. `__game.glitch('burn')` forces the depth-11 hang (the park, then the park burning) on any floor. `node tools/glitch_park_test.mjs` checks the park headless; `node tools/glitch_check.mjs` checks the glitch registry (`docs/glitches.md`).
 
 ### Adding a glitch
 
-Add the in-game effect and its Glitch Archive display in the same change.
+Each glitch is one descriptor file in `src/glitches/` (see `docs/glitches.md`). Add the in-game effect and its Glitch Archive display in the same change.
 
-1. Give the glitch a stable ID. Use it for the test hook, the discovery record, and the entry in `src/glitch-catalog.js` so existing discoveries keep their displays.
-2. Add a looping TV animation in `glitchScreen` in `src/archive-hall.js`. Design it around the glitch's distinctive moment and check that it reads at TV size.
-3. Capture the effect during gameplay and save a short WebM as `src/art/glitches/<id>.webm`. The standalone build checks that each catalog entry has a clip and embeds it in the game.
-4. Build the game and check the display in the lobby. The undiscovered TV shows **Awaiting Signal**. Once discovered, it loops the animation, plays the clip on Use, and resumes the loop when the clip ends. Check that the player can keep walking throughout.
+1. Give the glitch a stable ID. Use it for the file name `src/glitches/<id>.js`, the test hook, the discovery record and the clip name, so existing discoveries keep their displays. Start from a small descriptor (`src/glitches/hud.js`) and register it in `src/glitches/index.js`; the Archive catalog (`src/glitch-catalog.js`) is derived from that list.
+2. Write the effect in the descriptor (`start`, and `tick`, `draw`, `end`, `net` as needed). `src/game.js` only schedules; it never branches on a glitch ID.
+3. Add a looping TV animation as the descriptor's `archive.animation(f)`. Design it around the glitch's distinctive moment and check that it reads at TV size.
+4. Capture the effect during gameplay and save a short WebM as `src/art/glitches/<id>.webm`, named in `archive.clip`. The standalone build embeds each descriptor's clip.
+5. Run `node tools/glitch_check.mjs` (also part of `node tools/room_check.mjs`): it fails when a glitch lacks its animation or clip.
+6. Build the game and check the display in the lobby. The undiscovered TV shows **Awaiting Signal**. Once discovered, it loops the animation, plays the clip on Use, and resumes the loop when the clip ends. Check that the player can keep walking throughout.
 
 ## Movement
 

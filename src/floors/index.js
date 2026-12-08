@@ -14,6 +14,7 @@
 //   title, genTitle  floor name for previews and generated floors (default: the biome's name); genTitle is generated floors only
 //   dark, back, forest   look flags copied onto the floor and its previews
 //   multilevel       the player can stand above the ground (archive, castle, haunted)    balcony   a raised gallery you can hide above
+//   songGlitch       the song glitch (a drifting radio tune) may play here (castle, haunted)
 //   noDoors          no strange doors on this floor              noPlace {fizz,critter,troll}   creatures that skip this floor
 //   previewDepth     a depth that shows this floor, for the Floor Archive's preview
 //   warmNext(depth,seed)   called while the floor before this one is loaded, to warm up the next one

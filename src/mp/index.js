@@ -1,0 +1,27 @@
+// The multiplayer message registry (see registry.js and docs/multiplayer.md). Importing this file registers every feature's messages;
+// game.js calls handleMessage from mpRecv. One file per feature: add a message to its feature's file, or a new file and one import line here.
+import './boss.js';
+import './chat.js';
+import './creatures.js';
+import './door-rooms.js';
+import './fabrication.js';
+import './fieldwork.js';
+import './glitch.js';
+import './hub.js';
+import './lift.js';
+import './lobby.js';
+import './mimic.js';
+import './moose.js';
+import './npcs.js';
+import './phone.js';
+import './players.js';
+import './potions.js';
+import './ranger.js';
+import './research.js';
+import './riddler.js';
+import './rings.js';
+import './ship.js';
+import './weapons.js';
+import './wheel.js';
+import './world.js';
+export {handleMessage,queuedInLift,listMessages,defineMessages} from './registry.js';

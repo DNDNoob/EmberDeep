@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check and mob_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, mp_check, item_check, glitch_check and hud_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -30,7 +30,6 @@ const ALLOW=[
   {re:/res\.why==='(rangerOverlook|moose|hamlet|bathroom|neonride|stillwood|theater|mirror)'/,n:9,why:'roomEnd outcome bodies: prizes, deaths, hearts and toasts use game.js state (P, R, wallet, die). Achievements already come from the descriptors'},
   {re:/res\.why==='fall'/,n:1,why:'roomEnd death text for the fall room'},
   {re:/ROOMS\.kind!=='mirror'/,n:1,why:'mirrorBtns drives the mirror room touch buttons from room state'},
-  {re:/ROOMS\.kind==='neonride'&&NR\.party/,n:1,why:'neon ride shot messages are routed into the NR party state in game.js'},
   {re:/ROOMS\.kind==='moose'&&ROOMS\.state\(\)\?\.table/,n:1,why:'tabletop camera mode of the moose room reads room state for the pointer lock'},
 ];
 
@@ -103,6 +102,18 @@ if(flr.status!==0)bad('floor_check failed:\n'+(flr.stdout+flr.stderr).trim());
 // ---- mob_check (the creature registry in src/mobs/ and the standard pose signature) --------------------------------------------
 const mob=spawnSync(process.execPath,[resolve(root,'tools/mob_check.mjs')],{encoding:'utf8'});
 if(mob.status!==0)bad('mob_check failed:\n'+(mob.stdout+mob.stderr).trim());
+// ---- mp_check (the multiplayer message registry in src/mp/) --------------------------------------------------------------------
+const mpc=spawnSync(process.execPath,[resolve(root,'tools/mp_check.mjs')],{encoding:'utf8'});
+if(mpc.status!==0)bad('mp_check failed:\n'+(mpc.stdout+mpc.stderr).trim());
+// ---- hud_check (the HUD panel registry in src/hud/ and the achievement table) ----
+const hud=spawnSync(process.execPath,[resolve(root,'tools/hud_check.mjs')],{encoding:'utf8'});
+if(hud.status!==0)bad('hud_check failed:\n'+(hud.stdout+hud.stderr).trim());
+// ---- glitch_check (the glitch registry in src/glitches/ and the Glitch Archive) -------------------------------------------------
+const glc=spawnSync(process.execPath,[resolve(root,'tools/glitch_check.mjs')],{encoding:'utf8'});
+if(glc.status!==0)bad('glitch_check failed:\n'+(glc.stdout+glc.stderr).trim());
 
+// ---- item_check (the potion and weapon registry in src/items/) ----------------------------------------------------------------
+const itc=spawnSync(process.execPath,[resolve(root,'tools/item_check.mjs')],{encoding:'utf8'});
+if(itc.status!==0)bad('item_check failed:\n'+(itc.stdout+itc.stderr).trim());
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);

@@ -1,0 +1,88 @@
+# Multiplayer messages
+
+Players talk over a peer-to-peer room (`src/net.js`, Trystero or a local
+BroadcastChannel). One player hosts and runs the creatures and the floor; friends
+send what they do and the host answers. Every message is a plain object
+`{k:'kind',...fields}`. Each kind is declared in one place, in a feature file in
+`src/mp/`, and `src/game.js` has no `switch` on it.
+
+## How a message arrives
+
+1. `net.js` calls `room.onMessage(m,from)`, and `game.js` runs `mpRecv(m,from)`.
+2. `mpRecv` finds the sender's peer record, works out four per-message values
+   and puts them on the context: `ctx.p` (the sender), `ctx.fromHost` (the sender
+   is the room's host), `ctx.inRun` (we are in a run) and `ctx.here` (`m.d` is our
+   floor). It keeps a few messages for later while the player rides the lift down
+   (`liftQueue`), then calls `handleMessage(m,from,ctx)`.
+3. `handleMessage` (`src/mp/registry.js`) looks the kind up, applies the `from`
+   rule and `validate`, and calls the handler. An unknown kind is ignored.
+
+## Declaring a message
+
+Add it to the file for its feature (`src/mp/boss.js`, `rings.js`, `research.js`,
+...), or start a new file and add one `import './<name>.js';` line to
+`src/mp/index.js`. The feature name is the file name:
+
+```js
+import {defineMessages} from './registry.js';
+defineMessages('rings',{
+  ringw:{from:'host',handle(m,from,ctx){
+    const {inRun,here,ringsWarn}=ctx;
+    if(inRun&&here&&ctx.F.rings)ringsWarn();
+  }},
+});
+```
+
+- `from` (required): `'host'` only the room's host may send it (a snapshot, an
+  order or a result the host decided); `'peer'` a request to the host, handled only
+  when we are the host; `'any'` no rule here (a broadcast, or a handler that checks
+  for itself). A message that fails its rule is dropped without a sound.
+- `handle(m,from,ctx)` (required): runs the message. `m` is the wire object,
+  `from` the sender's id.
+- `validate(m)` (optional): return false to drop a message with a bad shape.
+- `liftQueue:true` (optional): while the player rides the shared lift to the
+  message's floor, keep it and replay it on landing (floor progress: `got`, `pk`,
+  `door`).
+
+Order inside a handler matters as it always did: keep the guards first, then the
+side effects.
+
+## What a handler may touch
+
+Handlers never import `game.js`. Everything that lives there (functions, state
+objects, the `let` variables) comes through `ctx`, which is `MP_CTX` at the end of
+`src/game.js`. Destructure the functions and objects you need at the top of the
+handler (`const {say,sfx,MP,R}=ctx`). Variables that game.js reassigns (`F`,
+`state`, `RR`, `CG`, ...) are getters, so read them as `ctx.F` and `ctx.state`
+each time (and write `ctx.RR=...` where `MP_CTX` has a setter). If you need a new
+name, add it to `MP_CTX`. Things that other modules export (`clamp`,
+`isResearchType`, ...) are imported directly in the feature file. A handler that
+grows large belongs in the feature's own module with the ctx passed in.
+
+## Wire format
+
+The `k` values and fields are the protocol: old and new clients must keep
+working together. Never rename a kind or a field. A new field must be optional
+and ignored by older clients; a handler must tolerate it missing, and must not
+trust any field (check types, ranges and, for the host, that the sender is near
+and alive, as the existing handlers do).
+
+## Sending
+
+Senders stay where the feature lives: `mpSend({k:'...',...})` to everyone or
+`mpSend(m,id)` to one player. There is no sender table. `tools/mp_check.mjs`
+fails if a kind is sent with `mpSend({k:'x',...})` but nobody registered `x`.
+
+## The check
+
+`node tools/mp_check.mjs` (run by `tools/room_check.mjs`, so by CI) lists every
+kind with its feature and rule, and fails on: a `switch(m.k)`, an `m.k==='...'`
+or a `case` in `mpRecv` in `game.js`; a duplicate kind; a definition without a
+handler or with a bad `from`; a feature file that `index.js` does not import, that
+defines nothing or that is named differently from its feature; a handler file
+importing `game.js`; and a sent kind that is not registered.
+
+Multiplayer behavior is covered by the two-page tests: `boss_mp_test`,
+`host_rejoin_test`, `lift_multiplayer_test`, `rings_mp_test`,
+`stillwood_glimpse_test`, `door_party_keys_test`, `neon_party_test`,
+`shared_terminal_test`.
