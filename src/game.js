@@ -76,6 +76,7 @@ import {announce,statusStrip,tints,coinFlip,breakUI} from './wheel-screens.js';
 import {createBreaks} from './wheel-breaks.js';
 import {createGlitchPark,PARK_FIRE_DEPTH} from './glitch-park.js';
 import {WEAPONS,WEAPON} from './weapons.js';
+import {itemDef,POTION_DEFS} from './items/index.js';
 import {BOSSES,SHADE_TRIAL_BOSS,STALKER_TRIAL_BOSS,bossAt,bossHp,bossSpeed,bossGems,danceChart,judge} from './bosses.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
@@ -3334,7 +3335,7 @@ function wofDraw(t,ex,ey,ez,dtR){
 const FORM_CTX={seg,ball,slab,limb,subF,fpt,rYaw,rZ,m3,
   viewY:ry=>Math.min(CAM_TOP,EYE*wofEye()+ry),
   crying:p=>(FX.cryShow||0)>0&&p.id===(MP.on?MP.id:'me')};
-/* ---------- the Brewer: ingredients, brewing, and 100 potions to drink or throw (data and recipes in src/potions.js) ---------- */
+/* ---------- the Brewer: ingredients, brewing, and 100 potions to drink or throw (recipes in src/potions.js, each potion's data and effects in src/items/potions/, see docs/items.md) ---------- */
 // Ingredients lie about every maze (placed from their own dice, so the rest of the floor never moves). The Brewer stands by the Keeper in
 // every sanctuary and turns two of anything into a potion: two ingredients make tier 1, two tier-1 potions make tier 2, and so on to tier 4.
 // Potions ride on a six-slot belt: drink one (H, pad Back, touch DRINK) or throw it (B, middle click, pad B, touch THROW).
@@ -3421,7 +3422,7 @@ function potDrink(i){
   tone(300,0.12,'sine',0.1,0,-80);tone(260,0.12,'sine',0.1,0.15,-80);tone(220,0.16,'sine',0.1,0.3,-60);
   say('You drink the '+p.name+'. '+p.you,3.2);
   const m={k:'pt',d:R.depth,id,x:r3(P.x),z:r3(P.z),w:'d',by:potMe(),yaw:r3(P.yaw)};
-  if(potParts(id).some(q=>PFX[q]&&PFX[q].A))mpSend(m);
+  if(potParts(id).some(q=>PFX[q]&&PFX[q].area))mpSend(m);
   potLand(m,true);
 }
 const nearPotHint=()=>'No potions. The Brewer by the Keeper makes them from what you find in the maze.';
@@ -3459,7 +3460,7 @@ function potProjTick(dt){
         potBurst(land[0],Math.max(0.05,Math.min(q.y,1)),land[1],hex3(potInfo(q.id).col));
         const m={k:'pt',d:R.depth,id:q.id,x:r3(land[0]),z:r3(land[1]),w:'t',by:potMe(),yaw:r3(P.yaw)};
         // the Swap Draught needs everyone to agree which creature it was
-        if(potParts(q.id).includes(70)){let bi=-1,bd=SPLASH;F.shades.forEach((s,j)=>{if(s.x>0&&!s.dead&&s.type!==3){const d=Math.hypot(s.x-m.x,s.z-m.z);if(d<bd){bd=d;bi=j}}});m.si=bi;m.ux=r3(P.x);m.uz=r3(P.z)}
+        for(const part of potParts(q.id))PFX[part].throwMsg?.(m,ITEM_CTX);
         mpSend(m);potLand(m,true);
       }
     }
@@ -3490,19 +3491,16 @@ function potLand(m,mine){
 function potLand1(m,mine,quiet){
   const fx=PFX[m.id];if(!fx||!F)return;
   const c={id:m.id,x:m.x,z:m.z,by:m.by,mine,host:!MP.guest,drink:m.w==='d',yaw:m.yaw||0,m};
-  if(m.rv||m.id===14&&!c.drink&&P.down&&MP.on){   // Smelling Salts get a fallen friend back on their feet, beside whoever used them
-    if(P.down&&!mine){P.down=false;P.hp=1;P.inv=2.5;P.x=c.x;P.z=c.z;onTileChange();say('Smelling salts! You are back on your feet.',3);sfx('shard')}
-    if(m.rv)return;
-  }
-  if(m.id===14&&!c.drink&&!mine&&P.ko>0&&Math.hypot(P.x-c.x,P.z-c.z)<SPLASH)koUp();   // and a downed one
+  const pre=(m.rv?REVIVER:fx).preLand;   // Smelling Salts get a fallen friend back on their feet, beside whoever used them (and wake a downed one)
+  if(pre&&pre(m,c,mine,ITEM_CTX))return;
   if(!mine&&!c.drink&&!quiet)potBurst(c.x,0.1,c.z,hex3(potInfo(m.id).col));
-  if(c.drink&&!mine&&!fx.A)return;
-  const you=()=>{if(BAD.has(m.id)&&ps('immune')){say('The Panacea keeps it off you',1.6);return}fx.u&&fx.u(c)};
-  if(fx.A){if(c.drink&&mine&&!fx.Aonly)you();fx.A(c,you);if(c.drink&&mine)return;}
+  if(c.drink&&!mine&&!fx.area)return;
+  const you=()=>{if(BAD.has(m.id)&&ps('immune')){say('The Panacea keeps it off you',1.6);return}fx.drink&&fx.drink(c,ITEM_CTX)};
+  if(fx.area){if(c.drink&&mine&&!fx.areaOnly)you();fx.area(c,ITEM_CTX);if(c.drink&&mine)return;}
   else if(c.drink){if(mine)you();return}
   else{
     if(meIn(c,SPLASH))you();
-    if(c.host)for(const s of potMons(c.x,c.z,SPLASH,true))fx.m&&fx.m(s,c);
+    if(c.host)for(const s of potMons(c.x,c.z,SPLASH,true))fx.splash&&fx.splash(s,c,ITEM_CTX);
     if(c.host&&F.boss)bossPotion(c);
   }
   if(mine&&fx.gems&&!c.drink)for(const s of F.shades)if(s.x>0&&!s.dead&&s.type!==3&&Math.hypot(s.x-c.x,s.z-c.z)<(fx.gr||SPLASH))potLoot(s.x,s.z,'gem',fx.gems);
@@ -3552,227 +3550,20 @@ function potShove(c,r,k,up){
   P.vx+=dx/d*k;P.vz+=dz/d*k;if(up){P.vy=up;P.y=Math.max(P.y,0.001)}
   POT.slv={vx:dx/d*k,vz:dz/d*k,t:0.5};
 }
-// ---- what each potion does. u: to a player it lands on (or who drinks it). m: to a monster in the splash (run by the host).
-// A: an area potion (replaces the plain splash; c.drink when it was drunk, notUser(c) leaves the drinker out). gems: the user's loot per monster.
+// ---- what each potion does lives on its descriptor (src/items/potions/): drink(c,X) to a player it lands on (or who drinks it), splash(s,c,X) to a monster in
+// the splash (run by the host), area(c,X) for an area potion (replaces the plain splash; c.drink when it was drunk, notUser(c) leaves the drinker out). Helpers they use are below.
 const mHold=(s,k,t)=>{if(k==='ice'&&s.pe&&s.pe.warm)return;pe(s,k,t);s.state=0};
 const potZone=(k,c,r,t,o)=>{t*=POT.k;POT.zones.push(Object.assign({k,x:c.x,z:c.z,r,t,T:t,by:c.by,id:c.id},o||{}))};
 const youHold=(k,t,msg)=>{potHold(k,t);if(msg)say(msg,2)};
-function potRandom(c,list){   // Chaos Draught: a random tier 1-2 effect on everything in reach
-  const pool=[];for(let i=1;i<=70;i++)if(i!==40&&i!==60&&i!==70&&i!==38&&PFX[i]&&!PFX[i].A)pool.push(i);
-  if(meIn(c,8))({...PFX[pool[(Math.random()*pool.length)|0]]}).u?.(c);
-  for(const s of list)PFX[pool[(Math.random()*pool.length)|0]].m?.(s,c);
-}
-function potRewind(){
-  const h=POT.hist.find(q=>R.time-q.t>=9.5)||POT.hist[POT.hist.length-1];
-  if(!h){say('Nothing to rewind to',1.5);return}
-  P.x=h.x;P.z=h.z;P.hp=Math.max(P.hp,h.hp);P.fuel=Math.max(P.fuel,h.fuel);P.vx=P.vz=0;onTileChange();
-  sfx('noclip');say('Ten seconds back',2);
-}
 function potToSanctuary(){
   const s=F.safe;if(s){P.x=s.x+0.55;P.z=s.z-0.05}else{P.x=F.start.tx+0.5;P.z=F.start.ty+0.5}
   P.vx=P.vz=0;P.y=0;onTileChange();sfx('noclip');
 }
-function potBlink(d){
-  const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let k=0;
-  for(let s=0.1;s<=d;s+=0.1){if(blocked(P.x+fx*s,P.z+fz*s))break;k=s}
-  P.x+=fx*k;P.z+=fz*k;onTileChange();sfx('noclip');
-}
-const PFX={
-  1:{u:()=>{P.hp=Math.min(maxHp(),P.hp+Math.max(1,Math.round(POT.m)));sfx('pick')},m:s=>{s.stun=0}},
-  2:{u:()=>{P.fuel=100;lowFuelSaid=false;sfx('oil')},m:(s)=>{if(s.type===2){potFar(s,10);s.stun=2;pe(s,'calm',20)}else pe(s,'glow',40)}},
-  3:{u:()=>psSet('quick',45),m:s=>pe(s,'fast',30)},
-  4:{u:()=>psSet('molasses',20),m:s=>pe(s,'slow',20)},
-  5:{u:()=>youHold('ice',3,'Frozen solid!'),m:s=>mHold(s,'ice',6)},
-  6:{u:()=>{if(P.ward){P.ward=0;say('The flames eat your ward stone',2)}else{P.inv=0;hurt(null)}},m:s=>{pe(s,'burn',4)}},
-  7:{u:()=>psSet('glow',60),m:s=>pe(s,'glow',60)},
-  8:{u:()=>psSet('shadow',45),m:s=>pe(s,'invis',30)},
-  9:{u:()=>psSet('feather',45),m:s=>pe(s,'drift',25)},
-  10:{u:()=>psSet('lead',25),m:s=>{if(s.type===2)mHold(s,'stuck',10);else pe(s,'heavy',30)}},
-  11:{u:()=>youHold('web',3,'Webbed!'),m:s=>mHold(s,'web',8)},
-  12:{u:()=>psSet('slick',25),m:s=>{pe(s,'fast',15);pe(s,'lost',15)}},
-  13:{u:()=>youHold('sleep',4,'So... sleepy...'),m:s=>mHold(s,'sleep',12)},
-  14:{u:c=>{POT.ps.hold=0;POT.ps.molasses=0;P.chill=0;if(c.drink&&MP.on)mpSend({k:'pt',d:R.depth,id:14,x:r3(P.x),z:r3(P.z),w:'t',by:potMe(),rv:1})},
-      m:(s,c)=>{for(const k of['sleep','dream','ice','web','stuck'])if(s.pe)delete s.pe[k];s.stun=0;s.calm=0;s.state=1;pe(s,'fast',10)}},
-  15:{u:()=>psSet('calm',60),m:s=>pe(s,'calm',15)},
-  16:{u:()=>psSet('fury',20),m:s=>{pe(s,'frenzy',20);s.state=1;s.calm=0}},
-  17:{u:()=>psSet('tiny',60),m:s=>pe(s,'tiny',30)},
-  18:{u:()=>psSet('huge',60),m:s=>pe(s,'huge',30)},
-  19:{u:()=>{FX.pug=60;FX.last='pug'},m:s=>pe(s,'pug',60)},
-  20:{u:()=>{FX.rat=60;FX.last='rat'},m:s=>{pe(s,'rat',60)}},
-  21:{u:()=>psSet('invis',20),m:s=>pe(s,'invis',30)},
-  22:{u:()=>psSet('xray',30),m:s=>pe(s,'reveal',60)},
-  23:{u:()=>psSet('hush',60),m:s=>pe(s,'hush',60)},
-  24:{u:()=>psSet('loud',30),m:s=>pe(s,'loud',30)},
-  25:{u:()=>psSet('stoneskin',90),m:s=>mHold(s,'stone',10)},
-  26:{u:()=>psSet('stare',30),m:s=>pe(s,'stare',30)},
-  27:{u:()=>psSet('wbane',60),m:s=>{if(s.type===2)potKill(s,false);else pe(s,'harm',30)}},
-  28:{u:()=>psSet('wlure',30),m:s=>pe(s,'wlure',30)},
-  29:{u:()=>psSet('decoy',30),m:s=>pe(s,'decoy',20)},
-  30:{u:()=>psSet('repel',30),m:s=>pe(s,'repel',30)},
-  31:{u:()=>webClear(),m:s=>pe(s,'unsilk',20)},   // Web-Be-Gone
-  32:{u:()=>psSet('sneeze',30),m:s=>pe(s,'sneeze',30)},
-  33:{u:()=>psSet('bouncy',60),m:s=>{pe(s,'fast',15);pe(s,'lost',15)}},
-  34:{u:()=>psSet('magnet',30),A:(c)=>{
-      if(c.drink)return;
-      if(meIn(c,SPLASH))psSet('magnet',30);
-      for(const s of potMons(c.x,c.z,6,false)){pe(s,'clump',3);Object.assign(pk(s),{cx:c.x,cz:c.z})}}},
-  35:{u:()=>psSet('gems',120),m:s=>{s.stun=Math.max(s.stun,4)},gems:3},
-  36:{u:()=>psSet('warm',120),m:s=>{pe(s,'warm',120);if(s.pe.ice)delete s.pe.ice}},
-  37:{u:()=>{for(let y=-8;y<=8;y++)for(let x=-8;x<=8;x++){const tx=P.tx+x,ty=P.ty+y;if(tx>=0&&ty>=0&&tx<F.W&&ty<F.H&&x*x+y*y<=64)F.seen[ty*F.W+tx]=1}psSet('xray',6);tone(1400,0.4,'sine',0.08);tone(1400,0.4,'sine',0.04,0.4)},m:s=>pe(s,'lost',20)},
-  38:{u:()=>potBlink(4*POT.m),m:(s,c)=>{const dx=s.x-c.x,dz=s.z-c.z,d=Math.hypot(dx,dz)||1,k=4*POT.m;potPlace(s,s.x+dx/d*k,s.z+dz/d*k)}},
-  39:{u:()=>{if(P.ward){P.ward=0;say('Your ward stone crumbles to sand',2)}},m:s=>pe(s,'weak',60)},
-  40:{u:()=>{say('It tastes of nothing much.',1.5)},m:s=>pe(s,'sludge',15)},
-  // ---- tier 2
-  41:{u:()=>psSet('wind',45),m:s=>{pe(s,'zip',15);pe(s,'lost',15)}},
-  42:{u:()=>{youHold('ice',6,'Frozen to the bone!');psSet('molasses',14)},m:s=>{mHold(s,'ice',15);pe(s,'dfz',15)}},
-  43:{u:()=>psSet('fire',20),m:s=>{pe(s,'burn',6);pe(s,'fireaura',6)}},
-  44:{u:()=>{psSet('daybreak',45);psSet('repel',45)},m:s=>{pe(s,'glow',30);s.stun=Math.max(s.stun,3);for(const o of potMons(s.x,s.z,3,true))if(o.type===0)o.stun=Math.max(o.stun,5)}},
-  45:{u:()=>psSet('invis',30),m:s=>{pe(s,'invis',30);pe(s,'lost',30)}},
-  46:{u:()=>{youHold('sleep',6,'A deep, dreamless sleep...');POT.wake='heal'},m:s=>mHold(s,'sleep',30)},
-  47:{u:()=>{psSet('berserk',30);POT.ps.hold=0},m:s=>{pe(s,'berserk',20);s.calm=0}},
-  48:{u:()=>{psSet('regen',120);POT.regT=15},m:s=>pe(s,'rec',60)},
-  49:{u:()=>youHold('stone',10,'Gargoyle skin: nothing can hurt you, and you cannot move'),m:s=>mHold(s,'stone',30)},
-  50:{u:()=>psSet('medusa',30),m:s=>{for(const o of potMons(s.x,s.z,4,true))mHold(o,'stone',10)}},
-  51:{u:()=>psSet('huge',60),m:s=>{pe(s,'huge',20);mHold(s,'stuck',20)}},
-  52:{u:()=>{psSet('pixie',60);psSet('tiny',60)},m:s=>{pe(s,'tiny',30);pe(s,'drift',30)}},
-  53:{u:()=>{FX.pug=60;FX.last='pug';psSet('ignored',60)},m:(s,c)=>{pe(s,'pug',60);pe(s,'pet',60);pk(s).own=c.by}},
-  54:{u:()=>{FX.plague=60;FX.dying=false},m:s=>{pe(s,'plague',45)}},
-  55:{u:()=>{psSet('invis',30);psSet('hush',30)},m:s=>pe(s,'ghost',30)},
-  56:{A:(c)=>{
-      potBurst(c.x,0.5,c.z,[1,1,0.4],40,2);tone(60,0.9,'sawtooth',0.3,0,-30);noise(0.8,0.5,200,0.6);pkShake=Math.max(pkShake,0.6);
-      potShove(c,4,6,2);
-      for(const s of potMons(c.x,c.z,4,false)){const dx=s.x-c.x,dz=s.z-c.z,d=Math.hypot(dx,dz)||1;potPlace(s,s.x+dx/d*2,s.z+dz/d*2);s.stun=Math.max(s.stun,3);s.state=0}}},
-  57:{A:(c)=>{potZone('web',c,2,10)}},
-  58:{u:()=>psSet('banish',30),m:s=>potBanish(s)},
-  59:{A:(c)=>{
-      if(c.drink){for(const s of potMons(c.x,c.z,12,false)){pe(s,'pet',20);pk(s).own=c.by}return}
-      const L=potMons(c.x,c.z,SPLASH,true);if(meIn(c,SPLASH))psSet('decoy',20);
-      if(!L.length)return;const ld=L[0];pe(ld,'lead',20);pe(ld,'harm',20);
-      for(const s of potMons(ld.x,ld.z,10,false))if(s!==ld){pe(s,'follow',20);pk(s).ldr=F.shades.indexOf(ld)}}},
-  60:{u:()=>{potToSanctuary();say('Back in the sanctuary',2)},m:s=>potFar(s,15)},
-  61:{u:()=>{F.seen.fill(1);psSet('xray',40);psSet('allmon',40)},m:s=>pe(s,'reveal',120)},
-  62:{u:()=>{psSet('midas',60);psSet('magnet',60)},m:s=>mHold(s,'gold',15),gems:4},
-  63:{u:()=>{if(P.ward){P.ward=0;say('Your ward stone dissolves',2)}POT.ps.stoneskin=0},m:s=>pe(s,'weak3',60)},
-  64:{u:()=>psSet('lantern',120),m:(s,c)=>{if(s.type===2){pe(s,'pet',120);pe(s,'calm',120);pk(s).own=c.by}else pe(s,'glow',30)}},
-  65:{u:()=>{FX.hedge=60;setTimeout(()=>say(isTouchUi()?'A hedgehog! CURL: nothing can hurt you. ROLL: super speed.':'A hedgehog! Hold Z to curl up, X to roll.',4),1500)},m:s=>pe(s,'spines',30)},
-  66:{u:()=>psSet('moon',30),m:s=>mHold(s,'float',10)},
-  67:{A:(c)=>{
-      if(c.drink){for(const s of potMons(c.x,c.z,6,false))pe(s,'tslow',20);if(c.mine)psSet('syrup',20);return}
-      if(meIn(c,SPLASH))psSet('tslow',15);
-      for(const s of potMons(c.x,c.z,SPLASH,true))pe(s,'tslow',30)}},
-  68:{u:()=>psSet('mirror',30),m:s=>pe(s,'mirror',30)},
-  69:{u:()=>psSet('hearth',120),m:s=>pe(s,'harm',60)},
-  70:{A:(c)=>{
-      const m=c.m;
-      if(c.drink){   // swap with the nearest creature
-        let best=null,bd=10;for(const s of F.shades)if(s.x>0&&!s.dead&&s.type!==3){const d=Math.hypot(s.x-P.x,s.z-P.z);if(d<bd&&los(P.x,P.z,s.x,s.z)){bd=d;best=s}}
-        if(!c.mine)return;
-        if(!best){say('Nothing near enough to swap with',2);return}
-        const i=F.shades.indexOf(best),bx=best.x,bz=best.z;
-        mpSend({k:'pt',d:R.depth,id:70,x:r3(bx),z:r3(bz),w:'t',by:potMe(),si:i,ux:r3(P.x),uz:r3(P.z),sw:1});
-        if(!MP.guest)potPlace(best,P.x,P.z);
-        P.x=bx;P.z=bz;onTileChange();sfx('noclip');return;
-      }
-      const s=F.shades[m.si];
-      if(c.mine&&s&&s.x>0&&m.ux!=null&&!m.sw){P.x=s.x;P.z=s.z;onTileChange();sfx('noclip')}
-      if(c.host&&s&&s.x>0&&m.ux!=null)potPlace(s,+m.ux,+m.uz);}},
-  // ---- tier 3
-  71:{A:(c)=>{
-      if(c.drink){if(c.mine)psSet('storm',30);return}
-      tone(120,0.5,'sawtooth',0.2,0,800);noise(0.5,0.4,4000,1);
-      const L=potMons(c.x,c.z,8,true);for(const s of L){s.stun=Math.max(s.stun,6);s.state=0;POT.fx.push({bolt:[c.x,c.z,s.x,s.z],t:0,life:0.5})}
-      if(meIn(c,3))youHold('ice',1,'Zap!')}},
-  72:{A:(c)=>{
-      potBurst(c.x,0.4,c.z,[0.75,0.95,1],50,3.3);tone(2400,1.2,'sine',0.12,0,-2000);
-      if(meIn(c,6,false)&&notUser(c))youHold('ice',ps('warm')?0:20,ps('warm')?'':'Absolute zero!');
-      for(const s of potMons(c.x,c.z,6,false))mHold(s,'ice',20)}},
-  73:{A:(c)=>{
-      flashT=1;potBurst(c.x,0.6,c.z,[1,0.97,0.75],60,4);sfx('flash');
-      for(const s of F.shades){if(s.x<0||s.dead||Math.hypot(s.x-c.x,s.z-c.z)>14||!los(c.x,c.z,s.x,s.z))continue;
-        if(s.type===3)banish(s,true);else if(c.host){if(s.type===0)potBanish(s);else{s.stun=Math.max(s.stun,6);s.state=0}}}}},
-  74:{u:()=>{psSet('phase',10);say('You can walk through walls. Mind where you are when it ends.',3)},m:s=>potKill(s,false)},
-  75:{u:()=>{psSet('wyrm',45);say('You are a drake! Fire pours from your jaws.',3)},m:s=>pe(s,'dragon',30)},
-  76:{A:(c)=>{for(const s of potMons(c.x,c.z,14,true))mHold(s,'stone',45);potBurst(c.x,0.5,c.z,[0.6,0.6,0.55],40,3)}},
-  77:{A:(c)=>{const L=potMons(c.x,c.z,14,false).sort((a,b)=>Math.hypot(a.x-c.x,a.z-c.z)-Math.hypot(b.x-c.x,b.z-c.z)).slice(0,3);
-      for(const s of L){pe(s,'pet',120);pk(s).own=c.by;s.stun=0}}},
-  78:{A:(c)=>{potZone('plague',c,2.5,20)}},
-  79:{u:()=>potRewind(),m:s=>{const h=s.hist&&s.hist[0];if(h)potPlace(s,h[0],h[1])}},
-  80:{u:()=>{youHold('dream',8,'You dream of the whole floor...');psSet('invuln',8);F.seen.fill(1);psSet('allmon',20)},m:s=>mHold(s,'dream',60)},
-  81:{A:(c)=>{potZone('fort',c,1.7,30)}},
-  82:{A:(c)=>{potZone('hole',c,6,4)}},
-  83:{A:(c)=>{const k=c.drink?1.4:0;potZone('hedge',{x:c.x+Math.cos(c.yaw)*k,z:c.z+Math.sin(c.yaw)*k,by:c.by,id:83},1.2,30)}},
-  84:{A:(c)=>{
-      if(c.drink&&c.mine){psSet('repel',60);psSet('lantern',120)}
-      for(const s of potMons(c.x,c.z,1e4,false))if(s.type===2){pe(s,'pet',120);pe(s,'calm',120);pk(s).own=c.by}}},
-  85:{u:()=>{},A:(c)=>{const k=c.drink?1.2:0;potZone('portal',{x:c.x+Math.cos(c.yaw)*k,z:c.z+Math.sin(c.yaw)*k,by:c.by,id:85},0.55,20)},Aonly:true},
-  86:{A:(c)=>{
-      potBurst(c.x,0.3,c.z,[0.85,0.85,1],40,3);tone(80,1,'sine',0.3,0,-40);
-      if(meIn(c,6,false)&&notUser(c)){P.vy=5.5;P.y=Math.max(P.y,0.001);POT.slam=1}
-      for(const s of potMons(c.x,c.z,6,false)){mHold(s,'float',1.2);s.stun=Math.max(s.stun,5)}}},
-  87:{u:()=>{psSet('gold3',90);psSet('hearth',90);psSet('magnet',90);P.fuel=100},m:s=>mHold(s,'gold',20),gems:5},
-  88:{u:()=>{F.seen.fill(1);F.reveal=true;psSet('allmon',9999);psSet('xray',60)},m:s=>pe(s,'reveal',9999)},
-  89:{u:()=>{psSet('life',9999);say('Second Life: if you fall on this floor, you come back',3)},m:s=>pe(s,'nob',60)},
-  90:{A:(c)=>{potBurst(c.x,0.5,c.z,[1,0.3,1],50,4);potRandom(c,potMons(c.x,c.z,8,false))},Aonly:true},
-  // ---- tier 4
-  91:{A:(c)=>{
-      flashT=0.7;potBurst(c.x,0.5,c.z,[1,0.85,0.3],60,4);sfx('shard');
-      const L=F.shades.filter(s=>s.x>0&&!s.dead&&s.type!==3&&Math.hypot(s.x-c.x,s.z-c.z)<14&&los(c.x,c.z,s.x,s.z));
-      if(c.mine)for(const s of L)potLoot(s.x,s.z,'gem',3);
-      if(c.host)for(const s of L){mHold(s,'gold',1.5);pk(s).gone=1}},Aonly:true},
-  92:{u:()=>{R.hpBonus=(R.hpBonus|0)+1;P.hp=maxHp();psSet('undying',60);psSet('invuln',3);sfx('shard');say('Elixir of Life: +1 heart for this run, and you cannot die for a minute',3.5)},m:s=>{s.pe=null;pe(s,'nob',120)}},
-  93:{A:(c)=>{
-      flashT=1;potBurst(c.x,0.5,c.z,[1,0.1,0.05],70,5);tone(40,3,'sawtooth',0.4,0,-15);noise(2.5,0.6,150,0.5);pkShake=1;
-      say('Apocalypse. The floor is burning.',4);
-      if(!P.down&&!P.away)setTimeout(()=>{if(state==='play'&&!P.down){P.inv=0;hurt(null)}},600);
-      if(c.host)POT.apo={t:0,n:0,T:20}},Aonly:true},
-  94:{u:()=>psSet('arch',60),m:s=>{s.stun=Math.max(s.stun,20);s.state=0}},
-  95:{A:(c)=>{POT.stop=10;say('Time stops.',2.5);tone(900,1.5,'sine',0.12,0,-850)},Aonly:true},
-  96:{u:()=>{psSet('drake',60);psSet('wyrm',60);say('Dragon Ascension! Your fire burns shades away.',3)},m:s=>potKill(s,false)},
-  97:{A:(c)=>{if(c.mine&&state==='play'){mpSend({k:'down',d:R.depth+1});descend(1,'The World Key turns')}},Aonly:true},
-  98:{A:(c)=>{if(c.mine){POT.pnd=3;say('Pandemonium! The wheel spins itself. Three times.',3.5)}},Aonly:true},
-  99:{u:()=>{potCure();psSet('immune',180);POT.ps.hold=0;sfx('shard')},m:s=>{s.pe=null;s.stun=0}},
-  100:{A:(c)=>{say('The Lord of the Deep: every monster on the floor answers to '+(c.mine?'you':'them'),3);
-      for(const s of potMons(c.x,c.z,1e4,false)){pe(s,'pet',120);pk(s).own=c.by;s.stun=0}},Aonly:true},
-  // ---- more buffs
-  101:{u:()=>psSet('lungs',45),m:s=>pe(s,'fast',20)},
-  102:{u:()=>psSet('cat',60),m:s=>pe(s,'keen',30)},
-  103:{u:()=>psSet('lucky',90),m:s=>pe(s,'dodge',20)},
-  104:{u:()=>{POT.thick=Math.max(POT.thick,Math.round(2*POT.m));say('Thick Hide: the next '+POT.thick+' wounds will only chill you',2.5)},m:s=>pe(s,'tough',30)},
-  105:{u:()=>psSet('qsilver',40),m:s=>pe(s,'zip',20)},
-  106:{u:()=>{P.hp=Math.min(maxHp(),P.hp+Math.round(2*POT.m));psSet('bwine',60);POT.regT=10;sfx('pick')},m:s=>{s.hp=s.hpMax||s.hp;s.bleed=s.burnD=null}},
-  107:{u:()=>{psSet('hawk',60);psSet('xray',60)},m:s=>pe(s,'keen',30)},
-  108:{u:()=>{psSet('titan',60);P.hp=Math.min(maxHp(),P.hp+1);say('Titan\'s Draught: +1 heart while it lasts',2.5)},m:s=>{pe(s,'huge',60);if(s.hpMax>0){s.hpMax*=2;s.hp*=2}else{s.hpMax=wMaxHp(s)*2;s.hp=s.hpMax}}},
-  109:{u:()=>{psSet('aegis',120);POT.aegis=Math.max(POT.aegis,Math.round(3*POT.m/TIER_M[3]))},m:s=>pe(s,'steady',30)},
-  110:{u:()=>psSet('phantom',60),m:s=>pe(s,'dodge',30)},
-  111:{u:()=>{P.hp=maxHp();for(const [k,t] of[['qsilver',180],['glow',180],['bwine',180],['ambro',180]])psSet(k,t);POT.aegis=Math.max(POT.aegis,2);psSet('aegis',180);P.fuel=100;sfx('shard')},
-      m:s=>{pe(s,'zip',30);pe(s,'tough',30);if(s.hpMax>0)s.hp=s.hpMax}},
-  112:{A:(c)=>{
-      if(c.drink){if(c.mine)psSet('godspeed',30);for(const s of potMons(c.x,c.z,1e4,false))pe(s,'tslow',30);say('Godspeed: the whole floor slows to a crawl',2.5)}
-      else{for(const s of potMons(c.x,c.z,SPLASH,true))pe(s,'zip',30);if(meIn(c,SPLASH))psSet('godspeed',30)}}},
-  // ---- more debuffs (drink them and suffer; throw them and the monster suffers)
-  113:{u:()=>psSet('blur',20),m:s=>{pe(s,'lost',20);pe(s,'slow',20)}},
-  114:{u:()=>{const o=POT.belt.map((b,i)=>i).filter(i=>i!==POT.sel);if(o.length){const i=o[(Math.random()*o.length)|0],nm=potInfo(POT.belt[i].id).name;beltTake(i);say('Butterfingers! You drop your '+nm,2.5);sfx('spike')}else say('Butterfingers! Luckily you had nothing else to drop',2)},
-      m:(s,c)=>{s.stun=Math.max(s.stun,3);if(c.mine)potLoot(s.x,s.z,'gem',1)}},
-  115:{u:()=>psSet('weak',30),m:s=>{pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,2)}},
-  116:{u:()=>psSet('sap',25),m:s=>pe(s,'exhaust',25)},
-  117:{u:()=>{POT.hex=Math.max(POT.hex,1);say('Hexed! Your next wound will cost two hearts',2.5)},m:s=>{pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,2.5)}},
-  118:{u:()=>{youHold('web',4,'Vines wrap your legs!');psSet('molasses',10)},m:s=>{mHold(s,'web',10);pe(s,'slow',20)}},
-  119:{u:()=>psSet('night',15),m:s=>pe(s,'fear',15)},
-  120:{u:()=>{psSet('rot',30);POT.rotT=10},m:s=>{s.bleed={dps:1*POT.m,t:15*POT.k}}},
-  121:{u:()=>{youHold('ice',5,'A grave chill freezes you');psSet('molasses',15)},m:s=>{mHold(s,'ice',20);pe(s,'vuln',20);pk(s).vm=Math.max(pk(s).vm||0,4)}},
-  122:{u:()=>{FX.moon=Math.max(FX.moon,30*POT.k);P.woozy=Math.max(P.woozy||0,30*POT.k)},m:s=>{pe(s,'berserk',30);s.calm=0}},
-  123:{A:(c)=>{
-      if(c.drink){if(c.mine){F.seen.fill(0);psSet('night',20);say('Oblivion: you forget everything you have seen',3)}return}
-      potBurst(c.x,0.5,c.z,[0.1,0.1,0.15],50,3);tone(50,1.5,'sine',0.25,0,-20);
-      for(const s of potMons(c.x,c.z,8,false))potKill(s,false);
-      for(const s of F.shades)if(s.type===3&&s.x>0&&Math.hypot(s.x-c.x,s.z-c.z)<8)banish(s,true);
-      if(meIn(c,SPLASH))psSet('night',20)}},
-  124:{A:(c)=>{
-      if(c.drink){if(c.mine){psSet('doom',30);psSet('decoy',30);say('Doomed! Everything on the floor is coming for you',3)}return}
-      potBurst(c.x,0.4,c.z,[0.4,0,0.05],50,3.5);tone(70,1.2,'sawtooth',0.2,0,-30);
-      for(const s of potMons(c.x,c.z,10,false)){s.bleed={dps:3*POT.m/TIER_M[4],t:10*POT.k/TIER_K[4]};pe(s,'slow',10/TIER_K[4])}
-      if(meIn(c,SPLASH))psSet('doom',30)}},
-};
+// What an item hook may touch (the X argument of drink/splash/area/onSwing/onHit...). Let-variables are live through get/set; the rest are the same functions
+// and objects game.js uses. Items never import game.js; add a name here when a hook needs one.
+const ITEM_CTX={get FX(){return FX},get MP(){return MP},get P(){return P},get POT(){return POT},get R(){return R},get SPLASH(){return SPLASH},get TIER_K(){return TIER_K},get TIER_M(){return TIER_M},get banish(){return banish},get beltTake(){return beltTake},get blocked(){return blocked},get descend(){return descend},get hurt(){return hurt},get isTouchUi(){return isTouchUi},get koUp(){return koUp},get los(){return los},get maxHp(){return maxHp},get meIn(){return meIn},get mpSend(){return mpSend},get noise(){return noise},get notUser(){return notUser},get onTileChange(){return onTileChange},get pe(){return pe},get pk(){return pk},get potBanish(){return potBanish},get potBurst(){return potBurst},get potCure(){return potCure},get potFar(){return potFar},get potInfo(){return potInfo},get potKill(){return potKill},get potLoot(){return potLoot},get potMe(){return potMe},get potMons(){return potMons},get potPlace(){return potPlace},get potShove(){return potShove},get potToSanctuary(){return potToSanctuary},get potZone(){return potZone},get ps(){return ps},get psSet(){return psSet},get r3(){return r3},get say(){return say},get sfx(){return sfx},get tone(){return tone},get wMaxHp(){return wMaxHp},get webClear(){return webClear},get youHold(){return youHold},get mHold(){return mHold},get itemDef(){return itemDef},
+  get F(){return F},set F(v){F=v},get state(){return state},set state(v){state=v},get flashT(){return flashT},set flashT(v){flashT=v},get lowFuelSaid(){return lowFuelSaid},set lowFuelSaid(v){lowFuelSaid=v},get pkShake(){return pkShake},set pkShake(v){pkShake=v}};
+const PFX=POTION_DEFS,REVIVER=POTION_DEFS.find(d=>d&&d.reviveMsg);   // every potion's descriptor by id (src/items/potions/): the effects of drinking, splashing a player and splashing a monster live there
 // ---- monsters under a potion (host only). Returns true when the potion moved this creature this frame (the usual hunt is skipped).
 const PM_HOLD=['ice','web','sleep','dream','stone','gold','stuck','float'];
 const potHarmless=s=>{const e=s.pe;return !!e&&!!(e.pug||e.rat||e.plague||e.ghost||e.pet||e.harm||e.lead||e.drift&&e.tiny)};
@@ -4398,7 +4189,7 @@ const WICON={
 function potSel(d){if(!POT.belt.length)return;POT.sel=(POT.sel+d+POT.belt.length)%POT.belt.length;POT.hudK='';sfx('pick')}
 
 
-/* ---------- the Blacksmith and his weapons (data in src/weapons.js) ---------- */
+/* ---------- the Blacksmith and his weapons (numbers and models in src/items/weapons/, see docs/items.md) ---------- */
 // He works an anvil in the last free corner of every sanctuary. Weapons, path levels and augments are bought with gems and kept forever.
 // Left click (pad RT, touch ATTACK) attacks with the weapon in hand; Y switches weapons. Monsters now have health: weapons wound them in
 // their own ways (bleeding, burning, pinning, knocking into walls...) and a monster that dies comes back somewhere else a while later.
@@ -4451,9 +4242,9 @@ function wAttack(){
   const dbl=st.every&&W.n%st.every===0?2:1;
   if(w.kind==='shot'){
     wShoot(st,0);if(st.shot.extraEvery&&W.n%st.shot.extraEvery===0)wShoot(st,0.06);
-    tone(220,0.12,'triangle',0.12,0,-120);noise(0.12,0.12,2400,2);return;
+    itemDef(id).onShoot(ITEM_CTX);return;
   }
-  noise(0.16,0.13,id==='hammer'?500:1400,0.8);
+  itemDef(id).onSwing(st,ITEM_CTX);
   const spin=Math.random()<(st.spin||0),arc=(spin?360:st.arc)*Math.PI/360,fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);
   if(st.lunge){potBlinkSafe(st.lunge);if(st.lungeSafe)W.safeT=0.4}
   if(st.step)potBlinkSafe(st.step);
@@ -4472,7 +4263,7 @@ function wAttack(){
   }
   if(spin){wRing(P.x,P.z,st.range,st.spinStun?'#fff4c0':w.col);if(st.spinStun)for(const [,s] of T)if(s.type===0)hits.push({i:F.shades.indexOf(s),d:0,st:1.5})}
   if(st.jav&&W.n%st.jav.every===0)wShoot({dmg:st.jav.dmg,stun:0.3,kb:0.2,shot:{speed:15,pierce:1,blast:st.jav.blast,blastFrac:0.6}},0,true);
-  if(hits.length){wSend(hits);tone(id==='hammer'?70:140,0.12,'square',0.12,0,-40);if(id==='hammer')pkShake=Math.max(pkShake,0.35)}
+  if(hits.length){wSend(hits);itemDef(id).onHit(hits,ITEM_CTX)}
   if(st.parry)W.parryT=st.parry;
   if(st.fuel&&hits.length){P.fuel=Math.min(100,P.fuel+st.fuel*hits.length);lowFuelSaid=false}
 }
@@ -4643,28 +4434,7 @@ function wDrawHeldWeapon(t,id,f,h){
   const lea=[0.3,0.2,0.12,3],steel=[0.75,0.76,0.8,4],dark=[0.2,0.18,0.17,4],wood=[0.4,0.26,0.13,6],brass=[0.8,0.6,0.25,4];
   const p=W.swing,e=p*p*(3-2*p),up=h[1]+0.16,sw=h[2]+0.16;
   const dir=(a,b,c)=>{const l=Math.hypot(a,b,c);return [a/l,b/l,c/l]},at=(d,k)=>[h[0]+d[0]*k,h[1]+d[1]*k,h[2]+d[2]*k];
-  if(id==='sword'){
-    const d=dir(0.55+0.4*e,1-1.6*e,0.25+0.5*e);
-    seg(f,at(d,-0.025),at(d,0.025),0.009,0.009,lea);slab(f,at(d,0.03),[0.005,0.005,0.024],brass);seg(f,at(d,0.034),at(d,0.15),0.008,0.002,[0.62,0.63,0.68,4]);
-  }else if(id==='hammer'){
-    const d=dir(0.5+0.8*e,1-1.4*e,0.2);
-    seg(f,at(d,-0.02),at(d,0.11),0.007,0.007,wood);const hd=at(d,0.12);slab(f,hd,[0.022,0.017,0.034],dark);
-  }else if(id==='crossbow'){
-    const k=0.02*e,c=[0.24-k,-0.15+up+e*0.01,-0.08+sw];
-    seg(f,[c[0]-0.12,c[1]-0.02,c[2]],[c[0]+0.06,c[1],c[2]],0.013,0.011,wood);
-    seg(f,[c[0]+0.05,c[1],c[2]-0.07],[c[0]+0.03,c[1],c[2]+0.07],0.006,0.006,dark);
-    seg(f,[c[0]+0.03,c[1]+0.004,c[2]-0.07],[c[0]-0.02,c[1]+0.006,c[2]],0.0015,0.0015,[0.9,0.9,0.85,5]);seg(f,[c[0]+0.03,c[1]+0.004,c[2]+0.07],[c[0]-0.02,c[1]+0.006,c[2]],0.0015,0.0015,[0.9,0.9,0.85,5]);
-    if(W.cd<0.1)seg(f,[c[0]-0.02,c[1]+0.012,c[2]],[c[0]+0.09,c[1]+0.012,c[2]],0.003,0.003,steel);
-  }else if(id==='spear'){
-    const th=0.16*e,a=[0.12+th,-0.2+up,-0.12+sw],b=[0.5+th,-0.1+up,-0.06+sw];
-    seg(f,a,b,0.007,0.007,wood);seg(f,b,[b[0]+0.07,b[1]+0.017,b[2]+0.009],0.014,0.001,steel);
-  }else if(id==='censer'){
-    const sa=Math.sin(t*2.2)*0.25+(1-2*e)*0.9*(p>0?1:0),L=0.06,c=[h[0]+Math.sin(sa)*0.05,h[1]-L*Math.cos(sa*0.5),h[2]+Math.sin(sa)*0.06];
-    for(let i=1;i<6;i++){const k=i/6;ball(f,[h[0]+(c[0]-h[0])*k,h[1]+(c[1]-h[1])*k,h[2]+(c[2]-h[2])*k],0.004,brass,true)}
-    ball(f,c,0.02,brass);ball(f,[c[0],c[1]+0.008,c[2]],[0.014,0.005,0.014],[2.4,1.1,0.3,7],true);
-    return fpt(f,c);
-  }
-  return null;
+  return itemDef(id).draw({t,f,h,p,e,up,sw,dir,at,seg,slab,ball,fpt,W,lea,steel,dark,wood,brass});
 }
 // bolts in flight, health bars and the hit flash (spr and CH primitives, drawn with the creatures)
 function wDraw(t,ex,ez,rx,rz){
