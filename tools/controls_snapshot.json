@@ -3755,7 +3755,9 @@
    "vis": "",
    "body": "inroom kilnroom",
    "keys": "KeyR",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -4780,7 +4782,9 @@
    "vis": "",
    "body": "inroom kilnroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -5496,7 +5500,9 @@
    "vis": "",
    "body": "inroom moose-table mooseroom",
    "keys": "KeyR",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -6520,7 +6526,8 @@
    "body": "inroom moose-table mooseroom",
    "keys": "",
    "ri": {
-    "navUp": true
+    "navUp": true,
+    "ride": true
    },
    "jumpQ": false,
    "sel": 0,
@@ -7237,7 +7244,9 @@
    "vis": "",
    "body": "inroom mirroom room-choice",
    "keys": "KeyR",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -8259,7 +8268,8 @@
    "body": "inroom mirroom room-choice",
    "keys": "",
    "ri": {
-    "navUp": true
+    "navUp": true,
+    "ride": true
    },
    "jumpQ": false,
    "sel": 0,
@@ -8978,7 +8988,9 @@
    "vis": "",
    "body": "inroom",
    "keys": "KeyR",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -10003,7 +10015,9 @@
    "vis": "",
    "body": "inroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -18460,7 +18474,9 @@
    "vis": "pause",
    "body": "inroom kilnroom",
    "keys": "",
-   "ri": {},
+   "ri": {
+    "ride": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
