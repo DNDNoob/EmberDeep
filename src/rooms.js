@@ -1641,7 +1641,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   A.update=(dt,inp)=>{if(!cur||held)return;cur.in+=dt;cur.update(dt,A.watching?inp:gate(A.kind,inp))};
   A.tap=(x,y)=>!!(cur&&!A.watching&&cur.tap&&cur.tap(x,y,externalView?displayCamera:null));
   A.untap=()=>{if(cur&&cur.untap)cur.untap()};
-  A.choose=index=>!A.watching&&A.playing()&&cur?.choose?.(index);
+  // a room where every visitor runs their own copy (everyonePlays) takes choices from anyone in it, not only the party's lead
+  A.choose=index=>!A.watching&&(A.playing()||!!cur?.everyonePlays)&&cur?.choose?.(index);
   A.aimed=()=>!!(cur&&cur.aimed&&cur.aimed());
   A.cam=cam;
   // test hooks for the picture house: inject a mic level or recognised words, force the house reel

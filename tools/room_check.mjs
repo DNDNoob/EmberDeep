@@ -54,7 +54,7 @@ const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').ma
 const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
 const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
   'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
-  'warm','music','achievements','mobs','fieldwork','build']);
+  'warm','music','achievements','mobs','fieldwork','build','ended']);
 const PARTY=new Set([undefined,'turn','once','train']);
 for(const d of ROOM_DEFS){
   const at=`door room ${d.id}`;
