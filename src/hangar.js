@@ -494,8 +494,11 @@ export function createSurfaceShip(parent){
 
 export function createFlightShip(parent){
   const ship=buildShip(glowTexture(),{flight:true});
-  ship.group.position.y=SHIP.y-SHIP_DOCK.y;
-  ship.group.rotation.y=SHIP.yaw;parent.add(ship.group);
+  // The pivot leans the hull into pitch and turns; the camera rides the level flight frame.
+  const pivot=new THREE.Group(),rest=SHIP.y-SHIP_DOCK.y;
+  pivot.position.y=rest;parent.add(pivot);
+  ship.group.rotation.y=SHIP.yaw;pivot.add(ship.group);
+  ship.lean=(pitch,roll,x=0,y=0)=>{pivot.rotation.set(pitch,0,roll,'YXZ');pivot.position.set(x,rest+y,0)};
   ship.group.traverse(object=>object.layers.set(3));
   const key=new THREE.DirectionalLight(0xe5efff,2.35);
   key.position.set(-18,22,28);key.layers.set(3);
