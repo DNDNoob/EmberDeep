@@ -39,6 +39,17 @@ Reply: `{"riddle": "...", "answer": "..."}`. One original riddle. The game asks 
 Body: `{"riddle": "...", "answer": "a shadow", "guess": "shadow"}`.
 Reply: `{"ok": true}` or `{"ok": false}`. The player's words come here. Accept a paraphrase. Do not send the answer back to the page.
 
+`POST /emberdeep/npc`
+Body:
+```json
+{"speaker": "bazaar_ossi", "name": "Ossi Dunewalk", "role": "a spice seller ...", "story": "...", "manner": "...", "knows": "...",
+ "secret": "", "mood": "friendly", "crawler": {"name": "Zed", "race": "Elf", "job": "Rogue", "level": 2},
+ "history": [{"who": "crawler", "text": "Tell me about yourself."}, {"who": "npc", "text": "..."}],
+ "topic": "market", "say": ""}
+```
+A merchant in the desert market door talking to the crawler. The back stories live in `src/bazaar-rules.js` (`PERSONAS`). `topic` is `self`, `market` or `others` when the crawler picked a question; `say` is what they typed instead (140 characters at most). `secret` is empty until the merchant likes the crawler enough. `history` is the last few lines between them.
+Reply: `{"line": "...", "warmth": 1}`. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
+
 ## Browser rules the service must follow
 
 The game page is served over https from GitHub Pages and calls `http://127.0.0.1`. Chrome allows this only if the service replies to the `OPTIONS` preflight with:

@@ -30,6 +30,20 @@
   #doorPartyStatus{padding:7px 10px;border-radius:4px;background:#181411ec;color:#ffe3bc}
   #roomHud [data-room-choice]{display:block;margin:6px auto 0;padding:7px 14px;max-width:88vw;pointer-events:auto;border:1px solid #6b5a48;border-radius:6px;background:#211b18f0;color:#e0d1c0;font:inherit;cursor:pointer}
   #roomHud [data-room-choice][aria-pressed="true"],#roomHud [data-room-choice]:focus-visible{border-color:#ffe0a8;background:#624326;color:#fff2d6}
+  #roomHud .bazaar-warn{display:inline-flex;flex-direction:column;gap:4px;margin-top:12vh;padding:16px 24px;max-width:min(88vw,460px);border:2px solid #e0a43a;border-radius:8px;background:#2a1a0cf2;color:#ffe6b8;letter-spacing:.03em}
+  #roomHud .bazaar-warn b{font-size:22px;color:#ffc84a;letter-spacing:.12em}
+  #roomHud .bazaar-warn em{color:#ffb070;font-style:normal;font-weight:bold}
+  #roomHud .bazaar-panel{display:inline-block;margin-top:5vh;padding:12px 16px 10px;width:min(90vw,440px);box-sizing:border-box;text-align:left;border:1px solid #8a6a40;border-radius:8px;background:#1e140cee;color:#f0e0c4;font-size:15px;letter-spacing:.02em;pointer-events:auto}
+  #roomHud .bazaar-panel>b{display:block;font-size:19px;color:#ffd27a}
+  #roomHud .bazaar-panel>i{display:block;font-size:12px;color:#b8a080;text-transform:uppercase;letter-spacing:.1em}
+  #roomHud .bazaar-panel p{margin:6px 0}
+  #roomHud .bazaar-panel .bz-line{font-style:italic;color:#ffe9c4}
+  #roomHud .bazaar-panel .bz-sub{color:#9fe0a0}
+  #roomHud .bazaar-panel [data-room-choice]{width:100%;text-align:left;margin:5px 0 0}
+  #roomHud .bazaar-panel .bz-off{opacity:.45}
+  #roomHud .bazaar-panel .bz-say{display:block;width:100%;box-sizing:border-box;margin:4px 0 2px;padding:7px 10px;border:1px solid #c89a50;border-radius:6px;background:#120c07;color:#fff2d6;font:inherit;pointer-events:auto}
+  #roomHud .bazaar-panel .bz-think{display:block;color:#d8b878;font-style:italic}
+  #roomHud .bazaar-panel>small{display:block;margin-top:8px;text-align:center}
   body.room-look-only #tFlash,body.room-look-only #tJump,body.room-look-only #tCrouch,body.room-choice #tCrouch,body.moose-table #tCrouch,body.room-cinematic #touch,body.room-no-use #tFlash,body.room-choice #tFlash{display:none!important}
   #moosePanel{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:clamp(10px,2.7vh,22px) 12px;box-sizing:border-box;pointer-events:none;z-index:7;color:#ecf4ed;text-align:center}
   .moose-info,.moose-console{width:min(100%,690px);box-sizing:border-box;background:rgba(13,24,29,.93);border:1px solid #536b62;border-radius:12px}

@@ -7,6 +7,9 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-10',title:'A door that smells of sun and spice',
+    body:'Somewhere in the deep there is a new strange door, warm to the touch, with the sound of a crowd behind it. The folk inside have stories of their own, and if you run the local AI helper, they will talk with you in your own words. Fair warning: it may take a while.'},
+
   {date:'2026-12-10',title:'The maze finds its voice',
     body:"Characters you meet down below can now speak their lines out loud, and you can set how loud they are with the new NPC voices slider in Settings. There is also an optional Live NPC voices setting for players running a voice server on their own computer."},
 

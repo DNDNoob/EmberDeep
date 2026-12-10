@@ -67,7 +67,7 @@ for (const f of files) {
 }
 
 // ---- asset catalog rule: names exported by src/assets/{creatures,props,characters}.js may only be imported from src/assets/ ----------
-const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js', 'orrery.js'];
+const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js', 'orrery.js', 'market.js'];
 const KIT_HELPERS = new Set(['material', 'group', 'mesh', 'batch']);   // generic names creatures.js shares with stillwood-detail.js; not models
 const WRAPPED = new Set(['nature.js', 'npc_kit.js', 'npc_recipes.js', 'ranger-model.js']);   // shared modules the catalog re-exports from
 const catalogNames = new Set();

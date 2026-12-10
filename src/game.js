@@ -1548,6 +1548,16 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  bazaar:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.12,0.46,0.48,6]);
+      for(const z of[-0.13,0.13])slab(f,[0.036,0.515,z],[0.006,0.98,0.1],[0.2,0.58,0.58,5]);
+      for(const y of[0.12,0.5,0.88])for(const z of[-0.2,-0.07,0.07,0.2])ball(f,[0.04,y,z],[0.008,0.012,0.012],[0.8,0.6,0.26,4]);
+      slab(f,[0.038,0.03,0],[0.01,0.06,0.5],[0.78,0.64,0.44,5]);
+      doorKnob(f,[0.8,0.6,0.26,4]);
+    },
+    glow:null
+  },
   rangerOverlook:{
     leaf(f){
       slab(f,[0.021,0.52,0],[0.04,1.04,0.5],[0.18,0.32,0.28,6]);
@@ -5680,6 +5690,17 @@ function rangerDraw(show,t){
 }
 
 let nearDoor=null;
+function spendRoomGems(n){
+  if(previewStamina){
+    if(previewStamina.mooseGems<n)return false;
+    previewStamina.mooseGems-=n;
+  }else{
+    if(wallet<n)return false;
+    wallet-=n;store.set('wallet',wallet);
+  }
+  return true;
+}
+function rewardRoomGems(n){if(previewStamina)previewStamina.mooseGems+=n;else{wallet+=n;R.gems+=n;store.set('wallet',wallet)}}
 const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fieldworkCue,fieldworkLimit:()=>DOOR_FIELDWORK[archiveRun?.mastery]?.moves||0,
   fieldworkSurvey:()=>!!DOOR_FIELDWORK[archiveRun?.mastery]?.evidenceTasks,
@@ -5731,17 +5752,16 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
       if(mooseWalkLock){usingLock=false;document.exitPointerLock()}
     }else if(mooseWalkLock&&!touch.on&&!pad.id)lock();
   },
-  spendMooseGems:n=>{
-    if(previewStamina){
-      if(previewStamina.mooseGems<n)return false;
-      previewStamina.mooseGems-=n;
-    }else{
-      if(wallet<n)return false;
-      wallet-=n;store.set('wallet',wallet);
-    }
-    return true;
-  },
-  rewardMooseGems:n=>{if(previewStamina)previewStamina.mooseGems+=n;else{wallet+=n;R.gems+=n;store.set('wallet',wallet)}},
+  spendMooseGems:spendRoomGems,
+  rewardMooseGems:rewardRoomGems,
+  // any room's purse: the wallet, or the pretend purse of a preview. spendGems returns false when it is short.
+  gemCount:()=>previewStamina?previewStamina.mooseGems:wallet,spendGems:spendRoomGems,rewardGems:rewardRoomGems,
+  // ask the host's local AI service (tools/mimic_brain.py) for something; resolves to its JSON, or null when it is off, slow or says no
+  brain:(path,body,ms=20000)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+    return fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal})
+      .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(t))},
+  // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
+  load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
   mob:(id,seed)=>rememberRoomMob(id,seed),
   archiving:()=>!!archiveRun,
@@ -6197,6 +6217,7 @@ function drawBeeSense(){
   const size=clamp(Math.hypot(item.x-P.x,item.z-P.z)*0.155,0.45,12);
   marker.position.set(item.x,kind==='shard'?0.54:0.77,item.z);marker.scale.set(size,size*0.5,1);marker.visible=true;
 }
+const ROOM_END_CTX={achieve:id=>achieveRoom(id),say:(t,secs)=>say(t,secs),sfx:(n,opt)=>sfx(n,opt),archiving:()=>!!archiveRun};
 function roomEnd(res){
   const fall=res.k==='dead'&&res.why==='fall';
   if(res.k==='warp'){
@@ -6207,6 +6228,9 @@ function roomEnd(res){
     return;
   }
   roomClose();
+  // a room that settles its own outcome (achievements, a toast) declares ended(res,ctx) on its descriptor
+  const ending=roomDef(res.why)?.ended;
+  if(ending){ending(res,ROOM_END_CTX);return}
   if(res.why==='rangerOverlook'){
     if(res.k==='rescue'&&!archiveRun){
       achieveRoom('rangerOverlook');

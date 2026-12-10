@@ -35,6 +35,11 @@
     "dmv_clerk": "Older clerk, weary monotone voice, passive-aggressive, very slow.",
     "birth_doctor": "Warm upbeat adult doctor, cheerful and encouraging.",
     "birth_nurse": "Adult woman, dry matter-of-fact voice, kind underneath.",
-    "ad_announcer": "Male infomercial announcer, over-the-top excited commercial voice; very fast legal-disclaimer delivery on fine print."
+    "ad_announcer": "Male infomercial announcer, over-the-top excited commercial voice; very fast legal-disclaimer delivery on fine print.",
+    "bazaar_scribe": "Older man, dry precise clerk voice, polite and a little bored, unhurried, faint desert-market accent.",
+    "bazaar_ossi": "Middle-aged woman, warm husky voice, cheerful and nosy, quick gossipy patter, laughs easily, faint desert-market accent.",
+    "bazaar_teb": "Old man, soft gentle voice, forgetful and kind, slow wandering pace, a little breathy, faint desert-market accent.",
+    "bazaar_ketch": "Older woman, sly theatrical voice, sweet but scheming, drawn-out words, delighted by surprises.",
+    "bazaar_gravel": "Big man, deep booming friendly voice, hearty and good-natured, short punchy sentences, laughs after a fight."
   }
 }

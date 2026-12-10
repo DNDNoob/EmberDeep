@@ -229,6 +229,46 @@
    "files": [
     "src/wheel-breaks.js"
    ]
+  },
+  "bazaar_scribe": {
+   "name": "The Registry Scribe",
+   "description": "Bearded scribe in a blue robe behind the Crawler Registry ledger in the desert market door room. Formal, dry, a little bored.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_ossi": {
+   "name": "Ossi Dunewalk",
+   "description": "Spice merchant in the desert market door room. Cheerful, nosy, and terrible at keeping quiet. Adult, warm, quick.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_teb": {
+   "name": "Teb the Lamp Seller",
+   "description": "Old lamp seller in the desert market door room. Gentle, forgetful, and very fond of his lamps. Elderly male, soft.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_ketch": {
+   "name": "Mother Ketch",
+   "description": "Loot box seller in the desert market door room. Sly, motherly, theatrical about her boxes. Older female.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_gravel": {
+   "name": "Gravel",
+   "description": "Pit fighter in the desert market door room. Big, friendly, loves a fair fight. Large adult male.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
   }
  },
  "lines": [
@@ -1954,6 +1994,676 @@
    "dynamic": true,
    "currently_voiced": "none",
    "note": "${surface.pad.name} is a pad name; line varies by pad; low/medium confidence."
+  },
+  {
+   "id": "bazaar_scribe.ask.01",
+   "speaker": "bazaar_scribe",
+   "text": "Name, folk and trade, please. Sign at the bottom.",
+   "context": "Crawler Registry, before you sign",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_scribe.sign.01",
+   "speaker": "bazaar_scribe",
+   "text": "Welcome to the market, ${C.name}. Try not to die in the pit.",
+   "context": "After you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_scribe.sheet.01",
+   "speaker": "bazaar_scribe",
+   "text": "All in order. The ink is still wet.",
+   "context": "Crawler Registry, your sheet after signing",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.gate.01",
+   "speaker": "bazaar_ketch",
+   "text": "Boxes are for registered crawlers, dear. Rules are rules.",
+   "context": "Loot box stall before you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.greet.01",
+   "speaker": "bazaar_ketch",
+   "text": "Dirt, copper, silver, gold. Every box a surprise.",
+   "context": "Loot box stall greeting",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.open.01",
+   "speaker": "bazaar_ketch",
+   "text": "Ooh. Let us see.",
+   "context": "When you open a loot box",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.self.01",
+   "speaker": "bazaar_ketch",
+   "text": "Thirty years I packed crates for crawlers going down. Too many crates came back without them, dear.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.self.02",
+   "speaker": "bazaar_ketch",
+   "text": "Every box holds something a crawler left behind. This way, the treasures keep travelling.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.market.01",
+   "speaker": "bazaar_ketch",
+   "text": "The registry is not paperwork, dear. It is how I know who to wait up for.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.market.02",
+   "speaker": "bazaar_ketch",
+   "text": "Pay first, open second, no peeking. Rules are rules.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.others.01",
+   "speaker": "bazaar_ketch",
+   "text": "Teb still owes me a candle from the day he arrived. I will collect it one day.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.others.02",
+   "speaker": "bazaar_ketch",
+   "text": "Gravel stacks my boxes without being asked. I feed him dates. It works out.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.unheard.01",
+   "speaker": "bazaar_ketch",
+   "text": "Speak up, dear. My ears are older than this market.",
+   "context": "When you type something and the local AI is not running",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.ai.01",
+   "speaker": "bazaar_ketch",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.gate.01",
+   "speaker": "bazaar_gravel",
+   "text": "No name in the registry, no fight. I do not punch strangers.",
+   "context": "The pit before you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.greet.01",
+   "speaker": "bazaar_gravel",
+   "text": "A friendly bout? To the first one down.",
+   "context": "The pit, before a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.won.01",
+   "speaker": "bazaar_gravel",
+   "text": "Good fight! Again?",
+   "context": "After you win a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.lost.01",
+   "speaker": "bazaar_gravel",
+   "text": "You will feel that tomorrow. Again?",
+   "context": "After you lose a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.yield.01",
+   "speaker": "bazaar_gravel",
+   "text": "No shame in it. Again?",
+   "context": "After you yield a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.self.01",
+   "speaker": "bazaar_gravel",
+   "text": "I guarded caravans once. I fought too hard one night. Now I only fight for fun.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.self.02",
+   "speaker": "bazaar_gravel",
+   "text": "First one down loses. Then I help them up. That is the rule.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.market.01",
+   "speaker": "bazaar_gravel",
+   "text": "Good sand here. Soft to land on.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.market.02",
+   "speaker": "bazaar_gravel",
+   "text": "Teb's lamps are the only light I trust at night.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.others.01",
+   "speaker": "bazaar_gravel",
+   "text": "Ossi talks too much. She would also give you her last coin.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.others.02",
+   "speaker": "bazaar_gravel",
+   "text": "Mother Ketch scolds me and feeds me dates. I would not change either.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.unheard.01",
+   "speaker": "bazaar_gravel",
+   "text": "Hm. Say it plainer.",
+   "context": "When you type something and the local AI is not running",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.ai.01",
+   "speaker": "bazaar_gravel",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lamp.01",
+   "speaker": "bazaar_teb",
+   "text": "My lamp! Oh, my lamp. You have a good heart, friend.",
+   "context": "When you give back the brass lamp",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.01",
+   "speaker": "bazaar_ossi",
+   "text": "Ah, a new face! New faces mean new gossip. Sit, sit.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.02",
+   "speaker": "bazaar_ossi",
+   "text": "Back again? The cinnamon missed you.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.03",
+   "speaker": "bazaar_ossi",
+   "text": "You again! Good. I was getting bored of honest customers.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.01",
+   "speaker": "bazaar_ossi",
+   "text": "The pit fighter, Gravel? Soft as a date inside. Do not tell him I said so.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.02",
+   "speaker": "bazaar_ossi",
+   "text": "Teb at the lamp stall has lost his best lamp again. Again!",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.03",
+   "speaker": "bazaar_ossi",
+   "text": "This market moves every night, you know. Nobody remembers setting up. Nobody minds.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.04",
+   "speaker": "bazaar_ossi",
+   "text": "The sand here gets into everything. Boots, teeth, dreams.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.secret.01",
+   "speaker": "bazaar_ossi",
+   "text": "Between us? I came through a door too, years ago. I liked the smell, so I stayed. The door is still behind my stall.",
+   "context": "Ask what they are hiding, when they like you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.01",
+   "speaker": "bazaar_ossi",
+   "text": "Secrets cost more than spices, friend.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.02",
+   "speaker": "bazaar_ossi",
+   "text": "Hmm? Oh, no, nothing. Lovely weather.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.03",
+   "speaker": "bazaar_ossi",
+   "text": "Ask me again when we are better friends.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.win.01",
+   "speaker": "bazaar_ossi",
+   "text": "Fine, fine! You drive a hard bargain. A coin off your next box.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.win.02",
+   "speaker": "bazaar_ossi",
+   "text": "Ha! For you, a discount. Do not tell the others.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.lose.01",
+   "speaker": "bazaar_ossi",
+   "text": "That is not haggling, that is begging. No.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.lose.02",
+   "speaker": "bazaar_ossi",
+   "text": "Ossi was born at night, but not last night.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.sour.01",
+   "speaker": "bazaar_ossi",
+   "text": "You again. My prices just went up.",
+   "context": "Greeting when they dislike you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.self.01",
+   "speaker": "bazaar_ossi",
+   "text": "I sold umbrellas once, in a city where it never stopped raining. Then I found a door, and the sun found me.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.self.02",
+   "speaker": "bazaar_ossi",
+   "text": "I collect stories, friend. Everyone here owes me at least one. You too, now.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.market.01",
+   "speaker": "bazaar_ossi",
+   "text": "The market packs itself up every night and sets itself down somewhere new. Nobody remembers doing it. Nobody minds.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.market.02",
+   "speaker": "bazaar_ossi",
+   "text": "Do not trust the cheap dates at the end of the row. Trust me. Mostly.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.others.01",
+   "speaker": "bazaar_ossi",
+   "text": "Teb forgets everything except his lamps. I bring him tea and pretend it is an accident.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.others.02",
+   "speaker": "bazaar_ossi",
+   "text": "Mother Ketch knows everyone's real name. Everyone's. It is terrifying.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.unheard.01",
+   "speaker": "bazaar_ossi",
+   "text": "Hm? Say that again, friend. The market is loud today.",
+   "context": "When you type something and the local AI is not running",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.ai.01",
+   "speaker": "bazaar_ossi",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.01",
+   "speaker": "bazaar_teb",
+   "text": "Hello, hello. Mind the lamps.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.02",
+   "speaker": "bazaar_teb",
+   "text": "Oh, a customer. Or a friend? Both are good.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.03",
+   "speaker": "bazaar_teb",
+   "text": "You came back. The lamps are pleased.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.01",
+   "speaker": "bazaar_teb",
+   "text": "Every lamp has a story. This one has three.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.02",
+   "speaker": "bazaar_teb",
+   "text": "I had a brass lamp, the best one. I set it down somewhere. Somewhere in the market.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.03",
+   "speaker": "bazaar_teb",
+   "text": "If you see a lamp that is not on my table, it is mine. Probably.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.secret.01",
+   "speaker": "bazaar_teb",
+   "text": "The brass lamp is not for sale, even if you find it. It is the one I came here with. It shows you the way home.",
+   "context": "Ask what they are hiding, when they like you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.deflect.01",
+   "speaker": "bazaar_teb",
+   "text": "Oh, that? It is nothing. Look at this lamp instead.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.deflect.02",
+   "speaker": "bazaar_teb",
+   "text": "I forget. I forget a lot.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.win.01",
+   "speaker": "bazaar_teb",
+   "text": "You talk like a poet. All right, a coin off.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.win.02",
+   "speaker": "bazaar_teb",
+   "text": "For a friend of lamps, a little less.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lose.01",
+   "speaker": "bazaar_teb",
+   "text": "Oh, no, I could not. The lamps would be upset.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lose.02",
+   "speaker": "bazaar_teb",
+   "text": "Hmm. No, I do not think so.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.sour.01",
+   "speaker": "bazaar_teb",
+   "text": "Please be careful with the lamps.",
+   "context": "Greeting when they dislike you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.self.01",
+   "speaker": "bazaar_teb",
+   "text": "I kept a lighthouse once, I think. Or my father did. There was a great deal of sea.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.self.02",
+   "speaker": "bazaar_teb",
+   "text": "Every lamp here came from someone passing through. I remember their stories better than my own.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.market.01",
+   "speaker": "bazaar_teb",
+   "text": "They say the market takes a little memory as rent each night. I have been here a long time.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.market.02",
+   "speaker": "bazaar_teb",
+   "text": "When the sun goes down, the whole street glows. That is my favorite part.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.others.01",
+   "speaker": "bazaar_teb",
+   "text": "Ossi brings me tea. She says it is by accident. It is never by accident.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.others.02",
+   "speaker": "bazaar_teb",
+   "text": "Gravel mended my awning once and would not take a single coin. A good man.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.unheard.01",
+   "speaker": "bazaar_teb",
+   "text": "Oh, I am sorry, friend. I drifted off. What were we saying?",
+   "context": "When you type something and the local AI is not running",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.ai.01",
+   "speaker": "bazaar_teb",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
   }
  ],
  "spelling_flags": [],
