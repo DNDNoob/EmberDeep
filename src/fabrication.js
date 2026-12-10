@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
 import {fetchFabrication} from './fabrication-access.js';
+import {buildTextPropHere,localPropBytes,localTextProps,propArriving,warmLocalPlanner} from './ai/fabricate-local.js';
 import {
   FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
   MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
@@ -24,10 +25,20 @@ export function fetchFabricationAsset(id){
   if(!validFabricationAsset(id))return Promise.reject(new Error('Invalid prop ID.'));
   if(assets.has(id))return assets.get(id);
   if(assets.size>=24)assets.delete(assets.keys().next().value);
-  const loaded=fetchFabrication('/assets/'+id).then(async response=>{
+  // a prop built in this browser (or sent by another player) first, then the fabrication service, then a short wait
+  // for one that another player is still sending
+  const fromService=()=>fetchFabrication('/assets/'+id).then(async response=>{
     const bytes=Number(response.headers.get('Content-Length'));
     if(!response.ok||!bytes||bytes>MAX_FABRICATION_BYTES)throw new Error('This prop is unavailable.');
     return decodeFabricationMesh(await response.arrayBuffer());
+  });
+  const loaded=localPropBytes(id).then(async local=>{
+    if(local)return decodeFabricationMesh(local);
+    try{return await fromService()}
+    catch(error){
+      if(await propArriving(id)){const sent=await localPropBytes(id);if(sent)return decodeFabricationMesh(sent)}
+      throw error;
+    }
   }).catch(error=>{
     if(assets.get(id)===loaded)assets.delete(id);
     throw error;
@@ -89,7 +100,7 @@ export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=f
   return material;
 }
 
-export function createFabricationPanel({canUse,startPreview,rotatePrint,announce}){
+export function createFabricationPanel({canUse,startPreview,rotatePrint,announce,builtHere}){
   const input=document.getElementById('fabricationPrompt');
   const method=document.getElementById('fabricationMethod');
   const generate=document.getElementById('fabricationGenerate');
@@ -97,6 +108,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
   const rotate=document.getElementById('fabricationScreenRotate');
   const status=document.getElementById('fabricationStatus');
   let asset=null,working=false,available=false,checking=false,demo=false,imageAvailable=false,openTextAvailable=false,message='';
+  let serviceUp=false;   // the fabrication service answered; without it only props built on this computer are possible
   let autoScale=1,turn=0,statusRevision=0;
   function draw(){
     generate.disabled=working||!available||input.value.trim().length<3;
@@ -108,6 +120,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
     method.disabled=working||!available;
     let hint='';
     if(demo&&method.value==='image')hint='Demo mode uses a sample turnaround.';
+    else if((method.value==='text'||!imageAvailable)&&!serviceUp)hint='Building text props on this computer. Describe the prop’s shape, parts, and colors.';
     else if(method.value==='text'||!imageAvailable)hint=openTextAvailable
       ?'Describe the prop’s shape, parts, and colors.'
       :'Mugs, balls, bushes, and pines are available. Connect a local text model for other props.';
@@ -136,13 +149,29 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
     message='Prop ready. Preview it in the fabrication bay.';
     announce('Ready to place',asset);
   }
+  // a text prop on this computer first; the service takes over when the browser hands it off
+  async function buildHere(prompt){
+    const built=await buildTextPropHere(prompt,{onPhase:phase=>{message=phase+'…';draw();announce(phase)}});
+    await fetchFabricationAsset(built.asset);
+    builtHere?.(built.asset,built.buffer);
+    asset=built.asset;
+    autoScale=Math.max(MIN_FABRICATION_SCALE,Math.min(MAX_FABRICATION_SCALE,built.scale||1));
+    message='Prop ready. Preview it in the fabrication bay.';
+    announce('Ready to place',asset);
+  }
   generate.onclick=async()=>{
     if(working||!available||!canUse())return;
     working=true;asset=null;turn=0;message='Starting fabrication…';draw();
     announce('Starting fabrication');
+    const prompt=input.value.trim();
     try{
+      if(method.value==='text'&&localTextProps()){
+        try{await buildHere(prompt);return}
+        catch(error){if(!error.handOff||!serviceUp)throw error}
+        message='Handing the prop to the fabrication service…';draw();
+      }
       const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:input.value.trim(),mode:method.value})});
+        body:JSON.stringify({prompt,mode:method.value})});
       if(!/^[a-f0-9]{32}$/.test(job.id))throw new Error('The fabrication service returned an invalid job.');
       if(FABRICATION_PHASES.includes(job.phase))announce(job.phase);
       await finish(job);
@@ -168,14 +197,22 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
       const revision=++statusRevision;
       if(refresh){available=false;asset=null;assets.clear()}
       checking=true;message='';draw();
+      warmLocalPlanner();
       api('/status').then(result=>{
         if(revision!==statusRevision)return;
-        available=result.available===true;demo=result.demo===true;
+        serviceUp=result.available===true;
+        available=serviceUp||localTextProps();demo=result.demo===true;
         imageAvailable=result.imageAvailable===true||demo;
-        openTextAvailable=result.openTextAvailable===true;
+        openTextAvailable=result.openTextAvailable===true||localTextProps();
         method.querySelector('option[value="image"]').disabled=!imageAvailable;
+        if(!imageAvailable)method.value='text';
         if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':'The fabrication service is offline.';
-      }).catch(()=>{if(revision===statusRevision)message='The fabrication service is offline.'}).finally(()=>{
+      }).catch(()=>{
+        if(revision!==statusRevision)return;
+        serviceUp=false;available=localTextProps();openTextAvailable=available;
+        method.querySelector('option[value="image"]').disabled=true;method.value='text';
+        if(!available)message='The fabrication service is offline.';
+      }).finally(()=>{
         if(revision===statusRevision){checking=false;draw()}
       });
   }

@@ -1,0 +1,22 @@
+/* ---------- Which Kokoro voice each NPC uses in the browser ----------
+   Kokoro has fixed preset voices and can't copy or design one, so each speaker in tools/voice/voices.json gets the
+   closest preset by hand: [voice, speed]. A speaker that isn't listed gets a steady pick by its name. */
+export const KOKORO_VOICES={
+  narrator:['bm_fable',1],keeper:['bm_george',0.9],ilse:['af_sarah',1.05],brakk:['am_onyx',0.92],pat:['am_puck',1.08],
+  smith:['am_fenrir',0.9],brewer:['bm_lewis',0.95],salesman:['am_eric',1.15],crunch_gremlin:['am_echo',1.15],
+  tickle_monster:['af_sky',1.12],granny:['bf_isabella',0.9],theater_teens:['af_nova',1.1],riddler:['bm_fable',0.82],
+  honey_runner:['am_michael',0.9],ship_computer:['af_alloy',1],boss_ratbag:['am_puck',1.15],boss_boogie:['am_liam',1.05],
+  boss_gloop:['am_onyx',0.8],boss_dill:['am_adam',0.95],boss_tallow:['af_nicole',0.88],boss_mimic:['am_echo',1.1],
+  boss_suckalot:['bm_daniel',0.95],boss_cuckoo:['af_jessica',1.15],boss_heart:['am_fenrir',0.78],
+  walmart_shopper:['bf_emma',0.92],walmart_cashier:['af_river',0.95],dmv_intercom:['am_michael',1],dmv_clerk:['bm_lewis',0.85],
+  birth_doctor:['am_liam',1.05],birth_nurse:['af_bella',1],ad_announcer:['am_puck',1.2],
+  bazaar_scribe:['bm_daniel',0.95],bazaar_ossi:['af_aoede',1.08],bazaar_teb:['bm_lewis',0.88],bazaar_ketch:['bf_alice',0.95],
+  bazaar_gravel:['am_fenrir',1],
+};
+const SPARE=['am_michael','af_heart','bm_george','af_bella','am_adam','bf_emma','am_liam','af_kore'];
+export function kokoroVoice(speaker){
+  const s=String(speaker||'narrator');
+  if(KOKORO_VOICES[s])return KOKORO_VOICES[s];
+  let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))>>>0;
+  return [SPARE[h%SPARE.length],1];
+}

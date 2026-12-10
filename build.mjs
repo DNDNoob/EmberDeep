@@ -21,8 +21,10 @@ const glitchClips=Object.fromEntries(GLITCHES.map(({id,archive})=>{
 const shipVoice=Object.fromEntries(readdirSync('src/art/ship-voice').filter(file=>file.endsWith('.mp3')).map(file=>[
   file.slice(0,-4),readFileSync('src/art/ship-voice/'+file).toString('base64')
 ]));
+// the AI worker (src/ai/worker.js) is bundled on its own and inlined as a string; local-ai.js starts it from a blob URL
+const aiWorker=(await build({entryPoints:['src/ai/worker.js'],bundle:true,format:'esm',minify:!dev,write:false,target:'es2022',legalComments:'none'})).outputFiles[0].text;
 const r=await build({entryPoints:['src/game.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none',
-  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice)},
+  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice),__AI_WORKER__:JSON.stringify(aiWorker)},
   alias:{'three/addons':'./node_modules/three/examples/jsm'}});
 const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const shell=readFileSync('src/shell.html','utf8');

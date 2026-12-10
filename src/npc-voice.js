@@ -3,7 +3,8 @@
 
    Prerecorded clips live in voice/<speaker>/<id>.ogg next to index.html (ids and speakers: voice-lines.js, generated from tools/voice/voice-lines.json).
    They are fetched lazily the first time a line is spoken, cached, and everything stays silent on file:// or a 404, so the clips can be added later.
-   Lines the game builds at run time have no clip: sayText() asks an optional local voice server (Settings: "Live NPC voices", off by default).
+   Lines the game builds at run time have no clip: sayText() speaks them live (Settings: "Live NPC voices", off by default), first with Kokoro
+   in the player's browser when "Run AI on this computer" is on (ai/local-ai.js), otherwise or when that is too slow with the voice server.
 
    Call sites stay thin, one call each:
      speak(text,{speaker,pos})        the line you already picked: its clip if the catalog knows the text, else live voice, else silence
@@ -16,6 +17,8 @@
    Graph: source -> gain -> pan -> npc bus (the "NPC voices" slider, music.js) -> master. */
 import {VOICE_LINES} from './voice-lines.js';
 import {clampMM as clamp} from './lib/math.js';
+import {voice as browserTts} from './ai/local-ai.js';
+import {kokoroVoice} from './ai/kokoro-voices.js';
 
 export {VOICE_LINES};
 export const CLIP_DIR='voice/';
@@ -43,7 +46,7 @@ export function initNpcVoice(ctx,npcBus,storage,opts){
 }
 export const getNpcVoiceSettings=()=>({live:cfg.live,url:cfg.url});
 export function setNpcVoiceSettings(o){
-  if(o.live!=null){cfg.live=!!o.live;if(store)store.set('npcLive',cfg.live);health.at=-1e9}
+  if(o.live!=null){cfg.live=!!o.live;if(store)store.set('npcLive',cfg.live);health.at=-1e9;if(cfg.live)browserTts.warm()}
   if(o.url!=null){cfg.url=String(o.url).trim().replace(/\/+$/,'')||DEFAULT_URL;if(store)store.set('npcUrl',cfg.url);health.at=-1e9}
   syncUi();
 }
@@ -113,9 +116,26 @@ function start(buf,id,speaker,pos,ticket,range=RANGE){
   return h;
 }
 
-// speak with live voice if enabled and the server answers; resolves a handle or null
+// Kokoro in the browser: an AudioBuffer, or null when it is off, too slow or failed (the voice server goes next)
+async function browserSynth(text,speaker){
+  const key='kokoro|'+speaker+'|'+text;
+  if(made.has(key))return made.get(key);
+  const [v,speed]=kokoroVoice(speaker);
+  const r=await browserTts.say(text,v,speed);
+  if(!r||!r.samples.length)return null;
+  const buf=ac.createBuffer(1,r.samples.length,r.rate);buf.copyToChannel(r.samples,0);
+  made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);
+  return buf;
+}
+// speak with live voice if enabled: Kokoro in the browser first, then the voice server; resolves a handle or null
 async function live(text,speaker,voice,pos,ticket,id,range){
-  if(!cfg.live||!ac||!await serverUp())return null;
+  if(!cfg.live||!ac)return null;
+  if(!voice&&browserTts.usable()){   // a named server voice (voice) is one Kokoro doesn't have
+    const buf=await browserSynth(text,speaker);
+    if(buf)return start(buf,id||null,speaker,pos,ticket,range);
+    if(want.get(speaker)!==ticket)return null;
+  }
+  if(!await serverUp())return null;
   try{return start(await synth(text,speaker,voice),id||null,speaker,pos,ticket,range)}
   catch(e){
     // the server answered but refused this one line (an unknown voice, say): skip the line, keep the server.
