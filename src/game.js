@@ -92,6 +92,10 @@ import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js'
 import {clamp} from './lib/math.js';
 import {tone,noise,sfx,bindAudio,setSfxEnv} from './sfx.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
+import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
+import {askInBrowser} from './ai/brain-prompts.js';
+import {createAiRelay} from './ai/host-relay.js';
+import {acceptSharedProp,localPropBytes} from './ai/fabricate-local.js';
 
 const $ = id => document.getElementById(id);
 const phoneSettings=document.querySelector('.phone-settings');
@@ -5757,10 +5761,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   rewardMooseGems:rewardRoomGems,
   // any room's purse: the wallet, or the pretend purse of a preview. spendGems returns false when it is short.
   gemCount:()=>previewStamina?previewStamina.mooseGems:wallet,spendGems:spendRoomGems,rewardGems:rewardRoomGems,
-  // ask the host's local AI service (tools/mimic_brain.py) for something; resolves to its JSON, or null when it is off, slow or says no
-  brain:(path,body,ms=20000)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
-    return fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal})
-      .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(t))},
+  // ask the AI: the model in this browser first, then the AI helper (tools/mimic_brain.py); resolves to its JSON, or null when neither answers
+  brain:(path,body,ms=20000)=>brainPost(path,body,ms),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
@@ -7158,7 +7160,7 @@ function mpOpen(code){
   resetFabrication(true);
   resetSharedLift();
   const room=openRoom(code,MP.local);MP.room=room;MP.id=room.id;
-  room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host)mpSend(mpCfg(),id);if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
+  room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host){mpSend(mpCfg(),id);void aiRelay.announce(id)}if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
   room.onPeerLeave=id=>mpGone(id);
   room.onPeerStream=(st,id)=>{if(MP.room===room){initAudio();VOX.attach(id,st)}};
   room.onBinary=(buf,meta,from)=>{if(MP.room===room&&from)try{mpBinary(buf,meta||{},from)}catch(e){console.warn('emberdeep clip',e)}};
@@ -7167,6 +7169,7 @@ function mpOpen(code){
   hostedFabrication.tick();
 }
 function mpLeave(endIfDown){
+  aiRelay.reset();
   hostedFabrication.leave();
   if(doorVisit)roomLeave();
   resetDoorParties();
@@ -7298,6 +7301,7 @@ function mpRestoreRun(r){
   say(`You joined ${hostName()}'s game`,3);
 }
 function mpGone(id){
+  aiRelay.peerLeft(id);
   phoneCalls.peerLeft(id);
   const p=MP.peers.get(id);MP.peers.delete(id);VOX.detach(id);
   hostedFabrication.peerLeft(id);
@@ -7711,12 +7715,21 @@ function chatTick(){
 }
 function mpVoiceUI(){
   const host=MP.on&&MP.host;
-  $('hostOpts').hidden=!host;$('brainOpts').hidden=!host;
+  $('hostOpts').hidden=!host;$('brainOpts').hidden=!host;$('shareAiOpts').hidden=!host;
   document.querySelectorAll('.proxChk').forEach(el=>{el.checked=MP.prox;el.disabled=MP.on&&!MP.host});$('mimicChk').checked=MP.mimicOn;
   $('brainLine').textContent=BRAIN.on?(BRAIN.ok===true?'Local AI is answering.':BRAIN.ok===false?'Local AI is not answering; the mimic picks lines itself.':'Waiting for the first clip.'):'';
-  $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`:'';
+  const hs=MP.on&&MP.guest?aiRelay.hostShares():null,shared=hs&&(hs.brain||hs.voice)?` The host's ${hs.brain&&hs.voice?'AI and voices help':hs.brain?'AI helps':'voices help'} when your computer can't keep up.`:'';
+  $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`+shared:'';
 }
 useStore(store);bindNpcVoiceUi();
+// "Run AI on this computer": the browser's own models answer first, then the AI helper address below (ai/local-ai.js)
+initLocalAi(store);
+{const syncLocalAi=()=>{
+  document.querySelectorAll('.localAiChk').forEach(el=>{el.checked=localAiEnabled()});
+  const line=localAiLine();document.querySelectorAll('.localAiLine').forEach(el=>{if(el.textContent!==line)el.textContent=line});
+};
+document.querySelectorAll('.localAiChk').forEach(el=>el.addEventListener('change',()=>setLocalAi(el.checked)));
+onLocalAiChange(syncLocalAi);syncLocalAi();}
 onVolumes(v=>{
   const volumes={voices:v.voices,mic:v.mic};
   VOX.setVolumes(volumes);callVoice.setVolumes(volumes);
@@ -7750,6 +7763,11 @@ VOX.onClip=(buf,len,peak,type)=>{
   mimicHear(MP.id,c);
 };
 function mpBinary(buf,meta,from){
+  if(aiRelay.onBinary(buf,meta,from))return;
+  if(meta.c==='prop'&&typeof meta.asset==='string'&&buf){   // a prop another player built on their computer
+    void acceptSharedProp(meta.asset,buf instanceof ArrayBuffer?buf:buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));
+    return;
+  }
   if(meta.c==='clip'&&typeof meta.key==='string'&&meta.key.startsWith(from+':')&&buf&&buf.byteLength<=200000){
     const c={key:meta.key,buf:buf instanceof ArrayBuffer?buf:buf.buffer,len:+meta.len||0,peak:+meta.peak||0,type:meta.type};
     if(!!meta.cp!==COPY.ok.has(from))mimicCopySet(from,!!meta.cp);
@@ -7811,6 +7829,20 @@ function mimicLineAsk(id){
 // the moment returns {key}. Anything that fails just falls back to the built-in choice.
 // the service moved from port 7792 to 7794; a saved old default follows it
 const BRAIN={on:!!store.get('brain',false),url:String(store.get('brainUrl','http://127.0.0.1:7794/emberdeep')).replace('127.0.0.1:7792/','127.0.0.1:7794/'),next:'',busy:false,ok:null};
+// "Players in my game use this AI too": guests' asks reach this computer's helper and voice server through the room (ai/host-relay.js)
+let SHARE_AI=store.get('shareAi',true)!==false;
+const aiRelay=createAiRelay({
+  send:(m,to)=>mpSend(m,to),
+  sendBinary:(buf,meta,to)=>{if(MP.on&&MP.room)MP.room.sendBinary(buf,meta,to)},
+  hostId:()=>MP.guest?MP.hostId:null,
+  sharing:()=>({any:MP.on&&MP.host&&SHARE_AI,brain:BRAIN.on,voice:true}),
+  helper:(path,body)=>helperPost(path,body,20000),
+  speech:(text,speaker,voice)=>npcVoice.serverSpeech(text,speaker,voice),
+  offers:async()=>({brain:BRAIN.on,voice:await npcVoice.voiceServerUp().catch(()=>false)}),
+});
+const aiShareChanged=()=>{if(MP.on&&MP.host)void aiRelay.announce()};
+setInterval(aiShareChanged,60000);   // the voice server may come up (or go down) while the room is open
+npcVoice.setRoomVoice((text,speaker,voice)=>MP.guest&&aiRelay.hostShares().voice?aiRelay.say(text,speaker,voice):Promise.resolve(null));
 const RID={s:null,open:false};
 function spawnRiddler(floor){
   const plan=floor&&floor.riddler;
@@ -7872,6 +7904,25 @@ function riddleApply(m){
   if((m.st|0)===2)s.state=2;
   if(m.say){say(String(m.say).slice(0,240),3.2);speak(String(m.say).slice(0,240),{speaker:'riddler',pos:s})}
 }
+// one ask of the AI: the model in this browser first, then the host's AI when a guest's host shares it, then the AI helper (BRAIN.url); null when none answers
+async function brainPost(path,body,ms=20000){
+  const here=await askInBrowser(browserText,path,body).catch(()=>null);
+  if(here)return here;
+  if(MP.guest&&aiRelay.hostShares().brain){   // a room whose host shares its AI: the host's helper next
+    const j=await aiRelay.ask(path,body,ms);
+    if(j)return j;
+  }
+  return helperPost(path,body,ms);
+}
+// one ask of this computer's AI helper (BRAIN.url) only
+async function helperPost(path,body,ms=20000){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+  try{
+    const r=await fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
+    const j=r.ok?await r.json():null;BRAIN.ok=!!j;return j;
+  }catch{BRAIN.ok=false;return null}
+  finally{clearTimeout(t)}
+}
 function riddleSpeak(s){
   if(!s.riddle||s.said||s.state===2||s.tries>=3)return;
   if(Math.hypot(s.x-P.x,s.z-P.z)>3.5)return;
@@ -7882,11 +7933,10 @@ function riddleFetch(s){
   const salt=String(R.seed)+'#'+R.depth+'#'+s.gx+','+s.gy+'#'+Math.random().toString(36).slice(2);
   const done=(riddle,answer,local)=>{s.busy=false;s.riddle=String(riddle).slice(0,240);s.answer=String(answer).slice(0,80);s.local=!!local;s.said=false;riddleBroadcast(s,'');riddleSpeak(s)};
   const fb=()=>{const q=fallbackRiddle(salt);done(q.riddle,q.answer,true)};
-  fetch(BRAIN.url+'/riddle',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({depth:R.depth,salt})})
-    .then(r=>r.ok?r.json():null).then(j=>{
-      if(j&&typeof j.riddle==='string'&&j.riddle.trim()&&typeof j.answer==='string'&&j.answer.trim()){BRAIN.ok=true;done(j.riddle,j.answer,false)}
-      else fb();
-    }).catch(()=>{BRAIN.ok=false;fb()});
+  brainPost('/riddle',{depth:R.depth,salt}).then(j=>{
+    if(j&&typeof j.riddle==='string'&&j.riddle.trim()&&typeof j.answer==='string'&&j.answer.trim())done(j.riddle,j.answer,false);
+    else fb();
+  });
 }
 function riddleJudge(s,guess){
   if(!s||s.judging||s.state===2||s.tries>=3)return;
@@ -7900,10 +7950,7 @@ function riddleJudge(s,guess){
     riddleBroadcast(s,line);say(line,3);speak(line,{speaker:'riddler',pos:s});
   };
   if(s.local||!s.answer){finish(riddleMatch(g,s.answer));return}
-  fetch(BRAIN.url+'/judge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({riddle:s.riddle,answer:s.answer,guess:g})})
-    .then(r=>r.ok?r.json():null).then(j=>{
-      if(j&&typeof j.ok==='boolean'){BRAIN.ok=true;finish(j.ok)}else finish(riddleMatch(g,s.answer));
-    }).catch(()=>{BRAIN.ok=false;finish(riddleMatch(g,s.answer))});
+  brainPost('/judge',{riddle:s.riddle,answer:s.answer,guess:g}).then(j=>finish(j&&typeof j.ok==='boolean'?j.ok:riddleMatch(g,s.answer)));
 }
 function riddleSubmit(){
   const s=RID.s,guess=RID.input?RID.input.value:'';riddleClose();if(!s)return;
@@ -7924,14 +7971,14 @@ function mimicHear(id,c){
 }
 function mimicAsk(id){
   const L=(CLIPS.get(id)||[]).filter(c=>c.text);
-  if(!BRAIN.on||BRAIN.busy||L.length<2)return;
+  if(!BRAIN.on&&!localAiEnabled()||BRAIN.busy||L.length<2)return;
   const as=id===MP.id?myName():(MP.peers.get(id)||{name:'Delver'}).name,vp=MP.peers.get(MIM.vic);
   const body={as,victim:MIM.vic===MP.id?myName():(vp?vp.name:'someone'),depth:R.depth,dark:F.back&&F.blk===2,
     distance:r2(MIM.vic===MP.id?Math.hypot(MIM.x-P.x,MIM.z-P.z):vp?Math.hypot(MIM.x-vp.x,MIM.z-vp.z):99),last:MIM.lastKey,
     clips:L.map(c=>({key:c.key,text:c.text,seconds:c.len}))};
   BRAIN.busy=true;
-  fetch(BRAIN.url+'/pick',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
-    .then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j.key==='string')BRAIN.next=j.key}).catch(()=>{BRAIN.ok=false}).finally(()=>{BRAIN.busy=false});
+  (BRAIN.on?brainPost('/pick',body):askInBrowser(browserText,'/pick',body).catch(()=>null))
+    .then(j=>{if(j&&typeof j.key==='string')BRAIN.next=j.key}).finally(()=>{BRAIN.busy=false});
 }
 function mimicPick(id){
   // a new line in their copied voice about half the time, each said once
@@ -8089,7 +8136,9 @@ function mimicTick(dt){
 }
 function mimicTagName(){const M=MIM;if(M.st!==1)return null;return M.as===MP.id?myName():(MP.peers.get(M.as)||{name:'Delver'}).name}
 $('brainChk').checked=BRAIN.on;$('brainUrl').value=BRAIN.url;
-$('brainChk').addEventListener('change',()=>{BRAIN.on=$('brainChk').checked;store.set('brain',BRAIN.on);BRAIN.ok=null;if(BRAIN.on&&MP.host)for(const [id,L] of CLIPS)for(const c of L)if(!c.text)mimicHear(id,c)});
+$('shareAiChk').checked=SHARE_AI;
+$('shareAiChk').addEventListener('change',()=>{SHARE_AI=$('shareAiChk').checked;store.set('shareAi',SHARE_AI);aiShareChanged()});
+$('brainChk').addEventListener('change',()=>{BRAIN.on=$('brainChk').checked;store.set('brain',BRAIN.on);BRAIN.ok=null;aiShareChanged();if(BRAIN.on&&MP.host)for(const [id,L] of CLIPS)for(const c of L)if(!c.text)mimicHear(id,c)});
 $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim().replace(/\/+$/,'');store.set('brainUrl',BRAIN.url);BRAIN.ok=null});
 
 /* ---------- input ---------- */
@@ -9810,6 +9859,8 @@ function fabricationNotice(message){
 }
 function publishFabrication(to){
   mpSend({k:'fabricationState',revision:fabricationRevision,placed:fabricated,time:Date.now()},to);
+  // a player who just joined gets the props that were built on someone's computer and exist nowhere else
+  if(to&&MP.room)for(const rec of fabricated)void localPropBytes(rec.asset).then(b=>{if(b)MP.room.sendBinary(b,{c:'prop',asset:rec.asset},to)});
 }
 function fabricatorUsesTerminal(){
   return state==='title'&&activeStation==='fabrication'&&!hub.riding&&fabricationDeskReach(hub.presence);
@@ -9818,6 +9869,8 @@ const fabricationPanel=createFabricationPanel({
   canUse:fabricatorUsesTerminal,
   startPreview(asset,data,scale,turn){closeStation();hub.fabrication.preview(asset,data,scale,turn)},
   rotatePrint:(asset,turn)=>hub.rotateFabricationPrint(asset,turn),
+  // a prop built on this computer: the others in the room get its bytes so they can see it once it's placed
+  builtHere:(asset,buffer)=>{if(MP.on&&MP.room)MP.room.sendBinary(buffer.slice(0),{c:'prop',asset})},
   announce(phase,asset){
     if(!FABRICATION_PHASES.includes(phase))return;
     hub.setFabricationActivity(null,myName(),phase,asset);
@@ -11245,7 +11298,7 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  aiRelay,mpVoiceUI,BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,

@@ -1,6 +1,5 @@
 import {fabricationCombination,fabricationCompositionParts,readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
-import {describePropNoun} from './fabrication-lexicon.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
@@ -185,67 +184,78 @@ function combinedPrompt({curve,cavity,repeat,end},parts){
 const planningBudgetMs=3650;
 const cacheLimit=64;
 
+// Ollama on this computer by default. A browser passes transport (the same call as chat below, run by its own model),
+// describe (the noun meanings, which the browser downloads itself) and budgetScale (a slower first answer is allowed there).
+const env=globalThis.process?.env??{};
 export async function createFabricationPlanner({
-  endpoint=process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434',
-  model=process.env.FABRICATION_TEXT_MODEL??'qwen2.5-coder:1.5b',
+  endpoint=env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434',
+  model=env.FABRICATION_TEXT_MODEL??'qwen2.5-coder:1.5b',
+  transport,describe,budgetScale=1,
 }={}){
   if(!model)return null;
-  const url=new URL(endpoint);
-  if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password){
-    throw new Error('Set FABRICATION_OLLAMA_URL to the local Ollama service.');
-  }
-  const local=(path,options)=>fetch(new URL(path,url),{redirect:'error',...options});
-  let listing;
-  try{
-    const response=await local('/api/tags',{signal:AbortSignal.timeout(1500)});
-    if(!response.ok)return null;
-    listing=await response.json();
-  }catch{return null;}
-  const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
-  if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
-  const plans=new Map();
-  async function chat(system,prompt,options,signal,planFromFeatures,format){
+  const lexicon='./fabrication-lexicon.mjs';   // a name the browser bundle leaves alone: it passes describe instead
+  describe??=(await import(lexicon)).describePropNoun;
+  let chat,modelBytes;
+  if(transport){chat=transport;modelBytes=transport.modelBytes||0}
+  else{
+    const url=new URL(endpoint);
+    if(url.protocol!=='http:'||!['127.0.0.1','localhost','[::1]'].includes(url.hostname)||url.username||url.password){
+      throw new Error('Set FABRICATION_OLLAMA_URL to the local Ollama service.');
+    }
+    const local=(path,options)=>fetch(new URL(path,url),{redirect:'error',...options});
+    let listing;
     try{
-      const response=await local('/api/chat',{method:'POST',signal,
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({model,stream:!!planFromFeatures,think:false,keep_alive:'15m',format,
-          options:{num_ctx:2048,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
-        }),
-      });
-      if(!response.ok)throw new Error(`Planning response ${response.status}`);
-      if(!planFromFeatures||!response.headers.get('content-type')?.includes('ndjson')){
-        return {rows:(await response.json()).message?.content};
-      }
-      let pending='',rows='',checked=false;
-      for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
-        const lines=(pending+chunk).split('\n');
-        pending=lines.pop();
-        for(const line of lines){
-          if(!line.trim())continue;
-          const frame=JSON.parse(line);
-          if(frame.error)throw new Error(frame.error);
-          rows+=frame.message?.content??'';
-          if(!checked&&rows.trim().includes('\n')){
-            checked=true;
-            const plan=planFromFeatures(rows);
-            if(plan)return {plan,rows};
+      const response=await local('/api/tags',{signal:AbortSignal.timeout(1500)});
+      if(!response.ok)return null;
+      listing=await response.json();
+    }catch{return null;}
+    const entry=listing.models?.find(candidate=>candidate.name===model||candidate.model===model);
+    if(!entry||!Number.isSafeInteger(entry.size)||entry.size<=0||entry.size>=1_000_000_000)return null;
+    modelBytes=entry.size;
+    chat=async function(system,prompt,options,signal,planFromFeatures,format){
+      try{
+        const response=await local('/api/chat',{method:'POST',signal,
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({model,stream:!!planFromFeatures,think:false,keep_alive:'15m',format,
+            options:{num_ctx:2048,...options},messages:[{role:'system',content:system},{role:'user',content:prompt}],
+          }),
+        });
+        if(!response.ok)throw new Error(`Planning response ${response.status}`);
+        if(!planFromFeatures||!response.headers.get('content-type')?.includes('ndjson')){
+          return {rows:(await response.json()).message?.content};
+        }
+        let pending='',rows='',checked=false;
+        for await(const chunk of response.body.pipeThrough(new TextDecoderStream())){
+          const lines=(pending+chunk).split('\n');
+          pending=lines.pop();
+          for(const line of lines){
+            if(!line.trim())continue;
+            const frame=JSON.parse(line);
+            if(frame.error)throw new Error(frame.error);
+            rows+=frame.message?.content??'';
+            if(!checked&&rows.trim().includes('\n')){
+              checked=true;
+              const plan=planFromFeatures(rows);
+              if(plan)return {plan,rows};
+            }
           }
         }
+        return {rows};
+      }catch{
+        if(signal.aborted)throw new Error('The text model ran out of planning time. Try again in a moment.');
+        throw new Error('The local text model is unavailable. Try again in a moment.');
       }
-      return {rows};
-    }catch{
-      if(signal.aborted)throw new Error('The text model ran out of planning time. Try again in a moment.');
-      throw new Error('The local text model is unavailable. Try again in a moment.');
-    }
+    };
   }
-  return {model,modelBytes:entry.size,async plan(prompt,{signal:jobSignal}={}){
+  const plans=new Map();
+  return {model,modelBytes,async plan(prompt,{signal:jobSignal}={}){
     const label=prompt.trim();
     const patchRequests=surfaceRequests(label.toLowerCase());
     const surfaceDetails=patchRequests.length>0&&(sectionLanguage.test(label)||/\b(?:panel seams?|flush windows?)\b/i.test(label));
     const graph=usesFabricationGraph(label)||surfaceDetails;
     const sectional=graph&&sectionLanguage.test(label);
     const combination=graph?null:fabricationCombination(label);
-    const deadline=AbortSignal.timeout(graph||combination?3950:planningBudgetMs);
+    const deadline=AbortSignal.timeout(Math.round((graph||combination?3950:planningBudgetMs)*budgetScale));
     const signal=jobSignal?AbortSignal.any([deadline,jobSignal]):deadline;
     signal.throwIfAborted();
     const key=label.toLowerCase().replace(/\s+/g,' ');
@@ -255,7 +265,7 @@ export async function createFabricationPlanner({
     const ends=fabricationEndRequest(label);
     const useEndPlan=ends.through||ends.underside||ends.lens;
     const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
-    const definition=describePropNoun(label);
+    const definition=describe(label);
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
     const brief=definition&&!combination&&!graph?`${short?subject:label}\nMeaning: ${definition.slice(0,short?110:220)}`:short?subject:label;
     const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
