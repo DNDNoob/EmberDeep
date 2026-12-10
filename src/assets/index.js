@@ -12,6 +12,7 @@ import * as H from './characters.js';
 import * as O from './orrery.js';
 import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
+import * as K from './market.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -65,11 +66,18 @@ export const ASSETS = {
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),
   'sdf-slug': creature(() => S.sdfSlugModel(), 'SDF ray-marched slug; elongated body'),
   'sdf-spider': creature(() => S.sdfSpiderModel(), 'SDF ray-marched spider with legs'),
+  'market-stall': {group:'prop',build:(o={})=>K.marketStallModel({goods:['spice','rug','lamp','pots','box'][(o.seed|0)%5],...o}),note:'desert market stall: plank counter, poles, striped awning and goods (spice, rug, lamp, pots, box); one merged mesh'},
+  'loot-box': {group:'prop',build:(o={})=>K.lootBoxModel({color:[0x6a3e1c,0xb87333,0xb9b9c2,0xe2b23c][(o.variant|0)%4],...o}),note:'loot box with a hinged lid (Dirt, Copper, Silver, Gold); pose(t,{open})'},
+  'market-well': {group:'prop',build:()=>K.wellModel(),note:'desert market well: stone curb, crossbeam and bucket'},
+  'rope-ring': {group:'prop',build:(o={})=>K.ropeRingModel(o),note:'a fighting ring: posts and rope in a circle with an entrance gap; r, gap, gapAt'},
+  'crate-pile': {group:'prop',build:(o={})=>K.cratePileModel(o),note:'stack of trade crates and sacks; seed varies it'},
+  'brass-lamp': {group:'prop',build:()=>K.brassLampModel(),note:'small brass oil lamp with a soft glow; pose(t,{glint})'},
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   // characters (characters.js)
   'toy-person': {group: 'character', build: () => H.personModel({skin: 0xc99470, top: 0x1d4f9d, sleeve: 0xf2f2f2, bottom: 0x2a2a30, hair: 0x4a2a16, style: 'bun', w: 1.05, h: 0.98, brow: 0x3a2010}).g, note: 'the Wheel breaks\' toy person (cashier look): parametric humanoid rig; pose(t,{armL,armR,head,chest,mouth,sit})'},
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
+  'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
 

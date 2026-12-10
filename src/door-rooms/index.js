@@ -14,8 +14,9 @@ import hamlet from './hamlet.js';
 import bathroom from './bathroom.js';
 import neonride from './neonride.js';
 import rangerOverlook from './rangerOverlook.js';
+import bazaar from './bazaar.js';
 
-export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook];
+export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar];
 
 export const DOOR_KINDS=Object.fromEntries(ROOM_DEFS.map(def=>[def.id,def]));
 export const roomDef=kind=>DOOR_KINDS[kind]||null;
