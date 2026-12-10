@@ -1829,5 +1829,309 @@
 "out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.unheard.01.wav",
 "ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
 "ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"instruct": "Young woman, frightened breathy voice, urgent and pleading, a little hoarse from shouting, as if calling down a stone hallway."
+},
+{
+"id": "mimic_1.lure.01",
+"text": "Hello? Is someone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.02",
+"text": "Over here! I found the way out!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.03",
+"text": "Wait for me! Please, don't leave me down here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.04",
+"text": "Help! I'm stuck, I can't get free!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.05",
+"text": "Come this way, it's safe over here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.06",
+"text": "I can see light! Hurry, this way!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.07",
+"text": "Is that you? Come closer, I can't see.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.08",
+"text": "I found the stairs! Over here!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.09",
+"text": "Don't go that way. Come to me.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_1.lure.10",
+"text": "I've been lost for so long. Is anyone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_1/mimic_1.lure.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"instruct": "Middle-aged man, friendly reassuring voice, calm and warm, slightly out of breath, like a fellow explorer calling to a friend."
+},
+{
+"id": "mimic_2.lure.01",
+"text": "Hello? Is someone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.02",
+"text": "Over here! I found the way out!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.03",
+"text": "Wait for me! Please, don't leave me down here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.04",
+"text": "Help! I'm stuck, I can't get free!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.05",
+"text": "Come this way, it's safe over here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.06",
+"text": "I can see light! Hurry, this way!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.07",
+"text": "Is that you? Come closer, I can't see.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.08",
+"text": "I found the stairs! Over here!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.09",
+"text": "Don't go that way. Come to me.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_2.lure.10",
+"text": "I've been lost for so long. Is anyone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_2/mimic_2.lure.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"instruct": "Teenage boy, nervous cracking voice, excited then scared, talks fast, a bit too loud."
+},
+{
+"id": "mimic_3.lure.01",
+"text": "Hello? Is someone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.02",
+"text": "Over here! I found the way out!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.03",
+"text": "Wait for me! Please, don't leave me down here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.04",
+"text": "Help! I'm stuck, I can't get free!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.05",
+"text": "Come this way, it's safe over here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.06",
+"text": "I can see light! Hurry, this way!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.07",
+"text": "Is that you? Come closer, I can't see.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.08",
+"text": "I found the stairs! Over here!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.09",
+"text": "Don't go that way. Come to me.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_3.lure.10",
+"text": "I've been lost for so long. Is anyone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_3/mimic_3.lure.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"instruct": "Elderly woman, soft kind voice, gentle and inviting, slow and a little too calm."
+},
+{
+"id": "mimic_4.lure.01",
+"text": "Hello? Is someone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.02",
+"text": "Over here! I found the way out!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.03",
+"text": "Wait for me! Please, don't leave me down here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.04",
+"text": "Help! I'm stuck, I can't get free!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.05",
+"text": "Come this way, it's safe over here.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.06",
+"text": "I can see light! Hurry, this way!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.07",
+"text": "Is that you? Come closer, I can't see.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.08",
+"text": "I found the stairs! Over here!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.09",
+"text": "Don't go that way. Come to me.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "mimic_4.lure.10",
+"text": "I've been lost for so long. Is anyone there?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/mimic_4/mimic_4.lure.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/mimic_4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
 }
 ]
