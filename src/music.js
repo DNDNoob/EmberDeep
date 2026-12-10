@@ -26,7 +26,7 @@ export const MUSIC_TRACKS={lobby:['music/lobby-1.ogg','music/lobby-2.ogg'],eleva
 const ROOM_KEY=ROOM_MUSIC;   // declared per room (door-rooms/*.js, `music`)
 const BIOME_KEY={'The Old Stonework':'stonework','Mossgrown Halls':'moss','Cinder Warrens':'cinder','The Frostvault':'frost','The Dark Forest':'forest'};
 const KIND_KEY={cave:'hollow',dark:'blackhush',forest:'forest'};
-export const DEFAULT_VOL={music:0.35,sfx:1,ambience:1,voices:1,mic:1};
+export const DEFAULT_VOL={music:0.35,sfx:1,ambience:1,voices:1,mic:1,npc:1};   // npc: spoken NPC lines (npc-voice.js)
 // friends' voices and your own mic live in voice.js; they are kept here so every volume persists and syncs the same way
 export const VOL_MAX={mic:2};
 const vmax=k=>VOL_MAX[k]||1;
@@ -36,7 +36,7 @@ const FADE_TAU=1.0;           // seconds; 3 tau is the ~3 s crossfade
 const DUCK_TAU=0.35,CHASE_DUCK_DB=-6,VOICE_DUCK_DB=-8,PAUSE_LEVEL=0.35,CHASE_HOLD=2.5,DIE_AFTER=4.2;
 const db=x=>Math.pow(10,x/20);
 
-let ac=null,mst=null,musicBus=null,sfxBus=null,ambBus=null,duck=null,store=null;
+let ac=null,mst=null,musicBus=null,sfxBus=null,ambBus=null,npcBus=null,duck=null,store=null;
 const vol={...DEFAULT_VOL},voices=new Map(),bufs=new Map(),failed=new Set();
 let chaseT=0,lastKey=null,duckNow=1,over=null,lastInfo={};
 
@@ -59,14 +59,14 @@ export function useStore(storage){
 export function initMusic(ctx,master,storage){
   teardown();ac=ctx;if(storage)useStore(storage);mst=master;
   try{
-    musicBus=ac.createGain();sfxBus=ac.createGain();ambBus=ac.createGain();duck=ac.createGain();
-    duck.connect(musicBus);for(const g of[musicBus,sfxBus,ambBus])g.connect(master);
+    musicBus=ac.createGain();sfxBus=ac.createGain();ambBus=ac.createGain();npcBus=ac.createGain();duck=ac.createGain();
+    duck.connect(musicBus);for(const g of[musicBus,sfxBus,ambBus,npcBus])g.connect(master);
     apply();
   }catch(e){ac=null}
-  return {music:musicBus,sfx:sfxBus,ambience:ambBus};
+  return {music:musicBus,sfx:sfxBus,ambience:ambBus,npc:npcBus};
 }
 function teardown(){for(const v of voices.values())kill(v);voices.clear();ac=null}
-function apply(){if(!ac)return;const t=ac.currentTime;musicBus.gain.setTargetAtTime(vol.music,t,0.03);sfxBus.gain.setTargetAtTime(vol.sfx,t,0.03);ambBus.gain.setTargetAtTime(vol.ambience,t,0.03)}
+function apply(){if(!ac)return;const t=ac.currentTime;musicBus.gain.setTargetAtTime(vol.music,t,0.03);sfxBus.gain.setTargetAtTime(vol.sfx,t,0.03);ambBus.gain.setTargetAtTime(vol.ambience,t,0.03);npcBus.gain.setTargetAtTime(vol.npc,t,0.03)}
 export function getVolumes(){return {...vol}}
 export function setVolumes(o){
   for(const k of Object.keys(vol))if(o&&o[k]!=null&&isFinite(+o[k])){vol[k]=clamp(+o[k],0,vmax(k));if(store)store.set('vol.'+k,vol[k])}

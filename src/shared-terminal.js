@@ -16,6 +16,8 @@ const fields={
   ambience:{event:'input',label:'Ambience volume',read:v=>number(v,0,100)},
   voices:{event:'input',label:'Voices volume',read:v=>number(v,0,100)},
   mic:{event:'input',label:'Mic volume',read:v=>number(v,0,200)},
+  npc:{event:'input',label:'NPC voices volume',read:v=>number(v,0,100)},
+  npcLive:{event:'change',label:'Live NPC voices',read:v=>typeof v==='boolean'?v:undefined},
   prox:{event:'change',label:'Voices fade with distance',read:v=>typeof v==='boolean'?v:undefined},
 };
 const graphics={auto:'Auto',high:'High',medium:'Medium',low:'Low'};
@@ -87,7 +89,7 @@ export function createTerminalSession({canReach,publish,apply,read,playerId,play
 }
 
 export function createSettingsScreen(board,{select,close,enabled}){
-  const selectors={nameIn:'#nameIn',seedIn:'#seedIn',startSel:'#startSel',sens:'#sens',brightness:'.brightS',qSel:'#qSel',gtx:'#gtx',toggleSprint:'.toggleSprint',cameraView:'.cameraView',voice:'.voiceSel',music:'.volSl[data-bus=music]',sfx:'.volSl[data-bus=sfx]',ambience:'.volSl[data-bus=ambience]',voices:'.volSl[data-bus=voices]',mic:'.volSl[data-bus=mic]',prox:'.proxChk'};
+  const selectors={nameIn:'#nameIn',seedIn:'#seedIn',startSel:'#startSel',sens:'#sens',brightness:'.brightS',qSel:'#qSel',gtx:'#gtx',toggleSprint:'.toggleSprint',cameraView:'.cameraView',voice:'.voiceSel',music:'.volSl[data-bus=music]',sfx:'.volSl[data-bus=sfx]',ambience:'.volSl[data-bus=ambience]',voices:'.volSl[data-bus=voices]',mic:'.volSl[data-bus=mic]',npc:'.volSl[data-bus=npc]',npcLive:'.npcLiveChk',prox:'.proxChk'};
   const source=Object.fromEntries(Object.entries(selectors).map(([key,selector])=>[key,board.querySelector(selector)]));
   const screen=board.cloneNode(true);
   const display=document.createElement('canvas');
