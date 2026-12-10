@@ -1,6 +1,7 @@
 // The dance battles (the Boogie Man's fight): the Disco Pit's song, the arrows you press, the dance floor camera and your own dancer.
 // A dance battle is a mode of a boss fight: a boss descriptor with a `dance` field (see boogie.js) gets these through the generic arena
 // flow in game.js. The chart itself is pure (dance-chart.js); everything here reads the game through ctx (BOSS_CTX in game.js).
+import {speak} from '../npc-voice.js';
 import {danceChart,judge} from './dance-chart.js';
 import {clamp} from '../lib/math.js';
 import {angDiff as angD,turnToward as turnTo} from '../lib/anim.js';
@@ -37,6 +38,7 @@ export function danceStart(h,ctx){const {BS,say}=ctx;
   const ch=danceChart(h.seed,h.round),t0=performance.now()/1000+h.delay;
   const him=h.part==='him';
   BS.dance={ch,t0,notes:ch.notes.map(n=>({...n,j:null})),groove:BS.groove??100,fb:'',fbT:0,beatN:-8,round:h.round,cmb:0,him};
+  if(him)speak('My turn!',{speaker:'boss_boogie'});
   say(him?'My turn! Hit the arrows to dodge his moves.':'DANCE OFF! Round '+h.round+': your turn. Every arrow you hit hurts him.',2.6);
   danceShow(ctx);
 }

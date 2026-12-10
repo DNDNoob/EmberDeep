@@ -10,6 +10,7 @@ import {createBayLobbyGate,lobbyReleaseSeconds} from './bay-lobby-gate.js';
 import {CAMERA_VIEWS,cameraViewRig,nextCameraView,sceneCameraClearance} from './camera-view.js';
 import {buildIntroArt,crewDoor,hatch,quartersX,cockpit,galley,seatPosition,oberaVoice,stationReply} from './ship-intro-art.js';
 import {clampMM as clamp} from './lib/math.js';
+import {sayKnown,sayText} from './npc-voice.js';
 
 const warning='Error. Response not detected. Check Ship Computer for details.';
 const dockingRequest='Sending docking sequence…';
@@ -237,6 +238,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
   function say(text,seconds=3,id){
     subtitle=text;captionUntil=clock+seconds;
     if(id)voice(id);
+    else if(/^(Descending to|Touchdown )/.test(text))sayText(text,{speaker:'ship_computer'});   // built from the destination: live voice only
+    else sayKnown(text);
   }
   function wakeAlarm(){
     if(!active||!shown||warned)return;

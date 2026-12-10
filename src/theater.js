@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 import {spotted} from './room-mobs.js';
 import {mulberry32} from './lib/rng.js';
+import {playLine,sayKnown,lineFor,stopSpeaker} from './npc-voice.js';
 import {stone,wood,metal,cloth,lamp} from './lib/materials.js';
 
 /* ---------- the allow-list ----------
@@ -457,7 +458,13 @@ export function createTheater(env){
     function recStop(){recWant=false;clearTimeout(recTimer);if(rec){const r=rec;rec=null;r.onend=null;r.onresult=null;r.onerror=null;try{r.abort()}catch(e){}}}
     const srOk=()=>!!SR&&!recBad&&navigator.onLine!==false;
     const synth=typeof speechSynthesis!=='undefined'&&typeof SpeechSynthesisUtterance!=='undefined'?speechSynthesis:null;
+    // the recorded line; the browser's voice only when there is no clip to play
     function speak(text,pitch,rate,cancel){
+      if(!live)return;
+      const id=lineFor(text),synthSay=()=>speakSynth(text,pitch,rate,cancel);
+      if(id)playLine(id,{fallback:synthSay});else synthSay();
+    }
+    function speakSynth(text,pitch,rate,cancel){
       if(!live||!synth)return;
       try{if(cancel)synth.cancel();const u=new SpeechSynthesisUtterance(text);u.pitch=pitch;u.rate=rate;u.volume=0.9;u.lang='en-US';synth.speak(u)}catch(e){}
     }
@@ -611,6 +618,7 @@ export function createTheater(env){
       if(S.st==='crying'||S.over)return;
       S.st='crying';S.stT=0;S.unlocked=true;recStop();for(let i=S.bubbles.length-1;i>=0;i--){S.bubbles[i].el.remove();S.bubbles.splice(i,1)}   // the insults stop at once, and so do their bubbles
       if(synth)try{synth.cancel()}catch(e){}
+      sayKnown('waaah');
       S.teens.forEach((T,i)=>{say(T,i%2?'waaah':'wahhh...','cry','stay');
         o.snd('theaterCry',{i})});
       o.noise(0.8,0.1,1200,1.2);
@@ -628,7 +636,7 @@ export function createTheater(env){
         return;
       }
       if(pk>=TH.YELL||S.test.force)toCrying();
-      else if(S.hintT<=0){S.hint='Yell it!';S.hintT=3;say(S.teens[(Math.random()*S.teens.length)|0],"we can't HEAR you",'','stay')}
+      else if(S.hintT<=0){S.hint='Yell it!';S.hintT=3;say(S.teens[(Math.random()*S.teens.length)|0],"we can't HEAR you",'','stay');sayKnown("we can't HEAR you")}
     }
     const peak=()=>{let m=0;for(const h of hist)m=Math.max(m,h[1]);return m};
     S.heardNow=heard;
@@ -798,7 +806,7 @@ export function createTheater(env){
     function dispose(){
       if(disposed)return;disposed=true;
       recStop();clearTimeout(yt.timer);ytKill();
-      try{if(synth)synth.cancel()}catch(e){}
+      try{if(synth)synth.cancel()}catch(e){}stopSpeaker('theater_teens');
       reelAudioOff();
       if(micSrc){try{micSrc.disconnect()}catch(e){}micSrc=null}
       if(micStream){for(const t of micStream.getTracks())try{t.stop()}catch(e){}micStream=null}

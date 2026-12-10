@@ -1,0 +1,1320 @@
+[
+{
+"id": "keeper.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"instruct": "Old man, low gravelly voice, grave and dry, weary but protective, slow measured pace, a fireside shopkeeper in a dark cave."
+},
+{
+"id": "ilse.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ilse.wav",
+"instruct": "Woman in her thirties, clear confident mid-range voice, brisk and practical, friendly with a hint of dry humor, quick pace."
+},
+{
+"id": "brakk.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"instruct": "Middle-aged man, rough gruff voice, tired and in pain, plainspoken, short breathy pauses, speaks low."
+},
+{
+"id": "pat.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"instruct": "Middle-aged male game-show host, big warm cheesy showman voice, upbeat and exaggerated, loud and booming when yelling."
+},
+{
+"id": "smith.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"instruct": "Burly middle-aged man, very deep resonant voice, terse and gruff, proud craftsman, few words, steady pace."
+},
+{
+"id": "brewer.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"instruct": "Very old man, raspy reedy voice, wry and rambling, cheerful eccentric alchemist, chuckles between words, uneven pace."
+},
+{
+"id": "salesman.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"instruct": "Man in his forties, slick fast-talking salesman, over-friendly and pushy, bright nasal grin in the voice, rapid patter."
+},
+{
+"id": "crunch_gremlin.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"instruct": "Small creature, gravelly gleeful growl, childlike and mischievous, short punchy chanted words, mouth full of food."
+},
+{
+"id": "tickle_monster.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/tickle_monster.wav",
+"instruct": "High-pitched playful creature voice, giggly and mischievous, breathless, sing-song teasing."
+},
+{
+"id": "granny.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/granny.wav",
+"instruct": "Elderly woman, sweet sing-song voice, high and warbly, doting and a little too affectionate, slow pace."
+},
+{
+"id": "theater_teens1.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"instruct": "Teenage girl, bored sarcastic voice, vocal fry, eye-rolling tone, loud."
+},
+{
+"id": "theater_teens2.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"instruct": "Teenage boy, cracking voice, snarky and mocking, fast and loud."
+},
+{
+"id": "theater_teens3.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"instruct": "Teenage girl, high whiny voice, dramatic and annoyed."
+},
+{
+"id": "theater_teens4.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens4.wav",
+"instruct": "Teenage boy, low mumbling slacker voice, deadpan insults."
+},
+{
+"id": "riddler.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"instruct": "Hooded figure, low androgynous voice, calm and ominous, slow ritual cadence, slight echo-like weight on each word."
+},
+{
+"id": "honey_runner.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"instruct": "Large gentle male creature, soft warm low voice, grateful and a bit naive, slow friendly pace."
+},
+{
+"id": "ship_computer.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"instruct": "Calm female synthetic ship computer, flat even tone, clear precise announcements, professional, no emotion."
+},
+{
+"id": "boss_ratbag.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_ratbag.wav",
+"instruct": "Giant rat king, squeaky screeching bellow, pompous and loud."
+},
+{
+"id": "boss_boogie.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_boogie.wav",
+"instruct": "Smooth funky disco showman, cocky and charming, groovy rhythm in his speech, male."
+},
+{
+"id": "boss_gloop.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_gloop.wav",
+"instruct": "Thick gurgling bubbling voice, wet and slow."
+},
+{
+"id": "boss_dill.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_dill.wav",
+"instruct": "Laid-back cool male wisecracker, relaxed drawl, smug."
+},
+{
+"id": "boss_tallow.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_tallow.wav",
+"instruct": "Soft hushing female voice, creepy lullaby tone, whispery and motherly."
+},
+{
+"id": "boss_mimic.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_mimic.wav",
+"instruct": "Greedy excited raspy voice, eager and hungry, grinning."
+},
+{
+"id": "boss_suckalot.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_suckalot.wav",
+"instruct": "Pompous knightly male voice, nasal and droning like a motor."
+},
+{
+"id": "boss_cuckoo.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_cuckoo.wav",
+"instruct": "Shrill mechanical bird-like voice, clockwork precise."
+},
+{
+"id": "boss_heart.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_heart.wav",
+"instruct": "Enormous deep booming voice, slow and resonant, ancient."
+},
+{
+"id": "walmart_shopper.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"instruct": "Elderly woman, chatty fussy sweet voice, rambling, slow."
+},
+{
+"id": "walmart_cashier.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_cashier.wav",
+"instruct": "Young adult cashier, flat tired voice, clipped and bored."
+},
+{
+"id": "dmv_intercom.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/dmv_intercom.wav",
+"instruct": "Bureaucratic flat PA announcer voice, slightly muffled, monotone."
+},
+{
+"id": "dmv_clerk.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/dmv_clerk.wav",
+"instruct": "Older clerk, weary monotone voice, passive-aggressive, very slow."
+},
+{
+"id": "birth_doctor.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/birth_doctor.wav",
+"instruct": "Warm upbeat adult doctor, cheerful and encouraging."
+},
+{
+"id": "birth_nurse.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/birth_nurse.wav",
+"instruct": "Adult woman, dry matter-of-fact voice, kind underneath."
+},
+{
+"id": "ad_announcer.ref",
+"text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ad_announcer.wav",
+"instruct": "Male infomercial announcer, over-the-top excited commercial voice; very fast legal-disclaimer delivery on fine print."
+},
+{
+"id": "keeper.greet.01",
+"text": "Sit. The fire keeps them out. Gems feed the fire, and the fire remembers you.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.greet.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.greet.02",
+"text": "Still breathing? Good. Warm your hands and show me what you found.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.greet.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.greet.03",
+"text": "Every hall below is hungrier than the last. Spend well.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.greet.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.greet.04",
+"text": "The dark forgets its dead. I do not. What will you carry down?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.greet.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.01",
+"text": "Burn it bright. Then run.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.02",
+"text": "Fill it to the lip. The dark is thirsty.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.03",
+"text": "Keep it close. It only works once.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.04",
+"text": "Set these ahead of the moose.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.05",
+"text": "There. Try to keep the rest of your blood inside.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "keeper.shop.07",
+"text": "The Keeper will not trade while that salesman is hovering.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/keeper/keeper.shop.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/keeper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ilse.map.01",
+"text": "I have walked every hall of this floor twice. Hold out your map and I will mark what matters.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ilse/ilse.map.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ilse.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ilse.map.02",
+"text": "It is all on your map now. Mind the corners.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ilse/ilse.map.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ilse.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.gift.01",
+"text": "Took a claw to the leg. I am done going down. Take this, it is no use to me now.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.gift.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.01",
+"text": "The pale statues only walk when you look away. Keep your eyes on them and back off.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.02",
+"text": "Blue wisps do not bite. They drink your flame, and that is worse.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.03",
+"text": "A running jump clears a spike plate. Do not stand and think about it.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.04",
+"text": "When your torch dies they smell you from much farther off.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.05",
+"text": "The chime turns low and warm once the seal is broken. Follow it down.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brakk.tip.06",
+"text": "Shades lose interest if you break their line of sight twice.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brakk/brakk.tip.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brakk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.greet.01",
+"text": "Welcome to the Wheel of Misfortune! Ten gems a spin, and everybody down here lives with the result.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.greet.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.greet.02",
+"text": "Big money, big money... well. Big something.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.greet.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.greet.03",
+"text": "Step right up! I have hosted a lot of wheels, and this is by far the meanest.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.greet.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.greet.04",
+"text": "No vowels to buy down here. Just ten gems and a dream.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.greet.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.busy.01",
+"text": "Round and round she goes, and where she stops... well, you will all find out together.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.busy.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.spin.01",
+"text": "Big money! Big money!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.spin.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.spin.02",
+"text": "Round and round she goes!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.spin.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.spin.03",
+"text": "Ooh, she is slowing down...",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.spin.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.spin.04",
+"text": "Here it comes...",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.spin.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.spin.05",
+"text": "WOOOOO-HOOOOO! WHAT A SPIN!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.spin.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "pat.yell.01",
+"text": "Hey! Hey! Spin my wheel! Spin it!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/pat/pat.yell.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/pat.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.greet.01",
+"text": "Steel does not care what it cuts. Pick one and I will make it sing.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.greet.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.greet.02",
+"text": "Bring me gems and I will bring you an edge.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.greet.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.greet.03",
+"text": "A blade is only half the work. The rest is how you swing it.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.greet.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.greet.04",
+"text": "Down there, they only respect what hurts them.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.greet.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.weapon.01",
+"text": "A quick, light sword. Fast slashes in a wide arc.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.weapon.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.weapon.02",
+"text": "A slow, crushing maul. Every blow knocks foes back and dazes them.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.weapon.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.weapon.03",
+"text": "Bolts that fly down a corridor. Hits from far away.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.weapon.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.weapon.04",
+"text": "A long spear. Strikes from further away, in a narrow line.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.weapon.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.weapon.05",
+"text": "A burning censer on a chain. Its holy light sears shades and wisps.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.weapon.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.react.04",
+"text": "It is in your hand.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.react.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "smith.react.08",
+"text": "Melted down and hammered flat. Choose again.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/smith/smith.react.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/smith.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.greet.01",
+"text": "Two of anything makes something. Usually something.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.greet.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.greet.02",
+"text": "Bring me what the maze drops. Mushrooms, salts, wings, the dust off a shade. Two at a time.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.greet.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.greet.03",
+"text": "Potions brew into potions. The deeper the brew, the stranger the drink.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.greet.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.greet.04",
+"text": "Mind which way you throw. A bottle does not care who it lands on.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.greet.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.greet.05",
+"text": "I have brewed a hundred things in this pot. Most of them were not soup.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.greet.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.menu.01",
+"text": "What goes in first?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.menu.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.menu.03",
+"text": "Nothing brewed yet. Bring me two things.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.menu.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.menu.04",
+"text": "Everything you have brewed, and how.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.menu.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.menu.05",
+"text": "You know everything I know.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.menu.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.menu.07",
+"text": "Auto Brew unlocked. Bring me your ingredients and I can brew them all at once.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.menu.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.result.01",
+"text": "Your belt is full. Drink or throw something first.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.result.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.result.02",
+"text": "An ingredient and a potion do not mix. Murky Sludge.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.result.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.result.03",
+"text": "Murky Sludge. Well, it is something.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.result.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "brewer.result.04",
+"text": "You need at least two ingredients.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/brewer/brewer.result.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/brewer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.01",
+"text": "Hi there! Got a minute? Of course you do.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.02",
+"text": "Picture this: a sanctuary. YOUR sanctuary. Fifty-two weeks a year.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.03",
+"text": "Brazier included. Keeper sold separately.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.04",
+"text": "The shades are a seasonal community. Very quiet in the off season.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.05",
+"text": "I can only offer this rate today, and only to you.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.06",
+"text": "Fourteen thousand gems, or one easy payment of everything you own.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.07",
+"text": "I am not supposed to do this, but I like you.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.pitch.08",
+"text": "Sign here, here, and... here. Think it over. I will be around.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.pitch.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.react.01",
+"text": "Ah ah ah, I am not finished!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.react.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "salesman.react.02",
+"text": "You now own one fourteen-thousandth of a sanctuary. Probably.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/salesman/salesman.react.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/salesman.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "crunch_gremlin.bark.01",
+"text": "Crunch, crunch, crunch!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/crunch_gremlin/crunch_gremlin.bark.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "crunch_gremlin.bark.02",
+"text": "Munch munch munch!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/crunch_gremlin/crunch_gremlin.bark.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "crunch_gremlin.bark.03",
+"text": "You look CRUNCHY.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/crunch_gremlin/crunch_gremlin.bark.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "crunch_gremlin.bark.04",
+"text": "Crunchy crunchy delver!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/crunch_gremlin/crunch_gremlin.bark.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "crunch_gremlin.bark.05",
+"text": "Come here, little biscuit!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/crunch_gremlin/crunch_gremlin.bark.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/crunch_gremlin.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "tickle_monster.tickle.01",
+"text": "Hee hee! He is tickling you! You can barely move.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/tickle_monster/tickle_monster.tickle.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/tickle_monster.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "granny.line.01",
+"text": "Come give granny some sugar!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/granny/granny.line.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/granny.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.reaction.01",
+"text": "huh?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.reaction.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.reaction.02",
+"text": "waaah",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.reaction.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.reaction.03",
+"text": "wahhh...",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.reaction.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.reaction.04",
+"text": "we can't HEAR you",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.reaction.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.01",
+"text": "ok boomer",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.02",
+"text": "L + ratio",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.03",
+"text": "that's so mid",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.04",
+"text": "skill issue",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.05",
+"text": "who asked?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.06",
+"text": "touch grass",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.07",
+"text": "negative aura",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.08",
+"text": "NPC behavior",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.09",
+"text": "bro fell off",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.10",
+"text": "cringe",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.11",
+"text": "you're cooked",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.11.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.12",
+"text": "no rizz",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.12.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens4.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.13",
+"text": "delulu",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.13.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens1.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.14",
+"text": "bro thinks he's the main character",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.14.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens2.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "theater_teens.insult.15",
+"text": "it's giving... nothing",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/theater_teens/theater_teens.insult.15.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/theater_teens3.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.01",
+"text": "I start at your feet when the torch does, and I die when you turn. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.02",
+"text": "I have a spine and many mouths, and I lead you down without taking a step. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.03",
+"text": "Cut me and I do not bleed. Stack me and I become a hall. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.04",
+"text": "I am written once and read by feet. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.05",
+"text": "I arrive only after you speak, and I leave when you stop. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.06",
+"text": "I am spent without coins, and when I am gone the dark comes closer. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.07",
+"text": "I have no tongue, but the floor repeats me if you are late. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.riddle.08",
+"text": "Two of me make a doorway, and none of me make a wall. What am I?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.riddle.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.response.03",
+"text": "The figure goes quiet. The hall stays shut.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.response.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.response.04",
+"text": "The figure steps aside.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.response.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "riddler.response.05",
+"text": "The figure is still thinking.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/riddler/riddler.response.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/riddler.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.intro.01",
+"text": "Thank you for saving me! I saved a jar of honey for you.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.intro.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.intro.02",
+"text": "There you are! I remember what you did for me. Mind if I come along?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.intro.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.01",
+"text": "I'm so lucky to have a friend like you.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.02",
+"text": "I know these woods pretty well. I still get surprised by what I find.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.03",
+"text": "The best thing about honey is having someone to share it with.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.04",
+"text": "I used to take this path alone. I like it better this way.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.05",
+"text": "Listen to those birds. Sounds like the woods are settling down.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "honey_runner.chat.06",
+"text": "If I fall behind, I probably stopped to smell the flowers.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/honey_runner/honey_runner.chat.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/honey_runner.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_ratbag.taunt.01",
+"text": "SQUEEEEAK!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_ratbag/boss_ratbag.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_ratbag.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_boogie.taunt.01",
+"text": "DANCE OFF!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_boogie/boss_boogie.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_boogie.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_boogie.react.01",
+"text": "Not bad. Again!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_boogie/boss_boogie.react.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_boogie.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_boogie.react.02",
+"text": "Again! Faster!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_boogie/boss_boogie.react.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_boogie.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_boogie.react.03",
+"text": "My turn!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_boogie/boss_boogie.react.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_boogie.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_gloop.taunt.01",
+"text": "BLORP.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_gloop/boss_gloop.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_gloop.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_dill.taunt.01",
+"text": "Stay frosty.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_dill/boss_dill.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_dill.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_tallow.intro.01",
+"text": "Hush now. Hush. Let mother put out the light.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_tallow/boss_tallow.intro.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_tallow.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_tallow.taunt.01",
+"text": "Shhhhhh...",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_tallow/boss_tallow.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_tallow.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_mimic.intro.01",
+"text": "Treasure! Heaps of it. Look how still it sits.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_mimic/boss_mimic.intro.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_mimic.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_mimic.taunt.01",
+"text": "CHOMP CHOMP CHOMP",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_mimic/boss_mimic.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_mimic.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_suckalot.taunt.01",
+"text": "VRRRRRRRMMMMMM",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_suckalot/boss_suckalot.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_suckalot.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_cuckoo.taunt.01",
+"text": "CUCKOO!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_cuckoo/boss_cuckoo.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_cuckoo.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "boss_heart.taunt.01",
+"text": "BA-BOOM.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/boss_heart/boss_heart.taunt.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/boss_heart.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.line.01",
+"text": "I have coupons for these.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.line.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.line.02",
+"text": "Can you check the price on that?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.line.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.line.03",
+"text": "Oh, these are on sale.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.line.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.line.04",
+"text": "That rang up wrong, honey.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.line.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.line.05",
+"text": "Oh wait! I have three more.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.line.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_shopper.checkbook.01",
+"text": "Now where did I put my checkbook...",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_shopper/walmart_shopper.checkbook.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_shopper.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "walmart_cashier.next.01",
+"text": "Next!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/walmart_cashier/walmart_cashier.next.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/walmart_cashier.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "dmv_intercom.number.01",
+"text": "Please take a number and have a seat.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/dmv_intercom/dmv_intercom.number.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/dmv_intercom.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "dmv_clerk.form.01",
+"text": "Eight forty-seven? ...Eight forty-seven?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/dmv_clerk/dmv_clerk.form.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/dmv_clerk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "dmv_clerk.form.02",
+"text": "This is the wrong form. Take another number.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/dmv_clerk/dmv_clerk.form.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/dmv_clerk.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "birth_doctor.line.01",
+"text": "There we go! There we go.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/birth_doctor/birth_doctor.line.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/birth_doctor.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "birth_doctor.line.02",
+"text": "Congratulations! It's a... delver.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/birth_doctor/birth_doctor.line.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/birth_doctor.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "birth_nurse.line.01",
+"text": "Seven pounds, two ounces of pure misfortune.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/birth_nurse/birth_nurse.line.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/birth_nurse.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ad_announcer.line.01",
+"text": "Is your torch guttering?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ad_announcer/ad_announcer.line.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ad_announcer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ad_announcer.line.02",
+"text": "Shades smelling you from three halls away?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ad_announcer/ad_announcer.line.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ad_announcer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ad_announcer.line.03",
+"text": "Try GLOWBRITE™ Lamp Oil!",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ad_announcer/ad_announcer.line.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ad_announcer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ad_announcer.line.04",
+"text": "Now with 30% more flicker.*",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ad_announcer/ad_announcer.line.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ad_announcer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.01",
+"text": "Message queued for relay.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.02",
+"text": "Uplink standing by for line-of-sight clearance.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.03",
+"text": "Launch is unavailable during approach.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.03.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.04",
+"text": "Brake before starting the landing sequence.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.04.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.05",
+"text": "Manual docking control engaged.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.05.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.06",
+"text": "Manual flight control engaged.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.06.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.07",
+"text": "Airlock sealed. Lifting off.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.07.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.08",
+"text": "Oxygen reserve. Return to the ship.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.08.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.09",
+"text": "Oxygen depleted.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.09.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.10",
+"text": "Connect a fresh tank before heading outside.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.10.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.11",
+"text": "Hangar pressure stable. You can remove your spacesuit.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.11.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.12",
+"text": "Hangar pressurization started. Keep your suit on until the air is breathable.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.12.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.13",
+"text": "Airlock sealed during flight.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.13.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.14",
+"text": "Put on the EVA suit and connect an oxygen tank before opening the airlock.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.14.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.15",
+"text": "Bay Control requires an operations badge.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.15.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.16",
+"text": "Pressurize Hangar 3 before opening the lobby door.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.16.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.17",
+"text": "Lobby door released for four seconds.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.17.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.18",
+"text": "Emberdeep approach assist engaged. Manual docking follows bay clearance.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.18.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "ship_computer.announce.19",
+"text": "Autopilot is rejoining the Emberdeep route.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/ship_computer/ship_computer.announce.19.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/ship_computer.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+}
+]
