@@ -14,7 +14,20 @@ uv run --with faster-whisper --with av==18.0.0 python tools/mimic_brain.py
 
 av is pinned to 18 because av 19 breaks faster-whisper's audio decoding.
 
-It transcribes with faster-whisper `small.en` on the CPU, so the graphics card stays free for the game, and picks lines with Ollama (`qwen3:4b-instruct-2507`, through AI-Router's queue at `127.0.0.1:7790/ollama`, or straight to `127.0.0.1:11434` if the queue is not running). `GET /emberdeep/health` shows it is up. Settings are environment variables listed at the top of the file. On a laptop CPU, `large-v3` takes about 12 s per clip; `small.en` or `distil-large-v3` are much faster, and transcription is background work, so slow only means fewer clips get text.
+It transcribes with faster-whisper `small.en` on the CPU, so the graphics card stays free for the game, and writes lines with Ollama (through AI-Router's queue at `127.0.0.1:7790/ollama`, or straight to `127.0.0.1:11434` if the queue is not running). `GET /emberdeep/health` shows it is up, which model it is using and how fast the last reply was. Settings are environment variables listed at the top of the file.
+
+### Which chat model
+
+The service tries chat models biggest first: `gpt-oss:20b`, then `qwen3:8b`, then `qwen3:4b-instruct-2507` (change the list with `MIMIC_MODELS`). It skips models Ollama doesn't have, so the same service runs on a big desktop and on a laptop. It times every reply from Ollama's own numbers (queue waits don't count):
+
+- **First words:** loading, reading the prompt and any thinking before the answer starts. Slow is over 1 second (`MIMIC_FIRST_WORDS`).
+- **Speed:** tokens written per second. Slow is under 12 (`MIMIC_MIN_SPEED`).
+
+If two of the last three replies are slow, or a reply fails (an error, out of memory, or no answer in 20 seconds), the next smaller model takes over, and a failed request gets one more try on it. After 30 minutes (`MIMIC_RETRY_BIGGER`) the bigger model gets another chance. A model's first reply after a switch doesn't count against it if it was only slow from loading.
+
+A whole reply rarely arrives in 1 second, even on a fast card: a merchant's line is 40 to 60 tokens. So the 1-second limit is on the first words, and speed is judged separately.
+
+To pin one model, set `MIMIC_MODELS=qwen3:4b-instruct-2507`. On a laptop CPU, `large-v3` takes about 12 s per clip; `small.en` or `distil-large-v3` are much faster, and transcription is background work, so slow only means fewer clips get text.
 
 ## Endpoints
 
