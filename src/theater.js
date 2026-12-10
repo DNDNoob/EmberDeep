@@ -459,10 +459,11 @@ export function createTheater(env){
     const srOk=()=>!!SR&&!recBad&&navigator.onLine!==false;
     const synth=typeof speechSynthesis!=='undefined'&&typeof SpeechSynthesisUtterance!=='undefined'?speechSynthesis:null;
     // the recorded line; the browser's voice only when there is no clip to play
-    function speak(text,pitch,rate,cancel){
+    // who: the teen saying it (0-3), so a line voiced live uses that teen's own voice (doorsim.theater_teens1..4)
+    function speak(text,pitch,rate,cancel,who){
       if(!live)return;
       const id=lineFor(text),synthSay=()=>speakSynth(text,pitch,rate,cancel);
-      if(id)playLine(id,{fallback:synthSay});else synthSay();
+      if(id)playLine(id,{fallback:synthSay,voice:'doorsim.theater_teens'+(((who|0)%4)+1)});else synthSay();
     }
     function speakSynth(text,pitch,rate,cancel){
       if(!live||!synth)return;
@@ -608,7 +609,7 @@ export function createTheater(env){
       const i=idx[(Math.random()*idx.length)|0],T=S.teens[i];S.lastIns=i;
       const txt=INSULTS[(Math.random()*INSULTS.length)|0];
       T.shout=0.8;say(T,txt,'big','fly');S.insults++;
-      speak(txt,0.9+Math.random()*0.9,0.95+Math.random()*0.3,true);
+      speak(txt,0.9+Math.random()*0.9,0.95+Math.random()*0.3,true,i);
       o.tone(180+Math.random()*80,0.12,'square',0.12,0,-60);
       if(o.damage()){o.hurtFx();S.over='dead';S.overT=0;recStop();return}
       S.hits++;

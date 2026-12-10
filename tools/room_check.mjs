@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check and sfx_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check and voice_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -121,5 +121,8 @@ if(itc.status!==0)bad('item_check failed:\n'+(itc.stdout+itc.stderr).trim());
 // ---- sfx_check (the sound effects table in src/sfx/ and the shared synth in src/sfx.js) --------------------------------------
 const sfc=spawnSync(process.execPath,[resolve(root,'tools/sfx_check.mjs')],{encoding:'utf8'});
 if(sfc.status!==0)bad('sfx_check failed:\n'+(sfc.stdout+sfc.stderr).trim());
+// ---- voice_check (NPC dialogue catalog, voice descriptions and speaker ids for src/npc-voice.js) ----
+const vcc=spawnSync(process.execPath,[resolve(root,'tools/voice/voice_check.mjs')],{encoding:'utf8'});
+if(vcc.status!==0)bad('voice_check failed:\n'+(vcc.stdout+vcc.stderr).trim());
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);
