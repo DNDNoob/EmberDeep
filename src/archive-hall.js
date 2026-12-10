@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {glitchDef} from './glitches/index.js';
 
 
 const accents={doors:0xd49d5b,floors:0x79b595,mobs:0xd58976,glitches:0xa98bd8};
@@ -156,74 +157,8 @@ function glitchScreen(parent,id,name,known){
       const w=video.videoWidth*scale,h=video.videoHeight*scale;
       ctx.drawImage(video,(width-w)/2,42+(height-56-h)/2,w,h);
     }else if(known){
-      const freezeTick=tick%72,held=id==='freeze'&&freezeTick>=22&&freezeTick<49;
-      const motion=id==='freeze'?freezeTick-THREE.MathUtils.clamp(freezeTick-22,0,27):tick;
-      const drift=((motion*(id==='rubberfwd'?3:1))%28)/28;
-      ctx.strokeStyle=id==='hud'?'#ca78ac':'#72c9b6';
-      // CRT illustrations use the anomaly's movement and framing.
-      if(id==='fall'){
-        for(let i=0;i<8;i++){
-          const p=((i+drift)/8)**2,w=20+p*350,h=14+p*220;
-          ctx.strokeRect(width/2-w/2,height/2-h/2,w,h);
-        }
-      }else if(id==='clip'){
-        const phase=tick%48,held=phase>=18&&phase<29;
-        const progress=phase<18?phase/18:phase<29?1:Math.max(0,1-(phase-29)/11);
-        const w=48+progress*290,h=48+progress*165,left=(width-w)/2,top=120-h/2;
-        ctx.strokeStyle='#b49a7d';ctx.strokeRect(left,top,w,h);
-        ctx.fillStyle=held?'#292231':'#543b37';ctx.fillRect(left+1,top+1,w-2,h-2);
-        for(let row=1;row<5;row++){
-          const y=top+h*row/5;
-          ctx.strokeStyle='#211b25';ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(left+w,y);ctx.stroke();
-        }
-        ctx.fillStyle=held?'#eab8a1':'#c4dfbc';ctx.font='13px monospace';
-        ctx.fillText(held?'CAUGHT IN STONE':phase>=29?'PUSHED THROUGH':'APPROACHING WALL',25,172);
-      }else if(id==='song'){
-        ctx.fillStyle='#120e0c';ctx.fillRect(14,42,width-28,height-70);
-        ctx.strokeStyle='#6d5b48';
-        for(const side of [-1,1]){
-          ctx.beginPath();ctx.moveTo(width/2,70);ctx.lineTo(width/2+side*150,188);ctx.stroke();
-        }
-        ctx.beginPath();ctx.moveTo(70,188);ctx.lineTo(width-70,188);ctx.stroke();
-        const bob=Math.sin(tick/5)*2,mouth=(tick%8<4)?7:3;
-        const kid=(ox,a)=>{
-          ctx.globalAlpha=a;
-          ctx.fillStyle='#d7c4ae';ctx.fillRect(183+ox,86+bob,16,14);
-          ctx.fillStyle='#241814';ctx.fillRect(181+ox,82+bob,20,8);
-          ctx.fillStyle='#c5c9cf';ctx.fillRect(176+ox,100+bob,30,42);
-          ctx.fillStyle='#6a3030';ctx.fillRect(188+ox,96+bob,5,mouth);
-          ctx.globalAlpha=1;
-        };
-        if(tick%9<2)kid(8,0.35);
-        kid(0,1);
-      }else if(id==='hud'){
-        ctx.fillStyle='#dc87b7';ctx.font='bold 26px monospace';
-        ctx.fillText(tick%18<10?'DEPTH  -1':'D█PTH  ∞',48,109);
-        ctx.fillText('◆ ◆ ◆ / 4',78,147);
-      }else{
-        for(const side of [-1,1]){
-          ctx.beginPath();ctx.moveTo(width/2,87);ctx.lineTo(width/2+side*214,218);ctx.stroke();
-          ctx.beginPath();ctx.moveTo(width/2,87);ctx.lineTo(width/2+side*200,-15);ctx.stroke();
-        }
-        for(let i=0;i<5;i++){
-          const p=((i+drift)/5)**2,w=25+p*330;
-          ctx.strokeRect(width/2-w/2,84-p*70,w,42+p*130);
-        }
-        if(id==='hole'&&tick%42>=16){
-          ctx.fillStyle='#090b14';ctx.fillRect(251,68,78,127);
-          ctx.strokeStyle='#d3ae89';ctx.setLineDash([5,4]);
-          ctx.strokeRect(251,68,78,127);ctx.setLineDash([]);
-        }
-        if(['rubber','rubberfwd','replay','tpose'].includes(id)){
-          const x=id==='tpose'?192:192+40*Math.sin(drift*6.28)*(tick%5===0?-1:1);
-          ctx.fillStyle='#e4a9b9';ctx.fillRect(x-6,92,12,12);ctx.fillRect(x-3,107,6,37);
-          ctx.fillRect(x-18,110,36,4);ctx.fillRect(x-10,142,5,18);ctx.fillRect(x+5,142,5,18);
-        }
-        if(held||id==='loop'){
-          ctx.fillStyle='#e7b599';ctx.font='13px monospace';
-          ctx.fillText(held?'FRAME HELD':'PASSAGE 01 ↻',24,194);
-        }
-      }
+      ctx.strokeStyle='#72c9b6';
+      glitchDef(id)?.archive.animation({ctx,width,height,tick});   // each glitch draws its own CRT illustration (src/glitches/)
     }else{
       ctx.fillStyle='#78899b';ctx.font='18px monospace';ctx.textAlign='center';ctx.fillText('AWAITING SIGNAL',width/2,119);
     }

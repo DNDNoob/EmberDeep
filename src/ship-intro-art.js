@@ -403,9 +403,9 @@ export function buildIntroArt(scene,orbits){
   const surfaceTarget=proxy('surfaceFlight',0,0,.014,.71,.47,.025);surfaceMount.add(surfaceTarget);
   let surfaceFrame='',surfaceMode='',surfaceDrawnAt=-Infinity;
   let pilotFrame='',pilotMode='',pilotDrawnAt=-Infinity;
-  function drawPilot({time,manual,docked,parkedLabel,status,navigation,rejoining,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
+  function drawPilot({time,manual,docked,parkedLabel,status,navigation,rejoining,holding,speed,offset,tolerance,thrust,controls,surfaceCoordinates}){
     const position=Math.round(offset*50),power=Math.round(thrust*20);
-    const mode=[manual,docked,parkedLabel,status,navigation?.index,rejoining,controls,surfaceCoordinates].join('|');
+    const mode=[manual,docked,parkedLabel,status,navigation?.index,rejoining,holding,controls,surfaceCoordinates].join('|');
     const frame=[mode,navigation?.range,speed,position,power].join('|');
     if(frame===pilotFrame||mode===pilotMode&&time-pilotDrawnAt<.1)return;
     pilotFrame=frame;pilotMode=mode;pilotDrawnAt=time;
@@ -439,6 +439,9 @@ export function buildIntroArt(scene,orbits){
       text(surfaceCoordinates,20,136,23,cool);
     }else if(rejoining){
       text('Aligning with the approach lane.',20,139,23,cool);
+    }else if(holding){
+      text('Docking approach on hold. Start it from the',20,128,22,cool);
+      text('Asteroid Approach panel.',20,156,22,cool);
     }else if(!docked){
       text('Autopilot is flying the ship.',20,139,24,cool);
     }
@@ -605,7 +608,7 @@ export function buildIntroArt(scene,orbits){
       if(surfaceFrame===frame||mode===surfaceMode&&time-surfaceDrawnAt<.1)return;
       surfaceFrame=frame;surfaceMode=mode;surfaceDrawnAt=time;
       surfaceTarget.visible=mode!=='';
-      surfacePlate.setLabel([mode==='launch'?'LIFTOFF':mode==='approach'?'APPROACH ASSIST':'SURFACE LANDING',detail]);
+      surfacePlate.setLabel([mode==='launch'?'LIFTOFF':mode==='approach'?'APPROACH ASSIST':mode==='asteroid'?'ASTEROID APPROACH':'SURFACE LANDING',detail]);
     },
     setSeat(belted,docked){beltCard.setLabel(['PILOT SEAT',belted?'BELT FASTENED':docked?'LANDED':'FASTEN SEATBELT'])},
     setHatch(label,amount){

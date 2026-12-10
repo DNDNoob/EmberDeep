@@ -6,6 +6,7 @@
 // When you are near but the way round to you is long, he stops at the wall between and beats on it, three to six heavy blows, until it
 // gives way. The hole stays, like a pickaxe hole ({k:'tpk'}).
 // The host runs him: 0 wander, 1 hunt, 2 club raised, 3 beating on a wall, 4 getting his club back.
+import {sfx} from '../sfx.js';
 import {walkPhase,sway,bob,cycle,mixArr,windStrike,rampWhile,turnToward} from '../lib/anim.js';
 
 export const TROLL={from:21,odds:0.125,speed:1.55,wander:0.6,hunt:18,smell:8,windup:0.8,recover:1.3,reach:1.5,swing:1.5,save:6,hp:40};
@@ -76,7 +77,7 @@ function clientTick(s,dt,ctx){
   if(MP.guest){if(st===2&&s.lastSt!==2)roar(s);if(st===4&&s.lastSt===2)thud(s.x+Math.cos(s.face||0)*0.8,s.z+Math.sin(s.face||0)*0.8,0.8);
     if(st===3){s.bc=(s.bc===undefined?TROLL.swing*0.8:s.bc)-dt;if(s.bc<=0){s.bc=TROLL.swing;thud(s.x+Math.cos(s.face||0),s.z+Math.sin(s.face||0),1)}}else s.bc=undefined}
   s.lastSt=st;
-  if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;tone(48,0.18,'sine',0.22*v,0,-10);noise(0.08,0.08*v,150,1);if(d<4)shake(0.08*v)}}
+  if((st===1||st===0)&&s.stun<=0&&d<12){s.stepT=(s.stepT||0)-dt*(st===1?1:0.5);if(s.stepT<=0){s.stepT=0.55;const v=1-d/12;sfx('trollStep',{v});if(d<4)shake(0.08*v)}}
 }
 
 // the troll: big, hunched and gray-green, with a jutting jaw, two tusks, a great lump of a nose, little yellow eyes under a heavy brow,

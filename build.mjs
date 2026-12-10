@@ -1,7 +1,7 @@
 // Bundles src/game.js with Three.js and inlines it into one self-contained index.html
 import {build} from 'esbuild';
 import {readFileSync,writeFileSync,readdirSync} from 'node:fs';
-import {GLITCH_ARCHIVE} from './src/glitch-catalog.js';
+import {GLITCHES} from './src/glitches/index.js';
 // version hash of the kit sources: keys the baked-mesh cache (IndexedDB) so a changed kit or recipe never loads stale meshes
 const kitInputs=readdirSync('src').filter(f=>/^(npc_|sculpt).*\.js$/.test(f)||f==='nature.js'||f==='anthro.js'||f==='ansur2_stats.json').sort();
 // the shared helpers in src/lib feed the kit (rng, math), so a change there invalidates baked meshes too
@@ -12,8 +12,8 @@ kitInputs.push('assets/props.js');
 let kh=2166136261;for(const f of kitInputs)for(const c of readFileSync('src/'+f,'utf8')){kh^=c.charCodeAt(0);kh=Math.imul(kh,16777619)}
 const KIT_HASH=(kh>>>0).toString(36);
 const dev=process.argv.includes('--dev');
-const glitchClips=Object.fromEntries(Object.keys(GLITCH_ARCHIVE).map(id=>{
-  const path=`src/art/glitches/${id}.webm`;
+const glitchClips=Object.fromEntries(GLITCHES.map(({id,archive})=>{
+  const path=archive.clip;
   const clip=readFileSync(path);
   if(!clip.length)throw new Error(`Glitch Archive clip is empty: ${path}`);
   return [id,`data:video/webm;base64,${clip.toString('base64')}`];

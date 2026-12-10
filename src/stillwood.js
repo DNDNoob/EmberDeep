@@ -1377,7 +1377,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       }else if(sim.locked){
         S.unlocked=true;
         if(A.party())o.roomEvent('pin',[sim.door.x,sim.door.z,sim.door.face]);
-        S.shim=1.2;o.tone(494,0.5,'sine',0.03,0,-160);o.tone(740,0.7,'sine',0.014,0.1);
+        S.shim=1.2;o.snd('stillwoodChime');
       }else if(sim.released){o.tone(330,0.4,'sine',0.018,0,90);}
       S.pinned=sim.pinned;S.hold=sim.hold;S.dwell=sim.dwell;S.doorX=sim.door.x;S.doorZ=sim.door.z;S.doorFace=sim.door.face;
       S.water=sim.water;S.direct=sim.direct;S.fill=sim.fill;S.hidden=sim.hidden;
@@ -1421,7 +1421,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       const heard=birds.birds.some(bird=>bird.mode!=='cover'&&Math.hypot(bird.x-b.x,bird.y-b.y,bird.z-b.z)<24);
       callIn=heard?5:1;
       if(heard&&rootwalker.mode!=='wake'&&rootwalker.mode!=='notice'&&rootwalker.mode!=='chase'){
-        o.tone(1750,.15,'sine',.022,0,360);o.tone(2400,.11,'sine',.017,.2,-330);
+        o.snd('stillwoodPing');
         o.fieldworkCue?.('stillwood');
       }
     }

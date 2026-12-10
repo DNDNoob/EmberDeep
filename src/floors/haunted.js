@@ -35,7 +35,7 @@ export function genHaunted(seed,{BIOMES,pickVariant,bfs}){
 }
 
 export default {
-  kind:'haunted',label:'Haunted House',previewDepth:HAUNTED_DEPTH,bi:11,multilevel:true,noDoors:true,
+  songGlitch:true,kind:'haunted',label:'Haunted House',previewDepth:HAUNTED_DEPTH,bi:11,multilevel:true,noDoors:true,
   at:depth=>depth===HAUNTED_DEPTH,
   generate:genHaunted,
   sky:'haunted',

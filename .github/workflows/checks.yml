@@ -19,7 +19,7 @@ jobs:
           cache: npm
       - run: npm ci
 
-      # Runs door-room checks plus floor_check, mob_check and dup_check.
+      # Runs door-room checks plus floor_check, mob_check, mp_check and dup_check.
       - name: Reuse and room checks
         run: node tools/room_check.mjs
 

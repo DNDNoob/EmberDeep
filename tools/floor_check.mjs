@@ -41,7 +41,7 @@ gameSrc.split('\n').forEach((line,i)=>{
 ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k]===0)bad(`stale ALLOW row ${a.re}: remove it from tools/floor_check.mjs`)});
 
 // ---- descriptors ---------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['kind','label','archiveEntry','at','bi','biForced','title','genTitle','dark','back','forest','multilevel','balcony','noDoors','noPlace',
+const KNOWN=new Set(['kind','label','archiveEntry','at','bi','biForced','title','genTitle','dark','back','forest','multilevel','balcony','songGlitch','noDoors','noPlace',
   'previewDepth','warmNext','bossHall','generate','layout','half','cellCount','carve','carveLate','startAt','safe','safeCell','pillars','spawn','yaw','gate','pockets',
   'rubble','litter','sconces','wallProps','panels','oilK','sconceDiv','noBanners','stripBanners','stal','trapCells','propTypes','extend','wet','physics',
   'cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad',

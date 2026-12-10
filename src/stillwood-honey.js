@@ -74,8 +74,7 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
     if(o.damage?.()){onDeath();return true}
     return false;
   };
-  const voice=(angry)=>{o.tone(angry?77:197,0.32,'triangle',angry?0.11:0.08,0,angry?-34:62);
-    o.noise(0.26,0.05,angry?230:670,0.95)};
+  const voice=(angry)=>{o.snd('honeyVoice',{angry})};
   const build=()=>{
     if(bear)return;
     bear=honeyBearModel();queen=queenBeeModel(WORKER_SCALE);group.add(bear,queen);

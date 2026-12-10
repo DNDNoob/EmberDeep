@@ -29,6 +29,9 @@ const RULES = [
   {id: 'sdSphere',     re: def('sdSphere'),      skip: ['sculpt.js'], use: "sdSphere from './sculpt.js'"},
   {id: 'sdBox',        re: def('sdBox'),         skip: ['sculpt.js'], use: "sdBox from './sculpt.js'"},
   {id: 'sdCapsule',    re: def('sdCapsule'),     skip: ['sculpt.js'], use: "sdCapsule from './sculpt.js'"},
+  // the sound synth lives in src/sfx.js (named sounds in src/sfx/, see docs/sound.md)
+  {id: 'tone synth',   re: /function\s+tone\s*\(\s*freq\b/,   skip: ['sfx.js'], use: "tone from './sfx.js' (or play a named sound with sfx('name'))"},
+  {id: 'noise synth',  re: /function\s+noise\s*\(\s*dur\b/,   skip: ['sfx.js'], use: "noise from './sfx.js' (or play a named sound with sfx('name'))"},
   // material factories that live in src/lib/materials.js (stone, wood, metal, cloth, painted, lamp, glow and glass are common local
   // variable names, so only the glass factory is matched by name; its shader is matched by body so a renamed copy is caught too)
   {id: 'glassMaterial', re: /(?:function\s+glassMaterial\s*\(|(?:const|let|var)\s+glassMaterial\s*=)/, use: "glass from './lib/materials.js' (glass({basic:true,...}) for the flat pane)"},
