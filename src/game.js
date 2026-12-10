@@ -56,7 +56,7 @@ import {drawPanels as drawHudPanels,drawMap as drawMapPanel,hudCache,setText,set
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import * as npcVoice from './npc-voice.js';
-const {speak,playLine,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
+const {speak,sayKnown,playLine,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
@@ -5084,7 +5084,7 @@ function bossStart(quiet){
   if(!MP.guest&&!quiet)mpSend({k:'bst',d:R.depth});
   const D=bDef();bossCard(D.name,D.hint+(F.boss.cyc?'  ·  round '+(F.boss.cyc+1):''));
   sfx('bossIntro');rumble(400,0.6,0.6);
-  if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won){say(D.taunt,2.2);speak(D.taunt)}},1600);
+  if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won){say(D.taunt,2.2);sayKnown(D.taunt)}},1600);
   if(D.start)D.start(BOSS_CTX);
   {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&!D.noHintRepeat)say(D.hint+'.',4)},4200)}
 }
@@ -5266,7 +5266,7 @@ function bossClientTick(dt){
   }
   if(BS.goo>0)BS.goo-=dt;if(BS.cool>0)BS.cool-=dt;if(BS.dust>0)BS.dust-=dt;if(BS.reveal>0)BS.reveal-=dt;
   const m=bMain(),D=bDef();
-  if(!BS.said.intro)BS.said.intro=R.time+4;else if(BS.said.intro>0&&R.time>BS.said.intro){BS.said.intro=-1;if(!BS.started&&state==='play')say(D.intro,3.5);speak(D.intro)}
+  if(!BS.said.intro)BS.said.intro=R.time+4;else if(BS.said.intro>0&&R.time>BS.said.intro){BS.said.intro=-1;if(!BS.started&&state==='play'){say(D.intro,3.5);sayKnown(D.intro)}}
   if(BS.started&&!BS.won)bossLiveTick(dt,live,m,D);
   for(let i=BS.hz.length-1;i>=0;i--){const h=BS.hz[i];h.t+=dt;if(bzStep(h,dt,live,me)===false||h.t>=(h.life||99))BS.hz.splice(i,1)}
   danceTick(dt);

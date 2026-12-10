@@ -82,7 +82,7 @@ async function synth(text,speaker,voice){
   if(made.has(key))return made.get(key);
   const buf=await within(SPEECH_MS,s=>fetch(cfg.url+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json'},signal:s,
     body:JSON.stringify({model:'qwen3-tts',input:text,voice:voice||'doorsim.'+speaker,response_format:'wav'})})
-    .then(r=>{if(!r.ok)throw new Error(r.status);return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no))));
+    .then(r=>{if(!r.ok)throw Object.assign(new Error(r.status),{status:r.status});return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no))));
   made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);
   return buf;
 }
@@ -116,7 +116,13 @@ function start(buf,id,speaker,pos,ticket,range=RANGE){
 // speak with live voice if enabled and the server answers; resolves a handle or null
 async function live(text,speaker,voice,pos,ticket,id,range){
   if(!cfg.live||!ac||!await serverUp())return null;
-  try{return start(await synth(text,speaker,voice),id||null,speaker,pos,ticket,range)}catch(e){health.ok=false;health.at=Date.now();health.p=Promise.resolve(false);return null}
+  try{return start(await synth(text,speaker,voice),id||null,speaker,pos,ticket,range)}
+  catch(e){
+    // the server answered but refused this one line (an unknown voice, say): skip the line, keep the server.
+    // A timeout, a lost connection or a server error marks it down until the next health probe.
+    if(e&&e.status>=400&&e.status<500)return null;
+    health.ok=false;health.at=Date.now();health.p=Promise.resolve(false);return null;
+  }
 }
 
 export async function playLine(id,o={}){
