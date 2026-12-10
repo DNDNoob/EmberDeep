@@ -10,6 +10,7 @@ import {clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
 import {ASSETS} from './assets/index.js';
+import {speak,stopSpeaker} from './npc-voice.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,rollStats,randomName,newCrawler,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   startBout,boutAction} from './bazaar-rules.js';
@@ -282,12 +283,12 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
 
   // A panel is {title, who?, line?, body, rows:[{label, act, left?, right?, off?}]}; rows are walked with the nav keys, chosen with Use.
   const STATIONS={
-    registry:{x:-2.45,z:-4,r:1.7,at:[-3.6,1.1,-4],who:scribe,panel:registryPanel},
+    registry:{x:-2.45,z:-4,r:1.7,at:[-3.6,1.1,-4],who:scribe,voice:'bazaar_scribe',panel:registryPanel},
     board:{x:3.45,z:-3.6,r:1.7,at:[HW,1.6,-3.6],panel:boardPanel},
-    ossi:{x:-2.45,z:-11,r:1.7,at:[-3.9,1.4,-11],who:ossi,panel:()=>merchantPanel('ossi')},
-    teb:{x:2.45,z:-15,r:1.7,at:[3.9,1.4,-15],who:teb,panel:()=>merchantPanel('teb')},
-    boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,panel:boxPanel},
-    pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,panel:pitPanel,inside:true},
+    ossi:{x:-2.45,z:-11,r:1.7,at:[-3.9,1.4,-11],who:ossi,voice:'bazaar_ossi',panel:()=>merchantPanel('ossi')},
+    teb:{x:2.45,z:-15,r:1.7,at:[3.9,1.4,-15],who:teb,voice:'bazaar_teb',panel:()=>merchantPanel('teb')},
+    boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,voice:'bazaar_ketch',panel:boxPanel},
+    pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',panel:pitPanel,inside:true},
   };
   function registryPanel(){
     const r=raceOf(C.race),j=jobOf(C.job);
@@ -301,7 +302,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
           {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
           {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1)},
           {label:C.rerolls>0?'Roll the stats again ('+C.rerolls+' left)':'No rerolls left',off:C.rerolls<=0,act:()=>{if(C.rerolls>0){C.rerolls--;C.base=rollStats(dice);o.snd('key');save()}}},
-          {label:'Sign the registry',act:()=>{C.made=true;o.snd('seal');S.line='"Welcome to the market, '+esc(C.name)+'. Try not to die in the pit."';save();drawBoard()}},
+          {label:'Sign the registry',act:()=>{C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';save();drawBoard()}},
         ]};
     }
     const next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
@@ -337,14 +338,14 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   function merchantPanel(id){
     const m=MERCHANTS[id],feel=feelingOf(C,id),mood=feel<=-3?'cold':feel<0?'wary':feel<2?'polite':feel<4?'friendly':'like an old friend';
     const rows=[
-      {label:'Chat',act:()=>{S.line=talk(C,id,'chat',dice).line;save()}},
+      {label:'Chat',act:()=>{S.voiced='';S.line=talk(C,id,'chat',dice).line;save()}},
       {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+')',act:()=>{
-        const r=talk(C,id,'haggle',dice);S.line=r.line;
+        const r=talk(C,id,'haggle',dice);S.voiced='';S.line=r.line;
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.');
         if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');if(id==='ossi')finishQuest('haggle')}else o.snd('key');
         save();
       }},
-      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);S.line=r.line;if(r.ok)finishQuest('secret');save()}},
+      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);S.voiced='';S.line=r.line;if(r.ok)finishQuest('secret');save()}},
     ];
     if(id==='teb'&&S.carry)rows.unshift({label:'Give back the brass lamp',act:()=>{
       S.carry=false;S.lampHome=true;C.npc??={};C.npc.teb??={feel:0,met:0,haggled:0,secret:false};C.npc.teb.feel=Math.min(5,(C.npc.teb.feel|0)+2);
@@ -368,7 +369,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
         if(gems)o.rewardGems?.(gems);
         if(bx.id==='gold')S.got.add('bazaarGold');
-        S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
+        S.voiced='';S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
       }};
     });
     rows.push({label:'Step back',act:close});
@@ -423,6 +424,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   function close(){
     if(!S.station)return;
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
+    if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
     S.station=null;S.sel=0;S.confirmNew=false;
   }
@@ -449,9 +451,11 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     }
     if(!S.station)return '';
     const p=rowsNow();S.sel=clamp(S.sel,0,p.rows.length-1);
+    const st=STATIONS[S.station];
+    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:{x:st.who.x,z:st.who.z}})}
     const keys=o.inputDevice?.()==='touch'?'Tap a choice · walk away to leave':
       esc((o.control?.('navUp')||'↑')+'/'+(o.control?.('navDown')||'↓'))+' choose · '+esc(o.control?.('navLeft')||'←')+'/'+esc(o.control?.('navRight')||'→')+' change · '+esc(o.control?.('press')||'E')+' select · '+esc(o.control?.('back')||'Esc')+' step away';
-    return '<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line).replace(/&amp;/g,'&')+'</p>':'')+
+    return '<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+
       (p.body?'<p>'+p.body+'</p>':'')+(S.sub?'<p class="bz-sub">'+S.sub+'</p>':'')+
       p.rows.map((r,i)=>'<button type="button" data-room-choice="'+i+'" aria-pressed="'+(i===S.sel)+'"'+(r.off?' class="bz-off"':'')+'>'+r.label+'</button>').join('')+
       '<small>'+keys+'</small></div>';

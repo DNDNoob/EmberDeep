@@ -4,6 +4,7 @@ import {TAU,clamp,lerp} from './lib/math.js';
 import {hashStr,mulberry32} from './lib/rng.js';
 import {lamp} from './lib/materials.js';
 import {spotted} from './room-mobs.js';
+import {speak} from './npc-voice.js';
 
 const WORKER_SCALE=1.35;
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -239,7 +240,7 @@ export function createHoneyEncounter(parent,{seed,o,ground,lootGround=ground,ope
       }
       friendLine=FRIEND_LINES[i];lastFriendLine=i;
     }
-    voice(false);
+    voice(false);speak(friendLine,{speaker:'honey_runner',pos:b});
     friendTalkUntil=S.t+4.6;
     friendTalkAt=S.t+12+friendRandom()*13;
   }

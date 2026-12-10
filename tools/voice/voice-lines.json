@@ -1,0 +1,2394 @@
+{
+ "generated": "2026-12-08",
+ "source_commit": "e155f0f",
+ "speakers": {
+  "keeper": {
+   "name": "The Keeper",
+   "description": "Old man in a robe with a staff and lantern; the sanctuary shopkeeper. Grave, dry, weary, protective. Low gravelly elder male voice, slow measured pace.",
+   "files": [
+    "src/characters/keeper.js",
+    "src/game.js"
+   ]
+  },
+  "ilse": {
+   "name": "Ilse the Mapmaker",
+   "description": "Cartographer in a teal coat with a rolled map, hand on hip. Practical, brisk, friendly. Adult female, confident.",
+   "files": [
+    "src/characters/map.js",
+    "src/game.js"
+   ]
+  },
+  "brakk": {
+   "name": "Brakk, a wounded delver",
+   "description": "Small wounded delver (claw to the leg) who gives gifts and tips. Gruff, tired, plainspoken. Adult male, weary.",
+   "files": [
+    "src/characters/delver.js",
+    "src/game.js"
+   ]
+  },
+  "pat": {
+   "name": "Pat Sajak",
+   "description": "Game-show host of the Wheel of Misfortune (the real-life host as a parody). Upbeat, cheesy, showman; a huge chesty male yell for the random shout (code uses pitch 0.55, deep and loud). Male.",
+   "files": [
+    "src/characters/pat.js",
+    "src/game.js"
+   ]
+  },
+  "smith": {
+   "name": "Gorrum the Blacksmith",
+   "description": "Bald, bearded blacksmith at his anvil. Terse, gruff, craftsman pride. Deep adult male voice.",
+   "files": [
+    "src/characters/smith.js",
+    "src/game.js",
+    "src/weapons.js"
+   ]
+  },
+  "brewer": {
+   "name": "Old Fennick, the Brewer",
+   "description": "Stooped old alchemist in a patched robe and pointed hat, goggles on brow, stirring a cauldron. Wry, rambling, cheerful-eccentric. Elderly male, raspy.",
+   "files": [
+    "src/characters/brewer.js",
+    "src/game.js"
+   ]
+  },
+  "salesman": {
+   "name": "Timeshare Salesman",
+   "description": "Pushy timeshare salesman with a clipboard who stalks the maze and pitches sanctuaries. Fast, slick, over-friendly used-car-salesman patter. Adult male.",
+   "files": [
+    "src/characters/sales.js",
+    "src/game.js"
+   ]
+  },
+  "crunch_gremlin": {
+   "name": "Crunch Gremlin",
+   "description": "Short stout cave gremlin that chews pretzels with a stone jaw. Gleeful, gravelly, childlike growl-chant; speaks in short chomping barks.",
+   "files": [
+    "src/characters/crunch.js",
+    "src/game.js"
+   ]
+  },
+  "tickle_monster": {
+   "name": "Tickle Monster",
+   "description": "Giggling creature that chases and tickles players. Mostly giggles; one spoken-style line. Playful, high-pitched, mischievous.",
+   "files": [
+    "src/characters/tickle.js",
+    "src/game.js"
+   ]
+  },
+  "granny": {
+   "name": "Granny",
+   "description": "Small stooped old lady in a lavender floral dress and pink cardigan who hugs and kisses players. Sweet, sing-song, elderly female. Currently browser TTS at pitch 1.45, rate 0.82 with a female voice.",
+   "files": [
+    "src/mobs/granny.js",
+    "src/game.js"
+   ]
+  },
+  "theater_teens": {
+   "name": "Theater Teenagers",
+   "description": "Group of bored teens glued to a screen in the picture house (door room). Mild Gen-Z slang insults, sarcastic and loud; cry when silenced. Teen voices, several different. Currently browser TTS with random pitch 0.9-1.8 and rate 0.95-1.25.",
+   "files": [
+    "src/theater.js",
+    "src/door-rooms/theater.js"
+   ]
+  },
+  "riddler": {
+   "name": "The Hooded Figure (Riddler)",
+   "description": "Hooded figure standing in one hall of a stone maze, asks riddles; answers are judged. Calm, ominous, ritual cadence. Androgynous/low voice.",
+   "files": [
+    "src/riddler.js",
+    "src/mobs/riddler.js",
+    "src/game.js"
+   ]
+  },
+  "honey_runner": {
+   "name": "The Honey Runner (bear)",
+   "description": "Friendly bear you rescue in the Stillwood door room; becomes a companion. Warm, gentle, grateful, a bit naive. Male-ish, soft.",
+   "files": [
+    "src/stillwood-honey.js",
+    "src/door-rooms/stillwood.js"
+   ]
+  },
+  "ship_computer": {
+   "name": "Ship Computer",
+   "description": "Ship Computer on the starship in the intro/hangar sequence. Flat synthetic announcement voice, calm and professional. Already has prerecorded MP3s for six lines (src/art/ship-voice/*.mp3).",
+   "files": [
+    "src/ship-intro.js",
+    "src/ship-intro-art.js",
+    "src/art/ship-voice/"
+   ]
+  },
+  "boss_ratbag": {
+   "name": "King Ratbag",
+   "description": "Boss: giant rat, Lord of the Sewers. Squeaky bellow.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_boogie": {
+   "name": "The Boogie Man",
+   "description": "Boss: disco dancer who only respects the dance. Smooth, cocky, funky showman.",
+   "files": [
+    "src/bosses.js",
+    "src/game.js"
+   ]
+  },
+  "boss_gloop": {
+   "name": "The Gloop",
+   "description": "Boss: splitting ooze. Gurgling blorp.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_dill": {
+   "name": "The Big Dill",
+   "description": "Boss: cool-as-a-cucumber pickle. Cool, laid-back wisecracker.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_tallow": {
+   "name": "Mother Tallow",
+   "description": "Boss: wax mother who blows out flames. Soft, hushing, creepy lullaby tone. Female.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_mimic": {
+   "name": "The Grand Mimic",
+   "description": "Boss: treasure-chest mimic with teeth and a tongue. Bait voice is excited and greedy; taunt is chomping.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_suckalot": {
+   "name": "Sir Suckalot",
+   "description": "Boss: vacuum cleaner knight. Motor whine; taunt is a revving sound.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_cuckoo": {
+   "name": "The Cuckoo Clock",
+   "description": "Boss: giant cuckoo clock. Cuckoo call.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "boss_heart": {
+   "name": "The Ember Heart",
+   "description": "Boss: the burning heart of the deep. Deep beating boom.",
+   "files": [
+    "src/bosses.js"
+   ]
+  },
+  "walmart_shopper": {
+   "name": "Walmart Shopper (older customer)",
+   "description": "Elderly customer in the checkout lane in the Walmart wheel break. Chatty, fussy, sweet older woman.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "walmart_cashier": {
+   "name": "Walmart Cashier",
+   "description": "Bored cashier on lane 4. Flat, tired, clipped.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "dmv_intercom": {
+   "name": "DMV Intercom",
+   "description": "Overhead intercom at the DMV wheel break. Bureaucratic, flat PA voice.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "dmv_clerk": {
+   "name": "DMV Clerk",
+   "description": "Gray-haired clerk at the DMV, stamping forms slowly. Weary, monotone, passive-aggressive.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "birth_doctor": {
+   "name": "Doctor (birth scene)",
+   "description": "Delivery-room doctor in the \"born again\" wheel break. Warm and upbeat, cheerful.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "birth_nurse": {
+   "name": "Nurse (birth scene)",
+   "description": "Delivery-room nurse. Dry, matter-of-fact, kind.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "ad_announcer": {
+   "name": "Ad Announcer (GLOWBRITE Lamp Oil)",
+   "description": "Infomercial announcer in the Ad Break wheel outcome. Over-the-top commercial pitch voice, then fast legal-disclaimer on the asterisk line. Male.",
+   "files": [
+    "src/wheel-breaks.js"
+   ]
+  },
+  "bazaar_scribe": {
+   "name": "The Registry Scribe",
+   "description": "Bearded scribe in a blue robe behind the Crawler Registry ledger in the desert market door room. Formal, dry, a little bored.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_ossi": {
+   "name": "Ossi Dunewalk",
+   "description": "Spice merchant in the desert market door room. Cheerful, nosy, and terrible at keeping quiet. Adult, warm, quick.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_teb": {
+   "name": "Teb the Lamp Seller",
+   "description": "Old lamp seller in the desert market door room. Gentle, forgetful, and very fond of his lamps. Elderly male, soft.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_ketch": {
+   "name": "Mother Ketch",
+   "description": "Loot box seller in the desert market door room. Sly, motherly, theatrical about her boxes. Older female.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_gravel": {
+   "name": "Gravel",
+   "description": "Pit fighter in the desert market door room. Big, friendly, loves a fair fight. Large adult male.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  }
+ },
+ "lines": [
+  {
+   "id": "keeper.greet.01",
+   "speaker": "keeper",
+   "text": "Sit. The fire keeps them out. Gems feed the fire, and the fire remembers you.",
+   "context": "Opening line when you talk to the Keeper; one is picked by depth and his phase (cycles through the four)",
+   "source": "src/game.js:2534",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.greet.02",
+   "speaker": "keeper",
+   "text": "Still breathing? Good. Warm your hands and show me what you found.",
+   "context": "Opening line when you talk to the Keeper; one is picked by depth and his phase (cycles through the four)",
+   "source": "src/game.js:2534",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.greet.03",
+   "speaker": "keeper",
+   "text": "Every hall below is hungrier than the last. Spend well.",
+   "context": "Opening line when you talk to the Keeper; one is picked by depth and his phase (cycles through the four)",
+   "source": "src/game.js:2534",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.greet.04",
+   "speaker": "keeper",
+   "text": "The dark forgets its dead. I do not. What will you carry down?",
+   "context": "Opening line when you talk to the Keeper; one is picked by depth and his phase (cycles through the four)",
+   "source": "src/game.js:2534",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.01",
+   "speaker": "keeper",
+   "text": "Burn it bright. Then run.",
+   "context": "After buying a flash bomb",
+   "source": "src/game.js:2560",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.02",
+   "speaker": "keeper",
+   "text": "Fill it to the lip. The dark is thirsty.",
+   "context": "After buying a flask of oil",
+   "source": "src/game.js:2561",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.03",
+   "speaker": "keeper",
+   "text": "Keep it close. It only works once.",
+   "context": "After buying a ward stone",
+   "source": "src/game.js:2562",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.04",
+   "speaker": "keeper",
+   "text": "Set these ahead of the moose.",
+   "context": "After buying a spike trap",
+   "source": "src/game.js:2564",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.05",
+   "speaker": "keeper",
+   "text": "There. Try to keep the rest of your blood inside.",
+   "context": "After buying Mend a wound",
+   "source": "src/game.js:2566",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.06",
+   "speaker": "keeper",
+   "text": "Done. You are level ${plLevel()} now. It will hold, even past death.",
+   "context": "After buying a lasting upgrade",
+   "source": "src/game.js:2576",
+   "dynamic": true,
+   "note": "${plLevel()} is the player level number (integer). Synthesize the sentence in two parts or per-number if desired.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "keeper.shop.07",
+   "speaker": "keeper",
+   "text": "The Keeper will not trade while that salesman is hovering.",
+   "context": "Keeper refuses to talk while the Salesman is within 3.5 m (shown as a toast)",
+   "source": "src/game.js:2540",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ilse.map.01",
+   "speaker": "ilse",
+   "text": "I have walked every hall of this floor twice. Hold out your map and I will mark what matters.",
+   "context": "First talk (map not yet used)",
+   "source": "src/game.js:2580",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ilse.map.02",
+   "speaker": "ilse",
+   "text": "It is all on your map now. Mind the corners.",
+   "context": "After she has marked the map",
+   "source": "src/game.js:2580",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.gift.01",
+   "speaker": "brakk",
+   "text": "Took a claw to the leg. I am done going down. Take this, it is no use to me now.",
+   "context": "First talk, offers a gift (flash bomb, oil, or 8 gems)",
+   "source": "src/game.js:2591",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.01",
+   "speaker": "brakk",
+   "text": "The pale statues only walk when you look away. Keep your eyes on them and back off.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.02",
+   "speaker": "brakk",
+   "text": "Blue wisps do not bite. They drink your flame, and that is worse.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.03",
+   "speaker": "brakk",
+   "text": "A running jump clears a spike plate. Do not stand and think about it.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.04",
+   "speaker": "brakk",
+   "text": "When your torch dies they smell you from much farther off.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.05",
+   "speaker": "brakk",
+   "text": "The chime turns low and warm once the seal is broken. Follow it down.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brakk.tip.06",
+   "speaker": "brakk",
+   "text": "Shades lose interest if you break their line of sight twice.",
+   "context": "Tip after the gift has been taken; one per Brakk, chosen by his tip index",
+   "source": "src/game.js:2536",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.greet.01",
+   "speaker": "pat",
+   "text": "Welcome to the Wheel of Misfortune! Ten gems a spin, and everybody down here lives with the result.",
+   "context": "Opening line when talking to Pat (wheel idle); one chosen by depth and time",
+   "source": "src/game.js:2535",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.greet.02",
+   "speaker": "pat",
+   "text": "Big money, big money... well. Big something.",
+   "context": "Opening line when talking to Pat (wheel idle); one chosen by depth and time",
+   "source": "src/game.js:2535",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.greet.03",
+   "speaker": "pat",
+   "text": "Step right up! I have hosted a lot of wheels, and this is by far the meanest.",
+   "context": "Opening line when talking to Pat (wheel idle); one chosen by depth and time",
+   "source": "src/game.js:2535",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.greet.04",
+   "speaker": "pat",
+   "text": "No vowels to buy down here. Just ten gems and a dream.",
+   "context": "Opening line when talking to Pat (wheel idle); one chosen by depth and time",
+   "source": "src/game.js:2535",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.busy.01",
+   "speaker": "pat",
+   "text": "Round and round she goes, and where she stops... well, you will all find out together.",
+   "context": "Talking to Pat while the wheel is still turning",
+   "source": "src/game.js:2584",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.spin.01",
+   "speaker": "pat",
+   "text": "Big money! Big money!",
+   "context": "When you start a spin (toast in game: Pat: \"...\")",
+   "source": "src/game.js:2685",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.spin.02",
+   "speaker": "pat",
+   "text": "Round and round she goes!",
+   "context": "Spin commentary, 1/3 through the spin",
+   "source": "src/game.js:2749",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.spin.03",
+   "speaker": "pat",
+   "text": "Ooh, she is slowing down...",
+   "context": "Spin commentary, 2/3 through the spin",
+   "source": "src/game.js:2749",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.spin.04",
+   "speaker": "pat",
+   "text": "Here it comes...",
+   "context": "Spin commentary, 3/3 through the spin",
+   "source": "src/game.js:2749",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.spin.05",
+   "speaker": "pat",
+   "text": "WOOOOO-HOOOOO! WHAT A SPIN!",
+   "context": "Celebration shout when a spin finishes (1.3 s shout, then shuffle)",
+   "source": "src/game.js:2695",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "pat.yell.01",
+   "speaker": "pat",
+   "text": "Hey! Hey! Spin my wheel! Spin it!",
+   "context": "Random enormous yell from Pat every 45-120 s (seeded) when you are in a sanctuary; in-game toast shows it uppercased",
+   "source": "src/game.js:2717",
+   "dynamic": false,
+   "note": "Spoken via browser TTS (patSpeak, game.js:2720-2727) at pitch 0.55 rate 1.15; falls back to a synthesized wordless yell if no TTS.",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "smith.greet.01",
+   "speaker": "smith",
+   "text": "Steel does not care what it cuts. Pick one and I will make it sing.",
+   "context": "Opening line when talking to Gorrum; one chosen by depth and his phase",
+   "source": "src/game.js:4704",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.greet.02",
+   "speaker": "smith",
+   "text": "Bring me gems and I will bring you an edge.",
+   "context": "Opening line when talking to Gorrum; one chosen by depth and his phase",
+   "source": "src/game.js:4704",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.greet.03",
+   "speaker": "smith",
+   "text": "A blade is only half the work. The rest is how you swing it.",
+   "context": "Opening line when talking to Gorrum; one chosen by depth and his phase",
+   "source": "src/game.js:4704",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.greet.04",
+   "speaker": "smith",
+   "text": "Down there, they only respect what hurts them.",
+   "context": "Opening line when talking to Gorrum; one chosen by depth and his phase",
+   "source": "src/game.js:4704",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.weapon.01",
+   "speaker": "smith",
+   "text": "A quick, light sword. Fast slashes in a wide arc.",
+   "context": "Ashen Blade page (weapon blurb, shown as his speech)",
+   "source": "src/weapons.js:20",
+   "dynamic": false,
+   "note": "Weapon blurb; may also be read as UI description. Weapon names (Ashen Blade etc.) per src/weapons.js ids sword, maul, crossbow, spear, censer.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.weapon.02",
+   "speaker": "smith",
+   "text": "A slow, crushing maul. Every blow knocks foes back and dazes them.",
+   "context": "Maul page (weapon blurb)",
+   "source": "src/weapons.js:32",
+   "dynamic": false,
+   "note": "Weapon blurb; may also be read as UI description. Weapon names (Ashen Blade etc.) per src/weapons.js ids sword, maul, crossbow, spear, censer.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.weapon.03",
+   "speaker": "smith",
+   "text": "Bolts that fly down a corridor. Hits from far away.",
+   "context": "Crossbow page (weapon blurb)",
+   "source": "src/weapons.js:45",
+   "dynamic": false,
+   "note": "Weapon blurb; may also be read as UI description. Weapon names (Ashen Blade etc.) per src/weapons.js ids sword, maul, crossbow, spear, censer.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.weapon.04",
+   "speaker": "smith",
+   "text": "A long spear. Strikes from further away, in a narrow line.",
+   "context": "Spear page (weapon blurb)",
+   "source": "src/weapons.js:57",
+   "dynamic": false,
+   "note": "Weapon blurb; may also be read as UI description. Weapon names (Ashen Blade etc.) per src/weapons.js ids sword, maul, crossbow, spear, censer.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.weapon.05",
+   "speaker": "smith",
+   "text": "A burning censer on a chain. Its holy light sears shades and wisps.",
+   "context": "Censer page (weapon blurb)",
+   "source": "src/weapons.js:69",
+   "dynamic": false,
+   "note": "Weapon blurb; may also be read as UI description. Weapon names (Ashen Blade etc.) per src/weapons.js ids sword, maul, crossbow, spear, censer.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.01",
+   "speaker": "smith",
+   "text": "There. The ${w.name}. It learns as you fight with it: bring it back at level ${W_PATH_AT} and we will choose its path.",
+   "context": "After forging a weapon",
+   "source": "src/game.js:4717",
+   "dynamic": true,
+   "note": "${w.name} = weapon name; ${W_PATH_AT} = level number",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.02",
+   "speaker": "smith",
+   "text": "Level ${q.L}. Time to decide what this ${w.name} becomes. Choose its path.",
+   "context": "Weapon page when a first path choice is waiting",
+   "source": "src/game.js:4721",
+   "dynamic": true,
+   "note": "level number and weapon name",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.03",
+   "speaker": "smith",
+   "text": "Level ${q.L}. It can learn a second path now, or I can push the one it has somewhere stranger.",
+   "context": "Weapon page when a second path/mutation choice is waiting",
+   "source": "src/game.js:4721",
+   "dynamic": true,
+   "note": "level number",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.04",
+   "speaker": "smith",
+   "text": "It is in your hand.",
+   "context": "Appended to a weapon blurb when it is equipped",
+   "source": "src/game.js:4721",
+   "dynamic": false,
+   "note": "Sentence appended after the blurb with a leading space.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.05",
+   "speaker": "smith",
+   "text": "${P.name}. A good choice. It grows with every level now.",
+   "context": "After choosing a first path",
+   "source": "src/game.js:4728",
+   "dynamic": true,
+   "note": "${P.name} = path name",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.06",
+   "speaker": "smith",
+   "text": "${P.name} as well. It will take some getting used to.",
+   "context": "After choosing a second path",
+   "source": "src/game.js:4730",
+   "dynamic": true,
+   "note": "${P.name} = path name",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.07",
+   "speaker": "smith",
+   "text": "Hold still... there. ${A.name}. I have never seen steel do that.",
+   "context": "After choosing a mutation",
+   "source": "src/game.js:4732",
+   "dynamic": true,
+   "note": "${A.name} = mutation name",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "smith.react.08",
+   "speaker": "smith",
+   "text": "Melted down and hammered flat. Choose again.",
+   "context": "After reforging (rework) a weapon",
+   "source": "src/game.js:4734",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.greet.01",
+   "speaker": "brewer",
+   "text": "Two of anything makes something. Usually something.",
+   "context": "Opening line when talking to Old Fennick; one chosen by depth and his phase",
+   "source": "src/game.js:4018",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.greet.02",
+   "speaker": "brewer",
+   "text": "Bring me what the maze drops. Mushrooms, salts, wings, the dust off a shade. Two at a time.",
+   "context": "Opening line when talking to Old Fennick; one chosen by depth and his phase",
+   "source": "src/game.js:4018",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.greet.03",
+   "speaker": "brewer",
+   "text": "Potions brew into potions. The deeper the brew, the stranger the drink.",
+   "context": "Opening line when talking to Old Fennick; one chosen by depth and his phase",
+   "source": "src/game.js:4018",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.greet.04",
+   "speaker": "brewer",
+   "text": "Mind which way you throw. A bottle does not care who it lands on.",
+   "context": "Opening line when talking to Old Fennick; one chosen by depth and his phase",
+   "source": "src/game.js:4018",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.greet.05",
+   "speaker": "brewer",
+   "text": "I have brewed a hundred things in this pot. Most of them were not soup.",
+   "context": "Opening line when talking to Old Fennick; one chosen by depth and his phase",
+   "source": "src/game.js:4018",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.01",
+   "speaker": "brewer",
+   "text": "What goes in first?",
+   "context": "Brew menu, picking the first thing",
+   "source": "src/game.js:4106",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.02",
+   "speaker": "brewer",
+   "text": "And with the ${thingName(first)}?",
+   "context": "Brew menu, picking the second thing",
+   "source": "src/game.js:4106",
+   "dynamic": true,
+   "note": "${thingName(first)} = ingredient or potion name",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.03",
+   "speaker": "brewer",
+   "text": "Nothing brewed yet. Bring me two things.",
+   "context": "Recipe book page when empty",
+   "source": "src/game.js:4112",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.04",
+   "speaker": "brewer",
+   "text": "Everything you have brewed, and how.",
+   "context": "Recipe book page",
+   "source": "src/game.js:4112",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.05",
+   "speaker": "brewer",
+   "text": "You know everything I know.",
+   "context": "Buying a hint when none are left",
+   "source": "src/game.js:4091",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.06",
+   "speaker": "brewer",
+   "text": "Try this: ${recipeText(p)}. That makes ${p.name}.",
+   "context": "After buying a hint",
+   "source": "src/game.js:4092",
+   "dynamic": true,
+   "note": "recipe text and potion name; fully dynamic",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.menu.07",
+   "speaker": "brewer",
+   "text": "Auto Brew unlocked. Bring me your ingredients and I can brew them all at once.",
+   "context": "After unlocking Auto Brew",
+   "source": "src/game.js:4101",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.01",
+   "speaker": "brewer",
+   "text": "Your belt is full. Drink or throw something first.",
+   "context": "Brew refused because the potion belt is full",
+   "source": "src/game.js:4045",
+   "dynamic": false,
+   "note": "Feedback shown in the Brewer talk box (system-ish text; medium confidence this counts as his speech).",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.02",
+   "speaker": "brewer",
+   "text": "An ingredient and a potion do not mix. Murky Sludge.",
+   "context": "Brewed an ingredient with a potion",
+   "source": "src/game.js:4048",
+   "dynamic": false,
+   "note": "Feedback shown in the Brewer talk box (system-ish text; medium confidence this counts as his speech).",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.03",
+   "speaker": "brewer",
+   "text": "Murky Sludge. Well, it is something.",
+   "context": "Brewed a failed mix",
+   "source": "src/game.js:4048",
+   "dynamic": false,
+   "note": "Feedback shown in the Brewer talk box (system-ish text; medium confidence this counts as his speech).",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.04",
+   "speaker": "brewer",
+   "text": "You need at least two ingredients.",
+   "context": "Auto Brew with too few ingredients",
+   "source": "src/game.js:4067",
+   "dynamic": false,
+   "note": "Feedback shown in the Brewer talk box (system-ish text; medium confidence this counts as his speech).",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.05",
+   "speaker": "brewer",
+   "text": "Brewed ${brewed} potion${brewed===1?'':'s'}. ${bag.some(n=>n>0)?'One ingredient left over.':''}",
+   "context": "After Auto Brew",
+   "source": "src/game.js:4069",
+   "dynamic": true,
+   "note": "Count varies; also \"Brewed 1 potion.\" vs \"Brewed N potions.\" with optional \"One ingredient left over.\"",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "brewer.result.06",
+   "speaker": "brewer",
+   "text": "${fresh?(p.mix?'A new blend! ':'A new recipe! '):''}${p.name} (${p.debuff?'a debuff, for throwing; ':'a buff; '}tier ${p.tier}). ${effect text}",
+   "context": "After a normal brew",
+   "source": "src/game.js:4051",
+   "dynamic": true,
+   "note": "Fully dynamic: potion name, tier, effect text from potions.js. Probably better read as UI text; low priority for TTS.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.01",
+   "speaker": "salesman",
+   "text": "Hi there! Got a minute? Of course you do.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.02",
+   "speaker": "salesman",
+   "text": "Picture this: a sanctuary. YOUR sanctuary. Fifty-two weeks a year.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.03",
+   "speaker": "salesman",
+   "text": "Brazier included. Keeper sold separately.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.04",
+   "speaker": "salesman",
+   "text": "The shades are a seasonal community. Very quiet in the off season.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.05",
+   "speaker": "salesman",
+   "text": "I can only offer this rate today, and only to you.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.06",
+   "speaker": "salesman",
+   "text": "Fourteen thousand gems, or one easy payment of everything you own.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.07",
+   "speaker": "salesman",
+   "text": "I am not supposed to do this, but I like you.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.pitch.08",
+   "speaker": "salesman",
+   "text": "Sign here, here, and... here. Think it over. I will be around.",
+   "context": "Pitch line shown/said in order, one every 3.2 s, when he walks up to a player (source strings are wrapped in literal quote marks; the quotes are not spoken)",
+   "source": "src/game.js:3116",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.react.01",
+   "speaker": "salesman",
+   "text": "Ah ah ah, I am not finished!",
+   "context": "Player tries to talk to an NPC while the salesman is still pitching and within 3.5 m",
+   "source": "src/game.js:2540",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "salesman.react.02",
+   "speaker": "salesman",
+   "text": "You now own one fourteen-thousandth of a sanctuary. Probably.",
+   "context": "Right after the last pitch line finishes (toast; no speaker prefix, likely his closing line or narrator)",
+   "source": "src/game.js:3149",
+   "dynamic": false,
+   "note": "Medium confidence: could be narrator. No speaker label in code.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "crunch_gremlin.bark.01",
+   "speaker": "crunch_gremlin",
+   "text": "Crunch, crunch, crunch!",
+   "context": "Random bark every 2.2-3.7 s while the gremlin is within 7 m (source strings wrapped in literal quote marks)",
+   "source": "src/game.js:3071",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "crunch_gremlin.bark.02",
+   "speaker": "crunch_gremlin",
+   "text": "Munch munch munch!",
+   "context": "Random bark every 2.2-3.7 s while the gremlin is within 7 m (source strings wrapped in literal quote marks)",
+   "source": "src/game.js:3071",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "crunch_gremlin.bark.03",
+   "speaker": "crunch_gremlin",
+   "text": "You look CRUNCHY.",
+   "context": "Random bark every 2.2-3.7 s while the gremlin is within 7 m (source strings wrapped in literal quote marks)",
+   "source": "src/game.js:3071",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "crunch_gremlin.bark.04",
+   "speaker": "crunch_gremlin",
+   "text": "Crunchy crunchy delver!",
+   "context": "Random bark every 2.2-3.7 s while the gremlin is within 7 m (source strings wrapped in literal quote marks)",
+   "source": "src/game.js:3071",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "crunch_gremlin.bark.05",
+   "speaker": "crunch_gremlin",
+   "text": "Come here, little biscuit!",
+   "context": "Random bark every 2.2-3.7 s while the gremlin is within 7 m (source strings wrapped in literal quote marks)",
+   "source": "src/game.js:3071",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "tickle_monster.tickle.01",
+   "speaker": "tickle_monster",
+   "text": "Hee hee! He is tickling you! You can barely move.",
+   "context": "When the Tickle Monster catches you (toast with giggle SFX)",
+   "source": "src/game.js:3235",
+   "dynamic": false,
+   "note": "Written in third person (\"He is tickling you\"); likely narration with a giggle. Low confidence it is dialogue. The monster otherwise only giggles (giggle() sfx, game.js:2870).",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "granny.line.01",
+   "speaker": "granny",
+   "text": "Come give granny some sugar!",
+   "context": "Repeated every 6-12 s while Granny is within 18 m (toast shows Granny: \"...\")",
+   "source": "src/mobs/granny.js:12",
+   "dynamic": false,
+   "note": "Spoken via browser TTS in game.js grannyVoiceTick (lines 4797-4803): female voice preferred, pitch 1.45, rate 0.82. Toast at game.js:4795.",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.reaction.01",
+   "speaker": "theater_teens",
+   "text": "huh?",
+   "context": "All teens turn to you when you speak near them (door slams)",
+   "source": "src/theater.js:591",
+   "dynamic": false,
+   "note": "speak(\"huh?\",1.7,1.1) at theater.js:592",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.reaction.02",
+   "speaker": "theater_teens",
+   "text": "waaah",
+   "context": "Teens cry after you yell \"silence, peasants\" (alternates with wahhh...)",
+   "source": "src/theater.js:614",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "theater_teens.reaction.03",
+   "speaker": "theater_teens",
+   "text": "wahhh...",
+   "context": "Teens cry (alternate with waaah)",
+   "source": "src/theater.js:614",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "theater_teens.reaction.04",
+   "speaker": "theater_teens",
+   "text": "we can't HEAR you",
+   "context": "Hint bubble when the phrase was heard but not yelled loud enough",
+   "source": "src/theater.js:631",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "theater_teens.insult.01",
+   "speaker": "theater_teens",
+   "text": "ok boomer",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.02",
+   "speaker": "theater_teens",
+   "text": "L + ratio",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.03",
+   "speaker": "theater_teens",
+   "text": "that's so mid",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.04",
+   "speaker": "theater_teens",
+   "text": "skill issue",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.05",
+   "speaker": "theater_teens",
+   "text": "who asked?",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.06",
+   "speaker": "theater_teens",
+   "text": "touch grass",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.07",
+   "speaker": "theater_teens",
+   "text": "negative aura",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.08",
+   "speaker": "theater_teens",
+   "text": "NPC behavior",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.09",
+   "speaker": "theater_teens",
+   "text": "bro fell off",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.10",
+   "speaker": "theater_teens",
+   "text": "cringe",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.11",
+   "speaker": "theater_teens",
+   "text": "you're cooked",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.12",
+   "speaker": "theater_teens",
+   "text": "no rizz",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.13",
+   "speaker": "theater_teens",
+   "text": "delulu",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.14",
+   "speaker": "theater_teens",
+   "text": "bro thinks he's the main character",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "theater_teens.insult.15",
+   "speaker": "theater_teens",
+   "text": "it's giving... nothing",
+   "context": "Random insult hurled by a teen every 3.5 s in the attack phase; each costs a heart",
+   "source": "src/theater.js:47",
+   "dynamic": false,
+   "note": "Spoken via speak(txt, pitch 0.9-1.8, rate 0.95-1.25) at theater.js:604. Mild slang, written exactly as displayed (some lowercase, symbols like \"+\").",
+   "currently_voiced": "speechSynthesis"
+  },
+  {
+   "id": "riddler.riddle.01",
+   "speaker": "riddler",
+   "text": "I start at your feet when the torch does, and I die when you turn. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"a shadow\"",
+   "source": "src/riddler.js:9",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.02",
+   "speaker": "riddler",
+   "text": "I have a spine and many mouths, and I lead you down without taking a step. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"a stair\"",
+   "source": "src/riddler.js:10",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.03",
+   "speaker": "riddler",
+   "text": "Cut me and I do not bleed. Stack me and I become a hall. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"stone\"",
+   "source": "src/riddler.js:11",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.04",
+   "speaker": "riddler",
+   "text": "I am written once and read by feet. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"a path\"",
+   "source": "src/riddler.js:12",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.05",
+   "speaker": "riddler",
+   "text": "I arrive only after you speak, and I leave when you stop. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"an echo\"",
+   "source": "src/riddler.js:13",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.06",
+   "speaker": "riddler",
+   "text": "I am spent without coins, and when I am gone the dark comes closer. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"light\"",
+   "source": "src/riddler.js:14",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.07",
+   "speaker": "riddler",
+   "text": "I have no tongue, but the floor repeats me if you are late. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"a footstep\"",
+   "source": "src/riddler.js:15",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.riddle.08",
+   "speaker": "riddler",
+   "text": "Two of me make a doorway, and none of me make a wall. What am I?",
+   "context": "Built-in fallback riddle (used when the local AI is unavailable); answer: \"an opening\"",
+   "source": "src/riddler.js:16",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.response.01",
+   "speaker": "riddler",
+   "text": "That is not it. One chance remains.",
+   "context": "Wrong answer, second wrong",
+   "source": "src/game.js:9409",
+   "dynamic": true,
+   "note": "Template: left>0 ? \"That is not it. \"+(left===1?\"One chance remains.\":left+\" chances remain.\")",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.response.02",
+   "speaker": "riddler",
+   "text": "That is not it. 2 chances remain.",
+   "context": "Wrong answer, first wrong",
+   "source": "src/game.js:9409",
+   "dynamic": true,
+   "note": "Template: \"That is not it. ${left} chances remain.\" (left is 2 here)",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.response.03",
+   "speaker": "riddler",
+   "text": "The figure goes quiet. The hall stays shut.",
+   "context": "Third wrong answer",
+   "source": "src/game.js:9409",
+   "dynamic": false,
+   "note": "Third-person; narration-like",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.response.04",
+   "speaker": "riddler",
+   "text": "The figure steps aside.",
+   "context": "Correct answer",
+   "source": "src/game.js:9407",
+   "dynamic": false,
+   "note": "Third-person; narration-like",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.response.05",
+   "speaker": "riddler",
+   "text": "The figure is still thinking.",
+   "context": "Used before a riddle is ready",
+   "source": "src/game.js:9371",
+   "dynamic": false,
+   "note": "Narration-like",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "riddler.ai.01",
+   "speaker": "riddler",
+   "text": "${s.riddle}",
+   "context": "AI-generated riddles from the optional local AI service (BRAIN.url/riddle); spoken as: A hooded figure: \"...\"",
+   "source": "src/game.js:9388",
+   "dynamic": true,
+   "note": "Fully dynamic; cannot pre-generate. Needs runtime TTS or skip.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.intro.01",
+   "speaker": "honey_runner",
+   "text": "Thank you for saving me! I saved a jar of honey for you.",
+   "context": "First greeting after you rescue the bear",
+   "source": "src/stillwood-honey.js:234",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.intro.02",
+   "speaker": "honey_runner",
+   "text": "There you are! I remember what you did for me. Mind if I come along?",
+   "context": "Greeting when reunited later",
+   "source": "src/stillwood-honey.js:233",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.01",
+   "speaker": "honey_runner",
+   "text": "I'm so lucky to have a friend like you.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.02",
+   "speaker": "honey_runner",
+   "text": "I know these woods pretty well. I still get surprised by what I find.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.03",
+   "speaker": "honey_runner",
+   "text": "The best thing about honey is having someone to share it with.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.04",
+   "speaker": "honey_runner",
+   "text": "I used to take this path alone. I like it better this way.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.05",
+   "speaker": "honey_runner",
+   "text": "Listen to those birds. Sounds like the woods are settling down.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "honey_runner.chat.06",
+   "speaker": "honey_runner",
+   "text": "If I fall behind, I probably stopped to smell the flowers.",
+   "context": "Random companion chatter every 12-25 s while the bear follows you (shown in a HUD speech box named Honey Runner)",
+   "source": "src/stillwood-honey.js:53",
+   "dynamic": false,
+   "note": "Source lines 53-58, one per entry.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_ratbag.taunt.01",
+   "speaker": "boss_ratbag",
+   "text": "SQUEEEEAK!",
+   "context": "Taunt at the start of the boss fight (toast)",
+   "source": "src/bosses.js:8",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_boogie.taunt.01",
+   "speaker": "boss_boogie",
+   "text": "DANCE OFF!",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:10",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_boogie.react.01",
+   "speaker": "boss_boogie",
+   "text": "Not bad. Again!",
+   "context": "After a dance round ends (first time)",
+   "source": "src/game.js:6128",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_boogie.react.02",
+   "speaker": "boss_boogie",
+   "text": "Again! Faster!",
+   "context": "After later dance rounds",
+   "source": "src/game.js:6128",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_boogie.react.03",
+   "speaker": "boss_boogie",
+   "text": "My turn!",
+   "context": "Start of his dodge phase, spoken line is \"My turn! Hit the arrows to dodge his moves.\" (toast)",
+   "source": "src/game.js:6205",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Only \"My turn!\" is character speech; the rest is an instruction."
+  },
+  {
+   "id": "boss_gloop.taunt.01",
+   "speaker": "boss_gloop",
+   "text": "BLORP.",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:12",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_dill.taunt.01",
+   "speaker": "boss_dill",
+   "text": "Stay frosty.",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:14",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_tallow.intro.01",
+   "speaker": "boss_tallow",
+   "text": "Hush now. Hush. Let mother put out the light.",
+   "context": "Intro line when the arena loads",
+   "source": "src/bosses.js:16",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Reads as speech but is the arena intro toast; medium confidence."
+  },
+  {
+   "id": "boss_tallow.taunt.01",
+   "speaker": "boss_tallow",
+   "text": "Shhhhhh...",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:16",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_mimic.intro.01",
+   "speaker": "boss_mimic",
+   "text": "Treasure! Heaps of it. Look how still it sits.",
+   "context": "Intro line when the arena loads",
+   "source": "src/bosses.js:18",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Reads as the mimic luring you; medium confidence."
+  },
+  {
+   "id": "boss_mimic.taunt.01",
+   "speaker": "boss_mimic",
+   "text": "CHOMP CHOMP CHOMP",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:18",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_suckalot.taunt.01",
+   "speaker": "boss_suckalot",
+   "text": "VRRRRRRRMMMMMM",
+   "context": "Taunt (sound effect word) at the start of the boss fight",
+   "source": "src/bosses.js:20",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Onomatopoeia; probably better as an SFX."
+  },
+  {
+   "id": "boss_cuckoo.taunt.01",
+   "speaker": "boss_cuckoo",
+   "text": "CUCKOO!",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:24",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "boss_heart.taunt.01",
+   "speaker": "boss_heart",
+   "text": "BA-BOOM.",
+   "context": "Taunt at the start of the boss fight",
+   "source": "src/bosses.js:26",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Onomatopoeia; probably better as an SFX."
+  },
+  {
+   "id": "walmart_shopper.line.01",
+   "speaker": "walmart_shopper",
+   "text": "I have coupons for these.",
+   "context": "Walmart wheel break, shown as a quote caption as items are scanned (item #3)",
+   "source": "src/wheel-breaks.js:287",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_shopper.line.02",
+   "speaker": "walmart_shopper",
+   "text": "Can you check the price on that?",
+   "context": "Walmart wheel break, shown as a quote caption as items are scanned (item #14)",
+   "source": "src/wheel-breaks.js:287",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_shopper.line.03",
+   "speaker": "walmart_shopper",
+   "text": "Oh, these are on sale.",
+   "context": "Walmart wheel break, shown as a quote caption as items are scanned (item #24)",
+   "source": "src/wheel-breaks.js:287",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_shopper.line.04",
+   "speaker": "walmart_shopper",
+   "text": "That rang up wrong, honey.",
+   "context": "Walmart wheel break, shown as a quote caption as items are scanned (item #36)",
+   "source": "src/wheel-breaks.js:287",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_shopper.line.05",
+   "speaker": "walmart_shopper",
+   "text": "Oh wait! I have three more.",
+   "context": "Walmart wheel break, shown as a quote caption as items are scanned (item #46)",
+   "source": "src/wheel-breaks.js:287",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_shopper.checkbook.01",
+   "speaker": "walmart_shopper",
+   "text": "Now where did I put my checkbook...",
+   "context": "Walmart break, when it is time to pay",
+   "source": "src/wheel-breaks.js:329",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "walmart_cashier.next.01",
+   "speaker": "walmart_cashier",
+   "text": "Next!",
+   "context": "Walmart break, after paying",
+   "source": "src/wheel-breaks.js:329",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "dmv_intercom.number.01",
+   "speaker": "dmv_intercom",
+   "text": "Please take a number and have a seat.",
+   "context": "DMV break, first 5 seconds",
+   "source": "src/wheel-breaks.js:362",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "dmv_clerk.form.01",
+   "speaker": "dmv_clerk",
+   "text": "Eight forty-seven? ...Eight forty-seven?",
+   "context": "DMV break, 33-37 s",
+   "source": "src/wheel-breaks.js:362",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "dmv_clerk.form.02",
+   "speaker": "dmv_clerk",
+   "text": "This is the wrong form. Take another number.",
+   "context": "DMV break, after 37 s",
+   "source": "src/wheel-breaks.js:362",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "birth_doctor.line.01",
+   "speaker": "birth_doctor",
+   "text": "There we go! There we go.",
+   "context": "Birth break at 11.5 s",
+   "source": "src/wheel-breaks.js:371",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "birth_doctor.line.02",
+   "speaker": "birth_doctor",
+   "text": "Congratulations! It's a... delver.",
+   "context": "Birth break at 15 s",
+   "source": "src/wheel-breaks.js:371",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "birth_nurse.line.01",
+   "speaker": "birth_nurse",
+   "text": "Seven pounds, two ounces of pure misfortune.",
+   "context": "Birth break at 19 s",
+   "source": "src/wheel-breaks.js:371",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ad_announcer.line.01",
+   "speaker": "ad_announcer",
+   "text": "Is your torch guttering?",
+   "context": "Ad break caption at 0 s",
+   "source": "src/wheel-breaks.js:439",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ad_announcer.line.02",
+   "speaker": "ad_announcer",
+   "text": "Shades smelling you from three halls away?",
+   "context": "Ad break caption at 6 s",
+   "source": "src/wheel-breaks.js:439",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ad_announcer.line.03",
+   "speaker": "ad_announcer",
+   "text": "Try GLOWBRITE™ Lamp Oil!",
+   "context": "Ad break caption at 12 s",
+   "source": "src/wheel-breaks.js:439",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ad_announcer.line.04",
+   "speaker": "ad_announcer",
+   "text": "Now with 30% more flicker.*",
+   "context": "Ad break caption at 17 s (asterisk line; read fast like fine print)",
+   "source": "src/wheel-breaks.js:439",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "ship_computer.voiced.warning",
+   "speaker": "ship_computer",
+   "text": "Error. Response not detected. Check Ship Computer for details.",
+   "context": "Intro, if the player does not respond at the bunk",
+   "source": "src/ship-intro.js:14",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: src/art/ship-voice/warning.mp3 (played by playShipVoice, game.js:9993)"
+  },
+  {
+   "id": "ship_computer.voiced.send",
+   "speaker": "ship_computer",
+   "text": "Sending docking sequence…",
+   "context": "Docking request sent",
+   "source": "src/ship-intro.js:15",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: send.mp3"
+  },
+  {
+   "id": "ship_computer.voiced.accept",
+   "speaker": "ship_computer",
+   "text": "Docking sequence accepted, please fasten your seatbelt.",
+   "context": "Docking request accepted",
+   "source": "src/ship-intro.js:16",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: accept.mp3"
+  },
+  {
+   "id": "ship_computer.voiced.offline",
+   "speaker": "ship_computer",
+   "text": "Status: Offline",
+   "context": "Hailing the station gets this reply",
+   "source": "src/ship-intro-art.js:16",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: offline.mp3"
+  },
+  {
+   "id": "ship_computer.voiced.obera",
+   "speaker": "ship_computer",
+   "text": "Transmission aborted. Target world is at superior conjunction. Stellar corona interference exceeds transceiver threshold.",
+   "context": "Hailing Obera",
+   "source": "src/ship-intro-art.js:18",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: obera.mp3"
+  },
+  {
+   "id": "ship_computer.voiced.launch",
+   "speaker": "ship_computer",
+   "text": "Launch aborted. Hangar 3 fuel depot is empty. See the hangar fuel report.",
+   "context": "Trying to launch while docked",
+   "source": "src/ship-intro.js:645",
+   "dynamic": false,
+   "currently_voiced": "other",
+   "note": "Prerecorded: launch.mp3 (mp3 text unverified; code subtitle shown here). A separate on-screen string fuelWarning exists at ship-intro-art.js:17, not voiced."
+  },
+  {
+   "id": "ship_computer.announce.01",
+   "speaker": "ship_computer",
+   "text": "Message queued for relay.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:639",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.02",
+   "speaker": "ship_computer",
+   "text": "Uplink standing by for line-of-sight clearance.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:641",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.03",
+   "speaker": "ship_computer",
+   "text": "Launch is unavailable during approach.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:647",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.04",
+   "speaker": "ship_computer",
+   "text": "Brake before starting the landing sequence.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:601",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.05",
+   "speaker": "ship_computer",
+   "text": "Manual docking control engaged.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:586",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.06",
+   "speaker": "ship_computer",
+   "text": "Manual flight control engaged.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:586",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.07",
+   "speaker": "ship_computer",
+   "text": "Airlock sealed. Lifting off.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:618",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.08",
+   "speaker": "ship_computer",
+   "text": "Oxygen reserve. Return to the ship.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:821",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.09",
+   "speaker": "ship_computer",
+   "text": "Oxygen depleted.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:823",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.10",
+   "speaker": "ship_computer",
+   "text": "Connect a fresh tank before heading outside.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:797",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.11",
+   "speaker": "ship_computer",
+   "text": "Hangar pressure stable. You can remove your spacesuit.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:813",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.12",
+   "speaker": "ship_computer",
+   "text": "Hangar pressurization started. Keep your suit on until the air is breathable.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:534",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.13",
+   "speaker": "ship_computer",
+   "text": "Airlock sealed during flight.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:490",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.14",
+   "speaker": "ship_computer",
+   "text": "Put on the EVA suit and connect an oxygen tank before opening the airlock.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:491",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.15",
+   "speaker": "ship_computer",
+   "text": "Bay Control requires an operations badge.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:529",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.16",
+   "speaker": "ship_computer",
+   "text": "Pressurize Hangar 3 before opening the lobby door.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:542",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.17",
+   "speaker": "ship_computer",
+   "text": "Lobby door released for four seconds.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:543",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.18",
+   "speaker": "ship_computer",
+   "text": "Emberdeep approach assist engaged. Manual docking follows bay clearance.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:592",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.19",
+   "speaker": "ship_computer",
+   "text": "Autopilot is rejoining the Emberdeep route.",
+   "context": "Subtitle-only ship system announcement (not currently voiced)",
+   "source": "src/ship-intro.js:592",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Low/medium confidence: may be UI feedback rather than computer speech. Add only if the team wants a fuller Ship Computer voice."
+  },
+  {
+   "id": "ship_computer.announce.20",
+   "speaker": "ship_computer",
+   "text": "Descending to ${landingName(destination)}.",
+   "context": "Landing started",
+   "source": "src/ship-intro.js:607",
+   "dynamic": true,
+   "currently_voiced": "none",
+   "note": "${landingName(destination)} is a place name; low/medium confidence."
+  },
+  {
+   "id": "ship_computer.announce.21",
+   "speaker": "ship_computer",
+   "text": "Touchdown at ${surface.pad.name}. The elevator is beyond the garden.",
+   "context": "Landing complete",
+   "source": "src/ship-intro.js:682",
+   "dynamic": true,
+   "currently_voiced": "none",
+   "note": "${surface.pad.name} is a pad name; line varies by pad; low/medium confidence."
+  },
+  {
+   "id": "bazaar_scribe.ask.01",
+   "speaker": "bazaar_scribe",
+   "text": "Name, folk and trade, please. Sign at the bottom.",
+   "context": "Crawler Registry, before you sign",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_scribe.sign.01",
+   "speaker": "bazaar_scribe",
+   "text": "Welcome to the market, ${C.name}. Try not to die in the pit.",
+   "context": "After you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_scribe.sheet.01",
+   "speaker": "bazaar_scribe",
+   "text": "All in order. The ink is still wet.",
+   "context": "Crawler Registry, your sheet after signing",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.gate.01",
+   "speaker": "bazaar_ketch",
+   "text": "Boxes are for registered crawlers, dear. Rules are rules.",
+   "context": "Loot box stall before you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.greet.01",
+   "speaker": "bazaar_ketch",
+   "text": "Dirt, copper, silver, gold. Every box a surprise.",
+   "context": "Loot box stall greeting",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ketch.open.01",
+   "speaker": "bazaar_ketch",
+   "text": "Ooh. Let us see.",
+   "context": "When you open a loot box",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.gate.01",
+   "speaker": "bazaar_gravel",
+   "text": "No name in the registry, no fight. I do not punch strangers.",
+   "context": "The pit before you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.greet.01",
+   "speaker": "bazaar_gravel",
+   "text": "A friendly bout? To the first one down.",
+   "context": "The pit, before a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.won.01",
+   "speaker": "bazaar_gravel",
+   "text": "Good fight! Again?",
+   "context": "After you win a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.lost.01",
+   "speaker": "bazaar_gravel",
+   "text": "You will feel that tomorrow. Again?",
+   "context": "After you lose a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_gravel.yield.01",
+   "speaker": "bazaar_gravel",
+   "text": "No shame in it. Again?",
+   "context": "After you yield a bout",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lamp.01",
+   "speaker": "bazaar_teb",
+   "text": "My lamp! Oh, my lamp. You have a good heart, friend.",
+   "context": "When you give back the brass lamp",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.01",
+   "speaker": "bazaar_ossi",
+   "text": "Ah, a new face! New faces mean new gossip. Sit, sit.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.02",
+   "speaker": "bazaar_ossi",
+   "text": "Back again? The cinnamon missed you.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.hello.03",
+   "speaker": "bazaar_ossi",
+   "text": "You again! Good. I was getting bored of honest customers.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.01",
+   "speaker": "bazaar_ossi",
+   "text": "The pit fighter, Gravel? Soft as a date inside. Do not tell him I said so.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.02",
+   "speaker": "bazaar_ossi",
+   "text": "Teb at the lamp stall has lost his best lamp again. Again!",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.03",
+   "speaker": "bazaar_ossi",
+   "text": "This market moves every night, you know. Nobody remembers setting up. Nobody minds.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.chat.04",
+   "speaker": "bazaar_ossi",
+   "text": "The sand here gets into everything. Boots, teeth, dreams.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.secret.01",
+   "speaker": "bazaar_ossi",
+   "text": "Between us? I came through a door too, years ago. I liked the smell, so I stayed. The door is still behind my stall.",
+   "context": "Ask what they are hiding, when they like you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.01",
+   "speaker": "bazaar_ossi",
+   "text": "Secrets cost more than spices, friend.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.02",
+   "speaker": "bazaar_ossi",
+   "text": "Hmm? Oh, no, nothing. Lovely weather.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.deflect.03",
+   "speaker": "bazaar_ossi",
+   "text": "Ask me again when we are better friends.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.win.01",
+   "speaker": "bazaar_ossi",
+   "text": "Fine, fine! You drive a hard bargain. A coin off your next box.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.win.02",
+   "speaker": "bazaar_ossi",
+   "text": "Ha! For you, a discount. Do not tell the others.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.lose.01",
+   "speaker": "bazaar_ossi",
+   "text": "That is not haggling, that is begging. No.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.lose.02",
+   "speaker": "bazaar_ossi",
+   "text": "Ossi was born at night, but not last night.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_ossi.sour.01",
+   "speaker": "bazaar_ossi",
+   "text": "You again. My prices just went up.",
+   "context": "Greeting when they dislike you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.01",
+   "speaker": "bazaar_teb",
+   "text": "Hello, hello. Mind the lamps.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.02",
+   "speaker": "bazaar_teb",
+   "text": "Oh, a customer. Or a friend? Both are good.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.hello.03",
+   "speaker": "bazaar_teb",
+   "text": "You came back. The lamps are pleased.",
+   "context": "Greeting when you walk up",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.01",
+   "speaker": "bazaar_teb",
+   "text": "Every lamp has a story. This one has three.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.02",
+   "speaker": "bazaar_teb",
+   "text": "I had a brass lamp, the best one. I set it down somewhere. Somewhere in the market.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.chat.03",
+   "speaker": "bazaar_teb",
+   "text": "If you see a lamp that is not on my table, it is mine. Probably.",
+   "context": "Chat (cycles)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.secret.01",
+   "speaker": "bazaar_teb",
+   "text": "The brass lamp is not for sale, even if you find it. It is the one I came here with. It shows you the way home.",
+   "context": "Ask what they are hiding, when they like you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.deflect.01",
+   "speaker": "bazaar_teb",
+   "text": "Oh, that? It is nothing. Look at this lamp instead.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.deflect.02",
+   "speaker": "bazaar_teb",
+   "text": "I forget. I forget a lot.",
+   "context": "Ask what they are hiding, not friends yet",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.win.01",
+   "speaker": "bazaar_teb",
+   "text": "You talk like a poet. All right, a coin off.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.win.02",
+   "speaker": "bazaar_teb",
+   "text": "For a friend of lamps, a little less.",
+   "context": "Haggle succeeds",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lose.01",
+   "speaker": "bazaar_teb",
+   "text": "Oh, no, I could not. The lamps would be upset.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.lose.02",
+   "speaker": "bazaar_teb",
+   "text": "Hmm. No, I do not think so.",
+   "context": "Haggle fails",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_teb.sour.01",
+   "speaker": "bazaar_teb",
+   "text": "Please be careful with the lamps.",
+   "context": "Greeting when they dislike you",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  }
+ ],
+ "spelling_flags": [],
+ "notes": {
+  "not_catalogued": [
+   "Mimic: replays the players' own recorded microphone clips (game.js mimicPick ~9446); no scripted text.",
+   "AI-generated riddles/judgments via the optional local BRAIN service (game.js riddleFetch ~9390).",
+   "Groundskeeper, Mime boss, Delver form, Lurk: no spoken lines found in code.",
+   "Guide light (\"Knowledge is power\"): has no dialogue; that phrase is an achievement title (src/door-rooms/theater.js:10).",
+   "phone-calls.js / phone.js: UI status text only; real voice chat between players.",
+   "maze-puzzles.js LINES (src/maze-puzzles.js:8): floor/puzzle narration, not a character.",
+   "Boss and hall narration toasts (e.g. \"The Mimic...\", \"She blows on your torch!\") are narration, not catalogued."
+  ],
+  "speechSynthesis_sites": [
+   "src/game.js:2720-2727 patSpeak (Pat yell)",
+   "src/game.js:4797-4803 grannyVoiceTick (Granny line)",
+   "src/theater.js:459-462 speak() called at 592 (huh?) and 604 (insults); cancelled at 613 and 801"
+  ]
+ }
+}

@@ -9,6 +9,7 @@
 // Characters are built from rounded parts (spheres and capsules) in the same toy-like proportions as the maze's NPCs.
 import * as THREE from 'three';
 import {TAU,clamp,ease} from './lib/math.js';
+import {sayKnown} from './npc-voice.js';
 import {mat,G,part,grp} from './assets/toy.js';
 import {personModel as person} from './assets/characters.js';
 
@@ -282,7 +283,8 @@ function buildRoulette(rr,me){
 }
 
 /* ---------- running a break ---------- */
-export function createBreaks(renderer,{onBeep,ui}){
+export function createBreaks(renderer,{onBeep,ui:ui0}){
+  const ui={...ui0,caption:t=>{ui0.caption(t);sayKnown(t)}};   // every caption that is a catalog line is spoken too
   let cur=null;
   const W53=53,per=0.74,checks={14:2.4,36:2.8},lines={3:'I have coupons for these.',14:'Can you check the price on that?',24:'Oh, these are on sale.',36:'That rang up wrong, honey.',46:'Oh wait! I have three more.'};
   const prices=Array.from({length:W53},(_,i)=>0.48+((i*7919)%1453)/100),names=['Cheese slices','Antacids','AA batteries','Fishing line','Wipes','Dill pickles','Magic eraser','Potato chips','Toothpaste','Dish soap','Undershirts','Paper towels','Chicken soup','Detergent','White bread','Aluminum foil','Lubricant spray','Air freshener','Bleach','Sweatpants XL','Vitamins','Car wax','Trash bags','9V batteries','Frozen pizza','Fruit punch','Soda 12-pack','Ramen 24-pack','Butter','Bandages','Bar soap','Crescent rolls','PB cups','Canned meat','Pasta sauce','Brownie mix','Juice pouches','Pudding','Mustard','Ketchup','Garlic powder','Cake mix','Pickle chips','Crackers','Juice pouches','Mac & cheese','Meat sticks','Party pizza','Reading glasses','Paper plates','Cat litter','Birdseed','Lottery tickets'];

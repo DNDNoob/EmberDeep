@@ -55,6 +55,8 @@ import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
 import {drawPanels as drawHudPanels,drawMap as drawMapPanel,hudCache,setText,setHTML,setW} from './hud/index.js';
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
+import * as npcVoice from './npc-voice.js';
+const {speak,playLine,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
@@ -2554,7 +2556,7 @@ const DELVER_TIPS=['The pale statues only walk when you look away. Keep your eye
 const clearPrompt=()=>{hudCache.prompt='';$('prompt').textContent=''};
 function openTalk(n){
   if(state!=='play')return;
-  if(TS&&Math.hypot(TS.x-P.x,TS.z-P.z)<3.5&&(!FX.pitchDone||n.type==='keeper')){say(FX.pitchDone?'The Keeper will not trade while that salesman is hovering.':'Salesman: "Ah ah ah, I am not finished!"',2.5);sfx('seal');return}
+  if(TS&&Math.hypot(TS.x-P.x,TS.z-P.z)<3.5&&(!FX.pitchDone||n.type==='keeper')){const l=FX.pitchDone?'The Keeper will not trade while that salesman is hovering.':'Ah ah ah, I am not finished!';say(FX.pitchDone?l:'Salesman: "'+l+'"',2.5);speak(l,{speaker:FX.pitchDone?'keeper':'salesman'});sfx('seal');return}
   state='talk';talk={npc:n,sel:0,line:null,opts:[]};
   if(document.pointerLockElement){talk.relock=true;document.exitPointerLock()}
   clearPrompt();$('talk').classList.remove('hidden');
@@ -2563,7 +2565,7 @@ function openTalk(n){
 }
 function closeTalk(){
   if(state!=='talk')return;
-  const re=talk&&talk.relock;talk=null;state='play';padHold=performance.now()+350;P.jumpQ=0;
+  const re=talk&&talk.relock;if(talk&&talk.npc)stopSpeaker(NPC_SPEAKER[talk.npc.type]||talk.npc.type);talk=null;state='play';padHold=performance.now()+350;P.jumpQ=0;
   $('talk').classList.add('hidden');if(INV.el)INV.el.classList.add('hidden');POT.hudK='';
   if(re&&!touch.on)lock();
 }
@@ -2612,6 +2614,7 @@ function buildTalk(){
   o.push({label:'Leave',sub:'',cost:'',leave:true,fn:closeTalk});
   talk.opts=o;if(talk.sel>=o.length)talk.sel=o.length-1;
   $('talkName').textContent=T.name;$('talkText').textContent=text;
+  if(talk.voiced!==text){talk.voiced=text;speak(text,{speaker:NPC_SPEAKER[n.type]||n.type})}
   $('talkPurse').textContent='● '+wallet+' gems · Level '+plLevel();
   const box=$('talkOpts');box.innerHTML='';
   o.forEach((q,i)=>{if(q.head){const h=document.createElement('div');h.className='tgrp';h.textContent=q.head;box.appendChild(h)}
@@ -2699,7 +2702,7 @@ function wofSpinStart(){
 function wofBegin(m,mine){
   WOF.plan={from:m.a0,to:m.a1,dur:m.dur,e:Number.isFinite(m.e)&&m.e>=1.5&&m.e<=6?m.e:3.2};WOF.t=0;WOF.coin=m.c?1:0;WOF.mine=mine;WOF.by=mine?myName():String(m.n||'Someone').slice(0,16);
   WOF.here=!!(F&&F.safe&&F.safe.wheel&&m.d===R.depth);WOF.done=false;WOF.chat=0;WOF.angle=m.a0;WOF.peg=Math.floor(m.a0/WOF_W);
-  if(mine)say('Pat: "Big money! Big money!"',3);
+  if(mine){say('Pat: "Big money! Big money!"',3);speak('Big money! Big money!',{speaker:'pat'})}
   else if(WOF.here)say(WOF.by+' spins the Wheel of Misfortune!',3);
   else mpSys(WOF.by+' is spinning the Wheel of Misfortune...');
 }
@@ -2747,8 +2750,11 @@ function patYell(pat){
   if(d<12)say('Pat: "'+PAT_YELL.toUpperCase()+'"',3);
   rumble(400,0.6,0.5);
   if(muted)return;
-  if(patSpeak(k))return;
-  if(!ac||!sfxBus)return;   // no speech on this browser: the wordless yell instead
+  // the recorded yell first; with no clip the browser's speech synthesizer, and with none of that the wordless yell below
+  playLine('pat.yell.01',{pos:pat,range:40,fallback:()=>{if(!patSpeak(k))patWordless(k)}});
+}
+function patWordless(k){
+  if(!ac||!sfxBus)return;
   // a big chesty man's yell: a buzzing voice at about 130 Hz, shaped into "AAH" by two vowel filters, with a rasp of breath
   const t=ac.currentTime,dur=1.7,out=ac.createGain();
   out.gain.setValueAtTime(0.0001,t);out.gain.exponentialRampToValueAtTime(1.6*k,t+0.06);out.gain.setValueAtTime(1.6*k,t+dur-0.45);out.gain.exponentialRampToValueAtTime(0.0001,t+dur);
@@ -2779,7 +2785,7 @@ function wofTickSpin(dt){
     const pg=Math.floor((a-0.11)/WOF_W);
     if(pg!==WOF.peg){WOF.peg=pg;const w=F.safe.wheel,d=Math.hypot(w.x-P.x,w.z-P.z);if(d<12&&!wofAway())tone(2100+Math.random()*200,0.025,'square',0.09*Math.max(0.15,1-d/12))}   // the flapper's clack
     const k=Math.floor(WOF.t/pl.dur*4);
-    if(k>WOF.chat&&k<=3){WOF.chat=k;if(!wofAway()&&Math.hypot(F.safe.wheel.x-P.x,F.safe.wheel.z-P.z)<8)say(PAT_CHAT[k-1],2.2)}
+    if(k>WOF.chat&&k<=3){WOF.chat=k;if(!wofAway()&&Math.hypot(F.safe.wheel.x-P.x,F.safe.wheel.z-P.z)<8){say(PAT_CHAT[k-1],2.2);speak(PAT_CHAT[k-1],{speaker:'pat',pos:F.safe.wheel})}}
   }
   if(WOF.t>=pl.dur+0.9){
     WOF.done=true;WOF.win=4;
@@ -3112,7 +3118,7 @@ function cgTick(dt){
   }
   T0.walk+=dt*T0.mv*10;
   T0.sayT-=dt;if(T0.sayT<=0){T0.sayT=2.2+Math.random()*1.5;crunchSound(T0.x,T0.z,T0.chew>0);
-    if(Math.hypot(T0.x-P.x,T0.z-P.z)<7)say('Crunch Gremlin: '+CG_LINES[(Math.random()*CG_LINES.length)|0],2)}
+    if(Math.hypot(T0.x-P.x,T0.z-P.z)<7){const l=CG_LINES[(Math.random()*CG_LINES.length)|0];say('Crunch Gremlin: '+l,2);speak(l,{speaker:'crunch_gremlin',pos:T0})}}
 }
 function cgBitten(){
   if(P.down||!wofLive()||FX.frozen)return;
@@ -3162,8 +3168,8 @@ function tsTick(dt){
   // your side of it: the pitch plays while he is in your face
   if(!FX.pitchDone&&wofLive()&&!P.down&&!wofAway()&&Math.hypot(T0.x-P.x,T0.z-P.z)<1.4){
     FX.pitch+=dt;const k=Math.min(PITCH.length-1,Math.floor(FX.pitch/PITCH_LINE));
-    if(k!==FX.pitchLine){FX.pitchLine=k;say('Salesman: '+PITCH[k],PITCH_LINE+0.3);talkBlip(T0.x,T0.z)}
-    if(FX.pitch>=PITCH_LEN){FX.pitchDone=true;setTimeout(()=>say('You now own one fourteen-thousandth of a sanctuary. Probably.',3.5),PITCH_LINE*1000)}
+    if(k!==FX.pitchLine){FX.pitchLine=k;say('Salesman: '+PITCH[k],PITCH_LINE+0.3);speak(PITCH[k],{speaker:'salesman',pos:T0});talkBlip(T0.x,T0.z)}
+    if(FX.pitch>=PITCH_LEN){FX.pitchDone=true;setTimeout(()=>{const l='You now own one fourteen-thousandth of a sanctuary. Probably.';say(l,3.5);speak(l,{speaker:'salesman',pos:T0})},PITCH_LINE*1000)}
   }
 }
 function talkBlip(x,z){if(!ac)return;const d=Math.hypot(x-P.x,z-P.z);for(let i=0;i<5;i++)tone(170+Math.random()*90,0.07,'sawtooth',0.05*Math.max(0.2,1-d/8),i*0.09+Math.random()*0.03,30)}
@@ -3249,7 +3255,7 @@ function tkTick(dt){
   T0.gT-=dt;if(T0.gT<=0){T0.gT=T0.pause>0?0.75:1.2+Math.random()*1.4;giggle(T0.x,T0.z,T0.pause>0?1.3:0.9)}
   // caught: you are tickled, which slows you right down
   if(!P.down&&wofLive()&&!wofAway()&&!FX.frozen&&FX.curl!==1&&Math.hypot(T0.x-P.x,T0.z-P.z)<0.5){   // a curled hedgehog cannot be tickled
-    if(FX.tickled<=0){say('Hee hee! He is tickling you! You can barely move.',2.5);giggle(P.x,P.z,1.1,1.5)}
+    if(FX.tickled<=0){{const l='Hee hee! He is tickling you! You can barely move.';say(l,2.5);speak(l,{speaker:'tickle_monster'})}giggle(P.x,P.z,1.1,1.5)}
     FX.tickled=FX_DUR.tickled;
   }
 }
@@ -4580,9 +4586,15 @@ function grannyVoiceTick(dt){
     if(d<10)say('Granny: "'+GRAN.line+'"',2.6);
     s.talkT=2.2;
     if(muted)continue;
+    playLine('granny.line.01',{pos:s,fallback:()=>grannyFallback(k)});
+  }
+}
+// the recorded line is missing: the browser's voice, or a warble
+function grannyFallback(k){
+  {
     const S=window.speechSynthesis;
     if(S&&typeof SpeechSynthesisUtterance!=='undefined'){
-      if(S.speaking)continue;
+      if(S.speaking)return;
       if(granVoice===undefined){const L=S.getVoices().filter(v=>/^en/i.test(v.lang));if(L.length)granVoice=L.find(v=>/female|zira|samantha|victoria|karen|susan|hazel|moira|tessa|fiona|kate|serena/i.test(v.name))||L[0]||null}
       const u=new SpeechSynthesisUtterance(GRAN.line);if(granVoice)u.voice=granVoice;u.lang='en-US';u.pitch=1.45;u.rate=0.82;u.volume=clamp(k*(getVolumes().sfx??1),0,1);
       try{S.speak(u)}catch(e){}
@@ -5072,7 +5084,7 @@ function bossStart(quiet){
   if(!MP.guest&&!quiet)mpSend({k:'bst',d:R.depth});
   const D=bDef();bossCard(D.name,D.hint+(F.boss.cyc?'  ·  round '+(F.boss.cyc+1):''));
   sfx('bossIntro');rumble(400,0.6,0.6);
-  if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won)say(D.taunt,2.2)},1600);
+  if(!D.quiet)setTimeout(()=>{if(F&&F.boss&&!BS.won){say(D.taunt,2.2);speak(D.taunt)}},1600);
   if(D.start)D.start(BOSS_CTX);
   {const d0=R.depth;setTimeout(()=>{if(F&&F.boss&&R.depth===d0&&!BS.won&&!D.noHintRepeat)say(D.hint+'.',4)},4200)}
 }
@@ -5254,7 +5266,7 @@ function bossClientTick(dt){
   }
   if(BS.goo>0)BS.goo-=dt;if(BS.cool>0)BS.cool-=dt;if(BS.dust>0)BS.dust-=dt;if(BS.reveal>0)BS.reveal-=dt;
   const m=bMain(),D=bDef();
-  if(!BS.said.intro)BS.said.intro=R.time+4;else if(BS.said.intro>0&&R.time>BS.said.intro){BS.said.intro=-1;if(!BS.started&&state==='play')say(D.intro,3.5)}
+  if(!BS.said.intro)BS.said.intro=R.time+4;else if(BS.said.intro>0&&R.time>BS.said.intro){BS.said.intro=-1;if(!BS.started&&state==='play')say(D.intro,3.5);speak(D.intro)}
   if(BS.started&&!BS.won)bossLiveTick(dt,live,m,D);
   for(let i=BS.hz.length-1;i>=0;i--){const h=BS.hz[i];h.t+=dt;if(bzStep(h,dt,live,me)===false||h.t>=(h.life||99))BS.hz.splice(i,1)}
   danceTick(dt);
@@ -7699,7 +7711,7 @@ function mpVoiceUI(){
   $('brainLine').textContent=BRAIN.on?(BRAIN.ok===true?'Local AI is answering.':BRAIN.ok===false?'Local AI is not answering; the mimic picks lines itself.':'Waiting for the first clip.'):'';
   $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`:'';
 }
-useStore(store);
+useStore(store);bindNpcVoiceUi();
 onVolumes(v=>{
   const volumes={voices:v.voices,mic:v.mic};
   VOX.setVolumes(volumes);callVoice.setVolumes(volumes);
@@ -7790,7 +7802,7 @@ function riddleClose(){
 function riddlerUse(){
   const s=riddlerHere();if(!s||s.state===2)return false;
   if(s.tries>=3){say('The figure has nothing more to say. The hall stays shut.',2.6);return true}
-  if(!s.riddle){say('The figure is still thinking.',2);return true}
+  if(!s.riddle){say('The figure is still thinking.',2);speak('The figure is still thinking.',{speaker:'riddler',pos:s});return true}
   riddleOpen(s);return true;
 }
 function riddleBroadcast(s,line){
@@ -7802,12 +7814,12 @@ function riddleApply(m){
   if(typeof m.q==='string'&&m.q)s.riddle=m.q.slice(0,240);
   if(Number.isInteger(m.n))s.tries=m.n;
   if((m.st|0)===2)s.state=2;
-  if(m.say)say(String(m.say).slice(0,240),3.2);
+  if(m.say){say(String(m.say).slice(0,240),3.2);speak(String(m.say).slice(0,240),{speaker:'riddler',pos:s})}
 }
 function riddleSpeak(s){
   if(!s.riddle||s.said||s.state===2||s.tries>=3)return;
   if(Math.hypot(s.x-P.x,s.z-P.z)>3.5)return;
-  s.said=true;say('A hooded figure: "'+s.riddle+'"',6.5);
+  s.said=true;say('A hooded figure: "'+s.riddle+'"',6.5);speak(s.riddle,{speaker:'riddler',pos:s});
 }
 function riddleFetch(s){
   s.busy=true;
@@ -7826,10 +7838,10 @@ function riddleJudge(s,guess){
   s.judging=true;
   const finish=ok=>{
     s.judging=false;
-    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);sfx('latchOpen');return}
+    if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);speak(line,{speaker:'riddler',pos:s});sfx('latchOpen');return}
     s.tries=(s.tries|0)+1;const left=3-s.tries;
     const line=left>0?'That is not it. '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The hall stays shut.';
-    riddleBroadcast(s,line);say(line,3);
+    riddleBroadcast(s,line);say(line,3);speak(line,{speaker:'riddler',pos:s});
   };
   if(s.local||!s.answer){finish(riddleMatch(g,s.answer));return}
   fetch(BRAIN.url+'/judge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({riddle:s.riddle,answer:s.answer,guess:g})})
@@ -8377,7 +8389,7 @@ function initAudio(){
     master=ac.createGain();master.gain.value=muted?0:0.55;wofOut=ac.createGain();wofOut.connect(ac.destination);master.connect(wofOut); // wofOut: the Hearing Aids boost
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;
+    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;initNpcVoice(ac,buses.npc,store,{listener:()=>({x:P.x,z:P.z,yaw:P.yaw})});
     initAmbience(ac,buses.ambience,noiseBuf);
     // low ambient drone
     for(const[f,v]of[[55,0.05],[82.6,0.03],[110.7,0.015]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(sfxBus);o.start()}
@@ -11176,6 +11188,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

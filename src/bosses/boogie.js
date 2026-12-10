@@ -1,6 +1,7 @@
 // Boss 2, The Boogie Man: weapons do nothing; dance-offs (the charts are in dance-chart.js, the dance battle itself in dance.js), round
 // after round, until he drops. This descriptor holds his own turn (the rounds) and his look; `dance` is what the generic arena flow in
 // game.js calls to run the battle.
+import {speak} from '../npc-voice.js';
 import {bSet,bAim} from './kit.js';
 import {danceChart,judge} from './dance-chart.js';
 import {LANE_COL,danceStart,danceKey,danceTick,danceShow,danceFight,danceCam,danceSelf,disco} from './dance.js';
@@ -57,7 +58,7 @@ const draw=(s,t,ag,hpF,ex,ez,ctx)=>{const {BS,F,ID3,P,R,ball,fr,hex3,limb,m3,rX,
 // the Disco Pit always has its song playing, from the moment you walk in
 const musicAlways=(dt,ctx)=>{const {BS}=ctx;if(!BS.won)disco(ctx)};
 const cue=(s,from,to,k,d,ctx)=>{const {BS,say}=ctx;
-  if(to===1&&from===2)say(BS.said.round?'Again! Faster!':'Not bad. Again!',1.6),BS.said.round=1;
+  if(to===1&&from===2){const l=BS.said.round?'Again! Faster!':'Not bad. Again!';say(l,1.6);speak(l,{speaker:'boss_boogie'});BS.said.round=1}
 };
 
 export default {
