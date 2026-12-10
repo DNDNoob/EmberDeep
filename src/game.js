@@ -93,6 +93,7 @@ import {tone,noise,sfx,bindAudio,setSfxEnv} from './sfx.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
 import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
 import {askInBrowser} from './ai/brain-prompts.js';
+import {createAiRelay} from './ai/host-relay.js';
 import {acceptSharedProp,localPropBytes} from './ai/fabricate-local.js';
 
 const $ = id => document.getElementById(id);
@@ -7158,7 +7159,7 @@ function mpOpen(code){
   resetFabrication(true);
   resetSharedLift();
   const room=openRoom(code,MP.local);MP.room=room;MP.id=room.id;
-  room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host)mpSend(mpCfg(),id);if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
+  room.onPeerJoin=id=>{mpPeer(id);mpSend({k:'hi',n:myName(),h:MP.host},id);if(MP.host){mpSend(mpCfg(),id);void aiRelay.announce(id)}if(VOX.send)room.addStream(VOX.send,id);mpTitle()};
   room.onPeerLeave=id=>mpGone(id);
   room.onPeerStream=(st,id)=>{if(MP.room===room){initAudio();VOX.attach(id,st)}};
   room.onBinary=(buf,meta,from)=>{if(MP.room===room&&from)try{mpBinary(buf,meta||{},from)}catch(e){console.warn('emberdeep clip',e)}};
@@ -7167,6 +7168,7 @@ function mpOpen(code){
   hostedFabrication.tick();
 }
 function mpLeave(endIfDown){
+  aiRelay.reset();
   hostedFabrication.leave();
   if(doorVisit)roomLeave();
   resetDoorParties();
@@ -7298,6 +7300,7 @@ function mpRestoreRun(r){
   say(`You joined ${hostName()}'s game`,3);
 }
 function mpGone(id){
+  aiRelay.peerLeft(id);
   phoneCalls.peerLeft(id);
   const p=MP.peers.get(id);MP.peers.delete(id);VOX.detach(id);
   hostedFabrication.peerLeft(id);
@@ -7711,10 +7714,11 @@ function chatTick(){
 }
 function mpVoiceUI(){
   const host=MP.on&&MP.host;
-  $('hostOpts').hidden=!host;$('brainOpts').hidden=!host;
+  $('hostOpts').hidden=!host;$('brainOpts').hidden=!host;$('shareAiOpts').hidden=!host;
   document.querySelectorAll('.proxChk').forEach(el=>{el.checked=MP.prox;el.disabled=MP.on&&!MP.host});$('mimicChk').checked=MP.mimicOn;
   $('brainLine').textContent=BRAIN.on?(BRAIN.ok===true?'Local AI is answering.':BRAIN.ok===false?'Local AI is not answering; the mimic picks lines itself.':'Waiting for the first clip.'):'';
-  $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`:'';
+  const hs=MP.on&&MP.guest?aiRelay.hostShares():null,shared=hs&&(hs.brain||hs.voice)?` The host's ${hs.brain&&hs.voice?'AI and voices help':hs.brain?'AI helps':'voices help'} when your computer can't keep up.`:'';
+  $('guestOpts').textContent=MP.on&&MP.guest?`Host settings: voices ${MP.prox?'fade with distance':'carry everywhere'}, mimic ${MP.mimicOn?'on':'off'}.`+shared:'';
 }
 useStore(store);bindNpcVoiceUi();
 // "Run AI on this computer": the browser's own models answer first, then the AI helper address below (ai/local-ai.js)
@@ -7758,6 +7762,7 @@ VOX.onClip=(buf,len,peak,type)=>{
   mimicHear(MP.id,c);
 };
 function mpBinary(buf,meta,from){
+  if(aiRelay.onBinary(buf,meta,from))return;
   if(meta.c==='prop'&&typeof meta.asset==='string'&&buf){   // a prop another player built on their computer
     void acceptSharedProp(meta.asset,buf instanceof ArrayBuffer?buf:buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));
     return;
@@ -7772,6 +7777,20 @@ function mpBinary(buf,meta,from){
 // the moment returns {key}. Anything that fails just falls back to the built-in choice.
 // the service moved from port 7792 to 7794; a saved old default follows it
 const BRAIN={on:!!store.get('brain',false),url:String(store.get('brainUrl','http://127.0.0.1:7794/emberdeep')).replace('127.0.0.1:7792/','127.0.0.1:7794/'),next:'',busy:false,ok:null};
+// "Players in my game use this AI too": guests' asks reach this computer's helper and voice server through the room (ai/host-relay.js)
+let SHARE_AI=store.get('shareAi',true)!==false;
+const aiRelay=createAiRelay({
+  send:(m,to)=>mpSend(m,to),
+  sendBinary:(buf,meta,to)=>{if(MP.on&&MP.room)MP.room.sendBinary(buf,meta,to)},
+  hostId:()=>MP.guest?MP.hostId:null,
+  sharing:()=>({any:MP.on&&MP.host&&SHARE_AI,brain:BRAIN.on,voice:true}),
+  helper:(path,body)=>helperPost(path,body,20000),
+  speech:(text,speaker,voice)=>npcVoice.serverSpeech(text,speaker,voice),
+  offers:async()=>({brain:BRAIN.on,voice:await npcVoice.voiceServerUp().catch(()=>false)}),
+});
+const aiShareChanged=()=>{if(MP.on&&MP.host)void aiRelay.announce()};
+setInterval(aiShareChanged,60000);   // the voice server may come up (or go down) while the room is open
+npcVoice.setRoomVoice((text,speaker,voice)=>MP.guest&&aiRelay.hostShares().voice?aiRelay.say(text,speaker,voice):Promise.resolve(null));
 const RID={s:null,open:false};
 function spawnRiddler(floor){
   const plan=floor&&floor.riddler;
@@ -7833,10 +7852,18 @@ function riddleApply(m){
   if((m.st|0)===2)s.state=2;
   if(m.say){say(String(m.say).slice(0,240),3.2);speak(String(m.say).slice(0,240),{speaker:'riddler',pos:s})}
 }
-// one ask of the AI: the model in this browser first, then the AI helper (BRAIN.url); null when neither answers
+// one ask of the AI: the model in this browser first, then the host's AI when a guest's host shares it, then the AI helper (BRAIN.url); null when none answers
 async function brainPost(path,body,ms=20000){
   const here=await askInBrowser(browserText,path,body).catch(()=>null);
   if(here)return here;
+  if(MP.guest&&aiRelay.hostShares().brain){   // a room whose host shares its AI: the host's helper next
+    const j=await aiRelay.ask(path,body,ms);
+    if(j)return j;
+  }
+  return helperPost(path,body,ms);
+}
+// one ask of this computer's AI helper (BRAIN.url) only
+async function helperPost(path,body,ms=20000){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
   try{
     const r=await fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal});
@@ -8032,7 +8059,9 @@ function mimicTick(dt){
 }
 function mimicTagName(){const M=MIM;if(M.st!==1)return null;return M.as===MP.id?myName():(MP.peers.get(M.as)||{name:'Delver'}).name}
 $('brainChk').checked=BRAIN.on;$('brainUrl').value=BRAIN.url;
-$('brainChk').addEventListener('change',()=>{BRAIN.on=$('brainChk').checked;store.set('brain',BRAIN.on);BRAIN.ok=null;if(BRAIN.on&&MP.host)for(const [id,L] of CLIPS)for(const c of L)if(!c.text)mimicHear(id,c)});
+$('shareAiChk').checked=SHARE_AI;
+$('shareAiChk').addEventListener('change',()=>{SHARE_AI=$('shareAiChk').checked;store.set('shareAi',SHARE_AI);aiShareChanged()});
+$('brainChk').addEventListener('change',()=>{BRAIN.on=$('brainChk').checked;store.set('brain',BRAIN.on);BRAIN.ok=null;aiShareChanged();if(BRAIN.on&&MP.host)for(const [id,L] of CLIPS)for(const c of L)if(!c.text)mimicHear(id,c)});
 $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim().replace(/\/+$/,'');store.set('brainUrl',BRAIN.url);BRAIN.ok=null});
 
 /* ---------- input ---------- */
@@ -11190,7 +11219,7 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  aiRelay,mpVoiceUI,BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,

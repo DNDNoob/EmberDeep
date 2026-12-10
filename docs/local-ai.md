@@ -25,6 +25,24 @@ a failed answer, or a Fabricator plan that runs out of time hand that job to the
 browser tries again. A model that won't load at all (no WebGPU, too little graphics memory) rests until the player
 turns the setting off and on.
 
+## The host's AI for the room
+
+When a player's own computer can't keep up, the next stop is the room's host, not a public address. If the host plays
+on the computer that runs the AI helper and the voice server, and "Players in my game use this AI too" is on (it is by
+default, in the room settings next to the AI helper), a guest's ask goes over the game's own player-to-player connection
+to the host's browser, which asks its helper or voice server on 127.0.0.1 and sends the answer back
+(`src/ai/host-relay.js`, messages in `src/mp/ai.js`). Nothing on the host's computer is opened to the internet, and
+nobody installs anything.
+
+- Order for a guest: the model in their browser, then the host's AI, then their own helper address (only useful on
+  the host's home network). Voices: Kokoro in their browser, then the host's voice server, then their own.
+- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, and a spoken line), checks every
+  field, caps the size (16,000 characters of JSON, 400 characters of speech, 4 MB of audio back), and limits each guest
+  to 2 asks waiting, 20 asks and 40 spoken lines a minute, with 4 at a time for the whole room.
+- When someone else hosts, or the host shares nothing, guests use their own computer or the built-in lines.
+- The riddler and the mimic already ran on the host; the Fabricator has its own host access (`src/fabrication-access.js`).
+- `node tools/host_relay_check.mjs` checks the round trip, the refusals and the limits without a browser.
+
 ## The pieces
 
 - `src/ai/worker.js` runs in a worker the game starts from a blob (`build.mjs` bundles it on its own as `__AI_WORKER__`):

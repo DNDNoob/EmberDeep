@@ -4,7 +4,8 @@
    Prerecorded clips live in voice/<speaker>/<id>.ogg next to index.html (ids and speakers: voice-lines.js, generated from tools/voice/voice-lines.json).
    They are fetched lazily the first time a line is spoken, cached, and everything stays silent on file:// or a 404, so the clips can be added later.
    Lines the game builds at run time have no clip: sayText() speaks them live (Settings: "Live NPC voices", off by default), first with Kokoro
-   in the player's browser when "Run AI on this computer" is on (ai/local-ai.js), otherwise or when that is too slow with the voice server.
+   in the player's browser when "Run AI on this computer" is on (ai/local-ai.js), otherwise or when that is too slow with the host's voice
+   server when the room's host shares it (ai/host-relay.js), and then with this computer's voice server.
 
    Call sites stay thin, one call each:
      speak(text,{speaker,pos})        the line you already picked: its clip if the catalog knows the text, else live voice, else silence
@@ -80,14 +81,36 @@ function within(ms,fn){
   const c=typeof AbortController!=='undefined'?new AbortController():null,t=setTimeout(()=>c&&c.abort(),ms);
   return Promise.resolve().then(()=>fn(c&&c.signal)).finally(()=>clearTimeout(t));
 }
+// the voice server's WAV for one line, or a thrown error (status set when the server refused the line)
+function serverWav(text,speaker,voice,s){
+  return fetch(cfg.url+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json'},signal:s,
+    body:JSON.stringify({model:'qwen3-tts',input:text,voice:voice||'doorsim.'+speaker,response_format:'wav'})})
+    .then(r=>{if(!r.ok)throw Object.assign(new Error(r.status),{status:r.status});return r.arrayBuffer()});
+}
+const decode=b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no));
+function remember(key,buf){made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);return buf}
 async function synth(text,speaker,voice){
   const key=speaker+'|'+voice+'|'+text;
   if(made.has(key))return made.get(key);
-  const buf=await within(SPEECH_MS,s=>fetch(cfg.url+'/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json'},signal:s,
-    body:JSON.stringify({model:'qwen3-tts',input:text,voice:voice||'doorsim.'+speaker,response_format:'wav'})})
-    .then(r=>{if(!r.ok)throw Object.assign(new Error(r.status),{status:r.status});return r.arrayBuffer()}).then(b=>new Promise((ok,no)=>ac.decodeAudioData(b,ok,no))));
-  made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);
-  return buf;
+  return remember(key,await within(SPEECH_MS,s=>serverWav(text,speaker,voice,s).then(decode)));
+}
+// For a host sharing its voices with the room (ai/host-relay.js): this computer's voice server's WAV for one line,
+// or null when the server is down or refuses it
+export async function serverSpeech(text,speaker,voice){
+  if(!await serverUp())return null;
+  return within(SPEECH_MS,s=>serverWav(text,speaker,voice,s)).catch(()=>null);
+}
+export const voiceServerUp=()=>serverUp();
+// For a guest: the host's voice server, reached through the room (a function (text,speaker,voice) => WAV or null)
+let roomVoice=null;
+export function setRoomVoice(fn){roomVoice=typeof fn==='function'?fn:null}
+async function roomSynth(text,speaker,voice){
+  const key='room|'+speaker+'|'+voice+'|'+text;
+  if(made.has(key))return made.get(key);
+  const wav=await roomVoice(text,speaker,voice).catch(()=>null);
+  if(!wav)return null;
+  const buf=await decode(wav).catch(()=>null);
+  return buf?remember(key,buf):null;
 }
 
 export function stopSpeaker(speaker){
@@ -127,11 +150,16 @@ async function browserSynth(text,speaker){
   made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);
   return buf;
 }
-// speak with live voice if enabled: Kokoro in the browser first, then the voice server; resolves a handle or null
+// speak with live voice if enabled: Kokoro in the browser first, then the host's shared voice server, then this computer's; resolves a handle or null
 async function live(text,speaker,voice,pos,ticket,id,range){
   if(!cfg.live||!ac)return null;
   if(!voice&&browserTts.usable()){   // a named server voice (voice) is one Kokoro doesn't have
     const buf=await browserSynth(text,speaker);
+    if(buf)return start(buf,id||null,speaker,pos,ticket,range);
+    if(want.get(speaker)!==ticket)return null;
+  }
+  if(roomVoice){   // in a room whose host shares its voices: the host's voice server next
+    const buf=await roomSynth(text,speaker,voice);
     if(buf)return start(buf,id||null,speaker,pos,ticket,range);
     if(want.get(speaker)!==ticket)return null;
   }
