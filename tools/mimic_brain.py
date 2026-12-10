@@ -14,7 +14,12 @@ Settings (environment variables):
     MIMIC_PORT      port to listen on (default 7794)
     MIMIC_OLLAMA    Ollama base URL (default http://127.0.0.1:7790/ollama, AI-Router's queue;
                     falls back to http://127.0.0.1:11434 if that does not answer)
-    MIMIC_MODEL     chat model (default qwen3:4b-instruct-2507)
+    MIMIC_MODELS    chat models to try, biggest first (default gpt-oss:20b,qwen3:8b,qwen3:4b-instruct-2507).
+                    Models that are not installed are skipped. When the one in use is slow (its first words take
+                    longer than MIMIC_FIRST_WORDS seconds, default 1, or it writes fewer than MIMIC_MIN_SPEED tokens
+                    a second, default 12) on two of three replies, or it fails, the next smaller one takes over.
+                    After MIMIC_RETRY_BIGGER minutes (default 30) the bigger one gets another try.
+    MIMIC_MODEL     one model to use first, ahead of the smaller defaults (kept for older setups)
     MIMIC_WHISPER   faster-whisper model size (default small.en, on the CPU so the GPU stays
                     free for the game and the chat model)
     MIMIC_ORIGINS   comma-separated pages allowed to call this service
@@ -24,13 +29,25 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("MIMIC_PORT", "7794"))
 OLLAMA = [u.rstrip("/") for u in os.environ.get(
     "MIMIC_OLLAMA", "http://127.0.0.1:7790/ollama,http://127.0.0.1:11434").split(",") if u.strip()]
-MODEL = os.environ.get("MIMIC_MODEL", "qwen3:4b-instruct-2507")
+LADDER_DEFAULT = ["gpt-oss:20b", "qwen3:8b", "qwen3:4b-instruct-2507"]
+if os.environ.get("MIMIC_MODELS"):
+    MODELS = [m.strip() for m in os.environ["MIMIC_MODELS"].split(",") if m.strip()]
+elif os.environ.get("MIMIC_MODEL"):
+    first = os.environ["MIMIC_MODEL"].strip()
+    # a default model keeps the smaller defaults below it; any other model falls back to the smallest default
+    MODELS = LADDER_DEFAULT[LADDER_DEFAULT.index(first):] if first in LADDER_DEFAULT else [first, LADDER_DEFAULT[-1]]
+else:
+    MODELS = list(LADDER_DEFAULT)
+FIRST_WORDS = float(os.environ.get("MIMIC_FIRST_WORDS", "1"))
+MIN_SPEED = float(os.environ.get("MIMIC_MIN_SPEED", "12"))
+RETRY_BIGGER = float(os.environ.get("MIMIC_RETRY_BIGGER", "30")) * 60
 WHISPER = os.environ.get("MIMIC_WHISPER", "small.en")
 ORIGINS = {o.strip() for o in os.environ.get(
     "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123,http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()}
@@ -56,27 +73,125 @@ def transcribe(audio: bytes) -> str:
         return " ".join(s.text.strip() for s in segments).strip()[:200]
 
 
+class Ladder:
+    """Which chat model to use: the biggest installed one that keeps up, stepping down when it is slow or fails.
+
+    Speed comes from Ollama's own timings, so time spent waiting in AI-Router's queue does not count against a model.
+    "First words" is loading plus reading the prompt plus any thinking before the answer starts.
+    """
+
+    def __init__(self, models):
+        self.models = models
+        self.lock = threading.Lock()
+        self.installed = None          # names Ollama lists, or None when unknown (then every model is tried)
+        self.checked = 0.0
+        self.at = 0                    # index into usable()
+        self.cold = True               # the first reply after a switch may include loading; it is not held against the model
+        self.recent = []               # True for a slow reply, newest last, at most 3
+        self.down_at = 0.0
+        self.last = {}                 # the latest timings, for /health
+
+    def usable(self):
+        now = time.time()
+        if now - self.checked > 300:
+            self.checked = now
+            names = None
+            for base in OLLAMA:
+                try:
+                    with urllib.request.urlopen(base + "/api/tags", timeout=4) as r:
+                        names = {m.get("name", "") for m in json.loads(r.read()).get("models", [])}
+                    break
+                except Exception:
+                    continue
+            if names is not None:
+                self.installed = names | {n.removesuffix(":latest") for n in names}
+        if not self.installed:
+            return self.models
+        have = [m for m in self.models if m in self.installed]
+        return have or self.models
+
+    def current(self):
+        with self.lock:
+            ms = self.usable()
+            self.at = min(self.at, len(ms) - 1)
+            if self.at > 0 and time.time() - self.down_at > RETRY_BIGGER:
+                self.at -= 1   # give the bigger one another go
+                self.cold, self.recent, self.down_at = True, [], time.time()
+                print(f"trying {ms[self.at]} again", file=sys.stderr)
+            return ms[self.at]
+
+    def _step_down(self, model, why):
+        ms = self.usable()
+        if model in ms and ms.index(model) == self.at and self.at < len(ms) - 1:
+            self.at += 1
+            self.cold, self.recent, self.down_at = True, [], time.time()
+            print(f"{model} {why}; switching to {ms[self.at]}", file=sys.stderr)
+            return True
+        return False
+
+    def failed(self, model):
+        """The model gave no usable answer (error, timeout, out of memory). True when a smaller one is now in use."""
+        with self.lock:
+            return self._step_down(model, "failed")
+
+    def timed(self, model, out, wall):
+        """Judge one reply from Ollama's timings (seconds are in nanoseconds there)."""
+        ns = 1e9
+        load = (out.get("load_duration") or 0) / ns
+        prompt = (out.get("prompt_eval_duration") or 0) / ns
+        tokens = out.get("eval_count") or 0
+        gen = (out.get("eval_duration") or 0) / ns
+        speed = tokens / gen if gen > 0 else 0.0
+        thinking = len((out.get("message") or {}).get("thinking") or "") / 4   # roughly four letters a token
+        first = load + prompt + (thinking / speed if speed > 0 else 0.0)
+        if not gen:                    # a proxy that drops the timings: go by the whole wait
+            first, speed = wall, MIN_SPEED
+        slow = first > FIRST_WORDS or (tokens >= 8 and speed < MIN_SPEED)
+        with self.lock:
+            self.last = {"model": model, "first_words": round(first, 2), "tokens_per_second": round(speed, 1), "slow": slow}
+            if self.cold:
+                self.cold = False
+                if load > 1:           # loading counts only once; a model that has to reload every time will show it again
+                    return
+            self.recent = (self.recent + [slow])[-3:]
+            if sum(self.recent) >= 2:
+                self._step_down(model, f"is slow (first words {first:.1f} s, {speed:.0f} tokens a second)")
+
+
+LADDER = Ladder(MODELS)
+
+
 def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
-    """Ask the local chat model for one JSON object. Returns the object, or None."""
-    body = json.dumps({
-        "model": MODEL, "stream": False, "think": False,
-        "messages": [{"role": "user", "content": prompt}],
-        "format": schema,
-        "options": {"temperature": temperature, "num_ctx": 2048, "num_predict": predict},
-    }).encode()
-    for base in OLLAMA:
-        try:
-            req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
-            with urllib.request.urlopen(req, timeout=25) as r:
-                out = json.loads(r.read())
-            parsed = json.loads(out["message"]["content"])
-            if keys is not None:
-                key = parsed.get("key", "")
-                return key if key in keys else None
-            if isinstance(parsed, dict):
-                return parsed
-        except Exception as e:
-            print(f"ollama at {base}: {e}", file=sys.stderr)
+    """Ask the local chat model for one JSON object. Returns the object, or None.
+
+    If the model in use fails, the next smaller one gets one try at the same request."""
+    for attempt in range(2):
+        model = LADDER.current()
+        reasoning = model.startswith("gpt-oss")   # these always think first; "low" keeps it short, and the thinking needs room
+        body = json.dumps({
+            "model": model, "stream": False, "think": "low" if reasoning else False,
+            "messages": [{"role": "user", "content": prompt}],
+            "format": schema,
+            "options": {"temperature": temperature, "num_ctx": 2048, "num_predict": predict + (384 if reasoning else 0)},
+        }).encode()
+        for base in OLLAMA:
+            try:
+                started = time.time()
+                req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
+                with urllib.request.urlopen(req, timeout=20) as r:
+                    out = json.loads(r.read())
+                LADDER.timed(model, out, time.time() - started)
+                parsed = json.loads(out["message"]["content"])
+                if keys is not None:
+                    key = parsed.get("key", "")
+                    return key if key in keys else None
+                if isinstance(parsed, dict):
+                    return parsed
+                break
+            except Exception as e:
+                print(f"{model} at {base}: {e}", file=sys.stderr)
+        if not LADDER.failed(model):
+            return None
     return None
 
 
@@ -241,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.rstrip("/") == "/emberdeep/health":
-            return self._json(200, {"ok": True, "model": MODEL, "whisper": WHISPER})
+            return self._json(200, {"ok": True, "model": LADDER.current(), "models": LADDER.usable(), "last": LADDER.last, "whisper": WHISPER})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -302,5 +417,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print(f"Mimic brain on http://127.0.0.1:{PORT}/emberdeep  (model {MODEL}, whisper {WHISPER})")
+    print(f"Mimic brain on http://127.0.0.1:{PORT}/emberdeep  (models {", ".join(MODELS)}, whisper {WHISPER})")
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
