@@ -56,6 +56,7 @@ import {drawPanels as drawHudPanels,drawMap as drawMapPanel,hudCache,setText,set
 import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import * as npcVoice from './npc-voice.js';
+import {STRANGER_VOICES,strangerPick,strangerText} from './mimic-voices.js';
 const {speak,sayKnown,playLine,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
@@ -7745,14 +7746,65 @@ VOX.onClip=(buf,len,peak,type)=>{
   if(!MP.on||!MP.mimicOn||buf.byteLength>200000)return;
   const c={key:MP.id+':'+(++clipN),buf,len:r2(len),peak:r2(peak),type};
   clipAdd(MP.id,c);
-  MP.room.sendBinary(buf,{c:'clip',key:c.key,len:c.len,peak:c.peak,type});
+  MP.room.sendBinary(buf,{c:'clip',key:c.key,len:c.len,peak:c.peak,type,cp:COPY.me?1:0});
   mimicHear(MP.id,c);
 };
 function mpBinary(buf,meta,from){
   if(meta.c==='clip'&&typeof meta.key==='string'&&meta.key.startsWith(from+':')&&buf&&buf.byteLength<=200000){
     const c={key:meta.key,buf:buf instanceof ArrayBuffer?buf:buf.buffer,len:+meta.len||0,peak:+meta.peak||0,type:meta.type};
+    if(!!meta.cp!==COPY.ok.has(from))mimicCopySet(from,!!meta.cp);
     clipAdd(from,c);mimicHear(from,c);
   }
+  // a new line the host's local AI made in a player's copied voice (only for players who allow it)
+  if(meta.c==='mline'&&from===MP.hostId&&typeof meta.as==='string'&&typeof meta.key==='string'&&meta.key.startsWith(meta.as+':m')&&buf&&buf.byteLength<=200000){
+    if(!copyOk(meta.as))return;
+    mlineAdd(meta.as,{key:meta.key,buf:buf instanceof ArrayBuffer?buf:buf.buffer,len:+meta.len||0,peak:0.5,type:meta.type,ai:true});
+  }
+}
+/* Copied voices (optional; each player opts in with "Let the mimic copy my voice"). Their clips go out marked cp:1. When the
+   host's local AI is on, it keeps those clips in memory and makes up new lines in that voice (/emberdeep/mimic_line,
+   docs/mimic-brain.md). The host shares each new line with the room as an 'mline' clip; the mimic says it once, mixed in with
+   the player's real clips. Unticking the box drops that player's new lines everywhere and the host's AI forgets their clips. */
+const COPY={me:!!store.get('mimicCopy',false),ok:new Set()};   // ok: other players (by id) who allow it
+const AIL=new Map();   // player id -> [{key,buf,len,peak,type,text,ai,used}] new lines in their copied voice
+let mlineN=0,mlineBusy=false;
+const copyOk=id=>id===MP.id?COPY.me:COPY.ok.has(id);
+function mimicCopySet(id,on){
+  if(id!==MP.id){if(on)COPY.ok.add(id);else COPY.ok.delete(id)}
+  if(on)return;
+  AIL.delete(id);
+  if(MP.host&&BRAIN.on)fetch(BRAIN.url+'/forget',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({player:id})}).catch(()=>{});
+}
+$('mimicCopyChk').checked=COPY.me;
+$('mimicCopyChk').addEventListener('change',()=>{
+  COPY.me=$('mimicCopyChk').checked;store.set('mimicCopy',COPY.me);
+  if(!COPY.me)mimicCopySet(MP.id,false);
+  if(MP.on)mpSend({k:'mimicCopy',on:COPY.me});
+});
+function mlineAdd(id,c){
+  let L=AIL.get(id);if(!L){L=[];AIL.set(id,L)}
+  if(L.some(q=>q.key===c.key))return;
+  L.push(c);while(L.length>6)L.shift();
+}
+// host: ask the local AI for a new line in this player's voice, a little ahead of when it is needed
+function mimicLineAsk(id){
+  if(!MP.host||!BRAIN.on||mlineBusy||!copyOk(id))return;
+  if((AIL.get(id)||[]).filter(c=>!c.used).length>=2)return;
+  const L=(CLIPS.get(id)||[]).filter(c=>c.text);if(L.length<2)return;
+  const as=id===MP.id?myName():(MP.peers.get(id)||{name:'Delver'}).name,vp=MP.peers.get(MIM.vic);
+  const body={as,victim:MIM.vic===MP.id?myName():(vp?vp.name:'someone'),depth:R.depth,dark:F.back&&F.blk===2,
+    distance:r2(MIM.vic===MP.id?Math.hypot(MIM.x-P.x,MIM.z-P.z):vp?Math.hypot(MIM.x-vp.x,MIM.z-vp.z):99),said:MIM.said.slice(-6),
+    clips:L.map(c=>({key:c.key,text:c.text}))};
+  mlineBusy=true;
+  fetch(BRAIN.url+'/mimic_line',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    .then(r=>r.ok?r.json():null).then(j=>{
+      if(!j||typeof j.audio!=='string'||!copyOk(id)||!MP.room)return;
+      const bin=atob(j.audio);if(bin.length>200000)return;
+      const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+      const c={key:id+':m'+(++mlineN),buf:u.buffer,len:r2(+j.seconds||0),peak:0.5,type:'audio/wav',text:String(j.line||'').slice(0,120),ai:true};
+      mlineAdd(id,c);BRAIN.ok=true;
+      MP.room.sendBinary(c.buf,{c:'mline',as:id,key:c.key,len:c.len,type:c.type});
+    }).catch(()=>{BRAIN.ok=false}).finally(()=>{mlineBusy=false});
 }
 // Optional: the host's own local AI (Andrew's AI-Router) listens to each clip and picks lines.
 // POST {url}/transcribe with the clip's audio returns {text}; POST {url}/pick with the clips and
@@ -7867,7 +7919,7 @@ function riddlerMind(s){
 }
 function mimicHear(id,c){
   if(!MP.host||!BRAIN.on)return;
-  fetch(BRAIN.url+'/transcribe',{method:'POST',headers:{'Content-Type':c.type||'audio/webm'},body:c.buf.slice(0)})
+  fetch(BRAIN.url+'/transcribe?key='+encodeURIComponent(c.key)+(copyOk(id)?'&copy=1':''),{method:'POST',headers:{'Content-Type':c.type||'audio/webm'},body:c.buf.slice(0)})
     .then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j.text==='string'){c.text=j.text.slice(0,200);BRAIN.ok=true}}).catch(()=>{BRAIN.ok=false});
 }
 function mimicAsk(id){
@@ -7882,6 +7934,9 @@ function mimicAsk(id){
     .then(r=>r.ok?r.json():null).then(j=>{if(j&&typeof j.key==='string')BRAIN.next=j.key}).catch(()=>{BRAIN.ok=false}).finally(()=>{BRAIN.busy=false});
 }
 function mimicPick(id){
+  // a new line in their copied voice about half the time, each said once
+  const A=copyOk(id)?(AIL.get(id)||[]).filter(c=>!c.used):[];
+  if(A.length&&Math.random()<0.5){const c=A[0];c.used=true;if(c.text){MIM.said.push(c.text);while(MIM.said.length>8)MIM.said.shift()}return c}
   const L=CLIPS.get(id);if(!L||!L.length)return null;
   if(BRAIN.next){const c=L.find(q=>q.key===BRAIN.next);BRAIN.next='';if(c)return c}
   // otherwise favour longer, louder clips and avoid repeating the last one
@@ -7890,21 +7945,29 @@ function mimicPick(id){
   let r=Math.random()*tot;for(let i=0;i<P2.length;i++){r-=w[i];if(r<=0)return P2[i]}
   return P2[P2.length-1];
 }
-const MIM={type:11,x:-99,z:-99,rx:-99,rz:-99,face:0,rface:0,st:0,as:'',vic:'',t:0,hid:53,sayT:5,gx:0,gy:0,px:-1,py:-1,walk:0,spd:0,lastKey:'',vd:null,vdKey:'',voice:null,depth:0};
+const MIM={type:11,x:-99,z:-99,rx:-99,rz:-99,face:0,rface:0,st:0,as:'',vic:'',t:0,hid:53,sayT:5,gx:0,gy:0,px:-1,py:-1,walk:0,spd:0,lastKey:'',vd:null,vdKey:'',voice:null,depth:0,said:[],stranger:''};
 // st: 0 hidden, 1 stalking, 2 revealing (eating), 3 recoiling from a flash
-function mimicReset(){Object.assign(MIM,{x:-99,z:-99,rx:-99,rz:-99,st:0,hid:40+Math.random()*33,t:0,vd:null,vdKey:'',as:'',vic:'',mooseLure:null})}
+function mimicReset(){Object.assign(MIM,{x:-99,z:-99,rx:-99,rz:-99,st:0,hid:40+Math.random()*33,t:0,vd:null,vdKey:'',as:'',vic:'',mooseLure:null,stranger:''})}
 const tid=t=>t.loc?MP.id:t.p.id;
 function mimicHost(dt,TG){
   const M=MIM;
-  if(!archiveMimic()&&(!MP.on||!MP.mimicOn)){if(M.st)mimicReset();return}
+  const solo=soloMimic();
+  if(!archiveMimic()&&!solo&&(!MP.on||!MP.mimicOn)){if(M.st)mimicReset();return}
   if(M.depth!==R.depth){M.depth=R.depth;mimicReset()}
   const ids=TG.map(tid),speakers=ids.filter(id=>(CLIPS.get(id)||[]).length);
   if(M.st===0){
     M.hid-=dt;
-    if(M.hid>0||TG.length<2||!speakers.length)return;
-    // wear the face of someone who has spoken, and hunt someone else
-    M.as=speakers[(Math.random()*speakers.length)|0];
-    const others=ids.filter(id=>id!==M.as);M.vic=others[(Math.random()*others.length)|0];
+    if(M.hid>0)return;
+    if(solo){
+      // alone: no friend's face to wear, so it wears a stranger's and calls out in a stranger's voice
+      if(!TG.length)return;
+      M.stranger=STRANGER_VOICES[(Math.random()*STRANGER_VOICES.length)|0];M.as='stranger:'+M.stranger;M.vic=ids[0];M.lastKey='';
+    }else{
+      if(TG.length<2||!speakers.length)return;
+      // wear the face of someone who has spoken, and hunt someone else
+      M.as=speakers[(Math.random()*speakers.length)|0];
+      const others=ids.filter(id=>id!==M.as);M.vic=others[(Math.random()*others.length)|0];
+    }
     const MD=mpDist(TG);let best=null;
     for(let k=0;k<200;k++){const x=1+(Math.random()*(F.W-2)|0),y=1+(Math.random()*(F.H-2)|0),i=y*F.W+x;
       if(F.g[i]||F.safeMask[i]||F.pocketMask[i])continue;const d=MD[i];if(d>=12&&d<=26){best=[x,y];break}if(d>8&&!best)best=[x,y]}
@@ -7918,7 +7981,7 @@ function mimicHost(dt,TG){
   const V=TG.find(t=>tid(t)===M.vic);
   if(M.st===2){if(M.t>1.6){mimicReset()}return}
   if(followMoose(M,dt,2.65))return;
-  if(!V){const others=TG.filter(t=>tid(t)!==M.as);if(!others.length){mimicReset();return}M.vic=tid(others[(Math.random()*others.length)|0]);return}
+  if(!V){if(solo){mimicReset();return}const others=TG.filter(t=>tid(t)!==M.as);if(!others.length){mimicReset();return}M.vic=tid(others[(Math.random()*others.length)|0]);return}
   // path toward the victim
   const key=V.tx+','+V.ty+(F.door?'d':'');
   if(M.vdKey!==key){M.vdKey=key;M.vd=bfs(F.g,F.W,F.H,V.tx,V.ty)}
@@ -7938,11 +8001,16 @@ function mimicHost(dt,TG){
   }else if(eu>0.01)M.face=Math.atan2(V.z-M.z,V.x-M.x);
   // talk: more often as it closes in; ask the local AI for the next line a moment early
   M.sayT-=dt;
-  if(M.sayT<1.5&&!BRAIN.next)mimicAsk(M.as);
-  if(M.sayT<=0&&!(M.voice&&!M.voice.done)){
-    const c=mimicPick(M.as);
-    if(c){M.lastKey=c.key;mpSend({k:'say',key:c.key});mimicSay(c.key)}
-    M.sayT=(d>=0&&d<=10?3.5:6)+Math.random()*5;
+  if(M.stranger){
+    if(M.sayT<=0&&!(M.voice&&!M.voice.done)){strangerSay();M.sayT=(d>=0&&d<=10?4:7)+Math.random()*5}
+  }else{
+    if(M.sayT<1.5&&!BRAIN.next)mimicAsk(M.as);
+    mimicLineAsk(M.as);
+    if(M.sayT<=0&&!(M.voice&&!M.voice.done)){
+      const c=mimicPick(M.as);
+      if(c){M.lastKey=c.key;mpSend({k:'say',key:c.key});mimicSay(c.key)}
+      M.sayT=(d>=0&&d<=10?3.5:6)+Math.random()*5;
+    }
   }
   // close enough: the chest opens
   if(eu<1.25&&!V.inSafe&&(V.loc?P.inv<=0:V.inv<=0)){
@@ -7957,10 +8025,19 @@ function mimicFlash(x,z){
 }
 // play one of the disguise's clips from where the mimic stands
 function mimicSay(key){
-  for(const [id,L] of CLIPS){const c=L.find(q=>q.key===key);if(c){
-    // never replay a player's own recorded voice back to them (MIM.voice stays untouched)
+  for(const MAP of [CLIPS,AIL])for(const [id,L] of MAP){const c=L.find(q=>q.key===key);if(c){
+    // never replay a player's own voice back to them, recorded or copied (MIM.voice stays untouched)
     if(id===MP.id||key.startsWith(MP.id+':'))return;
     VOX.playClip(key,c.buf,mpEar(MIM.rx,MIM.rz,R.depth,true)).then(h=>{MIM.voice=h});return}}
+}
+// solo: a stranger's line from where the mimic stands (its clip, else the live voice server, else a caption if you are near)
+function strangerSay(){
+  const M=MIM,id=strangerPick(M.stranger,M.lastKey);if(!id)return;
+  M.lastKey=id;
+  const h={done:false};M.voice=h;
+  const x=M.rx>0?M.rx:M.x,z=M.rz>0?M.rz:M.z;
+  npcVoice.playLine(id,{pos:{x,z},range:22,fallback:()=>{if(Math.hypot(x-P.x,z-P.z)<14)say(`Someone calls out: "${strangerText(id)}"`,2.6)}})
+    .then(v=>{if(v)v.done.then(()=>{h.done=true});else h.done=true}).catch(()=>{h.done=true});
 }
 // you are the one it reached
 function mimicEat(){
@@ -7983,14 +8060,14 @@ function mimicGrabTick(dt){
   const s=$('scare');s.style.opacity=clamp(G.t*2.5,0,1)*(0.55+0.45*Math.sin(G.t*40));
   if(G.t>=1.45){
     P.grab=null;s.style.opacity=0;
-    const who=MIM.as===MP.id?'your':(MP.peers.get(MIM.as)||{name:'a friend'}).name+"'s";
+    const who=MIM.stranger?'a stranger\'s':MIM.as===MP.id?'your':(MP.peers.get(MIM.as)||{name:'a friend'}).name+"'s";
     P.hp=0;
-    if(MP.on){mpDown();say(`The mimic wore ${who} face.`,5);mpSys(myName()+' was taken by the mimic')}else die();
+    if(MP.on){mpDown();say(`The mimic wore ${who} face.`,5);mpSys(myName()+' was taken by the mimic')}else{if(MIM.stranger)say('That was no stranger. It was the mimic.',5);die()}
   }
 }
 // the mimic's look on every screen: the disguise, or the thing underneath
 function mimicDraw(t,ex,ez){
-  const M=MIM;if(M.st===0||M.rx<0||(!MP.on&&!archiveMimic()))return;
+  const M=MIM;if(M.st===0||M.rx<0||(!MP.on&&!archiveMimic()&&!soloMimic()))return;
   if((M.rx-ex)**2+(M.rz-ez)**2>18*18)return;
   const as=MP.peers.get(M.as),col=as?as.col:MP_COLS[hashStr(M.as||'')%MP_COLS.length];
   const rev=M.st===2?clamp(M.t/0.45,0,1):M.st===3?Math.sin(clamp(M.t/0.7,0,1)*Math.PI)*0.7:0;
@@ -8008,7 +8085,7 @@ function mimicTick(dt){
   M.rx+=(M.x-M.rx)*k;M.rz+=(M.z-M.rz)*k;M.rface+=wrapA(M.face-M.rface)*k;
   const sp=dt>0?Math.hypot(M.rx-ox,M.rz-oz)/dt:0;M.spd+=(sp-M.spd)*Math.min(1,dt*8);M.walk+=M.spd*dt*5.5;
   if(MP.guest)M.t+=dt;
-  if(M.voice&&!M.voice.done)VOX.placeClip(M.voice,mpEar(M.rx,M.rz,R.depth,true));
+  if(M.voice&&!M.voice.done&&M.voice.gain)VOX.placeClip(M.voice,mpEar(M.rx,M.rz,R.depth,true));
 }
 function mimicTagName(){const M=MIM;if(M.st!==1)return null;return M.as===MP.id?myName():(MP.peers.get(M.as)||{name:'Delver'}).name}
 $('brainChk').checked=BRAIN.on;$('brainUrl').value=BRAIN.url;
@@ -8861,8 +8938,8 @@ function update(dt){
   }
   lurkTick(dt);if(state==='dead')return;
   if(TG)mimicHost(dt,TG);
-  if(archiveMimic())mimicTick(dt);
-  if(MP.on&&(MIM.st===1||MIM.st===2)){rememberMob('mimic',MIM);if(!P.down&&state==='play')discoverResearchMob(MIM)}
+  if(archiveMimic()||soloMimic())mimicTick(dt);
+  if((MP.on||soloMimic())&&(MIM.st===1||MIM.st===2)){rememberMob('mimic',MIM);if(!P.down&&state==='play')discoverResearchMob(MIM)}
   // heartbeat when hunted
   CHASE.n=chasing;CHASE.near=nearest;
   if(chasing){beatT-=dt;if(beatT<=0){beatT=clamp(0.35+nearest*0.05,0.4,1.0);sfx('beat')}}
@@ -11052,6 +11129,8 @@ function replayMob(id,data){
   }
 }
 const archiveMimic=()=>archiveRun?.kind==='mobs'&&archiveRun.id==='mimic';
+// solo play has its own mimic, wearing a stranger's face ("The mimic hunts" still turns it off)
+const soloMimic=()=>!MP.on&&!archiveRun&&MP.mimicOn;
 function finishArchive(settled=false){
   if(!archiveRun)return;
   const {wallet:bank,up:upgrades,mastery,wantJoin}=archiveRun;
@@ -11168,7 +11247,7 @@ function guardProbe(steps){
 const MP_CTX={
   BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
-  flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
+  flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
   phone,phoneCalls,pkApply,potBurst,potLand,publishFabrication,publishLiftSelection,readFabricationRecords,fabricationNotice,riddleApply,riddleJudge,rangerBurst,rangerDefeat,rangerReceipts,rangerRewards,recordMobPhoto,
   reportedResearchSubject,requestLiftDeparture,requestMobRecorder,researchId,resetSharedLift,ringsSnap,ringsStart,ringsWarn,

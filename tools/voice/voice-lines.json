@@ -269,6 +269,38 @@
     "src/bazaar.js",
     "src/bazaar-rules.js"
    ]
+  },
+  "mimic_1": {
+   "name": "A stranger: young woman (the mimic)",
+   "description": "The mimic in solo play, disguised as a lost delver calling for help. Young woman, frightened breathy voice, urgent and pleading, a little hoarse from shouting, as if calling down a stone hallway.",
+   "files": [
+    "src/mimic-voices.js",
+    "src/game.js"
+   ]
+  },
+  "mimic_2": {
+   "name": "A stranger: friendly man (the mimic)",
+   "description": "The mimic in solo play, disguised as a lost delver calling for help. Middle-aged man, friendly reassuring voice, calm and warm, slightly out of breath, like a fellow explorer calling to a friend.",
+   "files": [
+    "src/mimic-voices.js",
+    "src/game.js"
+   ]
+  },
+  "mimic_3": {
+   "name": "A stranger: nervous teen (the mimic)",
+   "description": "The mimic in solo play, disguised as a lost delver calling for help. Teenage boy, nervous cracking voice, excited then scared, talks fast, a bit too loud.",
+   "files": [
+    "src/mimic-voices.js",
+    "src/game.js"
+   ]
+  },
+  "mimic_4": {
+   "name": "A stranger: kind old woman (the mimic)",
+   "description": "The mimic in solo play, disguised as a lost delver calling for help. Elderly woman, soft kind voice, gentle and inviting, slow and a little too calm.",
+   "files": [
+    "src/mimic-voices.js",
+    "src/game.js"
+   ]
   }
  },
  "lines": [
@@ -2663,6 +2695,366 @@
    "source": "src/bazaar.js",
    "dynamic": true,
    "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.01",
+   "speaker": "mimic_1",
+   "text": "Hello? Is someone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.02",
+   "speaker": "mimic_1",
+   "text": "Over here! I found the way out!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.03",
+   "speaker": "mimic_1",
+   "text": "Wait for me! Please, don't leave me down here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.04",
+   "speaker": "mimic_1",
+   "text": "Help! I'm stuck, I can't get free!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.05",
+   "speaker": "mimic_1",
+   "text": "Come this way, it's safe over here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.06",
+   "speaker": "mimic_1",
+   "text": "I can see light! Hurry, this way!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.07",
+   "speaker": "mimic_1",
+   "text": "Is that you? Come closer, I can't see.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.08",
+   "speaker": "mimic_1",
+   "text": "I found the stairs! Over here!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.09",
+   "speaker": "mimic_1",
+   "text": "Don't go that way. Come to me.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_1.lure.10",
+   "speaker": "mimic_1",
+   "text": "I've been lost for so long. Is anyone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.01",
+   "speaker": "mimic_2",
+   "text": "Hello? Is someone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.02",
+   "speaker": "mimic_2",
+   "text": "Over here! I found the way out!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.03",
+   "speaker": "mimic_2",
+   "text": "Wait for me! Please, don't leave me down here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.04",
+   "speaker": "mimic_2",
+   "text": "Help! I'm stuck, I can't get free!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.05",
+   "speaker": "mimic_2",
+   "text": "Come this way, it's safe over here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.06",
+   "speaker": "mimic_2",
+   "text": "I can see light! Hurry, this way!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.07",
+   "speaker": "mimic_2",
+   "text": "Is that you? Come closer, I can't see.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.08",
+   "speaker": "mimic_2",
+   "text": "I found the stairs! Over here!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.09",
+   "speaker": "mimic_2",
+   "text": "Don't go that way. Come to me.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_2.lure.10",
+   "speaker": "mimic_2",
+   "text": "I've been lost for so long. Is anyone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.01",
+   "speaker": "mimic_3",
+   "text": "Hello? Is someone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.02",
+   "speaker": "mimic_3",
+   "text": "Over here! I found the way out!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.03",
+   "speaker": "mimic_3",
+   "text": "Wait for me! Please, don't leave me down here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.04",
+   "speaker": "mimic_3",
+   "text": "Help! I'm stuck, I can't get free!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.05",
+   "speaker": "mimic_3",
+   "text": "Come this way, it's safe over here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.06",
+   "speaker": "mimic_3",
+   "text": "I can see light! Hurry, this way!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.07",
+   "speaker": "mimic_3",
+   "text": "Is that you? Come closer, I can't see.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.08",
+   "speaker": "mimic_3",
+   "text": "I found the stairs! Over here!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.09",
+   "speaker": "mimic_3",
+   "text": "Don't go that way. Come to me.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_3.lure.10",
+   "speaker": "mimic_3",
+   "text": "I've been lost for so long. Is anyone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.01",
+   "speaker": "mimic_4",
+   "text": "Hello? Is someone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.02",
+   "speaker": "mimic_4",
+   "text": "Over here! I found the way out!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.03",
+   "speaker": "mimic_4",
+   "text": "Wait for me! Please, don't leave me down here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.04",
+   "speaker": "mimic_4",
+   "text": "Help! I'm stuck, I can't get free!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.05",
+   "speaker": "mimic_4",
+   "text": "Come this way, it's safe over here.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.06",
+   "speaker": "mimic_4",
+   "text": "I can see light! Hurry, this way!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.07",
+   "speaker": "mimic_4",
+   "text": "Is that you? Come closer, I can't see.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.08",
+   "speaker": "mimic_4",
+   "text": "I found the stairs! Over here!",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.09",
+   "speaker": "mimic_4",
+   "text": "Don't go that way. Come to me.",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "mimic_4.lure.10",
+   "speaker": "mimic_4",
+   "text": "I've been lost for so long. Is anyone there?",
+   "context": "The mimic calls out in solo play, wearing a stranger's face, to lure you closer",
+   "source": "src/mimic-voices.js",
+   "dynamic": false,
    "currently_voiced": "none"
   }
  ],

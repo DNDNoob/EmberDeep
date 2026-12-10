@@ -40,6 +40,10 @@
     "bazaar_ossi": "Middle-aged woman, warm husky voice, cheerful and nosy, quick gossipy patter, laughs easily, faint desert-market accent.",
     "bazaar_teb": "Old man, soft gentle voice, forgetful and kind, slow wandering pace, a little breathy, faint desert-market accent.",
     "bazaar_ketch": "Older woman, sly theatrical voice, sweet but scheming, drawn-out words, delighted by surprises.",
-    "bazaar_gravel": "Big man, deep booming friendly voice, hearty and good-natured, short punchy sentences, laughs after a fight."
+    "bazaar_gravel": "Big man, deep booming friendly voice, hearty and good-natured, short punchy sentences, laughs after a fight.",
+    "mimic_1": "Young woman, frightened breathy voice, urgent and pleading, a little hoarse from shouting, as if calling down a stone hallway.",
+    "mimic_2": "Middle-aged man, friendly reassuring voice, calm and warm, slightly out of breath, like a fellow explorer calling to a friend.",
+    "mimic_3": "Teenage boy, nervous cracking voice, excited then scared, talks fast, a bit too loud.",
+    "mimic_4": "Elderly woman, soft kind voice, gentle and inviting, slow and a little too calm."
   }
 }

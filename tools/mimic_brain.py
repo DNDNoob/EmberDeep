@@ -7,8 +7,13 @@ Run it on the computer that hosts the game, next to Ollama:
 (av is pinned to 18 because av 19 breaks faster-whisper's audio decoding.)
 
 Then, in the game's pause menu (host only), tick "Local AI picks the mimic's lines".
-The contract is in docs/mimic-brain.md. Clips are kept in memory only for the length of one
-request; nothing is written to disk or sent anywhere except the local Ollama.
+The contract is in docs/mimic-brain.md. Clips are kept in memory only; nothing is written to disk or sent anywhere
+except the local Ollama and, for players who let the mimic copy their voice, the local voice server.
+
+Copied voices: a clip from a player who ticked "Let the mimic copy my voice" arrives with ?copy=1. Its audio is kept in
+memory (at most MIMIC_KEEP_MINUTES, default 60, and only the newest few per player) so /emberdeep/mimic_line can write a
+new line and have the voice server (AI-Router's voice-server, Qwen3-TTS) say it in that player's voice.
+/emberdeep/forget drops a player's clips at once (they untick the box or leave).
 
 Settings (environment variables):
     MIMIC_PORT      port to listen on (default 7794)
@@ -23,14 +28,20 @@ Settings (environment variables):
     MIMIC_WHISPER   faster-whisper model size (default small.en, on the CPU so the GPU stays
                     free for the game and the chat model)
     MIMIC_ORIGINS   comma-separated pages allowed to call this service
+    MIMIC_VOICE     voice server address for copied voices (default http://127.0.0.1:7798)
+    MIMIC_KEEP_MINUTES  how long a copyable clip is kept in memory (default 60)
 """
+import base64
 import io
 import json
 import os
+import re
 import sys
 import threading
 import time
+import urllib.parse
 import urllib.request
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("MIMIC_PORT", "7794"))
@@ -53,6 +64,12 @@ ORIGINS = {o.strip() for o in os.environ.get(
     "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123,http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()}
 MAX_CLIP = 300_000   # bytes; the game never sends more than 200 KB
 MAX_JSON = 20_000
+VOICE_URL = os.environ.get("MIMIC_VOICE", "http://127.0.0.1:7798").rstrip("/")
+KEEP = float(os.environ.get("MIMIC_KEEP_MINUTES", "60")) * 60
+KEEP_PER_PLAYER = 12
+REF_MAX = 10.0      # seconds of a player's clips used as the voice reference
+LINE_MAX = 4.5      # seconds: a spoken line longer than this is cut (the game shares clips of up to 200 KB)
+OUT_RATE = 16000    # Hz for the line sent back to the game (16-bit mono: 4.5 s is 144 KB)
 
 _whisper = None
 _whisper_lock = threading.Lock()
@@ -61,16 +78,110 @@ _pending_lock = threading.Lock()
 MAX_PENDING = 2
 
 
-def transcribe(audio: bytes) -> str:
-    """Speech to text for one short clip (webm/opus from the browser)."""
+def decode(audio: bytes):
+    """The clip as float32 mono samples at 16 kHz (faster-whisper's decoder, which needs av)."""
+    from faster_whisper.audio import decode_audio
+    return decode_audio(io.BytesIO(audio), sampling_rate=16000)
+
+
+def transcribe(audio: bytes, samples=None) -> str:
+    """Speech to text for one short clip (webm/opus from the browser, or samples already decoded)."""
     global _whisper
     with _whisper_lock:   # one clip at a time; the model is not thread-safe
         if _whisper is None:
             from faster_whisper import WhisperModel
             _whisper = WhisperModel(WHISPER, device="cpu", compute_type="int8")
-        segments, _ = _whisper.transcribe(io.BytesIO(audio), language="en", beam_size=1,
+        segments, _ = _whisper.transcribe(samples if samples is not None else io.BytesIO(audio), language="en", beam_size=1,
                                           vad_filter=False, condition_on_previous_text=False)
         return " ".join(s.text.strip() for s in segments).strip()[:200]
+
+
+class Clips:
+    """Clips of players who let the mimic copy their voice: key -> (player, samples at 16 kHz, text, when). Memory only."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.by_key = {}
+
+    def add(self, key, samples, text, now=None):
+        player = key.split(":", 1)[0]
+        now = time.time() if now is None else now
+        with self.lock:
+            self._expire(now)
+            self.by_key[key] = (player, samples, text, now)
+            mine = sorted((k for k, v in self.by_key.items() if v[0] == player), key=lambda k: self.by_key[k][3])
+            for k in mine[:-KEEP_PER_PLAYER]:
+                del self.by_key[k]
+
+    def forget(self, player):
+        with self.lock:
+            for k in [k for k, v in self.by_key.items() if v[0] == player]:
+                del self.by_key[k]
+
+    def _expire(self, now):
+        for k in [k for k, v in self.by_key.items() if now - v[3] > KEEP]:
+            del self.by_key[k]
+
+    def reference(self, keys, now=None):
+        """The longest of these clips joined into one reference, up to REF_MAX seconds -> (samples, text), or None."""
+        import numpy as np
+        with self.lock:
+            self._expire(time.time() if now is None else now)
+            got = [self.by_key[k] for k in keys if k in self.by_key and self.by_key[k][2]]
+        got.sort(key=lambda v: -len(v[1]))
+        parts, texts, total, gap = [], [], 0.0, np.zeros(2400, dtype="float32")
+        for _player, samples, text, _t in got:
+            sec = len(samples) / 16000
+            if total + sec > REF_MAX and parts:
+                continue
+            parts += [samples.astype("float32"), gap]
+            texts.append(text.strip())
+            total += sec + 0.15
+        if total < 1.5:
+            return None
+        return np.concatenate(parts[:-1]), " ".join(texts)
+
+
+CLIPS = Clips()
+
+
+def wav_bytes(samples, rate):
+    """float samples (-1..1) -> a 16-bit mono WAV."""
+    import numpy as np
+    pcm = (np.clip(np.asarray(samples, dtype="float32"), -1, 1) * 32767).astype("<i2").tobytes()
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(rate)
+        w.writeframes(pcm)
+    return out.getvalue()
+
+
+def speak_copied(text, ref):
+    """The voice server says `text` in the voice of `ref` (samples, words). -> 16 kHz WAV bytes, or None."""
+    import numpy as np
+    samples, words = ref
+    body = json.dumps({"input": text, "ref_audio": base64.b64encode(wav_bytes(samples, 16000)).decode(),
+                       "ref_text": words[:500], "response_format": "pcm", "language": "English"}).encode()
+    req = urllib.request.Request(VOICE_URL + "/v1/audio/speech", data=body, headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            rate = int(r.headers.get("X-Sample-Rate") or 24000)
+            pcm = r.read()
+    except Exception as e:
+        print(f"voice server: {e}", file=sys.stderr)
+        return None
+    audio = np.frombuffer(pcm[: len(pcm) // 2 * 2], dtype="<i2").astype("float32") / 32768
+    if not len(audio):
+        return None
+    if rate != OUT_RATE:   # resample to 16 kHz so a line fits the game's clip size
+        n = int(len(audio) * OUT_RATE / rate)
+        audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype("float32")
+    audio = audio[: int(LINE_MAX * OUT_RATE)]
+    fade = min(len(audio), 800)
+    audio[-fade:] *= np.linspace(1, 0, fade, dtype="float32")
+    return wav_bytes(audio, OUT_RATE)
 
 
 class Ladder:
@@ -224,6 +335,39 @@ def pick(q: dict) -> str:
     return ask_ollama(prompt, keys)
 
 
+def mimic_line(q: dict) -> dict:
+    """A new line the mimic says in the copied voice of the player it looks like. Empty if anything is missing or fails."""
+    who = _clip(q.get("as"), 20) or "a player"
+    victim = _clip(q.get("victim"), 20) or "someone"
+    keys = [str(c.get("key")) for c in q.get("clips", []) if isinstance(c, dict) and c.get("key")][:12]
+    ref = CLIPS.reference(keys)
+    if not ref:
+        return {}
+    heard = [t for t in (CLIPS.by_key.get(k, (0, 0, ""))[2] for k in keys) if t][:10]
+    said = [_clip(t, 80) for t in (q.get("said") if isinstance(q.get("said"), list) else [])][-6:]
+    prompt = (
+        "You are the mind of a mimic in a co-op horror maze game. The mimic looks exactly like the player "
+        f"{who} and speaks with their voice. It is hunting {victim}, who is about {q.get('distance', '?')} tiles away"
+        f"{' in total darkness' if q.get('dark') else ''}.\n"
+        f"Things {who} really said tonight:\n" + "\n".join(f'- "{_clip(t, 120)}"' for t in heard) + "\n"
+        f"Write ONE new short thing {who} might call out, 3 to 12 words, that would make {victim} trust it and come closer: "
+        f"a call for help, \"over here\", \"I found it\", \"wait for me\", maybe {victim}'s name. Match how {who} talks. "
+        "Spoken words only: no stage directions, no asterisks, no emoji. Never mention a mimic, a monster, a trap or a game. "
+        "Keep it friendly for all ages."
+        + (" Do not repeat any of these: " + "; ".join(f'"{t}"' for t in said) + "." if said else "")
+        + '\nAnswer with JSON only: {"line": "..."}'
+    )
+    schema = {"type": "object", "properties": {"line": {"type": "string"}}, "required": ["line"]}
+    out = chat_json(prompt, schema, temperature=0.9, predict=40)
+    line = " ".join(re.sub(r"\*[^*]*\*|\([^)]*\)", " ", str((out or {}).get("line") or "")).replace("*", "").split()).strip("\"' ")
+    if not line or len(line) > 90:
+        return {}
+    audio = speak_copied(line, ref)
+    if not audio:
+        return {}
+    return {"line": line, "audio": base64.b64encode(audio).decode(), "seconds": round((len(audio) - 44) / 2 / OUT_RATE, 2)}
+
+
 def make_riddle(q: dict) -> dict:
     """A new riddle from the local model. Empty if the model does not answer."""
     salt = str(q.get("salt") or "")[:80]
@@ -355,14 +499,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     def do_GET(self):
-        if self.path.rstrip("/") == "/emberdeep/health":
-            return self._json(200, {"ok": True, "model": LADDER.current(), "models": LADDER.usable(), "last": LADDER.last, "whisper": WHISPER})
+        if self.path.split("?")[0].rstrip("/") == "/emberdeep/health":
+            return self._json(200, {"ok": True, "model": LADDER.current(), "models": LADDER.usable(), "last": LADDER.last, "whisper": WHISPER,
+                                    "copied_clips": len(CLIPS.by_key)})
         self._json(404, {"error": "not found"})
 
     def do_POST(self):
         if not self._allowed():
             return self._json(403, {"error": "origin not allowed"})
-        path = self.path.rstrip("/")
+        url = urllib.parse.urlsplit(self.path)
+        path, query = url.path.rstrip("/"), urllib.parse.parse_qs(url.query)
         try:
             n = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -380,7 +526,15 @@ class Handler(BaseHTTPRequestHandler):
                     self.rfile.read(n)
                     return self._json(503, {"error": "busy"})
                 try:
-                    return self._json(200, {"text": transcribe(self.rfile.read(n))})
+                    audio = self.rfile.read(n)
+                    key = (query.get("key") or [""])[0][:60]
+                    if query.get("copy") == ["1"] and ":" in key:   # this player lets the mimic copy their voice
+                        samples = decode(audio)
+                        text = transcribe(audio, samples)
+                        if text:
+                            CLIPS.add(key, samples, text)
+                        return self._json(200, {"text": text})
+                    return self._json(200, {"text": transcribe(audio)})
                 finally:
                     with _pending_lock:
                         _pending -= 1
@@ -390,6 +544,19 @@ class Handler(BaseHTTPRequestHandler):
                 q = json.loads(self.rfile.read(n))
                 key = pick(q if isinstance(q, dict) else {})
                 return self._json(200, {"key": key} if key else {})
+            if path == "/emberdeep/mimic_line":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, mimic_line(q if isinstance(q, dict) else {}))
+            if path == "/emberdeep/forget":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                player = str((q if isinstance(q, dict) else {}).get("player") or "")[:60]
+                if player:
+                    CLIPS.forget(player)
+                return self._json(200, {"ok": True})
             if path == "/emberdeep/riddle":
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})
