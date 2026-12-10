@@ -5756,6 +5756,10 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   rewardMooseGems:rewardRoomGems,
   // any room's purse: the wallet, or the pretend purse of a preview. spendGems returns false when it is short.
   gemCount:()=>previewStamina?previewStamina.mooseGems:wallet,spendGems:spendRoomGems,rewardGems:rewardRoomGems,
+  // ask the host's local AI service (tools/mimic_brain.py) for something; resolves to its JSON, or null when it is off, slow or says no
+  brain:(path,body,ms=20000)=>{const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+    return fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:ac.signal})
+      .then(r=>r.ok?r.json():null).catch(()=>null).finally(()=>clearTimeout(t))},
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers

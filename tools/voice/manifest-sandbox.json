@@ -1383,6 +1383,55 @@
 "ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
 },
 {
+"id": "bazaar_ketch.self.01",
+"text": "Thirty years I packed crates for crawlers going down. Too many crates came back without them, dear.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.self.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.self.02",
+"text": "Every box holds something a crawler left behind. This way, the treasures keep travelling.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.self.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.market.01",
+"text": "The registry is not paperwork, dear. It is how I know who to wait up for.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.market.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.market.02",
+"text": "Pay first, open second, no peeking. Rules are rules.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.market.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.others.01",
+"text": "Teb still owes me a candle from the day he arrived. I will collect it one day.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.others.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.others.02",
+"text": "Gravel stacks my boxes without being asked. I feed him dates. It works out.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.others.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ketch.unheard.01",
+"text": "Speak up, dear. My ears are older than this market.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ketch/bazaar_ketch.unheard.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ketch.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
 "id": "bazaar_gravel.gate.01",
 "text": "No name in the registry, no fight. I do not punch strangers.",
 "out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.gate.01.wav",
@@ -1414,6 +1463,55 @@
 "id": "bazaar_gravel.yield.01",
 "text": "No shame in it. Again?",
 "out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.yield.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.self.01",
+"text": "I guarded caravans once. I fought too hard one night. Now I only fight for fun.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.self.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.self.02",
+"text": "First one down loses. Then I help them up. That is the rule.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.self.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.market.01",
+"text": "Good sand here. Soft to land on.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.market.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.market.02",
+"text": "Teb's lamps are the only light I trust at night.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.market.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.others.01",
+"text": "Ossi talks too much. She would also give you her last coin.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.others.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.others.02",
+"text": "Mother Ketch scolds me and feeds me dates. I would not change either.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.others.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_gravel.unheard.01",
+"text": "Hm. Say it plainer.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_gravel/bazaar_gravel.unheard.01.wav",
 "ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_gravel.wav",
 "ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
 },
@@ -1537,6 +1635,55 @@
 "ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
 },
 {
+"id": "bazaar_ossi.self.01",
+"text": "I sold umbrellas once, in a city where it never stopped raining. Then I found a door, and the sun found me.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.self.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.self.02",
+"text": "I collect stories, friend. Everyone here owes me at least one. You too, now.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.self.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.market.01",
+"text": "The market packs itself up every night and sets itself down somewhere new. Nobody remembers doing it. Nobody minds.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.market.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.market.02",
+"text": "Do not trust the cheap dates at the end of the row. Trust me. Mostly.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.market.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.others.01",
+"text": "Teb forgets everything except his lamps. I bring him tea and pretend it is an accident.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.others.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.others.02",
+"text": "Mother Ketch knows everyone's real name. Everyone's. It is terrifying.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.others.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_ossi.unheard.01",
+"text": "Hm? Say that again, friend. The market is loud today.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_ossi/bazaar_ossi.unheard.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_ossi.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
 "id": "bazaar_teb.hello.01",
 "text": "Hello, hello. Mind the lamps.",
 "out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.hello.01.wav",
@@ -1631,6 +1778,55 @@
 "id": "bazaar_teb.sour.01",
 "text": "Please be careful with the lamps.",
 "out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.sour.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.self.01",
+"text": "I kept a lighthouse once, I think. Or my father did. There was a great deal of sea.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.self.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.self.02",
+"text": "Every lamp here came from someone passing through. I remember their stories better than my own.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.self.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.market.01",
+"text": "They say the market takes a little memory as rent each night. I have been here a long time.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.market.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.market.02",
+"text": "When the sun goes down, the whole street glows. That is my favorite part.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.market.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.others.01",
+"text": "Ossi brings me tea. She says it is by accident. It is never by accident.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.others.01.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.others.02",
+"text": "Gravel mended my awning once and would not take a single coin. A good man.",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.others.02.wav",
+"ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
+"ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
+},
+{
+"id": "bazaar_teb.unheard.01",
+"text": "Oh, I am sorry, friend. I drifted off. What were we saying?",
+"out": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/clips/bazaar_teb/bazaar_teb.unheard.01.wav",
 "ref_audio": "C:/Users/azfst/OneDrive/Documentos/Claude Work Station/voice/refs/bazaar_teb.wav",
 "ref_text": "Come closer and listen carefully. The tunnels shift when nobody is watching, and I have seen more than one traveler walk in and never walk back out."
 }

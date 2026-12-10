@@ -153,6 +153,59 @@ def judge_riddle(q: dict) -> dict:
     return {"ok": out["ok"]}
 
 
+def _clip(v, n):
+    return " ".join(str(v or "").split())[:n]
+
+
+def npc_line(q: dict) -> dict:
+    """One spoken line from a market merchant in the desert door room, in character. Empty if the model does not answer."""
+    name = _clip(q.get("name"), 40)
+    if not name:
+        return {}
+    role, story, manner, knows = _clip(q.get("role"), 160), _clip(q.get("story"), 900), _clip(q.get("manner"), 300), _clip(q.get("knows"), 500)
+    secret, mood = _clip(q.get("secret"), 300), _clip(q.get("mood"), 40) or "polite"
+    cr = q.get("crawler") if isinstance(q.get("crawler"), dict) else {}
+    who = _clip(cr.get("name"), 24) or "the crawler"
+    what = " ".join(x for x in (f"level {int(cr.get('level') or 1)}" if str(cr.get("level", "")).isdigit() else "",
+                                _clip(cr.get("race"), 20), _clip(cr.get("job"), 20)) if x)
+    lines = []
+    for h in (q.get("history") if isinstance(q.get("history"), list) else [])[-6:]:
+        if isinstance(h, dict) and h.get("text"):
+            lines.append(f'{name if h.get("who") == "npc" else who}: "{_clip(h.get("text"), 200)}"')
+    say, topic = _clip(q.get("say"), 140), _clip(q.get("topic"), 12)
+    asked = (f'{who} says to you: "{say}"' if say else {
+        "self": f"{who} asks you about yourself.",
+        "market": f"{who} asks you what this market is like.",
+        "others": f"{who} asks what you think of the others in the market.",
+    }.get(topic, f"{who} greets you."))
+    prompt = (
+        f"You are {name}, {role}, in a busy desert market that dungeon crawlers find behind a strange door. Stay fully in character.\n"
+        f"Your back story: {story}\n"
+        f"How you talk: {manner}\n"
+        f"What you think of the others in the market: {knows}\n"
+        + (f"You trust this crawler, so if they ask, you may share your secret: {secret}\n" if secret else
+           "You keep a secret, but you do not trust this crawler enough yet. If they pry, change the subject in character.\n")
+        + f"You feel {mood} toward {who}" + (f", a {what}" if what else "") + ".\n"
+        + ("The conversation so far:\n" + "\n".join(lines) + "\n" if lines else "")
+        + f"Now {asked}\n"
+        "Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, "
+        "no emoji, no lists. Keep it friendly for all ages. Never mention being an AI, a model, a prompt or a game. "
+        "If they ask about something you would not know, answer the way you would. If they are unkind, react in character.\n"
+        f"Set warmth to 1 if {who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n"
+        'Answer with JSON only: {"line": "...", "warmth": 0}'
+    )
+    schema = {"type": "object", "properties": {"line": {"type": "string"}, "warmth": {"type": "integer", "enum": [-1, 0, 1]}},
+              "required": ["line", "warmth"]}
+    out = chat_json(prompt, schema, temperature=0.8, predict=140)
+    if not out:
+        return {}
+    line = " ".join(str(out.get("line") or "").split())
+    if not line or len(line) > 400:
+        return {}
+    w = out.get("warmth")
+    return {"line": line, "warmth": w if w in (-1, 0, 1) else 0}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MimicBrain/1"
 
@@ -228,6 +281,11 @@ class Handler(BaseHTTPRequestHandler):
                 q = json.loads(self.rfile.read(n))
                 made = make_riddle(q if isinstance(q, dict) else {})
                 return self._json(200, made)
+            if path == "/emberdeep/npc":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, npc_line(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/judge":
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})

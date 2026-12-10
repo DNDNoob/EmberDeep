@@ -13,7 +13,7 @@ import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker} from './npc-voice.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,rollStats,randomName,newCrawler,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
-  startBout,boutAction} from './bazaar-rules.js';
+  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback} from './bazaar-rules.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
 // where the player may walk: the street, the plaza and the street to the gate (x0,x1,z0,z1)
@@ -23,7 +23,8 @@ const WELL={x:0,z:-31,r:1.15};
 const DOOR={x:0,z:1.2};
 const SAND=[0xd9b98a,0xcfa673,0xe3c79a,0xc49a6c,0xdcc0a0,0xb88a5a,0xe8d2ae];
 const SAVE_KEY='bazaar';
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// text only, never inside an attribute: & < > alone, so the HUD's markup reads back the same and is not rebuilt every frame
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 
 function canvasTex(w,h,draw){
   const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);
@@ -255,7 +256,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   drawBoard();
 
   /* ---------- the stations ---------- */
-  const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,carry:false,lampHome:false,got:new Set(),edge:{}};
+  const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,got:new Set(),edge:{}};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
     for(const s of stalls)pushBox(b,s);
@@ -285,10 +286,10 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const STATIONS={
     registry:{x:-2.45,z:-4,r:1.7,at:[-3.6,1.1,-4],who:scribe,voice:'bazaar_scribe',panel:registryPanel},
     board:{x:3.45,z:-3.6,r:1.7,at:[HW,1.6,-3.6],panel:boardPanel},
-    ossi:{x:-2.45,z:-11,r:1.7,at:[-3.9,1.4,-11],who:ossi,voice:'bazaar_ossi',panel:()=>merchantPanel('ossi')},
-    teb:{x:2.45,z:-15,r:1.7,at:[3.9,1.4,-15],who:teb,voice:'bazaar_teb',panel:()=>merchantPanel('teb')},
-    boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,voice:'bazaar_ketch',panel:boxPanel},
-    pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',panel:pitPanel,inside:true},
+    ossi:{x:-2.45,z:-11,r:1.7,at:[-3.9,1.4,-11],who:ossi,voice:'bazaar_ossi',pid:'ossi',panel:()=>merchantPanel('ossi')},
+    teb:{x:2.45,z:-15,r:1.7,at:[3.9,1.4,-15],who:teb,voice:'bazaar_teb',pid:'teb',panel:()=>merchantPanel('teb')},
+    boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,voice:'bazaar_ketch',pid:'ketch',panel:boxPanel},
+    pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',pid:'gravel',panel:pitPanel,inside:true},
   };
   function registryPanel(){
     const r=raceOf(C.race),j=jobOf(C.job);
@@ -339,6 +340,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const m=MERCHANTS[id],feel=feelingOf(C,id),mood=feel<=-3?'cold':feel<0?'wary':feel<2?'polite':feel<4?'friendly':'like an old friend';
     const rows=[
       {label:'Chat',act:()=>{S.voiced='';S.line=talk(C,id,'chat',dice).line;save()}},
+      {label:'Talk…',act:startTalk},
       {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+')',act:()=>{
         const r=talk(C,id,'haggle',dice);S.voiced='';S.line=r.line;
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.');
@@ -357,7 +359,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     return {title:esc(m.name),who:m.trade,line:S.line,body:'<small>'+esc(m.name.split(' ')[0])+' seems '+mood+'.</small>',rows};
   }
   function boxPanel(){
-    if(!signed())return {title:'Mother Ketch',line:'"Boxes are for registered crawlers, dear. Rules are rules."',body:'',rows:[{label:'Step back',act:close}]};
+    if(!signed())return {title:'Mother Ketch',line:'"Boxes are for registered crawlers, dear. Rules are rules."',body:'',rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
     const rows=BOXES.map((bx,i)=>{
       const cost=Math.max(1,bx.cost-D.discount);
       return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&cost<bx.cost?' (haggled)':''),off:purse()<cost,act:()=>{
@@ -372,7 +374,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         S.voiced='';S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
       }};
     });
-    rows.push({label:'Step back',act:close});
+    rows.push({label:'Talk…',act:startTalk},{label:'Step back',act:close});
     return {title:'Mother Ketch',who:'loot boxes',line:S.line||'"Dirt, copper, silver, gold. Every box a surprise."',
       body:'<small>You have '+purse()+' gems.</small>',rows};
   }
@@ -383,6 +385,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
       return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows:[
         {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);o.snd('clang');S.boutLog=0;react()}},
+        {label:'Talk…',act:startTalk},
         {label:'Step back',act:close}]};
     }
     const j=jobOf(C.job);
@@ -396,6 +399,39 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         {label:'Dodge',act:()=>act('dodge')},
         {label:'Yield',act:()=>act('yield')},
       ]};
+  }
+  // talking: three topics, or the crawler's own words, answered by the host's local AI in the merchant's own voice.
+  // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
+  function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null}
+  function stopTalk(){S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub=''}
+  const shortName=pid=>pid==='ketch'?'Mother Ketch':PERSONAS[pid].name.split(' ')[0];
+  function talkPanel(pid){
+    const P=PERSONAS[pid],busy=!!S.asking;
+    const rows=TALK_TOPICS.map(([topic,label])=>({label,off:busy,act:()=>ask(pid,{topic})}));
+    rows.push({label:S.typing?'Send':'Say something…',off:busy,act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
+    rows.push({label:'Back',act:stopTalk});
+    const body=(S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
+      (busy?'<small class="bz-think">'+esc(shortName(pid))+' is thinking…</small>':'');
+    return {title:esc(P.name),who:'talking',line:S.line,body,rows};
+  }
+  function ask(pid,q){
+    if(S.asking||!PERSONAS[pid])return;
+    const body=npcAsk(C,pid,q),said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'';
+    const token={};S.asking=token;S.sub=q.say?'You: '+esc(q.say):'';
+    Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
+      if(S.asking!==token)return;   // they walked off or went back; the answer is dropped
+      S.asking=null;
+      const line=cleanLine(r?.line);
+      if(line)npcHeard(C,pid,said,line,r.warmth,S.visit[pid]??={});
+      S.voiced='';S.line=line||npcFallback(C,pid,q.say?'unheard':q.topic);save();
+    });
+  }
+  function sendTyped(){
+    const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
+    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,140);
+    if(!text||!S.station||S.asking)return;
+    if(el)el.value='';S.draft='';
+    ask(STATIONS[S.station].pid,{say:text});
   }
   function act(a){
     const B=S.bout;if(!B||B.over)return;
@@ -416,7 +452,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
     o.snd('key');save();
@@ -426,10 +462,10 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
     if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
-    S.station=null;S.sel=0;S.confirmNew=false;
+    S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;
   }
   S.controlMode=()=>S.station?'choice':'walk';
-  function rowsNow(){return S.station?STATIONS[S.station].panel():null}
+  function rowsNow(){const st=S.station&&STATIONS[S.station];return !st?null:S.talk&&st.pid?talkPanel(st.pid):st.panel()}
   function runRow(row,dir){
     if(!row||row.off)return;
     if(dir<0&&row.left)row.left();else if(dir>0&&row.right)row.right();else if(!dir)(row.act||row.right)?.();
@@ -459,6 +495,26 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       (p.body?'<p>'+p.body+'</p>':'')+(S.sub?'<p class="bz-sub">'+S.sub+'</p>':'')+
       p.rows.map((r,i)=>'<button type="button" data-room-choice="'+i+'" aria-pressed="'+(i===S.sel)+'"'+(r.off?' class="bz-off"':'')+'>'+r.label+'</button>').join('')+
       '<small>'+keys+'</small></div>';
+  }
+
+  // the HUD is only rewritten when it changes, so a click lands and the text box keeps its words and focus
+  function flushHud(){
+    const h=hudHtml();if(h===S.lastHud)return;
+    const doc=typeof document!=='undefined'?document:null,old=doc?.getElementById?.('bzSay');
+    const draft=old?.value||'',had=!!old&&doc.activeElement===old;
+    S.lastHud=h;o.hud(h);
+    const el=doc?.getElementById?.('bzSay');if(!el)return;
+    if(draft)el.value=draft;
+    if(!el.dataset.wired){
+      el.dataset.wired='1';
+      // Enter sends, Escape puts the box away; neither reaches the game's own keys
+      el.addEventListener('keydown',e=>{
+        if(e.key==='Enter'){e.preventDefault();sendTyped()}
+        else if(e.key==='Escape'){e.preventDefault();S.typing=false;el.blur()}
+        e.stopPropagation();
+      });
+    }
+    if(had||S.focusSay){S.focusSay=false;el.focus()}
   }
 
   /* ---------- each frame ---------- */
@@ -521,7 +577,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     for(let i=0;i<DN;i++){let x=pa.array[i*3]+dt*0.25,y=pa.array[i*3+1]+Math.sin(S.t+i)*dt*0.05;
       if(x>8)x-=16;pa.array[i*3]=x;pa.array[i*3+1]=y<0?5:y>5?0:y}
     pa.needsUpdate=true;dust.position.set(Math.round(b.x/16)*16,0,Math.round(b.z/16)*16);
-    o.hud(hudHtml());
+    flushHud();
     cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);
     cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
   };
