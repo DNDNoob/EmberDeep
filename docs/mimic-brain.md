@@ -63,6 +63,25 @@ Body:
 A merchant in the desert market door talking to the crawler. The back stories live in `src/bazaar-rules.js` (`PERSONAS`). `topic` is `self`, `market` or `others` when the crawler picked a question; `say` is what they typed instead (140 characters at most). `secret` is empty until the merchant likes the crawler enough. `history` is the last few lines between them.
 Reply: `{"line": "...", "warmth": 1}`. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
 
+`POST /emberdeep/transcribe?key=<clip key>&copy=1`
+The same clip upload, from a player who ticked **Let the mimic copy my voice** (pause menu, every player chooses for themselves, off by default). The service keeps that clip's audio and words in memory (the newest 12 per player, for at most an hour, `MIMIC_KEEP_MINUTES`) so it can copy the voice. Without `copy=1` nothing is kept.
+
+`POST /emberdeep/mimic_line`
+Body:
+```json
+{"as": "Sam", "victim": "Andrew", "depth": 3, "dark": false, "distance": 7.5, "said": ["wait for me"],
+ "clips": [{"key": "id:3", "text": "wait for me"}, {"key": "id:4", "text": "over here"}]}
+```
+Reply: `{"line": "Andrew, over here, I found the stairs!", "audio": "<base64 16 kHz 16-bit mono WAV>", "seconds": 2.1}`, or `{}`.
+The chat model writes one new line (3 to 12 words) that sounds like `as` and would lure `victim`; `said` lists lines it used lately, so it does not repeat them. The voice server (AI-Router's `voice-server`, `MIMIC_VOICE`, default `http://127.0.0.1:7798`) then speaks it in `as`'s voice, copied from up to 10 seconds of their kept clips. A line is at most 4.5 seconds (144 KB). The host shares it with the room, and the mimic says it once, about half the time in place of a real clip. It is never played to the player whose voice it is.
+
+`POST /emberdeep/forget`
+Body: `{"player": "<player id>"}`. Drops that player's kept clips at once. The game sends it when a player unticks the box.
+
+## The mimic in solo play
+
+With no friends to copy, the mimic wears a stranger's face and calls out in one of four stranger voices (`mimic_1` to `mimic_4` in `tools/voice/voice-lines.json`, lines in `src/mimic-voices.js`). It still creeps toward you and eats you if it reaches you; a flash still drives it off. The lines play from their prerecorded clips once those are made, or through Live NPC voices, or show as a caption when you are close. **The mimic hunts** turns it off.
+
 ## Browser rules the service must follow
 
 The game page is served over https from GitHub Pages and calls `http://127.0.0.1`. Chrome allows this only if the service replies to the `OPTIONS` preflight with:
@@ -74,4 +93,4 @@ Access-Control-Allow-Headers: Content-Type
 Access-Control-Allow-Private-Network: true
 ```
 
-Clips are friends' voices: keep them in memory only, and don't write them to disk or send them anywhere else.
+Clips are friends' voices: keep them in memory only, and don't write them to disk or send them anywhere else. The one exception is the local voice server, and only for players who let the mimic copy their voice; it uses the clip for that one line and does not save it either.
