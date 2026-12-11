@@ -18,12 +18,17 @@ eSpeak NG, which is GPL-3.0. The game loads it from the CDN at run time rather t
 
 ## When the browser hands off
 
-Each model is timed with the rules from `tools/mimic_brain.py`: first words after more than 1 second, or under 12
-tokens a second, is slow; for speech, a line that takes longer to make than to play, or more than 2.5 seconds, is
-slow. The first answer after loading doesn't count (it compiles the shaders). Two slow answers out of the last three,
-a failed answer, or a Fabricator plan that runs out of time hand that job to the helper for 30 minutes, then the
-browser tries again. A model that won't load at all (no WebGPU, too little graphics memory) rests until the player
-turns the setting off and on.
+Each model is timed much like `tools/mimic_brain.py`, with more room because the game draws on the same graphics card:
+first words after more than 2.5 seconds, or under 12 tokens a second, is slow; for speech, a line that takes longer to
+make than to play, or more than 6 seconds, is slow. The first answer after loading doesn't count (it compiles the
+shaders), and neither does the first answer to each kind of ask (its JSON shape is compiled then). Two slow answers out
+of the last three, a failed answer, or a Fabricator plan that runs out of time send that job to the helper first for
+30 minutes, then the browser tries again; a quick answer in the meantime brings it back sooner.
+
+Handing off never leaves the player with less: when the helper (and the voice server, for speech) doesn't answer, the
+slow model in the browser still answers, because a slow line beats a stock one. A model that won't load at all (no
+WebGPU, too little graphics memory) rests until the player turns the setting off and on. Settings says which model
+stepped aside and why: the error for one that won't load, the timing that counted for one that was slow.
 
 ## The host's AI for the room
 
