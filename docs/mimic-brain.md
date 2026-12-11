@@ -29,6 +29,16 @@ A whole reply rarely arrives in 1 second, even on a fast card: a merchant's line
 
 To pin one model, set `MIMIC_MODELS=qwen3:4b-instruct-2507`. On a laptop CPU, `large-v3` takes about 12 s per clip; `small.en` or `distil-large-v3` are much faster, and transcription is background work, so slow only means fewer clips get text.
 
+## One click on the PC
+
+`tools\npc-voices\start-npc-voices.cmd` (for an AI Hub card, or double-click it) does all of it: pulls Ember Deep
+(fast-forward only, never a clone with local changes), makes sure Ollama answers and has a chat model (pulls
+`qwen3:8b` if none of the ladder's models is there), starts AI-Router's voice server or restarts it when its code is
+newer than the running copy, does the same for this helper, and designs any `doorsim.<speaker>` voice from
+`tools/voice/voices.json` the voice server doesn't have yet. It is safe to press again. `stop-npc-voices.cmd` stops the
+helper and frees the voice server's model. AI-Router itself is updated by its own job queue, never by this script; set
+`AI_ROUTER_DIR` if it isn't in `%USERPROFILE%\AI-Hub\ai-router`. Progress goes to `npc-voices.log` in this folder.
+
 ## Endpoints
 
 `POST /emberdeep/transcribe`
