@@ -7,3 +7,6 @@ tools/nature-gallery.html
 .fabrication-*.log
 
 .claude/worktrees/
+npc-voices.log
+mimic-brain.log
+mimic-brain.err.log
