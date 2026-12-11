@@ -140,19 +140,26 @@ function start(buf,id,speaker,pos,ticket,range=RANGE){
 }
 
 // Kokoro in the browser: an AudioBuffer, or null when it is off, too slow or failed (the voice server goes next)
-async function browserSynth(text,speaker){
+async function browserSynth(text,speaker,force=false){
   const key='kokoro|'+speaker+'|'+text;
   if(made.has(key))return made.get(key);
   const [v,speed]=kokoroVoice(speaker);
-  const r=await browserTts.say(text,v,speed);
+  const r=await browserTts.say(text,v,speed,{force});
   if(!r||!r.samples.length)return null;
   const buf=ac.createBuffer(1,r.samples.length,r.rate);buf.copyToChannel(r.samples,0);
   made.set(key,buf);if(made.size>CACHE_MAX)made.delete(made.keys().next().value);
   return buf;
 }
-// speak with live voice if enabled: Kokoro in the browser first, then the host's shared voice server, then this computer's; resolves a handle or null
+// speak with live voice if enabled: Kokoro in the browser first, then the host's shared voice server, then this computer's,
+// then Kokoro again even if it was slow (when no server answered); resolves a handle or null
 async function live(text,speaker,voice,pos,ticket,id,range){
   if(!cfg.live||!ac)return null;
+  const h=await liveTry(text,speaker,voice,pos,ticket,id,range);
+  if(h||want.get(speaker)!==ticket||voice||browserTts.usable()||!browserTts.usable(true))return h;
+  const buf=await browserSynth(text,speaker,true);
+  return buf?start(buf,id||null,speaker,pos,ticket,range):null;
+}
+async function liveTry(text,speaker,voice,pos,ticket,id,range){
   if(!voice&&browserTts.usable()){   // a named server voice (voice) is one Kokoro doesn't have
     const buf=await browserSynth(text,speaker);
     if(buf)return start(buf,id||null,speaker,pos,ticket,range);

@@ -47,15 +47,41 @@ assert.equal(await askInBrowser({usable:()=>false},'/npc',{name:'x'}),null);
 assert.equal(await askInBrowser(fake,'/transcribe',{}),null);
 console.log('brain prompts ok');
 
-// the slow rule, same as mimic_brain.py
+// the slow rule: like mimic_brain.py, with 2.5 seconds to first words because the game shares the graphics card
 const {Ladder}=await import(root+'src/ai/local-ai.js');
 let now=0;const L=new Ladder(()=>now);
 L.timed({first:5,speed:1,tokens:20});            // cold: ignored
 assert(L.usable());
-L.timed({first:0.3,speed:40,tokens:20});L.timed({first:1.5,speed:40,tokens:20});
+L.timed({first:4,speed:1,tokens:20},true);       // the first answer of a new JSON shape: ignored
+assert(L.usable()&&L.recent.length===0,'a new shape does not count');
+L.timed({first:1.5,speed:40,tokens:20});assert.equal(L.last.slow,false,'1.5 s to first words is fine in the browser');
+L.timed({first:3,speed:40,tokens:20});
 assert(L.usable(),'one slow of three keeps it');
 L.timed({first:0.4,speed:9,tokens:20});
-assert(!L.usable(),'two slow of three hands off');
+assert(!L.usable()&&L.why==='slow','two slow of three hands off');
 now+=29*60e3;assert(!L.usable());now+=2*60e3;assert(L.usable(),'tries again after 30 minutes');
 L.timed({first:0.2,speed:30,tokens:3});assert.equal(L.last.slow,false);
+// handed off, then a quick answer (asked with force because the helper didn't answer): the browser is back at once
+L.timed({first:3,speed:40,tokens:20});L.timed({first:3,speed:40,tokens:20});assert(!L.usable());
+L.timed({first:0.5,speed:60,tokens:20});assert(L.usable()&&L.why==='','a quick forced answer brings it back');
+// a failure is not called slow
+L.failed();assert(!L.usable()&&L.why==='failed');
 console.log('slow rule ok');
+
+// a slow model still answers when asked with force; a model that won't load never does
+const {text:tm,localAiLine,setLocalAi}=await import(root+'src/ai/local-ai.js');
+globalThis.localStorage??={getItem:()=>null,setItem:()=>{}};
+setLocalAi(true);await tm.load().catch(()=>{});   // no WebGPU in Node: the load fails, so set the model up by hand
+tm.state='ready';tm.ladder.handOff();
+assert(!tm.usable()&&tm.usable(true),'slow: only with force');
+let asked=null;const slowFake={usable:f=>tm.usable(f),json:async o=>{asked=o;return {line:'Fresh dates!',warmth:0}}};
+assert.equal(await askInBrowser(slowFake,'/npc',{name:'Ossi'}),null,'not asked first while slow');
+assert.deepEqual(await askInBrowser(slowFake,'/npc',{name:'Ossi'},{force:true}),{line:'Fresh dates!',warmth:0});
+assert.equal(asked.force,true,'force reaches the model');
+tm.ladder.last={first:3.4,speed:40,slow:true};
+assert(/text model was slow here \(first words after 3.4 s, 40 tokens a second\)/.test(localAiLine()),localAiLine());
+tm.state='failed';tm.error='Out of GPU memory';tm.ladder.away=Infinity;
+assert(!tm.usable(true),'a model that failed to load is never forced');
+assert(/text model could not start here \(Out of GPU memory\)/.test(localAiLine())&&!/slow/.test(localAiLine()),localAiLine());
+setLocalAi(false);
+console.log('forced answers and the Settings line ok');
