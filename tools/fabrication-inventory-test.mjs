@@ -3,6 +3,8 @@ import {createFabricationPlanner} from './fabrication-planner.mjs';
 import {compileFabricationRecipe,validateFabricationRecipe} from './fabrication-recipe.mjs';
 import {createPropNounDescriber} from './fabrication-lexicon-core.mjs';
 import {textPropKind} from './fabrication-text.mjs';
+import weights from './fabrication-data/cue-weights.json' with {type:'json'};
+import {rankCues} from './fabrication-cues.mjs';
 
 // Synthetic names keep object recognition out of the fixture. Swap a single relation
 // or part while leaving the subject and the rest of the model answer unchanged.
@@ -26,6 +28,43 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
 const original=await generate(data);
+// Features can appear in definitions or in a single inventory reply. Repeating
+// one prediction should not increase confidence or create duplicate banks.
+assert.deepEqual(rankCues('vents',weights),rankCues('vents; vents; vents',weights));
+const same=words=>[words,...data.slice(1)];
+const vented=await generate(same(Array(4).fill('ventilation slots')));
+assert.equal(vented.filter(p=>p.shape==='slottedPlate').length,1);
+const display=await generate(same(['shell','digital display','buttons','slots']));
+assert(display.some(p=>p.shape==='slottedPlate'));
+assert.equal(display.length,15);
+assert.equal(display[0].color,'#b53028');
+assert(display.slice(-12).every(p=>p.at[1]+p.size[1]<display[2].at[1]-display[2].size[1]));
+const pleats=await generate(same(['shell','bellows','keys','end frame']));
+assert(pleats.length>12&&pleats.length<=24);
+const strings=await generate(same(['body','long neck','strings','bridge']));
+const coveredStrings=await generate(same(['body','keyboard','tuned strings','hammers']));
+assert(strings.some(p=>p.at[1]>1));
+assert(!coveredStrings.some(p=>p.at[1]>1));
+assert(coveredStrings.filter(p=>p.color==='#eee3c4').length>=7);
+const wireForm=await generate(same(['bent wire','spring','loop','end']));
+assert(wireForm.every(p=>p.shape==='capsule'));
+assert(wireForm.length<=24);
+const explicitBars=await generate(same(['frame','strings','frets','fingerboard']),
+  {definition:'parallel bars of different lengths'});
+assert.equal(explicitBars.length,10);
+assert(explicitBars[2].size[2]>explicitBars.at(-1).size[2]);
+const face=await generate(same(['dial','hour hand','minute hand','pointer']));
+assert.equal(face.filter(p=>p.shape==='box').length,12);
+const rotor=await generate(same(['platform','rotating disc','pivot','lever']));
+assert(rotor.some(p=>p.shape==='capsule'));
+const tubeBank=await generate(same(['straight tube','flared bell','mouthpiece','finger holes']));
+assert.equal(tubeBank.filter(p=>p.bore==='through').length,3);
+const fitted=await generate(['cylindrical','hollow','balanced','gray',['level grip']],
+  {definition:'a deep vessel with a spout, a handle and a lid'});
+assert(fitted.some(p=>p.shape==='ovalRim')&&fitted.some(p=>p.bore==='tip'));
+const closed=await generate(['cylindrical','hollow','balanced','gray',['level grip']],
+  {definition:'a deep vessel with a handle and a lid'});
+assert(!closed.some(p=>p.bore==='tip')&&closed.some(p=>p.shape==='ovalRim'));
 // Use the same invented noun and vary only the physical constraints. Probe the
 // interior and the actual through-holes, rather than just checking shape names.
 const shell=await generate(['cupped','hollow','wide','silver',[]],{definition:'a rounded bowl'});

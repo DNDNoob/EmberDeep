@@ -4,6 +4,7 @@ import {inventoryLayout} from './fabrication-inventory.mjs';
 import {structureFormat,structureInstructions,structurePlan} from './fabrication-structure.mjs';
 import {silhouetteFormat,silhouetteInstructions,silhouettePlan} from './fabrication-silhouette.mjs';
 import {outlineRequest,outlinePlan} from './fabrication-outline.mjs';
+import {resolveDetails} from './fabrication-details.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
@@ -75,7 +76,7 @@ function decodeInventory(rows,definition,label){
   if(!Array.isArray(names)||names.length!==4||!names.every(n=>typeof n==='string'&&n.trim()&&n.length<=80)||
     !Array.isArray(kinds)||kinds.length!==4||!kinds.every(s=>primitive.enum.includes(s))||
     !Array.isArray(faces)||faces.length!==3||!faces.every(s=>faceChoice.enum.includes(s))||!palette.enum.includes(color))return null;
-  return inventoryLayout(data,definition,label);
+  return resolveDetails(inventoryLayout(data,definition,label),definition,label,data);
 }
 const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|on top|attached to|near (?:its|the) \w+ edge)\b/i;
 const sectionLanguage=/\b(?:cross[- ]sections?|profile from (?:front to back|end to end))\b/i;
@@ -378,6 +379,7 @@ export async function createFabricationPlanner({
     if(!plan&&outline)plan=outlinePlan(rows,outline,label);
     if(!plan&&structure)plan=structurePlan(rows,structure);
     if(!plan&&silhouette)plan=silhouettePlan(rows,label,silhouette);
+    if(plan&&silhouette)plan=resolveDetails(plan,definition,label);
     if(!plan&&inventory)plan=decodeInventory(rows,definition,label)??planFromFeatures?.(rows);
     plan??=readFabricationLayout(rows,label,{combined:!!combination,graph});
     if(surfaceDetails)plan=attachSurfacePatches(plan,patchRequests,values.slice(bodyFormat.length));
