@@ -74,7 +74,17 @@ export class Ladder{
 
 class ChatModel{
   constructor(name,rules){this.name=name;this.rules=rules;this.ladder=new Ladder(undefined,rules);this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null}
-  async id(){const g=await gpuSupport();return `${this.name}-${g.f16?'q4f16_1':'q4f32_1'}-MLC`}
+  /* every report of WebLLM's grammar sampler fault (see webllm-chat.js) is on a 16-bit build, so a model that keeps
+     hitting it switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
+  steady(){return store?.get('f32:'+this.name,false)===true}
+  async id(){const g=await gpuSupport();return `${this.name}-${g.f16&&!this.steady()?'q4f16_1':'q4f32_1'}-MLC`}
+  // switch to the 32-bit build; true when it changes the model
+  async useSteady(){
+    if(this.steady()||!(await gpuSupport()).f16)return false;
+    store?.set('f32:'+this.name,true);
+    this.loading=null;this.state='off';this.ladder=new Ladder(undefined,this.rules);changed();
+    return true;
+  }
   warm(){if(enabled)void this.load().catch(()=>{})}
   load(){
     if(this.loading)return this.loading;
@@ -135,8 +145,9 @@ class ChatModel{
       changed();
       return r.text;
     }catch(e){
-      // a sampler fault is WebLLM's bug, not a slow computer: it doesn't send the model to rest
-      if(!opts.signal?.aborted&&!e.sampler){this.ladder.failed();changed()}
+      // a sampler fault is WebLLM's bug, not a slow computer: it doesn't send the model to rest, it moves to the 32-bit build
+      if(e.sampler)e.switched=await this.useSteady();
+      else if(!opts.signal?.aborted){this.ladder.failed();changed()}
       throw e;
     }
   }

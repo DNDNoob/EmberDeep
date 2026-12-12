@@ -116,11 +116,13 @@ export async function buildTextPropHere(prompt,{onPhase,onlyHere=false}={}){
       before=planner.ids;
       plan=await p.plan(prompt);
     }catch(e){
+      if(e?.switched)warmed=null;   // the new build warms up again before the next plan
       if(e?.name==='TimeoutError'||/planning time/i.test(e?.message))planner.ladder.timed({first:99,speed:0,tokens:0});   // out of time counts as slow
       // A failed generation must never trigger a second inference on the service.
       const asked=before!==null&&planner.ids!==before;
       const message=!asked&&!planner.able()?plannerUnavailable():
         e?.name==='TimeoutError'?'The model ran out of planning time. Try again, or describe the prop in fewer words.':
+        e?.switched?'The model on this computer kept tripping on its answers, so the Fabricator is switching to a steadier version of it. Try again: the first try downloads it (about 1 GB).':
         e?.sampler?'The model on this computer tripped on its own answer a few times in a row. Try again.':e?.message;
       throw Object.assign(new Error(message||'The plan could not be finished here.'),{handOff:!asked});
     }finally{insist=false}

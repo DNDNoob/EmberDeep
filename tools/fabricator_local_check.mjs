@@ -5,7 +5,11 @@ import assert from 'node:assert';
 const root=new URL('../',import.meta.url).href;
 globalThis.fetch=async()=>{throw new Error('no network in this check')};   // the noun list is optional
 
+// a graphics card with 16-bit shaders, so the planner starts on the q4f16 build
+Object.defineProperty(globalThis.navigator,'gpu',{configurable:true,value:{requestAdapter:async()=>({features:new Set(['shader-f16'])})}});
 const ai=await import(root+'src/ai/local-ai.js');
+const saved=new Map();
+ai.initLocalAi({get:(k,d)=>saved.has(k)?saved.get(k):d,set:(k,v)=>saved.set(k,v)});
 const {buildTextPropHere,plannerUnavailable}=await import(root+'src/ai/fabricate-local.js');
 const {planner,Ladder}=ai;
 
@@ -64,11 +68,10 @@ assert(/no WebGPU/.test(r.message),r.message);
 r=await build('a blue mug',true);
 assert.equal(r.message,'This browser cannot build props.');
 
-// WebLLM's grammar sampler fault (web-llm #807): the worker starts the request over instead of failing
-const {runChat,jsonPart,samplerFault}=await import(root+'src/ai/webllm-chat.js');
+// WebLLM's grammar sampler fault (web-llm #807): the worker starts the request over, grammar still on, on another path
+const {runChat,samplerFault}=await import(root+'src/ai/webllm-chat.js');
 const FAULT='Grammar matcher rejected the newly sampled token.';
 assert(samplerFault(new Error(FAULT))&&!samplerFault(new Error('Out of memory')));
-assert.equal(jsonPart('```json\n["red"]\n```'),'["red"]');
 const fakeEngine=(...answers)=>{
   const e={reqs:[],resets:0,resetChat(){e.resets++},interruptGenerate(){},
     chat:{completions:{async create(req){
@@ -78,35 +81,44 @@ const fakeEngine=(...answers)=>{
     }}}};
   return e;
 };
-const msg={id:1,model:'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',messages:[{role:'user',content:'Plan a crate.'}],schema:{type:'array'},seed:212,maxTokens:40};
+const msg={id:1,model:'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',messages:[{role:'user',content:'Plan a crate.'}],schema:{type:'array'},
+  seed:212,maxTokens:40,temperature:0,repetition:1.05};
 const run=async(e,m=msg,state={stop:false})=>{const out=[];await runChat(e,m,state,x=>out.push(x));return out.at(-1)};
 let eng=fakeEngine(new Error(FAULT),'["red"]');
 let rep=await run(eng);
 assert.equal(rep.text,'["red"]');assert.equal(rep.retried,1);assert.equal(eng.resets,1);
-assert(eng.reqs[1].response_format&&eng.reqs[1].seed===213,'the second try keeps the grammar with the next seed');
-eng=fakeEngine(new Error(FAULT),new Error(FAULT),'Here it is:\n```json\n["red"]\n```');
+assert(eng.reqs[0].temperature===0&&eng.reqs[0].repetition_penalty===1.05,'the first try is exactly as asked');
+const again=eng.reqs[1];
+assert(again.response_format&&again.seed===213&&again.temperature>0&&again.top_p<1&&again.repetition_penalty===undefined,
+  'a retry keeps the grammar but takes another path: '+JSON.stringify(again));
+eng=fakeEngine(new Error(FAULT),new Error(FAULT),'["red"]');
 rep=await run(eng);
-assert.equal(rep.text,'["red"]','the last try keeps only the JSON');
-assert(!eng.reqs[2].response_format&&/JSON schema/.test(eng.reqs[2].messages.at(-1).content),'the last try runs without the grammar');
+assert.equal(rep.text,'["red"]');
+assert(eng.reqs.every(r=>r.response_format),'every try keeps the grammar, so the plan stays buildable');
 eng=fakeEngine(new Error(FAULT),new Error(FAULT),new Error(FAULT));
 await assert.rejects(run(eng),/Grammar matcher/);assert.equal(eng.reqs.length,3);
 eng=fakeEngine(new Error('Out of memory'),'["red"]');
 await assert.rejects(run(eng),/Out of memory/);assert.equal(eng.reqs.length,1,'other errors are not retried');
 eng=fakeEngine(new Error(FAULT),'["red"]');
 await assert.rejects(run(eng,msg,{stop:true}),/Grammar matcher/,'a stopped request is not retried');
-console.log('a grammar sampler fault is retried');
+console.log('a grammar sampler fault is retried with the grammar on');
 
-// if every try faults, the panel says to try again and the planner doesn't rest for 30 minutes
+// if every try faults, the planner doesn't rest; it moves to the 32-bit build once and says so
 planner.state='ready';planner.ladder.away=0;delay=0;
-const realW=planner.w;
+assert.equal(await planner.id(),'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC');
 planner.w={postMessage(m){
   if(m.type!=='chat')return;
   if(m.maxTokens<=6)return setTimeout(()=>planner.message({type:'reply',id:m.id,text:'["red"]',stopped:false,timing:{first:.2,speed:80,tokens:3}}));
   setTimeout(()=>planner.message({type:'error',id:m.id,error:FAULT,sampler:true}));
 }};
 r=await build('an orange barrel with iron hoops',true);
-assert(/tripped on its own answer/.test(r.message),r.message);
+assert(/switching to a steadier version/.test(r.message),r.message);
+assert.equal(await planner.id(),'Qwen2.5-Coder-1.5B-Instruct-q4f32_1-MLC','the next plan uses the 32-bit build');
 assert(planner.ladder.usable(),'a sampler fault does not send the planner to rest');
-planner.w=realW;
+// already on the 32-bit build: just ask to try again
+planner.loading=Promise.resolve();planner.state='ready';
+r=await build('a purple kite with a long tail',true);
+assert(/tripped on its own answer/.test(r.message),r.message);
+console.log('a planner that keeps faulting moves to the 32-bit build');
 console.log('fabricator local check ok');
 process.exit(0);
