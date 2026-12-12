@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
 import {fetchFabrication} from './fabrication-access.js';
 import {buildTextPropHere,localPropBytes,localTextProps,propArriving,warmLocalPlanner} from './ai/fabricate-local.js';
+import {localAiEnabled,onLocalAiChange} from './ai/local-ai.js';
+
+// the live game has no fabrication service, so the Fabricator needs "Run AI on this computer"
+const offlineMessage=()=>typeof Worker!=='undefined'&&globalThis.crypto?.subtle&&!localAiEnabled()
+  ?'Turn on “Run AI on this computer” in Settings to build props here.'
+  :'The fabrication service is offline.';
 import {
   FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
   MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
@@ -151,7 +157,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
   }
   // a text prop on this computer first; the service takes over when the browser hands it off
   async function buildHere(prompt){
-    const built=await buildTextPropHere(prompt,{onPhase:phase=>{message=phase+'…';draw();announce(phase)}});
+    const built=await buildTextPropHere(prompt,{onlyHere:!serviceUp,onPhase:phase=>{message=phase+'…';draw();announce(phase)}});
     await fetchFabricationAsset(built.asset);
     builtHere?.(built.asset,built.buffer);
     asset=built.asset;
@@ -206,16 +212,25 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
         openTextAvailable=result.openTextAvailable===true||localTextProps();
         method.querySelector('option[value="image"]').disabled=!imageAvailable;
         if(!imageAvailable)method.value='text';
-        if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':'The fabrication service is offline.';
+        if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':offlineMessage();
       }).catch(()=>{
         if(revision!==statusRevision)return;
         serviceUp=false;available=localTextProps();openTextAvailable=available;
         method.querySelector('option[value="image"]').disabled=true;method.value='text';
-        if(!available)message='The fabrication service is offline.';
+        if(!available)message=offlineMessage();
       }).finally(()=>{
         if(revision===statusRevision){checking=false;draw()}
       });
   }
+  // turning "Run AI on this computer" on or off changes what the panel can do: check again
+  let localOn=localAiEnabled();
+  onLocalAiChange(()=>{
+    if(localAiEnabled()===localOn)return;
+    localOn=localAiEnabled();
+    if(working)return;
+    if(!available&&message)open();
+    else if(available&&!serviceUp&&!localOn){available=false;message=offlineMessage();draw()}
+  });
   return {open,refreshAccess:()=>open(true)};
 }
 

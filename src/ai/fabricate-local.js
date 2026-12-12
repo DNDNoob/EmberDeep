@@ -2,7 +2,8 @@
    With "Run AI on this computer" on, a text prop is planned by Qwen2.5 Coder 1.5B in the browser (the same planner
    prompts as tools/fabrication-planner.mjs) and baked in a worker with the server's own recipe code. Mugs, balls,
    bushes and pines need no model at all. When the browser can't start a call (no WebGPU or model unavailable),
-   fabrication.js sends the job to the fabrication service as before. Picture-based props always go to the service,
+   fabrication.js sends the job to the fabrication service as before. Without a service (the live game on GitHub Pages)
+   the browser's model is the only planner, so it keeps answering even after slow answers instead of resting. Picture-based props always go to the service,
    because their reference sheet comes from OpenAI's paid image model, which needs Andrew's key.
 
    A prop built here is kept in the browser's Cache Storage under its SHA-256 (the same id the service gives it), so it
@@ -12,6 +13,15 @@ import {createPropNounDescriber} from '../../tools/fabrication-lexicon-core.mjs'
 import {textPropKind} from '../../tools/fabrication-text.mjs';
 import {FABRICATION_PAGES_URL,MAX_FABRICATION_BYTES,decodeFabricationMesh,fabricationScaleFor,validFabricationAsset} from '../fabrication-protocol.js';
 import {planner,bakeTextProp,localAiEnabled} from './local-ai.js';
+
+// what the panel says when this computer's planner can't take a prop
+export function plannerUnavailable(){
+  if(!localAiEnabled())return 'Turn on “Run AI on this computer” in Settings to build this prop here.';
+  if(planner.state==='unsupported')return 'This browser has no WebGPU, so only mugs, balls, bushes and pines can be built here.';
+  if(planner.ladder.away===Infinity)return 'The Fabricator’s model could not start on this computer. Turn “Run AI on this computer” off and on in Settings to try again.';
+  return 'The model on this computer is resting after slow answers. It tries again in a few minutes.';
+}
+let insist=false;   // no service to hand off to: ask the browser's model even while it rests
 
 const NOUNS='tools/fabrication-data/physical-nouns.json.gz';
 const CACHE='emberdeep-local-props',PREFIX='/local-props/';
@@ -29,16 +39,27 @@ function describer(){
 // the planner's model call, answered by the browser's model (see chat() in fabrication-planner.mjs)
 async function transport(system,prompt,options,signal,planFromFeatures,format){
   let early=null;
-  const text=await planner.ask({system,prompt,schema:format,signal,ms:15000,
+  const text=await planner.ask({system,prompt,schema:format,signal,ms:15000,anyway:insist,
     temperature:options?.temperature??0,maxTokens:options?.num_predict??120,seed:options?.seed,repetition:options?.repeat_penalty,
     onLine:planFromFeatures&&(rows=>{const plan=planFromFeatures(rows);if(plan){early={plan,rows};return true}return false})});
   if(early)return early;
-  if(text==null)throw new Error('The model on this computer is not available.');
+  if(text==null)throw new Error(planner.able()?'The model on this computer is not available.':plannerUnavailable());
   return {rows:text};
 }
 let plannerP=null;
-const browserPlanner=()=>plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe}));
-export const warmLocalPlanner=()=>{if(localAiEnabled()&&planner.usable()){planner.warm();void browserPlanner()}};
+// budgetScale: a browser model gets 2.5 times the service's planning time (about 9 to 10 seconds)
+const browserPlanner=()=>plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe,budgetScale:2.5}));
+/* Load the planner when the Fabricator opens, then answer one tiny constrained request, so the shaders and the JSON
+   grammar are compiled while the player types instead of inside the first prop's planning time. */
+let warmed=null;
+const warmUp={type:'array',minItems:1,maxItems:1,items:{type:'string'}};
+export const warmLocalPlanner=()=>{
+  if(!localAiEnabled()||!planner.able())return;
+  void browserPlanner();
+  warmed??=planner.load()
+    .then(()=>planner.ask({prompt:'Name one color as a JSON array.',schema:warmUp,maxTokens:6,temperature:0,ms:60000,anyway:true}))
+    .catch(()=>{warmed=null});
+};
 
 // can this browser try a text prop at all? (the model may still hand it to the service)
 export const localTextProps=()=>localAiEnabled()&&typeof Worker!=='undefined'&&!!globalThis.crypto?.subtle;
@@ -77,24 +98,31 @@ export function propArriving(id,ms=6000){
 }
 
 /* Build one text prop here. Resolves {asset, scale, buffer}; throws with a message the panel shows, or with
-   e.handOff=true when the service should try instead (no model, too slow, a plan it couldn't finish). */
-export async function buildTextPropHere(prompt,{onPhase}={}){
+   e.handOff=true when the service should try instead (no model, too slow, a plan it couldn't finish).
+   onlyHere: there is no fabrication service, so the browser's model plans even while it rests after slow answers. */
+export async function buildTextPropHere(prompt,{onPhase,onlyHere=false}={}){
   const kind=textPropKind(prompt);
   let plan;
   if(!kind){
-    if(!planner.usable())throw Object.assign(new Error('The model on this computer is resting.'),{handOff:true});
+    if(!(onlyHere?planner.able():planner.usable()))throw Object.assign(new Error(plannerUnavailable()),{handOff:true});
     onPhase?.('Planning the shape');
-    const before=planner.ids;
+    warmLocalPlanner();
+    const warming=warmed?.catch(()=>{});
+    let before=null;   // the planner's request count once loaded and warm: a request after it is this prop's
+    insist=onlyHere;
     try{
-      // First-use downloads precede the per-request planning deadline.
-      const [p]=await Promise.all([browserPlanner(),planner.load()]);
+      // First-use downloads and the warm-up answer precede the per-request planning deadline.
+      const [p]=await Promise.all([browserPlanner(),planner.load(),warming]);
+      before=planner.ids;
       plan=await p.plan(prompt);
     }catch(e){
       if(e?.name==='TimeoutError'||/planning time/i.test(e?.message))planner.ladder.timed({first:99,speed:0,tokens:0});   // out of time counts as slow
       // A failed generation must never trigger a second inference on the service.
-      const message=e?.name==='TimeoutError'?'The model ran out of planning time.':e?.message;
-      throw Object.assign(new Error(message||'The plan could not be finished here.'),{handOff:planner.ids===before});
-    }
+      const asked=before!==null&&planner.ids!==before;
+      const message=!asked&&!planner.able()?plannerUnavailable():
+        e?.name==='TimeoutError'?'The model ran out of planning time. Try again, or describe the prop in fewer words.':e?.message;
+      throw Object.assign(new Error(message||'The plan could not be finished here.'),{handOff:!asked});
+    }finally{insist=false}
   }
   onPhase?.('Building the prop');
   const {buffer}=await bakeTextProp({prompt,plan});

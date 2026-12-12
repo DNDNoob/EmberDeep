@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check and voice_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -93,6 +93,9 @@ try{
   for(const key of Object.keys(t))if(!KNOWN.has(key))bad(`_template.js uses unknown field '${key}'`);
 }catch(e){bad('src/door-rooms/_template.js does not load: '+e.message)}
 
+// ---- fabricator_local_check (the Fabricator's planner on the player's computer, with a fake model) -----------------------------
+const fab=spawnSync(process.execPath,[resolve(root,'tools/fabricator_local_check.mjs')],{encoding:'utf8',timeout:60000});
+if(fab.status!==0)bad('fabricator_local_check failed:\n'+(fab.stdout+fab.stderr).trim());
 // ---- dup_check -----------------------------------------------------------------------------------------------------------
 const dup=spawnSync(process.execPath,[resolve(root,'tools/dup_check.mjs')],{encoding:'utf8'});
 if(dup.status!==0)bad('dup_check failed:\n'+(dup.stdout+dup.stderr).trim());
