@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-12',title:'Fewer Fabricator hiccups',
+    body:'When the Fabricator runs on your computer, the AI model sometimes stumbled over its own answer and stopped with a "grammar matcher" error. Now it quietly tries again, so the build keeps going.'},
   {date:'2026-12-12',title:'The Fabricator stays awake',
     body:'The Fabricator no longer goes quiet for half an hour after a couple of slow builds when it runs on your computer, and it gives itself more time to plan. If it can\'t build, it now tells you what to switch on instead of saying it\'s offline.'},
   {date:'2026-12-11',title:'Fabric, strings, and pegs',
