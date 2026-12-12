@@ -24,6 +24,8 @@ let engine=null,engineModel='';
 const live=new Map();   // request id -> {stop:boolean}
 async function loadLlm(model){
   if(engine&&engineModel===model)return engine;
+  // a different build of the model (the 32-bit one after sampler faults): free the old one's graphics memory first
+  if(engine){try{await engine.unload()}catch{}engine=null;engineModel=''}
   const webllm=await import(WEBLLM_URL);
   engine=await webllm.CreateMLCEngine(model,{initProgressCallback:r=>post({type:'progress',progress:+r.progress||0,text:String(r.text||'')})});
   engineModel=model;
