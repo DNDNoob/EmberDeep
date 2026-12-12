@@ -7,6 +7,9 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-11',title:'Better fits at the Fabricator',
+    body:'Text props can now fit arches around wheels, recess a pull, or cut a handhold all the way through. Short descriptions get more reliable shapes, too.'},
+
   {date:'2026-12-10',title:'A door that smells of sun and spice',
     body:'Somewhere in the deep there is a new strange door, warm to the touch, with the sound of a crowd behind it. The folk inside have stories of their own, and if you run the local AI helper, they will talk with you in your own words. Fair warning: it may take a while.'},
 

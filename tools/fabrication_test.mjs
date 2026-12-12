@@ -57,6 +57,9 @@ const attachments=process.env.FABRICATION_TEST_ATTACHMENTS==='1';
 const proportions=process.env.FABRICATION_TEST_PROPORTIONS==='1';
 const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
 const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
+const localModel=process.env.FABRICATION_TEST_BROWSER_MODEL==='1';
+const survey=process.env.FABRICATION_TEST_SURVEY?.split('|').filter(Boolean);
+const cutouts=!!survey||process.env.FABRICATION_TEST_CUTOUTS==='1';
 const distances=process.env.FABRICATION_TEST_DISTANCES==='1';
 const recesses=distances||process.env.FABRICATION_TEST_RECESSES==='1';
 const surfacePatches=recesses||process.env.FABRICATION_TEST_SURFACE_PATCHES==='1';
@@ -67,7 +70,7 @@ const layoutReader=baselineRoot?(await importBaseline('tools/fabrication-layout.
 const graphRequest=baselineRoot?(await importBaseline('tools/fabrication-planner.mjs')).usesFabricationGraph:usesFabricationGraph;
 let modelCalls=0;
 let modelRows;
-if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches){
+if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches||cutouts){
   const modelOrigin=new URL(process.env.FABRICATION_OLLAMA_URL??'http://127.0.0.1:11434').origin;
   const nativeFetch=globalThis.fetch;
   globalThis.fetch=async (input,options)=>{
@@ -99,8 +102,8 @@ if(customSheet){
   ]);
 }
 const {origin,close}=hostedUrl?{origin:'http://127.0.0.1:8787',close:async()=>{}}:
-  await (baseline?.createFabricationServer??createFabricationServer)({port:0,demo:true,cache:join(temp,'assets'),root});
-const profile=join(temp,'browser');
+  await (baseline?.createFabricationServer??createFabricationServer)({port:localModel?18793:0,demo:true,cache:join(temp,'assets'),root});
+const profile=localModel?resolve('.fabrication-cache/browser-test-profile'):join(temp,'browser');
 const angle=process.env.FABRICATION_TEST_ANGLE||'swiftshader';
 const browser=spawn(chrome,[
   '--headless=new','--no-first-run','--disable-background-networking','--disable-renderer-backgrounding',
@@ -151,6 +154,30 @@ async function page(url,debugOrigin){
   }
   await cdp('Runtime.enable');
   await cdp('Page.enable');
+  if(localModel){
+    await cdp('Network.enable');
+    await cdp('Network.setBlockedURLs',{urls:['*/api/fabrication/*']});
+    await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
+      localStorage.setItem('emberdeep.localAi','true');
+      window.traceModel={calls:0,ready:false};
+      window.Worker=class extends Worker{
+        postMessage(m,...args){
+          if(m.model?.includes('Coder')){
+            if(m.type==='load'){
+              this.addEventListener('message',({data:d})=>{
+                if(d.type==='ready')traceModel.ready=true;
+                if(d.type==='error')traceModel.error=d.error;
+                if(d.type==='progress')traceModel.progress=d.text;
+                if(d.text&&d.type!=='progress')traceModel.reply=d.text;
+              });
+            }
+            if(m.type==='chat')traceModel.calls++;
+          }
+          if(m.type==='bake')traceModel.parts=m.plan?.parts.map(p=>p.shape);
+          return super.postMessage(m,...args);
+        }
+      }`});
+  }
   await cdp('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
   await cdp('Page.navigate',{url});
   await until(()=>evaluate('!!window.__game?.hub.lobbyReady'),'lobby to load');
@@ -161,6 +188,14 @@ async function page(url,debugOrigin){
     await cdp('Page.bringToFront');
     await cdp('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,x,y});
     await cdp('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,x,y});
+  },async thumbnail(name){
+    if(!shots)return;
+    const clip=await evaluate(`(()=>{
+      const {x,y,width,height}=document.getElementById('fabricationThumbnail').getBoundingClientRect();
+      return {x,y,width,height,scale:1};
+    })()`);
+    const {data}=await cdp('Page.captureScreenshot',{format:'png',clip,fromSurface:true});
+    await writeFile(join(shots,name+'.png'),Buffer.from(data,'base64'));
   },async shot(name){
     if(!shots)return;
     await cdp('Page.bringToFront');
@@ -356,7 +391,11 @@ function attachmentChecks(kind,prompt,rows){
 
 async function compareMethods(url,debugOrigin){
   const assets=new Set(), results=[];
-  const cases=surfacePatches?[
+  const cases=survey?survey.map(prompt=>[prompt.toLowerCase().replace(/[^a-z0-9]+/g,'-'),prompt]):cutouts?[
+    ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear. Rounded wheel arches aligned to each axle."],
+    ["equipment-case","Wide low gray equipment case with a centered recessed pull high on the front."],
+    ["step-stool","Blue step stool with a thick rectangular top, four black legs, and a centered open handhold through the top."],
+  ]:surfacePatches?[
     ["rally-car","Red rally car with four black tires and three cross-sections: low hood, wide cabin, sloped rear. Small upper side windows and lower side panel seams."],
     ["cabinet","Tall teal cabinet with one centered upper front window and two lower front panel seams."],
     ...(recesses?[["equipment-case","Wide low gray equipment case with one small upper front window and two lower front panel seams."]]:[]),
@@ -426,27 +465,65 @@ async function compareMethods(url,debugOrigin){
     ['mug','A squat cobalt-blue enamel camping mug with a pale ivory rolled rim and thick handle'],
     ['pine','A forest-green pine tree with a brown trunk'],
   ];
-  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches;
+  const timed=oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches||cutouts;
   const textOnly=openText||natural||layout||shortPrompts||timed;
   const focused=(layout||shortPrompts||timed)&&process.env.FABRICATION_TEST_LAYOUT_CASE?.split(',');
   const selected=focused?cases.filter(([kind])=>focused.includes(kind)):cases;
   assert(selected.length,'the requested fabrication test case exists');
+  let surveyPage;
   for(const [kind,prompt] of selected)for(const mode of textOnly?['text']:['text','image']){
-    const player=await page(url,debugOrigin);
+    const player=surveyPage??await page(url,debugOrigin);
     const closeup=kind==='mug'||kind==='basketball'||kind==='football';
-    assert(await player.evaluate("document.getElementById('hostBtn').click(); __game.MP.code"));
-    await player.evaluate(`${lookAtPrinter}; __game.hub.interact();
+    if(!surveyPage)assert(await player.evaluate("document.getElementById('hostBtn').click(); __game.MP.code"));
+    await player.evaluate(`{
+      ${lookAtPrinter}; if(__game.activeStation!=='fabrication')__game.hub.interact();
       const input=document.getElementById('fabricationPrompt'); input.value=${JSON.stringify(prompt)};
-      input.dispatchEvent(new Event('input'))`);
+      input.dispatchEvent(new Event('input'));
+    }`);
     assert.equal(await player.evaluate('__game.activeStation'),'fabrication');
     await until(()=>player.evaluate("!document.getElementById('fabricationGenerate').disabled"),'fabrication service');
-    await player.evaluate(`const method=document.getElementById('fabricationMethod');
-      method.value=${JSON.stringify(mode)}; method.dispatchEvent(new Event('change'))`);
+    await player.evaluate(`{const method=document.getElementById('fabricationMethod');
+      method.value=${JSON.stringify(mode)}; method.dispatchEvent(new Event('change'))}`);
     if(kind===cases[0][0]&&mode==='text'){
       assert(await player.evaluate(`[...document.querySelectorAll('#fabricationMethod,#fabricationGenerate')].every(el=>{
         const r=el.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight;
       })`),'fabrication method and generate button fit the viewport');
       await player.shot('fabrication-method');
+    }
+    if(localModel){
+      let last='';
+      await until(async()=>{
+        const t=await player.evaluate('traceModel');
+        if(t.error)throw new Error(t.error);
+        const msg=t.progress?.split(' ')[0];
+        if(last!==msg&&msg){console.log(kind,msg);last=msg}
+        return t.ready;
+      },'browser model download',480000);
+    }
+    if(survey&&localModel&&!process.env.FABRICATION_TEST_PLACE){
+      surveyPage=player;
+      const row=await player.evaluate(`(async()=>{
+        const go=document.getElementById('fabricationGenerate');
+        const preview=document.getElementById('fabricationPreview');
+        const status=document.getElementById('fabricationStatus');
+        traceModel.calls=0;delete traceModel.reply;delete traceModel.parts;
+        const start=performance.now();
+        go.click();
+        while(go.disabled&&performance.now()-start<16000)await new Promise(ok=>setTimeout(ok,10));
+        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,reply:traceModel.reply,
+          parts:traceModel.parts,error:preview.hidden||preview.disabled?status.textContent||'No preview':null};
+      })()`);
+      console.log(kind,JSON.stringify(row));
+      results.push({kind,...row});
+      if(shots)await writeFile(join(shots,'game-comparison.json'),JSON.stringify(results,null,2)+'\n');
+      if(shots&&!row.error){
+        await player.evaluate("document.getElementById('fabricationPreview').click()");
+        await until(()=>player.evaluate("__game.hub.fabrication.editing&&!document.getElementById('fabricationThumbnail').hidden"),'model thumbnail',3000);
+        await delay(150);
+        await player.thumbnail(kind);
+        await player.evaluate('__game.hub.fabrication.cancel()');
+      }
+      continue;
     }
     const callsBefore=modelCalls;
     await player.evaluate(`{
@@ -464,6 +541,13 @@ async function compareMethods(url,debugOrigin){
     }catch(error){
       await player.shot(kind+'-failed');
       const status=await player.evaluate("document.getElementById('fabricationStatus').textContent");
+      if(localModel){
+        const trace=await player.evaluate('traceModel');
+        console.log(kind,status,trace);
+        results.push({kind,mode,error:status||error.message,modelCalls:trace.calls,trace});
+        await player.close();
+        continue;
+      }
       if(baseline){
         results.push({kind,mode,error:status||error.message,modelCalls:modelCalls-callsBefore});
         await player.close();
@@ -471,9 +555,15 @@ async function compareMethods(url,debugOrigin){
       }
       throw new Error(error.message+' '+status);
     }
+    if(localModel){
+      const trace=await player.evaluate('traceModel');
+      console.log(kind,readyMs,trace);
+      assert.equal(modelCalls,callsBefore);
+      modelCalls+=trace.calls;
+    }
     const budget=Number(process.env.FABRICATION_TEST_BUDGET_MS??(timed?5000:0));
     if(budget&&!baseline)assert(readyMs<budget,`${kind} reached Preview in ${readyMs} ms. Budget ${budget} ms.`);
-    if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
+    if(bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches||cutouts)assert.equal(modelCalls-callsBefore,1,`${kind} uses one model call`);
     if(endDetails)checkEndGeometry(kind,prompt,modelRows);
     const features=proportions?proportionChecks(kind,prompt,modelRows):attachments?attachmentChecks(kind,prompt,modelRows):combined?combinedChecks(kind,prompt,modelRows):null;
     if(features&&!baseline)assert(Object.values(features).every(Boolean),JSON.stringify({kind,features,modelRows}));
@@ -608,9 +698,9 @@ async function compareMethods(url,debugOrigin){
         assert(Math.abs(actual-meters)<.02,`${kind} camera distance is ${actual}, expected ${meters}`);
         await player.shot(`${kind}-${lighting}-${meters}m`);
       }
-    }else if(sections||surfacePatches){
+    }else if(sections||surfacePatches||cutouts){
       const longZ=surfacePatches||placed.size[2]>=placed.size[0];
-      const displayScale=surfacePatches?placed.scale:1;
+      const displayScale=surfacePatches||cutouts?placed.scale:1;
       const distance=Math.max(1.75,Math.max(...placed.size)*displayScale*1.55);
       const frame=async (dx,dz,suffix)=>{
         const yaw=-Math.atan2(dx,dz);
@@ -624,11 +714,25 @@ async function compareMethods(url,debugOrigin){
         }`);
         await player.shot(kind+'-'+suffix);
       };
-      await frame(longZ?distance:0,longZ?0:distance,'side');
+      if(cutouts&&kind==='step-stool'){
+        await player.evaluate(`{
+          const {hub,renderer}=__game,render=renderer.render;
+          const target=hub.camera.position.clone().set(${placed.x},${placed.size[1]*displayScale*.5},${placed.z});
+          renderer.render=function(scene,camera){
+            if(scene!==hub.scene||camera!==hub.camera)return render.call(this,scene,camera);
+            const pos=camera.position.clone(),rot=camera.quaternion.clone();
+            camera.position.sub(target).setY(0).normalize().multiplyScalar(${distance*.66});
+            camera.position.y=${distance*.84};camera.position.add(target);camera.lookAt(target);
+            try{return render.call(this,scene,camera)}finally{camera.position.copy(pos);camera.quaternion.copy(rot)}
+          };
+        }`);
+      }
+      if(cutouts)await frame(kind==='rally-car'?distance:0,kind==='rally-car'?0:distance,'side');
+      else await frame(longZ?distance:0,longZ?0:distance,'side');
       await frame(distance*.72,distance*.72,'three-quarter');
     }else await player.shot(kind+'-'+mode);
     assert.deepEqual(player.errors,[]);
-    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches)&&{modelCalls:modelCalls-callsBefore}),
+    results.push({kind,mode,readyMs,triangles:placed.count,...((bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches||cutouts)&&{modelCalls:modelCalls-callsBefore}),
       ...(surfacePatches&&{windowVertices}),
       ...(recesses&&{glossVertices}),
       ...(distances&&{outlineVertices}),
@@ -645,6 +749,10 @@ async function compareMethods(url,debugOrigin){
     await writeFile(join(shots,'game-comparison.json'),JSON.stringify(results,null,2)+'\n');
   }
   console.log(JSON.stringify(results,null,2));
+  if(localModel&&!baseline){
+    const failures=results.filter(r=>r.error||r.modelCalls!==1||!(r.readyMs<5000));
+    assert.deepEqual(failures,[],'every open-ended browser request must reach preview in one call under five seconds');
+  }
 }
 
 async function testPrinter(url,debugOrigin){
@@ -743,7 +851,13 @@ async function testHosted(debugOrigin){
 }
 
 try{
-  const port=await until(()=>readFile(join(profile,'DevToolsActivePort'),'utf8').then(text=>text.split(/\r?\n/)[0],()=>null),'Chrome debugging port');
+  const port=await until(async()=>{
+    const active=await readFile(join(profile,'DevToolsActivePort'),'utf8').catch(()=>null);
+    if(!active)return null;
+    const [port,path]=active.split(/\r?\n/);
+    const info=await fetch('http://127.0.0.1:'+port+'/json/version').then(r=>r.json()).catch(()=>null);
+    return info?.webSocketDebuggerUrl?.endsWith(path)&&port;
+  },'Chrome debugging port');
   const debugOrigin='http://127.0.0.1:'+port;
   const crossOrigin=await fetch(origin+'/api/fabrication/jobs',{
     method:'POST',headers:{'Content-Type':'application/json',Origin:'https://example.invalid'},
@@ -755,7 +869,7 @@ try{
     await testHosted(debugOrigin);
   }else if(printer){
     await testPrinter(url,debugOrigin);
-  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches){
+  }else if(compare||openText||natural||layout||shortPrompts||oneCall||bends||endDetails||combined||attachments||proportions||displayProps||sections||surfacePatches||cutouts){
     await compareMethods(url,debugOrigin);
   }else{
   const host=await page(url,debugOrigin);

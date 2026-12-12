@@ -1,7 +1,7 @@
 /* ---------- The Fabricator's text props, built on the player's own computer ----------
    With "Run AI on this computer" on, a text prop is planned by Qwen2.5 Coder 1.5B in the browser (the same planner
    prompts as tools/fabrication-planner.mjs) and baked in a worker with the server's own recipe code. Mugs, balls,
-   bushes and pines need no model at all. When the browser can't (no WebGPU, too slow, a plan it can't finish),
+   bushes and pines need no model at all. When the browser can't start a call (no WebGPU or model unavailable),
    fabrication.js sends the job to the fabrication service as before. Picture-based props always go to the service,
    because their reference sheet comes from OpenAI's paid image model, which needs Andrew's key.
 
@@ -37,7 +37,7 @@ async function transport(system,prompt,options,signal,planFromFeatures,format){
   return {rows:text};
 }
 let plannerP=null;
-const browserPlanner=()=>plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe,budgetScale:2.5}));
+const browserPlanner=()=>plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe}));
 export const warmLocalPlanner=()=>{if(localAiEnabled()&&planner.usable()){planner.warm();void browserPlanner()}};
 
 // can this browser try a text prop at all? (the model may still hand it to the service)
@@ -84,12 +84,16 @@ export async function buildTextPropHere(prompt,{onPhase}={}){
   if(!kind){
     if(!planner.usable())throw Object.assign(new Error('The model on this computer is resting.'),{handOff:true});
     onPhase?.('Planning the shape');
+    const before=planner.ids;
     try{
-      const p=await browserPlanner();
+      // First-use downloads precede the per-request planning deadline.
+      const [p]=await Promise.all([browserPlanner(),planner.load()]);
       plan=await p.plan(prompt);
     }catch(e){
       if(e?.name==='TimeoutError'||/planning time/i.test(e?.message))planner.ladder.timed({first:99,speed:0,tokens:0});   // out of time counts as slow
-      throw Object.assign(new Error(e?.message||'The plan could not be finished here.'),{handOff:true});
+      // A failed generation must never trigger a second inference on the service.
+      const message=e?.name==='TimeoutError'?'The model ran out of planning time.':e?.message;
+      throw Object.assign(new Error(message||'The plan could not be finished here.'),{handOff:planner.ids===before});
     }
   }
   onPhase?.('Building the prop');

@@ -163,6 +163,25 @@ try{
     {...panel,at:[0,.4,-.018],size:[.26,.36,.145],subtract:true},
   ]});
   assert(thin.sdf(0,.6,.145)<0,'a recess leaves a thin wall intact');
+  const slot=readFabricationLayout('case box gray 24 12 10 base\npull box black r5 r3 r3 recess-front case @y4','',{graph:true});
+  const slotField=compileFabricationRecipe(slot).sdf;
+  assert.equal(slot.parts[1].cutFor,0,'the cutout targets its mounting part');
+  assert(slot.parts[1].at[1]>slot.parts[0].at[1]);
+  assert(slotField(0,.42,.24)>0&&slotField(0,.42,0)<0&&slotField(0,.42,-.23)<0,
+    'a recessed pull opens at the face and preserves solid backing');
+  const handhold=readFabricationLayout('seat box blue 24 4 20 base\nslot box black r5 r4 r3 through-top seat','',{graph:true});
+  const holeField=compileFabricationRecipe(handhold).sdf;
+  assert([.025,.10,.175].every(y=>holeField(0,y,0)>0&&holeField(.44,y,0)<0),'the handhold goes through and leaves side rails');
+  const covered=compileFabricationRecipe({parts:[...handhold.parts,{shape:'box',at:[0,.1,0],size:[.1,.2,.1],color:'#ffffff'}]});
+  assert(covered.sdf(0,.1,0)<0,'the handhold does not cut another part in the same space');
+  const wheeled=readFabricationLayout('body section red 12 7 26 base ~658/997/647\nwheels cylinder black 3 7 7 axles body\nclearance cylinder black 1 2 1 arch-axles wheels','',{graph:true});
+  const tires=wheeled.parts.slice(1,9).filter((_,index)=>index%2===0);
+  const arches=wheeled.parts.filter(part=>part.subtract);
+  const mounted=compileFabricationRecipe(wheeled).sdf;
+  assert.equal(arches.length,4);
+  assert(arches.every((arch,index)=>arch.cutFor===0&&arch.at[1]===tires[index].at[1]&&
+    arch.at[2]===tires[index].at[2]&&arch.size[0]>tires[index].size[0]&&mounted(...tires[index].at)<0),
+    'each arch follows its tire and leaves the mounted tire intact');
   const cold=await submit('Mailbox');
   assert.equal(cold.job.state,'ready');
   assert(cold.ms<5000,'the normally delayed mailbox still meets the usual target');

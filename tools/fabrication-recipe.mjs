@@ -19,6 +19,8 @@ export function validateFabricationRecipe(recipe){
     if(!part||!shapes.includes(part.shape)||!validVector(part.at,-2,2)||!validVector(part.size,.025,1.5)||
       (part.rotate!==undefined&&!validVector(part.rotate,-180,180))||
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
+      (part.cutFor!==undefined&&(!part.subtract||!Number.isInteger(part.cutFor)||part.cutFor<0||
+        !recipe.parts[part.cutFor]||recipe.parts[part.cutFor].subtract))||
       (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
       (part.patches!==undefined&&(!Array.isArray(part.patches)||part.patches.length>12||part.subtract||
@@ -34,6 +36,7 @@ export function validateFabricationRecipe(recipe){
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
       color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
+      ...(part.cutFor!==undefined&&{cutFor:part.cutFor}),
       ...(part.patches&&{patches:part.patches}),
       ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
@@ -274,8 +277,15 @@ function surfacePatchAt(part,x,y,z,cell,outlines){
 }
 
 export function compileFabricationRecipe(recipe,resolution=72){
-  const parts=validateFabricationRecipe(recipe).parts.map(composePart);
-  const solids=parts.filter(part=>part.rgb), cuts=parts.filter(part=>!part.rgb);
+  const definitions=validateFabricationRecipe(recipe).parts;
+  const parts=definitions.map(composePart);
+  const solids=parts.filter(part=>part.rgb),cuts=[];
+  for(let i=0;i<parts.length;i++){
+    if(parts[i].rgb)continue;
+    const target=definitions[i].cutFor;
+    if(target===undefined)cuts.push(parts[i]);
+    else (parts[target].cutouts??=[]).push(parts[i]);
+  }
   const low=[0,1,2].map(i=>Math.min(...solids.map(part=>part.at[i]-part.half[i])));
   const high=[0,1,2].map(i=>Math.max(...solids.map(part=>part.at[i]+part.half[i])));
   const size=Math.max(...high.map((end,i)=>end-low[i]));
@@ -295,25 +305,31 @@ export function compileFabricationRecipe(recipe,resolution=72){
     const distance=depth+cell*.68+Math.max(0,d);
     point[patch.axis]-=patch.sign*distance;
     if(part.distance(...point)>-cell*.35)return d;
-    if(cuts.length){
+    if(cuts.length||part.cutouts){
       const world=partWorldPoint(part,part.matrix,point);
-      if(cuts.some(cut=>cut.sdf(...world)<cell*.38))return d;
+      if(cuts.some(cut=>cut.sdf(...world)<cell*.38)||part.cutouts?.some(cut=>cut.sdf(...world)<cell*.38))return d;
     }
     return d+depth;
+  }
+  function cutSample(part,x,y,z){
+    let d=samplePart(part,x,y,z);
+    if(part.cutouts)for(const cut of part.cutouts)d=Math.max(d,-cut.sdf(x,y,z));
+    return d;
   }
   function surfaceAppearance(x,y,z,withOutlines=false){
     let closest=Infinity,surface=solids[0];
     for(const part of solids){
-      const d=samplePart(part,x,y,z);
+      const d=cutSample(part,x,y,z);
       if(d<closest){closest=d;surface=part;}
     }
     let light=surface.wood?woodTone(surface,x,y,z):1;
     if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
     let cutSurface=false;
-    for(const cut of cuts){
-      if(-cut.sdf(x,y,z)>closest){
+    const original=surface.cutouts?samplePart(surface,x,y,z):closest;
+    for(const cut of surface.cutouts?[...cuts,...surface.cutouts]:cuts){
+      if(-cut.sdf(x,y,z)>original){
         cutSurface=true;
-        light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
+        light*=1-.61*Math.min(1,Math.max(0,-original)/(.09*size));
         break;
       }
     }
@@ -337,7 +353,7 @@ export function compileFabricationRecipe(recipe,resolution=72){
     sdf(x,y,z){
       let d=Infinity,material;
       for(const part of solids){
-        const sample=samplePart(part,x,y,z);
+        const sample=cutSample(part,x,y,z);
         if(material===part.material&&Math.abs(d-sample)<fillet)d=smin(d,sample,fillet);
         else if(sample<d){d=sample;material=part.material}
       }

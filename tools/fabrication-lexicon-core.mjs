@@ -10,8 +10,16 @@ export function createPropNounDescriber(nouns){
     for(let start=Math.max(0,terms.length-4);start<terms.length;start++){
       const key=terms.slice(start).join('_');
       const alternate=joined.get(key.replaceAll('_',''));
-      const match=Object.hasOwn(nouns,key)?nouns[key]:nouns[alternate];
-      if(match)return match[0];
+      const singular=key.replace(/ies$/,'y').replace(/(?<!s)s$/,'');
+      const match=[key,alternate,singular].find(k=>k&&Object.hasOwn(nouns,k));
+      if(match){
+        const [first,other]=nouns[match];
+        // Prefer a whole physical object over a subcomponent or a comparison to a different object.
+        if(other&&/\b(?:part of a|resembling a)\b/.test(first)&&!/\bpart of\b/.test(other))return other;
+        // Location-only senses anchor the model to some other object.
+        if(/\b(?:mounted|fitted) on the side of\b/.test(first))return '';
+        return first;
+      }
     }
     return '';
   };
