@@ -28,10 +28,26 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
 const original=await generate(data);
+// The same predicted primitive takes different proportions along its
+// mounting normal depending on the part description.
+const fit=await generate([['base','panel','antenna','button'],['box','cone','cone','box'],'gray',['front','right','left']]);
+assert(fit[1].size[0]>.75*fit[0].size[0]&&fit[1].size[2]<.25*fit[0].size[2]);
+assert(fit[2].at[1]>fit[0].at[1]&&fit[2].size[1]>4*fit[2].size[0]);
+assert(fit[3].at[0]<0&&fit[3].size[1]<fit[1].size[1]);
+const mounting=await generate([['case','flat plate','cover','base'],['box','wedge','box','box'],'teal',['right','front','sides']]);
+assert(mounting[1].at[0]>0&&mounting[1].size[0]<mounting[1].size[2]);
+assert(mounting[2].at[1]>mounting[0].at[1]&&mounting[3].at[1]<mounting[0].at[1]);
 // Features can appear in definitions or in a single inventory reply. Repeating
 // one prediction should not increase confidence or create duplicate banks.
 assert.deepEqual(rankCues('vents',weights),rankCues('vents; vents; vents',weights));
 const same=words=>[words,...data.slice(1)];
+const repeatedFaces=await generate([['hub','wing','guard','bracket'],['box','box','box','box'],'gray',['sides','sides','sides']]);
+assert.equal(repeatedFaces.length,5);
+assert.equal(new Set(repeatedFaces.map(p=>p.at.join(','))).size,repeatedFaces.length);
+const receiver=await generate(same(['case','amplifier','antenna','control']));
+assert(receiver.some(p=>p.shape==='ovalRim')&&receiver.some(p=>p.shape==='capsule'));
+const vents=await generate(same(['housing','grille','panel','door']));
+assert(vents.length>=7&&vents[1].at[2]>vents[0].at[2]);
 const vented=await generate(same(Array(4).fill('ventilation slots')));
 assert.equal(vented.filter(p=>p.shape==='slottedPlate').length,1);
 const display=await generate(same(['shell','digital display','buttons','slots']));

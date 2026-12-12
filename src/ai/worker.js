@@ -10,6 +10,8 @@ import {encodeFabricationMesh} from '../fabrication-protocol.js';
 import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
 import {runChat,samplerFault} from './webllm-chat.js';
+import {inventoryRequest,prepareInventoryTuning} from './fabrication-tuning.js';
+import gains from '../../tools/fabrication-data/inventory-gains.json' with {type:'json'};
 
 const WEBLLM_URL='https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
@@ -20,7 +22,7 @@ const errText=e=>String(e?.message??e).slice(0,300);
 let role='';
 
 /* ---- chat model ---- */
-let engine=null,engineModel='';
+let engine=null,engineModel='',tune=null;
 const live=new Map();   // request id -> {stop:boolean}
 async function loadLlm(model){
   if(engine&&engineModel===model)return engine;
@@ -28,13 +30,14 @@ async function loadLlm(model){
   if(engine){try{await engine.unload()}catch{}engine=null;engineModel=''}
   const webllm=await import(WEBLLM_URL);
   engine=await webllm.CreateMLCEngine(model,{initProgressCallback:r=>post({type:'progress',progress:+r.progress||0,text:String(r.text||'')})});
+  tune=await prepareInventoryTuning(engine,model,gains).catch(()=>null);
   engineModel=model;
   return engine;
 }
 async function chat(m){
   const e=await loadLlm(m.model),state={stop:false};
   live.set(m.id,state);
-  try{await runChat(e,m,state,post)}finally{live.delete(m.id)}
+  try{await runChat(e,m,state,post,inventoryRequest(m)?tune:null)}finally{live.delete(m.id)}
 }
 
 /* ---- Kokoro ---- */

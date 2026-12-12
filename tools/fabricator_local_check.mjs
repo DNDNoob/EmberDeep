@@ -70,6 +70,7 @@ assert.equal(r.message,'This browser cannot build props.');
 
 // WebLLM's grammar sampler fault (web-llm #807): the worker starts the request over, grammar still on, on another path
 const {runChat,samplerFault}=await import(root+'src/ai/webllm-chat.js');
+const {inventoryRequest,prepareInventoryTuning}=await import(root+'src/ai/fabrication-tuning.js');
 const FAULT='Grammar matcher rejected the newly sampled token.';
 assert(samplerFault(new Error(FAULT))&&!samplerFault(new Error('Out of memory')));
 const fakeEngine=(...answers)=>{
@@ -84,6 +85,43 @@ const fakeEngine=(...answers)=>{
 const msg={id:1,model:'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',messages:[{role:'user',content:'Plan a crate.'}],schema:{type:'array'},
   seed:212,maxTokens:40,temperature:0,repetition:1.05};
 const run=async(e,m=msg,state={stop:false})=>{const out=[];await runChat(e,m,state,x=>out.push(x));return out.at(-1)};
+assert(!inventoryRequest(msg));
+assert(inventoryRequest({schema:{prefixItems:[{minItems:4,items:{type:'string'}},
+  {minItems:4,items:{enum:['cylinder']}},{},{minItems:3}]}}));
+const gains={scale:240,delta:Array(1536).fill(5)};
+assert.equal(await prepareInventoryTuning({},msg.model,gains),null);
+let scopes=0;
+const mismatched={tvm:{beginScope(){scopes++},endScope(){scopes--}},
+  vm:{getFunction:()=>()=>'{"params":[{"name":"model.norm.weight"}]}'},
+  params:{size:()=>1,get:()=>({dtype:'float32',shape:[1536],copyFromRawBytes(){assert.fail('unknown weights')}})},
+  copyTensorToCPUBytes:async()=>new Uint8Array(1536*4)};
+assert.equal(await prepareInventoryTuning({loadedModelIdToPipeline:new Map([[msg.model,mismatched]])},msg.model,gains),null);
+assert.equal(scopes,0);
+// No changes during part naming. Restore on success, cancellation, failure
+// and before an internal grammar retry, even when a name contains a bracket.
+for(const mode of ['complete','cancel','fault','retry']){
+  let active=false,attempt=0;
+  const stream={resetChat(){},interruptGenerate(){},chat:{completions:{async *create(){
+    attempt++;
+    assert(!active);
+    yield {choices:[{delta:{content:'[["[edge]","bar","grip"'}}]};
+    assert(!active);
+    yield {choices:[{delta:{content:',"rim"], ['}}]};
+    assert(active);
+    if(mode==='fault')throw Error('Stopped');
+    if(mode==='retry'&&attempt===1)throw Error(FAULT);
+    if(mode==='cancel')state.stop=true;
+    yield {choices:[{delta:{content:'"box"'}}]};
+    yield {choices:[{delta:{content:'], "red", ['}}]};
+    assert(!active,'placement returns to the stock distribution');
+  }}}};
+  const state={stop:false},writes=[];
+  const task=runChat(stream,msg,state,()=>{},on=>{active=on;writes.push(on)});
+  if(mode==='fault')await assert.rejects(task,/Stopped/);
+  else await task;
+  assert(!active);
+  assert.deepEqual(writes,mode==='retry'?[true,false,true,false]:[true,false]);
+}
 let eng=fakeEngine(new Error(FAULT),'["red"]');
 let rep=await run(eng);
 assert.equal(rep.text,'["red"]');assert.equal(rep.retried,1);assert.equal(eng.resets,1);

@@ -167,7 +167,10 @@ async function page(url,debugOrigin){
               this.addEventListener('message',({data:d})=>{
                 if(d.type==='ready')traceModel.ready=true;
                 if(d.type==='reply'&&d.id===traceModel.warmId)traceModel.warmed=true;
-                else if(d.type==='reply')traceModel.calls+=d.retried??0;
+                else if(d.type==='reply'){
+                  traceModel.calls+=d.retried??0;
+                  traceModel.adjusted=!!d.adjusted;
+                }
                 if(d.type==='error')traceModel.error=d.error;
                 if(d.type==='progress')traceModel.progress=d.text;
                 if(d.text&&d.type!=='progress')traceModel.reply=d.text;
@@ -509,11 +512,11 @@ async function compareMethods(url,debugOrigin){
         const go=document.getElementById('fabricationGenerate');
         const preview=document.getElementById('fabricationPreview');
         const status=document.getElementById('fabricationStatus');
-        traceModel.calls=0;delete traceModel.reply;delete traceModel.parts;
+        traceModel.calls=0;delete traceModel.reply;delete traceModel.parts;delete traceModel.adjusted;
         const start=performance.now();
         go.click();
         while(go.disabled&&performance.now()-start<16000)await new Promise(ok=>setTimeout(ok,10));
-        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,reply:traceModel.reply,
+        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,adjusted:traceModel.adjusted,reply:traceModel.reply,
           parts:traceModel.parts,error:preview.hidden||preview.disabled?status.textContent||'No preview':null};
       })()`);
       console.log(kind,JSON.stringify(row));
