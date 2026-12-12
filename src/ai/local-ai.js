@@ -5,7 +5,8 @@
      voice  Kokoro 82M through kokoro-js: live NPC lines
      props  Qwen2.5 Coder 1.5B for the Fabricator's planner, downloaded only when the Fabricator is used
    Each model is timed with the same rules as tools/mimic_brain.py: first words after more than a second, or under
-   12 tokens a second, is slow (for speech: a line that takes longer to make than to play). Two slow answers out of
+   12 tokens a second, is slow (for speech: a line that takes longer to make than to play). The Fabricator uses its
+   full planning deadline instead of streaming speed. Two slow answers out of
    the last three, or a failure, hand the work to the AI helper address in Settings (Andrew's PC) for 30 minutes;
    then the browser gets another try. A computer without WebGPU skips straight to the helper.
    Every ask resolves to null when the browser can't answer, so callers fall through to the helper, then to built-in lines. */
@@ -60,8 +61,7 @@ export class Ladder{
   handOff(){this.away=this.now()+RETRY_MS;this.recent=[];this.cold=true}
   failed(){this.handOff()}
   // one answer's timing: {first: seconds to first words, speed: tokens a second, tokens}
-  timed({first,speed,tokens}){
-    const slow=first>FIRST_WORDS||(tokens>=8&&speed<MIN_SPEED);
+  timed({first,speed,tokens},slow=first>FIRST_WORDS||(tokens>=8&&speed<MIN_SPEED)){
     this.last={first:+first.toFixed(2),speed:+speed.toFixed(1),slow};
     if(this.cold){this.cold=false;return slow}   // the first answer after loading compiles shaders: it doesn't count
     this.recent=[...this.recent,slow].slice(-3);
@@ -125,7 +125,9 @@ class ChatModel{
       seed:opts.seed,repetition:opts.repetition,firstLine:!!opts.onLine});
     try{
       const r=await reply;
-      if(!r.stopped)this.ladder.timed(r.timing);
+      // The Fabricator aborts at its own planning deadline. Its player sees the
+      // completed mesh, so time to the first streamed word is irrelevant.
+      if(!r.stopped)this.ladder.timed(r.timing,opts.deadlineOnly?false:undefined);
       changed();
       return r.text;
     }catch(e){

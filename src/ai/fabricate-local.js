@@ -29,7 +29,7 @@ function describer(){
 // the planner's model call, answered by the browser's model (see chat() in fabrication-planner.mjs)
 async function transport(system,prompt,options,signal,planFromFeatures,format){
   let early=null;
-  const text=await planner.ask({system,prompt,schema:format,signal,ms:15000,
+  const text=await planner.ask({system,prompt,schema:format,signal,ms:15000,deadlineOnly:true,
     temperature:options?.temperature??0,maxTokens:options?.num_predict??120,seed:options?.seed,repetition:options?.repeat_penalty,
     onLine:planFromFeatures&&(rows=>{const plan=planFromFeatures(rows);if(plan){early={plan,rows};return true}return false})});
   if(early)return early;

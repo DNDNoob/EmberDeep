@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-12',title:'Shapes with open space',
+    body:'Short Fabricator prompts can now make curved shells, perforated walls, and open loops of wire. Handles can meet a rim or extend from the end of a tool.'},
   {date:'2026-12-11',title:'Fabric, strings, and pegs',
     body:'The Fabricator can stretch strings across an open frame, sling fabric between supports, and arrange pegs for hanging things. Try a short description and rotate the preview to see how the pieces fit.'},
   {date:'2026-12-11',title:'Better fits at the Fabricator',

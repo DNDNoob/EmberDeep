@@ -2,6 +2,7 @@ import {fabricationCombination,fabricationCompositionParts,readFabricationLayout
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {inventoryLayout} from './fabrication-inventory.mjs';
 import {structureFormat,structureInstructions,structurePlan} from './fabrication-structure.mjs';
+import {silhouetteFormat,silhouetteInstructions,silhouettePlan} from './fabrication-silhouette.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
@@ -24,9 +25,7 @@ const instructions=[
 
 const simpleSolid=/\b(?:box|cube|block|brick|cuboid|plate|slab|tile|rectangle)\b/i;
 const explicitSolid=/\b(?:plain|sphere|cylinder|cone|pyramid|torus)\b/i;
-const shortInstructions=[
-  'List the four most recognizable visible parts of this object, largest first. Include counts and shape adjectives. Then give the closest geometric shape of each part in the same order, the main color, and where the last three parts attach to the largest. Output JSON [[four part names],[four shapes],color,[three faces]].',
-].join('\n');
+const shortInstructions='List the four most recognizable visible parts of this object, largest first. Include counts and shape adjectives. Then give the closest geometric shape of each part in the same order, the main color, and where the last three parts attach to the largest. Output JSON [[four part names],[four shapes],color,[three faces]].';
 const bendInstructions=[
   'Write only the essential rows of a colored 3D prop. Syntax: name shape color width height depth placement parent.',
   'Use single-word names and integers 1 to 30. First part ends in base. Other parts use above, below, left, right, front, back, or tip and name a parent.',
@@ -62,8 +61,8 @@ const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
 const primitive=choice('box','ellipsoid','cylinder','cone','dome','torus','capsule','wedge','arch','spindle','frustum','roof');
-const fourOf=items=>({type:'array',minItems:4,maxItems:4,items});
 const faceChoice=choice('above','below','front','left','right','back','sides','feet-4');
+const fourOf=items=>({type:'array',minItems:4,maxItems:4,items});
 const inventoryFormat={type:'array',minItems:4,maxItems:4,prefixItems:[fourOf({type:'string'}),fourOf(primitive),palette,
   {type:'array',minItems:3,maxItems:3,items:faceChoice}]};
 
@@ -343,8 +342,10 @@ export async function createFabricationPlanner({
     const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describe(label);
     const structure=!graph&&!combination&&!useBendPlan&&!useEndPlan?structureFormat(label,definition):null;
+    const silhouette=short&&!structure?silhouetteFormat(label,definition):null;
+    const inventory=short&&!structure&&!silhouette;
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
-    const brief=short?subject+'\nList the main visible parts of this object.'+(definition?' Context: '+definition.slice(0,110):''):
+    const brief=inventory?subject+'\nList the main visible parts of this object.'+(definition?' Context: '+definition.slice(0,110):''):
       definition&&!combination&&!graph?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
     const planFromFeatures=short&&!simpleSolid.test(label)&&!explicitSolid.test(label)?rows=>{
       if(rows?.trim().startsWith('['))return null;
@@ -353,11 +354,11 @@ export async function createFabricationPlanner({
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
     const bodyFormat=sectional?sectionFormat.prefixItems:[palette,dimension,dimension,dimension];
-    const system=structure?structureInstructions:useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
-      parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
-    const response=await chat(system,structure?label+'\nMeaning: '+definition:brief,
+    const system=structure?structureInstructions:silhouette?silhouetteInstructions(silhouette):useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
+      parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:inventory?shortInstructions:instructions;
+    const response=await chat(system,structure||silhouette?label+'\nMeaning: '+definition:brief,
       {temperature:0,repeat_penalty:1.05,num_predict:useFaceCut?64:surfaceDetails?100:sectional?70:graph?112:parts?68:useEndPlan?65:short?84:115,seed:212},signal,
-      structure?undefined:planFromFeatures,structure??(useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):short?inventoryFormat:undefined));
+      inventory?planFromFeatures:undefined,structure??silhouette??(useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):inventory?inventoryFormat:undefined));
     let values;
     if(surfaceDetails){
       try{values=JSON.parse(response.rows);}catch{throw new Error('The text model did not complete the surface details.');}
@@ -371,7 +372,11 @@ export async function createFabricationPlanner({
       if(!palette.enum.includes(color)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30))throw new Error('Invalid body dimensions.');
       rows=`body box ${color} ${w} ${h} ${d} base`;
     }
-    let plan=response.plan??(structure?structurePlan(rows,structure):short?decodeInventory(rows,definition,label):null)??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+    let plan=response.plan;
+    if(!plan&&structure)plan=structurePlan(rows,structure);
+    if(!plan&&silhouette)plan=silhouettePlan(rows,label,silhouette);
+    if(!plan&&inventory)plan=decodeInventory(rows,definition,label)??planFromFeatures?.(rows);
+    plan??=readFabricationLayout(rows,label,{combined:!!combination,graph});
     if(surfaceDetails)plan=attachSurfacePatches(plan,patchRequests,values.slice(bodyFormat.length));
     if(sectional&&!plan.parts.some(part=>part.shape==='section'))throw new Error('The text model could not make a three-section body.');
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!surfaceDetails&&!simpleSolid.test(label)){

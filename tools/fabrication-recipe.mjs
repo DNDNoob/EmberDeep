@@ -3,7 +3,8 @@ import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
 import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section','drape','ovalRim','ovalMesh','rectMesh','wovenWall',...fabricationBendShapes];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section','drape','ovalRim','ovalMesh','rectMesh','wovenWall',
+  'ribCage','perforatedShell','slottedShell','openShell','openTaper','tufts',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
@@ -23,6 +24,7 @@ export function validateFabricationRecipe(recipe){
         !recipe.parts[part.cutFor]||recipe.parts[part.cutFor].subtract))||
       (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
+      (part.straightWall!==undefined&&(!['openShell','perforatedShell','slottedShell'].includes(part.shape)||typeof part.straightWall!=='boolean'))||
       (part.patches!==undefined&&(!Array.isArray(part.patches)||part.patches.length>12||part.subtract||
         !part.patches.every(patch=>patch&&Object.hasOwn(patchFaces,patch.face)&&['window','seam'].includes(patch.kind)&&
           Array.isArray(patch.at)&&patch.at.length===2&&validVector([...patch.at,0],-1,1)&&
@@ -36,7 +38,7 @@ export function validateFabricationRecipe(recipe){
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
       color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
-      ...(part.cutFor!==undefined&&{cutFor:part.cutFor}),
+      ...(part.cutFor!==undefined&&{cutFor:part.cutFor}),...(part.straightWall&&{straightWall:true}),
       ...(part.patches&&{patches:part.patches}),
       ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
@@ -72,8 +74,57 @@ function sectionalBody(a,b,c,sections,levelBase){
   }};
 }
 
-function primitive(shape,[a,b,c],bore,sections,levelBase){
+function primitive(shape,[a,b,c],bore,sections,levelBase,straightWall){
   switch(shape){
+    case 'tufts': {
+      // An elliptical patch of parallel round tufts with their roots inside the backing.
+      const pitch=.101;
+      return {extent:[a,b,c],distance(x,y,z){
+        const dx=x-pitch*Math.round(x/pitch),dy=y-pitch*Math.round(y/pitch);
+        const edge=(Math.hypot(x/a,y/b)-1)*Math.min(a,b);
+        const tip=Math.max(0,Math.abs(z)-c+.028);
+        return Math.max(edge,Math.hypot(dx,dy,tip)-.028);
+      }};
+    }
+    case 'ribCage': {
+      const wire=Math.max(.030,Math.min(a,b,c)*.075);
+      return {extent:[a+wire,b+wire,c+wire],distance(x,y,z){
+        const t=Math.max(0,Math.min(1,(y+b)/(2*b)));
+        const span=Math.sin(Math.PI*t)*(.46+.68*t);
+        const angle=Math.atan2(z/c,x/a),r=Math.hypot(x/a,z/c);
+        const tangent=r*Math.sin(angle-Math.round(angle/(Math.PI/4))*(Math.PI/4));
+        return Math.hypot((r-span)*Math.min(a,c),tangent*Math.min(a,c),Math.max(0,Math.abs(y)-b))-wire;
+      }};
+    }
+    case 'perforatedShell': case 'slottedShell': case 'openShell': case 'openTaper': {
+      const radius=Math.min(a,c),thick=Math.min(b*.32,radius*.15,.045);
+      const lipRadius=thick*1.12;
+      return {extent:[a+lipRadius,b+lipRadius,c+lipRadius],distance(x,y,z){
+        const r=Math.hypot(x/a,z/c);
+        const v=(y-b)/(2*b);
+        const radial=(r-1)*radius;
+        const outer=shape==='openTaper'?(radial-.85*v*radius)/Math.hypot(1,.85*radius/(2*b)):
+          (Math.hypot(r,v)-1)*Math.min(radius,2*b);
+        const wall=straightWall?Math.min(Math.abs(radial),Math.max(radial,y+b)):Math.abs(outer);
+        let shell=Math.max(wall-thick,Math.abs(y)-b);
+        // The rolled lip stays solid even where the pattern reaches the rim.
+        const lip=Math.hypot(radial,y-b)-lipRadius;
+        shell=Math.min(shell,lip);
+        if(shell>thick||shape==='openShell'||shape==='openTaper')return shell;
+        const theta=Math.atan2(z/c,x/a),t=(y+b)/(2*b);
+        const row=Math.round(t*4.8);
+        const n=14,phase=theta*n/(2*Math.PI)+(shape==='slotted'?0:row*.5);
+        const du=(phase-Math.round(phase))*2*Math.PI*Math.max(.18,r)*radius/n;
+        const dv=(t-row/4.8)*2*b;
+        if(shape==='slotted'){
+          shell=Math.max(shell,Math.min(radius*.085-Math.abs(du),b*.65-Math.abs(y)));
+        }else if(row>=1&&row<=4){
+          const hole=Math.min(radius*.125,b*.145);
+          shell=Math.max(shell,hole-Math.hypot(du,dv));
+        }
+        return shell;
+      }};
+    }
     case 'drape': return {extent:[a,b+.14*c+.024*Math.hypot(1,4*b/a),c],distance(x,y,z){
       const u=Math.min(1,Math.abs(x)/a);
       const width=c*(1-.38*u*u);
@@ -187,14 +238,14 @@ function primitive(shape,[a,b,c],bore,sections,levelBase){
   }
 }
 
-function orientPart({shape,size,rotate,bore,sections,levelBase}){
+function orientPart({shape,size,rotate,bore,sections,levelBase,straightWall}){
   const [rx,ry,rz]=rotate.map(angle=>angle*Math.PI/180);
   const [sx,sy,sz]=[Math.sin(rx),Math.sin(ry),Math.sin(rz)];
   const [cx,cy,cz]=[Math.cos(rx),Math.cos(ry),Math.cos(rz)];
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase);
+  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase,straightWall);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
   return {distance,extent,half,m,path};
 }
@@ -348,6 +399,14 @@ export function compileFabricationRecipe(recipe,resolution=72){
       if(d<closest){closest=d;surface=part;}
     }
     let light=surface.wood?woodTone(surface,x,y,z):1;
+    if(surface.shape==='openShell'||surface.shape==='perforatedShell'||surface.shape==='slottedShell'||surface.shape==='openTaper'){
+      const [u,v,w]=surface.toLocal(x,y,z);
+      const radial=Math.hypot(u/surface.extent[0],w/surface.extent[2]);
+      const depth=Math.min(1,Math.max(0,(surface.extent[1]-v)/surface.extent[1]));
+      // The inner surface faces the axis. Shade its recess without darkening the exterior.
+      if(surface.distance(u*.96,v,w*.96)>surface.distance(u,v,w))light*=1-.46*depth;
+      else if(radial>.88&&depth<.12)light*=1.06;
+    }
     if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
     let cutSurface=false;
     const original=surface.cutouts?samplePart(surface,x,y,z):closest;

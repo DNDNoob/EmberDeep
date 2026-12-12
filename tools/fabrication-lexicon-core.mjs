@@ -9,9 +9,10 @@ export function createPropNounDescriber(nouns){
     const terms=prompt.toLowerCase().split(/\b(?:with|holding|without)\b/,1)[0].match(/[a-z]+/g)??[];
     for(let start=Math.max(0,terms.length-4);start<terms.length;start++){
       const key=terms.slice(start).join('_');
-      const alternate=joined.get(key.replaceAll('_',''));
+      const compact=key.replaceAll('_','');
+      const alternate=joined.get(compact);
       const singular=key.replace(/ies$/,'y').replace(/(?<!s)s$/,'');
-      const match=[key,alternate,singular].find(k=>k&&Object.hasOwn(nouns,k));
+      const match=[key,compact,alternate,singular].find(k=>k&&Object.hasOwn(nouns,k));
       if(match){
         const [first,other]=nouns[match];
         // Prefer a whole physical object over a subcomponent or a comparison to a different object.

@@ -26,6 +26,32 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
 const original=await generate(data);
+// Use the same invented noun and vary only the physical constraints. Probe the
+// interior and the actual through-holes, rather than just checking shape names.
+const shell=await generate(['cupped','hollow','wide','silver',[]],{definition:'a rounded bowl'});
+const perforated=await generate(['cupped','perforated','wide','silver',['two side loops']],
+  {definition:'a perforated bowl with handles'});
+assert.equal(shell.length,1);
+assert.equal(perforated.filter(p=>p.shape==='ovalRim').length,2);
+const solidField=compileFabricationRecipe({parts:shell}).sdf;
+const openField=compileFabricationRecipe({parts:perforated}).sdf;
+const [radius,height]=shell[0].size;
+const fraction=2/4.8;
+const y=height*(2*fraction-1);
+const wallX=radius*Math.sqrt(1-(1-fraction)**2);
+assert(solidField(0,y,0)>0&&solidField(wallX,y,0)<0);
+assert(openField(wallX,y,0)>0&&openField(0,-height+.015,0)<0);
+const wire=await generate(['oval','wire loops','tall','gray',['grip underneath']],{definition:'a coil of wires'});
+const wireField=compileFabricationRecipe({parts:wire}).sdf;
+assert(wireField(0,0,0)>0&&wireField(wire[0].size[0]*.8,0,0)<0);
+assert(wireField(0,-wire[0].size[1],0)<0);
+await assert.rejects(generate(['cupped','hollow','wide','silver',['invalid']],{definition:'a rounded bowl'}));
+const passage=await generate(['flared','through','balanced','red',['outlet tube']],
+  {definition:'a conical shape with a narrower opening at one of its two ends'});
+const passageField=compileFabricationRecipe({parts:passage}).sdf;
+for(let height=-1; height<.4; height+=.02)assert(passageField(0,height,0)>0,'the bore stays clear through the joint');
+const compound=createPropNounDescriber({zorbring:['a thin ring'],ring:['a solid disk']});
+assert.equal(compound('zorb ring'),'a thin ring');
 const grid=await generate(['cord grid','grip','oval','red','tall',0],
   {definition:'an oval frame with interlaced cords and a handle'});
 assert(grid.some(p=>p.shape==='ovalRim')&&grid.some(p=>p.shape==='ovalMesh'));
