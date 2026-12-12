@@ -63,5 +63,50 @@ assert(/no WebGPU/.test(r.message),r.message);
 // mugs, balls, bushes and pines need no model
 r=await build('a blue mug',true);
 assert.equal(r.message,'This browser cannot build props.');
+
+// WebLLM's grammar sampler fault (web-llm #807): the worker starts the request over instead of failing
+const {runChat,jsonPart,samplerFault}=await import(root+'src/ai/webllm-chat.js');
+const FAULT='Grammar matcher rejected the newly sampled token.';
+assert(samplerFault(new Error(FAULT))&&!samplerFault(new Error('Out of memory')));
+assert.equal(jsonPart('```json\n["red"]\n```'),'["red"]');
+const fakeEngine=(...answers)=>{
+  const e={reqs:[],resets:0,resetChat(){e.resets++},interruptGenerate(){},
+    chat:{completions:{async create(req){
+      e.reqs.push(req);const a=answers.shift();
+      if(a instanceof Error)throw a;
+      return (async function*(){yield {choices:[{delta:{content:a}}]};yield {choices:[],usage:{completion_tokens:9}}})();
+    }}}};
+  return e;
+};
+const msg={id:1,model:'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',messages:[{role:'user',content:'Plan a crate.'}],schema:{type:'array'},seed:212,maxTokens:40};
+const run=async(e,m=msg,state={stop:false})=>{const out=[];await runChat(e,m,state,x=>out.push(x));return out.at(-1)};
+let eng=fakeEngine(new Error(FAULT),'["red"]');
+let rep=await run(eng);
+assert.equal(rep.text,'["red"]');assert.equal(rep.retried,1);assert.equal(eng.resets,1);
+assert(eng.reqs[1].response_format&&eng.reqs[1].seed===213,'the second try keeps the grammar with the next seed');
+eng=fakeEngine(new Error(FAULT),new Error(FAULT),'Here it is:\n```json\n["red"]\n```');
+rep=await run(eng);
+assert.equal(rep.text,'["red"]','the last try keeps only the JSON');
+assert(!eng.reqs[2].response_format&&/JSON schema/.test(eng.reqs[2].messages.at(-1).content),'the last try runs without the grammar');
+eng=fakeEngine(new Error(FAULT),new Error(FAULT),new Error(FAULT));
+await assert.rejects(run(eng),/Grammar matcher/);assert.equal(eng.reqs.length,3);
+eng=fakeEngine(new Error('Out of memory'),'["red"]');
+await assert.rejects(run(eng),/Out of memory/);assert.equal(eng.reqs.length,1,'other errors are not retried');
+eng=fakeEngine(new Error(FAULT),'["red"]');
+await assert.rejects(run(eng,msg,{stop:true}),/Grammar matcher/,'a stopped request is not retried');
+console.log('a grammar sampler fault is retried');
+
+// if every try faults, the panel says to try again and the planner doesn't rest for 30 minutes
+planner.state='ready';planner.ladder.away=0;delay=0;
+const realW=planner.w;
+planner.w={postMessage(m){
+  if(m.type!=='chat')return;
+  if(m.maxTokens<=6)return setTimeout(()=>planner.message({type:'reply',id:m.id,text:'["red"]',stopped:false,timing:{first:.2,speed:80,tokens:3}}));
+  setTimeout(()=>planner.message({type:'error',id:m.id,error:FAULT,sampler:true}));
+}};
+r=await build('an orange barrel with iron hoops',true);
+assert(/tripped on its own answer/.test(r.message),r.message);
+assert(planner.ladder.usable(),'a sampler fault does not send the planner to rest');
+planner.w=realW;
 console.log('fabricator local check ok');
 process.exit(0);

@@ -102,7 +102,7 @@ class ChatModel{
     if(!p)return;
     if(m.type==='line'){p.line?.(m.text);return}
     this.pending.delete(m.id??'load');
-    if(m.type==='error')p.no(new Error(m.error));
+    if(m.type==='error')p.no(Object.assign(new Error(m.error),{sampler:!!m.sampler}));
     else p.ok(m);
   }
   usable(){return enabled&&this.state!=='unsupported'&&this.ladder.usable()}
@@ -135,7 +135,8 @@ class ChatModel{
       changed();
       return r.text;
     }catch(e){
-      if(!opts.signal?.aborted){this.ladder.failed();changed()}
+      // a sampler fault is WebLLM's bug, not a slow computer: it doesn't send the model to rest
+      if(!opts.signal?.aborted&&!e.sampler){this.ladder.failed();changed()}
       throw e;
     }
   }

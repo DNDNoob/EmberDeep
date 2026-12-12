@@ -120,7 +120,8 @@ export async function buildTextPropHere(prompt,{onPhase,onlyHere=false}={}){
       // A failed generation must never trigger a second inference on the service.
       const asked=before!==null&&planner.ids!==before;
       const message=!asked&&!planner.able()?plannerUnavailable():
-        e?.name==='TimeoutError'?'The model ran out of planning time. Try again, or describe the prop in fewer words.':e?.message;
+        e?.name==='TimeoutError'?'The model ran out of planning time. Try again, or describe the prop in fewer words.':
+        e?.sampler?'The model on this computer tripped on its own answer a few times in a row. Try again.':e?.message;
       throw Object.assign(new Error(message||'The plan could not be finished here.'),{handOff:!asked});
     }finally{insist=false}
   }
