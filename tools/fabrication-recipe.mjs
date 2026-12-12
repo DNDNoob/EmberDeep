@@ -3,7 +3,7 @@ import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
 import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section',...fabricationBendShapes];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section','drape','ovalRim','ovalMesh','rectMesh','wovenWall',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
@@ -74,6 +74,31 @@ function sectionalBody(a,b,c,sections,levelBase){
 
 function primitive(shape,[a,b,c],bore,sections,levelBase){
   switch(shape){
+    case 'drape': return {extent:[a,b+.14*c+.024*Math.hypot(1,4*b/a),c],distance(x,y,z){
+      const u=Math.min(1,Math.abs(x)/a);
+      const width=c*(1-.38*u*u);
+      const v=Math.min(1,Math.abs(z)/width);
+      const sag=b*(2*u*u-1)+.14*c*v*v;
+      return Math.max(Math.abs(x)-a,Math.abs(z)-width,Math.abs(y-sag)/Math.hypot(1,4*b*u/a)-.024);
+    }};
+    case 'ovalRim': return {extent:[a+c,b+c,c],distance:(x,y,z)=>
+      Math.hypot((Math.hypot(x/a,y/b)-1)*Math.min(a,b),z)-c};
+    case 'ovalMesh': case 'rectMesh': {
+      const pitch=Math.max(.105,Math.min(a,b)*.36);
+      const gap=n=>n-pitch*Math.round(n/pitch);
+      return {extent:[a,b,c],distance(x,y,z){
+        const edge=shape==='ovalMesh'?(Math.hypot(x/a,y/b)-1)*Math.min(a,b):Math.max(Math.abs(x)-a,Math.abs(y)-b);
+        return Math.max(edge,Math.hypot(Math.min(Math.abs(gap(x)),Math.abs(gap(y))),z)-c);
+      }};
+    }
+    case 'wovenWall': return {extent:[a+.035,b,c+.035],distance(x,y,z){
+      const t=Math.max(-1,Math.min(1,y/b)), radius=Math.min(a,c);
+      const wall=(Math.hypot(x/a,z/c)-(.86+.14*t))*radius;
+      const angle=Math.atan2(z/c,x/a);
+      const warp=Math.sin(10*angle)*radius*.095;
+      const weft=Math.sin(Math.PI*3*y/b)*b/(3*Math.PI);
+      return Math.max(Math.abs(y)-b,Math.min(Math.hypot(warp,wall)-.028,Math.hypot(weft,wall)-.024));
+    }};
     case 'section': return sectionalBody(a,b,c,sections,levelBase);
     case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':case 'hook':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
@@ -213,7 +238,7 @@ function composePart(part){
     return [m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];
   };
   const patches=part.patches?.map(patch=>({...patch,axes:patchFaces[patch.face]}));
-  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,matrix:m,sdf(x,y,z){
+  return {at:part.at,half,rgb,finish,shape,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,matrix:m,sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
@@ -334,6 +359,12 @@ export function compileFabricationRecipe(recipe,resolution=72){
       }
     }
     let color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
+    if(surface.shape==='drape'){
+      const [u,,v]=surface.toLocal(x,y,z);
+      const span=u/surface.extent[0],width=surface.extent[2]*(1-.38*span*span);
+      const band=Math.abs(v)/width;
+      if(band>.68&&band<.82)color=color.map((channel,i)=>Math.round(channel*[.38,.59,.66][i]));
+    }
     const outline=withOutlines?[4*cell,4*cell,0,0]:null;
     const patch=cutSurface?null:surfacePatchAt(surface,x,y,z,cell,outline);
     let gloss=0;

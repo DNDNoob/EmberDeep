@@ -57,7 +57,7 @@ function primaryPart(roles,evidence){
   return null;
 }
 
-function shaft(add,from,to,thickness,color,shape='capsule',tip=thickness){
+export function shaft(add,from,to,thickness,color,shape='capsule',tip=thickness){
   const [x,y,z]=to.map((end,i)=>end-from[i]);
   const length=Math.hypot(x,y,z);
   const pitch=Math.asin(z/length)*180/Math.PI;

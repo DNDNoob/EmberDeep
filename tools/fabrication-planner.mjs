@@ -1,6 +1,7 @@
 import {fabricationCombination,fabricationCompositionParts,readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {inventoryLayout} from './fabrication-inventory.mjs';
+import {structureFormat,structureInstructions,structurePlan} from './fabrication-structure.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
@@ -341,6 +342,7 @@ export async function createFabricationPlanner({
     const useEndPlan=ends.through||ends.underside||ends.lens;
     const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describe(label);
+    const structure=!graph&&!combination&&!useBendPlan&&!useEndPlan?structureFormat(label,definition):null;
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
     const brief=short?subject+'\nList the main visible parts of this object.'+(definition?' Context: '+definition.slice(0,110):''):
       definition&&!combination&&!graph?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
@@ -351,11 +353,11 @@ export async function createFabricationPlanner({
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
     const bodyFormat=sectional?sectionFormat.prefixItems:[palette,dimension,dimension,dimension];
-    const system=useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
+    const system=structure?structureInstructions:useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
       parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:short?shortInstructions:instructions;
-    const response=await chat(system,brief,
+    const response=await chat(system,structure?label+'\nMeaning: '+definition:brief,
       {temperature:0,repeat_penalty:1.05,num_predict:useFaceCut?64:surfaceDetails?100:sectional?70:graph?112:parts?68:useEndPlan?65:short?84:115,seed:212},signal,
-      planFromFeatures,useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):short?inventoryFormat:undefined);
+      structure?undefined:planFromFeatures,structure??(useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):short?inventoryFormat:undefined));
     let values;
     if(surfaceDetails){
       try{values=JSON.parse(response.rows);}catch{throw new Error('The text model did not complete the surface details.');}
@@ -369,7 +371,7 @@ export async function createFabricationPlanner({
       if(!palette.enum.includes(color)||[w,h,d].some(value=>!Number.isInteger(value)||value<1||value>30))throw new Error('Invalid body dimensions.');
       rows=`body box ${color} ${w} ${h} ${d} base`;
     }
-    let plan=response.plan??(short?decodeInventory(rows,definition,label):null)??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
+    let plan=response.plan??(structure?structurePlan(rows,structure):short?decodeInventory(rows,definition,label):null)??planFromFeatures?.(rows)??readFabricationLayout(rows,label,{combined:!!combination,graph});
     if(surfaceDetails)plan=attachSurfacePatches(plan,patchRequests,values.slice(bodyFormat.length));
     if(sectional&&!plan.parts.some(part=>part.shape==='section'))throw new Error('The text model could not make a three-section body.');
     if(plan.parts.length===1&&plan.parts[0].shape==='box'&&!surfaceDetails&&!simpleSolid.test(label)){

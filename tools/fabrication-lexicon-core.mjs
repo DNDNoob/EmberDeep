@@ -18,7 +18,12 @@ export function createPropNounDescriber(nouns){
         if(other&&/\b(?:part of a|resembling a)\b/.test(first)&&!/\bpart of\b/.test(other))return other;
         // Location-only senses anchor the model to some other object.
         if(/\b(?:mounted|fitted) on the side of\b/.test(first))return '';
-        return first;
+        const gloss=other&&/\b(?:natural hill|landform|geological formation)\b/.test(first)&&
+          /\b(?:made|canvas|constructed|wooden|metal)\b/.test(other)?other:first;
+        // Short use-only definitions often name a parent with a description of the actual geometry.
+        const parent=/^an? (\w+) used (?:to|for)\b/.exec(gloss)?.[1];
+        const parentGloss=parent&&parent!==match&&Object.hasOwn(nouns,parent)?nouns[parent][0]:'';
+        return parentGloss&&parentGloss.length>gloss.length?gloss+'. '+parentGloss:gloss;
       }
     }
     return '';

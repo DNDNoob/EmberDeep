@@ -26,6 +26,16 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
 const original=await generate(data);
+const grid=await generate(['cord grid','grip','oval','red','tall',0],
+  {definition:'an oval frame with interlaced cords and a handle'});
+assert(grid.some(p=>p.shape==='ovalRim')&&grid.some(p=>p.shape==='ovalMesh'));
+const mesh=grid.find(p=>p.shape==='ovalMesh');
+const {sdf:gridSdf}=compileFabricationRecipe({parts:[mesh]});
+const pitch=Math.max(.105,Math.min(...mesh.size.slice(0,2))*.36);
+assert(gridSdf(...mesh.at)<0&&gridSdf(mesh.at[0]+pitch/2,mesh.at[1]+pitch/2,mesh.at[2])>0);
+const retainers=await generate(['open','back rail','rectangular','red','balanced',5],
+  {label:'red zorb',definition:'framework for holding objects'});
+assert.equal(retainers.filter(p=>p.shape==='hook').length,5);
 const reversed=await generate([...data.slice(0,3),['below','right','back']]);
 assert.equal(original[0].color,'#b53028','explicit color wins');
 assert(original[1].at[1]>original[0].at[1]&&reversed[1].at[1]<reversed[0].at[1]);
