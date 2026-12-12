@@ -9,6 +9,10 @@
 export const NEWS=[
   {date:'2026-12-12',title:'Shapes with open space',
     body:'Short Fabricator prompts can now make curved shells, perforated walls, and open loops of wire. Handles can meet a rim or extend from the end of a tool.'},
+  {date:'2026-12-12',title:'Fewer Fabricator hiccups',
+    body:'When the Fabricator runs on your computer, the AI model sometimes stumbled over its own answer and stopped with a "grammar matcher" or "invalid shape plan" error. Now it tries again a slightly different way, and if it keeps stumbling it switches to a steadier version of the model (a one-time download of about 1 GB).'},
+  {date:'2026-12-12',title:'The Fabricator stays awake',
+    body:'The Fabricator no longer goes quiet for half an hour after a couple of slow builds when it runs on your computer, and it gives itself more time to plan. If it can\'t build, it now tells you what to switch on instead of saying it\'s offline.'},
   {date:'2026-12-11',title:'Fabric, strings, and pegs',
     body:'The Fabricator can stretch strings across an open frame, sling fabric between supports, and arrange pegs for hanging things. Try a short description and rotate the preview to see how the pieces fit.'},
   {date:'2026-12-11',title:'Better fits at the Fabricator',
