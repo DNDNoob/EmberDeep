@@ -95,7 +95,7 @@ import {HASH31C,VNOISE3C} from './lib/glsl.js';
 import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
 import {askInBrowser} from './ai/brain-prompts.js';
 import {createAiRelay} from './ai/host-relay.js';
-import {acceptSharedProp,localPropBytes} from './ai/fabricate-local.js';
+import {acceptSharedProp,localPropBytes,useFabricationHelper} from './ai/fabricate-local.js';
 
 const $ = id => document.getElementById(id);
 const phoneSettings=document.querySelector('.phone-settings');
@@ -7914,6 +7914,13 @@ async function brainPost(path,body,ms=20000){
   }
   return helperPost(path,body,ms);
 }
+// the Fabricator's planner asks this computer's AI helper when it's turned on, or when this browser's model gives scrambled answers
+useFabricationHelper({on:()=>BRAIN.on,ask:async(path,body,signal)=>{
+  try{
+    const r=await fetch(BRAIN.url+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:signal??AbortSignal.timeout(60000)});
+    return r.ok?await r.json():null;
+  }catch{return null}
+}});
 // one ask of this computer's AI helper (BRAIN.url) only
 async function helperPost(path,body,ms=20000){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);

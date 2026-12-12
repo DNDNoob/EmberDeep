@@ -62,6 +62,11 @@ Reply: `{"riddle": "...", "answer": "..."}`. One original riddle. The game asks 
 Body: `{"riddle": "...", "answer": "a shadow", "guess": "shadow"}`.
 Reply: `{"ok": true}` or `{"ok": false}`. The player's words come here. Accept a paraphrase. Do not send the answer back to the page.
 
+`POST /emberdeep/fabricate`
+Body: `{"system": "...", "prompt": "...", "options": {"temperature": 0, "seed": 212, "num_predict": 84}, "format": {...}}`, or `{"warm": true}` to load the model only.
+One call of the Fabricator's planner (`tools/fabrication-planner.mjs`), sent as it would send it to Ollama, when this browser's own model can't plan: its load check found it gives scrambled answers on this graphics card, or the helper is turned on in Settings. The service asks Ollama's `MIMIC_FABRICATION_MODEL` (default `qwen2.5-coder:1.5b`, the model the planner's prompts are written for) with the given JSON schema.
+Reply: `{"text": "..."}`, the model's reply as it wrote it. `{"error": "model", "model": "qwen2.5-coder:1.5b"}` means Ollama doesn't have the model yet (`ollama pull` it; the NPC voices starter does this).
+
 `POST /emberdeep/npc`
 Body:
 ```json
