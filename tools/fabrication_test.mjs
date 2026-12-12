@@ -159,19 +159,22 @@ async function page(url,debugOrigin){
     await cdp('Network.setBlockedURLs',{urls:['*/api/fabrication/*']});
     await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
       localStorage.setItem('emberdeep.localAi','true');
-      window.traceModel={calls:0,ready:false};
+      window.traceModel={calls:0,ready:false,warmed:false};
       window.Worker=class extends Worker{
         postMessage(m,...args){
           if(m.model?.includes('Coder')){
             if(m.type==='load'){
               this.addEventListener('message',({data:d})=>{
                 if(d.type==='ready')traceModel.ready=true;
+                if(d.type==='reply'&&d.id===traceModel.warmId)traceModel.warmed=true;
+                else if(d.type==='reply')traceModel.calls+=d.retried??0;
                 if(d.type==='error')traceModel.error=d.error;
                 if(d.type==='progress')traceModel.progress=d.text;
                 if(d.text&&d.type!=='progress')traceModel.reply=d.text;
               });
             }
-            if(m.type==='chat')traceModel.calls++;
+            if(m.type==='chat'&&m.maxTokens===6)traceModel.warmId=m.id;
+            else if(m.type==='chat')traceModel.calls++;
           }
           if(m.type==='bake')traceModel.parts=m.plan?.parts.map(p=>p.shape);
           return super.postMessage(m,...args);
@@ -497,7 +500,7 @@ async function compareMethods(url,debugOrigin){
         if(t.error)throw new Error(t.error);
         const msg=t.progress?.split(' ')[0];
         if(last!==msg&&msg){console.log(kind,msg);last=msg}
-        return t.ready;
+        return t.ready&&(t.warmId===undefined||t.warmed);
       },'browser model download',480000);
     }
     if(survey&&localModel&&!process.env.FABRICATION_TEST_PLACE){

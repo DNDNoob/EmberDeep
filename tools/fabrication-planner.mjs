@@ -3,6 +3,7 @@ import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {inventoryLayout} from './fabrication-inventory.mjs';
 import {structureFormat,structureInstructions,structurePlan} from './fabrication-structure.mjs';
 import {silhouetteFormat,silhouetteInstructions,silhouettePlan} from './fabrication-silhouette.mjs';
+import {outlineRequest,outlinePlan} from './fabrication-outline.mjs';
 import {fabricationBendRequest} from './fabrication-bends.mjs';
 import {fabricationEndRequest} from './fabrication-ends.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
@@ -342,8 +343,9 @@ export async function createFabricationPlanner({
     const short=!graph&&!combination&&!useBendPlan&&!useEndPlan&&label.split(/\s+/).length<=3;
     const definition=describe(label);
     const structure=!graph&&!combination&&!useBendPlan&&!useEndPlan?structureFormat(label,definition):null;
-    const silhouette=short&&!structure?silhouetteFormat(label,definition):null;
-    const inventory=short&&!structure&&!silhouette;
+    const outline=short&&!structure?outlineRequest(label,definition):null;
+    const silhouette=short&&!structure&&!outline?silhouetteFormat(label,definition):null;
+    const inventory=short&&!structure&&!silhouette&&!outline;
     const subject=label.charAt(0).toUpperCase()+label.slice(1);
     const brief=inventory?subject+'\nList the main visible parts of this object.'+(definition?' Context: '+definition.slice(0,110):''):
       definition&&!combination&&!graph?`${label}\nMeaning: ${definition.slice(0,220)}`:label;
@@ -354,11 +356,11 @@ export async function createFabricationPlanner({
     }:undefined;
     const parts=combination?fabricationCompositionParts(combination):null;
     const bodyFormat=sectional?sectionFormat.prefixItems:[palette,dimension,dimension,dimension];
-    const system=structure?structureInstructions:silhouette?silhouetteInstructions(silhouette):useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
+    const system=outline?outline.system:structure?structureInstructions:silhouette?silhouetteInstructions(silhouette):useFaceCut?faceCutInstructions:surfaceDetails?surfacePrompt(sectional,patchRequests):sectional?sectionInstructions:graph?graphInstructions:
       parts?combinedPrompt(combination,parts):useEndPlan?endInstructions:useBendPlan?bendInstructions:inventory?shortInstructions:instructions;
     const response=await chat(system,structure||silhouette?label+'\nMeaning: '+definition:brief,
       {temperature:0,repeat_penalty:1.05,num_predict:useFaceCut?64:surfaceDetails?100:sectional?70:graph?112:parts?68:useEndPlan?65:short?84:115,seed:212},signal,
-      inventory?planFromFeatures:undefined,structure??silhouette??(useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):inventory?inventoryFormat:undefined));
+      inventory?planFromFeatures:undefined,outline?.format??structure??silhouette??(useFaceCut?faceCutFormat:surfaceDetails?surfaceFormat(bodyFormat,patchRequests):sectional?sectionFormat:parts?combinedFormat(parts):inventory?inventoryFormat:undefined));
     let values;
     if(surfaceDetails){
       try{values=JSON.parse(response.rows);}catch{throw new Error('The text model did not complete the surface details.');}
@@ -373,6 +375,7 @@ export async function createFabricationPlanner({
       rows=`body box ${color} ${w} ${h} ${d} base`;
     }
     let plan=response.plan;
+    if(!plan&&outline)plan=outlinePlan(rows,outline,label);
     if(!plan&&structure)plan=structurePlan(rows,structure);
     if(!plan&&silhouette)plan=silhouettePlan(rows,label,silhouette);
     if(!plan&&inventory)plan=decodeInventory(rows,definition,label)??planFromFeatures?.(rows);

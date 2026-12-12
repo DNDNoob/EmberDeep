@@ -4,7 +4,7 @@ import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from 
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
   'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section','drape','ovalRim','ovalMesh','rectMesh','wovenWall',
-  'ribCage','perforatedShell','slottedShell','openShell','openTaper','tufts',...fabricationBendShapes];
+  'ribCage','perforatedShell','slottedShell','openShell','openTaper','tufts','perforatedPlate','slottedPlate',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
@@ -76,6 +76,18 @@ function sectionalBody(a,b,c,sections,levelBase){
 
 function primitive(shape,[a,b,c],bore,sections,levelBase,straightWall){
   switch(shape){
+    case 'perforatedPlate': case 'slottedPlate': {
+      // Cut a repeating pattern in local coordinates, leaving a continuous outer rail.
+      const pitch=Math.min(a,b)*.40;
+      const radius=pitch*.27;
+      const offset=n=>n-pitch*Math.round(n/pitch);
+      return {extent:[a,b,c],distance(x,y,z){
+        const plate=sdBox(x,y,z,a,b,c,Math.min(c*.6,.035));
+        const edge=Math.max(Math.abs(x)-a+radius,Math.abs(y)-b+radius);
+        const dy=shape==='slottedPlate'?Math.max(0,Math.abs(y)-b+pitch):offset(y);
+        return Math.max(plate,-Math.max(edge,Math.hypot(offset(x),dy)-radius));
+      }};
+    }
     case 'tufts': {
       // An elliptical patch of parallel round tufts with their roots inside the backing.
       const pitch=.101;

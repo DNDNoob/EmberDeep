@@ -8,6 +8,7 @@ const solidShapes={cupped:'openShell',flared:'frustum',oval:'ellipsoid',cylindri
   rectangular:'box',ring:'ovalRim',disk:'cylinder'};
 const attachments={
   'long grip outward':['rod','long','rim edge'], 'grip underneath':['rod','long','bottom'],
+  'level grip':['rod','long','rim side'],
   'grip above':['rod','tall','top'], 'two end grips':['rod','balanced','both sides'],
   'two side loops':['ring','wide','both sides'], 'side loop':['ring','wide','side'],
   'foot disk':['disk','flat','previous bottom'], 'narrow stem':['rod','balanced','bottom'],
@@ -24,6 +25,10 @@ export function silhouetteFormat(label,definition){
   const wired=/\b(?:coil of wires|wire loops|loops of wire|wire cage)\b/.test(clue);
   const pierced=/\b(?:strain(?:er|ing)|perforat\w*|drain(?:age)? holes)\b/.test(clue);
   const vessel=/\b(?:bowl|vessel|basin|cup|container|dishware|drinking glass)\b/.test(clue);
+  // A modifier on the actual object is more specific than its parent class.
+  const deep=vessel&&/\bdeep\b/.test(clue);
+  const shallow=vessel&&!deep&&/\b(?:wide|low|flat|shallow)\b/.test(clue);
+  const handheld=vessel&&/\b(?:cooking utensil|handle|handled|hand tool)\b/.test(clue);
   const rounded=/\b(?:bowl|hemispher\w*|rounded bottom|cupped|spoon-shaped)\b/.test(clue);
   const cylindrical=/\b(?:cylinder|cylindrical|roller|barrel)\b/.test(definition);
   const sockets=/\b(?:sockets?|receptacle)\b/.test(clue);
@@ -40,25 +45,28 @@ export function silhouetteFormat(label,definition){
   // evidence for a revolved body, open surface, or handheld tool.
   if(!(wired||pierced||vessel||rounded||cylindrical||sockets||taper||slots||handle||stem||tufts))return null;
   const smallOpening=sockets||/\b(?:small|narrow) (?:cup|opening|recess)\b/.test(clue);
-  const root=tufts?choice('oval','rectangular'):crosswise?choice('cylindrical','rectangular'):
+  const root=deep&&!rounded?choice('cylindrical'):shallow?choice('cylindrical','cupped'):tufts?choice('oval','rectangular'):crosswise?choice('cylindrical','rectangular'):
     wired?choice('oval'):taper?choice('flared'):rounded||stem?choice('cupped'):
     cylindrical||sockets?choice('cylindrical'):choice('cupped','cylindrical','flared');
   const wall=tufts?choice('bristles'):crosswise?choice('solid'):through?choice('through'):stem?choice('hollow'):
     wired?choice('wire loops'):slots?choice('slotted'):pierced?choice('perforated'):
     vessel||sockets?choice('hollow'):choice('solid','hollow');
   let aspect=choice('wide','balanced','tall','long');
-  if(through||rounded&&!stem)aspect=choice('wide','balanced');
+  if(deep)aspect=choice('balanced','tall');
+  else if(shallow)aspect=choice('flat','wide');
+  else if(through||rounded&&!stem)aspect=choice('wide','balanced');
   else if(stem||smallOpening)aspect=choice('balanced','tall');
   else if(tufts||crosswise||wired)aspect=choice('tall','long');
   else if(axis||paired)aspect=choice('long','tall');
   let extras=Object.keys(attachments),minItems=0,maxItems=5;
-  if(wired||handle||paired||axis||stem||through||tufts){
+  if(wired||handle||handheld||paired||axis||stem||through||tufts){
     minItems=maxItems=1;
     if(through)extras=['outlet tube'];
     else if(stem)extras=['narrow stem'];
     else if(crosswise)extras=['cross grip'];
     else if(tufts)extras=['grip underneath','grip above'];
     else if(paired)extras=['two end grips','thick ends'];
+    else if(handheld&&!handle)extras=/\b(?:a|one|single) handle\b/.test(clue)?['level grip']:['level grip','two side loops'];
     else if(axis)extras=['offset grip','two end grips'];
     else if(wired)extras=['grip underneath','grip above'];
     else extras=['long grip outward','grip above','grip underneath'];
@@ -125,7 +133,7 @@ export function silhouettePlan(rows,label,format){
     }else if(profile==='disk')radius=.36;
     else if(profile==='ring')radius=.18;
     const h=Math.max(.025,radius*ratio);
-    const lateral=anchor==='side'||anchor==='both sides'||anchor==='rim edge';
+    const lateral=anchor==='side'||anchor==='both sides'||anchor==='rim edge'||anchor==='rim side';
     const lower=anchor.endsWith('bottom');
     for(const sign of anchor==='both sides'&&index>0?[-1,1]:[1]){
       const color=index&&profile==='rod'&&!explicit&&['silver','gray'].includes(data[3])?'#504847':body;
@@ -154,7 +162,8 @@ export function silhouettePlan(rows,label,format){
         const len=stemmed?Math.max(.24,1.05-pw*2):{balanced:.49,tall:.80,long:1.16}[aspect];
         const y=py+(axial?0:lateral?ph*.85:lower?-ph+.055:ph-.025);
         const start=[px+(lateral?sign*pw*.95:0),y,pz];
-        const end=[start[0]+(lateral?sign*len*.84:0),y+len*(axial?0:lateral?1.14:lower?-1:1),pz];
+        const rise=anchor==='rim side'?.10:axial?0:lateral?1.14:lower?-1:1;
+        const end=[start[0]+(lateral?sign*len*.84:0),y+len*rise,pz];
         shaft(add,start,end,axial?.082:.061,color);
         continue;
       }

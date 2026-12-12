@@ -15,6 +15,14 @@ export function createPropNounDescriber(nouns){
       const match=[key,compact,alternate,singular].find(k=>k&&Object.hasOwn(nouns,k));
       if(match){
         const [first,other]=nouns[match];
+        // A compound may only match its last word. A use-specific sense of the
+        // modifier supplies a better clue than an unrelated vehicle or location.
+        const modifier=start>0?nouns[terms[start-1]]?.[0]:'';
+        if(modifier&&/\b(?:food|bread|fruit|vegetable|dough|cloth|fabric|paper|adhesive|leather)\b/i.test(modifier)&&
+          /\b(?:boat|sailing vessel|ship|district|geographical area)\b/.test(first)&&/(?:er|or)$/.test(match)){
+          const action=match.replace(/(?:er|or)$/,'').replace(/([b-df-hj-np-tv-z])\1$/,'$1');
+          return 'a hand tool used to '+action+' '+terms[start-1];
+        }
         // Prefer a whole physical object over a subcomponent or a comparison to a different object.
         if(other&&/\b(?:part of a|resembling a)\b/.test(first)&&!/\bpart of\b/.test(other))return other;
         // Location-only senses anchor the model to some other object.
@@ -22,9 +30,10 @@ export function createPropNounDescriber(nouns){
         const gloss=other&&/\b(?:natural hill|landform|geological formation)\b/.test(first)&&
           /\b(?:made|canvas|constructed|wooden|metal)\b/.test(other)?other:first;
         // Short use-only definitions often name a parent with a description of the actual geometry.
-        const parent=/^an? (\w+) used (?:to|for)\b/.exec(gloss)?.[1];
+        const parent=/^(?:an? )?(?:(?:small|large|light|heavy|portable|short|long|wooden|metal|deep|shallow|compound|(?:short|long)-handled) )*(\w+) (?:used (?:to|for|by|in)|that (?:runs|operates|serves|works)|for|with a handle)\b/.exec(gloss)?.[1];
         const parentGloss=parent&&parent!==match&&Object.hasOwn(nouns,parent)?nouns[parent][0]:'';
-        return parentGloss&&parentGloss.length>gloss.length?gloss+'. '+parentGloss:gloss;
+        const physical=/\b(?:blade|pivoted|vessel|handle|hinged|bundle|rod|cylinder|opening|teeth|rim|shaft|hook|coil)\b/.test(parentGloss);
+        return parentGloss&&(physical||parentGloss.length>gloss.length&&!/\b(?:plant|buildings|location|place|district)\b/.test(parentGloss))?gloss+'. '+parentGloss:gloss;
       }
     }
     return '';
