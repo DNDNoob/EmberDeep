@@ -9,9 +9,9 @@ import {sculptIndexed} from '../sculpt.js';
 import {encodeFabricationMesh} from '../fabrication-protocol.js';
 import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
-import {runChat,samplerFault} from './webllm-chat.js';
+import {runChat,samplerFault,probeChat,WEBLLM_VERSION} from './webllm-chat.js';
 
-const WEBLLM_URL='https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
+const WEBLLM_URL=`https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${WEBLLM_VERSION}/+esm`;
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
 const KOKORO_MODEL='onnx-community/Kokoro-82M-v1.0-ONNX';
 
@@ -90,7 +90,12 @@ self.onmessage=async({data:m})=>{
   try{
     if(m.type==='role'){role=m.role;return}
     if(m.type==='stop'){const s=live.get(m.id);if(s)s.stop=true;return}
-    if(role==='llm'&&m.type==='load'){await loadLlm(m.model);post({type:'ready'});return}
+    if(role==='llm'&&m.type==='load'){
+      const e=await loadLlm(m.model);
+      // one known answer, so a graphics card that scrambles the model's maths is caught before any real request
+      const probe=await probeChat(e,m.model).catch(err=>samplerFault(err)?'':null);   // null: the check itself broke, so no verdict
+      post({type:'ready',probe});return;
+    }
     if(role==='llm'&&m.type==='chat'){await chat(m);return}
     if(role==='tts'&&m.type==='load'){await loadTts();post({type:'ready',device:ttsDevice});return}
     if(role==='tts'&&m.type==='speak'){speak(m);return}

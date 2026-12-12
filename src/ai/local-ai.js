@@ -10,6 +10,7 @@
    then the browser gets another try. A computer without WebGPU skips straight to the helper.
    Every ask resolves to null when the browser can't answer, so callers fall through to the helper, then to built-in lines. */
 /* global __AI_WORKER__ */
+import {probeOk,WEBLLM_VERSION} from './webllm-chat.js';
 
 export const TEXT_MODEL='Qwen3-1.7B';
 export const PLANNER_MODEL='Qwen2.5-Coder-1.5B-Instruct';
@@ -77,6 +78,10 @@ class ChatModel{
   /* every report of WebLLM's grammar sampler fault (see webllm-chat.js) is on a 16-bit build, so a model that keeps
      hitting it switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
   steady(){return store?.get('f32:'+this.name,false)===true}
+  /* a model whose load check (probeChat in webllm-chat.js) came back as nonsense on this browser and graphics card is set
+     aside, remembered per browser version and WebLLM version: an update tests again, and so does turning the setting off and on */
+  scrambledKey(){return 'scrambled:'+this.name}
+  scrambledHere(){return store?.get(this.scrambledKey(),'')===browserKey()}
   async id(){const g=await gpuSupport();return `${this.name}-${g.f16&&!this.steady()?'q4f16_1':'q4f32_1'}-MLC`}
   // switch to the 32-bit build; true when it changes the model
   async useSteady(){
@@ -91,15 +96,23 @@ class ChatModel{
     this.loading=(async()=>{
       const g=await gpuSupport();
       if(!g.ok){this.state='unsupported';changed();throw new Error('no WebGPU')}
+      if(this.scrambledHere())throw scrambledError();
       const model=await this.id();
       this.w??=spawn('llm');
       if(!this.w){this.state='unsupported';changed();throw new Error('no workers')}
       this.w.onmessage=({data:m})=>this.message(m);
       this.state='loading';changed();
-      await new Promise((ok,no)=>{this.pending.set('load',{ok,no});this.w.postMessage({type:'load',model})});
+      const r=await new Promise((ok,no)=>{this.pending.set('load',{ok,no});this.w.postMessage({type:'load',model})});
+      if(r?.probe!=null&&!probeOk(r.probe)){
+        // seen on both the 16-bit and the 32-bit builds on the same card, so the 32-bit build isn't downloaded to try again
+        store?.set(this.scrambledKey(),browserKey());
+        this.w.terminate?.();this.w=null;   // frees the graphics memory the model holds
+        throw scrambledError();
+      }
       this.state='ready';this.ladder.cold=true;changed();
     })().catch(e=>{
-      if(this.state!=='unsupported')this.state='failed';
+      if(e?.scrambled)this.state='scrambled';
+      else if(this.state!=='unsupported')this.state='failed';
       this.ladder.away=Infinity;   // a model that won't load (too little graphics memory, a lost download) rests until the setting is turned on again
       this.loading=null;changed();throw e;
     });
@@ -107,7 +120,7 @@ class ChatModel{
   }
   message(m){
     if(m.type==='progress'){this.progress=m.progress;changed();return}
-    if(m.type==='ready'){const p=this.pending.get('load');this.pending.delete('load');p?.ok();return}
+    if(m.type==='ready'){const p=this.pending.get('load');this.pending.delete('load');p?.ok(m);return}
     const p=this.pending.get(m.id??'load');
     if(!p)return;
     if(m.type==='line'){p.line?.(m.text);return}
@@ -119,7 +132,10 @@ class ChatModel{
   // could answer if asked anyway: on, WebGPU, and not a model that failed to load (only resting after slow answers)
   able(){return enabled&&this.state!=='unsupported'&&this.ladder.away!==Infinity}
   // turning the setting back on gives a model that failed to load another chance
-  retry(){if(this.state==='failed'){this.state='off';this.loading=null;this.ladder=new Ladder(undefined,this.rules)}}
+  retry(){
+    if(this.state==='scrambled'||this.scrambledHere())store?.set(this.scrambledKey(),'');
+    if(this.state==='failed'||this.state==='scrambled'){this.state='off';this.loading=null;this.ladder=new Ladder(undefined,this.rules)}
+  }
   /* one reply as text, or null. opts: {system, prompt, schema, temperature, maxTokens, seed, repetition, signal, onLine(text)->bool stop,
      anyway: answer even while resting after slow answers, when nothing else can take the job} */
   async ask(opts){
@@ -161,6 +177,9 @@ class ChatModel{
     }catch{return null}
   }
 }
+
+const browserKey=()=>`${typeof navigator!=='undefined'?navigator.userAgent:''} webllm ${WEBLLM_VERSION}`;
+const scrambledError=()=>Object.assign(new Error('The AI model gives scrambled answers in this browser on this graphics card.'),{scrambled:true});
 
 export const text=new ChatModel(TEXT_MODEL);
 /* The planner answers with a JSON grammar the runtime compiles for each request, so its first words come later than a
@@ -227,6 +246,7 @@ export function localAiLine(){
   if(!enabled)return '';
   const s=[text,voice].map(m=>m.state);
   if(s.includes('unsupported')&&text.state==='unsupported')return 'This browser has no WebGPU, so AI runs on the helper instead.';
+  if(text.state==='scrambled')return 'This browser gives the AI models scrambled answers on this graphics card, so the helper is answering.';
   if(text.state==='loading')return `Downloading the AI models (first time only)… ${Math.round(text.progress*100)}%`;
   if(!text.ladder.usable()||!voice.ladder.usable())return 'This computer was too slow, so the helper is answering for now.';
   if(text.state==='ready')return 'AI is running on this computer.';

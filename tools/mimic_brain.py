@@ -24,6 +24,7 @@ Settings (environment variables):
                     longer than MIMIC_FIRST_WORDS seconds, default 1, or it writes fewer than MIMIC_MIN_SPEED tokens
                     a second, default 12) on two of three replies, or it fails, the next smaller one takes over.
                     After MIMIC_RETRY_BIGGER minutes (default 30) the bigger one gets another try.
+    MIMIC_FABRICATION_MODEL  the Fabricator's planner model (default qwen2.5-coder:1.5b, the model its prompts are written for)
     MIMIC_MODEL     one model to use first, ahead of the smaller defaults (kept for older setups)
     MIMIC_WHISPER   faster-whisper model size (default small.en, on the CPU so the GPU stays
                     free for the game and the chat model)
@@ -39,6 +40,7 @@ import re
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import wave
@@ -64,6 +66,8 @@ ORIGINS = {o.strip() for o in os.environ.get(
     "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123,http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()}
 MAX_CLIP = 300_000   # bytes; the game never sends more than 200 KB
 MAX_JSON = 20_000
+MAX_PLAN = 64_000   # the Fabricator's planner sends its whole instructions and examples
+FABRICATION_MODEL = os.environ.get("MIMIC_FABRICATION_MODEL", "qwen2.5-coder:1.5b").strip() or "qwen2.5-coder:1.5b"
 VOICE_URL = os.environ.get("MIMIC_VOICE", "http://127.0.0.1:7798").rstrip("/")
 KEEP = float(os.environ.get("MIMIC_KEEP_MINUTES", "60")) * 60
 KEEP_PER_PLAYER = 12
@@ -304,6 +308,50 @@ def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
         if not LADDER.failed(model):
             return None
     return None
+
+
+PLAN_OPTIONS = {"temperature": (0.0, 2.0), "top_p": (0.0, 1.0), "repeat_penalty": (0.5, 2.0), "seed": (0, 2**31 - 1), "num_predict": (1, 400)}
+
+
+def fabricate(q: dict) -> dict:
+    """One planner call for the Fabricator in the game, when the browser's own model can't plan (see src/ai/fabricate-local.js).
+
+    The game sends the planner's system prompt, prompt, options and JSON schema exactly as tools/fabrication-planner.mjs
+    would send them to Ollama, and gets the model's reply text back: {"text": ...}. {"warm": true} only loads the model.
+    {"error": "model", "model": name} means Ollama doesn't have the model yet."""
+    if q.get("warm"):
+        body = {"model": FABRICATION_MODEL, "keep_alive": "15m"}
+        path = "/api/generate"
+    else:
+        options = {"num_ctx": 2048}
+        for key, (low, high) in PLAN_OPTIONS.items():
+            value = (q.get("options") or {}).get(key) if isinstance(q.get("options"), dict) else None
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                options[key] = min(max(value, low), high)
+        body = {"model": FABRICATION_MODEL, "stream": False, "think": False, "keep_alive": "15m", "options": options,
+                "messages": [{"role": "system", "content": str(q.get("system") or "")[:40_000]},
+                             {"role": "user", "content": str(q.get("prompt") or "")[:4_000]}]}
+        if isinstance(q.get("format"), (dict, str)):
+            body["format"] = q["format"]
+        path = "/api/chat"
+    data, missing = json.dumps(body).encode(), False
+    for base in OLLAMA:
+        try:
+            req = urllib.request.Request(base + path, data=data, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                out = json.loads(r.read())
+            if q.get("warm"):
+                return {"ok": True}
+            text = (out.get("message") or {}).get("content")
+            if isinstance(text, str):
+                return {"text": text, "model": FABRICATION_MODEL}
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                missing = True
+            print(f"fabricate {FABRICATION_MODEL} at {base}: {e}", file=sys.stderr)
+        except Exception as e:
+            print(f"fabricate {FABRICATION_MODEL} at {base}: {e}", file=sys.stderr)
+    return {"error": "model", "model": FABRICATION_MODEL} if missing else {"error": "unavailable"}
 
 
 def ask_ollama(prompt, keys):
@@ -568,6 +616,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, npc_line(q if isinstance(q, dict) else {}))
+            if path == "/emberdeep/fabricate":
+                if not 0 < n <= MAX_PLAN:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, fabricate(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/judge":
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})
