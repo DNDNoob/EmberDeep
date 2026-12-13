@@ -76,8 +76,32 @@ def examples(seed=461):
         yield 'Model '+str(i),parts,desc,False
 
 
-def encode(tokenizer, system):
-    for name,parts,context,val in examples():
+def reviewed_examples(path):
+    """Use accepted teacher rows in place of artificial caption permutations."""
+    import runpy
+    teacher = runpy.run_path(str(DATA.parent/'fabrication-teacher.py'))
+    exclude = teacher['exclusions']()
+    rows = []
+    for name,*parts in json.loads(path.read_text(encoding='utf8')):
+        if teacher['clean'](dict(name=name,parts=parts),exclude)!=[name,*parts]:
+            raise ValueError('Invalid or excluded teacher row')
+        exclude.add(name)
+        rows.append((name,parts))
+    if len(rows)<128:
+        raise ValueError('Collect at least 128 distinct reviewed objects before this trial')
+    # Keep the existing validation split identical. Trim only new training
+    # rows to complete batches, then look up glosses in small command lines.
+    train,valid = captions()
+    train.extend(rows[:len(rows)//8*8])
+    for group,val in [(valid,True),(train,False)]:
+        for offset in range(0,len(group),96):
+            chunk = group[offset:offset+96]
+            for (name,parts),gloss in zip(chunk,definitions([n for n,_ in chunk]),strict=True):
+                yield name,parts,gloss,val
+
+
+def encode(tokenizer, system, reviewed=None):
+    for name,parts,context,val in (reviewed_examples(reviewed) if reviewed else examples()):
         prompt = name.capitalize()+'\nList the main visible parts of this object.'
         if context:
             prompt += ' Context: '+context[:110]

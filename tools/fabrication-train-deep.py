@@ -18,9 +18,9 @@ BATCH = 8
 
 
 @torch.no_grad()
-def capture(base, directory):
+def capture(base, directory, reviewed=None):
     tok = AutoTokenizer.from_pretrained(base,local_files_only=True)
-    data = sorted(encode(tok,config['SYSTEM']),key=lambda x: (x[2],len(x[0])))
+    data = sorted(encode(tok,config['SYSTEM'],reviewed),key=lambda x: (x[2],len(x[0])))
     print('Training / validation:',sum(not v for _,_,v in data),sum(v for _,_,v in data))
     model = AutoModelForCausalLM.from_pretrained(base, local_files_only=True,torch_dtype=torch.float16,
                 device_map={'':'cuda'},attn_implementation='sdpa').eval()
@@ -203,16 +203,19 @@ if __name__=='__main__':
     parser.add_argument('directory',type=Path)
     parser.add_argument('--reuse',action='store_true',help='Use deep.pt from identical inputs')
     parser.add_argument('--epochs',type=int,default=2)
+    parser.add_argument('--reviewed',type=Path,help='Use reviewed.json instead of synthetic augmentation')
     args = parser.parse_args()
     start = time.monotonic()
     torch.set_num_threads(3)
     if args.epochs < 1:
         parser.error('Expected at least one epoch')
+    if args.reviewed and args.reuse:
+        parser.error('Use a fresh feature capture when supplying reviewed examples')
     with (args.base/'model.safetensors').open('rb') as f:
         if hashlib.file_digest(f,'sha256').hexdigest()!=config['BASE']:
             raise ValueError('Expected Qwen2.5-Coder-1.5B-Instruct')
     args.directory.mkdir(parents=True,exist_ok=True)
     if not args.reuse:
-        capture(args.base,args.directory)
+        capture(args.base,args.directory,args.reviewed)
     torch.cuda.empty_cache()
     train(args.base,args.directory,args.epochs)
