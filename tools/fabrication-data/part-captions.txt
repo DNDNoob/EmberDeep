@@ -1,0 +1,98 @@
+# Train. Object captions only, no geometry commands or placement coordinates.
+armchair|padded seat|tall backrest|two armrests|four legs
+dining table|flat tabletop|four legs|two rails|crossbar
+nightstand|wooden cabinet|two drawers|two knobs|four feet
+sofa|long seat|padded backrest|two armrests|four feet
+wardrobe|tall cabinet|two doors|two handles|base
+writing desk|flat desktop|four legs|two drawers|two handles
+bar stool|round seat|four legs|footrest ring|seat cushion
+bed|mattress|headboard|footboard|four legs
+coat stand|tall pole|round base|six hooks|round knob
+piano|wooden case|keyboard|three pedals|four legs
+swingset|crossbar|four posts|two chains|flat seat
+bookshelf|back panel|two side panels|five shelves|base
+mailbox|curved body|front door|flag|post
+doghouse|wooden house|peaked roof|arched entrance|floor
+lighthouse|tall tower|lantern|railing|pointed roof
+gazebo|peaked roof|six posts|raised floor|railing
+water tower|round tank|conical roof|four legs|ladder
+windmill|tapered tower|four blades|round hub|roof
+fountain|wide basin|pedestal|small bowl|spout
+street lamp|tall post|lamp housing|glass globe|round base
+kettle|round body|spout|curved handle|lid
+frying pan|shallow bowl|long handle|rim|hanging hole
+coffee maker|tall body|glass pot|filter basket|base
+blender|tall jar|motor base|handle|lid
+refrigerator|tall cabinet|two doors|two handles|four feet
+toaster|metal body|two slots|lever|dial
+microwave|rectangular case|glass door|handle|control panel
+oven|metal case|glass door|long handle|four knobs
+saucepan|round pot|long handle|lid|knob
+sink|wide basin|curved faucet|two taps|drain
+water bottle|tall body|narrow neck|round cap|label
+wine glass|rounded bowl|thin stem|flat base|rim
+lunchbox|rectangular box|lid|arched handle|two latches
+bucket|tapered body|wire handle|rim|round base
+watering can|round body|long spout|curved handle|sprinkler head
+lantern|glass cylinder|metal base|cap|arched handle
+camera|rectangular body|round lens|viewfinder|shutter button
+television|flat screen|frame|two feet|speaker grille
+laptop|keyboard base|flat screen|two hinges|touchpad
+radio|rectangular case|speaker grille|antenna|two knobs
+telephone|base|curved handset|round dial|cord
+printer|plastic case|paper tray|lid|buttons
+oscilloscope|metal case|square screen|four knobs|handle
+washing machine|square case|round door|dial|control panel
+air conditioner|wide case|vent grille|fan|two knobs
+record player|flat base|round platter|tonearm|lid
+electric fan|round grille|three blades|thin pole|round base
+vacuum cleaner|oval body|two wheels|hose|flat nozzle
+telescope|long tube|lens|eyepiece|three legs
+binoculars|two barrels|two lenses|bridge|focus knob
+alarm clock|round face|two bells|two hands|two feet
+hourglass|two glass bulbs|round base|four posts|top plate
+traffic cone|tapered body|square base|two stripes|opening
+megaphone|flared horn|short handle|mouthpiece|trigger button
+wheelchair|seat|two large wheels|backrest|two small wheels
+wheelbarrow|deep tray|single wheel|two handles|two legs
+shopping cart|wire basket|four wheels|push handle|bottom shelf
+bicycle|triangular frame|two wheels|handlebars|seat
+bus|long body|four wheels|side windows|front windshield
+sailboat|pointed hull|tall mast|triangular sail|rudder
+helicopter|oval cabin|tail boom|two rotor blades|two skids
+airplane|long fuselage|two wings|tail fin|three wheels
+tractor|engine block|two large wheels|two small wheels|seat
+roller skate|boot|four wheels|two axles|toe stop
+skateboard|long deck|four wheels|two axles|grip tape
+drum|round shell|two drumheads|two rims|tension rods
+guitar|curved body|long neck|six strings|sound hole
+violin|curved body|narrow neck|four strings|bridge
+trombone|long curved tube|flared bell|slide|mouthpiece
+umbrella|round canopy|thin shaft|curved handle|tip
+backpack|fabric bag|two straps|front pocket|top loop
+suitcase|rectangular case|carrying handle|two wheels|two latches
+paint roller|roller sleeve|bent rod|handle|end cap
+broom|long handle|wide head|bristles|grip
+rake|long handle|crossbar|ten teeth|grip
+garden shovel|long shaft|wide blade|loop handle|socket
+flashlight|cylindrical body|flared head|round lens|button
+bathtub|oval basin|wide rim|four feet|faucet
+birdcage|wire bars|round base|domed roof|hanging loop
+cuckoo clock|wooden case|round face|peaked roof|pendulum
+# Validation
+rocking chair|seat|backrest|two curved rails|two arms
+pool table|flat tabletop|four legs|six pockets|raised rim
+chest of drawers|wooden case|four drawers|eight knobs|four feet
+fire hydrant|thick barrel|domed cap|two outlets|round base
+teapot|round body|spout|arched handle|lid
+bread box|rectangular body|curved lid|handle|flat base
+espresso machine|metal case|spout|drip tray|round gauge
+toaster oven|rectangular case|glass door|two knobs|handle
+desktop computer|tall case|power button|vent grille|disk drive
+film projector|metal housing|two reels|lens|four feet
+desk fan|round grille|three blades|short stem|flat base
+hair dryer|cylindrical body|handle|narrow nozzle|switch
+tricycle|frame|three wheels|handlebars|seat
+canoe|long hull|two seats|crossbar|rim
+steam locomotive|long boiler|cab|six wheels|smokestack
+grandfather clock|tall case|round face|pendulum|two weights

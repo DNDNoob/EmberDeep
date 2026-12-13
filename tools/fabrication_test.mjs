@@ -59,6 +59,20 @@ const displayProps=process.env.FABRICATION_TEST_DISPLAY_PROPS==='1';
 const sections=process.env.FABRICATION_TEST_SECTIONS==='1';
 const localModel=process.env.FABRICATION_TEST_BROWSER_MODEL==='1';
 const survey=process.env.FABRICATION_TEST_SURVEY?.split('|').filter(Boolean);
+// A/B an offline adapter without rebuilding or changing the published game.
+const adapter=process.env.FABRICATION_TEST_PART_ADAPTER;
+let trialWorker='';
+if(adapter){
+  assert(localModel&&survey,'Part trials require a browser-model survey');
+  const {build}=await import('esbuild');
+  const trial=fileURLToPath(new URL('./fabrication-parts-trial.mjs',import.meta.url));
+  const bundle=await build({entryPoints:['src/ai/worker.js'],bundle:true,format:'esm',
+    write:false,minify:true,target:'es2022',define:{__PART_ADAPTER__:await readFile(adapter,'utf8')},
+    plugins:[{name:'trial',setup(builder){
+      builder.onResolve({filter:/^\.\/(webllm-chat|fabrication-tuning)\.js$/},()=>({path:trial}));
+    }}]});
+  trialWorker=bundle.outputFiles[0].text;
+}
 const cutouts=!!survey||process.env.FABRICATION_TEST_CUTOUTS==='1';
 const distances=process.env.FABRICATION_TEST_DISTANCES==='1';
 const recesses=distances||process.env.FABRICATION_TEST_RECESSES==='1';
@@ -161,6 +175,13 @@ async function page(url,debugOrigin){
       localStorage.setItem('emberdeep.localAi','true');
       window.traceModel={calls:0,ready:false,warmed:false};
       window.Worker=class extends Worker{
+        constructor(url,options){
+          const trial=${JSON.stringify(trialWorker)};
+          if(trial&&options?.name==='emberdeep-llm'){
+            const workerUrl=URL.createObjectURL(new Blob([trial],{type:'text/javascript'}));
+            try{super(workerUrl,options)}finally{URL.revokeObjectURL(workerUrl)}
+          }else super(url,options);
+        }
         postMessage(m,...args){
           if(m.model?.includes('Coder')){
             if(m.type==='load'){
@@ -170,6 +191,7 @@ async function page(url,debugOrigin){
                 else if(d.type==='reply'){
                   traceModel.calls+=d.retried??0;
                   traceModel.adjusted=!!d.adjusted;
+                  traceModel.adapted=d.adapted;
                 }
                 if(d.type==='error')traceModel.error=d.error;
                 if(d.type==='progress')traceModel.progress=d.text;
@@ -515,16 +537,17 @@ async function compareMethods(url,debugOrigin){
         const go=document.getElementById('fabricationGenerate');
         const preview=document.getElementById('fabricationPreview');
         const status=document.getElementById('fabricationStatus');
-        traceModel.calls=0;delete traceModel.reply;delete traceModel.parts;delete traceModel.adjusted;
+        traceModel.calls=0;delete traceModel.reply;delete traceModel.parts;delete traceModel.adjusted;delete traceModel.adapted;
         const start=performance.now();
         go.click();
         while(go.disabled&&performance.now()-start<16000)await new Promise(ok=>setTimeout(ok,10));
-        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,adjusted:traceModel.adjusted,reply:traceModel.reply,
+        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,adjusted:traceModel.adjusted,adapted:traceModel.adapted,reply:traceModel.reply,
           parts:traceModel.parts,error:preview.hidden||preview.disabled?status.textContent||'No preview':null};
       })()`);
       console.log(kind,JSON.stringify(row));
       results.push({kind,...row});
       if(shots)await writeFile(join(shots,'game-comparison.json'),JSON.stringify(results,null,2)+'\n');
+      if(adapter)assert(row.adapted,`Adapter was not applied to ${kind}`);
       if(shots&&!row.error){
         await player.evaluate("document.getElementById('fabricationPreview').click()");
         await until(()=>player.evaluate("__game.hub.fabrication.editing&&!document.getElementById('fabricationThumbnail').hidden"),'model thumbnail',3000);
