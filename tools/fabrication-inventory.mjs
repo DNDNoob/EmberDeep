@@ -11,9 +11,18 @@ const solids={cube:'box',block:'box',brick:'box',slab:'box',box:'box',cylinder:'
 const primitiveSize={box:[18,12,10],ellipsoid:[15,18,15],sphere:[16,16,16],cylinder:[12,19,12],dome:[18,9,18],
   capsule:[7,20,7],cone:[16,20,16],frustum:[16,16,16],roof:[18,10,16],arch:[16,18,10],torus:[18,3,18],spindle:[24,12,12],wedge:[22,10,12]};
 
-// The model gives faces, but no sizes. Size a panel along the supporting
-// surface, and a narrow projection along the normal to that same surface.
-function fitDetail(word,kind,face,size){
+// Joint shape and proportion labels. The size is in local coordinates for
+// a piece pointing up. A mount can turn its Y axis toward any face.
+const profiles={
+  block:['box',primitiveSize.box],panel:['box',[23,16,2]],slab:['box',[24,2,15]],
+  column:['cylinder',[13,21,13]],bar:['box',[22,3,3]],rod:['cylinder',[3,23,3]],
+  disk:['cylinder',[17,2,17]],tube:['cylinder',[8,21,8]],bowl:['cylinder',[18,12,18]],
+  ball:['ellipsoid',[16,16,16]],oval:['ellipsoid',[19,13,12]],ring:['torus',[18,3,18]],
+  handle:['arch',[14,9,3]],wheel:['cylinder',[15,4,15]],blade:['blade',[5,19,2]],
+  taper:['frustum',[16,20,16]],
+};
+
+function fitDetail(word,kind,face,size,profile){
   const foot=/\b(?:base|foot|plinth|bottom plate|pedestal)\b/.test(word);
   const lid=/\b(?:cap|lid|top plate|top panel|cover)\b/.test(word);
   const flat=/\b(?:flat|plate|door|hatch|panel|screen|window|grille|grid|board|pad|sheet|faceplate)\b/.test(word);
@@ -25,7 +34,12 @@ function fitDetail(word,kind,face,size){
   if(/\b(?:door|screen|window|grille|hatch|faceplate)\b/.test(word))face='front';
   if(face==='feet-4'&&!/\b(?:feet|legs|supports|casters)\b/.test(word))face='below';
   const axis=['sides','left','right'].includes(face)?0:['front','back'].includes(face)?2:1;
-  let dims=primitiveSize[kind].map((v,j)=>Math.max(2,Math.round(Math.min(v,size[j])*.48)));
+  let dims;
+  if(Object.hasOwn(profiles,profile)){
+    const scale=Math.max(...size)/32;
+    dims=profiles[profile][1].map(v=>Math.max(2,Math.round(v*scale)));
+    if(['cylinder','torus'].includes(kind))[dims[1],dims[axis]]=[dims[axis],dims[1]];
+  }else dims=primitiveSize[kind].map((v,j)=>Math.max(2,Math.round(Math.min(v,size[j])*.48)));
   if(pitched){
     kind='roof';
     dims=['r11',Math.max(3,Math.round(size[0]*.28)),'r11'];
@@ -33,12 +47,12 @@ function fitDetail(word,kind,face,size){
     kind=['box','cylinder','ellipsoid'].includes(kind)?kind:'cylinder';
     dims=[3,3,3];
     dims[axis]=2;
-  }else if(narrow&&!flat){
+  }else if(narrow&&!flat&&profile!=='bar'){
     kind=['box','capsule','cylinder','spindle'].includes(kind)?kind:'cylinder';
     dims=[2,2,2];
     dims[axis]=Math.min(30,Math.round(Math.max(...size)*(/\b(?:long|pole|shaft|antenna|aerial)\b/.test(word)?1.04:.64)));
   }else if(lid||foot||flat){
-    const round=/\b(?:round|circular|disc|disk)\b/.test(word);
+    const round=profile==='disk'||/\b(?:round|circular|disc|disk)\b/.test(word);
     kind=round?'cylinder':flat?'box':['cylinder','box','dome'].includes(kind)?kind:'box';
     dims=size.map((v,i)=>i===axis?2:Math.max(2,Math.min(30,Math.round(v*(lid||foot?1.05:.84)))));
   }
@@ -52,7 +66,8 @@ function stepped(part,count){
     .map((copy,i)=>({...copy,at:[copy.at[0],copy.at[1]+i*rise,-copy.at[2]]}));
 }
 
-export function inventoryLayout([names,shapes,color,faces],definition,prompt){
+export function inventoryLayout([names,labels,color,faces],definition,prompt){
+  const shapes=labels.map(k=>Object.hasOwn(profiles,k)?profiles[k][0]:k);
   const title=prompt.toLowerCase();
   const tint=title.match(swatch)?.[0];
   const literal=solids[title.match(/\b(cube|block|brick|slab|box|cylinder|sphere|cone|torus|pyramid)\b$/)?.[0]];
@@ -70,7 +85,7 @@ export function inventoryLayout([names,shapes,color,faces],definition,prompt){
     has(/\btop\b/)&&has(/\blegs\b/);
   const rounded=has(/\b(?:cylindrical|rounded|round|circular)\b/);
   const basin=has(/\b(?:basin|drinking glass|bowl-shaped vessel)\b/);
-  const vessel=basin||has(/\b(?:vessel|pot|jar|bin|container|pan|canister|bowl)\b/)&&!defined(/\b(?:rectangular|appliance|cutlery|scoop)\b/);
+  const vessel=basin||has(/\b(?:vessel|pot|jar|bin|container|pan|canister|bowl|flask)\b/)&&!defined(/\b(?:rectangular|appliance|cutlery|scoop)\b/);
   const open=basin||defined(/\b(?:open|uncovered|cultivated)\b/);
   const pedestal=basin&&has(/\b(?:stand|stem|pedestal|raised|ornamental)\b/);
   const shelves=has(/\b(?:shelves|shelving|top shelf|bottom shelf)\b/);
@@ -104,12 +119,13 @@ export function inventoryLayout([names,shapes,color,faces],definition,prompt){
   const strings=has(/\b(?:stringed|frets?|fretboard)\b/);
   const shallow=has(/\b(?:shallow|wide|flat)\b/);
   const implement=gripTool||defined(/\b(?:utensil|implement|tool|cooking vessel|stewing)\b/);
-  const closed=has(/\b(?:lid|stopper|cap|capped)\b/)&&!open;
+  const closed=has(/\b(?:lid|stopper|cap|capped|sealed|pressurized|vacuum)\b/)&&!open;
   const stemCap=shaft&&has(/\bcap\b/)&&!vessel;
   const projecting=has(/\b(?:spout|nozzle)\b/)&&!open;
   const frontPanel=has(/\b(?:front panel|grill|grille|front cover|window)\b/);
   const access=shell&&(frontPanel||has(/\b(?:door|hatch|delivery|storage space)\b/));
   const radial=has(/\b(?:rotor|motor|propeller|movement of air|current of air)\b/)&&has(/\bblades?\b/);
+  const uprightFrame=has(/\b(?:frame|rails|uprights)\b/)&&has(/\b(?:upright|vertical|ledge|at the bottom)\b/);
   const explicitGroup=defined(/\b(?:ball|trunk|scoop|rungs|parallel members)\b/)||radial||pedestal||optical;
   // The established repeat, radial, organic and bent primitives need matching structural
   // evidence. A lone "handle", "case", "cap" or "wheel" no longer selects an assembly.
@@ -126,7 +142,18 @@ export function inventoryLayout([names,shapes,color,faces],definition,prompt){
   }
 
   // Select a load-bearing primitive. Each modifier controls one geometric property.
-  let shape=shapes[0],size=primitiveSize[shape],paint=color;
+  const rootProfile=labels[0];
+  const suggested=profiles[rootProfile]?.[1]??primitiveSize[shapes[0]];
+  let shape=shapes[0],size=suggested,paint=color;
+  if(uprightFrame&&!shelves&&!band&&!pairedCups&&!frontPanel){
+    const rows=['frame box '+(tint??paint)+' 15 25 2 base',
+      'void box black r7 r9 r9 through-front frame',
+      'beam box '+(tint??paint)+' 15 2 3 below frame'];
+    if(has(/\b(?:shelf|ledge|platform)\b/))rows.push('ledge box silver 16 2 10 front beam');
+    if(wheeled)rows.push('rollers cylinder black 2 6 6 sides beam');
+    if(handled)rows.push('grips box black 2 2 7 over-x-2 frame');
+    return readFabricationLayout(rows.join('\n'),title,{graph:true});
+  }
   if(stairs){
     const count=Number(title.match(/\b([3-9]|10)\b/)?.[1]??6);
     const [tread]=readFabricationLayout('step box '+(tint??'wood')+' 18 3 6 base').parts;
@@ -329,15 +356,27 @@ export function inventoryLayout([names,shapes,color,faces],definition,prompt){
       // Do not merge distinct parts into the same spot. A pair of sides
       // occupies both lateral anchors, and repeated supports occupy the base.
       const available=[faces[i-1],'front','above','below','back','right','left'];
-      const candidates=available.map(face=>fitDetail(word,shapes[i],face,size));
+      const candidates=available.map(face=>fitDetail(word,shapes[i],face,size,labels[i]));
       const detail=candidates.find(({face})=>face==='sides'?!occupied.has('left')&&!occupied.has('right'):
         !occupied.has(face==='feet-4'?'below':face));
       if(!detail)continue;
       const {kind,face,dims}=detail;
       if(face==='sides'){occupied.add('left');occupied.add('right')}
       else occupied.add(face==='feet-4'?'below':face);
-      add('detail'+i,kind,i===1?main:hardware,dims,face);
+      const name='detail'+i;
+      add(name,kind,i===1?main:hardware,dims,face);
+      if(kind==='arch'&&labels[i]==='handle'&&face!=='sides'&&dims[0]>=6&&dims[1]>=5){
+        add('gap'+i,'box',hardware,['r6','r7','r9'],'through-front',name,'@y-3');
+      }
     }
+  }
+  // Keep a cavity local to its own part, even with other parts on the same
+  // face. Only cut the inferred primitive if no stronger solver replaced it.
+  if(size===suggested&&rows.length<6){
+    if(rootProfile==='tube')add('bore','cylinder','black',['r6','r9','r6'],'through-top');
+    if(rootProfile==='bowl')add('interior','cylinder','black',['r8','r8','r8'],'recess-top');
+    if(rootProfile==='handle')add('handhold','box','black',['r6','r7','r9'],'through-front','body','@y-3');
+    if(rootProfile==='wheel')add('hub','cylinder',hardware,['r5','r2','r5'],'above');
   }
   const plan=readFabricationLayout(rows.join('\n'),title,{graph:true});
   if(leaves&&petals){

@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-12',title:'More shape choices for the Fabricator',
+    body:'The Fabricator can now tell a slim rod from a thick column and a flat slab from an upright panel. Try a short description and rotate your preview to check the proportions.'},
   {date:'2026-12-12',title:'More connected prints',
     body:'The Fabricator now plans related parts together. Look for handles that follow the sides of containers, pulls on cabinet doors, and frames that fit their supports.'},
   {date:'2026-12-12',title:'Props with better proportions',

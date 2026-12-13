@@ -177,7 +177,10 @@ async function page(url,debugOrigin){
               });
             }
             if(m.type==='chat'&&m.maxTokens===6)traceModel.warmId=m.id;
-            else if(m.type==='chat')traceModel.calls++;
+            else if(m.type==='chat'){
+              traceModel.calls++;
+              if(${process.env.FABRICATION_TEST_STOCK_WEIGHTS==='1'})m={...m,stockGeometry:true};
+            }
           }
           if(m.type==='bake')traceModel.parts=m.plan?.parts.map(p=>p.shape);
           return super.postMessage(m,...args);

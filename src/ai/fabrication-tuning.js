@@ -3,14 +3,12 @@
 // unfamiliar weights alone, including when the player changes model versions.
 const expected='88c9fbbe2593e0cb428617ce81b1389f099e40342f4717a81b59e2a8d022d2d5';
 const width=1536;
-// The 4-bit model repeats the same token more often than the training
-// checkpoint. Blend half the change into this build's original gains.
-const blend=.5;
 
 export function inventoryRequest(m){
   const fields=m.schema?.prefixItems;
   return fields?.length===4&&fields[0]?.minItems===4&&fields[0].items?.type==='string'&&
-    fields[1]?.minItems===4&&fields[1].items?.enum?.includes('cylinder')&&fields[3]?.minItems===3;
+    fields[1]?.minItems===4&&fields[1].items?.enum?.includes('slab')&&
+    fields[1].items.enum.includes('rod')&&fields[3]?.minItems===3;
 }
 
 // Return a synchronous switch for use between generated tokens. The original
@@ -36,7 +34,7 @@ export async function prepareInventoryTuning(engine,id,weights){
     if(base.length!==width)return null;
     const hash=await crypto.subtle.digest('SHA-256',new Float32Array(base));
     if(Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('')!==expected)return null;
-    const tuned=new Uint8Array(base.map((x,i)=>x*(1+blend*delta[i]/scale)).buffer);
+    const tuned=new Uint8Array(base.map((x,i)=>x*(1+delta[i]/scale)).buffer);
     // params owns the tensor. Obtain a short-lived handle per write instead
     // of holding a reference after the worker unloads its GPU resources.
     let applied=false;

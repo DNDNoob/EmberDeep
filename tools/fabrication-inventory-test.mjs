@@ -35,7 +35,7 @@ const unknown=[Array(4).fill('zorb'),...data.slice(1)];
 function complete(definition){
   const plan=assemblyLayout(unknown,definition,'Red zorb');
   assert(plan&&plan.parts.length<=24);
-  assert.equal(plan.parts[0].color,'#b53028');
+  assert(plan.parts.some(p=>p.color==='#b53028'),'the requested color is visible even when the axle comes first');
   const {sdf,bounds}=compileFabricationRecipe(plan);
   assert(bounds.every(Number.isFinite));
   for(const p of plan.parts)assert(Number.isFinite(sdf(...p.at)));
@@ -46,9 +46,10 @@ assert.deepEqual(inferAssembly(['lid','lid','lid','lid'],'rotating blades','').d
   inferAssembly(['lid'],'rotating blades','').dimensions);
 const enclosure=complete('an electrical enclosure with a hinged hatch and buttons');
 assert(enclosure.some(p=>p.shape==='capsule'&&p.at[2]>enclosure[0].size[2]));
-for(const [word,count] of [['two',2],['three',3],['four',4]]){
-  const rolling=complete('a wheeled vehicle with '+word+' wheels and steering');
+for(const [word,count] of [['one',1],['two',2],['three',3],['four',4]]){
+  const rolling=complete('a wheeled vehicle with '+word+' wheel'+(count===1?'':'s')+' and steering');
   assert.equal(rolling.filter(p=>p.shape==='torus').length,count);
+  if(count===1)assert(rolling.find(p=>p.shape==='torus').at[2]===0);
 }
 const screenFrame=complete('a flat table with a mirror and legs');
 assert(screenFrame.some(p=>p.at[2]<0&&p.at[1]>screenFrame[0].size[1]));
@@ -80,6 +81,26 @@ const echoed=[[copied,'zorb','zorb','zorb'],...unknown.slice(1)];
 assert.deepEqual(await generate(echoed,{definition:copied}),await generate(unknown,{definition:copied}));
 await assert.rejects(generate(echoed,{definition:'unrelated context'}));
 const original=await generate(data);
+// Vary one geometry token and hold unknown part names, parent and mounting
+// face constant. No lexical hints can identify a shape for this fixture.
+const profilePart=async (root,child='disk')=>generate([['zorb','nub','nub','nub'],
+  [root,child,'ball','cone'],'gray',['front','right','above']]);
+const slabProfile=await profilePart('slab'),panelProfile=await profilePart('panel');
+assert(slabProfile[0].size[2]>4*slabProfile[0].size[1]);
+assert(panelProfile[0].size[1]>4*panelProfile[0].size[2]);
+const narrowPost=await profilePart('rod'),thickPost=await profilePart('column');
+assert(thickPost[0].size[0]>3*narrowPost[0].size[0]);
+const projected=await profilePart('block','rod'),flush=await profilePart('block','disk');
+assert(projected[1].size[1]>4*flush[1].size[1]);
+for(const tag of ['tube','bowl','handle']){
+  const pieces=await profilePart(tag);
+  assert(pieces.some(p=>p.subtract&&p.cutFor===0));
+}
+const mobileFrame=await generate([['frame','wheels','ledge','handles'],['panel','wheel','slab','handle'],
+  'blue',['front','left','above']],{definition:'a tall upright frame'});
+assert(mobileFrame.some(p=>p.subtract&&p.cutFor===0));
+const grips=mobileFrame.slice(-2);
+assert(grips[0].at[0]<0&&grips[0].at[0]===-grips[1].at[0]);
 // The same predicted primitive takes different proportions along its
 // mounting normal depending on the part description.
 const fit=await generate([['base','panel','antenna','button'],['box','cone','cone','box'],'gray',['front','right','left']]);

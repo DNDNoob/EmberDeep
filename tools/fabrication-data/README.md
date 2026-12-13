@@ -13,13 +13,15 @@ Use a local copy of Qwen2.5-Coder-1.5B-Instruct containing the original single s
 From the repository root, run the following command with the local model directory.
 
 ```sh
-python tools/fabrication-train-language.py PATH_TO_MODEL tools/fabrication-data/inventory-gains.json
+python tools/fabrication-train-language.py PATH_TO_MODEL tools/fabrication-data/profile-gains.json --profiles --train 416 --test 96 --batch 8
 npm run build
 ```
 
-The script samples four independent part descriptions, their geometry, a color and three placements. It uses the game's inventory instructions and vocabulary. It fits 1,536 relative gains in the final RMS normalization layer. The validation phrases come from separate synonyms within each shape family. The loss measures the first token of each constrained choice given the correct preceding text. It cannot measure recognition of a completed object.
+The script samples four independent part descriptions and their shapes. Each of the 21 labels specifies a geometric form and standard proportions. For instance, a vertical panel and a horizontal slab both use the box primitive. The trainer reuses the shared chat prefix and fits 1,536 relative gains in the final RMS normalization layer. The validation phrases come from separate synonyms within each shape family. The loss measures the first token of each constrained shape choice given the correct preceding text. It cannot measure recognition of a completed object.
 
-The worker checks the model ID, parameter name, dimensions and original tensor digest before applying the gains. It blends half of the change into the in-memory layer while Qwen chooses the four primitives. It restores the original bytes before color and placement, and also on interruption. Other planner formats and the general chat model keep their original weights. A runtime without compatible tensor access keeps the stock model.
+The worker checks the model ID, parameter name, dimensions and original tensor digest before applying the gains. It scales each final RMSNorm weight by `1 + delta / 240` in memory while Qwen chooses the four geometric forms. It restores the original bytes before color and placement, and also on interruption. Other planner formats and the general chat model keep their original weights. A runtime without compatible tensor access keeps the stock model.
+
+To isolate this change in a browser comparison, use the same build and survey twice, with different output directories. Set `FABRICATION_TEST_STOCK_WEIGHTS=1` for the control and leave it unset for the tuned run. Check that part names match and the `adjusted` field is false for controls and true for tuned inventories. Shape choices can also affect the color and placement tokens that follow them.
 
 ## Local part fitting
 

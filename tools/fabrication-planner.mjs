@@ -64,9 +64,10 @@ const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
 const primitive=choice('box','ellipsoid','cylinder','cone','dome','torus','capsule','wedge','arch','spindle','frustum','roof');
+const profile=choice('block','panel','slab','column','bar','rod','disk','tube','bowl','ball','oval','cone','dome','ring','arch','wedge','roof','handle','wheel','blade','taper');
 const faceChoice=choice('above','below','front','left','right','back','sides','feet-4');
 const fourOf=items=>({type:'array',minItems:4,maxItems:4,items});
-const inventoryFormat={type:'array',minItems:4,maxItems:4,prefixItems:[fourOf({type:'string'}),fourOf(primitive),palette,
+const inventoryFormat={type:'array',minItems:4,maxItems:4,prefixItems:[fourOf({type:'string'}),fourOf(profile),palette,
   {type:'array',minItems:3,maxItems:3,items:faceChoice}]};
 
 function decodeInventory(rows,definition,label){
@@ -85,7 +86,7 @@ function decodeInventory(rows,definition,label){
     }
   }
   if(!Array.isArray(names)||names.length!==4||!names.every(n=>typeof n==='string'&&n.trim()&&n.length<=80)||
-    !Array.isArray(kinds)||kinds.length!==4||!kinds.every(s=>primitive.enum.includes(s))||
+    !Array.isArray(kinds)||kinds.length!==4||!kinds.every(s=>profile.enum.includes(s)||primitive.enum.includes(s))||
     !Array.isArray(faces)||faces.length!==3||!faces.every(s=>faceChoice.enum.includes(s))||!palette.enum.includes(color))return null;
   const assembly=definition&&assemblyLayout(data,definition,label);
   return assembly||resolveDetails(inventoryLayout(data,definition,label),definition,label,data);

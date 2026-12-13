@@ -11,7 +11,7 @@ import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
 import {runChat,samplerFault} from './webllm-chat.js';
 import {inventoryRequest,prepareInventoryTuning} from './fabrication-tuning.js';
-import gains from '../../tools/fabrication-data/inventory-gains.json' with {type:'json'};
+import gains from '../../tools/fabrication-data/profile-gains.json' with {type:'json'};
 
 const WEBLLM_URL='https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
@@ -37,7 +37,7 @@ async function loadLlm(model){
 async function chat(m){
   const e=await loadLlm(m.model),state={stop:false};
   live.set(m.id,state);
-  try{await runChat(e,m,state,post,inventoryRequest(m)?tune:null)}finally{live.delete(m.id)}
+  try{await runChat(e,m,state,post,inventoryRequest(m)&&!m.stockGeometry?tune:null)}finally{live.delete(m.id)}
 }
 
 /* ---- Kokoro ---- */

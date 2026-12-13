@@ -26,13 +26,16 @@ export function inferAssembly(names,definition,title){
 // Convert predicted relationships into measured surfaces. All horizontal
 // layers share one cursor. Side grips and covers follow its current radius.
 export function assemblyLayout(inventory,definition,title){
-  const [names,,color]=inventory;
+  const [names,profiles,color]=inventory;
   const graph=inferAssembly(names,definition,title);
   if(!graph||graph.confidence<.76)return null;
   const {root,edges,dimensions,evidence}=graph;
   const [width,height,depth,support,rise]=dimensions;
   const has=(feature,threshold=.62)=>edges[feature]>threshold;
   const slab=root==='slab',hull=root==='hull',shell=root==='shell';
+  // A stated count overrides the number of wheels the model happened
+  // to mention. Keep a single axle centered under the load.
+  const singleWheel=hull&&/\b(?:one|single|1) (?:\w+ )?wheel\b/.test(evidence);
   const recessed=root==='housing'&&/\b(?:drum|porthole|round (?:hatch|window))\b/.test(evidence);
   const access=has('access')||recessed&&has('access',.3);
   const controls=has('controls',.65)||access&&has('controls',.32);
@@ -52,7 +55,7 @@ export function assemblyLayout(inventory,definition,title){
   // Require positive evidence for a joint. A single broad noun is not
   // enough to replace the more specific surface or explicit graph solvers.
   if(slab&&!(rails||frame||adjustable||back&&(has('stretch')||rolling)||low&&/\b(?:table|slab|worktop)\b/.test(evidence)))return null;
-  if(hull&&!(steer&&has('roll')&&/\b(?:pedals?|vehicle|steering|handlebars?)\b/.test(evidence)))return null;
+  if(hull&&!singleWheel&&!(steer&&has('roll')&&/\b(?:pedals?|vehicle|steering|handlebars?)\b/.test(evidence)))return null;
   if(shell&&!(loop&&(lid||pour)&&/\b(?:vessel|pan|pot|dish|bowl|jar|jug|pitcher|bottle|tank|reservoir|liquid)\b/.test(evidence)))return null;
   if(root==='housing'&&!(chamber||bin||access||controls&&loop))return null;
   const tint=title.toLowerCase().split(/\W+/).find(a=>Object.hasOwn(fabricationColors,a));
@@ -68,9 +71,11 @@ export function assemblyLayout(inventory,definition,title){
   const row=(part,axis,count,span)=>parts.push(...repeatAlong(part,{axis,count,span}));
   const forward={rotate:[90,0,0]};
   const thin=slab||hull;
-  const w=clamp(width,.18,.86),h=clamp(height,thin ? .05 : .14,thin ? .11 : .64);
-  const d=clamp(depth,.20,.69),leg=clamp(support,.16,.48),upper=clamp(rise,.21,.51);
-  const truss=hull&&/\b(?:frame|truss|pedals?|spokes)\b/.test(evidence);
+  const primary=profiles[0];
+  const w=clamp(width,.18,.86),leg=clamp(support,.16,.48),upper=clamp(rise,.21,.51);
+  const h=clamp(height,thin ? .05 : .14,thin ? .11 : .64);
+  const d=clamp(depth,.20,.69)*(primary==='panel'&&root==='housing'&&!access&&!chamber&&!bin ? .42 : 1);
+  const truss=hull&&(singleWheel||/\b(?:frame|truss|pedals?|spokes)\b/.test(evidence));
   const upright=slab&&adjustable&&/\b(?:holding|display|upright|sheets)\b/.test(evidence);
   const round=shell||chamber&&!access;
   const radius=Math.min(w,d);
@@ -123,29 +128,32 @@ export function assemblyLayout(inventory,definition,title){
   }
 
   if(hull||rolling){
-    const count=/\b(three|3)\s+(?:\w+ )?wheels?\b/.test(evidence)?3:
+    const count=singleWheel?1:/\b(three|3)\s+(?:\w+ )?wheels?\b/.test(evidence)?3:
       /\b(two|2)\s+(?:\w+ )?wheels?\b/.test(evidence)?2:4;
     const r=clamp(d*(truss||rolling ? .58 : .39),.16,.33);
-    const fork=d*.89;
+    const fork=singleWheel?0:d*.89;
     const center=[0,-r*.84,0],rear=[0,.32,-d*.43],head=[0,.3,fork*.84];
-    if(truss){
+    if(truss&&!singleWheel){
       bar(center,rear,.045,main);
       bar(center,head,.045,main);
       bar(rear,head,.043,main);
     }
-    for(const z of [-fork,fork]){
+    for(const z of singleWheel?[0]:[-fork,fork]){
       const pair=count===4||count===3&&z<0;
       const reach=pair?w+.074:0;
-      bar([-(reach+.062),-r,z],[reach+.062,-r,z],.044,silver);
+      const axle=reach+(singleWheel ? .14 : .062);
+      bar([-axle,-r,z],[axle,-r,z],.044,silver);
       for(const x of pair?[-reach,reach]:[0]){
         add('torus',[x,-r,z],[r,.048,.048],black,{rotate:[0,0,90]});
         if(truss&&count<=3){
-          const spokes=count===2?[0,Math.PI/3,-Math.PI/3]:[0,Math.PI/2];
+          const spokes=count<=2?[0,Math.PI/3,-Math.PI/3]:[0,Math.PI/2];
           for(const a of spokes){
             const y=r*Math.sin(a),offset=r*Math.cos(a);
             bar([x,-r-y,z-offset],[x,-r+y,z+offset],.025,silver);
           }
-          bar([x,-r,z],center,.035,main);
+          if(singleWheel){
+            for(const side of [-1,1])bar([side*.105,-r,0],[0,.27,0],.035,main);
+          }else bar([x,-r,z],center,.035,main);
           if(z<0)bar([x,-r,z],rear,.035,main);
         }else{
           add('cylinder',[x,-r,z],[r-.034,.032,r-.034],silver,{rotate:[0,0,90]});
@@ -154,11 +162,15 @@ export function assemblyLayout(inventory,definition,title){
         }
       }
     }
-    if(steer&&!back){
+    if(steer&&!back&&!singleWheel){
       bar([0,-r,fork],[0,.65,fork*.8],.044,silver);
       bar([-.31,.65,fork*.8],[.31,.65,fork*.8],.044,trim);
     }
-    if(hull&&/\b(?:seat|saddle|sitting|seated|pedals?)\b/.test(evidence)){
+    if(singleWheel&&hull){
+      bar([0,.23,0],[0,.54,0],.043,silver);
+      if(/\b(?:seat|saddle|sitting|seated|pedals?)\b/.test(evidence))
+        add('ellipsoid',[0,.55,0],[.14,.065,.24],trim);
+    }else if(hull&&/\b(?:seat|saddle|sitting|seated|pedals?)\b/.test(evidence)){
       bar(truss?rear:[0,h-.04,rear[2]],[0,.41,rear[2]],.045,silver);
       add('ellipsoid',[0,.43,rear[2]],[.21,.07,.18],trim);
     }

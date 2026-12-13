@@ -87,6 +87,8 @@ const msg={id:1,model:'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC',messages:[{role:
 const run=async(e,m=msg,state={stop:false})=>{const out=[];await runChat(e,m,state,x=>out.push(x));return out.at(-1)};
 assert(!inventoryRequest(msg));
 assert(inventoryRequest({schema:{prefixItems:[{minItems:4,items:{type:'string'}},
+  {minItems:4,items:{enum:['slab','rod']}},{},{minItems:3}]}}));
+assert(!inventoryRequest({schema:{prefixItems:[{minItems:4,items:{type:'string'}},
   {minItems:4,items:{enum:['cylinder']}},{},{minItems:3}]}}));
 const gains={scale:240,delta:Array(1536).fill(5)};
 assert.equal(await prepareInventoryTuning({},msg.model,gains),null);
