@@ -6,6 +6,7 @@ import {textPropKind} from './fabrication-text.mjs';
 import weights from './fabrication-data/cue-weights.json' with {type:'json'};
 import {rankCues} from './fabrication-cues.mjs';
 import {predictPart,spatialLayout} from './fabrication-spatial.mjs';
+import {assemblyLayout,inferAssembly} from './fabrication-assembly.mjs';
 
 // Synthetic names keep object recognition out of the fixture. Swap a single relation
 // or part while leaving the subject and the rest of the model answer unchanged.
@@ -28,6 +29,56 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 }
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
+// Exercise joint completion separately from routing. The inventory alone
+// contains no usable nouns, so changing only the definition changes the graph.
+const unknown=[Array(4).fill('zorb'),...data.slice(1)];
+function complete(definition){
+  const plan=assemblyLayout(unknown,definition,'Red zorb');
+  assert(plan&&plan.parts.length<=24);
+  assert.equal(plan.parts[0].color,'#b53028');
+  const {sdf,bounds}=compileFabricationRecipe(plan);
+  assert(bounds.every(Number.isFinite));
+  for(const p of plan.parts)assert(Number.isFinite(sdf(...p.at)));
+  return plan.parts;
+}
+assert.equal(assemblyLayout(unknown,'unknown','zorb'),null);
+assert.deepEqual(inferAssembly(['lid','lid','lid','lid'],'rotating blades','').dimensions,
+  inferAssembly(['lid'],'rotating blades','').dimensions);
+const enclosure=complete('an electrical enclosure with a hinged hatch and buttons');
+assert(enclosure.some(p=>p.shape==='capsule'&&p.at[2]>enclosure[0].size[2]));
+for(const [word,count] of [['two',2],['three',3],['four',4]]){
+  const rolling=complete('a wheeled vehicle with '+word+' wheels and steering');
+  assert.equal(rolling.filter(p=>p.shape==='torus').length,count);
+}
+const screenFrame=complete('a flat table with a mirror and legs');
+assert(screenFrame.some(p=>p.at[2]<0&&p.at[1]>screenFrame[0].size[1]));
+const mixing=complete('a powered machine with a mixing chamber and cutting rotor');
+assert(mixing.some(p=>p.shape==='openTaper'));
+assert(mixing.some(p=>p.shape==='blade'));
+assert.equal(createPropNounDescriber({slicer:['flesh of an animal suitable for slicing']})('slicer'),
+  'flesh of an animal suitable for slicing');
+assert.equal(createPropNounDescriber({roaster:['flesh of an animal suitable for roasting']})('electric roaster'),
+  'an appliance for roasting');
+assert.equal(createPropNounDescriber({grain:['edible seeds'],crusher:['a drink made from juice used to crush with ice']})('grain crusher'),
+  'a kitchen appliance for crushing grain');
+assert.equal(createPropNounDescriber({})('paper maker'),'a machine for making paper');
+for(const definition of ['electric motor with an exposed blade and housing',
+  'equipment with a lightproof box and lens','a bag with handles and a lid']){
+  assert.equal(assemblyLayout(unknown,definition,'red zorb'),null);
+}
+const truss=complete('a vehicle with an open frame, pedals, three wheels and handlebars');
+assert.equal(truss.filter(p=>p.shape==='torus').length,3);
+assert(truss.some(p=>p.shape==='capsule'&&p.rotate?.some(v=>Math.abs(v)>5&&Math.abs(v)<85)));
+assert.equal(assemblyLayout(unknown,'a table with access from all sides','zorb'),null);
+const rollingSeat=complete('a seat with a backrest and wheels');
+assert(rollingSeat.some(p=>p.shape==='torus'));
+assert(rollingSeat.some(p=>p.at[1]>.2&&p.at[2]<0));
+const mirror=await generate(unknown,{definition:'a flat table with a mirror and legs'});
+assert.deepEqual(mirror,screenFrame);
+const copied='a flat table with a mirror and legs; used to hold a number of small objects for display';
+const echoed=[[copied,'zorb','zorb','zorb'],...unknown.slice(1)];
+assert.deepEqual(await generate(echoed,{definition:copied}),await generate(unknown,{definition:copied}));
+await assert.rejects(generate(echoed,{definition:'unrelated context'}));
 const original=await generate(data);
 // The same predicted primitive takes different proportions along its
 // mounting normal depending on the part description.

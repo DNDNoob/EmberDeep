@@ -1,6 +1,6 @@
 # Fabricator planner data
 
-The game loads the WordNet noun definitions from `physical-nouns.json.gz`. The corresponding license is in `WORDNET-LICENSE.txt`. The build embeds the two small learned files below. Training runs offline.
+The game loads the WordNet noun definitions from `physical-nouns.json.gz`. The corresponding license is in `WORDNET-LICENSE.txt`. The build embeds the learned weights below. Training runs offline.
 
 ## Physical attributes
 
@@ -33,6 +33,19 @@ npm run build
 Training uses synthetic examples of isolated parts with randomized parent dimensions, modifiers, material cues and noisy hints. The network receives a local part word, the root or child role, optional descriptors, shape and placement hints, and three relative parent extents. It predicts a primitive, mounting face or repeat pattern, color class, three dimensions and three face offsets. The shared layout solver orients the part using its mounting face. Explicit geometry requests and existing constraints for more complex assemblies retain their original paths.
 
 The browser evaluates these weights locally while decoding the existing inventory response. This adds no text generation or service call. Unsupported terms or invalid assemblies fall back to the inventory solver. Synthetic validation measures interpolation on familiar part vocabulary. Use a separate set of unseen prop prompts and inspect rendered previews to assess recognition.
+
+## Joint assembly completion
+
+Run the following commands from the repository root with Python and PyTorch installed.
+
+```sh
+python tools/fabrication-train-assembly.py tools/fabrication-data/assembly-weights.json
+npm run build
+```
+
+The trainer samples compatible surfaces, attached parts, supports and dimensions as a complete assembly. It masks some parts, introduces distractors and varies the descriptions. It holds out whole combinations of parts before fitting. Validation scores the quantized weights on the held-out combinations. These scores describe the synthetic generator and cannot establish how well players will recognize a prop.
+
+The short inventory planner evaluates the new weights locally on the same four part names and dictionary gloss. Repeated terms count once. The decoder estimates one of four supporting geometries, the presence of related parts and five dimensions. Geometry constraints fit attachments to their parent surfaces and cap the resulting plan at 24 parts. When supporting evidence is weak the original inventory and detail solvers take over. Explicit layout prompts continue through their original route.
 
 ## Validation
 

@@ -18,6 +18,17 @@ export function createPropNounDescriber(nouns){
         // A compound may only match its last word. A use-specific sense of the
         // modifier supplies a better clue than an unrelated vehicle or location.
         const modifier=start>0?nouns[terms[start-1]]?.[0]:'';
+        if(modifier&&/\b(?:nourishment|edible|ingredient|food|fruit|vegetable)\b/.test(modifier)&&
+            /\b(?:juice|beverage|drink|alcohol)\b/.test(first)&&/er$/.test(match)){
+          const verb=match.slice(0,-2);
+          if(first.includes('to '+verb+' '))return 'a kitchen appliance for '+verb+'ing '+terms[start-1];
+        }
+        // A bare suffix can describe the food instead of the implement
+        // performing the action. Recover the verb without naming a prop.
+        if(start>0&&/(?:er|or)$/.test(match)&&/^flesh of\b/.test(first)){
+          const action=/\bsuitable for ([a-z]+ing)\b/.exec(first)?.[1];
+          if(action&&action.startsWith(match.slice(0,-2)))return 'an appliance for '+action;
+        }
         // A compound referring to an artifact may share a noun with a plant
         // part. Omit unrelated biological context when no artifact sense exists.
         if(modifier&&/\b(?:room|building|workplace|equipment|appliance)\b/.test(modifier)&&
@@ -40,6 +51,7 @@ export function createPropNounDescriber(nouns){
         return parentGloss&&(physical||parentGloss.length>gloss.length&&!/\b(?:plant|buildings|location|place|district)\b/.test(parentGloss))?gloss+'. '+parentGloss:gloss;
       }
     }
+    if(terms.length>1&&terms.at(-1)==='maker')return 'a machine for making '+terms.slice(0,-1).join(' ');
     return '';
   };
 }

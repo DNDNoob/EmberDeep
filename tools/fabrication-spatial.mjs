@@ -2,6 +2,7 @@
 // receive an object name or ID. A part may be a support or a supported part.
 import weights from './fabrication-data/spatial-weights.json' with {type:'json'};
 import {fabricationColors,readFabricationLayout} from './fabrication-layout.mjs';
+import {decodeGeometry} from './fabrication-cues.mjs';
 
 const tokens=text=>text.toLowerCase().match(/[a-z]+/g)??[];
 const roleWord=(role,word)=>[word,word.replace(/s$/,''),word+'s'].find(w=>weights.roles[role].includes(w));
@@ -18,17 +19,7 @@ export function predictPart(word,attributes,parent,shapeHint,faceHint){
     if(modifiers.test(a))keys.push(a);
     if(Object.hasOwn(paint,a))keys.push('mat:'+paint[a]);
   }
-  const width=Object.keys(weights.vocab).length;
-  let state=new Float32Array(width+3);
-  for(const key of keys)if(Object.hasOwn(weights.vocab,key))state[weights.vocab[key]]=1;
-  state.set(parent?parent.map(v=>v/span):[.75,1,.75],width);
-  for(const [i,[scale,matrix]] of weights.layers.entries()){
-    state=matrix.map(row=>{
-      let value=row.at(-1);
-      for(let i=0;i<state.length;i++)value+=row[i]*state[i];
-      return scale*(i===0?Math.max(value,0):value);
-    });
-  }
+  const state=decodeGeometry(weights,keys,parent?parent.map(v=>v/span):[.75,1,.75]);
   const [shape,face,material]=weights.labels.map(names=>{
     const logits=state.splice(0,names.length);
     return names[logits.indexOf(Math.max(...logits))];
