@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict';
-import {patchProjection,runChat} from './fabrication-parts-trial.mjs';
+import {adapterLayers,patchProjection,runChat} from './fabrication-parts-trial.mjs';
+
+assert.deepEqual(adapterLayers({columns:42}),[{columns:42,layer:27}]);
+const layers=[{layer:26},{layer:27}];
+assert.deepEqual(adapterLayers({layers}),layers);
+for(const invalid of [[],[layers[0]],[layers[0],layers[0]],[{layer:24},layers[1]]]){
+  assert.throws(()=>adapterLayers({layers:invalid}),/layers/);
+}
 
 const original=new Uint8Array(1536*8960/2).fill(0x77);
 const data=new ArrayBuffer(1538*2);

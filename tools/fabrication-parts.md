@@ -16,6 +16,23 @@ The trainer captures activations once and fits a rank-16 update to the final MLP
 
 Keep the generated files local. `frozen.pt` includes the original output embedding matrix. Use `--reuse` only with identical model, tokenizer, captions, lexicon and system text. `adapter.pt` holds the two factors and channel indices. `parts.json` holds the small compressed 4-bit code changes for the browser experiment.
 
+## Two-layer trial
+
+For the larger experiment use Transformers 4.55 with the same local checkpoint. Keep a separate output directory for each experiment. The example check runs on CPU. Pass a pipe-separated survey file to check for overlapping prompt strings.
+
+```powershell
+$dir = '.fabrication-cache/parts-deep'
+$base = '.fabrication-cache/weights-30m/base'
+python tools/fabrication-part-examples.py $base --survey path/to/test.txt
+python tools/fabrication-train-deep.py $base $dir
+```
+
+Training uses 80 labeled objects, 240 variations in wording, 352 combinations of parts sampled from objects sharing a body noun, and 352 synthetic prompts listing the visible parts in shuffled order. The last two groups test the model's ability to read context. This gives 1,024 inputs with 593 distinct ordered answers. The 16 validation objects stay separate. The synthetic designs can contain implausible combinations, so measure performance independently on ordinary short prompts.
+
+The trainer caches the frozen input to the final transformer block and the selected activation channels in the preceding block. It learns two rank-16 updates on 384 channels each, totaling 61,440 parameters. It recomputes the final attention block with the lower update active. Alongside token cross-entropy, training discourages continuing an earlier phrase when the target phrase differs at the next token. Selection uses validation cross-entropy plus the fraction of supervised positions where the top prediction would follow a prior phrase instead of the target. Evaluation in the browser separately checks for completed duplicate phrases.
+
+Keep `deep.pt` local and use `--reuse` only with the same inputs and capture settings. The two-layer `parts.json` contains both updates. The browser trial verifies both packed weight hashes before enabling the changes. The game uses its normal shape tuning after it finishes generating the part names.
+
 ## Compare in EmberDeep
 
 Use a current game build and a WebGPU browser with the tested WebLLM model. Set the survey to short prompts handled by the four-part planner. Use fresh screenshot directories for each comparison. Each trial asserts that the adapter ran and that every prompt completed in one call under five seconds after warm-up. Failures remain in the results file. Ignore any screenshot whose row reports an error.

@@ -4,7 +4,10 @@ import {runChat as chat} from '../src/ai/webllm-chat.js';
 export {inventoryRequest} from '../src/ai/fabrication-tuning.js';
 export {samplerFault} from '../src/ai/webllm-chat.js';
 
-const baseHash='7cf9c898bf27604c1cb4d2dff0add446ccb185294c5e73499e72fb261ec4e41e';
+const baseHashes={
+  26:'fa136f5644c21f062c68a9042aa0a468f81fc2e0967ddf7774fd5eb01e1537a3',
+  27:'7cf9c898bf27604c1cb4d2dff0add446ccb185294c5e73499e72fb261ec4e41e',
+};
 const rows=1536,width=8960;
 
 // A frozen group scale means we can apply signed nibble deltas directly to
@@ -34,33 +37,55 @@ export function patchProjection(original,columns,data){
   return {updated,edits};
 }
 
+async function projectionSwitch(pipeline,metadata,patch,layer){
+  const {params}=pipeline;
+  const name='model.layers.'+layer+'.mlp.down_proj.q_weight';
+  const slot=metadata.params.findIndex(p=>p.name===name);
+  if(slot<0)throw Error('Missing Qwen projection '+layer);
+  const tensor=params.get(slot);
+  if(tensor.dtype!=='uint32'||String(tensor.shape)!=='1536,1120')throw Error('Unknown Qwen layout');
+  const original=await pipeline.copyTensorToCPUBytes(tensor);
+  const hash=await crypto.subtle.digest('SHA-256',original);
+  if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==baseHashes[layer])
+    throw Error('Unexpected Qwen projection '+layer);
+  const blob=new Blob([Uint8Array.fromBase64(patch.packed)]);
+  const data=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const {updated,edits}=patchProjection(original,patch.columns,data);
+  if(!edits||edits!==patch.edits)throw Error('Invalid edit count');
+  return active=>params.get(slot).copyFromRawBytes(active?updated:original);
+}
+
+export function adapterLayers(patch){
+  if(!Object.hasOwn(patch,'layers'))return [{...patch,layer:27}];
+  const {layers}=patch;
+  if(!Array.isArray(layers)||layers.length!==2||layers[0]?.layer!==26||layers[1]?.layer!==27)
+    throw Error('Expected Qwen layers 26 and 27');
+  return layers;
+}
+
 export async function prepareInventoryTuning(engine,id,weights){
   const tune=await prepare(engine,id,weights);
   if(!tune)return null;
   const pipeline=engine.loadedModelIdToPipeline.get(id);
-  const {tvm,vm,params}=pipeline;
+  const {tvm,vm}=pipeline;
   tvm.beginScope();
   try{
     const metadata=JSON.parse(vm.getFunction('_metadata')().toString());
-    const slot=metadata.params.findIndex(p=>p.name==='model.layers.27.mlp.down_proj.q_weight');
-    if(slot<0)throw Error('Missing final projection');
-    const tensor=params.get(slot);
-    if(tensor.dtype!=='uint32'||String(tensor.shape)!=='1536,1120')throw Error('Unknown Qwen layout');
-    const original=await pipeline.copyTensorToCPUBytes(tensor);
-    const hash=await crypto.subtle.digest('SHA-256',original);
-    if(Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')!==baseHash)
-      throw Error('Unexpected Qwen projection');
-    const patch=__PART_ADAPTER__;
-    const blob=new Blob([Uint8Array.fromBase64(patch.packed)]);
-    const data=await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-    const {updated,edits}=patchProjection(original,patch.columns,data);
-    if(!edits||edits!==patch.edits)throw Error('Invalid edit count');
+    const switches=[];
+    // Check every tensor before modifying any of them.
+    for(const patch of adapterLayers(__PART_ADAPTER__)){
+      switches.push(await projectionSwitch(pipeline,metadata,patch,patch.layer));
+    }
     tune.parts=active=>{
       tvm.beginScope();
-      try{params.get(slot).copyFromRawBytes(active?updated:original)}
+      try{for(const apply of switches)apply(active)}
       finally{tvm.endScope()}
     };
     return tune;
+  }catch(err){
+    // The normal worker tolerates missing tuning. A trial has to fail visibly.
+    postMessage({type:'error',error:String(err)});
+    throw err;
   }finally{tvm.endScope()}
 }
 
