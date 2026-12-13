@@ -3,6 +3,8 @@ import {createFabricationPlanner} from './fabrication-planner.mjs';
 import {compileFabricationRecipe,validateFabricationRecipe} from './fabrication-recipe.mjs';
 import {createPropNounDescriber} from './fabrication-lexicon-core.mjs';
 import {textPropKind} from './fabrication-text.mjs';
+import weights from './fabrication-data/cue-weights.json' with {type:'json'};
+import {rankCues} from './fabrication-cues.mjs';
 
 // Synthetic names keep object recognition out of the fixture. Swap a single relation
 // or part while leaving the subject and the rest of the model answer unchanged.
@@ -26,6 +28,95 @@ async function generate(data,{label='Red zorb',definition=''}={}){
 
 const data=[['hull','adapter','fin','trim'],['box','dome','wedge','cylinder'],'teal',['above','left','front']];
 const original=await generate(data);
+// Features can appear in definitions or in a single inventory reply. Repeating
+// one prediction should not increase confidence or create duplicate banks.
+assert.deepEqual(rankCues('vents',weights),rankCues('vents; vents; vents',weights));
+const same=words=>[words,...data.slice(1)];
+const vented=await generate(same(Array(4).fill('ventilation slots')));
+assert.equal(vented.filter(p=>p.shape==='slottedPlate').length,1);
+const display=await generate(same(['shell','digital display','buttons','slots']));
+assert(display.some(p=>p.shape==='slottedPlate'));
+assert.equal(display.length,15);
+assert.equal(display[0].color,'#b53028');
+assert(display.slice(-12).every(p=>p.at[1]+p.size[1]<display[2].at[1]-display[2].size[1]));
+const pleats=await generate(same(['shell','bellows','keys','end frame']));
+assert(pleats.length>12&&pleats.length<=24);
+const strings=await generate(same(['body','long neck','strings','bridge']));
+const coveredStrings=await generate(same(['body','keyboard','tuned strings','hammers']));
+assert(strings.some(p=>p.at[1]>1));
+assert(!coveredStrings.some(p=>p.at[1]>1));
+assert(coveredStrings.filter(p=>p.color==='#eee3c4').length>=7);
+const wireForm=await generate(same(['bent wire','spring','loop','end']));
+assert(wireForm.every(p=>p.shape==='capsule'));
+assert(wireForm.length<=24);
+const explicitBars=await generate(same(['frame','strings','frets','fingerboard']),
+  {definition:'parallel bars of different lengths'});
+assert.equal(explicitBars.length,10);
+assert(explicitBars[2].size[2]>explicitBars.at(-1).size[2]);
+const face=await generate(same(['dial','hour hand','minute hand','pointer']));
+assert.equal(face.filter(p=>p.shape==='box').length,12);
+const rotor=await generate(same(['platform','rotating disc','pivot','lever']));
+assert(rotor.some(p=>p.shape==='capsule'));
+const tubeBank=await generate(same(['straight tube','flared bell','mouthpiece','finger holes']));
+assert.equal(tubeBank.filter(p=>p.bore==='through').length,3);
+const fitted=await generate(['cylindrical','hollow','balanced','gray',['level grip']],
+  {definition:'a deep vessel with a spout, a handle and a lid'});
+assert(fitted.some(p=>p.shape==='ovalRim')&&fitted.some(p=>p.bore==='tip'));
+const closed=await generate(['cylindrical','hollow','balanced','gray',['level grip']],
+  {definition:'a deep vessel with a handle and a lid'});
+assert(!closed.some(p=>p.bore==='tip')&&closed.some(p=>p.shape==='ovalRim'));
+// Use the same invented noun and vary only the physical constraints. Probe the
+// interior and the actual through-holes, rather than just checking shape names.
+const shell=await generate(['cupped','hollow','wide','silver',[]],{definition:'a rounded bowl'});
+const perforated=await generate(['cupped','perforated','wide','silver',['two side loops']],
+  {definition:'a perforated bowl with handles'});
+assert.equal(shell.length,1);
+assert.equal(perforated.filter(p=>p.shape==='ovalRim').length,2);
+const solidField=compileFabricationRecipe({parts:shell}).sdf;
+const openField=compileFabricationRecipe({parts:perforated}).sdf;
+const [radius,height]=shell[0].size;
+const fraction=2/4.8;
+const y=height*(2*fraction-1);
+const wallX=radius*Math.sqrt(1-(1-fraction)**2);
+assert(solidField(0,y,0)>0&&solidField(wallX,y,0)<0);
+assert(openField(wallX,y,0)>0&&openField(0,-height+.015,0)<0);
+const wire=await generate(['oval','wire loops','tall','gray',['grip underneath']],{definition:'a coil of wires'});
+const wireField=compileFabricationRecipe({parts:wire}).sdf;
+assert(wireField(0,0,0)>0&&wireField(wire[0].size[0]*.8,0,0)<0);
+assert(wireField(0,-wire[0].size[1],0)<0);
+await assert.rejects(generate(['cupped','hollow','wide','silver',['invalid']],{definition:'a rounded bowl'}));
+const passage=await generate(['flared','through','balanced','red',['outlet tube']],
+  {definition:'a conical shape with a narrower opening at one of its two ends'});
+const passageField=compileFabricationRecipe({parts:passage}).sdf;
+for(let height=-1; height<.4; height+=.02)assert(passageField(0,height,0)>0,'the bore stays clear through the joint');
+const compound=createPropNounDescriber({zorbring:['a thin ring'],ring:['a solid disk']});
+assert.equal(compound('zorb ring'),'a thin ring');
+// The same head accepts different grips and cuts, including a clear opening at its center.
+const implement={definition:'a flat utensil with perforations'};
+const holes=await generate(['metal plate','plate','above','holes','gray'],implement);
+const slots=await generate(['metal plate','plate','loop','slots','gray'],implement);
+assert.equal(holes[0].shape,'perforatedPlate');
+assert.equal(slots[1].shape,'ovalRim');
+assert(holes[1].at[1]>holes[0].size[1]);
+const holesField=compileFabricationRecipe({parts:holes}).sdf;
+const slotsField=compileFabricationRecipe({parts:slots}).sdf;
+assert(holesField(0,0,0)>0&&holesField(.068,.068,0)<0);
+assert(slotsField(0,.068,0)>0&&holesField(0,.068,0)<0);
+const redirected=createPropNounDescriber({zorb:['a greeble that runs for one minute'],greeble:['two chambers joined by a narrow passage']});
+assert(redirected('zorb').includes('narrow passage'));
+const subclass=createPropNounDescriber({zorb:['a deep greeble with a handle for heating liquids'],greeble:['a wide vessel']});
+const deep=await generate(['cylindrical','hollow','balanced','gray',['level grip']],{definition:subclass('zorb')});
+assert.equal(deep[0].shape,'openShell');
+assert(deep[1].at[0]>deep[0].size[0]);
+const bundle=await generate(['fibers','taper','above','bristles','gray'],{definition:'a bundle of fibers tied to a long handle'});
+assert(bundle[0].at[0]<0&&bundle[10].at[0]>0&&bundle.at(-1).at[1]>0);
+await assert.rejects(generate(['metal plate','plate','above','glass','gray'],implement));
+const tube=await generate(['tubular','drum','none','glass','gray'],{definition:'a viewing tube'});
+const parallel=await generate(['tubular','drum','none','glass','gray'],{definition:'two parallel tubes side by side'});
+assert.equal(parallel.length,2*tube.length+1);
+assert(parallel[0].at[0]<0&&parallel[1].at[0]>0);
+const digits=await generate(['hinge','shaft','loop','point','wood'],{definition:'two hinged arms for taking hold of objects'});
+assert.equal(digits.filter(p=>p.shape==='ovalRim').length,2);
 const grid=await generate(['cord grid','grip','oval','red','tall',0],
   {definition:'an oval frame with interlaced cords and a handle'});
 assert(grid.some(p=>p.shape==='ovalRim')&&grid.some(p=>p.shape==='ovalMesh'));
