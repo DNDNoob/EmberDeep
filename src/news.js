@@ -7,6 +7,8 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-12',title:'Props with better proportions',
+    body:'The Fabricator now fits more parts to the shape underneath them. Try describing a low seat, a tall frame, or a wide panel and see how the proportions change.'},
   {date:'2026-12-12',title:'A better fit for small parts',
     body:'The Fabricator now sizes panels, posts, and controls according to where they attach. Try a short prompt and check the preview from a few angles.'},
   {date:'2026-12-12',title:'Small details on printed props',

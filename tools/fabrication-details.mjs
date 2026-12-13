@@ -19,6 +19,10 @@ export function resolveDetails(plan,definition,label,inventory){
   // Use the shared frame/rail solver even outside the explicit layout path.
   const bars=inventory&&composeFabricationBars(definition.toLowerCase(),label,tint);
   if(bars)return validateFabricationRecipe({parts:bars});
+  // A hollow arch with paired side pieces has a stronger silhouette
+  // than a generic front panel inferred from an audio or display cue.
+  if(plan.parts[0].shape==='arch'&&plan.parts.some(p=>p.subtract)&&
+      plan.parts.filter(p=>!p.subtract).length>=3)return plan;
   const main=tint??plan.parts[0].color;
   const trim=main===black?silver:black;
   const parts=[];

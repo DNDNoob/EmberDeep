@@ -4,6 +4,7 @@ import {fabricationColors,readFabricationLayout} from './fabrication-layout.mjs'
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {repeatAlong,repeatFabricationPart} from './fabrication-patterns.mjs';
 import {validateFabricationRecipe} from './fabrication-recipe.mjs';
+import {spatialLayout} from './fabrication-spatial.mjs';
 
 const swatch=new RegExp('\\b('+Object.keys(fabricationColors).join('|')+')\\b','i');
 const solids={cube:'box',block:'box',brick:'box',slab:'box',box:'box',cylinder:'cylinder',sphere:'sphere',cone:'cone',torus:'torus',pyramid:'roof'};
@@ -174,6 +175,11 @@ export function inventoryLayout([names,shapes,color,faces],definition,prompt){
     shape='box';size=[6,24,2];
   }
   const dial=has(/\b(?:dial|hour hand|timepiece)\b/);
+  if(!(dial||leaves||tube||shelves||pairedCups||band||figure||upright||rolled||strings||flat&&wheeled||
+      vessel||drawers||access||pickups||heavy||light||layered||gripTool||neck||radial)){
+    const fitted=spatialLayout([words,shapes,color,faces],definition.toLowerCase(),tint,title);
+    if(fitted)return fitted;
+  }
   if(dial){shape='cylinder';size=[18,3,18]}
   const main=petals?paint:tint??paint;
   const rows=[['body',shape,main,...size,'base'].join(' ')];

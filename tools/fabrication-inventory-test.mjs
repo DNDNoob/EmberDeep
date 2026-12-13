@@ -5,6 +5,7 @@ import {createPropNounDescriber} from './fabrication-lexicon-core.mjs';
 import {textPropKind} from './fabrication-text.mjs';
 import weights from './fabrication-data/cue-weights.json' with {type:'json'};
 import {rankCues} from './fabrication-cues.mjs';
+import {predictPart,spatialLayout} from './fabrication-spatial.mjs';
 
 // Synthetic names keep object recognition out of the fixture. Swap a single relation
 // or part while leaving the subject and the rest of the model answer unchanged.
@@ -150,6 +151,36 @@ assert(original[2].at[0]<0&&reversed[2].at[0]>0);
 assert(original[3].at[2]>0&&reversed[3].at[2]<0);
 const rest=[['seat','legs','backrest','base'],...data.slice(1)];
 const upright=await generate(rest);
+const standard=await generate(rest,{definition:'a seat on legs'});
+const low=await generate(rest,{definition:'a low seat on legs'});
+assert.equal(standard.length,6);
+assert.equal(low.length,5);
+assert(standard.find(p=>p.at[1]>standard[0].at[1]).at[2]<-standard[0].size[2]*.6);
+assert(low.at(-1).size[1]<standard.at(-1).size[1]*.75);
+const wide=predictPart('seat',['wide'],null);
+const narrow=predictPart('seat',['narrow'],null);
+assert(wide.size[0]>narrow.size[0]*1.5);
+const tall=predictPart('legs',['metal','tall'],wide.size);
+assert.equal(tall.material,'silver');
+assert.equal(tall.face,'feet-4');
+assert.equal(predictPart('zorb',[],null),null);
+assert.equal(spatialLayout(data,'an unknown shape'),null);
+const faceA=predictPart('panel',[],[23,12,10]);
+const faceB=predictPart('panel',[],[12,23,10]);
+assert(faceA.size[0]>faceB.size[0]&&faceA.size[1]<faceB.size[1]);
+const paired=await generate(same(['earpieces','housing','headband','battery']),
+  {definition:'an acoustic transducer held over the ear'});
+assert.equal(paired[0].shape,'arch');
+assert(paired.some(p=>p.subtract));
+const bank=await generate(same(Array(4).fill('hooks')),{definition:'a beam with hooks'});
+assert.equal(bank.length,5);
+assert.equal(new Set(bank.slice(1).map(p=>p.at[0])).size,4);
+const carried=await generate(same(['handle','base','lid','wheel']),{definition:'cases for carrying things'});
+assert.equal(carried[0].shape,'box');
+assert(carried.some(p=>p.shape==='arch'));
+assert(carried.some(p=>p.subtract&&carried[p.cutFor].shape==='arch'));
+const repeatedBlade=await generate(same(Array(4).fill('blade')),{definition:'an appliance with rotating blades'});
+assert(repeatedBlade.filter(p=>p.shape==='blade').length>=2);
 const backless=await generate(rest,{definition:'a seat without a back or arms'});
 assert.equal(upright.length,6);
 assert.equal(backless.length,5);

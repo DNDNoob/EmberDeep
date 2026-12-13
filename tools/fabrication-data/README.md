@@ -21,6 +21,19 @@ The script samples four independent part descriptions, their geometry, a color a
 
 The worker checks the model ID, parameter name, dimensions and original tensor digest before applying the gains. It blends half of the change into the in-memory layer while Qwen chooses the four primitives. It restores the original bytes before color and placement, and also on interruption. Other planner formats and the general chat model keep their original weights. A runtime without compatible tensor access keeps the stock model.
 
+## Local part fitting
+
+The short inventory planner can fit parts with a small quantized network. Rebuild its weights from the repository root with Python and PyTorch.
+
+```sh
+python tools/fabrication-train-spatial.py tools/fabrication-data/spatial-weights.json
+npm run build
+```
+
+Training uses synthetic examples of isolated parts with randomized parent dimensions, modifiers, material cues and noisy hints. The network receives a local part word, the root or child role, optional descriptors, shape and placement hints, and three relative parent extents. It predicts a primitive, mounting face or repeat pattern, color class, three dimensions and three face offsets. The shared layout solver orients the part using its mounting face. Explicit geometry requests and existing constraints for more complex assemblies retain their original paths.
+
+The browser evaluates these weights locally while decoding the existing inventory response. This adds no text generation or service call. Unsupported terms or invalid assemblies fall back to the inventory solver. Synthetic validation measures interpolation on familiar part vocabulary. Use a separate set of unseen prop prompts and inspect rendered previews to assess recognition.
+
 ## Validation
 
 Run `node tools/fabricator_local_check.mjs` and `node tools/fabrication-inventory-test.mjs`. For a browser comparison set `FABRICATION_TEST_BROWSER_MODEL=1`, set `FABRICATION_TEST_SURVEY` to prompts separated by vertical bars, set `SHOTS` to an output directory, and run `node tools/fabrication_test.mjs`. The resulting `game-comparison.json` records the model response, number of generation attempts, use of the adjustment, and elapsed time after warmup.
