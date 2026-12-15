@@ -120,5 +120,58 @@ planner.loading=Promise.resolve();planner.state='ready';
 r=await build('a purple kite with a long tail',true);
 assert(/tripped on its own answer/.test(r.message),r.message);
 console.log('a planner that keeps faulting moves to the 32-bit build');
+
+// the load check: a browser and graphics card that scramble the model's maths (Andrew's Chrome on an RTX 5070 Ti wrote
+// "Theal of is." for the capital of France) set the model aside instead of retrying, and the AI helper plans instead
+const {probeChat,probeOk}=await import(root+'src/ai/webllm-chat.js');
+assert(probeOk('Paris.')&&probeOk(' paris')&&!probeOk('Theal of is.')&&!probeOk('')&&!probeOk(null));
+eng={reqs:[],resets:0,resetChat(){eng.resets++},chat:{completions:{async create(req){eng.reqs.push(req);return {choices:[{message:{content:'Paris'}}]}}}}};
+assert.equal(await probeChat(eng,'Qwen3-1.7B-q4f16_1-MLC'),'Paris');
+assert(eng.reqs[0].temperature===0&&eng.reqs[0].stream===false&&eng.reqs[0].extra_body?.enable_thinking===false&&eng.resets===1);
+const loads=[];
+const fakeLoader=(...probes)=>({postMessage(m){
+  if(m.type==='load'){loads.push(m.model);const probe=probes.shift();setTimeout(()=>planner.message({type:'ready',probe}))}
+  else if(m.type==='chat')asked.push(m);
+},terminate(){this.gone=true}});
+// nonsense: the model is set aside and remembered, with no second download of the 32-bit build
+saved.delete('f32:'+planner.name);planner.loading=null;planner.state='off';planner.ladder=new Ladder(undefined,{firstWords:4});
+let w=planner.w=fakeLoader('Theal of is.');
+await assert.rejects(planner.load(),e=>e.scrambled===true);
+assert.deepEqual(loads,['Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC']);
+assert(planner.state==='scrambled'&&!planner.able()&&w.gone&&planner.w===null,'set aside, worker freed');
+assert(planner.scrambledHere(),'remembered for this browser');
+// no helper running: the panel says what's wrong and what to do, and the browser's model isn't asked
+asked.length=0;
+r=await build('a red crate with a brown lid',true);
+assert(/scrambled answers/.test(r.message)&&/AI helper/.test(r.message)&&asked.length===0,r.message);
+// a fresh page: the remembered verdict skips the 1 GB load
+planner.loading=null;planner.state='off';loads.length=0;
+await assert.rejects(planner.load(),e=>e.scrambled===true);
+assert.equal(loads.length,0,'no load once remembered');
+// the AI helper plans instead, with the planner's own request
+const {useFabricationHelper}=await import(root+'src/ai/fabricate-local.js');
+const helped=[];let helperReply={text:'body box red 12 10 12 base\nlid box brown 13 2 13 above body\n'};
+useFabricationHelper({on:()=>false,ask:async(path,body)=>{helped.push({path,body});return body.warm?{ok:true}:helperReply}});
+r=await build('a wooden chest with an iron lid',true);
+assert.equal(r.message,'This browser cannot build props.','planned by the helper: '+r.message);
+const planCall=helped.find(h=>!h.body.warm);
+assert(helped.some(h=>h.path==='/fabricate'&&h.body.warm),'the helper loads its model while the player types');
+assert(planCall.path==='/fabricate'&&planCall.body.system&&planCall.body.prompt&&planCall.body.options?.seed===212,JSON.stringify(planCall));
+assert.equal(asked.length,0,'the scrambled browser model is never asked');
+// the helper is up but Ollama lacks the planner model: say which command fixes it
+helperReply={error:'model',model:'qwen2.5-coder:1.5b'};
+r=await build('a green wagon with four wheels',true);
+assert(/ollama pull qwen2\.5-coder:1\.5b/.test(r.message),r.message);
+// the helper isn't running
+helperReply=null;
+r=await build('a tall yellow lamp post',true);
+assert(/scrambled answers/.test(r.message)&&/Start the AI helper/.test(r.message),r.message);
+// turning the setting off and on tests again; a working model passes and plans as before
+ai.setLocalAi(false);ai.setLocalAi(true);
+assert(!planner.scrambledHere()&&planner.state==='off');
+planner.loading=null;loads.length=0;w=planner.w=fakeLoader('Paris');
+await planner.load();
+assert.equal(planner.state,'ready');assert.equal(loads.length,1);
+console.log('a model that gives scrambled answers is set aside and the AI helper plans');
 console.log('fabricator local check ok');
 process.exit(0);

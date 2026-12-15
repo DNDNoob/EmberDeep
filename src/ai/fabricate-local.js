@@ -6,6 +6,10 @@
    the browser's model is the only planner, so it keeps answering even after slow answers instead of resting. Picture-based props always go to the service,
    because their reference sheet comes from OpenAI's paid image model, which needs Andrew's key.
 
+   When this browser's model gives scrambled answers (see probeChat in webllm-chat.js), or the AI helper is turned on in
+   Settings, the plan comes from the AI helper on this computer instead (tools/mimic_brain.py, /fabricate), which asks
+   Ollama's qwen2.5-coder:1.5b, the same model the fabrication service plans with.
+
    A prop built here is kept in the browser's Cache Storage under its SHA-256 (the same id the service gives it), so it
    survives a reload, and is sent to everyone in the room so they can see it once it's placed. */
 import {createFabricationPlanner} from '../../tools/fabrication-planner.mjs';
@@ -14,9 +18,19 @@ import {textPropKind} from '../../tools/fabrication-text.mjs';
 import {FABRICATION_PAGES_URL,MAX_FABRICATION_BYTES,decodeFabricationMesh,fabricationScaleFor,validFabricationAsset} from '../fabrication-protocol.js';
 import {planner,bakeTextProp,localAiEnabled} from './local-ai.js';
 
+/* The AI helper on this computer, given by game.js: {on: the helper is turned on in Settings, ask(path, body, signal): its JSON or null}.
+   It plans first when it's turned on, and whenever this browser's own model gives scrambled answers. */
+let helper=null,helperAsks=0;
+export function useFabricationHelper(h){helper=h}
+const scrambled=()=>planner.state==='scrambled'||planner.scrambledHere();
+const helperFirst=()=>!!helper&&(helper.on()||scrambled());
+const HELPER_MISSING='This browser gives the AI model scrambled answers on this computer’s graphics card (a browser bug, not something you did), so it can’t plan props here. Start the AI helper on this computer (the NPC voices starter), then try again.';
+const pullMessage=model=>`The AI helper is running, but Ollama doesn’t have ${model} yet. Run “ollama pull ${model}” on this computer, then try again.`;
+
 // what the panel says when this computer's planner can't take a prop
 export function plannerUnavailable(){
   if(!localAiEnabled())return 'Turn on “Run AI on this computer” in Settings to build this prop here.';
+  if(scrambled())return HELPER_MISSING;
   if(planner.state==='unsupported')return 'This browser has no WebGPU, so only mugs, balls, bushes and pines can be built here.';
   if(planner.ladder.away===Infinity)return 'The Fabricator’s model could not start on this computer. Turn “Run AI on this computer” off and on in Settings to try again.';
   return 'The model on this computer is resting after slow answers. It tries again in a few minutes.';
@@ -38,6 +52,14 @@ function describer(){
 
 // the planner's model call, answered by the browser's model (see chat() in fabrication-planner.mjs)
 async function transport(system,prompt,options,signal,planFromFeatures,format){
+  if(helperFirst()){
+    helperAsks++;
+    const j=await helper.ask('/fabricate',{system,prompt,options,format},signal);
+    if(typeof j?.text==='string')return {rows:j.text};
+    if(signal?.aborted)throw signal.reason;
+    if(scrambled())throw new Error(j?.error==='model'&&j.model?pullMessage(String(j.model).slice(0,60)):HELPER_MISSING);
+    // a helper that's turned on but not answering: this browser's own model plans instead
+  }
   let early=null;
   const text=await planner.ask({system,prompt,schema:format,signal,ms:15000,anyway:insist,
     temperature:options?.temperature??0,maxTokens:options?.num_predict??120,seed:options?.seed,repetition:options?.repeat_penalty,
@@ -54,7 +76,9 @@ const browserPlanner=()=>plannerP??=describer().then(describe=>createFabrication
 let warmed=null;
 const warmUp={type:'array',minItems:1,maxItems:1,items:{type:'string'}};
 export const warmLocalPlanner=()=>{
-  if(!localAiEnabled()||!planner.able())return;
+  if(!localAiEnabled())return;
+  if(helperFirst())void helper.ask('/fabricate',{warm:true});   // loads the helper's model into Ollama while the player types
+  if(helper?.on()||!planner.able())return;   // the browser's model loads only when it may plan (its load check runs then)
   void browserPlanner();
   warmed??=planner.load()
     .then(()=>planner.ask({prompt:'Name one color as a JSON array.',schema:warmUp,maxTokens:6,temperature:0,ms:60000,anyway:true}))
@@ -104,22 +128,26 @@ export async function buildTextPropHere(prompt,{onPhase,onlyHere=false}={}){
   const kind=textPropKind(prompt);
   let plan;
   if(!kind){
-    if(!(onlyHere?planner.able():planner.usable()))throw Object.assign(new Error(plannerUnavailable()),{handOff:true});
+    if(!helperFirst()&&!(onlyHere?planner.able():planner.usable()))throw Object.assign(new Error(plannerUnavailable()),{handOff:true});
     onPhase?.('Planning the shape');
     warmLocalPlanner();
     const warming=warmed?.catch(()=>{});
-    let before=null;   // the planner's request count once loaded and warm: a request after it is this prop's
+    let before=null,helped=0;   // the request counts once loaded and warm: a request after them is this prop's
     insist=onlyHere;
     try{
       // First-use downloads and the warm-up answer precede the per-request planning deadline.
-      const [p]=await Promise.all([browserPlanner(),planner.load(),warming]);
-      before=planner.ids;
+      // The browser's model loads (and runs its load check) unless the helper is turned on; a scrambled model leaves the plan to the helper.
+      const loaded=helper?.on()?null:planner.load().catch(e=>{if(!e?.scrambled||!helper)throw e});
+      const [p]=await Promise.all([browserPlanner(),loaded,warming]);
+      if(!helperFirst()&&!(onlyHere?planner.able():planner.usable()))throw new Error(plannerUnavailable());
+      before=planner.ids;helped=helperAsks;
       plan=await p.plan(prompt);
     }catch(e){
       if(e?.switched)warmed=null;   // the new build warms up again before the next plan
-      if(e?.name==='TimeoutError'||/planning time/i.test(e?.message))planner.ladder.timed({first:99,speed:0,tokens:0});   // out of time counts as slow
+      const viaHelper=before!==null&&helperAsks!==helped;
+      if(!viaHelper&&(e?.name==='TimeoutError'||/planning time/i.test(e?.message)))planner.ladder.timed({first:99,speed:0,tokens:0});   // out of time counts as slow
       // A failed generation must never trigger a second inference on the service.
-      const asked=before!==null&&planner.ids!==before;
+      const asked=before!==null&&(planner.ids!==before||viaHelper);
       const message=!asked&&!planner.able()?plannerUnavailable():
         e?.name==='TimeoutError'?'The model ran out of planning time. Try again, or describe the prop in fewer words.':
         e?.switched?'The model on this computer kept tripping on its answers, so the Fabricator is switching to a steadier version of it. Try again: the first try downloads it (about 1 GB).':

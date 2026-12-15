@@ -43,3 +43,19 @@ export async function runChat(e,m,state,post){
   const speed=decode>0?decode:first&&end>first?tokens/((end-first)/1000):0;
   post({type:'reply',id:m.id,text,stopped:state.stop,retried,timing:{first:first?(first-started)/1000:(end-started)/1000,speed,tokens}});
 }
+
+/* A check right after a model loads. On some graphics cards and browsers WebLLM's compiled maths comes out wrong, and every
+   model then writes nonsense ("Theal of is." for the capital of France) and trips the JSON grammar on almost every answer.
+   Retries can't fix that, so a model that fails this question is set aside (see ChatModel.load in local-ai.js) and the
+   work goes to the AI helper instead. Any working model, even a small one, answers it. */
+export const WEBLLM_VERSION='0.2.89';
+const PROBE='What is the capital of France? Answer with one word.';
+export const probeOk=text=>/paris/i.test(String(text??''));
+export async function probeChat(e,model){
+  const req={messages:[{role:'user',content:PROBE}],temperature:0,max_tokens:12,stream:false};
+  if(/qwen3/i.test(model))req.extra_body={enable_thinking:false};
+  try{
+    const r=await e.chat.completions.create(req);
+    return String(r?.choices?.[0]?.message?.content??'');
+  }finally{try{await e.resetChat()}catch{}}
+}
