@@ -133,7 +133,7 @@ if(bzr.status!==0)bad('bazaar_rules_test failed:\n'+(bzr.stdout+bzr.stderr).trim
 // ---- bazaar_walk_test (a headless walk through the whole desert market town: streets, squares, stations, a bout, the crowd) ----
 const bzw=spawnSync(process.execPath,[resolve(root,'tools/bazaar_walk_test.mjs')],{encoding:'utf8',timeout:60000});
 if(bzw.status!==0)bad('bazaar_walk_test failed:\n'+(bzw.stdout+bzw.stderr).trim());
-// ---- crawler_test (the crawler sheet: ability points, what each stat does in the maze, the pause menu's creator) ----
+// ---- crawler_test (the desert market's crawler: ability points, disadvantage, and that nothing outside the market uses it yet) ----
 const crw=spawnSync(process.execPath,[resolve(root,'tools/crawler_test.mjs')],{encoding:'utf8'});
 if(crw.status!==0)bad('crawler_test failed:\n'+(crw.stdout+crw.stderr).trim());
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}

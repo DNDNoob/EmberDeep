@@ -525,7 +525,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   let D=o.load?.(SAVE_KEY,null);
   if(!D||typeof D!=='object'||D.v!==1||!D.crawler||typeof D.crawler!=='object')D={v:1,crawler:newCrawler(dice),discount:0};
   D.discount=clamp(D.discount|0,0,3);
-  // the crawler sheet is shared with the rest of the game (src/crawler.js): a signed one under 'crawler' wins over this room's copy
+  // the crawler is also kept under 'crawler' (src/crawler.js), ready for when the rest of the game uses it; that copy wins over this room's
   const shared=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
   if(shared)D.crawler=shared;
   const C=D.crawler;
@@ -773,12 +773,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  // the sheet in the pause menu may have changed the crawler while you stood here: take that one before using any station
-  function resync(){
-    const cur=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
-    if(cur&&JSON.stringify(cur)!==JSON.stringify(C)){for(const k of Object.keys(C))delete C[k];Object.assign(C,cur);drawBoard()}
-  }
-  function open(id){resync();S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
     o.snd('key');save();
