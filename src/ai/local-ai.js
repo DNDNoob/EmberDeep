@@ -81,8 +81,8 @@ export class Ladder{
 
 class ChatModel{
   constructor(name,rules){this.name=name;this.rules=rules;this.ladder=new Ladder(undefined,rules);this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null;this.error='';this.shapes=new Set()}
-  /* every report of WebLLM's grammar sampler fault (see webllm-chat.js) is on a 16-bit build, so a model that keeps
-     hitting it switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
+  /* the grammar sampler faults first blamed on the 16-bit builds (see webllm-chat.js) turned out to be the WebLLM 0.2.87+
+     library bug, now avoided by the version pin; a model that still keeps hitting one switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
   steady(){return store?.get('f32:'+this.name,false)===true}
   /* a model whose load check (probeChat in webllm-chat.js) came back as nonsense on this browser and graphics card is set
      aside, remembered per browser version and WebLLM version: an update tests again, and so does turning the setting off and on */
@@ -110,7 +110,7 @@ class ChatModel{
       this.state='loading';changed();
       const r=await new Promise((ok,no)=>{this.pending.set('load',{ok,no});this.w.postMessage({type:'load',model})});
       if(r?.probe!=null&&!probeOk(r.probe)){
-        // seen on both the 16-bit and the 32-bit builds on the same card, so the 32-bit build isn't downloaded to try again
+        // seen on both the 16-bit and the 32-bit builds on the same card (a library bug, see WEBLLM_VERSION), so the 32-bit build isn't downloaded to try again
         store?.set(this.scrambledKey(),browserKey());
         this.w.terminate?.();this.w=null;   // frees the graphics memory the model holds
         throw scrambledError();
