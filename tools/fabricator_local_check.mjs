@@ -173,5 +173,30 @@ planner.loading=null;loads.length=0;w=planner.w=fakeLoader('Paris');
 await planner.load();
 assert.equal(planner.state,'ready');assert.equal(loads.length,1);
 console.log('a model that gives scrambled answers is set aside and the AI helper plans');
+
+// the larger planner (Settings: Fabricator planner), off by default
+{
+  const {installPlannerSampler}=await import(root+'src/ai/planner-sampler.js');
+  assert.equal(ai.PLANNER_MODEL,'Qwen2.5-Coder-1.5B-Instruct');assert.equal(planner.name,ai.PLANNER_MODEL,'default is 1.5B');
+  assert.equal(ai.plannerLarge(),false);assert.equal(await planner.id(),'Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC');
+  planner.ladder.away=0;planner.w={terminate(){this.gone=true}};const old=planner.w,smallLadder=planner.ladder;
+  ai.setPlannerLarge(true);
+  assert.equal(planner.name,'Qwen2.5-Coder-3B-Instruct');assert(old.gone,'the old worker is freed');
+  assert.equal(planner.state,'off');assert.equal(planner.loading,null);assert.equal(await planner.id(),'Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC');
+  assert.equal(saved.get('plannerLarge'),true);assert.notEqual(planner.ladder,smallLadder,'its own slow/failed record');
+  planner.ladder.away=Infinity;                 // the large model failed: the standard one is unaffected
+  ai.setPlannerLarge(false);assert.equal(planner.ladder,smallLadder);assert.notEqual(planner.ladder.away,Infinity);
+  ai.setPlannerLarge(true);assert.equal(planner.ladder.away,Infinity);ai.setPlannerLarge(false);
+  assert.equal(ai.HELPER_PLANNER[ai.PLANNER_MODEL_LARGE],'qwen2.5-coder:3b');
+  for(const id of ['Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC','Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC','Qwen2.5-Coder-3B-Instruct-q4f32_1-MLC']){
+    const pipeline={sampleFromRawLogits:async()=>0,copyTensorToCPUBytes:()=>{},isGrammarConstrained:()=>true},original=pipeline.sampleFromRawLogits;
+    installPlannerSampler({loadedModelIdToPipeline:new Map([[id,pipeline]])},id);
+    assert.notEqual(pipeline.sampleFromRawLogits,original,'sampler installs for '+id);
+  }
+  const other={sampleFromRawLogits:async()=>0,copyTensorToCPUBytes:()=>{},isGrammarConstrained:()=>true},o=other.sampleFromRawLogits;
+  installPlannerSampler({loadedModelIdToPipeline:new Map([['Qwen3-1.7B-q4f16_1-MLC',other]])},'Qwen3-1.7B-q4f16_1-MLC');
+  assert.equal(other.sampleFromRawLogits,o,'other models are left alone');
+  console.log('larger planner setting switches the model, its ladder and the sampler');
+}
 console.log('fabricator local check ok');
 process.exit(0);

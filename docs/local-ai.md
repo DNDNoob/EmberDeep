@@ -9,6 +9,7 @@ server when the browser can't keep up. With both unavailable, the built-in lines
 | Merchants' lines, riddles, judging answers, the mimic's pick | Qwen3 1.7B (WebLLM, `Qwen3-1.7B-q4f16_1-MLC`, or `q4f32_1` without `shader-f16`) | about 1 GB, about 2 GB of graphics memory | Apache-2.0 | the AI helper, then built-in lines |
 | Live NPC voices | Kokoro 82M v1.0 (kokoro-js; WebGPU fp32, otherwise WebAssembly q8) | about 330 MB on WebGPU, about 90 MB without | Apache-2.0 | the voice server, then captions |
 | The Fabricator's text props | Qwen2.5 Coder 1.5B (WebLLM, `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`), only once the Fabricator is opened | about 0.9 GB | Apache-2.0 | the fabrication service |
+| The Fabricator's text props, larger (Settings: Fabricator planner, off by default) | Qwen2.5 Coder 3B (`Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC`, or `-q4f32_1-MLC`), same WebLLM 0.2.86 prebuilt list | about 2 GB | Qwen Research license (check before shipping) | the fabrication service; the AI helper asks `qwen2.5-coder:3b` |
 
 The runtimes come from jsDelivr (`@mlc-ai/web-llm@0.2.86`, `kokoro-js@1.2.1`, both Apache-2.0) and the weights from
 Hugging Face. The browser caches all of it, so only the first use waits. The models can't live inside `index.html`:
