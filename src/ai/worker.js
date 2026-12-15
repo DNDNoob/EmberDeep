@@ -10,6 +10,7 @@ import {encodeFabricationMesh} from '../fabrication-protocol.js';
 import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
 import {runChat,samplerFault,probeChat,WEBLLM_VERSION} from './webllm-chat.js';
+import {installPlannerSampler} from './planner-sampler.js';
 
 const WEBLLM_URL=`https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@${WEBLLM_VERSION}/+esm`;
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
@@ -28,6 +29,7 @@ async function loadLlm(model){
   if(engine){try{await engine.unload()}catch{}engine=null;engineModel=''}
   const webllm=await import(WEBLLM_URL);
   engine=await webllm.CreateMLCEngine(model,{initProgressCallback:r=>post({type:'progress',progress:+r.progress||0,text:String(r.text||'')})});
+  installPlannerSampler(engine,model);
   engineModel=model;
   return engine;
 }
