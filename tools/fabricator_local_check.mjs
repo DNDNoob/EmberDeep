@@ -13,10 +13,10 @@ ai.initLocalAi({get:(k,d)=>saved.has(k)?saved.get(k):d,set:(k,v)=>saved.set(k,v)
 const {buildTextPropHere,plannerUnavailable}=await import(root+'src/ai/fabricate-local.js');
 const {planner,Ladder}=ai;
 
-// planner answers are judged by their own first-words rule; chat lines keep the 1 second rule
+// planner answers are judged by their own first-words rule; chat lines keep the 2.5 second rule
 const chat=new Ladder(()=>0),plan=new Ladder(()=>0,{firstWords:4});
 chat.cold=plan.cold=false;
-assert.equal(chat.timed({first:2.5,speed:60,tokens:20}),true);
+assert.equal(chat.timed({first:3,speed:60,tokens:20}),true);
 assert.equal(plan.timed({first:2.5,speed:60,tokens:20}),false,'grammar compile time is not slow for the planner');
 assert.equal(plan.timed({first:99,speed:0,tokens:0}),true,'running out of planning time is slow');
 
