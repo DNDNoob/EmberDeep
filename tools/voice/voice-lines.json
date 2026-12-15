@@ -301,6 +301,14 @@
     "src/mimic-voices.js",
     "src/game.js"
    ]
+  },
+  "bazaar_vernon": {
+   "name": "Vernon",
+   "description": "Old librarian of Vernon's Library in the desert market. Precise, dry and patient, a kind teacher. Thin elderly male voice, measured pace.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
   }
  },
  "lines": [
@@ -2696,6 +2704,106 @@
    "dynamic": true,
    "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
    "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.greet.01",
+   "speaker": "bazaar_vernon",
+   "text": "Quietly, please. The spells are sleeping.",
+   "context": "Vernon's Library greeting",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.gate.01",
+   "speaker": "bazaar_vernon",
+   "text": "No name in the registry, no library card. I am sorry. Those are the rules.",
+   "context": "Vernon's Library before you sign the registry",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.sold.01",
+   "speaker": "bazaar_vernon",
+   "text": "Read it twice. The second time, it reads you back.",
+   "context": "When you buy a spell tome",
+   "source": "src/bazaar.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.self.01",
+   "speaker": "bazaar_vernon",
+   "text": "Forty years I copied a king's spellbook. Then they burned it. So now I write it out again, for everyone.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.self.02",
+   "speaker": "bazaar_vernon",
+   "text": "A spell in one book is a secret. A spell in a hundred books is a gift. I prefer gifts.",
+   "context": "When you ask them about themselves (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.market.01",
+   "speaker": "bazaar_vernon",
+   "text": "The market moves every night. The library comes with it. I have checked. Twice.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.market.02",
+   "speaker": "bazaar_vernon",
+   "text": "Cast a spell often enough and it gets cheaper. Ten casts for the first discount. That is on page four.",
+   "context": "When you ask about the market (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.others.01",
+   "speaker": "bazaar_vernon",
+   "text": "Teb returns everything on time, because he forgets he has it and finds it while tidying. It is still on time.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.others.02",
+   "speaker": "bazaar_vernon",
+   "text": "Ossi reads the endings first. I have asked her not to. She tells me the endings anyway.",
+   "context": "When you ask about the others (no local AI)",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.unheard.01",
+   "speaker": "bazaar_vernon",
+   "text": "Again, please. Slowly. I was reading.",
+   "context": "When you type something and the local AI is not running",
+   "source": "src/bazaar-rules.js",
+   "dynamic": false,
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_vernon.ai.01",
+   "speaker": "bazaar_vernon",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "currently_voiced": "none",
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only."
   },
   {
    "id": "mimic_1.lure.01",

@@ -97,11 +97,12 @@ export function npcAsk(q){
 
 export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk};
 
-// ask the browser's model; resolves to the endpoint's answer or null
-export async function askInBrowser(model,path,body){
+// ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
+// (the last try, after the helper gave nothing)
+export async function askInBrowser(model,path,body,{force=false}={}){
   const make=BRAIN_ASKS[path];
   const ask=make&&make(body||{});
-  if(!ask||!model.usable())return null;
-  const out=await model.json(ask);
+  if(!ask||!model.usable(force))return null;
+  const out=await model.json(force?{...ask,force}:ask);
   return out?ask.read(out):null;
 }
