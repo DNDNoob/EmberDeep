@@ -1,0 +1,549 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>webgpu diag</title>
+<style>
+body{font:13px/1.4 Consolas,monospace;background:#111;color:#ddd;padding:12px}
+pre{white-space:pre-wrap;word-break:break-all}
+.bad{color:#f66}.good{color:#6f6}#status{color:#ff0;margin:6px 0}
+</style></head>
+<body>
+<h3>WebGPU / WebLLM diagnostic</h3>
+<div id="status">starting</div>
+<pre id="log"></pre>
+<h4>Result JSON</h4>
+<pre id="result"></pre>
+<script type="module">
+/* URL params: wl, model, label, wgslOnly=1, nowgsl=1, nosub=1, post */
+const Q = new URLSearchParams(location.search);
+const P = {
+  wl: Q.get('wl') || '0.2.89',
+  model: Q.get('model') || 'Qwen2.5-0.5B-Instruct-q4f16_1-MLC',
+  label: Q.get('label') || 'unlabeled',
+  wgslOnly: Q.get('wgslOnly') === '1',
+  nowgsl: Q.get('nowgsl') === '1',
+  nosub: Q.get('nosub') === '1',
+  post: Q.get('post') || '/result',
+};
+const R = {
+  label: P.label, wl: P.wl, model: P.model, params: Object.fromEntries(Q),
+  wgslOnly: P.wgslOnly, nosub: P.nosub,
+  startedAt: new Date().toISOString(), finishedAt: null,
+  userAgent: navigator.userAgent, adapters: {}, device: null,
+  wgsl: [], llm: null, errors: [], consoleLog: [], summary: null,
+};
+const $ = id => document.getElementById(id);
+function say(s, cls) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  d.textContent = s;
+  $('log').appendChild(d);
+}
+const status = s => { $('status').textContent = s; };
+const errObj = e => ({ message: String((e && e.message) || e), stack: String((e && e.stack) || '').slice(0, 1500) });
+function pushErr(stage, e) { R.errors.push({ stage, ...errObj(e) }); say('ERROR [' + stage + '] ' + errObj(e).message, 'bad'); }
+function logConsole(lvl, a) {
+  if (R.consoleLog.length >= 100) return;
+  try {
+    R.consoleLog.push(lvl + ': ' + a.map(x => typeof x === 'string' ? x : ((x && x.message) || JSON.stringify(x))).join(' ').slice(0, 400));
+  } catch (e) { /* ignore */ }
+}
+for (const lvl of ['warn', 'error']) {
+  const o = console[lvl].bind(console);
+  console[lvl] = (...a) => { logConsole(lvl, a); o(...a); };
+}
+addEventListener('error', e => logConsole('window.onerror', [e.message]));
+addEventListener('unhandledrejection', e => logConsole('unhandledrejection', [String(e.reason && e.reason.message || e.reason)]));
+
+/* ---------- helpers ---------- */
+function dump(obj) {
+  const o = {};
+  if (!obj) return o;
+  for (const k in obj) { try { const v = obj[k]; if (typeof v !== 'function') o[k] = v; } catch (e) { /* ignore */ } }
+  return o;
+}
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function randArr(n, seed, lo, hi) { const r = rng(seed), a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = lo + (hi - lo) * r(); return a; }
+const _f = new Float32Array(1), _u = new Uint32Array(_f.buffer);
+function toF16(v) {
+  _f[0] = v; const x = _u[0]; const sign = (x >>> 16) & 0x8000; let exp = (x >>> 23) & 0xff; let mant = x & 0x7fffff;
+  if (exp === 0xff) return sign | 0x7c00 | (mant ? 0x200 : 0);
+  exp = exp - 127 + 15;
+  if (exp >= 31) return sign | 0x7c00;
+  if (exp <= 0) {
+    if (exp < -10) return sign;
+    mant |= 0x800000; const sh = 14 - exp; let h = mant >>> sh; const rem = mant & ((1 << sh) - 1), half = 1 << (sh - 1);
+    if (rem > half || (rem === half && (h & 1))) h++;
+    return sign | h;
+  }
+  let h = sign | (exp << 10) | (mant >>> 13); const rem = mant & 0x1fff;
+  if (rem > 0x1000 || (rem === 0x1000 && (h & 1))) h++;
+  return h;
+}
+function fromF16(h) {
+  const s = (h & 0x8000) ? -1 : 1, e = (h >> 10) & 31, m = h & 1023;
+  if (e === 0) return s * m * Math.pow(2, -24);
+  if (e === 31) return m ? NaN : s * Infinity;
+  return s * (1 + m / 1024) * Math.pow(2, e - 15);
+}
+function quant16(arr) {
+  const bits = new Uint16Array(arr.length), vals = new Float64Array(arr.length);
+  for (let i = 0; i < arr.length; i++) { bits[i] = toF16(arr[i]); vals[i] = fromF16(bits[i]); }
+  return { bits, vals };
+}
+function hash32(ab) {
+  const u = new Uint32Array(ab, 0, ab.byteLength >> 2); let h = 0x811c9dc5;
+  for (let i = 0; i < u.length; i++) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; }
+  return h.toString(16).padStart(8, '0');
+}
+function maxErr(f32, ref) {
+  let m = 0;
+  for (let i = 0; i < ref.length; i++) { const d = Math.abs(f32[i] - ref[i]); if (isNaN(d)) return Infinity; if (d > m) m = d; }
+  return m;
+}
+const align4 = n => (n + 3) & ~3;
+
+/* ---------- adapters ---------- */
+const KEY_LIMITS = ['maxBufferSize', 'maxStorageBufferBindingSize', 'maxComputeWorkgroupStorageSize', 'maxComputeInvocationsPerWorkgroup', 'maxStorageBuffersPerShaderStage'];
+async function describeAdapter(opts) {
+  const out = { options: opts || null };
+  try {
+    const a = await navigator.gpu.requestAdapter(opts);
+    if (!a) { out.adapter = null; return out; }
+    let info = a.info;
+    if (!info && a.requestAdapterInfo) info = await a.requestAdapterInfo();
+    out.info = dump(info);
+    out.isFallbackAdapter = a.isFallbackAdapter;
+    out.features = [...a.features].sort();
+    out.limits = dump(a.limits);
+    out.keyLimits = {}; for (const k of KEY_LIMITS) out.keyLimits[k] = a.limits[k];
+  } catch (e) { out.error = errObj(e); }
+  return out;
+}
+const adapterName = d => { const i = (d && d.info) || {}; return [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(' / ') || (d && d.adapter === null ? 'none' : '?'); };
+
+/* ---------- WGSL harness ---------- */
+let DEV = null;
+async function getDevice() {
+  const adapter = await navigator.gpu.requestAdapter();
+  if (!adapter) throw new Error('requestAdapter() returned null');
+  const feats = [];
+  if (adapter.features.has('shader-f16')) feats.push('shader-f16');
+  if (adapter.features.has('subgroups')) feats.push('subgroups');
+  const lim = {};
+  for (const k of [...KEY_LIMITS, 'maxComputeWorkgroupSizeX', 'maxComputeWorkgroupsPerDimension']) if (adapter.limits[k] !== undefined) lim[k] = adapter.limits[k];
+  let dev, how = 'features+limits';
+  try { dev = await adapter.requestDevice({ requiredFeatures: feats, requiredLimits: lim }); }
+  catch (e) {
+    R.errors.push({ stage: 'requestDevice(features+limits)', ...errObj(e) }); how = 'features only';
+    try { dev = await adapter.requestDevice({ requiredFeatures: feats }); }
+    catch (e2) { R.errors.push({ stage: 'requestDevice(features)', ...errObj(e2) }); how = 'bare'; dev = await adapter.requestDevice(); }
+  }
+  dev.lost.then(i => { R.errors.push({ stage: 'device.lost', message: i.reason + ': ' + i.message }); say('DEVICE LOST ' + i.reason + ' ' + i.message, 'bad'); });
+  dev.addEventListener('uncapturederror', e => { logConsole('uncapturederror', [e.error && e.error.message]); });
+  R.device = { requested: how, requestedFeatures: feats, features: [...dev.features].sort(), keyLimits: Object.fromEntries(KEY_LIMITS.map(k => [k, dev.limits[k]])) };
+  return dev;
+}
+
+/* inputs: TypedArrays bound at 0..n-1 (read-only storage), output (outBytes) bound at n (read_write). returns ArrayBuffer */
+async function gpuRun(dev, code, inputs, outBytes, groups) {
+  dev.pushErrorScope('validation');
+  let result, thrown;
+  const toFree = [];
+  try {
+    const mod = dev.createShaderModule({ code });
+    const ci = await mod.getCompilationInfo();
+    const cerr = ci.messages.filter(m => m.type === 'error').map(m => m.lineNum + ':' + m.linePos + ' ' + m.message);
+    if (cerr.length) throw new Error('WGSL compile: ' + cerr.join(' | '));
+    const pipe = dev.createComputePipeline({ layout: 'auto', compute: { module: mod, entryPoint: 'main' } });
+    const entries = [];
+    inputs.forEach((arr, i) => {
+      const b = dev.createBuffer({ size: align4(arr.byteLength), usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST });
+      dev.queue.writeBuffer(b, 0, arr.buffer, arr.byteOffset, arr.byteLength);
+      toFree.push(b); entries.push({ binding: i, resource: { buffer: b } });
+    });
+    const ob = dev.createBuffer({ size: outBytes, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC });
+    const st = dev.createBuffer({ size: outBytes, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    toFree.push(ob, st); entries.push({ binding: inputs.length, resource: { buffer: ob } });
+    const bg = dev.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries });
+    const enc = dev.createCommandEncoder();
+    const pass = enc.beginComputePass();
+    pass.setPipeline(pipe); pass.setBindGroup(0, bg); pass.dispatchWorkgroups(groups[0], groups[1] || 1, groups[2] || 1); pass.end();
+    enc.copyBufferToBuffer(ob, 0, st, 0, outBytes);
+    dev.queue.submit([enc.finish()]);
+    await st.mapAsync(GPUMapMode.READ);
+    result = st.getMappedRange().slice(0);
+    st.unmap();
+  } catch (e) { thrown = e; }
+  const verr = await dev.popErrorScope();
+  for (const b of toFree) { try { b.destroy(); } catch (e) { /* ignore */ } }
+  if (thrown) throw thrown;
+  if (verr) throw new Error('validation: ' + verr.message);
+  return result;
+}
+
+function mmTest(name, elem, acc) {
+  const M = 256, K = 512, N = 256, T = 16, f16 = elem === 'f16' || acc === 'f16';
+  const code = `${f16 ? 'enable f16;\n' : ''}
+@group(0) @binding(0) var<storage, read> A: array<${elem}>;
+@group(0) @binding(1) var<storage, read> B: array<${elem}>;
+@group(0) @binding(2) var<storage, read_write> C: array<f32>;
+const M: u32 = ${M}u; const K: u32 = ${K}u; const N: u32 = ${N}u; const T: u32 = ${T}u;
+var<workgroup> ta: array<${elem}, 256>;
+var<workgroup> tb: array<${elem}, 256>;
+@compute @workgroup_size(16, 16)
+fn main(@builtin(local_invocation_id) l: vec3<u32>, @builtin(workgroup_id) w: vec3<u32>) {
+  let row = w.y * T + l.y;
+  let col = w.x * T + l.x;
+  var acc = ${acc}(0);
+  for (var t = 0u; t < K / T; t++) {
+    ta[l.y * T + l.x] = A[row * K + t * T + l.x];
+    tb[l.y * T + l.x] = B[(t * T + l.y) * N + col];
+    workgroupBarrier();
+    for (var k = 0u; k < T; k++) {
+      acc += ${acc}(ta[l.y * T + k]) * ${acc}(tb[k * T + l.x]);
+    }
+    workgroupBarrier();
+  }
+  C[row * N + col] = f32(acc);
+}`;
+  let cache;
+  return {
+    name, needs: f16 ? 'f16' : null, tol: acc === 'f16' ? 0.1 : 2e-3, code,
+    async run(dev) {
+      if (!cache) {
+        const lim = elem === 'f16' ? 0.25 : 1;
+        const A = randArr(M * K, 1, -lim, lim), B = randArr(K * N, 2, -lim, lim);
+        const ref = (a, b) => { const C = new Float64Array(M * N); for (let i = 0; i < M; i++) for (let k = 0; k < K; k++) { const x = a[i * K + k]; for (let j = 0; j < N; j++) C[i * N + j] += x * b[k * N + j]; } return C; };
+        if (elem === 'f16') { const qa = quant16(A), qb = quant16(B); cache = { a: qa.bits, b: qb.bits, ref: ref(qa.vals, qb.vals) }; }
+        else cache = { a: A, b: B, ref: ref(A, B) };
+      }
+      const out = await gpuRun(dev, code, [cache.a, cache.b], M * N * 4, [N / T, M / T, 1]);
+      return { maxErr: maxErr(new Float32Array(out), cache.ref), hash: hash32(out) };
+    },
+  };
+}
+
+function softmaxTest() {
+  const ROWS = 64, C = 4096;
+  const code = `
+@group(0) @binding(0) var<storage, read> X: array<f32>;
+@group(0) @binding(1) var<storage, read_write> Y: array<f32>;
+const C: u32 = ${C}u;
+var<workgroup> red: array<f32, 256>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) l: vec3<u32>, @builtin(workgroup_id) w: vec3<u32>) {
+  let tid = l.x;
+  let base = w.x * C;
+  var m = -3.0e38;
+  for (var i = tid; i < C; i += 256u) { m = max(m, X[base + i]); }
+  red[tid] = m;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s >>= 1u) {
+    if (tid < s) { red[tid] = max(red[tid], red[tid + s]); }
+    workgroupBarrier();
+  }
+  let rowmax = red[0];
+  workgroupBarrier();
+  var sum = 0.0;
+  for (var i = tid; i < C; i += 256u) { sum += exp(X[base + i] - rowmax); }
+  red[tid] = sum;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s >>= 1u) {
+    if (tid < s) { red[tid] = red[tid] + red[tid + s]; }
+    workgroupBarrier();
+  }
+  let total = red[0];
+  for (var i = tid; i < C; i += 256u) { Y[base + i] = exp(X[base + i] - rowmax) / total; }
+}`;
+  let cache;
+  return {
+    name: 'softmax 64x4096 wg256 tree-reduce', needs: null, tol: 2e-5, code,
+    async run(dev) {
+      if (!cache) {
+        const X = randArr(ROWS * C, 3, -8, 8);
+        for (let r = 0; r < ROWS; r++) X[r * C + ((r * 37) % C)] += 6;
+        const ref = new Float64Array(ROWS * C);
+        for (let r = 0; r < ROWS; r++) {
+          let mx = -Infinity; for (let i = 0; i < C; i++) mx = Math.max(mx, X[r * C + i]);
+          let s = 0; for (let i = 0; i < C; i++) s += Math.exp(X[r * C + i] - mx);
+          for (let i = 0; i < C; i++) ref[r * C + i] = Math.exp(X[r * C + i] - mx) / s;
+        }
+        cache = { X, ref };
+      }
+      const out = await gpuRun(dev, code, [cache.X], ROWS * C * 4, [ROWS, 1, 1]);
+      const y = new Float32Array(out);
+      let e = maxErr(y, cache.ref), rs = 0;
+      for (let r = 0; r < ROWS; r++) { let s = 0; for (let i = 0; i < C; i++) s += y[r * C + i]; rs = Math.max(rs, Math.abs(s - 1)); }
+      return { maxErr: Math.max(e, rs), hash: hash32(out), note: 'elemErr=' + e.toExponential(2) + ' rowSumErr=' + rs.toExponential(2) };
+    },
+  };
+}
+
+function subgroupTest() {
+  const WG = 128, STRIDE = 6;
+  const code = `enable subgroups;
+@group(0) @binding(0) var<storage, read> X: array<u32>;
+@group(0) @binding(1) var<storage, read_write> Y: array<u32>;
+@compute @workgroup_size(${WG})
+fn main(@builtin(local_invocation_index) li: u32,
+        @builtin(subgroup_invocation_id) sid: u32,
+        @builtin(subgroup_size) ss: u32) {
+  let v = X[li];
+  let s = subgroupAdd(v);
+  let sh = subgroupShuffle(v, (sid + 1u) % ss);
+  let b = subgroupBroadcast(v, 0u);
+  let mx = subgroupMax(v);
+  let o = li * ${STRIDE}u;
+  Y[o] = s; Y[o + 1u] = sh; Y[o + 2u] = b; Y[o + 3u] = sid; Y[o + 4u] = ss; Y[o + 5u] = mx;
+}`;
+  const X = new Uint32Array(WG); for (let i = 0; i < WG; i++) X[i] = (Math.imul(i + 1, 2654435761) >>> 0) % 1000;
+  return {
+    name: 'subgroupAdd/Shuffle/Broadcast/Max', needs: 'subgroups', tol: 0, code,
+    async run(dev) {
+      const out = await gpuRun(dev, code, [X], WG * STRIDE * 4, [1, 1, 1]);
+      const y = new Uint32Array(out);
+      let bad = 0, layoutBad = 0; const sizes = new Set(); const firstBad = [];
+      for (let li = 0; li < WG; li++) {
+        const o = li * STRIDE, sid = y[o + 3], ss = y[o + 4]; sizes.add(ss);
+        if (ss === 0 || li % ss !== sid) { layoutBad++; }
+        const base = li - sid; if (base < 0 || ss === 0) { bad++; continue; }
+        let sum = 0, mx = 0; const hi = Math.min(base + ss, WG);
+        for (let k = base; k < hi; k++) { sum += X[k]; mx = Math.max(mx, X[k]); }
+        const shIdx = base + ((sid + 1) % ss);
+        const expSh = shIdx < WG ? X[shIdx] : -1;
+        const ok = y[o] === sum && y[o + 1] === expSh && y[o + 2] === X[base] && y[o + 5] === mx;
+        if (!ok) { bad++; if (firstBad.length < 3) firstBad.push({ li, sid, ss, got: [y[o], y[o + 1], y[o + 2], y[o + 5]], exp: [sum, expSh, X[base], mx] }); }
+      }
+      return { maxErr: bad + layoutBad, hash: hash32(out), note: 'subgroupSizes=' + [...sizes].join(',') + ' badLanes=' + bad + ' layoutMismatch=' + layoutBad + (firstBad.length ? ' first=' + JSON.stringify(firstBad) : '') };
+    },
+  };
+}
+
+function q4Test(name, st, math) {
+  const N = 256, K = 4096, f16 = st === 'f16' || math === 'f16';
+  const code = `${f16 ? 'enable f16;\n' : ''}
+@group(0) @binding(0) var<storage, read> W: array<u32>;
+@group(0) @binding(1) var<storage, read> S: array<${st}>;
+@group(0) @binding(2) var<storage, read> X: array<${st}>;
+@group(0) @binding(3) var<storage, read_write> Y: array<f32>;
+const K: u32 = ${K}u;
+var<workgroup> red: array<f32, 256>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) l: vec3<u32>, @builtin(workgroup_id) w: vec3<u32>) {
+  let row = w.x;
+  let tid = l.x;
+  var acc = 0.0;
+  for (var wi = tid; wi < K / 8u; wi += 256u) {
+    let word = W[row * (K / 8u) + wi];
+    var part = ${math}(0);
+    for (var j = 0u; j < 8u; j++) {
+      let q = (word >> (4u * j)) & 15u;
+      part += (${math}(q) - ${math}(7)) * ${math}(X[wi * 8u + j]);
+    }
+    acc += f32(part) * f32(S[row * (K / 32u) + wi / 4u]);
+  }
+  red[tid] = acc;
+  workgroupBarrier();
+  for (var s = 128u; s > 0u; s >>= 1u) {
+    if (tid < s) { red[tid] = red[tid] + red[tid + s]; }
+    workgroupBarrier();
+  }
+  if (tid == 0u) { Y[row] = red[0]; }
+}`;
+  let cache;
+  return {
+    name, needs: f16 ? 'f16' : null, tol: math === 'f16' ? 0.25 : 1e-3, code,
+    async run(dev) {
+      if (!cache) {
+        const r = rng(7), W = new Uint32Array(N * K / 8);
+        for (let i = 0; i < W.length; i++) W[i] = (r() * 4294967296) >>> 0;
+        let S = randArr(N * K / 32, 8, 0.005, 0.05), X = randArr(K, 9, -1, 1), Sv = S, Xv = X, Sg = S, Xg = X;
+        if (st === 'f16') { const qs = quant16(S), qx = quant16(X); Sv = qs.vals; Xv = qx.vals; Sg = qs.bits; Xg = qx.bits; }
+        const ref = new Float64Array(N);
+        for (let row = 0; row < N; row++) {
+          let y = 0;
+          for (let wi = 0; wi < K / 8; wi++) {
+            const word = W[row * (K / 8) + wi], sc = Sv[row * (K / 32) + (wi >> 2)];
+            for (let j = 0; j < 8; j++) y += (((word >>> (4 * j)) & 15) - 7) * sc * Xv[wi * 8 + j];
+          }
+          ref[row] = y;
+        }
+        cache = { W, Sg, Xg, ref };
+      }
+      const out = await gpuRun(dev, code, [cache.W, cache.Sg, cache.Xg], N * 4, [N, 1, 1]);
+      return { maxErr: maxErr(new Float32Array(out), cache.ref), hash: hash32(out) };
+    },
+  };
+}
+
+function wg32kTest() {
+  const code = `
+@group(0) @binding(0) var<storage, read_write> Y: array<f32>;
+var<workgroup> buf: array<f32, 8192>;
+@compute @workgroup_size(256)
+fn main(@builtin(local_invocation_id) l: vec3<u32>, @builtin(workgroup_id) w: vec3<u32>) {
+  let tid = l.x;
+  for (var k = 0u; k < 32u; k++) { buf[k * 256u + tid] = f32(k * 256u + tid) * 0.5 + f32(w.x); }
+  workgroupBarrier();
+  for (var k = 0u; k < 32u; k++) { Y[w.x * 8192u + k * 256u + tid] = buf[(31u - k) * 256u + (255u - tid)]; }
+}`;
+  const G = 16;
+  return {
+    name: 'workgroup storage 32 KB', needs: 'wg32k', tol: 0, code,
+    async run(dev) {
+      const out = await gpuRun(dev, code, [], G * 8192 * 4, [G, 1, 1]);
+      const y = new Float32Array(out); const ref = new Float64Array(G * 8192);
+      for (let g = 0; g < G; g++) for (let k = 0; k < 32; k++) for (let t = 0; t < 256; t++) ref[g * 8192 + k * 256 + t] = ((31 - k) * 256 + (255 - t)) * 0.5 + g;
+      return { maxErr: maxErr(y, ref), hash: hash32(out) };
+    },
+  };
+}
+
+async function runWgsl() {
+  status('WGSL tests: creating device');
+  DEV = await getDevice();
+  const has = f => DEV.features.has(f);
+  const tests = [
+    mmTest('matmul f32 tiled 256x512x256', 'f32', 'f32'),
+    mmTest('matmul f16 storage, f32 accumulate', 'f16', 'f32'),
+    mmTest('matmul f16 storage, f16 accumulate', 'f16', 'f16'),
+    softmaxTest(),
+    subgroupTest(),
+    q4Test('q4 gemv, f32 scales, f32 math', 'f32', 'f32'),
+    q4Test('q4 gemv, f16 scales, f32 math', 'f16', 'f32'),
+    q4Test('q4 gemv, f16 scales, f16 math', 'f16', 'f16'),
+    wg32kTest(),
+  ];
+  for (const t of tests) {
+    const rec = { name: t.name, tol: t.tol, runs: [] };
+    status('WGSL test: ' + t.name);
+    let skip = null;
+    if (t.needs === 'f16' && !has('shader-f16')) skip = 'no shader-f16';
+    if (t.needs === 'subgroups' && !has('subgroups')) skip = 'no subgroups feature';
+    if (t.needs === 'wg32k' && DEV.limits.maxComputeWorkgroupStorageSize < 32768) skip = 'maxComputeWorkgroupStorageSize=' + DEV.limits.maxComputeWorkgroupStorageSize;
+    if (skip) { rec.skipped = skip; R.wgsl.push(rec); say('SKIP  ' + t.name + ' (' + skip + ')'); continue; }
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      try { const r = await t.run(DEV); rec.runs.push({ maxErr: r.maxErr, hash: r.hash, note: r.note, ms: Math.round(performance.now() - t0) }); }
+      catch (e) { rec.runs.push({ error: errObj(e), ms: Math.round(performance.now() - t0) }); }
+    }
+    rec.pass = rec.runs.every(r => !r.error && r.maxErr <= t.tol);
+    rec.deterministic = new Set(rec.runs.map(r => r.hash || 'err')).size === 1;
+    rec.maxErr = Math.max(...rec.runs.map(r => (r.error ? Infinity : r.maxErr)));
+    rec.errors = [...new Set(rec.runs.filter(r => r.error).map(r => r.error.message))];
+    R.wgsl.push(rec);
+    const errs = rec.runs.map(r => r.error ? 'ERR' : r.maxErr.toExponential(2)).join(' | ');
+    say((rec.pass ? 'PASS  ' : 'FAIL  ') + t.name + '  maxErr[' + errs + '] tol=' + t.tol + (rec.deterministic ? '' : '  NONDETERMINISTIC hashes=' + rec.runs.map(r => r.hash).join(',')) + (rec.runs[0].note ? '  ' + rec.runs[0].note : '') + (rec.errors.length ? '  ' + rec.errors[0].slice(0, 300) : ''), rec.pass && rec.deterministic ? 'good' : 'bad');
+  }
+}
+
+/* ---------- WebLLM ---------- */
+function applyNoSub(L) {
+  L.nosubStripped = 0; L.nosubHidden = 0;
+  const orig = navigator.gpu.requestAdapter.bind(navigator.gpu);
+  navigator.gpu.requestAdapter = async (o) => {
+    const a = await orig(o);
+    if (!a) return a;
+    const feats = new Set([...a.features].filter(f => f !== 'subgroups'));
+    return new Proxy(a, {
+      get(t, p) {
+        if (p === 'features') { L.nosubHidden++; return feats; }
+        if (p === 'requestDevice') {
+          return (d) => {
+            d = Object.assign({}, d || {});
+            if (d.requiredFeatures) { const n = [...d.requiredFeatures].filter(f => f !== 'subgroups'); if (n.length !== [...d.requiredFeatures].length) L.nosubStripped++; d.requiredFeatures = n; }
+            return t.requestDevice(d);
+          };
+        }
+        const v = Reflect.get(t, p, t);
+        return typeof v === 'function' ? v.bind(t) : v;
+      },
+    });
+  };
+}
+const PROMPTS = [
+  'What is the capital of France? Answer with one word.',
+  'Count from 1 to 10, separated by spaces.',
+  'Repeat this exactly: The quick brown fox jumps over the lazy dog.',
+];
+async function runLLM() {
+  const L = R.llm = { wl: P.wl, model: P.model, replies: [], initMs: null, ok: false, lastProgress: '' };
+  if (P.nosub) { applyNoSub(L); say('nosub: subgroups hidden from web-llm'); }
+  status('importing web-llm ' + P.wl);
+  const url = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@' + P.wl + '/+esm';
+  let engine;
+  try {
+    const mod = await import(url);
+    L.exports = Object.keys(mod).length;
+    let lastT = 0;
+    const t0 = performance.now();
+    engine = await mod.CreateMLCEngine(P.model, {
+      initProgressCallback: r => {
+        L.lastProgress = String((r && r.text) || '');
+        const n = performance.now(); if (n - lastT > 500) { lastT = n; status('loading ' + P.model + ': ' + L.lastProgress.slice(0, 160)); }
+      },
+    });
+    L.initMs = Math.round(performance.now() - t0);
+    say('engine ready in ' + L.initMs + ' ms');
+    for (const f of ['getGPUVendor', 'getMaxStorageBufferBindingSize']) { try { if (engine[f]) L[f] = await engine[f](); } catch (e) { /* ignore */ } }
+    for (const p of PROMPTS) {
+      status('chat: ' + p.slice(0, 50));
+      const rec = { prompt: p };
+      const t1 = performance.now();
+      try {
+        await engine.resetChat();
+        const res = await engine.chat.completions.create({ messages: [{ role: 'user', content: p }], temperature: 0, stream: false, max_tokens: 24 });
+        rec.reply = res.choices[0].message.content; rec.finish = res.choices[0].finish_reason; rec.usage = res.usage || null;
+      } catch (e) { rec.error = errObj(e); }
+      rec.ms = Math.round(performance.now() - t1);
+      try { if (engine.runtimeStatsText) rec.stats = await engine.runtimeStatsText(); } catch (e) { /* ignore */ }
+      L.replies.push(rec);
+      say('Q: ' + p + '\nA: ' + JSON.stringify(rec.reply) + '  (' + rec.ms + ' ms)' + (rec.error ? ' ERROR ' + rec.error.message : '') + (rec.stats ? '\n   ' + rec.stats : ''));
+    }
+    const r0 = (L.replies[0] && L.replies[0].reply) || '', r1 = (L.replies[1] && L.replies[1].reply) || '';
+    L.ok = r0.toLowerCase().includes('paris') && r1.includes('1 2 3');
+    say('llm ok = ' + L.ok, L.ok ? 'good' : 'bad');
+  } catch (e) { L.error = errObj(e); pushErr('llm', e); }
+  finally { try { if (engine) await engine.unload(); } catch (e) { L.unloadError = errObj(e); } }
+}
+
+/* ---------- main ---------- */
+function summarize() {
+  const failed = R.wgsl.filter(t => !t.skipped && (!t.pass || !t.deterministic)).map(t => t.name + (t.deterministic ? '' : ' (nondeterministic)'));
+  const r0 = R.llm && R.llm.replies[0];
+  R.summary = {
+    adapter: adapterName(R.adapters.default), probe: r0 ? (r0.reply !== undefined ? r0.reply : 'ERROR') : (R.llm && R.llm.error ? 'ERROR: ' + R.llm.error.message.slice(0, 80) : null),
+    ok: R.wgslOnly ? null : !!(R.llm && R.llm.ok), failedWgsl: failed, errors: R.errors.length,
+  };
+}
+async function post(obj) {
+  try { const r = await fetch(P.post, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(obj) }); return r.status; }
+  catch (e) { return 'POST failed: ' + e; }
+}
+(async () => {
+  say('label=' + P.label + ' wl=' + P.wl + ' model=' + P.model + (P.nosub ? ' nosub' : '') + (P.wgslOnly ? ' wgslOnly' : ''));
+  say(navigator.userAgent);
+  try {
+    if (!navigator.gpu) throw new Error('navigator.gpu is undefined');
+    R.adapters.default = await describeAdapter();
+    R.adapters.high = await describeAdapter({ powerPreference: 'high-performance' });
+    R.adapters.low = await describeAdapter({ powerPreference: 'low-power' });
+    for (const k of ['default', 'high', 'low']) say('adapter[' + k + '] ' + adapterName(R.adapters[k]) + ' fallback=' + R.adapters[k].isFallbackAdapter + ' features=' + (R.adapters[k].features || []).length + ' ' + JSON.stringify(R.adapters[k].info || {}));
+    if (!P.nowgsl) await runWgsl();
+  } catch (e) { pushErr('gpu', e); }
+  summarize();
+  if (!P.wgslOnly) { R.partial = true; await post(R); R.partial = false; }
+  if (!P.wgslOnly) { try { await runLLM(); } catch (e) { pushErr('llm', e); } }
+  R.finishedAt = new Date().toISOString();
+  summarize();
+  say('SUMMARY ' + JSON.stringify(R.summary), R.summary.ok === false || R.summary.failedWgsl.length ? 'bad' : 'good');
+  $('result').textContent = JSON.stringify(R, null, 1);
+  const st = await post(R);
+  say('posted to ' + P.post + ': ' + st);
+  status('DONE ' + P.label);
+  document.title = 'DONE ' + P.label;
+})();
+</script>
+</body></html>
