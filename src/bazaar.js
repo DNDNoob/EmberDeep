@@ -13,7 +13,8 @@ import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
 import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker} from './npc-voice.js';
-import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,rollStats,randomName,newCrawler,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
+import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
+import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
@@ -524,8 +525,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   let D=o.load?.(SAVE_KEY,null);
   if(!D||typeof D!=='object'||D.v!==1||!D.crawler||typeof D.crawler!=='object')D={v:1,crawler:newCrawler(dice),discount:0};
   D.discount=clamp(D.discount|0,0,3);
+  // the crawler sheet is shared with the rest of the game (src/crawler.js): a signed one under 'crawler' wins over this room's copy
+  const shared=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
+  if(shared)D.crawler=shared;
   const C=D.crawler;
-  const save=()=>{if(!A.watching)o.save?.(SAVE_KEY,D)};
+  if(!C.made&&!C.points){C.points=Object.fromEntries(STATS.map(s=>[s,2]));C.base=baseFromPoints(C.points);delete C.rerolls}   // an unsigned page from before ability points
+  const save=()=>{if(A.watching)return;o.save?.(SAVE_KEY,D);o.save?.(CRAWLER_KEY,C)};
   drawBoard();
 
   /* ---------- the stations ---------- */
@@ -570,14 +575,18 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
     if(!C.made){
       const cycle=(list,key,dir)=>()=>{const i=list.findIndex(x=>x.id===C[key]);C[key]=list[(i+dir+list.length)%list.length].id;save()};
+      const left=pointsLeft(C.points),shift=(s,dir)=>()=>{if(shiftPoint(C,s,dir)){o.snd('key');save()}};
       return {title:'Crawler Registry',line:'"Name, folk and trade, please. Sign at the bottom."',
-        body:statLine+'<br><small>'+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>',
+        body:(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
+          '<br><small>A stat with no points rolls with disadvantage. '+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>',
         rows:[
           {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
           {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
           {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1)},
-          {label:C.rerolls>0?'Roll the stats again ('+C.rerolls+' left)':'No rerolls left',off:C.rerolls<=0,act:()=>{if(C.rerolls>0){C.rerolls--;C.base=rollStats(dice);o.snd('key');save()}}},
-          {label:'Sign the registry',act:()=>{C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
+          // ◀ ▶ move a point; pressing (or a tap) adds one, and once it can't, hands that stat's points back
+          ...STATS.map(s=>({label:s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+') · '+(C.points[s]|0)+' pts ◀ ▶',left:shift(s,-1),right:shift(s,1),
+            act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),
+          {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
             if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
             save();drawBoard()}},
         ]};
@@ -764,7 +773,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+  // the sheet in the pause menu may have changed the crawler while you stood here: take that one before using any station
+  function resync(){
+    const cur=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
+    if(cur&&JSON.stringify(cur)!==JSON.stringify(C)){for(const k of Object.keys(C))delete C[k];Object.assign(C,cur);drawBoard()}
+  }
+  function open(id){resync();S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
     o.snd('key');save();
