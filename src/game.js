@@ -65,6 +65,7 @@ import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
 import {createHostedFabricationClient} from './fabrication-access.js';
+import {createFabricationLibrary} from './fabrication-library.js';
 import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
   readFabricationPlacement,validFabricationAsset,validFabricationPlacementId} from './fabrication-protocol.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
@@ -9877,6 +9878,7 @@ function fabricatorUsesTerminal(){
 }
 const fabricationPanel=createFabricationPanel({
   canUse:fabricatorUsesTerminal,
+  library:createFabricationLibrary(store),playerName:myName,
   startPreview(asset,data,scale,turn){closeStation();hub.fabrication.preview(asset,data,scale,turn)},
   rotatePrint:(asset,turn)=>hub.rotateFabricationPrint(asset,turn),
   // a prop built on this computer: the others in the room get its bytes so they can see it once it's placed
