@@ -96,6 +96,8 @@ import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text a
 import {askInBrowser} from './ai/brain-prompts.js';
 import {createAiRelay} from './ai/host-relay.js';
 import {acceptSharedProp,localPropBytes,useFabricationHelper} from './ai/fabricate-local.js';
+import {CRAWLER_KEY,loadCrawler,crawlerPerks,crawlerPrice} from './crawler.js';
+import {mountCrawlerSheet} from './crawler-sheet.js';
 
 const $ = id => document.getElementById(id);
 const phoneSettings=document.querySelector('.phone-settings');
@@ -160,8 +162,13 @@ const honeyGear=(()=>{
 const runSaveKeys=new Set(['wallet','up','ach','best','deepest','brewBag','smith','honeyGear']);
 const store={
   get:lsGet,
-  set(k,v){if(!archiveRun||!runSaveKeys.has(k))lsSet(k,v)}
+  set(k,v){if(!archiveRun||!runSaveKeys.has(k))lsSet(k,v);if(k===CRAWLER_KEY)crawlerChanged()}
 };
+/* ---------- the crawler sheet (src/crawler.js): five stats from the DnD app, each with a small effect in the maze ---------- */
+const rawStore={get:lsGet,set:lsSet};   // loading may move an old market crawler over: that write mustn't call back in here
+let crawler=loadCrawler(rawStore),perks=crawlerPerks(crawler);
+let refreshCrawlerSheet=null;   // the pause menu's sheet (src/crawler-sheet.js), once mounted
+function crawlerChanged(){crawler=loadCrawler(rawStore);perks=crawlerPerks(crawler);refreshCrawlerSheet?.()}
 
 /* ---------- constants ---------- */
 // World scale: a 1.75 m man is ~0.956 m tall here (the Keeper), i.e. 0.546 world metres per real metre. A human eye sits at ~0.93 of
@@ -2543,7 +2550,7 @@ const UPG=[
 ];
 const up=Object.assign({heart:0,lamp:0,lungs:0,band:0,boots:0,powder:0,purse:0,wind:0},store.get('up',null)||{});
 let wallet=Math.max(0,+store.get('wallet',0)||0);
-const maxHp=()=>3+(up.heart|0)+(R.hpBonus|0)+(ps('titan')?1:0);
+const maxHp=()=>3+(up.heart|0)+(R.hpBonus|0)+(ps('titan')?1:0)+perks.hearts;   // perks.hearts: Constitution on the crawler sheet
 const plLevel=()=>1+UPG.reduce((a,u)=>a+(up[u.k]|0),0);
 const ROMAN=['','I','II','III','IV'];
 let nearNpc=null,talk=null,padHold=0;
@@ -2580,14 +2587,15 @@ function buildTalk(){
   let text='';
   if(n.type==='keeper'){
     text=talk.line||KEEPER_LINES[(R.depth+(n.ph*10|0))%KEEPER_LINES.length];
-    const fc=4+2*(n.sold|0);
+    // Charisma on the crawler sheet takes a little off the supplies (never the lasting upgrades)
+    const gp=g=>crawlerPrice(crawler,g),fc=gp(4+2*(n.sold|0)),oil=gp(4),ward=gp(10),spike=gp(MOOSE_SPIKE_PRICE),mend=gp(6);
     o.push({head:'Supplies for this run',label:'Flash bomb',sub:'One more flash bomb',cost:fc+' gems',off:wallet<fc,fn:()=>{wallet-=fc;store.set('wallet',wallet);n.sold=(n.sold|0)+1;P.flash++;sfx('key');talk.line='Burn it bright. Then run.'}});
-    o.push({label:'Flask of oil',sub:'Refill your torch',cost:'4 gems',off:wallet<4||P.fuel>=95,fn:()=>{wallet-=4;store.set('wallet',wallet);P.fuel=100;lowFuelSaid=false;sfx('oil');talk.line='Fill it to the lip. The dark is thirsty.'}});
-    o.push({label:'Ward stone',sub:P.ward?'Already carried':'Soaks up the next blow, then crumbles',cost:'10 gems',off:wallet<10||!!P.ward,fn:()=>{wallet-=10;store.set('wallet',wallet);P.ward=1;sfx('key');talk.line='Keep it close. It only works once.'}});
-    o.push({label:'Spike trap',sub:P.spikeTraps+' carried · damages the moose in Mosquito Outpost',cost:MOOSE_SPIKE_PRICE+' gems',off:wallet<MOOSE_SPIKE_PRICE,fn:()=>{
-      wallet-=MOOSE_SPIKE_PRICE;store.set('wallet',wallet);P.spikeTraps++;sfx('key');talk.line='Set these ahead of the moose.';
+    o.push({label:'Flask of oil',sub:'Refill your torch',cost:oil+' gems',off:wallet<oil||P.fuel>=95,fn:()=>{wallet-=oil;store.set('wallet',wallet);P.fuel=100;lowFuelSaid=false;sfx('oil');talk.line='Fill it to the lip. The dark is thirsty.'}});
+    o.push({label:'Ward stone',sub:P.ward?'Already carried':'Soaks up the next blow, then crumbles',cost:ward+' gems',off:wallet<ward||!!P.ward,fn:()=>{wallet-=ward;store.set('wallet',wallet);P.ward=1;sfx('key');talk.line='Keep it close. It only works once.'}});
+    o.push({label:'Spike trap',sub:P.spikeTraps+' carried · damages the moose in Mosquito Outpost',cost:spike+' gems',off:wallet<spike,fn:()=>{
+      wallet-=spike;store.set('wallet',wallet);P.spikeTraps++;sfx('key');talk.line='Set these ahead of the moose.';
     }});
-    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Restore one heart',cost:'6 gems',off:wallet<6,fn:()=>{wallet-=6;store.set('wallet',wallet);P.hp=Math.min(maxHp(),P.hp+1);sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
+    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Restore one heart',cost:mend+' gems',off:wallet<mend,fn:()=>{wallet-=mend;store.set('wallet',wallet);P.hp=Math.min(maxHp(),P.hp+1);sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
     const u0=o.length;
     for(const u of UPG){
       const lv=up[u.k]|0,max=u.cost.length;
@@ -3420,8 +3428,10 @@ function potDying(){   // P.hp just hit 0: a second life or the elixir keeps you
   if(ps('life')){POT.ps.life=0;P.hp=maxHp();P.inv=3;say('Second Life: you come back, whole',3);sfx('shard');return true}
   return false;
 }
+// the bad effects a cure clears (and that Intelligence on the crawler sheet shortens)
+const POT_BAD=new Set(['hold','molasses','lead','slick','loud','fury','hic','sneeze','decoy','wlure','tslow','blur','weak','sap','night','rot','doom']);
 function potCure(){
-  for(const k of['hold','molasses','lead','slick','loud','fury','hic','sneeze','decoy','wlure','tslow','blur','weak','sap','night','rot','doom'])POT.ps[k]=0;POT.hex=0;
+  for(const k of POT_BAD)POT.ps[k]=0;POT.hex=0;
   for(const k of['pug','rat','plague','fat','loud','tin','pox','moon','bob','tickled','stag'])FX[k]=0;
   FX.dying=false;P.chill=0;P.woozy=0;P.fizz=0;
 }
@@ -3733,7 +3743,7 @@ function potZones(dt){
 function potTick(dt){
   if(!F)return;
   if(state!=='play'&&state!=='talk'&&state!=='pause'&&state!=='room')return;
-  for(const k in POT.ps)if(POT.ps[k]>0){POT.ps[k]-=dt;if(POT.ps[k]<=0){POT.ps[k]=0;potEnded(k)}}
+  for(const k in POT.ps)if(POT.ps[k]>0){POT.ps[k]-=dt*(POT_BAD.has(k)?perks.cure:1);if(POT.ps[k]<=0){POT.ps[k]=0;potEnded(k)}}
   if(POT.stop>0){POT.stop=Math.max(0,POT.stop-dt);canvas.style.filter=POT.stop>0?'grayscale(.85) contrast(1.1)':''}
   potProjTick(dt);potZones(dt);
   for(let i=POT.fx.length-1;i>=0;i--){const q=POT.fx[i];q.t+=dt;if(q.vx!==undefined){q.vy-=6*dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.z+=q.vz*dt;if(q.y<0.02){q.y=0.02;q.vy*=-0.3;q.vx*=0.6;q.vz*=0.6}}if(q.t>=q.life)POT.fx.splice(i,1)}
@@ -4297,7 +4307,7 @@ function potBlinkSafe(d){const fx=Math.cos(P.yaw),fz=Math.sin(P.yaw);let k=0;for
 // one blow against one monster, worked out on the attacker's side (it can see stuns, frost and marks), applied by the host
 function wHit(st,s,dbl=1){
   const c=(s.pv|0)&31,stone=s.type===1||c===1||c===4||c===5,dazed=s.stun>0||stone,lit=s.type===0||s.type===2;
-  let d=st.dmg*dbl*(dazed?st.shatter||1:1)*(lit?st.light||1:1)*(ps('weak')?0.5:1);
+  let d=st.dmg*dbl*(dazed?st.shatter||1:1)*(lit?st.light||1:1)*(ps('weak')?0.5:1)*perks.dmg;   // perks.dmg: Strength
   const dx=s.x-P.x,dz=s.z-P.z,l=Math.hypot(dx,dz)||1;
   const h={i:F.shades.indexOf(s),d:Math.round(d*100)/100,st:st.stun||0,kb:st.kb||0,dx:r3(dx/l),dz:r3(dz/l)};
   if(st.bleed)h.bl=st.bleed;if(st.burn)h.bu=st.burn;
@@ -6779,7 +6789,7 @@ function pause(){
   if(activeStation==='lift')closeStation();
   sprintLatched=false;phone.close();
   state='pause';pausedAt=performance.now();mpPausePanel();
-  $('pause').classList.remove('hidden');
+  $('pause').classList.remove('hidden');refreshCrawlerSheet?.();
 }
 function resume(withLock){
   if(roomPaused){roomPauseHide(withLock);return}
@@ -6817,7 +6827,7 @@ function roomPauseShow(chosen=false){
   }
   roomPaused=true;pausedAt=performance.now();freeInput();
   mpPausePanel();document.querySelector('#pause .gfxNote').classList.add('hidden');
-  $('pause').classList.remove('hidden');
+  $('pause').classList.remove('hidden');refreshCrawlerSheet?.();
 }
 function roomPauseHide(withLock){
   if(!roomPaused)return;
@@ -8331,6 +8341,7 @@ canvas.addEventListener('wheel',e=>{if(state==='play'&&document.pointerLockEleme
 addEventListener('mouseup',e=>{if(e.button===0){mouseL=false;W.hold=false}});
 canvas.addEventListener('contextmenu',e=>e.preventDefault());
 $('resumeBtn').addEventListener('click',()=>resume(true));
+refreshCrawlerSheet=mountCrawlerSheet($('crawlerSheet'),{get:()=>crawler,save:c=>store.set(CRAWLER_KEY,c)});
 $('lobbyPause').addEventListener('click',()=>{initAudio();lobbyPauseHide(true)});
 $('againBtn').addEventListener('click',()=>{startFromMenu();lock()});
 $('shadeReturnBtn').addEventListener('click',returnFromShadeDeath);
@@ -8625,7 +8636,7 @@ function watcher(s,dt,pfx,pfz){
 }
 /* ---------- update ---------- */
 // speed modifiers shared by the maze and the rooms: the cold slows you, boots speed you up
-const moveMul=()=>(P.chill>0?0.55:1)*((P.woozy||0)>0?0.7:1)*((P.fizz||0)>0.3?0.8:1)*(1+0.06*(up.boots|0))*wofSpeed()*potSpeed()*bossMoveMul()*webMul();
+const moveMul=()=>(P.chill>0?0.55:1)*((P.woozy||0)>0?0.7:1)*((P.fizz||0)>0.3?0.8:1)*(1+0.06*(up.boots|0))*perks.speed*wofSpeed()*potSpeed()*bossMoveMul()*webMul();
 const potPhase=(x,z)=>x<0.6||z<0.6||x>F.W-0.6||z>F.H-0.6;
 // A sprint clip does not pop you through. You are caught in the stone, the air goes, then you are shoved out.
 let wallClip=null;

@@ -43,9 +43,30 @@ export const randomName=rng=>FIRST[Math.floor(rng()*FIRST.length)]+' '+['the Los
 export const LEVEL_XP=[0,100,300,600,1000,1500,2100,2800,3600,4500];
 export const MAX_LEVEL=LEVEL_XP.length;
 
+/* Ability points, as in the DnD app's character creator: 10 points to spread over the five stats, at most 5 in one. A stat's
+   score is 10 + 2 per point, so its modifier equals its points. A stat with 0 points rolls with disadvantage. Crawlers from before
+   points (rolled stats, opt.base) have no `points` and never roll with disadvantage. */
+export const POINTS_TOTAL=2*STATS.length,POINTS_MAX=5;
+export const scoreFromPoints=p=>10+2*p;
+export const pointsSpent=points=>STATS.reduce((a,s)=>a+(points?.[s]|0),0);
+export const pointsLeft=points=>POINTS_TOTAL-pointsSpent(points);
+export const validPoints=points=>!!points&&typeof points==='object'&&STATS.every(s=>Number.isInteger(points[s])&&points[s]>=0&&points[s]<=POINTS_MAX)&&pointsSpent(points)<=POINTS_TOTAL;
+export const baseFromPoints=points=>Object.fromEntries(STATS.map(s=>[s,scoreFromPoints(points[s]|0)]));
+// move one point into (dir 1) or out of (dir -1) a stat on an unsigned crawler; false when it can't
+export function shiftPoint(c,s,dir){
+  if(c.made||!c.points||!STATS.includes(s))return false;
+  const v=(c.points[s]|0)+dir;
+  if(v<0||v>POINTS_MAX||(dir>0&&pointsLeft(c.points)<=0))return false;
+  c.points[s]=v;c.base=baseFromPoints(c.points);return true;
+}
+// a crawler made with points rolls with disadvantage on a stat it put nothing into (its score is 10 or less)
+export const disadvantage=(c,s)=>!!c?.points&&stat(c,s)<=10;
+// a d20 for a check or attack with a stat: two dice, the lower one, with disadvantage
+export const d20=(rng,c,s)=>{const a=roll(rng,20);return disadvantage(c,s)?Math.min(a,roll(rng,20)):a};
 export function newCrawler(rng,opt={}){
+  const points=opt.base?null:{...Object.fromEntries(STATS.map(s=>[s,2])),...(opt.points||{})};
   return {v:1,name:opt.name||randomName(rng),race:opt.race||RACES[Math.floor(rng()*RACES.length)].id,job:opt.job||JOBS[Math.floor(rng()*JOBS.length)].id,
-    base:opt.base||rollStats(rng),rerolls:2,level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},made:false};
+    base:opt.base||baseFromPoints(points),...(points?{points}:{}),level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},made:false};
 }
 // the score with the race bonus and gear added
 export function stat(c,s){
@@ -288,7 +309,7 @@ export function talk(c,id,action,rng){
     return {line};
   }
   if(action==='haggle'){
-    const d=roll(rng,20),bonus=statMod(c,'CHA'),dc=m.dc-feel,total=d+bonus,ok=d===20||(d!==1&&total>=dc);
+    const d=d20(rng,c,'CHA'),bonus=statMod(c,'CHA'),dc=m.dc-feel,total=d+bonus,ok=d===20||(d!==1&&total>=dc);
     mem.haggled++;
     mem.feel=Math.max(-5,Math.min(5,feel+(ok?1:-1)));
     return {line:pick(rng,ok?m.win:m.lose),roll:d,bonus,total,dc,ok,discount:ok?1:0};
@@ -329,7 +350,7 @@ export function foeFor(c){
 }
 export function startBout(c,rng){
   const job=jobOf(c.job),you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c)},foe=foeFor(c);
-  const mine=roll(rng,20)+statMod(c,'DEX'),theirs=roll(rng,20)+1;
+  const mine=d20(rng,c,'DEX')+statMod(c,'DEX'),theirs=roll(rng,20)+1;
   const B={you,foe,round:1,turn:mine>=theirs?'you':'foe',special:true,dodge:false,mocked:false,shield:false,bonus:false,over:null,log:[]};
   B.log.push('Initiative: you '+mine+', '+foe.name+' '+theirs+'. '+(B.turn==='you'?'You go first.':foe.name+' goes first.'));
   if(B.turn==='foe')foeTurn(B,rng);
@@ -354,7 +375,8 @@ export function boutAction(B,c,action,rng){
   if(B.over||B.turn!=='you')return false;
   const job=jobOf(c.job),f=B.foe,am=statMod(c,job.atk);
   const strike=({bonus=0,twice=false,dmg})=>{
-    const d=hitRoll(rng,twice,false),total=d+am+bonus;
+    // disadvantage on a stat with no points; a Sneak Strike's second die cancels it out
+    const worse=disadvantage(c,job.atk),d=worse&&!twice?hitRoll(rng,true,true):hitRoll(rng,twice&&!worse,false),total=d+am+bonus;
     if(d!==1&&(d===20||total>=f.ac)){
       const n=Math.max(1,dmg()+(d===20?roll(rng,job.die):0));
       f.hp=Math.max(0,f.hp-n);
