@@ -9,6 +9,8 @@
 export const NEWS=[
   {date:'2026-12-13',title:'A clear path to the lift',
     body:'The invisible wall halfway down the red carpet is gone. You can walk straight from the lobby to the descent lift again.'},
+  {date:'2026-12-12',title:'The Fabricator can plan with the AI helper',
+    body:'On some graphics cards the browser runs the AI model\'s maths wrong, so it writes nonsense and the Fabricator kept saying the model "tripped on its own answer". The game now checks the model with one easy question when it loads. If the answer comes back scrambled, it stops using the model in this browser and plans props with the AI helper on your computer instead (start it with the NPC voices starter). Turning "Run AI on this computer" off and on checks again.'},
   {date:'2026-12-12',title:'Small details on printed props',
     body:'The Fabricator can pick out more details from short prompts. Look for curved grips, pouring spouts, rows of controls, and folded surfaces.'},
   {date:'2026-12-12',title:'More distinctive tool shapes',

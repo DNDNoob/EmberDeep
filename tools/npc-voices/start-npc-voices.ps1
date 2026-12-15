@@ -4,7 +4,8 @@
 #
 #   1. Pulls the latest Ember Deep code into this clone (fast-forward only; a clone with local changes is left alone).
 #      AI-Router is kept up to date by its own job queue, so this script never pulls it.
-#   2. Makes sure Ollama answers, starting it if not, and pulls qwen3:8b if none of the helper's chat models is there.
+#   2. Makes sure Ollama answers, starting it if not, and pulls qwen3:8b if none of the helper's chat models is there,
+#      and qwen2.5-coder:1.5b (the Fabricator's planner, about 1 GB) if it isn't there.
 #   3. Starts AI-Router's voice server (Qwen3-TTS, port 7798), or restarts it when its code is newer than the
 #      running copy (the queue's updates don't restart it).
 #   4. Starts the AI helper (tools/mimic_brain.py, port 7794) the same way.
@@ -22,6 +23,7 @@ $voiceUrl = 'http://127.0.0.1:7798'
 $helperUrl = 'http://127.0.0.1:7794/emberdeep'
 $ollamaUrl = 'http://127.0.0.1:11434'
 $chatModels = @('gpt-oss:20b', 'qwen3:8b', 'qwen3:4b-instruct-2507')
+$planModel = 'qwen2.5-coder:1.5b'   # the Fabricator's planner when the browser's own model can't plan (MIMIC_FABRICATION_MODEL)
 
 function Say($m) { $line = "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m"; Write-Host $line; Add-Content -Path $log -Value $line }
 function Answers($url) {
@@ -69,6 +71,7 @@ try {
   $usable = @($chatModels | Where-Object { $have -contains $_ })
   if ($usable.Count) { Say "Chat models: $($usable -join ', ')" }
   else { Say 'No chat model yet; downloading qwen3:8b (about 5 GB, once).'; & ollama pull qwen3:8b 2>&1 | Select-Object -Last 1 | ForEach-Object { Say "ollama: $_" } }
+  if (-not ($have -contains $planModel)) { Say "Downloading $planModel for the Fabricator (about 1 GB, once)."; & ollama pull $planModel 2>&1 | Select-Object -Last 1 | ForEach-Object { Say "ollama: $_" } }
 } catch { }
 
 # 3. The voice server
