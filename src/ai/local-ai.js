@@ -9,7 +9,7 @@
    to make than to play, or more than 6 seconds). The first answer after loading, and the first answer to each kind of
    ask (its JSON shape is compiled then), don't count. Two slow answers out of the last three, or a failure, send the
    work to the AI helper address in Settings first for 30 minutes; then the browser gets another try, sooner if a
-   later answer comes back quick. A slow model still answers when the helper doesn't (ask with {force:true}): slow
+   later answer comes back quick. A slow model still answers when the helper doesn't (ask with {force:true}, or {anyway:true}): slow
    lines beat stock lines. A model that won't load at all rests until the setting is turned on again.
    A computer without WebGPU skips straight to the helper.
    Every ask resolves to null when the browser can't answer, so callers fall through to the helper, then to built-in lines. */
@@ -58,14 +58,16 @@ function spawn(role){
 }
 
 // The step-down rule from tools/mimic_brain.py, for one model in the browser
+// rules: {firstWords, minSpeed} for a model whose answers are judged differently (the Fabricator's planner)
 export class Ladder{
-  constructor(now=()=>Date.now()){this.now=now;this.recent=[];this.away=0;this.cold=true;this.last=null;this.why=''}
+  constructor(now=()=>Date.now(),{firstWords=FIRST_WORDS,minSpeed=MIN_SPEED}={}){
+    this.now=now;this.rules={firstWords,minSpeed};this.recent=[];this.away=0;this.cold=true;this.last=null;this.why=''}
   usable(){return this.now()>=this.away}
   handOff(why='slow'){this.away=this.now()+RETRY_MS;this.recent=[];this.cold=true;this.why=why}
   failed(){this.handOff('failed')}
   // one answer's timing: {first: seconds to first words, speed: tokens a second, tokens}; cold: a first answer that doesn't count
   timed({first,speed,tokens},cold=false){
-    const slow=first>FIRST_WORDS||(tokens>=8&&speed<MIN_SPEED);
+    const slow=first>this.rules.firstWords||(tokens>=8&&speed<this.rules.minSpeed);
     this.last={first:+first.toFixed(2),speed:+speed.toFixed(1),slow};
     // a quick answer while handed off (one asked with force, when the helper didn't answer): the browser is back
     if(!slow&&!this.usable()&&this.away!==Infinity){this.away=0;this.recent=[];this.why='';this.cold=false;return slow}
@@ -77,8 +79,18 @@ export class Ladder{
 }
 
 class ChatModel{
-  constructor(name){this.name=name;this.ladder=new Ladder();this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null;this.error='';this.shapes=new Set()}
-  async id(){const g=await gpuSupport();return `${this.name}-${g.f16?'q4f16_1':'q4f32_1'}-MLC`}
+  constructor(name,rules){this.name=name;this.rules=rules;this.ladder=new Ladder(undefined,rules);this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null;this.error='';this.shapes=new Set()}
+  /* every report of WebLLM's grammar sampler fault (see webllm-chat.js) is on a 16-bit build, so a model that keeps
+     hitting it switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
+  steady(){return store?.get('f32:'+this.name,false)===true}
+  async id(){const g=await gpuSupport();return `${this.name}-${g.f16&&!this.steady()?'q4f16_1':'q4f32_1'}-MLC`}
+  // switch to the 32-bit build; true when it changes the model
+  async useSteady(){
+    if(this.steady()||!(await gpuSupport()).f16)return false;
+    store?.set('f32:'+this.name,true);
+    this.loading=null;this.state='off';this.ladder=new Ladder(undefined,this.rules);changed();
+    return true;
+  }
   warm(){if(enabled)void this.load().catch(()=>{})}
   load(){
     if(this.loading)return this.loading;
@@ -107,18 +119,22 @@ class ChatModel{
     if(!p)return;
     if(m.type==='line'){p.line?.(m.text);return}
     this.pending.delete(m.id??'load');
-    if(m.type==='error')p.no(new Error(m.error));
+    if(m.type==='error')p.no(Object.assign(new Error(m.error),{sampler:!!m.sampler}));
     else p.ok(m);
   }
-  // force: answer even while handed off for being slow (the helper didn't answer); never for a model that won't load
-  usable(force=false){return enabled&&this.state!=='unsupported'&&this.state!=='failed'&&(force||this.ladder.usable())}
+  // force: answer even while resting after slow answers (the helper didn't answer); never for a model that won't load
+  usable(force=false){return force?this.able():enabled&&this.state!=='unsupported'&&this.state!=='failed'&&this.ladder.usable()}
+  // could answer if asked anyway: on, WebGPU, and not a model that failed to load (only resting after slow answers)
+  able(){return enabled&&this.state!=='unsupported'&&this.state!=='failed'&&this.ladder.away!==Infinity}
   // turning the setting back on gives a model that failed to load another chance
-  retry(){if(this.state==='failed'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder()}}
-  // one reply as text, or null. opts: {system, prompt, schema, temperature, maxTokens, seed, repetition, signal, onLine(text)->bool stop, force}
+  retry(){if(this.state==='failed'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder(undefined,this.rules)}}
+  /* one reply as text, or null. opts: {system, prompt, schema, temperature, maxTokens, seed, repetition, signal, onLine(text)->bool stop,
+     anyway (or force): answer even while resting after slow answers, when nothing else can take the job} */
   async ask(opts){
-    if(!this.usable(opts.force))return null;
+    const ok=()=>opts.anyway||opts.force?this.able():this.usable();
+    if(!ok())return null;
     try{await this.load()}catch{return null}
-    if(!this.usable(opts.force))return null;
+    if(!ok())return null;
     // the first answer to each JSON shape compiles its grammar first: like the first answer after loading, it doesn't count
     const shape=opts.schema?JSON.stringify(opts.schema):'',fresh=!this.shapes.has(shape);this.shapes.add(shape);
     const id=++this.ids,model=await this.id();
@@ -139,7 +155,9 @@ class ChatModel{
       changed();
       return r.text;
     }catch(e){
-      if(!opts.signal?.aborted){this.ladder.failed();changed()}
+      // a sampler fault is WebLLM's bug, not a slow computer: it doesn't send the model to rest, it moves to the 32-bit build
+      if(e.sampler)e.switched=await this.useSteady();
+      else if(!opts.signal?.aborted){this.ladder.failed();changed()}
       throw e;
     }
   }
@@ -155,7 +173,9 @@ class ChatModel{
 }
 
 export const text=new ChatModel(TEXT_MODEL);
-export const planner=new ChatModel(PLANNER_MODEL);
+/* The planner answers with a JSON grammar the runtime compiles for each request, so its first words come later than a
+   chat line's; its real limit is the planning deadline in fabrication-planner.mjs, and running out of time counts as slow. */
+export const planner=new ChatModel(PLANNER_MODEL,{firstWords:4});
 
 /* ---- Kokoro ---- */
 class VoiceModel{

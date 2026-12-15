@@ -9,6 +9,7 @@ import {sculptIndexed} from '../sculpt.js';
 import {encodeFabricationMesh} from '../fabrication-protocol.js';
 import {textFabricationRecipe} from '../../tools/fabrication-text.mjs';
 import {compileFabricationRecipe} from '../../tools/fabrication-recipe.mjs';
+import {runChat,samplerFault} from './webllm-chat.js';
 
 const WEBLLM_URL='https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@0.2.89/+esm';
 const KOKORO_URL='https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1/dist/kokoro.web.js';
@@ -23,6 +24,8 @@ let engine=null,engineModel='';
 const live=new Map();   // request id -> {stop:boolean}
 async function loadLlm(model){
   if(engine&&engineModel===model)return engine;
+  // a different build of the model (the 32-bit one after sampler faults): free the old one's graphics memory first
+  if(engine){try{await engine.unload()}catch{}engine=null;engineModel=''}
   const webllm=await import(WEBLLM_URL);
   engine=await webllm.CreateMLCEngine(model,{initProgressCallback:r=>post({type:'progress',progress:+r.progress||0,text:String(r.text||'')})});
   engineModel=model;
@@ -31,32 +34,7 @@ async function loadLlm(model){
 async function chat(m){
   const e=await loadLlm(m.model),state={stop:false};
   live.set(m.id,state);
-  const started=performance.now();
-  let first=0,text='',usage=null,flagged=false;
-  try{
-    const req={messages:m.messages,stream:true,stream_options:{include_usage:true},
-      temperature:m.temperature??0.4,max_tokens:m.maxTokens??120};
-    if(m.seed!=null)req.seed=m.seed;
-    if(m.repetition!=null)req.repetition_penalty=m.repetition;
-    if(m.schema)req.response_format={type:'json_object',schema:JSON.stringify(m.schema)};
-    if(/qwen3/i.test(m.model))req.extra_body={enable_thinking:false};
-    const stream=await e.chat.completions.create(req);
-    for await(const chunk of stream){
-      const d=chunk.choices?.[0]?.delta?.content;
-      if(d){
-        if(!first)first=performance.now();
-        text+=d;
-        // the Fabricator's planner can often build a prop from the first line alone
-        if(m.firstLine&&!flagged&&text.trim().includes('\n')){flagged=true;post({type:'line',id:m.id,text})}
-      }
-      if(chunk.usage)usage=chunk.usage;
-      if(state.stop){try{e.interruptGenerate()}catch{}break}
-    }
-  }finally{live.delete(m.id)}
-  const end=performance.now(),tokens=usage?.completion_tokens??Math.round(text.length/4);
-  const decode=usage?.extra?.decode_tokens_per_s;
-  const speed=decode>0?decode:first&&end>first?tokens/((end-first)/1000):0;
-  post({type:'reply',id:m.id,text,stopped:state.stop,timing:{first:first?(first-started)/1000:(end-started)/1000,speed,tokens}});
+  try{await runChat(e,m,state,post)}finally{live.delete(m.id)}
 }
 
 /* ---- Kokoro ---- */
@@ -119,6 +97,6 @@ self.onmessage=async({data:m})=>{
     if(role==='bake'&&m.type==='bake'){bake(m);return}
   }catch(e){
     if(m.type==='load')engine=engineModel===m.model?engine:null;
-    post({type:'error',id:m.id,error:errText(e)});
+    post({type:'error',id:m.id,error:errText(e),sampler:samplerFault(e)});
   }
 };

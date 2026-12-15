@@ -3,16 +3,17 @@ import {repeatAlong,repeatFabricationPart} from './fabrication-patterns.mjs';
 import {fabricationBendRequest,fabricationBendShapes,isFabricationBend} from './fabrication-bends.mjs';
 import {fabricationBoreRadius,fabricationEndRequest,fabricationSocketDepth} from './fabrication-ends.mjs';
 
-const colors={
+export const fabricationColors={
   red:'#b53028',orange:'#df6b29',yellow:'#e6b638',cream:'#eee3c4',white:'#eeeee5',
   brown:'#895234',wood:'#a47046',green:'#438844',teal:'#22898e',blue:'#315ca8',
   purple:'#714ca9',pink:'#ca7599',black:'#23262d',gray:'#555d67',silver:'#a0a7ad',gold:'#ca9b3a',brass:'#b89447',
 };
+const colors=fabricationColors;
 const shapes=['box','sphere','ellipsoid','cylinder','cone','dome','roof','torus','capsule','wedge','arch','spindle','scoop','blade','frustum','section',
   ...fabricationBendShapes].join('|');
 const countSuffix='(?:-(?:[2-9]|10))';
-const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|axles|cut-front|cut-top|center|'+
-  'radial-(?:front|top)'+countSuffix+'?|(?:row-[xy]|under-x)'+countSuffix+'|tip';
+const placements='base|above|below|left|right|front|back|sides|ends|feet'+countSuffix+'?|corners|axles|arch-axles|(?:recess|through)-(?:front|back|top|left|right)|cut-front|cut-top|center|'+
+  'radial-(?:front|top)'+countSuffix+'?|(?:row-[xy]|under-x|over-x)'+countSuffix+'|tip';
 const rowPattern=new RegExp(
   `^([a-z][a-z0-9_-]{0,23})\\s+(${shapes})\\s+(${Object.keys(colors).join('|')})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(${placements})(?:\\s+([a-z][a-z0-9_-]{0,23}(?: [a-z][a-z0-9_-]{0,23}){0,2}))?$`);
 const directional={left:[0,-1],right:[0,1],front:[2,1],back:[2,-1],above:[1,1],below:[1,-1]};
@@ -96,6 +97,53 @@ function cavity(part,parent,axis){
   return {...part,at,size:dimensions};
 }
 
+function alignedFaceCut(shape,dimensions,parent,face,through,shift){
+  const [axis,sign]=face;
+  const across=[0,1,2].filter(i=>i!==axis);
+  const at=parent.at.slice();
+  const half=dimensions.slice();
+  for(const i of across){
+    half[i]=Math.min(half[i],parent.half[i]-minimumWall);
+    if(half[i]<.025)return [];
+    const travel=parent.half[i]-half[i]-minimumWall;
+    at[i]+=Math.max(-travel,Math.min(travel,(shift?.[i]??0)*parent.half[i]));
+  }
+  const front=surface(parent,axis,sign,at),rear=surface(parent,axis,-sign,at);
+  if(front===null||rear===null)return [];
+  const lips=across.flatMap(i=>[-1,1].map(side=>at.map((value,j)=>j===i?value+side*half[i]*.86:value)));
+  const backing=lips.map(point=>surface(parent,axis,-sign,point));
+  if(backing.some(value=>value===null))return [];
+  const entry=parent.at[axis]+sign*(parent.half[axis]+minimumWall);
+  const limit=Math.max(sign*rear,...backing.map(value=>sign*value))+minimumWall;
+  const floor=through?parent.at[axis]-sign*(parent.half[axis]+minimumWall):
+    sign*Math.max(limit,sign*front-Math.max(.05,half[axis]*2));
+  if(!through&&sign*(front-floor)<.035)return [];
+  half[axis]=Math.abs(entry-floor)*.5;
+  at[axis]=(entry+floor)*.5;
+  return [{...orientShape(shape==='cylinder'?'cylinder':'box',half,axis),at,color:parent.color,
+    subtract:true,cutFor:parent.partIndex}];
+}
+
+function axleClearance(parent,margin){
+  const housing=parent.anchor;
+  if(parent.placement!=='axles'||!housing)return [];
+  const tires=parent.placed.filter((_,index)=>index%2===0);
+  const cuts=tires.map(wheel=>{
+    const side=Math.sign(wheel.at[0]-housing.at[0]);
+    const inner=housing.at[0]+side*Math.max(housing.half[0]*.20,Math.abs(wheel.at[0]-housing.at[0])-wheel.size[1]-margin*.40);
+    const outer=housing.at[0]+side*(housing.half[0]+wheel.size[0]);
+    const radius=wheel.size[0]+margin;
+    return {...wheel,at:[(inner+outer)*.5,wheel.at[1],wheel.at[2]],
+      size:[radius,Math.abs(outer-inner)*.5,radius],subtract:true,cutFor:housing.partIndex};
+  });
+  const axles=tires.filter(wheel=>wheel.at[0]>housing.at[0]).map(wheel=>{
+    const opposite=tires.find(part=>part.at[2]===wheel.at[2]&&part.at[0]<housing.at[0]);
+    return {...wheel,at:[(opposite.at[0]+wheel.at[0])*.5,wheel.at[1],wheel.at[2]],
+      size:[.027,Math.abs(opposite.at[0]-wheel.at[0])*.5+.015,.027],color:colors.black};
+  });
+  return [...cuts,...axles];
+}
+
 function orientShape(shape,dimensions,axis){
   let [w,h,d]=dimensions;
   const rotate=[0,0,0];
@@ -146,6 +194,9 @@ function tipDirection({tip,previous}){
 
 function attach(row,parent){
   const {shape,dimensions,color,finish,placement,upturned,horizontal,flatBend,faceShift,sections,levelBase}=row;
+  const cut=/^(recess|through)-(front|back|top|left|right)$/.exec(placement);
+  if(cut&&parent)return alignedFaceCut(shape,dimensions,parent,directional[cut[2]==='top'?'above':cut[2]],cut[1]==='through',faceShift);
+  if(placement==='arch-axles'&&parent)return axleClearance(parent,Math.max(.022,Math.min(.048,dimensions[1])));
   const tip=parent?.bend&&(placement==='tip'||placement==='above');
   const face=tip?tipDirection(parent.bend):directional[placement];
   let axis=face?.[0]??1;
@@ -181,11 +232,11 @@ function attach(row,parent){
     const top=surface(parent,1,1)??parent.at[1]+parent.half[1];
     return [{...part,at:[parent.at[0]-next[0],top+half[1]-.014,parent.at[2]-next[2]]}];
   }
-  const under=/^under-x-(\d+)$/.exec(placement);
-  if(under){
-    const count=Number(under[1]);
+  const strip=/^(under|over)-x-(\d+)$/.exec(placement);
+  if(strip){
+    const count=Number(strip[2]);
     const span=parent.half[0]*1.30;
-    const axis=1,sign=-1;
+    const axis=1,sign=strip[1]==='under'?-1:1;
     const centers=repeatAlong({...part,at:parent.at},{axis:0,count,span});
     return centers.map(copy=>{
       const anchor={...parent,at:[copy.at[0],parent.at[1],parent.at[2]]};
@@ -193,7 +244,7 @@ function attach(row,parent){
         copy.size[0]=Math.max(.025,Math.min(copy.size[0],span/(count-1)*.26));
         return mountBend(copy,anchor,[axis,sign],faceShift);
       }
-      copy.at[axis]-=parent.half[axis]+half[axis];
+      copy.at[axis]+=sign*(parent.half[axis]+half[axis]);
       return faceShift?attachAtOffset(copy,parent,axis,sign,faceShift):snapped(copy,parent,axis,sign);
     }).filter(Boolean);
   }
@@ -225,7 +276,9 @@ function attach(row,parent){
       part.size[2]=Math.min(part.size[2],clearance);
     }
     at[1]-=parent.half[1]+half[1]-.035;
-    const feet=repeatFabricationPart(part,{center:at,axis:'top',count,radius,levelRadius,upright:true,phase:count===2?.25:0})
+    const corners=count===4&&parent.shape==='box';
+    const feet=repeatFabricationPart(part,{center:at,axis:'top',count,radius:corners?radius*Math.SQRT2:radius,
+      levelRadius:corners?levelRadius*Math.SQRT2:levelRadius,upright:true,phase:corners?.125:count===2?.25:0})
       .map(copy=>snapped(copy,parent,1,-1));
     const floor=Math.min(...feet.map(foot=>foot.at[1]));
     return feet.map(foot=>{
@@ -268,9 +321,11 @@ function attach(row,parent){
     return joined?[joined]:[];
   }
   if(placement==='sides'||placement==='ends'){
-    return [-1,1].map(sign=>snapped({...part,
-      rotate:shape==='wedge'&&sign<0?[0,part.rotate[1]+180,0]:part.rotate,
-      at:at.map((value,i)=>i===axis?value+sign*offset:value)},parent,axis,sign));
+    return [-1,1].map(sign=>{
+      const child={...part,rotate:shape==='wedge'&&sign<0?[0,part.rotate[1]+180,0]:part.rotate,
+        at:at.map((value,i)=>i===axis?value+sign*offset:value)};
+      return faceShift?attachAtOffset(child,parent,axis,sign,faceShift):snapped(child,parent,axis,sign);
+    }).filter(Boolean);
   }
   const edgeX=Math.max(0,(parent.half[0]-half[0])*.79);
   const edgeZ=Math.max(0,(parent.half[2]-half[2])*.77);
@@ -478,13 +533,13 @@ function rowsFromGraph(text,prompt){
     const relation=remainder.match(graphRelations);
     const direct=relation&&(relation[1]?'ends':relation[2]||relation[3]==='top'||relation[0]==='on top'?'above':relation[3]??'below');
     const axles=!!parent&&/\b(?:wheel|tire)s?\b/.test(name)&&/\b(?:four|4) (?:\w+ ){0,2}(?:wheels|tires)\b/.test(prompt);
-    const explicitFace=axles?'axles':face==='base'||face.startsWith('cut-')?face:direct??face;
+    const explicitFace=axles?'axles':face==='base'||/^(?:cut-|recess-|through-|arch-)/.test(face)?face:direct??face;
     const target=remainder.match(/\b(?:above|below|under(?:neath)?|behind) the ([a-z-]+)\b/)?.[1];
     if(parent&&target){
       const targets=[...names].filter(([,part])=>part.solid&&part.role.test(target));
       if(targets.length===1)parent=targets[0][0];
     }
-    names.set(name,{solid:!face.startsWith('cut-'),role:matchNoun});
+    names.set(name,{solid:!/^(?:cut-|recess-|through-|arch-)/.test(face),role:matchNoun});
     const shape=sections?'section':axles?'cylinder':shapes.split('|').includes(kind)?kind:modifiers.includes('thin')?'box':
       /\b(?:round|spherical)\b/.test(prompt)?'sphere':'cylinder';
     if(shape==='section'&&!sections)throw new Error('The text model did not supply three cross-sections.');
@@ -572,7 +627,7 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
       !root&&/\bopen bowl\b/.test(description)&&['box','dome','ellipsoid'].includes(shape);
     if(upturned)shape='dome';
     const repeatPlacement=graph&&placement==='below'?'under-x':placement;
-    const repeat=root&&placement!=='axles'&&!described.opening&&!placement.startsWith('cut-')&&repeatRequested(name,repeatPlacement,description);
+    const repeat=root&&!/^(?:axles|arch-|cut-|recess-|through-)/.test(placement)&&!described.opening&&repeatRequested(name,repeatPlacement,description);
     if(repeat){
       if(usedCounts.has(repeat.key))continue;
       usedCounts.add(repeat.key);
@@ -724,12 +779,23 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
       continue;
     }
     const first=placed[0];
+    if(placement.startsWith('recess-')&&/\b(?:pull|grip)\b/.test(name)){
+      // Bridge the cavity just behind its lip. The cutter belongs to the housing only.
+      const face=placement.slice(7);
+      const [axis,sign]=directional[face==='top'?'above':face];
+      const span=axis===0?2:0;
+      const at=first.at.slice(),size=[.025,.025,.025];
+      at[axis]=anchor.at[axis]+sign*(anchor.half[axis]-.046);
+      size[span]=first.size[span]+.021;
+      if(first.size[3-span-axis]>.055)placed.push({shape:'box',at,size,color:colors.silver});
+    }
     if(!root&&useEnds&&!combined){
       if(/\b(?:lying flat|tipped on its side)\b/.test(description))first.rotate=[-90,0,0];
       else if(/\bhorizontal\b/.test(description))first.rotate=[0,0,-90];
       first.at[1]=fabricationPartHalfExtents(first)[1];
     }
     if(placement.startsWith('cut-'))openings.push({part:placed[0],axis:placement==='cut-top'?1:2});
+    const partIndex=parts.length;
     parts.push(...placed);
     if(detail){
       const bodies=scopedEnds.get(detail)??[];
@@ -738,6 +804,7 @@ export function readFabricationLayout(text,prompt='',{combined=false,graph=false
     }
     if(parts.length>24)throw new Error('The plan contains too many parts.');
     const referencePart={at:first.at,shape:first.shape,color:first.color,rotate:first.rotate,half:fabricationPartHalfExtents(first),
+      partIndex,placement,placed,anchor:parent,
       bend:isFabricationBend(first.shape)?fabricationBendAnchors(first):null,
       distance:fabricationPartDistance(first)};
     if(placement==='cut-front')referencePart.frontCutBody=parent;

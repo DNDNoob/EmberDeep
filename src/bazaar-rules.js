@@ -45,7 +45,7 @@ export const MAX_LEVEL=LEVEL_XP.length;
 
 export function newCrawler(rng,opt={}){
   return {v:1,name:opt.name||randomName(rng),race:opt.race||RACES[Math.floor(rng()*RACES.length)].id,job:opt.job||JOBS[Math.floor(rng()*JOBS.length)].id,
-    base:opt.base||rollStats(rng),rerolls:2,level:1,xp:0,gear:{},pack:[],quests:{},npc:{},bouts:{won:0,lost:0},made:false};
+    base:opt.base||rollStats(rng),rerolls:2,level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},made:false};
 }
 // the score with the race bonus and gear added
 export function stat(c,s){
@@ -214,6 +214,24 @@ export const PERSONAS={
       others:['Ossi talks too much. She would also give you her last coin.',
         'Mother Ketch scolds me and feeds me dates. I would not change either.'],
       unheard:['Hm. Say it plainer.']}},
+  vernon:{name:'Vernon',role:'the dusty old librarian of Vernon\'s Library, who copies spells into tomes and sells them to crawlers',
+    story:'Vernon was a court scribe who copied out a king\'s spellbook by candlelight, one page a night, for forty years. When the king died, the heirs '+
+      'burned the book to keep its magic for themselves alone, and Vernon walked out with every page in his head. He came through a door into this market '+
+      'and has been writing the spells back out ever since, one tome at a time, so that no single person can ever burn them all again. '+
+      'He sells them cheaply on purpose, and lends them free to anyone who looks hungry enough.',
+    manner:'Precise, dry and patient, like a teacher who has explained the same thing a thousand times and still likes it. Quotes page numbers. '+
+      'Wipes his spectacles when he is pleased. Gently corrects how people say the names of spells.',
+    knows:'Teb is the only one who returns books on time, because he forgets he has them and finds them while tidying. Ossi reads the endings first, '+
+      'which pains him. Gravel borrows the poetry and pretends it is for someone else. Mother Ketch has a library card he never issued.',
+    secret:'He does not remember the last page of the king\'s book. Every tome he sells is a little hope that someone, somewhere, will write it back to him.',
+    topics:{
+      self:['Forty years I copied a king\'s spellbook. Then they burned it. So now I write it out again, for everyone.',
+        'A spell in one book is a secret. A spell in a hundred books is a gift. I prefer gifts.'],
+      market:['The market moves every night. The library comes with it. I have checked. Twice.',
+        'Cast a spell often enough and it gets cheaper. Ten casts for the first discount. That is on page four.'],
+      others:['Teb returns everything on time, because he forgets he has it and finds it while tidying. It is still on time.',
+        'Ossi reads the endings first. I have asked her not to. She tells me the endings anyway.'],
+      unheard:['Again, please. Slowly. I was reading.']}},
 };
 // [topic, the button, what the crawler is taken to have said]
 export const TALK_TOPICS=[['self','Ask about themselves','Tell me about yourself.'],['market','Ask about the market','What is this market like?'],
@@ -288,6 +306,8 @@ export const QUESTS=[
   {id:'haggle',name:'A Fair Price',desc:'Talk Ossi Dunewalk down on a price.',gems:1,xp:40},
   {id:'pit',name:'Blood in the Sand',desc:'Win a bout in the pit against Gravel.',gems:3,xp:100},
   {id:'secret',name:'Loose Lips',desc:'Get one of the merchants to tell you a secret.',gems:2,xp:80},
+  {id:'spell',name:'Words of Power',desc:'Learn a spell from Vernon\'s Library, west of the well, and cast it in the pit.',gems:2,xp:80},
+  {id:'oasis',name:'Water for the Pit',desc:'Fill a jar at the oasis garden, east of the well, and bring it to Gravel.',gems:1,xp:50},
 ];
 export const questOf=id=>QUESTS.find(q=>q.id===id)||null;
 // a quest's state on the crawler: undefined (not taken), 'taken', 'done' (ready to turn in) or 'paid'
@@ -305,12 +325,12 @@ export function payQuest(c,id){
 // The foe scales with the crawler's level. State is plain data, so it can be saved or sent.
 export function foeFor(c){
   const L=c.level|0||1;
-  return {name:'Gravel',hp:9+L*4,max:9+L*4,ac:11+Math.floor(L/2),hit:2+Math.floor(L/2),die:6,plus:1+Math.floor(L/3)};
+  return {name:'Gravel',hp:9+L*4,max:9+L*4,ac:11+Math.floor(L/2),hit:2+Math.floor(L/2),die:6,plus:1+Math.floor(L/3),save:1+Math.floor(L/3)};
 }
 export function startBout(c,rng){
-  const job=jobOf(c.job),you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c)},foe=foeFor(c);
+  const job=jobOf(c.job),you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c)},foe=foeFor(c);
   const mine=roll(rng,20)+statMod(c,'DEX'),theirs=roll(rng,20)+1;
-  const B={you,foe,round:1,turn:mine>=theirs?'you':'foe',special:true,dodge:false,mocked:false,over:null,log:[]};
+  const B={you,foe,round:1,turn:mine>=theirs?'you':'foe',special:true,dodge:false,mocked:false,shield:false,bonus:false,over:null,log:[]};
   B.log.push('Initiative: you '+mine+', '+foe.name+' '+theirs+'. '+(B.turn==='you'?'You go first.':foe.name+' goes first.'));
   if(B.turn==='foe')foeTurn(B,rng);
   return B;
@@ -318,17 +338,18 @@ export function startBout(c,rng){
 function hitRoll(rng,twice,worse){const a=roll(rng,20);if(!twice)return a;const b=roll(rng,20);return worse?Math.min(a,b):Math.max(a,b)}
 function foeTurn(B,rng){
   if(B.over)return;
-  const f=B.foe,d=hitRoll(rng,B.dodge||B.mocked,true),total=d+f.hit;
-  if(d!==1&&(d===20||total>=B.you.ac)){
+  const f=B.foe,d=hitRoll(rng,B.dodge||B.mocked,true),total=d+f.hit,ac=B.you.ac+(B.shield?SHIELD_AC:0);
+  if(d!==1&&(d===20||total>=ac)){
     const dmg=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0));
     B.you.hp=Math.max(0,B.you.hp-dmg);
     B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+'.');
-  }else B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':'')+'.');
-  B.dodge=false;B.mocked=false;
+  }else B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
+  B.dodge=false;B.mocked=false;B.shield=false;B.bonus=false;
   if(B.you.hp<=0){B.over='lost';B.log.push('You go down in the sand.');return}
   B.turn='you';B.round++;
 }
-// action: 'attack' | 'special' | 'dodge' | 'yield'. Returns false when it is not your turn or the bout is over.
+// action: 'attack' | 'special' | 'dodge' | 'yield' | 'cast:<spell id>'. Returns false when it is not your turn, the bout is over,
+// or a spell cannot be cast (not known, not enough mana, or a second bonus-action spell this round).
 export function boutAction(B,c,action,rng){
   if(B.over||B.turn!=='you')return false;
   const job=jobOf(c.job),f=B.foe,am=statMod(c,job.atk);
@@ -342,6 +363,19 @@ export function boutAction(B,c,action,rng){
     }
     B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and miss.');return false;
   };
+  if(action.startsWith?.('cast:')){
+    const sp=spellOf(action.slice(5));if(!sp||!knowsSpell(c,sp.id))return false;
+    const cost=manaCost(c,sp.id);if((B.you.mana|0)<cost||(sp.action==='bonus'&&B.bonus))return false;
+    B.you.mana-=cost;castSpell(c,sp.id);
+    if(sp.id==='missile'){const n=rollN(rng,3,4)+3;f.hp=Math.max(0,f.hp-n);B.log.push('Three glowing darts strike '+f.name+' for '+n+'.')}
+    else if(sp.id==='burning'){
+      const dc=spellDc(c),save=roll(rng,20)+f.save,full=rollN(rng,3,6),n=save>=dc?Math.floor(full/2):full;
+      f.hp=Math.max(0,f.hp-n);B.log.push('Flame fans from your hands. '+f.name+' rolls '+save+' against '+dc+(save>=dc?', half':'')+': '+n+' damage.');
+    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'));B.you.hp=Math.min(B.you.max,B.you.hp+n);B.log.push('Warm light knits you up for '+n+'.')}
+    else if(sp.id==='shield'){B.shield=true;B.bonus=true;B.log.push('A pane of force hums in front of you (+'+SHIELD_AC+' armor until '+f.name+' swings).');return true}
+    if(f.hp<=0){B.over='won';B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
+    B.turn='foe';foeTurn(B,rng);return true;
+  }
   if(action==='yield'){B.over='yielded';B.log.push('You raise a hand. The crowd boos, kindly.');return true}
   if(action==='dodge'){B.dodge=true;B.log.push('You keep your guard up.')}
   else if(action==='attack')strike({dmg:()=>roll(rng,job.die)+am});
@@ -359,3 +393,32 @@ export function boutAction(B,c,action,rng){
   B.turn='foe';foeTurn(B,rng);
   return true;
 }
+
+/* ---------- spells: Vernon's Library (from the DnD app's spell tomes and its Casting & Mastery rules) ---------- */
+// A tome teaches its spell (never the same spell twice). Casting costs mana; every cast counts toward mastery, and each mastery level
+// takes ceil(5% of the base cost) off, as in the app (10, 30, 60 and 100 casts). Here a spell never costs less than 1 mana.
+// action: 'action' ends your turn, 'bonus' does not (one bonus spell a round).
+export const SPELLS=[
+  {id:'missile',name:'Magic Missile',school:'Evocation',action:'action',mana:6,price:4,desc:'Three darts that never miss: 3d4+3 force damage'},
+  {id:'burning',name:'Burning Hands',school:'Evocation',action:'action',mana:7,price:6,desc:'A fan of flame: 3d6 fire damage, half if the foe makes a Dexterity save'},
+  {id:'cure',name:'Cure Wounds',school:'Abjuration',action:'action',mana:5,price:5,desc:'Heal 1d8 + Intelligence'},
+  {id:'shield',name:'Shield',school:'Abjuration',action:'bonus',mana:3,price:3,desc:'+5 armor until the foe\'s next swing, and it does not use your turn'},
+];
+export const SHIELD_AC=5;
+export const MASTERY_CASTS=[10,30,60,100];
+export const spellOf=id=>SPELLS.find(s=>s.id===id)||null;
+export const knowsSpell=(c,id)=>!!c.spells&&Object.prototype.hasOwnProperty.call(c.spells,id);
+// mana for one bout: more for the trades that fight with Intelligence
+export function maxMana(c){
+  const L=c.level|0||1;
+  return 6+2*(L-1)+2*Math.max(0,statMod(c,'INT'))+(jobOf(c.job).atk==='INT'?4:0);
+}
+export function masteryOf(c,id){const n=c.spells?.[id]|0;let m=0;for(const t of MASTERY_CASTS)if(n>=t)m++;return m}
+export function manaCost(c,id){const sp=spellOf(id);if(!sp)return Infinity;return Math.max(1,sp.mana-Math.ceil(sp.mana*0.05)*masteryOf(c,id))}
+// casts until the next mastery level, or 0 at the top
+export function castsToNext(c,id){const n=c.spells?.[id]|0;const t=MASTERY_CASTS.find(x=>x>n);return t?t-n:0}
+export const spellDc=c=>8+2+statMod(c,'INT');
+// learn from a tome: false when already known or not a spell
+export function learnSpell(c,id){if(!spellOf(id)||knowsSpell(c,id))return false;c.spells??={};c.spells[id]=0;return true}
+// counts the cast; returns true when it reached a new mastery level
+export function castSpell(c,id){const before=masteryOf(c,id);c.spells??={};c.spells[id]=(c.spells[id]|0)+1;return masteryOf(c,id)>before}

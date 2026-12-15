@@ -17,9 +17,9 @@ export function textPropKind(prompt){
   if(/\b(?:balls?|spheres?)\s*\W*$/i.test(subject)&&
     !/\b(?:soccer|tennis|golf|bowling|beach|cue|cricket|disco)\s+ball\b/i.test(subject))return 'ball';
   if(/\b(?:bush(?:es)?|shrubs?)\s*\W*$/i.test(subject)&&!(/\b(?:potted|planter)\b/i.test(prompt)))return 'bush';
-  if(/\b(?:mugs?|tankards?)\b/i.test(subject))return 'mug';
+  if(/\b(?:mugs?|tankards?)(?:\s+prop)?\s*\W*$/i.test(subject))return 'mug';
   // A species used as a material adjective can belong to another object.
-  if(/\b(?:pine|fir|spruce|conifer|evergreen)\b(?=\s*(?:$|[,.!?]|(?:tree|sapling|in)\b))/i.test(subject))return 'pine';
+  if(/\b(?:pine|fir|spruce|conifer|evergreen)(?:\s+(?:tree|sapling))?(?:\s+prop)?\s*\W*$/i.test(subject))return 'pine';
   return null;
 }
 

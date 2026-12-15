@@ -7,6 +7,21 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-12',title:'Small details on printed props',
+    body:'The Fabricator can pick out more details from short prompts. Look for curved grips, pouring spouts, rows of controls, and folded surfaces.'},
+  {date:'2026-12-12',title:'More distinctive tool shapes',
+    body:'The Fabricator now uses what a tool does to shape its working end. Look for openings through flat surfaces, rims around lenses, and grips that follow the working face.'},
+  {date:'2026-12-12',title:'Shapes with open space',
+    body:'Short Fabricator prompts can now make curved shells, perforated walls, and open loops of wire. Handles can meet a rim or extend from the end of a tool.'},
+  {date:'2026-12-12',title:'Fewer Fabricator hiccups',
+    body:'When the Fabricator runs on your computer, the AI model sometimes stumbled over its own answer and stopped with a "grammar matcher" or "invalid shape plan" error. Now it tries again a slightly different way, and if it keeps stumbling it switches to a steadier version of the model (a one-time download of about 1 GB).'},
+  {date:'2026-12-12',title:'The Fabricator stays awake',
+    body:'The Fabricator no longer goes quiet for half an hour after a couple of slow builds when it runs on your computer, and it gives itself more time to plan. If it can\'t build, it now tells you what to switch on instead of saying it\'s offline.'},
+  {date:'2026-12-11',title:'Fabric, strings, and pegs',
+    body:'The Fabricator can stretch strings across an open frame, sling fabric between supports, and arrange pegs for hanging things. Try a short description and rotate the preview to see how the pieces fit.'},
+  {date:'2026-12-11',title:'Better fits at the Fabricator',
+    body:'Text props can now fit arches around wheels, recess a pull, or cut a handhold all the way through. Short descriptions get more reliable shapes, too.'},
+
   {date:'2026-12-10',title:'A door that smells of sun and spice',
     body:'Somewhere in the deep there is a new strange door, warm to the touch, with the sound of a crowd behind it. The folk inside have stories of their own, and if you run the local AI helper, they will talk with you in your own words. Fair warning: it may take a while.'},
 

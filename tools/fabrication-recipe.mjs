@@ -3,7 +3,8 @@ import {fabricationBend,fabricationBendShapes} from './fabrication-bends.mjs';
 import {fabricationBoreModes,fabricationBoreRadius,fabricationSocketDepth} from './fabrication-ends.mjs';
 
 const shapes=['box','ellipsoid','cylinder','cone','torus','capsule','dome','roof','wedge','arch','taperBox',
-  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section',...fabricationBendShapes];
+  'flutedCylinder','leafCluster','scoop','spindle','blade','frustum','section','drape','ovalRim','ovalMesh','rectMesh','wovenWall',
+  'ribCage','perforatedShell','slottedShell','openShell','openTaper','tufts','perforatedPlate','slottedPlate',...fabricationBendShapes];
 const boreShapes=['cylinder','frustum',...fabricationBendShapes];
 const finishes=['wood','foliage','laced'];
 const patchFaces={left:[0,-1,2,1],right:[0,1,2,1],front:[2,1,0,1],back:[2,-1,0,1],top:[1,1,0,2]};
@@ -19,8 +20,11 @@ export function validateFabricationRecipe(recipe){
     if(!part||!shapes.includes(part.shape)||!validVector(part.at,-2,2)||!validVector(part.size,.025,1.5)||
       (part.rotate!==undefined&&!validVector(part.rotate,-180,180))||
       (part.subtract!==undefined&&typeof part.subtract!=='boolean')||
+      (part.cutFor!==undefined&&(!part.subtract||!Number.isInteger(part.cutFor)||part.cutFor<0||
+        !recipe.parts[part.cutFor]||recipe.parts[part.cutFor].subtract))||
       (part.bore!==undefined&&(!fabricationBoreModes.includes(part.bore)||!boreShapes.includes(part.shape)))||
       (part.finish!==undefined&&!finishes.includes(part.finish))||
+      (part.straightWall!==undefined&&(!['openShell','perforatedShell','slottedShell'].includes(part.shape)||typeof part.straightWall!=='boolean'))||
       (part.patches!==undefined&&(!Array.isArray(part.patches)||part.patches.length>12||part.subtract||
         !part.patches.every(patch=>patch&&Object.hasOwn(patchFaces,patch.face)&&['window','seam'].includes(patch.kind)&&
           Array.isArray(patch.at)&&patch.at.length===2&&validVector([...patch.at,0],-1,1)&&
@@ -34,6 +38,7 @@ export function validateFabricationRecipe(recipe){
     }
     return {shape:part.shape,at:part.at,size:part.size,rotate:part.rotate??[0,0,0],
       color:part.color.toLowerCase(),finish:part.finish,bore:part.bore,subtract:part.subtract===true,
+      ...(part.cutFor!==undefined&&{cutFor:part.cutFor}),...(part.straightWall&&{straightWall:true}),
       ...(part.patches&&{patches:part.patches}),
       ...(part.shape==='section'&&{sections:part.sections,levelBase:part.levelBase})};
   });
@@ -69,8 +74,94 @@ function sectionalBody(a,b,c,sections,levelBase){
   }};
 }
 
-function primitive(shape,[a,b,c],bore,sections,levelBase){
+function primitive(shape,[a,b,c],bore,sections,levelBase,straightWall){
   switch(shape){
+    case 'perforatedPlate': case 'slottedPlate': {
+      // Cut a repeating pattern in local coordinates, leaving a continuous outer rail.
+      const pitch=Math.min(a,b)*.40;
+      const radius=pitch*.27;
+      const offset=n=>n-pitch*Math.round(n/pitch);
+      return {extent:[a,b,c],distance(x,y,z){
+        const plate=sdBox(x,y,z,a,b,c,Math.min(c*.6,.035));
+        const edge=Math.max(Math.abs(x)-a+radius,Math.abs(y)-b+radius);
+        const dy=shape==='slottedPlate'?Math.max(0,Math.abs(y)-b+pitch):offset(y);
+        return Math.max(plate,-Math.max(edge,Math.hypot(offset(x),dy)-radius));
+      }};
+    }
+    case 'tufts': {
+      // An elliptical patch of parallel round tufts with their roots inside the backing.
+      const pitch=.101;
+      return {extent:[a,b,c],distance(x,y,z){
+        const dx=x-pitch*Math.round(x/pitch),dy=y-pitch*Math.round(y/pitch);
+        const edge=(Math.hypot(x/a,y/b)-1)*Math.min(a,b);
+        const tip=Math.max(0,Math.abs(z)-c+.028);
+        return Math.max(edge,Math.hypot(dx,dy,tip)-.028);
+      }};
+    }
+    case 'ribCage': {
+      const wire=Math.max(.030,Math.min(a,b,c)*.075);
+      return {extent:[a+wire,b+wire,c+wire],distance(x,y,z){
+        const t=Math.max(0,Math.min(1,(y+b)/(2*b)));
+        const span=Math.sin(Math.PI*t)*(.46+.68*t);
+        const angle=Math.atan2(z/c,x/a),r=Math.hypot(x/a,z/c);
+        const tangent=r*Math.sin(angle-Math.round(angle/(Math.PI/4))*(Math.PI/4));
+        return Math.hypot((r-span)*Math.min(a,c),tangent*Math.min(a,c),Math.max(0,Math.abs(y)-b))-wire;
+      }};
+    }
+    case 'perforatedShell': case 'slottedShell': case 'openShell': case 'openTaper': {
+      const radius=Math.min(a,c),thick=Math.min(b*.32,radius*.15,.045);
+      const lipRadius=thick*1.12;
+      return {extent:[a+lipRadius,b+lipRadius,c+lipRadius],distance(x,y,z){
+        const r=Math.hypot(x/a,z/c);
+        const v=(y-b)/(2*b);
+        const radial=(r-1)*radius;
+        const outer=shape==='openTaper'?(radial-.85*v*radius)/Math.hypot(1,.85*radius/(2*b)):
+          (Math.hypot(r,v)-1)*Math.min(radius,2*b);
+        const wall=straightWall?Math.min(Math.abs(radial),Math.max(radial,y+b)):Math.abs(outer);
+        let shell=Math.max(wall-thick,Math.abs(y)-b);
+        // The rolled lip stays solid even where the pattern reaches the rim.
+        const lip=Math.hypot(radial,y-b)-lipRadius;
+        shell=Math.min(shell,lip);
+        if(shell>thick||shape==='openShell'||shape==='openTaper')return shell;
+        const theta=Math.atan2(z/c,x/a),t=(y+b)/(2*b);
+        const row=Math.round(t*4.8);
+        const n=14,phase=theta*n/(2*Math.PI)+(shape==='slotted'?0:row*.5);
+        const du=(phase-Math.round(phase))*2*Math.PI*Math.max(.18,r)*radius/n;
+        const dv=(t-row/4.8)*2*b;
+        if(shape==='slotted'){
+          shell=Math.max(shell,Math.min(radius*.085-Math.abs(du),b*.65-Math.abs(y)));
+        }else if(row>=1&&row<=4){
+          const hole=Math.min(radius*.125,b*.145);
+          shell=Math.max(shell,hole-Math.hypot(du,dv));
+        }
+        return shell;
+      }};
+    }
+    case 'drape': return {extent:[a,b+.14*c+.024*Math.hypot(1,4*b/a),c],distance(x,y,z){
+      const u=Math.min(1,Math.abs(x)/a);
+      const width=c*(1-.38*u*u);
+      const v=Math.min(1,Math.abs(z)/width);
+      const sag=b*(2*u*u-1)+.14*c*v*v;
+      return Math.max(Math.abs(x)-a,Math.abs(z)-width,Math.abs(y-sag)/Math.hypot(1,4*b*u/a)-.024);
+    }};
+    case 'ovalRim': return {extent:[a+c,b+c,c],distance:(x,y,z)=>
+      Math.hypot((Math.hypot(x/a,y/b)-1)*Math.min(a,b),z)-c};
+    case 'ovalMesh': case 'rectMesh': {
+      const pitch=Math.max(.105,Math.min(a,b)*.36);
+      const gap=n=>n-pitch*Math.round(n/pitch);
+      return {extent:[a,b,c],distance(x,y,z){
+        const edge=shape==='ovalMesh'?(Math.hypot(x/a,y/b)-1)*Math.min(a,b):Math.max(Math.abs(x)-a,Math.abs(y)-b);
+        return Math.max(edge,Math.hypot(Math.min(Math.abs(gap(x)),Math.abs(gap(y))),z)-c);
+      }};
+    }
+    case 'wovenWall': return {extent:[a+.035,b,c+.035],distance(x,y,z){
+      const t=Math.max(-1,Math.min(1,y/b)), radius=Math.min(a,c);
+      const wall=(Math.hypot(x/a,z/c)-(.86+.14*t))*radius;
+      const angle=Math.atan2(z/c,x/a);
+      const warp=Math.sin(10*angle)*radius*.095;
+      const weft=Math.sin(Math.PI*3*y/b)*b/(3*Math.PI);
+      return Math.max(Math.abs(y)-b,Math.min(Math.hypot(warp,wall)-.028,Math.hypot(weft,wall)-.024));
+    }};
     case 'section': return sectionalBody(a,b,c,sections,levelBase);
     case 'bend-left':case 'bend-right':case 'elbow-left':case 'elbow-right':case 'hook':return fabricationBend(shape,[a,b,c],bore);
     case 'box': return {extent:[a,b,c],distance:(x,y,z)=>sdBox(x,y,z,a,b,c,.16*Math.min(a,b,c))};
@@ -159,14 +250,14 @@ function primitive(shape,[a,b,c],bore,sections,levelBase){
   }
 }
 
-function orientPart({shape,size,rotate,bore,sections,levelBase}){
+function orientPart({shape,size,rotate,bore,sections,levelBase,straightWall}){
   const [rx,ry,rz]=rotate.map(angle=>angle*Math.PI/180);
   const [sx,sy,sz]=[Math.sin(rx),Math.sin(ry),Math.sin(rz)];
   const [cx,cy,cz]=[Math.cos(rx),Math.cos(ry),Math.cos(rz)];
   // World rotation is Z * Y * X. Its transpose takes a query into part coordinates.
   const m=[cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,
     sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
-  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase);
+  const {extent,distance,path}=primitive(shape,size,bore,sections,levelBase,straightWall);
   const half=extent.map((_,axis)=>extent.reduce((sum,value,i)=>sum+Math.abs(m[axis*3+i])*value,0));
   return {distance,extent,half,m,path};
 }
@@ -210,7 +301,7 @@ function composePart(part){
     return [m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z];
   };
   const patches=part.patches?.map(patch=>({...patch,axes:patchFaces[patch.face]}));
-  return {at:part.at,half,rgb,finish,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,matrix:m,sdf(x,y,z){
+  return {at:part.at,half,rgb,finish,shape,material:color+'/'+(finish??''),wood:finish==='wood'&&shape==='box',patches,toLocal,extent,distance,matrix:m,sdf(x,y,z){
     x-=px;y-=py;z-=pz;
     return distance(m[0]*x+m[3]*y+m[6]*z,m[1]*x+m[4]*y+m[7]*z,m[2]*x+m[5]*y+m[8]*z);
   }};
@@ -274,8 +365,15 @@ function surfacePatchAt(part,x,y,z,cell,outlines){
 }
 
 export function compileFabricationRecipe(recipe,resolution=72){
-  const parts=validateFabricationRecipe(recipe).parts.map(composePart);
-  const solids=parts.filter(part=>part.rgb), cuts=parts.filter(part=>!part.rgb);
+  const definitions=validateFabricationRecipe(recipe).parts;
+  const parts=definitions.map(composePart);
+  const solids=parts.filter(part=>part.rgb),cuts=[];
+  for(let i=0;i<parts.length;i++){
+    if(parts[i].rgb)continue;
+    const target=definitions[i].cutFor;
+    if(target===undefined)cuts.push(parts[i]);
+    else (parts[target].cutouts??=[]).push(parts[i]);
+  }
   const low=[0,1,2].map(i=>Math.min(...solids.map(part=>part.at[i]-part.half[i])));
   const high=[0,1,2].map(i=>Math.max(...solids.map(part=>part.at[i]+part.half[i])));
   const size=Math.max(...high.map((end,i)=>end-low[i]));
@@ -295,29 +393,49 @@ export function compileFabricationRecipe(recipe,resolution=72){
     const distance=depth+cell*.68+Math.max(0,d);
     point[patch.axis]-=patch.sign*distance;
     if(part.distance(...point)>-cell*.35)return d;
-    if(cuts.length){
+    if(cuts.length||part.cutouts){
       const world=partWorldPoint(part,part.matrix,point);
-      if(cuts.some(cut=>cut.sdf(...world)<cell*.38))return d;
+      if(cuts.some(cut=>cut.sdf(...world)<cell*.38)||part.cutouts?.some(cut=>cut.sdf(...world)<cell*.38))return d;
     }
     return d+depth;
+  }
+  function cutSample(part,x,y,z){
+    let d=samplePart(part,x,y,z);
+    if(part.cutouts)for(const cut of part.cutouts)d=Math.max(d,-cut.sdf(x,y,z));
+    return d;
   }
   function surfaceAppearance(x,y,z,withOutlines=false){
     let closest=Infinity,surface=solids[0];
     for(const part of solids){
-      const d=samplePart(part,x,y,z);
+      const d=cutSample(part,x,y,z);
       if(d<closest){closest=d;surface=part;}
     }
     let light=surface.wood?woodTone(surface,x,y,z):1;
+    if(surface.shape==='openShell'||surface.shape==='perforatedShell'||surface.shape==='slottedShell'||surface.shape==='openTaper'){
+      const [u,v,w]=surface.toLocal(x,y,z);
+      const radial=Math.hypot(u/surface.extent[0],w/surface.extent[2]);
+      const depth=Math.min(1,Math.max(0,(surface.extent[1]-v)/surface.extent[1]));
+      // The inner surface faces the axis. Shade its recess without darkening the exterior.
+      if(surface.distance(u*.96,v,w*.96)>surface.distance(u,v,w))light*=1-.46*depth;
+      else if(radial>.88&&depth<.12)light*=1.06;
+    }
     if(surface.finish==='foliage')light*=.79+.37*noise(x*37,y*35,z*33);
     let cutSurface=false;
-    for(const cut of cuts){
-      if(-cut.sdf(x,y,z)>closest){
+    const original=surface.cutouts?samplePart(surface,x,y,z):closest;
+    for(const cut of surface.cutouts?[...cuts,...surface.cutouts]:cuts){
+      if(-cut.sdf(x,y,z)>original){
         cutSurface=true;
-        light*=1-.61*Math.min(1,Math.max(0,-closest)/(.09*size));
+        light*=1-.61*Math.min(1,Math.max(0,-original)/(.09*size));
         break;
       }
     }
     let color=surface.finish==='laced'?spindleColor(surface,x,y,z):surface.rgb;
+    if(surface.shape==='drape'){
+      const [u,,v]=surface.toLocal(x,y,z);
+      const span=u/surface.extent[0],width=surface.extent[2]*(1-.38*span*span);
+      const band=Math.abs(v)/width;
+      if(band>.68&&band<.82)color=color.map((channel,i)=>Math.round(channel*[.38,.59,.66][i]));
+    }
     const outline=withOutlines?[4*cell,4*cell,0,0]:null;
     const patch=cutSurface?null:surfacePatchAt(surface,x,y,z,cell,outline);
     let gloss=0;
@@ -337,7 +455,7 @@ export function compileFabricationRecipe(recipe,resolution=72){
     sdf(x,y,z){
       let d=Infinity,material;
       for(const part of solids){
-        const sample=samplePart(part,x,y,z);
+        const sample=cutSample(part,x,y,z);
         if(material===part.material&&Math.abs(d-sample)<fillet)d=smin(d,sample,fillet);
         else if(sample<d){d=sample;material=part.material}
       }
