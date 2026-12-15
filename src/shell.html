@@ -175,19 +175,6 @@
   #lobbyPause:hover{border-color:rgba(255,190,110,.8)}
   .setHead{display:block;width:100%;margin:22px 0 -4px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#ffc27a;opacity:.9}
   .gfxNote{margin:6px 0 0;color:#ffc27a;opacity:.85}
-  /* the crawler sheet in the pause menu (src/crawler-sheet.js) */
-  .crawler-sheet{width:min(560px,100%);margin:10px auto 0;text-align:left;font-size:14px}
-  .crawler-sheet .cs-head b{font-family:Georgia,serif;font-size:19px;color:#ffc27a}
-  .crawler-sheet .cs-sub{opacity:.8;font-size:13px;margin:4px 0}
-  .crawler-sheet ul.cs-stats{list-style:none;margin:6px 0;padding:0}
-  .crawler-sheet ul.cs-stats li{padding:3px 0;border-bottom:1px solid rgba(255,190,110,.15)}
-  .crawler-sheet ul.cs-stats li span{display:block;font-size:12px;opacity:.75;margin-left:2px}
-  .crawler-sheet ul.cs-stats li i{color:#ff9a7a;font-size:12px}
-  .crawler-sheet label{display:inline-block;margin:4px 10px 4px 0}
-  .crawler-sheet button{font-size:13px;padding:7px 18px}
-  .crawler-sheet button.cs-small{font-size:12px;padding:5px 12px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none}
-  .crawler-sheet button.cs-pm{font-size:14px;padding:2px 10px;margin-right:2px}
-  .crawler-sheet button[disabled]{opacity:.45;cursor:default}
   #prompt{position:fixed;left:0;right:0;bottom:31%;text-align:center;font-size:17px;letter-spacing:.06em;color:#ffd9a0;pointer-events:none;text-shadow:0 2px 6px #000,0 0 12px #000}
   #talk{position:fixed;left:50%;bottom:calc(5% + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(580px,94vw);max-height:86vh;overflow:auto;box-sizing:border-box;
     background:rgba(14,9,6,.92);border:1px solid rgba(255,190,110,.45);border-radius:12px;padding:16px 18px;box-shadow:0 0 40px rgba(0,0,0,.8);text-align:left}
@@ -724,8 +711,6 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <h2>PAUSED</h2>
   <div class="sub kb">Click Resume to capture the mouse, or press Enter to keep playing with the keyboard.</div>
   <button id="resumeBtn">RESUME</button>
-  <b class="setHead">Crawler sheet</b>
-  <div id="crawlerSheet" class="crawler-sheet"></div>
   <b class="setHead">Settings</b>
   <div class="row" data-shared-settings>
     <label><span class="kb">Mouse speed</span><span class="tc" style="display:inline">Look speed</span> <input class="sensP" type="range" min="0.4" max="2.5" step="0.1" value="1" aria-label="Mouse speed"></label>
