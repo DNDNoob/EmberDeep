@@ -123,6 +123,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       }else b.z=wallZ;
     }
     for(const desk of Object.values(terminals)){
+      // A mounted screen (the Fabricator's) is placed in its mount's own space; the printer block below handles it.
+      if(desk.mount)continue;
       const f=desk.f||1,d=f*(b.z-desk.z);
       if(Math.abs(b.x-desk.x)<2.48&&d>-0.45&&d<0.57)b.z=desk.z+f*0.57;
     }
