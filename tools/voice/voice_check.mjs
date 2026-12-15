@@ -30,5 +30,18 @@ for(const f of walk('src')){
     if(!speakers.has(m[1]))bad(`${f}: speaker '${m[1]}' is not in tools/voice/voice-lines.json / voices.json`);
   for(const m of src.matchAll(/\bspeak\(\s*D\.(intro|taunt)\b/g))bad(`${f}: speak(D.${m[1]}) sends boss narration to the live voice server; use sayKnown`);
 }
+// inside a door room, placed voices are heard from the room's walker (the maze position stays at the door), with the room's facing
+{
+  const {roomListener}=await import(pathToFileURL(resolve(root,'src/npc-voice.js')).href);
+  const pan=(L,x,z)=>{const dx=x-L.x,dz=z-L.z,d=Math.hypot(dx,dz);return (dx*-Math.sin(L.yaw)+dz*Math.cos(L.yaw))/d};
+  if(roomListener(null)!==null||roomListener({})!==null)bad('roomListener: a room without a walker must give no listener');
+  const L=roomListener({walker:{b:{x:-1,z:-9}},yaw:0});
+  if(L?.x!==-1||L?.z!==-9)bad('roomListener: the listener must stand where the room walker stands');
+  else if(Math.abs(pan(L,2,-9)-1)>1e-9||Math.abs(pan(L,-1,-15))>1e-9)bad('roomListener: facing -z, a voice to the right must pan right and one ahead must pan center');
+  const T=roomListener({walker:{b:{x:0,z:0}},yaw:Math.PI/2});
+  if(Math.abs(pan(T,0,3)-1)>1e-9)bad('roomListener: turned to +x, a voice at +z must be on the right');
+  if(!/listener:\(\)=>\(ROOMS\.active&&npcVoice\.roomListener\(ROOMS\.state\(\)\)\)/.test(read('src/game.js')))
+    bad('src/game.js: initNpcVoice must hear from the room walker (npcVoice.roomListener) while a door room is active');
+}
 if(fails.length){console.error('voice_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`voice_check ok: ${lines.length} lines, ${speakers.size} speakers`);

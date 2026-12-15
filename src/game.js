@@ -8529,7 +8529,7 @@ function initAudio(){
     master=ac.createGain();master.gain.value=muted?0:0.55;wofOut=ac.createGain();wofOut.connect(ac.destination);master.connect(wofOut); // wofOut: the Hearing Aids boost
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;initNpcVoice(ac,buses.npc,store,{listener:()=>({x:P.x,z:P.z,yaw:P.yaw})});
+    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;initNpcVoice(ac,buses.npc,store,{listener:()=>(ROOMS.active&&npcVoice.roomListener(ROOMS.state()))||({x:P.x,z:P.z,yaw:P.yaw})});
     initAmbience(ac,buses.ambience,noiseBuf);
     // low ambient drone
     for(const[f,v]of[[55,0.05],[82.6,0.03],[110.7,0.015]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(sfxBus);o.start()}

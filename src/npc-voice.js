@@ -39,6 +39,14 @@ const cfg={live:false,url:DEFAULT_URL};
 const clips=new Map(),made=new Map(),active=new Map(),want=new Map();   // url -> Promise<AudioBuffer|null>, live cache, speaker -> handle, speaker -> newest request
 let health={at:-1e9,ok:false,p:null},seq=0;
 
+// Inside a door room the player walks the room's own walker, while the maze position stays at the door, so voices placed in the
+// room are heard from that walker. Rooms face (sin yaw, -cos yaw) (camera rotation -yaw); the maze faces (cos yaw, sin yaw).
+export function roomListener(room){
+  const b=room?.walker?.b;
+  if(!b||!Number.isFinite(b.x)||!Number.isFinite(b.z))return null;
+  return {x:b.x,z:b.z,yaw:(Number.isFinite(room.yaw)?room.yaw:0)-Math.PI/2};
+}
+
 // ac, the npc bus from initMusic, the settings store, and {listener:()=>({x,z,yaw})} for placing voices
 export function initNpcVoice(ctx,npcBus,storage,opts){
   ac=ctx;bus=npcBus;listener=opts&&opts.listener||null;
