@@ -29,7 +29,7 @@ const portals=[
 const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
 const TROPHY={x:-19.98,z:12.36};
-const screenWidth=900,screenHeight=596;
+const screenWidth=900;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
 export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate}){
@@ -608,19 +608,6 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       projected.every(([,y])=>y<0)||projected.every(([,y])=>y>height)){
       form.style.visibility='hidden';return false;
     }
-    if(id==='fabrication'){
-      // Keep the controls reachable when a close view crops the physical screen.
-      const xs=projected.map(p=>p[0]),ys=projected.map(p=>p[1]);
-      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-      const margin=14,s=Math.min(1,(width-2*margin)/(right-left),(height-2*margin)/(bottom-top));
-      if(s<=0)return false;
-      const cx=(left+right)/2,cy=(top+bottom)/2;
-      const hw=(right-left)*s/2,hh=(bottom-top)*s/2;
-      const px=clamp(cx,margin+hw,width-margin-hw),py=clamp(cy,margin+hh,height-margin-hh);
-      for(const point of projected){
-        point[0]=px+(point[0]-cx)*s;point[1]=py+(point[1]-cy)*s;
-      }
-    }
     const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=projected;
     const dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3;
     const dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
@@ -629,7 +616,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     // A projective transform pins all four corners of the native form to the display.
     const u=(dx3*dy2-dx2*dy3)/det,v=(dx1*dy3-dx3*dy1)/det;
     const logicalWidth=width<620?480:screenWidth;
-    const logicalHeight=id==='fabrication'?(width<620?286:510):(width<620?318:screenHeight);
+    const logicalHeight=Math.round(logicalWidth*h/w);   // the form keeps its screen's aspect, so it is never stretched
     form.style.width=logicalWidth+'px';
     form.style.height=logicalHeight+'px';
     form.style.transform=`matrix3d(${(x1-x0+u*x1)/logicalWidth},${(y1-y0+u*y1)/logicalWidth},0,${u/logicalWidth},${(x3-x0+v*x3)/logicalHeight},${(y3-y0+v*y3)/logicalHeight},0,${v/logicalHeight},0,0,1,0,${x0},${y0},0,1)`;
