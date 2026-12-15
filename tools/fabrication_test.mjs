@@ -62,14 +62,20 @@ const survey=process.env.FABRICATION_TEST_SURVEY?.split('|').filter(Boolean);
 // A/B an offline adapter without rebuilding or changing the published game.
 const adapter=process.env.FABRICATION_TEST_PART_ADAPTER;
 let trialWorker='';
-if(adapter){
+if(adapter||process.env.FABRICATION_TEST_CPU_MASK){
   assert(localModel&&survey,'Part trials require a browser-model survey');
   const {build}=await import('esbuild');
   const trial=fileURLToPath(new URL('./fabrication-parts-trial.mjs',import.meta.url));
   const bundle=await build({entryPoints:['src/ai/worker.js'],bundle:true,format:'esm',
-    write:false,minify:true,target:'es2022',define:{__PART_ADAPTER__:await readFile(adapter,'utf8')},
+    write:false,minify:true,target:'es2022',define:{__PART_ADAPTER__:adapter?await readFile(adapter,'utf8'):'null'},
     plugins:[{name:'trial',setup(builder){
-      builder.onResolve({filter:/^\.\/(webllm-chat|fabrication-tuning)\.js$/},()=>({path:trial}));
+      if(adapter)builder.onResolve({filter:/^\.\/(webllm-chat|fabrication-tuning)\.js$/},()=>({path:trial}));
+      builder.onLoad({filter:/[\\/]ai[\\/](worker|webllm-chat)\.js$/},async({path})=>{
+        const name=path.split(/[\\/]/).pop();
+        const source=adapter?await readFile(path,'utf8'):(await promisify(execFile)('git',['show','e617eba:src/ai/'+name])).stdout;
+        const contents=name==='worker.js'?"import {installSurveySampler} from '../../tools/fabrication-survey-sampler.mjs';\n"+source.replace('engineModel=model;', 'installSurveySampler(engine,model);engineModel=model;'):source;
+        return {contents,resolveDir:dirname(path)};
+      });
     }}]});
   trialWorker=bundle.outputFiles[0].text;
 }
@@ -117,9 +123,11 @@ if(customSheet){
 }
 const {origin,close}=hostedUrl?{origin:'http://127.0.0.1:8787',close:async()=>{}}:
   await (baseline?.createFabricationServer??createFabricationServer)({port:localModel?18793:0,demo:true,cache:join(temp,'assets'),root});
-const profile=localModel?resolve('.fabrication-cache/browser-test-profile'):join(temp,'browser');
+const profile=localModel?resolve(process.env.FABRICATOR_BROWSER_PROFILE||'.fabrication-cache/browser-test-profile'):join(temp,'browser');
 const angle=process.env.FABRICATION_TEST_ANGLE||'swiftshader';
 const browser=spawn(chrome,[
+  '--use-webgpu-power-preference=force-high-performance','--enable-unsafe-webgpu',
+  ...(angle==='vulkan'?['--enable-features=Vulkan,DefaultANGLEVulkan,VulkanFromANGLE','--use-webgpu-adapter=vulkan']:[]),
   '--headless=new','--no-first-run','--disable-background-networking','--disable-renderer-backgrounding',
   '--disable-background-timer-throttling','--disable-backgrounding-occluded-windows',
   '--enable-unsafe-swiftshader','--use-angle='+angle,'--remote-debugging-port=0',
@@ -173,6 +181,7 @@ async function page(url,debugOrigin){
     await cdp('Network.setBlockedURLs',{urls:['*/api/fabrication/*']});
     await cdp('Page.addScriptToEvaluateOnNewDocument',{source:`
       localStorage.setItem('emberdeep.localAi','true');
+      localStorage.removeItem('emberdeep.f32:Qwen2.5-Coder-1.5B-Instruct');
       window.traceModel={calls:0,ready:false,warmed:false};
       window.Worker=class extends Worker{
         constructor(url,options){
@@ -185,6 +194,7 @@ async function page(url,debugOrigin){
         postMessage(m,...args){
           if(m.model?.includes('Coder')){
             if(m.type==='load'){
+              traceModel.model=m.model;
               this.addEventListener('message',({data:d})=>{
                 if(d.type==='ready')traceModel.ready=true;
                 if(d.type==='reply'&&d.id===traceModel.warmId)traceModel.warmed=true;
@@ -198,9 +208,12 @@ async function page(url,debugOrigin){
                 if(d.text&&d.type!=='progress')traceModel.reply=d.text;
               });
             }
-            if(m.type==='chat'&&m.maxTokens===6)traceModel.warmId=m.id;
+            if(m.type==='chat'&&m.maxTokens===6&&m.messages?.at(-1)?.content==='Name one color as a JSON array.'){
+              traceModel.warmId=m.id;
+            }
             else if(m.type==='chat'){
               traceModel.calls++;
+              traceModel.inventory=m.schema?.prefixItems?.length===4&&m.schema.prefixItems[1]?.items?.enum?.includes("cylinder");
               if(${process.env.FABRICATION_TEST_STOCK_WEIGHTS==='1'})m={...m,stockGeometry:true};
             }
           }
@@ -525,7 +538,9 @@ async function compareMethods(url,debugOrigin){
       let last='';
       await until(async()=>{
         const t=await player.evaluate('traceModel');
-        if(t.error)throw new Error(t.error);
+        if(t.error)throw new Error((t.model||'Planner')+' warm-up: '+t.error);
+        if(t.warmed&&kind===cases[0][0])console.log('Warm-up',JSON.stringify(t.reply));
+        if(t.ready&&t.model!=='Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC')throw Error('Unexpected comparison model '+t.model);
         const msg=t.progress?.split(' ')[0];
         if(last!==msg&&msg){console.log(kind,msg);last=msg}
         return t.ready&&(t.warmId===undefined||t.warmed);
@@ -541,13 +556,13 @@ async function compareMethods(url,debugOrigin){
         const start=performance.now();
         go.click();
         while(go.disabled&&performance.now()-start<16000)await new Promise(ok=>setTimeout(ok,10));
-        return {readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,adjusted:traceModel.adjusted,adapted:traceModel.adapted,reply:traceModel.reply,
+        return {model:traceModel.model,readyMs:Math.round(performance.now()-start),modelCalls:traceModel.calls,inventory:!!traceModel.inventory,adjusted:traceModel.adjusted,adapted:traceModel.adapted,reply:traceModel.reply,
           parts:traceModel.parts,error:preview.hidden||preview.disabled?status.textContent||'No preview':null};
       })()`);
       console.log(kind,JSON.stringify(row));
       results.push({kind,...row});
       if(shots)await writeFile(join(shots,'game-comparison.json'),JSON.stringify(results,null,2)+'\n');
-      if(adapter)assert(row.adapted,`Adapter was not applied to ${kind}`);
+      if(adapter&&row.inventory)assert(row.adapted,`Adapter was not applied to ${kind}`);
       if(shots&&!row.error){
         await player.evaluate("document.getElementById('fabricationPreview').click()");
         await until(()=>player.evaluate("__game.hub.fabrication.editing&&!document.getElementById('fabricationThumbnail').hidden"),'model thumbnail',3000);

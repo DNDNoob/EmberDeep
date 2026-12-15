@@ -1,7 +1,11 @@
 // Test worker only. The production game never imports an experimental patch.
 import {prepareInventoryTuning as prepare} from '../src/ai/fabrication-tuning.js';
 import {runChat as chat} from '../src/ai/webllm-chat.js';
-export {inventoryRequest} from '../src/ai/fabrication-tuning.js';
+export function inventoryRequest(m){
+  const fields=m.schema?.prefixItems;
+  return fields?.length===4&&fields[0]?.minItems===4&&fields[0]?.items?.type==='string'&&
+    fields[1]?.minItems===4&&fields[1]?.items?.enum?.includes('cylinder')&&fields[3]?.minItems===3;
+}
 export {samplerFault} from '../src/ai/webllm-chat.js';
 
 const baseHashes={
@@ -110,5 +114,5 @@ export async function runChat(engine,m,state,post,tune){
     }finally{if(active)tune.parts(false)}
   }
   const proxy={chat:{completions:{create}},resetChat:()=>engine.resetChat(),interruptGenerate:()=>engine.interruptGenerate()};
-  return chat(proxy,m,state,msg=>post(msg.type==='reply'?{...msg,adapted:true}:msg),tune);
+  return chat(proxy,m,state,msg=>post(msg.type==='reply'?{...msg,adapted:true}:msg),null);
 }
