@@ -7904,7 +7904,8 @@ function riddleApply(m){
   if((m.st|0)===2)s.state=2;
   if(m.say){say(String(m.say).slice(0,240),3.2);speak(String(m.say).slice(0,240),{speaker:'riddler',pos:s})}
 }
-// one ask of the AI: the model in this browser first, then the host's AI when a guest's host shares it, then the AI helper (BRAIN.url); null when none answers
+// one ask of the AI: the model in this browser first, then the host's AI when a guest's host shares it, then the AI helper (BRAIN.url),
+// then the browser's model again even if it was slow (a slow answer beats a stock line); null when none answers
 async function brainPost(path,body,ms=20000){
   const here=await askInBrowser(browserText,path,body).catch(()=>null);
   if(here)return here;
@@ -7912,7 +7913,9 @@ async function brainPost(path,body,ms=20000){
     const j=await aiRelay.ask(path,body,ms);
     if(j)return j;
   }
-  return helperPost(path,body,ms);
+  const j=await helperPost(path,body,ms);
+  if(j)return j;
+  return browserText.usable()?null:askInBrowser(browserText,path,body,{force:true}).catch(()=>null);
 }
 // one ask of this computer's AI helper (BRAIN.url) only
 async function helperPost(path,body,ms=20000){
@@ -11298,7 +11301,7 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  aiRelay,mpVoiceUI,BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  aiRelay,BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
