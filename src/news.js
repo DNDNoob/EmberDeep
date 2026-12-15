@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-15',title:'On-device AI fixed on newer graphics cards',body:'"Run AI on this computer" was giving scrambled answers on some newer graphics cards. That is fixed, and answers come back properly (and quickly) again.'},
   {date:'2026-12-15',title:'More reliable Fabricator previews',body:'The Fabricator can now finish local prop previews on computers where it used to trip on its own answer.'},
   {date:'2026-12-15',title:'The Fabricator can plan with the AI helper',
     body:'On some graphics cards the browser runs the AI model\'s math wrong, so it writes nonsense and the Fabricator kept saying the model "tripped on its own answer". The game now checks the model with one easy question when it loads. If the answer comes back scrambled, it stops using the model in this browser and plans props with the AI helper on your computer instead (start it with the NPC voices starter). Turning "Run AI on this computer" off and on checks again.'},

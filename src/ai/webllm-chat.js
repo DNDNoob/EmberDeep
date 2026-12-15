@@ -1,8 +1,9 @@
 /* One chat request to WebLLM for the AI worker (worker.js), kept apart so tools/fabricator_local_check.mjs can drive it with a fake engine.
    WebLLM's sampler now and then hands the JSON grammar a token id that isn't in the vocabulary, and the request dies with
-   "Grammar matcher rejected the newly sampled token" (an open WebLLM and xgrammar bug, web-llm #807). With greedy
-   decoding the same prompt can hit it every time, so a request that hits it starts over with the grammar still on but a
-   different path through the answer: a little randomness (temperature, top_p), a new seed and no repetition penalty.
+   "Grammar matcher rejected the newly sampled token". On the cards where that was seen it turned out to be the broken
+   0.2.87+ model libraries (see WEBLLM_VERSION below), not the sampler; it is kept as a guard for any other cause. A request
+   that hits it starts over with the grammar still on but a different path through the answer: a little randomness
+   (temperature, top_p), a new seed and no repetition penalty.
    Every try keeps the grammar: without it the small planner model writes JSON the Fabricator can't build from. */
 export const samplerFault=e=>/grammar matcher rejected|invalid token id|out of range \[0|failed to sample a valid token/i.test(String(e?.message??e));
 const TRIES=3,RETRY_TEMPERATURE=.25;
@@ -47,8 +48,11 @@ export async function runChat(e,m,state,post){
 /* A check right after a model loads. On some graphics cards and browsers WebLLM's compiled maths comes out wrong, and every
    model then writes nonsense ("Theal of is." for the capital of France) and trips the JSON grammar on almost every answer.
    Retries can't fix that, so a model that fails this question is set aside (see ChatModel.load in local-ai.js) and the
-   work goes to the AI helper instead. Any working model, even a small one, answers it. */
-export const WEBLLM_VERSION='0.2.89';
+   work goes to the AI helper instead. Any working model, even a small one, answers it.
+   Pinned to 0.2.86: the model libraries of 0.2.87-0.2.89 write nonsense on at least RTX 50-series cards in Chrome (found
+   2026-12-15, see tools/webgpu-diag; the "grammar matcher rejected" faults seen there were the same fault). 0.2.86 is correct
+   and as fast. Read tools/webgpu-diag/README.md before moving the pin. */
+export const WEBLLM_VERSION='0.2.86';
 const PROBE='What is the capital of France? Answer with one word.';
 export const probeOk=text=>/paris/i.test(String(text??''));
 export async function probeChat(e,model){

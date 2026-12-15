@@ -133,7 +133,7 @@ try {
         Write-Host ''
         Write-Host ("=== {0}  wl={1} model={2} flags={3}" -f $cfg.Name, $cfg.WL, $cfg.Model, ($cfg.Flags -join ' '))
         Stop-DiagChrome
-        $baseline = @(Read-ResultLines).Count
+        $baseline = (Read-ResultLines).Count
         $q = 'label=' + [uri]::EscapeDataString($cfg.Name) + '&wl=' + [uri]::EscapeDataString($cfg.WL)
         if ($cfg.Model -and $cfg.Model -ne '-') { $q += '&model=' + [uri]::EscapeDataString($cfg.Model) }
         if ($cfg.Extra) { $q += '&' + $cfg.Extra }
@@ -148,7 +148,7 @@ try {
         $res = $null
         while ((Get-Date) -lt $deadline) {
             Start-Sleep -Seconds 2
-            $lines = @(Read-ResultLines)
+            $lines = (Read-ResultLines)
             if ($lines.Count -gt $baseline) {
                 for ($i = $baseline; $i -lt $lines.Count; $i++) {
                     try { $o = $lines[$i] | ConvertFrom-Json } catch { continue }
@@ -162,7 +162,7 @@ try {
             $t = [ordered]@{ label = $cfg.Name; wl = $cfg.WL; model = $cfg.Model; flags = ($cfg.Flags -join ' '); timeout = $true; finishedAt = (Get-Date).ToString('o'); summary = @{ adapter = ''; probe = 'TIMEOUT'; ok = $false; failedWgsl = @() } }
             [System.IO.File]::AppendAllText($resultsPath, (($t | ConvertTo-Json -Compress -Depth 5) + "`n"), $utf8)
             # recover adapter/WGSL info from the partial line if the page got that far
-            foreach ($ln in (@(Read-ResultLines) | Select-Object -Skip $baseline)) { try { $o = $ln | ConvertFrom-Json; if ($o.label -eq $cfg.Name -and $o.summary) { $res = $o; break } } catch { } }
+            foreach ($ln in ((Read-ResultLines) | Select-Object -Skip $baseline)) { try { $o = $ln | ConvertFrom-Json; if ($o.label -eq $cfg.Name -and $o.summary) { $res = $o; break } } catch { } }
             $rows += [PSCustomObject]@{ Label = $cfg.Name; Flags = ($cfg.Flags -join ' '); WL = $cfg.WL; Model = $cfg.Model; Adapter = $(if ($res) { Get-Short $res.summary.adapter 40 } else { '' }); Probe = 'TIMEOUT'; Ok = 'False'; Json = '-'; FailedWGSL = $(if ($res -and $res.summary.failedWgsl) { Get-Short ($res.summary.failedWgsl -join '; ') 60 } else { '?' }) }
         } else {
             $s = $res.summary

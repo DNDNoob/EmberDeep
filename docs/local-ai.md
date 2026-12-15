@@ -10,7 +10,7 @@ server when the browser can't keep up. With both unavailable, the built-in lines
 | Live NPC voices | Kokoro 82M v1.0 (kokoro-js; WebGPU fp32, otherwise WebAssembly q8) | about 330 MB on WebGPU, about 90 MB without | Apache-2.0 | the voice server, then captions |
 | The Fabricator's text props | Qwen2.5 Coder 1.5B (WebLLM, `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`), only once the Fabricator is opened | about 0.9 GB | Apache-2.0 | the fabrication service |
 
-The runtimes come from jsDelivr (`@mlc-ai/web-llm@0.2.89`, `kokoro-js@1.2.1`, both Apache-2.0) and the weights from
+The runtimes come from jsDelivr (`@mlc-ai/web-llm@0.2.86`, `kokoro-js@1.2.1`, both Apache-2.0) and the weights from
 Hugging Face. The browser caches all of it, so only the first use waits. The models can't live inside `index.html`:
 they're about 2 GB together, GitHub Pages refuses files over 100 MB, and every visit would download them again.
 kokoro-js turns text into sounds with the `phonemizer` package, which is published as Apache-2.0 but is built from
