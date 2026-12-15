@@ -1,0 +1,124 @@
+// node tools/bazaar_walk_test.mjs  -- a headless walk through the whole desert market (src/bazaar.js), no browser and no GPU.
+// Builds the room in node with a stub canvas, then plays it: signs the registry, walks the street, the plaza, both alleys, the
+// library square, the oasis garden, the gate and the caravan yard; buys a tome from Vernon, fills a jar at the oasis, gives it to
+// Gravel and casts in a bout. Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
+import assert from 'node:assert/strict';
+
+// ---- a stub 2D canvas: every drawing call is a no-op ----
+const ctx2d=new Proxy({},{get:(t,k)=>k in t?t[k]:k==='measureText'?s=>({width:String(s).length*20}):
+  (k==='createLinearGradient'||k==='createRadialGradient')?()=>({addColorStop(){}}):()=>{},set:(t,k,v)=>{t[k]=v;return true}});
+globalThis.document={createElement:()=>({width:0,height:0,style:{},getContext:()=>ctx2d}),getElementById:()=>null,activeElement:null};
+globalThis.window??=globalThis;
+
+// fixed dice, so the bout and the crowd play out the same way every run
+const {mulberry32}=await import('../src/lib/rng.js');Math.random=mulberry32(20261215);
+const THREE=await import('three');
+const {bazaarRoom}=await import('../src/bazaar.js');
+
+const saved={};let gems=30,finished=null,hud='';const said=[];
+const o={load:(k,d)=>saved[k]??d,save:(k,v)=>{saved[k]=JSON.parse(JSON.stringify(v))},say:t=>said.push(t),snd(){},hud:h=>{hud=h},
+  spendGems:n=>{if(gems<n)return false;gems-=n;return true},rewardGems:n=>{gems+=n},gemCount:()=>gems,brain:()=>Promise.resolve(null),
+  control:()=>'E',inputDevice:()=>'keyboard',roomPeers:()=>new Map()};
+const clears=[];
+const group=new THREE.Group(),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera();
+const S=bazaarRoom({group,scene,cam,renderer:{shadowMap:{enabled:true}},o,A:{watching:false},finish:r=>{finished=r},onClear:f=>clears.push(f),seed:7});
+const b=S.walker.b;
+
+let meshes=0,tris=0;group.traverse(m=>{if(m.isMesh){meshes++;const g=m.geometry;tris+=(g.index?g.index.count:g.attributes.position.count)/3}});
+console.log('built: '+meshes+' meshes, '+Math.round(tris/1000)+'k triangles');
+assert.ok(tris<600000,'the town stays under 600k triangles ('+Math.round(tris)+')');
+let casters=0;group.traverse(m=>{if(m.castShadow)casters++});assert.ok(casters>10,'the town casts sun shadows when the game has them on');
+
+const DT=1/30;
+const frame=(input={})=>S.update(DT,{mx:0,my:0,lx:0,ly:0,...input});
+const press=()=>{frame({press:true});frame()};
+const key=k=>{frame({[k]:true});frame()};
+// walk straight to (x,z); returns how close it got
+function walkTo(x,z,maxT=25){
+  for(let t=0;t<maxT;t+=DT){
+    const dx=x-b.x,dz=z-b.z,d=Math.hypot(dx,dz);if(d<0.25)return d;
+    S.yaw=Math.atan2(dx,-dz);frame({my:-1});
+  }
+  return Math.hypot(x-b.x,z-b.z);
+}
+function route(name,pts){for(const [x,z] of pts){const d=walkTo(x,z);assert.ok(d<0.6,name+': stuck at ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+') on the way to ('+x+', '+z+')')}}
+const lookAt=(x,y,z)=>{S.yaw=Math.atan2(x-b.x,-(z-b.z));S.pitch=Math.atan2(y-1.6,Math.hypot(x-b.x,z-b.z))};
+function choose(label){
+  const m=[...hud.matchAll(/<button[^>]*data-room-choice="(\d+)"[^>]*>([^<]*)/g)].find(r=>r[2].includes(label));
+  assert.ok(m,'no "'+label+'" choice in: '+hud.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').slice(0,300));
+  S.choose(+m[1]);frame();
+}
+const text=()=>hud.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+
+// the warning, then sign the registry as a mage (a mage starts with Magic Missile)
+frame();press();assert.ok(!S.warn,'the warning goes away');
+route('to the registry',[[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
+for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=2;key('navRight')}
+choose('Sign the registry');assert.ok(text().includes('Magic Missile')||S.sub.includes('Magic Missile'),'a mage knows Magic Missile on signing');
+key('back');assert.equal(S.station,null);
+// take every job on the board
+route('to the board',[[3.3,-3.6]]);lookAt(4.5,1.75,-3.6);press();assert.equal(S.station,'board');
+for(const q of['Words of Power','Water for the Pit','Teb'])choose(q);
+key('back');
+
+// down the street, across the plaza and west through the alley to the library square
+route('to the library square',[[0,-21],[-6,-27],[-10,-31],[-24,-31],[-31,-28]]);
+assert.ok(said.includes('Vernon\'s Library'),'the square says its name');
+route('to Vernon',[[-33.2,-31]]);lookAt(-35.7,1.4,-31);press();assert.equal(S.station,'library','Vernon\'s desk opens');
+assert.ok(text().includes('Burning Hands'),'the library lists its tomes');
+const before=gems;choose('Shield');assert.ok(gems===before-3,'a Shield tome costs 3 gems');choose('Talk');choose('Back');key('back');
+// the statue, the benches and the palms are solid
+route('round the square',[[-27,-34.5],[-34,-34],[-34,-27.5],[-27,-27.5]]);
+walkTo(-30,-31,3);assert.ok(Math.hypot(b.x+30,b.z+31)>1.2,'you cannot walk through the statue');
+
+// back east across the plaza, through the east alley into the oasis garden; fill a jar
+route('to the oasis',[[-24,-31],[-10,-31],[-4,-34],[4,-34],[10,-31],[24,-31],[26.8,-30]]);
+assert.ok(said.includes('The oasis garden'),'the garden says its name');
+walkTo(32,-30,4);assert.ok(Math.hypot(b.x-32,b.z+30)>4.4,'you cannot walk into the pool');
+lookAt(32,0,-30);press();assert.ok(S.jar,'a jar is filled at the pool');
+route('round the garden',[[26.5,-22.4],[35,-21.8],[37.5,-31.5],[35.5,-37.8],[27.5,-37.6],[26.4,-31]]);
+
+// to the pit: give Gravel the water, then fight with spells
+route('to the pit',[[24,-31],[10.4,-31],[8.5,-36.5],[2,-36],[2,-31],[5,-31]]);
+lookAt(7.4,1.4,-31);press();assert.equal(S.station,'pit','the pit opens');
+choose('Give Gravel the water');assert.ok(!S.jar,'the jar is handed over');
+choose('Fight Gravel');
+for(let r=0;r<20&&S.bout&&!S.bout.over;r++){
+  if(S.bout.turn!=='you'){frame();continue}
+  const B=S.bout;
+  if(!B.bonus&&B.you.mana>=9){choose('Cast a spell');choose('Shield')}          // a bonus spell keeps the turn
+  else if(B.you.mana>=6){choose('Cast a spell');choose('Magic Missile')}
+  else choose('Attack');
+}
+assert.ok(S.bout.over,'the bout ends');
+assert.ok(saved.bazaar.crawler.spells.missile>=1||saved.bazaar.crawler.spells.shield>=1,'casting counts toward mastery');
+assert.ok(['done','paid'].includes(saved.bazaar.crawler.quests.spell),'casting in the pit finishes Words of Power');
+assert.ok(['done','paid'].includes(saved.bazaar.crawler.quests.oasis),'the water finishes Water for the Pit');
+for(let i=0;i<40;i++)frame();
+if(S.station)key('back');
+
+// south through the open gate into the caravan yard, round the tents and the fire
+route('to the gate',[[2.2,-31],[2,-35],[0,-38],[0,-50],[0,-55.5],[0,-59]]);
+assert.ok(said.includes('The caravan yard'),'the yard says its name');
+route('round the yard',[[-4,-62],[-6,-69],[-3,-75],[5,-74],[13,-73],[13,-66],[4,-63]]);
+walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the fire');
+walkTo(-0.6,-64.5,3);lookAt(-1.8,1.4,-65.3);const n=said.length;press();assert.ok(said.length>n,'the caravan leader says something');
+// you cannot leave the town over the yard's wall
+walkTo(30,-66,4);assert.ok(b.x<16,'the yard wall holds');
+
+// the crowd keeps to the streets
+for(let i=0;i<600;i++)frame();
+const inside=(x,z)=>S.WALK.some(([x0,x1,z0,z1])=>x>=x0-0.01&&x<=x1+0.01&&z>=z0-0.01&&z<=z1+0.01);
+const c0=S.crowd();
+for(const [x,z] of c0)assert.ok(inside(x,z),'a walker left the streets at ('+x.toFixed(1)+', '+z.toFixed(1)+')');
+for(let i=0;i<1800;i++)frame();
+const c1=S.crowd(),moved=c1.filter(([x,z],i)=>Math.hypot(x-c0[i][0],z-c0[i][1])>1).length;
+for(const [x,z] of c1)assert.ok(inside(x,z),'a walker left the streets at ('+x.toFixed(1)+', '+z.toFixed(1)+')');
+assert.ok(moved>=c1.length*0.6,'the crowd keeps moving ('+moved+' of '+c1.length+')');
+const far=c1.filter(([x,z])=>x<-11||x>11||z<-55).length;
+console.log('crowd: '+c1.length+' walkers, '+moved+' moved in the last minute, '+far+' out in the alleys, squares and yard');
+// back home through the door
+route('home',[[0,-58],[0,-40],[0,0.4]]);lookAt(0,1.2,1.2);press();
+assert.ok(finished?.k==='leave','the door takes you home');
+for(const f of clears)f();
+console.log('bazaar_walk_test ok: walked every part of the town, '+gems+' gems left, '+said.length+' lines said');

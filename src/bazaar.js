@@ -1,7 +1,9 @@
 // A strange door into a dusty street in a busy desert market. A warning says this is a side quest that could take a while.
 // Everything from the old tabletop app lives here for now: the crawler registry (a character sheet), the job board (quests),
-// two merchants who remember you (chat, haggle with a Charisma roll, and a secret), a loot box stall (Dirt, Copper, Silver, Gold)
-// and a pit for turn-based bouts. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
+// two merchants who remember you (chat, haggle with a Charisma roll, and a secret), a loot box stall (Dirt, Copper, Silver, Gold),
+// a pit for turn-based bouts, and Vernon's Library, where spell tomes teach spells to cast in the pit (mana and mastery, as in the app).
+// The town: the long street from the door, the plaza with the well and the pit, an alley west to the library square, an alley east to the
+// oasis garden, and the open gate south onto the caravan yard. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
@@ -13,11 +15,25 @@ import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker} from './npc-voice.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,rollStats,randomName,newCrawler,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
-  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback} from './bazaar-rules.js';
+  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,
+  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
-// where the player may walk: the street, the plaza and the street to the gate (x0,x1,z0,z1)
-const WALK=[[-HW,HW,-22.2,0.95],[-11,11,-40,-22],[-HW,HW,-54,-39.8]];
+// where the player may walk (x0,x1,z0,z1): the street, the plaza, the street to the gate, the alleys, the library square, the oasis garden,
+// the gate's passage and the caravan yard. Every building stands outside these.
+// Where two meet they overlap by more than a body's width, so a slow walker never stalls on the seam between them.
+const WALK=[[-HW,HW,-22.8,0.95],[-11,11,-40,-22],[-HW,HW,-54,-39.2],
+  [-25,-10.2,-33,-29],[-37.6,-24,-38,-24],[10.2,25,-33,-29],[24,40,-40,-20],
+  [-4.2,4.2,-58,-53],[-16,16,-76,-57]];
+// named parts of the town, said once a visit when you first walk in
+const AREAS=[{name:'Vernon\'s Library',r:[-38,-24,-38,-24]},{name:'The oasis garden',r:[24,40,-40,-20]},{name:'The caravan yard',r:[-16,16,-76,-57.6]},
+  {name:'The plaza',r:[-11,11,-40,-22]}];
+const POOL={x:32,z:-30,r:4.2};                     // the oasis pool
+const LIB={x:-38,z:-31};                           // the library's front door, on the west side of its square
+const CARAVAN_SAYS=['Three weeks across the dunes, and the first thing anyone asks is whether we brought dates. We did.',
+  'Mind the camels. The grey one bites, and the brown one laughs when he does.',
+  'The market was in a different valley last time we came. The road still found it. Roads always do.',
+  'Water at the oasis, books at the library, trouble at the pit. That is the whole town, friend.'];
 const PIT={x:6.5,z:-31,r:3.6,gap:0.42};          // the fighting ring; its gap faces the well (-x)
 const WELL={x:0,z:-31,r:1.15};
 const DOOR={x:0,z:1.2};
@@ -49,17 +65,42 @@ const pushBox=(b,[x0,x1,z0,z1])=>{
 };
 const inPitGap=a=>Math.abs(Math.atan2(Math.sin(a-Math.PI),Math.cos(a-Math.PI)))<PIT.gap;
 
-export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
+export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,seed=7}){
   const rnd=mulberry32((seed>>>0)||7);
   const dice=mulberry32(((Math.random()*4294967296)>>>0)^seed);   // the rolls themselves are never the same twice
   cam.fov=72;cam.near=0.06;cam.far=260;
   const prevBg=scene.background;
-  const skyCol=new THREE.Color(0xf0d5a6);
-  scene.background=skyCol;scene.fog=new THREE.Fog(0xe8cfa0,38,170);
-  group.add(new THREE.HemisphereLight(0xfff3da,0xa8804e,1.05));
-  const sun=new THREE.DirectionalLight(0xfff0d0,2.3);sun.position.set(-30,60,18);group.add(sun);
+  const skyCol=new THREE.Color(0xf0d5a6),HAZE=0xeccfa0;
+  scene.background=skyCol;scene.fog=new THREE.Fog(HAZE,40,175);
+  const owned=[];   // textures and geometry made here, freed when the room closes
+  group.add(new THREE.HemisphereLight(0xdfeeff,0xa8804e,0.95));
+  const SUN_OFF=new THREE.Vector3(-30,60,18);
+  const sun=new THREE.DirectionalLight(0xfff0d0,2.5);sun.position.copy(SUN_OFF);group.add(sun,sun.target);
+  // sun shadows only where the game already turned shadows on (quality Medium and up); the shadow box follows the player
+  const shadows=!!renderer?.shadowMap?.enabled;
+  if(shadows){
+    sun.castShadow=true;const sc=sun.shadow.camera;sc.left=-34;sc.right=34;sc.top=34;sc.bottom=-34;sc.near=4;sc.far=150;
+    sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.05;
+  }
   const sunDisc=new THREE.Mesh(new THREE.SphereGeometry(5,18,12),mats.glow({color:new THREE.Color(3,2.6,1.9),fog:false}));
   sunDisc.position.set(-60,120,36);group.add(sunDisc);
+  // the sky: a dome from a hazy sand-gold at the horizon (the fog's color, so the dunes melt into it) to a deep clear blue overhead
+  const skyTex=canvasTex(8,256,(c,w,h)=>{
+    const g=c.createLinearGradient(0,0,0,h);
+    g.addColorStop(0,'#3f78b8');g.addColorStop(0.28,'#7fa9d4');g.addColorStop(0.44,'#cbd3c6');g.addColorStop(0.5,'#eccfa0');g.addColorStop(1,'#e3c08c');
+    c.fillStyle=g;c.fillRect(0,0,w,h);
+  });owned.push(skyTex);
+  const dome=new THREE.Mesh(new THREE.SphereGeometry(230,32,18),new THREE.MeshBasicMaterial({map:skyTex,side:THREE.BackSide,fog:false,depthWrite:false}));
+  dome.renderOrder=-1;owned.push(dome.geometry,dome.material);group.add(dome);
+  // a few thin clouds
+  const cloudTex=canvasTex(256,128,(c,w,h)=>{const r=mulberry32(5);for(let i=0;i<40;i++){const x=w*0.15+r()*w*0.7,y=h*0.35+r()*h*0.3,rr=10+r()*26;
+    const g=c.createRadialGradient(x,y,0,x,y,rr);g.addColorStop(0,'rgba(255,250,240,0.32)');g.addColorStop(1,'rgba(255,250,240,0)');c.fillStyle=g;c.fillRect(x-rr,y-rr,rr*2,rr*2)}});
+  owned.push(cloudTex);
+  const clouds=new THREE.Group();
+  for(let i=0;i<7;i++){const a=rnd()*Math.PI*2,d=120+rnd()*60;
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(70+rnd()*50,22+rnd()*10),new THREE.MeshBasicMaterial({map:cloudTex,transparent:true,depthWrite:false,fog:false}));
+    m.position.set(Math.cos(a)*d,70+rnd()*30,Math.sin(a)*d);m.lookAt(0,m.position.y*0.2,0);owned.push(m.geometry,m.material);clouds.add(m)}
+  group.add(clouds);
 
   /* ---------- ground ---------- */
   const sandTex=canvasTex(512,512,(c,w,h)=>{
@@ -68,63 +109,264 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     for(let i=0;i<9000;i++){const v=r();c.fillStyle=v<0.5?'rgba(160,120,70,0.16)':'rgba(255,240,210,0.18)';c.fillRect(r()*w,r()*h,1+r()*2,1+r()*2)}
     c.strokeStyle='rgba(140,100,60,0.12)';c.lineWidth=3;
     for(let i=0;i<40;i++){c.beginPath();const y=r()*h;c.moveTo(0,y);c.bezierCurveTo(w*0.3,y+r()*20-10,w*0.6,y+r()*20-10,w,y);c.stroke()}
-  });
+  });owned.push(sandTex);
   sandTex.wrapS=sandTex.wrapT=THREE.RepeatWrapping;sandTex.repeat.set(36,36);
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(320,320),new THREE.MeshStandardMaterial({map:sandTex,roughness:1,color:0xffffff}));
-  ground.rotation.x=-Math.PI/2;ground.position.z=-20;group.add(ground);
+  ground.rotation.x=-Math.PI/2;ground.position.z=-20;ground.receiveShadow=true;owned.push(ground.geometry,ground.material);group.add(ground);
+  // texture coordinates from world position (1 unit = 1/size of the texture), so merged boxes of any size share one even texture
+  function worldUv(mesh,size){
+    const g=mesh.geometry,P=g.attributes.position,N=g.attributes.normal,uv=g.attributes.uv;
+    for(let i=0;i<P.count;i++){
+      const x=P.getX(i),y=P.getY(i),z=P.getZ(i),ax=Math.abs(N.getX(i)),ay=Math.abs(N.getY(i)),az=Math.abs(N.getZ(i));
+      if(ay>=ax&&ay>=az)uv.setXY(i,x/size,z/size);else if(ax>=az)uv.setXY(i,z/size,y/size);else uv.setXY(i,x/size,y/size);
+    }
+    uv.needsUpdate=true;return mesh;
+  }
+  // limewashed mud plaster: soft blotches, a few cracks and the odd patch of brick showing through
+  const plasterTex=canvasTex(512,512,(c,w,h)=>{
+    c.fillStyle='#f2ece2';c.fillRect(0,0,w,h);
+    const r=mulberry32(23);
+    for(let i=0;i<260;i++){const x=r()*w,y=r()*h,rr=8+r()*40,g=c.createRadialGradient(x,y,0,x,y,rr);
+      const t=r()<0.5?'150,120,90':'255,250,240';g.addColorStop(0,'rgba('+t+','+(0.05+r()*0.08)+')');g.addColorStop(1,'rgba('+t+',0)');c.fillStyle=g;c.fillRect(x-rr,y-rr,rr*2,rr*2)}
+    for(let i=0;i<5000;i++){c.fillStyle=r()<0.5?'rgba(110,80,50,0.07)':'rgba(255,255,255,0.08)';c.fillRect(r()*w,r()*h,1+r()*2,1)}
+    for(let k=0;k<5;k++){const x0=r()*w,y0=r()*h;c.fillStyle='rgba(150,90,60,0.22)';
+      for(let j=0;j<4;j++)for(let i=0;i<3;i++)c.fillRect(x0+i*26+(j%2)*13,y0+j*12,24,10)}
+    c.strokeStyle='rgba(90,60,40,0.22)';c.lineWidth=1.2;
+    for(let i=0;i<14;i++){let x=r()*w,y=r()*h;c.beginPath();c.moveTo(x,y);for(let j=0;j<6;j++){x+=r()*16-8;y+=6+r()*10;c.lineTo(x,y)}c.stroke()}
+  });owned.push(plasterTex);
+  plasterTex.wrapS=plasterTex.wrapT=THREE.RepeatWrapping;
+  // worn paving stones for the streets, the plaza, the alleys and the library square
+  const paveTex=canvasTex(512,512,(c,w,h)=>{
+    c.fillStyle='#8f7a60';c.fillRect(0,0,w,h);
+    const r=mulberry32(31),N=8,s=w/N;
+    for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+      const off=(j%2)*s/2,x=i*s+off+r()*4,y=j*s+r()*4,ww=s-6-r()*5,hh=s-6-r()*5,v=170+r()*45|0;
+      c.fillStyle='rgb('+v+','+(v-18|0)+','+(v-42|0)+')';c.beginPath();c.roundRect?.(x,y,ww,hh,8);if(!c.roundRect)c.rect(x,y,ww,hh);c.fill();
+      if(x+ww>w){c.beginPath();c.roundRect?.(x-w,y,ww,hh,8);if(!c.roundRect)c.rect(x-w,y,ww,hh);c.fill()}
+      for(let k=0;k<30;k++){c.fillStyle='rgba(80,60,40,'+(r()*0.12)+')';c.fillRect(x+r()*ww,y+r()*hh,2,2)}
+    }
+    c.fillStyle='rgba(210,180,130,0.28)';for(let i=0;i<500;i++)c.fillRect(r()*w,r()*h,2+r()*5,1+r()*2);   // drifted sand
+  });owned.push(paveTex);
+  paveTex.wrapS=paveTex.wrapT=THREE.RepeatWrapping;
+  const pave=batch(mats.painted({roughness:0.95}));
+  for(const [x0,x1,z0,z1,c] of[[-HW-0.3,HW+0.3,-55,1.3,0xffffff],[-11,11,-40,-22,0xf4ece0],[-24.3,-10.9,-33.2,-28.8,0xf8f0e4],[-38,-24,-38,-24,0xe8e2da],
+    [10.9,24.3,-33.2,-28.8,0xf8f0e4],[-4.5,4.5,-57.6,-53.4,0xffffff],[24,27,-31.4,-28.6,0xeee4d4]])
+    pave.box(c,(x0+x1)/2,0.01,(z0+z1)/2,x1-x0,0.02,z1-z0);
+  const paveMesh=worldUv(pave.mesh(new THREE.MeshStandardMaterial({vertexColors:true,map:paveTex,roughness:0.95})),3.2);
+  paveMesh.receiveShadow=true;owned.push(paveMesh.geometry,paveMesh.material);group.add(paveMesh);
+  // the pit keeps its sand floor
+  const pitSand=new THREE.Mesh(new THREE.CircleGeometry(PIT.r+0.25,40),new THREE.MeshStandardMaterial({map:sandTex,roughness:1,polygonOffset:true,polygonOffsetFactor:-2}));
+  pitSand.rotation.x=-Math.PI/2;pitSand.position.set(PIT.x,0.024,PIT.z);pitSand.receiveShadow=true;owned.push(pitSand.geometry,pitSand.material);group.add(pitSand);
 
   /* ---------- the buildings: one merged mesh of mud-brick blocks ---------- */
   const town=batch(mats.painted({roughness:0.95}));
+  const cloth=batch(mats.painted({roughness:0.9,side:THREE.DoubleSide}));
+  const CLOTH=[0xb5442e,0x2a6fa8,0xe2b23c,0x7b3f8c,0x5f7d4e,0xf0e2c4];
+  const SHUTTER=[0x2f5d7a,0x3f6b4a,0x6a4a2a,0x2a7a7a,0x8a3a2a];
   const shade=(c,k)=>new THREE.Color(c).multiplyScalar(k).getHex();
+  const tilt=(ax,a)=>new THREE.Quaternion().setFromAxisAngle(ax==='x'?new THREE.Vector3(1,0,0):new THREE.Vector3(0,0,1),a);
   // a block from x0..x1, z0..z1, height h; face is the side that looks onto the street: 'px','nx','pz','nz'
   function block(x0,x1,z0,z1,h,face){
     const col=SAND[Math.floor(rnd()*SAND.length)],cx=(x0+x1)/2,cz=(z0+z1)/2,w=x1-x0,d=z1-z0;
     town.box(col,cx,h/2,cz,w,h,d);
     town.box(shade(col,0.86),cx,h+0.18,cz,w+0.12,0.36,d+0.12);                    // parapet
+    town.box(shade(col,0.8),cx,0.2,cz,w+0.1,0.4,d+0.1);                          // a darker footing where the sand splashes
     if(rnd()<0.22&&w>3&&d>3)town.ellipsoid(shade(col,1.04),cx,h,cz,Math.min(w,d)*0.32,Math.min(w,d)*0.3,Math.min(w,d)*0.32);
+    else if(rnd()<0.45){                                                                 // clutter on the flat roof
+      const rx=cx+(rnd()-0.5)*w*0.5,rz=cz+(rnd()-0.5)*d*0.5;
+      if(rnd()<0.5){town.ellipsoid(0xa0603a,rx,h+0.45,rz,0.32,0.45,0.32);town.ellipsoid(0x8a4e2e,rx+0.6,h+0.35,rz,0.26,0.35,0.26)}
+      else{town.box(0x7a5a38,rx,h+0.3,rz,0.7,0.6,0.7);cloth.pipe(0x4a3a2a,[cx-w*0.4,h+1.3,cz],[cx+w*0.4,h+1.3,cz],0.012);
+        for(let i=0;i<3;i++)cloth.box(CLOTH[Math.floor(rnd()*CLOTH.length)],cx-w*0.3+i*w*0.3,h+0.95,cz,0.5,0.7,0.02)}
+    }
     const along=face==='px'||face==='nx'?d:w,nf=face==='px'?[x1,0]:face==='nx'?[x0,0]:face==='pz'?[0,z1]:[0,z0];
-    const at=(u,y,depth,sw,sh,c)=>{   // a box on the street face at offset u along it
-      if(face==='px'||face==='nx')town.box(c,nf[0]+(face==='px'?depth/2:-depth/2),y,cz+u,depth,sh,sw);
-      else town.box(c,cx+u,y,nf[1]+(face==='pz'?depth/2:-depth/2),sw,sh,depth);
+    const out=face==='px'||face==='pz'?1:-1;
+    const at=(u,y,depth,sw,sh,c,into=town)=>{   // a box on the street face at offset u along it
+      if(face==='px'||face==='nx')into.box(c,nf[0]+out*depth/2,y,cz+u,depth,sh,sw);
+      else into.box(c,cx+u,y,nf[1]+out*depth/2,sw,sh,depth);
     };
-    const nWin=Math.max(1,Math.floor(along/2.4));
+    const awning=(u,y,sw,c)=>{   // a slanted cloth awning over a doorway
+      const a=0.38,len=1.1;
+      if(face==='px'||face==='nx')cloth.box(c,nf[0]+out*len*0.5*Math.cos(a),y-len*0.5*Math.sin(a),cz+u,len,0.03,sw,tilt('z',-out*a));
+      else cloth.box(c,cx+u,y-len*0.5*Math.sin(a),nf[1]+out*len*0.5*Math.cos(a),sw,0.03,len,tilt('x',out*a));
+    };
+    const nWin=Math.max(1,Math.floor(along/2.4)),shut=SHUTTER[Math.floor(rnd()*SHUTTER.length)];
     for(let i=0;i<nWin;i++){const u=-along/2+(i+0.5)*along/nWin;
-      if(h>4.4){at(u,h-1.6,0.06,0.62,0.9,0x2a1e16);at(u,h-2.1,0.14,0.8,0.08,shade(col,0.75))}
-      if(rnd()<0.5)at(u,1.15,0.06,0.9,2.1,rnd()<0.5?0x2e2218:0x3a5a78);               // doorway, some painted blue
+      if(h>4.4){
+        at(u,h-1.6,0.06,0.62,0.9,0x2a1e16);at(u,h-2.1,0.14,0.8,0.08,shade(col,0.75));at(u,h-1.1,0.1,0.78,0.1,shade(col,0.82));
+        if(rnd()<0.6){at(u-0.48,h-1.6,0.08,0.3,0.9,shut);at(u+0.48,h-1.6,0.08,0.3,0.9,shut)}             // shutters
+        else if(rnd()<0.3){at(u,h-2.25,0.6,1.1,0.1,0x5b3f26);for(const k of[-0.5,0,0.5])at(u+k,h-1.95,0.58,0.05,0.5,0x5b3f26)}   // a little balcony
+      }
+      if(rnd()<0.5){
+        const blue=rnd()<0.5;at(u,1.15,0.06,0.9,2.1,blue?0x3a5a78:0x2e2218);at(u,2.28,0.1,1.1,0.14,shade(col,0.7));   // doorway and lintel
+        if(rnd()<0.45)awning(u,2.75,1.6,CLOTH[Math.floor(rnd()*CLOTH.length)]);
+        else if(rnd()<0.35){at(u+0.75,0.3,0.5,0.4,0.6,0xa0603a);at(u+0.75,0.78,0.5,0.3,0.36,0x4f7a3a)}               // a potted plant
+      }
     }
     for(let i=0;i<Math.floor(along/0.9);i++)if(rnd()<0.7)at(-along/2+0.45+i*0.9,h-0.55,0.5,0.1,0.1,0x5b3f26);   // roof beams poking out
   }
   // the street's two sides
   const row=(x0,x1,z0,z1,face)=>{let z=z1;while(z>z0+0.5){const len=Math.min(z-z0,3.5+rnd()*3.5),h=4+rnd()*4.5;block(x0,x1,z-len,z,h,face);z-=len}};
+  // the same along x, for the sides of the alleys and squares
+  const rowX=(x0,x1,z0,z1,face)=>{let x=x0;while(x<x1-0.5){const len=Math.min(x1-x,3.5+rnd()*3.5),h=4+rnd()*4.5;block(x,x+len,z0,z1,h,face);x+=len}};
   row(-HW-6,-HW,-22,1.3,'px');row(HW,HW+6,-22,1.3,'nx');
   row(-HW-6,-HW,-54,-40,'px');row(HW,HW+6,-54,-40,'nx');
-  // the plaza's sides and corners
-  row(-17,-11,-40,-22,'px');row(11,17,-40,-22,'nx');
+  // the plaza's sides, opened in the middle for the alleys west and east, and its corners
+  row(-17,-11,-29,-22,'px');row(-17,-11,-40,-33,'px');row(11,17,-29,-22,'nx');row(11,17,-40,-33,'nx');
   block(-11,-HW,-22,-17,5.5,'nz');block(HW,11,-22,-17,6.5,'nz');
   block(-11,-HW,-45,-40,6,'pz');block(HW,11,-45,-40,5,'pz');
+  block(-17,-11,-22,-15,7,'pz');block(11,17,-22,-15,6,'pz');block(-17,-11,-46,-40,6.5,'nz');block(11,17,-46,-40,5.5,'nz');
+  // the alleys' sides
+  rowX(-24,-17,-29,-21,'nz');rowX(-24,-17,-41,-33,'pz');rowX(17,24,-29,-19.5,'nz');rowX(17,24,-41,-33,'pz');
+  // the library square's north and south sides (the library itself is its west side)
+  rowX(-38.5,-24,-24,-17,'nz');rowX(-38.5,-24,-45,-38,'pz');
+  // the oasis garden's houses on three sides
+  rowX(24,40.5,-20,-13,'nz');rowX(24,40.5,-47,-40,'pz');row(40,46,-40,-20,'nx');
   // the entrance wall behind the door, and the city gate at the far end
   town.box(SAND[2],0,3.2,1.8,HW*2+0.2,6.4,1.0);
   town.box(0x5b3f26,0,2.45,1.27,1.6,0.16,0.12);                               // lintel over the door
-  for(const s of[-1,1]){town.box(SAND[3],s*(HW+1.2),5,-55,2.6,10,2.6);town.box(shade(SAND[3],0.85),s*(HW+1.2),10.2,-55,3,0.4,3)}
+  for(const s of[-1,1]){town.box(SAND[3],s*(HW+1.2),5,-55,2.6,10,2.6);town.box(shade(SAND[3],0.85),s*(HW+1.2),10.2,-55,3,0.4,3);
+    for(const k of[-1,1])town.box(shade(SAND[3],0.85),s*(HW+1.2)+k*1.05,10.75,-55,0.5,0.7,3);                       // crenels
+    town.box(SAND[3],s*13.5,3.6,-55,13,7.2,1.6);town.box(shade(SAND[3],0.85),s*13.5,7.35,-55,13.2,0.3,1.8);         // the town wall
+    for(let i=0;i<6;i++)town.box(shade(SAND[3],0.85),s*(8+i*2.2),7.8,-55,0.9,0.6,1.8);
+    // the gate's wooden leaves, swung open against the towers
+    town.box(0x5b3f26,s*(HW-0.2),3.1,-56.6,0.16,6.2,2.4);for(let k=0;k<4;k++)town.box(0x3a2a1c,s*(HW-0.32),1+k*1.4,-56.6,0.06,0.12,2.4);
+  }
   town.box(SAND[3],0,8.6,-55,HW*2,2.2,1.8);
   town.box(0x2a1e16,0,7.4,-54.08,HW*1.4,0.25,0.05);
+  // the caravan yard's low wall
+  for(const s of[-1,1]){town.box(SAND[4],s*16.6,1.1,-66.4,0.9,2.2,22.6);for(let z=-57;z>-77;z-=3.2)town.box(shade(SAND[4],0.86),s*16.6,2.35,z,1.0,0.3,1.0)}
+  town.box(SAND[4],0,1.1,-77.2,34.1,2.2,0.9);
+
+  /* ---------- Vernon's Library, the west side of its square ---------- */
+  {
+    const L=0xe6d2ae,T=0xc6a878,x1=LIB.x-0.6;
+    town.box(L,-44.3,6,-31,11.4,12,20);town.box(shade(L,0.86),-44.3,12.25,-31,11.8,0.5,20.4);   // its front wall is at x1
+    town.ellipsoid(0x5f9aa0,-44.3,12.3,-31,4.2,4.6,4.2);town.box(0xc89a3a,-44.3,17.1,-31,0.2,1.2,0.2);town.ellipsoid(0xc89a3a,-44.3,17.8,-31,0.25,0.25,0.25);   // a teal dome, a gold finial
+    // steps, a porch of columns and a deep doorway
+    for(let i=0;i<3;i++)town.box(shade(T,1-i*0.05),x1+0.1+(2-i)*0.45,0.12+i*0.24,-31,0.9+i*0.01,0.24,7-i*0.4);
+    town.box(T,x1+1.5,0.04,-31,3,0.08,7.4);
+    for(const z of[-34,-32.3,-29.7,-28]){town.pipe(0xf0e4cc,[x1+2.4,0,z],[x1+2.4,5.2,z],0.26);town.box(T,x1+2.4,0.15,z,0.8,0.3,0.8);town.box(T,x1+2.4,5.3,z,0.75,0.25,0.75)}
+    town.box(shade(L,0.9),x1+1.3,5.65,-31,3,0.5,7.6);town.box(T,x1+1.3,6.0,-31,3.2,0.2,7.8);
+    town.box(0x1c140e,x1+0.02,2.1,-31,0.1,4.2,2.6);town.ellipsoid(0x1c140e,x1+0.02,4.2,-31,0.08,0.9,1.3);
+    for(const z of[-35.6,-26.4]){town.box(0x2a1e16,x1+0.03,7.6,z,0.08,2.2,1.1);town.ellipsoid(0x2a1e16,x1+0.03,8.7,z,0.07,0.55,0.55)}
+    for(let i=0;i<4;i++)town.box(0x5b3f26,x1+0.05,10.6,-34.5+i*2.3,0.12,0.12,1.2);
+    // Vernon's desk under the porch, stacked with books
+    town.box(0x6a4a2a,-34.8,0.5,-31,0.8,1.0,2.2);town.box(0x4a3220,-34.8,1.03,-31,0.95,0.06,2.35);
+    const BOOK=[0x7a2a1c,0x2a4a6a,0x3f6b4a,0x6a4a8a,0xa07a2a,0x2a2a2a];
+    for(let i=0;i<9;i++){const n=1+Math.floor(rnd()*4),z=-31.9+i*0.22;for(let k=0;k<n;k++)town.box(BOOK[Math.floor(rnd()*BOOK.length)],-34.9+(rnd()-0.5)*0.15,1.1+k*0.07,z,0.32,0.06,0.18,rnd()*0.4-0.2)}
+    // tall shelves either side of the door, seen through the porch
+    for(const z of[-33.6,-28.4])for(let k=0;k<4;k++){town.box(0x5b3f26,x1+0.35,0.6+k*1.05,z,0.5,0.06,1.4);for(let i=0;i<7;i++)town.box(BOOK[(i+k)%BOOK.length],x1+0.38,0.85+k*1.05,z-0.6+i*0.19,0.34,0.42,0.14)}
+    // a statue of a scribe with a quill in the middle of the square
+    town.box(0xcfc2a8,-30,0.5,-31,1.6,1.0,1.6);town.box(0xbcae92,-30,1.05,-31,1.8,0.1,1.8);
+    town.pipe(0xe0d4bc,[-30,1.1,-31],[-30,2.6,-31],0.38);town.ellipsoid(0xe0d4bc,-30,2.85,-31,0.3,0.34,0.3);
+    town.box(0xe0d4bc,-29.6,2.3,-30.9,0.12,0.9,0.5);town.pipe(0xe0d4bc,[-29.7,2.1,-31.3],[-29.4,3.1,-31.6],0.04);
+    // benches and potted palms round the square
+    for(const [x,z,a] of[[-33.5,-26,0],[-26.5,-26,0],[-33.5,-36,0],[-26.5,-36,0]]){town.box(0x8a6540,x,0.45,z,2.2,0.12,0.6,a);for(const k of[-0.9,0.9])town.box(0x6a4a2a,x+k,0.22,z,0.14,0.44,0.5)}
+  }
+  sign('VERNON\'S LIBRARY',6,0.9,LIB.x-0.55,6.55,-31,Math.PI/2,{bg:'#2a3a5a',fg:'#f3d27a'});
+
+  /* ---------- the oasis garden ---------- */
+  const garden=batch(mats.painted({roughness:0.9}));
+  for(let i=0;i<32;i++){const a=i/32*Math.PI*2;garden.box(i%2?0xcbb894:0xbcab88,POOL.x+Math.cos(a)*(POOL.r+0.25),0.22,POOL.z+Math.sin(a)*(POOL.r+0.25),0.6,0.44,0.95,-a)}
+  // grass and reeds by the water
+  for(let i=0;i<26;i++){const a=rnd()*Math.PI*2,d=POOL.r+1.0+rnd()*2.2;garden.ellipsoid(rnd()<0.5?0x6f8f3a:0x5a7f34,POOL.x+Math.cos(a)*d,0.02,POOL.z+Math.sin(a)*d,0.8+rnd()*0.9,0.06,0.6+rnd()*0.7,rnd()*3)}
+  for(let i=0;i<18;i++){const a=rnd()*Math.PI*2,d=POOL.r+0.65,x=POOL.x+Math.cos(a)*d,z=POOL.z+Math.sin(a)*d;for(let k=0;k<4;k++)garden.pipe(0x7a8a3a,[x+(rnd()-0.5)*0.3,0,z+(rnd()-0.5)*0.3],[x+(rnd()-0.5)*0.5,0.7+rnd()*0.6,z+(rnd()-0.5)*0.5],0.015)}
+  // benches facing the water
+  for(const [x,z,a] of[[POOL.x,POOL.z-6.2,0],[POOL.x+6.4,POOL.z,Math.PI/2],[POOL.x,POOL.z+6.2,0]]){garden.box(0x8a6540,x,0.45,z,2.2,0.12,0.6,a);garden.box(0x6a4a2a,x,0.22,z,0.4,0.44,0.4,a)}
+  // a jar shelf by the alley mouth, where the jars for the water are kept
+  garden.box(0x6a4a2a,25,0.7,-27.6,1.8,0.08,0.5);for(let i=0;i<4;i++)garden.ellipsoid(0xa0603a,24.4+i*0.4,0.92,-27.6,0.15,0.22,0.15);
+  group.add(garden.mesh());
+  const waterTex=canvasTex(256,256,(c,w,h)=>{c.fillStyle='#ffffff';c.fillRect(0,0,w,h);const r=mulberry32(41);
+    c.strokeStyle='rgba(120,170,190,0.55)';c.lineWidth=2;for(let i=0;i<60;i++){const x=r()*w,y=r()*h,rr=6+r()*20;c.beginPath();c.ellipse(x,y,rr,rr*0.4,0,0,Math.PI*2);c.stroke()}});
+  waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(2,2);owned.push(waterTex);
+  const water=new THREE.Mesh(new THREE.CircleGeometry(POOL.r,40),new THREE.MeshStandardMaterial({color:0x3f8f9a,map:waterTex,roughness:0.08,metalness:0.35,transparent:true,opacity:0.9}));
+  water.rotation.x=-Math.PI/2;water.position.set(POOL.x,0.26,POOL.z);water.receiveShadow=true;owned.push(water.geometry,water.material);group.add(water);
+  const poolBed=new THREE.Mesh(new THREE.CircleGeometry(POOL.r,40),new THREE.MeshStandardMaterial({color:0x2a5a5a,roughness:1}));
+  poolBed.rotation.x=-Math.PI/2;poolBed.position.set(POOL.x,0.03,POOL.z);owned.push(poolBed.geometry,poolBed.material);group.add(poolBed);
+
+  /* ---------- palms ---------- */
+  const palms=batch(mats.painted({roughness:0.9,side:THREE.DoubleSide}));
+  const trees=[];   // trunks you bump into
+  function palm(x,z,h=5+rnd()*2.5,pot=false){
+    const lean=(rnd()-0.5)*0.5,dir=rnd()*Math.PI*2,top=[x+Math.cos(dir)*lean*h*0.25,h,z+Math.sin(dir)*lean*h*0.25];
+    if(pot){palms.ellipsoid(0xa0603a,x,0.45,z,0.55,0.55,0.55);palms.box(0x8a4e2e,x,0.85,z,0.9,0.1,0.9)}
+    const N=7;let prev=[x,pot?0.8:0,z];
+    for(let i=1;i<=N;i++){const t=i/N,b=Math.sin(t*Math.PI*0.5);const p=[x+(top[0]-x)*b,(pot?0.8:0)+(h-(pot?0.8:0))*t,z+(top[2]-z)*b];
+      palms.pipe(i%2?0x7a5a3a:0x6a4e32,prev,p,0.17-t*0.06);palms.ellipsoid(0x5f4630,p[0],p[1],p[2],0.18-t*0.05,0.08,0.18-t*0.05);prev=p}
+    for(let i=0;i<9;i++){const a=i/9*Math.PI*2+rnd()*0.3,droop=0.35+rnd()*0.4,len=1.9+rnd()*0.7;
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-a,-droop,'YXZ'));
+      const v=new THREE.Vector3(len*0.5,0,0).applyQuaternion(q);
+      palms.ellipsoid(i%2?0x4f7a34:0x3f6a2c,top[0]+v.x,top[1]+v.y+0.1,top[2]+v.z,len*0.5,0.04,0.36,q)}
+    palms.ellipsoid(0x6a4a2a,top[0],top[1]-0.15,top[2],0.3,0.25,0.3);
+    trees.push([x,z,pot?0.7:0.4]);
+  }
+  for(const a of[0.5,1.6,2.6,3.7,4.6,5.6])palm(POOL.x+Math.cos(a)*(POOL.r+2.8),POOL.z+Math.sin(a)*(POOL.r+2.8));
+  palm(26,-22.5);palm(38.5,-37.5);palm(38.5,-22.5,6.5);palm(25.5,-37.6,5.5);
+  for(const [x,z] of[[-36.8,-25.4],[-25.2,-25.2],[-25.2,-36.8],[-36.8,-36.8]])palm(x,z,3.4,true);
+  palm(-10,-26.5,4.2,true);palm(10,-35.5,4.2,true);
+  for(const [x,z] of[[-14,-60],[14,-74],[13.5,-58.5],[-14.6,-70.5]])palm(x,z,5+rnd()*2);
+  group.add(palms.mesh());
+
+  /* ---------- the caravan yard ---------- */
+  const yard=batch(mats.painted({roughness:0.9}));
+  const yardSolid=[];   // circles you bump into: tents, camels, the fire
+  for(const [x,z,r,c] of[[-10,-65.5,2.6,0xb5442e],[-10.6,-72.6,2.3,0xe2b23c],[11,-69.5,2.7,0x2a6fa8]]){
+    yard.cone(c,x,1.7,z,r,3.4,r);yard.cone(shade(c,0.75),x,3.55,z,r*0.18,0.5,r*0.18);yard.pipe(0x5b3f26,[x,3.3,z],[x,4.3,z],0.05);
+    yard.cone(0xf0e2c4,x,0.55,z,r*1.0,1.1,r*1.0);                                        // a pale skirt round the bottom
+    const a=Math.atan2(-67-z,-x),dx=Math.cos(a),dz=Math.sin(a);yard.box(0x1c140e,x+dx*r*0.72,0.7,z+dz*r*0.72,0.9,1.4,0.9,-a);   // the flap, toward the fire
+    yardSolid.push([x,z,r+0.15]);
+  }
+  // pack camels, resting
+  function camel(x,z,face,c=0xc8a070){
+    const f=new THREE.Vector3(Math.sin(face),0,Math.cos(face)),side=new THREE.Vector3(f.z,0,-f.x);
+    const P=(u,y,v)=>[x+f.x*u+side.x*v,y,z+f.z*u+side.z*v];
+    const body=P(0,1.55,0);yard.ellipsoid(c,...body,0.75,0.6,1.15,face);
+    yard.ellipsoid(shade(c,0.95),...P(-0.1,2.15,0),0.45,0.5,0.55,face);                     // the hump
+    yard.pipe(c,P(0.95,1.7,0),P(1.45,2.5,0),0.18);yard.ellipsoid(c,...P(1.65,2.55,0),0.18,0.18,0.38,face);
+    for(const [u,v] of[[0.7,0.35],[0.7,-0.35],[-0.75,0.35],[-0.75,-0.35]])yard.pipe(shade(c,0.85),P(u,1.2,v),P(u,0,v),0.08);
+    yard.box(0x7b3f8c,...P(-0.1,1.85,0),1.1,0.08,1.3,face);yard.box(0x8a6540,...P(-0.1,1.5,0.72),0.25,0.6,0.6,face);yard.box(0x8a6540,...P(-0.1,1.5,-0.72),0.25,0.6,0.6,face);   // blanket, packs
+    yardSolid.push([x,z,1.3]);
+  }
+  camel(6.5,-64,1.2);camel(9.8,-64.6,1.6,0xb8905e);camel(-4.2,-73.6,-0.4,0xd0aa78);
+  // the campfire in the middle
+  const FIRE={x:0,z:-67};
+  for(let i=0;i<10;i++){const a=i/10*Math.PI*2;yard.ellipsoid(0x8a8070,FIRE.x+Math.cos(a)*0.85,0.12,FIRE.z+Math.sin(a)*0.85,0.22,0.16,0.2)}
+  for(let i=0;i<4;i++){const a=i*0.8;yard.pipe(0x4a3220,[FIRE.x+Math.cos(a)*0.55,0.12,FIRE.z+Math.sin(a)*0.55],[FIRE.x-Math.cos(a)*0.55,0.2,FIRE.z-Math.sin(a)*0.55],0.07)}
+  for(const [x,z] of[[-2.2,-67.4],[2.1,-66.4],[0.2,-69.3]])yard.box(0x8a6540,x,0.25,z,1.4,0.5,0.4,Math.atan2(x-FIRE.x,z-FIRE.z));   // log seats
+  yardSolid.push([FIRE.x,FIRE.z,1.1]);
+  // sacks and a hitching rail
+  for(let i=0;i<6;i++)yard.ellipsoid(0xc8b48a,-13.4+(i%3)*0.6,0.35,-58.6-Math.floor(i/3)*0.6,0.32,0.38,0.3,rnd());
+  yard.pipe(0x5b3f26,[5,1.0,-62.3],[12,1.0,-62.3],0.05);for(const x of[5,8.5,12])yard.pipe(0x5b3f26,[x,0,-62.3],[x,1.1,-62.3],0.07);
+  group.add(yard.mesh());
+  const flames=batch(mats.glow({vertexColors:true}));
+  flames.cone(0xff8a2a,FIRE.x,0.55,FIRE.z,0.38,0.9,0.38);flames.cone(0xffc860,FIRE.x+0.1,0.5,FIRE.z-0.08,0.22,0.65,0.22,0.6);
+  const flameMesh=flames.mesh();group.add(flameMesh);
+  const fireLight=new THREE.PointLight(0xff9a4a,6,9,1.6);fireLight.position.set(FIRE.x,1.1,FIRE.z);group.add(fireLight);
+
   // dunes far off, past the roofs
   const dunes=batch(mats.painted({roughness:1}));
-  for(let i=0;i<26;i++){const a=rnd()*Math.PI*2,d=90+rnd()*70,s=20+rnd()*30;dunes.ellipsoid(SAND[Math.floor(rnd()*SAND.length)],Math.cos(a)*d,-2,-20+Math.sin(a)*d,s,6+rnd()*9,s*0.7,rnd()*3)}
-  group.add(town.mesh(),dunes.mesh());
+  for(let i=0;i<30;i++){const a=rnd()*Math.PI*2,d=95+rnd()*70,s=20+rnd()*30;dunes.ellipsoid(SAND[Math.floor(rnd()*SAND.length)],Math.cos(a)*d,-2,-25+Math.sin(a)*d,s,6+rnd()*9,s*0.7,rnd()*3)}
+  const townMesh=worldUv(town.mesh(mats.painted({roughness:0.95,map:plasterTex,unique:true})),4.5);
+  owned.push(townMesh.material);
+  const duneMesh=dunes.mesh();
+  group.add(townMesh,duneMesh);
   // cloth strung across the street, and a few hanging lanterns
-  const cloth=batch(mats.painted({roughness:0.9,side:THREE.DoubleSide}));
-  const CLOTH=[0xb5442e,0x2a6fa8,0xe2b23c,0x7b3f8c,0x5f7d4e,0xf0e2c4];
   for(const z of[-2.5,-9,-15.5,-44,-50]){
     const c=CLOTH[Math.floor(rnd()*CLOTH.length)],y=4.4+rnd()*0.8,N=8;
     for(let i=0;i<N;i++){const x=-HW+(i+0.5)*HW*2/N,sag=Math.sin((i+0.5)/N*Math.PI)*0.5;cloth.box(i%2?c:CLOTH[5],x,y-sag,z,HW*2/N+0.02,0.03,1.4)}
   }
-  for(const [x,z] of[[-2.6,-6],[2.6,-12.5],[-2.6,-19],[2.2,-42],[-2.2,-47.5]]){
+  // bunting across the alleys and over the library square
+  for(const [x0,x1,z,y] of[[-23,-12,-31,4.6],[12,23,-31,4.8],[-37.5,-24.5,-27.5,5.6],[-37.5,-24.5,-34.5,5.6]]){
+    const N=Math.round((x1-x0)/0.8);cloth.pipe(0x4a3a2a,[x0,y,z],[x1,y,z],0.01);
+    for(let i=0;i<N;i++){const x=x0+(i+0.5)*(x1-x0)/N,sag=Math.sin((i+0.5)/N*Math.PI)*0.6;cloth.cone(CLOTH[i%CLOTH.length],x,y-sag-0.22,z,0.2,-0.4,0.02,Math.PI/2)}
+  }
+  const LANTERNS=[[-2.6,-6],[2.6,-12.5],[-2.6,-19],[2.2,-42],[-2.2,-47.5],[-17.5,-31],[17.5,-31],[-31,-27.5],[-31,-34.5]];
+  for(const [x,z] of LANTERNS){
     cloth.pipe(0x3a2a1c,[x,5.6,z],[x,4.2,z],0.012);cloth.ellipsoid(0xc89a3a,x,4.05,z,0.12,0.16,0.12);
   }
   group.add(cloth.mesh());
   const lanternGlow=batch(mats.glow({vertexColors:true}));
-  for(const [x,z] of[[-2.6,-6],[2.6,-12.5],[-2.6,-19],[2.2,-42],[-2.2,-47.5]])lanternGlow.ellipsoid(0xffb860,x,4.02,z,0.07,0.09,0.07);
+  for(const [x,z] of LANTERNS)lanternGlow.ellipsoid(0xffb860,x,4.02,z,0.07,0.09,0.07);
   group.add(lanternGlow.mesh());
 
   /* ---------- the door home ---------- */
@@ -138,7 +380,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       c.fillStyle=fg;c.textAlign='center';c.textBaseline='middle';c.font=font;let fs=parseInt(font.match(/(\d+)px/)[1]);
       while(c.measureText(text).width>W-40&&fs>14){fs-=2;c.font=font.replace(/\d+px/,fs+'px')}c.fillText(text,W/2,H/2+2)});
     const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map:t,roughness:0.85}));
-    m.position.set(x,y,z);m.rotation.y=ry;group.add(m);return m;
+    m.position.set(x,y,z);m.rotation.y=ry;group.add(m);owned.push(t,m.geometry,m.material);return m;
   }
 
   /* ---------- stalls and the people behind them ---------- */
@@ -148,6 +390,13 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const x=side*3.62;m.position.set(x,0,z);m.rotation.y=side<0?Math.PI/2:-Math.PI/2;group.add(m);
     stalls.push([x-0.62,x+0.62,z-width/2,z+width/2]);
     return {x,z,side};
+  }
+  // a stall anywhere, turned by ry (a quarter turn at a time); its front faces (sin ry, cos ry)
+  function stallAt(x,z,ry,goods,width=2.6){
+    const m=ASSETS['market-stall'].build({seed:Math.floor(rnd()*1000),goods,width});m.position.set(x,0,z);m.rotation.y=ry;group.add(m);
+    const across=Math.abs(Math.sin(ry))>0.5;
+    stalls.push(across?[x-0.62,x+0.62,z-width/2,z+width/2]:[x-width/2,x+width/2,z-0.62,z+0.62]);
+    return {x,z,ry};
   }
   const folk=[];
   function person(opt,x,z,face){
@@ -170,6 +419,17 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   stall(1,-20.5,'pots',2.2);person({seed:34},4.35,-20.5,-Math.PI/2);
   stall(-1,-44,'pots',2.6);person({seed:41},-4.35,-44,Math.PI/2);
   stall(1,-48,'spice',2.6);person({seed:55},4.35,-48,-Math.PI/2);
+  // traders in the caravan yard, just inside the gate, and folk resting around the town
+  stallAt(-8,-60,0,'rug',2.8);person({seed:62,robe:0x2a6fa8,wrap:0xf0e2c4},-8,-60.75,0);
+  stallAt(8.2,-60,0,'pots',2.4);person({seed:63,robe:0x7a5a38,wrap:0xe2b23c},8.2,-60.75,0);
+  const idle=[];const stand=(...a)=>{const p=person(...a);idle.push([p.x,p.z,0.38]);return p};
+  const caravaner=stand({seed:66,robe:0x6a3a2a,wrap:0xd6452b,beard:true,scale:1.04},-1.8,-65.3,2.6);
+  stand({seed:67,robe:0x3f6b4a,wrap:0xf3ecdc},1.9,-68.9,-0.5);
+  stand({seed:71,robe:0xb5442e,wrap:0xe2b23c,beard:false},POOL.x-1.6,POOL.z-6.95,0);
+  stand({seed:72,robe:0x2a4a6a,wrap:0xf5f1e6},POOL.x+1.2,POOL.z+7.1,Math.PI);
+  stand({seed:73,robe:0x5f7d4e,wrap:0xefe6d2},-26.5,-26.9,Math.PI);
+  // Vernon, behind his desk under the library's porch
+  const vernon=person({seed:61,robe:0x2a3a5a,wrap:0xe8e0cc,beard:true,beardColor:0xcfc8b8,scale:0.97},-35.7,-31,Math.PI/2);
   // the loot boxes on Ketch's counter, one per tier
   const lootBoxes=BOXES.map((bx,i)=>{
     const m=ASSETS['loot-box'].build({variant:i});m.position.set(-3.4,0.96,-18.4-0.9+i*0.6);m.rotation.y=Math.PI/2;group.add(m);
@@ -177,13 +437,13 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   });
   // the job board on the wall across from the registry
   const boardFrame=batch(mats.painted({roughness:0.85}));
-  boardFrame.box(0x5b3f26,HW-0.04,1.65,-3.6,0.08,1.5,2.1);
+  boardFrame.box(0x5b3f26,HW-0.04,1.75,-3.6,0.08,1.98,2.1);
   group.add(boardFrame.mesh());
-  let boardTex=null;const boardFace=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.3),new THREE.MeshStandardMaterial({roughness:0.9}));
-  boardFace.position.set(HW-0.09,1.65,-3.6);boardFace.rotation.y=-Math.PI/2;group.add(boardFace);
+  let boardTex=null;const boardFace=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.78),new THREE.MeshStandardMaterial({roughness:0.9}));
+  boardFace.position.set(HW-0.09,1.75,-3.6);boardFace.rotation.y=-Math.PI/2;group.add(boardFace);
   function drawBoard(){
     const c=D.crawler,old=boardTex;
-    boardTex=canvasTex(512,352,(x,W,H)=>{
+    boardTex=canvasTex(512,480,(x,W,H)=>{
       x.fillStyle='#8a6540';x.fillRect(0,0,W,H);x.fillStyle='#f6e6c4';x.font='bold 46px Georgia';x.textAlign='center';x.fillText('JOBS',W/2,50);
       QUESTS.forEach((q,i)=>{const px=24+(i%2)*244,py=78+Math.floor(i/2)*134,st=questState(c,q.id);
         x.save();x.translate(px+110,py+60);x.rotate((i%3-1)*0.03);x.fillStyle=st==='paid'?'#cdbf9e':'#f3ead6';x.fillRect(-110,-58,220,118);
@@ -199,30 +459,43 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const gravel=person({seed:77,robe:0x2f3a4a,wrap:0xd6452b,sash:0xd6452b,beard:true,scale:1.08},PIT.x+0.9,PIT.z,-Math.PI/2);
   const pitPost=batch(mats.painted({roughness:0.9}));pitPost.pipe(0x5b3f26,[PIT.x-PIT.r-0.4,0,PIT.z+1.4],[PIT.x-PIT.r-0.4,2.3,PIT.z+1.4],0.07);group.add(pitPost.mesh());
   sign('THE PIT',1.3,0.5,PIT.x-PIT.r-0.47,2.05,PIT.z+1.4,-Math.PI/2,{bg:'#3a1a10',fg:'#f6c46a'});
-  const crates=[[-9.6,-23.4],[9.6,-38.6],[-3.3,-53.2],[3.4,-53.3],[-9.8,-38.4],[2.2,-23.2]];
+  const crates=[[-9.6,-23.4],[9.6,-38.6],[-3.3,-53.2],[3.4,-53.3],[-9.8,-38.4],[2.2,-23.2],[-14.2,-74.8],[13,-75],[-25.4,-34.6],[38.6,-38.6]];
   const crateBoxes=[];
   crates.forEach(([x,z],i)=>{const m=ASSETS['crate-pile'].build({seed:i*7+3});m.position.set(x,0,z);group.add(m);crateBoxes.push([x-0.75,x+0.75,z-0.6,z+0.6])});
   // the brass lamp, tucked behind one of the crate piles (seeded per door)
-  const LAMP_SPOTS=[[-10.5,-22.6],[10.5,-39.4],[-3.9,-53.7],[2.2,-22.45]];
+  const LAMP_SPOTS=[[-10.5,-22.6],[10.5,-39.4],[-3.9,-53.7],[2.2,-22.45],[-37.3,-24.5],[39.4,-21.2],[-15.3,-75.4],[25,-39.4],[-24.6,-35.6]];
   const lampSpot=LAMP_SPOTS[Math.floor(rnd()*LAMP_SPOTS.length)];
   const lamp=ASSETS['brass-lamp'].build();lamp.position.set(lampSpot[0],0,lampSpot[1]);group.add(lamp);
 
   /* ---------- the crowd ---------- */
   const NAV=[[-1.6,-1.5],[1.6,-3],[-1.4,-7],[1.5,-10],[-1.4,-13.5],[1.6,-17],[0,-21],[-4,-24.5],[-6.5,-29],[-4.5,-35.5],[0,-37.5],[2.4,-37],
-    [-2.6,-27],[0.5,-24.5],[2.6,-25.5],[-8,-33],[-1.5,-43],[1.5,-47.5],[0,-52],[-1.2,-50]];
+    [-2.6,-27],[0.5,-24.5],[2.6,-25.5],[-8,-33],[-1.5,-43],[1.5,-47.5],[0,-52],[-1.2,-50],
+    [-14,-31],[-20,-30.5],[-27,-28.5],[-33,-28.5],[-30,-35],[-27.5,-34.5],[-33.5,-33.5],
+    [14,-31],[20,-31.5],[26,-30.8],[26.5,-22.4],[35,-21.8],[37.5,-31.5],[35.5,-37.8],[27.5,-37.6],[31,-21.6],
+    [0,-55.5],[-2.5,-60],[3.5,-61.5],[-6,-63.5],[3.6,-72.6],[8.5,-74],[-11.5,-61.8],[13.6,-73.5],[-5.5,-69]];
   const walkers=[];
-  for(let i=0;i<13;i++){
+  for(let i=0;i<22;i++){
     const n=NAV[Math.floor(rnd()*NAV.length)];
     const p=person({seed:100+i*13},n[0]+(rnd()-0.5),n[1]+(rnd()-0.5),rnd()*6.28);
     p.walk={tx:n[0],tz:n[1],pace:1.0+rnd()*0.5,wait:rnd()*3};
     walkers.push(p);
   }
+  // the things you bump into beyond the stalls: circles [x,z,r] and boxes [x0,x1,z0,z1]
+  const solidC=[...idle,[vernon.x,vernon.z,0.38],[WELL.x,WELL.z,WELL.r],[POOL.x,POOL.z,POOL.r+0.5],[-30,-31,1.15],...trees,...yardSolid,
+    ...[-34,-32.3,-29.7,-28].map(z=>[LIB.x+1.8,z,0.4])];
+  const solidB=[[-35.25,-34.35,-32.2,-29.8],[24.1,25.9,-27.85,-27.35],
+    ...[[-33.5,-26],[-26.5,-26],[-33.5,-36],[-26.5,-36]].map(([x,z])=>[x-1.1,x+1.1,z-0.3,z+0.3]),
+    [POOL.x-1.1,POOL.x+1.1,POOL.z-6.5,POOL.z-5.9],[POOL.x+6.1,POOL.x+6.7,POOL.z-1.1,POOL.z+1.1],[POOL.x-1.1,POOL.x+1.1,POOL.z+5.9,POOL.z+6.5],
+    [-14,-12.4,-59.2,-57.9],[4.9,12.1,-62.4,-62.2]];
+  function bump(b,pad){for(const [x,z,r] of solidC)pushCircle(b,x,z,r+pad);for(const q of solidB)pushBox(b,q)}
   function stepWalker(p,dt,others){
     const w=p.walk;
     if(w.wait>0){w.wait-=dt;p.speed=Math.max(0,p.speed-dt*3);}
     else{
       const dx=w.tx-p.x,dz=w.tz-p.z,d=Math.hypot(dx,dz);
-      if(d<0.35){
+      // walking straight at a spot can pin someone behind a camel or a rail: after three seconds without getting closer, pick another
+      if(d<(w.best??1e9)-0.2){w.best=d;w.stall=0}else w.stall=(w.stall||0)+dt;
+      if(d<0.35||w.stall>3){w.best=undefined;w.stall=0;
         const near=NAV.filter(q=>{const e=Math.hypot(q[0]-p.x,q[1]-p.z);return e>1&&e<11});
         const q=near.length?near[Math.floor(rnd()*near.length)]:NAV[Math.floor(rnd()*NAV.length)];
         w.tx=q[0]+(rnd()-0.5)*0.8;w.tz=q[1]+(rnd()-0.5)*0.8;w.wait=rnd()<0.35?1+rnd()*4:0;
@@ -235,7 +508,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         p.speed=Math.min(1,p.speed+dt*3);
       }
     }
-    const b={x:p.x,z:p.z};pushCircle(b,WELL.x,WELL.z,WELL.r+0.35);pushCircle(b,PIT.x,PIT.z,PIT.r+0.45);
+    const b={x:p.x,z:p.z};pushCircle(b,PIT.x,PIT.z,PIT.r+0.45);bump(b,0.35);
     for(const s of stalls)pushBox(b,s);
     const q=insideWalk(b.x,b.z);p.x=q[0];p.z=q[1];
   }
@@ -256,12 +529,12 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   drawBoard();
 
   /* ---------- the stations ---------- */
-  const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,got:new Set(),edge:{}};
+  const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
     for(const s of stalls)pushBox(b,s);
     for(const c of crateBoxes)pushBox(b,c);
-    pushCircle(b,WELL.x,WELL.z,WELL.r+RAD);
+    bump(b,RAD);
     const dx=b.x-PIT.x,dz=b.z-PIT.z,d=Math.hypot(dx,dz),a=Math.atan2(dz,dx);
     if(Math.abs(d-PIT.r)<RAD+0.08&&!inPitGap(a)&&d>1e-3){const t=d<PIT.r?PIT.r-RAD-0.08:PIT.r+RAD+0.08;b.x=PIT.x+dx/d*t;b.z=PIT.z+dz/d*t}
     pushCircle(b,gravel.x,gravel.z,0.55);
@@ -285,11 +558,12 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   // A panel is {title, who?, line?, body, rows:[{label, act, left?, right?, off?}]}; rows are walked with the nav keys, chosen with Use.
   const STATIONS={
     registry:{x:-2.45,z:-4,r:1.7,at:[-3.6,1.1,-4],who:scribe,voice:'bazaar_scribe',panel:registryPanel},
-    board:{x:3.45,z:-3.6,r:1.7,at:[HW,1.6,-3.6],panel:boardPanel},
+    board:{x:3.45,z:-3.6,r:1.7,at:[HW,1.75,-3.6],panel:boardPanel},
     ossi:{x:-2.45,z:-11,r:1.7,at:[-3.9,1.4,-11],who:ossi,voice:'bazaar_ossi',pid:'ossi',panel:()=>merchantPanel('ossi')},
     teb:{x:2.45,z:-15,r:1.7,at:[3.9,1.4,-15],who:teb,voice:'bazaar_teb',pid:'teb',panel:()=>merchantPanel('teb')},
     boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,voice:'bazaar_ketch',pid:'ketch',panel:boxPanel},
     pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',pid:'gravel',panel:pitPanel,inside:true},
+    library:{x:-33.4,z:-31,r:1.9,at:[vernon.x,1.4,vernon.z],who:vernon,voice:'bazaar_vernon',pid:'vernon',panel:libraryPanel},
   };
   function registryPanel(){
     const r=raceOf(C.race),j=jobOf(C.job);
@@ -303,14 +577,17 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
           {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
           {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1)},
           {label:C.rerolls>0?'Roll the stats again ('+C.rerolls+' left)':'No rerolls left',off:C.rerolls<=0,act:()=>{if(C.rerolls>0){C.rerolls--;C.base=rollStats(dice);o.snd('key');save()}}},
-          {label:'Sign the registry',act:()=>{C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';save();drawBoard()}},
+          {label:'Sign the registry',act:()=>{C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
+            if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
+            save();drawBoard()}},
         ]};
     }
     const next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
     const worn=Object.values(C.gear||{}).map(id=>itemOf(id)?.name).filter(Boolean);
     return {title:esc(C.name),line:S.line||'"All in order. The ink is still wet."',
       body:'Level '+C.level+' '+r.name+' '+j.name+' · '+C.xp+(next?' / '+next:'')+' XP<br>'+
-        'Hit points '+maxHp(C)+' · Armor '+armorClass(C)+' · Bouts '+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost<br>'+statLine+
+        'Hit points '+maxHp(C)+' · Mana '+maxMana(C)+' · Armor '+armorClass(C)+' · Bouts '+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost<br>'+statLine+
+        '<br><small>Spells: '+(SPELLS.filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
         '<br><small>Wearing: '+(worn.length?esc(worn.join(', ')):'nothing special')+(C.pack?.length?' · In the pack: '+C.pack.length:'')+'</small>',
       rows:[
         {label:'Close the ledger',act:close},
@@ -383,22 +660,56 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(!signed())return {title:'Gravel',line:'"No name in the registry, no fight. I do not punch strangers."',body:'',rows:[{label:'Step back',act:close}]};
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
-      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows:[
-        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);o.snd('clang');S.boutLog=0;react()}},
+      const rows=[
+        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);S.spellMenu=false;o.snd('clang');S.boutLog=0;react()}},
         {label:'Talk…',act:startTalk},
-        {label:'Step back',act:close}]};
+        {label:'Step back',act:close}];
+      if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
+        S.jar=false;C.npc??={};C.npc.gravel??={feel:0,met:0,haggled:0,secret:false};C.npc.gravel.feel=Math.min(5,(C.npc.gravel.feel|0)+1);
+        S.voiced='';S.line='"Cold water from the oasis! For my flowers. Thank you, friend."';o.snd('ding');
+        if(questState(C,'oasis')==='taken')finishQuest('oasis');else addXp(15);
+        save();
+      }});
+      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows};
     }
     const j=jobOf(C.job);
     const bar=(n,m)=>'▮'.repeat(Math.max(0,Math.round(n/m*12)))+'<span style="opacity:.3">'+'▮'.repeat(12-Math.max(0,Math.round(n/m*12)))+'</span>';
-    return {title:'Round '+B.round,who:'the pit',
-      body:'You '+bar(B.you.hp,B.you.max)+' '+B.you.hp+'/'+B.you.max+'<br>Gravel '+bar(B.foe.hp,B.foe.max)+' '+B.foe.hp+'/'+B.foe.max+
-        '<br><small>'+B.log.slice(-3).map(esc).join('<br>')+'</small>',
+    const known=SPELLS.filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0;
+    const body='You '+bar(B.you.hp,B.you.max)+' '+B.you.hp+'/'+B.you.max+(known.length?'<br>Mana <span class="bz-mana">'+bar(mana,B.you.maxMana||1)+'</span> '+mana+'/'+(B.you.maxMana|0):'')+
+      '<br>Gravel '+bar(B.foe.hp,B.foe.max)+' '+B.foe.hp+'/'+B.foe.max+(B.shield?' <small>(your shield is up)</small>':'')+
+      '<br><small>'+B.log.slice(-3).map(esc).join('<br>')+'</small>';
+    if(S.spellMenu&&known.length)return {title:'Round '+B.round,who:'spells',body,rows:[
+      ...known.map(sp=>{const cost=manaCost(C,sp.id),off=mana<cost||(sp.action==='bonus'&&B.bonus);
+        return {label:esc(sp.name)+' · '+cost+' mana'+(sp.action==='bonus'?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
+      {label:'Back',act:()=>{S.spellMenu=false;S.sel=0}}]};
+    return {title:'Round '+B.round,who:'the pit',body,
       rows:[
         {label:'Attack ('+j.atk+')',act:()=>act('attack')},
         {label:B.special?j.special.name:j.special.name+' (used)',off:!B.special,act:()=>act('special')},
+        ...(known.length?[{label:'Cast a spell…',act:()=>{S.spellMenu=true;S.sel=0}}]:[]),
         {label:'Dodge',act:()=>act('dodge')},
         {label:'Yield',act:()=>act('yield')},
       ]};
+  }
+  // Vernon's Library: tomes teach a spell for gems; a spell is never taught twice
+  function libraryPanel(){
+    if(!signed())return {title:'Vernon',who:'the library',line:'"No name in the registry, no library card. I am sorry. Those are the rules."',body:'',
+      rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
+    const rows=SPELLS.map(sp=>{
+      const known=knowsSpell(C,sp.id);
+      return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
+        if(knowsSpell(C,sp.id))return;
+        if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
+        learnSpell(C,sp.id);o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
+        S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
+      }};
+    });
+    rows.push({label:'Talk…',act:startTalk},{label:'Step back',act:close});
+    const sp=rows[S.sel]?.sp;
+    const info=sp?esc(sp.desc)+'<br><small>'+esc(sp.school)+' · '+(sp.action==='bonus'?'bonus action':'action')+' · '+manaCost(C,sp.id)+' mana'+
+      (knowsSpell(C,sp.id)?' · mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':''):'')+'</small>':
+      '<small>Your mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small>';
+    return {title:'Vernon',who:'the library',line:S.line||'"Quietly, please. The spells are sleeping."',body:info+'<br><small>You have '+purse()+' gems.</small>',rows};
   }
   // talking: three topics, or the crawler's own words, answered by the host's local AI in the merchant's own voice.
   // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
@@ -436,7 +747,8 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   function act(a){
     const B=S.bout;if(!B||B.over)return;
     const before=B.you.hp;
-    if(!boutAction(B,C,a,dice))return;
+    if(!boutAction(B,C,a,dice)){if(a.startsWith('cast:'))S.sub='Not enough mana for that.';return}
+    if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');finishQuest('spell');save()}
     react(before);
   }
   // sounds, Gravel's swing and the bout's ending, after any change to the bout
@@ -452,7 +764,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
     o.snd('key');save();
@@ -462,7 +774,7 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
     if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
-    S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;
+    S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
   }
   S.controlMode=()=>S.station?'choice':'walk';
   function rowsNow(){const st=S.station&&STATIONS[S.station];return !st?null:S.talk&&st.pid?talkPanel(st.pid):st.panel()}
@@ -552,6 +864,11 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         if(best)open(best);
         else if(lamp.visible&&Math.hypot(b.x-lamp.position.x,b.z-lamp.position.z)<1.5){
           lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);
+        }else if(Math.hypot(b.x-POOL.x,b.z-POOL.z)<POOL.r+1.6){
+          if(S.jar)say('The jar is already full. Gravel loves this water for his flowers.',3);
+          else{S.jar=true;o.snd('ding');say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
+        }else if(Math.hypot(b.x-caravaner.x,b.z-caravaner.z)<2){
+          const L=CARAVAN_SAYS[(S.cv=(S.cv|0)+1)%CARAVAN_SAYS.length];caravaner.talk=1;setTimeout(()=>caravaner.talk=0,2600);say(L,3.5);
         }else if(Math.hypot(b.x-DOOR.x,b.z-(DOOR.z-0.4))<1.6&&looking([DOOR.x,1.2,DOOR.z])>0.4){
           save();
           finish({k:'leave',why:'bazaar',achieve:[...S.got]});return;
@@ -560,6 +877,13 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     }
     // the lamp glints until someone picks it up; a held lamp that never reached Teb is back in its spot next visit
     lamp.userData.pose(S.t,{glint:1});
+    // the parts of the town say their name the first time you walk in
+    if(!A.watching)for(const a of AREAS){const [x0,x1,z0,z1]=a.r;if(!S.seen.has(a.name)&&b.x>x0&&b.x<x1&&b.z>z0&&b.z<z1){S.seen.add(a.name);if(!S.warn&&!S.station)say(a.name,2.2)}}
+    // sky, sun shadows, the fire and the water
+    dome.position.set(b.x,0,b.z);
+    if(shadows){const sx=Math.round(b.x),sz=Math.round(b.z);sun.position.set(sx+SUN_OFF.x,SUN_OFF.y,sz+SUN_OFF.z);sun.target.position.set(sx,0,sz)}
+    fireLight.intensity=5+Math.sin(S.t*11)*0.8+Math.sin(S.t*23.7)*0.5;flameMesh.scale.y=1+Math.sin(S.t*9)*0.12;
+    waterTex.offset.set(Math.sin(S.t*0.3)*0.05,S.t*0.012);
     // the crowd
     const others=[[b.x,b.z]];
     for(const {pose} of o.roomPeers?.()?.values()||[])if(pose)others.push([pose[0],pose[2]]);
@@ -582,8 +906,12 @@ export function bazaarRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
   };
   // spectating: where the visitor stands is all a watcher needs; the street itself comes from the seed
+  S.crowd=()=>walkers.map(p=>[p.x,p.z]);S.WALK=WALK;   // where the walking crowd is (tools/bazaar_walk_test.mjs)
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),yw:+S.yaw.toFixed(2),sd:seed});
   S.apply=q=>{if(!q||typeof q!=='object')return;walker.watch(0.1,+q.x||0,+q.z||0,clamp(+q.y||0,0,3));if(Number.isFinite(q.yw))S.yaw=q.yw};
-  onClear(()=>{scene.background=prevBg;scene.fog=null;boardTex?.dispose()});
+  // the town casts sun shadows when the game draws them; the flat ground only takes them
+  if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
+    group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
+  onClear(()=>{scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }
