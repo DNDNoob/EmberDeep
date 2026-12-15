@@ -56,6 +56,15 @@ export function judgeAsk(q){
   };
 }
 
+// how someone with no words talks, as the DnD app tells its model (Beast, Plant, Dead)
+const NPC_STYLES=['plain','real','beast','plant','dead'];
+const NPC_GESTURE_INTROS={
+  beast:'You talk in animal sounds and body language (Beast). Only crawlers who can speak with animals understand your words; everyone else just sees what you do.',
+  plant:'You talk in rustles, creaks and slow movement (Plant). Only crawlers who can speak with plants understand your words; everyone else just sees what you do. '+
+    'You only know slow, local things: who walked past, weather, water, light, what grows and rots around you. You think in seasons, not minutes.',
+  dead:'You are dead. A spell (Speak with Dead) gives your corpse a voice for a few questions (Dead). You only know what you knew in life, up to the moment you died. '+
+    'Answer briefly, and often cryptically.',
+};
 export function npcAsk(q){
   const name=clip(q?.name,40);
   if(!name)return null;
@@ -67,11 +76,20 @@ export function npcAsk(q){
   const lines=(Array.isArray(q.history)?q.history:[]).slice(-6).filter(h=>h&&typeof h==='object'&&h.text)
     .map(h=>`${h.who==='npc'?name:who}: "${clip(h.text,200)}"`);
   const say=clip(q.say,140),topic=clip(q.topic,12);
-  const asked=say?`${who} says to you: "${say}"`:({
+  // the language of the talk (the desert market's languages, src/market-languages.js); none means Worldspeech both ways
+  const L=q.language&&typeof q.language==='object'?q.language:{};
+  const reply=clip(L.reply,24),style=NPC_STYLES.includes(L.style)?L.style:'',heard=clip(L.heard,24),lost=!!heard&&L.understood===false;
+  const asked=lost?(say?`${who} says something to you in ${heard} that you do not understand.`:`${who} tries to ask you something in ${heard}, which you do not understand.`):
+    (say?`${who} says to you: "${say}"`:({
     self:`${who} asks you about yourself.`,
     market:`${who} asks you what this market is like.`,
     others:`${who} asks what you think of the others in the market.`,
-  })[topic]||`${who} greets you.`;
+  })[topic]||`${who} greets you.`)+(heard?` They speak to you in ${heard}.`:'');
+  const gesture=reply&&['beast','plant','dead'].includes(style),real=reply&&style==='real',plain=reply&&style==='plain';
+  const tongue=gesture?NPC_GESTURE_INTROS[style]+' Write your words in plain English in "line", and what you do as you say them in "action" (under 15 words, third person).\n':
+    real?`Write every word of your line in ${reply}, never in English, and put the same line in plain English in "english".\n`:
+    plain?`You are speaking ${reply}. Write your words in plain English; the game turns them into ${reply} by itself, so never encode, cipher or translate them.\n`:'';
+  const extra=gesture?'action':real?'english':'';
   return {
     prompt:`You are ${name}, ${role}, in a busy desert market that dungeon crawlers find behind a strange door. Stay fully in character.\n`+
       `Your back story: ${story}\nHow you talk: ${manner}\nWhat you think of the others in the market: ${knows}\n`+
@@ -79,18 +97,21 @@ export function npcAsk(q){
         'You keep a secret, but you do not trust this crawler enough yet. If they pry, change the subject in character.\n')+
       `You feel ${mood} toward ${who}`+(what?`, a ${what}`:'')+'.\n'+
       (lines.length?'The conversation so far:\n'+lines.join('\n')+'\n':'')+
-      `Now ${asked}\n`+
+      `Now ${asked}\n`+tongue+
       'Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, '+
       'no emoji, no lists. Keep it friendly for all ages. Never mention being an AI, a model, a prompt or a game. '+
       'If they ask about something you would not know, answer the way you would. If they are unkind, react in character.\n'+
       `Set warmth to 1 if ${who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n`+
-      'Answer with JSON only: {"line": "...", "warmth": 0}',
-    schema:{type:'object',properties:{line:{type:'string'},warmth:{type:'integer',enum:[-1,0,1]}},required:['line','warmth']},
+      'Answer with JSON only: {"line": "...", '+(extra?`"${extra}": "...", `:'')+'"warmth": 0}',
+    schema:{type:'object',properties:{line:{type:'string'},...(extra?{[extra]:{type:'string'}}:{}),warmth:{type:'integer',enum:[-1,0,1]}},
+      required:['line',...(extra?[extra]:[]),'warmth']},
     temperature:0.8,maxTokens:140,
     read:o=>{
       const line=String(o?.line??'').replace(/\s+/g,' ').trim();
       if(!line||line.length>400)return null;
-      return {line,warmth:[-1,0,1].includes(o.warmth)?o.warmth:0};
+      const out={line,warmth:[-1,0,1].includes(o.warmth)?o.warmth:0};
+      if(extra){const x=String(o?.[extra]??'').replace(/\s+/g,' ').trim();if(x&&x.length<=400)out[extra]=x}
+      return out;
     },
   };
 }

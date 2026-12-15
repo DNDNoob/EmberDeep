@@ -14,9 +14,11 @@ import {batch} from './lib/batch.js';
 import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker} from './npc-voice.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
+import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
+  knowsTome,learnTome,presetLine,splitLine,seen,isGesture,isReal} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
-  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,
+  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
@@ -407,7 +409,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const regStall=stall(-1,-4,'ledger',2.2);
   const scribe=person({seed:3,robe:0x3d5a80,wrap:0xf3ecdc,beard:true},-4.35,-4,Math.PI/2);
   sign('CRAWLER REGISTRY',2.2,0.42,-2.72,2.9,-4,Math.PI/2);
-  const rugStall=stall(1,-8,'rug',2.8);person({seed:21},4.35,-8,-Math.PI/2);
+  const rugStall=stall(1,-8,'rug',2.8);const pib=person({seed:21,scale:0.8},4.35,-8,-Math.PI/2);
   const spice=stall(-1,-11,'spice',2.8);
   const ossi=person({seed:5,robe:0xb5442e,wrap:0xe2b23c,apron:0xefe6d2,beard:false},-4.35,-11,Math.PI/2);
   sign('OSSI\'S SPICES',2.4,0.42,-2.72,2.9,-11,Math.PI/2,{bg:'#7a2a1c'});
@@ -417,20 +419,24 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const boxStall=stall(-1,-18.4,'none',2.6);
   const ketch=person({seed:13,robe:0x7b3f8c,wrap:0x1e1e22,beard:false},-4.35,-18.4,Math.PI/2);
   sign('LOOT BOXES',2.2,0.42,-2.72,2.9,-18.4,Math.PI/2,{bg:'#3a2a10',fg:'#ffd75a'});
-  stall(1,-20.5,'pots',2.2);person({seed:34},4.35,-20.5,-Math.PI/2);
-  stall(-1,-44,'pots',2.6);person({seed:41},-4.35,-44,Math.PI/2);
-  stall(1,-48,'spice',2.6);person({seed:55},4.35,-48,-Math.PI/2);
+  stall(1,-20.5,'pots',2.2);const grukka=person({seed:34,robe:0x4f6a3a,scale:1.1},4.35,-20.5,-Math.PI/2);
+  stall(-1,-44,'pots',2.6);const purrline=person({seed:41},-4.35,-44,Math.PI/2);
+  stall(1,-48,'spice',2.6);const ammet=person({seed:55,robe:0xe8e0cc,wrap:0x6a4a8a},4.35,-48,-Math.PI/2);
   // traders in the caravan yard, just inside the gate, and folk resting around the town
-  stallAt(-8,-60,0,'rug',2.8);person({seed:62,robe:0x2a6fa8,wrap:0xf0e2c4},-8,-60.75,0);
-  stallAt(8.2,-60,0,'pots',2.4);person({seed:63,robe:0x7a5a38,wrap:0xe2b23c},8.2,-60.75,0);
+  stallAt(-8,-60,0,'rug',2.8);const rosa=person({seed:62,robe:0x2a6fa8,wrap:0xf0e2c4},-8,-60.75,0);
+  stallAt(8.2,-60,0,'pots',2.4);const tally=person({seed:63,robe:0x8a6a2a,wrap:0xc8a040},8.2,-60.75,0);
   const idle=[];const stand=(...a)=>{const p=person(...a);idle.push([p.x,p.z,0.38]);return p};
   const caravaner=stand({seed:66,robe:0x6a3a2a,wrap:0xd6452b,beard:true,scale:1.04},-1.8,-65.3,2.6);
   stand({seed:67,robe:0x3f6b4a,wrap:0xf3ecdc},1.9,-68.9,-0.5);
-  stand({seed:71,robe:0xb5442e,wrap:0xe2b23c,beard:false},POOL.x-1.6,POOL.z-6.95,0);
+  const hush=stand({seed:71,robe:0xdcd8e8,wrap:0xdcd8e8,beard:false},POOL.x-1.6,POOL.z-6.95,0);
   stand({seed:72,robe:0x2a4a6a,wrap:0xf5f1e6},POOL.x+1.2,POOL.z+7.1,Math.PI);
-  stand({seed:73,robe:0x5f7d4e,wrap:0xefe6d2},-26.5,-26.9,Math.PI);
+  const quillon=stand({seed:73,robe:0x3a2a6a,wrap:0xefe6d2,scale:0.92},-26.5,-26.9,Math.PI);
   // Vernon, behind his desk under the library's porch
   const vernon=person({seed:61,robe:0x2a3a5a,wrap:0xe8e0cc,beard:true,beardColor:0xcfc8b8,scale:0.97},-35.7,-31,Math.PI/2);
+  // Sir Pellam's stone coffin, at the south side of the library square (he answers only in Dead)
+  const tomb=batch(mats.painted({roughness:0.95}));
+  tomb.box(0x8a8270,-30,0.32,-36.6,1.9,0.64,0.72);tomb.box(0x9a927e,-30,0.7,-36.6,2.04,0.12,0.84);tomb.box(0x7a725e,-30,0.8,-36.6,1.5,0.08,0.4);
+  tomb.box(0x6a624e,-30,0.4,-36.22,0.6,0.22,0.03);group.add(tomb.mesh());
   // the loot boxes on Ketch's counter, one per tier
   const lootBoxes=BOXES.map((bx,i)=>{
     const m=ASSETS['loot-box'].build({variant:i});m.position.set(-3.4,0.96,-18.4-0.9+i*0.6);m.rotation.y=Math.PI/2;group.add(m);
@@ -487,7 +493,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const solidB=[[-35.25,-34.35,-32.2,-29.8],[24.1,25.9,-27.85,-27.35],
     ...[[-33.5,-26],[-26.5,-26],[-33.5,-36],[-26.5,-36]].map(([x,z])=>[x-1.1,x+1.1,z-0.3,z+0.3]),
     [POOL.x-1.1,POOL.x+1.1,POOL.z-6.5,POOL.z-5.9],[POOL.x+6.1,POOL.x+6.7,POOL.z-1.1,POOL.z+1.1],[POOL.x-1.1,POOL.x+1.1,POOL.z+5.9,POOL.z+6.5],
-    [-14,-12.4,-59.2,-57.9],[4.9,12.1,-62.4,-62.2]];
+    [-14,-12.4,-59.2,-57.9],[4.9,12.1,-62.4,-62.2],[-31.05,-28.95,-37.05,-36.15]];
   function bump(b,pad){for(const [x,z,r] of solidC)pushCircle(b,x,z,r+pad);for(const q of solidB)pushBox(b,q)}
   function stepWalker(p,dt,others){
     const w=p.walk;
@@ -569,16 +575,35 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     boxes:{x:-2.45,z:-18.4,r:1.7,at:[-3.6,1.1,-18.4],who:ketch,voice:'bazaar_ketch',pid:'ketch',panel:boxPanel},
     pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',pid:'gravel',panel:pitPanel,inside:true},
     library:{x:-33.4,z:-31,r:1.9,at:[vernon.x,1.4,vernon.z],who:vernon,voice:'bazaar_vernon',pid:'vernon',panel:libraryPanel},
+    // folk with languages of their own: going up to them goes straight to talking
+    pib:{x:2.45,z:-8,r:1.7,at:[3.9,1.2,-8],who:pib,pid:'pib',talkOnly:true},
+    grukka:{x:2.45,z:-20.5,r:1.7,at:[3.9,1.5,-20.5],who:grukka,pid:'grukka',talkOnly:true},
+    purrline:{x:-2.45,z:-44,r:1.7,at:[-3.9,1.4,-44],who:purrline,pid:'purrline',talkOnly:true},
+    ammet:{x:2.45,z:-48,r:1.7,at:[3.9,1.4,-48],who:ammet,pid:'ammet',talkOnly:true},
+    rosa:{x:-8,z:-58.7,r:1.7,at:[-8,1.4,-60.75],who:rosa,pid:'rosa',talkOnly:true},
+    tally:{x:8.2,z:-58.7,r:1.7,at:[8.2,1.4,-60.75],who:tally,pid:'tally',talkOnly:true},
+    quillon:{x:quillon.x,z:quillon.z-1.1,r:1.9,at:[quillon.x,1.3,quillon.z],who:quillon,pid:'quillon',talkOnly:true},
+    hush:{x:hush.x,z:hush.z+1.1,r:1.9,at:[hush.x,1.4,hush.z],who:hush,pid:'hush',talkOnly:true},
+    barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],pid:'barley',talkOnly:true},
+    palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],pid:'palm',talkOnly:true},
+    pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],pid:'pellam',talkOnly:true},
   };
+  // two languages besides Worldspeech, picked at the registry as in the DnD app's character creation
+  const langRows=()=>[0,1].map(slot=>({label:'Language '+(slot+1)+': ◀ '+languageName(cleanPicks(C.languages)[slot])+' ▶',lang:cleanPicks(C.languages)[slot],
+    left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
+  const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
+  const langRegRows=()=>[...Array(3+STATS.length).fill(null),...langRows()];   // the unsigned page's rows, for the language under the cursor
   function registryPanel(){
     const r=raceOf(C.race),j=jobOf(C.job);
+    C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
     if(!C.made){
       const cycle=(list,key,dir)=>()=>{const i=list.findIndex(x=>x.id===C[key]);C[key]=list[(i+dir+list.length)%list.length].id;save()};
       const left=pointsLeft(C.points),shift=(s,dir)=>()=>{if(shiftPoint(C,s,dir)){o.snd('key');save()}};
       return {title:'Crawler Registry',line:'"Name, folk and trade, please. Sign at the bottom."',
         body:(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
-          '<br><small>A stat with no points rolls with disadvantage. '+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>',
+          '<br><small>A stat with no points rolls with disadvantage. '+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>'+
+          '<br><small>You speak Worldspeech and two more languages.</small>'+langInfo(langRegRows()[S.sel]),
         rows:[
           {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
           {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
@@ -586,7 +611,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
           // ◀ ▶ move a point; pressing (or a tap) adds one, and once it can't, hands that stat's points back
           ...STATS.map(s=>({label:s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+') · '+(C.points[s]|0)+' pts ◀ ▶',left:shift(s,-1),right:shift(s,1),
             act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),
-          {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
+          ...langRows(),
+          {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;C.langsSet=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
             if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
             save();drawBoard()}},
         ]};
@@ -597,8 +623,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       body:'Level '+C.level+' '+r.name+' '+j.name+' · '+C.xp+(next?' / '+next:'')+' XP<br>'+
         'Hit points '+maxHp(C)+' · Mana '+maxMana(C)+' · Armor '+armorClass(C)+' · Bouts '+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost<br>'+statLine+
         '<br><small>Spells: '+(SPELLS.filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
-        '<br><small>Wearing: '+(worn.length?esc(worn.join(', ')):'nothing special')+(C.pack?.length?' · In the pack: '+C.pack.length:'')+'</small>',
-      rows:[
+        '<br><small>Wearing: '+(worn.length?esc(worn.join(', ')):'nothing special')+(C.pack?.length?' · In the pack: '+C.pack.length:'')+'</small>'+
+        '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+(C.langsSet?'':' (pick your two below)')+'</small>'+
+        (C.langsSet?'':langInfo(langRows()[S.sel])),
+      rows:[...(C.langsSet?[]:[...langRows(),{label:'Write these languages in',act:()=>{C.langsSet=true;o.snd('seal');S.line='"Noted. Mind your accent."';save()}}]),
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
           if(!S.confirmNew){S.confirmNew=true;return}
@@ -713,37 +741,83 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
     });
+    // the language tomes: each gives a language for good
+    for(const t of LANGUAGE_TOMES){
+      const known=knowsTome(C,t.id);
+      rows.push({label:(known?'✓ ':'')+esc(t.name)+(known?' · known':' · '+t.price+' gems'),tome:t,off:known||purse()<t.price,act:()=>{
+        if(knowsTome(C,t.id))return;
+        if(!o.spendGems?.(t.price)){S.sub='You do not have '+t.price+' gems.';o.snd('key');return}
+        learnTome(C,t.id);o.snd('shardHum');S.voiced='';S.line='"Mind the grammar. '+languageName(t.language)+' is fussier than it sounds."';
+        S.sub='You can understand and speak '+esc(languageName(t.language))+' now.';save();
+      }});
+    }
     rows.push({label:'Talk…',act:startTalk},{label:'Step back',act:close});
+    const tome=rows[S.sel]?.tome;
+    if(tome)return {title:'Vernon',who:'the library',line:S.line||'"Languages are on the lower shelf. Mind your head."',
+      body:esc(tome.desc)+'<br><small>Gives '+esc(languageName(tome.language))+': '+esc(languageOf(tome.language).description)+'</small><br><small>You have '+purse()+' gems.</small>',rows};
     const sp=rows[S.sel]?.sp;
     const info=sp?esc(sp.desc)+'<br><small>'+esc(sp.school)+' · '+(sp.action==='bonus'?'bonus action':'action')+' · '+manaCost(C,sp.id)+' mana'+
       (knowsSpell(C,sp.id)?' · mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':''):'')+'</small>':
       '<small>Your mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small>';
     return {title:'Vernon',who:'the library',line:S.line||'"Quietly, please. The spells are sleeping."',body:info+'<br><small>You have '+purse()+' gems.</small>',rows};
   }
-  // talking: three topics, or the crawler's own words, answered by the host's local AI in the merchant's own voice.
+  // talking: three topics, or the crawler's own words, answered by the host's local AI in the speaker's own voice.
   // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
+  // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
+  // rule, and a line the crawler can't follow is shown scrambled (or, in Beast, Plant and Dead, as what the speaker does).
   function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null}
-  function stopTalk(){S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub=''}
-  const shortName=pid=>pid==='ketch'?'Mother Ketch':PERSONAS[pid].name.split(' ')[0];
+  function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
+  const shortName=pid=>pid==='ketch'?'Mother Ketch':pid==='palm'||pid==='pellam'||pid==='barley'||pid==='purrline'||pid==='ammet'?PERSONAS[pid].name:PERSONAS[pid].name.split(' ')[0];
+  // the language a talk starts in: one the speaker knows and the crawler speaks, else Worldspeech
+  function firstTongue(pid){const mine=crawlerLanguages(C);return personLanguages(pid).find(l=>mine.includes(l))||DEFAULT_LANGUAGE}
   function talkPanel(pid){
-    const P=PERSONAS[pid],busy=!!S.asking;
-    const rows=TALK_TOPICS.map(([topic,label])=>({label,off:busy,act:()=>ask(pid,{topic})}));
-    rows.push({label:S.typing?'Send':'Say something…',off:busy,act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
-    rows.push({label:'Back',act:stopTalk});
-    const body=(S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
-      (busy?'<small class="bz-think">'+esc(shortName(pid))+' is thinking…</small>':'');
+    const P=PERSONAS[pid],busy=!!S.asking,mine=crawlerLanguages(C);
+    if(!mine.includes(S.speakIn))S.speakIn=DEFAULT_LANGUAGE;
+    const turn=dir=>()=>{const i=mine.indexOf(S.speakIn);S.speakIn=mine[(i+dir+mine.length)%mine.length];o.snd('key')};
+    const dead=pid==='pellam',left=DEAD_QUESTIONS-(S.visit.pellam?.q|0);
+    const rows=TALK_TOPICS.map(([topic,label])=>({label,off:busy||(dead&&left<=0),act:()=>ask(pid,{topic})}));
+    rows.push({label:S.typing?'Send':'Say something…',off:busy||(dead&&left<=0),act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
+    rows.push({label:'Speak in: ◀ '+languageName(S.speakIn)+' ▶',left:turn(-1),right:turn(1),act:turn(1)});
+    rows.push({label:STATIONS[S.station]?.talkOnly?'Step back':'Back',act:stopTalk});
+    const body=(S.act?'<i class="bz-act">'+esc(S.act)+'</i><br>':'')+(S.note?'<small class="bz-lang">'+esc(S.note)+'</small><br>':'')+
+      (dead?'<small>'+(left>0?left+' question'+(left===1?'':'s')+' left before the voice fades':'The voice has faded. Come back another visit.')+'</small><br>':'')+
+      (S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
+      (busy?'<small class="bz-think">'+esc(shortName(pid))+(isGesture(personLanguages(pid)[0])?' is mulling it over…':' is thinking…')+'</small>':'');
     return {title:esc(P.name),who:'talking',line:S.line,body,rows};
   }
   function ask(pid,q){
     if(S.asking||!PERSONAS[pid])return;
-    const body=npcAsk(C,pid,q),said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'';
-    const token={};S.asking=token;S.sub=q.say?'You: '+esc(q.say):'';
+    const lang=talkLanguage(C,pid,S.speakIn);
+    const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
+    const you=lang.spoken===DEFAULT_LANGUAGE?'You: ':'You, in '+esc(languageName(lang.spoken))+': ';
+    S.sub=q.say?you+esc(q.say):lang.spoken!==DEFAULT_LANGUAGE?'You ask in '+esc(languageName(lang.spoken))+'.':'';
+    // a corpse answers only someone speaking Dead, and only a few questions a visit
+    if(pid==='pellam'){
+      if(lang.spoken!==DEAD){S.line='';S.act='The coffin stays silent. The dead only answer those who speak to them in Dead.';S.note='';S.voiced='';return}
+      const v=S.visit.pellam??={};if((v.q|0)>=DEAD_QUESTIONS)return;v.q=(v.q|0)+1;
+    }
+    const show=(raw,parts)=>{
+      const got=parts||splitLine(raw,lang.reply),view=seen(C,got,lang.reply);
+      S.line=view.line;S.act=view.act;S.note=view.note;
+      // only words the crawler follows in Worldspeech or a made-up tongue are voiced; scrambled lines, Spanish and gestures are not
+      S.voiced=view.understood&&!isGesture(lang.reply)&&!isReal(lang.reply)?'':S.line;
+      return got;
+    };
+    // nobody asks the model for a line the crawler can't follow (the app's preset lines), except where everyone sees what they do
+    if(!lang.askModel){
+      const v=S.visit[pid]??={};v.preset=(v.preset|0)+1;show(presetLine(lang.reply,v.preset+pid.length));save();return;
+    }
+    const body=npcAsk(C,pid,{...q,lang});
+    const token={};S.asking=token;
     Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
       if(S.asking!==token)return;   // they walked off or went back; the answer is dropped
       S.asking=null;
       const line=cleanLine(r?.line);
-      if(line)npcHeard(C,pid,said,line,r.warmth,S.visit[pid]??={});
-      S.voiced='';S.line=line||npcFallback(C,pid,q.say?'unheard':q.topic);save();
+      if(line){
+        const got=show(line,isGesture(lang.reply)?{text:line,act:cleanLine(r.action)||''}:isReal(lang.reply)?{text:line,meaning:cleanLine(r.english)||''}:{text:line});
+        npcHeard(C,pid,heardAs,got.meaning?got.text+' ('+got.meaning+')':got.text,r.warmth,S.visit[pid]??={});
+      }else show(npcFallback(C,pid,q.say||!lang.heardKnown?'unheard':q.topic));
+      save();
     });
   }
   function sendTyped(){
@@ -773,8 +847,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
+    if(st.pid)S.speakIn=firstTongue(st.pid);
+    if(st.talkOnly)S.talk=true;
     if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
     o.snd('key');save();
   }
@@ -783,10 +859,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
     if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
-    S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+    S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.act='';S.note='';
   }
   S.controlMode=()=>S.station?'choice':'walk';
-  function rowsNow(){const st=S.station&&STATIONS[S.station];return !st?null:S.talk&&st.pid?talkPanel(st.pid):st.panel()}
+  function rowsNow(){const st=S.station&&STATIONS[S.station];return !st?null:(S.talk||st.talkOnly)&&st.pid?talkPanel(st.pid):st.panel()}
   function runRow(row,dir){
     if(!row||row.off)return;
     if(dir<0&&row.left)row.left();else if(dir>0&&row.right)row.right();else if(!dir)(row.act||row.right)?.();
