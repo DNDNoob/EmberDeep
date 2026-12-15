@@ -300,6 +300,15 @@
   #newsList time{display:block;font-size:13px;color:#7fb4a6;letter-spacing:.06em}
   #newsList h2{margin:2px 0 5px;font:600 20px Consolas,"Courier New",monospace;color:#e9e1b8}
   #newsList p{margin:0;line-height:1.45;color:#c1ecd9}
+  #sysaiLog{box-sizing:border-box;height:min(46vh,300px);min-height:130px;overflow-y:auto;padding:10px 12px;border:1px solid #4d4a79;background:#14112a;border-radius:3px;outline:none}
+  #sysaiLog p{margin:0 0 10px;line-height:1.45;color:#c1ecd9}
+  #sysaiLog p.sysai-a{color:#e2d9ff}
+  #sysaiLog b{color:#a998f0;margin-right:6px}
+  #sysaiLog p.sysai-q b{color:#9ee5c9}
+  #sysaiForm{display:flex;gap:10px;margin:12px 0 8px}
+  #sysaiInput{flex:1;min-width:0;padding:10px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
+  :is(#stationCard,[data-screen-id=stationCard]) label.sysai-speak{flex-direction:row;align-items:center;gap:8px}
+  #sysaiStatus{min-height:1.5em;margin:6px 0 0;color:#c8e6dc}
   .fabrication-layout{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:22px;align-items:start}
   .fabrication-library h2{margin:16px 0 8px;font:600 15px Consolas,"Courier New",monospace;color:#e9e1b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fabrication-tabs{display:flex;gap:6px;margin-bottom:8px}
@@ -611,6 +620,16 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <p id="liftFloorType" aria-live="polite"></p>
   </div>
   <div data-station-panel="news" hidden><div id="newsList" tabindex="0" aria-label="Update log"></div></div>
+  <div data-station-panel="sysai" hidden>
+    <p class="hint">Ask the System AI anything about Door Simulator: controls, floors, bosses, creatures, potions, weapons and what is new.</p>
+    <div id="sysaiLog" role="log" aria-live="polite" aria-label="Conversation with the System AI" tabindex="0"></div>
+    <form id="sysaiForm" autocomplete="off">
+      <input id="sysaiInput" type="text" maxlength="300" placeholder="How do I sprint?" aria-label="Your question">
+      <button id="sysaiAsk" type="submit">Ask</button>
+    </form>
+    <label class="sysai-speak"><input id="sysaiSpeak" type="checkbox" checked> Speak answers</label>
+    <p id="sysaiStatus" role="status"></p>
+  </div>
   <div data-station-panel="fabrication" hidden>
     <div class="fabrication-layout">
       <div class="fabrication-main">

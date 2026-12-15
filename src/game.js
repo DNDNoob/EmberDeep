@@ -57,7 +57,7 @@ import {angDiff as angD,turnToward as turnTo} from './lib/anim.js';
 import {initAmbience,updateAmbience,amb} from './ambience.js';
 import * as npcVoice from './npc-voice.js';
 import {STRANGER_VOICES,strangerPick,strangerText} from './mimic-voices.js';
-const {speak,sayKnown,playLine,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
+const {speak,sayKnown,playLine,sayText,stopSpeaker,initNpcVoice,bindNpcVoiceUi,NPC_SPEAKER}=npcVoice;
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
@@ -70,6 +70,7 @@ import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskRe
   readFabricationPlacement,validFabricationAsset,validFabricationPlacementId} from './fabrication-protocol.js';
 import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLiftDock,dockPosition,inDockAnnex} from './lift-dock.js';
 import {NEWS} from './news.js';
+import {createSystemAi} from './system-ai.js';
 import {createAccount} from './account.js';
 import {createSaveFiles} from './saves.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
@@ -7925,6 +7926,19 @@ useFabricationHelper({on:()=>BRAIN.on,ask:async(path,body,signal)=>{
     return r.ok?await r.json():null;
   }catch{return null}
 }});
+// the System AI's ask: this browser's model, then the host's AI, then this computer's AI helper (only when it is turned on), then the
+// browser's model again even if slow. {j:{answer},via} or null; via names the brain for the panel's status line
+async function systemBrain(body){
+  const ok=j=>j&&typeof j.answer==='string'&&j.answer.trim();
+  const here=await askInBrowser(browserText,'/system',body).catch(()=>null);
+  if(ok(here))return {j:here,via:'this computer'};
+  if(MP.guest&&aiRelay.hostShares().brain){const j=await aiRelay.ask('/system',body,25000);if(ok(j))return {j,via:'AI helper'}}
+  if(BRAIN.on){const j=await helperPost('/system',body,25000);if(ok(j))return {j,via:'AI helper'}}
+  if(localAiEnabled()&&!browserText.usable()){const j=await askInBrowser(browserText,'/system',body,{force:true}).catch(()=>null);if(ok(j))return {j,via:'this computer'}}
+  return null;
+}
+// where the lobby's listener stands, in the maze's yaw convention (the lobby faces (sin yaw, -cos yaw))
+const lobbyListener=()=>{const p=hub.presence;return {x:p.x,z:p.z,yaw:p.yaw-Math.PI/2}};
 // one ask of this computer's AI helper (BRAIN.url) only
 async function helperPost(path,body,ms=20000){
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
@@ -8530,7 +8544,7 @@ function initAudio(){
     master=ac.createGain();master.gain.value=muted?0:0.55;wofOut=ac.createGain();wofOut.connect(ac.destination);master.connect(wofOut); // wofOut: the Hearing Aids boost
     noiseBuf=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);
     const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
-    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;initNpcVoice(ac,buses.npc,store,{listener:()=>(ROOMS.active&&npcVoice.roomListener(ROOMS.state()))||({x:P.x,z:P.z,yaw:P.yaw})});
+    const buses=initMusic(ac,master,store);sfxBus=buses.sfx;initNpcVoice(ac,buses.npc,store,{listener:()=>(ROOMS.active&&npcVoice.roomListener(ROOMS.state()))||(state==='title'&&hub.lobbyReady?lobbyListener():{x:P.x,z:P.z,yaw:P.yaw})});
     initAmbience(ac,buses.ambience,noiseBuf);
     // low ambient drone
     for(const[f,v]of[[55,0.05],[82.6,0.03],[110.7,0.015]]){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=v;o.connect(g);g.connect(sfxBus);o.start()}
@@ -9840,6 +9854,16 @@ $('newsList').replaceChildren(...NEWS.map(post=>{
   item.append(when,head,text);return item;
 }));
 document.querySelector('[data-phone-news]').replaceChildren(...[...$('newsList').children].map(el=>el.cloneNode(true)));
+const systemAi=createSystemAi({
+  $,store,brain:systemBrain,name:myName,inLobby:()=>state==='title'&&hub.lobbyReady,
+  screen:lines=>hub.setStationLines('sysai',lines),
+  send:m=>{if(MP.on)mpSend(m)},
+  voice:{
+    line:(id,o)=>playLine(id,o),say:(text,o)=>sayText(text,o),stop:stopSpeaker,
+    pos:()=>hub.stationPos('sysai'),
+    distance:()=>{const t=hub.stationPos('sysai'),p=hub.presence;return t?Math.hypot(t.x-p.x,t.z-p.z):Infinity},
+  },
+});
 const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
 let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
@@ -10367,9 +10391,10 @@ function openStation(id){
   else board.style.visibility='hidden';
   initAudio();
   if(document.pointerLockElement){usingLock=false;document.exitPointerLock()}
-  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':id==='fabrication'?'3D Fabricator':'Field Guide';
+  $('stationTitle').textContent=id==='settings'?'Settings':id==='lift'?(onFloor?'Lift controls':'Descent Control'):id==='news'?'Update Log':id==='sysai'?'System AI':id==='fabrication'?'3D Fabricator':'Field Guide';
   if(id==='news')hub.markNewsSeen();
   if(id==='fabrication')fabricationPanel.open();
+  if(id==='sysai')systemAi.open();
   if(id==='settings'){resetOverrideForms();account.warm();renderSaveFiles()}
   if(id==='lift'){
     editingLiftDepth=false;
@@ -10405,6 +10430,7 @@ function closeStation(){
   board.classList.add('hidden');
   document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
+  if(previous==='sysai')systemAi.close();
   if(previous&&(board.contains(document.activeElement)||settingsScreen.screen.contains(document.activeElement)))document.activeElement.blur();
   updateSettingsScreen();
 }
@@ -11310,7 +11336,7 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  aiRelay,BS,MIM,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  aiRelay,BS,MIM,systemAi,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,

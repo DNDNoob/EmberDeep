@@ -22,6 +22,7 @@ import './research.js';
 import './riddler.js';
 import './rings.js';
 import './ship.js';
+import './system-ai.js';
 import './weapons.js';
 import './wheel.js';
 import './world.js';
