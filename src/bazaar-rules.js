@@ -3,6 +3,7 @@
 // so tools/bazaar_rules_test.mjs can run them in node. src/bazaar.js is the scene that shows them.
 // Every function that rolls takes rng (a ()=>0..1 function, e.g. mulberry32 from src/lib/rng.js) so a test can fix the dice.
 
+import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -170,7 +171,7 @@ export const MERCHANTS={
 // last few lines of that conversation. Without the local AI, the topic lines below answer instead, in turn.
 // A secret is only sent once the merchant likes the crawler enough (feeling 3 or more), so it can't slip out early.
 export const PERSONAS={
-  ossi:{merchant:'ossi',name:'Ossi Dunewalk',role:'a spice seller who trades in rumors as much as cinnamon',
+  ossi:{merchant:'ossi',languages:['worldspeech','dervish','mewmew'],name:'Ossi Dunewalk',role:'a spice seller who trades in rumors as much as cinnamon',
     story:'Ossi sold umbrellas in a city where it rained every single day. One evening she ducked through a strange door to get out of a downpour '+
       'and stepped into sunshine, cinnamon and a hundred conversations at once. She never went back. She trades rumors the way others trade coin, '+
       'and keeps a little book of who owes her a story. She is quietly afraid that if she ever walks back through her door, the market will forget her, '+
@@ -187,7 +188,7 @@ export const PERSONAS={
       others:['Teb forgets everything except his lamps. I bring him tea and pretend it is an accident.',
         'Mother Ketch knows everyone\'s real name. Everyone\'s. It is terrifying.'],
       unheard:['Hm? Say that again, friend. The market is loud today.']}},
-  teb:{merchant:'teb',name:'Teb the Lamp Seller',role:'an old lamp seller with a table full of lamps, each with a name',
+  teb:{merchant:'teb',languages:['worldspeech','ward-sign'],name:'Teb the Lamp Seller',role:'an old lamp seller with a table full of lamps, each with a name',
     story:'Teb grew up keeping the lamp of a lighthouse on a coast he can no longer name. When the sea took the lighthouse, he walked inland with the one brass lamp '+
       'he saved, and it led him to the door of this market. Folk say the market takes a little memory as rent every night, and Teb has been here longest, '+
       'so he has paid the most. He names every lamp and remembers their stories better than his own. He keeps setting the brass lamp down and losing it, '+
@@ -204,7 +205,7 @@ export const PERSONAS={
       others:['Ossi brings me tea. She says it is by accident. It is never by accident.',
         'Gravel mended my awning once and would not take a single coin. A good man.'],
       unheard:['Oh, I am sorry, friend. I drifted off. What were we saying?']}},
-  ketch:{name:'Mother Ketch',role:'the brisk old woman who sells the loot boxes: Dirt, Copper, Silver and Gold',
+  ketch:{languages:['worldspeech','kra-kow','dervish'],name:'Mother Ketch',role:'the brisk old woman who sells the loot boxes: Dirt, Copper, Silver and Gold',
     story:'For thirty years Ketch was quartermaster for a guild of dungeon crawlers, packing the crates they carried below. Too many crates came back without '+
       'their crawlers. Now she packs boxes with the things crawlers leave behind or trade away, so the treasures keep travelling instead of gathering dust. '+
       'That is why she insists on the registry: she wants to know every name, and each night she lights a candle for every registered crawler who has not come back yet.',
@@ -219,7 +220,7 @@ export const PERSONAS={
       others:['Teb still owes me a candle from the day he arrived. I will collect it one day.',
         'Gravel stacks my boxes without being asked. I feed him dates. It works out.'],
       unheard:['Speak up, dear. My ears are older than this market.']}},
-  gravel:{name:'Gravel',role:'the huge, gentle pit fighter who runs friendly bouts to the first one down',
+  gravel:{languages:['worldspeech','kra-kow'],name:'Gravel',role:'the huge, gentle pit fighter who runs friendly bouts to the first one down',
     story:'Gravel was a stonecutter\'s son who grew big and strong and became a caravan guard. One night he fought too hard and badly hurt a bandit, and he swore '+
       'never to fight to harm anyone again. Now he only runs friendly bouts, to the first one down, and he helps up every crawler he knocks over. '+
       'Behind the pit he keeps a clay pot of desert flowers that he waters every morning, and he reads short poems when he thinks nobody is looking.',
@@ -235,7 +236,7 @@ export const PERSONAS={
       others:['Ossi talks too much. She would also give you her last coin.',
         'Mother Ketch scolds me and feeds me dates. I would not change either.'],
       unheard:['Hm. Say it plainer.']}},
-  vernon:{name:'Vernon',role:'the dusty old librarian of Vernon\'s Library, who copies spells into tomes and sells them to crawlers',
+  vernon:{languages:['worldspeech','vernonacular','ward-sign','base64'],name:'Vernon',role:'the dusty old librarian of Vernon\'s Library, who copies spells into tomes and sells them to crawlers',
     story:'Vernon was a court scribe who copied out a king\'s spellbook by candlelight, one page a night, for forty years. When the king died, the heirs '+
       'burned the book to keep its magic for themselves alone, and Vernon walked out with every page in his head. He came through a door into this market '+
       'and has been writing the spells back out ever since, one tome at a time, so that no single person can ever burn them all again. '+
@@ -253,20 +254,132 @@ export const PERSONAS={
       others:['Teb returns everything on time, because he forgets he has it and finds it while tidying. It is still on time.',
         'Ossi reads the endings first. I have asked her not to. She tells me the endings anyway.'],
       unheard:['Again, please. Slowly. I was reading.']}},
+  // the market's other folk, each with a language of their own (src/market-languages.js); they don't speak Worldspeech,
+  // so a crawler needs their language, or a tome from Vernon, to follow them. Fixed lines for Beast, Plant and Dead are
+  // "words || what they do"; for Spanish, "Spanish || English".
+  pib:{languages:['dervish'],name:'Pib Tumblewick',role:'a gnome rug weaver who sells rugs that are slightly too small for anyone but gnomes',
+    story:'Pib wove rugs for a tunnel town of gnomes until a cave-in sent the whole town upward, and Pib kept climbing until a door opened onto sunshine. '+
+      'He weaves the market\'s map into every rug, a different map each night, because the market moves.',
+    manner:'Quick and fussy, counts things under his breath, apologizes to his rugs when he steps on them, and calls everyone "tall friend".',
+    knows:'Ossi is the only tall person who speaks proper Dervish. Grukka next door is loud but sweeps his doorstep every morning.',
+    secret:'He is afraid of the open sky and only looks up when nobody is watching.',
+    topics:{self:['Every rug has the market woven in it. Tomorrow the map will be wrong. So I weave another.'],
+      market:['Too much sky here, tall friend. But the sand is good for dyes.'],others:['Grukka is loud. Grukka also sweeps my step. Do not tell him I noticed.'],
+      unheard:['Eh? Slower, tall friend. Slower.']}},
+  grukka:{languages:['kra-kow'],name:'Grukka',role:'an orc potter whose pots are big enough to sit in',
+    story:'Grukka was a raider until he broke a pot in a raid and felt sorry for it. He learned to make pots instead, '+
+      'and now he makes them twice as strong as anyone else\'s so nobody ever has to feel sorry for a pot again.',
+    manner:'Loud, blunt, talks about himself as Grukka, laughs at his own jokes and pats his pots like dogs.',
+    knows:'Pib the rug gnome is small and angry and Grukka likes him. Gravel at the pit is the only one Grukka will not arm wrestle.',
+    secret:'He keeps the first pot he ever broke, glued back together, under his stall.',
+    topics:{self:['Grukka smash things once. Now Grukka make things. Making is harder. Better.'],market:['Good market. Nobody steal from Grukka. Grukka big.'],
+      others:['Small rug man is angry all the time. Grukka like him.'],unheard:['What? Say again, soft-skin.']}},
+  purrline:{languages:['mewmew','dervish'],name:'Miss Purrline',role:'a Felinus potter with a striped tail who sells cups that are always warm',
+    story:'Miss Purrline came down from a city of cat folk who live in the rooftops. She bakes her cups in the sun all day, '+
+      'and they stay warm all night. She naps between customers and claims she is not napping.',
+    manner:'Slow, smug and gracious, purrs when pleased, flicks her tail when bored, and never admits to being wrong.',
+    knows:'Ossi is the only one who brings her fish. Grukka\'s pots are ugly and very strong. Pib\'s rugs are the perfect size for a nap.',
+    secret:'She cannot actually make the cups stay warm. She just sits on them when nobody is looking.',
+    topics:{self:['I bake my cups in the sun. They stay warm all night. Do not ask how.'],market:['Plenty of sunny spots. A very civilized market.'],
+      others:['Pib\'s rugs are the perfect size for a nap. Not that I nap.'],unheard:['Mrrp? Again, and with feeling.']}},
+  ammet:{languages:['ward-sign'],name:'Sister Ammet',role:'a quiet spice seller who keeps a vow of silence and talks only with her hands',
+    story:'Sister Ammet kept the signal fires in a mountain monastery, where the sisters talked across valleys with signs. '+
+      'She came down to trade their spices and kept the vow of silence. Her hands say more than most mouths.',
+    manner:'Calm, kind and exact, answers in few signs, smiles with her eyes, and taps the counter to make a point.',
+    knows:'Teb is the only other one in the market who reads Ward sign, from his lighthouse days. Vernon reads it too, slowly, and moves his lips.',
+    secret:'She broke her vow once, to sing at her sister\'s wedding, and does not regret it.',
+    topics:{self:['Signal fires, a mountain, many sisters. Now, spices.'],market:['Loud. Warm. Honest, mostly.'],
+      others:['Teb reads my hands. His old lighthouse taught him.'],unheard:['Again. Slowly.']}},
+  rosa:{languages:['spanish'],name:'Rosa Alvarado',role:'a caravan trader from the world above, who sells maps and rope',
+    story:'Rosa was hiking in the mountains of the world above when a cave swallowed the trail behind her. She followed the caravans '+
+      'and now runs one of her own. She speaks only Spanish and is too stubborn to learn anything else.',
+    manner:'Warm and fast-talking, calls people "mijo" or "mija", bargains for fun, and teases everyone.',
+    knows:'The camels like her better than their owners. Mother Ketch is the only one who can out-bargain her.',
+    secret:'She has a photo of her family up top in her pocket, and she is saving every coin to find a way back.',
+    topics:{self:['Vengo de arriba, del mundo con cielo azul. || I come from above, from the world with the blue sky.'],
+      market:['Buen mercado, pero muy caliente. || Good market, but very hot.'],others:['Los camellos me quieren más que a sus dueños. || The camels love me more than their owners.'],
+      unheard:['¿Cómo? Otra vez, por favor. || What? Again, please.']}},
+  tally:{languages:['base64'],name:'Tally-7',role:'a brass automaton who trades in gears, springs and exact change',
+    story:'Tally-7 was built to count a vault that nobody ever came back for. After counting everything in it ten thousand times, it walked out '+
+      'to find something new to count. The market is perfect: it changes every night.',
+    manner:'Precise and literal, states numbers, clicks when thinking, and is pleased by tidy sums.',
+    knows:'Vernon is the only one here who can read its numbers. Mother Ketch never gives exact change, which troubles it.',
+    secret:'It has started counting the stars at night and has lost count twice, and it liked it.',
+    topics:{self:['This unit counted one vault ten thousand times. This market is a better count.'],market:['Stalls tonight: many. Tomorrow: a different number.'],
+      others:['Vernon reads this unit\'s numbers. Mother Ketch never gives exact change.'],unheard:['Input not parsed. Repeat.']}},
+  quillon:{languages:['vernonacular','dervish'],name:'Quillon',role:'Vernon\'s nervous apprentice magician, waiting in the library square',
+    story:'Quillon is learning magic from the tomes in Vernon\'s library, one page at a time. So far he can make tea warm and his own hair stand up. '+
+      'He only speaks Vernonacular, the language of magicians, because he thinks it makes him sound more serious.',
+    manner:'Earnest and jumpy, uses long words wrongly, and gets excited about any spell at all.',
+    knows:'Vernon is the wisest person alive. Gravel is very large and kind. The coffin in the square makes him nervous.',
+    secret:'He set the library curtains on fire once and Vernon pretended not to notice.',
+    topics:{self:['I am an apprentice magician. Today I warmed some tea. Tomorrow, perhaps, a cup.'],market:['The library is the heart of the market. Do not tell Ossi.'],
+      others:['That coffin over there. Someone is in it. I do not look at it.'],unheard:['Pardon? Perhaps in Vernonacular?']}},
+  hush:{languages:['mindspeech'],name:'Hush',role:'a pale, still figure by the oasis who has no mouth and speaks only mind to mind',
+    story:'Hush came out of the deep tunnels, where nothing has a voice. It stands by the oasis because the cool water helps it think. '+
+      'Only crawlers with telepathy can hear it; everyone else just feels a little sleepy near it.',
+    manner:'Gentle and strange, speaks in images and feelings, uses short sentences, and is curious about what voices are like.',
+    knows:'The old palm talks too, very slowly. The camel hears Hush and does not mind.',
+    secret:'It would like, just once, to hear a song.',
+    topics:{self:['Deep tunnels. Quiet. Then light, and water. I stay by the water.'],market:['So many voices. Like rain on stone.'],
+      others:['The old palm thinks slowly. It is good company.'],unheard:['Your thought is blurry. Again.']}},
+  barley:{languages:['beast'],name:'Old Barley',role:'an old pack camel resting in the caravan yard',
+    story:'Old Barley has carried packs across the dunes for thirty years and knows every road to the market. He is grumpy, '+
+      'loves dates, and judges everyone by how they smell.',
+    manner:'Grumbly and slow, talks about food and the road, snorts at silly questions, softens if you mention dates.',
+    knows:'Rosa scratches the best spot behind his ear. The grey camel bites. Hush by the oasis is quiet and smells of nothing.',
+    secret:'He is not really tired; he lies down so nobody puts more packs on him.',
+    topics:{self:['Thirty years of sand. My knees know every dune. || Old Barley groans and shifts his knees.'],
+      market:['Dates. The market has dates. That is all that matters. || He sniffs toward the stalls and smacks his lips.'],
+      others:['The lady with the maps scratches the right spot. || He leans his long neck toward the caravan stall.'],
+      unheard:['Hrmph. Speak camel, or bring a date. || Old Barley snorts and looks away.']}},
+  palm:{languages:['plant'],name:'The Old Palm',role:'the oldest palm tree in the oasis garden',
+    story:'The Old Palm has stood by the oasis since before the market first came to rest here. It only knows slow, local things: who walked past, '+
+      'the weather, the water, the light, what grows and what rots. It thinks in seasons, not minutes.',
+    manner:'Very slow and calm, speaks of sun, water and roots, and finds everything a little hurried.',
+    knows:'Gravel waters his flowers from its pool every morning. Hush stands in its shade and is quiet. Someone dropped a brass lamp near the pool once.',
+    secret:'Its roots reach all the way to the well in the plaza, and it drinks from it at night.',
+    topics:{self:['Sun. Water. Many seasons. I grow. || The palm\'s fronds sway slowly, though there is no wind.'],
+      market:['The market comes, the market goes. The water stays. || A dry frond rustles and drops to the sand.'],
+      others:['The big one brings a jar each morning, for his flowers. || The trunk creaks, leaning a little toward the pit.'],
+      unheard:['Slower. Slower. || The leaves go still.']}},
+  pellam:{languages:['dead'],name:'Sir Pellam',role:'a long-dead crawler resting in the stone coffin in the library square',
+    story:'Sir Pellam was a crawler who came up out of the dungeon with a book he never returned to Vernon\'s library. He died of old age in the reading room, '+
+      'still reading it, and Vernon gave him a coffin in the square. He only knows what he knew in life, up to the moment he died.',
+    manner:'Hollow, slow and a little grand, answers briefly and often cryptically, and still worries about the overdue book.',
+    knows:'Vernon was young then, and kind. The pit was a garden in his day. The library had fewer books and better chairs.',
+    secret:'The overdue book is in the coffin with him, and he never finished it.',
+    topics:{self:['I crawled. I read. I rested. The book is still overdue. || The coffin lid shifts a finger\'s width, and dust sighs out.'],
+      market:['In my day the pit was a garden. || A cold breath rises from the stone.'],others:['Vernon. Young, then. Kind. || Something inside the coffin taps twice.'],
+      unheard:['Speak to the dead in the tongue of the dead. || The coffin stays silent.']}},
 };
 // [topic, the button, what the crawler is taken to have said]
 export const TALK_TOPICS=[['self','Ask about themselves','Tell me about yourself.'],['market','Ask about the market','What is this market like?'],
   ['others','Ask about the others','What do you make of the others here?']];
 const MOODS=['cold and unwilling to help','wary','polite','friendly','fond, like an old friend'];
 export const moodOf=feel=>MOODS[feel<=-3?0:feel<0?1:feel<2?2:feel<4?3:4];
-// the request for the local AI: who they are, how they feel about this crawler, the last few lines, and what was just asked or said
-export function npcAsk(c,pid,{topic='',say=''}={}){
+// The language of a talk: what the crawler spoke in, what this person answers in (the app's reply rule) and whether the model is
+// asked at all. As in the app, nobody asks the model for a line the crawler can't follow anyway, except in Beast, Plant and Dead,
+// where everyone sees what the speaker does: those lines are fixed ones in the right language.
+export const personLanguages=pid=>PERSONAS[pid]?.languages||[DEFAULT_LANGUAGE];
+export function talkLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
+  const P=PERSONAS[pid];if(!P)return null;
+  const known=personLanguages(pid),{reply,heardKnown}=replyLanguage(known,spoken,remember(c,P.merchant||pid));
+  return {spoken,reply,heardKnown,askModel:isGesture(reply)||understands(c,reply)};
+}
+// the request for the local AI: who they are, how they feel about this crawler, the last few lines, what was just asked or said,
+// and, away from Worldspeech, the language of it all
+export function npcAsk(c,pid,{topic='',say='',lang=null}={}){
   const P=PERSONAS[pid];if(!P)return null;
   const mem=remember(c,P.merchant||pid),feel=feelingOf(c,P.merchant||pid);
-  return {speaker:'bazaar_'+pid,name:P.name,role:P.role,story:P.story,manner:P.manner,knows:P.knows,
+  const q={speaker:'bazaar_'+pid,name:P.name,role:P.role,story:P.story,manner:P.manner,knows:P.knows,
     secret:feel>=3?P.secret:'',mood:moodOf(feel),
     crawler:{name:c.name,race:raceOf(c.race)?.name||'',job:jobOf(c.job)?.name||'',level:c.level|0},
     history:(mem.log||[]).slice(-6),topic:say?'':topic,say:String(say).slice(0,140)};
+  if(lang&&(lang.reply!==DEFAULT_LANGUAGE||lang.spoken!==DEFAULT_LANGUAGE))
+    q.language={reply:languageName(lang.reply),style:isGesture(lang.reply)?lang.reply:isReal(lang.reply)?'real':'plain',
+      heard:lang.spoken!==DEFAULT_LANGUAGE||!lang.heardKnown?languageName(lang.spoken):'',understood:!!lang.heardKnown};
+  return q;
 }
 // tidy what the AI said into one spoken line, or null when it is unusable
 export function cleanLine(s){

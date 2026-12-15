@@ -1,7 +1,7 @@
 // node tools/bazaar_walk_test.mjs  -- a headless walk through the whole desert market (src/bazaar.js), no browser and no GPU.
 // Builds the room in node with a stub canvas, then plays it: signs the registry, walks the street, the plaza, both alleys, the
 // library square, the oasis garden, the gate and the caravan yard; buys a tome from Vernon, fills a jar at the oasis, gives it to
-// Gravel and casts in a bout. Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
+// Gravel and casts in a bout, picks languages and talks in them (Dead to the coffin, Vernonacular, Spanish it lacks, Beast to the camel). Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
 import assert from 'node:assert/strict';
 
 // ---- a stub 2D canvas: every drawing call is a no-op ----
@@ -54,6 +54,9 @@ const text=()=>hud.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 frame();press();assert.ok(!S.warn,'the warning goes away');
 route('to the registry',[[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
 for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=2;key('navRight')}
+// two languages besides Worldspeech: Dervish and Vernonacular to start; turning one never lands on the other
+assert.ok(text().includes('Language 1: ◀ Dervish')&&text().includes('Language 2: ◀ Vernonacular'),'the registry offers two languages');
+S.sel=8;key('navRight');assert.ok(text().includes('Language 1: ◀ Ward sign'),'turning Dervish skips Vernonacular, already picked');key('navLeft');
 choose('Sign the registry');assert.ok(text().includes('Magic Missile')||S.sub.includes('Magic Missile'),'a mage knows Magic Missile on signing');
 key('back');assert.equal(S.station,null);
 // take every job on the board
@@ -66,7 +69,25 @@ route('to the library square',[[0,-21],[-6,-27],[-10,-31],[-24,-31],[-31,-28]]);
 assert.ok(said.includes('Vernon\'s Library'),'the square says its name');
 route('to Vernon',[[-33.2,-31]]);lookAt(-35.7,1.4,-31);press();assert.equal(S.station,'library','Vernon\'s desk opens');
 assert.ok(text().includes('Burning Hands'),'the library lists its tomes');
-const before=gems;choose('Shield');assert.ok(gems===before-3,'a Shield tome costs 3 gems');choose('Talk');choose('Back');key('back');
+const before=gems;choose('Shield');assert.ok(gems===before-3,'a Shield tome costs 3 gems');choose('Talk');choose('Back');
+// the language tomes
+choose('Speak with Dead');choose('Speak with Animals');assert.equal(gems,before-11,'Speak with Dead and Speak with Animals cost 8 gems');
+assert.ok(saved.bazaar.crawler.tomes.includes('dead'),'the tome is kept');key('back');
+const settle=async()=>{await new Promise(r=>setTimeout(r,0));frame()};
+// Sir Pellam's coffin answers only in Dead, three questions a visit
+route('to the coffin',[[-30,-35.2]]);lookAt(-30,0.8,-36.6);press();assert.equal(S.station,'pellam','the coffin opens straight into talking');
+assert.ok(text().includes('Speak in: ◀ Dead'),'with the tome, the talk starts in Dead');
+for(let i=0;i<12&&!text().includes('Speak in: ◀ Worldspeech');i++){S.sel=4;key('navRight')}
+choose('Ask about themselves');assert.ok(S.act.includes('silent'),'spoken to in Worldspeech, the coffin stays silent');
+for(let i=0;i<12&&!text().includes('Speak in: ◀ Dead');i++){S.sel=4;key('navRight')}
+choose('Ask about themselves');await settle();
+assert.ok(S.line.includes('overdue')&&S.act.includes('coffin'),'in Dead, Sir Pellam answers: '+S.line+' / '+S.act);
+assert.ok(text().includes('2 questions left'),'one question used');key('back');
+// Quillon speaks Vernonacular, one of the crawler's picks
+route('to Quillon',[[-26.5,-28.1]]);lookAt(-26.5,1.3,-26.9);press();assert.equal(S.station,'quillon');
+assert.ok(text().includes('Speak in: ◀ Vernonacular'),'the talk starts in a language both know');
+choose('Ask about the market');await settle();
+assert.ok(S.line.includes('library')&&S.note==='In Vernonacular','Quillon is understood in Vernonacular: '+S.line);key('back');
 // the statue, the benches and the palms are solid
 route('round the square',[[-27,-34.5],[-34,-34],[-34,-27.5],[-27,-27.5]]);
 walkTo(-30,-31,3);assert.ok(Math.hypot(b.x+30,b.z+31)>1.2,'you cannot walk through the statue');
@@ -103,6 +124,13 @@ assert.ok(said.includes('The caravan yard'),'the yard says its name');
 route('round the yard',[[-4,-62],[-6,-69],[-3,-75],[5,-74],[13,-73],[13,-66],[4,-63]]);
 walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the fire');
 walkTo(-0.6,-64.5,3);lookAt(-1.8,1.4,-65.3);const n=said.length;press();assert.ok(said.length>n,'the caravan leader says something');
+// Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
+route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
+choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');
+// Old Barley the camel, with Speak with Animals
+route('to Barley',[[-4,-62],[-6,-69],[-5,-70.6]]);lookAt(-4.84,2.5,-72.08);press();assert.equal(S.station,'barley');
+assert.ok(text().includes('Speak in: ◀ Beast'),'the crawler talks to the camel in Beast');
+choose('Ask about the market');await settle();assert.ok(S.line.includes('Dates')&&S.act.includes('sniffs'),'the camel talks and sniffs: '+S.line);key('back');
 // you cannot leave the town over the yard's wall
 walkTo(30,-66,4);assert.ok(b.x<16,'the yard wall holds');
 

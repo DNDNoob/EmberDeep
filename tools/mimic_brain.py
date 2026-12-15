@@ -464,6 +464,17 @@ def _clip(v, n):
     return " ".join(str(v or "").split())[:n]
 
 
+# how someone with no words talks, as the DnD app tells its model (Beast, Plant, Dead); kept in step with src/ai/brain-prompts.js
+NPC_STYLES = ("plain", "real", "beast", "plant", "dead")
+NPC_GESTURE_INTROS = {
+    "beast": "You talk in animal sounds and body language (Beast). Only crawlers who can speak with animals understand your words; everyone else just sees what you do.",
+    "plant": "You talk in rustles, creaks and slow movement (Plant). Only crawlers who can speak with plants understand your words; everyone else just sees what you do. "
+             "You only know slow, local things: who walked past, weather, water, light, what grows and rots around you. You think in seasons, not minutes.",
+    "dead": "You are dead. A spell (Speak with Dead) gives your corpse a voice for a few questions (Dead). You only know what you knew in life, up to the moment you died. "
+            "Answer briefly, and often cryptically.",
+}
+
+
 def npc_line(q: dict) -> dict:
     """One spoken line from a market merchant in the desert door room, in character. Empty if the model does not answer."""
     name = _clip(q.get("name"), 40)
@@ -480,11 +491,27 @@ def npc_line(q: dict) -> dict:
         if isinstance(h, dict) and h.get("text"):
             lines.append(f'{name if h.get("who") == "npc" else who}: "{_clip(h.get("text"), 200)}"')
     say, topic = _clip(q.get("say"), 140), _clip(q.get("topic"), 12)
-    asked = (f'{who} says to you: "{say}"' if say else {
-        "self": f"{who} asks you about yourself.",
-        "market": f"{who} asks you what this market is like.",
-        "others": f"{who} asks what you think of the others in the market.",
-    }.get(topic, f"{who} greets you."))
+    # the language of the talk (the desert market's languages, src/market-languages.js); none means Worldspeech both ways
+    lang = q.get("language") if isinstance(q.get("language"), dict) else {}
+    reply, heard = _clip(lang.get("reply"), 24), _clip(lang.get("heard"), 24)
+    style = lang.get("style") if lang.get("style") in NPC_STYLES else ""
+    lost = bool(heard) and lang.get("understood") is False
+    if lost:
+        asked = (f"{who} says something to you in {heard} that you do not understand." if say else
+                 f"{who} tries to ask you something in {heard}, which you do not understand.")
+    else:
+        asked = (f'{who} says to you: "{say}"' if say else {
+            "self": f"{who} asks you about yourself.",
+            "market": f"{who} asks you what this market is like.",
+            "others": f"{who} asks what you think of the others in the market.",
+        }.get(topic, f"{who} greets you.")) + (f" They speak to you in {heard}." if heard else "")
+    gesture = bool(reply) and style in ("beast", "plant", "dead")
+    real = bool(reply) and style == "real"
+    plain = bool(reply) and style == "plain"
+    tongue = (NPC_GESTURE_INTROS[style] + ' Write your words in plain English in "line", and what you do as you say them in "action" (under 15 words, third person).\n' if gesture else
+              f'Write every word of your line in {reply}, never in English, and put the same line in plain English in "english".\n' if real else
+              f"You are speaking {reply}. Write your words in plain English; the game turns them into {reply} by itself, so never encode, cipher or translate them.\n" if plain else "")
+    extra = "action" if gesture else "english" if real else ""
     prompt = (
         f"You are {name}, {role}, in a busy desert market that dungeon crawlers find behind a strange door. Stay fully in character.\n"
         f"Your back story: {story}\n"
@@ -494,15 +521,18 @@ def npc_line(q: dict) -> dict:
            "You keep a secret, but you do not trust this crawler enough yet. If they pry, change the subject in character.\n")
         + f"You feel {mood} toward {who}" + (f", a {what}" if what else "") + ".\n"
         + ("The conversation so far:\n" + "\n".join(lines) + "\n" if lines else "")
-        + f"Now {asked}\n"
-        "Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, "
+        + f"Now {asked}\n" + tongue
+        + "Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, "
         "no emoji, no lists. Keep it friendly for all ages. Never mention being an AI, a model, a prompt or a game. "
         "If they ask about something you would not know, answer the way you would. If they are unkind, react in character.\n"
         f"Set warmth to 1 if {who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n"
-        'Answer with JSON only: {"line": "...", "warmth": 0}'
+        'Answer with JSON only: {"line": "...", ' + (f'"{extra}": "...", ' if extra else "") + '"warmth": 0}'
     )
-    schema = {"type": "object", "properties": {"line": {"type": "string"}, "warmth": {"type": "integer", "enum": [-1, 0, 1]}},
-              "required": ["line", "warmth"]}
+    props = {"line": {"type": "string"}}
+    if extra:
+        props[extra] = {"type": "string"}
+    props["warmth"] = {"type": "integer", "enum": [-1, 0, 1]}
+    schema = {"type": "object", "properties": props, "required": ["line"] + ([extra] if extra else []) + ["warmth"]}
     out = chat_json(prompt, schema, temperature=0.8, predict=140)
     if not out:
         return {}
@@ -510,7 +540,12 @@ def npc_line(q: dict) -> dict:
     if not line or len(line) > 400:
         return {}
     w = out.get("warmth")
-    return {"line": line, "warmth": w if w in (-1, 0, 1) else 0}
+    res = {"line": line, "warmth": w if w in (-1, 0, 1) else 0}
+    if extra:
+        x = " ".join(str(out.get(extra) or "").split())
+        if x and len(x) <= 400:
+            res[extra] = x
+    return res
 
 
 class Handler(BaseHTTPRequestHandler):
