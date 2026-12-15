@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-15',title:'Meet the System AI',body:'A new computer in the lobby answers your questions about Door Simulator out loud. Ask it about controls, creatures, items and more. It keeps the strange doors\' secrets to itself.'},
   {date:'2026-12-15',title:'On-device AI fixed on newer graphics cards',body:'"Run AI on this computer" was giving scrambled answers on some newer graphics cards. That is fixed, and answers come back properly (and quickly) again.'},
   {date:'2026-12-15',title:'More reliable Fabricator previews',body:'The Fabricator can now finish local prop previews on computers where it used to trip on its own answer.'},
   {date:'2026-12-15',title:'The Fabricator can plan with the AI helper',

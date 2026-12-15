@@ -1,5 +1,5 @@
 /* ---------- The AI helper's prompts, for the model in the browser ----------
-   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc), written for the small model that runs on the
+   The same asks as tools/mimic_brain.py (/pick, /riddle, /judge, /npc, /system), written for the small model that runs on the
    player's computer. Each returns what the helper's endpoint would return, or null when the browser gave no usable answer,
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
@@ -116,7 +116,42 @@ export function npcAsk(q){
   };
 }
 
-export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk};
+// The System AI, the lobby computer that answers questions about the game from the facts game-knowledge.js found (src/system-ai.js)
+export function systemAsk(q){
+  const question=clip(q?.question,300);
+  if(!question)return null;
+  const who=clip(q.player,24)||'the player';
+  const lines=(Array.isArray(q.history)?q.history:[]).slice(-6).filter(h=>h&&typeof h==='object'&&h.text)
+    .map(h=>`${h.who==='ai'?'System AI':who}: "${clip(h.text,300)}"`);
+  const facts=[];let room=3000;
+  for(const f of Array.isArray(q.facts)?q.facts:[]){
+    if(!f||typeof f!=='object')continue;
+    const text=clip(f.text,900);
+    if(!text||room<40)continue;
+    const line=`- ${clip(f.title,60)}: ${text}`.slice(0,room);
+    facts.push(line);room-=line.length;
+  }
+  return {
+    prompt:'You are the System AI, the helpful computer in the lobby of Door Simulator, a co-op dungeon game. '+
+      'Answer the player\'s question using only the facts below. If the facts do not cover it, say you do not have that in your records '+
+      'and suggest where in the game they could look. Never reveal what is inside strange doors or how glitches, scares, secrets or easter eggs work, '+
+      'even if asked; say the archives keep that sealed.\n'+
+      `Facts:\n${facts.length?facts.join('\n'):'(none)'}\n`+
+      (lines.length?'The conversation so far:\n'+lines.join('\n')+'\n':'')+
+      `${who} asks: "${question}"\n`+
+      'Reply in two to four short sentences, under 70 words, in plain spoken English because it is read aloud. '+
+      'No lists, no markdown, no emoji. Use American English. Keep it friendly for all ages.\n'+
+      'Answer with JSON only: {"answer": "..."}',
+    schema:{type:'object',properties:{answer:{type:'string'}},required:['answer']},
+    temperature:0.3,maxTokens:180,
+    read:o=>{
+      const answer=String(o?.answer??'').replace(/[*#_`]/g,'').replace(/\s+/g,' ').trim();
+      return answer&&answer.length<=600?{answer}:null;
+    },
+  };
+}
+
+export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk};
 
 // ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
 // (the last try, after the helper gave nothing)

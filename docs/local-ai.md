@@ -7,6 +7,7 @@ server when the browser can't keep up. With both unavailable, the built-in lines
 | Job | Model in the browser | Download | License | Falls back to |
 |---|---|---|---|---|
 | Merchants' lines, riddles, judging answers, the mimic's pick | Qwen3 1.7B (WebLLM, `Qwen3-1.7B-q4f16_1-MLC`, or `q4f32_1` without `shader-f16`) | about 1 GB, about 2 GB of graphics memory | Apache-2.0 | the AI helper, then built-in lines |
+| System AI answers (the lobby's fourth computer) | Qwen3 1.7B (same model as above) | the same download | Apache-2.0 | the AI helper (`/system`), then the archives only (the best matching facts, read aloud) |
 | Live NPC voices | Kokoro 82M v1.0 (kokoro-js; WebGPU fp32, otherwise WebAssembly q8) | about 330 MB on WebGPU, about 90 MB without | Apache-2.0 | the voice server, then captions |
 | The Fabricator's text props | Qwen2.5 Coder 1.5B (WebLLM, `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`), only once the Fabricator is opened | about 0.9 GB | Apache-2.0 | the fabrication service |
 
@@ -41,7 +42,7 @@ nobody installs anything.
 
 - Order for a guest: the model in their browser, then the host's AI, then their own helper address (only useful on
   the host's home network). Voices: Kokoro in their browser, then the host's voice server, then their own.
-- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, and a spoken line), checks every
+- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, `/system`, and a spoken line), checks every
   field, caps the size (16,000 characters of JSON, 400 characters of speech, 4 MB of audio back), and limits each guest
   to 2 asks waiting, 20 asks and 40 spoken lines a minute, with 4 at a time for the whole room.
 - When someone else hosts, or the host shares nothing, guests use their own computer or the built-in lines.
@@ -65,3 +66,14 @@ nobody installs anything.
 
 The player's voice clips are still transcribed by the helper (Whisper doesn't run in the browser here), and copying a
 player's voice still needs the voice server.
+
+## The System AI
+
+The fourth lobby computer answers questions about the game. `src/ai/game-knowledge.js` builds short topic chunks from the
+game's own registries (controls, Update Log, floors, creatures, bosses, potions, weapons) and `findFacts` picks the best
+few for a question. The `/system` ask (`systemAsk` in `src/ai/brain-prompts.js`, `system_answer` in `tools/mimic_brain.py`)
+gives them to the model with the last few turns. The order is the browser model, the host's AI, the AI helper; with none
+of them the System AI reads the best matching chunk (the status line says "archives only"). Strange doors, glitches, scares,
+secrets and easter eggs are never in the facts. Answers are spoken in the `system_ai` voice (a catalog speaker with an
+optional digital timbre in `src/npc-voice.js`), even with Live NPC voices off, while the player's own "Speak answers" is on.
+`node tools/system_ai_check.mjs` checks the facts and the ask.

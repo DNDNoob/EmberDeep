@@ -205,7 +205,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   for(const [id,x,z,name,sub] of [
     ['settings',-9.35,13.95,'Settings','Run setup · audio · graphics'],
     ['guide',9.35,13.95,'Field Guide','Controls · records · achievements'],
-    ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator']
+    ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator'],
+    ['sysai',-15.35,13.95,'System AI','Ask anything about the game']
   ]){
     const settings=id==='settings',f=-1;
     const w=terminalWidth,h=terminalHeight,y=1.92;
@@ -217,9 +218,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     box(desk,iron,0,y,-0.46,w+0.55,h+0.39,0.84);
     box(desk,brass,0,y,-0.13,w+0.25,h+0.22,0.25);
     box(desk,black,0,y,-0.021,w+0.045,h+0.045,0.039);
+    const ai=id==='sysai';   // the System AI's screen shows the latest question and answer in violet, in small lines
     const screen=worldSign(desk,id==='news'?newsIdle():[name,'READY  /  '+sub],0,y,0.012,w,h,{
-      color:id==='settings'?'#a9e5d7':id==='news'?'#bcd9f4':'#f4d9ab',background:'#101b20',border:'#345453',
-      font:'600 57px monospace',subFont:'500 20px monospace'
+      color:id==='settings'?'#a9e5d7':id==='news'?'#bcd9f4':ai?'#d2c4ff':'#f4d9ab',background:ai?'#14112a':'#101b20',border:ai?'#5b4f93':'#345453',
+      font:ai?'600 38px monospace':'600 57px monospace',subFont:ai?'500 21px monospace':'500 20px monospace',
+      ...(ai?{linePositions:[34,80,118,148,178,208]}:{})
     });
     stationLabels[id]={name,sub,screen,text:'',idle:id==='news'?newsIdle:null};
     const panelBase=box(desk,iron,0,0.49,0.27,w*.80,0.17,0.61);
@@ -843,6 +846,14 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       restoreCamera();
     }
   }
+  // The System AI's screen: its title and lines of the latest exchange, shown whenever nobody is standing at the terminal
+  function setStationLines(id,lines){
+    const label=stationLabels[id];
+    if(!label||!Array.isArray(lines))return;
+    label.idle=()=>lines;
+    if(!label.text)label.screen.setLabel(lines);
+  }
+  const stationPos=id=>terminals[id]?{x:terminals[id].x,z:terminals[id].z}:null;
   function markNewsSeen(){
     if(newsSeen)return;
     newsSeen=true;
@@ -863,7 +874,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const min=orrery.reach(study)*0.45,max=Math.max(1.6,orrery.reach(study)*8);
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
-  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
+  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
     intro,wakeIntro(){intro?.wakeAlarm()},fabrication,
     setFabricationActivity(id,name,phase,asset){
       const activity={name,phase,asset,updated:performance.now()};

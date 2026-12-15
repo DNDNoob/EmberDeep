@@ -1,7 +1,7 @@
 /* ---------- AI on the player's own computer ----------
    With "Run AI on this computer" on (Settings, off until the player turns it on, because the first use downloads
    about 1.3 GB), the game tries models in the browser before anything else:
-     text   Qwen3 1.7B through WebLLM (WebGPU): the mimic's picks, riddles, the desert market's merchants
+     text   Qwen3 1.7B through WebLLM (WebGPU): the mimic's picks, riddles, the desert market's merchants, the lobby System AI's answers
      voice  Kokoro 82M through kokoro-js: live NPC lines
      props  Qwen2.5 Coder 1.5B for the Fabricator's planner, downloaded only when the Fabricator is used
    Each model is timed much like tools/mimic_brain.py, with more room because the game draws on the same graphics card:

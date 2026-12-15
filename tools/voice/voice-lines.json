@@ -309,6 +309,14 @@
     "src/bazaar.js",
     "src/bazaar-rules.js"
    ]
+  },
+  "system_ai": {
+   "name": "The System AI",
+   "description": "The lobby computer that answers questions about the game aloud. Friendly, precise, synthetic young adult female voice, even measured pace.",
+   "files": [
+    "src/system-ai.js",
+    "src/ai/game-knowledge.js"
+   ]
   }
  },
  "lines": [
@@ -3164,6 +3172,46 @@
    "source": "src/mimic-voices.js",
    "dynamic": false,
    "currently_voiced": "none"
+  },
+  {
+   "id": "system_ai.greet.01",
+   "speaker": "system_ai",
+   "text": "System AI online. Ask me anything about Door Simulator.",
+   "context": "Opening the System AI terminal in the lobby",
+   "source": "src/system-ai.js",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Not recorded yet; spoken live until a clip is added"
+  },
+  {
+   "id": "system_ai.think.01",
+   "speaker": "system_ai",
+   "text": "Checking the archives.",
+   "context": "Waiting for an answer to a question",
+   "source": "src/system-ai.js",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Not recorded yet; spoken live until a clip is added"
+  },
+  {
+   "id": "system_ai.unsure.01",
+   "speaker": "system_ai",
+   "text": "I couldn't find that in my records. Try asking another way.",
+   "context": "No answer and no matching archive entry",
+   "source": "src/system-ai.js",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Not recorded yet; spoken live until a clip is added"
+  },
+  {
+   "id": "system_ai.offline.01",
+   "speaker": "system_ai",
+   "text": "My language core is offline right now, so here is what the archives say.",
+   "context": "No AI answered; an archive entry follows",
+   "source": "src/system-ai.js",
+   "dynamic": false,
+   "currently_voiced": "none",
+   "note": "Not recorded yet; spoken live until a clip is added"
   }
  ],
  "spelling_flags": [],
