@@ -12,7 +12,7 @@ pre{white-space:pre-wrap;word-break:break-all}
 <h4>Result JSON</h4>
 <pre id="result"></pre>
 <script type="module">
-/* URL params: wl, model, label, wgslOnly=1, nowgsl=1, nosub=1, post */
+/* URL params: wl, model, label, wgslOnly=1, nowgsl=1, nosub=1, lib=<model_lib url>, json=1, post */
 const Q = new URLSearchParams(location.search);
 const P = {
   wl: Q.get('wl') || '0.2.89',
@@ -21,6 +21,8 @@ const P = {
   wgslOnly: Q.get('wgslOnly') === '1',
   nowgsl: Q.get('nowgsl') === '1',
   nosub: Q.get('nosub') === '1',
+  lib: Q.get('lib') || '',
+  json: Q.get('json') === '1',
   post: Q.get('post') || '/result',
 };
 const R = {
@@ -468,8 +470,30 @@ const PROMPTS = [
   'Count from 1 to 10, separated by spaces.',
   'Repeat this exactly: The quick brown fox jumps over the lazy dog.',
 ];
+const extraBody = () => (/qwen3/i.test(P.model) ? { extra_body: { enable_thinking: false } } : {});
+const JSON_SCHEMA = JSON.stringify({ type: 'object', properties: { name: { type: 'string' }, parts: { type: 'array', items: { type: 'object', properties: { shape: { type: 'string', enum: ['box', 'cylinder', 'sphere'] }, size: { type: 'array', items: { type: 'number' } } }, required: ['shape', 'size'] } } }, required: ['name', 'parts'] });
+async function runJsonTest(engine, L) {
+  const J = L.jsonTest = { reply: null, parsed: false, error: null, grammarError: false, ms: null };
+  const t1 = performance.now();
+  try {
+    status('chat: json grammar request');
+    try { await engine.resetChat(); } catch (e) { /* ignore */ }
+    const res = await engine.chat.completions.create({
+      messages: [{ role: 'system', content: 'You plan simple 3D props. Reply with JSON only.' }, { role: 'user', content: 'Plan a wooden chair.' }],
+      temperature: 0, max_tokens: 120, stream: false,
+      response_format: { type: 'json_object', schema: JSON_SCHEMA }, ...extraBody(),
+    });
+    J.reply = res.choices[0].message.content; J.finish = res.choices[0].finish_reason;
+    try { JSON.parse(J.reply); J.parsed = true; } catch (e) { J.parseError = String(e.message || e).slice(0, 200); }
+  } catch (e) {
+    J.error = errObj(e);
+    J.grammarError = /grammar matcher rejected|invalid token id|failed to sample/i.test(J.error.message);
+  }
+  J.ms = Math.round(performance.now() - t1);
+  say('JSON test: parsed=' + J.parsed + (J.grammarError ? ' GRAMMAR-ERROR' : '') + '  ' + JSON.stringify(J.reply) + (J.error ? ' ERROR ' + J.error.message.slice(0, 300) : ''), J.parsed ? 'good' : 'bad');
+}
 async function runLLM() {
-  const L = R.llm = { wl: P.wl, model: P.model, replies: [], initMs: null, ok: false, lastProgress: '' };
+  const L = R.llm = { wl: P.wl, model: P.model, modelLib: null, libOverridden: !!P.lib, replies: [], jsonTest: null, initMs: null, ok: false, lastProgress: '' };
   if (P.nosub) { applyNoSub(L); say('nosub: subgroups hidden from web-llm'); }
   status('importing web-llm ' + P.wl);
   const url = 'https://cdn.jsdelivr.net/npm/@mlc-ai/web-llm@' + P.wl + '/+esm';
@@ -478,13 +502,25 @@ async function runLLM() {
     const mod = await import(url);
     L.exports = Object.keys(mod).length;
     let lastT = 0;
+    const base = mod.prebuiltAppConfig;
+    const entry = base && base.model_list && base.model_list.find(m => m.model_id === P.model);
+    L.modelLib = entry ? entry.model_lib : null;
+    const cfg = {};
+    if (P.lib) {
+      if (!base || !entry) throw new Error('lib override: model ' + P.model + ' not in prebuiltAppConfig of web-llm ' + P.wl);
+      const appConfig = JSON.parse(JSON.stringify(base));
+      appConfig.model_list.find(m => m.model_id === P.model).model_lib = P.lib;
+      cfg.appConfig = appConfig;
+      L.modelLib = P.lib;
+    }
+    say('model_lib = ' + L.modelLib + (P.lib ? ' (override)' : ''));
     const t0 = performance.now();
-    engine = await mod.CreateMLCEngine(P.model, {
+    engine = await mod.CreateMLCEngine(P.model, Object.assign(cfg, {
       initProgressCallback: r => {
         L.lastProgress = String((r && r.text) || '');
         const n = performance.now(); if (n - lastT > 500) { lastT = n; status('loading ' + P.model + ': ' + L.lastProgress.slice(0, 160)); }
       },
-    });
+    }));
     L.initMs = Math.round(performance.now() - t0);
     say('engine ready in ' + L.initMs + ' ms');
     for (const f of ['getGPUVendor', 'getMaxStorageBufferBindingSize']) { try { if (engine[f]) L[f] = await engine[f](); } catch (e) { /* ignore */ } }
@@ -494,7 +530,7 @@ async function runLLM() {
       const t1 = performance.now();
       try {
         await engine.resetChat();
-        const res = await engine.chat.completions.create({ messages: [{ role: 'user', content: p }], temperature: 0, stream: false, max_tokens: 24 });
+        const res = await engine.chat.completions.create({ messages: [{ role: 'user', content: p }], temperature: 0, stream: false, max_tokens: 24, ...extraBody() });
         rec.reply = res.choices[0].message.content; rec.finish = res.choices[0].finish_reason; rec.usage = res.usage || null;
       } catch (e) { rec.error = errObj(e); }
       rec.ms = Math.round(performance.now() - t1);
@@ -502,6 +538,7 @@ async function runLLM() {
       L.replies.push(rec);
       say('Q: ' + p + '\nA: ' + JSON.stringify(rec.reply) + '  (' + rec.ms + ' ms)' + (rec.error ? ' ERROR ' + rec.error.message : '') + (rec.stats ? '\n   ' + rec.stats : ''));
     }
+    if (P.json) await runJsonTest(engine, L);
     const r0 = (L.replies[0] && L.replies[0].reply) || '', r1 = (L.replies[1] && L.replies[1].reply) || '';
     L.ok = r0.toLowerCase().includes('paris') && r1.includes('1 2 3');
     say('llm ok = ' + L.ok, L.ok ? 'good' : 'bad');
@@ -515,7 +552,8 @@ function summarize() {
   const r0 = R.llm && R.llm.replies[0];
   R.summary = {
     adapter: adapterName(R.adapters.default), probe: r0 ? (r0.reply !== undefined ? r0.reply : 'ERROR') : (R.llm && R.llm.error ? 'ERROR: ' + R.llm.error.message.slice(0, 80) : null),
-    ok: R.wgslOnly ? null : !!(R.llm && R.llm.ok), failedWgsl: failed, errors: R.errors.length,
+    ok: R.wgslOnly ? null : !!(R.llm && R.llm.ok),
+    modelLib: R.llm ? R.llm.modelLib : null, jsonOk: R.llm && R.llm.jsonTest ? !!R.llm.jsonTest.parsed : null, failedWgsl: failed, errors: R.errors.length,
   };
 }
 async function post(obj) {
