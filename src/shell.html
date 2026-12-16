@@ -816,6 +816,8 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <div class="row tc"><button id="retryBtn" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none">SAME SEED</button></div>
 </div>
 
+<script>/* the game script is big: a choice made in the "Run AI on this computer" control before it has started is kept here and applied by it (game.js, "Run AI on this computer") */
+window.__earlyAi={};document.addEventListener('change',e=>{const t=e.target;if(!window.__earlyAi)return;if(t.classList?.contains('localAiChk'))window.__earlyAi.localAi=t.checked},true);</script>
 <script>/*BUNDLE*/</script>
 </body>
 </html>
