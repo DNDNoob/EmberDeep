@@ -27,3 +27,4 @@ import './weapons.js';
 import './wheel.js';
 import './world.js';
 export {handleMessage,queuedInLift,listMessages,defineMessages} from './registry.js';
+import './room-builder.js';
