@@ -4,6 +4,7 @@
 // Every function that rolls takes rng (a ()=>0..1 function, e.g. mulberry32 from src/lib/rng.js) so a test can fix the dice.
 
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
+import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -63,11 +64,14 @@ export function shiftPoint(c,s,dir){
 // a crawler made with points rolls with disadvantage on a stat it put nothing into (its score is 10 or less)
 export const disadvantage=(c,s)=>!!c?.points&&stat(c,s)<=10;
 // a d20 for a check or attack with a stat: two dice, the lower one, with disadvantage
-export const d20=(rng,c,s)=>{const a=roll(rng,20);return disadvantage(c,s)?Math.min(a,roll(rng,20)):a};
+// worn items that raise a stat ({id,name}), so a roll with that stat counts as boosted by them (the app's boostedRolls)
+export const boostedBy=(c,s)=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(it.bonus?.[s]|0)>0).map(it=>({id:it.id,name:it.name}));
+// every d20 the crawler rolls is counted in their stats (src/market-stats.js)
+export const d20=(rng,c,s)=>{const a=roll(rng,20),worse=disadvantage(c,s),d=worse?Math.min(a,roll(rng,20)):a;d20Rolled(c,{d,stat:s,worse,boosted:boostedBy(c,s)});return d};
 export function newCrawler(rng,opt={}){
   const points=opt.base?null:{...Object.fromEntries(STATS.map(s=>[s,2])),...(opt.points||{})};
   return {v:1,name:opt.name||randomName(rng),race:opt.race||RACES[Math.floor(rng()*RACES.length)].id,job:opt.job||JOBS[Math.floor(rng()*JOBS.length)].id,
-    base:opt.base||baseFromPoints(points),...(points?{points}:{}),level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},made:false};
+    base:opt.base||baseFromPoints(points),...(points?{points}:{}),level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},stats:{},made:false};
 }
 // the score with the race bonus and gear added
 export function stat(c,s){
@@ -88,7 +92,7 @@ export function armorClass(c){
 // adds XP and returns how many levels were gained
 export function gainXp(c,n){
   c.xp=(c.xp|0)+n;let up=0;
-  while(c.level<MAX_LEVEL&&c.xp>=LEVEL_XP[c.level]){c.level++;up++}
+  while(c.level<MAX_LEVEL&&c.xp>=LEVEL_XP[c.level]){c.level++;up++;addMoment(c,'Reached level '+c.level)}
   return up;
 }
 
@@ -138,7 +142,7 @@ export function stowItem(c,id){
   if(it.gems)return {gems:it.gems,worn:false};
   c.gear??={};c.pack??=[];
   const old=c.gear[it.slot];
-  if(itemScore(it)>itemScore(itemOf(old))){if(old)c.pack.push(old);c.gear[it.slot]=id;return {gems:0,worn:true}}
+  if(itemScore(it)>itemScore(itemOf(old))){if(old)c.pack.push(old);c.gear[it.slot]=id;bump(c,'gearSwaps');return {gems:0,worn:true}}
   c.pack.push(id);return {gems:0,worn:false};
 }
 
@@ -417,7 +421,7 @@ export function talk(c,id,action,rng){
     return {line:feel<=-3?m.sour:m.hello[Math.min(m.hello.length-1,mem.met>1?(feel>=2?2:1):0)]};
   }
   if(action==='chat'){
-    const n=mem.chatN|0;mem.chatN=n+1;const line=m.chat[n%m.chat.length];
+    const n=mem.chatN|0;mem.chatN=n+1;const line=m.chat[n%m.chat.length];bump(c,'npcLines');
     if(!mem.chatted){mem.chatted=true;mem.feel=Math.min(5,feel+1)}
     return {line};
   }
@@ -425,9 +429,12 @@ export function talk(c,id,action,rng){
     const d=d20(rng,c,'CHA'),bonus=statMod(c,'CHA'),dc=m.dc-feel,total=d+bonus,ok=d===20||(d!==1&&total>=dc);
     mem.haggled++;
     mem.feel=Math.max(-5,Math.min(5,feel+(ok?1:-1)));
+    bump(c,'haggles');bump(c,'noncombatRolls');bump(c,ok?'checksPassed':'checksFailed');
+    if(ok){bump(c,'haggleWins');addMoment(c,'Talked '+m.name+' into a better price')}
     return {line:pick(rng,ok?m.win:m.lose),roll:d,bonus,total,dc,ok,discount:ok?1:0};
   }
   if(action==='secret'){
+    bump(c,'npcLines');
     if(feel>=3){mem.secret=true;return {line:m.secret,ok:true}}
     return {line:pick(rng,m.deflect),ok:false};
   }
@@ -452,6 +459,7 @@ export function completeQuest(c,id){if(c.quests?.[id]==='taken'){c.quests[id]='d
 export function payQuest(c,id){
   const q=questOf(id);if(!q||c.quests?.[id]!=='done')return null;
   c.quests[id]='paid';
+  bump(c,'questsFinished');addMoment(c,'Finished the quest '+q.name);
   return {gems:q.gems,xp:q.xp,levels:gainXp(c,q.xp)};
 }
 
@@ -466,20 +474,43 @@ export function startBout(c,rng){
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX'),theirs=roll(rng,20)+1;
   const B={you,foe,round:1,turn:mine>=theirs?'you':'foe',special:true,dodge:false,mocked:false,shield:false,bonus:false,over:null,log:[]};
   B.log.push('Initiative: you '+mine+', '+foe.name+' '+theirs+'. '+(B.turn==='you'?'You go first.':foe.name+' goes first.'));
-  if(B.turn==='foe')foeTurn(B,rng);
+  bump(c,'combatsFought');
+  if(B.turn==='foe')foeTurn(B,rng,c);
   return B;
 }
 function hitRoll(rng,twice,worse){const a=roll(rng,20);if(!twice)return a;const b=roll(rng,20);return worse?Math.min(a,b):Math.max(a,b)}
-function foeTurn(B,rng){
+// the bout's end, counted once: rounds fought, fights survived (still standing: won or yielded), and the final blow
+function endBout(B,c,how,src){
+  if(B.over)return;B.over=how;if(!c)return;
+  bump(c,'roundsFought',B.round);
+  if(how!=='lost')bump(c,'combatsSurvived');
+  if(how==='won'){
+    bump(c,'killingBlows');bump(c,'combatEndingBlows');bumpIn(c,'killsByMob',B.foe.name);
+    if(src)bumpSource(c,src.kind,src.id,src.name,'kills');
+    addMoment(c,'Landed the final blow on '+B.foe.name+(src?' with '+src.name:''));
+  }
+}
+// worn items that add armor ({id,name}) and how much they add
+const armorGear=c=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(it.bonus?.AC|0)>0);
+function foeTurn(B,rng,c){
   if(B.over)return;
   const f=B.foe,d=hitRoll(rng,B.dodge||B.mocked,true),total=d+f.hit,ac=B.you.ac+(B.shield?SHIELD_AC:0);
   if(d!==1&&(d===20||total>=ac)){
-    const dmg=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0));
+    const dmg=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0)),before=B.you.hp;
     B.you.hp=Math.max(0,B.you.hp-dmg);
     B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+'.');
-  }else B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
+    if(c)hpLost(c,{before,after:B.you.hp,max:B.you.max,by:f.name});
+  }else{
+    B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
+    // a swing that would have hit without the Shield spell, or without the armor on the crawler's gear, was turned aside by it
+    if(c&&d!==1){
+      const gear=armorGear(c),gearAc=gear.reduce((a,it)=>a+it.bonus.AC,0);
+      if(B.shield&&total>=B.you.ac)bumpSource(c,'spells','shield',spellOf('shield').name,'hitsDeflected');
+      else if(gearAc&&total>=B.you.ac-gearAc&&total<B.you.ac)for(const it of gear)bumpSource(c,'items',it.id,it.name,'hitsDeflected');
+    }
+  }
   B.dodge=false;B.mocked=false;B.shield=false;B.bonus=false;
-  if(B.you.hp<=0){B.over='lost';B.log.push('You go down in the sand.');return}
+  if(B.you.hp<=0){endBout(B,c,'lost');B.log.push('You go down in the sand.');return}
   B.turn='you';B.round++;
 }
 // action: 'attack' | 'special' | 'dodge' | 'yield' | 'cast:<spell id>'. Returns false when it is not your turn, the bout is over,
@@ -487,45 +518,56 @@ function foeTurn(B,rng){
 export function boutAction(B,c,action,rng){
   if(B.over||B.turn!=='you')return false;
   const job=jobOf(c.job),f=B.foe,am=statMod(c,job.atk);
+  // what the stats call this move: the plain attack, the trade's special, or a spell
+  let src={kind:'attacks',id:'attack',name:'Attack'};
+  const dealt=n=>{const was=f.hp;f.hp=Math.max(0,f.hp-n);const got=was-f.hp;
+    bump(c,'damageDealt',got);bumpSource(c,src.kind,src.id,src.name,'hits');bumpSource(c,src.kind,src.id,src.name,'damage',got);bumpSource(c,src.kind,src.id,src.name,'biggestHit',got)};
+  const healed=n=>{const was=B.you.hp;B.you.hp=Math.min(B.you.max,B.you.hp+n);const got=B.you.hp-was;
+    bump(c,'healingDone',got);bump(c,'healingReceived',got);bumpSource(c,src.kind,src.id,src.name,'healing',got);return got};
   const strike=({bonus=0,twice=false,dmg})=>{
     // disadvantage on a stat with no points; a Sneak Strike's second die cancels it out
     const worse=disadvantage(c,job.atk),d=worse&&!twice?hitRoll(rng,true,true):hitRoll(rng,twice&&!worse,false),total=d+am+bonus;
+    bumpSource(c,src.kind,src.id,src.name,'uses');
+    d20Rolled(c,{d,stat:job.atk,worse:worse&&!twice,boosted:boostedBy(c,job.atk)});
+    if(d===20)addMoment(c,'Rolled a natural 20 attacking with '+src.name);
     if(d!==1&&(d===20||total>=f.ac)){
       const n=Math.max(1,dmg()+(d===20?roll(rng,job.die):0));
-      f.hp=Math.max(0,f.hp-n);
+      dealt(n);
       B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and hit'+(d===20?' (critical)':'')+' for '+n+'.');
       return true;
     }
     B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and miss.');return false;
   };
+  const turnDone=()=>bump(c,'turnsTaken');
   if(action.startsWith?.('cast:')){
     const sp=spellOf(action.slice(5));if(!sp||!knowsSpell(c,sp.id))return false;
     const cost=manaCost(c,sp.id);if((B.you.mana|0)<cost||(sp.action==='bonus'&&B.bonus))return false;
     B.you.mana-=cost;castSpell(c,sp.id);
-    if(sp.id==='missile'){const n=rollN(rng,3,4)+3;f.hp=Math.max(0,f.hp-n);B.log.push('Three glowing darts strike '+f.name+' for '+n+'.')}
+    src={kind:'spells',id:sp.id,name:sp.name};bumpSource(c,'spells',sp.id,sp.name,'uses');
+    if(sp.id==='missile'){const n=rollN(rng,3,4)+3;dealt(n);B.log.push('Three glowing darts strike '+f.name+' for '+n+'.')}
     else if(sp.id==='burning'){
       const dc=spellDc(c),save=roll(rng,20)+f.save,full=rollN(rng,3,6),n=save>=dc?Math.floor(full/2):full;
-      f.hp=Math.max(0,f.hp-n);B.log.push('Flame fans from your hands. '+f.name+' rolls '+save+' against '+dc+(save>=dc?', half':'')+': '+n+' damage.');
-    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'));B.you.hp=Math.min(B.you.max,B.you.hp+n);B.log.push('Warm light knits you up for '+n+'.')}
+      dealt(n);B.log.push('Flame fans from your hands. '+f.name+' rolls '+save+' against '+dc+(save>=dc?', half':'')+': '+n+' damage.');
+    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'));healed(n);B.log.push('Warm light knits you up for '+n+'.')}
     else if(sp.id==='shield'){B.shield=true;B.bonus=true;B.log.push('A pane of force hums in front of you (+'+SHIELD_AC+' armor until '+f.name+' swings).');return true}
-    if(f.hp<=0){B.over='won';B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
-    B.turn='foe';foeTurn(B,rng);return true;
+    if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
+    turnDone();B.turn='foe';foeTurn(B,rng,c);return true;
   }
-  if(action==='yield'){B.over='yielded';B.log.push('You raise a hand. The crowd boos, kindly.');return true}
+  if(action==='yield'){endBout(B,c,'yielded');B.log.push('You raise a hand. The crowd boos, kindly.');return true}
   if(action==='dodge'){B.dodge=true;B.log.push('You keep your guard up.')}
   else if(action==='attack')strike({dmg:()=>roll(rng,job.die)+am});
   else if(action==='special'){
     if(!B.special)return false;
-    B.special=false;const s=job.special.id;
+    B.special=false;const s=job.special.id;src={kind:'attacks',id:s,name:job.special.name};
     if(s==='haymaker')strike({bonus:-2,dmg:()=>roll(rng,job.die)+am+4});
     else if(s==='sneak')strike({twice:true,dmg:()=>roll(rng,job.die)+roll(rng,6)+am});
     else if(s==='firebolt')strike({dmg:()=>rollN(rng,2,6)});
     else if(s==='mockery'){if(strike({dmg:()=>roll(rng,6)}))B.mocked=true}
     else if(s==='aimed')strike({bonus:3,dmg:()=>roll(rng,10)});
-    else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'));B.you.hp=Math.min(B.you.max,B.you.hp+n);B.log.push('You mend for '+n+'.')}
+    else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'));bumpSource(c,src.kind,src.id,src.name,'uses');healed(n);B.log.push('You mend for '+n+'.')}
   }else return false;
-  if(f.hp<=0){B.over='won';B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
-  B.turn='foe';foeTurn(B,rng);
+  if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
+  turnDone();B.turn='foe';foeTurn(B,rng,c);
   return true;
 }
 
