@@ -307,5 +307,9 @@ export const VOICE_LINES={
   "mimic_4.lure.07":["mimic_4","Is that you? Come closer, I can't see.",0],
   "mimic_4.lure.08":["mimic_4","I found the stairs! Over here!",0],
   "mimic_4.lure.09":["mimic_4","Don't go that way. Come to me.",0],
-  "mimic_4.lure.10":["mimic_4","I've been lost for so long. Is anyone there?",0]
+  "mimic_4.lure.10":["mimic_4","I've been lost for so long. Is anyone there?",0],
+  "system_ai.greet.01":["system_ai","System AI online. Ask me anything about Door Simulator.",0],
+  "system_ai.think.01":["system_ai","Checking the archives.",0],
+  "system_ai.unsure.01":["system_ai","I couldn't find that in my records. Try asking another way.",0],
+  "system_ai.offline.01":["system_ai","My language core is offline right now, so here is what the archives say.",0]
 };

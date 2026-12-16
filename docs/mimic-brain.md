@@ -78,6 +78,10 @@ Body:
 A merchant in the desert market door talking to the crawler. The back stories live in `src/bazaar-rules.js` (`PERSONAS`). `topic` is `self`, `market` or `others` when the crawler picked a question; `say` is what they typed instead (140 characters at most). `secret` is empty until the merchant likes the crawler enough. `history` is the last few lines between them.
 Reply: `{"line": "...", "warmth": 1}`. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
 
+`POST /emberdeep/system`
+Body: `{"question": "...", "history": [{"who": "player", "text": "..."}, {"who": "ai", "text": "..."}], "facts": [{"title": "...", "text": "..."}], "player": "Zed"}`.
+The System AI computer in the lobby. `facts` are the topic chunks the game picked for the question (3,000 characters at most); the model answers only from them. Reply: `{"answer": "..."}`, two to four short plain sentences that the game reads aloud. If this fails, the System AI reads the best matching fact itself.
+
 `POST /emberdeep/transcribe?key=<clip key>&copy=1`
 The same clip upload, from a player who ticked **Let the mimic copy my voice** (pause menu, every player chooses for themselves, off by default). The service keeps that clip's audio and words in memory (the newest 12 per player, for at most an hour, `MIMIC_KEEP_MINUTES`) so it can copy the voice. Without `copy=1` nothing is kept.
 

@@ -8,19 +8,20 @@ import mimic_brain as b
 seen=[]
 b.chat_json=lambda prompt,schema,keys=None,temperature=0.4,predict=80:(seen.append((prompt,schema,temperature,predict)),None)[1]
 qs={'npc':{'name':'Ossi','role':'a spice seller','story':'Grew up  in the dunes.','manner':'quick','knows':'likes Teb','secret':'','mood':'warm','crawler':{'name':'Andy','level':'3','race':'Elf','job':'Bard'},'history':[{'who':'npc','text':'Hi there'},{'who':'me','text':'hello'}],'say':'What do you sell?'},
+ 'system':{'question':'How do I sprint?','player':'Andy','history':[{'who':'player','text':'hi'},{'who':'ai','text':'Hello.'}],'facts':[{'title':'Sprint','text':'Hold Shift to sprint.'},{'title':'Hearts','text':'You have hearts.'}]},
  'riddle':{'depth':4,'salt':'abc'},'judge':{'riddle':'What has keys?','answer':'a piano','guess':'piano'},
  'pick':{'as':'Andy','victim':'Hannah','distance':4.2,'dark':True,'last':'a:1','clips':[{'key':'a:1','text':'help'},{'key':'a:2','text':'over here'},{'key':'a:3','text':'wait'}]}}
 LANGS=[{'reply':'Dervish','style':'plain','heard':'','understood':True},{'reply':'Beast','style':'beast','heard':'Dervish','understood':False},
   {'reply':'Spanish','style':'real','heard':'Spanish','understood':True},{'reply':'Dead','style':'dead','heard':'Dead','understood':True},{'reply':'Plant','style':'plant','heard':'','understood':True}]
 qs['langs']=[dict(qs['npc'],language=l) for l in LANGS]
 for q in qs['langs']:b.npc_line(q)
-b.npc_line(qs['npc']);b.make_riddle(qs['riddle']);b.judge_riddle(qs['judge']);b.pick(qs['pick'])
+b.npc_line(qs['npc']);b.system_answer(qs['system']);b.system_answer({'question':'?','facts':[]});b.make_riddle(qs['riddle']);b.judge_riddle(qs['judge']);b.pick(qs['pick'])
 js=subprocess.run(['node','-e','''
 import("./src/ai/brain-prompts.js").then(m=>{const q=JSON.parse(process.argv[1]);
-const out=[...q.langs.map(x=>m.npcAsk(x)),m.npcAsk(q.npc),m.riddleAsk(q.riddle),m.judgeAsk(q.judge),m.pickAsk(q.pick)].map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]);
+const out=[...q.langs.map(x=>m.npcAsk(x)),m.npcAsk(q.npc),m.systemAsk(q.system),m.systemAsk({question:'?',facts:[]}),m.riddleAsk(q.riddle),m.judgeAsk(q.judge),m.pickAsk(q.pick)].map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]);
 console.log(JSON.stringify(out))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
 js=json.loads(js);bad=False
-for name,(p,schema,t,n),(jp,js_schema,jt,jn) in zip(['npc in Dervish','npc in Beast, not understood','npc in Spanish','npc in Dead','npc in Plant','npc','riddle','judge','pick'],seen,js):
+for name,(p,schema,t,n),(jp,js_schema,jt,jn) in zip(['npc in Dervish','npc in Beast, not understood','npc in Spanish','npc in Dead','npc in Plant','npc','system','system with no facts','riddle','judge','pick'],seen,js):
     ok=p==jp and schema==js_schema and t==jt and n==jn
     print(name,'same' if ok else 'DIFFERENT');bad=bad or not ok
     if not ok:
