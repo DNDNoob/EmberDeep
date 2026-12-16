@@ -19,6 +19,10 @@ export function resolveDetails(plan,definition,label,inventory){
   // Use the shared frame/rail solver even outside the explicit layout path.
   const bars=inventory&&composeFabricationBars(definition.toLowerCase(),label,tint);
   if(bars)return validateFabricationRecipe({parts:bars});
+  // A hollow arch with paired side pieces has a stronger silhouette
+  // than a generic front panel inferred from an audio or display cue.
+  if(plan.parts[0].shape==='arch'&&plan.parts.some(p=>p.subtract)&&
+      plan.parts.filter(p=>!p.subtract).length>=3)return plan;
   const main=tint??plan.parts[0].color;
   const trim=main===black?silver:black;
   const parts=[];
@@ -31,7 +35,9 @@ export function resolveDetails(plan,definition,label,inventory){
   const neck=has('narrow'),outlet=has('outlet');
   const grip=has('grip')&&!/\b(?:without|no) (?:a )?handles?\b/.test(evidence);
   const slots=has('slots'),keys=has('buttons'),folds=has('pleats'),pitched=has('pitched');
-  const dial=has('dial'),screen=has('readout'),audio=has('speaker');
+  const dial=has('dial'),screen=has('readout'),audio=has('speaker')||
+    /\b(?:acoustic transducer|electronic receiver|diaphragm|amplifier)\b/.test(evidence);
+  const aerial=/\b(?:antenna|aerial)\b/.test(evidence);
   if(has('vessel')&&(outlet||neck||has('cover'))&&!has('strings')){
     // Independent anchors on a circular wall. The cap follows the last opening.
     const curved=has('round'),covered=has('cover')&&!open;
@@ -176,9 +182,14 @@ export function resolveDetails(plan,definition,label,inventory){
         if(cols===1)add('box',at,size,cream);
         else bank({shape:'box',at,size,color:cream},0,cols,width*(cols-1)/cols);
       }
-    }else if(audio&&!screen&&!folds){
+    }else if(audio&&!screen&&!folds&&/\b(?:controls?|switch|receiver|tuning|knobs?|amplifier)\b/.test(evidence)){
       bank({shape:'cylinder',at:[x,.12,d+.038],size:[.069,.051,.069],color:trim,...forward},0,2,width*.55);
       add('box',[x,-.107,d],[width*.5,.053,.038],cream);
+    }
+    if(aerial){
+      const pivot=[-w*.6,h,0];
+      add('cylinder',pivot,[.067,.06,.067],trim);
+      line(pivot,[-w*.05,h+.56,0],.026,silver);
     }
   }else return plan;
   if(parts.length>24)return plan;
