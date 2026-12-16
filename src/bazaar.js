@@ -21,6 +21,8 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
+import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
+  PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
 // where the player may walk (x0,x1,z0,z1): the street, the plaza, the street to the gate, the alleys, the library square, the oasis garden,
@@ -557,7 +559,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
 
   const say=(t,s=3)=>o.say?.(t,s);
   const level=()=>C.level;
-  function addXp(n){const up=gainXp(C,n);if(up){o.snd('levelUp');say(C.name+' reached level '+C.level+'!',3.5)}return up}
+  function addXp(n){const up=gainXp(C,n);if(up){o.snd('levelUp');say(C.name+' reached level '+C.level+'! Skill XP to spend at the registry.',3.5)}return up}
+  // a purchase trains Barter, as buying and selling does in the DnD app
+  function bartered(){const up=earnSkillXp(C,'barter',SKILL_XP_PER_TRADE);if(up)say(C.name+' reached Barter rank '+up+'!',3)}
   function reward(gems,xp,why){
     if(gems>0){o.rewardGems?.(gems);o.snd('gem');count(C,'gemsEarned',gems)}
     if(xp)addXp(xp);
@@ -630,8 +634,32 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       {label:'Back to the ledger',act:()=>{S.statsPage=null;S.sel=0}},
     ]};
   }
+  // skills and weapon ranks (src/market-skills.js), as the DnD app's Skills panel: pick a skill, spend level-up skill XP on it
+  const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
+  function skillsPanel(){
+    const n=SKILLS.length,i=((S.skill%n)+n)%n,sk=SKILLS[i],turn=dir=>()=>{S.skill=i+dir;o.snd('key')};
+    const rank=skillRank(C,sk.id),xp=skillXp(C,sk.id),pool=skillXpToSpend(C),toNext=xpToNextRank(C,sk.id),top=rank>=MAX_SKILL_RANK;
+    const spend=amt=>()=>{const got=spendSkillXp(C,sk.id,amt);if(!got){o.snd('key');return}
+      const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');S.sub='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()};
+    const ranked=SKILLS.filter(s=>skillRank(C,s.id)>0).map(s=>esc(s.name)+' '+skillRank(C,s.id));
+    const mine=weaponTypeOf(C),weapons=PROFICIENCY_TYPES.filter(t=>t===mine||weaponXp(C,t)>0)
+      .map(t=>esc(t)+' rank '+weaponRank(C,t)+(t===mine?' (your trade)':'')+' <small>'+weaponXp(C,t)+' XP</small>');
+    return {title:esc(C.name)+' · skills',who:pool+' skill XP to spend',
+      body:'<b>'+esc(sk.name)+'</b> <small>('+sk.stat+')</small> rank '+rank+' · '+xp+(top?'':' / '+xpForRank(rank+1))+' XP'+
+        '<br><small>'+esc(sk.desc)+' '+KIND_NOTE[sk.kind]+'</small>'+
+        '<br><small>'+esc(MARKET_USE[sk.id]||'Not used in the market yet.')+'</small>'+
+        '<br><small>Ranked skills: '+(ranked.length?ranked.join(', '):'none yet')+'</small>'+
+        '<br><small>Weapon ranks (+1 to hit each, 5 XP a hit): '+weapons.join(', ')+'</small>',
+      rows:[
+        {label:'Skill: ◀ '+esc(sk.name)+' ▶',left:turn(-1),right:turn(1),act:turn(1)},
+        {label:'Spend '+Math.min(SPEND_STEP,pool)+' skill XP',off:!pool||top,act:spend(SPEND_STEP)},
+        {label:top?'Top rank':toNext<=pool?'Spend '+toNext+' XP to reach rank '+(rank+1):'Spend all '+pool+' XP',off:!pool||top,act:spend(toNext)},
+        {label:'Back to the ledger',act:()=>{S.skill=null;S.sub='';S.sel=0}},
+      ]};
+  }
   function registryPanel(){
     if(C.made&&S.statsPage!=null)return statsPanel();
+    if(C.made&&S.skill!=null)return skillsPanel();
     const r=raceOf(C.race),j=jobOf(C.job);
     C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
@@ -665,6 +693,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+(C.langsSet?'':' (pick your two below)')+'</small>'+
         (C.langsSet?'':langInfo(langRows()[S.sel])),
       rows:[...(C.langsSet?[]:[...langRows(),{label:'Write these languages in',act:()=>{C.langsSet=true;o.snd('seal');S.line='"Noted. Mind your accent."';save()}}]),
+        {label:'Your skills…'+(skillXpToSpend(C)?' ('+skillXpToSpend(C)+' XP to spend)':''),act:()=>{S.skill=0;S.sub='';S.sel=0;o.snd('key')}},
         {label:'Your stats…',act:()=>{S.statsPage=0;S.sel=0;o.snd('key')}},
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
@@ -694,9 +723,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const rows=[
       {label:'Chat',act:()=>{S.voiced='';S.line=talk(C,id,'chat',dice).line;save()}},
       {label:'Talk…',act:startTalk},
-      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+')',act:()=>{
+      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')',act:()=>{
         const r=talk(C,id,'haggle',dice);S.voiced='';S.line=r.line;
-        S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.');
+        S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
         if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');if(id==='ossi')finishQuest('haggle')}else o.snd('key');
         save();
       }},
@@ -717,7 +746,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const cost=Math.max(1,bx.cost-D.discount);
       return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&cost<bx.cost?' (haggled)':''),off:purse()<cost,act:()=>{
         if(!o.spendGems?.(cost)){S.sub='You do not have '+cost+' gems.';o.snd('key');return}
-        D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);
+        D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);bartered();
         const got=rollLoot(dice,bx.id),said=[];let gems=0;
         for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;
           said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(it.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
@@ -776,7 +805,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
         if(knowsSpell(C,sp.id))return;
         if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
-        count(C,'gemsSpent',sp.price);count(C,'itemsBought');
+        count(C,'gemsSpent',sp.price);count(C,'itemsBought');bartered();
         learnSpell(C,sp.id);o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
@@ -787,7 +816,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       rows.push({label:(known?'✓ ':'')+esc(t.name)+(known?' · known':' · '+t.price+' gems'),tome:t,off:known||purse()<t.price,act:()=>{
         if(knowsTome(C,t.id))return;
         if(!o.spendGems?.(t.price)){S.sub='You do not have '+t.price+' gems.';o.snd('key');return}
-        count(C,'gemsSpent',t.price);count(C,'itemsBought');
+        count(C,'gemsSpent',t.price);count(C,'itemsBought');bartered();
         learnTome(C,t.id);o.snd('shardHum');S.voiced='';S.line='"Mind the grammar. '+languageName(t.language)+' is fussier than it sounds."';
         S.sub='You can understand and speak '+esc(languageName(t.language))+' now.';save();
       }});
@@ -889,7 +918,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.statsPage=null;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.statsPage=null;S.skill=null;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
