@@ -5,6 +5,7 @@
 
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
+import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -71,7 +72,7 @@ export const d20=(rng,c,s)=>{const a=roll(rng,20),worse=disadvantage(c,s),d=wors
 export function newCrawler(rng,opt={}){
   const points=opt.base?null:{...Object.fromEntries(STATS.map(s=>[s,2])),...(opt.points||{})};
   return {v:1,name:opt.name||randomName(rng),race:opt.race||RACES[Math.floor(rng()*RACES.length)].id,job:opt.job||JOBS[Math.floor(rng()*JOBS.length)].id,
-    base:opt.base||baseFromPoints(points),...(points?{points}:{}),level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},stats:{},made:false};
+    base:opt.base||baseFromPoints(points),...(points?{points}:{}),level:1,xp:0,gear:{},pack:[],quests:{},npc:{},spells:{},bouts:{won:0,lost:0},stats:{},skillXP:{},skillXPToSpend:0,made:false};
 }
 // the score with the race bonus and gear added
 export function stat(c,s){
@@ -89,10 +90,12 @@ export function armorClass(c){
   for(const id of Object.values(c.gear||{}))ac+=itemOf(id)?.bonus?.AC||0;
   return ac;
 }
-// adds XP and returns how many levels were gained
+// adds XP and returns how many levels were gained; each level gained gives skill XP to spend (src/market-skills.js)
 export function gainXp(c,n){
+  const pool=skillXpToSpend(c);
   c.xp=(c.xp|0)+n;let up=0;
   while(c.level<MAX_LEVEL&&c.xp>=LEVEL_XP[c.level]){c.level++;up++;addMoment(c,'Reached level '+c.level)}
+  if(up)c.skillXPToSpend=poolAfterLevels(pool,up);
   return up;
 }
 
@@ -426,12 +429,14 @@ export function talk(c,id,action,rng){
     return {line};
   }
   if(action==='haggle'){
-    const d=d20(rng,c,'CHA'),bonus=statMod(c,'CHA'),dc=m.dc-feel,total=d+bonus,ok=d===20||(d!==1&&total>=dc);
+    // as in the app: d20 + Charisma + Persuasion rank + Barter rank, and a won haggle is a passed Persuasion check
+    const d=d20(rng,c,'CHA'),skill=haggleSkillBonus(c),bonus=statMod(c,'CHA')+skill,dc=m.dc-feel,total=d+bonus,ok=d===20||(d!==1&&total>=dc);
     mem.haggled++;
     mem.feel=Math.max(-5,Math.min(5,feel+(ok?1:-1)));
     bump(c,'haggles');bump(c,'noncombatRolls');bump(c,ok?'checksPassed':'checksFailed');
-    if(ok){bump(c,'haggleWins');addMoment(c,'Talked '+m.name+' into a better price')}
-    return {line:pick(rng,ok?m.win:m.lose),roll:d,bonus,total,dc,ok,discount:ok?1:0};
+    let skillUp=0;
+    if(ok){bump(c,'haggleWins');addMoment(c,'Talked '+m.name+' into a better price');skillUp=earnSkillXp(c,'persuasion',SKILL_XP_PER_SUCCESS)}
+    return {line:pick(rng,ok?m.win:m.lose),roll:d,bonus,skill,total,dc,ok,discount:ok?1:0,skillUp};
   }
   if(action==='secret'){
     bump(c,'npcLines');
@@ -495,21 +500,28 @@ const armorGear=c=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(it.bon
 function foeTurn(B,rng,c){
   if(B.over)return;
   const f=B.foe,d=hitRoll(rng,B.dodge||B.mocked,true),total=d+f.hit,ac=B.you.ac+(B.shield?SHIELD_AC:0);
-  if(d!==1&&(d===20||total>=ac)){
+  let hit=d!==1&&(d===20||total>=ac);
+  // a Dodge also readies the app's dodge: d20 + Dexterity + Acrobatics rank against the swing's total; meeting it slips the blow
+  if(hit&&B.dodge&&c){
+    const dr=d20(rng,c,'DEX'),dodge=dr+statMod(c,'DEX')+skillRank(c,'acrobatics');
+    if(dodge>=total){hit=false;B.slipped=true;B.log.push('You roll '+dodge+' to dodge against '+total+' and slip the blow.')}
+    else B.log.push('You roll '+dodge+' to dodge against '+total+', not enough.');
+  }
+  if(hit){
     const dmg=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0)),before=B.you.hp;
     B.you.hp=Math.max(0,B.you.hp-dmg);
     B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+'.');
     if(c)hpLost(c,{before,after:B.you.hp,max:B.you.max,by:f.name});
   }else{
-    B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
+    if(!B.slipped)B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
     // a swing that would have hit without the Shield spell, or without the armor on the crawler's gear, was turned aside by it
-    if(c&&d!==1){
+    if(c&&d!==1&&!B.slipped){
       const gear=armorGear(c),gearAc=gear.reduce((a,it)=>a+it.bonus.AC,0);
       if(B.shield&&total>=B.you.ac)bumpSource(c,'spells','shield',spellOf('shield').name,'hitsDeflected');
       else if(gearAc&&total>=B.you.ac-gearAc&&total<B.you.ac)for(const it of gear)bumpSource(c,'items',it.id,it.name,'hitsDeflected');
     }
   }
-  B.dodge=false;B.mocked=false;B.shield=false;B.bonus=false;
+  B.dodge=false;B.slipped=false;B.mocked=false;B.shield=false;B.bonus=false;
   if(B.you.hp<=0){endBout(B,c,'lost');B.log.push('You go down in the sand.');return}
   B.turn='you';B.round++;
 }
@@ -524,7 +536,10 @@ export function boutAction(B,c,action,rng){
     bump(c,'damageDealt',got);bumpSource(c,src.kind,src.id,src.name,'hits');bumpSource(c,src.kind,src.id,src.name,'damage',got);bumpSource(c,src.kind,src.id,src.name,'biggestHit',got)};
   const healed=n=>{const was=B.you.hp;B.you.hp=Math.min(B.you.max,B.you.hp+n);const got=B.you.hp-was;
     bump(c,'healingDone',got);bump(c,'healingReceived',got);bumpSource(c,src.kind,src.id,src.name,'healing',got);return got};
+  // the trade's weapon type (src/market-skills.js): its rank adds to hit, and every hit trains it
+  const wType=weaponTypeOf(c),wRank=weaponRank(c,wType);
   const strike=({bonus=0,twice=false,dmg})=>{
+    bonus+=wRank;
     // disadvantage on a stat with no points; a Sneak Strike's second die cancels it out
     const worse=disadvantage(c,job.atk),d=worse&&!twice?hitRoll(rng,true,true):hitRoll(rng,twice&&!worse,false),total=d+am+bonus;
     bumpSource(c,src.kind,src.id,src.name,'uses');
@@ -534,6 +549,7 @@ export function boutAction(B,c,action,rng){
       const n=Math.max(1,dmg()+(d===20?roll(rng,job.die):0));
       dealt(n);
       B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and hit'+(d===20?' (critical)':'')+' for '+n+'.');
+      const up=weaponHit(c,wType);if(up)B.log.push('Your '+wType+' rank is now '+up+'.');
       return true;
     }
     B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and miss.');return false;
@@ -548,7 +564,7 @@ export function boutAction(B,c,action,rng){
     else if(sp.id==='burning'){
       const dc=spellDc(c),save=roll(rng,20)+f.save,full=rollN(rng,3,6),n=save>=dc?Math.floor(full/2):full;
       dealt(n);B.log.push('Flame fans from your hands. '+f.name+' rolls '+save+' against '+dc+(save>=dc?', half':'')+': '+n+' damage.');
-    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'));healed(n);B.log.push('Warm light knits you up for '+n+'.')}
+    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'))+healSkillBonus(c);healed(n);B.log.push('Warm light knits you up for '+n+'.')}
     else if(sp.id==='shield'){B.shield=true;B.bonus=true;B.log.push('A pane of force hums in front of you (+'+SHIELD_AC+' armor until '+f.name+' swings).');return true}
     if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
     turnDone();B.turn='foe';foeTurn(B,rng,c);return true;
@@ -564,7 +580,7 @@ export function boutAction(B,c,action,rng){
     else if(s==='firebolt')strike({dmg:()=>rollN(rng,2,6)});
     else if(s==='mockery'){if(strike({dmg:()=>roll(rng,6)}))B.mocked=true}
     else if(s==='aimed')strike({bonus:3,dmg:()=>roll(rng,10)});
-    else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'));bumpSource(c,src.kind,src.id,src.name,'uses');healed(n);B.log.push('You mend for '+n+'.')}
+    else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'))+healSkillBonus(c);bumpSource(c,src.kind,src.id,src.name,'uses');healed(n);B.log.push('You mend for '+n+'.')}
   }else return false;
   if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
   turnDone();B.turn='foe';foeTurn(B,rng,c);

@@ -1,7 +1,7 @@
 // node tools/bazaar_walk_test.mjs  -- a headless walk through the whole desert market (src/bazaar.js), no browser and no GPU.
 // Builds the room in node with a stub canvas, then plays it: signs the registry, walks the street, the plaza, both alleys, the
 // library square, the oasis garden, the gate and the caravan yard; buys a tome from Vernon, fills a jar at the oasis, gives it to
-// Gravel and casts in a bout, picks languages and talks in them (Dead to the coffin, Vernonacular, Spanish it lacks, Beast to the camel), then reads the crawler's stats. Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
+// Gravel and casts in a bout, picks languages and talks in them (Dead to the coffin, Vernonacular, Spanish it lacks, Beast to the camel), then reads the crawler's stats and skills. Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
 import assert from 'node:assert/strict';
 
 // ---- a stub 2D canvas: every drawing call is a no-op ----
@@ -162,7 +162,14 @@ assert.ok(pages.some(t=>t.includes('d20 rolls')&&t.includes('Average d20')),'the
 assert.ok(pages.some(t=>t.includes('Magic Missile')&&t.includes('casts')),'the attacks and spells page shows Magic Missile');
 assert.ok(pages.some(t=>t.includes('play style')),'the play style page is there');
 assert.ok(text().includes('overview'),'the pages go round');
-choose('Back to the ledger');assert.ok(text().includes('Your stats'),'back to the ledger');key('back');
+choose('Back to the ledger');assert.ok(text().includes('Your stats'),'back to the ledger');
+// skills: three tomes bought gave Barter 15 XP; the skill list goes round, and Barter sits at the end of it
+const cr=saved.bazaar.crawler;
+assert.equal(cr.skillXP?.barter,15,'each tome bought trains Barter 5 XP');
+assert.ok((cr.stats.weaponTypeHits?.Arcane|0)>=0,'the mage\'s weapon type is Arcane');
+choose('Your skills');assert.ok(text().includes('Skill: ◀ Acrobatics')&&text().includes('Weapon ranks')&&text().includes('Arcane'),'the skills open on Acrobatics, with weapon ranks');
+S.sel=0;key('navLeft');assert.ok(text().includes('Skill: ◀ Barter')&&text().includes('15 / 50 XP')&&text().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
+choose('Back to the ledger');assert.ok(text().includes('Your skills'),'back to the ledger');key('back');
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

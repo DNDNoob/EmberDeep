@@ -128,7 +128,7 @@ ok(!('social' in pr)&&!('economy' in pr),'empty parts of the profile are left ou
 ok(T.sourceLine({uses:3,hits:2,damage:20,biggestHit:12,kills:1},'spells')==='3 casts · 2 hits · 20 dmg · 1 kills · best hit 12','a move\'s line, as the app writes it');
 
 // ---- the stats stay in the desert market for now: nothing outside it reads market-stats.js
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-stats)\.js$/.test(f))
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-stats|market-skills)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-stats\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the stats, not '+users.join(', '));
 
