@@ -300,6 +300,31 @@
   #newsList time{display:block;font-size:13px;color:#7fb4a6;letter-spacing:.06em}
   #newsList h2{margin:2px 0 5px;font:600 20px Consolas,"Courier New",monospace;color:#e9e1b8}
   #newsList p{margin:0;line-height:1.45;color:#c1ecd9}
+  #sysaiLog{box-sizing:border-box;height:min(46vh,300px);min-height:130px;overflow-y:auto;padding:10px 12px;border:1px solid #4d4a79;background:#14112a;border-radius:3px;outline:none}
+  #sysaiLog p{margin:0 0 10px;line-height:1.45;color:#c1ecd9}
+  #sysaiLog p.sysai-a{color:#e2d9ff}
+  #sysaiLog b{color:#a998f0;margin-right:6px}
+  #sysaiLog p.sysai-q b{color:#9ee5c9}
+  #sysaiForm{display:flex;gap:10px;margin:12px 0 8px}
+  #sysaiInput{flex:1;min-width:0;padding:10px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
+  :is(#stationCard,[data-screen-id=stationCard]) label.sysai-speak{flex-direction:row;align-items:center;gap:8px}
+  #sysaiStatus{min-height:1.5em;margin:6px 0 0;color:#c8e6dc}
+  .fabrication-layout{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:22px;align-items:start}
+  .fabrication-library h2{margin:16px 0 8px;font:600 15px Consolas,"Courier New",monospace;color:#e9e1b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .fabrication-tabs{display:flex;gap:6px;margin-bottom:8px}
+  .fabrication-tabs button{flex:1;background:#193430;color:#d0f4df;border:1px solid #517571}
+  .fabrication-tabs button.on{background:#a7dbc2;color:#102c24}
+  #fabricationList{list-style:none;margin:0;padding:0;max-height:min(390px,60vh);overflow:auto;scrollbar-color:#43786e #0d1d23}
+  #fabricationList li{display:flex;gap:4px;align-items:stretch;margin:0 0 4px}
+  #fabricationList .fab-entry{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#14282c;color:#dbf7e8;border:1px solid #3f6660;font-weight:400}
+  #fabricationList .fab-entry:hover,#fabricationList .fab-entry:focus-visible{background:#1f3f3c}
+  #fabricationList .fab-entry{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+  #fabricationList .fab-entry small{display:block;color:#8fc2b3;font-size:12px}
+  #fabricationList .fab-star{background:#14282c;color:#f1d88a;border:1px solid #3f6660;padding:8px 10px}
+  #fabricationList .fab-small{background:#24443e;color:#e0f3e9;border:1px solid #6e9a8a}
+  #fabricationList .fab-empty{color:#8fc2b3;padding:6px 2px}
+  #fabricationActions #fabricationFavorite[aria-pressed=true]{color:#f1d88a;border-color:#c5b36b}
+  @media (max-width:619px){.fabrication-layout{grid-template-columns:1fr;gap:0}#fabricationList{max-height:150px}}
   .fabrication-label{margin-top:16px}
   #fabricationPrompt{width:min(100%,690px);padding:11px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
   #fabricationStatus{min-height:1.5em;color:#c8e6dc}
@@ -595,24 +620,47 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <p id="liftFloorType" aria-live="polite"></p>
   </div>
   <div data-station-panel="news" hidden><div id="newsList" tabindex="0" aria-label="Update log"></div></div>
+  <div data-station-panel="sysai" hidden>
+    <p class="hint">Ask the System AI anything about Door Simulator: controls, floors, bosses, creatures, potions, weapons and what is new.</p>
+    <div id="sysaiLog" role="log" aria-live="polite" aria-label="Conversation with the System AI" tabindex="0"></div>
+    <form id="sysaiForm" autocomplete="off">
+      <input id="sysaiInput" type="text" maxlength="300" placeholder="How do I sprint?" aria-label="Your question">
+      <button id="sysaiAsk" type="submit">Ask</button>
+    </form>
+    <label class="sysai-speak"><input id="sysaiSpeak" type="checkbox" checked> Speak answers</label>
+    <p id="sysaiStatus" role="status"></p>
+  </div>
   <div data-station-panel="fabrication" hidden>
-    <p class="hint">Generate a decorative object, then preview and place it in the marked bay.</p>
-    <label class="fabrication-label" for="fabricationPrompt">Prop description
-      <input id="fabricationPrompt" type="text" maxlength="240" placeholder="A squat blue enamel camping mug" autocomplete="off">
-    </label>
-    <label class="fabrication-label" for="fabricationMethod">Method
-      <select id="fabricationMethod" aria-describedby="fabricationStatus">
-        <option value="auto">Automatic</option>
-        <option value="text">Text only</option>
-        <option value="image">Reference images</option>
-      </select>
-    </label>
-    <div id="fabricationActions">
-      <button id="fabricationGenerate" type="button" disabled>Generate</button>
-      <button id="fabricationScreenRotate" type="button" hidden>Rotate (0°)</button>
-      <button id="fabricationPreview" type="button" hidden>Preview in bay</button>
+    <div class="fabrication-layout">
+      <div class="fabrication-main">
+        <p class="hint">Generate a decorative object, then preview and place it in the marked bay.</p>
+        <label class="fabrication-label" for="fabricationPrompt">Prop description
+          <input id="fabricationPrompt" type="text" maxlength="240" placeholder="A squat blue enamel camping mug" autocomplete="off">
+        </label>
+        <label class="fabrication-label" for="fabricationMethod">Method
+          <select id="fabricationMethod" aria-describedby="fabricationStatus">
+            <option value="auto">Automatic</option>
+            <option value="text">Text only</option>
+            <option value="image">Reference images</option>
+          </select>
+        </label>
+        <div id="fabricationActions">
+          <button id="fabricationGenerate" type="button" disabled>Generate</button>
+          <button id="fabricationFavorite" type="button" aria-pressed="false" hidden>☆ Favorite</button>
+          <button id="fabricationScreenRotate" type="button" hidden>Rotate (0°)</button>
+          <button id="fabricationPreview" type="button" hidden>Preview in bay</button>
+        </div>
+        <p id="fabricationStatus" role="status"></p>
+      </div>
+      <aside class="fabrication-library" aria-labelledby="fabricationLibraryTitle">
+        <h2 id="fabricationLibraryTitle"></h2>
+        <div class="fabrication-tabs" role="group" aria-label="Library">
+          <button id="fabricationTabHistory" type="button" class="on" aria-selected="true">History</button>
+          <button id="fabricationTabFavorites" type="button" aria-selected="false">Favorites</button>
+        </div>
+        <ol id="fabricationList"></ol>
+      </aside>
     </div>
-    <p id="fabricationStatus" role="status"></p>
   </div>
   <div data-station-panel="guide" hidden>
   <div class="keys kb">

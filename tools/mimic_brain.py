@@ -550,6 +550,48 @@ def npc_line(q: dict) -> dict:
     return res
 
 
+def system_answer(q: dict) -> dict:
+    """The System AI's answer to a question about the game, from the facts the game found; kept in step with systemAsk in src/ai/brain-prompts.js."""
+    question = _clip(q.get("question"), 300)
+    if not question:
+        return {}
+    who = _clip(q.get("player"), 24) or "the player"
+    lines = []
+    for h in (q.get("history") if isinstance(q.get("history"), list) else [])[-6:]:
+        if isinstance(h, dict) and h.get("text"):
+            lines.append(f'{"System AI" if h.get("who") == "ai" else who}: "{_clip(h.get("text"), 300)}"')
+    facts, room = [], 3000
+    for f in q.get("facts") if isinstance(q.get("facts"), list) else []:
+        if not isinstance(f, dict):
+            continue
+        text = _clip(f.get("text"), 900)
+        if not text or room < 40:
+            continue
+        line = f"- {_clip(f.get('title'), 60)}: {text}"[:room]
+        facts.append(line)
+        room -= len(line)
+    prompt = (
+        "You are the System AI, the helpful computer in the lobby of Door Simulator, a co-op dungeon game. "
+        "Answer the player's question using only the facts below. If the facts do not cover it, say you do not have that in your records "
+        "and suggest where in the game they could look. Never reveal what is inside strange doors or how glitches, scares, secrets or easter eggs work, "
+        "even if asked; say the archives keep that sealed.\n"
+        + f"Facts:\n{chr(10).join(facts) if facts else '(none)'}\n"
+        + ("The conversation so far:\n" + "\n".join(lines) + "\n" if lines else "")
+        + f'{who} asks: "{question}"\n'
+        + "Reply in two to four short sentences, under 70 words, in plain spoken English because it is read aloud. "
+        "No lists, no markdown, no emoji. Use American English. Keep it friendly for all ages.\n"
+        'Answer with JSON only: {"answer": "..."}'
+    )
+    schema = {"type": "object", "properties": {"answer": {"type": "string"}}, "required": ["answer"]}
+    out = chat_json(prompt, schema, temperature=0.3, predict=180)
+    if not out:
+        return {}
+    answer = " ".join(re.sub(r"[*#_`]", "", str(out.get("answer") or "")).split())
+    if not answer or len(answer) > 600:
+        return {}
+    return {"answer": answer}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MimicBrain/1"
 
@@ -653,6 +695,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, npc_line(q if isinstance(q, dict) else {}))
+            if path == "/emberdeep/system":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, system_answer(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/fabricate":
                 if not 0 < n <= MAX_PLAN:
                     return self._json(413, {"error": "request too large"})

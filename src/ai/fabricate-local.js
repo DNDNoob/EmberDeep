@@ -105,6 +105,13 @@ export async function localPropBytes(id){
   if(!validFabricationAsset(id)||typeof caches==='undefined')return null;
   try{const r=await(await caches.open(CACHE)).match(PREFIX+id);return r?await r.arrayBuffer():null}catch{return null}
 }
+// keep a prop's bytes that came from the fabrication service, so a favorite survives the service's cache and a reload
+export async function keepLocalProp(id,buffer){
+  if(!validFabricationAsset(id)||!(buffer instanceof ArrayBuffer)||!buffer.byteLength||buffer.byteLength>MAX_FABRICATION_BYTES)return false;
+  try{decodeFabricationMesh(buffer)}catch{return false}
+  await keep(id,buffer);
+  return !!await localPropBytes(id);
+}
 // bytes another player sent: kept only when they hash to the id they claim and decode as a prop
 export async function acceptSharedProp(id,buffer){
   if(!validFabricationAsset(id)||!(buffer instanceof ArrayBuffer)||!buffer.byteLength||buffer.byteLength>MAX_FABRICATION_BYTES)return false;

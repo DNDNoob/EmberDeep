@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {fabricationPatrol,rigFabricationFigure} from './fabrication-walk.js';
 import {fetchFabrication} from './fabrication-access.js';
-import {buildTextPropHere,localPropBytes,localTextProps,propArriving,warmLocalPlanner} from './ai/fabricate-local.js';
+import {buildTextPropHere,keepLocalProp,localPropBytes,localTextProps,propArriving,warmLocalPlanner} from './ai/fabricate-local.js';
 import {localAiEnabled,onLocalAiChange} from './ai/local-ai.js';
 
 // the live game has no fabrication service, so the Fabricator needs "Run AI on this computer"
@@ -10,7 +10,7 @@ const offlineMessage=()=>typeof Worker!=='undefined'&&globalThis.crypto?.subtle&
   :'The fabrication service is offline.';
 import {
   FABRICATION_BAY,FABRICATION_MODEL_SIZE,FABRICATION_PHASES,FABRICATION_REACH,MAX_FABRICATION_BYTES,
-  MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,
+  MAX_FABRICATION_SCALE,MIN_FABRICATION_SCALE,fabricationScaleFor,
   decodeFabricationMesh,fabricationSpotFree,readFabricationPlacement,validFabricationAsset,
 } from './fabrication-protocol.js';
 
@@ -51,6 +51,19 @@ export function fetchFabricationAsset(id){
   });
   assets.set(id,loaded);
   return loaded;
+}
+
+// Keep a favorite's bytes in this browser (Cache Storage, by id), so it loads after a reload even when the fabrication
+// service has forgotten it or is offline. Props built on this computer are already kept there.
+export async function pinFabricationAsset(id){
+  if(!validFabricationAsset(id))return false;
+  if(await localPropBytes(id))return true;
+  try{
+    const response=await fetchFabrication('/assets/'+id);
+    const bytes=Number(response.headers.get('Content-Length'));
+    if(!response.ok||!bytes||bytes>MAX_FABRICATION_BYTES)return false;
+    return await keepLocalProp(id,await response.arrayBuffer());
+  }catch{return false}
 }
 
 export function fabricationGeometry(data){
@@ -106,13 +119,19 @@ export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=f
   return material;
 }
 
-export function createFabricationPanel({canUse,startPreview,rotatePrint,announce,builtHere}){
+export function createFabricationPanel({canUse,startPreview,rotatePrint,announce,builtHere,library,playerName=()=>'Your'}){
   const input=document.getElementById('fabricationPrompt');
   const method=document.getElementById('fabricationMethod');
   const generate=document.getElementById('fabricationGenerate');
   const preview=document.getElementById('fabricationPreview');
   const rotate=document.getElementById('fabricationScreenRotate');
   const status=document.getElementById('fabricationStatus');
+  const favorite=document.getElementById('fabricationFavorite');
+  const tabs={history:document.getElementById('fabricationTabHistory'),favorites:document.getElementById('fabricationTabFavorites')};
+  const libraryTitle=document.getElementById('fabricationLibraryTitle');
+  const list=document.getElementById('fabricationList');
+  let tab='history',assetPrompt='',loadToken=0;
+  const unavailable=new Set();   // props that could not be loaded this session
   let asset=null,working=false,available=false,checking=false,demo=false,imageAvailable=false,openTextAvailable=false,message='';
   let serviceUp=false;   // the fabrication service answered; without it only props built on this computer are possible
   let autoScale=1,turn=0,statusRevision=0;
@@ -123,6 +142,11 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
     rotate.hidden=!asset;
     rotate.disabled=working;
     rotate.textContent=`Rotate (${turn*45}°)`;
+    favorite.hidden=!asset;
+    favorite.disabled=working;
+    const starred=!!asset&&library.isFavorite(asset);
+    favorite.textContent=starred?'★ Favorited':'☆ Favorite';
+    favorite.setAttribute('aria-pressed',String(starred));
     method.disabled=working||!available;
     let hint='';
     if(demo&&method.value==='image')hint='Demo mode uses a sample turnaround.';
@@ -167,23 +191,108 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
   }
   generate.onclick=async()=>{
     if(working||!available||!canUse())return;
-    working=true;asset=null;turn=0;message='Starting fabrication…';draw();
-    announce('Starting fabrication');
+    working=true;asset=null;turn=0;loadToken++;message='Starting fabrication…';
     const prompt=input.value.trim();
+    library.record(prompt);renderLibrary();draw();
+    announce('Starting fabrication');
     try{
+      let built=false;
       if(method.value==='text'&&localTextProps()){
-        try{await buildHere(prompt);return}
+        try{await buildHere(prompt);built=true}
         catch(error){if(!error.handOff||!serviceUp)throw error}
-        message='Handing the prop to the fabrication service…';draw();
+        if(!built){message='Handing the prop to the fabrication service…';draw()}
       }
-      const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt,mode:method.value})});
-      if(!/^[a-f0-9]{32}$/.test(job.id))throw new Error('The fabrication service returned an invalid job.');
-      if(FABRICATION_PHASES.includes(job.phase))announce(job.phase);
-      await finish(job);
-    }catch(error){message=error.message;announce('Build failed')}
-    finally{working=false;draw()}
+      if(!built){
+        const job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({prompt,mode:method.value})});
+        if(!/^[a-f0-9]{32}$/.test(job.id))throw new Error('The fabrication service returned an invalid job.');
+        if(FABRICATION_PHASES.includes(job.phase))announce(job.phase);
+        await finish(job);
+      }
+      assetPrompt=prompt;library.ready(prompt,asset,autoScale);
+    }catch(error){message=error.message;library.fail(prompt,error.message);announce('Build failed')}
+    finally{working=false;renderLibrary();draw()}
   };
+  favorite.onclick=()=>{
+    if(!asset||working)return;
+    toggleFavorite({asset,prompt:assetPrompt||library.promptFor(asset)||input.value,scale:autoScale});
+  };
+  function toggleFavorite(entry){
+    const result=library.toggleFavorite(entry);
+    if(result==='full')message=`Favorites are full (${library.limit}). Remove one to add another.`;
+    else if(result){message='Added to favorites.';void pinFabricationAsset(entry.asset)}
+    else message='Removed from favorites.';
+    renderLibrary();draw();
+  }
+  // Put a library entry back on the screen: its prompt in the box and, when it has a prop, that prop ready to preview.
+  async function pick(entry){
+    if(working||!canUse())return;
+    input.value=entry.prompt;asset=null;turn=0;
+    const token=++loadToken;
+    if(!entry.asset){message='Press Generate to build this prompt.';renderLibrary();draw();return}
+    message='Loading the prop…';draw();
+    try{await fetchFabricationAsset(entry.asset)}
+    catch{
+      if(token!==loadToken)return;
+      unavailable.add(entry.asset);
+      message='That prop is no longer available. Use Regenerate to build it again.';
+      renderLibrary();draw();return;
+    }
+    if(token!==loadToken||working||!canUse())return;
+    unavailable.delete(entry.asset);
+    asset=entry.asset;assetPrompt=entry.prompt;
+    autoScale=entry.scale??fabricationScaleFor(entry.prompt);
+    message='Prop loaded. Preview it in the fabrication bay.';
+    announce('Ready to place',asset);
+    renderLibrary();draw();
+  }
+  function regenerate(entry){
+    if(working)return;
+    unavailable.delete(entry.asset);
+    input.value=entry.prompt;draw();
+    if(!generate.disabled)generate.click();
+  }
+  function button(text,className,label,onclick){
+    const b=document.createElement('button');
+    b.type='button';b.className=className;b.textContent=text;
+    if(label)b.setAttribute('aria-label',label);
+    b.onclick=onclick;return b;
+  }
+  function renderLibrary(){
+    const name=String(playerName()||'Your').trim();
+    libraryTitle.textContent=name==='Your'?'Your '+tab:name+'’s '+tab;
+    for(const [id,el] of Object.entries(tabs)){
+      el.setAttribute('aria-selected',String(id===tab));el.classList.toggle('on',id===tab);
+    }
+    const rows=tab==='history'?library.history():library.favorites();
+    const items=rows.map(entry=>{
+      const li=document.createElement('li');
+      const missing=entry.asset&&unavailable.has(entry.asset);
+      const note=tab==='favorites'?(missing?'unavailable':''):
+        missing?'unavailable':entry.state==='building'?'building…':entry.state==='failed'&&!entry.asset?'failed':entry.asset?'ready':'';
+      const main=button(entry.prompt,'fab-entry','',()=>pick(entry));
+      main.title=entry.prompt;
+      if(note){const tag=document.createElement('small');tag.textContent=note;main.append(tag)}
+      li.append(main);
+      if(missing)li.append(button('Regenerate','fab-small','Regenerate '+entry.prompt,()=>regenerate(entry)));
+      if(entry.asset&&entry.state!=='building'){
+        const starred=library.isFavorite(entry.asset);
+        const star=button(starred?'★':'☆','fab-star',(starred?'Remove from favorites: ':'Add to favorites: ')+entry.prompt,
+          ()=>toggleFavorite({asset:entry.asset,prompt:entry.prompt,scale:entry.scale}));
+        star.setAttribute('aria-pressed',String(starred));
+        li.append(star);
+      }
+      return li;
+    });
+    if(!items.length){
+      const li=document.createElement('li');li.className='fab-empty';
+      li.textContent=tab==='history'?'Prompts you generate appear here.':'Star a finished prop to keep it here.';
+      items.push(li);
+    }
+    list.replaceChildren(...items);
+  }
+  for(const [id,el] of Object.entries(tabs))el.onclick=()=>{tab=id;renderLibrary()};
+  renderLibrary();
   rotate.onclick=()=>{
     if(!asset||working||!canUse())return;
     turn=(turn+1)%8;
@@ -199,6 +308,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
   };
   draw();
   function open(refresh=false){
+      renderLibrary();
       if(!refresh&&(checking||available))return;
       const revision=++statusRevision;
       if(refresh){available=false;asset=null;assets.clear()}

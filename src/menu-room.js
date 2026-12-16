@@ -29,7 +29,7 @@ const portals=[
 const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
 const TROPHY={x:-19.98,z:12.36};
-const screenWidth=900,screenHeight=596;
+const screenWidth=900;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
 export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate}){
@@ -205,7 +205,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   for(const [id,x,z,name,sub] of [
     ['settings',-9.35,13.95,'Settings','Run setup · audio · graphics'],
     ['guide',9.35,13.95,'Field Guide','Controls · records · achievements'],
-    ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator']
+    ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator'],
+    ['sysai',-15.35,13.95,'System AI','Ask anything about the game']
   ]){
     const settings=id==='settings',f=-1;
     const w=terminalWidth,h=terminalHeight,y=1.92;
@@ -217,9 +218,11 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     box(desk,iron,0,y,-0.46,w+0.55,h+0.39,0.84);
     box(desk,brass,0,y,-0.13,w+0.25,h+0.22,0.25);
     box(desk,black,0,y,-0.021,w+0.045,h+0.045,0.039);
+    const ai=id==='sysai';   // the System AI's screen shows the latest question and answer in violet, in small lines
     const screen=worldSign(desk,id==='news'?newsIdle():[name,'READY  /  '+sub],0,y,0.012,w,h,{
-      color:id==='settings'?'#a9e5d7':id==='news'?'#bcd9f4':'#f4d9ab',background:'#101b20',border:'#345453',
-      font:'600 57px monospace',subFont:'500 20px monospace'
+      color:id==='settings'?'#a9e5d7':id==='news'?'#bcd9f4':ai?'#d2c4ff':'#f4d9ab',background:ai?'#14112a':'#101b20',border:ai?'#5b4f93':'#345453',
+      font:ai?'600 38px monospace':'600 57px monospace',subFont:ai?'500 21px monospace':'500 20px monospace',
+      ...(ai?{linePositions:[34,80,118,148,178,208]}:{})
     });
     stationLabels[id]={name,sub,screen,text:'',idle:id==='news'?newsIdle:null};
     const panelBase=box(desk,iron,0,0.49,0.27,w*.80,0.17,0.61);
@@ -605,19 +608,6 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       projected.every(([,y])=>y<0)||projected.every(([,y])=>y>height)){
       form.style.visibility='hidden';return false;
     }
-    if(id==='fabrication'){
-      // Keep the controls reachable when a close view crops the physical screen.
-      const xs=projected.map(p=>p[0]),ys=projected.map(p=>p[1]);
-      const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-      const margin=14,s=Math.min(1,(width-2*margin)/(right-left),(height-2*margin)/(bottom-top));
-      if(s<=0)return false;
-      const cx=(left+right)/2,cy=(top+bottom)/2;
-      const hw=(right-left)*s/2,hh=(bottom-top)*s/2;
-      const px=clamp(cx,margin+hw,width-margin-hw),py=clamp(cy,margin+hh,height-margin-hh);
-      for(const point of projected){
-        point[0]=px+(point[0]-cx)*s;point[1]=py+(point[1]-cy)*s;
-      }
-    }
     const [[x0,y0],[x1,y1],[x2,y2],[x3,y3]]=projected;
     const dx1=x1-x2,dx2=x3-x2,dx3=x0-x1+x2-x3;
     const dy1=y1-y2,dy2=y3-y2,dy3=y0-y1+y2-y3;
@@ -626,7 +616,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     // A projective transform pins all four corners of the native form to the display.
     const u=(dx3*dy2-dx2*dy3)/det,v=(dx1*dy3-dx3*dy1)/det;
     const logicalWidth=width<620?480:screenWidth;
-    const logicalHeight=id==='fabrication'?(width<620?286:510):(width<620?318:screenHeight);
+    const logicalHeight=Math.round(logicalWidth*h/w);   // the form keeps its screen's aspect, so it is never stretched
     form.style.width=logicalWidth+'px';
     form.style.height=logicalHeight+'px';
     form.style.transform=`matrix3d(${(x1-x0+u*x1)/logicalWidth},${(y1-y0+u*y1)/logicalWidth},0,${u/logicalWidth},${(x3-x0+v*x3)/logicalHeight},${(y3-y0+v*y3)/logicalHeight},0,${v/logicalHeight},0,0,1,0,${x0},${y0},0,1)`;
@@ -843,6 +833,14 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       restoreCamera();
     }
   }
+  // The System AI's screen: its title and lines of the latest exchange, shown whenever nobody is standing at the terminal
+  function setStationLines(id,lines){
+    const label=stationLabels[id];
+    if(!label||!Array.isArray(lines))return;
+    label.idle=()=>lines;
+    if(!label.text)label.screen.setLabel(lines);
+  }
+  const stationPos=id=>terminals[id]?{x:terminals[id].x,z:terminals[id].z}:null;
   function markNewsSeen(){
     if(newsSeen)return;
     newsSeen=true;
@@ -863,7 +861,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const min=orrery.reach(study)*0.45,max=Math.max(1.6,orrery.reach(study)*8);
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
-  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
+  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
     intro,wakeIntro(){intro?.wakeAlarm()},fabrication,
     setFabricationActivity(id,name,phase,asset){
       const activity={name,phase,asset,updated:performance.now()};

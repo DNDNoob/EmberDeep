@@ -5,7 +5,7 @@ export const KOKORO_VOICES={
   narrator:['bm_fable',1],keeper:['bm_george',0.9],ilse:['af_sarah',1.05],brakk:['am_onyx',0.92],pat:['am_puck',1.08],
   smith:['am_fenrir',0.9],brewer:['bm_lewis',0.95],salesman:['am_eric',1.15],crunch_gremlin:['am_echo',1.15],
   tickle_monster:['af_sky',1.12],granny:['bf_isabella',0.9],theater_teens:['af_nova',1.1],riddler:['bm_fable',0.82],
-  honey_runner:['am_michael',0.9],ship_computer:['af_alloy',1],boss_ratbag:['am_puck',1.15],boss_boogie:['am_liam',1.05],
+  honey_runner:['am_michael',0.9],ship_computer:['af_alloy',1],system_ai:['af_kore',1.02],boss_ratbag:['am_puck',1.15],boss_boogie:['am_liam',1.05],
   boss_gloop:['am_onyx',0.8],boss_dill:['am_adam',0.95],boss_tallow:['af_nicole',0.88],boss_mimic:['am_echo',1.1],
   boss_suckalot:['bm_daniel',0.95],boss_cuckoo:['af_jessica',1.15],boss_heart:['am_fenrir',0.78],
   walmart_shopper:['bf_emma',0.92],walmart_cashier:['af_river',0.95],dmv_intercom:['am_michael',1],dmv_clerk:['bm_lewis',0.85],
