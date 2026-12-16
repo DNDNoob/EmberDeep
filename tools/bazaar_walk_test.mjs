@@ -1,7 +1,7 @@
 // node tools/bazaar_walk_test.mjs  -- a headless walk through the whole desert market (src/bazaar.js), no browser and no GPU.
 // Builds the room in node with a stub canvas, then plays it: signs the registry, walks the street, the plaza, both alleys, the
 // library square, the oasis garden, the gate and the caravan yard; buys a tome from Vernon, fills a jar at the oasis, gives it to
-// Gravel and casts in a bout, picks languages and talks in them (Dead to the coffin, Vernonacular, Spanish it lacks, Beast to the camel). Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
+// Gravel and casts in a bout, picks languages and talks in them (Dead to the coffin, Vernonacular, Spanish it lacks, Beast to the camel), then reads the crawler's stats. Fails when the player gets stuck short of a spot, a station will not open, or the crowd walks into walls.
 import assert from 'node:assert/strict';
 
 // ---- a stub 2D canvas: every drawing call is a no-op ----
@@ -145,8 +145,27 @@ for(const [x,z] of c1)assert.ok(inside(x,z),'a walker left the streets at ('+x.t
 assert.ok(moved>=c1.length*0.6,'the crowd keeps moving ('+moved+' of '+c1.length+')');
 const far=c1.filter(([x,z])=>x<-11||x>11||z<-55).length;
 console.log('crowd: '+c1.length+' walkers, '+moved+' moved in the last minute, '+far+' out in the alleys, squares and yard');
+// the crawler's stats, counted in the background as the DnD app does, and shown page by page in the ledger
+const st=saved.bazaar.crawler.stats;
+assert.ok(st.feetMoved>300,'feet walked are counted ('+Math.round(st.feetMoved)+')');
+assert.equal(st.combatsFought,1,'the bout is counted');assert.ok(st.d20Rolls>=1,'the crawler\'s d20s are counted (initiative at least)');
+assert.equal(st.gemsSpent,11,'gems spent on tomes are counted');assert.equal(st.itemsBought,3,'three tomes bought');
+assert.ok(st.npcLines>=5,'lines said to people are counted');
+assert.ok(st.questsFinished===undefined||st.questsFinished>=0,'quests finished may be zero here');
+route('back to the registry',[[0,-58],[0,-40],[0,-6],[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
+choose('Your stats');assert.ok(text().includes('Feet Moved')&&text().includes('Damage Dealt'),'the stats open on the overview');
+const pages=[];for(let i=0;i<7;i++){pages.push(text());S.sel=0;key('navRight')}
+assert.ok(pages[0].includes('overview'),'page 1 is the overview');
+assert.ok(pages.some(t=>t.includes('Bouts survived')&&/Bouts survived (0|1) of 1/.test(t)),'the fighting page shows the bout');
+assert.ok(pages.some(t=>t.includes('Gems spent 11')),'the trading page shows gems spent');
+assert.ok(pages.some(t=>t.includes('d20 rolls')&&t.includes('Average d20')),'the dice page shows the rolls');
+assert.ok(pages.some(t=>t.includes('Magic Missile')&&t.includes('casts')),'the attacks and spells page shows Magic Missile');
+assert.ok(pages.some(t=>t.includes('play style')),'the play style page is there');
+assert.ok(text().includes('overview'),'the pages go round');
+choose('Back to the ledger');assert.ok(text().includes('Your stats'),'back to the ledger');key('back');
+
 // back home through the door
-route('home',[[0,-58],[0,-40],[0,0.4]]);lookAt(0,1.2,1.2);press();
+route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();
 assert.ok(finished?.k==='leave','the door takes you home');
 for(const f of clears)f();
 console.log('bazaar_walk_test ok: walked every part of the town, '+gems+' gems left, '+said.length+' lines said');
