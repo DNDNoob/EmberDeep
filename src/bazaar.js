@@ -20,6 +20,7 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
+import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
 // where the player may walk (x0,x1,z0,z1): the street, the plaza, the street to the gate, the alleys, the library square, the oasis garden,
@@ -558,7 +559,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const level=()=>C.level;
   function addXp(n){const up=gainXp(C,n);if(up){o.snd('levelUp');say(C.name+' reached level '+C.level+'!',3.5)}return up}
   function reward(gems,xp,why){
-    if(gems>0){o.rewardGems?.(gems);o.snd('gem')}
+    if(gems>0){o.rewardGems?.(gems);o.snd('gem');count(C,'gemsEarned',gems)}
     if(xp)addXp(xp);
     S.sub=(why?why+' ':'')+(gems?'+'+gems+' gem'+(gems>1?'s':'')+(xp?', ':''):'')+(xp?'+'+xp+' XP':'');
   }
@@ -593,7 +594,44 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
   const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
   const langRegRows=()=>[...Array(3+STATS.length).fill(null),...langRows()];   // the unsigned page's rows, for the language under the cursor
+  // the crawler's stats, counted in the background (src/market-stats.js), shown a page at a time as the DnD app's Stats tab
+  const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
+  const RANGED=['aimed'];
+  const sv=k=>Math.floor(+C.stats?.[k]||0);
+  const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
+  function statsPanel(){
+    const st=C.stats||{},n=STAT_PAGES.length,page=((S.statsPage%n)+n)%n,turn=dir=>()=>{S.statsPage=page+dir;o.snd('key')};
+    let body='';
+    if(page===0)body=TILES.map(([k,label])=>pair(esc(label),tileValue(C,k).toLocaleString())).join(' · ');
+    else if(page===1){const m=st.moments||[];
+      body=m.length?m.map(x=>esc(x.text)+' <small>'+new Date(x.at).toLocaleDateString()+'</small>').join('<br>'):'<small>None yet. Final blows, natural 20s, level ups, won haggles and finished quests land here.</small>'}
+    else if(page===2){
+      const lines=[];
+      for(const kind of ['attacks','spells','items'])for(const s of Object.values(st[kind]||{})){const l=sourceLine(s,kind);if(l)lines.push('<b>'+esc(s.name||'?')+'</b> <small>'+esc(l)+'</small>')}
+      body=lines.length?lines.join('<br>'):'<small>Nothing yet. Attacks, hits and kills with each move and spell, and what your gear does, show here.</small>'}
+    else if(page===3){const f=sv('combatsFought'),top=Object.entries(st.killsByMob||{}).sort((a,b)=>b[1]-a[1]);
+      body=[pair('Bouts survived',f?sv('combatsSurvived')+' of '+f:'–'),pair('Rounds fought',sv('roundsFought')),pair('Turns taken',sv('turnsTaken')),
+        pair('Knocked to 0 HP',sv('zeroHPDrops')),pair('Healing received',sv('healingReceived'))].join(' · ')+
+        (top.length?'<br><small>Most beaten: '+top.map(([w,k])=>esc(w)+' ×'+k).join(', ')+'</small>':'')}
+    else if(page===4){const boxes=Object.entries(st.lootBoxesByTier||{}).filter(([,k])=>k>0);
+      body=[pair('Lines to people',sv('npcLines')),pair('Typed lines',sv('typedLines')),pair('Haggles won',sv('haggles')?sv('haggleWins')+' of '+sv('haggles'):'–'),
+        pair('Gems earned',sv('gemsEarned')),pair('Gems spent',sv('gemsSpent')),pair('Spells and tomes bought',sv('itemsBought')),
+        pair('Gear swaps',sv('gearSwaps')),pair('Quests finished',sv('questsFinished'))].join(' · ')+
+        '<br><small>Loot boxes opened: '+(boxes.length?boxes.map(([t,k])=>esc(t)+' ×'+k).join(', '):'none yet')+'</small>'}
+    else if(page===5){const by=Object.entries(st.rollsByAbility||{}).sort((a,b)=>b[1]-a[1]);
+      body=[pair('d20 rolls',sv('d20Rolls')),pair('Average d20',sv('d20Rolls')?d20Average(C):'–'),pair('Natural 20s',sv('nat20s')),pair('Natural 1s',sv('nat1s')),
+        pair('Rolled with disadvantage',sv('disadvantageRolls')),pair('Checks passed',sv('checksPassed')+' of '+(sv('checksPassed')+sv('checksFailed')))].join(' · ')+
+        (by.length?'<br><small>Rolls by stat: '+by.map(([k,v])=>esc(k.toUpperCase())+' '+v).join(', ')+'</small>':'')}
+    else{const tags=playStyleTags(C,[],RANGED);
+      body=(tags.length?tags.map(t=>'<b>'+esc(t)+'</b> <small>'+esc(PLAY_STYLE_RULES[t])+'</small>').join('<br>'):'<small>No clear style yet. Tags appear as you play.</small>')+
+        '<br><small>How the game reads your play, from the DnD app. Upgrades will use it once they come to the market. Tags that compare you with a party need more than one crawler.</small>'}
+    return {title:esc(C.name)+' · stats',who:STAT_PAGES[page].toLowerCase(),body,rows:[
+      {label:'Page: ◀ '+STAT_PAGES[page]+' ▶',left:turn(-1),right:turn(1),act:turn(1)},
+      {label:'Back to the ledger',act:()=>{S.statsPage=null;S.sel=0}},
+    ]};
+  }
   function registryPanel(){
+    if(C.made&&S.statsPage!=null)return statsPanel();
     const r=raceOf(C.race),j=jobOf(C.job);
     C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
@@ -627,6 +665,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+(C.langsSet?'':' (pick your two below)')+'</small>'+
         (C.langsSet?'':langInfo(langRows()[S.sel])),
       rows:[...(C.langsSet?[]:[...langRows(),{label:'Write these languages in',act:()=>{C.langsSet=true;o.snd('seal');S.line='"Noted. Mind your accent."';save()}}]),
+        {label:'Your stats…',act:()=>{S.statsPage=0;S.sel=0;o.snd('key')}},
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
           if(!S.confirmNew){S.confirmNew=true;return}
@@ -678,12 +717,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const cost=Math.max(1,bx.cost-D.discount);
       return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&cost<bx.cost?' (haggled)':''),off:purse()<cost,act:()=>{
         if(!o.spendGems?.(cost)){S.sub='You do not have '+cost+' gems.';o.snd('key');return}
-        D.discount=0;
+        D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);
         const got=rollLoot(dice,bx.id),said=[];let gems=0;
         for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;
           said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(it.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
-        if(gems)o.rewardGems?.(gems);
+        if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems)}
         if(bx.id==='gold')S.got.add('bazaarGold');
         S.voiced='';S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
       }};
@@ -737,6 +776,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
         if(knowsSpell(C,sp.id))return;
         if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
+        count(C,'gemsSpent',sp.price);count(C,'itemsBought');
         learnSpell(C,sp.id);o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
@@ -747,6 +787,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       rows.push({label:(known?'✓ ':'')+esc(t.name)+(known?' · known':' · '+t.price+' gems'),tome:t,off:known||purse()<t.price,act:()=>{
         if(knowsTome(C,t.id))return;
         if(!o.spendGems?.(t.price)){S.sub='You do not have '+t.price+' gems.';o.snd('key');return}
+        count(C,'gemsSpent',t.price);count(C,'itemsBought');
         learnTome(C,t.id);o.snd('shardHum');S.voiced='';S.line='"Mind the grammar. '+languageName(t.language)+' is fussier than it sounds."';
         S.sub='You can understand and speak '+esc(languageName(t.language))+' now.';save();
       }});
@@ -787,6 +828,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function ask(pid,q){
     if(S.asking||!PERSONAS[pid])return;
+    if(C.made){count(C,'npcLines');if(q.say)count(C,'typedLines')}
     const lang=talkLanguage(C,pid,S.speakIn);
     const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
     const you=lang.spoken===DEFAULT_LANGUAGE?'You: ':'You, in '+esc(languageName(lang.spoken))+': ';
@@ -847,7 +889,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.statsPage=null;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
@@ -923,7 +965,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const e=S.edge,edge=k=>{const on=!!input[k],hit=on&&!e[k];e[k]=on;return hit};
       const press=edge('press'),back=edge('back'),up=edge('navUp'),down=edge('navDown'),left=edge('navLeft'),right=edge('navRight');
       lookStep(S,dt,input.lx,input.ly,MOVE.roomPitch);
+      const wx=b.x,wz=b.z;
       walker.step(dt,input,S.yaw);
+      if(C.made)walked(C,Math.hypot(b.x-wx,b.z-wz));   // feet walked in the market, for the crawler's stats
       face.set(Math.sin(S.yaw)*Math.cos(S.pitch),Math.sin(S.pitch),-Math.cos(S.yaw)*Math.cos(S.pitch));
       const looking=([x,y,z])=>{const dx=x-b.x,dy=y-(EYE+b.y),dz=z-b.z,d=Math.hypot(dx,dy,dz)||1;return (dx*face.x+dy*face.y+dz*face.z)/d};
       if(S.warn){
