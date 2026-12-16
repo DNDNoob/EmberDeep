@@ -1,6 +1,7 @@
 import {fabricationCombination,fabricationCompositionParts,readFabricationLayout} from './fabrication-layout.mjs';
 import {assembleFabricationComponents} from './fabrication-components.mjs';
 import {inventoryLayout} from './fabrication-inventory.mjs';
+import {assemblyLayout} from './fabrication-assembly.mjs';
 import {structureFormat,structureInstructions,structurePlan} from './fabrication-structure.mjs';
 import {silhouetteFormat,silhouetteInstructions,silhouettePlan} from './fabrication-silhouette.mjs';
 import {outlineRequest,outlinePlan} from './fabrication-outline.mjs';
@@ -63,9 +64,10 @@ const dimension={type:'integer',minimum:1,maximum:30};
 const choice=(...values)=>({type:'string',enum:values});
 const palette=choice('black','gray','silver','gold','brass','red','green','blue','teal','cream','white','brown','wood','yellow');
 const primitive=choice('box','ellipsoid','cylinder','cone','dome','torus','capsule','wedge','arch','spindle','frustum','roof');
+const profile=choice('block','panel','slab','column','bar','rod','disk','tube','bowl','ball','oval','cone','dome','ring','arch','wedge','roof','handle','wheel','blade','taper');
 const faceChoice=choice('above','below','front','left','right','back','sides','feet-4');
 const fourOf=items=>({type:'array',minItems:4,maxItems:4,items});
-const inventoryFormat={type:'array',minItems:4,maxItems:4,prefixItems:[fourOf({type:'string'}),fourOf(primitive),palette,
+const inventoryFormat={type:'array',minItems:4,maxItems:4,prefixItems:[fourOf({type:'string'}),fourOf(profile),palette,
   {type:'array',minItems:3,maxItems:3,items:faceChoice}]};
 
 function decodeInventory(rows,definition,label){
@@ -73,10 +75,21 @@ function decodeInventory(rows,definition,label){
   try{data=JSON.parse(rows)}catch{return null}
   if(!Array.isArray(data)||data.length!==4)return null;
   const [names,kinds,color,faces]=data;
+  // A short part name can be followed by the rest of the dictionary gloss.
+  // Strip that suffix only when it actually came from this request's context.
+  if(Array.isArray(names)&&names.length===4){
+    const gloss=definition.toLowerCase();
+    for(const [i,name] of names.entries()){
+      if(typeof name==='string'&&name.length>80&&name.length<=110&&gloss.includes(name.toLowerCase())){
+        names[i]=name.split(/[;,.]/,1)[0].trim();
+      }
+    }
+  }
   if(!Array.isArray(names)||names.length!==4||!names.every(n=>typeof n==='string'&&n.trim()&&n.length<=80)||
-    !Array.isArray(kinds)||kinds.length!==4||!kinds.every(s=>primitive.enum.includes(s))||
+    !Array.isArray(kinds)||kinds.length!==4||!kinds.every(s=>profile.enum.includes(s)||primitive.enum.includes(s))||
     !Array.isArray(faces)||faces.length!==3||!faces.every(s=>faceChoice.enum.includes(s))||!palette.enum.includes(color))return null;
-  return resolveDetails(inventoryLayout(data,definition,label),definition,label,data);
+  const assembly=definition&&assemblyLayout(data,definition,label);
+  return assembly||resolveDetails(inventoryLayout(data,definition,label),definition,label,data);
 }
 const attachmentLanguage=/\b(?:above|below|under(?:neath)?|at (?:both|each) ends?|on (?:its|the) (?:front|back|top|left|right)|on top|attached to|near (?:its|the) \w+ edge)\b/i;
 const sectionLanguage=/\b(?:cross[- ]sections?|profile from (?:front to back|end to end))\b/i;
