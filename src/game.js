@@ -7726,6 +7726,10 @@ function mpVoiceUI(){
 useStore(store);bindNpcVoiceUi();
 // "Run AI on this computer": the browser's own models answer first, then the AI helper address below (ai/local-ai.js)
 initLocalAi(store);
+{const early=window.__earlyAi||{};  // picked before this script had started (shell.html)
+if('plannerLarge' in early)setPlannerLarge(early.plannerLarge);
+if('localAi' in early)setLocalAi(early.localAi);
+window.__earlyAi=null;}
 {const syncLocalAi=()=>{
   document.querySelectorAll('.localAiChk').forEach(el=>{el.checked=localAiEnabled()});
   document.querySelectorAll('.plannerSel').forEach(el=>{el.value=plannerLarge()?'large':'standard'});
