@@ -738,7 +738,6 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <label title="Characters speak lines the game makes up as you play: with Kokoro on this computer when Run AI on this computer is on, otherwise with the voice server. Off by default."><input class="npcLiveChk" type="checkbox"> Live NPC voices</label>
     <label title="Where the voice server listens. It speaks when this computer can't, or is too slow.">Voice server <input class="npcUrlIn plain" type="text" size="22" autocomplete="off" spellcheck="false" aria-label="Voice server address"></label>
     <label title="Runs a small text model, Kokoro voices and the Fabricator's planner in this browser (needs WebGPU). The first use downloads about 1.3 GB, and about 0.9 GB more the first time you use the Fabricator; after that they load from the browser's cache. If this computer is too slow, the AI helper answers instead."><input class="localAiChk" type="checkbox"> Run AI on this computer (about 1.3 GB download, once)</label>
-    <label title="Which model plans the Fabricator's props when AI runs on this computer. Large is smarter but slower to load and needs more graphics memory; it downloads about 2 GB the first time you use the Fabricator. If the AI helper plans instead, it needs the matching Ollama model (qwen2.5-coder:3b)."><span>Fabricator planner</span> <select class="plannerSel" aria-label="Fabricator planner size"><option value="standard">Standard (1 GB)</option><option value="large">Large (2 GB download)</option></select></label>
     <span class="hint localAiLine" role="status"></span>
   </div>
   <form class="row admin-override">
@@ -782,7 +781,6 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <label title="Characters speak lines the game makes up as you play: with Kokoro on this computer when Run AI on this computer is on, otherwise with the voice server. Off by default."><input class="npcLiveChk" type="checkbox"> Live NPC voices</label>
     <label title="Where the voice server listens. It speaks when this computer can't, or is too slow.">Voice server <input class="npcUrlIn plain" type="text" size="22" autocomplete="off" spellcheck="false" aria-label="Voice server address"></label>
     <label title="Runs a small text model, Kokoro voices and the Fabricator's planner in this browser (needs WebGPU). The first use downloads about 1.3 GB, and about 0.9 GB more the first time you use the Fabricator; after that they load from the browser's cache. If this computer is too slow, the AI helper answers instead."><input class="localAiChk" type="checkbox"> Run AI on this computer (about 1.3 GB download, once)</label>
-    <label title="Which model plans the Fabricator's props when AI runs on this computer. Large is smarter but slower to load and needs more graphics memory; it downloads about 2 GB the first time you use the Fabricator. If the AI helper plans instead, it needs the matching Ollama model (qwen2.5-coder:3b)."><span>Fabricator planner</span> <select class="plannerSel" aria-label="Fabricator planner size"><option value="standard">Standard (1 GB)</option><option value="large">Large (2 GB download)</option></select></label>
     <span class="hint localAiLine" role="status"></span>
   </div>
   <div id="mpPause" hidden>
@@ -818,8 +816,8 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <div class="row tc"><button id="retryBtn" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none">SAME SEED</button></div>
 </div>
 
-<script>/* the game script is big: a choice made in these two Settings controls before it has started is kept here and applied by it (game.js, "Run AI on this computer") */
-window.__earlyAi={};document.addEventListener('change',e=>{const t=e.target;if(!window.__earlyAi)return;if(t.classList?.contains('plannerSel'))window.__earlyAi.plannerLarge=t.value==='large';else if(t.classList?.contains('localAiChk'))window.__earlyAi.localAi=t.checked},true);</script>
+<script>/* the game script is big: a choice made in the "Run AI on this computer" control before it has started is kept here and applied by it (game.js, "Run AI on this computer") */
+window.__earlyAi={};document.addEventListener('change',e=>{const t=e.target;if(!window.__earlyAi)return;if(t.classList?.contains('localAiChk'))window.__earlyAi.localAi=t.checked},true);</script>
 <script>/*BUNDLE*/</script>
 </body>
 </html>

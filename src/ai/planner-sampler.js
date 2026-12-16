@@ -2,7 +2,7 @@
 // bitmask. Keep inference on the GPU and select the planner's greedy token
 // from its real logits and the matcher's mask on the CPU.
 export function installPlannerSampler(engine,model){
-  if(!/^Qwen2\.5-Coder-(?:1\.5B|3B)-Instruct-q4f(?:16|32)_1-MLC$/.test(model))return;
+  if(!/^Qwen2\.5-Coder-1\.5B-Instruct-q4f(?:16|32)_1-MLC$/.test(model))return;
   const pipeline=engine.loadedModelIdToPipeline?.get(model);
   if(!pipeline?.sampleFromRawLogits||!pipeline.copyTensorToCPUBytes||!pipeline.isGrammarConstrained)return;
   const original=pipeline.sampleFromRawLogits.bind(pipeline);

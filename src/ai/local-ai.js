@@ -4,7 +4,6 @@
      text   Qwen3 1.7B through WebLLM (WebGPU): the mimic's picks, riddles, the desert market's merchants, the lobby System AI's answers
      voice  Kokoro 82M through kokoro-js: live NPC lines
      props  Qwen2.5 Coder 1.5B for the Fabricator's planner, downloaded only when the Fabricator is used
-            (Settings can pick the larger 3B instead, about 2 GB: PLANNER_MODEL_LARGE; off unless the player chooses it)
    Each model is timed much like tools/mimic_brain.py, with more room because the game draws on the same graphics card:
    first words after more than 2.5 seconds, or under 12 tokens a second, is slow (for speech: a line that takes longer
    to make than to play, or more than 6 seconds). The first answer after loading, and the first answer to each kind of
@@ -19,9 +18,6 @@ import {probeOk,WEBLLM_VERSION} from './webllm-chat.js';
 
 export const TEXT_MODEL='Qwen3-1.7B';
 export const PLANNER_MODEL='Qwen2.5-Coder-1.5B-Instruct';
-export const PLANNER_MODEL_LARGE='Qwen2.5-Coder-3B-Instruct';
-// the Ollama names the AI helper plans with (tools/mimic_brain.py allows exactly these two)
-export const HELPER_PLANNER={[PLANNER_MODEL]:'qwen2.5-coder:1.5b',[PLANNER_MODEL_LARGE]:'qwen2.5-coder:3b'};
 const FIRST_WORDS=2.5,MIN_SPEED=12,RETRY_MS=30*60*1000,REPLY_MS=20000;
 
 let store=null,enabled=false,workerUrl='';
@@ -29,7 +25,6 @@ const listeners=new Set();
 export const localAiEnabled=()=>enabled;
 export function initLocalAi(storage){
   store=storage;enabled=storage?.get('localAi',false)===true;
-  planner.use(storage?.get('plannerLarge',false)===true?PLANNER_MODEL_LARGE:PLANNER_MODEL);
   if(enabled)queueMicrotask(warmAll);
 }
 // load what will be used: the text model always, Kokoro when live NPC voices are on (the Fabricator's planner waits for the Fabricator)
@@ -37,13 +32,6 @@ const warmAll=()=>{text.warm();if(store?.get('npcLive',false)===true)voice.warm(
 export function setLocalAi(on){
   enabled=!!on;store?.set('localAi',enabled);
   if(enabled){for(const m of [text,planner,voice])m.retry();warmAll()}
-  changed();
-}
-// Settings: the Fabricator's planner model. Switching frees the old model's worker; the new one loads on next use.
-export const plannerLarge=()=>planner.name===PLANNER_MODEL_LARGE;
-export function setPlannerLarge(on){
-  store?.set('plannerLarge',!!on);
-  planner.use(on?PLANNER_MODEL_LARGE:PLANNER_MODEL);
   changed();
 }
 export function onLocalAiChange(fn){listeners.add(fn);return()=>listeners.delete(fn)}
@@ -92,7 +80,7 @@ export class Ladder{
 }
 
 class ChatModel{
-  constructor(name,rules){this.name=name;this.rules=rules;this.ladders=new Map();this.ladder=new Ladder(undefined,rules);this.ladders.set(name,this.ladder);this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null;this.error='';this.shapes=new Set()}
+  constructor(name,rules){this.name=name;this.rules=rules;this.ladder=new Ladder(undefined,rules);this.w=null;this.state='off';this.progress=0;this.ids=0;this.pending=new Map();this.loading=null;this.error='';this.shapes=new Set()}
   /* the grammar sampler faults first blamed on the 16-bit builds (see webllm-chat.js) turned out to be the WebLLM 0.2.87+
      library bug, now avoided by the version pin; a model that still keeps hitting one switches to the 32-bit build for good (stored, about a 1 GB download the next time it's used) */
   steady(){return store?.get('f32:'+this.name,false)===true}
@@ -101,23 +89,11 @@ class ChatModel{
   scrambledKey(){return 'scrambled:'+this.name}
   scrambledHere(){return store?.get(this.scrambledKey(),'')===browserKey()}
   async id(){const g=await gpuSupport();return `${this.name}-${g.f16&&!this.steady()?'q4f16_1':'q4f32_1'}-MLC`}
-  // change which model this is (the Fabricator's planner setting): the old one's worker is stopped to free its graphics memory,
-  // and each model keeps its own slow/failed record (the scrambled verdict is stored per model name already)
-  use(name){
-    if(name===this.name)return;
-    this.w?.terminate?.();this.w=null;
-    for(const p of this.pending.values())p.no?.(new Error('The AI model was changed.'));
-    this.pending.clear();
-    this.name=name;this.loading=null;this.state='off';this.progress=0;this.error='';this.shapes.clear();
-    if(!this.ladders.has(name))this.ladders.set(name,new Ladder(undefined,this.rules));
-    this.ladder=this.ladders.get(name);
-    if(this.scrambledHere())this.state='scrambled';
-  }
   // switch to the 32-bit build; true when it changes the model
   async useSteady(){
     if(this.steady()||!(await gpuSupport()).f16)return false;
     store?.set('f32:'+this.name,true);
-    this.loading=null;this.state='off';this.ladder=new Ladder(undefined,this.rules);this.ladders.set(this.name,this.ladder);changed();
+    this.loading=null;this.state='off';this.ladder=new Ladder(undefined,this.rules);changed();
     return true;
   }
   warm(){if(enabled)void this.load().catch(()=>{})}
@@ -166,7 +142,7 @@ class ChatModel{
   // turning the setting back on gives a model that failed to load another chance
   retry(){
     if(this.state==='scrambled'||this.scrambledHere())store?.set(this.scrambledKey(),'');
-    if(this.state==='failed'||this.state==='scrambled'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder(undefined,this.rules);this.ladders.set(this.name,this.ladder)}
+    if(this.state==='failed'||this.state==='scrambled'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder(undefined,this.rules)}
   }
   /* one reply as text, or null. opts: {system, prompt, schema, temperature, maxTokens, seed, repetition, signal, onLine(text)->bool stop,
      anyway (or force): answer even while resting after slow answers, when nothing else can take the job} */

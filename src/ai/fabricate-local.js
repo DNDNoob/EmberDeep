@@ -8,8 +8,7 @@
 
    When this browser's model gives scrambled answers (see probeChat in webllm-chat.js), or the AI helper is turned on in
    Settings, the plan comes from the AI helper on this computer instead (tools/mimic_brain.py, /fabricate), which asks
-   Ollama's qwen2.5-coder:1.5b, the same model the fabrication service plans with (qwen2.5-coder:3b when the larger
-   planner is chosen in Settings; the request names it and the helper only accepts those two).
+   Ollama's qwen2.5-coder:1.5b, the same model the fabrication service plans with.
 
    A prop built here is kept in the browser's Cache Storage under its SHA-256 (the same id the service gives it), so it
    survives a reload, and is sent to everyone in the room so they can see it once it's placed. */
@@ -17,7 +16,7 @@ import {createFabricationPlanner} from '../../tools/fabrication-planner.mjs';
 import {createPropNounDescriber} from '../../tools/fabrication-lexicon-core.mjs';
 import {textPropKind} from '../../tools/fabrication-text.mjs';
 import {FABRICATION_PAGES_URL,MAX_FABRICATION_BYTES,decodeFabricationMesh,fabricationScaleFor,validFabricationAsset} from '../fabrication-protocol.js';
-import {planner,bakeTextProp,localAiEnabled,HELPER_PLANNER} from './local-ai.js';
+import {planner,bakeTextProp,localAiEnabled} from './local-ai.js';
 
 /* The AI helper on this computer, given by game.js: {on: the helper is turned on in Settings, ask(path, body, signal): its JSON or null}.
    It plans first when it's turned on, and whenever this browser's own model gives scrambled answers. */
@@ -55,7 +54,7 @@ function describer(){
 async function transport(system,prompt,options,signal,planFromFeatures,format){
   if(helperFirst()){
     helperAsks++;
-    const j=await helper.ask('/fabricate',{system,prompt,options,format,model:HELPER_PLANNER[planner.name]},signal);
+    const j=await helper.ask('/fabricate',{system,prompt,options,format},signal);
     if(typeof j?.text==='string')return {rows:j.text};
     if(signal?.aborted)throw signal.reason;
     if(scrambled())throw new Error(j?.error==='model'&&j.model?pullMessage(String(j.model).slice(0,60)):HELPER_MISSING);
@@ -69,22 +68,18 @@ async function transport(system,prompt,options,signal,planFromFeatures,format){
   if(text==null)throw new Error(planner.able()?'The model on this computer is not available.':plannerUnavailable());
   return {rows:text};
 }
-let plannerP=null,plannerFor='';
-// budgetScale: a browser model gets 2.5 times the service's planning time (about 9 to 10 seconds); one planner per model (Settings can switch it)
-const browserPlanner=()=>{
-  if(plannerFor!==planner.name){plannerFor=planner.name;plannerP=null}
-  return plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe,budgetScale:2.5}));
-};
+let plannerP=null;
+// budgetScale: a browser model gets 2.5 times the service's planning time (about 9 to 10 seconds)
+const browserPlanner=()=>plannerP??=describer().then(describe=>createFabricationPlanner({model:planner.name,transport,describe,budgetScale:2.5}));
 /* Load the planner when the Fabricator opens, then answer one tiny constrained request, so the shaders and the JSON
    grammar are compiled while the player types instead of inside the first prop's planning time. */
-let warmed=null,warmedFor='';
+let warmed=null;
 const warmUp={type:'array',minItems:1,maxItems:1,items:{type:'string'}};
 export const warmLocalPlanner=()=>{
   if(!localAiEnabled())return;
-  if(helperFirst())void helper.ask('/fabricate',{warm:true,model:HELPER_PLANNER[planner.name]});   // loads the helper's model into Ollama while the player types
+  if(helperFirst())void helper.ask('/fabricate',{warm:true});   // loads the helper's model into Ollama while the player types
   if(helper?.on()||!planner.able())return;   // the browser's model loads only when it may plan (its load check runs then)
   void browserPlanner();
-  if(warmedFor!==planner.name){warmedFor=planner.name;warmed=null}
   warmed??=planner.load()
     .then(()=>planner.ask({prompt:'Name one color as a JSON array.',schema:warmUp,maxTokens:6,temperature:0,ms:60000,anyway:true}))
     .catch(()=>{warmed=null});

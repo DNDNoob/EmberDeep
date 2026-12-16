@@ -94,7 +94,7 @@ import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js'
 import {clamp} from './lib/math.js';
 import {tone,noise,sfx,bindAudio,setSfxEnv} from './sfx.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
-import {initLocalAi,setLocalAi,plannerLarge,setPlannerLarge,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
+import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
 import {askInBrowser} from './ai/brain-prompts.js';
 import {createAiRelay} from './ai/host-relay.js';
 import {acceptSharedProp,localPropBytes,useFabricationHelper} from './ai/fabricate-local.js';
@@ -7727,16 +7727,13 @@ useStore(store);bindNpcVoiceUi();
 // "Run AI on this computer": the browser's own models answer first, then the AI helper address below (ai/local-ai.js)
 initLocalAi(store);
 {const early=window.__earlyAi||{};  // picked before this script had started (shell.html)
-if('plannerLarge' in early)setPlannerLarge(early.plannerLarge);
 if('localAi' in early)setLocalAi(early.localAi);
 window.__earlyAi=null;}
 {const syncLocalAi=()=>{
   document.querySelectorAll('.localAiChk').forEach(el=>{el.checked=localAiEnabled()});
-  document.querySelectorAll('.plannerSel').forEach(el=>{el.value=plannerLarge()?'large':'standard'});
   const line=localAiLine();document.querySelectorAll('.localAiLine').forEach(el=>{if(el.textContent!==line)el.textContent=line});
 };
 document.querySelectorAll('.localAiChk').forEach(el=>el.addEventListener('change',()=>setLocalAi(el.checked)));
-document.querySelectorAll('.plannerSel').forEach(el=>el.addEventListener('change',()=>setPlannerLarge(el.value==='large')));
 onLocalAiChange(syncLocalAi);syncLocalAi();}
 onVolumes(v=>{
   const volumes={voices:v.voices,mic:v.mic};

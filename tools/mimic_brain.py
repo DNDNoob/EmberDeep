@@ -318,11 +318,9 @@ def fabricate(q: dict) -> dict:
 
     The game sends the planner's system prompt, prompt, options and JSON schema exactly as tools/fabrication-planner.mjs
     would send them to Ollama, and gets the model's reply text back: {"text": ...}. {"warm": true} only loads the model.
-    {"error": "model", "model": name} means Ollama doesn't have the model yet.
-    "model" may be qwen2.5-coder:1.5b or qwen2.5-coder:3b (the game's larger-planner setting); anything else uses the default."""
-    model = q.get("model") if q.get("model") in ("qwen2.5-coder:1.5b", "qwen2.5-coder:3b") else FABRICATION_MODEL
+    {"error": "model", "model": name} means Ollama doesn't have the model yet."""
     if q.get("warm"):
-        body = {"model": model, "keep_alive": "15m"}
+        body = {"model": FABRICATION_MODEL, "keep_alive": "15m"}
         path = "/api/generate"
     else:
         options = {"num_ctx": 2048}
@@ -330,7 +328,7 @@ def fabricate(q: dict) -> dict:
             value = (q.get("options") or {}).get(key) if isinstance(q.get("options"), dict) else None
             if isinstance(value, (int, float)) and not isinstance(value, bool):
                 options[key] = min(max(value, low), high)
-        body = {"model": model, "stream": False, "think": False, "keep_alive": "15m", "options": options,
+        body = {"model": FABRICATION_MODEL, "stream": False, "think": False, "keep_alive": "15m", "options": options,
                 "messages": [{"role": "system", "content": str(q.get("system") or "")[:40_000]},
                              {"role": "user", "content": str(q.get("prompt") or "")[:4_000]}]}
         if isinstance(q.get("format"), (dict, str)):
@@ -346,14 +344,14 @@ def fabricate(q: dict) -> dict:
                 return {"ok": True}
             text = (out.get("message") or {}).get("content")
             if isinstance(text, str):
-                return {"text": text, "model": model}
+                return {"text": text, "model": FABRICATION_MODEL}
         except urllib.error.HTTPError as e:
             if e.code == 404:
                 missing = True
-            print(f"fabricate {model} at {base}: {e}", file=sys.stderr)
+            print(f"fabricate {FABRICATION_MODEL} at {base}: {e}", file=sys.stderr)
         except Exception as e:
-            print(f"fabricate {model} at {base}: {e}", file=sys.stderr)
-    return {"error": "model", "model": model} if missing else {"error": "unavailable"}
+            print(f"fabricate {FABRICATION_MODEL} at {base}: {e}", file=sys.stderr)
+    return {"error": "model", "model": FABRICATION_MODEL} if missing else {"error": "unavailable"}
 
 
 def ask_ollama(prompt, keys):
