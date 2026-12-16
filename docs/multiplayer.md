@@ -82,7 +82,37 @@ handler or with a bad `from`; a feature file that `index.js` does not import, th
 defines nothing or that is named differently from its feature; a handler file
 importing `game.js`; and a sent kind that is not registered.
 
+## The Room Builder door and shared lobby rooms
+
+The lobby's Room Builder door is shared (`src/mp/room-builder.js`, `src/mp/lobby-room.js`,
+`src/room-builder/builder.js`).
+
+- `rbuild` is the door's state, sent by the player who asked for the room and republished every
+  4 s so late joiners see it: `{k:'rbuild',st:'idle'|'building'|'ready',q,ph,p,t,name}` plus
+  the optional fields `req` (the full request text), `seed` (the planner's seed) and `bid` (a
+  build id, `NNNNNN-tag`, newest wins). An old client sends and ignores the extras, and then
+  only the door's screen and lamp are shared. With them every other client runs
+  `planRoom(req,{seed})` and builds its own copy in step with `p`; planning and building are
+  deterministic (no `Math.random`/`Date`), so everyone gets the same room. A copy that is not
+  finished when a player walks in is finished behind the loading screen. While a build is
+  running, other players' requests are refused ("still building"); a request after `ready`
+  replaces the door for everyone, and a player already inside keeps the copy they borrowed
+  (`take`/`release`). Messages are ignored while a player is inside (not in the lobby); the
+  next republish catches them up.
+- `lrp` is where a player stands inside a room the lobby opened:
+  `{k:'lrp',room:'<kind>:<seed>',a:[x,y,z,yaw,pitch,eye],look}` about ten times a second
+  (`a` is missing while the room still loads), and `{k:'lrp',room,out:1}` when leaving. Receivers
+  in the same room draw the sender as a peer avatar (`lobbyRoom.poses` feeds `roomPeers` in
+  `rooms.js`); any receiver clears the sender's frozen lobby avatar (`p.hub=null`), which comes
+  back with their next `hub` presence after they leave. Any lobby room can use it.
+
+## Testing with two pages
+
+`?net=local` swaps Trystero for a `BroadcastChannel` (`src/net.js`), so two pages of one
+browser context join the same game with no network. Host with the Host button, then open the
+second page with `&room=<code>`. `tools/room_builder_mp_test.mjs` is a worked example.
+
 Multiplayer behavior is covered by the two-page tests: `boss_mp_test`,
 `host_rejoin_test`, `lift_multiplayer_test`, `rings_mp_test`,
 `stillwood_glimpse_test`, `door_party_keys_test`, `neon_party_test`,
-`shared_terminal_test`.
+`shared_terminal_test`, `room_builder_mp_test`.

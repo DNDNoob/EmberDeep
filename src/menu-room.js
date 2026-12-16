@@ -19,6 +19,7 @@ import {createFabricationPrinter} from './fabrication-printer.js';
 import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationDeskReach} from './fabrication-protocol.js';
 import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
+import {ASSETS} from './assets/index.js';
 
 const portals=[
   {id:'doors',x:-15.35,name:'Door Archive',color:0xb9c4ff},
@@ -30,6 +31,9 @@ const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
 const TROPHY={x:-19.98,z:12.36};
 const screenWidth=900;
+// the Room Builder door: on the lobby's west wall just north of the Fabricator (the orrery fills the wall south of it); it faces +x, its door toward the Fabricator and its screen beyond
+const ROOM_DOOR_AT={x:-20.2,z:-4.3};
+export const roomDoorReach=({x,z,y=0})=>x>ROOM_DOOR_AT.x+0.5&&Math.abs(y)<1.5&&Math.hypot(x-ROOM_DOOR_AT.x-1.5,z-ROOM_DOOR_AT.z)<=3.6;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
 export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate}){
@@ -245,6 +249,29 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   terminals.fabrication={...FABRICATION_SCREEN,mount:printer.group};
   stationLabels.fabrication={name:'3D Fabricator',sub:'Generate a prop',screen:printer.screen,text:''};
   target(printer.group,{station:'fabrication'},0,1.3,FABRICATION_SCREEN.z+.025,FABRICATION_DESK.width,1.89,.04);
+
+  // the Room Builder door (src/room-builder/): a catalog model, its screen and a pooled lamp. game.js drives it through setRoomDoor.
+  const roomDoor=ASSETS['room-builder-door'].build(),doorAnchors=roomDoor.userData.anchors;
+  roomDoor.position.set(ROOM_DOOR_AT.x,0,ROOM_DOOR_AT.z);roomDoor.rotation.y=Math.PI/2;lobby.add(roomDoor);
+  const doorScreen=worldSign(roomDoor,['ROOM BUILDER','Ask me for a room'],doorAnchors.screen.x,doorAnchors.screen.y,doorAnchors.screen.z,doorAnchors.screen.w,doorAnchors.screen.h,{
+    color:'#9ee8c0',background:'#0b1814',border:'#3f7a64',font:'600 40px monospace',subFont:'500 24px monospace',linePositions:[36,92,150]});
+  terminals.roombuilder={x:doorAnchors.screen.x,y:doorAnchors.screen.y,z:doorAnchors.screen.z,w:doorAnchors.screen.w,h:doorAnchors.screen.h,mount:roomDoor,world:{x:ROOM_DOOR_AT.x,z:ROOM_DOOR_AT.z}};
+  stationLabels.roombuilder={name:'Room Builder',sub:'Describe a room',screen:doorScreen,text:'',managed:true};
+  target(roomDoor,{station:'roombuilder'},doorAnchors.screen.x,doorAnchors.screen.y,doorAnchors.screen.z+0.02,doorAnchors.screen.w,doorAnchors.screen.h,0.04);
+  target(roomDoor,{roomDoor:true},-0.95,1.12,0.26,1.1,2.2,0.2);
+  const doorLamp=new THREE.PointLight(0xcfe9ff,0,9,2);doorLamp.position.set(doorAnchors.lamp.x,doorAnchors.lamp.y,doorAnchors.lamp.z);roomDoor.add(doorLamp);
+  let doorState='idle',doorClock=0;
+  function setRoomDoor(state,lines,progress=null){
+    doorState=state;roomDoor.userData.setState(state);
+    doorScreen.setLabel(lines,true,progress);
+  }
+  function animateRoomDoor(dt){
+    doorClock+=dt;
+    roomDoor.userData.pose(doorClock);
+    const target=doorState==='ready'?20+4*Math.sin(doorClock*3):doorState==='building'?14+2*Math.sin(doorClock*5):8;   // always lit a little: this stretch of wall is dark
+    doorLamp.color.setHex(doorState==='ready'?0xa8ffd0:doorState==='building'?0xffd08a:0xcfe9ff);
+    doorLamp.intensity+=(target-doorLamp.intensity)*Math.min(1,dt*6);
+  }
 
   function syncPrinter(){
     const activity=[...printerJobs.values()].at(-1)??lastPrint;
@@ -580,6 +607,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(entry.lift&&(ride||walker.b.z>wallZ-0.3||distance>4.3))continue;
       if(entry.station==='fabrication'){
         if(!fabricationDeskReach(walker.b))continue;
+      }else if(entry.station==='roombuilder'){
+        if(!roomDoorReach(walker.b))continue;
+      }else if(entry.roomDoor){
+        if(!roomDoorReach(walker.b)||distance>3.4)continue;
       }else if(entry.station&&(terminals[entry.station].f||1)*(walker.b.z-terminals[entry.station].z)<=0.06)continue;
       if(ride&&!entry.lift)continue;
       if(entry.kind){
@@ -707,7 +738,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }
     if(jobsChanged)syncPrinter();
     for(const [id,label] of Object.entries(stationLabels)){
-      if(id==='lift')continue;
+      if(id==='lift'||label.managed)continue;
       const name=id==='fabrication'&&fabricationLine?fabricationLine:users[id]||'';
       if(label.text===name)continue;
       label.text=name;
@@ -725,6 +756,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     if(!study){bunk.update(dt,walker.b);walker.step(dt,input,view.yaw)}
     tickLift(Math.min(elapsed,0.25));
     if(active&&!ride){orrery?.animate(dt);printer.animate(dt)}
+    animateRoomDoor(dt);
     pose();if(ride)cabin.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer.set(0,0),camera);
     bunkAim=active&&!ride?bunk.aim(raycaster,walker.b):null;
@@ -736,7 +768,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     }
     if(panel){
       const desk=terminals[panel];
-      const outOfReach=panel==='fabrication'?!fabricationDeskReach(walker.b):
+      const outOfReach=panel==='fabrication'?!fabricationDeskReach(walker.b):panel==='roombuilder'?!roomDoorReach(walker.b):
         (panel==='lift'&&!onLiftPlatform(walker.b))||(desk.f||1)*(walker.b.z-desk.z)<=0.08||
         Math.hypot(walker.b.x-desk.x,walker.b.z-desk.z)>(panel==='lift'?4:6.5);
       if(outOfReach)onLeavePanel();
@@ -840,7 +872,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     label.idle=()=>lines;
     if(!label.text)label.screen.setLabel(lines);
   }
-  const stationPos=id=>terminals[id]?{x:terminals[id].x,z:terminals[id].z}:null;
+  const stationPos=id=>terminals[id]?(terminals[id].world||{x:terminals[id].x,z:terminals[id].z}):null;
   function markNewsSeen(){
     if(newsSeen)return;
     newsSeen=true;
@@ -861,7 +893,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const min=orrery.reach(study)*0.45,max=Math.max(1.6,orrery.reach(study)*8);
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
-  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
+  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,setRoomDoor,roomDoorPose:()=>({...ROOM_DOOR_AT,out:{x:ROOM_DOOR_AT.x+1.6,z:ROOM_DOOR_AT.z+0.95},yaw:Math.PI/2,state:doorState}),stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
     intro,wakeIntro(){intro?.wakeAlarm()},fabrication,
     setFabricationActivity(id,name,phase,asset){
       const activity={name,phase,asset,updated:performance.now()};

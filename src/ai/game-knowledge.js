@@ -113,7 +113,7 @@ function itemChunks(){
 }
 
 // ---- the lobby, the basics and the settings ---------------------------------------------------------------------------------
-const doorCount=Object.keys(DOOR_KINDS).length;
+const doorCount=Object.values(DOOR_KINDS).filter(d=>!d.lobbyOnly).length;
 const BASICS=[
   chunk('basics.game','What Door Simulator is',
     'Door Simulator is a first-person co-op dungeon game. You start in a lobby, ride the Descent Lift down into a maze of stone floors, and go as deep as you can with friends or alone.','game about play what goal'),

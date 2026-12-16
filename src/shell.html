@@ -309,6 +309,15 @@
   #sysaiInput{flex:1;min-width:0;padding:10px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
   :is(#stationCard,[data-screen-id=stationCard]) label.sysai-speak{flex-direction:row;align-items:center;gap:8px}
   #sysaiStatus{min-height:1.5em;margin:6px 0 0;color:#c8e6dc}
+  #rbLog{box-sizing:border-box;height:min(40vh,240px);min-height:110px;overflow-y:auto;padding:10px 12px;border:1px solid #3f7a64;background:#0b1814;border-radius:3px;outline:none}
+  #rbLog p{margin:0 0 10px;line-height:1.45;color:#c1ecd9}
+  #rbLog p.rb-a{color:#d6f5e3}
+  #rbLog b{color:#6dd6a4;margin-right:6px}
+  #rbLog p.rb-q b{color:#e9c47d}
+  #rbForm{display:flex;gap:10px;margin:12px 0 8px}
+  #rbInput{flex:1;min-width:0;padding:10px 12px;text-align:left;text-transform:none;letter-spacing:.015em}
+  #rbMic.rb-live{background:#7a2e2e;color:#fff}
+  #rbStatus{min-height:1.5em;margin:6px 0 0;color:#c8e6dc}
   .fabrication-layout{display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:22px;align-items:start}
   .fabrication-library h2{margin:16px 0 8px;font:600 15px Consolas,"Courier New",monospace;color:#e9e1b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .fabrication-tabs{display:flex;gap:6px;margin-bottom:8px}
@@ -629,6 +638,17 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     </form>
     <label class="sysai-speak"><input id="sysaiSpeak" type="checkbox" checked> Speak answers</label>
     <p id="sysaiStatus" role="status"></p>
+  </div>
+  <div data-station-panel="roombuilder" hidden>
+    <p class="hint">Describe a room to the door: its look, size, light and what is in it. It builds while you walk around the lobby.</p>
+    <div id="rbLog" role="log" aria-live="polite" aria-label="Conversation with the Room Builder door" tabindex="0"></div>
+    <form id="rbForm" autocomplete="off">
+      <input id="rbInput" type="text" maxlength="200" placeholder="a cozy library with candles" aria-label="Describe a room">
+      <button id="rbMic" type="button" aria-label="Dictate the request" aria-pressed="false" title="Speak your request">Mic</button>
+      <button id="rbBuild" type="submit">Build</button>
+    </form>
+    <label class="sysai-speak"><input id="rbSpeak" type="checkbox" checked> Speak answers</label>
+    <p id="rbStatus" role="status"></p>
   </div>
   <div data-station-panel="fabrication" hidden>
     <div class="fabrication-layout">
