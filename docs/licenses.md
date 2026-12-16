@@ -39,7 +39,7 @@ later checked by hand against the Hugging Face pages (links in the rows below); 
 | `tools/image-to-sdf/multiview-weights.json` | Image-to-shape model | `tools/image-to-sdf/` | In-house; trained on procedural props (`prop-data.mjs`) | Yes | none | ok |
 | `tools/image-to-sdf/examples/*-sheet.*` | Cached turnaround images for the mug, pine and lantern | `tools/image-to-sdf/examples/` | Made with OpenAI's image API (`tools/fabrication-server.mjs`, optional) | Yes (OpenAI terms assign output to the user) | Developer tool only; check OpenAI terms for any restriction before reuse | verify |
 | Princeton WordNet 3.0 (noun definitions, gzipped) | Physical-noun definitions for the Fabricator | `tools/fabrication-data/physical-nouns.json.gz`, `WORDNET-LICENSE.txt` | WordNet license (BSD-like) | Yes | Keep the license text and Princeton's copyright notice with the data | ok |
-| `src/ansur2_stats.json` | Body proportions for NPC models (percentiles only) | `src/ansur2_stats.json`, `docs/anthropometry.md` | ANSUR II, a US Army survey (Gordon et al. 2014). Published by the US government as public data; works of US government employees are not copyrighted in the US | Yes | Credit as courtesy. We store only derived percentiles. The distribution page (https://www.openlab.psu.edu/ansur2/) gives no license and does not say public domain; likely a US government work but unconfirmed | unknown |
+| `src/ansur2_stats.json` | Body proportions for NPC models (percentiles only) | `src/ansur2_stats.json`, `docs/anthropometry.md` | ANSUR II, a US Army survey (Gordon et al. 2014). Published by the US government as public data; works of US government employees are not copyrighted in the US | Yes | Credit as courtesy. We store only derived percentiles. Public domain (US government work), confirmed by Andrew 2026-12-16. Source: https://www.openlab.psu.edu/ansur2/ | ok |
 | `src/art/uncle-sam.js`, `canadian-ranger.js` | Murals in the moose arcade, rebuilt as pixel art at load time | `src/art/`, `tools/pixel-art/` | Generated from reference images that are not in the repo; their source is not recorded | Unknown | Record where the reference images came from (the code is ours; the likeness of the source art matters) | verify |
 | Noniv/abyssal-garden | Design reference for procedural art (no code copied) | `docs/procedural-art.md` | MIT | Yes | If any code is copied, keep its notice | ok |
 | `src/market-languages.js` | Desert-market language scrambler | `src/market-languages.js` | Ported from Andrew's own DnD app | Yes | Owner's own code | ok |
@@ -74,7 +74,7 @@ later checked by hand against the Hugging Face pages (links in the rows below); 
 8. **Multiplayer relays and hosting.** Public Nostr relays and GitHub Pages are third-party services; check their
    terms and plan replacements before launch.
 9. **In-game credits screen.** One is needed before launch to show everything in `CREDITS.md`. Not added in this change.
-10. **ANSUR II.** The data page gives no license. Confirm reuse terms (or drop the percentiles) before launch.
+10. ~~**ANSUR II.**~~ Resolved 2026-12-16: public domain (US government work).
 11. **Firebase.** Needs a privacy policy and a check of Google's terms and pricing before launch.
 
 ## Not allowed
