@@ -13,6 +13,8 @@ import * as O from './orrery.js';
 import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
 import * as K from './market.js';
+import {FURNISHINGS,furnishing} from './furnishings.js';
+import * as R from './room-door.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -73,6 +75,7 @@ export const ASSETS = {
   'crate-pile': {group:'prop',build:(o={})=>K.cratePileModel(o),note:'stack of trade crates and sacks; seed varies it'},
   'brass-lamp': {group:'prop',build:()=>K.brassLampModel(),note:'small brass oil lamp with a soft glow; pose(t,{glint})'},
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
+  'room-builder-door': {group: 'prop', build: (o = {}) => R.roomBuilderDoorModel(o), note: 'the lobby Room Builder door: stone surround, wooden leaf with handle, a status lamp, a screen mount and a threshold; pose(t,{state:\'idle\'|\'building\'|\'ready\'}); setLamp(state) (src/assets/room-door.js)'},
   // characters (characters.js)
   'toy-person': {group: 'character', build: () => H.personModel({skin: 0xc99470, top: 0x1d4f9d, sleeve: 0xf2f2f2, bottom: 0x2a2a30, hair: 0x4a2a16, style: 'bun', w: 1.05, h: 0.98, brow: 0x3a2010}).g, note: 'the Wheel breaks\' toy person (cashier look): parametric humanoid rig; pose(t,{armL,armR,head,chest,mouth,sit})'},
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
@@ -80,5 +83,8 @@ export const ASSETS = {
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
+
+// furnishings (furnishings.js): the room builder's set dressing, one entry each
+for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));

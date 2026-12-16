@@ -1585,10 +1585,10 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   const theater=createTheater({renderer,scene,cam,o,A,canvasTex,glow,clamp,ss,lerp,nf,rnd,getGroup:()=>group,onClear:fn=>clearHooks.push(fn),finish:r=>finish(r),createRoomWalker,MOVE,lookStep,bobAdvance,bobY,crouchOffset});
   // rooms built inside this closure (they share its helpers); every other room is built by its descriptor's build(ctx)
   const INLINE={galaxy,fall,kiln,mirror,theater};
-  const make=(kind,seed)=>{
+  const make=(kind,seed,prepared)=>{
     const def=DOOR_KINDS[kind];
     if(!def?.build)return (INLINE[kind]||kiln)(seed);
-    return def.build({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:()=>rng32(seed===undefined?7:seed),seed:seed===undefined?7:seed});
+    return def.build({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:()=>rng32(seed===undefined?7:seed),seed:seed===undefined?7:seed,prepared});
   };
   for(const def of Object.values(DOOR_KINDS))if(!def.build&&!Object.hasOwn(INLINE,def.id))throw new Error('Missing room factory for '+def.id);
   A.mode=modeOf;
@@ -1613,10 +1613,10 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     try{if(A.kind==='mirror'&&Number.isInteger(q.sd)&&q.sd>=0&&q.sd<4294967296&&q.sd!==cur.seed){const o2=cur;clear();setup();cur=mirror(q.sd);cur.fade=0;cur.in=o2.in}
       cur.apply(q)}catch(e){}};
   A.snap=()=>cur&&cur.snap&&!A.watching?cur.snap():null;
-  A.start=(kind,cb,seed)=>{
+  A.start=(kind,cb,seed,prepared)=>{   // prepared: content a lobby station made ahead of the visit (see lobbyOnly in src/door-rooms/)
     if(A.active)A.abort();
     A.watching=false;setup();done=cb;A.active=true;A.kind=kind;
-    cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0);
+    cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0,prepared);
     cur.fade=0;cur.in=0;
     cur.update(0,Z);
   };
@@ -1651,6 +1651,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // how black the screen overlay should be: fades in at the start, out at the end
   A.fade=()=>cur?Math.max(cur.fade||0,1-ss(0,DOOR_KINDS[A.kind]?.fadeIn||0.7,cur.in)):0;
   A.state=()=>cur;
+  A.peerAvatars=()=>[...peerAvatars.values()];   // the other players drawn in this room (tests)
   const viewRig=cameraViewRig(),displayCamera=new THREE.PerspectiveCamera();
   const cameraClearance=sceneCameraClearance(scene),crosshair=document.getElementById('roomCross');
   let localAvatar,externalView=false;

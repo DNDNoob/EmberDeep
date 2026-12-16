@@ -40,6 +40,12 @@ descriptors, so there is nothing else to edit for the basics.
    supports spectating, send the seed and state that a watcher needs to
    reconstruct the same visit.
 
+### Lobby-only rooms
+
+A room that a lobby station prepares ahead of the visit (the Room Builder door, `src/room-builder/`) sets `lobbyOnly:true` on its descriptor. It never rotates onto a
+maze floor (`doorOrder`/`doorPlan`) and is left out of the Door Archive. It is entered with `enterFromLobby(kind,{seed,prepared,back})` in `src/game.js`
+(`prepared` reaches the builder as `ctx.prepared`) and `roomClose` returns to the lobby at `back`. Solo only for now.
+
 ## Give the room an entrance, an exit, and an achievement
 
 - Give each room a physical entrance and exit by default. Place the

@@ -15,10 +15,13 @@ import bathroom from './bathroom.js';
 import neonride from './neonride.js';
 import rangerOverlook from './rangerOverlook.js';
 import bazaar from './bazaar.js';
+import built from './built.js';
 
-export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar];
+export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar,built];
 
 export const DOOR_KINDS=Object.fromEntries(ROOM_DEFS.map(def=>[def.id,def]));
+// doors a maze floor can hold: lobbyOnly rooms are entered from a lobby station (src/room-builder/) and never rotate onto a floor or into the Door Archive
+export const MAZE_ROOM_IDS=ROOM_DEFS.filter(def=>!def.lobbyOnly).map(def=>def.id);
 export const roomDef=kind=>DOOR_KINDS[kind]||null;
 export const TURN_ROOMS=new Set(ROOM_DEFS.filter(def=>def.party==='turn').map(def=>def.id));
 export const ONCE_ROOMS=new Set(ROOM_DEFS.filter(def=>def.party==='once').map(def=>def.id));
