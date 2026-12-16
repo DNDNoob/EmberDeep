@@ -7,7 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
-  {date:'2026-12-16',title:'A door that builds rooms',body:'There is a new door in the lobby, north of the Fabricator. Describe a room to it, watch it build while you wander the lobby, and step inside once its light comes on.'},
+  {date:'2026-12-16',title:'A door that builds rooms',body:'There is a new door in the lobby, north of the Fabricator. Describe a room to it, watch it build while you wander the lobby, and step inside once its light comes on. Playing with friends? Everyone in the lobby can walk in and explore the room together.'},
   {date:'2026-12-16',title:'Sharper Fabricator props',body:'Props from short prompts now come out closer to what you asked for. The Fabricator plans each part\'s shape (column, slab, disk and so on) and places the parts with a learned layout.'},
   {date:'2026-12-15',title:'Meet the System AI',body:'A new computer in the lobby answers your questions about Door Simulator out loud. Ask it about controls, creatures, items and more. It keeps the strange doors\' secrets to itself.'},
   {date:'2026-12-15',title:'A steadier Fabricator screen, plus history and favorites',body:'The Fabricator\'s screen now stays right on its glass as you step back from the printer, with nothing stretched. It also remembers your last 100 prompts, and you can star a finished prop to keep it in a Favorites tab and reuse it without building it again.'},

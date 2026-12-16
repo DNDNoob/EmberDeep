@@ -1651,6 +1651,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // how black the screen overlay should be: fades in at the start, out at the end
   A.fade=()=>cur?Math.max(cur.fade||0,1-ss(0,DOOR_KINDS[A.kind]?.fadeIn||0.7,cur.in)):0;
   A.state=()=>cur;
+  A.peerAvatars=()=>[...peerAvatars.values()];   // the other players drawn in this room (tests)
   const viewRig=cameraViewRig(),displayCamera=new THREE.PerspectiveCamera();
   const cameraClearance=sceneCameraClearance(scene),crosshair=document.getElementById('roomCross');
   let localAvatar,externalView=false;

@@ -5,6 +5,12 @@
 
    game.js hands in what it owns (c): $ (getElementById), store, voice {say,stop,pos,distance} (npc-voice.js), door(state,lines,progress) (the door's in-world
    screen, lamp and light strip), sfx(name), send(m) (multiplayer), name(), inLobby(), mpOn().
+   Shared door (multiplayer): the player who asked owns the door's state and publishes it (rbuild: state, progress, and the request text and seed
+   with a build id). Every other client plans and builds its own copy of the same room from that text and seed (planRoom and the build are
+   deterministic), phase by phase in step with the owner's progress, so the room is ready on every machine when the lamp lights. A copy that is
+   not finished when a player walks in is finished behind the loading screen (take().finish()). The newest build id wins (a Lamport-style
+   counter plus a random tag), so a new request after ready replaces the door for everyone; a player already inside keeps the copy they borrowed
+   until they leave (lend/release). Old clients send no text or seed: their state is shown on the screen only.
    Voice: speaker 'system_ai' through sayText (live synthesis only). With no voice server it returns null and nothing is said: the reply is always
    written on the panel and on the screen too. */
 import {planRoom,LINES,MAX_TEXT,buildSeconds} from './plan.js';
@@ -26,6 +32,10 @@ export function createRoomBuilder(c){
   const $=c.$,log=$('rbLog'),form=$('rbForm'),input=$('rbInput'),mic=$('rbMic'),speakChk=$('rbSpeak'),status=$('rbStatus');
   const turns=[];
   let state='idle',spec=null,build=null,text='',phase='',progress=0,clock=0,total=0,cursor=0,running=false,phaseDone=false,starts=[],greeted=false,lastHeard=0,ticket=0;
+  // the shared door: mine = I asked for this room and publish its state; bid orders requests (newest wins); lent = the build a player walked in with
+  let mine=true,bid='',rev=0,pending=null,lent=null;
+  const tag=Math.random().toString(36).slice(2,8);
+  const bidOf=n=>String(n).padStart(6,'0')+'-'+tag;
   const speakOn=()=>c.store.get('sysaiSpeak',true)!==false;     // shared with the System AI's toggle
   speakChk.checked=speakOn();
   speakChk.addEventListener('change',()=>{c.store.set('sysaiSpeak',speakChk.checked);if(!speakChk.checked)c.voice.stop(SPEAKER)});
@@ -49,8 +59,10 @@ export function createRoomBuilder(c){
   }
   let lastSent='',remote=null,repub=0;
   function publish(force=false){
-    const m={k:'rbuild',st:state,q:clip(text,60),ph:phase,p:Math.round(progress*100),t:clip(spec?.title||'',40),name:clip(c.name(),24)};
-    const sig=JSON.stringify([m.st,m.q,m.ph,m.p]);
+    if(!mine)return;   // only the player who asked speaks for the door
+    const m={k:'rbuild',st:state,q:clip(text,60),ph:phase,p:Math.round(progress*100),t:clip(spec?.title||'',40),name:clip(c.name(),24),
+      req:clip(text,MAX_TEXT),seed:spec?spec.seed>>>0:undefined,bid:bid||undefined};
+    const sig=JSON.stringify([m.st,m.q,m.ph,m.p,m.bid]);
     if(!force&&sig===lastSent)return;
     lastSent=sig;c.send(m);
   }
@@ -64,16 +76,44 @@ export function createRoomBuilder(c){
     push('player',request);input.value='';
     discard();
     text=request;spec=planRoom(request);
-    build=createRoomBuild(spec);
-    total=buildSeconds(spec);clock=0;cursor=0;running=false;phaseDone=false;progress=0;
-    let at=0;starts=build.phases.map(p=>{const s=at;at+=p.weight*total;return s});
+    mine=true;bid=bidOf(++rev);
+    begin();
     phase=build.phases[0].name;state='building';
     reply((replacing?LINES.replaced+' ':'')+spec.reply);
     setStatus('Building: '+spec.title+'. You can walk around while it builds.');
     show();publish(true);
     return true;
   }
-  function discard(){build?.dispose();build=null}
+  // a fresh build of `spec` with its phase timings; the walker borrows it (lent) and keeps it past a replacement
+  function begin(){
+    ticket++;pending=null;
+    build=createRoomBuild(spec);
+    total=buildSeconds(spec);clock=0;cursor=0;running=false;phaseDone=false;progress=0;
+    let at=0;starts=build.phases.map(p=>{const s=at;at+=p.weight*total;return s});
+  }
+  function discard(){if(build&&build!==lent)build.dispose();build=null;ticket++}
+  // a copy of someone else's room: the same text and seed give the same room
+  function adopt(m){
+    discard();mine=false;bid=m.bid;rev=Math.max(rev,parseInt(m.bid,36)||0);
+    text=clip(m.req,MAX_TEXT);spec=planRoom(text,{seed:m.seed>>>0});
+    begin();
+    state=m.st==='ready'?'ready':'building';phase=m.ph;progress=Math.max(0,Math.min(1,m.p/100));
+    setStatus(state==='ready'?'Ready: '+spec.title+'. Walk up to the door and use it.':'Building: '+spec.title+'. You can walk around while it builds.');
+  }
+  // run the copy's next phase (a follower does not wait on a clock: it keeps step with the owner's progress, or runs flat out when the room is ready)
+  function runNext(){
+    if(!build||running||cursor>=build.phases.length)return pending;
+    running=true;const mineTicket=ticket,ph=build.phases[cursor];
+    return pending=Promise.resolve().then(()=>ph.run()).catch(e=>console.warn('room builder phase',ph.name,e)).then(()=>{if(mineTicket===ticket){cursor++;running=false}});
+  }
+  function follow(){
+    if(!build||running||cursor>=build.phases.length)return;
+    if(state==='ready'||progress*total>=starts[cursor])runNext();
+  }
+  async function complete(b=build){
+    const mineTicket=ticket;
+    while(b===build&&mineTicket===ticket&&cursor<b.phases.length){await runNext()}
+  }
   function finish(){
     state='ready';progress=1;phase='Ready';
     setStatus('Ready: '+spec.title+'. Walk up to the door and use it.');
@@ -84,7 +124,8 @@ export function createRoomBuilder(c){
   }
   // called every frame (any state): moves the build along. dt is real seconds.
   function tick(dt){
-    if(state!=='idle'&&(repub+=dt)>4){repub=0;publish(true)}   // a player who joins later still sees the door
+    if(state!=='idle'&&mine&&(repub+=dt)>4){repub=0;publish(true)}   // a player who joins later still sees the door
+    if(!mine){follow();return}
     if(state!=='building'||!build)return;
     const ph=build.phases,n=ph.length;
     clock+=Math.min(dt,0.25);
@@ -133,17 +174,34 @@ export function createRoomBuilder(c){
     // the door's own state, for the walk-in and for tests
     get state(){return state},get ready(){return state==='ready'},get spec(){return spec},get build(){return build},get progress(){return progress},get phase(){return phase},get text(){return text},
     update(t){build?.update(t)},
-    // another player's door: its screen and lamp
+    // another player's door: its screen and lamp, and (from a client that sends the request and seed) a copy of its room
     receive(m){
-      if(c.inLobby()&&['idle','building','ready'].includes(m.st)){
-        remote={st:m.st,text:m.q,phase:m.ph,progress:Math.max(0,Math.min(100,m.p))/100,name:m.name};
-        applyRemote();
-        const now=performance.now();
-        if(m.st==='ready'&&now-lastHeard>3000){lastHeard=now;c.sfx('ding')}
+      if(!c.inLobby()||!['idle','building','ready'].includes(m.st))return;
+      const full=m.st!=='idle'&&typeof m.req==='string'&&m.req&&Number.isFinite(m.seed)&&typeof m.bid==='string'&&m.bid;
+      if(full){
+        if(m.bid>bid){const was=state;adopt(m);show();if(m.st==='ready'&&was!=='ready')c.sfx('ding')}
+        else if(m.bid===bid&&!mine){
+          const was=state;state=m.st==='ready'?'ready':'building';phase=m.ph;progress=Math.max(0,Math.min(1,m.p/100));
+          if(state==='ready'){progress=1;if(was!=='ready'){setStatus('Ready: '+spec.title+'. Walk up to the door and use it.');push('ai',LINES.ready);c.sfx('ding')}}
+          show();
+        }
+        return;
       }
+      remote={st:m.st,text:m.q,phase:m.ph,progress:Math.max(0,Math.min(100,m.p))/100,name:m.name};
+      applyRemote();
+      const now=performance.now();
+      if(m.st==='ready'&&now-lastHeard>3000){lastHeard=now;c.sfx('ding')}
     },
     // what to build when the player walks in (the room descriptor reads it); null until ready
-    take(){return state==='ready'&&build?{spec,build}:null},
+    // a copy that is not finished yet comes with finish(), which builds what is left (the walk-in does it behind the loading screen)
+    take(){
+      if(state!=='ready'||!build)return null;
+      lent=build;const b=build;
+      return {spec,build:b,pending:()=>cursor<b.phases.length&&b===build,finish:()=>complete(b)};
+    },
+    // the walker has left: let go of the borrowed build (disposed now if the door has moved on to another room)
+    release(made){if(!made)return;if(lent===made.build)lent=null;if(made.build!==build)made.build.dispose()},
+    get mine(){return mine},get bid(){return bid},get copyDone(){return !build||cursor>=build.phases.length},
     // for the tests: run the clock forward
     async advance(sec){for(let i=0;i<Math.ceil(sec/0.1);i++){tick(0.1);await new Promise(r=>setTimeout(r,0))}},
   };

@@ -72,7 +72,6 @@ import {landingMazeZ,liftEye,liftGateTime,liftMouthLamp,liftCabinLamps,mountLift
 import {NEWS} from './news.js';
 import {createSystemAi} from './system-ai.js';
 import {createRoomBuilder} from './room-builder/builder.js';
-import {LINES as RB_LINES} from './room-builder/plan.js';
 import {createAccount} from './account.js';
 import {createSaveFiles} from './saves.js';
 import {findSanctuaryEntrance,attachSanctuary,createSanctuaryDisplay,SANCTUARY_HEIGHT} from './sanctuary.js';
@@ -5753,7 +5752,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
     }
   },
   roomEvent:(kind,data)=>doorVisit&&doorRequest('event',{i:doorVisit.i,ticket:doorVisit.ticket,kind,data}),
-  roomPeers:()=>doorVisit?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
+  roomPeers:()=>doorVisit?.poses||lobbyRoom?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
   mooseTableFocus:on=>{
     document.body.classList.toggle('moose-table',on);mouseL=false;
     if(on){
@@ -6135,9 +6134,12 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   if(door.relockPointer)mooseRelock=document.pointerLockElement===canvas;
   $('tFlash').textContent=door.action||'USE';$('tJump').textContent='JUMP';
   $('fade').style.transition='none';$('fade').style.opacity=1;
-  if(showProgress)showLoading('Entering room',[
-    ['Opening the strange door',()=>buildStatic(F)],
-    ['Preparing the room',()=>ROOMS.start(kind,onEnd,seed)]
+  // a lobby room that is not fully built on this machine yet (a friend's copy still catching up) is finished behind the loading screen
+  const finishing=prepared?.pending?.();
+  if(showProgress||finishing)showLoading('Entering room',[
+    ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
+    ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
+    ['Preparing the room',()=>ROOMS.start(kind,onEnd,seed,prepared)]
   ]);
   else ROOMS.start(kind,onEnd,seed,prepared);
 }
@@ -6160,11 +6162,14 @@ function roomLeave(){
 }
 // A room can be entered from the lobby (a station that prepared it ahead: the Room Builder door) instead of from a maze floor.
 // lobbyVisit remembers where to put the player back; closing the room then returns to the lobby (state 'title') instead of the maze.
-let lobbyVisit=null;
-function enterFromLobby(kind,{seed,prepared,back}){
-  if(loading||state!=='title'||MP.on||archiveRun||lobbyVisit||hub.riding||!Object.hasOwn(DOOR_KINDS,kind))return false;
+// In a shared game everyone in the lobby can walk into the same room (lobbyRoom: its key and the poses of the others inside, see src/mp/lobby-room.js);
+// release() hands back whatever the station lent the visit.
+let lobbyVisit=null,lobbyRoom=null;
+function enterFromLobby(kind,{seed,prepared,back,release}){
+  if(loading||state!=='title'||archiveRun||lobbyVisit||hub.riding||!Object.hasOwn(DOOR_KINDS,kind))return false;
   closeStation();
-  lobbyVisit={...back};
+  lobbyVisit={...back,release};
+  lobbyRoom=MP.on?{key:kind+':'+seed,poses:new Map()}:null;MP.pt=0;
   showHub(false);
   beginRoom(kind,roomEnd,seed,false,prepared);
   return true;
@@ -6175,9 +6180,8 @@ function useRoomDoor(){
   if(roomBuilder.state==='building'){say('The door is still being built. Wait for the light.',2.6);sfx('seal');return}
   const made=roomBuilder.take();
   if(!made){say('The door is sealed. Ask it for a room first.',2.6);sfx('seal');return}
-  if(MP.on){say(RB_LINES.multiplayer,3);sayText(RB_LINES.multiplayer,{speaker:'system_ai',pos:hub.stationPos('roombuilder'),live:true});return}
   initAudio();
-  enterFromLobby('built',{seed:made.spec.seed,prepared:made,back:{x:door.out.x,z:door.out.z,yaw:door.yaw}});
+  if(!enterFromLobby('built',{seed:made.spec.seed,prepared:made,back:{x:door.out.x,z:door.out.z,yaw:door.yaw},release:()=>roomBuilder.release(made)}))roomBuilder.release(made);
 }
 function roomClose(){
   leaveSharedDoor();
@@ -6189,10 +6193,11 @@ function roomClose(){
   }
   roomPauseHide(false);sprintLatched=false;
   const back=lobbyVisit;lobbyVisit=null;
+  if(back){back.release?.();if(lobbyRoom&&MP.on)mpSend({k:'lrp',room:lobbyRoom.key,out:1});lobbyRoom=null}
   P.away=false;state=back?'title':'play';document.body.classList.remove('inroom','honey-combat','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
   $('tFlash').textContent='FLASH';
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
-  if(back){showHub(true);hub.place(back.x,back.z,back.yaw,0)}
+  if(back){showHub(true);hub.place(back.x,back.z,back.yaw,0);if(MP.on){sendHubPresence();MP.pt=0.1}}
   if(mooseRelock){mooseRelock=false;if(!touch.on)lock()}
 }
 /* ---------- burning eyes: after the mirror, for the rest of that floor, the creatures show through a wall or around a corner ---------- */
@@ -7473,6 +7478,11 @@ function sendHubPresence(to){
   mpSend({k:'hub',a:[r3(x),r3(y),r3(z),r3(wrapA(yaw))],station,ride,ready,
     fieldworkReady:hub.lobbyReady&&!hub.riding&&!hub.intro?.active,deepest,look:playerLook},to);
 }
+function sendLobbyRoomPresence(to){
+  if(!lobbyRoom)return;
+  const pose=state==='room'&&!loading&&ROOMS.active?ROOMS.partyPose():null;
+  mpSend({k:'lrp',room:lobbyRoom.key,a:pose||undefined,look:playerLook},to);
+}
 function sendRunPresence(to){
   mpSend({k:'p',d:R.depth,a:[r3(P.x),r3(P.z),r3(P.y),r3(P.yaw),r3(P.pitch),Math.round(P.fuel),mpPosFlags(),P.hp,potFlags(),Math.round(P.web||0),P.ko>0?Math.ceil(P.ko):0,(P.slugs||[]).length],look:playerLook,ranger:ranger?.floor===F&&!P.away&&!P.down?rangerPose(ranger).map(r3):null},to);
 }
@@ -7505,6 +7515,11 @@ function mpTick(raw){
       sendHubPresence();
       if(MP.host&&sharedLift.trip&&hub.liftMotion)publishLiftMotion();
     }
+    return;
+  }
+  if(lobbyVisit){   // inside a room the lobby opened: tell the others where we stand, not as a lobby visitor
+    MP.pt-=raw;
+    if(MP.pt<=0){MP.pt=0.1;sendLobbyRoomPresence()}
     return;
   }
   if(state==='dead'||(MP.guest&&!MP.wantJoin))return;
@@ -9700,7 +9715,7 @@ function step(now){
   roomWatch();
   if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
-  const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room')));
+  const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on
   if(GL.frz>0){GL.frz-=raw;if(GL.frz<=0)glUnfreeze();mpTick(raw);return raw}
   if(GL.park){if(state!=='play'&&state!=='pause')glParkEnd(true);else if(glParkTick(raw)&&!MP.on){mpTick(raw);return raw}}   // shared: the world goes on, below
@@ -11376,7 +11391,7 @@ function guardProbe(steps){
 // reassigned through getters/setters. mpRecv adds the per-message values (p, fromHost, inRun, here). It sits at the end of the module so
 // every const it names is initialised. A handler that needs another name from here: add it below (docs/multiplayer.md).
 const MP_CTX={
-  aiRelay,BS,MIM,systemAi,roomBuilder,MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
+  aiRelay,BS,MIM,systemAi,roomBuilder,get lobbyRoom(){return lobbyRoom},MP,NR,P,POT,R,ROOMS,WOF,acceptFabrication,addResearchDrop,bFuelMe,bossStart,bossWin,bpAct,bpApply,bpBlowFx,bpTake,captureMobEvent,cgBitten,cgNew,
   chatLine,claimResearchDrop,hostedFabrication,collect,die,doorClientRecv,doorHostRecv,drawFieldwork,earnMobResearch,finishMastery,finishMooseSacrifice,fizzMe,
   flashStun,glRecv,grannyGrab,grannyLet,grannyWoozy,hub,hurt,koUp,mimicCopySet,mimicEat,mimicSay,mobEncounterCredit,mobEventInRange,mobEventSaved,
   mobPhotoResult,mobStage,mobVisible,mooseLures,mpApplyRun,mpDescend,mpFresh,mpSend,mpSendRun,mpSys,mpTitle,mpVoiceUI,openDoor,openMastery,
@@ -11402,6 +11417,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

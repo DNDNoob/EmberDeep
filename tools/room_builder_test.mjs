@@ -130,6 +130,12 @@ try{
   await page.evaluate(()=>__game.roomBuilder.advance(14));
   assert.equal((await rb()).s,'ready');
   assert.equal(await page.evaluate(()=>__game.roomBuilder.spec.theme),'ice');
+  // determinism: the same text builds the same room twice (the shared door relies on it: every player builds their own copy)
+  const sig=()=>page.evaluate(()=>{const b=__game.roomBuilder.build;let meshes=0,verts=0;b.group.traverse(o=>{if(o.isMesh){meshes++;verts+=o.geometry.attributes.position?.count||0}});
+    return JSON.stringify({spec:__game.roomBuilder.spec,meshes,verts,kids:b.group.children.map(o=>[o.name,+o.position.x.toFixed(4),+o.position.y.toFixed(4),+o.position.z.toFixed(4)]),colliders:b.info.colliders,spawn:b.info.spawn})});
+  const first=await sig();
+  await ask('an icy cave with crystals');await untilReady();
+  assert.equal(await sig(),first,'the same request builds an identical room (spec, mesh count, positions)');
   if(shots){for(const [name,text] of [['f-ice-cave',null],['g-neon-space','a neon space station'],['h-forest','a sunny forest glade with foxes and flowers'],['i-library-big','a huge candlelit library with lots of books']]){
     if(text){await ask(text);await untilReady()}
     await page.evaluate(()=>{__game.hub.place(-18.5,-3.35,-Math.PI/2,0);__game.closeStation()});await step();

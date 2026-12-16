@@ -310,7 +310,6 @@ export const LINES={
   empty:'Tell me what kind of room you would like.',
   ready:'Your room is ready. Walk in whenever you like.',
   replaced:'Starting over. The old room is gone.',
-  multiplayer:"Shared rooms aren't ready yet. Try it solo.",
 };
 
 // a progress plan: phase names in order, with how much of the time each takes (sums to 1). The builder runs one phase per step.
