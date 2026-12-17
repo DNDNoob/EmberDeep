@@ -12,10 +12,10 @@ import {clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
 import {ASSETS} from './assets/index.js';
-import {speak,stopSpeaker} from './npc-voice.js';
+import {speak,stopSpeaker,droidSay} from './npc-voice.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
-  knowsTome,learnTome,presetLine,splitLine,seen,isGesture,isReal} from './market-languages.js';
+  knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
@@ -35,6 +35,14 @@ const WALK=[[-HW,HW,-22.8,0.95],[-11,11,-40,-22],[-HW,HW,-54,-39.2],
 const AREAS=[{name:'Vernon\'s Library',r:[-38,-24,-38,-24]},{name:'The oasis garden',r:[24,40,-40,-20]},{name:'The caravan yard',r:[-16,16,-76,-57.6]},
   {name:'The plaza',r:[-11,11,-40,-22]}];
 const POOL={x:32,z:-30,r:4.2};                     // the oasis pool
+const HEAR=8,LINE_MAX=300,NAME_MAX=40;   // how far market talk carries (meters), and the longest line and name shared with the room
+const cut=(s,n=LINE_MAX)=>String(s??'').slice(0,n);
+const LANG_IDS=new Set(LANGUAGES.map(l=>l.id));
+// a shared line of market talk: [who ('n' the speaker, 'c' the crawler), station, language, text, act, meaning, crawler name]
+export function validSay(d){
+  return Array.isArray(d)&&d.length===7&&d.every(x=>typeof x==='string')&&(d[0]==='n'||d[0]==='c')&&/^[a-z]{2,12}$/.test(d[1])&&LANG_IDS.has(d[2])&&
+    d[3].length<=LINE_MAX&&d[4].length<=LINE_MAX&&d[5].length<=LINE_MAX&&d[6].length<=NAME_MAX;
+}
 const LIB={x:-38,z:-31};                           // the library's front door, on the west side of its square
 const CARAVAN_SAYS=['Three weeks across the dunes, and the first thing anyone asks is whether we brought dates. We did.',
   'Mind the camels. The grey one bites, and the brown one laughs when he does.',
@@ -581,17 +589,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',pid:'gravel',panel:pitPanel,inside:true},
     library:{x:-33.4,z:-31,r:1.9,at:[vernon.x,1.4,vernon.z],who:vernon,voice:'bazaar_vernon',pid:'vernon',panel:libraryPanel},
     // folk with languages of their own: going up to them goes straight to talking
-    pib:{x:2.45,z:-8,r:1.7,at:[3.9,1.2,-8],who:pib,pid:'pib',talkOnly:true},
-    grukka:{x:2.45,z:-20.5,r:1.7,at:[3.9,1.5,-20.5],who:grukka,pid:'grukka',talkOnly:true},
-    purrline:{x:-2.45,z:-44,r:1.7,at:[-3.9,1.4,-44],who:purrline,pid:'purrline',talkOnly:true},
-    ammet:{x:2.45,z:-48,r:1.7,at:[3.9,1.4,-48],who:ammet,pid:'ammet',talkOnly:true},
-    rosa:{x:-8,z:-58.7,r:1.7,at:[-8,1.4,-60.75],who:rosa,pid:'rosa',talkOnly:true},
-    tally:{x:8.2,z:-58.7,r:1.7,at:[8.2,1.4,-60.75],who:tally,pid:'tally',talkOnly:true},
-    quillon:{x:quillon.x,z:quillon.z-1.1,r:1.9,at:[quillon.x,1.3,quillon.z],who:quillon,pid:'quillon',talkOnly:true},
-    hush:{x:hush.x,z:hush.z+1.1,r:1.9,at:[hush.x,1.4,hush.z],who:hush,pid:'hush',talkOnly:true},
-    barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],pid:'barley',talkOnly:true},
-    palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],pid:'palm',talkOnly:true},
-    pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],pid:'pellam',talkOnly:true},
+    pib:{x:2.45,z:-8,r:1.7,at:[3.9,1.2,-8],who:pib,voice:'bazaar_pib',pid:'pib',talkOnly:true},
+    grukka:{x:2.45,z:-20.5,r:1.7,at:[3.9,1.5,-20.5],who:grukka,voice:'bazaar_grukka',pid:'grukka',talkOnly:true},
+    purrline:{x:-2.45,z:-44,r:1.7,at:[-3.9,1.4,-44],who:purrline,voice:'bazaar_purrline',pid:'purrline',talkOnly:true},
+    ammet:{x:2.45,z:-48,r:1.7,at:[3.9,1.4,-48],who:ammet,voice:'bazaar_ammet',pid:'ammet',talkOnly:true},
+    rosa:{x:-8,z:-58.7,r:1.7,at:[-8,1.4,-60.75],who:rosa,voice:'bazaar_rosa',pid:'rosa',talkOnly:true},
+    tally:{x:8.2,z:-58.7,r:1.7,at:[8.2,1.4,-60.75],who:tally,voice:'bazaar_tally',pid:'tally',talkOnly:true},
+    quillon:{x:quillon.x,z:quillon.z-1.1,r:1.9,at:[quillon.x,1.3,quillon.z],who:quillon,voice:'bazaar_quillon',pid:'quillon',talkOnly:true},
+    hush:{x:hush.x,z:hush.z+1.1,r:1.9,at:[hush.x,1.4,hush.z],who:hush,voice:'bazaar_hush',pid:'hush',talkOnly:true},
+    barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],voice:'bazaar_barley',pid:'barley',talkOnly:true},
+    palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],voice:'bazaar_palm',pid:'palm',talkOnly:true},
+    pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],voice:'bazaar_pellam',pid:'pellam',talkOnly:true},
   };
   // two languages besides Worldspeech, picked at the registry as in the DnD app's character creation
   const langRows=()=>[0,1].map(slot=>({label:'Language '+(slot+1)+': ◀ '+languageName(cleanPicks(C.languages)[slot])+' ▶',lang:cleanPicks(C.languages)[slot],
@@ -721,15 +729,15 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function merchantPanel(id){
     const m=MERCHANTS[id],feel=feelingOf(C,id),mood=feel<=-3?'cold':feel<0?'wary':feel<2?'polite':feel<4?'friendly':'like an old friend';
     const rows=[
-      {label:'Chat',act:()=>{S.voiced='';S.line=talk(C,id,'chat',dice).line;save()}},
+      {label:'Chat',act:()=>{merchantSays(id,talk(C,id,'chat',dice).line);save()}},
       {label:'Talk…',act:startTalk},
       {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')',act:()=>{
-        const r=talk(C,id,'haggle',dice);S.voiced='';S.line=r.line;
+        const r=talk(C,id,'haggle',dice);merchantSays(id,r.line);
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
         if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');if(id==='ossi')finishQuest('haggle')}else o.snd('key');
         save();
       }},
-      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);S.voiced='';S.line=r.line;if(r.ok)finishQuest('secret');save()}},
+      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok)finishQuest('secret');save()}},
     ];
     if(id==='teb'&&S.carry)rows.unshift({label:'Give back the brass lamp',act:()=>{
       S.carry=false;S.lampHome=true;C.npc??={};C.npc.teb??={feel:0,met:0,haggled:0,secret:false};C.npc.teb.feel=Math.min(5,(C.npc.teb.feel|0)+2);
@@ -831,6 +839,36 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       '<small>Your mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small>';
     return {title:'Vernon',who:'the library',line:S.line||'"Quietly, please. The spells are sleeping."',body:info+'<br><small>You have '+purse()+' gems.</small>',rows};
   }
+  /* ---------- voices and overhearing ---------- */
+  const voicePos=st=>st.who?{x:st.who.x,z:st.who.z}:{x:st.at[0],z:st.at[2]};
+  // one line in a speaker's voice, as soundOf (heardAs in market-languages.js) says this crawler hears it
+  function voiceLine(sid,h){
+    const st=STATIONS[sid];if(!st?.voice||!h||h.kind==='none')return;
+    if(h.kind==='droid')droidSay(h.text,{speaker:st.voice,pos:voicePos(st)});else speak(h.text,{speaker:st.voice,pos:voicePos(st)});
+  }
+  // a merchant's own line (Worldspeech): shown, voiced by the panel and shared
+  function merchantSays(id,line){S.voiced='';S.line=line;share('n',id,DEFAULT_LANGUAGE,{text:line})}
+  // Market talk carries. The crawler talking sends each line (their own and the speaker's) to the others in the street; anyone standing
+  // within HEAR meters of the speaker sees it and hears it by their own languages: clear and voiced when they know the language,
+  // scrambled (and read aloud scrambled) when they don't, as the DnD app's chat does for each player.
+  function share(who,sid,lang,{text='',act='',meaning=''}={}){
+    if(A.watching||!STATIONS[sid]||(!text&&!act))return;
+    o.roomEvent?.('say',[who,sid,lang||DEFAULT_LANGUAGE,cut(text),cut(act),cut(meaning),cut(C.name||'',NAME_MAX)]);
+  }
+  S.partyInput=(kind,data,id)=>{
+    if(kind!=='say'||A.watching||!validSay(data))return;
+    const [who,sid,lang,text,act,meaning,name]=data,st=STATIONS[sid];
+    if(!st||(who==='n'&&!st.pid&&!MERCHANTS[sid]))return;
+    const at=voicePos(st);if(Math.hypot(walker.b.x-at.x,walker.b.z-at.z)>HEAR)return;
+    const parts={text,act,meaning},view=seen(C,parts,lang);
+    const label=who==='n'?(PERSONAS[st.pid]?.name||MERCHANTS[sid]?.name||'Someone'):(name||'A crawler');
+    const tongue=lang===DEFAULT_LANGUAGE?'':' (in '+languageName(lang)+(view.understood?'':', which you '+(isGesture(lang)?'can\'t understand':'don\'t speak'))+')';
+    const said=[view.line?'"'+view.line+'"':'',view.act?'*'+view.act+'*':''].filter(Boolean).join(' ');
+    const line=label+tongue+': '+(said||'(says something you can\'t make out)')+(view.understood&&isReal(lang)&&meaning?' ("'+meaning+'")':'');
+    S.heard=line;say(line,Math.min(8,3+line.length/30));
+    if(who==='n')voiceLine(sid,soundOf(C,parts,lang));
+  };
+
   // talking: three topics, or the crawler's own words, answered by the host's local AI in the speaker's own voice.
   // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
   // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
@@ -862,6 +900,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
     const you=lang.spoken===DEFAULT_LANGUAGE?'You: ':'You, in '+esc(languageName(lang.spoken))+': ';
     S.sub=q.say?you+esc(q.say):lang.spoken!==DEFAULT_LANGUAGE?'You ask in '+esc(languageName(lang.spoken))+'.':'';
+    const sid=S.station;share('c',sid,lang.spoken,{text:said});
     // a corpse answers only someone speaking Dead, and only a few questions a visit
     if(pid==='pellam'){
       if(lang.spoken!==DEAD){S.line='';S.act='The coffin stays silent. The dead only answer those who speak to them in Dead.';S.note='';S.voiced='';return}
@@ -870,8 +909,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const show=(raw,parts)=>{
       const got=parts||splitLine(raw,lang.reply),view=seen(C,got,lang.reply);
       S.line=view.line;S.act=view.act;S.note=view.note;
-      // only words the crawler follows in Worldspeech or a made-up tongue are voiced; scrambled lines, Spanish and gestures are not
-      S.voiced=view.understood&&!isGesture(lang.reply)&&!isReal(lang.reply)?'':S.line;
+      // voiced here by the line's language (soundOf), not by the panel: the words when you follow them, the scrambled words read
+      // aloud when you don't, Spanish as Spanish, Base64 as droid beeps, and nothing from Mindspeech, Ward sign or a gesture you can't read
+      S.voiced=S.line;voiceLine(sid,soundOf(C,got,lang.reply));
+      share('n',sid,lang.reply,got);
       return got;
     };
     // nobody asks the model for a line the crawler can't follow (the app's preset lines), except where everyone sees what they do
@@ -922,7 +963,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
-    if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
+    if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
     o.snd('key');save();
   }
   function close(){
@@ -956,7 +997,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!S.station)return '';
     const p=rowsNow();S.sel=clamp(S.sel,0,p.rows.length-1);
     const st=STATIONS[S.station];
-    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:{x:st.who.x,z:st.who.z}})}
+    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:voicePos(st)})}
     const keys=o.inputDevice?.()==='touch'?'Tap a choice · walk away to leave':
       esc((o.control?.('navUp')||'↑')+'/'+(o.control?.('navDown')||'↓'))+' choose · '+esc(o.control?.('navLeft')||'←')+'/'+esc(o.control?.('navRight')||'→')+' change · '+esc(o.control?.('press')||'E')+' select · '+esc(o.control?.('back')||'Esc')+' step away';
     return '<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+

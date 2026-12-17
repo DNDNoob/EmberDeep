@@ -11,6 +11,7 @@
      speak(text,{speaker,pos})        the line you already picked: its clip if the catalog knows the text, else live voice, else silence
      playLine(id,{pos,fallback})      a catalog id; fallback() runs only when neither a clip nor live voice can speak it
      sayText(text,{speaker,pos,fallback})   live voice only
+     droidSay(text,{speaker,pos})     droid beeps and whistles made from the line (src/lib/droid.js), for machine talk; no setting needed
    o.live:true speaks that one call live even with "Live NPC voices" off (a speaker with its own switch, like the System AI's "Speak answers").
    VOICE_FX gives a speaker a timbre at playback, for clips, Kokoro and server audio alike ('digital': a light synthetic sheen).
    pos is {x,z} in world units (range, default 18, is how far it carries): the voice is placed in the maze (quieter with distance, panned). Without pos it is flat, like a dialogue box.
@@ -22,6 +23,7 @@ import {VOICE_LINES} from './voice-lines.js';
 import {clampMM as clamp} from './lib/math.js';
 import {voice as browserTts} from './ai/local-ai.js';
 import {kokoroVoice} from './ai/kokoro-voices.js';
+import {droidChatter} from './lib/droid.js';
 
 export {VOICE_LINES};
 export const CLIP_DIR='voice/';
@@ -230,6 +232,16 @@ export async function sayText(text,o={}){
 export function speak(text,o={}){
   const id=lineFor(text);
   return id?playLine(id,o):sayText(String(text).replace(/^[A-Za-z .]+: /,'').replace(/^["“]+|["”]+$/g,''),o);
+}
+
+// droid chatter for a line (src/lib/droid.js): made here, always plays (no voice setting), placed like any voice
+export function droidSay(text,o={}){
+  const speaker=o.speaker||'narrator',ticket=++seq;want.set(speaker,ticket);
+  if(!ac)return Promise.resolve(null);
+  const key='droid|'+text;let buf=made.get(key);
+  if(!buf){const {samples,rate}=droidChatter(String(text));if(!samples.length)return Promise.resolve(null);
+    buf=ac.createBuffer(1,samples.length,rate);buf.copyToChannel(samples,0);remember(key,buf)}
+  return Promise.resolve(start(buf,null,speaker,o.pos,ticket,o.range));
 }
 
 // like speak() but only for lines the catalog knows: captions and narration that are not dialogue stay silent

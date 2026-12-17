@@ -6018,7 +6018,7 @@ function doorClientRecv(m){
   }else if(m.op==='shared'&&doorVisit?.i===m.i&&(m.turn===undefined||m.turn===doorVisit.turn)){
     doorVisit.shared=m.q;
     if(m.id!==MP.id&&!doorVisit.restart)ROOMS.shared(m.q);
-  }else if(m.op==='input'&&doorVisit?.i===m.i&&doorVisit.isLead){
+  }else if(m.op==='input'&&doorVisit?.i===m.i&&(doorVisit.isLead||m.all===true)){   // all: a room event the room's def relays to every member
     ROOMS.partyInput(m.kind,m.data,m.id,doorVisit.poses.get(m.id)?.pose);
   }else if(m.op==='credit'&&doorVisit?.i===m.i)doorVisit.credited=true;
   else if(m.op==='warp')mpDescend(m.n,m.why);
