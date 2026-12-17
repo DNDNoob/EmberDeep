@@ -34,6 +34,9 @@ function whenBase(fn){
   },e=>{waiting.length=0;console.warn('The shared NPC body did not load, so people keep their simple look:',e?.message||e)});
 }
 
+// Hands over an already loaded copy of the model file's scene (for checks that run outside a browser, which load it themselves).
+export function setNpcBase(scene){base=scene;for(const f of waiting.splice(0))f(base)}
+
 // ---- the recipe: colors and shape for one person ----
 // o: seed, robe, wrap (false for none), skin, sash, apron (a color, or nothing for none), shape {name:0..1}, scale.
 // The colors are drawn from the seed exactly as the market person draws them, so a person keeps their colors when they switch.
