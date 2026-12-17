@@ -1,0 +1,55 @@
+# The shared NPC body
+
+One rigged, skinned human body that 3D NPCs are dressed and shaped from, so every person in the game comes from the same base and
+matches. It is the trial for replacing the five separate ways NPCs are made today (the SDF kit, per-frame primitives, the batched
+toy people, the ranger's primitives and the Wheel's toy person). Ossi, the spice merchant in the desert market, is the first person
+on it; the rest of the market moves over once Ossi looks right, then the other rooms.
+
+## What ships
+
+- `models/npc-base.glb`, about 1.2 MB, loaded at runtime next to `index.html` (like `music/` and `voice/`), so the page itself stays small.
+  - Body: about 20k triangles (skin, eyes, teeth, mouth), one 2048 px skin detail map (near white; the recipe's skin color tints it) and an eye map.
+  - Robe (with sash), apron and head wrap: separate meshes on the same skeleton, so a recipe can leave the apron or the wrap off.
+  - Skeleton: MPFB's `game_engine` rig, 53 bones with Unreal-style names (`pelvis`, `spine_01..03`, `neck_01`, `head`, `clavicle_l`,
+    `upperarm_l`, `lowerarm_l`, `hand_l`, the fingers, `thigh_l`, `calf_l`, `foot_l`, `ball_l`, and the same with `_r`).
+    It stands in MPFB's A-pose; the game lowers the arms when it dresses a person.
+  - Morphs on every mesh, so the clothes follow the body: `heavy`, `thin`, `muscular`, `old`, `african`, `asian`, `caucasian`
+    (face shape only), `noseBroad`, `noseLong`, `jawStrong`, `cheeksFull`, and the expressions `mouthOpen`, `smile`, `blink`, `browsUp`.
+  - Compressed with meshopt (`EXT_meshopt_compression`, `KHR_mesh_quantization`) and WebP textures; three's `MeshoptDecoder` reads it.
+- `src/assets/shared-person.js`: loads the file once, dresses a copy per person from a recipe (colors, which garments, shape morphs,
+  seeded so no two faces match), lowers the arms, and poses the bones each frame with the market person's API,
+  `pose(t,{speed,talk,attack,armUp})`, plus blinking and a moving mouth while talking. Until the file arrives, and anywhere it
+  can't load (the Node checks, a page opened from disk), the person shows as the market person in the same colors.
+- Catalog row `shared-person` in `src/assets/index.js`. A scene uses it like any catalog model; the desert market's `person()`
+  takes `model:'shared-person'`.
+
+## Rebuilding the body
+
+Everything comes from MPFB 2 (the MakeHuman plugin for Blender, https://github.com/makehumancommunity/mpfb2), whose body, targets
+and helper geometry are CC0. MakeHuman's separate asset packs (skins, hair, clothes) are not used: the skin is painted from MPFB's
+UV masks and the clothes are built from its helper geometry.
+
+1. Python 3.13 with `pip install bpy==5.3.1 pillow numpy` (Blender as a Python module, no Blender app needed).
+2. Put MPFB 2's `src/mpfb` folder at `~/.config/blender/5.3/extensions/user_default/mpfb` (the build enables it as the extension
+   `bl_ext.user_default.mpfb`).
+3. From any folder except MPFB's own (its `types.py` hides Python's), build and preview:
+   ```
+   python -I tools/npc-base/build_base.py out/base-male.glb
+   python -I tools/npc-base/render.py -- out face
+   python -I tools/npc-base/render.py -- out body
+   ```
+4. Compress it for the web (about 12 MB down to about 1.2 MB):
+   ```
+   npx @gltf-transform/cli@4 optimize out/base-male.glb models/npc-base.glb --compress meshopt --texture-compress webp \
+     --texture-size 2048 --simplify false --join false --instance false --palette false --flatten false
+   ```
+   `--join`, `--palette` and `--flatten` stay off: the game finds the meshes, materials and bones by name and tints the materials.
+
+The build's main dials are at the top of `build_base.py`: `BASE` (MPFB's macros for the shared figure) and `STATES` (which macros,
+targets and expression units become morphs).
+
+## Next steps
+
+- A female base from the same build (`gender` 0) with the same skeleton and morph names, so recipes and poses work on both.
+- Hair and beards as their own meshes, and more garments (vests, trousers, boots) from MPFB's helper geometry or hand-made in Blender.
+- Move the other market folk, then the rest of the game's NPCs, onto the base and into the catalog as `shared-person` recipes.
