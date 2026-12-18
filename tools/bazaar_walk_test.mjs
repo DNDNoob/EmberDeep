@@ -13,12 +13,14 @@ globalThis.window??=globalThis;
 // fixed dice, so the bout and the crowd play out the same way every run
 const {mulberry32}=await import('../src/lib/rng.js');Math.random=mulberry32(20261215);
 const THREE=await import('three');
-const {bazaarRoom}=await import('../src/bazaar.js');
+const {bazaarRoom,validSay}=await import('../src/bazaar.js');
+const L=await import('../src/market-languages.js');
 
 const saved={};let gems=30,finished=null,hud='';const said=[];
 const o={load:(k,d)=>saved[k]??d,save:(k,v)=>{saved[k]=JSON.parse(JSON.stringify(v))},say:t=>said.push(t),snd(){},hud:h=>{hud=h},
   spendGems:n=>{if(gems<n)return false;gems-=n;return true},rewardGems:n=>{gems+=n},gemCount:()=>gems,brain:()=>Promise.resolve(null),
-  control:()=>'E',inputDevice:()=>'keyboard',roomPeers:()=>new Map()};
+  control:()=>'E',inputDevice:()=>'keyboard',roomPeers:()=>new Map(),roomEvent:(k,d)=>events.push([k,d])};
+const events=[];
 const clears=[];
 const group=new THREE.Group(),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera();
 const S=bazaarRoom({group,scene,cam,renderer:{shadowMap:{enabled:true}},o,A:{watching:false},finish:r=>{finished=r},onClear:f=>clears.push(f),seed:7});
@@ -170,6 +172,43 @@ assert.ok((cr.stats.weaponTypeHits?.Arcane|0)>=0,'the mage\'s weapon type is Arc
 choose('Your skills');assert.ok(text().includes('Skill: ◀ Acrobatics')&&text().includes('Weapon ranks')&&text().includes('Arcane'),'the skills open on Acrobatics, with weapon ranks');
 S.sel=0;key('navLeft');assert.ok(text().includes('Skill: ◀ Barter')&&text().includes('15 / 50 XP')&&text().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
 choose('Back to the ledger');assert.ok(text().includes('Your skills'),'back to the ledger');key('back');
+
+// ---- market talk carries: every line of the talks above went to the room, and a friend's lines are overheard nearby
+{
+  const says=events.filter(e=>e[0]==='say');
+  assert.ok(says.length>=8&&says.every(e=>validSay(e[1])),'each talk line (yours and theirs) is shared with the room in a valid shape');
+  assert.ok(says.some(e=>e[1][0]==='c')&&says.some(e=>e[1][0]==='n'),'both sides of a talk are shared');
+  assert.ok(says.some(e=>e[1][2]!=='worldspeech'),'lines keep their language when shared');
+  const me=saved.bazaar.crawler,heard=()=>said.at(-1);
+  const at=(x,z)=>{b.x=x;b.z=z};
+  at(-2.45,-12);let n=said.length;
+  S.partyInput('say',['n','ossi','worldspeech','Fresh cinnamon, friend!','','','Brom']);
+  assert.ok(said.length===n+1&&heard().startsWith('Ossi Dunewalk: "Fresh cinnamon, friend!"'),'a merchant\'s line is overheard nearby: '+heard());
+  S.partyInput('say',['c','ossi','worldspeech','How much for the saffron?','','','Brom']);
+  assert.ok(heard().startsWith('Brom: "How much for the saffron?"'),'the other crawler\'s question is overheard too: '+heard());
+  at(0,-30);n=said.length;
+  S.partyInput('say',['n','ossi','worldspeech','Fresh cinnamon, friend!','','','Brom']);
+  assert.equal(said.length,n,'a line said far away is not overheard');
+  at(2.45,-21);
+  const krak='Grukka make big pot. You sit in it!';
+  S.partyInput('say',['n','grukka','kra-kow',krak,'','','Brom']);
+  assert.ok(L.understands(me,'kra-kow')?heard().includes(krak):heard().includes(L.scramble(krak,'kra-kow'))&&heard().includes('which you don\'t speak'),
+    'a line in Kra Kow is clear or scrambled by your own languages: '+heard());
+  at(-5,-70);
+  S.partyInput('say',['n','barley','beast','Dates. Finally, someone with sense.','snorts and nudges the crawler\'s pocket','','Brom']);
+  assert.ok(L.understands(me,'beast')?heard().includes('Dates. Finally'):heard().includes('*snorts and nudges'),'Beast shows what the camel does to someone without the tome: '+heard());
+  n=said.length;
+  for(const bad of [null,['n','ossi'],['x','ossi','worldspeech','hi','','',''],['n','ossi','elvish','hi','','',''],['n','nowhere','worldspeech','hi','','',''],['n','ossi','worldspeech','x'.repeat(400),'','','']])S.partyInput('say',bad);
+  assert.equal(said.length,n,'a broken or unknown shared line is ignored');
+  // the host relays a line to everyone in the street but the one who said it
+  const room=(await import('../src/door-rooms/bazaar.js')).default,sent=[];
+  const io={publish:(op,f,to)=>sent.push([op,f,to]),leader:()=>'a'};
+  room.hostEvent({kind:'say',i:3,data:['n','ossi','worldspeech','Hello','','','Brom']},'a',{members:new Map([['a',1],['b',2],['c',3]])},io);
+  assert.deepEqual(sent.map(x=>x[2]),['b','c'],'the host sends a line to every other visitor');
+  assert.ok(sent.every(x=>x[0]==='input'&&x[1].all===true&&x[1].kind==='say'&&x[1].id==='a'),'as an input every visitor reads');
+  sent.length=0;room.hostEvent({kind:'say',i:3,data:['n','ossi','worldspeech',42,'','','Brom']},'a',{members:new Map([['a',1],['b',2]])},io);
+  assert.equal(sent.length,0,'the host drops a broken line');
+}
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

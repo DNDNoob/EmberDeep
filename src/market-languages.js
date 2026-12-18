@@ -144,6 +144,27 @@ export function splitLine(raw,id){
   return {text:a||''};
 }
 
+/* ---------- how a line sounds, as the app's NPC voices do it (src/lib/npcSpeech/linePlan.mjs) ---------- */
+// Spoken to the mind or in signs: nothing to hear. Machines: beeps and whistles for everyone (src/lib/droid.js).
+export const SILENT_LANGUAGES=[TELEPATHIC,'ward-sign'];
+export const DROID_LANGUAGES=['base64'];
+// what gets read aloud: no *actions*, emoji or stray symbols
+export const speakableText=text=>String(text??'').replace(/\*[^*]*\*/g,' ').replace(/[\p{Extended_Pictographic}\u{FE0F}]/gu,'').replace(/\s+/g,' ').trim();
+const hasWords=text=>/\p{L}/u.test(text);
+// What this crawler hears of a line: {kind:'none'|'droid'|'voice', text}. Each listener gets their own answer:
+// the words when they follow the language, the scrambled words read aloud when they don't (so it sounds foreign),
+// Spanish in Spanish for everyone, Base64 as droid chatter for everyone, and nothing at all from Mindspeech, Ward sign,
+// or a Beast, Plant or Dead speaker they can't understand (they see what it does instead).
+export function heardAs(c,{text=''}={},id){
+  const lang=id||DEFAULT_LANGUAGE,words=speakableText(text),none={kind:'none',text:''};
+  if(SILENT_LANGUAGES.includes(lang)||!hasWords(words))return none;
+  if(DROID_LANGUAGES.includes(lang))return {kind:'droid',text:words};
+  if(isReal(lang)||understands(c,lang))return {kind:'voice',text:words};
+  if(isGesture(lang))return none;
+  const s=speakableText(scramble(words,lang));
+  return hasWords(s)?{kind:'voice',text:s}:none;
+}
+
 // What the crawler sees of a line: {line, act, note, understood}. line is the words (scrambled when not understood),
 // act what the speaker does (Beast, Plant, Dead), note a short tag naming the language when it isn't Worldspeech.
 export function seen(c,{text='',act='',meaning=''},id){

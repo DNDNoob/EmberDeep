@@ -1,6 +1,6 @@
 // Door room: a dusty street in a busy desert market. The scene and its stations are in src/bazaar.js; the rules in src/bazaar-rules.js.
 // A plain shared visit, so the first one in gets the usual invite for everyone on the floor; each visitor keeps their own crawler.
-import {bazaarRoom} from '../bazaar.js';
+import {bazaarRoom,validSay} from '../bazaar.js';
 
 const ACH=[
   {id:'bazaar',title:'Side quest complete',desc:'Get paid for a job in the desert market'},
@@ -12,6 +12,12 @@ const OWN=new Set(ACH.map(a=>a.id));
 export default {
   id:'bazaar',name:'a dusty desert market',look:'bazaar',
   ownLeave:true,
+  // market talk carries: a line one visitor hears from a merchant (or says to one) goes to everyone else in the street,
+  // who each see and hear it by their own languages if they stand close enough (src/bazaar.js, S.partyInput)
+  hostEvent:(m,id,room,io)=>{
+    if(m.kind!=='say'||!validSay(m.data))return;
+    for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:m.data,all:true},to);
+  },
   mobs:[],
   achievements:ACH,
   // the visit can end any time from the door; what was earned inside comes along in res.achieve
