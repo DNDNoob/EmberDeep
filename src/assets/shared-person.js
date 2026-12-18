@@ -1,5 +1,5 @@
 // The shared 3D person: one rigged, skinned human body that every 3D NPC is dressed and shaped from, so they all match.
-// The body, robe, apron and head wrap were made once in Blender with MPFB 2 (MakeHuman's CC0 body); docs/npc-base.md says how
+// The body, robe, apron, head wrap, turban bands, hair and beard were made once in Blender with MPFB 2 (MakeHuman's CC0 body); docs/npc-base.md says how
 // to rebuild it. It ships as models/npc-base.glb next to index.html and loads once, the first time a scene asks for a person.
 // Until it arrives, and anywhere it can't load (the Node checks, a page opened from disk, an old browser), the person shows as
 // the batched market person (market.js) with the same colors, so nothing waits on it and nothing breaks without it.
@@ -38,7 +38,8 @@ function whenBase(fn){
 export function setNpcBase(scene){base=scene;for(const f of waiting.splice(0))f(base)}
 
 // ---- the recipe: colors and shape for one person ----
-// o: seed, robe, wrap (false for none), skin, sash, apron (a color, or nothing for none), shape {name:0..1}, scale.
+// o: seed, robe, wrap (false for none), skin, sash, apron (a color, or nothing for none), beard (true/false), beardColor,
+// hair (a color; the beard's by default), trim (the hem and cuffs; a darker robe by default), shape {name:0..1}, scale.
 // The colors are drawn from the seed exactly as the market person draws them, so a person keeps their colors when they switch.
 function recipe(o){
   const r=mulberry32((o.seed|0)+7);
@@ -48,12 +49,17 @@ function recipe(o){
   const s=mulberry32((o.seed|0)*9301+49297),pick=a=>a*s();
   const shape={heavy:pick(0.5),thin:pick(0.3),muscular:pick(0.4),old:pick(0.5),african:pick(0.6),asian:pick(0.4),caucasian:pick(0.4),
     noseBroad:pick(0.6),noseLong:pick(0.5),jawStrong:pick(0.6),cheeksFull:pick(0.5),smile:0.15+pick(0.2),browsUp:0,...(o.shape||{})};
-  return {robe,wrap,skin,sash,apron:o.apron,shape};
+  const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
+  const trim=o.trim??new THREE.Color(robe).multiplyScalar(0.62).getHex();
+  return {robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,hair:o.hair??beardColor,trim};
 }
 
 // Every mesh gets its own copy of its materials, colored from the recipe, and the shape morphs set.
 function dress(model,R){
-  const colors={skin:R.skin,robe:R.robe,sash:R.sash,apron:R.apron??0xefe6d2,wrap:R.wrap||0xf3ecdc};
+  const colors={skin:R.skin,robe:R.robe,sash:R.sash,apron:R.apron??0xefe6d2,wrap:R.wrap||0xf3ecdc,trim:R.trim};
+  // hair and beard are four stacked shells each (hair0..hair3, beard0..beard3); the inner ones darker, like the roots
+  for(const k of[0,1,2,3]){const c=new THREE.Color(R.hair).multiplyScalar(0.55+0.15*k);colors['hair'+k]=c.getHex();
+    colors['beard'+k]=new THREE.Color(R.beardColor).multiplyScalar(0.55+0.15*k).getHex()}
   const meshes=[];
   model.traverse(m=>{
     if(!m.isMesh)return;
@@ -61,13 +67,13 @@ function dress(model,R){
     const c=colors[m.material.name];if(c!=null)m.material.color.setHex(c);
     if(m.material.name==='skin'){m.material.roughness=0.62;m.material.metalness=0}
     if(m.material.name==='eye'){m.material.roughness=0.12}
-    m.castShadow=true;m.receiveShadow=true;m.frustumCulled=false;
+    m.castShadow=!/^(hair|beard)\d$/.test(m.material.name);   // the hair shells would cast a speckled shadow
+    m.receiveShadow=true;m.frustumCulled=false;
     if(m.morphTargetDictionary)meshes.push(m);
   });
-  // the apron and the wrap are worn only when the recipe has them
-  const apron=model.getObjectByName('Apron'),wrap=model.getObjectByName('Wrap');
-  if(apron)apron.visible=R.apron!=null&&R.apron!==false;
-  if(wrap)wrap.visible=R.wrap!==false;
+  // the apron, the wrap with its turban bands and the beard are worn only when the recipe has them
+  const show=(name,on)=>{const o=model.getObjectByName(name);if(o)o.visible=on};
+  show('Apron',R.apron!=null&&R.apron!==false);show('Wrap',R.wrap!==false);show('Turban',R.wrap!==false);show('Beard',!!R.beard);
   const morph=(name,v)=>{for(const m of meshes){const i=m.morphTargetDictionary[name];if(i!=null)m.morphTargetInfluences[i]=v}};
   for(const k of NPC_SHAPES)morph(k,R.shape[k]||0);
   return morph;
@@ -106,11 +112,22 @@ function relax(model,rig){
     rig.turn('upperarm_'+side,new THREE.Quaternion().setFromUnitVectors(from,to));
   }
   model.updateMatrixWorld(true);rig.rest();
+  // the A-pose's elbow bend and wrist angle would point the forearm and hand forward once the arm hangs: straighten them
+  // along the upper arm first, so the hand hangs by the thigh
+  for(const side of['l','r']){
+    const s=rig.at('upperarm_'+side),e=rig.at('lowerarm_'+side),h=rig.at('hand_'+side);if(!s||!e||!h)continue;
+    rig.turn('lowerarm_'+side,new THREE.Quaternion().setFromUnitVectors(h.clone().sub(e).normalize(),e.clone().sub(s).normalize()));
+    model.updateMatrixWorld(true);
+    const e2=rig.at('lowerarm_'+side),h2=rig.at('hand_'+side),m=rig.at('middle_01_'+side);if(!m)continue;
+    rig.turn('hand_'+side,new THREE.Quaternion().setFromUnitVectors(m.clone().sub(h2).normalize(),h2.clone().sub(e2).normalize()));
+    model.updateMatrixWorld(true);
+  }
+  rig.rest();
   for(const side of['l','r']){
     const sign=side==='l'?1:-1;
     rig.turn('lowerarm_'+side,about(X,-0.22));
-    // curl the fingers toward the palm, which now faces the leg
-    for(const f of FINGERS)for(const k of['01','02','03'])rig.turn(f+'_'+k+'_'+side,about(Z,-sign*(k==='01'?0.25:0.35)));
+    // a loose, gentle curl of the fingers toward the palm, which faces the leg
+    for(const f of FINGERS)for(const k of['01','02','03'])rig.turn(f+'_'+k+'_'+side,about(Z,-sign*(k==='01'?0.12:0.2)));
   }
   model.updateMatrixWorld(true);rig.rest();
 }
@@ -165,7 +182,7 @@ export function sharedPersonModel(o={}){
   const R=recipe(o);
   const root=new THREE.Group();root.scale.setScalar(o.scale||1);
   // the stand-in: the market person in the same colors
-  const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,scale:1});
+  const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,beard:R.beard,beardColor:R.beardColor,scale:1});
   root.add(stand);
   let live=null;
   root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0)=>{

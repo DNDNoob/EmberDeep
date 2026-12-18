@@ -130,6 +130,11 @@ robe_skirt = faces_in(skirtV)
 front_y = -0.04
 apron = [i for i in robe_skirt if C[list(faces[i]), 1].mean() < front_y and 0.32 < fz(faces[i]).mean() < 0.97 and np.abs(C[list(faces[i]), 0]).max() < 0.17]
 sash = set(i for i in robe_top + robe_skirt if 0.93 < fz(faces[i]).mean() < 1.03)
+hem_z = C[skirtV, 2].min()
+def near_wrist(f):
+    q = C[list(f)].mean(0)
+    return min(np.linalg.norm(q - handL), np.linalg.norm(q - handR)) < 0.12
+trim = set(i for i in robe_skirt if C[list(faces[i]), 2].mean() < hem_z + 0.07) | set(i for i in robe_top if near_wrist(faces[i]))
 
 eyeMid = (eyeL + eyeR) / 2
 def scalp_thr(p):
@@ -184,7 +189,7 @@ def tint(mask, rgb, k=1.0):
     m = (mask * k)[:, :, None]
     alb = alb * (1 - m) + alb * np.array(rgb, np.float32) * m
 tint(load_mask('mpfb_lips.jpg'), (0.86, 0.62, 0.62))
-tint(load_mask('mpfb_eyelids.jpg'), (0.9, 0.8, 0.8), 0.8)
+tint(load_mask('mpfb_eyelids.jpg'), (0.62, 0.52, 0.5), 0.9)
 tint(load_mask('mpfb_ears.jpg'), (1.0, 0.88, 0.86), 0.6)
 tint(load_mask('mpfb_fingernails.jpg'), (1.08, 1.0, 0.98))
 tint(load_mask('mpfb_toenails.jpg'), (1.08, 1.0, 0.98))
@@ -215,6 +220,72 @@ brow = np.clip(brow * (0.6 + 0.7 * streak), 0, 1)
 alb = alb * (1 - brow[:, :, None] * 0.82)
 print('brow texels', int((brow > 0.2).sum()))
 
+# ---------------- hair and beard regions (decided on the base shape) ----------------
+def mask_at(mask, uv):
+    hgt, wid = mask.shape
+    u = min(wid - 1, max(0, int(uv[0] * wid))); v = min(hgt - 1, max(0, int(uv[1] * hgt)))
+    return mask[v, u]          # blender images are bottom-up, like UV v
+ears_m, lips_m = load_mask('mpfb_ears.jpg'), load_mask('mpfb_lips.jpg')
+mouthC = C[teethV].mean(0)
+em0 = eyeMid
+def beard_w(p):
+    rx, ry, rz = p - em0      # x across, y back (+), z up
+    if ry > 0.085 or rz > -0.045 or rz < -0.16: return 0.0
+    if rz < -0.115 and ry > 0.06: return 0.0                       # not down the neck at the back
+    ax = abs(rx)
+    if ax < 0.024: top = -0.058                                    # mustache under the nose
+    elif ax < 0.045: top = -0.078                                  # bare cheek beside the nose and mouth
+    else: top = -0.078 + (min(ax, 0.072) - 0.045) / 0.027 * 0.033  # the cheek line rises toward the ear
+    if rz > top: return 0.0
+    if abs(rx) > 0.075 and ry > 0.06: return 0.0
+    return 1.0
+def hair_w(p):
+    rx, ry, rz = p - em0
+    edge = scalp_thr(p[None])[0] - em0[2]
+    if rz > edge + 0.012 or rz < -0.105: return 0.0
+    if ry < 0.055: return 0.0                                      # nothing in front of the sideburns
+    if ry < 0.1 and rz < -0.045: return 0.0                        # sideburns stop at mid-ear
+    return 1.0
+beard_faces, hair_faces = [], []
+for i in body_faces:
+    f = faces[i]; q = C[list(f)].mean(0); uc = np.mean(face_uv[i], 0)
+    if mask_at(ears_m, uc) > 0.3 or mask_at(lips_m, uc) > 0.5: continue
+    if beard_w(q): beard_faces.append(i)
+    elif hair_w(q): hair_faces.append(i)
+print('beard faces', len(beard_faces), 'hair faces', len(hair_faces), 'trim faces', len(trim))
+
+# a faint shadow of stubble where the beard grows, and a few freckles and blemishes
+from PIL import Image as _I
+def raster(face_ids, blur):
+    im = _I.new('L', (TEX, TEX), 0); dr = ImageDraw.Draw(im)
+    for i in face_ids: dr.polygon([(u * TEX, (1 - v) * TEX) for u, v in face_uv[i]], fill=255)
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(blur)), np.float32)[::-1] / 255.0
+stub = raster(beard_faces, 10)
+dots = (rng.random((TEX, TEX)) > 0.92).astype(np.float32)
+dots = np.asarray(_I.fromarray((dots * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(0.8)), np.float32) / 255
+alb = alb * (1 - (stub * (0.12 + 0.18 * dots))[:, :, None])
+spots = (rng.random((TEX, TEX)) > 0.9994).astype(np.float32)
+spots = np.asarray(_I.fromarray((spots * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(2.2)), np.float32) / 255 * 6
+alb = alb * (1 - np.clip(spots, 0, 1)[:, :, None] * np.array([0.12, 0.18, 0.2], np.float32))
+
+# skin normal map: pores, stronger on the face, and fine lines on the forehead
+def periodic_noise(n, blur_px, seed):
+    g = np.random.default_rng(seed).standard_normal((n, n)).astype(np.float32)
+    k = np.fft.fftfreq(n)[:, None] ** 2 + np.fft.fftfreq(n)[None, :] ** 2
+    out = np.real(np.fft.ifft2(np.fft.fft2(g) * np.exp(-k * (np.pi * blur_px) ** 2 * 2)))
+    return (out / (out.std() + 1e-6)).astype(np.float32)
+pores = -np.clip(periodic_noise(TEX, 0.9, 11) - 1.0, 0, None)      # small pits
+fine = periodic_noise(TEX, 2.5, 12)
+fore = raster([i for i in body_faces if 0.03 < C[list(faces[i]), 2].mean() - em0[2] < 0.09 and C[list(faces[i]), 1].mean() - em0[1] < 0.04], 12)
+lines = np.sin(np.arange(TEX)[:, None] / TEX * 2 * np.pi * 160 + 3 * periodic_noise(TEX, 30, 13)) * 0.5 + 0.5
+facek = 0.5 + 0.8 * np.clip(face, 0, 1)
+height = facek * (0.5 * pores + 0.12 * fine) - fore * lines ** 6 * 0.8
+gy, gx = np.gradient(height)
+NS = 0.45
+nrm = np.stack([-gx * NS, -gy * NS, np.ones_like(gx)], -1)
+nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+skin_n = nrm * 0.5 + 0.5
+
 def save_image(name, arr, path):
     hgt, wid = arr.shape[:2]
     im = bpy.data.images.new(name, wid, hgt, alpha=True)
@@ -223,6 +294,38 @@ def save_image(name, arr, path):
     return im
 os.makedirs(OUTDIR, exist_ok=True)
 skin_img = save_image('skin', alb, os.path.join(OUTDIR, 'skin.png'))
+skin_nimg = save_image('skin_n', skin_n, os.path.join(OUTDIR, 'skin_n.png')); skin_nimg.colorspace_settings.name = 'Non-Color'
+
+# ---------------- cloth: a plain weave, tiled ----------------
+CT = 512; CN = 32
+yy2, xx2 = np.mgrid[0:CT, 0:CT] / CT * CN
+ci, cj = np.floor(xx2).astype(int), np.floor(yy2).astype(int)
+fx, fy = xx2 - ci, yy2 - cj
+over = ((ci + cj) % 2 == 0)
+warp = np.cos((fx - 0.5) * np.pi) ** 0.7 * (0.75 + 0.25 * np.cos((fy - 0.5) * np.pi)) + np.where(over, 0.3, 0)
+weft = np.cos((fy - 0.5) * np.pi) ** 0.7 * (0.75 + 0.25 * np.cos((fx - 0.5) * np.pi)) + np.where(over, 0, 0.3)
+slub = periodic_noise(CT, 6, 21)
+ch = np.maximum(warp, weft) + 0.08 * slub
+gy, gx = np.gradient(ch)
+cn = np.stack([-gx * 1.6, -gy * 1.6, np.ones_like(gx)], -1); cn /= np.linalg.norm(cn, axis=-1, keepdims=True)
+cloth_n = save_image('cloth_n', cn * 0.5 + 0.5, os.path.join(OUTDIR, 'cloth_n.png')); cloth_n.colorspace_settings.name = 'Non-Color'
+cl = 0.8 + 0.12 * (ch - ch.min()) / (np.ptp(ch) + 1e-6) + 0.04 * periodic_noise(CT, 20, 22)
+cloth_c = save_image('cloth', np.repeat(cl[:, :, None], 3, -1), os.path.join(OUTDIR, 'cloth.png'))
+
+# ---------------- hair strands: height in alpha, for shells ----------------
+HT = 256
+hh = np.zeros((HT, HT), np.float32)
+hr = np.random.default_rng(31)
+gy_, gx_ = np.mgrid[0:HT, 0:HT]
+for _ in range(1400):                     # clumps: small tufts with a rounded top, wrapped at the edges
+    x, y = hr.integers(0, HT, 2); r = 2.0 + 2.5 * hr.random(); v = 0.35 + 0.65 * hr.random()
+    dx = (gx_ - x + HT / 2) % HT - HT / 2; dy = (gy_ - y + HT / 2) % HT - HT / 2
+    hh = np.maximum(hh, v * np.clip(1 - (dx * dx + dy * dy) / (r * r), 0, 1) ** 0.5)
+hc_ = 0.85 + 0.3 * hr.random((HT, HT)).astype(np.float32)
+im = bpy.data.images.new('strands', HT, HT, alpha=True)
+rgba = np.stack([hc_, hc_ * 0.97, hc_ * 0.94, hh], -1)
+im.pixels.foreach_set(np.clip(rgba, 0, 1).astype(np.float32).ravel()); im.filepath_raw = os.path.join(OUTDIR, "strands.png"); im.file_format = 'PNG'; im.save()
+strand_img = im
 
 # eye texture: sclera with a brown iris at the front of each eyeball (UV of the most forward vertex)
 eimg = np.ones((512, 512, 3), np.float32) * np.array([0.93, 0.91, 0.88], np.float32)
@@ -266,17 +369,29 @@ def make_obj(name, face_ids, co, mats):
     return o, used
 
 bone_names = set(b.name for b in rig.data.bones)
-def mat(name, color, rough=0.8, tex=None, metal=0.0):
+def mat(name, color, rough=0.8, tex=None, metal=0.0, normal=None, nstrength=1.0, clip=None):
     m = bpy.data.materials.new(name); m.use_nodes = True
     b = m.node_tree.nodes['Principled BSDF']
     b.inputs['Base Color'].default_value = (*color, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metal
     if tex is not None:
         t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = tex
         m.node_tree.links.new(t.outputs['Color'], b.inputs['Base Color'])
+        if clip is not None:    # alpha clip: the exporter writes alphaMode MASK with this cutoff
+            mm = m.node_tree.nodes.new('ShaderNodeMath'); mm.operation = 'GREATER_THAN'; mm.inputs[1].default_value = clip
+            m.node_tree.links.new(t.outputs['Alpha'], mm.inputs[0]); m.node_tree.links.new(mm.outputs[0], b.inputs['Alpha'])
+    if normal is not None:
+        t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = normal
+        nm = m.node_tree.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = nstrength
+        m.node_tree.links.new(t.outputs['Color'], nm.inputs['Color']); m.node_tree.links.new(nm.outputs['Normal'], b.inputs['Normal'])
     return m
-MSKIN = mat('skin', (1, 1, 1), 0.55, skin_img); MEYE = mat('eye', (1, 1, 1), 0.15, eye_img)
+MSKIN = mat('skin', (1, 1, 1), 0.55, skin_img, normal=skin_nimg, nstrength=0.6); MEYE = mat('eye', (1, 1, 1), 0.15, eye_img)
 MTEETH = mat('teeth', (0.85, 0.82, 0.74), 0.35); MMOUTH = mat('mouth', (0.45, 0.18, 0.18), 0.5); MLASH = mat('lashes', (0.04, 0.03, 0.025), 0.7)
-MROBE = mat('robe', (0.7, 0.7, 0.7), 0.9); MSASH = mat('sash', (0.6, 0.6, 0.6), 0.85); MAPRON = mat('apron', (0.9, 0.9, 0.85), 0.9); MWRAP = mat('wrap', (0.9, 0.9, 0.9), 0.9)
+MROBE = mat('robe', (0.7, 0.7, 0.7), 0.9, cloth_c, normal=cloth_n); MSASH = mat('sash', (0.6, 0.6, 0.6), 0.85, cloth_c, normal=cloth_n)
+MAPRON = mat('apron', (0.9, 0.9, 0.85), 0.92, cloth_c, normal=cloth_n); MWRAP = mat('wrap', (0.9, 0.9, 0.9), 0.88, cloth_c, normal=cloth_n)
+MTRIM = mat('trim', (0.5, 0.4, 0.3), 0.8, cloth_c, normal=cloth_n)
+NSHELL = 4    # every material keeps distinct settings: the compressor merges identical ones, and the game colors them by name
+MHAIR = [mat('hair%d' % k, (0.16, 0.11, 0.08), 0.7, strand_img, clip=0.2 + 0.6 * k / NSHELL) for k in range(NSHELL)]
+MBEARD = [mat('beard%d' % k, (0.16, 0.11, 0.08), 0.72, strand_img, clip=0.2 + 0.6 * k / NSHELL) for k in range(NSHELL)]
 
 def normals_of(obj):
     obj.data.update()
@@ -310,6 +425,142 @@ def smooth_boundary(obj, iters=12):
         p[A] = p[A] * 0.5 + (p[N[:, 0]] + p[N[:, 1]]) * 0.25
     setco(obj, p)
 
+def boundary_of(obj):
+    ek = {}
+    for poly in obj.data.polygons:
+        vs = list(poly.vertices)
+        for a, b in zip(vs, vs[1:] + vs[:1]):
+            k = (min(a, b), max(a, b)); ek[k] = ek.get(k, 0) + 1
+    bnd = np.zeros(len(obj.data.vertices), bool)
+    for (a, b), c in ek.items():
+        if c == 1: bnd[a] = bnd[b] = True
+    return bnd
+
+def cloth_uv(obj, tile=0.06):
+    """UVs in meters around the body's axis, so the weave is the same size everywhere."""
+    p = getco(obj); uvl = obj.data.uv_layers[0].data; j = 0
+    for pl in obj.data.polygons:
+        for v in pl.vertices:
+            x, y, z = p[v]
+            uvl[j].uv = (np.arctan2(x, y + 0.02) * 0.16 / tile, z / tile); j += 1
+def scale_uv(obj, k):
+    uv = obj.data.uv_layers[0].data
+    a = np.empty(len(uv) * 2); uv.foreach_get('uv', a); uv.foreach_set('uv', a * k)
+
+def loose_skirt(obj, isk):
+    """A skirt hangs from the hips: mostly the pelvis, a little of the thigh on its own side, nothing below the knee."""
+    vg = {g.name: g for g in obj.vertex_groups}
+    for name in ('pelvis', 'thigh_l', 'thigh_r'):
+        if name not in vg: vg[name] = obj.vertex_groups.new(name=name)
+    p = getco(obj); hip = 0.95 * SC
+    for i, v in enumerate(obj.data.vertices):
+        if not isk[i] or p[i, 2] > hip: continue
+        below = min(1.0, (hip - p[i, 2]) / (0.35 * SC))
+        side = np.clip(abs(p[i, 0]) / 0.1, 0, 1)
+        k = 0.32 * side * below
+        for g in list(v.groups): obj.vertex_groups[g.group].remove([i])
+        vg['pelvis'].add([i], 1 - k, 'REPLACE')
+        if k > 0: vg['thigh_l' if p[i, 0] > 0 else 'thigh_r'].add([i], k, 'REPLACE')
+
+def ring_dist(obj, bnd, rings=3):
+    """Edge steps from the patch's edge, capped at rings."""
+    nb = [[] for _ in obj.data.vertices]
+    for e in obj.data.edges:
+        a, b = e.vertices; nb[a].append(b); nb[b].append(a)
+    d = np.where(bnd, 0, rings).astype(float); front = list(np.where(bnd)[0])
+    for r in range(1, rings):
+        nxt = []
+        for v in front:
+            for w in nb[v]:
+                if d[w] > r: d[w] = r; nxt.append(w)
+        front = nxt
+    return d / rings
+
+def shells(name, face_ids, co, mats, length, droop, em):
+    """Stacked copies of a patch of skin, each a little further out, alpha-clipped higher: short hair, seen from any side."""
+    base, used = make_obj(name + '_base', face_ids, co, [])
+    smooth_boundary(base, 10)
+    p = getco(base); n = normals_of(base); bnd = boundary_of(base)
+    t = ring_dist(base, bnd, 3) ** 0.7
+    polys = [list(pl.vertices) for pl in base.data.polygons]
+    nv = len(p); verts, fs, mi = [], [], []
+    for k in range(NSHELL):
+        h = (k + 1) / NSHELL
+        q = p + n * (length * h * (0.35 + 0.65 * t))[:, None]
+        q[:, 2] -= droop * h * h * t
+        verts.append(q)
+        fs += [[v + k * nv for v in pl] for pl in polys]; mi += [k] * len(polys)
+    V = np.concatenate(verts)
+    m = bpy.data.meshes.new(name); m.from_pydata([tuple(v) for v in V], [], fs)
+    uvl = m.uv_layers.new(name='UVMap'); j = 0
+    cx, cy = em[0], em[1] + 0.07
+    for f in fs:
+        for v in f:
+            x, y, z = V[v]
+            uvl.data[j].uv = (np.arctan2(x - cx, y - cy) * 0.09 / 0.012, (z - em[2]) / 0.012); j += 1
+    o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
+    for mt in mats: m.materials.append(mt)
+    m.polygons.foreach_set('material_index', mi)
+    for g in base.vertex_groups: o.vertex_groups.new(name=g.name)
+    for i, v in enumerate(base.data.vertices):
+        for g in v.groups:
+            gn = base.vertex_groups[g.group].name
+            for k in range(NSHELL): o.vertex_groups[gn].add([i + k * nv], g.weight, 'REPLACE')
+    mm = base.data; bpy.data.objects.remove(base); bpy.data.meshes.remove(mm)
+    m.shade_smooth()
+    return o
+
+from mathutils.bvhtree import BVHTree
+from mathutils import Vector, Matrix
+# the wound bands: (tilt forward-back, tilt side to side, height above the wrap's center, width, layer)
+BANDS = [(-0.28, 0.0, 0.035, 0.04, 0), (-0.1, 0.30, 0.055, 0.036, 1), (-0.14, -0.32, 0.07, 0.036, 2),
+         (0.08, 0.18, 0.09, 0.032, 3), (0.16, -0.2, 0.105, 0.028, 4)]
+def turban(dome, em):
+    """Ribbons of cloth wrapped round the dome: each a loop in a tilted plane, laid onto the dome and puffed like a rolled band."""
+    dv = getco(dome); dpoly = [tuple(pl.vertices) for pl in dome.data.polygons]
+    bvh = BVHTree.FromPolygons([Vector(v) for v in dv], dpoly)
+    hc = Vector(em) + Vector((0, 0.065, 0.02))
+    NT, NW = 72, 7
+    V, F, UV = [], [], []
+    for bi, (tx, ty, zoff, wid, layer) in enumerate(BANDS):
+        rot = Matrix.Rotation(tx, 3, 'X') @ Matrix.Rotation(ty, 3, 'Y')
+        nrm = rot @ Vector((0, 0, 1)); e1 = rot @ Vector((1, 0, 0)); e2 = rot @ Vector((0, 1, 0))
+        c = hc + Vector((0, 0, zoff))
+        base_i = len(V)
+        for it in range(NT):
+            th = 2 * np.pi * it / NT
+            d = (e1 * np.cos(th) + e2 * np.sin(th)).normalized()
+            for iw in range(NW):
+                sw = -1 + 2 * iw / (NW - 1)
+                org = c + nrm * (sw * wid / 2)
+                hit = bvh.ray_cast(org, d, 0.4)
+                if hit[0] is None:
+                    near = bvh.find_nearest(org + d * 0.09)
+                    pt, pn = near[0], near[1]
+                    if pn.dot(d) < 0: pn = -pn
+                else:
+                    pt, pn = hit[0], hit[1]
+                    if pn.dot(d) < 0: pn = -pn
+                bulge = 0.004 + 0.0025 * layer + 0.006 * (1 - sw * sw) ** 0.6
+                V.append(tuple(pt + pn * bulge)); UV.append((it / NT * 14, (sw + 1) / 2 * 1.6 + bi))
+        for it in range(NT):
+            for iw in range(NW - 1):
+                a = base_i + it * NW + iw; b = base_i + ((it + 1) % NT) * NW + iw
+                F.append((a, b, b + 1, a + 1))
+    m = bpy.data.meshes.new('Turban'); m.from_pydata(V, [], F)
+    uvl = m.uv_layers.new(name='UVMap'); j = 0
+    for f_i, f in enumerate(F):
+        it = (f[0] - 0) // NW  # not used; set per-loop from the vertex
+        for v in f:
+            u, w = UV[v]
+            if f[1] < f[0] and v in (f[1], f[2]): u += 14       # the loop's closing seam
+            uvl.data[j].uv = (u, w); j += 1
+    o = bpy.data.objects.new('Turban', m); bpy.context.scene.collection.objects.link(o)
+    m.materials.append(MWRAP)
+    g = o.vertex_groups.new(name='head'); g.add(list(range(len(V))), 1.0, 'REPLACE')
+    m.shade_smooth()
+    return o
+
 def build_parts(co):
     parts = {}
     # body: skin, eyes, teeth, tongue, lashes in one mesh with material slots
@@ -318,53 +569,52 @@ def build_parts(co):
     slot = [0] * len(body_faces) + [1] * len(eye_faces) + [2] * len(teeth_faces) + [3] * len(tongue_faces)
     o.data.polygons.foreach_set('material_index', slot); o.data.shade_smooth()
     parts['Body'] = o
-    # robe: upper (tights) and skirt, pushed off the body, the skirt flared toward the hem
+    # robe: upper (tights) and skirt, pushed off the body, the skirt flared toward the hem and hanging in folds
     ids = robe_top + robe_skirt
-    o, used = make_obj('Robe', ids, co, [MROBE, MSASH])
-    o.data.polygons.foreach_set('material_index', [1 if i in sash else 0 for i in ids])
+    o, used = make_obj('Robe', ids, co, [MROBE, MSASH, MTRIM])
+    o.data.polygons.foreach_set('material_index', [1 if i in sash else 2 if i in trim else 0 for i in ids])
     p = getco(o); n = normals_of(o)
     isk = skirtV[used]
     off = np.where(isk, 0.016, 0.011)[:, None]
     p = p + n * off
     hemk = np.clip((0.98 * SC - p[:, 2]) / (0.88 * SC), 0, 1) ** 1.3
     rad = p[:, :2] - np.array([0.0, -0.02]); rl = np.linalg.norm(rad, axis=1, keepdims=True) + 1e-6
-    p[:, :2] += np.where(isk[:, None], rad / rl * (0.09 * hemk[:, None]), 0)
-    setco(o, p); smooth_boundary(o, 6); o.data.shade_smooth(); subdivide(o)
+    ang = np.arctan2(rad[:, 0], rad[:, 1])
+    fold = (np.sin(9 * ang + 0.6) + 0.55 * np.sin(17 * ang + 2.1) + 0.3 * np.sin(29 * ang + 0.3)) * hemk ** 0.8
+    p[:, :2] += np.where(isk[:, None], rad / rl * (0.09 * hemk[:, None] + 0.011 * fold[:, None]), 0)
+    setco(o, p); smooth_boundary(o, 6)
+    loose_skirt(o, isk)
+    cloth_uv(o); o.data.shade_smooth(); subdivide(o)
     parts['Robe'] = o
-    # apron: the skirt's front panel a little proud of the robe
+    # apron: the skirt's front panel a little proud of the robe, with softer folds
     o, used = make_obj('Apron', apron, co, [MAPRON])
     p = getco(o); n = normals_of(o)
     p = p + n * 0.024
     hemk = np.clip((0.98 * SC - p[:, 2]) / (0.88 * SC), 0, 1) ** 1.3
     rad = p[:, :2] - np.array([0.0, -0.02]); rl = np.linalg.norm(rad, axis=1, keepdims=True) + 1e-6
-    p[:, :2] += rad / rl * (0.09 * hemk[:, None] + 0.004)
-    setco(o, p); smooth_boundary(o, 14); o.data.shade_smooth(); subdivide(o)
+    ang = np.arctan2(rad[:, 0], rad[:, 1])
+    fold = (np.sin(9 * ang + 0.6) + 0.55 * np.sin(17 * ang + 2.1)) * hemk ** 0.8
+    p[:, :2] += rad / rl * (0.09 * hemk[:, None] + 0.004 + 0.009 * fold[:, None])
+    setco(o, p); smooth_boundary(o, 14)
+    loose_skirt(o, np.ones(len(p), bool))
+    cloth_uv(o); o.data.shade_smooth(); subdivide(o)
     parts['Apron'] = o
-    # head wrap: the scalp lifted off the head, domed on top, tucked in at the edge
+    # head wrap: the scalp lifted off the head and domed, then cloth bands wound round it
     o, used = make_obj('Wrap', wrap, co, [MWRAP])
     p = getco(o); n = normals_of(o)
-    me2 = o.data; deg = np.zeros(len(p), int)
-    ek = {}
-    for poly in me2.polygons:
-        vs = list(poly.vertices)
-        for a, b in zip(vs, vs[1:] + vs[:1]):
-            k = (min(a, b), max(a, b)); ek[k] = ek.get(k, 0) + 1
-    bnd = np.zeros(len(p), bool)
-    for (a, b), c in ek.items():
-        if c == 1: bnd[a] = bnd[b] = True
+    bnd = boundary_of(o)
     em = (co[memb['joint-l-eye']].mean(0) + co[memb['joint-r-eye']].mean(0)) / 2
     up = np.clip((p[:, 2] - (em[2] + 0.03)) / 0.12, 0, 1)
-    off = 0.013 + 0.028 * up ** 1.5
-    # a rolled band just above the edge
-    bz = p[:, 2] - scalp_thr(p) + (em[2] - eyeMid[2])
-    off = off + 0.006 * np.exp(-((bz - 0.018) / 0.008) ** 2)
-    # wound-cloth folds running diagonally round the head
-    az = np.arctan2(p[:, 0] - em[0], p[:, 1] - (em[1] + 0.07))
-    off = off + 0.0045 * np.sin(7 * az + 55 * (p[:, 2] - em[2])) * np.clip(up * 3, 0, 1)
+    off = 0.013 + 0.03 * up ** 1.5
     off = np.where(bnd, 0.004, off)
     p = p + n * off[:, None]
     setco(o, p); smooth_boundary(o, 14); o.data.shade_smooth(); subdivide(o, 1)
+    cloth_uv(o, 0.04)
     parts['Wrap'] = o
+    parts['Turban'] = turban(o, em)
+    # short hair below the wrap and a trimmed beard: shells of strands over the skin
+    parts['Hair'] = shells('Hair', hair_faces, co, MHAIR, 0.007, 0.0, em)
+    parts['Beard'] = shells('Beard', beard_faces, co, MBEARD, 0.009, 0.0025, em)
     return parts
 
 final = build_parts(base_co)

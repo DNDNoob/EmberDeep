@@ -415,7 +415,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const rugStall=stall(1,-8,'rug',2.8);const pib=person({seed:21,scale:0.8},4.35,-8,-Math.PI/2);
   const spice=stall(-1,-11,'spice',2.8);
   // Ossi is the first person on the shared 3D body (the trial before the rest of the market moves over)
-  const ossi=person({model:'shared-person',seed:5,robe:0xb5442e,wrap:0xe2b23c,apron:0xefe6d2,beard:false},-4.35,-11,Math.PI/2);
+  const ossi=person({model:'shared-person',seed:5,robe:0xb5442e,wrap:0xe2b23c,apron:0xefe6d2,beard:true},-4.35,-11,Math.PI/2);
   sign('OSSI\'S SPICES',2.4,0.42,-2.72,2.9,-11,Math.PI/2,{bg:'#7a2a1c'});
   const lamps=stall(1,-15,'lamp',2.8);
   const teb=person({seed:8,robe:0x5f7d4e,wrap:0xf5f1e6,beard:true,beardColor:0xd8d0c0},4.35,-15,-Math.PI/2);

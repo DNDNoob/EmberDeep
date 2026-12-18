@@ -5,20 +5,33 @@ OUTDIR = os.path.abspath(sys.argv[-2])
 from mathutils import Vector
 bpy.ops.wm.open_mainfile(filepath=os.path.join(OUTDIR, 'base-male.blend'))
 sc = bpy.context.scene
-OSSI = dict(skin=(0.62, 0.42, 0.30), robe=(0.46, 0.09, 0.05), sash=(0.76, 0.52, 0.06), apron=(0.86, 0.82, 0.72), wrap=(0.76, 0.52, 0.06))
+OSSI = dict(skin=(0.62, 0.42, 0.30), robe=(0.46, 0.09, 0.05), sash=(0.76, 0.52, 0.06), apron=(0.86, 0.82, 0.72), wrap=(0.76, 0.52, 0.06),
+            trim=(0.33, 0.06, 0.035), hair=(0.023, 0.011, 0.007))
+def tinted(m, rgb):
+    """Multiply the material's base-color texture by rgb, as the game does with material.color."""
+    nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    links = [l for l in nt.links if l.to_socket == b.inputs['Base Color']]
+    if not links: b.inputs['Base Color'].default_value = (*rgb, 1); return
+    src = links[0].from_socket; nt.links.remove(links[0])
+    mix = nt.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs['Factor'].default_value = 1
+    col = lambda socks, nm: [x for x in socks if x.name == nm and x.type == 'RGBA'][0]
+    col(mix.inputs, 'B').default_value = (*rgb, 1)
+    nt.links.new(src, col(mix.inputs, 'A')); nt.links.new(col(mix.outputs, 'Result'), b.inputs['Base Color'])
 for m in bpy.data.materials:
     b = m.node_tree.nodes.get('Principled BSDF') if m.node_tree else None
     if not b: continue
     if m.name == 'skin':
-        t = [n for n in m.node_tree.nodes if n.type == 'TEX_IMAGE'][0]
+        t = [l.from_node for l in m.node_tree.links if l.to_socket == b.inputs['Base Color']][0]
         import numpy as np
         im = t.image; px = np.empty(len(im.pixels), np.float32); im.pixels.foreach_get(px); px = px.reshape(-1, 4)
         px[:, :3] *= np.array(OSSI['skin'], np.float32)
         im2 = bpy.data.images.new('skin_t', im.size[0], im.size[1]); im2.pixels.foreach_set(px.ravel()); im2.pack(); t.image = im2
         b.inputs['Subsurface Weight'].default_value = 0.15
+    elif m.name[:4] in ('hair', 'bear') and m.name[-1].isdigit():
+        k = int(m.name[-1]); tinted(m, tuple(c * (0.55 + 0.45 * k / 3) for c in OSSI['hair']))
     elif m.name in OSSI:
-        b.inputs['Base Color'].default_value = (*OSSI[m.name], 1)
-        b.inputs['Sheen Weight'].default_value = 0.4
+        tinted(m, OSSI[m.name])
+        b.inputs['Sheen Weight'].default_value = 0.0
 morphs = dict(a.split('=') for a in sys.argv[sys.argv.index('--') + 1:] if '=' in a) if '--' in sys.argv else {}
 for o in bpy.data.objects:
     if o.type == 'MESH' and o.data.shape_keys:
@@ -34,6 +47,8 @@ def light(name, loc, power, size=2):
     o.rotation_euler = (Vector((0, 0, 1.2)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
 light('key', (-1.5, -2.5, 2.6), 900); light('fill', (2, -2, 1.5), 300); light('rim', (0.5, 2.5, 2.5), 500)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+try: sc.view_settings.view_transform = 'Khronos PBR Neutral'    # closer to the game's ACES than Blender's AgX
+except TypeError: sc.view_settings.view_transform = 'Standard'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
 which = sys.argv[-1]
 if which == 'face':
