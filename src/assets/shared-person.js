@@ -143,10 +143,11 @@ function animate(rig,morph,hips){
     const breath=sway(t,0.025,1.7);
     rig.turn('spine_02',about(X,-breath));rig.turn('spine_03',about(X,-breath*0.6));
     rig.turn('pelvis',about(Z,sway(t,0.03*idle,0.4)));rig.turn('spine_01',about(Z,-sway(t,0.03*idle,0.4)));
-    // walking: hips swing the legs, knees bend on the way through, arms swing against the legs
-    const step=sway(ph,0.42*speed);
+    // walking: hips swing the legs, knees bend on the way through, arms swing against the legs. The stride is short, as in a
+    // long robe, so the legs stay inside the skirt
+    const step=sway(ph,0.3*speed);
     rig.turn('thigh_l',about(X,-step));rig.turn('thigh_r',about(X,step));
-    rig.turn('calf_l',about(X,Math.max(0,Math.sin(ph+1.4))*0.7*speed));rig.turn('calf_r',about(X,Math.max(0,Math.sin(ph+1.4+Math.PI))*0.7*speed));
+    rig.turn('calf_l',about(X,Math.max(0,Math.sin(ph+1.4))*0.5*speed));rig.turn('calf_r',about(X,Math.max(0,Math.sin(ph+1.4+Math.PI))*0.5*speed));
     hips.position.y=hips.userData.y0+Math.abs(Math.sin(ph))*0.03*speed;
     // talking: nods and a slow look around, an open hand now and then
     if(talk>0&&!wasTalk)talkFrom=t;wasTalk=talk;
@@ -154,11 +155,11 @@ function animate(rig,morph,hips){
     rig.turn('neck_01',about(Y,look*0.4));rig.turn('head',both(about(Y,look*0.6),about(X,talk?sway(t,0.07*talk,4.5)+0.05:sway(t,0.03,0.9))));
     const gesture=talk*Math.max(0,Math.sin(t*0.9))**2;
     // left arm: the swing, the seller's raised arm
-    rig.turn('upperarm_l',both(about(X,step*0.9-armUp*2.5),about(Z,armUp*0.25)));
+    rig.turn('upperarm_l',both(about(X,step*1.2-armUp*2.5),about(Z,armUp*0.25)));
     rig.turn('lowerarm_l',about(X,-armUp*0.5));
     // right arm: the swing, the talking hand, the strike
     const strike=attack>0?Math.sin(Math.min(1,attack)*Math.PI):0;
-    rig.turn('upperarm_r',both(about(X,-step*0.9-gesture*0.5-strike*2.3),about(Z,-gesture*0.2)));
+    rig.turn('upperarm_r',both(about(X,-step*1.2-gesture*0.5-strike*2.3),about(Z,-gesture*0.2)));
     rig.turn('lowerarm_r',about(X,-gesture*1.1-strike*0.6));
     rig.turn('hand_r',about(Z,gesture*0.6));
     // the face: speaking for a few seconds after a conversation starts, then now and then; and blinking

@@ -7,9 +7,11 @@ on it; the rest of the market moves over once Ossi looks right, then the other r
 
 ## What ships
 
-- `models/npc-base.glb`, about 1.8 MB, loaded at runtime next to `index.html` (like `music/` and `voice/`), so the page itself stays small.
+- `models/npc-base.glb`, about 1.6 MB, loaded at runtime next to `index.html` (like `music/` and `voice/`), so the page itself stays small.
   - Body: about 20k triangles (skin, eyes, teeth, mouth), one 2048 px skin detail map (near white; the recipe's skin color tints it),
-    a 2048 px skin normal map (pores, fine lines on the forehead) and an eye map.
+    a 2048 px skin normal map (pores, fine lines on the forehead) and an eye map. The skin map carries color zones (warm nose,
+    cheeks and ears, darker skin around the eyes) and ambient occlusion baked in Cycles from the finished parts, so the creases,
+    the shade under the turban and the beard, and the collar read without real-time shadows.
   - Clothes share one 512 px tiled weave (a near-white color map and a normal map); the recipe's colors tint each material.
     Their UVs are in meters around the body (one tile is 6 cm), so the weave is the same size everywhere.
   - Robe (with sash and a darker hem and cuffs, material `trim`), apron, head wrap and wound turban bands (`Wrap`, `Turban`):
@@ -46,7 +48,7 @@ UV masks and the clothes are built from its helper geometry.
    python -I tools/npc-base/render.py -- out face
    python -I tools/npc-base/render.py -- out body
    ```
-4. Compress it for the web (about 20 MB down to about 1.8 MB):
+4. Compress it for the web (about 20 MB down to about 1.6 MB):
    ```
    npx @gltf-transform/cli@4 optimize out/base-male.glb models/npc-base.glb --compress meshopt --texture-compress webp \
      --texture-size 2048 --simplify false --join false --instance false --palette false --flatten false

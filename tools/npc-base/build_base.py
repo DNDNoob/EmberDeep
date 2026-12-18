@@ -189,13 +189,36 @@ def tint(mask, rgb, k=1.0):
     m = (mask * k)[:, :, None]
     alb = alb * (1 - m) + alb * np.array(rgb, np.float32) * m
 tint(load_mask('mpfb_lips.jpg'), (0.86, 0.62, 0.62))
-tint(load_mask('mpfb_eyelids.jpg'), (0.62, 0.52, 0.5), 0.9)
+tint(load_mask('mpfb_eyelids.jpg'), (0.5, 0.42, 0.4), 1.0)
 tint(load_mask('mpfb_ears.jpg'), (1.0, 0.88, 0.86), 0.6)
 tint(load_mask('mpfb_fingernails.jpg'), (1.08, 1.0, 0.98))
 tint(load_mask('mpfb_toenails.jpg'), (1.08, 1.0, 0.98))
 tint(load_mask('mpfb_inside-mouth.jpg'), (0.45, 0.2, 0.2))
 face = load_mask('mpfb_face.jpg')
 tint(face * np.clip(smooth_noise(TEX, 40) * 0.5 + 0.5, 0, 1), (1.0, 0.9, 0.88), 0.35)   # a little warmth on the cheeks and nose
+
+# color zones that a real face has and a doll's doesn't: warm nose tip, cheeks and ears, darker skin under and around the eyes
+def zone(fn, blur):
+    im = Image.new('L', (TEX, TEX), 0); dr = ImageDraw.Draw(im)
+    for i in body_faces:
+        w = fn(C[list(faces[i])].mean(0) - eyeMid)
+        if w > 0: dr.polygon([(u * TEX, (1 - v) * TEX) for u, v in face_uv[i]], fill=int(255 * min(1, w)))
+    return np.asarray(im.filter(ImageFilter.GaussianBlur(blur)), np.float32)[::-1] / 255.0
+from PIL import Image, ImageDraw, ImageFilter
+def nose_w(r): return max(0.0, 1 - np.hypot(r[0] / 0.016, (r[2] + 0.045) / 0.014)) if r[1] < -0.0 else 0.0
+def cheek_w(r):
+    d = min(np.hypot((r[0] - 0.04) / 0.022, (r[2] + 0.035) / 0.02), np.hypot((r[0] + 0.04) / 0.022, (r[2] + 0.035) / 0.02))
+    return max(0.0, 1 - d) if r[1] < 0.03 else 0.0
+def undereye_w(r):
+    d = min(np.hypot((r[0] - (eyeL - eyeMid)[0]) / 0.02, (r[2] + 0.012) / 0.009), np.hypot((r[0] - (eyeR - eyeMid)[0]) / 0.02, (r[2] + 0.012) / 0.009))
+    return max(0.0, 1 - d) if r[1] < 0.03 else 0.0
+def socket_w(r):
+    d = min(np.hypot((r[0] - (eyeL - eyeMid)[0]) / 0.024, (r[2] - 0.004) / 0.018), np.hypot((r[0] - (eyeR - eyeMid)[0]) / 0.024, (r[2] - 0.004) / 0.018))
+    return max(0.0, 1 - d) ** 0.7 if r[1] < 0.03 else 0.0
+tint(zone(nose_w, 14), (1.0, 0.8, 0.78), 0.5)
+tint(zone(cheek_w, 22), (1.0, 0.84, 0.8), 0.45)
+tint(zone(undereye_w, 10), (0.78, 0.7, 0.72), 0.55)
+tint(zone(socket_w, 12), (0.86, 0.8, 0.8), 0.5)
 
 # eyebrows: rasterize brow-region faces of the body into a mask in UV space, weighted by a brow shape, then streak it
 from PIL import Image, ImageDraw, ImageFilter
@@ -205,7 +228,7 @@ def brow_w(p, eye, side):
     dz = p[2] - (eye[2] + 0.022 - 0.004 * max(0, lx) / 0.03)
     if p[1] > eye[1] + 0.012: return 0
     if not (-0.022 < lx < 0.03): return 0
-    thick = 0.0065 * (1.0 - 0.45 * max(0, lx) / 0.03)
+    thick = 0.0078 * (1.0 - 0.4 * max(0, lx) / 0.03)
     return float(np.clip(1.0 - abs(dz) / thick, 0, 1))
 for i in body_faces:
     f = faces[i]; p = C[list(f)].mean(0)
@@ -217,7 +240,7 @@ brow = np.asarray(browimg, np.float32)[::-1] / 255.0   # blender images are bott
 streak = np.clip(rng.standard_normal((TEX, TEX)).astype(np.float32) * 0.5 + 0.6, 0, 1)
 streak = np.asarray(Image.fromarray((streak * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(2)), np.float32) / 255
 brow = np.clip(brow * (0.6 + 0.7 * streak), 0, 1)
-alb = alb * (1 - brow[:, :, None] * 0.82)
+alb = alb * (1 - brow[:, :, None] * 0.88)
 print('brow texels', int((brow > 0.2).sum()))
 
 # ---------------- hair and beard regions (decided on the base shape) ----------------
@@ -249,7 +272,7 @@ def hair_w(p):
 beard_faces, hair_faces = [], []
 for i in body_faces:
     f = faces[i]; q = C[list(f)].mean(0); uc = np.mean(face_uv[i], 0)
-    if mask_at(ears_m, uc) > 0.3 or mask_at(lips_m, uc) > 0.5: continue
+    if mask_at(ears_m, uc) > 0.3 or mask_at(lips_m, uc) > 0.35: continue
     if beard_w(q): beard_faces.append(i)
     elif hair_w(q): hair_faces.append(i)
 print('beard faces', len(beard_faces), 'hair faces', len(hair_faces), 'trim faces', len(trim))
@@ -328,13 +351,17 @@ im.pixels.foreach_set(np.clip(rgba, 0, 1).astype(np.float32).ravel()); im.filepa
 strand_img = im
 
 # eye texture: sclera with a brown iris at the front of each eyeball (UV of the most forward vertex)
-eimg = np.ones((512, 512, 3), np.float32) * np.array([0.93, 0.91, 0.88], np.float32)
+eimg = np.ones((512, 512, 3), np.float32) * np.array([0.86, 0.82, 0.78], np.float32)
 yy, xx = np.mgrid[0:512, 0:512] / 512.0
 cu, cv, ruv = 0.5, 0.5, 0.0062 / 0.03   # iris radius ~6 mm in the front projection
 r = np.hypot(xx - cu, yy - cv) / ruv     # 1 at ~6 mm from the cornea's center
+# the white of the eye: shaded and a little pink toward the corners, as the lids and the socket shade it
+edge = np.clip((r - 1.2) / 1.6, 0, 1)
+eimg = eimg * (1 - 0.35 * edge[:, :, None]) * (1 - edge[:, :, None] * np.array([0.0, 0.1, 0.12], np.float32))
 ang = np.arctan2(yy - cv, xx - cu)
 iris = np.clip((1.0 - r) * 6, 0, 1)
-irisc = np.stack([0.32 + 0.08 * np.sin(ang * 23), 0.2 + 0.05 * np.sin(ang * 23), 0.1 + 0.02 * np.sin(ang * 17)], -1) * (0.7 + 0.5 * r[:, :, None])
+irisc = np.stack([0.32 + 0.08 * np.sin(ang * 23), 0.2 + 0.05 * np.sin(ang * 23), 0.1 + 0.02 * np.sin(ang * 17)], -1) * (0.42 + 0.3 * r[:, :, None])
+irisc = irisc * (1 - 0.6 * np.clip((r - 0.82) / 0.18, 0, 1))[:, :, None]          # a dark ring at the iris's edge
 eimg = eimg * (1 - iris[:, :, None]) + irisc * iris[:, :, None]
 pupil = np.clip((0.38 - r) * 12, 0, 1)
 eimg = eimg * (1 - pupil[:, :, None]) + 0.02 * pupil[:, :, None]
@@ -457,7 +484,7 @@ def loose_skirt(obj, isk):
         if not isk[i] or p[i, 2] > hip: continue
         below = min(1.0, (hip - p[i, 2]) / (0.35 * SC))
         side = np.clip(abs(p[i, 0]) / 0.1, 0, 1)
-        k = 0.32 * side * below
+        k = 0.16 * side * below
         for g in list(v.groups): obj.vertex_groups[g.group].remove([i])
         vg['pelvis'].add([i], 1 - k, 'REPLACE')
         if k > 0: vg['thigh_l' if p[i, 0] > 0 else 'thigh_r'].add([i], k, 'REPLACE')
@@ -593,9 +620,11 @@ def build_parts(co):
     hemk = np.clip((0.98 * SC - p[:, 2]) / (0.88 * SC), 0, 1) ** 1.3
     rad = p[:, :2] - np.array([0.0, -0.02]); rl = np.linalg.norm(rad, axis=1, keepdims=True) + 1e-6
     ang = np.arctan2(rad[:, 0], rad[:, 1])
-    fold = (np.sin(9 * ang + 0.6) + 0.55 * np.sin(17 * ang + 2.1)) * hemk ** 0.8
-    p[:, :2] += rad / rl * (0.09 * hemk[:, None] + 0.004 + 0.009 * fold[:, None])
-    setco(o, p); smooth_boundary(o, 14)
+    # gathered at the waist: tight pleats under the sash that open into soft folds toward the hem
+    waist = np.clip((p[:, 2] - 0.78 * SC) / (0.2 * SC), 0, 1)
+    fold = (np.sin(9 * ang + 0.6) + 0.55 * np.sin(17 * ang + 2.1)) * hemk ** 0.8 + waist * np.sin(40 * ang) * 0.8
+    p[:, :2] += rad / rl * (0.09 * hemk[:, None] + 0.004 + 0.016 * fold[:, None])
+    setco(o, p); smooth_boundary(o, 4)
     loose_skirt(o, np.ones(len(p), bool))
     cloth_uv(o); o.data.shade_smooth(); subdivide(o)
     parts['Apron'] = o
@@ -618,6 +647,35 @@ def build_parts(co):
     return parts
 
 final = build_parts(base_co)
+
+# ambient occlusion baked into the skin: the creases around the eyes, nose, mouth and ears, and the shade under the turban,
+# the beard and the collar. This, more than anything, is what keeps a face from looking like a doll's.
+def bake_ao(body, size=1024):
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.device = 'CPU'
+    ao_img = bpy.data.images.new('ao', size, size, alpha=False)
+    dummy = bpy.data.images.new('ao_dummy', 8, 8, alpha=False)
+    added = []
+    for m in body.data.materials:
+        n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = ao_img if m.name == 'skin' else dummy
+        m.node_tree.nodes.active = n; added.append((m, n))
+    keep = set(final.values()); hidden = []
+    for o in sc.objects:      # only the finished parts may shade the skin (MPFB's own figure sits exactly on top of it)
+        if o.type == 'MESH' and o not in keep and not o.hide_render: o.hide_render = True; hidden.append(o)
+    print('ao bake occluders', sorted(o.name for o in keep), 'hidden', [o.name for o in hidden])
+    bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); bpy.context.view_layer.objects.active = body
+    bpy.ops.object.bake(type='AO', margin=8, use_clear=True)
+    for m, n in added: m.node_tree.nodes.remove(n)
+    for o in hidden: o.hide_render = False
+    a = np.empty(size * size * 4, np.float32); ao_img.pixels.foreach_get(a)
+    ao = a.reshape(size, size, 4)[:, :, 0]
+    ao = np.asarray(Image.fromarray((np.clip(ao, 0, 1) * 255).astype(np.uint8)).resize((TEX, TEX), Image.BILINEAR), np.float32) / 255
+    return ao
+ao = bake_ao(final['Body'])
+k = (0.45 + 0.35 * np.clip(face, 0, 1))[:, :, None]          # stronger on the face
+alb2 = alb * (1 - k + k * (0.25 + 0.75 * ao[:, :, None]))
+rgba = np.ones((TEX, TEX, 4), np.float32); rgba[:, :, :3] = np.clip(alb2, 0, 1)
+skin_img.pixels.foreach_set(rgba.ravel()); skin_img.save()
+print('ao baked, mean', float(ao.mean()))
 shapes = {}
 for name, sco in state_co.items():
     ps = build_parts(sco)
