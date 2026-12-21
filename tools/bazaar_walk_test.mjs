@@ -107,6 +107,7 @@ lookAt(7.4,1.4,-31);press();assert.equal(S.station,'pit','the pit opens');
 choose('Give Gravel the water');assert.ok(!S.jar,'the jar is handed over');
 choose('Fight Gravel');
 for(let r=0;r<20&&S.bout&&!S.bout.over;r++){
+  if(S.bout.turn==='react'){choose(r%2?'Dodge':'Take the hit');continue}
   if(S.bout.turn!=='you'){frame();continue}
   const B=S.bout;
   if(!B.bonus&&B.you.mana>=9){choose('Cast a spell');choose('Shield')}          // a bonus spell keeps the turn
