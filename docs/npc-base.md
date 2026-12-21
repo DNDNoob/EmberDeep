@@ -55,6 +55,23 @@ UV masks and the clothes are built from its helper geometry.
    ```
    `--join`, `--palette` and `--flatten` stay off: the game finds the meshes, materials and bones by name and tints the materials.
 
+### Google's GNM head (optional)
+
+With `GNM_HEAD_NPZ` set, the build gives the head the shape of a head from Google's GNM Head model
+(https://github.com/google/GNM, Apache License 2.0). `tools/npc-base/gnm-head-identity.json` holds the chosen head's 253 identity
+numbers (made with GNM's own sampler: male, Middle Eastern). `tools/npc-base/gnm_head.py` lines GNM's head up with MPFB's by 13
+landmarks, warps MPFB's face onto it, then pulls the skin onto GNM's surface along the normals. The eyelid rims, the lips and the
+nostrils keep the warp only (their openings don't line up closely enough to project), the skull under the wrap keeps MPFB's shape
+so the turban sits as before, and the neck blends back into the body. Every morph keeps its own change on top, and the skin,
+beard and hair follow the new shape. The model file (about 53 MB) is not in the repository:
+
+```
+curl -L -o gnm_head.npz https://huggingface.co/google/gnm-v3/resolve/main/v3_0/gnm_head.npz
+GNM_HEAD_NPZ=$PWD/gnm_head.npz python -I tools/npc-base/build_base.py out/base-male.glb
+```
+
+Without it the build makes MPFB's own head, as before. `render.py` also takes `face34` and `profile` for side views.
+
 The build's main dials are at the top of `build_base.py`: `BASE` (MPFB's macros for the shared figure) and `STATES` (which macros,
 targets and expression units become morphs).
 

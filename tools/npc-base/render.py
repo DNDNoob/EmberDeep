@@ -1,5 +1,5 @@
 # Preview renders of the built body in Ossi's colors (Cycles, CPU).
-# Run: python -I tools/npc-base/render.py -- OUT_DIR face|body   (reads OUT_DIR/base-male.blend, writes OUT_DIR/render_<which>.png)
+# Run: python -I tools/npc-base/render.py -- OUT_DIR face|face34|profile|body   (reads OUT_DIR/base-male.blend, writes OUT_DIR/render_<which>.png)
 import bpy, sys, math, os
 OUTDIR = os.path.abspath(sys.argv[-2])
 from mathutils import Vector
@@ -51,7 +51,11 @@ try: sc.view_settings.view_transform = 'Khronos PBR Neutral'    # closer to the 
 except TypeError: sc.view_settings.view_transform = 'Standard'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
 which = sys.argv[-1]
-if which == 'face':
+if which in ('face34', 'profile'):
+    cam.location = (0.5, -0.58, 1.64) if which == 'face34' else (0.76, -0.1, 1.63); cam.data.lens = 85
+    sc.render.resolution_x = 640; sc.render.resolution_y = 640
+    cam.rotation_euler = (Vector((0, -0.08, 1.63)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+elif which == 'face':
     cam.location = (0.12, -0.75, 1.64); cam.data.lens = 85; sc.render.resolution_x = 640; sc.render.resolution_y = 640
     cam.rotation_euler = (Vector((0, -0.08, 1.64)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
 else:

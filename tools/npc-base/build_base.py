@@ -646,6 +646,22 @@ def build_parts(co):
     parts['Beard'] = shells('Beard', beard_faces, co, MBEARD, 0.009, 0.0025, em)
     return parts
 
+# Google's GNM head: the face, skull and ears take the shape of a GNM head (tools/npc-base/gnm-head-identity.json), the neck
+# blends back into MPFB's body. Every morph keeps its own change on top. Skipped when the model file isn't given.
+GNM_NPZ = os.environ.get('GNM_HEAD_NPZ')
+if GNM_NPZ:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import gnm_head, json
+    ident = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'gnm-head-identity.json')))['identity']
+    disp, _ = gnm_head.fit(base_co, faces, memb, body_v, eyeV, teethV | tongueV, gnm_head.gnm_mesh(GNM_NPZ, ident))
+    # under the wrap the skull keeps MPFB's shape, so the wrap and the turban sit as before
+    under = np.clip((base_co[:, 2] - scalp_thr(base_co) + 0.01) / 0.03, 0, 1)
+    disp = disp * (1 - under * under * (3 - 2 * under))[:, None] * (~eyeV)[:, None] + disp * eyeV[:, None]
+    base_co = base_co + disp
+    for name in state_co: state_co[name] = state_co[name] + disp
+    print('gnm head applied, max move', round(float(np.abs(disp).max()), 4))
+else:
+    print('GNM_HEAD_NPZ not set: building with MPFB\'s own head')
 final = build_parts(base_co)
 
 # ambient occlusion baked into the skin: the creases around the eyes, nose, mouth and ears, and the shade under the turban,
