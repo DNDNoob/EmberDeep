@@ -1,7 +1,7 @@
 import {RESEARCH_CATEGORIES,RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,researchMob,researchTarget,researchPercent,
   recordingProgress,researchEventName,researchBoss,trialMob} from './mob-research.js';
 
-export function createPhone(root,openButton,{canUse,onOpen,onClose,onCapture,onRecord,onPlaySound,onTab,onChat,onTrial,onCall}){
+export function createPhone(root,openButton,{canUse,onOpen,onClose,onCapture,onRecord,onPlaySound,onTab,onChat,onTrial,onCall,onRoomAct=()=>{}}){
   const tabs=[...root.querySelectorAll('[data-phone-tab]')];
   const panels=[...root.querySelectorAll('[data-phone-panel]')];
   const find=name=>root.querySelector('[data-phone-'+name+']');
@@ -41,6 +41,7 @@ export function createPhone(root,openButton,{canUse,onOpen,onClose,onCapture,onR
     if(name==='camera'&&selected!==fieldSpecies){selected=fieldSpecies;status.textContent='';draw()}
     for(const tab of tabs)tab.setAttribute('aria-pressed',String(tab.dataset.phoneTab===name));
     for(const panel of panels)panel.hidden=panel.dataset.phonePanel!==name;
+    if(name==='room')drawRoom();
     if(open)onTab(name);
   }
   function draw(){
@@ -143,6 +144,14 @@ export function createPhone(root,openButton,{canUse,onOpen,onClose,onCapture,onR
     if(onChat(input.value))input.value='';
   });
   let callKey='';
+  // a room's own app: one extra tab, shown only while a room has one ({label, render() -> html}); its buttons carry data-act
+  const roomTab=tabs.find(tab=>tab.dataset.phoneTab==='room'),roomPanel=find('room');
+  let roomApp=null;
+  roomPanel?.addEventListener('click',event=>{
+    const b=event.target.closest?.('[data-act]');
+    if(b&&roomApp&&!b.disabled){onRoomAct(b.dataset.act);drawRoom()}
+  });
+  function drawRoom(){if(roomApp&&roomPanel&&!roomPanel.hidden)roomPanel.innerHTML=roomApp.render()}
   select('archive');
   return {get open(){return open},show,close,select,
     sync(research,multiplayer,activeArena){last=research;shared=multiplayer;arena=activeArena;draw()},
@@ -163,6 +172,16 @@ export function createPhone(root,openButton,{canUse,onOpen,onClose,onCapture,onR
       }));
       find('call-actions').replaceChildren(...actions.map(([label,action])=>button(label,action)));
     },
-    notice(message){status.textContent=message}
+    notice(message){status.textContent=message},
+    // set or clear the room's app; the tab shows only while there is one
+    room(app){
+      if(app===roomApp)return;
+      roomApp=app||null;
+      if(roomTab){roomTab.hidden=!roomApp;if(roomApp)roomTab.textContent=roomApp.label}
+      if(!roomApp&&roomTab?.getAttribute('aria-pressed')==='true')select('archive');
+      drawRoom();
+    },
+    redrawRoom:drawRoom,
+    get roomApp(){return roomApp}
   };
 }

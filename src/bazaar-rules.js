@@ -6,6 +6,7 @@
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
+import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText} from './market-library.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -66,7 +67,7 @@ export function shiftPoint(c,s,dir){
 export const disadvantage=(c,s)=>!!c?.points&&stat(c,s)<=10;
 // a d20 for a check or attack with a stat: two dice, the lower one, with disadvantage
 // worn items that raise a stat ({id,name}), so a roll with that stat counts as boosted by them (the app's boostedRolls)
-export const boostedBy=(c,s)=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(it.bonus?.[s]|0)>0).map(it=>({id:it.id,name:it.name}));
+export const boostedBy=(c,s)=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(itemBonus(it)[s]|0)>0).map(it=>({id:it.id,name:it.name}));
 // every d20 the crawler rolls is counted in their stats (src/market-stats.js)
 export const d20=(rng,c,s)=>{const a=roll(rng,20),worse=disadvantage(c,s),d=worse?Math.min(a,roll(rng,20)):a;d20Rolled(c,{d,stat:s,worse,boosted:boostedBy(c,s)});return d};
 export function newCrawler(rng,opt={}){
@@ -77,7 +78,7 @@ export function newCrawler(rng,opt={}){
 // the score with the race bonus and gear added
 export function stat(c,s){
   let v=(c.base?.[s]||10)+(raceOf(c.race).bonus[s]||0);
-  for(const id of Object.values(c.gear||{}))v+=itemOf(id)?.bonus?.[s]||0;
+  for(const id of Object.values(c.gear||{}))v+=itemBonus(itemOf(id))[s]||0;
   return v;
 }
 export const statMod=(c,s)=>mod(stat(c,s));
@@ -87,7 +88,7 @@ export function maxHp(c){
 }
 export function armorClass(c){
   let ac=10+statMod(c,'DEX');
-  for(const id of Object.values(c.gear||{}))ac+=itemOf(id)?.bonus?.AC||0;
+  for(const id of Object.values(c.gear||{}))ac+=itemBonus(itemOf(id)).AC||0;
   return ac;
 }
 // adds XP and returns how many levels were gained; each level gained gives skill XP to spend (src/market-skills.js)
@@ -107,47 +108,46 @@ export const BOXES=[
   {id:'gold',name:'Gold Box',cost:12,color:'#ffd700',items:2,rare:0.55,epic:0.3},
 ];
 export const boxOf=id=>BOXES.find(b=>b.id===id)||null;
-// slot: one item per slot is worn; bonus: stat points, AC, or gems paid out when opened
-export const ITEMS=[
-  {id:'pebble',name:'A Lucky Pebble',slot:'trinket',rarity:'common',bonus:{CHA:1},desc:'Smooth, warm, probably lucky.'},
-  {id:'sandals',name:'Sand-Worn Sandals',slot:'feet',rarity:'common',bonus:{DEX:1},desc:'Somebody walked a long way in these.'},
-  {id:'wrap',name:'Linen Head Wrap',slot:'head',rarity:'common',bonus:{CON:1},desc:'Keeps the sun off and the sand out.'},
-  {id:'sash',name:'Merchant\'s Sash',slot:'waist',rarity:'common',bonus:{CHA:1},desc:'Twelve hidden pockets, all empty.'},
-  {id:'tinbuckler',name:'Tin Buckler',slot:'arm',rarity:'common',bonus:{AC:1},desc:'Dented in exactly the right places.'},
-  {id:'dates',name:'A Sack of Dates',slot:'none',rarity:'common',bonus:{},gems:1,desc:'A fruit seller buys them off you for a gem.'},
-  {id:'dustcloak',name:'Dust Cloak',slot:'back',rarity:'rare',bonus:{DEX:1,AC:1},desc:'Hard to see in a sandstorm. Hard to see in general.'},
-  {id:'scarab',name:'Brass Scarab Ring',slot:'hand',rarity:'rare',bonus:{INT:2},desc:'Its little legs move when nobody is looking.'},
-  {id:'camelbelt',name:'Camel-Hide Belt',slot:'waist',rarity:'rare',bonus:{STR:2},desc:'Smells faintly of camel. Strongly of strength.'},
-  {id:'bronzecap',name:'Bronze Cap',slot:'head',rarity:'rare',bonus:{AC:2},desc:'Rings like a bell when hit. Try not to get hit.'},
-  {id:'gempouch',name:'Forgotten Gem Pouch',slot:'none',rarity:'rare',bonus:{},gems:4,desc:'Four gems rattle out.'},
-  {id:'sunplate',name:'Sun-Gilded Breastplate',slot:'chest',rarity:'epic',bonus:{AC:3,CON:1},desc:'Too shiny to look at directly.'},
-  {id:'djinnlamp',name:'A Very Small Lamp',slot:'trinket',rarity:'epic',bonus:{CHA:2,INT:1},desc:'Something inside it sighs when you rub it.'},
-  {id:'stormblade',name:'Stormglass Scimitar',slot:'hand',rarity:'epic',bonus:{STR:2,DEX:1},desc:'Hums before a fight.'},
-  {id:'treasure',name:'A Caravan\'s Strongbox',slot:'none',rarity:'epic',bonus:{},gems:12,desc:'Twelve gems. Somebody is going to miss this.'},
-];
-export const itemOf=id=>ITEMS.find(i=>i.id===id)||null;
+// The items themselves are in the library (src/market-library.js), in the DnD app's shape: equipSlot, statModifiers, armorData,
+// weaponData, and abilities such as a potion's Quaff. lootTier says which boxes they come from.
+export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf};
 const pick=(rng,list)=>list[Math.floor(rng()*list.length)];
 export function rollLoot(rng,boxId){
   const box=boxOf(boxId);if(!box)return [];
   const out=[];
   for(let i=0;i<box.items;i++){
-    const r=rng(),rarity=r<box.epic?'epic':r<box.epic+box.rare?'rare':'common';
-    out.push(pick(rng,ITEMS.filter(it=>it.rarity===rarity)).id);
+    const r=rng(),tier=r<box.epic?'epic':r<box.epic+box.rare?'rare':'common';
+    out.push(pick(rng,allItems().filter(it=>it.lootTier===tier)).id);
   }
   return out;
 }
-// what an item is worth when you wear it (to decide whether a new one beats the old)
-export const itemScore=it=>it?Object.values(it.bonus||{}).reduce((a,b)=>a+b,0):-1;
 // put an opened item where it belongs: gems are paid out, gear is worn when it beats what is in that slot, the rest goes in the pack.
 // Returns {gems, worn:true|false}
 export function stowItem(c,id){
   const it=itemOf(id);if(!it)return {gems:0,worn:false};
   if(it.gems)return {gems:it.gems,worn:false};
-  c.gear??={};c.pack??=[];
-  const old=c.gear[it.slot];
-  if(itemScore(it)>itemScore(itemOf(old))){if(old)c.pack.push(old);c.gear[it.slot]=id;bump(c,'gearSwaps');return {gems:0,worn:true}}
+  cleanGear(c);
+  const old=it.equipSlot?c.gear[it.equipSlot]:null;
+  if(it.equipSlot&&itemScore(it)>itemScore(itemOf(old))){if(old)c.pack.push(old);c.gear[it.equipSlot]=id;bump(c,'gearSwaps');return {gems:0,worn:true}}
   c.pack.push(id);return {gems:0,worn:false};
 }
+// gear saved before the app's slots: each worn item moves to its library slot; a second one for a slot goes to the pack
+export function cleanGear(c){
+  c.gear??={};c.pack??=[];
+  if(Object.entries(c.gear).every(([slot,id])=>itemOf(id)?.equipSlot===slot))return c.gear;
+  const worn=Object.values(c.gear),gear={};
+  for(const id of worn){const it=itemOf(id);if(!it)continue;if(it.equipSlot&&!gear[it.equipSlot])gear[it.equipSlot]=id;else c.pack.push(id)}
+  c.gear=gear;return gear;
+}
+// wear an item from the pack (what was in its slot goes back to the pack), or take one off
+export function wearItem(c,id){
+  cleanGear(c);const i=c.pack.indexOf(id),it=itemOf(id);
+  if(i<0||!it?.equipSlot)return false;
+  c.pack.splice(i,1);const old=c.gear[it.equipSlot];if(old)c.pack.push(old);c.gear[it.equipSlot]=id;bump(c,'gearSwaps');return true;
+}
+export function takeOff(c,slot){cleanGear(c);const id=c.gear[slot];if(!id)return false;delete c.gear[slot];c.pack.push(id);return true}
+// the worn weapon, if any
+export const weaponOf=c=>{const it=itemOf(c?.gear?.weapon);return it?.weaponData?it:null};
 
 /* ---------- the merchants: a personality, a secret, a persuasion DC, and a memory of how you treated them ---------- */
 // feeling runs from -5 (won't deal with you) to +5 (an old friend). It is saved per crawler.
@@ -470,12 +470,21 @@ export function payQuest(c,id){
 
 /* ---------- a turn-based bout in the pit ---------- */
 // The foe scales with the crawler's level. State is plain data, so it can be saved or sent.
+// cond: conditions on each side ({name, turns, dice?, type?}), from the app's spell effects (src/market-library.js CONDITIONS).
 export function foeFor(c){
   const L=c.level|0||1;
-  return {name:'Gravel',hp:9+L*4,max:9+L*4,ac:11+Math.floor(L/2),hit:2+Math.floor(L/2),die:6,plus:1+Math.floor(L/3),save:1+Math.floor(L/3)};
+  return {name:'Gravel',hp:9+L*4,max:9+L*4,ac:11+Math.floor(L/2),hit:2+Math.floor(L/2),die:6,plus:1+Math.floor(L/3),save:1+Math.floor(L/3),
+    damageType:'Basic',resist:[],vulnerable:[],cond:[]};
+}
+// the wearer's armor against a hit: points taken off each hit, and damage types that do half
+export function armorWorn(c){
+  let reduction=0;const resist=new Set();
+  for(const id of Object.values(c?.gear||{})){const a=itemOf(id)?.armorData;if(!a)continue;reduction+=a.reduction|0;for(const t of a.resist||[])resist.add(t)}
+  return {reduction,resist:[...resist]};
 }
 export function startBout(c,rng){
-  const job=jobOf(c.job),you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c)},foe=foeFor(c);
+  cleanGear(c);
+  const you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c),cond:[]},foe=foeFor(c);
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX'),theirs=roll(rng,20)+1;
   const B={you,foe,round:1,turn:mine>=theirs?'you':'foe',special:true,dodge:false,mocked:false,shield:false,bonus:false,over:null,log:[]};
   B.log.push('Initiative: you '+mine+', '+foe.name+' '+theirs+'. '+(B.turn==='you'?'You go first.':foe.name+' goes first.'));
@@ -483,7 +492,18 @@ export function startBout(c,rng){
   if(B.turn==='foe')foeTurn(B,rng,c);
   return B;
 }
+const hasCond=(side,name)=>!!side.cond?.some(x=>x.name===name);
+// fresh: put on yourself during your turn, so the turn it was cast in does not count toward it
+function addCond(side,e,fresh=false){
+  side.cond??=[];const old=side.cond.find(x=>x.name===e.condition);
+  const next={name:e.condition,turns:e.turns|0||1,...(e.perTurnDice?{dice:e.perTurnDice,type:e.perTurnType}:{}),...(fresh?{fresh:true}:{})};
+  if(old)Object.assign(old,next,{turns:Math.max(old.turns,next.turns)});else side.cond.push(next);
+}
+// the end of a side's turn: each condition has one turn less
+function tickDown(side){side.cond=(side.cond||[]).filter(x=>x.fresh?(delete x.fresh,true):--x.turns>0)}
 function hitRoll(rng,twice,worse){const a=roll(rng,20);if(!twice)return a;const b=roll(rng,20);return worse?Math.min(a,b):Math.max(a,b)}
+// damage after the target's resistances (half) and weaknesses (double)
+function typed(n,type,{resist=[],vulnerable=[]}={}){if(resist.includes(type))return Math.floor(n/2);if(vulnerable.includes(type))return n*2;return n}
 // the bout's end, counted once: rounds fought, fights survived (still standing: won or yielded), and the final blow
 function endBout(B,c,how,src){
   if(B.over)return;B.over=how;if(!c)return;
@@ -496,10 +516,19 @@ function endBout(B,c,how,src){
   }
 }
 // worn items that add armor ({id,name}) and how much they add
-const armorGear=c=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(it.bonus?.AC|0)>0);
+const armorGear=c=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(itemBonus(it).AC|0)>0);
 function foeTurn(B,rng,c){
   if(B.over)return;
-  const f=B.foe,d=hitRoll(rng,B.dodge||B.mocked,true),total=d+f.hit,ac=B.you.ac+(B.shield?SHIELD_AC:0);
+  const f=B.foe;
+  // the start of its turn: burning, then a stun that costs it the turn
+  for(const x of f.cond||[])if(x.name==='Burning'&&x.dice){
+    const n=Math.max(1,typed(rollDice(rng,x.dice),'Fire',f));f.hp=Math.max(0,f.hp-n);if(c)bump(c,'damageDealt',n);B.log.push(f.name+' burns for '+n+'.');
+  }
+  if(f.hp<=0){endBout(B,c,'won',{kind:'spells',id:'burning-effect',name:'Burning'});B.log.push(f.name+' drops to one knee and laughs. You win.');return}
+  if(hasCond(f,'Stunned')){B.log.push(f.name+' is stunned and loses the turn.')}
+  else{
+  const worse=B.dodge||B.mocked||hasCond(f,'Poisoned')||hasCond(f,'Slowed')||hasCond(f,'Frightened');
+  const d=hitRoll(rng,worse,true),total=d+f.hit,ac=B.you.ac+(B.shield?SHIELD_AC:0);
   let hit=d!==1&&(d===20||total>=ac);
   // a Dodge also readies the app's dodge: d20 + Dexterity + Acrobatics rank against the swing's total; meeting it slips the blow
   if(hit&&B.dodge&&c){
@@ -508,98 +537,135 @@ function foeTurn(B,rng,c){
     else B.log.push('You roll '+dodge+' to dodge against '+total+', not enough.');
   }
   if(hit){
-    const dmg=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0)),before=B.you.hp;
+    const raw=Math.max(1,roll(rng,f.die)+f.plus+(d===20?roll(rng,f.die):0)),armor=armorWorn(c);
+    const dmg=Math.max(0,typed(raw,f.damageType,{resist:armor.resist})-armor.reduction),before=B.you.hp;
     B.you.hp=Math.max(0,B.you.hp-dmg);
-    B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+'.');
+    B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+(dmg<raw?' (your armor takes '+(raw-dmg)+')':'')+'.');
     if(c)hpLost(c,{before,after:B.you.hp,max:B.you.max,by:f.name});
   }else{
     if(!B.slipped)B.log.push(f.name+' swings and misses'+(B.dodge?' (you dodge)':B.shield?' (your shield flares)':'')+'.');
     // a swing that would have hit without the Shield spell, or without the armor on the crawler's gear, was turned aside by it
     if(c&&d!==1&&!B.slipped){
-      const gear=armorGear(c),gearAc=gear.reduce((a,it)=>a+it.bonus.AC,0);
+      const gear=armorGear(c),gearAc=gear.reduce((a,it)=>a+itemBonus(it).AC,0);
       if(B.shield&&total>=B.you.ac)bumpSource(c,'spells','shield',spellOf('shield').name,'hitsDeflected');
       else if(gearAc&&total>=B.you.ac-gearAc&&total<B.you.ac)for(const it of gear)bumpSource(c,'items',it.id,it.name,'hitsDeflected');
     }
   }
+  }
+  tickDown(f);
   B.dodge=false;B.slipped=false;B.mocked=false;B.shield=false;B.bonus=false;
   if(B.you.hp<=0){endBout(B,c,'lost');B.log.push('You go down in the sand.');return}
   B.turn='you';B.round++;
+  // the start of your turn: regenerating
+  for(const x of B.you.cond||[])if(x.name==='Regenerating'&&x.dice){
+    const was=B.you.hp;B.you.hp=Math.min(B.you.max,B.you.hp+rollDice(rng,x.dice));const got=B.you.hp-was;
+    if(c&&got){bump(c,'healingDone',got);bump(c,'healingReceived',got)}if(got)B.log.push('You regenerate '+got+'.');
+  }
 }
-// action: 'attack' | 'special' | 'dodge' | 'yield' | 'cast:<spell id>'. Returns false when it is not your turn, the bout is over,
-// or a spell cannot be cast (not known, not enough mana, or a second bonus-action spell this round).
+// action: 'attack' | 'special' | 'dodge' | 'yield' | 'cast:<spell id>' | 'use:<item id>'. Returns false when it is not your turn,
+// the bout is over, or it cannot be done (a spell not known, not enough mana, a second bonus action this round, an item not in the pack).
 export function boutAction(B,c,action,rng){
   if(B.over||B.turn!=='you')return false;
-  const job=jobOf(c.job),f=B.foe,am=statMod(c,job.atk);
-  // what the stats call this move: the plain attack, the trade's special, or a spell
+  B.you.cond??=[];B.foe.cond??=[];
+  const job=jobOf(c.job),f=B.foe,am=statMod(c,job.atk),bless=hasCond(B.you,'Blessed')?2:0;
+  // what the stats call this move: the plain attack, the trade's special, a spell or an item
   let src={kind:'attacks',id:'attack',name:'Attack'};
-  const dealt=n=>{const was=f.hp;f.hp=Math.max(0,f.hp-n);const got=was-f.hp;
-    bump(c,'damageDealt',got);bumpSource(c,src.kind,src.id,src.name,'hits');bumpSource(c,src.kind,src.id,src.name,'damage',got);bumpSource(c,src.kind,src.id,src.name,'biggestHit',got)};
+  const dealt=(n,type='Basic')=>{n=typed(n,type,f);const was=f.hp;f.hp=Math.max(0,f.hp-n);const got=was-f.hp;
+    bump(c,'damageDealt',got);bumpSource(c,src.kind,src.id,src.name,'hits');bumpSource(c,src.kind,src.id,src.name,'damage',got);bumpSource(c,src.kind,src.id,src.name,'biggestHit',got);return got};
   const healed=n=>{const was=B.you.hp;B.you.hp=Math.min(B.you.max,B.you.hp+n);const got=B.you.hp-was;
     bump(c,'healingDone',got);bump(c,'healingReceived',got);bumpSource(c,src.kind,src.id,src.name,'healing',got);return got};
-  // the trade's weapon type (src/market-skills.js): its rank adds to hit, and every hit trains it
-  const wType=weaponTypeOf(c),wRank=weaponRank(c,wType);
-  const strike=({bonus=0,twice=false,dmg})=>{
-    bonus+=wRank;
+  // the worn weapon (src/market-library.js) sets the damage dice, type and weapon type; without one, the trade's own die
+  const weapon=weaponOf(c),wd=weapon?.weaponData;
+  const wType=wd?.weaponType||weaponTypeOf(c),wRank=weaponRank(c,wType),dmgType=wd?.damageType||'Basic';
+  const baseDmg=()=>wd?rollDice(rng,wd.damageDice)+am:roll(rng,job.die)+am;
+  const strike=({bonus=0,twice=false,dmg,type=dmgType})=>{
+    bonus+=wRank+bless+(wd?.hitDie?rollDice(rng,[wd.hitDie]):0);
     // disadvantage on a stat with no points; a Sneak Strike's second die cancels it out
     const worse=disadvantage(c,job.atk),d=worse&&!twice?hitRoll(rng,true,true):hitRoll(rng,twice&&!worse,false),total=d+am+bonus;
     bumpSource(c,src.kind,src.id,src.name,'uses');
     d20Rolled(c,{d,stat:job.atk,worse:worse&&!twice,boosted:boostedBy(c,job.atk)});
     if(d===20)addMoment(c,'Rolled a natural 20 attacking with '+src.name);
     if(d!==1&&(d===20||total>=f.ac)){
-      const n=Math.max(1,dmg()+(d===20?roll(rng,job.die):0));
-      dealt(n);
-      B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and hit'+(d===20?' (critical)':'')+' for '+n+'.');
+      const n=dealt(Math.max(1,dmg()+(d===20?(wd?rollDice(rng,wd.damageDice):roll(rng,job.die)):0)),type);
+      B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and hit'+(d===20?' (critical)':'')+' for '+n+(type!=='Basic'?' '+type.toLowerCase():'')+'.');
       const up=weaponHit(c,wType);if(up)B.log.push('Your '+wType+' rank is now '+up+'.');
       return true;
     }
     B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and miss.');return false;
   };
-  const turnDone=()=>bump(c,'turnsTaken');
+  const turnDone=()=>{bump(c,'turnsTaken');tickDown(B.you)};
+  const won=()=>{endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true};
+  const endTurn=()=>{if(f.hp<=0)return won();turnDone();B.turn='foe';foeTurn(B,rng,c);return true};
   if(action.startsWith?.('cast:')){
     const sp=spellOf(action.slice(5));if(!sp||!knowsSpell(c,sp.id))return false;
-    const cost=manaCost(c,sp.id);if((B.you.mana|0)<cost||(sp.action==='bonus'&&B.bonus))return false;
+    const d=sp.spellData,bonusAction=d.actionType==='Bonus Action',cost=manaCost(c,sp.id);
+    if((B.you.mana|0)<cost||(bonusAction&&B.bonus))return false;
     B.you.mana-=cost;castSpell(c,sp.id);
     src={kind:'spells',id:sp.id,name:sp.name};bumpSource(c,'spells',sp.id,sp.name,'uses');
-    if(sp.id==='missile'){const n=rollN(rng,3,4)+3;dealt(n);B.log.push('Three glowing darts strike '+f.name+' for '+n+'.')}
-    else if(sp.id==='burning'){
-      const dc=spellDc(c),save=roll(rng,20)+f.save,full=rollN(rng,3,6),n=save>=dc?Math.floor(full/2):full;
-      dealt(n);B.log.push('Flame fans from your hands. '+f.name+' rolls '+save+' against '+dc+(save>=dc?', half':'')+': '+n+' damage.');
-    }else if(sp.id==='cure'){const n=Math.max(1,roll(rng,8)+statMod(c,'INT'))+healSkillBonus(c);healed(n);B.log.push('Warm light knits you up for '+n+'.')}
-    else if(sp.id==='shield'){B.shield=true;B.bonus=true;B.log.push('A pane of force hums in front of you (+'+SHIELD_AC+' armor until '+f.name+' swings).');return true}
-    if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
-    turnDone();B.turn='foe';foeTurn(B,rng,c);return true;
+    castEffect(B,c,sp,rng,{dealt,healed});
+    if(bonusAction){B.bonus=true;return f.hp<=0?won():true}
+    return endTurn();
+  }
+  if(action.startsWith?.('use:')){
+    const id=action.slice(4),it=itemOf(id),i=(c.pack||[]).indexOf(id);
+    if(i<0||!it?.abilities?.length||it.equipSlot||B.bonus)return false;
+    c.pack.splice(i,1);src={kind:'items',id:it.id,name:it.name};bumpSource(c,'items',it.id,it.name,'uses');
+    for(const a of it.abilities.map(abilityOf).filter(Boolean))for(const e of a.effects){
+      if(e.type!=='dice')continue;const n=rollDice(rng,e.dice)+(e.flat|0);
+      if(e.purpose==='healing'){const got=healed(n);B.log.push('You use '+it.name+' and heal '+got+'.')}
+      else{const got=dealt(n,e.damageType);B.log.push('You use '+it.name+': '+got+' '+(e.damageType||'Basic').toLowerCase()+' damage.')}
+    }
+    B.bonus=true;return f.hp<=0?won():true;
   }
   if(action==='yield'){endBout(B,c,'yielded');B.log.push('You raise a hand. The crowd boos, kindly.');return true}
   if(action==='dodge'){B.dodge=true;B.log.push('You keep your guard up.')}
-  else if(action==='attack')strike({dmg:()=>roll(rng,job.die)+am});
+  else if(action==='attack'){src={kind:'attacks',id:weapon?.id||'attack',name:weapon?.name||'Attack'};strike({dmg:baseDmg})}
   else if(action==='special'){
     if(!B.special)return false;
     B.special=false;const s=job.special.id;src={kind:'attacks',id:s,name:job.special.name};
-    if(s==='haymaker')strike({bonus:-2,dmg:()=>roll(rng,job.die)+am+4});
-    else if(s==='sneak')strike({twice:true,dmg:()=>roll(rng,job.die)+roll(rng,6)+am});
-    else if(s==='firebolt')strike({dmg:()=>rollN(rng,2,6)});
-    else if(s==='mockery'){if(strike({dmg:()=>roll(rng,6)}))B.mocked=true}
+    if(s==='haymaker')strike({bonus:-2,dmg:()=>baseDmg()+4});
+    else if(s==='sneak')strike({twice:true,dmg:()=>baseDmg()+roll(rng,6)});
+    else if(s==='firebolt')strike({dmg:()=>rollN(rng,2,6),type:'Fire'});
+    else if(s==='mockery'){if(strike({dmg:()=>roll(rng,6),type:'Emotional'}))B.mocked=true}
     else if(s==='aimed')strike({bonus:3,dmg:()=>roll(rng,10)});
     else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'))+healSkillBonus(c);bumpSource(c,src.kind,src.id,src.name,'uses');healed(n);B.log.push('You mend for '+n+'.')}
   }else return false;
-  if(f.hp<=0){endBout(B,c,'won',src);B.log.push(f.name+' drops to one knee and laughs. You win.');return true}
-  turnDone();B.turn='foe';foeTurn(B,rng,c);
-  return true;
+  return endTurn();
+}
+// what a spell does, from its spellData: damage that never misses, a spell attack or a save; healing; and a condition on the foe or you
+function castEffect(B,c,sp,rng,{dealt,healed}){
+  const d=sp.spellData,f=B.foe,heal=d.damageType==='Healing',bless=hasCond(B.you,'Blessed')?2:0;
+  const amount=()=>Math.max(1,rollDice(rng,d.damageDice)+(d.flat|0)+(d.addStat?statMod(c,d.addStat):0));
+  if(heal){const n=amount()+healSkillBonus(c);healed(n);B.log.push(sp.name+(sp.id==='cure'?': warm light knits you up for ':' heals you for ')+n+'.');return}
+  else if(d.target==='Self'||d.canTargetSelf&&!d.damageDice){
+    if(d.effect?.condition==='Shielded'){B.shield=true;B.log.push('A pane of force hums in front of you (+'+SHIELD_AC+' armor until '+f.name+' swings).')}
+    else if(d.effect){addCond(B.you,d.effect,true);B.log.push(sp.name+': you are '+d.effect.condition.toLowerCase()+' for '+d.effect.turns+' turn'+(d.effect.turns===1?'':'s')+'.')}
+    return;
+  }
+  let lands=true,half=false;
+  if(d.attack==='save'){
+    const dc=spellDc(c),save=roll(rng,20)+f.save,made=save>=dc;
+    if(made){if(d.saveNegates)lands=false;else half=true}
+    B.log.push(sp.name+': '+f.name+' rolls '+save+' against '+dc+(made?d.saveNegates?' and shrugs it off.':', half.':'.'));
+  }else if(d.attack==='roll'){
+    const r=roll(rng,20),total=r+statMod(c,'INT')+bless;lands=r!==1&&(r===20||total>=f.ac);
+    d20Rolled(c,{d:r,stat:'INT',worse:false,boosted:boostedBy(c,'INT')});
+    B.log.push(sp.name+': you roll '+r+' '+fmtMod(total-r)+(lands?' and hit.':' and miss.'));
+  }
+  if(!lands)return;
+  if(d.damageDice?.length){
+    const full=amount(),n=dealt(half?Math.floor(full/2):full,d.damageType);
+    B.log.push(sp.id==='missile'?'Three glowing darts strike '+f.name+' for '+n+'.':sp.id==='burning'?'Flame fans from your hands: '+n+' damage.':f.name+' takes '+n+' '+(d.damageType||'Basic').toLowerCase()+' damage.');
+  }
+  if(d.effect&&!half){addCond(f,d.effect);B.log.push(f.name+' is '+d.effect.condition.toLowerCase()+' for '+d.effect.turns+' turn'+(d.effect.turns===1?'':'s')+'.')}
 }
 
 /* ---------- spells: Vernon's Library (from the DnD app's spell tomes and its Casting & Mastery rules) ---------- */
-// A tome teaches its spell (never the same spell twice). Casting costs mana; every cast counts toward mastery, and each mastery level
-// takes ceil(5% of the base cost) off, as in the app (10, 30, 60 and 100 casts). Here a spell never costs less than 1 mana.
-// action: 'action' ends your turn, 'bonus' does not (one bonus spell a round).
-export const SPELLS=[
-  {id:'missile',name:'Magic Missile',school:'Evocation',action:'action',mana:6,price:4,desc:'Three darts that never miss: 3d4+3 force damage'},
-  {id:'burning',name:'Burning Hands',school:'Evocation',action:'action',mana:7,price:6,desc:'A fan of flame: 3d6 fire damage, half if the foe makes a Dexterity save'},
-  {id:'cure',name:'Cure Wounds',school:'Abjuration',action:'action',mana:5,price:5,desc:'Heal 1d8 + Intelligence'},
-  {id:'shield',name:'Shield',school:'Abjuration',action:'bonus',mana:3,price:3,desc:'+5 armor until the foe\'s next swing, and it does not use your turn'},
-];
+// The spells are in the library (src/market-library.js). A tome teaches its spell (never the same spell twice). Casting costs mana;
+// every cast counts toward mastery, and each mastery level takes ceil(5% of the base cost) off, as in the app (10, 30, 60 and 100
+// casts). Here a spell never costs less than 1 mana. A bonus-action spell does not end your turn (one bonus action a round).
 export const SHIELD_AC=5;
 export const MASTERY_CASTS=[10,30,60,100];
-export const spellOf=id=>SPELLS.find(s=>s.id===id)||null;
 export const knowsSpell=(c,id)=>!!c.spells&&Object.prototype.hasOwnProperty.call(c.spells,id);
 // mana for one bout: more for the trades that fight with Intelligence
 export function maxMana(c){
@@ -607,7 +673,7 @@ export function maxMana(c){
   return 6+2*(L-1)+2*Math.max(0,statMod(c,'INT'))+(jobOf(c.job).atk==='INT'?4:0);
 }
 export function masteryOf(c,id){const n=c.spells?.[id]|0;let m=0;for(const t of MASTERY_CASTS)if(n>=t)m++;return m}
-export function manaCost(c,id){const sp=spellOf(id);if(!sp)return Infinity;return Math.max(1,sp.mana-Math.ceil(sp.mana*0.05)*masteryOf(c,id))}
+export function manaCost(c,id){const sp=spellOf(id);if(!sp)return Infinity;const m=sp.spellData.manaCost;return Math.max(1,m-Math.ceil(m*0.05)*masteryOf(c,id))}
 // casts until the next mastery level, or 0 at the top
 export function castsToNext(c,id){const n=c.spells?.[id]|0;const t=MASTERY_CASTS.find(x=>x>n);return t?t-n:0}
 export const spellDc=c=>8+2+statMod(c,'INT');
@@ -615,3 +681,11 @@ export const spellDc=c=>8+2+statMod(c,'INT');
 export function learnSpell(c,id){if(!spellOf(id)||knowsSpell(c,id))return false;c.spells??={};c.spells[id]=0;return true}
 // counts the cast; returns true when it reached a new mastery level
 export function castSpell(c,id){const before=masteryOf(c,id);c.spells??={};c.spells[id]=(c.spells[id]|0)+1;return masteryOf(c,id)>before}
+// the abilities a crawler has: everyone's actions, the trade's move, and what worn items and known spells link to
+export function abilitiesOf(c){
+  const out=[...ABILITIES.filter(a=>a.builtIn)],add=(a,from)=>{if(a&&!out.some(x=>x.id===a.id))out.push({...a,from})};
+  add(abilityOf(jobOf(c.job).special.id),jobOf(c.job).name);
+  for(const id of Object.values(c.gear||{})){const it=itemOf(id);for(const aid of it?.abilities||[])add(abilityOf(aid),it.name)}
+  for(const id of c.pack||[]){const it=itemOf(id);if(!it?.equipSlot)for(const aid of it?.abilities||[])add(abilityOf(aid),it.name)}
+  return out;
+}

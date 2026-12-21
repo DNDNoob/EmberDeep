@@ -19,7 +19,8 @@ import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languag
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
-  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
+  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
+import {allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
   PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
@@ -541,6 +542,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   /* ---------- saved state: the crawler and their standing in the market ---------- */
   let D=o.load?.(SAVE_KEY,null);
   if(!D||typeof D!=='object'||D.v!==1||!D.crawler||typeof D.crawler!=='object')D={v:1,crawler:newCrawler(dice),discount:0};
+  // entries added to the libraries later (src/market-library.js) are kept with the market's save
+  if(!D.library||typeof D.library!=='object')D.library={};
+  useLibrary(D.library);
   D.discount=clamp(D.discount|0,0,3);
   // the crawler is also kept under 'crawler' (src/crawler.js), ready for when the rest of the game uses it; that copy wins over this room's
   const shared=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
@@ -606,68 +610,121 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
   const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
   const langRegRows=()=>[...Array(3+STATS.length).fill(null),...langRows()];   // the unsigned page's rows, for the language under the cursor
-  // the crawler's stats, counted in the background (src/market-stats.js), shown a page at a time as the DnD app's Stats tab
+  /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
+  // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
   const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
   const RANGED=['aimed'];
   const sv=k=>Math.floor(+C.stats?.[k]||0);
   const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
-  function statsPanel(){
-    const st=C.stats||{},n=STAT_PAGES.length,page=((S.statsPage%n)+n)%n,turn=dir=>()=>{S.statsPage=page+dir;o.snd('key')};
-    let body='';
-    if(page===0)body=TILES.map(([k,label])=>pair(esc(label),tileValue(C,k).toLocaleString())).join(' · ');
-    else if(page===1){const m=st.moments||[];
-      body=m.length?m.map(x=>esc(x.text)+' <small>'+new Date(x.at).toLocaleDateString()+'</small>').join('<br>'):'<small>None yet. Final blows, natural 20s, level ups, won haggles and finished quests land here.</small>'}
-    else if(page===2){
-      const lines=[];
-      for(const kind of ['attacks','spells','items'])for(const s of Object.values(st[kind]||{})){const l=sourceLine(s,kind);if(l)lines.push('<b>'+esc(s.name||'?')+'</b> <small>'+esc(l)+'</small>')}
-      body=lines.length?lines.join('<br>'):'<small>Nothing yet. Attacks, hits and kills with each move and spell, and what your gear does, show here.</small>'}
-    else if(page===3){const f=sv('combatsFought'),top=Object.entries(st.killsByMob||{}).sort((a,b)=>b[1]-a[1]);
-      body=[pair('Bouts survived',f?sv('combatsSurvived')+' of '+f:'–'),pair('Rounds fought',sv('roundsFought')),pair('Turns taken',sv('turnsTaken')),
+  const APP_PAGES=[['sheet','Sheet'],['gear','Gear'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
+  const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
+  const PA={page:'sheet',skill:0,stat:0,lib:'items',show:null,note:''};
+  const btn=(act,label,{on=false,off=false}={})=>'<button type="button" data-act="'+esc(act)+'"'+(on?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+label+'</button>';
+  const lines=list=>list.map(l=>'<small>'+esc(l)+'</small>').join('');
+  function statsBody(page){
+    const st=C.stats||{};
+    if(page===0)return TILES.map(([k,label])=>pair(esc(label),tileValue(C,k).toLocaleString())).join(' · ');
+    if(page===1){const m=st.moments||[];
+      return m.length?m.map(x=>esc(x.text)+' <small>'+new Date(x.at).toLocaleDateString()+'</small>').join('<br>'):'<small>None yet. Final blows, natural 20s, level ups, won haggles and finished quests land here.</small>'}
+    if(page===2){
+      const out=[];
+      for(const kind of ['attacks','spells','items'])for(const x of Object.values(st[kind]||{})){const l=sourceLine(x,kind);if(l)out.push('<b>'+esc(x.name||'?')+'</b> <small>'+esc(l)+'</small>')}
+      return out.length?out.join('<br>'):'<small>Nothing yet. Attacks, hits and kills with each move and spell, and what your gear does, show here.</small>'}
+    if(page===3){const f=sv('combatsFought'),top=Object.entries(st.killsByMob||{}).sort((a,b)=>b[1]-a[1]);
+      return [pair('Bouts survived',f?sv('combatsSurvived')+' of '+f:'–'),pair('Rounds fought',sv('roundsFought')),pair('Turns taken',sv('turnsTaken')),
         pair('Knocked to 0 HP',sv('zeroHPDrops')),pair('Healing received',sv('healingReceived'))].join(' · ')+
         (top.length?'<br><small>Most beaten: '+top.map(([w,k])=>esc(w)+' ×'+k).join(', ')+'</small>':'')}
-    else if(page===4){const boxes=Object.entries(st.lootBoxesByTier||{}).filter(([,k])=>k>0);
-      body=[pair('Lines to people',sv('npcLines')),pair('Typed lines',sv('typedLines')),pair('Haggles won',sv('haggles')?sv('haggleWins')+' of '+sv('haggles'):'–'),
+    if(page===4){const boxes=Object.entries(st.lootBoxesByTier||{}).filter(([,k])=>k>0);
+      return [pair('Lines to people',sv('npcLines')),pair('Typed lines',sv('typedLines')),pair('Haggles won',sv('haggles')?sv('haggleWins')+' of '+sv('haggles'):'–'),
         pair('Gems earned',sv('gemsEarned')),pair('Gems spent',sv('gemsSpent')),pair('Spells and tomes bought',sv('itemsBought')),
         pair('Gear swaps',sv('gearSwaps')),pair('Quests finished',sv('questsFinished'))].join(' · ')+
         '<br><small>Loot boxes opened: '+(boxes.length?boxes.map(([t,k])=>esc(t)+' ×'+k).join(', '):'none yet')+'</small>'}
-    else if(page===5){const by=Object.entries(st.rollsByAbility||{}).sort((a,b)=>b[1]-a[1]);
-      body=[pair('d20 rolls',sv('d20Rolls')),pair('Average d20',sv('d20Rolls')?d20Average(C):'–'),pair('Natural 20s',sv('nat20s')),pair('Natural 1s',sv('nat1s')),
+    if(page===5){const by=Object.entries(st.rollsByAbility||{}).sort((a,b)=>b[1]-a[1]);
+      return [pair('d20 rolls',sv('d20Rolls')),pair('Average d20',sv('d20Rolls')?d20Average(C):'–'),pair('Natural 20s',sv('nat20s')),pair('Natural 1s',sv('nat1s')),
         pair('Rolled with disadvantage',sv('disadvantageRolls')),pair('Checks passed',sv('checksPassed')+' of '+(sv('checksPassed')+sv('checksFailed')))].join(' · ')+
         (by.length?'<br><small>Rolls by stat: '+by.map(([k,v])=>esc(k.toUpperCase())+' '+v).join(', ')+'</small>':'')}
-    else{const tags=playStyleTags(C,[],RANGED);
-      body=(tags.length?tags.map(t=>'<b>'+esc(t)+'</b> <small>'+esc(PLAY_STYLE_RULES[t])+'</small>').join('<br>'):'<small>No clear style yet. Tags appear as you play.</small>')+
-        '<br><small>How the game reads your play, from the DnD app. Upgrades will use it once they come to the market. Tags that compare you with a party need more than one crawler.</small>'}
-    return {title:esc(C.name)+' · stats',who:STAT_PAGES[page].toLowerCase(),body,rows:[
-      {label:'Page: ◀ '+STAT_PAGES[page]+' ▶',left:turn(-1),right:turn(1),act:turn(1)},
-      {label:'Back to the ledger',act:()=>{S.statsPage=null;S.sel=0}},
-    ]};
+    const tags=playStyleTags(C,[],RANGED);
+    return (tags.length?tags.map(t=>'<b>'+esc(t)+'</b> <small>'+esc(PLAY_STYLE_RULES[t])+'</small>').join('<br>'):'<small>No clear style yet. Tags appear as you play.</small>')+
+      '<br><small>How the game reads your play, from the DnD app. Upgrades will use it once they come to the market. Tags that compare you with a party need more than one crawler.</small>';
   }
-  // skills and weapon ranks (src/market-skills.js), as the DnD app's Skills panel: pick a skill, spend level-up skill XP on it
-  const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
-  function skillsPanel(){
-    const n=SKILLS.length,i=((S.skill%n)+n)%n,sk=SKILLS[i],turn=dir=>()=>{S.skill=i+dir;o.snd('key')};
-    const rank=skillRank(C,sk.id),xp=skillXp(C,sk.id),pool=skillXpToSpend(C),toNext=xpToNextRank(C,sk.id),top=rank>=MAX_SKILL_RANK;
-    const spend=amt=>()=>{const got=spendSkillXp(C,sk.id,amt);if(!got){o.snd('key');return}
-      const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');S.sub='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()};
-    const ranked=SKILLS.filter(s=>skillRank(C,s.id)>0).map(s=>esc(s.name)+' '+skillRank(C,s.id));
-    const mine=weaponTypeOf(C),weapons=PROFICIENCY_TYPES.filter(t=>t===mine||weaponXp(C,t)>0)
-      .map(t=>esc(t)+' rank '+weaponRank(C,t)+(t===mine?' (your trade)':'')+' <small>'+weaponXp(C,t)+' XP</small>');
-    return {title:esc(C.name)+' · skills',who:pool+' skill XP to spend',
-      body:'<b>'+esc(sk.name)+'</b> <small>('+sk.stat+')</small> rank '+rank+' · '+xp+(top?'':' / '+xpForRank(rank+1))+' XP'+
-        '<br><small>'+esc(sk.desc)+' '+KIND_NOTE[sk.kind]+'</small>'+
-        '<br><small>'+esc(MARKET_USE[sk.id]||'Not used in the market yet.')+'</small>'+
-        '<br><small>Ranked skills: '+(ranked.length?ranked.join(', '):'none yet')+'</small>'+
-        '<br><small>Weapon ranks (+1 to hit each, 5 XP a hit): '+weapons.join(', ')+'</small>',
-      rows:[
-        {label:'Skill: ◀ '+esc(sk.name)+' ▶',left:turn(-1),right:turn(1),act:turn(1)},
-        {label:'Spend '+Math.min(SPEND_STEP,pool)+' skill XP',off:!pool||top,act:spend(SPEND_STEP)},
-        {label:top?'Top rank':toNext<=pool?'Spend '+toNext+' XP to reach rank '+(rank+1):'Spend all '+pool+' XP',off:!pool||top,act:spend(toNext)},
-        {label:'Back to the ledger',act:()=>{S.skill=null;S.sub='';S.sel=0}},
-      ]};
+  function itemCard(it,acts=''){return '<li><div><strong>'+esc(it.name)+'</strong><small>'+esc(it.rarity)+' · '+esc(slotName(it.equipSlot))+'</small>'+lines(itemLines(it))+'<small><i>'+esc(it.description)+'</i></small></div>'+acts+'</li>'}
+  function appPage(){
+    const p=PA.page;
+    if(p==='sheet'){
+      const r=raceOf(C.race),j=jobOf(C.job),next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
+      return '<div class="phone-heading"><div><h3>'+esc(C.name)+'</h3><small>Level '+C.level+' '+esc(r.name)+' '+esc(j.name)+' · '+C.xp+(next?' / '+next:'')+' XP</small></div></div>'+
+        '<ul>'+STATS.map(st=>'<li><span>'+STAT_NAMES[st]+'</span><b>'+stat(C,st)+' ('+fmtMod(mod(stat(C,st)))+')</b></li>').join('')+
+        '<li><span>Hit points</span><b>'+maxHp(C)+'</b></li><li><span>Mana</span><b>'+maxMana(C)+'</b></li><li><span>Armor</span><b>'+armorClass(C)+'</b></li>'+
+        '<li><span>Bouts</span><b>'+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost</b></li>'+
+        '<li><span>Skill XP to spend</span><b>'+skillXpToSpend(C)+'</b></li></ul>'+
+        '<small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>';
+    }
+    if(p==='gear'){
+      cleanGear(C);
+      const slots=EQUIP_SLOTS.map(([id,name])=>{const it=itemOf(C.gear[id]);
+        return it?itemCard(it,btn('off:'+id,'Take off')):'<li><span>'+name+'</span><small>empty</small></li>'}).join('');
+      const pack=(C.pack||[]).map((id,i)=>{const it=itemOf(id);if(!it)return '';
+        return itemCard(it,it.equipSlot?btn('wear:'+i,'Wear'):'<small>'+(it.abilities?.length?'Use it in a bout':'')+'</small>')}).join('');
+      const worn=armorWorn(C);
+      return '<h4>Worn</h4><ul>'+slots+'</ul><small>Armor '+armorClass(C)+(worn.reduction?' · '+worn.reduction+' less damage each hit':'')+(worn.resist.length?' · resists '+esc(worn.resist.join(', ')):'')+'</small>'+
+        '<h4>Pack</h4><ul>'+(pack||'<li><small>Empty. Mother Ketch\'s loot boxes fill it.</small></li>')+'</ul>';
+    }
+    if(p==='spells'){
+      const known=allSpells().filter(sp=>knowsSpell(C,sp.id));
+      return '<small>Mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small><ul>'+
+        (known.map(sp=>'<li><div><strong>'+esc(sp.name)+'</strong><small>Mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':'')+' · now '+manaCost(C,sp.id)+' mana</small>'+
+          lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small></div></li>').join('')||'<li><small>None yet. Vernon\'s Library, west of the well, sells tomes.</small></li>')+'</ul>';
+    }
+    if(p==='abilities'){
+      return '<small>What you can do, from your trade, your gear and the actions everyone has.</small><ul>'+abilitiesOf(C).map(a=>
+        '<li><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.activation)+' · '+esc(usesText(a))+(a.from?' · from '+esc(a.from):'')+'</small>'+
+        '<small>'+esc(a.description)+'</small>'+lines(a.effects.map(describeEffect).filter(Boolean))+'</div></li>').join('')+'</ul>';
+    }
+    if(p==='skills'){
+      const n=SKILLS.length,i=((PA.skill%n)+n)%n,sk=SKILLS[i];
+      const rank=skillRank(C,sk.id),xp=skillXp(C,sk.id),pool=skillXpToSpend(C),toNext=xpToNextRank(C,sk.id),top=rank>=MAX_SKILL_RANK;
+      const ranked=SKILLS.filter(x=>skillRank(C,x.id)>0).map(x=>esc(x.name)+' '+skillRank(C,x.id));
+      const weapon=weaponOf(C),mine=weapon?.weaponData.weaponType||weaponTypeOf(C);
+      const weapons=PROFICIENCY_TYPES.filter(t=>t===mine||weaponXp(C,t)>0).map(t=>esc(t)+' rank '+weaponRank(C,t)+(t===mine?(weapon?' (your weapon)':' (your trade)'):'')+' · '+weaponXp(C,t)+' XP');
+      return '<div class="phone-heading"><div><h3>'+esc(sk.name)+'</h3><small>'+sk.stat+' · rank '+rank+' · '+xp+(top?'':' / '+xpForRank(rank+1))+' XP</small></div><div>'+pool+' XP to spend</div></div>'+
+        '<div class="phone-controls">'+btn('skill:-1','◀ Skill')+btn('skill:1','Skill ▶')+'</div>'+
+        '<small>'+esc(sk.desc)+' '+KIND_NOTE[sk.kind]+'</small><small>'+esc(MARKET_USE[sk.id]||'Not used in the market yet.')+'</small>'+
+        '<div class="phone-controls">'+btn('spend:'+SPEND_STEP,'Spend '+Math.min(SPEND_STEP,pool)+' XP',{off:!pool||top})+
+        btn('spend:'+toNext,top?'Top rank':toNext<=pool?'Spend '+toNext+' to reach rank '+(rank+1):'Spend all '+pool,{off:!pool||top})+'</div>'+
+        '<small>Ranked skills: '+(ranked.length?ranked.join(', '):'none yet')+'</small>'+
+        '<h4>Weapon ranks</h4><small>+1 to hit each, 5 XP a hit.</small>'+lines(weapons);
+    }
+    if(p==='stats'){
+      const n=STAT_PAGES.length,page=((PA.stat%n)+n)%n;
+      return '<div class="phone-heading"><h3>'+STAT_PAGES[page]+'</h3></div><div class="phone-controls">'+btn('stat:-1','◀ Page')+btn('stat:1','Page ▶')+'</div><p>'+statsBody(page)+'</p>';
+    }
+    // the libraries: every item, spell and ability the market knows, with what each does
+    const tabs='<div class="phone-controls">'+[['items','Items'],['spells','Spells'],['abilities','Abilities']].map(([k,l])=>btn('lib:'+k,l,{on:PA.lib===k})).join('')+'</div>';
+    if(PA.lib==='spells')return tabs+'<ul>'+allSpells().map(sp=>'<li><div><strong>'+esc(sp.name)+(knowsSpell(C,sp.id)?' ✓':'')+'</strong>'+lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small><small>'+sp.price+' gems at Vernon\'s</small></div></li>').join('')+'</ul>';
+    if(PA.lib==='abilities')return tabs+'<ul>'+allAbilities().map(a=>'<li><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.activation)+' · '+esc(usesText(a))+'</small><small>'+esc(a.description)+'</small></div></li>').join('')+'</ul>';
+    return tabs+'<ul>'+allItems().map(it=>itemCard(it)).join('')+'</ul>';
   }
+  const crawlerApp={label:'Crawler',
+    render(){
+      if(!C.made)return '<p>Sign the Crawler Registry by the market gate to get your crawler. Its sheet, gear, spells, skills and stats then live here.</p>';
+      return '<nav aria-label="Crawler">'+APP_PAGES.map(([k,l])=>btn('page:'+k,l,{on:PA.page===k})).join('')+'</nav>'+(PA.note?'<p role="status">'+esc(PA.note)+'</p>':'')+appPage();
+    },
+    act(a){
+      if(!C.made)return;
+      const [k,v]=String(a).split(':');PA.note='';
+      if(k==='page'&&APP_PAGES.some(x=>x[0]===v))PA.page=v;
+      else if(k==='skill')PA.skill+=v==='1'?1:-1;
+      else if(k==='stat')PA.stat+=v==='1'?1:-1;
+      else if(k==='lib'&&['items','spells','abilities'].includes(v))PA.lib=v;
+      else if(k==='spend'){
+        const sk=SKILLS[((PA.skill%SKILLS.length)+SKILLS.length)%SKILLS.length],rank=skillRank(C,sk.id),got=spendSkillXp(C,sk.id,+v);
+        if(got){const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');PA.note='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()}
+      }else if(k==='wear'){const id=C.pack?.[+v];if(id&&wearItem(C,id)){o.snd('key');PA.note='You put on '+itemOf(id).name+'.';save()}}
+      else if(k==='off'){const id=C.gear?.[v];if(id&&takeOff(C,v)){o.snd('key');PA.note='You take off '+itemOf(id).name+'.';save()}}
+    }};
+  o.phoneApp?.(crawlerApp);
+  S.phoneApp=crawlerApp;
   function registryPanel(){
-    if(C.made&&S.statsPage!=null)return statsPanel();
-    if(C.made&&S.skill!=null)return skillsPanel();
     const r=raceOf(C.race),j=jobOf(C.job);
     C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
@@ -696,13 +753,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     return {title:esc(C.name),line:S.line||'"All in order. The ink is still wet."',
       body:'Level '+C.level+' '+r.name+' '+j.name+' · '+C.xp+(next?' / '+next:'')+' XP<br>'+
         'Hit points '+maxHp(C)+' · Mana '+maxMana(C)+' · Armor '+armorClass(C)+' · Bouts '+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost<br>'+statLine+
-        '<br><small>Spells: '+(SPELLS.filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
+        '<br><small>Spells: '+(allSpells().filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
         '<br><small>Wearing: '+(worn.length?esc(worn.join(', ')):'nothing special')+(C.pack?.length?' · In the pack: '+C.pack.length:'')+'</small>'+
         '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+(C.langsSet?'':' (pick your two below)')+'</small>'+
-        (C.langsSet?'':langInfo(langRows()[S.sel])),
+        (C.langsSet?'':langInfo(langRows()[S.sel]))+
+        '<br><small>Your sheet, gear, spells, skills and stats are in the Crawler app on your P.H.O.N.E.'+(skillXpToSpend(C)?' You have '+skillXpToSpend(C)+' skill XP to spend there.':'')+'</small>',
       rows:[...(C.langsSet?[]:[...langRows(),{label:'Write these languages in',act:()=>{C.langsSet=true;o.snd('seal');S.line='"Noted. Mind your accent."';save()}}]),
-        {label:'Your skills…'+(skillXpToSpend(C)?' ('+skillXpToSpend(C)+' XP to spend)':''),act:()=>{S.skill=0;S.sub='';S.sel=0;o.snd('key')}},
-        {label:'Your stats…',act:()=>{S.statsPage=0;S.sel=0;o.snd('key')}},
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
           if(!S.confirmNew){S.confirmNew=true;return}
@@ -757,7 +813,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);bartered();
         const got=rollLoot(dice,bx.id),said=[];let gems=0;
         for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;
-          said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(it.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
+          said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(itemBonus(it)).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
         if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems)}
         if(bx.id==='gold')S.got.add('bazaarGold');
@@ -787,19 +843,25 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     }
     const j=jobOf(C.job);
     const bar=(n,m)=>'▮'.repeat(Math.max(0,Math.round(n/m*12)))+'<span style="opacity:.3">'+'▮'.repeat(12-Math.max(0,Math.round(n/m*12)))+'</span>';
-    const known=SPELLS.filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0;
+    const known=allSpells().filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0,usable=(C.pack||[]).filter((id,i,a)=>a.indexOf(id)===i&&!itemOf(id)?.equipSlot&&itemOf(id)?.abilities?.length);
     const body='You '+bar(B.you.hp,B.you.max)+' '+B.you.hp+'/'+B.you.max+(known.length?'<br>Mana <span class="bz-mana">'+bar(mana,B.you.maxMana||1)+'</span> '+mana+'/'+(B.you.maxMana|0):'')+
       '<br>Gravel '+bar(B.foe.hp,B.foe.max)+' '+B.foe.hp+'/'+B.foe.max+(B.shield?' <small>(your shield is up)</small>':'')+
       '<br><small>'+B.log.slice(-3).map(esc).join('<br>')+'</small>';
+    // potions and other items with an ability are a bonus action (the app's Use Item); the bottle is used up
+    if(S.itemMenu&&usable.length)return {title:'Round '+B.round,who:'your pack',body,rows:[
+      ...usable.map(id=>{const it=itemOf(id),n=C.pack.filter(x=>x===id).length;
+        return {label:esc(it.name)+(n>1?' ×'+n:'')+' · '+esc(abilityOf(it.abilities[0])?.description||''),off:B.bonus,act:()=>{S.itemMenu=false;act('use:'+id)}}}),
+      {label:'Back',act:()=>{S.itemMenu=false;S.sel=0}}]};
     if(S.spellMenu&&known.length)return {title:'Round '+B.round,who:'spells',body,rows:[
-      ...known.map(sp=>{const cost=manaCost(C,sp.id),off=mana<cost||(sp.action==='bonus'&&B.bonus);
-        return {label:esc(sp.name)+' · '+cost+' mana'+(sp.action==='bonus'?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
+      ...known.map(sp=>{const bonus=sp.spellData.actionType==='Bonus Action',cost=manaCost(C,sp.id),off=mana<cost||(bonus&&B.bonus);
+        return {label:esc(sp.name)+' · '+cost+' mana'+(bonus?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
       {label:'Back',act:()=>{S.spellMenu=false;S.sel=0}}]};
     return {title:'Round '+B.round,who:'the pit',body,
       rows:[
         {label:'Attack ('+j.atk+')',act:()=>act('attack')},
         {label:B.special?j.special.name:j.special.name+' (used)',off:!B.special,act:()=>act('special')},
         ...(known.length?[{label:'Cast a spell…',act:()=>{S.spellMenu=true;S.sel=0}}]:[]),
+        ...(usable.length?[{label:B.bonus?'Use an item (bonus action used)':'Use an item…',off:B.bonus,act:()=>{S.itemMenu=true;S.sel=0}}]:[]),
         {label:'Dodge',act:()=>act('dodge')},
         {label:'Yield',act:()=>act('yield')},
       ]};
@@ -808,7 +870,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function libraryPanel(){
     if(!signed())return {title:'Vernon',who:'the library',line:'"No name in the registry, no library card. I am sorry. Those are the rules."',body:'',
       rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
-    const rows=SPELLS.map(sp=>{
+    const rows=allSpells().map(sp=>{
       const known=knowsSpell(C,sp.id);
       return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
         if(knowsSpell(C,sp.id))return;
@@ -834,7 +896,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(tome)return {title:'Vernon',who:'the library',line:S.line||'"Languages are on the lower shelf. Mind your head."',
       body:esc(tome.desc)+'<br><small>Gives '+esc(languageName(tome.language))+': '+esc(languageOf(tome.language).description)+'</small><br><small>You have '+purse()+' gems.</small>',rows};
     const sp=rows[S.sel]?.sp;
-    const info=sp?esc(sp.desc)+'<br><small>'+esc(sp.school)+' · '+(sp.action==='bonus'?'bonus action':'action')+' · '+manaCost(C,sp.id)+' mana'+
+    const info=sp?esc(sp.description)+'<br><small>'+esc(spellLines(sp).join(' · '))+' · now '+manaCost(C,sp.id)+' mana'+
       (knowsSpell(C,sp.id)?' · mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':''):'')+'</small>':
       '<small>Your mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small>';
     return {title:'Vernon',who:'the library',line:S.line||'"Quietly, please. The spells are sleeping."',body:info+'<br><small>You have '+purse()+' gems.</small>',rows};
@@ -959,7 +1021,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.statsPage=null;S.skill=null;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
@@ -1111,6 +1173,6 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{o.phoneApp?.(null);useLibrary(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }
