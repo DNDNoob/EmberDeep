@@ -173,6 +173,14 @@ const cr=saved.bazaar.crawler;
 assert.equal(cr.skillXP?.barter,15,'each tome bought trains Barter 5 XP');
 assert.ok(app('page:skills').includes('Acrobatics')&&app().includes('Weapon ranks')&&app().includes('Arcane'),'the skills page opens on Acrobatics, with weapon ranks');
 assert.ok(app('skill:-1').includes('Barter')&&app().includes('15 / 50 XP')&&app().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
+// quests: the steps done, and the rewards claimed from the phone once a job is done
+const qp=app('page:quests');
+assert.ok(qp.includes('Words of Power')&&qp.includes('✓ Cast it in the pit')&&qp.includes('✓ Bring it to Gravel'),'the quests page shows the steps done: '+qp.slice(0,300));
+const claim=phoneApp.render().match(/data-act="(claim:spell:[^"]+)"(?![^>]*disabled)/);
+assert.ok(claim,'a done job offers its rewards');
+const packBefore=saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length;
+assert.ok(app(claim[1]).includes('Claimed'),'claiming marks the reward');
+assert.ok(saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length===packBefore+1,'the reward goes to the crawler');
 assert.ok(app('page:library').includes('Stormglass Scimitar')&&app('lib:spells').includes('Searing Brand')&&app('lib:abilities').includes('Use Item'),'the libraries list items, spells and abilities');
 
 // back home through the door

@@ -446,26 +446,93 @@ export function talk(c,id,action,rng){
   return {line:'...'};
 }
 
-/* ---------- the job board: quests with rewards ---------- */
+/* ---------- the job board: quests with steps and rewards, as the DnD app keeps them ---------- */
+// A quest has action items (steps) and rewards in the app's Dirt, Copper, Silver and Gold tiers. A step ticks itself off when the
+// market sends a matching event (questEvent): when:{kind, ...} must match the event's kind and every other key. Once every step is
+// done the quest is done: the board pays its gems and XP, and each reward can be claimed once (claimReward), as in the app.
+export const QUEST_TIERS=['Dirt','Copper','Silver','Gold'];
+const Q=(id,name,description,gems,xp,steps,rewards)=>({id,name,description,desc:description,gems,xp,
+  steps:steps.map(([sid,text,when])=>({id:sid,text,when})),rewards:rewards.map(([tier,item],i)=>({id:id+'-r'+i,tier,item}))});
 export const QUESTS=[
-  {id:'lamp',name:'Teb\'s Brass Lamp',desc:'Teb set his best lamp down somewhere in the market. Find it and bring it back to him.',gems:2,xp:60},
-  {id:'haggle',name:'A Fair Price',desc:'Talk Ossi Dunewalk down on a price.',gems:1,xp:40},
-  {id:'pit',name:'Blood in the Sand',desc:'Win a bout in the pit against Gravel.',gems:3,xp:100},
-  {id:'secret',name:'Loose Lips',desc:'Get one of the merchants to tell you a secret.',gems:2,xp:80},
-  {id:'spell',name:'Words of Power',desc:'Learn a spell from Vernon\'s Library, west of the well, and cast it in the pit.',gems:2,xp:80},
-  {id:'oasis',name:'Water for the Pit',desc:'Fill a jar at the oasis garden, east of the well, and bring it to Gravel.',gems:1,xp:50},
+  Q('lamp','Teb\'s Brass Lamp','Teb set his best lamp down somewhere in the market. Find it and bring it back to him.',2,60,
+    [['find','Find the brass lamp',{kind:'find',what:'lamp'}],['return','Bring it back to Teb',{kind:'give',what:'lamp',who:'teb'}]],[['Copper','wrap'],['Dirt','dates']]),
+  Q('haggle','A Fair Price','Talk Ossi Dunewalk down on a price.',1,40,
+    [['try','Haggle with Ossi',{kind:'haggle',who:'ossi'}],['win','Talk him into a better price',{kind:'haggleWin',who:'ossi'}]],[['Copper','sash']]),
+  Q('pit','Blood in the Sand','Win a bout in the pit against Gravel.',3,100,
+    [['fight','Step into the pit',{kind:'fight'}],['win','Win a bout against Gravel',{kind:'win'}]],[['Silver','scalevest'],['Copper','draught']]),
+  Q('secret','Loose Lips','Get one of the merchants to tell you a secret.',2,80,
+    [['chat','Chat with a merchant',{kind:'chat'}],['secret','Hear a secret',{kind:'secret'}]],[['Silver','scarab']]),
+  Q('spell','Words of Power','Learn a spell from Vernon\'s Library, west of the well, and cast it in the pit.',2,80,
+    [['learn','Learn a spell at Vernon\'s Library',{kind:'learn'}],['cast','Cast it in the pit',{kind:'cast'}]],[['Copper','draught'],['Silver','firebottle']]),
+  Q('oasis','Water for the Pit','Fill a jar at the oasis garden, east of the well, and bring it to Gravel.',1,50,
+    [['fill','Fill a jar at the oasis',{kind:'find',what:'water'}],['give','Bring it to Gravel',{kind:'give',what:'water',who:'gravel'}]],[['Copper','sandals']]),
 ];
-export const questOf=id=>QUESTS.find(q=>q.id===id)||null;
+// quests made later (by the episode tools) beside the built-ins
+const extraQuests=[];
+export const allQuests=()=>[...QUESTS,...extraQuests];
+export function useQuests(list){
+  extraQuests.length=0;
+  for(const q of Array.isArray(list)?list:[]){const c=cleanQuest(q);if(c&&!questOf(c.id))extraQuests.push(c)}
+  return extraQuests.slice();
+}
+export const questOf=id=>QUESTS.find(q=>q.id===id)||extraQuests.find(q=>q.id===id)||null;
 // a quest's state on the crawler: undefined (not taken), 'taken', 'done' (ready to turn in) or 'paid'
 export const questState=(c,id)=>c.quests?.[id];
+// the steps done (ids) and the rewards claimed (ids)
+export const stepsDone=(c,id)=>c.questSteps?.[id]||[];
+export const rewardsClaimed=(c,id)=>c.questClaims?.[id]||[];
 export function takeQuest(c,id){c.quests??={};if(!c.quests[id]&&questOf(id)){c.quests[id]='taken';return true}return false}
-export function completeQuest(c,id){if(c.quests?.[id]==='taken'){c.quests[id]='done';return true}return false}
-// returns {gems,xp,levels} or null
+// every step done: the quest is done (also used by older saves and tests to finish a quest outright)
+export function completeQuest(c,id){
+  const q=questOf(id);if(c.quests?.[id]!=='taken'||!q)return false;
+  c.questSteps??={};c.questSteps[id]=q.steps.map(x=>x.id);c.quests[id]='done';return true;
+}
+const matches=(when,ev)=>!!when&&when.kind===ev.kind&&Object.entries(when).every(([k,v])=>k==='kind'||ev[k]===v);
+// something happened in the market: tick off the matching steps of the quests taken. Returns [{quest, step, done}], done when
+// that step finished the quest.
+export function questEvent(c,ev){
+  const out=[];
+  for(const [id,st] of Object.entries(c.quests||{})){
+    if(st!=='taken')continue;const q=questOf(id);if(!q)continue;
+    for(const step of q.steps){
+      if(stepsDone(c,id).includes(step.id)||!matches(step.when,ev))continue;
+      c.questSteps??={};(c.questSteps[id]??=[]).push(step.id);
+      const all=q.steps.every(x=>stepsDone(c,id).includes(x.id));
+      if(all)c.quests[id]='done';
+      out.push({quest:q,step,done:all});
+    }
+  }
+  return out;
+}
+// returns {gems,xp} or null. The XP is not given here: the market adds it once (the old double XP is gone)
 export function payQuest(c,id){
   const q=questOf(id);if(!q||c.quests?.[id]!=='done')return null;
   c.quests[id]='paid';
   bump(c,'questsFinished');addMoment(c,'Finished the quest '+q.name);
-  return {gems:q.gems,xp:q.xp,levels:gainXp(c,q.xp)};
+  return {gems:q.gems,xp:q.xp};
+}
+// claim one reward of a finished quest: the item goes where loot goes. Returns stowItem's {gems,worn} plus the item, or null
+export function claimReward(c,qid,rid){
+  const q=questOf(qid),r=q?.rewards.find(x=>x.id===rid),st=questState(c,qid);
+  if(!r||!(st==='done'||st==='paid')||rewardsClaimed(c,qid).includes(rid)||!itemOf(r.item))return null;
+  c.questClaims??={};(c.questClaims[qid]??=[]).push(rid);
+  return {...stowItem(c,r.item),item:itemOf(r.item)};
+}
+// checks a quest made outside this file (the episode tools): known step kinds and reward items, bounded numbers
+export const STEP_KINDS=['find','give','chat','secret','haggle','haggleWin','fight','win','learn','cast','talk','visit','use'];
+export function cleanQuest(q){
+  const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
+  const name=str(q?.name,48);if(!name)return null;
+  const steps=(Array.isArray(q.steps)?q.steps:[]).slice(0,5).map((x,i)=>{
+    const text=str(x?.text,80),kind=STEP_KINDS.includes(x?.when?.kind)?x.when.kind:null;if(!text||!kind)return null;
+    const when={kind};for(const k of ['what','who','where'])if(typeof x.when[k]==='string')when[k]=str(x.when[k],24).toLowerCase();
+    return {id:'s'+i,text,when};
+  }).filter(Boolean);
+  if(!steps.length)return null;
+  const id=(typeof q.id==='string'&&q.id?str(q.id,40):name).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+  const rewards=(Array.isArray(q.rewards)?q.rewards:[]).slice(0,3).filter(r=>itemOf(r?.item)).map((r,i)=>({id:id+'-r'+i,tier:QUEST_TIERS.includes(r.tier)?r.tier:'Copper',item:r.item}));
+  const description=str(q.description,240)||name;
+  return {id,name,description,desc:description,gems:Math.max(0,Math.min(6,Math.round(+q.gems||1))),xp:Math.max(10,Math.min(200,Math.round(+q.xp||50))),steps,rewards,made:true};
 }
 
 /* ---------- a turn-based bout in the pit ---------- */
