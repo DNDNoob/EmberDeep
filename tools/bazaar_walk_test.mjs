@@ -137,7 +137,30 @@ route('to the gate',[[2.2,-31],[2,-35],[0,-38],[0,-50],[0,-55.5],[0,-59]]);
 assert.ok(said.includes('The caravan yard'),'the yard says its name');
 route('round the yard',[[-4,-62],[-6,-69],[-3,-75],[5,-74],[13,-73],[13,-66],[4,-63]]);
 walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the fire');
-walkTo(-0.6,-64.5,3);lookAt(-1.8,1.4,-65.3);const n=said.length;press();assert.ok(said.length>n,'the caravan leader says something');
+// the Storyteller by the fire makes an episode from a prompt; with no Dungeon AI here, the caravan master tells one from memory
+walkTo(-1.2,-66.2,3);lookAt(-1.8,1.5,-65.3);press();assert.equal(S.station,'story','the caravan master tells stories');
+assert.ok(text().includes('Tell me a story about')&&text().includes('Surprise me'),'the Storyteller asks what story you want');
+choose('Tell me a story about');S.typing=true;S.draft='a ghost that haunts the old tomb under the library';S.sendTyped();frame();
+assert.ok(text().includes('Planning the episode'),'the steps show while it is made: '+text().slice(0,200));
+for(let i=0;i<10&&!S.episode().ep;i++)await settle();
+const E=S.episode().ep;
+assert.ok(E&&E.title==='The Restless Tomb','a tomb story from the prompt: '+E?.title);
+assert.equal(E.npcs.length,2,'two people come with the caravan');assert.ok(text().includes(E.title)&&text().includes('Widow Marrow'),'the Storyteller tells it');
+assert.equal(saved.bazaar.crawler.quests['ep-quest'],'taken','the Storyteller hands you the job');
+assert.ok(saved.bazaar.episode&&saved.bazaar.episode.title===E.title,'the episode is saved');
+key('back');
+// its first person stands in the yard and talks
+const n1=S.episode().npcs[0];route('to '+E.npcs[0].name,[[n1.p.x+Math.sin(n1.p.face)*1.1,n1.p.z+Math.cos(n1.p.face)*1.1]]);lookAt(n1.p.x,1.4,n1.p.z);press();
+assert.equal(S.station,'ep1','the episode\'s first person can be talked to');assert.ok(S.line.length>5,'they say hello');
+choose('Ask about themselves');await settle();assert.ok(S.line.length>5,'and answer');key('back');
+assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s0'),'talking to them ticks the first step');
+// the blue tent leads to the episode's place, built far out in the dunes, and its door leads back
+route('to the blue tent',[[6,-67.5],[7.6,-68.4]]);press();
+assert.ok(S.episode().build&&b.x>500,'you step into the place ('+b.x.toFixed(1)+')');
+assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s1'),'visiting the place ticks a step');
+for(let i=0;i<60;i++)frame({my:-1});assert.ok(b.x>500,'the place holds you in');
+const ex=S.episode().build.info.exit;S.yaw=0;walkTo(600+ex.x,ex.z-0.4,6);press();
+assert.ok(b.x<20&&b.z<-60,'its door leads back to the yard ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
 route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
 choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');

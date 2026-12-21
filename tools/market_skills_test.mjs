@@ -89,7 +89,7 @@ for(let s=0;s<400;s++){
 ok(tried>20&&slipped>0&&failed>0,'dodges both slip and fail ('+slipped+' of '+tried+')');
 
 // ---- the skills stay in the desert market for now: nothing outside it reads market-skills.js
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-skills|market-library|market-forge)\.js$/.test(f))
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-skills|market-library|market-forge|market-episodes)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-skills\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the skills, not '+users.join(', '));
 

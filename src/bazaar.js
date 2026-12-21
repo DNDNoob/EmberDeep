@@ -2,6 +2,8 @@
 // Everything from the old tabletop app lives here for now: the crawler registry (a character sheet), the job board (quests),
 // two merchants who remember you (chat, haggle with a Charisma roll, and a secret), a loot box stall (Dirt, Copper, Silver, Gold),
 // a pit for turn-based bouts, and Vernon's Library, where spell tomes teach spells to cast in the pit (mana and mastery, as in the app).
+// By the caravan yard's fire, the Storyteller has the Dungeon AI make an episode from a prompt (src/market-episodes.js): new people in the yard,
+// treasures, a villain for the pit, a quest, and a place the Room Builder builds, reached through the blue tent.
 // The town: the long street from the door, the plaza with the well and the pit, an alley west to the library square, an alley east to the
 // oasis garden, and the open gate south onto the caravan yard. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
@@ -22,7 +24,10 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   startBout,boutAction,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
-import {discover,discoveryOf,SEEN,KNOWN,allMobs,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+import {makeEpisode,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary} from './market-episodes.js';
+import {planRoom} from './room-builder/plan.js';
+import {createRoomBuild} from './room-builder/build.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
   PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
@@ -463,7 +468,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   let boardTex=null;const boardFace=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.78),new THREE.MeshStandardMaterial({roughness:0.9}));
   boardFace.position.set(HW-0.09,1.75,-3.6);boardFace.rotation.y=-Math.PI/2;group.add(boardFace);
   // the board has room for six notes: open jobs first, then the paid ones
-  const boardQuests=c=>{const all=allQuests();return [...all.filter(q=>questState(c,q.id)!=='paid'),...all.filter(q=>questState(c,q.id)==='paid')].slice(0,6)};
+  const boardQuests=c=>{const all=[...allQuests().filter(q=>q.id==='ep-quest'),...allQuests().filter(q=>q.id!=='ep-quest')];return [...all.filter(q=>questState(c,q.id)!=='paid'),...all.filter(q=>questState(c,q.id)==='paid')].slice(0,6)};
   function drawBoard(){
     const c=D.crawler,old=boardTex;
     boardTex=canvasTex(512,480,(x,W,H)=>{
@@ -562,6 +567,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   /* ---------- the stations ---------- */
   const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
+    if(S.inPlace&&EP.build){placeCollide(b);return}   // inside an episode's place, out in the dunes
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
     for(const s of stalls)pushBox(b,s);
     for(const c of crateBoxes)pushBox(b,c);
@@ -616,12 +622,111 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],voice:'bazaar_barley',pid:'barley',talkOnly:true},
     palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],voice:'bazaar_palm',pid:'palm',talkOnly:true},
     pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],voice:'bazaar_pellam',pid:'pellam',talkOnly:true},
+    // the caravan master by the fire tells stories, and the caravans bring them to the market (src/market-episodes.js)
+    story:{x:caravaner.x+Math.sin(caravaner.face)*1.1,z:caravaner.z+Math.cos(caravaner.face)*1.1,r:1.9,at:[caravaner.x,1.5,caravaner.z],who:caravaner,voice:'bazaar_caravaner',panel:storyPanel},
   };
   // two languages besides Worldspeech, picked at the registry as in the DnD app's character creation
   const langRows=()=>[0,1].map(slot=>({label:'Language '+(slot+1)+': ◀ '+languageName(cleanPicks(C.languages)[slot])+' ▶',lang:cleanPicks(C.languages)[slot],
     left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
   const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
   const CREATOR_STEPS=['Who you are','Your trade','Ability points','Languages','Your story','Sign'];
+  /* ---------- episodes: a story the Storyteller makes from a prompt (src/market-episodes.js) ---------- */
+  // The caravan master by the fire takes a prompt and the Dungeon AI makes an episode with its tools, one at a time: the characters, who
+  // come in with the next caravan and stand in the yard; the treasures and the villain, which join the libraries and the pit; the quest,
+  // which the Storyteller hands you; and the place, which the Room Builder builds far out in the dunes, reached through the blue tent.
+  // Only one episode at a time; a new one ends the old one. Market only, like everything else here.
+  const EP_SPOTS=[[4.3,-71.6],[-5.7,-62.6],[6.2,-74.2]],PLACE={x:600,z:0},TENT={x:11,z:-69.5,r:2.7};
+  const EP={ep:null,npcs:[],build:null,making:null};
+  const STORY_IDEAS=['a ghost haunting the old tomb under the library','a caravan that went missing on the dune road','a giant sand worm shaking the market at night',
+    'a thief stealing gems with sticky paws','the oasis spring has turned to salt'];
+  const epQuestState=()=>questState(C,'ep-quest');
+  function endEpisode(fresh){
+    for(const n of EP.npcs){n.p.g.removeFromParent();folk.splice(folk.indexOf(n.p),1);const k=solidC.indexOf(n.solid);if(k>=0)solidC.splice(k,1);delete STATIONS[n.id];delete PERSONAS[n.id]}
+    EP.npcs=[];
+    if(EP.build){if(S.inPlace)leavePlace();EP.build.dispose();EP.build=null}
+    if(fresh){for(const id of ['ep1','ep2','ep3'])delete C.npc?.[id];for(const k of ['quests','questSteps','questClaims'])delete C[k]?.['ep-quest']}
+    EP.ep=null;useEpisode(null);useQuests(D.quests);
+  }
+  function startEpisode(ep,fresh){
+    endEpisode(fresh);
+    EP.ep=ep;useEpisode(episodeLibrary(ep));useQuests([...(Array.isArray(D.quests)?D.quests:[]),ep.quest]);
+    const r=mulberry32(ep.seed^0x5eed);
+    ep.npcs.forEach((P,i)=>{
+      const [x,z]=EP_SPOTS[i],face=Math.atan2(FIRE.x-x,FIRE.z-z),id=P.id;
+      const p=person({seed:200+(ep.seed+i*7919)%500,robe:Math.floor(r()*0xffffff)&0x7f7f7f|0x202020,wrap:Math.floor(r()*0xffffff)|0x404040,beard:r()<0.4,scale:0.92+r()*0.14},x,z,face);
+      const solid=[x,z,0.38];solidC.push(solid);
+      PERSONAS[id]={...P,episode:true};
+      STATIONS[id]={x:x+Math.sin(face)*1.1,z:z+Math.cos(face)*1.1,r:1.8,at:[x,1.4,z],who:p,voice:'bazaar_ep_'+P.name.toLowerCase().replace(/[^a-z]+/g,'_'),pid:id,talkOnly:true,episode:true};
+      EP.npcs.push({id,p,solid});
+    });
+    if(fresh){takeQuest(C,'ep-quest');discover(C,'mobs',ep.mob.id,SEEN);for(const it of ep.items)discover(C,'items',it.id,SEEN)}
+    drawBoard();
+  }
+  function makeStory(prompt){
+    if(EP.making)return;
+    const text=String(prompt||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
+    endEpisode(true);D.episode=null;save();
+    EP.making={step:0,text};o.snd('shardHum');
+    const market=marketSummary(Object.values(PERSONAS).filter(P=>!P.episode).map(P=>P.name));
+    makeEpisode(text,{ask:q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null),crawler:C,market,onStep:i=>{if(EP.making)EP.making.step=i}}).then(ep=>{
+      EP.making=null;if(A.watching)return;
+      D.episode=ep;startEpisode(ep,true);save();o.snd('ding');
+      const ai=Object.values(ep.from).filter(v=>v==='ai').length;
+      S.sub=ai?'':'The Dungeon AI was quiet, so the caravan master told it from memory.';
+      say('A caravan rolls in: '+ep.title+'.',3.5);
+    }).catch(()=>{EP.making=null;S.sub='The story got lost in the sand. Try again?'});
+  }
+  // the place: built the first time you walk in, far out in the dunes, and kept until the episode ends
+  function enterPlace(){
+    const ep=EP.ep;if(!ep)return;
+    if(!EP.build){
+      EP.build=createRoomBuild(planRoom(ep.room.text,{seed:ep.room.seed}));
+      EP.build.group.position.set(PLACE.x,0,PLACE.z);group.add(EP.build.group);
+      (async()=>{for(const p of EP.build?.phases||[])await p.run()})();
+    }
+    close();S.inPlace=true;const sp=EP.build.info.spawn;walker.b.x=PLACE.x+sp.x;walker.b.z=PLACE.z+sp.z;S.yaw=sp.yaw;
+    o.snd('door');say(ep.room.short[0].toUpperCase()+ep.room.short.slice(1)+'. Tracks of '+ep.mob.name+' lead back toward the pit.',4);
+    if(C.made)quest({kind:'visit',where:PLACE_ID});
+    discover(C,'mobs',ep.mob.id,SEEN);save();
+  }
+  function leavePlace(){S.inPlace=false;walker.b.x=TENT.x-3.6;walker.b.z=TENT.z+0.6;S.yaw=-Math.PI/2;o.snd('door')}
+  function placeCollide(b){
+    const info=EP.build.info,R=info.shape==='round'?info.w/2:0,x=b.x-PLACE.x,z=b.z-PLACE.z,q={x,z},m=0.4;
+    if(R){const d=Math.hypot(q.x,q.z),lim=R-m;if(d>lim){q.x*=lim/d;q.z*=lim/d}}
+    else{q.x=clamp(q.x,-info.w/2+m,info.w/2-m);q.z=clamp(q.z,-info.d/2+m,info.d/2-m)}
+    for(const c of info.colliders){
+      if(c.r!==undefined)pushCircle(q,c.x,c.z,c.r+0.3);
+      else{const dx=q.x-c.x,dz=q.z-c.z,px=c.hw+0.3-Math.abs(dx),pz=c.hd+0.3-Math.abs(dz);if(px>0&&pz>0){if(px<pz)q.x+=Math.sign(dx||1)*px;else q.z+=Math.sign(dz||1)*pz}}
+    }
+    b.x=q.x+PLACE.x;b.z=q.z+PLACE.z;
+  }
+  const nearExit=b=>EP.build&&Math.hypot(b.x-PLACE.x-EP.build.info.exit.x,b.z-PLACE.z-EP.build.info.exit.z)<1.6;
+  function storyPanel(){
+    const title='The Storyteller',who='the caravan master';
+    if(!signed())return {title,who,line:'"Stories are for crawlers with names. Sign at the registry, then come sit by the fire."',rows:[{label:'Step back',act:close}]};
+    if(EP.making)return {title,who,line:'"Give me a moment. The good ones take a while to remember."',
+      body:EPISODE_STEPS.map((t,i)=>(i<EP.making.step?'✓ ':i===EP.making.step?'… ':'○ ')+esc(t)).join('<br>')+'<br><small>The Dungeon AI is making it: '+esc(EP.making.text)+'</small>',
+      rows:[{label:'Step back (it keeps going)',act:close}]};
+    const typing=S.typing&&S.writing==='episode';
+    const ask={label:typing?'Tell it':'Tell me a story about…',act:()=>{if(typing)sendTyped();else{S.writing='episode';S.typing=true;S.focusSay=true}}};
+    const surprise={label:'Surprise me',act:()=>makeStory('')};
+    const input=typing?'<input id="bzSay" class="bz-say" type="text" maxlength="'+MAX_PROMPT+'" autocomplete="off" spellcheck="false" placeholder="What should the story be about? Press Enter">':'';
+    const ep=EP.ep;
+    if(!ep)return {title,who,line:'"Every caravan brings a story. Tell me what kind you want, and the next one will bring it to the market."',
+      body:input+'<small>The Dungeon AI makes the characters, treasures, villain, quest and place.</small>',rows:[ask,surprise,{label:'Step back',act:close}]};
+    const q=questOf('ep-quest'),st=epQuestState();
+    const body='<b>'+esc(ep.title)+'</b><br>'+esc(ep.hook)+'<br><small>In the yard: '+ep.npcs.map(n=>esc(n.name)+', '+esc(n.role)).join('; ')+'</small>'+
+      (q?'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>'):'')+
+      (S.confirmNew?'<br><small>A new story ends this one, and its people, treasures and place go with the caravan.</small>':'')+input;
+    const rows=[];
+    if(st===undefined&&q)rows.push({label:'Take the job',act:()=>{takeQuest(C,'ep-quest');o.snd('key');save();drawBoard()}});
+    rows.push({label:'Go to '+esc(ep.room.short)+' (the blue tent)',act:enterPlace});
+    if(S.confirmNew)rows.push(ask,surprise,{label:'Keep this story',act:()=>{S.confirmNew=false;S.writing=null;S.typing=false}});
+    else rows.push({label:'Start a new story…',act:()=>{S.confirmNew=true;o.snd('key')}});
+    rows.push({label:'Step back',act:close});
+    return {title,who,line:st==='paid'?'"That one is told. Want another?"':'"'+ep.title+'. Go on, the story will not finish itself."',body,rows};
+  }
+  {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
   /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
   // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
   const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
@@ -925,10 +1030,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
       // Gravel, or the beasts the caravans bring in (src/market-library.js PIT_FIGHTS); the bout asks you before each hit lands
-      for(const f of PIT_FIGHTS)for(const id of f.foes)discover(C,'mobs',id,SEEN);   // the beasts in their cages are seen
+      for(const f of allFights())for(const id of f.foes)discover(C,'mobs',id,SEEN);   // the beasts in their cages are seen
       const fight=f=>()=>{for(const id of f.foes)discover(C,'mobs',id,KNOWN);S.bout=startBout(C,dice,{fight:f.id,ask:true});S.spellMenu=false;S.itemMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:f.id});react()};
       const rows=[
-        ...PIT_FIGHTS.map(f=>({label:f.id==='gravel'?'Fight Gravel':'Fight '+f.name+((f.level|0)>C.level?' (tough at your level)':''),act:fight(f)})),
+        ...allFights().map(f=>({label:f.id==='gravel'?'Fight Gravel':(f.episode?'★ ':'')+'Fight '+f.name+((f.level|0)>C.level?' (tough at your level)':''),act:fight(f)})),
         {label:'Talk…',act:startTalk},
         {label:'Step back',act:close}];
       if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
@@ -1107,7 +1212,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function sendTyped(){
     const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
-    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,140);
+    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,S.writing==='episode'?MAX_PROMPT:140);
+    // a story asked of the Storyteller
+    if(S.writing==='episode'){if(el)el.value='';S.draft='';S.writing=null;S.typing=false;S.confirmNew=false;if(text)makeStory(text);return}
     // a story answer written at the registry
     if(S.writing){if(writeStory(C,S.writing,text)){o.snd('key');save()}if(el)el.value='';S.draft='';S.writing=null;S.typing=false;return}
     if(!text||!S.station||S.asking)return;
@@ -1150,6 +1257,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
     if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
+    if(st.episode)S.line='"'+PERSONAS[st.pid].hello+'"';
     o.snd('key');save();
   }
   function close(){
@@ -1165,7 +1273,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!row||row.off)return;
     if(dir<0&&row.left)row.left();else if(dir>0&&row.right)row.right();else if(!dir)(row.act||row.right)?.();
   }
-  S.sendTyped=sendTyped;   // for the headless walk test, which has no input box
+  S.sendTyped=sendTyped;
+  S.episode=()=>EP;   // the episode now running, for the walk test   // for the headless walk test, which has no input box
   S.choose=i=>{
     if(A.watching||!S.station)return false;
     const p=rowsNow(),row=p.rows[i];if(!row)return false;
@@ -1181,7 +1290,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       return '<div class="bazaar-warn"><b>⚠ WARNING ⚠</b><span>You just stumbled upon an <em>ADHD side quest</em>.</span><span>This door room could take a while.</span>'+
         '<small>'+(o.inputDevice?.()==='touch'?'Tap Use':'Press '+esc(press))+' to carry on</small></div>';
     }
-    if(!S.station)return '';
+    if(!S.station){
+      const b=walker.b,use=o.inputDevice?.()==='touch'?'Tap Use':'Press '+esc(o.control?.('press')||'E');
+      if(S.inPlace)return nearExit(b)?'<small>'+use+' to go back to the market</small>':'';
+      if(EP.ep&&Math.hypot(b.x-TENT.x,b.z-TENT.z)<TENT.r+1.4)return '<small>'+use+' to go into '+esc(EP.ep.room.short)+'</small>';
+      return '';
+    }
     const p=rowsNow();S.sel=clamp(S.sel,0,p.rows.length-1);
     const st=STATIONS[S.station];
     if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:voicePos(st)})}
@@ -1253,6 +1367,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }else if(Math.hypot(b.x-POOL.x,b.z-POOL.z)<POOL.r+1.6){
           if(S.jar)say('The jar is already full. Gravel loves this water for his flowers.',3);
           else{S.jar=true;o.snd('ding');quest({kind:'find',what:'water'});say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
+        }else if(S.inPlace){
+          if(nearExit(b)){leavePlace();say('Back in the caravan yard.',2)}
+        }else if(EP.ep&&Math.hypot(b.x-TENT.x,b.z-TENT.z)<TENT.r+1.4){
+          enterPlace();
         }else if(Math.hypot(b.x-caravaner.x,b.z-caravaner.z)<2){
           const L=CARAVAN_SAYS[(S.cv=(S.cv|0)+1)%CARAVAN_SAYS.length];caravaner.talk=1;setTimeout(()=>caravaner.talk=0,2600);say(L,3.5);
         }else if(Math.hypot(b.x-DOOR.x,b.z-(DOOR.z-0.4))<1.6&&looking([DOOR.x,1.2,DOOR.z])>0.4){
@@ -1261,6 +1379,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
       }
     }
+    if(EP.build)EP.build.update(S.t);
     // the lamp glints until someone picks it up; a held lamp that never reached Teb is back in its spot next visit
     lamp.userData.pose(S.t,{glint:1});
     // the parts of the town say their name the first time you walk in
@@ -1298,6 +1417,6 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{endEpisode(false);o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }

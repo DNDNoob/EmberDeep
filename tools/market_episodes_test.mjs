@@ -1,0 +1,93 @@
+// node tools/market_episodes_test.mjs  -- episodes made from a prompt in the desert market (src/market-episodes.js): the Dungeon AI's tools
+// asked one at a time (the episode's plan, each character, each treasure, the villain, the quest), every answer checked and kept to
+// early-game numbers, a bad answer asked again once and then replaced with a ready-made piece picked from the prompt; the place planned
+// by the Room Builder; the episode's things in the libraries and the pit; and a saved episode checked again on load. No browser.
+import * as E from '../src/market-episodes.js';
+import * as R from '../src/bazaar-rules.js';
+import * as L from '../src/market-library.js';
+import {forgeAsk} from '../src/ai/brain-prompts.js';
+import {mulberry32} from '../src/lib/rng.js';
+const fails=[];const ok=(c,m)=>{if(!c)fails.push(m)};
+
+// ---- no Dungeon AI: the caravan master tells a ready-made story picked from the prompt's words
+ok(E.pickTheme('a ghost in a tomb').title==='The Restless Tomb'&&E.pickTheme('bandits robbed our caravan').title==='The Lost Caravan'&&
+  E.pickTheme('a giant sand worm').title==='The Wyrm Under the Dunes'&&E.pickTheme('stolen gems').title==='The Gem Thief'&&E.pickTheme('the oasis water').title==='The Weeping Oasis','the prompt picks the ready-made story');
+const steps=[];
+let ep=await E.makeEpisode('a cursed oasis spring',{onStep:i=>steps.push(i)});
+ok(steps.join()==='0,1,2,3,4,5','every step is reported in order: '+steps);
+ok(ep.title==='The Weeping Oasis'&&ep.npcs.length===2&&ep.items.length===2&&ep.mob&&ep.quest&&ep.room.text,'a whole episode without the AI');
+ok(Object.values(ep.from).every(v=>v==='preset'),'every part says it was ready-made');
+ok(ep.npcs.every((p,i)=>p.id==='ep'+(i+1)&&p.story&&p.hello&&p.topics.self.length&&p.topics.unheard.length&&p.languages.includes('worldspeech')),'the people are personas the market can talk with');
+ok(ep.items.every(it=>it.id.startsWith('ep-')),'the treasures have episode ids');
+ok(ep.fight.id==='episode'&&ep.fight.foes.length===3&&ep.fight.foes.every(id=>id===ep.mob.id),'a pack of wisps is three foes');
+const kinds=ep.quest.steps.map(s=>s.when.kind+':'+(s.when.who||s.when.where));
+ok(kinds.join()==='talk:ep1,visit:ep-place,win:episode,talk:ep2','the ready-made quest: talk, go, win, tell ('+kinds+')');
+ok(ep.quest.rewards.length===2&&ep.quest.rewards.every(r=>L.itemOf(r.item)),'its rewards are the episode\'s treasures');
+ok(/^the /.test(ep.room.short)&&!/ A pack/.test(ep.quest.steps[2].text),'the place and the fight read well in the steps: '+ep.room.short+' / '+ep.quest.steps[2].text);
+ok((await E.makeEpisode('a cursed oasis spring')).title===ep.title,'the same prompt makes the same story');
+
+// ---- with the Dungeon AI: each tool asked in turn, and its answers kept to early-game numbers
+const asked=[];
+const good={
+  episode:{title:'The Glass Garden',hook:'Someone planted glass flowers in the oasis. They sing at night and nobody can sleep.',place:'a greenhouse full of glass flowers, lanterns and a fountain',
+    characters:[{name:'Lark Fennel',role:'a gardener',want:'the singing to stop'},{name:'Dr. Plume',role:'a nervous botanist',want:'a sample'},{name:'Tiny',role:'a guard',want:'sleep'},{name:'Extra',role:'too many',want:'x'}],
+    villain:{name:'Glass Moth',description:'A moth made of singing glass.',many:false},treasures:[{name:'Moth-wing Cloak',kind:'armor'},{name:'Shard Knife',kind:'weapon'},{name:'Third',kind:'ring'}],
+    quest:{name:'The Singing Garden',goal:'Find the source of the song and silence it.'}},
+  character:q=>({name:'Not '+q.name,role:q.role,story:q.name+' has tended the oasis for years. They know every leaf.',manner:'Soft-spoken.',knows:'The song started after the last caravan.',secret:'They planted the first flower.',hello:'Shh, listen.'}),
+  item:q=>q.kind==='weapon'?{name:q.name,description:'Sharp.',rarity:'Legendary',equipSlot:'weapon',weaponData:{damageDice:[{count:4,sides:12}],damageType:'Electric',weaponType:'Light weapons'},statModifiers:{STR:9}}
+    :{name:q.name,description:'Light as a wing.',rarity:'Epic',equipSlot:'chest',armorData:{rating:6,reduction:3,resist:['Electric']}},
+  mob:()=>({name:'whatever',description:'It sings.',hitPoints:90,ac:20,save:6,attacks:[{name:'Shatter',hitBonus:9,damageDice:[{count:6,sides:12}],damageBonus:9,damageType:'Basic'}],resist:['Basic'],vulnerable:['Electric']}),
+  quest:q=>({name:'x',description:'Go silence the garden.',steps:[{text:'Talk to Lark',when:{kind:'talk',who:'ep1'}},{text:'Rob a bank',when:{kind:'heist'}},{text:'Into the garden',when:{kind:'visit',where:'ep-place'}},{text:'Beat the moth',when:{kind:'win',who:'episode'}}],
+    rewards:[{tier:'Gold',item:'ep-shard-knife'},{tier:'Gold',item:'stormblade'}]}),
+};
+const ai=q=>{asked.push(q);const a=good[q.task];return typeof a==='function'?a(q):a};
+ep=await E.makeEpisode('a singing garden',{ask:ai,crawler:{name:'Andy',level:2,race:'elf',job:'bard'},market:E.marketSummary(['Ossi Dunewalk'])});
+ok(asked.map(q=>q.task).join()==='episode,character,character,character,item,item,mob,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
+for(const q of asked){const a=forgeAsk(q);ok(a&&!/<<\w+>>/.test(a.prompt),'the '+q.task+' prompt is filled in')}
+ok(forgeAsk(asked[0]).prompt.includes('a singing garden')&&forgeAsk(asked[0]).prompt.includes('Andy, a level 2'),'the plan hears the prompt and the crawler');
+ok(Object.values(ep.from).every(v=>v==='ai'),'every part came from the AI');
+ok(ep.npcs.length===3&&ep.npcs[0].name==='Lark Fennel','at most three people, keeping the plan\'s names');
+ok(ep.items.length===2,'at most two treasures');
+const knife=ep.items.find(it=>it.equipSlot==='weapon'),cloak=ep.items.find(it=>it.equipSlot==='chest');
+ok(knife&&knife.rarity==='Rare'&&knife.weaponData.damageDice.length===1&&knife.weaponData.damageDice[0].count===1&&knife.weaponData.damageDice[0].sides<=10&&knife.statModifiers.STR<=2,'a legendary 4d12 knife comes out a Rare 1d10 at most');
+ok(cloak&&cloak.armorData.rating<=2&&(cloak.armorData.reduction|0)<=1,'armor stays small');
+ok(ep.mob.name==='Glass Moth'&&ep.mob.hitPoints<=20&&ep.mob.ac<=14&&ep.mob.attacks.every(a=>a.hitBonus<=4&&a.damageBonus<=2&&a.damageDice[0].count<=2&&a.damageDice[0].sides<=8),'the villain keeps its name and early-game numbers');
+ok(ep.quest.steps.length===3&&!ep.quest.steps.some(s=>s.when.kind==='heist'),'a step the market can\'t notice is dropped');
+ok(ep.quest.rewards.length===1&&ep.quest.rewards[0].item==='ep-shard-knife','only the episode\'s own treasures are rewards');
+const qa=forgeAsk(asked.find(q=>q.task==='quest'));
+ok(qa.prompt.includes('"who":"ep1"')&&qa.prompt.includes('"where":"ep-place"')&&qa.prompt.includes('"who":"episode"'),'the quest tool is given the steps it may use');
+
+// ---- bad answers: asked again once, then the ready-made piece
+const tries={};
+ep=await E.makeEpisode('a ghost in the tomb',{ask:q=>{tries[q.task]=(tries[q.task]|0)+1;return {nonsense:true}}});
+ok(tries.episode===2&&tries.mob===2&&tries.quest===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
+ok(ep.title==='The Restless Tomb'&&Object.values(ep.from).every(v=>v==='preset'),'then the ready-made tomb story');
+const quiet={};
+await E.makeEpisode('x',{ask:q=>{quiet[q.task]=(quiet[q.task]|0)+1;return null}});
+ok(quiet.episode===1,'no answer at all is not asked again');
+const quest=good.quest;good.quest=()=>({name:'Bad',steps:[{text:'Talk to a stranger',when:{kind:'talk',who:'ossi'}},{text:'Go',when:{kind:'visit',where:'ep-place'}}]});
+ep=await E.makeEpisode('a singing garden',{ask:ai});good.quest=quest;
+ok(ep.from.quest==='preset'&&ep.quest.steps.some(s=>s.when.kind==='win'),'a quest without the fight falls back to the ready-made one');
+
+// ---- the episode's things in the libraries and the pit
+L.useEpisode(E.episodeLibrary(ep));
+ok(L.itemOf(ep.items[0].id)&&L.mobOf(ep.mob.id)&&L.fightOf('episode')&&L.allFights().length===L.PIT_FIGHTS.length+1,'the episode joins the libraries and the pit');
+const c=R.newCrawler(mulberry32(3),{job:'brawler'});c.made=true;c.level=2;
+const rng=mulberry32(11);let B=R.startBout(c,rng,{fight:'episode'});
+ok(B.foes.length===1&&B.foes[0].name==='Glass Moth','a bout against the episode\'s villain');
+for(let i=0;i<60&&!B.over;i++)R.boutAction(B,c,'attack',rng);
+ok(B.over,'the bout ends ('+B.over+')');
+L.useEpisode(null);ok(!L.itemOf(ep.items[0].id)&&!L.fightOf('episode'),'and leaves with it');
+
+// ---- a saved episode is checked again
+const saved=JSON.parse(JSON.stringify(ep));
+const back=E.cleanEpisode(saved);
+ok(back&&back.title===ep.title&&back.npcs.length===ep.npcs.length&&back.quest.steps.length===ep.quest.steps.length&&back.items.length===ep.items.length,'a saved episode comes back whole');
+ok(L.fightOf('episode'),'loading it puts its things back');
+const tampered=JSON.parse(JSON.stringify(ep));tampered.mob.hitPoints=999;tampered.npcs[0].story='<script>x</script> hi';
+const t=E.cleanEpisode(tampered);ok(t&&t.mob.hitPoints<=20&&!t.npcs[0].story.includes('<'),'an edited save is kept to the same limits');
+ok(E.cleanEpisode({v:1})===null&&E.cleanEpisode(null)===null&&E.cleanEpisode({...saved,mob:{name:'x'}})===null,'a broken save is dropped');
+L.useEpisode(null);
+
+if(fails.length){console.log('market_episodes_test FAILED');for(const f of fails)console.log(' - '+f);process.exit(1)}
+console.log('market_episodes_test ok: '+asked.length+' tool asks checked');

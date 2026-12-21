@@ -7,7 +7,7 @@ import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
 import {upgraded,upgradeKind} from './market-forge.js';
-import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,lootMob,lootingLevel,smashChance} from './market-library.js';
+import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,fightOf,allFights,lootMob,lootingLevel,smashChance} from './market-library.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -140,7 +140,7 @@ export const BOXES=[
 export const boxOf=id=>BOXES.find(b=>b.id===id)||null;
 // The items themselves are in the library (src/market-library.js), in the DnD app's shape: equipSlot, statModifiers, armorData,
 // weaponData, and abilities such as a potion's Quaff. lootTier says which boxes they come from.
-export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,mobOf};
+export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,fightOf,allFights,mobOf};
 const pick=(rng,list)=>list[Math.floor(rng()*list.length)];
 export function rollLoot(rng,boxId){
   const box=boxOf(boxId);if(!box)return [];
@@ -595,7 +595,7 @@ export function armorWorn(c){
 }
 export function startBout(c,rng,{fight='gravel',ask=false}={}){
   cleanGear(c);
-  const plan=PIT_FIGHTS.find(f=>f.id===fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
+  const plan=fightOf(fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
   const you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c),cond:[]};
   const seen={},foes=plan.foes.map(id=>{const n=seen[id]=(seen[id]|0)+1,f=foeFor(c,id,n-1);if(plan.foes.filter(x=>x===id).length>1)f.name+=' '+n;return f});
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX');
@@ -648,7 +648,7 @@ function endBout(B,c,how,src){
   if(how!=='lost')bump(c,'combatsSurvived');
   if(how==='won'){
     bump(c,'combatEndingBlows');
-    const last=B.foes.length>1?'the last of '+(PIT_FIGHTS.find(f=>f.id===B.fight)?.name||'them'):B.foe.name;
+    const last=B.foes.length>1?'the last of '+(fightOf(B.fight)?.name||'them'):B.foe.name;
     addMoment(c,'Landed the final blow on '+last+(src?' with '+src.name:''));
     B.log.push('You win.');
   }

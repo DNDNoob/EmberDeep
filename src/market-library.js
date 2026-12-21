@@ -132,13 +132,28 @@ export const PIT_FIGHTS=[
 
 /* ---------- lookups, with entries made later beside the built-ins ---------- */
 const custom={items:[],spells:[],abilities:[],mobs:[]};
-const find=(list,extra,id)=>list.find(x=>x.id===id)||extra.find(x=>x.id===id)||null;
-export const itemOf=id=>find(ITEMS,custom.items,id);
+// what the episode now running added (src/market-episodes.js): its treasures, its villain and its pit fight
+const episode={items:[],mobs:[],fights:[]};
+const find=(list,extra,id,more=[])=>list.find(x=>x.id===id)||extra.find(x=>x.id===id)||more.find(x=>x.id===id)||null;
+export const itemOf=id=>find(ITEMS,custom.items,id,episode.items);
 export const spellOf=id=>find(SPELLS,custom.spells,id);
 export const abilityOf=id=>find(ABILITIES,custom.abilities,id);
-export const mobOf=id=>find(MOBS,custom.mobs,id);
-export const allMobs=()=>[...MOBS,...custom.mobs];
-export const allItems=()=>[...ITEMS,...custom.items];
+export const mobOf=id=>find(MOBS,custom.mobs,id,episode.mobs);
+export const allMobs=()=>[...MOBS,...custom.mobs,...episode.mobs];
+export const allItems=()=>[...ITEMS,...custom.items,...episode.items];
+export const allFights=()=>[...PIT_FIGHTS,...episode.fights];
+export const fightOf=id=>allFights().find(f=>f.id===id)||null;
+// put an episode's things beside the built-ins ({items, mobs, fights}); null takes them away. Entries are checked again here.
+export function useEpisode(ep){
+  episode.items=[];episode.mobs=[];episode.fights=[];
+  for(const it of ep?.items||[]){const c=cleanItem(it);if(c&&!itemOf(c.id))episode.items.push(c)}
+  for(const m of ep?.mobs||[]){const c=cleanMob(m);if(c&&!mobOf(c.id))episode.mobs.push(c)}
+  for(const f of ep?.fights||[]){
+    const foes=(Array.isArray(f?.foes)?f.foes:[]).filter(id=>mobOf(id)).slice(0,3);
+    if(typeof f?.id==='string'&&foes.length&&!fightOf(f.id))episode.fights.push({id:f.id,name:String(f.name||mobOf(foes[0]).name).slice(0,48),foes,level:Math.max(1,Math.min(3,f.level|0||1)),episode:true});
+  }
+  return {items:episode.items.slice(),mobs:episode.mobs.slice(),fights:episode.fights.slice()};
+}
 export const allSpells=()=>[...SPELLS,...custom.spells];
 export const allAbilities=()=>[...ABILITIES,...custom.abilities];
 // put a saved custom library ({items,spells,abilities}) beside the built-ins; bad entries are dropped
