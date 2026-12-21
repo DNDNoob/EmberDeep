@@ -426,6 +426,10 @@
   #phone [data-phone-chat] > div{padding:3px 0}
   #phone [data-phone-chat-form]{display:flex;gap:6px}
   #phone [data-phone-chat-input]{flex:1;min-width:0;text-align:left}
+  #phone [data-phone-room] ul{list-style:none;margin:8px 0;padding:0}
+  #phone [data-phone-room] li{padding:5px 0;border-top:1px solid #2b4440}
+  #phone [data-phone-room] .phone-controls{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  #phone [data-phone-room] h4{margin:10px 0 2px;font-size:13px;color:#b1e1c3}
   #phone [data-phone-trial]{margin-top:10px;background:#b1e1c3;color:#122a23;border-color:#b1e1c3}
   #phone [data-phone-trial-note]{margin-top:5px}
   #phone .phone-mob{display:flex;align-items:center;gap:9px;margin:0 0 8px;font-size:12px;color:#afc8bd}
@@ -471,7 +475,10 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <button type="button" data-phone-tab="news">Update Log</button>
     <button type="button" data-phone-tab="chat">Chat</button>
     <button type="button" data-phone-tab="calls">Calls</button>
+    <button type="button" data-phone-tab="room" hidden>Room app</button>
   </nav>
+  <!-- a strange-door room's own app (the desert market's Crawler), drawn by the room while you are inside it -->
+  <section data-phone-panel="room" data-phone-room hidden></section>
   <section data-phone-panel="archive">
     <label class="phone-mob">Species <select data-phone-mob></select></label>
     <div class="phone-heading"><div><h3 data-phone-species>Unidentified</h3><p data-phone-scope></p></div><div data-phone-percent>0%</div></div>

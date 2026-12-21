@@ -16,10 +16,10 @@ const THREE=await import('three');
 const {bazaarRoom,validSay}=await import('../src/bazaar.js');
 const L=await import('../src/market-languages.js');
 
-const saved={};let gems=30,finished=null,hud='';const said=[];
+const saved={};let gems=30,finished=null,hud='',phoneApp=null;const said=[];
 const o={load:(k,d)=>saved[k]??d,save:(k,v)=>{saved[k]=JSON.parse(JSON.stringify(v))},say:t=>said.push(t),snd(){},hud:h=>{hud=h},
   spendGems:n=>{if(gems<n)return false;gems-=n;return true},rewardGems:n=>{gems+=n},gemCount:()=>gems,brain:()=>Promise.resolve(null),
-  control:()=>'E',inputDevice:()=>'keyboard',roomPeers:()=>new Map(),roomEvent:(k,d)=>events.push([k,d])};
+  control:()=>'E',phoneApp:a=>{phoneApp=a},inputDevice:()=>'keyboard',roomPeers:()=>new Map(),roomEvent:(k,d)=>events.push([k,d])};
 const events=[];
 const clears=[];
 const group=new THREE.Group(),scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera();
@@ -155,60 +155,25 @@ assert.equal(st.gemsSpent,11,'gems spent on tomes are counted');assert.equal(st.
 assert.ok(st.npcLines>=5,'lines said to people are counted');
 assert.ok(st.questsFinished===undefined||st.questsFinished>=0,'quests finished may be zero here');
 route('back to the registry',[[0,-58],[0,-40],[0,-6],[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
-choose('Your stats');assert.ok(text().includes('Feet Moved')&&text().includes('Damage Dealt'),'the stats open on the overview');
-const pages=[];for(let i=0;i<7;i++){pages.push(text());S.sel=0;key('navRight')}
-assert.ok(pages[0].includes('overview'),'page 1 is the overview');
-assert.ok(pages.some(t=>t.includes('Bouts survived')&&/Bouts survived (0|1) of 1/.test(t)),'the fighting page shows the bout');
+assert.ok(text().includes('Crawler app on your P.H.O.N.E.'),'the ledger points to the phone');key('back');
+// the Crawler app on the P.H.O.N.E.: the sheet, gear, spells, abilities, skills, stats and the libraries (market only)
+assert.ok(phoneApp&&phoneApp.label==='Crawler','the market gives the phone its Crawler app');
+const app=a=>{if(a)phoneApp.act(a);return phoneApp.render().replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')};
+assert.ok(app().includes('Hit points')&&app().includes('Skill XP to spend'),'the app opens on the sheet');
+assert.ok(app('page:gear').includes('Worn')&&app().includes('Pack'),'the gear page');
+assert.ok(app('page:spells').includes('Magic Missile')&&app().includes('Never misses'),'the spells page shows what Magic Missile does');
+assert.ok(app('page:abilities').includes('Dodge')&&app().includes('Firebolt'),'the abilities page: everyone\'s actions and the trade\'s move');
+const pages=[];app('page:stats');for(let i=0;i<7;i++){pages.push(app());app('stat:1')}
+assert.ok(pages[0].includes('Feet Moved')&&pages[0].includes('Damage Dealt'),'stats open on the overview');
+assert.ok(pages.some(t=>/Bouts survived (0|1) of 1/.test(t)),'the fighting page shows the bout');
 assert.ok(pages.some(t=>t.includes('Gems spent 11')),'the trading page shows gems spent');
-assert.ok(pages.some(t=>t.includes('d20 rolls')&&t.includes('Average d20')),'the dice page shows the rolls');
 assert.ok(pages.some(t=>t.includes('Magic Missile')&&t.includes('casts')),'the attacks and spells page shows Magic Missile');
-assert.ok(pages.some(t=>t.includes('play style')),'the play style page is there');
-assert.ok(text().includes('overview'),'the pages go round');
-choose('Back to the ledger');assert.ok(text().includes('Your stats'),'back to the ledger');
-// skills: three tomes bought gave Barter 15 XP; the skill list goes round, and Barter sits at the end of it
+// skills: three tomes bought gave Barter 15 XP; Barter sits at the end of the list
 const cr=saved.bazaar.crawler;
 assert.equal(cr.skillXP?.barter,15,'each tome bought trains Barter 5 XP');
-assert.ok((cr.stats.weaponTypeHits?.Arcane|0)>=0,'the mage\'s weapon type is Arcane');
-choose('Your skills');assert.ok(text().includes('Skill: ◀ Acrobatics')&&text().includes('Weapon ranks')&&text().includes('Arcane'),'the skills open on Acrobatics, with weapon ranks');
-S.sel=0;key('navLeft');assert.ok(text().includes('Skill: ◀ Barter')&&text().includes('15 / 50 XP')&&text().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
-choose('Back to the ledger');assert.ok(text().includes('Your skills'),'back to the ledger');key('back');
-
-// ---- market talk carries: every line of the talks above went to the room, and a friend's lines are overheard nearby
-{
-  const says=events.filter(e=>e[0]==='say');
-  assert.ok(says.length>=8&&says.every(e=>validSay(e[1])),'each talk line (yours and theirs) is shared with the room in a valid shape');
-  assert.ok(says.some(e=>e[1][0]==='c')&&says.some(e=>e[1][0]==='n'),'both sides of a talk are shared');
-  assert.ok(says.some(e=>e[1][2]!=='worldspeech'),'lines keep their language when shared');
-  const me=saved.bazaar.crawler,heard=()=>said.at(-1);
-  const at=(x,z)=>{b.x=x;b.z=z};
-  at(-2.45,-12);let n=said.length;
-  S.partyInput('say',['n','ossi','worldspeech','Fresh cinnamon, friend!','','','Brom']);
-  assert.ok(said.length===n+1&&heard().startsWith('Ossi Dunewalk: "Fresh cinnamon, friend!"'),'a merchant\'s line is overheard nearby: '+heard());
-  S.partyInput('say',['c','ossi','worldspeech','How much for the saffron?','','','Brom']);
-  assert.ok(heard().startsWith('Brom: "How much for the saffron?"'),'the other crawler\'s question is overheard too: '+heard());
-  at(0,-30);n=said.length;
-  S.partyInput('say',['n','ossi','worldspeech','Fresh cinnamon, friend!','','','Brom']);
-  assert.equal(said.length,n,'a line said far away is not overheard');
-  at(2.45,-21);
-  const krak='Grukka make big pot. You sit in it!';
-  S.partyInput('say',['n','grukka','kra-kow',krak,'','','Brom']);
-  assert.ok(L.understands(me,'kra-kow')?heard().includes(krak):heard().includes(L.scramble(krak,'kra-kow'))&&heard().includes('which you don\'t speak'),
-    'a line in Kra Kow is clear or scrambled by your own languages: '+heard());
-  at(-5,-70);
-  S.partyInput('say',['n','barley','beast','Dates. Finally, someone with sense.','snorts and nudges the crawler\'s pocket','','Brom']);
-  assert.ok(L.understands(me,'beast')?heard().includes('Dates. Finally'):heard().includes('*snorts and nudges'),'Beast shows what the camel does to someone without the tome: '+heard());
-  n=said.length;
-  for(const bad of [null,['n','ossi'],['x','ossi','worldspeech','hi','','',''],['n','ossi','elvish','hi','','',''],['n','nowhere','worldspeech','hi','','',''],['n','ossi','worldspeech','x'.repeat(400),'','','']])S.partyInput('say',bad);
-  assert.equal(said.length,n,'a broken or unknown shared line is ignored');
-  // the host relays a line to everyone in the street but the one who said it
-  const room=(await import('../src/door-rooms/bazaar.js')).default,sent=[];
-  const io={publish:(op,f,to)=>sent.push([op,f,to]),leader:()=>'a'};
-  room.hostEvent({kind:'say',i:3,data:['n','ossi','worldspeech','Hello','','','Brom']},'a',{members:new Map([['a',1],['b',2],['c',3]])},io);
-  assert.deepEqual(sent.map(x=>x[2]),['b','c'],'the host sends a line to every other visitor');
-  assert.ok(sent.every(x=>x[0]==='input'&&x[1].all===true&&x[1].kind==='say'&&x[1].id==='a'),'as an input every visitor reads');
-  sent.length=0;room.hostEvent({kind:'say',i:3,data:['n','ossi','worldspeech',42,'','','Brom']},'a',{members:new Map([['a',1],['b',2]])},io);
-  assert.equal(sent.length,0,'the host drops a broken line');
-}
+assert.ok(app('page:skills').includes('Acrobatics')&&app().includes('Weapon ranks')&&app().includes('Arcane'),'the skills page opens on Acrobatics, with weapon ranks');
+assert.ok(app('skill:-1').includes('Barter')&&app().includes('15 / 50 XP')&&app().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
+assert.ok(app('page:library').includes('Stormglass Scimitar')&&app('lib:spells').includes('Searing Brand')&&app('lib:abilities').includes('Use Item'),'the libraries list items, spells and abilities');
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

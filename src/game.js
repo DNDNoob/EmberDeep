@@ -1863,7 +1863,10 @@ const fieldworkChoice=$('fieldworkRoom');
 for(const [id,{name}] of Object.entries(DOOR_FIELDWORK))fieldworkChoice.add(new Option(name,id));
 let fieldworkStatus='';
 const activeFieldwork=()=>state==='room'&&fieldVisit&&ROOMS.active&&!ROOMS.watching&&!loading;
-const canUsePhone=()=>!!(hasMobArchive()&&state==='play'||activeFieldwork()&&!roomPaused)&&!loading&&!P.down&&!P.ko&&!activeStation&&!chatOpen;
+// a room may add its own app to the P.H.O.N.E. (the desert market's Crawler); the phone opens in that room for it
+let roomPhoneApp=null;
+const roomAppActive=()=>!!roomPhoneApp&&state==='room'&&ROOMS.active&&!ROOMS.watching&&!loading;
+const canUsePhone=()=>!!(hasMobArchive()&&state==='play'||(activeFieldwork()||roomAppActive())&&!roomPaused)&&!loading&&!P.down&&!P.ko&&!activeStation&&!chatOpen;
 const fieldworkEvidence=id=>archiveRun?.mastery===id?archiveRun.evidence:fieldworkEntry(personalFieldwork,sharedFieldwork,id);
 
 function drawFieldwork(){
@@ -1981,7 +1984,8 @@ const phone=createPhone($('phone'),$('phoneOpen'),{
     phoneHadLock=document.pointerLockElement===canvas;
     if(phoneHadLock){usingLock=false;document.exitPointerLock()}
     W.hold=false;freeInput();
-    if(activeFieldwork()){fieldworkChoice.value=fieldVisit.id;phone.select('fieldwork');drawFieldwork()}
+    if(roomAppActive()&&phone.roomApp)phone.select('room');
+    else if(activeFieldwork()){fieldworkChoice.value=fieldVisit.id;phone.select('fieldwork');drawFieldwork()}
     else if(mobRecorder)requestMobRecorder('resume');
   },
   onClose(restore){
@@ -2000,7 +2004,8 @@ const phone=createPhone($('phone'),$('phoneOpen'),{
   },
   onChat:sendChatMessage,
   onTrial:requestResearchTrial,
-  onCall(action,id){initAudio();phoneCalls.action(action,id)}
+  onCall(action,id){initAudio();phoneCalls.action(action,id)},
+  onRoomAct(act){initAudio();roomPhoneApp?.act?.(act)}
 });
 function refreshPhoneSettings(){
   phoneRoomSettings.hidden=!MP.on;
@@ -5752,6 +5757,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
     }
   },
   roomEvent:(kind,data)=>doorVisit&&doorRequest('event',{i:doorVisit.i,ticket:doorVisit.ticket,kind,data}),
+  // a room's own P.H.O.N.E. app ({label, render() -> html, act(name)}), or null when it leaves; phoneRedraw draws it again
+  phoneApp:app=>{roomPhoneApp=app||null},phoneRedraw:()=>phone.redrawRoom(),phoneOpen:()=>phone.open&&phone.roomApp===roomPhoneApp&&!!roomPhoneApp,
   roomPeers:()=>doorVisit?.poses||lobbyRoom?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
   mooseTableFocus:on=>{
     document.body.classList.toggle('moose-table',on);mouseL=false;
@@ -9707,6 +9714,7 @@ function step(now){
   if(!$('phoneRing').hidden)setText('phoneRing',phoneCalls.incoming?'Incoming call':'Call active');
   if(phone.open)phone.calls(phoneCalls.present());
   phone.available(phoneAvailable);
+  phone.room(roomAppActive()?roomPhoneApp:null);
   if(lobbyPaused&&(state!=='title'||activeStation||loading))lobbyPauseHide(false);
   if(roomPaused&&state!=='room')roomPauseHide(false);
   if(loading){mpTick(raw);return raw}
