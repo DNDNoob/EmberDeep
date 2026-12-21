@@ -25,8 +25,8 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
 import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
-import {makeEpisode,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary} from './market-episodes.js';
-import {placeSpec,SKIES,CREATURES} from './market-places.js';
+import {makeEpisode,planEpisode,revisePlan,cleanPlan,PLAN_STEPS,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary} from './market-episodes.js';
+import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
 import {createSky} from './market-skies.js';
 import {createRoomBuild} from './room-builder/build.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
@@ -637,7 +637,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // which the Storyteller hands you; and the place, which the Room Builder builds far out in the dunes, reached through the blue tent.
   // Only one episode at a time; a new one ends the old one. Market only, like everything else here.
   const EP_SPOTS=[[4.3,-71.6],[-5.7,-62.6],[6.2,-74.2]],PLACE={x:600,z:0},TENT={x:11,z:-69.5,r:2.7};
-  const EP={ep:null,npcs:[],build:null,making:null};
+  const EP={ep:null,npcs:[],build:null,making:null,planning:null,plan:null};
   const STORY_IDEAS=['a ghost haunting the old tomb under the library','a caravan that went missing on the dune road','a giant sand worm shaking the market at night',
     'a thief stealing gems with sticky paws','the oasis spring has turned to salt'];
   const epQuestState=()=>questState(C,'ep-quest');
@@ -663,19 +663,51 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(fresh){takeQuest(C,'ep-quest');discover(C,'mobs',ep.mob.id,SEEN);for(const it of ep.items)discover(C,'items',it.id,SEEN)}
     drawBoard();
   }
-  function makeStory(prompt){
-    if(EP.making)return;
-    const text=String(prompt||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
-    endEpisode(true);D.episode=null;save();
-    EP.making={step:0,text};o.snd('shardHum');
-    const market=marketSummary(Object.values(PERSONAS).filter(P=>!P.episode).map(P=>P.name));
-    makeEpisode(text,{ask:q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null),crawler:C,market,onStep:i=>{if(EP.making)EP.making.step=i}}).then(ep=>{
+  const forgeAsk=q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null);
+  const marketNow=()=>marketSummary(Object.values(PERSONAS).filter(P=>!P.episode).map(P=>P.name));
+  // make the whole episode now, from a prompt or from a plan agreed in plan mode
+  function makeStory(prompt,plan=null){
+    if(EP.making||EP.planning)return;
+    const text=String(prompt||plan?.idea||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
+    endEpisode(true);D.episode=null;
+    if(plan){EP.plan=null;D.plan=null}
+    save();
+    EP.making={step:plan?2:0,text};o.snd('shardHum');S.sub='';
+    makeEpisode(text,{ask:forgeAsk,crawler:C,market:marketNow(),plan,fabricator:!!o.fabricatorReady?.(),onStep:i=>{if(EP.making)EP.making.step=i}}).then(ep=>{
       EP.making=null;if(A.watching)return;
       D.episode=ep;startEpisode(ep,true);save();o.snd('ding');
       const ai=Object.values(ep.from).filter(v=>v==='ai').length;
       S.sub=ai?'':'The Dungeon AI was quiet, so the caravan master told it from memory.';
       say('A caravan rolls in: '+ep.title+'.',3.5);
     }).catch(()=>{EP.making=null;S.sub='The story got lost in the sand. Try again?'});
+  }
+  // plan mode: the premise and outline first, changed in the player's own words until it is right, then built
+  function startPlan(idea,take=0){
+    if(EP.making||EP.planning)return;
+    const text=String(idea||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
+    EP.planning={step:0,text,steps:PLAN_STEPS};S.sub='';o.snd('shardHum');
+    planEpisode(text,{ask:forgeAsk,crawler:C,market:marketNow(),take,onStep:i=>{if(EP.planning)EP.planning.step=i}}).then(p=>{
+      EP.planning=null;if(A.watching)return;EP.plan=p;D.plan=p;save();o.snd('ding');
+      S.sub=Object.values(p.from).includes('ai')?'':'The Dungeon AI was quiet, so this plan is one of the caravan master\'s old stories.';
+    }).catch(()=>{EP.planning=null;S.sub='The plan got lost in the sand. Try again?'});
+  }
+  function changePlan(words){
+    if(!EP.plan||EP.planning||!words)return;
+    EP.planning={step:0,text:words,steps:['Rewriting the plan']};S.sub='';o.snd('key');
+    revisePlan(EP.plan,words,{ask:forgeAsk,market:marketNow()}).then(p=>{
+      EP.planning=null;if(A.watching)return;
+      if(p){EP.plan=p;D.plan=p;save();o.snd('ding');S.sub=esc(p.changed)}
+      else S.sub='The Dungeon AI is quiet, so the plan can\'t change that way right now. Words about the sky or the size still work, like "at night" or "huge".';
+    }).catch(()=>{EP.planning=null;S.sub='The change got lost in the sand. Try again?'});
+  }
+  function planBody(p){
+    const P=p.premise,O=p.outline,line=(k,v)=>'<br><small><b>'+k+':</b> '+v+'</small>';
+    return '<b>'+esc(O.title)+'</b> <small>('+esc(P.tone)+')</small><br>'+esc(P.pitch)+
+      line('Setting',esc(P.setting))+line('The people',O.characters.map(c=>esc(c.name)+', '+esc(c.role)).join('; '))+
+      line('The villain',esc(O.villain.name)+(O.villain.many?' (a pack)':'')+', '+esc(O.villain.description))+
+      line('Treasures',O.treasures.map(t=>esc(t.name)+' ('+t.kind+')').join(', '))+
+      line('The place',(P.size?esc(SIZES[P.size].name):'Any size')+', '+(P.sky?esc(SKIES[P.sky].name).toLowerCase():'any sky')+'. '+esc(O.place))+
+      line('The story',P.beats.map((b,i)=>(i+1)+'. '+esc(b)).join(' '))+line('Twist',esc(P.twist))+line('The job',esc(O.quest.name)+': '+esc(O.quest.goal));
   }
   // The place: built the first time you walk in, far out in the dunes, from the place tool's plan (src/market-places.js): the Room
   // Builder makes the room and its catalog props, the mob catalog's creatures wander it, the Fabricator builds its custom props from
@@ -796,16 +828,32 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function storyPanel(){
     const title='The Storyteller',who='the caravan master';
     if(!signed())return {title,who,line:'"Stories are for crawlers with names. Sign at the registry, then come sit by the fire."',rows:[{label:'Step back',act:close}]};
-    if(EP.making)return {title,who,line:'"Give me a moment. The good ones take a while to remember."',
-      body:EPISODE_STEPS.map((t,i)=>(i<EP.making.step?'✓ ':i===EP.making.step?'… ':'○ ')+esc(t)).join('<br>')+'<br><small>The Dungeon AI is making it: '+esc(EP.making.text)+'</small>',
-      rows:[{label:'Step back (it keeps going)',act:close}]};
-    const typing=S.typing&&S.writing==='episode';
-    const ask={label:typing?'Tell it':'Tell me a story about…',act:()=>{if(typing)sendTyped();else{S.writing='episode';S.typing=true;S.focusSay=true}}};
+    const busy=EP.making||EP.planning;
+    if(busy){const steps=EP.making?EPISODE_STEPS:EP.planning.steps;
+      return {title,who,line:EP.making?'"Give me a moment. The good ones take a while to remember."':'"Let me think that through."',
+        body:steps.map((t,i)=>(i<busy.step?'✓ ':i===busy.step?'… ':'○ ')+esc(t)).join('<br>')+'<br><small>The Dungeon AI is working on: '+esc(busy.text)+'</small>',
+        rows:[{label:'Step back (it keeps going)',act:close}]}}
+    // a typed line goes to whichever of these asked for it
+    const typing=S.typing&&['episode','plan','revise'].includes(S.writing)?S.writing:null;
+    const box=hint=>'<input id="bzSay" class="bz-say" type="text" maxlength="'+MAX_PROMPT+'" autocomplete="off" spellcheck="false" placeholder="'+hint+'">';
+    const input=typing==='episode'?box('What should the story be about? Press Enter'):typing==='plan'?box('Your idea, in a few words. Press Enter'):typing==='revise'?box('What should change? Press Enter'):'';
+    const typeRow=(kind,label,send)=>({label:typing===kind?send:label,act:()=>{if(typing===kind)sendTyped();else{S.writing=kind;S.typing=true;S.focusSay=true}}});
+    const quick=typeRow('episode','Tell me a story about…','Tell it'),plan=typeRow('plan','Plan one with me…','Start planning');
     const surprise={label:'Surprise me',act:()=>makeStory('')};
-    const input=typing?'<input id="bzSay" class="bz-say" type="text" maxlength="'+MAX_PROMPT+'" autocomplete="off" spellcheck="false" placeholder="What should the story be about? Press Enter">':'';
+    // plan mode: the plan, and ways to change it
+    if(EP.plan){
+      const p=EP.plan;
+      return {title,who:'planning an episode',line:'"Here is how I see it. Tell me what to change, or say the word and I\'ll send for the caravan."',
+        body:planBody(p)+input,rows:[
+          {label:'Build this episode',act:()=>makeStory(null,p)},
+          typeRow('revise','Change something…','Send the change'),
+          {label:'A different take',act:()=>startPlan(p.idea,(p.take|0)+1)},
+          {label:'Drop the plan',act:()=>{EP.plan=null;D.plan=null;S.sub='';save()}},
+          {label:'Step back',act:close}]};
+    }
     const ep=EP.ep;
     if(!ep)return {title,who,line:'"Every caravan brings a story. Tell me what kind you want, and the next one will bring it to the market."',
-      body:input+'<small>The Dungeon AI makes the characters, treasures, villain, quest and place.</small>',rows:[ask,surprise,{label:'Step back',act:close}]};
+      body:input+'<small>Tell me, and the Dungeon AI makes it all at once. Plan it with me, and you see the plan first and change what you like.</small>',rows:[quick,plan,surprise,{label:'Step back',act:close}]};
     const q=questOf('ep-quest'),st=epQuestState();
     const fab=ep.place.fabricate.map(f=>esc(f.prompt)).join(', ');
     const body='<b>'+esc(ep.title)+'</b><br>'+esc(ep.hook)+'<br><small>In the yard: '+ep.npcs.map(n=>esc(n.name)+', '+esc(n.role)).join('; ')+'</small>'+
@@ -816,11 +864,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const rows=[];
     if(st===undefined&&q)rows.push({label:'Take the job',act:()=>{takeQuest(C,'ep-quest');o.snd('key');save();drawBoard()}});
     rows.push({label:'Go to '+esc(ep.room.short)+' (the blue tent)',act:enterPlace});
-    if(S.confirmNew)rows.push(ask,surprise,{label:'Keep this story',act:()=>{S.confirmNew=false;S.writing=null;S.typing=false}});
+    if(S.confirmNew)rows.push(quick,plan,surprise,{label:'Keep this story',act:()=>{S.confirmNew=false;S.writing=null;S.typing=false}});
     else rows.push({label:'Start a new story…',act:()=>{S.confirmNew=true;o.snd('key')}});
     rows.push({label:'Step back',act:close});
     return {title,who,line:st==='paid'?'"That one is told. Want another?"':'"'+ep.title+'. Go on, the story will not finish itself."',body,rows};
   }
+  {const p=cleanPlan(D.plan);EP.plan=p;if(!p)D.plan=null}
   {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
   /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
   // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
@@ -1307,9 +1356,11 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function sendTyped(){
     const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
-    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,S.writing==='episode'?MAX_PROMPT:140);
-    // a story asked of the Storyteller
-    if(S.writing==='episode'){if(el)el.value='';S.draft='';S.writing=null;S.typing=false;S.confirmNew=false;if(text)makeStory(text);return}
+    const story=['episode','plan','revise'].includes(S.writing)?S.writing:null;
+    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,story?MAX_PROMPT:140);
+    // the Storyteller: a story to make now, an idea to plan, or a change to the plan
+    if(story){if(el)el.value='';S.draft='';S.writing=null;S.typing=false;S.confirmNew=false;
+      if(text)(story==='episode'?makeStory:story==='plan'?startPlan:changePlan)(text);return}
     // a story answer written at the registry
     if(S.writing){if(writeStory(C,S.writing,text)){o.snd('key');save()}if(el)el.value='';S.draft='';S.writing=null;S.typing=false;return}
     if(!text||!S.station||S.asking)return;

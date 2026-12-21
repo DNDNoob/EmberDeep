@@ -14,7 +14,7 @@ ok(E.pickTheme('a ghost in a tomb').title==='The Restless Tomb'&&E.pickTheme('ba
   E.pickTheme('a giant sand worm').title==='The Wyrm Under the Dunes'&&E.pickTheme('stolen gems').title==='The Gem Thief'&&E.pickTheme('the oasis water').title==='The Weeping Oasis','the prompt picks the ready-made story');
 const steps=[];
 let ep=await E.makeEpisode('a cursed oasis spring',{onStep:i=>steps.push(i)});
-ok(steps.join()==='0,1,2,3,4,5','every step is reported in order: '+steps);
+ok(steps.join()==='0,1,2,3,4,5,6','every step is reported in order: '+steps);
 ok(ep.title==='The Weeping Oasis'&&ep.npcs.length===2&&ep.items.length===2&&ep.mob&&ep.quest&&ep.room.text,'a whole episode without the AI');
 ok(Object.values(ep.from).every(v=>v==='preset'),'every part says it was ready-made');
 ok(ep.npcs.every((p,i)=>p.id==='ep'+(i+1)&&p.story&&p.hello&&p.topics.self.length&&p.topics.unheard.length&&p.languages.includes('worldspeech')),'the people are personas the market can talk with');
@@ -29,6 +29,8 @@ ok((await E.makeEpisode('a cursed oasis spring')).title===ep.title,'the same pro
 // ---- with the Dungeon AI: each tool asked in turn, and its answers kept to early-game numbers
 const asked=[];
 const good={
+  premise:{tone:'mysterious',pitch:'Glass flowers in the oasis sing all night.',setting:'A greenhouse of glass and lanterns. It smells of wet stone.',conflict:'Nobody can sleep, and the caravans will stop coming.',
+    twist:'The gardener planted the first flower to call home a lost moth.',beats:['Lark asks for help.','The song grows louder in the greenhouse.','The moth is beaten in the pit.'],sky:'sunset',size:'large'},
   episode:{title:'The Glass Garden',hook:'Someone planted glass flowers in the oasis. They sing at night and nobody can sleep.',place:'a greenhouse full of glass flowers, lanterns and a fountain',
     characters:[{name:'Lark Fennel',role:'a gardener',want:'the singing to stop'},{name:'Dr. Plume',role:'a nervous botanist',want:'a sample'},{name:'Tiny',role:'a guard',want:'sleep'},{name:'Extra',role:'too many',want:'x'}],
     villain:{name:'Glass Moth',description:'A moth made of singing glass.',many:false},treasures:[{name:'Moth-wing Cloak',kind:'armor'},{name:'Shard Knife',kind:'weapon'},{name:'Third',kind:'ring'}],
@@ -43,10 +45,14 @@ const good={
     rewards:[{tier:'Gold',item:'ep-shard-knife'},{tier:'Gold',item:'stormblade'}]}),
 };
 const ai=q=>{asked.push(q);const a=good[q.task];return typeof a==='function'?a(q):a};
-ep=await E.makeEpisode('a singing garden',{ask:ai,crawler:{name:'Andy',level:2,race:'elf',job:'bard'},market:E.marketSummary(['Ossi Dunewalk'])});
-ok(asked.map(q=>q.task).join()==='episode,character,character,character,item,item,mob,place,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
+ep=await E.makeEpisode('a singing garden',{ask:ai,crawler:{name:'Andy',level:2,race:'elf',job:'bard'},market:E.marketSummary(['Ossi Dunewalk']),fabricator:true});
+ok(asked.map(q=>q.task).join()==='premise,episode,character,character,character,item,item,mob,place,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
 for(const q of asked){const a=forgeAsk(q);ok(a&&!/<<\w+>>/.test(a.prompt),'the '+q.task+' prompt is filled in')}
-ok(forgeAsk(asked[0]).prompt.includes('a singing garden')&&forgeAsk(asked[0]).prompt.includes('Andy, a level 2'),'the plan hears the prompt and the crawler');
+ok(forgeAsk(asked[0]).prompt.includes('a singing garden')&&forgeAsk(asked[0]).prompt.includes('Andy, a level 2'),'the premise hears the prompt and the crawler');
+ok(forgeAsk(asked[1]).prompt.includes('call home a lost moth'),'the outline builds on the premise');
+ok(asked.filter(q=>q.task==='character').every(q=>forgeAsk(q).prompt.includes('Lark Fennel')&&forgeAsk(q).prompt.includes('Dr. Plume')),'each character knows the cast');
+ok(['item','mob','place','quest'].every(t=>forgeAsk(asked.find(q=>q.task===t)).prompt.includes('Glass flowers in the oasis')),'every later step is given the premise');
+ok(forgeAsk(asked.find(q=>q.task==='place')).prompt.includes('The Fabricator is ready')&&forgeAsk(asked.find(q=>q.task==='place')).prompt.includes('sky sunset'),'the place tool hears the Fabricator is ready, and the planned sky');
 ok(Object.values(ep.from).every(v=>v==='ai'),'every part came from the AI');
 ok(ep.npcs.length===3&&ep.npcs[0].name==='Lark Fennel','at most three people, keeping the plan\'s names');
 ok(ep.items.length===2,'at most two treasures');
@@ -68,14 +74,37 @@ ok(qa.prompt.includes('"who":"ep1"')&&qa.prompt.includes('"where":"ep-place"')&&
 // ---- bad answers: asked again once, then the ready-made piece
 const tries={};
 ep=await E.makeEpisode('a ghost in the tomb',{ask:q=>{tries[q.task]=(tries[q.task]|0)+1;return {nonsense:true}}});
-ok(tries.episode===2&&tries.mob===2&&tries.quest===2&&tries.place===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
+ok(tries.premise===2&&tries.episode===2&&tries.mob===2&&tries.quest===2&&tries.place===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
 ok(ep.title==='The Restless Tomb'&&Object.values(ep.from).every(v=>v==='preset'),'then the ready-made tomb story');
 const quiet={};
 await E.makeEpisode('x',{ask:q=>{quiet[q.task]=(quiet[q.task]|0)+1;return null}});
-ok(quiet.episode===1,'no answer at all is not asked again');
+ok(quiet.premise===1&&quiet.episode===1,'no answer at all is not asked again');
 const quest=good.quest;good.quest=()=>({name:'Bad',steps:[{text:'Talk to a stranger',when:{kind:'talk',who:'ossi'}},{text:'Go',when:{kind:'visit',where:'ep-place'}}]});
 ep=await E.makeEpisode('a singing garden',{ask:ai});good.quest=quest;
 ok(ep.from.quest==='preset'&&ep.quest.steps.some(s=>s.when.kind==='win'),'a quest without the fight falls back to the ready-made one');
+
+// ---- the Fabricator: custom props only when it can build them
+const offAsks=[];ep=await E.makeEpisode('a singing garden',{ask:q=>{offAsks.push(q);return ai(q)},fabricator:false});
+ok(ep.place.fabricate.length===0&&forgeAsk(offAsks.find(q=>q.task==='place')).prompt.includes('not available'),'no Fabricator: no custom props, and the place tool is told');
+ep=await E.makeEpisode('a ghost in the tomb',{fabricator:true});
+ok(ep.place.fabricate.length===1&&/pedestal|stand|cushion/.test(ep.place.fabricate[0].prompt),'no AI but a Fabricator: the first treasure is put on show ('+ep.place.fabricate[0]?.prompt+')');
+
+// ---- plan mode: the premise and outline first, changed in the player's words, then built
+const pasks=[];
+let plan=await E.planEpisode('a singing garden',{ask:q=>{pasks.push(q.task);return ai(q)}});
+ok(pasks.join()==='premise,episode'&&plan.outline.title==='The Glass Garden'&&plan.premise.sky==='sunset','a plan is the premise and the outline');
+good.revise=q=>{const p=JSON.parse(forgeAsk(q).prompt.match(/as JSON: (\{.*?\})\nThe player says/s)?.[1]||'{}');return {premise:{...p.premise,sky:'night'},outline:{...p.outline,title:'The Night Garden'},changed:'It happens at night now.'}};
+const changed=await E.revisePlan(plan,'make it happen at night',{ask:ai});
+ok(changed&&changed.outline.title==='The Night Garden'&&changed.premise.sky==='night'&&changed.changed==='It happens at night now.','the AI changes the plan as asked');
+ok(forgeAsk(asked.at(-1)).prompt.includes('make it happen at night')&&forgeAsk(asked.at(-1)).prompt.includes('The Glass Garden'),'the change is asked with the whole plan');
+const quietChange=await E.revisePlan(plan,'make it huge, under a stormy sky',{});
+ok(quietChange&&quietChange.premise.sky==='storm'&&quietChange.premise.size==='huge'&&quietChange.outline.title===plan.outline.title,'without the AI, sky and size words still change it');
+ok(await E.revisePlan(plan,'give the villain a hat',{})===null,'and other changes need the AI');
+ok(E.cleanPlan(JSON.parse(JSON.stringify(changed)))?.outline.title==='The Night Garden'&&E.cleanPlan({v:1})===null,'a plan is saved and checked again');
+const basks=[];
+ep=await E.makeEpisode('',{ask:q=>{basks.push(q.task);return ai(q)},plan:changed,fabricator:true});
+ok(basks[0]==='character'&&!basks.includes('premise')&&!basks.includes('episode'),'building from a plan asks only the steps after it');
+ok(ep.title==='The Night Garden'&&ep.place.sky==='night','the plan\'s choices are kept, sky included');
 
 // ---- the episode's things in the libraries and the pit
 L.useEpisode(E.episodeLibrary(ep));

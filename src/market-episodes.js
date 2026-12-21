@@ -1,7 +1,9 @@
 // Episodes made from a prompt, for the desert market. The player tells the Storyteller what they want ("a cursed oasis that ate a
-// caravan"), and the AI uses one tool at a time, as the DnD app's DM would: plan the episode, then write each character, make each
-// treasure, make the villain for the pit, write the quest for the board, and describe the place, which the Room Builder
-// (src/room-builder/plan.js) turns into a room. Every answer is checked with the libraries' own checks (src/market-library.js and
+// caravan"), and the AI works through a chain of steps, as the DnD app's DM would, each step building on the ones before: a premise
+// (tone, setting, trouble, twist, three story beats, sky and size), the outline, each character (knowing the rest of the cast), each
+// treasure, the villain for the pit, the place (built on the fly, src/market-places.js), and the quest for the board.
+// Plan mode (optional): planEpisode makes the premise and outline only, the player reads it and asks for changes in their own words
+// (revisePlan), and makeEpisode then builds the rest from the agreed plan. Every answer is checked with the libraries' own checks (src/market-library.js and
 // src/bazaar-rules.js) and kept within early-game numbers; a tool the AI can't answer falls back to a ready-made piece, picked from
 // the prompt, so an episode always comes out.
 // The AI asks go through /forge (the prompts are in src/ai/forge-tasks.json). Pure: no DOM, no Three.js. Only the desert market uses it.
@@ -9,10 +11,12 @@ import {cleanItem,cleanMob,DAMAGE_TYPES,useEpisode} from './market-library.js';
 import {WEAPON_TYPES} from './market-skills.js';
 import {cleanQuest,QUEST_TIERS} from './bazaar-rules.js';
 import {planRoom} from './room-builder/plan.js';
-import {cleanPlace,presetPlace,placeMenu,SKIES,SIZES} from './market-places.js';
+import {cleanPlace,presetPlace,placeMenu,SKIES,SIZES,SKY_IDS,SIZE_IDS} from './market-places.js';
 import {hashStr,mulberry32} from './lib/rng.js';
 
-export const EPISODE_STEPS=['Planning the episode','Writing the characters','Making the treasures','Making the villain','Planning the place','Writing the quest'];
+export const EPISODE_STEPS=['Dreaming up the premise','Planning the episode','Writing the characters','Making the treasures','Making the villain','Planning the place','Writing the quest'];
+export const PLAN_STEPS=EPISODE_STEPS.slice(0,2);
+export const TONES=['cozy','adventurous','spooky','funny','mysterious','epic'];
 export const MAX_PROMPT=300;
 export const FIGHT_ID='episode',PLACE_ID='ep-place';
 const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
@@ -20,35 +24,35 @@ const slug=s=>str(s,40).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/
 
 /* ---------- ready-made pieces, picked by the prompt's words, for when the AI can't answer ---------- */
 const THEMES=[
-  {words:['oasis','water','well','spring','pool','spirit','drown','rain'],title:'The Weeping Oasis',
+  {words:['oasis','water','well','spring','pool','spirit','drown','rain'],title:'The Weeping Oasis',tone:'mysterious',twist:'The salt was poured in on purpose, to scare the caravans away from a hidden spring.',
     hook:'The oasis spring has started to weep salt instead of water. Something under the pool is drinking it dry, and the caravans are getting thirsty.',
     place:'a cool green cave with a still pool, ferns, glowing crystals and old stone pillars',
     characters:[{name:'Nima Reedfoot',role:'a water carrier who found the spring first',want:'someone brave enough to look under the pool'},
       {name:'Brother Osk',role:'a wandering monk who reads ripples',want:'proof that the spring can be healed'}],
     villain:{name:'Mire Wisp',description:'A floating knot of swamp light that drinks water and hums.',many:true},
     treasures:[{name:'Dewcatcher Ring',kind:'ring'},{name:'Bottled Rain',kind:'potion'}],quest:{name:'Salt in the Spring',goal:'Find what is drinking the oasis and drive it off.'}},
-  {words:['caravan','camel','lost','bandit','trade','road','merchant','wagon'],title:'The Lost Caravan',
+  {words:['caravan','camel','lost','bandit','trade','road','merchant','wagon'],title:'The Lost Caravan',tone:'adventurous',twist:'The caravan master hid his own caravan to escape a debt, and the raiders found it first.',
     hook:'A caravan left the market three nights ago and never reached the next door. Its lead camel walked back alone, carrying a map scratched with claw marks.',
     place:'a wrecked caravan camp in a sandy cave, with broken barrels, crates, torches and a cold campfire',
     characters:[{name:'Dalla Ironbuckle',role:'the caravan master\'s worried sister',want:'news of her brother, alive or not'},
       {name:'Pipkin',role:'a scruffy kid who saw the bandits',want:'a reward for what they saw'}],
     villain:{name:'Dune Raider',description:'A sand-wrapped bandit with a hooked blade and no sense of humor.',many:true},
     treasures:[{name:'Raider\'s Hookblade',kind:'weapon'},{name:'Caravan Coat',kind:'armor'}],quest:{name:'The Empty Road',goal:'Find out what happened to the caravan and stop the raiders.'}},
-  {words:['worm','wyrm','sand','dune','beast','monster','burrow','quake'],title:'The Wyrm Under the Dunes',
+  {words:['worm','wyrm','sand','dune','beast','monster','burrow','quake'],title:'The Wyrm Under the Dunes',tone:'epic',twist:'The wyrm is not hunting the market; it is fleeing something deeper down.',
     hook:'The ground in the market keeps shaking at night. Something long and hungry is tunneling under the stalls, and Mother Ketch swears it ate a loot box.',
     place:'a dark burrow of packed sand with boulders, bones, stalagmites and a single torch',
     characters:[{name:'Grub Matlock',role:'a retired tunnel digger',want:'help sealing the tunnels'},
       {name:'Seska Vane',role:'a beast hunter with one boot',want:'the wyrm\'s tooth for her collection'}],
     villain:{name:'Sand Wyrm',description:'A wyrm as wide as a doorway, with a mouth like a well.',many:false},
     treasures:[{name:'Wyrmtooth Dagger',kind:'weapon'},{name:'Burrower\'s Helm',kind:'armor'}],quest:{name:'Tremors',goal:'Track the wyrm to its burrow and beat it in the pit.'}},
-  {words:['ghost','haunt','tomb','dead','curse','skeleton','grave','spooky'],title:'The Restless Tomb',
+  {words:['ghost','haunt','tomb','dead','curse','skeleton','grave','spooky'],title:'The Restless Tomb',tone:'spooky',twist:'The guard is not cursed: it still keeps watch over a sleeping queen, and it is lonely.',
     hook:'An old tomb opened under the library, and now cold whispers drift through the market at dusk. Vernon will not go downstairs.',
     place:'a dusty tomb with stone pillars, candles, a statue, cobwebbed chests and a cold blue light',
     characters:[{name:'Widow Marrow',role:'a gravekeeper with a lantern',want:'the tomb sealed before the whispers get louder'},
       {name:'Tobin Ashgrave',role:'a nervous young scholar',want:'to read the names on the tomb wall'}],
     villain:{name:'Rattling Guard',description:'A skeleton in rusted armor that still thinks it is on duty.',many:false},
     treasures:[{name:'Gravecandle Charm',kind:'ring'},{name:'Tombwarden Mail',kind:'armor'}],quest:{name:'Whispers at Dusk',goal:'Go down into the tomb and put its guard to rest.'}},
-  {words:['thief','steal','stolen','gem','treasure','heist','rob','vault'],title:'The Gem Thief',
+  {words:['thief','steal','stolen','gem','treasure','heist','rob','vault'],title:'The Gem Thief',tone:'funny',twist:'The gremlin only steals gems to build a shiny nest for its babies.',
     hook:'Someone is stealing gems from the market\'s purses without leaving a trace. The only clue is sticky paw prints on every stall.',
     place:'a cluttered thieves\' den with crates, barrels, rugs, a table piled with stolen gems and lamps',
     characters:[{name:'Marla Quickcount',role:'a gem dealer who was robbed twice',want:'her gems back'},
@@ -137,54 +141,126 @@ const MOB_MENU='{"name","description","hitPoints":6 to 20,"ac":10 to 14,"attacks
 /* ---------- making an episode, one tool at a time ---------- */
 // ask(q) -> Promise of the /forge answer (JSON) or null. onStep(i) is told as each step starts. Resolves to the episode:
 // {prompt, title, hook, npcs:[persona with id], items:[library items], mob, fight:{id,name,foes}, quest, room:{text,short,seed,spec}, from:{...}}
-export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{}}={}){
-  const text=str(prompt,MAX_PROMPT)||'a strange adventure in the market';
-  const seed=hashStr(text),rng=mulberry32(seed),theme=pickTheme(text),from={};
-  const tool=async(q,clean)=>{if(!ask)return null;for(let i=0;i<2;i++){const r=await Promise.resolve(ask(q)).catch(()=>null);const c=r&&clean(r);if(c)return c;if(!r)break}return null};
-  const crawlerText=crawler?str(crawler.name,30)+', a level '+(crawler.level|0||1)+' '+str(crawler.race,20)+' '+str(crawler.job,20)+
-    (crawler.backstory?' ('+Object.values(crawler.backstory).map(v=>str(v,60)).join('; ')+')':''):'a new crawler';
+// the crawler, in a line, for the AI
+export const crawlerLine=crawler=>crawler?str(crawler.name,30)+', a level '+(crawler.level|0||1)+' '+str(crawler.race,20)+' '+str(crawler.job,20)+
+  (crawler.backstory?' ('+Object.values(crawler.backstory).map(v=>str(v,60)).join('; ')+')':''):'a new crawler';
+// ask a tool and check its answer; a bad answer is asked again once, no answer at all is not
+const toolFor=ask=>async(q,clean)=>{if(!ask)return null;for(let i=0;i<2;i++){const r=await Promise.resolve(ask(q)).catch(()=>null);const c=r&&clean(r);if(c)return c;if(!r)break}return null};
+// the premise in a few lines, which every later step is given
+export const premiseText=(P,outline)=>[(outline?outline.title+'. ':'')+P.pitch,'Tone: '+P.tone+'.','Setting: '+P.setting,'Trouble: '+P.conflict,'Twist: '+P.twist,
+  ...(outline?['The people: '+outline.characters.map(c=>c.name+', '+c.role).join('; ')+'. The villain: '+outline.villain.name+'.']:[])].join(' ');
+export function cleanPremise(p){
+  const pitch=str(p?.pitch,240),setting=str(p?.setting,320),conflict=str(p?.conflict,240),twist=str(p?.twist,200);
+  if(!pitch||!setting||!conflict)return null;
+  const beats=(Array.isArray(p.beats)?p.beats:[]).map(b=>str(b,160)).filter(Boolean).slice(0,3);
+  if(beats.length<2)return null;
+  return {tone:TONES.includes(p.tone)?p.tone:'adventurous',pitch,setting,conflict,twist:twist||'Nothing is quite what it seems.',beats,
+    sky:SKY_IDS.includes(p.sky)?p.sky:null,size:SIZE_IDS.includes(p.size)?p.size:null};
+}
+// a premise without the AI, from the ready-made story the idea's words picked
+function presetPremise(theme,text){
+  const place=presetPlace(theme.place,hashStr(text));
+  return {tone:theme.tone,pitch:theme.hook.split(/(?<=[.!?])\s/)[0],setting:'It happens in '+theme.place+'.',conflict:theme.hook,twist:theme.twist,
+    beats:[theme.characters[0].name+' asks the crawler for help.','The trail leads into '+theme.place.split(',')[0]+'.',theme.quest.goal+' The end comes in the pit.'],sky:place.sky,size:place.size};
+}
+// The plan: the premise and the outline, which plan mode shows the player before anything else is made.
+// take: a number for "a different take" (the AI is told to try something else; without the AI, the next ready-made story)
+export async function planEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},take=0}={}){
+  const idea=str(prompt,MAX_PROMPT)||'a strange adventure in the market';
+  const tool=toolFor(ask),from={},seed=(hashStr(idea)+take*7919)>>>0;
+  const theme=take?THEMES[(THEMES.indexOf(pickTheme(idea))+take)%THEMES.length]:pickTheme(idea);
+  const crawlerText=crawlerLine(crawler);
   onStep(0);
-  let outline=await tool({task:'episode',prompt:text,crawler:crawlerText,market},cleanOutline);from.outline=outline?'ai':'preset';
-  if(!outline)outline=cleanOutline(theme);
-  const ep={v:1,prompt:text,seed,title:outline.title,hook:outline.hook,outline,from};
-  const brief=outline.title+'. '+outline.hook;
+  let premise=await tool({task:'premise',prompt:idea,crawler:crawlerText,market,take:take?'Try a different take from the obvious one (take '+(take+1)+').':''},cleanPremise);
+  from.premise=premise?'ai':'preset';
+  if(!premise)premise=presetPremise(theme,idea);
   onStep(1);
+  let outline=await tool({task:'episode',prompt:idea,premise:premiseText(premise),crawler:crawlerText,market},cleanOutline);
+  from.outline=outline?'ai':'preset';
+  if(!outline)outline=cleanOutline(theme);
+  return {v:1,idea,seed,take,premise,outline,from};
+}
+// a plan from the save, checked again
+export function cleanPlan(p){
+  if(!p||typeof p!=='object'||p.v!==1)return null;
+  const premise=cleanPremise(p.premise),outline=cleanOutline(p.outline);
+  return premise&&outline?{v:1,idea:str(p.idea,MAX_PROMPT),seed:p.seed>>>0,take:p.take|0,premise,outline,from:p.from||{},changed:str(p.changed,200)}:null;
+}
+// The player's change to a plan, in their own words. The AI rewrites the plan; without it, only the sky and the size can be changed,
+// read from the words. Resolves to the new plan (with .changed, a line for the player), or null when nothing could be changed.
+export async function revisePlan(plan,feedback,{ask=null,market=''}={}){
+  const words=str(feedback,300);if(!words)return null;
+  const tool=toolFor(ask);
+  const r=await tool({task:'revise',plan:JSON.stringify({premise:plan.premise,outline:plan.outline}),feedback:words,market},a=>{
+    const premise=cleanPremise(a.premise),outline=cleanOutline(a.outline);return premise&&outline?{premise,outline,changed:str(a.changed,200)||'Done.'}:null});
+  if(r)return {...plan,...r,from:{...plan.from,revised:'ai'}};
+  const w=words.toLowerCase().match(/[a-z]+/g)||[];
+  const sky=SKY_IDS.find(id=>id!=='roofed'&&SKIES[id].words.some(x=>w.includes(x)))||(w.some(x=>['inside','indoors','underground','roof'].includes(x))?'roofed':null);
+  const size=SIZE_IDS.find(id=>w.includes(id))||(w.some(x=>['bigger','larger','giant','enormous'].includes(x))?SIZE_IDS[Math.min(SIZE_IDS.length-1,SIZE_IDS.indexOf(plan.premise.size||'medium')+1)]:
+    w.some(x=>['smaller','tiny','little'].includes(x))?SIZE_IDS[Math.max(0,SIZE_IDS.indexOf(plan.premise.size||'medium')-1)]:null);
+  if(!sky&&!size)return null;
+  const premise={...plan.premise,...(sky?{sky}:{}),...(size?{size}:{})};
+  return {...plan,premise,changed:'The Dungeon AI is quiet, so I changed only the place: '+[sky&&SKIES[sky].name.toLowerCase(),size&&SIZES[size].name.toLowerCase()].filter(Boolean).join(', ')+'.'};
+}
+
+// Make the whole episode. plan: an agreed plan from plan mode, so only the steps after it are asked. fabricator: whether the
+// Fabricator can build custom props right now (the place tool is asked for them only then).
+export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep=()=>{},plan=null,fabricator=false}={}){
+  const text=str(plan?.idea||prompt,MAX_PROMPT)||'a strange adventure in the market';
+  const seed=hashStr(text),rng=mulberry32(seed),theme=pickTheme(text);
+  const tool=toolFor(ask);
+  plan=plan?cleanPlan(plan):null;
+  const agreed=!!plan;   // a plan from plan mode: its sky and size are the player's
+  if(!plan)plan=await planEpisode(text,{ask,crawler,market,onStep});
+  const {premise,outline}=plan,from={...plan.from};
+  const ep={v:1,prompt:text,seed,title:outline.title,hook:outline.hook,premise,outline,from};
+  const brief=premiseText(premise,outline);
+  const cast=outline.characters.map(c=>c.name+' ('+c.role+', wants '+c.want+')').join('; ');
+  onStep(2);
   ep.npcs=[];
   for(const [i,ch] of outline.characters.entries()){
     const id='ep'+(i+1);
-    let p=await tool({task:'character',episode:brief,name:ch.name,role:ch.role,want:ch.want},r=>cleanPersona({...r,name:ch.name},id,ch.want));
+    let p=await tool({task:'character',premise:brief,cast,name:ch.name,role:ch.role,want:ch.want},r=>cleanPersona({...r,name:ch.name},id,ch.want));
     from['npc'+i]=p?'ai':'preset';
     if(!p)p=cleanPersona({name:ch.name,role:ch.role,story:ch.name+' is '+ch.role+'. All they want right now is '+ch.want.replace(/[.!]+$/,'')+'.',
-      manner:'Talks quickly and keeps glancing at the gate.',knows:outline.hook,secret:'They blame themselves for the trouble.',hello:'You look like someone who could help.'},id,ch.want);
+      manner:'Talks quickly and keeps glancing at the gate.',knows:outline.hook,secret:i===outline.characters.length-1?premise.twist:'They blame themselves for the trouble.',hello:'You look like someone who could help.'},id,ch.want);
     ep.npcs.push(p);
   }
-  onStep(2);
+  onStep(3);
   ep.items=[];
   for(const [i,t] of outline.treasures.entries()){
     const make=r=>{const c=cleanEpisodeItem({...r,name:t.name},t.kind);if(c)c.id='ep-'+slug(t.name);return c};
-    let it=await tool({task:'item',episode:brief,name:t.name,kind:t.kind,menu:ITEM_MENU[t.kind]},make);
+    let it=await tool({task:'item',premise:brief,name:t.name,kind:t.kind,menu:ITEM_MENU[t.kind]},make);
     from['item'+i]=it?'ai':'preset';
     if(!it)it=make(presetItem(t,theme,rng));
     if(it&&!ep.items.some(x=>x.id===it.id))ep.items.push(it);
   }
-  onStep(3);
+  onStep(4);
   const makeMob=r=>{const c=cleanEpisodeMob({...r,name:outline.villain.name});if(c)c.id='ep-'+slug(outline.villain.name);return c};
-  let mob=await tool({task:'mob',episode:brief,name:outline.villain.name,description:outline.villain.description,menu:MOB_MENU},makeMob);
+  let mob=await tool({task:'mob',premise:brief,name:outline.villain.name,description:outline.villain.description,menu:MOB_MENU},makeMob);
   from.mob=mob?'ai':'preset';
   if(!mob)mob=makeMob(presetMob(outline.villain));
   if(outline.villain.many){mob.hitPoints=Math.min(mob.hitPoints,8);mob.hpPerLevel=Math.min(mob.hpPerLevel,2)}
   ep.mob=mob;
   ep.fight={id:FIGHT_ID,name:outline.villain.many?'A pack of '+mob.name+'s':mob.name,foes:outline.villain.many?[mob.id,mob.id,mob.id]:[mob.id],level:1,episode:true};
-  onStep(4);
+  onStep(5);
   // the place: the place tool picks a sky, a size, a theme, props, creatures and custom props for the Fabricator (src/market-places.js);
   // without an answer, the Room Builder's own planner reads the outline's words
-  let place=await tool({task:'place',episode:brief,place:outline.place,menu:placeMenu()},cleanPlace);
+  const chosen=agreed||from.premise==='ai';   // a ready-made premise's sky and size are only guesses
+  const keep=chosen&&(premise.sky||premise.size)?'Keep what the plan chose:'+(premise.sky?' sky '+premise.sky+';':'')+(premise.size?' size '+premise.size+'.':''):'';
+  let place=await tool({task:'place',premise:brief,place:outline.place,keep,fabricator:fabricator?FABRICATOR_ON:FABRICATOR_OFF,menu:placeMenu()},a=>{
+    const c=cleanPlace(a);if(!c)return null;if(!fabricator)c.fabricate=[];return c});
   from.place=place?'ai':'preset';
   if(!place)place=presetPlace(outline.place,seed);
+  // the plan's sky and size win: the player may have asked for them in plan mode
+  if(chosen&&premise.sky)place.sky=premise.sky;
+  if(chosen&&premise.size)place.size=SKIES[place.sky].roof&&(premise.size==='vast'||premise.size==='huge')?'large':premise.size;
+  // with the Fabricator ready and no custom props asked for, the ready-made place still gets one: the episode's first treasure on show
+  if(fabricator&&!place.fabricate.length&&ep.items[0])place.fabricate=[{prompt:fabricatorPrompt(ep.items[0]),count:1}];
   const spec=planRoom(outline.place,{seed});
   ep.place=place;
   ep.room={text:outline.place,short:'the '+String(spec.title||'place').replace(/^(an?|the) /i,''),seed,sky:SKIES[place.sky].name,size:SIZES[place.size].name};
-  onStep(5);
+  onStep(6);
   const steps=[...ep.npcs.map(n=>'{"kind":"talk","who":"'+n.id+'"} talk to '+n.name),'{"kind":"visit","where":"'+PLACE_ID+'"} go into '+ep.room.short,
     '{"kind":"fight","who":"'+FIGHT_ID+'"} step into the pit against '+ep.fight.name,'{"kind":"win","who":"'+FIGHT_ID+'"} beat '+ep.fight.name+' in the pit'].join('; ');
   const rewards=ep.items.map(it=>'"'+it.id+'" ('+it.name+')').join(', ')+'; tiers: '+QUEST_TIERS.join(', ');
@@ -199,12 +275,18 @@ export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep
   // the quest's rewards are the episode's own items, so the checks look them up with the episode's things in the library
   useEpisode(episodeLibrary(ep));
   let quest=null;
-  if(ask)quest=await tool({task:'quest',episode:brief,name:outline.quest.name,goal:outline.quest.goal,steps,rewards},makeQuest);
+  if(ask)quest=await tool({task:'quest',premise:brief,beats:premise.beats.join(' Then: '),name:outline.quest.name,goal:outline.quest.goal,steps,rewards},makeQuest);
   from.quest=quest?'ai':'preset';
   if(!quest)quest=cleanQuest({id:'ep-quest',...presetQuest(ep),gems:3,xp:120});
   ep.quest=quest;
   return ep;
 }
+// what the place tool is told about the Fabricator: custom props only when it can build them now
+export const FABRICATOR_ON='The Fabricator is ready: in "fabricate", name 1 to 3 custom props that make this place unforgettable and that the prop list does not have. Describe each like a sculptor, in 8 to 20 words: one object, its overall shape, its parts, and their materials and colors (for example "a tall bronze bell with a cracked rim, hanging from a black iron frame").';
+export const FABRICATOR_OFF='The Fabricator is not available, so leave "fabricate" empty.';
+// a treasure on show, described for the Fabricator
+const fabricatorPrompt=it=>it.weaponData?'a '+it.name.toLowerCase()+' resting on a stone pedestal':it.equipSlot==='chest'||it.armorData?'a '+it.name.toLowerCase()+' on a wooden armor stand':
+  it.equipSlot?'a '+it.name.toLowerCase()+' on a small velvet cushion on a stone pedestal':'a glowing glass bottle of '+it.name.toLowerCase()+' on a stone pedestal';
 // what the market tells the episode tool about itself
 export const marketSummary=names=>'people: '+names.join(', ')+'; places: the registry, the job board, Mother Ketch\'s loot boxes, the fighting pit, Vernon\'s Library, the oasis garden, the caravan yard.';
 // everything an episode adds, in the shape the library's episode layer takes (src/market-library.js useEpisode)
@@ -218,7 +300,8 @@ export function cleanEpisode(ep){
   const mob=ep.mob&&cleanEpisodeMob(ep.mob);if(mob)mob.id='ep-'+slug(String(ep.mob.id||mob.name).replace(/^ep-/,''));
   if(!npcs.length||!mob)return null;
   const many=!!outline.villain.many,fight={id:FIGHT_ID,name:str(ep.fight?.name,48)||mob.name,foes:many?[mob.id,mob.id,mob.id]:[mob.id],level:1,episode:true};
-  const out={v:1,prompt:str(ep.prompt,MAX_PROMPT),seed:ep.seed>>>0,title:outline.title,hook:outline.hook,outline,from:ep.from||{},npcs,items,mob,fight,
+  const premise=cleanPremise(ep.premise)||presetPremise(pickTheme(String(ep.prompt||'')),String(ep.prompt||''));
+  const out={v:1,prompt:str(ep.prompt,MAX_PROMPT),seed:ep.seed>>>0,title:outline.title,hook:outline.hook,premise,outline,from:ep.from||{},npcs,items,mob,fight,
     room:{text:outline.place,short:str(ep.room?.short,60)||'the place',seed:ep.seed>>>0}};
   out.place=cleanPlace(ep.place)||presetPlace(outline.place,out.seed);
   out.room.sky=SKIES[out.place.sky].name;out.room.size=SIZES[out.place.size].name;

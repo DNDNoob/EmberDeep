@@ -122,6 +122,9 @@ export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=f
 // A text prop built without the Fabricator's panel, for a door room that furnishes itself (the desert market's episode places): on this
 // computer when "Run AI on this computer" is on (mugs, balls, bushes and pines need no model), else by the fabrication service.
 // Resolves to a ready mesh (about FABRICATION_MODEL_SIZE across) and the size the prompt suggests, or rejects when neither can build it.
+// whether a text prop can be built right now: on this computer, or by the fabrication service the Fabricator's panel last reached
+let serviceSeenUp=false;
+export const fabricatorAvailable=()=>localTextProps()||serviceSeenUp;
 const painted=styleFabricationMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.86}),{fill:.3});
 const glossyPaint=styleFabricationMaterial(painted.clone(),{fill:.3,gloss:true});
 const plainPaint=new THREE.MeshStandardMaterial({color:0xc7bba3,roughness:.78,metalness:.11});
@@ -350,7 +353,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
       warmLocalPlanner();
       api('/status').then(result=>{
         if(revision!==statusRevision)return;
-        serviceUp=result.available===true;
+        serviceUp=result.available===true;serviceSeenUp=serviceUp;
         available=serviceUp||localTextProps();demo=result.demo===true;
         imageAvailable=result.imageAvailable===true||demo;
         openTextAvailable=result.openTextAvailable===true||localTextProps();
@@ -359,7 +362,7 @@ export function createFabricationPanel({canUse,startPreview,rotatePrint,announce
         if(!available)message=result.hostRoomRequired?'Join the host’s game to use the fabricator.':offlineMessage();
       }).catch(()=>{
         if(revision!==statusRevision)return;
-        serviceUp=false;available=localTextProps();openTextAvailable=available;
+        serviceUp=false;serviceSeenUp=false;available=localTextProps();openTextAvailable=available;
         method.querySelector('option[value="image"]').disabled=true;method.value='text';
         if(!available)message=offlineMessage();
       }).finally(()=>{

@@ -143,7 +143,7 @@ assert.ok(text().includes('Tell me a story about')&&text().includes('Surprise me
 // the place tool answers (the other tools stay quiet, so their parts are ready-made); the Fabricator builds a stand-in box
 o.brain=(path,q)=>Promise.resolve(path==='/forge'&&q?.task==='place'?{sky:'bloodmoon',size:'medium',shape:'round',theme:'crypt',description:'A ring of tombstones under a red moon.',
   props:[{id:'statue',count:2},{id:'candle',count:4}],creatures:[{id:'sdf-shade',count:2},{id:'fox',count:1}],fabricate:[{prompt:'a cracked bronze bell',count:1}]}:null);
-const fabbed=[];o.fabricateProp=async p=>{fabbed.push(p);return {mesh:new THREE.Mesh(new THREE.BoxGeometry(1,1,1)),scale:1}};
+const fabbed=[];o.fabricatorReady=()=>true;o.fabricateProp=async p=>{fabbed.push(p);return {mesh:new THREE.Mesh(new THREE.BoxGeometry(1,1,1)),scale:1}};
 choose('Tell me a story about');S.typing=true;S.draft='a ghost that haunts the old tomb under the library';S.sendTyped();frame();
 assert.ok(text().includes('Planning the episode'),'the steps show while it is made: '+text().slice(0,200));
 for(let i=0;i<10&&!S.episode().ep;i++)await settle();
@@ -173,6 +173,17 @@ for(let i=0;i<60;i++)frame({my:-1});assert.ok(b.x>500,'the place holds you in');
 const ex=S.episode().build.build.info.exit;S.yaw=0;walkTo(600+ex.x,ex.z-0.4,6);press();
 assert.ok(b.x<20&&b.z<-60,'its door leads back to the yard ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')');
 assert.ok(!P.sky.mesh.visible&&scene.fog.color.getHex()===0xeccfa0,'the market\'s sky comes back');
+// plan mode: the plan first, a change in your own words, then the build
+route('back to the Storyteller',[[4,-63],[-1.2,-66.2]]);lookAt(-1.8,1.5,-65.3);press();assert.equal(S.station,'story');
+choose('Start a new story');choose('Plan one with me');S.typing=true;S.draft='bandits on the dune road';S.sendTyped();frame();
+for(let i=0;i<10&&!S.episode().plan;i++)await settle();
+assert.ok(S.episode().plan&&text().includes('The people:')&&text().includes('Build this episode'),'the plan shows: '+text().slice(0,160));
+choose('Change something');S.typing=true;S.draft='make it huge, at night';S.sendTyped();frame();
+for(let i=0;i<10&&S.episode().planning;i++)await settle();
+assert.ok(text().includes('Huge, starry night'),'the change shows in the plan: '+text().slice(0,400));
+choose('Build this episode');for(let i=0;i<10&&!(S.episode().ep&&!S.episode().making);i++)await settle();
+assert.ok(S.episode().ep.place.size==='huge'&&S.episode().ep.place.sky==='night'&&!S.episode().plan,'the episode is built from the plan');
+assert.ok(saved.bazaar.plan===null,'and the plan is put away');key('back');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
 route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
 choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');

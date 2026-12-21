@@ -63,7 +63,7 @@ import {createMenuRoom,onLiftPlatform,roomDoorReach} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
-import {createFabricationPanel,fetchFabricationAsset,fabricateTextProp} from './fabrication.js';
+import {createFabricationPanel,fetchFabricationAsset,fabricateTextProp,fabricatorAvailable} from './fabrication.js';
 import {createHostedFabricationClient} from './fabrication-access.js';
 import {createFabricationLibrary} from './fabrication-library.js';
 import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
@@ -5774,7 +5774,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   // ask the AI: the model in this browser first, then the AI helper (tools/mimic_brain.py); resolves to its JSON, or null when neither answers
   brain:(path,body,ms=20000)=>brainPost(path,body,ms),
   // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
-  fabricateProp:prompt=>fabricateTextProp(prompt),
+  fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
