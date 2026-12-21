@@ -9,6 +9,7 @@ import {cleanItem,cleanMob,DAMAGE_TYPES,useEpisode} from './market-library.js';
 import {WEAPON_TYPES} from './market-skills.js';
 import {cleanQuest,QUEST_TIERS} from './bazaar-rules.js';
 import {planRoom} from './room-builder/plan.js';
+import {cleanPlace,presetPlace,placeMenu,SKIES,SIZES} from './market-places.js';
 import {hashStr,mulberry32} from './lib/rng.js';
 
 export const EPISODE_STEPS=['Planning the episode','Writing the characters','Making the treasures','Making the villain','Planning the place','Writing the quest'];
@@ -175,9 +176,14 @@ export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep
   ep.mob=mob;
   ep.fight={id:FIGHT_ID,name:outline.villain.many?'A pack of '+mob.name+'s':mob.name,foes:outline.villain.many?[mob.id,mob.id,mob.id]:[mob.id],level:1,episode:true};
   onStep(4);
-  // the place: the Room Builder plans it from the outline's words (its own planner, no AI needed)
+  // the place: the place tool picks a sky, a size, a theme, props, creatures and custom props for the Fabricator (src/market-places.js);
+  // without an answer, the Room Builder's own planner reads the outline's words
+  let place=await tool({task:'place',episode:brief,place:outline.place,menu:placeMenu()},cleanPlace);
+  from.place=place?'ai':'preset';
+  if(!place)place=presetPlace(outline.place,seed);
   const spec=planRoom(outline.place,{seed});
-  ep.room={text:outline.place,short:'the '+String(spec.title||'place').replace(/^(an?|the) /i,''),seed};
+  ep.place=place;
+  ep.room={text:outline.place,short:'the '+String(spec.title||'place').replace(/^(an?|the) /i,''),seed,sky:SKIES[place.sky].name,size:SIZES[place.size].name};
   onStep(5);
   const steps=[...ep.npcs.map(n=>'{"kind":"talk","who":"'+n.id+'"} talk to '+n.name),'{"kind":"visit","where":"'+PLACE_ID+'"} go into '+ep.room.short,
     '{"kind":"fight","who":"'+FIGHT_ID+'"} step into the pit against '+ep.fight.name,'{"kind":"win","who":"'+FIGHT_ID+'"} beat '+ep.fight.name+' in the pit'].join('; ');
@@ -214,6 +220,8 @@ export function cleanEpisode(ep){
   const many=!!outline.villain.many,fight={id:FIGHT_ID,name:str(ep.fight?.name,48)||mob.name,foes:many?[mob.id,mob.id,mob.id]:[mob.id],level:1,episode:true};
   const out={v:1,prompt:str(ep.prompt,MAX_PROMPT),seed:ep.seed>>>0,title:outline.title,hook:outline.hook,outline,from:ep.from||{},npcs,items,mob,fight,
     room:{text:outline.place,short:str(ep.room?.short,60)||'the place',seed:ep.seed>>>0}};
+  out.place=cleanPlace(ep.place)||presetPlace(outline.place,out.seed);
+  out.room.sky=SKIES[out.place.sky].name;out.room.size=SIZES[out.place.size].name;
   useEpisode(episodeLibrary(out));
   out.quest=cleanQuest({...ep.quest,id:'ep-quest'});
   return out.quest?out:null;

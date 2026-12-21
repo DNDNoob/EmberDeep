@@ -511,5 +511,95 @@
   },
   "temperature": 0.7,
   "maxTokens": 420
+ },
+ "place": {
+  "fields": {
+   "episode": 500,
+   "place": 200,
+   "menu": 1700
+  },
+  "lines": [
+   "You design the place where an episode of Ember Deep, a dungeon-crawler game, happens. The game builds it on the fly from your choices.",
+   "The episode: <<episode>>",
+   "The place: <<place>>",
+   "Choose only from this menu: <<menu>>",
+   "Answer with JSON only, in exactly this shape:",
+   "{\"sky\":\"a sky id\",\"size\":\"a size id\",\"shape\":\"box\",\"theme\":\"a theme id\",\"description\":\"one sentence of what the crawler sees\",\"props\":[{\"id\":\"a prop id\",\"count\":3}],\"creatures\":[{\"id\":\"a creature id\",\"count\":2}],\"fabricate\":[{\"prompt\":\"a custom prop in a few words\",\"count\":1}]}",
+   "Pick the sky that fits: \"roofed\" for anything indoors or underground, an open sky for anything outdoors. Pick 3 to 8 kinds of props, 0 to 3 kinds of creatures that fit the place (they wander, they do not fight), and 0 to 3 custom props for the things that make this place special. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "sky",
+    "size",
+    "shape",
+    "theme",
+    "props"
+   ],
+   "properties": {
+    "sky": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "theme": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "props": {
+     "type": "array",
+     "maxItems": 10,
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "creatures": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "fabricate": {
+     "type": "array",
+     "maxItems": 3,
+     "items": {
+      "type": "object",
+      "properties": {
+       "prompt": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   }
+  },
+  "temperature": 0.6,
+  "maxTokens": 500
  }
 }

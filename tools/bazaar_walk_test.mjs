@@ -140,6 +140,10 @@ walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the f
 // the Storyteller by the fire makes an episode from a prompt; with no Dungeon AI here, the caravan master tells one from memory
 walkTo(-1.2,-66.2,3);lookAt(-1.8,1.5,-65.3);press();assert.equal(S.station,'story','the caravan master tells stories');
 assert.ok(text().includes('Tell me a story about')&&text().includes('Surprise me'),'the Storyteller asks what story you want');
+// the place tool answers (the other tools stay quiet, so their parts are ready-made); the Fabricator builds a stand-in box
+o.brain=(path,q)=>Promise.resolve(path==='/forge'&&q?.task==='place'?{sky:'bloodmoon',size:'medium',shape:'round',theme:'crypt',description:'A ring of tombstones under a red moon.',
+  props:[{id:'statue',count:2},{id:'candle',count:4}],creatures:[{id:'sdf-shade',count:2},{id:'fox',count:1}],fabricate:[{prompt:'a cracked bronze bell',count:1}]}:null);
+const fabbed=[];o.fabricateProp=async p=>{fabbed.push(p);return {mesh:new THREE.Mesh(new THREE.BoxGeometry(1,1,1)),scale:1}};
 choose('Tell me a story about');S.typing=true;S.draft='a ghost that haunts the old tomb under the library';S.sendTyped();frame();
 assert.ok(text().includes('Planning the episode'),'the steps show while it is made: '+text().slice(0,200));
 for(let i=0;i<10&&!S.episode().ep;i++)await settle();
@@ -157,10 +161,18 @@ assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s0'),'talking to
 // the blue tent leads to the episode's place, built far out in the dunes, and its door leads back
 route('to the blue tent',[[6,-67.5],[7.6,-68.4]]);press();
 assert.ok(S.episode().build&&b.x>500,'you step into the place ('+b.x.toFixed(1)+')');
+for(let i=0;i<40&&!S.episode().build.fab.length;i++)await settle();
+const P=S.episode().build;
+assert.ok(P.done&&P.creatures.length===3,'the mob catalog\'s creatures wander the place ('+P.creatures.length+')');
+assert.equal(P.build.info.shape,'round');assert.ok(P.build.info.w>=13&&P.build.info.w<=19,'a medium place is 13 to 19 m across ('+P.build.info.w+')');
+assert.ok(fabbed[0]==='a cracked bronze bell'&&P.fab.length===1,'the Fabricator builds the custom prop');
+assert.ok(P.sky&&P.sky.mesh.visible&&scene.fog.color.getHex()===0x2a0a10,'the blood moon sky and its fog replace the market\'s');
+const at0=P.creatures.map(c=>[c.x,c.z]);for(let i=0;i<180;i++)frame();assert.ok(P.creatures.some((c,i)=>Math.hypot(c.x-at0[i][0],c.z-at0[i][1])>0.3),'they move');
 assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s1'),'visiting the place ticks a step');
 for(let i=0;i<60;i++)frame({my:-1});assert.ok(b.x>500,'the place holds you in');
-const ex=S.episode().build.info.exit;S.yaw=0;walkTo(600+ex.x,ex.z-0.4,6);press();
+const ex=S.episode().build.build.info.exit;S.yaw=0;walkTo(600+ex.x,ex.z-0.4,6);press();
 assert.ok(b.x<20&&b.z<-60,'its door leads back to the yard ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')');
+assert.ok(!P.sky.mesh.visible&&scene.fog.color.getHex()===0xeccfa0,'the market\'s sky comes back');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
 route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
 choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');

@@ -37,12 +37,14 @@ const good={
   item:q=>q.kind==='weapon'?{name:q.name,description:'Sharp.',rarity:'Legendary',equipSlot:'weapon',weaponData:{damageDice:[{count:4,sides:12}],damageType:'Electric',weaponType:'Light weapons'},statModifiers:{STR:9}}
     :{name:q.name,description:'Light as a wing.',rarity:'Epic',equipSlot:'chest',armorData:{rating:6,reduction:3,resist:['Electric']}},
   mob:()=>({name:'whatever',description:'It sings.',hitPoints:90,ac:20,save:6,attacks:[{name:'Shatter',hitBonus:9,damageDice:[{count:6,sides:12}],damageBonus:9,damageType:'Basic'}],resist:['Basic'],vulnerable:['Electric']}),
+  place:q=>({sky:'sunset',size:'large',shape:'box',theme:'garden',description:'A greenhouse of singing glass.',props:[{id:'fountain',count:1},{id:'lamppost',count:4},{id:'fox',count:2},{id:'rocket',count:1}],
+    creatures:[{id:'bee',count:3},{id:'swallow',count:2},{id:'dragon',count:1}],fabricate:[{prompt:'a tall glass flower that glows',count:2},'a singing crystal bell']}),
   quest:q=>({name:'x',description:'Go silence the garden.',steps:[{text:'Talk to Lark',when:{kind:'talk',who:'ep1'}},{text:'Rob a bank',when:{kind:'heist'}},{text:'Into the garden',when:{kind:'visit',where:'ep-place'}},{text:'Beat the moth',when:{kind:'win',who:'episode'}}],
     rewards:[{tier:'Gold',item:'ep-shard-knife'},{tier:'Gold',item:'stormblade'}]}),
 };
 const ai=q=>{asked.push(q);const a=good[q.task];return typeof a==='function'?a(q):a};
 ep=await E.makeEpisode('a singing garden',{ask:ai,crawler:{name:'Andy',level:2,race:'elf',job:'bard'},market:E.marketSummary(['Ossi Dunewalk'])});
-ok(asked.map(q=>q.task).join()==='episode,character,character,character,item,item,mob,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
+ok(asked.map(q=>q.task).join()==='episode,character,character,character,item,item,mob,place,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
 for(const q of asked){const a=forgeAsk(q);ok(a&&!/<<\w+>>/.test(a.prompt),'the '+q.task+' prompt is filled in')}
 ok(forgeAsk(asked[0]).prompt.includes('a singing garden')&&forgeAsk(asked[0]).prompt.includes('Andy, a level 2'),'the plan hears the prompt and the crawler');
 ok(Object.values(ep.from).every(v=>v==='ai'),'every part came from the AI');
@@ -52,6 +54,12 @@ const knife=ep.items.find(it=>it.equipSlot==='weapon'),cloak=ep.items.find(it=>i
 ok(knife&&knife.rarity==='Rare'&&knife.weaponData.damageDice.length===1&&knife.weaponData.damageDice[0].count===1&&knife.weaponData.damageDice[0].sides<=10&&knife.statModifiers.STR<=2,'a legendary 4d12 knife comes out a Rare 1d10 at most');
 ok(cloak&&cloak.armorData.rating<=2&&(cloak.armorData.reduction|0)<=1,'armor stays small');
 ok(ep.mob.name==='Glass Moth'&&ep.mob.hitPoints<=20&&ep.mob.ac<=14&&ep.mob.attacks.every(a=>a.hitBonus<=4&&a.damageBonus<=2&&a.damageDice[0].count<=2&&a.damageDice[0].sides<=8),'the villain keeps its name and early-game numbers');
+ok(ep.place.sky==='sunset'&&ep.place.size==='large'&&ep.place.theme==='garden','the place tool picks the sky, size and theme');
+ok(ep.place.props.map(p=>p.id).join()==='fountain,lamppost','only catalog props, and creatures stay out of the prop list: '+ep.place.props.map(p=>p.id));
+ok(ep.place.creatures.map(c=>c.id).join()==='bee,swallow','only the mob catalog\'s creatures');
+ok(ep.place.fabricate.length===2&&ep.place.fabricate[0].count===2,'custom props for the Fabricator');
+ok(forgeAsk(asked.find(q=>q.task==='place')).prompt.includes('bloodmoon')&&forgeAsk(asked.find(q=>q.task==='place')).prompt.includes('cave-jelly'),'the place tool is given the sky, prop and creature menus');
+ok(ep.room.sky==='Golden sunset'&&ep.room.size==='Large','the place\'s sky and size are named for the Storyteller');
 ok(ep.quest.steps.length===3&&!ep.quest.steps.some(s=>s.when.kind==='heist'),'a step the market can\'t notice is dropped');
 ok(ep.quest.rewards.length===1&&ep.quest.rewards[0].item==='ep-shard-knife','only the episode\'s own treasures are rewards');
 const qa=forgeAsk(asked.find(q=>q.task==='quest'));
@@ -60,7 +68,7 @@ ok(qa.prompt.includes('"who":"ep1"')&&qa.prompt.includes('"where":"ep-place"')&&
 // ---- bad answers: asked again once, then the ready-made piece
 const tries={};
 ep=await E.makeEpisode('a ghost in the tomb',{ask:q=>{tries[q.task]=(tries[q.task]|0)+1;return {nonsense:true}}});
-ok(tries.episode===2&&tries.mob===2&&tries.quest===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
+ok(tries.episode===2&&tries.mob===2&&tries.quest===2&&tries.place===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
 ok(ep.title==='The Restless Tomb'&&Object.values(ep.from).every(v=>v==='preset'),'then the ready-made tomb story');
 const quiet={};
 await E.makeEpisode('x',{ask:q=>{quiet[q.task]=(quiet[q.task]|0)+1;return null}});

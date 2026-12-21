@@ -26,7 +26,8 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
 import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {makeEpisode,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary} from './market-episodes.js';
-import {planRoom} from './room-builder/plan.js';
+import {placeSpec,SKIES,CREATURES} from './market-places.js';
+import {createSky} from './market-skies.js';
 import {createRoomBuild} from './room-builder/build.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
@@ -95,7 +96,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const skyCol=new THREE.Color(0xf0d5a6),HAZE=0xeccfa0;
   scene.background=skyCol;scene.fog=new THREE.Fog(HAZE,40,175);
   const owned=[];   // textures and geometry made here, freed when the room closes
-  group.add(new THREE.HemisphereLight(0xdfeeff,0xa8804e,0.95));
+  const hemi=new THREE.HemisphereLight(0xdfeeff,0xa8804e,0.95);group.add(hemi);
   const SUN_OFF=new THREE.Vector3(-30,60,18);
   const sun=new THREE.DirectionalLight(0xfff0d0,2.5);sun.position.copy(SUN_OFF);group.add(sun,sun.target);
   // sun shadows only where the game already turned shadows on (quality Medium and up); the shadow box follows the player
@@ -643,7 +644,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function endEpisode(fresh){
     for(const n of EP.npcs){n.p.g.removeFromParent();folk.splice(folk.indexOf(n.p),1);const k=solidC.indexOf(n.solid);if(k>=0)solidC.splice(k,1);delete STATIONS[n.id];delete PERSONAS[n.id]}
     EP.npcs=[];
-    if(EP.build){if(S.inPlace)leavePlace();EP.build.dispose();EP.build=null}
+    disposePlace();
     if(fresh){for(const id of ['ep1','ep2','ep3'])delete C.npc?.[id];for(const k of ['quests','questSteps','questClaims'])delete C[k]?.['ep-quest']}
     EP.ep=null;useEpisode(null);useQuests(D.quests);
   }
@@ -676,22 +677,113 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       say('A caravan rolls in: '+ep.title+'.',3.5);
     }).catch(()=>{EP.making=null;S.sub='The story got lost in the sand. Try again?'});
   }
-  // the place: built the first time you walk in, far out in the dunes, and kept until the episode ends
+  // The place: built the first time you walk in, far out in the dunes, from the place tool's plan (src/market-places.js): the Room
+  // Builder makes the room and its catalog props, the mob catalog's creatures wander it, the Fabricator builds its custom props from
+  // their descriptions (they arrive as they are finished), and its sky template replaces the market's sky while you are inside.
+  const MARKET_LIGHT={sun:sun.intensity,sunColor:sun.color.getHex(),hemi:hemi.intensity};
+  function buildPlace(ep){
+    const spec=placeSpec(ep.place,ep.room.text,ep.room.seed);
+    const B=createRoomBuild(spec);B.group.position.set(PLACE.x,0,PLACE.z);group.add(B.group);
+    const r=mulberry32(ep.room.seed^0xc4ea);
+    const P={build:B,spec,sky:createSky(ep.place.sky,ep.room.seed),creatures:[],fab:[],fabNote:'',done:false,rng:r};
+    if(P.sky){P.sky.mesh.visible=false;group.add(P.sky.mesh)}
+    const info=B.info,round=info.shape==='round';
+    // a free spot on the floor, in the room's own coordinates
+    P.spot=(rad)=>{
+      for(let i=0;i<60;i++){
+        let x,z;
+        if(round){const a=r()*Math.PI*2,d=Math.sqrt(r())*(info.w/2-0.8-rad);x=Math.cos(a)*d;z=Math.sin(a)*d}
+        else{x=(r()*2-1)*(info.w/2-0.8-rad);z=(r()*2-1)*(info.d/2-0.8-rad)}
+        if(Math.hypot(x-info.spawn.x,z-info.spawn.z)<2+rad||Math.hypot(x-info.exit.x,z-info.exit.z)<1.6+rad)continue;
+        if(info.colliders.some(c=>c.r!==undefined?Math.hypot(x-c.x,z-c.z)<c.r+rad:Math.abs(x-c.x)<c.hw+rad&&Math.abs(z-c.z)<c.hd+rad))continue;
+        return {x,z};
+      }
+      return null;
+    };
+    (async()=>{
+      for(const p of B.phases)await p.run();
+      if(EP.build!==P)return;
+      // the mob catalog's creatures, wandering
+      for(const c of ep.place.creatures){
+        const def=CREATURES[c.id];if(!def||!ASSETS[c.id])continue;
+        for(let k=0;k<c.count;k++){
+          let m;try{m=ASSETS[c.id].build({variant:k%2,seed:ep.room.seed+k})}catch{continue}
+          if(!m||!m.isObject3D)continue;
+          const at=P.spot(def.r);if(!at)break;
+          m.scale.multiplyScalar(def.scale);
+          const y=def.move==='fly'?1.6+r()*2:def.move==='float'?1+r()*1.6:0;
+          m.position.set(at.x,y,at.z);B.group.add(m);
+          P.creatures.push({m,def,x:at.x,z:at.z,y,tx:at.x,tz:at.z,wait:r()*3,ph:r()*10,speed:0,face:r()*6.28,pose:typeof m.userData.pose==='function'});
+        }
+      }
+      P.done=true;
+      // the Fabricator's custom props, as each one is finished
+      if(!ep.place.fabricate.length)return;
+      if(!o.fabricateProp){P.fabNote='The custom props need the Fabricator, which this game can\'t reach here.';return}
+      for(const f of ep.place.fabricate){
+        for(let k=0;k<f.count;k++){
+          let got;try{got=await o.fabricateProp(f.prompt)}catch(e){P.fabNote='The Fabricator could not build "'+f.prompt+'": '+(e?.message||'it was unavailable')+'.';break}
+          if(EP.build!==P||!got?.mesh)return;
+          const mesh=got.mesh,s=got.scale||1;mesh.scale.setScalar(s);
+          const box=new THREE.Box3().setFromObject(mesh),size=box.getSize(new THREE.Vector3());
+          const rad=Math.max(0.3,Math.max(size.x,size.z)/2),at=P.spot(rad);if(!at)break;
+          mesh.position.set(at.x,-box.min.y,at.z);mesh.rotation.y=r()*Math.PI*2;B.group.add(mesh);
+          info.colliders.push({x:at.x,z:at.z,r:rad*0.8});P.fab.push({mesh,prompt:f.prompt});
+          if(S.inPlace)say('The Fabricator finished '+f.prompt+'.',2.5);
+        }
+      }
+    })();
+    return P;
+  }
+  function skyIn(){
+    const P=EP.build,T=SKIES[EP.ep.place.sky];
+    dome.visible=clouds.visible=sunDisc.visible=false;if(P.sky)P.sky.mesh.visible=true;
+    S.marketFog=scene.fog;S.marketBg=scene.background;
+    scene.fog=new THREE.Fog(T.fog.color,T.fog.near,T.fog.far);scene.background=new THREE.Color(T.roof?T.fog.color:T.horizon);
+    sun.intensity=T.light.sun;sun.color.setHex(T.light.sunColor);hemi.intensity=MARKET_LIGHT.hemi*T.light.ambient;
+  }
+  function skyOut(){
+    dome.visible=clouds.visible=sunDisc.visible=true;if(EP.build?.sky)EP.build.sky.mesh.visible=false;
+    if(S.marketFog!==undefined){scene.fog=S.marketFog;scene.background=S.marketBg}
+    sun.intensity=MARKET_LIGHT.sun;sun.color.setHex(MARKET_LIGHT.sunColor);hemi.intensity=MARKET_LIGHT.hemi;
+  }
+  function stepPlace(dt){
+    const P=EP.build;if(!P)return;
+    P.build.update(S.t);
+    if(!S.inPlace)return;
+    const b=walker.b;
+    if(P.sky){P.sky.mesh.position.set(b.x,0,b.z);const f=P.sky.update(S.t,dt);sun.intensity=SKIES[EP.ep.place.sky].light.sun+f*3}
+    const info=P.build.info,lx=b.x-PLACE.x,lz=b.z-PLACE.z;
+    for(const c of P.creatures){
+      const walk=c.def.move==='walk';
+      if(c.wait>0){c.wait-=dt;c.speed=Math.max(0,c.speed-dt*2)}
+      else{
+        const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);
+        if(d<0.3){const at=P.spot(c.def.r);if(at){c.tx=at.x;c.tz=at.z}c.wait=walk?1+P.rng()*4:0}
+        else{const v=(walk?0.9:1.6)*Math.min(1,d);c.x+=dx/d*v*dt;c.z+=dz/d*v*dt;
+          const want=Math.atan2(dx,dz);let df=want-c.face;df=Math.atan2(Math.sin(df),Math.cos(df));c.face+=df*Math.min(1,dt*4);c.speed=Math.min(1,c.speed+dt*2)}
+      }
+      // walkers keep out of your way
+      if(walk){const ex=c.x-lx,ez=c.z-lz,e=Math.hypot(ex,ez),lim=c.def.r+0.45;if(e<lim&&e>1e-3){c.x=lx+ex/e*lim;c.z=lz+ez/e*lim}}
+      const bob=walk?0:Math.sin(S.t*1.3+c.ph)*0.25;
+      c.m.position.set(c.x,c.y+bob,c.z);c.m.rotation.y=c.face;
+      if(c.pose)try{c.m.userData.pose(S.t+c.ph,{phase:S.t+c.ph,speed:c.speed,pace:c.speed,flap:1,awake:1})}catch{c.pose=false}
+    }
+    void info;
+  }
   function enterPlace(){
     const ep=EP.ep;if(!ep)return;
-    if(!EP.build){
-      EP.build=createRoomBuild(planRoom(ep.room.text,{seed:ep.room.seed}));
-      EP.build.group.position.set(PLACE.x,0,PLACE.z);group.add(EP.build.group);
-      (async()=>{for(const p of EP.build?.phases||[])await p.run()})();
-    }
-    close();S.inPlace=true;const sp=EP.build.info.spawn;walker.b.x=PLACE.x+sp.x;walker.b.z=PLACE.z+sp.z;S.yaw=sp.yaw;
-    o.snd('door');say(ep.room.short[0].toUpperCase()+ep.room.short.slice(1)+'. Tracks of '+ep.mob.name+' lead back toward the pit.',4);
+    EP.build??=buildPlace(ep);
+    close();S.inPlace=true;const sp=EP.build.build.info.spawn;walker.b.x=PLACE.x+sp.x;walker.b.z=PLACE.z+sp.z;S.yaw=sp.yaw;
+    skyIn();
+    o.snd('door');say((ep.place.description||ep.room.short[0].toUpperCase()+ep.room.short.slice(1)+'.')+' Tracks of '+ep.mob.name+' lead back toward the pit.',4.5);
     if(C.made)quest({kind:'visit',where:PLACE_ID});
     discover(C,'mobs',ep.mob.id,SEEN);save();
   }
-  function leavePlace(){S.inPlace=false;walker.b.x=TENT.x-3.6;walker.b.z=TENT.z+0.6;S.yaw=-Math.PI/2;o.snd('door')}
+  function leavePlace(){S.inPlace=false;skyOut();walker.b.x=TENT.x-3.6;walker.b.z=TENT.z+0.6;S.yaw=-Math.PI/2;o.snd('door')}
+  function disposePlace(){const P=EP.build;if(!P)return;if(S.inPlace)leavePlace();P.build.dispose();for(const f of P.fab)f.mesh.geometry.dispose();if(P.sky){P.sky.mesh.removeFromParent();P.sky.dispose()}EP.build=null}
   function placeCollide(b){
-    const info=EP.build.info,R=info.shape==='round'?info.w/2:0,x=b.x-PLACE.x,z=b.z-PLACE.z,q={x,z},m=0.4;
+    const info=EP.build.build.info,R=info.shape==='round'?info.w/2:0,x=b.x-PLACE.x,z=b.z-PLACE.z,q={x,z},m=0.4;
     if(R){const d=Math.hypot(q.x,q.z),lim=R-m;if(d>lim){q.x*=lim/d;q.z*=lim/d}}
     else{q.x=clamp(q.x,-info.w/2+m,info.w/2-m);q.z=clamp(q.z,-info.d/2+m,info.d/2-m)}
     for(const c of info.colliders){
@@ -700,7 +792,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     }
     b.x=q.x+PLACE.x;b.z=q.z+PLACE.z;
   }
-  const nearExit=b=>EP.build&&Math.hypot(b.x-PLACE.x-EP.build.info.exit.x,b.z-PLACE.z-EP.build.info.exit.z)<1.6;
+  const nearExit=b=>EP.build&&Math.hypot(b.x-PLACE.x-EP.build.build.info.exit.x,b.z-PLACE.z-EP.build.build.info.exit.z)<1.6;
   function storyPanel(){
     const title='The Storyteller',who='the caravan master';
     if(!signed())return {title,who,line:'"Stories are for crawlers with names. Sign at the registry, then come sit by the fire."',rows:[{label:'Step back',act:close}]};
@@ -715,7 +807,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!ep)return {title,who,line:'"Every caravan brings a story. Tell me what kind you want, and the next one will bring it to the market."',
       body:input+'<small>The Dungeon AI makes the characters, treasures, villain, quest and place.</small>',rows:[ask,surprise,{label:'Step back',act:close}]};
     const q=questOf('ep-quest'),st=epQuestState();
+    const fab=ep.place.fabricate.map(f=>esc(f.prompt)).join(', ');
     const body='<b>'+esc(ep.title)+'</b><br>'+esc(ep.hook)+'<br><small>In the yard: '+ep.npcs.map(n=>esc(n.name)+', '+esc(n.role)).join('; ')+'</small>'+
+      '<br><small>The place: '+esc(ep.room.size)+', '+esc(ep.room.sky).toLowerCase()+(fab?'; the Fabricator builds '+fab:'')+'</small>'+
+      (EP.build?.fabNote?'<br><small>'+esc(EP.build.fabNote)+'</small>':'')+
       (q?'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>'):'')+
       (S.confirmNew?'<br><small>A new story ends this one, and its people, treasures and place go with the caravan.</small>':'')+input;
     const rows=[];
@@ -1379,13 +1474,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
       }
     }
-    if(EP.build)EP.build.update(S.t);
+    stepPlace(dt);
     // the lamp glints until someone picks it up; a held lamp that never reached Teb is back in its spot next visit
     lamp.userData.pose(S.t,{glint:1});
     // the parts of the town say their name the first time you walk in
     if(!A.watching)for(const a of AREAS){const [x0,x1,z0,z1]=a.r;if(!S.seen.has(a.name)&&b.x>x0&&b.x<x1&&b.z>z0&&b.z<z1){S.seen.add(a.name);if(!S.warn&&!S.station)say(a.name,2.2)}}
     // sky, sun shadows, the fire and the water
-    dome.position.set(b.x,0,b.z);
+    if(!S.inPlace)dome.position.set(b.x,0,b.z);
     if(shadows){const sx=Math.round(b.x),sz=Math.round(b.z);sun.position.set(sx+SUN_OFF.x,SUN_OFF.y,sz+SUN_OFF.z);sun.target.position.set(sx,0,sz)}
     fireLight.intensity=5+Math.sin(S.t*11)*0.8+Math.sin(S.t*23.7)*0.5;flameMesh.scale.y=1+Math.sin(S.t*9)*0.12;
     waterTex.offset.set(Math.sin(S.t*0.3)*0.05,S.t*0.012);

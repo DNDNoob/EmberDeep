@@ -119,6 +119,40 @@ export function styleFabricationMaterial(material,{fill=0,gloss=false,outlines=f
   return material;
 }
 
+// A text prop built without the Fabricator's panel, for a door room that furnishes itself (the desert market's episode places): on this
+// computer when "Run AI on this computer" is on (mugs, balls, bushes and pines need no model), else by the fabrication service.
+// Resolves to a ready mesh (about FABRICATION_MODEL_SIZE across) and the size the prompt suggests, or rejects when neither can build it.
+const painted=styleFabricationMaterial(new THREE.MeshStandardMaterial({color:0xffffff,vertexColors:true,roughness:.86}),{fill:.3});
+const glossyPaint=styleFabricationMaterial(painted.clone(),{fill:.3,gloss:true});
+const plainPaint=new THREE.MeshStandardMaterial({color:0xc7bba3,roughness:.78,metalness:.11});
+export function fabricationMesh(data){
+  const mesh=new THREE.Mesh(fabricationGeometry(data),data.gloss||data.outlines?glossyPaint:data.colors?painted:plainPaint);
+  mesh.castShadow=true;return mesh;
+}
+export async function fabricateTextProp(prompt,{signal}={}){
+  prompt=String(prompt||'').replace(/\s+/g,' ').trim().slice(0,240);
+  if(prompt.length<3)throw new Error('Describe the prop in a few words.');
+  let asset=null,scale=1;
+  if(localTextProps()){
+    try{const built=await buildTextPropHere(prompt,{onlyHere:false});asset=built.asset;scale=built.scale||1}
+    catch(error){if(!error.handOff)throw error}
+  }
+  if(!asset){
+    let job=await api('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,mode:'text'})});
+    if(!/^[a-f0-9]{32}$/.test(job.id))throw new Error('The fabrication service returned an invalid job.');
+    const until=Date.now()+180000;
+    while(job.state==='working'){
+      if(Date.now()>until||signal?.aborted)throw new Error('The fabricator took too long.');
+      await new Promise(resolve=>setTimeout(resolve,400));
+      job=await api('/jobs/'+job.id);
+    }
+    if(job.state!=='ready'||!validFabricationAsset(job.asset))throw new Error(job.error||'The prop could not be generated.');
+    asset=job.asset;scale=Number.isFinite(job.scale)?job.scale:1;
+  }
+  const data=await fetchFabricationAsset(asset);
+  return {mesh:fabricationMesh(data),asset,scale:Math.max(MIN_FABRICATION_SCALE,Math.min(MAX_FABRICATION_SCALE,scale))};
+}
+
 export function createFabricationPanel({canUse,startPreview,rotatePrint,announce,builtHere,library,playerName=()=>'Your'}){
   const input=document.getElementById('fabricationPrompt');
   const method=document.getElementById('fabricationMethod');
