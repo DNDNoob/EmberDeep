@@ -270,6 +270,24 @@ export function lootMob(mob,chance,rng){
   return out;
 }
 
+/* ---------- discoveries, from the app: the library shows only what this crawler has come across ---------- */
+// Seen: the name, kind and description (a tome on Vernon's shelf, a reward pinned to the board, a beast across the pit).
+// Known: every detail (an item owned, a spell learned, a beast fought). Levels only go up.
+export const SEEN=1,KNOWN=2;
+const DISC_KINDS=['items','spells','mobs'];
+export function discover(c,kind,id,level=SEEN){
+  if(!DISC_KINDS.includes(kind)||!id)return false;
+  c.discoveries??={};const m=c.discoveries[kind]??={};
+  if((m[id]|0)>=level)return false;m[id]=level;return true;
+}
+// owned items and known spells are always Known
+export function discoveryOf(c,kind,id){
+  let lv=c?.discoveries?.[kind]?.[id]|0;
+  if(kind==='items'&&(Object.values(c?.gear||{}).includes(id)||(c?.pack||[]).includes(id)))lv=KNOWN;
+  if(kind==='spells'&&c?.spells&&Object.prototype.hasOwnProperty.call(c.spells,id))lv=KNOWN;
+  return lv;
+}
+
 /* ---------- words for the P.H.O.N.E. and the shops ---------- */
 const signed=n=>(n>=0?'+':'')+n;
 export function describeEffect(e){

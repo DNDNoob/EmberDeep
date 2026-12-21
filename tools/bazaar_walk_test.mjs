@@ -55,10 +55,21 @@ const text=()=>hud.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 // the warning, then sign the registry as a mage (a mage starts with Magic Missile)
 frame();press();assert.ok(!S.warn,'the warning goes away');
 route('to the registry',[[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
-for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=2;key('navRight')}
+// the character creator, a step at a time: who you are, your trade, ability points, languages, your story, sign
+assert.ok(text().includes('Step 1 of 6')&&text().includes('Folk: ◀'),'the creator starts with who you are');
+choose('Next: Your trade');
+for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=0;key('navRight')}
+assert.ok(text().includes('starts knowing Magic Missile'),'the trade step says what a mage starts with');
+choose('Next: Ability points');assert.ok(text().includes('ability points spent')||text().includes('left to spend'),'the ability points step');
+choose('Next: Languages');
 // two languages besides Worldspeech: Dervish and Vernonacular to start; turning one never lands on the other
 assert.ok(text().includes('Language 1: ◀ Dervish')&&text().includes('Language 2: ◀ Vernonacular'),'the registry offers two languages');
-S.sel=8;key('navRight');assert.ok(text().includes('Language 1: ◀ Ward sign'),'turning Dervish skips Vernonacular, already picked');key('navLeft');
+S.sel=0;key('navRight');assert.ok(text().includes('Language 1: ◀ Ward sign'),'turning Dervish skips Vernonacular, already picked');key('navLeft');
+choose('Next: Your story');
+S.sel=0;key('navRight');assert.ok(text().includes('Profession: ◀ Bug exterminator'),'a story question cycles its presets');
+S.sel=1;key('press');assert.ok(S.typing&&S.writing==='accomplishment','pressing a question writes your own answer');
+S.draft='Won a sandcastle contest';S.sendTyped();assert.ok(!S.typing,'the written answer is kept');
+choose('Next: Sign');assert.ok(text().includes('Profession: Bug exterminator')&&text().includes('Accomplishment: Won a sandcastle contest'),'the last step shows the story');
 choose('Sign the registry');assert.ok(text().includes('Magic Missile')||S.sub.includes('Magic Missile'),'a mage knows Magic Missile on signing');
 key('back');assert.equal(S.station,null);
 // take every job on the board
@@ -182,7 +193,13 @@ assert.ok(claim,'a done job offers its rewards');
 const packBefore=saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length;
 assert.ok(app(claim[1]).includes('Claimed'),'claiming marks the reward');
 assert.ok(saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length===packBefore+1,'the reward goes to the crawler');
-assert.ok(app('page:library').includes('Stormglass Scimitar')&&app('lib:spells').includes('Searing Brand')&&app('lib:abilities').includes('Use Item'),'the libraries list items, spells and abilities');
+// the libraries show what this crawler has come across (the app's Encountered mode)
+assert.ok(/\d+ of \d+ found/.test(app('page:library')),'the items library counts what has been found');
+assert.ok(!app().includes('Stormglass Scimitar'),'an item never seen stays off the list');
+assert.ok(app('lib:spells').includes('Searing Brand')&&app().includes('Magic Missile'),'tomes seen on Vernon\'s shelf are listed');
+assert.ok(app('lib:mobs').includes('Gravel')&&app().includes('Glass Scorpion'),'Gravel, fought, and the caged beasts, seen');
+assert.ok(app('lib:abilities').includes('Use Item'),'abilities are rules everyone can read');
+assert.ok(app('page:sheet').includes('Story')&&app().includes('Won a sandcastle contest'),'the sheet shows the story');
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

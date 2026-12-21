@@ -19,10 +19,10 @@ import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languag
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
-  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
+  startBout,boutAction,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
-import {lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+import {discover,discoveryOf,SEEN,KNOWN,allMobs,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
   PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
@@ -621,7 +621,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const langRows=()=>[0,1].map(slot=>({label:'Language '+(slot+1)+': ◀ '+languageName(cleanPicks(C.languages)[slot])+' ▶',lang:cleanPicks(C.languages)[slot],
     left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
   const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
-  const langRegRows=()=>[...Array(3+STATS.length).fill(null),...langRows()];   // the unsigned page's rows, for the language under the cursor
+  const CREATOR_STEPS=['Who you are','Your trade','Ability points','Languages','Your story','Sign'];
   /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
   // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
   const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
@@ -689,7 +689,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<li><span>Hit points</span><b>'+maxHp(C)+'</b></li><li><span>Mana</span><b>'+maxMana(C)+'</b></li><li><span>Armor</span><b>'+armorClass(C)+'</b></li>'+
         '<li><span>Bouts</span><b>'+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost</b></li>'+
         '<li><span>Skill XP to spend</span><b>'+skillXpToSpend(C)+'</b></li></ul>'+
-        '<small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>';
+        '<small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>'+
+        (C.backstory&&Object.keys(C.backstory).length?'<h4>Story</h4>'+BACKSTORY_QUESTIONS.filter(q=>C.backstory[q.key]).map(q=>'<small>'+esc(q.label)+': '+esc(C.backstory[q.key])+'</small>').join(''):'');
     }
     if(p==='quests'){
       const mine=allQuests().filter(q=>questState(C,q.id));
@@ -744,11 +745,22 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const n=STAT_PAGES.length,page=((PA.stat%n)+n)%n;
       return '<div class="phone-heading"><h3>'+STAT_PAGES[page]+'</h3></div><div class="phone-controls">'+btn('stat:-1','◀ Page')+btn('stat:1','Page ▶')+'</div><p>'+statsBody(page)+'</p>';
     }
-    // the libraries: every item, spell and ability the market knows, with what each does
-    const tabs='<div class="phone-controls">'+[['items','Items'],['spells','Spells'],['abilities','Abilities']].map(([k,l])=>btn('lib:'+k,l,{on:PA.lib===k})).join('')+'</div>';
-    if(PA.lib==='spells')return tabs+'<ul>'+allSpells().map(sp=>'<li><div><strong>'+esc(sp.name)+(knowsSpell(C,sp.id)?' ✓':'')+'</strong>'+lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small><small>'+sp.price+' gems at Vernon\'s</small></div></li>').join('')+'</ul>';
+    // the libraries, as the app's Encountered mode shows them: only what this crawler has come across. Seen entries show the name,
+    // kind and description; Known ones every detail. Abilities are rules everyone can read.
+    const tabs='<div class="phone-controls">'+[['items','Items'],['spells','Spells'],['mobs','Beasts'],['abilities','Abilities']].map(([k,l])=>btn('lib:'+k,l,{on:PA.lib===k})).join('')+'</div>';
+    const found=(list,kind)=>{const got=list.filter(x=>discoveryOf(C,kind,x.id));return {got,note:'<small>'+got.length+' of '+list.length+' found. More turn up as you shop, loot, fight and take jobs.</small>'}};
+    const seenCard=(name,kind,desc)=>'<li><div><strong>'+esc(name)+'</strong><small>'+esc(kind)+' · seen, not yet known</small><small><i>'+esc(desc)+'</i></small></div></li>';
+    if(PA.lib==='spells'){const f=found(allSpells(),'spells');
+      return tabs+f.note+'<ul>'+f.got.map(sp=>discoveryOf(C,'spells',sp.id)>=KNOWN?'<li><div><strong>'+esc(sp.name)+(knowsSpell(C,sp.id)?' ✓':'')+'</strong>'+lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small><small>'+sp.price+' gems at Vernon\'s</small></div></li>':
+        seenCard(sp.name,sp.spellData.school+' spell',sp.description)).join('')+'</ul>'}
+    if(PA.lib==='mobs'){const f=found(allMobs(),'mobs');
+      return tabs+f.note+'<ul>'+f.got.map(m=>discoveryOf(C,'mobs',m.id)>=KNOWN?'<li><div><strong>'+esc(m.name)+'</strong><small>'+esc(m.kind==='npc'?'character':m.kind)+' · '+m.hitPoints+' HP at your first level · armor '+m.ac+'</small>'+
+        lines(m.attacks.map(a=>a.name+': +'+a.hitBonus+' to hit, '+diceText(a.damageDice)+(a.damageBonus?' + '+a.damageBonus:'')+' '+(a.damageType!=='Basic'?a.damageType.toLowerCase()+' ':'')+'damage'))+
+        (m.resist.length?'<small>Resists '+esc(m.resist.join(', '))+'</small>':'')+(m.vulnerable.length?'<small>Weak to '+esc(m.vulnerable.join(', '))+'</small>':'')+
+        '<small><i>'+esc(m.description)+'</i></small></div></li>':seenCard(m.name,'beast',m.description)).join('')+'</ul>'}
     if(PA.lib==='abilities')return tabs+'<ul>'+allAbilities().map(a=>'<li><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.activation)+' · '+esc(usesText(a))+'</small><small>'+esc(a.description)+'</small></div></li>').join('')+'</ul>';
-    return tabs+'<ul>'+allItems().map(it=>itemCard(it)).join('')+'</ul>';
+    const f=found(allItems(),'items');
+    return tabs+f.note+'<ul>'+f.got.map(it=>discoveryOf(C,'items',it.id)>=KNOWN?itemCard(it):seenCard(it.name,it.rarity+' '+(it.equipSlot?slotName(it.equipSlot).toLowerCase()+' item':'item'),it.description)).join('')+'</ul>';
   }
   const crawlerApp={label:'Crawler',
     render(){
@@ -761,12 +773,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       if(k==='page'&&APP_PAGES.some(x=>x[0]===v))PA.page=v;
       else if(k==='skill')PA.skill+=v==='1'?1:-1;
       else if(k==='stat')PA.stat+=v==='1'?1:-1;
-      else if(k==='lib'&&['items','spells','abilities'].includes(v))PA.lib=v;
+      else if(k==='lib'&&['items','spells','mobs','abilities'].includes(v))PA.lib=v;
       else if(k==='spend'){
         const sk=SKILLS[((PA.skill%SKILLS.length)+SKILLS.length)%SKILLS.length],rank=skillRank(C,sk.id),got=spendSkillXp(C,sk.id,+v);
         if(got){const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');PA.note='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()}
       }else if(k==='wear'){const id=C.pack?.[+v];if(id&&wearItem(C,id)){o.snd('key');PA.note='You put on '+itemOf(id).name+'.';save()}}
-      else if(k==='claim'){const r=claimReward(C,v,w);if(r){o.snd('ding');if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}
+      else if(k==='claim'){const r=claimReward(C,v,w);if(r){discover(C,'items',r.item.id,KNOWN);o.snd('ding');if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}
         PA.note='You claim '+r.item.name+(r.gems?' ('+r.gems+' gems)':r.worn?' and put it on':' into your pack')+'.';save()}}
       else if(k==='off'){const id=C.gear?.[v],name=id&&gearOf(C,id).name,r=id&&takeOff(C,v);
         if(r){o.snd('key');PA.note=r==='destroyed'?name+' crumbles to dust as you take it off.':'You take off '+name+'.';save()}else if(id)PA.note=name+' will not come off.'}
@@ -783,25 +795,45 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const r=raceOf(C.race),j=jobOf(C.job);
     C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
+    // the character creator, a step at a time as in the DnD app: who you are, your trade, ability points, languages, your story, then sign
     if(!C.made){
       const cycle=(list,key,dir)=>()=>{const i=list.findIndex(x=>x.id===C[key]);C[key]=list[(i+dir+list.length)%list.length].id;save()};
       const left=pointsLeft(C.points),shift=(s,dir)=>()=>{if(shiftPoint(C,s,dir)){o.snd('key');save()}};
-      return {title:'Crawler Registry',line:'"Name, folk and trade, please. Sign at the bottom."',
-        body:(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
-          '<br><small>A stat with no points rolls with disadvantage. '+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>'+
-          '<br><small>You speak Worldspeech and two more languages.</small>'+langInfo(langRegRows()[S.sel]),
-        rows:[
-          {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
-          {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
-          {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1)},
+      const step=S.step=clamp(S.step|0,0,CREATOR_STEPS.length-1),go=d=>()=>{S.step=step+d;S.sel=0;S.typing=false;S.writing=null;o.snd('key')};
+      const nav=[...(step<CREATOR_STEPS.length-1?[{label:'Next: '+CREATOR_STEPS[step+1]+' ▶',act:go(1)}]:[]),...(step>0?[{label:'◀ Back',act:go(-1)}]:[])];
+      const head=n=>'<small>Step '+(step+1)+' of '+CREATOR_STEPS.length+': '+CREATOR_STEPS[step]+'</small><br>';
+      const bonus=x=>Object.entries(x.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')||'no bonus';
+      if(step===0)return {title:'Crawler Registry',line:'"Name and folk, please."',body:head()+esc(r.name)+': '+bonus(r)+(r.desc?'<br><small>'+esc(r.desc)+'</small>':''),rows:[
+        {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
+        {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1),act:cycle(RACES,'race',1)},...nav]};
+      if(step===1)return {title:'Crawler Registry',line:'"And what do you do?"',body:head()+esc(j.name)+': '+j.hp+' hit points to start, attacks with '+j.atk+
+        ', '+esc(j.special.name)+' ('+esc(j.special.desc)+')'+(j.atk==='INT'?'<br><small>A mage starts knowing Magic Missile.</small>':''),rows:[
+        {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1),act:cycle(JOBS,'job',1)},...nav]};
+      if(step===2)return {title:'Crawler Registry',line:'"Where do your strengths lie?"',body:head()+(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
+        '<br><small>A stat with no points rolls with disadvantage.</small>',rows:[
           // ◀ ▶ move a point; pressing (or a tap) adds one, and once it can't, hands that stat's points back
           ...STATS.map(s=>({label:s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+') · '+(C.points[s]|0)+' pts ◀ ▶',left:shift(s,-1),right:shift(s,1),
-            act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),
-          ...langRows(),
+            act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),...nav]};
+      if(step===3)return {title:'Crawler Registry',line:'"Which tongues do you speak?"',body:head()+'<small>You speak Worldspeech and two more languages.</small>'+langInfo(langRows()[S.sel]),rows:[...langRows(),...nav]};
+      if(step===4){C.backstory??={};
+        const qRow=BACKSTORY_QUESTIONS[S.sel];
+        return {title:'Crawler Registry',line:'"A little about you, for the file."',
+          body:head()+(qRow?esc(qRow.question)+'<br>':'')+'<small>◀ ▶ picks an answer; '+(o.inputDevice?.()==='touch'?'tap':'press')+' a question to write your own.</small>'+
+            (S.typing&&S.writing?'<input id="bzSay" class="bz-say" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Write your answer, then press Enter">':''),
+          rows:[...BACKSTORY_QUESTIONS.map(q=>({label:esc(q.label)+': ◀ '+esc(C.backstory[q.key]||'(pick or write one)')+' ▶',
+            left:()=>{cycleStory(C,q.key,-1);o.snd('key');save()},right:()=>{cycleStory(C,q.key,1);o.snd('key');save()},
+            act:()=>{S.writing=q.key;S.typing=true;S.focusSay=true}})),...nav]};
+      }
+      const missing=BACKSTORY_QUESTIONS.filter(q=>!C.backstory?.[q.key]).length;
+      return {title:'Crawler Registry',line:'"Sign at the bottom."',
+        body:head()+esc(C.name)+', '+esc(r.name)+' '+esc(j.name)+'<br><small>'+STATS.map(s=>s+' '+stat(C,s)).join(' · ')+'</small>'+
+          '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>'+
+          (C.backstory&&Object.keys(C.backstory).length?'<br><small>'+BACKSTORY_QUESTIONS.filter(q=>C.backstory[q.key]).map(q=>esc(q.label)+': '+esc(C.backstory[q.key])).join(' · ')+'</small>':'')+
+          (left?'<br><small>Spend every ability point first (step 3).</small>':'')+(missing?'<br><small>'+missing+' story question'+(missing>1?'s are':' is')+' blank. That is allowed.</small>':''),
+        rows:[
           {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;C.langsSet=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
             if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
-            save();drawBoard()}},
-        ]};
+            save();drawBoard()}},...nav]};
     }
     const next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
     const worn=Object.values(C.gear||{}).map(id=>itemOf(id)?.name).filter(Boolean);
@@ -839,6 +871,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     });
     rows.push({label:'Step back',act:close});
     const q=rows[S.sel]?.q;
+    if(q)for(const r of q.rewards)discover(C,'items',r.item,SEEN);   // rewards pinned to the board are seen
     return {title:'Jobs',body:q?esc(q.description)+'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>')+
       '<br><small>Pays '+q.gems+' gems and '+q.xp+' XP. Rewards to claim: '+q.rewards.map(r=>esc(itemOf(r.item)?.name||'?')+' ('+r.tier+')').join(', ')+
       '. Claim them in the Crawler app on your P.H.O.N.E.</small>':'Pinned notes flutter in the hot wind.',rows};
@@ -874,7 +907,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         if(!o.spendGems?.(cost)){S.sub='You do not have '+cost+' gems.';o.snd('key');return}
         D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);bartered();
         const got=rollLoot(dice,bx.id),said=[];let gems=0;
-        for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;
+        for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;discover(C,'items',id,KNOWN);
           said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(itemBonus(it)).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
         if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems)}
@@ -892,7 +925,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
       // Gravel, or the beasts the caravans bring in (src/market-library.js PIT_FIGHTS); the bout asks you before each hit lands
-      const fight=f=>()=>{S.bout=startBout(C,dice,{fight:f.id,ask:true});S.spellMenu=false;S.itemMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:f.id});react()};
+      for(const f of PIT_FIGHTS)for(const id of f.foes)discover(C,'mobs',id,SEEN);   // the beasts in their cages are seen
+      const fight=f=>()=>{for(const id of f.foes)discover(C,'mobs',id,KNOWN);S.bout=startBout(C,dice,{fight:f.id,ask:true});S.spellMenu=false;S.itemMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:f.id});react()};
       const rows=[
         ...PIT_FIGHTS.map(f=>({label:f.id==='gravel'?'Fight Gravel':'Fight '+f.name+((f.level|0)>C.level?' (tough at your level)':''),act:fight(f)})),
         {label:'Talk…',act:startTalk},
@@ -945,6 +979,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function libraryPanel(){
     if(!signed())return {title:'Vernon',who:'the library',line:'"No name in the registry, no library card. I am sorry. Those are the rules."',body:'',
       rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
+    for(const sp of allSpells())discover(C,'spells',sp.id,SEEN);   // every tome on the shelf is seen
     const rows=allSpells().map(sp=>{
       const known=knowsSpell(C,sp.id);
       return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
@@ -1073,6 +1108,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function sendTyped(){
     const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
     const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,140);
+    // a story answer written at the registry
+    if(S.writing){if(writeStory(C,S.writing,text)){o.snd('key');save()}if(el)el.value='';S.draft='';S.writing=null;S.typing=false;return}
     if(!text||!S.station||S.asking)return;
     if(el)el.value='';S.draft='';
     ask(STATIONS[S.station].pid,{say:text});
@@ -1095,7 +1132,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     // loot from beasts that went down: gems and items, minus what was smashed (the app's Looting)
     if(B.loot&&!B.lootTaken&&B.over){B.lootTaken=true;const L=B.loot,said=[];
       if(L.gems){o.rewardGems?.(L.gems);count(C,'gemsEarned',L.gems);said.push(L.gems+' gem'+(L.gems>1?'s':''))}
-      for(const id of L.items){const r=stowItem(C,id);if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}said.push(itemOf(id).name)}
+      for(const id of [...L.items,...L.smashed])discover(C,'items',id,SEEN);
+      for(const id of L.items){discover(C,'items',id,KNOWN);const r=stowItem(C,id);if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}said.push(itemOf(id).name)}
       const lost=L.smashedGems+L.smashed.length;
       B.lootSaid=(said.length?'Loot: '+said.join(', ')+'.':'')+(lost?' '+lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':'');
       if(said.length)o.snd('gem');save()}
@@ -1127,6 +1165,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!row||row.off)return;
     if(dir<0&&row.left)row.left();else if(dir>0&&row.right)row.right();else if(!dir)(row.act||row.right)?.();
   }
+  S.sendTyped=sendTyped;   // for the headless walk test, which has no input box
   S.choose=i=>{
     if(A.watching||!S.station)return false;
     const p=rowsNow(),row=p.rows[i];if(!row)return false;

@@ -104,6 +104,32 @@ export function gainXp(c,n){
   return up;
 }
 
+/* ---------- the character creator's story questions, from the DnD app (src/lib/characterCreation.ts) ---------- */
+// Each has preset answers; a crawler can always write their own instead.
+export const BACKSTORY_QUESTIONS=[
+  {key:'profession',label:'Profession',question:'What did you do for a living?',presets:['Bug exterminator','Used car salesman','Middle school gym teacher','Night shift security guard',
+    'Line cook','Dental hygienist','Plumber','Barista','Insurance adjuster','Wedding DJ','Mall Santa','Pizza delivery driver','Librarian','Roofer','Veterinary tech']},
+  {key:'accomplishment',label:'Accomplishment',question:'What is one thing you accomplished?',presets:['Won 3rd place in the state high school 400m','Employee of the month, twice',
+    'Finished a half marathon','Won a county fair chili cook-off','Got a black belt in karate at age 12','Ate a 72 oz steak in under an hour','Spelling bee regional runner-up',
+    'Bowled a 250 game','Paid off my car loan early','Ran a successful lemonade stand for three summers']},
+  {key:'hobby',label:'Hobby',question:'What did you do for fun?',presets:['Bass fishing','Playing Dungeons & Dragons','Bird watching','Home brewing','Karaoke','Rock climbing at the gym',
+    'Woodworking','Speedrunning video games','Gardening','Paintball','Knitting','Geocaching','Bowling league','Baking sourdough']},
+  {key:'whenWorldEnded',label:'When the world ended',question:'Where were you when the world ended?',presets:['In the shower','At a kid\'s birthday party','Mid-shift at the drive-thru',
+    'Stuck in traffic','Asleep on the couch','In line at the DMV','On a first date','Walking the dog','In the middle of a job interview','Mowing the lawn']},
+  {key:'mostImportant',label:'Most important to you',question:'Who or what is the most important person, thing or animal in the world to you?',presets:['My little sister','My dog','My cat',
+    'My grandmother','My best friend since kindergarten','My kid','My vintage pickup truck','My dad\'s old pocket watch','My band']},
+];
+// turn one answer to the next or previous preset; a written answer starts from the first preset
+export function cycleStory(c,key,dir){
+  const q=BACKSTORY_QUESTIONS.find(x=>x.key===key);if(!q)return '';
+  c.backstory??={};const i=q.presets.indexOf(c.backstory[key]);
+  c.backstory[key]=q.presets[i<0?(dir>0?0:q.presets.length-1):(i+dir+q.presets.length)%q.presets.length];return c.backstory[key];
+}
+export function writeStory(c,key,text){
+  const t=String(text??'').replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+  if(!t||!BACKSTORY_QUESTIONS.some(x=>x.key===key))return false;c.backstory??={};c.backstory[key]=t;return true;
+}
+
 /* ---------- loot boxes (Dirt, Copper, Silver, Gold) ---------- */
 export const BOXES=[
   {id:'dirt',name:'Dirt Box',cost:1,color:'#8b4513',items:1,rare:0.04,epic:0},
