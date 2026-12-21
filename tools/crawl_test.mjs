@@ -148,19 +148,19 @@ const ko = await pg.evaluate(() => {
   P.hp = 1; P.inv = 0; g.hurt(null); const down = P.ko > 25 && g.state === 'play' && !P.down;
   for (let k = 0; k < 30 * 3; k++) { pal.seen = performance.now(); g.update(1 / 30); }
   const ticking = P.ko < 28 && P.ko > 25, hud = g.crawl.el.textContent;
-  g.mpRecv({k: 'kup', d: g.R.depth}, 'pal'); const up = !P.ko && P.half && P.hp === 1, mul = g.webMul();
-  g.drawHUD && g.drawHUD(); const half = document.getElementById('hearts').innerHTML.includes('half');
-  P.hp = 2; g.update(1 / 30); const healed = !P.half && P.hp === 1;
-  P.inv = 0; g.hurt(null); const again = P.ko > 0;
+  g.mpRecv({k: 'kup', d: g.R.depth}, 'pal'); const up = !P.ko && P.half === P.hp && P.hp >= 1 && P.hp < g.maxHp() / 4, mul = g.webMul();
+  g.drawHUD && g.drawHUD(); const half = document.getElementById('hearts').innerHTML.includes('limping');
+  const was = P.hp + 5; P.hp = was; g.update(1 / 30); const healed = !P.half && P.hp === was;
+  P.hp = 1; P.inv = 0; g.hurt(null); const again = P.ko > 0;
   for (let k = 0; k < 30 * 32; k++) { pal.seen = performance.now(); g.update(1 / 30); }
   const out = P.down;
   MP.peers.delete('pal'); MP.on = false; P.down = false;
   window.__setup(3, 99); P.hp = 1; P.inv = 0; g.hurt(null); const solo = g.state === 'dead';
   return {down, ticking, hud, up, mul, half, healed, again, out, solo};
 });
-check(ko.down && ko.ticking, 'in co-op your last heart puts you down, not out (' + ko.hud + ')');
-check(ko.up && ko.mul < 0.5, 'a friend helps you up on half a heart, and you limp');
-check(ko.half, 'the hearts show half a heart');
+check(ko.down && ko.ticking, 'in co-op a hit that takes your last HP puts you down, not out (' + ko.hud + ')');
+check(ko.up && ko.mul < 0.5, 'a friend helps you up on a few HP, and you limp');
+check(ko.half, 'the health bar shows the limp');
 check(ko.healed, 'healing gets you walking properly again');
 check(ko.again && ko.out, 'nobody comes in 30 s, and you are out like before');
 check(ko.solo, 'playing alone, your last heart still ends the run');

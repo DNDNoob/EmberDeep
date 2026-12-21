@@ -63,6 +63,7 @@ import {createMenuRoom,onLiftPlatform,roomDoorReach} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
+import {HP_STEP,HIT,HEAL,roll as rollHp,hpText,hpBar} from './health.js';
 import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
 import {createHostedFabricationClient} from './fabrication-access.js';
 import {createFabricationLibrary} from './fabrication-library.js';
@@ -2535,18 +2536,23 @@ function drawScout(t,title){
 }
 /* ---------- lasting upgrades, bought from the Keeper with gems ---------- */
 const UPG=[
-  {k:'heart',name:'Vitality',desc:'One more heart',cost:[15,30,50]},
+  {k:'heart',name:'Vitality',desc:'+'+HP_STEP+' max HP',cost:[15,30,50]},
   {k:'lamp',name:'Lamp oil',desc:'Your torch burns 15% slower',cost:[10,20,35]},
   {k:'lungs',name:'Deep lungs',desc:'Sprinting costs 20% less stamina',cost:[10,20,35]},
   {k:'band',name:'Bandolier',desc:'Start every run with one more flash bomb',cost:[12,24,40]},
   {k:'boots',name:'Swift boots',desc:'Move 6% faster',cost:[15,35]},
   {k:'powder',name:'Bright powder',desc:'Flash bombs reach farther and stun longer',cost:[14,28]},
   {k:'purse',name:'Lucky purse',desc:'Loose gems are sometimes worth double',cost:[12,26,44]},
-  {k:'wind',name:'Second wind',desc:'Once each run, a killing blow leaves you on one heart',cost:[60]},
+  {k:'wind',name:'Second wind',desc:'Once each run, a killing blow leaves you on 1 HP',cost:[60]},
 ];
 const up=Object.assign({heart:0,lamp:0,lungs:0,band:0,boots:0,powder:0,purse:0,wind:0},store.get('up',null)||{});
 let wallet=Math.max(0,+store.get('wallet',0)||0);
-const maxHp=()=>3+(up.heart|0)+(R.hpBonus|0)+(ps('titan')?1:0);
+// hit points, as in the DnD app (src/health.js): 25 to start, HP_STEP more for each Vitality rank, run bonus and the Titan's Draught
+const maxHp=()=>25+HP_STEP*((up.heart|0)+(R.hpBonus|0)+(ps('titan')?1:0));
+// healing: a roll of HEAL (6 to 12) unless an amount is given; never past max. Returns the HP actually healed
+function healHp(n=rollHp(HEAL)){const was=P.hp;P.hp=Math.min(maxHp(),P.hp+Math.max(0,Math.round(n)));return P.hp-was}
+// what a creature's hit takes: its own dice (the mob registry's hit) or an ordinary hit
+const hitDice=s=>(s&&mobDef(s.type)?.hit)||HIT;
 const plLevel=()=>1+UPG.reduce((a,u)=>a+(up[u.k]|0),0);
 const ROMAN=['','I','II','III','IV'];
 let nearNpc=null,talk=null,padHold=0;
@@ -2590,7 +2596,7 @@ function buildTalk(){
     o.push({label:'Spike trap',sub:P.spikeTraps+' carried · damages the moose in Mosquito Outpost',cost:MOOSE_SPIKE_PRICE+' gems',off:wallet<MOOSE_SPIKE_PRICE,fn:()=>{
       wallet-=MOOSE_SPIKE_PRICE;store.set('wallet',wallet);P.spikeTraps++;sfx('key');talk.line='Set these ahead of the moose.';
     }});
-    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Restore one heart',cost:'6 gems',off:wallet<6,fn:()=>{wallet-=6;store.set('wallet',wallet);P.hp=Math.min(maxHp(),P.hp+1);sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
+    if(P.hp<maxHp())o.push({label:'Mend a wound',sub:'Heal '+HEAL[0]+'d'+HEAL[1]+'+'+HEAL[2]+' HP',cost:'6 gems',off:wallet<6,fn:()=>{wallet-=6;store.set('wallet',wallet);healHp();sfx('pick');talk.line='There. Try to keep the rest of your blood inside.'}});
     const u0=o.length;
     for(const u of UPG){
       const lv=up[u.k]|0,max=u.cost.length;
@@ -2598,7 +2604,7 @@ function buildTalk(){
       const c=u.cost[lv];
       o.push({label:u.name+' '+ROMAN[lv+1],sub:u.desc,cost:c+' gems',off:wallet<c,fn:()=>{
         wallet-=c;up[u.k]=lv+1;store.set('up',up);store.set('wallet',wallet);
-        if(u.k==='heart')P.hp=Math.min(maxHp(),P.hp+1);
+        if(u.k==='heart')healHp(HP_STEP);
         if(u.k==='band')P.flash++;
         sfx('key');talk.line='Done. You are level '+plLevel()+' now. It will hold, even past death.'}});
     }
@@ -3590,7 +3596,7 @@ function potToSanctuary(){
 }
 // What an item hook may touch (the X argument of drink/splash/area/onSwing/onHit...). Let-variables are live through get/set; the rest are the same functions
 // and objects game.js uses. Items never import game.js; add a name here when a hook needs one.
-const ITEM_CTX={get FX(){return FX},get MP(){return MP},get P(){return P},get POT(){return POT},get R(){return R},get SPLASH(){return SPLASH},get TIER_K(){return TIER_K},get TIER_M(){return TIER_M},get banish(){return banish},get beltTake(){return beltTake},get blocked(){return blocked},get descend(){return descend},get hurt(){return hurt},get isTouchUi(){return isTouchUi},get koUp(){return koUp},get los(){return los},get maxHp(){return maxHp},get meIn(){return meIn},get mpSend(){return mpSend},get noise(){return noise},get notUser(){return notUser},get onTileChange(){return onTileChange},get pe(){return pe},get pk(){return pk},get potBanish(){return potBanish},get potBurst(){return potBurst},get potCure(){return potCure},get potFar(){return potFar},get potInfo(){return potInfo},get potKill(){return potKill},get potLoot(){return potLoot},get potMe(){return potMe},get potMons(){return potMons},get potPlace(){return potPlace},get potShove(){return potShove},get potToSanctuary(){return potToSanctuary},get potZone(){return potZone},get ps(){return ps},get psSet(){return psSet},get r3(){return r3},get say(){return say},get sfx(){return sfx},get tone(){return tone},get wMaxHp(){return wMaxHp},get webClear(){return webClear},get youHold(){return youHold},get mHold(){return mHold},get itemDef(){return itemDef},
+const ITEM_CTX={get FX(){return FX},get MP(){return MP},get P(){return P},get POT(){return POT},get R(){return R},get SPLASH(){return SPLASH},get TIER_K(){return TIER_K},get TIER_M(){return TIER_M},get banish(){return banish},get beltTake(){return beltTake},get blocked(){return blocked},get descend(){return descend},get hurt(){return hurt},get healHp(){return healHp},get healRoll(){return (mult=1)=>healHp(Math.round(rollHp(HEAL)*mult))},get isTouchUi(){return isTouchUi},get koUp(){return koUp},get los(){return los},get maxHp(){return maxHp},get meIn(){return meIn},get mpSend(){return mpSend},get noise(){return noise},get notUser(){return notUser},get onTileChange(){return onTileChange},get pe(){return pe},get pk(){return pk},get potBanish(){return potBanish},get potBurst(){return potBurst},get potCure(){return potCure},get potFar(){return potFar},get potInfo(){return potInfo},get potKill(){return potKill},get potLoot(){return potLoot},get potMe(){return potMe},get potMons(){return potMons},get potPlace(){return potPlace},get potShove(){return potShove},get potToSanctuary(){return potToSanctuary},get potZone(){return potZone},get ps(){return ps},get psSet(){return psSet},get r3(){return r3},get say(){return say},get sfx(){return sfx},get tone(){return tone},get wMaxHp(){return wMaxHp},get webClear(){return webClear},get youHold(){return youHold},get mHold(){return mHold},get itemDef(){return itemDef},
   get F(){return F},set F(v){F=v},get state(){return state},set state(v){state=v},get flashT(){return flashT},set flashT(v){flashT=v},get lowFuelSaid(){return lowFuelSaid},set lowFuelSaid(v){lowFuelSaid=v},get pkShake(){return pkShake},set pkShake(v){pkShake=v}};
 const PFX=POTION_DEFS,REVIVER=POTION_DEFS.find(d=>d&&d.reviveMsg);   // every potion's descriptor by id (src/items/potions/): the effects of drinking, splashing a player and splashing a monster live there
 // ---- monsters under a potion (host only). Returns true when the potion moved this creature this frame (the usual hunt is skipped).
@@ -3748,9 +3754,9 @@ function potTick(dt){
     if(ps('fury')||ps('berserk')||ps('lungs')||ps('qsilver')||ps('ambro')){P.stam=100;P.winded=false}
     if(ps('sap')){P.stam=Math.max(0,P.stam-30*dt);if(P.stam<5)P.winded=true}
     if(ps('hawk')){POT.hawkT=(POT.hawkT||0)-dt;if(POT.hawkT<=0){POT.hawkT=0.5;const r=Math.round(6*pmag('hawk'));for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++){const tx=P.tx+x,ty=P.ty+y;if(tx>=0&&ty>=0&&tx<F.W&&ty<F.H&&x*x+y*y<=r*r)F.seen[ty*F.W+tx]=1}}}
-    if(ps('rot')){POT.rotT-=dt;if(POT.rotT<=0){POT.rotT=10;if(P.hp>1){P.hp--;P.inv=0.3;sfx('hurt');say('The rotgut gnaws at you',1.2)}}}
+    if(ps('rot')){POT.rotT-=dt;if(POT.rotT<=0){POT.rotT=10;if(P.hp>1){P.hp=Math.max(1,P.hp-rollHp([1,4,2]));P.inv=0.3;sfx('hurt');say('The rotgut gnaws at you',1.2)}}}
     {const b=ps('blur')?'blur(3px)':'';if(POT.blurK!==b){POT.blurK=b;if(!POT.stop)canvas.style.filter=b}}
-    if(ps('regen')||ps('bwine')){POT.regT-=dt;if(POT.regT<=0){POT.regT=15/Math.max(pmag('regen'),pmag('bwine'));if(P.hp<maxHp()){P.hp=Math.min(maxHp(),P.hp+1);sfx('pick')}}}
+    if(ps('regen')||ps('bwine')){POT.regT-=dt;if(POT.regT<=0){POT.regT=15/Math.max(pmag('regen'),pmag('bwine'));if(P.hp<maxHp()){healHp(rollHp([1,4,2]));sfx('pick')}}}
     if(ps('hic')){POT.hicT-=dt;if(POT.hicT<=0){POT.hicT=1.5+Math.random()*2.5;if(P.y<=0){P.vy=2.3;P.y=0.001;tone(700,0.08,'sine',0.1,0,300)}}}
     if(ps('sneeze')){POT.snzT-=dt;if(POT.snzT<=0){POT.snzT=5+Math.random()*4;potHold('sneeze',0.7);sfx('sneeze');say('Achoo!',0.8)}}
     if(ps('magnet'))for(const it of F.items){if(it.got||it.type==='shard'||it.type==='key'||it.type==='chest')continue;const dx=P.x-it.x,dz=P.z-it.z,d=Math.hypot(dx,dz);if(d<4.5*pmag('magnet')&&d>0.05){const k=Math.min(d,3*dt);it.x+=dx/d*k;it.z+=dz/d*k}}
@@ -4168,7 +4174,7 @@ function invBuild(){
   }
   // supplies and what is on you
   const row=(a,b)=>'<div><span>'+a+'</span><span>'+b+'</span></div>';
-  const sup=row('Hearts','♥ '+P.hp+' / '+maxHp())+row('Torch',Math.round(P.fuel)+'%')+row('Flash bombs',P.flash)+row('Ward stone',P.ward?'yes':'—')+row('Gate keys',P.keys||'—')+
+  const sup=row('Health',hpText(P.hp,maxHp()))+row('Torch',Math.round(P.fuel)+'%')+row('Flash bombs',P.flash)+row('Ward stone',P.ward?'yes':'—')+row('Gate keys',P.keys||'—')+
     row('Weapon',wHeld()?WEAPON[wHeld()].name+' · level '+wLevelOf(SMITH.xp[wHeld()]).L+(wLevelOf(SMITH.xp[wHeld()]).need?' ('+Math.floor(wLevelOf(SMITH.xp[wHeld()]).into)+'/'+wLevelOf(SMITH.xp[wHeld()]).need+' XP)':'')+(wChoice(wHeld())?' · choice waiting':''):'—')+
     row('Pickaxe',P.pick>0?P.pick+' swings':'—')+row('Spike traps',P.spikeTraps||'—')+row('Shards',P.shards+' / 3')+row('Gems this run',R.gems|0)+row('Ingredients',POT.bag.reduce((a,b)=>a+b,0))+row('Recipes known',potNamed()+' / '+MAX_ID+(POT.book.size>potNamed()?' + '+(POT.book.size-potNamed())+' blends':''));
   const boots=spikeBoots.owned?'<h4>Footwear</h4><div>'+SPIKE_BOOTS+' · '+(spikeBoots.equipped?'Equipped':'In bag')+
@@ -4722,7 +4728,7 @@ emoteButton();
 // keeps a pool of them (SLUG.pool), most waiting off the map, and a kill wakes three of them up; once those are all awake, a kill
 // makes three brand new ones. There is no limit.
 // Downed (co-op only): losing your last heart while a friend is still standing on the floor puts you down for 30 s instead of out.
-// A friend can help you up (E beside you, 2.5 s); you get up on half a heart and can only limp until you are healed to a whole one.
+// A friend can help you up (E beside you, 2.5 s); you get up on a few HP and can only limp until something heals you.
 // Nobody comes in time, and you are out like before (spectating until the next floor).
 const KO={time:30,help:2.5,free:2};
 let koSkip=false,spiSync=0;
@@ -4814,9 +4820,9 @@ function koTry(){
   if(ac)tone(110,1.4,'sine',0.18,0,-50);
   return true;
 }
-function koUp(){   // a friend got you up: half a heart, and a limp
+function koUp(){   // a friend got you up: a few HP, and a limp
   if(!(P.ko>0))return;
-  P.ko=0;P.hp=1;P.half=true;P.inv=3;researchFatal=null;
+  P.ko=0;P.hp=Math.max(1,Math.round(maxHp()*0.15));P.half=P.hp;P.inv=3;researchFatal=null;
   say('Back on your feet... just. You can only limp until you are healed.',4);
   if(ac){sfx('koRecover')}
 }
@@ -4873,8 +4879,8 @@ function crawlPlayerTick(dt){
     }
     // downed: the clock runs down, and nobody coming means you are out
     if(P.ko>0){P.ko-=dt;P.hp=0;P.vx=P.vz=0;if(P.ko<=0||!koHelpers()){P.ko=0;say('Nobody came in time...',3);koSkip=true;try{die()}finally{koSkip=false}return}}
-    // the limp: half a heart until something heals you
-    if(P.half&&P.hp>1){P.half=false;P.hp-=1;say('You can walk properly again.',2)}
+    // the limp: until something heals you (P.half holds the HP you got up on)
+    if(P.half&&P.hp>P.half){P.half=false;say('You can walk properly again.',2)}
     if(P.half&&!P.ko){CRAWL.limp=(CRAWL.limp||0)+dt*Math.min(1,Math.hypot(P.vx,P.vz));}
     helpTick(dt);
   }
@@ -4906,7 +4912,7 @@ function crawlHud(live){
   else if(live&&P.eaten>0){txt='The spider has you...';f=1;col='#ffffff'}
   else if(n){txt=n+' slug'+(n>1?'s':'')+' on your face! '+slugKey()+' to peel '+(n>1?'one':'it')+' off';f=0}
   else if(web>0){txt=(web>=1?'WRAPPED TIGHT':'Webbed')+': '+Math.round(web*100)+'%'+(web>=1?(MP.on?'. Wait for a friend to cut you loose!':''):'. Web-Be-Gone dissolves it.');f=web;col='linear-gradient(90deg,#e8e8f0,#ffffff)'}
-  else if(live&&P.half){txt='Limping on half a heart: find healing';f=0}
+  else if(live&&P.half){txt='Limping: find healing';f=0}
   const show=!!txt;if((CRAWL.el.style.display==='block')!==show)CRAWL.el.style.display=show?'block':'none';
   if(show){const t=CRAWL.el.querySelector('.ct');if(t.textContent!==txt)t.textContent=txt;const b=CRAWL.el.querySelector('.cb');b.parentNode.style.display=f>0?'block':'none';b.style.width=(f*100).toFixed(0)+'%';if(col)b.style.background=col}
 }
@@ -5718,9 +5724,11 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   rangerLine:line=>{$('roomHud').textContent=line},
   hurtFx:()=>{const h=$('hurt');h.style.transition='none';h.style.opacity=1;requestAnimationFrame(()=>{h.style.transition='opacity .9s';h.style.opacity=0})},
   audio:()=>{initAudio();return ac?{ac,master,noise:noiseBuf}:null},
-  // one blow from the room: true when it would be the killing one (the caller then ends the room with a death), otherwise it costs a heart as any creature's hit does
-  damage:()=>{if(!P.ward&&P.hp<=1&&!(up.wind&&!R.wind))return true;hurt(null);return false},
-  hearts:()=>'♥'.repeat(Math.max(0,P.hp))+'<span style="opacity:.4">'+'♥'.repeat(Math.max(0,maxHp()-P.hp))+'</span>',
+  // one blow from the room: true when it would be the killing one (the caller then ends the room with a death), otherwise it takes HP as
+  // any creature's hit does. dice: the blow's own damage dice ([count,sides,bonus], src/health.js); omitted: an ordinary hit
+  damage:(dice)=>{const n=rollHp(dice||HIT);if(!P.ward&&P.hp<=n&&!(up.wind&&!R.wind)&&!ps('undying')&&!ps('life'))return true;hurt(null,null,n);return false},
+  // the player's health for a room's HUD: an HP bar with the numbers
+  hearts:()=>hpBar(P.hp,maxHp()),hp:()=>({hp:Math.max(0,P.hp),max:maxHp()}),heal:n=>healHp(n),
   honeySense:()=>honeyGear.shirt,
   honeyFriend:()=>!archiveRun&&honeyGear.savedBear?(honeyGear.glasses?'friend':'glasses-pending'):'',
   honeyAction:aimed=>{
@@ -6307,8 +6315,8 @@ function roomEnd(res){
     if(res.k==='dead'){mpSend({k:'sdr',r:'bathroom'});mpSys(myName()+' wiped too hard');P.hp=0;$('deadTitle').textContent='DEATH BY TOILET PAPER';die();return}
     achieveRoom('bathroom');
     if(!res.reds)achieveRoom('bathroomGentle');
-    if(P.hp<maxHp())P.hp=Math.min(maxHp(),P.hp+1);
-    say(P.hp<maxHp()?'You feel lighter. +1 heart.':'You feel lighter.',3);sfx('door');
+    const healed=healHp();
+    say(healed?'You feel lighter. +'+healed+' HP.':'You feel lighter.',3);sfx('door');
     return;
   }
   if(res.why==='neonride'){
@@ -6318,7 +6326,7 @@ function roomEnd(res){
     if(q.flash){P.flash+=q.flash;got.push(q.flash+' flash bombs')}
     if(q.ward&&!P.ward){P.ward=1;got.push('a ward stone')}
     if(q.potion){const pool=POTIONS.filter(p=>p&&p.tier===q.potion&&!p.debuff);if(pool.length){const p=pool[(Math.random()*pool.length)|0];beltAdd(p.id);got.push(p.name)}}
-    if(q.heart){R.hpBonus=(R.hpBonus|0)+1;P.hp=maxHp();got.push('+1 heart for this run')}
+    if(q.heart){R.hpBonus=(R.hpBonus|0)+1;P.hp=maxHp();got.push('+'+HP_STEP+' max HP for this run')}
     achieveRoom('neonride');
     if(t===NEON_PRIZES.length-1)achieveRoom('neonrideTop');
     if(res.friendly>0&&t>=3)achieveRoom('neonrideOops');
@@ -7108,19 +7116,21 @@ function setBlk(v){
     for(const s of F.shades)if(s.type===3&&s.x>0)banish(s,true);
   }
 }
-function hurt(s,ticket=null){
+function hurt(s,ticket=null,amount=null){
   if(P.ko>0||P.eaten>0||glParkHeld())return;   // down, already the spider's, or away in the Frozen Frame's park: nothing more can hurt you
   if(wHurt(s))return;
   if(potHurt(s))return;
   if(P.ward){P.ward=0;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}sfx('seal');say('Your ward stone shatters',2);return}
   const type=ticket?.type??s?.type,studied=!!researchMob(type)&&hasMobArchive();
-  P.hp-=studied&&researchMob(type).profile==='defense'&&mobStage(type,25)?0.5:1;P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}
-  if(P.half&&P.hp<=0.5)P.hp=0;
+  // the hit's damage: its own roll (a room's blow), else the creature's dice; studying a creature's defense halves it
+  let dmg=Math.max(1,Math.round(amount??rollHp(hitDice(s||(type!=null?{type}:null)))));
+  if(studied&&researchMob(type).profile==='defense'&&mobStage(type,25))dmg=Math.ceil(dmg/2);
+  if(POT.hex>0||ps('doom')){if(POT.hex>0)POT.hex--;dmg*=2;say(ps('doom')?'Doomed: the wound cuts twice as deep':'The hex bites: double damage',1.8)}   // hexed: this wound counts twice
+  P.hp-=dmg;P.lastHit={n:dmg,t:performance.now()};P.inv=1.6;if(s){s.stun=2.5;s.calm=9;s.state=0}
   if(studied){
     if(ticket)mpSend({k:'researchWound',...ticket},MP.hostId);
     else mobEncounterCredit(s,'take');
   }
-  if(POT.hex>0||ps('doom')){if(POT.hex>0)POT.hex--;P.hp--;say(ps('doom')?'Doomed: the wound cuts twice as deep':'The hex bites: two hearts',1.8)}   // hexed: this wound costs two
   if(P.hp<=0&&potDying())return;
   if(P.hp<=0&&up.wind&&!R.wind){R.wind=true;P.hp=1;P.inv=3;say('Second wind. You are still standing.',3)}
   try{if(touch.on&&navigator.vibrate)navigator.vibrate(90)}catch(e){}
@@ -7154,7 +7164,7 @@ function collect(it,confirmed=false){
     case 'flash':P.flash++;sfx('pick');break;
     case 'chest':wallet+=8;R.gems+=8;R.score+=60*R.depth;store.set('wallet',wallet);sfx('shard');say('You slipped through the wall. A hidden cache: 8 gems',4);break;
     case 'key':P.keys++;sfx('key');say('You found the gate key',2.5);break;
-    case 'heart':if(P.hp<maxHp())P.hp=Math.min(maxHp(),P.hp+1);else R.score+=25;sfx('pick');break;
+    case 'heart':if(P.hp<maxHp())healHp();else R.score+=25;sfx('pick');break;
     case 'ingr':POT.bag[it.ing]++;potSaveBag();POT.hudK='';sfx('ingredient');say(INGREDIENTS[it.ing].name+(POT.bag[it.ing]>1?' ('+POT.bag[it.ing]+')':'')+'. The Brewer can use this.',2);break;
   }
   if(!it.loc)mpSend({k:'got',d:R.depth,i:F.items.indexOf(it)});
@@ -11417,6 +11427,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor,maxHp,healHp};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

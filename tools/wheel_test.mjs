@@ -244,7 +244,7 @@ r = await outcome(22, {reset: true}); check(await pg.evaluate(() => !!window.__g
 const cg = await pg.evaluate(() => { const g = window.__game, P = g.P, w = g.F.safe.wheel; P.x = w.x + w.nx * 1.8; P.z = w.z + w.nz * 1.8; P.hp = 3; P.inv = 0; P.ward = 0; g.onTileChange();
   let bit = false; for (let i = 0; i < 60 * 8; i++) { g.update(1 / 60); if (P.hp < 3) { bit = true; break; } P.inv = 0; }
   return {bit, hp: P.hp}; });
-check(cg.bit, 'Crunch Gremlin: it catches you and takes a bite (' + cg.hp + ' hearts left)');
+check(cg.bit, 'Crunch Gremlin: it catches you and takes a bite (' + cg.hp + ' HP left)');
 await pg.evaluate(() => { const g = window.__game, P = g.P, C = g.cg; g.P.hp = 50; g.P.inv = 1e6; if (C) { P.x = C.x + 1.0; P.z = C.z + 0.3; P.yaw = Math.atan2(C.z - P.z, C.x - P.x); P.pitch = -0.15; C.chew = 3; } });
 await shot('25-crunch-gremlin');
 check(await pg.evaluate(() => { const g = window.__game; for (let i = 0; i < 60 * 62; i++) g.update(1 / 60); return !g.cg; }), 'Crunch Gremlin: gone after a minute');

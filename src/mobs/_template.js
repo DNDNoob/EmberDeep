@@ -20,6 +20,7 @@ export default {
   type:99,            // the shade type number: add a row to src/mob-research.js with the same number
   id:'example',       // the mob-research id
   hp:6,               // base hit points (scaled by depth in wMaxHp)
+  hit:[1,6,4],        // its hit on a player: [count, sides, bonus] damage dice (src/health.js); leave out for an ordinary hit
   gems:2,             // gems dropped
   draw,
 };

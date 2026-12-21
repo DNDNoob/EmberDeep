@@ -14,6 +14,7 @@
 //   wall     optional extra the creature's own tick uses and the console can reach (the troll's wall finder)
 //   mapColor the minimap dot color (a CSS color); omitted: the default red-when-hunting / purple dot
 //   hp       base hit points before the depth scaling (wMaxHp)        gems   the gems it drops
+//   hit      the damage dice of its hit on a player, [count, sides, bonus] (src/health.js); omitted: an ordinary hit (1d6+4)
 //   pose     'standard': the Mob Archive may drive it through the standard pose signature (src/lib/anim.js). Omitted: not yet
 // ctx is MOB_CTX in game.js: the draw primitives (seg, ball, slab, limb, subF, fpt, rYaw, rX, rZ, m3, spr), the game state a creature reads
 // (getters F, P, R), and the helpers behavior needs (los, mazeStep, mpNearest, ...). Creature files import from src/lib/ and never from game.js.

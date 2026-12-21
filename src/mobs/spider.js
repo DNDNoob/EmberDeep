@@ -65,4 +65,4 @@ function draw(s,t,ex,ez,ctx,{scale=1}={}){
   if(spin){const p=fpt(ab,v(-0.16,0,0));for(let i=0;i<5;i++){const a=t*7+i*1.3;spr(p[0]+Math.cos(a)*0.12,p[1]+0.1+((t*1.5+i*0.2)%1)*0.35,p[2]+Math.sin(a)*0.12,0.03,0.03,7,1,1,1,0.75,1)}}
 }
 
-export default {type:10,id:'spider',gems:2,mapColor:'#e8e4f0',draw,tick};
+export default {type:10,id:'spider',hit:[1,8,3],gems:2,mapColor:'#e8e4f0',draw,tick};

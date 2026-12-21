@@ -78,4 +78,4 @@ function draw(s,t,ex,ez,ctx){
   return fpt(B,[0.12,0.345,0]);
 }
 
-export default {type:4,id:'fizz',hp:8,gems:4,mapColor:'#c0732a',draw,tick};
+export default {type:4,id:'fizz',hit:[1,6,4],hp:8,gems:4,mapColor:'#c0732a',draw,tick};

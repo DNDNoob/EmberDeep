@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {HP_START,hpText} from './health.js';
 import {createBunkRoom} from './bunk-room.js';
 import {createRoomWalker,bobY,crouchOffset,lookBy,lookStep} from './movement.js';
 import {DOOR,WALL_Z,HANGAR_BACK,SHIP_DOCK,SHIP_AIRLOCK,createFlightShip,hangarRamp,constrainHangarWalk} from './hangar.js';
@@ -19,7 +20,8 @@ const eye=1.64,bodyRadius=0.25;
 const bunkPose={x:quartersX-1.95,z:4.35,yaw:-Math.PI/2+0.19,pitch:0.12};
 const standingPose={x:quartersX-0.96,z:4.52};
 const waitForFlightDeck=112;
-const maxHearts=3,suffocationInterval=10;
+// health is hit points (src/health.js): every suffocationInterval seconds without air costs SUFFOCATION_HP, three of them are the end
+const maxHearts=HP_START,suffocationInterval=10,SUFFOCATION_HP=Math.ceil(HP_START/3);
 const surfaceGravity=.45;
 // Flight view rides straight behind the ship facing its heading, so steering reads the same way on screen.
 const shipViews=['flight','cockpit','chase','flyby'];
@@ -372,8 +374,8 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
       solarHud.classList.toggle('dim',solar<0.2);
     }
     heartsHud.hidden=!showOxygen&&hearts===maxHearts;
-    const health='♥'.repeat(hearts)+'♡'.repeat(maxHearts-hearts);
-    if(heartsHud.textContent!==health){heartsHud.textContent=health;heartsHud.setAttribute('aria-label',`${hearts} of ${maxHearts} hearts`)}
+    const health=hpText(hearts,maxHearts);
+    if(heartsHud.textContent!==health){heartsHud.textContent=health;heartsHud.setAttribute('aria-label',`${hearts} of ${maxHearts} hit points`)}
   }
   function position(){
     const riseAmount=THREE.MathUtils.smoothstep(rise,0,0.53);
@@ -867,7 +869,7 @@ export function createShipIntro({sfx,voice,appearance,finish,ready,tower,door,ai
     noAirTime+=Math.max(0,dt-before);
     if(noAirTime+1e-9<suffocationInterval)return;
     noAirTime=Math.max(0,noAirTime-suffocationInterval);
-    hearts--;
+    hearts=Math.max(0,hearts-SUFFOCATION_HP);
     if(hearts>0){sfx('hurt');return}
     sfx('die');releaseInput();hint='';selected=null;
     updateHud();retry.focus();

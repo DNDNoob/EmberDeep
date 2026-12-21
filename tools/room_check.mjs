@@ -148,5 +148,8 @@ if(msk.status!==0)bad('market_skills_test failed:\n'+(msk.stdout+msk.stderr).tri
 // ---- system_ai_check (the lobby System AI: its facts come from the registries, nothing from inside a strange door, the ask fits the relay) ----
 const sac=spawnSync(process.execPath,[resolve(root,'tools/system_ai_check.mjs')],{encoding:'utf8'});
 if(sac.status!==0)bad('system_ai_check failed:\n'+(sac.stdout+sac.stderr).trim());
+// ---- health_test (health as hit points across the game, as in the DnD app) ----
+const hpt=spawnSync(process.execPath,[resolve(root,'tools/health_test.mjs')],{encoding:'utf8'});
+if(hpt.status!==0)bad('health_test failed:\n'+(hpt.stdout+hpt.stderr).trim());
 if(fails.length){console.error('room_check FAILED\n - '+fails.join('\n - '));process.exit(1)}
 console.log(`room_check ok: ${ROOM_DEFS.length} door rooms (${ids.join(', ')}), ${ALLOW.length} allowed game.js kind branches`);

@@ -2,7 +2,7 @@
 // hair in a bun, big glasses, pearls, a handbag on one arm and a perfume atomizer in the other hand. Arms wide when she is coming for you;
 // the atomizer up when she puffs. About one floor in twenty (grannyPlace in src/game.js: her own dice, nothing else moves). She shuffles after
 // you calling out for sugar, and when she is close she gives you a puff of her perfume: you go woozy (the view swims, you drift and slow
-// down). If she then reaches you, she plants a big kiss on you, and that costs a heart. The host runs her (state 0 roam, 1 hunt, 2 puff,
+// down). If she then reaches you, she plants a big kiss on you, and that is a hit (1d4+4). The host runs her (state 0 roam, 1 hunt, 2 puff,
 // 3 hugging someone) and sends each guest who breathes the perfume a {k:'gw'}. Her voice, the hug struggle and the woozy view touch the
 // player, the camera and the audio, so they stay in src/game.js (grannyVoiceTick, grannyGrab, grannyMash, grannyWoozy...).
 //   draw(s,t,ex,ez,ctx)   the lady and her perfume cloud.
@@ -89,4 +89,4 @@ function draw(s,t,ex,ez,ctx){
   return null;
 }
 
-export default {type:5,id:'granny',hp:7,gems:3,mapColor:'#ff8ad0',draw,tick};
+export default {type:5,id:'granny',hit:[1,4,4],hp:7,gems:3,mapColor:'#ff8ad0',draw,tick};

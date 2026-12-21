@@ -47,4 +47,4 @@ function model(s,t,ex,ez,ctx,{friendly=false,scale=1}={}){
 
 function draw(s,t,ex,ez,ctx,o){model(s,t,ex,ez,ctx,{friendly:o?.friendly??ctx.mobStage(1,100)})}
 
-export default {type:1,id:'stalker',hp:10,gems:3,mapColor:'#e6e0d2',model,draw};
+export default {type:1,id:'stalker',hit:[1,8,4],hp:10,gems:3,mapColor:'#e6e0d2',model,draw};

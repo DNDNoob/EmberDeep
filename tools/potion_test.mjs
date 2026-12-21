@@ -179,7 +179,7 @@ const prot = await pg.evaluate(() => {
   return r;
 });
 check(prot.stone[0] === 3 && !prot.stone[1], 'Stoneskin takes the next blow, then is gone');
-check(prot.life[0] >= 3 && prot.life[1] !== 'dead', 'Second Life brings you back with full hearts');
+check(prot.life[0] >= 3 && prot.life[1] !== 'dead', 'Second Life brings you back with full HP');
 check(prot.inv === 3, 'invulnerable: no harm');
 check(!prot.immune, 'the Panacea keeps a bad potion off you');
 
@@ -341,7 +341,7 @@ check(!tiers.qm.debuff && tiers.qm.parts.join() === '3', 'Quickstep + Molasses: 
 check(tiers.buffs >= 70 && tiers.debuffs >= 35, 'more buffs (' + tiers.buffs + ') and debuffs (' + tiers.debuffs + ')');
 check(/9 s/.test(tiers.text[1]), 'descriptions show the tier\'s stronger numbers (' + tiers.text[1] + ')');
 check(tiers.thick[0] === 3 && tiers.thick[1] === 1, 'Thick Hide: a wound only chills you');
-check(tiers.hex === 1, 'Witchfire Hex: the next wound costs two hearts');
+check(tiers.hex === 1, 'Witchfire Hex: the next wound deals double damage');
 check(tiers.vuln === 2, 'Weakling Brew thrown: the monster takes double damage');
 check(tiers.fear[1] > tiers.fear[0] + 1, 'Nightmare Draught thrown: the monster flees');
 check(tiers.butter === 1, 'Butterfingers: you drop another potion');
