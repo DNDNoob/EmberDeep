@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test, market_desert_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -163,6 +163,9 @@ if(mep.status!==0)bad('market_episodes_test failed:\n'+(mep.stdout+mep.stderr).t
 // ---- market_places_test (the sky templates, size ranges and catalogs that episode places are built from) ----
 const mpl=spawnSync(process.execPath,[resolve(root,'tools/market_places_test.mjs')],{encoding:'utf8'});
 if(mpl.status!==0)bad('market_places_test failed:\n'+(mpl.stdout+mpl.stderr).trim());
+// ---- market_desert_test (the endless desert round the market and what happens out there) ----
+const mde=spawnSync(process.execPath,[resolve(root,'tools/market_desert_test.mjs')],{encoding:'utf8'});
+if(mde.status!==0)bad('market_desert_test failed:\n'+(mde.stdout+mde.stderr).trim());
 // ---- system_ai_check (the lobby System AI: its facts come from the registries, nothing from inside a strange door, the ask fits the relay) ----
 const sac=spawnSync(process.execPath,[resolve(root,'tools/system_ai_check.mjs')],{encoding:'utf8'});
 if(sac.status!==0)bad('system_ai_check failed:\n'+(sac.stdout+sac.stderr).trim());

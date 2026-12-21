@@ -4,6 +4,8 @@
 // a pit for turn-based bouts, and Vernon's Library, where spell tomes teach spells to cast in the pit (mana and mastery, as in the app).
 // By the caravan yard's fire, the Storyteller has the Dungeon AI make an episode from a prompt (src/market-episodes.js): new people in the yard,
 // treasures, a villain for the pit, a quest, and a place the Room Builder builds, reached through the blue tent.
+// Through the gate in the caravan yard's south wall lies the open desert (src/market-desert.js): dunes that never end, with marauder
+// ambushes, sandstorms, a lost trader, buried treasure and mirages.
 // The town: the long street from the door, the plaza with the well and the pit, an alley west to the library square, an alley east to the
 // oasis garden, and the open gate south onto the caravan yard. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
@@ -24,11 +26,12 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   startBout,boutAction,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
-import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,useBand,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {makeEpisode,planEpisode,revisePlan,cleanPlan,PLAN_STEPS,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary} from './market-episodes.js';
 import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
 import {createSky} from './market-skies.js';
 import {createRoomBuild} from './room-builder/build.js';
+import {CHUNK,VIEW,TOWN,GATE,KEEP_CLEAR,townDistance,desertHeight,desertChunk,createDesertEvents,marauderBand,MARAUDER_SAYS,TRADER_SAYS,MIRAGE_SAYS} from './market-desert.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
   PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
@@ -39,7 +42,7 @@ const EYE=1.6,HW=4.5,RAD=0.3;
 // Where two meet they overlap by more than a body's width, so a slow walker never stalls on the seam between them.
 const WALK=[[-HW,HW,-22.8,0.95],[-11,11,-40,-22],[-HW,HW,-54,-39.2],
   [-25,-10.2,-33,-29],[-37.6,-24,-38,-24],[10.2,25,-33,-29],[24,40,-40,-20],
-  [-4.2,4.2,-58,-53],[-16,16,-76,-57]];
+  [-4.2,4.2,-58,-53],[-16,16,-76,-57],[-2.2,2.2,-79.8,-74.5]];
 // named parts of the town, said once a visit when you first walk in
 const AREAS=[{name:'Vernon\'s Library',r:[-38,-24,-38,-24]},{name:'The oasis garden',r:[24,40,-40,-20]},{name:'The caravan yard',r:[-16,16,-76,-57.6]},
   {name:'The plaza',r:[-11,11,-40,-22]}];
@@ -258,7 +261,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   town.box(0x2a1e16,0,7.4,-54.08,HW*1.4,0.25,0.05);
   // the caravan yard's low wall
   for(const s of[-1,1]){town.box(SAND[4],s*16.6,1.1,-66.4,0.9,2.2,22.6);for(let z=-57;z>-77;z-=3.2)town.box(shade(SAND[4],0.86),s*16.6,2.35,z,1.0,0.3,1.0)}
-  town.box(SAND[4],0,1.1,-77.2,34.1,2.2,0.9);
+  // the south wall, with the desert gate in its middle
+  for(const s of[-1,1]){town.box(SAND[4],s*9.6,1.1,-77.2,14.6,2.2,0.9);town.box(shade(SAND[4],0.8),s*2.7,2,-77.2,1.0,4,1.2);town.cone(0xc9a13f,s*2.7,4.3,-77.2,0.35,0.6,0.35)}
+  town.box(shade(SAND[4],0.9),0,4.2,-77.2,6.4,0.5,1.0);
 
   /* ---------- Vernon's Library, the west side of its square ---------- */
   {
@@ -367,12 +372,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const fireLight=new THREE.PointLight(0xff9a4a,6,9,1.6);fireLight.position.set(FIRE.x,1.1,FIRE.z);group.add(fireLight);
 
   // dunes far off, past the roofs
-  const dunes=batch(mats.painted({roughness:1}));
-  for(let i=0;i<30;i++){const a=rnd()*Math.PI*2,d=95+rnd()*70,s=20+rnd()*30;dunes.ellipsoid(SAND[Math.floor(rnd()*SAND.length)],Math.cos(a)*d,-2,-25+Math.sin(a)*d,s,6+rnd()*9,s*0.7,rnd()*3)}
+  // (the old ring of far dunes: its draws are kept so the town's other seeded details come out as before)
+  for(let i=0;i<30*6;i++)rnd();
   const townMesh=worldUv(town.mesh(mats.painted({roughness:0.95,map:plasterTex,unique:true})),4.5);
   owned.push(townMesh.material);
-  const duneMesh=dunes.mesh();
-  group.add(townMesh,duneMesh);
+  const duneMesh=null;   // the far dunes are the open desert's own now (src/market-desert.js)
+  group.add(townMesh);
   // cloth strung across the street, and a few hanging lanterns
   for(const z of[-2.5,-9,-15.5,-44,-50]){
     const c=CLOTH[Math.floor(rnd()*CLOTH.length)],y=4.4+rnd()*0.8,N=8;
@@ -567,8 +572,11 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
 
   /* ---------- the stations ---------- */
   const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
-  const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
+  const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,groundAt:(x,z)=>groundY(x,z),snap:0.8,collide:b=>{
     if(S.inPlace&&EP.build){placeCollide(b);return}   // inside an episode's place, out in the dunes
+    // out in the open desert (or stepping from it toward the town anywhere but the gate)
+    if(inDesert(b.x,b.z)||(S.lastDesert&&!inGate(b.x,b.z))){desertCollide(b);S.lastDesert=inDesert(b.x,b.z);return}
+    S.lastDesert=false;
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
     for(const s of stalls)pushBox(b,s);
     for(const c of crateBoxes)pushBox(b,c);
@@ -870,6 +878,188 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     return {title,who,line:st==='paid'?'"That one is told. Want another?"':'"'+ep.title+'. Go on, the story will not finish itself."',body,rows};
   }
   {const p=cleanPlan(D.plan);EP.plan=p;if(!p)D.plan=null}
+  /* ---------- the open desert, through the gate in the caravan yard's south wall (src/market-desert.js) ---------- */
+  // Dunes that never end, built 32 m at a time round you from the market's seed, with rocks, cacti, bones, ruins, wrecked carts and
+  // oases; out there marauders may ambush you (a bout, as in the pit), a sandstorm may blow up, a lost trader may sell you something,
+  // something may be buried, or an oasis may turn out to be a mirage.
+  const DSEED=((seed>>>0)||7)*2654435761>>>0;
+  const DS={chunks:new Map(),ev:createDesertEvents(DSEED),act:null,storm:0,stormFor:0,said:false,wasOut:false};
+  const sandMat=new THREE.MeshStandardMaterial({map:sandTex.clone(),roughness:1});sandMat.map.repeat.set(1,1);sandMat.map.needsUpdate=true;owned.push(sandMat,sandMat.map);
+  const propMat=mats.painted({roughness:0.9});owned.push(propMat);
+  const waterMat=new THREE.MeshStandardMaterial({color:0x3f8fa8,roughness:0.15,metalness:0.1,transparent:true,opacity:0.85});owned.push(waterMat);
+  const groundY=(x,z)=>S.inPlace?0:desertHeight(x,z,DSEED);
+  const inGate=(x,z)=>Math.abs(x-GATE.x)<GATE.half&&z>-79.6&&z<-74.8;
+  const inDesert=(x,z)=>!inGate(x,z)&&townDistance(x,z)>0;
+  function drawProp(m,p,y){
+    const {x,z,s,rot}=p,c=Math.cos(rot),n=Math.sin(rot);
+    if(p.kind==='rock')m.ellipsoid(SAND[5],x,y+0.15*s,z,0.55*s,0.35*s,0.45*s,rot);
+    else if(p.kind==='boulder'){m.ellipsoid(0xa07a58,x,y+0.5*s,z,1.5*s,1.1*s,1.2*s,rot);m.ellipsoid(0x8a6a4c,x+0.6*s*c,y+0.3*s,z+0.6*s*n,0.7*s,0.5*s,0.6*s,rot)}
+    else if(p.kind==='cactus'){const g=0x4f7a3a;m.pipe(g,[x,y,z],[x,y+2.2*s,z],0.22*s);m.ellipsoid(g,x,y+2.2*s,z,0.22*s,0.22*s,0.22*s);
+      m.pipe(g,[x,y+1*s,z],[x+0.55*s*c,y+1.1*s,z+0.55*s*n],0.15*s);m.pipe(g,[x+0.55*s*c,y+1.1*s,z+0.55*s*n],[x+0.55*s*c,y+1.7*s,z+0.55*s*n],0.15*s);
+      m.pipe(g,[x,y+1.4*s,z],[x-0.45*s*c,y+1.5*s,z-0.45*s*n],0.13*s);m.pipe(g,[x-0.45*s*c,y+1.5*s,z-0.45*s*n],[x-0.45*s*c,y+2*s,z-0.45*s*n],0.13*s)}
+    else if(p.kind==='bones'){const w=0xeee6d2;for(let i=0;i<5;i++){const a=rot+i*1.1,l=0.5+i%2*0.3;m.pipe(w,[x+Math.cos(a)*0.2,y+0.05,z+Math.sin(a)*0.2],[x+Math.cos(a)*(0.2+l),y+0.05,z+Math.sin(a)*(0.2+l)],0.04)}
+      m.ellipsoid(w,x,y+0.15,z,0.2,0.16,0.26,rot)}
+    else if(p.kind==='skull'){const w=0xe8dcc4;m.ellipsoid(w,x,y+0.9,z,1.6,0.9,1.1,rot);m.ellipsoid(0x2a2018,x+0.9*c,y+1.2,z+0.9*n,0.25,0.25,0.25,rot);
+      m.ellipsoid(0x2a2018,x+0.9*c-0.4*n,y+1.2,z+0.9*n+0.4*c,0.25,0.25,0.25,rot);m.pipe(w,[x-0.6*n,y+1.4,z+0.6*c],[x-1.8*n,y+2.6,z+1.8*c],0.12);m.pipe(w,[x+0.6*n,y+1.4,z-0.6*c],[x+1.8*n,y+2.6,z-1.8*c],0.12)}
+    else if(p.kind==='deadtree'){const b=0x5b4430;m.pipe(b,[x,y,z],[x,y+2.6*s,z],0.13*s);m.pipe(b,[x,y+1.6*s,z],[x+0.9*s*c,y+2.4*s,z+0.9*s*n],0.07*s);m.pipe(b,[x,y+2*s,z],[x-0.7*s*n,y+2.8*s,z+0.7*s*c],0.06*s)}
+    else if(p.kind==='ruin'){const w=0xd8bf94,h=2.2*s;m.box(w,x,y+h/2,z,5*s,h,0.6,rot);m.box(w,x+2.4*s*n,y+h*0.35,z-2.4*s*c,0.6,h*0.7,3.4*s,rot);
+      m.box(shade(w,0.85),x-1.2*s*c,y+h+0.2,z-1.2*s*n,1.4*s,0.4,0.7,rot);m.ellipsoid(shade(w,0.9),x+1.6*c,y+0.25,z+1.6*n,0.6,0.3,0.5,rot)}
+    else if(p.kind==='cart'){const wd=0x7a5534;m.box(wd,x,y+0.9,z,2.6,0.6,1.4,rot+0.2);m.box(shade(wd,0.8),x+1.5*c,y+0.5,z+1.5*n,1.4,0.15,0.2,rot+0.6);
+      m.pipe(0x3a2a1a,[x-0.6*n,y+0.45,z+0.6*c],[x-0.6*n,y+0.5,z+0.6*c+0.05],0.45);m.box(0xb5442e,x,y+1.35,z,1.6,0.3,1.1,rot+0.25)}
+    else if(p.kind==='obelisk'){const st=0x6a5a4a;m.box(st,x,y+2.2*s,z,0.8*s,4.4*s,0.8*s,rot);m.cone(st,x,y+4.6*s,z,0.55*s,0.6*s,0.55*s,rot);m.box(0xc9a13f,x,y+3*s,z,0.85*s,0.12,0.85*s,rot)}
+    else if(p.kind==='palm'){m.pipe(0x8a6a44,[x,y,z],[x+0.4*c,y+4.2*s,z+0.4*n],0.16*s);for(let i=0;i<6;i++){const a=rot+i*1.05;m.ellipsoid(0x3f7a3a,x+0.4*c+Math.cos(a)*1.1*s,y+4.1*s,z+0.4*n+Math.sin(a)*1.1*s,1.3*s,0.12,0.35*s,-a)}}
+  }
+  // one chunk: its ground (a little under the town's flat sand where it is flat, so the two never fight) and what stands on it
+  function buildChunk(cx,cz){
+    const N=12,geo=new THREE.PlaneGeometry(CHUNK,CHUNK,N,N);geo.rotateX(-Math.PI/2);
+    const P=geo.attributes.position,uv=geo.attributes.uv,x0=cx*CHUNK+CHUNK/2,z0=cz*CHUNK+CHUNK/2;
+    for(let i=0;i<P.count;i++){const x=P.getX(i)+x0,z=P.getZ(i)+z0;P.setY(i,desertHeight(x,z,DSEED)-0.04);uv.setXY(i,x/8.9,-z/8.9)}
+    geo.computeVertexNormals();
+    const ground=new THREE.Mesh(geo,sandMat);ground.position.set(x0,0,z0);ground.receiveShadow=true;group.add(ground);
+    const {props,solid}=desertChunk(cx,cz,DSEED);
+    let things=null,pool=null;
+    const m=batch(propMat);let n=0;
+    for(const p of props){
+      const y=desertHeight(p.x,p.z,DSEED);
+      if(p.kind==='pool'){pool=new THREE.Mesh(new THREE.CircleGeometry(p.s,28),waterMat);pool.rotation.x=-Math.PI/2;pool.position.set(p.x,y+0.03,p.z);group.add(pool);continue}
+      drawProp(m,p,y);n++;
+    }
+    if(n){things=m.mesh();things.castShadow=shadows;things.receiveShadow=true;group.add(things)}
+    return {ground,things,pool,solid,props};
+  }
+  function dropChunk(c){for(const k of ['ground','things','pool']){const m=c[k];if(!m)continue;m.removeFromParent();m.geometry.dispose()}}
+  // keep the chunks round (x,z) built, one new one a frame, nearest first; drop the far ones
+  function streamDesert(x,z){
+    const cx=Math.floor(x/CHUNK),cz=Math.floor(z/CHUNK);let best=null,bd=1e9;
+    for(let i=-VIEW;i<=VIEW;i++)for(let j=-VIEW;j<=VIEW;j++){const k=(cx+i)+','+(cz+j);if(DS.chunks.has(k))continue;const d=i*i+j*j;if(d<bd){bd=d;best=[cx+i,cz+j,k]}}
+    if(best)DS.chunks.set(best[2],buildChunk(best[0],best[1]));
+    for(const [k,c] of DS.chunks){const [a,b2]=k.split(',').map(Number);if(Math.abs(a-cx)>VIEW+1||Math.abs(b2-cz)>VIEW+1){dropChunk(c);DS.chunks.delete(k)}}
+  }
+  // the dunes round the town are there from the start, so the view past the walls is never empty
+  for(let k=0;k<(VIEW*2+1)**2;k++)streamDesert(0,-20);
+  function desertCollide(b){
+    // the town keeps you out except through the gate
+    if(townDistance(b.x,b.z)===0&&!inGate(b.x,b.z)){
+      const [x0,x1,z0,z1]=TOWN,opts=[[x0-0.05,b.z,b.x-x0],[x1+0.05,b.z,x1-b.x],[b.x,z0-0.05,b.z-z0],[b.x,z1+0.05,z1-b.z]].sort((p,q)=>p[2]-q[2]);
+      b.x=opts[0][0];b.z=opts[0][1];
+    }
+    const cx=Math.floor(b.x/CHUNK),cz=Math.floor(b.z/CHUNK);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const c=DS.chunks.get((cx+i)+','+(cz+j));if(c)for(const s of c.solid)pushCircle(b,s.x,s.z,s.r+RAD)}
+    for(const c of KEEP_CLEAR)pushCircle(b,c.x,c.z,c.r*0.55);
+    for(const m of DS.act?.men||[])pushCircle(b,m.p.x,m.p.z,0.5);
+  }
+
+  /* ---------- what happens out there ---------- */
+  const ahead=(d,spread=1)=>{const b=walker.b,a=S.yaw+(DS.ev.rand()-0.5)*spread;return {x:b.x+Math.sin(a)*d,z:b.z-Math.cos(a)*d}};
+  const clearSpot=(q)=>{for(let t=0;t<8&&(townDistance(q.x,q.z)<4||inGate(q.x,q.z));t++){q.x+=(DS.ev.rand()-0.5)*20;q.z-=8}return q};
+  function endEvent(){
+    const E=DS.act;if(!E)return;
+    for(const m of E.men||[]){m.p.g.removeFromParent();folk.splice(folk.indexOf(m.p),1)}
+    if(E.mesh){E.mesh.removeFromParent();E.mesh.geometry.dispose()}
+    if(E.station){if(S.station===E.station)close();delete STATIONS[E.station]}
+    DS.act=null;DS.ev.active=null;
+  }
+  function startEvent(kind){
+    const b=walker.b,out=townDistance(b.x,b.z),r=DS.ev.rand;
+    DS.ev.active=kind;const E=DS.act={kind,t:0};
+    if(kind==='marauders'){
+      const foes=marauderBand(out,r);E.foes=foes;E.men=foes.map((id,i)=>{
+        const q=clearSpot(ahead(24+i*2.5,2.2)),chief=id==='marauder-chief';
+        const p=person({seed:300+i*17+(DS.ev.count*31),robe:chief?0x7a1f2a:0x2e2a26,wrap:chief?0xc9a13f:0x14120f,beard:r()<0.6,scale:chief?1.08:1},q.x,q.z,0);
+        return {p,id,speed:3.6+r()*0.6}});
+      o.snd('clang');say(MARAUDER_SAYS[Math.floor(r()*MARAUDER_SAYS.length)]+' Marauders are coming. Run for the gate, or stand and fight.',4);
+      for(const id of foes)discover(C,'mobs',id,SEEN);
+    }else if(kind==='sandstorm'){DS.stormFor=40+r()*30;E.done=true;say('The wind picks up. A sandstorm is coming.',3.5);o.snd('shardHum')}
+    else if(kind==='trader'){
+      const q=clearSpot(ahead(16,0.8)),p=person({seed:400+DS.ev.count,robe:0x2a6fa8,wrap:0xe2b23c,beard:true},q.x,q.z,0);
+      const pool=allItems().filter(it=>it.lootTier==='common'&&!it.id.startsWith('ep-')),it=pool[Math.floor(r()*pool.length)];
+      E.men=[{p,id:'trader'}];E.item=it.id;E.price=it.rarity==='Uncommon'?7:5;
+      STATIONS.trader={x:q.x,z:q.z,r:2.2,at:[q.x,1.4,q.z],who:p,panel:traderPanel,desert:true};E.station='trader';
+      say('Someone is waving from the dunes ahead.',3);
+    }else if(kind==='treasure'){
+      const q=clearSpot(ahead(10+r()*8,1.4)),y=desertHeight(q.x,q.z,DSEED),m=batch(propMat);
+      m.ellipsoid(0xffd75a,q.x,y+0.08,q.z,0.18,0.08,0.14,0);m.box(0x7a5534,q.x+0.15,y+0.05,q.z,0.35,0.12,0.25,0.4);
+      E.mesh=m.mesh(mats.glow({color:new THREE.Color(2.2,1.8,0.9)}));group.add(E.mesh);E.at=q;
+      say('Something glints in the sand.',3);
+    }else if(kind==='mirage'){
+      const q=clearSpot(ahead(42,0.5)),y=desertHeight(q.x,q.z,DSEED),m=batch(propMat);
+      m.ellipsoid(0x5fb0c8,q.x,y+0.02,q.z,7,0.05,5,0);for(let i=0;i<4;i++){const a=i*1.6;drawProp(m,{kind:'palm',x:q.x+Math.cos(a)*7.5,z:q.z+Math.sin(a)*6,s:1,rot:a},y)}
+      E.mesh=m.mesh(new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,opacity:0.75,fog:true}));group.add(E.mesh);E.at=q;
+    }
+  }
+  function stepEvent(dt){
+    const E=DS.act,b=walker.b;if(!E)return;E.t+=dt;
+    const home=!inDesert(b.x,b.z);
+    if(E.kind==='marauders'){
+      if(S.bout&&S.station==='ambush'){   // in the fight: they stand round you
+        E.men.forEach((m,i)=>{const a=i/E.men.length*Math.PI*2,tx=b.x+Math.cos(a)*1.9,tz=b.z+Math.sin(a)*1.9;m.p.x+=(tx-m.p.x)*Math.min(1,dt*4);m.p.z+=(tz-m.p.z)*Math.min(1,dt*4);
+          m.p.face=Math.atan2(b.x-m.p.x,b.z-m.p.z);m.p.speed=0;if(Math.random()<dt*0.6)m.p.attack=0.01});
+        return;
+      }
+      if(E.fought){endEvent();return}
+      let near=1e9;
+      for(const m of E.men){const dx=b.x-m.p.x,dz=b.z-m.p.z,d=Math.hypot(dx,dz);near=Math.min(near,d);
+        if(d>1.6){m.p.x+=dx/d*m.speed*dt;m.p.z+=dz/d*m.speed*dt;m.p.face=Math.atan2(dx,dz);m.p.speed=1}}
+      if(home||E.t>40||near>60){if(home)say('The marauders stop short of the wall and melt back into the dunes.',3.5);endEvent();return}
+      if(near<2.2&&C.made&&!(S.bout&&!S.bout.over))ambush(E);
+    }else if(E.kind==='trader'){const m=E.men[0];m.p.face=Math.atan2(b.x-m.p.x,b.z-m.p.z);if(home||E.t>150||Math.hypot(b.x-m.p.x,b.z-m.p.z)>70)endEvent()}
+    else if(E.kind==='treasure'){if(home||E.t>180)endEvent()}
+    else if(E.kind==='mirage'){const d=Math.hypot(b.x-E.at.x,b.z-E.at.z);
+      if(d<16&&!E.fading){E.fading=true;say(MIRAGE_SAYS[Math.floor(DS.ev.rand()*MIRAGE_SAYS.length)],3)}
+      if(E.fading){E.mesh.material.opacity=Math.max(0,E.mesh.material.opacity-dt*0.6);if(E.mesh.material.opacity<=0)endEvent()}
+      else if(home||E.t>90)endEvent()}
+    else if(E.done)endEvent();
+  }
+  // the marauders reach you: a bout, as in the pit, with the band you see
+  function ambush(E){
+    useBand(E.foes);const b=walker.b;
+    STATIONS.ambush={x:b.x,z:b.z,r:4,at:[E.men[0].p.x,1.4,E.men[0].p.z],panel:ambushPanel,desert:true};E.station='ambush';
+    open('ambush');S.bout=startBout(C,dice,{fight:'marauders',ask:true});S.spellMenu=false;S.itemMenu=false;S.boutLog=0;o.snd('clang');
+    for(const id of E.foes)discover(C,'mobs',id,KNOWN);quest({kind:'fight',who:'marauders'});react();
+  }
+  function ambushPanel(){
+    const B=S.bout,E=DS.act;
+    if(B&&!B.over)return boutPanel(B,'an ambush in the dunes');
+    if(E&&E.kind==='marauders')E.fought=true;
+    const line=B?.over==='won'?'The last marauder drops their blade and runs.':B?.over==='yielded'?'You run. They let you go, a little lighter.':'';
+    return {title:'Marauders',who:'the dunes',line,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>'+(B.lootSaid?'<br><small>'+esc(B.lootSaid)+'</small>':'')+(S.robbed?'<br><small>'+esc(S.robbed)+'</small>':''):'',
+      rows:[{label:'Step back',act:close}]};
+  }
+  function traderPanel(){
+    const E=DS.act;if(!E||E.kind!=='trader')return {title:'Nobody',body:'',rows:[{label:'Step back',act:close}]};
+    const it=itemOf(E.item);
+    const buy=(id,price,what)=>({label:'Buy '+what+' · '+price+' gems',off:purse()<price||!C.made,act:()=>{
+      if(!o.spendGems?.(price)){S.sub='You do not have '+price+' gems.';return}
+      count(C,'gemsSpent',price);count(C,'itemsBought');bartered();discover(C,'items',id,KNOWN);stowItem(C,id);o.snd('gem');S.sub='You buy '+esc(itemOf(id).name)+'.';save()}});
+    return {title:'A lost trader',who:'the dunes',line:'"'+TRADER_SAYS[E.t>8?1:0]+'"',body:it?'<small>'+esc(it.name)+': '+esc(it.description)+'</small>':'',
+      rows:[buy('draught',3,'a water draught'),...(it?[buy(it.id,E.price,esc(it.name))]:[]),{label:'Step back',act:close}]};
+  }
+  function digTreasure(){
+    const E=DS.act;if(!E||E.kind!=='treasure')return;
+    const ids=rollLoot(dice,'copper'),gems=1+Math.floor(dice()*4),got=[];
+    if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems);got.push(gems+' gems')}
+    if(C.made)for(const id of ids){discover(C,'items',id,KNOWN);const r=stowItem(C,id);if(r.gems)o.rewardGems?.(r.gems);got.push(itemOf(id).name)}
+    o.snd('gem');say('You dig it up: '+got.join(', ')+'.',3.5);save();endEvent();
+  }
+  // each frame: the chunks, the events, the storm
+  function stepDesert(dt){
+    const b=walker.b;if(S.inPlace)return;
+    streamDesert(b.x,b.z);
+    const out=townDistance(b.x,b.z),desert=inDesert(b.x,b.z);
+    if(desert&&!DS.said){DS.said=true;say('The open desert',2.2);if(C.made)quest({kind:'visit',where:'desert'})}
+    if(!A.watching){
+      const kind=DS.ev.tick(dt,{out:desert?out:0,busy:!!S.station||!!(S.bout&&!S.bout.over)||!!DS.act,signed:!!C.made});
+      if(kind)startEvent(kind);
+      stepEvent(dt);
+    }
+    // the storm: the air goes thick and brown, then clears
+    if(DS.stormFor>0)DS.stormFor-=dt;
+    DS.storm+=((DS.stormFor>0?1:0)-DS.storm)*Math.min(1,dt*0.5);
+    if(scene.fog&&!S.inPlace){scene.fog.near=40-36*DS.storm;scene.fog.far=175-150*DS.storm;scene.fog.color.setHex(HAZE).lerp(STORM_COL,DS.storm);
+      if(scene.background?.isColor)scene.background.copy(SKY0).lerp(STORM_COL,DS.storm)}
+  }
+  const STORM_COL=new THREE.Color(0xa07a4e),SKY0=skyCol.clone();
+  S.desert=()=>DS;S.desertEvent=k=>{endEvent();startEvent(k)};   // for the walk test
   {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
   /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
   // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
@@ -1188,6 +1378,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       }});
       return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>'+(B.lootSaid?'<br><small>'+esc(B.lootSaid)+'</small>':''):'',rows};
     }
+    return boutPanel(B,'the pit');
+  }
+  // a bout under way, in the pit or out in the dunes: your turn's choices, a reaction, the spell and item menus
+  function boutPanel(B,where){
     const j=jobOf(C.job);
     const bar=(n,m)=>'▮'.repeat(Math.max(0,Math.round(n/m*12)))+'<span style="opacity:.3">'+'▮'.repeat(12-Math.max(0,Math.round(n/m*12)))+'</span>';
     const known=allSpells().filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0,usable=(C.pack||[]).filter((id,i,a)=>a.indexOf(id)===i&&!itemOf(id)?.equipSlot&&itemOf(id)?.abilities?.length);
@@ -1212,7 +1406,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         {label:'Take the hit from '+esc(f.name),act:()=>act('react:take')}]}}
     const alive=B.foes.filter(f=>f.hp>0),ti=B.foes.indexOf(B.foe);
     const aim=dir=>()=>{for(let k=1;k<=B.foes.length;k++){const n=(ti+dir*k+B.foes.length*4)%B.foes.length;if(B.foes[n].hp>0){act('target:'+n);break}}};
-    return {title:'Round '+B.round,who:'the pit',body,
+    return {title:'Round '+B.round,who:where,body,
       rows:[
         ...(alive.length>1?[{label:'Target: ◀ '+esc(B.foe.name)+' ▶',left:aim(-1),right:aim(1),act:aim(1)}]:[]),
         {label:'Attack ('+j.atk+(weaponOf(C)?', '+esc(weaponOf(C).name):'')+')',act:()=>act('attack')},
@@ -1396,6 +1590,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       // you wake by the well, none the worse for it outside this street
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
     }else if(B.over==='yielded'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save()}
+    // marauders who win or see you run off take some of your gems
+    if(B.fight==='marauders'&&(B.over==='lost'||B.over==='yielded')&&!B.robbed){B.robbed=true;
+      const n=Math.min(purse(),2+Math.floor(dice()*4));if(n&&o.spendGems?.(n)){S.robbed='The marauders took '+n+' gem'+(n>1?'s':'')+'.';say(S.robbed,3)}}
+    if(B.fight==='marauders'&&B.over==='won')S.robbed='';
   }
   function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
@@ -1439,6 +1637,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!S.station){
       const b=walker.b,use=o.inputDevice?.()==='touch'?'Tap Use':'Press '+esc(o.control?.('press')||'E');
       if(S.inPlace)return nearExit(b)?'<small>'+use+' to go back to the market</small>':'';
+      if(DS.act?.kind==='treasure'&&Math.hypot(b.x-DS.act.at.x,b.z-DS.act.at.z)<1.8)return '<small>'+use+' to dig</small>';
+      if(DS.act?.kind==='marauders'&&!DS.act.fought)return '<small><b>Marauders!</b> Run for the gate, or stand and fight.</small>';
       if(EP.ep&&Math.hypot(b.x-TENT.x,b.z-TENT.z)<TENT.r+1.4)return '<small>'+use+' to go into '+esc(EP.ep.room.short)+'</small>';
       return '';
     }
@@ -1508,6 +1708,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
           const v=looking(st.at);if(v>bv){bv=v;best=id}
         }
         if(best)open(best);
+        else if(DS.act?.kind==='treasure'&&Math.hypot(b.x-DS.act.at.x,b.z-DS.act.at.z)<1.8)digTreasure();
         else if(lamp.visible&&Math.hypot(b.x-lamp.position.x,b.z-lamp.position.z)<1.5){
           lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);quest({kind:'find',what:'lamp'});
         }else if(Math.hypot(b.x-POOL.x,b.z-POOL.z)<POOL.r+1.6){
@@ -1525,7 +1726,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
       }
     }
-    stepPlace(dt);
+    stepPlace(dt);stepDesert(dt);
     // the lamp glints until someone picks it up; a held lamp that never reached Teb is back in its spot next visit
     lamp.userData.pose(S.t,{glint:1});
     // the parts of the town say their name the first time you walk in
@@ -1563,6 +1764,6 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{endEpisode(false);o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{endEvent();for(const c of DS.chunks.values())dropChunk(c);useBand(null);endEpisode(false);o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }

@@ -184,6 +184,40 @@ assert.ok(text().includes('Huge, starry night'),'the change shows in the plan: '
 choose('Build this episode');for(let i=0;i<10&&!(S.episode().ep&&!S.episode().making);i++)await settle();
 assert.ok(S.episode().ep.place.size==='huge'&&S.episode().ep.place.sky==='night'&&!S.episode().plan,'the episode is built from the plan');
 assert.ok(saved.bazaar.plan===null,'and the plan is put away');key('back');
+// the open desert, through the gate in the yard's south wall: dunes built a chunk at a time, and what happens out there
+const {townDistance,desertHeight}=await import('../src/market-desert.js');
+route('through the desert gate',[[0,-72],[0,-77],[0,-84]]);
+assert.ok(said.includes('The open desert'),'the desert says its name');
+let topY=0;route('up into the dunes',[[0,-110],[25,-130],[50,-150]]);for(let i=0;i<60;i++){frame({my:-1});topY=Math.max(topY,b.y)}
+assert.ok(S.desert().chunks.size>=40,'the dunes are built round you ('+S.desert().chunks.size+' chunks)');
+assert.ok(topY>0.3||desertHeight(b.x,b.z,1)>=0,'you walk up and down the dunes ('+topY.toFixed(2)+' m)');
+const far0=[...S.desert().chunks.keys()];route('further out',[[50,-260]]);
+assert.ok(!far0.every(k=>S.desert().chunks.has(k)),'the dunes behind you are dropped and new ones built: the desert goes on');
+// buried treasure: dig it up
+const g0=gems;S.desertEvent('treasure');const T=S.desert().act.at;walkTo(T.x,T.z+0.8,8);press();
+assert.ok(gems>g0&&!S.desert().act,'buried treasure is dug up for gems ('+g0+' -> '+gems+')');
+// a lost trader sells water
+S.desertEvent('trader');const tr=S.desert().act.men[0].p;walkTo(tr.x,tr.z+1.2,8);lookAt(tr.x,1.4,tr.z);press();
+assert.equal(S.station,'trader','the trader can be talked to');const g1=gems;choose('Buy a water draught');
+assert.ok(gems===g1-3&&saved.bazaar.crawler.pack.includes('draught'),'and sells a water draught for 3 gems');key('back');
+// a mirage fades as you come near
+S.desertEvent('mirage');const M=S.desert().act.at;walkTo(M.x,M.z,12);for(let i=0;i<120&&S.desert().act;i++)frame();
+assert.ok(!S.desert().act&&said.some(l=>/mirage|only sand/i.test(l)),'the oasis was a mirage');
+// a sandstorm thickens the air, then clears
+S.desertEvent('sandstorm');for(let i=0;i<150;i++)frame();
+assert.ok(scene.fog.far<120,'a sandstorm closes in ('+scene.fog.far.toFixed(0)+' m)');
+S.desert().stormFor=0;for(let i=0;i<600;i++)frame();assert.ok(scene.fog.far>165,'and clears');
+// marauders: they run you down and a bout starts where you stand
+S.desertEvent('marauders');const band=S.desert().act.men.length;
+for(let i=0;i<30*15&&S.station!=='ambush';i++)frame();
+assert.equal(S.station,'ambush','the marauders ambush you');assert.ok(S.bout&&S.bout.foes.length===band&&S.bout.foes.every(f=>/Marauder/.test(f.name)),'a bout with the band you saw ('+band+')');
+for(let i=0;i<120&&!S.bout.over;i++){if(S.bout.turn==='react')choose('Take the hit');else choose('Attack');await settle()}
+assert.ok(S.bout.over,'the ambush ends ('+S.bout.over+')');
+if(S.bout.over==='won')assert.ok(text().includes('The last marauder'),'won: the band breaks');
+for(let i=0;i<60;i++)frame();
+// the town's walls keep you out: only the gate lets you back in
+const out0=[b.x,b.z];walker:{const [wx,wz]=[30,-90];b.x=wx;b.z=wz;walkTo(30,-60,5);assert.ok(townDistance(b.x,b.z)>0,'you cannot walk through the town wall from outside ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')')}
+void out0;route('back to the gate',[[0,-95],[0,-82],[0,-76],[0,-70]]);assert.ok(townDistance(b.x,b.z)===0,'the gate leads back into the yard');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
 route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
 choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');
@@ -208,8 +242,8 @@ console.log('crowd: '+c1.length+' walkers, '+moved+' moved in the last minute, '
 // the crawler's stats, counted in the background as the DnD app does, and shown page by page in the ledger
 const st=saved.bazaar.crawler.stats;
 assert.ok(st.feetMoved>300,'feet walked are counted ('+Math.round(st.feetMoved)+')');
-assert.equal(st.combatsFought,1,'the bout is counted');assert.ok(st.d20Rolls>=1,'the crawler\'s d20s are counted (initiative at least)');
-assert.equal(st.gemsSpent,11,'gems spent on tomes are counted');assert.equal(st.itemsBought,3,'three tomes bought');
+assert.equal(st.combatsFought,2,'the pit bout and the ambush are counted');assert.ok(st.d20Rolls>=1,'the crawler\'s d20s are counted (initiative at least)');
+assert.equal(st.gemsSpent,14,'gems spent on tomes and the trader\'s water are counted');assert.equal(st.itemsBought,4,'three tomes and a water draught bought');
 assert.ok(st.npcLines>=5,'lines said to people are counted');
 assert.ok(st.questsFinished===undefined||st.questsFinished>=0,'quests finished may be zero here');
 route('back to the registry',[[0,-58],[0,-40],[0,-6],[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
@@ -223,14 +257,14 @@ assert.ok(app('page:spells').includes('Magic Missile')&&app().includes('Never mi
 assert.ok(app('page:abilities').includes('Dodge')&&app().includes('Firebolt'),'the abilities page: everyone\'s actions and the trade\'s move');
 const pages=[];app('page:stats');for(let i=0;i<7;i++){pages.push(app());app('stat:1')}
 assert.ok(pages[0].includes('Feet Moved')&&pages[0].includes('Damage Dealt'),'stats open on the overview');
-assert.ok(pages.some(t=>/Bouts survived (0|1) of 1/.test(t)),'the fighting page shows the bout');
-assert.ok(pages.some(t=>t.includes('Gems spent 11')),'the trading page shows gems spent');
+assert.ok(pages.some(t=>/Bouts survived [0-2] of 2/.test(t)),'the fighting page shows the bouts');
+assert.ok(pages.some(t=>t.includes('Gems spent 14')),'the trading page shows gems spent');
 assert.ok(pages.some(t=>t.includes('Magic Missile')&&t.includes('casts')),'the attacks and spells page shows Magic Missile');
-// skills: three tomes bought gave Barter 15 XP; Barter sits at the end of the list
+// skills: three tomes and the trader's water gave Barter 20 XP; Barter sits at the end of the list
 const cr=saved.bazaar.crawler;
-assert.equal(cr.skillXP?.barter,15,'each tome bought trains Barter 5 XP');
+assert.equal(cr.skillXP?.barter,20,'each thing bought trains Barter 5 XP');
 assert.ok(app('page:skills').includes('Acrobatics')&&app().includes('Weapon ranks')&&app().includes('Arcane'),'the skills page opens on Acrobatics, with weapon ranks');
-assert.ok(app('skill:-1').includes('Barter')&&app().includes('15 / 50 XP')&&app().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
+assert.ok(app('skill:-1').includes('Barter')&&app().includes('20 / 50 XP')&&app().includes('Here: adds to your haggles'),'Barter shows its 20 XP and what it does here');
 // quests: the steps done, and the rewards claimed from the phone once a job is done
 const qp=app('page:quests');
 assert.ok(qp.includes('Words of Power')&&qp.includes('✓ Cast it in the pit')&&qp.includes('✓ Bring it to Gravel'),'the quests page shows the steps done: '+qp.slice(0,300));

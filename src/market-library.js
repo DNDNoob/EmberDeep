@@ -123,6 +123,17 @@ export const MOBS=[
     resist:['Poison'],defaultInventory:['draught','draught','firebottle'],defaultGems:4}),
 ];
 // the pit's fights: Gravel alone, or the beasts the caravans bring in
+// the desert's marauders (src/market-desert.js): they ambush crawlers out in the dunes, never in the pit
+MOBS.push(
+  {id:'marauder',name:'Dune Marauder',kind:'normal',description:'A sand-wrapped raider with a curved blade and a thirst for other people\'s gems.',level:1,ac:12,save:1,hitPoints:9,hpPerLevel:2,
+    attacks:[{id:'scimitar',name:'Scimitar',hitBonus:3,damageDice:[{count:1,sides:6}],damageBonus:1,damageType:'Basic'}],resist:[],vulnerable:[],defaultInventory:['dates','wrap'],defaultGems:3,lootDestructionChance:25},
+  {id:'marauder-chief',name:'Marauder Chief',kind:'boss',description:'The band\'s leader, in a stolen silk coat, with a blade that has seen many caravans.',level:2,ac:13,save:2,hitPoints:16,hpPerLevel:3,
+    attacks:[{id:'falchion',name:'Falchion',hitBonus:4,damageDice:[{count:1,sides:8}],damageBonus:2,damageType:'Basic'},{id:'sand',name:'Sand in the eyes',hitBonus:3,damageDice:[{count:1,sides:4}],damageBonus:0,damageType:'Basic'}],
+    resist:[],vulnerable:[],defaultInventory:['draught','sash'],defaultGems:6,lootDestructionChance:20});
+// fights out in the desert, started by an ambush: never offered in the pit
+export const DESERT_FIGHTS=[{id:'marauders',name:'A band of marauders',foes:['marauder','marauder'],level:1,desert:true}];
+let band=null;   // the band now attacking: its foes, set when the ambush starts (marauderBand)
+export function useBand(foes){band=foes?.length?{id:'marauders',name:foes.includes('marauder-chief')?'The Marauder Chief\'s band':'A band of marauders',foes:foes.filter(id=>mobOf(id)).slice(0,4),level:1,desert:true}:null}
 export const PIT_FIGHTS=[
   {id:'gravel',name:'Gravel',foes:['gravel']},
   {id:'rats',name:'Two Sand Rats',foes:['sandrat','sandrat']},
@@ -142,7 +153,7 @@ export const mobOf=id=>find(MOBS,custom.mobs,id,episode.mobs);
 export const allMobs=()=>[...MOBS,...custom.mobs,...episode.mobs];
 export const allItems=()=>[...ITEMS,...custom.items,...episode.items];
 export const allFights=()=>[...PIT_FIGHTS,...episode.fights];
-export const fightOf=id=>allFights().find(f=>f.id===id)||null;
+export const fightOf=id=>allFights().find(f=>f.id===id)||(id==='marauders'?band||DESERT_FIGHTS[0]:null);
 // put an episode's things beside the built-ins ({items, mobs, fights}); null takes them away. Entries are checked again here.
 export function useEpisode(ep){
   episode.items=[];episode.mobs=[];episode.fights=[];
