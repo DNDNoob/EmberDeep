@@ -18,6 +18,7 @@ import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languag
   knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
+  allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
@@ -460,11 +461,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   group.add(boardFrame.mesh());
   let boardTex=null;const boardFace=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.78),new THREE.MeshStandardMaterial({roughness:0.9}));
   boardFace.position.set(HW-0.09,1.75,-3.6);boardFace.rotation.y=-Math.PI/2;group.add(boardFace);
+  // the board has room for six notes: open jobs first, then the paid ones
+  const boardQuests=c=>{const all=allQuests();return [...all.filter(q=>questState(c,q.id)!=='paid'),...all.filter(q=>questState(c,q.id)==='paid')].slice(0,6)};
   function drawBoard(){
     const c=D.crawler,old=boardTex;
     boardTex=canvasTex(512,480,(x,W,H)=>{
       x.fillStyle='#8a6540';x.fillRect(0,0,W,H);x.fillStyle='#f6e6c4';x.font='bold 46px Georgia';x.textAlign='center';x.fillText('JOBS',W/2,50);
-      QUESTS.forEach((q,i)=>{const px=24+(i%2)*244,py=78+Math.floor(i/2)*134,st=questState(c,q.id);
+      boardQuests(c).forEach((q,i)=>{const px=24+(i%2)*244,py=78+Math.floor(i/2)*134,st=questState(c,q.id);
         x.save();x.translate(px+110,py+60);x.rotate((i%3-1)*0.03);x.fillStyle=st==='paid'?'#cdbf9e':'#f3ead6';x.fillRect(-110,-58,220,118);
         x.fillStyle='#b5442e';x.beginPath();x.arc(0,-50,6,0,7);x.fill();
         x.fillStyle='#2a1c10';x.font='bold 22px Georgia';x.fillText(q.name,0,-18);x.font='18px Georgia';x.fillText(q.gems+' gems · '+q.xp+' XP',0,14);
@@ -545,6 +548,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // entries added to the libraries later (src/market-library.js) are kept with the market's save
   if(!D.library||typeof D.library!=='object')D.library={};
   useLibrary(D.library);
+  useQuests(D.quests);
   D.discount=clamp(D.discount|0,0,3);
   // the crawler is also kept under 'crawler' (src/crawler.js), ready for when the rest of the game uses it; that copy wins over this room's
   const shared=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
@@ -579,7 +583,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(xp)addXp(xp);
     S.sub=(why?why+' ':'')+(gems?'+'+gems+' gem'+(gems>1?'s':'')+(xp?', ':''):'')+(xp?'+'+xp+' XP':'');
   }
-  function finishQuest(id){if(completeQuest(C,id)){o.snd('ding');say('Job done: '+questOf(id).name+'. Collect it at the board.',3.5);drawBoard()}}
+  // something happened that a quest step may be waiting for (src/bazaar-rules.js questEvent)
+  function quest(ev){
+    const got=questEvent(C,ev);if(!got.length)return;
+    const done=got.filter(g=>g.done);
+    if(done.length){o.snd('ding');say('Job done: '+done.map(g=>g.quest.name).join(', ')+'. Collect it at the board.',3.5)}
+    else{o.snd('key');say('Job step done: '+got.map(g=>g.step.text).join(', ')+'.',2.5)}
+    drawBoard();save();
+  }
   const signed=()=>C.made;
   const purse=()=>o.gemCount?.()??0;
 
@@ -616,7 +627,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const RANGED=['aimed'];
   const sv=k=>Math.floor(+C.stats?.[k]||0);
   const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
-  const APP_PAGES=[['sheet','Sheet'],['gear','Gear'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
+  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['gear','Gear'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
   const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
   const PA={page:'sheet',skill:0,stat:0,lib:'items',show:null,note:''};
   const btn=(act,label,{on=false,off=false}={})=>'<button type="button" data-act="'+esc(act)+'"'+(on?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+label+'</button>';
@@ -658,6 +669,16 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<li><span>Bouts</span><b>'+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost</b></li>'+
         '<li><span>Skill XP to spend</span><b>'+skillXpToSpend(C)+'</b></li></ul>'+
         '<small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>';
+    }
+    if(p==='quests'){
+      const mine=allQuests().filter(q=>questState(C,q.id));
+      if(!mine.length)return '<p>No jobs yet. Take one from the board across from the registry.</p>';
+      return '<ul>'+mine.map(q=>{const st=questState(C,q.id),ready=st==='done'||st==='paid';
+        return '<li><div><strong>'+esc(q.name)+'</strong><small>'+(st==='paid'?'Paid':st==='done'?'Done: collect '+q.gems+' gems and '+q.xp+' XP at the board':'In progress')+'</small>'+
+          q.steps.map(x=>'<small>'+(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)+'</small>').join('')+
+          q.rewards.map(r=>{const it=itemOf(r.item),got=rewardsClaimed(C,q.id).includes(r.id);
+            return '<div class="phone-controls"><small>'+esc(it?.name||'?')+' · '+r.tier+'</small>'+(got?'<small>Claimed</small>':btn('claim:'+q.id+':'+r.id,'Claim',{off:!ready}))+'</div>'}).join('')+
+          '</div></li>'}).join('')+'</ul>';
     }
     if(p==='gear'){
       cleanGear(C);
@@ -711,7 +732,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     },
     act(a){
       if(!C.made)return;
-      const [k,v]=String(a).split(':');PA.note='';
+      const [k,v,w]=String(a).split(':');PA.note='';
       if(k==='page'&&APP_PAGES.some(x=>x[0]===v))PA.page=v;
       else if(k==='skill')PA.skill+=v==='1'?1:-1;
       else if(k==='stat')PA.stat+=v==='1'?1:-1;
@@ -720,6 +741,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         const sk=SKILLS[((PA.skill%SKILLS.length)+SKILLS.length)%SKILLS.length],rank=skillRank(C,sk.id),got=spendSkillXp(C,sk.id,+v);
         if(got){const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');PA.note='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()}
       }else if(k==='wear'){const id=C.pack?.[+v];if(id&&wearItem(C,id)){o.snd('key');PA.note='You put on '+itemOf(id).name+'.';save()}}
+      else if(k==='claim'){const r=claimReward(C,v,w);if(r){o.snd('ding');if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}
+        PA.note='You claim '+r.item.name+(r.gems?' ('+r.gems+' gems)':r.worn?' and put it on':' into your pack')+'.';save()}}
       else if(k==='off'){const id=C.gear?.[v];if(id&&takeOff(C,v)){o.snd('key');PA.note='You take off '+itemOf(id).name+'.';save()}}
     }};
   o.phoneApp?.(crawlerApp);
@@ -768,37 +791,44 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function boardPanel(){
     if(!signed())return {title:'Jobs',body:'Every note ends the same way: <i>crawlers in the registry only</i>.',rows:[{label:'Step back',act:close}]};
-    const rows=QUESTS.map(q=>{
+    const rows=boardQuests(C).map(q=>{
       const st=questState(C,q.id);
       return {label:(st==='paid'?'✓ ':st==='done'?'★ ':st==='taken'?'• ':'')+esc(q.name)+(st===undefined?' · take it':st==='done'?' · collect':st==='taken'?' · taken':' · paid'),
         off:st==='paid'||st==='taken',q,act:()=>{
           if(st===undefined){takeQuest(C,q.id);o.snd('key');S.sub='You pocket the note.';
             if(q.id==='lamp'&&S.lampHome){completeQuest(C,'lamp')}
+            // what was already done before the note was taken counts: the lamp in hand, a full jar, a spell already known
+            if(q.id==='lamp'&&S.carry)questEvent(C,{kind:'find',what:'lamp'});
+            if(q.id==='oasis'&&S.jar)questEvent(C,{kind:'find',what:'water'});
+            if(q.id==='spell'&&Object.keys(C.spells||{}).length)questEvent(C,{kind:'learn'});
             save();drawBoard()}
-          else if(st==='done'){const p=payQuest(C,q.id);if(p){reward(p.gems,0,'Paid:');addXp(p.xp);S.got.add('bazaar');save();drawBoard()}}
+          else if(st==='done'){const p=payQuest(C,q.id);if(p){reward(p.gems,p.xp,'Paid:');S.got.add('bazaar');save();drawBoard()}}
         }};
     });
     rows.push({label:'Step back',act:close});
     const q=rows[S.sel]?.q;
-    return {title:'Jobs',body:q?esc(q.desc)+'<br><small>Reward: '+q.gems+' gems and '+q.xp+' XP</small>':'Pinned notes flutter in the hot wind.',rows};
+    return {title:'Jobs',body:q?esc(q.description)+'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>')+
+      '<br><small>Pays '+q.gems+' gems and '+q.xp+' XP. Rewards to claim: '+q.rewards.map(r=>esc(itemOf(r.item)?.name||'?')+' ('+r.tier+')').join(', ')+
+      '. Claim them in the Crawler app on your P.H.O.N.E.</small>':'Pinned notes flutter in the hot wind.',rows};
   }
   function merchantPanel(id){
     const m=MERCHANTS[id],feel=feelingOf(C,id),mood=feel<=-3?'cold':feel<0?'wary':feel<2?'polite':feel<4?'friendly':'like an old friend';
     const rows=[
-      {label:'Chat',act:()=>{merchantSays(id,talk(C,id,'chat',dice).line);save()}},
+      {label:'Chat',act:()=>{merchantSays(id,talk(C,id,'chat',dice).line);quest({kind:'chat',who:id});save()}},
       {label:'Talk…',act:startTalk},
       {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')',act:()=>{
         const r=talk(C,id,'haggle',dice);merchantSays(id,r.line);
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
-        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');if(id==='ossi')finishQuest('haggle')}else o.snd('key');
+        quest({kind:'haggle',who:id});
+        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');quest({kind:'haggleWin',who:id})}else o.snd('key');
         save();
       }},
-      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok)finishQuest('secret');save()}},
+      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok)quest({kind:'secret',who:id});save()}},
     ];
     if(id==='teb'&&S.carry)rows.unshift({label:'Give back the brass lamp',act:()=>{
       S.carry=false;S.lampHome=true;C.npc??={};C.npc.teb??={feel:0,met:0,haggled:0,secret:false};C.npc.teb.feel=Math.min(5,(C.npc.teb.feel|0)+2);
       S.line='"My lamp! Oh, my lamp. You have a good heart, friend."';o.snd('shardHum');
-      if(questState(C,'lamp')==='taken')finishQuest('lamp');else addXp(20);
+      if(questState(C,'lamp')==='taken')quest({kind:'give',what:'lamp',who:'teb'});else addXp(20);
       save();
     }});
     rows.push({label:'Goodbye',act:close});
@@ -830,13 +860,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
       const rows=[
-        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);S.spellMenu=false;o.snd('clang');S.boutLog=0;react()}},
+        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);S.spellMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:'gravel'});react()}},
         {label:'Talk…',act:startTalk},
         {label:'Step back',act:close}];
       if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
         S.jar=false;C.npc??={};C.npc.gravel??={feel:0,met:0,haggled:0,secret:false};C.npc.gravel.feel=Math.min(5,(C.npc.gravel.feel|0)+1);
         S.voiced='';S.line='"Cold water from the oasis! For my flowers. Thank you, friend."';o.snd('ding');
-        if(questState(C,'oasis')==='taken')finishQuest('oasis');else addXp(15);
+        if(questState(C,'oasis')==='taken')quest({kind:'give',what:'water',who:'gravel'});else addXp(15);
         save();
       }});
       return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows};
@@ -876,7 +906,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         if(knowsSpell(C,sp.id))return;
         if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
         count(C,'gemsSpent',sp.price);count(C,'itemsBought');bartered();
-        learnSpell(C,sp.id);o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
+        learnSpell(C,sp.id);quest({kind:'learn',what:sp.id});o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
     });
@@ -981,6 +1011,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!lang.askModel){
       const v=S.visit[pid]??={};v.preset=(v.preset|0)+1;show(presetLine(lang.reply,v.preset+pid.length));save();return;
     }
+    if(C.made)quest({kind:'talk',who:pid});
     const body=npcAsk(C,pid,{...q,lang});
     const token={};S.asking=token;
     Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
@@ -1005,7 +1036,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const B=S.bout;if(!B||B.over)return;
     const before=B.you.hp;
     if(!boutAction(B,C,a,dice)){if(a.startsWith('cast:'))S.sub='Not enough mana for that.';return}
-    if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');finishQuest('spell');save()}
+    if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');quest({kind:'cast',what:a.slice(5)});save()}
+    if(a.startsWith('use:'))quest({kind:'use',what:a.slice(4)});
     react(before);
   }
   // sounds, Gravel's swing and the bout's ending, after any change to the bout
@@ -1015,7 +1047,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(fresh.some(l=>l.startsWith('You roll')&&l.includes('hit')))o.snd('hitSteel');
     if(fresh.some(l=>l.startsWith('Gravel')))gravel.attack=0.01;
     if(before!==undefined&&B.you.hp<before){o.snd('parry');o.hurtFx?.()}
-    if(B.over==='won'){C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');finishQuest('pit');addXp(30);S.got.add('bazaarPit');save()}
+    if(B.over==='won'){C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');quest({kind:'win',who:'gravel'});addXp(30);S.got.add('bazaarPit');save()}
     else if(B.over==='lost'){C.bouts.lost=(C.bouts.lost|0)+1;save();
       // you wake by the well, none the worse for it outside this street
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
@@ -1023,6 +1055,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
+    if(C.made)quest({kind:'visit',where:id});
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
     if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
@@ -1124,10 +1157,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
         if(best)open(best);
         else if(lamp.visible&&Math.hypot(b.x-lamp.position.x,b.z-lamp.position.z)<1.5){
-          lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);
+          lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);quest({kind:'find',what:'lamp'});
         }else if(Math.hypot(b.x-POOL.x,b.z-POOL.z)<POOL.r+1.6){
           if(S.jar)say('The jar is already full. Gravel loves this water for his flowers.',3);
-          else{S.jar=true;o.snd('ding');say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
+          else{S.jar=true;o.snd('ding');quest({kind:'find',what:'water'});say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
         }else if(Math.hypot(b.x-caravaner.x,b.z-caravaner.z)<2){
           const L=CARAVAN_SAYS[(S.cv=(S.cv|0)+1)%CARAVAN_SAYS.length];caravaner.talk=1;setTimeout(()=>caravaner.talk=0,2600);say(L,3.5);
         }else if(Math.hypot(b.x-DOOR.x,b.z-(DOOR.z-0.4))<1.6&&looking([DOOR.x,1.2,DOOR.z])>0.4){
@@ -1173,6 +1206,6 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{o.phoneApp?.(null);useLibrary(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }
