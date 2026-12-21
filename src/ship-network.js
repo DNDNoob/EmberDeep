@@ -1,3 +1,4 @@
+import {HP_START} from './health.js';
 import {OBERA_TOWERS,OBERA_ROOFTOPS} from './obera-towers.js';
 
 const stages=['bunk','rising','ship','surface','hangar'];
@@ -12,7 +13,7 @@ export function validShipPresence(pose){
   return pose&&stages.includes(pose.stage)&&vector([pose.x,pose.y,pose.z,pose.yaw,pose.pitch],5)&&
     Math.abs(pose.x)<(pose.stage==='surface'?830:410)&&Math.abs(pose.y)<(pose.stage==='surface'?860:410)&&
     Math.abs(pose.z)<(pose.stage==='surface'?830:410)&&Math.abs(pose.yaw)<1e6&&Math.abs(pose.pitch)<=1.3&&
-    Number.isInteger(pose.hearts)&&pose.hearts>=0&&pose.hearts<=3&&typeof pose.suited==='boolean'&&typeof pose.geared==='boolean';
+    Number.isInteger(pose.hearts)&&pose.hearts>=0&&pose.hearts<=HP_START&&typeof pose.suited==='boolean'&&typeof pose.geared==='boolean';
 }
 
 export function validShipWorld(state){

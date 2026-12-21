@@ -11,4 +11,4 @@ function draw(s,t,ex,ez,ctx,{exhibit=false}={}){
   drawLibrarian({p:[s.x,y,s.z],R:rYaw(s.face??Math.PI)},s,t,{slab,seg,ball,rZ});
 }
 
-export default {type:7,id:'librarian',hp:6,gems:2,draw};
+export default {type:7,id:'librarian',hit:[1,6,3],hp:6,gems:2,draw};

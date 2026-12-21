@@ -1,10 +1,11 @@
-// Bottom-left: the hearts (a half heart while P.half is set; empty ones are the dim <i> tail).
+// Bottom-left: health as hit points (src/health.js): a bar with "HP now / max", red near death, "limping" while P.half is set,
+// and the last hit's damage for a moment after it lands. (The panel and its element keep the old name, 'hearts'.)
+import {hpBar} from '../health.js';
 export default {
   id:'hearts',order:20,
   visible:()=>true,
   draw(g,c){
-    const P=c.P;
-    const hp=Math.max(0,P.hp-(P.half?0.5:0)),full=Math.floor(hp),half=hp>full?1:0;
-    g.setHTML('hearts','♥'.repeat(full)+(half?'<b class="half">♥</b>':'')+'<i>'+'♥'.repeat(Math.max(0,c.maxHp()-full-half))+'</i>');
+    const P=c.P,hit=P.lastHit&&performance.now()-P.lastHit.t<1400?' <b style="color:#ff6a6a">-'+P.lastHit.n+'</b>':'';
+    g.setHTML('hearts',hpBar(P.hp,c.maxHp())+(P.half?' <i>limping</i>':'')+hit);
   }
 };

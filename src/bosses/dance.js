@@ -63,7 +63,7 @@ export function danceTick(dt,ctx){const {$,BS,F,P,R,hurt,say,shake,state,tone}=c
   const now=performance.now()/1000-D.t0;
   // the beat
   for(const n of D.notes)if(!n.j&&now-n.t>0.15){n.j='miss';D.cmb=0;D.fbT=0.5;
-    if(D.him){   // his move lands on you: four of those and it costs a heart
+    if(D.him){   // his move lands on you: four of those and it is a hit
       D.groove-=25;D.fb='HIT!';n.hitT=R.time;tone(140,0.18,'sawtooth',0.1,0,-60);const h=$('hurt');h.style.transition='none';h.style.opacity=0.45;requestAnimationFrame(()=>{h.style.transition='opacity .5s';h.style.opacity=0});shake(0.25)}
     else{D.groove-=16;D.fb='MISS'}
     if(D.groove<=0){D.groove=60;if(P.inv<=0){hurt(null);say(D.him?'He got you! Keep dodging.':'Out of step! The Boogie Man zaps you.',1.6)}}

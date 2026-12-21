@@ -1,5 +1,5 @@
 // A strange door into a bathroom. The door locks behind you: sit down and wipe until the paper comes back white, then you may leave.
-// Wipe again too soon after the last wipe and the paper comes back red (it hurts, and it does not count); three red wipes cost a heart.
+// Wipe again too soon after the last wipe and the paper comes back red (it hurts, and it does not count); three red wipes are a hit.
 // Controls: walk with the usual controls; Use (E / X / tap) sits down on the toilet, wipes while seated, and opens the door once you are
 // clean; Back (Esc / B) stands up. A watcher sees the same visit from the snapshots (position, whether you are seated, the paper).
 import * as THREE from 'three';

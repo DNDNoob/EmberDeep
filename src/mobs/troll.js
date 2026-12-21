@@ -2,7 +2,7 @@
 // the effects he causes on the player (the knock back, the thud, the roar, the client-side footsteps) stay in src/game.js because they
 // touch the player, the camera and the audio. They reach this file through ctx (see MOB_CTX in game.js).
 // Past floor 20, about one floor in eight (placement is trollPlace in game.js: his own dice, nothing else moves). He lumbers after you;
-// when he is close he heaves the club up over his head (you can see it coming) and brings it down: a heart, and you are knocked flying.
+// when he is close he heaves the club up over his head (you can see it coming) and brings it down: a heavy hit (2d6+6), and you are knocked flying.
 // When you are near but the way round to you is long, he stops at the wall between and beats on it, three to six heavy blows, until it
 // gives way. The hole stays, like a pickaxe hole ({k:'tpk'}).
 // The host runs him: 0 wander, 1 hunt, 2 club raised, 3 beating on a wall, 4 getting his club back.
@@ -114,4 +114,4 @@ function draw(s,t,ex,ez,ctx){
   for(let i=0;i<3;i++){const f=0.6+i*0.15,p=[hand[0]+Math.cos(ca)*0.52*f,hand[1]+Math.sin(ca)*0.52*f,0.33+(i-1)*0.06];ball(U,p,0.03,nail,true)}
 }
 
-export default {type:9,id:'troll',hp:40,gems:12,mapColor:'#7f9a5a',draw,tick,clientTick,wall:trollWall};
+export default {type:9,id:'troll',hit:[2,6,6],hp:40,gems:12,mapColor:'#7f9a5a',draw,tick,clientTick,wall:trollWall};

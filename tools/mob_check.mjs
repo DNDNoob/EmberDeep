@@ -47,11 +47,12 @@ ALLOW.forEach((a,k)=>{if(used[k].size>a.n)bad(`game.js has ${used[k].size} lines
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor','clientTick']);
+const KNOWN=new Set(['type','id','draw','model','tick','hp','hit','gems','pose','wall','mapColor','clientTick']);
 const FN=['draw','model','tick','wall','clientTick'];
 function checkDef(d,at){
   if(!Number.isInteger(d.type))bad(`${at}: type must be the integer shade type`);
   if(!/^[a-z][a-zA-Z0-9]*$/.test(d.id||''))bad(`${at}: id must be a lowercase word (the src/mob-research.js id)`);
+  if(d.hit!==undefined&&!(Array.isArray(d.hit)&&d.hit.length===3&&d.hit.every(Number.isInteger)&&d.hit[0]>=1&&d.hit[1]>=2&&d.hit[2]>=0&&d.hit[0]*d.hit[1]+d.hit[2]<=30))bad(`${at}: hit must be [count, sides, bonus] whole numbers, at most 30 damage`);
   for(const key of Object.keys(d))if(!KNOWN.has(key))bad(`${at}: unknown field '${key}' (add it to KNOWN in tools/mob_check.mjs and to the field list in src/mobs/index.js when a feature reads it)`);
   if(typeof d.draw!=='function')bad(`${at}: draw(s,t,ex,ez,ctx) is required`);
   for(const key of FN)if(d[key]!==undefined&&typeof d[key]!=='function')bad(`${at}: ${key} must be a function`);

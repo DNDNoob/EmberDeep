@@ -1,7 +1,7 @@
 // The picture house: a walkable cinema behind a strange door.
 //   calm    the teenagers are glued to the screen; nothing happens however long you stay, until you SPEAK within 10 ft of one
 //   huh     every teen turns to you at once and says "huh?"; the entrance slams shut
-//   attack  they lean in and hurl insults (each one costs a heart) until you YELL "silence, peasants"
+//   attack  they lean in and hurl insults (each one is a hit) until you YELL "silence, peasants"
 //   crying  they burst into tears, the EXIT sign turns green and the side door unlocks
 // The screen plays an allow-listed YouTube video (a DOM player laid over the canvas, see THEATER_VIDEOS) and falls back to a drawn "house reel".
 import * as THREE from 'three';
@@ -39,7 +39,7 @@ export const TH={
   YELL_HOLD:1.0,        // fallback without speech recognition: a yell this long counts as the phrase
   HUH_TIME:1.2,         // from "huh?" to the first insults
   FIRST_INSULT:1.5,     // seconds into the attack before the first insult
-  INSULT_EVERY:3.5,     // seconds between insults (each costs one heart)
+  INSULT_EVERY:3.5,     // seconds between insults (each is a hit)
   SCREEN_DUCK:0.7,      // the screen is played this much quieter than it could be, so it cannot drown out your voice
   YT_READY_MS:6000,     // give the video this long to start before the house reel takes over
   KEY_YELL_HOLD:1.0,    // hold Interact this long to yell the phrase

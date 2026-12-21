@@ -10,7 +10,7 @@ export default {
   preLand: (m, c, mine, X) => {
     const {MP, P, SPLASH, koUp, onTileChange, say, sfx} = X;
     if(m.rv||!c.drink&&P.down&&MP.on){
-      if(P.down&&!mine){P.down=false;P.hp=1;P.inv=2.5;P.x=c.x;P.z=c.z;onTileChange();say('Smelling salts! You are back on your feet.',3);sfx('shard')}
+      if(P.down&&!mine){P.down=false;P.hp=Math.max(1,Math.round(X.maxHp()*0.15));P.inv=2.5;P.x=c.x;P.z=c.z;onTileChange();say('Smelling salts! You are back on your feet.',3);sfx('shard')}
       if(m.rv)return true;
     }
     if(!c.drink&&!mine&&P.ko>0&&Math.hypot(P.x-c.x,P.z-c.z)<SPLASH)koUp();

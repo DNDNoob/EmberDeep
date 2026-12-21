@@ -47,4 +47,4 @@ function draw(s,t,ex,ez,ctx,o){
   return m;
 }
 
-export default {type:0,id:'shade',hp:6,gems:2,model,draw};
+export default {type:0,id:'shade',hit:[1,6,3],hp:6,gems:2,model,draw};

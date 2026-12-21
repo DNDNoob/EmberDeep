@@ -35,4 +35,4 @@ function draw(s,t,ex,ez,ctx,{scale=1}={}){
   for(const z of[-1,1]){const tip=[0.15+sway(t,0.01,2,z),0.1+sway(t,0.01,3,z*2),z*0.025];seg(B,[0.11,0.05,z*0.012],tip,0.006,0.004,body);ball(B,tip,0.009,eye,true)}
 }
 
-export default {type:8,id:'slug',gems:2,mapColor:'#a89a50',draw,tick};
+export default {type:8,id:'slug',hit:[1,6,3],gems:2,mapColor:'#a89a50',draw,tick};
