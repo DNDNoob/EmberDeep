@@ -3,6 +3,7 @@
    player's computer. Each returns what the helper's endpoint would return, or null when the browser gave no usable answer,
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
+import FORGE from './forge-tasks.json' with {type:'json'};
 
 export function pickAsk(q){
   let clips=(Array.isArray(q?.clips)?q.clips:[]).filter(c=>c&&c.key&&c.text).slice(0,12);
@@ -151,7 +152,17 @@ export function systemAsk(q){
   };
 }
 
-export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk};
+// /forge: game content as JSON (upgrade trees for the desert market's items and spells, and later whole episodes). The prompts are
+// in src/ai/forge-tasks.json, which tools/mimic_brain.py reads too, so the browser and the helper ask exactly the same thing.
+// The game checks every answer itself (src/market-forge.js) before anyone sees it; here only the JSON comes back.
+export function forgeAsk(q){
+  const t=q&&typeof q.task==='string'&&Object.prototype.hasOwnProperty.call(FORGE,q.task)&&!q.task.startsWith('_')?FORGE[q.task]:null;
+  if(!t)return null;
+  const prompt=t.lines.join('\n').replace(/<<(\w+)>>/g,(m,k)=>Object.prototype.hasOwnProperty.call(t.fields,k)?clip(q[k],t.fields[k]):'');
+  return {prompt,schema:t.schema,temperature:t.temperature,maxTokens:t.maxTokens,read:o=>o&&typeof o==='object'&&!Array.isArray(o)?o:null};
+}
+
+export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk};
 
 // ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
 // (the last try, after the helper gave nothing)

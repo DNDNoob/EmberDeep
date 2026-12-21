@@ -20,7 +20,8 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
-  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
+  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
+import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
 import {lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
@@ -627,7 +628,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const RANGED=['aimed'];
   const sv=k=>Math.floor(+C.stats?.[k]||0);
   const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
-  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['gear','Gear'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
+  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['gear','Gear'],['upgrades','Upgrades'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
   const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
   const PA={page:'sheet',skill:0,stat:0,lib:'items',show:null,note:''};
   const btn=(act,label,{on=false,off=false}={})=>'<button type="button" data-act="'+esc(act)+'"'+(on?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+label+'</button>';
@@ -658,7 +659,27 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     return (tags.length?tags.map(t=>'<b>'+esc(t)+'</b> <small>'+esc(PLAY_STYLE_RULES[t])+'</small>').join('<br>'):'<small>No clear style yet. Tags appear as you play.</small>')+
       '<br><small>How the game reads your play, from the DnD app. Upgrades will use it once they come to the market. Tags that compare you with a party need more than one crawler.</small>';
   }
-  function itemCard(it,acts=''){return '<li><div><strong>'+esc(it.name)+'</strong><small>'+esc(it.rarity)+' · '+esc(slotName(it.equipSlot))+'</small>'+lines(itemLines(it))+'<small><i>'+esc(it.description)+'</i></small></div>'+acts+'</li>'}
+  function itemCard(it,acts=''){return '<li><div><strong>'+esc(it.name)+'</strong><small>'+esc(it.rarity)+' · '+esc(slotName(it.equipSlot))+(it.upgrades?' · upgraded: '+esc(it.upgrades.join(', ')):'')+'</small>'+
+    lines(itemLines(it))+lines((it.onHit||[]).map(describeUpgradeEffect))+lines((it.actions||[]).map(describeUpgradeEffect))+lines(it.strange||[])+(it.cost?.hp?'<small>Costs '+it.cost.hp+' HP each swing</small>':'')+
+    '<small><i>'+esc(it.description)+'</i></small></div>'+acts+'</li>'}
+  // upgrades (src/market-forge.js): items and spells earn upgrade XP from use; at each milestone the Dungeon AI offers three trees
+  function upgradePage(){
+    const keys=[...Object.values(C.gear||{}).map(id=>'item:'+id),...Object.keys(C.spells||{}).map(id=>'spell:'+id)].filter((k,i,a)=>a.indexOf(k)===i)
+      .filter(k=>{const [t,id]=k.split(':');return upgradeKind(t==='spell'?spellOf(id):itemOf(id))!=='none'});
+    if(!keys.length)return '<p>Wear a weapon, armor or a ring, or learn a spell. They earn upgrade XP as you use them, and at '+MILESTONES[0]+' XP the Dungeon AI offers you upgrades.</p>';
+    return '<small>Weapons earn XP from damage and kills, armor from damage it soaks, rings and gear from rolls they boost, spells from casts, damage, healing and effects.</small><ul>'+keys.map(k=>{
+      const [t,id]=k.split(':'),cur=t==='spell'?spellFor(C,id):gearOf(C,id),pr=upgradeProgress(C,k),next=upgradeNext(C,k),p=C.upgrades?.[k];
+      let body='<small>'+pr.xp+' upgrade XP · tier '+pr.tier+(pr.next?' · next at '+pr.next:'')+' · '+pr.claimed+' upgrade'+(pr.claimed===1?'':'s')+'</small>'+
+        (p?.steps||[]).map(st=>'<small>✓ '+esc(st.name)+': '+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?' · cursed: '+esc(describeDrawback(st.drawback)):'')+'</small>').join('');
+      if(PA.meditating===k)body+='<p>'+esc(MEDITATING_TEXT)+'</p>';
+      else if(next==='meditate')body+='<div class="phone-controls">'+btn('meditate:'+k,'Ask the Dungeon AI')+'</div>';
+      else if(next==='pick')body+=p.trees.map((tr,i)=>'<h4>'+esc(tr.name)+'</h4>'+(tr.pitch?'<small><i>'+esc(tr.pitch)+'</i></small>':'')+
+        tr.steps.map((st,j)=>'<small>'+(j+1)+'. '+esc(st.name)+': '+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?' · cursed: '+esc(describeDrawback(st.drawback)):'')+'</small>').join('')+
+        '<div class="phone-controls">'+btn('tree:'+k+':'+i,'Pick '+esc(tr.name))+'</div>').join('');
+      else if(next==='claim'){const tr=p.trees[p.pick],st=tr.steps[p.steps.length-p.at];
+        body+='<small>Next on '+esc(tr.name)+': '+esc(st.name)+' ('+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?'; cursed: '+esc(describeDrawback(st.drawback)):'')+')</small><div class="phone-controls">'+btn('claim-up:'+k,'Claim '+esc(st.name))+'</div>'}
+      return '<li><div><strong>'+esc(cur.name)+'</strong>'+body+'</div></li>'}).join('')+'</ul>';
+  }
   function appPage(){
     const p=PA.page;
     if(p==='sheet'){
@@ -683,17 +704,19 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(p==='gear'){
       cleanGear(C);
       const slots=EQUIP_SLOTS.map(([id,name])=>{const it=itemOf(C.gear[id]);
-        return it?itemCard(it,btn('off:'+id,'Take off')):'<li><span>'+name+'</span><small>empty</small></li>'}).join('');
+        const g=it&&gearOf(C,C.gear[id]);
+        return it?itemCard(g,g.locked?'<small>Cursed: stays on</small>':btn('off:'+id,g.destroyOnUnequip?'Take off (destroys it)':'Take off')):'<li><span>'+name+'</span><small>empty</small></li>'}).join('');
       const pack=(C.pack||[]).map((id,i)=>{const it=itemOf(id);if(!it)return '';
         return itemCard(it,it.equipSlot?btn('wear:'+i,'Wear'):'<small>'+(it.abilities?.length?'Use it in a bout':'')+'</small>')}).join('');
       const worn=armorWorn(C);
       return '<h4>Worn</h4><ul>'+slots+'</ul><small>Armor '+armorClass(C)+(worn.reduction?' · '+worn.reduction+' less damage each hit':'')+(worn.resist.length?' · resists '+esc(worn.resist.join(', ')):'')+'</small>'+
         '<h4>Pack</h4><ul>'+(pack||'<li><small>Empty. Mother Ketch\'s loot boxes fill it.</small></li>')+'</ul>';
     }
+    if(p==='upgrades')return upgradePage();
     if(p==='spells'){
       const known=allSpells().filter(sp=>knowsSpell(C,sp.id));
       return '<small>Mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small><ul>'+
-        (known.map(sp=>'<li><div><strong>'+esc(sp.name)+'</strong><small>Mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':'')+' · now '+manaCost(C,sp.id)+' mana</small>'+
+        (known.map(sp=>spellFor(C,sp.id)).map(sp=>'<li><div><strong>'+esc(sp.name)+'</strong><small>Mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':'')+' · now '+manaCost(C,sp.id)+' mana</small>'+
           lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small></div></li>').join('')||'<li><small>None yet. Vernon\'s Library, west of the well, sells tomes.</small></li>')+'</ul>';
     }
     if(p==='abilities'){
@@ -745,7 +768,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       }else if(k==='wear'){const id=C.pack?.[+v];if(id&&wearItem(C,id)){o.snd('key');PA.note='You put on '+itemOf(id).name+'.';save()}}
       else if(k==='claim'){const r=claimReward(C,v,w);if(r){o.snd('ding');if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}
         PA.note='You claim '+r.item.name+(r.gems?' ('+r.gems+' gems)':r.worn?' and put it on':' into your pack')+'.';save()}}
-      else if(k==='off'){const id=C.gear?.[v];if(id&&takeOff(C,v)){o.snd('key');PA.note='You take off '+itemOf(id).name+'.';save()}}
+      else if(k==='off'){const id=C.gear?.[v],name=id&&gearOf(C,id).name,r=id&&takeOff(C,v);
+        if(r){o.snd('key');PA.note=r==='destroyed'?name+' crumbles to dust as you take it off.':'You take off '+name+'.';save()}else if(id)PA.note=name+' will not come off.'}
+      else if(k==='meditate'&&!PA.meditating){const key=v+':'+w;PA.meditating=key;
+        meditate(C,key,q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null)).then(r=>{
+          PA.meditating=null;if(r){offerTrees(C,key,r.trees);o.snd('shardHum');PA.note=r.from==='ai'?'The Dungeon AI has three ideas for you.':'The Dungeon AI is busy, so it offers its classics.';save()}
+          o.phoneRedraw?.()})}
+      else if(k==='tree'){const [t,id,i]=[v,w,String(a).split(':')[3]];if(pickTree(C,t+':'+id,+i)){o.snd('key');save()}}
+      else if(k==='claim-up'){const st=claimStep(C,v+':'+w);if(st){o.snd('ding');PA.note='Upgraded: '+st.name+(st.drawback?'. It comes with a catch.':'.');save()}}
     }};
   o.phoneApp?.(crawlerApp);
   S.phoneApp=crawlerApp;
@@ -906,6 +936,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         {label:B.special?j.special.name:j.special.name+' (used)',off:!B.special,act:()=>act('special')},
         ...(known.length?[{label:'Cast a spell…',act:()=>{S.spellMenu=true;S.sel=0}}]:[]),
         ...(usable.length?[{label:B.bonus?'Use an item (bonus action used)':'Use an item…',off:B.bonus,act:()=>{S.itemMenu=true;S.sel=0}}]:[]),
+        ...((weaponOf(C)?.actions||[]).map((mv,i)=>({label:esc(mv.name)+(mv.uses!=='atWill'&&B.used?.['move:'+mv.name]?' (used)':''),off:mv.uses!=='atWill'&&!!B.used?.['move:'+mv.name],act:()=>act('move:'+i)}))),
         {label:'Dodge',act:()=>act('dodge')},
         {label:'Yield',act:()=>act('yield')},
       ]};
