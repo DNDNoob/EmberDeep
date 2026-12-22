@@ -96,11 +96,3 @@ export function riddleMatch(guess,answer){
   return g.split(' ').includes(a)||a.split(' ').length>1&&g.includes(a);
 }
 
-// A fair nudge after a wrong guess: the first letter and how many letters (an "a" or "the" in front does not count).
-export function riddleHint(answer){
-  const a=String(answer||'').trim().replace(/^(a|an|the)\s+/i,'');
-  if(!a)return '';
-  const words=a.split(/\s+/).filter(Boolean);
-  const len=words.length>1?words.length+' words':a.replace(/[^a-z0-9]/gi,'').length+' letters';
-  return 'Hint: it starts with "'+a[0].toUpperCase()+'" and has '+len+'.';
-}

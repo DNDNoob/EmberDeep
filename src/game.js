@@ -91,7 +91,7 @@ import {danceHide as hideDance} from './bosses/dance.js';
 import {INGREDIENTS,POTIONS,SLUDGE,hex3,brew,brewAny,potInfo,recipeText,DEBUFF,MAX_ID,TIER_K,TIER_M} from './potions.js';
 import {mulberry32,hashStr} from './lib/rng.js';
 import {planMazeLatch,latchHeld,latchNeeded,latchTick,latchLine,latchPlates,latchReward,arrowAngle,ringGlow,CHORD_NOTES} from './maze-puzzles.js';
-import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch,riddleHint} from './riddler.js';
+import {planRiddler,riddlerShade,fallbackRiddle,riddleMatch} from './riddler.js';
 import {clamp} from './lib/math.js';
 import {tone,noise,sfx,bindAudio,setSfxEnv} from './sfx.js';
 import {HASH31C,VNOISE3C} from './lib/glsl.js';
@@ -8078,7 +8078,7 @@ function riddleJudge(s,guess){
     s.judging=false;
     if(ok){s.state=2;const line='The figure steps aside.';riddleBroadcast(s,line);say(line,2.8);speak(line,{speaker:'riddler',pos:s});sfx('latchOpen');return}
     s.tries=(s.tries|0)+1;const left=3-s.tries;
-    const line=left>0?'That is not it. '+riddleHint(s.answer)+' '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The answer was '+(s.answer||'lost')+'. The hall stays shut.';
+    const line=left>0?'That is not it. '+(left===1?'One chance remains.':left+' chances remain.'):'The figure goes quiet. The answer was '+(s.answer||'lost')+'. The hall stays shut.';
     riddleBroadcast(s,line);say(line,3);speak(line,{speaker:'riddler',pos:s});
   };
   if(s.local||!s.answer){finish(riddleMatch(g,s.answer));return}
