@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-22',title:'Two new strange doors',body:'Two new doors have turned up in the maze. One opens onto a floor that asks you a question before it lets you cross. Behind the other, a factory is still running the night shift, and something on its floor keeps the lights on.'},
   {date:'2026-12-22',title:'Doors open faster',body:'The rooms behind the strange doors nearest you now get ready quietly while you explore, so stepping through one no longer waits on a loading screen.'},
   {date:'2026-12-17',title:'Market talk carries',body:'In the desert market, friends standing nearby now overhear your conversations with the locals, and you hear theirs. Each of you hears it in your own languages: clear if you speak it, gibberish if you don\'t. Some tongues have a sound all their own, so keep an ear out for the brass trader by the gate.'},
   {date:'2026-12-16',title:'A door that builds rooms',body:'There is a new door in the lobby, north of the Fabricator. Describe a room to it, watch it build while you wander the lobby, and step inside once its light comes on. Playing with friends? Everyone in the lobby can walk in and explore the room together.'},
