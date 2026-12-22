@@ -20,6 +20,10 @@ export const ROOM_MOBS={
   rootwalker:{name:'Rootwalker',room:'stillwood'},
   'honey-bear':{name:'The Honey Runner',room:'stillwood'},
   'stillwood-queen':{name:'Still Wood Bee Queen',room:'stillwood'},
+  siegeGrunt:{name:'Ember Grunt',room:'keepSiege'},
+  siegeRunner:{name:'Ember Runner',room:'keepSiege'},
+  siegeBrute:{name:'Ember Brute',room:'keepSiege'},
+  siegeGuard:{name:'Keep Guard',room:'keepSiege'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

@@ -1566,6 +1566,18 @@ const DOOR_LOOKS={
     },
     glow:null
   },
+  keepSiege:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.24,0.15,0.09,6]);
+      for(const y of[0.14,0.88])slab(f,[0.038,y,0],[0.01,0.055,0.5],[0.16,0.17,0.19,4]);
+      // the carved horn: a curved, widening tube with a mouthpiece and two brass bands
+      const pts=[[0.042,0.74,0.15],[0.042,0.63,0.12],[0.042,0.55,0.04],[0.042,0.52,-0.06],[0.042,0.57,-0.15]];
+      for(let i=0;i<pts.length-1;i++)seg(f,pts[i],pts[i+1],0.012+i*0.01,0.022+i*0.01,[0.82,0.72,0.5,5]);
+      ball(f,pts[4],[0.012,0.05,0.05],[0.8,0.6,0.26,4]);ball(f,pts[0],[0.016,0.016,0.016],[0.8,0.6,0.26,4]);ball(f,pts[2],[0.014,0.03,0.03],[0.8,0.6,0.26,4]);
+      doorKnob(f,[0.3,0.3,0.34,4]);
+    },
+    glow:null
+  },
   rangerOverlook:{
     leaf(f){
       slab(f,[0.021,0.52,0],[0.04,1.04,0.5],[0.18,0.32,0.28,6]);
@@ -5759,6 +5771,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   roomEvent:(kind,data)=>doorVisit&&doorRequest('event',{i:doorVisit.i,ticket:doorVisit.ticket,kind,data}),
   // a room's own P.H.O.N.E. app ({label, render() -> html, act(name)}), or null when it leaves; phoneRedraw draws it again
   phoneApp:app=>{roomPhoneApp=app||null},phoneRedraw:()=>phone.redrawRoom(),phoneOpen:()=>phone.open&&phone.roomApp===roomPhoneApp&&!!roomPhoneApp,
+  // who is playing here: the id the party knows you by, and your shown name
+  me:()=>({id:MP.id||'me',name:myName()}),
   roomPeers:()=>doorVisit?.poses||lobbyRoom?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
   mooseTableFocus:on=>{
     document.body.classList.toggle('moose-table',on);mouseL=false;

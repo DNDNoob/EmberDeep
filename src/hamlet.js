@@ -7,6 +7,7 @@ import {crossedDoor} from './stillwood.js';
 import {spotted} from './room-mobs.js';
 import {clamp} from './lib/math.js';
 import {mulberry32} from './lib/rng.js';
+import {inArc} from './lib/melee.js';
 import * as mat from './lib/materials.js';
 
 const EYE=1.6;
@@ -208,10 +209,7 @@ export function hamletRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     }else o.say(S.limbs===3?'A limb comes off.':S.limbs+' left.',1.3);
     syncParts();
   }
-  const inReach=(x,z,yaw,range)=>{
-    const dx=S.mx-x,dz=S.mz-z,d=Math.hypot(dx,dz);
-    return d>=0.2&&d<range&&(Math.sin(yaw)*dx-Math.cos(yaw)*dz)/d>0.25;
-  };
+  const inReach=(x,z,yaw,range)=>Math.hypot(S.mx-x,S.mz-z)>=0.2&&inArc(x,z,yaw,S.mx,S.mz,range);
   S.partyInput=(kind,data,id,pose)=>{
     if(kind!=='cut'||!pose||!S.night||S.dead||S.t-(remoteCuts.get(id)??-1)<0.42)return;
     if(!inReach(pose[0],pose[2],pose[3],3))return;
