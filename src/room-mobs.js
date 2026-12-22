@@ -20,6 +20,7 @@ export const ROOM_MOBS={
   rootwalker:{name:'Rootwalker',room:'stillwood'},
   'honey-bear':{name:'The Honey Runner',room:'stillwood'},
   'stillwood-queen':{name:'Still Wood Bee Queen',room:'stillwood'},
+  floodwarden:{name:'The Floodwarden',room:'lampWorks'},
   islander:{name:'Islander',room:'blockIsle'},
 };
 

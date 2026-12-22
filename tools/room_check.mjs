@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -54,7 +54,7 @@ const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').ma
 const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
 const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
   'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
-  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly']);
+  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly','preload']);
 const PARTY=new Set([undefined,'turn','once','train']);
 for(const d of ROOM_DEFS){
   const at=`door room ${d.id}`;
@@ -157,6 +157,15 @@ if(mqt.status!==0)bad('market_quests_test failed:\n'+(mqt.stdout+mqt.stderr).tri
 // ---- market_combat_test (the DnD app's fuller fights in the desert market's pit: several foes, reactions, mob loot) ----
 const mct=spawnSync(process.execPath,[resolve(root,'tools/market_combat_test.mjs')],{encoding:'utf8'});
 if(mct.status!==0)bad('market_combat_test failed:\n'+(mct.stdout+mct.stderr).trim());
+// ---- market_upgrades_test (the DnD app's item and spell upgrades, and the Dungeon AI's trees, in the desert market) ----
+const mup=spawnSync(process.execPath,[resolve(root,'tools/market_upgrades_test.mjs')],{encoding:'utf8'});
+if(mup.status!==0)bad('market_upgrades_test failed:\n'+(mup.stdout+mup.stderr).trim());
+// ---- market_episodes_test (episodes made from a prompt by the Dungeon AI's tools, in the desert market) ----
+const mep=spawnSync(process.execPath,[resolve(root,'tools/market_episodes_test.mjs')],{encoding:'utf8'});
+if(mep.status!==0)bad('market_episodes_test failed:\n'+(mep.stdout+mep.stderr).trim());
+// ---- market_places_test (the sky templates, size ranges and catalogs that episode places are built from) ----
+const mpl=spawnSync(process.execPath,[resolve(root,'tools/market_places_test.mjs')],{encoding:'utf8'});
+if(mpl.status!==0)bad('market_places_test failed:\n'+(mpl.stdout+mpl.stderr).trim());
 // ---- system_ai_check (the lobby System AI: its facts come from the registries, nothing from inside a strange door, the ask fits the relay) ----
 const sac=spawnSync(process.execPath,[resolve(root,'tools/system_ai_check.mjs')],{encoding:'utf8'});
 if(sac.status!==0)bad('system_ai_check failed:\n'+(sac.stdout+sac.stderr).trim());

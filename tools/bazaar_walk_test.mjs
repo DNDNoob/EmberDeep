@@ -55,10 +55,21 @@ const text=()=>hud.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 // the warning, then sign the registry as a mage (a mage starts with Magic Missile)
 frame();press();assert.ok(!S.warn,'the warning goes away');
 route('to the registry',[[-2.2,-4]]);lookAt(-3.6,1.1,-4);press();assert.equal(S.station,'registry');
-for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=2;key('navRight')}
+// the character creator, a step at a time: who you are, your trade, ability points, languages, your story, sign
+assert.ok(text().includes('Step 1 of 6')&&text().includes('Folk: ◀'),'the creator starts with who you are');
+choose('Next: Your trade');
+for(let i=0;i<8&&!text().includes('Trade: ◀ Mage');i++){S.sel=0;key('navRight')}
+assert.ok(text().includes('starts knowing Magic Missile'),'the trade step says what a mage starts with');
+choose('Next: Ability points');assert.ok(text().includes('ability points spent')||text().includes('left to spend'),'the ability points step');
+choose('Next: Languages');
 // two languages besides Worldspeech: Dervish and Vernonacular to start; turning one never lands on the other
 assert.ok(text().includes('Language 1: ◀ Dervish')&&text().includes('Language 2: ◀ Vernonacular'),'the registry offers two languages');
-S.sel=8;key('navRight');assert.ok(text().includes('Language 1: ◀ Ward sign'),'turning Dervish skips Vernonacular, already picked');key('navLeft');
+S.sel=0;key('navRight');assert.ok(text().includes('Language 1: ◀ Ward sign'),'turning Dervish skips Vernonacular, already picked');key('navLeft');
+choose('Next: Your story');
+S.sel=0;key('navRight');assert.ok(text().includes('Profession: ◀ Bug exterminator'),'a story question cycles its presets');
+S.sel=1;key('press');assert.ok(S.typing&&S.writing==='accomplishment','pressing a question writes your own answer');
+S.draft='Won a sandcastle contest';S.sendTyped();assert.ok(!S.typing,'the written answer is kept');
+choose('Next: Sign');assert.ok(text().includes('Profession: Bug exterminator')&&text().includes('Accomplishment: Won a sandcastle contest'),'the last step shows the story');
 choose('Sign the registry');assert.ok(text().includes('Magic Missile')||S.sub.includes('Magic Missile'),'a mage knows Magic Missile on signing');
 key('back');assert.equal(S.station,null);
 // take every job on the board
@@ -138,7 +149,64 @@ assert.ok(said.includes('The caravan yard'),'the yard says its name');
 route('round the yard',[[-4,-62],[-6,-69],[-3,-75],[5,-74],[13,-73],[13,-66],[4,-63]]);
 assert.ok(S.animals().filter(a=>a.id!=='sheep').every(a=>a.shown),'the camels and donkeys are there in the yard');
 walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the fire');
-walkTo(-0.6,-64.5,3);lookAt(-1.8,1.4,-65.3);const n=said.length;press();assert.ok(said.length>n,'the caravan leader says something');
+// the Storyteller by the fire makes an episode from a prompt; with no Dungeon AI here, the caravan master tells one from memory
+walkTo(-1.2,-66.2,3);lookAt(-1.8,1.5,-65.3);press();assert.equal(S.station,'story','the caravan master tells stories');
+assert.ok(text().includes('Tell me a story about')&&text().includes('Surprise me'),'the Storyteller asks what story you want');
+// the place tool answers (the other tools stay quiet, so their parts are ready-made); the Fabricator builds a stand-in box
+o.brain=(path,q)=>Promise.resolve(path==='/forge'&&q?.task==='place'?{sky:'bloodmoon',size:'medium',shape:'round',theme:'crypt',description:'A ring of tombstones under a red moon.',
+  props:[{id:'statue',count:2},{id:'candle',count:4}],creatures:[{id:'sdf-shade',count:2},{id:'fox',count:1}],fabricate:[{prompt:'a cracked bronze bell',count:1}]}:null);
+const fabbed=[];o.fabricatorReady=()=>true;o.fabricateProp=async p=>{fabbed.push(p);return {mesh:new THREE.Mesh(new THREE.BoxGeometry(1,1,1)),scale:1}};
+choose('Tell me a story about');S.typing=true;S.draft='a ghost that haunts the old tomb under the library';S.sendTyped();frame();
+assert.ok(text().includes('Planning the episode'),'the steps show while it is made: '+text().slice(0,200));
+for(let i=0;i<10&&!S.episode().ep;i++)await settle();
+const E=S.episode().ep;
+assert.ok(E&&E.title==='The Restless Tomb','a tomb story from the prompt: '+E?.title);
+assert.equal(E.npcs.length,2,'two people come with the caravan');assert.ok(text().includes(E.title)&&text().includes('Widow Marrow'),'the Storyteller tells it');
+assert.equal(saved.bazaar.crawler.quests['ep-quest'],'taken','the Storyteller hands you the job');
+assert.ok(saved.bazaar.episode&&saved.bazaar.episode.title===E.title,'the episode is saved');
+// the narrator opens the story from its script (the AI is quiet for it here) and sends you to the first person
+await settle();
+assert.ok(S.narrator().line.includes('Widow Marrow')&&S.narrator().line.includes('caravan yard')&&S.narrator().from==='script','the narrator opens the story and points the way: '+S.narrator().line);
+assert.ok(hud.includes('bz-narr')&&hud.includes('Narrator'),'its line shows on screen');
+choose('Read the script');assert.ok(text().includes('Opening')&&text().includes('If you lose in the pit')&&text().includes('The end')&&text().includes('Go into'),'the Storyteller shows the whole script: '+text().slice(0,300));
+choose('Back to the story');choose('Narrator: on');assert.equal(saved.bazaar.narrator,false,'the narrator can be turned off');choose('Narrator: off');assert.equal(saved.bazaar.narrator,true,'and on again');
+key('back');
+// its first person stands in the yard and talks
+const n1=S.episode().npcs[0];route('to '+E.npcs[0].name,[[n1.p.x+Math.sin(n1.p.face)*1.1,n1.p.z+Math.cos(n1.p.face)*1.1]]);lookAt(n1.p.x,1.4,n1.p.z);press();
+assert.equal(S.station,'ep1','the episode\'s first person can be talked to');assert.ok(S.line.length>5,'they say hello');
+choose('Ask about themselves');await settle();assert.ok(S.line.length>5,'and answer');key('back');
+assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s0'),'talking to them ticks the first step');
+await settle();assert.ok(S.narrator().line.includes('blue tent'),'the narrator says what they told you and sends you to the blue tent: '+S.narrator().line);
+// the blue tent leads to the episode's place, built far out in the dunes, and its door leads back
+route('to the blue tent',[[6,-67.5],[7.6,-68.4]]);press();
+assert.ok(S.episode().build&&b.x>500,'you step into the place ('+b.x.toFixed(1)+')');
+for(let i=0;i<40&&!S.episode().build.fab.length;i++)await settle();
+const P=S.episode().build;
+assert.ok(P.done&&P.creatures.length===3,'the mob catalog\'s creatures wander the place ('+P.creatures.length+')');
+assert.equal(P.build.info.shape,'round');assert.ok(P.build.info.w>=13&&P.build.info.w<=19,'a medium place is 13 to 19 m across ('+P.build.info.w+')');
+assert.ok(fabbed[0]==='a cracked bronze bell'&&P.fab.length===1,'the Fabricator builds the custom prop');
+assert.ok(P.sky&&P.sky.mesh.visible&&scene.fog.color.getHex()===0x2a0a10,'the blood moon sky and its fog replace the market\'s');
+const at0=P.creatures.map(c=>[c.x,c.z]);for(let i=0;i<180;i++)frame();assert.ok(P.creatures.some((c,i)=>Math.hypot(c.x-at0[i][0],c.z-at0[i][1])>0.3),'they move');
+assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s1'),'visiting the place ticks a step');
+assert.ok(S.narrator().line.includes('fighting pit'),'and inside, it sends you to the pit: '+S.narrator().line);
+for(let i=0;i<60;i++)frame({my:-1});assert.ok(b.x>500,'the place holds you in');
+const ex=S.episode().build.build.info.exit;S.yaw=0;walkTo(600+ex.x,ex.z-0.4,6);press();
+assert.ok(b.x<20&&b.z<-60,'its door leads back to the yard ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')');
+assert.ok(!P.sky.mesh.visible&&scene.fog.color.getHex()===0xeccfa0,'the market\'s sky comes back');
+// a minute in the yard without moving the story on: the narrator steers you to the next step
+{const n0=S.narrator().nudges;for(let i=0;i<30*63;i++)frame();await settle();
+  assert.ok(S.narrator().nudges===n0+1&&S.narrator().line.includes('fighting pit'),'a lost crawler is pointed to the pit: '+S.narrator().line);}
+// plan mode: the plan first, a change in your own words, then the build
+route('back to the Storyteller',[[4,-63],[-1.2,-66.2]]);lookAt(-1.8,1.5,-65.3);press();assert.equal(S.station,'story');
+choose('Start a new story');choose('Plan one with me');S.typing=true;S.draft='bandits on the dune road';S.sendTyped();frame();
+for(let i=0;i<10&&!S.episode().plan;i++)await settle();
+assert.ok(S.episode().plan&&text().includes('The people:')&&text().includes('Build this episode'),'the plan shows: '+text().slice(0,160));
+choose('Change something');S.typing=true;S.draft='make it huge, at night';S.sendTyped();frame();
+for(let i=0;i<10&&S.episode().planning;i++)await settle();
+assert.ok(text().includes('Huge, starry night'),'the change shows in the plan: '+text().slice(0,400));
+choose('Build this episode');for(let i=0;i<10&&!(S.episode().ep&&!S.episode().making);i++)await settle();
+assert.ok(S.episode().ep.place.size==='huge'&&S.episode().ep.place.sky==='night'&&!S.episode().plan,'the episode is built from the plan');
+assert.ok(saved.bazaar.plan===null,'and the plan is put away');key('back');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked
 route('to Rosa',[[-4,-62],[-8,-58.8]]);lookAt(-8,1.4,-60.75);press();assert.equal(S.station,'rosa');
 choose('Ask about themselves');assert.ok(/[¿¡]|Aquí|No tengo|Ay,|Déjame/.test(S.line)&&S.note.includes('Spanish'),'Rosa answers in Spanish: '+S.line);key('back');
@@ -188,13 +256,21 @@ assert.ok(app('page:skills').includes('Acrobatics')&&app().includes('Weapon rank
 assert.ok(app('skill:-1').includes('Barter')&&app().includes('15 / 50 XP')&&app().includes('Here: adds to your haggles'),'Barter shows its 15 XP and what it does here');
 // quests: the steps done, and the rewards claimed from the phone once a job is done
 const qp=app('page:quests');
+assert.ok(qp.includes('Ask the narrator what to do'),'the Quests page can ask the narrator');
+app('narrator');for(let i=0;i<3;i++)await settle();assert.ok(/Talk to|caravan yard/.test(app()),'the narrator answers on the phone: '+app().slice(0,400));
 assert.ok(qp.includes('Words of Power')&&qp.includes('✓ Cast it in the pit')&&qp.includes('✓ Bring it to Gravel'),'the quests page shows the steps done: '+qp.slice(0,300));
 const claim=phoneApp.render().match(/data-act="(claim:spell:[^"]+)"(?![^>]*disabled)/);
 assert.ok(claim,'a done job offers its rewards');
 const packBefore=saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length;
 assert.ok(app(claim[1]).includes('Claimed'),'claiming marks the reward');
 assert.ok(saved.bazaar.crawler.pack.length+Object.keys(saved.bazaar.crawler.gear).length===packBefore+1,'the reward goes to the crawler');
-assert.ok(app('page:library').includes('Stormglass Scimitar')&&app('lib:spells').includes('Searing Brand')&&app('lib:abilities').includes('Use Item'),'the libraries list items, spells and abilities');
+// the libraries show what this crawler has come across (the app's Encountered mode)
+assert.ok(/\d+ of \d+ found/.test(app('page:library')),'the items library counts what has been found');
+assert.ok(!app().includes('Stormglass Scimitar'),'an item never seen stays off the list');
+assert.ok(app('lib:spells').includes('Searing Brand')&&app().includes('Magic Missile'),'tomes seen on Vernon\'s shelf are listed');
+assert.ok(app('lib:mobs').includes('Gravel')&&app().includes('Glass Scorpion'),'Gravel, fought, and the caged beasts, seen');
+assert.ok(app('lib:abilities').includes('Use Item'),'abilities are rules everyone can read');
+assert.ok(app('page:sheet').includes('Story')&&app().includes('Won a sandcastle contest'),'the sheet shows the story');
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

@@ -26,6 +26,7 @@ import {drawNpc,gripDebug,characterDef} from './characters/index.js';
 import {animalHitEffects,MOOSE_SPIKE_PRICE} from './moose-defense.js';
 import {mooseModel,scoutGooseModel} from './assets/creatures.js';
 import {stillwoodWarm,stillwoodWarmState} from './stillwood.js';
+import {createDoorPreloader} from './door-preload.js';
 import {beeSenseTarget,senseMarker} from './stillwood-honey.js';
 import {ROOM_MOBS} from './room-mobs.js';
 import {handleMessage,queuedInLift} from './mp/index.js';
@@ -63,7 +64,7 @@ import {createMenuRoom,onLiftPlatform,roomDoorReach} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
-import {createFabricationPanel,fetchFabricationAsset} from './fabrication.js';
+import {createFabricationPanel,fetchFabricationAsset,fabricateTextProp,fabricatorAvailable} from './fabrication.js';
 import {createHostedFabricationClient} from './fabrication-access.js';
 import {createFabricationLibrary} from './fabrication-library.js';
 import {FABRICATION_LIMIT,FABRICATION_PHASES,FABRICATION_REACH,fabricationDeskReach,fabricationSpotFree,
@@ -98,6 +99,7 @@ import {HASH31C,VNOISE3C} from './lib/glsl.js';
 import {initLocalAi,setLocalAi,localAiEnabled,localAiLine,onLocalAiChange,text as browserText} from './ai/local-ai.js';
 import {askInBrowser} from './ai/brain-prompts.js';
 import {createAiRelay} from './ai/host-relay.js';
+import {createBugBlog} from './bug-blog.js';
 import {acceptSharedProp,localPropBytes,useFabricationHelper} from './ai/fabricate-local.js';
 
 const $ = id => document.getElementById(id);
@@ -1745,6 +1747,31 @@ const DOOR_LOOKS={
       doorKnob(f,[0.7,0.7,0.8,4]);
     },
     glow(D,t){const k=Math.sin(t*31+D.ph)>0.94?0.25:1;return[1,0.35,0.9,(0.45+0.1*Math.sin(t*3+D.ph))*k]}
+  },
+  // a rough gray stone slab cut with a grid of little squares, a few of them glowing ember-orange
+  riddleFloor:{
+    leaf(f,D){
+      slab(f,[0.02,0.52,0],[0.04,1.04,0.5],[0.36,0.34,0.31,6]);
+      const r=doorRng(D,'riddleFloor');
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        const lit=r()<0.3;
+        slab(f,[0.044,0.2+i*0.2,-0.14+j*0.14],[0.008,0.15,0.11],lit?[1.6,0.8,0.3,11]:[0.25,0.23,0.21,6]);
+      }
+      doorKnob(f,[0.42,0.4,0.36,4]);
+    },
+    glow(D,t){return[1,0.55,0.25,0.25+0.08*Math.sin(t*1.7+D.ph)]}
+  },
+  // a riveted steel door with a hazard-striped kick plate and a small round lamp lens that glows amber
+  lampWorks:{
+    leaf(f,D){
+      slab(f,[0.02,0.52,0],[0.04,1.04,0.5],[0.24,0.29,0.27,6]);
+      for(let i=0;i<5;i++)slab(f,[0.044,0.06,-0.2+i*0.1],[0.008,0.1,0.05],i%2?[0.08,0.08,0.08,6]:[0.85,0.65,0.13,6]);
+      for(const y of [0.2,0.85])for(const z of [-0.2,0.2])ball(f,[0.043,y,z],0.01,[0.55,0.57,0.55,4],true);
+      ball(f,[0.05,0.82,0],[0.02,0.07,0.07],[0.25,0.27,0.26,4]);
+      ball(f,[0.065,0.82,0],[0.01,0.05,0.05],[2.2,1.4,0.5,11],true);
+      doorKnob(f,[0.7,0.72,0.7,4]);
+    },
+    glow(D,t){return[1,0.7,0.3,0.3+0.15*Math.max(0,Math.sin(t*0.9+D.ph))]}
   },
 };
 const DOOR_EXPLORE_PER_MIN=150;
@@ -5790,6 +5817,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   gemCount:()=>previewStamina?previewStamina.mooseGems:wallet,spendGems:spendRoomGems,rewardGems:rewardRoomGems,
   // ask the AI: the model in this browser first, then the AI helper (tools/mimic_brain.py); resolves to its JSON, or null when neither answers
   brain:(path,body,ms=20000)=>brainPost(path,body,ms),
+  // a prop built from words by the Fabricator (src/fabrication.js), for a room that furnishes itself: {mesh,scale}, or a rejection
+  fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
@@ -5843,6 +5872,9 @@ function warmDoorNatureSoon(){
   };
   natureWarmTimer=setTimeout(go,1500);
 }
+// The rooms behind the nearest doors are built ahead in idle time, so walking through a door needs no loading screen (src/door-preload.js).
+const doorPreload=createDoorPreloader({rooms:ROOMS,roomDef,floor:()=>state==='title'?null:F,player:()=>P,seedOf:D=>doorSeed(D),
+  idle:()=>state==='play'&&!loading&&!ROOMS.active&&!!F,limit:Q===0?1:2});
 function enterDoor(D,onEnd,showProgress){
   nearDoor=null;clearPrompt();RW=null;document.body.classList.remove('rwatch');
   sfx('door');
@@ -6163,12 +6195,17 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   $('fade').style.transition='none';$('fade').style.opacity=1;
   // a lobby room that is not fully built on this machine yet (a friend's copy still catching up) is finished behind the loading screen
   const finishing=prepared?.pending?.();
-  if(showProgress||finishing)showLoading('Entering room',[
+  // a room built ahead of time (src/door-preload.js) opens at once; one still compiling its shaders finishes behind the loading screen
+  const preloaded=!prepared&&ROOMS.preloadState(kind,seed),wait=preloaded==='built'?ROOMS.preloadWait(kind,seed):null;
+  if(finishing||showProgress&&preloaded!=='ready')showLoading('Entering room',[
     ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
     ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
-    ['Preparing the room',()=>ROOMS.start(kind,onEnd,seed,prepared)]
+    ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return wait}]
   ]);
-  else ROOMS.start(kind,onEnd,seed,prepared);
+  else{
+    if(showProgress)buildStatic(F);
+    ROOMS.start(kind,onEnd,seed,prepared);
+  }
 }
 let previewStamina=null;
 function previewRoom(kind,seed=7){
@@ -6226,6 +6263,7 @@ function roomClose(){
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
   if(back){showHub(true);hub.place(back.x,back.z,back.yaw,0);if(MP.on){sendHubPresence();MP.pt=0.1}}
   if(mooseRelock){mooseRelock=false;if(!touch.on)lock()}
+  doorPreload.kick();   // back on the floor: build the next door's room ahead
 }
 /* ---------- burning eyes: after the mirror, for the rest of that floor, the creatures show through a wall or around a corner ---------- */
 const XR={list:[],t:0,pool:null};
@@ -6279,7 +6317,18 @@ function drawBeeSense(){
   const size=clamp(Math.hypot(item.x-P.x,item.z-P.z)*0.155,0.45,12);
   marker.position.set(item.x,kind==='shard'?0.54:0.77,item.z);marker.scale.set(size,size*0.5,1);marker.visible=true;
 }
-const ROOM_END_CTX={achieve:id=>achieveRoom(id),say:(t,secs)=>say(t,secs),sfx:(n,opt)=>sfx(n,opt),archiving:()=>!!archiveRun};
+const ROOM_END_CTX={achieve:id=>achieveRoom(id),say:(t,secs)=>say(t,secs),sfx:(n,opt)=>sfx(n,opt),archiving:()=>!!archiveRun,
+  depth:()=>R.depth,
+  // step out beside this floor's exit (the same landing as a 'maze-exit' result)
+  toExit:()=>{P.x=F.exit.x;P.z=F.exit.z;P.y=0;P.vx=P.vy=P.vz=0;P.pitch=0;onTileChange();sfx('noclip')},
+  // gems and score for this run
+  reward:(gems,score=0)=>{gems=Math.max(0,gems|0);wallet+=gems;R.gems+=gems;R.score+=Math.max(0,score|0);store.set('wallet',wallet)},
+  // the visit killed the player: r is the 'sdr' reason friends see (src/mp/players.js), line finishes "<name> ..." in the chat
+  kill:(title,line,r)=>{
+    mpSend({k:'sdr',r});mpSys(myName()+' '+line);
+    P.hp=0;$('deadTitle').textContent=title;die();
+    if(MP.on)say('Your friends can still bring you back on the next floor.',5);
+  }};
 function roomEnd(res){
   const fall=res.k==='dead'&&res.why==='fall';
   if(res.k==='warp'){
@@ -6655,10 +6704,12 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   if(MP.guest&&MP.hostId)mpSend({k:'pkq',d:depth},MP.hostId);
   glReset();
   warmDoorNatureSoon();
+  doorPreload.reset();
   floorDef(floorKind(depth+1)).warmNext?.(depth+1,R.seed);
 }
 function onTileChange(){
   P.tx=Math.floor(P.x);P.ty=Math.floor(P.z);
+  doorPreload.kick();   // a different door may be nearest now
   const outside=P.tx<0||P.ty<0||P.tx>=F.W||P.ty>=F.H;
   const tx=outside?F.lift?.tx??F.start.tx:P.tx,tz=outside?F.lift?.tz??F.start.ty:P.ty;
   F.dist=bfs(F.g,F.W,F.H,tx,tz);
@@ -6700,6 +6751,7 @@ function loadFloorWithProgress(title,seed,depth,enter,createFloor=()=>genFloor(s
     ['Placing the details',()=>{buildStatic(nextFloor);buildSdf(nextFloor);nextFloor.built=2}],
     ['Building the floor',()=>enter(nextFloor)],
     ['Preparing shaders',()=>warmFloor()],
+    ['Opening the doors',()=>doorPreload.now()],   // the rooms behind the nearest doors, so walking through one needs no wait
     ['Almost there',()=>compilePasses()],
     ['Ready',()=>{if(F&&state!=='title')try{render(performance.now()/1000)}catch(e){console.error(e)}}]
   ]);
@@ -6784,6 +6836,7 @@ function enterRun(seed,sd,floor,landing,liftTrip){
   R.seed=seed;R.pk={};R.mirror=false;P.pick=0;P.spikeTraps=0;P.moose=P.mounted=false;P.moosePending=null;P.clipReadyAt=0;R.score=0;R.time=0;R.gems=0;R.startDepth=sd;
   R.hpBonus=0;potReset(true);P.fizz=0;P.woozy=0;P.kissT=0;P.hug=null;W.shots=[];W.cd=0;W.parryT=0;
   P.hp=maxHp();P.fuel=100;P.stam=100;P.winded=false;P.flash=1+Math.floor((sd-1)/3)+(up.band|0);P.ward=0;R.wind=false;P.inv=0;P.chill=0;lowFuelSaid=false;
+  if(!archiveRun)packArchiveSpoils();
   installFloor(sd,floor,!!landing,landing);
   finishFloorArrival(sd,liftTrip);
 }
@@ -6812,6 +6865,7 @@ function showTips(){
 }
 function toTitle(keepParty=false){
   phone.close();
+  doorPreload.reset();   // the floor's prebuilt rooms are let go; the next floor builds its own
   sprintLatched=false;
   bossReset();
   if(archiveRun){finishArchive();return}
@@ -6831,7 +6885,9 @@ function showBest(){
   hub.setTrophies?.(bossTrophies(),adminOverride);
   fillStartSel();
   const b=store.get('best',null);
-  $('bestLine').textContent=(b?`Best run: depth ${b.depth}, ${b.score} points · `:'')+`Level ${plLevel()} · ${wallet} gems banked`;
+  const spoils=readArchiveSpoils();
+  $('bestLine').textContent=(b?`Best run: depth ${b.depth}, ${b.score} points · `:'')+`Level ${plLevel()} · ${wallet} gems banked`+
+    (spoilCount(spoils)?` · Door Archive spoils for your next descent: ${spoilWords(spoils)}`:'');
 }
 function pause(){
   if(state!=='play')return;
@@ -9843,6 +9899,7 @@ const startShipIntro=introParams.get('ship')==='1'&&introParams.has('room')||int
   !introParams.get('room')&&!URL_DEPTH&&!store.get('shipIntroComplete',false)&&!store.get('best',null));
 const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,enterLanding:startFromLanding,arriveLobby:finishLiftInLobby,mazeFov:camera.fov,fabricate:placeFabrication,
   cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
+  mobLife,mobScale:1/liftScale,   // the Creature Pen shows the archive's creatures at their real size beside you
   shipIntro:startShipIntro?{
     voice:playShipVoice,finish:()=>store.set('shipIntroComplete',true),
     controls:()=>roomControl('press'),editName:editShipName,
@@ -10077,8 +10134,31 @@ const account=createAccount({
     choiceText:'accountChoiceText',useCloud:'accountUseCloud',useLocal:'accountUseLocal'}).map(([k,id])=>[k,accountEls(id)])),
   canReload:()=>state==='title'&&!MP.on,   // loading a newer account save reloads the page, so never mid-run or in a shared game
   playerName:myName,
+  onSignedIn:()=>bugBlog?.flush(),   // notes queued while signed out go to the developer now
 });
 onSaveWrite=key=>account.changed(key);
+// The Bug Blog (src/bug-blog.js): every computer on the lobby's back wall has a Bug Blog button that swaps its panel for the blog.
+const BUG_BLOG_STATIONS={settings:'Settings',guide:'Field Guide',news:'Update Log',sysai:'System AI'};
+const bugBlog=createBugBlog({$,store,account,
+  context:()=>({name:myName(),build:NEWS[0]?.date||'',device:currentDevice(),depth:deepest})});
+function stationShows(id){for(const panel of stationPanels)panel.hidden=panel.dataset.stationPanel!==id}
+function openBugBlog(){
+  if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation)||introSettings)return;
+  $('stationTitle').textContent='Bug Blog';
+  $('bugBlogOpen').hidden=true;
+  stationShows('bugs');
+  board.scrollTop=0;
+  bugBlog.open();
+}
+function closeBugBlog(){
+  if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation))return;
+  $('stationTitle').textContent=BUG_BLOG_STATIONS[activeStation];
+  $('bugBlogOpen').hidden=false;
+  stationShows(activeStation);
+  board.scrollTop=0;
+}
+$('bugBlogOpen').addEventListener('click',openBugBlog);
+$('bugBack').addEventListener('click',closeBugBlog);
 // Save files (src/saves.js): New game, Load and Delete on the settings terminal. Switching files swaps the saved keys and
 // reloads, so it is only offered in the lobby outside a shared game; the shared-game terminal just says so.
 const saveFiles=createSaveFiles();
@@ -10482,7 +10562,9 @@ function openStation(id){
     $('liftDepth').value=onFloor?nextLiftFloor(R.depth,liftFloorLimit()):defaultLiftFloor();
     updateLiftScreen();
   }
-  for(const panel of stationPanels)panel.hidden=panel.dataset.stationPanel!==id;
+  stationShows(id);
+  // the shared-game settings screen is its own copy, without the blog
+  $('bugBlogOpen').hidden=!Object.hasOwn(BUG_BLOG_STATIONS,id)||inIntro||(MP.on&&id==='settings');
   board.classList.remove('hidden');
   board.scrollTop=0;
   document.body.classList.add('hub-panel');
@@ -10490,7 +10572,7 @@ function openStation(id){
 }
 function stationControls(){
   const surface=MP.on&&activeStation==='settings'&&!introSettings?settingsScreen.screen:board;
-  return [...surface.querySelectorAll('button, select, input')].filter(el=>!el.disabled&&el.getClientRects().length);
+  return [...surface.querySelectorAll('button, select, input, textarea')].filter(el=>!el.disabled&&el.getClientRects().length);
 }
 function adjustStationControl(direction){
   const el=document.activeElement;
@@ -10509,6 +10591,7 @@ function closeStation(){
   editingLiftDepth=false;
   hub.focusPanel(null);
   board.classList.add('hidden');
+  $('bugBlogOpen').hidden=true;
   document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
   if(previous==='sysai')systemAi.close();
@@ -10529,6 +10612,7 @@ function useMenuAsset(entry){
     openStation('lift');
     return;
   }
+  if(entry.pen&&MP.on){say('Face the creatures for real in a solo game. In a shared game they only roam the pen.',3);return}
   if(entry.data&&!MP.on)startArchive(entry.kind,entry.id,entry.data);
 }
 function startFromLanding(depth,seed,floor,position,tripId){
@@ -11119,14 +11203,20 @@ function exhibitAsset({kind,id,data}){
     skins.splice(Math.ceil(skins.length/2),0,look);
     return lenticularDoor(skins.map(model));
   }
-  if(kind==='mobs'&&id==='groundskeeper'){
+  const life=mobLife(id);
+  return followInCase(life.group,life.pose,life.float);
+}
+// One creature's model and animation, with its feet at the group's origin and facing +z: the Mob Archive puts it in a glass case
+// (followInCase) and the lobby's Creature Pen (src/mob-pen.js) lets it roam. pose(time,stride) redraws it.
+function mobLife(id){
+  if(id==='groundskeeper'){
     const group=new THREE.Group(),model=characterDef('groundskeeper').model();
     model.scale.setScalar(.82);group.add(model);
-    return followInCase(group,time=>{model.rotation.z=.04*Math.sin(time*2.1)});
+    return {group,pose:time=>{model.rotation.z=.04*Math.sin(time*2.1)}};
   }
-  if(kind==='mobs'&&ROOM_MOBS[id]){
+  if(ROOM_MOBS[id]){
     const model=roomMobExhibit(id);
-    return followInCase(model,time=>model.userData.pose?.(time));
+    return {group:model,pose:time=>model.userData.pose?.(time)};
   }
   const group=new THREE.Group();
   if(id==='2'){
@@ -11136,11 +11226,11 @@ function exhibitAsset({kind,id,data}){
     const halo=new THREE.Mesh(new THREE.SphereGeometry(0.2,16,10),
       new THREE.MeshBasicMaterial({color:0x3789ff,transparent:true,opacity:0.23,depthWrite:false,blending:THREE.AdditiveBlending}));
     halo.position.copy(glow.position);group.add(halo);
-    return followInCase(group,(time)=>{
+    return {group,float:true,pose:time=>{
       glow.rotation.y=time*1.9;glow.rotation.z=time*0.72;
       halo.scale.setScalar(1+0.16*Math.sin(time*5));
       light.intensity=4.4+0.8*Math.sin(time*5);
-    },true);
+    }};
   }
   const mob={x:0,z:0,face:Math.PI/2,ph:0,state:0,stun:0};
   const player={id:'exhibit',col:[0.55,0.26,0.31],rx:0,ry:0,rz:0,ryaw:Math.PI/2,rpitch:0,spd:0,walk:0};
@@ -11177,10 +11267,10 @@ function exhibitAsset({kind,id,data}){
     light.position.set(...eye);group.add(light);
     return light;
   });
-  return followInCase(group,(time,stride)=>{
+  return {group,pose:(time,stride)=>{
     model.userData.pose(time,stride);
     lights.forEach((light,i)=>light.position.set(...eyes[i]));
-  });
+  }};
 }
 function startArchive(kind,id,data){
   if(loading||state!=='title'||MP.on||archiveRun)return;
@@ -11194,7 +11284,9 @@ function startArchive(kind,id,data){
       $('archiveBack').hidden=false;
       if(roomReplay){
         previewStamina={stam:P.stam,winded:P.winded,spikeTraps:P.spikeTraps,mooseGems:wallet};
-        beginRoom(kind==='doors'?id:data.room,finishArchive,data.seed);
+        // a Door Archive win keeps what the room gave you (archiveDoorEnd); a mob's room replay keeps nothing
+        if(kind==='doors')archiveRun.before=archiveHoldings();
+        beginRoom(kind==='doors'?id:data.room,kind==='doors'?archiveDoorEnd:finishArchive,data.seed);
         if(kind==='mobs'&&roomDef(data.room)?.mobPose&&data.roomPose)ROOMS.state()?.apply(data.roomPose);
       }else if(kind==='mobs'){
         if(data.preview)data=previewMobEncounter(data);
@@ -11305,9 +11397,78 @@ function replayMob(id,data){
 const archiveMimic=()=>archiveRun?.kind==='mobs'&&archiveRun.id==='mimic';
 // solo play has its own mimic, wearing a stranger's face ("The mimic hunts" still turns it off)
 const soloMimic=()=>!MP.on&&!archiveRun&&MP.mimicOn;
+/* ---------- Door Archive spoils: win a door room in the archive and what it gave you comes back to the lobby ----------
+   Gems and brewing ingredients are banked at once. Run items (flash bombs, pickaxes, a ward stone, potions) wait in the
+   "archiveSpoils" save and join you at the start of your next descent (packArchiveSpoils). A loss keeps nothing, as before. */
+// declarations, not consts: showBest reads the stash before this part of the file has run
+function spoilCap(){return {flash:20,pick:10,potions:30}}
+function archiveWin(res){return res?.k==='win'||res?.k==='rescue'}
+function archiveHoldings(){
+  return {wallet,flash:P.flash,pick:P.pick,ward:P.ward?1:0,belt:POT.belt.map(b=>({...b})),bag:POT.bag.slice()};
+}
+function archiveGains(before){
+  const had=new Map(before.belt.map(b=>[b.id,b.n]));
+  const potions=POT.belt.map(b=>({id:b.id,n:b.n-(had.get(b.id)||0)})).filter(b=>b.n>0&&potInfo(b.id));
+  const ingredients=POT.bag.reduce((n,v,i)=>n+Math.max(0,v-(before.bag[i]||0)),0);
+  return {gems:wallet-before.wallet,flash:Math.max(0,P.flash-before.flash),pick:Math.max(0,P.pick-before.pick),
+    ward:P.ward&&!before.ward?1:0,potions,ingredients};
+}
+function archiveDoorEnd(res){
+  const run=archiveRun;
+  if(run?.before&&archiveWin(res)){
+    // the room's own prize, exactly as on a descent; then whatever changed since the door opened is the haul
+    try{roomEnd(res)}catch(e){console.warn('archive prize:',e)}
+    if(archiveRun===run)run.spoils=archiveGains(run.before);
+  }
+  finishArchive(res);
+}
+function readArchiveSpoils(){
+  const v=store.get('archiveSpoils',null)||{};
+  const n=(x,cap)=>Math.max(0,Math.min(cap,Math.floor(+x||0))),cap=spoilCap();
+  const potions=(Array.isArray(v.potions)?v.potions:[]).filter(p=>potInfo(p?.id)).map(p=>({id:p.id,n:n(p.n,cap.potions)})).filter(p=>p.n>0);
+  return {flash:n(v.flash,cap.flash),pick:n(v.pick,cap.pick),ward:v.ward?1:0,potions};
+}
+function spoilCount(s){return s.flash+s.pick+s.ward+s.potions.reduce((a,p)=>a+p.n,0)}
+function spoilWords(s,gems=0,ingredients=0){
+  const words=[];
+  const one=(n,a,b)=>n>0&&words.push(n===1?a:n+' '+b);
+  one(gems,'1 gem','gems');
+  one(ingredients,'an ingredient','ingredients');
+  one(s.flash,'a flash bomb','flash bombs');
+  one(s.pick,'a pickaxe','pickaxes');
+  if(s.ward)words.push('a ward stone');
+  for(const p of s.potions)one(p.n,'a '+potInfo(p.id).name+' potion',potInfo(p.id).name+' potions');
+  return words.length>1?words.slice(0,-1).join(', ')+' and '+words.at(-1):words[0]||'';
+}
+function keepArchiveSpoils(g){
+  const banked=Math.max(0,wallet+g.gems)-wallet;
+  wallet=Math.max(0,wallet+g.gems);store.set('wallet',wallet);
+  potSaveBag();
+  const s=readArchiveSpoils(),cap=spoilCap();
+  s.flash=Math.min(cap.flash,s.flash+g.flash);s.pick=Math.min(cap.pick,s.pick+g.pick);s.ward=s.ward||g.ward;
+  for(const p of g.potions){
+    const q=s.potions.find(x=>x.id===p.id);
+    if(q)q.n=Math.min(cap.potions,q.n+p.n);else s.potions.push({...p});
+  }
+  store.set('archiveSpoils',s);
+  const carried=spoilWords({flash:g.flash,pick:g.pick,ward:g.ward,potions:g.potions});
+  const kept=spoilWords({flash:0,pick:0,ward:0,potions:[]},Math.max(0,banked),g.ingredients);
+  if(!carried&&!kept)return;
+  setTimeout(()=>say('You won, so you keep the spoils.'+(kept?' Banked: '+kept+'.':'')+(carried?' Carried for your next descent: '+carried+'.':''),6),900);
+}
+// the start of a descent: anything carried out of the Door Archive joins you
+function packArchiveSpoils(){
+  const s=readArchiveSpoils();
+  if(!spoilCount(s))return;
+  P.flash+=s.flash;P.pick+=s.pick;if(s.ward)P.ward=1;
+  for(const p of s.potions)beltAdd(p.id,p.n);
+  store.set('archiveSpoils',null);
+  const words=spoilWords(s);
+  setTimeout(()=>{if(state==='play')say('Spoils from the Door Archive: '+words+'.',5)},4400);
+}
 function finishArchive(settled=false){
   if(!archiveRun)return;
-  const {wallet:bank,up:upgrades,mastery,wantJoin}=archiveRun;
+  const {wallet:bank,up:upgrades,mastery,wantJoin,before,spoils}=archiveRun;
   if(mastery){
     if(!settled&&MP.host)for(const peer of doorVisit?.members.keys()||[])if(peer!==MP.id)
       mpSend({k:'doorStudyResult',id:mastery,seed:R.seed,won:false},peer);
@@ -11326,6 +11487,9 @@ function finishArchive(settled=false){
   $('hurt').style.opacity=0;
   $('archiveBack').hidden=true;
   archiveRun=null;
+  // a loss gives back the ingredients the room took or gave; a win keeps them (keepArchiveSpoils)
+  if(spoils)keepArchiveSpoils(spoils);
+  else if(before)POT.bag.splice(0,POT.bag.length,...before.bag);
   toTitle(!!mastery);
 }
 $('closeStation').addEventListener('click',()=>closeStation());
@@ -11445,6 +11609,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);
