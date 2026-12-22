@@ -11,6 +11,7 @@ import {mulberry32} from './lib/rng.js';
 import {clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker,droidSay} from './npc-voice.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
@@ -333,18 +334,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const a=Math.atan2(-67-z,-x),dx=Math.cos(a),dz=Math.sin(a);yard.box(0x1c140e,x+dx*r*0.72,0.7,z+dz*r*0.72,0.9,1.4,0.9,-a);   // the flap, toward the fire
     yardSolid.push([x,z,r+0.15]);
   }
-  // pack camels, resting
-  function camel(x,z,face,c=0xc8a070){
-    const f=new THREE.Vector3(Math.sin(face),0,Math.cos(face)),side=new THREE.Vector3(f.z,0,-f.x);
-    const P=(u,y,v)=>[x+f.x*u+side.x*v,y,z+f.z*u+side.z*v];
-    const body=P(0,1.55,0);yard.ellipsoid(c,...body,0.75,0.6,1.15,face);
-    yard.ellipsoid(shade(c,0.95),...P(-0.1,2.15,0),0.45,0.5,0.55,face);                     // the hump
-    yard.pipe(c,P(0.95,1.7,0),P(1.45,2.5,0),0.18);yard.ellipsoid(c,...P(1.65,2.55,0),0.18,0.18,0.38,face);
-    for(const [u,v] of[[0.7,0.35],[0.7,-0.35],[-0.75,0.35],[-0.75,-0.35]])yard.pipe(shade(c,0.85),P(u,1.2,v),P(u,0,v),0.08);
-    yard.box(0x7b3f8c,...P(-0.1,1.85,0),1.1,0.08,1.3,face);yard.box(0x8a6540,...P(-0.1,1.5,0.72),0.25,0.6,0.6,face);yard.box(0x8a6540,...P(-0.1,1.5,-0.72),0.25,0.6,0.6,face);   // blanket, packs
-    yardSolid.push([x,z,1.3]);
-  }
-  camel(6.5,-64,1.2);camel(9.8,-64.6,1.6,0xb8905e);camel(-4.2,-73.6,-0.4,0xd0aa78);
+  // the camels kneel where the old ones stood (src/assets/market.js builds them; the animals block further down moves them)
+  for(const [x,z] of[[6.5,-64],[9.8,-64.6],[-4.2,-73.6]])yardSolid.push([x,z,1.3]);
   // the campfire in the middle
   const FIRE={x:0,z:-67};
   for(let i=0;i<10;i++){const a=i/10*Math.PI*2;yard.ellipsoid(0x8a8070,FIRE.x+Math.cos(a)*0.85,0.12,FIRE.z+Math.sin(a)*0.85,0.22,0.16,0.2)}
@@ -359,6 +350,104 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   flames.cone(0xff8a2a,FIRE.x,0.55,FIRE.z,0.38,0.9,0.38);flames.cone(0xffc860,FIRE.x+0.1,0.5,FIRE.z-0.08,0.22,0.65,0.22,0.6);
   const flameMesh=flames.mesh();group.add(flameMesh);
   const fireLight=new THREE.PointLight(0xff9a4a,6,9,1.6);fireLight.position.set(FIRE.x,1.1,FIRE.z);group.add(fireLight);
+
+  /* ---------- the animals: camels in the yard, donkeys at the rail, sheep in the oasis garden ---------- */
+  // their own random numbers, so adding them leaves the rest of the town where it was
+  const zr=mulberry32(((seed>>>0)^0x5eed)||9);
+  const beasts=[];   // {m,x,z,face,rest,graze,look,want:{rest,graze},tm,still}
+  function beast(id,o,x,z,face,want={}){
+    const m=ASSETS[id].build(o);m.position.set(x,0,z);m.rotation.y=face;group.add(m);
+    const a={id,m,x,z,face,speed:0,rest:want.rest||0,graze:want.graze||0,look:0,want:{rest:want.rest||0,graze:want.graze||0},tm:4+zr()*10,ph:zr()*20,still:true};
+    beasts.push(a);return a;
+  }
+  // three camels: one on its feet chewing, two lying down; now and then one gets up or kneels again
+  beast('camel',{seed:3,packs:true},6.5,-64,1.2);
+  beast('camel',{seed:7,blanket:0x2a6fa8},9.8,-64.6,1.6,{rest:1});
+  beast('camel',{seed:11,blanket:false},-4.2,-73.6,-0.4,{rest:1});
+  // two donkeys tied at the hitching rail, heads over it, with hay to nibble on the far side
+  const hay=batch(mats.painted({roughness:1}));
+  for(const x of[6.3,10.8]){hay.ellipsoid(0xd8c070,x,0.1,-63.0,0.45,0.18,0.35);hay.ellipsoid(0xc8b060,x+0.15,0.16,-62.95,0.25,0.12,0.2)}
+  group.add(hay.mesh());
+  beast('donkey',{seed:2,packs:true},6.3,-61.25,Math.PI,{graze:1});
+  beast('donkey',{seed:5},10.8,-61.25,Math.PI);
+  yardSolid.push([6.3,-61.0,0.6],[10.8,-61.0,0.6]);
+  // a small flock that wanders round the oasis grass and keeps out of your way
+  const herd=[];
+  for(let i=0;i<6;i++){
+    const a=zr()*Math.PI*2,d=POOL.r+1.4+zr()*1.6;
+    const h=beast('sheep',{seed:i*7+3},POOL.x+Math.cos(a)*d,POOL.z+Math.sin(a)*d,zr()*Math.PI*2,{graze:1});
+    h.still=false;h.mode='graze';h.tx=h.x;h.tz=h.z;herd.push(h);
+  }
+  function herdTarget(h,awayX,awayZ){
+    // somewhere on the grass ring round the pool; away from a point when one is given
+    for(let k=0;k<8;k++){
+      let a=zr()*Math.PI*2;if(awayX!==undefined)a=Math.atan2(h.z-awayZ,h.x-awayX)+(zr()-0.5)*1.4;
+      const ca=Math.atan2(h.z-POOL.z,h.x-POOL.x),d=POOL.r+1.2+zr()*2.2;
+      const x=awayX!==undefined?h.x+Math.cos(a)*2.5:POOL.x+Math.cos(ca+(zr()-0.5)*1.6)*d,z=awayX!==undefined?h.z+Math.sin(a)*2.5:POOL.z+Math.sin(ca+(zr()-0.5)*1.6)*d;
+      const q={x,z};bump(q,0.4);const w=insideWalk(q.x,q.z);
+      if(Math.hypot(w[0]-POOL.x,w[1]-POOL.z)>POOL.r+0.9){h.tx=w[0];h.tz=w[1];return}
+    }
+    h.tx=h.x;h.tz=h.z;
+  }
+  function stepBeasts(dt,px,pz){
+    for(const a of beasts){
+      a.tm-=dt;
+      // out of sight behind the walls past 40 m: not drawn, and only the sheep keep wandering
+      a.m.visible=Math.hypot(a.x-px,a.z-pz)<40;
+      if(!a.m.visible&&a.still)continue;
+      if(a.still){
+        // camels and donkeys stay put: they get up, lie down, nibble and look about
+        if(a.tm<=0){a.tm=8+zr()*16;const r=zr();
+          if(a.id==='camel')a.want={rest:r<0.55?1:0,graze:0};
+          else a.want={rest:0,graze:r<0.55?1:0}}
+      }else{
+        const fd=Math.hypot(a.x-px,a.z-pz);
+        if(fd<1.7&&a.mode!=='flee'){a.mode='flee';a.tm=2.5;herdTarget(a,px,pz)}
+        if(a.tm<=0){const r=zr();
+          if(a.mode==='flee'||r<0.45){a.mode='graze';a.tm=4+zr()*6}
+          else if(r<0.85){a.mode='wander';a.tm=9;herdTarget(a)}
+          else{a.mode='rest';a.tm=10+zr()*10}}
+        const going=a.mode==='wander'||a.mode==='flee';
+        a.want={rest:a.mode==='rest'?1:0,graze:a.mode==='graze'?1:0};
+        let want=0;
+        if(going){const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz);
+          if(d<0.3){a.mode='graze';a.tm=3+zr()*5}
+          else{const v=a.mode==='flee'?1.5:0.55;want=a.mode==='flee'?1:0.5;
+            a.x+=dx/d*v*dt*Math.min(1,a.speed*2+0.2);a.z+=dz/d*v*dt*Math.min(1,a.speed*2+0.2);
+            const df=Math.atan2(Math.sin(Math.atan2(dx,dz)-a.face),Math.cos(Math.atan2(dx,dz)-a.face));a.face+=df*Math.min(1,dt*5)}}
+        a.speed+=(want-a.speed)*Math.min(1,dt*4);
+        // keep out of the pool, the benches and people, each other and you
+        const b={x:a.x,z:a.z};pushCircle(b,POOL.x,POOL.z,POOL.r+0.75);bump(b,0.3);pushCircle(b,px,pz,0.8);
+        for(const o2 of herd)if(o2!==a)pushCircle(b,o2.x,o2.z,0.75);
+        const q=insideWalk(b.x,b.z);a.x=q[0];a.z=q[1];
+        a.m.position.set(a.x,0,a.z);a.m.rotation.y=a.face;
+      }
+      // ease toward what it wants to be doing; a camel takes its time getting up
+      const k=Math.min(1,dt*(a.id==='camel'?0.7:a.id==='sheep'?2:1.5));
+      a.rest+=(a.want.rest-a.rest)*k;a.graze+=(a.want.graze*(1-a.rest)-a.graze)*Math.min(1,dt*1.5);
+      a.look=Math.sin(S.t*0.23+a.ph)*0.8*(1-a.graze);
+      if(a.m.visible)a.m.userData.pose(S.t+a.ph,{speed:a.speed,graze:a.graze,rest:a.rest,look:a.look});
+    }
+  }
+
+  /* ---------- cacti: a few round the town's open corners, and tall saguaros out on the sand ---------- */
+  // they never move, so they are merged into one mesh once they are all placed
+  const cactusSolid=[],cactusGeo=[];
+  function cactus(kind,x,z,o={},solid=true){
+    const m=ASSETS['desert-cactus'].build({variant:['saguaro','barrel','pear','organ'].indexOf(kind),seed:Math.floor(zr()*1000),...o});
+    m.position.set(x,0,z);m.rotation.y=zr()*Math.PI*2;m.updateMatrix();
+    cactusGeo.push(m.geometry.applyMatrix4(m.matrix));if(!cactusGeo.mat)cactusGeo.mat=m.material;
+    if(solid)cactusSolid.push([x,z,kind==='saguaro'?0.35:kind==='organ'?0.45:0.5]);
+  }
+  cactus('barrel',39.2,-39.2);cactus('pear',24.8,-39.2);cactus('barrel',39.3,-20.8,{flowers:true});   // the oasis garden's corners
+  cactus('organ',15.3,-62.4);cactus('pear',-15.3,-62.6);cactus('saguaro',-15.1,-75.3,{height:3.6});cactus('barrel',15.2,-75.4);   // the caravan yard
+  cactus('barrel',-3.8,-55.6,{height:0.6});cactus('barrel',3.8,-55.4,{height:0.55});   // either side of the street to the gate
+  for(let i=0;i<10;i++){   // out past the walls, where you see them over the roofs
+    const a=zr()*Math.PI*2,d=70+zr()*35,x=Math.cos(a)*d,z=-35+Math.sin(a)*d*0.9;
+    cactus(zr()<0.75?'saguaro':'organ',x,z,{height:4+zr()*3,flowers:false},false);
+  }
+  const cactusMesh=new THREE.Mesh(mergeGeometries(cactusGeo),cactusGeo.mat);group.add(cactusMesh);owned.push(cactusMesh.geometry);
+  for(const g of cactusGeo)g.dispose();
 
   // dunes far off, past the roofs
   const dunes=batch(mats.painted({roughness:1}));
@@ -504,7 +593,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     walkers.push(p);
   }
   // the things you bump into beyond the stalls: circles [x,z,r] and boxes [x0,x1,z0,z1]
-  const solidC=[...idle,[vernon.x,vernon.z,0.38],[WELL.x,WELL.z,WELL.r],[POOL.x,POOL.z,POOL.r+0.5],[-30,-31,1.15],...trees,...yardSolid,
+  const solidC=[...idle,[vernon.x,vernon.z,0.38],[WELL.x,WELL.z,WELL.r],[POOL.x,POOL.z,POOL.r+0.5],[-30,-31,1.15],...trees,...yardSolid,...cactusSolid,
     ...[-34,-32.3,-29.7,-28].map(z=>[LIB.x+1.8,z,0.4])];
   const solidB=[[-35.25,-34.35,-32.2,-29.8],[24.1,25.9,-27.85,-27.35],
     ...[[-33.5,-26],[-26.5,-26],[-33.5,-36],[-26.5,-36]].map(([x,z])=>[x-1.1,x+1.1,z-0.3,z+0.3]),
@@ -1234,6 +1323,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     // the crowd
     const others=[[b.x,b.z]];
     for(const {pose} of o.roomPeers?.()?.values()||[])if(pose)others.push([pose[0],pose[2]]);
+    stepBeasts(dt,b.x,b.z);
+    for(const h of herd)others.push([h.x,h.z]);
     for(const p of walkers)stepWalker(p,dt,others);
     for(const p of folk){
       if(p.attack>0){p.attack+=dt*2.2;if(p.attack>=1)p.attack=0}
@@ -1253,7 +1344,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
   };
   // spectating: where the visitor stands is all a watcher needs; the street itself comes from the seed
-  S.crowd=()=>walkers.map(p=>[p.x,p.z]);S.WALK=WALK;   // where the walking crowd is (tools/bazaar_walk_test.mjs)
+  S.crowd=()=>walkers.map(p=>[p.x,p.z]);S.WALK=WALK;
+  S.animals=()=>beasts.map(a=>({id:a.id,x:a.x,z:a.z,rest:a.rest,graze:a.graze,shown:a.m.visible}));   // the camels, donkeys and sheep (tools/bazaar_walk_test.mjs)   // where the walking crowd is (tools/bazaar_walk_test.mjs)
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),yw:+S.yaw.toFixed(2),sd:seed});
   S.apply=q=>{if(!q||typeof q!=='object')return;walker.watch(0.1,+q.x||0,+q.z||0,clamp(+q.y||0,0,3));if(Number.isFinite(q.yw))S.yaw=q.yw};
   // the town casts sun shadows when the game draws them; the flat ground only takes them
