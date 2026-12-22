@@ -1733,6 +1733,31 @@ const DOOR_LOOKS={
     },
     glow(D,t){const k=Math.sin(t*31+D.ph)>0.94?0.25:1;return[1,0.35,0.9,(0.45+0.1*Math.sin(t*3+D.ph))*k]}
   },
+  // a rough gray stone slab cut with a grid of little squares, a few of them glowing ember-orange
+  riddleFloor:{
+    leaf(f,D){
+      slab(f,[0.02,0.52,0],[0.04,1.04,0.5],[0.36,0.34,0.31,6]);
+      const r=doorRng(D,'riddleFloor');
+      for(let i=0;i<4;i++)for(let j=0;j<3;j++){
+        const lit=r()<0.3;
+        slab(f,[0.044,0.2+i*0.2,-0.14+j*0.14],[0.008,0.15,0.11],lit?[1.6,0.8,0.3,11]:[0.25,0.23,0.21,6]);
+      }
+      doorKnob(f,[0.42,0.4,0.36,4]);
+    },
+    glow(D,t){return[1,0.55,0.25,0.25+0.08*Math.sin(t*1.7+D.ph)]}
+  },
+  // a riveted steel door with a hazard-striped kick plate and a small round lamp lens that glows amber
+  lampWorks:{
+    leaf(f,D){
+      slab(f,[0.02,0.52,0],[0.04,1.04,0.5],[0.24,0.29,0.27,6]);
+      for(let i=0;i<5;i++)slab(f,[0.044,0.06,-0.2+i*0.1],[0.008,0.1,0.05],i%2?[0.08,0.08,0.08,6]:[0.85,0.65,0.13,6]);
+      for(const y of [0.2,0.85])for(const z of [-0.2,0.2])ball(f,[0.043,y,z],0.01,[0.55,0.57,0.55,4],true);
+      ball(f,[0.05,0.82,0],[0.02,0.07,0.07],[0.25,0.27,0.26,4]);
+      ball(f,[0.065,0.82,0],[0.01,0.05,0.05],[2.2,1.4,0.5,11],true);
+      doorKnob(f,[0.7,0.72,0.7,4]);
+    },
+    glow(D,t){return[1,0.7,0.3,0.3+0.15*Math.max(0,Math.sin(t*0.9+D.ph))]}
+  },
 };
 const DOOR_EXPLORE_PER_MIN=150;
 const doorOrder=()=>Object.keys(DOOR_KINDS).filter(k=>!DOOR_KINDS[k].lobbyOnly);   // lobbyOnly rooms are entered from the lobby, never from a floor
@@ -6270,7 +6295,18 @@ function drawBeeSense(){
   const size=clamp(Math.hypot(item.x-P.x,item.z-P.z)*0.155,0.45,12);
   marker.position.set(item.x,kind==='shard'?0.54:0.77,item.z);marker.scale.set(size,size*0.5,1);marker.visible=true;
 }
-const ROOM_END_CTX={achieve:id=>achieveRoom(id),say:(t,secs)=>say(t,secs),sfx:(n,opt)=>sfx(n,opt),archiving:()=>!!archiveRun};
+const ROOM_END_CTX={achieve:id=>achieveRoom(id),say:(t,secs)=>say(t,secs),sfx:(n,opt)=>sfx(n,opt),archiving:()=>!!archiveRun,
+  depth:()=>R.depth,
+  // step out beside this floor's exit (the same landing as a 'maze-exit' result)
+  toExit:()=>{P.x=F.exit.x;P.z=F.exit.z;P.y=0;P.vx=P.vy=P.vz=0;P.pitch=0;onTileChange();sfx('noclip')},
+  // gems and score for this run
+  reward:(gems,score=0)=>{gems=Math.max(0,gems|0);wallet+=gems;R.gems+=gems;R.score+=Math.max(0,score|0);store.set('wallet',wallet)},
+  // the visit killed the player: r is the 'sdr' reason friends see (src/mp/players.js), line finishes "<name> ..." in the chat
+  kill:(title,line,r)=>{
+    mpSend({k:'sdr',r});mpSys(myName()+' '+line);
+    P.hp=0;$('deadTitle').textContent=title;die();
+    if(MP.on)say('Your friends can still bring you back on the next floor.',5);
+  }};
 function roomEnd(res){
   const fall=res.k==='dead'&&res.why==='fall';
   if(res.k==='warp'){

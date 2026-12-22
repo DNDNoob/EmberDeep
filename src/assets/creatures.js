@@ -1207,3 +1207,83 @@ export function caveCrawlerModel({scale=1,kit=caveKit()}={}){
   group.userData.pose(0);
   return adaptPose(group,['phase']);
 }
+
+// The Floodwarden: the night foreman of the lamp works door room. A walking industrial floodlight on four jointed steel legs, a boiler-drum
+// body with a hazard band, a hydraulic neck and a caged lamp head with cooling fins. Faces +z, feet at y=0, about 4.3 m tall.
+// pose(t,{speed,yaw,pitch,glare}): speed (m/s) drives the gait, yaw/pitch aim the head (radians, relative to the body; positive pitch tips the lamp down), glare 0..1 heats
+// the lens from amber to a white-red burn. userData.lens is the lens mesh and
+// userData.aim is the head group: the beam leaves it along its local +z. userData.lensMat is the model's own (mutable) lens material.
+export function floodwardenModel(){
+  const root=new THREE.Group(),body=new THREE.Group(),neck=new THREE.Group(),aim=new THREE.Group();
+  const hull=material(0x3d4a44,{roughness:0.55,metalness:0.55}),dark=material(0x1d2220,{roughness:0.6,metalness:0.6});
+  const steel=material(0x8a8f8c,{roughness:0.38,metalness:0.8}),hazard=material(0xd8a722,{roughness:0.6}),black=material(0x121212,{roughness:0.7});
+  const rust=material(0x6b3a22,{roughness:0.9}),rubber=material(0x161616,{roughness:0.95});
+  const lensMat=new THREE.MeshStandardMaterial({color:0xfff0c8,emissive:0xffb347,emissiveIntensity:2.2,roughness:0.15,metalness:0});
+  const cyl=new THREE.CylinderGeometry(1,1,1,20),cylLo=new THREE.CylinderGeometry(1,1,1,10),orb=new THREE.SphereGeometry(1,14,10),box=new THREE.BoxGeometry(1,1,1);
+  const torus=new THREE.TorusGeometry(1,0.06,6,28);
+  root.add(body);body.position.y=2.45;
+  // boiler drum lying along z, end caps, rivet rows, the hazard band and a rusted belly plate
+  const drum=mesh(body,cyl,hull,0,0,0,0.72,1.5,0.72);drum.rotation.x=Math.PI/2;
+  for(const z of [-0.78,0.78]){const cap=mesh(body,orb,hull,0,0,z,0.72,0.72,0.2);cap.scale.z=0.22}
+  const band=mesh(body,cyl,hazard,0,0,0.25,0.735,0.22,0.735);band.rotation.x=Math.PI/2;
+  for(let i=0;i<12;i++){const a=i/12*TAU;mesh(body,box,black,Math.cos(a)*0.738,Math.sin(a)*0.738,0.25,0.03,0.17,0.225).rotation.z=a}
+  for(const z of [-0.55,0.55])for(let i=0;i<14;i++){const a=i/14*TAU;mesh(body,orb,steel,Math.cos(a)*0.73,Math.sin(a)*0.73,z,0.025,0.025,0.025)}
+  mesh(body,box,rust,0,-0.6,-0.1,0.9,0.18,1.1);
+  // exhaust stack and a warning beacon on the back
+  mesh(body,cylLo,dark,0.32,0.75,-0.5,0.09,0.5,0.09);
+  const beacon=mesh(body,orb,new THREE.MeshStandardMaterial({color:0xff4a2a,emissive:0xff2a10,emissiveIntensity:1.5,roughness:0.3}),-0.3,0.74,-0.55,0.09,0.07,0.09);
+  // four legs: a hip ball on the drum, a thigh strut up and out to the knee, a shin strut down to a splayed foot pad
+  const legs=[];
+  const strut=(m,a,b,r)=>{const d=new THREE.Vector3().subVectors(b,a),len=d.length();m.position.copy(a).addScaledVector(d,0.5);m.scale.set(r,len,r);m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize())};
+  for(const [sx,sz] of [[1,1],[-1,1],[1,-1],[-1,-1]]){
+    const hip=new THREE.Vector3(sx*0.62,2.3,sz*0.5);
+    mesh(root,orb,dark,hip.x,hip.y,hip.z,0.2,0.2,0.2);
+    const thigh=mesh(root,cylLo,steel,0,0,0,1,1,1),piston=mesh(root,cylLo,hazard,0,0,0,1,1,1),shin=mesh(root,cylLo,steel,0,0,0,1,1,1);
+    const knee=mesh(root,orb,dark,0,0,0,0.14,0.14,0.14),foot=mesh(root,cyl,rubber,0,0,0,0.3,0.1,0.3),claw=mesh(root,box,dark,0,0,0,0.12,0.08,0.4);
+    legs.push({sx,sz,hip,thigh,piston,shin,knee,foot,claw,phase:(sx*sz>0?0:0.5)});
+  }
+  // hydraulic neck: a boom from the front of the drum up to the head, with a piston and hoses
+  root.add(neck);neck.position.set(0,3.05,0.55);
+  const boom=mesh(neck,cylLo,dark,0,0.42,0.28,0.11,0.95,0.11);boom.rotation.x=0.6;
+  const ram=mesh(neck,cylLo,steel,0.16,0.3,0.12,0.05,0.75,0.05);ram.rotation.x=0.45;
+  const hose=mesh(neck,torus,rubber,-0.14,0.36,0.22,0.36,0.36,0.6);hose.rotation.y=Math.PI/2;
+  neck.add(aim);aim.position.set(0,0.82,0.56);
+  // the lamp head: a deep can, a thick bezel, the lens, a riveted wire cage, cooling fins and a carry yoke
+  const can=mesh(aim,cyl,hull,0,0,0,0.46,0.66,0.46);can.rotation.x=Math.PI/2;
+  const bezel=mesh(aim,torus,steel,0,0,0.33,0.47,0.47,0.9);
+  const lens=mesh(aim,orb,lensMat,0,0,0.3,0.42,0.42,0.1);
+  for(let i=0;i<3;i++)mesh(aim,torus,steel,0,0,0.4+i*0.09,0.43-i*0.07,0.43-i*0.07,0.4);
+  for(let i=0;i<6;i++){const b=mesh(aim,box,steel,0,0,0.47,0.018,0.84,0.018);b.rotation.z=i*Math.PI/6}
+  for(let i=0;i<5;i++)mesh(aim,cyl,dark,0,0,-0.36-i*0.07,0.4,0.025,0.4).rotation.x=Math.PI/2;
+  const yoke=mesh(aim,torus,dark,0,0,0,0.52,0.52,0.52);yoke.rotation.y=Math.PI/2;
+  mesh(aim,box,hazard,0,0.47,0,0.5,0.06,0.16);
+  // the power cable that trails from the rear to the floor
+  const cable=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0,2.0,-0.9),new THREE.Vector3(0,1.2,-1.6),new THREE.Vector3(0.2,0.2,-2.1),new THREE.Vector3(0.1,0.05,-2.9)]),20,0.06,6),rubber);
+  root.add(cable);
+  const tmpA=new THREE.Vector3(),tmpB=new THREE.Vector3(),tmpK=new THREE.Vector3(),warm=new THREE.Color(0xffb347),hot=new THREE.Color(0xff3a22);
+  let cycle=0,lastT=0;
+  root.userData.pose=(t,speed=0,yaw=0,pitch=0,glare=0)=>{
+    const dt=Math.max(0,Math.min(0.1,t-lastT));lastT=t;
+    cycle+=dt*(0.4+Math.min(2,Math.abs(speed||0))*0.55);
+    const walking=Math.min(1,Math.abs(speed||0)/0.5);
+    body.position.y=2.45+0.06*Math.sin(cycle*TAU*2)*walking+0.02*Math.sin(t*1.3);
+    body.rotation.z=0.035*Math.sin(cycle*TAU)*walking;
+    for(const L of legs){
+      const p=(cycle+L.phase)%1,lift=walking*Math.max(0,Math.sin(p*TAU))*0.38,stride=walking*Math.cos(p*TAU)*0.42;
+      const hip=tmpA.set(L.hip.x,L.hip.y+body.position.y-2.45,L.hip.z);
+      const foot=tmpB.set(L.sx*1.55,lift,L.sz*1.15+stride);
+      tmpK.set(L.sx*1.45,3.0+lift*0.6+body.position.y-2.45,L.sz*0.95+stride*0.5);
+      strut(L.thigh,hip,tmpK,0.085);strut(L.shin,tmpK,foot,0.07);
+      L.piston.position.copy(hip).lerp(tmpK,0.5);L.piston.position.y-=0.18;L.piston.quaternion.copy(L.thigh.quaternion);L.piston.scale.set(0.045,L.thigh.scale.y*0.7,0.045);
+      L.knee.position.copy(tmpK);L.foot.position.set(foot.x,foot.y+0.05,foot.z);L.claw.position.set(foot.x*1.06,foot.y+0.04,foot.z+L.sz*0.12);
+    }
+    neck.position.y=3.05+body.position.y-2.45;
+    aim.rotation.set(pitch||0,yaw||0,0,'YXZ');
+    const g=Math.max(0,Math.min(1,glare||0));
+    lensMat.emissive.copy(warm).lerp(hot,g);lensMat.emissiveIntensity=2.2+g*4+0.3*Math.sin(t*23)*g;
+    beacon.material.emissiveIntensity=1+Math.max(0,Math.sin(t*6));
+  };
+  root.userData.aim=aim;root.userData.lens=lens;root.userData.lensMat=lensMat;
+  root.userData.pose(0);
+  return adaptPose(root,['speed','yaw','pitch','glare']);
+}
