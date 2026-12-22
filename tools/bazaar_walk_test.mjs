@@ -111,6 +111,17 @@ assert.ok(said.includes('The oasis garden'),'the garden says its name');
 walkTo(32,-30,4);assert.ok(Math.hypot(b.x-32,b.z+30)>4.4,'you cannot walk into the pool');
 lookAt(32,0,-30);press();assert.ok(S.jar,'a jar is filled at the pool');
 route('round the garden',[[26.5,-22.4],[35,-21.8],[37.5,-31.5],[35.5,-37.8],[27.5,-37.6],[26.4,-31]]);
+// the animals: three camels and two donkeys in the yard, a flock on the oasis grass that keeps out of the water and out of your way
+const zoo=S.animals(),count=id=>zoo.filter(a=>a.id===id).length;
+assert.deepEqual([count('camel'),count('donkey'),count('sheep')],[3,2,6],'three camels, two donkeys and six sheep');
+for(const a of zoo.filter(a=>a.id==='sheep')){
+  assert.ok(Math.hypot(a.x-32,a.z+30)>4.6,'a sheep stays out of the pool');
+  assert.ok(a.x>24&&a.x<40&&a.z>-40&&a.z<-20,'a sheep stays in the garden');
+}
+assert.ok(zoo.filter(a=>a.id!=='sheep'&&Math.hypot(a.x-b.x,a.z-b.z)>40).every(a=>!a.shown)&&zoo.some(a=>!a.shown),'animals out of sight past 40 m are not drawn');
+{const sh=S.animals().filter(a=>a.id==='sheep').sort((p,q)=>Math.hypot(p.x-b.x,p.z-b.z)-Math.hypot(q.x-b.x,q.z-b.z))[0];
+  walkTo(sh.x,sh.z,4);const near=S.animals().filter(a=>a.id==='sheep').map(a=>Math.hypot(a.x-b.x,a.z-b.z));
+  assert.ok(Math.min(...near)>0.7,'the sheep step out of your way ('+Math.min(...near).toFixed(2)+' m)');}
 
 // to the pit: give Gravel the water, then fight with spells
 route('to the pit',[[24,-31],[10.4,-31],[8.5,-36.5],[2,-36],[2,-31],[5,-31]]);
@@ -136,6 +147,7 @@ if(S.station)key('back');
 route('to the gate',[[2.2,-31],[2,-35],[0,-38],[0,-50],[0,-55.5],[0,-59]]);
 assert.ok(said.includes('The caravan yard'),'the yard says its name');
 route('round the yard',[[-4,-62],[-6,-69],[-3,-75],[5,-74],[13,-73],[13,-66],[4,-63]]);
+assert.ok(S.animals().filter(a=>a.id!=='sheep').every(a=>a.shown),'the camels and donkeys are there in the yard');
 walkTo(0,-67,3);assert.ok(Math.hypot(b.x,b.z+67)>1.2,'you cannot walk into the fire');
 walkTo(-0.6,-64.5,3);lookAt(-1.8,1.4,-65.3);const n=said.length;press();assert.ok(said.length>n,'the caravan leader says something');
 // Rosa speaks only Spanish, which this crawler lacks: a preset line, in Spanish, and no model asked

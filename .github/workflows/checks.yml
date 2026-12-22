@@ -23,6 +23,10 @@ jobs:
       - name: Reuse and room checks
         run: node tools/room_check.mjs
 
+      # Door rooms built ahead of time open as built and stay quiet while they are built.
+      - name: Door preload
+        run: node tools/door_preload_test.mjs
+
       # The build is deterministic, so the committed index.html must match it.
       - name: index.html is up to date
         run: |
