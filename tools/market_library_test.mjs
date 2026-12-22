@@ -123,7 +123,7 @@ ok(R.writeStory(c,'hobby','  Collecting <b>bottle</b> caps ')&&c.backstory.hobby
 ok(!R.writeStory(c,'hobby','   ')&&!R.writeStory(c,'shoeSize','9'),'blank answers and unknown questions are refused');
 
 // ---- the libraries stay in the desert market for now
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge)\.js$/.test(f))
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge|market-episodes)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-library\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the libraries, not '+users.join(', '));
 // and only the desert market puts an app on the P.H.O.N.E.
