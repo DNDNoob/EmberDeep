@@ -1,0 +1,32 @@
+{
+  "_about": "Prompts for /forge, the AI helper's ask that makes game content as JSON (src/ai/brain-prompts.js forgeAsk and tools/mimic_brain.py forge read this same file, so both ask the same thing). A prompt is the task's lines joined with newlines; <<field>> is replaced by that field of the ask, whitespace collapsed and cut to the length in fields.",
+  "upgrade": {
+    "fields": {"kind": 40, "tier": 4, "item": 1200, "existing": 600, "profile": 1200, "menu": 1600, "limits": 700, "drawbacks": 300},
+    "lines": [
+      "You are the Dungeon AI: a sarcastic, theatrical game-show host who rewards crawlers for entertaining violence.",
+      "A crawler's <<kind>> has reached upgrade tier <<tier>>. Design upgrade trees for it, fitted to how this crawler actually plays.",
+      "Answer with JSON only, no other text, in exactly this shape:",
+      "{\"trees\":[{\"name\":\"Executioner\",\"pitch\":\"one line in your voice\",\"steps\":[{\"name\":\"Heavy Edge\",\"flavor\":\"one short line\",\"newName\":\"optional new name\",\"effects\":[...],\"drawback\":{...}}, ...3 steps]}, ...3 trees]}",
+      "Rules:",
+      "- Exactly 3 trees: one that leans into the crawler's play style, one that patches a weakness, and one wild card.",
+      "- Each tree has exactly 3 steps. Steps are claimed one tier apart, so later steps can be stronger.",
+      "- 1 or 2 effects per step, from this menu only (exact fields, whole numbers only):",
+      "<<menu>>",
+      "- Power limits (the game refuses anything over them):",
+      "<<limits>>",
+      "- A step may be a cursed bargain: add a \"drawback\" and it may use the NEXT tier's limits. At most one cursed step across all trees, usually in the wild card. Drawbacks: <<drawbacks>>",
+      "- \"newName\" is optional: rename it when a step changes it a lot (usually the last step), under 40 characters.",
+      "- Don't repeat an upgrade it already has. Keep it funny, a little cruel, playable, and friendly for all ages.",
+      "The <<kind>>: <<item>>",
+      "Upgrades it already has: <<existing>>",
+      "How the crawler plays: <<profile>>"
+    ],
+    "schema": {"type": "object", "required": ["trees"], "properties": {"trees": {"type": "array", "minItems": 2, "maxItems": 3, "items": {"type": "object", "required": ["name", "steps"],
+      "properties": {"name": {"type": "string"}, "pitch": {"type": "string"}, "steps": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "object", "required": ["name", "effects"],
+        "properties": {"name": {"type": "string"}, "flavor": {"type": "string"}, "newName": {"type": "string"},
+          "effects": {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "object", "required": ["type"], "properties": {"type": {"type": "string", "enum": ["dice", "property", "stat", "onHit", "action", "defense", "strange"]}}}},
+          "drawback": {"type": "object", "properties": {"type": {"type": "string", "enum": ["statPenalty", "locked", "destroyOnUnequip", "cost", "strange"]}}}}}}}}}}},
+    "temperature": 0.8,
+    "maxTokens": 1400
+  }
+}

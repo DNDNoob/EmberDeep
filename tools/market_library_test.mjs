@@ -110,7 +110,7 @@ ok(have.includes('dodge')&&have.includes('aimed')&&have.includes('sand-sense')&&
 ok(R.armorClass(c)===10+R.statMod(c,'DEX')+1,'Sand Sense adds 1 armor');
 
 // ---- the libraries stay in the desert market for now
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library)\.js$/.test(f))
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-library\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the libraries, not '+users.join(', '));
 // and only the desert market puts an app on the P.H.O.N.E.
