@@ -276,7 +276,7 @@ class Ladder:
 LADDER = Ladder(MODELS)
 
 
-def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
+def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80, ctx=2048):
     """Ask the local chat model for one JSON object. Returns the object, or None.
 
     If the model in use fails, the next smaller one gets one try at the same request."""
@@ -287,13 +287,13 @@ def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
             "model": model, "stream": False, "think": "low" if reasoning else False,
             "messages": [{"role": "user", "content": prompt}],
             "format": schema,
-            "options": {"temperature": temperature, "num_ctx": 2048, "num_predict": predict + (384 if reasoning else 0)},
+            "options": {"temperature": temperature, "num_ctx": ctx, "num_predict": predict + (384 if reasoning else 0)},
         }).encode()
         for base in OLLAMA:
             try:
                 started = time.time()
                 req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=20) as r:
+                with urllib.request.urlopen(req, timeout=20 if ctx <= 2048 else 90) as r:
                     out = json.loads(r.read())
                 LADDER.timed(model, out, time.time() - started)
                 parsed = json.loads(out["message"]["content"])
@@ -548,6 +548,29 @@ def npc_line(q: dict) -> dict:
     return res
 
 
+# /forge: game content as JSON (upgrade trees for the desert market, and later episodes). The prompts live in src/ai/forge-tasks.json,
+# which the browser's model reads too (forgeAsk in src/ai/brain-prompts.js); the game checks every answer itself.
+FORGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ai", "forge-tasks.json")
+try:
+    with open(FORGE_FILE, encoding="utf-8") as f:
+        FORGE = json.load(f)
+except Exception as e:
+    print(f"forge-tasks.json: {e}", file=sys.stderr)
+    FORGE = {}
+
+
+def forge(q: dict) -> dict:
+    """One piece of game content as JSON, from a task in forge-tasks.json; kept in step with forgeAsk in src/ai/brain-prompts.js."""
+    name = q.get("task") if isinstance(q.get("task"), str) else ""
+    t = FORGE.get(name) if name and not name.startswith("_") else None
+    if not isinstance(t, dict):
+        return {}
+    fields = t["fields"]
+    prompt = re.sub(r"<<(\w+)>>", lambda m: _clip(q.get(m.group(1)), fields[m.group(1)]) if m.group(1) in fields else "", "\n".join(t["lines"]))
+    out = chat_json(prompt, t["schema"], temperature=t["temperature"], predict=t["maxTokens"], ctx=t.get("ctx", 6144))
+    return out if isinstance(out, dict) else {}
+
+
 def system_answer(q: dict) -> dict:
     """The System AI's answer to a question about the game, from the facts the game found; kept in step with systemAsk in src/ai/brain-prompts.js."""
     question = _clip(q.get("question"), 300)
@@ -698,6 +721,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, system_answer(q if isinstance(q, dict) else {}))
+            if path == "/emberdeep/forge":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, forge(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/fabricate":
                 if not 0 < n <= MAX_PLAN:
                     return self._json(413, {"error": "request too large"})
