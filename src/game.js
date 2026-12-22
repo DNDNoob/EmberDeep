@@ -236,7 +236,7 @@ function genFloor(seedStr,depth,look){
   let kind=trial?'arena':floorKind(depth),FD=floorDef(kind);
   if(FD.generate)return FD.generate(seedStr,{BIOMES,pickVariant,bfs});
   const BA=trial?{i:BOSSES.indexOf(researchBoss(trial)),cyc:0,research:trial.id}:FD.bossHall?bossAt(depth):null;
-  const cw=BA?8:FD.half?FD.half():Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
+  const cw=BA?8:FD.half?FD.half(depth):Math.min(8+depth,20), ch=cw, W=cw*2+1, H=ch*2+1;
   const idx=(x,y)=>y*W+x;
   const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=ri(i+1);const t=a[i];a[i]=a[j];a[j]=t}return a};
   // each kind carves its own base layout (cave, back, arena, rings); every other kind starts from the braided maze
@@ -1769,7 +1769,7 @@ function buildStatic(F){
   TB=DEC;DEC.n=0;
   const st=[...F.stone,9],dk=[st[0]*0.8,st[1]*0.8,st[2]*0.8,9],iron=[0.1,0.09,0.085,4];
   const I=(x,z,yaw)=>({p:[x,0,z],R:rYaw(yaw||0),lo:[x*0.61,0,z*0.61]});
-  if(!F.forest)for(const q of F.pillars)emit(mesh6('pillar'),I(q[0],q[1]),ZERO3,[1,1,1],st);
+  if(!F.forest&&!floorDef(F.kind).ownPillars)for(const q of F.pillars)emit(mesh6('pillar'),I(q[0],q[1]),ZERO3,[1,1,1],st);
   if(F.safe){const f=I(F.safe.x,F.safe.z);emit(mesh6('pillar'),f,ZERO3,[1.15,0.3,1.15],st);emit(mesh6('bowl'),f,[0,0.375,0],[1,1,1],iron)}
   const room=F.safe?.room;
   if(room){
@@ -9401,7 +9401,7 @@ function render(t,fieldPhoto=false){
     const aT=F.ambT||[1,1,1],a0=B.amb[0]*aK*aT[0],a1=B.amb[1]*aK*aT[1],a2=B.amb[2]*aK*aT[2];
     const AT=atmosphereOf(F);
     L.amb=AT.ambZero?AMB_ZERO:AT.back?[a0*pl,a1*pl,a2*pl]:[a0,a1,a2];
-    L.fog=[a0*2.2*pl,a1*2.2*pl,a2*2.2*pl];scene.fog.density=0.062*(F.fogK||1)*(ps('cat')?0.6:1);
+    L.fog=[a0*2.2*pl,a1*2.2*pl,a2*2.2*pl];scene.fog.density=0.062*(F.fogK||1)*(FD.fogK??1)*(ps('cat')?0.6:1);
     if(F.forest){
       L.amb=[a0+.004,a1+.008,a2+.013];
       L.fog=[a0+.006,a1+.014,a2+.026];
