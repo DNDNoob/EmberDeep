@@ -12,10 +12,12 @@ export const LAYOUT={
   entrance:{x:0,z:10.4},
   exit:{x:0,z:-10.2},
   bench:{x:2.6,z:6.6},
+  forge:{x:-2.7,z:7.1},
   pond:{x:4.6,z:-3.6,r:2.3},
   sand:{x:-3.4,z:-5.8,r:2},
   dirt:{x:0.9,z:-2.8,r:1.5},
   outcrop:{x:-7.2,z:-0.6,r:2.6},
+  salt:{x:-1.1,z:-6.9},
   trees:[{x:-3.6,z:3.6},{x:6.8,z:2.2},{x:-6.2,z:-6.6},{x:7.6,z:-8}],
 };
 
@@ -38,7 +40,7 @@ export function buildValley(vs,seed=7){
     return(n(i,j)*(1-a)+n(i+1,j)*a)*(1-b)+(n(i,j+1)*(1-a)+n(i+1,j+1)*a)*b;
   };
   const dist=(x,z,p)=>Math.hypot(x-p.x,z-p.z);
-  const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.pond)-L.pond.r));
+  const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.forge),dist(x,z,L.pond)-L.pond.r));
   const heightAt=(x,z)=>{
     const edge=Math.max(Math.abs(x),Math.abs(z)),rim=smoothstep(9.6,11.8,edge)*(1.6+noise(z,x)*1.4)*smoothstep(1.2,3,Math.min(dist(x,z,L.entrance),dist(x,z,L.exit)));
     return GROUND+(noise(x,z)-0.45)*0.7*flat(x,z)+rim;
@@ -62,6 +64,20 @@ export function buildValley(vs,seed=7){
     else if(dist(wx,wz,L.sand)<L.sand.r*(0.85+0.3*noise(wx*3,wz*3)))col(top-cellsUp(0.5),top,MAT.sand);
     else if(dist(wx,wz,L.dirt)<L.dirt.r*(0.8+0.4*noise(wx*2,wz*2)))col(top-1,top,MAT.dirt);
   }
+  // the rim: every face that shows is turf or bare rock, so no brown seams run round the valley
+  {const tops=[],at=(x,z)=>tops[x+sx*z];
+    for(let z=0;z<sz;z++)for(let x=0;x<sx;x++){let y=sy-1;while(y>0&&ids[x+sx*(z+sz*y)]===AIR)y--;tops[x+sx*z]=y}
+    for(let z=0;z<sz;z++)for(let x=0;x<sx;x++){
+      const wx=G.ox+(x+0.5)*vs,wz=G.oz+(z+0.5)*vs;
+      if(Math.max(Math.abs(wx),Math.abs(wz))<9.4)continue;
+      const high=at(x,z),low=Math.min(x?at(x-1,z):high,x<sx-1?at(x+1,z):high,z?at(x,z-1):high,z<sz-1?at(x,z+1):high);
+      const rocky=noise(wx*2.6+3,wz*2.6-5)>0.6;
+      for(let y=Math.max(bedrock,Math.min(low,high));y<=high;y++){
+        const i=x+sx*(z+sz*y);
+        if(ids[i]===MAT.dirt||ids[i]===MAT.grass)ids[i]=rocky?MAT.stone:MAT.grass;
+      }
+    }
+  }
   const stamped=[];
   const put=(x,y,z,id,over=false)=>{
     if(!G.inBounds(x,y,z))return;const i=x+sx*(z+sz*y);
@@ -73,12 +89,22 @@ export function buildValley(vs,seed=7){
       if(!G.inBounds(x,y,z))continue;const i=x+sx*(z+sz*y);if(over||ids[i]===AIR)ids[i]=id;
     }
   };
-  // the outcrop: a lumpy stone hill with a shelf jutting out of one side
+  // turn rock that is already there into another mineral
+  const vein=(x,y,z,r,id,only)=>G.ball(x,y,z,r,(a,b,c)=>{const i=a+sx*(c+sz*b);if(only.includes(ids[i]))ids[i]=id});
+  // the outcrop: a lumpy granite hill with a shelf jutting out of one side
   {const o=L.outcrop;
-    G.ball(o.x,GROUND-0.3,o.z,o.r,(x,y,z,d)=>{const c=G.center(x,y,z);if(d<o.r*(0.78+0.34*noise(c[0]*2.3+c[1],c[2]*2.3-c[1])))put(x,y,z,MAT.stone,true)});
-    block(o.x,GROUND+1.55,o.z-0.9,o.x+o.r+0.7,GROUND+1.95,o.z+0.9,MAT.stone);
-    block(o.x-0.6,GROUND,o.z-0.6,o.x+0.6,GROUND+1.95,o.z+0.6,MAT.stone);
+    G.ball(o.x,GROUND-0.3,o.z,o.r,(x,y,z,d)=>{const c=G.center(x,y,z);if(d<o.r*(0.78+0.34*noise(c[0]*2.3+c[1],c[2]*2.3-c[1])))put(x,y,z,MAT.granite,true)});
+    block(o.x,GROUND+1.55,o.z-0.9,o.x+o.r+0.7,GROUND+1.95,o.z+0.9,MAT.granite);
+    block(o.x-0.6,GROUND,o.z-0.6,o.x+0.6,GROUND+1.95,o.z+0.6,MAT.granite);
+    // a rusty red seam of iron ore slanting across the face toward the path
+    for(let k=0;k<=16;k++){const f=k/16;vein(o.x+o.r*0.95-f*0.5,GROUND+0.15+f*1.25,o.z+1.5-f*2.6,0.27,MAT.hematite,[MAT.granite])}
     for(let k=0;k<10;k++)G.ball(o.x+1+rng()*2.6,heightAt(o.x+2,o.z)+0.05,o.z+(rng()-0.5)*4,0.16+rng()*0.14,(x,y,z)=>put(x,y,z,MAT.gravel));
+  }
+  // a pale band of limestone in the pond's stony shore, and a crust of rock salt by the sand
+  for(let k=0;k<=14;k++){const a=1.9+k*0.075,r=L.pond.r+0.25;vein(L.pond.x+Math.cos(a)*r,GROUND-0.1,L.pond.z+Math.sin(a)*r,0.3,MAT.limestone,[MAT.stone])}
+  for(const [dx,dz,r] of [[0,0,0.42],[0.45,0.2,0.3],[-0.25,0.4,0.24]]){
+    const x=L.salt.x+dx,z=L.salt.z+dz;
+    G.ball(x,heightAt(x,z)-r*0.3,z,r,(a,b,c)=>put(a,b,c,MAT.salt,true));
   }
   // trees: a trunk, a few limbs and clumps of leaves, every piece joined face to face
   const limb=(a,b,r,id)=>{
@@ -119,6 +145,12 @@ export function buildValley(vs,seed=7){
   doorway(L.entrance,false);doorway(L.exit,true);
   // the workbench stands on a footing that cannot be dug out from under it
   block(L.bench.x-0.75,0,L.bench.z-0.4,L.bench.x+0.75,GROUND,L.bench.z+0.4,MAT.doorframe);
+  // the forge: a fire bed far hotter than burning wood, sunk in a firebrick surround that cannot be broken
+  {const f=L.forge,w=0.55,t=Math.max(vs,0.25),g=GROUND;
+    block(f.x-w-t,g-0.5,f.z-w-t,f.x+w+t,g+0.75,f.z+w+t,MAT.firebrick);
+    block(f.x-w,g+0.25,f.z-w,f.x+w,g+0.75,f.z+w,AIR);
+    block(f.x-w,g,f.z-w,f.x+w,g+0.25,f.z+w,MAT.forgeBed);
+  }
   // whatever the seed left hanging in the air is taken away, so nothing falls until the player does something
   for(let loose=G.unsupported(stamped);loose.length;loose=G.unsupported(stamped))for(const i of loose)ids[i]=AIR;
   G.recount();

@@ -1,7 +1,7 @@
-// The voxel grid (docs/voxel.md): material ids, per-voxel flags and life timers in typed arrays, the active set the sim works from, dirty chunks
+// The voxel grid (docs/voxel.md): material ids, per-voxel flags, life timers and temperatures in typed arrays, the active set the sim works from, dirty chunks
 // for the mesher, sphere carving, and the support pass that lets unsupported pieces come loose. Pure data: no THREE, runs in Node.
 // Cells are (x,y,z) integers; index = x + sx*(z + sz*y), so sorting indices sorts bottom-up. World position = origin + cell*vs (meters).
-import {MATERIALS,AIR} from './materials.js';
+import {MATERIALS,AIR,AMBIENT} from './materials.js';
 
 export const CHUNK=16;
 export const LOOSE=1;    // came loose: falls like rubble even though its material holds a shape
@@ -11,7 +11,8 @@ const SPAN_CAP=250;
 export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   const n=sx*sy*sz,cx=Math.ceil(sx/CHUNK),cy=Math.ceil(sy/CHUNK),cz=Math.ceil(sz/CHUNK),nc=cx*cy*cz;
   const G={sx,sy,sz,vs,ox,oy,oz,n,cx,cy,cz,nc,
-    ids:new Uint8Array(n),flags:new Uint8Array(n),timer:new Uint8Array(n),
+    ids:new Uint16Array(n),flags:new Uint8Array(n),timer:new Uint8Array(n),
+    temp:new Float32Array(n).fill(AMBIENT),   // deg C
     mark:new Uint8Array(n),active:[],
     dirty:new Set(),count:new Int32Array(nc),opaque:new Int32Array(nc),
     loosened:[]};   // cells where a solid vanished or changed, waiting for a support pass
@@ -57,7 +58,8 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   // write and wake: what gameplay and the sim use. A new voxel with a life starts its timer (tenths of a second).
   G.set=(x,y,z,id,flags=0,rnd=Math.random)=>{
     if(!G.inBounds(x,y,z))return false;
-    const L=MATERIALS[id].life;
+    const m=MATERIALS[id],L=m.life;
+    G.temp[x+sx*(z+sz*y)]=m.temp;
     G.write(x,y,z,id,flags,L?Math.min(255,Math.round((L[0]+rnd()*(L[1]-L[0]))*10)):0);
     G.wake(x,y,z);
     return true;
@@ -68,7 +70,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
   G.recount=()=>{
     G.count.fill(0);G.opaque.fill(0);G.dirty.clear();
-    for(let y=0,i=0;y<sy;y++)for(let z=0;z<sz;z++)for(let x=0;x<sx;x++,i++){const id=G.ids[i];if(!id)continue;const c=chunkOf(x,y,z);G.count[c]++;if(!MATERIALS[id].clear)G.opaque[c]++}
+    for(let y=0,i=0;y<sy;y++)for(let z=0;z<sz;z++)for(let x=0;x<sx;x++,i++){const id=G.ids[i];G.temp[i]=MATERIALS[id].temp;if(!id)continue;const c=chunkOf(x,y,z);G.count[c]++;if(!MATERIALS[id].clear)G.opaque[c]++}
     for(let c=0;c<nc;c++)if(G.count[c])G.dirty.add(c);
   };
   // the voxels of a ball (world coordinates): visit(x,y,z,distance)

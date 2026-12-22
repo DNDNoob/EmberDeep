@@ -1,6 +1,6 @@
 // Door room: the Pixelated World Engine. A valley made entirely of voxels (engine: src/voxel/, world and recipes: src/pixel-valley.js) that can be
 // dug, carried, thrown and built with. Interact breaks what you aim at (hold to keep at it), Alternate throws a handful, Tool swaps the handful,
-// and the workbench turns wood into things. No hints: the only words are on the workbench. Walk up to the far door and press Interact to leave.
+// the workbench turns wood into things and the forge runs far hotter than a wood fire. No hints: the only words are on the workbench. Walk up to the far door and press Interact to leave.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
 import {MATERIALS,MAT,AIR} from '../voxel/materials.js';
@@ -16,8 +16,12 @@ import {mulberry32} from '../lib/rng.js';
 
 const EYE=1.6,REACH=3.5,SPARKS=260;
 const SOUND={stone:'voxelStone',gravel:'voxelStone',wood:'voxelWood',ember:'voxelWood',leaf:'voxelLeaf',sand:'voxelSand',wetSand:'voxelSand',ash:'voxelSand',water:'voxelSplash',mud:'voxelSplat'};
-const soundOf=id=>SOUND[MATERIALS[id].name]||'voxelDirt';
-const supplyColor=name=>name==='firewood'?0xd9692a:name==='dirt'?0x6b4a2e:MATERIALS[MAT[name]]?.color??0x888888;
+const soundOf=id=>{
+  const m=MATERIALS[id];
+  return SOUND[m.name]||(m.phase==='liquid'?'voxelSplash':m.phase==='powder'?'voxelSand':m.phase==='gas'?'voxelHiss':
+    m.bondType==='metallic'||m.bondType==='network'||m.bondType==='ionic'?'voxelStone':'voxelDirt');
+};
+const supplyColor=name=>name==='firewood'?0xd9692a:MATERIALS[MAT[name]]?.color??0x888888;
 
 function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const rng=mulberry32((seed>>>0||1)^0x5eed);
@@ -29,6 +33,8 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const chunks=createChunkRenderer(G,group);chunks.all();
   group.add(new THREE.HemisphereLight(0xd4e9ff,0x9a8260,1.45));
   const sun=new THREE.DirectionalLight(0xfff0cc,1.9);sun.position.set(7,14,5);group.add(sun);
+  const bounce=new THREE.DirectionalLight(0xcfe0ff,0.85);bounce.position.set(-8,5,-6);group.add(bounce);   // so the walls facing away from the sun are not black
+  const fireLight=new THREE.PointLight(0xff7a22,7,4.5,2);fireLight.position.set(LAYOUT.forge.x,GROUND+0.9,LAYOUT.forge.z);group.add(fireLight);
   const doorLamp=new THREE.PointLight(0xffc56a,5,5,2);doorLamp.position.set(LAYOUT.exit.x,GROUND+2.1,LAYOUT.exit.z+0.6);group.add(doorLamp);
 
   const bench=ASSETS['voxel-workbench'].build();bench.position.set(LAYOUT.bench.x,GROUND,LAYOUT.bench.z);group.add(bench);
@@ -177,7 +183,12 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     sim.update(dt);
     for(const e of sim.events){
       if((e.rule==='mud'||e.rule==='mudGrass')&&(e.aFlags&THROWN))earned.add('pixelMud');
-      else if((e.rule==='douse'||e.rule==='quench')&&S.soundT<=0){o.snd('voxelHiss');S.soundT=0.3}
+      else if((e.rule==='douse'||e.rule==='quench'||e.rule==='chill')&&S.soundT<=0){o.snd('voxelHiss');S.soundT=0.3}
+      else if(e.rule==='phase'){
+        const from=MATERIALS[e.from],to=MATERIALS[e.to];
+        if(from.bondType==='metallic'&&from.phase!=='liquid'&&to.phase==='liquid')earned.add('pixelMelt');
+        if(S.soundT<=0&&(to.phase==='gas'||from.glow!==to.glow)){o.snd('voxelHiss');S.soundT=0.5}
+      }
     }
     sim.events.length=0;
     if(sim.burning>0){S.crackleT-=dt;if(S.crackleT<=0){S.crackleT=0.4;o.snd('voxelCrackle',{v:Math.min(1,0.35+sim.burning/80)})}}
@@ -238,6 +249,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
 const ACH=[
   {id:'pixelMud',title:'Mud Pie',desc:'Made mud by throwing water on dirt'},
   {id:'pixelClub',title:'Whittled',desc:'Crafted a club from wood you broke off'},
+  {id:'pixelMelt',title:'Running Metal',desc:'Got a metal hot enough to flow'},
 ];
 const OWN=new Set(ACH.map(a=>a.id));
 

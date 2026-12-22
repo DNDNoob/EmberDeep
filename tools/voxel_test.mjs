@@ -112,6 +112,75 @@ test('the valley is stable when built, with water, trees and a way through',()=>
   assert.ok(Math.abs(body.groundAt(LAYOUT.spawn.x,LAYOUT.spawn.z,GROUND+1)-GROUND)<0.3,'level ground at the arrival point');
 });
 
+/* ---------- chemistry ---------- */
+const hasAll=(G,...names)=>names.reduce((n,name)=>n+tally(G,name),0);
+test('a granite overhang holds while a mud one collapses',()=>{
+  assert.ok(overhang('granite')[1]);assert.ok(!overhang('mud')[1]);
+});
+test('behavior follows from bond and grip',()=>{
+  const m=name=>MATERIALS[MAT[name]];
+  assert.ok(m('granite').hardness>m('mud').hardness&&m('granite').bond>0&&m('mud').bond===0&&m('mud').phase==='powder');
+  assert.ok(m('diamond').hardness>m('granite').hardness&&m('iron').hardness>m('salt').hardness&&m('tin').hardness<m('iron').hardness);
+  assert.equal(m('water').phase,'liquid');assert.equal(m('methane').phase,'gas');
+});
+test('ice melts in the warm',()=>{
+  const G=world();put(G,14,1,14,17,3,17,'ice');
+  const sim=createSim(G,{seed:11});run(sim,60);
+  assert.equal(tally(G,'ice'),0,'ice '+tally(G,'ice'));assert.ok(tally(G,'water')>=18,'water '+tally(G,'water'));
+  assert.equal(sim.pending(),0,'the meltwater rests');
+});
+// a forge bed walled in with firebrick, 6x6 voxels inside
+const forge=()=>{
+  const G=world();G.fill(10,1,10,18,6,18,MAT.firebrick);G.fill(11,2,11,17,6,17,AIR);G.fill(11,1,11,17,2,17,MAT.forgeBed);G.recount();return G;
+};
+test('water boils on the forge and the steam condenses on a cold lid',()=>{
+  const G=forge();G.fill(9,8,9,19,9,19,MAT.stone);G.recount();put(G,11,2,11,17,3,17,'water');
+  const events=run(createSim(G,{seed:12}),45);
+  assert.ok(events.some(e=>e.rule==='phase'&&e.from===MAT.water&&e.to===MAT.steam),'boiled');
+  assert.ok(events.some(e=>e.rule==='phase'&&e.from===MAT.steam&&e.to===MAT.water),'condensed');
+  assert.ok(tally(G,'water')<36,'some boiled away for good');
+});
+test('iron stays solid in a wood fire and melts in the forge, then sets again',()=>{
+  const G=world();G.fill(6,1,6,26,2,26,MAT.wood);G.fill(14,2,14,17,3,17,MAT.iron);G.recount();
+  put(G,13,2,13,18,3,14,'ember');put(G,13,2,17,18,3,18,'ember');
+  const events=run(createSim(G,{seed:13}),40);
+  assert.equal(tally(G,'iron'),9,'iron '+tally(G,'iron'));
+  assert.ok(!events.some(e=>e.rule==='phase'&&e.from===MAT.iron));
+  const F=forge();put(F,12,2,12,15,3,15,'iron');
+  const sim=createSim(F,{seed:14}),hot=run(sim,20);
+  assert.ok(hot.some(e=>e.rule==='phase'&&e.from===MAT.iron&&e.to===MAT.moltenIron),'melted');
+  assert.ok(tally(F,'moltenIron')>0);
+  // lift it off the fire: it freezes back into iron
+  for(let i=0;i<F.n;i++)if(F.ids[i]===MAT.forgeBed)F.write(...F.xyz(i),MAT.firebrick);
+  run(sim,90);
+  assert.equal(tally(F,'moltenIron'),0);assert.equal(tally(F,'iron'),9);assert.equal(sim.pending(),0,'cold iron sleeps');
+});
+test('sand on the forge turns to glass',()=>{
+  const G=forge();put(G,12,2,12,15,3,15,'sand');
+  const sim=createSim(G,{seed:15});run(sim,30);
+  assert.ok(tally(G,'moltenGlass')+tally(G,'glass')>0);
+});
+test('water rusts iron slowly and takes salt away',()=>{
+  const G=world(16,12,16);G.fill(2,1,2,14,4,14,MAT.stone);G.fill(4,2,4,12,4,12,AIR);G.fill(4,1,4,12,2,12,MAT.iron);G.recount();
+  put(G,4,2,4,12,3,12,'water');put(G,5,3,5,7,4,7,'salt');
+  const sim=createSim(G,{seed:16});run(sim,2);const early=tally(G,'rust');run(sim,120);
+  assert.ok(early<10&&tally(G,'rust')>30,'rust '+early+' -> '+tally(G,'rust'));assert.equal(tally(G,'salt'),0);assert.ok(tally(G,'brine')>0);
+});
+test('water left on mud soaks down into the soil',()=>{
+  const G=world(16,12,16);G.fill(1,1,1,15,8,15,MAT.stone);G.fill(2,2,2,14,8,14,AIR);G.fill(2,1,2,14,4,14,MAT.dirt);G.fill(2,4,2,14,5,14,MAT.mud);G.recount();
+  put(G,4,5,4,12,6,12,'water');
+  const sim=createSim(G,{seed:17});run(sim,30);
+  assert.equal(tally(G,'water'),0,'water left '+tally(G,'water'));
+});
+test('a settled world goes back to costing nothing',()=>{
+  const G=buildValley(VS,7),sim=createSim(G,{seed:21}),r=mulberry32(5);
+  assert.equal(sim.pending(),0);
+  for(const [name,x,z] of [['water',0,3],['sand',-3,-3],['ice',2,3],['iron',1,4],['ember',-3.5,3.6],['moltenIron',3,0],['methane',0,0]])
+    G.ball(x,GROUND+1.2,z,0.45,(a,b,c)=>{if(!G.get(a,b,c))G.set(a,b,c,MAT[name],name==='ember'?LOOSE:0,r)});
+  run(sim,240);
+  assert.equal(sim.pending(),0,'still active: '+sim.pending());
+});
+
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----
 console.log('\nvoxel size | grid | build ms | full mesh ms | quads | sim ms/frame avg (max) | remesh ms/frame avg (max) | chunks/frame');
 for(const vs of [0.25,0.125,0.1]){
