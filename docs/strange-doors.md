@@ -225,6 +225,26 @@ to. A room declares which actions it uses (through `roomInput()` and
   sword. Each hit takes one limb. Kill it, then walk back through the door
   behind where you arrived. Leaving before it dies is a retreat.
 
+## Preloading
+
+Rooms are built ahead of time so walking through a door needs no loading screen (`src/door-preload.js`). While the player is on a
+floor, the rooms behind the nearest unused doors (two, or one on Low quality) are built in idle time into a scene of their own
+(`ROOMS.preload` in `src/rooms.js`), their shaders are compiled in the background and one frame is drawn off screen. Floors that load
+behind a loading screen build them there instead. When the player walks in, `ROOMS.start` adopts the preloaded room if the kind and
+seed match, and builds it on the spot otherwise. Rooms that bake scenery first (`warm`) are built once the bake is done.
+
+A new room gets this for free if its `build(ctx)` keeps to its scene:
+
+- Add everything to `group` and change only `ctx.scene` and `ctx.cam`; register cleanup with `onClear`.
+- Talk to the player only through `o` (`o.say`, `o.hud`, `o.phoneApp`, `o.roomEvent`, ...): these are held while the room is
+  built ahead and passed on when the player walks in. Sounds made during the build are dropped, so start ambience in `update`.
+- Put no elements on the page, ask for no microphone and start no timers or network calls in the build; do that on the first
+  `update` instead. Read the player's state (gems, hearts, party) when you need it, not once in the build.
+
+A room that cannot keep to this sets `preload:false` in its descriptor and is built when the player walks in (the Mosquito
+Outpost does, for its panel). `node tools/door_preload_test.mjs` builds every room ahead and checks that it stays quiet and opens
+as built.
+
 ## Preview and check
 
 Start a solo run and call `__game.previewRoom('mirror', 7)` from the
