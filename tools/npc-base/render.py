@@ -50,6 +50,7 @@ cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.ob
 try: sc.view_settings.view_transform = 'Khronos PBR Neutral'    # closer to the game's ACES than Blender's AgX
 except TypeError: sc.view_settings.view_transform = 'Standard'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
+sc.cycles.transparent_max_bounces = 64   # eight hair shells, each seen front and back
 which = sys.argv[-1]
 if which in ('face34', 'profile'):
     cam.location = (0.5, -0.58, 1.64) if which == 'face34' else (0.76, -0.1, 1.63); cam.data.lens = 85

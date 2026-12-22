@@ -188,7 +188,7 @@ def tint(mask, rgb, k=1.0):
     global alb
     m = (mask * k)[:, :, None]
     alb = alb * (1 - m) + alb * np.array(rgb, np.float32) * m
-tint(load_mask('mpfb_lips.jpg'), (0.86, 0.62, 0.62))
+tint(load_mask('mpfb_lips.jpg'), (0.84, 0.66, 0.64))
 tint(load_mask('mpfb_eyelids.jpg'), (0.5, 0.42, 0.4), 1.0)
 tint(load_mask('mpfb_ears.jpg'), (1.0, 0.88, 0.86), 0.6)
 tint(load_mask('mpfb_fingernails.jpg'), (1.08, 1.0, 0.98))
@@ -349,8 +349,8 @@ HT = 512
 hh = np.zeros((HT, HT), np.float32); hcol = np.ones((HT, HT), np.float32)
 hr = np.random.default_rng(31)
 # hairs grow in clumps that lie the same way and end at about the same length, which is what the eye reads as hair at a distance
-for _ in range(540):
-    cx, cy = hr.random(2) * HT; cang = np.pi / 2 + hr.normal(0, 0.3); ctop = 0.5 + 0.5 * hr.random(); cc = 0.8 + 0.35 * hr.random()
+for _ in range(680):
+    cx, cy = hr.random(2) * HT; cang = np.pi / 2 + hr.normal(0, 0.3); ctop = 0.5 + 0.5 * hr.random(); cc = 0.88 + 0.22 * hr.random()
     for _ in range(int(hr.integers(4, 9))):
         x0, y0 = cx + hr.normal(0, 5), cy + hr.normal(0, 5)
         ln = 30 + 45 * hr.random(); ang = cang + hr.normal(0, 0.08); top = ctop * (0.85 + 0.15 * hr.random())
@@ -371,13 +371,13 @@ im.pixels.foreach_set(np.clip(rgba, 0, 1).astype(np.float32).ravel()); im.filepa
 strand_img = im
 
 # eye texture: sclera with a brown iris at the front of each eyeball (UV of the most forward vertex)
-eimg = np.ones((512, 512, 3), np.float32) * np.array([0.86, 0.82, 0.78], np.float32)
+eimg = np.ones((512, 512, 3), np.float32) * np.array([0.76, 0.71, 0.66], np.float32)
 yy, xx = np.mgrid[0:512, 0:512] / 512.0
 cu, cv, ruv = 0.5, 0.5, 0.0062 / 0.03   # iris radius ~6 mm in the front projection
 r = np.hypot(xx - cu, yy - cv) / ruv     # 1 at ~6 mm from the cornea's center
 # the white of the eye: shaded and a little pink toward the corners, as the lids and the socket shade it
 edge = np.clip((r - 1.2) / 1.6, 0, 1)
-eimg = eimg * (1 - 0.35 * edge[:, :, None]) * (1 - edge[:, :, None] * np.array([0.0, 0.1, 0.12], np.float32))
+eimg = eimg * (1 - 0.5 * edge[:, :, None]) * (1 - edge[:, :, None] * np.array([0.0, 0.1, 0.12], np.float32))
 ang = np.arctan2(yy - cv, xx - cu)
 iris = np.clip((1.0 - r) * 6, 0, 1)
 irisc = np.stack([0.32 + 0.08 * np.sin(ang * 23), 0.2 + 0.05 * np.sin(ang * 23), 0.1 + 0.02 * np.sin(ang * 17)], -1) * (0.42 + 0.3 * r[:, :, None])
@@ -424,8 +424,11 @@ def mat(name, color, rough=0.8, tex=None, metal=0.0, normal=None, nstrength=1.0,
         t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = tex
         m.node_tree.links.new(t.outputs['Color'], b.inputs['Base Color'])
         if clip is not None:    # alpha clip: the exporter writes alphaMode MASK with this cutoff
+            va = m.node_tree.nodes.new('ShaderNodeAttribute'); va.attribute_name = 'hair_density'
+            mul = m.node_tree.nodes.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'
+            m.node_tree.links.new(t.outputs['Alpha'], mul.inputs[0]); m.node_tree.links.new(va.outputs['Alpha'], mul.inputs[1])
             mm = m.node_tree.nodes.new('ShaderNodeMath'); mm.operation = 'GREATER_THAN'; mm.inputs[1].default_value = clip
-            m.node_tree.links.new(t.outputs['Alpha'], mm.inputs[0]); m.node_tree.links.new(mm.outputs[0], b.inputs['Alpha'])
+            m.node_tree.links.new(mul.outputs[0], mm.inputs[0]); m.node_tree.links.new(mm.outputs[0], b.inputs['Alpha'])
     if normal is not None:
         t = m.node_tree.nodes.new('ShaderNodeTexImage'); t.image = normal
         nm = m.node_tree.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = nstrength
@@ -538,12 +541,16 @@ def shells(name, face_ids, co, mats, length, droop, em):
     smooth_boundary(base, 10)
     p = getco(base); n = normals_of(base); bnd = boundary_of(base)
     t = ring_dist(base, bnd, 3) ** 0.7
+    dens = 0.4 + 0.6 * ring_dist(base, bnd, 4) ** 0.6          # the hair thins out toward the patch's edge
+    rx, rz = p[:, 0] - em[0], p[:, 2] - em[2]
+    must = ((np.abs(rx) < 0.03) & (rz > -0.078)).astype(float)    # the mustache: shorter, and it hangs over the lip
+    lenk = 1 - 0.4 * must; dro = droop * (1 + 1.5 * must)
     polys = [list(pl.vertices) for pl in base.data.polygons]
     nv = len(p); verts, fs, mi = [], [], []
     for k in range(NSHELL):
         h = (k + 1) / NSHELL
-        q = p + n * (length * h * (0.35 + 0.65 * t))[:, None]
-        q[:, 2] -= droop * h * h * t
+        q = p + n * (length * lenk * h * (0.35 + 0.65 * t))[:, None]
+        q[:, 2] -= dro * h * h * t
         verts.append(q)
         fs += [[v + k * nv for v in pl] for pl in polys]; mi += [k] * len(polys)
     V = np.concatenate(verts)
@@ -553,7 +560,11 @@ def shells(name, face_ids, co, mats, length, droop, em):
     for f in fs:
         for v in f:
             x, y, z = V[v]
-            uvl.data[j].uv = (np.arctan2(x - cx, cy - y) * 0.09 / 0.02, (z - em[2]) / 0.02); j += 1   # the wrap's seam at the back, under the turban
+            uvl.data[j].uv = (np.arctan2(x - cx, cy - y) * 0.09 / 0.016, (z - em[2]) / 0.016); j += 1   # the wrap's seam at the back, under the turban
+    # density in the vertex color's alpha, named hair_density because Cycles keeps 'density' for smoke (the game multiplies the hair texture's alpha by it before the cutoff)
+    ca = m.color_attributes.new('hair_density', 'FLOAT_COLOR', 'POINT')
+    col = np.ones((len(V), 4), np.float32); col[:, 3] = np.tile(dens, NSHELL)
+    ca.data.foreach_set('color', col.ravel())
     o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
     for mt in mats: m.materials.append(mt)
     m.polygons.foreach_set('material_index', mi)
@@ -703,7 +714,7 @@ def bake_ao(body, size=1024):
     for m in body.data.materials:
         n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = ao_img if m.name == 'skin' else dummy
         m.node_tree.nodes.active = n; added.append((m, n))
-    keep = set(final.values()); hidden = []
+    keep = set(v for k, v in final.items() if k not in ('Hair', 'Beard')); hidden = []   # the hair is see-through: it mustn't black out the skin
     for o in sc.objects:      # only the finished parts may shade the skin (MPFB's own figure sits exactly on top of it)
         if o.type == 'MESH' and o not in keep and not o.hide_render: o.hide_render = True; hidden.append(o)
     print('ao bake occluders', sorted(o.name for o in keep), 'hidden', [o.name for o in hidden])
@@ -810,6 +821,22 @@ for o in [rig] + list(final.values()): o.select_set(True)
 bpy.context.view_layer.objects.active = rig
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True, export_skins=True, export_morph=True,
                           export_morph_normal=True, export_animations=False, export_apply=False, export_yup=True,
-                          export_image_format='AUTO', export_materials='EXPORT')
+                          export_image_format='AUTO', export_materials='EXPORT',
+                          export_vertex_color='NAME', export_vertex_color_name='hair_density')
+# the exporter writes a plain white COLOR_0 next to the density (COLOR_1); the game reads COLOR_0, so the density takes its place
+import json, struct
+def density_as_color0(path):
+    b = open(path, 'rb').read()
+    n = struct.unpack('<I', b[12:16])[0]; j = json.loads(b[20:20 + n]); rest = b[20 + n:]
+    moved = 0
+    for me in j['meshes']:
+        for pr in me['primitives']:
+            a = pr['attributes']
+            if 'COLOR_1' in a: a['COLOR_0'] = a.pop('COLOR_1'); moved += 1
+    js = json.dumps(j, separators=(',', ':')).encode(); js += b' ' * (-len(js) % 4)
+    body = struct.pack('<I', len(js)) + b'JSON' + js + rest
+    open(path, 'wb').write(b[:8] + struct.pack('<I', 12 + len(body)) + body)
+    print('density moved to COLOR_0 on', moved, 'primitives')
+density_as_color0(OUT)
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUTDIR, 'base-male.blend'))
 print('wrote', OUT, os.path.getsize(OUT))
