@@ -209,4 +209,4 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
   return S;
 }
 export const SH_GLSL=`uniform vec3 uSH[9];
-vec3 skyLight(vec3 n){return max(vec3(0.0),uSH[0]*0.282095+uSH[1]*0.488603*n.y+uSH[2]*0.488603*n.z+uSH[3]*0.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*0.315392*(3.0*n.z*n.z-1.0)+uSH[7]*1.092548*n.x*n.z+uSH[8]*0.546274*(n.x*n.x-n.y*n.y));}`;
+vec3 skyLight(vec3 n){return vec3(1.06,1.0,0.89)*max(vec3(0.0),uSH[0]*0.282095+uSH[1]*0.488603*n.y+uSH[2]*0.488603*n.z+uSH[3]*0.488603*n.x+uSH[4]*1.092548*n.x*n.y+uSH[5]*1.092548*n.y*n.z+uSH[6]*0.315392*(3.0*n.z*n.z-1.0)+uSH[7]*1.092548*n.x*n.z+uSH[8]*0.546274*(n.x*n.x-n.y*n.y));}`;

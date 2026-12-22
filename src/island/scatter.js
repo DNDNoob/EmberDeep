@@ -50,7 +50,7 @@ export function scatter(T,maps,{seed=7,density=1}={}){
   for(let i=0;i<64;i++){const a=-Math.PI*(0.06+0.88*r()),dx=Math.cos(a),dz=Math.sin(a);if(Math.abs(POOL.x+dx*14-FALL.x)<3.4)continue;let R=10,h0=T.heightAt(POOL.x+dx*R,POOL.z+dz*R);for(;R<24;R+=0.35){const h=T.heightAt(POOL.x+dx*(R+0.35),POOL.z+dz*(R+0.35));if(h>18&&h-h0>0.5&&T.slopeAt(POOL.x+dx*(R+1.2),POOL.z+dz*(R+1.2))<1.3)break;h0=h}
     if(R>=24)continue;const x=POOL.x+dx*(R+0.15),z=POOL.z+dz*(R+0.15);add('vine',x,z,0.9+0.9*r(),{y:T.heightAt(POOL.x+dx*(R+0.9),POOL.z+dz*(R+0.9))-0.15-r()*5*(i&1),yaw:Math.atan2(-dx,-dz)});}
   // boulders: banks, pool rim, rocky shores and a few lone ones on the sand
-  const rk=(x,z,s,sink=0.22)=>{add('rock',x,z,s,{sink:sink*s,tx:(r()-0.5)*0.4,tz:(r()-0.5)*0.4});if(s>0.45)colliders.push([x,z,s*0.86,T.heightAt(x,z)+s*0.95])};
+  const rk=(x,z,s,sink=0.22)=>{if(T.slopeAt(x,z,Math.max(1,s))>0.95)return;add('rock',x,z,s,{sink:sink*s,tx:(r()-0.5)*0.4,tz:(r()-0.5)*0.4});if(s>0.45)colliders.push([x,z,s*0.86,T.heightAt(x,z)+s*0.95])};
   for(let i=0;i<30;i++){const a=r()*6.283,R=POOL.r-0.6+r()*2.0,x=POOL.x+Math.cos(a)*R,z=POOL.z+Math.sin(a)*R*0.98;if(z>POOL.z+4&&Math.abs(x-POOL.x)<5&&r()<0.8)continue;if(T.heightAt(x,z)<9)rk(x,z,0.35+Math.pow(r(),2)*1.5)}
   for(let i=0;i<7;i++)rk(FALL.x+(r()-0.5)*7,FALL.z+5.2+r()*2.5,0.6+r()*0.9,0.3);
   const S=TRAILS.stream;for(let i=2;i<S.length;i++){const p=S[i];for(let k=0;k<3;k++){const w=p[3]+0.2+r()*1.4,sd=r()<0.5?-1:1,q=S[Math.max(0,i-1)],l=Math.hypot(p[0]-q[0],p[1]-q[1])||1,x=p[0]-(p[1]-q[1])/l*sd*w,z=p[1]+(p[0]-q[0])/l*sd*w;if(T.heightAt(x,z)>0.5)rk(x,z,0.18+Math.pow(r(),2.4)*1.05)}if(r()<0.5&&p[2]>0.9)rk(p[0]+(r()-0.5)*p[3]*1.5,p[1]+(r()-0.5)*2,0.22+0.4*r(),0.35)}

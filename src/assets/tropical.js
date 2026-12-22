@@ -10,8 +10,8 @@ import {mulberry32} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
 import {adaptPose} from '../lib/anim.js';
 
-const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
-class Mesher{
+export const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),UP=V(0,1,0);
+export class Mesher{
   constructor(){this.p=[];this.n=[];this.t=[];this.c=[];this.a=[];this.i=[]}
   get count(){return this.p.length/3}
   v(p,n,u,v,c,b,f,ph,k){this.p.push(p.x,p.y,p.z);this.n.push(n.x,n.y,n.z);this.t.push(u,v);this.c.push(c[0],c[1],c[2]);this.a.push(b,f,ph,k);return this.count-1}
@@ -23,11 +23,11 @@ class Mesher{
     g.computeBoundingSphere();g.userData.cards=cards;return g;
   }
 }
-const tint=(c,k,r=0,g=0)=>[c[0]*k*(1+r),c[1]*k*(1+g),c[2]*k];
-const mixc=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
+export const tint=(c,k,r=0,g=0)=>[c[0]*k*(1+r),c[1]*k*(1+g),c[2]*k];
+export const mixc=(a,b,t)=>[lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];
 
 // a round limb along a list of points; r(t) radius, bend(t) wind weight
-function limb(m,pts,r,sides,{col=()=>[0.3,0.25,0.2],bend=()=>0,phase=0,kind=0,uk=1,vk=1,lump=null}={}){
+export function limb(m,pts,r,sides,{col=()=>[0.3,0.25,0.2],bend=()=>0,phase=0,kind=0,uk=1,vk=1,lump=null}={}){
   const T=V(),N=V(),B=V(),q=V(),nn=V();let first=0,len=0;N.set(1,0,0.01);
   for(let i=0;i<pts.length;i++){
     const t=i/(pts.length-1);T.subVectors(pts[Math.min(pts.length-1,i+1)],pts[Math.max(0,i-1)]).normalize();B.crossVectors(T,N).normalize();N.crossVectors(B,T).normalize();if(i)len+=pts[i].distanceTo(pts[i-1]);
@@ -38,7 +38,7 @@ function limb(m,pts,r,sides,{col=()=>[0.3,0.25,0.2],bend=()=>0,phase=0,kind=0,uk
   }
 }
 // a blade with a folded midrib that arches over: w(t) half width, along `dir`, facing `up`
-function blade(m,o,dir,up,L,w,seg,{droop=0.4,fold=0.25,twist=0,col,bend0=0.5,bend1=1,flut=1,phase=0,kind=1,soft=null,curl=0}){
+export function blade(m,o,dir,up,L,w,seg,{droop=0.4,fold=0.25,twist=0,col,bend0=0.5,bend1=1,flut=1,phase=0,kind=1,soft=null,curl=0}){
   const d=dir.clone().normalize(),side=V().crossVectors(d,up).normalize(),n=V().crossVectors(side,d).normalize(),p=o.clone(),nl=V(),nr=V(),q=V(),st=L/seg;let last=-1;
   for(let i=0;i<=seg;i++){
     const t=i/seg,W=w(t),b=lerp(bend0,bend1,t),c=col(t),f=fold+curl*t;
@@ -79,7 +79,7 @@ function palm(seed,lod){
     const nuts=4+(r()*6|0);for(let i=0;i<nuts;i++){const a=i/nuts*TAU+r()*0.6,c=top.clone().add(V(Math.cos(a)*0.25,-0.22-r()*0.2,Math.sin(a)*0.25)),rip=r();ball(m,c,0.115+r()*0.035,1.18,lod?6:10,mixc([0.13,0.19,0.03],[0.33,0.21,0.08],rip),0.18,3)}}
   return m.build();
 }
-function ball(m,c,R,sy,seg,col,bend,kind){
+export function ball(m,c,R,sy,seg,col,bend,kind){
   const n=V(),q=V(),rows=Math.max(4,seg*0.6|0),b0=m.count;
   for(let j=0;j<=rows;j++)for(let i=0;i<=seg;i++){const a=i/seg*TAU,e=j/rows*Math.PI;n.set(Math.sin(e)*Math.cos(a),Math.cos(e),Math.sin(e)*Math.sin(a));q.copy(c).add(V(n.x*R,n.y*R*sy,n.z*R));m.v(q,n,i/seg,j/rows,tint(col,0.8+0.3*(1-j/rows)),bend,0,0,kind)}
   for(let j=0;j<rows;j++)for(let i=0;i<seg;i++){const a=b0+j*(seg+1)+i;m.quad(a,a+1,a+seg+2,a+seg+1)}
@@ -128,7 +128,7 @@ function tree(kind,seed,lod){
   }
   return m.build(lod>0);
 }
-function flower(m,o,up,R,[c0,c1],seg,petals,bend,cup=0.5){
+export function flower(m,o,up,R,[c0,c1],seg,petals,bend,cup=0.5){
   const s=V().crossVectors(up,Math.abs(up.y)>0.95?V(1,0,0):UP).normalize(),t=V().crossVectors(up,s);
   for(let i=0;i<petals;i++){const a=i/petals*TAU,d=V().addScaledVector(s,Math.cos(a)).addScaledVector(t,Math.sin(a)).addScaledVector(up,cup).normalize();blade(m,o,d,up,R,u=>R*0.46*Math.sin(Math.min(1,u*0.86+0.12)*Math.PI),seg,{droop:0.8,fold:0.15,twist:0.25,col:u=>mixc(c1,c0,clamp(u*2.2-0.35,0,1)),bend0:bend,bend1:bend+0.02,flut:0.4,phase:i,kind:2})}
 }
@@ -200,7 +200,7 @@ function starfish(seed,lod){
   for(let j=0;j<M;j++)for(let i=0;i<N;i++){const k=b+j*(N+1)+i;m.quad(k,k+1,k+N+2,k+N+1)}return m.build();
 }
 function driftwood(seed,lod){
-  const r=mulberry32(seed*521+4),m=new Mesher(),L=1.3+2.2*r(),R=0.055+0.07*r(),bone=[0.47,0.42,0.36],P=[];let y=R*0.5,z=0;for(let i=0;i<=8;i++){P.push(V((i/8-0.5)*L,y+R*0.2,z));y+=(r()-0.42)*0.05;z+=(r()-0.5)*0.17}
+  const r=mulberry32(seed*521+4),m=new Mesher(),L=1.3+2.2*r(),R=0.055+0.07*r(),bone=[0.27,0.235,0.20],P=[];let y=R*0.5,z=0;for(let i=0;i<=8;i++){P.push(V((i/8-0.5)*L,y+R*0.2,z));y+=(r()-0.42)*0.05;z+=(r()-0.5)*0.17}
   const o={col:(t,a)=>tint(bone,0.72+0.30*Math.abs(Math.sin(a*5+t*3))),kind:matte,lump:(t,a)=>1+0.12*Math.sin(a*3+t*5)+0.05*Math.sin(a*9-t*14)};limb(m,P,t=>R*(1-0.62*t)*(t<0.02||t>0.98?0.2:1),lod?6:14,o);
   for(let i=0;i<3+r()*3;i++){const k=1+(r()*6|0),a=r()*2-1,e=P[k].clone().add(V((0.2+0.4*r())*(0.6+L*0.2),0.10+0.35*r(),a*0.55));limb(m,[P[k],P[k].clone().lerp(e,0.5).add(V(0,0.05,0.03)),e],t=>R*0.42*(1-0.8*t),lod?4:8,o)}return m.build();
 }

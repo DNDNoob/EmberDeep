@@ -58,8 +58,8 @@ void main(){
   }else if(uL==5){ // rippled sand under the lagoon
     float w=fb(u,2.0,3),r=sin((u.y*11.0+w*1.7+0.25*sin(u.x*12.566))*6.2831853);r=0.5+0.5*r;h=0.25+0.5*pow(r,1.4)+0.1*fb(u,16.0,3);c=mix(vec3(0.63,0.56,0.43),vec3(0.85,0.80,0.66),h+0.2*w);vec4 k=vo(u,vec2(130.0),1.0);c*=0.9+0.2*k.z;
   }else if(uL==6){ // coconut trunk: leaf scars around it, fine vertical splits (u around, v up)
-    float y=u.y*12.0+0.16*fb(vec2(u.x,u.y),4.0,3)+0.05*sin(u.x*12.566),f=fract(y);float ring=smoothstep(0.0,0.10,f)*smoothstep(1.0,0.55,f);float s=fb(vec2(u.x,u.y*0.25),32.0,3);
-    h=0.30+0.42*ring+0.16*s;c=mix(vec3(0.17,0.135,0.105),vec3(0.42,0.37,0.31),clamp(h+0.3*fb(u,4.0,4),0.0,1.0));c=mix(c,vec3(0.34,0.36,0.29),smoothstep(0.12,0.3,fb(u+0.4,4.0,5))*0.45);ro=0.9;
+    float y=u.y*12.0+0.16*fb(vec2(u.x,u.y),4.0,3)+0.05*sin(u.x*12.566),f=fract(y);float ring=mix(0.45,1.0,smoothstep(0.0,0.10,f)*smoothstep(1.0,0.55,f));float s=fb(vec2(u.x,u.y*0.25),32.0,3);
+    h=0.30+0.42*ring+0.16*s;c=mix(vec3(0.13,0.105,0.08),vec3(0.40,0.35,0.29),clamp(h+0.3*fb(u,4.0,4),0.0,1.0));c=mix(c,vec3(0.34,0.36,0.29),smoothstep(0.12,0.3,fb(u+0.4,4.0,5))*0.45);ro=0.9;
   }else if(uL==7){ // jungle bark: vertical ridges with moss
     vec2 w=vec2(u.x+fb(u,3.0,4)*0.06,u.y*0.5);float r=rg(vec2(w.x,fract(w.y)*1.0),10.0,4),f=fb(u,8.0,5);h=0.15+0.7*r+0.2*f;c=mix(vec3(0.07,0.05,0.035),vec3(0.25,0.195,0.14),clamp(h,0.0,1.0));float m=smoothstep(0.02,0.25,fb(u+0.3,4.0,5));c=mix(c,vec3(0.10,0.15,0.035),m*0.65);ro=0.92;
   }else if(uL==8){ // sun-bleached planks along v

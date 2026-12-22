@@ -51,7 +51,7 @@ void main(){
     float dn=in2(p.xz*1.3)+0.5*in2(p.xz*2.9);s.c*=0.92+0.10*nz+0.05*dn;
     // wind ripples on the dry sand, and the line of weed and broken shell the last high tide left
     float dry=smoothstep(0.75,1.3,h+0.3*(nf-0.5))*smoothstep(26.0,7.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*52.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.20*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
-    float wl=h-0.52-0.16*(in2(p.xz*0.16)-0.5)-0.10*(nf-0.5),wr=exp(-wl*wl/0.0011)+0.45*exp(-pow(wl-0.13,2.0)/0.0006);float bit=smoothstep(0.50,0.68,in2(p.xz*vec2(17.0,23.0))*0.6+in2(p.xz*41.0)*0.4);wr*=bit*smoothstep(0.30,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,mix(vec3(0.075,0.052,0.025),vec3(0.16,0.13,0.05),in2(p.xz*60.0)),clamp(wr,0.0,1.0)*0.85);s.a*=1.0-0.4*clamp(wr,0.0,1.0);mixM(m,bh,s,beach,0.35);}
+    float wl=h-0.52-0.16*(in2(p.xz*0.16)-0.5)-0.10*(nf-0.5),wr=exp(-wl*wl/0.0011)+0.45*exp(-pow(wl-0.13,2.0)/0.0006);vec2 wq=p.xz+vec2(in2(p.xz*5.0),in2(p.xz*5.0+9.0))*0.35;float bit=smoothstep(0.52,0.66,abs(in2(wq*9.0)-0.5)<0.075?0.72:0.0+in2(wq*31.0)*0.55+in2(wq*67.0)*0.30);wr*=bit*smoothstep(0.30,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,mix(vec3(0.075,0.052,0.025),vec3(0.16,0.13,0.05),in2(p.xz*60.0)),clamp(wr,0.0,1.0)*0.85);s.a*=1.0-0.4*clamp(wr,0.0,1.0);mixM(m,bh,s,beach,0.35);}
   float path=mk.g*(1.0-beach);if(path>0.01){Mat s=pick2(${LAYER.sand},p.xz,2.0);s.c*=vec3(0.62,0.50,0.38);mixM(m,bh,s,smoothstep(0.15,0.75,path+(nf-0.5)*0.6),0.9);}
   float bed=smoothstep(0.25,0.8,mk.b+(nf-0.5)*0.4)*step(-0.8,h);if(bed>0.01){Mat s=pick2(${LAYER.pebble},p.xz,1.8);mixM(m,bh,s,bed*smoothstep(0.1,1.0,h),0.8);}
   // cliffs: rock on three axes, streaked with moss where water runs
@@ -76,7 +76,7 @@ void main(){
   if(h<1.2&&sh.r>-30.0&&sh.r<6.0){float f,am,lv=sheet(p.xz,f,am),top=-0.09+0.36*am,mx=0.26+0.06*nz;float wet=smoothstep(mx+0.16,mx-0.02,h+0.05*(nf-0.5));
     m.c*=mix(1.0,0.50,wet);ro=mix(ro,0.42,wet);film=smoothstep(top+0.02,top-0.05,h)*(f>0.30?1.0-smoothstep(0.30,0.98,f)*0.75:smoothstep(lv+0.02,lv-0.02,h));film=max(film,wet*0.25);ro=mix(ro,0.07,film);Nd=normalize(mix(Nd,N,film*0.93));}
   float damp=smoothstep(0.05,0.6,mk.b)*step(0.5,h);m.c*=mix(1.0,0.55,damp);ro=mix(ro,0.28,damp*0.8);
-  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p,N,dith):0.0;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
+  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p,N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
   // underwater: sunlight loses red on the way down and gathers into caustics
   vec3 down=vec3(1.0);float wl=p.z>-20.0&&mk.b>0.4&&h>0.6?1e3:0.0;
   if(h<0.0){float q=-h;down=exp(-vec3(0.62,0.070,0.044)*q*1.15);vec3 sd=uSunDir;vec2 o=p.xz+sd.xz/max(sd.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.7,q)*exp(-q*0.10);vis*=mix(1.0,0.60,k);m.c*=mix(vec3(1.0),0.62+ca*1.15,k*vis);ro=0.95;}

@@ -3,12 +3,13 @@ import * as THREE from 'three';
 import {PANO,SH_GLSL} from './sky.js';
 
 export const CASCADES=[13,42,140,430];   // half width in meters of each shadow cascade
+export const LAMPS=12;   // lanterns and the fire: xyz and brightness
 export const createLight=(size)=>{
   const depth=new THREE.DepthTexture(size*2,size*2,THREE.UnsignedIntType);depth.compareFunction=THREE.LessEqualCompare;depth.minFilter=depth.magFilter=THREE.LinearFilter;
   const target=new THREE.WebGLRenderTarget(size*2,size*2,{depthTexture:depth,depthBuffer:true,format:THREE.RedFormat,type:THREE.UnsignedByteType});
   const cams=CASCADES.map(()=>new THREE.OrthographicCamera(-1,1,1,-1,0.1,900));
   const U={uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Vector3()},uSH:{value:Array.from({length:9},()=>new THREE.Vector3())},uShadow:{value:depth},uShM:{value:CASCADES.map(()=>new THREE.Matrix4())},
-    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)}};
+    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0}};
   const bias=new THREE.Matrix4().set(0.5,0,0,0.5,0,0.5,0,0.5,0,0,0.5,0.5,0,0,0,1),v=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),fw=new THREE.Vector3();
   const L={U,target,cams,size};
   // fit cascade i in front of the camera, snapped to whole texels so edges do not crawl
@@ -29,14 +30,14 @@ float ih(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return f
 float in2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(ih(i),ih(i+vec2(1,0)),f.x),mix(ih(i+vec2(0,1)),ih(i+vec2(1,1)),f.x),f.y);}
 float ifb(vec2 p){return in2(p)*0.5+in2(p*2.03+7.1)*0.27+in2(p*4.1+3.3)*0.15+in2(p*8.3+1.7)*0.08;}`;
 export const LIGHT=`
-uniform vec3 uSunDir,uSunCol,uCamPos,uHazeCol,uWindV;uniform sampler2DShadow uShadow;uniform mat4 uShM[4];uniform sampler2D uEnv;uniform float uTime,uFrame,uShade,uHazeK;
+uniform vec3 uSunDir,uSunCol,uCamPos,uHazeCol,uWindV;uniform sampler2DShadow uShadow;uniform mat4 uShM[4];uniform sampler2D uEnv;uniform float uTime,uFrame,uShade,uHazeK,uLampK;uniform vec4 uLamp[${LAMPS}];vec3 gP=vec3(0.0,1e4,0.0);
 ${SH_GLSL}
 ${PANO}
 float ign(vec2 p){p+=5.588238*mod(uFrame,32.0);return fract(52.9829189*fract(0.06711056*p.x+0.00583715*p.y));}
 float shTap(vec3 q,int c){vec2 o=vec2(c&1,c>>1)*0.5;return texture(uShadow,vec3(clamp(q.xy*0.5,0.0012,0.4988)+o,q.z));}
 // sun visibility: 1 lit, 0 shaded
 float sunVis(vec3 p,vec3 n,float dither){
-  float s=1.0;const float R[4]=float[4](13.0,42.0,140.0,430.0);
+  gP=p;  float s=1.0;const float R[4]=float[4](13.0,42.0,140.0,430.0);
   for(int c=0;c<4;c++){
     vec3 q=(uShM[c]*vec4(p+n*R[c]*0.0022*(1.0-0.6*max(dot(n,uSunDir),0.0)),1.0)).xyz;vec2 e=abs(q.xy-0.5);float m=max(e.x,e.y);
     if(m<0.485-0.03*dither){
@@ -49,6 +50,11 @@ float sunVis(vec3 p,vec3 n,float dither){
 float cloudShade(vec3 p){vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,0.15)*p.y*-1.0)/210.0+uTime*0.006*vec2(1.0,0.4);float n=in2(q)*0.6+in2(q*2.1+5.0)*0.28+in2(q*4.7+1.0)*0.12;return mix(1.0,smoothstep(0.66,0.46,n),uShade*0.62);}
 vec3 envAt(vec3 d,float rough){vec3 e=d;e.y=abs(e.y)*0.98+0.01;return textureLod(uEnv,panoUV(normalize(e)),rough*6.0).rgb;}
 float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.0)+1.0;return a2/(3.14159265*d*d);}
+// warm lamplight gathered at the last shaded point; wrap softens it for leaves and cloth
+vec3 lamps(vec3 n,vec3 v,float ro,float wrap,out float sp){
+  vec3 s=vec3(0.0);sp=0.0;if(uLampK<0.001)return s;
+  for(int i=0;i<${LAMPS};i++){vec3 l=uLamp[i].xyz-gP;float d2=dot(l,l);if(d2>650.0)continue;float k=uLamp[i].w/(d2+0.05)*smoothstep(650.0,200.0,d2);l*=inversesqrt(d2);float nl=max((dot(n,l)+wrap)/(1.0+wrap),0.0);s+=k*nl;sp+=k*nl*min(ggx(max(dot(n,normalize(l+v)),0.0),max(ro*ro,0.03)),12.0)*0.06;}
+  return s*vec3(1.0,0.50,0.17)*uLampK;}
 // opaque surface: albedo, normal, view, roughness, f0, ambient occlusion, sun visibility
 vec3 shade(vec3 al,vec3 n,vec3 v,float ro,float f0,float ao,float vis){
   float nl=max(dot(n,uSunDir),0.0),nv=max(dot(n,v),0.02);vec3 h=normalize(uSunDir+v);float nh=max(dot(n,h),0.0),vh=max(dot(v,h),0.0);
@@ -56,6 +62,7 @@ vec3 shade(vec3 al,vec3 n,vec3 v,float ro,float f0,float ao,float vis){
   vec3 c=al*(uSunCol*nl*vis+skyLight(n)*ao)+uSunCol*vis*nl*sp;
   float Fr=f0+(max(1.0-ro,f0)-f0)*pow(1.0-nv,5.0);vec3 r=reflect(-v,n);
   float so=clamp(pow(nv+ao,exp2(-16.0*a-1.0))-1.0+ao,0.0,1.0);
+  float ls;c+=al*lamps(n,v,ro,0.0,ls);c+=vec3(1.0,0.50,0.17)*uLampK*ls*(f0*8.0+0.4);
   return c+mix(envAt(r,ro),skyLight(r),ro*ro)*Fr*so*smoothstep(-0.5,0.15,r.y);
 }
 // leaves: light comes through from behind, and the waxy top catches the sky
@@ -65,7 +72,7 @@ vec3 shadeLeaf(vec3 al,vec3 tr,vec3 n,vec3 v,float ro,float ao,float vis){
   c+=tr*uSunCol*vis*(back*0.85+glow*0.55)+tr*skyLight(-n)*ao*0.38;
   vec3 h=normalize(uSunDir+v);float a=ro*ro,F=0.04+0.96*pow(1.0-max(dot(v,h),0.0),5.0);
   c+=uSunCol*vis*max(d,0.0)*min(ggx(max(dot(n,h),0.0),a)*F*0.8,4.0);
-  float Fr=0.04+(1.0-ro)*0.5*pow(1.0-nv,5.0);vec3 r=reflect(-v,n);c+=skyLight(r)*Fr*ao*smoothstep(-0.4,0.3,r.y);return c;
+  float Fr=0.04+(1.0-ro)*0.5*pow(1.0-nv,5.0);vec3 r=reflect(-v,n);c+=skyLight(r)*Fr*ao*smoothstep(-0.4,0.3,r.y);float ls;c+=(al+tr*0.35)*lamps(n,v,ro,0.5,ls);return c;
 }
 // humid sea air between the eye and a point
 vec3 haze(vec3 c,vec3 p){

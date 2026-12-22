@@ -11,6 +11,7 @@ import {scatter} from './scatter.js';
 import {createPlants} from './plants.js';
 import {createFalls} from './falls.js';
 import {createIsles} from './isles.js';
+import {createProps} from './props.js';
 
 export const QUALITY={
   low:{pano:[2048,512],steps:45,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:10,scale:0.75,taps:6,plants:0.35},
@@ -42,7 +43,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   const plants=W.plants=createPlants(renderer,{light,maps,textures:tex,items:life.items,quality:Q.plants,scene,shadowScene});
   {let i=0;for(const _ of plants.build()){void _;end();await breathe(0.5+0.25*Math.min(1,i++/120),'plants');begin()}}
   W.beforeShadow=(i,c)=>plants.shadow(i,c);W.beforeView=c=>plants.view(c,eye);
-  const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene});
+  const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene}),props=W.props=createProps({light,maps,textures:tex,T,scene,shadowScene,wet});
   // plain three.js lights, only for guests made of standard materials (other players)
   const key=new THREE.DirectionalLight(0xffffff,1),fill=new THREE.HemisphereLight(0xffffff,0x887755,1);scene.add(key,key.target,fill);
   const syncSky=()=>{U.uSunDir.value.copy(W.keyDir);U.uSunCol.value.copy(W.keyCol);for(let i=0;i<9;i++)U.uSH.value[i].copy(sky.sh[i]);
@@ -50,7 +51,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   // hour: sun elevation and azimuth in degrees (azimuth 0 looks at the peak, 90 is to its right)
   W.setSun=(el,az)=>{
     const e=el*Math.PI/180,a=az*Math.PI/180,s=new THREE.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e)),m=new THREE.Vector3(-0.45,0.62,0.55).normalize();
-    const night=Math.min(1,Math.max(0,(-el-2)/8));sky.setSun(s,m,0.030*night);W.night=night;W.elev=el;
+    const night=Math.min(1,Math.max(0,(-el-2)/8));sky.setSun(s,m,0.030*night);W.night=night;W.elev=el;W.lampK=Math.min(1,Math.max(0,(9-el)/10));
     const day=el>-3;W.keyDir=day?s:m;W.keyCol=day?sky.sunCol.clone():sky.moonCol.clone();sky.viewU.uStars.value=night;
   };
   W.bakeSky=async()=>{begin();sky.begin();for(;;){const d=sky.step(2);if(d)break;end();await breathe(0.5+0.0*0,'sky');begin()}syncSky();end()};
@@ -66,7 +67,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
     ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);
     caus.update(t);ocean.update(t);
-    for(const f of W.updaters)f(dt,t,cam,eye,look);
+    props.update(t,W.lampK??0);for(const f of W.updaters)f(dt,t,cam,eye,look);
     // sun shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
     for(let i=0;i<4;i++){
@@ -87,7 +88,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
   };
   W.finishLoad=()=>{end()};
-  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,post,falls,isles])d.dispose();for(const m of Object.values(maps))m.dispose?.();ground.geo.dispose();ground.mesh.material.dispose();ground.shadow.material.dispose();W.plants?.dispose();end()};
+  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,post,falls,isles,props])d.dispose();for(const m of Object.values(maps))m.dispose?.();ground.geo.dispose();ground.mesh.material.dispose();ground.shadow.material.dispose();W.plants?.dispose();end()};
   end();W.begin=begin;W.end=end;
   return W;
 }
