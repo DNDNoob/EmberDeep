@@ -14,7 +14,7 @@ assert.equal(spotted(eye,forward,[0,1.6,-13]),false);
 assert.equal(spotted(eye,forward,[0,1.6,-4],3),false);
 assert.equal(spotted(eye,[0,0,-2],[0,1.6,-2]),true);
 
-assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen','siegeGrunt','siegeRunner','siegeBrute','siegeGuard']);
+assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen','floodwarden','siegeGrunt','siegeRunner','siegeBrute','siegeGuard']);
 for(const [id,mob] of Object.entries(ROOM_MOBS)){
   assert.equal(typeof mob.name,'string');
   assert.ok(mob.name.length>1,id);
@@ -39,12 +39,15 @@ assert.deepEqual(readResearchArchive(structuredClone(restored)),restored);
 const earlier=readResearchArchive(restored.slice(0,-2));
 assert.deepEqual(earlier.slice(0,-2),restored.slice(0,-2));
 assert.deepEqual(earlier.slice(-2),current.slice(-2));
-// a save made before the newest creatures existed still loads, Riddler research and all
-const beforeSiege=newResearchArchive('old-save').slice(0,RIDDLER_TYPE+1);
+// a save made before the siege creatures existed still loads, Riddler and Floodwarden research and all
+const floodSlot=ROOM_RESEARCH.find(mob=>mob.id==='floodwarden').type;
+const beforeSiege=newResearchArchive('old-save').slice(0,floodSlot+1);
 beforeSiege[RIDDLER_TYPE].counts[0]=1;
+beforeSiege[floodSlot].counts[0]=1;
 const reread=readResearchArchive(beforeSiege);
 assert.ok(reread,'older save with Riddler research loads');
 assert.equal(reread[RIDDLER_TYPE].counts[0],1);
+assert.equal(reread[floodSlot].counts[0],1);
 restored[ROOM_RESEARCH[0].type].trial={origin:1,won:false};
 assert.equal(readResearchArchive(restored),null);
 

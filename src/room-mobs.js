@@ -20,6 +20,7 @@ export const ROOM_MOBS={
   rootwalker:{name:'Rootwalker',room:'stillwood'},
   'honey-bear':{name:'The Honey Runner',room:'stillwood'},
   'stillwood-queen':{name:'Still Wood Bee Queen',room:'stillwood'},
+  floodwarden:{name:'The Floodwarden',room:'lampWorks'},
   siegeGrunt:{name:'Ember Grunt',room:'keepSiege'},
   siegeRunner:{name:'Ember Runner',room:'keepSiege'},
   siegeBrute:{name:'Ember Brute',room:'keepSiege'},

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {rangerModel} from './assets/characters.js';
-import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel} from './assets/creatures.js';
+import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel,floodwardenModel} from './assets/creatures.js';
 import {siegeGruntModel,siegeRunnerModel,siegeBruteModel,siegeGuardModel} from './assets/siege.js';
 
 const SIEGE={siegeGrunt:[siegeGruntModel,1.1],siegeRunner:[siegeRunnerModel,1.1],siegeBrute:[siegeBruteModel,0.86],siegeGuard:[siegeGuardModel,1.05]};
@@ -150,7 +150,7 @@ export function roomMobExhibit(id){
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():SIEGE[id]?SIEGE[id][0]():null;
+    id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():SIEGE[id]?SIEGE[id][0]():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -168,6 +168,10 @@ export function roomMobExhibit(id){
   }else if(id==='woodland-rabbit')model.scale.setScalar(1.63);
   else if(id==='pond-frog')model.scale.setScalar(4);
   else if(id==='rootwalker')model.scale.setScalar(0.28);
+  else if(id==='floodwarden'){
+    model.scale.setScalar(0.3);
+    model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0,yaw:0.7*Math.sin(time*0.5),pitch:0.15,glare:0.15+0.15*Math.sin(time*1.7)});
+  }
   else if(id==='honey-bear'){model.scale.setScalar(0.58);model.position.y=0.045}
   else if(id==='stillwood-queen'){
     model.scale.setScalar(3.6);
