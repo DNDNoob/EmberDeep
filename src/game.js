@@ -986,7 +986,7 @@ function buildMesh(F,preview=false){
   const quad=(p,n,uv,layer)=>{for(const i of[0,1,2,0,2,3])v.push(p[i][0],p[i][1],p[i][2],n[0],n[1],n[2],uv[i][0],uv[i][1],layer)};
   const wallQuad=FD.wallQuad?.(F,quad)??quad;
   const wall=(x,y)=>x<0||y<0||x>=W||y>=H?!(dock&&x===dock.tx-dock.fx&&y===dock.tz-dock.fz):g[y*W+x]===1;
-  const fr=F.forest,room=F.safe?.room;
+  const fr=F.forest,room=F.safe?.room,open=fr||!!FD.openSky&&!!F.seen;   // open: no walls or ceiling under the sky (passing looks keep plain walls)
   const topAt=(x,z)=>room&&F.safeMask[z*W+x]&&z>=room.front?SANCTUARY_HEIGHT:
     FD.topAt?.(F,x,z,WALL_H)??Y;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
@@ -1000,8 +1000,8 @@ function buildMesh(F,preview=false){
       quad([[x,0,y],[x+1,0,y],[x+1,0,y+1],[x,0,y+1]],[0,1,0],fu,1+pk);
     }
     // The sky is open above the hedges. Only pockets and the sanctuary keep a ceiling.
-    if(!fr||pk||indoor)quad([[x,top,y],[x+1,top,y],[x+1,top,y+1],[x,top,y+1]],[0,-1,0],fu,(pk?4:F.panelAt[y*W+x]===2?6:F.panelAt[y*W+x]?4:2)+pk);
-    if(fr&&!pk&&!indoor)continue;
+    if(!open||pk||indoor)quad([[x,top,y],[x+1,top,y],[x+1,top,y+1],[x,top,y+1]],[0,-1,0],fu,(pk?4:F.panelAt[y*W+x]===2?6:F.panelAt[y*W+x]?4:2)+pk);
+    if(open&&!pk&&!indoor)continue;
     const uvHeight=FD.uvHeight?.(F,WALL_H)??Y,uvTop=1-top/uvHeight;
     if(dock)FD.dockWall?.(F,{dock,x,y,top,uvTop,quad,Y,WALL_H});
     if(wall(x+1,y))wallQuad([[x+1,0,y],[x+1,0,y+1],[x+1,top,y+1],[x+1,top,y]],[-1,0,0],[[y,1],[y+1,1],[y+1,uvTop],[y,uvTop]],pk);
@@ -1105,6 +1105,7 @@ function buildMesh(F,preview=false){
   geo.setAttribute('position',new THREE.BufferAttribute(pos,3));geo.setAttribute('normal',new THREE.BufferAttribute(nor,3));geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));
   geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,mats);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
+  FD.decorate?.(F,mesh,{Q,UT});   // a floor's own scenery hangs off the world mesh, so it travels and is freed with it
   // A passing landing only needs this mesh. Do not touch the playable world.
   if(preview)return mesh;
   installWorldMesh(F,mesh);
@@ -9463,6 +9464,8 @@ function render(t,fieldPhoto=false){
       L.fog=[a0+.006,a1+.014,a2+.026];
       scene.fog.density=.076*(F.fogK||1);
     }
+    const air=floorDef(F.kind).air?.(F);   // a floor with its own sky sets its own light and haze
+    if(air){L.amb=air.amb;L.fog=air.fog;scene.fog.density=air.density}
     {const ak=F.back?2.5:LK.amb;ambLight.color.setRGB(L.amb[0]*ak,L.amb[1]*ak,L.amb[2]*ak)}
     scene.fog.color.setRGB(L.fog[0],L.fog[1],L.fog[2]);
     if(scene.environment)scene.environmentIntensity=typeof AT.env==='function'?AT.env(pl):AT.env??LK.env;}
@@ -10653,6 +10656,7 @@ function landingView(floor,world,copyGeometry=false){
   const angle=yaw+Math.PI/2,k=1/liftScale;
   mesh.rotation.y=angle;mesh.scale.setScalar(k);
   mesh.position.set(-k*(Math.cos(angle)*ex+Math.sin(angle)*ez),0,-k*(-Math.sin(angle)*ex+Math.cos(angle)*ez));
+  for(const c of world.children)if(c.userData.landing)mesh.add(c.clone());
   group.add(mesh);
   return group;
 }

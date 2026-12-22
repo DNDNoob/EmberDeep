@@ -1,4 +1,4 @@
-// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, cavern, maze).
+// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, glass, cavern, maze).
 // game.js asks floorDef(F.kind) for a hook instead of branching on the kind, so a new floor type is one new file here plus one line below.
 // Workflow and the checklist: docs/floors.md. Start from src/floors/_template.js. `node tools/floor_check.mjs` enforces it.
 //
@@ -36,12 +36,17 @@
 //   cameraCeiling(F,x,z,y), noClipAt(F,tx,ty), mobBlocked(F,x,z)
 // Meshes (buildMesh/installWorldMesh)
 //   ceiling(F), topAt(F,x,z,wallH), mesh(F,c), ownsMesh(mesh), disposeMesh(mesh)
+//   openSky              no stone walls or ceilings are built (the floor's scenery stands in for them; collision is still the grid)
+//   decorate(F,mesh,{Q,UT})   adds this floor's scenery as children of the world mesh (ownsMesh/disposeMesh free it);
+//                        children with userData.landing also show in the lift's view of the floor
+//   air(F) -> {amb,fog,density}   ambient light, fog color and fog density instead of the biome's
 import arena from './arena.js';
 import archive from './archive.js';
 import castle from './castle.js';
 import haunted from './haunted.js';
 import back from './back.js';
 import forest from './forest.js';
+import glassForest from './glass.js';
 import cave from './cave.js';
 import cavern from './cavern.js';
 import dark from './dark.js';
@@ -50,7 +55,7 @@ import maze from './maze.js';
 export {mazeLayout} from './maze.js';
 export {genHaunted,groundskeeper} from './haunted.js';
 
-export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,cavern,maze];
+export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,glassForest,cavern,maze];
 const BY_KIND=new Map(ORDER.map(d=>[d.kind,d]));
 export const FLOOR_KINDS=ORDER.map(d=>d.kind);
 export const floorDef=kind=>BY_KIND.get(kind)||maze;

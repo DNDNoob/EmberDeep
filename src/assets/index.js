@@ -69,6 +69,7 @@ export const ASSETS = {
   'cave-spike':    {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveSpike(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'stalagmite (flip it for a stalactite), height 1; The Great Caverns'},
   'cave-column':   {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveColumn(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'floor-to-ceiling stone column, height 1; The Great Caverns'},
   'cave-crystals': {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveCrystals(seed), glow({color: 0x66d8e8})), note: 'glowing crystal cluster, height 1; The Great Caverns'},
+  'glass-tree': {group: 'prop', build: ({variant = 0, seed = 1} = {}) => P.glassTreeModel({kind: P.GLASS_TREE_KINDS[variant % 4], seed, hue: ['aqua', 'lilac', 'ice', 'mint'][variant % 4]}), note: 'Glass Forest tree of cut crystal with its bed of shards: variant 0 birch, 1 spire, 2 willow, 3 sapling; pose(t,{glint})'},
   orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
   hoverbike: {group: 'prop', build: () => B.hoverbikeModel(), note: 'rideable hoverbike for surface exploration after exiting the ship; pose(t,{speed,hover})'},
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),

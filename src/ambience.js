@@ -335,6 +335,15 @@ registerAmbience('forest',{bed:8,level:0.72,echo:{time:0.55,fb:0.35,tone:2200,mi
   {every:[28,70],vol:[0.2,0.5],echo:0.6,play:a=>{a.tone({f:420,f2:330,dur:0.5,amp:0.06,att:0.08});a.tone({f:400,f2:300,dur:0.7,amp:0.05,att:0.1,when:0.7})}},
   {every:[30,80],vol:[0.1,0.35],echo:0.4,play:a=>{a.tick({f:1800,q:2,dur:0.02,amp:0.1});a.tick({f:900,q:1,dur:0.03,amp:0.07,when:0.03})}}]});
 
+// the Glass Forest (F.kind==='glass'): thin high wind, and the trees ringing against each other
+registerAmbience('glass',{bed:7,level:0.6,echo:{time:0.42,fb:0.45,tone:5200,mix:0.75},beds:[
+  {type:'noise',filter:{type:'bandpass',freq:620,q:0.8},gain:0.04,mod:[{target:'gain',rate:0.05,depth:0.6,walk:true},{target:'freq',rate:0.035,depth:0.45}]},
+  {type:'noise',filter:{type:'bandpass',freq:2900,q:14},gain:0.012,mod:[{target:'gain',rate:0.08,depth:0.8,walk:true},{target:'freq',rate:0.03,depth:0.25,walk:true}]},
+  {type:'osc',wave:'sine',freq:523,gain:0.004,mod:[{target:'gain',rate:0.06,depth:0.9,walk:true}]}],shots:[
+  {every:[4,11],vol:[0.15,0.7],echo:[0.4,0.9],play:a=>{let w=0;for(let i=0,n=1+((Math.random()*3)|0);i<n;i++){a.ping({f:a.pick([1568,1760,2093,2349,2637]),dur:1.5,amp:0.03,when:w,glass:true});w+=a.rand(0.08,0.35)}}},
+  {every:[12,28],vol:[0.15,0.45],echo:0.3,play:a=>a.gust({f:a.rand(1400,2600),q:3,dur:a.rand(1.5,3),amp:0.03})},
+  {every:[35,80],vol:[0.15,0.4],echo:0.8,play:a=>{a.tone({f:784,dur:4,amp:0.022,swell:true});a.tone({f:1175,dur:4,amp:0.012,swell:true,when:0.4})}}]});
+
 /* ---------- debug hook (exposed on window.__game.amb) ---------- */
 export const amb={
   get key(){return cur?cur.key:null},
