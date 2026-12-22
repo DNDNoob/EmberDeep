@@ -17,6 +17,7 @@ import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as W from './factory.js';
 import {stone,glow} from '../lib/materials.js';
+import * as L from './landscape.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -98,6 +99,13 @@ export const ASSETS = {
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
+
+// open-country scenery (landscape.js)
+ASSETS['mountain-range']={group:'prop',build:(o={})=>L.mountainRangeModel(o),note:'snowy ridgelines that ride with the camera as a horizon backdrop; Still Wood, High Meadow'};
+ASSETS['sky-dome']={group:'prop',build:(o={})=>L.skyDomeModel(o),note:'daytime sky with sun and drifting clouds, a backdrop; High Meadow'};
+ASSETS['grass-tuft']={group:'prop',build:(o={})=>L.grassTuftModel(o),note:'a light clump of meadow grass for instancing (daylit, sways)'};
+ASSETS['flower-tuft']={group:'prop',build:(o={})=>L.flowerTuftModel(o),note:'a patch of small wildflowers of one color for instancing (daylit, sways)'};
+ASSETS.butterfly={group:'creature',build:(o={})=>L.butterflyModel(o),note:'a tiny butterfly; pose(t,{speed}) flaps; High Meadow scenery, harmless'};
 
 // furnishings (furnishings.js): the room builder's set dressing, one entry each
 for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};

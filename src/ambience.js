@@ -344,6 +344,17 @@ registerAmbience('glass',{bed:7,level:0.6,echo:{time:0.42,fb:0.45,tone:5200,mix:
   {every:[12,28],vol:[0.15,0.45],echo:0.3,play:a=>a.gust({f:a.rand(1400,2600),q:3,dur:a.rand(1.5,3),amp:0.03})},
   {every:[35,80],vol:[0.15,0.4],echo:0.8,play:a=>{a.tone({f:784,dur:4,amp:0.022,swell:true});a.tone({f:1175,dur:4,amp:0.012,swell:true,when:0.4})}}]});
 
+// the High Meadow floor (F.kind==='meadow'): a soft wind, a stream somewhere below, small birds
+registerAmbience('meadow',{bed:8,level:0.8,echo:{time:0.38,fb:0.25,tone:3200,mix:0.35},beds:[
+  {type:'noise',filter:{type:'bandpass',freq:360,q:0.6},gain:0.045,mod:[{target:'gain',rate:0.06,depth:0.7,walk:true},{target:'freq',rate:0.04,depth:0.5}]},
+  {type:'noise',filter:{type:'highpass',freq:4200,q:0.5},gain:0.004,mod:[{target:'gain',rate:0.25,depth:0.8,walk:true}]},
+  {type:'noise',filter:{type:'bandpass',freq:1100,q:1.2},gain:0.012,mod:[{target:'freq',rate:5,depth:0.5,walk:true},{target:'gain',rate:3,depth:0.4,walk:true}]},
+  {type:'noise',filter:{type:'bandpass',freq:2500,q:4},gain:0.006,mod:[{target:'freq',rate:7,depth:0.4,walk:true},{target:'gain',rate:2,depth:0.6,walk:true}]}],shots:[
+  {every:[3,8],vol:[0.2,0.6],echo:0.3,play:a=>{const f=a.rand(2600,3600),n=2+(a.rand(0,3)|0);for(let i=0;i<n;i++)a.tone({f:f*a.rand(0.9,1.1),f2:f*a.rand(1.1,1.35),dur:0.07,amp:0.035,att:0.01,when:i*0.13})}},
+  {every:[7,19],vol:[0.15,0.45],echo:0.45,play:a=>{const f=a.rand(1900,2400);a.tone({f,f2:f*0.98,dur:0.28,amp:0.04,att:0.05});a.tone({f:f*0.8,f2:f*0.79,dur:0.4,amp:0.035,att:0.05,when:0.36})}},
+  {every:[14,30],vol:[0.2,0.5],play:a=>{const f=a.rand(3800,4600);for(let i=0;i<10;i++)a.tone({f:f+(i%2)*500,f2:f+(i%2)*300,dur:0.045,amp:0.022,att:0.008,when:i*0.06})}},
+  {every:[9,22],vol:[0.2,0.6],play:a=>a.gust({f:a.rand(500,900),f2:a.rand(900,1600),q:0.8,dur:a.rand(2,3.5),amp:0.035})}]});
+
 /* ---------- debug hook (exposed on window.__game.amb) ---------- */
 export const amb={
   get key(){return cur?cur.key:null},
