@@ -78,7 +78,7 @@ crease under the lower lid and the fold from the nose to the mouth. The creases 
 the finished head. Hair and beard are eight shells over a texture of clumped hairs lying down the skin, tiled every 1.6 cm. Each shell vertex carries a
 density in its color's alpha (the attribute `hair_density`; Cycles keeps `density` for smoke) that thins the hair toward the patch's
 edge; the build moves it to `COLOR_0` after export, where the game multiplies the texture's alpha by it before the cutoff. The
-mustache is shorter and hangs over the lip. The hair doesn't take part in the skin's AO bake, and `render.py` allows 64 transparent
+mustache is shorter and hangs over the lip. The eyebrows are shells too (hairs lying across, 4 mm long) over a fainter painted brow. The hair doesn't take part in the skin's AO bake, and `render.py` allows 64 transparent
 bounces, or the stacked shells render black. `render.py` also takes `face34` and `profile` for side views.
 
 The build's main dials are at the top of `build_base.py`: `BASE` (MPFB's macros for the shared figure) and `STATES` (which macros,

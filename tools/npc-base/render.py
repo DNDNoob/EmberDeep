@@ -1,5 +1,5 @@
 # Preview renders of the built body in Ossi's colors (Cycles, CPU).
-# Run: python -I tools/npc-base/render.py -- OUT_DIR face|face34|profile|body   (reads OUT_DIR/base-male.blend, writes OUT_DIR/render_<which>.png)
+# Run: python -I tools/npc-base/render.py -- OUT_DIR face|face34|profile|eyes|body   (reads OUT_DIR/base-male.blend, writes OUT_DIR/render_<which>.png)
 import bpy, sys, math, os
 OUTDIR = os.path.abspath(sys.argv[-2])
 from mathutils import Vector
@@ -27,7 +27,7 @@ for m in bpy.data.materials:
         px[:, :3] *= np.array(OSSI['skin'], np.float32)
         im2 = bpy.data.images.new('skin_t', im.size[0], im.size[1]); im2.pixels.foreach_set(px.ravel()); im2.pack(); t.image = im2
         b.inputs['Subsurface Weight'].default_value = 0.15
-    elif m.name[:4] in ('hair', 'bear') and m.name[-1].isdigit():
+    elif m.name[:4] in ('hair', 'bear', 'brow') and m.name[-1].isdigit():
         k = int(m.name[-1]); tinted(m, tuple(c * (0.62 + 0.38 * k / 7) for c in OSSI['hair']))
     elif m.name in OSSI:
         tinted(m, OSSI[m.name])
@@ -52,7 +52,10 @@ except TypeError: sc.view_settings.view_transform = 'Standard'
 sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.device = 'CPU'; sc.cycles.use_denoising = True
 sc.cycles.transparent_max_bounces = 64   # eight hair shells, each seen front and back
 which = sys.argv[-1]
-if which in ('face34', 'profile'):
+if which == 'eyes':
+    cam.location = (0.16, -0.52, 1.66); cam.data.lens = 135; sc.render.resolution_x = 800; sc.render.resolution_y = 400
+    cam.rotation_euler = (Vector((0, -0.1, 1.635)) - cam.location).to_track_quat('-Z', 'Y').to_euler()
+elif which in ('face34', 'profile'):
     cam.location = (0.5, -0.58, 1.64) if which == 'face34' else (0.76, -0.1, 1.63); cam.data.lens = 85
     sc.render.resolution_x = 640; sc.render.resolution_y = 640
     cam.rotation_euler = (Vector((0, -0.08, 1.63)) - cam.location).to_track_quat('-Z', 'Y').to_euler()

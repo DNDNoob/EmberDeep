@@ -230,18 +230,20 @@ def brow_w(p, eye, side):
     if not (-0.022 < lx < 0.03): return 0
     thick = 0.0078 * (1.0 - 0.4 * max(0, lx) / 0.03)
     return float(np.clip(1.0 - abs(dz) / thick, 0, 1))
+brow_faces = []          # the faces that also get brow hairs (shells), where the brow is thick enough
 for i in body_faces:
     f = faces[i]; p = C[list(f)].mean(0)
     w = max(brow_w(p, eyeL, 1 if eyeL[0] > 0 else -1), brow_w(p, eyeR, 1 if eyeR[0] > 0 else -1))
     if w <= 0: continue
+    if w > 0.04: brow_faces.append(i)
     bd.polygon([(u * TEX, (1 - v) * TEX) for u, v in face_uv[i]], fill=int(255 * w))
 browimg = browimg.filter(ImageFilter.GaussianBlur(3))
 brow = np.asarray(browimg, np.float32)[::-1] / 255.0   # blender images are bottom-up
 streak = np.clip(rng.standard_normal((TEX, TEX)).astype(np.float32) * 0.5 + 0.6, 0, 1)
 streak = np.asarray(Image.fromarray((streak * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(2)), np.float32) / 255
 brow = np.clip(brow * (0.6 + 0.7 * streak), 0, 1)
-alb = alb * (1 - brow[:, :, None] * 0.88)
-print('brow texels', int((brow > 0.2).sum()))
+alb = alb * (1 - brow[:, :, None] * 0.75)          # a shadow of the brow under its hairs
+print('brow texels', int((brow > 0.2).sum()), 'brow faces', len(brow_faces))
 
 # ---------------- hair and beard regions (decided on the base shape) ----------------
 def mask_at(mask, uv):
@@ -380,7 +382,11 @@ edge = np.clip((r - 1.2) / 1.6, 0, 1)
 eimg = eimg * (1 - 0.5 * edge[:, :, None]) * (1 - edge[:, :, None] * np.array([0.0, 0.1, 0.12], np.float32))
 ang = np.arctan2(yy - cv, xx - cu)
 iris = np.clip((1.0 - r) * 6, 0, 1)
-irisc = np.stack([0.32 + 0.08 * np.sin(ang * 23), 0.2 + 0.05 * np.sin(ang * 23), 0.1 + 0.02 * np.sin(ang * 17)], -1) * (0.42 + 0.3 * r[:, :, None])
+# iris: fine radial fibers, a lighter ring of flecks round the pupil (the collarette) and a darker rim
+fib = 0.5 + 0.5 * periodic_noise(512, 1.2, 51)
+fib = fib * 0.6 + 0.4 * (0.5 + 0.5 * np.sin(ang * 61 + 4 * periodic_noise(512, 8, 52)))
+coll = np.exp(-((r - 0.5) / 0.08) ** 2)
+irisc = np.stack([0.30 + 0.1 * fib + 0.12 * coll, 0.19 + 0.06 * fib + 0.07 * coll, 0.09 + 0.02 * fib + 0.02 * coll], -1) * (0.45 + 0.3 * r[:, :, None])
 irisc = irisc * (1 - 0.6 * np.clip((r - 0.82) / 0.18, 0, 1))[:, :, None]          # a dark ring at the iris's edge
 eimg = eimg * (1 - iris[:, :, None]) + irisc * iris[:, :, None]
 pupil = np.clip((0.38 - r) * 12, 0, 1)
@@ -451,6 +457,7 @@ MTRIM = mat('trim', (0.5, 0.4, 0.3), 0.8, cloth_c, normal=cloth_n)
 NSHELL = 8    # every material keeps distinct settings: the compressor merges identical ones, and the game colors them by name
 MHAIR = [mat('hair%d' % k, (0.16, 0.11, 0.08), 0.66, strand_img, clip=0.1 + 0.75 * k / NSHELL) for k in range(NSHELL)]
 MBEARD = [mat('beard%d' % k, (0.16, 0.11, 0.08), 0.68, strand_img, clip=0.1 + 0.75 * k / NSHELL) for k in range(NSHELL)]
+MBROW = [mat('brow%d' % k, (0.16, 0.11, 0.08), 0.64, strand_img, clip=0.12 + 0.7 * k / NSHELL) for k in range(NSHELL)]
 
 def normals_of(obj):
     obj.data.update()
@@ -535,15 +542,15 @@ def ring_dist(obj, bnd, rings=3):
         front = nxt
     return d / rings
 
-def shells(name, face_ids, co, mats, length, droop, em):
+def shells(name, face_ids, co, mats, length, droop, em, across=False, smooth=10):
     """Stacked copies of a patch of skin, each a little further out, alpha-clipped higher: short hair, seen from any side."""
     base, used = make_obj(name + '_base', face_ids, co, [])
-    smooth_boundary(base, 10)
+    smooth_boundary(base, smooth)
     p = getco(base); n = normals_of(base); bnd = boundary_of(base)
     t = ring_dist(base, bnd, 3) ** 0.7
     dens = 0.4 + 0.6 * ring_dist(base, bnd, 4) ** 0.6          # the hair thins out toward the patch's edge
     rx, rz = p[:, 0] - em[0], p[:, 2] - em[2]
-    must = ((np.abs(rx) < 0.03) & (rz > -0.078)).astype(float)    # the mustache: shorter, and it hangs over the lip
+    must = ((np.abs(rx) < 0.03) & (rz > -0.078) & (rz < -0.03)).astype(float)    # the mustache: shorter, and it hangs over the lip
     lenk = 1 - 0.4 * must; dro = droop * (1 + 1.5 * must)
     polys = [list(pl.vertices) for pl in base.data.polygons]
     nv = len(p); verts, fs, mi = [], [], []
@@ -560,7 +567,8 @@ def shells(name, face_ids, co, mats, length, droop, em):
     for f in fs:
         for v in f:
             x, y, z = V[v]
-            uvl.data[j].uv = (np.arctan2(x - cx, cy - y) * 0.09 / 0.016, (z - em[2]) / 0.016); j += 1   # the wrap's seam at the back, under the turban
+            u_, v_ = np.arctan2(x - cx, cy - y) * 0.09 / 0.016, (z - em[2]) / 0.016   # the wrap's seam at the back, under the turban
+            uvl.data[j].uv = (v_ * 1.6, u_ * 1.6) if across else (u_, v_); j += 1          # brows: hairs lie across, finer
     # density in the vertex color's alpha, named hair_density because Cycles keeps 'density' for smoke (the game multiplies the hair texture's alpha by it before the cutoff)
     ca = m.color_attributes.new('hair_density', 'FLOAT_COLOR', 'POINT')
     col = np.ones((len(V), 4), np.float32); col[:, 3] = np.tile(dens, NSHELL)
@@ -684,6 +692,7 @@ def build_parts(co):
     # short hair below the wrap and a trimmed beard: shells of strands over the skin
     parts['Hair'] = shells('Hair', hair_faces, co, MHAIR, 0.007, 0.0, em)
     parts['Beard'] = shells('Beard', beard_faces, co, MBEARD, 0.010, 0.003, em)
+    parts['Brows'] = shells('Brows', brow_faces, co, MBROW, 0.004, 0.0006, em, across=True, smooth=3)
     return parts
 
 # Google's GNM head: the face, skull and ears take the shape of a GNM head (tools/npc-base/gnm-head-identity.json), the neck
@@ -714,7 +723,7 @@ def bake_ao(body, size=1024):
     for m in body.data.materials:
         n = m.node_tree.nodes.new('ShaderNodeTexImage'); n.image = ao_img if m.name == 'skin' else dummy
         m.node_tree.nodes.active = n; added.append((m, n))
-    keep = set(v for k, v in final.items() if k not in ('Hair', 'Beard')); hidden = []   # the hair is see-through: it mustn't black out the skin
+    keep = set(v for k, v in final.items() if k not in ('Hair', 'Beard', 'Brows')); hidden = []   # the hair is see-through: it mustn't black out the skin
     for o in sc.objects:      # only the finished parts may shade the skin (MPFB's own figure sits exactly on top of it)
         if o.type == 'MESH' and o not in keep and not o.hide_render: o.hide_render = True; hidden.append(o)
     print('ao bake occluders', sorted(o.name for o in keep), 'hidden', [o.name for o in hidden])
