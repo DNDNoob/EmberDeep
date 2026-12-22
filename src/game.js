@@ -10152,8 +10152,8 @@ for(const form of overrideForms)form.addEventListener('submit',event=>{
 });
 resetOverrideForms();
 
-// The lift only goes as deep as the party has reached. The admin override keeps the old 40-floor reach for testing.
-const liftReach=reached=>adminOverride?Math.max(40,reached):Math.max(1,reached);
+// The lift only goes as deep as the party has reached.
+const liftReach=reached=>Math.max(1,reached);
 const liftFloorLimit=()=>liftReach(deepest);
 const defaultLiftFloor=()=>liftResume?R.depth:URL_DEPTH||+$('startSel').value||1;
 const validLiftDepth=depth=>Number.isSafeInteger(depth)&&depth>=1;
