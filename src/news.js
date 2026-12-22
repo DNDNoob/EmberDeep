@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-22',title:'Some assembly required',body:'A new strange door has turned up, and it looks like it was put together from a great many tiny pieces. Behind it, things do not always stay the way you found them.'},
   {date:'2026-12-17',title:'Market talk carries',body:'In the desert market, friends standing nearby now overhear your conversations with the locals, and you hear theirs. Each of you hears it in your own languages: clear if you speak it, gibberish if you don\'t. Some tongues have a sound all their own, so keep an ear out for the brass trader by the gate.'},
   {date:'2026-12-16',title:'A door that builds rooms',body:'There is a new door in the lobby, north of the Fabricator. Describe a room to it, watch it build while you wander the lobby, and step inside once its light comes on. Playing with friends? Everyone in the lobby can walk in and explore the room together.'},
   {date:'2026-12-16',title:'Sharper Fabricator props',body:'Props from short prompts now come out closer to what you asked for. The Fabricator plans each part\'s shape (column, slab, disk and so on) and places the parts with a learned layout.'},

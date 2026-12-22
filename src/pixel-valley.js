@@ -1,0 +1,157 @@
+// The Pixelated World Engine's first scene, the data half (src/door-rooms/pixelWorld.js draws it): a small seeded valley built into a voxel grid,
+// the pack of supplies the player carries, and the workbench recipes. No THREE here, so tools/voxel_test.mjs runs it in Node.
+import {createGrid} from './voxel/grid.js';
+import {MATERIALS,MAT,AIR} from './voxel/materials.js';
+import {mulberry32} from './lib/rng.js';
+import {smoothstep,TAU} from './lib/math.js';
+
+export const SIZE={x:24,y:10,z:24};
+export const GROUND=3;   // the height of the valley floor, meters
+export const LAYOUT={
+  spawn:{x:0,z:9},
+  entrance:{x:0,z:10.4},
+  exit:{x:0,z:-10.2},
+  bench:{x:2.6,z:6.6},
+  pond:{x:4.6,z:-3.6,r:2.3},
+  sand:{x:-3.4,z:-5.8,r:2},
+  dirt:{x:0.9,z:-2.8,r:1.5},
+  outcrop:{x:-7.2,z:-0.6,r:2.6},
+  trees:[{x:-3.6,z:3.6},{x:6.8,z:2.2},{x:-6.2,z:-6.6},{x:7.6,z:-8}],
+};
+
+// the voxel size for the game's quality setting (rooms see it as low / ao), or a ?pixels=0.2 override from the address bar
+export function voxelSize({low=false,high=false,search=''}={}){
+  const m=/[?&]pixels=([0-9.]+)/.exec(search),v=m?+m[1]:NaN;
+  if(v>0)return Math.min(0.5,Math.max(0.08,v));
+  return low?0.25:high?0.1:0.125;
+}
+
+export function buildValley(vs,seed=7){
+  const rng=mulberry32(seed>>>0||1);
+  const G=createGrid({sx:Math.round(SIZE.x/vs),sy:Math.round(SIZE.y/vs),sz:Math.round(SIZE.z/vs),vs,ox:-SIZE.x/2,oy:0,oz:-SIZE.z/2});
+  const {sx,sy,sz,ids}=G,L=LAYOUT;
+  // smooth value noise for the lay of the land
+  const lat=Array.from({length:17*17},()=>rng());
+  const noise=(x,z)=>{
+    const u=(x+12)/1.6,v=(z+12)/1.6,i=Math.max(0,Math.min(15,Math.floor(u))),j=Math.max(0,Math.min(15,Math.floor(v))),a=smoothstep(0,1,u-i),b=smoothstep(0,1,v-j);
+    const n=(p,q)=>lat[p+17*q];
+    return(n(i,j)*(1-a)+n(i+1,j)*a)*(1-b)+(n(i,j+1)*(1-a)+n(i+1,j+1)*a)*b;
+  };
+  const dist=(x,z,p)=>Math.hypot(x-p.x,z-p.z);
+  const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.pond)-L.pond.r));
+  const heightAt=(x,z)=>{
+    const edge=Math.max(Math.abs(x),Math.abs(z)),rim=smoothstep(9.6,11.8,edge)*(1.6+noise(z,x)*1.4)*smoothstep(1.2,3,Math.min(dist(x,z,L.entrance),dist(x,z,L.exit)));
+    return GROUND+(noise(x,z)-0.45)*0.7*flat(x,z)+rim;
+  };
+  G.heightAt=heightAt;
+  const cellsUp=h=>Math.max(0,Math.min(sy,Math.round(h/vs)));
+  const bedrock=Math.max(1,cellsUp(0.25)),level=cellsUp(GROUND-0.12);
+  for(let z=0;z<sz;z++)for(let x=0;x<sx;x++){
+    const wx=G.ox+(x+0.5)*vs,wz=G.oz+(z+0.5)*vs,col=(y0,y1,id)=>{for(let y=Math.max(0,y0);y<y1;y++)ids[x+sx*(z+sz*y)]=id};
+    const top=cellsUp(heightAt(wx,wz));
+    col(0,bedrock,MAT.bedrock);
+    const pd=dist(wx,wz,L.pond);
+    if(pd<L.pond.r){   // a stone bowl full of water
+      const bed=Math.min(level-1,cellsUp(GROUND-0.25-1.0*(1-(pd/L.pond.r)**2)));
+      col(bedrock,bed,MAT.stone);col(bed,level,MAT.water);continue;
+    }
+    col(bedrock,top-cellsUp(0.75),MAT.stone);
+    col(Math.max(bedrock,top-cellsUp(0.75)),top,MAT.dirt);
+    col(top-1,top,MAT.grass);
+    if(pd<L.pond.r+0.55)col(bedrock,top,MAT.stone);   // a stony shore keeps the water off the soil
+    else if(dist(wx,wz,L.sand)<L.sand.r*(0.85+0.3*noise(wx*3,wz*3)))col(top-cellsUp(0.5),top,MAT.sand);
+    else if(dist(wx,wz,L.dirt)<L.dirt.r*(0.8+0.4*noise(wx*2,wz*2)))col(top-1,top,MAT.dirt);
+  }
+  const stamped=[];
+  const put=(x,y,z,id,over=false)=>{
+    if(!G.inBounds(x,y,z))return;const i=x+sx*(z+sz*y);
+    if(ids[i]===AIR||over&&MATERIALS[ids[i]].hardness!==Infinity){ids[i]=id;stamped.push(i)}
+  };
+  const block=(x0,y0,z0,x1,y1,z1,id,over=true)=>{   // world box
+    const a=G.cellOf(x0,y0,z0),b=G.cellOf(x1-1e-6,y1-1e-6,z1-1e-6);
+    for(let y=a[1];y<=b[1];y++)for(let z=a[2];z<=b[2];z++)for(let x=a[0];x<=b[0];x++){
+      if(!G.inBounds(x,y,z))continue;const i=x+sx*(z+sz*y);if(over||ids[i]===AIR)ids[i]=id;
+    }
+  };
+  // the outcrop: a lumpy stone hill with a shelf jutting out of one side
+  {const o=L.outcrop;
+    G.ball(o.x,GROUND-0.3,o.z,o.r,(x,y,z,d)=>{const c=G.center(x,y,z);if(d<o.r*(0.78+0.34*noise(c[0]*2.3+c[1],c[2]*2.3-c[1])))put(x,y,z,MAT.stone,true)});
+    block(o.x,GROUND+1.55,o.z-0.9,o.x+o.r+0.7,GROUND+1.95,o.z+0.9,MAT.stone);
+    block(o.x-0.6,GROUND,o.z-0.6,o.x+0.6,GROUND+1.95,o.z+0.6,MAT.stone);
+    for(let k=0;k<10;k++)G.ball(o.x+1+rng()*2.6,heightAt(o.x+2,o.z)+0.05,o.z+(rng()-0.5)*4,0.16+rng()*0.14,(x,y,z)=>put(x,y,z,MAT.gravel));
+  }
+  // trees: a trunk, a few limbs and clumps of leaves, every piece joined face to face
+  const limb=(a,b,r,id)=>{
+    const rad=Math.max(r,vs*0.55),len=Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]),n=Math.ceil(len/(vs*0.5))+1;
+    let prev=null;
+    for(let k=0;k<=n;k++){
+      const p=a.map((v,q)=>v+(b[q]-v)*k/n),c=G.cellOf(...p);
+      if(prev){const w=prev.slice();for(let q=0;q<3;q++)while(w[q]!==c[q]){w[q]+=Math.sign(c[q]-w[q]);put(w[0],w[1],w[2],id,true)}}else put(...c,id,true);
+      prev=c;
+      if(k%2===0)G.ball(p[0],p[1],p[2],rad,(x,y,z)=>put(x,y,z,id,true));
+    }
+  };
+  const clump=(p,r)=>G.ball(p[0],p[1],p[2],r,(x,y,z,d)=>{if(d<r*0.6||rng()<0.72)put(x,y,z,MAT.leaf)});
+  for(const t of L.trees){
+    const g=heightAt(t.x,t.z),h=2.1+rng()*0.8,head=[t.x+(rng()-0.5)*0.3,g+h,t.z+(rng()-0.5)*0.3];
+    const limbs=[];
+    for(let k=0;k<3;k++){
+      const f=0.55+k*0.13,from=[t.x+(head[0]-t.x)*f,g+h*f,t.z+(head[2]-t.z)*f],a=k*TAU/3+rng()*1.2,reach=0.8+rng()*0.6;
+      const to=[from[0]+Math.cos(a)*reach,from[1]+0.25+rng()*0.45,from[2]+Math.sin(a)*reach];
+      limbs.push(to);limb(from,to,0.09,MAT.wood);
+    }
+    limb([t.x,g-0.4,t.z],head,0.19+rng()*0.05,MAT.wood);
+    for(const p of limbs)clump(p,0.55+rng()*0.25);
+    clump([head[0],head[1]+0.3,head[2]],0.9+rng()*0.25);
+  }
+  // a fallen branch by the path, ready to pick up
+  limb([-1.9,heightAt(-1.9,6.4)+0.1,6.4],[-0.9,heightAt(-0.9,6.9)+0.1,6.9],0.1,MAT.wood);
+  // the doorway you came in by, and the door out: nothing can break them
+  const doorway=(p,closed)=>{
+    const g=GROUND,t=Math.max(vs,0.25);
+    for(const side of [-1,1])block(p.x+side*(0.6+t/2)-t/2,g-0.5,p.z-t/2,p.x+side*(0.6+t/2)+t/2,g+2.3,p.z+t/2,MAT.doorframe);
+    block(p.x-0.6-t,g+2.3,p.z-t/2,p.x+0.6+t,g+2.3+t,p.z+t/2,MAT.doorframe);
+    block(p.x-0.6,g-0.5,p.z-t/2,p.x+0.6,g,p.z+t/2,MAT.doorframe);
+    if(!closed)return;
+    block(p.x-0.6,g,p.z-t/2,p.x+0.6,g+2.3,p.z+t/2-vs*0.5,MAT.doorleaf);
+    block(p.x+0.3,g+0.95,p.z+t/2-vs*0.5,p.x+0.3+vs,g+0.95+vs,p.z+t/2+vs*0.5,MAT.doorknob);
+  };
+  doorway(L.entrance,false);doorway(L.exit,true);
+  // the workbench stands on a footing that cannot be dug out from under it
+  block(L.bench.x-0.75,0,L.bench.z-0.4,L.bench.x+0.75,GROUND,L.bench.z+0.4,MAT.doorframe);
+  // whatever the seed left hanging in the air is taken away, so nothing falls until the player does something
+  for(let loose=G.unsupported(stamped);loose.length;loose=G.unsupported(stamped))for(const i of loose)ids[i]=AIR;
+  G.recount();
+  return G;
+}
+
+/* ---------- supplies and the workbench ---------- */
+export const HANDFUL=0.045;   // cubic meters in one handful, the same at every resolution
+export const CLUB_HITS=15;
+export const RECIPES=[
+  {id:'club',name:'CLUB',needs:{wood:2},gives:{tool:'club'}},
+  {id:'firewood',name:'FIREWOOD',needs:{wood:1},gives:{supply:'firewood',n:2}},
+];
+export function createPack(){
+  const amounts=new Map();   // supply name -> handfuls (firewood: pieces), in the order they were first picked up
+  const P={amounts,selected:'',club:0};
+  P.have=name=>amounts.get(name)||0;
+  P.list=()=>[...amounts.keys()].filter(k=>P.have(k)>0.001);
+  const fix=()=>{const l=P.list();if(!l.includes(P.selected))P.selected=l[0]||''};
+  P.add=(name,n)=>{if(n>0){amounts.set(name,P.have(name)+n);if(!P.selected)P.selected=name}};
+  P.take=(name,n)=>{const got=Math.min(n,P.have(name));amounts.set(name,P.have(name)-got);if(P.have(name)<=0.001)amounts.delete(name);fix();return got};
+  P.cycle=(dir=1)=>{const l=P.list();if(l.length)P.selected=l[(l.indexOf(P.selected)+dir+l.length)%l.length];return P.selected};
+  // voxels broken, by material id, as supplies in handfuls
+  P.gather=(counts,vs)=>{
+    for(const [id,n] of Object.entries(counts)){const y=MATERIALS[id].yields;if(y)P.add(y,n*vs**3/HANDFUL)}
+  };
+  P.can=r=>Object.entries(r.needs).every(([k,n])=>P.have(k)>=n-1e-6);
+  P.craft=r=>{
+    if(!P.can(r))return false;
+    for(const [k,n] of Object.entries(r.needs))P.take(k,n);
+    if(r.gives.tool==='club')P.club=CLUB_HITS;
+    if(r.gives.supply){P.add(r.gives.supply,r.gives.n);P.selected=r.gives.supply}
+    return true;
+  };
+  return P;
+}

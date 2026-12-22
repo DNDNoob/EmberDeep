@@ -16,8 +16,9 @@ import neonride from './neonride.js';
 import rangerOverlook from './rangerOverlook.js';
 import bazaar from './bazaar.js';
 import built from './built.js';
+import pixelWorld from './pixelWorld.js';
 
-export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar,built];
+export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar,built,pixelWorld];
 
 export const DOOR_KINDS=Object.fromEntries(ROOM_DEFS.map(def=>[def.id,def]));
 // doors a maze floor can hold: lobbyOnly rooms are entered from a lobby station (src/room-builder/) and never rotate onto a floor or into the Door Archive
