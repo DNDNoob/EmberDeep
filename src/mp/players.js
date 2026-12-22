@@ -24,7 +24,7 @@ defineMessages('players',{
   }},
   sdr:{from:'any',handle(m,from,ctx){
     const {inRun,say,p}=ctx;
-    if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':p.name+' was buried in the glass kiln',3);
+    if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':m.r==='riddleFloor'?p.name+' trusted the wrong stone':m.r==='lampWorks'?p.name+' was caught in the Floodwarden\'s light':p.name+' was buried in the glass kiln',3);
   }},
   warp:{from:'any',handle(m,from,ctx){
     const {R,inRun,mpDescend,p}=ctx;
