@@ -244,7 +244,7 @@ function genFloor(seedStr,depth,look){
   let lay=FD.layout?FD.layout(layoutCtx):null;
   if(FD.layout&&!lay){kind='maze';FD=floorDef(kind)}   // a cavern too small to use becomes a maze
   lay=lay||mazeLayout(layoutCtx);
-  let {g,stx,sty,cells}=lay;const RL=lay.RL||null;
+  let {g,stx,sty,cells}=lay;const RL=lay.RL||null,spots=lay.shards||null;   // a layout may name its own exit and shard tiles
   const LM=FD.carve?FD.carve({g,W,seedStr,depth}):null;   // a landmark (archive hall, castle) carved before the sanctuary
   let RT=null;   // what a later carve adds (the forest's creek and roots)
   const reserved=(x,z)=>LM?.reserved(x,z)||RT?.reserved(x,z)||!!RL&&RL.layer[z*W+x]!==-1;   // nothing is fixed to the turning rings (or the middle room, whose walls turn)
@@ -289,6 +289,7 @@ function genFloor(seedStr,depth,look){
   for(const c of cells){const dd=d0[idx(c[0],c[1])];if(dd>best){best=dd;ex=c[0];ey=c[1]}}
   if(BA){ex=cw;ey=1}
   if(RL){ex=RL.c;ey=RL.c}   // the way down is in the middle
+  if(lay.exit)[ex,ey]=lay.exit;
   let cand=cells.filter(c=>!(c[0]===stx&&c[1]===sty)&&!(c[0]===ex&&c[1]===ey));
   // shards: spread out with farthest-point sampling on walking distance
   const minD=new Int32Array(W*H).fill(1e9);
@@ -296,7 +297,9 @@ function genFloor(seedStr,depth,look){
   addField(stx,sty);addField(ex,ey);
   const items=[];
   const put=(type,c)=>items.push({type,tx:c[0],ty:c[1],x:c[0]+0.5,z:c[1]+0.5,got:false,ph:rng()*6.28});
-  for(let s=0;s<(BA?0:3);s++){
+  if(spots){for(const c of spots){put('shard',c);addField(c[0],c[1])}
+    cand=cand.filter(c=>!spots.some(q=>q[0]===c[0]&&q[1]===c[1]))}
+  for(let s=0;s<(BA||spots?0:3);s++){
     let bi=0,bv=-1;
     for(let i=0;i<cand.length;i++){const v=minD[idx(cand[i][0],cand[i][1])]+rng()*2;if(v>bv){bv=v;bi=i}}
     const c=cand.splice(bi,1)[0];put('shard',c);addField(c[0],c[1]);
@@ -369,13 +372,13 @@ function genFloor(seedStr,depth,look){
       discs:[[wx-nx*0.03,wz-nz*0.03,0.24],[wx+nz*0.38,wz-nx*0.38,0.07],[wx-nz*0.38,wz+nx*0.38,0.07]]};   // the stand's middle and both posts, for collision
   }
   {const r=rng(),wt=depth===1?'map':r<0.4?'map':r<0.75?'delver':null;
-    if(wt&&pool.length&&!BA){const c=pool.pop(),w={type:wt,x:c[0]+0.5,z:c[1]+0.5,ph:rng()*6.28,used:false,gift:ri(3),tip:ri(6)};
+    if(wt&&pool.length&&!BA&&!FD.peaceful){const c=pool.pop(),w={type:wt,x:c[0]+0.5,z:c[1]+0.5,ph:rng()*6.28,used:false,gift:ri(3),tip:ri(6)};
       for(const d of DIRS)if(g[idx(c[0]+d[0],c[1]+d[1])]===1){w.ox=d[0]*0.27;w.oz=d[1]*0.27;w.wy=Math.atan2(-d[1],-d[0]);break}
       npcs.push(w)}}
   take('gem',Math.round(nCells/6));
   // spike traps
   const traps=[];
-  if(depth>=2&&!BA){
+  if(depth>=2&&!BA&&!FD.peaceful){
     let tc;
     if(FD.trapCells)tc=FD.trapCells({g,W,H,safeMask,d0,idx});
     else tc=corr.filter(c=>d0[idx(c[0],c[1])]>3&&g[idx(c[0],c[1])]===0&&!(door&&Math.abs(c[0]-door.tx)+Math.abs(c[1]-door.ty)<=2));
@@ -496,7 +499,7 @@ function genFloor(seedStr,depth,look){
       }
     }
     for(let i=dc.length-1;i>0;i--){const j=(dr()*(i+1))|0;const t=dc[i];dc[i]=dc[j];dc[j]=t}
-    const plan=doorPlan(seedStr,depth),want=BA||RL?0:plan.count;
+    const plan=doorPlan(seedStr,depth),want=BA||RL||FD.peaceful?0:plan.count;
     const place=gap=>{for(const c of dc){
       if(sdoors.length>=want)break;
       if(sdoors.some(q=>Math.abs(q.tx-c[0])+Math.abs(q.ty-c[1])<gap))continue;
@@ -507,7 +510,7 @@ function genFloor(seedStr,depth,look){
     const own=doorDisguises();
     for(const D of sdoors){const k=DOOR_KINDS[D.kind]||{};D.look=k.disguise?(own[(dr()*own.length)|0]||'wood'):(k.look||'wood')}}
   // someone who looks like a neighbor, and is not one. Drawn last, from its own dice and a spare cell, so the rest of the floor stays the same as it always was for a seed.
-  if(depth>=2&&!BA){const lr=mulberry32(hashStr(seedStr+'#lurk'+depth)),ok=pool.filter(c=>!traps.some(q=>q.tx===c[0]&&q.ty===c[1])&&!sdoors.some(q=>q.tx===c[0]&&q.ty===c[1]));
+  if(depth>=2&&!BA&&!FD.peaceful){const lr=mulberry32(hashStr(seedStr+'#lurk'+depth)),ok=pool.filter(c=>!traps.some(q=>q.tx===c[0]&&q.ty===c[1])&&!sdoors.some(q=>q.tx===c[0]&&q.ty===c[1]));
     if(lr()<0.7&&ok.length){const c=ok[(lr()*ok.length)|0],guise=lr()<0.4?'delver':'map';
       npcs.push({type:'lurk',guise,x:c[0]+0.5,z:c[1]+0.5,ph:lr()*6.28,gift:0,tip:0,
         gx:c[0],gy:c[1],px:-1,py:-1,stare:0,aggro:false,face:lr()*6.28,hitT:0,used:true})}}
@@ -542,7 +545,7 @@ function genFloor(seedStr,depth,look){
           seen:new Uint8Array(W*H),dist:d0,bi,biome:B,...(forest?{forest:true,fo:{seed:seedStr,depth}}:{}),
           ...(BA?{boss:BA,music:'silent',bossWalls:bossLayoutAt(BA.i,'#').length>0}:{}),...(RL?{rings:RL}:{}),   // no floor music in an arena: the fight brings its own
           name:BA?BOSSES[BA.i].arena:FD.genTitle||FD.title||BIOMES[bi].name};
-  if(LM||RT)FD.extend(floor,{carved:LM||RT,items,sconces,B});   // this kind's own data and items
+  if(LM||RT)FD.extend(floor,{carved:LM||RT,items,sconces,B,seed:seedStr+'#'+depth});   // this kind's own data and items
   if(sanctuaryEntrance){
     attachSanctuary(floor,sanctuaryEntrance);
     floor.dist=bfs(floor.g,W,floor.H,stx,sty);
@@ -975,7 +978,7 @@ function buildMesh(F,preview=false){
     FD.afterDock?.(F);
   }
   const dock=F.lift;
-  const own=FD.mesh?.(F);   // a floor that is one hand-built mesh (the haunted house)
+  const own=FD.mesh?.(F,{Q});   // a floor that is one hand-built mesh (the haunted house, the meadow)
   if(own){
     if(preview)return own;
     installWorldMesh(F,own);return;
@@ -2570,7 +2573,17 @@ const clearPrompt=()=>{hudCache.prompt='';$('prompt').textContent=''};
 function openTalk(n){
   if(state!=='play')return;
   if(TS&&Math.hypot(TS.x-P.x,TS.z-P.z)<3.5&&(!FX.pitchDone||n.type==='keeper')){const l=FX.pitchDone?'The Keeper will not trade while that salesman is hovering.':'Ah ah ah, I am not finished!';say(FX.pitchDone?l:'Salesman: "'+l+'"',2.5);speak(l,{speaker:FX.pitchDone?'keeper':'salesman'});sfx('seal');return}
-  state='talk';talk={npc:n,sel:0,line:null,opts:[]};
+  beginTalk({npc:n,sel:0,line:null,opts:[]});
+}
+// a plain question in the talk panel, nobody speaking: the meadow's "descend or stay" (the second answer is picked already, and leaving means it)
+function openDescendChoice(ask){
+  if(state!=='play')return;
+  beginTalk({sel:1,opts:[],choice:{title:ask.title,text:ask.text,opts:[
+    {label:ask.go,sub:'Take the stair to the next floor',cost:'',fn:()=>{closeTalk();mpSend({k:'down',d:R.depth+1});descend()}},
+    {label:ask.stay,sub:'Step off and back on when you are ready',cost:'',leave:true,fn:closeTalk}]}});
+}
+function beginTalk(t){
+  state='talk';talk=t;
   if(document.pointerLockElement){talk.relock=true;document.exitPointerLock()}
   clearPrompt();$('talk').classList.remove('hidden');
   touch.mx=touch.my=0;touch.stickId=null;touch.lookId=null;touch.jump=touch.crouch=false;$('stickBase').style.display=$('stickKnob').style.display='none';
@@ -2584,6 +2597,7 @@ function closeTalk(){
 }
 function buildTalk(){
   if(talk.inv){invBuild();return}
+  if(talk.choice){paintTalk(talk.choice.title,talk.choice.text,talk.choice.opts);return}
   const n=talk.npc,T=NPC[n.type],o=[];
   let text='';
   if(n.type==='keeper'){
@@ -2625,9 +2639,12 @@ function buildTalk(){
       n.used=true;if(n.gift===0)P.flash++;else if(n.gift===1){P.fuel=Math.min(100,P.fuel+50);lowFuelSaid=false}else{wallet+=8;store.set('wallet',wallet)}sfx('gem')}});
   }
   o.push({label:'Leave',sub:'',cost:'',leave:true,fn:closeTalk});
-  talk.opts=o;if(talk.sel>=o.length)talk.sel=o.length-1;
-  $('talkName').textContent=T.name;$('talkText').textContent=text;
+  paintTalk(T.name,text,o);
   if(talk.voiced!==text){talk.voiced=text;speak(text,{speaker:NPC_SPEAKER[n.type]||n.type})}
+}
+function paintTalk(name,text,o){
+  talk.opts=o;if(talk.sel>=o.length)talk.sel=o.length-1;
+  $('talkName').textContent=name;$('talkText').textContent=text;
   $('talkPurse').textContent='● '+wallet+' gems · Level '+plLevel();
   const box=$('talkOpts');box.innerHTML='';
   o.forEach((q,i)=>{if(q.head){const h=document.createElement('div');h.className='tgrp';h.textContent=q.head;box.appendChild(h)}
@@ -6622,7 +6639,7 @@ function installFloor(depth,nextFloor,prepared=false,landing=null){
   if(F.npcs&&F.npcs.some(q=>q.type==='keeper'))keeperWarm();
   P.x=F.start.tx+0.5;P.z=F.start.ty+0.5;P.yaw=F.start.yaw;P.pitch=0;P.shards=0;P.tx=-1;P.ty=-1;
   enterDoorFloor(nextFloor,depth);
-  P.y=0;P.vy=0;P.vx=0;P.vz=0;P.clipRunup=0;P.castleLadder=null;P.crouched=false;P.crouchBlend=0;P.inWater=false;P.keys=0;P.jumpQ=0;P.inSafe=false;P.unseen=false;nearNpc=nearDoor=null;
+  P.y=0;P.vy=0;P.vx=0;P.vz=0;P.clipRunup=0;P.castleLadder=null;P.crouched=false;P.crouchBlend=0;P.inWater=false;P.keys=0;P.jumpQ=0;P.inSafe=false;P.unseen=false;P.exitAsked=false;nearNpc=nearDoor=null;
   const visit=liftVisits.get(depth);
   if(visit?.floor===F){
     P.shards=visit.shards;P.keys=visit.keys;
@@ -8071,7 +8088,7 @@ const tid=t=>t.loc?MP.id:t.p.id;
 function mimicHost(dt,TG){
   const M=MIM;
   const solo=soloMimic();
-  if(!archiveMimic()&&!solo&&(!MP.on||!MP.mimicOn)){if(M.st)mimicReset();return}
+  if(floorDef(F.kind).peaceful||!archiveMimic()&&!solo&&(!MP.on||!MP.mimicOn)){if(M.st)mimicReset();return}
   if(M.depth!==R.depth){M.depth=R.depth;mimicReset()}
   const ids=TG.map(tid),speakers=ids.filter(id=>(CLIPS.get(id)||[]).length);
   if(M.st===0){
@@ -8819,7 +8836,7 @@ function update(dt){
   {const inS=!upstairs&&F.safeMask[P.ty*F.W+P.tx]===1;
     if(inS!==P.inSafe){P.inSafe=inS;if(inS){say('A sanctuary. Nothing can follow you here.',3);sfx('descend')}}
     if(inS){P.fuel=Math.min(100,P.fuel+9*dt);P.stam=Math.min(100,P.stam+25*dt);P.chill=Math.min(P.chill,0.3);lowFuelSaid=false}
-    else if(!F.back)P.fuel=Math.max(0,P.fuel-0.85*(1-0.15*(up.lamp|0))*dt);}
+    else if(!F.back&&!floorDef(F.kind).peaceful)P.fuel=Math.max(0,P.fuel-0.85*(1-0.15*(up.lamp|0))*dt);}
   // who is close enough to talk to
   {let best=null,bd=1.45;
     if(!upstairs)for(const n of F.npcs){if(n.type==='lurk'||n.fall)continue;const d=Math.hypot(n.x-P.x,n.z-P.z);if(d<bd&&los(P.x,P.z,n.x,n.z)){bd=d;best=n}}
@@ -8872,12 +8889,16 @@ function update(dt){
     const crowd=latchBodies();
     const needLatch=latchNeeded(F.latch,crowd);
     const heldLatch=!needLatch||latchHeld(F.latch,crowd);
-    if(P.shards>=3&&heldLatch&&!trialLiftLock()){mpSend({k:'down',d:R.depth+1});descend();return}
-    if(trialLiftLock()){if(sealMsgT<=0){sealMsgT=3;say('Continue with the elevator.',2)}}
+    const ask=floorDef(F.kind).askDescend;
+    if(P.shards>=3&&heldLatch&&!trialLiftLock()){
+      if(!ask){mpSend({k:'down',d:R.depth+1});descend();return}
+      if(!P.exitAsked&&state==='play'){P.exitAsked=true;openDescendChoice(ask);return}   // asked once each time you step on
+    }
+    else if(trialLiftLock()){if(sealMsgT<=0){sealMsgT=3;say('Continue with the elevator.',2)}}
     else if(sealMsgT<=0&&F.boss){sealMsgT=3;say(`The seal holds while ${BOSSES[F.boss.i].name} lives.`,2.5);sfx('seal')}
     else if(sealMsgT<=0&&P.shards>=3&&needLatch&&!heldLatch){sealMsgT=3;say(latchLine(F.latch,'seal'),2.8);sfx('seal')}
     else if(sealMsgT<=0){sealMsgT=3;const n=3-P.shards;say(`The seal holds. ${n} shard${n>1?'s':''} to go.`,2.5);sfx('seal')}
-  }
+  }else if(P.exitAsked&&Math.hypot(F.exit.x-P.x,F.exit.z-P.z)>0.7)P.exitAsked=false;
   // locked gate
   doorMsgT-=dt;
   if(!upstairs&&F.door){
@@ -9141,7 +9162,7 @@ function glNet(text,secs){
 }
 // is the moment right? nothing hunting, nothing open, feet on the ground, no glitch already running
 function glCalm(chasing){
-  return state==='play'&&!P.down&&!P.away&&!P.grab&&!P.inSafe&&!chasing&&R.depth>=2&&!chatOpen&&P.y===0&&
+  return state==='play'&&!P.down&&!P.away&&!P.grab&&!P.inSafe&&!chasing&&R.depth>=2&&!chatOpen&&P.y===0&&!floorDef(F.kind).peaceful&&
     !hooked('busy').some(d=>d.busy(GLITCH_CTX));
 }
 function glTick(dt,chasing){
@@ -9385,7 +9406,7 @@ function render(t,fieldPhoto=false){
     }else{marker.style.left='';marker.style.top=''}
   }
   const FD=floorDef(F.kind);
-  scene.background=FD.sky==='haunted'?hauntedSky:FD.sky==='forest'?forestSky:null;
+  scene.background=FD.sky==='haunted'?hauntedSky:FD.sky==='forest'?forestSky:FD.sky?.isColor?FD.sky:null;
   if(forestGrp)FOREST.focus(forestGrp,ex,ez);
   const B=F.biome;
   const fwx=Math.cos(yaw),fwz=Math.sin(yaw),rx=-fwz,rz=fwx;
@@ -9407,6 +9428,7 @@ function render(t,fieldPhoto=false){
       L.fog=[a0+.006,a1+.014,a2+.026];
       scene.fog.density=.076*(F.fogK||1);
     }
+    if(FD.daylight){L.amb=FD.daylight.amb;L.fog=FD.daylight.fog;scene.fog.density=FD.daylight.fogDensity}
     {const ak=F.back?2.5:LK.amb;ambLight.color.setRGB(L.amb[0]*ak,L.amb[1]*ak,L.amb[2]*ak)}
     scene.fog.color.setRGB(L.fog[0],L.fog[1],L.fog[2]);
     if(scene.environment)scene.environmentIntensity=typeof AT.env==='function'?AT.env(pl):AT.env??LK.env;}
@@ -9418,7 +9440,7 @@ function render(t,fieldPhoto=false){
   torchLight.shadow.autoUpdate=torchShadowDue;
   {const tt=F.torchT||[1,1,1];torchLight.color.setRGB(B.torch[0]*tt[0],B.torch[1]*tt[1],B.torch[2]*tt[2])}
   torchLight.distance=torchR*1.2;
-  torchLight.intensity=LK.torch*flick*(0.3+0.7*torchR/7.6)*(F.back?0.5:1);
+  torchLight.intensity=LK.torch*flick*(0.3+0.7*torchR/7.6)*(F.back?0.5:1)*(FD.daylight?.torch??1);
   flashLight.position.set(ex,ey,ez);flashLight.intensity=flashT*LK.flash;
   // nearest coloured lights: [dist2, x,y,z, colour, strength, radius]
   const lights=[];
@@ -9603,10 +9625,11 @@ function render(t,fieldPhoto=false){
     if(it.type==='ingr')continue;
     const I=ITEM[it.type],y=(it.y||0)+0.42+Math.sin(t*2.2+it.ph)*0.05,c=I.col;
     spr(it.x,y,it.z,I.size*2.6,I.size*2.6,7,c[0],c[1],c[2],0.4,1);
+    if(FD.shardBeam&&it.type==='shard')spr(it.x,y+1,it.z,0.46,2.6,6,c[0],c[1],c[2],0.95,FD.daylight?0:1);   // a floor in daylight: a column of light over each
     if(it.type!=='shard'&&it.type!=='gem')spr(it.x,y,it.z,I.size,I.size,I.cell,1,1,1,1,0);
   }
   { const pulse=0.75+Math.sin(t*3)*0.25;
-    spr(F.exit.x,WALL_H/2,F.exit.z,0.8,WALL_H,6,exCol[0],exCol[1],exCol[2],pulse,1);
+    spr(F.exit.x,WALL_H/2,F.exit.z,0.8,WALL_H,6,exCol[0],exCol[1],exCol[2],pulse,FD.daylight?0:1);   // in daylight a glow that only adds would wash out
     spr(F.exit.x,0.25,F.exit.z,1.3,0.9,7,exCol[0],exCol[1],exCol[2],0.6,1); }
   if(GD.have&&guideOn()&&!title){const pu=0.85+0.15*Math.sin(t*2.1),gd=Math.hypot(GD.x-ex,GD.z-ez);
     // a soft shaft and halo that carry down a long corridor, a small bright core; it dims a little as you walk into it

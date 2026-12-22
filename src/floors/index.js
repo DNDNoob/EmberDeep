@@ -16,11 +16,15 @@
 //   multilevel       the player can stand above the ground (archive, castle, haunted)    balcony   a raised gallery you can hide above
 //   songGlitch       the song glitch (a drifting radio tune) may play here (castle, haunted)
 //   noDoors          no strange doors on this floor              noPlace {fizz,critter,troll}   creatures that skip this floor
+//   peaceful         a safe floor: no strange doors, traps, wanderers or lurkers, no fake glitches or mimic, and the torch does not burn down
+//   askDescend {title,text,go,stay}   stepping on the open exit asks instead of descending at once
+//   shardBeam        a column of light over each shard           sky   'forest', 'haunted' or a THREE.Color behind everything
+//   daylight {amb,fog,fogDensity,torch}   open air: fixed ambient and haze instead of the biome's darkness; torch scales the torch light
 //   previewDepth     a depth that shows this floor, for the Floor Archive's preview
 //   warmNext(depth,seed)   called while the floor before this one is loaded, to warm up the next one
 // Generation (genFloor). The ctx is built by genFloor; hooks must draw from c.rng only where the old code did, so seeds stay stable.
 //   generate(seed,ctx)   the whole floor, instead of the maze steps (haunted)
-//   layout(c)            returns {g,stx,sty,cells,RL?}, or null to fall back to the maze. Default: mazeLayout
+//   layout(c)            returns {g,stx,sty,cells,RL?,exit?,shards?} (exit [x,y] and three shard tiles when the floor places them itself), or null to fall back to the maze. Default: mazeLayout
 //   half()               half the floor width in cells (default min(8+depth,20))    cellCount   cell budget for items (default cw*ch)
 //   carve(c)             landmark carved before the sanctuary (archive, castle); the result is c.carved afterwards and must have reserved(x,z)/start
 //   carveLate(c)/startAt(data)   a second carve after the sanctuary (forest creek)
@@ -44,11 +48,12 @@ import forest from './forest.js';
 import cave from './cave.js';
 import dark from './dark.js';
 import rings from './rings.js';
+import meadow from './meadow.js';
 import maze from './maze.js';
 export {mazeLayout} from './maze.js';
 export {genHaunted,groundskeeper} from './haunted.js';
 
-export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,maze];
+export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,meadow,maze];
 const BY_KIND=new Map(ORDER.map(d=>[d.kind,d]));
 export const FLOOR_KINDS=ORDER.map(d=>d.kind);
 export const floorDef=kind=>BY_KIND.get(kind)||maze;

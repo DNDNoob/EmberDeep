@@ -10,7 +10,7 @@ its functions.
 ## Kinds today
 
 `arena` (boss halls), `archive`, `castle`, `haunted`, `back` (the Humming
-Rooms), `forest`, `cave`, `dark`, `rings` and `maze`. The order in
+Rooms), `forest`, `cave`, `dark`, `rings`, `meadow` and `maze`. The order in
 `ORDER` is the priority order: `floorKindAt(depth)` returns the first
 descriptor whose `at(depth)` is true, and a boss arena beats everything. Never
 reorder it, and never change a depth rule that already ships: the seed must give

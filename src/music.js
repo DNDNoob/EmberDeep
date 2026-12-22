@@ -25,7 +25,7 @@ export const MUSIC_TRACKS={lobby:['music/lobby-1.ogg','music/lobby-2.ogg'],eleva
 // strange-door rooms are silent unless listed here (room kind -> track key)
 const ROOM_KEY=ROOM_MUSIC;   // declared per room (door-rooms/*.js, `music`)
 const BIOME_KEY={'The Old Stonework':'stonework','Mossgrown Halls':'moss','Cinder Warrens':'cinder','The Frostvault':'frost','The Dark Forest':'forest'};
-const KIND_KEY={cave:'hollow',dark:'blackhush',forest:'forest'};
+const KIND_KEY={cave:'hollow',dark:'blackhush',forest:'forest',meadow:'stillwood'};
 export const DEFAULT_VOL={music:0.35,sfx:1,ambience:1,voices:1,mic:1,npc:1};   // npc: spoken NPC lines (npc-voice.js)
 // friends' voices and your own mic live in voice.js; they are kept here so every volume persists and syncs the same way
 export const VOL_MAX={mic:2};

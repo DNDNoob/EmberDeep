@@ -45,6 +45,7 @@ const KNOWN=new Set(['kind','label','archiveEntry','at','bi','biForced','title',
   'previewDepth','warmNext','bossHall','generate','layout','half','cellCount','carve','carveLate','startAt','safe','safeCell','pillars','spawn','yaw','gate','pockets',
   'rubble','litter','sconces','wallProps','panels','oilK','sconceDiv','noBanners','stripBanners','stal','trapCells','propTypes','extend','wet','physics',
   'cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad',
+  'peaceful','askDescend','shardBeam','daylight',
   'dockWall','stepWalls','sanctuaryFront','mesh','ownsMesh','disposeMesh','lamps','sconceY','sconceTint','sky','env','torchK','ambZero']);
 const PHYSICS=new Set(['has','ground','headroom','eyeHeadroom','blocked','cameraBlocked','cameraGround','mobGround','snap']);
 const fn=new Set(['at','warmNext','generate','layout','half','carve','carveLate','startAt','safeCell','spawn','trapCells','propTypes','extend','cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad','dockWall','mesh','ownsMesh','disposeMesh']);
