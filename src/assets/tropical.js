@@ -90,31 +90,39 @@ function card(m,c,n,roll,S,cell,col,soft,bend,phase){
   for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){q.copy(c).addScaledVector(s,x*S).addScaledVector(t,y*S);const nn=sn.clone().addScaledVector(s,x*0.30).addScaledVector(t,y*0.30).normalize();m.v(q,nn,(cell+0.5+x*0.49)/4,0.5+y*0.49,col,bend,0.6,phase,1)}
   m.quad(k,k+1,k+2,k+3);
 }
-// a jungle tree: buttressed trunk, forking limbs, and a crown of leaves gathered in clumps
+// a jungle tree: buttressed trunk, forking limbs, and a crown built limb by limb, each limb ending in a spray of leafy twigs
 const TREES={
-  canopy:{H:[11,16],crown:[4.8,2.6],trunk:0.34,clumps:27,leaf:[0.30,0.10],A:[0.040,0.098,0.014],B:[0.105,0.185,0.028],cell:0,bare:0.60},
-  round:{H:[6.5,10],crown:[3.3,2.9],trunk:0.22,clumps:24,leaf:[0.26,0.115],A:[0.045,0.110,0.022],B:[0.115,0.205,0.040],cell:1,bare:0.42},
-  feather:{H:[8,13],crown:[4.4,1.6],trunk:0.24,clumps:24,leaf:[0.17,0.050],A:[0.060,0.128,0.020],B:[0.150,0.225,0.040],cell:2,bare:0.68},
-  plumeria:{H:[3.6,5],crown:[2.2,1.4],trunk:0.15,clumps:14,leaf:[0.30,0.075],A:[0.055,0.125,0.022],B:[0.110,0.200,0.045],cell:0,bare:0.50,flower:[[0.86,0.80,0.66],[0.90,0.58,0.08]]},
+  canopy:{H:[11,16],crown:[5.2,2.5],trunk:0.34,limbs:11,twigs:6,leaf:[0.30,0.10],A:[0.036,0.090,0.014],B:[0.100,0.172,0.028],cell:0,bare:0.60,flat:0.55},
+  round:{H:[6.5,10.5],crown:[3.5,3.3],trunk:0.22,limbs:10,twigs:6,leaf:[0.26,0.115],A:[0.030,0.082,0.020],B:[0.085,0.160,0.034],cell:1,bare:0.40,flat:0.72},
+  feather:{H:[8,14],crown:[4.8,1.7],trunk:0.24,limbs:10,twigs:6,leaf:[0.17,0.050],A:[0.062,0.120,0.018],B:[0.155,0.215,0.036],cell:2,bare:0.68,flat:0.42},
+  flame:{H:[6.5,9],crown:[4.9,1.6],trunk:0.26,limbs:10,twigs:6,leaf:[0.17,0.055],A:[0.050,0.115,0.018],B:[0.120,0.200,0.034],cell:2,bare:0.55,flat:0.40,blaze:[[0.50,0.018,0.008],[0.62,0.085,0.012]]},
+  plumeria:{H:[3.6,5],crown:[2.3,1.4],trunk:0.15,limbs:7,twigs:3,leaf:[0.30,0.075],A:[0.050,0.118,0.022],B:[0.105,0.190,0.045],cell:0,bare:0.50,flat:0.62,flower:[[0.86,0.80,0.66],[0.90,0.58,0.08]]},
 };
 function tree(kind,seed,lod){
-  const K=TREES[kind],r=mulberry32(seed*1319+kind.length*77),m=new Mesher(),H=lerp(...K.H,r()),R=K.crown[0]*(0.85+0.3*r()),Ry=K.crown[1]*(0.85+0.3*r()),top=H-Ry*0.55,C=V((r()-0.5)*H*0.14,top,(r()-0.5)*H*0.14);
+  const K=TREES[kind],r=mulberry32(seed*1319+kind.length*77),m=new Mesher(),H=lerp(...K.H,r()),R=K.crown[0]*(0.85+0.3*r()),Ry=K.crown[1]*(0.85+0.35*r()),top=H-Ry*0.55,C=V((r()-0.5)*H*0.14,top,(r()-0.5)*H*0.14);
   const n=lod===2?3:lod?6:12,pts=[],w1=r()*TAU,wob=0.10+0.18*r();for(let i=0;i<=n;i++){const t=i/n;pts.push(V(C.x*t*t+Math.sin(t*4+w1)*wob*t,(H*K.bare)*t-0.3*(1-t),C.z*t*t+Math.cos(t*3.3+w1)*wob*t))}
   const bark=[0.235,0.19,0.145],butt=5,bp=r()*TAU;
   limb(m,pts,t=>K.trunk*(1-0.42*t)*(1+0.9*Math.exp(-t*H*0.9)),lod===2?4:lod?6:14,{col:t=>tint(bark,0.75+0.35*t),bend:t=>0.06*t*t,uk:2,vk:0.5,lump:lod?null:(t,a)=>1+0.75*Math.exp(-t*H*0.8)*Math.pow(Math.abs(Math.cos(a*butt*0.5+bp)),5)});
-  const fork=pts[n],clumps=[];
-  for(let i=0;i<K.clumps;i++){const u=(i+0.5)/K.clumps,a=i*2.39996+r()*0.5,y=1-u*1.25,s=Math.sqrt(Math.max(0,1-y*y))*(0.55+0.55*r());clumps.push({p:V(C.x+Math.cos(a)*R*s,C.y+y*Ry*(0.7+0.5*r()),C.z+Math.sin(a)*R*s),s:(0.60+0.75*r())*R*0.36,ph:r()*TAU,k:0.82+0.36*r()})}
-  if(lod<2)for(let i=0;i<clumps.length;i+=lod?3:1){const c=clumps[i].p,mid=fork.clone().lerp(c,0.45).add(V((r()-0.5)*0.5,0.35*Ry*(0.4+r()*0.4),(r()-0.5)*0.5)),P=[];for(let k=0;k<=5;k++){const t=k/5;P.push(fork.clone().multiplyScalar((1-t)*(1-t)).addScaledVector(mid,2*t*(1-t)).addScaledVector(c,t*t))}limb(m,P,t=>K.trunk*0.40*(1-0.84*t),lod?3:6,{col:()=>bark,bend:t=>0.06+0.22*t,phase:clumps[i].ph,vk:0.5})}
-  const nr=V(),q=V(),soft=V();
+  const fork=pts[n],clumps=[],ends=[],lop=r()*TAU;
+  // limbs reach unevenly, so the outline has bays and shoulders; twigs fan out around each limb's end
+  for(let i=0;i<K.limbs;i++){
+    const u=(i+0.5)/K.limbs,a=i*2.39996+r()*0.7,y=1-u*1.22,reach=(0.62+0.50*r())*(1+0.22*Math.cos(a-lop)),s=Math.sqrt(Math.max(0,1-y*y))*reach,E=V(C.x+Math.cos(a)*R*s,C.y+y*Ry*(0.72+0.45*r()),C.z+Math.sin(a)*R*s),ph=r()*TAU,k=0.84+0.30*r();ends.push({p:E,ph});
+    const out=V(E.x-C.x,0,E.z-C.z).multiplyScalar(1/Math.max(0.5,Math.hypot(E.x-C.x,E.z-C.z)));
+    for(let j=0;j<K.twigs;j++){const b=j*2.39996+ph,q=Math.sqrt((j+0.4)/K.twigs)*R*0.34;clumps.push({p:V(E.x+Math.cos(b)*q+out.x*0.10*R,E.y+(r()-0.42)*Ry*0.34-q*q/R*0.55,E.z+Math.sin(b)*q+out.z*0.10*R),s:(0.60+0.65*r())*R*0.215,ph:ph+j*0.6,k:k*(0.90+0.2*r()),bl:r()})}
+  }
+  if(lod<2)for(let i=0;i<ends.length;i+=lod?2:1){const c=ends[i].p,mid=fork.clone().lerp(c,0.45).add(V((r()-0.5)*0.5,-0.10*Ry+0.30*Ry*r(),(r()-0.5)*0.5)),P=[];for(let k=0;k<=6;k++){const t=k/6;P.push(fork.clone().multiplyScalar((1-t)*(1-t)).addScaledVector(mid,2*t*(1-t)).addScaledVector(c,t*t))}
+    limb(m,P,t=>K.trunk*0.46*(1-0.86*t),lod?3:7,{col:()=>bark,bend:t=>0.06+0.22*t,phase:ends[i].ph,vk:0.5});
+    if(!lod)for(let j=0;j<K.twigs;j++){const e=clumps[i*K.twigs+j].p;limb(m,[P[4],P[4].clone().lerp(e,0.55).add(V(0,0.12*Ry,0)),e],t=>K.trunk*0.11*(1-0.8*t),4,{col:()=>bark,bend:t=>0.2+0.12*t,phase:ends[i].ph,vk:0.5})}}
+  const nr=V(),q=V(),soft=V(),hang=K.flat;
   for(const c of clumps){
-    const cnt=lod===2?5:lod?30:Math.round(118*(kind==='feather'?1.35:1));
+    const cnt=lod===2?3:lod?15:Math.round((kind==='plumeria'?92:64)*(K.leaf[0]<0.2?1.6:1)),blaze=K.blaze&&c.bl<0.86;
     for(let i=0;i<cnt;i++){
-      nr.set(r()*2-1,r()*2-1,r()*2-1);if(nr.lengthSq()>1){i--;continue}const l=nr.length();nr.multiplyScalar(1/Math.max(l,0.01));q.copy(nr).multiplyScalar(c.s*(lod===2?0.55:0.35+0.65*Math.pow(l,0.5)));q.y*=0.62;const inner=clamp(q.length()/c.s,0,1);q.add(c.p);
+      nr.set(r()*2-1,r()*2-1,r()*2-1);if(nr.lengthSq()>1){i--;continue}const l=nr.length();nr.multiplyScalar(1/Math.max(l,0.01));q.copy(nr).multiplyScalar(c.s*(lod===2?0.55:0.30+0.95*Math.pow(l,0.7)));q.y*=hang;const inner=clamp(q.length()/c.s,0,1);q.add(c.p);
       soft.subVectors(q,C);soft.x/=R;soft.y=soft.y/Ry+0.35;soft.z/=R;const out=clamp(soft.length(),0,1.2);soft.normalize();
-      const shade=clamp(0.42+0.40*out*(0.5+0.5*soft.y)+0.22*inner,0.35,1.08)*c.k,col=tint(mixc(K.A,K.B,r()),shade*(lod?1.05:1)),bend=0.22+0.25*inner;
-      if(lod){const s=lod===2?c.s*(0.80+0.3*r()):c.s*0.42;card(m,q,V(nr.x,nr.y*0.8+0.25,nr.z).normalize(),r()*TAU,s,lod===2?3:K.cell,col,soft,bend,c.ph+i)}
-      else{const d=V(nr.x+(r()-0.5)*0.9,nr.y*0.5-0.1+(r()-0.5)*0.6,nr.z+(r()-0.5)*0.9).normalize();const L=K.leaf[0]*(0.75+0.5*r()),W=K.leaf[1]*(0.8+0.4*r());
-        blade(m,q,d,V((r()-0.5)*0.9,1,(r()-0.5)*0.9).normalize(),L,u=>W*Math.pow(Math.sin(Math.min(1,u*0.94+0.06)*Math.PI),0.8),2,{droop:0.7,fold:0.28,col:()=>col,bend0:bend,bend1:bend+0.05,flut:0.8,phase:c.ph+i*0.7,soft})}
+      const shade=clamp(0.40+0.42*out*(0.5+0.5*soft.y)+0.22*inner,0.33,1.08)*c.k,up=clamp((q.y-c.p.y)/c.s+0.55,0,1),red=blaze&&r()<0.30+0.75*up,col=red?tint(mixc(K.blaze[0],K.blaze[1],r()),0.55+0.55*shade):tint(mixc(K.A,K.B,r()),shade*(lod?1.05:1)),bend=0.22+0.25*inner;
+      if(lod){const s=lod===2?c.s*(1.05+0.45*r()):c.s*0.60;card(m,q,V(nr.x,nr.y*0.8+0.35,nr.z).normalize(),r()*TAU,s,lod===2?3:K.cell,col,soft,bend,c.ph+i)}
+      else{const d=V(nr.x+(r()-0.5)*0.9,nr.y*0.5-0.15+(r()-0.5)*0.6,nr.z+(r()-0.5)*0.9).normalize();const f=red?0.62:1,L=K.leaf[0]*(0.75+0.5*r())*f,W=K.leaf[1]*(0.8+0.4*r())*(red?1.1:1);
+        blade(m,q,d,V((r()-0.5)*0.9,1,(r()-0.5)*0.9).normalize(),L,u=>W*Math.pow(Math.sin(Math.min(1,u*0.94+0.06)*Math.PI),0.8),2,{droop:0.7,fold:0.28,col:()=>col,bend0:bend,bend1:bend+0.05,flut:0.8,phase:c.ph+i*0.7,soft,kind:red?2:1})}
     }
     if(K.flower&&lod<2)for(let k=0;k<(lod?2:4);k++){const o=c.p.clone().add(V((r()-0.5)*c.s,c.s*0.55,(r()-0.5)*c.s));flower(m,o,V((r()-0.5)*0.6,1,(r()-0.5)*0.6).normalize(),0.085,K.flower,lod?1:2,5,0.35)}
   }
@@ -170,6 +178,37 @@ function heliconia(seed,lod){
     limb(m,P,()=>0.012,4,{col:t=>mixc([0.12,0.18,0.04],[0.5,0.04,0.03],t),bend:t=>0.5*t,kind:1});const side=V(-Math.sin(a),0,Math.cos(a));for(let k=0;k<(lod?5:9);k++){const t=0.62+0.38*k/9,o=P[4].clone().lerp(P[6],clamp((t-0.6)/0.4,0,1));blade(m,o,V().copy(side).multiplyScalar(k&1?1:-1).add(V(0,0.35,0)).normalize(),V(Math.cos(a),0.2,Math.sin(a)),0.17-0.008*k,u=>0.026*(1-u)*(0.6+u),lod?1:3,{droop:-0.6,fold:0.7,col:u=>mixc([0.66,0.018,0.012],[0.80,0.52,0.05],clamp(u*2-1.1,0,1)),bend0:0.5,bend1:0.52,flut:0.1,kind:2})}}
   return m.build();
 }
+// a scatter of low wildflowers: white daisies or yellow buttons on thin stems
+function wild(seed,lod){
+  const r=mulberry32(seed*641+8),m=new Mesher(),n=lod?9:16,Y=seed%3===0,c0=Y?[0.86,0.60,0.03]:seed%3===1?[0.84,0.84,0.80]:[0.50,0.28,0.74];
+  for(let i=0;i<n;i++){const a=r()*TAU,R=0.55*Math.sqrt(r()),h=0.16+0.22*r(),o=V(Math.cos(a)*R,-0.02,Math.sin(a)*R),tp=o.clone().add(V((r()-0.5)*0.10,h,(r()-0.5)*0.10));if(!lod)limb(m,[o,o.clone().lerp(tp,0.5).add(V(0,0.01,0)),tp],()=>0.0022,3,{col:()=>[0.09,0.15,0.03],bend:t=>0.35*t,kind:1,phase:i});
+    const up=V((r()-0.5)*0.6,1,(r()-0.5)*0.6).normalize(),k=0.020+0.012*r();flower(m,tp,up,k*(lod?1.5:1.25),[c0,Y?[0.8,0.45,0.02]:[0.85,0.62,0.05]],lod?1:2,lod?4:7,0.36,0.2)}
+  if(!lod)for(let i=0;i<22;i++){const a=r()*TAU,R=0.55*Math.sqrt(r());blade(m,V(Math.cos(a)*R,0,Math.sin(a)*R),V(Math.cos(a)*0.6,0.6+r()*0.6,Math.sin(a)*0.6),UP,0.10+0.08*r(),u=>0.014*Math.sin(Math.min(1,u*0.9+0.09)*Math.PI),2,{droop:0.8,fold:0.2,col:()=>[0.08,0.16,0.03],bend0:0,bend1:0.2,phase:i})}
+  return m.build();
+}
+// what the sea and the trees leave on a beach: shells, a starfish, driftwood, a coconut in its husk, a coral branch
+const matte=3;
+function shell(seed,lod){
+  const r=mulberry32(seed*313+6),m=new Mesher(),R=0.030+0.025*r(),c=mixc([0.86,0.74,0.62],[0.80,0.46,0.36],r()),N=lod?8:22,M=lod?3:9,b=m.count;
+  if(seed%2){for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){const t=j/M,a=(i/N-0.5)*2.5,rib=1+0.07*Math.cos(i/N*Math.PI*16)*t,d=R*t*rib,h=R*0.55*Math.sin(Math.min(1,t*1.05)*Math.PI*0.55+0.35)*(1-0.4*Math.abs(a)/1.25);m.v(V(Math.sin(a)*d,h*(1-t*t*0.8)+0.002,Math.cos(a)*d-R*0.5),V(Math.sin(a)*t,1,Math.cos(a)*t).normalize(),0,t,tint(c,0.75+0.3*Math.cos(t*22)*0.4+0.2*t),0,0,0,matte)}for(let j=0;j<M;j++)for(let i=0;i<N;i++){const k=b+j*(N+1)+i;m.quad(k,k+N+1,k+N+2,k+1)}}
+  else{const T=lod?14:46;let first=0;for(let i=0;i<=T;i++){const t=i/T,a=t*TAU*3.6,k=R*0.72*(1-t)*(1-t*0.2),q=V(Math.cos(a)*k*0.62,R*0.32+k*0.1,Math.sin(a)*k*0.62+(t-0.5)*R*2.6),bs=m.count,S=lod?5:9;for(let s=0;s<=S;s++){const e=s/S*TAU,n=V(Math.cos(a)*Math.cos(e),Math.sin(e),Math.sin(a)*Math.cos(e));m.v(q.clone().addScaledVector(n,k*0.62+0.0008),n,s/S,t,tint(mixc(c,[0.55,0.28,0.16],0.5+0.5*Math.sin(e*3+t*30)),0.9),0,0,0,matte)}if(i)for(let s=0;s<S;s++)m.quad(first+s,first+s+1,bs+s+1,bs+s);first=bs}}
+  return m.build();
+}
+function starfish(seed,lod){
+  const r=mulberry32(seed*127+2),m=new Mesher(),R=0.10+0.05*r(),N=lod?20:60,M=lod?3:8,c=mixc([0.72,0.20,0.06],[0.62,0.10,0.14],r()),b=m.count,arm=a=>0.34+0.66*Math.pow(0.5+0.5*Math.cos(a*5),1.7);
+  for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){const t=j/M,a=i/N*TAU,w=arm(a),d=R*t*w*(1+0.05*Math.sin(a*2+seed)),h=R*0.20*Math.sqrt(Math.max(0,1-t*t))*(0.55+0.45*w),knob=lod?0:Math.max(0,Math.sin(t*26)*Math.cos(a*30))*0.0025;m.v(V(Math.cos(a)*d,h+knob,Math.sin(a)*d),V(Math.cos(a)*t*0.8,1-0.4*t,Math.sin(a)*t*0.8).normalize(),0,t,mixc(c,[0.90,0.62,0.40],clamp(knob*300,0,0.8)),0,0,0,matte)}
+  for(let j=0;j<M;j++)for(let i=0;i<N;i++){const k=b+j*(N+1)+i;m.quad(k,k+1,k+N+2,k+N+1)}return m.build();
+}
+function driftwood(seed,lod){
+  const r=mulberry32(seed*521+4),m=new Mesher(),L=1.3+2.2*r(),R=0.055+0.07*r(),bone=[0.47,0.42,0.36],P=[];let y=R*0.5,z=0;for(let i=0;i<=8;i++){P.push(V((i/8-0.5)*L,y+R*0.2,z));y+=(r()-0.42)*0.05;z+=(r()-0.5)*0.17}
+  const o={col:(t,a)=>tint(bone,0.72+0.30*Math.abs(Math.sin(a*5+t*3))),kind:matte,lump:(t,a)=>1+0.12*Math.sin(a*3+t*5)+0.05*Math.sin(a*9-t*14)};limb(m,P,t=>R*(1-0.62*t)*(t<0.02||t>0.98?0.2:1),lod?6:14,o);
+  for(let i=0;i<3+r()*3;i++){const k=1+(r()*6|0),a=r()*2-1,e=P[k].clone().add(V((0.2+0.4*r())*(0.6+L*0.2),0.10+0.35*r(),a*0.55));limb(m,[P[k],P[k].clone().lerp(e,0.5).add(V(0,0.05,0.03)),e],t=>R*0.42*(1-0.8*t),lod?4:8,o)}return m.build();
+}
+function coconut(seed,lod){const r=mulberry32(seed*91+1),m=new Mesher();ball(m,V(0,0.10,0),0.125+0.02*r(),0.86,lod?8:22,mixc([0.30,0.19,0.085],[0.20,0.15,0.06],r()),0,matte);return m.build()}
+function coral(seed,lod){
+  const r=mulberry32(seed*733+9),m=new Mesher(),c=[[0.72,0.30,0.24],[0.62,0.50,0.20],[0.45,0.22,0.52],[0.70,0.62,0.48]][seed%4],grow=(o,d,l,R,k)=>{const e=o.clone().addScaledVector(d,l);limb(m,[o,o.clone().lerp(e,0.5).add(V((r()-0.5)*0.03,0,(r()-0.5)*0.03)),e],t=>R*(1-0.35*t),lod?4:7,{col:t=>tint(c,0.7+0.5*(1-k/5)+0.2*t),kind:matte});if(k>0)for(let i=0;i<2+(r()<0.5?1:0);i++)grow(e,V(d.x+(r()-0.5)*1.5,d.y+0.25*r(),d.z+(r()-0.5)*1.5).normalize(),l*0.78,R*0.68,k-1)};
+  for(let i=0;i<(lod?4:6);i++){const a=i*2.4+r();grow(V(Math.cos(a)*0.08,-0.05,Math.sin(a)*0.08),V(Math.cos(a)*0.7,0.9,Math.sin(a)*0.7).normalize(),0.24,0.045,lod?2:3)}return m.build();
+}
 // vines that hang down a cliff or a branch
 function vine(seed,lod){
   const r=mulberry32(seed*557+4),m=new Mesher(),n=lod?5:9;for(let i=0;i<n;i++){const x=(r()-0.5)*1.8,L=2.2+4.2*r(),z=r()*0.25,s=lod?7:26*L/4|0;limb(m,[V(x,0,z),V(x+(r()-0.5)*0.3,-L*0.5,z+0.05),V(x+(r()-0.5)*0.4,-L,z)],()=>0.008,3,{col:()=>[0.12,0.10,0.05],bend:t=>0.35*t});
@@ -186,8 +225,8 @@ function rock(seed,lod){
   m.i=idx;const g=m.build();g.computeVertexNormals();g0.dispose();return g;
 }
 export const TROPICAL={
-  palm,fern,treefern,banana,taro,heliconia,vine,rock,
-  canopy:(s,l)=>tree('canopy',s,l),round:(s,l)=>tree('round',s,l),feather:(s,l)=>tree('feather',s,l),plumeria:(s,l)=>tree('plumeria',s,l),
+  palm,fern,treefern,banana,taro,heliconia,vine,rock,wild,shell,starfish,driftwood,coconut,coral,
+  canopy:(s,l)=>tree('canopy',s,l),round:(s,l)=>tree('round',s,l),feather:(s,l)=>tree('feather',s,l),flame:(s,l)=>tree('flame',s,l),plumeria:(s,l)=>tree('plumeria',s,l),
   shrub:(s,l)=>shrub(s,l),hibiscus:(s,l)=>shrub(s,l,'hibiscus'),bougain:(s,l)=>shrub(s,l,'bougain'),
 };
 export const tropicalGeometry=(kind,{seed=1,lod=0}={})=>TROPICAL[kind](seed,lod);

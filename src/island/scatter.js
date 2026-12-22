@@ -27,9 +27,10 @@ export function scatter(T,maps,{seed=7,density=1}={}){
     if(h<3.1||s<21||h>104)return;const c=T.read(clear,x,z),sl=T.slopeAt(x,z,1.5);if(c>0.055||near(x,z,LOOKOUT,15)||near(x,z,POOL,16))return;
     const lookView=Math.hypot(x-LOOKOUT.x-14,z-LOOKOUT.z+8)<22;if(lookView)return;
     const steep=ss(1.55,0.85,sl),d=ss(-0.42,-0.05,fbm(x/33+9,z/33,3)),alt=ss(104,58,h);if(r()>steep*d*alt*0.97)return;
-    const q=r(),n=n2(x/40+4,z/40),k=sl>0.75||h>55?(q<0.75?'round':'canopy'):q<0.40+n*0.3?'canopy':q<0.78?'round':'feather',S=(0.78+0.45*r())*lerp(1,0.62,ss(35,95,h))*lerp(0.72,1,ss(22,44,s));
+    const q=r(),n=n2(x/40+4,z/40),k=sl>0.75||h>55?(q<0.75?'round':'canopy'):q<0.10&&h<45&&sl<0.6?'palm':q<0.42+n*0.3?'canopy':q<0.76?'round':q<0.965?'feather':'flame',S=(k==='palm'?1.15:1)*(0.66+0.66*Math.pow(r(),1.4))*lerp(1,0.62,ss(35,95,h))*lerp(0.72,1,ss(22,44,s));
     add(k,x,z,S,{sink:0.15+sl*0.3,tx:(r()-0.5)*0.12,tz:(r()-0.5)*0.12});splat(x,z,4.6*S,0.72);if(sl<1.1)colliders.push([x,z,0.42*S]);
   });
+  for(const [x,z,s] of [[26,46,1.0],[-62,92,1.05],[-20,60,0.95]]){add('flame',x,z,s);splat(x,z,4.4,0.6);colliders.push([x,z,0.4])}
   for(const [x,z,s] of [[-46,88,1.0],[-15,84,0.9],[-105,108,1.05],[-127,104,0.95],[22,36,1.0],[34,88,1.1]]){add('plumeria',x,z,s);splat(x,z,2.6,0.4);colliders.push([x,z,0.2])}
   blurGrid(canopy,M,1,1);
   const under=(x,z)=>T.read(canopy,x,z);
@@ -55,10 +56,17 @@ export function scatter(T,maps,{seed=7,density=1}={}){
   const S=TRAILS.stream;for(let i=2;i<S.length;i++){const p=S[i];for(let k=0;k<3;k++){const w=p[3]+0.2+r()*1.4,sd=r()<0.5?-1:1,q=S[Math.max(0,i-1)],l=Math.hypot(p[0]-q[0],p[1]-q[1])||1,x=p[0]-(p[1]-q[1])/l*sd*w,z=p[1]+(p[0]-q[0])/l*sd*w;if(T.heightAt(x,z)>0.5)rk(x,z,0.18+Math.pow(r(),2.4)*1.05)}if(r()<0.5&&p[2]>0.9)rk(p[0]+(r()-0.5)*p[3]*1.5,p[1]+(r()-0.5)*2,0.22+0.4*r(),0.35)}
   grid(5.5,(x,z,s,h)=>{const c=T.read(T.rockShore,x,z);if(c<0.4||h>4.5||h<-2.5||r()>0.5)return;rk(x,z,0.6+Math.pow(r(),2)*2.7,0.3)},-260,260,-240,215);
   for(const [x,z,s] of [[62,113,1.9],[66,116,1.2],[58.5,116,0.8],[70,110,2.4],[64,120,1.4],[-73,121,1.5],[-69,125,0.9],[-77,125,2.1],[28,106,0.55],[30,107.2,0.3],[-55,111,0.42]])rk(x,z,s,0.3);
+  // beachcombing: shells and starfish along the tide line, driftwood and coconuts above it, coral on the lagoon floor
+  const shore=(n,h0,h1,fn)=>{for(let i=0;i<n;i++)for(let q=0;q<30;q++){const x=-110+215*r(),z=60+75*r(),h=T.heightAt(x,z);if(h<h0||h>h1||T.read(T.rockShore,x,z)>0.3||T.read(T.wet,x,z)>0.1||T.slopeAt(x,z)>0.4)continue;fn(x,z,h);break}};
+  shore(520*density,0.28,0.95,(x,z)=>{const k=1+(r()*3|0);for(let i=0;i<k;i++)add('shell',x+(r()-0.5)*0.9,z+(r()-0.5)*0.9,0.7+0.9*r(),{tx:(r()-0.5)*0.5,tz:(r()-0.5)*0.5,sink:0.004})});
+  shore(26,0.12,0.6,(x,z)=>add('starfish',x,z,0.8+0.6*r(),{sink:0.004}));shore(15,0.75,1.7,(x,z)=>{if(!near(x,z,DOOR,4))add('driftwood',x,z,0.7+0.5*r(),{sink:0.02})});shore(22,0.7,2.4,(x,z)=>add('coconut',x,z,0.85+0.3*r(),{sink:0.02,tx:r()-0.5,tz:r()-0.5}));
+  for(const [x,z] of [[-39.6,99.2],[-28.3,101.2]])add('driftwood',x,z,1.15,{sink:0.02});
+  for(let i=0;i<900*density;i++){const x=-125+240*r(),z=100+130*r(),h=T.heightAt(x,z);if(h>-1.0||h<-7||T.read(T.inner,x,z)>-12)continue;if(fbm(x/14+7,z/14,3)<-0.02)continue;for(let q=0;q<2;q++){const px=x+(r()-0.5)*2,pz=z+(r()-0.5)*2,g=T.heightAt(px,pz);add('coral',px,pz,Math.min(1.1+1.1*r(),-g*0.8),{sink:0.05})}if(r()<0.35)rk(x+r(),z+r(),0.3+0.7*r(),0.4)}
   // what the ground shader needs to know: r canopy shade, g grass
   const grass=new Float32Array(M*M);
   for(let j=0;j<M;j++)for(let i=0;i<M;i++){const k=j*M+i,h=T.coarse[k];if(h<1.2||T.inner[k]<6)continue;const x=i+0.5-HALF,z=j+0.5-HALF,sl=Math.hypot(T.coarse[k+1]-T.coarse[k-1],T.coarse[k+M]-T.coarse[k-M])*0.5;
     const edge=ss(1.5,2.7,h+0.9*fbm(x/7,z/7,2));grass[k]=edge*ss(1.0,0.6,sl)*(1-0.82*ss(0.15,0.8,canopy[k]))*(1-ss(0.12,0.45,T.paths[k]))*(1-ss(0.1,0.5,T.wet[k]))*clamp(0.75+fbm(x/11,z/11,3)*1.3,0.12,1)}
+  for(let i=0;i<5200*density;i++){const x=-150+300*r(),z=-60+190*r(),k=(z+HALF|0)*M+(x+HALF|0);if(grass[k]>0.45&&fbm(x/8+3,z/8,2)>-0.05)add('wild',x,z,0.8+0.6*r())}
   for(let k=0;k<M*M;k++){maps.coverData[k*4]=clamp(canopy[k],0,1)*255;maps.coverData[k*4+1]=clamp(grass[k],0,1)*255}
   maps.cover.needsUpdate=true;
   return {items:out,colliders,canopy};

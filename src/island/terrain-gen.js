@@ -150,7 +150,7 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
       }
       // coral heads in the lagoon, then the barrier reef and the drop into deep water
       const o=-outer;
-      if(s<-14){const c=ss(0.12,0.5,fbm(x/19+40,z/19,3))*ss(-14,-34,s);h+=c*(1.9+0.9*n2(x/5,z/5))}
+      if(s<-14){const c=ss(0.12,0.5,fbm(x/19+40,z/19,3))*ss(-14,-34,s);h+=c*(1.9+0.9*n2(x/5,z/5));h=smin(h,-1.35,0.9)}
       const reefAt=100+16*fbm(cx*3+2,cz*3+2,3),reef=Math.exp(-Math.pow((o-reefAt)/13,2))*(1-0.85*ss(0.30,0.18,Math.abs(cx+0.05))*ss(0,0.4,cz));
       h=lerp(h,-0.95+0.5*n2(x/7,z/7)+0.35*n2(x/3,z/3),clamp(reef*1.25,0,1));
       h=lerp(h,-46,ss(reefAt+14,reefAt+75,o));

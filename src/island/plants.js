@@ -12,9 +12,12 @@ import {mulberry32} from '../lib/rng.js';
 const SPEC={
   palm:{n:6,far:[20,80,900],r:7.5,mid:6,shade:3,bark:LAYER.palm},
   canopy:{n:4,far:[19,85,900],r:7,mid:9,shade:3,bark:LAYER.bark,soft:1},round:{n:4,far:[19,85,900],r:5,mid:5.5,shade:3,bark:LAYER.bark,soft:1},feather:{n:3,far:[19,85,900],r:6,mid:8,shade:3,bark:LAYER.bark,soft:1},
+  flame:{n:3,far:[19,85,900],r:6,mid:6.5,shade:3,bark:LAYER.bark,soft:1},
   plumeria:{n:3,far:[22,80,400],r:3.4,mid:3,shade:2,bark:LAYER.bark,soft:1},treefern:{n:3,far:[18,60,240],r:3.4,mid:2.4,shade:2,bark:LAYER.bark},
   banana:{n:4,far:[20,150],r:3,mid:1.8,shade:2,bark:LAYER.bark},taro:{n:4,far:[14,75],r:1.5,mid:0.7,shade:1,bark:LAYER.bark},fern:{n:4,far:[10,62],r:1.3,mid:0.4,shade:1,bark:LAYER.bark},heliconia:{n:3,far:[15,85],r:1.9,mid:0.9,shade:1,bark:LAYER.bark},
   shrub:{n:3,far:[13,48,170],r:1.7,mid:0.7,shade:2,bark:LAYER.bark,soft:1},hibiscus:{n:3,far:[13,48,170],r:1.7,mid:0.7,shade:2,bark:LAYER.bark,soft:1},bougain:{n:3,far:[13,48,170],r:1.7,mid:0.7,shade:2,bark:LAYER.bark,soft:1},
+  wild:{n:6,far:[9,38],r:0.8,mid:0.2,shade:0,bark:LAYER.bark},shell:{n:8,far:[4,18],r:0.1,mid:0,shade:0,bark:0},starfish:{n:3,far:[7,30],r:0.2,mid:0,shade:0,bark:0},
+  driftwood:{n:5,far:[12,130],r:2,mid:0.2,shade:2,bark:0},coconut:{n:2,far:[8,70],r:0.3,mid:0.1,shade:1,bark:0},coral:{n:8,far:[14,70],r:1,mid:0.3,shade:0,bark:0},
   vine:{n:4,far:[30,220],r:5,mid:-2.5,shade:2,bark:LAYER.bark},rock:{n:5,far:[26,95,700],r:1.5,mid:0.5,shade:3,rock:1},
 };
 const PLACE=`
@@ -43,8 +46,8 @@ void main(){
   vec3 g=normalize(vec3(0.0,1.0,0.0));vec4 cv=texture(uCover,vP.xz/768.0+0.5);float under=cv.r*smoothstep(6.5,1.5,vO.y);
   float dith=ign(gl_FragCoord.xy),vis=sunVis(vP,leaf?V*0.6:N,dith)*cloudShade(vP),ao=mix(1.0,0.40,under);vec3 c;
   if(leaf){
-    al*=mix(vec3(0.80,0.92,0.95),vec3(1.24,1.06,0.80),hv);
-    if(k>2.5){ao*=0.8;c=shade(al,N,V,0.85,0.03,ao,vis);}
+    if(k<1.5)al*=mix(vec3(0.62,0.80,0.92),vec3(1.42,1.12,0.72),hv);
+    if(k>2.5){ao*=0.55+0.45*smoothstep(0.0,0.12,vO.y);vec3 dn=vP.y<0.0?exp(vec3(0.62,0.070,0.044)*vP.y*1.15):vec3(1.0);c=shade(al*dn,N,V,0.72,0.035,ao,vis);}
     else if(k>1.5)c=shadeLeaf(al,al*0.55,N,V,0.65,ao,vis);
     else{
       #ifndef CARDS
@@ -156,11 +159,11 @@ void main(){vec2 c=iT+bl.xy;vec4 cv=textureLod(uCover,c/768.0+0.5,0.0);float d=d
   float lean=(0.35+0.75*r2)*t*t*H;vec2 w=uWindV.xz*t*t*H*(gust*0.75-0.12+0.10*sin(uTime*3.1+c.x*1.7+r1*6.0));vec3 p=vec3(c.x,g-0.03,c.y);p.xz+=f*lean+w;p.y+=H*t*(1.0-0.28*(0.35+0.75*r2)*t)-dot(w,w)*0.4;
   vec3 V=normalize(uCamPos-p);vec3 sd=vec3(s.x,0.0,s.y);float wd=W*(1.0-pow(t,1.8))*step(0.001,H);p+=sd*position.x*wd;
   vec3 tan=normalize(vec3(f.x*lean*2.0,H,f.y*lean*2.0)+1e-4),n=normalize(cross(sd,tan));if(dot(n,V)<0.0)n=-n;n=normalize(n+sd*position.x*0.55*sign(dot(n,V)));vN=normalize(mix(n,vec3(0.0,1.0,0.0),0.35+0.35*smoothstep(12.0,40.0,d)));
-  vec3 A=mix(vec3(0.052,0.110,0.014),vec3(0.115,0.180,0.026),r1);A=mix(A,vec3(0.22,0.20,0.065),step(0.86,r2)*0.8+dune*0.40);vC=A*(0.40+1.05*t);vP=p;vG=vec2(t,cv.r);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
+  vec3 A=mix(vec3(0.062,0.122,0.016),vec3(0.150,0.212,0.032),r1);A*=mix(vec3(0.82,0.94,0.9),vec3(1.22,1.10,0.85),in2(c*0.11+3.0));A=mix(A,vec3(0.26,0.225,0.080),step(0.88,r2)*0.8+dune*0.40);vC=A*(0.45+0.95*t);vP=p;vG=vec2(t,cv.r);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 const GFS=`${NOISE}${LIGHT}in vec3 vP,vN,vC;in vec2 vG;void main(){vec3 V=normalize(uCamPos-vP);float vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy))*cloudShade(vP);float ao=mix(0.30,1.0,vG.x)*mix(1.0,0.5,vG.y);
   o=vec4(min(haze(shadeLeaf(vC,vC*vec3(1.5,1.45,0.5),normalize(vN),V,0.50,ao,vis*mix(0.55,1.0,vG.x)),vP),vec3(200.0)),1.0);}`;
 function grassField({base,mk,scene,quality,geos}){
-  const R=[{n:Math.round(1500*quality),seg:3,w:0.0085,r:13,f:[-1,0.01,15,4]},{n:Math.round(620*quality),seg:2,w:0.015,r:34,f:[10,5,36,8]},{n:Math.round(230*quality),seg:1,w:0.034,r:78,f:[27,8,80,26]}];
+  const R=[{n:Math.round(5200*quality),seg:3,w:0.0078,r:13,f:[-1,0.01,15,4]},{n:Math.round(1900*quality),seg:2,w:0.013,r:34,f:[10,5,36,8]},{n:Math.round(620*quality),seg:1,w:0.029,r:78,f:[27,8,80,26]}];
   const L=R.map((c,i)=>{const g=tileGeo(c.n,c.seg,77+i,c.w),cap=2200,buf=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2);buf.setUsage(THREE.DynamicDrawUsage);g.setAttribute('iT',buf);g.instanceCount=0;geos.push(g);
     const m=new THREE.Mesh(g,mk(GVS,GFS,{...base,uFade:{value:new THREE.Vector4(...c.f)}},{...BODY_DEFS,SHTAPS:5}));m.frustumCulled=false;m.matrixAutoUpdate=false;scene.add(m);return {...c,g,buf,m,cap}});
   return {view(cam,eye,pl){

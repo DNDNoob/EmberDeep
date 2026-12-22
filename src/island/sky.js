@@ -67,6 +67,10 @@ vec3 air(vec3 ro,vec3 d,float tMax,vec3 L,vec3 E,out vec3 T,int N){
 float h12(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h12(i),h12(i+vec2(1,0)),f.x),mix(h12(i+vec2(0,1)),h12(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return vn(p)*0.5+vn(p*2.03+7.1)*0.25+vn(p*4.1+3.3)*0.125+vn(p*8.3+1.7)*0.0625;}
+// B-spline filtered noise: plain trilinear filtering leaves creases that light up as stripes on the cloud walls
+vec4 soft3(vec3 u){float R=float(textureSize(tN,0).x);vec3 p=u*R-0.5,f=fract(p);p-=f;vec3 g=1.0-f,w0=g*g*g/6.0,w1=(4.0-6.0*f*f+3.0*f*f*f)/6.0,w3=f*f*f/6.0,w2=1.0-w0-w1-w3,s0=w0+w1,s1=w2+w3,a=(p-0.5+w1/s0)/R,b=(p+1.5+w3/s1)/R;
+  return s0.z*(s0.y*(s0.x*textureLod(tN,a,0.0)+s1.x*textureLod(tN,vec3(b.x,a.yz),0.0))+s1.y*(s0.x*textureLod(tN,vec3(a.x,b.y,a.z),0.0)+s1.x*textureLod(tN,vec3(b.xy,a.z),0.0)))
+        +s1.z*(s0.y*(s0.x*textureLod(tN,vec3(a.xy,b.z),0.0)+s1.x*textureLod(tN,vec3(b.x,a.y,b.z),0.0))+s1.y*(s0.x*textureLod(tN,vec3(a.x,b.yz),0.0)+s1.x*textureLod(tN,b,0.0)));}
 const float C0=1.05,C1=4.6;
 float cloud(vec3 p,float h,bool fine){
   float y=(h-C0)/(C1-C0);if(y<0.0||y>1.0)return 0.0;
@@ -77,11 +81,11 @@ float cloud(vec3 p,float h,bool fine){
   float top=mix(0.16,0.95,clamp(cov*0.38+big*0.75*cov,0.0,1.0));
   float prof=smoothstep(0.0,0.045,y)*(1.0-smoothstep(top*0.45,top,y));
   vec3 s=mat3(0.36,0.48,-0.80,-0.80,0.60,0.0,0.48,0.64,0.60)*vec3(q.x,h*1.15,q.y);   // turned, so the noise lattice never lines up with the horizon
-  vec4 n=textureLod(tN,s*0.21,0.0);
+  vec4 n=soft3(s*0.21);
   float base=n.r*0.72+n.g*0.28;
   float d=clamp((base*prof-(1.0-cov*0.86))/max(cov*0.86,1e-3),0.0,1.0);
   if(d<=0.0)return 0.0;
-  if(fine){vec4 m=textureLod(tN,s*0.93+vec3(0.0,0.0,h*0.1),0.0);float e=m.g*0.5+m.b*0.32+m.a*0.18;e=mix(1.0-e,e,clamp(y*5.0,0.0,1.0));vec4 m2=textureLod(tN,s*3.1,0.0);e=e*0.72+m2.b*0.28;d=clamp((d-e*0.42*(1.0-d*0.6))/(1.0-0.42*e),0.0,1.0);}
+  if(fine){vec4 m=soft3(s*0.93+vec3(0.0,0.0,h*0.1));float e=m.g*0.5+m.b*0.32+m.a*0.18;e=mix(1.0-e,e,clamp(y*5.0,0.0,1.0));vec4 m2=textureLod(tN,s*3.1,0.0);e=e*0.72+m2.b*0.28;d=clamp((d-e*0.50*(1.0-d*0.6))/(1.0-0.50*e),0.0,1.0);}
   return d*(0.55+0.9*y);
 }
 void main(){
@@ -98,25 +102,26 @@ void main(){
   float tn=isect(ro.y,d.y,RG+C0),tf=min(isect(ro.y,d.y,RG+C1),tn+38.0);
   float al=1.0;vec3 L=vec3(0.0);float dep=0.0,wsum=0.0;
   if(tn<110.0){
-    float N=uSteps,jit=h12(gl_FragCoord.xy+0.5),dt=(tf-tn)/N,t=tn+dt*jit;float mu=dot(d,uSun),mu2=dot(d,uMoon);int zero=0;
+    float N=uSteps,jit=fract(52.9829189*fract(0.06711056*gl_FragCoord.x+0.00583715*gl_FragCoord.y)),big=(tf-tn)/N,dt=big,t=tn+dt*jit;float mu=dot(d,uSun),mu2=dot(d,uMoon);int zero=9;
     float ph0=mix(hg(mu,0.82),hg(mu,-0.18),0.35),ph1=mix(hg(mu,0.45),hg(mu,-0.1),0.4),ph2=hg(mu,0.15);
     float mp=mix(hg(mu2,0.7),hg(mu2,-0.1),0.4);
-    for(int i=0;i<400;i++){
+    for(int i=0;i<700;i++){
       if(t>tf||al<0.012)break;
       vec3 p=ro+d*t;float h=length(p)-RG,c=cloud(p,h,true);
+      if(c>0.0&&zero>5){t-=big*0.98;dt=big*0.22;zero=0;t+=dt*jit;continue;}   // just ran into a cloud: step back and walk its skin finely
       if(c>0.0){
-        float od=0.0,ls=0.05;vec3 lp=p,ld=uSun.y>-0.07?uSun:uMoon;
+        dt=min(big*0.22/max(al,0.22),big);float od=0.0,ls=0.05;vec3 lp=p,ld=uSun.y>-0.07?uSun:uMoon;
         for(int k=0;k<7;k++){lp+=ld*ls;od+=cloud(lp,length(lp)-RG,k<3)*ls;ls*=1.62;}
         float sg=62.0,x=od*sg,y=clamp((h-C0)/(C1-C0),0.0,1.0);
         float pw=1.0-0.72*exp(-c*sg*0.16);
         vec3 sunT=trans(p,uSun)*uE*PI;
-        vec3 li=sunT*(exp(-x)*ph0+0.55*exp(-x*0.32)*ph1+0.36*exp(-x*0.09)*ph2)*pw*1.55;
+        vec3 li=sunT*(exp(-x)*ph0+0.55*exp(-x*0.32)*ph1+0.28*exp(-x*0.09)*ph2)*pw*1.72;
         li+=uMoonE*trans(p,uMoon)*(exp(-x)*mp+0.4*exp(-x*0.3)*0.08)*1.5;
         vec3 am=multi(h,uSun.y)*uE*PI*(0.7+1.6*y)*1.35+sky*0.10;
         li+=am*(0.42+0.58*y);
         float st=exp(-c*sg*dt);L+=al*(1.0-st)*li;dep+=t*al*(1.0-st);wsum+=al*(1.0-st);al*=st;zero=0;
         t+=dt;
-      }else{zero++;t+=dt*(zero>5?2.2:1.0);}
+      }else{zero++;if(zero>5)dt=big;t+=dt;}
     }
   }
   if(wsum>1e-4){vec3 ta;vec3 ins=air(ro,d,dep/wsum,uSun,vec3(uE*PI),ta,14);vec3 i2=air(ro,d,dep/wsum,uMoon,uMoonE,T2,6);sky=sky*al+(L*ta+(ins+i2)*(1.0-al));}

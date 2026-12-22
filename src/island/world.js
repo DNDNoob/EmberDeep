@@ -13,9 +13,9 @@ import {createFalls} from './falls.js';
 import {createIsles} from './isles.js';
 
 export const QUALITY={
-  low:{pano:[2048,512],steps:70,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:10,scale:0.75,taps:6,plants:0.35},
-  medium:{pano:[4096,1024],steps:120,noise:96,tex:1024,shadow:2048,fft:128,ssr:16,ao:true,shaft:14,scale:0.85,taps:9,plants:0.65},
-  high:{pano:[8192,1536],steps:200,noise:128,tex:1024,shadow:2048,fft:256,ssr:28,ao:true,shaft:20,scale:1,taps:12,plants:1},
+  low:{pano:[2048,512],steps:45,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:10,scale:0.75,taps:6,plants:0.35},
+  medium:{pano:[4096,1024],steps:70,noise:96,tex:1024,shadow:2048,fft:128,ssr:16,ao:true,shaft:14,scale:0.85,taps:9,plants:0.65},
+  high:{pano:[8192,1536],steps:110,noise:128,tex:1024,shadow:2048,fft:256,ssr:28,ao:true,shaft:20,scale:1,taps:12,plants:1},
 };
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
 
