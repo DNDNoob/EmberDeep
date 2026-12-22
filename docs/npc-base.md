@@ -70,7 +70,12 @@ curl -L -o gnm_head.npz https://huggingface.co/google/gnm-v3/resolve/main/v3_0/g
 GNM_HEAD_NPZ=$PWD/gnm_head.npz python -I tools/npc-base/build_base.py out/base-male.glb
 ```
 
-Without it the build makes MPFB's own head, as before. `render.py` also takes `face34` and `profile` for side views.
+Without it the build makes MPFB's own head, as before.
+
+The skin has a roughness map (oilier forehead and nose, glossier lips, drier cheeks, rougher pores; glTF's green channel), a lower
+specular level, faint red and blue blotches and darker pores in its color, and creases baked into its normal map: crow's feet, the
+crease under the lower lid and the fold from the nose to the mouth. The creases are placed from a bake of where each texel sits on
+the finished head. Hair and beard are eight shells over a texture of clumped hairs lying down the skin, tiled every 2 cm. `render.py` also takes `face34` and `profile` for side views.
 
 The build's main dials are at the top of `build_base.py`: `BASE` (MPFB's macros for the shared figure) and `STATES` (which macros,
 targets and expression units become morphs).

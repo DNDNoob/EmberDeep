@@ -315,6 +315,13 @@ def save_image(name, arr, path):
     rgba = np.ones((hgt, wid, 4), np.float32); rgba[:, :, :3] = np.clip(arr, 0, 1)
     im.pixels.foreach_set(rgba.ravel()); im.filepath_raw = path; im.file_format = 'PNG'; im.save()
     return im
+# living skin isn't one color: faint red and blue blotches where blood shows through, and pores a touch darker than the skin
+mot = periodic_noise(TEX, 14, 41); mot2 = periodic_noise(TEX, 5, 42)
+fk = (0.35 + 0.65 * np.clip(face, 0, 1))[:, :, None]
+alb = alb * (1 + fk * (0.045 * np.clip(mot, 0, None)[:, :, None] * np.array([0.6, -0.7, -0.8], np.float32)
+                       + 0.03 * np.clip(-mot, 0, None)[:, :, None] * np.array([-0.5, -0.1, 0.4], np.float32)
+                       + 0.02 * mot2[:, :, None]))
+alb = alb * (1 - 0.07 * (np.clip(face, 0, 1) * 0.7 + 0.3) * np.clip(-pores, 0, 1.5) / 1.5)[:, :, None]
 os.makedirs(OUTDIR, exist_ok=True)
 skin_img = save_image('skin', alb, os.path.join(OUTDIR, 'skin.png'))
 skin_nimg = save_image('skin_n', skin_n, os.path.join(OUTDIR, 'skin_n.png')); skin_nimg.colorspace_settings.name = 'Non-Color'
@@ -336,17 +343,30 @@ cl = 0.8 + 0.12 * (ch - ch.min()) / (np.ptp(ch) + 1e-6) + 0.04 * periodic_noise(
 cloth_c = save_image('cloth', np.repeat(cl[:, :, None], 3, -1), os.path.join(OUTDIR, 'cloth.png'))
 
 # ---------------- hair strands: height in alpha, for shells ----------------
-HT = 256
-hh = np.zeros((HT, HT), np.float32)
+# thin hairs lying down the skin (v runs down the face in the shells' UVs), each rising from its root to its tip, so every shell
+# cuts a scatter of fine strokes rather than round dots; color varies a little from hair to hair and the tips are lighter
+HT = 512
+hh = np.zeros((HT, HT), np.float32); hcol = np.ones((HT, HT), np.float32)
 hr = np.random.default_rng(31)
-gy_, gx_ = np.mgrid[0:HT, 0:HT]
-for _ in range(1400):                     # clumps: small tufts with a rounded top, wrapped at the edges
-    x, y = hr.integers(0, HT, 2); r = 2.0 + 2.5 * hr.random(); v = 0.35 + 0.65 * hr.random()
-    dx = (gx_ - x + HT / 2) % HT - HT / 2; dy = (gy_ - y + HT / 2) % HT - HT / 2
-    hh = np.maximum(hh, v * np.clip(1 - (dx * dx + dy * dy) / (r * r), 0, 1) ** 0.5)
-hc_ = 0.85 + 0.3 * hr.random((HT, HT)).astype(np.float32)
+# hairs grow in clumps that lie the same way and end at about the same length, which is what the eye reads as hair at a distance
+for _ in range(540):
+    cx, cy = hr.random(2) * HT; cang = np.pi / 2 + hr.normal(0, 0.3); ctop = 0.5 + 0.5 * hr.random(); cc = 0.8 + 0.35 * hr.random()
+    for _ in range(int(hr.integers(4, 9))):
+        x0, y0 = cx + hr.normal(0, 5), cy + hr.normal(0, 5)
+        ln = 30 + 45 * hr.random(); ang = cang + hr.normal(0, 0.08); top = ctop * (0.85 + 0.15 * hr.random())
+        c = cc * (0.9 + 0.2 * hr.random()); curl = hr.normal(0, 0.004)
+        n = int(ln * 1.5)
+        t = np.linspace(0, 1, n)
+        a_ = ang + curl * t * ln
+        xs = (x0 + np.cumsum(np.cos(a_)) * ln / n) % HT; ys = (y0 + np.cumsum(np.sin(a_)) * ln / n) % HT
+        hgt = top * (0.25 + 0.75 * t)          # rises from the root to the tip
+        for dx in (0, 1):                      # about two texels wide
+            xi = (xs.astype(int) + dx) % HT; yi = ys.astype(int) % HT
+            upd = hgt > hh[yi, xi]
+            hh[yi[upd], xi[upd]] = hgt[upd]; hcol[yi[upd], xi[upd]] = (c * (0.85 + 0.3 * t))[upd]
+hh = np.asarray(Image.fromarray((hh * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.0)), np.float32) / 255
 im = bpy.data.images.new('strands', HT, HT, alpha=True)
-rgba = np.stack([hc_, hc_ * 0.97, hc_ * 0.94, hh], -1)
+rgba = np.stack([hcol, hcol * 0.96, hcol * 0.92, hh], -1)
 im.pixels.foreach_set(np.clip(rgba, 0, 1).astype(np.float32).ravel()); im.filepath_raw = os.path.join(OUTDIR, "strands.png"); im.file_format = 'PNG'; im.save()
 strand_img = im
 
@@ -411,14 +431,23 @@ def mat(name, color, rough=0.8, tex=None, metal=0.0, normal=None, nstrength=1.0,
         nm = m.node_tree.nodes.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = nstrength
         m.node_tree.links.new(t.outputs['Color'], nm.inputs['Color']); m.node_tree.links.new(nm.outputs['Normal'], b.inputs['Normal'])
     return m
-MSKIN = mat('skin', (1, 1, 1), 0.55, skin_img, normal=skin_nimg, nstrength=0.6); MEYE = mat('eye', (1, 1, 1), 0.15, eye_img)
+MSKIN = mat('skin', (1, 1, 1), 0.62, skin_img, normal=skin_nimg, nstrength=0.8)
+MSKIN.node_tree.nodes['Principled BSDF'].inputs['Specular IOR Level'].default_value = 0.36   # skin reflects less than the default
+skin_rimg = bpy.data.images.new('skin_r', 8, 8, alpha=False); skin_rimg.colorspace_settings.name = 'Non-Color'
+def _rough_slot(m, img):
+    nt = m.node_tree; b = nt.nodes['Principled BSDF']
+    t = nt.nodes.new('ShaderNodeTexImage'); t.image = img
+    sp = nt.nodes.new('ShaderNodeSeparateColor')
+    nt.links.new(t.outputs['Color'], sp.inputs['Color']); nt.links.new(sp.outputs['Green'], b.inputs['Roughness'])
+_rough_slot(MSKIN, skin_rimg)
+MEYE = mat('eye', (1, 1, 1), 0.15, eye_img)
 MTEETH = mat('teeth', (0.85, 0.82, 0.74), 0.35); MMOUTH = mat('mouth', (0.45, 0.18, 0.18), 0.5); MLASH = mat('lashes', (0.04, 0.03, 0.025), 0.7)
 MROBE = mat('robe', (0.7, 0.7, 0.7), 0.9, cloth_c, normal=cloth_n); MSASH = mat('sash', (0.6, 0.6, 0.6), 0.85, cloth_c, normal=cloth_n)
 MAPRON = mat('apron', (0.9, 0.9, 0.85), 0.92, cloth_c, normal=cloth_n); MWRAP = mat('wrap', (0.9, 0.9, 0.9), 0.88, cloth_c, normal=cloth_n)
 MTRIM = mat('trim', (0.5, 0.4, 0.3), 0.8, cloth_c, normal=cloth_n)
-NSHELL = 4    # every material keeps distinct settings: the compressor merges identical ones, and the game colors them by name
-MHAIR = [mat('hair%d' % k, (0.16, 0.11, 0.08), 0.7, strand_img, clip=0.2 + 0.6 * k / NSHELL) for k in range(NSHELL)]
-MBEARD = [mat('beard%d' % k, (0.16, 0.11, 0.08), 0.72, strand_img, clip=0.2 + 0.6 * k / NSHELL) for k in range(NSHELL)]
+NSHELL = 8    # every material keeps distinct settings: the compressor merges identical ones, and the game colors them by name
+MHAIR = [mat('hair%d' % k, (0.16, 0.11, 0.08), 0.66, strand_img, clip=0.1 + 0.75 * k / NSHELL) for k in range(NSHELL)]
+MBEARD = [mat('beard%d' % k, (0.16, 0.11, 0.08), 0.68, strand_img, clip=0.1 + 0.75 * k / NSHELL) for k in range(NSHELL)]
 
 def normals_of(obj):
     obj.data.update()
@@ -524,7 +553,7 @@ def shells(name, face_ids, co, mats, length, droop, em):
     for f in fs:
         for v in f:
             x, y, z = V[v]
-            uvl.data[j].uv = (np.arctan2(x - cx, y - cy) * 0.09 / 0.012, (z - em[2]) / 0.012); j += 1
+            uvl.data[j].uv = (np.arctan2(x - cx, cy - y) * 0.09 / 0.02, (z - em[2]) / 0.02); j += 1   # the wrap's seam at the back, under the turban
     o = bpy.data.objects.new(name, m); bpy.context.scene.collection.objects.link(o)
     for mt in mats: m.materials.append(mt)
     m.polygons.foreach_set('material_index', mi)
@@ -643,7 +672,7 @@ def build_parts(co):
     parts['Turban'] = turban(o, em)
     # short hair below the wrap and a trimmed beard: shells of strands over the skin
     parts['Hair'] = shells('Hair', hair_faces, co, MHAIR, 0.007, 0.0, em)
-    parts['Beard'] = shells('Beard', beard_faces, co, MBEARD, 0.009, 0.0025, em)
+    parts['Beard'] = shells('Beard', beard_faces, co, MBEARD, 0.010, 0.003, em)
     return parts
 
 # Google's GNM head: the face, skull and ears take the shape of a GNM head (tools/npc-base/gnm-head-identity.json), the neck
@@ -692,6 +721,71 @@ alb2 = alb * (1 - k + k * (0.25 + 0.75 * ao[:, :, None]))
 rgba = np.ones((TEX, TEX, 4), np.float32); rgba[:, :, :3] = np.clip(alb2, 0, 1)
 skin_img.pixels.foreach_set(rgba.ravel()); skin_img.save()
 print('ao baked, mean', float(ao.mean()))
+
+# where every texel of the skin sits on the finished head, baked from the mesh: the wrinkles and the oily and dry patches below
+# are placed by where they are on the face, not by the UV layout
+def bake_position(body, size=1024):
+    sc = bpy.context.scene; sc.cycles.samples = 1
+    img = bpy.data.images.new('pos', size, size, alpha=False, float_buffer=True)
+    dummy = bpy.data.images.new('pos_dummy', 8, 8, alpha=False)
+    undo = []
+    for m in body.data.materials:
+        nt = m.node_tree; out = nt.nodes['Material Output']
+        old = [l.from_socket for l in nt.links if l.to_socket == out.inputs['Surface']]
+        g = nt.nodes.new('ShaderNodeNewGeometry'); e = nt.nodes.new('ShaderNodeEmission')
+        nt.links.new(g.outputs['Position'], e.inputs['Color']); nt.links.new(e.outputs['Emission'], out.inputs['Surface'])
+        t = nt.nodes.new('ShaderNodeTexImage'); t.image = img if m.name == 'skin' else dummy; nt.nodes.active = t
+        undo.append((m, old, [g, e, t]))
+    bpy.ops.object.select_all(action='DESELECT'); body.select_set(True); bpy.context.view_layer.objects.active = body
+    bpy.ops.object.bake(type='EMIT', margin=8, use_clear=True)
+    for m, old, nodes in undo:
+        nt = m.node_tree; out = nt.nodes['Material Output']
+        for n in nodes: nt.nodes.remove(n)
+        if old: nt.links.new(old[0], out.inputs['Surface'])
+    a = np.empty(size * size * 4, np.float32); img.pixels.foreach_get(a)
+    pos = a.reshape(size, size, 4)[:, :, :3]
+    up = lambda x: np.asarray(Image.fromarray(x.astype(np.float32), mode='F').resize((TEX, TEX), Image.BILINEAR), np.float32)
+    return np.stack([up(pos[:, :, i]) for i in range(3)], -1)
+pos = bake_position(final['Body'])
+emF = (base_co[memb['joint-l-eye']].mean(0) + base_co[memb['joint-r-eye']].mean(0)) / 2
+eLF, eRF = base_co[memb['joint-l-eye']].mean(0), base_co[memb['joint-r-eye']].mean(0)
+R_ = pos - emF; rx, ry, rz = R_[:, :, 0], R_[:, :, 1], R_[:, :, 2]
+front = np.clip((-ry + 0.02) / 0.03, 0, 1) * (np.abs(rz) < 0.2)
+wr = np.zeros((TEX, TEX), np.float32)
+for e in (eLF, eRF):
+    sd = 1 if e[0] > 0 else -1
+    cx, cz = e[0] - emF[0] + sd * 0.016, e[2] - emF[2]                      # the eye's outer corner
+    dx, dz = (rx - cx) * sd, rz - cz; d = np.hypot(dx, dz); th = np.arctan2(dz, dx)
+    # crow's feet: fine creases fanning out from the outer corner
+    wr += np.where(dx > 0, np.sin(th * 11 + 0.5) ** 12, 0) * np.clip((d - 0.003) / 0.004, 0, 1) * np.clip((0.02 - d) / 0.008, 0, 1) * 0.9
+    # the crease under the lower lid
+    lz = rz - (e[2] - emF[2] - 0.011 - 0.006 * ((rx - (e[0] - emF[0])) / 0.016) ** 2)
+    wr += np.exp(-(lz / 0.0011) ** 2) * np.clip(1 - np.abs(rx - (e[0] - emF[0])) / 0.017, 0, 1) * 0.7
+    # the fold from the nose's wing to the corner of the mouth
+    ax, az, bx, bz = sd * 0.019, -0.047, sd * 0.03, -0.083
+    t = np.clip(((rx - ax) * (bx - ax) + (rz - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2), 0, 1)
+    dd = np.hypot(rx - (ax + t * (bx - ax)), rz - (az + t * (bz - az)))
+    wr += np.exp(-(dd / 0.0022) ** 2) * (1 - 0.6 * t) * 1.4
+wr *= front
+hgt2 = height - 2.2 * wr
+gy, gx = np.gradient(hgt2)
+nrm = np.stack([-gx * NS, -gy * NS, np.ones_like(gx)], -1); nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+rgba = np.ones((TEX, TEX, 4), np.float32); rgba[:, :, :3] = nrm * 0.5 + 0.5
+skin_nimg.pixels.foreach_set(rgba.ravel()); skin_nimg.save()
+# the creases are a shade darker too
+alb3 = np.clip(alb2 * (1 - 0.1 * np.clip(wr, 0, 1))[:, :, None], 0, 1)
+rgba = np.ones((TEX, TEX, 4), np.float32); rgba[:, :, :3] = alb3
+skin_img.pixels.foreach_set(rgba.ravel()); skin_img.save()
+# roughness: oily forehead and nose, glossier lips, drier cheeks and jaw, rougher in the pores (green channel, as glTF wants)
+noseZ = np.exp(-((rx / 0.014) ** 2 + ((rz + 0.035) / 0.022) ** 2))
+foreZ = np.clip((rz - 0.03) / 0.02, 0, 1) * np.clip((0.1 - rz) / 0.02, 0, 1) * np.clip(1 - np.abs(rx) / 0.06, 0, 1)
+rough = 0.66 - 0.1 * front * (noseZ + 0.7 * foreZ) - 0.18 * load_mask('mpfb_lips.jpg') + 0.06 * stub \
+        + 0.05 * np.clip(-pores, 0, 1.5) + 0.025 * periodic_noise(TEX, 8, 43)
+rough = np.clip(rough, 0.3, 0.9)
+skin_rimg.scale(TEX, TEX)
+rgba = np.ones((TEX, TEX, 4), np.float32); rgba[:, :, 1] = rough; rgba[:, :, 2] = 0
+skin_rimg.pixels.foreach_set(rgba.ravel()); skin_rimg.filepath_raw = os.path.join(OUTDIR, 'skin_r.png'); skin_rimg.file_format = 'PNG'; skin_rimg.save()
+print('wrinkles', float(wr.max()), 'roughness', float(rough.min()), float(rough.max()))
 shapes = {}
 for name, sco in state_co.items():
     ps = build_parts(sco)

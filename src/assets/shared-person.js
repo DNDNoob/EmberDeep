@@ -57,15 +57,15 @@ function recipe(o){
 // Every mesh gets its own copy of its materials, colored from the recipe, and the shape morphs set.
 function dress(model,R){
   const colors={skin:R.skin,robe:R.robe,sash:R.sash,apron:R.apron??0xefe6d2,wrap:R.wrap||0xf3ecdc,trim:R.trim};
-  // hair and beard are four stacked shells each (hair0..hair3, beard0..beard3); the inner ones darker, like the roots
-  for(const k of[0,1,2,3]){const c=new THREE.Color(R.hair).multiplyScalar(0.55+0.15*k);colors['hair'+k]=c.getHex();
-    colors['beard'+k]=new THREE.Color(R.beardColor).multiplyScalar(0.55+0.15*k).getHex()}
+  // hair and beard are eight stacked shells each (hair0..hair7, beard0..beard7); the inner ones darker, like the roots
+  for(let k=0;k<8;k++){const f=0.62+0.38*k/7;colors['hair'+k]=new THREE.Color(R.hair).multiplyScalar(f).getHex();
+    colors['beard'+k]=new THREE.Color(R.beardColor).multiplyScalar(f).getHex()}
   const meshes=[];
   model.traverse(m=>{
     if(!m.isMesh)return;
     m.material=m.material.clone();
     const c=colors[m.material.name];if(c!=null)m.material.color.setHex(c);
-    if(m.material.name==='skin'){m.material.roughness=0.62;m.material.metalness=0}
+    if(m.material.name==='skin'){m.material.roughness=m.material.roughnessMap?1:0.62;m.material.metalness=0}   // the map holds the skin's own roughness
     if(m.material.name==='eye'){m.material.roughness=0.12}
     m.castShadow=!/^(hair|beard)\d$/.test(m.material.name);   // the hair shells would cast a speckled shadow
     m.receiveShadow=true;m.frustumCulled=false;

@@ -28,7 +28,7 @@ for m in bpy.data.materials:
         im2 = bpy.data.images.new('skin_t', im.size[0], im.size[1]); im2.pixels.foreach_set(px.ravel()); im2.pack(); t.image = im2
         b.inputs['Subsurface Weight'].default_value = 0.15
     elif m.name[:4] in ('hair', 'bear') and m.name[-1].isdigit():
-        k = int(m.name[-1]); tinted(m, tuple(c * (0.55 + 0.45 * k / 3) for c in OSSI['hair']))
+        k = int(m.name[-1]); tinted(m, tuple(c * (0.62 + 0.38 * k / 7) for c in OSSI['hair']))
     elif m.name in OSSI:
         tinted(m, OSSI[m.name])
         b.inputs['Sheen Weight'].default_value = 0.0
