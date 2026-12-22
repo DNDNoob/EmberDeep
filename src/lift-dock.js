@@ -5,6 +5,8 @@ export const liftCabinZ=-8.9;
 export const liftGateTime=0.42;
 export const landingMazeZ=-12.58;
 export const liftMouthHalf=0.9;
+// The lobby's Floor and Mob Archive halls sit either side of the lift, 4.2 m apart. Everything in the shaft stays inside that gap.
+export const liftShaftHalf=2.1;
 export const liftMouthHeight=2.25;
 export const liftMouthLamp={z:landingMazeZ-0.35,y:1.96,color:0xffd3a1};
 export const liftCabinLamps={sides:[-0.91,0.91],y:2.77,z:liftCabinZ,color:0xffdfb5};

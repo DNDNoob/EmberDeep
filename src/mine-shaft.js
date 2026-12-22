@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import {landingMazeZ,liftBackZ,liftCabinZ,liftGateZ,liftMouthHalf,liftMouthHeight,liftMouthLamp} from './lift-dock.js';
+import {landingMazeZ,liftBackZ,liftCabinZ,liftGateZ,liftMouthHalf,liftMouthHeight,liftMouthLamp,liftShaftHalf} from './lift-dock.js';
 import {HASH31,VNOISE3} from './lib/glsl.js';
 import * as mats from './lib/materials.js';
 
@@ -73,16 +73,18 @@ export function createLiftPassage(){
 
 export function createShaftHead(){
   const group=new THREE.Group();
-  beam(group,rock,0,1.76,-11.64,6.1,4.28,0.78);
-  beam(group,rock,0,3.87,-9.3,6.1,0.58,4.96);
-  beam(group,steel,0,-0.15,-11.29,4.76,0.31,0.83);
-  beam(group,timber,0,2.92,-11.07,5.2,0.22,0.34);
+  // Kept inside the gap between the archive halls, or it shows through their walls.
+  const wide=liftShaftHalf*2;
+  beam(group,rock,0,1.76,-11.64,wide,4.28,0.78);
+  beam(group,rock,0,3.87,-9.3,wide+0.1,0.58,4.96);
+  beam(group,steel,0,-0.15,-11.29,wide-0.1,0.31,0.83);
+  beam(group,timber,0,2.92,-11.07,wide-0.1,0.22,0.34);
   for(const side of [-1,1]){
-    beam(group,timber,side*2.23,1.37,-11.07,0.23,2.94,0.34);
+    beam(group,timber,side*(liftShaftHalf-0.12),1.37,-11.07,0.23,2.94,0.34);
     for(let i=0;i<7;i++){
       const stone=new THREE.Mesh(boulderGeometry,rock);
-      stone.position.set(side*(2.6+0.16*Math.sin(i*6.4)),0.15+i*.51,-11.04+0.21*Math.cos(i*4.3));
-      stone.scale.set(0.52,0.45,0.38);stone.rotation.set(i*.64,i*.85,i*.38);
+      stone.position.set(side*(liftShaftHalf-0.17+0.03*Math.sin(i*6.4)),0.15+i*.51,-11.28+0.08*Math.cos(i*4.3));
+      stone.scale.set(0.15,0.45,0.22);stone.rotation.set(i*.64,i*.85,i*.38);
       group.add(stone);
     }
   }
@@ -112,17 +114,18 @@ export function createMineLanding({height,numberSign,sampleFloor}){
   const group=new THREE.Group();
   const socket=-11.14,platformDepth=1.73;
   // Support sets frame the open landing. The faces between them remain bare rock.
-  beam(group,rock,0,(height+3.54)/2,socket-0.34,6.05,height-3.54,0.58);
-  beam(group,steel,0,-0.13,socket-platformDepth/2+0.14,5.15,0.23,platformDepth+0.18);
-  beam(group,timber,0,0.028,socket+0.13,4.74,0.075,0.22);
-  for(const x of [-2.36,2.36]){
-    beam(group,rock,x*1.25,height/2-0.32,-8.92,0.51,height,5.16);
-    beam(group,steel,x*0.86,height/2-0.16,-8.02,0.083,height+0.01,0.16);
-    beam(group,timber,x,1.41,socket,0.29,2.84,0.42);
-    beam(group,steel,x,0.25,socket+0.15,0.36,0.24,0.33);
-    beam(group,lampMaterial,x*0.77,2.61,socket+0.18,0.26,0.095,0.12);
+  const wide=liftShaftHalf*2;
+  beam(group,rock,0,(height+3.54)/2,socket-0.34,wide,height-3.54,0.58);
+  beam(group,steel,0,-0.13,socket-platformDepth/2+0.14,wide-0.1,0.23,platformDepth+0.18);
+  beam(group,timber,0,0.028,socket+0.13,wide-0.1,0.075,0.22);
+  for(const side of [-1,1]){
+    beam(group,rock,side*(liftShaftHalf-0.09),height/2-0.32,-8.92,0.18,height,5.16);
+    beam(group,steel,side*(liftShaftHalf-0.15),height/2-0.16,-8.02,0.083,height+0.01,0.16);
+    beam(group,timber,side*(liftShaftHalf-0.15),1.41,socket,0.29,2.84,0.42);
+    beam(group,steel,side*(liftShaftHalf-0.17),0.25,socket+0.15,0.2,0.24,0.33);
+    beam(group,lampMaterial,side*1.82,2.61,socket+0.18,0.26,0.095,0.12);
   }
-  beam(group,timber,0,2.94,socket,5.0,0.28,0.48);
+  beam(group,timber,0,2.94,socket,wide-0.1,0.28,0.48);
   beam(group,steel,0,3.09,socket+0.16,2.12,0.11,0.19);
   const plaque=numberSign(group,socket+0.27);
   // The opposite wall closes off the cut without making a wall on the platform.
@@ -151,12 +154,11 @@ export function createMineLanding({height,numberSign,sampleFloor}){
   const vestibule=new THREE.Group();
   group.add(vestibule);
   const zNear=-11.06,zFar=-12.74,span=zNear-zFar,zMid=(zNear+zFar)/2;
-  beam(vestibule,rock,-2.84,1.5,zMid,0.66,3.0,span);
-  beam(vestibule,rock,2.84,1.5,zMid,0.66,3.0,span);
-  beam(vestibule,rock,0,3.02,zMid,5.75,1.7,span);
-  beam(vestibule,steel,0,-0.03,(-11.02+-12.46)/2,5.2,0.08,-11.02-(-12.46));
+  for(const side of [-1,1])beam(vestibule,rock,side*(liftShaftHalf-0.33),1.5,zMid,0.66,3.0,span);
+  beam(vestibule,rock,0,3.02,zMid,wide,1.7,span);
+  beam(vestibule,steel,0,-0.03,(-11.02+-12.46)/2,wide-0.1,0.08,-11.02-(-12.46));
   const cap=new THREE.Mesh(boxGeometry,rock);
-  cap.position.set(0,1.12,-12.5);cap.scale.set(4.9,2.24,0.18);vestibule.add(cap);
+  cap.position.set(0,1.12,-12.5);cap.scale.set(wide-0.1,2.24,0.18);vestibule.add(cap);
   vestibule.visible=false;
   let lastKey='',lastFloor,cursor=1e9,workKey='',workFloor=null;
   const stoneN=stones.count,mineralN=minerals.count,batch=24;
@@ -222,13 +224,13 @@ export function createMineRockGap(){
   const group=new THREE.Group();
   // Stretch just the continuous shaft walls below the previous landing while
   // the platform and the selected landing keep their normal dimensions.
-  beam(group,rock,-2.98,-0.5,-8.78,0.48,1,5.3);
-  beam(group,rock,2.98,-0.5,-8.78,0.48,1,5.3);
-  beam(group,rock,0,-0.5,-11.25,6.1,1,0.46);
-  beam(group,rock,0,-0.5,-6.28,6.1,1,0.42);
+  const wide=liftShaftHalf*2;
+  for(const side of [-1,1])beam(group,rock,side*(liftShaftHalf-0.09),-0.5,-8.78,0.18,1,5.3);
+  beam(group,rock,0,-0.5,-11.25,wide,1,0.46);
+  beam(group,rock,0,-0.5,-6.28,wide,1,0.42);
   for(const side of [-1,1]){
-    beam(group,steel,side*2.03,-0.5,-8.02,0.082,1,0.15);
-    beam(group,calcite,side*2.73,-0.5,-9.59+side*0.33,0.09,1,0.18);
+    beam(group,steel,side*(liftShaftHalf-0.15),-0.5,-8.02,0.082,1,0.15);
+    beam(group,calcite,side*(liftShaftHalf-0.14),-0.5,-9.59+side*0.33,0.09,1,0.18);
   }
   return {group,resize(top,height){
     group.visible=height>0.001;

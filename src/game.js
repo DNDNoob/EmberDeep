@@ -10138,11 +10138,13 @@ for(const form of overrideForms)form.addEventListener('submit',event=>{
 });
 resetOverrideForms();
 
-const liftFloorLimit=()=>Math.max(40,deepest);
+// The lift only goes as deep as the party has reached. The admin override keeps the old 40-floor reach for testing.
+const liftReach=reached=>adminOverride?Math.max(40,reached):Math.max(1,reached);
+const liftFloorLimit=()=>liftReach(deepest);
 const defaultLiftFloor=()=>liftResume?R.depth:URL_DEPTH||+$('startSel').value||1;
 const validLiftDepth=depth=>Number.isSafeInteger(depth)&&depth>=1;
 const liftIsOnFloor=()=>state==='play'||state==='pause';
-const nextLiftFloor=(depth,max)=>depth<max?depth+1:depth-1;
+const nextLiftFloor=(depth,max)=>depth<max?depth+1:Math.max(1,depth-1);
 const partyDeepestFloor=()=>Math.max(deepest,...[...MP.peers.values()].map(peer=>peer.deepest||1));
 
 function resetSharedLift(){
@@ -10154,7 +10156,7 @@ function completeSharedLift(id){
   sharedLift.trip=null;sharedLift.pending=0;sharedLift.waiting.length=0;
   if(sharedLift.selection)sharedLift.selection.pending=false;
   if(MP.host){
-    const reached=partyDeepestFloor(),max=Math.max(40,reached);
+    const reached=partyDeepestFloor(),max=liftReach(reached);
     sharedLift.selection={depth:state==='play'?nextLiftFloor(R.depth,max):defaultLiftFloor(),max,deepest:reached,by:''};
     publishLiftSelection();
   }
@@ -10242,7 +10244,7 @@ function requestLiftDeparture(id,{depth:requested,shortcut,lobby}){
   const onFloor=liftIsOnFloor(),researchLock=onFloor?trialLiftLock():null,toLobby=lobby===true&&!researchLock;
   if(state!=='title'&&!onFloor||sharedLift.pending||sharedLift.trip||!aboardSharedLift(id)||toLobby&&!onFloor)return;
   if(researchLock&&!researchLock.ready)return;
-  const reached=partyDeepestFloor(),max=Math.max(40,reached,researchLock?.depth||0);
+  const reached=partyDeepestFloor(),max=Math.max(liftReach(reached),researchLock?.depth||0);
   const selected=sharedLift.selection?.depth||defaultLiftFloor();
   const depth=researchLock?.depth??(toLobby?0:shortcut===true?reached:requested??selected);
   if(!toLobby&&(!validLiftDepth(depth)||depth>max))return;
@@ -10302,7 +10304,7 @@ function tickSharedLift(){
   if(state==='title'&&!sharedLift.trip&&!sharedLift.pending&&sharedLift.selection){
     const reached=partyDeepestFloor();
     if(reached!==sharedLift.selection.deepest){
-      const max=Math.max(40,reached);
+      const max=liftReach(reached);
       sharedLift.selection={...sharedLift.selection,deepest:reached,max,depth:Math.min(sharedLift.selection.depth,max)};
       publishLiftSelection();
     }
