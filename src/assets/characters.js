@@ -5,6 +5,7 @@
 //   personModel(o)                      the Wheel's toy person: a parametric humanoid rig of rounded parts; pose(t,{armL,armR,head,chest,mouth,sit}) (src/wheel-breaks.js)
 //   groundskeeperModel()                the haunted house's Groundskeeper: a merged, vertex-colored model that stalks the courtyard;
 //                                       pose(t,{state,x,z,face}) places it and bobs it while it chases (src/characters/groundskeeper.js decides when)
+//   blockIslanderModel({seed})         the blocky island's squat cube islanders; pose(t,{speed,state,attack,fallen})
 // npc_*.js and sculpt.js stay where they are: build.mjs hashes them (and src/assets/props.js) into the bake-cache key.
 export {rangerModel} from '../ranger-model.js';
 export {KEEPER} from '../npc_recipes.js';
@@ -95,4 +96,43 @@ export function personModel(o={}){
   };
   adaptPose(g,['armL','armR','head','chest','mouth','sit']);
   return P;
+}
+
+// The blocky island's islanders: squat cube folk in a wide straw hat and a bright wrap, five colorways picked by seed. Feet at y=0, facing +z.
+// pose(t,{speed,state,attack,fallen}): speed 0..1 steps and bobs, state 'hide' crouches and peeks, fallen 0..1 tips them over.
+const ISLANDER_WRAPS=[0xe0603c,0x2fa39a,0x8a62c8,0xe2a72e,0x3f7fd0];
+export function blockIslanderModel({seed=0}={}){
+  const i=Math.abs(seed|0)%ISLANDER_WRAPS.length,wrap=ISLANDER_WRAPS[i];
+  const M=painted({roughness:0.9}),skin=[0x9a6a48,0xc98f62,0x7a4e34,0xe0ab7c,0xb07a52][i],straw=0xd9bd6a,band=0x6a4a24,pale=0xf2e6c8,ink=0x20160e;
+  const root=new THREE.Group(),body=new THREE.Group();root.add(body);
+  const t0=batch(M);
+  t0.box(wrap,0,0.56,0,0.62,0.46,0.42);                       // the wrap
+  t0.box(pale,0,0.68,0,0.64,0.08,0.44);t0.box(pale,0,0.4,0,0.64,0.05,0.44);
+  for(const x of [-0.2,-0.07,0.07,0.2])t0.box(pale,x,0.77,0.22,0.06,0.06,0.04);   // shell necklace
+  body.add(t0.mesh());
+  const head=new THREE.Group();head.position.y=0.79;body.add(head);
+  const h=batch(M);
+  h.box(skin,0,0.17,0,0.46,0.34,0.38);
+  for(const x of [-0.11,0.11]){h.box(pale,x,0.2,0.192,0.11,0.09,0.012);h.box(ink,x+(x<0?0.02:-0.02),0.19,0.2,0.055,0.065,0.012)}
+  h.box(0x8a3a2a,0,0.07,0.194,0.14,0.035,0.012);
+  h.box(straw,0,0.36,0,0.86,0.06,0.78);h.box(band,0,0.42,0,0.5,0.08,0.44);h.box(straw,0,0.51,0,0.46,0.11,0.4);h.box(straw,0,0.59,0,0.24,0.06,0.22);
+  head.add(h.mesh());
+  const limb=(x,y,w,len,color,end)=>{
+    const g=new THREE.Group();g.position.set(x,y,0);
+    const b=batch(M);b.box(color,0,-len/2,0,w,len,w);b.box(end,0,-len-0.04,0.02,w+0.03,0.09,w+0.07);g.add(b.mesh());body.add(g);return g;
+  };
+  const legs=[-0.16,0.16].map(x=>limb(x,0.34,0.17,0.27,skin,band));
+  const arms=[-0.39,0.39].map(x=>limb(x,0.73,0.13,0.3,wrap,skin));
+  root.userData.pose=(t,speed=0,state='idle',attack=0,fallen=0)=>{
+    const hide=state==='hide',step=Math.sin(t*11)*Math.min(1,speed);
+    legs[0].rotation.x=step*0.8;legs[1].rotation.x=-step*0.8;
+    arms[0].rotation.x=-step*0.7;arms[1].rotation.x=step*0.7-attack*1.6;
+    body.position.y=hide?-0.26:bob(t,0.05,11)*Math.min(1,speed)+Math.sin(t*1.8+i)*0.006;
+    for(const l of legs)l.scale.y=hide?0.35:1;
+    for(const l of legs)l.position.y=hide?0.34+0.0:0.34;
+    body.rotation.x=hide?0.18:0;
+    head.rotation.y=hide?Math.sin(t*0.9+i*2)*0.6:Math.sin(t*0.5+i)*0.15;
+    root.rotation.z=fallen*1.4;
+  };
+  return adaptPose(root,['speed','state','attack','fallen']);
 }

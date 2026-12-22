@@ -224,6 +224,11 @@ to. A room declares which actions it uses (through `roomInput()` and
   sun sets and a thing comes out. A chest in the square holds an obsidian-glass
   sword. Each hit takes one limb. Kill it, then walk back through the door
   behind where you arrived. Leaving before it dies is a retreat.
+- The blocky island is ordinary walking and jumping (a jump climbs one block). Interact pulls the sword from
+  the stump, swings it while you hold it, and at the door you arrived by, facing it, leaves. Whoever holds the
+  sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and
+  the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
+  when you are the one visitor.
 
 ## Preview and check
 
