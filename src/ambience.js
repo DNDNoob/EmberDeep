@@ -289,12 +289,13 @@ registerAmbience('back',{level:8,beds:[],shots:[
   {every:[20,50],vol:[0.2,0.5],play:a=>{a.ping({f:a.rand(380,620),dur:0.35,amp:0.04});a.noise({f:300,q:0.7,dur:0.25,amp:0.03,type:'lowpass'})}},
   {every:[55,120],vol:[0.25,0.6],play:a=>{a.tone({type:'sawtooth',f:a.rand(200,260),f2:120,dur:0.45,amp:0.025,filt:{type:'highpass',freq:900,q:0.7}});a.noise({f:6000,q:4,dur:0.3,amp:0.015})}}]});
 
-registerAmbience('cave',{bed:8,level:1,echo:{time:0.47,fb:0.5,tone:2200,mix:0.85},beds:[
+const CAVE_AMBIENCE=registerAmbience('cave',{bed:8,level:1,echo:{time:0.47,fb:0.5,tone:2200,mix:0.85},beds:[
   {type:'noise',filter:{type:'bandpass',freq:150,q:3.5},gain:0.09,mod:[{target:'freq',rate:0.04,depth:0.45,walk:true},{target:'gain',rate:0.05,depth:0.5}]},
   {type:'noise',filter:{type:'lowpass',freq:70,q:0.5},gain:0.06,mod:[{target:'gain',rate:0.03,depth:0.4}]}],shots:[
   {every:[3,9],vol:[0.3,0.9],echo:[0.7,1],play:a=>a.drip({f:a.rand(450,1500),amp:0.2})},
   {every:[20,50],vol:[0.3,0.7],echo:1,play:a=>{let w=0,f=1400;for(let i=0;i<6;i++){a.tone({f,f2:f*0.6,dur:0.06,amp:0.09,when:w});a.tick({f:2000,q:2,dur:0.01,amp:0.05,when:w});w+=0.2*Math.pow(0.7,i);f*=0.88}}},
   {every:[45,100],vol:[0.25,0.6],echo:0.5,play:a=>a.flutter({amp:0.09})}]});
+registerAmbience('cavern',CAVE_AMBIENCE);   // The Great Caverns
 
 registerAmbience('dark',{bed:3,level:1,beds:[
   {type:'noise',filter:{type:'lowpass',freq:70,q:0.5},gain:0.03,mod:[{target:'gain',rate:0.03,depth:0.5,walk:true}]}],shots:[

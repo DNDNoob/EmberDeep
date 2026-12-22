@@ -93,3 +93,42 @@ export function stillwoodPlaceholder(kind){
   g.setAttribute('aLf',new THREE.BufferAttribute(new Float32Array(n),1));
   return g;
 }
+
+// ---- cavern stone and crystal: unit-sized shapes that the cavern mesh (src/cavern-mesh.js) stretches, turns and merges ----
+// Each returns a flat array of triangle corner positions (x,y,z), base on y=0 and height 1. `seed` picks the lumps.
+function ringSolid(seed,sides,rings,radius,lump){
+  const rnd=(i,k)=>{const v=Math.sin(seed*91.7+i*127.1+k*311.7)*43758.5453;return v-Math.floor(v)};
+  const pt=(i,k)=>{const t=i/rings,q=k%sides,a=q/sides*Math.PI*2+rnd(i,97)*lump,r=radius(t)*(1+(rnd(i,q)-0.5)*lump);
+    return [Math.cos(a)*r,t,Math.sin(a)*r]};
+  const out=[];
+  for(let i=0;i<rings;i++)for(let k=0;k<sides;k++){
+    const a=pt(i,k),b=pt(i,k+1),c=pt(i+1,k+1),d=pt(i+1,k);
+    out.push(...a,...c,...b,...a,...d,...c);
+  }
+  return new Float32Array(out);
+}
+// a tapering spike with drip rings: a stalagmite as it is, a stalactite when the height is negative
+export const caveSpike=(seed=0,sides=7,rings=6)=>ringSolid(seed,sides,rings,t=>Math.pow(1-t,1.25)*(1+0.22*Math.sin(t*19+seed))+0.012,0.34);
+// a column where a stalactite met a stalagmite: flared at both ends, narrow at the waist (radius 1 at the foot)
+export const caveColumn=(seed=0,sides=9,rings=14)=>ringSolid(seed,sides,rings,t=>0.58+0.42*Math.pow(Math.abs(t*2-1),3)+0.07*Math.sin(t*31+seed),0.3);
+// a cluster of pointed crystals about 1 high and 1 wide
+export function caveCrystals(seed=0){
+  const rnd=k=>{const v=Math.sin(seed*57.3+k*12.9898)*43758.5453;return v-Math.floor(v)};
+  const out=[];
+  for(let n=0;n<6;n++){
+    const a=n*2.4+rnd(n),lean=n?0.25+rnd(n+10)*0.6:0.05,h=n?0.35+rnd(n+20)*0.45:1,w=n?0.07+rnd(n+30)*0.05:0.13;
+    const dx=Math.cos(a)*Math.sin(lean),dy=Math.cos(lean),dz=Math.sin(a)*Math.sin(lean),ox=n?Math.cos(a)*0.14:0,oz=n?Math.sin(a)*0.14:0;
+    // two vectors across the crystal's axis
+    let ux=dy,uy=-dx,uz=0;const ul=Math.hypot(ux,uy);ux/=ul;uy/=ul;
+    const vx=dy*uz-dz*uy,vy=dz*ux-dx*uz,vz=dx*uy-dy*ux;
+    const at=(t,k)=>{const b=k/5*Math.PI*2,c=Math.cos(b)*w,s=Math.sin(b)*w;return [ox+dx*h*t+ux*c+vx*s,dy*h*t+uy*c+vy*s,oz+dz*h*t+uz*c+vz*s]};
+    const tip=[ox+dx*h,dy*h,oz+dz*h];
+    for(let k=0;k<5;k++){const p=at(0,k),q=at(0,k+1),r=at(0.74,k+1),s=at(0.74,k);out.push(...p,...r,...q,...p,...s,...r,...s,...tip,...r)}
+  }
+  return new Float32Array(out);
+}
+// the same shapes as ready models for the catalog
+export function caveModel(data,material){
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(data,3));g.computeVertexNormals();
+  return new THREE.Mesh(g,material);
+}

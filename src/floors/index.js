@@ -1,4 +1,4 @@
-// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, maze).
+// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, cavern, maze).
 // game.js asks floorDef(F.kind) for a hook instead of branching on the kind, so a new floor type is one new file here plus one line below.
 // Workflow and the checklist: docs/floors.md. Start from src/floors/_template.js. `node tools/floor_check.mjs` enforces it.
 //
@@ -21,11 +21,12 @@
 // Generation (genFloor). The ctx is built by genFloor; hooks must draw from c.rng only where the old code did, so seeds stay stable.
 //   generate(seed,ctx)   the whole floor, instead of the maze steps (haunted)
 //   layout(c)            returns {g,stx,sty,cells,RL?}, or null to fall back to the maze. Default: mazeLayout
-//   half()               half the floor width in cells (default min(8+depth,20))    cellCount   cell budget for items (default cw*ch)
+//   half(depth)          half the floor width in cells (default min(8+depth,20))    cellCount   cell budget for items (default cw*ch)
 //   carve(c)             landmark carved before the sanctuary (archive, castle); the result is c.carved afterwards and must have reserved(x,z)/start
 //   carveLate(c)/startAt(data)   a second carve after the sanctuary (forest creek)
 //   safe                 false: no sanctuary; 'free': scattered 3x3 clear spot; omit: ordinary chamber, placed by safeCell(c) -> {rx,ry}
 //   pillars              false: none; function: its own pillar rules; omit: the ordinary scatter
+//   ownPillars           the floor's mesh draws F.pillars itself (they are still solid)     fogK   multiplies the fog's thickness
 //   spawn(c)             the first creatures; omit for the ordinary mix        yaw   the start yaw
 //   gate:false pockets:false rubble:false litter:false sconces:false wallProps:false panels:true oilK sconceDiv noBanners stripBanners stal
 //   trapCells(c)         where spike traps may go                              propTypes(special)   the dressing list
@@ -42,13 +43,14 @@ import haunted from './haunted.js';
 import back from './back.js';
 import forest from './forest.js';
 import cave from './cave.js';
+import cavern from './cavern.js';
 import dark from './dark.js';
 import rings from './rings.js';
 import maze from './maze.js';
 export {mazeLayout} from './maze.js';
 export {genHaunted,groundskeeper} from './haunted.js';
 
-export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,maze];
+export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,cavern,maze];
 const BY_KIND=new Map(ORDER.map(d=>[d.kind,d]));
 export const FLOOR_KINDS=ORDER.map(d=>d.kind);
 export const floorDef=kind=>BY_KIND.get(kind)||maze;

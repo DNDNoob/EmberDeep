@@ -10,7 +10,7 @@
 
    WHICH TRACK A FLOOR GETS (same order as ambience.js; the first key with at least one URL wins)
      1. F.music     an explicit key a floor may set
-     2. F.kind      'cave' -> hollow, 'dark' -> blackhush, 'forest' -> forest ('back' = Humming Rooms: always silent)
+     2. F.kind      'cave' and 'cavern' -> hollow, 'dark' -> blackhush, 'forest' -> forest ('back' = Humming Rooms: always silent)
      3. F.biome.name  the biome's own key (BIOME_KEY below) or the biome name itself, e.g. 'The Rustworks'
    The walkable lobby (game state 'title': menu room, archives, lift ride) plays 'lobby', and 'elevator' while riding the lift down (info.lift); a chase plays 'chase' if it has tracks, otherwise ducks the floor track by CHASE_DUCK_DB.
    Silent: strange-door rooms (except those in ROOM_KEY, e.g. the still wood, which plays 'stillwood' via info.room), the Humming Rooms, dead. Paused: lowered. A voice-chat peer talking ducks by VOICE_DUCK_DB.
@@ -25,7 +25,7 @@ export const MUSIC_TRACKS={lobby:['music/lobby-1.ogg','music/lobby-2.ogg'],eleva
 // strange-door rooms are silent unless listed here (room kind -> track key)
 const ROOM_KEY=ROOM_MUSIC;   // declared per room (door-rooms/*.js, `music`)
 const BIOME_KEY={'The Old Stonework':'stonework','Mossgrown Halls':'moss','Cinder Warrens':'cinder','The Frostvault':'frost','The Dark Forest':'forest'};
-const KIND_KEY={cave:'hollow',dark:'blackhush',forest:'forest'};
+const KIND_KEY={cave:'hollow',cavern:'hollow',dark:'blackhush',forest:'forest'};
 export const DEFAULT_VOL={music:0.35,sfx:1,ambience:1,voices:1,mic:1,npc:1};   // npc: spoken NPC lines (npc-voice.js)
 // friends' voices and your own mic live in voice.js; they are kept here so every volume persists and syncs the same way
 export const VOL_MAX={mic:2};

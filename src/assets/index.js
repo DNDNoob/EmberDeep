@@ -16,6 +16,7 @@ import * as K from './market.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as W from './factory.js';
+import {stone,glow} from '../lib/materials.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -65,6 +66,9 @@ export const ASSETS = {
   daisy:    prop('daisy', 'daisy'),
   forestfir:  {group: 'prop', build: () => P.forestProp('fir', FOREST_LOOK), note: 'Dark Forest fir: the fir restyled dark and muted by a forest look, lean LOD budgets'},
   forestsnag: {group: 'prop', build: () => P.forestProp('snag', FOREST_LOOK), note: 'Dark Forest snag, same treatment'},
+  'cave-spike':    {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveSpike(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'stalagmite (flip it for a stalactite), height 1; The Great Caverns'},
+  'cave-column':   {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveColumn(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'floor-to-ceiling stone column, height 1; The Great Caverns'},
+  'cave-crystals': {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveCrystals(seed), glow({color: 0x66d8e8})), note: 'glowing crystal cluster, height 1; The Great Caverns'},
   orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
   hoverbike: {group: 'prop', build: () => B.hoverbikeModel(), note: 'rideable hoverbike for surface exploration after exiting the ship; pose(t,{speed,hover})'},
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),
