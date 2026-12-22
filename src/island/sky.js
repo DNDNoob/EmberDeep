@@ -140,10 +140,10 @@ void main(){
   float disk=smoothstep(lim-3e-6,lim+3e-6,m);float r=clamp((1.0-m)/(1.0-lim),0.0,1.0);
   c+=uSunRad*disk*(0.4+0.6*sqrt(1.0-r))*al*step(0.0,d.y);
   c+=uSunRad*2.2e-5*(pow(max(m,0.0),900.0)*3.0+pow(max(m,0.0),6000.0)*22.0)*(0.25+0.75*al);
-  if(uStars>0.0){float up=smoothstep(0.0,0.14,d.y)*uStars*al;vec3 gx=normalize(vec3(0.62,0.30,0.72)),gc=normalize(vec3(-0.2,0.75,-0.3));float g0=dot(d,gx),band=exp(-pow(g0/0.20,2.0)),mk=n3(d*5.0)*0.5+n3(d*11.0)*0.3+n3(d*23.0)*0.2,dust=smoothstep(0.42,0.62,n3(d*7.0+3.0)*0.6+n3(d*17.0)*0.4)*exp(-pow((g0+0.02)/0.085,2.0));
-    c+=mix(vec3(0.42,0.52,0.95),vec3(1.0,0.78,0.62),smoothstep(0.35,0.95,dot(d,gc)))*band*(0.35+1.5*mk*mk)*(1.0-0.72*dust)*0.0125*up;
-    for(int k=0;k<2;k++){float sc=k==0?95.0:210.0;vec3 g=d*sc,i=floor(g),f=fract(g)-0.5;float h=h13(i+float(k)*17.0),lim2=k==0?0.988:0.950-0.045*band;if(h>lim2){vec3 o2=vec3(h13(i+3.1),h13(i+5.7),h13(i+9.2))-0.5;float z=length(f-o2*0.5),R=k==0?0.115:0.17,br=pow(h13(i+7.0),k==0?3.0:4.0);float tw=0.72+0.28*sin(uTime*(2.0+h13(i+1.0)*4.0)+h*900.0);
-      c+=mix(vec3(0.62,0.76,1.0),vec3(1.0,0.80,0.55),h13(i+2.0))*pow(max(1.0-z/R,0.0),1.6)*(k==0?0.05+0.95*br:0.02+0.22*br)*0.62*tw*up;}}
+  if(uStars>0.0){float pxl=length(fwidth(d))*0.7;float up=smoothstep(0.0,0.14,d.y)*uStars*al;vec3 gx=normalize(vec3(0.62,0.30,0.72)),gc=normalize(vec3(-0.2,0.75,-0.3));float g0=dot(d,gx),band=exp(-pow(g0/0.20,2.0)),mk=n3(d*5.0)*0.5+n3(d*11.0)*0.3+n3(d*23.0)*0.2,dust=smoothstep(0.42,0.62,n3(d*7.0+3.0)*0.6+n3(d*17.0)*0.4)*exp(-pow((g0+0.02)/0.085,2.0));
+    c+=mix(vec3(0.42,0.52,0.95),vec3(1.0,0.78,0.62),smoothstep(0.35,0.95,dot(d,gc)))*band*(0.35+1.5*mk*mk)*(1.0-0.72*dust)*0.020*up;
+    for(int k=0;k<2;k++){float sc=k==0?95.0:210.0;vec3 g=d*sc,i=floor(g),f=fract(g)-0.5;float h=h13(i+float(k)*17.0),lim2=k==0?0.988:0.950-0.045*band;if(h>lim2){vec3 o2=vec3(h13(i+3.1),h13(i+5.7),h13(i+9.2))-0.5;float z=length(f-o2*0.4),R=min(max(k==0?0.10:0.15,pxl*sc*1.15),0.30),br=pow(h13(i+7.0),k==0?3.0:4.0);float tw=0.72+0.28*sin(uTime*(2.0+h13(i+1.0)*4.0)+h*900.0);
+      c+=mix(vec3(0.62,0.76,1.0),vec3(1.0,0.80,0.55),h13(i+2.0))*pow(max(1.0-z/R,0.0),1.6)*(k==0?0.05+0.95*br:0.02+0.22*br)*1.9*tw*up;}}
     float mm=dot(d,uMoon),ml=cos(0.018);c+=uMoonRad*smoothstep(ml-1e-5,ml+1e-5,mm)*al*(0.75+0.25*h13(floor(d*180.0)))+uMoonRad*0.004*pow(max(mm,0.0),700.0);}
   o=vec4(min(c,vec3(600.0)),1.0);
 }`;
@@ -159,12 +159,12 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
   const sm=new THREE.WebGLRenderTarget(64,32,{type:THREE.FloatType,depthBuffer:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const n3=new THREE.WebGL3DRenderTarget(noise,noise,noise,{depthBuffer:false});n3.texture.wrapS=n3.texture.wrapT=n3.texture.wrapR=THREE.RepeatWrapping;n3.texture.minFilter=n3.texture.magFilter=THREE.LinearFilter;
   const pT=new Pass(TRANS,{uHaze:U.uHaze}),pM=new Pass(MULTI,{uHaze:U.uHaze,tTr:U.tTr}),pN=new Pass(NOISE3,{uZ:{value:0}}),pP=new Pass(PANOFRAG,U),pC=new Pass(COPY,{t:{value:null}});
-  const V={tA:{value:null},tB:{value:null},uMix:{value:0},uDrift:{value:0},uTime:{value:0},uStars:{value:0},uSun:U.uSun,uSunRad:{value:new THREE.Vector3()},uMoon:U.uMoon,uMoonRad:{value:new THREE.Vector3()},uInvVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSunSize:{value:new THREE.Vector2()}};
-  const pV=new Pass(SKYVIEW,V);
+  const V={tA:{value:null},tB:{value:null},uMix:{value:0},uDrift:{value:0},uTime:{value:0},uStars:{value:0},uSun:{value:new THREE.Vector3(0,1,0)},uSunRad:{value:new THREE.Vector3()},uMoon:U.uMoon,uMoonRad:{value:new THREE.Vector3()},uInvVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSunSize:{value:new THREE.Vector2()}};
+  const pV=new Pass(SKYVIEW,V),pX=new Pass('uniform sampler2D a,b;uniform float k;void main(){o=mix(textureLod(a,vUv,0.0),textureLod(b,vUv,0.0),k);}',{a:{value:null},b:{value:null},k:{value:0}});
   U.tTr.value=tr.texture;U.tMs.value=ms.texture;U.tN.value=n3.texture;
   const S={env,view:pV,viewU:V,busy:false,fade:1,sh:Array.from({length:9},()=>new THREE.Vector3()),sunCol:new THREE.Vector3(),moonCol:new THREE.Vector3(),horizon:new THREE.Vector3()};
   const tiles=Math.max(16,Math.round(width*height/65536)),cols=16,rows=Math.max(1,Math.round(tiles/cols));let tile=0,ready=false;
-  S.tiles=cols*rows;
+  S.tiles=cols*rows;Object.defineProperty(S,'part',{get:()=>tile/(cols*rows)});
   S.noiseSlices=noise;
   S.bakeNoise=z=>{pN.u.uZ.value=(z+0.5)/noise;pN.render(renderer,n3,z)};
   // sunlight reaching the beach, integrated on the CPU with the same air model
@@ -175,9 +175,10 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
     U.uSun.value.copy(sun).normalize();U.uMoon.value.copy(moon).normalize();
     const k=Math.min(1,Math.max(0,(sun.y+0.012)/0.03)),t=airT(sun.y);S.sunCol.set(t[0],t[1],t[2]).multiplyScalar(SUN_E*k*k*(3-2*k));
     const m=airT(moon.y),mk=Math.min(1,Math.max(0,moon.y/0.05));U.uMoonE.value.set(0.55,0.72,1.0).multiplyScalar(moonE*mk*Math.PI);S.moonCol.set(m[0]*0.55,m[1]*0.72,m[2]*1.0).multiplyScalar(moonE*mk);
-    V.uSunRad.value.copy(S.sunCol).multiplyScalar(3500);V.uMoonRad.value.copy(S.moonCol).multiplyScalar(9);
     pT.render(renderer,tr);pM.render(renderer,ms);
   };
+  // what the eye sees now: sun disk, moon disk, stars (the baked panorama may already be on its way to another hour)
+  S.look=(sun,sunCol,moonCol,stars)=>{V.uSun.value.copy(sun).normalize();V.uSunRad.value.copy(sunCol).multiplyScalar(3500);V.uMoonRad.value.copy(moonCol).multiplyScalar(9);V.uStars.value=stars};
   S.begin=()=>{tile=0;S.busy=true;U.uPx.value.set(1/width,1/height)};
   // bakes n tiles of the hidden panorama; true when it has just finished
   S.step=n=>{
@@ -187,7 +188,7 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
     if(tile<cols*rows)return false;
     S.busy=false;const q=A;A=B;B=q;   // A is now the new sky
     V.tA.value=ready?B.texture:A.texture;V.tB.value=A.texture;V.uMix.value=ready?0:1;S.fade=ready?0:1;ready=true;
-    pC.u.t.value=A.texture;pC.render(renderer,env);pC.u.t.value=env.texture;pC.render(renderer,sm);
+    pC.u.t.value=A.texture;pC.render(renderer,sm);if(!(S.fade<1))pC.render(renderer,env);
     const px=new Float32Array(64*32*4);renderer.readRenderTargetPixels(sm,0,0,64,32,px);project(px);return true;
   };
   // spherical harmonics of the sky dome, with sand and jungle bouncing light back from below
@@ -204,10 +205,10 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
     const A3=[1,2/3,2/3,2/3,0.25,0.25,0.25,0.25,0.25];   // cosine lobe over pi: the result multiplies albedo directly
     for(let i=0;i<9;i++)S.sh[i].set(c[i][0]*A3[i],c[i][1]*A3[i],c[i][2]*A3[i]);
   };
-  S.tick=(dt,t)=>{V.uTime.value=t;V.uDrift.value+=dt*0.00006;if(S.fade<1){S.fade=Math.min(1,S.fade+dt/(S.fadeTime||6));V.uMix.value=S.fade}};
+  S.tick=(dt,t)=>{V.uTime.value=t;V.uDrift.value+=dt*0.00006;if(S.fade<1){S.fade=Math.min(1,S.fade+dt/(S.fadeTime||5));V.uMix.value=S.fade;if(S.fade===1||(S.beat=(S.beat|0)+1)%4===0){pX.u.a.value=B.texture;pX.u.b.value=A.texture;pX.u.k.value=S.fade;pX.render(renderer,env)}}};
   S.U=U;
   S.draw=(target,invVP,cam)=>{V.uInvVP.value.copy(invVP);V.uCam.value.copy(cam);pV.render(renderer,target)};
-  S.dispose=()=>{for(const t of [tr,ms,env,A,B,sm,n3])t.dispose();for(const p of [pT,pM,pN,pP,pC,pV])p.dispose()};
+  S.dispose=()=>{for(const t of [tr,ms,env,A,B,sm,n3])t.dispose();for(const p of [pX,pT,pM,pN,pP,pC,pV])p.dispose()};
   return S;
 }
 export const SH_GLSL=`uniform vec3 uSH[9];

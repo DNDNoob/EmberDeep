@@ -1701,7 +1701,9 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       drawPartyAvatars();
       cur.beforeRender?.();
       if(externalView)localAvatar.visible=true;
-      if(composer){
+      // a room with a renderer of its own (S.renderFrame) draws the whole frame itself, at the drawing buffer's size
+      if(cur.renderFrame){const px=renderer.getDrawingBufferSize(new THREE.Vector2());cur.renderFrame(px.x,px.y)}
+      else if(composer){
         const key=sz.x+'x'+sz.y+'@'+pr;
         if(key!==viewKey){
           viewKey=key;composer.setPixelRatio(pr);composer.setSize(sz.x,sz.y);
