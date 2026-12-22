@@ -1,7 +1,9 @@
 // Episodes made from a prompt, for the desert market. The player tells the Storyteller what they want ("a cursed oasis that ate a
 // caravan"), and the AI works through a chain of steps, as the DnD app's DM would, each step building on the ones before: a premise
 // (tone, setting, trouble, twist, three story beats, sky and size), the outline, each character (knowing the rest of the cast), each
-// treasure, the villain for the pit, the place (built on the fly, src/market-places.js), and the quest for the board.
+// treasure, the villain for the pit, the place (built on the fly, src/market-places.js), the quest for the board, and last the script:
+// what the narrator says as each part of the story happens and where it sends a crawler next. The narrator (narrate below) reads from
+// that script live, with the Dungeon AI putting each line in its own words for what the crawler just did; without the AI it reads the script.
 // Plan mode (optional): planEpisode makes the premise and outline only, the player reads it and asks for changes in their own words
 // (revisePlan), and makeEpisode then builds the rest from the agreed plan. Every answer is checked with the libraries' own checks (src/market-library.js and
 // src/bazaar-rules.js) and kept within early-game numbers; a tool the AI can't answer falls back to a ready-made piece, picked from
@@ -14,7 +16,7 @@ import {planRoom} from './room-builder/plan.js';
 import {cleanPlace,presetPlace,placeMenu,SKIES,SIZES,SKY_IDS,SIZE_IDS} from './market-places.js';
 import {hashStr,mulberry32} from './lib/rng.js';
 
-export const EPISODE_STEPS=['Dreaming up the premise','Planning the episode','Writing the characters','Making the treasures','Making the villain','Planning the place','Writing the quest'];
+export const EPISODE_STEPS=['Dreaming up the premise','Planning the episode','Writing the characters','Making the treasures','Making the villain','Planning the place','Writing the quest','Writing the script'];
 export const PLAN_STEPS=EPISODE_STEPS.slice(0,2);
 export const TONES=['cozy','adventurous','spooky','funny','mysterious','epic'];
 export const MAX_PROMPT=300;
@@ -279,8 +281,102 @@ export async function makeEpisode(prompt,{ask=null,crawler=null,market='',onStep
   from.quest=quest?'ai':'preset';
   if(!quest)quest=cleanQuest({id:'ep-quest',...presetQuest(ep),gems:3,xp:120});
   ep.quest=quest;
+  onStep(7);
+  const script=ask?await tool(scriptAsk(ep),r=>cleanScript(r,ep,true)):null;
+  from.script=script?'ai':'preset';
+  ep.script=script||presetScript(ep);
   return ep;
 }
+
+/* ---------- the script and the narrator ---------- */
+// The script: an opening, then for each step of the quest what the narrator says when it is done and where it sends the crawler next,
+// a line for losing in the pit, and the ending. Directions only ever name places the market has (WHERE below), so the narrator can
+// steer a lost crawler without making anything up.
+// {v:1, intro, start (where to go first), scenes:[{step, narrate, direct}], lose, outro}
+const NARRATE_MAX=320;
+const sentence=s=>{s=str(s,NARRATE_MAX);return s&&!/[.!?]["”']?$/.test(s)?s+'.':s};
+// where each kind of step happens, in the market's own words
+export function whereFor(ep,when){
+  if(!when)return '';
+  if(when.kind==='talk')return ep.npcs.some(p=>p.id===when.who)?'They are waiting in the caravan yard, by the fire, south through the gate.':'';
+  if(when.kind==='visit'&&when.where===PLACE_ID)return 'The way in is the blue tent in the caravan yard.';
+  if(when.kind==='fight'||when.kind==='win')return 'The fighting pit is in the plaza, by the well, and Gravel lets you in.';
+  return '';
+}
+// one direction for a quest step: what to do and where
+export function stepDirection(ep,step){
+  if(!step)return 'The job is done. Collect your reward at the job board by the registry, or on your phone.';
+  const where=whereFor(ep,step.when);
+  return sentence(step.text)+(where?' '+where:'');
+}
+// the script without the AI, written from the episode itself
+export function presetScript(ep){
+  const steps=ep.quest.steps,P=ep.premise,first=ep.npcs[0];
+  const won=steps.findIndex(s=>s.when.kind==='win');
+  const done={talk:(s,i)=>{const n=ep.npcs.find(p=>p.id===s.when.who);if(!n)return 'You have heard enough.';
+      return won>=0&&i>won?n.name+' hears the news, and the whole yard seems to breathe out.':n.name+' tells you what they know. '+sentence(n.knows||P.conflict)},
+    visit:()=>'Inside '+ep.room.short+', the air changes. '+sentence(P.setting.replace(/^It happens in /,'You are in '))+' Tracks of '+ep.mob.name+' lead back toward the market.',
+    fight:()=>'The crowd hushes as '+ep.fight.name.replace(/^A /,'a ')+' steps into the pit.',
+    win:()=>ep.fight.name+' goes down in the sand, and the crowd roars. '+sentence(P.twist)};
+  return {v:1,intro:sentence(ep.hook)+(first?' '+first.name+' climbs down from the caravan, looking for someone brave.':''),
+    start:stepDirection(ep,steps[0]),
+    scenes:steps.map((s,i)=>({step:s.id,narrate:sentence((done[s.when.kind]||(()=>sentence(s.text)))(s,i)),direct:stepDirection(ep,steps[i+1])})),
+    lose:'The pit throws you out with sand in your teeth. '+ep.fight.name+' is still waiting, so heal up and try again.',
+    outro:'And so ends '+ep.title+'. The caravan will tell this one for years.'};
+}
+// what the script tool is told, and what it must answer
+function scriptAsk(ep){
+  const steps=ep.quest.steps.map(s=>'"'+s.id+'": '+s.text+' ('+whereFor(ep,s.when).replace(/\.$/,'')+')').join('; ');
+  return {task:'script',premise:premiseText(ep.premise,ep.outline),beats:ep.premise.beats.join(' Then: '),cast:ep.npcs.map(n=>n.name+', '+n.role+(n.knows?' (knows: '+n.knows+')':'')).join('; '),
+    villain:ep.fight.name+': '+(ep.mob.description||''),place:ep.room.short+', '+ep.outline.place,steps};
+}
+// a script from the AI or the save, checked; a missing or bad line is filled from the preset (strict: null when the AI's answer is too thin)
+export function cleanScript(s,ep,strict=false){
+  const base=presetScript(ep);if(!s||typeof s!=='object')return strict?null:base;
+  const by=new Map((Array.isArray(s.scenes)?s.scenes:[]).filter(x=>x&&typeof x==='object').map(x=>[String(x.step),x]));
+  const hits=ep.quest.steps.filter(st=>str(by.get(st.id)?.narrate,NARRATE_MAX)).length;
+  if(strict&&(hits<Math.min(2,ep.quest.steps.length)||!str(s.intro,NARRATE_MAX)))return null;
+  // the directions always come from the market's own map, so the AI's words can colour them but never send anyone somewhere that is not there
+  return {v:1,intro:sentence(s.intro)||base.intro,start:base.start,
+    scenes:base.scenes.map((b,i)=>{const x=by.get(b.step);return {step:b.step,narrate:sentence(x?.narrate)||b.narrate,direct:b.direct,hint:str(x?.hint,160)}}),
+    lose:sentence(s.lose)||base.lose,outro:sentence(s.outro)||base.outro};
+}
+// What just happened, as the narrator sees it: kind is 'arrive', 'step' (step: the step done), 'enter', 'fight', 'lost', 'done',
+// 'stuck' or 'ask' (next: the next step not done yet). Returns the script's own line for it: {line, direct}.
+export function scriptedLine(ep,ev){
+  const S=ep.script||presetScript(ep),next=ev.next===undefined?null:ev.next;
+  const scene=ev.step?S.scenes.find(x=>x.step===ev.step):null;
+  const direct=next?stepDirection(ep,next):ev.kind==='done'?'':stepDirection(ep,null);
+  switch(ev.kind){
+    case 'arrive':return {line:S.intro,direct:S.start};
+    case 'step':return {line:scene?.narrate||'',direct:next?direct:''};
+    case 'enter':return {line:'You step into '+ep.room.short+'.',direct:next?direct:''};
+    case 'fight':return {line:'The crowd hushes. '+ep.fight.name+' is in the pit with you.',direct:''};
+    case 'lost':return {line:S.lose,direct:next?direct:''};
+    case 'done':return {line:[scene?.narrate,S.outro].filter(Boolean).join(' '),direct:'Collect your reward at the job board by the registry, or on your phone.'};
+    default:{const hint=ev.last?S.scenes.find(x=>x.step===ev.last)?.hint:'';return {line:hint||(ev.kind==='stuck'?'The story is waiting for you.':'Here is where the story stands.'),direct}}
+  }
+}
+// The live narrator: the Dungeon AI says the scripted moment in its own words, for what the crawler just did, and keeps the direction.
+// Resolves to {line, from:'ai'|'script'}. wait: how long the AI gets before the script's line is used instead (ms).
+export async function narrate(ep,ev,{ask=null,player='',recent=[],wait=7000}={}){
+  const S=scriptedLine(ep,ev),fallback=[S.line,S.direct].filter(Boolean).join(' ');
+  if(!ask||!fallback)return {line:fallback,from:'script'};
+  const q={task:'narrate',premise:premiseText(ep.premise,ep.outline),event:EVENT_TEXT[ev.kind]||ev.kind,script:S.line,direct:S.direct||'none, the story carries on',
+    player:str(player,300),recent:recent.slice(-3).map(x=>str(x,160)).join(' / ')||'nothing yet'};
+  let timer;const late=new Promise(r=>{timer=setTimeout(()=>r(null),wait)});
+  const a=await Promise.race([Promise.resolve(ask(q)).catch(()=>null),late]);clearTimeout(timer);
+  const line=sentence(a?.line);
+  if(!line)return {line:fallback,from:'script'};
+  // the direction is the market's, said as the script has it, unless the AI already said the same place
+  const d=S.direct&&!placeNamed(line,S.direct)?' '+S.direct:'';
+  return {line:str(line+d,NARRATE_MAX+200),from:'ai'};
+}
+const EVENT_TEXT={arrive:'the caravan has just arrived with this story',step:'the crawler just did a step of the job',enter:'the crawler just walked into the episode\'s place',
+  fight:'the crawler just stepped into the pit against the villain',lost:'the crawler just lost in the pit',done:'the crawler just finished the job',
+  stuck:'the crawler has wandered a while without moving the story on and may be lost',ask:'the crawler asked the narrator what to do now'};
+// does a line already send the crawler to the direction's place? (the yard, the tent, the pit, the board)
+const placeNamed=(line,direct)=>{const l=line.toLowerCase();return ['caravan yard','blue tent','fighting pit','job board'].some(k=>direct.toLowerCase().includes(k)&&l.includes(k))};
 // what the place tool is told about the Fabricator: custom props only when it can build them now
 export const FABRICATOR_ON='The Fabricator is ready: in "fabricate", name 1 to 3 custom props that make this place unforgettable and that the prop list does not have. Describe each like a sculptor, in 8 to 20 words: one object, its overall shape, its parts, and their materials and colors (for example "a tall bronze bell with a cracked rim, hanging from a black iron frame").';
 export const FABRICATOR_OFF='The Fabricator is not available, so leave "fabricate" empty.';
@@ -307,5 +403,7 @@ export function cleanEpisode(ep){
   out.room.sky=SKIES[out.place.sky].name;out.room.size=SIZES[out.place.size].name;
   useEpisode(episodeLibrary(out));
   out.quest=cleanQuest({...ep.quest,id:'ep-quest'});
-  return out.quest?out:null;
+  if(!out.quest)return null;
+  out.script=cleanScript(ep.script,out);
+  return out;
 }

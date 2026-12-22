@@ -723,5 +723,107 @@
   },
   "temperature": 0.6,
   "maxTokens": 1100
+ },
+ "script": {
+  "fields": {
+   "premise": 900,
+   "beats": 400,
+   "cast": 600,
+   "villain": 240,
+   "place": 240,
+   "steps": 900
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 8 of the episode: write the narrator's script. A narrator's voice tells the story as the crawler plays it, like a storyteller at a table, and steers the crawler when they need it.",
+   "The episode: <<premise>>",
+   "How the story goes: <<beats>>",
+   "The people: <<cast>>",
+   "The villain: <<villain>>",
+   "The place: <<place>>",
+   "The quest's steps, by id, in order: <<steps>>",
+   "Answer with JSON only: {\"intro\":\"what the narrator says as the caravan arrives, two or three sentences that set the scene and the trouble\",\"scenes\":[{\"step\":\"a step id\",\"narrate\":\"what the narrator says the moment that step is done, one to three sentences that move the story on\",\"hint\":\"one sentence of story that nudges a lost crawler toward the next step, without naming places\"}],\"lose\":\"what the narrator says when the crawler loses in the pit, one or two sentences that keep their spirits up\",\"outro\":\"what the narrator says when the job is done, one or two sentences that end the story\"}",
+   "Write one scene for every step, in order. Speak to the crawler as you. Do not give directions or name places: the game adds them. Make the twist land in the scene after the win. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "intro",
+    "scenes",
+    "lose",
+    "outro"
+   ],
+   "properties": {
+    "intro": {
+     "type": "string"
+    },
+    "scenes": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "required": [
+       "step",
+       "narrate"
+      ],
+      "properties": {
+       "step": {
+        "type": "string"
+       },
+       "narrate": {
+        "type": "string"
+       },
+       "hint": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "lose": {
+     "type": "string"
+    },
+    "outro": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 700
+ },
+ "narrate": {
+  "fields": {
+   "premise": 900,
+   "event": 160,
+   "script": 400,
+   "direct": 300,
+   "player": 300,
+   "recent": 500
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "You are the episode's narrator, a warm storyteller's voice the crawler hears as they play. You follow the script, but you say each moment in your own words, for what the crawler is really doing.",
+   "The episode: <<premise>>",
+   "What just happened: <<event>>",
+   "The script says: <<script>>",
+   "Where the crawler should go next: <<direct>>",
+   "The crawler: <<player>>",
+   "You said lately: <<recent>>",
+   "Answer with JSON only: {\"line\":\"what you say now, one or two sentences, at most 45 words\"}",
+   "Speak to the crawler as you, in the present tense. Keep to the script's facts and add nothing that changes the story. If there is somewhere to go next, end by telling them plainly what to do there, using only the place named. Do not repeat what you said lately. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "line"
+   ],
+   "properties": {
+    "line": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 140
  }
 }

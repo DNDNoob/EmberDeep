@@ -12,7 +12,7 @@ export const KOKORO_VOICES={
   birth_doctor:['am_liam',1.05],birth_nurse:['af_bella',1],ad_announcer:['am_puck',1.2],
   bazaar_scribe:['bm_daniel',0.95],bazaar_ossi:['af_aoede',1.08],bazaar_teb:['bm_lewis',0.88],bazaar_ketch:['bf_alice',0.95],
   bazaar_gravel:['am_fenrir',1],bazaar_vernon:['bm_daniel',0.85],
-  bazaar_pib:['am_puck',1.18],bazaar_grukka:['am_onyx',0.9],bazaar_purrline:['af_nicole',0.9],bazaar_rosa:['af_bella',1.1],bazaar_quillon:['am_echo',1.15],bazaar_barley:['bm_george',0.8],bazaar_palm:['bm_fable',0.75],bazaar_pellam:['bm_lewis',0.8],
+  bazaar_narrator:['bm_fable',0.95],bazaar_pib:['am_puck',1.18],bazaar_grukka:['am_onyx',0.9],bazaar_purrline:['af_nicole',0.9],bazaar_rosa:['af_bella',1.1],bazaar_quillon:['am_echo',1.15],bazaar_barley:['bm_george',0.8],bazaar_palm:['bm_fable',0.75],bazaar_pellam:['bm_lewis',0.8],
 };
 const SPARE=['am_michael','af_heart','bm_george','af_bella','am_adam','bf_emma','am_liam','af_kore'];
 export function kokoroVoice(speaker){

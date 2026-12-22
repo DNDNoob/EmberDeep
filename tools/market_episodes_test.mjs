@@ -14,7 +14,7 @@ ok(E.pickTheme('a ghost in a tomb').title==='The Restless Tomb'&&E.pickTheme('ba
   E.pickTheme('a giant sand worm').title==='The Wyrm Under the Dunes'&&E.pickTheme('stolen gems').title==='The Gem Thief'&&E.pickTheme('the oasis water').title==='The Weeping Oasis','the prompt picks the ready-made story');
 const steps=[];
 let ep=await E.makeEpisode('a cursed oasis spring',{onStep:i=>steps.push(i)});
-ok(steps.join()==='0,1,2,3,4,5,6','every step is reported in order: '+steps);
+ok(steps.join()==='0,1,2,3,4,5,6,7','every step is reported in order: '+steps);
 ok(ep.title==='The Weeping Oasis'&&ep.npcs.length===2&&ep.items.length===2&&ep.mob&&ep.quest&&ep.room.text,'a whole episode without the AI');
 ok(Object.values(ep.from).every(v=>v==='preset'),'every part says it was ready-made');
 ok(ep.npcs.every((p,i)=>p.id==='ep'+(i+1)&&p.story&&p.hello&&p.topics.self.length&&p.topics.unheard.length&&p.languages.includes('worldspeech')),'the people are personas the market can talk with');
@@ -41,12 +41,16 @@ const good={
   mob:()=>({name:'whatever',description:'It sings.',hitPoints:90,ac:20,save:6,attacks:[{name:'Shatter',hitBonus:9,damageDice:[{count:6,sides:12}],damageBonus:9,damageType:'Basic'}],resist:['Basic'],vulnerable:['Electric']}),
   place:q=>({sky:'sunset',size:'large',shape:'box',theme:'garden',description:'A greenhouse of singing glass.',props:[{id:'fountain',count:1},{id:'lamppost',count:4},{id:'fox',count:2},{id:'rocket',count:1}],
     creatures:[{id:'bee',count:3},{id:'swallow',count:2},{id:'dragon',count:1}],fabricate:[{prompt:'a tall glass flower that glows',count:2},'a singing crystal bell']}),
+  script:q=>({intro:'Glass flowers sing over the oasis tonight, and nobody in the market can sleep.',
+    scenes:[{step:'s0',narrate:'Lark presses a shard into your hand. It hums.',hint:'The hum in the shard grows louder toward the garden.'},{step:'s1',narrate:'The greenhouse rings like a bell around you.'},
+      {step:'bogus',narrate:'Not a step.'},{step:'s2',narrate:'The moth shatters into a thousand quiet pieces. Lark planted the first flower <b>herself</b>.'}],
+    lose:'The moth\'s song knocks you flat, but the night is long.',outro:'The garden sleeps at last.'}),
   quest:q=>({name:'x',description:'Go silence the garden.',steps:[{text:'Talk to Lark',when:{kind:'talk',who:'ep1'}},{text:'Rob a bank',when:{kind:'heist'}},{text:'Into the garden',when:{kind:'visit',where:'ep-place'}},{text:'Beat the moth',when:{kind:'win',who:'episode'}}],
     rewards:[{tier:'Gold',item:'ep-shard-knife'},{tier:'Gold',item:'stormblade'}]}),
 };
 const ai=q=>{asked.push(q);const a=good[q.task];return typeof a==='function'?a(q):a};
 ep=await E.makeEpisode('a singing garden',{ask:ai,crawler:{name:'Andy',level:2,race:'elf',job:'bard'},market:E.marketSummary(['Ossi Dunewalk']),fabricator:true});
-ok(asked.map(q=>q.task).join()==='premise,episode,character,character,character,item,item,mob,place,quest','the tools are asked one at a time: '+asked.map(q=>q.task));
+ok(asked.map(q=>q.task).join()==='premise,episode,character,character,character,item,item,mob,place,quest,script','the tools are asked one at a time: '+asked.map(q=>q.task));
 for(const q of asked){const a=forgeAsk(q);ok(a&&!/<<\w+>>/.test(a.prompt),'the '+q.task+' prompt is filled in')}
 ok(forgeAsk(asked[0]).prompt.includes('a singing garden')&&forgeAsk(asked[0]).prompt.includes('Andy, a level 2'),'the premise hears the prompt and the crawler');
 ok(forgeAsk(asked[1]).prompt.includes('call home a lost moth'),'the outline builds on the premise');
@@ -71,10 +75,38 @@ ok(ep.quest.rewards.length===1&&ep.quest.rewards[0].item==='ep-shard-knife','onl
 const qa=forgeAsk(asked.find(q=>q.task==='quest'));
 ok(qa.prompt.includes('"who":"ep1"')&&qa.prompt.includes('"where":"ep-place"')&&qa.prompt.includes('"who":"episode"'),'the quest tool is given the steps it may use');
 
+// ---- the script: one scene for each step of the job, the AI's words, and the market's own directions
+const SC=ep.script,sa=forgeAsk(asked.find(q=>q.task==='script'));
+ok(sa.prompt.includes('"s0"')&&sa.prompt.includes('Lark Fennel')&&sa.prompt.includes('caravan yard'),'the script tool is given the steps, the cast and where things are');
+ok(SC.intro.startsWith('Glass flowers sing')&&SC.scenes.length===ep.quest.steps.length&&SC.scenes.map(x=>x.step).join()===ep.quest.steps.map(x=>x.id).join(),'a scene for every step, in order, and none for a step that is not there');
+ok(SC.scenes[0].narrate.startsWith('Lark presses')&&SC.scenes[0].hint.includes('hum'),'the AI writes the scenes');
+ok(!SC.scenes[2].narrate.includes('<'),'the script is kept to plain text');
+ok(SC.scenes[0].direct.includes('blue tent')&&SC.scenes[1].direct.includes('fighting pit')&&SC.scenes[2].direct.includes('job board'),'the directions are the market\'s own: tent, pit, board ('+SC.scenes.map(x=>x.direct).join(' | ')+')');
+ok(SC.start.includes('Talk to Lark')&&SC.start.includes('caravan yard'),'the opening sends you to the first person');
+ok(E.cleanScript({intro:'x',scenes:[]},ep,true)===null&&E.cleanScript(null,ep).scenes.length===ep.quest.steps.length,'a thin script from the AI is not used; a missing one is written from the episode');
+// ---- the narrator: the AI's words when it answers in time, the script's otherwise, always ending with where to go
+const s0=ep.quest.steps[0],s1=ep.quest.steps[1];
+let said=await E.narrate(ep,{kind:'step',step:s0.id,next:s1},{});
+ok(said.from==='script'&&said.line.startsWith('Lark presses')&&said.line.includes('blue tent'),'without the AI the narrator reads the script and the direction: '+said.line);
+const nq=[];
+said=await E.narrate(ep,{kind:'step',step:s0.id,next:s1},{ask:q=>{nq.push(q);return {line:'You turn the humming shard over in your hand, Andy.'}},player:'Andy, in the caravan yard',recent:['earlier line']});
+ok(said.from==='ai'&&said.line.startsWith('You turn the humming shard')&&said.line.includes('blue tent'),'the AI says it in its own words, and the direction is added: '+said.line);
+const np=forgeAsk(nq[0]).prompt;
+ok(np.includes('Lark presses a shard')&&np.includes('blue tent')&&np.includes('Andy, in the caravan yard')&&np.includes('earlier line'),'the narrator is told the script, the direction, the crawler and what it said lately');
+said=await E.narrate(ep,{kind:'stuck',next:s1,last:s0.id},{ask:()=>({line:'Go through the blue tent, friend.'})});
+ok(said.from==='ai'&&(said.line.match(/blue tent/g)||[]).length===1,'a direction the AI already gave is not said twice: '+said.line);
+const t0=Date.now();said=await E.narrate(ep,{kind:'arrive',next:s0},{ask:()=>new Promise(r=>setTimeout(()=>r({line:'Too late.'}),2000)),wait:150});
+ok(said.from==='script'&&said.line.startsWith('Glass flowers sing')&&Date.now()-t0<1500,'a slow AI is not waited for: the script speaks');
+said=await E.narrate(ep,{kind:'lost',next:ep.quest.steps.find(x=>x.when.kind==='win')},{ask:()=>({nonsense:1})});
+ok(said.from==='script'&&said.line.includes('night is long')&&said.line.includes('fighting pit'),'a bad answer falls back to the script: '+said.line);
+said=await E.narrate(ep,{kind:'done',step:ep.quest.steps.at(-1).id,next:null},{});
+ok(said.line.includes('quiet pieces')&&said.line.includes('garden sleeps')&&said.line.includes('job board'),'the end: the last scene, the outro and the reward');
+ok((await E.narrate(ep,{kind:'stuck',next:s1,last:s0.id},{})).line.startsWith('The hum in the shard'),'when lost, the scene\'s hint and the way to go');
+
 // ---- bad answers: asked again once, then the ready-made piece
 const tries={};
 ep=await E.makeEpisode('a ghost in the tomb',{ask:q=>{tries[q.task]=(tries[q.task]|0)+1;return {nonsense:true}}});
-ok(tries.premise===2&&tries.episode===2&&tries.mob===2&&tries.quest===2&&tries.place===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
+ok(tries.premise===2&&tries.episode===2&&tries.mob===2&&tries.quest===2&&tries.place===2&&tries.script===2,'each bad answer is asked again once ('+JSON.stringify(tries)+')');
 ok(ep.title==='The Restless Tomb'&&Object.values(ep.from).every(v=>v==='preset'),'then the ready-made tomb story');
 const quiet={};
 await E.makeEpisode('x',{ask:q=>{quiet[q.task]=(quiet[q.task]|0)+1;return null}});
@@ -120,6 +152,8 @@ L.useEpisode(null);ok(!L.itemOf(ep.items[0].id)&&!L.fightOf('episode'),'and leav
 const saved=JSON.parse(JSON.stringify(ep));
 const back=E.cleanEpisode(saved);
 ok(back&&back.title===ep.title&&back.npcs.length===ep.npcs.length&&back.quest.steps.length===ep.quest.steps.length&&back.items.length===ep.items.length,'a saved episode comes back whole');
+ok(back.script.intro===ep.script.intro&&back.script.scenes.length===ep.script.scenes.length,'its script comes back too');
+{const old=JSON.parse(JSON.stringify(ep));delete old.script;const b2=E.cleanEpisode(old);ok(b2&&b2.script.scenes.length===b2.quest.steps.length,'an episode saved before scripts gets one written');}
 ok(L.fightOf('episode'),'loading it puts its things back');
 const tampered=JSON.parse(JSON.stringify(ep));tampered.mob.hitPoints=999;tampered.npcs[0].story='<script>x</script> hi';
 const t=E.cleanEpisode(tampered);ok(t&&t.mob.hitPoints<=20&&!t.npcs[0].story.includes('<'),'an edited save is kept to the same limits');

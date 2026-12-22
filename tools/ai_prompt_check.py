@@ -23,7 +23,9 @@ qs['forges']=[{'task':'premise','prompt':'a haunted   oasis','crawler':'Andy, a 
  {'task':'mob','premise':'The Weeping Oasis.','name':'Mire Wisp','description':'A knot of light.','menu':'{"name"}'},
  {'task':'place','premise':'The Weeping Oasis.','place':'a cool green   cave','keep':'Keep: sky night.','fabricator':'The Fabricator is ready.','menu':'sky (one of): roofed'},
  {'task':'quest','premise':'The Weeping Oasis.','beats':'a; b; c','name':'Salt in the Spring','goal':'Drive it off.','steps':'{"kind":"win","who":"episode"} beat it','rewards':'"ep-ring"'},
- {'task':'revise','plan':'{"premise":{},"outline":{}}','feedback':'make it  night','market':'people: Ossi'}]
+ {'task':'revise','plan':'{"premise":{},"outline":{}}','feedback':'make it  night','market':'people: Ossi'},
+ {'task':'script','premise':'The Weeping Oasis.','beats':'a; b','cast':'Nima, a water carrier','villain':'Mire Wisp: a knot of light','place':'the cave','steps':'"s0": Talk to Nima'},
+ {'task':'narrate','premise':'The Weeping Oasis.','event':'the crawler just lost in the pit','script':'The pit throws you  out.','direct':'Beat it in the pit.','player':'Andy, 3 of 25 HP','recent':'nothing yet'}]
 for q in qs['forges']:b.forge(q)
 b.forge(qs['forge']);b.npc_line(qs['npc']);b.system_answer(qs['system']);b.system_answer({'question':'?','facts':[]});b.make_riddle(qs['riddle']);b.judge_riddle(qs['judge']);b.pick(qs['pick'])
 js=subprocess.run(['node','-e','''
@@ -31,7 +33,7 @@ import("./src/ai/brain-prompts.js").then(m=>{const q=JSON.parse(process.argv[1])
 const out=[...q.langs.map(x=>m.npcAsk(x)),...q.forges.map(x=>m.forgeAsk(x)),m.forgeAsk(q.forge),m.npcAsk(q.npc),m.systemAsk(q.system),m.systemAsk({question:'?',facts:[]}),m.riddleAsk(q.riddle),m.judgeAsk(q.judge),m.pickAsk(q.pick)].map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]);
 console.log(JSON.stringify(out))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
 js=json.loads(js);bad=False
-for name,(p,schema,t,n),(jp,js_schema,jt,jn) in zip(['npc in Dervish','npc in Beast, not understood','npc in Spanish','npc in Dead','npc in Plant','forge premise','forge episode','forge character','forge item','forge mob','forge place','forge quest','forge revise','forge upgrade','npc','system','system with no facts','riddle','judge','pick'],seen,js):
+for name,(p,schema,t,n),(jp,js_schema,jt,jn) in zip(['npc in Dervish','npc in Beast, not understood','npc in Spanish','npc in Dead','npc in Plant','forge premise','forge episode','forge character','forge item','forge mob','forge place','forge quest','forge revise','forge script','forge narrate','forge upgrade','npc','system','system with no facts','riddle','judge','pick'],seen,js):
     ok=p==jp and schema==js_schema and t==jt and n==jn
     print(name,'same' if ok else 'DIFFERENT');bad=bad or not ok
     if not ok:
