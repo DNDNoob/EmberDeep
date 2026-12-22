@@ -84,7 +84,7 @@ export function createShaftHead(){
     for(let i=0;i<7;i++){
       const stone=new THREE.Mesh(boulderGeometry,rock);
       stone.position.set(side*(liftShaftHalf-0.17+0.03*Math.sin(i*6.4)),0.15+i*.51,-11.28+0.08*Math.cos(i*4.3));
-      stone.scale.set(0.15,0.45,0.22);stone.rotation.set(i*.64,i*.85,i*.38);
+      stone.scale.set(0.15,0.45,0.22);stone.rotation.set(i*.64,0,0);
       group.add(stone);
     }
   }
@@ -141,8 +141,8 @@ export function createMineLanding({height,numberSign,sampleFloor}){
   const tile=new THREE.Object3D(),shade=new THREE.Color(),base=new THREE.Color();
   const alcove=new THREE.Group();
   alcove.add(terrain);group.add(stones,minerals,alcove);
-  beam(alcove,rock,0,1.6,socket-1.75-rows*dimension,5.4,3.5,0.2);
-  for(const side of [-1,1])beam(alcove,rock,side*2.23,1.3,socket-4.83,0.33,3.1,7.65);
+  beam(alcove,rock,0,1.6,socket-1.75-rows*dimension,wide-0.1,3.5,0.2);
+  for(const side of [-1,1])beam(alcove,rock,side*(liftShaftHalf-0.17),1.3,socket-4.83,0.33,3.1,7.65);
   const lantern=new THREE.PointLight(0xffcda4,38,10);
   lantern.position.set(-1.34,2.27,socket-0.45);
   alcove.add(lantern);
@@ -162,8 +162,9 @@ export function createMineLanding({height,numberSign,sampleFloor}){
   vestibule.visible=false;
   let lastKey='',lastFloor,cursor=1e9,workKey='',workFloor=null;
   const stoneN=stones.count,mineralN=minerals.count,batch=24;
-  function assign(mesh,i,x,y,z,w,h,d,r=0){
-    tile.position.set(x,y,z);tile.scale.set(w,h,d);tile.rotation.set(r*0.62,r,r*0.32);
+  // flat: turn only about x, so a stone set into a side wall keeps its width and stays inside the shaft
+  function assign(mesh,i,x,y,z,w,h,d,r=0,flat=false){
+    tile.position.set(x,y,z);tile.scale.set(w,h,d);tile.rotation.set(r*0.62,flat?0:r,flat?0:r*0.32);
     tile.updateMatrix();mesh.setMatrixAt(i,tile.matrix);
   }
   function update(seed,depth,prepared){
@@ -178,16 +179,16 @@ export function createMineLanding({height,numberSign,sampleFloor}){
     for(let n=cursor;n<end;n++){
       if(n<stoneN){
         const i=n,side=i%2===0?-1:1,broad=i>=68;
-        const x=broad?(hash(i,2)-0.5)*5.65:side*(3.18+hash(i,3)*0.31);
+        const x=broad?(hash(i,2)-0.5)*(wide-1.3):side*(liftShaftHalf-0.1);
         const y=broad?4.04+hash(i,3)*(height-4.9):hash(i,4)*height-0.2;
         const z=broad?socket-0.78-hash(i,4)*0.26:-11.04+hash(i,5)*4.60;
-        assign(stones,i,x,y,z,0.34+hash(i,6)*(broad?0.31:0.71),0.25+hash(i,7)*(broad?0.35:0.43),0.32+hash(i,8)*(broad?0.32:0.63),hash(i,9)*6.28);
+        assign(stones,i,x,y,z,broad?0.34+hash(i,6)*0.31:0.06+hash(i,6)*0.04,0.25+hash(i,7)*(broad?0.35:0.43),0.32+hash(i,8)*(broad?0.32:0.63),hash(i,9)*6.28,!broad);
         shade.setHex(i%19===0?0xbbb9ce:i%8===0?0xc79c8f:0x9d8f9d).multiplyScalar(0.55+hash(i,11)*0.58);
         stones.setColorAt(i,shade);
       }else{
         const i=n-stoneN,cluster=Math.floor(i/7),side=cluster%2===0?1:-1;
-        assign(minerals,i,side*(2.87-hash(i,1)*0.16),0.65+cluster*height/7+hash(i,3)*0.48,
-          -10.7+hash(cluster,5)*3.44+hash(i,6)*0.52,0.06+hash(i,6)*0.08,0.11+hash(i,7)*0.20,0.05+hash(i,8)*0.10,hash(i,2)*5.5);
+        assign(minerals,i,side*(liftShaftHalf-0.1),0.65+cluster*height/7+hash(i,3)*0.48,
+          -10.7+hash(cluster,5)*3.44+hash(i,6)*0.52,0.04+hash(i,6)*0.04,0.11+hash(i,7)*0.20,0.05+hash(i,8)*0.10,hash(i,2)*5.5,true);
         minerals.setColorAt(i,shade.setHex(cluster%3===0?0xa7a1d9:cluster%3===1?0x8fc4b4:0xcf8f56));
       }
     }
