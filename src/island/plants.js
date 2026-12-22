@@ -153,7 +153,7 @@ out vec3 vP,vN,vC;out vec2 vG;
 float hs(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
 void main(){vec2 c=iT+bl.xy;vec4 cv=textureLod(uCover,c/768.0+0.5,0.0);float d=distance(vec3(c.x,uCamPos.y,c.y),uCamPos);
   float r1=hs(c+0.7),r2=hs(c+5.3),clump=in2(c*0.55),dune=0.0;float g=groundH(c);dune=smoothstep(4.2,2.2,g);
-  float keep=step(r1,cv.g*1.25-0.16)*step(uFade.x,d+r2*uFade.y)*step(d+r2*uFade.w,uFade.z);
+  float keep=step(r1,cv.g*1.25-0.16-dune*0.55*smoothstep(0.62,0.42,in2(c*0.75+11.0)))*step(uFade.x,d+r2*uFade.y)*step(d+r2*uFade.w,uFade.z);
   float H=mix(0.22,0.62,bl.w*bl.w)*mix(0.55,1.45,clump)*mix(1.0,1.55,dune)*(0.55+0.45*cv.g)*keep,W=position.z*mix(1.0,0.75,bl.w),t=position.y;
   vec2 f=vec2(cos(bl.z),sin(bl.z)),s=vec2(-f.y,f.x);float gust=in2(c*0.021-uWindV.xz*uTime*0.16)*0.75+in2(c*0.16-uWindV.xz*uTime*0.6)*0.6;
   float lean=(0.35+0.75*r2)*t*t*H;vec2 w=uWindV.xz*t*t*H*(gust*0.75-0.12+0.10*sin(uTime*3.1+c.x*1.7+r1*6.0));vec3 p=vec3(c.x,g-0.03,c.y);p.xz+=f*lean+w;p.y+=H*t*(1.0-0.28*(0.35+0.75*r2)*t)-dot(w,w)*0.4;

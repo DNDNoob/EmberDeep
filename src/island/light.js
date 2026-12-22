@@ -9,7 +9,7 @@ export const createLight=(size)=>{
   const target=new THREE.WebGLRenderTarget(size*2,size*2,{depthTexture:depth,depthBuffer:true,format:THREE.RedFormat,type:THREE.UnsignedByteType});
   const cams=CASCADES.map(()=>new THREE.OrthographicCamera(-1,1,1,-1,0.1,900));
   const U={uSunDir:{value:new THREE.Vector3(0,1,0)},uSunCol:{value:new THREE.Vector3()},uSH:{value:Array.from({length:9},()=>new THREE.Vector3())},uShadow:{value:depth},uShM:{value:CASCADES.map(()=>new THREE.Matrix4())},
-    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0}};
+    uShK:{value:new THREE.Vector4()},uEnv:{value:null},uCamPos:{value:new THREE.Vector3()},uTime:{value:0},uFrame:{value:0},uShade:{value:1},uHazeCol:{value:new THREE.Vector3()},uHazeK:{value:1},uWindV:{value:new THREE.Vector3(1,0,0.35)},uLamp:{value:Array.from({length:LAMPS},()=>new THREE.Vector4(0,-99,0,0))},uLampK:{value:0},uNight:{value:0}};
   const bias=new THREE.Matrix4().set(0.5,0,0,0.5,0,0.5,0,0.5,0,0,0.5,0.5,0,0,0,1),v=new THREE.Vector3(),right=new THREE.Vector3(),up=new THREE.Vector3(),fw=new THREE.Vector3();
   const L={U,target,cams,size};
   // fit cascade i in front of the camera, snapped to whole texels so edges do not crawl

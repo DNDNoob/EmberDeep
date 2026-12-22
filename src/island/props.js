@@ -13,7 +13,7 @@ const FS=`${NOISE}${LIGHT}
 uniform sampler2D uCover;uniform sampler2DArray tCol,tNor;uniform vec4 uGround;in vec3 vP,vN,vC,vO;in vec2 vT;flat in float vK;
 vec3 bump(vec3 N,vec2 e){vec3 a=dFdx(vP),b=dFdy(vP);vec2 u=dFdx(vT),v=dFdy(vT);vec3 p=cross(b,N),q=cross(N,a),T=p*u.x+q*v.x,B=p*u.y+q*v.y;float k=inversesqrt(max(max(dot(T,T),dot(B,B)),1e-12));return normalize(N+(T*e.x+B*e.y)*k);}
 void main(){
-  vec3 V=normalize(uCamPos-vP),N=normalize(vN),al=vC;if(!gl_FrontFacing)N=-N;float d=distance(vP,uCamPos),ro=0.7,ao=1.0,f0=0.035;vec3 G=N,c;int k=int(vK+0.5);
+  vec3 V=normalize(uCamPos-vP),N=normalize(vN),al=vC;if(dot(N,V)<0.0)N=-N;float d=distance(vP,uCamPos),ro=0.7,ao=1.0,f0=0.035;vec3 G=N,c;int k=int(vK+0.5);
   float foot=smoothstep(uGround.x-0.02,uGround.x+uGround.y,vP.y);ao*=mix(1.0,mix(0.45,1.0,foot),uGround.z);
   if(k==4){vec4 t=texture(tCol,vec3(vT*vec2(1.0,1.0),${LAYER.plank}.0)),n=texture(tNor,vec3(vT,${LAYER.plank}.0));float g=in2(vec2(vT.x*90.0,vT.y*5.0))*0.6+in2(vec2(vT.x*210.0,vT.y*11.0))*0.4,gf=smoothstep(7.0,1.5,d);
     al*=mix(0.55,1.30,smoothstep(0.35,0.75,t.a*0.55+g*mix(0.2,0.5,gf)+0.16));N=bump(N,(n.xy*2.0-1.0)*0.45+vec2((in2(vec2(vT.x*90.0+0.8,vT.y*5.0))-in2(vec2(vT.x*90.0-0.8,vT.y*5.0)))*-0.55*gf,0.0));ro=0.80-0.12*g;ao*=mix(1.0,n.a,0.4);

@@ -49,7 +49,7 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vQ=p;vC=c;vec4 s=shoreAt(p
   float rf=smoothstep(3.0,0.9,-s.g)*smoothstep(-70.0,-92.0,s.a);if(rf>0.0){float k=fract(s.a/-26.0-uTime/9.0+in2(p*0.02)*1.2),x=(k-0.35)*26.0;d.y+=rf*0.75*exp(-pow(x/(x<0.0?3.2:1.6),2.0));}
   float cur=length(p-uCamPos.xz);vP=vec3(p.x+d.x,d.y-cur*cur/12742000.0,p.y+d.z);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
 const FS=`${NOISE}${LIGHT}${SHORE}${WAVES}
-uniform sampler2D uScene,uDepth,uFoam;uniform mat4 uInvVP,uVP;uniform vec2 uRes;in vec3 vP;in vec2 vQ;in float vC;
+uniform float uNight;uniform sampler2D uScene,uDepth,uFoam;uniform mat4 uInvVP,uVP;uniform vec2 uRes;in vec3 vP;in vec2 vQ;in float vC;
 vec3 worldAt(vec2 uv,float z){vec4 q=uInvVP*vec4(vec3(uv,z)*2.0-1.0,1.0);return q.xyz/q.w;}
 const vec3 ABS=vec3(0.62,0.070,0.044);
 void main(){
@@ -68,7 +68,7 @@ void main(){
   float len=min(length(b2-vP),400.0);vec3 T=exp(-ABS*len);
   float sunIn=cloudShade(vP),vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy));vec3 amb=skyLight(vec3(0.0,1.0,0.0)),sun=uSunCol*max(uSunDir.y,0.0)*sunIn;
   vec3 scat=(sun*0.95+amb)*mix(vec3(0.0,0.112,0.122),vec3(0.002,0.034,0.070),smoothstep(4.0,24.0,-s.g));
-  vec3 under=texture(uScene,ru).rgb*T+scat*(1.0-exp(-vec3(0.20,0.15,0.13)*len));
+  vec3 under=texture(uScene,ru).rgb*T+scat*(1.0-exp(-vec3(0.20,0.15,0.13)*len*mix(0.45,1.0,smoothstep(1.5,7.0,-s.g))));
   // light through thin crests
   float cr=smoothstep(0.05,0.9,vP.y)*pow(max(dot(-V,normalize(uSunDir*vec3(1,0.3,1)+N*0.35)),0.0),3.0);under+=uSunCol*sunIn*vec3(0.02,0.20,0.17)*cr*1.4;
   float nv=max(dot(N,V),0.0),F=0.02+0.98*pow(1.0-nv,5.0)*mix(1.0,0.62,smoothstep(0.0,0.03,var));
@@ -94,6 +94,8 @@ void main(){
     float ed=smoothstep(0.050+0.03*fa.b,0.004,dn)*nearS;fo=max(fo,ed*(f<0.34?1.0:1.0-age*0.75)*smoothstep(0.10,0.45,fine+0.25));}
   fo=clamp(fo,0.0,1.0);
   vec3 fc=vec3(0.86,0.90,0.92)*(uSunCol*(0.35+0.65*max(dot(normalize(N+vec3(0.0,0.5,0.0)),uSunDir),0.0))*sunIn*vis+amb*0.95)*(0.62+0.38*fine);c=mix(c,fc,fo*0.94);
+  // after dark the breaking water lights up from within
+  if(uNight>0.01){float gl=fo*(0.25+0.75*fine)*smoothstep(26.0,4.0,s.r)*(0.35+0.65*in2(q*0.6+uTime*0.15))+br.y*0.9+0.25*rf*fo;float sp=step(0.985,ih(floor(q*9.0)))*smoothstep(0.55,0.95,in2(q*0.9-uTime*0.35))*smoothstep(40.0,6.0,dist)*0.8*smoothstep(40.0,10.0,s.r);c+=vec3(0.010,0.30,0.52)*uNight*(gl*gl*0.34+gl*0.05+sp*0.5);}
   // the very edge of the sheet is a film, not a step
   c=mix(texture(uScene,uv).rgb,c,smoothstep(0.0,0.022,deep+fo*0.02));
   c=haze(c,vP);o=vec4(min(c,vec3(900.0)),1.0);

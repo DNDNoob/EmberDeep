@@ -79,7 +79,7 @@ void main(){
   float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p,N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
   // underwater: sunlight loses red on the way down and gathers into caustics
   vec3 down=vec3(1.0);float wl=p.z>-20.0&&mk.b>0.4&&h>0.6?1e3:0.0;
-  if(h<0.0){float q=-h;down=exp(-vec3(0.62,0.070,0.044)*q*1.15);vec3 sd=uSunDir;vec2 o=p.xz+sd.xz/max(sd.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.7,q)*exp(-q*0.10);vis*=mix(1.0,0.60,k);m.c*=mix(vec3(1.0),0.62+ca*1.15,k*vis);ro=0.95;}
+  if(h<0.0){float q=-h;down=exp(-vec3(0.62,0.070,0.044)*q*1.15);vec3 sd=uSunDir;vec2 o=p.xz+sd.xz/max(sd.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.7,q)*exp(-q*0.10);vis*=mix(1.0,0.60,k);m.c*=mix(vec3(1.0),0.55+ca*1.75,k*vis);ro=0.95;}
   vec3 c=shade(m.c*down,Nd,V,ro,mix(0.035,0.02,film),ao,vis);
   o=vec4(min(haze(c,p),vec3(200.0)),1.0);
 }`;

@@ -131,6 +131,7 @@ void main(){
 const SKYVIEW=PANO+`
 uniform sampler2D tA,tB;uniform float uMix,uDrift,uTime,uStars;uniform vec3 uSun,uSunRad,uMoon,uMoonRad;uniform mat4 uInvVP;uniform vec3 uCam;uniform vec2 uSunSize;
 float h13(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
   vec4 q=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0);vec3 d=normalize(q.xyz/q.w-uCam);
   vec3 e=d;e.y=max(e.y,0.0);vec2 uv=panoUV(e);
@@ -139,9 +140,10 @@ void main(){
   float disk=smoothstep(lim-3e-6,lim+3e-6,m);float r=clamp((1.0-m)/(1.0-lim),0.0,1.0);
   c+=uSunRad*disk*(0.4+0.6*sqrt(1.0-r))*al*step(0.0,d.y);
   c+=uSunRad*2.2e-5*(pow(max(m,0.0),900.0)*3.0+pow(max(m,0.0),6000.0)*22.0)*(0.25+0.75*al);
-  if(uStars>0.0){vec3 g=d*220.0,i=floor(g),f=fract(g)-0.5;float h=h13(i);if(h>0.985){vec3 o2=vec3(h13(i+3.1),h13(i+5.7),h13(i+9.2))-0.5;float z=length(f-o2*0.6);float tw=0.7+0.3*sin(uTime*(2.0+h13(i+1.0)*4.0)+h*900.0);
-      c+=mix(vec3(0.7,0.8,1.0),vec3(1.0,0.85,0.65),h13(i+2.0))*smoothstep(0.17,0.0,z)*pow(h13(i+7.0),6.0)*0.6*uStars*tw*al*smoothstep(0.0,0.12,d.y);}
-    vec3 gx=normalize(vec3(0.5,0.45,-0.74));float mw=exp(-pow(dot(d,gx)/0.17,2.0));c+=vec3(0.6,0.65,0.9)*mw*0.0016*uStars*al*(0.4+h13(floor(d*400.0)));
+  if(uStars>0.0){float up=smoothstep(0.0,0.14,d.y)*uStars*al;vec3 gx=normalize(vec3(0.62,0.30,0.72)),gc=normalize(vec3(-0.2,0.75,-0.3));float g0=dot(d,gx),band=exp(-pow(g0/0.20,2.0)),mk=n3(d*5.0)*0.5+n3(d*11.0)*0.3+n3(d*23.0)*0.2,dust=smoothstep(0.42,0.62,n3(d*7.0+3.0)*0.6+n3(d*17.0)*0.4)*exp(-pow((g0+0.02)/0.085,2.0));
+    c+=mix(vec3(0.42,0.52,0.95),vec3(1.0,0.78,0.62),smoothstep(0.35,0.95,dot(d,gc)))*band*(0.35+1.5*mk*mk)*(1.0-0.72*dust)*0.0125*up;
+    for(int k=0;k<2;k++){float sc=k==0?95.0:210.0;vec3 g=d*sc,i=floor(g),f=fract(g)-0.5;float h=h13(i+float(k)*17.0),lim2=k==0?0.988:0.950-0.045*band;if(h>lim2){vec3 o2=vec3(h13(i+3.1),h13(i+5.7),h13(i+9.2))-0.5;float z=length(f-o2*0.5),R=k==0?0.115:0.17,br=pow(h13(i+7.0),k==0?3.0:4.0);float tw=0.72+0.28*sin(uTime*(2.0+h13(i+1.0)*4.0)+h*900.0);
+      c+=mix(vec3(0.62,0.76,1.0),vec3(1.0,0.80,0.55),h13(i+2.0))*pow(max(1.0-z/R,0.0),1.6)*(k==0?0.05+0.95*br:0.02+0.22*br)*0.62*tw*up;}}
     float mm=dot(d,uMoon),ml=cos(0.018);c+=uMoonRad*smoothstep(ml-1e-5,ml+1e-5,mm)*al*(0.75+0.25*h13(floor(d*180.0)))+uMoonRad*0.004*pow(max(mm,0.0),700.0);}
   o=vec4(min(c,vec3(600.0)),1.0);
 }`;
