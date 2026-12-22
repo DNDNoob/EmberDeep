@@ -70,7 +70,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   const v=x=>({value:x});
   const pAO=new Pass(AO,{uInvVP:I,uDepth:v(null),uRes:R2,uCamPos:light.U.uCamPos,uFrame:light.U.uFrame,uProj:v(1)}),pAB=new Pass(AOBLUR,{t:v(null),uDepth:v(null),uRes:R2,uNear:near}),pC=new Pass(COMPOSE,{uCol:v(null),uDepth:v(null),uAO:v(null),uNear:near},{depth:true});
   const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15))},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
-  const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(9)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0)});
+  const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0)});
   const ex=[0,1].map(()=>rt(1,1,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const drop=()=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
   P.resize=(w,h)=>{

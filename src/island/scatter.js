@@ -46,9 +46,12 @@ export function scatter(T,maps,{seed=7,density=1}={}){
   const along=(L,k,off,p)=>{for(let i=0;i<L.length-1;i++){const a=L[i],b=L[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]);for(let q=0;q<l;q+=1.7)for(const sd of [-1,1])if(r()<p){const t=q/l,x=a[0]+(b[0]-a[0])*t-(b[1]-a[1])/l*sd*(off+r()*1.6),z=a[1]+(b[1]-a[1])*t+(b[0]-a[0])/l*sd*(off+r()*1.6);if(T.read(T.wet,x,z)<0.2&&T.slopeAt(x,z)<1.0)add(k[r()*k.length|0],x,z,0.6+0.55*r())}}};
   along(TRAILS.trail,['hibiscus','bougain','fern','heliconia','shrub','fern'],2.3,0.42);along(TRAILS.pool,['hibiscus','fern','taro','heliconia','fern','banana'],2.2,0.55);
   for(let i=0;i<34;i++){const a=r()*6.283,R=POOL.r+1.0+r()*3.4,x=POOL.x+Math.cos(a)*R,z=POOL.z+Math.sin(a)*R;if(T.read(T.wet,x,z)>0.75||T.slopeAt(x,z)>1.6||T.heightAt(x,z)>12)continue;add(['fern','taro','taro','heliconia','fern','treefern'][r()*6|0],x,z,0.8+0.6*r())}
-  // vines spill over the rim beside the waterfall
-  for(let i=0;i<64;i++){const a=-Math.PI*(0.06+0.88*r()),dx=Math.cos(a),dz=Math.sin(a);if(Math.abs(POOL.x+dx*14-FALL.x)<3.4)continue;let R=10,h0=T.heightAt(POOL.x+dx*R,POOL.z+dz*R);for(;R<24;R+=0.35){const h=T.heightAt(POOL.x+dx*(R+0.35),POOL.z+dz*(R+0.35));if(h>18&&h-h0>0.5&&T.slopeAt(POOL.x+dx*(R+1.2),POOL.z+dz*(R+1.2))<1.3)break;h0=h}
-    if(R>=24)continue;const x=POOL.x+dx*(R+0.15),z=POOL.z+dz*(R+0.15);add('vine',x,z,0.9+0.9*r(),{y:T.heightAt(POOL.x+dx*(R+0.9),POOL.z+dz*(R+0.9))-0.15-r()*5*(i&1),yaw:Math.atan2(-dx,-dz)});}
+  // the wall behind the fall: buttresses and broken ledges of rock, ferns on the shelves, vines over the edges
+  const wallAt=(a,y0)=>{const dx=Math.cos(a),dz=Math.sin(a);for(let R=9;R<30;R+=0.3)if(T.heightAt(POOL.x+dx*R,POOL.z+dz*R)>y0)return [POOL.x+dx*R,POOL.z+dz*R,dx,dz];return null};
+  for(let i=0;i<200;i++){const a=-Math.PI*(-0.10+1.20*r()),y=POOL.y+0.5+Math.pow(r(),0.85)*(FALL.top-POOL.y+3),w=wallAt(a,y);if(!w)continue;const [x,z,dx,dz]=w,off=Math.abs(x-FALL.x);if(off<3.4&&z<POOL.z)continue;
+    const s=1.3+3.1*Math.pow(r(),1.5),k=0.42*s;add('rock',x+dx*k,z+dz*k,s,{y:y-s*0.5,tx:(r()-0.5)*0.9,tz:(r()-0.5)*0.9});
+    const q=r(),fx=x-dx*s*0.35,fz=z-dz*s*0.35,fy=y+s*0.32;if(q<0.30)add('fern',fx,fz,0.7+0.7*r(),{y:fy});else if(q<0.40)add('shrub',fx,fz,0.5+0.4*r(),{y:fy-0.1});else if(q<0.75)add('vine',x-dx*s*0.62,z-dz*s*0.62,0.6+0.8*r(),{y:fy+0.15,yaw:Math.atan2(-dx,-dz)})}
+  for(let i=0;i<70;i++){const a=-Math.PI*(-0.05+1.10*r()),w=wallAt(a,FALL.top-1.5+2*r());if(!w)continue;const [x,z,dx,dz]=w;if(Math.abs(x-FALL.x)<3.6)continue;add('vine',x-dx*0.35,z-dz*0.35,1.1+1.1*r(),{y:FALL.top-0.6+1.2*r(),yaw:Math.atan2(-dx,-dz)})}
   // boulders: banks, pool rim, rocky shores and a few lone ones on the sand
   const rk=(x,z,s,sink=0.22)=>{if(T.slopeAt(x,z,Math.max(1,s))>0.95)return;add('rock',x,z,s,{sink:sink*s,tx:(r()-0.5)*0.4,tz:(r()-0.5)*0.4});if(s>0.45)colliders.push([x,z,s*0.86,T.heightAt(x,z)+s*0.95])};
   for(let i=0;i<30;i++){const a=r()*6.283,R=POOL.r-0.6+r()*2.0,x=POOL.x+Math.cos(a)*R,z=POOL.z+Math.sin(a)*R*0.98;if(z>POOL.z+4&&Math.abs(x-POOL.x)<5&&r()<0.8)continue;if(T.heightAt(x,z)<9)rk(x,z,0.35+Math.pow(r(),2)*1.5)}

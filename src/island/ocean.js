@@ -95,7 +95,7 @@ void main(){
   fo=clamp(fo,0.0,1.0);
   vec3 fc=vec3(0.86,0.90,0.92)*(uSunCol*(0.35+0.65*max(dot(normalize(N+vec3(0.0,0.5,0.0)),uSunDir),0.0))*sunIn*vis+amb*0.95)*(0.62+0.38*fine);c=mix(c,fc,fo*0.94);
   // after dark the breaking water lights up from within
-  if(uNight>0.01){float gl=fo*(0.25+0.75*fine)*smoothstep(26.0,4.0,s.r)*(0.35+0.65*in2(q*0.6+uTime*0.15))+br.y*0.9+0.25*rf*fo;vec2 sq=q*7.0,si=floor(sq);float sp=step(0.965,ih(si))*smoothstep(0.38,0.05,length(fract(sq)-0.5-0.25*(vec2(ih(si+3.0),ih(si+9.0))-0.5)))*smoothstep(0.55,0.95,in2(q*0.9-uTime*0.35))*smoothstep(40.0,6.0,dist)*0.8*smoothstep(40.0,10.0,s.r);c+=vec3(0.010,0.30,0.52)*uNight*(gl*gl*0.17+gl*0.03+sp*0.45);}
+  if(uNight>0.01){float gl=fo*(0.15+0.85*fine)*mix(0.35,1.15,clamp(lace,0.0,1.0))*smoothstep(26.0,4.0,s.r)*(0.35+0.65*in2(q*0.6+uTime*0.15))+br.y*0.9+0.25*rf*fo;vec2 sq=q*7.0,si=floor(sq);float sp=step(0.965,ih(si))*smoothstep(0.38,0.05,length(fract(sq)-0.5-0.25*(vec2(ih(si+3.0),ih(si+9.0))-0.5)))*smoothstep(0.55,0.95,in2(q*0.9-uTime*0.35))*smoothstep(40.0,6.0,dist)*0.8*smoothstep(40.0,10.0,s.r);c+=vec3(0.010,0.30,0.52)*uNight*(gl*gl*0.17+gl*0.03+sp*0.45);}
   // the very edge of the sheet is a film, not a step
   c=mix(texture(uScene,uv).rgb,c,smoothstep(0.0,0.022,deep+fo*0.02));
   c=haze(c,vP);o=vec4(min(c,vec3(900.0)),1.0);

@@ -26,7 +26,7 @@ void leaves(vec2 u,float n,float seed,vec3 A,vec3 B,vec3 C,float len,inout vec3 
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=i+vec2(x,y);vec2 r=h2(g+seed*13.0,n),r2=h2(g+seed*29.0+5.0,n);vec2 q=p-g-r;float a=r2.x*6.2831,c=cos(a),s=sin(a);q=mat2(c,-s,s,c)*q;
     q.y+=q.x*q.x*(r2.y-0.5)*0.7;float L=len*(0.6+0.6*r.x),t=q.x/L;if(abs(t)>1.0)continue;float w=L*0.36*pow(1.0-t*t,0.8)*(1.0-0.35*t),e=abs(q.y)/max(w,1e-4);if(e>1.0)continue;
     float z=r2.y*0.6+0.25+0.12*(1.0-e*e)+0.10*t;if(z<h)continue;h=z;float v=smoothstep(0.10,0.0,e)*0.6+smoothstep(0.75,1.0,abs(sin((t*9.0+e*1.6)*1.8)))*0.25;
-    vec3 k=mix(mix(A,B,r.y),C,step(0.72,r2.x)*0.9);col=k*(0.65+0.45*r2.y)*(1.0-0.25*v)*(0.85+0.3*fb(u,n*4.0,2));ro=0.62+0.2*r.x;}
+    vec3 k=mix(mix(A,B,r.y),C,step(0.72,r2.x)*0.9);col=k*1.45*(0.65+0.45*r2.y)*(1.0-0.25*v)*(0.85+0.3*fb(u,n*4.0,2));ro=0.84+0.12*r.x;}
 }
 void main(){
   vec2 u=vUv;vec3 c=vec3(0.5);float h=0.5,ro=0.9;
@@ -38,18 +38,18 @@ void main(){
     vec2 w=u+vec2(fb(u,4.0,4),fb(u+0.37,4.0,4))*0.075;float s=0.0,A=0.52,edge=1.0;h=0.0;
     for(int k=0;k<4;k++){float n=k==0?4.0:k==1?9.0:k==2?19.0:41.0;vec2 p=(w+float(k)*0.19)*vec2(n,n*1.0),i=floor(p),f=fract(p);float d1=9.0,d2=9.0;vec2 rr=vec2(0.0),id=vec2(0.0);
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,n),r=g+h2(c,n)-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;rr=r;id=c;}else d2=min(d2,d);}
-      vec2 q=h2(id+7.0,n),q2=h2(id+31.0,n);h+=A*(q.x*0.75+dot(rr,q2*2.0-1.0)*0.85);if(k<2)edge*=mix(1.0,smoothstep(0.0,0.05,sqrt(d2)-sqrt(d1)),step(0.55,q.y));s+=A*q.y;A*=0.5;}
-    float f=fb(u,7.0,6);h=clamp(0.30+h*0.52+f*0.16,0.0,1.0)*mix(0.55,1.0,edge);
+      vec2 q=h2(id+7.0,n),q2=h2(id+31.0,n);h+=A*(q.x*0.75+dot(rr,q2*2.0-1.0)*0.85);if(k<2)edge*=mix(1.0,smoothstep(0.0,0.035,sqrt(d2)-sqrt(d1)),step(0.74,q.y));s+=A*q.y;A*=0.5;}
+    float f=fb(u,7.0,6);h=clamp(0.30+h*0.52+f*0.16,0.0,1.0)*mix(0.80,1.0,edge);
     c=mix(vec3(0.115,0.103,0.097),vec3(0.285,0.255,0.228),clamp(h*0.85+s*0.35-0.12+f*0.4,0.0,1.0));c=mix(c,vec3(0.32,0.215,0.15),smoothstep(0.05,0.35,fb(u+0.61,3.0,4))*0.45);
     float li=smoothstep(0.12,0.28,fb(u+0.27,8.0,5));c=mix(c,vec3(0.39,0.40,0.32),li*0.42);ro=0.82-0.12*li;
   }else if(uL==2){ // jungle floor: damp soil under layers of leaves
-    float f=fb(u,8.0,5);h=0.12+0.25*f;c=vec3(0.085,0.055,0.032)*(1.0+f);ro=0.9;
+    float f=fb(u,8.0,5);h=0.12+0.25*f;c=vec3(0.095,0.060,0.034)*(1.0+f);ro=0.95;
     leaves(u,9.0,1.0,vec3(0.19,0.105,0.045),vec3(0.27,0.17,0.07),vec3(0.10,0.055,0.03),0.62,c,h,ro);leaves(u,14.0,2.0,vec3(0.24,0.13,0.05),vec3(0.15,0.09,0.04),vec3(0.30,0.24,0.08),0.58,c,h,ro);
     leaves(u,7.0,3.0,vec3(0.30,0.19,0.08),vec3(0.17,0.095,0.045),vec3(0.13,0.17,0.045),0.60,c,h,ro);leaves(u,20.0,4.0,vec3(0.16,0.09,0.04),vec3(0.24,0.15,0.06),vec3(0.09,0.12,0.03),0.5,c,h,ro);
   }else if(uL==3){ // turf: earth seen between low blades
     float f=fb(u,5.0,5);h=0.2+0.2*f;c=mix(vec3(0.10,0.075,0.04),vec3(0.085,0.10,0.035),smoothstep(-0.1,0.25,f));
-    for(int k=0;k<5;k++){float n=26.0+float(k)*7.0;vec2 p=u*n,i=floor(p);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=i+vec2(x,y),r=h2(g+float(k)*11.0,n),r2=h2(g+float(k)*23.0+3.0,n);vec2 q=p-g-r;float a=r2.x*6.2831;q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;q.y+=q.x*q.x*(r2.y-0.5);
-      float t=clamp(q.x/0.85*0.5+0.5,0.0,1.0),w=0.085*(1.0-t);if(abs(q.x)<0.85&&abs(q.y)<w){float z=0.3+0.5*t*r.x+0.1*r2.y;if(z>h){h=z;c=mix(vec3(0.075,0.135,0.022),vec3(0.20,0.27,0.065),r2.y*0.7+0.3*t)*(0.55+0.6*t);if(r.y>0.9)c=vec3(0.30,0.25,0.10);}}}}
+    for(int k=0;k<7;k++){float n=22.0+float(k)*6.0;vec2 p=u*n,i=floor(p);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=i+vec2(x,y),r=h2(g+float(k)*11.0,n),r2=h2(g+float(k)*23.0+3.0,n);vec2 q=p-g-r;float a=r2.x*6.2831;q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;q.y+=q.x*q.x*(r2.y-0.5)*0.45;
+      float t=clamp(q.x/0.85*0.5+0.5,0.0,1.0),w=0.058*(1.0-t);if(abs(q.x)<0.85&&abs(q.y)<w){float z=0.3+0.5*t*r.x+0.1*r2.y;if(z>h){h=z;c=mix(vec3(0.075,0.135,0.022),vec3(0.20,0.27,0.065),r2.y*0.7+0.3*t)*(0.55+0.6*t);if(r.y>0.9)c=vec3(0.30,0.25,0.10);}}}}
     ro=0.78;
   }else if(uL==4){ // rounded stream pebbles
     float f=fb(u,6.0,4);h=0.05+0.1*f;c=vec3(0.12,0.10,0.08);

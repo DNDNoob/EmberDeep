@@ -61,7 +61,7 @@ vec3 shade(vec3 al,vec3 n,vec3 v,float ro,float f0,float ao,float vis){
   float a=max(ro*ro,0.02),k=a*0.5+0.02,F=f0+(1.0-f0)*pow(1.0-vh,5.0),sp=min(ggx(nh,a)*F*0.25/((nl*(1.0-k)+k)*(nv*(1.0-k)+k)),30.0)*3.14159265;
   vec3 c=al*(uSunCol*nl*vis+skyLight(n)*ao)+uSunCol*vis*nl*sp;
   float Fr=f0+(max(1.0-ro,f0)-f0)*pow(1.0-nv,5.0);vec3 r=reflect(-v,n);
-  float so=clamp(pow(nv+ao,exp2(-16.0*a-1.0))-1.0+ao,0.0,1.0);
+  ao*=ao;float so=clamp(pow(nv+ao,exp2(-16.0*a-1.0))-1.0+ao,0.0,1.0);
   float ls;c+=al*lamps(n,v,ro,0.0,ls);c+=vec3(1.0,0.50,0.17)*uLampK*ls*(f0*8.0+0.4);
   return c+mix(envAt(r,ro),skyLight(r),ro*ro)*Fr*so*smoothstep(-0.5,0.15,r.y);
 }

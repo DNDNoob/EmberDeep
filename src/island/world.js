@@ -60,7 +60,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     if(a.day===b.day){mixDir(a.key,b.key,k,U.uSunDir.value);L(a.keyCol,b.keyCol,U.uSunCol.value)}
     else{const q=k<0.5?a:b;U.uSunDir.value.copy(q.key);U.uSunCol.value.copy(q.keyCol).multiplyScalar(Math.abs(k*2-1))}
     mixDir(a.sun,b.sun,k,seen.sun);L(a.sunCol,b.sunCol,seen.sunCol);L(a.moonCol,b.moonCol,seen.moonCol);W.night=a.night+(b.night-a.night)*k;W.lampK=a.lamp+(b.lamp-a.lamp)*k;sky.look(seen.sun,seen.sunCol,seen.moonCol,W.night);
-    const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);
+    {const n=W.night;if(n>0)U.uSH.value[0].x+=0.0045*n,U.uSH.value[0].y+=0.0065*n,U.uSH.value[0].z+=0.0095*n}const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);
   };
   const aim=h=>{sky.setSun(h.sun,MOON,0.055*h.night);sky.begin();return h};
   // at once, behind the loading screen

@@ -207,6 +207,7 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
       }
       // a level terrace at the lookout and a flat apron for the door
       const lo=Math.hypot(x-LOOKOUT.x,z-LOOKOUT.z);if(lo<11)h=lerp(h,LOOKOUT.y,ss(11,5.5,lo));
+      const dd=Math.hypot(x-DOOR.x,z-DOOR.z);if(dd<30&&h>0.9)h=lerp(Math.min(h,1.05+0.055*dd),h,ss(18,30,dd));
       H[k]=h;
     }
   }
