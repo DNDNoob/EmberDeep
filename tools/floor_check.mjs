@@ -45,9 +45,9 @@ const KNOWN=new Set(['kind','label','archiveEntry','at','bi','biForced','title',
   'previewDepth','warmNext','bossHall','generate','layout','half','cellCount','carve','carveLate','startAt','safe','safeCell','pillars','spawn','yaw','gate','pockets',
   'rubble','litter','sconces','wallProps','panels','oilK','sconceDiv','noBanners','stripBanners','stal','trapCells','propTypes','extend','wet','physics',
   'cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad',
-  'dockWall','stepWalls','sanctuaryFront','mesh','ownsMesh','disposeMesh','lamps','sconceY','sconceTint','sky','env','torchK','ambZero']);
+  'dockWall','stepWalls','sanctuaryFront','mesh','ownsMesh','disposeMesh','lamps','sconceY','sconceTint','sky','env','torchK','ambZero','openSky','decorate','air']);
 const PHYSICS=new Set(['has','ground','headroom','eyeHeadroom','blocked','cameraBlocked','cameraGround','mobGround','snap']);
-const fn=new Set(['at','warmNext','generate','layout','half','carve','carveLate','startAt','safeCell','spawn','trapCells','propTypes','extend','cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad','dockWall','mesh','ownsMesh','disposeMesh']);
+const fn=new Set(['at','warmNext','generate','layout','half','carve','carveLate','startAt','safeCell','spawn','trapCells','propTypes','extend','cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad','dockWall','mesh','ownsMesh','disposeMesh','decorate','air']);
 function checkDef(d,at){
   if(!/^[a-z][a-zA-Z0-9]*$/.test(d.kind||''))bad(`${at}: kind must be a lowercase word`);
   if(typeof d.label!=='string'||!d.label)bad(`${at}: label is required (the name shown for the floor type)`);
