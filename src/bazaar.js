@@ -21,8 +21,8 @@ import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MA
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
   startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
-  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
-import {allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
+import {lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
 import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
   PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
@@ -802,7 +802,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<div class="phone-controls">'+btn('spend:'+SPEND_STEP,'Spend '+Math.min(SPEND_STEP,pool)+' XP',{off:!pool||top})+
         btn('spend:'+toNext,top?'Top rank':toNext<=pool?'Spend '+toNext+' to reach rank '+(rank+1):'Spend all '+pool,{off:!pool||top})+'</div>'+
         '<small>Ranked skills: '+(ranked.length?ranked.join(', '):'none yet')+'</small>'+
-        '<h4>Weapon ranks</h4><small>+1 to hit each, 5 XP a hit.</small>'+lines(weapons);
+        '<h4>Weapon ranks</h4><small>+1 to hit each, 5 XP a hit.</small>'+lines(weapons)+
+        '<h4>Looting</h4><small>Level '+lootingLevel(sv('mobsLooted'))+' · '+sv('mobsLooted')+' beasts looted'+(lootsToNextLevel(sv('mobsLooted'))!=null?', '+lootsToNextLevel(sv('mobsLooted'))+' to the next level':'')+
+        '. Each level smashes a tenth less of the loot.</small>';
     }
     if(p==='stats'){
       const n=STAT_PAGES.length,page=((PA.stat%n)+n)%n;
@@ -948,8 +950,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!signed())return {title:'Gravel',line:'"No name in the registry, no fight. I do not punch strangers."',body:'',rows:[{label:'Step back',act:close}]};
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
+      // Gravel, or the beasts the caravans bring in (src/market-library.js PIT_FIGHTS); the bout asks you before each hit lands
+      const fight=f=>()=>{S.bout=startBout(C,dice,{fight:f.id,ask:true});S.spellMenu=false;S.itemMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:f.id});react()};
       const rows=[
-        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);S.spellMenu=false;o.snd('clang');S.boutLog=0;quest({kind:'fight',who:'gravel'});react()}},
+        ...PIT_FIGHTS.map(f=>({label:f.id==='gravel'?'Fight Gravel':'Fight '+f.name+((f.level|0)>C.level?' (tough at your level)':''),act:fight(f)})),
         {label:'Talk…',act:startTalk},
         {label:'Step back',act:close}];
       if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
@@ -958,13 +962,15 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         if(questState(C,'oasis')==='taken')quest({kind:'give',what:'water',who:'gravel'});else addXp(15);
         save();
       }});
-      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows};
+      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>'+(B.lootSaid?'<br><small>'+esc(B.lootSaid)+'</small>':''):'',rows};
     }
     const j=jobOf(C.job);
     const bar=(n,m)=>'▮'.repeat(Math.max(0,Math.round(n/m*12)))+'<span style="opacity:.3">'+'▮'.repeat(12-Math.max(0,Math.round(n/m*12)))+'</span>';
     const known=allSpells().filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0,usable=(C.pack||[]).filter((id,i,a)=>a.indexOf(id)===i&&!itemOf(id)?.equipSlot&&itemOf(id)?.abilities?.length);
     const body='You '+bar(B.you.hp,B.you.max)+' '+B.you.hp+'/'+B.you.max+(known.length?'<br>Mana <span class="bz-mana">'+bar(mana,B.you.maxMana||1)+'</span> '+mana+'/'+(B.you.maxMana|0):'')+
-      '<br>Gravel '+bar(B.foe.hp,B.foe.max)+' '+B.foe.hp+'/'+B.foe.max+(B.shield?' <small>(your shield is up)</small>':'')+
+      B.foes.map(f=>'<br>'+(f===B.foe&&B.foes.length>1?'▶ ':'')+esc(f.name)+' '+(f.hp>0?bar(f.hp,f.max)+' '+f.hp+'/'+f.max:'<small>down</small>')+
+        (f.cond?.length?' <small>('+f.cond.map(x=>x.name.toLowerCase()).join(', ')+')</small>':'')).join('')+
+      (B.shield?'<br><small>Your shield is up.</small>':'')+(B.you.cond?.length?'<br><small>You: '+B.you.cond.map(x=>x.name.toLowerCase()+' '+x.turns).join(', ')+'</small>':'')+
       '<br><small>'+B.log.slice(-3).map(esc).join('<br>')+'</small>';
     // potions and other items with an ability are a bonus action (the app's Use Item); the bottle is used up
     if(S.itemMenu&&usable.length)return {title:'Round '+B.round,who:'your pack',body,rows:[
@@ -975,9 +981,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       ...known.map(sp=>{const bonus=sp.spellData.actionType==='Bonus Action',cost=manaCost(C,sp.id),off=mana<cost||(bonus&&B.bonus);
         return {label:esc(sp.name)+' · '+cost+' mana'+(bonus?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
       {label:'Back',act:()=>{S.spellMenu=false;S.sel=0}}]};
+    // a hit is coming: spend your reaction to dodge it (d20 + Dexterity + Acrobatics against the hit), or take it
+    if(B.turn==='react'&&B.incoming){const f=B.foes[B.incoming.foe];
+      return {title:'Round '+B.round,who:'reaction',body,rows:[
+        {label:'Dodge (d20 '+fmtMod(mod(stat(C,'DEX'))+skillRank(C,'acrobatics'))+' against '+B.incoming.total+')',act:()=>act('react:dodge')},
+        {label:'Take the hit from '+esc(f.name),act:()=>act('react:take')}]}}
+    const alive=B.foes.filter(f=>f.hp>0),ti=B.foes.indexOf(B.foe);
+    const aim=dir=>()=>{for(let k=1;k<=B.foes.length;k++){const n=(ti+dir*k+B.foes.length*4)%B.foes.length;if(B.foes[n].hp>0){act('target:'+n);break}}};
     return {title:'Round '+B.round,who:'the pit',body,
       rows:[
-        {label:'Attack ('+j.atk+')',act:()=>act('attack')},
+        ...(alive.length>1?[{label:'Target: ◀ '+esc(B.foe.name)+' ▶',left:aim(-1),right:aim(1),act:aim(1)}]:[]),
+        {label:'Attack ('+j.atk+(weaponOf(C)?', '+esc(weaponOf(C).name):'')+')',act:()=>act('attack')},
         {label:B.special?j.special.name:j.special.name+' (used)',off:!B.special,act:()=>act('special')},
         ...(known.length?[{label:'Cast a spell…',act:()=>{S.spellMenu=true;S.sel=0}}]:[]),
         ...(usable.length?[{label:B.bonus?'Use an item (bonus action used)':'Use an item…',off:B.bonus,act:()=>{S.itemMenu=true;S.sel=0}}]:[]),
@@ -1125,6 +1139,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const B=S.bout;if(!B||B.over)return;
     const before=B.you.hp;
     if(!boutAction(B,C,a,dice)){if(a.startsWith('cast:'))S.sub='Not enough mana for that.';return}
+    if(a.startsWith('target:')){o.snd('key');return}
     if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');quest({kind:'cast',what:a.slice(5)});save()}
     if(a.startsWith('use:'))quest({kind:'use',what:a.slice(4)});
     react(before);
@@ -1135,12 +1150,19 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const fresh=B.log.slice(S.boutLog||0);S.boutLog=B.log.length;
     if(fresh.some(l=>l.startsWith('You roll')&&l.includes('hit')))o.snd('hitSteel');
     if(fresh.some(l=>l.startsWith('Gravel')))gravel.attack=0.01;
+    // loot from beasts that went down: gems and items, minus what was smashed (the app's Looting)
+    if(B.loot&&!B.lootTaken&&B.over){B.lootTaken=true;const L=B.loot,said=[];
+      if(L.gems){o.rewardGems?.(L.gems);count(C,'gemsEarned',L.gems);said.push(L.gems+' gem'+(L.gems>1?'s':''))}
+      for(const id of L.items){const r=stowItem(C,id);if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}said.push(itemOf(id).name)}
+      const lost=L.smashedGems+L.smashed.length;
+      B.lootSaid=(said.length?'Loot: '+said.join(', ')+'.':'')+(lost?' '+lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':'');
+      if(said.length)o.snd('gem');save()}
     if(before!==undefined&&B.you.hp<before){o.snd('parry');o.hurtFx?.()}
-    if(B.over==='won'){C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');quest({kind:'win',who:'gravel'});addXp(30);S.got.add('bazaarPit');save()}
-    else if(B.over==='lost'){C.bouts.lost=(C.bouts.lost|0)+1;save();
+    if(B.over==='won'&&!B.paid){B.paid=true;C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');quest({kind:'win',who:B.fight});addXp(B.fight==='gravel'?30:15+15*B.foes.length);S.got.add('bazaarPit');save()}
+    else if(B.over==='lost'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save();
       // you wake by the well, none the worse for it outside this street
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
-    }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
+    }else if(B.over==='yielded'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
   function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;

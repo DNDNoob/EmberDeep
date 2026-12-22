@@ -109,28 +109,52 @@ export const SPELLS=[
   S('dread','Whisper of Dread','Necromancy',5,'2d4 spiritual damage, and Frightened for 2 turns unless the foe makes a Charisma save.',{manaCost:5,attack:'save',savingThrow:'CHA',damageDice:[D(2,4)],damageType:'Spiritual',effect:{condition:'Frightened',turns:2}}),
 ];
 
+/* ---------- mobs: what fights in the pit, in the app's Mob shape (attacks with flat bonuses, no ability scores) ---------- */
+// hitPoints at level 1, plus hpPerLevel for each level of the crawler it faces; defaultInventory: item ids (a repeat is a stack);
+// defaultGems: the app's defaultGold; lootDestructionChance: % a stackable copy or a gem is smashed when looted (the app's default is 25)
+export const DEFAULT_LOOT_DESTRUCTION_CHANCE=25;
+const M=(id,name,kind,description,more)=>({id,name,kind,description,level:1,ac:11,save:1,hitPoints:8,hpPerLevel:3,attacks:[],resist:[],vulnerable:[],defaultInventory:[],defaultGems:0,lootDestructionChance:DEFAULT_LOOT_DESTRUCTION_CHANCE,...more});
+const ATK=(name,hitBonus,damageDice,damageBonus=0,damageType='Basic')=>({id:name.toLowerCase().replace(/[^a-z]+/g,'-'),name,hitBonus,damageDice,damageBonus,damageType});
+export const MOBS=[
+  M('gravel','Gravel','npc','A caravan guard who fights for fun in the pit, to the first one down.',{hitPoints:13,hpPerLevel:4,ac:11,save:1,attacks:[ATK('Big fists',2,[D(1,6)],1)],defaultGems:0,lootDestructionChance:0}),
+  M('sandrat','Sand Rat','normal','Fat, sandy and very sure of itself.',{hitPoints:5,hpPerLevel:2,ac:10,save:0,attacks:[ATK('Bite',2,[D(1,4)],0)],defaultInventory:['dates','dates'],defaultGems:2,vulnerable:['Fire']}),
+  M('jackal','Dune Jackal','normal','Lean and quick. It laughs at everything.',{hitPoints:7,hpPerLevel:3,ac:12,save:1,attacks:[ATK('Snap',3,[D(1,6)],0)],defaultInventory:['dates'],defaultGems:3}),
+  M('scorpion','Glass Scorpion','normal','Clear as a bottle, with a sting like a hot needle.',{hitPoints:10,hpPerLevel:3,ac:13,save:1,attacks:[ATK('Sting',3,[D(1,6)],1,'Poison'),ATK('Claw',2,[D(1,4)],0)],
+    resist:['Poison'],defaultInventory:['draught','draught','firebottle'],defaultGems:4}),
+];
+// the pit's fights: Gravel alone, or the beasts the caravans bring in
+export const PIT_FIGHTS=[
+  {id:'gravel',name:'Gravel',foes:['gravel']},
+  {id:'rats',name:'Two Sand Rats',foes:['sandrat','sandrat']},
+  {id:'jackals',name:'A pack of Dune Jackals',foes:['jackal','jackal','jackal'],level:2},
+  {id:'scorpion',name:'The Glass Scorpion',foes:['scorpion'],level:2},
+];
+
 /* ---------- lookups, with entries made later beside the built-ins ---------- */
-const custom={items:[],spells:[],abilities:[]};
+const custom={items:[],spells:[],abilities:[],mobs:[]};
 const find=(list,extra,id)=>list.find(x=>x.id===id)||extra.find(x=>x.id===id)||null;
 export const itemOf=id=>find(ITEMS,custom.items,id);
 export const spellOf=id=>find(SPELLS,custom.spells,id);
 export const abilityOf=id=>find(ABILITIES,custom.abilities,id);
+export const mobOf=id=>find(MOBS,custom.mobs,id);
+export const allMobs=()=>[...MOBS,...custom.mobs];
 export const allItems=()=>[...ITEMS,...custom.items];
 export const allSpells=()=>[...SPELLS,...custom.spells];
 export const allAbilities=()=>[...ABILITIES,...custom.abilities];
 // put a saved custom library ({items,spells,abilities}) beside the built-ins; bad entries are dropped
 export function useLibrary(lib){
-  for(const k of ['abilities','items','spells'])custom[k]=[];
+  for(const k of ['abilities','items','spells','mobs'])custom[k]=[];
   for(const a of lib?.abilities||[]){const c=cleanAbility(a);if(c&&!abilityOf(c.id))custom.abilities.push(c)}
   for(const it of lib?.items||[]){const c=cleanItem(it);if(c&&!itemOf(c.id))custom.items.push(c)}
   for(const sp of lib?.spells||[]){const c=cleanSpell(sp);if(c&&!spellOf(c.id))custom.spells.push(c)}
-  return {items:custom.items.slice(),spells:custom.spells.slice(),abilities:custom.abilities.slice()};
+  for(const m of lib?.mobs||[]){const c=cleanMob(m);if(c&&!mobOf(c.id))custom.mobs.push(c)}
+  return {items:custom.items.slice(),spells:custom.spells.slice(),abilities:custom.abilities.slice(),mobs:custom.mobs.slice()};
 }
 // add one checked entry to a saved custom library; returns the clean entry, or null when it does not pass
 export function addToLibrary(lib,kind,entry){
-  const clean=kind==='item'?cleanItem(entry):kind==='spell'?cleanSpell(entry):kind==='ability'?cleanAbility(entry):null;
+  const clean=kind==='item'?cleanItem(entry):kind==='spell'?cleanSpell(entry):kind==='ability'?cleanAbility(entry):kind==='mob'?cleanMob(entry):null;
   if(!clean)return null;
-  const key=kind==='item'?'items':kind==='spell'?'spells':'abilities',taken=kind==='item'?itemOf:kind==='spell'?spellOf:abilityOf;
+  const key=kind==='item'?'items':kind==='spell'?'spells':kind==='mob'?'mobs':'abilities',taken=kind==='item'?itemOf:kind==='spell'?spellOf:kind==='mob'?mobOf:abilityOf;
   let id=clean.id,n=2;while(taken(id))id=clean.id+'-'+n++;clean.id=id;
   lib[key]??=[];lib[key].push(clean);useLibrary(lib);
   return clean;
@@ -216,6 +240,34 @@ export function cleanSpell(sp){
       ...(self?{}:{attack:oneOf(d.attack,['roll','save'],'roll')}),
       ...(!self&&d.attack==='save'?{savingThrow:oneOf(String(d.savingThrow).toUpperCase(),STAT_KEYS,'DEX'),...(d.saveNegates?{saveNegates:true}:{})}:{}),
       ...(heal&&dice.length?{addStat:'INT'}:{}),...(effect?{effect}:{})}};
+}
+
+export function cleanMob(m){
+  const name=str(m?.name,40);if(!name)return null;
+  const attacks=(Array.isArray(m.attacks)?m.attacks:[]).slice(0,3).map(x=>{const n=str(x?.name,30),dice=cleanDice(x?.damageDice,3);
+    return n&&dice.length?{id:slug(n),name:n,hitBonus:int(x.hitBonus,0,8)||0,damageDice:dice,damageBonus:int(x.damageBonus,0,6)||0,damageType:oneOf(x.damageType,DAMAGE_TYPES,'Basic')}:null}).filter(Boolean);
+  if(!attacks.length)return null;
+  const types=v=>(Array.isArray(v)?v:[]).filter(t=>DAMAGE_TYPES.includes(t)).slice(0,3);
+  return {id:m.id&&typeof m.id==='string'?slug(m.id):slug(name),name,kind:oneOf(m.kind,['normal','boss','npc'],'normal'),description:str(m.description,240)||name,
+    level:int(m.level,1,10)||1,ac:int(m.ac,8,18)||11,save:int(m.save,0,6)||0,hitPoints:int(m.hitPoints,3,60)||8,hpPerLevel:int(m.hpPerLevel,0,8)??3,attacks,
+    resist:types(m.resist),vulnerable:types(m.vulnerable),defaultInventory:(Array.isArray(m.defaultInventory)?m.defaultInventory:[]).filter(id=>itemOf(id)).slice(0,6),
+    defaultGems:int(m.defaultGems,0,12)||0,lootDestructionChance:int(m.lootDestructionChance,0,100)??DEFAULT_LOOT_DESTRUCTION_CHANCE,made:true};
+}
+
+/* ---------- looting, from the app: smashed loot and the Looting level ---------- */
+// Looting level N after 5·N·(N+1) mobs looted (10, 30, 60…); each level cuts the chance of loot being smashed by a tenth, up to 10.
+export const MAX_LOOTING_LEVEL=10;
+export function lootingLevel(looted=0){let l=0;while(l<MAX_LOOTING_LEVEL&&looted>=5*(l+1)*(l+2))l++;return l}
+export const lootsToNextLevel=looted=>{const l=lootingLevel(looted);return l>=MAX_LOOTING_LEVEL?null:5*(l+1)*(l+2)-looted};
+export const smashChance=(base,level)=>Math.max(0,base*(1-Math.min(level,MAX_LOOTING_LEVEL)/MAX_LOOTING_LEVEL));
+// one crawler's share of a downed mob's loot, as the app's splitMobLoot for a party of one: every gem and every copy of an item it
+// carries more than one of rolls against the smash chance; a single item is never smashed
+export function lootMob(mob,chance,rng){
+  const out={gems:0,items:[],smashedGems:0,smashed:[]};
+  for(let i=0;i<(mob.defaultGems|0);i++){if(chance>0&&rng()*100<chance)out.smashedGems++;else out.gems++}
+  const counts={};for(const id of mob.defaultInventory||[])counts[id]=(counts[id]|0)+1;
+  for(const [id,n] of Object.entries(counts))for(let i=0;i<n;i++){if(n>1&&chance>0&&rng()*100<chance)out.smashed.push(id);else out.items.push(id)}
+  return out;
 }
 
 /* ---------- words for the P.H.O.N.E. and the shops ---------- */
