@@ -67,13 +67,15 @@ function loadSdk(){
       signOut:()=>auth.signOut(authApi),
       read:async uid=>{const s=await fs.getDoc(fs.doc(db,'players',uid));return s.exists()?s.data():null},
       write:(uid,data)=>fs.setDoc(fs.doc(db,'players',uid),data),
+      // the Bug Blog (src/bug-blog.js): one new document per report; the rules only allow creating your own
+      report:data=>fs.addDoc(fs.collection(db,'bugReports'),data),
     };
   });
 }
 
 // ui: {status, signIn, signOut, choice, choiceText, useCloud, useLocal} (elements, all optional)
 // canReload(): may the page reload right now to load a newer cloud save? playerName(): current name tag.
-export function createAccount({storage=globalThis.localStorage,ui={},canReload=()=>true,playerName=()=>'',
+export function createAccount({storage=globalThis.localStorage,ui={},canReload=()=>true,playerName=()=>'',onSignedIn=()=>{},
   reload=()=>location.reload(),sdkLoader=loadSdk,setTimer=setTimeout,clearTimer=clearTimeout,now=()=>Date.now()}={}){
   const getMark=()=>{try{return JSON.parse(storage.getItem(PREFIX+MARK))||{}}catch{return {}}};
   const setMark=m=>{try{if(m)storage.setItem(PREFIX+MARK,JSON.stringify(m));else storage.removeItem(PREFIX+MARK)}catch{}};
@@ -95,7 +97,10 @@ export function createAccount({storage=globalThis.localStorage,ui={},canReload=(
     if(choice)each('choiceText',el=>{el.textContent=
       `Your account has a save (${describeSave(choice.cloud.save)}). This device has a different one (${describeSave(choice.local)}). Which do you want to keep?`});
   }
-  function set(p,msg=''){phase=p;message=msg;render()}
+  function set(p,msg=''){
+    const was=phase;phase=p;message=msg;render();
+    if(p==='in'&&was!=='in'&&user)try{onSignedIn(user)}catch(e){console.warn('account:',e)}
+  }
 
   function warm(){
     if(!sdkPromise){
@@ -205,5 +210,10 @@ export function createAccount({storage=globalThis.localStorage,ui={},canReload=(
   // signed in on this device before: reconnect quietly at startup
   if(getMark().uid)warm();
   render();
-  return {warm,changed,push,get phase(){return phase},get user(){return user}};
+  // a Bug Blog report (src/bug-blog.js): needs a signed-in player, and the report carries that player's uid
+  async function report(data){
+    if(!user||!sdk)throw new Error('not signed in');
+    return sdk.report({...data,uid:user.uid});
+  }
+  return {warm,changed,push,report,get phase(){return phase},get user(){return user}};
 }

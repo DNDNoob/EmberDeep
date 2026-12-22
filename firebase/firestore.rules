@@ -13,6 +13,22 @@ service cloud.firestore {
         && request.resource.data.rev is string && request.resource.data.rev.size() <= 40
         && request.resource.data.name is string && request.resource.data.name.size() <= 16;
     }
+    // The Bug Blog (src/bug-blog.js): a signed-in player can file reports under their own uid and read their own back.
+    // Nobody can change or delete a report from the game; the developer reads them all in the Firebase console.
+    match /bugReports/{id} {
+      allow read: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'title', 'text', 'where', 'build', 'device', 'depth', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 16
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 80
+        && request.resource.data.text is string && request.resource.data.text.size() <= 1000
+        && request.resource.data.where is string && request.resource.data.where.size() <= 80
+        && request.resource.data.build is string && request.resource.data.build.size() <= 40
+        && request.resource.data.device is string && request.resource.data.device.size() <= 16
+        && request.resource.data.depth is int && request.resource.data.depth >= 0 && request.resource.data.depth <= 999
+        && request.resource.data.at is int;
+    }
     // Everything else stays locked.
     match /{document=**} {
       allow read, write: if false;
