@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -54,7 +54,7 @@ const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').ma
 const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
 const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
   'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
-  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly']);
+  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly','preload']);
 const PARTY=new Set([undefined,'turn','once','train']);
 for(const d of ROOM_DEFS){
   const at=`door room ${d.id}`;
@@ -133,6 +133,9 @@ if(bzr.status!==0)bad('bazaar_rules_test failed:\n'+(bzr.stdout+bzr.stderr).trim
 // ---- bazaar_walk_test (a headless walk through the whole desert market town: streets, squares, stations, a bout, the crowd) ----
 const bzw=spawnSync(process.execPath,[resolve(root,'tools/bazaar_walk_test.mjs')],{encoding:'utf8',timeout:60000});
 if(bzw.status!==0)bad('bazaar_walk_test failed:\n'+(bzw.stdout+bzw.stderr).trim());
+// ---- market_animals_test (the desert market's camels, donkeys, sheep and cacti: standing, walking, grazing, lying down) ----
+const mat=spawnSync(process.execPath,[resolve(root,'tools/market_animals_test.mjs')],{encoding:'utf8',timeout:60000});
+if(mat.status!==0)bad('market_animals_test failed:\n'+(mat.stdout+mat.stderr).trim());
 // ---- crawler_test (the desert market's crawler: ability points, disadvantage, and that nothing outside the market uses it yet) ----
 const crw=spawnSync(process.execPath,[resolve(root,'tools/crawler_test.mjs')],{encoding:'utf8'});
 if(crw.status!==0)bad('crawler_test failed:\n'+(crw.stdout+crw.stderr).trim());
