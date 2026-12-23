@@ -29,6 +29,11 @@ const RULES = [
   {id: 'sdSphere',     re: def('sdSphere'),      skip: ['sculpt.js'], use: "sdSphere from './sculpt.js'"},
   {id: 'sdBox',        re: def('sdBox'),         skip: ['sculpt.js'], use: "sdBox from './sculpt.js'"},
   {id: 'sdCapsule',    re: def('sdCapsule'),     skip: ['sculpt.js'], use: "sdCapsule from './sculpt.js'"},
+  // melee math (src/lib/melee.js): arcs, the swing clock and the host's check on a guest's swing
+  {id: 'inArc',               re: def('inArc'),               use: "inArc from './lib/melee.js'"},
+  {id: 'arcTargets',          re: def('arcTargets'),          use: "arcTargets from './lib/melee.js'"},
+  {id: 'createSwing',         re: def('createSwing'),         use: "createSwing from './lib/melee.js'"},
+  {id: 'validateRemoteSwing', re: def('validateRemoteSwing'), use: "validateRemoteSwing from './lib/melee.js'"},
   // the sound synth lives in src/sfx.js (named sounds in src/sfx/, see docs/sound.md)
   {id: 'tone synth',   re: /function\s+tone\s*\(\s*freq\b/,   skip: ['sfx.js'], use: "tone from './sfx.js' (or play a named sound with sfx('name'))"},
   {id: 'noise synth',  re: /function\s+noise\s*\(\s*dur\b/,   skip: ['sfx.js'], use: "noise from './sfx.js' (or play a named sound with sfx('name'))"},
@@ -67,7 +72,7 @@ for (const f of files) {
 }
 
 // ---- asset catalog rule: names exported by src/assets/{creatures,props,characters}.js may only be imported from src/assets/ ----------
-const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js', 'orrery.js', 'market.js'];
+const CATALOG_FILES = ['creatures.js', 'props.js', 'characters.js', 'orrery.js', 'market.js', 'siege.js'];
 const KIT_HELPERS = new Set(['material', 'group', 'mesh', 'batch']);   // generic names creatures.js shares with stillwood-detail.js; not models
 const WRAPPED = new Set(['nature.js', 'npc_kit.js', 'npc_recipes.js', 'ranger-model.js']);   // shared modules the catalog re-exports from
 const catalogNames = new Set();

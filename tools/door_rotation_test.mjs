@@ -61,7 +61,11 @@ const sm=await pg.evaluate(async()=>{
     G.startRun(found[0],found[1],true);
     const D=G.F.sdoors[0];if(!D||D.kind!==kind){res[kind]='startRun floor mismatch';continue}
     G.sdoorOpen(D);await new Promise(r=>setTimeout(r,300));
-    res[kind]={state:G.state,used:D.used,active:!!G.ROOMS.active,seed:found}}
+    res[kind]={state:G.state,used:D.used,active:!!G.ROOMS.active,seed:found};
+    // a room that finishes behind the loading screen must be done before the next run: sdoorOpen does nothing while loading
+    const until=Date.now()+90000,screen=document.getElementById('loading');
+    while(!screen.hidden&&Date.now()<until)await new Promise(r=>setTimeout(r,100));
+    if(!screen.hidden){res[kind]='still loading after 90 s';break}}
   return res});
 console.log('T4 smoke',JSON.stringify(sm));
 for(const k in sm){const v=sm[k];if(typeof v==='string'||v.state!=='room'||!v.used)bad('T4 '+k)}
