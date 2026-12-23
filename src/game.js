@@ -6788,7 +6788,7 @@ function onTileChange(){
     }
   }
 }
-// ?depth=N lets a new run begin at any depth from 1 to 40 without touching the saved record
+// ?depth=N lets a new run begin at any depth from 1 to 60 without touching the saved record
 const URL_DEPTH=(()=>{const d=+new URLSearchParams(location.search).get('depth');return d>=1&&d<=60?Math.floor(d):0})();
 let deepest=Math.max(1,+store.get('deepest',1)||1,+((store.get('best',null)||{}).depth)||1);
 function fillStartSel(){
