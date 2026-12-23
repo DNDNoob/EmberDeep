@@ -5827,8 +5827,9 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   hearts:()=>'♥'.repeat(Math.max(0,P.hp))+'<span style="opacity:.4">'+'♥'.repeat(Math.max(0,maxHp()-P.hp))+'</span>',
   honeySense:()=>honeyGear.shirt,
   honeyFriend:()=>!archiveRun&&honeyGear.savedBear?(honeyGear.glasses?'friend':'glasses-pending'):'',
-  honeyAction:aimed=>{
-    document.body.classList.toggle('honey-combat',aimed);
+  // something in the room can be acted on: show the crosshair and, on touch, the ACT button
+  actPrompt:aimed=>{
+    document.body.classList.toggle('room-act',aimed);
     if(ROOMS.kind==='stillwood')$('tFlash').textContent=aimed?'ACT':'USE';
   },
   honeyReward:kind=>{
@@ -6317,7 +6318,7 @@ function roomClose(){
   roomPauseHide(false);sprintLatched=false;
   const back=lobbyVisit;lobbyVisit=null;
   if(back){back.release?.();if(lobbyRoom&&MP.on)mpSend({k:'lrp',room:lobbyRoom.key,out:1});lobbyRoom=null}
-  P.away=false;state=back?'title':'play';document.body.classList.remove('inroom','honey-combat','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
+  P.away=false;state=back?'title':'play';document.body.classList.remove('inroom','room-act','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
   $('tFlash').textContent='FLASH';
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
   if(back){showHub(true);hub.place(back.x,back.z,back.yaw,0);if(MP.on){sendHubPresence();MP.pt=0.1}}

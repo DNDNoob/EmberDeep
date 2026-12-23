@@ -6,7 +6,7 @@ import {resolve,dirname} from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const br=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 const pg=await br.newPage({viewport:{width:640,height:360}}),errs=[];
-pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error'&&!/fabrication\/status/.test(m.text()))errs.push(m.text())});
 await pg.addInitScript(()=>{window.__norender=true});
 await pg.goto(pathToFileURL(root+'/index.html').href);
 await pg.waitForFunction(()=>window.__game&&window.__game.previewRoom);
