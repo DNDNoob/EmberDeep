@@ -235,7 +235,8 @@ class RoomGTAOPass extends GTAOPass {
   overrideVisibility(){
     super.overrideVisibility();
     this.scene.traverseVisible(object=>{
-      if(object.isSprite) object.visible=false;
+      // userData.noAO leaves a group out of this second drawing of the scene: for small moving crowds, to save draw calls
+      if(object.isSprite||object.userData.noAO) object.visible=false;
       if(!object.isMesh) return;
       const materials=Array.isArray(object.material)?object.material:[object.material];
       // Glass and other overlays must let the surfaces behind them contribute.

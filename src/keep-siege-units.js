@@ -30,7 +30,9 @@ const HEAL_RANGE=K.UNIT.shaman.heal.r;
 export function makeArmy({group,fx,snd}){
   const spares=new Map();
   const spare=(key,make)=>{let l=spares.get(key);if(!l)spares.set(key,l=[]);return {take(){let m=l.pop();if(!m){m=make();group.add(m)}m.visible=true;return m},put(m){m.visible=false;l.push(m)}}};
-  const soldierPool=k=>spare('u:'+k,()=>{const m=SOLDIER[k][0]();m.scale.setScalar(SOLDIER[k][1]);return m});
+  const soldierPool=k=>spare('u:'+k,()=>{const m=SOLDIER[k][0]();m.scale.setScalar(SOLDIER[k][1]);
+    // a full army is left out of the ambient occlusion pass: it would be drawn twice for a shadow too small to see
+    m.userData.noAO=true;return m});
   const towerPool=k=>spare('t:'+k,()=>{const m=TOWERS[k][0]();for(const n of [2,3,1])m.userData.setLevel(n);return m});
   const trapPool=k=>spare('r:'+k,()=>TRAPS[k]());
   // one of everything, built (and so uploaded and compiled) with the room

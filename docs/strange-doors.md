@@ -250,6 +250,8 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.
 
+On high quality a room's scene is drawn again for ambient occlusion. A crowd of small moving models can set `userData.noAO=true` on each model's root to stay out of that pass and save its draw calls.
+
 ## Weapons from the maze and a room's own progress
 
 A room can let players use the Blacksmith weapons they own, through these hooks on `o`:
