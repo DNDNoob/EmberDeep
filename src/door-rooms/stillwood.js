@@ -1,5 +1,6 @@
 import {stillwoodRoom,stillwoodWarm,STILL} from '../stillwood.js';
 import {validRootwalkerPose} from '../stillwood-rootwalker.js';
+import {cabinHostEvent} from '../stillwood-cabin.js';
 
 export default {
   id:'stillwood',name:'a door into the still wood',look:'stillwood',touchUse:false,infinite:true,
@@ -15,12 +16,13 @@ export default {
       const list=shared[m.kind]??=[],index=m.kind==='po'?5:3;
       if(m.data[index]!==((list.at(-1)?.[index]??-1)+1))return;
       shared[m.kind]=[...list,m.data].slice(-(m.kind==='po'?STILL.pondMax:STILL.cottageMax));
-    }else return;
+    }else if(!cabinHostEvent(m,id,shared,io.leader(room)))return;
     io.publish('shared',{i:m.i,q:shared});
   },
   warm:stillwoodWarm,   // bakes the scenery in the background while the door is on the floor
   mobs:['red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen'],
-  achievements:[{id:'stillwood',title:'Held in the water',desc:'Saw the door behind you in a still pond, and walked back out'}],
+  achievements:[{id:'stillwood',title:'Held in the water',desc:'Saw the door behind you in a still pond, and walked back out'},
+    {id:'cabinEscape',title:'Nobody Home',desc:'Left a cabin in the still wood by a way that was not the front door'}],
   fieldwork:{name:'The Still Wood',photo:'Pond',recording:'Bird call',
     note:'Birds pass near the water. Their calls are brief.',
     objective:'Find your way back to the maze.',

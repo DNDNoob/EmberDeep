@@ -40,3 +40,52 @@ export function batch(defaultMaterial){
     return new THREE.Mesh(geometry,material);
   }};
 }
+
+/** For a hand-built model: under each group of `root`, merges the meshes that share a material into one, so a posed figure costs a few draw calls per
+ *  joint instead of one per part. Groups still move as before; meshes in `keep` (ones posed on their own), meshes with children are left. */
+export function mergeStatic(root,keep=new Set()){
+  const groups=[],used=new Set();
+  root.traverse(o=>{if(!o.isMesh)groups.push(o)});
+  for(const group of groups){
+    const byMaterial=new Map();
+    for(const o of group.children){
+      if(!o.isMesh||o.isInstancedMesh||o.children.length||keep.has(o))continue;
+      if(!byMaterial.has(o.material))byMaterial.set(o.material,[]);
+      byMaterial.get(o.material).push(o);
+    }
+    for(const [material,meshes] of byMaterial){
+      if(meshes.length<2)continue;
+      const parts=meshes.map(o=>{
+        o.updateMatrix();used.add(o.geometry);
+        const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+        return g.applyMatrix4(o.matrix);
+      });
+      const geometry=mergeGeometries(parts);
+      for(const g of parts)g.dispose();
+      if(!geometry)continue;
+      group.remove(...meshes);
+      group.add(new THREE.Mesh(geometry,material));
+    }
+    const clusters=new Map();   // instanced meshes of one shape and material become one cluster
+    for(const o of group.children){
+      if(!o.isInstancedMesh||o.children.length||o.instanceColor||keep.has(o))continue;
+      const key=o.geometry.uuid+o.material.uuid;
+      if(!clusters.has(key))clusters.set(key,[]);
+      clusters.get(key).push(o);
+    }
+    for(const list of clusters.values()){
+      if(list.length<2)continue;
+      const all=new THREE.InstancedMesh(list[0].geometry,list[0].material,list.reduce((n,o)=>n+o.count,0));
+      const own=new THREE.Matrix4(),matrix=new THREE.Matrix4();
+      let at=0;
+      for(const o of list){
+        o.updateMatrix();own.copy(o.matrix);
+        for(let i=0;i<o.count;i++){o.getMatrixAt(i,matrix);all.setMatrixAt(at++,matrix.premultiply(own))}
+        o.dispose();
+      }
+      group.remove(...list);group.add(all);
+    }
+  }
+  root.traverse(o=>{if(o.isMesh)used.delete(o.geometry)});
+  for(const g of used)g.dispose();
+}
