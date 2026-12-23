@@ -23,7 +23,7 @@ export const TOWERS={
   flame:[siegeFlameTowerModel,origin(1.25,0.17),2.4],storm:[siegeStormTowerModel,origin(0.75,1.72),3.1],ballista:[siegeBallistaModel,origin(0.8,0.5),2.1]};
 export const TRAPS={spikes:siegeSpikesModel,tar:siegeTarModel,mine:siegeMineModel,snare:siegeSnareModel};
 export const MARKS={stun:0xffe14a,root:0xd8a86a,slow:0x6fe0ff,burn:0xff7a1e,bleed:0xd02a3a,hasted:0xff3a5a,healed:0x6aff7a};
-const TINTS={slow:0x1c6fa8,burn:0x8a2e00,stun:0x6a5a00};
+const TINTS={slow:0x14598c,burn:0x3c1200,stun:0x4a3e00};
 const HEAL_RANGE=K.UNIT.shaman.heal.r;
 
 /** io: {group, fx, snd(name,x,z) a sound that fades with distance} */

@@ -296,7 +296,7 @@ export function* buildField({root,map,seed,gone}){
     // drifts, dry stalks poking through, ice and grey rock
     const drifts=[...inside(46,0.5),...outside(90,0.2,9)];
     const snow=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),mats.stone({color:0xe6eef8,roughness:0.85,unique:true}),drifts.length);
-    drifts.forEach(([x,z],i)=>{const r=0.35+rnd()*0.7;snow.setMatrixAt(i,m.compose(p.set(x,-r*0.06,z),q.setFromAxisAngle(UP,rnd()*TAU),sc.set(r*1.5,r*0.2,r)))});
+    drifts.forEach(([x,z],i)=>{const r=i<46?0.2+rnd()*0.35:0.35+rnd()*0.7;snow.setMatrixAt(i,m.compose(p.set(x,-r*0.06,z),q.setFromAxisAngle(UP,rnd()*TAU),sc.set(r*1.5,r*0.2,r)))});
     root.add(snow);
     plant('grass',0,inside(90,0),0.2,soft,0xc0a882);
     scatter(siegeIceShardsModel(),[...inside(18,0.6).map(([x,z])=>[x,z,0.5+rnd()*0.4]),...outside(30,0.4,7).map(([x,z])=>[x,z,1+rnd()])]);

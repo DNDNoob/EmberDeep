@@ -11,19 +11,21 @@ export function makeBars(group,max=96){
     m.frustumCulled=false;m.renderOrder=order;m.setColorAt(0,new THREE.Color(1,1,1));m.count=0;group.add(m);return m;
   };
   const back=mesh(plane,max,20),fill=mesh(plane,max,21),marks=mesh(gem,max*2,22);
-  const m=new THREE.Matrix4(),p=new THREE.Vector3(),s=new THREE.Vector3(),q=new THREE.Quaternion(),face=new THREE.Quaternion(),right=new THREE.Vector3(),c=new THREE.Color();
+  const m=new THREE.Matrix4(),p=new THREE.Vector3(),s=new THREE.Vector3(),q=new THREE.Quaternion(),face=new THREE.Quaternion(),right=new THREE.Vector3(),c=new THREE.Color(),eye=new THREE.Vector3();
+  // close up, a bar or mark shrinks so it never fills the view
+  const close=(x,z)=>Math.max(0.45,Math.min(1,Math.hypot(x-eye.x,z-eye.z)/6));
   const put=(into,x,y,z,sx,sy,sz,rot,hex)=>{
     const i=into.count;if(i>=into.instanceMatrix.count)return;
     into.setMatrixAt(i,m.compose(p.set(x,y,z),rot,s.set(sx,sy,sz)));into.setColorAt(i,c.setHex(hex));into.count=i+1;
   };
   return {
-    begin(camera){face.copy(camera.quaternion);right.set(1,0,0).applyQuaternion(face);back.count=fill.count=marks.count=0},
+    begin(camera){face.copy(camera.quaternion);eye.copy(camera.position);right.set(1,0,0).applyQuaternion(face);back.count=fill.count=marks.count=0},
     bar(x,y,z,w,k,hex){
       if(k>=0.999)return;
-      const f=Math.max(0.02,k),shift=-w*(1-f)/2;
-      put(back,x,y,z,w+0.05,0.12,1,face,0x1a0f0c);put(fill,x+right.x*shift,y,z+right.z*shift,w*f,0.075,1,face,hex);
+      const near=close(x,z),f=Math.max(0.02,k),wide=w*near,shift=-wide*(1-f)/2;
+      put(back,x,y,z,wide+0.05*near,0.12*near,1,face,0x1a0f0c);put(fill,x+right.x*shift,y,z+right.z*shift,wide*f,0.075*near,1,face,hex);
     },
-    mark(x,y,z,size,hex,spin){put(marks,x,y,z,size,size*1.35,size,q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,spin),hex)},
+    mark(x,y,z,size,hex,spin){size*=close(x,z);put(marks,x,y,z,size,size*1.35,size,q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,spin),hex)},
     end(){for(const i of [back,fill,marks]){i.instanceMatrix.needsUpdate=true;if(i.instanceColor)i.instanceColor.needsUpdate=true}},
     get count(){return back.count},
   };
@@ -56,10 +58,10 @@ export function makeFx(group){
     ring(x,z,color,radius,life=0.4,y=0.12){
       take('ring',color,life,(m,k)=>{m.position.set(x,y,z);const r=radius*(0.3+0.7*Math.sqrt(k));m.scale.set(r,1,r);m.material.opacity=1-k*k});
     },
-    shards(x,y,z,color,radius,n=6){
+    shards(x,y,z,color,radius,n=6,size=1,delay=0){
       for(let i=0;i<n;i++){
         const t=i/n*TAU+x,dx=Math.cos(t)*radius,dz=Math.sin(t)*radius;
-        take('shard',color,0.45,(m,k)=>{m.position.set(x+dx*k,y+Math.sin(k*Math.PI)*0.7,z+dz*k);m.scale.set(0.08,0.2,0.08);m.rotation.set(k*5,t,k*3);m.material.opacity=1-k*k});
+        take('shard',color,0.45,(m,k)=>{m.position.set(x+dx*k,y+Math.sin(k*Math.PI)*0.7,z+dz*k);m.scale.set(0.08*size,0.2*size,0.08*size);m.rotation.set(k*5,t,k*3);m.material.opacity=1-k*k},delay);
       }
     },
     // a straight stroke from one point to another that fades

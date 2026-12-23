@@ -309,7 +309,13 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const [whoosh,hit]=WEAPON_SOUND[v.w];
     o.snd(whoosh);
     if(G.phase!=='play')return;
-    if(arcTargets(b.x,b.z,S.yaw,foes(),heroOf(myId(),side).reach+0.3,v.w==='crossbow'?0.98:undefined).length)o.snd(hit);
+    const struck=arcTargets(b.x,b.z,S.yaw,foes(),heroOf(myId(),side).reach+0.3,v.w==='crossbow'?0.98:undefined);
+    if(struck.length){
+      o.snd(hit);
+      // sparks where a blade lands (a bolt's own burst is drawn where it arrives)
+      const land=v.w==='hammer'?0.46:0.12;
+      if(v.w!=='crossbow')for(const t of struck.slice(0,3)){fx.puff(t.x,0.85,t.z,0xffb040,0.2,0.2,0.25,land);fx.shards(t.x,0.8,t.z,0xffc860,0.5,5,0.32,land)}
+    }
     intent('swing');
   }
   const buildTower=plot=>{const type=picked('tower');pay(G.gold>=K.TOWER[type].levels[0].cost,'build',{plot,type})};
@@ -353,7 +359,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const map=K.mapOf(G),{press,alt,tool}=keys(),gold=Math.floor(G.gold),mana=Math.floor(G.mana),side=role();
     if(at.pad&&(between()||!side))return null;
     if(at.table)return [{title:map.name,cost:K.DIFF[G.diff].name+' computer',line:map.blurb,keys:between()?press+' next map · '+alt+' difficulty':'Changes between matches'},
-      {x:K.TABLE.x,y:1.62,z:K.TABLE.z}];
+      {x:K.TABLE.x,y:1.32,z:K.TABLE.z-0.6}];
     if(at.rack){
       const bag=o.weapons?.(),id=bag?.held||'';
       return [{title:id?WEAPON_NAMES[id]||id:'The room\'s blade',line:bag?.owned?.length?'Your own weapons work here':'Bring a weapon from the maze',
@@ -560,7 +566,8 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(rankNow>bandRank&&G.phase==='play'){const c=K.mapOf(G).camp;snd('siegeUpgrade',c.x,c.z);fx.ring(c.x,c.z,0xff6a30,2.5,0.8)}
     bandRank=rankNow;
     // the stations: card, rings and highlight
-    const info=A.watching?null:cardFor(at);
+    // a fight comes first: no card in the way of a blow
+    const info=A.watching||inFront()?null:cardFor(at);
     if(info)card.show(info[0],info[1],{x:b.x,y:EYE+b.y,z:b.z});else card.hide();
     const map=K.mapOf(G),spot=at.plot>=0?map.plots[at.plot]:null,tw=spot&&G.towers[at.plot];
     plotHi.visible=!!spot;tileHi.visible=at.tile>=0&&!spot&&!at.barracks;rangeRing.visible=!!spot;

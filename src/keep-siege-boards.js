@@ -80,10 +80,10 @@ export function mapTableArt(top){
     const map=K.MAPS[mapId],ink={meadow:'#6d8a44',snow:'#cfdcea',desert:'#c98a50',marsh:'#4a5038'}[map.theme];
     g.fillStyle='#d8c494';g.fillRect(0,0,w,h);
     g.textBaseline='middle';
-    text(g,map.name,w/2,46,58,'#3a2410',w-240);
-    text(g,(K.MAP_IDS.indexOf(mapId)+1)+' / '+K.MAP_IDS.length,w-70,46,34,'#6a4a28');
-    const mw=w-60,mh=390,sx=mw/(2*K.FIELD.hw),sz=mh/(2*K.FIELD.hd),X=x=>30+(x+K.FIELD.hw)*sx,Z=z=>88+(z+K.FIELD.hd)*sz;
-    g.fillStyle=ink;g.fillRect(30,88,mw,mh);g.strokeStyle='#5a3a1c';g.lineWidth=6;g.strokeRect(30,88,mw,mh);
+    text(g,map.name,w/2,40,56,'#3a2410',w-240);
+    text(g,(K.MAP_IDS.indexOf(mapId)+1)+' / '+K.MAP_IDS.length,w-70,40,34,'#6a4a28');
+    const mw=w-60,mh=336,sx=mw/(2*K.FIELD.hw),sz=mh/(2*K.FIELD.hd),X=x=>30+(x+K.FIELD.hw)*sx,Z=z=>76+(z+K.FIELD.hd)*sz;
+    g.fillStyle=ink;g.fillRect(30,76,mw,mh);g.strokeStyle='#5a3a1c';g.lineWidth=6;g.strokeRect(30,76,mw,mh);
     g.lineCap=g.lineJoin='round';
     for(const [color,width] of [['#4a3016',30],['#e8cf98',18]])for(const road of map.roads){
       g.strokeStyle=color;g.lineWidth=width;g.beginPath();
@@ -93,12 +93,12 @@ export function mapTableArt(top){
     for(const p of map.plots)dot(p.x,p.z,13,'#f0ece0');
     for(const gate of map.gates)dot(gate.x,gate.z,17,'#d8482c');
     g.fillStyle='#3d74c4';g.fillRect(X(18),Z(-3.4),4*sx,6.8*sz);
-    text(g,K.DIFF[diffId].name,190,520,50,'#7a2014',320);
-    text(g,K.DIFF[diffId].blurb,190,566,28,'#4a3018',330);
+    text(g,K.DIFF[diffId].name,190,452,52,'#7a2014',320);
+    text(g,K.DIFF[diffId].blurb,190,498,28,'#4a3018',330);
     for(const [i,side] of ['def','atk'].entries()){
       const x=545+i*300;
-      text(g,side==='def'?'Defender':'Attacker',x,520,34,side==='def'?'#1c4a8a':'#8a2a14');
-      text(g,'★'.repeat(stars[side])+'☆'.repeat(3-stars[side]),x,564,48,'#8a5a08');
+      text(g,side==='def'?'Defender':'Attacker',x,452,36,side==='def'?'#1c4a8a':'#8a2a14');
+      text(g,'★'.repeat(stars[side])+'☆'.repeat(3-stars[side]),x,502,52,'#8a5a08');
     }
   });
 }
