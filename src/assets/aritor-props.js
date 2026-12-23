@@ -1,0 +1,581 @@
+// Aritor's street things, water works and set pieces, built with the Kit in the mesh format of docs/aritor.md: front -z, y 0 = ground, meters.
+// Each builder is name({seed,lod,...}) -> BufferGeometry (lod 0 near, 1 mid, 2 far). Things with moving pieces also give them apart
+// (arispringJets, aritorDoorParts, trystDialParts). Water with mt.y<0 is falling foam and faddras with mt.y<0 is a glowing tile (material.js).
+// A lantern's shade is flagged mt.y=-drop on painted leather: the material's uShutter 0..1 pulls every shade down over its glass at once.
+import * as THREE from 'three';
+import {Kit,MAT} from './aritor-kit.js';
+import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
+import {mulberry32,valueNoise2} from '../lib/rng.js';
+
+const {PLASTER,STONE,MARBLE,TILE,TIMBER,GADINIUM,CLOTH,GLASS,FADDRAS,WATER,LEAVES,LEAD,ROCK,WIVER,PAINT}=MAT;
+const rng=seed=>mulberry32((seed|0)*9973+17);
+export const FOAM=-1;   // mt.y of falling water
+const IRON=[0.045,0.04,0.038],WOOD=[0.20,0.12,0.06],DARKWOOD=[0.09,0.055,0.03],PALEMARBLE=[0.80,0.78,0.73],BROWN=[0.085,0.038,0.014];
+const KOSH=[[0.45,0.03,0.035],[0.05,0.10,0.36],[0.62,0.42,0.06]],HEM=[0.86,0.68,0.33];
+const kit=()=>new Kit();
+const tint=(c,k)=>[c[0]*k,c[1]*k,c[2]*k];
+const mixC=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+// points of a circle
+const ring=(r,y,n,cx=0,cz=0,a0=0)=>Array.from({length:n+1},(_,i)=>{const a=a0+TAU*i/n;return [cx+Math.cos(a)*r,y,cz+Math.sin(a)*r]});
+// falling water over a list of rows (top row first): uv v grows downward so the foam runs down
+function fall(k,rows,{seed=0.5,two=false}={}){
+  k.mat(WATER,{y:FOAM,color:[0.6,0.7,0.75],seed});
+  let v=0;for(let i=0;i<rows.length-1;i++){const a=rows[i],b=rows[i+1],l=Math.hypot(b[0][0]-a[0][0],b[0][1]-a[0][1],b[0][2]-a[0][2]);let u=0;
+    for(let j=0;j<a.length-1;j++){const w=Math.hypot(a[j+1][0]-a[j][0],a[j+1][2]-a[j][2]),uv=[[u,v],[u+w,v],[u+w,v+l],[u,v+l]];
+      k.quad(a[j],a[j+1],b[j+1],b[j],{uv});if(two)k.quad(a[j+1],a[j],b[j],b[j+1],{uv:[uv[1],uv[0],uv[3],uv[2]]});u+=w}
+    v+=l}
+}
+const rockNoise=(seed,amp=0.35)=>(x,y,z)=>1+amp*(valueNoise2(x*2.3+seed,z*2.3+y*3.1,7)-0.5)*2+amp*0.4*(valueNoise2(x*6+y*5,z*6+seed,9)-0.5)*2;
+// a boulder whose color is banded by the tidewalkers: base is the world height of its origin
+function boulder(k,x,y,z,r,seed,{base=null,seg=10,rings=7,flat=0.72,color=[0.30,0.27,0.22]}={}){
+  const start=k.count;k.mat(ROCK,{color:tint(color,0.85+(seed*7%1)*0.35),seed:seed%1});
+  k.sphere(x,y,z,r,r*flat,r*(0.8+(seed*3%1)*0.5),{seg,rings,noise:rockNoise(seed*31)});
+  if(base!==null)tideBand(k,start,base);
+}
+// stain the vertices added since `from` brown between the tides: darkest in the middle two feet, fading outward
+function tideBand(k,from,base){
+  const P=k.A[0],C=k.A[3];
+  for(let i=from;i<k.count;i++){const y=P[i*3+1]+base+(valueNoise2(P[i*3]*1.7,P[i*3+2]*1.7,3)-0.5)*0.16,a=Math.abs(y),t=a<0.3?1:1-smoothstep(0.3,0.75,a);
+    if(t>0)for(let c=0;c<3;c++)C[i*3+c]=lerp(C[i*3+c],BROWN[c],t*(a<0.3?0.95:0.75))}
+}
+
+/* ---------- lanterns ---------- */
+export const LANTERN={cube:0.3,y:2.55,arm:0.38,drop:0.27};
+// the glass cube of faddras with its cage, cap and pull-down shade, hanging with its middle at (x,y,z)
+function lamp(k,x,y,z,{lod=0,shade=null,seed=0.3}={}){
+  const e=LANTERN.cube,h=e/2;
+  k.mat(FADDRAS,{y:e,seed});k.box(x-h,y-h,z-h,x+h,y+h,z+h);
+  if(lod>1)return;
+  k.mat(GADINIUM,{color:[0.55,0.42,0.2]});
+  if(!lod){for(const a of [-1,1])for(const b of [-1,1])k.box(x+a*h-0.014,y-h,z+b*h-0.014,x+a*h+0.014,y+h,z+b*h+0.014,{faces:'wens'});
+    k.box(x-h-0.02,y-h-0.035,z-h-0.02,x+h+0.02,y-h,z+h+0.02);k.lathe([[0.001,0],[0.03,0.02],[0.018,0.06],[0.001,0.08]],6,{x,y:y-h-0.115,z})}
+  // the cap, high enough to hold the raised shade
+  const top=y+h+0.3;
+  k.mat(PAINT,{color:[0.035,0.032,0.038]});k.lathe([[h*1.75,0],[h*0.85,0.11],[0.025,0.17]],4,{x,y:top,z});
+  if(!lod){k.mat(GADINIUM,{color:HEM});k.sphere(x,top+0.2,z,0.03,0.04,0.03,{seg:6,rings:4})}
+  // the shade: a sleeve of leather rolled up over the glass, pulled down near an eclipse
+  const d=LANTERN.drop,s=h+0.028,y0=y+h+0.01,y1=y0+0.27,off=shade===null?0:shade*d;
+  k.mat(PAINT,{color:[0.045,0.018,0.012],y:shade===null?-d:0,seed});
+  for(const [a,b,c,dd] of [[-s,-s,s,-s],[s,-s,s,s],[s,s,-s,s],[-s,s,-s,-s]]){
+    k.quad([x+c,y0-off,z+dd],[x+a,y0-off,z+b],[x+a,y1-off,z+b],[x+c,y1-off,z+dd]);
+    if(!lod)k.quad([x+a,y0-off,z+b],[x+c,y0-off,z+dd],[x+c,y1-off,z+dd],[x+a,y1-off,z+b])}
+  if(!lod){k.mat(PAINT,{color:[0.45,0.32,0.1],y:shade===null?-d:0});
+    for(const [a,b,c,dd] of [[-s,-s,s,-s],[s,-s,s,s],[s,s,-s,s],[-s,s,-s,-s]])k.tube([[x+a,y0-off,z+b],[x+c,y0-off,z+dd]],0.012,{seg:4,caps:false});
+    k.tube([[x,y0-off,z-s-0.01],[x,y0-off-0.12,z-s-0.02]],0.005,{seg:3});k.mat(GADINIUM,{color:HEM,y:shade===null?-d:0});k.sphere(x,y0-off-0.14,z-s-0.02,0.022,0.03,0.022,{seg:5,rings:3})}
+}
+export function lantern({seed=1,lod=0,shade=null}={}){
+  const k=kit(),r=rng(seed),{y,arm}=LANTERN;
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.cyl(0,0,0,0.075,0.055,3.3,lod?4:8);
+  if(!lod){k.mat(STONE,{color:[0.3,0.26,0.2]});k.cyl(0,0,0,0.19,0.14,0.14,8);k.mat(GADINIUM,{color:HEM});k.cyl(0,3.28,0,0.07,0.07,0.06,8);k.sphere(0,3.4,0,0.06,0.08,0.06,{seg:6,rings:4});
+    k.mat(PAINT,{color:IRON});k.tube([[0,3.22,0],[0,3.3,-0.18],[0,3.24,-arm],[0,3.15,-arm]],0.022,{seg:5});k.tube([[0,2.75,0],[0,3.0,-0.05],[0,3.24,-0.24]],0.015,{seg:4});
+    k.tube([[0,3.18,-arm],[0,y+0.62,-arm]],0.008,{seg:3})}
+  else if(lod<2){k.mat(PAINT,{color:IRON});k.box(-0.02,3.2,-arm,0.02,3.25,0)}
+  lamp(k,0,y,-arm,{lod,shade,seed:r()});
+  return k.build();
+}
+export function wallLantern({seed=1,lod=0,shade=null}={}){
+  const k=kit(),r=rng(seed),z=-0.42,y=2.6;
+  k.mat(PAINT,{color:IRON,seed:r()});k.box(-0.09,2.78,-0.03,0.09,3.3,0,{bevel:0.01});
+  k.tube([[0,3.2,0],[0,3.3,-0.22],[0,3.25,z],[0,3.18,z]],0.022,{seg:lod?3:5});
+  if(!lod){k.tube([[0,2.85,0],[0,2.92,-0.16],[0,3.1,-0.3],[0,3.24,-0.3]],0.015,{seg:4});k.tube([[0,3.18,z],[0,y+0.62,z]],0.008,{seg:3})}
+  lamp(k,0,y,z,{lod,shade,seed:r()});
+  return k.build();
+}
+
+/* ---------- water works ---------- */
+export function wiverwell({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),S=lod?12:32;
+  k.mat(STONE,{color:[0.40,0.35,0.28],seed:r()});
+  if(lod<2){k.lathe([[2.15,0],[2.15,0.14],[1.55,0.14]],S);k.lathe([[1.55,0.14],[1.55,0.86],[1.25,0.86]],S,{smooth:false});}
+  else k.lathe([[1.6,0],[1.55,0.86],[1.25,0.86]],S);
+  k.mat(MARBLE,{color:[0.66,0.62,0.55]});k.lathe([[1.62,0.86],[1.64,0.98],[1.58,1.02],[1.18,1.02],[1.14,0.96],[1.18,0.9]],S);
+  // the wiver set round the inside, the thing that keeps the water going
+  k.mat(WIVER,{seed:r()});k.lathe([[1.18,0.9],[1.17,0.72],[1.21,0.66],[1.2,0.42]],S);
+  if(!lod){k.lathe([[1.36,1.02],[1.355,1.045],[1.445,1.045],[1.44,1.02]],S);
+    for(let i=0;i<16;i++){const a=TAU*i/16;k.push({x:Math.cos(a)*1.555,z:Math.sin(a)*1.555,yaw:-a});k.box(-0.012,0.42,-0.07,0.035,0.62,0.07,{bevel:0.015});k.pop()}}
+  k.mat(STONE,{color:[0.14,0.12,0.1]});k.lathe([[1.2,0.42],[1.2,0.15]],S);
+  k.mat(WATER,{y:1,color:[0.015,0.11,0.15]});k.disc(0,0.8,0,1.19,S);
+  if(!lod){// a bucket on the coping
+    k.mat(TIMBER,{color:WOOD});k.lathe([[0.13,0],[0.17,0.28],[0.15,0.28],[0.12,0.03],[0.001,0.03]],10,{x:-1.05,y:1.02,z:-0.92});
+    k.mat(PAINT,{color:IRON});k.tube([[-1.2,1.28,-0.92],[-1.05,1.48,-0.92],[-0.9,1.28,-0.92]],0.008,{seg:4})}
+  return k.build();
+}
+const BOWL=1.95;   // the upper bowl of an arispring
+export function arispring({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),S=lod?14:40;
+  k.mat(STONE,{color:[0.42,0.37,0.3],seed:r()});if(lod<2)k.lathe([[3.6,0],[3.6,0.1],[2.9,0.1]],S);
+  k.mat(MARBLE,{color:[0.70,0.66,0.58],seed:r()});
+  k.lathe(lod<2?[[2.75,0.1],[2.82,0.18],[2.62,0.24],[2.62,0.62],[2.82,0.7],[2.82,0.82],[2.72,0.86],[2.44,0.82],[2.4,0.3]]:[[2.8,0],[2.8,0.85],[2.4,0.82]],S);
+  // brimming: the basin stands level with its lip and spills
+  k.mat(WATER,{color:[0.02,0.13,0.16]});k.disc(0,0.815,0,2.45,S);
+  if(lod<2){
+    // the wet ring the spill leaves on the paving
+    k.mat(WATER,{color:[0.03,0.06,0.06]});k.disc(0,0.115,0,3.3,S,{inner:2.7});
+    for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8,d=0.11,rows=[[2.55,0.835],[2.83,0.84],[2.92,0.6],[2.97,0.3],[3.0,0.11]].map(([q,y])=>[0,1,2,3].map(j=>{const b=a-d/2+d*j/3;return [Math.cos(b)*q,y,Math.sin(b)*q]}).reverse());
+      fall(k,rows,{seed:r()})}
+    k.mat(MARBLE,{color:[0.74,0.70,0.62]});
+    k.lathe([[0.62,0.3],[0.62,0.95],[0.42,1.05],[0.3,1.2],[0.26,1.55],[0.38,1.72],[0.95,1.86],[1.12,BOWL+0.05],[1.05,BOWL+0.1],[0.95,BOWL+0.03],[0.2,BOWL-0.04]],S,lod?{}:{ribs:12,ribDepth:0.03});
+    k.mat(WATER,{color:[0.02,0.13,0.16]});k.disc(0,BOWL+0.035,0,1.02,S);
+    for(let i=0;i<6;i++){const a=TAU*i/6+0.2,d=0.22,rows=[[1.0,BOWL+0.06],[1.14,BOWL+0.07],[1.24,BOWL-0.25],[1.3,1.3],[1.34,0.83]].map(([q,y])=>[0,1,2].map(j=>{const b=a-d/2+d*j/2;return [Math.cos(b)*q,y,Math.sin(b)*q]}).reverse());
+      fall(k,rows,{seed:r()})}
+    k.mat(GADINIUM,{color:HEM});k.lathe([[0.2,0],[0.12,0.1],[0.09,0.34],[0.17,0.42],[0.1,0.5],[0.001,0.55]],lod?8:16,{y:BOWL-0.05});
+    k.mat(WIVER);k.lathe([[0.64,0.93],[0.66,0.99],[0.62,1.01]],S);
+  }else k.lathe([[0.5,0.8],[0.3,1.6],[1,BOWL],[0.001,BOWL]],S);
+  return k.build();
+}
+// the fountain's jets, standing on y=0 at the water of the bowl: scale them by the gush. Origin height: JET_Y
+export const JET_Y=BOWL+0.1;
+export function arispringJets({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed+3),n=lod?5:10;
+  const jet=(pts,w)=>{k.mat(WATER,{y:FOAM,color:[0.6,0.7,0.75],seed:r()});k.tube(pts,t=>w*(1-t*0.55),{seg:lod?3:5,caps:false})};
+  for(let i=0;i<n;i++){const a=TAU*i/n,c=Math.cos(a),s=Math.sin(a),pts=[];for(let j=0;j<=8;j++){const t=j/8,q=0.16+t*1.55;pts.push([c*q,0.35+3.0*t*(1-t)-0.4*t*t,s*q])}jet(pts,0.04)}
+  jet([[0,0.45,0],[0,1.4,0],[0.02,2.2,0],[0,2.55,0]],0.1);
+  if(!lod)for(let i=0;i<5;i++){const a=TAU*i/5+0.4;jet([[0,2.4,0],[Math.cos(a)*0.14,2.68,Math.sin(a)*0.14],[Math.cos(a)*0.34,2.35,Math.sin(a)*0.34],[Math.cos(a)*0.48,1.6,Math.sin(a)*0.48],[Math.cos(a)*0.56,0.6,Math.sin(a)*0.56]],0.05)}
+  return k.build();
+}
+// the source pool of the stream: clear water welling up in a ring of mossed boulders
+export function spring({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),R=5,n=lod?14:34;
+  for(let i=0;i<n;i++){const a=TAU*(i+r()*0.6)/n;if(Math.abs(a-0.9)<0.34)continue;const q=R*(0.94+r()*0.14),s=0.4+r()*r()*0.9;
+    boulder(k,Math.cos(a)*q,0.2+s*0.15,Math.sin(a)*q,s,r()*9,{seg:lod?6:10,rings:lod?4:7});
+    if(!lod&&r()<0.5){k.mat(LEAVES,{color:[0.05,0.13,0.025],seed:r(),y:0.02});k.sphere(Math.cos(a)*(q+0.1),0.25+s*0.7,Math.sin(a)*(q+0.1),s*0.55,s*0.25,s*0.55,{seg:8,rings:4,noise:rockNoise(i,0.5)})}}
+  k.mat(ROCK,{color:[0.12,0.11,0.08]});k.disc(0,0.04,0,R+0.2,lod?16:36);
+  k.mat(WATER,{color:[0.015,0.12,0.12]});k.disc(0,0.42,0,R-0.25,lod?16:40);
+  if(lod<2){k.mat(WATER,{y:FOAM,color:[0.6,0.7,0.75]});k.lathe([[0.55,0.425],[0.36,0.5],[0.16,0.62],[0.001,0.66]],12)}
+  if(!lod)for(let i=0;i<60;i++){const a=r()*TAU,q=R+0.6+r()*1.4;k.mat(LEAVES,{color:[0.07,0.17,0.03],seed:r()});const x=Math.cos(a)*q,z=Math.sin(a)*q;
+    for(let j=0;j<5;j++){const dx=(r()-0.5)*0.5,dz=(r()-0.5)*0.5,h=0.35+r()*0.5;k.tri([x-0.04,0,z],[x+0.04,0,z],[x+dx,h,z+dz]);k.tri([x+0.04,0,z],[x-0.04,0,z],[x+dx,h,z+dz])}}
+  return k.build();
+}
+// The stream leaving the cliff. y 0 is the lake, the lip is at z=0 and height h, the drop goes toward -z. bed: [[z,y],...] from upstream to
+// the lip, the ground the water runs over before it falls
+export function waterfall({seed=1,lod=0,w=5,h=24,bed=null}={}){
+  const k=kit(),r=rng(seed);
+  const run=bed||[[9,h],[4,h],[0,h]];
+  // the channel, then the drop: a parabola that widens and breaks up
+  const rows=run.map(([z,y])=>[-1,-0.5,0,0.5,1].map(s=>[-s*w/2,y+0.12-Math.abs(s)*0.08,z]));
+  const T=Math.sqrt(h/4.9),V=4.2,n=lod?8:22;
+  const sheet=(off,wk,zk,lag)=>{const R=[];for(let i=0;i<=n;i++){const t=T*i/n,q=i/n,wd=w*wk*(1+q*0.7);
+      R.push([-1,-0.55,-0.15,0.2,0.6,1].map((s,j)=>[-s*wd/2+off*q+(lod?0:(valueNoise2(i*0.7+lag,j*2.3,5)-0.5)*0.55*q),Math.max(0.05,h-4.9*t*t)+(i?0:0.1),-V*t*zk-(1-Math.abs(s))*0.45*q-lag*0.12]))}return R};
+  fall(k,[...rows,...sheet(0,1,1,0).slice(1)],{seed:r()});
+  if(lod<2){fall(k,sheet(0.9,0.45,1.18,2),{seed:r(),two:true});fall(k,sheet(-1.2,0.3,0.86,4),{seed:r(),two:true})}
+  // rocks holding the lip, and the broken ones it lands among
+  const [zf,yf]=[-V*T,0];
+  if(lod<2){
+    for(let i=0;i<(lod?8:22);i++){const s=i&1?1:-1,z=run[0][0]-r()*(run[0][0]+2),y=run.reduce((a,p)=>Math.abs(p[0]-z)<Math.abs(a[0]-z)?p:a)[1],q=0.7+r()*1.4;
+      boulder(k,s*(w/2+q*0.6+r()*0.6),y+q*0.1-(z<0?2:0),z,q,r()*9,{seg:lod?6:10,rings:lod?4:7,flat:0.85})}
+    for(let i=0;i<(lod?5:12);i++){const s=i&1?1:-1,q=1+r()*2.2;boulder(k,s*(w*0.7+q+r()*4),0.1,zf+(r()-0.55)*7,q,r()*9,{seg:lod?6:10,rings:lod?4:7,base:0})}
+    for(let i=0;i<(lod?0:6);i++){const s=i&1?1:-1,q=1.2+r()*1.6;boulder(k,s*(w*0.6+q),h-3-r()*7,-1.2-r()*1.5,q,r()*9,{flat:1.2})}
+  }
+  // the churned pool
+  for(const [R,y,c] of [[w*1.5,0.1,0],[w*0.9,0.22,1]]){const S=lod?10:28,pr=[[R,y-0.05],[R*0.66,y+0.12+c*0.15],[R*0.3,y+0.35+c*0.4],[0.001,y+0.5+c*0.6]];
+    k.push({x:0,z:zf,scale:[1.25,1,0.85]});k.mat(WATER,{y:FOAM,color:[0.6,0.7,0.75],seed:r()});k.lathe(pr,S);k.pop()}
+  return k.build();
+}
+
+/* ---------- the mosaic plaza ---------- */
+// a plaza floor of cut faddras tiles: a sun at the heart, Kalon and Tomah, an eight-pointed star, waves of the lake round the rim
+const TILES={red:[0.55,0.035,0.02],ember:[0.95,0.22,0.03],gold:[0.80,0.50,0.09],cream:[0.66,0.58,0.42],night:[0.035,0.045,0.14],violet:[0.20,0.055,0.34],teal:[0.02,0.19,0.2],brown:[0.20,0.08,0.035],dark:[0.05,0.035,0.035]};
+const GLOWS={red:1.5,ember:2.3,gold:1.0,cream:0.12,night:0,violet:1.2,teal:0.45,brown:0.12,dark:0};
+function motif(x,z,R){
+  const d=Math.hypot(x,z),a=Math.atan2(z,x),wrap=(v,n)=>{const s=TAU/n;return ((v%s)+s*1.5)%s-s/2},q=d/R;
+  if(q<0.055)return 'ember';if(q<0.085)return 'gold';
+  if(q<0.2){const ray=Math.abs(wrap(a,12))*d;return ray<(0.2-q)*R*0.34?'gold':q>0.185?'cream':'night'}
+  if(q<0.225)return 'red';
+  // the eight-pointed star: two squares turned against each other
+  const sq=t=>Math.max(Math.abs(x*Math.cos(t)+z*Math.sin(t)),Math.abs(z*Math.cos(t)-x*Math.sin(t)))/R,s=Math.min(sq(0),sq(Math.PI/4));
+  if(q<0.6){
+    // four moons of each in the points: ruby Kalon and crescent Tomah
+    for(let i=0;i<8;i++){const t=TAU*(i+0.5)/8,mx=Math.cos(t)*0.45*R,mz=Math.sin(t)*0.45*R,e=Math.hypot(x-mx,z-mz)/R;
+      if(e<0.072){if(i&1)return e<0.05?'red':e<0.06?'ember':'gold';return Math.hypot(x-mx*1.04,z-mz*1.04)/R<0.045?'night':e<0.058?'violet':'cream'}}
+    if(s<0.385)return s>0.355?'cream':s>0.335?'dark':((Math.floor(d/1.1)+Math.floor((a+Math.PI)/TAU*32))&1?'red':'brown');
+    return Math.min(Math.abs(wrap(a,8))*d,9)<0.45?'gold':'night'}
+  if(q<0.63)return 'cream';if(q<0.645)return 'dark';
+  if(q<0.8){// interlaced circles
+    const n=24,t=wrap(a,n)*0.715*R,u=d-0.715*R,e=Math.hypot(t,u),f=Math.hypot(Math.abs(t)-TAU*0.715*R/n,u),rr=0.072*R;
+    if(Math.abs(e-rr)<0.26)return 'gold';if(Math.abs(f-rr)<0.26)return 'ember';return e<0.6?'red':e<rr&&f<rr?'violet':'night'}
+  if(q<0.815)return 'cream';
+  if(q<0.93){const wave=(d-0.87*R)-Math.sin(a*36)*0.75;return wave>0.45?'night':wave>-0.45?'teal':wave>-0.95?'cream':'violet'}
+  if(q<0.95)return 'gold';
+  return Math.floor((a+Math.PI)/TAU*120)&1?'red':'dark';
+}
+export function mosaic({lod=0,r:R=22,seed=1}={}){
+  const k=kit(),rand=rng(seed),step=lod===0?0.34:lod===1?0.8:1.8,gap=lod?0:0.022;
+  k.mat(STONE,{color:[0.07,0.055,0.045],seed:0.2});for(let i=0,n=lod?0:14;i<n;i++)k.disc(0,0,0,(i+1)*R/n,96,{inner:i*R/n});   // in rings, so that it can be laid over uneven ground
+  const nr=Math.round(R/step);
+  for(let i=0;i<nr;i++){const r0=i*R/nr,r1=(i+1)*R/nr,n=Math.max(6,Math.round(TAU*(r0+r1)/2/step));
+    for(let j=0;j<n;j++){const a0=TAU*(j+(i&1)*0.5)/n,a1=a0+TAU/n,rm=(r0+r1)/2,am=(a0+a1)/2,name=motif(Math.cos(am)*rm,Math.sin(am)*rm,R),c=TILES[name];
+      k.mat(FADDRAS,{y:-Math.max(0.02,GLOWS[name]),color:tint(c,0.82+rand()*0.36),seed:rand()});
+      const g0=gap/Math.max(r0,0.4),g1=gap/r1,p=(rr,a)=>[Math.cos(a)*rr,0.012,Math.sin(a)*rr];
+      k.quad(p(r0+gap,a0+g0),p(r0+gap,a1-g0),p(r1-gap,a1-g1),p(r1-gap,a0+g1))}}
+  // the marble kerb that frames it
+  k.mat(MARBLE,{color:[0.62,0.56,0.46],seed:0.5});k.lathe([[R+0.9,0],[R+0.85,0.1],[R+0.05,0.1],[R,0]],lod?48:128);
+  return k.build();
+}
+
+/* ---------- the public square ---------- */
+export function statue({seed=1,lod=0}={}){
+  const k=kit(),S=lod?10:28,r=rng(seed);
+  // three eight-sided steps and a plinth
+  k.mat(STONE,{color:[0.46,0.40,0.31],seed:r()});for(let i=0;i<3;i++)k.cyl(0,i*0.3,0,5.4-i*0.9,5.4-i*0.9,0.3,8,{phase:Math.PI/8,smooth:false});
+  k.mat(MARBLE,{color:PALEMARBLE,seed:r()});
+  k.box(-1.5,0.9,-1.5,1.5,1.3,1.5,{bevel:0.08});k.box(-1.15,1.3,-1.15,1.15,3.6,1.15);k.box(-1.45,3.6,-1.45,1.45,3.95,1.45,{bevel:0.1});
+  if(!lod){k.mat(GADINIUM,{color:HEM});for(let i=0;i<4;i++){k.push({yaw:i*Math.PI/2});k.box(-0.75,1.9,-1.175,0.75,3.0,-1.15,{bevel:0.01});k.tube(ring(0.42,0,20).map(p=>[p[0],2.45+p[2],-1.19]),0.035,{seg:5,caps:false});k.sphere(0,2.45,-1.18,0.16,0.16,0.05,{seg:10,rings:6});k.pop()}}
+  // the robed figure holding up the sun
+  k.mat(MARBLE,{color:[0.72,0.69,0.63]});
+  k.lathe([[0.82,3.95],[0.66,4.5],[0.52,5.3],[0.44,5.9],[0.56,6.45],[0.5,6.72],[0.17,6.85]],S,lod?{}:{ribs:11,ribDepth:0.1});
+  k.sphere(0,7.12,0,0.27,0.32,0.28,{seg:lod?6:14,rings:lod?4:9});
+  if(!lod){k.sphere(0,7.2,0.1,0.31,0.3,0.27,{seg:12,rings:7,noise:rockNoise(2,0.12)});k.sphere(0,6.95,-0.2,0.14,0.2,0.1,{seg:8,rings:5})}
+  k.tube([[0.42,6.55,0],[0.72,6.9,-0.1],[0.62,7.55,-0.16],[0.4,7.98,-0.16]],t=>0.17-t*0.08,{seg:lod?4:8});
+  k.tube([[-0.42,6.55,0],[-0.72,6.05,-0.15],[-0.6,5.8,-0.5],[-0.3,5.82,-0.62]],t=>0.17-t*0.08,{seg:lod?4:8});
+  k.tube([[-0.5,6.6,0.1],[-0.2,6.75,0.42],[0.3,5.4,0.62],[0.2,4.1,0.9]],t=>0.16+t*0.14,{seg:lod?4:8});
+  k.mat(GADINIUM,{color:HEM});k.tube(ring(0.44,0,lod?10:24).map(p=>[0.3+p[0],8.4+p[2],-0.16]),0.055,{seg:lod?4:6,caps:false});
+  k.sphere(0.3,8.4,-0.16,0.17,0.17,0.17,{seg:lod?6:12,rings:lod?4:8});
+  if(!lod){for(let i=0;i<12;i++){const a=TAU*i/12,c=Math.cos(a),s=Math.sin(a);k.tube([[0.3+c*0.48,8.4+s*0.48,-0.16],[0.3+c*(i&1?0.66:0.8),8.4+s*(i&1?0.66:0.8),-0.16]],t=>0.035*(1-t)+0.004,{seg:4})}
+    k.tube([[-0.34,5.75,-0.64],[-0.22,5.9,-0.66]],0.11,{seg:10})}
+  return k.build();
+}
+export function square({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed);k.add(statue({seed,lod}));
+  if(lod>1)return k.build();
+  // four lamp standards, stone planters with trimmed trees, and marble benches round the statue
+  for(let i=0;i<4;i++){const a=TAU*i/4+Math.PI/4,x=Math.cos(a)*9,z=Math.sin(a)*9;
+    k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.box(x-0.45,0,z-0.45,x+0.45,0.7,z+0.45,{bevel:0.06});k.column({x,y:0.7,z,h:3.6,r:0.2,order:'tuscan',seg:lod?8:14});
+    lamp(k,x,4.75,z,{lod,seed:r()});k.mat(PAINT,{color:IRON});k.box(x-0.02,4.3,z-0.02,x+0.02,4.6,z+0.02)}
+  for(let i=0;i<8;i++){const a=TAU*i/8,x=Math.cos(a)*14,z=Math.sin(a)*14;
+    if(i&1){k.push({x,z,yaw:-a-Math.PI/2});k.add(bench({seed:seed+i,lod,marble:true}));k.pop()}else{k.push({x,z});k.add(planter({seed:seed+i,lod}));k.pop()}}
+  return k.build();
+}
+export function planter({seed=1,lod=0,tree=true}={}){
+  const k=kit(),r=rng(seed);
+  k.mat(STONE,{color:[0.48,0.41,0.31],seed:r()});k.box(-0.85,0,-0.85,0.85,0.5,0.85,{bevel:0.06});
+  k.mat(MARBLE,{color:[0.68,0.63,0.54]});for(const s of [-1,1]){k.box(-0.95,0.5,s*0.78-0.12,0.95,0.62,s*0.78+0.12);k.box(s*0.78-0.12,0.5,-0.66,s*0.78+0.12,0.62,0.66)}
+  k.mat(PAINT,{color:[0.07,0.045,0.025]});k.quad([-0.7,0.56,0.7],[0.7,0.56,0.7],[0.7,0.56,-0.7],[-0.7,0.56,-0.7]);
+  if(tree){k.mat(TIMBER,{color:DARKWOOD});k.tube([[0,0.5,0],[0.04,1.2,0.02],[0,1.8,0]],0.07,{seg:5});
+    for(const [y,s] of [[2.25,0.75],[2.85,0.55],[3.3,0.32]]){k.mat(LEAVES,{color:[0.055,0.125,0.028],y:0.04,seed:r()});k.sphere(0,y,0,s,s*0.7,s,{seg:lod?7:14,rings:lod?5:9,noise:rockNoise(y*7+seed,0.28)})}}
+  if(!lod)for(let i=0;i<16;i++){const a=r()*TAU,q=0.3+r()*0.34;k.mat(LEAVES,{color:[0.08,0.18,0.03],seed:r()});k.sphere(Math.cos(a)*q,0.62,Math.sin(a)*q,0.14,0.11,0.14,{seg:6,rings:4});
+    k.mat(PAINT,{color:r()<0.5?[0.6,0.05,0.04]:[0.7,0.45,0.6]});k.sphere(Math.cos(a)*q,0.74,Math.sin(a)*q,0.035,0.035,0.035,{seg:4,rings:3})}
+  return k.build();
+}
+export function gardenWall({seed=1,lod=0,w=6}={}){
+  const k=kit(),r=rng(seed);
+  k.mat(STONE,{color:[0.46,0.39,0.28],seed:r()});k.box(-w/2,0,-0.22,w/2,1.9,0.22);k.mat(MARBLE,{color:[0.62,0.57,0.48]});k.box(-w/2-0.06,1.9,-0.3,w/2+0.06,2.02,0.3,{bevel:0.03});
+  // tomalt bark: the vine creeping over it
+  for(let i=0;i<(lod?3:7);i++){const x=-w/2+w*(i+r())/(lod?3:7),pts=[[x,0,-0.25]];for(let j=1;j<6;j++)pts.push([clamp(pts[j-1][0]+(r()-0.5)*0.8,-w/2,w/2),j*0.41,-0.25-r()*0.03]);
+    pts.push([pts[5][0],2.06,0]);k.mat(TIMBER,{color:[0.12,0.08,0.05]});if(!lod)k.tube(pts,t=>0.045*(1-t)+0.012,{seg:4});
+    for(let j=1;j<pts.length;j++)for(let q=0;q<(lod?1:4);q++){k.mat(LEAVES,{color:[0.05,0.12+r()*0.05,0.03],y:0.02,seed:r()});
+      k.sphere(pts[j][0]+(r()-0.5)*0.5,pts[j][1]+(r()-0.5)*0.35,pts[j][2]-0.04,0.17+r()*0.14,0.13+r()*0.1,0.08+r()*0.05,{seg:6,rings:4,noise:rockNoise(j+q,0.5)})}}
+  return k.build();
+}
+export function bench({seed=1,lod=0,marble=false}={}){
+  const k=kit(),r=rng(seed);
+  if(marble||r()<0.3){k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.box(-1,0.42,-0.3,1,0.54,0.3,{bevel:0.03});
+    for(const s of [-0.75,0.75]){k.box(s-0.14,0,-0.22,s+0.14,0.42,0.22);if(!lod)k.tube([[s,0.36,-0.26],[s,0.2,-0.3],[s,0.05,-0.24]],0.06,{seg:6})}}
+  else{k.mat(TIMBER,{color:WOOD,seed:r()});for(let i=0;i<3;i++)k.box(-0.95,0.44,-0.26+i*0.19,0.95,0.5,-0.1+i*0.19);
+    k.box(-0.95,0.62,0.3,0.95,0.78,0.34);k.box(-0.95,0.84,0.33,0.95,0.96,0.37);
+    k.mat(TIMBER,{color:DARKWOOD});for(const s of [-0.8,0.8]){k.box(s-0.05,0,-0.24,s+0.05,0.44,-0.16);k.box(s-0.05,0,0.24,s+0.05,0.98,0.34);if(!lod)k.box(s-0.04,0.18,-0.18,s+0.04,0.24,0.26)}}
+  return k.build();
+}
+
+/* ---------- market and street dressing ---------- */
+export function barrel({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),S=lod?8:16;
+  k.mat(TIMBER,{color:tint(WOOD,0.8+r()*0.5),seed:r()});k.lathe([[0.3,0],[0.37,0.25],[0.39,0.47],[0.37,0.7],[0.3,0.94]],S);k.disc(0,0.9,0,0.3,S);
+  if(lod<2){k.mat(PAINT,{color:IRON});for(const y of [0.08,0.28,0.66,0.86]){const q=0.31+Math.sin(y/0.94*Math.PI)*0.085;k.lathe([[q,y-0.025],[q+0.014,y],[q,y+0.025]],S)}}
+  return k.build();
+}
+export function crate({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),s=0.32+r()*0.1,h=s*1.7;
+  k.mat(TIMBER,{color:tint([0.34,0.23,0.12],0.75+r()*0.5),seed:r()});k.box(-s,0,-s*0.85,s,h,s*0.85);
+  if(!lod){k.mat(TIMBER,{color:DARKWOOD,y:1});const t=0.05;for(const y of [0,h-t])k.box(-s-0.012,y,-s*0.85-0.012,s+0.012,y+t,s*0.85+0.012,{faces:'wens'});
+    for(const a of [-1,1])for(const b of [-1,1])k.box(a*s-0.035,0,b*s*0.85-0.035,a*s+0.035,h+0.012,b*s*0.85+0.035);
+    for(const b of [-1,1])k.tube([[-s,0.04,b*(s*0.85+0.01)],[s,h-0.04,b*(s*0.85+0.01)]],0.022,{seg:4})}
+  return k.build();
+}
+const FRUIT=[[0.14,0.3,0.03],[0.82,0.32,0.02],[0.24,0.04,0.22],[0.55,0.06,0.03]];
+function basket(k,x,y,z,color,r,lod){
+  k.mat(TIMBER,{color:[0.36,0.22,0.09],seed:r()});k.lathe([[0.17,0],[0.25,0.18],[0.27,0.2],[0.23,0.2]],lod?6:12,{x,y,z});
+  k.mat(PAINT,{color,seed:r()});
+  if(lod){k.sphere(x,y+0.17,z,0.22,0.1,0.22,{seg:6,rings:4});return}
+  for(let i=0;i<13;i++){const a=i*2.4,q=0.19*Math.sqrt(i/13);k.sphere(x+Math.cos(a)*q,y+0.21+(1-i/13)*0.08,z+Math.sin(a)*q,0.063,0.06,0.063,{seg:6,rings:4})}
+}
+function sack(k,x,y,z,s,r,lod){k.mat(CLOTH,{color:[0.36,0.27,0.14],seed:r()});k.lathe([[0.001,0],[s*0.9,0.03],[s,s*0.8],[s*0.75,s*1.6],[s*0.3,s*1.95],[s*0.45,s*2.25],[s*0.2,s*2.2]],lod?6:11,{x,y,z})}
+function jar(k,x,y,z,h,color,r,lod){k.mat(PAINT,{color,seed:r()});k.lathe([[h*0.16,0],[h*0.34,h*0.3],[h*0.3,h*0.66],[h*0.12,h*0.8],[h*0.12,h*0.94],[h*0.18,h],[h*0.11,h]],lod?6:12,{x,y,z})}
+export function goods({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed);
+  for(let i=0;i<3;i++)basket(k,-0.6+i*0.55,0,-0.1+r()*0.15,FRUIT[(r()*4)|0],r,lod);
+  sack(k,0.95,0,0.1,0.26,r,lod);sack(k,0.62,0,0.45,0.22,r,lod);
+  jar(k,-1.05,0,0.2,0.75,[0.38,0.13,0.05],r,lod);jar(k,-0.75,0,0.48,0.55,[0.30,0.10,0.05],r,lod);jar(k,0,0,0.45,0.62,[0.42,0.22,0.08],r,lod);
+  return k.build();
+}
+export function stall({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),kind=(seed%5+5)%5,stripe=[KOSH[0],KOSH[1],KOSH[2],[0.05,0.2,0.14],[0.32,0.05,0.2]][(seed*3+1)%5],pale=[0.66,0.56,0.38];
+  k.mat(TIMBER,{color:WOOD,seed:r()});
+  for(const x of [-1.25,1.25]){k.box(x-0.045,0,-0.62,x+0.045,2.15,-0.54);k.box(x-0.045,0,0.62,x+0.045,2.6,0.7)}
+  // counter: a plank top on boards, with a cloth hung in front
+  k.box(-1.3,0.86,-0.72,1.3,0.93,0.28);k.box(-1.22,0.08,0.18,1.22,0.86,0.23);for(const x of [-1.2,1.2])k.box(x-0.03,0.05,-0.6,x+0.03,0.86,0.2);
+  k.box(-1.25,0.3,0.3,1.25,0.35,0.66);
+  k.mat(CLOTH,{color:tint(stripe,0.8),seed:r()});k.sheet([0,1,2].map(i=>Array.from({length:14},(_,j)=>{const x=-1.28+2.56*j/13;return [x,0.9-i*0.3,-0.735-(i?Math.sin(j*1.9)*0.02*i:0)]})),{double:false,wind:(u,v)=>v*0.015});
+  // the striped awning, sagging between its poles, with a scalloped edge
+  const n=lod?6:10;
+  for(let s=0;s<n;s++){const x0=-1.5+3*s/n,x1=-1.5+3*(s+1)/n,c=s&1?pale:stripe,P=(x,v)=>[x,2.66-0.52*v-Math.sin(v*Math.PI)*0.08-(Math.abs(x)<1.2?Math.sin((x+1.25)/2.5*Math.PI)*0.04:0),0.82-1.74*v];
+    k.mat(CLOTH,{color:c,seed:r()});const rows=(lod?[0,0.5,1]:[0,0.25,0.5,0.75,1]).map(v=>[P(x0,v),P((x0+x1)/2,v),P(x1,v)]);k.sheet(rows,{wind:(u,v)=>Math.sin(v*Math.PI)*0.02+v*0.008});
+    const a=P(x0,1),b=P(x1,1),m=[(x0+x1)/2,a[1]-0.24,a[2]-0.02];k.sheet([[a,[m[0],a[1],a[2]],b],[[x0,a[1]-0.13,a[2]-0.01],m,[x1,a[1]-0.13,a[2]-0.01]]],{wind:(u,v)=>v*0.035})}
+  // the goods
+  const top=0.93;
+  if(kind===0){for(let i=0;i<4;i++)basket(k,-0.95+i*0.62,top,-0.28,FRUIT[(i+seed)%4],r,lod)}
+  else if(kind===1){k.mat(TIMBER,{color:[0.3,0.2,0.1]});k.box(-1.15,top,-0.66,1.15,top+0.07,0.1);   // fish on trays
+    for(let i=0;i<(lod?5:14);i++){const x=-0.95+(i%7)*0.31,z=i<7?-0.44:-0.1;k.mat(WIVER,{color:[0.35,0.42,0.48],seed:r()});k.sphere(x,top+0.11,z,0.05,0.04,0.17,{seg:6,rings:4});k.tri([x,top+0.11,z+0.14],[x-0.07,top+0.1,z+0.26],[x+0.07,top+0.1,z+0.26]);k.tri([x,top+0.11,z+0.14],[x+0.07,top+0.1,z+0.26],[x-0.07,top+0.1,z+0.26])}}
+  else if(kind===2){for(let i=0;i<9;i++){const x=-1+(i%5)*0.5+(i>4?0.25:0),y=top+(i>4?0.17:0);k.mat(CLOTH,{color:[KOSH[0],KOSH[1],KOSH[2],[0.05,0.22,0.16],[0.3,0.1,0.34],[0.6,0.5,0.34]][(i+seed)%6],seed:r()});   // bolts of cloth
+      k.tube([[x,y+0.09,-0.66],[x,y+0.09,0.12]],0.095,{seg:lod?6:10})}}
+  else if(kind===3){for(let i=0;i<8;i++)jar(k,-1+(i%4)*0.62+(i>3?0.2:0),top,i>3?0.02:-0.42,0.28+r()*0.3,[[0.38,0.13,0.05],[0.06,0.2,0.24],[0.5,0.32,0.1],[0.2,0.07,0.05]][(r()*4)|0],r,lod)}
+  else{for(let i=0;i<(lod?5:16);i++){k.mat(PAINT,{color:[0.55,0.28,0.08],seed:r()});k.sphere(-1+(i%8)*0.29,top+0.09+(i>7?0.09:0),-0.4+(i>7?0.14:0)+r()*0.06,0.13,0.08,0.11,{seg:8,rings:5})}   // bread
+    basket(k,0.8,top,-0.05,[0.55,0.3,0.1],r,1)}
+  if(!lod){sack(k,-1.45,0,-0.3,0.2,r,0);basket(k,1.48,0,-0.45,FRUIT[(seed+1)%4],r,0);
+    for(let i=0;i<5;i++){const x=-0.9+i*0.45;k.mat(TIMBER,{color:[0.25,0.18,0.08]});k.tube([[x,2.45,0.45],[x,2.22-r()*0.2,0.45]],0.008,{seg:3});k.mat(PAINT,{color:FRUIT[(r()*4)|0]});k.sphere(x,2.14-r()*0.2,0.45,0.08,0.1,0.08,{seg:6,rings:5})}}
+  return k.build();
+}
+// a spoked wheel standing in the y-z plane at (x,y,z)
+function wheel(k,x,y,z,R,lod){
+  const at=(a,q,dx=0)=>[x+dx,y+Math.sin(a)*q,z+Math.cos(a)*q],S=lod?10:22;
+  k.mat(TIMBER,{color:DARKWOOD});k.tube(Array.from({length:S+1},(_,i)=>at(TAU*i/S,R-0.05)),0.055,{seg:lod?4:6,caps:false});
+  k.mat(PAINT,{color:IRON});if(!lod)k.tube(Array.from({length:S+1},(_,i)=>at(TAU*i/S,R)),0.018,{seg:4,caps:false});
+  k.mat(TIMBER,{color:WOOD});for(let i=0;i<(lod?4:10);i++){const a=TAU*i/(lod?4:10);k.tube([at(a,0.08),at(a,R-0.07)],0.028,{seg:4,caps:false})}
+  k.mat(TIMBER,{color:DARKWOOD});k.tube([[x-0.11,y,z],[x+0.11,y,z]],0.11,{seg:8});
+}
+export function cart({seed=1,lod=0,load=null}={}){
+  const k=kit(),r=rng(seed),R=0.72,kind=load??(seed%4+4)%4;
+  for(const s of [-1,1])wheel(k,s*0.82,R,0.15,R,lod);
+  k.mat(TIMBER,{color:WOOD,seed:r()});k.box(-0.68,0.8,-0.95,0.68,0.9,1.15);
+  for(const s of [-1,1]){k.box(s*0.68-0.03,0.9,-0.95,s*0.68+0.03,1.02,1.15);k.box(s*0.68-0.03,1.14,-0.95,s*0.68+0.03,1.3,1.15);for(const z of [-0.9,0.1,1.1])k.box(s*0.68-0.045,0.9,z-0.045,s*0.68+0.045,1.34,z+0.045)}
+  k.box(-0.68,0.9,-0.98,0.68,1.3,-0.92);k.box(-0.68,0.9,1.12,0.68,1.15,1.18);
+  k.mat(TIMBER,{color:DARKWOOD});k.tube([[-0.82,R,0.15],[0.82,R,0.15]],0.055,{seg:6});
+  // shafts reaching forward and wide enough for a bruskav, resting on a prop
+  for(const s of [-1,1])k.tube([[s*0.55,0.84,0.3],[s*0.62,0.9,-1.0],[s*0.7,1.12,-2.3],[s*0.66,1.16,-3.2]],t=>0.065-t*0.02,{seg:lod?4:6});
+  k.tube([[-0.7,1.14,-2.55],[0.7,1.14,-2.55]],0.035,{seg:5});k.tube([[0,0.84,-0.8],[0,0.02,-1.3]],0.04,{seg:5});
+  if(kind===0){for(let i=0;i<4;i++)sack(k,-0.28+(i&1)*0.56,0.9,-0.4+(i>>1)*0.7,0.3,r,lod)}
+  else if(kind===1){for(let i=0;i<3;i++){k.push({x:(i&1?0.2:-0.22),y:0.9,z:-0.5+i*0.62});k.add(barrel({seed:seed+i,lod}));k.pop()}}
+  else if(kind===2){for(let i=0;i<9;i++)basket(k,-0.4+(i%3)*0.4,0.9,-0.6+(i/3|0)*0.66,FRUIT[(i/3|0)%4],r,lod)}
+  return k.build();
+}
+export function carriage({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),lac=[[0.14,0.012,0.02],[0.012,0.03,0.1],[0.015,0.06,0.04]][seed%3];
+  for(const s of [-1,1]){wheel(k,s*0.95,0.82,0.75,0.82,lod);wheel(k,s*0.92,0.56,-0.85,0.56,lod)}
+  k.mat(PAINT,{color:IRON});for(const z of [0.75,-0.85])k.tube([[-0.92,z>0?0.82:0.56,z],[0.92,z>0?0.82:0.56,z]],0.05,{seg:6});
+  if(!lod)for(const s of [-1,1])k.tube([[s*0.6,0.8,-1.2],[s*0.66,0.66,-0.4],[s*0.66,0.74,0.4],[s*0.6,1.0,1.3]],0.04,{seg:5});
+  // the cabin: swelling lacquered sides, windows with gadinium frames, a domed roof
+  k.mat(PAINT,{color:lac,seed:r()});
+  const side=[[0.62,0.82],[0.78,1.1],[0.8,1.55]];
+  for(const s of [-1,1]){const rows=side.map(([x,y])=>{const zs=[-0.65,-0.3,0.3,0.9,1.3];return (s>0?zs.slice().reverse():zs).map(z=>[s*x,y,z])});k.sheet(rows,{double:false})}
+  k.box(-0.62,0.78,-0.65,0.62,0.86,1.3);
+  for(const [z,d] of [[-0.65,-1],[1.3,1]]){const P=side.map(p=>[p[0],p[1],z]),Q=side.map(p=>[-p[0],p[1],z]).reverse(),all=[...P,...Q];k.poly(d>0?all:all.slice().reverse(),[0,0,d])}
+  for(const x of [-0.76,0.76])for(const z of [-0.62,0.28,1.26])k.box(x-0.045,1.55,z-0.045,x+0.045,2.25,z+0.045);
+  k.box(-0.8,2.2,-0.68,0.8,2.32,1.33,{bevel:0.03});
+  k.mat(CLOTH,{color:KOSH[seed%3],seed:r()});for(const s of [-1,1])for(const [a,b] of [[-0.56,-0.25],[0.0,0.22],[0.33,0.62],[0.95,1.2]])k.sheet([[[s*0.77,2.2,a],[s*0.77,2.2,b]],[[s*0.77,1.6,a],[s*0.77,1.6,a+(b-a)*0.45]]],{wind:(u,v)=>v*0.02});
+  k.mat(PAINT,{color:tint(lac,0.6)});k.push({z:0.32,y:2.32,scale:[0.82,0.34,1.02]});k.dome(1,1,lod?10:24,lod?3:7);k.pop();
+  k.mat(GADINIUM,{color:HEM});k.sphere(0,2.7,0.32,0.07,0.1,0.07,{seg:8,rings:5});
+  for(const s of [-1,1]){k.tube([[s*0.805,1.55,-0.65],[s*0.805,1.55,1.3]],0.028,{seg:4});k.tube([[s*0.82,2.24,-0.68],[s*0.82,2.24,1.33]],0.028,{seg:4});
+    if(!lod){k.tube(ring(0.17,0,16).map(p=>[s*0.815,1.2+p[2],0.32+p[0]]),0.018,{seg:4,caps:false});k.sphere(s*0.82,1.2,0.32,0.03,0.08,0.08,{seg:8,rings:5})}}
+  if(!lod)for(const s of [-1,1]){k.mat(PAINT,{color:IRON});k.tube([[s*0.8,1.9,-0.66],[s*0.98,2.0,-0.72]],0.015,{seg:4});lamp(k,s*0.98,1.85,-0.72,{lod:1,seed:r()})}
+  // the driver's bench and the shafts
+  k.mat(TIMBER,{color:DARKWOOD});k.box(-0.6,1.25,-1.18,0.6,1.34,-0.72);k.box(-0.55,0.9,-1.3,0.55,0.96,-1.0);for(const s of [-1,1])k.box(s*0.5-0.04,0.6,-1.0,s*0.5+0.04,1.25,-0.86);
+  for(const s of [-1,1])k.tube([[s*0.55,0.7,-0.9],[s*0.66,0.9,-2.1],[s*0.72,1.14,-3.1],[s*0.66,1.18,-4.0]],t=>0.065-t*0.02,{seg:lod?4:6});
+  return k.build();
+}
+// washing on a line from (0,y0,0) to (x1,y1,z1)
+export function laundry({seed=1,lod=0,x1=5,y0=4.5,y1=4.6,z1=0}={}){
+  const k=kit(),r=rng(seed),L=Math.hypot(x1,z1),at=t=>[x1*t,lerp(y0,y1,t)-Math.sin(t*Math.PI)*Math.min(0.45,L*0.06),z1*t];
+  k.mat(TIMBER,{color:[0.25,0.2,0.12]});k.tube(Array.from({length:lod?4:9},(_,i,a)=>at(i/((lod?3:8)))),0.012,{seg:3,caps:false});
+  const dyes=[[0.66,0.62,0.52],[0.52,0.45,0.32],[0.4,0.06,0.04],[0.08,0.14,0.36],[0.55,0.34,0.08],[0.1,0.22,0.14],[0.3,0.16,0.3]];
+  let t=0.06+r()*0.08;
+  while(t<0.9){const w=(0.35+r()*0.75)/L,h=0.4+r()*0.75,t1=Math.min(0.95,t+w),sway=(r()-0.5)*0.16;
+    k.mat(CLOTH,{color:dyes[(r()*dyes.length)|0],seed:r()});
+    const rows=[0,0.5,1].map(v=>[0,0.33,0.66,1].map(u=>{const p=at(lerp(t,t1,u)),nx=-z1/L,nz=x1/L,o=sway*v+Math.sin(u*7+v*2+seed)*0.05*v;return [p[0]+nx*o,p[1]-h*v*(1-0.06*Math.sin(u*Math.PI)),p[2]+nz*o]}));
+    k.sheet(rows,{wind:(u,v)=>v*0.07});t=t1+0.02+r()*0.07}
+  return k.build();
+}
+// a banner of Kosh on its pole: crimson or blue with a gadinium sun over two waves
+export function banner({seed=1,lod=0,h=5.4}={}){
+  const k=kit(),r=rng(seed),c=KOSH[seed%2],gold=KOSH[2],w=0.55,top=h-0.25,len=2.6;
+  k.mat(STONE,{color:[0.4,0.35,0.27]});k.cyl(0,0,0,0.26,0.2,0.3,8);
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.cyl(0,0.3,0,0.065,0.045,h-0.3,lod?5:8);k.tube([[-w-0.12,top,-0.09],[w+0.12,top,-0.09]],0.035,{seg:5});
+  k.mat(GADINIUM,{color:HEM});k.sphere(0,h+0.1,0,0.09,0.14,0.09,{seg:8,rings:5});for(const s of [-1,1])k.sphere(s*(w+0.14),top,-0.09,0.05,0.05,0.05,{seg:6,rings:4});
+  const wind=(u,v)=>v*v*0.11,N=lod?4:8;
+  const cloth=(col,x0,x1,v0,v1,dz)=>{k.mat(CLOTH,{color:col,seed:0.4});const n=Math.max(1,Math.round((v1-v0)*N));
+    k.sheet(Array.from({length:n+1},(_,i)=>{const v=lerp(v0,v1,i/n);return [0,0.25,0.5,0.75,1].map(u=>{const x=lerp(x0,x1,u),tail=v>0.99?Math.abs(x/w)*0.34:0;return [x,top-v*len-tail,-0.1-dz-v*v*0.16-Math.sin(x*4+v*5)*0.04*v]})}),{double:dz===0,wind:(u,q)=>wind(u,lerp(v0,v1,q))})};
+  cloth(c,-w,w,0,1,0);
+  if(lod<2){for(const s of [1,-1]){const d=s*0.012;
+      cloth(gold,-w,-w+0.07,0,1,d);cloth(gold,w-0.07,w,0,1,d);
+      for(const v of [0.62,0.72])cloth(gold,-w*0.72,w*0.72,v,v+0.035,d);
+      k.mat(GADINIUM,{color:HEM,y:0});const cy=top-0.34*len,cz=-0.1-d-0.34*0.34*0.16-0.02*s;
+      for(let i=0;i<14;i++){const a=TAU*i/14,b=TAU*(i+1)/14;const P=[[0,cy,cz],[Math.cos(a)*0.2,cy+Math.sin(a)*0.2,cz],[Math.cos(b)*0.2,cy+Math.sin(b)*0.2,cz]];s>0?k.tri(P[0],P[2],P[1]):k.tri(...P)
+        if(!lod){const m=TAU*(i+0.5)/14,T=[[Math.cos(a+0.1)*0.25,cy+Math.sin(a+0.1)*0.25,cz],[Math.cos(b-0.1)*0.25,cy+Math.sin(b-0.1)*0.25,cz],[Math.cos(m)*(i&1?0.33:0.4),cy+Math.sin(m)*(i&1?0.33:0.4),cz]];s>0?k.tri(T[0],T[2],T[1]):k.tri(T[0],T[1],T[2])}}}}
+  return k.build();
+}
+// rocks of the shore. base: the world height of y=0, for the tidewalkers' brown band between the tides
+export function rock({seed=1,lod=0,r=1,base=0}={}){
+  const k=kit(),rand=rng(seed);
+  boulder(k,0,r*0.3,0,r,rand()*9,{base,seg:lod?7:r>1?20:13,rings:lod?5:r>1?14:9,flat:0.6+rand()*0.25});
+  if(r>0.6&&lod<2)boulder(k,r*0.85,r*0.05,r*(rand()-0.5),r*0.42,rand()*9,{base,seg:lod?6:10,rings:lod?4:7});
+  return k.build();
+}
+
+/* ---------- bridges, quays, piers ---------- */
+// A stone bridge: deck w wide and d long, its walkable top exactly a ramp from y0 (at -z) to y1 (at +z), standing on `base`
+export function bridge({seed=1,lod=0,w=8,d=30,y0=3.6,y1=3.6,base=0}={}){
+  const k=kit(),r=rng(seed),W=w/2,D=d/2,deck=z=>lerp(y0,y1,(z+D)/d),stone=[0.45,0.38,0.28];
+  const bottom=base-1.2,span=Math.min(14,d*0.62),R=span/2,crownGap=0.45,spring=base-0.2;
+  const arches=[[0,R]];if(d>44){const s=Math.min(3.2,(D-R-3)/2);if(s>1.2)arches.push([-(R+2.4+s),s],[R+2.4+s,s])}
+  // the height of the underside at z: an arch or solid to the ground
+  const under=z=>{for(const [c,a] of arches){const t=(z-c)/a;if(Math.abs(t)<1){const rise=Math.max(0.4,deck(c)-crownGap-spring);return spring+rise*Math.sqrt(1-t*t)}}return null};
+  const zs=[-D,D];for(const [c,a] of arches){const n=lod?8:18;for(let i=0;i<=n;i++)zs.push(c-Math.cos(Math.PI*i/n)*a)}
+  if(!lod)for(let z=-D+3;z<D;z+=3)zs.push(z);
+  zs.sort((a,b)=>a-b);
+  k.mat(STONE,{color:stone,seed:r()});
+  for(let i=0;i<zs.length-1;i++){const a=zs[i],b=zs[i+1];if(b-a<0.01)continue;const m=(a+b)/2,open=under(m)!==null,
+      lo=z=>open?(under(clamp(z,a+1e-4,b-1e-4))??spring):bottom;
+    for(const s of [-1,1]){const P=[[s*W,lo(a),a],[s*W,lo(b),b],[s*W,deck(b)-0.02,b],[s*W,deck(a)-0.02,a]];
+      const uv=P.map(p=>[p[2]*-s,p[1]-bottom]);if(s>0){P.reverse();uv.reverse()}k.quad(...P,{uv})}
+    if(open)k.quad([-W,lo(b),b],[-W,lo(a),a],[W,lo(a),a],[W,lo(b),b]);
+  }
+  for(const [c,a] of arches)for(const e of [c-a,c+a])k.quad(...(e<c?[[-W,bottom,e],[W,bottom,e],[W,spring,e],[-W,spring,e]].reverse():[[-W,bottom,e],[W,bottom,e],[W,spring,e],[-W,spring,e]]));
+  // the ring of voussoirs round each arch
+  if(!lod){for(const [c,a] of arches){const rise=Math.max(0.4,deck(c)-crownGap-spring),n=Math.max(9,Math.round(Math.PI*Math.max(a,rise)/0.6))|1;
+    for(let i=0;i<n;i++){const t0=Math.PI*i/n+0.006,t1=Math.PI*(i+1)/n-0.006,q=(t,o)=>[c-Math.cos(t)*(a+o),spring+Math.sin(t)*(rise+o)];
+      k.mat(STONE,{color:tint(stone,i===(n-1)/2?1.45:1.18+(i&1)*0.12),seed:r()});const tt=i===(n-1)/2?0.6:0.42;
+      for(const s of [-1,1]){const x=s*(W+0.07),P=[q(t0,0),q(t1,0),q(t1,tt),q(t0,tt)].map(([z,y])=>[x,Math.min(y,deck(z)-0.03),z]);if(s>0)P.reverse();k.quad(...P)}
+      const A=q(t0,0),B=q(t1,0);for(const s of [-1,1]){const x0=s*(W+0.07),x1=s*(W-0.02),P=[[x0,A[1],A[0]],[x0,B[1],B[0]],[x1,B[1],B[0]],[x1,A[1],A[0]]];if(s<0)P.reverse();k.quad(...P)}}}
+    // cutwaters on the piers
+    for(const [c,a] of arches)for(const e of [c-a-0.9,c+a+0.9])if(Math.abs(e)<D-0.5)for(const s of [-1,1]){k.mat(STONE,{color:tint(stone,0.92),seed:r()});const top=spring+1.3,pts=s<0?[[-W,e-0.9],[-W-1.3,e],[-W,e+0.9]]:[[W,e+0.9],[W+1.3,e],[W,e-0.9]];k.prism(pts,bottom,top);k.mat(MARBLE,{color:[0.58,0.52,0.42]});k.prism(pts,top,top+0.16)}}
+  // the deck, the kerbed footways, and the parapets
+  const slope=(x0,x1,dy,z0=-D,z1=D)=>k.quad([x0,deck(z1)+dy,z1],[x1,deck(z1)+dy,z1],[x1,deck(z0)+dy,z0],[x0,deck(z0)+dy,z0],{uv:[[x0,z1],[x1,z1],[x1,z0],[x0,z0]]});
+  k.mat(STONE,{color:[0.30,0.26,0.21],seed:r()});slope(-W,W,0);
+  // a sloped bar: a box sheared along the ramp
+  const bar=(x0,x1,h0,h1,z0=-D,z1=D)=>{const n=1,P=(x,z,h)=>[x,deck(z)+h,z];
+    k.quad(P(x0,z1,h1),P(x1,z1,h1),P(x1,z0,h1),P(x0,z0,h1));
+    k.quad(P(x0,z0,h0),P(x0,z1,h0),P(x0,z1,h1),P(x0,z0,h1),{uv:[[z0,h0],[z1,h0],[z1,h1],[z0,h1]]});
+    k.quad(P(x1,z1,h0),P(x1,z0,h0),P(x1,z0,h1),P(x1,z1,h1),{uv:[[-z1,h0],[-z0,h0],[-z0,h1],[-z1,h1]]});
+    k.quad(P(x1,z0,h0),P(x0,z0,h0),P(x0,z0,h1),P(x1,z0,h1));k.quad(P(x0,z1,h0),P(x1,z1,h0),P(x1,z1,h1),P(x0,z1,h1))};
+  for(const s of [-1,1]){
+    k.mat(STONE,{color:tint(stone,1.05),seed:r()});bar(Math.min(s*(W-0.38),s*W),Math.max(s*(W-0.38),s*W),0,0.9);
+    k.mat(MARBLE,{color:[0.62,0.56,0.45],seed:r()});bar(Math.min(s*(W-0.46),s*(W+0.12)),Math.max(s*(W-0.46),s*(W+0.12)),0.9,1.04);
+    if(!lod){k.mat(STONE,{color:tint(stone,1.2)});bar(Math.min(s*W,s*(W+0.14)),Math.max(s*W,s*(W+0.14)),-0.28,0.02);
+      if(w>6){k.mat(STONE,{color:[0.42,0.37,0.3]});bar(Math.min(s*(W-1.7),s*(W-0.38)),Math.max(s*(W-1.7),s*(W-0.38)),0,0.012)}}
+    const np=Math.max(1,Math.round(d/9));
+    for(let i=0;i<=np;i++){const z=clamp(-D+d*i/np,-D+0.35,D-0.35),y=deck(z),x=s*(W-0.19),end=i===0||i===np;
+      k.mat(STONE,{color:tint(stone,1.12),seed:r()});k.box(x-0.3,y,z-0.3,x+0.3,y+(end?1.45:1.18),z+0.3,{bevel:0.04});
+      if(lod<2){k.mat(MARBLE,{color:[0.62,0.56,0.45]});k.box(x-0.36,y+(end?1.45:1.18),z-0.36,x+0.36,y+(end?1.58:1.28),z+0.36,{bevel:0.03});if(end)k.sphere(x,y+1.78,z,0.2,0.22,0.2,{seg:lod?6:12,rings:lod?4:8})}}
+  }
+  return k.build();
+}
+// a harbor wall with its paving: y is the deck above the lake's mean level (y=0 here is the lake), +z is over the water
+export function quay({seed=1,lod=0,w=30,d=13,y=1.9,steps=null}={}){
+  const k=kit(),r=rng(seed),W=w/2,D=d/2,has=(steps??r()<0.6)&&w>14,sx=has?(r()-0.5)*(w-12):0,sw=2.2;
+  const stone=[0.36,0.31,0.24],band=from=>tideBand(k,from,0);
+  // wall face in courses, stepping back where the stairs go down
+  const face=(x0,x1,z)=>{const from=k.count,ys=[-4,-1,-0.6,-0.3,0,0.3,0.6,1,y-0.25];k.mat(STONE,{color:stone,seed:r()});for(let i=0;i<ys.length-1;i++)k.wall(x0,z,x1,z,ys[i],ys[i+1],x0,ys[i]+4);band(from)};
+  if(has){face(-W,sx-sw*1.8,D);face(sx+sw*1.8,W,D);face(sx-sw*1.8,sx+sw*1.8,D-sw)}else face(-W,W,D);
+  k.mat(STONE,{color:stone});for(const s of [-1,1])k.wall(s*W,s>0?D:-D,s*W,s>0?-D:D,-4,y);
+  k.mat(STONE,{color:[0.34,0.29,0.22],seed:r()});
+  const top=(x0,x1,z0,z1)=>k.quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],{uv:[[x0,z1],[x1,z1],[x1,z0],[x0,z0]]});
+  if(has){top(-W,W,-D,D-sw);top(-W,sx-sw*1.8,D-sw,D);top(sx+sw*1.8,W,D-sw,D)}else top(-W,W,-D,D);
+  // the steps down to the boats, cut back into the wall
+  if(has){const n=lod?5:12,run=sw*3.2/n;for(let i=0;i<n;i++){const x0=sx-sw*1.8+i*run,h=y-(i+1)*(y+0.35)/n,from=k.count;k.mat(STONE,{color:tint(stone,1.1),seed:r()});k.box(x0,-1.5,D-sw,x0+run,h,D-0.02,{faces:'wenst'});band(from)}}
+  // coping and bollards
+  k.mat(STONE,{color:[0.52,0.45,0.34],seed:r()});
+  for(const [a,b] of has?[[-W,sx-sw*1.8],[sx+sw*1.8,W]]:[[-W,W]])k.box(a,y-0.25,D-0.5,b,y+0.14,D+0.14,{bevel:lod?0:0.04});
+  if(lod<2){const n=Math.floor(w/6);for(let i=0;i<n;i++){const x=-W+w*(i+0.5)/n;if(has&&Math.abs(x-sx)<sw*2.2)continue;
+      k.mat(PAINT,{color:IRON,seed:r()});k.lathe([[0.2,0],[0.16,0.06],[0.13,0.34],[0.2,0.42],[0.19,0.5],[0.001,0.55]],lod?6:10,{x,y:y+0.14,z:D-0.22});
+      if(!lod&&i%2){k.mat(TIMBER,{color:[0.32,0.23,0.1]});k.tube(ring(0.17,y+0.3,12,x,D-0.22),0.035,{seg:4,caps:false});k.tube([[x,y+0.3,D-0.06],[x+0.3,y-0.1,D+0.18],[x+0.5,y-1,D+0.2]],0.03,{seg:4})}
+      else if(!lod){k.mat(TIMBER,{color:[0.07,0.05,0.035]});k.tube([[x,y-0.3,D+0.06],[x,y-1.6,D+0.06]],0.13,{seg:6})}}}
+  return k.build();
+}
+// a plank pier on piles: deck at y, running along z
+export function pier({seed=1,lod=0,w=10,d=60,y=1.9}={}){
+  const k=kit(),r=rng(seed),W=w/2,D=d/2,step=lod?3:0.42;
+  if(!lod){const n=Math.ceil(d/step);for(let i=0;i<n;i++){const z=-D+d*i/n;k.mat(TIMBER,{color:tint([0.22,0.16,0.09],0.75+r()*0.5),seed:r()});k.box(-W-r()*0.06,y-0.09,z+0.012,W+r()*0.06,y-r()*0.012,z+d/n-0.012,{faces:'wenst'})}}
+  else{k.mat(TIMBER,{color:[0.22,0.16,0.09],seed:r()});k.box(-W,y-0.12,-D,W,y,D)}
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});
+  for(const x of [-W+0.3,0,W-0.3])k.box(x-0.14,y-0.4,-D,x+0.14,y-0.1,D);
+  const np=Math.ceil(d/(lod?8:4.5));
+  for(let i=0;i<=np;i++){const z=-D+d*i/np-(i===np?0.3:0)+(i?0:0.3);
+    for(const x of [-W,0,W]){const from=k.count;k.mat(TIMBER,{color:DARKWOOD,seed:r()});const up=x&&!(i%2)?0.75:-0.1;
+      if(lod>1&&!x)continue;k.cyl(x,-4,z,0.2,0.17,y+4+up,lod?5:9,{caps:'top'});tideBand(k,from,0);
+      if(!lod&&up>0){k.mat(PAINT,{color:IRON});k.cyl(x,y+up,z,0.2,0.2,0.07,9)}}
+    if(!lod){k.mat(TIMBER,{color:DARKWOOD});k.box(-W,y-0.42,z-0.09,W,y-0.22,z+0.09);k.tube([[-W,-0.2,z],[0,y-0.45,z]],0.07,{seg:4});k.tube([[W,-0.2,z],[0,y-0.45,z]],0.07,{seg:4})}}
+  return k.build();
+}
+
+/* ---------- the Door Between ---------- */
+export const DOOR={w:1.2,h:2.4,hinge:-0.6,keyhole:[0.42,1.12,-0.075]};
+export function aritorDoorParts({lod=0}={}){
+  const k=kit(),{w,h}=DOOR,W=w/2,S=lod?16:56;
+  // the frame: threshold, two jambs, lintel and a small cornice, pale marble alone on the sand
+  k.mat(MARBLE,{color:PALEMARBLE,seed:0.23});
+  k.box(-W-0.34,-0.3,-0.3,W+0.34,0.06,0.3,{bevel:0.03});
+  for(const s of [-1,1]){const x0=s<0?-W-0.22:W,x1=s<0?-W:W+0.22;k.box(x0,0.06,-0.14,x1,h+0.06,0.14,{bevel:0.025});k.box(x0-0.03,0.06,-0.17,x1+0.03,0.3,0.17,{bevel:0.02});
+    if(!lod)for(const z of [-0.145,0.145])k.box((x0+x1)/2-0.045,0.42,z-0.008,(x0+x1)/2+0.045,h-0.1,z+0.008,{bevel:0.006})}
+  k.box(-W-0.22,h+0.06,-0.14,W+0.22,h+0.34,0.14,{bevel:0.025});
+  k.box(-W-0.3,h+0.34,-0.2,W+0.3,h+0.41,0.2,{bevel:0.02});k.box(-W-0.36,h+0.41,-0.24,W+0.36,h+0.5,0.24,{bevel:0.035});
+  const frame=k.build();
+  // the leaf, in its own space: the origin is the hinge at the threshold
+  k.reset();k.mat(MARBLE,{color:[0.76,0.73,0.67],seed:0.71});
+  k.box(0.004,0.068,-0.055,w-0.004,h+0.052,0.055,{bevel:0.012});
+  // three rings, one inside the other, cut in both faces
+  for(const s of [-1,1]){const z=s*0.055,cx=W,cy=1.46;
+    for(const [i,R] of [0.47,0.32,0.17].entries()){
+      // a cut groove: a dark floor between two raised marble lips
+      const rim=(q,out,col,id=MARBLE,r=0.011)=>{k.mat(id,{color:col,seed:0.4+i*0.1});k.tube(Array.from({length:S+1},(_,j)=>{const a=TAU*j/S;return [cx+Math.cos(a)*q,cy+Math.sin(a)*q,z+s*out]}),r,{seg:lod?3:6,caps:false})};
+      rim(R+0.024,0.002,PALEMARBLE);rim(R-0.024,0.002,PALEMARBLE);
+      for(let j=0;j<S;j++){const a=TAU*j/S,b=TAU*(j+1)/S,p=(q,t)=>[cx+Math.cos(t)*q,cy+Math.sin(t)*q,z+s*0.003],P=[p(R-0.022,a),p(R+0.022,a),p(R+0.022,b),p(R-0.022,b)];
+        k.mat(PAINT,{color:[0.14,0.125,0.14],ao:0.8});s>0?k.quad(...P):k.quad(P[0],P[3],P[2],P[1])}}
+    k.mat(MARBLE,{color:PALEMARBLE});k.sphere(cx,cy,z,0.045,0.045,0.022,{seg:12,rings:8});
+    // the gadinium plate, the handle and the small light at the keyhole
+    const [kx,ky]=[DOOR.keyhole[0]+W,DOOR.keyhole[1]];
+    k.mat(GADINIUM,{color:HEM});k.box(kx-0.05,ky-0.16,z-0.012,kx+0.05,ky+0.09,z+0.012,{bevel:0.012});
+    k.tube([[kx,ky-0.11,z+s*0.01],[kx,ky-0.11,z+s*0.06],[kx-0.11,ky-0.11,z+s*0.06]],0.013,{seg:6});
+    k.mat(FADDRAS,{y:-3.2,color:[0.42,0.10,0.95],seed:0.5});k.sphere(kx,ky+0.018,z+s*0.016,0.028,0.028,0.009,{seg:12,rings:6});k.box(kx-0.012,ky-0.065,z+s*0.014-0.004,kx+0.012,ky+0.01,z+s*0.014+0.004);
+  }
+  return {frame,leaf:k.build(),pivot:[DOOR.hinge,0,0]};
+}
+export function aritorDoor({lod=0,open=0,part='all'}={}){
+  const p=aritorDoorParts({lod}),k=kit();
+  if(part!=='leaf')k.add(p.frame);
+  if(part!=='frame'){k.push({x:p.pivot[0],yaw:-open*1.7});k.add(p.leaf);k.pop()}
+  return k.build();
+}
+
+/* ---------- the tryst dial ---------- */
+export const DIAL={y:1.18,marks:6,radius:[0.34,0.26,0.18]};
+// stand and three rings apart: each ring is centered on the pivot; turn ring i about its own axis (see DIAL_AXES)
+export const DIAL_AXES=[[0,1,0],[0.34,0.94,0],[0,0.91,0.42]];
+export function trystDialParts({lod=0}={}){
+  const k=kit(),S=lod?16:40,y=DIAL.y;
+  k.mat(MARBLE,{color:PALEMARBLE,seed:0.6});
+  k.cyl(0,0,0,0.46,0.46,0.09,8,{smooth:false,phase:Math.PI/8});k.cyl(0,0.09,0,0.36,0.34,0.08,8,{smooth:false,phase:Math.PI/8});
+  k.lathe([[0.22,0.17],[0.2,0.24],[0.13,0.3],[0.11,0.7],[0.14,0.8],[0.24,0.86],[0.3,0.9],[0.46,0.94],[0.46,1.0],[0.42,1.0]],S,lod?{}:{ribs:8,ribDepth:0.05});
+  k.disc(0,1.0,0,0.43,S);
+  // the face: a gadinium plate with six engraved marks, the hour it points to at the front
+  k.mat(GADINIUM,{color:[0.7,0.55,0.26]});k.lathe([[0.45,1.0],[0.45,1.018],[0.385,1.018],[0.38,1.0]],S);
+  for(let i=0;i<DIAL.marks;i++){const a=TAU*i/DIAL.marks-Math.PI/2;k.push({x:Math.cos(a)*0.415,y:1.018,z:Math.sin(a)*0.415,yaw:-a});
+    k.mat(PAINT,{color:IRON});for(let j=0;j<=i;j++)k.box(-0.024,0,(j-i/2)*0.012-0.0035,0.024,0.003,(j-i/2)*0.012+0.0035);k.pop()}
+  // the pointer and the spindle
+  k.mat(GADINIUM,{color:HEM});k.cyl(0,1.0,0,0.035,0.02,y-1.0,10);
+  k.tri([-0.028,1.04,-0.36],[0,1.05,-0.47],[0.028,1.04,-0.36]);k.tri([0.028,1.038,-0.36],[0,1.048,-0.47],[-0.028,1.038,-0.36]);k.tube([[0,1.035,-0.02],[0,1.038,-0.37]],0.009,{seg:5});
+  const base=k.build();
+  const rings=DIAL.radius.map((R,i)=>{
+    const g=kit(),ax=new THREE.Vector3(...DIAL_AXES[i]).normalize(),q=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),ax),m=new THREE.Matrix4().makeRotationFromQuaternion(q);
+    g.push(m);g.mat(GADINIUM,{color:HEM,seed:i*0.3+0.1});
+    g.lathe([[R-0.022,-0.008],[R+0.012,-0.008],[R+0.012,0.008],[R-0.022,0.008],[R-0.022,-0.008]],S,{smooth:false});
+    if(!lod)for(let j=0;j<36;j++){const a=TAU*j/36,c=Math.cos(a),s=Math.sin(a),l=j%6?0.008:0.018;g.mat(PAINT,{color:IRON});g.tube([[c*(R-0.014),0.009,s*(R-0.014)],[c*(R-0.014+l),0.009,s*(R-0.014+l)]],0.0022,{seg:3})}
+    // the body each ring carries: the sun, ruby Kalon, purple Tomah
+    if(i===0){g.mat(GADINIUM,{color:[1,0.8,0.35]});g.sphere(R,0.03,0,0.042,0.042,0.042,{seg:12,rings:8});for(let j=0;j<8;j++){const a=TAU*j/8;g.tube([[R+Math.cos(a)*0.045,0.03,Math.sin(a)*0.045],[R+Math.cos(a)*0.07,0.03,Math.sin(a)*0.07]],0.005,{seg:3})}}
+    else{g.mat(FADDRAS,{y:-1.4,color:i===1?[0.9,0.06,0.03]:[0.34,0.1,0.8],seed:0.3});g.sphere(R,0.025,0,i===1?0.036:0.026,i===1?0.036:0.026,i===1?0.036:0.026,{seg:12,rings:8})}
+    g.mat(GADINIUM,{color:HEM});g.tube([[-R,0,0],[-R*0.25,0,0]],0.005,{seg:4});g.sphere(0,0,0,0.02,0.02,0.02,{seg:8,rings:6});
+    g.pop();return g.build()});
+  return {base,rings,pivot:[0,y,0]};
+}
+export function trystDial({lod=0,turn=[0.4,2.3,4.4]}={}){
+  const p=trystDialParts({lod}),k=kit();k.add(p.base);
+  p.rings.forEach((g,i)=>{const m=new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(...DIAL_AXES[i]).normalize(),turn[i]);m.setPosition(...p.pivot);k.add(g,m)});
+  return k.build();
+}

@@ -4,6 +4,7 @@
 // createMaterials({light,glow,height,levels,quality}) -> {solid,houses,shadow,houseShadow,U,instanced,housesAt,dispose}
 //   light    createLight() of the island        glow    the plan's faddras light over WORLD (red channel 0..1)
 //   height   the plan's height map over WORLD (red = meters)      levels   60x60 R8, the level each chunk is drawn at
+//   U        set U.uShutter 0..1 to pull the lantern shades down (painted vertices with mt.y<0 drop by -mt.y)
 //   U        set U.uLit (0 day .. 1 night windows) and U.uGlowK (faddras brightness); uTime, uWindV, the sun etc. are light.U's own
 //   solid    draws the mesh format; it also works on a THREE.InstancedMesh as is. instanced(1) / instanced(2) -> {mat,shadow} for
 //            own instance attributes: 1 = iM (mat4), 2 = iA (x,y,z,scale) and iB (yaw, seed offset, 0, 0)
@@ -16,6 +17,7 @@
 //   The front faces -z; world = iA.xyz + turn(yaw)*local, as THREE's rotation.y. Normals are given in unit space.
 //   mt.x = 0: "the lot's wall" (material, color and windows come from style and seed); mt.x = 3: "the lot's roof". For both, `color` is a
 //   multiplier (usually 1). Any other id is drawn as given. mt.y parameter, mt.w ambient shade; mt.z is ignored (the lot's seed is used).
+//   mt.z > 0.5 marks a part of a shared template (roof, chimney, parapet, awning) shaped per lot from iC.w: see HOUSE_VS.
 //   uv and fc are computed here. lotLook(style,seed) gives the same materials and colors to meshes built by hand (near houses):
 //   build them with mat(look.wall.id,{color:look.wall.color,seed}) and win({bay:look.bay,floor:3.3,kind:look.kind}).
 import * as THREE from 'three';
@@ -49,24 +51,43 @@ ${STYLES.map((S,i)=>`${i?'else ':''}${i<STYLES.length-1?`if(style==${i})`:''}{wi
 const OUT=`out vec3 vP,vN,vC;out vec2 vUv;flat out vec4 vM,vF;`;
 const WIND=`void sway(inout vec3 p,float id,float amp,float seed){int k=int(id+0.5);if((k==6||k==10)&&amp>0.0){float g=in2(p.xz*0.07-uWindV.xz*uTime*0.25),a=uTime*(k==6?3.1:1.9)+p.x*1.7+p.z*1.3+p.y*2.3+seed*6.28;
   p+=uWindV*amp*(0.25+g)*(0.55+0.45*sin(a))+vec3(sin(a*1.9),sin(a*2.7)*0.5,cos(a*1.6))*amp*0.18;}}`;
-const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime;in vec3 color;in vec4 mt,fc;${OUT}
+const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime,uShutter;in vec3 color;in vec4 mt,fc;${OUT}
 #if INST==1
 in mat4 iM;
 #elif INST==2
 in vec4 iA,iB;
+#elif INST==3
+// the living things (life.js): rigid parts posed by a baked animation, three texels a part (matrix rows), one row a frame
+in vec4 iA,iB;in float iC;in vec2 aRig;uniform highp sampler2D uAnim;uniform float uClips;
+vec4 animRow(float frame,int k){return texelFetch(uAnim,ivec2(int(aRig.x+0.5)*3+k,int(frame)),0);}
 #endif
 ${WIND}
 void main(){
   vec4 q=vec4(position,1.0);vec3 n=normal;float seed=mt.z;
+  if(mt.x>14.5&&mt.y<0.0)q.y+=mt.y*uShutter;   // the lanterns' pull-down shades
 #ifdef USE_INSTANCING
   q=instanceMatrix*q;n=mat3(instanceMatrix)*n;seed=fract(seed+instanceMatrix[3].x*0.131+instanceMatrix[3].z*0.077);
 #elif INST==1
   q=iM*q;n=mat3(iM)*n;seed=fract(seed+iM[3].x*0.131+iM[3].z*0.077);
+#elif INST==3
+  vec3 c0=color;
+  {vec4 m0=mix(animRow(iB.x,0),animRow(iB.y,0),iB.z),m1=mix(animRow(iB.x,1),animRow(iB.y,1),iB.z),m2=mix(animRow(iB.x,2),animRow(iB.y,2),iB.z);
+  q=vec4(dot(m0,q),dot(m1,q),dot(m2,q),1.0);n=vec3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n));
+  float c=cos(iA.w),s=sin(iA.w);q.xyz*=iB.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;
+  // cloth takes a dye of its own; a far batch holds every kind of person and each one shows only its own
+  if(int(mt.x+0.5)==6)c0*=0.72+0.56*fract(iC*vec3(7.31,13.7,23.9));
+  if(abs(floor(iB.x/uClips)-aRig.y)>0.5)q=vec4(0.0,-1.0e5,0.0,1.0);}
 #elif INST==2
   {float c=cos(iB.x),s=sin(iB.x);q.xyz*=iA.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;seed=fract(seed+iB.y);}
 #endif
   q=modelMatrix*q;sway(q.xyz,mt.x,mt.y,seed);
-  vP=q.xyz;vN=mat3(modelMatrix)*n;vC=color;vUv=uv;vM=vec4(mt.x,mt.y,seed,mt.w);vF=fc;gl_Position=projectionMatrix*viewMatrix*q;}`;
+  vP=q.xyz;vN=mat3(modelMatrix)*n;
+#if INST==3
+  vC=c0;
+#else
+  vC=color;
+#endif
+  vUv=uv;vM=vec4(mt.x,mt.y,seed,mt.w);vF=fc;gl_Position=projectionMatrix*viewMatrix*q;}`;
 const HOUSE_VS=`${NOISE}uniform vec3 uWindV;uniform float uTime;uniform sampler2D uLevels;in vec3 color,off;in vec4 mt,iA,iB,iC;${OUT}
 ${WIND}${LOT_GL}
 void main(){
@@ -75,9 +96,25 @@ void main(){
   float wid,rid,kind,bay;vec3 wc,rc;lotLook(int(iB.w+0.5),seed,wid,wc,rid,rc,kind,bay);
   float id=mt.x,y=position.y<=1.0?position.y*wallH:wallH+(position.y-1.0)*roofH;vec3 L=vec3(position.x*w,y,position.z*d)+off;
   vec3 n=normalize(normal/vec3(w,abs(normal.y)>0.01?roofH:wallH,d)),col=color;
+  // parts of a shared template (mt.z): 1 roof, 2 chimney, 3 parapet (flat lots), 4 awning (shops). flags: 1 shop, 2 flat, 4 hipped
+  int part=int(mt.z+0.5),fl=int(iC.w+0.5);bool flatR=(fl&2)!=0,hip=(fl&4)!=0;
+  if((part==3&&!flatR)||(part==4&&(fl&1)==0)){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
+  if(part==1||part==2){   // the roof turns so its ridge runs along the longer side
+    bool turn=d>w;float pw=turn?d:w,pd=turn?w:d,rh=flatR?0.0:roofH,ins=hip&&!flatR?min(pd*0.5,pw*0.45):0.0;
+    L=vec3(position.x*pw,y,position.z*pd)+(flatR&&part==1?vec3(0.0):off);
+    if(part==1){
+      if(position.y>1.5){L.y=wallH+rh+(flatR?0.06:off.y);L.x-=sign(position.x)*ins;}
+      else if(flatR)L.y=wallH+0.06;
+      if(abs(normal.x)>0.5){n=normalize(vec3(sign(normal.x)*max(rh,0.001),ins,0.0));if(hip)id=3.0;}
+      else{n=normalize(vec3(0.0,pd*0.5,sign(normal.z)*rh));}
+      if(flatR&&id>2.5){id=1.0;col=vec3(0.36,0.30,0.22);n=vec3(0.0,1.0,0.0);}
+    }else{if(position.y>1.5)L.y=wallH+rh+off.y;}
+    if(turn){L.xz=vec2(L.z,-L.x);n.xz=vec2(n.z,-n.x);}
+  }
+  if(part==4){float t=fract(seed*23.1);col=t<0.35?vec3(0.45,0.035,0.035):t<0.55?vec3(0.05,0.10,0.34):t<0.8?vec3(0.62,0.42,0.07):vec3(0.55,0.47,0.33);}
   vec2 st;vec4 F=vec4(0.0);bool roof=abs(id-3.0)<0.5,wall=id<0.5;
   if(abs(n.y)<0.3){bool side=abs(n.x)>abs(n.z);float len=side?d:w;st=vec2(side?(n.x>0.0?0.5*d-L.z:L.z+0.5*d):(n.z>0.0?L.x+0.5*w:0.5*w-L.x),L.y);
-    if(wall){float nb=floor(len/bay+0.5);F=vec4(position.y<=1.001&&off.x==0.0&&off.z==0.0&&len>0.7*bay?len/nb:0.0,${f(FLOOR)},wallH,kind);}}
+    if(wall&&part==0){float nb=floor(len/bay+0.5);F=vec4(position.y<=1.001&&off.x==0.0&&off.z==0.0&&len>0.7*bay?len/nb:0.0,${f(FLOOR)},wallH,kind);}}
   else{vec3 t=cross(vec3(0.0,1.0,0.0),n);t=length(t)<0.01?vec3(1.0,0.0,0.0):normalize(t);st=vec2(dot(L,t),dot(L,cross(n,t)));}
   if(wall){id=wid;col*=wc;}else if(roof){id=rid;col*=rc;}
   float c=cos(iA.w),s=sin(iA.w);vec3 p=vec3(iA.x+c*L.x+s*L.z,iA.y+L.y,iA.z-s*L.x+c*L.z);sway(p,id,mt.y,seed);
@@ -290,16 +327,21 @@ Surf surface(vec3 Vt,vec3 Lt){
     float sm=1.0-smoothstep(0.003,0.006+fw,abs(fract(uv.y/0.6)-0.5)*0.6);S.al*=1.0-0.35*sm*det(0.05);bumpG(S,grad2(uv*9.0,0.4)*0.10*det(0.1));S.mode=2;}
   else if(id==6){float wv=sin(uv.x*520.0)*sin(uv.y*470.0);S.al*=1.0+0.22*wv*det(0.02);S.al*=0.84+0.32*ifb(uv*vec2(2.2,0.7)+seed*17.0);S.al*=1.0+(in2(uv*vec2(60.0,6.0))-0.5)*0.2*det(0.03);bumpG(S,grad2(uv*vec2(4.0,1.2)+seed*5.0,0.4)*0.25*det(0.3));S.ro=0.92;S.mode=1;}
   else if(id==7){vec2 c=floor(uv*1.4);S.al=S.al*0.6+0.004;S.ro=0.04;S.f0=0.14;S.n=normalize(N+T*(h2(c.x,c.y)-0.5)*0.07+B*(h2(c.y,c.x)-0.5)*0.07);S.em=AMBER*uLit*par*(0.5+h2(c.x,c.y+seed*9.0));}
+  else if(id==8&&par<0.0){   // cut faddras tiles and jewels: their own color, lit from within after dark
+    float t=ifb(vP.xz*3.0+vP.y*2.0+seed*9.0);S.al*=0.55*(0.8+0.4*t);S.ro=0.24;S.f0=0.05;S.em=vC*(-par)*(0.06+uGlowK*(0.8+0.25*sin(uTime*1.3+seed*40.0))*(0.7+0.6*t));}
   else if(id==8){   // faddras: red-hot metal seen through a glass cube; mt.y is the cube's edge when its faces start uv at a corner
     float core;vec2 q=uv;if(par>0.0){q=uv-par*0.5-Vt.xy/max(Vt.z,0.25)*par*0.42;core=smoothstep(0.40,0.22,max(abs(q.x),abs(q.y))/par+(in2(q*46.0/max(par,0.05)*0.3+seed*9.0)-0.5)*0.16);}else core=pow(max(dot(N,V),0.0),2.0);
     float heat=in2(q*26.0+vec2(uTime*0.35,seed*9.0))*0.6+in2(q*71.0-uTime*0.23)*0.4;vec3 hot=mix(vec3(0.75,0.035,0.008),vec3(1.0,0.30,0.055),core*smoothstep(0.35,0.75,heat));
     float flick=0.93+0.07*sin(uTime*3.1+seed*40.0)*sin(uTime*7.3+seed*11.0);S.em=hot*(0.18+core*(0.55+1.1*heat))*(1.0+2.2*uGlowK)*flick*(vC.r*0.8+0.2);
     S.al=vec3(0.02,0.008,0.006);S.ro=0.05;S.f0=0.08;if(par>0.0){float e=min(min(uv.x,par-uv.x),min(uv.y,par-uv.y));float rim=1.0-smoothstep(0.012,0.016+fw,e);S.al=mix(S.al,vec3(0.30,0.22,0.10),rim*det(0.05));S.em*=1.0-0.85*rim*det(0.05);}}
   else if(id==9){   // water: still pools ripple, wiverwells (mt.y) circle for ever
-    vec2 g;if(par>0.0){float r=length(uv),a=atan(uv.y,uv.x),ph=a*5.0+r*11.0-uTime*3.4*par,ph2=a*9.0-r*19.0-uTime*5.1*par;vec2 er=uv/max(r,0.02),ea=vec2(-er.y,er.x);g=(er*(cos(ph)*11.0-cos(ph2)*9.0)+ea*(cos(ph)*5.0+cos(ph2)*4.0)/max(r,0.15))*0.0042*smoothstep(0.05,0.3,r);
+    vec2 g;if(par<0.0){   // falling water: white streaks running down (+v)
+      float a=in2(vec2(uv.x*5.0+seed*9.0,uv.y*0.9-uTime*3.1)),b=in2(vec2(uv.x*15.0,uv.y*2.4-uTime*7.0)+in2(uv*2.0)*2.0),s=smoothstep(0.3,0.8,a*0.6+mix(0.5,b,det(0.07))*0.4);
+      S.al=mix(vec3(0.05,0.14,0.17),vec3(0.82,0.88,0.9),s);S.ro=0.3;S.mode=1;}
+    else{if(par>0.0){float r=length(uv),a=atan(uv.y,uv.x),ph=a*5.0+r*11.0-uTime*3.4*par,ph2=a*9.0-r*19.0-uTime*5.1*par;vec2 er=uv/max(r,0.02),ea=vec2(-er.y,er.x);g=(er*(cos(ph)*11.0-cos(ph2)*9.0)+ea*(cos(ph)*5.0+cos(ph2)*4.0)/max(r,0.15))*0.0042*smoothstep(0.05,0.3,r);
       S.al+=vec3(0.10,0.16,0.18)*smoothstep(0.7,1.0,sin(ph+in2(uv*3.0)*3.0))*0.6*det(0.1);}
     else g=grad2(uv*2.1+vec2(uTime*0.35,uTime*0.21),0.35)*0.09+grad2(uv*5.3-vec2(uTime*0.4,-uTime*0.3),0.35)*0.06;
-    bumpG(S,g*det(0.25));S.ro=0.03+0.2*(1.0-det(0.25));S.f0=0.03;}
+    bumpG(S,g*det(0.25));S.ro=0.03+0.2*(1.0-det(0.25));S.f0=0.03;}}
   else if(id==10){vec3 q=vP*7.0;float a=in2(q.xz+q.y*0.73+seed*9.0),b=in2(q.xy*2.7+q.z*1.9);S.al*=mix(1.0,0.35+1.3*a*(0.5+b),det(0.14));S.al*=mix(vec3(1.0),vec3(1.35,1.15,0.6),smoothstep(0.6,0.8,in2(vP.xz*1.3+vP.y+seed))*0.7);
     S.n=normalize(S.n+(vec3(in2(q.yz*1.9),in2(q.zx*1.9+4.0),in2(q.xy*1.9+9.0))-0.5)*1.5*det(0.14));S.ro=0.55;S.mode=1;}
   else if(id==11)leadRoof(S,uv,seed);
@@ -345,10 +387,12 @@ void main(){
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
 export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
-  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0}};
+  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0}};
   const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};
   const cache=new Map(),pair=(key,vs,defines)=>{let p=cache.get(key);if(!p)cache.set(key,p={mat:make(vs,defines),shadow:make(vs,defines,true)});return p};
   const solid=pair('solid',VS,{}),housesAt=level=>pair('houses'+level,HOUSE_VS,{LEVEL:level,HOUSES:1}),h=housesAt(2);
   return {solid:solid.mat,shadow:solid.shadow,houses:h.mat,houseShadow:h.shadow,U,housesAt,instanced:kind=>pair('inst'+kind,VS,{INST:kind}),
+    // a batch of the living: its own animation texture, everything else shared
+    rigged(anim,clips){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
     dispose(){for(const x of own)x.dispose()}};
 }

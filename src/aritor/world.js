@@ -18,7 +18,7 @@ const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),V3=a=>new THREE.Vector3(...a);
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
 
 // ---- what Ari's sky adds to the painted air: laid into the light and the reflections too
-const DRESS=`uniform vec3 uVeil,uDim,uBand,uSunAt;uniform float uStreak,uHorizon;
+const DRESS=`uniform vec3 uVeil,uDim,uBand,uSunAt;uniform float uStreak,uHorizon,uGreen;
 float rn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
 float rfb(vec2 p){return rn(p)*0.52+rn(p*2.03+7.1)*0.27+rn(p*4.1+3.3)*0.14+rn(p*8.3+1.7)*0.07;}
 vec3 dress(vec3 d,vec3 c,float clear){
@@ -36,12 +36,14 @@ vec3 dress(vec3 d,vec3 c,float clear){
     c+=vec3(0.55,0.12,0.03)*uStreak*exp(-y*13.0)*pow(toward,3.0)*0.3;
   }
   c=c*uDim+uVeil*(1.25-0.5*y);
+  // the green haze over the lake by day, which everything far off fades into
+  c*=mix(vec3(1.0),vec3(0.90,1.05,0.94),uGreen*exp(-max(y,0.0)*16.0));
   // the warm band round the horizon in the dark hour, and Kalon's red afterglow
   c+=uBand*exp(-y*uHorizon)*(uStreak>0.001?1.0:0.55+0.45*toward);
   return c;
 }`;
 // ---- the other bodies, drawn on the view only: 0 Kalon, 1 Tomah, 2 Tega, 3 Vando
-const OVER=`uniform vec3 uBody[4],uLitDir[4],uKalonAt;uniform vec4 uDisc;uniform float uKGlow,uEcl,uDayAir,uLowSun;
+const OVER=`uniform vec3 uBody[4],uLitDir[4],uKalonAt;uniform vec4 uDisc;uniform float uKGlow,uEcl,uDayAir,uLowSun,uTwi;
 float bn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float n=dot(i,vec3(1.0,57.0,113.0));vec4 a=fract(sin(n+vec4(0.0,1.0,57.0,58.0))*43758.5453),b=fract(sin(n+113.0+vec4(0.0,1.0,57.0,58.0))*43758.5453);
   return mix(mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y),mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y),f.z);}
 float bfb(vec3 p){return bn(p)*0.55+bn(p*2.1+3.0)*0.29+bn(p*4.3+9.0)*0.16;}
@@ -52,9 +54,9 @@ float disk(vec3 d,vec3 at,float R,float px,out vec3 n,out vec2 q){
 vec3 over(vec3 d,vec3 c,float clear){
   float px=length(fwidth(d))*0.75,land=smoothstep(-0.004,0.006,d.y);vec3 n;vec2 q;
   // the low sun: a great red disk, deeper toward its foot, barred by thin cloud
-  if(uLowSun>0.001){float R=0.021,r=length(d-uSun)/R;float bar=smoothstep(0.55,0.8,bn(vec3(d.y*260.0,d.x*14.0,d.z*14.0)))*smoothstep(0.2,-0.9,(d.y-uSun.y)/R);
-    float m=smoothstep(1.0+px/R,1.0-px/R,r)*land;vec3 k=mix(vec3(1.9,0.055,0.012),vec3(4.6,0.50,0.035),smoothstep(-1.0,0.9,(d.y-uSun.y)/R))*(1.0-0.3*r*r);
-    c=mix(c,mix(k,vec3(0.9,0.09,0.04),bar),m*uLowSun*(0.7+0.3*clear));c+=vec3(0.9,0.09,0.01)*exp(-max(r-1.0,0.0)*2.2)*(1.0-m)*uLowSun*0.45*land;}
+  if(uLowSun>0.001){float R=0.028,r=length(d-uSun)/R;float bar=smoothstep(0.55,0.8,bn(vec3(d.y*260.0,d.x*14.0,d.z*14.0)))*smoothstep(0.2,-0.9,(d.y-uSun.y)/R);
+    float m=smoothstep(1.0+px/R,1.0-px/R,r)*land;vec3 k=mix(vec3(0.42,0.004,0.002),vec3(1.15,0.065,0.006),smoothstep(-1.0,0.9,(d.y-uSun.y)/R))*(1.0-0.3*r*r);
+    c=mix(c,mix(k,vec3(0.45,0.035,0.02),bar),m*uLowSun*(0.85+0.15*clear));c+=vec3(0.9,0.09,0.01)*exp(-max(r-1.0,0.0)*2.2)*(1.0-m)*uLowSun*0.45*land;}
   // by day the air in front of a body adds its own light to it
   vec3 air=min(c,vec3(0.7))*uDayAir;
   // Vando: a blue point
@@ -70,7 +72,7 @@ vec3 over(vec3 d,vec3 c,float clear){
       vec3 k=mix(vec3(0.085,0.030,0.160),vec3(0.230,0.095,0.350),t)*(1.0+cr*0.5);
       // the Eye: a great dark crater with a bright rim and a peak at its middle
       float e=length(q-vec2(-0.26,0.20));k=mix(k,vec3(0.030,0.008,0.065),smoothstep(0.34,0.28,e));k+=vec3(0.30,0.16,0.42)*exp(-pow((e-0.35)/0.05,2.0))+vec3(0.32,0.18,0.45)*exp(-e*e/0.004);
-      k*=(0.12+lit*2.6)*(0.55+0.45*sqrt(max(1.0-dot(q,q),0.0)));c=mix(c,k+air,m*clear*land);}}
+      k*=(0.12+lit*2.6)*(0.55+0.45*sqrt(max(1.0-dot(q,q),0.0)));c=mix(c,k+air,m*max(clear,0.6*uTwi)*land);c+=vec3(0.30,0.11,0.60)*uTwi*exp(-max(r-1.0,0.0)*0.9)*0.3*(1.0-m)*land;}}
   // Kalon: a ruby world with dark seas, burning dully of itself; in the dark hour it stands before the sun
   {float R=max(uDisc.x,px*1.5),r=length(d-uKalonAt)/R,m=disk(d,uKalonAt,R,px,n,q);float e2=uEcl*uEcl*uEcl*uEcl;
     c+=vec3(0.50,0.030,0.012)*uKGlow*(exp(-max(r-1.0,0.0)*1.9)*0.22+exp(-r*0.3)*0.04)*(1.0-m)*clear*land*(1.0-uDayAir*0.7);
@@ -80,7 +82,7 @@ vec3 over(vec3 d,vec3 c,float clear){
       c=mix(c,body*(1.0-e2*0.985)+air*(1.0-e2),m*max(clear,uEcl)*land);}
     // the ring of fire and the corona round it
     if(e2>0.001){float a=atan(q.y,q.x),o=max(r-1.0,0.0);float ray=0.55+0.45*bn(vec3(cos(a)*5.0,sin(a)*5.0,1.0))+0.4*bn(vec3(cos(a)*13.0,sin(a)*13.0,4.0));
-      float ring=exp(-pow((r-1.0)/max(0.035,px/R),2.0));c+=(vec3(3.2,0.20,0.07)*ring+(vec3(1.0,0.22,0.16)*exp(-o*3.2)*ray*0.62+vec3(0.55,0.20,0.34)*exp(-o*0.9)*ray*ray*0.12)*(1.0-m))*e2*land*(0.3+0.7*clear);}}
+      float ring=exp(-pow((r-1.0)/max(0.035,px/R),2.0));c+=(vec3(5.0,0.32,0.10)*ring+(vec3(1.0,0.20,0.13)*exp(-o*2.2)*ray*0.95+vec3(0.55,0.20,0.34)*exp(-o*0.9)*ray*ray*0.12)*(1.0-m))*e2*land*(0.3+0.7*clear);}}
   return c;
 }`;
 
@@ -92,7 +94,7 @@ function lookOf(S){
   const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=kal>tom;
   const moon=V3((red?B.kalon:B.tomah).dir);if(moon.y<0.12){moon.y=0.12;moon.normalize()}
   const L={el:S.sun.el,sun,moon,moonE:(day?0:0.075)*Math.max(0.35,red?kal:tom),tint:V3(red?KALON_KEY:NIGHT_KEY),day,
-    night,lamp:S.lamp*(1-0.45*S.shade),glowK:S.lamp*(1-0.5*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:1),
+    night,lamp:S.lamp*(1-0.45*S.shade),glowK:S.lamp*(1-0.5*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:dusk?0.45:1),
     streak:S.hour===0?1:dusk?0.5:S.hour===5?0.12:0,
     veil:V(0.0032,0.0019,0.0064).multiplyScalar(night*(1-0.5*ecl)),
     dim:V(1,1,1).lerp(V(0.105,0.040,0.080),ecl),
@@ -102,16 +104,19 @@ function lookOf(S){
     kalon:V3(B.kalon.dir),tomah:V3(B.tomah.dir),tega:V3(B.tega.dir),vando:V3(B.vando.dir),
     litK:V3(B.kalon.litDir),litT:V3(B.tomah.litDir),litG:V3(B.tega.litDir),
     // drawn a little larger than life where life would be a speck
-    disc:new THREE.Vector4(B.kalon.diamDeg,B.tomah.diamDeg*2.6,0.22,0.06).multiplyScalar(Math.PI/360),
+    disc:new THREE.Vector4(B.kalon.diamDeg*(1+1.2*ecl),B.tomah.diamDeg*(2.6+6*(dusk?1:0)),0.22,0.06).multiplyScalar(Math.PI/360),
     kglow:glow,ecl,dayAir:day?smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75:dusk?0.2:0,
     // the sun's color on the disk, and on the ground
-    disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.34,0.22,0.30).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(1,0.34,0.30),ecl),
-    haze:ecl>0?0.45:S.winter?0.5:0.42,
+    disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
+    green:day&&ecl<=0?1-0.6*low:0,
+    twilight:dusk?V(0.13,0.09,0.21):night>0.5&&!day?V(0.022,0.017,0.045):V(0,0,0),
+    twi:dusk?1:0,
+    haze:ecl>0?0.3:!day||dusk?0.07:S.winter?0.5:0.42,
     expHi:day?lerp(ecl>0?2.2:13,2.3,low):dusk?3.4:4.2,
     cool:night>0.5&&!day?V(0.97,0.93,1.13):S.winter?V(0.955,0.99,1.06):V(0.975,1.0,1.035),
     warm:day&&low>0.5?V(1.08,0.99,0.91):night>0.5?V(1.05,0.975,0.99):S.winter?V(1.015,1.0,0.985):V(1.035,1.0,0.955),
     sat:1.4-0.12*ecl,
-    fogCol:V(0.16,0.19,0.25).multiplyScalar(night>0.8?0.14:dusk?0.45:ecl>0?0.2:0.9),
+    fogCol:V(0.16,0.19,0.25).multiplyScalar(night>0.8?0.32:dusk?0.45:ecl>0?0.2:0.9),
   };
   return L;
 }
@@ -182,8 +187,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.maps=maps;
   begin();
   const light=W.light=createLight(Q.shadow),U=light.U;U.uGlowK={value:0};
-  const skyU={uVeil:{value:V()},uDim:{value:V(1,1,1)},uBand:{value:V()},uSunAt:{value:V(-1,0,0)},uStreak:{value:0},uHorizon:{value:13}};
-  const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0}};
+  const skyU={uVeil:{value:V()},uDim:{value:V(1,1,1)},uBand:{value:V()},uSunAt:{value:V(-1,0,0)},uStreak:{value:0},uHorizon:{value:13},uGreen:{value:0}};
+  const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0},uTwi:{value:0}};
   const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:11,sunSize:0.0135,dress:{glsl:DRESS,uniforms:skyU},over:{glsl:OVER,uniforms:bodyU}});
   const tex=W.tex=createTextures(renderer,Q.tex);await compile();
   for(let i=0;i<tex.count;i++){tex.bake(i);await ease(0.32+0.1*i/tex.count,'ground')}
@@ -203,7 +208,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   // ---- the hour
   let now=null,next=null,cur={},mixK=1,seenPaint=0;
   const coverTo=L=>{sky.U.uCover.value=L.cover};
-  const dressWith=L=>{skyU.uVeil.value.copy(L.veil);skyU.uDim.value.copy(L.dim);skyU.uBand.value.copy(L.band);skyU.uSunAt.value.copy(L.sun);skyU.uStreak.value=L.streak;skyU.uHorizon.value=L.horizon};
+  const dressWith=L=>{skyU.uVeil.value.copy(L.veil);skyU.uDim.value.copy(L.dim);skyU.uBand.value.copy(L.band);skyU.uSunAt.value.copy(L.sun);skyU.uStreak.value=L.streak;skyU.uGreen.value=L.green;skyU.uHorizon.value=L.horizon};
   const keyOf=(L,sunCol,moonCol,o)=>{if(!L.day)return o.copy(moonCol);o.copy(sunCol).multiply(L.keyTint);
   // a low sun is redder than the eye believes: ease it toward a warm white
   const y=o.x*0.35+o.y*0.55+o.z*0.1;return o.lerp(V(y*1.5,y,y*0.7),L.soft).multiplyScalar(L.keyK)};
@@ -224,16 +229,16 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     if(keyDir.lengthSq()<1e-4)keyDir.y=1;keyDir.normalize();// the key stands a little higher than the sun itself, or flat ground at sunset would get nothing
     if(keyDir.y<0.11){keyDir.y=0.11;keyDir.normalize()}
     U.uSunDir.value.copy(keyDir);U.uSunCol.value.copy(keyCol);
-    U.uSH.value[0].addScaledVector(cur.veil,4.2).add(cur.extra).add(cur.fill);
+    U.uSH.value[0].addScaledVector(cur.veil,4.2).add(cur.extra).add(cur.fill).add(cur.twilight);
     dressWith(cur);
     bodyU.uBody.value[0].copy(cur.kalon);bodyU.uBody.value[1].copy(cur.tomah);bodyU.uBody.value[2].copy(cur.tega);bodyU.uBody.value[3].copy(cur.vando);
     bodyU.uKalonAt.value.copy(cur.kalon);bodyU.uLitDir.value[0].copy(cur.litK);bodyU.uLitDir.value[1].copy(cur.litT);bodyU.uLitDir.value[2].copy(cur.litG);
-    bodyU.uDisc.value.copy(cur.disc);bodyU.uKGlow.value=cur.kglow;bodyU.uEcl.value=cur.ecl;bodyU.uDayAir.value=cur.dayAir;bodyU.uLowSun.value=cur.lowSun;
+    bodyU.uDisc.value.copy(cur.disc);bodyU.uKGlow.value=cur.kglow;bodyU.uEcl.value=cur.ecl;bodyU.uDayAir.value=cur.dayAir;bodyU.uLowSun.value=cur.lowSun;bodyU.uTwi.value=cur.twi;
     // the sun's disk: a great red one by the water, white-gold high up
     const sc=(mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),cur.disk).multiplyScalar((1-cur.ecl)*(1-cur.lowSun)/3500);
     sky.look(cur.sun,disk,moonShow.set(0,0,0),0);
-    U.uLampK.value=cur.lamp*1.5;U.uGlowK.value=cur.glowK;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
-    U.uFogK.value.set(0.011*cur.mist,7,0.017,0.8);U.uFogCol.value.copy(cur.fogCol);
+    U.uLampK.value=cur.lamp*0.48;U.uGlowK.value=cur.glowK*0.1;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
+    U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
     Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});
     const pf=post.passes.pF.u;pf.uCool.value.copy(cur.cool);pf.uWarm.value.copy(cur.warm);pf.uSat.value=cur.sat;post.passes.pE.u.uKeyHi.value=cur.expHi;
     const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);fill.intensity=1;
@@ -241,7 +246,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   // at once, behind the loading screen
   W.setSky=async state=>{begin();W.state=state;W.ask=null;const L=aim(lookOf(state));
     for(;;){const quiet=slice()<12,d=bake(L,quiet?1:4,quiet);if(d){if(quiet){end();await sky.reading;begin()}break}end();await breathe(0.66+0.2*sky.part,'sky');begin()}
-    sky.fade=1;capture(L);now=L;next=null;mixK=1;seenPaint=sky.painted;cur={};relight();lampTick=0;post.cut();end()};
+    sky.fade=0.999;sky.tick(1,W.time);sky.tick(0,W.time);capture(L);now=L;next=null;mixK=1;seenPaint=sky.painted;cur={};relight();lampTick=0;post.cut();end()};
   // during play: a few tiles of the new sky each frame, then five seconds of change
   W.goSky=state=>{W.state=state;W.ask=lookOf(state)};
   W.changing=()=>!!W.ask||!!next;
@@ -256,7 +261,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   // ---- lanterns: the twelve nearest are real lamps
   let lamps=[],lampTick=0;
   // a flat list of x,y,z,yaw (the plan's lanterns) or an array of [x,y,z,strength]
-  W.lampsFrom=list=>{lamps=[];if(!list)return;if(typeof list[0]==='number')for(let i=0;i<list.length;i+=4)lamps.push([list[i],list[i+1],list[i+2],1]);else lamps=list.map(l=>[l[0],l[1],l[2],l[3]??1]);lampTick=0};
+  W.lampsFrom=list=>{lamps=[];if(!list)return;if(typeof list[0]==='number')for(let i=0;i<list.length;i+=4)lamps.push([list[i],list[i+1]+2.55,list[i+2],1]);else lamps=list.map(l=>[l[0],l[1],l[2],l[3]??1]);lampTick=0};
   W.lampsFrom(plan.lanterns);
   const near=[];
   const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
@@ -265,11 +270,14 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   U.uLampCol.value.set(...PALETTE.faddras).multiplyScalar(1.5);
 
   const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),jVP=new THREE.Matrix4(),jInv=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=V(),eye=V();
+  W.wind={v:U.uWindV.value,gust:0.5};
   W.updaters=[];W.beforeShadow=[];W.beforeView=[];
   W.render=(cam,dt,width,height,target=null)=>{
     begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));const fresh=post.resize(w,h);
     W.time+=dt;W.frame++;const t=W.time;U.uTime.value=t;U.uFrame.value=W.frame;
     advance(dt);
+    // the wind off the lake: its way is uWindV, which cloth and leaves sway by (it must hold still, their gusts scroll along it); the strength rises and falls
+    W.wind.gust=clamp(0.55+0.3*Math.sin(t*0.23)+0.2*Math.sin(t*0.71+1.3),0,1);
     cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
     prj.copy(cam.projectionMatrix);VP.multiplyMatrices(prj,cam.matrixWorldInverse);invVP.copy(VP).invert();
     const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);

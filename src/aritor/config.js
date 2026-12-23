@@ -17,6 +17,9 @@ export const QUALITY={
   high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:300,mid:1200,build:3.5,keep:110,crowd:55,levels:10},
 };
 
+// how much of the crowd is out at each step of the dial: Sunset, Dusk, Night, Eclipse, Midday, Late afternoon
+export const CROWD_BY_HOUR=[1,0.65,0.28,0.55,0.85,1];
+
 // style defaults the book leaves open (linear albedo)
 export const PALETTE={
   marble:[[0.74,0.71,0.65],[0.70,0.64,0.55],[0.78,0.76,0.73]],
