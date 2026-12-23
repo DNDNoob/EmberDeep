@@ -67,19 +67,45 @@ const LASTS={adamant:300,welded:90,soft:35,interlocked:30,fiber:14,waxy:4,fused:
 const BRITTLE=new Set(['fused','crystal']);
 const MELT_FLOOR=65;   // nothing in the open air of the valley melts in your hand (ice included): it takes a heat source
 
+// How much the object as a whole can take: the weakest blocks it cannot do without. Going up from the weakest grade, the first one whose loss (with
+// all weaker ones) would leave no way from the grip to the working end is the limit. Weaker blocks off that path are only trimmings.
+function loadPath(cells,y0,y1){
+  const lasts=name=>LASTS[matOf(name).grip]??4;
+  for(const t of [...new Set([...cells.values()].map(lasts))].sort((a,b)=>a-b)){
+    const strong=new Map([...cells].filter(([,m])=>lasts(m)>t));
+    const held=strong.size?reach(strong,[...strong.keys()].filter(k=>cellAt(k)[1]===y0)):new Set();
+    if([...held].some(k=>cellAt(k)[1]>=y1-1))continue;
+    return{tough:t,brittle:[...cells.values()].some(m=>lasts(m)===t&&BRITTLE.has(matOf(m).grip)),
+      weak:[...cells].filter(([,m])=>lasts(m)<t).map(([k,name])=>({k,name,lasts:lasts(name)}))};
+  }
+  return{tough:0,brittle:false,weak:[]};
+}
+
+// One swing's wear on the trimmings: now and then the farthest weak block chips off (the weaker it is, the sooner), with whatever hung on it.
+// Changes `obj.cells`; returns what came off.
+export function wear(obj,s){
+  obj.used=(obj.used||0)+1;
+  const due=s.weak.filter(w=>obj.cells.has(w.k)&&obj.used%Math.max(1,w.lasts)===0);
+  if(!due.length)return new Map();
+  due.sort((a,b)=>cellAt(b.k)[1]-cellAt(a.k)[1]||a.k-b.k);
+  const off=new Map([[due[0].k,due[0].name]]);
+  obj.cells.delete(due[0].k);
+  for(const [k,m] of trim(obj.cells))off.set(k,m);
+  return off;
+}
+
 // Everything an object does, from its blocks alone.
 export function stats(cells){
   const n=cells.size;
-  if(!n)return{blocks:0,mass:0,height:0,power:0,edge:0,swing:0.3,reach:2.8,radius:0.2,hits:0,sharp:0,brittle:false,crumbles:false,flammable:false,melts:null,holds:0,word:'nothing',head:null,label:'Nothing'};
+  if(!n)return{blocks:0,mass:0,height:0,power:0,edge:0,swing:0.3,reach:2.8,radius:0.2,hits:0,sharp:0,brittle:false,crumbles:false,flammable:false,melts:null,holds:0,weak:[],word:'nothing',head:null,label:'Nothing'};
   const y0=lowest(cells),y1=highest(cells),height=y1-y0+1;
-  let mass=0,head=null,best=-1,tough=Infinity,brittle=false,flammable=false,melts=null;
+  let mass=0,head=null,best=-1,flammable=false,melts=null;
+  const {tough,brittle,weak}=loadPath(cells,y0,y1);
   const layers=new Array(height).fill(0),end=[];
   for(const [k,name] of cells){
     const m=matOf(name),[x,y,z]=cellAt(k);
     mass+=m.density*BLOCK.liters;
     layers[y-y0]++;
-    tough=Math.min(tough,LASTS[m.grip]??4);
-    if(BRITTLE.has(m.grip))brittle=true;
     if(m.flammable)flammable=true;
     if(m.up&&MATERIALS[MAT[m.up.to]].phase!=='solid'&&MATERIALS[MAT[m.up.to]].phase!=='powder'){const at=Math.max(m.up.at,MELT_FLOOR);if(melts==null||at<melts)melts=at}
     // the working end: the top two layers, away from the grip
@@ -97,7 +123,7 @@ export function stats(cells){
   const holds=cavity(cells).length;
   const word=holds>=8?'vessel':holds?'scoop':sharp>=0.6?(height<5?'shard':width>=4?'pick':'blade'):height>=4?'club':'lump';
   return{blocks:n,mass,height,power,edge:best,swing:clamp(0.18+mass*0.025,0.18,0.95),reach:2.8+height*0.17,radius:0.2+0.035*Math.min(3,width),
-    hits,sharp,brittle,crumbles,flammable,melts,holds,word,head,label:matOf(head).label+' '+word};
+    hits,sharp,brittle,crumbles,flammable,melts,holds,weak,word,head,label:matOf(head).label+' '+word};
 }
 
 // supplies the blocks are made of: {material: handfuls}

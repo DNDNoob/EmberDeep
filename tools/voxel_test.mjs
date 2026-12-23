@@ -12,7 +12,7 @@ import {COMPOUNDS} from '../src/voxel/chem/compounds.js';
 import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
 import {buildValley,createPack,createCrucible,voxelSize,RECIPES,createShaper,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
 import {mulberry32} from '../src/lib/rng.js';
-import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,STARTERS} from '../src/voxel/objects.js';
+import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,wear,STARTERS} from '../src/voxel/objects.js';
 
 const VS=0.25;
 let passed=0;
@@ -287,6 +287,20 @@ test('the same blade behaves by its material',()=>{
   assert.ok(glass.brittle&&ice.brittle&&!steel.brittle&&!wood.brittle);
   assert.ok(wood.flammable&&!steel.flammable);
   assert.ok(ice.melts<100&&steel.melts>1000&&wood.melts==null);
+});
+test('toughness follows the load path from the grip to the working end, not the weakest block anywhere',()=>{
+  const steel=blade('steel'),trimmed=starter('blade','steel');
+  trimmed.set(key(3,4,4),'wood');trimmed.set(key(5,3,5),'wood');
+  const s=stats(trimmed);
+  assert.equal(s.hits,steel.hits,'decorative wood does not weaken a steel blade');assert.equal(s.weak.length,2);assert.ok(!s.brittle);
+  const jointed=starter('blade','steel');jointed.set(key(4,2,4),'wood');   // the only way up runs through it
+  assert.ok(stats(jointed).hits<20&&!stats(jointed).weak.length,'a wooden neck is the limit');
+  const handle=starter('blade','steel');for(const k of [key(4,0,4),key(4,1,4)])handle.set(k,'glass');
+  assert.ok(stats(handle).hits<=4&&stats(handle).brittle,'so is a glass grip');
+  // trimmings chip off one at a time as it is used; the blade stays
+  const obj={cells:new Map(trimmed),hits:s.hits};let chips=0;
+  for(let i=0;i<60;i++){const off=wear(obj,stats(obj.cells));assert.ok(off.size<=1);chips+=off.size}
+  assert.equal(chips,2);assert.equal(obj.cells.size,trimmed.size-2);assert.ok(![...obj.cells.values()].includes('wood'));
 });
 test('mud and sand fall apart at once, and a longer piece reaches farther',()=>{
   for(const m of ['mud','sand','dirt']){const s=blade(m);assert.ok(s.crumbles&&s.hits===0,m)}

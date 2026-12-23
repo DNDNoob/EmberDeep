@@ -6,6 +6,7 @@ import {MATERIALS,AIR,AMBIENT} from './materials.js';
 export const CHUNK=16;
 export const LOOSE=1;    // came loose: falls like rubble even though its material holds a shape
 export const THROWN=2;   // placed by the player
+export const SETTLED=4;  // came to rest as part of a fallen piece: it holds together, so resting anywhere holds all of it up (bodies.js)
 const SPAN_CAP=250;
 
 export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
@@ -138,6 +139,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
       around(i,(x,y,z,dy)=>{
         const j=x+sx*(z+sz*y),jid=G.ids[j];
         if(!holds(jid)||region.has(j))return;
+        if(dy<0&&(G.flags[i]&SETTLED)){reach(i,0);return}
         if(y<columnTop(cols,x,z)){if(dy<0)reach(i,0);else if(span>=1)reach(i,1)}
         else if(q>=head&&MATERIALS[jid].phase==='solid'&&!(G.flags[j]&LOOSE))reach(i,0);
       });
@@ -149,6 +151,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
         const bond=MATERIALS[G.ids[i]].bond;
         around(i,(x,y,z,dy)=>{
           const j=x+sx*(z+sz*y);if(!region.has(j))return;
+          if(G.flags[i]&G.flags[j]&SETTLED){reach(j,c);return}   // one fallen piece
           const nb=MATERIALS[G.ids[j]].bond,fresh=nb<bond;
           if(dy===1){reach(j,fresh?0:c);return}   // resting on something that holds
           const cost=fresh?1:c+1;
@@ -156,13 +159,14 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
         });
       }
     }
-    let fell=0;
+    const fell=[];
     for(const [i,cost] of region){
       if(cost!==Infinity)continue;
       const [x,y,z]=G.xyz(i);
-      G.flags[i]|=LOOSE;G.wake(x,y,z);fell++;
+      G.flags[i]=(G.flags[i]|LOOSE)&~SETTLED;G.wake(x,y,z);fell.push(i);
     }
-    return fell;
+    G.fallen=fell;
+    return fell.length;
   };
   // world building: of `seeds` (by default every solid), the ones nothing holds up. Changes nothing.
   G.unsupported=(seeds=null)=>{
@@ -178,8 +182,9 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   // run the pending support pass, if any
   G.settle=()=>{
     if(!G.loosened.length)return 0;
-    const seeds=G.loosened.splice(0,4000);
-    return G.support(seeds);
+    const seeds=G.loosened.splice(0,4000),n=G.support(seeds);
+    if(n)G.onLoose?.(G.fallen,seeds);   // rigid bodies take what holds together (bodies.js); the rest crumbles
+    return n;
   };
   return G;
 }
