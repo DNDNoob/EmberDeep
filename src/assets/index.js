@@ -16,6 +16,7 @@ import * as K from './market.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
+import * as VM from './voxel-made.js';
 import * as W from './factory.js';
 import * as V from './voxel.js';
 import * as M from './hamlet.js';
@@ -142,7 +143,9 @@ export const ASSETS = {
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   'room-builder-door': {group: 'prop', build: (o = {}) => R.roomBuilderDoorModel(o), note: 'the lobby Room Builder door: stone surround, wooden leaf with handle, a status lamp, a screen mount and a threshold; pose(t,{state:\'idle\'|\'building\'|\'ready\'}); setLamp(state) (src/assets/room-door.js)'},
   'voxel-workbench': {group:'prop',build:()=>VX.voxelWorkbenchModel(),note:'workbench built of little cubes with a pixel-lettered recipe board; userData.show({rows,selected,lines})'},
-  'voxel-club': {group:'prop',build:()=>VX.voxelClubModel(),note:'knobbly wooden club built of little cubes; grip at the origin'},
+  'voxel-object': {group:'prop',build:()=>VM.voxelObjectModel(),note:'anything built from little blocks of any material, grip at the origin; userData.fill(cells,{size,grip,liquid,burning})'},
+  'voxel-shaping-bench': {group:'prop',build:()=>VM.voxelShapingBenchModel(),note:'table with a 10x10x10 block volume and a pixel board of pads; userData.pick(origin,dir,cells), show({cells,aim,hand,stats,lines})'},
+  'voxel-pouch': {group:'prop',build:()=>VM.voxelPouchModel(),note:'open tray of up to six heaps or objects with pixel labels; userData.show({items,cursor,page,pages})'},
   'voxel-handful': {group:'prop',build:()=>VX.voxelHandfulModel(),note:'heap of little cubes held in a hand; userData.fill(color,0..1)'},
   'voxel-element-table': {group:'prop',build:()=>VX.voxelElementTableModel(),note:'periodic table wall chart, 3.6 m, pixel-drawn; userData.pick(origin,dir) -> {dist,z}, userData.show({aim})'},
   'voxel-crucible': {group:'prop',build:()=>VX.voxelCrucibleModel(),note:'crucible on a stand with a slate and FUSE / EMPTY pads; userData.pick, show({formula,result,hand,aim}), fill(color,0..1)'},

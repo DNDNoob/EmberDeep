@@ -270,6 +270,9 @@ A new room gets this for free if its `build(ctx)` keeps to its scene:
 - Put no elements on the page, ask for no microphone and start no timers or network calls in the build; do that on the first
   `update` instead. Read the player's state (gems, hearts, party) when you need it, not once in the build.
 
+A room whose build depends on something that can change before the player walks in (the pixel valley's voxel size, once a run is shared) gives its
+state a `stale()` that says so; a stale preload is thrown away and built again.
+
 A room that cannot keep to this sets `preload:false` in its descriptor and is built when the player walks in (the Mosquito
 Outpost does, for its panel). `node tools/door_preload_test.mjs` builds every room ahead and checks that it stays quiet and opens
 as built.
