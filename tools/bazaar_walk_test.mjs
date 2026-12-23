@@ -90,9 +90,9 @@ const settle=async()=>{await new Promise(r=>setTimeout(r,0));frame()};
 // Sir Pellam's coffin answers only in Dead, three questions a visit
 route('to the coffin',[[-30,-35.2]]);lookAt(-30,0.8,-36.6);press();assert.equal(S.station,'pellam','the coffin opens straight into talking');
 assert.ok(text().includes('Speak in: ◀ Dead'),'with the tome, the talk starts in Dead');
-for(let i=0;i<12&&!text().includes('Speak in: ◀ Worldspeech');i++){S.sel=4;key('navRight')}
+for(let i=0;i<12&&!text().includes('Speak in: ◀ Worldspeech');i++){S.sel=6;key('navRight')}
 choose('Ask about themselves');assert.ok(S.act.includes('silent'),'spoken to in Worldspeech, the coffin stays silent');
-for(let i=0;i<12&&!text().includes('Speak in: ◀ Dead');i++){S.sel=4;key('navRight')}
+for(let i=0;i<12&&!text().includes('Speak in: ◀ Dead');i++){S.sel=6;key('navRight')}
 choose('Ask about themselves');await settle();
 assert.ok(S.line.includes('overdue')&&S.act.includes('coffin'),'in Dead, Sir Pellam answers: '+S.line+' / '+S.act);
 assert.ok(text().includes('2 questions left'),'one question used');key('back');
@@ -271,6 +271,22 @@ assert.ok(app('lib:spells').includes('Searing Brand')&&app().includes('Magic Mis
 assert.ok(app('lib:mobs').includes('Gravel')&&app().includes('Glass Scorpion'),'Gravel, fought, and the caged beasts, seen');
 assert.ok(app('lib:abilities').includes('Use Item'),'abilities are rules everyone can read');
 assert.ok(app('page:sheet').includes('Story')&&app().includes('Won a sandcastle contest'),'the sheet shows the story');
+
+// Gossip: Gravel saw the bout and it is news; Ossi passes something on when asked (or keeps it to herself on a poor roll);
+// her profile and the web of who knows whom fill in; the People page on the phone shows the web
+const G=saved.bazaar.gossip;
+assert.ok(Object.values(G.news).some(n=>/in the pit/.test(n.t))&&G.knows.gravel?.length,'Gravel saw the bout, and it is news');
+assert.ok(G.met.gravel>=1&&G.met.vernon>=1,'meeting people counts toward their profiles');
+route('to Ossi',[[0,-11],[-2.2,-11]]);lookAt(-3.9,1.4,-11);press();assert.equal(S.station,'ossi','Ossi\'s stall opens');
+choose('Talk…');choose('Ask for gossip');await settle();
+assert.ok(/told me|Have you heard|Nothing new/.test(S.line)||/keeps it to themselves/.test(S.sub),'Ossi answers when asked for gossip: '+S.line+' / '+S.sub);
+choose('Their profile');assert.ok(text().includes('Ossi Dunewalk')&&text().includes('met 1 time')&&hud.includes('<svg'),'her profile shows, with her part of the web');
+key('back');key('back');
+const pp=app('page:people');
+assert.ok(phoneApp.render().includes('<svg')&&pp.includes('Gravel')&&pp.includes('Vernon'),'the People page draws the web of everyone met');
+assert.ok(app('person:gravel').includes('the huge, gentle pit fighter'),'a profile opens on the People page');
+for(let i=0;i<3;i++){S.t+=41;frame()}
+assert.ok(saved.bazaar.gossip.round>=3,'gossip goes round while you are in the market');
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

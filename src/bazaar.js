@@ -5,7 +5,9 @@
 // By the caravan yard's fire, the Storyteller has the Dungeon AI make an episode from a prompt (src/market-episodes.js): new people in the yard,
 // treasures, a villain for the pit, a quest, and a place the Room Builder builds, reached through the blue tent.
 // The town: the long street from the door, the plaza with the well and the pit, an alley west to the library square, an alley east to the
-// oasis garden, and the open gate south onto the caravan yard. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
+// oasis garden, and the open gate south onto the caravan yard.
+// Gossip (src/gossip.js, src/market-gossip.js): everyone here has a profile that grows as you meet them, a web of ties to the
+// others, and news they pass along it; leads in that news tell you about the board's jobs and how to finish them. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
@@ -22,12 +24,14 @@ import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languag
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
-  startBout,boutAction,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
+  startBout,boutAction,d20,statMod,nudgeFeeling,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
 import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
 import {makeEpisode,planEpisode,revisePlan,cleanPlan,PLAN_STEPS,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary,narrate} from './market-episodes.js';
 import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
+import {gossipWeb,cleanGossip,webSvg} from './gossip.js';
+import {marketBook,addCast,dropCast,lampRumor} from './market-gossip.js';
 import {createSky} from './market-skies.js';
 import {createRoomBuild} from './room-builder/build.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
@@ -652,6 +656,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const C=D.crawler;
   if(!C.made&&!C.points){C.points=Object.fromEntries(STATS.map(s=>[s,2]));C.base=baseFromPoints(C.points);delete C.rerolls}   // an unsigned page from before ability points
   const save=()=>{if(A.watching)return;o.save?.(SAVE_KEY,D);o.save?.(CRAWLER_KEY,C)};
+  let GW=null;   // the market's gossip (set up once the stations and any episode are in place)
   drawBoard();
 
   /* ---------- the stations ---------- */
@@ -771,6 +776,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     N.nudged=S.t;N.nudges++;narrateNow('stuck');
   }
   function endEpisode(fresh){
+    // the cast leaves the gossip web too; a new story's cast starts with clean profiles (the ids are reused)
+    if(GW){const ids=EP.npcs.map(n=>n.id);dropCast(GW.book,ids);if(fresh)GW.drop(ids)}
     for(const n of EP.npcs){n.p.g.removeFromParent();folk.splice(folk.indexOf(n.p),1);const k=solidC.indexOf(n.solid);if(k>=0)solidC.splice(k,1);delete STATIONS[n.id];delete PERSONAS[n.id]}
     EP.npcs=[];
     disposePlace();
@@ -789,6 +796,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       STATIONS[id]={x:x+Math.sin(face)*1.1,z:z+Math.cos(face)*1.1,r:1.8,at:[x,1.4,z],who:p,voice:'bazaar_ep_'+P.name.toLowerCase().replace(/[^a-z]+/g,'_'),pid:id,talkOnly:true,episode:true};
       EP.npcs.push({id,p,solid});
     });
+    if(GW&&!A.watching)GW.seed(addCast(GW.book,ep.npcs,ep));
     if(fresh){takeQuest(C,'ep-quest');discover(C,'mobs',ep.mob.id,SEEN);for(const it of ep.items)discover(C,'items',it.id,SEEN)}
     drawBoard();
     N.progress=S.t;N.nudges=0;N.line='';
@@ -1015,13 +1023,74 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   {const p=cleanPlan(D.plan);EP.plan=p;if(!p)D.plan=null}
   {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
+  /* ---------- Gossip (src/gossip.js; the market's book is src/market-gossip.js) ---------- */
+  // Everyone here has a profile that grows each visit you talk with them (a line of their story, a tie, then their nature),
+  // and a web of ties to the others. What they see and what you tell them passes along those ties a round at a time: one
+  // round every GOSSIP_ROUND seconds while you are here, and a few to catch up for the time you were away. Each one's nature
+  // (talker or shy, tight-lipped, memory, wits, charm) decides how much they pass on, fish out of others and keep.
+  // Leads in the news tell you about the board's jobs and how to finish them. It all saves with the market (D.gossip).
+  const GOSSIP_ROUND=40;
+  {
+    const book=marketBook(Object.fromEntries(Object.entries(PERSONAS).filter(([,P])=>!P.episode)));
+    const cast=EP.ep?addCast(book,EP.ep.npcs,EP.ep):[];
+    D.gossip=cleanGossip(D.gossip,book);
+    GW=gossipWeb(book,D.gossip,{rng:dice,crawler:()=>C.name,
+      skip:it=>it.lead&&it.q&&questState(C,it.q)==='paid'});   // a lead for a job already paid is old news
+    if(!A.watching){
+      GW.seed(book.rumors);GW.seed(cast);
+      // the brass lamp: whoever stands nearest its hiding spot saw it set down; older sightings no longer hold
+      const i=LAMP_SPOTS.indexOf(lampSpot),r=lampRumor(i);
+      GW.forget(k=>!k.startsWith('lead-lamp-spot-')||k===r.key);
+      const near=nearestPerson(lampSpot[0],lampSpot[1]);if(near)GW.learn(near,r);
+    }
+  }
+  function nearestPerson(x,z){
+    let best=null,bd=Infinity;
+    for(const st of Object.values(STATIONS)){if(!st.pid||st.episode)continue;const d=Math.hypot(st.at[0]-x,st.at[2]-z);if(d<bd){bd=d;best=st.pid}}
+    return best;
+  }
+  // someone saw something: they know it first hand, and it starts going round. Kind or unkind news about you (tone) nudges
+  // how the people who hear it later feel about you.
+  function witness(id,text,{key='',tone=0}={}){
+    if(!GW||A.watching||!PERSONAS[id])return;
+    GW.learn(id,{key:key||text.toLowerCase(),text,about:'crawler',tone});save();
+  }
+  function gossiped(list){
+    for(const {to,n} of list){const it=D.gossip.news[n],P=PERSONAS[to];
+      if(it?.a==='crawler'&&it.tone&&P)nudgeFeeling(C,P.merchant||to,it.tone)}
+  }
+  const shortOf=pid=>GW?GW.shortOf(pid):PERSONAS[pid]?.name||'';
+  // the crawler heard a piece of news: what it shows them, and any job it is a lead for
+  function heardNews(pid,news){
+    const it=news.item,notes=[];
+    if(news.tie)notes.push('Now you know: '+GW.tieLine(news.tie,pid)+'.');
+    if(it.lead&&it.q){const st=questState(C,it.q),q=questOf(it.q);
+      if(st===undefined&&q)notes.push('There is a job about this on the board.');
+      else if(st==='taken'&&q)notes.push('A lead for '+q.name+'. It is in Quests on your P.H.O.N.E.')}
+    S.sub=notes.map(esc).join(' ');
+    if(C.made)quest({kind:'hear',what:it.k});
+    save();
+  }
+  const dots=n=>'●'.repeat(n)+'○'.repeat(5-n);
+  // a profile as the crawler knows it, with the part of the web around them
+  function profileHtml(pid,{web=true}={}){
+    const p=GW?.profile(pid);if(!p)return '';
+    const told=[...p.details,...p.notes],mem=C.npc?.[PERSONAS[pid]?.merchant||pid];
+    return '<span class="bz-profile"><small><b>'+esc(p.name)+'</b>, '+esc(p.role)+(p.met?' · met '+p.met+' time'+(p.met===1?'':'s'):' · not met yet')+'</small>'+
+      (told.length?'<br><small>'+told.map(esc).join(' ')+'</small>':'')+
+      (p.traits.length?'<br><small>'+p.traits.map(t=>esc(t.name)+' '+dots(t.score)).join(' · ')+'</small>':'')+
+      (mem?.secret&&MERCHANTS[pid]?'<br><small>Their secret: '+esc(MERCHANTS[pid].secret)+'</small>':'')+
+      (p.ties.length?'<br><small>'+p.ties.map(t=>esc(t.line)).join(' · ')+'</small>':'')+
+      (p.more?'<br><small>More to learn as you get to know them.</small>':'')+
+      (web?webSvg(GW.web(),{center:pid,size:180}):'')+'</span>';
+  }
   /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
   // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
   const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
   const RANGED=['aimed'];
   const sv=k=>Math.floor(+C.stats?.[k]||0);
   const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
-  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['gear','Gear'],['upgrades','Upgrades'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
+  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['people','People'],['gear','Gear'],['upgrades','Upgrades'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
   const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
   const PA={page:'sheet',skill:0,stat:0,lib:'items',show:null,note:''};
   const btn=(act,label,{on=false,off=false}={})=>'<button type="button" data-act="'+esc(act)+'"'+(on?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+label+'</button>';
@@ -1092,6 +1161,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       return '<ul>'+mine.map(q=>{const st=questState(C,q.id),ready=st==='done'||st==='paid';
         return '<li><div><strong>'+esc(q.name)+'</strong><small>'+(st==='paid'?'Paid':st==='done'?'Done: collect '+q.gems+' gems and '+q.xp+' XP at the board':'In progress')+'</small>'+
           q.steps.map(x=>'<small>'+(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)+'</small>').join('')+
+          (GW&&st==='taken'?GW.leadsFor(q.id).map(t=>'<small>Heard: '+esc(t)+'</small>').join(''):'')+
           q.rewards.map(r=>{const it=itemOf(r.item),got=rewardsClaimed(C,q.id).includes(r.id);
             return '<div class="phone-controls"><small>'+esc(it?.name||'?')+' · '+r.tier+'</small>'+(got?'<small>Claimed</small>':btn('claim:'+q.id+':'+r.id,'Claim',{off:!ready}))+'</div>'}).join('')+
           '</div></li>'}).join('')+'</ul>'+ask;
@@ -1108,6 +1178,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         '<h4>Pack</h4><ul>'+(pack||'<li><small>Empty. Mother Ketch\'s loot boxes fill it.</small></li>')+'</ul>';
     }
     if(p==='upgrades')return upgradePage();
+    if(p==='people'){
+      // Gossip: everyone you have met, the ties you know of, and one profile at a time
+      const w=GW?.web();if(!w?.nodes.length)return '<p>Nobody yet. Talk with people around the market and their profiles fill in here.</p>';
+      const sel=w.nodes.some(n=>n.id===PA.person)?PA.person:null;
+      return '<small>Who knows whom, as far as you know. Each time you talk with someone you learn a little more, and news goes round along these lines.</small>'+
+        webSvg(w,{size:300})+'<div class="phone-controls">'+w.nodes.map(n=>btn('person:'+n.id,esc(n.name),{on:sel===n.id})).join('')+'</div>'+
+        (sel?'<p>'+profileHtml(sel,{web:false})+'</p>':'');
+    }
     if(p==='spells'){
       const known=allSpells().filter(sp=>knowsSpell(C,sp.id));
       return '<small>Mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small><ul>'+
@@ -1168,6 +1246,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       else if(k==='skill')PA.skill+=v==='1'?1:-1;
       else if(k==='stat')PA.stat+=v==='1'?1:-1;
       else if(k==='lib'&&['items','spells','mobs','abilities'].includes(v))PA.lib=v;
+      else if(k==='person'&&GW?.profile(v))PA.person=v;
       else if(k==='spend'){
         const sk=SKILLS[((PA.skill%SKILLS.length)+SKILLS.length)%SKILLS.length],rank=skillRank(C,sk.id),got=spendSkillXp(C,sk.id,+v);
         if(got){const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');PA.note='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()}
@@ -1226,7 +1305,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
           (C.backstory&&Object.keys(C.backstory).length?'<br><small>'+BACKSTORY_QUESTIONS.filter(q=>C.backstory[q.key]).map(q=>esc(q.label)+': '+esc(C.backstory[q.key])).join(' · ')+'</small>':'')+
           (left?'<br><small>Spend every ability point first (step 3).</small>':'')+(missing?'<br><small>'+missing+' story question'+(missing>1?'s are':' is')+' blank. That is allowed.</small>':''),
         rows:[
-          {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;C.langsSet=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
+          {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;C.langsSet=true;o.snd('seal');witness('ketch','A new crawler named '+C.name+' signed the registry',{key:'signed-'+C.name});S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
             if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
             save();drawBoard()}},...nav]};
     }
@@ -1280,14 +1359,15 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         const r=talk(C,id,'haggle',dice);merchantSays(id,r.line);
         S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
         quest({kind:'haggle',who:id});
-        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');quest({kind:'haggleWin',who:id})}else o.snd('key');
+        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');quest({kind:'haggleWin',who:id});witness(id,C.name+' talked '+shortOf(id)+' down on a price',{key:'haggle-'+id+'-'+C.name})}else o.snd('key');
         save();
       }},
-      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok)quest({kind:'secret',who:id});save()}},
+      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok){quest({kind:'secret',who:id});witness(id,shortOf(id)+' told '+C.name+' a secret',{key:'secret-'+id+'-'+C.name})}save()}},
     ];
     if(id==='teb'&&S.carry)rows.unshift({label:'Give back the brass lamp',act:()=>{
       S.carry=false;S.lampHome=true;C.npc??={};C.npc.teb??={feel:0,met:0,haggled:0,secret:false};C.npc.teb.feel=Math.min(5,(C.npc.teb.feel|0)+2);
       S.line='"My lamp! Oh, my lamp. You have a good heart, friend."';o.snd('shardHum');
+      witness('teb',C.name+' found Teb\'s brass lamp and gave it back',{key:'lamp-back-'+C.name,tone:1});
       if(questState(C,'lamp')==='taken')quest({kind:'give',what:'lamp',who:'teb'});else addXp(20);
       save();
     }});
@@ -1307,6 +1387,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
         if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems)}
         if(bx.id==='gold')S.got.add('bazaarGold');
+        if(bx.id==='gold'||bx.id==='silver')witness('ketch',C.name+' opened a '+bx.name+' at Mother Ketch\'s stall',{key:'box-'+bx.id+'-'+C.name});
         S.voiced='';S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
       }};
     });
@@ -1329,6 +1410,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
         S.jar=false;C.npc??={};C.npc.gravel??={feel:0,met:0,haggled:0,secret:false};C.npc.gravel.feel=Math.min(5,(C.npc.gravel.feel|0)+1);
         S.voiced='';S.line='"Cold water from the oasis! For my flowers. Thank you, friend."';o.snd('ding');
+        witness('gravel',C.name+' brought Gravel cold water for his flowers',{key:'water-'+C.name,tone:1});
         if(questState(C,'oasis')==='taken')quest({kind:'give',what:'water',who:'gravel'});else addXp(15);
         save();
       }});
@@ -1381,7 +1463,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         if(knowsSpell(C,sp.id))return;
         if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
         count(C,'gemsSpent',sp.price);count(C,'itemsBought');bartered();
-        learnSpell(C,sp.id);quest({kind:'learn',what:sp.id});o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
+        learnSpell(C,sp.id);quest({kind:'learn',what:sp.id});witness('vernon',C.name+' bought a tome of '+sp.name+' at the library',{key:'tome-'+sp.id+'-'+C.name});o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
     });
@@ -1440,7 +1522,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
   // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
   // rule, and a line the crawler can't follow is shown scrambled (or, in Beast, Plant and Dead, as what the speaker does).
-  function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null}
+  function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null;S.profile=false}
   function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
   const shortName=pid=>pid==='ketch'?'Mother Ketch':pid==='palm'||pid==='pellam'||pid==='barley'||pid==='purrline'||pid==='ammet'?PERSONAS[pid].name:PERSONAS[pid].name.split(' ')[0];
   // the language a talk starts in: one the speaker knows and the crawler speaks, else Worldspeech
@@ -1452,9 +1534,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const dead=pid==='pellam',left=DEAD_QUESTIONS-(S.visit.pellam?.q|0);
     const rows=TALK_TOPICS.map(([topic,label])=>({label,off:busy||(dead&&left<=0),act:()=>ask(pid,{topic})}));
     rows.push({label:S.typing?'Send':'Say something…',off:busy||(dead&&left<=0),act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
+    rows.push({label:S.profile?'Hide their profile':'Their profile',act:()=>{S.profile=!S.profile;o.snd('key')}});
     rows.push({label:'Speak in: ◀ '+languageName(S.speakIn)+' ▶',left:turn(-1),right:turn(1),act:turn(1)});
     rows.push({label:STATIONS[S.station]?.talkOnly?'Step back':'Back',act:stopTalk});
-    const body=(S.act?'<i class="bz-act">'+esc(S.act)+'</i><br>':'')+(S.note?'<small class="bz-lang">'+esc(S.note)+'</small><br>':'')+
+    const body=(S.profile?profileHtml(pid)+'<br>':'')+(S.act?'<i class="bz-act">'+esc(S.act)+'</i><br>':'')+(S.note?'<small class="bz-lang">'+esc(S.note)+'</small><br>':'')+
       (dead?'<small>'+(left>0?left+' question'+(left===1?'':'s')+' left before the voice fades':'The voice has faded. Come back another visit.')+'</small><br>':'')+
       (S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
       (busy?'<small class="bz-think">'+esc(shortName(pid))+(isGesture(personLanguages(pid)[0])?' is mulling it over…':' is thinking…')+'</small>':'');
@@ -1487,7 +1570,22 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const v=S.visit[pid]??={};v.preset=(v.preset|0)+1;show(presetLine(lang.reply,v.preset+pid.length));save();return;
     }
     if(C.made)quest({kind:'talk',who:pid});
-    const body=npcAsk(C,pid,{...q,lang});
+    // asked about the others: one more of their ties comes out
+    if(q.topic==='others'&&GW&&!A.watching){const t=GW.revealTie(pid);if(t){S.sub='Now you know: '+esc(GW.tieLine(t,pid))+'.';save()}}
+    // asked for gossip: they pass on one piece of news. Someone tight-lipped or shy has to be coaxed: d20 + Charisma against
+    // their coaxing number, which drops the more they like you. A line in a tongue with no fixed gossip lines needs the local AI.
+    const plain=!isGesture(lang.reply)&&!isReal(lang.reply);
+    let news=null;
+    if(q.topic==='gossip'&&!q.say&&GW&&!A.watching&&GW.nextFor(pid)){
+      const roll=d20(dice,C,'CHA')+statMod(C,'CHA');
+      news=GW.tell(pid,{roll,feel:feelingOf(C,PERSONAS[pid].merchant||pid)});
+      if(news?.held){
+        S.sub='You roll '+roll+' against '+news.dc+'. '+esc(shortOf(pid))+' keeps it to themselves.';
+        show(plain?'Hm. Some things are not mine to tell, friend.':npcFallback(C,pid,'unheard'));save();return;
+      }
+    }
+    const pass=news?(news.from==='crawler'?C.name+' told you':news.from?GW.nameOf(news.from)+' told you':'You know this first hand')+': '+news.item.t:'';
+    const body=npcAsk(C,pid,{...q,lang,heard:GW?GW.heardLines(pid,4):[],notes:D.gossip?.notes?.[pid]||[],pass,nature:GW?GW.natureLine(pid):''});
     const token={};S.asking=token;
     Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
       if(S.asking!==token)return;   // they walked off or went back; the answer is dropped
@@ -1496,7 +1594,20 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       if(line){
         const got=show(line,isGesture(lang.reply)?{text:line,act:cleanLine(r.action)||''}:isReal(lang.reply)?{text:line,meaning:cleanLine(r.english)||''}:{text:line});
         npcHeard(C,pid,heardAs,got.meaning?got.text+' ('+got.meaning+')':got.text,r.warmth,S.visit[pid]??={});
-      }else show(npcFallback(C,pid,q.say||!lang.heardKnown?'unheard':q.topic));
+        // what you told them goes round as news from you; what they told you about themselves joins their profile;
+        // being kind or rude to them is news too (once a visit)
+        if(GW&&!A.watching){
+          const said=cleanLine(r.news),fact=cleanLine(r.fact),w=Math.sign(+r.warmth||0),v=S.visit[pid]??={};
+          if(said)GW.learn(pid,{text:said,about:'crawler',key:'said:'+said.toLowerCase().slice(0,50)},'crawler');
+          if(fact)GW.addNote(pid,fact);
+          if(w&&!v.toldOf){v.toldOf=1;witness(pid,C.name+(w>0?' was kind to ':' was rude to ')+shortOf(pid),{tone:w,key:(w>0?'kind-':'rude-')+pid+'-'+C.name+'-'+D.gossip.round})}
+        }
+        if(news)heardNews(pid,news);
+      }else if(q.topic==='gossip'&&!q.say&&lang.heardKnown){
+        // without the local AI: the news in a fixed line, or nothing new
+        if(news&&plain){show(news.line);heardNews(pid,news)}
+        else{if(news)GW.unhear(news.n);show(plain?'Nothing new today, friend. Ask me again another day.':npcFallback(C,pid,'unheard'))}
+      }else{if(news)GW.unhear(news.n);show(npcFallback(C,pid,q.say||!lang.heardKnown?'unheard':q.topic))}
       save();
     });
   }
@@ -1537,6 +1648,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       B.lootSaid=(said.length?'Loot: '+said.join(', ')+'.':'')+(lost?' '+lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':'');
       if(said.length)o.snd('gem');save()}
     if(before!==undefined&&B.you.hp<before){o.snd('parry');o.hurtFx?.()}
+    if(B.over&&!B.paid&&B.over!=='yielded'){const f=allFights().find(x=>x.id===B.fight),foe=B.fight==='gravel'?'Gravel':f?.name||'a beast';
+      witness('gravel',B.over==='won'?C.name+' beat '+foe+' in the pit':foe+' knocked '+C.name+' down in the pit',
+        {key:(B.over==='won'?'won-':'lost-')+B.fight+'-'+C.name,tone:B.over==='won'&&B.fight==='gravel'?1:0})}
     if(B.over==='won'&&!B.paid){B.paid=true;C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');quest({kind:'win',who:B.fight});addXp(B.fight==='gravel'?30:15+15*B.foes.length);S.got.add('bazaarPit');save()}
     else if(B.over==='lost'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save();
       // you wake by the well, none the worse for it outside this street
@@ -1547,6 +1661,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(C.made)quest({kind:'visit',where:id});
     if(st.pid)S.speakIn=firstTongue(st.pid);
+    S.profile=false;
+    // meeting someone (once a visit) fills in a little more of their profile
+    if(st.pid&&GW&&!A.watching){const v=S.visit[st.pid]??={};
+      if(!v.met){v.met=1;const m=GW.meet(st.pid);if(m&&(m.detail||m.tie))S.sub='You learn a little more about '+esc(shortOf(st.pid))+'. See their profile when you talk.'}}
     if(st.talkOnly)S.talk=true;
     if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
     if(st.episode)S.line='"'+PERSONAS[st.pid].hello+'"';
@@ -1628,6 +1746,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     S.t+=dt;
     const b=walker.b;
     if(!A.watching){
+      // gossip goes round: a catch-up for the time away on the first frame, then a round every GOSSIP_ROUND seconds
+      if(GW){if(S.gossipT===undefined){S.gossipT=S.t;gossiped(GW.catchUp(Date.now()));save()}
+        else if(S.t-S.gossipT>=GOSSIP_ROUND){S.gossipT=S.t;D.gossip.last=Date.now();gossiped(GW.spread(1));save()}}
       const e=S.edge,edge=k=>{const on=!!input[k],hit=on&&!e[k];e[k]=on;return hit};
       const press=edge('press'),back=edge('back'),up=edge('navUp'),down=edge('navDown'),left=edge('navLeft'),right=edge('navRight');
       lookStep(S,dt,input.lx,input.ly,MOVE.roomPitch);

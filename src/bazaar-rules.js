@@ -399,7 +399,7 @@ export const PERSONAS={
 };
 // [topic, the button, what the crawler is taken to have said]
 export const TALK_TOPICS=[['self','Ask about themselves','Tell me about yourself.'],['market','Ask about the market','What is this market like?'],
-  ['others','Ask about the others','What do you make of the others here?']];
+  ['others','Ask about the others','What do you make of the others here?'],['gossip','Ask for gossip','Heard any good gossip lately?']];
 const MOODS=['cold and unwilling to help','wary','polite','friendly','fond, like an old friend'];
 export const moodOf=feel=>MOODS[feel<=-3?0:feel<0?1:feel<2?2:feel<4?3:4];
 // The language of a talk: what the crawler spoke in, what this person answers in (the app's reply rule) and whether the model is
@@ -413,13 +413,19 @@ export function talkLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
 }
 // the request for the local AI: who they are, how they feel about this crawler, the last few lines, what was just asked or said,
 // and, away from Worldspeech, the language of it all
-export function npcAsk(c,pid,{topic='',say='',lang=null}={}){
+// gossip (src/gossip.js), all optional: heard, what they have heard lately (lines); notes, what came out about them in earlier talks;
+// nature, their gossip traits in words; pass, the one piece of news they pass on when asked for gossip ('' when they have nothing new)
+export function npcAsk(c,pid,{topic='',say='',lang=null,heard=[],notes=[],pass='',nature=''}={}){
   const P=PERSONAS[pid];if(!P)return null;
   const mem=remember(c,P.merchant||pid),feel=feelingOf(c,P.merchant||pid);
   const q={speaker:'bazaar_'+pid,name:P.name,role:P.role,story:P.story,manner:P.manner,knows:P.knows,
     secret:feel>=3?P.secret:'',mood:moodOf(feel),
     crawler:{name:c.name,race:raceOf(c.race)?.name||'',job:jobOf(c.job)?.name||'',level:c.level|0},
     history:(mem.log||[]).slice(-6),topic:say?'':topic,say:String(say).slice(0,140)};
+  if(nature)q.nature=String(nature).slice(0,240);
+  if(heard.length)q.heard=heard.slice(0,4).map(x=>String(x).slice(0,200));
+  if(notes.length)q.notes=notes.slice(-6).map(x=>String(x).slice(0,120));
+  if(topic==='gossip'&&!say)q.pass=String(pass||'').slice(0,200);
   if(lang&&(lang.reply!==DEFAULT_LANGUAGE||lang.spoken!==DEFAULT_LANGUAGE))
     q.language={reply:languageName(lang.reply),style:isGesture(lang.reply)?lang.reply:isReal(lang.reply)?'real':'plain',
       heard:lang.spoken!==DEFAULT_LANGUAGE||!lang.heardKnown?languageName(lang.spoken):'',understood:!!lang.heardKnown};
@@ -450,6 +456,8 @@ export function npcFallback(c,pid,topic){
   return list[n%list.length];
 }
 export const feelingOf=(c,id)=>Math.max(-5,Math.min(5,c.npc?.[id]?.feel|0));
+// gossip moves feelings a little: kind news about the crawler warms the hearer, unkind news cools them
+export function nudgeFeeling(c,id,d){const mem=remember(c,id);mem.feel=Math.max(-5,Math.min(5,feelingOf(c,id)+Math.sign(+d||0)));return mem.feel}
 function remember(c,id){c.npc??={};return c.npc[id]??={feel:0,met:0,haggled:0,secret:false}}
 // one talk action with a merchant. action: 'hello'|'chat'|'haggle'|'secret'. Returns {line, roll?, dc?, ok?, discount?}
 export function talk(c,id,action,rng){
@@ -556,7 +564,8 @@ export function claimReward(c,qid,rid){
   return {...stowItem(c,r.item),item:itemOf(r.item)};
 }
 // checks a quest made outside this file (the episode tools): known step kinds and reward items, bounded numbers
-export const STEP_KINDS=['find','give','chat','secret','haggle','haggleWin','fight','win','learn','cast','talk','visit','use'];
+// 'hear': hear a piece of gossip (src/gossip.js), when:{kind:'hear', what:<the news key>}
+export const STEP_KINDS=['find','give','chat','secret','haggle','haggleWin','fight','win','learn','cast','talk','visit','use','hear'];
 export function cleanQuest(q){
   const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,n):'';
   const name=str(q?.name,48);if(!name)return null;
