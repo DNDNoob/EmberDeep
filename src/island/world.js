@@ -14,6 +14,8 @@ import {createIsles} from './isles.js';
 import {createFauna} from './fauna.js';
 import {createHerds} from './herds.js';
 import {createProps} from './props.js';
+import {generateCave} from './cave-gen.js';
+import {createCave} from './cave.js';
 
 export const QUALITY={
   low:{pano:[2048,512],steps:45,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:10,scale:0.75,taps:6,plants:0.35},
@@ -22,10 +24,11 @@ export const QUALITY={
 };
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
 
-export async function createIsland({renderer,quality='high',seed=7,terrain=null,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),overrides={}}){
+export async function createIsland({renderer,quality='high',seed=7,terrain=null,hollow=null,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),overrides={}}){
   const Q={...QUALITY[quality],...overrides},W={Q,time:0,frame:0};
   let last=performance.now();const breathe=async(p,label)=>{if(performance.now()-last>24){progress(p,label);await pause();last=performance.now()}};
   const T=W.T=terrain||await generateTerrain(seed,{tick:p=>breathe(p*0.35,'land')});
+  const inside=hollow||await generateCave(seed,{ground:T.heightAt,tick:p=>breathe(0.35,'land')});W.hollow=inside;
   const auto=renderer.autoClear,tone=renderer.toneMapping;renderer.autoClear=false;
   const begin=()=>{renderer.autoClear=false;renderer.toneMapping=THREE.NoToneMapping},end=()=>{renderer.autoClear=auto;renderer.toneMapping=tone;renderer.setRenderTarget(null)};
   begin();
@@ -45,7 +48,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   const plants=W.plants=createPlants(renderer,{light,maps,textures:tex,items:life.items,quality:Q.plants,scene,shadowScene});
   {let i=0;for(const _ of plants.build()){void _;end();await breathe(0.5+0.25*Math.min(1,i++/120),'plants');begin()}}
   W.beforeShadow=(i,c)=>plants.shadow(i,c);W.beforeView=c=>plants.view(c,eye);
-  const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene}),props=W.props=createProps({light,maps,textures:tex,T,scene,shadowScene,wet}),fauna=W.fauna=createFauna({light,T,scene,wet,life}),herds=W.herds=createHerds({light,T,scene,shadowScene,wet});
+  const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene}),props=W.props=createProps({light,maps,textures:tex,T,scene,shadowScene,wet}),fauna=W.fauna=createFauna({light,T,scene,wet,life}),herds=W.herds=createHerds({light,T,scene,shadowScene,wet}),cave=W.cave=createCave({light,textures:tex,maps,cave:inside,scene,shadowScene,wet});
   // plain three.js lights, only for guests made of standard materials (other players)
   const key=new THREE.DirectionalLight(0xffffff,1),fill=new THREE.HemisphereLight(0xffffff,0x887755,1);W.guestLights=[key,key.target,fill];
   // An hour of the day is a sun elevation and azimuth in degrees (azimuth 0 looks at the peak, 90 is to its right). `now` is what lights the
@@ -87,7 +90,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
     ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);
     caus.update(t);ocean.update(t);
-    props.update(t,W.lampK??0);U.uNight.value=W.night??0;fauna.update(W.night??0);herds.update(dt,t,eye,W.night??0);for(const f of W.updaters)f(dt,t,cam,eye,look);
+    props.update(t,W.lampK??0);U.uNight.value=W.night??0;fauna.update(W.night??0);herds.update(dt,t,eye,W.night??0);cave.update(eye,dt);post.passes.pS.u.uOpen.value=cave.open;cave.U.uRes.value.set(w,h);for(const f of W.updaters)f(dt,t,cam,eye,look);
     // sun shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
     for(let i=0;i<4;i++){
@@ -103,12 +106,13 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     post.afterOpaque(cam,jInv);
     ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
     falls.U.uScene.value=A.texture;falls.U.uDepth.value=A.depthTexture;falls.U.uInvVP.value.copy(jInv);falls.U.uVP.value.copy(jVP);falls.U.uRes.value.set(w,h);
+    cave.U.uScene.value=A.texture;cave.U.uDepth.value=A.depthTexture;cave.U.uInvVP.value.copy(jInv);cave.U.uVP.value.copy(jVP);cave.U.uRes.value.set(w,h);
     renderer.setRenderTarget(B);renderer.render(wet,cam);
     cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
     if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
   };
   W.finishLoad=()=>{end()};
-  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,post,falls,isles,props,fauna,herds])d.dispose();for(const m of Object.values(maps))m.dispose?.();ground.geo.dispose();ground.mesh.material.dispose();ground.shadow.material.dispose();W.plants?.dispose();end()};
+  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,post,falls,isles,props,fauna,herds,cave])d.dispose();for(const m of Object.values(maps))m.dispose?.();ground.geo.dispose();ground.mesh.material.dispose();ground.shadow.material.dispose();W.plants?.dispose();end()};
   end();W.begin=begin;W.end=end;
   return W;
 }

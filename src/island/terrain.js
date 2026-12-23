@@ -4,6 +4,8 @@ import {HEAD,clipGrid,CLIP,dataTex} from './gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from './light.js';
 import {SHORE} from './shorewaves.js';
 import {LAYER} from './textures.js';
+import {HOLE_GLSL} from './cave-gen.js';
+import {CRATER} from './terrain-gen.js';
 
 const HALFN=80;
 const HGT=`uniform sampler2D uHeight;
@@ -27,7 +29,7 @@ const VS=`${CLIP(HALFN)}
 uniform vec3 uCamPos;${HGT}
 out vec3 vP;
 void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vP=vec3(p.x,groundH(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
-const FS=`${NOISE}${LIGHT}${SHORE}${HGT}
+const FS=`${HOLE_GLSL}${NOISE}${LIGHT}${SHORE}${HGT}
 uniform sampler2D uGrad,uMask,uCover,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;
 struct Mat{vec3 c;float h;vec2 n;float r,a;};
 Mat pick(int l,vec2 uv){vec4 a=texture(tCol,vec3(uv,float(l))),b=texture(tNor,vec3(uv,float(l)));return Mat(a.rgb*a.rgb,a.a,b.xy*2.0-1.0,b.b,b.a);}
@@ -36,11 +38,12 @@ Mat pick2(int l,vec2 p,float s){vec2 q=mat2(0.766,-0.643,0.643,0.766)*p;Mat A=pi
   return Mat(mix(A.c,B.c,k),mix(A.h,B.h,k),mix(A.n,B.n,k),mix(A.r,B.r,k),mix(A.a,B.a,k));}
 void mixM(inout Mat m,inout float base,Mat b,float w,float k){float t=clamp((w*(1.0+k)-k*0.5+(b.h-base)*k-0.5)*3.0+0.5,0.0,1.0)*step(0.003,w);t=mix(t,1.0,step(0.997,w));m.c=mix(m.c,b.c,t);m.n=mix(m.n,b.n,t);m.r=mix(m.r,b.r,t);m.a=mix(m.a,b.a,t);base=mix(base,b.h,t);m.h=base;}
 void main(){
-  vec3 p=vP;vec2 u=p.xz/768.0+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p);
+  vec3 p=vP;if(caveHole(p))discard;vec2 u=p.xz/768.0+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p);
   vec2 g=texture(uGrad,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 mk=texture(uMask,u),cv=texture(uCover,u);
   float slope=length(g),nz=ifb(p.xz*0.11),nf=ifb(p.xz*0.9);float h=p.y;
   float beach=smoothstep(3.3+1.6*(nz-0.5)*2.0+0.5*(nf-0.5),1.7+1.6*(nz-0.5)*2.0,h)*(1.0-cv.a*0.85);
   float rock=smoothstep(0.72,1.12,slope+(nf-0.5)*0.5+(nz-0.5)*0.25);rock=max(rock,cv.a*smoothstep(5.0,1.5,h+nf*2.0)*smoothstep(-6.0,-2.0,h)*0.95);
+  float ash=smoothstep(38.0,22.0,length(p.xz-vec2(${CRATER.x.toFixed(1)},${CRATER.z.toFixed(1)}))+(nz-0.5)*22.0)*smoothstep(84.0,100.0,h);rock=max(rock,ash*0.97);   // nothing grows on the cone
   Mat m;float bh;
   // forest floor and turf
   Mat turf=pick2(${LAYER.turf},p.xz,2.6);float under=clamp(cv.r*1.5+(nf-0.5)*0.7-0.12,0.0,1.0);
@@ -62,10 +65,10 @@ void main(){
     // a closer copy of the same rock fades in near the eye, so a cliff face holds up at arm's length
     float cl=smoothstep(16.0,3.0,dist);if(cl>0.01){float q=1.13;Mat d1=pick(${LAYER.rock},p.zy/q),d2=pick(${LAYER.rock},p.xz/q),d3=pick(${LAYER.rock},p.xy/q);float dh=d1.h*w.x+d2.h*w.y+d3.h*w.z;r.c*=mix(1.0,0.45+1.15*dh,cl);a.n+=d1.n*cl*0.8;b.n+=d2.n*cl*0.8;c.n+=d3.n*cl*0.8;}
     float band=in2(vec2(p.y*0.55+nf*1.5,3.0+nz*2.0));r.c*=mix(0.62,1.25,band)*(0.7+0.6*(a2.h*w.x+c2.h*w.z+0.5*w.y));r.c*=vec3(1.04,1.0,0.93);
-    float mossy=smoothstep(0.42,0.75,N.y*0.75+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1+mk.r*0.25)*smoothstep(1.5,7.0,h+nf*3.0);
-    float streak=smoothstep(0.52,0.74,in2(vec2((p.x+p.z)*0.9,p.y*0.07))+0.2*(nf-0.5))*smoothstep(3.0,9.0,h);
+    float mossy=(1.0-ash)*smoothstep(0.42,0.75,N.y*0.75+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1+mk.r*0.25)*smoothstep(1.5,7.0,h+nf*3.0);
+    float streak=smoothstep(0.52,0.74,in2(vec2((p.x+p.z)*0.9,p.y*0.07))+0.2*(nf-0.5))*smoothstep(3.0,9.0,h)*(1.0-ash);
     Mat ms=pick(${LAYER.moss},(w.y>0.5?p.xz:w.x>w.z?p.zy:p.xy)/2.4);r.c=mix(r.c,ms.c*0.85,clamp(mossy+streak*0.55,0.0,0.92));r.c*=mix(1.0,0.45,smoothstep(1.4,0.1,h)*(1.0-smoothstep(0.0,-3.0,h)*0.5));
-    float t=smoothstep(0.25,0.75,rock+(r.h-0.45)*0.8*(1.0-abs(rock*2.0-1.0)));m.c=mix(m.c,r.c,t);m.r=mix(m.r,r.r,t);m.a=mix(m.a,r.a,t);m.n*=1.0-t;
+    float t=smoothstep(0.25,0.75,rock+(r.h-0.45)*0.8*(1.0-abs(rock*2.0-1.0)));r.c=mix(r.c,dot(r.c,vec3(0.33))*mix(vec3(0.72,0.62,0.58),mix(vec3(0.95,0.42,0.25),vec3(1.5,1.15,0.35),smoothstep(0.62,0.80,nf)),smoothstep(0.42,0.75,ifb(p.xz*0.16+3.0)))*(0.55+0.6*r.h),ash);m.c=mix(m.c,r.c,t);m.r=mix(m.r,r.r,t);m.a=mix(m.a,r.a,t);m.n*=1.0-t;
     vec3 tn=vec3(0.0,a.n.y,a.n.x)*w.x+vec3(b.n.x,0.0,b.n.y)*w.y+vec3(c.n.x,c.n.y,0.0)*w.z+(vec3(0.0,a2.n.y,a2.n.x)*w.x+vec3(c2.n.x,c2.n.y,0.0)*w.z)*0.8;vec3 bp=p*0.34+vec3(nz*2.0);vec3 bg=vec3(in2(bp.yz)-in2(bp.yz+vec2(0.0,0.31)),in2(bp.xz)-in2(bp.xz+vec2(0.31,0.0)),in2(bp.xy)-in2(bp.xy+vec2(0.31,0.0)));Nd=normalize(N+(tn*1.25+bg*1.5)*t);
   }
   Nd=normalize(Nd+vec3(m.n.x,0.0,m.n.y)*0.85);
@@ -87,14 +90,14 @@ void main(){
 }`;
 const DVS=`${CLIP(HALFN)}
 ${HGT}
-void main(){float c;vec2 p=clipXZ(position,uGridAt,c);gl_Position=projectionMatrix*viewMatrix*vec4(p.x,groundH(p)-0.02,p.y,1.0);}`;
+out vec3 vP;void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vP=vec3(p.x,groundH(p)-0.02,p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
 
 export function createTerrain({maps,light,textures,caustic,levels=8,cell=0.25}){
   const geo=clipGrid(HALFN,levels,cell),at={value:new THREE.Vector2()};
   const U={...light.U,uGridAt:at,uHeight:{value:maps.height},uGrad:{value:maps.grad},uMask:{value:maps.mask},uCover:{value:maps.cover},uShoreT:{value:maps.shore},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal}};
   const head=HEAD+'uniform vec2 uGridAt;\n';
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS}});
-  const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+DVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;void main(){o=vec4(1.0);}',uniforms:U,side:THREE.DoubleSide});
+  const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+DVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;in vec3 vP;'+HOLE_GLSL+'void main(){if(caveHole(vP))discard;o=vec4(1.0);}',uniforms:U,side:THREE.DoubleSide});
   const mesh=new THREE.Mesh(geo,mat),shadow=new THREE.Mesh(geo,dep);mesh.frustumCulled=shadow.frustumCulled=false;
   return {mesh,shadow,at:at.value,geo,U};
 }

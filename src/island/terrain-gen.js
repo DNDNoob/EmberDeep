@@ -11,9 +11,12 @@ export const DOOR={x:-34,z:97.5};           // where the door stands on the beac
 export const LOOKOUT={x:-119,z:113,y:27};
 // centerlines: x, z, height, half width
 export const STREAM=[[8,27,5.6,8],[7,37,5.45,4.2],[1,48,4.7,2.7],[-9,58,3.7,2.6],[-13,69,2.8,2.8],[-7,80,1.7,3.2],[-10,91,0.75,4.2],[-17,101,0.05,6],[-22,113,-0.6,10]];
-export const HIGH_STREAM=[[8,12,39.6,2.6],[11,2,40.4,2.4],[6,-10,42.5,2.2],[13,-22,47,1.8],[20,-34,55,1.2]];
+export const HIGH_STREAM=[[8,12,39.6,2.6],[11,2,40.4,2.4],[6,-10,42.5,2.2],[9,-19,45.5,1.8],[7,-29,50.5,1.2]];
 export const TRAIL=[[-40,92,2.6],[-56,91,4.2],[-71,97,7.5],[-82,108,11.5],[-90,121,16],[-101,127,20.5],[-111,122,24.5],[-119,113,27]];
-export const POOL_TRAIL=[[-30,90,2.9],[-27,78,4.2],[-24,64,5.4],[-13,49,6.4],[-6,38,6.6],[-3.5,31,6.3]];
+export const POOL_TRAIL=[[-30,90,2.9],[-27,78,4.2],[-24,64,5.4],[-13,49,6.4],[-6,38,6.6],[-3.5,31,6.3],[-3.2,26,6.35],[-2.6,21,6.55],[0.2,17.2,6.8],[4.2,15.4,6.9],[8,15.2,6.95],[11.5,15.3,6.95]];
+// from the opening high on the cliff down to the hanging valley
+export const VALLEY_TRAIL=[[20.4,-35,56.0],[19.6,-31,55.3],[20.4,-26.5,54.0],[19.2,-21,50.6],[17,-15.5,47.4],[13.5,-9,45.2],[13,-2,43.6]];
+export const CRATER={x:24,z:-57,rim:119};   // the open top of the volcano's throat; what is under it is in cave-gen.js
 
 // ---- noise: gradient noise on a permutation table --------------------------------------------------------------------------
 export function makeNoise(seed){
@@ -123,7 +126,7 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
   const {n2,fbm,ridged,rand}=makeNoise(seed),M=SIZE,at=i=>i+0.5-HALF;
   let H=new Float32Array(M*M);
   const inner=new Float32Array(M*M),keep=new Float32Array(M*M),rockShore=new Float32Array(M*M);
-  const stream=smoothLine(STREAM),high=smoothLine(HIGH_STREAM),trail=smoothLine(TRAIL),pt=smoothLine(POOL_TRAIL);
+  const stream=smoothLine(STREAM),high=smoothLine(HIGH_STREAM),trail=smoothLine(TRAIL),pt=smoothLine(POOL_TRAIL),vt=smoothLine(VALLEY_TRAIL);
   for(let j=0;j<M;j++){
     if((j&15)===0)await tick(0.3*j/M);
     for(let i=0;i<M;i++){
@@ -201,15 +204,22 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
           wet[k]=Math.max(wet[k],ss(w+2.6,w-0.2,q));
         }
       }
-      for(const L of [trail,pt]){
+      for(const L of [trail,pt,vt]){
         onLine(L,x,z);const q=_q[0]+0.5*n2(x/3,z/3),y=_q[1];
-        if(q<9){h=lerp(h,y+0.07*n2(x/1.7,z/1.7),ss(8,1.6,q)*(1-0.9*wet[k]));paths[k]=Math.max(paths[k],ss(2.1,0.7,q))}
+        if(q<9){h=lerp(h,y+0.07*n2(x/1.7,z/1.7),ss(8,1.6,q)*(1-0.9*wet[k])*(L===pt&&x>-6?ss(12.6,14.2,z):L===vt?ss(-35.5,-33.5,z)*(q<2.4?1:0.75):1));paths[k]=Math.max(paths[k],ss(2.1,0.7,q))}
       }
       // a level terrace at the lookout and a flat apron for the door
       const lo=Math.hypot(x-LOOKOUT.x,z-LOOKOUT.z);if(lo<11)h=lerp(h,LOOKOUT.y,ss(11,5.5,lo));
       const dd=Math.hypot(x-DOOR.x,z-DOOR.z);if(dd<30&&h>0.9)h=lerp(Math.min(h,1.05+0.055*dd),h,ss(18,30,dd));
       H[k]=h;
     }
+  }
+  // the summit is a broken cone: a level brink toward the bay, a crown of rock behind, and the throat open between them
+  for(let j=0;j<M;j++)for(let i=0;i<M;i++){
+    const dx=at(i)-CRATER.x,dz=at(j)-CRATER.z,r=Math.hypot(dx,dz);if(r>62)continue;const k=j*M+i,front=dz/(r+1e-3),a=Math.atan2(dz,dx);
+    const back=ss(0.78,0.05,front),crown=back*(5.5+7*ss(0.1,-0.9,front)+5.5*n2(dx/7+3,dz/7)+3*Math.abs(n2(dx/3.1,dz/3.1)))*ss(9,16,r);
+    const cone=CRATER.rim+crown-Math.max(0,r-(15.5+1.5*n2(a*2,4)))*(1.55+6.2*ss(0.45,0.9,front))+(ridged(dx/12,dz/12,3)-0.5)*7*ss(17,26,r);
+    const old=lerp(Math.min(H[k],cone+3),H[k],ss(16,20+14*back,r));H[k]=r<16?lerp(cone,Math.max(old,cone),ss(14.5,16,r)):smax(old,cone,3);
   }
   // fine grid: Catmull-Rom upsample with rock detail the coarse grid cannot hold
   const N=M*2,F=new Float32Array(N*N),cr=(a,b,c,d,t)=>b+0.5*t*(c-a+t*(2*a-5*b+4*c-d+t*(3*(b-c)+d-a)));
@@ -222,10 +232,11 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
     for(let i=0;i<N;i++){
       let h=cr(row[r0+i],row[r1+i],row[r2+i],row[r3+i],t);
       const ci=clamp(i>>1,1,M-2),k=cj*M+ci,sl=Math.hypot(H[k+1]-H[k-1],H[k+M]-H[k-M])*0.5;
-      const x=(i+0.5)/2-HALF,z=(j+0.5)/2-HALF,rk=ss(0.55,1.3,sl);
+      const x=(i+0.5)/2-HALF,z=(j+0.5)/2-HALF,rk=ss(0.55,1.3,sl)*ss(15.6,18,Math.hypot(x-CRATER.x,z-CRATER.z)+(z<CRATER.z+9?4:0));
       if(rk>0.01)h+=rk*(1.5*(ridged(x/5.2,z/5.2,3)-0.5)+0.7*n2(x/1.6,z/1.6+h*0.5));
       else if(h>2.2)h+=0.10*n2(x/2.6,z/2.6)*(1-paths[k]);
       if(h<-1.5)h+=0.22*n2(x/1.9,z/1.9)*ss(-1.5,-3,h);
+      if(z>12&&z<17&&Math.abs(x-8)<3)h=Math.max(h,6.93);   // the sill of the opening behind the fall
       F[j*N+i]=h;
     }
   }

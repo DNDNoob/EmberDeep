@@ -20,13 +20,16 @@ const PATHS={
     vec3 beat(vec3 p,float t){float q=abs(aux.x);p.y+=sin(t*1.7+iB.x*5.0-q*1.3)*q*q*0.62+q*q*0.10;return p;}`,
   macaw:`vec3 at(float t){float a=iB.w+t*iB.y;vec3 h=vec3(sin(iB.x*91.0),sin(iB.x*57.0),cos(iB.x*133.0));return iA.xyz+vec3(cos(a)*iA.w,sin(a*2.3)*4.0,sin(a)*iA.w*0.62+sin(a*3.0)*5.0)+h*vec3(2.4,1.1,2.4)+vec3(sin(t*0.9+iB.x*40.0),0.5*sin(t*1.3+iB.x*70.0),0.0)*0.7;}
     vec3 beat(vec3 p,float t){float w=abs(aux.x),g=smoothstep(-0.7,0.0,sin(t*0.7+iB.x*30.0)),f=t*14.0+iB.x*50.0;p.y+=(sin(f)*w*0.30+sin(f-1.0)*abs(aux.y)*0.18)*g+w*w*0.05;return p;}`,
+  // loops round iA; iB.w squeezes the loop, and every bat jinks on its own
+  bat:`vec3 at(float t){float a=iB.x*40.0+t*iB.y;float r=iA.w*(1.0+0.22*sin(a*1.7+iB.x*9.0));return iA.xyz+vec3(cos(a)*r,sin(a*0.9+iB.x*21.0)*iB.w+0.3*sin(t*3.1+iB.x*50.0),sin(a)*r)+vec3(sin(t*2.3+iB.x*70.0),0.0,cos(t*2.7+iB.x*30.0))*0.25;}
+    vec3 beat(vec3 p,float t){float w=abs(aux.x),f=t*22.0+iB.x*90.0;p.y+=sin(f)*w*0.17+sin(f-1.1)*abs(aux.y)*0.11;return p;}`,
   butterfly:`vec3 at(float t){float q=t*0.8+iB.x*50.0;return iA.xyz+vec3(sin(q*0.71)+0.5*sin(q*1.93),0.55*sin(q*1.31)+0.25*sin(q*3.7),cos(q*0.83)+0.5*cos(q*1.71))*iA.w+vec3(0.0,0.05*sin(t*17.0+iB.x*9.0),0.0);}
     vec3 beat(vec3 p,float t){float f=sin(t*24.0+iB.x*40.0)*0.95+0.35,x=abs(p.x);p.y+=x*sin(f)*step(0.1,abs(aux.x));p.x*=mix(1.0,max(cos(f),0.12),step(0.1,abs(aux.x)));return p;}`,
 };
-const VS=k=>`uniform float uTime;in vec3 color;in vec4 aux,iA,iB;out vec3 vP,vN,vC;flat out float vK;
+export const FLOCK_VS=k=>`uniform float uTime;in vec3 color;in vec4 aux,iA,iB;out vec3 vP,vN,vC;flat out float vK;
 ${PATHS[k]}
 void main(){float t=uTime;vec3 c=at(t),d=at(t+0.12)-c,d0=c-at(t-0.12);vec3 f=normalize(d+vec3(1e-5));float turn=(d0.x*d.z-d0.z*d.x)/max(dot(d.xz,d.xz),1e-6);f.y*=${k==='butterfly'?'0.3':'0.8'};f=normalize(f);
-  vec3 r=normalize(cross(f,vec3(0.0,1.0,0.0))),u=cross(r,f);float b=${k==='tern'||k==='macaw'?'clamp(turn*7.0,-0.8,0.8)':k==='turtle'||k==='ray'?'clamp(turn*3.0,-0.4,0.4)':'0.0'};vec3 r2=r*cos(b)-u*sin(b),u2=u*cos(b)+r*sin(b);mat3 R=mat3(r2,u2,-f);
+  vec3 r=normalize(cross(f,vec3(0.0,1.0,0.0))),u=cross(r,f);float b=${k==='tern'||k==='macaw'||k==='bat'?'clamp(turn*7.0,-0.8,0.8)':k==='turtle'||k==='ray'?'clamp(turn*3.0,-0.4,0.4)':'0.0'};vec3 r2=r*cos(b)-u*sin(b),u2=u*cos(b)+r*sin(b);mat3 R=mat3(r2,u2,-f);
   vec3 p=beat(position,t)*iB.z;vP=c+R*p;vN=R*normal;vC=color;vK=aux.w;gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
 const FS=`${NOISE}${LIGHT}in vec3 vP,vN,vC;flat in float vK;void main(){vec3 V=normalize(uCamPos-vP),N=normalize(vN);if(dot(N,V)<0.0)N=-N;float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*cloudShade(vP);vec3 dn=vP.y<0.0?exp(vec3(0.62,0.070,0.044)*vP.y*1.15):vec3(1.0);
   vec3 c=vK<2.5?shadeLeaf(vC*dn,vC*dn*0.7,N,V,0.6,1.0,vis):shade(vC*dn,N,V,0.45,0.04,1.0,vis);o=vec4(min(haze(c,vP),vec3(200.0)),1.0);}`;
@@ -37,7 +40,7 @@ const FLYF=`in vec2 vS;in float vB;void main(){float r=length(vS);float a=exp(-r
 export function createFauna({light,T,scene,wet,life}){
   const r=mulberry32(41),all=[],day=[],night=[],herd={tern:[],fish:[],turtle:[],butterfly:[],ray:[],macaw:[]};
   const flock=(kind,geo,list,opt={})=>{if(!list.length)return null;herd[kind].push(...list);const g=new THREE.InstancedBufferGeometry();for(const n of ['position','normal','color','aux'])g.setAttribute(n,geo.attributes[n]);g.setIndex(geo.index);const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4);list.forEach(([a,b],i)=>{A.set(a,i*4);B.set(b,i*4)});
-    g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));g.instanceCount=list.length;const m=new THREE.Mesh(g,new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS(kind),fragmentShader:HEAD+'layout(location=0) out vec4 o;'+FS,uniforms:light.U,defines:{...BODY_DEFS,SHTAPS:4},side:THREE.DoubleSide}));m.frustumCulled=false;scene.add(m);all.push(m);if(opt.day)day.push(m);return m};
+    g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));g.instanceCount=list.length;const m=new THREE.Mesh(g,new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+FLOCK_VS(kind),fragmentShader:HEAD+'layout(location=0) out vec4 o;'+FS,uniforms:light.U,defines:{...BODY_DEFS,SHTAPS:4},side:THREE.DoubleSide}));m.frustumCulled=false;scene.add(m);all.push(m);if(opt.day)day.push(m);return m};
   flock('tern',tern(),Array.from({length:22},(_,i)=>i<14?[[-10+30*(r()-0.5),24+22*r(),125+50*(r()-0.5),26+42*r()],[r()*6.28,(0.13+0.09*r())*(r()<0.3?-1:1),1.25,r()*2]]:[[10,72+34*r(),-60,34+30*r()],[r()*6.28,0.10+0.06*r(),1.35,r()*2]]),{day:1});
   // schools keep to water deep enough for them, near the reef heads and the jetty
   const pools=[];for(let q=0;q<4000&&pools.length<16;q++){const x=q<900?26+(r()-0.5)*26:-90+180*r(),z=112+(q<900?28:85)*r(),R=q<900?2.6+r()*2:3+4*r();let ok=true;for(let a=0;a<8&&ok;a++)for(const k of [0.6,1.35])if(T.heightAt(x+Math.cos(a*0.785)*R*k,z+Math.sin(a*0.785)*R*k)>-1.35)ok=false;if(ok&&!pools.some(p=>Math.hypot(p[0]-x,p[1]-z)<6))pools.push([x,z,R,T.heightAt(x,z)])}
@@ -58,6 +61,6 @@ export function createFauna({light,T,scene,wet,life}){
     ray:([c,b],t)=>{const a=b[0]+t*b[1];return [c[0]+Math.cos(a)*c[3],c[1],c[2]+(Math.sin(a)*0.7+Math.sin(a*2)*0.18)*c[3]]},
     macaw:([c,b],t)=>{const a=b[3]+t*b[1];return [c[0]+Math.cos(a)*c[3],c[1]+Math.sin(a*2.3)*4,c[2]+Math.sin(a)*c[3]*0.62+Math.sin(a*3)*5]},
     butterfly:([c])=>c};
-  const spots=(kind,t,dark)=>dark&&(kind==='tern'||kind==='butterfly'||kind==='macaw')?[]:herd[kind].map(e=>where[kind](e,t));
+  const spots=(kind,t,dark)=>!herd[kind]?null:dark&&(kind==='tern'||kind==='butterfly'||kind==='macaw')?[]:herd[kind].map(e=>where[kind](e,t));
   return {pools,spots,update(n){for(const m of day)m.visible=n<0.6;for(const m of night)m.visible=n>0.01},dispose(){for(const m of all){m.geometry.dispose();m.material.dispose()}}};
 }

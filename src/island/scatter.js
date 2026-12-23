@@ -2,18 +2,19 @@
 // [x,y,z,scale,yaw,seed,tiltX,tiltZ].
 import {mulberry32} from '../lib/rng.js';
 import {clamp,lerp,smoothstep as ss} from '../lib/math.js';
-import {makeNoise,blurGrid,HALF,POOL,FALL,DOOR,LOOKOUT,smoothLine,TRAIL,POOL_TRAIL,STREAM} from './terrain-gen.js';
+import {makeNoise,blurGrid,HALF,POOL,FALL,DOOR,LOOKOUT,smoothLine,onLine,CRATER,VALLEY_TRAIL,TRAIL,POOL_TRAIL,STREAM} from './terrain-gen.js';
 
-const TRAILS={trail:smoothLine(TRAIL,2),pool:smoothLine(POOL_TRAIL,2),stream:smoothLine(STREAM,4)};
+const TRAILS={trail:smoothLine(TRAIL,2),pool:smoothLine(POOL_TRAIL,2),stream:smoothLine(STREAM,4),valley:smoothLine(VALLEY_TRAIL,2)};
 
 export function scatter(T,maps,{seed=7,density=1}={}){
   const r=mulberry32(seed*31+7),{n2,fbm}=makeNoise(seed+99),M=T.M,out={},colliders=[];
   const clear=blurGrid(T.paths.map((v,i)=>Math.max(v,T.wet[i]*1.0)),M,3,2),wetN=blurGrid(T.wet.slice(),M,4,2);
-  const add=(k,x,z,s,{y=T.heightAt(x,z),yaw=r()*6.2832,tx=0,tz=0,sink=0}={})=>{(out[k]??=[]).push([x,y-sink,z,s,yaw,r(),tx,tz])};
+  const add=(k,x,z,s,{y=T.heightAt(x,z),yaw=r()*6.2832,tx=0,tz=0,sink=0}={})=>{if(way(x,z,k==='rock'?1.4+s*0.85:1.35)&&(y<14||z<0&&y<62)||y>84&&Math.hypot(x-CRATER.x,z-CRATER.z)<34)return;(out[k]??=[]).push([x,y-sink,z,s,yaw,r(),tx,tz])};
   const canopy=new Float32Array(M*M);
   const splat=(x,z,R,k)=>{const cx=x+HALF,cz=z+HALF;for(let j=Math.max(0,cz-R|0);j<=Math.min(M-1,cz+R);j++)for(let i=Math.max(0,cx-R|0);i<=Math.min(M-1,cx+R);i++){const d=Math.hypot(i-cx,j-cz)/R;if(d<1)canopy[j*M+i]=Math.min(1.3,canopy[j*M+i]+k*(1-d*d))}};
   const grid=(step,fn,x0=-250,x1=250,z0=-240,z1=200)=>{for(let z=z0;z<z1;z+=step)for(let x=x0;x<x1;x+=step){const px=x+(r()-0.5)*step*0.95,pz=z+(r()-0.5)*step*0.95,s=T.read(T.inner,px,pz);if(s<2)continue;fn(px,pz,s,T.heightAt(px,pz))}};
   const near=(x,z,p,d)=>Math.hypot(x-p.x,z-p.z)<d;
+  const way=(x,z,d)=>onLine(TRAILS.pool,x,z)[0]<d||onLine(TRAILS.valley,x,z)[0]<d;   // kept open for walking
   // coconut palms lean out over the sand
   grid(4.6,(x,z,s,h)=>{
     if(h<1.15||h>13||T.read(T.rockShore,x,z)>0.35)return;const c=T.read(clear,x,z);if(c>0.16||near(x,z,DOOR,5.5)||T.slopeAt(x,z)>0.55)return;
@@ -53,8 +54,8 @@ export function scatter(T,maps,{seed=7,density=1}={}){
     const q=r(),fx=x-dx*s*0.35,fz=z-dz*s*0.35,fy=y+s*0.32;if(q<0.30)add('fern',fx,fz,0.7+0.7*r(),{y:fy});else if(q<0.40)add('shrub',fx,fz,0.5+0.4*r(),{y:fy-0.1});else if(q<0.75)add('vine',x-dx*s*0.62,z-dz*s*0.62,0.6+0.8*r(),{y:fy+0.15,yaw:Math.atan2(-dx,-dz)})}
   for(let i=0;i<70;i++){const a=-Math.PI*(-0.05+1.10*r()),w=wallAt(a,FALL.top-1.5+2*r());if(!w)continue;const [x,z,dx,dz]=w;if(Math.abs(x-FALL.x)<3.6)continue;add('vine',x-dx*0.35,z-dz*0.35,1.1+1.1*r(),{y:FALL.top-0.6+1.2*r(),yaw:Math.atan2(-dx,-dz)})}
   // boulders: banks, pool rim, rocky shores and a few lone ones on the sand
-  const rk=(x,z,s,sink=0.22)=>{if(T.slopeAt(x,z,Math.max(1,s))>0.95)return;add('rock',x,z,s,{sink:sink*s,tx:(r()-0.5)*0.4,tz:(r()-0.5)*0.4});if(s>0.45)colliders.push([x,z,s*0.86,T.heightAt(x,z)+s*0.95])};
-  for(let i=0;i<30;i++){const a=r()*6.283,R=POOL.r-0.6+r()*2.0,x=POOL.x+Math.cos(a)*R,z=POOL.z+Math.sin(a)*R*0.98;if(z>POOL.z+4&&Math.abs(x-POOL.x)<5&&r()<0.8)continue;if(T.heightAt(x,z)<9)rk(x,z,0.35+Math.pow(r(),2)*1.5)}
+  const rk=(x,z,s,sink=0.22)=>{if(T.slopeAt(x,z,Math.max(1,s))>0.95||way(x,z,1.3+s))return;add('rock',x,z,s,{sink:sink*s,tx:(r()-0.5)*0.4,tz:(r()-0.5)*0.4});if(s>0.45)colliders.push([x,z,s*0.86,T.heightAt(x,z)+s*0.95])};
+  for(let i=0;i<30;i++){const a=r()*6.283,R=POOL.r-0.6+r()*2.0,x=POOL.x+Math.cos(a)*R,z=POOL.z+Math.sin(a)*R*0.98;if(z>POOL.z+4&&Math.abs(x-POOL.x)<5&&r()<0.8)continue;const q=0.35+Math.pow(r(),2)*1.5;if(T.heightAt(x,z)<9)rk(x,z,q)}
   for(let i=0;i<7;i++)rk(FALL.x+(r()-0.5)*7,FALL.z+5.2+r()*2.5,0.6+r()*0.9,0.3);
   const S=TRAILS.stream;for(let i=2;i<S.length;i++){const p=S[i];for(let k=0;k<3;k++){const w=p[3]+0.2+r()*1.4,sd=r()<0.5?-1:1,q=S[Math.max(0,i-1)],l=Math.hypot(p[0]-q[0],p[1]-q[1])||1,x=p[0]-(p[1]-q[1])/l*sd*w,z=p[1]+(p[0]-q[0])/l*sd*w;if(T.heightAt(x,z)>0.5)rk(x,z,0.18+Math.pow(r(),2.4)*1.05)}if(r()<0.5&&p[2]>0.9)rk(p[0]+(r()-0.5)*p[3]*1.5,p[1]+(r()-0.5)*2,0.22+0.4*r(),0.35)}
   grid(5.5,(x,z,s,h)=>{const c=T.read(T.rockShore,x,z);if(c<0.4||h>4.5||h<-2.5||r()>0.5)return;rk(x,z,0.6+Math.pow(r(),2)*2.7,0.3)},-260,260,-240,215);
@@ -68,7 +69,7 @@ export function scatter(T,maps,{seed=7,density=1}={}){
   // what the ground shader needs to know: r canopy shade, g grass
   const grass=new Float32Array(M*M);
   for(let j=0;j<M;j++)for(let i=0;i<M;i++){const k=j*M+i,h=T.coarse[k];if(h<1.2||T.inner[k]<6)continue;const x=i+0.5-HALF,z=j+0.5-HALF,sl=Math.hypot(T.coarse[k+1]-T.coarse[k-1],T.coarse[k+M]-T.coarse[k-M])*0.5;
-    const edge=ss(1.5,2.7,h+0.9*fbm(x/7,z/7,2));grass[k]=edge*ss(1.0,0.6,sl)*(1-0.82*ss(0.15,0.8,canopy[k]))*(1-ss(0.12,0.45,T.paths[k]))*(1-ss(0.1,0.5,T.wet[k]))*clamp(0.75+fbm(x/11,z/11,3)*1.3,0.12,1)}
+    const edge=ss(1.5,2.7,h+0.9*fbm(x/7,z/7,2));grass[k]=edge*(h>84?ss(26,44,Math.hypot(x-CRATER.x,z-CRATER.z)):1)*ss(1.0,0.6,sl)*(1-0.82*ss(0.15,0.8,canopy[k]))*(1-ss(0.12,0.45,T.paths[k]))*(1-ss(0.1,0.5,T.wet[k]))*clamp(0.75+fbm(x/11,z/11,3)*1.3,0.12,1)}
   for(let i=0;i<5200*density;i++){const x=-150+300*r(),z=-60+190*r(),k=(z+HALF|0)*M+(x+HALF|0);if(grass[k]>0.45&&fbm(x/8+3,z/8,2)>-0.05)add('wild',x,z,0.8+0.6*r())}
   for(let k=0;k<M*M;k++){maps.coverData[k*4]=clamp(canopy[k],0,1)*255;maps.coverData[k*4+1]=clamp(grass[k],0,1)*255}
   maps.cover.needsUpdate=true;

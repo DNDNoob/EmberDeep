@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import {HEAD} from './gpu.js';
 import {LIGHT,NOISE,BODY_DEFS,LAMPS} from './light.js';
 import {LAYER} from './textures.js';
-import {doorFrame,doorLeaf,jetty,canoe,sundialBase,sundialPlate,fireRing,fale,hammock,hangingLantern,JETTY,DOOR_SIZE} from '../assets/island-props.js';
-import {DOOR,LOOKOUT} from './terrain-gen.js';
+import {doorFrame,doorLeaf,jetty,canoe,glider,sundialBase,sundialPlate,fireRing,fale,hammock,hangingLantern,JETTY,DOOR_SIZE} from '../assets/island-props.js';
+import {DOOR,LOOKOUT,CRATER} from './terrain-gen.js';
 
 const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime;in vec3 color;in vec4 aux;out vec3 vP,vN,vC,vO;out vec2 vT;flat out float vK;
 void main(){vec4 w=modelMatrix*vec4(position,1.0);float g=in2(w.xz*0.05-uWindV.xz*uTime*0.3);w.xyz+=uWindV*aux.x*(0.05+0.12*g)*(0.6+0.4*sin(uTime*1.7+aux.z))+vec3(sin(uTime*6.0+aux.z*5.0),0.0,cos(uTime*5.0+aux.z*3.0))*aux.y*0.006;
@@ -38,6 +38,7 @@ const FIREV=`uniform vec3 uCamPos;uniform float uTime;out vec2 vS;out vec3 vP;vo
 const FIREF=`${NOISE}uniform float uTime,uLampK;in vec2 vS;in vec3 vP;void main(){float y=vS.y*0.5+0.5;vec2 q=vec2(vS.x*2.6,y*2.4-uTime*2.1);float n=ifb(q+ifb(q*1.7+uTime*0.3)*0.8);float x=vS.x+(in2(vec2(uTime*1.7,y*2.0))-0.5)*0.55*y,w=0.62*pow(1.0-y,0.65)*smoothstep(-0.02,0.12,y);float a=smoothstep(1.0,0.15,abs(x)/max(w,0.01)+(1.0-n)*1.05*(0.35+y)-0.35);if(a<0.01)discard;vec3 c=mix(vec3(1.6,0.16,0.01),vec3(4.2,1.9,0.35),smoothstep(0.35,1.0,a*(1.25-y)));o=vec4(c*a*uLampK*2.4,a*0.35);}`;
 
 export const DOOR_YAW=2.60;
+export const PERCH={x:CRATER.x+3.6,z:CRATER.z+13.6};   // where the glider stands
 export function createProps({light,maps,textures,T,scene,shadowScene,wet}){
   const base={...light.U,uCover:{value:maps.cover},tCol:{value:textures.color},tNor:{value:textures.normal}},geos=[],mats=[],P={lamps:[],solids:[],decks:[]};
   const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+'void main(){gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.0);}',fragmentShader:HEAD+'layout(location=0) out vec4 o;void main(){o=vec4(1.0);}',side:THREE.DoubleSide});mats.push(dep);
@@ -60,6 +61,9 @@ export function createProps({light,maps,textures,T,scene,shadowScene,wet}){
     const g=new THREE.PlaneGeometry(2,2),m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+FIREV,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+FIREF,uniforms:light.U,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor});geos.push(g);mats.push(m);P.flame=new THREE.Mesh(g,m);P.flame.position.set(x,y+0.05,z);P.flame.frustumCulled=false;P.flame.renderOrder=7;wet.add(P.flame)}
   // the sundial on the lookout
   {const {x,z}=LOOKOUT,y=T.heightAt(x,z);put(sundialBase(1),x,y,z,0,{fade:0.4});P.dial=put(sundialPlate(),x,y+0.94,z,0,{k:0});P.dialAt=new THREE.Vector3(x,y+0.98,z);P.solids.push([x,z,0.66])}
+  // a glider waits on the brink of the crater, nose down on its bar; a second one is the one being flown
+  {const g=glider(1),{x,z}=PERCH,y=T.heightAt(x,z);put(g,x,y+0.66,z,Math.PI,{k:0,tilt:[0.10,0]});P.perch=[x,z];const w=P.wing=put(g,0,-99,0,0,{k:0});
+    P.fly=(p,yaw,pitch,roll)=>{for(const q of [w.mesh,w.shade]){q.visible=!!p;if(p){q.position.copy(p);q.rotation.set(pitch,-yaw,-roll,'YXZ')}}};P.fly(null)}
   P.lampCount=P.lamps.length;if(P.lamps.length>LAMPS)console.warn('island: too many lamps');
   P.update=(t,night)=>{const K=light.U.uLampK.value=night;P.flame.visible=K>0.01;P.lamps.forEach((l,i)=>{if(i>=LAMPS)return;const w=l.fire?0.80+0.13*Math.sin(t*9.1)+0.09*Math.sin(t*14.7+1)+0.08*Math.sin(t*23.3):0.96+0.04*Math.sin(t*5.3+i*2.1);light.U.uLamp.value[i].set(l.p.x,l.p.y,l.p.z,l.k*w)})};
   P.dispose=()=>{for(const g of geos)g.dispose();for(const m of mats)m.dispose()};
