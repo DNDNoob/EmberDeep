@@ -275,7 +275,7 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
   of changes are lost. When everyone has left, the valley is rebuilt from the seed, like other rooms.
 - **Yours alone**: the pouch, the shaping bench and the crucible are each player's own (sharing them was not needed for seeing each other's world).
   Friends do see what you hold.
-- **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Timber.
+- **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Look Out Below.
 - **No answer** from the leader for 8 s (an older version of the game): you play your own copy until one comes.
 - Measured (bytes to one friend): digging about 1 KB/s, a burning tree about 1.5 KB/s with peaks near 15 KB/s, a felled tree about 3 KB/s (a big one
   about 12 KB/s, 32 KB/s in its worst second), joining after both about 16 KB once. A landed piece goes within 0.1 s of the leader's.

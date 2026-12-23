@@ -19,9 +19,13 @@ import * as VX from './voxel-props.js';
 import * as VM from './voxel-made.js';
 import * as W from './factory.js';
 import * as V from './voxel.js';
+import * as M from './hamlet.js';
+import {hamletRemainsModel} from './hamlet-remains.js';
 import {tropicalModel} from './tropical.js';
 import {islandProp} from './island-props.js';
 import {islandAnimal} from './island-life.js';
+import {islandBeast} from './island-fauna.js';
+import {islandCrystal} from './island-cave.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -64,6 +68,16 @@ export const ASSETS = {
   'banded-fish': life('fish', 'the same fish with dark bands', 2),
   turtle:        life('turtle', 'green sea turtle with rowing flippers'),
   butterfly:     life('butterfly', 'blue butterfly; seeds 1 and 2 are orange and cream'),
+  // more of them (island-fauna.js); pose(t,{speed})
+  whale:         creature(() => islandBeast('whale'), 'humpback whale, 14 m, ridged throat and long white flippers'),
+  dolphin:       creature(() => islandBeast('dolphin'), 'bottlenose dolphin'),
+  'manta-ray':   creature(() => islandBeast('ray'), 'reef manta with a slow wingbeat'),
+  'ghost-crab':  creature(() => islandBeast('crab'), 'pale beach crab with stalked eyes'),
+  'jungle-fowl': creature(() => islandBeast('fowl'), 'red rooster; islandBeast(kind,{seed:1}) is the hen'),
+  macaw:         creature(() => islandBeast('macaw'), 'scarlet macaw, wings spread'),
+  'fruit-bat':   creature(() => islandBeast('bat'), 'small fruit bat, 0.5 m wings'),
+  'cave-crystal': {group: 'prop', build: ({seed = 1} = {}) => islandCrystal({seed}), note: 'glowing crystal cluster in three colors; pose(t) breathes the glow'},
+  'island-glider': beach('glider', 'bamboo and sailcloth hang glider, 10 m span; the origin is the pilot\'s head'),
   // the island (tropical.js, island-props.js): grown or built from a seed; tropicalGeometry(kind,{seed,lod}) has lighter levels
   'island-palm': tropical('palm', 'coconut palm with nuts and a dry skirt'),
   'island-canopy': tropical('canopy', 'broad jungle tree'),
@@ -158,6 +172,24 @@ export const ASSETS = {
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
+  // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
+  cottage: {group:'prop',build:(o={})=>M.cottageModel({storeys:(o.variant|0)%2+1,roof:['thatch','slate'][(o.variant|0)>>1&1],...o}),note:'crooked half-timbered cottage (jetty, thatch or slate, shutters, door); pose(t,{lit,shutters,door}); smithy:true adds an open forge'},
+  chapel: {group:'prop',build:(o={})=>M.chapelModel(o),note:'enterable stone chapel with bell tower, pews, altar and stained glass; pose(t,{lit,ring})'},
+  'lamp-post': {group:'prop',build:()=>M.lampPostModel(),note:'wrought-iron street lamp; userData.head; pose(t,{lit})'},
+  'well-house': {group:'prop',build:()=>M.wellHouseModel(),note:'stone well under a little shingled roof'},
+  'arch-gate': {group:'prop',build:()=>M.gateModel(),note:'plank door in a stone arch with a warm pane; pose(t,{open})'},
+  'dry-stone-wall': {group:'prop',build:(o={})=>M.stoneWallModel({length:3,...o}),note:'dry-stone wall along x; length, seed'},
+  'hay-cart': {group:'prop',build:(o={})=>M.cartModel(o),note:'two-wheeled hay cart; seed'},
+  'village-barrels': {group:'prop',build:(o={})=>M.barrelsModel(o),note:'coopered barrels and a sack; seed'},
+  'bread-table': {group:'prop',build:(o={})=>M.marketTableModel(o),note:'market table with loaves and pumpkins; seed'},
+  'washing-line': {group:'prop',build:(o={})=>M.washingLineModel(o),note:'two posts and sagging laundry; pose(t,{wind})'},
+  scarecrow: {group:'prop',build:(o={})=>M.scarecrowModel(o),note:'straw scarecrow in a patched coat; seed'},
+  signpost: {group:'prop',build:(o={})=>M.signpostModel(o),note:'leaning wooden signpost with carved arrow boards (no lettering)'},
+  'obsidian-sword': {group:'prop',build:()=>M.obsidianSwordModel(),note:'knapped obsidian sword, gold and leather hilt, grip at origin; pose(t,{glint})'},
+  villager: {group:'character',build:(o={})=>M.villagerModel({role:'baker',...o}),note:'sculpted storybook villager (smith, baker, farmer, widow, priest, boy, girl); pose(t,{speed,state,fallen,scared,attack})'},
+  'hamlet-remains': {group:'prop',build:(o={})=>hamletRemainsModel(o),note:'a lost villager\'s hat in a drift of straw (role picks the hat)'},
+  'night-thing': {group:'creature',build:()=>M.nightThingModel(),note:'the hamlet night thing; pose(t,{speed,state,attack,fallen,limbs,flinch}); userData.limbs'},
+  'night-thing-limb': {group:'prop',build:(o={})=>M.nightThingLimb(['armL','armR','legL','legR'][(o.variant|0)%4]),note:'a severed night thing limb lying on the ground; pose(t,{twitch})'},
 };
 
 // furnishings (furnishings.js): the room builder's set dressing, one entry each

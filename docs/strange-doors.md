@@ -125,7 +125,9 @@ composer. A room can do the same with these optional pieces:
 
 - `loads:true` on the descriptor keeps the loading screen up until the
   room's `S.ready` promise resolves. Report progress with
-  `o.loading?.(part, label)`.
+  `o.loading?.(part, label)`. If the room was built ahead and is ready, no
+  loading screen shows. Until the first `update` it must work in short slices
+  and leave the shared camera and renderer as it found them.
 - `S.renderFrame(width, height)` draws the whole frame at the drawing
   buffer's size, in place of the shared scene pass and effects.
 - `S.ambience` names the ambience key to play, and may change as the
@@ -237,10 +239,12 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The Neon Run is a seated ride. The cart moves by itself; look with the mouse,
   right stick or drag, and use Interact (E, click, X, Fire) to shoot, held to
   keep firing. At the prize counter, Interact steps you out through the exit.
-- The little village is ordinary walking. Villagers run the paths until the
-  sun sets and a thing comes out. A chest in the square holds an obsidian-glass
-  sword. Each hit takes one limb. Kill it, then walk back through the door
-  behind where you arrived. Leaving before it dies is a retreat.
+- The little village is ordinary walking. The sun sets about 80 seconds after arrival and a thing comes out of the trees.
+  Interact lights a street lamp (it will not step into a pool of light, but can scream a flame out), rings the chapel
+  bell (everyone goes indoors) and takes the glass sword from the altar. With the sword, Interact or Alternate swings;
+  a low cut takes a leg, a higher one an arm, on the side you are aiming at. Four limbs end it, dawn follows, and the
+  gate you arrived by leads home with gems for each survivor. The rules are `src/hamlet-rules.js`; in a shared visit
+  the party lead runs them and the others send `lamp`, `bell` and `cut` events, which the lead checks against their pose.
 - The blocky island is ordinary walking and jumping (a jump climbs one block). Interact pulls the sword from
   the stump, swings it while you hold it, and at the door you arrived by, facing it, leaves. Whoever holds the
   sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and

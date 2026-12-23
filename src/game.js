@@ -5907,7 +5907,7 @@ function warmDoorNatureSoon(){
     if(loading||state==='title'){natureWarmTimer=setTimeout(go,1000);return}
     for(const door of doors){
       if(F!==floor||door.used)continue;
-      await roomDef(door.kind).warm(doorSeed(door));
+      await roomDef(door.kind)?.warm?.(doorSeed(door));
     }
   };
   natureWarmTimer=setTimeout(go,1500);
@@ -6237,7 +6237,7 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   const finishing=prepared?.pending?.();
   // a room built ahead of time (src/door-preload.js) opens at once; one still compiling its shaders finishes behind the loading screen
   const preloaded=!prepared&&ROOMS.preloadState(kind,seed),wait=preloaded==='built'?ROOMS.preloadWait(kind,seed):null;
-  if(finishing||showProgress&&preloaded!=='ready'||door.loads)showLoading('Entering room',[
+  if(finishing||showProgress&&preloaded!=='ready'||door.loads&&preloaded!=='ready')showLoading('Entering room',[
     ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
     ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
     ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return ROOMS.state()?.ready??wait}]   // a room that builds in steps (descriptor `loads`) hands back a promise
@@ -6408,8 +6408,12 @@ function roomEnd(res){
   if(res.why==='hamlet'){
     if(res.k==='win'){
       achieveRoom('hamlet');
-      say('You step back through. The village keeps the dark.',3.5);
-      sfx('door');
+      const saved=clamp(res.saved|0,0,7),all=saved>0&&saved===res.total,gems=6+2*saved;
+      ROOM_END_CTX.reward(gems);
+      let heart='';
+      if(all){achieveRoom('hamletAll');if(P.hp<maxHp()){P.hp++;heart=' +1 heart.'}}
+      say('You step back through. '+(all?'Every window in the village is lit.':saved?saved+' of them saw the morning.':'The village is very quiet.')+' +'+gems+' gems.'+heart,4.5);
+      sfx('shard');
     }else if(res.k==='dead'){
       mpSend({k:'sdr',r:'hamlet'});mpSys(myName()+' was taken by the thing in the village');
       P.hp=0;$('deadTitle').textContent='THE NIGHT TAKES YOU';die();

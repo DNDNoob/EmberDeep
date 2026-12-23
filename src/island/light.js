@@ -47,7 +47,7 @@ float sunVis(vec3 p,vec3 n,float dither){
   }
   return s;
 }
-float cloudShade(vec3 p){vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,0.15)*p.y*-1.0)/210.0+uTime*0.006*vec2(1.0,0.4);float n=in2(q)*0.6+in2(q*2.1+5.0)*0.28+in2(q*4.7+1.0)*0.12;return mix(1.0,smoothstep(0.66,0.46,n),uShade*0.62);}
+float cloudShade(vec3 p){vec2 q=(p.xz+uSunDir.xz/max(uSunDir.y,0.15)*p.y*-1.0)/210.0-uTime*vec2(0.100,-0.056);float n=in2(q)*0.6+in2(q*2.1+5.0)*0.28+in2(q*4.7+1.0)*0.12;return mix(1.0,smoothstep(0.66,0.46,n),uShade*0.62);}
 vec3 envAt(vec3 d,float rough){vec3 e=d;e.y=abs(e.y)*0.98+0.01;return textureLod(uEnv,panoUV(normalize(e)),rough*6.0).rgb;}
 float ggx(float nh,float a){float a2=a*a,d=nh*nh*(a2-1.0)+1.0;return a2/(3.14159265*d*d);}
 // warm lamplight gathered at the last shaded point; wrap softens it for leaves and cloth
