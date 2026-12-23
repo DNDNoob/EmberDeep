@@ -11,6 +11,14 @@ const HALFN=80;
 const HGT=`uniform sampler2D uHeight;
 float groundH(vec2 p){vec2 u=p/768.0+0.5;return any(greaterThan(abs(u-0.5),vec2(0.4995)))?-46.0:textureLod(uHeight,u,0.0).r;}`;
 export {HGT as GROUND_GLSL};
+// reading and layering the baked materials (needs tCol, tNor and in2): pick a layer, pick it twice over to hide the tiling, lay one on another by height
+export const MATS_GLSL=`struct Mat{vec3 c;float h;vec2 n;float r,a;};
+Mat pick(int l,vec2 uv){vec4 a=texture(tCol,vec3(uv,float(l))),b=texture(tNor,vec3(uv,float(l)));return Mat(a.rgb*a.rgb,a.a,b.xy*2.0-1.0,b.b,b.a);}
+// the same material at two sizes and turns, swapped by a slow noise, hides the tiling
+Mat pick2(int l,vec2 p,float s){vec2 q=mat2(0.766,-0.643,0.643,0.766)*p;Mat A=pick(l,p/s),B=pick(l,q/(s*1.71)+0.37);float k=smoothstep(0.35,0.65,in2(p*0.21/s*2.5)+0.35*(B.h-A.h));B.n=B.n*mat2(0.766,-0.643,0.643,0.766);
+  return Mat(mix(A.c,B.c,k),mix(A.h,B.h,k),mix(A.n,B.n,k),mix(A.r,B.r,k),mix(A.a,B.a,k));}
+void mixM(inout Mat m,inout float base,Mat b,float w,float k){float t=clamp((w*(1.0+k)-k*0.5+(b.h-base)*k-0.5)*3.0+0.5,0.0,1.0)*step(0.003,w);t=mix(t,1.0,step(0.997,w));m.c=mix(m.c,b.c,t);m.n=mix(m.n,b.n,t);m.r=mix(m.r,b.r,t);m.a=mix(m.a,b.a,t);base=mix(base,b.h,t);m.h=base;}
+`;
 
 export function terrainMaps(T,half){
   const {N,M}=T,g=new Uint16Array(N*N*2),F=T.height,H=THREE.DataUtils.toHalfFloat;
@@ -31,13 +39,7 @@ out vec3 vP;
 void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vP=vec3(p.x,groundH(p),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
 const FS=`${HOLE_GLSL}${NOISE}${LIGHT}${SHORE}${HGT}
 uniform sampler2D uGrad,uMask,uCover,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;
-struct Mat{vec3 c;float h;vec2 n;float r,a;};
-Mat pick(int l,vec2 uv){vec4 a=texture(tCol,vec3(uv,float(l))),b=texture(tNor,vec3(uv,float(l)));return Mat(a.rgb*a.rgb,a.a,b.xy*2.0-1.0,b.b,b.a);}
-// the same material at two sizes and turns, swapped by a slow noise, hides the tiling
-Mat pick2(int l,vec2 p,float s){vec2 q=mat2(0.766,-0.643,0.643,0.766)*p;Mat A=pick(l,p/s),B=pick(l,q/(s*1.71)+0.37);float k=smoothstep(0.35,0.65,in2(p*0.21/s*2.5)+0.35*(B.h-A.h));B.n=B.n*mat2(0.766,-0.643,0.643,0.766);
-  return Mat(mix(A.c,B.c,k),mix(A.h,B.h,k),mix(A.n,B.n,k),mix(A.r,B.r,k),mix(A.a,B.a,k));}
-void mixM(inout Mat m,inout float base,Mat b,float w,float k){float t=clamp((w*(1.0+k)-k*0.5+(b.h-base)*k-0.5)*3.0+0.5,0.0,1.0)*step(0.003,w);t=mix(t,1.0,step(0.997,w));m.c=mix(m.c,b.c,t);m.n=mix(m.n,b.n,t);m.r=mix(m.r,b.r,t);m.a=mix(m.a,b.a,t);base=mix(base,b.h,t);m.h=base;}
-void main(){
+${MATS_GLSL}void main(){
   vec3 p=vP;if(caveHole(p))discard;vec2 u=p.xz/768.0+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p);
   vec2 g=texture(uGrad,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 mk=texture(uMask,u),cv=texture(uCover,u);
   float slope=length(g),nz=ifb(p.xz*0.11),nf=ifb(p.xz*0.9);float h=p.y;

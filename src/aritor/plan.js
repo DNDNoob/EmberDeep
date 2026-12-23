@@ -1,0 +1,750 @@
+// The whole city, worked out from the traced map (map.js) and a seed: heights, distance to shore, streets, squares, building lots,
+// lanterns, trees, props, colliders. Pure: no THREE, no DOM, the same seed gives the same city everywhere. See "The plan object" in docs/aritor.md.
+import {mulberry32,hash2,valueNoise2} from '../lib/rng.js';
+import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
+import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
+import * as M from './map.js';
+
+export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
+export const FLAG={shop:1,flat:2};
+export const TREE=6,TREE_KINDS=['broad','pine','cypress','olive','bush'];
+const X0=WORLD.x0,Z0=WORLD.z0,END=WORLD.size;
+const OM=2*N,OC=2;     // the occupancy raster: 2 m
+const WET=1,ROAD=2,STREET=4,KEEP=8,STREAM=16,WOODS=32,OUT=64,PLAZA=128;
+
+// how each kind of quarter is built: lot width and depth, street width, floors, building styles, how often a gap is left, spacing of its neighborhoods
+const K=(w,d,sw,floors,styles,gap,apart,block,garden)=>({w,d,sw,floors,styles,gap,apart,block,garden});
+export const KINDS={
+  old:K([8.3,13.5],[8.5,12.5],3.4,[3,5],[0,.65,1,1],.02,95,55,.12),
+  gate:K([13,20.5],[12.4,16.5],6,[5,6],[0,.5,1,.9,7,1],.04,170,70,.2),
+  harbor:K([11.9,19.4],[12.4,16.5],6,[4,6],[4,.4,0,.8,1,1],.03,150,70,.15),
+  shipyard:K([18.4,32.4],[13.4,22.7],8,[2,3],[4,.75,7,1],.2,230,100,.1),
+  noble:K([19.4,30.2],[15.5,22.7],9,[3,4],[2,.82,1,1],.2,250,110,.85),
+  college:K([17,28.4],[13.6,18.8],8,[3,5],[1,.6,2,.85,0,1],.12,230,90,.7),
+  arena:K([14.8,24.1],[12.6,16.8],7,[3,5],[0,.5,1,.9,7,1],.07,220,80,.4),
+  market:K([16.3,26.8],[13.8,19],6.5,[4,5],[0,.6,1,1],.03,220,75,.35),
+  slum:K([7.8,12.5],[8,11.5],3.4,[2,4],[3,1],.08,130,45,.1),
+  smith:K([11.9,19.4],[11.3,15.5],6,[2,3],[7,.7,0,1],.15,180,70,.2),
+  villa:K([18.2,29.5],[13.6,18.8],7,[2,3],[5,1],.5,230,110,.9),
+  south:K([17.5,30.3],[12.7,19],7,[2,3],[0,.6,5,.85,1,1],.22,240,90,.75),
+  common:K([17.8,32.1],[13.8,20.3],7,[4,5],[0,.65,1,1],.07,240,90,.45),
+};
+export const KIND_NAMES=Object.keys(KINDS);
+
+/* ---------- small geometry ---------- */
+const yawTo=(a,b)=>Math.atan2(a.x-b.x,a.z-b.z);   // the turn that makes local -z look from a toward b
+// local (lx,lz) of a thing at (x,z) turned by yaw, in the world
+export const toWorld=(o,lx,lz)=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [o.x+lx*c+lz*s,o.z-lx*s+lz*c]};
+function segDist(px,pz,ax,az,bx,bz){
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz;let t=L?((px-ax)*dx+(pz-az)*dz)/L:0;t=t<0?0:t>1?1:t;
+  const ex=px-ax-dx*t,ez=pz-az-dz*t;return [Math.sqrt(ex*ex+ez*ez),t];
+}
+export function lineDist(x,z,pts){let best=1e9,at=0,s=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),[d,t]=segDist(x,z,a[0],a[1],b[0],b[1]);if(d<best){best=d;at=s+L*t}s+=L}return [best,at]}
+const lengthOf=pts=>pts.reduce((s,p,i)=>i?s+Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]):0,0);
+// points every `step` meters along a polyline, with their direction
+function resample(pts,step){
+  const out=[];let carry=0;
+  for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(!L)continue;
+    let s=carry;for(;s<L;s+=step)out.push([a[0]+dx*s/L,a[1]+dz*s/L,dx/L,dz/L]);carry=s-L}
+  const a=pts[pts.length-2],b=pts[pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;out.push([b[0],b[1],(b[0]-a[0])/L,(b[1]-a[1])/L]);
+  return out;
+}
+// a smooth curve through the control points (centripetal enough for streets)
+function curve(p,closed,step=12){
+  const n=p.length,at=i=>closed?p[(i+n)%n]:p[clamp(i,0,n-1)],out=[];
+  for(let i=0;i<(closed?n:n-1);i++){const a=at(i-1),b=at(i),c=at(i+1),d=at(i+2),m=Math.max(1,Math.round(Math.hypot(c[0]-b[0],c[1]-b[1])/step));
+    for(let k=0;k<m;k++){const t=k/m,t2=t*t,t3=t2*t;out.push([0,1].map(j=>{
+      const m1=(c[j]-a[j])*.32,m2=(d[j]-b[j])*.32;return (2*t3-3*t2+1)*b[j]+(t3-2*t2+t)*m1+(-2*t3+3*t2)*c[j]+(t3-t2)*m2}))}}
+  out.push(closed?out[0].slice():p[n-1].slice());return out;
+}
+function fillPolygon(poly,n,cell,set){
+  for(let j=0;j<n;j++){const z=Z0+(j+.5)*cell,xs=[];
+    for(let i=0,k=poly.length-1;i<poly.length;k=i++){const [ax,az]=poly[i],[bx,bz]=poly[k];if((az>z)!==(bz>z))xs.push(ax+(z-az)/(bz-az)*(bx-ax))}
+    xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2){const a=Math.max(0,Math.ceil((xs[k]-X0)/cell-.5)),b=Math.min(n-1,Math.floor((xs[k+1]-X0)/cell-.5));for(let i=a;i<=b;i++)set(j*n+i)}}
+}
+// every cell of a grid within r of a segment: f(index, distance, t)
+function nearSeg(n,cell,ax,az,bx,bz,r,f){
+  const i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((Math.max(ax,bx)+r-X0)/cell-.5));
+  const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((Math.max(az,bz)+r-Z0)/cell-.5));
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r;
+  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*cell-az;for(let i=i0;i<=i1;i++){const px=X0+(i+.5)*cell-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez;if(d2<=r2)f(j*n+i,Math.sqrt(d2),t)}}
+}
+// every cell inside a turned rectangle grown by `pad`: f(index, distance outside the bare rectangle)
+function nearRect(n,cell,o,w,d,pad,f){
+  const R=Math.hypot(w,d)/2+pad,c=Math.cos(o.yaw),s=Math.sin(o.yaw);
+  for(let j=Math.max(0,Math.ceil((o.z-R-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((o.z+R-Z0)/cell-.5));j<=j1;j++)
+    for(let i=Math.max(0,Math.ceil((o.x-R-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((o.x+R-X0)/cell-.5));i<=i1;i++){
+      const dx=X0+(i+.5)*cell-o.x,dz=Z0+(j+.5)*cell-o.z,a=Math.abs(dx*c-dz*s)-w/2,b=Math.abs(dx*s+dz*c)-d/2;
+      if(a>pad||b>pad)continue;const q=a>0?b>0?Math.sqrt(a*a+b*b):a:b>0?b:0;if(q<=pad)f(j*n+i,q)}
+}
+// do two turned boxes {x,z,hw,hd,c,s} overlap?
+export function boxesOverlap(a,b,slack=0){
+  const dx=b.x-a.x,dz=b.z-a.z;
+  for(const [ux,uz] of [[a.c,-a.s],[a.s,a.c],[b.c,-b.s],[b.s,b.c]]){
+    const ra=a.hw*Math.abs(a.c*ux-a.s*uz)+a.hd*Math.abs(a.s*ux+a.c*uz),rb=b.hw*Math.abs(b.c*ux-b.s*uz)+b.hd*Math.abs(b.s*ux+b.c*uz);
+    if(Math.abs(dx*ux+dz*uz)>=ra+rb-slack)return false;
+  }
+  return true;
+}
+const bilinear=(a,x,z,stride=1,k=0)=>{
+  const u=clamp((x-X0)/CELL-.5,0,N-1),v=clamp((z-Z0)/CELL-.5,0,N-1),i=Math.min(N-2,u|0),j=Math.min(N-2,v|0),p=u-i,q=v-j,o=(j*N+i)*stride+k,r=o+N*stride;
+  return lerp(lerp(a[o],a[o+stride],p),lerp(a[r],a[r+stride],p),q);
+};
+
+/* ---------- the plan ---------- */
+export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
+  const rand=mulberry32((seed^0x41524954)>>>0),ra=(a,b)=>a+(b-a)*rand(),noise=(x,z,s,k)=>valueNoise2(x/s,z/s,seed*131+k);
+  const P={seed,places:[],decks:[],solids:[]};
+  const height=P.height=new Float32Array(N*N),shore=P.shore=new Float32Array(N*N);
+  const cover=P.cover=new Uint8Array(N*N*4),road=P.road=new Uint8Array(N*N*2),glow=P.glow=new Uint8Array(N*N);
+  const heightAt=(x,z)=>bilinear(height,x,z),shoreAt=(x,z)=>bilinear(shore,x,z);
+
+  /* --- the waterline: which side, and the exact distance to it --- */
+  const land=new Uint8Array(N*N),coast=M.COAST,nc=coast.length;
+  fillPolygon(coast,N,CELL,k=>land[k]=1);
+  const dist=new Float32Array(N*N).fill(1e9),near=new Int16Array(N*N).fill(-1);
+  const segD=(k,s)=>{const a=coast[s],b=coast[(s+1)%nc],px=X0+(k%N+.5)*CELL,pz=Z0+((k/N|0)+.5)*CELL,dx=b[0]-a[0],dz=b[1]-a[1];
+    let t=((px-a[0])*dx+(pz-a[1])*dz)/(dx*dx+dz*dz||1);t=t<0?0:t>1?1:t;const ex=px-a[0]-dx*t,ez=pz-a[1]-dz*t;return Math.sqrt(ex*ex+ez*ez)};
+  for(let s=0;s<nc;s++){const a=coast[s],b=coast[(s+1)%nc];nearSeg(N,CELL,a[0],a[1],b[0],b[1],8,(k,d)=>{if(d<dist[k]){dist[k]=d;near[k]=s}})}
+  await tick(.02);
+  // carry the nearest segment outward in two sweeps, each row taken from both ends
+  const offer=(k,o)=>{const s=near[o];if(s<0||s===near[k]||dist[o]>dist[k]+6)return;const d=segD(k,s);if(d<dist[k]){dist[k]=d;near[k]=s}};
+  const sweep=(j,dir)=>{
+    const up=j-dir>=0&&j-dir<N,row=j*N,prev=(j-dir)*N;
+    for(let m=0;m<N;m++){const i=dir>0?m:N-1-m,k=row+i;if(i>0)offer(k,row+i-1);if(up){offer(k,prev+i);if(i>0)offer(k,prev+i-1);if(i<N-1)offer(k,prev+i+1)}}
+    for(let i=N-2;i>=0;i--)offer(row+i,row+i+1);
+    for(let i=1;i<N;i++)offer(row+i,row+i-1);
+  };
+  for(const dir of [1,-1])for(let n=0;n<N;n++){sweep(dir>0?n:N-1-n,dir);if((n&15)===15)await tick(.04)}
+  await tick(.06);
+  for(let k=0;k<N*N;k++)shore[k]=land[k]?Math.min(dist[k],9000):-Math.min(dist[k],9000);
+  await tick(.08);
+
+  /* --- what kind of shore: beach, cliff or harbor wall --- */
+  const dCliff=new Float32Array(N*N).fill(1e3),dQuay=new Float32Array(N*N).fill(1e3),quaySegs=[];
+  for(let s=0;s<nc;s++){
+    const a=coast[s],b=coast[(s+1)%nc],mx=(a[0]+b[0])/2,mz=(a[1]+b[1])/2;
+    const cliff=lineDist(mx,mz,M.CLIFF.pts)[0]<170,quay=!cliff&&lineDist(mx,mz,M.HARBOR)[0]<130;
+    if(quay)quaySegs.push(s);
+    const f=cliff?dCliff:quay?dQuay:null;
+    if(f){nearSeg(N,CELL,a[0],a[1],b[0],b[1],cliff?330:240,(k,d)=>{if(d<f[k])f[k]=d});await tick(.09)}
+  }
+  const cliffAt=(()=>{const pts=M.CLIFF.pts,h=M.CLIFF.h,at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    return (x,z)=>{const s=lineDist(x,z,pts)[1];let i=1;while(i<pts.length-1&&at[i]<s)i++;return lerp(h[i-1],h[i],clamp((s-at[i-1])/(at[i]-at[i-1]),0,1))}})();
+
+  /* --- the landform --- */
+  // the door: on dry sand, 14.5 m in from the water, on the map's x
+  const door=(()=>{const x=M.PLACES.door.x;for(let z=M.PLACES.door.z-200;z<M.PLACES.door.z+300;z+=.5)if(bilinear(shore,x,z)>=14.5)return {x,z};return M.PLACES.door})();
+  const palace=M.PLACES.palace;
+  // the line of sight from the door to the dome: the ground stays low under it
+  const sight=[[door.x,door.z],[palace.x,palace.z]],sdx=palace.x-door.x,sdz=palace.z-door.z,sL=Math.hypot(sdx,sdz);
+  // the swell of the city is slow, so it is worked out every 16 m and read between
+  const CG=N/4+1,swell=new Float32Array(CG*CG),inland=new Float32Array(N*N);
+  const swellRow=j=>{const z=Z0+j*16;for(let i=0;i<CG;i++){const x=X0+i*16;
+    let C=22+9*noise(x,z,620,1)+3*noise(x,z,240,2);
+    for(let n=0;n<hills.length;n++){const h=hills[n],q=((x-h[0])*(x-h[0])+(z-h[1])*(z-h[1]))/(h[2]*h[2]);if(q<1)C+=h[3]*(1-q)*(1-q)}
+    C=Math.min(44,C);
+    const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL,along=((x-door.x)*sdx+(z-door.z)*sdz)/sL;
+    if(along>0&&along<sL&&lat<420){const cap=3+along*.0135;if(C>cap)C=lerp(cap,C,smoothstep(70,420,lat))}
+    swell[j*CG+i]=C}};
+  for(let j=0;j<CG;j++){swellRow(j);if((j&31)===31)await tick(.1)}
+  const heightRow=j=>{const z=Z0+(j+.5)*CELL,cj=(j+.5)/4|0,v=(j+.5)/4-cj;
+    for(let i=0;i<N;i++){const k=j*N+i,x=X0+(i+.5)*CELL,s=shore[k];
+      if(s<0){
+        const d=-s;let h=d<60?-d*8/60:-8-Math.min(22,(d-60)*22/240);
+        if(dCliff[k]<60)h=Math.min(h,lerp(-12-Math.min(18,d*.3),h,smoothstep(20,60,dCliff[k])));
+        else if(dQuay[k]<40)h=Math.min(h,-4-Math.min(4,d*.04));
+        height[k]=h;continue;
+      }
+      const ci=(i+.5)/4|0,u=(i+.5)/4-ci,o=cj*CG+ci,C=lerp(lerp(swell[o],swell[o+1],u),lerp(swell[o+CG],swell[o+CG+1],u),v);
+      const beach=s<18?s*.11:1.98+Math.min(s-18,200)*.012;
+      let h=s<18?beach:lerp(beach,Math.max(C,beach),smoothstep(18,760,s));
+      const q=1-smoothstep(20,230,dQuay[k]);
+      if(q>0)h=lerp(h,Math.min(h,2.2+Math.max(0,s-30)*.045),q);
+      const c=1-smoothstep(30,320,dCliff[k]);
+      if(c>0){h=lerp(h,cliffAt(x,z),c)}
+      height[k]=h;inland[k]=C;
+    }
+  };
+  for(let j=0;j<N;j++){heightRow(j);if((j&15)===15)await tick(.1+.1*j/N)}
+  // west of the wall the country rolls
+  const cityPoly=[[M.WALL[0][0],Z0-10],...M.WALL,[M.WALL[M.WALL.length-1][0]+40,M.WALL[M.WALL.length-1][1]+260],[M.WALL[M.WALL.length-1][0]+420,Z0+END+10],[X0+END+10,Z0+END+10],[X0+END+10,Z0-10]];
+  const inCity=new Uint8Array(N*N);fillPolygon(cityPoly,N,CELL,k=>inCity[k]=1);
+  for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i;if(inCity[k]||shore[k]<20)continue;const x=X0+(i+.5)*CELL,z=Z0+(j+.5)*CELL,f=smoothstep(60,420,M.GATE.x-x)*smoothstep(20,200,shore[k]);
+      if(f>0)height[k]+=f*(noise(x,z,330,5)*16+noise(x,z,110,6)*3-6);if(height[k]<1.4)height[k]=1.4}
+    if((j&63)===63)await tick(.2)}
+  await tick(.21);
+
+  /* --- level ground for the landmarks --- */
+  const flatten=(o,w,d,blend,y)=>nearRect(N,CELL,o,w,d,blend,(k,q)=>{if(shore[k]>0)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
+  const place=(id,o,extra)=>{const p={id,x:o.x,z:o.z,y:0,yaw:0,...extra};P.places.push(p);return p};
+  const facing=(o)=>({x:o.x,z:o.z,yaw:o.face?yawTo(o,o.face):0});
+  const site=(id,def,w,d,extra={},blend=28,y=null)=>{const o=facing(def),h=y??Math.max(1.9,heightAt(o.x,o.z));flatten(o,w,d,blend,h);return place(id,o,{y:h,yaw:o.yaw,w,d,...extra})};
+  const pl=M.PLACES;
+  // the palace platform: its front edge 150 m before the middle, its back running to the cliffs
+  const pal=facing(pl.palace),palTerrace={...pal};
+  {const [x,z]=toWorld(pal,0,70);palTerrace.x=x;palTerrace.z=z}
+  flatten(palTerrace,420,440,190,pl.palace.y);
+  place('palace',pal,{y:pl.palace.y,yaw:pal.yaw,w:pl.palace.w,d:pl.palace.d});
+  await tick(.22);
+  const lib=facing(pl.library),libY=(()=>{const [x,z]=toWorld(lib,0,-105);return Math.max(3,heightAt(x,z))})();
+  {const [x,z]=toWorld(lib,0,-14);flatten({x,z,yaw:lib.yaw},pl.library.w+16,pl.library.d+32,60,libY)}
+  place('library',lib,{y:libY,yaw:lib.yaw,w:pl.library.w,d:pl.library.d,rise:2.4});
+  // the college around a quad beside the library
+  const quad={...M.QUAD,yaw:lib.yaw};
+  flatten(quad,150,132,45,libY);
+  const hall=(lx,lz,turn,w,d,floors)=>{const [x,z]=toWorld(quad,lx,lz);place('college',{x,z},{y:libY,yaw:quad.yaw+turn,w,d,floors})};
+  hall(0,52,0,96,22,4);hall(-62,0,-Math.PI/2,80,20,3);hall(62,0,Math.PI/2,80,20,3);hall(-40,-54,0,46,16,3);hall(40,-54,0,46,16,3);
+  place('quad',quad,{y:libY,yaw:quad.yaw,w:104,d:84});
+  await tick(.23);
+  site('barbitseum',pl.barbitseum,208,208,{r:pl.barbitseum.r},50);
+  const sq=site('square',pl.square,pl.square.w,pl.square.d,{},40);
+  site('mosaic',pl.mosaic,pl.mosaic.r*2,pl.mosaic.r*2,{r:pl.mosaic.r},34,null);
+  site('tega',pl.tega,pl.tega.w,pl.tega.d);
+  for(const s of M.SCHOOLS)site('school',{...s,face:pl.barbitseum},60,40);
+  site('oboras',{...pl.oboras,face:{x:pl.oboras.x+40,z:pl.oboras.z-18}},pl.oboras.w,pl.oboras.d,{floors:4},16);
+  site('market',pl.gatemarket,pl.gatemarket.w,pl.gatemarket.d,{kind:'gate'});
+  site('market',pl.fishmarket,pl.fishmarket.w,pl.fishmarket.d,{kind:'fish'});
+  await tick(.24);
+
+  /* --- the stream's shallow green valley --- */
+  const stream=resample(M.STREAM.pts,6),sLen=lengthOf(M.STREAM.pts);
+  {
+    const y0=clamp(heightAt(M.STREAM.pts[0][0],M.STREAM.pts[0][1])-2,26,34),y1=24;
+    const sd=new Float32Array(N*N).fill(1e3),at=new Float32Array(N*N);let s=0;
+    for(let i=1;i<stream.length;i++){const a=stream[i-1],b=stream[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);nearSeg(N,CELL,a[0],a[1],b[0],b[1],150,(k,d,t)=>{if(d<sd[k]){sd[k]=d;at[k]=s+L*t}});s+=L;if((i&31)===31)await tick(.25)}
+    for(let k=0;k<N*N;k++){const d=sd[k];if(d>150||shore[k]<=0)continue;const bed=lerp(y0,y1,at[k]/sLen),bank=bed+2.2;
+      let h=lerp(bank,height[k],smoothstep(14,150,d));
+      if(d<11)h=lerp(bed-.4,h,smoothstep(2.5,11,d));
+      height[k]=h;if((k&65535)===0)await tick(.26)}
+    P.stream=new Float32Array(stream.length*4);let u=0;
+    stream.forEach((p,i)=>{if(i)u+=Math.hypot(p[0]-stream[i-1][0],p[1]-stream[i-1][1]);P.stream.set([p[0],lerp(y0,y1,u/sLen),p[1],M.STREAM.w],i*4)});
+  }
+  await tick(.27);
+
+  /* --- occupancy: water, wall country, woods --- */
+  const occ=new Uint8Array(OM*OM);
+    for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i,s=shore[k];let b=0;
+      if(s<(dCliff[k]<60?9:dQuay[k]<80?13:30))b|=WET;
+      else if(!inCity[k])b|=OUT;
+      if(b){const o=(2*j)*OM+2*i;occ[o]=occ[o+1]=occ[o+OM]=occ[o+OM+1]=b}}
+    if((j&127)===127)await tick(.28)}
+  for(let i=1;i<M.WOODS.length;i++){const a=M.WOODS[i-1],b=M.WOODS[i];nearSeg(OM,OC,a[0],a[1],b[0],b[1],170,(k,d)=>{const x=X0+(k%OM+.5)*OC,z=Z0+((k/OM|0)+.5)*OC;if(d<55+noise(x,z,130,7)*80+noise(x,z,37,8)*30)occ[k]|=WOODS})}
+  await tick(.3);
+  const stampLine=(pts,hw,bit)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];nearSeg(OM,OC,a[0],a[1],b[0],b[1],typeof hw==='number'?hw:(hw[i-1]+hw[i])/2,k=>occ[k]|=bit)}};
+
+  /* --- main roads --- */
+  const elbow=curve(M.ELBOW.pts,false,8);
+  const roads=[];
+  {
+    const ring=curve(M.RING,true,10),legHalf=p=>{const d=Math.hypot(p[0]-M.APEX.x,p[1]-M.APEX.z);return (M.RING_W+(M.APEX_W-M.RING_W)*clamp(1-d/480,0,1))/2};
+    roads.push({id:'ring',w:M.RING_W,pts:ring,hw:ring.map(legHalf)});
+    const way=resample(M.PALACE_WAY,8).map(p=>[p[0],p[1]]);
+    roads.push({id:'palace',w:M.APEX_W,pts:way,hw:way.map(()=>M.APEX_W/2)});
+    for(const r of M.ROADS){const pts=curve(r.pts,false,10);roads.push({id:r.id,w:r.w,pts,hw:pts.map(()=>r.w/2)})}
+  }
+  P.roads=roads.map(r=>({id:r.id,w:r.w,pts:Float32Array.from(r.pts.flat()),hw:Float32Array.from(r.hw)}));
+  {
+    const R=roads[0].pts;let s=0;const out=new Float32Array(R.length*4);
+    R.forEach((p,i)=>{if(i)s+=Math.hypot(p[0]-R[i-1][0],p[1]-R[i-1][1]);out.set([p[0],0,p[1],s],i*4)});P.ring={pts:out,length:s};
+  }
+  for(const r of roads){stampLine(r.pts,r.hw.map(h=>h+.3),ROAD);
+    // closeness to a main road, for the ground shader
+    for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i],h=(r.hw[i-1]+r.hw[i])/2;nearSeg(N,CELL,a[0],a[1],b[0],b[1],h+24,(k,d)=>{const v=d<=h?255:255*(1-(d-h)/24)|0;if(v>road[2*k])road[2*k]=v})}
+    await tick(.31)}
+  stampLine(elbow,M.ELBOW.w/2+.3,STREET);
+
+  /* --- reserved ground --- */
+  const reserve=(o,w,d,pad,bit=KEEP)=>nearRect(OM,OC,o,w,d,pad,k=>occ[k]|=bit);
+  for(const p of P.places){
+    if(p.id==='palace'){reserve(palTerrace,460,460,6);const [x,z]=toWorld(pal,0,-185);reserve({x,z,yaw:pal.yaw},130,80,0);reserve(palTerrace,420,420,0,PLAZA)}
+    else if(p.id==='barbitseum')nearSeg(OM,OC,p.x,p.z,p.x,p.z,p.r+16,(k,d)=>occ[k]|=d<p.r+9?KEEP|PLAZA:KEEP);
+    else if(p.id==='mosaic')nearSeg(OM,OC,p.x,p.z,p.x,p.z,p.r+3,k=>occ[k]|=KEEP|PLAZA);
+    else if(p.id==='square'){reserve(p,p.w,p.d,3);reserve(p,p.w,p.d,0,PLAZA)}
+    else if(p.id==='library'){const [x,z]=toWorld(p,0,-12);reserve({x,z,yaw:p.yaw},p.w,p.d+24,8);reserve({x,z,yaw:p.yaw},p.w,p.d+24,0,STREET)}
+    else if(p.id==='quad'){reserve(p,150,132,0)}
+    else if(p.id==='market'){reserve(p,p.w,p.d,2);reserve(p,p.w,p.d,0,PLAZA)}
+    else if(p.id!=='college')reserve(p,p.w,p.d,5);
+  }
+  stampLine(M.WALL,9,KEEP);
+  stampLine(stream.map(p=>[p[0],p[1]]),M.STREAM.w/2+10,STREAM);
+  // small squares at the wells and bell towers, where there is room for them
+  const squares=[];
+  const smallSquare=([px,pz],size,kind)=>{const at={x:px,z:pz};
+    let o=null;const yaw=noise(at.x,at.z,300,9)*TAU;
+    for(let r=0;r<=60&&!o;r+=10)for(let a=0;a<(r?8:1)&&!o;a++){const x=at.x+Math.cos(a*TAU/8)*r,z=at.z+Math.sin(a*TAU/8)*r;let ok=true;
+      nearRect(OM,OC,{x,z,yaw},size,size,1,k=>{if(occ[k]&(WET|ROAD|KEEP|STREAM|WOODS|OUT|STREET))ok=false});if(ok)o={x,z,yaw}}
+    if(!o)return;
+    const y=Math.max(1.9,heightAt(o.x,o.z));flatten(o,size,size,16,y);reserve(o,size,size,0,KEEP|PLAZA);
+    const p=place(kind,o,{y,yaw:o.yaw,w:size,d:size});squares.push(p);return p;
+  };
+  for(const b of M.BELLS)smallSquare(b,17,'belltower');
+  M.WELLS.forEach((w,i)=>smallSquare(w,15,i%3===2?'fountain':'well'));
+  await tick(.33);
+
+  /* --- neighborhoods: each has its own street grid, turned along the slope --- */
+  const hoods=[];
+  const kindAt=(x,z)=>{const wx=x+(noise(x,z,260,11)-.5)*150,wz=z+(noise(x,z,260,12)-.5)*150;let best=1e18,kind='common';
+    for(const s of M.DISTRICT_SEEDS){const d=(wx-s.x)**2+(wz-s.z)**2;if(d<best){best=d;kind=s.kind}}return kind};
+  {
+    const BIN=256,bins=new Map(),key=(x,z)=>Math.floor(x/BIN)*4096+Math.floor(z/BIN);
+    const tooNear=(x,z,r)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const h of bins.get(key(x+a*BIN,z+b*BIN))||[])if((h.x-x)**2+(h.z-z)**2<Math.min(r,KINDS[h.kind].apart)**2)return true;return false};
+    for(let n=0;n<26000;n++){
+      const x=ra(M.GATE.x,2900),z=ra(-2700,3200);if(shoreAt(x,z)<40||x<M.GATE.x-100)continue;
+      const kind=kindAt(x,z),T=KINDS[kind];if(tooNear(x,z,T.apart))continue;
+      // along the contour, where there is a slope to follow
+      const gx=(bilinear(inland,x+90,z)-bilinear(inland,x-90,z))||0,gz=(bilinear(inland,x,z+90)-bilinear(inland,x,z-90))||0;
+      let angle=Math.hypot(gx,gz)>2.5?Math.atan2(gx,-gz):noise(x,z,520,13)*Math.PI;
+      if(kind==='noble')angle=Math.atan2(M.APEX.z-palace.z,M.APEX.x-palace.x);
+      angle+=(rand()-.5)*(kind==='old'?2.6:kind==='slum'?.9:.22);
+      const h={x,z,kind,angle,id:hoods.length,R:0};hoods.push(h);
+      const k=key(x,z);if(!bins.has(k))bins.set(k,[]);bins.get(k).push(h);
+    }
+  }
+  await tick(.35);
+  // which neighborhood each cell belongs to; where two meet there is a street
+  const hoodOf=new Int16Array(N*N).fill(-1);
+  {
+    const BIN=256,GW=Math.ceil(END/BIN),grid=Array.from({length:GW*GW},()=>[]);
+    for(const h of hoods){const i=Math.floor((h.x-X0)/BIN),j=Math.floor((h.z-Z0)/BIN);
+      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const u=i+a,v=j+b;if(u>=0&&v>=0&&u<GW&&v<GW)grid[v*GW+u].push(h)}}
+    const hoodRow=j=>{
+      const z=Z0+(j+.5)*CELL;
+      for(let i=0;i<N;i++){
+        const k=j*N+i;if(!land[k]||!inCity[k])continue;
+        const x=X0+(i+.5)*CELL,wx=x+(noise(x,z,95,14)-.5)*34,wz=z+(noise(x,z,95,15)-.5)*34;
+        let d1=1e18,d2=1e18,a=null,b=null;
+        for(const h of grid[(j*CELL/BIN|0)*GW+(i*CELL/BIN|0)]){const d=(wx-h.x)**2+(wz-h.z)**2;if(d<d1){d2=d1;b=a;d1=d;a=h}else if(d<d2){d2=d;b=h}}
+        if(!a)continue;
+        hoodOf[k]=a.id;a.R=Math.max(a.R,Math.sqrt((x-a.x)**2+(z-a.z)**2));
+        if(b){const sw=Math.min(KINDS[a.kind].sw,KINDS[b.kind].sw);
+          // the two half widths either side of the line between them, in meters
+          const gap=(Math.sqrt(d2)-Math.sqrt(d1))/2;
+          if(gap<sw/2+1.2){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1]){const qx=X0+(q%OM+.5)*OC,qz=Z0+((q/OM|0)+.5)*OC,ex=qx+wx-x,ez=qz+wz-z;
+            if(!(occ[q]&(WET|OUT|WOODS|KEEP|STREAM))&&Math.abs(Math.hypot(ex-b.x,ez-b.z)-Math.hypot(ex-a.x,ez-a.z))/2<sw/2)occ[q]|=STREET}}
+        }
+      }
+    };
+    for(let j=0;j<N;j++){hoodRow(j);if((j&15)===15)await tick(.35+.08*j/N)}
+  }
+  const hoodAt=(x,z)=>{const i=Math.floor((x-X0)/CELL),j=Math.floor((z-Z0)/CELL);return i<0||j<0||i>=N||j>=N?-1:hoodOf[j*N+i]};
+  const occAt=(x,z)=>{const i=Math.floor((x-X0)/OC),j=Math.floor((z-Z0)/OC);return i<0||j<0||i>=OM||j>=OM?WET:occ[j*OM+i]};
+
+  /* --- district streets: rows along the slope with cross streets, all gently bent --- */
+  const rows=[],crosses=[];
+  for(const h of hoods){
+    const T=KINDS[h.kind],c=Math.cos(h.angle),s=Math.sin(h.angle),R=h.R+20,old=h.kind==='old'||h.kind==='slum';
+    const A=old?ra(4,9):ra(2,9),L=old?ra(28,48):ra(60,130),ph=rand()*TAU,B=old?ra(2,4):ra(0,4),L2=old?ra(22,40):ra(50,90);
+    const bendV=u=>A*Math.sin(u/L+ph),bendU=v=>B*Math.sin(v/L2+ph*1.7),at=(u,v)=>{const U=u+bendU(v),V=v+bendV(u);return [h.x+U*c-V*s,h.z+U*s+V*c]};
+    const run=(list,f,from,to,hw)=>{
+      let cur=[];const flush=()=>{if(cur.length>2)list.push({pts:cur,hw,hood:h});cur=[]};
+      for(let t=from;t<=to;t+=4){const p=f(t),o=occAt(p[0],p[1]),mine=hoodAt(p[0],p[1])===h.id;
+        if(o&(WET|OUT|WOODS|KEEP|STREAM)){flush();continue}
+        if(mine)cur.push(p);else{if(cur.length){cur.push(p);flush()}else if(hoodAt(...f(t+4))===h.id)cur.push(p)}}
+      flush();
+    };
+    const space=T.sw+(T.d[0]+T.d[1])+(old?1.4:T.garden>.6?7:2.4);
+    for(let v=-R+rand()*space;v<R;v+=space*ra(.94,1.1))run(rows,u=>at(u,v),-R,R,T.sw/2);
+    for(let u=-R+rand()*T.block;u<R;u+=T.block*ra(.75,1.35))run(crosses,v=>at(u,v),-R,R,T.sw*(old?.42:.45));
+    if((h.id&15)===15)await tick(.44);
+  }
+  for(let i=0;i<rows.length;i++){stampLine(rows[i].pts,rows[i].hw,STREET);if((i&63)===63)await tick(.46)}
+  for(let i=0;i<crosses.length;i++){stampLine(crosses[i].pts,crosses[i].hw,STREET);if((i&63)===63)await tick(.48)}
+
+  /* --- lots along every frontage --- */
+  const HB=32,hash=new Map(),lots=[];
+  const hkey=(i,j)=>i*8192+j;
+  const free=b=>{const r=Math.hypot(b.hw,b.hd);
+    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++)for(const o of hash.get(hkey(i,j))||[])if(boxesOverlap(b,o,.02))return false;return true};
+  const claim=b=>{const r=Math.hypot(b.hw,b.hd);
+    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const k=hkey(i,j);if(!hash.has(k))hash.set(k,[]);hash.get(k).push(b)}};
+  const clear=(x,z,w,d,c,s,mask,inner=0)=>{
+    const nx=Math.ceil(w/1.95),nz=Math.ceil(d/1.95),hw=w/2-.75,hd=d/2-.75,both=mask|inner;
+    // the middle first: most rejections show there
+    if(occ[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]&both)return false;
+    for(let b=0;b<=nz;b++){const lz=(b/nz-.5)*d,edge=lz>hd||lz<-hd;
+      for(let a=0;a<=nx;a++){const lx=(a/nx-.5)*w,i=(x+lx*c+lz*s-X0)/OC|0,j=(z-lx*s+lz*c-Z0)/OC|0;if(occ[j*OM+i]&(edge||lx>hw||lx<-hw?mask:both))return false}}
+    return true;
+  };
+  // full size against the lake and the main roads; a little inside the line against lanes and reserved ground (the raster is 2 m)
+  const fits=(x,z,w,d,c,s)=>clear(x,z,w,d,c,s,WET|ROAD|OUT,STREET|KEEP|STREAM|WOODS);
+  // the main roads hold their ground exactly, as boxes among the lots
+  for(const r of [...roads,{pts:elbow,hw:elbow.map(()=>M.ELBOW.w/2-.2)}])for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),yaw=Math.atan2(dx,dz),hw=Math.max(r.hw[i-1],r.hw[i]);
+    claim({x:(a[0]+b[0])/2,z:(a[1]+b[1])/2,hw:hw+.15,hd:L/2+.3,c:Math.cos(yaw),s:Math.sin(yaw)});
+    claim({x:a[0],z:a[1],hw:hw+.1,hd:hw*.45,c:Math.cos(yaw),s:Math.sin(yaw)});
+    if(i===1||i===r.pts.length-1){const e=i===1?a:b;claim({x:e[0],z:e[1],hw:hw+.1,hd:hw+.1,c:Math.cos(yaw),s:Math.sin(yaw)})}}
+  // and so do the landmarks and squares
+  for(const p of P.places)if(p.w&&p.id!=='quad'&&p.id!=='barbitseum')claim({x:p.x,z:p.z,hw:p.w/2,hd:p.d/2,c:Math.cos(p.yaw),s:Math.sin(p.yaw)});
+  const gate=M.GATE,heart=M.PLACES.square;
+  const floorsAt=(x,z,T,kind,roadW)=>{
+    let f=Math.round(ra(T.floors[0]-.35,T.floors[1]+.35));
+    const i=Math.floor((x-X0)/CELL),j=Math.floor((z-Z0)/CELL),k=j*N+i;
+    if(kind!=='slum'&&kind!=='villa'&&kind!=='south'&&kind!=='shipyard'&&kind!=='smith'){
+      if(road[2*k]>170||dQuay[k]<110||Math.hypot(x-gate.x,z-gate.z)<330)f+=rand()<.75?1:2;
+      // thinning outward
+      if(shore[k]<190)f-=1;else if(Math.hypot(x-heart.x,z-heart.z)>2300&&rand()<.6)f-=1;
+    }
+    const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL,along=((x-door.x)*sdx+(z-door.z)*sdz)/sL;
+    if(along>0&&along<900&&lat<40)f=Math.min(f,3);
+    return clamp(f,2,7);
+  };
+  const addLot=(x,z,w,d,yaw,floors,style,dist,flags)=>{
+    const c=Math.cos(yaw),s=Math.sin(yaw),box={x,z,hw:w/2,hd:d/2,c,s};if(!free(box))return false;
+    let lo=1e9,hi=-1e9;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[0,0]]){const h=heightAt(x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c);if(h<lo)lo=h;if(h>hi)hi=h}
+    if(lo<1.25||hi-lo>5.5)return false;
+    claim(box);lots.push([x,z,lo,w,d,yaw,floors,style,rand(),dist,chunkAt(x,z),flags]);return true;
+  };
+  // walk a street and set buildings shoulder to shoulder along one side, fronts to the street
+  const front=(pts,hwAt,side,{main=false,set=.5}={})=>{
+    const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+    const L=cum[cum.length-1];let seg=1,s=main?0:rand()*3,hwNow=0;
+    const at=t=>{while(seg<pts.length-1&&cum[seg]<t)seg++;while(seg>1&&cum[seg-1]>t)seg--;const a=pts[seg-1],b=pts[seg],l=cum[seg]-cum[seg-1]||1,u=clamp((t-cum[seg-1])/l,0,1);
+      hwNow=typeof hwAt==='number'?hwAt:lerp(hwAt[seg-1],hwAt[seg],u);return [lerp(a[0],b[0],u),lerp(a[1],b[1],u),(b[0]-a[0])/l,(b[1]-a[1])/l]};
+    while(s<L-4){
+      const probe=at(s+5),px=probe[0]-probe[3]*side*(hwNow+7),pz=probe[1]+probe[2]*side*(hwNow+7),hid=hoodAt(px,pz);
+      if(hid<0){s+=8;continue}
+      const kind=hoods[hid].kind,T=KINDS[kind];
+      let w=ra(T.w[0],T.w[1]),d=ra(T.d[0],T.d[1]),placed=false;
+      if(main&&kind!=='slum'&&kind!=='old'){w=Math.max(w,11);d=Math.max(d,12)}
+      for(let go=0;go<3&&!placed;go++,w*=.78,d*=.82){
+        if(w<5.2)w=5.2;if(d<6)d=6;if(s+w>L+3)continue;
+        const p=at(s+w/2),nx=-p[3]*side,nz=p[2]*side,off=hwNow+set+d/2,x=p[0]+nx*off,z=p[1]+nz*off,yaw=Math.atan2(nx,nz),c=Math.cos(yaw),sn=Math.sin(yaw);
+        if(x<X0+40||z<Z0+40||x>X0+END-40||z>Z0+END-40||!fits(x,z,w,d,c,sn))continue;
+        let style=0,r=rand();for(let i=0;i<T.styles.length;i+=2)if(r<=T.styles[i+1]){style=T.styles[i];break}
+        let floors=floorsAt(x,z,T,kind);
+        // a few tall ministries in the middle quarters
+        if(main&&w>12&&(kind==='market'||kind==='college'||kind==='common')&&rand()<.025){style=6;floors=rand()<.5?6:7}
+        if(main&&(kind==='market'||kind==='arena')&&rand()<.08)style=2;
+        const flags=(main||(kind==='market'&&rand()<.35)?FLAG.shop:0)|(style===2||style===4||style===6||rand()<.3?FLAG.flat:0);
+        placed=addLot(x,z,w,d,yaw,floors,style,KIND_NAMES.indexOf(kind),flags);
+      }
+      // next door: the wall is shared; now and then a passage or a yard
+      if(placed){s+=w/.78+(rand()<T.gap?ra(3,11):.08)}else s+=2.5;
+    }
+  };
+  const pace=(i,p)=>(i&31)===31?tick(p):null;
+  for(const r of roads){if(r.id==='west')continue;for(const side of [1,-1])front(r.pts,r.hw,side,{main:true,set:1});await tick(.5)}
+  for(const side of [1,-1])front(elbow,M.ELBOW.w/2,side,{set:.5});
+  // the squares are lined too
+  for(const p of [...P.places])if(p.id==='square'||p.id==='market'||p.id==='belltower'||p.id==='well'||p.id==='fountain'){
+    const w=p.w/2,d=p.d/2,cs=[[-w,-d],[w,-d],[w,d],[-w,d],[-w,-d]].map(([a,b])=>toWorld(p,a,b));
+    for(let i=0;i<4;i++)front([cs[i],cs[i+1]],.5,-1,{set:3});
+  }
+  await tick(.52);
+  for(let i=0;i<rows.length;i++){for(const side of [1,-1])front(rows[i].pts,rows[i].hw,side);await pace(i,.52+.2*i/rows.length)}
+  for(let i=0;i<crosses.length;i++){for(const side of [1,-1])front(crosses[i].pts,crosses[i].hw,side);await pace(i,.72+.08*i/crosses.length)}
+  // fill the holes the grids leave with whatever fits, lined up with the neighborhood; then again, smaller, where quarters are tight
+  for(const [step,scale] of [[11,.85],[7,.62]]){
+    for(let z=Z0+40;z<Z0+END-40;z+=step){
+      for(let x=X0+40;x<X0+END-40;x+=step){
+        const hid=hoodAt(x,z);if(hid<0||occAt(x,z))continue;
+        const h=hoods[hid],T=KINDS[h.kind];if(step<10&&T.gap>.09||rand()<T.gap+T.garden*.55)continue;
+        const jx=x+ra(-2,2),jz=z+ra(-2,2),w=Math.max(6,ra(T.w[0],T.w[1])*scale),d=Math.max(6,ra(T.d[0],T.d[1])*scale),yaw=-h.angle+(rand()<.5?0:Math.PI/2);
+        if(!fits(jx,jz,w+.4,d+.4,Math.cos(yaw),Math.sin(yaw)))continue;
+        addLot(jx,jz,w,d,yaw,Math.max(2,floorsAt(jx,jz,T,h.kind)-1),T.styles[0],KIND_NAMES.indexOf(h.kind),rand()<.4?FLAG.flat:0);
+      }
+      await tick(.81);
+    }
+  }
+  // a scatter of houses and gardens outside the wall, along the west road
+  {
+    const west=roads.find(r=>r.id==='west');
+    for(let i=2;i<west.pts.length;i++){const a=west.pts[i-1],b=west.pts[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);
+      for(const side of [1,-1])if(rand()<.22){const nx=-(b[1]-a[1])/L*side,nz=(b[0]-a[0])/L*side,off=ra(16,60),x=a[0]+nx*off,z=a[1]+nz*off,w=ra(9,16),d=ra(8,12),yaw=Math.atan2(nx,nz);
+        if(x>X0+60&&clear(x,z,w,d,Math.cos(yaw),Math.sin(yaw),WET|ROAD|KEEP|STREAM))addLot(x,z,w,d,yaw,2,rand()<.7?5:0,KIND_NAMES.indexOf('villa'),0)}}
+  }
+  await tick(.83);
+
+  // sorted by chunk
+  lots.sort((a,b)=>a[10]-b[10]||a[1]-b[1]||a[0]-b[0]);
+  P.lots=new Float32Array(lots.length*LOT);P.lotsOf=Array.from({length:CHUNKS*CHUNKS},()=>[0,0]);
+  lots.forEach((l,i)=>{P.lots.set(l,i*LOT);const o=P.lotsOf[l[10]];if(!o[1])o[0]=i;o[1]++});
+  await tick(.84);
+
+  /* --- what the ground is covered with --- */
+  const built=new Uint8Array(OM*OM);
+  for(let i=0;i<lots.length;i++){const l=lots[i];nearRect(OM,OC,{x:l[0],z:l[1],yaw:l[5]},l[3],l[4],.6,k=>built[k]=1);if((i&2047)===2047)await tick(.85)}
+  const coverRow=j=>{
+    const z=Z0+(j+.5)*CELL;
+    for(let i=0;i<N;i++){
+      const k=j*N+i,s=shore[k];if(s<=0)continue;
+      const o=(2*j)*OM+2*i,a=occ[o],b=occ[o+1],c=occ[o+OM],d=occ[o+OM+1],any=a|b|c|d,x=X0+(i+.5)*CELL;
+      let paved=0,plaza=0;for(const v of [a,b,c,d]){if(v&(ROAD|STREET|PLAZA))paved++;if(v&PLAZA)plaza++}
+      const under=built[o]+built[o+1]+built[o+OM]+built[o+OM+1];
+      const hid=hoodOf[k],T=hid>=0?KINDS[hoods[hid].kind]:null;
+      let pave=paved*64,green=0,wood=0,rock=0;
+      if(T&&!(any&WET)){
+        // yards: earth and cobbles in the tight quarters, grass in the airy ones
+        const g=noise(x,z,23,21);
+        if(!paved&&!under)green=g<T.garden?255:0;
+        if(!green)pave=Math.max(pave,under?170:Math.round(T.garden>.6?60:150));
+      }
+      if(!inCity[k]&&s>24){
+        // the Greenwood, ragged at its edges
+        const wx=x+(noise(x,z,210,25)-.5)*330,wz=z+(noise(x,z,210,26)-.5)*330;
+        const forest=wx<M.GATE.x-40&&wz<mapZ(712)&&wz>mapZ(290)&&noise(x,z,90,22)>.16;
+        if(forest||(x<M.GATE.x-500&&noise(x,z,310,23)>.62))wood=255;else green=255;
+      }
+      if(any&WOODS&&s>26){wood=255;green=0;pave=paved*64}
+      if(any&STREAM&&!paved){green=255;pave=0}
+      if(dCliff[k]<9)rock=255;
+      else if(i>0&&j>0&&i<N-1&&j<N-1){const g=Math.max(Math.abs(height[k+1]-height[k-1]),Math.abs(height[k+N]-height[k-N]))/8;if(g>.55)rock=Math.min(255,(g-.55)*600)|0}
+      if(dQuay[k]<14)pave=255;
+      cover[4*k]=Math.min(255,pave);cover[4*k+1]=green;cover[4*k+2]=wood;cover[4*k+3]=rock;
+      road[2*k+1]=plaza*63.75|0;
+    }
+  };
+  for(let j=0;j<N;j++){coverRow(j);if((j&31)===31)await tick(.86)}
+
+  /* --- crossings: stone bridges over the stream --- */
+  const deck=o=>{P.decks.push({rail:false,...o});return o};
+  {
+    const made=[];
+    const bridge=(x,z,dx,dz,w,span)=>{
+      const yaw=Math.atan2(dx,dz),d=span,y0=heightAt(x-dx*d/2,z-dz*d/2),y1=heightAt(x+dx*d/2,z+dz*d/2);
+      deck({x,z,yaw,w,d,y0,y1,rail:true,kind:'bridge'});place('bridge',{x,z},{y:(y0+y1)/2,yaw,w,d,y0,y1});made.push([x,z]);
+    };
+    const cross=async(pts,w)=>{
+      for(let i=1;i<pts.length;i++){if(!(i&31))await tick(.87);const a=pts[i-1],b=pts[i],ex=b[0]-a[0],ez=b[1]-a[1];
+        for(let j=1;j<stream.length;j++){const c=stream[j-1],d=stream[j],fx=d[0]-c[0],fz=d[1]-c[1],den=ex*fz-ez*fx;if(!den)continue;
+          const t=((c[0]-a[0])*fz-(c[1]-a[1])*fx)/den,u=((c[0]-a[0])*ez-(c[1]-a[1])*ex)/den;if(t<0||t>=1||u<0||u>=1)continue;
+          const x=a[0]+ex*t,z=a[1]+ez*t;if(made.some(m=>Math.hypot(m[0]-x,m[1]-z)<w+12))continue;
+          const L=Math.hypot(ex,ez),sin=Math.abs(den)/(L*Math.hypot(fx,fz));
+          bridge(x,z,ex/L,ez/L,w,Math.min(70,30/Math.max(.45,sin)));}}
+    };
+    for(const r of roads)await cross(r.pts,r.id==='ring'?M.RING_W:r.w);
+    await cross(elbow,M.ELBOW.w+1);
+    // footbridges between them
+    for(let i=20;i<stream.length-6;i+=36){const p=stream[i];if(made.some(m=>Math.hypot(m[0]-p[0],m[1]-p[1])<170))continue;bridge(p[0],p[1],-p[3],p[2],3.4,30)}
+  }
+  /* --- quays, piers and the two great flights of steps --- */
+  {
+    // the harbor's edge as chords of the coast
+    let a=null,prev=-2;const chords=[];
+    for(const s of quaySegs){const p=coast[s],q=coast[(s+1)%nc];if(s!==prev+1)a=p;prev=s;
+      if(Math.hypot(q[0]-a[0],q[1]-a[1])>26){chords.push([a,q]);a=q}}
+    for(const [p,q] of chords){
+      const dx=q[0]-p[0],dz=q[1]-p[1],L=Math.hypot(dx,dz);if(L>60)continue;
+      let nx=-dz/L,nz=dx/L;const mx=(p[0]+q[0])/2,mz=(p[1]+q[1])/2;if(shoreAt(mx+nx*16,mz+nz*16)>shoreAt(mx-nx*16,mz-nz*16)){nx=-nx;nz=-nz}
+      // local +z points out over the water
+      const o={x:mx+nx*.5,z:mz+nz*.5,yaw:Math.atan2(nx,nz),w:L+5,d:13,y0:1.9,y1:1.9,kind:'quay'};deck(o);place('quay',o,{y:1.9,yaw:o.yaw,w:o.w,d:o.d});
+    }
+    for(const p of M.PIERS){
+      let x=p.x,z=p.z-90;while(shoreAt(x,z)>0&&z<p.z+200)z+=1;
+      const gx=shoreAt(x+30,z)-shoreAt(x-30,z),gz=shoreAt(x,z+30)-shoreAt(x,z-30),g=Math.hypot(gx,gz)||1,dx=-gx/g,dz=-gz/g,d=p.len+8;
+      const o={x:x+dx*(d/2-8),z:z+dz*(d/2-8),yaw:Math.atan2(dx,dz),w:10,d,y0:1.9,y1:1.9,kind:'quay'};deck(o);place('quay',o,{y:1.9,yaw:o.yaw,w:o.w,d:o.d,pier:true});
+    }
+    const steps=(o,front,run,w,y1,kind)=>{
+      const [x,z]=toWorld(o,0,-(front+run/2)),[ax,az]=toWorld(o,0,-(front+run));
+      deck({x,z,yaw:o.yaw,w,d:run,y0:heightAt(ax,az),y1,kind});
+    };
+    steps(pal,150,48,90,pl.palace.y,'palacesteps');
+    steps(lib,pl.library.d/2,16,90,libY+2.4,'librarysteps');
+  }
+  await tick(.88);
+
+  /* --- the wall, its towers and the closed gate --- */
+  {
+    const W=resample(curve(M.WALL,false,8),24);let since=0;
+    for(let i=1;i<W.length;i++){const a=W[i-1],b=W[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);if(L<2)continue;
+      const x=(a[0]+b[0])/2,z=(a[1]+b[1])/2,y=Math.min(heightAt(a[0],a[1]),heightAt(b[0],b[1]),heightAt(x,z));
+      since+=L;if(Math.hypot(x-gate.x,z-gate.z)<26)continue;
+      place('wall',{x,z},{y:Math.max(-1,y),yaw:Math.atan2(-dz,dx),len:L+.6,w:L+.6,d:4,h:9,y1:Math.max(heightAt(a[0],a[1]),heightAt(b[0],b[1]))});
+      if(since>170){since=0;place('walltower',{x:b[0],z:b[1]},{y:Math.max(0,heightAt(b[0],b[1])),r:6.5,h:14})}
+    }
+    for(const e of [W[0],W[W.length-1]])place('walltower',{x:e[0],z:e[1]},{y:Math.max(0,heightAt(e[0],e[1])),r:6.5,h:14});
+    // the gate faces out along the west road
+    place('gate',gate,{y:heightAt(gate.x,gate.z),yaw:Math.atan2(1,-.14),w:30,d:10,h:16,closed:true});
+  }
+  /* --- named spots --- */
+  {
+    const y=(x,z)=>heightAt(x,z),sp=M.PLACES.spring,wf=M.PLACES.waterfall;
+    place('door',door,{y:y(door.x,door.z),yaw:0});
+    place('dial',{x:door.x+5.6,z:door.z+2.2},{y:y(door.x+5.6,door.z+2.2),yaw:.6});
+    place('spring',sp,{y:y(sp.x,sp.z),r:5});
+    place('waterfall',wf,{y:P.stream[P.stream.length-3],yaw:yawTo(wf,{x:wf.x-60,z:wf.z+40}),w:M.STREAM.w});
+  }
+
+  /* --- lanterns and the light they pool on the ground --- */
+  const lan=[],taken=new Set();
+  const lantern=(x,z,yaw,apart=9)=>{
+    const h=heightAt(x,z);if(h<1.2||occAt(x,z)&(WET|STREAM)||built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)])return;
+    const k=Math.floor(x/apart)*65536+Math.floor(z/apart);if(taken.has(k))return;taken.add(k);lan.push(x,h,z,yaw);
+  };
+  const lanternRow=(pts,hwAt,every,sides,inset)=>{
+    let s=every/2,n=0;
+    for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);
+      for(;s<L;s+=every,n++){const hw=typeof hwAt==='number'?hwAt:hwAt[i],x=a[0]+dx*s/L,z=a[1]+dz*s/L;
+        for(const side of sides===2?[1,-1]:[n&1&&sides===0?-1:1]){const nx=-dz/L*side,nz=dx/L*side;lantern(x+nx*(hw-inset),z+nz*(hw-inset),Math.atan2(nx,nz))}}
+      s-=L}
+  };
+  for(const r of roads)if(r.id!=='west')lanternRow(r.pts,r.hw,28,2,.9);
+  lanternRow(elbow,M.ELBOW.w/2,24,0,.4);
+  for(let i=0;i<rows.length;i++){lanternRow(rows[i].pts,rows[i].hw,ra(36,46),0,.4);await pace(i,.9)}
+  for(const p of P.places)if(p.id==='square'||p.id==='market'||p.id==='belltower'||p.id==='well'||p.id==='fountain'||p.id==='quad'){
+    const n=p.id==='square'?20:p.id==='quad'?12:p.id==='market'?8:4;
+    for(let i=0;i<n;i++){const t=(i+.5)/n*4,e=t|0,u=(t-e)*2-1,w=p.w/2-1.5,d=p.d/2-1.5,[x,z]=toWorld(p,[u*w,w,-u*w,-w][e],[-d,u*d,d,-u*d][e]);lantern(x,z,p.yaw,3)}
+  }
+  // the path through the woods, from the beach up to the north avenue
+  const path=[[door.x,door.z+6],[door.x+2,door.z+50],[door.x+10,door.z+120],[mapX(917),mapZ(160)],[mapX(920),mapZ(183)],[mapX(916),mapZ(187)]];
+  P.path=Float32Array.from(path.flat());
+  {let s=8,side=1;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);for(;s<L;s+=14,side=-side)lantern(a[0]+dx*s/L-dz/L*2.4*side,a[1]+dz*s/L+dx/L*2.4*side,Math.atan2(-dz/L*side,dx/L*side),5);s-=L}}
+  P.lanterns=Float32Array.from(lan);
+  for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];nearSeg(N,CELL,a[0],a[1],b[0],b[1],3,k=>{if(shore[k]>26){cover[4*k]=Math.max(cover[4*k],90);cover[4*k+2]=Math.min(cover[4*k+2],120)}})}
+  {
+    const R=14,g=new Float32Array(N*N);
+    for(let i=0;i<lan.length;i+=4){nearSeg(N,CELL,lan[i],lan[i+2],lan[i],lan[i+2],R,(k,d)=>{const f=1-d/R;g[k]+=200*f*f});if((i&8191)===0)await tick(.92)}
+    // the mosaic burns by itself
+    const mo=pl.mosaic;nearSeg(N,CELL,mo.x,mo.z,mo.x,mo.z,mo.r+14,(k,d)=>{g[k]+=230*(1-smoothstep(mo.r-4,mo.r+14,d))});
+    for(let k=0;k<N*N;k++)if(g[k])glow[k]=Math.min(255,g[k]);
+  }
+  await tick(.93);
+
+  /* --- trees --- */
+  const trees=[];
+  const tree=(x,z,scale,kind)=>{const y=heightAt(x,z);if(y>1.25)trees.push(x,y,z,scale,TREE_KINDS.indexOf(kind),rand())};
+  const pathDist=(x,z)=>lineDist(x,z,path)[0];
+  for(let z=Z0+20;z<Z0+END-20;z+=6.5){
+    for(let x=X0+20;x<X0+END-20;x+=6.5){
+      const i=(x-X0)/CELL|0,j=(z-Z0)/CELL|0,k=j*N+i;if(shore[k]<26)continue;
+      const jx=x+ra(-2.6,2.6),jz=z+ra(-2.6,2.6),o=occAt(jx,jz),r=rand();
+      if(built[((jz-Z0)/OC|0)*OM+((jx-X0)/OC|0)]||o&(WET|ROAD|STREET|PLAZA))continue;
+      const sightLat=Math.abs((jx-door.x)*sdz-(jz-door.z)*sdx)/sL,inSight=jz>door.z&&jz<door.z+420&&sightLat<9;
+      if(cover[4*k+2]>200){
+        if(!inCity[k]&&r>.16)continue;            // the Greenwood is drawn thinner
+        if(inCity[k]&&r>.82)continue;
+        const pd=pathDist(jx,jz);if(pd<2.8)continue;
+        if(inSight||pd<4.4){if(r<.4)tree(jx,jz,ra(.6,1),'bush');continue}
+        tree(jx,jz,ra(.75,1.35),r<.4?'broad':r<.68?'pine':'bush');
+      }else if(o&KEEP&&!(o&STREAM))continue;
+      else if(o&STREAM){if(r<.22&&shore[k]>40)tree(jx,jz,ra(.7,1.2),r<.1?'broad':r<.14?'cypress':'bush')}
+      else if(!inCity[k]){
+        // orchards in rows outside the wall
+        if(cover[4*k+1]>200&&noise(x,z,240,31)>.6&&r<.5)tree(x,z,ra(.8,1.05),'olive');else if(r<.008)tree(jx,jz,ra(.8,1.3),r<.004?'cypress':'broad');
+      }else if(cover[4*k+1]>200){
+        const hid=hoodOf[k],g=hid>=0?KINDS[hoods[hid].kind].garden:.5;
+        if(r<.06+g*.1)tree(jx,jz,ra(.6,1.1),['cypress','olive','broad','bush'][rand()*4|0]);
+      }
+    }
+    await tick(.94);
+  }
+  P.trees=Float32Array.from(trees);
+
+  /* --- props --- */
+  const props=P.props=Array.from({length:CHUNKS*CHUNKS},()=>[]);
+  const prop=(kind,x,z,yaw,extra)=>{const c=chunkAt(x,z);if(c<0)return;const p={kind,x,y:heightAt(x,z),z,yaw,seed:rand(),...extra};props[c].push(p);return p};
+  const roomFor=(x,z,r)=>!built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]&&!(occAt(x,z)&(WET|STREAM))&&!built[((z+r-Z0)/OC|0)*OM+((x-X0)/OC|0)]&&!built[((z-Z0)/OC|0)*OM+((x+r-X0)/OC|0)];
+  const post=(x,z,r,h)=>P.solids.push({x,z,r,top:heightAt(x,z)+h});
+  const scatter=(p,list,n,margin=2)=>{for(let i=0;i<n;i++){const kind=list[rand()*list.length|0],[x,z]=toWorld(p,ra(-1,1)*(p.w/2-margin),ra(-1,1)*(p.d/2-margin));
+    if(Math.hypot(x-p.x,z-p.z)<4)continue;prop(kind,x,z,p.yaw+(rand()<.5?0:Math.PI)+ra(-.3,.3));if(kind==='stall'||kind==='cart')post(x,z,1.3,2.4)}};
+  for(const p of P.places){
+    if(p.id==='well'||p.id==='fountain'){prop(p.id,p.x,p.z,p.yaw);post(p.x,p.z,p.id==='well'?1.5:2.6,1.4);scatter(p,['bench','bench','barrel','stall'],3)}
+    else if(p.id==='belltower')scatter(p,['bench','barrel'],2,1.5);
+    else if(p.id==='market'){prop('fountain',p.x,p.z,p.yaw);post(p.x,p.z,2.6,1.4);
+      for(let a=-p.w/2+6;a<p.w/2-5;a+=8)for(let b=-p.d/2+6;b<p.d/2-5;b+=9){const [x,z]=toWorld(p,a,b);if(Math.hypot(x-p.x,z-p.z)<7)continue;prop('stall',x,z,p.yaw+(b<0?Math.PI:0));post(x,z,1.3,2.4)}
+      scatter(p,p.kind==='fish'?['barrel','crate','cart','barrel']:['cart','crate','barrel','bench'],16)}
+    else if(p.id==='square')scatter(p,['bench','bench','stall','banner'],26,4);
+    else if(p.id==='quay'&&!p.pier&&rand()<.8){for(let i=0;i<3;i++){const [x,z]=toWorld(p,ra(-.45,.45)*p.w,ra(-6,-2));prop(rand()<.6?'crate':'barrel',x,z,p.yaw+ra(-.5,.5),{y:1.9})}}
+  }
+  await tick(.96);
+  // along the great road: vendors, and banners near the palace and the arena
+  {
+    const ba=M.PLACES.barbitseum;
+    for(const r of roads){if(r.id==='west')continue;const pts=resample(r.pts,r.id==='ring'||r.id==='palace'?11:26);
+      for(let i=0;i<pts.length;i++){const p=pts[i],side=rand()<.5?1:-1,hw=r.id==='palace'?22:r.w/2,nx=-p[3]*side,nz=p[2]*side,yaw=Math.atan2(nx,nz);
+        const grand=Math.hypot(p[0]-M.APEX.x,p[1]-M.APEX.z)<420||Math.hypot(p[0]-ba.x,p[1]-ba.z)<260;
+        if(grand&&i%2===0){for(const s of [1,-1]){const x=p[0]-p[3]*s*(hw-.5),z=p[1]+p[2]*s*(hw-.5);if(roomFor(x,z,.3))prop('banner',x,z,Math.atan2(-p[3]*s,p[2]*s))}continue}
+        const q=rand();if(q>(r.id==='ring'?.4:.2))continue;const x=p[0]+nx*(hw-1.3),z=p[1]+nz*(hw-1.3);if(!roomFor(x,z,1))continue;
+        const kind=q<.16?'stall':q<.22?'cart':q<.3?'bench':q<.35?'barrel':'crate';prop(kind,x,z,yaw);if(kind==='stall'||kind==='cart')post(x,z,1,2.4)}}
+    await tick(.96);
+  }
+  // washing strung across the narrow lanes, and things left by the doors
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i],kind=r.hood.kind,tight=kind==='old'||kind==='slum';
+    const pts=resample(r.pts,tight?13:34);
+    for(const p of pts){
+      const nx=-p[3],nz=p[2],side=rand()<.5?1:-1;
+      if(tight&&rand()<.4){const reach=r.hw+1,ax=p[0]+nx*reach,az=p[1]+nz*reach,bx=p[0]-nx*reach,bz=p[1]-nz*reach;
+        if(built[((az-Z0)/OC|0)*OM+((ax-X0)/OC|0)]&&built[((bz-Z0)/OC|0)*OM+((bx-X0)/OC|0)])prop('laundry',ax,az,0,{y:heightAt(ax,az)+ra(4.2,5.6),x1:bx,z1:bz,y1:heightAt(bx,bz)+ra(4.2,5.6)})}
+      else if(rand()<.2){const x=p[0]+nx*side*(r.hw-.55),z=p[1]+nz*side*(r.hw-.55);if(roomFor(x,z,.5))prop(['barrel','crate','bench','barrel','cart'][rand()*(r.hw>2.6?5:4)|0],x,z,Math.atan2(nx*side,nz*side))}
+    }
+    await pace(i,.97);
+  }
+  // boats drawn up on the shipyards' slips
+  for(const s of quaySegs.concat(Array.from({length:nc},(_,i)=>i))){
+    const a=coast[s],x=(a[0]+coast[(s+1)%nc][0])/2,z=(a[1]+coast[(s+1)%nc][1])/2;
+    if(x<mapX(640)||x>mapX(885)||z<mapZ(860)||z>mapZ(1000)||s%3)continue;
+    const gx=shoreAt(x+20,z)-shoreAt(x-20,z),gz=shoreAt(x,z+20)-shoreAt(x,z-20),g=Math.hypot(gx,gz)||1,bx=x+gx/g*11,bz=z+gz/g*11;
+    if(!built[((bz-Z0)/OC|0)*OM+((bx-X0)/OC|0)]&&prop('boat',bx,bz,Math.atan2(gx,gz),{slip:true}))post(bx,bz,3,3);
+  }
+  // the rocky stretch of the arrival beach, east of the door
+  {
+    const rock=(x,z,r)=>{prop('rock',x,z,rand()*TAU,{r});if(r>.75)post(x,z,r*.75,r*.9)};
+    for(let n=0,got=0;got<260&&n<9000;n++){const x=door.x+ra(28,125),z=door.z+ra(-45,70),s=shoreAt(x,z);if(s<-3||s>13+6*rand())continue;got++;rock(x,z,.25+rand()**3*2.1)}
+    for(let n=0,got=0;got<9&&n<600;n++){const x=door.x+ra(-20,18),z=door.z+ra(-10,9),d=Math.hypot(x-door.x,z-door.z);if(d<7||d>22||shoreAt(x,z)<0||Math.hypot(x-door.x-5.6,z-door.z-2.2)<3||Math.abs(x-door.x)<3&&z>door.z)continue;got++;rock(x,z,ra(.2,.9))}
+  }
+
+  /* --- farm islands and boat loops --- */
+  {
+    const open=(x,z,r)=>{if(Math.abs(x-X0-END/2)>END/2-r||Math.abs(z-Z0-END/2)>END/2-r)return false;return shoreAt(x,z)<-(r+70)};
+    const routes=M.ROUTES.map(r=>{
+      const pts=resample(curve(r,true,40),40).map(p=>[p[0],p[1]]);
+      // ease any stretch that runs close inshore out to open water
+      for(let it=0;it<30;it++)for(const p of pts){if(shoreAt(p[0],p[1])<-70)continue;const gx=shoreAt(p[0]+40,p[1])-shoreAt(p[0]-40,p[1]),gz=shoreAt(p[0],p[1]+40)-shoreAt(p[0],p[1]-40),g=Math.hypot(gx,gz)||1;p[0]-=gx/g*14;p[1]-=gz/g*14}
+      return pts;
+    });
+    P.boats=routes.map(r=>({pts:Float32Array.from(r.flat()),length:lengthOf(r)}));
+    const isles=P.isles=[];
+    const add=(x,z,r)=>{if(!open(x,z,r)||isles.some(o=>Math.hypot(o.x-x,o.z-z)<o.r+r+30)||routes.some(t=>lineDist(x,z,t)[0]<r+24))return;isles.push({x,z,r,seed:rand(),crop:r>60&&rand()<.55})};
+    for(const i of M.ISLES)for(const k of [1,.7,.45]){const n=isles.length;add(i.x,i.z,i.r*k);if(isles.length>n)break}
+    for(let n=0;n<8000&&isles.length<68;n++){const south=rand(),x=ra(-3900,900),z=lerp(500,4050,Math.sqrt(south));add(x,z,15+rand()**3*(z>2400?130:70))}
+  }
+  await tick(1);
+  return P;
+}
+const hills=M.HILLS.map(([x,y,r,h])=>[mapX(x),mapZ(y),r,h]);
+
+/* ---------- the questions asked of a finished plan ---------- */
+export function planQueries(P){
+  const {height,shore,cover}=P;
+  P.heightAt=(x,z)=>bilinear(height,x,z);
+  P.shoreAt=(x,z)=>bilinear(shore,x,z);
+  P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
+  P.place=id=>P.places.find(p=>p.id===id);
+  P.lotsIn=c=>{const [start,count]=P.lotsOf[c]||[0,0];return P.lots.subarray(start*LOT,(start+count)*LOT)};
+
+  // oriented boxes and posts, filed under every chunk they touch
+  const byChunk=new Map(),file=(map,o,r)=>{
+    for(let i=Math.floor((o.x-r-X0)/CHUNK),i1=Math.floor((o.x+r-X0)/CHUNK);i<=i1;i++)for(let j=Math.floor((o.z-r-Z0)/CHUNK),j1=Math.floor((o.z+r-Z0)/CHUNK);j<=j1;j++){
+      if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const k=j*CHUNKS+i;if(!map.has(k))map.set(k,[]);map.get(k).push(o)}
+  };
+  const box=(x,z,yaw,w,d,top)=>file(byChunk,{x,z,yaw,w,d,top},Math.hypot(w,d)/2);
+  const L=P.lots;
+  for(let i=0;i<L.length;i+=LOT)box(L[i],L[i+1],L[i+5],L[i+3],L[i+4],L[i+2]+L[i+6]*3.2+2);
+  for(const s of P.solids)file(byChunk,s,s.r??Math.hypot(s.w,s.d)/2);
+  const T=P.trees;
+  for(let i=0;i<T.length;i+=TREE)if(T[i+4]!==4)file(byChunk,{x:T[i],z:T[i+2],r:.35*T[i+3],top:T[i+1]+5*T[i+3]},1);
+  for(const p of P.places){
+    const y=p.y;
+    if(p.id==='palace'){const [x,z]=toWorld(p,0,20);box(x,z,p.yaw,p.w,p.d-40,y+45)}
+    else if(p.id==='library')box(p.x,p.z,p.yaw,p.w,p.d,y+48);
+    else if(p.id==='barbitseum')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+22},p.r);
+    else if(p.id==='college'||p.id==='oboras')box(p.x,p.z,p.yaw,p.w,p.d,y+(p.floors||4)*3.4+2);
+    else if(p.id==='tega'||p.id==='school')box(p.x,p.z,p.yaw,p.w,p.d,y+6);
+    else if(p.id==='belltower')box(p.x,p.z,p.yaw,6,6,y+30);
+    else if(p.id==='wall')box(p.x,p.z,p.yaw,p.len,p.d,p.y1+p.h);
+    else if(p.id==='walltower')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+p.h},p.r);
+    else if(p.id==='gate')box(p.x,p.z,p.yaw,p.w+6,p.d,y+p.h);
+  }
+  P.solidsOf=c=>byChunk.get(c)||[];
+
+  const decks=new Map();for(const d of P.decks)file(decks,d,Math.hypot(d.w,d.d)/2);
+  // the top of the highest deck under (x,z), or null
+  P.deckAt=(x,z)=>{
+    const c=chunkAt(x,z),list=decks.get(c);let best=null;
+    if(list)for(const k of list){const dx=x-k.x,dz=z-k.z,co=Math.cos(k.yaw),si=Math.sin(k.yaw),lx=dx*co-dz*si,lz=dx*si+dz*co;
+      if(Math.abs(lx)>k.w/2||Math.abs(lz)>k.d/2)continue;const y=lerp(k.y0,k.y1,lz/k.d+.5);if(best===null||y>best)best=y}
+    return best;
+  };
+  return P;
+}

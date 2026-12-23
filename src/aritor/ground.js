@@ -1,0 +1,180 @@
+// The land of Aritor: the island's clip grid over the plan's height map, painted as beach, woods floor, grass, fields, limestone cliffs and paving.
+// Also turns the plan's grids into the textures that the ground, the lake and everything lit by lanterns read (planMaps).
+import * as THREE from 'three';
+import {HEAD,clipGrid,CLIP,dataTex} from '../island/gpu.js';
+import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
+import {SHORE} from '../island/shorewaves.js';
+import {LAYER} from '../island/textures.js';
+import {MATS_GLSL} from '../island/terrain.js';
+import {N,CELL,WORLD} from './config.js';
+import {RING,RING_W,APEX_W,ROADS,WALL,DISTRICT_SEEDS} from './map.js';
+import {clamp,smoothstep} from '../lib/math.js';
+
+const HALFN=112,CELL0=0.5,SEA=-30;
+export const MAP_CENTER=[WORLD.x0+WORLD.size/2,WORLD.z0+WORLD.size/2,WORLD.size];
+const V4=`vec4(${MAP_CENTER.join('.0,')}.0,0.0)`;
+// height of the land anywhere (needs uHeight); outside the plan's square there is only lake bed and backdrop
+export const HGT=`uniform sampler2D uHeight;
+float groundH(vec2 p){vec2 u=(p-${V4}.xy)/${V4}.z+0.5;return any(greaterThan(abs(u-0.5),vec2(0.4999)))?${SEA}.0:textureLod(uHeight,u,0.0).r;}`;
+// faddras light pooled on the ground, for anything standing on it (needs HGT, uGlowT, uGlowK, uLampCol): add albedo*glowAt(p) to the color
+export const GLOW_GLSL=`uniform sampler2D uGlowT;uniform float uGlowK;
+vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return uLampCol*uGlowK*g*g*1.4*exp(-max(p.y-groundH(p.xz),0.0)/3.5);}`;
+
+const westOfWall=(x,z)=>{for(let i=1;i<WALL.length;i++){const [ax,az]=WALL[i-1],[bx,bz]=WALL[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return x<ax+(bx-ax)*(z-az)/(bz-az||1)-14}return x<WALL[WALL.length-1][0]-14&&z>WALL[WALL.length-1][1]};
+
+// The plan's grids as textures. A generator, so a caller can breathe between its parts.
+export function*planMapSteps(P){
+  const H=P.height,S=P.shore,half=THREE.DataUtils.toHalfFloat,M=N*N,mip={generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter};
+  // slopes
+  const g=new Uint16Array(M*2);
+  for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i;g[k*2]=half((H[i<N-1?k+1:k]-H[i?k-1:k])/(2*CELL));g[k*2+1]=half((H[j<N-1?k+N:k]-H[j?k-N:k])/(2*CELL))}if((j&255)===255)yield}
+  // how open each stretch of water is to the lake: share of sixteen directions with a long reach, on a coarse grid
+  const E=240,step=N/E,open=new Float32Array(E*E),wet=(i,j)=>i<0||j<0||i>=N||j>=N||S[j*N+i]<0,dirs=Array.from({length:16},(_,a)=>[Math.cos(a*Math.PI/8),Math.sin(a*Math.PI/8)]);
+  for(let j=0;j<E;j++){for(let i=0;i<E;i++){const x=(i+0.5)*step,y=(j+0.5)*step;if(Math.abs(S[(y|0)*N+(x|0)])>260)continue;let n=0;
+    for(const [dx,dy] of dirs){let far=1;for(let d=80;d<=1800;d+=80){const a=x+dx*d/CELL|0,b=y+dy*d/CELL|0;if(!wet(a,b)&&d>160){far=0;break}}n+=far}
+    open[j*E+i]=smoothstep(0.1,0.34,n/16)}if((j&15)===15)yield}
+  // waves: r distance to the waterline (water positive), g ground, b openness, a how far the waterline moves per meter of tide
+  const s=new Uint16Array(M*4);
+  for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i,u=clamp(i/step-0.5,0,E-1.001),v=clamp(j/step-0.5,0,E-1.001),a=u|0,b=v|0,fu=u-a,fv=v-b,q=b*E+a;
+      const o=(open[q]*(1-fu)+open[q+1]*fu)*(1-fv)+(open[q+E]*(1-fu)+open[q+E+1]*fu)*fv;let kk=0;
+      if(Math.abs(S[k])<40){const dx=H[i<N-1?k+1:k]-H[i?k-1:k],dz=H[j<N-1?k+N:k]-H[j?k-N:k],slope=Math.hypot(dx,dz)/(2*CELL);kk=slope<0.02?16:Math.min(16,1/slope)*(1-smoothstep(0.25,0.6,slope))}
+      s[k*4]=half(-S[k]);s[k*4+1]=half(H[k]);s[k*4+2]=half(o);s[k*4+3]=half(kk)}if((j&127)===127)yield}
+  // meters off the middle of the nearest main road, signed so that it filters straight across (99: no road near)
+  const way=new Uint16Array(M).fill(half(99)),best=new Float32Array(M).fill(99);
+  const lay=(pts,w,closed,wide)=>{for(let i=1;i<pts.length+(closed?1:0);i++){const [ax,az]=pts[i-1],[bx,bz]=pts[i%pts.length],dx=bx-ax,dz=bz-az,l2=dx*dx+dz*dz||1,l=Math.sqrt(l2),R=22;
+    const i0=Math.max(0,(Math.min(ax,bx)-R-WORLD.x0)/CELL|0),i1=Math.min(N-1,(Math.max(ax,bx)+R-WORLD.x0)/CELL|0),j0=Math.max(0,(Math.min(az,bz)-R-WORLD.z0)/CELL|0),j1=Math.min(N-1,(Math.max(az,bz)+R-WORLD.z0)/CELL|0);
+    for(let y=j0;y<=j1;y++)for(let x=i0;x<=i1;x++){const px=WORLD.x0+(x+0.5)*CELL-ax,pz=WORLD.z0+(y+0.5)*CELL-az,t=clamp((px*dx+pz*dz)/l2,0,1),d=Math.hypot(px-dx*t,pz-dz*t),k=y*N+x;
+      // scaled so that the edge of every road reads as 8
+      const q=d*8/(w/2);if(d<R&&q<best[k]){best[k]=q;way[k]=half((px*dz-pz*dx>0?1:-1)*q)}}}};
+  lay(RING,RING_W,true);for(const r of ROADS)lay(r.pts,r.w,false);
+  yield;
+  // fields: open land beyond the West Wall
+  const Q=N/4,field=new Uint8Array(Q*Q*2);
+  for(let j=0;j<Q;j++){for(let i=0;i<Q;i++){const x=WORLD.x0+(i+0.5)*CELL*4,z=WORLD.z0+(j+0.5)*CELL*4,k=(j*Q+i)*2;field[k]=westOfWall(x,z)?255:0;
+    // the slums and the far south arm have earth lanes, not cobbles
+    let best=1e18,kind='';for(const s of DISTRICT_SEEDS){const d=(x-s.x)**2+(z-s.z)**2;if(d<best){best=d;kind=s.kind}}field[k+1]=kind==='slum'||kind==='south'?255:0}if((j&31)===31)yield}
+  const t=(a,f,type,o)=>dataTex(a,N,N,f,type,o);
+  return {
+    height:t(H,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:t(s,THREE.RGBAFormat,THREE.HalfFloatType),
+    cover:t(P.cover,THREE.RGBAFormat,THREE.UnsignedByteType,mip),road:t(P.road,THREE.RGFormat,THREE.UnsignedByteType,mip),glow:t(P.glow,THREE.RedFormat,THREE.UnsignedByteType,mip),
+    way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),
+  };
+}
+export function planMaps(P){const it=planMapSteps(P);for(;;){const r=it.next();if(r.done)return r.value}}
+
+const VS=`${CLIP(HALFN)}
+uniform vec3 uCamPos;uniform sampler2D uGrad;${HGT}${NOISE}
+out vec3 vP;
+void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p),p.y);
+  // break a cliff face out of the smooth height map: push it in and out by ledges and ribs
+  vec2 s=textureLod(uGrad,(p-${V4}.xy)/${V4}.z+0.5,0.0).rg;float k=smoothstep(1.0,2.4,length(s))*step(c,6.0);
+  if(k>0.0){vec2 n=normalize(-s);float a=in2(vec2(dot(p,vec2(n.y,-n.x))*0.13,q.y*0.07))-0.5,b=in2(vec2(dot(p,vec2(n.y,-n.x))*0.42+9.0,q.y*0.5))-0.5;q.xz+=n*(a*5.0+b*1.6)*k;}
+  vP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
+
+const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
+uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;
+${MATS_GLSL}
+vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
+// rounded stones: x meters to the joint, y a number of its own, zw toward the nearest joint
+vec4 stones(vec2 p,float jit){vec2 i=floor(p),f=fract(p);vec2 a=vec2(8.0),b=vec2(8.0),id=vec2(0.0);float da=9.0,db=9.0;
+  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=h22(i+g),r=g+0.5+(o-0.5)*jit-f;float d=dot(r,r);if(d<da){db=da;b=a;da=d;a=r;id=i+g;}else if(d<db){db=d;b=r;}}
+  vec2 n=normalize(b-a+1e-5);return vec4(dot(0.5*(a+b),n),h22(id+17.0).x,n);}
+void main(){
+  vec3 p=vP;vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p),px=length(fwidth(p.xz))+1e-4;
+  vec2 g=texture(uGrad,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 cv=texture(uCover,u);vec2 rd=texture(uRoad,u).rg;
+  float slope=length(g),nz=ifb(p.xz*0.11),nf=ifb(p.xz*0.9),n0=ifb(p.xz*0.013),h=p.y,hw=h-uTide;
+  vec4 sh=shoreAt(p.xz);
+  float rock=clamp(smoothstep(0.75,1.25,slope+(nf-0.5)*0.45+(nz-0.5)*0.3)+cv.a*(0.9+(nf-0.5)),0.0,1.0);
+  // cliffs hide the paving's edge, so the steep faces of quays stay bare stone
+  float paved=clamp(cv.r*1.04,0.0,1.0)*(1.0-rock);
+  float beach=smoothstep(2.3+(nz-0.5)*1.8,1.1+(nz-0.5)*1.8,hw+0.4*(nf-0.5))*(1.0-smoothstep(0.02,0.3,paved))*(1.0-smoothstep(0.5,0.9,slope))*smoothstep(-70.0,-30.0,sh.r);
+  float main=smoothstep(0.93,0.985,rd.r)*(1.0-rock),marble=smoothstep(0.35,0.65,rd.g)*(1.0-rock);
+  // open ground: turf, with dry earth showing through and the gardens greener
+  Mat m=pick2(${LAYER.turf},p.xz,2.6);float bh=m.h;
+  m.c*=mix(vec3(1.3,1.12,0.7),vec3(0.92,1.08,0.7),clamp(cv.g*1.3+(n0-0.5)*1.6,0.0,1.0))*(0.8+0.45*nz);
+  {Mat e=pick2(${LAYER.sand},p.xz,1.9);e.c*=mix(vec3(0.32,0.24,0.17),vec3(0.46,0.37,0.26),nz);mixM(m,bh,e,clamp(smoothstep(0.52,0.74,ifb(p.xz*0.07+31.0))*(1.0-cv.g)+(1.0-cv.g)*(1.0-cv.b)*0.25,0.0,0.9),1.0);}
+  if(cv.g>0.3&&dist<60.0){vec2 q=p.xz*3.0,i=floor(q);float f=step(0.93,h22(i).x)*smoothstep(0.34,0.14,length(fract(q)-0.5-(h22(i+4.0)-0.5)*0.4))*smoothstep(0.55,0.72,ifb(p.xz*0.28))*smoothstep(60.0,20.0,dist);
+    m.c=mix(m.c,h22(i+9.0).x>0.66?vec3(0.75,0.72,0.62):h22(i+9.0).x>0.33?vec3(0.55,0.09,0.05):vec3(0.75,0.45,0.04),f*cv.g);}
+  // fields beyond the wall: a patchwork with furrows
+  float fld=texture(uField,u).r*(1.0-cv.b)*(1.0-rock)*(1.0-beach);
+  if(fld>0.01){mat2 R=mat2(0.95,-0.31,0.31,0.95);vec2 q=R*p.xz/vec2(64.0,46.0);q.x+=h22(vec2(floor(q.y),3.0)).x*3.0;vec2 i=floor(q),f=fract(q);float k=h22(i).x,a=h22(i+5.0).x<0.5?1.0:0.0;
+    vec3 c=k<0.3?vec3(0.30,0.22,0.07):k<0.55?vec3(0.09,0.15,0.03):k<0.75?vec3(0.16,0.17,0.04):k<0.9?vec3(0.13,0.075,0.04):vec3(0.24,0.12,0.05);
+    float fu=mix(0.5,abs(fract(mix((R*p.xz).x,(R*p.xz).y,a)/2.2)-0.5)*2.0,smoothstep(1.4,0.4,px));c*=(0.72+0.55*fu)*(0.8+0.45*nf);
+    float hedge=1.0-smoothstep(0.012,0.03,min(min(f.x,1.0-f.x)*1.4,min(f.y,1.0-f.y)));c=mix(c,vec3(0.025,0.055,0.012)*(0.6+0.9*nf),hedge);m.c=mix(m.c,c,fld*0.94);}
+  // woods floor
+  if(cv.b>0.01){Mat l=pick2(${LAYER.litter},p.xz,1.7);l.c*=vec3(1.05,0.9,0.8);mixM(m,bh,l,clamp(cv.b*1.2+(nf-0.5)*0.6,0.0,1.0),1.0);Mat ms=pick(${LAYER.moss},p.xz/2.1);mixM(m,bh,ms,smoothstep(0.52,0.78,ifb(p.xz*0.23+9.0))*0.7*cv.b,0.8);}
+  // white sand, its wind ripples, pebbles on the rocky stretches and the line the last high water left
+  if(beach>0.002){Mat s=pick2(${LAYER.sand},p.xz,2.2);s.c=mix(s.c,vec3(dot(s.c,vec3(0.33))),0.3)*vec3(1.14,1.13,1.12)*(0.93+0.09*nz+0.05*in2(p.xz*1.3));
+    if(hw<0.3){Mat r=pick2(${LAYER.ripple},p.xz,3.4);float w=smoothstep(-0.25,-0.8,hw+nf*0.3);s=Mat(mix(s.c,r.c*vec3(1.0,1.05,1.0),w),mix(s.h,r.h,w),mix(s.n,r.n*0.8,w),0.9,mix(s.a,r.a,w));}
+    float dry=smoothstep(0.55,1.1,hw+0.3*(nf-0.5))*smoothstep(30.0,8.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*44.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.17*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
+    float wl=hw-0.46-0.14*(in2(p.xz*0.16)-0.5)-0.08*(nf-0.5),wr=exp(-wl*wl/0.0009);vec2 wq=p.xz+vec2(in2(p.xz*5.0),in2(p.xz*5.0+9.0))*0.05;wr*=smoothstep(0.52,0.66,in2(wq*vec2(17.0,34.0))*0.5+in2(wq.yx*vec2(24.0,58.0))*0.45)*smoothstep(0.3,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,vec3(0.10,0.07,0.035),clamp(wr,0.0,1.0)*0.8);
+    float peb=smoothstep(0.58,0.74,ifb(p.xz*0.045+2.0));if(peb>0.01){Mat q=pick2(${LAYER.pebble},p.xz,1.3);mixM(s,s.h,q,peb*(0.45+0.5*smoothstep(0.9,0.2,hw)),1.0);}
+    mixM(m,bh,s,beach,0.35);}
+  float ro=m.r,film=0.0,ao=m.a*mix(1.0,0.6,cv.b*(1.0-beach));vec2 bump=m.n*(0.35+0.5*smoothstep(40.0,6.0,dist));vec3 al=m.c;
+  // ---- paving. Each kind fades to its own average color before its stones get too small to draw
+  float earth=smoothstep(0.03,0.22,paved)*(1.0-beach),cob=smoothstep(0.5,0.68,paved+(nf-0.5)*0.12)*(1.0-0.92*texture(uField,u).g*smoothstep(0.35,0.6,ifb(p.xz*0.05)+0.12));
+  if(earth>0.001){Mat s=pick2(${LAYER.sand},p.xz,2.0);float dm=ifb(p.xz*0.42+7.0),df=ifb(p.xz*3.1+2.0);vec3 c=s.c*mix(vec3(0.19,0.14,0.10),vec3(0.36,0.28,0.20),smoothstep(0.25,0.75,dm*0.6+df*0.4));
+    float peb=smoothstep(0.55,0.75,ifb(p.xz*0.8+21.0));if(dist<40.0){Mat q=pick(${LAYER.pebble},p.xz/1.1);c=mix(c,q.c*0.8,peb*0.5);}
+    al=mix(al,c,earth);bump=mix(bump,s.n*0.5+(vec2(ifb(p.xz*3.1+vec2(2.12,2.0)),ifb(p.xz*3.1+vec2(2.0,2.12)))-df)*2.0,earth);ro=mix(ro,0.95,earth);ao=mix(ao,1.0,earth);}
+  if(cob>0.001&&main<0.999&&marble<0.999){float size=0.17,fade=smoothstep(size*0.7,size*0.2,px);vec3 base=mix(vec3(0.155,0.135,0.115),vec3(0.22,0.18,0.135),smoothstep(0.3,0.7,nz));
+    vec3 c=base*(0.86+0.28*n0);vec2 nn=vec2(0.0);float a=0.9;
+    if(fade>0.001){vec4 s=stones(p.xz/size,0.7);float j=smoothstep(0.0,0.16,s.x);vec3 k=base*(0.62+0.85*s.y)*mix(vec3(1.0),vec3(1.12,0.96,0.85),step(0.7,fract(s.y*7.3)));
+      c=mix(c,mix(base*0.35,k*(0.9+0.2*nf),j),fade);nn=s.zw*(1.0-smoothstep(0.0,0.42,s.x))*0.9*fade;a=mix(a,0.45+0.55*j,fade);}
+    c*=1.0-0.25*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,cob);bump=mix(bump,nn,cob);ro=mix(ro,0.72,cob);ao=mix(ao,a,cob);}
+  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),size=1.15,fade=smoothstep(size*0.45,size*0.12,px);vec3 base=mix(vec3(0.27,0.23,0.175),vec3(0.34,0.295,0.23),smoothstep(0.3,0.7,nz));
+    vec3 c=base*(0.9+0.2*n0);vec2 nn=vec2(0.0);float a=0.92;
+    if(fade>0.001){vec4 s=stones(p.xz/size+vec2(ifb(p.xz*0.5),ifb(p.xz*0.5+5.0))*0.25,0.62);float j=smoothstep(0.008,0.04,s.x);
+      vec3 k=base*(0.72+0.6*s.y)*(0.85+0.3*ifb(p.xz*5.0+s.y*40.0));c=mix(c,mix(base*0.3,k,j),fade);nn=(s.zw*(1.0-smoothstep(0.0,0.11,s.x))*0.75+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.35)*fade;a=mix(a,0.5+0.5*j,fade);}
+    // wheel ruts either side of a center gutter: polished, a little dark and sunken
+    float rut=exp(-pow((ax-2.3-0.1*nz)/0.22,2.0))+exp(-pow((ax-3.9)/0.22,2.0))*0.7;c*=1.0-0.28*rut;
+    float gut=1.0-smoothstep(0.24,0.34,ax+0.03*(nf-0.5));float lip=smoothstep(0.24,0.34,ax)*(1.0-smoothstep(0.48,0.62,ax));c=mix(c,base*(0.42+0.2*nf),gut);c*=1.0+0.18*lip;
+    al=mix(al,c,main);bump=mix(bump,nn,main);ro=mix(ro,0.62-0.3*rut*0.5-0.2*gut,main);ao=mix(ao,a*(1.0-0.35*gut),main);}
+  if(marble>0.001){vec2 q=p.xz/2.4,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*2.4,fade=smoothstep(1.2,0.3,px),k=h22(i).x,chk=mod(i.x+i.y,2.0);
+    vec3 c=mix(vec3(0.56,0.53,0.47),vec3(0.46,0.43,0.40),chk*fade+0.5*(1.0-fade))*(0.92+0.14*k*fade+0.08*nz);
+    float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.7+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.22*vein*fade;c*=1.0-0.4*(1.0-smoothstep(0.006,0.018,e))*fade;
+    al=mix(al,c,marble);bump=mix(bump,vec2(0.0),marble);ro=mix(ro,0.22+0.1*nf,marble);ao=mix(ao,1.0,marble);}
+  vec3 Nd=N;
+  // ---- limestone cliffs and quay faces: bedded honey-gray rock on three axes
+  if(rock>0.004){
+    vec3 w=pow(abs(N),vec3(4.0));w/=w.x+w.y+w.z;float s=5.2;Mat a=pick(${LAYER.rock},p.zy/s),b=pick(${LAYER.rock},p.xz/s),c=pick(${LAYER.rock},p.xy/s),a2=pick(${LAYER.rock},p.zy/(s*4.3)),c2=pick(${LAYER.rock},p.xy/(s*4.3));
+    Mat r=Mat(a.c*w.x+b.c*w.y+c.c*w.z,a.h*w.x+b.h*w.y+c.h*w.z,vec2(0.0),a.r*w.x+b.r*w.y+c.r*w.z,a.a*w.x+b.a*w.y+c.a*w.z);
+    float cl=smoothstep(20.0,4.0,dist);if(cl>0.01){float q=1.13;Mat d1=pick(${LAYER.rock},p.zy/q),d2=pick(${LAYER.rock},p.xz/q),d3=pick(${LAYER.rock},p.xy/q);r.c*=mix(1.0,0.45+1.15*(d1.h*w.x+d2.h*w.y+d3.h*w.z),cl);a.n+=d1.n*cl*0.8;b.n+=d2.n*cl*0.8;c.n+=d3.n*cl*0.8;}
+    float wy=p.y+(ifb(p.xz*0.06)-0.5)*5.0,bed=in2(vec2(wy*0.62,3.0))*0.6+in2(vec2(wy*2.1,9.0))*0.4,seam=smoothstep(0.12,0.0,abs(fract(wy*0.31+in2(p.xz*0.05)*0.6)-0.5)-0.012);
+    r.c=vec3(dot(r.c,vec3(0.33)))*vec3(1.75,1.52,1.18)*mix(0.7,1.25,bed)*(0.75+0.5*(a2.h*w.x+c2.h*w.z+0.5*w.y))*(1.0-0.45*seam*(1.0-w.y));
+    r.c=mix(r.c,r.c*vec3(1.2,0.85,0.55),smoothstep(0.55,0.75,ifb(vec2(p.x+p.z,p.y*2.0)*0.05)));
+    Mat ms=pick(${LAYER.moss},(w.y>0.5?p.xz:w.x>w.z?p.zy:p.xy)/2.4);float green=smoothstep(0.6,0.9,N.y+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1)*smoothstep(1.5,5.0,hw)+0.8*smoothstep(0.62,0.76,ifb(vec2((p.x+p.z)*0.1,p.y*0.16)))*smoothstep(4.0,12.0,hw);r.c=mix(r.c,ms.c,clamp(green,0.0,0.85));
+    float t=smoothstep(0.25,0.75,rock+(r.h-0.45)*0.8*(1.0-abs(rock*2.0-1.0)));al=mix(al,r.c,t);ro=mix(ro,r.r,t);ao=mix(ao,r.a,t);bump*=1.0-t;
+    vec3 tn=vec3(0.0,a.n.y,a.n.x)*w.x+vec3(b.n.x,0.0,b.n.y)*w.y+vec3(c.n.x,c.n.y,0.0)*w.z+(vec3(0.0,a2.n.y,a2.n.x)*w.x+vec3(c2.n.x,c2.n.y,0.0)*w.z)*0.8;
+    // ledges of the beds catch the light
+    float led=cos((wy*0.31+in2(p.xz*0.05)*0.6)*12.566)*(1.0-w.y)*smoothstep(1.5,0.4,px);Nd=normalize(mix(N,normalize(cross(dFdx(p),dFdy(p))),t*0.75*step(1.0,slope))+(tn*1.1+vec3(0.0,led*0.5,0.0))*t);
+    // tidewalkers stain the rocks brown between the tides, darkest in the middle of the band
+    float band=smoothstep(0.85,0.15,abs(h-0.05+0.2*(nf-0.5)));al=mix(al,al*vec3(0.55,0.33,0.2),band*t);
+  }
+  Nd=normalize(Nd+vec3(bump.x,0.0,bump.y));
+  // ---- water's edge: dark wet sand, a mirror right after the sheet slides back
+  if(hw<1.0&&sh.r>-30.0&&sh.r<6.0){float f,am,lv=sheet(p.xz,f,am),top=-0.09+0.36*am,mx=0.18+0.05*nz;float wet=smoothstep(mx+0.14,mx-0.02,hw+0.05*(nf-0.5));
+    al*=mix(vec3(1.0),vec3(0.55,0.52,0.5),wet);ro=mix(ro,0.42,wet);film=smoothstep(top+0.02,top-0.05,hw)*(f>0.30?1.0-smoothstep(0.30,0.98,f)*0.75:smoothstep(lv+0.02,lv-0.02,hw))*beach;film=max(film,wet*0.2);ro=mix(ro,0.07,film);Nd=normalize(mix(Nd,N,film*0.93));}
+  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p+N*clamp(dist*0.07,0.3,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
+  // under water: red goes first and the light gathers into caustics; the bed turns to dark silt with depth
+  vec3 down=vec3(1.0);
+  if(hw<0.0){float q=-hw;al=mix(al,vec3(0.075,0.085,0.055)*(0.7+0.6*nz),smoothstep(2.0,11.0,q));down=exp(-vec3(0.45,0.09,0.075)*q*1.15);vec2 o=p.xz+uSunDir.xz/max(uSunDir.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.5,q)*exp(-q*0.2);vis*=mix(1.0,0.65,k);al*=mix(vec3(1.0),0.6+ca*1.5,k*vis);ro=0.95;}
+  vec3 c=shade(al*down,Nd,V,ro,mix(0.035,0.02,film),ao,vis);
+  c+=al*down*glowAt(p);
+  o=vec4(min(haze(c,p),vec3(200.0)),1.0);
+}`;
+const DVS=`${CLIP(HALFN)}
+${HGT}
+void main(){float c;vec2 p=clipXZ(position,uGridAt,c);gl_Position=projectionMatrix*viewMatrix*vec4(p.x,groundH(p)-0.05,p.y,1.0);}`;
+
+// `water` shares the lake's uniforms uMap, uTide, uSurf and uShoreT, so that the wet line and the waves agree
+export function createGround({P,light,textures,caustic,levels=10,maps=planMaps(P),water={}}){
+  const geo=clipGrid(HALFN,Math.max(7,levels-2),CELL0),at={value:new THREE.Vector2()};
+  light.U.uHeight={value:maps.height};light.U.uGlowT={value:maps.glow};light.U.uGlowK??={value:0};
+  const U={...light.U,uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
+    uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
+  const head=HEAD+'uniform vec2 uGridAt;\n';
+  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});
+  const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+DVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;void main(){o=vec4(1.0);}',uniforms:U,side:THREE.DoubleSide});
+  const mesh=new THREE.Mesh(geo,mat),shadow=new THREE.Mesh(geo,dep);mesh.frustumCulled=shadow.frustumCulled=false;
+  return {mesh,shadow,at:at.value,geo,U,maps,dispose:()=>{geo.dispose();mat.dispose();dep.dispose();for(const m of Object.values(maps))m.dispose()}};
+}

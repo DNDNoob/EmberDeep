@@ -50,18 +50,18 @@ const UP=`uniform sampler2D t,uB;uniform vec2 uPx;uniform float uK;void main(){v
 // middle brightness of the frame, weighted to the center, chased slowly like an eye
 const EXPO=`uniform sampler2D t,uPrev;uniform float uDt,uReset,uKeyLo,uKeyHi;void main(){float s=0.0,w=0.0;for(int y=0;y<12;y++)for(int x=0;x<16;x++){vec2 u=(vec2(x,y)+0.5)/vec2(16.0,12.0);float k=exp(-dot(u-0.5,u-0.5)*3.5);s+=k*log(max(dot(textureLod(t,u,0.0).rgb,vec3(0.2126,0.7152,0.0722)),1e-5));w+=k;}
   float l=exp(s/w),ex=clamp(0.38/pow(l,0.56),uKeyLo,uKeyHi),p=textureLod(uPrev,vec2(0.5),0.0).r;o=vec4(uReset>0.5?ex:mix(p,ex,1.0-exp(-uDt*1.4)));}`;
-const FINAL=`uniform sampler2D t,uBloom,uExp;uniform vec2 uRes;uniform float uTime,uSharp,uWetK;
+const FINAL=`uniform sampler2D t,uBloom,uExp;uniform vec2 uRes;uniform float uTime,uSharp,uWetK,uBloomK,uSat;uniform vec3 uCool,uWarm;
 vec3 agx(vec3 v){v=mat3(0.842479062253094,0.0423282422610123,0.0423756549057051,0.0784335999999992,0.878468636469772,0.0784336,0.0792237451477643,0.0791661274605434,0.879142973793104)*v;v=clamp((log2(max(v,1e-10))+12.47393)/16.5,0.0,1.0);vec3 x2=v*v,x4=x2*x2;return 15.5*x4*x2-40.14*x4*v+31.96*x4-6.868*x2*v+0.4298*x2+0.1191*v-0.00232;}
 vec3 agxI(vec3 v){return mat3(1.19687900512017,-0.0528968517574562,-0.0529716355144438,-0.0980208811401368,1.15190312990417,-0.0980434501171241,-0.0990297440797205,-0.0989611768448433,1.15107367264116)*v;}
 float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec3 S(vec2 u){return textureLod(t,u,0.0).rgb;}
 void main(){vec2 e=1.0/uRes,c0=vUv-0.5;vec3 c=S(vUv),a=S(vUv+vec2(e.x,0)),b=S(vUv-vec2(e.x,0)),d=S(vUv+vec2(0,e.y)),f=S(vUv-vec2(0,e.y));
   vec3 mn=min(c,min(min(a,b),min(d,f))),mx=max(c,max(max(a,b),max(d,f)));vec3 am=sqrt(clamp(min(mn,1.0/(1.0+mx))/max(mx,1e-4),0.0,1.0));float w=-0.16*uSharp*dot(am,vec3(0.333));c=max((c+(a+b+d+f)*w)/(1.0+4.0*w),0.0);
-  vec3 bl=textureLod(uBloom,vUv,0.0).rgb;c=mix(c,bl,0.055);float ex=textureLod(uExp,vec2(0.5),0.0).r;c*=ex;
+  vec3 bl=textureLod(uBloom,vUv,0.0).rgb;c=mix(c,bl,uBloomK);float ex=textureLod(uExp,vec2(0.5),0.0).r;c*=ex;
   c*=1.0-0.34*pow(dot(c0,c0)*2.0,1.3);
   c=agx(c*1.18);
   // film grade: a fuller color range, warm lights and cool shade
-  float L=dot(c,vec3(0.2126,0.7152,0.0722));c=pow(max(c,0.0),vec3(1.22));c=mix(c,c*c*(3.0-2.0*c),0.42);c=mix(vec3(L=dot(c,vec3(0.2126,0.7152,0.0722))),c,1.40);c*=mix(vec3(0.965,1.0,1.045),vec3(1.03,1.0,0.965),smoothstep(0.12,0.75,L));
+  float L=dot(c,vec3(0.2126,0.7152,0.0722));c=pow(max(c,0.0),vec3(1.22));c=mix(c,c*c*(3.0-2.0*c),0.42);c=mix(vec3(L=dot(c,vec3(0.2126,0.7152,0.0722))),c,uSat);c*=mix(uCool,uWarm,smoothstep(0.12,0.75,L));
   c=agxI(c);c=clamp(c,0.0,1.0);
   c+=(h1(gl_FragCoord.xy+fract(uTime)*61.0)-0.5)*(1.6/255.0+0.010*(1.0-L)*0.5);o=vec4(c,1.0);}`;
 
@@ -70,7 +70,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   const v=x=>({value:x});
   const pAO=new Pass(AO,{uInvVP:I,uDepth:v(null),uRes:R2,uCamPos:light.U.uCamPos,uFrame:light.U.uFrame,uProj:v(1)}),pAB=new Pass(AOBLUR,{t:v(null),uDepth:v(null),uRes:R2,uNear:near}),pC=new Pass(COMPOSE,{uCol:v(null),uDepth:v(null),uAO:v(null),uNear:near},{depth:true});
   const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15)),uOpen:v(1)},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
-  const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0)});
+  const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0),uBloomK:v(0.055),uSat:v(1.4),uCool:v(new THREE.Vector3(0.965,1.0,1.045)),uWarm:v(new THREE.Vector3(1.03,1.0,0.965))});
   const ex=[0,1].map(()=>rt(1,1,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const drop=()=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
   P.resize=(w,h)=>{

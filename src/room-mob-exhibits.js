@@ -5,6 +5,7 @@ import {tropicalModel} from './assets/tropical.js';
 import {rangerModel,blockIslanderModel} from './assets/characters.js';
 import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel,floodwardenModel} from './assets/creatures.js';
 import {nightThingModel} from './assets/hamlet.js';
+import {lifeModel} from './assets/aritor-life.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
 
@@ -145,13 +146,33 @@ function islandCase(id){
   root.userData.pose=t=>{for(const [m,path] of movers){const [x,y,z,a]=path(t);m.position.set(x,y,z);m.rotation.y=a;m.userData.pose(t,{speed:1})}};
   return root;
 }
+// Aritor's animals on a stand of their own ground; the big ones are scaled down to fit the case
+function aritorCase(id){
+  const kind=id.slice(7),root=new THREE.Group(),animal=lifeModel(kind),ball=new THREE.SphereGeometry(1,14,9),drum=new THREE.CylinderGeometry(1,1,1,20);
+  const slab=(c,x,y,z,sx,sy,sz,geo=drum)=>part(root,geo,skinMat(c),x,y,z,sx,sy,sz);
+  let move;
+  if(kind==='tidewalker'){
+    slab(0xcdb68c,0,0.025,0,0.58,0.05,0.58);slab(0x4a4038,0,0.23,0,0.50,0.40,0.46);slab(0x6a4a30,0,0.44,0,0.52,0.04,0.48);
+    animal.scale.setScalar(2.7);move=t=>{animal.position.set(0.04*Math.sin(t*0.6),0.46,0);animal.userData.pose(t,{speed:Math.abs(Math.cos(t*0.6))*0.6})};
+  }else if(kind==='padayipm'){
+    slab(0x8a6b4a,0,0.05,0,0.48,0.1,0.48);slab(0x5a4230,0,0.30,0,0.07,0.45,0.07);slab(0x6e5238,0,0.54,0,0.40,0.06,0.40);
+    animal.scale.setScalar(1.18);move=t=>{animal.position.set(0,0.57,-0.08);animal.rotation.y=2.5+Math.sin(t*0.3)*0.25;animal.userData.pose(t,{state:'sit'})};
+  }else if(kind==='basodor'){
+    slab(0x24505c,0,0.03,0,0.62,0.06,0.62);slab(0x7a6a52,0,0.36,0,0.02,0.66,0.02);
+    animal.scale.setScalar(0.092);move=t=>{animal.position.set(0,0.82,0);animal.rotation.set(-0.3,2.75+Math.sin(t*0.2)*0.2,0.06);animal.userData.pose(t,{speed:0.5})};
+  }else{
+    slab(0x9b8a70,0,0.025,0,0.66,0.05,0.66);
+    animal.scale.setScalar(0.33);move=t=>{animal.position.set(0,0.05,0.02);animal.rotation.y=2.25;animal.userData.pose(t,{state:Math.sin(t*0.25)>0.5?'graze':'idle'})};
+  }
+  root.add(animal);root.userData.pose=move;return root;
+}
 export function roomMobExhibit(id){
   const group=new THREE.Group();
   const model=id==='guest'?guestModel():id==='teens'?teenPack():
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):null;
+    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):id.startsWith('aritor-')?aritorCase(id):null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);

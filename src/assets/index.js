@@ -28,6 +28,7 @@ import {islandProp} from './island-props.js';
 import {islandAnimal} from './island-life.js';
 import {islandBeast} from './island-fauna.js';
 import {islandCrystal} from './island-cave.js';
+import {lifeModel, citizenModel} from './aritor-life.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -196,6 +197,12 @@ export const ASSETS = {
   'hamlet-remains': {group:'prop',build:(o={})=>hamletRemainsModel(o),note:'a lost villager\'s hat in a drift of straw (role picks the hat)'},
   'night-thing': {group:'creature',build:()=>M.nightThingModel(),note:'the hamlet night thing; pose(t,{speed,state,attack,fallen,limbs,flinch}); userData.limbs'},
   'night-thing-limb': {group:'prop',build:(o={})=>M.nightThingLimb(['armL','armR','legL','legR'][(o.variant|0)%4]),note:'a severed night thing limb lying on the ground; pose(t,{twitch})'},
+  // the living things of Aritor (aritor-life.js): rigid parts the room instances (lifeParts, citizenParts); pose(t,{speed,state}), facing -z
+  'aritor-tidewalker': creature(() => lifeModel('tidewalker'), 'Aritor shore crab-like shellfish, 0.35 m, domed ridged shell; walks sideways'),
+  'aritor-padayipm':   creature(() => lifeModel('padayipm'), 'black masked glider with a ringed bushy tail; state walk/sit/climb/glide'),
+  'aritor-basodor':    creature(() => lifeModel('basodor'), 'armored lake beast, 5 m body and 14 m of rayed fins, harnessed; undulates'),
+  'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/idle/graze'),
+  'aritor-citizen':    {group: 'character', build: ({role, seed = 3, lod = 0} = {}) => citizenModel({role, seed, lod}), note: 'Aritor townsfolk by role and seed; pose(t,{speed,state:walk/idle/carry/sit})'},
 };
 
 // open-country scenery (landscape.js)

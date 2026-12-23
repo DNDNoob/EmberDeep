@@ -33,6 +33,10 @@ export const ROOM_MOBS={
   'island-crab':{name:'Ghost Crab',room:'island'},
   'island-fowl':{name:'Jungle Fowl',room:'island'},
   'island-bat':{name:'Fruit Bat',room:'island'},
+  'aritor-tidewalker':{name:'Tidewalker',room:'aritor'},
+  'aritor-padayipm':{name:'Padayipm',room:'aritor'},
+  'aritor-basodor':{name:'Basodor',room:'aritor'},
+  'aritor-bruskav':{name:'Bruskav',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.
