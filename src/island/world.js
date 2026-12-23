@@ -126,7 +126,12 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   // on its own into a tiny picture, so walking in does not stall.
   W.warm=async cam=>{
     begin();post.resize(320,180);const tiny=rt(4,4,{depthBuffer:true}),jobs=[];
-    if(renderer.compileAsync){for(const s of [scene,shadowScene,wet,...livePasses().map(p=>p.scene)]){renderer.setRenderTarget(s===shadowScene?light.target:post.T.A);jobs.push(renderer.compileAsync(s,cam).catch(()=>{}));if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}}renderer.setRenderTarget(null);jobs.push(renderer.compileAsync(post.last,cam).catch(()=>{}));end();await Promise.all(jobs);begin()}
+    if(renderer.compileAsync){
+      const add=(what,into,target)=>{renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(what,cam,into).catch(()=>{}))},rest=async()=>{if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}};
+      // one material at a time: a whole scene in one call holds the page for most of a second
+      for(const s of [scene,shadowScene,wet]){const seen=new Set(),L=[];s.traverse(m=>{if(m.isMesh&&!seen.has(m.material)){seen.add(m.material);L.push(m)}});for(const m of L){add(m,s,s===shadowScene?light.target:post.T.A);await rest()}}
+      for(const p of livePasses()){add(p.scene,null,post.T.A);await rest()}
+      add(post.last,null,null);end();await Promise.all(jobs);begin()}
     const L=9,eyeL=cam.layers.mask;
     for(const s of [scene,shadowScene,wet]){const list=[];s.traverse(m=>{if(m.isMesh)list.push(m)});
       for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;end();await breathe(0.99,'sky');begin()}}
