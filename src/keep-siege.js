@@ -7,10 +7,9 @@ import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
 import {crossedDoor} from './stillwood.js';
 import {spotted} from './room-mobs.js';
 import {clamp,TAU} from './lib/math.js';
-import {mulberry32} from './lib/rng.js';
 import {inArc,arcTargets,createSwing} from './lib/melee.js';
 import * as mats from './lib/materials.js';
-import {stillwoodProp,natureMaterial} from './assets/props.js';
+import {keepSiegeScenery,HAZE} from './keep-siege-scenery.js';
 import {marketPersonModel} from './assets/market.js';
 import {siegeGruntModel,siegeRunnerModel,siegeBruteModel,siegeGuardModel,siegeSwordModel,siegeCleaverModel,siegeArrowTowerModel,siegeCannonModel,
   siegeSpikesModel,siegeKeepModel,siegeBarracksModel,siegeTentModel,siegeGateModel} from './assets/siege.js';
@@ -22,17 +21,18 @@ const TOWERS={arrow:[siegeArrowTowerModel,2.45],cannon:[siegeCannonModel,1.6]};
 const SIDE_HEX={def:'#8fc0ff',atk:'#ff8a6a'};
 
 export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
-  cam.fov=72;cam.near=0.08;cam.far=160;
-  const prevBg=scene.background,prevFog=scene.fog,sky=new THREE.Color(0x6d7fa8);
-  scene.background=sky;scene.fog=new THREE.Fog(0x6d7fa8,34,92);
+  cam.fov=72;cam.near=0.08;cam.far=170;
+  const prevBg=scene.background,prevFog=scene.fog,haze=new THREE.Color(HAZE);
+  scene.background=haze;scene.fog=new THREE.Fog(HAZE,42,108);
   let gone=false;
   onClear(()=>{gone=true;scene.background=prevBg;scene.fog=prevFog});
   const add=(obj,x=0,y=0,z=0,ry=0)=>{obj.position.set(x,y,z);obj.rotation.y=ry;group.add(obj);return obj};
   const box=(mat,w,h,d,x,y,z,ry=0)=>add(new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat),x,y,z,ry);
 
-  // ---- light: a low evening sun, warm fires at both ends, the keep brightest -------------------------------------------------
-  group.add(new THREE.HemisphereLight(0xc5d2f2,0x4a3a28,1.0));
-  const sun=new THREE.DirectionalLight(0xffd7a0,1.5);sun.position.set(-18,16,14);group.add(sun);
+  // ---- light: a low evening sun with a warm kick from behind the keep, fires at both ends ------------------------------------
+  group.add(new THREE.HemisphereLight(0xdde4ff,0x8c7250,1.75));
+  const sun=new THREE.DirectionalLight(0xffdcac,2.2);sun.position.set(-14,18,14);group.add(sun);
+  const rim=new THREE.DirectionalLight(0xff9a62,0.8);rim.position.set(24,8,-6);group.add(rim);
   const flames=[];
   const fire=(x,y,z,power,range,post=true)=>{
     const l=new THREE.PointLight(0xff9a48,power,range,1.8);l.position.set(x,y+0.15,z);group.add(l);
@@ -42,15 +42,10 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   };
   fire(17.4,2.2,-2.6,22,14);fire(17.4,2.2,2.6,22,14);fire(-16.6,1.7,6,9,10);fire(-5.4,1.6,9.6,7,9);fire(5.4,1.6,9.6,7,9);
 
-  // ---- ground, road, fence ------------------------------------------------------------------------------------------------
-  const grass=mats.stone({color:0x55713a,roughness:1}),dirt=mats.stone({color:0x8b6c45,roughness:1}),timber=mats.wood({color:0x5d4129});
-  const flatStone=mats.stone({color:0x97928a,roughness:0.95}),inner=mats.stone({color:0x6f6b63,roughness:1});
-  add(new THREE.Mesh(new THREE.PlaneGeometry(90,70).rotateX(-Math.PI/2),grass),0,-0.005,0);
-  for(let i=0;i<K.ROAD.length-1;i++){
-    const [ax,az]=K.ROAD[i],[bx,bz]=K.ROAD[i+1],len=Math.hypot(bx-ax,bz-az);
-    box(dirt,len,0.04,2.3,(ax+bx)/2,0.012+i*0.0004,(az+bz)/2,Math.atan2(-(bz-az),bx-ax));
-    add(new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.15,0.04,20),dirt),bx,0.014,bz);
-  }
+  // ---- sky, ground, road and planting (src/keep-siege-scenery.js), then the fence -----------------------------------------------
+  const scenery=keepSiegeScenery({group,seed,gone:()=>gone});
+  const timber=mats.wood({color:0x80603e});
+  const flatStone=mats.stone({color:0xb0aa9e,roughness:0.95}),inner=mats.stone({color:0x87827a,roughness:1});
   const {hw,hd}=K.FIELD;
   {
     const posts=[];
@@ -68,22 +63,6 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   box(timber,1.65,0.2,0.24,0,2.38,hd);
   add(new THREE.Mesh(new THREE.PlaneGeometry(1.26,2.26),mats.glow({color:0x140d08,side:THREE.DoubleSide})),0,1.13,hd+0.28,Math.PI);
   const doorLight=new THREE.PointLight(0xffd2a0,3,5,2);doorLight.position.set(0,1.8,hd-0.6);group.add(doorLight);
-  // firs beyond the fence
-  {
-    const rnd=mulberry32((seed>>>0)+11),spots=[];
-    for(let i=0;i<46;i++){
-      const side=i%4,u=rnd(),out=2.5+rnd()*9;
-      spots.push(side===0?[-hw-out,(u-0.5)*2*hd]:side===1?[hw+out,(u-0.5)*2*hd]:side===2?[(u-0.5)*2*(hw+6),-hd-1.5-out]:[(u<0.5?-1:1)*(4+rnd()*(hw-4)),hd+out]);
-    }
-    const mat=natureMaterial({Q:1,sway:0,bend:0.004});
-    [0,1].forEach(v=>stillwoodProp('fir'+v,seed%3).then(prop=>{
-      if(gone)return;
-      const mine=spots.filter((_,i)=>i%2===v),inst=new THREE.InstancedMesh(prop.far.clone(),mat,mine.length),q=new THREE.Quaternion(),m=new THREE.Matrix4(),p=new THREE.Vector3(),sc=new THREE.Vector3();
-      mine.forEach(([x,z],i)=>{const k=0.75+((i*37)%10)/20;q.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,i*2.4);inst.setMatrixAt(i,m.compose(p.set(x,0,z),q,sc.setScalar(k)))});
-      inst.frustumCulled=false;group.add(inst);
-    }).catch(()=>{}));
-  }
-
   // ---- the two ends -------------------------------------------------------------------------------------------------------
   const keep=add(siegeKeepModel(),19.7,0,0);
   add(siegeBarracksModel(),K.BARRACKS.x,0,K.BARRACKS.z+1.5);
@@ -136,10 +115,11 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
 
   // ---- the match ----------------------------------------------------------------------------------------------------------
   const G=K.newSiege(seed);
-  const me=o.me?.()||{id:'me',name:'Player'},myId=String(me.id??'me');
-  const present=()=>{const party=o.party?.();return party?[...party.members.keys()].map(String):[myId]};
+  // who the player is can change between a room built ahead and the walk in (joining a party, a new name), so it is read when needed
+  const myId=()=>String(o.me?.()?.id??'me'),myName=()=>o.me?.()?.name||'Player';
+  const present=()=>{const party=o.party?.();return party?[...party.members.keys()].map(String):[myId()]};
   const peer=id=>{for(const [k,v] of o.roomPeers?.()||[])if(String(k)===id)return v;return null};
-  const nameOf=id=>id===myId?me.name:peer(id)?.peer?.name||'Player';
+  const nameOf=id=>id===myId()?myName():peer(id)?.peer?.name||'Player';
   const clean=s=>String(s).replace(/[<>&"'\u0000-\u001f]/g,'').slice(0,16)||'Player';
 
   const S={t:0,yaw:0,pitch:-0.04,bloom:0.3,seed,everyonePlays:true,G};
@@ -240,7 +220,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
         const c=K.tileCenter(+key),m=add(siegeSpikesModel(),c.x,0.03,c.z,Math.atan2(c.dx,c.dz));
         v={m,charges:tr.charges,up:0};traps.set(key,v);o.snd('spike');
       }
-      if(tr.charges<v.charges){v.up=1;o.snd('clang')}
+      if(tr.charges<v.charges){v.up=1;o.snd('clang',{k:near(v.m.position.x,v.m.position.z)})}
       v.charges=tr.charges;v.up=Math.max(0,v.up-dt*3);
       v.m.userData.pose(S.t,{attack:v.up});
     }
@@ -264,7 +244,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   function drawBlades(){
     const seen=new Set();
     for(const [id,[side]] of Object.entries(G.roles)){
-      if(id===myId&&!A.watching){
+      if(id===myId()&&!A.watching){
         const v=bladeFor(id,side);seen.add(id);holdBlade(v,b.x,b.y,b.z,S.yaw);v.m.visible=true;
         continue;
       }
@@ -329,7 +309,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       text(g,'THE KEEP  '+hp,w/2,h*0.3,50);
     });
     const left=Math.ceil(K.timeLeft(G)),names={def:[],atk:[]};
-    for(const [id,[side,name]] of Object.entries(G.roles))names[side].push(clean(id===myId&&!A.watching?me.name:name));
+    for(const [id,[side,name]] of Object.entries(G.roles))names[side].push(clean(id===myId()&&!A.watching?myName():name));
     const status=G.phase==='lobby'?'CHOOSE YOUR SIDES':G.phase==='count'?'THE HORN SOUNDS IN '+Math.ceil(G.count):
       G.phase==='over'?(G.winner==='def'?'THE KEEP HOLDS':'THE KEEP HAS FALLEN'):Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
     const gold=Math.floor(G.gold),mana=Math.floor(G.mana);
@@ -348,7 +328,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   }
 
   // ---- what you can do where you stand ---------------------------------------------------------------------------------------
-  const role=()=>G.roles[myId]?.[0];
+  const role=()=>G.roles[myId()]?.[0];
   function target(){
     const r={pad:null,plot:-1,tile:-1,barracks:false,camp:false},side=role();
     for(const s of K.SIDES)if(Math.hypot(b.x-K.PADS[s].x,b.z-K.PADS[s].z)<1.1)r.pad=s;
@@ -370,14 +350,14 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const inFront=()=>arcTargets(b.x,b.z,S.yaw,foes(),K.HERO.reach+0.3).length>0;
   const pose=()=>[b.x,b.y,b.z,S.yaw];
   function intent(kind,data){
-    if(A.playing())return K.applyIntent(G,myId,kind,data,pose(),S.t,me.name);
+    if(A.playing())return K.applyIntent(G,myId(),kind,data,pose(),S.t,myName());
     o.roomEvent?.(kind,data);return true;
   }
   const pay=(cost,purse,kind,data)=>{if((purse==='gold'?G.gold:G.mana)<cost||!intent(kind,data))o.snd('knock');else o.snd('ding')};
   const swing=()=>{
     const side=role();
     if(!side)return;
-    if(!bladeFor(myId,side).swing.try(S.t))return;
+    if(!bladeFor(myId(),side).swing.try(S.t))return;
     o.snd('swingSteel');
     if(G.phase!=='play')return;
     if(inFront())o.snd('hitSteel');
@@ -480,7 +460,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(plotHi.visible||tileHi.visible)hiMat.color.setHex(G.gold>=(plotHi.visible?K.TOWER.arrow.cost:K.TRAP.cost)?0x8dff8a:0xff7a5a);
     for(const side of K.SIDES)padRing[side].scale.setScalar(!role()?1+Math.sin(S.t*3)*0.06:role()===side?1.12:1);
     for(const q of flames){const k=0.88+Math.sin(S.t*11+q.ph)*0.08+Math.sin(S.t*23+q.ph*2)*0.04;q.l.intensity=q.power*k;q.f.scale.set(1,1.2*k+0.1,1);q.f.rotation.y=S.t*2}
-    keep.userData.pose(S.t);
+    keep.userData.pose(S.t);scenery.update(S.t);
     // Mob Archive: each kind of soldier, the first time you look at one on a live visit
     if(!A.watching&&noted.size<4){
       const cp=Math.cos(S.pitch),eye=[b.x,EYE+b.y,b.z],dir=[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp];

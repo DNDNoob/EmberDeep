@@ -103,8 +103,8 @@ export const siegeSwordModel=()=>blade('siege-sword',b=>{
   b.cone(0xdfe6ee,0,0.84,0,0.043,0.13,0.012);b.box(PALEBLUE,0,0.42,0,0.016,0.56,0.03);
 });
 export const siegeCleaverModel=()=>blade('siege-cleaver',b=>{
-  b.pipe(0x35241a,[0,-0.14,0],[0,0.42,0],0.032);b.box(IRON,0,0.55,0.07,0.04,0.34,0.22);
-  b.box(0x8d929c,0,0.55,0.19,0.018,0.36,0.04);b.cone(IRON,0,0.79,0,0.035,0.16,0.035);
+  b.pipe(0x35241a,[0,-0.14,0],[0,0.42,0],0.032);b.box(0x6d737f,0,0.55,0.07,0.04,0.34,0.22);
+  b.box(0xd5dae2,0,0.55,0.19,0.018,0.36,0.04);b.cone(0x8d929c,0,0.79,0,0.035,0.16,0.035);
   for(const y of [0.0,0.14])b.pipe(EMBER,[0,y,0],[0,y+0.05,0],0.038);
 });
 
