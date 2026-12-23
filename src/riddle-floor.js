@@ -1,8 +1,10 @@
 // The riddle floor: a stone hall split by a bottomless drop. The floor across it is a grid of carved stones, and most of them are loose.
 // A lectern on the entrance ledge holds a riddle; its answer is carved on every stone that holds (the honest stones), and only those.
 // The riddle, its answer and the path of honest stones come from the visit's seed, so every door asks something new.
-// A loose stone cracks under a foot and drops a moment later. Cross on the honest stones to the door on the far ledge: it lets you out
-// beside this maze floor's exit. Fall, and the floor keeps you. The door behind the spawn walks you back to the maze.
+// A loose stone cracks under a foot and drops a moment later, sooner if you keep moving on loose stones or come down on one, so the floor
+// cannot be outrun or leapt. Cross on the honest stones to the door on the far ledge: it lets you out beside this maze floor's exit.
+// Once a stone gives way under you there is no catching the next one: fall, and the floor keeps you.
+// The door behind the spawn walks you back to the maze.
 // No hints beyond the riddle itself, which is the room's premise (see "No hints" in docs/strange-doors.md).
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
@@ -13,7 +15,11 @@ import * as mats from './lib/materials.js';
 const EYE=1.6,T=1.3,COLS=5,ROWS=7,HALF=COLS*T/2;
 const NEAR_Z=2.6,FAR_Z=NEAR_Z-ROWS*T,BACK_Z=6.2,END_Z=FAR_Z-3.4;   // the entrance ledge is z NEAR_Z..BACK_Z, the far ledge END_Z..FAR_Z
 const LECTERN={x:0,z:3.75,r:0.5},EXIT={x:0,z:END_Z},ENTRY={x:0,z:BACK_Z};
-const CRACK=0.45,PIT=-80;
+const PIT=-80;
+// Rooms run about 2.6 times maze speed, so a sprinter covers this 9.1 m floor in under a second: the timer alone cannot catch them.
+const CRACK=0.25;    // most seconds a cracked stone lasts
+const STRIDE=0.6;    // metres of loose stone you may travel since the last honest stone or ledge before the one underfoot goes: clipping one is forgiven, crossing is not
+const JUMP_G=3;      // gravity multiplier for jumps in here, so one leap spans about 2 rows instead of the whole floor
 
 export const GLYPHS=['sun','moon','star','key','eye','fish','tree','crown','bell','candle'];
 const GLYPH_RIDDLES={
@@ -199,7 +205,7 @@ export function riddleFloorRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const c=clamp(Math.floor((x+HALF)/T),0,COLS-1),r=clamp(Math.floor((NEAR_Z-z)/T),0,ROWS-1);
     return tiles[r*COLS+c];
   };
-  const groundAt=(x,z)=>{const t=tileAt(x,z);return !t||t.state<2?0:PIT};
+  const groundAt=(x,z)=>{if(S.doomed)return PIT;const t=tileAt(x,z);return !t||t.state<2?0:PIT};   // once doomed, nothing catches you
 
   // ---- the lectern with the riddle ----
   const lectern=new THREE.Group();lectern.position.set(LECTERN.x,0,LECTERN.z);group.add(lectern);
@@ -241,15 +247,41 @@ export function riddleFloorRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   group.add(new THREE.HemisphereLight(0x2a3240,0x0a0806,0.5));
 
   // ---- the walker ----
-  const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.32,wasPress:false,dropped:0,falling:0,ending:null,endT:0,stepped:new Set()};
-  const walker=createRoomWalker({o,eye:EYE,x:0,z:BACK_Z-1.0,groundAt,collide:b=>{
-    if(b.y<-0.4)return;   // already falling: nothing to catch on
-    b.x=clamp(b.x,-HALF+0.3,HALF-0.3);b.z=clamp(b.z,END_Z+0.35,BACK_Z-0.35);
-    const dx=b.x-LECTERN.x,dz=b.z-LECTERN.z,d=Math.hypot(dx,dz),lim=LECTERN.r+0.3;
-    if(d<lim&&d>1e-4){b.x=LECTERN.x+dx*lim/d;b.z=LECTERN.z+dz*lim/d}
+  const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.32,wasPress:false,dropped:0,falling:0,ending:null,endT:0,stepped:new Set(),
+    doomed:false,air:false,loose:0,px:0,pz:BACK_Z-1.0};
+  const drop=tile=>{if(tile.state>=2)return;tile.state=2;tile.vy=0;S.dropped++;o.snd('riddleDrop');o.rumble(220,0.5,0.4)};
+  // the stone underfoot is gone: hold the fall inside the pit, clear of both ledges
+  const intoPit=z=>clamp(z,FAR_Z+0.3,NEAR_Z-0.3),doom=b=>{S.doomed=true;b.z=intoPit(b.z)};
+  // what is underfoot, checked on every movement slice so a fast or long frame cannot skip over a stone
+  const footing=b=>{
+    const moved=Math.hypot(b.x-S.px,b.z-S.pz);S.px=b.x;S.pz=b.z;
+    if(S.doomed)return;
+    if(b.y>0.001){S.air=true;return}
+    const tile=tileAt(b.x,b.z);
+    if(tile&&tile.state>=2){if(b.y<-0.02)doom(b);return}
+    b.y=0;b.vy=0;   // a touchdown that dipped a hair while crossing a gap still counts, before a held jump can leave again
+    const landed=S.air;S.air=false;
+    if(!tile||tile.safe){
+      S.loose=0;
+      if(tile&&!S.stepped.has(tile.i)){S.stepped.add(tile.i);o.snd('riddleSolid')}
+      return;
+    }
+    if(tile.state===0){tile.state=1;tile.t=0;o.snd('riddleCrack');o.rumble(90,0.35,0.25)}
+    S.loose+=moved;
+    if(landed||S.loose>=STRIDE){drop(tile);doom(b)}
+  };
+  const walker=createRoomWalker({o,eye:EYE,x:0,z:BACK_Z-1.0,groundAt,gravityMul:()=>S.doomed||S.falling?1:JUMP_G,collide:b=>{
+    b.x=clamp(b.x,-HALF+0.3,HALF-0.3);
+    // a falling player stays inside the pit, never passing through a ledge
+    if(S.doomed)b.z=intoPit(b.z);
+    else{
+      b.z=clamp(b.z,END_Z+0.35,BACK_Z-0.35);
+      const dx=b.x-LECTERN.x,dz=b.z-LECTERN.z,d=Math.hypot(dx,dz),lim=LECTERN.r+0.3;
+      if(d<lim&&d>1e-4){b.x=LECTERN.x+dx*lim/d;b.z=LECTERN.z+dz*lim/d}
+    }
+    footing(b);
   }});
   S.walker=walker;
-  const drop=tile=>{if(tile.state>=2)return;tile.state=2;tile.vy=0;S.dropped++;o.snd('riddleDrop');o.rumble(220,0.5,0.4)};
   const end=res=>{if(S.ending)return;S.ending=res;S.endT=S.t};
 
   S.update=(dt,input)=>{
@@ -257,24 +289,19 @@ export function riddleFloorRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const b=walker.b;
     // the stones: cracking ones shake, then fall away into the dark
     for(const tile of tiles){
-      if(tile.state===1){tile.t+=dt;tile.g.position.x=tile.x+Math.sin(S.t*70)*0.02;if(tile.t>=CRACK&&!A.watching)drop(tile)}
+      if(tile.state===1){tile.t+=dt;tile.g.position.x=tile.x+Math.sin(S.t*70)*0.02;if(tile.t>=CRACK&&!A.watching){if(tileAt(b.x,b.z)===tile&&b.y<=0.001)doom(b);drop(tile)}}
       else if(tile.state===2&&tile.g.visible){tile.vy-=14*dt;tile.g.position.y+=tile.vy*dt;tile.g.rotation.x+=dt*0.3;tile.g.rotation.z+=dt*0.2;tile.g.position.x=tile.x;if(tile.g.position.y<-45)tile.g.visible=false}
     }
     for(const f of flames){const k=0.85+0.15*Math.sin(S.t*11+f.ph)*Math.sin(S.t*7.3+f.ph*2);f.light.intensity=9*k;f.flame.scale.set(1,0.9+0.25*k,1)}
     if(!A.watching){
       const press=!!input.press&&!S.wasPress;S.wasPress=!!input.press;
       lookStep(S,dt,input.lx||0,input.ly||0,MOVE.roomPitch);
-      const free=!S.ending&&!S.falling;
+      const free=!S.ending&&!S.falling&&!S.doomed;
       walker.step(dt,free?input:{mx:0,my:0},S.yaw);
-      const tile=tileAt(b.x,b.z);
-      if(tile&&b.y<=0.05&&!S.falling){
-        if(!tile.safe&&tile.state===0){tile.state=1;tile.t=0;o.snd('riddleCrack');o.rumble(90,0.35,0.25)}
-        else if(tile.safe&&!S.stepped.has(tile.i)){S.stepped.add(tile.i);o.snd('riddleSolid')}
-      }
       if(!S.falling&&b.y<-0.6){S.falling=S.t;o.snd('riddleFall');o.hurtFx?.()}
       if(S.falling){S.fade=clamp((S.t-S.falling-0.35)/1.0,0,1);if(S.t-S.falling>1.4)end({k:'dead',why:'riddleFloor'})}
-      if(press&&!S.ending&&!S.falling){
-        if(Math.hypot(b.x-EXIT.x,b.z-EXIT.z)<1.5){o.snd('riddleOpen');end({k:'win',why:'riddleFloor',clean:S.dropped===0})}
+      if(press&&!S.ending&&!S.falling&&!S.doomed){
+        if(Math.hypot(b.x-EXIT.x,b.z-EXIT.z)<1.5){o.snd('riddleOpen');end({k:'win',why:'riddleFloor',clean:tiles.every(t=>t.state===0)})}
         else if(Math.hypot(b.x-ENTRY.x,b.z-ENTRY.z)<1.5){o.sfx?.('door');end({k:'leave',why:'riddleFloor'})}
       }
       if(S.ending&&S.ending.k!=='dead'){
