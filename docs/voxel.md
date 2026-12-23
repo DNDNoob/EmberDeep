@@ -18,6 +18,8 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `raycast.js` | DDA ray from the eye: cell, face normal, material, distance |
 | `collide.js` | ground, walls, ceiling and wading depth for `createRoomWalker` |
 | `bodies.js` | falling pieces: grouping, mass, rigid motion, contacts, impact, back into voxels (see "Falling in one piece") |
+| `ops.js` | what players do to the world: carving, voxels in flight, setting down, throwing, scooping, and who did it |
+| `share.js` | one world for the players in a room (see "Playing together") |
 | `objects.js` | made things: shape and materials -> weight, digging power, toughness, heat, hollow; volume aiming; turning; back into voxels |
 | `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
@@ -181,8 +183,8 @@ supply fills at the current voxel size, placed where its blocks fall on the coar
 or lost, and a blade is about 3 voxels at 0.25 m, 8 at 0.125 m and 17 at 0.1 m. An object too small for one voxel stays in hand. Vessels scoop whole
 voxels too (at least one, so a tiny cup may hold a little over its size at coarse resolution).
 
-Every change to the world or the pack goes through a few functions in `pixelWorld.js` (`carve`, `place`, `makePiece`, `throwIt`) and the pack and
-shaper methods: that is where sharing them with other players would hook in.
+Every change to the world goes through `share.act` (`share.js`), which carries it out with `ops.js` here or asks the visit's leader to; the pack and
+shaper methods change only your own supplies.
 
 ## Grid and support
 
@@ -251,16 +253,36 @@ chunks.all();                                  // first build
 // leave:       chunks.dispose();
 ```
 
+## Playing together
+
+In a shared game the friends who walk through one door share one valley (`share.js`; `ops.js` holds every change a player makes, for solo and shared
+alike). Wire format: docs/multiplayer.md, "A shared voxel world". Tests: `node tools/voxel_share_test.mjs` (worker threads, each with its own
+material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
+
+- **One leader.** The visit's lead (the door party's first member) runs the sim, the support pass, the rigid pieces and the voxels in flight. Everyone
+  else sends **actions** (carve, throw voxels, set down, throw an object, scoop, a flame) and applies what comes back. The leader checks that the actor
+  is where they say and within reach, and answers with what they actually got, so two players on one block never double it. Your own digging shows at
+  once and the answer puts it right.
+- **One grid.** A shared visit is always 0.125 m, whatever the graphics setting (a preloaded room built at another size is built again).
+- **Changes** go out as batches of changed cells about 8 times a second, only while something changes, at most about 3 KB each; the rest waits. Falling
+  pieces go out as their voxels once, then position and turn, and are smoothed on the other side.
+- **Materials travel by name**, never by id: a combination's name is its composition (`x:F6Na3Fe1`), so it is made again on arrival.
+- **Joining late** (or watching a friend after you have fallen) gets the difference from the seeded world, in parts if large.
+- **The leader leaving**: the next in line carries on from their copy. Whatever can move is woken and temperatures start again from the materials' own.
+  Voxels in flight are landed first when the leader walks out; if they simply drop off the network, what was in flight and up to an eighth of a second
+  of changes are lost. When everyone has left, the valley is rebuilt from the seed, like other rooms.
+- **Yours alone**: the pouch, the shaping bench and the crucible are each player's own (sharing them was not needed for seeing each other's world).
+  Friends do see what you hold.
+- **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Timber.
+- **No answer** from the leader for 8 s (an older version of the game): you play your own copy until one comes.
+- Measured (bytes to one friend): digging about 1 KB/s, a burning tree about 1.5 KB/s with peaks near 15 KB/s, a felled tree about 3 KB/s, joining
+  after both about 16 KB once.
+
 ## TODO
 
-- World edits are not sent to other players or watchers: `snap()` carries only position and view. A shared world needs the edit list (carves,
-  placements) relayed with a fixed sim seed, or chunk diffs.
+- The leader's browser runs the shared world: if their tab is hidden, falling and flowing stop for everyone until it is back (digging still answers).
+- A follower's copy has no temperatures, so a thing held near hot voxels (not flames, embers or the forge) feels less heat there than for the leader.
+- The leader does not check a friend's pouch: a modified game could throw matter it never had (within a rate limit).
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
-- Made things are not saved and not sent to other players. An object that is thrown keeps flying as blocks only visually; it lands on the facing you have then.
+- Made things are not saved. A thrown object lands on the facing the thrower had.
 - A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.
-- Reactions by rule have no sound of their own beyond what the room already plays for burning and boiling; fizzing is silent.
-- Acids do not etch rock: stone, concrete and other blends have no formula, so no classes (limestone, calcite, marble and chalk do fizz).
-- Liquids have no pressure through U-bends.
-- Falling pieces do not collide with each other, do not float, and roll or balance only roughly (their leaves drag). A piece resting on a corner stays
-  there: resting is not checked for balance.
-- Sim and meshing run on the main thread; finer voxels would want a worker.
