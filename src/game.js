@@ -2606,6 +2606,7 @@ function openTalk(n){
 // a plain question in the talk panel, nobody speaking: the meadow's "descend or stay" (the second answer is picked already, and leaving means it)
 function openDescendChoice(ask){
   if(state!=='play')return;
+  clearTimeout(toastTimer);$('toast').style.opacity=0;   // a message still on screen would be drawn across the choice
   beginTalk({sel:1,opts:[],choice:{title:ask.title,text:ask.text,opts:[
     {label:ask.go,sub:'Take the stair to the next floor',cost:'',fn:()=>{closeTalk();mpSend({k:'down',d:R.depth+1});descend()}},
     {label:ask.stay,sub:'Step off and back on when you are ready',cost:'',leave:true,fn:closeTalk}]}});
@@ -8705,6 +8706,7 @@ function pollPad(){
   else if(state==='talk'&&talk&&talk.inv)invPad(hit,gp);
   else if(state==='talk'){
     const sy=(gp.axes[1]||0)>0.6?1:(gp.axes[1]||0)<-0.6?-1:0;
+    if(talk.choice&&!talk.padSeen){talk.padSeen=true;pad.psy=sy}   // a stick still pushed from walking onto the stair does not move the pick
     if(ph('talkUp')||(sy<0&&pad.psy!==-1))moveTalk(-1);else if(ph('talkDown')||(sy>0&&pad.psy!==1))moveTalk(1);
     pad.psy=sy;
     if(ph('talkPick'))pickTalk();else if(ph('talkClose'))closeTalk();

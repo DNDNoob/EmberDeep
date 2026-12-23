@@ -8,12 +8,12 @@ let fails=0;const ok=(c,m)=>{if(!c){fails++;console.log('FAIL',m)}else console.l
 const pg=await b.newPage({viewport:{width:480,height:270}}),errs=[];
 pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error'&&!/fabrication/.test(m.text()))errs.push(m.text().slice(0,300))});
 await pg.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberdeep.quality','"low"')});
-await pg.goto(pathToFileURL(root+'/index.html').href+'?depth=42');await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
+await pg.goto(pathToFileURL(root+'/index.html').href+'?depth=34');await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
 const ev=(f,a)=>pg.evaluate(f,a);
 
 const r=await ev(()=>{const G=window.__game,o={};
-  o.kinds=[26,42,58,74,90,106].map(d=>G.floorKind(d));
-  o.floors=['A','B','C','D','E','F'].map(s=>{const F=G.genFloor(s,42),sh=F.items.filter(i=>i.type==='shard');
+  o.kinds=[18,34,42,66,82,130].map(d=>G.floorKind(d));
+  o.floors=['A','B','C','D','E','F'].map(s=>{const F=G.genFloor(s,34),sh=F.items.filter(i=>i.type==='shard');
     const clear=(x0,z0,x1,z1)=>{for(let k=0;k<=100;k++){const x=x0+(x1-x0)*k/100,z=z0+(z1-z0)*k/100;if(F.g[Math.floor(z)*F.W+Math.floor(x)]!==0)return false}return true};
     const sx=F.start.tx+.5,sz=F.start.ty+.5;
     return {kind:F.kind,mobs:F.shades.length,npcs:F.npcs.length,traps:F.traps.length,doors:F.sdoors.length,gate:!!F.door,pockets:F.pockets.length,safe:!!F.safe,extra:!!(F.latch||F.riddler),
@@ -23,13 +23,13 @@ const r=await ev(()=>{const G=window.__game,o={};
       open:[F.exit,...sh].every(t=>F.discs.filter(d=>d[2]>.15).every(([x,z,rad])=>{const dx=t.x-sx,dz=t.z-sz,u=Math.max(0,Math.min(1,((x-sx)*dx+(z-sz)*dz)/(dx*dx+dz*dz)));
         return Math.hypot(x-sx-dx*u,z-sz-dz*u)>rad||Math.hypot(x-t.x,z-t.z)<1.2}))}});
   return o});
-ok(JSON.stringify(r.kinds)==='["archive","meadow","meadow","archive","arena","meadow"]','the meadow takes only maze depths: '+r.kinds);
-ok(r.floors.every(f=>f.kind==='meadow'),'depth 42 is the High Meadow on every seed');
+ok(JSON.stringify(r.kinds)==='["glass","meadow","cavern","glass","meadow","arena"]','the meadow is every 48 floors from 34, and bosses come first: '+r.kinds);
+ok(r.floors.every(f=>f.kind==='meadow'),'depth 34 is the High Meadow on every seed');
 ok(r.floors.every(f=>!f.mobs&&!f.npcs&&!f.traps&&!f.doors&&!f.gate&&!f.pockets&&!f.safe&&!f.extra),'no creatures, people, traps, doors, gate or pockets: '+JSON.stringify(r.floors[0]));
 ok(r.floors.every(f=>f.shards===3&&f.far<=3),'three shards within '+r.floors[0].far.toFixed(2)+' of the way down');
 ok(r.floors.every(f=>f.seen&&f.open),'the way down and every shard are in clear sight of the start');
 
-await ev(()=>{const G=window.__game;G.startRun('MEADOW',42,true);G.loadFloor(42)});
+await ev(()=>{const G=window.__game;G.startRun('MEADOW',34,true);G.loadFloor(34)});
 // half a minute of floor time, standing still and then by the far edge
 const step=sec=>ev(async sec=>{const G=window.__game;for(let t=0;t<sec;t+=.05)G.update(.05)},sec);
 ok(await ev(()=>typeof window.__game.update==='function'),'the game can be stepped');
@@ -48,13 +48,22 @@ await ev(()=>{window.__game.P.shards=3});await stand(0);await step(.2);
 let s=await at();
 ok(s.state==='talk'&&s.shown&&/Descend/.test(s.text)&&/Stay a little longer/.test(s.text),'stepping on the open way down shows the choice');
 await pg.keyboard.press('Enter');   // the default answer is to stay
-s=await at();ok(s.state==='play'&&!s.shown&&s.depth===42,'Enter keeps you here (stay is picked already)');
-await step(1);s=await at();ok(s.state==='play'&&!s.shown&&s.depth===42,'no second question while you stand there');
+s=await at();ok(s.state==='play'&&!s.shown&&s.depth===34,'Enter keeps you here (stay is picked already)');
+await step(1);s=await at();ok(s.state==='play'&&!s.shown&&s.depth===34,'no second question while you stand there');
 await stand(2);await step(.2);await stand(0);await step(.2);
 s=await at();ok(s.state==='talk'&&s.shown,'stepping off and back on asks again');
+// a controller: a stick still pushed from walking on must not move the pick, and A takes it
+const padState=(btn,ay=0)=>ev(([btn,ay])=>{navigator.getGamepads=()=>[{id:'Test Pad',index:0,connected:true,mapping:'standard',axes:[0,ay,0,0],
+  buttons:Array.from({length:17},(_,i)=>({pressed:btn.includes(i),value:btn.includes(i)?1:0}))}]},[btn,ay]);
+await padState([],-1);await pg.waitForTimeout(800);
+ok(await ev(()=>window.__game.talk?.sel===1),'a stick still pushed leaves "stay" picked');
+await padState([]);await pg.waitForTimeout(400);await padState([0]);
+await pg.waitForFunction(()=>window.__game.state==='play',null,{timeout:30000});await padState([]);
+s=await at();ok(!s.shown&&s.depth===34,'A on a controller keeps you here');
+await stand(2);await step(.2);await stand(0);await step(.2);
 await pg.keyboard.press('Digit1');
-await pg.waitForFunction(()=>window.__game.R.depth===43&&window.__game.state==='play',null,{timeout:180000});
-ok(true,'choosing Descend goes to depth 43');
+await pg.waitForFunction(()=>window.__game.R.depth===35&&window.__game.state==='play',null,{timeout:180000});
+ok(true,'choosing Descend goes to depth 35');
 ok(errs.length===0,'no page errors'+(errs.length?': '+errs.slice(0,3).join(' | '):''));
 await b.close();
 console.log(fails?fails+' FAILED':'all passed');process.exit(fails?1:0);
