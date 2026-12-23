@@ -173,6 +173,8 @@ export const ASSETS = {
   'siege-mesa': {group: 'prop', build: (o = {}) => SN.siegeMesaModel(o.variant ?? o.seed ?? 0), note: 'banded red rock mesa about 8 m tall, 3 variants'},
   'siege-ice-shards': {group: 'prop', build: () => SN.siegeIceShardsModel(), note: 'splinters of blue ice in a snow heap'},
   'siege-bog-pool': {group: 'prop', build: () => SN.siegeBogPoolModel(), note: 'flat black pool with a smoldering rim, 2 m'},
+  'siege-dead-tree': {group: 'prop', build: (o = {}) => SN.siegeDeadTreeModel(o.variant ?? o.seed ?? 0), note: 'bare forked dead tree about 5 m tall, 3 variants'},
+  'siege-reeds': {group: 'prop', build: () => SN.siegeReedsModel(), note: 'clump of dark marsh reeds with cattail heads'},
   'siege-way-post': {group: 'prop', build: () => SN.siegeWayPostModel(), note: 'war camp signpost with two pointing boards'},
   conveyor: {group:'prop',build:(o={})=>W.conveyorModel(o),note:'factory belt conveyor along z, 1 m high: rails, legs, rollers, crawling belt ribs; len, width; pose(t,{speed}) (src/assets/factory.js)'},
   'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},

@@ -10,7 +10,7 @@ import {stillwoodProp,stillwoodPlaceholder,natureMaterial} from './assets/props.
 import {furnishing} from './assets/furnishings.js';
 import {cratePileModel,cactusModel} from './assets/market.js';
 import {siegeBarracksModel,siegeTentModel,siegeGateModel} from './assets/siege.js';
-import {siegePineModel,siegeMesaModel,siegeIceShardsModel,siegeBogPoolModel} from './assets/siege-nature.js';
+import {siegePineModel,siegeMesaModel,siegeIceShardsModel,siegeBogPoolModel,siegeDeadTreeModel,siegeReedsModel} from './assets/siege-nature.js';
 import * as K from './keep-siege-rules.js';
 
 // haze is the fog, the horizon and the far ground in one color, so the edge of the field never shows
@@ -340,11 +340,11 @@ export function* buildField({root,map,seed,gone}){
     const near=inside(18,1).map(([x,z])=>[x,z,0.4+rnd()*0.5]),far=outside(40,0.9,9).map(([x,z])=>[x,z,0.8+rnd()*1.3]);
     scatter(pool,[...near,...far]);
     const reeds=[];
-    for(const [x,z,s] of [...near,...far])for(let i=0;i<6;i++){const a=rnd()*TAU,cx=x+Math.cos(a)*s*1.15,cz=z+Math.sin(a)*s*1.15;if(!busy(cx,cz,-0.2))reeds.push([cx,cz])}
-    plant('reed',0,third(reeds,0,2),0.8,soft,0xe8d090,2.4);plant('reed',1,third(reeds,1,2),1.05,soft,0xd0b880,2.4);
+    for(const [x,z,s] of [...near,...far])for(let i=0;i<5;i++){const a=rnd()*TAU,cx=x+Math.cos(a)*s*1.15,cz=z+Math.sin(a)*s*1.15;if(!busy(cx,cz,-0.2))reeds.push([cx,cz])}
+    scatter(siegeReedsModel(),reeds.map(([x,z],i)=>[x,z,0.75+((i*29)%10)/16]));
     yield;
     const dead=[...outside(56,1.6,14)].filter(([x,z])=>!(z>hd&&Math.abs(x)<14));
-    plant('snag',0,dead,4.4,firm,0xc8b8b0,3);
+    for(let v=0;v<3;v++)scatter(siegeDeadTreeModel(v),third(dead,v).map(([x,z],i)=>[x,z,0.75+((i*31)%10)/18]));
     plant('shrub',0,outside(50,0.6,7),0.6,firm,0x6a5a3a);
     plant('grass',2,[...inside(260,0),...outside(150,0.5,8)],0.26,soft,0x8c9060);
     plant('mossrock',0,[...inside(20,0.3),...outside(24,0.4,8)],0.24,firm);

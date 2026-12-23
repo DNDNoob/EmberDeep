@@ -1,5 +1,6 @@
 // The landscape of the Keep Siege fields beyond the meadow (src/keep-siege-scenery.js places them): a snow-laden pine, a red mesa, a
-// cluster of ice splinters, a black bog pool with a glowing rim and the war camp's way post. Merged, vertex-colored meshes; base at y=0,
+// cluster of ice splinters, a black bog pool with a glowing rim, a dead tree, a clump of reeds
+// and the war camp's way post. Merged, vertex-colored meshes; base at y=0,
 // meters. Each model is one mesh under its root (the post has two boards), so a field can instance root.children[0].
 import * as THREE from 'three';
 import {painted,glow} from '../lib/materials.js';
@@ -45,6 +46,35 @@ export const siegeIceShardsModel=()=>model(part('siege-ice',b=>{
   [[0,0,1,0],[0.28,0.12,0.62,-0.4],[-0.3,0.05,0.72,0.35],[0.08,-0.3,0.48,0.1],[-0.14,0.28,0.4,-0.15]].forEach(([x,z,h,lean],i)=>
     b.cone(i%2?0x9fd8f4:0x6ab8e6,x,h/2,z,0.13+h*0.06,h,0.13+h*0.06,turn(z*0.6,0,lean)));
 },painted({roughness:0.14,metalness:0.15,flatShading:true,emissive:0x0c2c44})));
+
+/** A bleached dead tree with bare forked limbs, about 5 m tall. seed varies the limbs. */
+export function siegeDeadTreeModel(seed=0){
+  const variant=((seed|0)%3+3)%3;
+  return model(part('siege-deadtree:'+variant,b=>{
+    const r=mulberry32(variant+47),bark=0x8a7468,pale=0xb4a092;
+    const limb=(from,dir,len,rad,depth)=>{
+      const to=[from[0]+dir[0]*len,from[1]+dir[1]*len,from[2]+dir[2]*len];
+      b.pipe(depth>1?bark:pale,from,to,rad);
+      if(depth<=0)return;
+      for(let i=0;i<2;i++){
+        const a=r()*TAU,out=0.55+r()*0.5,up=0.45+r()*0.6,n=Math.hypot(out,up);
+        limb(i?to:[(from[0]+to[0]*2)/3,(from[1]+to[1]*2)/3,(from[2]+to[2]*2)/3],[Math.cos(a)*out/n,up/n,Math.sin(a)*out/n],len*(0.62+r()*0.12),rad*0.6,depth-1);
+      }
+    };
+    limb([0,0,0],[0.04,1,0.02],2.4,0.24,3);
+    for(let i=0;i<5;i++){const a=i/5*TAU+variant;b.pipe(bark,[0,0.35,0],[Math.cos(a)*0.55,0,Math.sin(a)*0.55],0.08)}
+  },painted({roughness:0.95,flatShading:true,emissive:0x1c100c})));
+}
+
+/** A clump of dark marsh reeds with cattail heads, about 1.2 m tall and 0.6 m across. */
+export const siegeReedsModel=()=>model(part('siege-reeds',b=>{
+  const r=mulberry32(12);
+  for(let i=0;i<16;i++){
+    const a=r()*TAU,d=r()*0.26,x=Math.cos(a)*d,z=Math.sin(a)*d,h=0.55+r()*0.65,tip=[x*1.7,h,z*1.7];
+    b.pipe(i%3?0x55603a:0x7c7446,[x,0,z],tip,0.018);
+    if(i%3===0)b.ellipsoid(0x6a3420,tip[0],tip[1]+0.07,tip[2],0.05,0.13,0.05);
+  }
+},painted({roughness:0.9,flatShading:true,emissive:0x141006})));
 
 /** A round pool of black water about 2 m across with a smoldering rim: flat, to lie on the ground. */
 export function siegeBogPoolModel(){
