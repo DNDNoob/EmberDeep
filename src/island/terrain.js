@@ -52,7 +52,7 @@ void main(){
     // wind ripples on the dry sand, and the line of weed and broken shell the last high tide left
     float dry=smoothstep(0.75,1.3,h+0.3*(nf-0.5))*smoothstep(26.0,7.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*52.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.20*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
     float wl=h-0.52-0.16*(in2(p.xz*0.16)-0.5)-0.10*(nf-0.5),wr=exp(-wl*wl/0.0011)+0.45*exp(-pow(wl-0.13,2.0)/0.0006);vec2 wq=p.xz+vec2(in2(p.xz*5.0),in2(p.xz*5.0+9.0))*0.35;float bit=smoothstep(0.52,0.66,abs(in2(wq*9.0)-0.5)<0.075?0.72:0.0+in2(wq*31.0)*0.55+in2(wq*67.0)*0.30);wr*=bit*smoothstep(0.30,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,mix(vec3(0.075,0.052,0.025),vec3(0.16,0.13,0.05),in2(p.xz*60.0)),clamp(wr,0.0,1.0)*0.85);s.a*=1.0-0.4*clamp(wr,0.0,1.0);mixM(m,bh,s,beach,0.35);}
-  float path=mk.g*(1.0-beach);if(path>0.01){Mat s=pick2(${LAYER.sand},p.xz,2.0);s.c*=vec3(0.62,0.50,0.38);mixM(m,bh,s,smoothstep(0.15,0.75,path+(nf-0.5)*0.6),0.9);}
+  float path=mk.g*(1.0-beach);if(path>0.01){Mat s=pick2(${LAYER.sand},p.xz,2.0);s.c*=vec3(0.36,0.31,0.24)*(0.80+0.40*in2(p.xz*0.9+3.0));{Mat g=pick2(${LAYER.pebble},p.xz,1.1),lf=pick2(${LAYER.litter},p.xz,2.4);float sc=smoothstep(0.50,0.72,ifb(p.xz*0.8+21.0));mixM(s,s.h,g,sc*0.45,0.9);mixM(s,s.h,lf,smoothstep(0.48,0.70,ifb(p.xz*0.55+4.0))*0.8,0.8);}mixM(m,bh,s,smoothstep(0.15,0.75,path+(nf-0.5)*0.6),0.9);}
   float bed=smoothstep(0.25,0.8,mk.b+(nf-0.5)*0.4)*step(-0.8,h);if(bed>0.01){Mat s=pick2(${LAYER.pebble},p.xz,1.8);mixM(m,bh,s,bed*smoothstep(0.1,1.0,h),0.8);}
   // cliffs: rock on three axes, streaked with moss where water runs
   vec3 Nd=N;

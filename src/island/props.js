@@ -17,7 +17,7 @@ void main(){
   float foot=smoothstep(uGround.x-0.02,uGround.x+uGround.y,vP.y);ao*=mix(1.0,mix(0.45,1.0,foot),uGround.z);
   if(k==4){vec4 t=texture(tCol,vec3(vT*vec2(1.0,1.0),${LAYER.plank}.0)),n=texture(tNor,vec3(vT,${LAYER.plank}.0));float g=in2(vec2(vT.x*90.0,vT.y*5.0))*0.6+in2(vec2(vT.x*210.0,vT.y*11.0))*0.4,gf=smoothstep(7.0,1.5,d);
     al*=mix(0.55,1.30,smoothstep(0.35,0.75,t.a*0.55+g*mix(0.2,0.5,gf)+0.16));N=bump(N,(n.xy*2.0-1.0)*0.45+vec2((in2(vec2(vT.x*90.0+0.8,vT.y*5.0))-in2(vec2(vT.x*90.0-0.8,vT.y*5.0)))*-0.55*gf,0.0));ro=0.80-0.12*g;ao*=mix(1.0,n.a,0.4);
-    float wet=smoothstep(0.55,0.20,vP.y)*smoothstep(-0.5,0.0,vP.y);al*=mix(1.0,0.42,smoothstep(0.62,0.28,vP.y+0.2*g));al=mix(al,vec3(0.035,0.060,0.014),smoothstep(0.35,-0.15,vP.y+0.35*in2(vP.xz*9.0+vP.y*3.0))*0.8);ro=mix(ro,0.3,wet);}
+    float wet=smoothstep(0.55,0.20,vP.y)*smoothstep(-0.5,0.0,vP.y);al*=mix(1.0,0.42,smoothstep(0.62,0.28,vP.y+0.2*g));al=mix(al,vec3(0.085,0.115,0.040)*(0.6+0.8*g),smoothstep(0.35,-0.15,vP.y+0.35*in2(vP.xz*9.0+vP.y*3.0))*0.75);ro=mix(ro,0.3,wet);}
   else if(k==6){vec3 w=pow(abs(N),vec3(5.0));w/=w.x+w.y+w.z;float s=1.9;vec4 a=texture(tCol,vec3(vO.zy/s,1.0)),b=texture(tCol,vec3(vO.xz/s+0.3,1.0)),e=texture(tCol,vec3(vO.xy/s,1.0));vec4 t=a*w.x+b*w.y+e*w.z;al*=0.45+t.rgb*t.rgb*2.4;vec2 n=texture(tNor,vec3(vO.xz/s+0.3,1.0)).xy*2.0-1.0;N=normalize(N+vec3(n.x,0.0,n.y)*w.y*0.35);
     al*=0.86+0.28*in2(vO.xz*70.0+vO.y*50.0);float ms=smoothstep(0.52,0.74,ifb(vO.xz*2.6+vO.y*1.9)+0.10*N.y)*smoothstep(1.4,0.1,vO.y);al=mix(al,vec3(0.075,0.105,0.022),ms*0.75);ro=0.85;}
   else if(k==8){float wv=0.5+0.5*sin(vT.x*420.0)*sin(vT.y*330.0);al*=mix(1.0,0.78+0.4*wv,smoothstep(4.0,1.0,d));ro=0.92;}

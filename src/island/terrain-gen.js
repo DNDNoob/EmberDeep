@@ -164,7 +164,7 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
       const fl=ridged(x/34+7,z/34,5),fl2=ridged(x/13,z/13+5,3);
       mt+=(fl-0.55)*34*ss(4,60,mt)+(fl2-0.5)*7*ss(10,50,mt);
       if(s>0)h=smax(h,mt-60*(1-ss(0,40,s)),9*ss(4,30,s)+0.01);
-      const lo=Math.hypot(x-LOOKOUT.x,z-LOOKOUT.z);h=smax(h,(LOOKOUT.y+1)*Math.exp(-Math.pow(lo/33,2.4))*ss(-6,14,s)-0.5,3);
+      const lo=Math.hypot(x-LOOKOUT.x,z-LOOKOUT.z);const lh=(LOOKOUT.y+1)*Math.exp(-Math.pow(lo/33,2.4))*ss(-6,14,s);if(lh>0.01)h=lerp(h,smax(h,lh-0.5,3),ss(0,3,lh));
       H[k]=h;keep[k]=ss(4,26,h);
     }
   }

@@ -64,7 +64,7 @@ void main(){
   vec3 N=normalize(vec3(-sl.x,1.0,-sl.y));if(dot(N,V)<0.02)N=normalize(N+V*(0.03-dot(N,V)));
   float zs=texture(uDepth,uv).r;vec3 bot=worldAt(uv,zs);float thick=max(0.0,dot(bot-vP,-V)),deep=vP.y-bot.y;
   // bend the view of the bottom, but never pull in something standing in front of the water
-  vec2 off=N.xz*vec2(1.0,1.0)*min(thick,2.5)*0.22/max(dist*0.55,1.0);off.y=-off.y;vec2 ru=clamp(uv+off,vec2(0.001),vec2(0.999));float zr=texture(uDepth,ru).r;vec3 b2=worldAt(ru,zr);if(dot(b2-vP,-V)<0.0||zr<gl_FragCoord.z){ru=uv;b2=bot;}
+  vec2 off=N.xz*vec2(1.0,1.0)*min(thick,2.2)*0.11/max(dist*0.55,1.0);off.y=-off.y;vec2 ru=clamp(uv+off,vec2(0.001),vec2(0.999));float zr=texture(uDepth,ru).r;vec3 b2=worldAt(ru,zr);if(dot(b2-vP,-V)<0.0||zr<gl_FragCoord.z){ru=uv;b2=bot;}
   float len=min(length(b2-vP),400.0);vec3 T=exp(-ABS*len);
   float sunIn=cloudShade(vP),vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy));vec3 amb=skyLight(vec3(0.0,1.0,0.0)),sun=uSunCol*max(uSunDir.y,0.0)*sunIn;
   vec3 scat=(sun*0.95+amb)*mix(vec3(0.0,0.112,0.122),vec3(0.002,0.034,0.070),smoothstep(4.0,24.0,-s.g));
@@ -97,7 +97,7 @@ void main(){
   // after dark the breaking water lights up from within
   if(uNight>0.01){float gl=fo*(0.15+0.85*fine)*mix(0.35,1.15,clamp(lace,0.0,1.0))*smoothstep(26.0,4.0,s.r)*(0.35+0.65*in2(q*0.6+uTime*0.15))+br.y*0.9+0.25*rf*fo;vec2 sq=q*7.0,si=floor(sq);float sp=step(0.965,ih(si))*smoothstep(0.38,0.05,length(fract(sq)-0.5-0.25*(vec2(ih(si+3.0),ih(si+9.0))-0.5)))*smoothstep(0.55,0.95,in2(q*0.9-uTime*0.35))*smoothstep(40.0,6.0,dist)*0.8*smoothstep(40.0,10.0,s.r);c+=vec3(0.010,0.30,0.52)*uNight*(gl*gl*0.17+gl*0.03+sp*0.45);}
   // the very edge of the sheet is a film, not a step
-  c=mix(texture(uScene,uv).rgb,c,smoothstep(0.0,0.022,deep+fo*0.02));
+  c=mix(texture(uScene,uv).rgb,c,smoothstep(0.0,0.055,deep+fo*0.02));
   c=haze(c,vP);o=vec4(min(c,vec3(900.0)),1.0);
 }`;
 
