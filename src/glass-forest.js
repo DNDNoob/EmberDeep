@@ -1,6 +1,6 @@
-// The Glass Forest: maze walls of crystal trees under an evening sky. You can see through them, but you cannot walk through them,
-// so what tells the two apart is on the ground: paths are pale frost, wall tiles are dark mirror glass with a lit edge and a bed of
-// shards along it. The trees and shards are models from src/assets/props.js, instanced in chunks so what is behind you is culled.
+// The Glass Forest: groves of crystal trees under an evening sky. You can see through them, but you cannot walk through them,
+// so what tells the two apart is on the ground: trails are pale frost, groves stand in dark mirror glass, with a wavy shore between
+// and a bed of shards along it. The layout (trails, glades, groves) is glassLayout in src/floors/glass.js. The trees and shards are models from src/assets/props.js, instanced in chunks so what is behind you is culled.
 // Every position comes from a hash of the floor's look seed and the tile, so rebuilding a floor puts every tree back where it was.
 import * as THREE from 'three';
 import {glassTreeGeometry,glassShardGeometry,GLASS_TREE_KINDS,GLASS_HUES} from './assets/props.js';
@@ -12,6 +12,16 @@ const DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
 const CHUNK=9,REACH=18,DETAIL=8,RIM=7;   // tiles per chunk, how far chunks are drawn (the haze has them by then) and drawn in full, the outer belt
 const HUES=['aqua','aqua','ice','lilac','mint','lilac','rose'];
 
+/* ---------- the shape of the wood ---------- */
+// Where the trees are, as a smooth field over the grid: 1 at the middle of a tree tile, 0 at the middle of an open one, eased between,
+// so its halfway line is the tile edge on a straight run and rounds off the corners (never more than about 0.2 of a tile from the
+// real, grid-shaped collision). The ground shader reads the same curve, with a little noise.
+export function glassField(F,x,z){
+  const {W,H,g}=F,w=(i,j)=>i<0||j<0||i>=W||j>=H||g[j*W+i]===1?1:0;
+  const i=Math.floor(x-.5),j=Math.floor(z-.5),ease=t=>t*t*(3-2*t),u=ease(x-.5-i),v=ease(z-.5-j);
+  return (w(i,j)*(1-u)+w(i+1,j)*u)*(1-v)+(w(i,j+1)*(1-u)+w(i+1,j+1)*u)*v;
+}
+
 /* ---------- placement: a pure function of the grid ---------- */
 export function placeGlass(F){
   const {W,H,g}=F,seed=(F.variant?.seed??1)*1000|0;
@@ -22,29 +32,55 @@ export function placeGlass(F){
   // patches of frosted trees: a coarse checker of the hash, so clear and milky stretches run a few tiles each
   const frosted=(x,y)=>tile(x>>2,y>>2,'frost')()<.3?1:0;
   const hue=(x,y)=>(tile((x+2)/6|0,(y+3)/6|0,'hue')()*HUES.length)|0;
+  // keep a foot of radius r inside its tile wherever the neighbor is open, so no trunk stands where anyone can walk
+  const inside=(x,y,px,pz,r)=>{
+    let fx=px-x,fz=pz-y;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!(dx||dy)||wall(x+dx,y+dy))continue;
+      if(dx&&dy){if(!wall(x+dx,y)||!wall(x,y+dy))continue}
+      if(dx<0)fx=Math.max(fx,r);else if(dx>0)fx=Math.min(fx,1-r);
+      if(dy<0)fz=Math.max(fz,r);else if(dy>0)fz=Math.min(fz,1-r);
+    }
+    return [x+fx,y+fz];
+  };
+  const FOOT=.11;   // trunk radius (with its flare) at scale 1
   for(let y=-RIM;y<H+RIM;y++)for(let x=-RIM;x<W+RIM;x++){
     const outside=x<0||y<0||x>=W||y>=H;
     if(!wall(x,y)||behind(x,y))continue;
     const R=tile(x,y,'t'),fr=frosted(x,y),h=hue(x,y);
+    const tree=(px,pz,s,v)=>{const [tx,tz]=outside?[px,pz]:inside(x,y,px,pz,FOOT*s+.03);trees.push({x:tx,z:tz,rot:R()*6.283,s,v,fr,h})};
     if(outside){
       const d=Math.max(-x,x-W+1,-y,y-H+1);
-      if(R()<(d<3?.62:.2))trees.push({x:x+.2+R()*.6,z:y+.2+R()*.6,rot:R()*6.283,s:.95+R()*.5+d*.035,v:(R()*3)|0,fr,h});
+      if(R()<(d<3?.62:.2))tree(x+R(),y+R(),.95+R()*.5+d*.035,(R()*3)|0);
       continue;
     }
     const open=DIRS.filter(([dx,dz])=>!wall(x+dx,y+dz));
-    // the main tree, a little off center
-    trees.push({x:x+.5+(R()-.5)*.24,z:y+.5+(R()-.5)*.24,rot:R()*6.283,s:.95+R()*.38,v:(R()*3)|0,fr,h});
-    // saplings stand along every side that faces a path, and bridge the joint to a neighboring wall
-    for(const [dx,dz] of open){
-      const ax=dz?1:0,az=dx?1:0;
-      const a=(R()<.5?-.33:.31)+(R()-.5)*.12,b=.31+(R()-.5)*.07;
-      trees.push({x:x+.5+dx*b+ax*a,z:y+.5+dz*b+az*a,rot:R()*6.283,s:.68+R()*.55,v:3,fr,h});
-      shards.push({x:x+.5+dx*.37,z:y+.5+dz*.37,rot:dx?Math.PI/2:0,s:.9+R()*.2,v:(R()*2)|0,fr,h});
+    if(!open.length){
+      // the heart of a grove: the big ones
+      tree(x+.5+(R()-.5)*.8,y+.5+(R()-.5)*.8,1.15+R()*.55,(R()*3)|0);
+      if(R()<.3)tree(x+R(),y+R(),.7+R()*.4,3);
+      continue;
     }
-    for(const [dx,dz] of [[1,0],[0,1]])if(x+dx<W&&y+dz<H&&wall(x+dx,y+dz))
-      trees.push({x:x+.5+dx*.5+(R()-.5)*.16,z:y+.5+dz*.5+(R()-.5)*.16,rot:R()*6.283,s:.7+R()*.4,v:3,fr,h});
+    // at the edge: a smaller tree leaning back from the trail, or a clump of saplings
+    let ax=0,az=0;for(const [dx,dz] of open){ax+=dx;az+=dz}
+    const cx=x+.5-ax*.14+(R()-.5)*.5,cz=y+.5-az*.14+(R()-.5)*.5;
+    if(R()<.72){
+      tree(cx,cz,.66+R()*.46,(R()*3)|0);
+      if(R()<.45)tree(x+R(),y+R(),.55+R()*.45,3);
+    }else{
+      tree(cx,cz,.8+R()*.45,3);tree(x+R(),y+R(),.55+R()*.4,3);
+    }
+    // shards along the foot, lying the way the edge runs
+    for(const [dx,dz] of open){
+      if(R()<.22&&open.length>1)continue;
+      const off=.24+R()*.1,along=(R()-.5)*.4;
+      const px=x+.5+dx*off+(dz?along:0),pz=y+.5+dz*off+(dx?along:0);
+      const gx=glassField(F,px+.2,pz)-glassField(F,px-.2,pz),gz=glassField(F,px,pz+.2)-glassField(F,px,pz-.2);
+      const rot=gx||gz?Math.atan2(gx,gz):dx?Math.PI/2:0;
+      shards.push({x:px,z:pz,rot:rot+(R()-.5)*.35,s:.55+R()*.42,v:(R()*2)|0,fr,h});
+    }
   }
-  // glow-crystals: a lit cluster at the foot of the wall, well apart, so there is something to steer by
+  // glow-crystals: a lit cluster at the foot of the trees, well apart, so there is something to steer by
   const spots=[];
   for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
     if(g[y*W+x]!==0||F.safeMask?.[y*W+x])continue;
@@ -62,7 +98,8 @@ export function placeGlass(F){
 function groundSheet(F,time){
   const {W,H,g}=F,data=new Uint8Array(W*H*4);
   for(let i=0;i<W*H;i++){data[i*4]=g[i]===1?255:0;data[i*4+1]=F.safe?.room&&F.safeMask[i]?255:0;data[i*4+3]=255}
-  const grid=new THREE.DataTexture(data,W,H);grid.magFilter=grid.minFilter=THREE.NearestFilter;grid.needsUpdate=true;
+  // linear filtering at an eased coordinate gives glassField() in one fetch
+  const grid=new THREE.DataTexture(data,W,H);grid.magFilter=grid.minFilter=THREE.LinearFilter;grid.needsUpdate=true;
   const M=RIM+26,geo=new THREE.PlaneGeometry(W+M*2,H+M*2);geo.rotateX(-Math.PI/2);geo.translate(W/2,0,H/2);
   const mat=stone({color:0xffffff,roughness:.8,unique:true});
   mat.onBeforeCompile=sh=>{
@@ -73,34 +110,37 @@ function groundSheet(F,time){
       uniform sampler2D uGrid;uniform vec2 uSize;uniform float uTime;varying vec2 vGp;
       ${HASH21}
       ${VNOISE2}
-      float gWall(vec2 t){return t.x<0.||t.y<0.||t.x>=uSize.x||t.y>=uSize.y?1.:texture2D(uGrid,(t+.5)/uSize).r;}
+      // 1 among the trees, 0 on the trail
+      float gField(vec2 p){
+        vec2 q=p-.5,i=floor(q),f=q-i;f=f*f*(3.-2.*f);
+        if(p.x<0.||p.y<0.||p.x>=uSize.x||p.y>=uSize.y)return 1.;
+        return texture2D(uGrid,(i+f+.5)/uSize).r;
+      }
       float gMirror;vec3 gLit;`)
       .replace('#include <color_fragment>',`#include <color_fragment>
       {
-        vec2 t=floor(vGp),f=fract(vGp);
+        vec2 t=floor(vGp);
         if(t.x>=0.&&t.y>=0.&&t.x<uSize.x&&t.y<uSize.y&&texture2D(uGrid,(t+.5)/uSize).g>.5)discard;
-        float w=gWall(t),n=vnoise2(vGp*3.1),n2=vnoise2(vGp*14.);
-        // how far to the nearest edge between a path and a wall
-        float d=9.;
-        for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-          vec2 o=vec2(float(i),float(j));
-          if(abs(gWall(t+o)-w)<.5)continue;
-          vec2 q=max(max(o-f,f-o-1.),0.);d=min(d,length(q));
-        }
+        float n=vnoise2(vGp*3.1),n2=vnoise2(vGp*14.);
+        // a wavy waterline round the groves, never far from the true edge
+        vec2 warp=vec2(vnoise2(vGp*2.3+7.),vnoise2(vGp*2.3+31.))-.5;
+        float v=gField(vGp+warp*.22)+(n2-.5)*.08;
+        float w=smoothstep(.34,.68,v);
         vec3 frost=mix(vec3(.17,.21,.31),vec3(.31,.36,.47),n)+(n2-.5)*.06;
-        float ripple=sin((vGp.x+vnoise2(vGp*.9)*1.6)*17.)*.5+.5;
+        float ripple=sin((vGp.x+vnoise2(vGp*.9)*1.6+vnoise2(vGp.yx*.55)*2.4)*11.)*.5+.5;
         frost*=.94+.09*ripple;
-        vec3 mirror=vec3(.012,.020,.045)+vec3(.02,.05,.08)*smoothstep(.45,.9,vnoise2(vGp*vec2(7.,1.4)));
+        vec3 mirror=vec3(.012,.020,.045)+vec3(.02,.05,.08)*smoothstep(.45,.9,vnoise2(vGp*vec2(3.1,2.7)));
         diffuseColor.rgb=mix(frost,mirror,w);
         gMirror=w;
-        float edge=(1.-smoothstep(.015,.06,d));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.8,.9),edge*.7);
+        // a faint shimmer along the waterline, broken here and there
+        float edge=(1.-smoothstep(.02,.2,abs(v-.5)))*smoothstep(.42,.72,vnoise2(vGp*1.7+vec2(uTime*.09,-uTime*.06)));
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.55,.8,.9),edge*.22);
         // slow light through the branches, and a few grains of frost that catch it
         vec2 c=vGp*2.2;float ca=abs(sin(c.x+sin(c.y*1.3+uTime*.35))+sin(c.y*1.1-sin(c.x*.9-uTime*.27)));
         float caus=pow(max(0.,1.-ca),5.);
         float spark=step(.985,hash21(floor(vGp*38.)))*(.5+.5*sin(uTime*2.+hash21(floor(vGp*38.))*400.));
-        gLit=vec3(.14,.40,.60)*edge*(w>.5?.5:.28)+vec3(.05,.14,.17)*caus*(1.-w*.6)+vec3(.45,.55,.7)*spark*(1.-w)*.5
-          +vec3(.020,.060,.085)*w*(1.-smoothstep(0.,.5,d));
+        gLit=vec3(.14,.40,.60)*edge*.12+vec3(.05,.14,.17)*caus*(1.-w*.6)+vec3(.45,.55,.7)*spark*(1.-w)*.5
+          +vec3(.014,.042,.060)*smoothstep(.5,.72,v)*(1.-smoothstep(.72,1.,v));
       }`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(.82,.12,gMirror);')
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=gLit;');

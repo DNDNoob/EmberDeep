@@ -2,6 +2,7 @@
 // The Great Caverns are a few very large chambers joined by winding passages, with little grottos off to the side. Its mesh (domed
 // vaults, rough rock, stalactites, crystals, pools) is in src/cavern-mesh.js.
 import {buildCavern,disposeCavern,cavernLamps,clearance} from '../cavern-mesh.js';
+import {keepLargest} from '../lib/carve.js';
 
 // Layout hook: returns {g,stx,sty,cells}, or null when no cavern big enough came out (the floor then falls back to the maze).
 export function cavernLayout({W,H,rng,ri,idx,DIRS}){
@@ -51,17 +52,7 @@ export function cavernLayout({W,H,rng,ri,idx,DIRS}){
     // grind off the single teeth of rock the brushes leave
     for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){if(!g[idx(x,y)])continue;
       let n=0;for(const d of DIRS)if(!g[idx(x+d[0],y+d[1])])n++;if(n>=3)g[idx(x,y)]=0}
-    // keep the largest connected part
-    const lab=new Int32Array(W*H);let bestL=0,bestN=0,L=0;
-    for(let i=0;i<W*H;i++){
-      if(g[i]||lab[i])continue;
-      L++;let n=0;const q=[i];lab[i]=L;
-      while(q.length){const c=q.pop();n++;const cx=c%W,cy=(c/W)|0;
-        for(const d of DIRS){const ni=idx(cx+d[0],cy+d[1]);if(!g[ni]&&!lab[ni]){lab[ni]=L;q.push(ni)}}}
-      if(n>bestN){bestN=n;bestL=L}
-    }
-    if(bestN<W*H*0.3)continue;
-    for(let i=0;i<W*H;i++)if(lab[i]!==bestL)g[i]=1;
+    if(keepLargest(g,W,H)<W*H*0.3)continue;
     const open=[];for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(!g[idx(x,y)])open.push([x,y]);
     const [stx,sty]=open[ri(open.length)];
     return {g,stx,sty,cells:open.filter(c=>(c[0]+c[1])%2===0)};
