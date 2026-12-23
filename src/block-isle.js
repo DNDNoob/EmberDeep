@@ -8,93 +8,94 @@ import {clamp,TAU} from './lib/math.js';
 import {mulberry32} from './lib/rng.js';
 import * as mats from './lib/materials.js';
 import {ASSETS} from './assets/index.js';
-import {FACES,quadBatch,blockAtlas,blockMaterial,tileUV} from './assets/voxel.js';
-import {islandWorld,SIZE,HALF,TOP,SEA,DOCK,PEN,DOOR,STUMP,START,SIGN_POSTS,GRASS,DIRT,SAND,LOG,LEAF,PLANK,STONE,DECK} from './block-isle-world.js';
+import {FACES,quadBatch,blockAtlas,blockMaterial,blockSkyMaterial,addPalm,addReeds,addCloud,addHutTrim,blockSeaModel,blockSkyModel,blockSunModel,SKY_HORIZON} from './assets/voxel.js';
+import {islandWorld,SIZE,HALF,TOP,SEA,DOCK,PEN,DOOR,STUMP,START,SIGN_POSTS,GRASS,DIRT,SAND,LOG,PLANK,STONE,DECK,TRUNK,THATCH,ROOF,PALM_HALF} from './block-isle-world.js';
 import {COUNT,HUNT,REACH} from './block-isle-rules.js';
 
-const EYE=1.6,SKY=0x86c6f4,COOL=0.5,ISLANDERS=5;
-const SKINS={[GRASS]:{top:'grassTop',side:'grassSide',bottom:'dirt'},[DIRT]:{top:'dirt',side:'dirt',bottom:'dirt'},[SAND]:{top:'sand',side:'sand',bottom:'sand'},
-  [LOG]:{top:'logTop',side:'logSide',bottom:'logTop'},[LEAF]:{top:'leaves',side:'leaves',bottom:'leaves'},[PLANK]:{top:'plank',side:'plank',bottom:'plank'},
-  [STONE]:{top:'stone',side:'stone',bottom:'stone'}};
+const EYE=1.6,COOL=0.5,ISLANDERS=5;
+// which tiles a block wears; `h` (0..1, fixed per cell) scatters the flowers, shells and facet variants
+function skin(type,j,h){
+  if(type===GRASS)return {top:h<0.06?'turfCoral':h<0.12?'turfWhite':h<0.56?'turf':'turfB',side:h<0.08?'turfSideShell':'turfSide',bottom:'earth'};
+  if(type===DIRT){const t=h<0.1?'earthShell':'earth';return {top:t,side:t,bottom:t}}
+  if(type===SAND){const t=h<0.3?'sandB':'sand';return {top:t,side:t,bottom:t}}
+  if(type===STONE){const t=h<0.5?'stone':'stoneB';return {top:t,side:t,bottom:t}}
+  if(type===LOG)return {top:'barkTop',side:'bark',bottom:'barkTop'};
+  if(type===THATCH)return {top:'thatch',side:'thatch',bottom:'thatch'};
+  return {top:'floor',side:j===2?'wall':'wallTie',bottom:'floor'};
+}
+const cellHash=(x,j,z)=>{const v=Math.sin(x*127.1+j*311.7+z*74.7)*43758.5453;return v-Math.floor(v)};
 
 // every face that shows, with darkened inner corners, and dimmer under a roof
 function terrainGeometry(world){
   const q=quadBatch(),at=world.at;
-  const shaded=(cx,j,cz)=>{for(let k=j;k<TOP;k++){const t=at(cx,k,cz);if(t&&t!==LEAF)return true}return false};
+  const block=(x,y,z)=>{const t=at(x,y,z);return t===TRUNK?0:t};
+  const shaded=(cx,j,cz)=>{for(let k=j;k<TOP;k++)if(block(cx,k,cz))return true;return false};
   for(let j=0;j<TOP;j++)for(let cz=0;cz<SIZE;cz++)for(let cx=0;cx<SIZE;cx++){
-    const type=at(cx,j,cz);if(!type||type===DECK)continue;
+    const type=at(cx,j,cz);if(!type||type===DECK||type===TRUNK)continue;
     for(const f of FACES){
       const [nx,ny,nz]=f.n,ax=cx+nx,ay=j+ny,az=cz+nz;
       if(ay<0)continue;
-      const next=at(ax,ay,az);if(next&&next!==DECK)continue;
+      const next=block(ax,ay,az);if(next&&next!==DECK)continue;
       const dim=shaded(ax,ay,az)?0.55:1;
       const corner=f.c.map(c=>{
         // the two neighbors and the diagonal that crowd this corner, in the layer in front of the face
         const off=[c[0]*2-1,c[1]*2-1,c[2]*2-1],axes=[0,1,2].filter(i=>!f.n[i]),p=[ax,ay,az],a=p.slice(),b=p.slice(),d=p.slice();
         a[axes[0]]+=off[axes[0]];b[axes[1]]+=off[axes[1]];d[axes[0]]+=off[axes[0]];d[axes[1]]+=off[axes[1]];
-        const s1=at(...a)?1:0,s2=at(...b)?1:0,s3=at(...d)?1:0;
+        const s1=block(...a)?1:0,s2=block(...b)?1:0,s3=block(...d)?1:0;
         return f.shade*dim*(0.58+0.14*(s1&&s2?0:3-s1-s2-s3));
       });
-      const skin=SKINS[type];
-      q.quad(f.c.map(c=>[cx-HALF+c[0],j+c[1],cz-HALF+c[2]]),f.c.map(c=>[c[3],c[4]]),ny>0?skin.top:ny<0?skin.bottom:skin.side,corner,f.n);
+      const tiles=skin(type,j,cellHash(cx,j,cz));
+      q.quad(f.c.map(c=>[cx-HALF+c[0],j+c[1],cz-HALF+c[2]]),f.c.map(c=>[c[3],c[4]]),ny>0?tiles.top:ny<0?tiles.bottom:tiles.side,corner,f.n);
     }
   }
   return q.geometry();
 }
+// the dock: driftwood boards on posts
 function deckGeometry(world){
   const q=quadBatch();
   for(let cz=0;cz<SIZE;cz++)for(let cx=0;cx<SIZE;cx++)if(world.at(cx,0,cz)===DECK){
     const x=cx-HALF,z=cz-HALF;
-    q.box(x,0.82,z,1,0.18,0.96,{top:'plank',color:(cz+cx*3)%4?0xffffff:0xded2c4});
+    q.box(x,0.82,z,1,0.18,1,{top:'deck',color:[0xffffff,0xf0e4d8,0xfaf2ea][(cz*7+cx)%3]});
   }
-  const post=(x,z,h=1.35)=>q.box(x-0.14,0,z-0.14,0.28,h,0.28,{top:'logTop',side:'logSide'});
+  const post=(x,z,h=1.35)=>{q.box(x-0.14,0,z-0.14,0.28,h,0.28,{top:'barkTop',side:'bark'});q.box(x-0.16,h-0.2,z-0.16,0.32,0.08,0.32,{top:'plain',color:0xd9bc8a})};
   for(let z=DOCK.z0+1;z<=DOCK.z1;z+=2.5){post(DOCK.x0-0.02,z);post(DOCK.x1+0.02,z,z>PEN.z0&&z<PEN.z1?0.9:1.35)}
   for(const z of [PEN.z0,PEN.z1])post(PEN.x1,z,0.9);
   return q.geometry();
 }
-function tuftGeometry(world){
-  const q=quadBatch(),uv=[[0,0],[1,0],[1,1],[0,1]];
-  for(const k of world.tufts){
-    const [x,z]=k.split(',').map(Number),y=world.floorOf(x,z),h=1.15;
-    for(const [a,b] of [[[0.08,0.08],[0.92,0.92]],[[0.92,0.08],[0.08,0.92]]])
-      q.quad([[x+a[0],y,z+a[1]],[x+b[0],y,z+b[1]],[x+b[0],y+h,z+b[1]],[x+a[0],y+h,z+a[1]]],uv,'tallgrass',1,[0,1,0]);
-  }
+// palms, reed clumps and the hut's eaves and frames, in one mesh
+function growthGeometry(world){
+  const q=quadBatch(),h=world.hut;
+  for(const t of world.trees)addPalm(q,t.x+0.5,t.h,t.z+0.5,{...t,half:PALM_HALF});
+  for(const k of world.tufts){const [x,z]=k.split(',').map(Number);addReeds(q,x,world.floorOf(x,z),z,mulberry32((x*131+z*7919)>>>0))}
+  addHutTrim(q,{...h,windowZ:-2,eave:4,steps:ROOF});
   return q.geometry();
 }
-function waterTexture(){
-  const cv=document.createElement('canvas');cv.width=cv.height=16;
-  const g=cv.getContext('2d'),r=mulberry32(91);
-  for(let y=0;y<16;y++)for(let x=0;x<16;x++){const j=0.94+r()*0.12;g.fillStyle=`rgb(${Math.round(48*j)},${Math.round(116*j)},${Math.round(196*j)})`;g.fillRect(x,y,1,1)}
-  for(let i=0;i<7;i++){g.fillStyle='rgb(92,164,222)';g.fillRect((r()*13)|0,(r()*16)|0,2+((r()*3)|0),1)}
-  const t=new THREE.CanvasTexture(cv);t.colorSpace=THREE.SRGBColorSpace;t.magFilter=THREE.NearestFilter;
-  t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(150,150);
-  return t;
+function cloudGeometry(rng){
+  const q=quadBatch();
+  // a ring of big ones low enough to see from the beach, and a few overhead
+  for(let i=0;i<20;i++){
+    const a=i*2.4+rng()*0.7,d=i<13?150+rng()*90:40+rng()*90;
+    addCloud(q,Math.cos(a)*d,i<13?24+rng()*34:66+rng()*20,Math.sin(a)*d,rng,i<13?0.9+rng()*0.8:0.7+rng()*0.4);
+  }
+  return q.geometry();
 }
 
 export function blockIsleRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const sd=(seed>>>0)||1,rng=mulberry32(sd^0x6b1d),world=islandWorld(sd);
   cam.fov=72;cam.near=0.05;cam.far=600;
-  const prevBg=scene.background;scene.background=new THREE.Color(SKY);
-  scene.fog=new THREE.Fog(SKY,45,260);
+  const prevBg=scene.background;scene.background=new THREE.Color(SKY_HORIZON);
+  scene.fog=new THREE.Fog(SKY_HORIZON,60,330);
   onClear(()=>{scene.background=prevBg;scene.fog=null});
 
   // ---- the island
   const atlas=blockAtlas(sd),blocks=blockMaterial(atlas);
   group.add(new THREE.Mesh(terrainGeometry(world),blocks),new THREE.Mesh(deckGeometry(world),blocks));
-  // transparent so the contact-shadow pass leaves the cut-out blades alone
-  group.add(new THREE.Mesh(tuftGeometry(world),new THREE.MeshStandardMaterial({map:atlas,vertexColors:true,roughness:1,alphaTest:0.5,transparent:true,side:THREE.DoubleSide})));
-  const waterTex=waterTexture(),water=new THREE.Mesh(new THREE.PlaneGeometry(900,900),new THREE.MeshStandardMaterial({map:waterTex,roughness:0.75,metalness:0}));
-  water.rotation.x=-Math.PI/2;water.position.y=SEA;group.add(water);
-  // a square sun and flat block clouds
-  const sun=new THREE.Mesh(new THREE.BoxGeometry(14,14,1),mats.glow({color:new THREE.Color(1.5,1.35,0.9),fog:false,unique:true}));
-  sun.position.set(90,150,-170);sun.lookAt(0,0,0);group.add(sun);
-  const clouds=new THREE.Group(),cloudMat=mats.glow({color:0xf4f9ff,fog:false,transparent:true,opacity:0.92,unique:true}),puffGeo=new THREE.BoxGeometry(1,1,1);
-  for(let i=0;i<22;i++){
-    const x=(rng()-0.5)*420,z=(rng()-0.5)*420;
-    for(let k=0;k<3;k++){const m=new THREE.Mesh(puffGeo,cloudMat);m.scale.set(12+rng()*16,2.5,8+rng()*10);m.position.set(x+(k-1)*9,58+(i%3)*0.4+k*0.05,z+(rng()-0.5)*9);clouds.add(m)}
-  }
-  group.add(clouds);
-  const hemi=new THREE.HemisphereLight(0xe2f0ff,0xc4ab80,1.55),sunL=new THREE.DirectionalLight(0xfff0cf,1.7);
+  group.add(new THREE.Mesh(growthGeometry(world),blocks));
+  const sea=blockSeaModel({land:(x,z)=>{const t=world.at(x+HALF,0,z+HALF);return !!t&&t!==DECK}});sea.position.y=SEA;group.add(sea);
+  const sky=blockSkyModel();group.add(sky);
+  const sun=blockSunModel();sun.position.set(130,95,-260);sun.lookAt(0,0,0);group.add(sun);
+  const clouds=new THREE.Mesh(cloudGeometry(mulberry32(sd^0x2c10)),blockSkyMaterial(atlas));group.add(clouds);
+  const hemi=new THREE.HemisphereLight(0xe6f6ff,0xd8a890,1.5),sunL=new THREE.DirectionalLight(0xffe8cc,1.6);
   sunL.position.set(14,30,19);group.add(hemi,sunL);
 
   // ---- props
@@ -103,12 +104,12 @@ export function blockIsleRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   prop('block-stump',{atlas},STUMP.x,1,STUMP.z);
   prop('block-sign',{},STUMP.x,3.55,STUMP.z-0.5);
   for(const side of [-1,1]){
-    const post=new THREE.Mesh(new THREE.BoxGeometry(0.16,3,0.14),mats.wood({color:0x5a3c22}));post.position.set(STUMP.x+side*SIGN_POSTS,2.5,STUMP.z-0.58);group.add(post);
+    const post=new THREE.Mesh(new THREE.BoxGeometry(0.16,3,0.14),mats.wood({color:0xa8876a}));post.position.set(STUMP.x+side*SIGN_POSTS,2.5,STUMP.z-0.58);group.add(post);
   }
   const fence=(x,z,len,ry)=>prop('block-fence',{length:len},x,1,z,ry);
   fence(PEN.x0,PEN.z0,PEN.x1-PEN.x0,0);fence(PEN.x0,PEN.z1,PEN.x1-PEN.x0,0);fence(PEN.x1,PEN.z0,PEN.z1-PEN.z0,-Math.PI/2);
   fence(PEN.x0,PEN.z0,PEN.gate0-PEN.z0,-Math.PI/2);fence(PEN.x0,PEN.gate1,PEN.z1-PEN.gate1,-Math.PI/2);
-  const stumpSword=prop('block-sword',{},STUMP.x,2.24,STUMP.z);stumpSword.rotation.z=Math.PI;
+  const stumpSword=prop('block-sword',{},STUMP.x,2.46,STUMP.z);stumpSword.rotation.z=Math.PI;stumpSword.scale.setScalar(1.25);
   // the sword in your own hand (rooms hide `hand` in third person) and the one you see someone else carry
   const hand=new THREE.Group(),held=ASSETS['block-sword'].build();
   held.position.set(0.4,-0.34,-0.66);held.rotation.set(-0.55,-0.75,0.42);held.scale.setScalar(0.55);hand.add(held);hand.visible=false;group.add(hand);
@@ -347,8 +348,7 @@ export function blockIsleRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     carried.rotation.set(-0.5,-S.yaw,0);carried.visible=true;
   };
   const scenery=dt=>{
-    waterTex.offset.x=(S.t*0.12)%1;waterTex.offset.y=Math.sin(S.t*0.35)*0.12;
-    water.material.color.setScalar(0.96+Math.sin(S.t*0.9)*0.04);
+    sea.userData.pose(S.t);sky.position.copy(cam.position);
     clouds.position.x=Math.sin(S.t*0.012)*40;
     for(const p of bits){
       if(p.life<=0)continue;

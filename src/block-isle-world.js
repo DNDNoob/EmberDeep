@@ -5,7 +5,10 @@ import {mulberry32} from './lib/rng.js';
 import {clamp} from './lib/math.js';
 
 export const SIZE=48,HALF=24,TOP=13,SEA=0.72,RADIUS=0.3,BODY=1.75;
-export const AIR=0,GRASS=1,DIRT=2,SAND=3,LOG=4,LEAF=5,PLANK=6,STONE=7,DECK=8;
+export const AIR=0,GRASS=1,DIRT=2,SAND=3,LOG=4,PLANK=6,STONE=7,DECK=8,TRUNK=9,THATCH=10;
+// a palm trunk is slimmer than its cell: half its width, and how far each of its four levels leans
+export const PALM_HALF=0.36;
+const LEAN=[0,0.03,0.07,0.11];
 
 // the dock, the fenced pen beside it, the door back out, the stump and where you arrive (all in meters)
 export const DOCK={x0:-2,x1:2,z0:11,z1:22};
@@ -17,6 +20,7 @@ export const SIGN_POSTS=0.68;   // the sign's two posts, either side of the stum
 
 const BIG={x:-8,z:-9,r:8,h:5.6},SMALL={x:9,z:-13,r:5.5,h:3.2},HUT={x0:5,x1:11,z0:-4,z1:1,door:7};
 const CENTER={x:0,z:-5,r:16};
+export const ROOF=3;   // the hut roof's stepped layers, each inset one block
 
 // a box the body cannot pass: fences, the stump and the door frame (top = the height that clears it)
 const thin=(x0,x1,z0,z1,top)=>({x0,x1,z0,z1,top});
@@ -65,12 +69,12 @@ export function islandWorld(seed){
     if(get(x,z,3)){fill(x,z,3,STONE);tunnel.push([x,z])}
     fill(x,z,0,STONE);
   }
-  // the plank hut: a doorway on the south side, a window on the east, a flat roof
+  // the beach hut: a doorway on the south side, a window on the east, a stepped thatch roof
   for(let x=HUT.x0;x<HUT.x1;x++)for(let z=HUT.z0;z<HUT.z1;z++){
     fill(x,z,0,PLANK);
     const wall=x===HUT.x0||x===HUT.x1-1||z===HUT.z0||z===HUT.z1-1;
     if(wall)for(let j=1;j<4;j++)fill(x,z,j,(x===HUT.x0||x===HUT.x1-1)&&(z===HUT.z0||z===HUT.z1-1)?LOG:PLANK);
-    fill(x,z,4,PLANK);
+    for(let k=0;k<ROOF;k++)if(x>=HUT.x0+k&&x<HUT.x1-k&&z>=HUT.z0+k&&z<HUT.z1-k)fill(x,z,4+k,THATCH);
   }
   fill(HUT.door,HUT.z1-1,1,AIR);fill(HUT.door,HUT.z1-1,2,AIR);fill(HUT.x1-1,-2,2,AIR);
   // the dock and the pen's deck
@@ -78,18 +82,16 @@ export function islandWorld(seed){
     if(x>=DOCK.x1&&!(z>=PEN.z0&&z<PEN.z1))continue;
     fill(x,z,0,DECK);
   }
-  // trees: a three-block trunk and a clump of leaves, away from the hut, the tunnel mouths, the landing and each other
-  const trees=[];
+  // palms: a slim four-level trunk, away from the hut, the tunnel mouths, the landing and each other. The fronds are overhead
+  // scenery and no block; the trunk's cells collide only where the wood is drawn.
+  const trees=[],trunks=new Map();
   const clear=(x,z)=>!(x>=HUT.x0-3&&x<HUT.x1+3&&z>=HUT.z0-3&&z<HUT.z1+4)&&!(Math.abs(z-BIG.z+0.5)<3&&Math.abs(x-BIG.x)>4&&Math.abs(x-BIG.x)<12)&&!(Math.abs(x)<5&&z>3);
   for(let n=0;n<600&&trees.length<10;n++){
     const x=Math.floor(CENTER.x+(rnd()*2-1)*12),z=Math.floor(CENTER.z+(rnd()*2-1)*12),h=height[(z+HALF)*SIZE+x+HALF];
     if(!h||!clear(x,z)||get(x,z,h-1)!==GRASS||trees.some(t=>Math.hypot(t.x-x,t.z-z)<4.6))continue;
-    trees.push({x,z,h});
-    for(let j=h;j<h+3;j++)fill(x,z,j,LOG);
-    for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++){
-      for(const j of [h+3,h+4])if(!get(x+dx,z+dz,j)&&!(j===h+4&&dx&&dz&&rnd()<0.6))fill(x+dx,z+dz,j,LEAF);
-      if(!(dx&&dz)&&!get(x+dx,z+dz,h+5))fill(x+dx,z+dz,h+5,LEAF);
-    }
+    const [lx,lz]=[[1,0],[-1,0],[0,1],[0,-1]][(rnd()*4)|0],steps=LEAN.map(k=>[lx*k,lz*k]);
+    trees.push({x,z,h,steps,seed:(rnd()*1e9)|0});
+    steps.forEach((o,k)=>{fill(x,z,h+k,TRUNK);trunks.set(((h+k)*SIZE+z+HALF)*SIZE+x+HALF,o)});
   }
   // tall grass in patches (scenery you can stand in)
   const tufts=new Set();
@@ -101,15 +103,20 @@ export function islandWorld(seed){
     tufts.add(x+','+z);
   }
 
-  const solid=(x,j,z)=>at(cell(x),j,cell(z))!==AIR;
+  // is the point (x,z) of layer j inside something solid: a whole block, or the slim part of a trunk cell
+  const solid=(x,j,z)=>{
+    const cx=cell(x),cz=cell(z),t=at(cx,j,cz);
+    if(t!==TRUNK)return t!==AIR;
+    const [ox,oz]=trunks.get((j*SIZE+cz)*SIZE+cx);
+    return Math.abs(x-Math.floor(x)-0.5-ox)<PALM_HALF&&Math.abs(z-Math.floor(z)-0.5-oz)<PALM_HALF;
+  };
   // the cells a body of radius RADIUS at (x,z) rests over or bumps
   const corners=(x,z)=>[[x,z],[x-RADIUS,z-RADIUS],[x+RADIUS,z-RADIUS],[x-RADIUS,z+RADIUS],[x+RADIUS,z+RADIUS]];
   // the highest top under the body that is not above `y` (a hair of give)
   function groundAt(x,z,y){
     let g=-1;
     for(const [px,pz] of corners(x,z)){
-      const cx=cell(px),cz=cell(pz);
-      for(let j=Math.min(TOP-1,Math.floor(y+0.05)-1);j>=0;j--)if(at(cx,j,cz)){g=Math.max(g,j+1);break}
+      for(let j=Math.min(TOP-1,Math.floor(y+0.05)-1);j>=0;j--)if(solid(px,j,pz)){g=Math.max(g,j+1);break}
     }
     return g<0?Math.min(y,1):g;
   }
@@ -117,8 +124,7 @@ export function islandWorld(seed){
   function ceilingAt(x,z,y){
     let c=Infinity;
     for(const [px,pz] of corners(x,z)){
-      const cx=cell(px),cz=cell(pz);
-      for(let j=Math.max(0,Math.ceil(y+1.2));j<TOP;j++)if(at(cx,j,cz)){c=Math.min(c,j-BODY-0.02);break}
+      for(let j=Math.max(0,Math.ceil(y+1.2));j<TOP;j++)if(solid(px,j,pz)){c=Math.min(c,j-BODY-0.02);break}
     }
     return c;
   }
@@ -126,8 +132,7 @@ export function islandWorld(seed){
   function blocked(x,z,y){
     if(!at(cell(x),0,cell(z)))return true;   // the sea
     for(const [px,pz] of corners(x,z)){
-      const cx=cell(px),cz=cell(pz);
-      for(let j=Math.max(0,Math.floor(y+0.05));j<=Math.floor(y+BODY);j++)if(at(cx,j,cz))return true;
+      for(let j=Math.max(0,Math.floor(y+0.05));j<=Math.floor(y+BODY);j++)if(solid(px,j,pz))return true;
     }
     for(const p of PROPS)if(y<p.top-0.05&&x>p.x0-RADIUS&&x<p.x1+RADIUS&&z>p.z0-RADIUS&&z<p.z1+RADIUS)return true;
     return false;
@@ -146,7 +151,7 @@ export function islandWorld(seed){
     if(z>=DOCK.z0-1)continue;
     for(let y=1;y<TOP-1;y++){
       const under=at(cx,y-1,cz);
-      if(under&&under!==LEAF&&!at(cx,y,cz)&&!at(cx,y+1,cz))nodes.set(key(cx,cz,y),{x:x+0.5,y,z:z+0.5,cx,cz});
+      if(under&&under!==TRUNK&&!at(cx,y,cz)&&!at(cx,y+1,cz))nodes.set(key(cx,cz,y),{x:x+0.5,y,z:z+0.5,cx,cz});
     }
   }
   const nearestNode=(x,z,y=1)=>{
