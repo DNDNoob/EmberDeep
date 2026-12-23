@@ -94,29 +94,30 @@ function lookOf(S){
   const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=kal>tom;
   const moon=V3((red?B.kalon:B.tomah).dir);if(moon.y<0.12){moon.y=0.12;moon.normalize()}
   const L={el:S.sun.el,sun,moon,moonE:(day?0:0.075)*Math.max(0.35,red?kal:tom),tint:V3(red?KALON_KEY:NIGHT_KEY),day,
-    night,lamp:S.lamp*(1-0.45*S.shade),glowK:S.lamp*(1-0.5*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:dusk?0.45:1),
+    night,lamp:S.lamp*(1-0.25*S.shade),glowK:S.lamp*(1-0.3*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:dusk?0.45:1),
     streak:S.hour===0?1:dusk?0.5:S.hour===5?0.12:0,
     veil:V(0.0032,0.0019,0.0064).multiplyScalar(night*(1-0.5*ecl)),
-    dim:V(1,1,1).lerp(V(0.105,0.040,0.080),ecl),
-    band:ecl>0?V(0.30,0.060,0.016).multiplyScalar(ecl*ecl):V(0.014,0.0016,0.001).multiplyScalar(night*glow+(dusk?1:0)),horizon:ecl>0?9:13,
+    dim:V(1,1,1).lerp(V(0.050,0.018,0.052),ecl),
+    band:ecl>0?V(0.13,0.022,0.012).multiplyScalar(ecl*ecl):V(0.014,0.0016,0.001).multiplyScalar(night*glow+(dusk?1:0)),horizon:ecl>0?9:13,
     // the second moon fills the shade from the other side
     extra:V3(red?NIGHT_KEY:KALON_KEY).multiplyScalar(night*(1-ecl)*0.012*(0.4+(red?tom:kal))),
     kalon:V3(B.kalon.dir),tomah:V3(B.tomah.dir),tega:V3(B.tega.dir),vando:V3(B.vando.dir),
     litK:V3(B.kalon.litDir),litT:V3(B.tomah.litDir),litG:V3(B.tega.litDir),
     // drawn a little larger than life where life would be a speck
-    disc:new THREE.Vector4(B.kalon.diamDeg*(1+1.2*ecl),B.tomah.diamDeg*(2.6+6*(dusk?1:0)),0.22,0.06).multiplyScalar(Math.PI/360),
+    disc:new THREE.Vector4(B.kalon.diamDeg*(1+3.2*ecl),B.tomah.diamDeg*(2.6+6*(dusk?1:0)),0.22,0.06).multiplyScalar(Math.PI/360),
     kglow:glow,ecl,dayAir:day?smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75:dusk?0.2:0,
     // the sun's color on the disk, and on the ground
     disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
     green:day&&ecl<=0?1-0.6*low:0,
-    twilight:dusk?V(0.13,0.09,0.21):night>0.5&&!day?V(0.022,0.017,0.045):V(0,0,0),
+    twilight:dusk?V(0.075,0.05,0.13):night>0.5&&!day?V(0.022,0.017,0.045):V(0,0,0),
     twi:dusk?1:0,
     haze:ecl>0?0.3:!day||dusk?0.07:S.winter?0.5:0.42,
-    expHi:day?lerp(ecl>0?2.2:13,2.3,low):dusk?3.4:4.2,
+    expHi:day?lerp(ecl>0?1.35:13,2.3,low):dusk?4.8:4.2,
     cool:night>0.5&&!day?V(0.97,0.93,1.13):S.winter?V(0.955,0.99,1.06):V(0.975,1.0,1.035),
     warm:day&&low>0.5?V(1.08,0.99,0.91):night>0.5?V(1.05,0.975,0.99):S.winter?V(1.015,1.0,0.985):V(1.035,1.0,0.955),
     sat:1.4-0.12*ecl,
-    fogCol:V(0.16,0.19,0.25).multiplyScalar(night>0.8?0.32:dusk?0.45:ecl>0?0.2:0.9),
+    // ground mist takes the color of the hour, or it lies across the dark sky as a pale stripe
+    fogCol:night>0.8?V(0.016,0.016,0.040):dusk?V(0.045,0.030,0.070):ecl>0?V(0.030,0.012,0.030):V(0.145,0.171,0.225),
   };
   return L;
 }
@@ -129,6 +130,7 @@ const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
 const BVS=`uniform vec3 uCamPos;in vec3 color;in float aFar;out vec3 vP,vN,vC;out float vF;
 void main(){vP=position;vN=normal;vC=color;vF=aFar;vec3 p=position;float d=length(p.xz-uCamPos.xz);p.y-=d*d/12742000.0;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 const BFS=`${NOISE}${LIGHT}
+uniform float uNight;
 in vec3 vP,vN,vC;in float vF;
 void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0);
   // canopy and field edges, standing in for what is too far to model
@@ -136,6 +138,7 @@ void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0)
   vec3 c=al*(uSunCol*max(dot(n,uSunDir),0.0)+skyLight(n));c=haze(c,vP);
   // the green haze that far lands are lost in
   float l=dot(c,vec3(0.3,0.55,0.15));c=mix(c,l*vec3(0.78,1.12,0.92),vF*0.6);
+  c*=mix(1.0,0.35,uNight*vF);   // far lands are dark shapes against the evening
   o=vec4(c,1.0);}`;
 const fbm=(x,z,s)=>valueNoise2(x,z,s)*0.55+valueNoise2(x*2.1,z*2.1,s+1)*0.29+valueNoise2(x*4.3,z*4.3,s+2)*0.16;
 export const SERCIE={x:WALL[13][0]-3500,z:-420};
@@ -187,6 +190,9 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.maps=maps;
   begin();
   const light=W.light=createLight(Q.shadow),U=light.U;U.uGlowK={value:0};
+  // shadow layers, so that heavy things cast from a lighter stand-in farther out. By map, nearest first: 2 the first only, 1 all but the first,
+  // 3 the first two, 4 the last two (houses.js, places.js, life.js)
+  [[2,3],[1,3],[1,4],[1,4]].forEach((L,i)=>L.forEach(n=>light.cams[i].layers.enable(n)));
   const skyU={uVeil:{value:V()},uDim:{value:V(1,1,1)},uBand:{value:V()},uSunAt:{value:V(-1,0,0)},uStreak:{value:0},uHorizon:{value:13},uGreen:{value:0}};
   const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0},uTwi:{value:0}};
   const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:11,sunSize:0.0135,dress:{glsl:DRESS,uniforms:skyU},over:{glsl:OVER,uniforms:bodyU}});
@@ -196,7 +202,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   const caus=createCaustics(renderer,512);
   const scene=W.scene=new THREE.Scene(),shadowScene=W.shadowScene=new THREE.Scene(),wet=W.wet=new THREE.Scene();
   const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:10,cell:0.25,lake:LAKE});ocean.U.uNight={value:0};await ease(0.5,'lake');wet.add(ocean.mesh);
-  const ground=W.ground=createGround({P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
+  const ground=W.ground=createGround({half:{low:72,medium:88,high:112}[quality]||112,P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
   const bg=backdrop(plan),bm=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+BVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+BFS,uniforms:U,defines:{...BODY_DEFS},side:THREE.DoubleSide});
   const back=W.backdrop=new THREE.Mesh(bg,bm);back.frustumCulled=false;scene.add(back);await ease(0.6,'lake');
   const post=W.post=createPost(renderer,{light,ao:Q.ao,shaftSteps:Q.shaft});post.passes.pS.u.uMist.value.set(0,-9999,0,1);
@@ -237,7 +243,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // the sun's disk: a great red one by the water, white-gold high up
     const sc=(mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),cur.disk).multiplyScalar((1-cur.ecl)*(1-cur.lowSun)/3500);
     sky.look(cur.sun,disk,moonShow.set(0,0,0),0);
-    U.uLampK.value=cur.lamp*0.48;U.uGlowK.value=cur.glowK*0.1;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
+    U.uLampK.value=cur.lamp*0.3;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
     U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
     Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});
     const pf=post.passes.pF.u;pf.uCool.value.copy(cur.cool);pf.uWarm.value.copy(cur.warm);pf.uSat.value=cur.sat;post.passes.pE.u.uKeyHi.value=cur.expHi;
@@ -267,7 +273,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
     for(const l of lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
     for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
-  U.uLampCol.value.set(...PALETTE.faddras).multiplyScalar(1.5);
+  U.uLampCol.value.set(...PALETTE.lamplight);
 
   const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),jVP=new THREE.Matrix4(),jInv=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=V(),eye=V();
   W.wind={v:U.uWindV.value,gust:0.5};

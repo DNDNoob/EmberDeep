@@ -55,7 +55,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     const o={geo,main:make(materials.solid),shadow:shadow?make(materials.shadow):null};
     group.add(o.main);if(o.shadow)shadowGroup.add(o.shadow);return o;
   };
-  const drop=o=>{if(!o)return;group.remove(o.main);if(o.shadow)shadowGroup.remove(o.shadow);if(o.main.isInstancedMesh){o.main.dispose();o.shadow?.dispose()}free(o.geo)};
+  // a great building casts its full shape into the two near shadow maps and its middle level into the wide ones
+  const stand=geo=>{const m=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=false;m.layers.set(4);shadowGroup.add(m);return {geo,main:m,shadow:null,aside:true}};
+  const drop=o=>{if(!o)return;(o.aside?shadowGroup:group).remove(o.main);if(o.shadow)shadowGroup.remove(o.shadow);if(o.main.isInstancedMesh){o.main.dispose();o.shadow?.dispose()}free(o.geo)};
   const vis=(o,v)=>{o.main.visible=v;if(o.shadow)o.shadow.visible=v};
   const setPos=(o,x,y,z,yaw=0)=>{for(const m of [o.main,o.shadow])if(m){m.position.set(x,y,z);m.rotation.set(0,yaw,0);m.updateMatrix()}};
 
@@ -96,7 +98,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // an item made of parts that are built in world space: part(p,lod) -> generator returning a geometry
   const family=(list,size,part,opt={})=>{for(const c of clusters(list,size))addItem({x:c.x,z:c.z,r:c.r,...opt,
     *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)q.dispose();return g},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
+      if(opt.early&&lod===0){objs[0].shadow.layers.set(3);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -279,7 +282,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   }
   const chunks=new Map();
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
     dispose:g=>g&&free(g),setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
@@ -422,7 +425,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
   return {
-    group,shadowGroup,items,boats,stats,door,dial,prepare,update,flush,propsFor,hooks,
+    group,shadowGroup,items,boats,beasts,stats,door,dial,prepare,update,flush,propsFor,hooks,
     get ready(){return ready},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){

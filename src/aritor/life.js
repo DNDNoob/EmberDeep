@@ -58,7 +58,7 @@ export function createLife({P,materials,light,quality='high'}){
     const G=weld(lists),{tex,L}=clips?bake(lists,clips):{tex:identity(),L:{rows:1}},pair=materials.rigged(tex,L.rows);
     const at=(n,k)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*k),k);a.setUsage(THREE.DynamicDrawUsage);G.setAttribute(n,a);return a};
     const B={L,cap,n:0,A:at('iA',4),B:at('iB',4),C:at('iC',1),meshes:[new THREE.Mesh(G,pair.mat)]};group.add(B.meshes[0]);
-    if(shadow){B.meshes.push(new THREE.Mesh(G,pair.shadow));shadowGroup.add(B.meshes[1])}
+    if(shadow){B.meshes.push(new THREE.Mesh(G,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1])}
     for(const m of B.meshes){m.frustumCulled=false;m.matrixAutoUpdate=false;m.visible=false}
     G.instanceCount=0;B.G=G;own.push(G,tex);batches[name]=B;return B;
   }

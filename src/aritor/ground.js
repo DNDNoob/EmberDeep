@@ -10,7 +10,7 @@ import {N,CELL,WORLD} from './config.js';
 import {RING,RING_W,APEX_W,ROADS,WALL,DISTRICT_SEEDS} from './map.js';
 import {clamp,smoothstep} from '../lib/math.js';
 
-const HALFN=112,CELL0=0.5,SEA=-30;
+const HALFN=112,CELL0=0.5,SEA=-30,SHADOW_N=48,SHADOW_CELL=1;
 export const MAP_CENTER=[WORLD.x0+WORLD.size/2,WORLD.z0+WORLD.size/2,WORLD.size];
 const V4=`vec4(${MAP_CENTER.join('.0,')}.0,0.0)`;
 // height of the land anywhere (needs uHeight); outside the plan's square there is only lake bed and backdrop
@@ -62,7 +62,7 @@ export function*planMapSteps(P){
 }
 export function planMaps(P){const it=planMapSteps(P);for(;;){const r=it.next();if(r.done)return r.value}}
 
-const VS=`${CLIP(HALFN)}
+const VS=half=>`${CLIP(half)}
 uniform vec3 uCamPos;uniform sampler2D uGrad;${HGT}${NOISE}
 out vec3 vP;
 void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p),p.y);
@@ -79,6 +79,7 @@ vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q
 vec4 stones(vec2 p,float jit){vec2 i=floor(p),f=fract(p);vec2 a=vec2(8.0),b=vec2(8.0),id=vec2(0.0);float da=9.0,db=9.0;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),o=h22(i+g),r=g+0.5+(o-0.5)*jit-f;float d=dot(r,r);if(d<da){db=da;b=a;da=d;a=r;id=i+g;}else if(d<db){db=d;b=r;}}
   vec2 n=normalize(b-a+1e-5);return vec4(dot(0.5*(a+b),n),h22(id+17.0).x,n);}
+float band1(float x,float a,float b){float w=fwidth(x)+1e-4;return clamp((x-a)/w+0.5,0.0,1.0)*clamp((b-x)/w+0.5,0.0,1.0);}
 void main(){
   vec3 p=vP;vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p),px=length(fwidth(p.xz))+1e-4;
   vec2 g=texture(uGrad,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 cv=texture(uCover,u);vec2 rd=texture(uRoad,u).rg;
@@ -88,11 +89,13 @@ void main(){
   // cliffs hide the paving's edge, so the steep faces of quays stay bare stone
   float paved=clamp(cv.r*1.04,0.0,1.0)*(1.0-rock);
   float beach=smoothstep(2.3+(nz-0.5)*1.8,1.1+(nz-0.5)*1.8,hw+0.4*(nf-0.5))*(1.0-smoothstep(0.02,0.3,paved))*(1.0-smoothstep(0.5,0.9,slope))*smoothstep(-70.0,-30.0,sh.r);
+  // the white sand runs well back from the water, to where the woods take over
+  beach=max(beach,(1.0-smoothstep(27.0,37.0,-sh.r+(nz-0.5)*16.0+(nf-0.5)*7.0))*(1.0-smoothstep(3.2,4.4,hw))*(1.0-smoothstep(0.02,0.15,paved))*(1.0-smoothstep(0.35,0.6,slope))*(1.0-smoothstep(0.55,0.9,cv.b))*(1.0-smoothstep(0.02,0.2,cv.g)));
   float main=smoothstep(0.93,0.985,rd.r)*(1.0-rock),marble=smoothstep(0.35,0.65,rd.g)*(1.0-rock);
   // open ground: turf, with dry earth showing through and the gardens greener
   Mat m=pick2(${LAYER.turf},p.xz,2.6);float bh=m.h;
   // mown and trodden: mostly its own average color, so it reads as grass and not as carpet
-  {vec3 av=textureLod(tCol,vec3(0.37,0.61,float(${LAYER.turf})),10.0).rgb;m.c=mix(av*av,m.c,mix(0.5,0.28,cv.g));m.n*=0.55;}
+  {vec3 av=textureLod(tCol,vec3(0.37,0.61,float(${LAYER.turf})),10.0).rgb;m.c=mix(av*av,m.c,mix(0.32,0.18,cv.g));m.n*=0.35;}
   m.c*=mix(vec3(1.3,1.12,0.7),vec3(0.88,1.18,0.72),clamp(cv.g*1.3+(n0-0.5)*1.6,0.0,1.0))*(0.8+0.45*nz)*(0.86+0.28*ifb(p.xz*0.37+3.0));
   {Mat e=pick2(${LAYER.sand},p.xz,1.9);e.c*=mix(vec3(0.34,0.29,0.22),vec3(0.50,0.44,0.33),nz);mixM(m,bh,e,clamp(smoothstep(0.52,0.74,ifb(p.xz*0.07+31.0))*(1.0-cv.g)+(1.0-cv.g)*(1.0-cv.b)*0.25,0.0,0.9),1.0);}
   if(cv.g>0.3&&dist<60.0){vec2 q=p.xz*3.0,i=floor(q);float f=step(0.93,h22(i).x)*smoothstep(0.34,0.14,length(fract(q)-0.5-(h22(i+4.0)-0.5)*0.4))*smoothstep(0.55,0.72,ifb(p.xz*0.28))*smoothstep(60.0,20.0,dist);
@@ -106,9 +109,9 @@ void main(){
   // woods floor
   if(cv.b>0.01){Mat l=pick2(${LAYER.litter},p.xz,1.7);{vec3 av=textureLod(tCol,vec3(0.37,0.61,float(${LAYER.litter})),10.0).rgb;l.c=mix(av*av,l.c,0.5);}l.c*=vec3(0.55,0.62,0.45);mixM(m,bh,l,clamp(cv.b*1.2+(nf-0.5)*0.6,0.0,1.0),1.0);Mat ms=pick(${LAYER.moss},p.xz/2.1);mixM(m,bh,ms,smoothstep(0.52,0.78,ifb(p.xz*0.23+9.0))*0.7*cv.b,0.8);}
   // white sand, its wind ripples, pebbles on the rocky stretches and the line the last high water left
-  if(beach>0.002){Mat s=pick2(${LAYER.sand},p.xz,2.2);s.c=mix(s.c,vec3(dot(s.c,vec3(0.33))),0.3)*vec3(1.14,1.13,1.12)*(0.93+0.09*nz+0.05*in2(p.xz*1.3));
+  if(beach>0.002){Mat s=pick2(${LAYER.sand},p.xz,2.2);s.c=mix(s.c,vec3(dot(s.c,vec3(0.33))),0.3)*vec3(1.30,1.30,1.30)*(0.93+0.09*nz+0.05*in2(p.xz*1.3));
     if(hw<0.3){Mat r=pick2(${LAYER.ripple},p.xz,3.4);float w=smoothstep(-0.25,-0.8,hw+nf*0.3);s=Mat(mix(s.c,r.c*vec3(1.0,1.05,1.0),w),mix(s.h,r.h,w),mix(s.n,r.n*0.8,w),0.9,mix(s.a,r.a,w));}
-    float dry=smoothstep(0.55,1.1,hw+0.3*(nf-0.5))*smoothstep(30.0,8.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*44.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.17*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
+    float dry=smoothstep(0.55,1.1,hw+0.3*(nf-0.5))*smoothstep(30.0,8.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*44.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.075*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
     float wl=hw-0.46-0.14*(in2(p.xz*0.16)-0.5)-0.08*(nf-0.5),wr=exp(-wl*wl/0.0009);vec2 wq=p.xz+vec2(in2(p.xz*5.0),in2(p.xz*5.0+9.0))*0.05;wr*=smoothstep(0.52,0.66,in2(wq*vec2(17.0,34.0))*0.5+in2(wq.yx*vec2(24.0,58.0))*0.45)*smoothstep(0.3,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,vec3(0.10,0.07,0.035),clamp(wr,0.0,1.0)*0.8);
     float peb=smoothstep(0.58,0.74,ifb(p.xz*0.045+2.0));if(peb>0.01){Mat q=pick2(${LAYER.pebble},p.xz,1.3);mixM(s,s.h,q,peb*(0.45+0.5*smoothstep(0.9,0.2,hw)),1.0);}
     mixM(m,bh,s,beach,0.35);}
@@ -120,33 +123,37 @@ void main(){
   if(earth>0.001){Mat s=pick2(${LAYER.sand},p.xz,2.0);float dm=ifb(p.xz*0.42+7.0),df=ifb(p.xz*3.1+2.0);vec3 c=s.c*mix(vec3(0.25,0.205,0.155),vec3(0.42,0.36,0.28),smoothstep(0.25,0.75,dm*0.6+df*0.4));
     float peb=smoothstep(0.55,0.75,ifb(p.xz*0.8+21.0));if(dist<40.0){Mat q=pick(${LAYER.pebble},p.xz/1.1);c=mix(c,q.c*0.8,peb*0.5);}
     al=mix(al,c,earth);bump=mix(bump,s.n*0.5+(vec2(ifb(p.xz*3.1+vec2(2.12,2.0)),ifb(p.xz*3.1+vec2(2.0,2.12)))-df)*2.0,earth);ro=mix(ro,0.95,earth);ao=mix(ao,1.0,earth);}
-  if(cob>0.001&&flag<0.999&&main<0.999&&marble<0.999){float size=0.19,fade=smoothstep(size*0.7,size*0.2,px);vec3 base=mix(vec3(0.20,0.175,0.14),vec3(0.29,0.245,0.185),smoothstep(0.3,0.7,nz));
+  if(cob>0.001&&flag<0.999&&main<0.999&&marble<0.999){float size=0.3,fade=smoothstep(size*0.7,size*0.2,px);vec3 base=mix(vec3(0.20,0.175,0.14),vec3(0.29,0.245,0.185),smoothstep(0.3,0.7,nz));
     vec3 c=base*(0.86+0.28*n0);vec2 nn=vec2(0.0);float a=0.9;
-    if(fade>0.001){vec4 s=stones(p.xz/size,0.7);float j=smoothstep(0.0,0.16,s.x);vec3 k=base*(0.62+0.85*s.y)*mix(vec3(1.0),vec3(1.1,0.98,0.88),step(0.7,fract(s.y*7.3)));
-      c=mix(c,mix(base*0.4,k*(0.9+0.2*nf),j),fade);nn=s.zw*(1.0-smoothstep(0.0,0.42,s.x))*0.9*fade;a=mix(a,0.45+0.55*j,fade);}
+    if(fade>0.001){vec4 s=stones(p.xz/size,0.7);float j=smoothstep(0.0,0.11,s.x);vec3 k=base*(0.74+0.55*s.y)*mix(vec3(1.0),vec3(1.1,0.98,0.88),step(0.7,fract(s.y*7.3)));
+      c=mix(c,mix(base*0.68,k*(0.9+0.2*nf),j),fade);nn=s.zw*(1.0-smoothstep(0.0,0.42,s.x))*0.45*fade;a=mix(a,0.68+0.32*j,fade);}
     c*=1.0-0.25*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,cob);bump=mix(bump,nn,cob);ro=mix(ro,0.72,cob);ao=mix(ao,a,cob);}
   if(flag>0.001&&main<0.999&&marble<0.999){
     // courses of pale limestone slabs, each its own shade; patches of relaid stone give the street a grain that carries far
-    vec2 q=mat2(0.95,-0.31,0.31,0.95)*p.xz;q.y/=0.62;float row=floor(q.y);q.x=q.x/0.95+h22(vec2(row,7.0)).x;vec2 i=vec2(floor(q.x),row),f=vec2(fract(q.x),fract(q.y));
-    float fade=smoothstep(0.55,0.14,px),k=h22(i).x,e=min(min(f.x,1.0-f.x)*0.95,min(f.y,1.0-f.y)*0.62);
+    vec2 q=mat2(0.95,-0.31,0.31,0.95)*p.xz;q.y/=0.46;float row=floor(q.y);q.x=q.x/0.7+h22(vec2(row,7.0)).x;vec2 i=vec2(floor(q.x),row),f=vec2(fract(q.x),fract(q.y));
+    float fade=smoothstep(0.55,0.14,px),k=h22(i).x,e=min(min(f.x,1.0-f.x)*0.7,min(f.y,1.0-f.y)*0.46);
     vec2 bi=floor(mat2(0.95,-0.31,0.31,0.95)*p.xz/vec2(3.8,5.0));float blk=h22(bi+41.0).x,far2=smoothstep(3.0,0.8,px);
-    vec3 base=mix(vec3(0.40,0.36,0.29),vec3(0.50,0.45,0.36),smoothstep(0.3,0.7,nz))*(0.9+0.2*n0)*(1.0+(blk-0.5)*0.22*far2);
+    vec3 base=mix(vec3(0.34,0.30,0.24),vec3(0.44,0.39,0.31),smoothstep(0.3,0.7,nz))*(0.9+0.2*n0)*(1.0+(blk-0.5)*0.22*far2);
     vec3 c=base;float a=0.95;vec2 nn=vec2(0.0);
-    if(fade>0.001){float j=smoothstep(0.006,0.035,e);vec3 s=base*(0.76+0.48*k)*(0.9+0.2*ifb(p.xz*4.0+k*30.0))*mix(vec3(1.0),vec3(1.05,0.97,0.9),step(0.72,fract(k*5.7)));
-      c=mix(base,mix(base*0.42,s,j),fade);nn=((vec2(f.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.07,min(f.x,1.0-f.x)*0.95))+vec2(0.0,f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.07,min(f.y,1.0-f.y)*0.62)))*0.45+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.55+0.45*j,fade);}
+    if(fade>0.001){float j=smoothstep(0.006,0.035,e);vec3 s=base*(0.76+0.48*k)*(0.9+0.2*ifb(p.xz*4.0+k*30.0))*mix(vec3(1.0),vec3(1.10,0.96,0.84),step(0.68,fract(k*5.7)))*mix(vec3(1.0),vec3(0.9,0.95,1.04),step(0.8,fract(k*9.3)));
+      c=mix(base,mix(base*0.62,s,j),fade);nn=((vec2(f.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.07,min(f.x,1.0-f.x)*0.7))+vec2(0.0,f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.07,min(f.y,1.0-f.y)*0.46)))*0.25+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
     c*=1.0-0.18*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,flag);bump=mix(bump,nn,flag);ro=mix(ro,0.62,flag);ao=mix(ao,a,flag);}
-  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),size=0.72,fade=smoothstep(size*0.45,size*0.12,px);vec3 base=mix(vec3(0.38,0.335,0.26),vec3(0.47,0.415,0.33),smoothstep(0.3,0.7,nz));
-    vec3 c=base*(0.9+0.2*n0);vec2 nn=vec2(0.0);float a=0.92;
-    if(fade>0.001){vec4 s=stones(p.xz/size+vec2(ifb(p.xz*0.5),ifb(p.xz*0.5+5.0))*0.25,0.62);float j=smoothstep(0.01,0.055,s.x);
-      vec3 k=base*(0.72+0.6*s.y)*(0.85+0.3*ifb(p.xz*5.0+s.y*40.0));c=mix(c,mix(base*0.45,k,j),fade);nn=(s.zw*(1.0-smoothstep(0.0,0.13,s.x))*0.45+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.35)*fade;a=mix(a,0.5+0.5*j,fade);}
-    // wheel ruts either side of a center gutter: polished, a little dark and sunken
-    float rut=exp(-pow((ax-2.3-0.1*nz)/0.22,2.0))+exp(-pow((ax-3.9)/0.22,2.0))*0.7;c*=1.0-0.36*rut;
-    float gut=1.0-smoothstep(0.24,0.34,ax+0.03*(nf-0.5));float lip=smoothstep(0.24,0.34,ax)*(1.0-smoothstep(0.48,0.62,ax));c=mix(c,base*(0.42+0.2*nf),gut);c*=1.0+0.18*lip;
-    al=mix(al,c,main);bump=mix(bump,nn,main);ro=mix(ro,0.62-0.3*rut*0.5-0.2*gut,main);ao=mix(ao,a*(1.0-0.35*gut),main);}
-  if(marble>0.001){vec2 q=p.xz/2.4,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*2.4,fade=smoothstep(1.2,0.3,px),k=h22(i).x,chk=mod(i.x+i.y,2.0);
-    vec3 c=mix(vec3(0.56,0.53,0.47),vec3(0.46,0.43,0.40),chk*fade+0.5*(1.0-fade))*(0.92+0.14*k*fade+0.08*nz);
-    float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.7+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.22*vein*fade;c*=1.0-0.4*(1.0-smoothstep(0.006,0.018,e))*fade;
-    al=mix(al,c,marble);bump=mix(bump,vec2(0.0),marble);ro=mix(ro,0.22+0.1*nf,marble);ao=mix(ao,1.0,marble);}
+  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),fade=smoothstep(0.34,0.09,px);vec3 base=mix(vec3(0.36,0.32,0.25),vec3(0.45,0.40,0.32),smoothstep(0.3,0.7,nz));
+    // well laid courses of dressed stone, wheel tracks worn into them, a curb and its gutter along each side
+    vec2 q=p.xz+vec2(in2(p.xz*0.35),in2(p.xz*0.35+5.0))*0.07;q.y/=0.42;float row=floor(q.y);q.x=q.x/0.64+h22(vec2(row,13.0)).x;vec2 i=vec2(floor(q.x),row),f=fract(q);
+    float k=h22(i+31.0).x,e=min(min(f.x,1.0-f.x)*0.64,min(f.y,1.0-f.y)*0.42),far2=smoothstep(2.6,0.7,px);
+    vec3 c=base*(0.9+0.2*n0)*(1.0+(h22(floor(p.xz/vec2(3.1,2.3))+7.0).x-0.5)*0.16*far2);vec2 nn=vec2(0.0);float a=0.94;
+    if(fade>0.001){float j=smoothstep(0.004,0.028,e);vec3 st=c*(0.74+0.52*k)*(0.88+0.24*ifb(p.xz*5.0+k*40.0))*mix(vec3(1.0),vec3(1.09,0.97,0.85),step(0.7,fract(k*6.1)))*mix(vec3(1.0),vec3(0.91,0.96,1.05),step(0.82,fract(k*11.7)));
+      c=mix(c,mix(c*0.64,st,j),fade);nn=(vec2((f.x<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.x,1.0-f.x)*0.64)),(f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.y,1.0-f.y)*0.42)))*0.22+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
+    float rut=(exp(-pow((ax-1.6-0.12*nz)/0.17,2.0))+exp(-pow((ax-3.3-0.12*nz)/0.17,2.0)))*(1.0-smoothstep(1.0,3.0,px));c*=1.0-0.24*rut*(0.6+0.8*n0);
+    float gut=band1(ax,5.72,6.08),curb=band1(ax,6.08,6.46),edge=band1(ax,6.46,6.6),crown=1.0-smoothstep(0.03,0.09,ax);
+    c=mix(c,base*(0.5+0.18*nf),gut);c=mix(c,vec3(0.54,0.50,0.43)*(0.86+0.26*in2(p.xz*0.9)),curb);c=mix(c,base*0.45,max(edge,crown*0.35));
+    al=mix(al,c,main);bump=mix(bump,nn*(1.0-curb),main);ro=mix(ro,0.64-0.14*rut-0.18*gut,main);ao=mix(ao,a*(1.0-0.3*gut),main);}
+  if(marble>0.001){vec2 q=p.xz/0.9,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*0.9,fade=smoothstep(0.5,0.12,px),k=h22(i).x,chk=mod(i.x+i.y,2.0);
+    vec3 c=mix(vec3(0.54,0.51,0.45),vec3(0.47,0.44,0.40),chk*fade+0.5*(1.0-fade))*(0.9+0.18*k*fade+0.08*nz);
+    vec2 g=abs(fract(p.xz/7.2)-0.5)*7.2;float bd=smoothstep(3.15,3.15+px,max(g.x,g.y))*smoothstep(3.0,0.8,px);c=mix(c,vec3(0.36,0.27,0.22)*(0.9+0.2*k),bd);
+    float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.9+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.18*vein*fade;c*=1.0-0.28*(1.0-smoothstep(0.004,0.012+px*0.5,e))*fade;
+    al=mix(al,c,marble);bump=mix(bump,vec2(0.0),marble);ro=mix(ro,0.55+0.14*nf,marble);ao=mix(ao,1.0,marble);}
   vec3 Nd=N;
   // ---- limestone cliffs and quay faces: bedded honey-gray rock on three axes
   if(rock>0.004){
@@ -176,19 +183,19 @@ void main(){
   c+=al*down*glowAt(p);
   o=vec4(min(haze(c,p),vec3(200.0)),1.0);
 }`;
-const DVS=`${CLIP(HALFN)}
+const DVS=`${CLIP(SHADOW_N)}
 ${HGT}
-void main(){float c;vec2 p=clipXZ(position,uGridAt,c);gl_Position=projectionMatrix*viewMatrix*vec4(p.x,groundH(p)-0.05,p.y,1.0);}`;
+void main(){float c;vec2 p=clipXZ(position,uGridAt,c);gl_Position=projectionMatrix*viewMatrix*vec4(p.x,groundH(p)-0.45,p.y,1.0);}`;
 
 // `water` shares the lake's uniforms uMap, uTide, uSurf and uShoreT, so that the wet line and the waves agree
-export function createGround({P,light,textures,caustic,levels=10,maps=planMaps(P),water={}}){
-  const geo=clipGrid(HALFN,Math.max(7,levels-2),CELL0),at={value:new THREE.Vector2()};
+export function createGround({P,light,textures,caustic,levels=10,half=HALFN,maps=planMaps(P),water={}}){
+  const geo=clipGrid(half,Math.max(7,levels-2),CELL0),at={value:new THREE.Vector2()};
   light.U.uHeight={value:maps.height};light.U.uGlowT={value:maps.glow};light.U.uGlowK??={value:0};
   const U={...light.U,uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
     uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
-  const head=HEAD+'uniform vec2 uGridAt;\n';
-  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});
+  const head=HEAD+'uniform vec2 uGridAt;\n',low=clipGrid(SHADOW_N,Math.max(6,levels-4),SHADOW_CELL);
+  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS(half),fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});
   const dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+DVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;void main(){o=vec4(1.0);}',uniforms:U,side:THREE.DoubleSide});
-  const mesh=new THREE.Mesh(geo,mat),shadow=new THREE.Mesh(geo,dep);mesh.frustumCulled=shadow.frustumCulled=false;
-  return {mesh,shadow,at:at.value,geo,U,maps,dispose:()=>{geo.dispose();mat.dispose();dep.dispose();for(const m of Object.values(maps))m.dispose()}};
+  const mesh=new THREE.Mesh(geo,mat),shadow=new THREE.Mesh(low,dep);mesh.frustumCulled=shadow.frustumCulled=false;
+  return {mesh,shadow,at:at.value,geo,U,maps,dispose:()=>{low.dispose();geo.dispose();mat.dispose();dep.dispose();for(const m of Object.values(maps))m.dispose()}};
 }

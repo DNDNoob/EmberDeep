@@ -257,7 +257,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- reserved ground --- */
   const reserve=(o,w,d,pad,bit=KEEP)=>nearRect(OM,OC,o,w,d,pad,k=>occ[k]|=bit);
   for(const p of P.places){
-    if(p.id==='palace'){reserve(palTerrace,460,460,6);const [x,z]=toWorld(pal,0,-185);reserve({x,z,yaw:pal.yaw},130,80,0);reserve(palTerrace,420,420,0,PLAZA)}
+    if(p.id==='palace'){reserve(palTerrace,460,460,6);const [x,z]=toWorld(pal,0,-185);reserve({x,z,yaw:pal.yaw},130,80,0);reserve(palTerrace,420,420,0,PLAZA);
+      // the forecourt: open paving from the foot of the steps out to where the great road arrives
+      const [fx,fz]=toWorld(pal,0,-250),o={x:fx,z:fz,yaw:pal.yaw};reserve(o,120,120,0);reserve(o,96,120,0,PLAZA)}
     else if(p.id==='barbitseum')nearSeg(OM,OC,p.x,p.z,p.x,p.z,p.r+16,(k,d)=>occ[k]|=d<p.r+9?KEEP|PLAZA:KEEP);
     else if(p.id==='mosaic')nearSeg(OM,OC,p.x,p.z,p.x,p.z,p.r+3,k=>occ[k]|=KEEP|PLAZA);
     else if(p.id==='square'){reserve(p,p.w,p.d,3);reserve(p,p.w,p.d,0,PLAZA)}
@@ -628,7 +630,15 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     }
     await tick(.94);
   }
-  P.trees=Float32Array.from(trees);
+  // rows of trees down both sides of the great roads and across the palace forecourt
+  const avenue=new Set(),avKey=(x,z)=>Math.floor(x/4)+','+Math.floor(z/4);
+  const planted=(x,z,scale,kind)=>{if(built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]||occAt(x,z)&(WET|STREAM)||P.decks.some(d=>Math.hypot(d.x-x,d.z-z)<d.d/2+4))return;tree(x,z,scale,kind);
+    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)avenue.add(avKey(x+a*4,z+b*4))};
+  for(const r of roads){if(r.id==='west'||r.id==='palace')continue;const pts=resample(r.pts,r.id==='ring'?19:27);
+    for(const p of pts)for(const s of [1,-1]){const hw=r.w/2-.9,x=p[0]-p[3]*s*hw,z=p[1]+p[2]*s*hw;
+      let clear=true;for(const o of roads)if(o!==r&&lineDist(x,z,o.pts)[0]<o.w/2+1){clear=false;break}
+      if(clear)planted(x,z,.62+rand()*.14,r.id==='ring'?'broad':'olive')}}
+  for(let z=-292;z<=-206;z+=12.3)for(const s of [-1,1]){for(const [lx,k,sc] of [[34,'cypress',.95],[50,'broad',.9]]){const [x,wz]=toWorld(pal,s*lx,z+(k==='broad'?6:0));planted(x,wz,sc,k)}}
 
   /* --- props --- */
   const props=P.props=Array.from({length:CHUNKS*CHUNKS},()=>[]);
@@ -646,6 +656,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     else if(p.id==='square')scatter(p,['bench','bench','stall','banner'],26,4);
     else if(p.id==='quay'&&!p.pier&&rand()<.8){for(let i=0;i<3;i++){const [x,z]=toWorld(p,ra(-.45,.45)*p.w,ra(-6,-2));prop(rand()<.6?'crate':'barrel',x,z,p.yaw+ra(-.5,.5),{y:1.9})}}
   }
+  for(let z=-286;z<=-206;z+=20)for(const s of [-1,1]){const [x,wz]=toWorld(pal,s*29,z);prop('bench',x,wz,pal.yaw+s*Math.PI/2)}
   await tick(.96);
   // along the great road: vendors, and banners near the palace and the arena
   {
@@ -654,10 +665,11 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       for(let i=0;i<pts.length;i++){const p=pts[i],side=rand()<.5?1:-1,hw=r.id==='palace'?22:r.w/2,nx=-p[3]*side,nz=p[2]*side,yaw=Math.atan2(nx,nz);
         const grand=Math.hypot(p[0]-M.APEX.x,p[1]-M.APEX.z)<420||Math.hypot(p[0]-ba.x,p[1]-ba.z)<260;
         if(grand&&i%2===0){for(const s of [1,-1]){const x=p[0]-p[3]*s*(hw-.5),z=p[1]+p[2]*s*(hw-.5);if(roomFor(x,z,.3))prop('banner',x,z,Math.atan2(-p[3]*s,p[2]*s))}continue}
-        const q=rand();if(q>(r.id==='ring'?.4:.2))continue;const x=p[0]+nx*(hw-1.3),z=p[1]+nz*(hw-1.3);if(!roomFor(x,z,1))continue;
-        const kind=q<.16?'stall':q<.22?'cart':q<.3?'bench':q<.35?'barrel':'crate';prop(kind,x,z,yaw);if(kind==='stall'||kind==='cart')post(x,z,1,2.4)}}
+        const q=rand();if(q>(r.id==='ring'?.6:.2))continue;const x=p[0]+nx*(hw-2.2),z=p[1]+nz*(hw-2.2);if(!roomFor(x,z,1)||avenue.has(avKey(x,z)))continue;
+        const kind=r.id==='ring'?(q<.24?'stall':q<.34?'cart':q<.48?'bench':q<.54?'barrel':'crate'):q<.1?'stall':q<.13?'cart':q<.17?'bench':q<.19?'barrel':'crate';prop(kind,x,z,yaw);if(kind==='stall'||kind==='cart')post(x,z,1,2.4)}}
     await tick(.96);
   }
+  P.trees=Float32Array.from(trees);
   // washing strung across the narrow lanes, and things left by the doors
   for(let i=0;i<rows.length;i++){
     const r=rows[i],kind=r.hood.kind,tight=kind==='old'||kind==='slum';
@@ -735,6 +747,10 @@ export function planQueries(P){
     else if(p.id==='wall')box(p.x,p.z,p.yaw,p.len,p.d,p.y1+p.h);
     else if(p.id==='walltower')file(byChunk,{x:p.x,z:p.z,r:p.r,top:y+p.h},p.r);
     else if(p.id==='gate')box(p.x,p.z,p.yaw,p.w+6,p.d,y+p.h);
+  }
+  // the side walls of the palace approach, and the cheek walls of the library steps
+  for(const [id,at,z,w,d] of [['palace',45,-174,2.2,48],['library',48,null,6,14.3]]){const p=P.places.find(p=>p.id===id);if(!p)continue;
+    for(const s of [-1,1]){const [x,wz]=toWorld(p,s*at,z??-p.d/2-7);box(x,wz,p.yaw,w,d,p.y+6)}
   }
   P.solidsOf=c=>byChunk.get(c)||[];
 

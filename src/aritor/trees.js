@@ -44,7 +44,7 @@ const SWAY=`vec3 sway(vec3 root,vec3 p,float k,float ph){float g=in2(root.xz*0.0
 const VS=`${NOISE}${COMMON}${SWAY}
 in vec3 color;in vec2 aux;in vec4 iA,iB;out vec3 vP,vN,vC;out vec2 vT;out vec4 vA;
 void main(){float c=cos(iB.x),s=sin(iB.x);vec3 q=position*iA.w;q.y*=iB.z;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);vec3 n=normal;n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);
-  vec3 p=iA.xyz+q;p+=sway(iA.xyz,p,aux.y,iB.y);vP=p;vN=n;vC=color*mix(vec3(0.78,0.85,0.9),vec3(1.22,1.12,0.85),iB.y);vT=uv;vA=vec4(aux.x,iB.y,position.y,0.0);
+  vec3 p=iA.xyz+q;p+=sway(iA.xyz,p,aux.y,iB.y);vP=p;vN=n;vC=color*mix(vec3(0.76,0.85,0.95),vec3(1.14,1.10,0.9),iB.y);vT=uv;vA=vec4(aux.x,iB.y,position.y,0.0);
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 // far: three cards, shaped and colored by kind; instances near the player are left to the full meshes
 const FAR_VS=`${NOISE}${COMMON}uniform vec3 uNear;uniform vec4 uShape[${TREE_KINDS.length}];uniform vec3 uTint[${TREE_KINDS.length}];
@@ -63,7 +63,7 @@ void main(){
     vec4 t=texture(uLeaf,vT);vec2 du=dFdx(vT)*vec2(${AW}.0,${AH}.0),dv=dFdy(vT)*vec2(${AW}.0,${AH}.0);float lod=max(0.5*log2(max(max(dot(du,du),dot(dv,dv)),1e-6)),0.0);
     if(t.a*(1.0+lod*0.3)<0.4)discard;al*=0.45+t.r*1.0;
     float vis=sunVis(vP,V*0.5+uSunDir*0.5,dith)*cloudShade(vP),ao=mix(0.45,1.0,smoothstep(0.0,3.5,hg))*(0.75+0.25*t.r);
-    c=shadeLeaf(al,al*vec3(1.5,1.45,0.45),N,V,0.6,ao,vis);
+    c=shadeLeaf(al,al*vec3(1.15,1.35,0.6),N,V,0.6,ao,vis);
   }else{
     float st=in2(vec2(vT.x*23.0,vT.y*2.3+vA.y*9.0)),sc=ifb(vec2(vT.x*9.0,vT.y*5.0));al*=0.45+0.8*st+0.35*sc;al=mix(al,vec3(0.07,0.09,0.025),smoothstep(0.55,0.75,ifb(vP.xz*1.7+vP.y))*smoothstep(2.5,0.3,hg)*0.7);
     float vis=sunVis(vP,N,dith)*cloudShade(vP);c=shade(al,N,V,0.9,0.02,mix(0.5,1.0,smoothstep(0.0,1.6,hg)),vis);
@@ -106,16 +106,19 @@ function mesh(build){
   const g=new THREE.BufferGeometry(),a=(k,x,s)=>g.setAttribute(k,new THREE.Float32BufferAttribute(x,s));
   a('position',P,3);a('normal',N,3);a('uv',U,2);a('color',C,3);a('aux',A,2);g.setIndex(I);return g;
 }
-// clumps of cards filling an ellipsoid; the light normal points out of the whole crown, so it shades as one round mass
+// clumps of cards filling an ellipsoid; the light normal points out of the whole crown, so it shades as one round mass.
+// `dense` trades card size for card count, so leaves close by stay small
+let dense=1;
 function crown(card,R,o){
-  const {c,r,n,size,cell,col,wind=1,core=0.25,up=0.35,aim=null}=o;
+  const {c,r,n:base,size:wide,cell,col,wind=1,core=0.25,up=0.35,aim=null}=o;
+  const n=Math.round(base*dense),size=wide/Math.sqrt(dense);
   for(let i=0;i<n;i++){
     let x,y,z,q;do{x=R()*2-1;y=R()*2-1;z=R()*2-1;q=x*x+y*y+z*z}while(q>1||q<core);
     const p=[c[0]+x*r[0],c[1]+y*r[1],c[2]+z*r[2]],nl=Math.hypot(x,y+up,z)||1,f=aim?aim(x,y,z):[x+(R()-0.5)*1.6,y*0.6+(R()-0.2)*1.2,z+(R()-0.5)*1.6],s=size*(0.75+R()*0.5),k=0.62+0.38*(y*0.5+0.5)+(R()-0.5)*0.2;
     card(p,f,s,s,cell,[x/nl,(y+up)/nl,z/nl],col.map(v=>v*k),wind,(R()-0.5)*(aim?0.3:2.4));
   }
 }
-const GREEN={broad:[0.075,0.135,0.024],broad2:[0.10,0.14,0.022],pine:[0.035,0.085,0.028],cypress:[0.022,0.060,0.026],olive:[0.14,0.19,0.115],bush:[0.060,0.120,0.028],fern:[0.075,0.17,0.028]};
+const GREEN={broad:[0.055,0.118,0.032],broad2:[0.072,0.124,0.03],pine:[0.035,0.085,0.028],cypress:[0.022,0.060,0.026],olive:[0.14,0.19,0.115],bush:[0.060,0.120,0.028],fern:[0.075,0.17,0.028]};
 // lod 0 full, 1 light
 function treeGeometry(kind,variant,lod){
   const R=mulberry32(701+variant*97+TREE_KINDS.indexOf(kind)*13),ra=(a,b)=>a+(b-a)*R(),sides=lod?3:7;
@@ -184,7 +187,7 @@ const SHAPE=[[3.9,6.6,2.6],[3.9,4.2,6.4],[1.15,10.2,0.2],[2.8,3.8,1.0],[1.15,1.6
 const QUAL={low:{near:38,mid:150,under:22,grass:20,far:0.6},medium:{near:60,mid:240,under:36,grass:30,far:0.85},high:{near:85,mid:320,under:48,grass:40,far:1}};
 
 export function createTrees({P,materials,quality='high'}){
-  const Q=QUAL[quality]||QUAL.medium,atlas=paintAtlas(),U={...materials.U,uLeaf:{value:atlas},uNear:{value:new THREE.Vector3(0,0,-1)},
+  const DENSE={low:0.9,medium:1.45,high:2.1}[quality]||1.45,Q=QUAL[quality]||QUAL.medium,atlas=paintAtlas(),U={...materials.U,uLeaf:{value:atlas},uNear:{value:new THREE.Vector3(0,0,-1)},
     uShape:{value:SHAPE.map(s=>new THREE.Vector4(...s,0))},uTint:{value:['broad','pine','cypress','olive','bush'].map(k=>new THREE.Vector3(...GREEN[k]))}};
   const mats=[],geos=[];
   const mk=(vs,fs,D={})=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+fs,uniforms:U,defines:{...BODY_DEFS,...D},side:THREE.DoubleSide});mats.push(m);return m};
@@ -210,7 +213,7 @@ export function createTrees({P,materials,quality='high'}){
   }
   const nearB=[],midB=[],shadowB=[];
   for(const k of TREE_KINDS)for(let v=0;v<VAR[k];v++){
-    const g0=treeGeometry(k,v,0),g1=treeGeometry(k,v,1);geos.push(g0,g1);
+    dense=DENSE;const g0=treeGeometry(k,v,0);dense=1;const g1=treeGeometry(k,v,1);geos.push(g0,g1);
     nearB.push(batch(g0,mat,700,group));shadowB.push(batch(g1,depth,900,shadowGroup));midB.push(batch(g1,mat,3500,group));
   }
   const small=[0,1,2,3].map(k=>{const g=smallGeometry(k);geos.push(g);return batch(g,mat,[2000,600,5000,1200][k],group)});
@@ -234,7 +237,8 @@ export function createTrees({P,materials,quality='high'}){
   const grow=(i,j,size,out,cx,cz)=>{
     const h=hash2(i,j*3+1),x=(i+hash2(i,j+11))*size,z=(j+hash2(i+7,j))*size,d=Math.hypot(x-cx,z-cz);
     const c=P.coverAt(x,z,cv),wood=c[2]>0.55,green=c[1]>0.55&&c[0]<0.35;if(!wood&&!green)return;
-    const y=P.heightAt(x,z);if(y<1.3)return;if(wood&&pathDist(x,z)<1.9)return;
+    const y=P.heightAt(x,z);if(y<1.3)return;
+    const gi=Math.floor((x-WORLD.x0)/4),gj=Math.floor((z-WORLD.z0)/4);if(P.road[2*(gj*1920+gi)]>190)return;if(wood&&pathDist(x,z)<(size===4?3.4:1.9))return;
     let kind,s;
     if(size===4){   // bigger things
       if(!wood||d>Q.under)return;kind=h<0.6?0:h<0.72?1:-1;if(kind<0)return;s=0.6+hash2(i+3,j+5)*(kind?0.7:0.9);

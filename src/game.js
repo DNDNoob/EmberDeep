@@ -1562,6 +1562,19 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  // the Door Between: pale marble, three rings one inside another, and a small purple light at the keyhole
+  aritor:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.72,0.69,0.63,4]);
+      for(const z of[-0.225,0.225])slab(f,[0.038,0.515,z],[0.008,0.96,0.016],[0.84,0.8,0.72,4]);
+      for(const y of[0.04,0.99])slab(f,[0.038,y,0],[0.008,0.018,0.47],[0.84,0.8,0.72,4]);
+      for(const [i,R] of[0.19,0.13,0.07].entries())for(let j=0,n=24-i*6;j<n;j++){const a=j/n*Math.PI*2,b=(j+1)/n*Math.PI*2,p=t=>[0.04,0.66+Math.sin(t)*R,Math.cos(t)*R];
+        seg(f,p(a),p(b),0.01,0.01,[0.3,0.27,0.3,4])}
+      slab(f,[0.04,0.4,0.15],[0.008,0.13,0.05],[0.78,0.6,0.26,4]);ball(f,[0.048,0.425,0.15],0.014,[0.55,0.2,1.0,4]);
+      doorKnob(f,[0.82,0.64,0.28,4]);
+    },
+    glow(D,t){return[0.62,0.3,1.0,0.38+0.12*Math.sin(t*1.4+D.ph)]}
+  },
   island:{
     leaf(f){
       slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.42,0.34,0.26,6]);

@@ -27,6 +27,8 @@ Outside the square everything is lake or backdrop.
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
 | `life.js` | People, carts, animals, boats: what moves |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
+| `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
+| `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
 Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
@@ -77,3 +79,19 @@ Lanterns have pull-down shades: `shade` 0..1 lowers the shade and dims that ligh
 `skyState(step)`: a visit starts at step 0 = Sunset, the 18th of Sufin, 3853. Steps go Sunset, Dusk, Night, Eclipse, Midday, Late afternoon, then around again.
 Eclipse moves the calendar to the 16th of the next winter month whose eclipse is seen by day; Midday after it is the 16th of the next summer month.
 A party shares the step count, so everyone has the same date and hour. There are no stars: the system sits behind a black veil.
+
+## The visit
+
+The room is `aritor` (`src/door-rooms/aritor.js`, the marble door with three rings; in the world it is the Door Between). `loads:true`,
+`preload:false`; `warm` builds the plan while the door sits on a floor. The crawler arrives on the north beach beside the door, facing west into
+the sunset, and leaves by walking back through it. The line in `FOREWORD` shows while the dark lifts, then the date floats up
+(`announce(..., {drift,hold,fade})`), and again whenever the dial turns the day over.
+
+- **Walking** (`walk.js`): ground is the higher of the land and any deck. A step is allowed only if the ground changes by at most 0.55 m, the spot
+  is a deck or gentle land no deeper than 0.9 m, nothing solid holds you, and it is east of the West Wall. The rule reads the same both ways, so
+  the way you came is always open. The jambs, dial, statue and boulders get colliders here.
+- **The dial:** its count of steps is the party's hour (`hostEvent`, kept in `room.shared` for late comers). It only goes forward.
+- **Achievement** `aritorRing`: every 50 m stretch of Gado's Thoroughfare visited on foot, within the road, in one visit.
+- **Sound:** `aritor-*` soundscapes in `src/ambience.js`, `aritor*` one-shots in `src/sfx/rooms.js`.
+
+Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).

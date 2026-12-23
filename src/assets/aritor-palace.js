@@ -9,6 +9,8 @@ import {mulberry32} from '../lib/rng.js';
 import {COL,marble,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,columnRow,balustrade,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree} from './aritor-masonry.js';
 
 const P=6,X=200,ZF=-110,ZT=124,ZB=150,DOME={z:10};
+// the central mass, which has to stand over the whole city: the drum, the dome on it, and where the three stones meet above
+const DRUM=19,CAP=29,RING_Y=87;
 
 // the retaining wall of one podium face, seen from outside on local -z: plinth, pilasters, blind arches with statues, cornice
 function face(k,len,h,L){
@@ -110,10 +112,10 @@ function* portico(k,L){
 
 // one of the three tegastones: a great curved rib of stone from the roof to a spire over the dome, inlaid with gadinium
 function tegastone(k,a,L){
-  const n=L===0?28:L===1?10:4,B=[[53,31],[51,57],[27,62],[13,63.5]],c=Math.cos(a),s=Math.sin(a),S=[];
+  const n=L===0?28:L===1?10:4,B=[[55,31],[58,68],[34,RING_Y-1],[14,RING_Y+0.5]],c=Math.cos(a),s=Math.sin(a),S=[];
   const bez=(t,i)=>{const u=1-t;return u*u*u*B[0][i]+3*u*u*t*B[1][i]+3*u*t*t*B[2][i]+t*t*t*B[3][i]};
   for(let i=0;i<=n;i++){const t=i/n,r=bez(t,0),y=bez(t,1),t0=Math.max(0,t-0.01),t1=Math.min(1,t+0.01),dr=bez(t1,0)-bez(t0,0),dy=bez(t1,1)-bez(t0,1),l=Math.hypot(dr,dy)||1;
-    S.push({r,y,nr:dy/l,ny:-dr/l,w:11.5-8*t,d:8-5.2*t})}
+    S.push({r,y,nr:dy/l,ny:-dr/l,w:17-11*t,d:12-7.5*t})}
   const pt=(q,o,side)=>{const r=q.r+q.nr*o;return [c*r-s*side,q.y+q.ny*o,DOME.z+s*r+c*side]};
   const band=(A,C,o0,s0,o1,s1)=>k.quad(pt(A,o0(A),s0(A)),pt(C,o0(C),s0(C)),pt(C,o1(C),s1(C)),pt(A,o1(A),s1(A)));
   const out=q=>q.d/2,inn=q=>-q.d/2,L_=q=>-q.w/2,R_=q=>q.w/2;
@@ -125,17 +127,17 @@ function tegastone(k,a,L){
       if(!L&&i%2===0){band(A,C,q=>q.d/2+0.08,q=>q.w*0.47,q=>q.d/2+0.08,q=>q.w*0.33);band(A,C,q=>q.d/2+0.08,q=>-q.w*0.33,q=>q.d/2+0.08,q=>-q.w*0.47)}}
     if(!L)for(let i=3;i<n-2;i+=5){const q=S[i];const p=pt(q,q.d/2+0.35,0);k.sphere(...p,0.8,0.8,0.8,{seg:10,rings:7})}}
   // footing and pinnacle
-  k.push({x:c*53,y:30,z:DOME.z+s*53,yaw:-a});marble(k,COL.shade);k.box(-6,0,-7,6,4.6,7,{faces:'nswet'});if(L<2)molding(k,rectPath(-6,-7,6,7),4,0.6,0.5,L);k.pop();
+  k.push({x:c*55,y:30,z:DOME.z+s*55,yaw:-a});marble(k,COL.shade);k.box(-8.5,-2,-10,8.5,5.6,10,{faces:'nswet'});if(L<2)molding(k,rectPath(-8.5,-10,8.5,10),5,0.6,0.5,L);k.pop();
   const e=S[n],tx=c*e.r,tz=DOME.z+s*e.r;
   marble(k,COL.warm);k.cyl(tx,e.y-1.6,tz,2.2,1.6,3,L?L>1?4:6:10,{caps:false});
   gold(k);k.lathe([[2,0],[1.1,1.2],[1.5,2.1],[0.6,3],[0.22,6.6],[0,7.6]],L?L>1?4:6:10,{x:tx,y:e.y+1.4,z:tz});
 }
 
 function* centralDome(k,L){
-  const z=DOME.z,y=P+26.4,r=31,h=8,seg=L?L>1?10:24:64;
+  const z=DOME.z,y=P+26.4,r=34,h=DRUM,seg=L?L>1?10:24:64;
   // the drum: tall windows inside a ring of columns
   marble(k,COL.shade);k.cyl(0,y,z,r+5,r+5,2,seg,{smooth:false});
-  marble(k);k.win({bay:5.3,floor:h-2,kind:2});k.lathe([[r-3,2],[r-3,h]],seg,{y,z});k.win(null);
+  marble(k);k.win({bay:5.3,floor:(h-2)/2,kind:2});k.lathe([[r-3,2],[r-3,h]],seg,{y,z});k.win(null);
   const nc=L?16:32;
   if(L<2)for(let i=0;i<nc;i++){const a=TAU*(i+0.5)/nc;column(k,Math.cos(a)*(r+0.6),y+2,z+Math.sin(a)*(r+0.6),h-2,0.75,L);if(!L&&i%4===3)yield}
   else for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8;column(k,Math.cos(a)*(r+0.6),y+2,z+Math.sin(a)*(r+0.6),h-2,1.4,L)}
@@ -143,12 +145,12 @@ function* centralDome(k,L){
   if(L<2){balustrade(k,circlePath(0,z,r+1.8,L?20:40),y+h+1.5,L,{closed:true,h:1,every:30,balls:false,space:1})}
   marble(k,COL.warm);k.cyl(0,y+h+1.5,z,r-1.5,r-1.5,1.6,seg,{caps:false});
   yield;
-  dome(k,0,y+h+3.1,z,r-2.6,18,L,{color:COL.white,id:2,ribs:24,lantern:L<2?7.5:0,seg:L?L>1?10:32:96});
-  if(L>=2){gold(k);k.lathe([[3.4,0],[0,6]],4,{y:y+h+20,z})}
+  dome(k,0,y+h+3.1,z,r-2.6,CAP,L,{color:COL.white,id:2,ribs:24,lantern:L<2?7.5:0,seg:L?L>1?10:32:96});
+  if(L>=2){gold(k);k.lathe([[3.4,0],[0,8]],4,{y:y+h+CAP+2,z})}
   yield;
   for(const a of [Math.PI/2,Math.PI*7/6,Math.PI*11/6]){tegastone(k,a,L);yield}
   // the ring the three stones hold
-  gold(k);const p=[],m=L?L>1?6:18:48;for(let i=0;i<=m;i++){const a=TAU*i/m;p.push([Math.cos(a)*13,63,z+Math.sin(a)*13])}k.tube(p,0.7,{seg:L?3:8,caps:false});
+  gold(k);const p=[],m=L?L>1?6:18:48;for(let i=0;i<=m;i++){const a=TAU*i/m;p.push([Math.cos(a)*14,RING_Y,z+Math.sin(a)*14])}k.tube(p,0.7,{seg:L?3:8,caps:false});
 }
 
 // a wing: four halls of three stories round a courtyard, domed pavilions at the outer corners
@@ -264,8 +266,8 @@ function skyline(k,drop){
   for(let i=0;i<7;i++)k.cyl(-39+i*13,P,-56,2,1.8,16,3,{caps:false});
   const cap=(x,y,z,r,h)=>{marble(k,COL.white);lit(x-r-1,z-r-1,x+r+1,z+r+1,y-9,y,4.5,4.5);deck(k,x-r-1,z-r-1,x+r+1,z+r+1,y);k.mat(11,{color:COL.lead});k.lathe([[r,0],[r*0.7,h*0.7],[0,h]],6,{x,y,z})};
   for(const sx of [-1,1])for(const z of [-35,55])cap(sx*58,P+32,z,7,7);
-  const y=P+26.4,z=DOME.z;marble(k);k.cyl(0,y,z,30,30,11.5,10,{caps:false});
-  dome(k,0,y+11,z,28.4,19,L,{color:COL.white,id:2,seg:12});gold(k);k.lathe([[3.4,0],[0,8]],4,{y:y+29,z});
+  const y=P+26.4,z=DOME.z;marble(k);k.cyl(0,y,z,33,33,DRUM+3,10,{caps:false});
+  dome(k,0,y+DRUM+3,z,31.4,CAP,L,{color:COL.white,id:2,seg:12});gold(k);k.lathe([[3.4,0],[0,9]],4,{y:y+DRUM+CAP+2,z});
   for(const a of [Math.PI/2,Math.PI*7/6,Math.PI*11/6])tegastone(k,a,L);
   for(const s of [-1,1]){const lo=Math.min(s*70,s*196),hi=lo+126;
     for(const [a,b,c,d] of [[lo,-78,hi,-63],[lo,79,hi,94],[s<0?lo:hi-15,-63,s<0?lo+15:hi,79],[s<0?hi-15:lo,-63,s<0?hi:lo+15,79]]){marble(k);lit(a,b,c,d,P,P+18,5.5,4.6);k.mat(11,{color:COL.lead2});roof(a,b,c,d,P+18,5)}

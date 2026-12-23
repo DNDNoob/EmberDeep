@@ -496,20 +496,37 @@ export function createHouses({P,materials,quality='high',detail}){
       const o=i*LOT,R=Math.hypot(L[o+3],L[o+4])/2+2;box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R));
       yield;
     }
-    return pk.geometry(box);
+    const geo=pk.geometry(box);if(geo)geo.userData.proxy=proxy(start,n,box);return geo;
+  }
+  // what the wider shadow maps are drawn from: each lot as a block and its roof, a little inside the real walls
+  function proxy(start,n,box){
+    const pos=[],idx=[];
+    for(let i=start;i<start+n;i++){
+      const o=i*LOT,c=Math.cos(L[o+5]),sn=Math.sin(L[o+5]),w=L[o+3]/2-0.18,d=L[o+4]/2-0.18,y=L[o+2],h=y+L[o+6]*FLOOR-0.12,flat=L[o+11]&2,along=w>=d,rh=flat?0:roofHeight(L[o+3],L[o+4])-0.12,b=pos.length/3;
+      const v=(x,yy,z)=>pos.push(L[o]+x*c+z*sn,yy,L[o+1]-x*sn+z*c),q=(a,e,f,g)=>idx.push(b+a,b+e,b+f,b+a,b+f,b+g);
+      for(const yy of [y-0.5,h]){v(-w,yy,-d);v(w,yy,-d);v(w,yy,d);v(-w,yy,d)}
+      for(let k=0;k<4;k++)q(k,(k+1)%4,(k+1)%4+4,k+4);
+      if(flat){q(4,5,6,7);continue}
+      const ox=w+0.35,oz=d+0.35;v(-ox,h,-oz);v(ox,h,-oz);v(ox,h,oz);v(-ox,h,oz);   // 8..11: the eaves
+      if(along){v(-w,h+rh,0);v(w,h+rh,0);q(8,9,13,12);q(10,11,12,13);idx.push(b+8,b+12,b+11,b+9,b+10,b+13)}
+      else{v(0,h+rh,-d);v(0,h+rh,d);q(9,10,13,12);q(11,8,12,13);idx.push(b+8,b+9,b+12,b+10,b+11,b+13)}
+    }
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.boundingBox=box.clone();g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());return g;
   }
   const shown=new Map();
   const setLevel=(chunk,level)=>{if(levels.image.data[chunk]!==level){levels.image.data[chunk]=level;levels.needsUpdate=true}};
   const show=(chunk,geo)=>{
-    if(!geo||shown.has(chunk))return;const m=new THREE.Mesh(geo,materials.solid),s=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=s.matrixAutoUpdate=false;nearGroup.add(m);shadowGroup.add(s);shown.set(chunk,[m,s]);
+    if(!geo||shown.has(chunk))return;const m=new THREE.Mesh(geo,materials.solid),s=new THREE.Mesh(geo,materials.shadow),p=new THREE.Mesh(geo.userData.proxy,materials.shadow);
+    s.layers.set(2);p.layers.set(1);   // the whole house in the nearest shadow map only, the block of it in the wider ones (world.js)
+    for(const q of [m,s,p])q.matrixAutoUpdate=false;nearGroup.add(m);shadowGroup.add(s,p);shown.set(chunk,[m,s,p]);
   };
-  const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(e[0]);shadowGroup.remove(e[1]);shown.delete(chunk)};
+  const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(e[0]);shadowGroup.remove(e[1],e[2]);shown.delete(chunk)};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update,tiles,detail,
     has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,
     // what createStream needs, ready made
-    hooks:{has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:geo=>geo?.dispose(),setLevel},
+    hooks:{has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:geo=>{geo?.userData.proxy?.dispose();geo?.dispose()},setLevel},
     addTo(scene,shadowScene){scene.add(group,nearGroup);shadowScene.add(shadowGroup)},
-    dispose(){for(const c of [...shown.keys()]){const g=shown.get(c)[0].geometry;hide(c);g.dispose()}for(const g of made)g.dispose();for(const k in tpl)tpl[k].dispose();levels.dispose();group.removeFromParent();nearGroup.removeFromParent();shadowGroup.removeFromParent()},
+    dispose(){for(const c of [...shown.keys()]){const g=shown.get(c)[0].geometry;hide(c);g.userData.proxy?.dispose();g.dispose()}for(const g of made)g.dispose();for(const k in tpl)tpl[k].dispose();levels.dispose();group.removeFromParent();nearGroup.removeFromParent();shadowGroup.removeFromParent()},
   };
 }

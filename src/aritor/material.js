@@ -123,7 +123,7 @@ void main(){
 const SHADOW_FS=`layout(location=0) out vec4 o;void main(){o=vec4(1.0);}`;
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
 uniform sampler2D uGlow,uHeight;uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
-const vec3 FAD=${v3(PALETTE.faddras)},AMBER=vec3(1.0,0.50,0.15);
+const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
 // what surface() hands to the light: mode 0 opaque, 1 cloth and leaves, 2 metal
 struct Surf{vec3 al,n,em;float ro,f0,ao,sun;int mode;};
 vec3 T,B,N,V;float fw,hg;
@@ -158,11 +158,11 @@ void plaster(inout Surf S,vec2 uv,float seed,bool upright){
   float damp=smoothstep(1.35,0.15,hg+(in2(p*1.4)-0.5)*1.0+(in2(p*6.0)-0.5)*0.3)*step(2.0,H);S.al*=mix(vec3(1.0),vec3(0.54,0.54,0.47),damp*0.85);S.ro-=0.2*damp;
 }
 void ashlar(inout Surf S,vec2 uv,float seed){
-  vec2 dir,id;float d=blocks(uv,0.42,0.86,seed,dir,id)+((in2(uv*11.0)-0.5)*0.034+(in2(uv*31.0)-0.5)*0.014)*det(0.08),k=det(0.45),t=h2(id.x+seed*7.0,id.y);
-  S.al*=mix(1.0,0.70+0.62*t,k)*mix(vec3(1.0),vec3(1.08,0.99,0.88),step(0.7,h2(id.y,id.x+3.0))*k);
+  vec2 dir,id;float d=blocks(uv,0.36,0.74,seed,dir,id)+((in2(uv*11.0)-0.5)*0.009+(in2(uv*31.0)-0.5)*0.004)*det(0.08),k=det(0.45),t=h2(id.x+seed*7.0,id.y);
+  S.al*=mix(1.0,0.84+0.32*t,k)*mix(vec3(1.0),vec3(1.08,0.99,0.88),step(0.7,h2(id.y,id.x+3.0))*k);
   vec2 p=uv+vec2(t,h2(id.y,id.x))*13.0;S.al*=0.82+0.36*ifb(p*2.6)*det(0.2)+0.17*(1.0-det(0.2));S.al*=1.0-0.35*smoothstep(0.68,0.82,in2(p*17.0))*det(0.05);
-  float j=1.0-smoothstep(0.004,0.008+fw,d);S.al=mix(S.al,S.al*0.55,j*det(0.16));S.al*=1.0-0.06*(1.0-det(0.16));
-  bumpG(S,(d<0.035?dir*0.55:vec2(0.0))*det(0.07)+grad2(p*9.0,0.4)*0.28*det(0.12)+grad2(p*30.0,0.4)*0.2*det(0.04));S.ro=0.84;S.ao*=1.0-0.35*j*det(0.08);
+  float j=1.0-smoothstep(0.004,0.008+fw,d);S.al=mix(S.al,S.al*0.74,j*det(0.16));S.al*=1.0-0.04*(1.0-det(0.16));
+  bumpG(S,(d<0.022?dir*0.3:vec2(0.0))*det(0.07)+grad2(p*9.0,0.4)*0.22*det(0.12)+grad2(p*30.0,0.4)*0.2*det(0.04));S.ro=0.84;S.ao*=1.0-0.18*j*det(0.08);
 }
 void marble(inout Surf S,vec2 uv,float seed){
   vec2 dir,id;float d=blocks(uv,0.62,1.35,seed,dir,id);vec2 p=uv+vec2(h2(id.x,id.y),h2(id.y,id.x+5.0))*31.0;
@@ -204,7 +204,7 @@ void leadRoof(inout Surf S,vec2 uv,float seed){
 }
 void rock(inout Surf S,float seed){
   vec2 p=vec2(vP.x+vP.z*0.8+seed*9.0,vP.y*2.6+in2(vP.xz*0.21)*3.0),q=vec2(vP.x-vP.z*0.9,vP.z*0.7+vP.y);float a=ifb(p*0.45),b=ifb(q*1.7);
-  S.al*=0.55+0.9*a;S.al*=1.0+(b-0.5)*0.5*det(0.3);S.al=mix(S.al,S.al*vec3(1.2,1.02,0.82),smoothstep(0.5,0.7,in2(p*vec2(0.1,0.9))));
+  S.al*=0.55+0.9*a;S.al*=mix(vec3(1.0),vec3(0.55,0.34,0.20),smoothstep(0.55,0.2,abs(vP.y-0.3+0.3*(b-0.5))));S.al*=1.0+(b-0.5)*0.5*det(0.3);S.al=mix(S.al,S.al*vec3(1.2,1.02,0.82),smoothstep(0.5,0.7,in2(p*vec2(0.1,0.9))));
   float cr=abs(in2(q*1.3+a*2.0)-0.5);S.al*=1.0-0.5*(1.0-smoothstep(0.01,0.03+fw,cr))*det(0.1);bumpG(S,grad2(q*2.2,0.4)*0.55*det(0.3)+grad2(p*3.0,0.4)*0.35*det(0.25)+grad2(q*11.0,0.4)*0.25*det(0.08));S.ro=0.88;
 }
 // shutters, doors: a painted or plain board with battens and louvres
@@ -237,7 +237,7 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
     if(door){oW=vec4(min(kind==4?1.05:0.62,bay*0.5-0.2),-0.05,min(2.55,fh*0.80),0.0);if(kind==2||kind==3||hc<0.45)oW.w=oW.x*0.8;D=0.28;}}
   bool blank=!ground&&(kind==0||kind==4)&&hb<0.10;if(blank)return;
   // ---- what the far view keeps: the share of wall that is window, and which of them are lit ----
-  float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,shop?0.55:door?0.0:0.34),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
+  float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,(shop?0.55:door?0.0:0.36)*(0.2+0.8*smoothstep(0.45,0.95,uLit))),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
   vec3 warm=mix(AMBER,vec3(1.0,0.66,0.30),hc)*(0.55+1.1*h2(i,j+hw_*9.0))*(kind==4?0.5:1.0);
   float shutW=min(oW.x*0.98,bay*0.5-oW.x-0.04);bool shutters=(kind==1||(kind==5&&!ground)||(kind==0&&fract(seed*3.3)<0.4))&&!ground&&shutW>0.18;
   vec3 paint=paintOf(fract(seed*17.3));

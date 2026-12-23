@@ -13,8 +13,8 @@ export const FOREWORD='Where reality melds with the void and the future commands
 // near/mid: how far each level of the city reaches in meters; build: milliseconds a frame for streaming; keep: chunks held in memory; crowd: walkers near the player
 export const QUALITY={
   low:{pano:[2048,512],steps:40,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:8,scale:0.75,taps:5,plants:0.35,near:150,mid:500,build:1.5,keep:40,crowd:14,levels:9},
-  medium:{pano:[4096,1024],steps:60,noise:96,tex:1024,shadow:2048,fft:128,ssr:14,ao:true,shaft:12,scale:0.85,taps:8,plants:0.65,near:220,mid:900,build:2.5,keep:70,crowd:32,levels:10},
-  high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:300,mid:1200,build:3.5,keep:110,crowd:55,levels:10},
+  medium:{pano:[4096,1024],steps:60,noise:96,tex:1024,shadow:2048,fft:128,ssr:14,ao:true,shaft:12,scale:0.85,taps:8,plants:0.65,near:190,mid:900,build:2.5,keep:70,crowd:32,levels:10},
+  high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:300,mid:1200,build:3.5,keep:70,crowd:55,levels:10},
 };
 
 // how much of the crowd is out at each step of the dial: Sunset, Dusk, Night, Eclipse, Midday, Late afternoon
@@ -29,6 +29,6 @@ export const PALETTE={
   roof:[[0.42,0.13,0.055],[0.36,0.115,0.055],[0.47,0.17,0.075],[0.30,0.12,0.075]],
   lead:[[0.21,0.24,0.31],[0.25,0.27,0.33]],
   timber:[[0.16,0.10,0.055],[0.22,0.14,0.08]],
-  gadinium:[0.86,0.68,0.33],wiver:[0.28,0.40,0.55],faddras:[1.0,0.16,0.07],
+  gadinium:[0.86,0.68,0.33],wiver:[0.28,0.40,0.55],faddras:[1.0,0.16,0.07],lamplight:[1.0,0.36,0.14],   // the light it throws: a faint warm red, not the metal's own
   kosh:[[0.45,0.03,0.035],[0.05,0.10,0.36],[0.62,0.42,0.06]],
 };
