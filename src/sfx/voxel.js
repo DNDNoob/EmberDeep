@@ -1,0 +1,17 @@
+// Sound table: voxel worlds (src/voxel/): what each kind of material sounds like when it breaks or lands. See docs/sound.md.
+import {t,n} from './steps.js';
+
+export const VOXEL={
+  voxelStone:[n(0.09,0.28,1400,2),t(150,0.08,'square',0.07,0,-60)],
+  voxelWood:[n(0.08,0.2,700,1.5),t(210,0.09,'triangle',0.14,0,-90)],
+  voxelDirt:[n(0.12,0.24,320,0.9)],
+  voxelSand:[n(0.18,0.16,3200,0.6)],
+  voxelLeaf:[n(0.14,0.13,5200,0.8),n(0.08,0.08,2600,1,0.04)],
+  voxelSplash:[n(0.25,0.22,1100,0.7),n(0.2,0.12,3400,1,0.05),t(420,0.12,'sine',0.06,0,-250)],
+  voxelSplat:[n(0.1,0.26,240,1.2),t(110,0.1,'sine',0.1,0,-40)],
+  voxelThrow:[n(0.16,0.1,900,0.8)],
+  voxelCrackle:({noise},{v=1}={})=>{for(let i=0;i<4;i++)noise(0.03,(0.05+Math.random()*0.09)*v,1800+Math.random()*3000,3,Math.random()*0.45)},
+  voxelHiss:[n(0.5,0.18,5600,0.7)],
+  voxelCraft:[t(230,0.08,'triangle',0.16,0,-60),t(260,0.08,'triangle',0.16,0.16,-60),t(520,0.16,'triangle',0.12,0.34),n(0.1,0.14,900,1.5,0.34)],
+  voxelSplinter:[n(0.3,0.4,1600,1),t(180,0.25,'sawtooth',0.14,0,-120)],
+};

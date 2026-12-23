@@ -3,6 +3,11 @@
 import {t,n} from './steps.js';
 
 export const ROOMS={
+  islandSand:p=>{p.noise(0.11,0.075,700+Math.random()*500,0.6);p.noise(0.07,0.03,2600+Math.random()*900,0.7,0.03)},
+  islandWade:p=>{p.noise(0.22,0.11,900+Math.random()*500,0.7);p.noise(0.30,0.05,2400,0.6,0.08);p.tone(320+Math.random()*160,0.09,'sine',0.03,0.04,180)},
+  islandPlank:p=>{p.tone(96+Math.random()*26,0.09,'triangle',0.13,0,-26);p.noise(0.05,0.12,420+Math.random()*160,1.1)},
+  islandLatch:[t(210,0.05,'triangle',0.10,0,-60),n(0.05,0.14,1500,1.6),n(0.12,0.12,260,0.8,0.03)],
+  islandDial:p=>{for(let i=0;i<7;i++){p.noise(0.16,0.05+0.02*Math.random(),220+30*i+Math.random()*60,1.4,i*0.13);p.tone(58+Math.random()*8,0.12,'triangle',0.05,i*0.13)}p.tone(523,2.4,'sine',0.055,1.0);p.tone(784,2.0,'sine',0.035,1.06);p.tone(1318,1.6,'sine',0.018,1.12)},
   monolithVoice:({tone},{pitch,formant,upper,pan})=>{tone(pitch,.23,'triangle',.074,0,-16,pan);tone(formant,.15,'sine',.025,.018,-formant*.28,pan);tone(upper,.17,'sine',.013,.028,-upper*.13,pan)},
   neonCutout:({noise,tone},{astro})=>{noise(0.08,0.25,1800,1.5);tone(astro?140:520,0.12,astro?'sawtooth':'triangle',0.07,0,astro?-60:200)},
   theaterCry:({tone},{i})=>{tone(360+i*30,0.9,'sawtooth',0.07,i*0.05,-120);tone(420+i*25,0.7,'triangle',0.08,0.5+i*0.06,-100)},

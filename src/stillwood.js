@@ -1367,7 +1367,9 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     if(!A.watching){
       o.honeyAction?.(honey.aimed());
       const dialogue=honey.dialogue();
-      o.hud((honeyLine?'<div class="honey-room-hint">'+honeyLine+'</div><small>'+o.hearts()+'</small>':'')+
+      let line=honeyLine;
+      if(!line&&live&&detail.atMouth(b)){const key=o.control?.('crouch');line=key==='Crouch'?'Hold Crouch':'Hold '+key+' to crouch'}
+      o.hud((line?'<div class="honey-room-hint">'+line+'</div><small>'+o.hearts()+'</small>':'')+
         (dialogue?'<div class="honey-room-dialogue"><small>Honey Runner</small><div>'+dialogue+'</div></div>':''));
       if((hivePing-=dt)<=0){
         hivePing=0.33;honey.markers(live&&o.honeySense?.(),detail.nests,b);

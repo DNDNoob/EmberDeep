@@ -370,3 +370,24 @@ export const amb={
   // run n seconds of game time in one go (used by tests); info defaults to the last frame's
   tick(sec,info){const i=Object.assign({},last,info||{});for(let t=0;t<sec;t+=0.1)updateAmbience(0.1,i)},
 };
+
+/* ---------- the island behind the beach door: surf, forest and waterfall, by day and by night ---------- */
+{
+  const wave=(rate,gain,f)=>({type:'noise',filter:{type:'bandpass',freq:f,q:.45},gain,mod:[{target:'gain',rate,depth:.85},{target:'freq',rate,depth:.55}]});
+  const surf=[wave(.118,.10,520),wave(.083,.07,900),{type:'noise',filter:{type:'highpass',freq:3200,q:.4},gain:.012,mod:[{target:'gain',rate:.118,depth:.9}]},{type:'noise',filter:{type:'lowpass',freq:150,q:.6},gain:.10,mod:[{target:'gain',rate:.06,depth:.5,walk:true}]}];
+  const breeze={type:'noise',filter:{type:'bandpass',freq:620,q:.5},gain:.022,mod:[{target:'gain',rate:.09,depth:.8,walk:true},{target:'freq',rate:.05,depth:.6}]};
+  const leaves={type:'noise',filter:{type:'highpass',freq:2600,q:.4},gain:.011,mod:[{target:'gain',rate:.13,depth:.9,walk:true}]};
+  const far=surf.map(b=>({...b,gain:b.gain*.22}));
+  const gull={every:[14,38],vol:[.15,.6],echo:.2,play(a){const n=2+(Math.random()*4|0),f=a.rand(1150,1500);for(let i=0;i<n;i++)a.tone({type:'triangle',f,f2:f*.68,dur:.22,amp:.045,when:i*.27+a.rand(0,.04),att:.03})}};
+  const whistle={every:[5,15],vol:[.15,.8],echo:[.2,.6],play(a){const f=a.rand(1500,3000),k=a.pick([[1,1.25,1.12],[1.3,1],[1,1.02,1.5,1.2],[1.1,.8,1.1,.8]]);k.forEach((m,i)=>a.tone({type:'sine',f:f*m,f2:f*m*a.rand(.86,1.16),dur:.13,amp:.032,when:i*.17,att:.02}))}};
+  const dove={every:[12,30],vol:[.2,.6],echo:.4,play(a){const f=a.rand(430,520);[0,.34,.62].forEach((w,i)=>a.tone({type:'sine',f:f*(i?1:1.12),f2:f*.92,dur:i?.24:.3,amp:.05,when:w,att:.06}))}};
+  const cricket={type:'osc',wave:'sine',freq:4300,gain:.0035,mod:[{target:'gain',rate:3.9,depth:1},{target:'gain',rate:.09,depth:.7,walk:true}]},cricket2={...cricket,freq:3720,gain:.0028,mod:[{target:'gain',rate:3.1,depth:1}]};
+  const frog={every:[4,13],vol:[.15,.7],echo:.35,play(a){const f=a.rand(620,980),n=1+(Math.random()*4|0);for(let i=0;i<n;i++)a.tone({type:'triangle',f:f*.8,f2:f*1.25,dur:.075,amp:.05,when:i*.21,att:.01})}};
+  const echo={time:.31,fb:.32,tone:2600,mix:.6};
+  registerAmbience('island-shore',{level:1,beds:[...surf,breeze],shots:[gull,{...whistle,vol:[.08,.3],every:[12,28]}],echo});
+  registerAmbience('island-shore-night',{level:.9,beds:[...surf,cricket],shots:[{...frog,vol:[.08,.25]}],echo});
+  registerAmbience('island-forest',{level:1,beds:[...far,breeze,leaves],shots:[whistle,{...whistle,every:[8,22]},dove],echo});
+  registerAmbience('island-forest-night',{level:1,beds:[...far,leaves,cricket,cricket2],shots:[frog,{...frog,every:[7,20]}],echo});
+  registerAmbience('island-falls',{level:1,beds:[{type:'noise',filter:{type:'lowpass',freq:900,q:.4},gain:.16,mod:[{target:'gain',rate:.4,depth:.12,walk:true}]},{type:'noise',filter:{type:'bandpass',freq:2400,q:.4},gain:.05,mod:[{target:'gain',rate:.7,depth:.2,walk:true}]},{type:'noise',filter:{type:'lowpass',freq:160,q:.7},gain:.14}],
+    shots:[{...whistle,vol:[.1,.35]},{every:[2,6],vol:[.2,.7],play(a){a.drip({f:a.rand(900,1700)})}}],echo});
+}
