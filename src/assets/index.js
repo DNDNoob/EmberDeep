@@ -211,7 +211,7 @@ ASSETS.butterfly={group:'creature',build:(o={})=>L.butterflyModel(o),note:'a tin
 for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};
 
 // the still wood cabin (cabin.js, cabin-rooms.js)
-ASSETS['log-cabin'] = {group: 'prop', build: (o = {}) => logCabinModel(o), note: 'log cabin with a porch, chimney and warm windows; pose(t,{door,shutters,glow,breach})'};
+ASSETS['log-cabin'] = {group: 'prop', build: (o = {}) => logCabinModel(o), note: 'log cabin with a porch, chimney and warm windows; pose(t,{open,shut,glow,shake,smoke,inside})'};
 ASSETS['cabin-hatch'] = {group: 'prop', build: () => cabinHatchModel(), note: 'cellar doors over a flight of stone steps; pose(t,{bar,open})'};
 for (const type of ['bookcase', 'clock', 'wardrobe', 'fireplace', 'painting', 'panel', 'trapdoor']) ASSETS['cabin-passage-' + type] = {group: 'prop', build: (o = {}) => cabinPassageModel(type, o), note: 'secret passage behind a ' + type + '; pose(t,{open,broken})'};
 for (const type of ['bookcase', 'clock', 'wardrobe', 'painting', 'fireplace', 'door', 'panel']) ASSETS['cabin-decoy-' + type] = {group: 'prop', build: (o = {}) => cabinDecoyModel(type, o), note: 'a ' + type + ' that only rattles; pose(t,{use})'};
