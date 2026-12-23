@@ -8431,6 +8431,8 @@ addEventListener('keydown',e=>{
     return;
   }
   if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  // Ctrl is also crouch: walking with it held must not open the browser's save or bookmark boxes (held keys repeat)
+  if(e.ctrlKey&&(state==='play'||state==='room')&&['walkForward','walkBack','walkLeft','walkRight'].some(id=>ap(id,e)))e.preventDefault();
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
@@ -8501,6 +8503,16 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
+// A page cannot cancel Ctrl+W, so ask before closing while Ctrl is held to crouch. The key-up can be lost to the prompt.
+addEventListener('beforeunload',e=>{
+  if(!(keys.ControlLeft||keys.ControlRight)||state!=='play'&&state!=='room')return;
+  e.preventDefault();e.returnValue='';setTimeout(freeInput);
+});
+// In fullscreen, browsers with keyboard lock hand Ctrl+W to the game. Escape stays unlocked.
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement)navigator.keyboard?.lock?.(['KeyW','ControlLeft','ControlRight']).catch(()=>{});
+  else navigator.keyboard?.unlock?.();
+});
 const lobbyHadLock=()=>state==='title'&&!shipNameDone&&(usingLock||!!document.pointerLockElement);
 addEventListener('blur',()=>{const lobby=lobbyHadLock();freeInput();pause();if(lobby)lobbyPauseShow()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const lobby=lobbyHadLock();sprintLatched=false;pause();if(lobby)lobbyPauseShow()}});

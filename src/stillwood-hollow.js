@@ -170,6 +170,13 @@ export function makeHollowTree(site,ground,pieces){
       return Math.abs(lx)<SLIT&&lz>0;
     },
     blocks:(x,z)=>radius(x,z)<2.05,
+    // standing upright just outside the opening, where push() stops you
+    atMouth(body){
+      const d=radius(body.x,body.z);
+      if(body.crouched||d<1.8||d>2.9)return false;
+      const [x,z]=local(body.x,body.z);
+      return z>0&&Math.abs(x)<0.6;
+    },
     push(body){
       const d=radius(body.x,body.z);
       if(d<=0.82||d>=1.94)return;

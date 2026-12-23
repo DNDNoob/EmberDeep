@@ -10,6 +10,7 @@ Door rooms normally give no on-screen hints or instructions: no HUD lines,
 no spoken tips. Players discover the rule themselves. Add a hint only when a
 room is otherwise unsolvable, and keep it cryptic (an image or a sound, not
 the answer). Atmospheric sound is fine; a spectator's name label is not a hint.
+A label that only names a control where it applies ("Hold X to crouch") is allowed.
 
 ## Build the playable version
 
