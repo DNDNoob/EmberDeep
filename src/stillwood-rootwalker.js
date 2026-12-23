@@ -15,7 +15,7 @@ export const validRootwalkerPose=p=>Array.isArray(p)&&(p.length===5||p.length===
 
 export function createRootwalker(seed){
   return {seed,x:0,z:0,yaw:0,speed:0,mode:'dormant',timer:0,age:0,mark:null,home:null,goal:null,
-    scan:0,contact:null,lost:0,pathSide:0,visits:0};
+    scan:0,contact:null,lost:0,pathSide:0,visits:0,summon:0};
 }
 
 export function applyRootwalkerPose(s,p,dt=0){
@@ -35,7 +35,7 @@ export function applyRootwalkerPose(s,p,dt=0){
 
 function mode(s,name,timer=0){
   s.mode=name;s.timer=timer;s.age=0;
-  if(name!=='chase')s.lost=0;
+  if(name!=='chase'){s.lost=0;s.summon=0}
 }
 
 function clearPath(from,to,open){
@@ -64,6 +64,31 @@ function retreat(s,players){
   s.goal=point(s.x,s.z,away+0.4,27);
   s.mark=null;
   mode(s,'retreat',9.3);
+}
+
+// Called out to herd a player toward a cabin: it shows up 16 to 20 m behind them, on the far side from the door and out of their
+// view when there is room, already chasing, and does not lose the trail for SUMMON seconds. A walker that is already close stays put.
+export const SUMMON=20;
+export function summonRootwalker(s,player,door,open){
+  const near=s.mode!=='dormant'&&s.mode!=='tree'&&distance(s,player)<30&&distance(s,player)>8;
+  if(!near){
+    const away=Math.atan2(player.x-door.x,player.z-door.z);
+    let best=null,score=-Infinity;
+    for(const [turn,d] of [[0,18],[0,16],[0,20],[.35,18],[-.35,18],[.7,17],[-.7,17],[1.1,17],[-1.1,17],[1.6,18],[-1.6,18]]){
+      const q=point(player.x,player.z,away+turn,d);
+      if(!open(q.x,q.z))continue;
+      // yaw 0 looks toward -z (the room walker's convention)
+      const seen=Math.abs(wrap(Math.atan2(q.x-player.x,-(q.z-player.z))-(player.yaw||0)))<0.95;
+      const v=(seen?0:10)-Math.abs(turn);
+      if(v>score){score=v;best=q}
+    }
+    if(!best)return false;
+    s.x=best.x;s.z=best.z;s.visits++;
+  }
+  s.yaw=Math.atan2(player.x-s.x,player.z-s.z);
+  s.mark=player.id;s.goal={x:player.x,z:player.z};s.contact={...player};s.home??={x:s.x,z:s.z};s.scan=0;
+  mode(s,'chase');s.summon=SUMMON;
+  return true;
 }
 
 // One simulation owns the creature. Shelter and line of sight come from the
@@ -142,6 +167,10 @@ export function stepRootwalker(s,dt,{players,hollows,open,ground}){
         s.mode==='roam'&&d>7&&Math.abs(turn)>1.57||s.contact&&d>=distance(s,s.contact)||!clearPath(s,p,open))continue;
       s.contact={...p};
     }
+  }
+  if(s.summon>0&&s.mode==='chase'){
+    s.summon-=dt;
+    if(mark&&!mark.shelter)s.contact={...mark};
   }
   if(s.mode==='roam'){
     if(s.contact&&s.age>0.8){

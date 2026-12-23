@@ -236,6 +236,9 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The still wood is ordinary walking. The first pool appears after walking
   1,000 feet and gives one glimpse of the way back. Look into a different
   pool to pin the door, then walk back through it.
+  Later walks grow a log cabin (`src/stillwood-cabin.js`, house plan in
+  `src/stillwood-cabin-plan.js`) that becomes a locked-in chase through secret
+  passages; its shared state travels as the room's `ci`, `cl` and `ch` events.
 - The Neon Run is a seated ride. The cart moves by itself; look with the mouse,
   right stick or drag, and use Interact (E, click, X, Fire) to shoot, held to
   keep firing. At the prize counter, Interact steps you out through the exit.
@@ -255,6 +258,21 @@ to. A room declares which actions it uses (through `roomInput()` and
   walking and USE only: the door on the beach is the way out, and the dial beside it turns the hour for everyone.
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.
+
+On high quality a room's scene is drawn again for ambient occlusion. A crowd of small moving models can set `userData.noAO=true` on each model's root to stay out of that pass and save its draw calls.
+
+## Weapons from the maze and a room's own progress
+
+A room can let players use the Blacksmith weapons they own, through these hooks on `o`:
+
+- `o.weapons()` returns `{held, owned, stats(id)}`: the id in hand (`''` for none), the ids owned, and a fresh plain copy
+  of a weapon's current numbers (null for one not owned). Scale the numbers to the room, and cap them there.
+- `o.equipWeapon(id)` puts an owned weapon in hand, as cycling weapons does.
+- `o.weaponXp(amount)` gives the held weapon experience. Nothing is given while watching, previewing or replaying.
+
+A room that keeps progress between visits saves it with `o.save('room.<kind>', value)` and reads it with
+`o.load('room.<kind>', fallback)`. Do not save while `A.watching`, `o.archiving()` or `o.previewing()` is true, and read it
+in the first `update`, not in `build` (the player may have changed since the room was built ahead).
 
 ## Preloading
 

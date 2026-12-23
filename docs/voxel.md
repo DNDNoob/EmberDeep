@@ -20,6 +20,8 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `bodies.js` | falling pieces: grouping, mass, rigid motion, contacts, impact, back into voxels (see "Falling in one piece") |
 | `ops.js` | what players do to the world: carving, voxels in flight, setting down, throwing, scooping, and who did it |
 | `share.js` | one world for the players in a room (see "Playing together") |
+| `water.js` | porosity of every material, and a vessel losing what is in it through its walls (see "Water") |
+| `daylight.js` | the clock, the sun and moon, the colors of the sky (see "Day and night") |
 | `objects.js` | made things: shape and materials -> weight, digging power, toughness, heat, hollow; volume aiming; turning; back into voxels |
 | `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
@@ -157,20 +159,26 @@ releasing a captured mouse closes it instead of pausing. Touch has ◀ ▶ Take 
 ## Made things (`objects.js`)
 
 The shaping bench (`voxel-shaping-bench`, `createShaper`) is a 10x10x10 volume of blocks. Alternate adds a block of the selected supply, Interact
-takes the aimed one back, arrows / D-pad turn the piece by quarter turns. Pads: MAKE, CLEAR and the starter shapes BLADE, CLUB, PICK, BOWL. A
+takes the aimed one back, arrows / D-pad turn the piece by quarter turns. Pads: MAKE, MOLD, CLEAR and the starter shapes BLADE, CLUB, AXE, PICK,
+SHOVEL, BOWL, with a HANDLE ON/OFF pad (off: a starter is its head alone, for a mold of just the head; a bowl is always whole). A starter has its head in the selected supply and its handle in wood, if enough wood is carried. The board shows chop, crack, dig,
+weight and toughness. A
 block costs a sixteenth of a handful and gives the same back. The brown floor is the grip end: **the lowest layer of the piece is where it is
 held**. MAKE refuses pieces that are not all joined face to face.
 
 An object is only its blocks. `stats(cells)` computes everything, with no list of known items:
 
 - **weight**: density x volume (a block is 0.125 L); heavier swings slower;
-- **power** (digging damage per swing): weight, times the hardness of the best material in the top two layers, more if those are thin;
+- **power** (the force of a swing): weight, times how well the best material in the top two layers bites, more if those are thin. Stone keeps an
+  edge; a metal's bite goes by its scratch hardness, so tin is poor. Metal is the upgrade, on a tool: tin < copper < stone <= bronze < iron < steel
+  in seconds to cut and in how much one tool gets through (bronze work-hardens, `HARDENS`; soft metals dull, `SOFT_DULL`; a head denser than
+  rock hits harder and is no slower to swing, `ROCK_HEFT`);
+- **chop, crack, dig**: what the shape is good for (see "Hardness and tools");
 - **reach** from height, **radius** of a blow from the width of the end;
-- **toughness** (blows it lasts): follows the load path from the grip (lowest layer) to the working end (top two layers). Going up from the weakest
-  grade (welded 90, interlocked 30, fiber 14, fused and crystal 3, packed, contact and film 0), the first one whose loss would leave no way between them
-  is the limit, a little more with a thicker neck. So wooden trimmings on a steel blade change nothing, while a wooden neck or a glass grip decides it.
-  Weaker blocks off that path (`weak`) chip off one at a time as the thing is used (`wear`), the weaker the sooner. 0 crumbles the moment it is made;
-  one limited by a brittle material shatters with glass-like bits;
+- **toughness** (how much wear it takes): each layer between the grip and the working end carries the sum of its blocks' strength (material times
+  cross-section), divided by the lever against it (more the farther below the end). The weakest layer is the limit, so a one-block stick snaps long
+  before a thick one and trimmings off the load path change nothing. Blocks weaker than the stuff at that point (`weak`) chip off one at a time
+  (`wear`). 0 (mud, sand) crumbles the moment it is made; a neck of brittle stuff shatters. A casting (`solid` blocks) has no joints and carries
+  twice as much (`SOLID_BONUS`);
 - **heat**: flammable blocks catch near a fire and burn away from the far end; blocks melt or boil at their material's point (nothing under 65 °C, so
   ice keeps in the hand and melts by the forge); water at the tip puts a burning one out;
 - **hollow**: empty cells with no way out sideways or down (`cavity`) hold a liquid: Interact on a liquid scoops, Interact again pours.
@@ -185,6 +193,86 @@ voxels too (at least one, so a tiny cup may hold a little over its size at coars
 
 Every change to the world goes through `share.act` (`share.js`), which carries it out with `ops.js` here or asks the visit's leader to; the pack and
 shaper methods change only your own supplies.
+
+## Hardness and tools
+
+Three different numbers, on purpose (`hardness.js`):
+
+| number | what it is | from |
+| --- | --- | --- |
+| `m.hardness` | swings' worth of work in one voxel | the grip (`chem/bonds.js`) |
+| `mohs(id)` | scratch hardness, 0 to 10: what can break it, and what it can break | a table of handbook (or Mohs-like) figures; else an estimate from bond, grip and melting point |
+| `strength(id)` | load a block carries before it snaps (0: holds no shape) | a table; else by grip, or melting point for a metal |
+
+`breakKind(id)` sorts every material into `dig` (loose ground and grains), `weak` (leaves, chalk), `wood` (fibers: needs an edge), `hard` (rock,
+crystal, glass, metal: needs a point), `fluid` or `never`.
+
+`tools.js` decides each swing (`bite(stats, id, {thin, loose})`); the room and the leader of a shared visit run the same function.
+
+- **Bare hands** take `dig` and `weak` stuff, anything lying loose, and thin wood. They never take a trunk, standing rock, ore, metal or glass.
+  *Thin* is measured where you hit: the smallest of the three cross-sections through the voxel (within 0.45 m) is at most `THIN` (0.13 m2), and no
+  neighbor is part of something thick (`thinWood`).
+- **A tool** is only an object's stats. `chop`, `crack` and `dig` (0 to 1, `uses()` in `objects.js`) come from the blocks: an edge sticking out to
+  one side of the grip with weight behind it chops; a narrow point cracks; a broad thin flat face in line with the grip digs. Nothing is looked up
+  by name.
+- **Too soft a head is a dull knock**: a head much softer than the target (`mohs`, plus `TOUGH_EDGE` for metal, which gives where stone would
+  chip) does nothing: a sound, a few chips, no progress. So does a swing that would need more than `HOPELESS` (40) repeats. Tin cannot break
+  granite; bronze, iron, steel and stone can.
+- **Shovel**: a broad face also takes a wider bite of loose ground (`reachOf`).
+- **Wear** (`wearOf`): harder targets and softer heads use a thing up faster; liquids do not wear it.
+- **Breaking** (`snap`): at the slimmest layer below the head. The stump stays in your hand and the head drops as a part: pick it up (Interact)
+  and put it back on the bench (Alternate) to give it a new handle. Brittle things shatter instead.
+
+A fresh valley always has fallen branches and loose cobbles (`STICKS`, `COBBLES` in `src/pixel-valley.js`), so bare hands can reach a stone axe or
+pick; `voxel_test` proves it on several seeds and all three voxel sizes.
+
+## Molds (`mold.js`)
+
+A clay bank lies beside the pond. MOLD on the bench wraps the shape in clay: laid on its flattest side, a floor under it and a wall around, open
+at the top. The pattern blocks come back to the pouch; only the clay is spent. A shape more than 8 blocks across or 9 deep has no room for clay
+(a dull knock). A hollow piece of pure clay made by hand is a mold too.
+
+- **Fire it**: `FIRE_TIME` (6 s) at `FIRE_AT` (500 °C) or hotter, held near a flame, embers or the forge bed, or set down there. It turns into
+  `terracotta`.
+- **Fill it**: Interact on molten metal or molten glass with it in hand. Unfired, or for a melt that freezes above `MOLD_MELTS` (1750 °C), it
+  steams and cracks. A partial melt gives a partial casting (the lower part of the shape).
+- **Set**: `SET_TIME` (7 s) in air; then Interact knocks the casting out into your hand. In water it sets in 1 s but the mold cracks, and a glass
+  casting shatters with it.
+- **Wear**: a mold has `CASTINGS` (8) in it; `strain()` takes 1 to 3 per casting, more for a hotter melt. Then it cracks.
+- **The casting** is one solid piece (`solid` blocks, twice as tough as the same shape stacked). With it in hand, Alternate on the bench sets it
+  down whole, high in the volume, so a handle can be built under or beside it.
+
+Molds, castings and broken-off heads set down in the world stay as things (at most six, not turned into voxels) until picked up, by anyone in the
+visit: the leader decides who gets it (`take`, `share.js`). `itemName` (`objects.js`) calls a mold `Clay mold` or `Fired mold`, a head
+`Iron axe head` (or pick, shovel), a snapped wooden haft `Broken handle`. A dig in the clay bank gives twice the clay it takes out (`gives`;
+clay a player put down gives back just what it was). Achievement `pixelCast` for the first casting.
+
+## Water
+
+`porosity(id)` (0 to 1) follows from the bond and grip, with a few materials named (`water.js`): metals, glass, porcelain, ice and obsidian 0; rock and
+limestone under `SEEP_MIN` (0.02); wood and fired clay a little; unfired clay a lot; soil, sand, gravel and leaves nearly all.
+
+- **Vessels** (held or set down; in the pouch nothing leaks). `leak()` adds up the porosity of the wet faces (the liquid fills the cavity from the
+  bottom) times `LEAK`, so it slows as the level falls. `weep()` moves that into `obj.seep` until it makes whole voxels, which drip to the ground,
+  so none is lost on the way. A full 1.1 handful bowl: glass or iron never, stone about half an hour or more, wood about 6 minutes, fired clay about
+  6.5, leaves under 20 s. Unfired clay softens: after `SOFTEN` (20 s) of holding water it slumps to mud and lets go of the rest. Molten stuff never
+  leaks. Alternate on the ground stands a vessel there, like a mold.
+- **In the grid** water against something with porosity of at least `SEEP_MIN`, with open air behind it (up to `SEEP_WALL`, 0.3 m), moves through
+  now and then. Tighter things, so the pond's stone bed and shore, never let any through.
+- **Drying.** By day, wet voxels with open air above them and nothing solid anywhere overhead dry: water boils away unseen, a solution leaves what
+  was in it (salt from brine), mud turns to dirt and wet sand to sand. Water deeper than 0.25 m (or 2 voxels), or joined at its level to such water,
+  or in a sheet over `POOL_CAP` voxels, is a pond and is left alone. Faster at noon and with a fire close by; never at night. An open cup dries very
+  slowly (`EVAPORATE`).
+- **Cost.** Like tarnish, both are lists the sim fills from what it visits (`damp`, `seeps`, capped) and looks at once a second. None of it keeps
+  anything in the active set.
+
+## Day and night
+
+A day and night take `DAY` (600 s) and you arrive at 8 in the morning (`daylight.js`; the sun is up from 5:30 to 19:30). `skyAt(hour)` gives the sky's
+colors, the fog, the light from above (sun by day, moon by night) and the fills; the `voxel-sky` model draws the gradient, stars, sun and moon. The
+room only changes colors, strengths and positions of lights it always has: hemisphere, one directional from above, one from behind, the forge's and the
+door's lamps, and one lamp that goes to whatever else glows (a melt in your hand or lying by, else burning voxels near you). No shader is rebuilt, and
+there are no cast shadows. In a shared visit the clock is the leader's (`share.clock`; `tm` in `snap` and `w`, at least every 4 s).
 
 ## Grid and support
 
@@ -273,6 +361,10 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
 - **The leader leaving**: the next in line carries on from their copy. Whatever can move is woken and temperatures start again from the materials' own.
   Voxels in flight are landed first when the leader walks out; if they simply drop off the network, what was in flight and up to an eighth of a second
   of changes are lost. When everyone has left, the valley is rebuilt from the seed, like other rooms.
+- **Tools and molds**: a carve carries the blocks of the tool in hand, and the leader works out from them what it takes. Each player's own
+  machine runs the heating, filling and setting of their molds; filling is a `scoop` the leader checks. Friends see held and set-down molds with
+  their glow and fill (the `hold` message).
+- **The time of day** and everything the sun dries or water seeps through is the leader's; each player's own machine leaks their vessels.
 - **Yours alone**: the pouch, the shaping bench and the crucible are each player's own (sharing them was not needed for seeing each other's world).
   Friends do see what you hold.
 - **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Look Out Below.
@@ -286,5 +378,6 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
 - A follower's copy has no temperatures, so a thing held near hot voxels (not flames, embers or the forge) feels less heat there than for the leader.
 - The leader does not check a friend's pouch: a modified game could throw matter it never had (within a rate limit).
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
+- A set-down thing lives with whoever set it down (their machine warms and cools it): if they leave before it is picked up, it is gone.
 - Made things are not saved. A thrown object lands on the facing the thrower had.
 - A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.

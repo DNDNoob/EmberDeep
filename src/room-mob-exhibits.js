@@ -6,6 +6,21 @@ import {rangerModel,blockIslanderModel} from './assets/characters.js';
 import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel,floodwardenModel} from './assets/creatures.js';
 import {nightThingModel} from './assets/hamlet.js';
 import {lifeModel} from './assets/aritor-life.js';
+import {siegeGruntModel,siegeRunnerModel,siegeBruteModel,siegeGuardModel,siegeShieldModel,siegeShamanModel,siegeSapperModel,siegeBatModel,siegeMagmaModel,siegeMagletModel,
+  siegeWarlordModel,siegeArcherModel,siegeChampionModel} from './assets/siege.js';
+
+// [builder, case scale, height off the case floor]
+const SIEGE={siegeGrunt:[siegeGruntModel,1.1],siegeRunner:[siegeRunnerModel,1.1],siegeBrute:[siegeBruteModel,0.86],siegeGuard:[siegeGuardModel,1.05],
+  siegeShield:[siegeShieldModel,0.98],siegeShaman:[siegeShamanModel,0.78],siegeSapper:[siegeSapperModel,0.95],siegeBat:[siegeBatModel,0.72,-0.24],
+  siegeMagma:[slugPair,1],siegeWarlord:[siegeWarlordModel,0.62],siegeArcher:[siegeArcherModel,0.9],siegeChampion:[siegeChampionModel,0.66]};
+
+// the slug with one of the maglets it breaks into at its side
+function slugPair(){
+  const root=new THREE.Group(),slug=siegeMagmaModel(),small=siegeMagletModel();
+  slug.position.x=-0.14;small.position.set(0.44,0,0.3);small.rotation.y=-0.4;root.add(slug,small);
+  root.userData.pose=(time,o)=>{slug.userData.pose(time,o);small.userData.pose(time+0.4,o)};
+  return root;
+}
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
 
@@ -172,7 +187,7 @@ export function roomMobExhibit(id){
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):id.startsWith('aritor-')?aritorCase(id):null;
+    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):id.startsWith('aritor-')?aritorCase(id):SIEGE[id]?SIEGE[id][0]():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -224,6 +239,10 @@ export function roomMobExhibit(id){
       model.rotation.y=time*0.6;
       model.userData.pose(time);
     };
+  }
+  if(SIEGE[id]){
+    model.scale.setScalar(SIEGE[id][1]);model.position.y=SIEGE[id][2]||0;
+    model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0.35});
   }
   group.add(model);
   group.userData.pose=(time)=>model.userData.exhibitPose?model.userData.exhibitPose(time):model.userData.pose?.(time);

@@ -86,22 +86,26 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
       if(d<=r)visit(x,y,z,d);
     }
   };
-  // break a ball of voxels with `power` swings' worth of damage. Returns {counts:{materialId:voxels}, removed:[index], total}
+  // break a ball of voxels with `power` swings' worth of damage, or whichever of them `power(x,y,z,id)` says (tools.js). Returns
+  // {counts:{materialId:voxels}, removed:[index], total}
   G.carve=(wx,wy,wz,r,power=Infinity,also=null)=>{
-    const counts={},removed=[];
+    const counts={},removed=[],thrown={};   // (thrown: how many of each a player had put there)
+    const chosen=new Set();
     const take=(x,y,z)=>{
       const i=x+sx*(z+sz*y),id=G.ids[i],m=MATERIALS[id];
-      if(id===AIR||m.hardness===Infinity||m.hardness>power)return;
-      counts[id]=(counts[id]||0)+1;removed.push(i);G.set(x,y,z,AIR);
+      if(id===AIR||m.hardness===Infinity||(typeof power==='function'?!power(x,y,z,id):m.hardness>power))return;
+      chosen.add(i);
     };
     G.ball(wx,wy,wz,r,take);
     if(also&&G.inBounds(...also))take(...also);   // the cell that was aimed at, however small the ball is at this resolution
+    // all judged first, then taken: a trunk does not become a twig while the same bite is eating it
+    for(const i of chosen){const id=G.ids[i];counts[id]=(counts[id]||0)+1;if(G.flags[i]&THROWN)thrown[id]=(thrown[id]||0)+1;removed.push(i);G.set(...G.xyz(i),AIR)}
     for(const i of removed){
       G.loosened.push(i);
       // liquid around the hole gets restless again, so a scoop out of a pool closes over
       for(const j of [i-X,i+X,i-Z,i+Z,i+Y,i+Y-X,i+Y+X,i+Y-Z,i+Y+Z,i-Y])if(j>=0&&j<n&&G.ids[j]&&MATERIALS[G.ids[j]].phase==='liquid'){G.timer[j]=120;push(j)}
     }
-    return{counts,removed,total:removed.length};
+    return{counts,removed,thrown,total:removed.length};
   };
 
   /* ---------- support ---------- */

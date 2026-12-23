@@ -43,7 +43,8 @@ export function createOps(G,{bodies,handful,rng,rnd=rng,solids=[],ground=3,peopl
 
   O.carve=(who,p,radius,power,also,feet)=>{
     const got=G.carve(p[0],p[1],p[2],radius,power,also);
-    for(const [id,n] of Object.entries(got.counts)){const y=MATERIALS[id].yields;if(y)give(who,y,n*vs**3/handful)}
+    // some stuff gives more than it takes up (clay, dug from the bank); what a player put down gives back just what it was
+    for(const [id,n] of Object.entries(got.counts)){const m=MATERIALS[id],y=m.yields;if(y)give(who,y,(n+((m.gives||1)-1)*(n-(got.thrown[id]||0)))*vs**3/handful)}
     if(got.total&&feet){bodies.cutter=[feet[0],feet[2]];O.cutter={who,t:O.time+1.5}}   // a tree felled now falls away from here
     return got;
   };

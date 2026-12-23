@@ -1637,6 +1637,18 @@ const DOOR_LOOKS={
     },
     glow:null
   },
+  keepSiege:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.24,0.15,0.09,6]);
+      for(const y of[0.14,0.88])slab(f,[0.038,y,0],[0.01,0.055,0.5],[0.16,0.17,0.19,4]);
+      // the carved horn: a curved, widening tube with a mouthpiece and two brass bands
+      const pts=[[0.042,0.74,0.15],[0.042,0.63,0.12],[0.042,0.55,0.04],[0.042,0.52,-0.06],[0.042,0.57,-0.15]];
+      for(let i=0;i<pts.length-1;i++)seg(f,pts[i],pts[i+1],0.012+i*0.01,0.022+i*0.01,[0.82,0.72,0.5,5]);
+      ball(f,pts[4],[0.012,0.05,0.05],[0.8,0.6,0.26,4]);ball(f,pts[0],[0.016,0.016,0.016],[0.8,0.6,0.26,4]);ball(f,pts[2],[0.014,0.03,0.03],[0.8,0.6,0.26,4]);
+      doorKnob(f,[0.3,0.3,0.34,4]);
+    },
+    glow:null
+  },
   rangerOverlook:{
     leaf(f){
       slab(f,[0.021,0.52,0],[0.04,1.04,0.5],[0.18,0.32,0.28,6]);
@@ -4375,7 +4387,11 @@ const wHeld=()=>SMITH.eq&&SMITH.own[SMITH.eq]?SMITH.eq:'';
 const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===2?3:6)*(1+0.06*Math.max(0,R.depth-1));
 function wCycle(){
   const L=WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id);if(!L.length){say('No weapons yet. The Blacksmith in the sanctuary forges them.',2.5);return}
-  const i=L.indexOf(SMITH.eq);SMITH.eq=L[(i+1)%L.length];smithSave();sfx('key');say(WEAPON[SMITH.eq].name+' in hand',1.5);
+  wEquip(L[(L.indexOf(SMITH.eq)+1)%L.length]);
+}
+function wEquip(id){
+  if(!SMITH.own[id])return false;
+  SMITH.eq=id;smithSave();sfx('key');say(WEAPON[id].name+' in hand',1.5);return true;
 }
 // ---- attacking
 function wAttack(){
@@ -5840,8 +5856,9 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   hearts:()=>'♥'.repeat(Math.max(0,P.hp))+'<span style="opacity:.4">'+'♥'.repeat(Math.max(0,maxHp()-P.hp))+'</span>',
   honeySense:()=>honeyGear.shirt,
   honeyFriend:()=>!archiveRun&&honeyGear.savedBear?(honeyGear.glasses?'friend':'glasses-pending'):'',
-  honeyAction:aimed=>{
-    document.body.classList.toggle('honey-combat',aimed);
+  // something in the room can be acted on: show the crosshair and, on touch, the ACT button
+  actPrompt:aimed=>{
+    document.body.classList.toggle('room-act',aimed);
     if(ROOMS.kind==='stillwood')$('tFlash').textContent=aimed?'ACT':'USE';
   },
   honeyReward:kind=>{
@@ -5875,6 +5892,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   roomEvent:(kind,data)=>doorVisit&&doorRequest('event',{i:doorVisit.i,ticket:doorVisit.ticket,kind,data}),
   // a room's own P.H.O.N.E. app ({label, render() -> html, act(name)}), or null when it leaves; phoneRedraw draws it again
   phoneApp:app=>{roomPhoneApp=app||null},phoneRedraw:()=>phone.redrawRoom(),phoneOpen:()=>phone.open&&phone.roomApp===roomPhoneApp&&!!roomPhoneApp,
+  // who is playing here: the id the party knows you by, and your shown name
+  me:()=>({id:MP.id||'me',name:myName()}),
   roomPeers:()=>doorVisit?.poses||lobbyRoom?.poses,createPeerAvatar:(id,peer)=>localAvatar({id,peer},AVATAR_CTX),
   mooseTableFocus:on=>{
     document.body.classList.toggle('moose-table',on);mouseL=false;
@@ -5893,6 +5912,10 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
+  // the Blacksmith weapons you own, for a room that lets you use them (docs/strange-doors.md, "Weapons from the maze")
+  weapons:()=>({held:wHeld(),owned:WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id),stats:id=>SMITH.own[id]?JSON.parse(JSON.stringify(wStats(id))):null}),
+  equipWeapon:id=>wEquip(id),weaponXp:n=>{if(!previewStamina)wGainXp(wHeld(),n)},
+  previewing:()=>!!previewStamina,
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
   mob:(id,seed)=>rememberRoomMob(id,seed),
   archiving:()=>!!archiveRun,
@@ -6330,7 +6353,7 @@ function roomClose(){
   roomPauseHide(false);sprintLatched=false;
   const back=lobbyVisit;lobbyVisit=null;
   if(back){back.release?.();if(lobbyRoom&&MP.on)mpSend({k:'lrp',room:lobbyRoom.key,out:1});lobbyRoom=null}
-  P.away=false;state=back?'title':'play';document.body.classList.remove('inroom','honey-combat','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
+  P.away=false;state=back?'title':'play';document.body.classList.remove('inroom','room-act','moose-table','room-look-only','room-cinematic','room-no-use','room-choice',...Object.values(DOOR_KINDS).flatMap(door=>door.css?[door.css]:[]));mouseL=false;ROOMS.untap();
   $('tFlash').textContent='FLASH';
   $('fade').style.transition='opacity .4s';$('fade').style.opacity=0;
   if(back){showHub(true);hub.place(back.x,back.z,back.yaw,0);if(MP.on){sendHubPresence();MP.pt=0.1}}
