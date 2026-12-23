@@ -37,7 +37,7 @@ const supplyColor=name=>name==='firewood'?0xd9692a:MATERIALS[MAT[name]]?.color??
 function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const rng=mulberry32((seed>>>0||1)^0x5eed);
   // everyone in a shared game has the same grid, whatever their graphics setting
-  const wantedSize=()=>voxelSize({low:!!o.low,high:!!o.ao,shared:!!o.shared?.(),search:typeof location==='undefined'?'':location.search});
+  const wantedSize=()=>voxelSize({low:!!o.low,high:!!o.ao,shared:!!o.roomShared?.(),search:typeof location==='undefined'?'':location.search});
   const vs=wantedSize();
   const G=buildValley(vs,seed),sim=createSim(G,{seed,budget:o.low?6000:o.ao?12000:9000}),body=createVoxelBody(G),pack=createPack();
   cam.fov=72;cam.near=0.05;cam.far=90;
@@ -82,7 +82,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
       if(px>0&&pz>0){if(px<pz)b.x+=Math.sign(dx||1)*px;else b.z+=Math.sign(dz||1)*pz}
     }
   };
-  const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.12,hand,pack,G,sim,chunks,vs,earned,flying,
+  const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.12,hand,pack,G,sim,chunks,vs,earned,
     crucible,table,pot,shaper,shapeBench,drip:{},pouch:{open:false,cursor:0,locked:false},
     target:null,was:{},swingT:0,throwT:0,bodies,pieces,thudT:0,dmg:0,last:null,pick:0,benchOff:false,atBench:false,atShape:false,swung:0,heatT:0,burnT:0,flameT:0,crackleT:0,soundT:0};
   const walker=createRoomWalker({o,eye:EYE,x:LAYOUT.spawn.x,z:LAYOUT.spawn.z,snap:0.25,collide:walls,
@@ -91,6 +91,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     speedMul:()=>body.depth(walker.b)>0.3?0.6:1});
   walker.b.y=body.groundAt(LAYOUT.spawn.x,LAYOUT.spawn.z,GROUND+1);
   S.walker=walker;
+  S.everyonePlays=true;   // every visitor digs for themselves, whoever leads the visit (rooms.js A.choose)
 
   /* ---------- the world, and whoever shares it ---------- */
   // who is here: me, then the others (nothing is set down inside anyone)
@@ -513,7 +514,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   let watchLead=null;
   const party=()=>{
     if(A.watching)return watchLead?{lead:watchLead,watching:true,poses:others()}:{lead:null};
-    const v=o.shared?.()&&A.party();
+    const v=o.roomShared?.()&&A.party();
     return v&&v.lead?{lead:v.lead,members:new Set(v.members.keys()),poses:others()}:{lead:null};
   };
   S.voxNet=(m,from)=>share.receive(m,from);
