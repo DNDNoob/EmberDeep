@@ -10,3 +10,15 @@ export function hashStr(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.cha
 // a linear congruential generator (Numerical Recipes constants): cheaper and rougher than mulberry32, used for terrain jitter and star fields.
 // Its sequence differs from mulberry32, so it is a separate export, not an alias.
 export const lcg=seed=>()=>((seed=Math.imul(1664525,seed)+1013904223|0)>>>0)/4294967296;
+
+// a hash of an integer 2D point (and seed) to [0,1), and smooth value noise on it (the Still Wood's hills, horizon mountains, the meadow)
+export function hash2(x,z,seed){
+  let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^(seed|0);
+  h=Math.imul(h^(h>>>13),1274126177);
+  return ((h^(h>>>16))>>>0)/4294967296;
+}
+export function valueNoise2(u,v,s){
+  const iu=Math.floor(u),iv=Math.floor(v),a=u-iu,b=v-iv,fu=a*a*(3-2*a),fv=b*b*(3-2*b);
+  const p=hash2(iu,iv,s),q=hash2(iu+1,iv,s),r=hash2(iu,iv+1,s),t=hash2(iu+1,iv+1,s),x0=p+(q-p)*fu,x1=r+(t-r)*fu;
+  return x0+(x1-x0)*fv;
+}

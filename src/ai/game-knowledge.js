@@ -69,12 +69,12 @@ const newsChunks=()=>NEWS.slice(0,25).map((n,i)=>chunk('news.'+i,'Update Log: '+
 // ---- floors -----------------------------------------------------------------------------------------------------------------
 function floorChunks(){
   const where={};
-  for(let d=1;d<=40;d++)(where[floorKindAt(d)]??=[]).push(d);
+  for(let d=1;d<=60;d++)(where[floorKindAt(d)]??=[]).push(d);
   const out=[];
   for(const [kind,label] of Object.entries(FLOOR_LABELS)){
     const f=where[kind];
     if(!f)continue;
-    out.push(chunk('floor.'+kind,label,`${label} is a kind of floor in the maze. In the first forty floors it is floor ${list(f.map(String))}.`,'floor level depth'));
+    out.push(chunk('floor.'+kind,label,`${label} is a kind of floor in the maze. In the first sixty floors it is floor ${list(f.map(String))}.`,'floor level depth'));
   }
   const arena=where.arena||[];
   out.push(chunk('floor.arena','Boss floors',`Every fifth floor is a boss arena: floors ${list(arena.slice(0,4).map(String))} and on. A boss guards the way down, and the ten bosses come round again after floor 50, tougher each time.`,'boss arena fifth floor'));

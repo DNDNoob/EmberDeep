@@ -1,4 +1,4 @@
-// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, maze).
+// The floor-type registry: one descriptor per kind of floor (arena, archive, castle, haunted, back, forest, cave, dark, rings, glass, meadow, cavern, maze).
 // game.js asks floorDef(F.kind) for a hook instead of branching on the kind, so a new floor type is one new file here plus one line below.
 // Workflow and the checklist: docs/floors.md. Start from src/floors/_template.js. `node tools/floor_check.mjs` enforces it.
 //
@@ -11,21 +11,27 @@
 //   kind, label      the F.kind string and the floor-type name shown for a depth ('Stone Maze'); archiveEntry:false keeps a kind out of the Floor Archive
 //   at(depth)        true when this kind claims the depth (omit for kinds chosen some other way)
 //   bi, biForced     biome index for the floor (default: biomeIx(depth)). biForced beats a look's own biome
+//   ix               pins the biome's variant (src/variants.js; default: drawn per floor)
 //   title, genTitle  floor name for previews and generated floors (default: the biome's name); genTitle is generated floors only
 //   dark, back, forest   look flags copied onto the floor and its previews
 //   multilevel       the player can stand above the ground (archive, castle, haunted)    balcony   a raised gallery you can hide above
 //   songGlitch       the song glitch (a drifting radio tune) may play here (castle, haunted)
 //   noDoors          no strange doors on this floor              noPlace {fizz,critter,troll}   creatures that skip this floor
+//   peaceful         a safe floor: no strange doors, traps, wanderers or lurkers, no fake glitches or mimic, and the torch does not burn down
+//   askDescend {title,text,go,stay}   stepping on the open exit asks instead of descending at once
+//   shardBeam        a column of light over each shard           sky   'forest', 'haunted' or a THREE.Color behind everything
+//   daylight {torch}     open air in daylight (light and haze come from air): torch scales the torch light, and glows are drawn solid
 //   previewDepth     a depth that shows this floor, for the Floor Archive's preview
 //   warmNext(depth,seed)   called while the floor before this one is loaded, to warm up the next one
 // Generation (genFloor). The ctx is built by genFloor; hooks must draw from c.rng only where the old code did, so seeds stay stable.
 //   generate(seed,ctx)   the whole floor, instead of the maze steps (haunted)
-//   layout(c)            returns {g,stx,sty,cells,RL?}, or null to fall back to the maze. Default: mazeLayout
-//   half()               half the floor width in cells (default min(8+depth,20))    cellCount   cell budget for items (default cw*ch)
+//   layout(c)            returns {g,stx,sty,cells,RL?,exit?,shards?} (exit [x,y] and three shard tiles when the floor places them itself), or null to fall back to the maze. Default: mazeLayout
+//   half(depth)          half the floor width in cells (default min(8+depth,20))    cellCount   cell budget for items (default cw*ch)
 //   carve(c)             landmark carved before the sanctuary (archive, castle); the result is c.carved afterwards and must have reserved(x,z)/start
 //   carveLate(c)/startAt(data)   a second carve after the sanctuary (forest creek)
 //   safe                 false: no sanctuary; 'free': scattered 3x3 clear spot; omit: ordinary chamber, placed by safeCell(c) -> {rx,ry}
 //   pillars              false: none; function: its own pillar rules; omit: the ordinary scatter
+//   ownPillars           the floor's mesh draws F.pillars itself (they are still solid)     fogK   multiplies the fog's thickness
 //   spawn(c)             the first creatures; omit for the ordinary mix        yaw   the start yaw
 //   gate:false pockets:false rubble:false litter:false sconces:false wallProps:false panels:true oilK sconceDiv noBanners stripBanners stal
 //   trapCells(c)         where spike traps may go                              propTypes(special)   the dressing list
@@ -35,20 +41,28 @@
 //   cameraCeiling(F,x,z,y), noClipAt(F,tx,ty), mobBlocked(F,x,z)
 // Meshes (buildMesh/installWorldMesh)
 //   ceiling(F), topAt(F,x,z,wallH), mesh(F,c), ownsMesh(mesh), disposeMesh(mesh)
+//   openSky              nothing overhead: no stone walls or ceilings are built (the floor's scenery stands in for them; collision is
+//                        still the grid), and the docked lift shows no cable
+//   decorate(F,mesh,{Q,UT})   adds this floor's scenery as children of the world mesh (ownsMesh/disposeMesh free it);
+//                        children with userData.landing also show in the lift's view of the floor
+//   air(F) -> {amb,fog,density}   ambient light, fog color and fog density instead of the biome's
 import arena from './arena.js';
 import archive from './archive.js';
 import castle from './castle.js';
 import haunted from './haunted.js';
 import back from './back.js';
 import forest from './forest.js';
+import glassForest from './glass.js';
 import cave from './cave.js';
+import cavern from './cavern.js';
 import dark from './dark.js';
 import rings from './rings.js';
+import meadow from './meadow.js';
 import maze from './maze.js';
 export {mazeLayout} from './maze.js';
 export {genHaunted,groundskeeper} from './haunted.js';
 
-export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,maze];
+export const ORDER=[arena,archive,castle,haunted,back,forest,cave,dark,rings,glassForest,meadow,cavern,maze];
 const BY_KIND=new Map(ORDER.map(d=>[d.kind,d]));
 export const FLOOR_KINDS=ORDER.map(d=>d.kind);
 export const floorDef=kind=>BY_KIND.get(kind)||maze;

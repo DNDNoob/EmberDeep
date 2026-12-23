@@ -3,6 +3,7 @@
 // Heat moves only between visited cells and the ones they push: a cell far enough from room temperature stays active until it is back.
 import {MATERIALS,MAT,AIR,AMBIENT,PAIRS,REACTIVE} from './materials.js';
 import {LOOSE,THROWN} from './grid.js';
+import {chemOf,rulePair,thermalOf,tarnishOf} from './chem/rules.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp} from '../lib/math.js';
 
@@ -13,6 +14,7 @@ const CONDUCT=1.1;    // share of a difference that crosses to a neighbor each s
 const AIR_LOSS=0.012,SELF_LOSS=0.06;   // per second: through each open face, and soaked away into the world
 const HEAT_EVERY=3;   // each cell does its heat sums every few ticks, taking them in turns
 const WICK=4;         // how far through mud standing water looks for dry soil
+const DULL_CAP=2000;  // bare metal voxels watched for tarnish
 
 export function createSim(grid,{seed=1,budget=9000}={}){
   const {sx,sy,sz,vs,ids,flags,timer,temp,mark}=grid,{x:X,y:Y,z:Z}=grid.step;
@@ -39,6 +41,10 @@ export function createSim(grid,{seed=1,budget=9000}={}){
     if(MATERIALS[id].phase==='liquid')timer[i]=RESTLESS;
     // something that was holding other things up is gone: the support pass needs to look
     if(MATERIALS[was].phase==='solid'&&MATERIALS[id].phase!=='solid')grid.loosened.push(i);
+  };
+  // let a gas out into the open air against a cell, upward first
+  const vent=(i,x,y,z,name)=>{
+    for(const j of [y<sy-1?i+Y:-1,x<sx-1?i+X:-1,x>0?i-X:-1,z<sz-1?i+Z:-1,z>0?i-Z:-1])if(j>=0&&!ids[j]){const [a,b,c]=grid.xyz(j);grid.set(a,b,c,MAT[name],0,rnd);return}
   };
   const wet=i=>{const [x,y,z]=grid.xyz(i),w=MAT.water;return x>0&&ids[i-X]===w||x<sx-1&&ids[i+X]===w||z>0&&ids[i-Z]===w||z<sz-1&&ids[i+Z]===w||y>0&&ids[i-Y]===w||y<sy-1&&ids[i+Y]===w};
   const near=new Int32Array(6);
@@ -82,12 +88,20 @@ export function createSim(grid,{seed=1,budget=9000}={}){
   const change=(i,x,y,z,m)=>{
     const T=temp[i],keep=flags[i]&THROWN;
     let to=null,loose=keep;
-    if(m.ignite!=null&&T>=m.ignite&&!wet(i)){become(x,y,z,m.burnsTo,keep|(flags[i]&LOOSE));S.events.push({rule:'ignite',from:ids[i],bFlags:keep,i});return true}
-    if(m.up&&T>=m.up.at)to=m.up.to;
+    if(m.ignite!=null&&T>=m.ignite&&!wet(i)){
+      const smoke=chemOf(ids[i])?.burns;
+      become(x,y,z,m.burnsTo,keep|(flags[i]&LOOSE));S.events.push({rule:'ignite',from:ids[i],bFlags:keep,i});
+      if(smoke)vent(i,x,y,z,smoke);
+      return true;
+    }
+    const up=thermalOf(ids[i])||m.up;
+    let gas=null;
+    if(up&&T>=up.at){to=up.to;gas=up.vent;if(gas)loose=keep|LOOSE}   // what is left of a liquid or a breakdown settles
     else if(m.down&&T<=m.down.at){to=m.down.to;loose=keep|LOOSE}   // what sets hard in mid air drops
     if(to===null)return false;
     S.events.push({rule:'phase',from:ids[i],to:MAT[to],bFlags:flags[i],i});
     become(x,y,z,to,loose,T);
+    if(gas)vent(i,x,y,z,gas);
     return true;
   };
   // water standing on mud: find dry soil a little way through it
@@ -111,13 +125,14 @@ export function createSim(grid,{seed=1,budget=9000}={}){
   // returns true if the cell changed; sets `waiting` when a rule could still fire later
   let waiting=false;
   const react=(i,x,y,z,id)=>{
-    if(!REACTIVE[id])return false;
+    if(!REACTIVE[id]&&!chemOf(id))return false;
     for(let d=0;d<6;d++){
       const nx=d===0?x+1:d===1?x-1:x,ny=d===2?y+1:d===3?y-1:y,nz=d===4?z+1:d===5?z-1:z;
       if(nx<0||ny<0||nz<0||nx>=sx||ny>=sy||nz>=sz)continue;
       const j=nx+sx*(nz+sz*ny),other=ids[j];
-      if(!REACTIVE[other])continue;
-      const p=PAIRS.get(id*65536+other);
+      if(!other)continue;
+      let p=REACTIVE[id]&&REACTIVE[other]?PAIRS.get(id*65536+other):null;
+      if(!p&&chemOf(id)&&chemOf(other))p=rulePair(id,other);
       if(!p)continue;
       const r=p.r;
       if(r.minT&&temp[i]<r.minT&&temp[j]<r.minT)continue;
@@ -132,8 +147,11 @@ export function createSim(grid,{seed=1,budget=9000}={}){
         if(rnd()>0.25)continue;   // soaked through: what is left creeps away slowly
       }
       S.events.push({rule:r.id,aFlags:flags[ai],bFlags:flags[bi],i:bi});
-      become(bx,by,bz,r.to[1],flags[bi]&LOOSE,r.heat);
-      become(ax,ay,az,r.to[0],flags[ai]&LOOSE,r.heat);
+      // what a rule sets solid out of a liquid or a gas drops instead of hanging there
+      const keep=(c,to)=>(flags[c]&LOOSE)|(r.auto&&MATERIALS[MAT[to]].phase==='solid'&&MATERIALS[ids[c]].phase!=='solid'?LOOSE:0);
+      const ka=keep(ai,r.to[0]),kb=keep(bi,r.to[1]),hot=r.auto?Math.max(temp[ai],temp[bi]):null;
+      become(bx,by,bz,r.to[1],kb,r.heat??(hot>AMBIENT+NEAR?hot:null));
+      become(ax,ay,az,r.to[0],ka,r.heat??(hot>AMBIENT+NEAR?hot:null));
       return true;
     }
     return false;
@@ -184,11 +202,24 @@ export function createSim(grid,{seed=1,budget=9000}={}){
     }
     return false;
   };
+  // bare metal tarnishes too slowly to stay in the active set: it is remembered here and looked at once a second
+  const dull=new Set();
+  const bare=(i,x,y,z)=>neighbors(i,x,y,z).some(j=>j>=0&&!ids[j]);
+  const tarnish=()=>{
+    for(const i of dull){
+      const t=ids[i]&&tarnishOf(ids[i]),[x,y,z]=grid.xyz(i);
+      if(!t||!bare(i,x,y,z)){dull.delete(i);continue}
+      if(rnd()>=1-Math.exp(-t.rate))continue;
+      become(x,y,z,t.to,flags[i]);dull.delete(i);
+    }
+  };
+  let dullAt=1;
   const visit=i=>{
     const id=ids[i];
     if(id===AIR)return;
     const m=MATERIALS[id],y=i/Y|0,rest=i-y*Y,z=rest/sx|0,x=rest-z*sx;
     waiting=false;
+    if(dull.size<DULL_CAP&&tarnishOf(id)&&bare(i,x,y,z))dull.add(i);
     let hot=false;
     if(m.heat==null&&temp[i]!==AMBIENT&&change(i,x,y,z,m))return;
     if(react(i,x,y,z,id))return;
@@ -239,6 +270,8 @@ export function createSim(grid,{seed=1,budget=9000}={}){
     S.acc=Math.min(S.acc+dt,tick*2);
     let done=0;
     while(S.acc>=tick-1e-9){S.acc-=tick;done+=S.tickOnce()}
+    dullAt-=dt;
+    if(dullAt<=0){tarnish();dullAt=1}
     S.settleAt-=dt;
     if(S.settleAt<=0&&grid.loosened.length){grid.settle();S.settleAt=0.3}
     S.processed=done;

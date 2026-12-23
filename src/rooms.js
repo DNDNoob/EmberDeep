@@ -237,6 +237,7 @@ class RoomGTAOPass extends GTAOPass {
     this.scene.traverseVisible(object=>{
       if(object.isSprite) object.visible=false;
       if(!object.isMesh) return;
+      if(object.userData.noAO){object.visible=false;return}   // far or tiny scenery a room keeps out of the occlusion pass
       const materials=Array.isArray(object.material)?object.material:[object.material];
       // Glass and other overlays must let the surfaces behind them contribute.
       if(!materials.some(m=>m.visible&&!m.transparent&&m.depthTest&&m.depthWrite)) object.visible=false;
@@ -1650,7 +1651,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   A.snap=()=>cur&&cur.snap&&!A.watching?cur.snap():null;
   A.start=(kind,cb,seed,prepared)=>{   // prepared: content a lobby station made ahead of the visit (see lobbyOnly in src/door-rooms/)
     if(A.active)A.abort();
-    const st=!prepared&&seed!==undefined?preloaded.get(preloadId(kind,seed)):null;
+    const st=!prepared&&seed!==undefined?fresh(kind,seed):null;
     if(st){
       // walked into a room that was built ahead: show its scene, put the camera back as the build left it, and pass on what it held back
       preloaded.delete(st.id);
@@ -1674,6 +1675,13 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
      the shared camera is saved after each build and put back when that room is entered. See "Preloading" in docs/strange-doors.md. */
   const preloaded=new Map(),preloadId=(kind,seed)=>kind+'|'+(seed>>>0);
   A.preloadHits=0;
+  // the preloaded room for this kind and seed, unless it has gone stale since it was built (S.stale: something it was built for has changed,
+  // like a run becoming shared); a stale one is thrown away
+  const fresh=(kind,seed)=>{
+    const st=preloaded.get(preloadId(kind,seed));
+    if(st&&st.cur.stale?.()){dropPreload(st);return null}
+    return st||null;
+  };
   const cameraState=()=>({fov:cam.fov,near:cam.near,far:cam.far,zoom:cam.zoom,p:cam.position.clone(),q:cam.quaternion.clone(),order:cam.rotation.order});
   function putCamera(c){
     cam.fov=c.fov;cam.near=c.near;cam.far=c.far;cam.zoom=c.zoom;cam.position.copy(c.p);cam.rotation.order=c.order;cam.quaternion.copy(c.q);
@@ -1725,7 +1733,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // the room cannot be preloaded right now. Nothing is built while a room is open.
   A.preload=(kind,seed)=>{
     if(A.active||!A.preloadable(kind)||!Number.isFinite(seed))return null;
-    const id=preloadId(kind,seed),have=preloaded.get(id);
+    const id=preloadId(kind,seed),have=fresh(kind,seed);
     if(have)return have;
     ensureComposer();
     const st={id,kind,seed:seed>>>0,scene:new THREE.Scene(),group:new THREE.Group(),hooks:[],held:[],cam:null,cur:null,ok:false,dropped:false,at:performance.now()};
@@ -1746,7 +1754,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     return st;
   };
   // is this room built ahead and warmed? ('built' when it is built but its shaders are still compiling)
-  A.preloadState=(kind,seed)=>{const st=preloaded.get(preloadId(kind,seed));return !st?'':st.warm?'ready':'built'};
+  A.preloadState=(kind,seed)=>{const st=fresh(kind,seed);return !st?'':st.warm?'ready':'built'};
   A.preloadWait=(kind,seed)=>preloaded.get(preloadId(kind,seed))?.ready||Promise.resolve();
   // drop every preloaded room that is not wanted any more (keep: a set of kind|seed ids from A.preloadKey); none when keep is empty
   A.preloadKey=preloadId;

@@ -48,6 +48,7 @@ export {smoothstep};
 /* ---------- seeded noise ---------- */
 let SEED = 1337;
 export const setSeed = s => { SEED = s | 0; };
+export const getSeed = () => SEED;   // to put the seed back after a synchronous build
 function hash(ix, iy, iz) {
   let h = Math.imul(ix, 374761393) ^ Math.imul(iy, 668265263) ^ Math.imul(iz, 1274126177) ^ SEED;
   h = Math.imul(h ^ (h >>> 13), 1274126177);

@@ -3,7 +3,7 @@
 // when the panorama was painted (from the cloud's own height), while the next panorama is painted from the clouds' new places and melts in.
 // The view, the water and the ambient light all read the result. Kilometers inside this file.
 import * as THREE from 'three';
-import {Pass,rt,HEAD} from './gpu.js';
+import {settled,Pass,rt,HEAD} from './gpu.js';
 
 export const SUN_E=4;   // sunlight on a white wall facing it, before the air takes its share
 // panorama lookup shared by every shader: azimuth across, square root of elevation up (more pixels near the horizon)
@@ -211,7 +211,7 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
     show('A',ready?B:A);show('B',A);S.fade=ready?0:1;C.uMix.value=S.fade;ready=true;
     const k=C.uMix.value;C.uMix.value=1;carry();pX.render(renderer,sm);C.uMix.value=k;if(!(S.fade<1))pX.render(renderer,env);
     const px=new Float32Array(64*32*4);
-    if(later)S.reading=renderer.readRenderTargetPixelsAsync(sm,0,0,64,32,px).then(()=>{if(!gone)project(px)}).catch(()=>{});else{renderer.readRenderTargetPixels(sm,0,0,64,32,px);project(px)}
+    if(later)S.reading=settled(renderer).then(()=>gone?null:renderer.readRenderTargetPixelsAsync(sm,0,0,64,32,px)).then(()=>{if(!gone)project(px)}).catch(()=>{});else{renderer.readRenderTargetPixels(sm,0,0,64,32,px);project(px)}
     return true;
   };
   const show=(k,s)=>{C['t'+k].value=s.c.textures[0];C['tH'+k].value=s.h.texture;C['tS'+k].value=s.s.texture};

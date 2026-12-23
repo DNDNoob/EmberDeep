@@ -36,8 +36,9 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     end=()=>{if(!was.on)return;was.on=false;renderer.autoClear=was.auto;renderer.toneMapping=was.tone;renderer.setClearColor(was.color,was.alpha);renderer.setRenderTarget(was.target)};
   // a breath in the middle of building: the renderer goes back to the game meanwhile
   const ease=async()=>{end();await breathe(0.5,'plants');begin()};
-  // compile the full-screen passes made so far without holding up the page
-  const compile=async()=>{if(!renderer.compileAsync)return;const c=new THREE.OrthographicCamera(),L=[];for(const p of livePasses()){if(p.warm)continue;p.warm=true;L.push(renderer.compileAsync(p.scene,c).catch(()=>{}))}end();await Promise.all(L);begin()};
+  // compile the full-screen passes made so far without holding up the page. A shader is built differently for the screen and for a picture, so
+  // aim at a picture as the passes do, or everything prepared here is thrown away and built again on first use
+  const compile=async()=>{if(!renderer.compileAsync)return;const c=new THREE.OrthographicCamera(),L=[],into=rt(4,4);renderer.setRenderTarget(into);for(const p of livePasses()){if(p.warm)continue;p.warm=true;L.push(renderer.compileAsync(p.scene,c).catch(()=>{}))}end();await Promise.all(L);into.dispose();begin()};
   begin();
   const light=W.light=createLight(Q.shadow),U=light.U,maps=W.maps=terrainMaps(T);
   const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:5});
@@ -53,6 +54,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   U.uEnv.value=sky.env.texture;
   end();const life=W.life=await scatter(T,maps,{seed,density:Math.min(1,Q.plants+0.15),tick:()=>breathe(0.5,'plants')});await breathe(0.5,'plants');begin();
   const plants=W.plants=createPlants(renderer,{light,maps,textures:tex,items:life.items,quality:Q.plants,scene,shadowScene});
+  await compile();ocean.paint();await ease();plants.paint();await ease();
   {let i=0;for(const _ of plants.build()){void _;end();await breathe(0.5+0.25*Math.min(1,i++/120),'plants');begin()}}
   W.beforeShadow=(i,c)=>plants.shadow(i,c);W.beforeView=c=>plants.view(c,eye);
   await ease();const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene});await ease();const props=W.props=createProps({light,maps,textures:tex,T,scene,shadowScene,wet});await ease();const fauna=W.fauna=createFauna({light,T,scene,wet,life});await ease();const herds=W.herds=createHerds({light,T,scene,shadowScene,wet});await ease();const cave=W.cave=createCave({light,textures:tex,maps,cave:inside,scene,shadowScene,wet});
@@ -103,7 +105,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     // sun shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
     for(let i=0;i<4&&!sealed;i++){
-      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%2===0:W.frame%5===1)))continue;
+      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%(Q.plants<0.5?4:2)===0:W.frame%(Q.plants<0.5?9:5)===1)))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);W.beforeShadow?.(i,c,light);renderer.render(shadowScene,c);
     }
@@ -124,7 +126,12 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   // on its own into a tiny picture, so walking in does not stall.
   W.warm=async cam=>{
     begin();post.resize(320,180);const tiny=rt(4,4,{depthBuffer:true}),jobs=[];
-    if(renderer.compileAsync){for(const s of [scene,shadowScene,wet,...livePasses().map(p=>p.scene)]){renderer.setRenderTarget(s===shadowScene?light.target:post.T.A);jobs.push(renderer.compileAsync(s,cam).catch(()=>{}));if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}}end();await Promise.all(jobs);begin()}
+    if(renderer.compileAsync){
+      const add=(what,into,target)=>{renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(what,cam,into).catch(()=>{}))},rest=async()=>{if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}};
+      // one material at a time: a whole scene in one call holds the page for most of a second
+      for(const s of [scene,shadowScene,wet]){const seen=new Set(),L=[];s.traverse(m=>{if(m.isMesh&&!seen.has(m.material)){seen.add(m.material);L.push(m)}});for(const m of L){add(m,s,s===shadowScene?light.target:post.T.A);await rest()}}
+      for(const p of livePasses()){add(p.scene,null,post.T.A);await rest()}
+      add(post.last,null,null);end();await Promise.all(jobs);begin()}
     const L=9,eyeL=cam.layers.mask;
     for(const s of [scene,shadowScene,wet]){const list=[];s.traverse(m=>{if(m.isMesh)list.push(m)});
       for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;end();await breathe(0.99,'sky');begin()}}

@@ -18,8 +18,13 @@ import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
 import {logCabinModel} from './cabin.js';
 import {CABIN_PROPS,cabinPropModel,cabinPassageModel,cabinDecoyModel,cabinRoomModel,cabinHatchModel} from './cabin-rooms.js';
+import * as VM from './voxel-made.js';
 import * as W from './factory.js';
+import {stone,glow} from '../lib/materials.js';
+import * as L from './landscape.js';
 import * as V from './voxel.js';
+import * as M from './hamlet.js';
+import {hamletRemainsModel} from './hamlet-remains.js';
 import {tropicalModel} from './tropical.js';
 import {islandProp} from './island-props.js';
 import {islandAnimal} from './island-life.js';
@@ -124,6 +129,10 @@ export const ASSETS = {
   daisy:    prop('daisy', 'daisy'),
   forestfir:  {group: 'prop', build: () => P.forestProp('fir', FOREST_LOOK), note: 'Dark Forest fir: the fir restyled dark and muted by a forest look, lean LOD budgets'},
   forestsnag: {group: 'prop', build: () => P.forestProp('snag', FOREST_LOOK), note: 'Dark Forest snag, same treatment'},
+  'cave-spike':    {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveSpike(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'stalagmite (flip it for a stalactite), height 1; The Great Caverns'},
+  'cave-column':   {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveColumn(seed), stone({color: 0x7a6a5c, flatShading: true})), note: 'floor-to-ceiling stone column, height 1; The Great Caverns'},
+  'cave-crystals': {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveCrystals(seed), glow({color: 0x66d8e8})), note: 'glowing crystal cluster, height 1; The Great Caverns'},
+  'glass-tree': {group: 'prop', build: ({variant = 0, seed = 1} = {}) => P.glassTreeModel({kind: P.GLASS_TREE_KINDS[variant % 4], seed, hue: ['aqua', 'lilac', 'ice', 'mint'][variant % 4]}), note: 'Glass Forest tree of cut crystal with its bed of shards: variant 0 birch, 1 spire, 2 willow, 3 sapling; pose(t,{glint})'},
   orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
   hoverbike: {group: 'prop', build: () => B.hoverbikeModel(), note: 'rideable hoverbike for surface exploration after exiting the ship; pose(t,{speed,hover})'},
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),
@@ -142,7 +151,9 @@ export const ASSETS = {
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   'room-builder-door': {group: 'prop', build: (o = {}) => R.roomBuilderDoorModel(o), note: 'the lobby Room Builder door: stone surround, wooden leaf with handle, a status lamp, a screen mount and a threshold; pose(t,{state:\'idle\'|\'building\'|\'ready\'}); setLamp(state) (src/assets/room-door.js)'},
   'voxel-workbench': {group:'prop',build:()=>VX.voxelWorkbenchModel(),note:'workbench built of little cubes with a pixel-lettered recipe board; userData.show({rows,selected,lines})'},
-  'voxel-club': {group:'prop',build:()=>VX.voxelClubModel(),note:'knobbly wooden club built of little cubes; grip at the origin'},
+  'voxel-object': {group:'prop',build:()=>VM.voxelObjectModel(),note:'anything built from little blocks of any material, grip at the origin; userData.fill(cells,{size,grip,liquid,burning})'},
+  'voxel-shaping-bench': {group:'prop',build:()=>VM.voxelShapingBenchModel(),note:'table with a 10x10x10 block volume and a pixel board of pads; userData.pick(origin,dir,cells), show({cells,aim,hand,stats,lines})'},
+  'voxel-pouch': {group:'prop',build:()=>VM.voxelPouchModel(),note:'open tray of up to six heaps or objects with pixel labels; userData.show({items,cursor,page,pages})'},
   'voxel-handful': {group:'prop',build:()=>VX.voxelHandfulModel(),note:'heap of little cubes held in a hand; userData.fill(color,0..1)'},
   'voxel-element-table': {group:'prop',build:()=>VX.voxelElementTableModel(),note:'periodic table wall chart, 3.6 m, pixel-drawn; userData.pick(origin,dir) -> {dist,z}, userData.show({aim})'},
   'voxel-crucible': {group:'prop',build:()=>VX.voxelCrucibleModel(),note:'crucible on a stand with a slate and FUSE / EMPTY pads; userData.pick, show({formula,result,hand,aim}), fill(color,0..1)'},
@@ -169,7 +180,32 @@ export const ASSETS = {
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
+  // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
+  cottage: {group:'prop',build:(o={})=>M.cottageModel({storeys:(o.variant|0)%2+1,roof:['thatch','slate'][(o.variant|0)>>1&1],...o}),note:'crooked half-timbered cottage (jetty, thatch or slate, shutters, door); pose(t,{lit,shutters,door}); smithy:true adds an open forge'},
+  chapel: {group:'prop',build:(o={})=>M.chapelModel(o),note:'enterable stone chapel with bell tower, pews, altar and stained glass; pose(t,{lit,ring})'},
+  'lamp-post': {group:'prop',build:()=>M.lampPostModel(),note:'wrought-iron street lamp; userData.head; pose(t,{lit})'},
+  'well-house': {group:'prop',build:()=>M.wellHouseModel(),note:'stone well under a little shingled roof'},
+  'arch-gate': {group:'prop',build:()=>M.gateModel(),note:'plank door in a stone arch with a warm pane; pose(t,{open})'},
+  'dry-stone-wall': {group:'prop',build:(o={})=>M.stoneWallModel({length:3,...o}),note:'dry-stone wall along x; length, seed'},
+  'hay-cart': {group:'prop',build:(o={})=>M.cartModel(o),note:'two-wheeled hay cart; seed'},
+  'village-barrels': {group:'prop',build:(o={})=>M.barrelsModel(o),note:'coopered barrels and a sack; seed'},
+  'bread-table': {group:'prop',build:(o={})=>M.marketTableModel(o),note:'market table with loaves and pumpkins; seed'},
+  'washing-line': {group:'prop',build:(o={})=>M.washingLineModel(o),note:'two posts and sagging laundry; pose(t,{wind})'},
+  scarecrow: {group:'prop',build:(o={})=>M.scarecrowModel(o),note:'straw scarecrow in a patched coat; seed'},
+  signpost: {group:'prop',build:(o={})=>M.signpostModel(o),note:'leaning wooden signpost with carved arrow boards (no lettering)'},
+  'obsidian-sword': {group:'prop',build:()=>M.obsidianSwordModel(),note:'knapped obsidian sword, gold and leather hilt, grip at origin; pose(t,{glint})'},
+  villager: {group:'character',build:(o={})=>M.villagerModel({role:'baker',...o}),note:'sculpted storybook villager (smith, baker, farmer, widow, priest, boy, girl); pose(t,{speed,state,fallen,scared,attack})'},
+  'hamlet-remains': {group:'prop',build:(o={})=>hamletRemainsModel(o),note:'a lost villager\'s hat in a drift of straw (role picks the hat)'},
+  'night-thing': {group:'creature',build:()=>M.nightThingModel(),note:'the hamlet night thing; pose(t,{speed,state,attack,fallen,limbs,flinch}); userData.limbs'},
+  'night-thing-limb': {group:'prop',build:(o={})=>M.nightThingLimb(['armL','armR','legL','legR'][(o.variant|0)%4]),note:'a severed night thing limb lying on the ground; pose(t,{twitch})'},
 };
+
+// open-country scenery (landscape.js)
+ASSETS['mountain-range']={group:'prop',build:(o={})=>L.mountainRangeModel(o),note:'snowy ridgelines that ride with the camera as a horizon backdrop; Still Wood, High Meadow'};
+ASSETS['sky-dome']={group:'prop',build:(o={})=>L.skyDomeModel(o),note:'daytime sky with sun and drifting clouds, a backdrop; High Meadow'};
+ASSETS['grass-tuft']={group:'prop',build:(o={})=>L.grassTuftModel(o),note:'a light clump of meadow grass for instancing (daylit, sways)'};
+ASSETS['flower-tuft']={group:'prop',build:(o={})=>L.flowerTuftModel(o),note:'a patch of small wildflowers of one color for instancing (daylit, sways)'};
+ASSETS.butterfly={group:'creature',build:(o={})=>L.butterflyModel(o),note:'a tiny butterfly; pose(t,{speed}) flaps; High Meadow scenery, harmless'};
 
 // furnishings (furnishings.js): the room builder's set dressing, one entry each
 for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};

@@ -8,6 +8,10 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-23',title:'Someone has been fixing up the old cabin',body:'The old cottage in the still wood is gone, and a log cabin stands in its place with the lamps lit. It looks like a fine spot to get in out of the trees. Do wipe your feet.'},
+  {date:'2026-12-23',title:'Smoother sailing to the warm place',body:'The game no longer freezes for a few seconds the first time it gets a certain sunny place ready. It runs a little lighter too, and what glitters there glitters better.'},
+  {date:'2026-12-23',title:'Three new places below',body:'Deeper down you may find vast echoing caverns, a shimmering forest of glass where it is easy to lose your way, and a quiet meadow under open sky. Take your time looking around.'},
+  {date:'2026-12-23',title:'Bring your own pieces',body:'Behind the door of tiny pieces, what you break is yours to keep and look through, and there is a new place to put it back together. Things there also come apart with more weight to them, so watch what is standing over your head. Bring friends, too: what one of you does in there, the others can see.'},
+  {date:'2026-12-23',title:'The little village, rebuilt',body:'The strange door into the little village leads somewhere new: crooked timber houses, a chapel, a real sunset and neighbors with places to be. Get there before dark, and keep your eyes open.'},
   {date:'2026-12-23',title:'The warm place has grown',body:'The sunny spot behind one of the strange doors is livelier now. The clouds move, the wildlife has moved in, and there is a good deal more to it than the beach. Bring comfortable shoes.'},
   {date:'2026-12-23',title:'Somewhere warm',body:'Somewhere behind one of the strange doors there is now sunshine. It has its own sky, sea and weather, and it is the prettiest place we have built so far. Set your graphics quality as high as your computer likes, and take your time.'},
   {date:'2026-12-23',title:'Crouching with Ctrl is safer',body:'Crouching with Ctrl while you walk no longer closes the game without asking first. You can also hold X to crouch.'},

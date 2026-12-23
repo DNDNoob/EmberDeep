@@ -17,6 +17,8 @@ import {createCabins,cabinSite,cabinWorld} from './stillwood-cabin.js';
 import {heightGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
 import {clamp,lerp} from './lib/math.js';
 import {HASH21,VNOISE2} from './lib/glsl.js';
+import {hash2,valueNoise2 as vnoise} from './lib/rng.js';
+import {mountainRing} from './assets/landscape.js';
 export {heightGrid,domeGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
 
 const EYE=1.6;
@@ -223,18 +225,9 @@ export function pondSpawnAt({seed,index,x,z,yaw,ponds=[],cottages=[]}){
   return {x:q(px),z:q(pz),r:q(r),i:index,fx:q(x),fz:q(z)};
 }
 
-function hash2(x,z,seed){
-  let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^(seed|0);
-  h=Math.imul(h^(h>>>13),1274126177);
-  return ((h^(h>>>16))>>>0)/4294967296;
-}
 // ---- hills: a smooth seeded height field, flattened round the spawn and into a basin under every pond (same maths runs in the ground shader) ----
 export const HILL={amp1:4.6,len1:64,amp2:1.3,len2:30,flat0:5,flat1:14,pondFlat0:1.5,pondFlat1:9,dish:0.35,rag:1.6};
 const sstep01=t=>{t=t<0?0:t>1?1:t;return t*t*(3-2*t)};
-function vnoise(u,v,s){
-  const iu=Math.floor(u),iv=Math.floor(v),fu=sstep01(u-iu),fv=sstep01(v-iv);
-  return lerp(lerp(hash2(iu,iv,s),hash2(iu+1,iv,s),fu),lerp(hash2(iu,iv+1,s),hash2(iu+1,iv+1,s),fu),fv);
-}
 // terrain before any pond is carved in (the level a pond is set at)
 export function terrainRaw(x,z,seed){
   const h=(vnoise(x/HILL.len1,z/HILL.len1,seed^0x7a11)-0.5)*2*HILL.amp1+(vnoise(x/HILL.len2,z/HILL.len2,seed^0x3c9d)-0.5)*2*HILL.amp2;
@@ -483,39 +476,6 @@ function makeDoor(){
   const light=new THREE.PointLight(0xd8ffc8,1.4,7,2);
   light.position.set(0,1.3,0.3);root.add(light);
   return root;
-}
-
-// ---- distant mountains: a few concentric skirts of seeded ridgelines that ride along with the camera (never reachable) ----
-// Each ring is a strip with vertex colors only: fog at the foot, rock/green in the middle, a pale cap on the tallest peaks.
-// Farther rings are paler (atmospheric perspective) and blend toward the sky/fog color.
-const MTN={layers:[{r:126,h:58,base:16,f:0.5,rock:0x6b8a8c,cap:0.8,k:2.3},{r:116,h:42,base:10,f:0.32,rock:0x4f7468,cap:0.4,k:3.1},{r:106,h:24,base:6,f:0.16,rock:0x3d5f50,cap:0,k:4.3}],cols:120,drop:-24};
-function mountainRing(seed,fogHex){
-  const fog=new THREE.Color(fogHex),snow=new THREE.Color(0xf2f6f4),C=MTN.cols,pos=[],col=[],idx=[],tmp=new THREE.Color(),tmp2=new THREE.Color();
-  const put=(x,y,z,c)=>{pos.push(x,y,z);col.push(c.r,c.g,c.b)};
-  const fbm=(a,k,s)=>{const u=Math.cos(a)*k,v=Math.sin(a)*k;return vnoise(u,v,s)*0.55+vnoise(u*2.1+7,v*2.1,s^0x55)*0.3+vnoise(u*4.3,v*4.3+3,s^0x2a)*0.15};
-  MTN.layers.forEach((L,li)=>{
-    const rock=new THREE.Color(L.rock).lerp(fog,L.f),foot=fog.clone().lerp(rock,0.45);
-    const row=[];
-    for(let j=0;j<=C;j++){
-      const aa=(j%C)/C*Math.PI*2;
-      const n=fbm(aa,L.k,seed^(li*977+0x6d)),m=fbm(aa,L.k*0.5,seed^(li*31+0x1f));
-      const pk=Math.pow(clamp((n*0.7+m*0.5-0.28)*1.55,0,1),1.35);
-      const h=L.base+pk*(L.h-L.base)+(vnoise(Math.cos(aa)*40,Math.sin(aa)*40,seed^li)-0.5)*1.3;
-      row.push({x:Math.cos(aa)*L.r,z:Math.sin(aa)*L.r,h,capA:clamp((h-L.h*0.62)/(L.h*0.3),0,1)*L.cap});
-    }
-    const b0=pos.length/3;
-    for(const q of row){
-      put(q.x,MTN.drop,q.z,fog);
-      put(q.x,q.h*0.12,q.z,foot);
-      put(q.x,q.h*(1-0.1-q.capA*0.2),q.z,rock);
-      tmp2.copy(rock).lerp(snow,q.capA*0.9);put(q.x,q.h,q.z,tmp2);
-    }
-    for(let j=0;j<C;j++)for(let r=0;r<3;r++){const a=b0+j*4+r,b=a+4;idx.push(a,a+1,b,b,a+1,b+1)}
-  });
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);
-  const m=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide,depthWrite:false,depthTest:false,toneMapped:true});
-  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=-10;
-  return mesh;
 }
 
 export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=7}){

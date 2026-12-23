@@ -22,7 +22,7 @@ const WVS=`in float aLow;out vec3 vP,vN;void main(){vP=position;vN=normal;gl_Pos
 const WFS=`${HOLE_GLSL}${NOISE}${LIGHT}${CAVE_LIGHT}${LAVA}${GROUND_GLSL}
 uniform sampler2DArray tCol,tNor;in vec3 vP,vN;
 void main(){
-  vec3 p=vP;vec2 tc=p.xz-vec2(${F(THROAT.x)},${F(THROAT.z)});float tr=length(tc);if(p.y>groundH(p.xz)+0.02&&(tr>${F(THROAT.R-0.5)}||tr<0.0))discard;
+  vec3 p=vP;vec2 tc=p.xz-vec2(${F(THROAT.x)},${F(THROAT.z)});float tr=length(tc);if(p.y>groundH(p.xz)+0.05)discard;
   vec3 N=normalize(vN),V=uCamPos-p;float dist=length(V);V/=dist;
   vec3 w=pow(abs(N),vec3(5.0));w/=w.x+w.y+w.z;float shaft=smoothstep(17.0,12.5,tr);
   const int R=${LAYER.rock};float s=3.6,q=0.95;vec2 X=p.zy,Y=p.xz,Z=p.xy;
@@ -43,7 +43,7 @@ void main(){
   float fl=smoothstep(0.72,0.95,N.y);al=mix(al,al*0.6+vec3(0.045,0.036,0.030)*(0.5+h),fl*0.7);ro=mix(ro,0.95,fl*0.6);
   al*=mix(1.0,0.55,wet);ro=mix(ro,0.24,wet*(0.55+0.45*(1.0-h)));
   vec3 gd;vec4 g=caveGlow(p+N*1.15,gd);float gl=min(length(gd),1.0);vec3 D=gl>0.01?gd/gl:N;
-  float sky=clamp(g.a,0.0,1.0),sun=0.0;gP=p;if(sky>0.004)sun=dot(N,uSunDir)>-0.2?sunVis(p,N,ign(gl_FragCoord.xy))*cloudShade(p):0.0;
+  float sky=clamp(g.a,0.0,1.0),sun=0.0;gP=p;if(sky>0.004)sun=dot(N,uSunDir)>-0.2?sunVis(p+N*clamp(dist*0.07,0.4,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,ign(gl_FragCoord.xy))*cloudShade(p)*smoothstep(-0.02,0.22,dot(N,uSunDir)):0.0;gP=p;
   vec3 c=shade(al,Nd,V,ro,0.04,ao*sky*0.85,sun*smoothstep(0.004,0.02,sky));
   float nd=dot(Nd,D),face=mix(1.0,max(0.12,0.42+0.95*nd),smoothstep(0.02,0.35,gl));vec3 H=normalize(D+V);float spc=min(ggx(max(dot(Nd,H),0.0),max(ro*ro,0.05)),8.0)*max(nd,0.0)*(0.05+0.95*pow(1.0-max(dot(V,H),0.0),5.0))*smoothstep(0.02,0.25,gl);
   c+=g.rgb*(al*face*ao+spc*0.55+0.035*wet*pow(1.0-max(dot(Nd,V),0.0),4.0));
@@ -65,7 +65,9 @@ const CFS=`${NOISE}${LIGHT}${CAVE_LIGHT}in vec3 vP,vN,vL;in float vT;flat in vec
   vec3 k=vI.x<0.5?${f3(GLOW.cyan)}:vI.x<1.5?${f3(GLOW.violet)}:${f3(GLOW.rose)};float nv=max(dot(N,V),0.0),fr=pow(1.0-nv,4.0);
   // clouds and cracks inside the stone, seen a little way in
   vec3 q=vL*9.0-refract(-V,N,0.65).yzx*1.7;float inn=in2(q.xy*1.3+vI.y*31.0)*0.6+in2(q.yz*2.9+7.0)*0.4,vein=smoothstep(0.07,0.0,abs(in2(q.zx*1.1+3.0)-0.5));float pulse=0.92+0.08*sin(uTime*0.7+vI.y*30.0);
-  float body=mix(1.35,0.30,smoothstep(0.0,0.85,vT))+0.5*smoothstep(0.80,1.0,vT);inn=smoothstep(0.25,0.85,inn);vec3 deep=pow(k,vec3(1.6));vec3 c=(mix(deep*0.16,k*1.15,inn*inn)*body+deep*body*0.25+vein*mix(k,vec3(1.0),0.35)*0.8)*pulse*mix(0.6,1.25,nv);
+  float body=mix(1.35,0.30,smoothstep(0.0,0.85,vT))+0.5*smoothstep(0.80,1.0,vT);inn=smoothstep(0.25,0.85,inn);vec3 deep=pow(k,vec3(1.6));// flat planes deep in the stone catch the light one at a time
+  vec3 pl=floor(q*1.9+0.35*sin(q.yzx*1.7));float glint=pow(ih(pl.xy+pl.z*17.0+vI.y*5.0),3.0);
+  vec3 c=(mix(deep*0.05,k*0.72,inn*inn)*body+deep*body*0.16+deep*glint*0.85+vein*mix(k,vec3(1.0),0.35)*0.55)*pulse*mix(0.45,1.25,nv);c*=mix(0.35,1.0,smoothstep(0.02,0.24,vT));
   vec3 R=reflect(-V,N),gd;vec4 g=caveGlow(vP+N*0.7,gd);float sp=pow(max(dot(R,normalize(gd+N*0.2)),0.0),24.0);c+=g.rgb*(0.05+0.55*fr+sp*1.2)+mix(k,vec3(1.0),0.5)*0.5*pow(max(dot(R,normalize(vec3(sin(vI.y*40.0),0.7,cos(vI.y*23.0)))),0.0),30.0)*0.9;
   o=vec4(min(caveAir(c,vP,V,dist),vec3(60.0)),1.0);}`;
 // glow-worms: iA = where the thread is tied and its length; every thread is a string of droplets with the light at the top
@@ -103,12 +105,12 @@ export function createCave({light,textures,maps,cave,scene,shadowScene,wet}){
   // the walls go in as a few pieces, so the ones out of view are skipped
   const pos=new THREE.BufferAttribute(cave.mesh.P,3),nor=new THREE.BufferAttribute(cave.mesh.N,3),bins=new Map(),P=cave.mesh.P,I=cave.mesh.I;
   for(let i=0;i<I.length;i+=3){const a=I[i]*3,k=P[a]>10&&P[a+2]<-44?'t'+Math.floor(P[a+1]/22):P[a+1]>45?'w':P[a+2]>-8?'a':P[a+2]>-33?'b':'c';let b=bins.get(k);if(!b)bins.set(k,b=[]);b.push(I[i],I[i+1],I[i+2])}
-  const wall=mat(WVS,WFS),dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+LVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+GROUND_GLSL+`in vec3 vP;void main(){if(vP.y>groundH(vP.xz)+0.02&&length(vP.xz-vec2(${F(THROAT.x)},${F(THROAT.z)}))>${F(THROAT.R-0.5)})discard;o=vec4(1.0);}`,uniforms:U,side:THREE.DoubleSide});
+  const wall=mat(WVS,WFS),dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+LVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+GROUND_GLSL+`in vec3 vP;void main(){if(vP.y>groundH(vP.xz)+0.05)discard;o=vec4(1.0);}`,uniforms:U,side:THREE.DoubleSide});
   for(const b of bins.values()){const g=new THREE.BufferGeometry();g.setAttribute('position',pos);g.setAttribute('normal',nor);g.setIndex(new THREE.BufferAttribute(new Uint32Array(b),1));let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;for(const v of b){const q=v*3;x0=Math.min(x0,P[q]);x1=Math.max(x1,P[q]);y0=Math.min(y0,P[q+1]);y1=Math.max(y1,P[q+1]);z0=Math.min(z0,P[q+2]);z1=Math.max(z1,P[q+2])}box(g,x0,y0,z0,x1,y1,z1);add(scene,g,wall,-2);add(shadowScene,g,dep)}
   {const g=new THREE.CircleGeometry(10.6,48);g.rotateX(-Math.PI/2);g.translate(THROAT.x,THROAT.lava,THROAT.z);add(scene,g,mat(LVS,LFS),-1)}
   const inst=(base,n,attrs,b)=>{const g=new THREE.InstancedBufferGeometry();for(const [k,a] of Object.entries(base.attributes))g.setAttribute(k,a);g.setIndex(base.index);for(const [k,a,s] of attrs)g.setAttribute(k,new THREE.InstancedBufferAttribute(a,s));g.instanceCount=n;return box(g,...b)};
   // crystals in three shapes
-  {const m=mat(CVS,CFS,{side:THREE.DoubleSide});for(let v=0;v<3;v++){const L=cave.crystals.filter((_,i)=>i%3===v),A=new Float32Array(L.length*4),B=new Float32Array(L.length*4);L.forEach((c,i)=>{A.set([c[0]-c[3]*0.06,c[1]-c[4]*0.06,c[2]-c[5]*0.06,c[6]],i*4);B.set([c[3],c[4],c[5],c[7]],i*4)});add(scene,inst(crystalCluster(v+1),L.length,[['iA',A,4],['iN',B,4]],[-30,5,-75,40,120,20]),m)}}
+  {const m=mat(CVS,CFS,{side:THREE.DoubleSide});for(let v=0;v<3;v++){const L=cave.crystals.filter((_,i)=>i%3===v),A=new Float32Array(L.length*4),B=new Float32Array(L.length*4);L.forEach((c,i)=>{A.set([c[0]-c[3]*0.12,c[1]-c[4]*0.12,c[2]-c[5]*0.12,c[6]],i*4);B.set([c[3],c[4],c[5],c[7]],i*4)});add(scene,inst(crystalCluster(v+1),L.length,[['iA',A,4],['iN',B,4]],[-30,5,-75,40,120,20]),m)}}
   const quad=(ks=[0])=>{const p=[],x=[];ks.forEach((k,i)=>{p.push(-1,-1,k,1,-1,k,1,1,k,-1,1,k);x.push(i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3)});const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));g.setIndex(x);return g},glow={transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor};
   {const L=cave.worms,A=new Float32Array(L.length*4),B=new Float32Array(L.length);L.forEach((w,i)=>{A.set(w.slice(0,4),i*4);B[i]=w[4]});add(scene,inst(quad([0,0.25,0.4,0.55,0.7,0.85,1]),L.length,[['iA',A,4],['iB',B,1]],[-28,8,-40,14,26,14]),mat(GVS,GFS,glow),5)}
   {const n=260,A=new Float32Array(n*4);for(let i=0;i<n;i++){const a=r()*6.283,q=Math.sqrt(r())*7;A.set([THROAT.x+Math.cos(a)*q,0,THROAT.z+Math.sin(a)*q,r()],i*4)}add(scene,inst(quad(),n,[['iA',A,4]],[10,9,-72,38,80,-42]),mat(PVS,PFS,glow),6)}
