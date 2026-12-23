@@ -1558,6 +1558,21 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  // a leaf stacked out of little blocks: sky over grass over soil, one block knocked loose
+  pixel:{
+    leaf(f,D){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.05,0.04,0.035,0]);
+      const r=doorRng(D,'pixel'),COLS=5,ROWS=10,cell=0.1;
+      for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+        const hole=row===6&&col===1,j=0.82+r()*0.36,z=(col-(COLS-1)/2)*cell,y=0.065+row*cell;
+        const p=row>6?[0.25,0.5,0.78]:row===6||row===5&&r()<0.4?[0.18,0.42,0.1]:row<2?[0.22,0.21,0.2]:[0.24,0.13,0.06];
+        if(!hole)slab(f,[0.042,y,z],[0.014+r()*0.012,cell*0.94,cell*0.94],[p[0]*j,p[1]*j,p[2]*j,0]);
+      }
+      slab(f,[0.09,0.04,-0.12],[0.07,0.07,0.07],[0.18,0.42,0.1,0]);
+      doorKnob(f,[0.8,0.66,0.3,4]);
+    },
+    glow:null
+  },
   // a door built of blocks: scalloped mint turf over banded terracotta earth with a shell or two, on a driftwood step
   blocks:{
     leaf(f,D){

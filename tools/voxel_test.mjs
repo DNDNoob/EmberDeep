@@ -1,0 +1,294 @@
+// node tools/voxel_test.mjs  -- the voxel engine (src/voxel/) and the valley built with it (src/pixel-valley.js), headless.
+import assert from 'node:assert/strict';
+import {createGrid,LOOSE,THROWN} from '../src/voxel/grid.js';
+import {createSim} from '../src/voxel/sim.js';
+import {MAT,MATERIALS,AIR,ELEMENT_MATERIAL} from '../src/voxel/materials.js';
+import {ELEMENTS,ELEMENT} from '../src/voxel/chem/elements.js';
+import {buildChunk} from '../src/voxel/mesh.js';
+import {raycast} from '../src/voxel/raycast.js';
+import {createVoxelBody} from '../src/voxel/collide.js';
+import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
+import {buildValley,createPack,createCrucible,voxelSize,RECIPES,CLUB_HITS,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
+import {mulberry32} from '../src/lib/rng.js';
+
+const VS=0.25;
+let passed=0;
+const test=(name,fn)=>{fn();passed++;console.log('ok  '+name)};
+// a small world with a bedrock floor
+const world=(sx=32,sy=24,sz=32,vs=VS)=>{const G=createGrid({sx,sy,sz,vs});G.fill(0,0,0,sx,1,sz,MAT.bedrock);G.recount();return G};
+const put=(G,x0,y0,z0,x1,y1,z1,name,flags=0)=>{const r=mulberry32(3);for(let y=y0;y<y1;y++)for(let z=z0;z<z1;z++)for(let x=x0;x<x1;x++)G.set(x,y,z,MAT[name],flags,r)};
+const tally=(G,name)=>G.ids.reduce((n,v)=>n+(v===MAT[name]),0);
+const run=(sim,seconds)=>{const events=[];for(let t=0;t<seconds;t+=1/30){sim.update(1/30);events.push(...sim.events.splice(0))}return events};
+const top=(G,x,z)=>{for(let y=G.sy-1;y>=0;y--)if(G.get(x,y,z))return y;return-1};
+
+test('water thrown onto dirt becomes mud, and the water is used up',()=>{
+  const G=world();G.fill(0,1,0,32,4,32,MAT.dirt);G.recount();
+  put(G,14,8,14,18,10,18,'water',THROWN);
+  const events=run(createSim(G,{seed:1}),6);
+  assert.ok(tally(G,'mud')>=16,'mud '+tally(G,'mud'));
+  assert.equal(tally(G,'water')+tally(G,'mud'),32,'each mud used one water');
+  assert.ok(events.some(e=>e.rule==='mud'&&(e.aFlags&THROWN)),'the thrown flag reaches the reaction');
+});
+
+test('sand falls and piles',()=>{
+  const G=world();
+  for(let k=0;k<6;k++)put(G,15,10+k*2,15,18,11+k*2,18,'sand');
+  const sim=createSim(G,{seed:2});run(sim,8);
+  assert.equal(tally(G,'sand'),54);
+  assert.ok(top(G,16,16)<=7,'peak '+top(G,16,16));
+  let cols=0;for(let x=0;x<32;x++)for(let z=0;z<32;z++)if(G.get(x,1,z)===MAT.sand)cols++;
+  assert.ok(cols>15,'spread over '+cols+' columns');
+  assert.equal(sim.pending(),0,'a resting pile sleeps');
+});
+
+// a tower with an arm reaching out 4 voxels (1 m) from it, then a chip taken near the joint
+const overhang=name=>{
+  const G=world();
+  G.fill(8,1,8,12,10,12,MAT[name]);G.fill(12,8,9,16,10,11,MAT[name]);G.recount();
+  const [x,y,z]=G.center(9,4,8);G.carve(x,y,z,0.2);
+  G.loosened.push(G.idx(11,8,9));
+  G.settle();run(createSim(G,{seed:3}),4);
+  return[G,G.get(15,8,9)===MAT[name]];
+};
+test('a stone overhang stays up',()=>assert.ok(overhang('stone')[1]));
+test('an unsupported dirt overhang collapses',()=>{const [G,up]=overhang('dirt');assert.ok(!up);assert.ok(G.get(10,8,9),'the tower itself stands')});
+test('a sand overhang collapses by itself',()=>assert.ok(!overhang('sand')[1]));
+test('a stone slab cut off from everything falls',()=>{
+  const G=world();G.fill(8,1,8,10,10,10,MAT.stone);G.fill(10,8,8,16,9,10,MAT.stone);G.recount();
+  const [x,y,z]=G.center(10,8,8);G.carve(x,y,z,0.3);G.settle();run(createSim(G,{seed:4}),4);
+  assert.equal(G.get(14,8,8),AIR);assert.ok(G.get(14,1,8)||G.get(14,2,8));
+});
+
+test('fire spreads through wood and leaves ash',()=>{
+  const G=world();G.fill(6,1,16,26,2,18,MAT.wood);G.recount();
+  put(G,6,2,16,7,3,18,'ember');
+  const sim=createSim(G,{seed:5});run(sim,60);
+  assert.ok(tally(G,'wood')<8,'wood left '+tally(G,'wood'));
+  assert.ok(tally(G,'ash')>8,'ash '+tally(G,'ash'));
+  assert.equal(tally(G,'ember')+tally(G,'fire'),0);
+});
+
+test('water puts a fire out',()=>{
+  const G=world();G.fill(10,1,10,20,2,20,MAT.wood);G.recount();put(G,10,1,10,15,2,20,'ember');put(G,10,2,10,20,4,20,'water');
+  const events=run(createSim(G,{seed:6}),10);
+  assert.ok(events.some(e=>e.rule==='quench'||e.rule==='douse'));
+  assert.ok(tally(G,'wood')>80&&!tally(G,'ember'),'wood '+tally(G,'wood'));
+});
+
+test('water levels out',()=>{
+  const G=world(16,24,16);G.fill(0,1,0,16,8,16,MAT.stone);G.fill(2,1,2,14,8,14,AIR);G.recount();
+  put(G,2,8,2,6,20,6,'water');   // a tall column in one corner of a 12x12 basin
+  const sim=createSim(G,{seed:7});run(sim,20);
+  assert.equal(tally(G,'water'),192);
+  let lo=99,hi=0;for(let x=2;x<14;x++)for(let z=2;z<14;z++){const h=top(G,x,z);lo=Math.min(lo,h);hi=Math.max(hi,h)}
+  assert.ok(hi-lo<=1,`surface ${lo}..${hi}`);
+});
+
+test('ray and body find the voxels',()=>{
+  const G=world();G.fill(0,1,0,32,4,32,MAT.stone);G.recount();
+  const hit=raycast(G,[4,3,4],[0,-1,0],5);
+  assert.equal(hit.id,MAT.stone);assert.equal(hit.y,3);assert.deepEqual(hit.normal,[0,1,0]);
+  assert.equal(createVoxelBody(G).groundAt(4,4,1.0),1.0);
+});
+
+test('the pack gathers, throws and crafts',()=>{
+  const P=createPack(),vs=0.125;
+  P.gather({[MAT.grass]:100,[MAT.wood]:Math.ceil(3*HANDFUL/vs**3)},vs);
+  assert.deepEqual(P.list(),['dirt','wood']);assert.equal(P.cycle(),'wood');
+  assert.ok(P.craft(RECIPES[0]));assert.equal(P.club,CLUB_HITS);
+  assert.ok(P.craft(RECIPES[1]));assert.equal(P.have('firewood'),2);assert.equal(P.selected,'firewood');
+  assert.ok(!P.craft(RECIPES[0]));
+  assert.equal(voxelSize({low:true}),0.25);assert.equal(voxelSize({}),0.125);assert.equal(voxelSize({high:true}),0.1);
+  assert.equal(voxelSize({search:'?pixels=0.2'}),0.2);
+});
+
+test('the valley is stable when built, with water, trees and a way through',()=>{
+  const G=buildValley(VS,7);
+  assert.equal(G.unsupported().length,0);
+  for(const name of ['bedrock','stone','dirt','grass','sand','wood','leaf','water','gravel','doorframe','doorleaf','doorknob'])assert.ok(tally(G,name)>0,name);
+  const sim=createSim(G,{seed:7}),before=tally(G,'water');
+  for(let i=0;i<G.n;i++)if(G.ids[i]===MAT.water)G.push(i);
+  run(sim,10);
+  assert.ok(tally(G,'water')>before*0.97,'the pond holds: '+before+' -> '+tally(G,'water'));
+  const body=createVoxelBody(G);
+  assert.ok(Math.abs(body.groundAt(LAYOUT.spawn.x,LAYOUT.spawn.z,GROUND+1)-GROUND)<0.3,'level ground at the arrival point');
+});
+
+/* ---------- chemistry ---------- */
+const hasAll=(G,...names)=>names.reduce((n,name)=>n+tally(G,name),0);
+test('a granite overhang holds while a mud one collapses',()=>{
+  assert.ok(overhang('granite')[1]);assert.ok(!overhang('mud')[1]);
+});
+test('behavior follows from bond and grip',()=>{
+  const m=name=>MATERIALS[MAT[name]];
+  assert.ok(m('granite').hardness>m('mud').hardness&&m('granite').bond>0&&m('mud').bond===0&&m('mud').phase==='powder');
+  assert.ok(m('diamond').hardness>m('granite').hardness&&m('iron').hardness>m('salt').hardness&&m('tin').hardness<m('iron').hardness);
+  assert.equal(m('water').phase,'liquid');assert.equal(m('methane').phase,'gas');
+});
+test('ice melts in the warm',()=>{
+  const G=world();put(G,14,1,14,17,3,17,'ice');
+  const sim=createSim(G,{seed:11});run(sim,60);
+  assert.equal(tally(G,'ice'),0,'ice '+tally(G,'ice'));assert.ok(tally(G,'water')>=18,'water '+tally(G,'water'));
+  assert.equal(sim.pending(),0,'the meltwater rests');
+});
+// a forge bed walled in with firebrick, 6x6 voxels inside
+const forge=()=>{
+  const G=world();G.fill(10,1,10,18,6,18,MAT.firebrick);G.fill(11,2,11,17,6,17,AIR);G.fill(11,1,11,17,2,17,MAT.forgeBed);G.recount();return G;
+};
+test('water boils on the forge and the steam condenses on a cold lid',()=>{
+  const G=forge();G.fill(9,8,9,19,9,19,MAT.stone);G.recount();put(G,11,2,11,17,3,17,'water');
+  const events=run(createSim(G,{seed:12}),45);
+  assert.ok(events.some(e=>e.rule==='phase'&&e.from===MAT.water&&e.to===MAT.steam),'boiled');
+  assert.ok(events.some(e=>e.rule==='phase'&&e.from===MAT.steam&&e.to===MAT.water),'condensed');
+  assert.ok(tally(G,'water')<36,'some boiled away for good');
+});
+test('iron stays solid in a wood fire and melts in the forge, then sets again',()=>{
+  const G=world();G.fill(6,1,6,26,2,26,MAT.wood);G.fill(14,2,14,17,3,17,MAT.iron);G.recount();
+  put(G,13,2,13,18,3,14,'ember');put(G,13,2,17,18,3,18,'ember');
+  const events=run(createSim(G,{seed:13}),40);
+  assert.equal(tally(G,'iron'),9,'iron '+tally(G,'iron'));
+  assert.ok(!events.some(e=>e.rule==='phase'&&e.from===MAT.iron));
+  const F=forge();put(F,12,2,12,15,3,15,'iron');
+  const sim=createSim(F,{seed:14}),hot=run(sim,20);
+  assert.ok(hot.some(e=>e.rule==='phase'&&e.from===MAT.iron&&e.to===MAT.moltenIron),'melted');
+  assert.ok(tally(F,'moltenIron')>0);
+  // lift it off the fire: it freezes back into iron
+  for(let i=0;i<F.n;i++)if(F.ids[i]===MAT.forgeBed)F.write(...F.xyz(i),MAT.firebrick);
+  run(sim,90);
+  assert.equal(tally(F,'moltenIron'),0);assert.equal(tally(F,'iron'),9);assert.equal(sim.pending(),0,'cold iron sleeps');
+});
+test('sand on the forge turns to glass',()=>{
+  const G=forge();put(G,12,2,12,15,3,15,'sand');
+  const sim=createSim(G,{seed:15});run(sim,30);
+  assert.ok(tally(G,'moltenGlass')+tally(G,'glass')>0);
+});
+test('water rusts iron slowly and takes salt away',()=>{
+  const G=world(16,12,16);G.fill(2,1,2,14,4,14,MAT.stone);G.fill(4,2,4,12,4,12,AIR);G.fill(4,1,4,12,2,12,MAT.iron);G.recount();
+  put(G,4,2,4,12,3,12,'water');put(G,5,3,5,7,4,7,'salt');
+  const sim=createSim(G,{seed:16});run(sim,2);const early=tally(G,'rust');run(sim,120);
+  assert.ok(early<10&&tally(G,'rust')>30,'rust '+early+' -> '+tally(G,'rust'));assert.equal(tally(G,'salt'),0);assert.ok(tally(G,'brine')>0);
+});
+test('water left on mud soaks down into the soil',()=>{
+  const G=world(16,12,16);G.fill(1,1,1,15,8,15,MAT.stone);G.fill(2,2,2,14,8,14,AIR);G.fill(2,1,2,14,4,14,MAT.dirt);G.fill(2,4,2,14,5,14,MAT.mud);G.recount();
+  put(G,4,5,4,12,6,12,'water');
+  const sim=createSim(G,{seed:17});run(sim,30);
+  assert.equal(tally(G,'water'),0,'water left '+tally(G,'water'));
+});
+test('a settled world goes back to costing nothing',()=>{
+  const G=buildValley(VS,7),sim=createSim(G,{seed:21}),r=mulberry32(5);
+  assert.equal(sim.pending(),0);
+  for(const [name,x,z] of [['water',0,3],['sand',-3,-3],['ice',2,3],['iron',1,4],['ember',-3.5,3.6],['moltenIron',3,0],['methane',0,0]])
+    G.ball(x,GROUND+1.2,z,0.45,(a,b,c)=>{if(!G.get(a,b,c))G.set(a,b,c,MAT[name],name==='ember'?LOOSE:0,r)});
+  run(sim,240);
+  assert.equal(sim.pending(),0,'still active: '+sim.pending());
+});
+
+/* ---------- the periodic table ---------- */
+test('all 118 elements are materials, and the ones already known are reused',()=>{
+  assert.equal(ELEMENTS.length,118);
+  ELEMENTS.forEach((e,i)=>{
+    assert.equal(e.z,i+1);
+    const m=MATERIALS[MAT[ELEMENT_MATERIAL[e.symbol]]];
+    assert.ok(m,e.name);assert.ok(Number.isFinite(m.density??0)&&m.hardness>0,e.name);
+  });
+  assert.equal(new Set(Object.values(ELEMENT_MATERIAL)).size,118);
+  assert.equal(ELEMENT_MATERIAL.C,'graphite');assert.equal(ELEMENT_MATERIAL.Fe,'iron');assert.equal(ELEMENT_MATERIAL.Au,'gold');
+  assert.equal(ELEMENT.He.melt,null);assert.match(ELEMENT.Hs.estimated,/d/);
+});
+test('element behavior: gases, liquid metals, glowing and fleeting ones',()=>{
+  const m=s=>MATERIALS[MAT[ELEMENT_MATERIAL[s]]];
+  for(const s of ['He','Ne','Cl','Xe'])assert.ok(m(s).phase==='gas'&&m(s).faint,s);
+  for(const s of ['Hg','Br'])assert.equal(m(s).phase,'liquid',s);
+  assert.ok(m('Ra').emit>0&&!m('Fe').emit);
+  assert.ok(m('Og').life&&m('Og').life[1]<=3&&!m('U').life);
+  const G=world();put(G,14,1,14,17,3,17,'oganesson');put(G,4,1,4,7,2,7,'uranium');
+  const sim=createSim(G,{seed:31});run(sim,8);
+  assert.equal(tally(G,'oganesson'),0);assert.equal(tally(G,'uranium'),9);
+});
+// a pool with a lump dropped on it
+const dropped=name=>{
+  const G=world(16,16,16);G.fill(2,1,2,14,5,14,MAT.stone);G.fill(3,2,3,13,5,13,MAT.water);G.recount();
+  put(G,7,7,7,9,9,9,name,LOOSE);
+  const events=run(createSim(G,{seed:32}),25);
+  return{G,rules:new Set(events.map(e=>e.rule))};
+};
+test('alkali metals fizz or burn in water, and iron does not',()=>{
+  for(const name of ['lithium','sodium','potassium','cesium']){const d=dropped(name);assert.ok(d.rules.has('fizz_'+name),name);assert.equal(tally(d.G,name),0,name)}
+  assert.ok(![...dropped('iron').rules].some(r=>r.startsWith('fizz')));
+});
+
+/* ---------- any combination ---------- */
+test('known compositions resolve to the known substance, at any multiple and in any order',()=>{
+  for(const [atoms,name] of [[{H:2,O:1},'water'],[{Na:1,Cl:1},'salt'],[{Si:1,O:2},'quartz'],[{Fe:2,O:3},'hematite'],[{O:6,Fe:4},'hematite'],
+    [{Cu:9,Sn:1},'bronze'],[{Fe:12,C:1},'steel'],[{H:4},'hydrogen'],[{C:1},'graphite']]){
+    const r=combine(atoms);assert.equal(r.name,name,JSON.stringify(atoms));assert.equal(r.known,true);assert.equal(r.id,MAT[name]);
+  }
+});
+test('an unusual combination is estimated, and the same every time',()=>{
+  const a=combine({Ti:1,Se:3,Na:2}),n=MATERIALS.length,b=combine({Na:4,Se:6,Ti:2});
+  assert.equal(a.known,false);assert.equal(b,a);assert.equal(MATERIALS.length,n,'registered once');
+  assert.equal(a.formula,'Na2TiSe3');assert.equal(a.bondType,'ionic');assert.equal(MATERIALS[a.id].known,false);
+  for(const k of ['density','melt','boil'])assert.ok(Number.isFinite(a[k]),k);
+  assert.equal(combine({Fe:1,Cu:1}).bondType,'metallic');assert.equal(combine({C:2,H:6}).bondType,'molecular');
+  assert.equal(combine({Xe:1,F:4}).mix,false);
+});
+test('what cannot bond comes out as a mix',()=>{
+  for(const atoms of [{He:1,O:1},{He:1,Fe:2},{Ne:1,Ar:1},{Xe:1,Fe:1}]){
+    const r=combine(atoms);assert.ok(r.mix&&!r.known&&r.bondType==='none',JSON.stringify(atoms));
+  }
+});
+test('every pair of the 118 elements combines',()=>{
+  for(const a of ELEMENTS)for(const b of ELEMENTS){
+    const r=combine(a===b?{[a.symbol]:2}:{[a.symbol]:1,[b.symbol]:1}),m=MATERIALS[r.id];
+    assert.ok(r.label&&r.formula&&typeof r.known==='boolean'&&m,a.symbol+b.symbol);
+    for(const v of [r.density,r.melt,r.boil,r.color,m.density,m.hardness,m.bond,m.slide])assert.ok(v==null||!Number.isNaN(v),a.symbol+b.symbol);
+    assert.ok(Number.isFinite(r.density)&&Number.isFinite(m.density),a.symbol+b.symbol);
+  }
+  assert.ok(MATERIALS.length<ID_LIMIT,'ids used '+MATERIALS.length);
+});
+test('near the id limit new combinations come out as slag instead of breaking',()=>{
+  const n=MATERIALS.length;
+  const a=combine({U:3,Pu:2,Ni:7},{limit:n}),b=combine({U:5,Pu:2,Ni:7},{limit:n});
+  assert.ok(a.name==='slag'&&b.name==='slag'&&!a.known);assert.equal(MATERIALS.length,n+1,'one slag');
+  assert.equal(combine({H:2,O:1},{limit:n}).name,'water');
+  assert.equal(combine({U:3,Pu:2,Ni:7}).known,false);
+});
+test('the crucible takes handfuls, fuses them and gives them back',()=>{
+  const P=createPack(),C=createCrucible(),give=(name,n)=>{P.add(name,n);P.selected=name};
+  give('hydrogen',2);assert.ok(C.add(P));assert.ok(C.add(P));assert.ok(!C.add(P),'none left');
+  assert.equal(C.fuse(createPack())?.name,'hydrogen');
+  give('hydrogen',2);C.add(P);C.add(P);give('oxygen',1);C.add(P);assert.equal(C.formula(),'H2O');
+  assert.equal(C.fuse(P).name,'water');assert.equal(P.selected,'water');assert.equal(P.have('water'),3);assert.equal(C.held.length,0);
+  assert.ok(C.add(P));assert.equal(C.formula(),'H2O','a carried compound adds its formula');
+  assert.equal(C.fuse(P),null,'one handful is nothing to fuse');
+  assert.ok(C.empty(P));assert.equal(P.have('water'),3);
+  give('dirt',1);assert.ok(!C.add(P),'soil has no formula');
+  assert.deepEqual(atomsOf('firewood'),atomsOf('wood'));assert.deepEqual(atomsOf('steel'),{Fe:12,C:1});
+});
+test('a fused material behaves in the world and comes to rest',()=>{
+  const r=combine({K:2,S:1,O:4}),G=world(),sim=createSim(G,{seed:41});
+  put(G,12,6,12,16,8,16,r.name,LOOSE);run(sim,20);
+  assert.equal(tally(G,r.name),32);assert.equal(sim.pending(),0);
+});
+
+// ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----
+console.log('\nvoxel size | grid | build ms | full mesh ms | quads | sim ms/frame avg (max) | remesh ms/frame avg (max) | chunks/frame');
+for(const vs of [0.25,0.125,0.1]){
+  let t=performance.now();const G=buildValley(vs,7);const build=performance.now()-t;
+  t=performance.now();let quads=0;
+  for(const ci of [...G.dirty]){const d=buildChunk(G,ci);for(const b of d)if(b)quads+=b.idx.length/6;G.dirty.delete(ci)}
+  const full=performance.now()-t;
+  const sim=createSim(G,{seed:7,budget:vs>0.2?6000:vs>0.11?9000:12000}),rng=mulberry32(1);
+  const at=(x,y,z,r,name,flags=0)=>G.ball(x,y,z,r,(a,b,c)=>{if(!G.get(a,b,c))G.set(a,b,c,MAT[name],flags,rng)});
+  at(0,GROUND+1.6,3,0.45,'water',THROWN);at(-3,GROUND+1.6,-3,0.6,'sand');at(-3.5,GROUND+0.5,3.6,0.45,'ember',LOOSE);
+  let sum=0,max=0,mSum=0,mMax=0,chunks=0;const F=240;
+  for(let f=0;f<F;f++){
+    if(f%20===0){const p=G.carve(-2+rng()*4,GROUND-0.1,rng()*4,0.3,9);assert.ok(p.total>=0)}
+    let a=performance.now();sim.update(1/60);const s=performance.now()-a;sim.events.length=0;sum+=s;max=Math.max(max,s);
+    a=performance.now();const t0=a;
+    for(const ci of [...G.dirty]){G.dirty.delete(ci);buildChunk(G,ci);chunks++;if(performance.now()-t0>=(vs>0.2?4:6))break}
+    const m=performance.now()-a;mSum+=m;mMax=Math.max(mMax,m);
+  }
+  console.log(`${vs} m | ${G.sx}x${G.sy}x${G.sz} | ${build.toFixed(0)} | ${full.toFixed(0)} | ${quads} | ${(sum/F).toFixed(2)} (${max.toFixed(1)}) | ${(mSum/F).toFixed(2)} (${mMax.toFixed(1)}) | ${(chunks/F).toFixed(1)}`);
+}
+console.log(`\nvoxel_test ok: ${passed} tests`);

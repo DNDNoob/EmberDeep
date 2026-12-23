@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-23',title:'Some assembly required',body:'A new strange door has turned up, and it looks like it was put together from a great many tiny pieces. Behind it, things do not always stay the way you found them, and you may end up with something nobody has named yet.'},
   {date:'2026-12-23',title:'Credit where it\'s due',body:'The Field Guide computer in the lobby now has a Credits button. Take a look at the tools, models and data the game is built on.'},
   {date:'2026-12-23',title:'AI settings stick while the game loads',body:'If you tick "Run AI on this computer" while the game is still starting up, your choice is now kept instead of being lost.'},
   {date:'2026-12-23',title:'A door with sand behind it',body:'One of the strange doors has started tracking in sand. Behind it: a little island made of blocks, and a game that is best played with friends.'},
