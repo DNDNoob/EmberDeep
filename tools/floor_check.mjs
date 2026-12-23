@@ -41,13 +41,14 @@ gameSrc.split('\n').forEach((line,i)=>{
 ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching ${a.re} (allowed ${a.n}): move the new one to a descriptor`);else if(used[k]===0)bad(`stale ALLOW row ${a.re}: remove it from tools/floor_check.mjs`)});
 
 // ---- descriptors ---------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['kind','label','archiveEntry','at','bi','biForced','title','genTitle','dark','back','forest','multilevel','balcony','songGlitch','noDoors','noPlace',
+const KNOWN=new Set(['kind','label','archiveEntry','at','bi','ix','biForced','title','genTitle','dark','back','forest','multilevel','balcony','songGlitch','noDoors','noPlace',
   'previewDepth','warmNext','bossHall','generate','layout','half','cellCount','carve','carveLate','startAt','safe','safeCell','pillars','spawn','yaw','gate','pockets',
   'rubble','litter','sconces','wallProps','panels','oilK','sconceDiv','noBanners','stripBanners','stal','trapCells','propTypes','extend','wet','physics',
   'cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad',
-  'dockWall','stepWalls','sanctuaryFront','mesh','ownsMesh','disposeMesh','lamps','sconceY','sconceTint','sky','env','torchK','ambZero']);
+  'peaceful','askDescend','shardBeam','daylight',
+  'dockWall','stepWalls','ownPillars','fogK','sanctuaryFront','mesh','ownsMesh','disposeMesh','lamps','sconceY','sconceTint','sky','env','torchK','ambZero','openSky','decorate','air']);
 const PHYSICS=new Set(['has','ground','headroom','eyeHeadroom','blocked','cameraBlocked','cameraGround','mobGround','snap']);
-const fn=new Set(['at','warmNext','generate','layout','half','carve','carveLate','startAt','safeCell','spawn','trapCells','propTypes','extend','cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad','dockWall','mesh','ownsMesh','disposeMesh']);
+const fn=new Set(['at','warmNext','generate','layout','half','carve','carveLate','startAt','safeCell','spawn','trapCells','propTypes','extend','cameraCeiling','noClipAt','mobBlocked','reserved','ceiling','topAt','uvHeight','wallQuad','northWall','afterDock','drawExtra','drawStatic','groundQuad','dockWall','mesh','ownsMesh','disposeMesh','decorate','air']);
 function checkDef(d,at){
   if(!/^[a-z][a-zA-Z0-9]*$/.test(d.kind||''))bad(`${at}: kind must be a lowercase word`);
   if(typeof d.label!=='string'||!d.label)bad(`${at}: label is required (the name shown for the floor type)`);

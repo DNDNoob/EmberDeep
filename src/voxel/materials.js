@@ -44,7 +44,7 @@ export function register(name,def){
 }
 
 /* ---------- the hand-made rows: ids 0..20, never reorder ---------- */
-const G=(grip,o={})=>({phase:gripProps(grip).powder?'powder':'solid',...gripProps(grip),...o});
+const G=(grip,o={})=>({grip,phase:gripProps(grip).powder?'powder':'solid',...gripProps(grip),...o});
 const M=(name,color,o)=>register(name,{color,...o});
 M('air',0x000000,{phase:'gas',density:0,hardness:0,yields:null,jitter:0});
 M('stone',0x7d7a76,{...G('interlocked'),density:2.7,sub:'granite',label:'Stone'});
@@ -116,7 +116,7 @@ export function registerPhases(sub,name){
   }
 }
 // water first: its solid and gas are named rows
-registerSubstance(COMPOUNDS.ice,'ice',{clear:false,temp:-12,jitter:0.06,up:{at:1,to:'water'}});
+registerSubstance(COMPOUNDS.ice,'ice',{phase:'solid',bond:1.5,clear:false,temp:-12,jitter:0.06,up:{at:1,to:'water'}});
 Object.assign(MATERIALS[MAT.water],{down:{at:-1,to:'ice'},up:{at:100,to:'steam'},cap:9});
 MATERIALS[MAT.ice].cap=1.5;
 MATERIALS[MAT.steam].down={at:60,to:'water'};
@@ -134,7 +134,7 @@ for(const name of ['wood','leaf'])Object.assign(MATERIALS[MAT[name]],{ignite:100
 
 // the material of each element, by symbol
 export const ELEMENT_MATERIAL=ELEMENT_SUBSTANCE;
-Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'steam'},cap:9});
+Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'salt',vent:'steam'},cap:9});
 
 /* ---------- reactions ---------- */
 // Pair rules, checked between a voxel and its six neighbors. When a touches b, with `rate` chances per second, they become `to`[0] and `to`[1].
@@ -171,7 +171,6 @@ R('drySand','fire','wetSand',['fire','sand'],0.6);
 R('rustIron','water','iron',['water','rust'],0.04);
 R('rustSteel','water','steel',['water','rust'],0.008);
 R('dissolve','water','salt',['brine','air'],0.5);
-R('dissolveKCl','water','sylvite',['brine','air'],0.5);
 R('slake','water','quicklime',['air','slakedLime'],1.5,{heat:140});
 R('burnHydrogen','fire','hydrogen',['fire','steam'],9,{spread:true});
 R('burnMethane','fire','methane',['fire','carbonDioxide'],8,{spread:true});

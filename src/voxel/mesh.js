@@ -3,7 +3,7 @@
 // merging never costs the pixel look. buildChunk is pure (arrays in Node too); createChunkRenderer keeps the THREE meshes up to date.
 import * as THREE from 'three';
 import {MATERIALS,AIR} from './materials.js';
-import {CHUNK} from './grid.js';
+import {CHUNK,createGrid} from './grid.js';
 import {HASH31} from '../lib/glsl.js';
 import * as mats from '../lib/materials.js';
 
@@ -119,6 +119,28 @@ export function buildChunk(G,ci){
   return out;
 }
 
+// The faces of a loose group of voxels [{x,y,z,id}], meshed exactly as in the world: positions stay where the voxels were in grid `G` (meters from
+// its origin), so shading and speckle are unchanged however the piece is then moved. Returns one face list per bucket, or null.
+export function buildPiece(G,voxels){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  for(const v of voxels)[v.x,v.y,v.z].forEach((q,a)=>{lo[a]=Math.min(lo[a],q);hi[a]=Math.max(hi[a],q)});
+  const base=lo.map(q=>q-1),size=hi.map((q,a)=>q-base[a]+2);
+  const P=createGrid({sx:size[0],sy:size[1],sz:size[2],vs:G.vs});
+  for(const v of voxels)P.ids[P.idx(v.x-base[0],v.y-base[1],v.z-base[2])]=v.id;
+  P.recount();
+  const out=[null,null,null,null];
+  for(const ci of P.dirty){
+    buildChunk(P,ci).forEach((d,b)=>{
+      if(!d)return;
+      const o=out[b]||(out[b]={pos:[],nor:[],col:[],jit:[],fx:[],idx:[]}),start=o.pos.length/3;
+      for(let i=0;i<d.pos.length;i++)o.pos.push(d.pos[i]+base[i%3]*G.vs);
+      for(const k of ['nor','col','jit','fx'])for(const q of d[k])o[k].push(q);
+      for(const q of d.idx)o.idx.push(q+start);
+    });
+  }
+  return out;
+}
+
 // Add the per-voxel speckle to a vertex-colored material: the cell is found from the position just inside the face. Granite (grain 1) is
 // mottled with crystals a few centimeters across, so its quartz, feldspar and mica show whatever the voxel size.
 const hex=c=>'vec3('+new THREE.Color(c).toArray().map(v=>v.toFixed(4)).join(',')+')';
@@ -159,18 +181,29 @@ export function createChunkRenderer(G,parent){
   ];
   const meshes=new Map();   // chunk*BUCKETS+bucket -> Mesh
   const R={group,materials,built:0,quads:0};
+  const geometry=d=>{
+    const g=new THREE.BufferGeometry();
+    g.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));
+    g.setAttribute('normal',new THREE.Float32BufferAttribute(d.nor,3));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(d.col,3));
+    g.setAttribute('jit',new THREE.Float32BufferAttribute(d.jit,1));
+    g.setAttribute('fx',new THREE.Float32BufferAttribute(d.fx,2));
+    g.setIndex(d.idx);g.computeBoundingSphere();
+    return g;
+  };
+  // a falling piece as one object, drawn with the world's own materials. drop() frees it.
+  R.piece=voxels=>{
+    const node=new THREE.Group();
+    buildPiece(G,voxels).forEach((d,b)=>{if(d)node.add(new THREE.Mesh(geometry(d),materials[b]))});
+    node.userData.drop=()=>{for(const m of node.children)m.geometry.dispose();node.removeFromParent()};
+    return node;
+  };
   const rebuild=ci=>{
     const data=buildChunk(G,ci);
     for(let b=0;b<BUCKETS;b++){
       const key=ci*BUCKETS+b,d=data[b];let mesh=meshes.get(key);
       if(!d){if(mesh){group.remove(mesh);mesh.geometry.dispose();meshes.delete(key)}continue}
-      const g=new THREE.BufferGeometry();
-      g.setAttribute('position',new THREE.Float32BufferAttribute(d.pos,3));
-      g.setAttribute('normal',new THREE.Float32BufferAttribute(d.nor,3));
-      g.setAttribute('color',new THREE.Float32BufferAttribute(d.col,3));
-      g.setAttribute('jit',new THREE.Float32BufferAttribute(d.jit,1));
-      g.setAttribute('fx',new THREE.Float32BufferAttribute(d.fx,2));
-      g.setIndex(d.idx);g.computeBoundingSphere();
+      const g=geometry(d);
       if(mesh){mesh.geometry.dispose();mesh.geometry=g}
       else{mesh=new THREE.Mesh(g,materials[b]);mesh.matrixAutoUpdate=false;group.add(mesh);meshes.set(key,mesh)}
     }

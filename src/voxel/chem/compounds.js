@@ -1,4 +1,5 @@
 import {ELEMENTS,isMetal,radioactive} from './elements.js';
+import {ROWS,ALLOY_ROWS} from './more-compounds.js';
 
 // Everyday, mineral and industrial substances (docs/voxel.md). Data only: what each is made of, how it is bonded and gripped, and its handbook
 // density (g/cm3), melting and boiling points (deg C, rounded; null where it breaks down first or has no single value). Behavior in the voxel
@@ -121,4 +122,28 @@ for(const e of ELEMENTS){
   if(fleeting(e.z))o.life=fleeting(e.z);
   add(id,e.name,e.symbol+(PAIRED.has(e.symbol)?'2':''),e.density,e.melt,e.boil,bondType,e.color,o);
   ELEMENT_SUBSTANCE[e.symbol]=id;
+}
+
+
+/* ---------- more compounds and alloys (more-compounds.js) ---------- */
+// After the elements, so the ids of everything above stay where they were.
+const BOND_OF={i:'ionic',n:'network',c:'molecular',h:'hydrogen'};
+const idOf=label=>label.replace(/'/g,'').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w,i)=>i?w[0].toUpperCase()+w.slice(1):w.toLowerCase()).join('');
+const value=v=>v==='-'?null:+v;
+const rows=text=>text.split('\n').filter(line=>line&&line[0]!=='#').map(line=>line.split('|'));
+for(const [formula,label,density,melt,boil,color,bond,flags=''] of rows(ROWS)){
+  const id=idOf(label),o={canon:true};
+  if(COMPOUNDS[id])throw new Error('voxel: compound listed twice: '+id);
+  const burns=/f(\d*)/.exec(flags);
+  if(burns){o.ignite=+burns[1]||400;o.burnsTo='fire'}
+  if(flags.includes('a'))o.acid=true;
+  if(flags.includes('w'))o.grip='waxy';
+  if(flags.includes('k'))o.grip='crystal';
+  if(flags.includes('p'))o.grip='contact';
+  add(id,label,formula,+density,value(melt),value(boil),BOND_OF[bond],parseInt(color,16),o);
+}
+for(const [label,recipe,ranges,density,melt,color] of rows(ALLOY_ROWS)){
+  const comp=Object.fromEntries(recipe.split(' ').map(p=>{const m=/^([A-Z][a-z]?)(\d+)$/.exec(p);return[m[1],+m[2]]}));
+  const alloy=Object.fromEntries(ranges.split(' ').map(p=>{const m=/^([A-Z][a-z]?)([\d.]+)-([\d.]+)$/.exec(p);return[m[1],[+m[2],+m[3]]]}));
+  add(idOf(label),label,null,+density,+melt,null,'metallic',parseInt(color,16),{comp,alloy});
 }
