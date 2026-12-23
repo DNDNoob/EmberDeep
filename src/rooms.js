@@ -28,6 +28,12 @@ import * as mats from './lib/materials.js';
 
 // The door-room registry (src/door-rooms/) owns the kinds, their order and their flags.
 export {DOOR_KINDS};
+// Game hooks a room may call while it is built that would reach the player (speech, the HUD, the phone, shared events...).
+// When the room is built ahead of time (A.preload) they are held and replayed the moment the player walks in.
+const PRELOAD_HELD=['say','hud','rangerLine','rumble','hurtFx','phoneApp','phoneRedraw','roomEvent','mooseTableFocus','honeyAction','fieldworkCue','passTurn','gems','mob'];
+// Rooms that cannot be built ahead: the picture house is made once inside createRooms with the base scene, and asks for the microphone.
+// A descriptor opts out with preload:false (a build that touches the page, the microphone or other state outside its scene).
+const NO_PRELOAD=new Set(['theater']);
 const modeOf=k=>DOOR_KINDS[k]?.mode||'walk';
 
 // a small seeded generator (mulberry32): one per visit to the mirror room, so a room can be rebuilt exactly for a watcher
@@ -243,24 +249,29 @@ export function createRooms(renderer,o0){
   const o=Object.assign({},o0,{say:(...a)=>{if(!A.watching)o0.say(...a)},rumble:(...a)=>{if(!A.watching)o0.rumble(...a)},
     snd:(...a)=>{if(!A.mute)sfx(...a)},tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
     mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)}});
+  // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
+  // built and replayed when the room is entered. Sounds made while it is built are dropped (A.mute).
+  for(const k of PRELOAD_HELD)if(typeof o[k]==='function'){const f=o[k];o[k]=(...a)=>{if(staging){staging.held.push([k,a]);return}return f(...a)}}
   const nf=v=>typeof v==='number'&&isFinite(v),Z={mx:0,my:0,press:0,lx:0,ly:0};
-  const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,0.05,2000);
+  // `scene` is the scene of the room being shown: the base scene, or the scene a preloaded room was built into (see A.preload)
+  const baseScene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(72,1,0.05,2000);
+  let scene=baseScene;
   scene.background=new THREE.Color(0x000000);
-  let composer=null,bloom=null,blurPass=null,fxaaPass=null,viewKey='',cur=null,group=null,done=null,held=false;
+  let localAvatar=null,composer=null,bloom=null,blurPass=null,fxaaPass=null,renderPass=null,aoPass=null,viewKey='',cur=null,group=null,done=null,held=false,staging=null;
   const A={active:false,kind:'',watching:false,label:'',mute:0,theaterOpts:{}};
-  const clearHooks=[],peerAvatars=new Map();
+  let clearHooks=[];const peerAvatars=new Map();
   A.party=()=>o.party?.();
   A.playing=()=>!A.party()||A.party().isLead;
   const glowTex=canvasTex(128,128,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,0,w/2,w/2,w/2);
     g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(0.25,'rgba(255,255,255,0.45)');g.addColorStop(0.6,'rgba(255,255,255,0.08)');g.addColorStop(1,'rgba(255,255,255,0)');
     c.fillStyle=g;c.fillRect(0,0,w,w)});
   const glow=(col,size,op)=>{const s=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:col,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:op===undefined?1:op}));s.scale.setScalar(size);return s};
-  function setup(){
+  function ensureComposer(){
     if(o.post&&!composer){
       composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType}));
-      composer.addPass(new RenderPass(scene,cam));
+      composer.addPass(renderPass=new RenderPass(scene,cam));
       if(o.ao){
-        const ao=new RoomGTAOPass(scene,cam,4,4);
+        const ao=aoPass=new RoomGTAOPass(scene,cam,4,4);
         // Some room shells are viewed from the reverse side of their geometry.
         ao.normalMaterial.side=THREE.DoubleSide;
         ao.blendIntensity=0.7;
@@ -277,13 +288,24 @@ export function createRooms(renderer,o0){
       fxaaPass=new ShaderPass(FXAAShader);composer.addPass(fxaaPass);
       viewKey='';
     }
+  }
+  function setup(){
+    ensureComposer();
     group=new THREE.Group();scene.add(group);
   }
+  // show another scene: the composer's scene passes follow it
+  function useScene(sc){
+    scene=sc;
+    if(renderPass)renderPass.scene=sc;
+    if(aoPass)aoPass.scene=sc;
+  }
+  const disposeGroup=g=>g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material){const L=Array.isArray(m.material)?m.material:[m.material];for(const q of L){if(q.map&&q.map!==glowTex)q.map.dispose();q.dispose()}}});
   function clear(){
     while(clearHooks.length){try{clearHooks.pop()()}catch(e){}}
     if(!group)return;
-    group.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material){const L=Array.isArray(m.material)?m.material:[m.material];for(const q of L){if(q.map&&q.map!==glowTex)q.map.dispose();q.dispose()}}});
+    disposeGroup(group);
     peerAvatars.clear();scene.remove(group);group=null;scene.fog=null;
+    if(scene!==baseScene){localAvatar?.removeFromParent();useScene(baseScene);clearHooks=[]}
   }
   const finish=res=>{if(A.watching){held=true;return}o.roomFinishing?.(res,cur?.snap?.());const d=done;done=null;A.active=false;A.kind='';cur=null;clear();o.hud('');if(d)d(res)};
 
@@ -1585,10 +1607,10 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   const theater=createTheater({renderer,scene,cam,o,A,canvasTex,glow,clamp,ss,lerp,nf,rnd,getGroup:()=>group,onClear:fn=>clearHooks.push(fn),finish:r=>finish(r),createRoomWalker,MOVE,lookStep,bobAdvance,bobY,crouchOffset});
   // rooms built inside this closure (they share its helpers); every other room is built by its descriptor's build(ctx)
   const INLINE={galaxy,fall,kiln,mirror,theater};
-  const make=(kind,seed)=>{
+  const make=(kind,seed,prepared)=>{
     const def=DOOR_KINDS[kind];
     if(!def?.build)return (INLINE[kind]||kiln)(seed);
-    return def.build({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:()=>rng32(seed===undefined?7:seed),seed:seed===undefined?7:seed});
+    return def.build({group,scene,cam,renderer,o,A,finish,onClear:fn=>clearHooks.push(fn),rand:()=>rng32(seed===undefined?7:seed),seed:seed===undefined?7:seed,prepared});
   };
   for(const def of Object.values(DOOR_KINDS))if(!def.build&&!Object.hasOwn(INLINE,def.id))throw new Error('Missing room factory for '+def.id);
   A.mode=modeOf;
@@ -1613,13 +1635,109 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     try{if(A.kind==='mirror'&&Number.isInteger(q.sd)&&q.sd>=0&&q.sd<4294967296&&q.sd!==cur.seed){const o2=cur;clear();setup();cur=mirror(q.sd);cur.fade=0;cur.in=o2.in}
       cur.apply(q)}catch(e){}};
   A.snap=()=>cur&&cur.snap&&!A.watching?cur.snap():null;
-  A.start=(kind,cb,seed)=>{
+  A.start=(kind,cb,seed,prepared)=>{   // prepared: content a lobby station made ahead of the visit (see lobbyOnly in src/door-rooms/)
     if(A.active)A.abort();
+    const st=!prepared&&seed!==undefined?preloaded.get(preloadId(kind,seed)):null;
+    if(st){
+      // walked into a room that was built ahead: show its scene, put the camera back as the build left it, and pass on what it held back
+      preloaded.delete(st.id);
+      A.watching=false;ensureComposer();done=cb;A.active=true;A.kind=kind;
+      useScene(st.scene);group=st.group;clearHooks=st.hooks;putCamera(st.cam);
+      cur=st.cur;cur.fade=0;cur.in=0;
+      for(const [k,a] of st.held){try{o[k](...a)}catch(e){console.error(e)}}
+      A.preloadHits++;
+      cur.update(0,Z);
+      return;
+    }
     A.watching=false;setup();done=cb;A.active=true;A.kind=kind;
-    cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0);
+    cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0,prepared);
     cur.fade=0;cur.in=0;
     cur.update(0,Z);
   };
+  /* ---------- preloading ----------
+     A door room is built ahead of time into a scene of its own while the player is still on the floor, its shaders are compiled in
+     the background (compileAsync) and one frame is drawn off screen, so walking through the door shows it at once. A.start adopts
+     the preloaded room when the kind and seed match; anything else is built on the spot as before. Only one room is ever shown, so
+     the shared camera is saved after each build and put back when that room is entered. See "Preloading" in docs/strange-doors.md. */
+  const preloaded=new Map(),preloadId=(kind,seed)=>kind+'|'+(seed>>>0);
+  A.preloadHits=0;
+  const cameraState=()=>({fov:cam.fov,near:cam.near,far:cam.far,zoom:cam.zoom,p:cam.position.clone(),q:cam.quaternion.clone(),order:cam.rotation.order});
+  function putCamera(c){
+    cam.fov=c.fov;cam.near=c.near;cam.far=c.far;cam.zoom=c.zoom;cam.position.copy(c.p);cam.rotation.order=c.order;cam.quaternion.copy(c.q);
+    cam.updateProjectionMatrix();
+  }
+  // can this kind be built ahead? lobby-only rooms are prepared by their station instead
+  A.preloadable=kind=>{const d=DOOR_KINDS[kind];return !!d&&d.preload!==false&&!d.lobbyOnly&&!NO_PRELOAD.has(kind)};
+  // run code with the bindings of a preloaded room (inline rooms read `scene`, `group` and the clear hooks directly)
+  function within(st,fn){
+    const keep={scene,group,hooks:clearHooks};
+    scene=st.scene;group=st.group;clearHooks=st.hooks;
+    try{return fn()}finally{scene=keep.scene;group=keep.group;clearHooks=keep.hooks}
+  }
+  function dropPreload(st){
+    preloaded.delete(st.id);st.dropped=true;
+    within(st,()=>{while(clearHooks.length){try{clearHooks.pop()()}catch(e){}}});
+    disposeGroup(st.group);st.scene.remove(st.group);
+  }
+  // compile every program the room draws with, hidden things too, against the target it is really drawn into, and upload its textures
+  function compilePreload(st){
+    if(!renderer.compileAsync)return Promise.resolve();
+    const hidden=[],seen=new Set(),was=renderer.getRenderTarget(),keepCam=cameraState();
+    st.scene.traverse(x=>{if(!x.visible){hidden.push(x);x.visible=true}});
+    let p=null;
+    try{
+      putCamera(st.cam);cam.updateMatrixWorld();
+      renderer.setRenderTarget(composer?composer.readBuffer:null);
+      p=renderer.compileAsync(st.scene,cam).catch(()=>{});
+      st.scene.traverse(x=>{for(const m of [].concat(x.material||[]))for(const k of ['map','normalMap','emissiveMap','alphaMap','roughnessMap','metalnessMap','aoMap','bumpMap']){
+        const t=m&&m[k];if(t&&t.isTexture&&!t.isRenderTargetTexture&&!seen.has(t)){seen.add(t);try{renderer.initTexture(t)}catch(e){}}}});
+    }catch(e){console.warn('Could not compile a preloaded room',st.kind,e)}
+    finally{for(const x of hidden)x.visible=false;renderer.setRenderTarget(was);putCamera(keepCam)}
+    return p||Promise.resolve();
+  }
+  // one frame of the room through the composer, into its own buffers (never the screen): shadow maps, ambient occlusion and the post
+  // chain get their programs and buffers now instead of on the first frame inside
+  function drawPreload(st){
+    if(!composer||st.dropped||A.active)return;
+    const keepCam=cameraState(),keepScene=scene,was=renderer.getRenderTarget(),screen=composer.renderToScreen;
+    try{
+      useScene(st.scene);putCamera(st.cam);sizeComposer();
+      const sz=renderer.getSize(new THREE.Vector2());cam.aspect=sz.x/Math.max(1,sz.y);cam.updateProjectionMatrix();
+      bloom.strength=st.cur.bloom??bloom.strength;blurPass.enabled=false;
+      composer.renderToScreen=false;composer.render(0);
+    }catch(e){console.warn('Could not draw a preloaded room',st.kind,e)}
+    finally{composer.renderToScreen=screen;renderer.setRenderTarget(was);useScene(keepScene);putCamera(keepCam)}
+  }
+  // Build a room ahead of time. Returns {ready:Promise} (resolves once its shaders are compiled and a frame was drawn), or null when
+  // the room cannot be preloaded right now. Nothing is built while a room is open.
+  A.preload=(kind,seed)=>{
+    if(A.active||!A.preloadable(kind)||!Number.isFinite(seed))return null;
+    const id=preloadId(kind,seed),have=preloaded.get(id);
+    if(have)return have;
+    ensureComposer();
+    const st={id,kind,seed:seed>>>0,scene:new THREE.Scene(),group:new THREE.Group(),hooks:[],held:[],cam:null,cur:null,ok:false,dropped:false,at:performance.now()};
+    st.scene.background=new THREE.Color(0x000000);st.scene.add(st.group);
+    const keepCam=cameraState();
+    staging=st;A.mute++;
+    try{st.cur=within(st,()=>make(kind,st.seed));st.cam=cameraState();st.ok=!!st.cur}
+    catch(e){console.warn('Could not preload the room',kind,e)}
+    finally{A.mute--;staging=null;putCamera(keepCam)}
+    if(!st.ok){dropPreload(st);return null}
+    st.ms=performance.now()-st.at;
+    preloaded.set(id,st);
+    st.ready=compilePreload(st).then(()=>new Promise(res=>{
+      const draw=()=>{try{drawPreload(st)}finally{st.warm=true;res(st)}};
+      if(window.requestIdleCallback)window.requestIdleCallback(draw,{timeout:300});else setTimeout(draw,0);
+    }));
+    return st;
+  };
+  // is this room built ahead and warmed? ('built' when it is built but its shaders are still compiling)
+  A.preloadState=(kind,seed)=>{const st=preloaded.get(preloadId(kind,seed));return !st?'':st.warm?'ready':'built'};
+  A.preloadWait=(kind,seed)=>preloaded.get(preloadId(kind,seed))?.ready||Promise.resolve();
+  // drop every preloaded room that is not wanted any more (keep: a set of kind|seed ids from A.preloadKey); none when keep is empty
+  A.preloadKey=preloadId;
+  A.dropPreloads=(keep=new Set())=>{for(const st of [...preloaded.values()])if(!keep.has(st.id))dropPreload(st)};
+  A.preloads=()=>[...preloaded.values()].map(st=>({kind:st.kind,seed:st.seed,warm:!!st.warm,ms:Math.round(st.ms)}));
   A.restart=(seed,keepPosition=false)=>{
     if(!cur||!done)return;
     const cb=done,kind=A.kind,b=cur.walker?.b;
@@ -1651,9 +1769,11 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // how black the screen overlay should be: fades in at the start, out at the end
   A.fade=()=>cur?Math.max(cur.fade||0,1-ss(0,DOOR_KINDS[A.kind]?.fadeIn||0.7,cur.in)):0;
   A.state=()=>cur;
+  A.peerAvatars=()=>[...peerAvatars.values()];   // the other players drawn in this room (tests)
   const viewRig=cameraViewRig(),displayCamera=new THREE.PerspectiveCamera();
-  const cameraClearance=sceneCameraClearance(scene),crosshair=document.getElementById('roomCross');
-  let localAvatar,externalView=false;
+  const clearances=new WeakMap(),crosshair=document.getElementById('roomCross');
+  const cameraClearance=(...a)=>{let f=clearances.get(scene);if(!f){f=sceneCameraClearance(scene);clearances.set(scene,f)}return f(...a)};
+  let externalView=false;
   function drawPartyAvatars(){
     if(!cur.walker||A.watching)return;
     const peers=o.roomPeers?.();
@@ -1673,6 +1793,13 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
     }
   }
+  function sizeComposer(){
+    const sz=renderer.getSize(new THREE.Vector2()),pr=renderer.getPixelRatio(),key=sz.x+'x'+sz.y+'@'+pr;
+    if(key===viewKey)return;
+    viewKey=key;composer.setPixelRatio(pr);composer.setSize(sz.x,sz.y);
+    const px=renderer.getDrawingBufferSize(new THREE.Vector2());
+    fxaaPass.uniforms.resolution.value.set(1/Math.max(1,px.x),1/Math.max(1,px.y));
+  }
   A.render=(fieldPhoto=false)=>{
     if(!cur)return;
     const sz=renderer.getSize(new THREE.Vector2()),pr=renderer.getPixelRatio();
@@ -1685,7 +1812,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     const hand=cur.hand,showHand=hand?.visible;
     if(externalView){
       localAvatar??=o.createAvatar();
-      if(!localAvatar.parent)scene.add(localAvatar);
+      if(localAvatar.parent!==scene)scene.add(localAvatar);
       localAvatar.visible=false;
       localAvatar.userData.pose(cur.t||0,walker.b,cur.yaw,cur.pitch,walker.eye);
       if(hand)hand.visible=false;
@@ -1701,12 +1828,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       cur.beforeRender?.();
       if(externalView)localAvatar.visible=true;
       if(composer){
-        const key=sz.x+'x'+sz.y+'@'+pr;
-        if(key!==viewKey){
-          viewKey=key;composer.setPixelRatio(pr);composer.setSize(sz.x,sz.y);
-          const px=renderer.getDrawingBufferSize(new THREE.Vector2());
-          fxaaPass.uniforms.resolution.value.set(1/Math.max(1,px.x),1/Math.max(1,px.y));
-        }
+        sizeComposer();
         bloom.strength=cur.bloom;
         blurPass.enabled=(cur.blur||0)>0.01;if(blurPass.enabled){blurPass.uniforms.uAmt.value=cur.blur*10*pr;blurPass.uniforms.uPx.value.set(1/(sz.x*pr),1/(sz.y*pr))}
         composer.render();

@@ -46,6 +46,14 @@
     "mimic_3": "Teenage boy, nervous cracking voice, excited then scared, talks fast, a bit too loud.",
     "mimic_4": "Elderly woman, soft kind voice, gentle and inviting, slow and a little too calm.",
     "bazaar_vernon": "Elderly man, thin precise voice, dry and patient like a kind teacher, measured pace, faint desert-market accent.",
+    "bazaar_pib": "Small male gnome, quick high fussy voice, counts under his breath, apologetic and precise, rapid pace.",
+    "bazaar_grukka": "Big male orc, loud blunt gravelly voice, laughs at his own jokes, booming and proud, talks about himself by name.",
+    "bazaar_purrline": "Cat-like woman, slow smug velvety voice, gracious and a little vain, purrs on long vowels, unhurried.",
+    "bazaar_rosa": "Woman in her forties, warm fast-talking caravan trader, teasing and playful, Mexican Spanish accent, bargains for fun.",
+    "bazaar_quillon": "Young man, earnest jumpy apprentice magician, high nervous voice, excitable, words tumbling out too fast.",
+    "bazaar_barley": "Very old camel, low grumbly snorting voice, slow and tired, complains about food and the road.",
+    "bazaar_palm": "Ancient tree, very slow deep calm voice, soft creaking undertone, peaceful and unhurried, long pauses.",
+    "bazaar_pellam": "Long-dead knight, hollow slow grand voice, breathy and distant, echoing like a voice from a tomb.",
     "system_ai": "Young adult woman, a friendly digital AI assistant, smooth clear synthetic voice, warm but precise, even measured pace, crisp consonants, calm and helpful."
   }
 }

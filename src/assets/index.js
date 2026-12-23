@@ -13,6 +13,10 @@ import * as O from './orrery.js';
 import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
 import * as K from './market.js';
+import {FURNISHINGS,furnishing} from './furnishings.js';
+import * as R from './room-door.js';
+import * as W from './factory.js';
+import * as V from './voxel.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -44,6 +48,7 @@ export const ASSETS = {
   swallow:      creature(() => C.sdfBirdModel({id: 'swallow', scale: 0.42}), 'Still Wood swallow: ray-marched signed-distance bird; pose(t,{phase,mode,fold})'),
   swift:        creature(() => C.sdfBirdModel({id: 'swift', scale: 0.38}), 'Still Wood swift: the same bird, long swept wings and dark plumage'),
   kite:         creature(() => C.sdfBirdModel({id: 'kite', scale: 0.72}), 'Still Wood kite: the same bird, broad rusty wings and a pale head'),
+  floodwarden:  creature(() => C.floodwardenModel(), 'the lamp works Floodwarden: four-legged walking industrial floodlight with a caged head; pose(t,{speed,yaw,pitch,glare}); userData.aim is the head (beam along +z); Mob Archive'),
   raccoon:      creature(() => C.sdfRaccoonModel(), 'ray-marched raccoon with a mask and a ringed tail; pose(t,{phase,sniff,wag})'),
   // props (props.js): Still Wood's baked nature kinds, variant 0 at the given seed (seed%3 picks the palette family)
   fir:      prop('fir', 'conifer, 3 variants'),
@@ -72,13 +77,38 @@ export const ASSETS = {
   'rope-ring': {group:'prop',build:(o={})=>K.ropeRingModel(o),note:'a fighting ring: posts and rope in a circle with an entrance gap; r, gap, gapAt'},
   'crate-pile': {group:'prop',build:(o={})=>K.cratePileModel(o),note:'stack of trade crates and sacks; seed varies it'},
   'brass-lamp': {group:'prop',build:()=>K.brassLampModel(),note:'small brass oil lamp with a soft glow; pose(t,{glint})'},
+  camel: {group:'creature',build:(o={})=>K.camelModel(o),note:'one-humped desert market camel; seed picks the coat, blanket, packs; pose(t,{speed,graze,rest,look}) paces, browses, kneels'},
+  donkey: {group:'creature',build:(o={})=>K.donkeyModel(o),note:'desert market donkey with long ears and a shoulder cross; packs; pose(t,{speed,graze,rest,look})'},
+  sheep: {group:'creature',build:(o={})=>K.sheepModel(o),note:'fat-tailed desert sheep, cream, grey or black; pose(t,{speed,graze,rest,look})'},
+  'desert-cactus': {group:'prop',build:(o={})=>K.cactusModel({kind:['saguaro','barrel','pear','organ'][(o.variant|0)%4],...o}),note:'desert cactus, one merged mesh: variant 0 saguaro, 1 barrel, 2 prickly pear, 3 organ pipe; seed, height, flowers'},
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
+  'room-builder-door': {group: 'prop', build: (o = {}) => R.roomBuilderDoorModel(o), note: 'the lobby Room Builder door: stone surround, wooden leaf with handle, a status lamp, a screen mount and a threshold; pose(t,{state:\'idle\'|\'building\'|\'ready\'}); setLamp(state) (src/assets/room-door.js)'},
+  conveyor: {group:'prop',build:(o={})=>W.conveyorModel(o),note:'factory belt conveyor along z, 1 m high: rails, legs, rollers, crawling belt ribs; len, width; pose(t,{speed}) (src/assets/factory.js)'},
+  'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},
+  'crate-stack': {group:'prop',build:(o={})=>W.crateStackModel(o),note:'pallet with two or three layers of stenciled crates; seed varies it; 1.3 m footprint'},
+  'work-lamp-blank': {group:'prop',build:(o={})=>W.workLampBlankModel(o),note:'half-built work lamp (base, arm, open shade) that rides a factory belt; seed picks the color'},
+  // blocky voxel kit (voxel.js): the island room's props, textured from a procedural tile atlas
+  'block-sword': {group:'prop',build:()=>V.blockSwordModel(),note:'toy sheriff\'s sword in wood (round-nosed blade, star badge guard, rope grip), grip at the origin; pose(t,{attack}) swings it'},
+  'block-stump': {group:'prop',build:(o={})=>V.blockStumpModel(o),note:'rope-bound palm stump, top at y=0.62'},
+  'block-sign': {group:'prop',build:(o={})=>V.blockSignModel(o),note:'plank sign with pixel lettering, board centered at the origin; o.lines'},
+  'block-fence': {group:'prop',build:(o={})=>V.blockFenceModel(o),note:'post-and-rail fence along +x; o.length in meters'},
+  'block-door': {group:'prop',build:(o={})=>V.blockDoorModel(o),note:'driftwood door in a frame of turf-topped earth blocks, facing +z'},
+  'block-palm': {group:'prop',build:(o={})=>V.blockPalmModel(o),note:'voxel palm: ringed slim trunk, star of drooping fronds, coconuts; seed'},
+  'block-reeds': {group:'prop',build:(o={})=>V.blockReedsModel(o),note:'one block of broad beach reeds with seed heads; seed'},
+  'block-cloud': {group:'prop',build:(o={})=>V.blockCloudModel(o),note:'stepped voxel cumulus with a pink underside (small in the gallery); seed'},
+  'block-sun': {group:'prop',build:(o={})=>V.blockSunModel(o),note:'stepped round voxel sun facing +z; o.size'},
+  'block-sky': {group:'prop',build:(o={})=>V.blockSkyModel(o),note:'sky dome, peach horizon to turquoise; o.radius'},
+  'block-sea': {group:'prop',build:(o={})=>V.blockSeaModel(o),note:'sea with shallow-to-deep bands and a foam line; o.land(x,z); pose(t)'},
   // characters (characters.js)
+  'block-islander': {group:'character',build:(o={})=>H.blockIslanderModel(o),note:'squat cube islander in a straw hat and a bright wrap; seed picks colors; pose(t,{speed,state,attack,fallen}), state \'hide\' crouches'},
   'toy-person': {group: 'character', build: () => H.personModel({skin: 0xc99470, top: 0x1d4f9d, sleeve: 0xf2f2f2, bottom: 0x2a2a30, hair: 0x4a2a16, style: 'bun', w: 1.05, h: 0.98, brow: 0x3a2010}).g, note: 'the Wheel breaks\' toy person (cashier look): parametric humanoid rig; pose(t,{armL,armR,head,chest,mouth,sit})'},
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
+
+// furnishings (furnishings.js): the room builder's set dressing, one entry each
+for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));

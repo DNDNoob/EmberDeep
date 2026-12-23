@@ -8,6 +8,12 @@ For any wall art (murals, posters, paintings, signs with pictures), follow "Wall
 
 Strange-door rooms follow `docs/strange-doors.md`. A room is one descriptor file in `src/door-rooms/` (start from `_template.js`, append it to `ROOM_DEFS` in `src/door-rooms/index.js`); never add a `kind==='<id>'` branch to `src/game.js`. `node tools/room_check.mjs` must pass. A creature that exists only in a door room is a Mob Archive exhibit in that same change: append it to `ROOM_MOBS`, list it in the descriptor's `mobs`, call `o.mob` once when the player spots it on a live visit, and give it a glass-case model. `DOOR_KINDS` alone does not record it. Door rooms give no hints by default (see "No hints" in that doc).
 
+## Preload, don't make players wait
+
+Anything that can be prepared before the player needs it is prepared quietly in the background, so the player never sees a loading screen or a stall that could have been avoided. That covers scenes, rooms, floors, models, textures, shaders, sounds and data. Do the work in idle time (`requestIdleCallback`) and in small pieces, compile shaders with `renderer.compileAsync` against the target they will really be drawn into, and keep what you prepared until it is used. A loading screen is the fallback for work that could not be done ahead, never the plan. Follow the existing paths before adding one: the lobby's warm-up (`PIPE`, `prepareLobby`) and the floor's (`loadFloorWithProgress`, `compileScene`) in `src/game.js`, the lift cache (`liftCachePump`), descriptor `warm` hooks for heavy scenery, and the door preloader (`src/door-preload.js`, `ROOMS.preload` in `src/rooms.js`).
+
+Strange-door rooms preload by default: the rooms behind the nearest doors are built into a scene of their own while the player explores, so a door opens with no wait. A room's `build(ctx)` must therefore stay inside its scene: no page elements, microphone, timers, network calls or other outside state until its first `update`, and speech, HUD and phone changes go through `o` (they are held until the player walks in). A room that cannot do that sets `preload:false` and is built on entry. See "Preloading" in `docs/strange-doors.md`; `node tools/door_preload_test.mjs` checks it.
+
 ## Reuse, don't copy
 
 - Before writing a model, material, shader chunk or helper, check the shared modules: `src/lib/` (`math.js`, `rng.js`, `glsl.js`, `materials.js`, `anim.js`), `src/sculpt.js` (SDF shapes and mesher), `src/nature.js` (nature props), `src/npc_kit.js` (characters), `src/assets/` (models) and `src/movement.js`.

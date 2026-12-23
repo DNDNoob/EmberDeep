@@ -40,6 +40,12 @@ descriptors, so there is nothing else to edit for the basics.
    supports spectating, send the seed and state that a watcher needs to
    reconstruct the same visit.
 
+### Lobby-only rooms
+
+A room that a lobby station prepares ahead of the visit (the Room Builder door, `src/room-builder/`) sets `lobbyOnly:true` on its descriptor. It never rotates onto a
+maze floor (`doorOrder`/`doorPlan`) and is left out of the Door Archive. It is entered with `enterFromLobby(kind,{seed,prepared,back})` in `src/game.js`
+(`prepared` reaches the builder as `ctx.prepared`) and `roomClose` returns to the lobby at `back`. Solo only for now.
+
 ## Give the room an entrance, an exit, and an achievement
 
 - Give each room a physical entrance and exit by default. Place the
@@ -218,6 +224,31 @@ to. A room declares which actions it uses (through `roomInput()` and
   sun sets and a thing comes out. A chest in the square holds an obsidian-glass
   sword. Each hit takes one limb. Kill it, then walk back through the door
   behind where you arrived. Leaving before it dies is a retreat.
+- The blocky island is ordinary walking and jumping (a jump climbs one block). Interact pulls the sword from
+  the stump, swings it while you hold it, and at the door you arrived by, facing it, leaves. Whoever holds the
+  sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and
+  the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
+  when you are the one visitor.
+
+## Preloading
+
+Rooms are built ahead of time so walking through a door needs no loading screen (`src/door-preload.js`). While the player is on a
+floor, the rooms behind the nearest unused doors (two, or one on Low quality) are built in idle time into a scene of their own
+(`ROOMS.preload` in `src/rooms.js`), their shaders are compiled in the background and one frame is drawn off screen. Floors that load
+behind a loading screen build them there instead. When the player walks in, `ROOMS.start` adopts the preloaded room if the kind and
+seed match, and builds it on the spot otherwise. Rooms that bake scenery first (`warm`) are built once the bake is done.
+
+A new room gets this for free if its `build(ctx)` keeps to its scene:
+
+- Add everything to `group` and change only `ctx.scene` and `ctx.cam`; register cleanup with `onClear`.
+- Talk to the player only through `o` (`o.say`, `o.hud`, `o.phoneApp`, `o.roomEvent`, ...): these are held while the room is
+  built ahead and passed on when the player walks in. Sounds made during the build are dropped, so start ambience in `update`.
+- Put no elements on the page, ask for no microphone and start no timers or network calls in the build; do that on the first
+  `update` instead. Read the player's state (gems, hearts, party) when you need it, not once in the build.
+
+A room that cannot keep to this sets `preload:false` in its descriptor and is built when the player walks in (the Mosquito
+Outpost does, for its panel). `node tools/door_preload_test.mjs` builds every room ahead and checks that it stays quiet and opens
+as built.
 
 ## Preview and check
 

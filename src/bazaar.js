@@ -2,6 +2,8 @@
 // Everything from the old tabletop app lives here for now: the crawler registry (a character sheet), the job board (quests),
 // two merchants who remember you (chat, haggle with a Charisma roll, and a secret), a loot box stall (Dirt, Copper, Silver, Gold),
 // a pit for turn-based bouts, and Vernon's Library, where spell tomes teach spells to cast in the pit (mana and mastery, as in the app).
+// By the caravan yard's fire, the Storyteller has the Dungeon AI make an episode from a prompt (src/market-episodes.js): new people in the yard,
+// treasures, a villain for the pit, a quest, and a place the Room Builder builds, reached through the blue tent.
 // The town: the long street from the door, the plaza with the well and the pit, an alley west to the library square, an alley east to the
 // oasis garden, and the open gate south onto the caravan yard. The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
@@ -11,15 +13,26 @@ import {mulberry32} from './lib/rng.js';
 import {clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ASSETS} from './assets/index.js';
-import {speak,stopSpeaker} from './npc-voice.js';
+import {speak,stopSpeaker,droidSay} from './npc-voice.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
-  knowsTome,learnTome,presetLine,splitLine,seen,isGesture,isReal} from './market-languages.js';
+  knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
-  startBout,boutAction,PERSONAS,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
-  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell} from './bazaar-rules.js';
+  allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
+  startBout,boutAction,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
+  SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
+import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
+import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
+import {makeEpisode,planEpisode,revisePlan,cleanPlan,PLAN_STEPS,cleanEpisode,episodeLibrary,EPISODE_STEPS,MAX_PROMPT,FIGHT_ID,PLACE_ID,marketSummary,narrate} from './market-episodes.js';
+import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
+import {createSky} from './market-skies.js';
+import {createRoomBuild} from './room-builder/build.js';
+import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
+import {SKILLS,MARKET_USE,MAX_SKILL_RANK,SKILL_XP_PER_TRADE,SPEND_STEP,xpForRank,skillXp,skillRank,skillXpToSpend,xpToNextRank,earnSkillXp,spendSkillXp,haggleSkillBonus,
+  PROFICIENCY_TYPES,weaponTypeOf,weaponXp,weaponRank} from './market-skills.js';
 
 const EYE=1.6,HW=4.5,RAD=0.3;
 // where the player may walk (x0,x1,z0,z1): the street, the plaza, the street to the gate, the alleys, the library square, the oasis garden,
@@ -32,6 +45,14 @@ const WALK=[[-HW,HW,-22.8,0.95],[-11,11,-40,-22],[-HW,HW,-54,-39.2],
 const AREAS=[{name:'Vernon\'s Library',r:[-38,-24,-38,-24]},{name:'The oasis garden',r:[24,40,-40,-20]},{name:'The caravan yard',r:[-16,16,-76,-57.6]},
   {name:'The plaza',r:[-11,11,-40,-22]}];
 const POOL={x:32,z:-30,r:4.2};                     // the oasis pool
+const HEAR=8,LINE_MAX=300,NAME_MAX=40;   // how far market talk carries (meters), and the longest line and name shared with the room
+const cut=(s,n=LINE_MAX)=>String(s??'').slice(0,n);
+const LANG_IDS=new Set(LANGUAGES.map(l=>l.id));
+// a shared line of market talk: [who ('n' the speaker, 'c' the crawler), station, language, text, act, meaning, crawler name]
+export function validSay(d){
+  return Array.isArray(d)&&d.length===7&&d.every(x=>typeof x==='string')&&(d[0]==='n'||d[0]==='c')&&/^[a-z]{2,12}$/.test(d[1])&&LANG_IDS.has(d[2])&&
+    d[3].length<=LINE_MAX&&d[4].length<=LINE_MAX&&d[5].length<=LINE_MAX&&d[6].length<=NAME_MAX;
+}
 const LIB={x:-38,z:-31};                           // the library's front door, on the west side of its square
 const CARAVAN_SAYS=['Three weeks across the dunes, and the first thing anyone asks is whether we brought dates. We did.',
   'Mind the camels. The grey one bites, and the brown one laughs when he does.',
@@ -76,7 +97,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const skyCol=new THREE.Color(0xf0d5a6),HAZE=0xeccfa0;
   scene.background=skyCol;scene.fog=new THREE.Fog(HAZE,40,175);
   const owned=[];   // textures and geometry made here, freed when the room closes
-  group.add(new THREE.HemisphereLight(0xdfeeff,0xa8804e,0.95));
+  const hemi=new THREE.HemisphereLight(0xdfeeff,0xa8804e,0.95);group.add(hemi);
   const SUN_OFF=new THREE.Vector3(-30,60,18);
   const sun=new THREE.DirectionalLight(0xfff0d0,2.5);sun.position.copy(SUN_OFF);group.add(sun,sun.target);
   // sun shadows only where the game already turned shadows on (quality Medium and up); the shadow box follows the player
@@ -319,18 +340,8 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const a=Math.atan2(-67-z,-x),dx=Math.cos(a),dz=Math.sin(a);yard.box(0x1c140e,x+dx*r*0.72,0.7,z+dz*r*0.72,0.9,1.4,0.9,-a);   // the flap, toward the fire
     yardSolid.push([x,z,r+0.15]);
   }
-  // pack camels, resting
-  function camel(x,z,face,c=0xc8a070){
-    const f=new THREE.Vector3(Math.sin(face),0,Math.cos(face)),side=new THREE.Vector3(f.z,0,-f.x);
-    const P=(u,y,v)=>[x+f.x*u+side.x*v,y,z+f.z*u+side.z*v];
-    const body=P(0,1.55,0);yard.ellipsoid(c,...body,0.75,0.6,1.15,face);
-    yard.ellipsoid(shade(c,0.95),...P(-0.1,2.15,0),0.45,0.5,0.55,face);                     // the hump
-    yard.pipe(c,P(0.95,1.7,0),P(1.45,2.5,0),0.18);yard.ellipsoid(c,...P(1.65,2.55,0),0.18,0.18,0.38,face);
-    for(const [u,v] of[[0.7,0.35],[0.7,-0.35],[-0.75,0.35],[-0.75,-0.35]])yard.pipe(shade(c,0.85),P(u,1.2,v),P(u,0,v),0.08);
-    yard.box(0x7b3f8c,...P(-0.1,1.85,0),1.1,0.08,1.3,face);yard.box(0x8a6540,...P(-0.1,1.5,0.72),0.25,0.6,0.6,face);yard.box(0x8a6540,...P(-0.1,1.5,-0.72),0.25,0.6,0.6,face);   // blanket, packs
-    yardSolid.push([x,z,1.3]);
-  }
-  camel(6.5,-64,1.2);camel(9.8,-64.6,1.6,0xb8905e);camel(-4.2,-73.6,-0.4,0xd0aa78);
+  // the camels kneel where the old ones stood (src/assets/market.js builds them; the animals block further down moves them)
+  for(const [x,z] of[[6.5,-64],[9.8,-64.6],[-4.2,-73.6]])yardSolid.push([x,z,1.3]);
   // the campfire in the middle
   const FIRE={x:0,z:-67};
   for(let i=0;i<10;i++){const a=i/10*Math.PI*2;yard.ellipsoid(0x8a8070,FIRE.x+Math.cos(a)*0.85,0.12,FIRE.z+Math.sin(a)*0.85,0.22,0.16,0.2)}
@@ -345,6 +356,104 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   flames.cone(0xff8a2a,FIRE.x,0.55,FIRE.z,0.38,0.9,0.38);flames.cone(0xffc860,FIRE.x+0.1,0.5,FIRE.z-0.08,0.22,0.65,0.22,0.6);
   const flameMesh=flames.mesh();group.add(flameMesh);
   const fireLight=new THREE.PointLight(0xff9a4a,6,9,1.6);fireLight.position.set(FIRE.x,1.1,FIRE.z);group.add(fireLight);
+
+  /* ---------- the animals: camels in the yard, donkeys at the rail, sheep in the oasis garden ---------- */
+  // their own random numbers, so adding them leaves the rest of the town where it was
+  const zr=mulberry32(((seed>>>0)^0x5eed)||9);
+  const beasts=[];   // {m,x,z,face,rest,graze,look,want:{rest,graze},tm,still}
+  function beast(id,o,x,z,face,want={}){
+    const m=ASSETS[id].build(o);m.position.set(x,0,z);m.rotation.y=face;group.add(m);
+    const a={id,m,x,z,face,speed:0,rest:want.rest||0,graze:want.graze||0,look:0,want:{rest:want.rest||0,graze:want.graze||0},tm:4+zr()*10,ph:zr()*20,still:true};
+    beasts.push(a);return a;
+  }
+  // three camels: one on its feet chewing, two lying down; now and then one gets up or kneels again
+  beast('camel',{seed:3,packs:true},6.5,-64,1.2);
+  beast('camel',{seed:7,blanket:0x2a6fa8},9.8,-64.6,1.6,{rest:1});
+  beast('camel',{seed:11,blanket:false},-4.2,-73.6,-0.4,{rest:1});
+  // two donkeys tied at the hitching rail, heads over it, with hay to nibble on the far side
+  const hay=batch(mats.painted({roughness:1}));
+  for(const x of[6.3,10.8]){hay.ellipsoid(0xd8c070,x,0.1,-63.0,0.45,0.18,0.35);hay.ellipsoid(0xc8b060,x+0.15,0.16,-62.95,0.25,0.12,0.2)}
+  group.add(hay.mesh());
+  beast('donkey',{seed:2,packs:true},6.3,-61.25,Math.PI,{graze:1});
+  beast('donkey',{seed:5},10.8,-61.25,Math.PI);
+  yardSolid.push([6.3,-61.0,0.6],[10.8,-61.0,0.6]);
+  // a small flock that wanders round the oasis grass and keeps out of your way
+  const herd=[];
+  for(let i=0;i<6;i++){
+    const a=zr()*Math.PI*2,d=POOL.r+1.4+zr()*1.6;
+    const h=beast('sheep',{seed:i*7+3},POOL.x+Math.cos(a)*d,POOL.z+Math.sin(a)*d,zr()*Math.PI*2,{graze:1});
+    h.still=false;h.mode='graze';h.tx=h.x;h.tz=h.z;herd.push(h);
+  }
+  function herdTarget(h,awayX,awayZ){
+    // somewhere on the grass ring round the pool; away from a point when one is given
+    for(let k=0;k<8;k++){
+      let a=zr()*Math.PI*2;if(awayX!==undefined)a=Math.atan2(h.z-awayZ,h.x-awayX)+(zr()-0.5)*1.4;
+      const ca=Math.atan2(h.z-POOL.z,h.x-POOL.x),d=POOL.r+1.2+zr()*2.2;
+      const x=awayX!==undefined?h.x+Math.cos(a)*2.5:POOL.x+Math.cos(ca+(zr()-0.5)*1.6)*d,z=awayX!==undefined?h.z+Math.sin(a)*2.5:POOL.z+Math.sin(ca+(zr()-0.5)*1.6)*d;
+      const q={x,z};bump(q,0.4);const w=insideWalk(q.x,q.z);
+      if(Math.hypot(w[0]-POOL.x,w[1]-POOL.z)>POOL.r+0.9){h.tx=w[0];h.tz=w[1];return}
+    }
+    h.tx=h.x;h.tz=h.z;
+  }
+  function stepBeasts(dt,px,pz){
+    for(const a of beasts){
+      a.tm-=dt;
+      // out of sight behind the walls past 40 m: not drawn, and only the sheep keep wandering
+      a.m.visible=Math.hypot(a.x-px,a.z-pz)<40;
+      if(!a.m.visible&&a.still)continue;
+      if(a.still){
+        // camels and donkeys stay put: they get up, lie down, nibble and look about
+        if(a.tm<=0){a.tm=8+zr()*16;const r=zr();
+          if(a.id==='camel')a.want={rest:r<0.55?1:0,graze:0};
+          else a.want={rest:0,graze:r<0.55?1:0}}
+      }else{
+        const fd=Math.hypot(a.x-px,a.z-pz);
+        if(fd<1.7&&a.mode!=='flee'){a.mode='flee';a.tm=2.5;herdTarget(a,px,pz)}
+        if(a.tm<=0){const r=zr();
+          if(a.mode==='flee'||r<0.45){a.mode='graze';a.tm=4+zr()*6}
+          else if(r<0.85){a.mode='wander';a.tm=9;herdTarget(a)}
+          else{a.mode='rest';a.tm=10+zr()*10}}
+        const going=a.mode==='wander'||a.mode==='flee';
+        a.want={rest:a.mode==='rest'?1:0,graze:a.mode==='graze'?1:0};
+        let want=0;
+        if(going){const dx=a.tx-a.x,dz=a.tz-a.z,d=Math.hypot(dx,dz);
+          if(d<0.3){a.mode='graze';a.tm=3+zr()*5}
+          else{const v=a.mode==='flee'?1.5:0.55;want=a.mode==='flee'?1:0.5;
+            a.x+=dx/d*v*dt*Math.min(1,a.speed*2+0.2);a.z+=dz/d*v*dt*Math.min(1,a.speed*2+0.2);
+            const df=Math.atan2(Math.sin(Math.atan2(dx,dz)-a.face),Math.cos(Math.atan2(dx,dz)-a.face));a.face+=df*Math.min(1,dt*5)}}
+        a.speed+=(want-a.speed)*Math.min(1,dt*4);
+        // keep out of the pool, the benches and people, each other and you
+        const b={x:a.x,z:a.z};pushCircle(b,POOL.x,POOL.z,POOL.r+0.75);bump(b,0.3);pushCircle(b,px,pz,0.8);
+        for(const o2 of herd)if(o2!==a)pushCircle(b,o2.x,o2.z,0.75);
+        const q=insideWalk(b.x,b.z);a.x=q[0];a.z=q[1];
+        a.m.position.set(a.x,0,a.z);a.m.rotation.y=a.face;
+      }
+      // ease toward what it wants to be doing; a camel takes its time getting up
+      const k=Math.min(1,dt*(a.id==='camel'?0.7:a.id==='sheep'?2:1.5));
+      a.rest+=(a.want.rest-a.rest)*k;a.graze+=(a.want.graze*(1-a.rest)-a.graze)*Math.min(1,dt*1.5);
+      a.look=Math.sin(S.t*0.23+a.ph)*0.8*(1-a.graze);
+      if(a.m.visible)a.m.userData.pose(S.t+a.ph,{speed:a.speed,graze:a.graze,rest:a.rest,look:a.look});
+    }
+  }
+
+  /* ---------- cacti: a few round the town's open corners, and tall saguaros out on the sand ---------- */
+  // they never move, so they are merged into one mesh once they are all placed
+  const cactusSolid=[],cactusGeo=[];
+  function cactus(kind,x,z,o={},solid=true){
+    const m=ASSETS['desert-cactus'].build({variant:['saguaro','barrel','pear','organ'].indexOf(kind),seed:Math.floor(zr()*1000),...o});
+    m.position.set(x,0,z);m.rotation.y=zr()*Math.PI*2;m.updateMatrix();
+    cactusGeo.push(m.geometry.applyMatrix4(m.matrix));if(!cactusGeo.mat)cactusGeo.mat=m.material;
+    if(solid)cactusSolid.push([x,z,kind==='saguaro'?0.35:kind==='organ'?0.45:0.5]);
+  }
+  cactus('barrel',39.2,-39.2);cactus('pear',24.8,-39.2);cactus('barrel',39.3,-20.8,{flowers:true});   // the oasis garden's corners
+  cactus('organ',15.3,-62.4);cactus('pear',-15.3,-62.6);cactus('saguaro',-15.1,-75.3,{height:3.6});cactus('barrel',15.2,-75.4);   // the caravan yard
+  cactus('barrel',-3.8,-55.6,{height:0.6});cactus('barrel',3.8,-55.4,{height:0.55});   // either side of the street to the gate
+  for(let i=0;i<10;i++){   // out past the walls, where you see them over the roofs
+    const a=zr()*Math.PI*2,d=70+zr()*35,x=Math.cos(a)*d,z=-35+Math.sin(a)*d*0.9;
+    cactus(zr()<0.75?'saguaro':'organ',x,z,{height:4+zr()*3,flowers:false},false);
+  }
+  const cactusMesh=new THREE.Mesh(mergeGeometries(cactusGeo),cactusGeo.mat);group.add(cactusMesh);owned.push(cactusMesh.geometry);
+  for(const g of cactusGeo)g.dispose();
 
   // dunes far off, past the roofs
   const dunes=batch(mats.painted({roughness:1}));
@@ -448,11 +557,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   group.add(boardFrame.mesh());
   let boardTex=null;const boardFace=new THREE.Mesh(new THREE.PlaneGeometry(1.9,1.78),new THREE.MeshStandardMaterial({roughness:0.9}));
   boardFace.position.set(HW-0.09,1.75,-3.6);boardFace.rotation.y=-Math.PI/2;group.add(boardFace);
+  // the board has room for six notes: open jobs first, then the paid ones
+  const boardQuests=c=>{const all=[...allQuests().filter(q=>q.id==='ep-quest'),...allQuests().filter(q=>q.id!=='ep-quest')];return [...all.filter(q=>questState(c,q.id)!=='paid'),...all.filter(q=>questState(c,q.id)==='paid')].slice(0,6)};
   function drawBoard(){
     const c=D.crawler,old=boardTex;
     boardTex=canvasTex(512,480,(x,W,H)=>{
       x.fillStyle='#8a6540';x.fillRect(0,0,W,H);x.fillStyle='#f6e6c4';x.font='bold 46px Georgia';x.textAlign='center';x.fillText('JOBS',W/2,50);
-      QUESTS.forEach((q,i)=>{const px=24+(i%2)*244,py=78+Math.floor(i/2)*134,st=questState(c,q.id);
+      boardQuests(c).forEach((q,i)=>{const px=24+(i%2)*244,py=78+Math.floor(i/2)*134,st=questState(c,q.id);
         x.save();x.translate(px+110,py+60);x.rotate((i%3-1)*0.03);x.fillStyle=st==='paid'?'#cdbf9e':'#f3ead6';x.fillRect(-110,-58,220,118);
         x.fillStyle='#b5442e';x.beginPath();x.arc(0,-50,6,0,7);x.fill();
         x.fillStyle='#2a1c10';x.font='bold 22px Georgia';x.fillText(q.name,0,-18);x.font='18px Georgia';x.fillText(q.gems+' gems · '+q.xp+' XP',0,14);
@@ -488,7 +599,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     walkers.push(p);
   }
   // the things you bump into beyond the stalls: circles [x,z,r] and boxes [x0,x1,z0,z1]
-  const solidC=[...idle,[vernon.x,vernon.z,0.38],[WELL.x,WELL.z,WELL.r],[POOL.x,POOL.z,POOL.r+0.5],[-30,-31,1.15],...trees,...yardSolid,
+  const solidC=[...idle,[vernon.x,vernon.z,0.38],[WELL.x,WELL.z,WELL.r],[POOL.x,POOL.z,POOL.r+0.5],[-30,-31,1.15],...trees,...yardSolid,...cactusSolid,
     ...[-34,-32.3,-29.7,-28].map(z=>[LIB.x+1.8,z,0.4])];
   const solidB=[[-35.25,-34.35,-32.2,-29.8],[24.1,25.9,-27.85,-27.35],
     ...[[-33.5,-26],[-26.5,-26],[-33.5,-36],[-26.5,-36]].map(([x,z])=>[x-1.1,x+1.1,z-0.3,z+0.3]),
@@ -530,6 +641,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   /* ---------- saved state: the crawler and their standing in the market ---------- */
   let D=o.load?.(SAVE_KEY,null);
   if(!D||typeof D!=='object'||D.v!==1||!D.crawler||typeof D.crawler!=='object')D={v:1,crawler:newCrawler(dice),discount:0};
+  // entries added to the libraries later (src/market-library.js) are kept with the market's save
+  if(!D.library||typeof D.library!=='object')D.library={};
+  useLibrary(D.library);
+  useQuests(D.quests);
   D.discount=clamp(D.discount|0,0,3);
   // the crawler is also kept under 'crawler' (src/crawler.js), ready for when the rest of the game uses it; that copy wins over this room's
   const shared=cleanCrawler(o.load?.(CRAWLER_KEY,null),{signed:false});
@@ -542,6 +657,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   /* ---------- the stations ---------- */
   const S={yaw:0,pitch:0,t:0,in:0,fade:0,seed,bloom:0.35,everyonePlays:true,warn:true,station:null,sel:0,line:'',sub:'',bout:null,talk:false,typing:false,asking:null,visit:{},lastHud:'',focusSay:false,carry:false,lampHome:false,jar:false,spellMenu:false,seen:new Set(),got:new Set(),edge:{}};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:-0.5,collide:b=>{
+    if(S.inPlace&&EP.build){placeCollide(b);return}   // inside an episode's place, out in the dunes
     const q=insideWalk(b.x,b.z);b.x=q[0];b.z=q[1];
     for(const s of stalls)pushBox(b,s);
     for(const c of crateBoxes)pushBox(b,c);
@@ -556,13 +672,26 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
 
   const say=(t,s=3)=>o.say?.(t,s);
   const level=()=>C.level;
-  function addXp(n){const up=gainXp(C,n);if(up){o.snd('levelUp');say(C.name+' reached level '+C.level+'!',3.5)}return up}
+  function addXp(n){const up=gainXp(C,n);if(up){o.snd('levelUp');say(C.name+' reached level '+C.level+'! Skill XP to spend at the registry.',3.5)}return up}
+  // a purchase trains Barter, as buying and selling does in the DnD app
+  function bartered(){const up=earnSkillXp(C,'barter',SKILL_XP_PER_TRADE);if(up)say(C.name+' reached Barter rank '+up+'!',3)}
   function reward(gems,xp,why){
-    if(gems>0){o.rewardGems?.(gems);o.snd('gem')}
+    if(gems>0){o.rewardGems?.(gems);o.snd('gem');count(C,'gemsEarned',gems)}
     if(xp)addXp(xp);
     S.sub=(why?why+' ':'')+(gems?'+'+gems+' gem'+(gems>1?'s':'')+(xp?', ':''):'')+(xp?'+'+xp+' XP':'');
   }
-  function finishQuest(id){if(completeQuest(C,id)){o.snd('ding');say('Job done: '+questOf(id).name+'. Collect it at the board.',3.5);drawBoard()}}
+  // something happened that a quest step may be waiting for (src/bazaar-rules.js questEvent)
+  function quest(ev){
+    const got=questEvent(C,ev);if(!got.length)return 0;
+    const done=got.filter(g=>g.done);
+    if(done.length){o.snd('ding');say('Job done: '+done.map(g=>g.quest.name).join(', ')+'. Collect it at the board.',3.5)}
+    else{o.snd('key');say('Job step done: '+got.map(g=>g.step.text).join(', ')+'.',2.5)}
+    drawBoard();save();
+    // the episode's own job moves the story on: the narrator says what happened and where to go next
+    const mine=got.filter(g=>g.quest.id==='ep-quest');
+    if(mine.length)narrateNow(mine.some(g=>g.done)?'done':'step',{step:mine[mine.length-1].step.id});
+    return mine.length;
+  }
   const signed=()=>C.made;
   const purse=()=>o.gemCount?.()??0;
 
@@ -576,56 +705,541 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     pit:{x:PIT.x-0.4,z:PIT.z,r:2.2,at:[gravel.x,1.4,gravel.z],who:gravel,voice:'bazaar_gravel',pid:'gravel',panel:pitPanel,inside:true},
     library:{x:-33.4,z:-31,r:1.9,at:[vernon.x,1.4,vernon.z],who:vernon,voice:'bazaar_vernon',pid:'vernon',panel:libraryPanel},
     // folk with languages of their own: going up to them goes straight to talking
-    pib:{x:2.45,z:-8,r:1.7,at:[3.9,1.2,-8],who:pib,pid:'pib',talkOnly:true},
-    grukka:{x:2.45,z:-20.5,r:1.7,at:[3.9,1.5,-20.5],who:grukka,pid:'grukka',talkOnly:true},
-    purrline:{x:-2.45,z:-44,r:1.7,at:[-3.9,1.4,-44],who:purrline,pid:'purrline',talkOnly:true},
-    ammet:{x:2.45,z:-48,r:1.7,at:[3.9,1.4,-48],who:ammet,pid:'ammet',talkOnly:true},
-    rosa:{x:-8,z:-58.7,r:1.7,at:[-8,1.4,-60.75],who:rosa,pid:'rosa',talkOnly:true},
-    tally:{x:8.2,z:-58.7,r:1.7,at:[8.2,1.4,-60.75],who:tally,pid:'tally',talkOnly:true},
-    quillon:{x:quillon.x,z:quillon.z-1.1,r:1.9,at:[quillon.x,1.3,quillon.z],who:quillon,pid:'quillon',talkOnly:true},
-    hush:{x:hush.x,z:hush.z+1.1,r:1.9,at:[hush.x,1.4,hush.z],who:hush,pid:'hush',talkOnly:true},
-    barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],pid:'barley',talkOnly:true},
-    palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],pid:'palm',talkOnly:true},
-    pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],pid:'pellam',talkOnly:true},
+    pib:{x:2.45,z:-8,r:1.7,at:[3.9,1.2,-8],who:pib,voice:'bazaar_pib',pid:'pib',talkOnly:true},
+    grukka:{x:2.45,z:-20.5,r:1.7,at:[3.9,1.5,-20.5],who:grukka,voice:'bazaar_grukka',pid:'grukka',talkOnly:true},
+    purrline:{x:-2.45,z:-44,r:1.7,at:[-3.9,1.4,-44],who:purrline,voice:'bazaar_purrline',pid:'purrline',talkOnly:true},
+    ammet:{x:2.45,z:-48,r:1.7,at:[3.9,1.4,-48],who:ammet,voice:'bazaar_ammet',pid:'ammet',talkOnly:true},
+    rosa:{x:-8,z:-58.7,r:1.7,at:[-8,1.4,-60.75],who:rosa,voice:'bazaar_rosa',pid:'rosa',talkOnly:true},
+    tally:{x:8.2,z:-58.7,r:1.7,at:[8.2,1.4,-60.75],who:tally,voice:'bazaar_tally',pid:'tally',talkOnly:true},
+    quillon:{x:quillon.x,z:quillon.z-1.1,r:1.9,at:[quillon.x,1.3,quillon.z],who:quillon,voice:'bazaar_quillon',pid:'quillon',talkOnly:true},
+    hush:{x:hush.x,z:hush.z+1.1,r:1.9,at:[hush.x,1.4,hush.z],who:hush,voice:'bazaar_hush',pid:'hush',talkOnly:true},
+    barley:{x:-5,z:-70.6,r:1.9,at:[-4.84,2.5,-72.08],voice:'bazaar_barley',pid:'barley',talkOnly:true},
+    palm:{x:27.2,z:-32.6,r:1.9,at:[26.06,2.2,-33.7],voice:'bazaar_palm',pid:'palm',talkOnly:true},
+    pellam:{x:-30,z:-35.2,r:1.6,at:[-30,0.8,-36.6],voice:'bazaar_pellam',pid:'pellam',talkOnly:true},
+    // the caravan master by the fire tells stories, and the caravans bring them to the market (src/market-episodes.js)
+    story:{x:caravaner.x+Math.sin(caravaner.face)*1.1,z:caravaner.z+Math.cos(caravaner.face)*1.1,r:1.9,at:[caravaner.x,1.5,caravaner.z],who:caravaner,voice:'bazaar_caravaner',panel:storyPanel},
   };
   // two languages besides Worldspeech, picked at the registry as in the DnD app's character creation
   const langRows=()=>[0,1].map(slot=>({label:'Language '+(slot+1)+': ◀ '+languageName(cleanPicks(C.languages)[slot])+' ▶',lang:cleanPicks(C.languages)[slot],
     left:()=>{cyclePick(C,slot,-1);o.snd('key');save()},right:()=>{cyclePick(C,slot,1);o.snd('key');save()}}));
   const langInfo=row=>row?.lang?'<br><small>'+esc(languageName(row.lang))+': '+esc(languageOf(row.lang).description)+'</small>':'';
-  const langRegRows=()=>[...Array(3+STATS.length).fill(null),...langRows()];   // the unsigned page's rows, for the language under the cursor
+  const CREATOR_STEPS=['Who you are','Your trade','Ability points','Languages','Your story','Sign'];
+  /* ---------- episodes: a story the Storyteller makes from a prompt (src/market-episodes.js) ---------- */
+  // The caravan master by the fire takes a prompt and the Dungeon AI makes an episode with its tools, one at a time: the characters, who
+  // come in with the next caravan and stand in the yard; the treasures and the villain, which join the libraries and the pit; the quest,
+  // which the Storyteller hands you; and the place, which the Room Builder builds far out in the dunes, reached through the blue tent.
+  // Only one episode at a time; a new one ends the old one. Market only, like everything else here.
+  const EP_SPOTS=[[4.3,-71.6],[-5.7,-62.6],[6.2,-74.2]],PLACE={x:600,z:0},TENT={x:11,z:-69.5,r:2.7};
+  const EP={ep:null,npcs:[],build:null,making:null,planning:null,plan:null};
+  const STORY_IDEAS=['a ghost haunting the old tomb under the library','a caravan that went missing on the dune road','a giant sand worm shaking the market at night',
+    'a thief stealing gems with sticky paws','the oasis spring has turned to salt'];
+  const epQuestState=()=>questState(C,'ep-quest');
+  /* ---------- the narrator: reads the episode's script as you play it (src/market-episodes.js narrate) ---------- */
+  // At each moment of the story (the caravan arriving, each step of the job, walking into the place, the villain in the pit, losing,
+  // the end) the narrator says what the script has for it, in the Dungeon AI's own words for what you just did when it answers within
+  // a few seconds, and in the script's words when it does not. It always ends with where to go next. When you wander a minute without
+  // moving the story on, it steers you; and you can ask it from the Storyteller or the Quests page on your phone. It can be turned off.
+  const NARR_VOICE='bazaar_narrator',STUCK_AFTER=60,NUDGE_EVERY=80,MAX_NUDGES=4;
+  const N={line:'',from:'',until:0,ticket:0,recent:[],progress:0,nudged:-1e9,nudges:0};
+  const narratorOn=()=>D.narrator!==false;
+  const epNext=()=>{const q=questOf('ep-quest');if(!q)return null;const d=stepsDone(C,q.id);return q.steps.find(x=>!d.includes(x.id))||null};
+  const epLast=()=>{const q=questOf('ep-quest');if(!q)return null;const d=stepsDone(C,q.id);return [...q.steps].reverse().find(x=>d.includes(x.id))?.id||null};
+  // the crawler, in a line, for the narrator
+  function playerLine(){
+    const b=walker.b,area=S.inPlace?EP.ep.room.short:AREAS.find(a=>b.x>a.r[0]&&b.x<a.r[1]&&b.z>a.r[2]&&b.z<a.r[3])?.name||'the market street';
+    return (C.name||'the crawler')+', a level '+(C.level|0||1)+' '+raceOf(C.race).name+' '+jobOf(C.job).name+', now in '+area.toLowerCase()+
+      (S.bout&&!S.bout.over?', fighting in the pit':'')+'; '+Math.round(S.t-N.progress)+' seconds since the story last moved';
+  }
+  const narratorAsk=q=>Promise.resolve(o.brain?.('/forge',q,9000)).catch(()=>null);
+  // kind: arrive, step, enter, fight, lost, done, stuck or ask; resolves to the line said, or '' when the narrator is off
+  function narrateNow(kind,extra={}){
+    if(!EP.ep||!narratorOn()||A.watching||!C.made)return Promise.resolve('');
+    const t=++N.ticket,ep=EP.ep;
+    if(kind!=='stuck'&&kind!=='ask'){N.progress=S.t;N.nudges=0}
+    return narrate(ep,{kind,next:epNext(),last:epLast(),...extra},{ask:o.brain?narratorAsk:null,player:playerLine(),recent:N.recent}).then(r=>{
+      if(t!==N.ticket||EP.ep!==ep||!r.line)return '';
+      N.line=r.line;N.from=r.from;N.until=S.t+Math.max(7,r.line.length/13);
+      N.recent.push(r.line);if(N.recent.length>6)N.recent.shift();
+      speak(r.line,{speaker:NARR_VOICE});
+      return r.line;
+    });
+  }
+  // a minute without the story moving, and nothing else going on: the narrator steers you to the next step
+  function stepNarrator(){
+    if(!EP.ep||!narratorOn()||!C.made||epQuestState()!=='taken'||S.station||S.warn||(S.bout&&!S.bout.over))return;
+    if(S.t-N.progress<STUCK_AFTER||S.t-N.nudged<NUDGE_EVERY||N.nudges>=MAX_NUDGES)return;
+    N.nudged=S.t;N.nudges++;narrateNow('stuck');
+  }
+  function endEpisode(fresh){
+    for(const n of EP.npcs){n.p.g.removeFromParent();folk.splice(folk.indexOf(n.p),1);const k=solidC.indexOf(n.solid);if(k>=0)solidC.splice(k,1);delete STATIONS[n.id];delete PERSONAS[n.id]}
+    EP.npcs=[];
+    disposePlace();
+    if(fresh){for(const id of ['ep1','ep2','ep3'])delete C.npc?.[id];for(const k of ['quests','questSteps','questClaims'])delete C[k]?.['ep-quest']}
+    EP.ep=null;useEpisode(null);useQuests(D.quests);
+  }
+  function startEpisode(ep,fresh){
+    endEpisode(fresh);
+    EP.ep=ep;useEpisode(episodeLibrary(ep));useQuests([...(Array.isArray(D.quests)?D.quests:[]),ep.quest]);
+    const r=mulberry32(ep.seed^0x5eed);
+    ep.npcs.forEach((P,i)=>{
+      const [x,z]=EP_SPOTS[i],face=Math.atan2(FIRE.x-x,FIRE.z-z),id=P.id;
+      const p=person({seed:200+(ep.seed+i*7919)%500,robe:Math.floor(r()*0xffffff)&0x7f7f7f|0x202020,wrap:Math.floor(r()*0xffffff)|0x404040,beard:r()<0.4,scale:0.92+r()*0.14},x,z,face);
+      const solid=[x,z,0.38];solidC.push(solid);
+      PERSONAS[id]={...P,episode:true};
+      STATIONS[id]={x:x+Math.sin(face)*1.1,z:z+Math.cos(face)*1.1,r:1.8,at:[x,1.4,z],who:p,voice:'bazaar_ep_'+P.name.toLowerCase().replace(/[^a-z]+/g,'_'),pid:id,talkOnly:true,episode:true};
+      EP.npcs.push({id,p,solid});
+    });
+    if(fresh){takeQuest(C,'ep-quest');discover(C,'mobs',ep.mob.id,SEEN);for(const it of ep.items)discover(C,'items',it.id,SEEN)}
+    drawBoard();
+    N.progress=S.t;N.nudges=0;N.line='';
+    if(fresh)narrateNow('arrive');
+  }
+  const forgeAsk=q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null);
+  const marketNow=()=>marketSummary(Object.values(PERSONAS).filter(P=>!P.episode).map(P=>P.name));
+  // make the whole episode now, from a prompt or from a plan agreed in plan mode
+  function makeStory(prompt,plan=null){
+    if(EP.making||EP.planning)return;
+    const text=String(prompt||plan?.idea||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
+    endEpisode(true);D.episode=null;
+    if(plan){EP.plan=null;D.plan=null}
+    save();
+    EP.making={step:plan?2:0,text};o.snd('shardHum');S.sub='';
+    makeEpisode(text,{ask:forgeAsk,crawler:C,market:marketNow(),plan,fabricator:!!o.fabricatorReady?.(),onStep:i=>{if(EP.making)EP.making.step=i}}).then(ep=>{
+      EP.making=null;if(A.watching)return;
+      D.episode=ep;startEpisode(ep,true);save();o.snd('ding');
+      const ai=Object.values(ep.from).filter(v=>v==='ai').length;
+      S.sub=ai?'':'The Dungeon AI was quiet, so the caravan master told it from memory.';
+      say('A caravan rolls in: '+ep.title+'.',3.5);
+    }).catch(()=>{EP.making=null;S.sub='The story got lost in the sand. Try again?'});
+  }
+  // plan mode: the premise and outline first, changed in the player's own words until it is right, then built
+  function startPlan(idea,take=0){
+    if(EP.making||EP.planning)return;
+    const text=String(idea||'').replace(/\s+/g,' ').trim().slice(0,MAX_PROMPT)||STORY_IDEAS[Math.floor(Math.random()*STORY_IDEAS.length)];
+    EP.planning={step:0,text,steps:PLAN_STEPS};S.sub='';o.snd('shardHum');
+    planEpisode(text,{ask:forgeAsk,crawler:C,market:marketNow(),take,onStep:i=>{if(EP.planning)EP.planning.step=i}}).then(p=>{
+      EP.planning=null;if(A.watching)return;EP.plan=p;D.plan=p;save();o.snd('ding');
+      S.sub=Object.values(p.from).includes('ai')?'':'The Dungeon AI was quiet, so this plan is one of the caravan master\'s old stories.';
+    }).catch(()=>{EP.planning=null;S.sub='The plan got lost in the sand. Try again?'});
+  }
+  function changePlan(words){
+    if(!EP.plan||EP.planning||!words)return;
+    EP.planning={step:0,text:words,steps:['Rewriting the plan']};S.sub='';o.snd('key');
+    revisePlan(EP.plan,words,{ask:forgeAsk,market:marketNow()}).then(p=>{
+      EP.planning=null;if(A.watching)return;
+      if(p){EP.plan=p;D.plan=p;save();o.snd('ding');S.sub=esc(p.changed)}
+      else S.sub='The Dungeon AI is quiet, so the plan can\'t change that way right now. Words about the sky or the size still work, like "at night" or "huge".';
+    }).catch(()=>{EP.planning=null;S.sub='The change got lost in the sand. Try again?'});
+  }
+  function planBody(p){
+    const P=p.premise,O=p.outline,line=(k,v)=>'<br><small><b>'+k+':</b> '+v+'</small>';
+    return '<b>'+esc(O.title)+'</b> <small>('+esc(P.tone)+')</small><br>'+esc(P.pitch)+
+      line('Setting',esc(P.setting))+line('The people',O.characters.map(c=>esc(c.name)+', '+esc(c.role)).join('; '))+
+      line('The villain',esc(O.villain.name)+(O.villain.many?' (a pack)':'')+', '+esc(O.villain.description))+
+      line('Treasures',O.treasures.map(t=>esc(t.name)+' ('+t.kind+')').join(', '))+
+      line('The place',(P.size?esc(SIZES[P.size].name):'Any size')+', '+(P.sky?esc(SKIES[P.sky].name).toLowerCase():'any sky')+'. '+esc(O.place))+
+      line('The story',P.beats.map((b,i)=>(i+1)+'. '+esc(b)).join(' '))+line('Twist',esc(P.twist))+line('The job',esc(O.quest.name)+': '+esc(O.quest.goal));
+  }
+  // The place: built the first time you walk in, far out in the dunes, from the place tool's plan (src/market-places.js): the Room
+  // Builder makes the room and its catalog props, the mob catalog's creatures wander it, the Fabricator builds its custom props from
+  // their descriptions (they arrive as they are finished), and its sky template replaces the market's sky while you are inside.
+  const MARKET_LIGHT={sun:sun.intensity,sunColor:sun.color.getHex(),hemi:hemi.intensity};
+  function buildPlace(ep){
+    const spec=placeSpec(ep.place,ep.room.text,ep.room.seed);
+    const B=createRoomBuild(spec);B.group.position.set(PLACE.x,0,PLACE.z);group.add(B.group);
+    const r=mulberry32(ep.room.seed^0xc4ea);
+    const P={build:B,spec,sky:createSky(ep.place.sky,ep.room.seed),creatures:[],fab:[],fabNote:'',done:false,rng:r};
+    if(P.sky){P.sky.mesh.visible=false;group.add(P.sky.mesh)}
+    const info=B.info,round=info.shape==='round';
+    // a free spot on the floor, in the room's own coordinates
+    P.spot=(rad)=>{
+      for(let i=0;i<60;i++){
+        let x,z;
+        if(round){const a=r()*Math.PI*2,d=Math.sqrt(r())*(info.w/2-0.8-rad);x=Math.cos(a)*d;z=Math.sin(a)*d}
+        else{x=(r()*2-1)*(info.w/2-0.8-rad);z=(r()*2-1)*(info.d/2-0.8-rad)}
+        if(Math.hypot(x-info.spawn.x,z-info.spawn.z)<2+rad||Math.hypot(x-info.exit.x,z-info.exit.z)<1.6+rad)continue;
+        if(info.colliders.some(c=>c.r!==undefined?Math.hypot(x-c.x,z-c.z)<c.r+rad:Math.abs(x-c.x)<c.hw+rad&&Math.abs(z-c.z)<c.hd+rad))continue;
+        return {x,z};
+      }
+      return null;
+    };
+    (async()=>{
+      for(const p of B.phases)await p.run();
+      if(EP.build!==P)return;
+      // the mob catalog's creatures, wandering
+      for(const c of ep.place.creatures){
+        const def=CREATURES[c.id];if(!def||!ASSETS[c.id])continue;
+        for(let k=0;k<c.count;k++){
+          let m;try{m=ASSETS[c.id].build({variant:k%2,seed:ep.room.seed+k})}catch{continue}
+          if(!m||!m.isObject3D)continue;
+          const at=P.spot(def.r);if(!at)break;
+          m.scale.multiplyScalar(def.scale);
+          const y=def.move==='fly'?1.6+r()*2:def.move==='float'?1+r()*1.6:0;
+          m.position.set(at.x,y,at.z);B.group.add(m);
+          P.creatures.push({m,def,x:at.x,z:at.z,y,tx:at.x,tz:at.z,wait:r()*3,ph:r()*10,speed:0,face:r()*6.28,pose:typeof m.userData.pose==='function'});
+        }
+      }
+      P.done=true;
+      // the Fabricator's custom props, as each one is finished
+      if(!ep.place.fabricate.length)return;
+      if(!o.fabricateProp){P.fabNote='The custom props need the Fabricator, which this game can\'t reach here.';return}
+      for(const f of ep.place.fabricate){
+        for(let k=0;k<f.count;k++){
+          let got;try{got=await o.fabricateProp(f.prompt)}catch(e){P.fabNote='The Fabricator could not build "'+f.prompt+'": '+(e?.message||'it was unavailable')+'.';break}
+          if(EP.build!==P||!got?.mesh)return;
+          const mesh=got.mesh,s=got.scale||1;mesh.scale.setScalar(s);
+          const box=new THREE.Box3().setFromObject(mesh),size=box.getSize(new THREE.Vector3());
+          const rad=Math.max(0.3,Math.max(size.x,size.z)/2),at=P.spot(rad);if(!at)break;
+          mesh.position.set(at.x,-box.min.y,at.z);mesh.rotation.y=r()*Math.PI*2;B.group.add(mesh);
+          info.colliders.push({x:at.x,z:at.z,r:rad*0.8});P.fab.push({mesh,prompt:f.prompt});
+          if(S.inPlace)say('The Fabricator finished '+f.prompt+'.',2.5);
+        }
+      }
+    })();
+    return P;
+  }
+  function skyIn(){
+    const P=EP.build,T=SKIES[EP.ep.place.sky];
+    dome.visible=clouds.visible=sunDisc.visible=false;if(P.sky)P.sky.mesh.visible=true;
+    S.marketFog=scene.fog;S.marketBg=scene.background;
+    scene.fog=new THREE.Fog(T.fog.color,T.fog.near,T.fog.far);scene.background=new THREE.Color(T.roof?T.fog.color:T.horizon);
+    sun.intensity=T.light.sun;sun.color.setHex(T.light.sunColor);hemi.intensity=MARKET_LIGHT.hemi*T.light.ambient;
+  }
+  function skyOut(){
+    dome.visible=clouds.visible=sunDisc.visible=true;if(EP.build?.sky)EP.build.sky.mesh.visible=false;
+    if(S.marketFog!==undefined){scene.fog=S.marketFog;scene.background=S.marketBg}
+    sun.intensity=MARKET_LIGHT.sun;sun.color.setHex(MARKET_LIGHT.sunColor);hemi.intensity=MARKET_LIGHT.hemi;
+  }
+  function stepPlace(dt){
+    const P=EP.build;if(!P)return;
+    P.build.update(S.t);
+    if(!S.inPlace)return;
+    const b=walker.b;
+    if(P.sky){P.sky.mesh.position.set(b.x,0,b.z);const f=P.sky.update(S.t,dt);sun.intensity=SKIES[EP.ep.place.sky].light.sun+f*3}
+    const info=P.build.info,lx=b.x-PLACE.x,lz=b.z-PLACE.z;
+    for(const c of P.creatures){
+      const walk=c.def.move==='walk';
+      if(c.wait>0){c.wait-=dt;c.speed=Math.max(0,c.speed-dt*2)}
+      else{
+        const dx=c.tx-c.x,dz=c.tz-c.z,d=Math.hypot(dx,dz);
+        if(d<0.3){const at=P.spot(c.def.r);if(at){c.tx=at.x;c.tz=at.z}c.wait=walk?1+P.rng()*4:0}
+        else{const v=(walk?0.9:1.6)*Math.min(1,d);c.x+=dx/d*v*dt;c.z+=dz/d*v*dt;
+          const want=Math.atan2(dx,dz);let df=want-c.face;df=Math.atan2(Math.sin(df),Math.cos(df));c.face+=df*Math.min(1,dt*4);c.speed=Math.min(1,c.speed+dt*2)}
+      }
+      // walkers keep out of your way
+      if(walk){const ex=c.x-lx,ez=c.z-lz,e=Math.hypot(ex,ez),lim=c.def.r+0.45;if(e<lim&&e>1e-3){c.x=lx+ex/e*lim;c.z=lz+ez/e*lim}}
+      const bob=walk?0:Math.sin(S.t*1.3+c.ph)*0.25;
+      c.m.position.set(c.x,c.y+bob,c.z);c.m.rotation.y=c.face;
+      if(c.pose)try{c.m.userData.pose(S.t+c.ph,{phase:S.t+c.ph,speed:c.speed,pace:c.speed,flap:1,awake:1})}catch{c.pose=false}
+    }
+    void info;
+  }
+  function enterPlace(){
+    const ep=EP.ep;if(!ep)return;
+    EP.build??=buildPlace(ep);
+    close();S.inPlace=true;const sp=EP.build.build.info.spawn;walker.b.x=PLACE.x+sp.x;walker.b.z=PLACE.z+sp.z;S.yaw=sp.yaw;
+    skyIn();
+    o.snd('door');say((ep.place.description||ep.room.short[0].toUpperCase()+ep.room.short.slice(1)+'.')+' Tracks of '+ep.mob.name+' lead back toward the pit.',4.5);
+    if(!(C.made&&quest({kind:'visit',where:PLACE_ID})))narrateNow('enter');
+    discover(C,'mobs',ep.mob.id,SEEN);save();
+  }
+  function leavePlace(){S.inPlace=false;skyOut();walker.b.x=TENT.x-3.6;walker.b.z=TENT.z+0.6;S.yaw=-Math.PI/2;o.snd('door')}
+  function disposePlace(){const P=EP.build;if(!P)return;if(S.inPlace)leavePlace();P.build.dispose();for(const f of P.fab)f.mesh.geometry.dispose();if(P.sky){P.sky.mesh.removeFromParent();P.sky.dispose()}EP.build=null}
+  function placeCollide(b){
+    const info=EP.build.build.info,R=info.shape==='round'?info.w/2:0,x=b.x-PLACE.x,z=b.z-PLACE.z,q={x,z},m=0.4;
+    if(R){const d=Math.hypot(q.x,q.z),lim=R-m;if(d>lim){q.x*=lim/d;q.z*=lim/d}}
+    else{q.x=clamp(q.x,-info.w/2+m,info.w/2-m);q.z=clamp(q.z,-info.d/2+m,info.d/2-m)}
+    for(const c of info.colliders){
+      if(c.r!==undefined)pushCircle(q,c.x,c.z,c.r+0.3);
+      else{const dx=q.x-c.x,dz=q.z-c.z,px=c.hw+0.3-Math.abs(dx),pz=c.hd+0.3-Math.abs(dz);if(px>0&&pz>0){if(px<pz)q.x+=Math.sign(dx||1)*px;else q.z+=Math.sign(dz||1)*pz}}
+    }
+    b.x=q.x+PLACE.x;b.z=q.z+PLACE.z;
+  }
+  const nearExit=b=>EP.build&&Math.hypot(b.x-PLACE.x-EP.build.build.info.exit.x,b.z-PLACE.z-EP.build.build.info.exit.z)<1.6;
+  // the episode's script, as the Storyteller shows it: the opening, each step's moment and where it sends you, losing, and the end
+  function scriptBody(ep){
+    const sc=ep.script,q=questOf('ep-quest'),line=(k,v)=>'<br><small><b>'+k+':</b> '+v+'</small>';
+    return '<b>'+esc(ep.title)+'</b>'+line('Opening',esc(sc.intro)+' <i>'+esc(sc.start)+'</i>')+
+      sc.scenes.map((x,i)=>line((i+1)+'. '+esc(q?.steps.find(y=>y.id===x.step)?.text||'A step'),esc(x.narrate)+(x.direct?' <i>'+esc(x.direct)+'</i>':''))).join('')+
+      line('If you lose in the pit',esc(sc.lose))+line('The end',esc(sc.outro))+
+      '<br><small>'+(ep.from.script==='ai'?'The Dungeon AI wrote this script, and says it in its own words as you play.':'The caravan master wrote this script from the story. With the Dungeon AI on, the narrator says it in its own words.')+'</small>';
+  }
+  function storyPanel(){
+    const title='The Storyteller',who='the caravan master';
+    if(!signed())return {title,who,line:'"Stories are for crawlers with names. Sign at the registry, then come sit by the fire."',rows:[{label:'Step back',act:close}]};
+    const busy=EP.making||EP.planning;
+    if(busy){const steps=EP.making?EPISODE_STEPS:EP.planning.steps;
+      return {title,who,line:EP.making?'"Give me a moment. The good ones take a while to remember."':'"Let me think that through."',
+        body:steps.map((t,i)=>(i<busy.step?'✓ ':i===busy.step?'… ':'○ ')+esc(t)).join('<br>')+'<br><small>The Dungeon AI is working on: '+esc(busy.text)+'</small>',
+        rows:[{label:'Step back (it keeps going)',act:close}]}}
+    // a typed line goes to whichever of these asked for it
+    const typing=S.typing&&['episode','plan','revise'].includes(S.writing)?S.writing:null;
+    const box=hint=>'<input id="bzSay" class="bz-say" type="text" maxlength="'+MAX_PROMPT+'" autocomplete="off" spellcheck="false" placeholder="'+hint+'">';
+    const input=typing==='episode'?box('What should the story be about? Press Enter'):typing==='plan'?box('Your idea, in a few words. Press Enter'):typing==='revise'?box('What should change? Press Enter'):'';
+    const typeRow=(kind,label,send)=>({label:typing===kind?send:label,act:()=>{if(typing===kind)sendTyped();else{S.writing=kind;S.typing=true;S.focusSay=true}}});
+    const quick=typeRow('episode','Tell me a story about…','Tell it'),plan=typeRow('plan','Plan one with me…','Start planning');
+    const surprise={label:'Surprise me',act:()=>makeStory('')};
+    // plan mode: the plan, and ways to change it
+    if(EP.plan){
+      const p=EP.plan;
+      return {title,who:'planning an episode',line:'"Here is how I see it. Tell me what to change, or say the word and I\'ll send for the caravan."',
+        body:planBody(p)+input,rows:[
+          {label:'Build this episode',act:()=>makeStory(null,p)},
+          typeRow('revise','Change something…','Send the change'),
+          {label:'A different take',act:()=>startPlan(p.idea,(p.take|0)+1)},
+          {label:'Drop the plan',act:()=>{EP.plan=null;D.plan=null;S.sub='';save()}},
+          {label:'Step back',act:close}]};
+    }
+    const ep=EP.ep;
+    if(!ep)return {title,who,line:'"Every caravan brings a story. Tell me what kind you want, and the next one will bring it to the market."',
+      body:input+'<small>Tell me, and the Dungeon AI makes it all at once. Plan it with me, and you see the plan first and change what you like.</small>',rows:[quick,plan,surprise,{label:'Step back',act:close}]};
+    const q=questOf('ep-quest'),st=epQuestState();
+    const fab=ep.place.fabricate.map(f=>esc(f.prompt)).join(', ');
+    const body='<b>'+esc(ep.title)+'</b><br>'+esc(ep.hook)+'<br><small>In the yard: '+ep.npcs.map(n=>esc(n.name)+', '+esc(n.role)).join('; ')+'</small>'+
+      '<br><small>The place: '+esc(ep.room.size)+', '+esc(ep.room.sky).toLowerCase()+(fab?'; the Fabricator builds '+fab:'')+'</small>'+
+      (EP.build?.fabNote?'<br><small>'+esc(EP.build.fabNote)+'</small>':'')+
+      (q?'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>'):'')+
+      (S.confirmNew?'<br><small>A new story ends this one, and its people, treasures and place go with the caravan.</small>':'')+input;
+    if(S.scriptView)return {title,who:'the script of '+ep.title,line:'"Every story needs a voice. This is what mine will say."',body:scriptBody(ep),
+      rows:[{label:'Back to the story',act:()=>{S.scriptView=false}},{label:'Step back',act:close}]};
+    const rows=[];
+    if(st===undefined&&q)rows.push({label:'Take the job',act:()=>{takeQuest(C,'ep-quest');o.snd('key');save();drawBoard()}});
+    rows.push({label:'Go to '+esc(ep.room.short)+' (the blue tent)',act:enterPlace});
+    if(st==='taken')rows.push({label:'What should I do next?',act:()=>{if(!narratorOn())S.sub='The narrator is off. Turn it on below.';else narrateNow('ask')}});
+    rows.push({label:'Read the script',act:()=>{S.scriptView=true}});
+    rows.push({label:'Narrator: '+(narratorOn()?'on':'off'),act:()=>{D.narrator=!narratorOn();N.line='';o.snd('key');save()}});
+    if(S.confirmNew)rows.push(quick,plan,surprise,{label:'Keep this story',act:()=>{S.confirmNew=false;S.writing=null;S.typing=false}});
+    else rows.push({label:'Start a new story…',act:()=>{S.confirmNew=true;o.snd('key')}});
+    rows.push({label:'Step back',act:close});
+    return {title,who,line:st==='paid'?'"That one is told. Want another?"':'"'+ep.title+'. Go on, the story will not finish itself."',body,rows};
+  }
+  {const p=cleanPlan(D.plan);EP.plan=p;if(!p)D.plan=null}
+  {const ep=cleanEpisode(D.episode);if(ep)startEpisode(ep,false);else D.episode=null}
+  /* ---------- the Crawler app on the P.H.O.N.E.: the crawler's sheet, gear, spells, abilities, skills, stats and the libraries ---------- */
+  // Market only: the room gives the phone this app while you are in the market (o.phoneApp), and takes it back when you leave.
+  const STAT_PAGES=['Overview','Standout moments','Attacks and spells','Fighting','Talking and trading','Dice','Play style'];
+  const RANGED=['aimed'];
+  const sv=k=>Math.floor(+C.stats?.[k]||0);
+  const pair=(a,b)=>'<small>'+a+'</small> <b>'+b+'</b>';
+  const APP_PAGES=[['sheet','Sheet'],['quests','Quests'],['gear','Gear'],['upgrades','Upgrades'],['spells','Spells'],['abilities','Abilities'],['skills','Skills'],['stats','Stats'],['library','Library']];
+  const KIND_NOTE={roll:'Roll skill: each passed check earns 5 skill XP.',knowledge:'Knowledge: grows only from skill XP you spend.',trade:'Trade: earns skill XP as you buy.'};
+  const PA={page:'sheet',skill:0,stat:0,lib:'items',show:null,note:''};
+  const btn=(act,label,{on=false,off=false}={})=>'<button type="button" data-act="'+esc(act)+'"'+(on?' aria-pressed="true"':'')+(off?' disabled':'')+'>'+label+'</button>';
+  const lines=list=>list.map(l=>'<small>'+esc(l)+'</small>').join('');
+  function statsBody(page){
+    const st=C.stats||{};
+    if(page===0)return TILES.map(([k,label])=>pair(esc(label),tileValue(C,k).toLocaleString())).join(' · ');
+    if(page===1){const m=st.moments||[];
+      return m.length?m.map(x=>esc(x.text)+' <small>'+new Date(x.at).toLocaleDateString()+'</small>').join('<br>'):'<small>None yet. Final blows, natural 20s, level ups, won haggles and finished quests land here.</small>'}
+    if(page===2){
+      const out=[];
+      for(const kind of ['attacks','spells','items'])for(const x of Object.values(st[kind]||{})){const l=sourceLine(x,kind);if(l)out.push('<b>'+esc(x.name||'?')+'</b> <small>'+esc(l)+'</small>')}
+      return out.length?out.join('<br>'):'<small>Nothing yet. Attacks, hits and kills with each move and spell, and what your gear does, show here.</small>'}
+    if(page===3){const f=sv('combatsFought'),top=Object.entries(st.killsByMob||{}).sort((a,b)=>b[1]-a[1]);
+      return [pair('Bouts survived',f?sv('combatsSurvived')+' of '+f:'–'),pair('Rounds fought',sv('roundsFought')),pair('Turns taken',sv('turnsTaken')),
+        pair('Knocked to 0 HP',sv('zeroHPDrops')),pair('Healing received',sv('healingReceived'))].join(' · ')+
+        (top.length?'<br><small>Most beaten: '+top.map(([w,k])=>esc(w)+' ×'+k).join(', ')+'</small>':'')}
+    if(page===4){const boxes=Object.entries(st.lootBoxesByTier||{}).filter(([,k])=>k>0);
+      return [pair('Lines to people',sv('npcLines')),pair('Typed lines',sv('typedLines')),pair('Haggles won',sv('haggles')?sv('haggleWins')+' of '+sv('haggles'):'–'),
+        pair('Gems earned',sv('gemsEarned')),pair('Gems spent',sv('gemsSpent')),pair('Spells and tomes bought',sv('itemsBought')),
+        pair('Gear swaps',sv('gearSwaps')),pair('Quests finished',sv('questsFinished'))].join(' · ')+
+        '<br><small>Loot boxes opened: '+(boxes.length?boxes.map(([t,k])=>esc(t)+' ×'+k).join(', '):'none yet')+'</small>'}
+    if(page===5){const by=Object.entries(st.rollsByAbility||{}).sort((a,b)=>b[1]-a[1]);
+      return [pair('d20 rolls',sv('d20Rolls')),pair('Average d20',sv('d20Rolls')?d20Average(C):'–'),pair('Natural 20s',sv('nat20s')),pair('Natural 1s',sv('nat1s')),
+        pair('Rolled with disadvantage',sv('disadvantageRolls')),pair('Checks passed',sv('checksPassed')+' of '+(sv('checksPassed')+sv('checksFailed')))].join(' · ')+
+        (by.length?'<br><small>Rolls by stat: '+by.map(([k,v])=>esc(k.toUpperCase())+' '+v).join(', ')+'</small>':'')}
+    const tags=playStyleTags(C,[],RANGED);
+    return (tags.length?tags.map(t=>'<b>'+esc(t)+'</b> <small>'+esc(PLAY_STYLE_RULES[t])+'</small>').join('<br>'):'<small>No clear style yet. Tags appear as you play.</small>')+
+      '<br><small>How the game reads your play, from the DnD app. Upgrades will use it once they come to the market. Tags that compare you with a party need more than one crawler.</small>';
+  }
+  function itemCard(it,acts=''){return '<li><div><strong>'+esc(it.name)+'</strong><small>'+esc(it.rarity)+' · '+esc(slotName(it.equipSlot))+(it.upgrades?' · upgraded: '+esc(it.upgrades.join(', ')):'')+'</small>'+
+    lines(itemLines(it))+lines((it.onHit||[]).map(describeUpgradeEffect))+lines((it.actions||[]).map(describeUpgradeEffect))+lines(it.strange||[])+(it.cost?.hp?'<small>Costs '+it.cost.hp+' HP each swing</small>':'')+
+    '<small><i>'+esc(it.description)+'</i></small></div>'+acts+'</li>'}
+  // upgrades (src/market-forge.js): items and spells earn upgrade XP from use; at each milestone the Dungeon AI offers three trees
+  function upgradePage(){
+    const keys=[...Object.values(C.gear||{}).map(id=>'item:'+id),...Object.keys(C.spells||{}).map(id=>'spell:'+id)].filter((k,i,a)=>a.indexOf(k)===i)
+      .filter(k=>{const [t,id]=k.split(':');return upgradeKind(t==='spell'?spellOf(id):itemOf(id))!=='none'});
+    if(!keys.length)return '<p>Wear a weapon, armor or a ring, or learn a spell. They earn upgrade XP as you use them, and at '+MILESTONES[0]+' XP the Dungeon AI offers you upgrades.</p>';
+    return '<small>Weapons earn XP from damage and kills, armor from damage it soaks, rings and gear from rolls they boost, spells from casts, damage, healing and effects.</small><ul>'+keys.map(k=>{
+      const [t,id]=k.split(':'),cur=t==='spell'?spellFor(C,id):gearOf(C,id),pr=upgradeProgress(C,k),next=upgradeNext(C,k),p=C.upgrades?.[k];
+      let body='<small>'+pr.xp+' upgrade XP · tier '+pr.tier+(pr.next?' · next at '+pr.next:'')+' · '+pr.claimed+' upgrade'+(pr.claimed===1?'':'s')+'</small>'+
+        (p?.steps||[]).map(st=>'<small>✓ '+esc(st.name)+': '+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?' · cursed: '+esc(describeDrawback(st.drawback)):'')+'</small>').join('');
+      if(PA.meditating===k)body+='<p>'+esc(MEDITATING_TEXT)+'</p>';
+      else if(next==='meditate')body+='<div class="phone-controls">'+btn('meditate:'+k,'Ask the Dungeon AI')+'</div>';
+      else if(next==='pick')body+=p.trees.map((tr,i)=>'<h4>'+esc(tr.name)+'</h4>'+(tr.pitch?'<small><i>'+esc(tr.pitch)+'</i></small>':'')+
+        tr.steps.map((st,j)=>'<small>'+(j+1)+'. '+esc(st.name)+': '+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?' · cursed: '+esc(describeDrawback(st.drawback)):'')+'</small>').join('')+
+        '<div class="phone-controls">'+btn('tree:'+k+':'+i,'Pick '+esc(tr.name))+'</div>').join('');
+      else if(next==='claim'){const tr=p.trees[p.pick],st=tr.steps[p.steps.length-p.at];
+        body+='<small>Next on '+esc(tr.name)+': '+esc(st.name)+' ('+esc(st.effects.map(describeUpgradeEffect).join('; '))+(st.drawback?'; cursed: '+esc(describeDrawback(st.drawback)):'')+')</small><div class="phone-controls">'+btn('claim-up:'+k,'Claim '+esc(st.name))+'</div>'}
+      return '<li><div><strong>'+esc(cur.name)+'</strong>'+body+'</div></li>'}).join('')+'</ul>';
+  }
+  function appPage(){
+    const p=PA.page;
+    if(p==='sheet'){
+      const r=raceOf(C.race),j=jobOf(C.job),next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
+      return '<div class="phone-heading"><div><h3>'+esc(C.name)+'</h3><small>Level '+C.level+' '+esc(r.name)+' '+esc(j.name)+' · '+C.xp+(next?' / '+next:'')+' XP</small></div></div>'+
+        '<ul>'+STATS.map(st=>'<li><span>'+STAT_NAMES[st]+'</span><b>'+stat(C,st)+' ('+fmtMod(mod(stat(C,st)))+')</b></li>').join('')+
+        '<li><span>Hit points</span><b>'+maxHp(C)+'</b></li><li><span>Mana</span><b>'+maxMana(C)+'</b></li><li><span>Armor</span><b>'+armorClass(C)+'</b></li>'+
+        '<li><span>Bouts</span><b>'+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost</b></li>'+
+        '<li><span>Skill XP to spend</span><b>'+skillXpToSpend(C)+'</b></li></ul>'+
+        '<small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>'+
+        (C.backstory&&Object.keys(C.backstory).length?'<h4>Story</h4>'+BACKSTORY_QUESTIONS.filter(q=>C.backstory[q.key]).map(q=>'<small>'+esc(q.label)+': '+esc(C.backstory[q.key])+'</small>').join(''):'');
+    }
+    if(p==='quests'){
+      const mine=allQuests().filter(q=>questState(C,q.id));
+      if(!mine.length)return '<p>No jobs yet. Take one from the board across from the registry.</p>';
+      const ask=EP.ep&&epQuestState()==='taken'&&narratorOn()?'<div class="phone-controls"><small>'+esc(EP.ep.title)+'</small>'+btn('narrator','Ask the narrator what to do')+'</div>':'';
+      return '<ul>'+mine.map(q=>{const st=questState(C,q.id),ready=st==='done'||st==='paid';
+        return '<li><div><strong>'+esc(q.name)+'</strong><small>'+(st==='paid'?'Paid':st==='done'?'Done: collect '+q.gems+' gems and '+q.xp+' XP at the board':'In progress')+'</small>'+
+          q.steps.map(x=>'<small>'+(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)+'</small>').join('')+
+          q.rewards.map(r=>{const it=itemOf(r.item),got=rewardsClaimed(C,q.id).includes(r.id);
+            return '<div class="phone-controls"><small>'+esc(it?.name||'?')+' · '+r.tier+'</small>'+(got?'<small>Claimed</small>':btn('claim:'+q.id+':'+r.id,'Claim',{off:!ready}))+'</div>'}).join('')+
+          '</div></li>'}).join('')+'</ul>'+ask;
+    }
+    if(p==='gear'){
+      cleanGear(C);
+      const slots=EQUIP_SLOTS.map(([id,name])=>{const it=itemOf(C.gear[id]);
+        const g=it&&gearOf(C,C.gear[id]);
+        return it?itemCard(g,g.locked?'<small>Cursed: stays on</small>':btn('off:'+id,g.destroyOnUnequip?'Take off (destroys it)':'Take off')):'<li><span>'+name+'</span><small>empty</small></li>'}).join('');
+      const pack=(C.pack||[]).map((id,i)=>{const it=itemOf(id);if(!it)return '';
+        return itemCard(it,it.equipSlot?btn('wear:'+i,'Wear'):'<small>'+(it.abilities?.length?'Use it in a bout':'')+'</small>')}).join('');
+      const worn=armorWorn(C);
+      return '<h4>Worn</h4><ul>'+slots+'</ul><small>Armor '+armorClass(C)+(worn.reduction?' · '+worn.reduction+' less damage each hit':'')+(worn.resist.length?' · resists '+esc(worn.resist.join(', ')):'')+'</small>'+
+        '<h4>Pack</h4><ul>'+(pack||'<li><small>Empty. Mother Ketch\'s loot boxes fill it.</small></li>')+'</ul>';
+    }
+    if(p==='upgrades')return upgradePage();
+    if(p==='spells'){
+      const known=allSpells().filter(sp=>knowsSpell(C,sp.id));
+      return '<small>Mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small><ul>'+
+        (known.map(sp=>spellFor(C,sp.id)).map(sp=>'<li><div><strong>'+esc(sp.name)+'</strong><small>Mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':'')+' · now '+manaCost(C,sp.id)+' mana</small>'+
+          lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small></div></li>').join('')||'<li><small>None yet. Vernon\'s Library, west of the well, sells tomes.</small></li>')+'</ul>';
+    }
+    if(p==='abilities'){
+      return '<small>What you can do, from your trade, your gear and the actions everyone has.</small><ul>'+abilitiesOf(C).map(a=>
+        '<li><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.activation)+' · '+esc(usesText(a))+(a.from?' · from '+esc(a.from):'')+'</small>'+
+        '<small>'+esc(a.description)+'</small>'+lines(a.effects.map(describeEffect).filter(Boolean))+'</div></li>').join('')+'</ul>';
+    }
+    if(p==='skills'){
+      const n=SKILLS.length,i=((PA.skill%n)+n)%n,sk=SKILLS[i];
+      const rank=skillRank(C,sk.id),xp=skillXp(C,sk.id),pool=skillXpToSpend(C),toNext=xpToNextRank(C,sk.id),top=rank>=MAX_SKILL_RANK;
+      const ranked=SKILLS.filter(x=>skillRank(C,x.id)>0).map(x=>esc(x.name)+' '+skillRank(C,x.id));
+      const weapon=weaponOf(C),mine=weapon?.weaponData.weaponType||weaponTypeOf(C);
+      const weapons=PROFICIENCY_TYPES.filter(t=>t===mine||weaponXp(C,t)>0).map(t=>esc(t)+' rank '+weaponRank(C,t)+(t===mine?(weapon?' (your weapon)':' (your trade)'):'')+' · '+weaponXp(C,t)+' XP');
+      return '<div class="phone-heading"><div><h3>'+esc(sk.name)+'</h3><small>'+sk.stat+' · rank '+rank+' · '+xp+(top?'':' / '+xpForRank(rank+1))+' XP</small></div><div>'+pool+' XP to spend</div></div>'+
+        '<div class="phone-controls">'+btn('skill:-1','◀ Skill')+btn('skill:1','Skill ▶')+'</div>'+
+        '<small>'+esc(sk.desc)+' '+KIND_NOTE[sk.kind]+'</small><small>'+esc(MARKET_USE[sk.id]||'Not used in the market yet.')+'</small>'+
+        '<div class="phone-controls">'+btn('spend:'+SPEND_STEP,'Spend '+Math.min(SPEND_STEP,pool)+' XP',{off:!pool||top})+
+        btn('spend:'+toNext,top?'Top rank':toNext<=pool?'Spend '+toNext+' to reach rank '+(rank+1):'Spend all '+pool,{off:!pool||top})+'</div>'+
+        '<small>Ranked skills: '+(ranked.length?ranked.join(', '):'none yet')+'</small>'+
+        '<h4>Weapon ranks</h4><small>+1 to hit each, 5 XP a hit.</small>'+lines(weapons)+
+        '<h4>Looting</h4><small>Level '+lootingLevel(sv('mobsLooted'))+' · '+sv('mobsLooted')+' beasts looted'+(lootsToNextLevel(sv('mobsLooted'))!=null?', '+lootsToNextLevel(sv('mobsLooted'))+' to the next level':'')+
+        '. Each level smashes a tenth less of the loot.</small>';
+    }
+    if(p==='stats'){
+      const n=STAT_PAGES.length,page=((PA.stat%n)+n)%n;
+      return '<div class="phone-heading"><h3>'+STAT_PAGES[page]+'</h3></div><div class="phone-controls">'+btn('stat:-1','◀ Page')+btn('stat:1','Page ▶')+'</div><p>'+statsBody(page)+'</p>';
+    }
+    // the libraries, as the app's Encountered mode shows them: only what this crawler has come across. Seen entries show the name,
+    // kind and description; Known ones every detail. Abilities are rules everyone can read.
+    const tabs='<div class="phone-controls">'+[['items','Items'],['spells','Spells'],['mobs','Beasts'],['abilities','Abilities']].map(([k,l])=>btn('lib:'+k,l,{on:PA.lib===k})).join('')+'</div>';
+    const found=(list,kind)=>{const got=list.filter(x=>discoveryOf(C,kind,x.id));return {got,note:'<small>'+got.length+' of '+list.length+' found. More turn up as you shop, loot, fight and take jobs.</small>'}};
+    const seenCard=(name,kind,desc)=>'<li><div><strong>'+esc(name)+'</strong><small>'+esc(kind)+' · seen, not yet known</small><small><i>'+esc(desc)+'</i></small></div></li>';
+    if(PA.lib==='spells'){const f=found(allSpells(),'spells');
+      return tabs+f.note+'<ul>'+f.got.map(sp=>discoveryOf(C,'spells',sp.id)>=KNOWN?'<li><div><strong>'+esc(sp.name)+(knowsSpell(C,sp.id)?' ✓':'')+'</strong>'+lines(spellLines(sp))+'<small><i>'+esc(sp.description)+'</i></small><small>'+sp.price+' gems at Vernon\'s</small></div></li>':
+        seenCard(sp.name,sp.spellData.school+' spell',sp.description)).join('')+'</ul>'}
+    if(PA.lib==='mobs'){const f=found(allMobs(),'mobs');
+      return tabs+f.note+'<ul>'+f.got.map(m=>discoveryOf(C,'mobs',m.id)>=KNOWN?'<li><div><strong>'+esc(m.name)+'</strong><small>'+esc(m.kind==='npc'?'character':m.kind)+' · '+m.hitPoints+' HP at your first level · armor '+m.ac+'</small>'+
+        lines(m.attacks.map(a=>a.name+': +'+a.hitBonus+' to hit, '+diceText(a.damageDice)+(a.damageBonus?' + '+a.damageBonus:'')+' '+(a.damageType!=='Basic'?a.damageType.toLowerCase()+' ':'')+'damage'))+
+        (m.resist.length?'<small>Resists '+esc(m.resist.join(', '))+'</small>':'')+(m.vulnerable.length?'<small>Weak to '+esc(m.vulnerable.join(', '))+'</small>':'')+
+        '<small><i>'+esc(m.description)+'</i></small></div></li>':seenCard(m.name,'beast',m.description)).join('')+'</ul>'}
+    if(PA.lib==='abilities')return tabs+'<ul>'+allAbilities().map(a=>'<li><div><strong>'+esc(a.name)+'</strong><small>'+esc(a.activation)+' · '+esc(usesText(a))+'</small><small>'+esc(a.description)+'</small></div></li>').join('')+'</ul>';
+    const f=found(allItems(),'items');
+    return tabs+f.note+'<ul>'+f.got.map(it=>discoveryOf(C,'items',it.id)>=KNOWN?itemCard(it):seenCard(it.name,it.rarity+' '+(it.equipSlot?slotName(it.equipSlot).toLowerCase()+' item':'item'),it.description)).join('')+'</ul>';
+  }
+  const crawlerApp={label:'Crawler',
+    render(){
+      if(!C.made)return '<p>Sign the Crawler Registry by the market gate to get your crawler. Its sheet, gear, spells, skills and stats then live here.</p>';
+      return '<nav aria-label="Crawler">'+APP_PAGES.map(([k,l])=>btn('page:'+k,l,{on:PA.page===k})).join('')+'</nav>'+(PA.note?'<p role="status">'+esc(PA.note)+'</p>':'')+appPage();
+    },
+    act(a){
+      if(!C.made)return;
+      const [k,v,w]=String(a).split(':');PA.note='';
+      if(k==='page'&&APP_PAGES.some(x=>x[0]===v))PA.page=v;
+      else if(k==='skill')PA.skill+=v==='1'?1:-1;
+      else if(k==='stat')PA.stat+=v==='1'?1:-1;
+      else if(k==='lib'&&['items','spells','mobs','abilities'].includes(v))PA.lib=v;
+      else if(k==='spend'){
+        const sk=SKILLS[((PA.skill%SKILLS.length)+SKILLS.length)%SKILLS.length],rank=skillRank(C,sk.id),got=spendSkillXp(C,sk.id,+v);
+        if(got){const now=skillRank(C,sk.id);o.snd(now>rank?'ding':'key');PA.note='You put '+got+' skill XP into '+sk.name+(now>rank?'. Rank '+now+'!':'.');save()}
+      }else if(k==='wear'){const id=C.pack?.[+v];if(id&&wearItem(C,id)){o.snd('key');PA.note='You put on '+itemOf(id).name+'.';save()}}
+      else if(k==='claim'){const r=claimReward(C,v,w);if(r){discover(C,'items',r.item.id,KNOWN);o.snd('ding');if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}
+        PA.note='You claim '+r.item.name+(r.gems?' ('+r.gems+' gems)':r.worn?' and put it on':' into your pack')+'.';save()}}
+      else if(k==='off'){const id=C.gear?.[v],name=id&&gearOf(C,id).name,r=id&&takeOff(C,v);
+        if(r){o.snd('key');PA.note=r==='destroyed'?name+' crumbles to dust as you take it off.':'You take off '+name+'.';save()}else if(id)PA.note=name+' will not come off.'}
+      else if(k==='meditate'&&!PA.meditating){const key=v+':'+w;PA.meditating=key;
+        meditate(C,key,q=>Promise.resolve(o.brain?.('/forge',q,60000)).catch(()=>null)).then(r=>{
+          PA.meditating=null;if(r){offerTrees(C,key,r.trees);o.snd('shardHum');PA.note=r.from==='ai'?'The Dungeon AI has three ideas for you.':'The Dungeon AI is busy, so it offers its classics.';save()}
+          o.phoneRedraw?.()})}
+      else if(k==='tree'){const [t,id,i]=[v,w,String(a).split(':')[3]];if(pickTree(C,t+':'+id,+i)){o.snd('key');save()}}
+      else if(k==='narrator'){PA.note='The narrator thinks…';narrateNow('ask').then(line=>{PA.note=line||'The narrator is quiet.';o.phoneRedraw?.()})}
+      else if(k==='claim-up'){const st=claimStep(C,v+':'+w);if(st){o.snd('ding');PA.note='Upgraded: '+st.name+(st.drawback?'. It comes with a catch.':'.');save()}}
+    }};
+  o.phoneApp?.(crawlerApp);
+  S.phoneApp=crawlerApp;
   function registryPanel(){
     const r=raceOf(C.race),j=jobOf(C.job);
     C.languages=cleanPicks(C.languages);
     const statLine=STATS.map(s=>s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+')').join(' · ');
+    // the character creator, a step at a time as in the DnD app: who you are, your trade, ability points, languages, your story, then sign
     if(!C.made){
       const cycle=(list,key,dir)=>()=>{const i=list.findIndex(x=>x.id===C[key]);C[key]=list[(i+dir+list.length)%list.length].id;save()};
       const left=pointsLeft(C.points),shift=(s,dir)=>()=>{if(shiftPoint(C,s,dir)){o.snd('key');save()}};
-      return {title:'Crawler Registry',line:'"Name, folk and trade, please. Sign at the bottom."',
-        body:(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
-          '<br><small>A stat with no points rolls with disadvantage. '+esc(j.name)+': '+j.hp+' hit points to start, '+esc(j.special.name)+' ('+esc(j.special.desc)+')</small>'+
-          '<br><small>You speak Worldspeech and two more languages.</small>'+langInfo(langRegRows()[S.sel]),
-        rows:[
-          {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
-          {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1)},
-          {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1)},
+      const step=S.step=clamp(S.step|0,0,CREATOR_STEPS.length-1),go=d=>()=>{S.step=step+d;S.sel=0;S.typing=false;S.writing=null;o.snd('key')};
+      const nav=[...(step<CREATOR_STEPS.length-1?[{label:'Next: '+CREATOR_STEPS[step+1]+' ▶',act:go(1)}]:[]),...(step>0?[{label:'◀ Back',act:go(-1)}]:[])];
+      const head=n=>'<small>Step '+(step+1)+' of '+CREATOR_STEPS.length+': '+CREATOR_STEPS[step]+'</small><br>';
+      const bonus=x=>Object.entries(x.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')||'no bonus';
+      if(step===0)return {title:'Crawler Registry',line:'"Name and folk, please."',body:head()+esc(r.name)+': '+bonus(r)+(r.desc?'<br><small>'+esc(r.desc)+'</small>':''),rows:[
+        {label:'Name: '+esc(C.name)+' ↻',act:()=>{C.name=randomName(dice);save()}},
+        {label:'Folk: ◀ '+r.name+' ▶',left:cycle(RACES,'race',-1),right:cycle(RACES,'race',1),act:cycle(RACES,'race',1)},...nav]};
+      if(step===1)return {title:'Crawler Registry',line:'"And what do you do?"',body:head()+esc(j.name)+': '+j.hp+' hit points to start, attacks with '+j.atk+
+        ', '+esc(j.special.name)+' ('+esc(j.special.desc)+')'+(j.atk==='INT'?'<br><small>A mage starts knowing Magic Missile.</small>':''),rows:[
+        {label:'Trade: ◀ '+j.name+' ▶',left:cycle(JOBS,'job',-1),right:cycle(JOBS,'job',1),act:cycle(JOBS,'job',1)},...nav]};
+      if(step===2)return {title:'Crawler Registry',line:'"Where do your strengths lie?"',body:head()+(left?left+' ability point'+(left===1?'':'s')+' left to spend (at most '+POINTS_MAX+' in one stat)':'All 10 ability points spent')+
+        '<br><small>A stat with no points rolls with disadvantage.</small>',rows:[
           // ◀ ▶ move a point; pressing (or a tap) adds one, and once it can't, hands that stat's points back
           ...STATS.map(s=>({label:s+' '+stat(C,s)+' ('+fmtMod(mod(stat(C,s)))+') · '+(C.points[s]|0)+' pts ◀ ▶',left:shift(s,-1),right:shift(s,1),
-            act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),
-          ...langRows(),
+            act:()=>{if(!shiftPoint(C,s,1))while(shiftPoint(C,s,-1));o.snd('key');save()}})),...nav]};
+      if(step===3)return {title:'Crawler Registry',line:'"Which tongues do you speak?"',body:head()+'<small>You speak Worldspeech and two more languages.</small>'+langInfo(langRows()[S.sel]),rows:[...langRows(),...nav]};
+      if(step===4){C.backstory??={};
+        const qRow=BACKSTORY_QUESTIONS[S.sel];
+        return {title:'Crawler Registry',line:'"A little about you, for the file."',
+          body:head()+(qRow?esc(qRow.question)+'<br>':'')+'<small>◀ ▶ picks an answer; '+(o.inputDevice?.()==='touch'?'tap':'press')+' a question to write your own.</small>'+
+            (S.typing&&S.writing?'<input id="bzSay" class="bz-say" type="text" maxlength="80" autocomplete="off" spellcheck="false" placeholder="Write your answer, then press Enter">':''),
+          rows:[...BACKSTORY_QUESTIONS.map(q=>({label:esc(q.label)+': ◀ '+esc(C.backstory[q.key]||'(pick or write one)')+' ▶',
+            left:()=>{cycleStory(C,q.key,-1);o.snd('key');save()},right:()=>{cycleStory(C,q.key,1);o.snd('key');save()},
+            act:()=>{S.writing=q.key;S.typing=true;S.focusSay=true}})),...nav]};
+      }
+      const missing=BACKSTORY_QUESTIONS.filter(q=>!C.backstory?.[q.key]).length;
+      return {title:'Crawler Registry',line:'"Sign at the bottom."',
+        body:head()+esc(C.name)+', '+esc(r.name)+' '+esc(j.name)+'<br><small>'+STATS.map(s=>s+' '+stat(C,s)).join(' · ')+'</small>'+
+          '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+'</small>'+
+          (C.backstory&&Object.keys(C.backstory).length?'<br><small>'+BACKSTORY_QUESTIONS.filter(q=>C.backstory[q.key]).map(q=>esc(q.label)+': '+esc(C.backstory[q.key])).join(' · ')+'</small>':'')+
+          (left?'<br><small>Spend every ability point first (step 3).</small>':'')+(missing?'<br><small>'+missing+' story question'+(missing>1?'s are':' is')+' blank. That is allowed.</small>':''),
+        rows:[
           {label:left?'Sign the registry (spend every point first)':'Sign the registry',off:left>0,act:()=>{if(pointsLeft(C.points)>0)return;C.made=true;C.langsSet=true;o.snd('seal');S.line='"Welcome to the market, '+C.name+'. Try not to die in the pit."';
             if(j.atk==='INT'&&learnSpell(C,'missile'))S.sub='You already know '+spellOf('missile').name+'. Vernon\'s Library, west of the well, sells more.';
-            save();drawBoard()}},
-        ]};
+            save();drawBoard()}},...nav]};
     }
     const next=C.level<MAX_LEVEL?LEVEL_XP[C.level]:null;
     const worn=Object.values(C.gear||{}).map(id=>itemOf(id)?.name).filter(Boolean);
     return {title:esc(C.name),line:S.line||'"All in order. The ink is still wet."',
       body:'Level '+C.level+' '+r.name+' '+j.name+' · '+C.xp+(next?' / '+next:'')+' XP<br>'+
         'Hit points '+maxHp(C)+' · Mana '+maxMana(C)+' · Armor '+armorClass(C)+' · Bouts '+(C.bouts?.won|0)+' won, '+(C.bouts?.lost|0)+' lost<br>'+statLine+
-        '<br><small>Spells: '+(SPELLS.filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
+        '<br><small>Spells: '+(allSpells().filter(sp=>knowsSpell(C,sp.id)).map(sp=>esc(sp.name)+(masteryOf(C,sp.id)?' (mastery '+masteryOf(C,sp.id)+')':'')).join(', ')||'none yet')+'</small>'+
         '<br><small>Wearing: '+(worn.length?esc(worn.join(', ')):'nothing special')+(C.pack?.length?' · In the pack: '+C.pack.length:'')+'</small>'+
         '<br><small>Languages: '+esc(crawlerLanguages(C).map(languageName).join(', '))+(C.langsSet?'':' (pick your two below)')+'</small>'+
-        (C.langsSet?'':langInfo(langRows()[S.sel])),
+        (C.langsSet?'':langInfo(langRows()[S.sel]))+
+        '<br><small>Your sheet, gear, spells, skills and stats are in the Crawler app on your P.H.O.N.E.'+(skillXpToSpend(C)?' You have '+skillXpToSpend(C)+' skill XP to spend there.':'')+'</small>',
       rows:[...(C.langsSet?[]:[...langRows(),{label:'Write these languages in',act:()=>{C.langsSet=true;o.snd('seal');S.line='"Noted. Mind your accent."';save()}}]),
         {label:'Close the ledger',act:close},
         {label:S.confirmNew?'Really start over? Use again to tear out the page':'Start a new crawler',act:()=>{
@@ -636,37 +1250,45 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function boardPanel(){
     if(!signed())return {title:'Jobs',body:'Every note ends the same way: <i>crawlers in the registry only</i>.',rows:[{label:'Step back',act:close}]};
-    const rows=QUESTS.map(q=>{
+    const rows=boardQuests(C).map(q=>{
       const st=questState(C,q.id);
       return {label:(st==='paid'?'✓ ':st==='done'?'★ ':st==='taken'?'• ':'')+esc(q.name)+(st===undefined?' · take it':st==='done'?' · collect':st==='taken'?' · taken':' · paid'),
         off:st==='paid'||st==='taken',q,act:()=>{
           if(st===undefined){takeQuest(C,q.id);o.snd('key');S.sub='You pocket the note.';
             if(q.id==='lamp'&&S.lampHome){completeQuest(C,'lamp')}
+            // what was already done before the note was taken counts: the lamp in hand, a full jar, a spell already known
+            if(q.id==='lamp'&&S.carry)questEvent(C,{kind:'find',what:'lamp'});
+            if(q.id==='oasis'&&S.jar)questEvent(C,{kind:'find',what:'water'});
+            if(q.id==='spell'&&Object.keys(C.spells||{}).length)questEvent(C,{kind:'learn'});
             save();drawBoard()}
-          else if(st==='done'){const p=payQuest(C,q.id);if(p){reward(p.gems,0,'Paid:');addXp(p.xp);S.got.add('bazaar');save();drawBoard()}}
+          else if(st==='done'){const p=payQuest(C,q.id);if(p){reward(p.gems,p.xp,'Paid:');S.got.add('bazaar');save();drawBoard()}}
         }};
     });
     rows.push({label:'Step back',act:close});
     const q=rows[S.sel]?.q;
-    return {title:'Jobs',body:q?esc(q.desc)+'<br><small>Reward: '+q.gems+' gems and '+q.xp+' XP</small>':'Pinned notes flutter in the hot wind.',rows};
+    if(q)for(const r of q.rewards)discover(C,'items',r.item,SEEN);   // rewards pinned to the board are seen
+    return {title:'Jobs',body:q?esc(q.description)+'<br>'+q.steps.map(x=>(stepsDone(C,q.id).includes(x.id)?'✓ ':'○ ')+esc(x.text)).join('<br>')+
+      '<br><small>Pays '+q.gems+' gems and '+q.xp+' XP. Rewards to claim: '+q.rewards.map(r=>esc(itemOf(r.item)?.name||'?')+' ('+r.tier+')').join(', ')+
+      '. Claim them in the Crawler app on your P.H.O.N.E.</small>':'Pinned notes flutter in the hot wind.',rows};
   }
   function merchantPanel(id){
     const m=MERCHANTS[id],feel=feelingOf(C,id),mood=feel<=-3?'cold':feel<0?'wary':feel<2?'polite':feel<4?'friendly':'like an old friend';
     const rows=[
-      {label:'Chat',act:()=>{S.voiced='';S.line=talk(C,id,'chat',dice).line;save()}},
+      {label:'Chat',act:()=>{merchantSays(id,talk(C,id,'chat',dice).line);quest({kind:'chat',who:id});save()}},
       {label:'Talk…',act:startTalk},
-      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+')',act:()=>{
-        const r=talk(C,id,'haggle',dice);S.voiced='';S.line=r.line;
-        S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.');
-        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');if(id==='ossi')finishQuest('haggle')}else o.snd('key');
+      {label:'Haggle (Charisma '+fmtMod(mod(stat(C,'CHA')))+(haggleSkillBonus(C)?', skills +'+haggleSkillBonus(C):'')+')',act:()=>{
+        const r=talk(C,id,'haggle',dice);merchantSays(id,r.line);
+        S.sub='You roll '+r.roll+' '+fmtMod(r.bonus)+' = '+r.total+' against '+r.dc+'. '+(r.ok?'A coin off your next loot box.':'No deal.')+(r.skillUp?' Persuasion rank '+r.skillUp+'!':'');
+        quest({kind:'haggle',who:id});
+        if(r.ok){D.discount=Math.min(3,D.discount+1);o.snd('ding');quest({kind:'haggleWin',who:id})}else o.snd('key');
         save();
       }},
-      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);S.voiced='';S.line=r.line;if(r.ok)finishQuest('secret');save()}},
+      {label:'Ask what they are hiding',act:()=>{const r=talk(C,id,'secret',dice);merchantSays(id,r.line);if(r.ok)quest({kind:'secret',who:id});save()}},
     ];
     if(id==='teb'&&S.carry)rows.unshift({label:'Give back the brass lamp',act:()=>{
       S.carry=false;S.lampHome=true;C.npc??={};C.npc.teb??={feel:0,met:0,haggled:0,secret:false};C.npc.teb.feel=Math.min(5,(C.npc.teb.feel|0)+2);
       S.line='"My lamp! Oh, my lamp. You have a good heart, friend."';o.snd('shardHum');
-      if(questState(C,'lamp')==='taken')finishQuest('lamp');else addXp(20);
+      if(questState(C,'lamp')==='taken')quest({kind:'give',what:'lamp',who:'teb'});else addXp(20);
       save();
     }});
     rows.push({label:'Goodbye',act:close});
@@ -678,12 +1300,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const cost=Math.max(1,bx.cost-D.discount);
       return {label:bx.name+' · '+cost+' gem'+(cost>1?'s':'')+(D.discount&&cost<bx.cost?' (haggled)':''),off:purse()<cost,act:()=>{
         if(!o.spendGems?.(cost)){S.sub='You do not have '+cost+' gems.';o.snd('key');return}
-        D.discount=0;
+        D.discount=0;count(C,'gemsSpent',cost);countIn(C,'lootBoxesByTier',bx.id);bartered();
         const got=rollLoot(dice,bx.id),said=[];let gems=0;
-        for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;
-          said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(it.bonus).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
+        for(const id of got){const it=itemOf(id),r=stowItem(C,id);gems+=r.gems;discover(C,'items',id,KNOWN);
+          said.push(it.name+(it.gems?' ('+it.gems+' gems)':r.worn?' (you put it on: '+Object.entries(itemBonus(it)).map(([k,v])=>'+'+v+' '+k).join(', ')+')':' (into the pack)'))}
         lootBoxes[i].open=1;lootBoxes[i].t=2.4;o.snd('shard');
-        if(gems)o.rewardGems?.(gems);
+        if(gems){o.rewardGems?.(gems);count(C,'gemsEarned',gems)}
         if(bx.id==='gold')S.got.add('bazaarGold');
         S.voiced='';S.line='"Ooh. Let us see."';S.sub=esc(bx.name)+': '+esc(said.join(', '))+'.';save();
       }};
@@ -697,33 +1319,53 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!signed())return {title:'Gravel',line:'"No name in the registry, no fight. I do not punch strangers."',body:'',rows:[{label:'Step back',act:close}]};
     if(!B||B.over){
       const after=B?.over==='won'?'"Good fight! Again?"':B?.over==='lost'?'"You will feel that tomorrow. Again?"':B?.over==='yielded'?'"No shame in it. Again?"':'"A friendly bout? To the first one down."';
+      // Gravel, or the beasts the caravans bring in (src/market-library.js PIT_FIGHTS); the bout asks you before each hit lands
+      for(const f of allFights())for(const id of f.foes)discover(C,'mobs',id,SEEN);   // the beasts in their cages are seen
+      const fight=f=>()=>{for(const id of f.foes)discover(C,'mobs',id,KNOWN);S.bout=startBout(C,dice,{fight:f.id,ask:true});S.spellMenu=false;S.itemMenu=false;o.snd('clang');S.boutLog=0;if(!quest({kind:'fight',who:f.id})&&f.id===FIGHT_ID)narrateNow('fight');react()};
       const rows=[
-        {label:'Fight Gravel',act:()=>{S.bout=startBout(C,dice);S.spellMenu=false;o.snd('clang');S.boutLog=0;react()}},
+        ...allFights().map(f=>({label:f.id==='gravel'?'Fight Gravel':(f.episode?'★ ':'')+'Fight '+f.name+((f.level|0)>C.level?' (tough at your level)':''),act:fight(f)})),
         {label:'Talk…',act:startTalk},
         {label:'Step back',act:close}];
       if(S.jar)rows.unshift({label:'Give Gravel the water',act:()=>{
         S.jar=false;C.npc??={};C.npc.gravel??={feel:0,met:0,haggled:0,secret:false};C.npc.gravel.feel=Math.min(5,(C.npc.gravel.feel|0)+1);
         S.voiced='';S.line='"Cold water from the oasis! For my flowers. Thank you, friend."';o.snd('ding');
-        if(questState(C,'oasis')==='taken')finishQuest('oasis');else addXp(15);
+        if(questState(C,'oasis')==='taken')quest({kind:'give',what:'water',who:'gravel'});else addXp(15);
         save();
       }});
-      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>':'',rows};
+      return {title:'Gravel',who:'the pit',line:after,body:B?'<small>'+B.log.slice(-2).map(esc).join('<br>')+'</small>'+(B.lootSaid?'<br><small>'+esc(B.lootSaid)+'</small>':''):'',rows};
     }
     const j=jobOf(C.job);
     const bar=(n,m)=>'▮'.repeat(Math.max(0,Math.round(n/m*12)))+'<span style="opacity:.3">'+'▮'.repeat(12-Math.max(0,Math.round(n/m*12)))+'</span>';
-    const known=SPELLS.filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0;
+    const known=allSpells().filter(sp=>knowsSpell(C,sp.id)),mana=B.you.mana|0,usable=(C.pack||[]).filter((id,i,a)=>a.indexOf(id)===i&&!itemOf(id)?.equipSlot&&itemOf(id)?.abilities?.length);
     const body='You '+bar(B.you.hp,B.you.max)+' '+B.you.hp+'/'+B.you.max+(known.length?'<br>Mana <span class="bz-mana">'+bar(mana,B.you.maxMana||1)+'</span> '+mana+'/'+(B.you.maxMana|0):'')+
-      '<br>Gravel '+bar(B.foe.hp,B.foe.max)+' '+B.foe.hp+'/'+B.foe.max+(B.shield?' <small>(your shield is up)</small>':'')+
+      B.foes.map(f=>'<br>'+(f===B.foe&&B.foes.length>1?'▶ ':'')+esc(f.name)+' '+(f.hp>0?bar(f.hp,f.max)+' '+f.hp+'/'+f.max:'<small>down</small>')+
+        (f.cond?.length?' <small>('+f.cond.map(x=>x.name.toLowerCase()).join(', ')+')</small>':'')).join('')+
+      (B.shield?'<br><small>Your shield is up.</small>':'')+(B.you.cond?.length?'<br><small>You: '+B.you.cond.map(x=>x.name.toLowerCase()+' '+x.turns).join(', ')+'</small>':'')+
       '<br><small>'+B.log.slice(-3).map(esc).join('<br>')+'</small>';
+    // potions and other items with an ability are a bonus action (the app's Use Item); the bottle is used up
+    if(S.itemMenu&&usable.length)return {title:'Round '+B.round,who:'your pack',body,rows:[
+      ...usable.map(id=>{const it=itemOf(id),n=C.pack.filter(x=>x===id).length;
+        return {label:esc(it.name)+(n>1?' ×'+n:'')+' · '+esc(abilityOf(it.abilities[0])?.description||''),off:B.bonus,act:()=>{S.itemMenu=false;act('use:'+id)}}}),
+      {label:'Back',act:()=>{S.itemMenu=false;S.sel=0}}]};
     if(S.spellMenu&&known.length)return {title:'Round '+B.round,who:'spells',body,rows:[
-      ...known.map(sp=>{const cost=manaCost(C,sp.id),off=mana<cost||(sp.action==='bonus'&&B.bonus);
-        return {label:esc(sp.name)+' · '+cost+' mana'+(sp.action==='bonus'?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
+      ...known.map(sp=>{const bonus=sp.spellData.actionType==='Bonus Action',cost=manaCost(C,sp.id),off=mana<cost||(bonus&&B.bonus);
+        return {label:esc(sp.name)+' · '+cost+' mana'+(bonus?' · bonus':''),off,act:()=>{S.spellMenu=false;act('cast:'+sp.id)}}}),
       {label:'Back',act:()=>{S.spellMenu=false;S.sel=0}}]};
+    // a hit is coming: spend your reaction to dodge it (d20 + Dexterity + Acrobatics against the hit), or take it
+    if(B.turn==='react'&&B.incoming){const f=B.foes[B.incoming.foe];
+      return {title:'Round '+B.round,who:'reaction',body,rows:[
+        {label:'Dodge (d20 '+fmtMod(mod(stat(C,'DEX'))+skillRank(C,'acrobatics'))+' against '+B.incoming.total+')',act:()=>act('react:dodge')},
+        {label:'Take the hit from '+esc(f.name),act:()=>act('react:take')}]}}
+    const alive=B.foes.filter(f=>f.hp>0),ti=B.foes.indexOf(B.foe);
+    const aim=dir=>()=>{for(let k=1;k<=B.foes.length;k++){const n=(ti+dir*k+B.foes.length*4)%B.foes.length;if(B.foes[n].hp>0){act('target:'+n);break}}};
     return {title:'Round '+B.round,who:'the pit',body,
       rows:[
-        {label:'Attack ('+j.atk+')',act:()=>act('attack')},
+        ...(alive.length>1?[{label:'Target: ◀ '+esc(B.foe.name)+' ▶',left:aim(-1),right:aim(1),act:aim(1)}]:[]),
+        {label:'Attack ('+j.atk+(weaponOf(C)?', '+esc(weaponOf(C).name):'')+')',act:()=>act('attack')},
         {label:B.special?j.special.name:j.special.name+' (used)',off:!B.special,act:()=>act('special')},
         ...(known.length?[{label:'Cast a spell…',act:()=>{S.spellMenu=true;S.sel=0}}]:[]),
+        ...(usable.length?[{label:B.bonus?'Use an item (bonus action used)':'Use an item…',off:B.bonus,act:()=>{S.itemMenu=true;S.sel=0}}]:[]),
+        ...((weaponOf(C)?.actions||[]).map((mv,i)=>({label:esc(mv.name)+(mv.uses!=='atWill'&&B.used?.['move:'+mv.name]?' (used)':''),off:mv.uses!=='atWill'&&!!B.used?.['move:'+mv.name],act:()=>act('move:'+i)}))),
         {label:'Dodge',act:()=>act('dodge')},
         {label:'Yield',act:()=>act('yield')},
       ]};
@@ -732,12 +1374,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function libraryPanel(){
     if(!signed())return {title:'Vernon',who:'the library',line:'"No name in the registry, no library card. I am sorry. Those are the rules."',body:'',
       rows:[{label:'Talk…',act:startTalk},{label:'Step back',act:close}]};
-    const rows=SPELLS.map(sp=>{
+    for(const sp of allSpells())discover(C,'spells',sp.id,SEEN);   // every tome on the shelf is seen
+    const rows=allSpells().map(sp=>{
       const known=knowsSpell(C,sp.id);
       return {label:(known?'✓ ':'')+esc(sp.name)+(known?' · known':' · '+sp.price+' gem'+(sp.price>1?'s':'')),sp,off:known||purse()<sp.price,act:()=>{
         if(knowsSpell(C,sp.id))return;
         if(!o.spendGems?.(sp.price)){S.sub='You do not have '+sp.price+' gems.';o.snd('key');return}
-        learnSpell(C,sp.id);o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
+        count(C,'gemsSpent',sp.price);count(C,'itemsBought');bartered();
+        learnSpell(C,sp.id);quest({kind:'learn',what:sp.id});o.snd('shardHum');S.voiced='';S.line='"Read it twice. The second time, it reads you back."';
         S.sub='You learn '+esc(sp.name)+'. Cast it in the pit for '+manaCost(C,sp.id)+' mana.';save();
       }};
     });
@@ -747,6 +1391,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       rows.push({label:(known?'✓ ':'')+esc(t.name)+(known?' · known':' · '+t.price+' gems'),tome:t,off:known||purse()<t.price,act:()=>{
         if(knowsTome(C,t.id))return;
         if(!o.spendGems?.(t.price)){S.sub='You do not have '+t.price+' gems.';o.snd('key');return}
+        count(C,'gemsSpent',t.price);count(C,'itemsBought');bartered();
         learnTome(C,t.id);o.snd('shardHum');S.voiced='';S.line='"Mind the grammar. '+languageName(t.language)+' is fussier than it sounds."';
         S.sub='You can understand and speak '+esc(languageName(t.language))+' now.';save();
       }});
@@ -756,11 +1401,41 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(tome)return {title:'Vernon',who:'the library',line:S.line||'"Languages are on the lower shelf. Mind your head."',
       body:esc(tome.desc)+'<br><small>Gives '+esc(languageName(tome.language))+': '+esc(languageOf(tome.language).description)+'</small><br><small>You have '+purse()+' gems.</small>',rows};
     const sp=rows[S.sel]?.sp;
-    const info=sp?esc(sp.desc)+'<br><small>'+esc(sp.school)+' · '+(sp.action==='bonus'?'bonus action':'action')+' · '+manaCost(C,sp.id)+' mana'+
+    const info=sp?esc(sp.description)+'<br><small>'+esc(spellLines(sp).join(' · '))+' · now '+manaCost(C,sp.id)+' mana'+
       (knowsSpell(C,sp.id)?' · mastery '+masteryOf(C,sp.id)+(castsToNext(C,sp.id)?', '+castsToNext(C,sp.id)+' casts to the next':''):'')+'</small>':
       '<small>Your mana in a bout: '+maxMana(C)+'. Every cast counts toward mastery, and mastery makes a spell cheaper.</small>';
     return {title:'Vernon',who:'the library',line:S.line||'"Quietly, please. The spells are sleeping."',body:info+'<br><small>You have '+purse()+' gems.</small>',rows};
   }
+  /* ---------- voices and overhearing ---------- */
+  const voicePos=st=>st.who?{x:st.who.x,z:st.who.z}:{x:st.at[0],z:st.at[2]};
+  // one line in a speaker's voice, as soundOf (heardAs in market-languages.js) says this crawler hears it
+  function voiceLine(sid,h){
+    const st=STATIONS[sid];if(!st?.voice||!h||h.kind==='none')return;
+    if(h.kind==='droid')droidSay(h.text,{speaker:st.voice,pos:voicePos(st)});else speak(h.text,{speaker:st.voice,pos:voicePos(st)});
+  }
+  // a merchant's own line (Worldspeech): shown, voiced by the panel and shared
+  function merchantSays(id,line){S.voiced='';S.line=line;share('n',id,DEFAULT_LANGUAGE,{text:line})}
+  // Market talk carries. The crawler talking sends each line (their own and the speaker's) to the others in the street; anyone standing
+  // within HEAR meters of the speaker sees it and hears it by their own languages: clear and voiced when they know the language,
+  // scrambled (and read aloud scrambled) when they don't, as the DnD app's chat does for each player.
+  function share(who,sid,lang,{text='',act='',meaning=''}={}){
+    if(A.watching||!STATIONS[sid]||(!text&&!act))return;
+    o.roomEvent?.('say',[who,sid,lang||DEFAULT_LANGUAGE,cut(text),cut(act),cut(meaning),cut(C.name||'',NAME_MAX)]);
+  }
+  S.partyInput=(kind,data,id)=>{
+    if(kind!=='say'||A.watching||!validSay(data))return;
+    const [who,sid,lang,text,act,meaning,name]=data,st=STATIONS[sid];
+    if(!st||(who==='n'&&!st.pid&&!MERCHANTS[sid]))return;
+    const at=voicePos(st);if(Math.hypot(walker.b.x-at.x,walker.b.z-at.z)>HEAR)return;
+    const parts={text,act,meaning},view=seen(C,parts,lang);
+    const label=who==='n'?(PERSONAS[st.pid]?.name||MERCHANTS[sid]?.name||'Someone'):(name||'A crawler');
+    const tongue=lang===DEFAULT_LANGUAGE?'':' (in '+languageName(lang)+(view.understood?'':', which you '+(isGesture(lang)?'can\'t understand':'don\'t speak'))+')';
+    const said=[view.line?'"'+view.line+'"':'',view.act?'*'+view.act+'*':''].filter(Boolean).join(' ');
+    const line=label+tongue+': '+(said||'(says something you can\'t make out)')+(view.understood&&isReal(lang)&&meaning?' ("'+meaning+'")':'');
+    S.heard=line;say(line,Math.min(8,3+line.length/30));
+    if(who==='n')voiceLine(sid,soundOf(C,parts,lang));
+  };
+
   // talking: three topics, or the crawler's own words, answered by the host's local AI in the speaker's own voice.
   // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
   // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
@@ -787,10 +1462,12 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function ask(pid,q){
     if(S.asking||!PERSONAS[pid])return;
+    if(C.made){count(C,'npcLines');if(q.say)count(C,'typedLines')}
     const lang=talkLanguage(C,pid,S.speakIn);
     const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
     const you=lang.spoken===DEFAULT_LANGUAGE?'You: ':'You, in '+esc(languageName(lang.spoken))+': ';
     S.sub=q.say?you+esc(q.say):lang.spoken!==DEFAULT_LANGUAGE?'You ask in '+esc(languageName(lang.spoken))+'.':'';
+    const sid=S.station;share('c',sid,lang.spoken,{text:said});
     // a corpse answers only someone speaking Dead, and only a few questions a visit
     if(pid==='pellam'){
       if(lang.spoken!==DEAD){S.line='';S.act='The coffin stays silent. The dead only answer those who speak to them in Dead.';S.note='';S.voiced='';return}
@@ -799,14 +1476,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const show=(raw,parts)=>{
       const got=parts||splitLine(raw,lang.reply),view=seen(C,got,lang.reply);
       S.line=view.line;S.act=view.act;S.note=view.note;
-      // only words the crawler follows in Worldspeech or a made-up tongue are voiced; scrambled lines, Spanish and gestures are not
-      S.voiced=view.understood&&!isGesture(lang.reply)&&!isReal(lang.reply)?'':S.line;
+      // voiced here by the line's language (soundOf), not by the panel: the words when you follow them, the scrambled words read
+      // aloud when you don't, Spanish as Spanish, Base64 as droid beeps, and nothing from Mindspeech, Ward sign or a gesture you can't read
+      S.voiced=S.line;voiceLine(sid,soundOf(C,got,lang.reply));
+      share('n',sid,lang.reply,got);
       return got;
     };
     // nobody asks the model for a line the crawler can't follow (the app's preset lines), except where everyone sees what they do
     if(!lang.askModel){
       const v=S.visit[pid]??={};v.preset=(v.preset|0)+1;show(presetLine(lang.reply,v.preset+pid.length));save();return;
     }
+    if(C.made)quest({kind:'talk',who:pid});
     const body=npcAsk(C,pid,{...q,lang});
     const token={};S.asking=token;
     Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
@@ -822,7 +1502,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   function sendTyped(){
     const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
-    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,140);
+    const story=['episode','plan','revise'].includes(S.writing)?S.writing:null;
+    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,story?MAX_PROMPT:140);
+    // the Storyteller: a story to make now, an idea to plan, or a change to the plan
+    if(story){if(el)el.value='';S.draft='';S.writing=null;S.typing=false;S.confirmNew=false;
+      if(text)(story==='episode'?makeStory:story==='plan'?startPlan:changePlan)(text);return}
+    // a story answer written at the registry
+    if(S.writing){if(writeStory(C,S.writing,text)){o.snd('key');save()}if(el)el.value='';S.draft='';S.writing=null;S.typing=false;return}
     if(!text||!S.station||S.asking)return;
     if(el)el.value='';S.draft='';
     ask(STATIONS[S.station].pid,{say:text});
@@ -831,7 +1517,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const B=S.bout;if(!B||B.over)return;
     const before=B.you.hp;
     if(!boutAction(B,C,a,dice)){if(a.startsWith('cast:'))S.sub='Not enough mana for that.';return}
-    if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');finishQuest('spell');save()}
+    if(a.startsWith('target:')){o.snd('key');return}
+    if(a.startsWith('cast:')){S.sub='';o.snd('shardHum');quest({kind:'cast',what:a.slice(5)});save()}
+    if(a.startsWith('use:'))quest({kind:'use',what:a.slice(4)});
     react(before);
   }
   // sounds, Gravel's swing and the bout's ending, after any change to the bout
@@ -840,18 +1528,28 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     const fresh=B.log.slice(S.boutLog||0);S.boutLog=B.log.length;
     if(fresh.some(l=>l.startsWith('You roll')&&l.includes('hit')))o.snd('hitSteel');
     if(fresh.some(l=>l.startsWith('Gravel')))gravel.attack=0.01;
+    // loot from beasts that went down: gems and items, minus what was smashed (the app's Looting)
+    if(B.loot&&!B.lootTaken&&B.over){B.lootTaken=true;const L=B.loot,said=[];
+      if(L.gems){o.rewardGems?.(L.gems);count(C,'gemsEarned',L.gems);said.push(L.gems+' gem'+(L.gems>1?'s':''))}
+      for(const id of [...L.items,...L.smashed])discover(C,'items',id,SEEN);
+      for(const id of L.items){discover(C,'items',id,KNOWN);const r=stowItem(C,id);if(r.gems){o.rewardGems?.(r.gems);count(C,'gemsEarned',r.gems)}said.push(itemOf(id).name)}
+      const lost=L.smashedGems+L.smashed.length;
+      B.lootSaid=(said.length?'Loot: '+said.join(', ')+'.':'')+(lost?' '+lost+' thing'+(lost>1?'s were':' was')+' smashed in the scuffle.':'');
+      if(said.length)o.snd('gem');save()}
     if(before!==undefined&&B.you.hp<before){o.snd('parry');o.hurtFx?.()}
-    if(B.over==='won'){C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');finishQuest('pit');addXp(30);S.got.add('bazaarPit');save()}
-    else if(B.over==='lost'){C.bouts.lost=(C.bouts.lost|0)+1;save();
+    if(B.over==='won'&&!B.paid){B.paid=true;C.bouts.won=(C.bouts.won|0)+1;o.snd('bossWin');quest({kind:'win',who:B.fight});addXp(B.fight==='gravel'?30:15+15*B.foes.length);S.got.add('bazaarPit');save()}
+    else if(B.over==='lost'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save();
       // you wake by the well, none the worse for it outside this street
-      setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5)}},900);
-    }else if(B.over==='yielded'){C.bouts.lost=(C.bouts.lost|0)+1;save()}
+      setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5);if(B.fight===FIGHT_ID)narrateNow('lost')}},900);
+    }else if(B.over==='yielded'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;
+  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.scriptView=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;
     const st=STATIONS[id];if(st.who)st.who.talk=1;
+    if(C.made)quest({kind:'visit',where:id});
     if(st.pid)S.speakIn=firstTongue(st.pid);
     if(st.talkOnly)S.talk=true;
-    if(id==='ossi'||id==='teb')S.line=talk(C,id,'hello',dice).line;
+    if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
+    if(st.episode)S.line='"'+PERSONAS[st.pid].hello+'"';
     o.snd('key');save();
   }
   function close(){
@@ -867,6 +1565,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(!row||row.off)return;
     if(dir<0&&row.left)row.left();else if(dir>0&&row.right)row.right();else if(!dir)(row.act||row.right)?.();
   }
+  S.sendTyped=sendTyped;
+  S.narrator=()=>N;   // the narrator's state, for the walk test
+  S.episode=()=>EP;   // the episode now running, for the walk test   // for the headless walk test, which has no input box
   S.choose=i=>{
     if(A.watching||!S.station)return false;
     const p=rowsNow(),row=p.rows[i];if(!row)return false;
@@ -882,13 +1583,20 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       return '<div class="bazaar-warn"><b>⚠ WARNING ⚠</b><span>You just stumbled upon an <em>ADHD side quest</em>.</span><span>This door room could take a while.</span>'+
         '<small>'+(o.inputDevice?.()==='touch'?'Tap Use':'Press '+esc(press))+' to carry on</small></div>';
     }
-    if(!S.station)return '';
+    // the narrator's line sits above whatever else is showing, until it has had time to be read
+    const narr=N.line&&S.t<N.until?'<div class="bz-narr"><i>Narrator</i>'+esc(N.line)+'</div>':'';
+    if(!S.station){
+      const b=walker.b,use=o.inputDevice?.()==='touch'?'Tap Use':'Press '+esc(o.control?.('press')||'E');
+      if(S.inPlace)return narr+(nearExit(b)?'<small>'+use+' to go back to the market</small>':'');
+      if(EP.ep&&Math.hypot(b.x-TENT.x,b.z-TENT.z)<TENT.r+1.4)return narr+'<small>'+use+' to go into '+esc(EP.ep.room.short)+'</small>';
+      return narr;
+    }
     const p=rowsNow();S.sel=clamp(S.sel,0,p.rows.length-1);
     const st=STATIONS[S.station];
-    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:{x:st.who.x,z:st.who.z}})}
+    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:voicePos(st)})}
     const keys=o.inputDevice?.()==='touch'?'Tap a choice · walk away to leave':
       esc((o.control?.('navUp')||'↑')+'/'+(o.control?.('navDown')||'↓'))+' choose · '+esc(o.control?.('navLeft')||'←')+'/'+esc(o.control?.('navRight')||'→')+' change · '+esc(o.control?.('press')||'E')+' select · '+esc(o.control?.('back')||'Esc')+' step away';
-    return '<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+
+    return narr+'<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+
       (p.body?'<p>'+p.body+'</p>':'')+(S.sub?'<p class="bz-sub">'+S.sub+'</p>':'')+
       p.rows.map((r,i)=>'<button type="button" data-room-choice="'+i+'" aria-pressed="'+(i===S.sel)+'"'+(r.off?' class="bz-off"':'')+'>'+r.label+'</button>').join('')+
       '<small>'+keys+'</small></div>';
@@ -923,7 +1631,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       const e=S.edge,edge=k=>{const on=!!input[k],hit=on&&!e[k];e[k]=on;return hit};
       const press=edge('press'),back=edge('back'),up=edge('navUp'),down=edge('navDown'),left=edge('navLeft'),right=edge('navRight');
       lookStep(S,dt,input.lx,input.ly,MOVE.roomPitch);
+      const wx=b.x,wz=b.z;
       walker.step(dt,input,S.yaw);
+      if(C.made)walked(C,Math.hypot(b.x-wx,b.z-wz));   // feet walked in the market, for the crawler's stats
       face.set(Math.sin(S.yaw)*Math.cos(S.pitch),Math.sin(S.pitch),-Math.cos(S.yaw)*Math.cos(S.pitch));
       const looking=([x,y,z])=>{const dx=x-b.x,dy=y-(EYE+b.y),dz=z-b.z,d=Math.hypot(dx,dy,dz)||1;return (dx*face.x+dy*face.y+dz*face.z)/d};
       if(S.warn){
@@ -948,10 +1658,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
         if(best)open(best);
         else if(lamp.visible&&Math.hypot(b.x-lamp.position.x,b.z-lamp.position.z)<1.5){
-          lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);
+          lamp.visible=false;S.carry=true;o.snd('shard');say('Brass, warm from the sun, and heavier than it looks.',3);quest({kind:'find',what:'lamp'});
         }else if(Math.hypot(b.x-POOL.x,b.z-POOL.z)<POOL.r+1.6){
           if(S.jar)say('The jar is already full. Gravel loves this water for his flowers.',3);
-          else{S.jar=true;o.snd('ding');say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
+          else{S.jar=true;o.snd('ding');quest({kind:'find',what:'water'});say(questState(C,'oasis')==='taken'?'You fill a clay jar at the oasis. Now take it to Gravel at the pit.':'You fill a clay jar from the oasis. The water is cold and clear.',3.5)}
+        }else if(S.inPlace){
+          if(nearExit(b)){leavePlace();say('Back in the caravan yard.',2)}
+        }else if(EP.ep&&Math.hypot(b.x-TENT.x,b.z-TENT.z)<TENT.r+1.4){
+          enterPlace();
         }else if(Math.hypot(b.x-caravaner.x,b.z-caravaner.z)<2){
           const L=CARAVAN_SAYS[(S.cv=(S.cv|0)+1)%CARAVAN_SAYS.length];caravaner.talk=1;setTimeout(()=>caravaner.talk=0,2600);say(L,3.5);
         }else if(Math.hypot(b.x-DOOR.x,b.z-(DOOR.z-0.4))<1.6&&looking([DOOR.x,1.2,DOOR.z])>0.4){
@@ -960,18 +1674,22 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
         }
       }
     }
+    stepPlace(dt);
+    if(!A.watching)stepNarrator();
     // the lamp glints until someone picks it up; a held lamp that never reached Teb is back in its spot next visit
     lamp.userData.pose(S.t,{glint:1});
     // the parts of the town say their name the first time you walk in
     if(!A.watching)for(const a of AREAS){const [x0,x1,z0,z1]=a.r;if(!S.seen.has(a.name)&&b.x>x0&&b.x<x1&&b.z>z0&&b.z<z1){S.seen.add(a.name);if(!S.warn&&!S.station)say(a.name,2.2)}}
     // sky, sun shadows, the fire and the water
-    dome.position.set(b.x,0,b.z);
+    if(!S.inPlace)dome.position.set(b.x,0,b.z);
     if(shadows){const sx=Math.round(b.x),sz=Math.round(b.z);sun.position.set(sx+SUN_OFF.x,SUN_OFF.y,sz+SUN_OFF.z);sun.target.position.set(sx,0,sz)}
     fireLight.intensity=5+Math.sin(S.t*11)*0.8+Math.sin(S.t*23.7)*0.5;flameMesh.scale.y=1+Math.sin(S.t*9)*0.12;
     waterTex.offset.set(Math.sin(S.t*0.3)*0.05,S.t*0.012);
     // the crowd
     const others=[[b.x,b.z]];
     for(const {pose} of o.roomPeers?.()?.values()||[])if(pose)others.push([pose[0],pose[2]]);
+    stepBeasts(dt,b.x,b.z);
+    for(const h of herd)others.push([h.x,h.z]);
     for(const p of walkers)stepWalker(p,dt,others);
     for(const p of folk){
       if(p.attack>0){p.attack+=dt*2.2;if(p.attack>=1)p.attack=0}
@@ -991,12 +1709,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
   };
   // spectating: where the visitor stands is all a watcher needs; the street itself comes from the seed
-  S.crowd=()=>walkers.map(p=>[p.x,p.z]);S.WALK=WALK;   // where the walking crowd is (tools/bazaar_walk_test.mjs)
+  S.crowd=()=>walkers.map(p=>[p.x,p.z]);S.WALK=WALK;
+  S.animals=()=>beasts.map(a=>({id:a.id,x:a.x,z:a.z,rest:a.rest,graze:a.graze,shown:a.m.visible}));   // the camels, donkeys and sheep (tools/bazaar_walk_test.mjs)   // where the walking crowd is (tools/bazaar_walk_test.mjs)
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),yw:+S.yaw.toFixed(2),sd:seed});
   S.apply=q=>{if(!q||typeof q!=='object')return;walker.watch(0.1,+q.x||0,+q.z||0,clamp(+q.y||0,0,3));if(Number.isFinite(q.yw))S.yaw=q.yw};
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{endEpisode(false);o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }
