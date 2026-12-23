@@ -92,9 +92,9 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
       R=Math.max(R,Math.sqrt(rr)+size);
     });
     const has=(x,y,z)=>x>=min[0]&&y>=min[1]&&z>=min[2]&&x<=maxi[0]&&y<=maxi[1]&&z<=maxi[2]&&occ.has(key(x,y,z));
-    // contact points: the outer corners, drawn a little inward so a face lying against something does not count, thinned to a budget. Leaves give way.
-    const solid=voxels.filter(v=>MATERIALS[v.id].grip!=='foliage'),corners=new Map();
-    for(const v of solid.length?solid:voxels){
+    // contact points: the outer corners, drawn a little inward so a face lying against something does not count, thinned to a budget
+    const corners=new Map();
+    for(const v of voxels){
       if(SIDES.every(([i,j,k])=>has(v.x+i,v.y+j,v.z+k)))continue;
       for(let k=0;k<8;k++){
         const d=[k&1,k>>1&1,k>>2&1];
