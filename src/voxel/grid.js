@@ -103,6 +103,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
 
   /* ---------- support ---------- */
+  const leafy=id=>MATERIALS[id].grip==='foliage';
   const holds=id=>id!==AIR&&(MATERIALS[id].phase==='solid'||MATERIALS[id].phase==='powder');
   // how many cells of each column stand unbroken on the floor: those need no checking
   const columnTop=(cache,x,z)=>{
@@ -113,7 +114,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   const spanOf=id=>Math.min(SPAN_CAP,Math.round(MATERIALS[id].bond/vs));
   // Flood the solids next to `seeds` that do not stand on their own column, and turn loose whatever cannot trace a short enough path back to the ground.
   // The flood is capped: what it cannot finish is assumed to hold. Returns how many voxels came loose.
-  G.support=(seeds,cap=60000)=>{
+  G.support=(seeds,cap=60000,building=false)=>{
     const cols=new Map(),region=new Map();   // cell index -> best cost found (Infinity until reached)
     const queue=[];
     const consider=(x,y,z)=>{
@@ -152,6 +153,8 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
         around(i,(x,y,z,dy)=>{
           const j=x+sx*(z+sz*y);if(!region.has(j))return;
           if(G.flags[i]&G.flags[j]&SETTLED){reach(j,c);return}   // one fallen piece
+          // leaves stay with their tree: joined to wood or to other leaves that hold, they hold, however far out
+          if(!building&&leafy(G.ids[j])&&(leafy(G.ids[i])||MATERIALS[G.ids[i]].grip==='fiber')){reach(j,c);return}
           const nb=MATERIALS[G.ids[j]].bond,fresh=nb<bond;
           if(dy===1){reach(j,fresh?0:c);return}   // resting on something that holds
           const cost=fresh?1:c+1;
@@ -173,7 +176,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
     const all=seeds||[];
     if(!seeds)for(let i=0;i<n;i++)if(G.ids[i])all.push(i);
     const before=G.flags.slice();
-    G.support(all,n+1);
+    G.support(all,n+1,true);   // (building: leaves are trimmed to their reach, so the canopies keep their shape)
     const out=all.filter(i=>(G.flags[i]&LOOSE)&&!(before[i]&LOOSE));
     G.flags.set(before);
     for(const i of G.active)G.mark[i]=0;G.active.length=0;

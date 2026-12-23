@@ -18,4 +18,11 @@ export const VOXEL={
   voxelClink:[t(1180,0.14,'triangle',0.09,0,-70),t(1760,0.1,'sine',0.05,0.01),n(0.04,0.14,3200,2)],
   voxelShatter:[n(0.35,0.4,5200,0.9),t(1900,0.12,'triangle',0.09,0.02,-500),t(2600,0.1,'sine',0.06,0.07,-700),n(0.25,0.2,3000,1.2,0.09)],
   voxelSplinter:[n(0.3,0.4,1600,1),t(180,0.25,'sawtooth',0.14,0,-120)],
+  // a big piece giving way, and coming down: `v` (0..1) is how heavy it is
+  voxelCreak:({tone,noise},{v=0.5}={})=>{
+    for(let i=0;i<3+v*5;i++){const at=i*(0.09+Math.random()*0.07);tone(120-v*55+Math.random()*40,0.11,'sawtooth',0.04+v*0.07,at,30);noise(0.04,0.05+v*0.1,900+Math.random()*900,3,at)}
+  },
+  voxelThud:({tone,noise},{v=0.5}={})=>{
+    tone(95-v*50,0.18+v*0.35,'sine',0.12+v*0.3,0,-25);noise(0.12+v*0.35,0.14+v*0.3,260-v*120,0.8);noise(0.1,0.07+v*0.1,1400,1.2,0.04);
+  },
 };
