@@ -9,6 +9,10 @@ export const WORLD={
   fieldworkChord:({tone})=>{for(const [i,hz] of [330,495,660].entries())tone(hz,.25,'triangle',.14,i*.08)},
   emoteBeat:({tone},{note})=>{tone(60,0.18,'sine',0.12,0,-40);tone(note,0.22,'sawtooth',0.03,0,-10)},
   latchOpen:[t(196,0.22,'sine',0.07,0,262)],
+  latchLit:[t(523,0.18,'triangle',0.06),t(784,0.22,'triangle',0.045,0.07)],
+  latchTick:[t(1320,0.06,'sine',0.035)],
+  latchWrong:[t(180,0.28,'square',0.04,0,-60)],
+  latchSolved:[t(392,0.3,'triangle',0.07),t(494,0.3,'triangle',0.06,0.12),t(587,0.5,'triangle',0.06,0.24),n(0.5,0.03,2400,1.5,0.24)],
   patSpin:(p,{k})=>{p.tone(330,0.55,'sawtooth',0.14*k,0,520);p.tone(495,0.55,'square',0.05*k,0,780);p.tone(880,0.5,'sawtooth',0.12*k,0.6,-260);p.noise(0.9,0.05*k,1500,0.8)},
   sadTrombone:[
     t(392,0.32,'sawtooth',0.09,0.1,-12),

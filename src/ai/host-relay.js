@@ -14,7 +14,7 @@
 //   guest -> host   {k:'aiSay', q, text, speaker, voice}  one line to speak
 //   host  -> guest  binary {c:'aiVoice', q} (the WAV)     or {k:'aiAns', q, j:null}
 
-export const RELAY_PATHS = new Set(['/npc', '/riddle', '/judge', '/pick', '/system']);
+export const RELAY_PATHS = new Set(['/npc', '/riddle', '/judge', '/pick', '/system', '/forge']);
 export const LIMITS = {
   body: 16000,        // characters of JSON in one ask
   text: 400,          // characters in one spoken line
