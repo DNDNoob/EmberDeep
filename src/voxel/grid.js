@@ -49,7 +49,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
   G.write=(x,y,z,id,flags=0,timer=0)=>{
     const i=x+sx*(z+sz*y),old=G.ids[i];
-    if(G.changed&&(old!==id||G.flags[i]!==flags))G.changed.add(i);
+    if(G.changed&&(old!==id||G.flags[i]!==flags)){G.changed.add(i);G.record?.add(i)}
     G.flags[i]=flags;G.timer[i]=timer;
     if(old===id)return i;
     G.ids[i]=id;

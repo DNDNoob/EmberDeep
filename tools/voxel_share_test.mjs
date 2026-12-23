@@ -5,7 +5,7 @@
 import {Worker,isMainThread,parentPort,workerData} from 'node:worker_threads';
 import assert from 'node:assert/strict';
 
-const VS=0.125,SD=7,DT=1/30;
+const VS=0.125,SEED=7,DT=1/30;
 
 if(!isMainThread){
   const {createSim}=await import('../src/voxel/sim.js');
@@ -16,7 +16,7 @@ if(!isMainThread){
   const {buildValley,createPack,SOLIDS,GROUND,HANDFUL}=await import('../src/pixel-valley.js');
   const {mulberry32}=await import('../src/lib/rng.js');
   const {starter}=await import('../src/voxel/objects.js');
-  const {id,scramble}=workerData;
+  const {id,scramble,seed:SD}=workerData;
   for(const atoms of scramble)combine(atoms);
   const G=buildValley(VS,SD),sim=createSim(G,{seed:SD,budget:9000}),bodies=createBodies(G,{seed:SD}),pack=createPack(),rng=mulberry32(SD);
   const start=G.ids.slice();
@@ -36,13 +36,14 @@ if(!isMainThread){
   };
   const census=()=>{const out={};for(let i=0;i<G.n;i++)if(G.ids[i]){const n=MATERIALS[G.ids[i]].name;out[n]=(out[n]||0)+1}return out};
   const run={
-    tick:({inbox,info,pos})=>{
+    tick:({inbox,info,pos,args_count})=>{
       me=pos;
       others=new Map(info.poses);
       for(const [from,m] of inbox)share.receive(m,from);
       for(const e of share.update(DT,info.lead?{...info,members:new Set(info.members),poses:others}:{lead:null}))if(e[0]==='ach')achieved.push(e[1]);
       const out=outbox;outbox=[];
-      return{out,synced:share.synced,busy:share.simulates()?sim.pending()+bodies.list.length+share.ops.flying.filter(f=>f.place).length+G.loosened.length:bodies.list.length};
+      let settled=0;if(args_count)for(let i=0;i<G.n;i++)if(G.ids[i]&&G.flags[i]&4)settled++;
+      return{out,synced:share.synced,pieces:bodies.list.map(b=>b.remote?b.hostId:b.id),settled,flowing:sim.pending(),backlog:G.changed?.size||0,sent:{...bytesTo},busy:share.simulates()?sim.pending()+bodies.list.length+share.ops.flying.filter(f=>f.place).length+G.loosened.length:bodies.list.length};
     },
     carve:({p,c,r=0.22,pow=20})=>{act({t:'carve',p,c,r,pow});return{}},
     // throw what is in the pack (a whole voxel count), or conjured matter for the parts that are not about supply
@@ -70,6 +71,7 @@ if(!isMainThread){
     pack:()=>({supplies:Object.fromEntries(pack.amounts),achieved,sent:{...share.sent},bytesTo}),
     // the first cell from the top of a column holding one of `names`
     find:({x,z,names})=>{const [cx,,cz]=G.cellOf(x,0,z);for(let y=G.sy-1;y>=0;y--){const v=G.get(cx,y,cz);if(v&&(!names||names.includes(MATERIALS[v].name)))return{c:[cx,y,cz],p:G.center(cx,y,cz),name:MATERIALS[v].name}}return{}},
+    chop:({x,z})=>{G.carve(x,G.heightAt(x,z)+0.6,z,0.55,99);return{}},
     leave:()=>{share.leave();const out=outbox;outbox=[];return{out}},
     matId:({name})=>({id:MAT[name]??null,count:MATERIALS.length}),
     raw:({msg,from})=>{share.receive(msg,from);return{}},
@@ -81,8 +83,8 @@ if(!isMainThread){
 }else{
   const peers=new Map();   // id -> {w,pos,inbox,synced,busy}
   let order=[],seq=0,watchers=[],deaf=false;
-  const spawn=async(id,pos,scramble=[])=>{
-    const w=new Worker(new URL(import.meta.url),{workerData:{id,scramble}}),waiting=new Map();
+  const spawn=async(id,pos,scramble=[],seed=SEED)=>{
+    const w=new Worker(new URL(import.meta.url),{workerData:{id,scramble,seed}}),waiting=new Map();
     await new Promise((res,rej)=>{w.once('message',res);w.once('error',rej)});
     w.on('message',m=>{const p=waiting.get(m.n);if(!p)return;waiting.delete(m.n);m.err?p[1](new Error(m.err)):p[0](m.res)});
     const P={id,w,pos,inbox:[],synced:false,busy:0,call:(cmd,args)=>new Promise((res,rej)=>{const n=++seq;waiting.set(n,[res,rej]);w.postMessage({n,cmd,args})})};
@@ -90,6 +92,7 @@ if(!isMainThread){
     return P;
   };
   const post=(from,out)=>{for(const [to,m] of out){const p=peers.get(to);if(p)p.inbox.push([from,JSON.parse(JSON.stringify(m))])}};
+  let counting=false,last={};
   const tick=async(n=1)=>{
     for(let k=0;k<n;k++){
       const lead=order[0],members=order.slice();
@@ -97,9 +100,9 @@ if(!isMainThread){
       const results=await Promise.all(everyone.map(id=>{
         const p=peers.get(id),inbox=p.inbox;p.inbox=[];
         const poses=members.filter(q=>q!==id).map(q=>[q,{pose:[...peers.get(q).pos,0,0,1.6]}]);
-        return p.call('tick',{inbox,info:watchers.includes(id)?{lead,watching:true,poses}:{lead,members,poses},pos:p.pos});
+        return p.call('tick',{inbox,info:watchers.includes(id)?{lead,watching:true,poses}:{lead,members,poses},pos:p.pos,args_count:counting});
       }));
-      results.forEach((r,i)=>{const id=everyone[i],p=peers.get(id);p.synced=r.synced;p.busy=r.busy;post(id,deaf?r.out.filter(([to])=>to!==lead):r.out)});
+      results.forEach((r,i)=>{const id=everyone[i],p=peers.get(id);last[id]=r;p.synced=r.synced;p.busy=r.busy;post(id,deaf?r.out.filter(([to])=>to!==lead):r.out)});
     }
   };
   // run until the leader's world is quiet and everything has arrived
@@ -285,20 +288,56 @@ if(!isMainThread){
     assert.ok(c.wood<wood0-60,`wood burned (${wood0} to ${c.wood})`);
   });
 
+  // tick by tick: when each piece stops falling for the leader and for the follower, and what goes over the wire
+  const watchFall=(lead,follow)=>{
+    const landed=new Map(),gone=new Map(),seen=new Set(),bytes=[];
+    let prev=[],prevB=[],busy=0,shown=1;
+    counting=true;
+    const w={
+      falling:()=>prevB.length>0,
+      tick:async()=>{
+        await tick();
+        const a=last[lead],b=last[follow],t=bytes.push(a.sent[follow]||0);
+        for(const id of prev)if(!a.pieces.includes(id)){landed.set(id,{t,settled:a.settled});busy=Math.max(busy,a.flowing)}
+        for(const id of prevB)if(!b.pieces.includes(id)){
+          gone.set(id,t);
+          const l=landed.get(id);
+          if(l?.settled)shown=Math.min(shown,b.settled/l.settled);
+        }
+        for(const id of b.pieces)seen.add(id);
+        prev=a.pieces;prevB=b.pieces;
+      },
+      finish:async what=>{
+        for(let k=0;k<1500&&(prev.length||prevB.length);k++)await w.tick();
+        for(let k=0;k<30;k++)await w.tick();
+        counting=false;
+        let worst=0;
+        for(let k=30;k<bytes.length;k++)worst=Math.max(worst,bytes[k]-bytes[k-30]);
+        const late=[...seen].map(id=>(gone.get(id)-landed.get(id).t)*DT);
+        report.push([what+', per follower',rate(bytes.at(-1)-bytes[0],bytes.length*DT)+' average, '+(worst/1024).toFixed(1)+' KB/s over the worst second']);
+        report.push([what+': a landed piece leaves the follower\'s screen after',late.map(t=>t.toFixed(2)+' s').join(', ')+' (leader still moving '+busy+' cells)']);
+        assert.ok(late.length&&busy>0,'something landed while the world was still busy');
+        assert.ok(late.every(t=>t>=0&&t<=0.5),'a landed piece ends for the follower within 0.5 s: '+late.join(', '));
+        assert.ok(shown>0.9,'and not before what it left behind has arrived ('+shown+')');
+      },
+    };
+    return w;
+  };
+
   await step('a felled tree falls and lands the same for everyone, and its feller gets the credit',async()=>{
     stand(B,6.8,3.9);await tick(10);
     const before=await sent('A','B');
-    let fell=false,ticks=0;
+    const w=watchFall('A','B');
+    let fell=false;
     // chop across the trunk at knee height until it goes
     for(let k=0;k<60&&!fell;k++){
       const a=(k%8)/8*Math.PI*2,r=k<32?0.14:0.05,x=6.8+Math.cos(a)*r,z=2.2+Math.sin(a)*r,y=3.55+(k%3)*0.08;
       await B.call('carve',{p:[x,y,z],c:[Math.floor((x+12)/VS),Math.floor(y/VS),Math.floor((z+12)/VS)],r:0.3,pow:100});
-      await tick(6);ticks+=6;
-      fell=B.busy>0;
+      for(let q=0;q<6;q++)await w.tick();
+      fell=w.falling();
     }
     assert.ok(fell,'B sees it go');
-    for(let k=0;k<400&&A.busy>0;k+=10){await tick(10);ticks+=10}
-    report.push(['a tree fall, per follower',rate(await sent('A','B')-before,ticks*DT)]);
+    await w.finish('a tree fall');
     await settle();await same('felled');
     assert.ok((await B.call('pack')).achieved.includes('pixelTimber'),'Timber is B\'s');
     assert.ok(!(await A.call('pack')).achieved.includes('pixelTimber'),'not A\'s');
@@ -306,13 +345,13 @@ if(!isMainThread){
 
   await step('nonsense on the wire changes nothing and breaks nothing',async()=>{
     const before=await same('before'),mats=(await A.call('matId',{name:'water'})).count;
-    const e=[0.9,4.6,-1.4],junk=[null,7,'x',{},{op:'w'},{op:'do'},{op:'do',sd:SD,a:1},{op:'do',sd:SD,a:1,q:{t:'carve'}},
-      {op:'do',sd:SD,a:2,q:{t:'carve',e,p:[1e9,0,0],c:[0,0,0],r:99,pow:1}},{op:'do',sd:SD,a:3,q:{t:'fling',e,from:e,v:[0,0,0],m:'bedrock',n:50,fl:0,sp:0,parts:1}},
-      {op:'do',sd:SD,a:4,q:{t:'fling',e,from:e,v:[0,0,0],m:'constructor',n:5,fl:0,sp:0,parts:1}},{op:'do',sd:SD,a:5,q:{t:'fling',e,from:e,v:[0,0,0],m:'water',n:1e9,fl:0,sp:0,parts:1}},
-      {op:'do',sd:SD,a:6,q:{t:'fling',e,from:e,v:[0,0,0],m:'x:Qq2',n:5,fl:0,sp:0,parts:1}},{op:'do',sd:SD,a:7,q:{t:'lay',e,cells:[[5000,'wood']],base:[1,1,1],yaw:0,at:e}},
-      {op:'do',sd:SD,a:8,q:{t:'throw',e,cells:'lots',from:e,v:[0,0,0],yaw:0}},{op:'do',sd:SD,a:9,q:{t:'carve',e:[-11,4,-11],p:[-11,3,-11],c:[8,24,8],r:0.3,pow:9}},
-      {op:'snap',sd:SD,n:0,of:1,d:['water'],c:'////////'},{op:'w',sd:SD,d:['water'],c:btoa('\x00\xff\xff\xff\x7f\x00')},{op:'w',sd:SD,d:{},c:5,bs:[{i:1}],b:[[1]],be:'no',fx:[['body'],['nope'],7],give:[['gold',1e99]]},
-      {op:'ack',sd:SD,a:1,ok:true,cells:{d:['water'],c:'!!!'}},{op:'hold',sd:SD,h:{o:[[1,'no such thing']]}},{op:'hi',sd:999},{op:'hold',sd:SD,h:{m:'__proto__'}}];
+    const e=[0.9,4.6,-1.4],junk=[null,7,'x',{},{op:'w'},{op:'do'},{op:'do',sd:SEED,a:1},{op:'do',sd:SEED,a:1,q:{t:'carve'}},
+      {op:'do',sd:SEED,a:2,q:{t:'carve',e,p:[1e9,0,0],c:[0,0,0],r:99,pow:1}},{op:'do',sd:SEED,a:3,q:{t:'fling',e,from:e,v:[0,0,0],m:'bedrock',n:50,fl:0,sp:0,parts:1}},
+      {op:'do',sd:SEED,a:4,q:{t:'fling',e,from:e,v:[0,0,0],m:'constructor',n:5,fl:0,sp:0,parts:1}},{op:'do',sd:SEED,a:5,q:{t:'fling',e,from:e,v:[0,0,0],m:'water',n:1e9,fl:0,sp:0,parts:1}},
+      {op:'do',sd:SEED,a:6,q:{t:'fling',e,from:e,v:[0,0,0],m:'x:Qq2',n:5,fl:0,sp:0,parts:1}},{op:'do',sd:SEED,a:7,q:{t:'lay',e,cells:[[5000,'wood']],base:[1,1,1],yaw:0,at:e}},
+      {op:'do',sd:SEED,a:8,q:{t:'throw',e,cells:'lots',from:e,v:[0,0,0],yaw:0}},{op:'do',sd:SEED,a:9,q:{t:'carve',e:[-11,4,-11],p:[-11,3,-11],c:[8,24,8],r:0.3,pow:9}},
+      {op:'snap',sd:SEED,n:0,of:1,d:['water'],c:'////////'},{op:'w',sd:SEED,d:['water'],c:btoa('\x00\xff\xff\xff\x7f\x00')},{op:'w',sd:SEED,d:{},c:5,bs:[{i:1}],b:[[1]],be:'no',fx:[['body'],['nope'],7],give:[['gold',1e99]]},
+      {op:'ack',sd:SEED,a:1,ok:true,cells:{d:['water'],c:'!!!'}},{op:'hold',sd:SEED,h:{o:[[1,'no such thing']]}},{op:'hi',sd:999},{op:'hold',sd:SEED,h:{m:'__proto__'}}];
     for(const msg of junk)for(const [p,from] of [[A,'B'],[B,'A'],[A,'stranger'],[B,'stranger']])await p.call('raw',{msg,from});
     for(const p of peers.values())p.inbox=p.inbox.filter(()=>true);
     await settle();
@@ -347,6 +386,22 @@ if(!isMainThread){
     assert.ok(A2.synced);
     report.push(['joining snapshot after the fire and the felled tree',(await sent('B','A')/1024).toFixed(1)+' KB once']);
     await settle();await same('rejoin');
+  });
+
+  await step('a big tree landing with its leaves still coming down ends for the follower as soon as what it left has arrived',async()=>{
+    for(const p of peers.values())await p.w.terminate();
+    peers.clear();order=[];
+    // the valley (and tree) where this was first seen: more comes down than one batch holds
+    const big=2403366073;
+    const L=await spawn('A',[-1.2,3,5.2],[],big);
+    await spawn('B',[0.6,3,3.2],[],big);
+    await tick(20);
+    const w=watchFall('A','B');
+    await L.call('chop',{x:-3.6,z:3.6});
+    for(let k=0;k<30&&!w.falling();k++)await w.tick();
+    assert.ok(w.falling(),'B sees it go');
+    await w.finish('a big tree');
+    await settle();await same('big tree');
   });
 
   for(const p of peers.values())await p.w.terminate();

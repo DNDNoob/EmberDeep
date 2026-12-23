@@ -443,25 +443,32 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     dt=Math.min(dt,1/20);B.time+=dt;
     for(const b of B.list){
       if(b.dead||b.remote)continue;
-      b.age+=dt;b.quiet-=dt;
-      const reach=Math.min(vs,b.size*2)*0.7,fastest=()=>(b.hinge?b.hinge.speed*(b.R+len(b.hinge.r))+1:len(b.v)+len(b.w)*b.R+G_ACC*dt);
-      const n=clamp(Math.ceil(fastest()*dt/reach),1,SUBSTEPS),h=dt/n;
-      // never faster than the sub-steps can follow, so nothing passes through
-      const limit=SUBSTEPS*reach/dt,sp=len(b.v);
-      if(sp>limit)b.v=b.v.map(v=>v*limit/sp);
-      const turn=len(b.w),most=Math.min(14,limit/b.R);
-      if(turn>most)b.w=b.w.map(v=>v*most/turn);
-      for(let k=0;k<n&&!b.dead;k++){if(b.hinge)hingeStep(b,h);else freeStep(b,h)}
-      if(b.dead)continue;
-      b.touch-=dt;
-      b.still=!b.hinge&&b.touch>0&&len(b.v)<0.25&&len(b.w)<0.3?b.still+dt:0;
-      // ...or rocking in place: hardly moved or turned for half a second
-      let parked=false;
-      if(b.hinge||b.touch<=0||!b.anchor||len(sub(b.pos,b.anchor.pos))>vs*0.5||Math.abs(b.q.reduce((t,v,a)=>t+v*b.anchor.q[a],0))<0.999)b.anchor={pos:b.pos.slice(),q:b.q.slice(),at:b.age};
-      else parked=b.age-b.anchor.at>0.5;
-      if(b.still>0.3||parked||b.age>MAX_AGE||b.pos[1]<oy-1)rest(b);
+      // while someone is listening (share.js), a piece that ends keeps the cells it left behind in b.laid
+      const laid=G.record=G.changed?new Set():null;
+      advance(b,dt);
+      G.record=null;
+      if(b.dead)b.laid=laid;
     }
     if(B.list.some(b=>b.dead))B.list=B.list.filter(b=>!b.dead);
+  };
+  const advance=(b,dt)=>{
+    b.age+=dt;b.quiet-=dt;
+    const reach=Math.min(vs,b.size*2)*0.7,fastest=()=>(b.hinge?b.hinge.speed*(b.R+len(b.hinge.r))+1:len(b.v)+len(b.w)*b.R+G_ACC*dt);
+    const n=clamp(Math.ceil(fastest()*dt/reach),1,SUBSTEPS),h=dt/n;
+    // never faster than the sub-steps can follow, so nothing passes through
+    const limit=SUBSTEPS*reach/dt,sp=len(b.v);
+    if(sp>limit)b.v=b.v.map(v=>v*limit/sp);
+    const turn=len(b.w),most=Math.min(14,limit/b.R);
+    if(turn>most)b.w=b.w.map(v=>v*most/turn);
+    for(let k=0;k<n&&!b.dead;k++){if(b.hinge)hingeStep(b,h);else freeStep(b,h)}
+    if(b.dead)return;
+    b.touch-=dt;
+    b.still=!b.hinge&&b.touch>0&&len(b.v)<0.25&&len(b.w)<0.3?b.still+dt:0;
+    // ...or rocking in place: hardly moved or turned for half a second
+    let parked=false;
+    if(b.hinge||b.touch<=0||!b.anchor||len(sub(b.pos,b.anchor.pos))>vs*0.5||Math.abs(b.q.reduce((t,v,a)=>t+v*b.anchor.q[a],0))<0.999)b.anchor={pos:b.pos.slice(),q:b.q.slice(),at:b.age};
+    else parked=b.age-b.anchor.at>0.5;
+    if(b.still>0.3||parked||b.age>MAX_AGE||b.pos[1]<oy-1)rest(b);
   };
 
   // is the world point inside a body?

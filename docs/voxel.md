@@ -266,6 +266,8 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
 - **One grid.** A shared visit is always 0.125 m, whatever the graphics setting (a preloaded room built at another size is built again).
 - **Changes** go out as batches of changed cells about 8 times a second, only while something changes, at most about 3 KB each; the rest waits. Falling
   pieces go out as their voxels once, then position and turn, and are smoothed on the other side.
+- **A piece that lands** (or bursts) leaves the followers' screens once the cells it left have been sent, however busy the rest of the world is.
+  `bodies.js` records them (`b.laid`), and they go ahead of any backlog in up to about 12 KB at once (`LAND_BYTES`; more is split over batches).
 - **Materials travel by name**, never by id: a combination's name is its composition (`x:F6Na3Fe1`), so it is made again on arrival.
 - **Joining late** (or watching a friend after you have fallen) gets the difference from the seeded world, in parts if large.
 - **The leader leaving**: the next in line carries on from their copy. Whatever can move is woken and temperatures start again from the materials' own.
@@ -275,8 +277,8 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
   Friends do see what you hold.
 - **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Timber.
 - **No answer** from the leader for 8 s (an older version of the game): you play your own copy until one comes.
-- Measured (bytes to one friend): digging about 1 KB/s, a burning tree about 1.5 KB/s with peaks near 15 KB/s, a felled tree about 3 KB/s, joining
-  after both about 16 KB once.
+- Measured (bytes to one friend): digging about 1 KB/s, a burning tree about 1.5 KB/s with peaks near 15 KB/s, a felled tree about 3 KB/s (a big one
+  about 12 KB/s, 32 KB/s in its worst second), joining after both about 16 KB once. A landed piece goes within 0.1 s of the leader's.
 
 ## TODO
 

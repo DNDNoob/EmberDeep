@@ -18,6 +18,7 @@ import {clamp} from '../lib/math.js';
 
 export const BATCH_EVERY=0.125;          // seconds between batches
 export const BATCH_BYTES=2200;           // of packed cells in one batch; the rest waits for the next
+export const LAND_BYTES=9000;            // ...except that what a landed piece left behind goes first, in up to this much at once
 const PART_BYTES=9000,MAX_PACKED=60000;  // one part of a snapshot; the longest packed string that is read at all
 const HELLO_EVERY=2,PING_EVERY=3,GIVE_UP=8,FORGET=12,SNAP_GAP=1.5,HOLD_EVERY=2;
 const NEW_NAMES=600;                     // materials a visit will make because a message named them
@@ -142,7 +143,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
   let batchAt=0,helloAt=0,pingAt=0,waited=0,holdAt=0,holding=null,holdSig='',seq=0;
   const pending=new Map(),predicted=new Map();   // my actions not yet answered; cells I have guessed at -> how many actions guess at them
   let mine=null;           // my thrown object in the air: {obj,bid,undo}
-  const announced=new Set(),limits=new Map();
+  const announced=new Map(),limits=new Map();   // announced: id -> falling piece the listeners have been told of
   let parts=null,removed=[];
   const emit=(msg,to)=>{const m={...msg,sd};S.sent.bytes+=JSON.stringify(m).length+10;S.sent.messages++;send(m,to)};
   S.simulates=()=>S.mode!=='follow'||S.alone;
@@ -247,6 +248,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     }
     return null;
   };
+  // sorts `list` in place, so entry k of what comes back (and of packCells' `used`) is list[k]
   const cellsAt=list=>list.sort((a,b)=>a-b).map(i=>[i,G.ids[i],G.flags[i]]);
   const takeMail=who=>{const m=mail.get(who);mail.delete(who);return m};
   const onDo=(from,m)=>{
@@ -276,24 +278,45 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     s.cells={d,c};
     return s;
   };
+  // the changed cells of this batch, taken off the list: those of pieces that have just ended (`first`) ahead of any backlog
+  const takeCells=first=>{
+    let take=[...first],max=LAND_BYTES,packed=take.length?packCells(cellsAt(take),max):null;
+    if(!packed||packed.used===take.length){
+      // fill up with the rest; a lone cell packs into 6 bytes at the very most
+      const room=packed?Math.floor((BATCH_BYTES-packed.c.length*0.75)/6):BATCH_BYTES;
+      let n=0;
+      if(room>0)for(const i of G.changed){
+        if(first.has(i))continue;
+        take.push(i);
+        if(++n>=room)break;
+      }
+      max=packed?Infinity:BATCH_BYTES;
+      if(n||!packed)packed=packCells(cellsAt(take),max);
+    }
+    for(let k=0;k<packed.used;k++)G.changed.delete(take[k]);
+    return packed;
+  };
   // one batch to everyone listening; false when there was nothing to say
   const flush=(fx=[])=>{
-    const msg={op:'w'};
-    if(G.changed?.size){
-      const take=[];
-      for(const i of G.changed){take.push(i);if(take.length>=BATCH_BYTES)break}
-      const packed=packCells(cellsAt(take),BATCH_BYTES);
-      for(let k=0;k<packed.used;k++)G.changed.delete(take[k]);
-      msg.d=packed.d;msg.c=packed.c;
+    const msg={op:'w'},live=new Set(bodies.list.map(b=>b.id)),ended=[],first=new Set();
+    for(const [id,b] of announced){
+      if(live.has(id))continue;
+      ended.push([id,b.laid]);
+      for(const i of b.laid??[])if(G.changed?.has(i))first.add(i);
     }
-    const live=new Set();
+    if(G.changed?.size){
+      const {d,c}=takeCells(first);
+      msg.d=d;msg.c=c;
+    }
     for(const b of bodies.list){
-      live.add(b.id);
-      if(!announced.has(b.id)){announced.add(b.id);(msg.bs??=[]).push(bodyStart(b))}
+      if(!announced.has(b.id)){announced.set(b.id,b);(msg.bs??=[]).push(bodyStart(b))}
       else(msg.b??=[]).push([b.id,...b.pos.map(r3),...b.q.map(r3)]);
     }
-    // a piece is gone once its cells have been sent, so it never blinks out
-    if(!G.changed?.size)for(const id of announced)if(!live.has(id)){announced.delete(id);(msg.be??=[]).push(id)}
+    // a piece is gone once the cells it left have been sent, so it never blinks out; the rest of the world need not be quiet
+    for(const [id,laid] of ended){
+      for(const i of laid??[])if(!G.changed?.has(i))laid.delete(i);
+      if(!laid?.size){announced.delete(id);(msg.be??=[]).push(id)}
+    }
     if(fx.length)msg.fx=fx.slice(0,60);
     if(sim.burning>0)msg.bn=sim.burning;
     if(msg.c===undefined&&!msg.bs&&!msg.b&&!msg.be&&!msg.fx&&(msg.bn||0)===lastBurn)return false;
@@ -313,7 +336,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
       list.push({d:p.d,c:p.c});at+=p.used;
       if(!p.used)break;
     }
-    for(const b of bodies.list)announced.add(b.id);
+    for(const b of bodies.list)announced.set(b.id,b);
     list.forEach((p,n)=>emit({op:'snap',n,of:list.length,...p,...(n===list.length-1?{bs:bodies.list.map(bodyStart),bn:sim.burning}:{})},to));
     return list.length;
   };
