@@ -10,11 +10,11 @@ import * as K from './keep-siege-rules.js';
 
 // [model, scale, Mob Archive id, height of the health bar]
 export const SOLDIER={
-  grunt:[siegeGruntModel,1.25,'siegeGrunt',1.5],runner:[siegeRunnerModel,1.25,'siegeRunner',1.45],brute:[siegeBruteModel,1.25,'siegeBrute',2.15],
-  shield:[siegeShieldModel,1.25,'siegeShield',1.6],sapper:[siegeSapperModel,1.2,'siegeSapper',1.65],bat:[siegeBatModel,1.25,'siegeBat',2.05],
-  shaman:[siegeShamanModel,1.2,'siegeShaman',1.95],magma:[siegeMagmaModel,1.25,'siegeMagma',1.4],maglet:[siegeMagletModel,1.25,'siegeMagma',0.8],
-  warlord:[siegeWarlordModel,1.1,'siegeWarlord',2.9],guard:[siegeGuardModel,1.3,'siegeGuard',1.75],archer:[siegeArcherModel,1.2,'siegeArcher',1.8],
-  champion:[siegeChampionModel,1.1,'siegeChampion',2.5]};
+  grunt:[siegeGruntModel,1.25,1.5],runner:[siegeRunnerModel,1.25,1.45],brute:[siegeBruteModel,1.25,2.15],
+  shield:[siegeShieldModel,1.25,1.6],sapper:[siegeSapperModel,1.2,1.65],bat:[siegeBatModel,1.25,2.05],
+  shaman:[siegeShamanModel,1.2,1.95],magma:[siegeMagmaModel,1.25,1.4],maglet:[siegeMagletModel,1.25,0.8],
+  warlord:[siegeWarlordModel,1.1,2.9],guard:[siegeGuardModel,1.3,1.75],archer:[siegeArcherModel,1.2,1.8],
+  champion:[siegeChampionModel,1.1,2.5]};
 // [model, height a shot leaves from at level 1..3, height of the health bar]
 const up=level=>[1+0.12*(level-1),0.3*(level-1)];
 const origin=(base,k)=>level=>{const [s,lift]=up(level);return base+k*s+lift};
@@ -227,7 +227,7 @@ export function makeArmy({group,fx,snd}){
       for(const u of G.units){
         const v=soldiers.get(u.id);
         if(!v)continue;
-        const d=K.UNIT[u.k],x=v.m.position.x,z=v.m.position.z,y=SOLDIER[u.k][3]+v.m.position.y;
+        const d=K.UNIT[u.k],x=v.m.position.x,z=v.m.position.z,y=SOLDIER[u.k][2]+v.m.position.y;
         bars.bar(x,y,z,d.boss?1.6:u.k==='maglet'?0.35:0.6,u.hp/K.maxHp(u),d.side==='def'?0x72b4ff:0xff6a48);
         let n=0;
         const list=[];

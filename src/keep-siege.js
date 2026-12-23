@@ -14,7 +14,7 @@ import * as mats from './lib/materials.js';
 import {buildField,themeOf,wayPost} from './keep-siege-scenery.js';
 import {makeSign,makeCard,mapTableArt,text,trimmed,SIDE_HEX} from './keep-siege-boards.js';
 import {makeBars,makeFx} from './keep-siege-fx.js';
-import {makeArmy,SOLDIER} from './keep-siege-units.js';
+import {makeArmy} from './keep-siege-units.js';
 import {makeArms,WEAPON_SOUND} from './keep-siege-arms.js';
 import {marketPersonModel} from './assets/market.js';
 import {weaponModel} from './assets/weapons.js';
@@ -24,7 +24,10 @@ import * as K from './keep-siege-rules.js';
 import {normalizeProgress,applyResult,rankOf,rankProgress,nextUnlock} from './keep-siege-progress.js';
 
 const EYE=1.6,DOOR={x:0,z:K.FIELD.hd,face:0},SAVE='room.keepSiege';
-const MOB_IDS=new Set(Object.values(SOLDIER).map(s=>s[2]));
+// the Mob Archive exhibit for each kind of soldier (a small ember imp is the same creature as the big one)
+const MOB_ID={grunt:'siegeGrunt',runner:'siegeRunner',brute:'siegeBrute',shield:'siegeShield',sapper:'siegeSapper',bat:'siegeBat',
+  shaman:'siegeShaman',magma:'siegeMagma',maglet:'siegeMagma',warlord:'siegeWarlord',guard:'siegeGuard',archer:'siegeArcher',champion:'siegeChampion'};
+const MOB_IDS=new Set(Object.values(MOB_ID));
 const BLADE={def:siegeSwordModel,atk:siegeCleaverModel};
 const ROAD_NAMES=['North road','South road'];
 const WEAPON_NAMES={sword:'Ashen Blade',spear:'Thorn Spear',hammer:'Cinder Maul',censer:'Sun Censer',crossbow:'Bone Crossbow'};
@@ -268,7 +271,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const kit={tower:[K.TOWER,K.TOWER_KINDS],trap:[K.TRAP,K.TRAP_KINDS],guard:[K.UNIT,K.GUARD_KINDS],unit:[K.UNIT,K.SEND_KINDS]};
   const open=k=>kit[k][1].filter(id=>K.unlockedIn(G,kit[k][0][id]));
   const picked=k=>{const list=open(k);if(!list.includes(sel[k]))sel[k]=list[0];return sel[k]};
-  const next=k=>{const list=open(k);sel[k]=list[(list.indexOf(picked(k))+1)%list.length];o.snd('tick')};
+  const next=k=>{const list=open(k);sel[k]=list[(list.indexOf(picked(k))+1)%list.length];o.snd('pick')};
   function target(){
     const r={pad:null,plot:-1,tile:-1,barracks:false,camp:false,way:false,table:false,rack:false},side=role(),map=K.mapOf(G);
     for(const s of K.SIDES)if(Math.hypot(b.x-K.PADS[s].x,b.z-K.PADS[s].z)<1.1)r.pad=s;
@@ -332,14 +335,14 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     if(inFront()){swing();return true}
     if(at.table){if(between()&&intent('map',stepped(K.MAP_IDS,G.map)))o.snd('latchOpen');else o.snd('knock');return false}
     if(at.rack){nextWeapon();return false}
-    if(at.way){sel.road=sel.road>=K.mapOf(G).roads.length-1?-1:sel.road+1;o.snd('tick');return false}
+    if(at.way){sel.road=sel.road>=K.mapOf(G).roads.length-1?-1:sel.road+1;o.snd('pick');return false}
     if(at.plot>=0){if(G.towers[at.plot])upgradeTower(at.plot);else buildTower(at.plot);return false}
     if(at.barracks){recruit();return false}
     if(at.camp){sendUnit();return false}
     swing();return true;
   }
   function alternate(at){
-    if(at.table){if(between()&&intent('diff',stepped(K.DIFF_IDS,G.diff)))o.snd('tick');else o.snd('knock')}
+    if(at.table){if(between()&&intent('diff',stepped(K.DIFF_IDS,G.diff)))o.snd('pick');else o.snd('knock')}
     else if(at.plot>=0){if(!G.towers[at.plot])next('tower')}
     else if(at.barracks)next('guard');
     else if(at.tile>=0)next('trap');
@@ -597,7 +600,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     // Mob Archive: each kind of soldier, the first time you look at one on a live visit
     if(!A.watching&&noted.size<MOB_IDS.size){
       const cp=Math.cos(S.pitch),eye=[b.x,EYE+b.y,b.z],dir=[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp];
-      for(const u of G.units){const id=SOLDIER[u.k][2];if(!noted.has(id)&&spotted(eye,dir,[u.x,K.UNIT[u.k].fly?1.6:0.8,u.z],14)){noted.add(id);o.mob?.(id,seed)}}
+      for(const u of G.units){const id=MOB_ID[u.k];if(!noted.has(id)&&spotted(eye,dir,[u.x,K.UNIT[u.k].fly?1.6:0.8,u.z],14)){noted.add(id);o.mob?.(id,seed)}}
     }
     hud(at);
     cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);
