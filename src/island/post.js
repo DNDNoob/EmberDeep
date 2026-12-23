@@ -20,12 +20,12 @@ void main(){float c=L(vUv),s=0.0,w=0.0;for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x
 // the opaque picture with contact shade, copied together with its depth so water and mist can read it while drawing over it
 const COMPOSE=`uniform sampler2D uCol,uDepth,uAO;uniform float uNear;void main(){float z=textureLod(uDepth,vUv,0.0).r;vec3 c=textureLod(uCol,vUv,0.0).rgb;float d=uNear/max(1.0-z,1e-7),a=textureLod(uAO,vUv,0.0).r;
   if(z<1.0)c*=mix(vec3(1.0),mix(vec3(a),vec3(1.0),vec3(0.16,0.12,0.08)),0.85*exp(-d/260.0));o=vec4(c,1.0);gl_FragDepth=z;}`;
-const SHAFT=`${NOISE}${LIGHT}${VIEW}uniform sampler2D uDepth;uniform vec4 uMist;
+const SHAFT=`${NOISE}${LIGHT}${VIEW}uniform sampler2D uDepth;uniform vec4 uMist;uniform float uOpen;
 void main(){float z=textureLod(uDepth,vUv,0.0).r;vec3 p=worldAt(vUv,z),d=p-uCamPos;float L=min(length(d),130.0);d=normalize(d);float j=ign(gl_FragCoord.xy),m=dot(d,uSunDir),g=0.72;
   float ph=(1.0-g*g)/pow(1.0+g*g-2.0*g*m,1.5)*0.25+0.10,s=0.0,mi=0.0,pt=0.0;const int N=STEPS;
   for(int i=0;i<N;i++){float u=(float(i)+1.0)/float(N),t1=L*u*u,dt=t1-pt,t=pt+dt*j;pt=t1;vec3 q=uCamPos+d*t;float v=0.0;
     for(int c=0;c<4;c++){vec3 k=(uShM[c]*vec4(q,1.0)).xyz;vec2 e=abs(k.xy-0.5);if(max(e.x,e.y)<0.48){v=shTap(vec3(k.xy,k.z-0.0006),c);break;}}
-    vec3 r=q-uMist.xyz;float ms=exp(-dot(r*vec3(1.0,0.75,1.0),r)/(uMist.w*uMist.w));float dn=0.00055*exp(-max(q.y-2.0,0.0)/26.0)+0.018*ms;s+=v*dn*dt;mi+=dn*dt*0.6;}
+    vec3 r=q-uMist.xyz;float ms=exp(-dot(r*vec3(1.0,0.75,1.0),r)/(uMist.w*uMist.w));float dn=0.00055*exp(-max(q.y-2.0,0.0)/26.0)+0.018*ms;s+=v*dn*dt;mi+=dn*dt*0.6;}mi*=uOpen;
   o=vec4(uSunCol*s*ph+skyLight(vec3(0,1,0))*mi*0.45,1.0-exp(-mi*0.5));}`;
 const TAA=`${VIEW}uniform sampler2D uCur,uHist,uDepth,uShaft;uniform mat4 uPrevVP;uniform vec2 uRes;uniform float uReset;uniform vec2 uJit;
 vec3 tm(vec3 c){return c/(1.0+max(c.r,max(c.g,c.b)));}vec3 itm(vec3 c){return c/max(1.0-max(c.r,max(c.g,c.b)),1e-3);}
@@ -69,7 +69,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   const P={w:0,h:0,frame:0},I={value:new THREE.Matrix4()},R={value:new THREE.Vector2()},R2={value:new THREE.Vector2()},near={value:0.15};let T=null,flip=0;
   const v=x=>({value:x});
   const pAO=new Pass(AO,{uInvVP:I,uDepth:v(null),uRes:R2,uCamPos:light.U.uCamPos,uFrame:light.U.uFrame,uProj:v(1)}),pAB=new Pass(AOBLUR,{t:v(null),uDepth:v(null),uRes:R2,uNear:near}),pC=new Pass(COMPOSE,{uCol:v(null),uDepth:v(null),uAO:v(null),uNear:near},{depth:true});
-  const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15))},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
+  const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15)),uOpen:v(1)},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
   const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0)});
   const ex=[0,1].map(()=>rt(1,1,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const drop=()=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
@@ -98,6 +98,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
     pE.u.t.value=T.d[Math.min(4,L-1)].texture;pE.u.uPrev.value=ex[flip].texture;pE.u.uDt.value=dt;pE.render(renderer,ex[1-flip]);pE.u.uReset.value=0;
     pF.u.t.value=dst.texture;pF.u.uBloom.value=up.texture;pF.u.uExp.value=ex[1-flip].texture;pF.u.uTime.value=time;pF.render(renderer,out);flip=1-flip;
   };
+  P.last=pF.scene;   // the pass that may draw straight to the screen
   P.dispose=()=>{drop();ex.forEach(e=>e.dispose());for(const p of [pAO,pAB,pC,pS,pT,pD,pU,pE,pF])p.dispose()};
   return P;
 }

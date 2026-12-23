@@ -1,7 +1,9 @@
-// The island's sky: physically based air (Rayleigh, Mie, ozone, with a multiple-scattering table) and ray-marched clouds, baked a few tiles per
-// frame into a panorama that the view, the water and the ambient light all read. Kilometers inside this file.
+// The island's sky: physically based air (Rayleigh, Mie, ozone, with a multiple-scattering table) and ray-marched clouds. The clear air is one small
+// panorama and the clouds another, large one, painted a few tiles per frame. The wind carries the clouds: every pixel looks up where its cloud was
+// when the panorama was painted (from the cloud's own height), while the next panorama is painted from the clouds' new places and melts in.
+// The view, the water and the ambient light all read the result. Kilometers inside this file.
 import * as THREE from 'three';
-import {Pass,rt,HEAD} from './gpu.js';
+import {settled,Pass,rt,HEAD} from './gpu.js';
 
 export const SUN_E=4;   // sunlight on a white wall facing it, before the air takes its share
 // panorama lookup shared by every shader: azimuth across, square root of elevation up (more pixels near the horizon)
@@ -55,7 +57,7 @@ void main(){vec3 p=vec3(vUv,uZ);float a=1.0,s=0.0,t=0.0;int n=4;for(int i=0;i<4;
   o=vec4(clamp((pn+w-0.55)*1.15,0.0,1.0),wf(p,4),wf(p,8),wf(p,14));}`;
 
 const PANOFRAG=AIR+PANO+`
-uniform sampler2D tTr,tMs;uniform sampler3D tN;uniform vec3 uSun;uniform float uE,uCover,uSteps,uSeed;uniform vec2 uWind;uniform vec3 uMoonE;uniform vec3 uMoon;uniform vec2 uPx;
+uniform sampler2D tTr,tMs;uniform sampler3D tN;uniform vec3 uSun;uniform float uE,uCover,uSteps,uSeed;uniform vec2 uWind;uniform float uEvo;uniform vec3 uMoonE;uniform vec3 uMoon;uniform vec2 uPx;
 vec3 trans(vec3 p,vec3 l){float r=length(p);float m=dot(p/r,l);return hitsG(r,m)?vec3(0.0):texture(tTr,tUV(r,m)).rgb;}
 vec3 multi(float h,float m){return texture(tMs,vec2(m*0.5+0.5,clamp(h/(RT-RG),0.0,1.0))).rgb;}
 float hg(float c,float g){return (1.0-g*g)/(4.0*PI*pow(1.0+g*g-2.0*g*c,1.5));}
@@ -76,11 +78,11 @@ float cloud(vec3 p,float h,bool fine){
   float y=(h-C0)/(C1-C0);if(y<0.0||y>1.0)return 0.0;
   vec2 q=p.xz+uWind;
   float far=length(p.xz),w=fb(q*0.19+uSeed),big=smoothstep(0.50,0.72,fb(q*0.034+uSeed*3.0+20.0));
-  float cov=smoothstep(0.62-uCover*0.34,0.98-uCover*0.34,w*1.12+0.20*big-0.30*(1.0-smoothstep(4.0,17.0,far)));
+  float cov=smoothstep(0.62-uCover*0.34,0.98-uCover*0.34,w*1.12+0.20*big-0.15*(1.0-smoothstep(1.5,14.0,far)));
   if(cov<=0.0)return 0.0;
   float top=mix(0.16,0.95,clamp(cov*0.38+big*0.75*cov,0.0,1.0));
   float prof=smoothstep(0.0,0.045,y)*(1.0-smoothstep(top*0.45,top,y));
-  vec3 s=mat3(0.36,0.48,-0.80,-0.80,0.60,0.0,0.48,0.64,0.60)*vec3(q.x,h*1.15,q.y);   // turned, so the noise lattice never lines up with the horizon
+  vec3 s=mat3(0.36,0.48,-0.80,-0.80,0.60,0.0,0.48,0.64,0.60)*vec3(q.x,h*1.15+uEvo,q.y);   // turned, so the noise lattice never lines up with the horizon
   vec4 n=soft3(s*0.21);
   float base=n.r*0.72+n.g*0.28;
   float d=clamp((base*prof-(1.0-cov*0.86))/max(cov*0.86,1e-3),0.0,1.0);
@@ -100,7 +102,7 @@ void main(){
     vec3 ta;air(ro,d,tc,uSun,vec3(0.0),ta,6);cc=li*c*ta*1.4;sky=sky*(1.0-c)+cc;ct*=1.0-c;}
   // cumulus
   float tn=isect(ro.y,d.y,RG+C0),tf=min(isect(ro.y,d.y,RG+C1),tn+38.0);
-  float al=1.0;vec3 L=vec3(0.0);float dep=0.0,wsum=0.0;
+  float al=1.0;vec3 L=vec3(0.0);float dep=0.0,hgt=0.0,wsum=0.0;
   if(tn<110.0){
     float N=uSteps,jit=fract(52.9829189*fract(0.06711056*gl_FragCoord.x+0.00583715*gl_FragCoord.y)),big=(tf-tn)/N,dt=big,t=tn+dt*jit;float mu=dot(d,uSun),mu2=dot(d,uMoon);int zero=9;
     float ph0=mix(hg(mu,0.82),hg(mu,-0.18),0.35),ph1=mix(hg(mu,0.45),hg(mu,-0.1),0.4),ph2=hg(mu,0.15);
@@ -119,23 +121,36 @@ void main(){
         li+=uMoonE*trans(p,uMoon)*(exp(-x)*mp+0.4*exp(-x*0.3)*0.08)*1.5;
         vec3 am=multi(h,uSun.y)*uE*PI*(0.7+1.6*y)*1.35+sky*0.10;
         li+=am*(0.42+0.58*y);
-        float st=exp(-c*sg*dt);L+=al*(1.0-st)*li;dep+=t*al*(1.0-st);wsum+=al*(1.0-st);al*=st;zero=0;
+        float st=exp(-c*sg*dt);L+=al*(1.0-st)*li;dep+=t*al*(1.0-st);hgt+=(h-0.004)*al*(1.0-st);wsum+=al*(1.0-st);al*=st;zero=0;
         t+=dt;
       }else{zero++;if(zero>5)dt=big;t+=dt;}
     }
   }
-  if(wsum>1e-4){vec3 ta;vec3 ins=air(ro,d,dep/wsum,uSun,vec3(uE*PI),ta,14);vec3 i2=air(ro,d,dep/wsum,uMoon,uMoonE,T2,6);sky=sky*al+(L*ta+(ins+i2)*(1.0-al));}
-  o=vec4(sky,al*ct);
+  if(wsum>1e-4){vec3 ta;vec3 ins=air(ro,d,dep/wsum,uSun,vec3(uE*PI),ta,14);vec3 i2=air(ro,d,dep/wsum,uMoon,uMoonE,T2,6);cc=cc*al+L*ta+(ins+i2)*(1.0-al);}
+  o=vec4(cc,al*ct);o2=vec2(hgt+0.27,wsum+0.03);   // where there is no cumulus the thin high cloud sets the pace
 }`;
 
-const SKYVIEW=PANO+`
-uniform sampler2D tA,tB;uniform float uMix,uDrift,uTime,uStars;uniform vec3 uSun,uSunRad,uMoon,uMoonRad;uniform mat4 uInvVP;uniform vec3 uCam;uniform vec2 uSunSize;
+// the clear air alone, soft enough for a small picture
+const AIRFRAG=PANOFRAG.slice(0,PANOFRAG.indexOf('float h12('))+`
+void main(){vec3 d=panoDir(vUv),ro=vec3(0.0,RG+0.004,0.0),T;float tA=isect(ro.y,max(d.y,0.0005),RT);o=vec4(air(ro,d,tA,uSun,vec3(uE*PI),T,40)+air(ro,d,tA,uMoon,uMoonE,T,16),1.0);}`;
+const HEIGHTS='uniform sampler2D t;uniform vec2 uPx;void main(){vec2 s=vec2(0.0);for(int y=-5;y<=5;y++)for(int x=-5;x<=5;x++){vec2 q=vec2(x,y);s+=textureLod(t,vUv+q*uPx,0.0).rg*exp(-dot(q,q)*0.09);}o=vec4(s,0.0,1.0);}';
+// sky and clouds in one direction, each cloud carried on by the wind since it was painted; alpha is how much of the open sky shows
+const CARRY=PANO+`
+uniform sampler2D tA,tB,tHA,tHB,tSA,tSB;uniform float uMix;uniform vec2 uGoA,uGoB;
+float reach(float y,float h){float r=6360.004,b=r*y;return -b+sqrt(b*b+h*(2.0*r+h));}
+vec4 cloudsAt(sampler2D t,sampler2D th,vec3 d,vec2 go){float h=1.8;vec3 s=d;for(int i=0;i<3;i++){vec3 p=d*reach(d.y,h);p.xz-=go;s=normalize(p);vec2 q=textureLod(th,panoUV(s),0.0).rg;h=mix(h,clamp(q.x/q.y,1.05,9.0),0.8);}vec2 u=panoUV(s),e=0.75/vec2(textureSize(t,0));return 0.25*(textureLod(t,u+vec2(e.x,e.y*0.4),0.0)+textureLod(t,u+vec2(-e.x*0.4,e.y),0.0)+textureLod(t,u+vec2(-e.x,-e.y*0.4),0.0)+textureLod(t,u+vec2(e.x*0.4,-e.y),0.0));}
+vec4 skyAt(vec3 d){d.y=max(d.y,0.0);vec2 uv=panoUV(d);vec4 a=vec4(0.0),b=a;
+  if(uMix<1.0){a=cloudsAt(tA,tHA,d,uGoA);a.rgb+=textureLod(tSA,uv,0.0).rgb*a.a;}
+  if(uMix>0.0){b=cloudsAt(tB,tHB,d,uGoB);b.rgb+=textureLod(tSB,uv,0.0).rgb*b.a;}
+  return mix(a,b,uMix);}`;
+const TOENV=CARRY+'void main(){o=skyAt(panoDir(vUv));}';
+const SKYVIEW=CARRY+`
+uniform float uTime,uStars;uniform vec3 uSun,uSunRad,uMoon,uMoonRad;uniform mat4 uInvVP;uniform vec3 uCam;uniform vec2 uSunSize;
 float h13(vec3 p){p=fract(p*0.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float n3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 void main(){
   vec4 q=uInvVP*vec4(vUv*2.0-1.0,1.0,1.0);vec3 d=normalize(q.xyz/q.w-uCam);
-  vec3 e=d;e.y=max(e.y,0.0);vec2 uv=panoUV(e);
-  vec4 a=textureLod(tA,uv+vec2(uDrift,0.0),0.0),b=textureLod(tB,uv+vec2(uDrift,0.0),0.0),s=mix(a,b,uMix);vec3 c=s.rgb;
+  vec4 s=skyAt(d);vec3 c=s.rgb;
   float m=dot(d,uSun),lim=cos(0.0060);float al=s.a*s.a;
   float disk=smoothstep(lim-3e-6,lim+3e-6,m);float r=clamp((1.0-m)/(1.0-lim),0.0,1.0);
   c+=uSunRad*disk*(0.4+0.6*sqrt(1.0-r))*al*step(0.0,d.y);
@@ -148,22 +163,26 @@ void main(){
   o=vec4(min(c,vec3(600.0)),1.0);
 }`;
 
-const COPY='uniform sampler2D t;void main(){o=textureLod(t,vUv,0.0);}';
+const WIND=[0.0420,-0.0235];   // how fast the clouds travel, km per second along x and z
+const BAKE=7,MELT=4;            // seconds to paint the next clouds, and to melt into them
 
 export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,seed=1,haze=1.0}={}){
-  const U={uHaze:{value:haze},tTr:{value:null},tMs:{value:null},tN:{value:null},uSun:{value:new THREE.Vector3(0,1,0)},uE:{value:SUN_E},uCover:{value:0.52},uSteps:{value:steps},uSeed:{value:(seed%97)*1.37},
-    uWind:{value:new THREE.Vector2()},uMoonE:{value:new THREE.Vector3()},uMoon:{value:new THREE.Vector3(0,-1,0)},uPx:{value:new THREE.Vector2()}};
+  const U={uHaze:{value:haze},tTr:{value:null},tMs:{value:null},tN:{value:null},uSun:{value:new THREE.Vector3(0,1,0)},uE:{value:SUN_E},uCover:{value:0.57},uSteps:{value:steps},uSeed:{value:(seed%97)*1.37},
+    uWind:{value:new THREE.Vector2()},uEvo:{value:0},uMoonE:{value:new THREE.Vector3()},uMoon:{value:new THREE.Vector3(0,-1,0)},uPx:{value:new THREE.Vector2()}};
   const tr=rt(256,64),ms=rt(32,32),env=rt(512,256,{wrapS:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
   const opts={wrapS:THREE.RepeatWrapping};
-  let A=rt(width,height,opts),B=rt(width,height,opts);
+  // one painted sky: the clouds and their heights, a smaller smooth copy of the heights, and the clear air behind them
+  const sheet=()=>{const c=rt(width,height,{...opts,count:2});c.textures[1].format=THREE.RGFormat;return {c,h:rt(512,128,{...opts,format:THREE.RGFormat}),s:rt(512,256,opts),t:0}};
+  let A=sheet(),B=sheet();
   const sm=new THREE.WebGLRenderTarget(64,32,{type:THREE.FloatType,depthBuffer:false,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
   const n3=new THREE.WebGL3DRenderTarget(noise,noise,noise,{depthBuffer:false});n3.texture.wrapS=n3.texture.wrapT=n3.texture.wrapR=THREE.RepeatWrapping;n3.texture.minFilter=n3.texture.magFilter=THREE.LinearFilter;
-  const pT=new Pass(TRANS,{uHaze:U.uHaze}),pM=new Pass(MULTI,{uHaze:U.uHaze,tTr:U.tTr}),pN=new Pass(NOISE3,{uZ:{value:0}}),pP=new Pass(PANOFRAG,U),pC=new Pass(COPY,{t:{value:null}});
-  const V={tA:{value:null},tB:{value:null},uMix:{value:0},uDrift:{value:0},uTime:{value:0},uStars:{value:0},uSun:{value:new THREE.Vector3(0,1,0)},uSunRad:{value:new THREE.Vector3()},uMoon:U.uMoon,uMoonRad:{value:new THREE.Vector3()},uInvVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSunSize:{value:new THREE.Vector2()}};
-  const pV=new Pass(SKYVIEW,V),pX=new Pass('uniform sampler2D a,b;uniform float k;void main(){o=mix(textureLod(a,vUv,0.0),textureLod(b,vUv,0.0),k);}',{a:{value:null},b:{value:null},k:{value:0}});
+  const pT=new Pass(TRANS,{uHaze:U.uHaze}),pM=new Pass(MULTI,{uHaze:U.uHaze,tTr:U.tTr}),pN=new Pass(NOISE3,{uZ:{value:0}}),pP=new Pass(PANOFRAG,U,{outs:'layout(location=0) out vec4 o;layout(location=1) out vec2 o2;'}),pA=new Pass(AIRFRAG,U),pH=new Pass(HEIGHTS,{t:{value:null},uPx:{value:new THREE.Vector2(1/900,1/220)}});
+  const C={tA:{value:null},tB:{value:null},tHA:{value:null},tHB:{value:null},tSA:{value:null},tSB:{value:null},uMix:{value:0},uGoA:{value:new THREE.Vector2()},uGoB:{value:new THREE.Vector2()}};
+  const V={...C,uTime:{value:0},uStars:{value:0},uSun:{value:new THREE.Vector3(0,1,0)},uSunRad:{value:new THREE.Vector3()},uMoon:U.uMoon,uMoonRad:{value:new THREE.Vector3()},uInvVP:{value:new THREE.Matrix4()},uCam:{value:new THREE.Vector3()},uSunSize:{value:new THREE.Vector2()}};
+  const pV=new Pass(SKYVIEW,V),pX=new Pass(TOENV,C);
   U.tTr.value=tr.texture;U.tMs.value=ms.texture;U.tN.value=n3.texture;
-  const S={env,view:pV,viewU:V,busy:false,fade:1,sh:Array.from({length:9},()=>new THREE.Vector3()),sunCol:new THREE.Vector3(),moonCol:new THREE.Vector3(),horizon:new THREE.Vector3()};
-  const tiles=Math.max(16,Math.round(width*height/65536)),cols=16,rows=Math.max(1,Math.round(tiles/cols));let tile=0,ready=false;
+  const S={env,view:pV,viewU:V,busy:false,painted:0,fade:1,sh:Array.from({length:9},()=>new THREE.Vector3()),sunCol:new THREE.Vector3(),moonCol:new THREE.Vector3(),horizon:new THREE.Vector3()};
+  const tiles=Math.max(16,Math.round(width*height/32768)),cols=16,rows=Math.max(1,Math.round(tiles/cols));let tile=0,ready=false,clock=0,owed=0,gone=false;
   S.tiles=cols*rows;Object.defineProperty(S,'part',{get:()=>tile/(cols*rows)});
   S.noiseSlices=noise;
   S.bakeNoise=z=>{pN.u.uZ.value=(z+0.5)/noise;pN.render(renderer,n3,z)};
@@ -179,18 +198,26 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
   };
   // what the eye sees now: sun disk, moon disk, stars (the baked panorama may already be on its way to another hour)
   S.look=(sun,sunCol,moonCol,stars)=>{V.uSun.value.copy(sun).normalize();V.uSunRad.value.copy(sunCol).multiplyScalar(3500);V.uMoonRad.value.copy(moonCol).multiplyScalar(9);V.uStars.value=stars};
-  S.begin=()=>{tile=0;S.busy=true;U.uPx.value.set(1/width,1/height)};
-  // bakes n tiles of the hidden panorama; true when it has just finished
-  S.step=n=>{
+  // the clouds are painted where they will be in the middle of the time they are on show, `lead` seconds from now
+  S.begin=(lead=5)=>{tile=0;owed=0;S.busy=true;U.uPx.value.set(1/width,1/height);B.t=clock+lead;U.uWind.value.set(-WIND[0]*B.t,-WIND[1]*B.t);U.uEvo.value=B.t*0.0011;pA.render(renderer,B.s)};
+  // paints n tiles of the hidden clouds; true when they have just been finished. `later` reads the light back without holding up the frame.
+  S.step=(n,later=false)=>{
     if(!S.busy)return false;
     const w=Math.ceil(width/cols),h=Math.ceil(height/rows);
-    for(;n>0&&tile<cols*rows;n--,tile++){const x=(tile%cols)*w,y=Math.floor(tile/cols)*h;pP.render(renderer,B,0,[x,y,Math.min(w,width-x),Math.min(h,height-y)])}
+    for(;n>0&&tile<cols*rows;n--,tile++){const x=(tile%cols)*w,y=Math.floor(tile/cols)*h;pP.render(renderer,B.c,0,[x,y,Math.min(w,width-x),Math.min(h,height-y)])}
     if(tile<cols*rows)return false;
+    pH.u.t.value=B.c.textures[1];pH.render(renderer,B.h);
     S.busy=false;const q=A;A=B;B=q;   // A is now the new sky
-    V.tA.value=ready?B.texture:A.texture;V.tB.value=A.texture;V.uMix.value=ready?0:1;S.fade=ready?0:1;ready=true;
-    pC.u.t.value=A.texture;pC.render(renderer,sm);if(!(S.fade<1))pC.render(renderer,env);
-    const px=new Float32Array(64*32*4);renderer.readRenderTargetPixels(sm,0,0,64,32,px);project(px);return true;
+    show('A',ready?B:A);show('B',A);S.fade=ready?0:1;C.uMix.value=S.fade;ready=true;
+    const k=C.uMix.value;C.uMix.value=1;carry();pX.render(renderer,sm);C.uMix.value=k;if(!(S.fade<1))pX.render(renderer,env);
+    const px=new Float32Array(64*32*4);
+    if(later)S.reading=settled(renderer).then(()=>gone?null:renderer.readRenderTargetPixelsAsync(sm,0,0,64,32,px)).then(()=>{if(!gone)project(px)}).catch(()=>{});else{renderer.readRenderTargetPixels(sm,0,0,64,32,px);project(px)}
+    return true;
   };
+  const show=(k,s)=>{C['t'+k].value=s.c.textures[0];C['tH'+k].value=s.h.texture;C['tS'+k].value=s.s.texture};
+  const carry=()=>{for(const [o,s] of [[C.uGoB,A],[C.uGoA,B]])o.value.set(WIND[0]*(clock-s.t),WIND[1]*(clock-s.t))};
+  // keeps the sky moving: paints the next clouds a little at a time while the present ones drift
+  S.drift=dt=>{if(!ready||S.fade<1)return;if(!S.busy){S.fadeTime=MELT;S.begin(BAKE*1.5+MELT)}owed=Math.min(2,owed+dt*cols*rows/BAKE);const n=owed|0;if(n){owed-=n;S.step(n,true)}};
   // spherical harmonics of the sky dome, with sand and jungle bouncing light back from below
   const project=px=>{
     const c=Array.from({length:9},()=>[0,0,0]),avg=[0,0,0];let hz=[0,0,0],hn=0;
@@ -203,12 +230,12 @@ export function createSky(renderer,{width=4096,height=1024,steps=110,noise=128,s
     const key=S.sunCol,ky=Math.max(0,U.uSun.value.y),G=[0.30,0.27,0.17].map((al,q)=>al*(avg[q]/Math.PI+(q===0?key.x:q===1?key.y:key.z)*ky*0.55+(q===0?S.moonCol.x:q===1?S.moonCol.y:S.moonCol.z)*0.3));
     for(let j=0;j<16;j++)for(let i=0;i<32;i++){const y=-(j+0.5)/16,a=(i+0.5)/32*6.2831853,r=Math.sqrt(1-y*y);add([Math.sin(a)*r,y,Math.cos(a)*r],G,6.2831853/512)}
     const A3=[1,2/3,2/3,2/3,0.25,0.25,0.25,0.25,0.25];   // cosine lobe over pi: the result multiplies albedo directly
-    for(let i=0;i<9;i++)S.sh[i].set(c[i][0]*A3[i],c[i][1]*A3[i],c[i][2]*A3[i]);
+    S.painted++;for(let i=0;i<9;i++)S.sh[i].set(c[i][0]*A3[i],c[i][1]*A3[i],c[i][2]*A3[i]);
   };
-  S.tick=(dt,t)=>{V.uTime.value=t;V.uDrift.value+=dt*0.00006;if(S.fade<1){S.fade=Math.min(1,S.fade+dt/(S.fadeTime||5));V.uMix.value=S.fade;if(S.fade===1||(S.beat=(S.beat|0)+1)%4===0){pX.u.a.value=B.texture;pX.u.b.value=A.texture;pX.u.k.value=S.fade;pX.render(renderer,env)}}};
+  S.tick=(dt,t)=>{V.uTime.value=t;clock+=dt;if(S.fade<1){S.fade=Math.min(1,S.fade+dt/(S.fadeTime||5));C.uMix.value=S.fade*S.fade*(3-2*S.fade)}carry();if((S.beat=(S.beat|0)+1)&1)pX.render(renderer,env)};
   S.U=U;
   S.draw=(target,invVP,cam)=>{V.uInvVP.value.copy(invVP);V.uCam.value.copy(cam);pV.render(renderer,target)};
-  S.dispose=()=>{for(const t of [tr,ms,env,A,B,sm,n3])t.dispose();for(const p of [pX,pT,pM,pN,pP,pC,pV])p.dispose()};
+  S.dispose=()=>{gone=true;for(const t of [tr,ms,env,A.c,A.h,A.s,B.c,B.h,B.s,sm,n3])t.dispose();for(const p of [pX,pT,pM,pN,pP,pA,pH,pV])p.dispose()};
   return S;
 }
 export const SH_GLSL=`uniform vec3 uSH[9];

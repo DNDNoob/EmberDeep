@@ -107,13 +107,14 @@ export function createOcean(renderer,{light,maps,n=256,seed=5,levels=9,cell=0.25
     const mk=o=>rt(n,n,{wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,...o});
     return {L,h0:spectrum(n,L,lo,next,[7.6,5.4,3.6][i],wd,[0.0048,0.0046,0.0050][i],rand),a:mk(fp),b:mk(fp),disp:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),slope:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),dk}});
   const pE=new Pass(EVOLVE,{t0:{value:null},uT:{value:0},uL:{value:1},uN:{value:n}}),pF=new Pass(FFT,{t:{value:null},uNs:{value:2},uN:{value:n},uH:{value:true}}),pD=new Pass(DISP,{t:{value:null},uCh:{value:1.15}}),pS=new Pass(SLOPE,{t:{value:null},uL:{value:1},uN:{value:n}});
-  const foam=new THREE.WebGLRenderTarget(1024,1024,{depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),pFo=new Pass(FOAM);pFo.render(renderer,foam);pFo.dispose();
+  const foam=new THREE.WebGLRenderTarget(1024,1024,{depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),pFo=new Pass(FOAM);
   const at={value:new THREE.Vector2()},U={...light.U,uGridAt:at,uShoreT:{value:maps.shore},uD0:{value:C[0].disp.texture},uD1:{value:C[1].disp.texture},uD2:{value:C[2].disp.texture},uS0:{value:C[0].slope.texture},uS1:{value:C[1].slope.texture},uS2:{value:C[2].slope.texture},
     uScene:{value:null},uDepth:{value:null},uFoam:{value:foam.texture},uInvVP:{value:new THREE.Matrix4()},uVP:{value:new THREE.Matrix4()},uRes:{value:new THREE.Vector2()}};
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+'uniform vec2 uGridAt;\n'+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,...(ssr?{SSR:ssr}:{})}});
   const mesh=new THREE.Mesh(clipGrid(HALFN,levels,cell),mat);mesh.frustumCulled=false;
   // four huge quads carry the sea from the edge of the grid to the horizon
   const O={mesh,U,at:at.value,foam:foam.texture};
+  O.paint=()=>{pFo.render(renderer,foam);pFo.dispose()};   // once, when its shader is ready
   O.update=t=>{
     pE.u.uT.value=t;
     for(const c of C){

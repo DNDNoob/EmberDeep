@@ -7,11 +7,13 @@ const cam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);
 
 export const HEAD='precision highp float;precision highp int;precision highp sampler2D;precision highp sampler3D;precision highp sampler2DArray;precision highp sampler2DShadow;\n';
 // a full-screen pass: pass.render(renderer,target,layer)
+const made=new Set();
+export const livePasses=()=>[...made];   // every pass that exists now, so their shaders can be compiled ahead
 export class Pass{
   constructor(frag,uniforms={},opt={}){
     this.mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:FSV,fragmentShader:HEAD+(opt.outs||'layout(location=0) out vec4 o;')+'\nin vec2 vUv;\n'+frag,uniforms,defines:opt.defines||{},depthTest:!!opt.depth,depthWrite:!!opt.depth,depthFunc:THREE.AlwaysDepth,
       blending:opt.blending??THREE.NoBlending,transparent:!!opt.blending,...(opt.blend||{})});
-    this.u=uniforms;this.mesh=new THREE.Mesh(tri(),this.mat);this.mesh.frustumCulled=false;this.scene=new THREE.Scene();this.scene.add(this.mesh);this.scene.matrixWorldAutoUpdate=false;
+    this.u=uniforms;this.mesh=new THREE.Mesh(tri(),this.mat);this.mesh.frustumCulled=false;this.scene=new THREE.Scene();this.scene.add(this.mesh);this.scene.matrixWorldAutoUpdate=false;made.add(this);
   }
   render(r,target,layer=0,scissor=null){
     r.setRenderTarget(target,layer);
@@ -19,8 +21,13 @@ export class Pass{
     r.render(this.scene,cam);
     if(target&&scissor){target.scissorTest=false}
   }
-  dispose(){this.mesh.geometry.dispose();this.mat.dispose()}
+  dispose(){made.delete(this);this.mesh.geometry.dispose();this.mat.dispose()}
 }
+// resolves when the card has caught up with everything asked of it so far; any question put to it before that would hold up the page
+export const settled=r=>new Promise(ok=>{
+  const gl=r.getContext(),f=gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(!f)return ok();gl.flush();
+  const look=()=>{if(gl.isContextLost()||gl.getSyncParameter(f,gl.SYNC_STATUS)===gl.SIGNALED){gl.deleteSync(f);ok()}else setTimeout(look,8)};setTimeout(look,8);
+});
 export const rt=(w,h,o={})=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false,...o});
 export function dataTex(arr,w,h,format,type,o={}){
   const t=new THREE.DataTexture(arr,w,h,format,type);t.minFilter=t.magFilter=THREE.LinearFilter;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;Object.assign(t,o);t.needsUpdate=true;return t;
