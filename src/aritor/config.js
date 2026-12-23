@@ -1,0 +1,31 @@
+// Aritor's numbers, in one place. World frame: meters, x east, z south, y 0 = the lake at mean level (docs/aritor.md).
+export const SEED=7;   // every visit is to the same city
+export const CELL=4,CHUNK=128,CHUNKS=60,N=1920;
+export const WORLD={x0:-4352,z0:-3584,size:7680};
+// a pixel of the traced map to meters
+export const mapX=px=>(px-1070)*4,mapZ=py=>(py-760)*4;
+export const chunkAt=(x,z)=>{const i=Math.floor((x-WORLD.x0)/CHUNK),j=Math.floor((z-WORLD.z0)/CHUNK);return i<0||j<0||i>=CHUNKS||j>=CHUNKS?-1:j*CHUNKS+i};
+
+// the visit opens on this day (Andrew, Dec 23: two days after that month's eclipse)
+export const OPENING={year:3853,month:3,day:18};
+export const FOREWORD='Where reality melds with the void and the future commands the past.';
+
+// near/mid: how far each level of the city reaches in meters; build: milliseconds a frame for streaming; keep: chunks held in memory; crowd: walkers near the player
+export const QUALITY={
+  low:{pano:[2048,512],steps:40,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:8,scale:0.75,taps:5,plants:0.35,near:150,mid:500,build:1.5,keep:40,crowd:14,levels:9},
+  medium:{pano:[4096,1024],steps:60,noise:96,tex:1024,shadow:2048,fft:128,ssr:14,ao:true,shaft:12,scale:0.85,taps:8,plants:0.65,near:220,mid:900,build:2.5,keep:70,crowd:32,levels:10},
+  high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:300,mid:1200,build:3.5,keep:110,crowd:55,levels:10},
+};
+
+// style defaults the book leaves open (linear albedo)
+export const PALETTE={
+  marble:[[0.74,0.71,0.65],[0.70,0.64,0.55],[0.78,0.76,0.73]],
+  plaster:[[0.62,0.50,0.35],[0.56,0.42,0.28],[0.66,0.57,0.44],[0.50,0.36,0.25],[0.60,0.53,0.43]],
+  stone:[[0.42,0.36,0.28],[0.36,0.32,0.27],[0.47,0.39,0.28]],
+  slum:[[0.30,0.22,0.15],[0.36,0.27,0.18],[0.25,0.20,0.15]],
+  roof:[[0.42,0.13,0.055],[0.36,0.115,0.055],[0.47,0.17,0.075],[0.30,0.12,0.075]],
+  lead:[[0.21,0.24,0.31],[0.25,0.27,0.33]],
+  timber:[[0.16,0.10,0.055],[0.22,0.14,0.08]],
+  gadinium:[0.86,0.68,0.33],wiver:[0.28,0.40,0.55],faddras:[1.0,0.16,0.07],
+  kosh:[[0.45,0.03,0.035],[0.05,0.10,0.36],[0.62,0.42,0.06]],
+};
