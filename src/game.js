@@ -8383,7 +8383,7 @@ addEventListener('keydown',e=>{
   if(activeStation){
     if(e.code==='Escape'){e.preventDefault();closeStation();return}
     const scroll={ArrowUp:-60,ArrowDown:60,PageUp:-300,PageDown:300}[e.code];
-    if(scroll&&scrollNews(scroll)){e.preventDefault();return}
+    if(scroll&&scrollStation(scroll)){e.preventDefault();return}
     if(e.code==='Tab'){
       const controls=stationControls(),first=controls[0],last=controls.at(-1);
       if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}
@@ -8671,7 +8671,7 @@ function pollPad(){
       const controls=stationControls();
       (controls.includes(document.activeElement)?document.activeElement:controls[0])?.click();
     }else if(ph('stationUp')||ph('stationDown')){
-      if(!scrollNews(ph('stationUp')?-90:90)){
+      if(!scrollStation(ph('stationUp')?-90:90)){
         const controls=stationControls(),i=controls.indexOf(document.activeElement);
         controls[i<0?0:(i+(ph('stationUp')?-1:1)+controls.length)%controls.length]?.focus();
       }
@@ -10069,7 +10069,14 @@ const roomBuilder=createRoomBuilder({
     distance:()=>{const t=hub.stationPos('roombuilder'),p=hub.presence;return t?Math.hypot(t.x-p.x,t.z-p.z):Infinity},
   },
 });
-const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
+$('creditsList').replaceChildren(...__CREDITS__.map(({title,items})=>{
+  const section=document.createElement('section'),head=document.createElement('h2'),list=document.createElement('ul');
+  head.textContent=title;
+  list.append(...items.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
+  section.append(head,list);return section;
+}));
+// Long read-only panels: the arrow and page keys and the controller's up/down scroll them instead of stepping through buttons.
+const scrollStation=dy=>{if(activeStation!=='news'&&!(activeStation&&!$('creditsList').parentElement.hidden))return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
 let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
 const fabricationPending=new Set();
@@ -10214,7 +10221,7 @@ function stationShows(id){for(const panel of stationPanels)panel.hidden=panel.da
 function openBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation)||introSettings)return;
   $('stationTitle').textContent='Bug Blog';
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   stationShows('bugs');
   board.scrollTop=0;
   bugBlog.open();
@@ -10223,11 +10230,28 @@ function closeBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation))return;
   $('stationTitle').textContent=BUG_BLOG_STATIONS[activeStation];
   $('bugBlogOpen').hidden=false;
+  $('creditsOpen').hidden=activeStation!=='guide';
   stationShows(activeStation);
   board.scrollTop=0;
 }
 $('bugBlogOpen').addEventListener('click',openBugBlog);
 $('bugBack').addEventListener('click',closeBugBlog);
+// Credits: a second page of the Field Guide. Focus follows the swap so a controller's button press leads back and forth.
+function openCredits(){
+  if(activeStation!=='guide')return;
+  $('stationTitle').textContent='Credits';
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
+  stationShows('credits');
+  board.scrollTop=0;
+  $('creditsBack').focus({preventScroll:true});
+}
+function closeCredits(){
+  if(activeStation!=='guide')return;
+  closeBugBlog();   // restores the Field Guide's title, buttons and panel
+  $('creditsOpen').focus({preventScroll:true});
+}
+$('creditsOpen').addEventListener('click',openCredits);
+$('creditsBack').addEventListener('click',closeCredits);
 // Save files (src/saves.js): New game, Load and Delete on the settings terminal. Switching files swaps the saved keys and
 // reloads, so it is only offered in the lobby outside a shared game; the shared-game terminal just says so.
 const saveFiles=createSaveFiles();
@@ -10632,6 +10656,7 @@ function openStation(id){
     updateLiftScreen();
   }
   stationShows(id);
+  $('creditsOpen').hidden=id!=='guide';
   // the shared-game settings screen is its own copy, without the blog
   $('bugBlogOpen').hidden=!Object.hasOwn(BUG_BLOG_STATIONS,id)||inIntro||(MP.on&&id==='settings');
   board.classList.remove('hidden');
@@ -10660,7 +10685,7 @@ function closeStation(){
   editingLiftDepth=false;
   hub.focusPanel(null);
   board.classList.add('hidden');
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
   if(previous==='sysai')systemAi.close();

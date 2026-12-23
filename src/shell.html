@@ -298,8 +298,11 @@
   body.touch :is(#stationCard,[data-screen-id=stationCard]) label.gpu-option{display:none}
   :is(#stationCard,[data-screen-id=stationCard]) :is(#bugBlogOpen,[data-screen-id=bugBlogOpen]){position:absolute;right:104px;top:21px;background:#2b2418;color:#f4dfb0;border:1px solid #8f7a52}
   :is(#stationCard,[data-screen-id=stationCard]) :is(#bugBlogOpen,[data-screen-id=bugBlogOpen]):hover,:is(#stationCard,[data-screen-id=stationCard]) :is(#bugBlogOpen,[data-screen-id=bugBlogOpen]):focus-visible{background:#45391f}
-  .shared-terminal [data-screen-id=bugBlogOpen]{display:none}
+  :is(#stationCard,[data-screen-id=stationCard]) :is(#creditsOpen,[data-screen-id=creditsOpen]){position:absolute;right:214px;top:21px;background:#193430;color:#d0f4df;border:1px solid #608f7d}
+  :is(#stationCard,[data-screen-id=stationCard]) :is(#creditsOpen,[data-screen-id=creditsOpen]):hover,:is(#stationCard,[data-screen-id=stationCard]) :is(#creditsOpen,[data-screen-id=creditsOpen]):focus-visible{background:#2a5049}
+  .shared-terminal :is([data-screen-id=bugBlogOpen],[data-screen-id=creditsOpen]){display:none}
   #stationCard:has(#bugBlogOpen:not([hidden])) h1{margin-right:220px}
+  #stationCard:has(#creditsOpen:not([hidden])) h1{margin-right:310px}
   #bugForm{display:flex;flex-direction:column;gap:10px;margin:0 0 8px}
   #bugForm input,#bugForm textarea{width:100%;box-sizing:border-box;background:#111f24;color:#dbf7e8;border:1px solid #517571;font:inherit;padding:6px 8px}
   #bugForm textarea{resize:vertical;min-height:64px}
@@ -314,7 +317,10 @@
   #bugList p.bug-state{font-size:13px;color:#f0c98a}
   #bugList li[data-state=sent] p.bug-state{color:#8fdcb4}
   #bugList li.bug-empty{color:#9bbcb3;border:0}
-  @media(max-width:619px){:is(#stationCard,[data-screen-id=stationCard]) :is(#bugBlogOpen,[data-screen-id=bugBlogOpen]){top:13px;right:90px}#stationCard:has(#bugBlogOpen:not([hidden])) h1{margin-right:0;margin-top:34px}}
+  @media(max-width:619px){:is(#stationCard,[data-screen-id=stationCard]) :is(#bugBlogOpen,[data-screen-id=bugBlogOpen]){top:13px;right:90px}#stationCard:has(#bugBlogOpen:not([hidden])) h1{margin-right:0;margin-top:34px}:is(#stationCard,[data-screen-id=stationCard]) :is(#creditsOpen,[data-screen-id=creditsOpen]){top:13px;right:200px}#stationCard:has(#creditsOpen:not([hidden])) h1{margin-right:0}}
+  #creditsList h2{margin:17px 0 7px;font:600 20px Consolas,"Courier New",monospace;color:#e9e1b8}
+  #creditsList ul{margin:0;padding:0 0 0 20px}
+  #creditsList li{margin:0 0 7px;line-height:1.45;color:#c1ecd9;overflow-wrap:break-word}
   #newsList{outline:none}
   #newsList article{margin:0 0 15px;padding:0 0 13px;border-bottom:1px solid #2b4a47}
   #newsList article:last-child{border:0}
@@ -645,6 +651,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 <div id="title" class="hidden">
   <section id="stationCard" aria-labelledby="stationTitle">
   <button id="closeStation" type="button" aria-label="Exit terminal">Exit</button>
+  <button id="creditsOpen" type="button" hidden>Credits</button>
   <button id="bugBlogOpen" type="button" hidden>Bug Blog</button>
   <h1 id="stationTitle"></h1>
   <div data-station-panel="lift" hidden>
@@ -668,6 +675,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <p id="bugStatus" role="status"></p>
     <ol id="bugList" aria-label="Your bug notes"></ol>
   </div>
+  <div data-station-panel="credits" hidden><button id="creditsBack" type="button">Back</button><div id="creditsList" aria-label="Credits"></div></div>
   <div data-station-panel="news" hidden><div id="newsList" tabindex="0" aria-label="Update log"></div></div>
   <div data-station-panel="sysai" hidden>
     <p class="hint">Ask the System AI anything about Door Simulator: controls, floors, bosses, creatures, potions, weapons and what is new.</p>
