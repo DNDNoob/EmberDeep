@@ -52,7 +52,7 @@ ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching 
 // ---- descriptors ---------------------------------------------------------------------------------------------------------
 const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').map(s=>s.trim()).filter(Boolean);
 const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
-const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
+const KNOWN=new Set(['id','name','loads','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
   'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
   'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly','preload']);
 const PARTY=new Set([undefined,'turn','once','train']);
@@ -76,7 +76,7 @@ for(const d of ROOM_DEFS){
     else if(spec.room!==d.id)bad(`${at}: ROOM_MOBS.${id}.room is '${spec.room}'`);
     let model=null;try{model=roomMobExhibit(id)}catch(e){bad(`${at}: exhibit model for '${id}' throws: ${e.message}`)}
     if(model&&!model.children.length)bad(`${at}: creature '${id}' has no glass-case model in src/room-mob-exhibits.js`);
-    const spots=readdirSync(resolve(root,'src')).some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
+    const spots=[...readdirSync(resolve(root,'src')),...readdirSync(resolve(root,'src/island')).map(f=>'island/'+f)].some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
     if(!spots)bad(`${at}: nothing calls o.mob for '${id}' (spot it once on a live visit)`);
   }
 }

@@ -212,7 +212,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   // The computers stand against the back wall (z 15) and face into the room (f=-1); the lift desk faces +z.
   for(const [id,x,z,name,sub] of [
     ['settings',-9.35,13.95,'Settings','Run setup · audio · graphics'],
-    ['guide',9.35,13.95,'Field Guide','Controls · records · achievements'],
+    ['guide',9.35,13.95,'Field Guide','Controls · records · achievements · credits'],
     ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator'],
     ['sysai',-15.35,13.95,'System AI','Ask anything about the game']
   ]){
