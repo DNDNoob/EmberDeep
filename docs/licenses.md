@@ -44,6 +44,7 @@ later checked by hand against the Hugging Face pages (links in the rows below); 
 | Noniv/abyssal-garden | Design reference for procedural art (no code copied) | `docs/procedural-art.md` | MIT | Yes | If any code is copied, keep its notice | ok |
 | `src/market-languages.js` | Desert-market language scrambler | `src/market-languages.js` | Ported from Andrew's own DnD app | Yes | Owner's own code | ok |
 | `classic.html` and `src/classic.js` | Legacy fallback renderer | repo root | Our code, uses the same libraries as above | Yes | none | ok |
+| `chemicals` 1.5.2 and `mendeleev` 1.4.0 (Python packages) | Checking tools only: compound and element values in `src/voxel/chem/` were compared with them in a scratch environment; neither is a dependency or shipped | not in the repo | MIT (both) | Yes | none (values are handbook facts, checked, not copied wholesale; a few were corrected from `chemicals`) | ok |
 | Ollama (runs on the player's or host's PC) | Serves local models to `tools/mimic_brain.py` | not shipped | MIT | Yes | Not bundled; player installs it | ok |
 | `qwen2.5-coder:1.5b` via Ollama | Fabricator planner on the helper | `tools/mimic_brain.py` | Apache-2.0 | Yes | credit Qwen | ok |
 | `qwen3:8b`, `qwen3:4b-instruct-2507` via Ollama | AI helper chat | `tools/mimic_brain.py` | Apache-2.0 | Yes | credit Qwen | ok |

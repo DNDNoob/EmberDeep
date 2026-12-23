@@ -88,6 +88,18 @@ the order a session made them, so **do not save or send them**; send the composi
 `atomsOf(name)` is what one handful puts in a crucible: one atom of an element, one formula unit of a compound, an alloy scaled to about a dozen atoms,
 or `null` for rocks, soils and other blends.
 
+## More compounds
+
+`chem/more-compounds.js` holds 421 more compounds (oxides, sulfides, halides, nitrides, carbides, hydrides, hydroxides, carbonates, sulfates, nitrates,
+phosphates, minerals, acids, simple organics) and 37 alloy ranges, one row each. `compounds.js` adds them after the elements, so earlier material ids
+do not move. Each formula is what that bare atom ratio stands for.
+
+Melting points, boiling points and densities were compared by script with the `chemicals` Python package (1.5.2; a scratch environment, not a
+dependency). 693 values agree; 159 it does not have; 15 differ and the handbook value was kept, because the package's looks wrong or belongs to another
+form (PbO and Bi2O3 densities, NiS density, hydrogen chloride's melting point and the like). `-` means the substance breaks down first, has no single
+value, or nothing confirmed one. Explosives, weapons and their listed precursors, drugs and notorious poisons have no entry (carbon monoxide does, as
+the everyday product of poor burning); those compositions get the generic estimate.
+
 ## The valley's chart and crucible
 
 `src/pixel-valley.js` (`createCrucible`) and `src/door-rooms/pixelWorld.js`; models `voxel-element-table` and `voxel-crucible` in the asset catalog.
