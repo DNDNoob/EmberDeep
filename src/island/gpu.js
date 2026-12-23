@@ -23,6 +23,11 @@ export class Pass{
   }
   dispose(){made.delete(this);this.mesh.geometry.dispose();this.mat.dispose()}
 }
+// resolves when the card has caught up with everything asked of it so far; any question put to it before that would hold up the page
+export const settled=r=>new Promise(ok=>{
+  const gl=r.getContext(),f=gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE,0);if(!f)return ok();gl.flush();
+  const look=()=>{if(gl.isContextLost()||gl.getSyncParameter(f,gl.SYNC_STATUS)===gl.SIGNALED){gl.deleteSync(f);ok()}else setTimeout(look,8)};setTimeout(look,8);
+});
 export const rt=(w,h,o={})=>new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false,...o});
 export function dataTex(arr,w,h,format,type,o={}){
   const t=new THREE.DataTexture(arr,w,h,format,type);t.minFilter=t.magFilter=THREE.LinearFilter;t.wrapS=t.wrapT=THREE.ClampToEdgeWrapping;Object.assign(t,o);t.needsUpdate=true;return t;

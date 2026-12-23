@@ -92,7 +92,7 @@ void main(){vec2 g=vUv*vec2(4.0,1.0);float cell=floor(g.x);vec2 p=(fract(g)*2.0-
   o=r;}`;
 
 export function createPlants(renderer,{light,maps,textures,items,quality=1,shadowScene,scene}){
-  const leaf=new THREE.WebGLRenderTarget(2048,512,{depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:4});{const p=new Pass(LEAFATLAS);p.render(renderer,leaf);p.dispose()}
+  const leaf=new THREE.WebGLRenderTarget(2048,512,{depthBuffer:false,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:4});const pLeaf=new Pass(LEAFATLAS);
   const base={...light.U,uCover:{value:maps.cover},uLeaf:{value:leaf.texture},tCol:{value:textures.color},tNor:{value:textures.normal},uHeight:{value:maps.height}};
   const P={groups:[],leaf,drawn:0},geos=[],mats=[];
   const mk=(vs,fs,U,D)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+fs,uniforms:U,defines:D,side:THREE.DoubleSide});mats.push(m);return m};
@@ -103,6 +103,7 @@ export function createPlants(renderer,{light,maps,textures,items,quality=1,shado
     ig.setAttribute('iA',new THREE.InterleavedBufferAttribute(buf,4,0));ig.setAttribute('iB',new THREE.InterleavedBufferAttribute(buf,4,4));ig.instanceCount=0;const mesh=new THREE.Mesh(ig,mat);mesh.frustumCulled=false;mesh.visible=false;mesh.matrixAutoUpdate=false;into.add(mesh);geos.push(ig);
     return {mesh,ig,buf,n:0,push(a,o){const A=buf.array,k=this.n++*8;for(let i=0;i<8;i++)A[k+i]=a[o+i]},start(){this.n=0},end(){mesh.visible=this.n>0;ig.instanceCount=this.n;if(this.n){buf.clearUpdateRanges();buf.addUpdateRange(0,this.n*8);buf.needsUpdate=true}}};
   };
+  P.paint=()=>{pLeaf.render(renderer,leaf);pLeaf.dispose()};   // once, when its shader is ready
   P.build=function*(){
     for(const kind in items){
       const S=SPEC[kind],list=items[kind],q=S.rock?1:quality,far=S.far.map((f,i)=>i===S.far.length-1?(f>=700?f:f*Math.sqrt(q)):f*q);
@@ -115,7 +116,7 @@ export function createPlants(renderer,{light,maps,textures,items,quality=1,shado
           lods.push({fade:U.uFade.value,a:l?a-w:-1,b,view:batch(g,mat,mine.length,scene),sh:null,g,cards});yield;
         }
         // shadows are drawn from the lighter meshes
-        const sh=[];for(let c=0;c<=S.shade;c++){const l=Math.min(lods.length-1,c===3?2:c===2?(lods.length>2&&S.soft?2:1):1);const L=lods[l];sh.push(batch(L.g,L.cards?depC:depN,mine.length,shadowScene))}
+        const sh=[];for(let c=0;c<=S.shade;c++){const l=Math.min(lods.length-1,c>1||c===1&&quality<0.5?2:1);const L=lods[l];sh.push(batch(L.g,L.cards?depC:depN,mine.length,shadowScene))}
         P.groups.push({kind,S,data,n:mine.length,lods,sh});
       }
     }

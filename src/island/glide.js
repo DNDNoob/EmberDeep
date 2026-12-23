@@ -21,6 +21,8 @@ export function createGlide(T,ground){
     const r=Math.hypot(F.x,F.z);if(r>HALF-70){const home=Math.atan2(-F.x,F.z),k=ss(HALF-70,HALF-25,r);F.yaw=wrap(F.yaw+wrap(home-F.yaw)*k*dt*1.4);if(r>HALF-22){F.x*=(HALF-22)/r;F.z*=(HALF-22)/r}}
     const h=ground(F.x,F.z);
     if(h<-1.0){if(F.y<0.35)return 'sea';return null}
+    // the running start: feet are still brushing the brink
+    if(F.t<1.2&&F.y<h+0.3){F.y=h+0.3;return null}
     const gap=F.y-h;if(gap>0.25)return null;
     const e=0.8,gx=(ground(F.x+e,F.z)-ground(F.x-e,F.z))/(2*e),gz=(ground(F.x,F.z+e)-ground(F.x,F.z-e))/(2*e),sl=Math.hypot(gx,gz);
     if(sl<0.95){F.y=h;return 'land'}
