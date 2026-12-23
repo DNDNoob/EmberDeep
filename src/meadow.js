@@ -39,8 +39,8 @@ export function meadowScatter(M){
   }
   return out;
 }
-// the ring of low stones round the way down: {x,z,rad}
-export const exitStones=()=>Array.from({length:7},(_,i)=>{const a=-Math.PI/2+(i+.5)/7*TAU;
+// the ring of low stones round the way down: {x,z,rad}. It has a gap due south, so the walk straight up from the start goes in
+export const exitStones=()=>Array.from({length:7},(_,i)=>{const a=Math.PI/2+(i+.5)/7*TAU;
   const back=Math.sin(a)<0;   // the far stones stand tall, the near ones stay low so you can see in
   return {x:MEADOW.exit[0]+.5+Math.cos(a)*.95,z:MEADOW.exit[1]+.5+Math.sin(a)*.95,rad:.09,r:a*3,s:back?.42+(i%3)*.04:.3,h:back?3:1.5}});
 

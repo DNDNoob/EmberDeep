@@ -40,7 +40,8 @@
 //   cameraCeiling(F,x,z,y), noClipAt(F,tx,ty), mobBlocked(F,x,z)
 // Meshes (buildMesh/installWorldMesh)
 //   ceiling(F), topAt(F,x,z,wallH), mesh(F,c), ownsMesh(mesh), disposeMesh(mesh)
-//   openSky              no stone walls or ceilings are built (the floor's scenery stands in for them; collision is still the grid)
+//   openSky              nothing overhead: no stone walls or ceilings are built (the floor's scenery stands in for them; collision is
+//                        still the grid), and the docked lift shows no cable
 //   decorate(F,mesh,{Q,UT})   adds this floor's scenery as children of the world mesh (ownsMesh/disposeMesh free it);
 //                        children with userData.landing also show in the lift's view of the floor
 //   air(F) -> {amb,fog,density}   ambient light, fog color and fog density instead of the biome's

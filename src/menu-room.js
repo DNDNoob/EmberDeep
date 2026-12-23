@@ -326,7 +326,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   // A cage made of rails and a cable frame leaves the moving landings in view.
   box(cabin,iron,0,3.17,shaftZ,3.77,0.16,0.22);
   box(cabin,brass,0,3.26,shaftZ,0.28,0.16,0.34);
-  box(cabin,iron,0,11.0,shaftZ,0.062,15.64,0.062);
+  box(cabin,iron,0,11.0,shaftZ,0.062,15.64,0.062).userData.hoist=true;   // the cable up the shaft
   const lens=new THREE.MeshBasicMaterial({color:liftCabinLamps.color});
   for(const x of liftCabinLamps.sides){
     box(cabin,iron,x,3.04,shaftZ,0.09,0.26,0.18);
@@ -396,7 +396,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const screen=worldSign(model,['SELECT FLOOR','LIFT CONTROLS'],liftDesk.x,liftDesk.y,liftDesk.z+0.012,liftDesk.w,liftDesk.h,{
       font:'700 54px monospace',subFont:'600 31px monospace',background:'#101b20',border:'#3c6c64',color:'#a9e5d7'
     });
-    return {model,screen,setGate(progress){
+    const cable=parked.children.find(c=>c.userData.hoist);
+    return {model,screen,setOpenSky(open){if(cable)cable.visible=!open},setGate(progress){   // under open sky there is no shaft for the cable to run up
       const swing=THREE.MathUtils.smoothstep(progress,0,1)*Math.PI/2;
       for(const {mesh,side} of gates)mesh.rotation.y=-side*swing;
     }};

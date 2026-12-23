@@ -9963,6 +9963,7 @@ function positionFloorLift(floor,depth){
   model.rotation.y=-dock.yaw-Math.PI/2;
   model.scale.setScalar(liftScale);
   floorLift.setGate(floorLiftGate);
+  floorLift.setOpenSky(!!floorDef(floor.kind).openSky);
   floorLift.screen.setLabel(['FLOOR '+depth,floor.boss?.research?floor.name:floorTypeName(depth)]);
 }
 function floorLiftPose(player=P){

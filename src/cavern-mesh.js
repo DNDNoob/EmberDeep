@@ -116,7 +116,7 @@ function plan(F){
       }
       const top=S.height(ex,ez);
       if(high&&top>2.4){const h=1.55+up*(top-2.1),s=0.45+size*0.55,lean=0.25+Math.min(0.6,(h-1.3)*0.25);
-        crystals.push({x:ex-dx*(lean-0.2),y:h,z:ez-dz*(lean-0.2),nx:-dx,ny:-0.15+up*0.7,nz:-dz,s,yaw,col,seed:seedN});
+        crystals.push({x:ex-dx*(lean-0.2),y:h,z:ez-dz*(lean-0.2),wx:ex,wz:ez,out:[-dx,0,-dz],nx:-dx,ny:-0.15+up*0.7,nz:-dz,s,yaw,col,seed:seedN});
         lights.push({x:ex-dx*(lean+0.55),y:h+0.1,z:ez-dz*(lean+0.55),col,i:0.8,r:2.4+s*1.6});
       }
     }
@@ -278,6 +278,8 @@ export function buildCavern(F){
     }
   }
 
+  const wallCount=pos.length/3;   // floor, roof and walls so far: what a crystal can grow out of
+
   // ---- stone: shapes from the asset catalog, scaled and set in place ----
   const solidShape=(data,x,y,z,rx,hy,yaw,shade,tx=0,tz=0)=>{
     const c=Math.cos(yaw),s=Math.sin(yaw);
@@ -325,7 +327,10 @@ export function buildCavern(F){
   // ---- crystals: the same geometry's second group, unlit and bright ----
   const clusters=[0,1,2,3,4].map(n=>caveCrystals(n+1));
   const up=new THREE.Vector3(0,1,0),dir=new THREE.Vector3(),Q=new THREE.Quaternion(),Y=new THREE.Quaternion(),v=new THREE.Vector3();
+  const rock=rockHits(pos,wallCount);
   for(const C of P.crystals){
+    // a cluster high on a wall is rooted in the rock as it was actually roughened, not where the grid says the wall is
+    if(C.y>0&&!embed(C,rock))continue;
     Q.setFromUnitVectors(up,dir.set(C.nx,C.ny,C.nz).normalize());Q.multiply(Y.setFromAxisAngle(up,C.yaw));
     const data=clusters[C.seed];
     for(let i=0;i<data.length;i+=3){
@@ -345,6 +350,46 @@ export function buildCavern(F){
   addPools(mesh,P);addShafts(mesh,P);addMotes(mesh,F,P,warp);
   setSeed(keep);
   return mesh;
+}
+
+// The first rock surface along a short ray: hit(origin, unit direction, length) -> {t, n: the face normal} or null.
+function rockHits(pos,count){
+  const cells=new Map(),key=(x,z)=>x*4096+z,ray=new THREE.Ray(),a=new THREE.Vector3(),b=new THREE.Vector3(),c=new THREE.Vector3(),at=new THREE.Vector3();
+  for(let i=0;i<count*3;i+=9){
+    const x0=Math.floor(Math.min(pos[i],pos[i+3],pos[i+6])),x1=Math.floor(Math.max(pos[i],pos[i+3],pos[i+6]));
+    const z0=Math.floor(Math.min(pos[i+2],pos[i+5],pos[i+8])),z1=Math.floor(Math.max(pos[i+2],pos[i+5],pos[i+8]));
+    for(let x=x0;x<=x1;x++)for(let z=z0;z<=z1;z++){const k=key(x,z);let l=cells.get(k);if(!l)cells.set(k,l=[]);l.push(i)}
+  }
+  return (o,d,len)=>{
+    ray.origin.copy(o);ray.direction.copy(d);
+    let best=null;const seen=new Set(),ex=o.x+d.x*len,ez=o.z+d.z*len;
+    for(let x=Math.floor(Math.min(o.x,ex));x<=Math.floor(Math.max(o.x,ex));x++)for(let z=Math.floor(Math.min(o.z,ez));z<=Math.floor(Math.max(o.z,ez));z++)for(const i of cells.get(key(x,z))||[]){
+      if(seen.has(i))continue;seen.add(i);
+      a.fromArray(pos,i);b.fromArray(pos,i+3);c.fromArray(pos,i+6);
+      if(!ray.intersectTriangle(a,b,c,false,at))continue;
+      const t=at.distanceTo(o);
+      if(t<=len&&(!best||t<best.t))best={t,n:new THREE.Triangle(a,b,c).getNormal(new THREE.Vector3())};
+    }
+    return best;
+  };
+}
+// Move a wall crystal so its whole foot is under the rock surface. False where the rock is too broken to hold it.
+function embed(C,hit){
+  const out=new THREE.Vector3(...C.out),root=new THREE.Vector3(C.wx,C.y,C.wz),from=root.clone().addScaledVector(out,-0.5),h=hit(from,out,2.2);
+  if(!h)return false;
+  if(h.n.dot(out)<0)h.n.negate();
+  const at=from.addScaledVector(out,h.t),axis=h.n.addScaledVector(out,0.5);axis.y+=C.ny*0.5;axis.normalize();
+  const u=new THREE.Vector3(-axis.z,0,axis.x).normalize(),w=new THREE.Vector3().crossVectors(axis,u),q=new THREE.Vector3();
+  let low=0;
+  for(let k=0;k<8;k++){
+    const a=k*Math.PI/4;q.copy(at).addScaledVector(u,Math.cos(a)*C.s*0.24).addScaledVector(w,Math.sin(a)*C.s*0.24).addScaledVector(axis,-0.5);
+    const e=hit(q,axis,1);if(!e)return false;
+    low=Math.min(low,e.t-0.5);
+  }
+  if(low<-C.s*0.45)return false;   // an edge: most of it would be buried, or part of its foot would show
+  at.addScaledVector(axis,low-C.s*0.08);
+  C.x=at.x;C.y=at.y;C.z=at.z;C.nx=axis.x;C.ny=axis.y;C.nz=axis.z;
+  return true;
 }
 
 // a flat fan of light on the floor for each pool: bright in the middle, fading out at an uneven shore

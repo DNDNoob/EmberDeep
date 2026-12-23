@@ -15,6 +15,7 @@ function meadowLayout({W,H,idx}){
 export default {
   kind:'meadow',label:'The High Meadow',title:'The High Meadow',previewDepth:34,bi:1,biForced:true,
   at:depth=>depth%48===34,   // 34, 82, 130...
+  openSky:true,                // nothing overhead (so the lift shows no cable running up into the sky)
   peaceful:true,               // nothing hunts, no traps, no glitches, and your torch does not burn down
   // no noDoors: the floor still takes its turns in the strange-door rotation (peaceful places none), so deeper floors keep their doors
   noPlace:{fizz:1,critter:1,troll:1,granny:1},spawn(){},
