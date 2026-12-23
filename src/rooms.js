@@ -237,6 +237,7 @@ class RoomGTAOPass extends GTAOPass {
     this.scene.traverseVisible(object=>{
       if(object.isSprite) object.visible=false;
       if(!object.isMesh) return;
+      if(object.userData.noAO){object.visible=false;return}   // far or tiny scenery a room keeps out of the occlusion pass
       const materials=Array.isArray(object.material)?object.material:[object.material];
       // Glass and other overlays must let the surfaces behind them contribute.
       if(!materials.some(m=>m.visible&&!m.transparent&&m.depthTest&&m.depthWrite)) object.visible=false;

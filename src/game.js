@@ -6406,8 +6406,12 @@ function roomEnd(res){
   if(res.why==='hamlet'){
     if(res.k==='win'){
       achieveRoom('hamlet');
-      say('You step back through. The village keeps the dark.',3.5);
-      sfx('door');
+      const saved=clamp(res.saved|0,0,7),all=saved>0&&saved===res.total,gems=6+2*saved;
+      ROOM_END_CTX.reward(gems);
+      let heart='';
+      if(all){achieveRoom('hamletAll');if(P.hp<maxHp()){P.hp++;heart=' +1 heart.'}}
+      say('You step back through. '+(all?'Every window in the village is lit.':saved?saved+' of them saw the morning.':'The village is very quiet.')+' +'+gems+' gems.'+heart,4.5);
+      sfx('shard');
     }else if(res.k==='dead'){
       mpSend({k:'sdr',r:'hamlet'});mpSys(myName()+' was taken by the thing in the village');
       P.hp=0;$('deadTitle').textContent='THE NIGHT TAKES YOU';die();
