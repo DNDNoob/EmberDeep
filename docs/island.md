@@ -51,3 +51,10 @@ Shadows, sky, land and props, ambient occlusion, then water and falls over a cop
 - **Shaders in templates.** Every material includes `LIGHT` for sun, sky, shadow and haze, so a new one matches the rest.
 - **Testing.** `__game.previewRoom('island', 7)`, then `__game.ROOMS.state().test.hour(i)` and `.test.put(x, z, yaw, pitch, y)`
   (`y` picks the cave floor instead of the hill above it), and `.test.launch()` for the glider.
+
+## Getting ready without a hitch
+
+- A shader for a full-screen pass is built differently for the screen and for a picture. Set a render target before `compileAsync`, or the prepared shader is thrown away and built again, blocking, on first use.
+- Give each material its own small shader and compile one at a time. One shader holding all ten ground layers took the driver about 5 seconds.
+- Wait for `settled(renderer)` (`gpu.js`) before asking the card a question such as `gl.getParameter` or a readback.
+- Measure with a cold shader cache on a real card: a warm cache and a software renderer both hide these stalls.

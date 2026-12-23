@@ -198,7 +198,7 @@ export function createMineLanding({height,numberSign,sampleFloor}){
     lastKey=key;lastFloor=workFloor;
     plaque.setLabel(workFloor?['FLOOR '+depth,workFloor.name]:['L','ENTRANCE HALL']);
     alcove.visible=vestibule.visible=!!workFloor&&!passage.visible;
-    if(workFloor)lantern.color.setHex(workFloor.forest?0x9eeab8:workFloor.dark?0x97aaff:workFloor.back?0xe8e7a1:workFloor.kind==='cave'?0xaabeff:0xffc294);
+    if(workFloor)lantern.color.setHex(workFloor.forest?0x9eeab8:workFloor.dark?0x97aaff:workFloor.back?0xe8e7a1:workFloor.kind==='cave'||workFloor.kind==='cavern'?0xaabeff:0xffc294);
     return true;
   }
   return {group,update,setMaze(model,prepared=false){

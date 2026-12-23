@@ -76,7 +76,9 @@ Body:
  "topic": "market", "say": ""}
 ```
 A merchant in the desert market door talking to the crawler. The back stories live in `src/bazaar-rules.js` (`PERSONAS`). `topic` is `self`, `market` or `others` when the crawler picked a question; `say` is what they typed instead (140 characters at most). `secret` is empty until the merchant likes the crawler enough. `history` is the last few lines between them.
-Reply: `{"line": "...", "warmth": 1}`. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
+Gossip (src/gossip.js) adds optional fields: `nature`, the merchant's gossip traits in words; `heard`, up to four lines of news they have heard lately ("Teb told you: ..."); `notes`, what came out about them in earlier talks; and, when `topic` is `gossip`, `pass`, the one piece of news to pass on (empty when they have nothing new).
+
+Reply: `{"line": "...", "warmth": 1, "news": "", "fact": ""}`. `news` (optional) is anything new the crawler told them, in the third person, which then goes round the market as gossip from the crawler; `fact` (optional) is a new detail they told about themselves, kept on their profile so later talks stay consistent. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
 
 `POST /emberdeep/system`
 Body: `{"question": "...", "history": [{"who": "player", "text": "..."}, {"who": "ai", "text": "..."}], "facts": [{"title": "...", "text": "..."}], "player": "Zed"}`.

@@ -7,10 +7,10 @@ import {adaptPose} from '../lib/anim.js';
 import {Mesher,V} from './tropical.js';
 
 // a cluster about 1 m tall growing along +y from the origin
-export function crystalCluster(seed=1,{n=9}={}){
+export function crystalCluster(seed=1,{n=17}={}){
   const r=mulberry32(seed*131+17),m=new Mesher(),q=V(),nn=V();
   for(let k=0;k<n;k++){
-    const main=k===0,a=r()*TAU,lean=main?0.06+0.1*r():0.35+0.75*r(),L=main?1:(0.32+0.5*r())*(1.15-0.45*lean),R=L*(0.105+0.05*r()),d=V(Math.cos(a)*lean,1,Math.sin(a)*lean).normalize(),o=V(Math.cos(a)*0.13*lean,-0.10,Math.sin(a)*0.13*lean);
+    const main=k===0,a=r()*TAU,big=k<6,lean=main?0.06+0.1*r():big?0.16+0.42*r():0.35+0.6*r(),L=main?1:big?(0.42+0.42*r())*(1.12-0.45*lean):0.17+0.17*r(),R=L*(0.105+0.05*r())*(big?1:1.5),d=V(Math.cos(a)*lean,1,Math.sin(a)*lean).normalize(),o=V(Math.cos(a)*(main?0:big?0.10+0.06*r():0.16+0.12*r()),-0.10,Math.sin(a)*(main?0:big?0.10+0.06*r():0.16+0.12*r()));
     const s=V().crossVectors(d,Math.abs(d.x)<0.8?V(1,0,0):V(0,0,1)).normalize(),u=V().crossVectors(d,s),tw=r()*TAU,cut=0.70+0.14*r(),tip=o.clone().addScaledVector(d,L+0.1).addScaledVector(s,(r()-0.5)*R*0.7);
     const ring=(t,w)=>Array.from({length:6},(_,i)=>{const b=tw+i/6*TAU,j=1+0.16*Math.sin(i*2.4+k*1.7);return o.clone().addScaledVector(d,t*(L+0.1)).addScaledVector(s,Math.cos(b)*R*w*j).addScaledVector(u,Math.sin(b)*R*w*j)});
     const A=ring(0,0.72),B=ring(cut*0.9,1),C=ring(cut,0.95),id=k/n+0.03;

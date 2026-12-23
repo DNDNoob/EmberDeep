@@ -98,6 +98,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
     pE.u.t.value=T.d[Math.min(4,L-1)].texture;pE.u.uPrev.value=ex[flip].texture;pE.u.uDt.value=dt;pE.render(renderer,ex[1-flip]);pE.u.uReset.value=0;
     pF.u.t.value=dst.texture;pF.u.uBloom.value=up.texture;pF.u.uExp.value=ex[1-flip].texture;pF.u.uTime.value=time;pF.render(renderer,out);flip=1-flip;
   };
+  P.last=pF.scene;   // the pass that may draw straight to the screen
   P.dispose=()=>{drop();ex.forEach(e=>e.dispose());for(const p of [pAO,pAB,pC,pS,pT,pD,pU,pE,pF])p.dispose()};
   return P;
 }
