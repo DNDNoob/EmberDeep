@@ -125,7 +125,9 @@ composer. A room can do the same with these optional pieces:
 
 - `loads:true` on the descriptor keeps the loading screen up until the
   room's `S.ready` promise resolves. Report progress with
-  `o.loading?.(part, label)`.
+  `o.loading?.(part, label)`. If the room was built ahead and is ready, no
+  loading screen shows. Until the first `update` it must work in short slices
+  and leave the shared camera and renderer as it found them.
 - `S.renderFrame(width, height)` draws the whole frame at the drawing
   buffer's size, in place of the shared scene pass and effects.
 - `S.ambience` names the ambience key to play, and may change as the
