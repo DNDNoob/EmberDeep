@@ -1558,6 +1558,32 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  // a door built of blocks: scalloped mint turf over banded terracotta earth with a shell or two, on a driftwood step
+  blocks:{
+    leaf(f,D){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.4,0.19,0.13,0]);
+      const r=doorRng(D,'blocks'),cell=0.1;
+      for(let row=0;row<10;row++)for(let col=0;col<5;col++){
+        const z=(col-2)*cell,y=0.065+row*cell,j=0.92+r()*0.16;
+        slab(f,[0.042,y,z],[0.014,cell*0.95,cell*0.95],[0.76*j,0.4*j,0.28*j,0]);
+      }
+      for(const y of [0.22,0.47,0.63])slab(f,[0.052,y,0],[0.006,0.022,0.5],[0.56,0.26,0.2,0]);
+      slab(f,[0.055,0.95,0],[0.02,0.13,0.5],[0.33,0.72,0.58,0]);
+      for(let i=0;i<5;i++){
+        const z=(i-2)*cell;
+        slab(f,[0.055,0.865,z],[0.02,0.042,0.08],[0.33,0.72,0.58,0]);
+        slab(f,[0.055,0.83,z],[0.02,0.03,0.044],[0.33,0.72,0.58,0]);
+      }
+      for(let i=0;i<2;i++){
+        const z=(i?1:-1)*(0.08+r()*0.08),y=0.3+r()*0.22+i*0.12;
+        slab(f,[0.056,y,z],[0.008,0.034,0.07],[0.97,0.87,0.76,0]);slab(f,[0.056,y-0.028,z],[0.008,0.024,0.032],[0.9,0.78,0.66,0]);
+      }
+      slab(f,[0.066,0.96,-0.13+r()*0.26],[0.006,0.03,0.03],[0.97,0.5,0.44,0]);
+      slab(f,[0.06,0.04,0],[0.07,0.08,0.5],[0.82,0.74,0.6,6]);
+      doorKnob(f,[0.95,0.76,0.34,4]);
+    },
+    glow(D,t){return[0.5,0.95,0.86,0.34+0.12*Math.sin(t*1.9+D.ph)]}
+  },
   bazaar:{
     leaf(f){
       slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.12,0.46,0.48,6]);
@@ -5777,6 +5803,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseSpikes:()=>P.spikeTraps,useMooseSpike:()=>{if(P.spikeTraps<1)return false;P.spikeTraps--;return true},
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
+  roomMe:()=>MP.on?MP.id:'me',   // your own id among a room's members
+  achieve:id=>achieveRoom(id),   // for a room that awards mid-visit
   roomFinishing:(res,q)=>{
     finishDoorFieldwork(res,q);
     if(doorVisit?.isLead&&q&&roomDef(doorVisit.kind)?.reportFrame){
@@ -5995,7 +6023,10 @@ function doorHostRecv(m,id){
     room.train=[...room.members.keys()].slice(0,8);room.trainId++;
     doorPublish('meta',doorMeta(m.i,room));
   }else if(m.op==='frame'){
-    if(Array.isArray(m.pose)&&m.pose.length===6&&m.pose.every(Number.isFinite))doorPublish('pose',{i:m.i,id,ticket:m.ticket,pose:m.pose});
+    if(Array.isArray(m.pose)&&m.pose.length===6&&m.pose.every(Number.isFinite)){
+      (room.poses??=new Map()).set(id,m.pose);   // the last place the host saw each visitor, for room rules that check reach
+      doorPublish('pose',{i:m.i,id,ticket:m.ticket,pose:m.pose});
+    }
     if(!m.q||typeof m.q!=='object'||m.turn!==room.turn||room.done||doorLeader(room)!==id||
         !roomDef(D.kind).shareFrames)return;
     if(D.kind==='theater'&&room.shared?.st==='crying'&&m.q.st!=='crying')return;
@@ -6004,7 +6035,7 @@ function doorHostRecv(m,id){
     doorPublish('shared',{i:m.i,id,turn:room.turn,q:m.q});
   }else if(m.op==='event')doorHostEvent(m,id,room);
 }
-const doorEventIO={publish:(op,fields,to)=>doorPublish(op,fields,to),leader:doorLeader};
+const doorEventIO={publish:(op,fields,to)=>doorPublish(op,fields,to),leader:doorLeader,pose:(room,id)=>room.poses?.get(id)};
 function doorHostEvent(m,id,room){
   roomDef(room.kind)?.hostEvent?.(m,id,room,doorEventIO);
 }

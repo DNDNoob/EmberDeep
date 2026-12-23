@@ -18,8 +18,9 @@ import bazaar from './bazaar.js';
 import built from './built.js';
 import riddleFloor from './riddleFloor.js';
 import lampWorks from './lampWorks.js';
+import blockIsle from './blockIsle.js';
 
-export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar,built,riddleFloor,lampWorks];
+export const ROOM_DEFS=[galaxy,kiln,fall,mirror,theater,monoliths,moose,stillwood,hamlet,bathroom,neonride,rangerOverlook,bazaar,built,riddleFloor,lampWorks,blockIsle];
 
 export const DOOR_KINDS=Object.fromEntries(ROOM_DEFS.map(def=>[def.id,def]));
 // doors a maze floor can hold: lobbyOnly rooms are entered from a lobby station (src/room-builder/) and never rotate onto a floor or into the Door Archive
