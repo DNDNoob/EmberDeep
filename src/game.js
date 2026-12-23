@@ -1558,6 +1558,17 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  island:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.42,0.34,0.26,6]);
+      for(const z of[-0.19,-0.064,0.064,0.19])slab(f,[0.036,0.515,z],[0.006,0.98,0.118],[0.10,0.34,0.36,6]);
+      for(const y of[0.15,0.88])slab(f,[0.043,y,0],[0.010,0.07,0.49],[0.14,0.42,0.43,6]);
+      ball(f,[0.036,0.72,0],[0.012,0.085,0.085],[0.62,0.44,0.20,4]);ball(f,[0.044,0.72,0],[0.010,0.066,0.066],[0.42,0.80,0.78,4]);
+      for(const [y,z,s] of[[1.0,-0.2,1],[0.97,-0.12,0.8],[1.0,-0.05,1],[0.95,0.2,0.9],[1.0,0.13,0.7]])ball(f,[0.05,y,z],[0.016,0.026*s,0.03*s],s>0.85?[0.85,0.22,0.48,4]:[0.16,0.38,0.12,4]);
+      doorKnob(f,[0.7,0.5,0.22,4]);
+    },
+    glow:null
+  },
   // a leaf stacked out of little blocks: sky over grass over soil, one block knocked loose
   pixel:{
     leaf(f,D){
@@ -5787,6 +5798,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fieldworkSurvey:()=>!!DOOR_FIELDWORK[archiveRun?.mastery]?.evidenceTasks,
   cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   say:(t,s)=>say(t,s),tone:(...a)=>tone(...a),noise:(...a)=>noise(...a),rumble:(...a)=>rumble(...a),
+  loading:p=>{if(loading)$('loadingBar').value=100*Math.max(loading.index/loading.stages.length,Math.min(1,p))},
   hud:h=>{const el=$('roomHud');if(el.innerHTML!==h)el.innerHTML=h},
   rangerLine:line=>{$('roomHud').textContent=line},
   hurtFx:()=>{const h=$('hurt');h.style.transition='none';h.style.opacity=1;requestAnimationFrame(()=>{h.style.transition='opacity .9s';h.style.opacity=0})},
@@ -6223,10 +6235,10 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   const finishing=prepared?.pending?.();
   // a room built ahead of time (src/door-preload.js) opens at once; one still compiling its shaders finishes behind the loading screen
   const preloaded=!prepared&&ROOMS.preloadState(kind,seed),wait=preloaded==='built'?ROOMS.preloadWait(kind,seed):null;
-  if(finishing||showProgress&&preloaded!=='ready')showLoading('Entering room',[
+  if(finishing||showProgress&&preloaded!=='ready'||door.loads)showLoading('Entering room',[
     ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
     ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
-    ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return wait}]
+    ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return ROOMS.state()?.ready??wait}]   // a room that builds in steps (descriptor `loads`) hands back a promise
   ]);
   else{
     if(showProgress)buildStatic(F);
@@ -9946,7 +9958,7 @@ function frameBody(now){
   mpVoiceTick(Math.min(raw,0.1));chatTick();
   if(state==='play'&&!STUDIO&&!loading)adapt(raw);
   const parkHold=!!GL.park&&GL.park.show!=='maze';
-  setHum();updateAmbience(Math.min(raw,0.1),{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
+  setHum();const roomSound=state==='room'&&!loading&&ROOMS.state()?.ambience;updateAmbience(Math.min(raw,0.1),roomSound?{F:{ambience:roomSound},state:'play'}:{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
   updateMusic(Math.min(raw,0.1),{F,state,lift:state==='title'&&hub.riding,chasing:CHASE.n,nearest:CHASE.near,inRoom:state==='room'||ROOMS.watching||ROOMS.active,room:ROOMS.kind,voiceActive:MP.on&&[...MP.peers.keys()].some(id=>VOX.speaking(id))});
   if(parkHold){if(GL.park.show!=='hitch'&&!window.__norender){resize();renderer.toneMappingExposure=1;PARK.render()}}
   else if(GL.frz<=0){
