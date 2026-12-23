@@ -6,6 +6,7 @@ import {MATERIALS,AIR,AMBIENT} from './materials.js';
 export const CHUNK=16;
 export const LOOSE=1;    // came loose: falls like rubble even though its material holds a shape
 export const THROWN=2;   // placed by the player
+export const SETTLED=4;  // came to rest as part of a fallen piece: it holds together, so resting anywhere holds all of it up (bodies.js)
 const SPAN_CAP=250;
 
 export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
@@ -15,7 +16,8 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
     temp:new Float32Array(n).fill(AMBIENT),   // deg C
     mark:new Uint8Array(n),active:[],
     dirty:new Set(),count:new Int32Array(nc),opaque:new Int32Array(nc),
-    loosened:[]};   // cells where a solid vanished or changed, waiting for a support pass
+    loosened:[],     // cells where a solid vanished or changed, waiting for a support pass
+    changed:null};   // a Set while a shared visit has listeners: cells whose material or flags changed (share.js)
   const X=1,Z=sx,Y=sx*sz;
   G.step={x:X,y:Y,z:Z};
   G.idx=(x,y,z)=>x+sx*(z+sz*y);
@@ -47,6 +49,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
   G.write=(x,y,z,id,flags=0,timer=0)=>{
     const i=x+sx*(z+sz*y),old=G.ids[i];
+    if(G.changed&&(old!==id||G.flags[i]!==flags)){G.changed.add(i);G.record?.add(i)}
     G.flags[i]=flags;G.timer[i]=timer;
     if(old===id)return i;
     G.ids[i]=id;
@@ -102,6 +105,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
 
   /* ---------- support ---------- */
+  const leafy=id=>MATERIALS[id].grip==='foliage';
   const holds=id=>id!==AIR&&(MATERIALS[id].phase==='solid'||MATERIALS[id].phase==='powder');
   // how many cells of each column stand unbroken on the floor: those need no checking
   const columnTop=(cache,x,z)=>{
@@ -112,7 +116,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   const spanOf=id=>Math.min(SPAN_CAP,Math.round(MATERIALS[id].bond/vs));
   // Flood the solids next to `seeds` that do not stand on their own column, and turn loose whatever cannot trace a short enough path back to the ground.
   // The flood is capped: what it cannot finish is assumed to hold. Returns how many voxels came loose.
-  G.support=(seeds,cap=60000)=>{
+  G.support=(seeds,cap=60000,building=false)=>{
     const cols=new Map(),region=new Map();   // cell index -> best cost found (Infinity until reached)
     const queue=[];
     const consider=(x,y,z)=>{
@@ -138,6 +142,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
       around(i,(x,y,z,dy)=>{
         const j=x+sx*(z+sz*y),jid=G.ids[j];
         if(!holds(jid)||region.has(j))return;
+        if(dy<0&&(G.flags[i]&SETTLED)){reach(i,0);return}
         if(y<columnTop(cols,x,z)){if(dy<0)reach(i,0);else if(span>=1)reach(i,1)}
         else if(q>=head&&MATERIALS[jid].phase==='solid'&&!(G.flags[j]&LOOSE))reach(i,0);
       });
@@ -149,6 +154,9 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
         const bond=MATERIALS[G.ids[i]].bond;
         around(i,(x,y,z,dy)=>{
           const j=x+sx*(z+sz*y);if(!region.has(j))return;
+          if(G.flags[i]&G.flags[j]&SETTLED){reach(j,c);return}   // one fallen piece
+          // leaves stay with their tree: joined to wood or to other leaves that hold, they hold, however far out
+          if(!building&&leafy(G.ids[j])&&(leafy(G.ids[i])||MATERIALS[G.ids[i]].grip==='fiber')){reach(j,c);return}
           const nb=MATERIALS[G.ids[j]].bond,fresh=nb<bond;
           if(dy===1){reach(j,fresh?0:c);return}   // resting on something that holds
           const cost=fresh?1:c+1;
@@ -156,20 +164,21 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
         });
       }
     }
-    let fell=0;
+    const fell=[];
     for(const [i,cost] of region){
       if(cost!==Infinity)continue;
       const [x,y,z]=G.xyz(i);
-      G.flags[i]|=LOOSE;G.wake(x,y,z);fell++;
+      G.flags[i]=(G.flags[i]|LOOSE)&~SETTLED;G.wake(x,y,z);fell.push(i);G.changed?.add(i);
     }
-    return fell;
+    G.fallen=fell;
+    return fell.length;
   };
   // world building: of `seeds` (by default every solid), the ones nothing holds up. Changes nothing.
   G.unsupported=(seeds=null)=>{
     const all=seeds||[];
     if(!seeds)for(let i=0;i<n;i++)if(G.ids[i])all.push(i);
     const before=G.flags.slice();
-    G.support(all,n+1);
+    G.support(all,n+1,true);   // (building: leaves are trimmed to their reach, so the canopies keep their shape)
     const out=all.filter(i=>(G.flags[i]&LOOSE)&&!(before[i]&LOOSE));
     G.flags.set(before);
     for(const i of G.active)G.mark[i]=0;G.active.length=0;
@@ -178,8 +187,9 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   // run the pending support pass, if any
   G.settle=()=>{
     if(!G.loosened.length)return 0;
-    const seeds=G.loosened.splice(0,4000);
-    return G.support(seeds);
+    const seeds=G.loosened.splice(0,4000),n=G.support(seeds);
+    if(n)G.onLoose?.(G.fallen,seeds);   // rigid bodies take what holds together (bodies.js); the rest crumbles
+    return n;
   };
   return G;
 }

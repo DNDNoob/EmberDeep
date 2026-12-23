@@ -5850,6 +5850,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
   roomMe:()=>MP.on?MP.id:'me',   // your own id among a room's members
+  // a room with a world of its own to share (src/voxel/share.js): are we in a shared game, and a message straight to one player
+  roomShared:()=>MP.on,roomSend:(m,to)=>mpSend({k:'vox',...m},to),
   achieve:id=>achieveRoom(id),   // for a room that awards mid-visit
   roomFinishing:(res,q)=>{
     finishDoorFieldwork(res,q);
@@ -5924,7 +5926,7 @@ function warmDoorNatureSoon(){
     if(loading||state==='title'){natureWarmTimer=setTimeout(go,1000);return}
     for(const door of doors){
       if(F!==floor||door.used)continue;
-      await roomDef(door.kind).warm(doorSeed(door));
+      await roomDef(door.kind)?.warm?.(doorSeed(door));
     }
   };
   natureWarmTimer=setTimeout(go,1500);
@@ -6425,8 +6427,12 @@ function roomEnd(res){
   if(res.why==='hamlet'){
     if(res.k==='win'){
       achieveRoom('hamlet');
-      say('You step back through. The village keeps the dark.',3.5);
-      sfx('door');
+      const saved=clamp(res.saved|0,0,7),all=saved>0&&saved===res.total,gems=6+2*saved;
+      ROOM_END_CTX.reward(gems);
+      let heart='';
+      if(all){achieveRoom('hamletAll');if(P.hp<maxHp()){P.hp++;heart=' +1 heart.'}}
+      say('You step back through. '+(all?'Every window in the village is lit.':saved?saved+' of them saw the morning.':'The village is very quiet.')+' +'+gems+' gems.'+heart,4.5);
+      sfx('shard');
     }else if(res.k==='dead'){
       mpSend({k:'sdr',r:'hamlet'});mpSys(myName()+' was taken by the thing in the village');
       P.hp=0;$('deadTitle').textContent='THE NIGHT TAKES YOU';die();
