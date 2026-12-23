@@ -52,13 +52,15 @@ void main(){
     // wind ripples on the dry sand, and the line of weed and broken shell the last high tide left
     float dry=smoothstep(0.75,1.3,h+0.3*(nf-0.5))*smoothstep(26.0,7.0,dist),rw=in2(p.xz*0.7)*2.6+in2(p.xz*2.3)*0.5,rp=(p.x*0.42+p.z*0.91)*52.0+rw*6.0;s.n+=vec2(0.42,0.91)*cos(rp)*0.20*dry*smoothstep(0.35,0.65,in2(p.xz*0.23+5.0));
     float wl=h-0.52-0.16*(in2(p.xz*0.16)-0.5)-0.10*(nf-0.5),wr=exp(-wl*wl/0.0011)+0.45*exp(-pow(wl-0.13,2.0)/0.0006);vec2 wq=p.xz+vec2(in2(p.xz*5.0),in2(p.xz*5.0+9.0))*0.05;float bit=smoothstep(0.52,0.66,in2(wq*vec2(17.0,34.0))*0.50+in2(wq.yx*vec2(24.0,58.0))*0.45);wr*=bit*smoothstep(0.30,0.55,in2(p.xz*0.5+8.0));s.c=mix(s.c,mix(vec3(0.075,0.052,0.025),vec3(0.16,0.13,0.05),in2(p.xz*60.0)),clamp(wr,0.0,1.0)*0.85);s.a*=1.0-0.4*clamp(wr,0.0,1.0);mixM(m,bh,s,beach,0.35);}
-  float path=mk.g*(1.0-beach);if(path>0.01){Mat s=pick2(${LAYER.sand},p.xz,2.0);s.c*=vec3(0.36,0.31,0.24)*(0.80+0.40*in2(p.xz*0.9+3.0));{Mat g=pick2(${LAYER.pebble},p.xz,1.1),lf=pick2(${LAYER.litter},p.xz,1.2);float sc=smoothstep(0.50,0.72,ifb(p.xz*0.8+21.0));mixM(s,s.h,g,sc*0.45,0.9);mixM(s,s.h,lf,smoothstep(0.48,0.70,ifb(p.xz*0.55+4.0))*0.42,1.2);}mixM(m,bh,s,smoothstep(0.15,0.75,path+(nf-0.5)*0.6),0.9);}
+  float path=mk.g*(1.0-beach);if(path>0.01){Mat s=pick2(${LAYER.sand},p.xz,2.0);float dm=ifb(p.xz*0.42+7.0),df=ifb(p.xz*3.1+2.0);s.c*=mix(vec3(0.17,0.125,0.085),vec3(0.33,0.265,0.19),smoothstep(0.25,0.75,dm*0.6+df*0.4));s.n+=(vec2(ifb(p.xz*3.1+vec2(2.12,2.0)),ifb(p.xz*3.1+vec2(2.0,2.12)))-df)*2.4;{Mat g=pick2(${LAYER.pebble},p.xz,1.1),lf=pick2(${LAYER.litter},p.xz,1.2);float sc=smoothstep(0.50,0.72,ifb(p.xz*0.8+21.0));mixM(s,s.h,g,sc*0.45,0.9);mixM(s,s.h,lf,clamp(smoothstep(0.48,0.70,ifb(p.xz*0.55+4.0))*0.42+smoothstep(0.85,0.35,path)*0.55,0.0,1.0),1.2);}mixM(m,bh,s,smoothstep(0.15,0.75,path+(nf-0.5)*0.6),0.9);}
   float bed=smoothstep(0.25,0.8,mk.b+(nf-0.5)*0.4)*step(-0.8,h);if(bed>0.01){Mat s=pick2(${LAYER.pebble},p.xz,1.8);mixM(m,bh,s,bed*smoothstep(0.1,1.0,h),0.8);}
   // cliffs: rock on three axes, streaked with moss where water runs
   vec3 Nd=N;
   if(rock>0.004){
     vec3 w=pow(abs(N),vec3(4.0));w/=w.x+w.y+w.z;float s=5.2;Mat a=pick(${LAYER.rock},p.zy/s),b=pick(${LAYER.rock},p.xz/s),c=pick(${LAYER.rock},p.xy/s);Mat a2=pick(${LAYER.rock},p.zy/(s*4.3)),c2=pick(${LAYER.rock},p.xy/(s*4.3));
     Mat r=Mat(a.c*w.x+b.c*w.y+c.c*w.z,a.h*w.x+b.h*w.y+c.h*w.z,vec2(0.0),a.r*w.x+b.r*w.y+c.r*w.z,a.a*w.x+b.a*w.y+c.a*w.z);
+    // a closer copy of the same rock fades in near the eye, so a cliff face holds up at arm's length
+    float cl=smoothstep(16.0,3.0,dist);if(cl>0.01){float q=1.13;Mat d1=pick(${LAYER.rock},p.zy/q),d2=pick(${LAYER.rock},p.xz/q),d3=pick(${LAYER.rock},p.xy/q);float dh=d1.h*w.x+d2.h*w.y+d3.h*w.z;r.c*=mix(1.0,0.45+1.15*dh,cl);a.n+=d1.n*cl*0.8;b.n+=d2.n*cl*0.8;c.n+=d3.n*cl*0.8;}
     float band=in2(vec2(p.y*0.55+nf*1.5,3.0+nz*2.0));r.c*=mix(0.62,1.25,band)*(0.7+0.6*(a2.h*w.x+c2.h*w.z+0.5*w.y));r.c*=vec3(1.04,1.0,0.93);
     float mossy=smoothstep(0.42,0.75,N.y*0.75+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1+mk.r*0.25)*smoothstep(1.5,7.0,h+nf*3.0);
     float streak=smoothstep(0.52,0.74,in2(vec2((p.x+p.z)*0.9,p.y*0.07))+0.2*(nf-0.5))*smoothstep(3.0,9.0,h);

@@ -34,14 +34,17 @@ void main(){
     float g=fb(u,64.0,3),f=fb(u,4.0,4);h=0.5+f*0.42+g*0.10;c=mix(vec3(0.70,0.575,0.405),vec3(0.82,0.725,0.56),0.5+f*0.9+g*0.35);
     vec4 k=vo(u,vec2(150.0),1.0);c*=0.90+0.2*k.z;c=mix(c,vec3(0.45,0.33,0.22),step(0.965,k.z)*0.55);
     vec4 s=vo(u,vec2(26.0),1.0);float m=step(0.93,s.w)*smoothstep(0.17+0.1*s.z,0.10,s.x);c=mix(c,mix(vec3(0.95,0.90,0.83),vec3(0.86,0.62,0.52),s.z),m*0.9);h+=m*0.12;ro=mix(0.93,0.5,m);
-  }else if(uL==1){ // weathered basalt: chiseled facets at three sizes, a few open cracks, lichen
-    vec2 w=u+vec2(fb(u,4.0,4),fb(u+0.37,4.0,4))*0.075;float s=0.0,A=0.52,edge=1.0;h=0.0;
-    for(int k=0;k<4;k++){float n=k==0?4.0:k==1?9.0:k==2?19.0:41.0;vec2 p=(w+float(k)*0.19)*vec2(n,n*1.0),i=floor(p),f=fract(p);float d1=9.0,d2=9.0;vec2 rr=vec2(0.0),id=vec2(0.0);
-      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,n),r=g+h2(c,n)-f;float d=dot(r,r);if(d<d1){d2=d1;d1=d;rr=r;id=c;}else d2=min(d2,d);}
-      vec2 q=h2(id+7.0,n),q2=h2(id+31.0,n);h+=A*(q.x*0.75+dot(rr,q2*2.0-1.0)*0.85);if(k<2)edge*=mix(1.0,smoothstep(0.0,0.035,sqrt(d2)-sqrt(d1)),step(0.74,q.y));s+=A*q.y;A*=0.5;}
-    float f=fb(u,7.0,6);h=clamp(0.30+h*0.52+f*0.16,0.0,1.0)*mix(0.80,1.0,edge);
-    c=mix(vec3(0.115,0.103,0.097),vec3(0.285,0.255,0.228),clamp(h*0.85+s*0.35-0.12+f*0.4,0.0,1.0));c=mix(c,vec3(0.32,0.215,0.15),smoothstep(0.05,0.35,fb(u+0.61,3.0,4))*0.45);
-    float li=smoothstep(0.12,0.28,fb(u+0.27,8.0,5));c=mix(c,vec3(0.39,0.40,0.32),li*0.42);ro=0.82-0.12*li;
+  }else if(uL==1){ // weathered basalt: broken planes under a rough, pitted skin, hairline cracks, crusts of lichen
+    vec2 w=u+vec2(fb(u,3.0,6),fb(u+0.37,3.0,6))*0.11;float s=0.0,A=0.5,pl=0.0;
+    for(int k=0;k<4;k++){float n=k==0?3.0:k==1?7.0:k==2?16.0:37.0;vec2 p=(w+float(k)*0.19)*n,i=floor(p),f=fract(p);float ws=0.0,v=0.0,t=0.0;
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),c=mod(i+g,n),r=g+h2(c,n)-f,q=h2(c+7.0,n),q2=h2(c+31.0,n);float e=exp(-dot(r,r)*(k<2?26.0:14.0));ws+=e;v+=e*(q.x*0.75+dot(r,q2*2.0-1.0)*0.9);t+=e*q.y;}
+      pl+=A*v/ws;s+=A*t/ws;A*=0.52;}
+    float big=fb(w,4.0,6),r1=rg(w+0.13,5.0,6),gr=fb(u,48.0,4),pit=smoothstep(0.16,0.30,fb(u+0.71,34.0,3));
+    float ca=fb(w+vec2(0.41,0.17),2.0,6),cb=fb(w+vec2(0.83,0.59),3.0,6),cr=smoothstep(0.0,0.011,abs(ca))*mix(1.0,smoothstep(0.0,0.008,abs(cb)),smoothstep(0.0,0.12,fb(u+0.2,3.0,3)));
+    h=clamp(0.20+pl*0.46+big*0.26+(r1-0.45)*0.16+gr*0.13-pit*0.07,0.0,1.0);h*=mix(0.72,1.0,cr);
+    float tone=clamp(h*0.75+s*0.35-0.10+big*0.5+gr*0.35,0.0,1.0);c=mix(vec3(0.095,0.088,0.086),vec3(0.300,0.272,0.245),tone);c=mix(c,vec3(0.33,0.215,0.145),smoothstep(0.02,0.40,fb(u+0.61,3.0,6))*0.45);
+    c*=0.88+0.55*max(gr,-0.2);c*=1.0-0.35*pit;vec4 mi=vo(u,vec2(170.0),1.0);c*=0.93+0.16*mi.z;c*=mix(0.58,1.0,cr);
+    float li=smoothstep(0.17,0.22,fb(u+0.27,7.0,6)),l2=smoothstep(0.25,0.30,fb(u+0.77,9.0,6));c=mix(c,vec3(0.40,0.41,0.34)*(0.85+0.5*gr),li*0.55);c=mix(c,vec3(0.33,0.215,0.085)*(0.8+0.7*gr),l2*(1.0-li)*0.30);ro=0.86-0.08*li;
   }else if(uL==2){ // jungle floor: damp soil under layers of leaves
     float f=fb(u,8.0,5);h=0.12+0.25*f;c=vec3(0.095,0.060,0.034)*(1.0+f);ro=0.95;
     leaves(u,9.0,1.0,vec3(0.19,0.105,0.045),vec3(0.27,0.17,0.07),vec3(0.10,0.055,0.03),0.62,c,h,ro);leaves(u,14.0,2.0,vec3(0.24,0.13,0.05),vec3(0.15,0.09,0.04),vec3(0.30,0.24,0.08),0.58,c,h,ro);
@@ -60,8 +63,11 @@ void main(){
   }else if(uL==6){ // coconut trunk: leaf scars around it, fine vertical splits (u around, v up)
     float y=u.y*12.0+0.16*fb(vec2(u.x,u.y),4.0,3)+0.05*sin(u.x*12.566),f=fract(y);float ring=mix(0.45,1.0,smoothstep(0.0,0.10,f)*smoothstep(1.0,0.55,f));float s=fb(vec2(u.x,u.y*0.25),32.0,3);
     h=0.30+0.42*ring+0.16*s;c=mix(vec3(0.13,0.105,0.08),vec3(0.40,0.35,0.29),clamp(h+0.3*fb(u,4.0,4),0.0,1.0));c=mix(c,vec3(0.34,0.36,0.29),smoothstep(0.12,0.3,fb(u+0.4,4.0,5))*0.45);ro=0.9;
-  }else if(uL==7){ // jungle bark: vertical ridges with moss
-    vec2 w=vec2(u.x+fb(u,3.0,4)*0.06,u.y*0.5);float r=rg(vec2(w.x,fract(w.y)*1.0),10.0,4),f=fb(u,8.0,5);h=0.15+0.7*r+0.2*f;c=mix(vec3(0.07,0.05,0.035),vec3(0.25,0.195,0.14),clamp(h,0.0,1.0));float m=smoothstep(0.02,0.25,fb(u+0.3,4.0,5));c=mix(c,vec3(0.10,0.15,0.035),m*0.65);ro=0.92;
+  }else if(uL==7){ // jungle bark: broken plates between deep vertical furrows, crusted with moss and pale lichen
+    vec2 w=vec2(u.x+fb(u,3.0,5)*0.07,u.y);float A=0.5,pl=0.0,fu=1.0,to=0.0;
+    for(int k=0;k<3;k++){float nx=k==0?7.0:k==1?15.0:31.0,ny=k==0?2.0:k==1?5.0:12.0;vec4 a=vo(w+float(k)*0.23+fb(u+float(k)*0.3,6.0,3)*0.03,vec2(nx,ny),0.95);pl+=A*(0.35+0.65*a.z);if(k<2)fu*=mix(k==0?0.30:0.62,1.0,smoothstep(0.0,k==0?0.20:0.14,a.y));to+=A*a.w;A*=0.5;}
+    float f=fb(u,9.0,6),fi=fb(vec2(u.x,u.y*0.25),48.0,3);h=clamp((0.22+pl*0.62+f*0.22+fi*0.14)*fu,0.0,1.0);c=mix(vec3(0.050,0.036,0.026),vec3(0.285,0.225,0.165),clamp(h*0.9+to*0.3-0.10+fi*0.3,0.0,1.0));
+    float m=smoothstep(0.06,0.26,fb(u+0.3,4.0,6)),li=smoothstep(0.20,0.25,fb(u+0.63,7.0,6));c=mix(c,vec3(0.10,0.145,0.035)*(0.7+0.9*h),m*0.55);c=mix(c,vec3(0.36,0.37,0.30),li*0.45*fu);ro=0.93;
   }else if(uL==8){ // sun-bleached planks along v
     float n=6.0,x=u.x*n,i=floor(x),f=fract(x);vec2 r=h2(vec2(i,3.0),n);float gr=fb(vec2(u.x*1.0+r.x,u.y*0.125+r.y),48.0,3),gap=smoothstep(0.0,0.035,f)*smoothstep(1.0,0.965,f);
     h=(0.62+0.22*gr+0.1*r.x)*gap;c=mix(vec3(0.24,0.18,0.125),vec3(0.50,0.43,0.35),clamp(0.45+gr*1.3+0.25*(r.y-0.5),0.0,1.0))*mix(0.2,1.0,gap);ro=0.86;

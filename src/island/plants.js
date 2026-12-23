@@ -55,7 +55,7 @@ void main(){
       #endif
       c=shadeLeaf(al,al*vec3(1.55,1.50,0.42)*1.15,N,V,ro,ao,vis);}
   }else{
-    vec3 q=vec3(vT,uBark);vec4 a=texture(tCol,q),b=texture(tNor,q);vec3 x=normalize(cross(vec3(0.0,1.0,0.0),N)+1e-4),y=cross(N,x);vec2 e=b.xy*2.0-1.0;N=normalize(N+(x*e.x+y*e.y)*0.9);al=a.rgb*a.rgb*(0.55+vC*1.7);
+    vec3 q=vec3(vT,uBark);vec4 a=texture(tCol,q),b=texture(tNor,q);vec3 x=normalize(cross(vec3(0.0,1.0,0.0),N)+1e-4),y=cross(N,x);vec2 e=b.xy*2.0-1.0;al=a.rgb*a.rgb*(0.55+vC*1.7)*(uBark>6.5?0.74:1.0);float cl=smoothstep(9.0,1.5,d);if(cl>0.01){vec3 q2=vec3(vT*vec2(3.0,2.6)+0.37,uBark);float dh=texture(tCol,q2).a;al*=mix(1.0,0.38+1.20*dh,cl)*mix(1.0,0.82+0.36*ifb(vec2(vT.x*40.0,vP.y*9.0)),cl);e+=(texture(tNor,q2).xy*2.0-1.0)*cl;}N=normalize(N+(x*e.x+y*e.y)*0.9);
     float ms=smoothstep(0.55,0.75,ifb(vP.xz*1.4+vP.y*0.6))*smoothstep(4.5,0.6,vO.y)*step(${(LAYER.palm+0.5).toFixed(1)},uBark);al=mix(al,vec3(0.065,0.10,0.018),ms*0.8);
     ao*=b.a*mix(0.55,1.0,smoothstep(-0.05,0.55,vO.y));c=shade(al,N,V,b.b,0.03,ao,vis);
   }
@@ -67,7 +67,9 @@ void main(){float dz=ign(gl_FragCoord.xy+3.0);if(vF.x<dz||vF.y>dz)discard;
   vec3 N=normalize(vN),V=normalize(uCamPos-vP),p=vO+vA.y*7.0,w=pow(abs(N),vec3(5.0));w/=w.x+w.y+w.z;float s=2.9,L=${LAYER.rock.toFixed(1)};
   vec4 a=texture(tCol,vec3(p.zy/s,L)),b=texture(tCol,vec3(p.xz/s,L)),c=texture(tCol,vec3(p.xy/s,L)),na=texture(tNor,vec3(p.zy/s,L)),nb=texture(tNor,vec3(p.xz/s,L)),nc=texture(tNor,vec3(p.xy/s,L));
   vec4 t=a*w.x+b*w.y+c*w.z,n=na*w.x+nb*w.y+nc*w.z;vec3 al=t.rgb*t.rgb*mix(0.75,1.35,vA.y)*vec3(1.03,1.0,0.95);vec3 G=N;
-  vec2 e=na.xy*2.0-1.0;vec2 f=nb.xy*2.0-1.0;vec2 h=nc.xy*2.0-1.0;N=normalize(N+(vec3(0.0,e.y,e.x)*w.x+vec3(f.x,0.0,f.y)*w.y+vec3(h.x,h.y,0.0)*w.z)*0.95);
+  vec2 e=na.xy*2.0-1.0;vec2 f=nb.xy*2.0-1.0;vec2 h=nc.xy*2.0-1.0;
+  float cl=smoothstep(12.0,2.5,distance(vP,uCamPos));if(cl>0.01){vec3 u1=vec3(p.zy/0.83,L),u2=vec3(p.xz/0.83,L),u3=vec3(p.xy/0.83,L);float dh=texture(tCol,u1).a*w.x+texture(tCol,u2).a*w.y+texture(tCol,u3).a*w.z;al*=mix(1.0,0.45+1.15*dh,cl);e+=(texture(tNor,u1).xy*2.0-1.0)*cl*0.7;f+=(texture(tNor,u2).xy*2.0-1.0)*cl*0.7;h+=(texture(tNor,u3).xy*2.0-1.0)*cl*0.7;}
+ N=normalize(N+(vec3(0.0,e.y,e.x)*w.x+vec3(f.x,0.0,f.y)*w.y+vec3(h.x,h.y,0.0)*w.z)*0.95);
   float wetL=smoothstep(0.75,0.25,vP.y+0.25*(in2(vP.xz*2.0)-0.5))+(vP.y>4.0&&vP.y<6.6?smoothstep(6.15,5.75,vP.y):0.0);float ro=n.b;
   float ms=smoothstep(0.35,0.75,G.y*0.8+(ifb(vP.xz*0.9)-0.5)*1.2)*smoothstep(1.6,3.4,vP.y)*(1.0-wetL);vec4 m=texture(tCol,vec3(p.xz/1.7,${LAYER.moss.toFixed(1)}));al=mix(al,m.rgb*m.rgb*0.9,ms*0.9);
   al*=mix(1.0,0.46,wetL);ro=mix(ro,0.26,wetL*0.85);vec4 cv=texture(uCover,vP.xz/768.0+0.5);float ao=n.a*mix(0.45,1.0,smoothstep(-0.05,0.55,vO.y+G.y*0.4))*mix(1.0,0.5,cv.r);
