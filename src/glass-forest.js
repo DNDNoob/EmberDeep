@@ -57,22 +57,24 @@ export function placeGlass(F){
     const open=DIRS.filter(([dx,dz])=>!wall(x+dx,y+dz));
     if(!open.length){
       // the heart of a grove: the big ones
-      tree(x+.5+(R()-.5)*.8,y+.5+(R()-.5)*.8,1.15+R()*.55,(R()*3)|0);
-      if(R()<.3)tree(x+R(),y+R(),.7+R()*.4,3);
+      tree(x+.5+(R()-.5)*.8,y+.5+(R()-.5)*.8,1.3+R()*.65,(R()*3)|0);
+      if(R()<.35)tree(x+R(),y+R(),.8+R()*.45,3);
       continue;
     }
     // at the edge: a smaller tree leaning back from the trail, or a clump of saplings
     let ax=0,az=0;for(const [dx,dz] of open){ax+=dx;az+=dz}
     const cx=x+.5-ax*.14+(R()-.5)*.5,cz=y+.5-az*.14+(R()-.5)*.5;
-    if(R()<.72){
-      tree(cx,cz,.66+R()*.46,(R()*3)|0);
+    if(open.length===4){
+      tree(x+.5+(R()-.5)*.3,y+.5+(R()-.5)*.3,1.15+R()*.4,(R()*3)|0);   // a lone tree stands tall
+    }else if(R()<.72){
+      tree(cx,cz,.82+R()*.5,(R()*3)|0);
       if(R()<.45)tree(x+R(),y+R(),.55+R()*.45,3);
     }else{
       tree(cx,cz,.8+R()*.45,3);tree(x+R(),y+R(),.55+R()*.4,3);
     }
     // shards along the foot, lying the way the edge runs
     for(const [dx,dz] of open){
-      if(R()<.22&&open.length>1)continue;
+      if(R()<(open.length===4?.55:.22)&&open.length>1)continue;
       const off=.24+R()*.1,along=(R()-.5)*.4;
       const px=x+.5+dx*off+(dz?along:0),pz=y+.5+dz*off+(dx?along:0);
       const gx=glassField(F,px+.2,pz)-glassField(F,px-.2,pz),gz=glassField(F,px,pz+.2)-glassField(F,px,pz-.2);

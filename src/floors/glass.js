@@ -26,16 +26,16 @@ export function glassLayout({W,H,rng,ri,idx,DIRS}){
       trails.push([a.x,a.y,mx,my,r]);
       if(part===1)trails.push([mx,my,b.x,b.y,r]);
     };
-    const extra=.14+attempt%3*.04;
-    for(const l of links){const a=root(l.i),b=root(l.j),r=1.08+rng()*.36;
+    const extra=.07+attempt%3*.05;
+    for(const l of links){const a=root(l.i),b=root(l.j),r=1.04+rng()*.32+(attempt%4)*.035;
       if(a!==b){up[a]=b;trail(nodes[l.i],nodes[l.j],r)}
       else if(l.w>0&&rng()<extra)trail(nodes[l.i],nodes[l.j],r);
-      else if(rng()<.14)trail(nodes[l.i],nodes[l.j],.95,.5);   // a stub
+      else if(rng()<.09)trail(nodes[l.i],nodes[l.j],.95,.5);   // a stub
     }
     // glades: round clearings at a few junctions, well apart
     const glades=[];
-    for(let n=0;n<80&&glades.length<5;n++){const c=nodes[ri(nodes.length)];
-      if(glades.every(o=>Math.hypot(o.x-c.x,o.y-c.y)>11))glades.push({x:c.x,y:c.y,r:2.7+rng()*1.1})}
+    for(let n=0;n<80&&glades.length<4;n++){const c=nodes[ri(nodes.length)];
+      if(glades.every(o=>Math.hypot(o.x-c.x,o.y-c.y)>11))glades.push({x:c.x,y:c.y,r:2.6+rng()*.9})}
     // the warp, and a ragged tree line round the edge
     const ph=[];for(let i=0;i<6;i++)ph.push(rng()*6.28);
     const amp=1.4;
@@ -57,7 +57,7 @@ export function glassLayout({W,H,rng,ri,idx,DIRS}){
     const spots=[];for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++)if(!g[idx(x,y)])spots.push([x,y]);
     for(let i=spots.length-1;i>0;i--){const j=ri(i+1),t=spots[i];spots[i]=spots[j];spots[j]=t}
     for(const [x,y] of spots){
-      if(!clear(x,y)||(!glades.some(c=>Math.hypot(x+.5-c.x,y+.5-c.y)<c.r)&&rng()>.25))continue;
+      if(!clear(x,y)||(!glades.some(c=>Math.hypot(x+.5-c.x,y+.5-c.y)<c.r)&&rng()>.06))continue;
       g[idx(x,y)]=1;
       for(let n=ri(3),cx=x,cy=y;n>0;n--){const d=DIRS[ri(4)],nx=cx+d[0],ny=cy+d[1];   // usually a little grove
         if(nx<2||ny<2||nx>W-3||ny>H-3||g[idx(nx,ny)]||!clear(nx,ny,idx(cx,cy)))break;
@@ -77,7 +77,7 @@ export function glassLayout({W,H,rng,ri,idx,DIRS}){
     const s=rim[ri(Math.min(5,rim.length))],stx=s.x|0,sty=s.y|0;
     // cells: where the shards, the way down and the other things may be
     out={g,stx,sty,cells:open.filter(c=>(c[0]+c[1])%2===0)};
-    if(share>=.52&&share<=.63&&detour(g,W,H,stx,sty,out.cells)>=1.4)break;
+    if(share>=.515&&share<=.6&&detour(g,W,H,stx,sty,out.cells)>=1.4)break;
   }
   return out;
 }
