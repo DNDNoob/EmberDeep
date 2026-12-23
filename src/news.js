@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-23',title:'A door for rivals',body:'A new strange door has turned up, where friends can face off: one side attacks, the other defends, on a choice of battlefields. Your own weapons come with you, and there are ranks to climb. Nobody to challenge? Someone inside will happily take you on.'},
   {date:'2026-12-23',title:'Someone has been fixing up the old cabin',body:'The old cottage in the still wood is gone, and a log cabin stands in its place with the lamps lit. It looks like a fine spot to get in out of the trees. Do wipe your feet.'},
   {date:'2026-12-23',title:'Word gets around the market',body:'The people of the desert market now gossip. The more you talk with someone, the more you learn about them and who they know, and what you do and say there gets passed along. Ask around: some of it could point you to your next job. Your P.H.O.N.E. keeps track of who knows whom.'},
   {date:'2026-12-23',title:'Smoother sailing to the warm place',body:'The game no longer freezes for a few seconds the first time it gets a certain sunny place ready. It runs a little lighter too, and what glitters there glitters better.'},

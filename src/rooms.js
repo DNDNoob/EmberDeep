@@ -235,7 +235,8 @@ class RoomGTAOPass extends GTAOPass {
   overrideVisibility(){
     super.overrideVisibility();
     this.scene.traverseVisible(object=>{
-      if(object.isSprite) object.visible=false;
+      // userData.noAO leaves a group out of this second drawing of the scene: for small moving crowds, to save draw calls
+      if(object.isSprite||object.userData.noAO) object.visible=false;
       if(!object.isMesh) return;
       if(object.userData.noAO){object.visible=false;return}   // far or tiny scenery a room keeps out of the occlusion pass
       const materials=Array.isArray(object.material)?object.material:[object.material];
@@ -250,6 +251,7 @@ export function createRooms(renderer,o0){
   const o=Object.assign({},o0,{say:(...a)=>{if(!A.watching)o0.say(...a)},rumble:(...a)=>{if(!A.watching)o0.rumble(...a)},
     snd:(...a)=>{if(!A.mute)sfx(...a)},tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
     mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)},
+    equipWeapon:id=>!A.watching&&!!o0.equipWeapon?.(id),weaponXp:n=>{if(!A.watching)o0.weaponXp?.(n)},
     // shaders and textures for something a room builds after it opened, against the lights and target it will be drawn with
     compile:(obj,camera,target)=>compileInto(obj,camera,target)});
   // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
