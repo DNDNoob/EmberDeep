@@ -2,10 +2,39 @@
 
 One rigged, skinned human body that 3D NPCs are dressed and shaped from, so every person in the game comes from the same base and
 matches. It is the trial for replacing the five separate ways NPCs are made today (the SDF kit, per-frame primitives, the batched
-toy people, the ranger's primitives and the Wheel's toy person). Ossi, the spice merchant in the desert market, is the first person
-on it; the rest of the market moves over once Ossi looks right, then the other rooms.
+toy people, the ranger's primitives and the Wheel's toy person). There are two bodies on one skeleton: the man (Teb, the lamp seller)
+and the woman (Ossi, the spice seller). The rest of the market moves over once they look right, then the other rooms.
 
-## What ships
+## The woman
+
+`models/npc-woman.glb` (about 2.6 MB, 97k triangles) is the second body, and the better one: what the man below should become. It has
+the same skeleton (MPFB's `game_engine` rig, plus `eye_l` and `eye_r`), so the same motions drive it.
+
+- **Head:** the whole of Google's GNM head, not MPFB's bent to fit: its own eyelids, eyes, teeth and tongue. The face is one of GNM's own
+  samples (`tools/npc-base/gnm-woman-identity.json`), and the morphs `mouthOpen`, `smile`, `blink`, `browsUp` and `pucker` are GNM's
+  expression shapes. A smile's lips are kept together by undoing the parting that comes with it.
+- **Clothes:** robe, tunic, skirt, apron, sash tails and the head wrap's loose end are draped by Blender's cloth simulation while the arms
+  come down to the game's relaxed stance, then taken back to the rest pose through the bones, so they hang as simulated when she stands.
+  The game gets the coarse mesh and the fine mesh's folds as a normal map.
+- **Wound, strung and strapped on:** head wrap (each turn laid over the last), sash, woven trims, beads, brass coins and hoops, belt pouches, slippers.
+- **Hair:** a combed cap at the temples and nape, locks over it, a three-strand braid, lashes.
+- **Textures** are painted in numpy by where each texel sits on the finished figure (pores, laugh lines, brows hair by hair, kohl, cheeks,
+  worn and dusty cloth, spice stains on the apron). Cloth and skin are painted at 0.8 of white, so the recipe's color times 1.25 tints them.
+
+`src/assets/shared-person.js` picks a body with `body:'woman'` or `'man'` (the default). It also lights both: a small painted environment
+map stands in for the glow of the open street in front of a stall, because the market's own lights leave a face under an awning almost
+black, and skin lets a little red light past a shadow's edge.
+
+To rebuild it, set up steps 1 and 2 below, add `scipy`, get the GNM model file (below) and a checkout of https://github.com/google/GNM, then:
+
+```
+GNM_HEAD_NPZ=.../gnm_head.npz GNM_REPO=.../GNM PY=python tools/npc-base/woman/build.sh WORK_DIR
+```
+
+The stages (`s1_body.py` to `s6_export.py`) keep their results in `WORK_DIR/w`, so one can be run again alone. For another woman, change the
+identity file, the dyes in the recipe, and the parts in `s4_wear.py` and `s4h_hair.py`.
+
+## What ships: the man
 
 - `models/npc-base.glb`, about 1.6 MB, loaded at runtime next to `index.html` (like `music/` and `voice/`), so the page itself stays small.
   - Body: about 20k triangles (skin, eyes, teeth, mouth), one 2048 px skin detail map (near white; the recipe's skin color tints it),
@@ -86,7 +115,7 @@ targets and expression units become morphs).
 
 ## Next steps
 
-- A female base from the same build (`gender` 0) with the same skeleton and morph names, so recipes and poses work on both.
-- Longer hair styles (hair cards), and more garments (vests, trousers, boots) from MPFB's helper geometry or hand-made in Blender.
-- A real cloth look needs folds that move: today the folds are sculpted in and the skirt is skinned to the hips and thighs.
+- The man rebuilt the woman's way: the whole GNM head, simulated clothes, hair in locks.
+- More faces, hair styles and garments (vests, trousers, boots) from the same stages, so no two people match.
+- Cloth that moves: today the folds are fixed, and the skirt is skinned to the hips and thighs.
 - Move the other market folk, then the rest of the game's NPCs, onto the base and into the catalog as `shared-person` recipes.

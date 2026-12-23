@@ -259,7 +259,8 @@ def beard_w(p):
     if rz < -0.115 and ry > 0.06: return 0.0                       # not down the neck at the back
     ax = abs(rx)
     if ax < 0.024: top = -0.058                                    # mustache under the nose
-    elif ax < 0.045: top = -0.078                                  # bare cheek beside the nose and mouth
+    elif ax < 0.036: top = -0.058 - (ax - 0.024) / 0.012 * 0.012   # and down round the corners of the mouth into the beard
+    elif ax < 0.045: top = -0.070 - (ax - 0.036) / 0.009 * 0.008   # bare cheek beside the nose and mouth
     else: top = -0.078 + (min(ax, 0.072) - 0.045) / 0.027 * 0.033  # the cheek line rises toward the ear
     if rz > top: return 0.0
     if abs(rx) > 0.075 and ry > 0.06: return 0.0

@@ -7,7 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
-  {date:'2026-12-23',title:'A spice seller with a real face',body:'One merchant in the desert market is trying out a more lifelike look: a real face, eyes that blink, a mouth that moves when they talk, and clothes you can almost feel the weave of. If it works out, the rest of the market will follow.'},
+  {date:'2026-12-23',title:'Real faces in the market',body:'Two sellers in the desert market, one with spices and one with lamps, are trying out a more lifelike look: real faces, eyes that wander and blink, mouths that move when they talk, and clothes with folds in them. If it works out, the rest of the market will follow.'},
   {date:'2026-12-23',title:'The right tool for the job',body:'Behind the door of tiny pieces, bare hands only get you so far now. What you make, and what you make it from, decides what it can do and how long it lasts, and the soft stuff by the water may be worth a second look. The days pass in there now, too, so mind what you carry things in.'},
   {date:'2026-12-23',title:'Mind your step',body:'A certain floor that asks you a question is less patient with people who run past it. Take a moment to think before you cross.'},
   {date:'2026-12-23',title:'A door for rivals',body:'A new strange door has turned up, where friends can face off: one side attacks, the other defends, on a choice of battlefields. Your own weapons come with you, and there are ranks to climb. Nobody to challenge? Someone inside will happily take you on.'},
