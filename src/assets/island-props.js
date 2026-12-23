@@ -137,8 +137,26 @@ export function fale(seed=1){
   for(let k=0;k<4;k++)beam(m,V(-1.5,0.42,-Z+0.10+k*0.125),V(1.5,0.42,-Z+0.10+k*0.125),0.11,0.035,{r,col:PALE});for(const x of [-1.3,0,1.3])for(const z of [-Z+0.14,-Z+0.44])beam(m,V(x,-0.3,z),V(x,0.40,z),0.065,0.065,{r,col:WOOD,up:V(0,0,1)});
   rope(m,V(0,T-0.1,0),V(0,2.62,0),0,0.006,3);lantern(m,V(0,2.62,0),r,1.1);const g=m.build();g.userData.lamps=[[0,2.36,0]];return g;
 }
+// ---- hang glider ---- nose toward -z; the origin is the head of whoever hangs under it. Dressed in sailcloth over a bamboo frame
+export function glider(seed=1){
+  const r=mulberry32(seed*53+9),m=new Mesher(),SPAN=5.1,NOSE=V(0,1.02,-2.25),CREAM=[0.74,0.69,0.58],CORAL=[0.66,0.135,0.075],GOLD=[0.78,0.47,0.085],TEAL=[0.035,0.235,0.255],BAM=[0.50,0.36,0.17];
+  const lead=u=>V(u*SPAN,NOSE.y+0.05+0.42*u*u,NOSE.z+u*3.15-0.20*Math.sin(u*Math.PI)),trail=u=>{const k=u*7,sc=0.10*Math.abs(Math.sin(k*Math.PI));return V(u*SPAN*0.985,NOSE.y-0.02+0.50*u*u,lerp(1.75,NOSE.z+3.55,Math.pow(u,0.62))-sc)};
+  const at=(u,v,s)=>{const a=lead(u),b=trail(u),p=a.lerp(b,v);p.y+=(0.20*(1-0.55*u))*Math.sin(Math.PI*Math.pow(v,0.62))+0.055*Math.sin(u*7*Math.PI)**2*v;p.x*=s;return p},hue=(u,v)=>{const w=u*7,k=Math.floor(w),e=Math.min(w-k,k+1-w);let c=k===0?CREAM:k<3?CORAL:k===3?GOLD:k===4?CREAM:TEAL;if(v<0.10)c=TEAL;return tint(c,(e<0.03||v>0.965?0.72:1)*(0.96+0.06*Math.sin(v*60)))};
+  for(const s of [-1,1]){const N=42,K=12,b=m.count,q=V(),a=V(),d=V();for(let i=0;i<=N;i++)for(let j=0;j<=K;j++){const u=i/N,v=j/K,p=at(u,v,s);a.subVectors(at(Math.min(1,u+0.01),v,s),at(Math.max(0,u-0.01),v,s));d.subVectors(at(u,Math.min(1,v+0.02),s),at(u,Math.max(0,v-0.02),s));q.crossVectors(d,a).normalize();if(q.y<0)q.negate();m.v(p,q,u*5,v*3,hue(u,v),0,v*v*(1.2+u*2),u*9+s,8)}
+    for(let i=0;i<N;i++)for(let j=0;j<K;j++){const k=b+i*(K+1)+j;s>0?m.quad(k,k+1,k+K+2,k+K+1):m.quad(k,k+K+1,k+K+2,k+1)}
+    limb(m,Array.from({length:12},(_,i)=>{const p=lead(i/11);p.x*=s;return p}),t=>0.034*(1-0.3*t),9,{col:(t,a2)=>tint(BAM,0.8+0.25*Math.sin(t*46)**2),kind:4,uk:0.4,vk:1});
+    for(let k=1;k<7;k++){const P=[];for(let i=0;i<=8;i++){const p=at(k/7,0.02+0.96*i/8,s);p.y-=0.012;P.push(p)}limb(m,P,()=>0.010,5,{col:()=>BAM,kind:4})}}
+  const pole=(a,b,R,n=9)=>limb(m,[a,a.clone().lerp(b,0.5),b],()=>R,n,{col:t=>tint(BAM,0.82+0.22*Math.sin(t*31)**2),kind:4,uk:0.4,vk:1}),K0=V(0,NOSE.y-0.03,NOSE.z-0.05),K1=V(0,NOSE.y-0.05,1.95);pole(K0,K1,0.032);
+  {const L=lead(0.52),R=L.clone();R.x*=-1;const c=V(0,NOSE.y+0.03,-0.52);pole(L,c,0.028);pole(R,c,0.028)}
+  // the control bar the pilot holds, laced to the keel
+  const top=V(0,NOSE.y-0.04,-0.62),BL=V(-0.68,-0.64,-1.02),BR=V(0.68,-0.64,-1.02);pole(top,BL,0.017);pole(top,BR,0.017);limb(m,[BL,V(0,-0.655,-1.035),BR],()=>0.016,10,{col:t=>Math.abs(Math.abs(t-0.5)-0.24)<0.10?[0.10,0.055,0.03]:tint(BAM,0.95),kind:4,uk:0.4,vk:1});for(const B of [BL,BR])wrap(m,B.clone().add(V(0,0.02,0)),0.032,4,r,0.016);wrap(m,top.clone().add(V(0,-0.03,0)),0.045,5,r,0.018);
+  for(const B of [BL,BR]){const s=Math.sign(B.x),w=lead(0.52);w.x*=s;for(const p of [K0,K1,w])limb(m,[B,p],()=>0.0035,4,{col:()=>[0.16,0.14,0.12],kind:3})}
+  // streamers at the wing tips
+  for(const s of [-1,1])for(let k=0;k<2;k++)blade(m,V(s*SPAN*0.985,NOSE.y+0.45,NOSE.z+3.45),V(s*0.15,0,1).normalize(),UP,0.7+0.3*k,()=>0.028,8,{droop:0.25,fold:0,col:()=>k?CORAL:GOLD,bend0:0,bend1:0.5,flut:4,phase:k*2+s,kind:8});
+  return m.build();
+}
 export function hangingLantern(){const m=new Mesher();lantern(m,V(),null,1);return m.build()}
-export const ISLAND_PROPS={doorFrame,doorLeaf,jetty,canoe,sundialBase,sundialPlate,fireRing,fale,hangingLantern,hammock:()=>hammock()};
+export const ISLAND_PROPS={doorFrame,doorLeaf,jetty,canoe,sundialBase,sundialPlate,fireRing,fale,glider,hangingLantern,hammock:()=>hammock()};
 export function islandProp(kind,{seed=1}={}){
   const g=new THREE.Group(),m=new THREE.Mesh(ISLAND_PROPS[kind](seed),new THREE.MeshStandardMaterial({vertexColors:true,roughness:0.7,side:THREE.DoubleSide}));m.castShadow=m.receiveShadow=true;g.add(m);g.userData.pose=()=>{};return adaptPose(g,[]);
 }

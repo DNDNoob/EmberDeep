@@ -53,7 +53,9 @@ const hooks={post:false,low:true,ao:false,sta:P,
   createAvatar:()=>{const g=new THREE.Group();g.userData.pose=()=>{};return g},createPeerAvatar:()=>{const g=new THREE.Group();g.userData.pose=()=>{};return g}};
 const rooms=createRooms(renderer,new Proxy(hooks,{get:(t,k)=>k in t?t[k]:(typeof k==='string'?(()=>undefined):undefined)}));
 
-const kinds=Object.keys(DOOR_KINDS).filter(k=>rooms.preloadable(k));
+const all=Object.keys(DOOR_KINDS).filter(k=>rooms.preloadable(k));
+// a room that builds in steps on the graphics card (descriptor `loads`) cannot run on the stub renderer; it is only checked for what it must not do
+const stepped=all.filter(k=>DOOR_KINDS[k].loads),kinds=all.filter(k=>!DOOR_KINDS[k].loads);
 assert.ok(!rooms.preloadable('theater'),'the picture house is built on entry');
 assert.ok(!rooms.preloadable('moose'),'the outpost opts out (its build puts a panel on the page)');
 assert.ok(!rooms.preloadable('built'),'lobby-only rooms are prepared by their station');
@@ -85,6 +87,14 @@ for(const kind of kinds){
   rooms.abort();
   assert.ok(!rooms.active,kind+': left');
 }
+for(const kind of stepped){
+  calls.length=0;rooms.cam.fov=33;
+  const st=rooms.preload(kind,77);
+  assert.ok(st&&st.cur.ready?.then,kind+': hands back a promise while it builds');
+  assert.equal(rooms.cam.fov,33,kind+': the shared camera is left as it was');
+  rooms.dropPreloads();assert.equal(rooms.preloadState(kind,77),'',kind+': can be let go half built');
+  assert.deepEqual(calls.filter(c=>c[0]!=='mob'),[],kind+': nothing reaches the player while it is built');
+}
 // building on the spot still works after a preloaded visit, in the base scene
 rooms.start(kinds[0],()=>{},999);
 assert.ok(rooms.active);rooms.abort();
@@ -114,5 +124,5 @@ for(let i=0;i<100&&!rooms.preloads().some(p=>p.kind===plain[2]);i++)await new Pr
 assert.deepEqual(rooms.preloads().map(p=>p.kind).sort(),[plain[1],plain[2]].sort(),'follows the player and lets the used door go');
 pre.reset();
 assert.equal(rooms.preloads().length,0,'reset lets every room go');
-console.log('door preload ok: '+kinds.length+' rooms build ahead and open as built ('+kinds.join(', ')+')');
+console.log('door preload ok: '+all.length+' rooms build ahead and open as built ('+kinds.join(', ')+')');
 process.exit(0);
