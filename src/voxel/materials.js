@@ -134,7 +134,7 @@ for(const name of ['wood','leaf'])Object.assign(MATERIALS[MAT[name]],{ignite:100
 
 // the material of each element, by symbol
 export const ELEMENT_MATERIAL=ELEMENT_SUBSTANCE;
-Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'steam'},cap:9});
+Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'salt',vent:'steam'},cap:9});
 
 /* ---------- reactions ---------- */
 // Pair rules, checked between a voxel and its six neighbors. When a touches b, with `rate` chances per second, they become `to`[0] and `to`[1].
@@ -171,7 +171,6 @@ R('drySand','fire','wetSand',['fire','sand'],0.6);
 R('rustIron','water','iron',['water','rust'],0.04);
 R('rustSteel','water','steel',['water','rust'],0.008);
 R('dissolve','water','salt',['brine','air'],0.5);
-R('dissolveKCl','water','sylvite',['brine','air'],0.5);
 R('slake','water','quicklime',['air','slakedLime'],1.5,{heat:140});
 R('burnHydrogen','fire','hydrogen',['fire','steam'],9,{spread:true});
 R('burnMethane','fire','methane',['fire','carbonDioxide'],8,{spread:true});

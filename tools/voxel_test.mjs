@@ -2,11 +2,13 @@
 import assert from 'node:assert/strict';
 import {createGrid,LOOSE,THROWN} from '../src/voxel/grid.js';
 import {createSim} from '../src/voxel/sim.js';
-import {MAT,MATERIALS,AIR,ELEMENT_MATERIAL} from '../src/voxel/materials.js';
+import {MAT,MATERIALS,AIR,ELEMENT_MATERIAL,moltenName} from '../src/voxel/materials.js';
 import {ELEMENTS,ELEMENT} from '../src/voxel/chem/elements.js';
 import {buildChunk} from '../src/voxel/mesh.js';
 import {raycast} from '../src/voxel/raycast.js';
 import {createVoxelBody} from '../src/voxel/collide.js';
+import {rulePair,thermalOf,tarnishOf,solutionOf} from '../src/voxel/chem/rules.js';
+import {COMPOUNDS} from '../src/voxel/chem/compounds.js';
 import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
 import {buildValley,createPack,createCrucible,voxelSize,RECIPES,createShaper,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
 import {mulberry32} from '../src/lib/rng.js';
@@ -351,6 +353,124 @@ test('heat takes the parts that melt or burn first from the far end',()=>{
   assert.ok(burning(starter('club','wood')));assert.equal(burning(starter('club','stone')),null);
   const table={};for(const x of ['steel','glass','wood','ice']){const s=blade(x);table[x]={mass:+s.mass.toFixed(2),power:+s.power.toFixed(2),reach:+s.reach.toFixed(2),swing:+s.swing.toFixed(2),hits:s.hits,melts:s.melts,flammable:s.flammable}}
   console.table(table);
+});
+
+/* ---------- reactions by rule ---------- */
+// a stone tank, 6x6 voxels inside, with `under` laid in the bottom and `over` dropped on it
+const tank=(under,over,{seconds=40,seed=51,heat=null,layers=2}={})=>{
+  const G=world(16,16,16);G.fill(4,1,4,12,6,12,MAT.stone);G.fill(5,2,5,11,6,11,AIR);G.recount();
+  if(under)put(G,5,2,5,11,3,11,under);
+  if(over)put(G,5,3,5,11,3+layers,11,over,LOOSE);
+  if(heat!=null)for(let i=0;i<G.n;i++)if(G.ids[i]&&MATERIALS[G.ids[i]].hardness!==Infinity&&G.ids[i]!==MAT.stone){G.temp[i]=heat;G.push(i)}
+  const sim=createSim(G,{seed}),events=run(sim,seconds);
+  return{G,sim,rules:new Set(events.map(e=>e.rule)),has:n=>MAT[n]===undefined?0:tally(G,n)};
+};
+const c=atoms=>combine(atoms).name;
+const settled=(d,label)=>assert.equal(d.sim.pending(),0,label+' still active: '+d.sim.pending());
+test('a soluble salt dissolves into a tinted solution, and boiling it dry leaves the salt',()=>{
+  const cu=c({Cu:1,S:1,O:4}),d=tank(cu,'water');
+  assert.ok(d.rules.has('dissolve_rule'));assert.equal(d.has(cu),0);assert.ok(d.has(solutionOf(cu))>20);settled(d,'solution');
+  assert.equal(MATERIALS[MAT[solutionOf(cu)]].phase,'liquid');
+  const b=tank('brine',null,{heat:400,seconds:2});
+  assert.equal(b.has('brine'),0);assert.ok(b.has('salt')>=30,'salt '+b.has('salt'));run(b.sim,60);settled(b,'dry salt, and what condenses dissolves it again');
+  const k=tank('sylvite','water');
+  assert.ok(k.has('aq:sylvite')>0&&!k.has('brine'),'potassium chloride makes its own solution');
+  assert.ok(tank('sugar','water').rules.has('dissolve_rule'),'sugar dissolves');
+  assert.ok(tank('sodium','brine',{seconds:5}).rules.has('metalWater'),'a solution is water to a reactive metal');
+  const insoluble=tank(c({Ba:1,S:1,O:4}),'water');
+  assert.ok(!insoluble.rules.has('dissolve_rule'));settled(insoluble,'barite');
+});
+test('an estimated salt dissolves too',()=>{
+  const x=combine({Na:3,K:1,Br:4});assert.equal(x.known,false);
+  const d=tank(x.name,'water');assert.ok(d.rules.has('dissolve_rule'),'dissolved');assert.equal(d.has(x.name),0);
+});
+test('reactive metals and hydrides give a hydroxide and hydrogen with water',()=>{
+  const nak=combine({Na:1,K:2}).name;
+  let d=tank(nak,'water');assert.ok(d.rules.has('metalWater'));assert.equal(d.has(nak),0);
+  d=tank('calciumHydride','water',{seconds:6});assert.ok(d.rules.has('hydride'));assert.equal(d.has('calciumHydride'),0);
+  const est=combine({Na:1,Ca:1,H:3});assert.equal(est.known,false);
+  d=tank(est.name,'water');assert.ok(d.rules.has('hydride'),'estimated hydride');
+  d=tank('sodiumOxide','water');assert.ok(d.rules.has('slakeOxide'));assert.equal(d.has('sodiumOxide'),0);
+});
+test('acid meets base, carbonate, metal oxide and metal',()=>{
+  const acid='sulfuricAcid';
+  let d=tank('lye',acid);assert.ok(d.rules.has('neutralize'));assert.ok(d.has('water')>0||d.has(solutionOf(c({Na:2,S:1,O:4})))>0);assert.equal(d.has('lye'),0);
+  d=tank('limestone',acid,{seconds:3});assert.ok(d.rules.has('acidCarbonate'));assert.ok(d.has('carbonDioxide')>0,'fizz');
+  d=tank('copperOxide',acid);assert.ok(d.rules.has('acidOxide'));assert.equal(d.has('copperOxide'),0);
+  d=tank('zinc',acid,{seconds:8});assert.ok(d.rules.has('acidMetal'));assert.equal(d.has('zinc'),0);assert.ok(d.has(c({Zn:1,S:1,O:4}))>0||d.has('aq:'+c({Zn:1,S:1,O:4}))>0);
+  d=tank('copper',acid);assert.ok(!d.rules.has('acidMetal'),'copper is below hydrogen');
+  const est=combine({H:2,Se:1,O:4});assert.equal(est.known,false);
+  d=tank('magnesium',solutionOf(est.name));assert.ok(d.rules.has('acidMetal'),'estimated acid');
+});
+test('an acidic oxide makes an acid with water',()=>{
+  const d=tank('sulfurTrioxide','water');assert.ok(d.rules.has('acidMaking'));assert.ok(d.has('sulfuricAcid')>0);
+});
+test('a more reactive metal takes a less reactive one out of solution',()=>{
+  const cu=solutionOf(c({Cu:1,S:1,O:4}));
+  let d=tank('iron',cu,{layers:1});assert.ok(d.rules.has('displace'));assert.ok(d.has('copper')>10,'copper '+d.has('copper'));assert.equal(d.has(cu),0);settled(d,'displacement');
+  d=tank('silver',cu);assert.ok(!d.rules.has('displace'));settled(d,'silver in copper solution');
+});
+test('iron ore and charcoal in the forge become iron, and so do other metal oxides',()=>{
+  for(const [ore,metal] of [['hematite','iron'],['magnetite','iron'],['copperOxide','copper'],['tinIVOxide','tin']]){
+    const G=forge();put(G,12,2,12,15,3,15,ore);put(G,12,3,12,15,5,15,'charcoal',LOOSE);
+    run(createSim(G,{seed:52}),60);
+    assert.ok(tally(G,metal)+(MAT[moltenName(metal)]===undefined?0:tally(G,moltenName(metal)))>0,ore+' -> '+metal);
+  }
+  const G=forge();put(G,12,2,12,15,3,15,'alumina');put(G,12,3,12,15,5,15,'charcoal',LOOSE);
+  run(createSim(G,{seed:53}),30);assert.equal(tally(G,'aluminum')+tally(G,'moltenAluminum'),0,'alumina holds on');
+});
+test('carbonates and hydroxides break down with heat',()=>{
+  let d=tank('magnesite',null,{heat:600,seconds:8});assert.ok(d.has('magnesia')>20,'magnesia '+d.has('magnesia'));
+  d=tank('copperHydroxide',null,{heat:400,seconds:8});assert.ok(d.has('copperOxide')>20);
+  d=tank('blueVitriol',null,{heat:200,seconds:8});assert.ok(d.has('dryCopperSulfate')>20,'dried');
+  const est=combine({Ni:1,Co:1,C:2,O:6});assert.equal(est.known,false);
+  d=tank(est.name,null,{heat:600,seconds:8});assert.equal(d.has(est.name),0,'estimated carbonate');
+  d=tank('sodaAsh',null,{heat:400,seconds:8});assert.equal(d.has('sodiumOxide'),0,'soda holds');
+});
+test('bare metal tarnishes slowly without staying awake',()=>{
+  const G=world(16,12,16);put(G,4,1,4,10,3,10,'sodium');put(G,11,1,11,14,2,14,'gold');
+  const sim=createSim(G,{seed:54});run(sim,3);assert.equal(sim.pending(),0,'metal at rest sleeps');
+  run(sim,120);assert.ok(tally(G,'sodiumOxide')>10,'oxide '+tally(G,'sodiumOxide'));assert.equal(tally(G,'gold'),9);assert.equal(sim.pending(),0);
+});
+test('what burns leaves its oxide',()=>{
+  const G=world();G.fill(13,1,13,19,4,19,MAT.stone);G.fill(14,1,14,18,4,18,AIR);G.recount();put(G,14,1,14,18,2,18,'ethanol');put(G,14,2,14,18,3,18,'fire');
+  const events=run(createSim(G,{seed:55}),12);
+  assert.ok(events.some(e=>e.rule==='burn_rule'),'ethanol burns by rule');assert.ok(tally(G,'ethanol')<6,'ethanol left '+tally(G,'ethanol'));assert.ok(tally(G,'carbonDioxide')>0||events.filter(e=>e.rule==='burn_rule').length>4,'it burns away');
+});
+test('a hand-made reaction wins over the rules',()=>{
+  const d=tank('sodium','water');assert.ok(d.rules.has('fizz_sodium')&&!d.rules.has('metalWater'));
+  assert.ok(tank('quicklime','water').rules.has('slake'));
+});
+test('any two materials react or do not, without trouble, and the list stays bounded',()=>{
+  const before=MATERIALS.length,rng=mulberry32(61),seen={};let rules=0;
+  const check=(a,b)=>{
+    const p=rulePair(a,b);
+    assert.equal(rulePair(a,b),p,'cached');
+    if(!p)return;
+    rules++;seen[p.r.id]=(seen[p.r.id]||0)+1;
+    for(const n of p.r.to){const m=MATERIALS[MAT[n]];assert.ok(m,n);assert.ok(!Number.isNaN(m.density)&&!Number.isNaN(m.hardness),n)}
+    assert.ok(Number.isFinite(p.r.rate)&&(p.r.minT==null||Number.isFinite(p.r.minT)));
+  };
+  const probe=id=>{const t=thermalOf(id),d=tarnishOf(id);if(t)assert.ok(Number.isFinite(t.at)&&MAT[t.to]!==undefined&&MAT[t.vent]!==undefined);if(d)assert.ok(MAT[d.to]!==undefined&&d.rate>0)};
+  for(const a of ELEMENTS)for(const b of ELEMENTS){
+    const r=combine(a===b?{[a.symbol]:2}:{[a.symbol]:1,[b.symbol]:1});
+    check(r.id,MAT[ELEMENT_MATERIAL[a.symbol]]);check(r.id,MAT.water);check(r.id,MAT.sulfuricAcid);check(MAT[ELEMENT_MATERIAL[a.symbol]],MAT[ELEMENT_MATERIAL[b.symbol]]);
+    probe(r.id);
+  }
+  // random compounds: everything listed, plus estimates of common elements
+  const listed=Object.keys(COMPOUNDS).filter(k=>MAT[k]!==undefined).map(k=>MAT[k]),pick=list=>list[rng()*list.length|0];
+  const common=['H','C','N','O','Na','Mg','Al','Si','P','S','Cl','K','Ca','Fe','Cu','Zn','Br','Ag','Ba','Pb'];
+  for(let k=0;k<1500;k++){const atoms={};for(let q=2+rng()*2|0;q>0;q--)atoms[pick(common)]=1+rng()*4|0;listed.push(combine(atoms).id)}
+  for(let k=0;k<6000;k++){
+    const a=pick(listed),b=pick(listed);check(a,b);check(a,MAT.water);probe(a);
+    // and one step on: what came out, against something else
+    const p=rulePair(a,b);if(p)for(const n of p.r.to){check(MAT[n],MAT.water);check(MAT[n],pick(listed))}
+  }
+  for(const a of listed)for(const b of ['sulfuricAcid','lye','charcoal','fire'])check(a,MAT[b]);
+  const solutions=MATERIALS.filter(m=>m.solute).map(m=>MAT[m.name]);
+  for(let k=0;k<3000;k++){check(pick(solutions),pick(listed));check(pick(solutions),MAT[ELEMENT_MATERIAL[pick(common)]])}
+  assert.ok(MATERIALS.length<ID_LIMIT);
+  console.log(`    ${rules} pairs react; materials ${before} -> ${MATERIALS.length}; by rule: ${Object.entries(seen).map(([k,v])=>k+' '+v).join(', ')}`);
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----

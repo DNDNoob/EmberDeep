@@ -11,6 +11,7 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `chem/compounds.js` | substances (minerals, rocks, metals, gases, made things) and the entry for every element |
 | `chem/elements.js` | the periodic table, all 118, data only, and where each sits on the wall chart |
 | `chem/combine.js` | any combination of elements -> a material, known or estimated; `atomsOf` a handful |
+| `chem/rules.js` | reactions by rule, solutions, breaking down with heat, tarnish |
 | `grid.js` | typed arrays (material, flags, life timer, temperature), the active set, dirty chunks, carving, the support pass |
 | `sim.js` | the cellular automaton: falling, flowing, rising, reacting, heating, melting, burning out |
 | `mesh.js` | 16³ chunk meshes: visible faces, greedy merging, corner shading, per-voxel speckle |
@@ -51,6 +52,41 @@ matter, quenching, rust, salt dissolving, slaking lime, burning hydrogen and met
 metals in water (lithium fizzes, sodium pops into flame, potassium, rubidium and cesium burn; calcium, strontium and barium bubble slowly). Water
 standing on mud works its way down into dry soil (`wick`).
 
+## Reactions by rule
+
+`chem/rules.js` gives every material with a formula (or an alloy recipe) its **classes** from its composition, so estimated compounds react too.
+`sim.js` asks it about a pair only when the hand-made table has no row: **hand-made reactions win**. A pair is worked out once and remembered, "nothing"
+included (`rulePair`); classes are computed the first time a material is looked at (`chemOf`). Vapors, mixes, slag, radioactive and fleeting materials,
+rocks and soils have none.
+
+| class | what it is | with | becomes |
+| --- | --- | --- | --- |
+| soluble salt, alkali or barium hydroxide, acid, ammonia, sugar and the like | textbook solubility: Na, K, Li, Rb, Cs and ammonium salts, nitrates, acetates; halides but Ag, Pb, Hg, Au, Pt; sulfates but Ba, Sr, Pb, Ca, Ag | water | a tinted **solution** (`aq:<substance>`, salt's is the old `brine`) and air; boiled (105 °C) it leaves the substance and a puff of steam (a dissolved gas just goes) |
+| water-reactive metal (alloys and estimates with 30% or more alkali or alkaline earth; the elements keep their hand rules) | | water or a solution | hydroxide and hydrogen |
+| hydride (s-block, Mg, Al) | | water or a solution | hydroxide and hydrogen |
+| alkali or alkaline earth oxide | | water or a solution | hydroxide |
+| acidic oxide (SO2, SO3, NO2, N2O5, P2O5, P2O3, B2O3, SeO2) | | water; a hydroxide or ammonia (CO2 too) | its acid; a salt |
+| acid (the listed ones, and estimates of hydrogen + a nonmetal + oxygen); it must be liquid, gas or dissolved | | hydroxide or ammonia / carbonate / metal oxide / metal above hydrogen | salt and water / salt and CO2 / salt and water / salt and hydrogen |
+| metal in solution (a salt of one metal) | a metal above it in the activity series | | the metal comes out (and drops), the other goes into solution |
+| metal oxide of a metal at or below manganese | carbon (charcoal, coal, graphite, carbon monoxide) at 900 °C, glowing coal at 780 °C | | the metal and CO2 (hematite keeps its hand rows) |
+| flame-burning fuel | fire or an ember | | its oxide (CO2, SO2, P2O5, B2O3, quartz, steam, a metal oxide) and fire |
+
+Heat also **breaks down** carbonates (to the oxide and CO2: 350 °C, alkaline earths 850 °C), hydroxides (oxide and steam: 220 / 550 °C), alkali
+bicarbonates (200 °C) and crystals holding water (120 °C). Alkali carbonates and hydroxides melt instead. A handbook melting point or a hand-written
+`breaks` wins; an estimated compound's guessed melting point does not (`thermalOf`).
+
+**Tarnish** (`tarnishOf`): bare Na, K, Rb, Cs, Li, Ba, Sr, Ca, Mg, La, Ce, Nd, Al, Pb, Cu and Ag slowly grow a skin where air touches them, faster the
+more reactive, and only where the skin is a solid. It is far too slow for the active set, so the sim remembers up to 2000 such voxels it has seen and
+looks at them once a second; the rest of the world stays asleep. Iron and steel rust in water by their hand rows.
+
+A colored solution is a hair lighter than water so it rises to where it can be seen (only liquid faces against air are drawn). Real ones are denser.
+
+**What does not balance.** One voxel becomes one voxel: a salt and a water make one voxel of solution, a neutralization gives one voxel of salt and one
+of water whatever the formulas say, a burning voxel gives at most one of oxide, and in reduction and displacement the spare anion simply goes. A salt's
+formula is balanced by charge, taking the metal's charge from what it came out of (Fe2O3 gives iron(III) salts), else a usual one. A mixed oxide gives
+up only the metals carbon can take. Products come from `combine()` and solutions add at most one material per substance, so nothing grows without
+end (and `ID_LIMIT` still caps it).
+
 ## The elements
 
 `chem/elements.js` holds Z, symbol, name, atomic mass, density, melting and boiling points, Pauling electronegativity, family, common oxidation states
@@ -88,6 +124,18 @@ the order a session made them, so **do not save or send them**; send the composi
 
 `atomsOf(name)` is what one handful puts in a crucible: one atom of an element, one formula unit of a compound, an alloy scaled to about a dozen atoms,
 or `null` for rocks, soils and other blends.
+
+## More compounds
+
+`chem/more-compounds.js` holds 426 more compounds (oxides, sulfides, halides, nitrides, carbides, hydrides, hydroxides, carbonates, sulfates, nitrates,
+phosphates, minerals, acids, simple organics) and 37 alloy ranges, one row each. `compounds.js` adds them after the elements, so earlier material ids
+do not move. Each formula is what that bare atom ratio stands for.
+
+Melting points, boiling points and densities were compared by script with the `chemicals` Python package (1.5.2; a scratch environment, not a
+dependency). 693 values agree; 159 it does not have; 15 differ and the handbook value was kept, because the package's looks wrong or belongs to another
+form (PbO and Bi2O3 densities, NiS density, hydrogen chloride's melting point and the like). `-` means the substance breaks down first, has no single
+value, or nothing confirmed one. Explosives, weapons and their listed precursors, drugs and notorious poisons have no entry (carbon monoxide does, as
+the everyday product of poor burning); those compositions get the generic estimate.
 
 ## The valley's chart and crucible
 
@@ -176,6 +224,7 @@ chunks.all();                                  // first build
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
 - Made things are not saved and not sent to other players. An object that is thrown keeps flying as blocks only visually; it lands on the facing you have then.
 - A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.
-- Estimated compounds have no reactions of their own; an alkali metal inside a compound does not fizz.
+- Reactions by rule have no sound of their own beyond what the room already plays for burning and boiling; fizzing is silent.
+- Acids do not etch rock: stone, concrete and other blends have no formula, so no classes (limestone, calcite, marble and chalk do fizz).
 - Liquids have no pressure through U-bends; loose solids fall voxel by voxel, not as one rigid piece.
 - Sim and meshing run on the main thread; finer voxels would want a worker.
