@@ -17,7 +17,7 @@ function sync(){
     bucketOf.push(m.faint?FAINT:m.glow?GLOW:m.clear?CLEAR:SOLID);
     hides.push(i!==AIR&&!m.clear);   // a neighbor that fully covers the face against it
     // speckled rock takes its color from the shader, so its faces carry only the shading
-    RGB.push(m.grain?[new THREE.Color(0xffffff),new THREE.Color(0xffffff)]:[new THREE.Color(m.color),new THREE.Color(m.top)]);
+    RGB.push(m.grain===1?[new THREE.Color(0xffffff),new THREE.Color(0xffffff)]:[new THREE.Color(m.color),new THREE.Color(m.top)]);
   }
 }
 const SHADE=[0.95,0.9,1.0,0.62,0.88,0.84];   // +x -x +y -y +z -z
@@ -129,14 +129,23 @@ function speckle(material,vs){
       .replace('#include <begin_vertex>','#include <begin_vertex>\nvJit=jit;vFx=fx;vCell=(position-normal*uVox*0.5)/uVox;vSpot=position-normal*0.003;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying float vJit;varying vec2 vFx;varying vec3 vCell;varying vec3 vSpot;\n${HASH31}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
-if(vFx.x>0.5){
+if(vFx.x>1.5){
+  // brick courses with pale mortar, staggered
+  bool flatTop=abs(normalize(cross(dFdx(vSpot),dFdy(vSpot))).y)>0.5;   // seen from above, the courses run east-west
+  float course=flatTop?vSpot.z/0.125:vSpot.y/0.125,row=floor(course),run=(flatTop?vSpot.x:vSpot.x+vSpot.z)/0.25+row*0.5;
+  if(fract(course)<0.13||fract(run)<0.07)diffuseColor.rgb=diffuseColor.rgb*0.5+${hex(0x8a8078)}*0.4;
+  else diffuseColor.rgb*=0.86+0.28*hash31(vec3(floor(run),row,3.0));
+}else if(vFx.x>0.5){
   float g=hash31(mod(floor(vSpot/0.045),97.0)+11.0);
-  diffuseColor.rgb*=g<0.34?${hex(0xd2ccc4)}:g<0.89?${hex(0xb8968a)}:${hex(0x645c58)};
+  vec3 stone=g<0.3?${hex(0xc2bcb4)}:g<0.9?${hex(0xac9086)}:${hex(0x746a66)};
+  // far off, the crystals are smaller than a pixel: blend to their average instead of sparkling
+  vec3 w=fwidth(vSpot/0.045);
+  diffuseColor.rgb*=mix(stone,${hex(0xaf978f)},clamp(max(w.x,max(w.y,w.z))*1.3-0.35,0.0,1.0));
 }
 diffuseColor.rgb*=1.0+(hash31(mod(floor(vCell+0.001),97.0))-0.5)*2.0*vJit;`)
       .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vFx.y;');
   };
-  material.customProgramCacheKey=()=>'voxelSpeckle2';
+  material.customProgramCacheKey=()=>'voxelSpeckle3';
   return material;
 }
 

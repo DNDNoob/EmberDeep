@@ -129,3 +129,15 @@ export const ELEMENT=Object.fromEntries(ELEMENTS.map(e=>[e.symbol,e]));
 export const METALS=new Set(['alkali','alkaline','transition','post-transition','lanthanide','actinide']);
 export const isMetal=e=>METALS.has(e.category);
 export const radioactive=e=>e.z===43||e.z===61||e.z>=84;
+// where element z sits on the wall chart: [column 0..17, row]. The lanthanides and actinides have two rows of their own below (7.5 and 8.5).
+export function tableSpot(z){
+  if(z>=57&&z<=71)return[z-55,7.5];
+  if(z>=89&&z<=103)return[z-87,8.5];
+  const start=[1,3,11,19,37,55,87];
+  let p=6;while(z<start[p])p--;
+  const k=z-start[p];
+  if(p===0)return[k?17:0,0];
+  if(p<3)return[k<2?k:k+10,p];
+  if(p<5)return[k,p];
+  return[k<2?k:k-14,p];
+}

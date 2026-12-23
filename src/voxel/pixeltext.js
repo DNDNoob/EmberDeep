@@ -7,11 +7,14 @@ const GLYPHS={
   ' ':'00000',':':'02020','-':'00700','+':'02720','/':'11244','>':'42124','<':'12421','.':'00002','?':'61202','!':'22202',
   '↑':'27222','↓':'22272','←':'24742','→':'21712',
 };
+// small letters, for element symbols and formulas (CO is not Co): used with {keepCase:true}
+const SMALL={a:'03553',b:'46556',c:'03443',d:'13553',e:'02563',f:'12722',g:'35316',h:'46555',i:'20222',k:'45665',l:'62227',m:'05775',
+  n:'06555',o:'02552',p:'65564',r:'05644',s:'03636',t:'27223',u:'05553',v:'05552',y:'55316'};
 export const pixelWidth=(text,scale=1)=>Math.max(0,text.length*4-1)*scale;
-export function pixelText(g,text,x,y,{scale=1,color='#fff'}={}){
+export function pixelText(g,text,x,y,{scale=1,color='#fff',keepCase=false}={}){
   g.fillStyle=color;
-  [...String(text).toUpperCase()].forEach((ch,i)=>{
-    const rows=GLYPHS[ch]||GLYPHS['?'];
+  [...String(text)].forEach((ch,i)=>{
+    const rows=keepCase&&SMALL[ch]||GLYPHS[ch.toUpperCase()]||GLYPHS['?'];
     for(let r=0;r<5;r++){const bits=+rows[r];for(let c=0;c<3;c++)if(bits&(4>>c))g.fillRect(x+(i*4+c)*scale,y+r*scale,scale,scale)}
   });
 }

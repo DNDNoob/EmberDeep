@@ -7,7 +7,8 @@ import {ELEMENTS,ELEMENT} from '../src/voxel/chem/elements.js';
 import {buildChunk} from '../src/voxel/mesh.js';
 import {raycast} from '../src/voxel/raycast.js';
 import {createVoxelBody} from '../src/voxel/collide.js';
-import {buildValley,createPack,voxelSize,RECIPES,CLUB_HITS,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
+import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
+import {buildValley,createPack,createCrucible,voxelSize,RECIPES,CLUB_HITS,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
 import {mulberry32} from '../src/lib/rng.js';
 
 const VS=0.25;
@@ -214,6 +215,60 @@ const dropped=name=>{
 test('alkali metals fizz or burn in water, and iron does not',()=>{
   for(const name of ['lithium','sodium','potassium','cesium']){const d=dropped(name);assert.ok(d.rules.has('fizz_'+name),name);assert.equal(tally(d.G,name),0,name)}
   assert.ok(![...dropped('iron').rules].some(r=>r.startsWith('fizz')));
+});
+
+/* ---------- any combination ---------- */
+test('known compositions resolve to the known substance, at any multiple and in any order',()=>{
+  for(const [atoms,name] of [[{H:2,O:1},'water'],[{Na:1,Cl:1},'salt'],[{Si:1,O:2},'quartz'],[{Fe:2,O:3},'hematite'],[{O:6,Fe:4},'hematite'],
+    [{Cu:9,Sn:1},'bronze'],[{Fe:12,C:1},'steel'],[{H:4},'hydrogen'],[{C:1},'graphite']]){
+    const r=combine(atoms);assert.equal(r.name,name,JSON.stringify(atoms));assert.equal(r.known,true);assert.equal(r.id,MAT[name]);
+  }
+});
+test('an unusual combination is estimated, and the same every time',()=>{
+  const a=combine({Ti:1,Se:3,Na:2}),n=MATERIALS.length,b=combine({Na:4,Se:6,Ti:2});
+  assert.equal(a.known,false);assert.equal(b,a);assert.equal(MATERIALS.length,n,'registered once');
+  assert.equal(a.formula,'Na2TiSe3');assert.equal(a.bondType,'ionic');assert.equal(MATERIALS[a.id].known,false);
+  for(const k of ['density','melt','boil'])assert.ok(Number.isFinite(a[k]),k);
+  assert.equal(combine({Fe:1,Cu:1}).bondType,'metallic');assert.equal(combine({C:2,H:6}).bondType,'molecular');
+  assert.equal(combine({Xe:1,F:4}).mix,false);
+});
+test('what cannot bond comes out as a mix',()=>{
+  for(const atoms of [{He:1,O:1},{He:1,Fe:2},{Ne:1,Ar:1},{Xe:1,Fe:1}]){
+    const r=combine(atoms);assert.ok(r.mix&&!r.known&&r.bondType==='none',JSON.stringify(atoms));
+  }
+});
+test('every pair of the 118 elements combines',()=>{
+  for(const a of ELEMENTS)for(const b of ELEMENTS){
+    const r=combine(a===b?{[a.symbol]:2}:{[a.symbol]:1,[b.symbol]:1}),m=MATERIALS[r.id];
+    assert.ok(r.label&&r.formula&&typeof r.known==='boolean'&&m,a.symbol+b.symbol);
+    for(const v of [r.density,r.melt,r.boil,r.color,m.density,m.hardness,m.bond,m.slide])assert.ok(v==null||!Number.isNaN(v),a.symbol+b.symbol);
+    assert.ok(Number.isFinite(r.density)&&Number.isFinite(m.density),a.symbol+b.symbol);
+  }
+  assert.ok(MATERIALS.length<ID_LIMIT,'ids used '+MATERIALS.length);
+});
+test('near the id limit new combinations come out as slag instead of breaking',()=>{
+  const n=MATERIALS.length;
+  const a=combine({U:3,Pu:2,Ni:7},{limit:n}),b=combine({U:5,Pu:2,Ni:7},{limit:n});
+  assert.ok(a.name==='slag'&&b.name==='slag'&&!a.known);assert.equal(MATERIALS.length,n+1,'one slag');
+  assert.equal(combine({H:2,O:1},{limit:n}).name,'water');
+  assert.equal(combine({U:3,Pu:2,Ni:7}).known,false);
+});
+test('the crucible takes handfuls, fuses them and gives them back',()=>{
+  const P=createPack(),C=createCrucible(),give=(name,n)=>{P.add(name,n);P.selected=name};
+  give('hydrogen',2);assert.ok(C.add(P));assert.ok(C.add(P));assert.ok(!C.add(P),'none left');
+  assert.equal(C.fuse(createPack())?.name,'hydrogen');
+  give('hydrogen',2);C.add(P);C.add(P);give('oxygen',1);C.add(P);assert.equal(C.formula(),'H2O');
+  assert.equal(C.fuse(P).name,'water');assert.equal(P.selected,'water');assert.equal(P.have('water'),3);assert.equal(C.held.length,0);
+  assert.ok(C.add(P));assert.equal(C.formula(),'H2O','a carried compound adds its formula');
+  assert.equal(C.fuse(P),null,'one handful is nothing to fuse');
+  assert.ok(C.empty(P));assert.equal(P.have('water'),3);
+  give('dirt',1);assert.ok(!C.add(P),'soil has no formula');
+  assert.deepEqual(atomsOf('firewood'),atomsOf('wood'));assert.deepEqual(atomsOf('steel'),{Fe:12,C:1});
+});
+test('a fused material behaves in the world and comes to rest',()=>{
+  const r=combine({K:2,S:1,O:4}),G=world(),sim=createSim(G,{seed:41});
+  put(G,12,6,12,16,8,16,r.name,LOOSE);run(sim,20);
+  assert.equal(tally(G,r.name),32);assert.equal(sim.pending(),0);
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----

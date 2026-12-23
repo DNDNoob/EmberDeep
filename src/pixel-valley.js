@@ -2,6 +2,7 @@
 // the pack of supplies the player carries, and the workbench recipes. No THREE here, so tools/voxel_test.mjs runs it in Node.
 import {createGrid} from './voxel/grid.js';
 import {MATERIALS,MAT,AIR} from './voxel/materials.js';
+import {combine,atomsOf,formulaOf} from './voxel/chem/combine.js';
 import {mulberry32} from './lib/rng.js';
 import {smoothstep,TAU} from './lib/math.js';
 
@@ -13,6 +14,8 @@ export const LAYOUT={
   exit:{x:0,z:-10.2},
   bench:{x:2.6,z:6.6},
   forge:{x:-2.7,z:7.1},
+  table:{x:5.7,z:7.6},      // the periodic table wall, facing west
+  crucible:{x:4,z:5.2},     // facing south, toward the arrival side
   pond:{x:4.6,z:-3.6,r:2.3},
   sand:{x:-3.4,z:-5.8,r:2},
   dirt:{x:0.9,z:-2.8,r:1.5},
@@ -40,7 +43,8 @@ export function buildValley(vs,seed=7){
     return(n(i,j)*(1-a)+n(i+1,j)*a)*(1-b)+(n(i,j+1)*(1-a)+n(i+1,j+1)*a)*b;
   };
   const dist=(x,z,p)=>Math.hypot(x-p.x,z-p.z);
-  const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.forge),dist(x,z,L.pond)-L.pond.r));
+  const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.forge),dist(x,z,L.pond)-L.pond.r,
+    dist(x,z,L.crucible),Math.hypot(x-L.table.x,Math.max(0,Math.abs(z-L.table.z)-1.9))));
   const heightAt=(x,z)=>{
     const edge=Math.max(Math.abs(x),Math.abs(z)),rim=smoothstep(9.6,11.8,edge)*(1.6+noise(z,x)*1.4)*smoothstep(1.2,3,Math.min(dist(x,z,L.entrance),dist(x,z,L.exit)));
     return GROUND+(noise(x,z)-0.45)*0.7*flat(x,z)+rim;
@@ -71,8 +75,9 @@ export function buildValley(vs,seed=7){
       const wx=G.ox+(x+0.5)*vs,wz=G.oz+(z+0.5)*vs;
       if(Math.max(Math.abs(wx),Math.abs(wz))<9.4)continue;
       const high=at(x,z),low=Math.min(x?at(x-1,z):high,x<sx-1?at(x+1,z):high,z?at(x,z-1):high,z<sz-1?at(x,z+1):high);
-      const rocky=noise(wx*2.6+3,wz*2.6-5)>0.6;
       for(let y=Math.max(bedrock,Math.min(low,high));y<=high;y++){
+        // patches of bare rock that wander with height (noise() only covers the valley's own span, so keep inside it)
+        const rocky=noise(wx*0.9+3*Math.sin(y*vs*2.6),wz*0.9+3*Math.cos(y*vs*1.9))>0.62;
         const i=x+sx*(z+sz*y);
         if(ids[i]===MAT.dirt||ids[i]===MAT.grass)ids[i]=rocky?MAT.stone:MAT.grass;
       }
@@ -145,6 +150,9 @@ export function buildValley(vs,seed=7){
   doorway(L.entrance,false);doorway(L.exit,true);
   // the workbench stands on a footing that cannot be dug out from under it
   block(L.bench.x-0.75,0,L.bench.z-0.4,L.bench.x+0.75,GROUND,L.bench.z+0.4,MAT.doorframe);
+  // ...and so do the crucible and the posts of the chart
+  block(L.crucible.x-0.45,0,L.crucible.z-0.45,L.crucible.x+0.45,GROUND,L.crucible.z+0.45,MAT.doorframe);
+  for(const side of [-1.87,1.87])block(L.table.x-0.1,0,L.table.z+side-0.12,L.table.x+0.2,GROUND,L.table.z+side+0.12,MAT.doorframe);
   // the forge: a fire bed far hotter than burning wood, sunk in a firebrick surround that cannot be broken
   {const f=L.forge,w=0.55,t=Math.max(vs,0.25),g=GROUND;
     block(f.x-w-t,g-0.5,f.z-w-t,f.x+w+t,g+0.75,f.z+w+t,MAT.firebrick);
@@ -186,4 +194,35 @@ export function createPack(){
     return true;
   };
   return P;
+}
+
+/* ---------- the crucible ---------- */
+export const CRUCIBLE_CAP=40;   // atoms
+// Handfuls go in one at a time (an element is one atom, a compound its formula) and come out, fused, as the same number of handfuls.
+export function createCrucible(){
+  const C={atoms:{},held:[],result:null};
+  const total=a=>Object.values(a).reduce((v,n)=>v+n,0);
+  const clear=()=>{C.atoms={};C.held.length=0};
+  C.formula=()=>formulaOf(Object.entries(C.atoms));
+  C.add=pack=>{
+    const name=pack.selected,a=name&&atomsOf(name);
+    if(!a||pack.have(name)<0.999||total(C.atoms)+total(a)>CRUCIBLE_CAP)return false;
+    pack.take(name,1);C.held.push(name);C.result=null;
+    for(const [s,n] of Object.entries(a))C.atoms[s]=(C.atoms[s]||0)+n;
+    return true;
+  };
+  C.fuse=pack=>{
+    if(C.held.length<2)return null;
+    const r=combine(C.atoms),n=C.held.length;
+    clear();C.result=r;
+    pack.add(r.name,n);pack.selected=r.name;
+    return r;
+  };
+  C.empty=pack=>{
+    for(const name of C.held)pack.add(name,1);
+    const had=C.held.length>0||!!C.result;
+    clear();C.result=null;
+    return had;
+  };
+  return C;
 }

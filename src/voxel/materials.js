@@ -14,7 +14,7 @@
 //   heat      it is a heat source at this temperature (heatRate: how hard it drives its neighbors)
 //   temp      the temperature a new voxel of it starts at (else room temperature)
 //   cap       how much heat it takes to warm it (water takes a great deal, so a flame does not boil a pool away)
-//   glow      drawn unlit; emit: lit, plus a little light of its own; clear/faint: drawn see-through / barely there; grain: mineral speckle
+//   glow      drawn unlit; emit: lit, plus a little light of its own; clear/faint: drawn see-through / barely there; grain: 1 mineral speckle, 2 brick courses
 import {COMPOUNDS,ELEMENT_SUBSTANCE} from './chem/compounds.js';
 import {derive,gripProps,phaseAt,ROOM_T} from './chem/bonds.js';
 
@@ -66,8 +66,8 @@ M('doorframe',0x8d6a42,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0
 M('doorleaf',0x4a2c5a,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,jitter:0.3});
 M('doorknob',0xffd56a,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,glow:true,jitter:0.1});
 // the forge: a bed far hotter than a wood fire, in a lining that takes no heat
-M('forgeBed',0xff7a1e,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,glow:true,jitter:0.45,heat:2000,heatRate:4,temp:2000});
-M('firebrick',0x8a4a38,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,jitter:0.3});
+M('forgeBed',0xa8300c,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,glow:true,jitter:0.75,heat:2000,heatRate:4,temp:2000});
+M('firebrick',0x84483a,{phase:'solid',density:9,hardness:Infinity,bond:9,slide:0,yields:null,jitter:0.1,grain:2});
 // glowing fuel that is not wood: water puts it out to charcoal
 register('glowingCoal',{color:0xd9541f,...G('contact',{slide:0.5}),density:0.7,sub:'charcoal',life:[3,6],expire:[['ash',0.4]],glow:true,yields:'charcoal',jitter:0.6,heat:800,heatRate:1.5,temp:800,label:'Glowing coal'});
 

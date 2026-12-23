@@ -1,10 +1,12 @@
-// Props made of little cubes, for voxel scenes: a workbench with a recipe board, a knobbly wooden club, and the heap of supply held in a hand.
+// Props made of little cubes, for voxel scenes: a workbench with a recipe board, a knobbly wooden club, the heap of supply held in a hand, a
+// periodic table wall and a crucible.
 import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
 import {batch} from '../lib/batch.js';
 import {adaptPose} from '../lib/anim.js';
 import {mulberry32} from '../lib/rng.js';
 import {pixelText,pixelWidth} from '../voxel/pixeltext.js';
+import {ELEMENTS,tableSpot} from '../voxel/chem/elements.js';
 
 // paint a box as a stack of cubes of edge `c`, each a slightly different shade
 function cubes(b,rng,hex,x,y,z,w,h,d,c){
@@ -90,6 +92,155 @@ export function voxelHandfulModel(){
     for(let i=0;i<N;i++)heap.setColorAt(i,col.setHex(hex).multiplyScalar(0.8+r()*0.4));
     heap.count=n;if(heap.instanceColor)heap.instanceColor.needsUpdate=true;
   };
+  g.userData.pose=()=>{};
+  return adaptPose(g,[]);
+}
+
+// a flat pixel-art screen of w x h pixels, `wide` meters across. Returns the mesh and paint(draw), which redraws it (nothing in Node).
+function screen(w,h,wide,{smooth=false}={}){
+  const canvas=typeof document==='undefined'?null:document.createElement('canvas');
+  let map=null;
+  if(canvas){
+    canvas.width=w;canvas.height=h;map=new THREE.CanvasTexture(canvas);
+    map.magFilter=THREE.NearestFilter;map.colorSpace=THREE.SRGBColorSpace;
+    // a big chart seen at a slant or from across the valley would sparkle without mipmaps
+    if(smooth){map.minFilter=THREE.LinearMipmapLinearFilter;map.anisotropy=4}else{map.minFilter=THREE.NearestFilter;map.generateMipmaps=false}
+  }
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(wide,wide*h/w),mats.glow({unique:true,map,color:canvas?0xdddddd:0x3a2616}));
+  const paint=draw=>{if(!canvas)return;draw(canvas.getContext('2d'));map.needsUpdate=true};
+  return{mesh,paint,w,h,wide,tall:wide*h/w};
+}
+// where a world ray meets a screen's front: {dist, x, y} in its pixels, or null
+const local={o:new THREE.Vector3(),d:new THREE.Vector3(),q:new THREE.Quaternion()};
+function onScreen(s,origin,dir){
+  s.mesh.updateWorldMatrix(true,false);
+  const o=s.mesh.worldToLocal(local.o.copy(origin)),d=local.d.copy(dir).applyQuaternion(s.mesh.getWorldQuaternion(local.q).invert());
+  if(d.z>=-1e-4||o.z<=0)return null;
+  const t=-o.z/d.z,x=o.x+d.x*t,y=o.y+d.y*t;
+  if(Math.abs(x)>=s.wide/2||Math.abs(y)>=s.tall/2)return null;
+  return{dist:t,x:(x/s.wide+0.5)*s.w,y:(0.5-y/s.tall)*s.h};
+}
+
+const FAMILY={alkali:'#e8867a',alkaline:'#e8b36a',transition:'#d8d29a','post-transition':'#9ccfae',metalloid:'#7fcac4',nonmetal:'#9fd873',
+  halogen:'#e6e66e',noble:'#b9a4ea',lanthanide:'#eaa0cc',actinide:'#d894a0'};
+const CELL=24,HEAD=30,ROWS=9.5;
+const spotPx=z=>{const [c,r]=tableSpot(z);return[c*CELL,HEAD+Math.round(r*CELL)]};
+
+// The periodic table as a wall chart, 3.6 m wide, its posts' feet on y=0, facing +z. userData.pick(origin,dir) says which element a world ray
+// points at: {dist, z} or null. userData.show({aim:z}) frames that cell and names it along the top.
+export function voxelElementTableModel(){
+  const g=new THREE.Group(),rng=mulberry32(73),b=batch(mats.painted({}));
+  const chart=screen(18*CELL,HEAD+Math.round(ROWS*CELL),3.6,{smooth:true}),low=0.5,mid=low+chart.tall/2;
+  for(const x of [-1.87,1.87])cubes(b,rng,0x5a3a1e,x,(mid+chart.tall/2)/2,-0.05,0.14,mid+chart.tall/2,0.14,0.07);
+  cubes(b,rng,0x6a4424,0,low-0.05,-0.05,3.6,0.1,0.12,0.1);cubes(b,rng,0x6a4424,0,low+chart.tall+0.05,-0.05,3.88,0.1,0.16,0.1);
+  b.box(0x1c140c,0,mid,-0.05,3.62,chart.tall,0.05);
+  g.add(b.mesh());
+  chart.mesh.position.set(0,mid,0);g.add(chart.mesh);
+  let shown=null;
+  const draw=aim=>chart.paint(c=>{
+    c.fillStyle='#241a10';c.fillRect(0,0,chart.w,chart.h);
+    for(const e of ELEMENTS){
+      const [x,y]=spotPx(e.z),on=e.z===aim;
+      c.fillStyle=on?'#ffffff':FAMILY[e.category];c.fillRect(x+1,y+1,CELL-2,CELL-2);
+      if(on){c.fillStyle=FAMILY[e.category];c.fillRect(x+3,y+3,CELL-6,CELL-6)}
+      pixelText(c,String(e.z),x+4,y+4,{color:'#3a2c20'});
+      pixelText(c,e.symbol,x+((CELL-pixelWidth(e.symbol,2))>>1),y+11,{scale:2,color:'#14100c',keepCase:true});
+    }
+    // the f-block's place in the table
+    for(const [r,color] of [[5,FAMILY.lanthanide],[6,FAMILY.actinide]]){c.fillStyle=color;c.fillRect(2*CELL+9,HEAD+r*CELL+9,6,6)}
+    const e=ELEMENTS[aim-1];
+    if(!e){pixelText(c,'THE ELEMENTS',(chart.w-pixelWidth('THE ELEMENTS',4))>>1,5,{scale:4,color:'#ffdc8a'});return}
+    const title=`${e.z}  ${e.symbol}  ${e.name}`;
+    // the name is in capitals, the symbol as it is written
+    const x=(chart.w-pixelWidth(title,4))>>1,head=`${e.z}  ${e.symbol}  `;
+    pixelText(c,head,x,5,{scale:4,color:'#ffdc8a',keepCase:true});
+    pixelText(c,e.name,x+head.length*16,5,{scale:4,color:'#fff4d0'});
+  });
+  g.userData.pick=(origin,dir)=>{
+    const h=onScreen(chart,origin,dir);
+    if(!h)return null;
+    const e=ELEMENTS.find(el=>{const [x,y]=spotPx(el.z);return h.x>=x&&h.x<x+CELL&&h.y>=y&&h.y<y+CELL});
+    return e?{dist:h.dist,z:e.z}:null;
+  };
+  g.userData.show=({aim=0}={})=>{if(aim!==shown){shown=aim;draw(aim)}};
+  g.userData.show();
+  g.userData.pose=()=>{};
+  return adaptPose(g,[]);
+}
+
+// words wrapped to lines of at most n letters
+const wrap=(text,n)=>{
+  const out=[];
+  for(const word of String(text).split(' ')){
+    if(out.length&&out[out.length-1].length+word.length<n)out[out.length-1]+=' '+word;
+    else for(let i=0;i<word.length;i+=n)out.push(word.slice(i,i+n));
+  }
+  return out;
+};
+const PADS={fuse:[5,'FUSE'],empty:[67,'EMPTY']},PAD_Y=92,PAD_W=56,PAD_H=17;
+
+// A crucible on a stone stand with its slate behind, feet on y=0, facing +z. userData.pick(origin,dir) -> {dist, id:'pot'|'fuse'|'empty'} or null.
+// userData.show({formula, result:{label,formula,bond,known,mix}, hand, aim}) writes the slate; userData.fill(color,0..1) fills the pot.
+export function voxelCrucibleModel(){
+  const g=new THREE.Group(),rng=mulberry32(91),b=batch(mats.painted({}));
+  cubes(b,rng,0x6f6a64,0,0.24,0.12,0.42,0.48,0.42,0.07);
+  cubes(b,rng,0x4a4648,0,0.515,0.12,0.56,0.07,0.56,0.07);
+  for(const [x,z,w,d] of [[-0.245,0,0.07,0.56],[0.245,0,0.07,0.56],[0,-0.245,0.42,0.07],[0,0.245,0.42,0.07]])cubes(b,rng,0x8a4a38,x,0.655,0.12+z,w,0.21,d,0.07);
+  for(const x of [-0.6,0.6])cubes(b,rng,0x5a3a1e,x,0.98,-0.34,0.07,1.96,0.07,0.07);
+  cubes(b,rng,0x6a4424,0,1.95,-0.34,1.27,0.07,0.09,0.07);
+  g.add(b.mesh());
+  const slate=screen(128,112,1.12);slate.mesh.position.set(0,1.42,-0.3);g.add(slate.mesh);
+  const melt=new THREE.Mesh(new THREE.BoxGeometry(0.42,0.04,0.42),mats.stone({unique:true,color:0xffffff,roughness:0.6,emissive:0x1a1a1a}));
+  melt.position.set(0,0.58,0.12);melt.visible=false;g.add(melt);
+  const rim=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.58,0.23,0.58)),new THREE.LineBasicMaterial({color:0xfff4d0}));
+  rim.position.set(0,0.655,0.12);rim.visible=false;g.add(rim);
+  const box=new THREE.Box3(new THREE.Vector3(-0.29,0.3,-0.17),new THREE.Vector3(0.29,0.78,0.41)),ray=new THREE.Ray(),at=new THREE.Vector3(),inv=new THREE.Matrix4();
+  g.userData.pick=(origin,dir)=>{
+    const h=onScreen(slate,origin,dir);
+    if(h){
+      const id=Object.keys(PADS).find(k=>h.x>=PADS[k][0]&&h.x<PADS[k][0]+PAD_W&&h.y>=PAD_Y-3&&h.y<PAD_Y+PAD_H+3);
+      if(id)return{dist:h.dist,id};
+    }
+    g.updateWorldMatrix(true,false);
+    ray.origin.copy(origin);ray.direction.copy(dir);ray.applyMatrix4(inv.copy(g.matrixWorld).invert());
+    return ray.intersectBox(box,at)?{dist:at.distanceTo(ray.origin),id:'pot'}:null;
+  };
+  g.userData.fill=(hex,amount)=>{
+    melt.visible=amount>0;
+    if(!melt.visible)return;
+    melt.material.color.setHex(hex);melt.position.y=0.56+Math.min(1,amount)*0.17;
+  };
+  let shown='';
+  g.userData.show=(state={})=>{
+    const key=JSON.stringify(state);
+    if(key===shown)return;shown=key;
+    const {formula='',result=null,hand='',aim=null}=state;
+    rim.visible=aim==='pot';
+    slate.paint(c=>{
+      c.fillStyle='#1d2226';c.fillRect(0,0,128,112);
+      const center=(text,y,scale,color,keepCase=false)=>pixelText(c,text,(128-pixelWidth(text,scale))>>1,y,{scale,color,keepCase});
+      center('CRUCIBLE',3,2,'#ffdc8a');
+      if(hand)center(hand.slice(0,31),16,1,'#8fa6b4');
+      if(result){
+        const big=wrap(result.label,15),lines=big.length<3?big:wrap(result.label,31),scale=big.length<3?2:1;
+        let y=25;
+        for(const line of lines.slice(0,3)){center(line,y,scale,'#ffffff');y+=scale*6+1}
+        center(result.formula.slice(0,31),y+2,1,'#cfe0ea',true);
+        center(result.bond,y+11,1,'#cfe0ea');
+        const word=result.mix?'NO BOND: A MIX':result.known?'KNOWN':'ESTIMATED',w=pixelWidth(word)+8;
+        c.fillStyle=result.known?'#2f7a44':'#9a6a18';c.fillRect((128-w)>>1,y+19,w,11);center(word,y+22,1,'#ffffff');
+      }else if(formula){
+        const scale=formula.length<=10?3:formula.length<=15?2:1,per=Math.floor(124/(4*scale));
+        for(let i=0,y=38;i<formula.length&&i<per*3;i+=per,y+=scale*6+2)center(formula.slice(i,i+per),y,scale,'#ffffff',true);
+      }else center('EMPTY',46,2,'#56656e');
+      for(const [id,[x,label]] of Object.entries(PADS)){
+        const on=aim===id;
+        c.fillStyle=on?'#fff4d0':id==='fuse'?'#a8521e':'#4a5660';c.fillRect(x,PAD_Y,PAD_W,PAD_H);
+        pixelText(c,label,x+((PAD_W-pixelWidth(label,2))>>1),PAD_Y+4,{scale:2,color:on?'#241a10':'#ffffff'});
+      }
+    });
+  };
+  g.userData.show();
   g.userData.pose=()=>{};
   return adaptPose(g,[]);
 }

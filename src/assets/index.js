@@ -86,6 +86,8 @@ export const ASSETS = {
   'voxel-workbench': {group:'prop',build:()=>V.voxelWorkbenchModel(),note:'workbench built of little cubes with a pixel-lettered recipe board; userData.show({rows,selected,lines})'},
   'voxel-club': {group:'prop',build:()=>V.voxelClubModel(),note:'knobbly wooden club built of little cubes; grip at the origin'},
   'voxel-handful': {group:'prop',build:()=>V.voxelHandfulModel(),note:'heap of little cubes held in a hand; userData.fill(color,0..1)'},
+  'voxel-element-table': {group:'prop',build:()=>V.voxelElementTableModel(),note:'periodic table wall chart, 3.6 m, pixel-drawn; userData.pick(origin,dir) -> {dist,z}, userData.show({aim})'},
+  'voxel-crucible': {group:'prop',build:()=>V.voxelCrucibleModel(),note:'crucible on a stand with a slate and FUSE / EMPTY pads; userData.pick, show({formula,result,hand,aim}), fill(color,0..1)'},
   conveyor: {group:'prop',build:(o={})=>W.conveyorModel(o),note:'factory belt conveyor along z, 1 m high: rails, legs, rollers, crawling belt ribs; len, width; pose(t,{speed}) (src/assets/factory.js)'},
   'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},
   'crate-stack': {group:'prop',build:(o={})=>W.crateStackModel(o),note:'pallet with two or three layers of stenciled crates; seed varies it; 1.3 m footprint'},

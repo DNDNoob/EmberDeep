@@ -1,26 +1,32 @@
 // Door room: the Pixelated World Engine. A valley made entirely of voxels (engine: src/voxel/, world and recipes: src/pixel-valley.js) that can be
 // dug, carried, thrown and built with. Interact breaks what you aim at (hold to keep at it), Alternate throws a handful, Tool swaps the handful,
-// the workbench turns wood into things and the forge runs far hotter than a wood fire. No hints: the only words are on the workbench. Walk up to the far door and press Interact to leave.
+// the workbench turns wood into things and the forge runs far hotter than a wood fire. On the chart of the elements, Interact on a cell takes a
+// handful; Interact on the crucible puts a handful in, and its slate has FUSE and EMPTY to Interact with. No hints: the only words are on the things
+// themselves. Walk up to the far door and press Interact to leave.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
-import {MATERIALS,MAT,AIR} from '../voxel/materials.js';
+import {MATERIALS,MAT,AIR,ELEMENT_MATERIAL} from '../voxel/materials.js';
 import {LOOSE,THROWN} from '../voxel/grid.js';
 import {createSim} from '../voxel/sim.js';
 import {createChunkRenderer} from '../voxel/mesh.js';
 import {raycast} from '../voxel/raycast.js';
 import {createVoxelBody} from '../voxel/collide.js';
-import {buildValley,voxelSize,createPack,LAYOUT,GROUND,HANDFUL,RECIPES} from '../pixel-valley.js';
+import {ELEMENTS} from '../voxel/chem/elements.js';
+import {buildValley,voxelSize,createPack,createCrucible,LAYOUT,GROUND,HANDFUL,RECIPES} from '../pixel-valley.js';
 import {ASSETS} from '../assets/index.js';
 import * as mats from '../lib/materials.js';
 import {mulberry32} from '../lib/rng.js';
 
-const EYE=1.6,REACH=3.5,SPARKS=260;
+const EYE=1.6,REACH=3.5,SPARKS=260,STATION_REACH=3.6;
+// what the walker and thrown handfuls run into: the middle of each thing and half its size (the walker's own width included), and its height
+const SOLIDS=[{p:LAYOUT.bench,hw:1,hd:0.6,h:0.9},{p:LAYOUT.table,hw:0.36,hd:2.15,h:2.7},{p:LAYOUT.crucible,hw:0.82,hd:0.58,h:0.8}];
 const SOUND={stone:'voxelStone',gravel:'voxelStone',wood:'voxelWood',ember:'voxelWood',leaf:'voxelLeaf',sand:'voxelSand',wetSand:'voxelSand',ash:'voxelSand',water:'voxelSplash',mud:'voxelSplat'};
 const soundOf=id=>{
   const m=MATERIALS[id];
   return SOUND[m.name]||(m.phase==='liquid'?'voxelSplash':m.phase==='powder'?'voxelSand':m.phase==='gas'?'voxelHiss':
     m.bondType==='metallic'||m.bondType==='network'||m.bondType==='ionic'?'voxelStone':'voxelDirt');
 };
+const supplyLabel=name=>name==='firewood'?'Firewood':MATERIALS[MAT[name]].label;
 const supplyColor=name=>name==='firewood'?0xd9692a:MATERIALS[MAT[name]]?.color??0x888888;
 
 function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
@@ -38,6 +44,9 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const doorLamp=new THREE.PointLight(0xffc56a,5,5,2);doorLamp.position.set(LAYOUT.exit.x,GROUND+2.1,LAYOUT.exit.z+0.6);group.add(doorLamp);
 
   const bench=ASSETS['voxel-workbench'].build();bench.position.set(LAYOUT.bench.x,GROUND,LAYOUT.bench.z);group.add(bench);
+  const table=ASSETS['voxel-element-table'].build();table.position.set(LAYOUT.table.x,GROUND,LAYOUT.table.z);table.rotation.y=-Math.PI/2;group.add(table);
+  const pot=ASSETS['voxel-crucible'].build();pot.position.set(LAYOUT.crucible.x,GROUND,LAYOUT.crucible.z);group.add(pot);
+  const crucible=createCrucible(),eyeV=new THREE.Vector3(),lookV=new THREE.Vector3();
   // what is in your hands
   const hand=new THREE.Group(),heap=ASSETS['voxel-handful'].build(),club=ASSETS['voxel-club'].build();
   heap.position.set(0.2,-0.2,-0.42);heap.rotation.set(0.25,0.5,0);club.position.set(0.27,-0.3,-0.45);club.rotation.set(-0.35,0.2,-0.35);
@@ -55,11 +64,13 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const walls=b=>{
     body.collide(b);
     b.x=Math.max(-11.6,Math.min(11.6,b.x));b.z=Math.max(-11.6,Math.min(11.6,b.z));
-    const dx=b.x-LAYOUT.bench.x,dz=b.z-LAYOUT.bench.z,px=1.0-Math.abs(dx),pz=0.6-Math.abs(dz);
-    if(px>0&&pz>0){if(px<pz)b.x+=Math.sign(dx||1)*px;else b.z+=Math.sign(dz||1)*pz}
+    for(const s of SOLIDS){
+      const dx=b.x-s.p.x,dz=b.z-s.p.z,px=s.hw-Math.abs(dx),pz=s.hd-Math.abs(dz);
+      if(px>0&&pz>0){if(px<pz)b.x+=Math.sign(dx||1)*px;else b.z+=Math.sign(dz||1)*pz}
+    }
   };
   const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.12,hand,pack,G,sim,chunks,vs,earned,flying,
-    wasPress:false,wasAlt:false,wasTool:false,wasNav:false,wasBack:false,swingT:0,throwT:0,dmg:0,last:null,pick:0,benchOff:false,atBench:false,swung:0,crackleT:0,soundT:0,stuck:0};
+    crucible,table,pot,target:null,wasPress:false,wasAlt:false,wasTool:false,wasNav:false,wasBack:false,swingT:0,throwT:0,dmg:0,last:null,pick:0,benchOff:false,atBench:false,swung:0,crackleT:0,soundT:0,stuck:0};
   const walker=createRoomWalker({o,eye:EYE,x:LAYOUT.spawn.x,z:LAYOUT.spawn.z,snap:0.25,collide:walls,
     groundAt:(x,z)=>body.groundAt(x,z,walker.b.y,walker.b.vy>0),
     ceilingAt:(x,z)=>body.ceilingAt(x,z,walker.b.y),
@@ -73,6 +84,35 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     for(let i=0;i<n&&flying.length<SPARKS;i++)flying.push({p:p.slice(),v:[(rng()-0.5)*push,rng()*push,(rng()-0.5)*push],life:0.35+rng()*0.3,color:MATERIALS[id].color,place:null});
   };
   S.aim=()=>raycast(G,eyeAt(),look(),REACH);
+  // the cell of the chart, or the part of the crucible, under the crosshair, unless the ground is in the way
+  const station=()=>{
+    const from=eyeAt(),d=look();
+    eyeV.set(...from);lookV.set(...d);
+    const t=table.userData.pick(eyeV,lookV),c=pot.userData.pick(eyeV,lookV);
+    const best=t&&(!c||t.dist<c.dist)?t:c;
+    return best&&best.dist<STATION_REACH&&!raycast(G,from,d,best.dist-0.05)?best:null;
+  };
+  S.station=station;
+  S.aimed=()=>!!S.target;   // the crosshair lights on something usable (rooms.js)
+  const use=at=>{
+    const point=eyeAt().map((v,k)=>v+look()[k]*(at.dist-0.1));
+    if(at.z){
+      const name=ELEMENT_MATERIAL[ELEMENTS[at.z-1].symbol];
+      pack.add(name,1);pack.selected=name;
+      o.snd(soundOf(MAT[name]));chip(point,MAT[name],5,0.8);
+    }else if(at.id==='pot'){
+      const name=pack.selected;
+      if(!crucible.add(pack)){o.snd('voxelStone');return}
+      const id=MAT[name==='firewood'?'wood':name];
+      o.snd(soundOf(id));chip([LAYOUT.crucible.x,GROUND+0.85,LAYOUT.crucible.z+0.12],id,8,1.2);
+    }else if(at.id==='fuse'){
+      const r=crucible.fuse(pack);
+      if(!r){o.snd('voxelStone');return}
+      o.snd('voxelCraft');o.snd('voxelHiss');o.rumble?.(220,0.5,0.4);
+      chip([LAYOUT.crucible.x,GROUND+0.85,LAYOUT.crucible.z+0.12],r.id,26,2.2);
+      if(!r.known&&!r.mix)earned.add('pixelNew');else if(r.known&&new Set(r.formula.match(/[A-Z][a-z]?/g)).size>1)earned.add('pixelKnown');
+    }else o.snd(crucible.empty(pack)?'voxelSplinter':'voxelStone');
+  };
 
   /* ---------- breaking ---------- */
   const swing=()=>{
@@ -134,7 +174,8 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
         const q=[f.p[0]+f.v[0]*h,f.p[1]+f.v[1]*h,f.p[2]+f.v[2]*h];
         if(f.place){
           const c=G.cellOf(...q),id=G.get(...c),out=Math.abs(q[0])>11.9||Math.abs(q[2])>11.9||q[1]<0.1;
-          if(out||id!==AIR&&MATERIALS[id].phase!=='gas'){settleAt(f.p,f.place);done=true;break}
+          const thing=SOLIDS.some(s=>Math.abs(q[0]-s.p.x)<s.hw-0.25&&Math.abs(q[2]-s.p.z)<s.hd-0.25&&q[1]<GROUND+s.h);
+          if(out||thing||id!==AIR&&MATERIALS[id].phase!=='gas'){settleAt(f.p,f.place);done=true;break}
         }
         f.p=q;
       }
@@ -211,7 +252,9 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
       if(press&&!S.wasPress&&facing({x:LAYOUT.exit.x,z:LAYOUT.exit.z},1.7,0.4)){
         finish({k:'leave',why:'pixelWorld',achieve:[...earned]});return;
       }
-      if(press&&!S.wasPress&&S.atBench){craft(S.pick);S.swingT=0.5;S.crafting=true}
+      const at=press&&!S.wasPress?station():null;
+      if(at){use(at);S.swingT=0.5;S.crafting=true}
+      else if(press&&!S.wasPress&&S.atBench){craft(S.pick);S.swingT=0.5;S.crafting=true}
       if(!press)S.crafting=false;
       if(press&&!S.crafting&&S.swingT<=0){swing();S.swingT=pack.club>0?0.2:0.28}
       if(alt&&(!S.wasAlt||S.throwT<=0)){throwHandful();S.throwT=0.4}
@@ -232,7 +275,15 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     club.rotation.x=-0.35-kick;
     hand.position.copy(cam.position);hand.quaternion.setFromEuler(cam.rotation);
     hand.visible=!A.watching;
-    const hit=A.watching?null:S.aim();
+    const at=A.watching?null:station();
+    S.target=at;
+    table.userData.show({aim:at?.z||0});
+    const made=crucible.result;
+    pot.userData.show({formula:crucible.formula(),hand:sel?supplyLabel(sel)+' x'+Math.floor(pack.have(sel)+1e-6):'',aim:at?.id||null,
+      result:made?{label:made.label,formula:made.formula,bond:made.bond,known:made.known,mix:made.mix}:null});
+    const last=crucible.held[crucible.held.length-1];
+    pot.userData.fill(made?made.color:last?supplyColor(last):0,made?0.6:Math.min(1,crucible.held.length/8));
+    const hit=A.watching||at?null:S.aim();
     aimBox.visible=!!hit&&MATERIALS[hit.id].hardness!==Infinity;
     if(aimBox.visible){aimBox.position.set(...G.center(hit.x,hit.y,hit.z));aimBox.scale.setScalar(Math.max(vs,0.16)*1.06)}
   };
@@ -250,6 +301,8 @@ const ACH=[
   {id:'pixelMud',title:'Mud Pie',desc:'Made mud by throwing water on dirt'},
   {id:'pixelClub',title:'Whittled',desc:'Crafted a club from wood you broke off'},
   {id:'pixelMelt',title:'Running Metal',desc:'Got a metal hot enough to flow'},
+  {id:'pixelKnown',title:'By the Book',desc:'Fused elements into something with a name of its own'},
+  {id:'pixelNew',title:'Uncharted',desc:'Fused something the textbooks had to guess at'},
 ];
 const OWN=new Set(ACH.map(a=>a.id));
 

@@ -6,31 +6,94 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 
 | file | what it does |
 | --- | --- |
-| `materials.js` | `MATERIALS` (one row per material) and `REACTIONS` (one row per pair rule). Data only. |
-| `grid.js` | typed arrays (material, flags, life timer), the active set, dirty chunks, carving, the support pass |
-| `sim.js` | the cellular automaton: falling, flowing, rising, reacting, burning out |
+| `materials.js` | the material and reaction tables, `register`, `registerSubstance`, `registerPhases`, `addReaction` |
+| `chem/bonds.js` | what a bond and a grip mean, and `derive`, which turns them into engine properties |
+| `chem/compounds.js` | substances (minerals, rocks, metals, gases, made things) and the entry for every element |
+| `chem/elements.js` | the periodic table, all 118, data only, and where each sits on the wall chart |
+| `chem/combine.js` | any combination of elements -> a material, known or estimated; `atomsOf` a handful |
+| `grid.js` | typed arrays (material, flags, life timer, temperature), the active set, dirty chunks, carving, the support pass |
+| `sim.js` | the cellular automaton: falling, flowing, rising, reacting, heating, melting, burning out |
 | `mesh.js` | 16³ chunk meshes: visible faces, greedy merging, corner shading, per-voxel speckle |
 | `raycast.js` | DDA ray from the eye: cell, face normal, material, distance |
 | `collide.js` | ground, walls, ceiling and wading depth for `createRoomWalker` |
-| `pixeltext.js` | a 3x5 pixel font for signs |
+| `pixeltext.js` | a 3x5 pixel font for signs (`keepCase` for element symbols: CO is not Co) |
+
+## Bonds and grip
+
+A voxel is a chunk of material, not an atom, so two things matter:
+
+- the **bond** inside it (`network`, `metallic`, `ionic`, `molecular`, `hydrogen`, `film`, `loose`, `none`): what melting, boiling, burning and reacting go with;
+- the **grip** between it and its neighbors (`adamant`, `interlocked`, `welded`, `soft`, `fiber`, `fused`, `crystal`, `foliage`, `waxy`, `packed`, `contact`, `damp`, `film`): what digging, collapsing and flowing go with.
+
+`hardness`, `bond` (reach), `slide` and whether it is a powder follow from the grip; the phase follows from the melting and boiling points. Granite is
+silicate crystals grown into each other (interlocked). Mud is the same kind of mineral grain held apart by water (film), so it slumps. Do not hand-set
+what these already decide.
 
 ## Materials
 
-A material id is its row number (a byte in the grid), so **append rows, never reorder**. Fields: `color` / `top` / `jitter`, `phase`
-(`solid`, `powder`, `liquid`, `gas`), `density` (what sinks through what), `hardness` (swings to break; `Infinity` is permanent and always counts as
-support), `bond` (meters a solid reaches sideways from its support), `slide` (how readily a loose piece tumbles sideways, so how flat piles are),
-`flammable`, `yields` (the supply you get), `life` and `expire` (short-lived voxels), `glow` and `clear` (drawn unlit / see-through).
+A material id is its index in `MATERIALS` (16 bits in the grid). The hand-made rows come first in a fixed order (**append, never reorder**), then every
+substance of `compounds.js` with its molten and vapor forms; only `combine.js` adds more while the game runs. `register(name,def)` returns the existing
+id for a name already taken. Fields are listed at the top of `materials.js`.
 
-Now: air, stone, dirt, grass, sand, wood, leaf, water, mud, ash, fire, steam, gravel, wetSand, ember (burning wood), bedrock, doorframe, doorleaf,
-doorknob. `flammable` is descriptive; what actually burns is decided by the reaction rows.
+## Heat and phases
+
+Each cell has a temperature. Heat sources (flames, embers, the forge bed) drive their neighbors toward their own temperature; warm cells share heat and
+lose it to the air, and a cell back at room temperature goes to sleep. A material may name `up:{at,to}` (melts, boils, breaks down), `down:{at,to}`
+(condenses, freezes) and `ignite`. A melt freezes a little below its melting point. Nothing gets hot enough to melt above 2600 °C or boil above 2100 °C,
+so those forms are never registered. Loose gases disperse after a few seconds.
 
 ## Reactions
 
-`R(id, a, b, [aBecomes, bBecomes], ratePerSecond, {spread})`, checked between a voxel and its six neighbors in either order. `spread` marks a flame
-front: its rate scales with voxel size so fire crosses meters at a similar pace at every resolution, and a voxel with water against it will not catch.
-Now: water+dirt or grass → mud (water used up), water+sand → wet sand, water+ash → mud, fire+wood → ember, fire+leaf → fire, ember+wood → ember,
-ember+leaf → fire, fire+water → steam, ember+water → wood (quenched), fire or ember + mud → dirt (dries), fire+wet sand → sand. Steam rises and some
-of it condenses back to water. Ember burns out to ash. The sim reports each reaction in `sim.events` with both voxels' flags.
+`R(id, a, b, [aBecomes, bBecomes], ratePerSecond, {spread, minT, heat, wick})`, checked between a voxel and its six neighbors in either order. `spread`
+marks a flame front: its rate scales with voxel size, and a voxel with water against it will not catch. They cover mud and wet sand, fire in plant
+matter, quenching, rust, salt dissolving, slaking lime, burning hydrogen and methane, smelting hematite with charcoal, and the school demonstrations of
+metals in water (lithium fizzes, sodium pops into flame, potassium, rubidium and cesium burn; calcium, strontium and barium bubble slowly). Water
+standing on mud works its way down into dry soil (`wick`).
+
+## The elements
+
+`chem/elements.js` holds Z, symbol, name, atomic mass, density, melting and boiling points, Pauling electronegativity, family, common oxidation states
+and color. `null` means not known or not defined; `estimated` names the values that are predicted (`d` density, `m` melt, `b` boil). Never fill a gap
+with a made-up number.
+
+It was checked row by row against the `mendeleev` Python package (1.4.0; installed in a scratch environment, not a dependency). Deliberate differences:
+
+- Gas densities are at 0 °C (the package's are at 25 °C).
+- Mass: a mass number for Tc, Pm, Lr, Sg, Bh, Mt, Rg and Mc (IUPAC's longest-lived isotope), where the package differs.
+- Phosphorus (white, 44 / 281), sulfur (115), selenium (gray, 221) and tin (white, 232): the package lists several allotropes and no single value.
+- Carbon and arsenic have no melting or boiling point here: they pass straight to vapor at 1 atm.
+- Tungsten melts at 3422 (package 3414). Krypton's electronegativity 3.0 is in the usual Pauling tables; the package has none.
+
+Densities predicted for elements from 100 up differ widely between sources; the package's are used and flagged.
+
+`compounds.js` gives every element a substance, reusing hydrogen, graphite (carbon), nitrogen, oxygen, aluminum, sulfur, iron, copper, zinc, tin and
+gold. Metals are metallic (alkali metals soft enough to cut), B to Te make networks, other nonmetals make molecules, noble gases do not bond. Gases are
+faint, mercury and bromine flow, several radioactive elements glow faintly, and from element 104 up the lump vanishes after a few seconds.
+
+## Any combination
+
+`combine({H:2,O:1})` reduces the ratio and returns `{name,id,label,formula,bondType,bond,phase,density,melt,boil,color,known,mix}`.
+
+- **Known** (`known:true`): one element; a formula marked `canon` in `compounds.js`; or an alloy whose atom fractions fall in a substance's `alloy` range.
+- **Estimated** (`known:false`): everything else. The bond comes from the families and the electronegativity difference; grip, melting and boiling
+  points, density, color and flammability come from the bond and the elements. These are rules of thumb so a voxel behaves plausibly, **not chemistry
+  data**. Names are generic ("Sodium iron fluoride", "Iron-copper alloy", "Organic compound").
+- **Mix** (`mix:true`): helium, neon, argon and oganesson bond with nothing, krypton, xenon and radon only with oxygen or fluorine. The result is a loose
+  heap (or gas) of the ingredients.
+
+A combination is registered once per reduced composition (melt and vapor too), so it is the same material in any order and after a room is rebuilt. Ids
+are 16-bit: past `ID_LIMIT` (60000) new combinations come out as one shared "slag", so a long session cannot run out. Ids of combinations depend on
+the order a session made them, so **do not save or send them**; send the composition instead.
+
+`atomsOf(name)` is what one handful puts in a crucible: one atom of an element, one formula unit of a compound, an alloy scaled to about a dozen atoms,
+or `null` for rocks, soils and other blends.
+
+## The valley's chart and crucible
+
+`src/pixel-valley.js` (`createCrucible`) and `src/door-rooms/pixelWorld.js`; models `voxel-element-table` and `voxel-crucible` in the asset catalog.
+Interact on a cell of the chart takes a handful of that element. Interact on the crucible puts the carried handful in (40 atoms at most); its slate has
+FUSE and EMPTY to Interact with. Fusing needs two handfuls or more and gives the same number back as the result; EMPTY returns what went in. Everything
+is aimed in the world, so it works with the one Interact action on keyboard, controller and touch, and walking is never taken away.
 
 ## Grid and support
 
@@ -74,5 +137,7 @@ chunks.all();                                  // first build
 - World edits are not sent to other players or watchers: `snap()` carries only position and view. A shared world needs the edit list (carves,
   placements) relayed with a fixed sim seed, or chunk diffs.
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
+- Supplies are swapped one at a time (the Tool action only cycles forward), which gets long after taking many elements.
+- Estimated compounds have no reactions of their own; an alkali metal inside a compound does not fizz.
 - Liquids have no pressure through U-bends; loose solids fall voxel by voxel, not as one rigid piece.
 - Sim and meshing run on the main thread; finer voxels would want a worker.
