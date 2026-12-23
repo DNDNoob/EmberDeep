@@ -26,6 +26,13 @@ export const ROOM_MOBS={
   'island-turtle':{name:'Lagoon Turtle',room:'island'},
   'island-fish':{name:'Reef Fish',room:'island'},
   'island-butterfly':{name:'Blue Butterfly',room:'island'},
+  'island-whale':{name:'Humpback Whale',room:'island'},
+  'island-dolphin':{name:'Bay Dolphin',room:'island'},
+  'island-ray':{name:'Manta Ray',room:'island'},
+  'island-macaw':{name:'Scarlet Macaw',room:'island'},
+  'island-crab':{name:'Ghost Crab',room:'island'},
+  'island-fowl':{name:'Jungle Fowl',room:'island'},
+  'island-bat':{name:'Fruit Bat',room:'island'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

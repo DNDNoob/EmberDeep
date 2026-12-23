@@ -25,8 +25,10 @@ const shipVoice=Object.fromEntries(readdirSync('src/art/ship-voice').filter(file
 ]));
 // the AI worker (src/ai/worker.js) is bundled on its own and inlined as a string; local-ai.js starts it from a blob URL
 const aiWorker=(await build({entryPoints:['src/ai/worker.js'],bundle:true,format:'esm',minify:!dev,write:false,target:'es2022',legalComments:'none'})).outputFiles[0].text;
+// the island's landform worker (src/island/land-worker.js), inlined the same way
+const landWorker=(await build({entryPoints:['src/island/land-worker.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none'})).outputFiles[0].text;
 const r=await build({entryPoints:['src/game.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none',
-  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice),__AI_WORKER__:JSON.stringify(aiWorker),__CREDITS__:JSON.stringify(credits)},
+  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice),__AI_WORKER__:JSON.stringify(aiWorker),__LAND_WORKER__:JSON.stringify(landWorker),__CREDITS__:JSON.stringify(credits)},
   alias:{'three/addons':'./node_modules/three/examples/jsm'}});
 const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const shell=readFileSync('src/shell.html','utf8');

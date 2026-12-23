@@ -6,13 +6,13 @@ import {adaptPose} from '../lib/anim.js';
 import {Mesher,V,tint,mixc} from './tropical.js';
 
 // a smooth body along z: ring(t) gives [z, half width, half height, y]
-function body(m,n,seg,ring,col,kind=3,flex=()=>0){
+export function body(m,n,seg,ring,col,kind=3,flex=()=>0){
   const b=m.count,q=V(),nn=V();for(let i=0;i<=n;i++){const t=i/n,[z,w,h,y]=ring(t),[z2,w2]=ring(Math.min(1,t+0.02)),sl=(w2-w)/Math.max(1e-4,z2-z);
     for(let j=0;j<=seg;j++){const a=j/seg*TAU,c=Math.cos(a),s=Math.sin(a);q.set(c*w,y+s*h,z);nn.set(c/Math.max(w,0.002),s/Math.max(h,0.002),0).normalize();nn.z=-sl;nn.normalize();m.v(q,nn,j/seg,t,col(t,s,c),flex(t),0,0,kind)}}
   for(let i=0;i<n;i++)for(let j=0;j<seg;j++){const k=b+i*(seg+1)+j;m.quad(k,k+seg+1,k+seg+2,k+1)}
 }
 // a flat fin or wing from a list of [x,z leading,z trailing,y]
-function sheet(m,rows,col,ax,kind=2,up=V(0,1,0)){
+export function sheet(m,rows,col,ax,kind=2,up=V(0,1,0)){
   const b=m.count,N=rows.length,M=4;rows.forEach((r,i)=>{for(let j=0;j<=M;j++){const v=j/M,cam=Math.sin(v*Math.PI)*0.06*(r[2]-r[1]);m.v(V(r[0],r[3]+cam,lerp(r[1],r[2],v)),up,i/(N-1),v,col(i/(N-1),v),...ax(i/(N-1),v),0,kind)}});
   for(let i=0;i<N-1;i++)for(let j=0;j<M;j++){const k=b+i*(M+1)+j;m.quad(k,k+M+1,k+M+2,k+1)}
 }

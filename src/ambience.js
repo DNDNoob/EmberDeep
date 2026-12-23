@@ -384,6 +384,11 @@ export const amb={
   const cricket={type:'osc',wave:'sine',freq:4300,gain:.0035,mod:[{target:'gain',rate:3.9,depth:1},{target:'gain',rate:.09,depth:.7,walk:true}]},cricket2={...cricket,freq:3720,gain:.0028,mod:[{target:'gain',rate:3.1,depth:1}]};
   const frog={every:[4,13],vol:[.15,.7],echo:.35,play(a){const f=a.rand(620,980),n=1+(Math.random()*4|0);for(let i=0;i<n;i++)a.tone({type:'triangle',f:f*.8,f2:f*1.25,dur:.075,amp:.05,when:i*.21,att:.01})}};
   const echo={time:.31,fb:.32,tone:2600,mix:.6};
+  const hall={time:.47,fb:.55,tone:1900,mix:.9},drip={every:[.7,3.4],vol:[.15,.9],echo:[.4,.9],play(a){a.drip({f:a.rand(700,2100)})}},air={type:'noise',filter:{type:'lowpass',freq:210,q:.8},gain:.085,mod:[{target:'gain',rate:.05,depth:.6,walk:true}]};
+  const lava={type:'noise',filter:{type:'lowpass',freq:95,q:1},gain:.34,mod:[{target:'gain',rate:.31,depth:.35,walk:true},{target:'freq',rate:.12,depth:.4}]};
+  registerAmbience('island-cave',{level:1,beds:[air,{type:'osc',wave:'sine',freq:73,gain:.012,mod:[{target:'gain',rate:.07,depth:.9}]}],shots:[drip,{...drip,every:[2,7],vol:[.05,.4]}],echo:hall});
+  registerAmbience('island-lava',{level:1,beds:[lava,air,{type:'noise',filter:{type:'bandpass',freq:480,q:1.4},gain:.035,mod:[{target:'gain',rate:1.7,depth:.8,walk:true}]}],shots:[{every:[.5,2.6],vol:[.2,.9],echo:.4,play(a){const f=a.rand(60,120);a.tone({type:'sine',f,f2:f*1.9,dur:.16,amp:.09,att:.02});a.tone({type:'triangle',f:f*5,f2:f*2,dur:.07,amp:.02,when:.13})}}],echo:hall});
+  registerAmbience('island-aloft',{level:1,beds:[{type:'noise',filter:{type:'bandpass',freq:560,q:.4},gain:.17,mod:[{target:'gain',rate:.22,depth:.45,walk:true},{target:'freq',rate:.15,depth:.4,walk:true}]},{type:'noise',filter:{type:'highpass',freq:2400,q:.4},gain:.022,mod:[{target:'gain',rate:.4,depth:.6,walk:true}]},...far],shots:[{...gull,every:[16,40]}],echo});
   registerAmbience('island-shore',{level:1,beds:[...surf,breeze],shots:[gull,{...whistle,vol:[.08,.3],every:[12,28]}],echo});
   registerAmbience('island-shore-night',{level:.9,beds:[...surf,cricket],shots:[{...frog,vol:[.08,.25]}],echo});
   registerAmbience('island-forest',{level:1,beds:[...far,breeze,leaves],shots:[whistle,{...whistle,every:[8,22]},dove],echo});
