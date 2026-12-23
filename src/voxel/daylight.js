@@ -22,14 +22,14 @@ export function sunDir(h){
 }
 export function moonDir(h){
   const a=Math.PI*((h-SET+24)%24)/(24-SET+RISE);
-  return unit([Math.cos(a)*0.55,Math.sin(a)*0.5,-0.75]);
+  return unit([Math.cos(a)*0.35,Math.sin(a)*0.45,-0.8]);
 }
 
 // hour, sky overhead, sky at the horizon (and the fog), the light from above and its strength, the sky fill, the ground fill and theirs, the fill
 // from behind, the stars
 const KEYS=[
-  [0,0x060a1c,0x18223f,0x93a8e8,0.62,0x45588c,0x242430,0.95,0.2,1],
-  [4.3,0x060a1c,0x18223f,0x93a8e8,0.62,0x45588c,0x242430,0.95,0.2,1],
+  [0,0x060a1c,0x18223f,0x93a8e8,0.95,0x5a70aa,0x34343f,1.45,0.3,1],
+  [4.3,0x060a1c,0x18223f,0x93a8e8,0.95,0x5a70aa,0x34343f,1.45,0.3,1],
   [5.6,0x333e6c,0xd98a70,0xff9c5c,0.5,0x8a86aa,0x4a3a34,0.95,0.3,0.3],
   [7,0x5a94d6,0xe8ceaa,0xffd9a0,1.6,0xcfdef8,0x8a7258,1.25,0.6,0],
   [8.5,0x6eaeea,0xacd2f0,0xfff0cc,1.9,0xd4e9ff,0x9a8260,1.45,0.85,0],
@@ -37,8 +37,8 @@ const KEYS=[
   [16.5,0x659fdc,0xc8d8e8,0xffe4b0,1.85,0xd4e2f8,0x9a7e5c,1.35,0.75,0],
   [18.6,0x45538e,0xf59a56,0xff8a3a,1.45,0xb49ab4,0x5e4238,1.1,0.4,0],
   [19.6,0x262a5a,0xb05872,0xff6a40,0.35,0x6c5c8c,0x32262c,0.95,0.25,0.25],
-  [21,0x060a1c,0x18223f,0x93a8e8,0.62,0x45588c,0x242430,0.95,0.2,1],
-  [24,0x060a1c,0x18223f,0x93a8e8,0.62,0x45588c,0x242430,0.95,0.2,1],
+  [21,0x060a1c,0x18223f,0x93a8e8,0.95,0x5a70aa,0x34343f,1.45,0.3,1],
+  [24,0x060a1c,0x18223f,0x93a8e8,0.95,0x5a70aa,0x34343f,1.45,0.3,1],
 ];
 const mixHex=(a,b,t)=>{let out=0;for(const s of [16,8,0])out|=Math.round(((a>>s)&255)*(1-t)+((b>>s)&255)*t)<<s;return out};
 // everything about the sky at `hour`. `light` is the sun by day and the moon by night, faded out as it crosses the horizon.

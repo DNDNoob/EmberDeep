@@ -20,6 +20,8 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `bodies.js` | falling pieces: grouping, mass, rigid motion, contacts, impact, back into voxels (see "Falling in one piece") |
 | `ops.js` | what players do to the world: carving, voxels in flight, setting down, throwing, scooping, and who did it |
 | `share.js` | one world for the players in a room (see "Playing together") |
+| `water.js` | porosity of every material, and a vessel losing what is in it through its walls (see "Water") |
+| `daylight.js` | the clock, the sun and moon, the colors of the sky (see "Day and night") |
 | `objects.js` | made things: shape and materials -> weight, digging power, toughness, heat, hollow; volume aiming; turning; back into voxels |
 | `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
@@ -245,6 +247,33 @@ visit: the leader decides who gets it (`take`, `share.js`). `itemName` (`objects
 `Iron axe head` (or pick, shovel), a snapped wooden haft `Broken handle`. A dig in the clay bank gives twice the clay it takes out (`gives`;
 clay a player put down gives back just what it was). Achievement `pixelCast` for the first casting.
 
+## Water
+
+`porosity(id)` (0 to 1) follows from the bond and grip, with a few materials named (`water.js`): metals, glass, porcelain, ice and obsidian 0; rock and
+limestone under `SEEP_MIN` (0.02); wood and fired clay a little; unfired clay a lot; soil, sand, gravel and leaves nearly all.
+
+- **Vessels** (held or set down; in the pouch nothing leaks). `leak()` adds up the porosity of the wet faces (the liquid fills the cavity from the
+  bottom) times `LEAK`, so it slows as the level falls. `weep()` moves that into `obj.seep` until it makes whole voxels, which drip to the ground,
+  so none is lost on the way. A full 1.1 handful bowl: glass or iron never, stone about half an hour or more, wood about 6 minutes, fired clay about
+  6.5, leaves under 20 s. Unfired clay softens: after `SOFTEN` (20 s) of holding water it slumps to mud and lets go of the rest. Molten stuff never
+  leaks. Alternate on the ground stands a vessel there, like a mold.
+- **In the grid** water against something with porosity of at least `SEEP_MIN`, with open air behind it (up to `SEEP_WALL`, 0.3 m), moves through
+  now and then. Tighter things, so the pond's stone bed and shore, never let any through.
+- **Drying.** By day, wet voxels with open air above them and nothing solid anywhere overhead dry: water boils away unseen, a solution leaves what
+  was in it (salt from brine), mud turns to dirt and wet sand to sand. Water deeper than 0.25 m (or 2 voxels), or joined at its level to such water,
+  or in a sheet over `POOL_CAP` voxels, is a pond and is left alone. Faster at noon and with a fire close by; never at night. An open cup dries very
+  slowly (`EVAPORATE`).
+- **Cost.** Like tarnish, both are lists the sim fills from what it visits (`damp`, `seeps`, capped) and looks at once a second. None of it keeps
+  anything in the active set.
+
+## Day and night
+
+A day and night take `DAY` (600 s) and you arrive at 8 in the morning (`daylight.js`; the sun is up from 5:30 to 19:30). `skyAt(hour)` gives the sky's
+colors, the fog, the light from above (sun by day, moon by night) and the fills; the `voxel-sky` model draws the gradient, stars, sun and moon. The
+room only changes colors, strengths and positions of lights it always has: hemisphere, one directional from above, one from behind, the forge's and the
+door's lamps, and one lamp that goes to whatever else glows (a melt in your hand or lying by, else burning voxels near you). No shader is rebuilt, and
+there are no cast shadows. In a shared visit the clock is the leader's (`share.clock`; `tm` in `snap` and `w`, at least every 4 s).
+
 ## Grid and support
 
 Index = `x + sx*(z + sz*y)`, so sorted indices run bottom-up. `set()` writes and wakes; `fill()` plus `recount()` is for building a world.
@@ -335,6 +364,7 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
 - **Tools and molds**: a carve carries the blocks of the tool in hand, and the leader works out from them what it takes. Each player's own
   machine runs the heating, filling and setting of their molds; filling is a `scoop` the leader checks. Friends see held and set-down molds with
   their glow and fill (the `hold` message).
+- **The time of day** and everything the sun dries or water seeps through is the leader's; each player's own machine leaks their vessels.
 - **Yours alone**: the pouch, the shaping bench and the crucible are each player's own (sharing them was not needed for seeing each other's world).
   Friends do see what you hold.
 - **Achievements** go to whoever did it: the thrower for Mud Pie and Running Metal (the nearest recent throw), the cutter for Look Out Below.

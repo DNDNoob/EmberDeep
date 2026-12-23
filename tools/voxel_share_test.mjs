@@ -58,6 +58,7 @@ if(!isMainThread){
       const done=r=>{if(r.item)got.push(r.item);else{const k=down.findIndex(d=>d.id===i);if(k>=0)got.push(down.splice(k,1)[0].obj)}};
       act({t:'take',owner,i},{done,undo:()=>refused++});return{}},
     bag:()=>({down:down.map(d=>d.id),refused,got:got.map(o=>({n:o.cells.size,hits:o.hits,uses:o.mold?.uses,fill:o.mold?.fill?.name,t:o.mold?.fill?.t}))}),
+    clock:({at})=>{if(at!=null)share.clock=at;return{at:share.clock}},
     hold:({h})=>{share.hold(9,h);const out=outbox;outbox=[];return{out}},
     holds:()=>({holds:[...share.holds].map(([id,h])=>({id,cells:h.cells&&[...h.cells.values()],fill:h.fill,glow:h.glow,down:(h.down||[]).map(d=>({n:d.cells.size,fill:d.fill,glow:d.glow,pos:d.pos}))}))}),
     // throw what is in the pack (a whole voxel count), or conjured matter for the parts that are not about supply
@@ -396,6 +397,25 @@ if(!isMainThread){
     const had=(await B.call('bag')).got.length;
     await B.call('take',{owner:'A',i:7});await tick(12);
     assert.equal((await B.call('bag')).got.length,had+1);assert.deepEqual((await A.call('bag')).down,[]);
+  });
+
+  await step('everyone has the leader\'s time of day, a late joiner too, and what the sun dries it dries for all',async()=>{
+    const {clockAt}=await import('../src/voxel/daylight.js');
+    const times=async()=>Promise.all(order.map(async id=>(await peers.get(id).call('clock',{})).at));
+    const agree=async label=>{const t=await times();for(const v of t)assert.ok(Math.abs(v-t[0])<0.5,label+': '+t.join())};
+    await A.call('clock',{at:clockAt(12)});await tick(150);await agree('noon');
+    // a splash on the stone by the pond, under the open sky
+    await C.call('fling',{from:[1.8,4.2,-1.9],v:[0,-0.4,-1.2],name:'water',n:10,free:true});
+    await C.call('fling',{from:[1.8,4.2,-1.9],v:[0,-0.4,0.8],name:'brine',n:10,free:true});
+    await tick(60);await settle();
+    const wet=(await same('wet')).census;
+    for(let k=0;k<30;k++)await tick(120);
+    await settle();
+    const dry=(await same('dried')).census;
+    assert.ok((dry.water||0)+(dry.brine||0)<(wet.water||0)+(wet.brine||0)||(dry.mud||0)<(wet.mud||0),'something dried: '+JSON.stringify([wet.water,dry.water,wet.brine,dry.brine,wet.mud,dry.mud]));
+    const L=await spawn('L',[0.5,3,-1]);await tick(30);
+    assert.ok(L.synced);await agree('joined late');await settle();await same('joined late');
+    order=order.filter(id=>id!=='L');await L.w.terminate();peers.delete('L');await tick(5);
   });
 
   await step('nonsense on the wire changes nothing and breaks nothing',async()=>{

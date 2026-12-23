@@ -31,7 +31,7 @@ export function voxelSkyModel(){
     for(const [x,y,s,c] of pits){const p=disc(size*s,c);p.position.set(x*size,y*size,0.02);n.add(p)}
     g.add(n);return n;
   };
-  const sun=body(4.2,0xfff2b0,0xffc860),moon=body(3.2,0xe6ecff,0x8090d0,[[-0.18,0.2,0.24,0xb8c2e0],[0.2,-0.05,0.16,0xc4cce6],[-0.05,-0.26,0.18,0xbcc6e2]]);
+  const sun=body(4.2,0xfff2b0,0xffc860),moon=body(3.2,0xe6ecff,0x8090d0,[[-0.18,0.2,0.24,0x8c98c4],[0.2,-0.05,0.16,0x9aa4cc],[-0.05,-0.26,0.18,0x929cc6]]);
   const place=(n,dir)=>{
     n.visible=!!dir;
     if(!dir)return;
