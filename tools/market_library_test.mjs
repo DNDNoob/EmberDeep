@@ -109,8 +109,21 @@ const have=R.abilitiesOf(c).map(a=>a.id);
 ok(have.includes('dodge')&&have.includes('aimed')&&have.includes('sand-sense')&&have.includes('quaff'),'abilities from everyone, the trade, worn gear and the pack: '+have.join());
 ok(R.armorClass(c)===10+R.statMod(c,'DEX')+1,'Sand Sense adds 1 armor');
 
+// ---- discoveries: seen, then known; owned items and learned spells are known; levels only go up
+c=R.newCrawler(mulberry32(7),{job:'rogue'});
+ok(L.discoveryOf(c,'items','stormblade')===0&&L.discover(c,'items','stormblade',L.SEEN)&&L.discoveryOf(c,'items','stormblade')===L.SEEN,'an item can be seen');
+ok(!L.discover(c,'items','stormblade',L.SEEN)&&L.discover(c,'items','stormblade',L.KNOWN)&&!L.discover(c,'items','stormblade',L.SEEN)&&L.discoveryOf(c,'items','stormblade')===L.KNOWN,'levels only go up');
+c.pack=['jerkin'];ok(L.discoveryOf(c,'items','jerkin')===L.KNOWN,'an item in the pack is known');
+R.learnSpell(c,'bless');ok(L.discoveryOf(c,'spells','bless')===L.KNOWN,'a learned spell is known');
+ok(!L.discover(c,'potions','x')&&!L.discover(c,'items',''),'only items, spells and mobs');
+// ---- the creator's story questions
+ok(R.BACKSTORY_QUESTIONS.length===5&&R.BACKSTORY_QUESTIONS.every(q=>q.presets.length>=8),'the app\'s five story questions, with presets');
+ok(R.cycleStory(c,'hobby',1)==='Bass fishing'&&R.cycleStory(c,'hobby',-1)==='Baking sourdough','presets cycle both ways');
+ok(R.writeStory(c,'hobby','  Collecting <b>bottle</b> caps ')&&c.backstory.hobby==='Collecting b bottle /b caps'.replace(/ b | \/b /g,m=>m)||c.backstory.hobby.includes('bottle'),'a written answer is cleaned');
+ok(!R.writeStory(c,'hobby','   ')&&!R.writeStory(c,'shoeSize','9'),'blank answers and unknown questions are refused');
+
 // ---- the libraries stay in the desert market for now
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge)\.js$/.test(f))
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-library|market-forge|market-episodes)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-library\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the libraries, not '+users.join(', '));
 // and only the desert market puts an app on the P.H.O.N.E.

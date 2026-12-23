@@ -7,7 +7,7 @@ import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
 import {upgraded,upgradeKind} from './market-forge.js';
-import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,lootMob,lootingLevel,smashChance} from './market-library.js';
+import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,fightOf,allFights,lootMob,lootingLevel,smashChance} from './market-library.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -104,6 +104,32 @@ export function gainXp(c,n){
   return up;
 }
 
+/* ---------- the character creator's story questions, from the DnD app (src/lib/characterCreation.ts) ---------- */
+// Each has preset answers; a crawler can always write their own instead.
+export const BACKSTORY_QUESTIONS=[
+  {key:'profession',label:'Profession',question:'What did you do for a living?',presets:['Bug exterminator','Used car salesman','Middle school gym teacher','Night shift security guard',
+    'Line cook','Dental hygienist','Plumber','Barista','Insurance adjuster','Wedding DJ','Mall Santa','Pizza delivery driver','Librarian','Roofer','Veterinary tech']},
+  {key:'accomplishment',label:'Accomplishment',question:'What is one thing you accomplished?',presets:['Won 3rd place in the state high school 400m','Employee of the month, twice',
+    'Finished a half marathon','Won a county fair chili cook-off','Got a black belt in karate at age 12','Ate a 72 oz steak in under an hour','Spelling bee regional runner-up',
+    'Bowled a 250 game','Paid off my car loan early','Ran a successful lemonade stand for three summers']},
+  {key:'hobby',label:'Hobby',question:'What did you do for fun?',presets:['Bass fishing','Playing Dungeons & Dragons','Bird watching','Home brewing','Karaoke','Rock climbing at the gym',
+    'Woodworking','Speedrunning video games','Gardening','Paintball','Knitting','Geocaching','Bowling league','Baking sourdough']},
+  {key:'whenWorldEnded',label:'When the world ended',question:'Where were you when the world ended?',presets:['In the shower','At a kid\'s birthday party','Mid-shift at the drive-thru',
+    'Stuck in traffic','Asleep on the couch','In line at the DMV','On a first date','Walking the dog','In the middle of a job interview','Mowing the lawn']},
+  {key:'mostImportant',label:'Most important to you',question:'Who or what is the most important person, thing or animal in the world to you?',presets:['My little sister','My dog','My cat',
+    'My grandmother','My best friend since kindergarten','My kid','My vintage pickup truck','My dad\'s old pocket watch','My band']},
+];
+// turn one answer to the next or previous preset; a written answer starts from the first preset
+export function cycleStory(c,key,dir){
+  const q=BACKSTORY_QUESTIONS.find(x=>x.key===key);if(!q)return '';
+  c.backstory??={};const i=q.presets.indexOf(c.backstory[key]);
+  c.backstory[key]=q.presets[i<0?(dir>0?0:q.presets.length-1):(i+dir+q.presets.length)%q.presets.length];return c.backstory[key];
+}
+export function writeStory(c,key,text){
+  const t=String(text??'').replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+  if(!t||!BACKSTORY_QUESTIONS.some(x=>x.key===key))return false;c.backstory??={};c.backstory[key]=t;return true;
+}
+
 /* ---------- loot boxes (Dirt, Copper, Silver, Gold) ---------- */
 export const BOXES=[
   {id:'dirt',name:'Dirt Box',cost:1,color:'#8b4513',items:1,rare:0.04,epic:0},
@@ -114,7 +140,7 @@ export const BOXES=[
 export const boxOf=id=>BOXES.find(b=>b.id===id)||null;
 // The items themselves are in the library (src/market-library.js), in the DnD app's shape: equipSlot, statModifiers, armorData,
 // weaponData, and abilities such as a potion's Quaff. lootTier says which boxes they come from.
-export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,mobOf};
+export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,fightOf,allFights,mobOf};
 const pick=(rng,list)=>list[Math.floor(rng()*list.length)];
 export function rollLoot(rng,boxId){
   const box=boxOf(boxId);if(!box)return [];
@@ -569,7 +595,7 @@ export function armorWorn(c){
 }
 export function startBout(c,rng,{fight='gravel',ask=false}={}){
   cleanGear(c);
-  const plan=PIT_FIGHTS.find(f=>f.id===fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
+  const plan=fightOf(fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
   const you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c),cond:[]};
   const seen={},foes=plan.foes.map(id=>{const n=seen[id]=(seen[id]|0)+1,f=foeFor(c,id,n-1);if(plan.foes.filter(x=>x===id).length>1)f.name+=' '+n;return f});
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX');
@@ -622,7 +648,7 @@ function endBout(B,c,how,src){
   if(how!=='lost')bump(c,'combatsSurvived');
   if(how==='won'){
     bump(c,'combatEndingBlows');
-    const last=B.foes.length>1?'the last of '+(PIT_FIGHTS.find(f=>f.id===B.fight)?.name||'them'):B.foe.name;
+    const last=B.foes.length>1?'the last of '+(fightOf(B.fight)?.name||'them'):B.foe.name;
     addMoment(c,'Landed the final blow on '+last+(src?' with '+src.name:''));
     B.log.push('You win.');
   }
