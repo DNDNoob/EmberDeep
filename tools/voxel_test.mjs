@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import {createGrid,LOOSE,THROWN} from '../src/voxel/grid.js';
 import {createSim} from '../src/voxel/sim.js';
-import {MAT,MATERIALS,AIR} from '../src/voxel/materials.js';
+import {MAT,MATERIALS,AIR,ELEMENT_MATERIAL} from '../src/voxel/materials.js';
+import {ELEMENTS,ELEMENT} from '../src/voxel/chem/elements.js';
 import {buildChunk} from '../src/voxel/mesh.js';
 import {raycast} from '../src/voxel/raycast.js';
 import {createVoxelBody} from '../src/voxel/collide.js';
@@ -179,6 +180,40 @@ test('a settled world goes back to costing nothing',()=>{
     G.ball(x,GROUND+1.2,z,0.45,(a,b,c)=>{if(!G.get(a,b,c))G.set(a,b,c,MAT[name],name==='ember'?LOOSE:0,r)});
   run(sim,240);
   assert.equal(sim.pending(),0,'still active: '+sim.pending());
+});
+
+/* ---------- the periodic table ---------- */
+test('all 118 elements are materials, and the ones already known are reused',()=>{
+  assert.equal(ELEMENTS.length,118);
+  ELEMENTS.forEach((e,i)=>{
+    assert.equal(e.z,i+1);
+    const m=MATERIALS[MAT[ELEMENT_MATERIAL[e.symbol]]];
+    assert.ok(m,e.name);assert.ok(Number.isFinite(m.density??0)&&m.hardness>0,e.name);
+  });
+  assert.equal(new Set(Object.values(ELEMENT_MATERIAL)).size,118);
+  assert.equal(ELEMENT_MATERIAL.C,'graphite');assert.equal(ELEMENT_MATERIAL.Fe,'iron');assert.equal(ELEMENT_MATERIAL.Au,'gold');
+  assert.equal(ELEMENT.He.melt,null);assert.match(ELEMENT.Hs.estimated,/d/);
+});
+test('element behavior: gases, liquid metals, glowing and fleeting ones',()=>{
+  const m=s=>MATERIALS[MAT[ELEMENT_MATERIAL[s]]];
+  for(const s of ['He','Ne','Cl','Xe'])assert.ok(m(s).phase==='gas'&&m(s).faint,s);
+  for(const s of ['Hg','Br'])assert.equal(m(s).phase,'liquid',s);
+  assert.ok(m('Ra').emit>0&&!m('Fe').emit);
+  assert.ok(m('Og').life&&m('Og').life[1]<=3&&!m('U').life);
+  const G=world();put(G,14,1,14,17,3,17,'oganesson');put(G,4,1,4,7,2,7,'uranium');
+  const sim=createSim(G,{seed:31});run(sim,8);
+  assert.equal(tally(G,'oganesson'),0);assert.equal(tally(G,'uranium'),9);
+});
+// a pool with a lump dropped on it
+const dropped=name=>{
+  const G=world(16,16,16);G.fill(2,1,2,14,5,14,MAT.stone);G.fill(3,2,3,13,5,13,MAT.water);G.recount();
+  put(G,7,7,7,9,9,9,name,LOOSE);
+  const events=run(createSim(G,{seed:32}),25);
+  return{G,rules:new Set(events.map(e=>e.rule))};
+};
+test('alkali metals fizz or burn in water, and iron does not',()=>{
+  for(const name of ['lithium','sodium','potassium','cesium']){const d=dropped(name);assert.ok(d.rules.has('fizz_'+name),name);assert.equal(tally(d.G,name),0,name)}
+  assert.ok(![...dropped('iron').rules].some(r=>r.startsWith('fizz')));
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----

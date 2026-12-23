@@ -1,3 +1,5 @@
+import {ELEMENTS,isMetal,radioactive} from './elements.js';
+
 // Everyday, mineral and industrial substances (docs/voxel.md). Data only: what each is made of, how it is bonded and gripped, and its handbook
 // density (g/cm3), melting and boiling points (deg C, rounded; null where it breaks down first or has no single value). Behavior in the voxel
 // world is derived from these in ../materials.js. Mixtures list their `parts` instead of a formula.
@@ -92,10 +94,31 @@ add('nitrogen','Nitrogen','N2',0.0012,-210,-196,'molecular',0xc8d0ff,{});
 add('iron','Iron','Fe',7.87,1538,2861,'metallic',0x8d8f94,{});
 add('copper','Copper','Cu',8.96,1085,2562,'metallic',0xc87a48,{});
 add('aluminum','Aluminum','Al',2.70,660,2519,'metallic',0xcfd4da,{});
-add('tin','Tin','Sn',7.27,232,2602,'metallic',0xd6d4cc,{});
+add('tin','Tin','Sn',7.27,232,2586,'metallic',0xd6d4cc,{});
 add('zinc','Zinc','Zn',7.13,420,907,'metallic',0xa9b2b6,{});
-add('gold','Gold','Au',19.3,1064,2856,'metallic',0xf0c43c,{});
+add('gold','Gold','Au',19.3,1064,2836,'metallic',0xf0c43c,{});
 add('steel','Steel',null,7.85,1450,null,'metallic',0x77808a,{comp:{Fe:98,C:2},alloy:{Fe:[0.9,0.995],C:[0.005,0.1]}});
 add('stainless','Stainless steel',null,8.0,1420,null,'metallic',0xc2c8cd,{comp:{Fe:7,Cr:2,Ni:1},alloy:{Fe:[0.6,0.8],Cr:[0.1,0.25],Ni:[0.05,0.15]}});
 add('bronze','Bronze',null,8.8,950,null,'metallic',0xb08143,{comp:{Cu:9,Sn:1},alloy:{Cu:[0.72,0.95],Sn:[0.05,0.28]}});
 add('brass','Brass',null,8.5,930,null,'metallic',0xd4ad4a,{comp:{Cu:2,Zn:1},alloy:{Cu:[0.55,0.8],Zn:[0.2,0.45]}});
+
+/* ---------- the elements ---------- */
+// Every element is a substance. The ones already above (graphite stands for carbon) are reused; the rest are added here from the periodic table,
+// with their bond taken from the family: metals share electrons, boron to tellurium make networks, other nonmetals make molecules, noble gases none.
+export const ELEMENT_SUBSTANCE={H:'hydrogen',C:'graphite',N:'nitrogen',O:'oxygen',Al:'aluminum',S:'sulfur',Fe:'iron',Cu:'copper',Zn:'zinc',Sn:'tin',Au:'gold'};
+const PAIRED=new Set(['F','Cl','Br','I']);   // these go about two atoms at a time
+const GLOWERS=new Set(['Pm','Po','At','Ra','Ac','Am','Cm','Cf','Es']);   // radioactive enough to shine a little
+// the superheavies are gone almost as soon as they are made: seconds before the lump vanishes
+const fleeting=z=>z<104?null:z<107?[12,20]:z<113?[6,10]:[1.5,3];
+for(const e of ELEMENTS){
+  if(ELEMENT_SUBSTANCE[e.symbol])continue;
+  const id=e.name.toLowerCase(),bondType=e.category==='noble'?'none':isMetal(e)?'metallic':e.category==='metalloid'?'network':'molecular';
+  const o={element:e.symbol,radioactive:radioactive(e)};
+  if(e.category==='alkali')o.grip='waxy';   // soft enough to cut with a knife
+  if(e.symbol==='Mg'){o.ignite=480;o.burnsTo='fire'}
+  if(e.symbol==='P'){o.ignite=260;o.burnsTo='fire'}
+  if(GLOWERS.has(e.symbol))o.emit=0.35;
+  if(fleeting(e.z))o.life=fleeting(e.z);
+  add(id,e.name,e.symbol+(PAIRED.has(e.symbol)?'2':''),e.density,e.melt,e.boil,bondType,e.color,o);
+  ELEMENT_SUBSTANCE[e.symbol]=id;
+}

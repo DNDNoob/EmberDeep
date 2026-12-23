@@ -15,7 +15,7 @@
 //   temp      the temperature a new voxel of it starts at (else room temperature)
 //   cap       how much heat it takes to warm it (water takes a great deal, so a flame does not boil a pool away)
 //   glow      drawn unlit; emit: lit, plus a little light of its own; clear/faint: drawn see-through / barely there; grain: mineral speckle
-import {COMPOUNDS} from './chem/compounds.js';
+import {COMPOUNDS,ELEMENT_SUBSTANCE} from './chem/compounds.js';
 import {derive,gripProps,phaseAt,ROOM_T} from './chem/bonds.js';
 
 export const AMBIENT=ROOM_T;
@@ -91,12 +91,13 @@ export function registerSubstance(sub,name=sub.id,o={}){
   return register(name,{color:sub.color,phase:d.phase,grip:d.grip,hardness:d.hardness,bond:d.bond,slide:d.slide,density:sub.density??1,sub:sub.id,
     bondType:sub.bondType,formula:sub.formula,label:sub.label,
     clear:gas||liquid||!!sub.clear,faint:gas,opacity:liquid?0.7:sub.clear?0.6:1,jitter:gas?0.05:liquid?0.08:0.16,
-    life:gas?GAS_LIFE:null,yields:gas?null:name,ignite:sub.ignite??null,burnsTo:sub.ignite==null?null:gas||liquid?'fire':'glowingCoal',...o});
+    life:sub.life||(gas?GAS_LIFE:null),yields:gas?null:name,ignite:sub.ignite??null,burnsTo:sub.ignite==null?null:sub.burnsTo||(gas||liquid?'fire':'glowingCoal'),
+    emit:sub.emit||0,...o});
 }
 // link the melting, freezing and boiling forms of the material `name`
 export function registerPhases(sub,name){
   const base=MATERIALS[MAT[name]];
-  if(base.phase==='gas')return;
+  if(base.phase==='gas'||sub.life)return;   // a gas is already boiled; a fleeting lump is gone before it could melt
   let liquid=base.phase==='liquid'?name:null;
   if(!liquid&&sub.melts){const to=sub.melts===name?null:sub.melts;liquid=moltenName(to||name);if(sub.melt!=null)base.up={at:sub.melt,to:liquid};if(to)return}
   if(base.phase!=='liquid'&&sub.melt!=null&&sub.melt<=MOLTEN_LIMIT&&!sub.breaks){
@@ -131,6 +132,8 @@ for(const [name,to,at] of [['stone','lava',1215],['gravel','lava',1215],['sand',
 // plant matter catches from great heat (a flame spreads through it by the fire rules below instead)
 for(const name of ['wood','leaf'])Object.assign(MATERIALS[MAT[name]],{ignite:1000,burnsTo:'ember'});
 
+// the material of each element, by symbol
+export const ELEMENT_MATERIAL=ELEMENT_SUBSTANCE;
 Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'steam'},cap:9});
 
 /* ---------- reactions ---------- */
@@ -176,3 +179,8 @@ R('smother','carbonDioxide','fire',['carbonDioxide','air'],8);
 R('chill','lava','water',['obsidian','steam'],5);
 R('smelt','hematite','charcoal',['iron','carbonDioxide'],0.6,{minT:900});
 R('smeltCoal','hematite','glowingCoal',['iron','carbonDioxide'],0.6,{minT:780});
+// the school demonstrations: metals in water, from a slow fizz to flames. [what the water becomes, what the metal becomes, rate]
+for(const [metal,to,rate] of [['lithium',['hydrogen','water'],0.4],['sodium',['hydrogen','fire'],1.2],['potassium',['hydrogen','fire'],4],
+  ['rubidium',['fire','fire'],6],['cesium',['fire','fire'],10],['francium',['fire','fire'],10],
+  ['calcium',['slakedLime','hydrogen'],0.15],['strontium',['water','hydrogen'],0.25],['barium',['water','hydrogen'],0.4]])
+  for(const form of [metal,moltenName(metal)])if(MAT[form]!==undefined)R('fizz_'+form,'water',form,to,rate);
