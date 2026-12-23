@@ -19,7 +19,8 @@ await page.evaluate(seed=>{
   const T=window.cabin,R=T.R;
   // only this script moves time on
   const step=R.update.bind(R);R.update=()=>{};
-  T.tick=(n=1,input={})=>{for(let i=0;i<n&&R.active;i++){step(1/60,{mx:0,my:0,lx:0,ly:0,...input});T.G.P.stam=100;T.G.P.hp=99}};
+  // healed back to a fresh run's three hearts every frame, so the player lives through the chase and the HUD looks like play
+  T.tick=(n=1,input={})=>{for(let i=0;i<n&&R.active;i++){T.G.P.hp=3;step(1/60,{mx:0,my:0,lx:0,ly:0,...input});T.G.P.stam=100;T.G.P.hp=3}};
   T.enter(seed);
 },seed);
 await page.waitForFunction(()=>window.cabin.S.ready,{},{timeout:240000});

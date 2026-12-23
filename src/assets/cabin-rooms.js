@@ -78,6 +78,15 @@ vec3 cbSurface(vec3 base){
       float d=abs(g.x)*1.5+abs(g.y);float m=(1.-smoothstep(.36,.39,d+.09*cos(g.y*26.)*cos(g.x*20.)))-(1.-smoothstep(.16,.19,d));
       c*=1.+.6*m;}
     c=mix(c,c*vec3(.6,.5,.34),stain*.75);
+    if(k==3||k==18){   // the old red and green papers have aged: dulled, bleached in patches, run with damp and tide marked
+      c=mix(vec3(dot(c,vec3(.299,.587,.114))),c,.75);
+      float l=dot(c,vec3(.299,.587,.114)),wall=p.x+p.z;
+      float fade=smoothstep(.42,.72,cbFbm(vec3(u*.8,y*.7,wall+11.)));
+      c=mix(c,vec3(l)*vec3(1.3,1.14,.88)+.008,fade*.5);
+      float blot=cbFbm(vec3(u*1.7,y*1.5,wall+23.))+.04*fine;
+      c*=mix(vec3(1.),vec3(.66,.54,.38),smoothstep(.62,.7,blot)*.6+(1.-smoothstep(.004,.022,abs(blot-.62)))*.55);
+      c*=1.-.28*smoothstep(.6,.82,vnoise3(vec3(u*9.,y*.55,wall)));
+    }
     vec3 under=vec3(.26,.21,.15)*(.6+.7*n)*(1.-.4*step(.8,fract(y/.075)));
     c=mix(c,under,peel);c*=1.-.35*step(abs(fract(u/.53)-.5),.0025);
     c*=.9+.2*fine;cbH=-peel*.004+fine*.0006;cbR=.94;
@@ -306,10 +315,12 @@ const SPH=unit(new THREE.IcosahedronGeometry(1,1)),SPH2=unit(new THREE.SphereGeo
 class Bag{
   constructor(){this.b={};this.m=new THREE.Matrix4();this.stack=[]}
   // draw fn() in a frame moved to x,y,z and turned by ry (then rx, rz)
-  at(x,y,z,ry,fn,rx=0,rz=0){
+  at(x,y,z,ry,fn,rx=0,rz=0){this.push(x,y,z,ry,rx,rz);fn();this.m=this.stack.pop();return this}
+  // the same, for a generator that stops part way through: the frame stays until it ends
+  *atSteps(x,y,z,ry,steps,rx=0,rz=0){this.push(x,y,z,ry,rx,rz);yield* steps();this.m=this.stack.pop()}
+  push(x,y,z,ry,rx,rz){
     this.stack.push(this.m.clone());
     this.m.multiply(new THREE.Matrix4().compose(V.set(x,y,z).clone(),Q.setFromEuler(E.set(rx,ry,rz,'YXZ')),ONE));
-    fn();this.m=this.stack.pop();return this;
   }
   bucket(k){return this.b[k]||(this.b[k]={p:[],n:[],c:[],a:[],u:[],f:[]})}
   // an upright (or, with `flat`, lying) card for the fire shader, w wide and h tall from its base
@@ -402,7 +413,8 @@ class Bag{
     if(flipX)[u0,u1]=[u1,u0];
     this.at(x,y,z,0,()=>this.quad([-w/2,-h/2,0],[w/2,-h/2,0],[w/2,h/2,0],[-w/2,h/2,0],tint,0,'art',[[u0,v0],[u1,v0],[u1,v1],[u0,v1]]),0,rz);
   }
-  group(into=new THREE.Group()){
+  group(into){return drain(this.groupSteps(into))}
+  *groupSteps(into=new THREE.Group()){
     const m=materials();
     for(const [key,B] of Object.entries(this.b)){
       const g=new THREE.BufferGeometry();
@@ -416,6 +428,7 @@ class Bag{
       if(key==='haze'||key==='fire')mesh.renderOrder=2;
       if(key==='fire')mesh.onBeforeRender=()=>{FIRE_TIME.value=performance.now()/1000%600};
       into.add(mesh);
+      yield;
     }
     this.b={};return into;
   }
@@ -427,9 +440,13 @@ function finish(group,pose,order){
   group.userData.dispose=()=>group.traverse(o=>o.geometry?.dispose());   // materials and atlas are shared by the whole house
   return group;
 }
-const part=(parent,fn,x=0,y=0,z=0)=>{const b=new Bag();fn(b);const g=b.group();g.position.set(x,y,z);parent.add(g);return g};
+const part=(parent,fn,x=0,y=0,z=0)=>drain(partSteps(parent,fn,x,y,z));
+// a builder is a plain function, or a generator that yields between its pieces so it can be run a step at a time
+function* run(r){if(r?.next)yield* r}
+function* partSteps(parent,fn,x=0,y=0,z=0){const b=new Bag();yield* run(fn(b));const g=yield* b.groupSteps();g.position.set(x,y,z);parent.add(g);yield;return g}
 
 /* ---------------------------------------------------------------- small shared pieces */
+const DAY=0xbccabd;   // foggy daylight, seen through a window
 const BRASS=0xb89048,IRON=0x2c2b2a,DARKWOOD=0x3a2213,WOOD=0x6a4022,PALEWOOD=0x8a6236,CREAM=0xd8cba8,LINEN=0xb8ab8e,SHEET=0xc4bba4;
 function flame(B,x,y,z,s=1){
   B.cone(x,y+.035*s,z,.016*s,.075*s,0xffc25a,0,0,'glow');B.ball(x,y+.006*s,z,.017*s,.017*s,.017*s,0xfff0b0,0,0,'glow');
@@ -455,9 +472,10 @@ function books(B,x0,x1,y,z,depth,maxH,R){
   }
 }
 // bookcase with its back on z=0; `pull` leaves one odd red book standing out
-function bookcaseBody(B,w,h,d,seed,pull,ox=0){
+const bookcaseBody=(...a)=>drain(bookcaseSteps(...a));
+function* bookcaseSteps(B,w,h,d,seed,pull,ox=0){
   const R=mulberry32(seed*31+5),n=5,sh=(h-.22)/n;
-  B.at(ox,0,0,0,()=>{
+  yield* B.atSteps(ox,0,0,0,function*(){
     B.box(0,h/2,.015,w-.04,h-.02,.03,0x2a1a0e);
     for(const s of [-1,1])B.box(s*(w/2-.035),h/2,d/2,.07,h,d,DARKWOOD);
     B.box(0,.07,d/2,w,.14,d,DARKWOOD);B.box(0,h-.05,d/2,w+.04,.1,d+.015,DARKWOOD,'wood',0,.03);B.box(0,h-.115,d/2,w-.08,.04,d-.01,WOOD);
@@ -465,8 +483,8 @@ function bookcaseBody(B,w,h,d,seed,pull,ox=0){
       const y=.14+i*sh;if(i)B.box(0,y,d/2,w-.1,.035,d-.015,WOOD);
       if(pull&&i===2){books(B,-w/2+.08,.1,y+.018,d*.55,d*.7,sh-.07,R);books(B,.2,w/2-.08,y+.018,d*.55,d*.7,sh-.07,R);
         B.box(.15,y+.018+sh*.4,d*.55+.085,.075,sh*.78,d*.7,0x9a2a18,PLAIN,[.07,0,0],.008);
-        B.box(.15,y+.018+sh*.62,d*.9+.08,.078,.016,.008,BRASS,METAL,[.07,0,0]);continue}
-      books(B,-w/2+.08,w/2-.08,y+.018,d*.55,d*.7,sh-.07,R);
+        B.box(.15,y+.018+sh*.62,d*.9+.08,.078,.016,.008,BRASS,METAL,[.07,0,0]);yield;continue}
+      books(B,-w/2+.08,w/2-.08,y+.018,d*.55,d*.7,sh-.07,R);yield;
     }
   });
 }
@@ -690,7 +708,7 @@ function trapRug(B){   // hinge line at x=0, lies toward +x, top face up
 }
 
 /* ---------------------------------------------------------------- inside the walls */
-function corridor(B,{len,hw,h,seed,floor=true}){
+function* corridor(B,{len,hw,h,seed,floor=true}){
   const R=mulberry32(seed*13+7),z0=-len+.12,z1=-.12,L=z1-z0,zm=(z0+z1)/2;
   if(floor){
     B.quad([-hw,0,0],[hw,0,0],[hw,0,-len],[-hw,0,-len],0x574028,FLOOR);
@@ -706,6 +724,7 @@ function corridor(B,{len,hw,h,seed,floor=true}){
       for(let i=0;i<4;i++)B.box(s*(hw-.004),y+i*.012,z+i*.055,.004,.42-Math.abs(i-1.5)*.08,.007,0xc8b090,PLAIN,[tilt+s*.25,0,0])}
     B.box(s*(hw-.05),h-.06,zm,.1,.1,L,0x3e2a18,GRZ);
     B.box(s*(hw-.02),.04,zm,.04,.08,L,0x342416,GRZ);
+    yield;
   }
   B.quad([-hw,h,z0],[hw,h,z0],[hw,h,z1],[-hw,h,z1],0x2a1c10,RAW);
   for(let z=z1-.3;z>z0;z-=.55)B.box(0,h-.035,z,hw*2,.07,.09,0x34220f,GRX);
@@ -715,33 +734,39 @@ function corridor(B,{len,hw,h,seed,floor=true}){
     for(let z=z1-.3;z>z0;z-=.7)B.cyl(hw-.13,h-.19,z,.052,.05,IRON,METAL,[Math.PI/2,0,0]);
     B.tube([[-hw+.04,h-.3,z1],[-hw+.08,h-.5,zm],[-hw+.05,h-.28,z0]],.008,.008,0x14100c,PLAIN,4);
   }
+  yield;
   for(let i=0,z=z1-.2;z>z0+.1;z-=.62,i++){const s=i%2?1:-1;webAt(B,s*hw,h-.02,z,Math.min(.55,h*.3),s>0,0,0x8a857a)}
   rubble(B,R,-hw+.1,-hw+.3,z0+.2,z1-.2,Math.round(len*2),[0x5a4a36,0x6e6250]);
 }
 
 /* ---------------------------------------------------------------- passages */
 const PASS_H={fireplace:1.25};
-export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind='parlor'}={}){
+export const cabinPassageModel=(type,opts)=>drain(cabinPassageSteps(type,opts));
+export function* cabinPassageSteps(type,{len=1.6,width=1.2,seed=0,low=false,kind='parlor'}={}){
   const group=new THREE.Group(),moving=new THREE.Group(),wreck=new THREE.Group();group.add(moving,wreck);
   const isLow=low||type==='fireplace',H=isLow?1.27:2.24,R=mulberry32(seed*101+hashStr(type));
   const still=new Bag();let anim=()=>{},trigger={x:0,y:1.2,z:.3};
-  const mpart=(fn,x,y,z)=>part(moving,fn,x,y,z);
+  const mpart=(fn,x,y,z)=>partSteps(moving,fn,x,y,z);
   // jambs torn open, splinters on the floor: the shared part of every wreck
-  const wreckage=(hex,h=2.2,top=true)=>{
+  const wreckage=function*(hex,h=2.2,top=true){
     const b=new Bag();
     for(const s of [-1,1])for(let i=0;i<7;i++){
       const y=.1+i*(h-.4)/6+R()*.25,q=R();shard(b,s*(.62+R()*.04),y,.04+R()*.1,.05+q*q*.16,.03+R()*.13,s*(Math.PI/2+(R()-.5)*1.3),i%3?hex:0x8a6a44,.02+R()*.03);
       if(i%2)b.box(s*.7,y,.05,.12,.16+R()*.2,.035,hex,'wood',[0,0,(R()-.5)*.5]);
     }
+    yield;
     if(top){for(let i=0;i<10;i++){const q=R(),x=-.6+i*.12+R()*.08;shard(b,x,h+.07,.04+R()*.1,.05+q*q*.42,.04+R()*.15,Math.PI+(R()-.5)*.8,i%3?hex:0x8a6a44,.02+R()*.03)}
       b.box(-.2,h+.1,.07,.95,.09,.05,hex,'wood',[0,0,.09]);b.box(.5,h-.06,.1,.5,.06,.04,0x8a6a44,'wood',[0,0,-.75])}
+    yield;
     rubble(b,R,-.95,.95,.1,1.15,30,[hex,0x6a4a2c,0x3a2616,0xa0845a]);
+    yield;
     rubble(b,R,-.5,.5,-Math.min(len,1.5),-.1,12,[hex,0x6a4a2c,0x8a7a60]);
+    yield;
     return b;
   };
-  const leafDoor=(build,hex,wide=1.5,depth=.3)=>{   // a whole piece of furniture hinged at its left back corner
+  const leafDoor=function*(build,hex,wide=1.5,depth=.3){   // a whole piece of furniture hinged at its left back corner
     const inward=len>=wide+.08,hx=-.75,leaf=new THREE.Group();leaf.position.set(hx,0,0);moving.add(leaf);
-    part(leaf,b=>build(b,.75));
+    yield* partSteps(leaf,b=>build(b,.75));
     return {leaf,inward,set:u=>{const k=smoothstep(0,1,clamp((u-.12)/.88,0,1)),jolt=Math.sin(clamp(u/.12,0,1)*Math.PI)*.012;leaf.rotation.y=(inward?1:-1)*k*Math.PI/2;leaf.position.z=-jolt}};
   };
   // the broken version of a swinging piece: a slab of it hanging crooked off the lower hinge, clear of the way through
@@ -755,32 +780,34 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
   };
 
   if(type==='bookcase'){
-    const d=leafDoor((b,ox)=>bookcaseBody(b,1.5,2.36,.24,seed,true,ox),DARKWOOD);
+    const d=yield* leafDoor((b,ox)=>bookcaseSteps(b,1.5,2.36,.24,seed,true,ox),DARKWOOD);
     trigger={x:.15,y:1.36,z:.3};
     anim=(t,u)=>d.set(u);
-    const b=wreckage(DARKWOOD);hanging(b,DARKWOOD,2.1);
-    for(let i=0;i<34;i++){const x=(R()-.5)*2,z=.15+R()*1.1;b.box(x,.02+R()*.05,z,.05+R()*.03,.035,.2+R()*.1,BOOKS[R()*9|0],PLAIN,[0,R()*TAU,(R()-.5)*.2],.006)}
+    const b=yield* wreckage(DARKWOOD);hanging(b,DARKWOOD,2.1);yield;
+    for(let i=0;i<34;i++){const x=(R()-.5)*2,z=.15+R()*1.1;b.box(x,.02+R()*.05,z,.05+R()*.03,.035,.2+R()*.1,BOOKS[R()*9|0],PLAIN,[0,R()*TAU,(R()-.5)*.2],.006);if(i%12===11)yield}
     books(b,.68,.95,.05,.15,.18,.3,R);b.box(.82,.03,.15,.34,.04,.22,WOOD);
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='clock'){
-    const d=leafDoor((b,ox)=>clockLeaf(b,ox),WOOD);
-    const bob=new THREE.Group();bob.position.set(.75,1.62,.16);d.leaf.add(bob);part(bob,pendulum);
+    const d=yield* leafDoor((b,ox)=>clockLeaf(b,ox),WOOD);
+    const bob=new THREE.Group();bob.position.set(.75,1.62,.16);d.leaf.add(bob);yield* partSteps(bob,pendulum);
     scrapes(still,-.75,.26,1.42,-1);
+    yield;
     trigger={x:0,y:1.0,z:.28};
     anim=(t,u)=>{d.set(u);bob.rotation.z=Math.sin(t*3.1)*.09};
-    const b=wreckage(WOOD);hanging(b,WOOD,1.9);
+    const b=yield* wreckage(WOOD);hanging(b,WOOD,1.9);yield;
     b.at(.8,.05,.75,.5,()=>{b.cyl(0,0,0,.24,.03,BRASS,METAL);b.at(0,.018,0,0,()=>b.art('clock',0,0,0,.44,.44),-Math.PI/2)});
     for(let i=0;i<9;i++){const x=(R()-.5)*1.4,z=.3+R()*.8,r=.03+R()*.05;b.cyl(x,.012,z,r,.014,BRASS,METAL);for(let k=0;k<8;k++){const a=k/8*TAU;b.box(x+Math.cos(a)*r,.012,z+Math.sin(a)*r,.018,.012,.018,BRASS,METAL,[0,-a,0])}}
     b.at(-.55,.03,.9,1.1,()=>b.at(0,0,0,0,()=>pendulum(b),Math.PI/2));
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='wardrobe'){
     wardrobeShell(still);
-    const doors=[-1,1].map(s=>mpart(b=>wardrobeDoor(b,-s),s*.68,0,.575));
-    const coats=[-1,1].map(s=>mpart(b=>wardrobeCoats(b,s,seed)));
-    mpart(b=>{b.tube([[-.68,2.175,.24],[.68,2.175,.24]],.016,.016,BRASS,METAL,6)});
-    const back=mpart(b=>{for(let i=0;i<6;i++)b.box(-.55+i*.22,1.11,0,.217,2.22,.035,i%2?0x5a3c22:0x4c321c,GRY,0,.006);for(const y of [.4,1.8])b.box(0,y,.025,1.3,.09,.012,0x35230f)},0,0,.035);
+    yield;
+    const doors=[];for(const s of [-1,1])doors.push(yield* mpart(b=>wardrobeDoor(b,-s),s*.68,0,.575));
+    const coats=[];for(const s of [-1,1])coats.push(yield* mpart(b=>wardrobeCoats(b,s,seed)));
+    yield* mpart(b=>{b.tube([[-.68,2.175,.24],[.68,2.175,.24]],.016,.016,BRASS,METAL,6)});
+    const back=yield* mpart(b=>{for(let i=0;i<6;i++)b.box(-.55+i*.22,1.11,0,.217,2.22,.035,i%2?0x5a3c22:0x4c321c,GRY,0,.006);for(const y of [.4,1.8])b.box(0,y,.025,1.3,.09,.012,0x35230f)},0,0,.035);
     // the tell: a web at the top corner of the door, stirring in a draft from behind
-    const web=new THREE.Group();web.position.set(-.68,2.22,.625);group.add(web);part(web,b=>webAt(b,0,0,0,.4,false,0,0xb0aa9c));
+    const web=new THREE.Group();web.position.set(-.68,2.22,.625);group.add(web);yield* partSteps(web,b=>webAt(b,0,0,0,.4,false,0,0xb0aa9c));
     trigger={x:0,y:1.12,z:.62};
     anim=(t,u,br)=>{
       const a=smoothstep(0,.34,u),p=smoothstep(.3,.66,u),f=clamp((u-.66)/.34,0,1);
@@ -789,19 +816,20 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
       back.position.y=-2.32*f*f;back.rotation.z=Math.sin(f*Math.PI)*.04;
       web.visible=!br&&u<.1;web.rotation.x=-.18-Math.max(0,Math.sin(t*2.3))*.35-Math.sin(t*7)*.05;
     };
-    const b=wreckage(WOOD,2.2,false);
+    const b=yield* wreckage(WOOD,2.2,false);
     b.at(-.74,0,.6,0,()=>b.at(0,0,0,-1.75,()=>b.at(.02,-.02,0,0,()=>wardrobeDoor(b,1),0,-.06)));
     b.at(1.05,.04,.75,-.4,()=>b.at(0,0,0,0,()=>{b.box(0,.02,0,.66,.045,1.4,WOOD,GRZ);b.box(0,.05,.1,.46,.02,.9,DARKWOOD,GRZ);knob(b,.2,.07,0,.03)}));
     for(const s of [-1,1]){for(let i=0;i<3;i++)shard(b,s*.62,2.2,.1+i*.14,.2+R()*.25,.14,Math.PI+s*.25,0x4c321c,.03);coat(b,s*.6,1.9,.24,COATS[s+2],1.2)}
     b.box(.2,.03,.55,.45,.06,.7,0x4a1c18,CLOTH,[0,.6,0]);b.box(-.35,.025,-.4,.5,.05,.6,0x24301e,CLOTH,[0,-.4,0]);
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='fireplace'){
     fireBreast(still,3.0,seed);
-    const grates=[-1,1].map(s=>mpart(b=>grate(b,s)));
-    const fire=mpart(flames,0,.1,.27),back=mpart(fireback,0,0,.04);
-    const orn=mpart(ornament,.78,1.62,.3);
+    yield;
+    const grates=[];for(const s of [-1,1])grates.push(yield* mpart(b=>grate(b,s)));
+    const fire=yield* mpart(flames,0,.1,.27),back=yield* mpart(fireback,0,0,.04);
+    const orn=yield* mpart(ornament,.78,1.62,.3);
     // the tell: a thread of cold light under the fireback
-    const sliver=mpart(b=>b.box(0,.012,.075,1.12,.012,.008,0x8fc4ff,PLAIN,0,0,'glow'));
+    const sliver=yield* mpart(b=>b.box(0,.012,.075,1.12,.012,.008,0x8fc4ff,PLAIN,0,0,'glow'));
     trigger={x:.78,y:1.78,z:.34};
     anim=(t,u,br)=>{
       const die=smoothstep(.08,.4,u),slide=smoothstep(.34,.62,u),up=smoothstep(.55,1,u);
@@ -818,24 +846,24 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
     for(let i=0;i<46;i++){const x=(R()-.5)*1.9,z=.15+R()*1.2;b.box(x,.03+R()*.04,z,.08+R()*.14,.05+R()*.05,.06+R()*.1,[0x746b5e,0x6e3a2a,0x857a6a,0x2a2420][R()*4|0],STONE,[0,R()*TAU,(R()-.5)*.3],.014)}
     rubble(b,R,-.45,.45,-Math.min(len,1.3),-.1,14,[0x746b5e,0x24211e,0x6e3a2a]);
     b.box(.3,.03,-.45,.8,.04,.55,0x24211e,METAL,[0,.5,.03]);
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='painting'){
-    const d=leafDoor((b,ox)=>paintingLeaf(b,ox),FRAME_GOLD,1.44,.16);
+    const d=yield* leafDoor((b,ox)=>paintingLeaf(b,ox),FRAME_GOLD,1.44,.16);
     // the tell: a sliver of light down the frame's free edge
-    const sliver=mpart(b=>{b.box(.722,1.18,.012,.012,2.24,.012,0xbfe0ff,PLAIN,0,0,'glow');b.quad([.73,.1,.014],[.79,.1,.014],[.79,2.25,.014],[.73,2.25,.014],0x18283c,0,'haze',0,[1,0,0,1])});
+    const sliver=yield* mpart(b=>{b.box(.722,1.18,.012,.012,2.24,.012,0xbfe0ff,PLAIN,0,0,'glow');b.quad([.73,.1,.014],[.79,.1,.014],[.79,2.25,.014],[.73,2.25,.014],0x18283c,0,'haze',0,[1,0,0,1])});
     trigger={x:.62,y:1.15,z:.16};
     anim=(t,u,br)=>{d.set(u);sliver.visible=!br&&u<.1};
-    const b=wreckage(FRAME_GOLD);
+    const b=yield* wreckage(FRAME_GOLD);
     b.at(-.76,.02,.1,0,()=>{b.box(0,1.05,.3,.05,2.0,.14,FRAME_GOLD,METAL,[0,0,.03]);b.box(0,.1,.45,.06,.14,.5,FRAME_GOLD,METAL);
       for(let i=0;i<3;i++)b.at(.03,1.7-i*.5,.35,Math.PI/2,()=>b.art('portrait',0,0,0,.3+R()*.15,.6,0x9a9a9a,false,(R()-.5)*.5))});
     b.box(.78,.6,.08,.13,1.1,.07,FRAME_GOLD,METAL,[0,0,-.16]);shard(b,.87,1.14,.08,.3,.13,-.2,0xa88438);
     b.at(.45,.02,.85,.7,()=>b.at(0,0,0,0,()=>b.art('portrait',0,0,0,.75,1.2,0xbbbbbb),-Math.PI/2));
     b.box(-.3,.04,.65,1.2,.06,.13,FRAME_GOLD,METAL,[0,-.5,0]);
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='panel'){
-    const leaf=mpart(b=>panelLeaf(b,kind,0),0,0,.012);
-    const lamp2=mpart(sconce,.93,1.62,0);
-    const web=new THREE.Group();web.position.set(-.67,2.28,.06);group.add(web);part(web,b=>webAt(b,0,0,0,.36,false,0,0xb0aa9c));
+    const leaf=yield* mpart(b=>panelLeaf(b,kind,0),0,0,.012);
+    const lamp2=yield* mpart(sconce,.93,1.62,0);
+    const web=new THREE.Group();web.position.set(-.67,2.28,.06);group.add(web);yield* partSteps(web,b=>webAt(b,0,0,0,.36,false,0,0xb0aa9c));
     still.box(.93,1.62,.012,.13,.26,.024,DARKWOOD);
     trigger={x:.93,y:1.5,z:.18};
     anim=(t,u,br)=>{
@@ -844,11 +872,11 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
       leaf.position.set(-1.42*side,0,.012-back*.19);
       web.visible=!br&&u<.1;web.rotation.x=-.2-Math.max(0,Math.sin(t*2.1))*.4-Math.sin(t*8)*.05;
     };
-    const L=LOOK[kind]||LOOK.parlor,b=wreckage(L.wain||0x40281a);
+    const L=LOOK[kind]||LOOK.parlor,b=yield* wreckage(L.wain||0x40281a);
     for(let i=0;i<9;i++){const s=i%2?1:-1,y=.2+i*.22+R()*.1;b.box(s*.64,y,.03,.14+R()*.1,.3,.035,L.hex,L.pat,[0,0,(R()-.5)*.9]);shard(b,s*.6,y,.04,.12+R()*.14,.17,s*Math.PI/2+(R()-.5)*.5,L.hex)}
     for(let i=0;i<5;i++)shard(b,-.44+i*.22,2.27,.03,.2+R()*.35,.21,Math.PI+(R()-.5)*.4,L.hex);
     b.box(.45,.04,.7,.7,.05,1.1,L.hex,L.pat,[0,.5,0]);b.box(-.55,.05,.95,.5,.04,.8,L.hex,L.pat,[0,-.9,.04]);
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else if(type==='trapdoor'){
     const {front,hatchL,drop,width:w}=TRAPDOOR,run=front+len,hw=w/2+.02,gy=z=>-drop*clamp((front-z)/run,0,1),back=front-hatchL;
     const n=Math.round(drop/.19),tread=run/n,riser=drop/n;
@@ -878,14 +906,14 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
     still.box(0,-.035,front+.005,w+.1,.07,.03,0x3a2616,GRX);
     for(let i=0;i<3;i++){const z=-.4-i*.55;if(z>-len+.2)webAt(still,i%2?hw:-hw,gy(z)+2.15,z,.55,i%2===1)}
     rubble(still,R,-hw+.1,hw-.1,-len+.15,-len+.6,6,[0x5a4a36,0x6e6250],-drop);
-    const lid=mpart(b=>{
+    const lid=yield* mpart(b=>{
       for(let i=0;i<5;i++)b.box(-w/2+w/10+i*w/5-w/2,-.022,(front+back)/2,w/5-.006,.04,hatchL-.02,i%2?0x5a4028:0x4e3622,GRZ,0,.006);
       for(const z of [back+.3,front-.35]){b.box(-w/2,-.052,z,w-.12,.02,.11,0x33220f,GRX);b.box(-.3,.001,z,.56,.006,.06,IRON,METAL);b.cyl(0,-.015,z,.02,.16,IRON,METAL,[Math.PI/2,0,0])}
       b.mesh(unit(new THREE.TorusGeometry(.075,.012,6,14)),-w+.18,.004,front-.6,1,1,1,IRON,METAL,[Math.PI/2,0,0]);
     },w/2,0,0);
-    const rug=mpart(trapRug,-.79,0,0);
+    const rug=yield* mpart(trapRug,-.79,0,0);
     // the tell: cold light leaking past the rug's far corner
-    const sliver=mpart(b=>{b.quad([.79,.004,1.95],[.79,.004,2.4],[.812,.004,2.4],[.812,.004,1.95],0x9fd0ff,0,'glow');
+    const sliver=yield* mpart(b=>{b.quad([.79,.004,1.95],[.79,.004,2.4],[.812,.004,2.4],[.812,.004,1.95],0x9fd0ff,0,'glow');
       b.quad([.81,.006,1.9],[.81,.006,2.45],[.92,.006,2.45],[.92,.006,1.9],0x1c3048,0,'haze',0,[1,1,0,0]);
       b.quad([.79,.008,1.95],[.79,.008,2.4],[.79,.09,2.4],[.79,.09,1.95],0x102034,0,'haze',0,[1,1,0,0])});
     trigger={x:.72,y:.04,z:2.2};
@@ -902,15 +930,15 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
     b.box(-1.15,.02,1.2,.7,.04,1.7,0x5a1e18,CLOTH,[0,.25,0]);b.box(-1.1,.045,1.5,.45,.025,.8,0x6a5238,CLOTH,[0,-.3,0]);
     rubble(b,R,.75,1.4,.2,2.6,16,[0x5a4028,0x3a2616,0xa0845a]);
     for(let i=0;i<14;i++){const z=front-.4-R()*(run-.6);b.box((R()-.5)*.9,gy(z)+.05,z,.3+R()*.3,.03,.07,0x5a4028,GRX,[0,R()*TAU,0])}
-    b.group(wreck);
+    yield* b.groupSteps(wreck);
   }else throw new Error('cabin passage '+type);
   if(type!=='trapdoor'){
-    corridor(still,{len,hw:isLow?.62:.76,h:H,seed});
+    yield* corridor(still,{len,hw:isLow?.62:.76,h:H,seed});
     if(isLow){   // soot-black brick crawlway liner
       for(const s of [-1,1])still.quad([s*.605,0,s<0?-.12:-len+.12],[s*.605,0,s<0?-len+.12:-.12],[s*.605,1.25,s<0?-len+.12:-.12],[s*.605,1.25,s<0?-.12:-len+.12],0x54342a,BRICK);
     }
   }
-  still.group(group);
+  yield* still.groupSteps(group);
   wreck.visible=false;
   group.userData.trigger=trigger;group.userData.low=isLow;
   return finish(group,(t=0,open=0,broken=0)=>{
@@ -922,28 +950,29 @@ export function cabinPassageModel(type,{len=1.6,width=1.2,seed=0,low=false,kind=
 }
 
 /* ---------------------------------------------------------------- decoys: the same furniture, nothing behind */
-export function cabinDecoyModel(type,{seed=0,kind='parlor'}={}){
+export const cabinDecoyModel=(type,opts)=>drain(cabinDecoySteps(type,opts));
+export function* cabinDecoySteps(type,{seed=0,kind='parlor'}={}){
   const group=new THREE.Group(),still=new Bag();let anim=()=>{};
-  const add=(fn,x=0,y=0,z=0)=>part(group,fn,x,y,z);
+  const add=(fn,x=0,y=0,z=0)=>partSteps(group,fn,x,y,z);
   const rattle=(g,t,use,amp=.012)=>{const k=use*Math.sin(t*38);g.rotation.z=k*amp;return k};
   if(type==='bookcase'){
-    const g=add(b=>bookcaseBody(b,1.5,2.36,.24,seed,false));anim=(t,use)=>rattle(g,t,use);
+    const g=yield* add(b=>bookcaseSteps(b,1.5,2.36,.24,seed,false));anim=(t,use)=>rattle(g,t,use);
   }else if(type==='clock'){
-    const g=add(b=>clockLeaf(b,0,seed)),bob=add(pendulum,0,1.62,.16);anim=(t,use)=>{rattle(g,t,use);bob.rotation.z=Math.sin(t*3.1)*.09*(1+use*2)};
+    const g=yield* add(b=>clockLeaf(b,0,seed)),bob=yield* add(pendulum,0,1.62,.16);anim=(t,use)=>{rattle(g,t,use);bob.rotation.z=Math.sin(t*3.1)*.09*(1+use*2)};
   }else if(type==='wardrobe'){
-    wardrobeShell(still);still.box(0,1.11,.035,1.34,2.22,.035,0x4c321c,GRY);
-    const doors=[-1,1].map(s=>add(b=>wardrobeDoor(b,-s),s*.68,0,.575));
+    wardrobeShell(still);yield;still.box(0,1.11,.035,1.34,2.22,.035,0x4c321c,GRY);
+    const doors=[];for(const s of [-1,1])doors.push(yield* add(b=>wardrobeDoor(b,-s),s*.68,0,.575));
     anim=(t,use)=>doors.forEach((d,i)=>d.rotation.y=(i?1:-1)*use*(.09+.07*Math.sin(t*21+i)));
   }else if(type==='painting'){
-    const g=add(b=>paintingLeaf(b,0));anim=(t,use)=>rattle(g,t,use,.02);
+    const g=yield* add(b=>paintingLeaf(b,0));anim=(t,use)=>rattle(g,t,use,.02);
   }else if(type==='panel'){
-    add(b=>panelLeaf(b,kind,0),0,0,.012);still.box(.93,1.62,.012,.13,.26,.024,DARKWOOD);
-    const l=add(sconce,.93,1.62,0);anim=(t,use)=>{l.rotation.z=use*(.45+.15*Math.sin(t*25))};
+    yield* add(b=>panelLeaf(b,kind,0),0,0,.012);still.box(.93,1.62,.012,.13,.26,.024,DARKWOOD);
+    const l=yield* add(sconce,.93,1.62,0);anim=(t,use)=>{l.rotation.z=use*(.45+.15*Math.sin(t*25))};
   }else if(type==='fireplace'){
-    fireBreast(still,3.0,seed);still.quad([-.6,0,.015],[.6,0,.015],[.6,1.27,.015],[-.6,1.27,.015],0x1c1815,BRICK,'surf',0,[.8,.8,.3,.3]);
+    fireBreast(still,3.0,seed);yield;still.quad([-.6,0,.015],[.6,0,.015],[.6,1.27,.015],[-.6,1.27,.015],0x1c1815,BRICK,'surf',0,[.8,.8,.3,.3]);
     for(const s of [-1,1])grate(still,s);
     fireback(still);
-    const fire=add(flames,0,.1,.27),orn=add(ornament,.78,1.62,.3);
+    const fire=yield* add(flames,0,.1,.27),orn=yield* add(ornament,.78,1.62,.3);
     anim=(t,use)=>{fire.scale.y=1+.09*Math.sin(t*13)+.05*Math.sin(t*29);fire.rotation.x=0;orn.rotation.y=use*Math.sin(t*24)*.3};
   }else if(type==='door'){
     for(const s of [-1,1]){still.box(s*.68,1.15,.08,.15,2.3,.16,DARKWOOD);still.box(s*.68,.1,.09,.18,.2,.19,DARKWOOD)}
@@ -951,12 +980,12 @@ export function cabinDecoyModel(type,{seed=0,kind='parlor'}={}){
     const bricked=seed&1;
     if(bricked)still.quad([-.6,0,.008],[.6,0,.008],[.6,2.22,.008],[-.6,2.22,.008],0x7a3a28,BRICK);
     else still.box(0,1.11,.012,1.22,2.22,.015,0x0a0705,PLAIN);
-    const door=add(b=>b.at(.6,0,0,0,()=>{plankDoor(b);knob(b,-.45,1.05,.13,.04);b.box(-.45,.93,.092,.07,.11,.01,BRASS,METAL);
+    const door=yield* add(b=>b.at(.6,0,0,0,()=>{plankDoor(b);knob(b,-.45,1.05,.13,.04);b.box(-.45,.93,.092,.07,.11,.01,BRASS,METAL);
       if(!bricked){b.box(-.52,1.3,.12,.22,.035,.02,IRON,METAL);b.box(-.56,1.2,.135,.09,.11,.05,0x6a5a30,METAL);
         b.mesh(unit(new THREE.TorusGeometry(.035,.009,5,10,Math.PI)),-.56,1.26,.135,1,1,1,IRON,METAL)}}),-.6,0,0);
     anim=(t,use)=>{door.rotation.y=-use*(bricked?.55:.035*(1+Math.sin(t*34)))};
   }else throw new Error('cabin decoy '+type);
-  still.group(group);
+  yield* still.groupSteps(group);
   return finish(group,(t=0,use=0)=>anim(t,clamp(use||0,0,1)),['use']);
 }
 
@@ -992,7 +1021,7 @@ const PROPS={
     B.box(0,1.42,-.215,.8,.66,.02,DARKWOOD);B.box(0,1.42,-.2,.72,.58,.008,0x5a6a72,METAL);B.box(0,1.81,-.2,.94,.1,.07,DARKWOOD,'wood',0,.035);B.ball(0,1.85,-.2,.17,.05,.03,DARKWOOD);
     candle(B,-.5,1.0,.08,.18);jar(B,.45,1.0,.05,.07,.2,0x2a4a5a);B.box(.12,1.015,.1,.26,.03,.18,0x5a1e18,PLAIN,[0,.3,0]);B.box(-.14,1.006,.08,.2,.008,.14,LINEN,CLOTH);
   },
-  bookshelf(B,R,seed){B.at(0,0,-.2,0,()=>bookcaseBody(B,1.38,2.18,.37,seed+3,false));jar(B,-.4,2.18,0,.08,.07,0x6a5a3a);B.box(.25,2.215,0,.34,.07,.24,0x2e4a28,PLAIN,[0,.2,0])},
+  *bookshelf(B,R,seed){yield* B.atSteps(0,0,-.2,0,()=>bookcaseSteps(B,1.38,2.18,.37,seed+3,false));jar(B,-.4,2.18,0,.08,.07,0x6a5a3a);B.box(.25,2.215,0,.34,.07,.24,0x2e4a28,PLAIN,[0,.2,0])},
   stove(B){
     for(const s of [-1,1])for(const k of [-1,1])B.tube([[s*.52,0,k*.27],[s*.44,.1,k*.23],[s*.47,.2,k*.24]],.028,.045,0x1c1b1a,METAL,7);
     B.box(-.07,.5,0,1.08,.6,.56,0x262422,METAL,0,.035);B.box(-.07,.83,0,1.18,.07,.66,0x35322e,METAL,0,.022);
@@ -1207,11 +1236,13 @@ const PROPS={
     B.box(.415,.6,0,.014,.36,.2,0xb8ae94,CLOTH);
   },
 };
-export function cabinPropModel(id,{seed=0,sheet=false}={}){
+export const cabinPropModel=(id,opts)=>drain(cabinPropSteps(id,opts));
+export function* cabinPropSteps(id,{seed=0,sheet=false}={}){
   const fn=PROPS[id];if(!fn)throw new Error('cabin prop '+id);
   const B=new Bag(),R=mulberry32(seed*53+hashStr(id)),f=CABIN_PROPS[id];
-  if(sheet&&id!=='rug')sheeted(B,f.w-.02,f.d-.02,Math.min(f.h,1.5)*.92,R);else fn(B,R,seed);
-  const g=B.group();g.userData.footprint=f;
+  if(sheet&&id!=='rug')sheeted(B,f.w-.02,f.d-.02,Math.min(f.h,1.5)*.92,R);else yield* run(fn(B,R,seed));
+  yield;
+  const g=yield* B.groupSteps();g.userData.footprint=f;
   return finish(g,()=>{},['phase']);
 }
 
@@ -1353,7 +1384,7 @@ function rifles(B,x,y){
 }
 function shutterWindow(B,w=1.0,h=1.1,y=.95){
   const cy=y+h/2;
-  B.box(0,cy,.012,w,h,.012,0x2a4a70,PLAIN,0,0,'glow');
+  B.box(0,cy,.012,w,h,.012,DAY,PLAIN,0,0,'glow');
   for(const s of [-1,1]){
     for(let i=0;i<3;i++)B.box(s*(w/4)+(i-1)*(w/6-.003),cy,.04,w/6-.018,h,.03,0x4a321c,GRY,0,.008);
     for(const v of [-.33,.33])B.box(s*w/4,cy+v,.064,w/2-.05,.09,.022,0x33210f,GRX);
@@ -1361,12 +1392,14 @@ function shutterWindow(B,w=1.0,h=1.1,y=.95){
   for(const s of [-1,1]){B.box(s*(w/2+.05),cy,.05,.1,h+.2,.1,DARKWOOD,GRY,0,.025);B.box(0,cy+s*(h/2+.05),.05,w+.2,.1,.1,DARKWOOD,GRX,0,.025)}
   B.box(0,y-.11,.08,w+.3,.05,.17,DARKWOOD,GRX,0,.015);
   B.box(0,cy,.09,w+.16,.075,.035,IRON,METAL);
-  B.quad([-.012,y,.058],[.012,y,.058],[.012,y+h,.058],[-.012,y+h,.058],0x1c3458,0,'haze');
+  B.quad([-.012,y,.058],[.012,y,.058],[.012,y+h,.058],[-.012,y+h,.058],0x343c34,0,'haze');
 }
-function moonWindow(B){
+function fogWindow(B){
   const y=1.0,h=1.15,w=.95,cy=y+h/2;
-  B.box(0,cy,.008,w,h,.01,0x101c34,PLAIN,0,0,'glow');B.ball(.17,cy+.24,.014,.1,.1,.004,0xc8d8ee,0,0,'glow',true);
-  for(let i=0;i<9;i++){const x=-.45+i*.11;B.tri([x-.09,y,.018],[x+.09,y,.018],[x,y+.25+(i*7%5)*.07,.018],0x04070c,0,'glow')}
+  // the foggy day outside: a pale sky, and the wood fading into it
+  B.box(0,cy,.008,w,h,.01,DAY,PLAIN,0,0,'glow');
+  for(let i=0;i<8;i++){const x=-.39+i*.11;B.tri([x-.08,y,.0165],[x+.08,y,.0165],[x+.03,y+.42+(i*5%7)*.06,.0165],0x93a492,0,'glow')}
+  for(let i=0;i<9;i++){const x=-.4+i*.1;B.tri([x-.075,y,.018],[x+.075,y,.018],[x,y+.22+(i*7%5)*.07,.018],0x66755f,0,'glow')}
   for(const s of [-1,1]){B.box(s*(w/2+.035),cy,.04,.08,h+.14,.08,CREAM,GRY);B.box(0,cy+s*(h/2+.035),.04,w+.15,.08,.08,CREAM,GRX)}
   B.box(0,cy,.03,.04,h,.04,CREAM);B.box(0,cy,.03,w,.04,.04,CREAM);
   B.box(0,cy-.05,.07,w+.1,.1,.025,0x5a3c22,'wood',[0,0,.34]);B.box(.02,cy+.2,.085,w+.05,.09,.025,0x4a321c,'wood',[0,0,-.22]);
@@ -1418,7 +1451,7 @@ const DRESS={
     put(B,.5,1.45,1.95,()=>{B.box(0,1.6,.012,.14,.24,.02,DARKWOOD);B.tube([[0,1.6,.02],[0,1.58,.14],[0,1.66,.16]],.012,.012,BRASS,METAL,5);candle(B,0,1.66,.16,.12)});
   },
   bedroom(B,put,r,R){
-    put(B,1.9,.75,2.45,()=>moonWindow(B));
+    put(B,1.9,.75,2.45,()=>fogWindow(B));
     put(B,.75,1.35,2.2,()=>framed(B,0,1.78,.5,.66,'face',FRAME_GOLD,0xffffff,-.05));
     put(B,.75,1.35,2.2,()=>framed(B,0,1.74,.44,.58,'face',DARKWOOD,0xbbaa99,.09));
     put(B,1.2,1.35,2.15,()=>framed(B,0,1.76,.85,.55,'land',FRAME_GOLD));
@@ -1428,7 +1461,7 @@ const DRESS={
   nursery(B,put,r,R){
     for(let i=0;i<5;i++){const s=.34+(i%3)*.13,y=1.75+(i*5%3)*.35;put(B,s+.35,y-s/2,y+s/2,()=>B.art('moon',0,y,.008,s,s,0xffffff,i%2===1,(R()-.5)*.5))}
     for(let i=0;i<2;i++)put(B,.75,1.0,1.7,()=>{framed(B,0,1.36,.5,.5,'kid',CREAM,0xffffff,(R()-.5)*.14)});
-    put(B,1.9,.75,2.45,()=>moonWindow(B));
+    put(B,1.9,.75,2.45,()=>fogWindow(B));
     for(let k=0;k<3;k++)put(B,1.5,2.3,2.8,()=>{
       const sag=u=>2.72-Math.sin(u*Math.PI)*.22;
       B.tube(Array.from({length:9},(_,i)=>[-.72+i*.18,sag(i/8),.04]),.005,.005,CREAM,0,4);
@@ -1577,7 +1610,8 @@ export function* cabinRoomSteps(room,{openings=[],low=false}={}){
 }
 
 /* ---------------------------------------------------------------- the storm hatch out of the cellar */
-export function cabinHatchModel(){
+export const cabinHatchModel=()=>drain(cabinHatchSteps());
+export function* cabinHatchSteps(){
   const group=new THREE.Group(),still=new Bag(),R=mulberry32(19);
   const {front,top,rise,width:w}=HATCH,n=8,tread=(front-top)/n,riser=rise/n;
   for(let i=0;i<n;i++){
@@ -1597,26 +1631,31 @@ export function cabinHatchModel(){
     still.at(s*(w/2+.06),(y0+y1)/2,(z1+.04)/2,0,()=>still.box(0,0,0,.16,L+.12,.16,DARKWOOD,GRY,0,.03),tilt);
   }
   still.box(0,y1+.07,.07,w+.3,.16,.16,DARKWOOD,GRX,0,.03);still.box(0,y0-.07,z1+.01,w+.3,.14,.14,DARKWOOD,GRX,0,.03);
-  still.group(group);
+  yield;
+  yield* still.groupSteps(group);
   const slope=new THREE.Group();slope.position.set(0,(y0+y1)/2,(z1+.04)/2);slope.rotation.x=tilt;group.add(slope);
   const hw=w/2-.02;
   const sky=part(slope,b=>{b.quad([-hw,-L/2,-.07],[hw,-L/2,-.07],[hw,L/2,-.07],[-hw,L/2,-.07],0x9ab4d8,0,'glow');
     for(let i=0;i<7;i++){const x=-hw+.1+i*(2*hw-.2)/6;b.tri([x-.14,-L/2,-.065],[x+.14,-L/2,-.065],[x,-L/2+.3+(i*5%4)*.11,-.065],0x0c1610,0,'glow')}});
+  yield;
   const doors=[-1,1].map(s=>{const g=new THREE.Group();g.position.x=s*hw;slope.add(g);part(g,b=>{
     for(let i=0;i<4;i++){const pw=hw/4;b.box(-s*(i+.5)*pw,0,0,pw-.016,L-.04,.05,i%2?0x54381f:0x462e18,GRY,0,.008)}
     for(const v of [-.34,.34]){b.box(-s*hw/2,v*L,.035,hw-.05,.11,.025,0x33210f,GRX);b.box(-s*.22,v*L,.052,.42,.05,.012,IRON,METAL);b.cyl(0,v*L,.03,.025,.18,IRON,METAL)}
     for(const x of [.1,.28,.5])for(const v of [-.34,.34])knob(b,-s*x,v*L,.064,.016);
     b.mesh(unit(new THREE.TorusGeometry(.065,.012,6,14)),-s*(hw-.12),-.12,.05,1,1,1,IRON,METAL);
   });return g});
+  yield;
   // daylight between the planks, and shafts of it falling into the dust
   const light=part(slope,b=>{
     for(let i=-3;i<=3;i++){const x=i*hw/4;b.box(x,0,-.02,.014,L-.06,.004,0xdcecff,PLAIN,0,0,'glow')}
     b.box(0,L/2-.012,-.01,2*hw,.02,.004,0xdcecff,PLAIN,0,0,'glow');
   });
+  yield;
   const shafts=part(group,b=>{for(const [x,k] of [[-.34,.6],[0,1],[.34,.75]])for(const dx of [-.01,.01])
     b.quad([x+dx-.012,y1-.25,.3],[x+dx+.012,y1-.25,.3],[x*1.25+dx+.09*k,rise*.4,1.9],[x*1.25+dx-.09*k,rise*.4,1.9],0x3a4c68,0,'haze',0,[.8,.8,0,0])});
   const by=(y0+y1)/2-.12,bz=(z1+.04)/2+.14;
   const bar=part(group,b=>b.at(0,0,0,0,()=>{b.box(0,0,0,w-.02,.13,.09,0x6a4a28,GRX,0,.025);for(const s of [-1,1])b.box(s*.45,0,.01,.09,.15,.1,IRON,METAL)},tilt),0,by,bz);
+  yield;
   const irons=new Bag();for(const s of [-1,1])irons.at(s*(w/2-.02),by,bz-.02,0,()=>{irons.box(0,-.08,.02,.07,.05,.13,IRON,METAL);irons.box(0,-.03,.085,.07,.14,.025,IRON,METAL)},tilt);irons.group(group);
   group.userData.trigger={x:0,y:by,z:bz+.05};group.userData.hatch=HATCH;
   return finish(group,(t=0,b=0,o=0)=>{

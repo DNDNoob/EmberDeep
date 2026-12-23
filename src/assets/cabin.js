@@ -308,8 +308,9 @@ export function* logCabinSteps({low=false,seed=0,rise=0.6}={}){
     }
   }
   wall(front,'x',-0.16,-W-0.25,W+0.25,11,0.135,frontHoles);
+  yield;
   wall(out,'x',-D+0.16,-W-0.25,W+0.25,11,0.135,()=>[]);
-  for(const sx of [-1,1])wall(out,'z',sx*(W-0.16),-D-0.25,0.25,12,0,y=>winHoles(y,[WIN.sideZ],0.07));
+  for(const sx of [-1,1]){yield;wall(out,'z',sx*(W-0.16),-D-0.25,0.25,12,0,y=>winHoles(y,[WIN.sideZ],0.07))}
   // wall plates carrying the rafters
   front.box(0,3.04,-0.16,C.w-0.3,0.12,0.26,0x5e452e,PLANK);
   out.box(0,3.04,-D+0.16,C.w-0.3,0.12,0.26,0x5e452e,PLANK);

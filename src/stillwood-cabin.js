@@ -4,7 +4,7 @@
 // Cabins are rotated: the models and the plan are cabin-local (+z out of the front door, y=0 the floor); the walker is in world space.
 import * as THREE from 'three';
 import {CABIN,logCabinSteps} from './assets/cabin.js';
-import {HATCH,cabinRoomSteps,warmCabinRooms,cabinPassageModel,cabinDecoyModel,cabinPropModel,cabinHatchModel} from './assets/cabin-rooms.js';
+import {HATCH,cabinRoomSteps,warmCabinRooms,cabinPassageSteps,cabinDecoySteps,cabinPropSteps,cabinHatchSteps} from './assets/cabin-rooms.js';
 import {rootwalkerModel} from './assets/creatures.js';
 import {BODY,cabinPlan,roomOpenings,createCabinSpace,createCabinState,openLink,stepLinks,pickTrigger,createHunt,stepHunt,huntPose,
   validHuntPose,applyHuntPose,huntHits,HUNT_MODES,STRIKE} from './stillwood-cabin-plan.js';
@@ -214,7 +214,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     const root=new THREE.Group();root.position.set(spec.x,spec.y,spec.z);root.rotation.y=spec.face;group.add(root);
     const C={spec,root,plan:null,space:null,state:createCabinState(),solid:{open:new Set(),broken:new Set()},hunt:null,model:null,beast:null,
       rooms:[],passages:[],hatch:null,queue:[],made:new Set(),ready:false,shut:0,door:1,glow:0.75,seen:{mode:'outside',broken:0,open:0,x:0,z:0,walked:0,beat:0,age:0},
-      empty:0,publish:0,pending:[],gait:0,breached:false,summoned:false,lowK:1};
+      empty:0,publish:0,fresh:true,pending:[],gait:0,breached:false,summoned:false,lowK:1};
     const seedC=(Math.imul(seed|0,31)+spec.i*977)>>>0;
     const task=(name,fn)=>C.queue.push({name,fn});
     const objs=id=>(C.rooms[id]??={objs:[]}).objs;
@@ -226,14 +226,15 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       task('room '+r.kind,function*(){
         const m=add(yield* cabinRoomSteps(r,{openings:roomOpenings(C.plan,id),low}),objs(id));C.rooms[id].model=m;
       });
-      r.decoys.forEach((k,n)=>task('decoy '+k.type,()=>{
-        (C.rooms[id].decoys??=[])[n]=add(cabinDecoyModel(k.type,{seed:seedC+id*7+n,kind:r.kind}),objs(id),[k.x,r.y,k.z],k.ry);
+      r.decoys.forEach((k,n)=>task('decoy '+k.type,function*(){
+        const m=yield* cabinDecoySteps(k.type,{seed:seedC+id*7+n,kind:r.kind});
+        (C.rooms[id].decoys??=[])[n]=add(m,objs(id),[k.x,r.y,k.z],k.ry);
       }));
-      r.props.forEach((p,n)=>task('prop '+p.id,()=>add(cabinPropModel(p.id,{seed:seedC+id*11+n}),objs(id),[p.x,r.y,p.z],p.ry)));
+      r.props.forEach((p,n)=>task('prop '+p.id,function*(){add(yield* cabinPropSteps(p.id,{seed:seedC+id*11+n}),objs(id),[p.x,r.y,p.z],p.ry)}));
     };
-    const passage=l=>task('passage '+l.type,()=>{
-      const r=C.plan.rooms[l.a];
-      C.passages[l.id]={obj:add(cabinPassageModel(l.type,{len:l.len,width:l.width,seed:seedC+l.id,low:l.low,kind:r.kind}),null,[l.x,r.y,l.z],l.ry),open:0,broken:0,link:l};
+    const passage=l=>task('passage '+l.type,function*(){
+      const r=C.plan.rooms[l.a],m=yield* cabinPassageSteps(l.type,{len:l.len,width:l.width,seed:seedC+l.id,low:l.low,kind:r.kind});
+      C.passages[l.id]={obj:add(m,null,[l.x,r.y,l.z],l.ry),open:0,broken:0,link:l};
     });
     // one material at a time: each may mean a new shader program
     const compile=()=>task('compile',function*(){
@@ -246,15 +247,17 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       C.model=layer(yield* logCabinSteps({low,seed:spec.i,rise:spec.rise}));C.model.visible=false;root.add(C.model);C.showAt=time+1.5;
       compiling(C,C.model)?.then(()=>{C.showAt=0});
     });
-    task('plan',()=>{
-      C.plan=cabinPlan(seedC);C.space=createCabinSpace(C.plan);C.hunt=createHunt(C.plan,seedC);
+    task('plan',function*(){
+      const plan=cabinPlan(seedC);yield;
+      const space=createCabinSpace(plan);yield;
+      C.plan=plan;C.space=space;C.hunt=createHunt(plan,seedC);
       room(0);
       for(const l of C.plan.links)if(l.a===0||l.b===0)passage(l);
       task('parlor ready',()=>{C.ready=true});
       compile();
       for(let id=1;id<C.plan.rooms.length;id++)room(id);
       for(const l of C.plan.links)if(l.a!==0&&l.b!==0)passage(l);
-      task('hatch',()=>{const e=C.plan.exit;C.hatch=add(cabinHatchModel(),objs(e.room),[e.x,C.plan.rooms[e.room].y,e.z],e.ry)});
+      task('hatch',function*(){const e=C.plan.exit;C.hatch=add(yield* cabinHatchSteps(),objs(e.room),[e.x,C.plan.rooms[e.room].y,e.z],e.ry)});
       task('daylight',()=>{
         // daylight behind the broken front door (the wood itself is not drawn from indoors)
         C.sky=add(foggyWood(),null,[DX,0.9,1.7]);
@@ -278,6 +281,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     const order=first?[first,...[...homes.values()].filter(C=>C!==first)]:[...homes.values()];
     let ran=0;
     for(const C of order){
+      // the frame a cabin is put up already pays for the ground being cleared round it: building starts on the next
+      if(C.fresh){C.fresh=false;continue}
       while(C.queue.length){
         // a compile step can be a long one, so it gets a frame to itself
         if(ran&&C.queue[0].name==='compile')return;
