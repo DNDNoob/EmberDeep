@@ -522,7 +522,7 @@ function genFloor(seedStr,depth,look){
   if(FD.yaw!==undefined)yaw=FD.yaw;   // the archive faces down its aisle; an arena faces the boss
   const bi=FD.biForced?FD.bi:look&&look.bi!=null?look.bi:BA?BOSSES[BA.i].bi:FD.bi??biomeIx(depth);
   // looks are drawn last, from their own dice, so nothing above ever moves
-  const vr=mulberry32(hashStr(seedStr+'#var#'+depth)),variant=pickVariant(vr,bi,look&&look.ix),B=BIOMES[bi];
+  const vr=mulberry32(hashStr(seedStr+'#var#'+depth)),variant=pickVariant(vr,bi,look?.ix??FD.ix),B=BIOMES[bi];
   const litter=[];
   if(variant.rubbleK>1&&FD.litter!==false){
     const spots=[];

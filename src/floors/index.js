@@ -11,6 +11,7 @@
 //   kind, label      the F.kind string and the floor-type name shown for a depth ('Stone Maze'); archiveEntry:false keeps a kind out of the Floor Archive
 //   at(depth)        true when this kind claims the depth (omit for kinds chosen some other way)
 //   bi, biForced     biome index for the floor (default: biomeIx(depth)). biForced beats a look's own biome
+//   ix               pins the biome's variant (src/variants.js; default: drawn per floor)
 //   title, genTitle  floor name for previews and generated floors (default: the biome's name); genTitle is generated floors only
 //   dark, back, forest   look flags copied onto the floor and its previews
 //   multilevel       the player can stand above the ground (archive, castle, haunted)    balcony   a raised gallery you can hide above

@@ -69,15 +69,19 @@ export function cavernLayout({W,H,rng,ri,idx,DIRS}){
   return null;
 }
 
+const AIR={amb:[0.034,0.052,0.09],fog:[0.056,0.105,0.19],density:0.046};
+
 export default {
   kind:'cavern',label:'The Great Caverns',previewDepth:42,title:'The Great Caverns',
+  bi:2,biForced:true,ix:0,      // always the cool blue rock of the Frostvault (plain): warm biomes at these depths turn the halls to mud
   at:depth=>depth>=42&&(depth%48===42||depth%48===10),
   wet:1,                       // the wall textures are always dripping
   gate:false,                  // no locked gate on a cavern floor
   sconceDiv:34,noBanners:true,wallProps:false,   // nothing hangs on a chain: the roof is far overhead
   half:depth=>Math.min(10+depth,20),   // a little wider than other floors: chambers need room
   layout:cavernLayout,
-  fogK:.42,torchK:1.2,         // thin air: you can see across a hall
+  torchK:1.2,
+  air:()=>AIR,                 // thin blue haze and a lifted ambient: the far side of a hall and its roof read, and it is still a dark cave
   ownPillars:true,             // the columns are part of the cave mesh
   mesh:F=>F.sdoors?buildCavern(F):undefined,   // a passing landing has no doors list: it takes the plain quads
   ownsMesh:mesh=>!!mesh.userData.cavern,
