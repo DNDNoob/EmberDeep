@@ -1,6 +1,8 @@
 // Door room: the Pixelated World Engine. A valley made entirely of voxels (engine: src/voxel/, world and recipes: src/pixel-valley.js) that can be
 // dug, carried, thrown and built with. Interact breaks what you aim at (hold to keep at it), Alternate throws a handful, Tool opens the pouch,
-// the workbench turns wood into things and the forge runs far hotter than a wood fire. At the shaping bench Alternate adds a block, Interact takes
+// the workbench turns wood into things and the forge runs far hotter than a wood fire. What breaks depends on what you hit it with (voxel/tools.js).
+// The shaping bench also wraps a shape in clay (voxel/mold.js): fire that in heat, Interact on molten glass or metal to fill it, Interact again to
+// knock the casting out. At the shaping bench Alternate adds a block, Interact takes
 // one and the arrows turn the piece; MAKE turns it into an object that is held, swung, poured from, thrown or set down (src/voxel/objects.js). On the chart of the elements, Interact on a cell takes a
 // handful; Interact on the crucible puts a handful in, and its slate has FUSE and EMPTY to Interact with. No hints: the only words are on the things
 // themselves. Walk up to the far door and press Interact to leave.
@@ -17,7 +19,9 @@ import {raycast} from '../voxel/raycast.js';
 import {createVoxelBody} from '../voxel/collide.js';
 import {ELEMENTS} from '../voxel/chem/elements.js';
 import {buildValley,voxelSize,createPack,createCrucible,createShaper,LAYOUT,GROUND,HANDFUL,RECIPES,SOLIDS} from '../pixel-valley.js';
-import {BLOCK,buildable,connected,stats,melting,burning,trim,layOut,wear,cellAt} from '../voxel/objects.js';
+import {BLOCK,cavity,buildable,connected,stats,melting,burning,trim,layOut,wear,cellAt,snap,makeObject} from '../voxel/objects.js';
+import {biteAt,reachOf,wearOf} from '../voxel/tools.js';
+import {FIRE_AT,FIRE_TIME,MOLD_MELTS,SET_TIME,QUENCH_TIME,castsInto,meltPoint,room,fillPart,pour,strain,fillLook,knockOut,isMoldShape} from '../voxel/mold.js';
 import {POUCH_PAGE} from '../assets/voxel-made.js';
 import {clamp} from '../lib/math.js';
 import {ASSETS} from '../assets/index.js';
@@ -84,7 +88,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   };
   const S={yaw:0,pitch:-0.12,t:0,in:0,fade:0,seed,bloom:0.12,hand,pack,G,sim,chunks,vs,earned,
     crucible,table,pot,shaper,shapeBench,drip:{},pouch:{open:false,cursor:0,locked:false},
-    target:null,was:{},swingT:0,throwT:0,bodies,pieces,thudT:0,dmg:0,last:null,pick:0,benchOff:false,atBench:false,atShape:false,swung:0,heatT:0,burnT:0,flameT:0,crackleT:0,soundT:0};
+    target:null,down:[],was:{},swingT:0,throwT:0,bodies,pieces,thudT:0,dmg:0,last:null,pick:0,benchOff:false,atBench:false,atShape:false,swung:0,heatT:0,burnT:0,flameT:0,crackleT:0,soundT:0};
   const walker=createRoomWalker({o,eye:EYE,x:LAYOUT.spawn.x,z:LAYOUT.spawn.z,snap:0.25,collide:walls,
     groundAt:(x,z)=>body.groundAt(x,z,walker.b.y,walker.b.vy>0),
     ceilingAt:(x,z)=>body.ceilingAt(x,z,walker.b.y),
@@ -115,7 +119,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const ahead=(d,drop=0)=>eyeAt().map((v,k)=>v+look()[k]*d-(k===1?drop:0));
   // what an object in the pack does: worked out from its blocks, and again only when some are gone
   const known=new WeakMap();
-  const statsOf=o=>{let s=known.get(o);if(!s||s.blocks!==o.cells.size){s=stats(o.cells);known.set(o,s)}return s};
+  const statsOf=o=>{let s=known.get(o);if(!s||s.blocks!==o.cells.size){s=stats(o.cells,o.solid);known.set(o,s)}return s};
   const held=()=>pack.holding;
   S.statsOf=statsOf;
   S.aim=()=>raycast(G,eyeAt(),look(),held()?statsOf(held()).reach:REACH);
@@ -126,14 +130,25 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     const t=table.userData.pick(eyeV,lookV),c=pot.userData.pick(eyeV,lookV),h=shapeBench.userData.pick(eyeV,lookV,shaper.cells);
     if(h)h.shape=true;
     let best=null;
-    for(const hit of [t,c,h])if(hit&&(!best||hit.dist<best.dist))best=hit;
-    return best&&best.dist<STATION_REACH&&!raycast(G,from,d,best.dist-0.05)?best:null;
+    for(const hit of [t,c,h,itemUnder(from,d)])if(hit&&(!best||hit.dist<best.dist))best=hit;
+    return best&&best.dist<STATION_REACH&&!raycast(G,from,d,best.dist-(best.id==='item'?0.25:0.05))?best:null;
   };
   S.station=station;
+  // something set down (or a head that came off), under the crosshair
+  function itemUnder(from,d){
+    let best=null;
+    for(const item of S.down){
+      const to=[item.pos[0]-from[0],item.pos[1]+0.12-from[1],item.pos[2]-from[2]],along=to[0]*d[0]+to[1]*d[1]+to[2]*d[2];
+      if(along<0||along>2.6||Math.hypot(...to.map((v,k)=>v-d[k]*along))>0.3)continue;
+      if(!best||along<best.dist)best={id:'item',item,dist:along};
+    }
+    return best;
+  }
   S.aimed=()=>!!S.target;   // the crosshair lights on something usable (rooms.js)
   const use=at=>{
     const point=ahead(at.dist-0.1);
-    if(at.z){
+    if(at.id==='item')pickUp(at.item);
+    else if(at.z){
       const name=ELEMENT_MATERIAL[ELEMENTS[at.z-1].symbol];
       pack.add(name,1);pack.choose('m:'+name);
       o.snd(soundOf(MAT[name]));chip(point,MAT[name],5,0.8);
@@ -155,7 +170,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   /* ---------- the changes to the world and the pack ---------- */
   // every change to the world is an action: done here when I run it, sent to the leader when somebody else does (share.act)
   const act=(a,ctl)=>share.act({...a,e:eyeAt()},ctl);
-  const carve=(p,radius,power,also)=>act({t:'carve',p,c:also,r:radius,pow:power});
+  const carve=(p,radius,swings,also,tool)=>act({t:'carve',p,c:also,r:radius,pow:swings,...(tool?{tool:{cells:tool.cells,solid:tool.solid}}:{})});
   // voxels of one material on the wing, to fill whatever open space they land by; `back` returns them if it could not be done
   const fling=(from,v,name,n,flags,spread=0.9,parts=Math.min(14,n),back=()=>pack.add(name,n*vs**3/HANDFUL))=>
     act({t:'fling',from,v,m:name,n,fl:flags,sp:spread,parts},{undo:back});
@@ -167,6 +182,12 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     for(const f of sc.flings)fling(f.from,f.v,f.name,f.n,f.flags,f.spread,f.parts);
   };
   const spill=(obj,at,v)=>{
+    const melt=obj.mold?.fill;
+    if(melt){   // what was in the mold: still molten it splashes out, set it comes away as supply
+      obj.mold.fill=null;
+      const n=Math.floor(melt.amount*HANDFUL/vs**3+1e-6);
+      if(melt.t<0.4&&n)fling(at,v,melt.molten,n,THROWN,0.9,Math.min(14,n),()=>pack.add(melt.name,melt.amount));else pack.add(melt.name,melt.amount);
+    }
     if(!obj.fill)return;
     const {name,amount}=obj.fill,n=Math.round(amount*HANDFUL/vs**3);
     obj.fill=null;
@@ -181,6 +202,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     const r=shaper.make(pack);
     if(!r.object){o.snd('voxelStone');return false}
     const top=[LAYOUT.shaper.x,GROUND+1,LAYOUT.shaper.z];
+    if(r.object.mold){o.snd('voxelSplat');chip(top,MAT.clay,10,1.5);if(r.own)earned.add('pixelMaker');return true}
     o.snd('voxelCraft');o.rumble?.(120,0.4,0.3);chip(top,MAT[r.stats.head],12,2);
     // mud or sand holds no shape: it slumps off the front of the bench
     if(r.stats.crumbles)breakObject(r.object,[top[0],GROUND+0.9,LAYOUT.shaper.z+0.7]);
@@ -194,6 +216,11 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     if(share.myThrown())return false;
     const s=statsOf(obj),hit=raycast(G,eyeAt(),look(),2.4);
     // looking at the top of something close by: set it down there. Otherwise it flies.
+    if(hit&&hit.normal[1]>0&&(obj.mold||obj.part)){   // molds and castings stand as they are, to be picked up again
+      if(S.down.length>=6){o.snd('voxelStone');return false}
+      pack.dropObject(obj);setDown(obj,hit.point,S.yaw);o.snd('voxelPlace');
+      return true;
+    }
     if(hit&&hit.normal[1]>0){
       if(!layOut(obj.cells,vs,HANDFUL).voxels.length){o.snd('voxelStone');return false}
       pack.dropObject(obj);o.snd(soundOf(MAT[s.head]));
@@ -242,25 +269,151 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   };
 
   /* ---------- breaking ---------- */
+  // worn through: brittle things shatter; anything else snaps at its slimmest part, the stump stays in your hand and the head drops off whole
+  const fail=obj=>{
+    const s=statsOf(obj),parts=!s.brittle&&!obj.mold&&snap(obj.cells);
+    if(!parts){breakObject(obj,ahead(0.8,0.2));return}
+    spill(obj,ahead(0.7,0.2),[0,0.5,0]);
+    const solidIn=cells=>new Set([...obj.solid||[]].filter(k=>cells.has(k)));
+    const {stump,head}=parts,off=new Map([...trim(stump),...trim(head)]),solid=solidIn(head);
+    obj.cells=stump;obj.solid=solidIn(stump);obj.part=false;known.delete(obj);obj.hits=Math.max(1,statsOf(obj).hits);
+    const loose={cells:head,solid,hits:1,fill:null,burning:false,part:true};
+    loose.hits=Math.max(1,statsOf(loose).hits);
+    setDown(loose,ahead(0.9,0.2),S.yaw);
+    if(off.size)scatter(off,ahead(0.8,0.2),1);
+    o.snd('voxelSplinter');o.snd('voxelThud',{v:0.3});o.rumble?.(200,0.6,0.5);
+    chip(ahead(0.6,0.15),MAT[s.head],8,1.4);
+  };
   const swing=()=>{
     const obj=held(),st=obj?statsOf(obj):null,hit=S.aim();
-    if(!hit)return;
+    if(!hit||obj?.mold)return;   // a mold is no tool
     const m=MATERIALS[hit.id];
     if(m.hardness===Infinity){o.snd('voxelStone');return}
     const same=S.last&&S.last.id===hit.id&&Math.hypot(hit.point[0]-S.last.p[0],hit.point[1]-S.last.p[1],hit.point[2]-S.last.p[2])<0.4;
-    S.dmg=(same?S.dmg:0)+(st?st.power:1);S.last={p:hit.point,id:hit.id};
-    const got=carve(hit.point.map((v,k)=>v-hit.normal[k]*0.08),st?st.radius:0.22,Math.min(S.dmg,1e4),[hit.x,hit.y,hit.z]);
-    o.snd(soundOf(hit.id));
-    chip(hit.point,hit.id,got.total?Math.min(14,3+got.total):3);
-    if(got.total){S.dmg=0;S.swung++}
-    // what you swing wears: metal rings and lasts, brittle things give way after a few blows
+    const gives=biteAt(G,st,hit.x,hit.y,hit.z);
+    S.dmg=(same?S.dmg:0)+1;S.last={p:hit.point,id:hit.id};
+    if(!gives.per){   // too hard for this: a dull knock, a few chips, and nothing to show for it
+      o.snd('voxelKnock');chip(hit.point,hit.id,2,0.7);S.dmg=0;
+    }else{
+      const got=carve(hit.point.map((v,k)=>v-hit.normal[k]*0.08),reachOf(st,hit.id),Math.min(S.dmg,100),[hit.x,hit.y,hit.z],obj);
+      o.snd(soundOf(hit.id));
+      chip(hit.point,hit.id,got.total?Math.min(14,3+got.total):3);
+      if(got.total)S.swung++;
+      if(G.get(hit.x,hit.y,hit.z)!==hit.id)S.dmg=0;   // what was aimed at gave way
+    }
+    // what you swing wears: metal rings and lasts, hard targets and soft heads wear it fast
     if(obj&&m.phase!=='liquid'){
       if(MATERIALS[MAT[st.head]].bondType==='metallic')o.snd('voxelClink');
-      if(--obj.hits<=0)breakObject(obj,ahead(0.8,0.2));
+      obj.hits-=wearOf(st,hit.id);
+      if(obj.hits<=0)fail(obj);
       else{   // trimmings that carry nothing chip off one at a time
         const off=wear(obj,st);
         if(off.size){scatter(off,ahead(0.8,0.2),1);o.snd('voxelSplinter')}
       }
+    }
+  };
+
+  /* ---------- set down, fired, filled and knocked out ---------- */
+  function setDown(obj,pos,yaw){S.down.push({obj,pos:pos.slice(),yaw,node:null})}
+  const dropNode=item=>{if(item.node){group.remove(item.node);item.node=null}};
+  const pickUp=item=>{
+    const at=S.down.indexOf(item);
+    if(at<0)return;
+    S.down.splice(at,1);dropNode(item);
+    pack.addObject(item.obj);o.snd('voxelPouch');
+  };
+  // a mold comes apart into its own clay, with whatever it held
+  const crack=(obj,at)=>{
+    const fired=obj.mold.fired;
+    spill(obj,at,[0,0.5,0]);scatter(obj.cells,at,1.4);pack.dropObject(obj);
+    o.snd(fired?'voxelShatter':'voxelSplat');o.rumble?.(160,0.5,0.4);
+  };
+  const fire=(obj,T,dt)=>{
+    const m=obj.mold;
+    if(!m||m.fired||T<FIRE_AT)return;
+    m.baked+=dt;
+    if(m.baked<FIRE_TIME)return;
+    for(const k of obj.cells.keys())obj.cells.set(k,'terracotta');
+    m.fired=true;known.delete(obj);o.snd('voxelFired');
+  };
+  // Interact on a melt with a mold in hand: fill it (unfired, it steams and cracks; so does any mold in a melt hotter than clay can stand)
+  const fillMold=(obj,hit)=>{
+    const name=castsInto(hit.id),m=obj.mold;
+    if(!name||m.fill||obj.fill)return false;
+    if(!m.fired||(meltPoint(name)??0)>MOLD_MELTS){o.snd('voxelHiss');chip(hit.point,MAT.steam,14,1.2);crack(obj,ahead(0.6,0.15));return true}
+    if(S.scooping)return true;
+    const molten=MATERIALS[hit.id].name,want=Math.max(1,Math.ceil(room(m)*HANDFUL/vs**3-1e-6));
+    S.scooping=true;
+    act({t:'scoop',p:hit.point.map((v,k)=>v-hit.normal[k]*0.08),m:molten,n:want},{
+      undo:()=>{S.scooping=false},
+      done:r=>{
+        S.scooping=false;
+        const h=r.n*vs**3/HANDFUL;
+        if(pack.objects.includes(obj)&&!m.fill)m.fill=pour(molten,name,h);else pack.add(name,h);
+        o.snd('voxelHiss');chip(hit.point,hit.id,8,1.2);
+      }});
+    return true;
+  };
+  // the casting comes out as a thing of its own, into your hand; the mold goes back in the pouch, a little more worn
+  const unmold=(obj,take=true)=>{
+    const m=obj.mold,{name}=m.fill,k=knockOut(m);
+    m.fill=null;pack.add(name,k.left);
+    if(k.cells.size){
+      const made=makeObject(k.cells,k.solid).object;
+      made.part=true;
+      const it=pack.addObject(made);
+      if(!take)pack.choose('o:'+obj.id);
+      chip(ahead(0.5,0.2),MAT[it.cells.values().next().value],10,1.4);
+      earned.add('pixelCast');
+    }
+    o.snd('voxelClink');o.snd('voxelCraft');
+    m.uses-=strain(name);
+    if(m.uses<=0)crack(obj,ahead(0.5,0.2));
+  };
+  // water sets a casting fast; the shock cracks the mold, and a glass casting with it
+  const quenched=(obj,at)=>{
+    const {name,amount}=obj.mold.fill;
+    o.snd('voxelHiss');o.snd('voxelShatter');
+    if(MATERIALS[MAT[name]].bondType==='metallic')unmold(obj,false);
+    else{
+      obj.mold.fill=null;
+      const n=Math.floor(amount*HANDFUL/vs**3+1e-6);
+      pack.add(name,amount-n*vs**3/HANDFUL);
+      if(n)fling(at,[0,1,0],name,n,flagsFor(MAT[name]),1.6,Math.min(14,n));
+      chip(at,MAT[name],14,2);
+    }
+    if(pack.objects.includes(obj))crack(obj,at);
+  };
+  const cool=(obj,dt,wet,at)=>{
+    const f=obj.mold?.fill;
+    if(!f)return;
+    if(wet&&f.t<1){if(!f.wet){f.wet=true;o.snd('voxelHiss')}}
+    f.t=Math.min(1,f.t+dt/(f.wet?QUENCH_TIME:SET_TIME));
+    if(f.wet&&f.t>=1)quenched(obj,at);
+  };
+  const isWater=p=>G.get(...G.cellOf(...p))===MAT.water;
+  const tendMolds=dt=>{
+    const hand=held();
+    for(const obj of [...pack.objects])if(obj.mold?.fill){
+      const at=obj===hand?tipOf(obj):ahead(0.4,0.3);
+      cool(obj,dt,obj===hand&&isWater(at),at);
+    }
+    // what is set down falls if the ground goes, bakes in heat and cools where it lies
+    for(const item of [...S.down]){
+      const {obj,pos}=item,under=G.get(...G.cellOf(pos[0],pos[1]-0.02,pos[2]));
+      if(pos[1]>0.3&&(!under||MATERIALS[under].phase==='gas'))pos[1]-=dt*3;
+      fire(obj,heatAt([pos[0],pos[1]+0.1,pos[2]]),dt);
+      if(obj.mold?.fill){
+        const wet=isWater([pos[0],pos[1]-0.05,pos[2]])||isWater([pos[0],pos[1]+0.05,pos[2]]),f=obj.mold.fill;
+        // a quench where it lies: take it up first, so the pieces have somewhere to go
+        if(wet&&f.t<1){pickUp(item);f.wet=true;continue}
+        cool(obj,dt,false,pos);
+      }
+    }
+    for(const item of S.down){
+      if(!item.node){item.node=ASSETS['voxel-object'].build();group.add(item.node)}
+      item.node.userData.fill(item.obj.cells,{size:BLOCK.size,liquid:liquidOf(item.obj)});
+      item.node.position.set(...item.pos);item.node.rotation.set(0,-item.yaw,0);
     }
   };
 
@@ -281,7 +434,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   const shed=(obj,at)=>{
     const off=trim(obj.cells);
     if(off.size)scatter(off,at,0.8);
-    if(!obj.cells.size)pack.dropObject(obj);else obj.hits=Math.min(obj.hits,Math.max(1,statsOf(obj).hits));
+    if(!obj.cells.size)pack.dropObject(obj);else{for(const k of obj.solid||[])if(!obj.cells.has(k))obj.solid.delete(k);obj.hits=Math.min(obj.hits,Math.max(1,statsOf(obj).hits))}
   };
   const temper=dt=>{
     const obj=held();
@@ -289,6 +442,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     if(!obj||S.heatT>0)return;
     S.heatT=0.3;
     const tip=tipOf(obj),there=G.get(...G.cellOf(...tip));
+    if(obj.mold){fire(obj,heatAt(tip),0.3);return}
     if(there&&MATERIALS[there].name==='water'&&obj.burning){obj.burning=false;o.snd('voxelHiss')}
     const T=heatAt(tip),st=statsOf(obj);
     if(!obj.burning&&st.flammable&&T>=450){obj.burning=true;o.snd('voxelCrackle')}
@@ -384,24 +538,41 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   };
 
   /* ---------- what the others are holding ---------- */
+  // what is in a thing, as it goes to the others
+  const heldLook=obj=>{
+    const melt=obj.mold?.fill;
+    if(!melt)return{l:obj.fill};
+    const look=fillLook(melt);
+    return{l:{name:look.name,amount:melt.amount},g:look.glow};
+  };
+  const liquidSeen=h=>h.fill?{color:MATERIALS[MAT[h.fill.name]].color,part:Math.min(1,h.fill.amount/(cavity(h.cells).length*BLOCK.handfuls||1)),glow:h.glow}:null;
   const held3=new Map();   // player -> {group, object, heap, at}
   const showHeld=dt=>{
     const peers=others(),k=Math.min(1,dt*15);
-    for(const [id,v] of held3)if(!peers.has(id)||!share.holds.has(id))v.group.visible=false;
+    for(const [id,v] of held3)if(!peers.has(id)||!share.holds.has(id)){v.group.visible=false;for(const n of v.down)n.visible=false}
     for(const [id,h] of share.holds){
       const e=peers.get(id);
       if(!e)continue;
       let v=held3.get(id);
       if(!v){
-        v={group:new THREE.Group(),object:ASSETS['voxel-object'].build(),heap:ASSETS['voxel-handful'].build(),fresh:true};
+        v={group:new THREE.Group(),object:ASSETS['voxel-object'].build(),heap:ASSETS['voxel-handful'].build(),fresh:true,down:[]};
         v.heap.scale.setScalar(1.4);v.group.add(v.object,v.heap);group.add(v.group);held3.set(id,v);
       }
       const [x,y,z,yaw,,eye]=e.pose,sy=Math.sin(yaw),cy=Math.cos(yaw),at=[x+sy*0.3+cy*0.3,y+eye*0.62,z-cy*0.3+sy*0.3];
       if(v.fresh||!v.group.visible){v.group.position.set(...at);v.fresh=false}else v.group.position.lerp(eyeV.set(...at),k);
       v.group.rotation.y=-yaw;v.group.visible=true;
-      v.object.visible=!!h.cells;v.heap.visible=!h.cells;
-      if(h.cells){v.object.userData.fill(h.cells,{size:0.05,burning:h.burning,liquid:h.fill?{color:MATERIALS[MAT[h.fill.name]].color,part:1}:null});v.object.userData.pose(S.t);v.object.rotation.set(-0.35,0,-0.2)}
-      else v.heap.userData.fill(supplyColor(h.name),h.part);
+      v.object.visible=!!h.cells;v.heap.visible=!h.cells&&!!h.name;
+      if(h.cells){v.object.userData.fill(h.cells,{size:0.05,burning:h.burning,liquid:liquidSeen(h)});v.object.userData.pose(S.t);v.object.rotation.set(-0.35,0,-0.2)}
+      else if(h.name)v.heap.userData.fill(supplyColor(h.name),h.part);
+      // and whatever they have set down
+      const lying=h.down||[];
+      while(v.down.length<lying.length){const n=ASSETS['voxel-object'].build();group.add(n);v.down.push(n)}
+      v.down.forEach((n,i)=>{
+        const it=lying[i];
+        n.visible=!!it;
+        if(!it)return;
+        n.userData.fill(it.cells,{size:BLOCK.size,liquid:liquidSeen(it)});n.position.set(...it.pos);n.rotation.set(0,-it.yaw,0);
+      });
     }
   };
 
@@ -432,12 +603,17 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     tray.scale.setScalar(0.92*Math.min(1,(cam.aspect||1.6)/1.25));
     tray.userData.show({page,pages:Math.ceil(list.length/POUCH_PAGE),cursor:S.pouch.cursor-page*POUCH_PAGE,
       items:list.slice(page*POUCH_PAGE,(page+1)*POUCH_PAGE).map(e=>{
-        if(e.object){const s=statsOf(e.object);return{name:s.label,cells:e.object.cells,sub:'TOUGH '+e.object.hits,liquid:liquidOf(e.object)}}
+        if(e.object){
+          const s=statsOf(e.object),m=e.object.mold;
+          return{name:m?(m.fired?'Fired mold':'Clay mold'):s.label,cells:e.object.cells,sub:m?(m.fired?'CASTS '+Math.ceil(m.uses):'SOFT'):'TOUGH '+Math.ceil(e.object.hits),liquid:liquidOf(e.object)};
+        }
         if(!e.name)return{name:'Hands',color:0,heap:0,amount:''};
         return{name:supplyLabel(e.name),color:supplyColor(e.name),amount:'X'+amountText(e.amount),heap:Math.min(1,0.2+e.amount/(e.name==='firewood'?8:10))};
       })});
   };
   const liquidOf=obj=>{
+    const melt=obj.mold?.fill;
+    if(melt){const look=fillLook(melt);return{color:MATERIALS[MAT[look.name]].color,part:fillPart(obj.mold),glow:look.glow,keys:obj.mold.cavity}}
     if(!obj.fill)return null;
     return{color:MATERIALS[MAT[obj.fill.name]].color,part:Math.min(1,obj.fill.amount/(statsOf(obj).holds*BLOCK.handfuls||1))};
   };
@@ -464,10 +640,10 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   };
   const showShaper=()=>{
     const touch=o.inputDevice?.()==='touch',name=pack.selected,can=buildable(name)&&pack.have(name)>=BLOCK.handfuls-1e-9;
-    const s=shaper.cells.size?shaper.stats():null;
+    const s=shaper.cells.size?shaper.stats():null,mold=s&&isMoldShape(shaper.cells);
     shapeBench.userData.show({cells:shaper.cells,aim:S.target?.shape?S.target:null,
       hand:name?{name:supplyLabel(name),color:supplyColor(name),amount:Math.floor(pack.have(name)/BLOCK.handfuls+1e-6),can}:null,
-      stats:s&&{blocks:s.blocks,label:s.label,mass:s.mass,power:s.power,hits:s.hits,holds:s.holds,pieces:!connected(shaper.cells)},
+      stats:s&&{blocks:s.blocks,label:mold?'Clay mold':s.label,mass:s.mass,chop:s.chop,crack:s.crack,dig:s.dig,hits:s.hits,holds:s.holds,pieces:!connected(shaper.cells)},
       lines:[touch?'PLACE: ADD  USE: TAKE':`${o.control('alternate')}:ADD ${o.control('press')}:TAKE ${o.control('navigate')}:TURN`.toUpperCase()]});
   };
   const shapePress=at=>{
@@ -476,12 +652,23 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
       shaper.remove(pack,at.remove);o.snd('voxelPlace');
     }else if(at.id==='pad'){
       if(at.pad==='make')makePiece();
+      else if(at.pad==='mold'){
+        const r=shaper.mold(pack);
+        if(!r.object)o.snd('voxelKnock');
+        else{o.snd('voxelSplat');o.snd('voxelCraft');o.rumble?.(120,0.4,0.3);chip([LAYOUT.shaper.x,GROUND+1,LAYOUT.shaper.z],MAT.clay,14,1.6)}
+      }
       else if(at.pad==='clear')o.snd(shaper.clear(pack)?'voxelSplinter':'voxelStone');
       else o.snd(shaper.fill(pack,at.pad)?'voxelCraft':'voxelStone');
     }
   };
   const addBlock=at=>{
     if(at?.id!=='cell')return false;
+    const obj=held();
+    // a casting (or a head that came off) goes back on the bench whole, to be given a handle
+    if(obj?.part&&!obj.mold){
+      if(!shaper.place(pack,obj)){o.snd('voxelStone');return false}
+      o.snd('voxelPlace');return true;
+    }
     if(!shaper.put(pack,at.place)){o.snd('voxelStone');return false}
     o.snd('voxelPlace');return true;
   };
@@ -523,6 +710,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     S.thudT-=dt;
     for(const e of share.update(dt,party()))tell(e);
     temper(dt);
+    if(!A.watching)tendMolds(dt);
     fell();
     if(sim.burning>0){S.crackleT-=dt;if(S.crackleT<=0){S.crackleT=0.4;o.snd('voxelCrackle',{v:Math.min(1,0.35+sim.burning/80)})}}
     drawFlying();
@@ -562,6 +750,10 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
         const obj=held(),aim=pressed&&!at&&obj?S.aim():null;
         if(pressed&&at){if(at.shape)shapePress(at);else use(at);S.swingT=0.5;S.crafting=true}
         else if(pressed&&S.atBench){craft(S.pick);S.swingT=0.5;S.crafting=true}
+        else if(pressed&&obj?.mold?.fill){
+          if(obj.mold.fill.t>=1)unmold(obj);else o.snd('voxelHiss');
+          S.swingT=0.5;S.crafting=true;
+        }else if(aim&&obj.mold&&castsInto(aim.id)){fillMold(obj,aim);S.swingT=0.5;S.crafting=true}
         else if(pressed&&obj?.fill){spill(obj,ahead(0.6,0.15),look().map(v=>v*3.5));o.snd('voxelSplash');S.swingT=0.4;S.crafting=true}
         else if(aim&&statsOf(obj).holds&&MATERIALS[aim.id].phase==='liquid'){scoop(obj,aim);S.swingT=0.4;S.crafting=true}
         if(press&&!S.crafting&&S.swingT<=0){swing();S.swingT=held()?statsOf(held()).swing:0.28}
@@ -590,7 +782,9 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     }
     hand.position.copy(cam.position);hand.quaternion.setFromEuler(cam.rotation);
     hand.visible=!A.watching;
-    share.hold(dt,obj?{o:[...obj.cells],f:!!obj.burning,l:obj.fill}:sel&&pack.have(sel)>0.001?{m:sel==='firewood'?'wood':sel,part:Math.min(1,0.08+amount)}:null);
+    const down=S.down.slice(0,6).map(i=>({o:[...i.obj.cells],p:i.pos.map(v=>+v.toFixed(2)),y:+i.yaw.toFixed(2),...heldLook(i.obj)}));
+    const mine=obj?{o:[...obj.cells],f:!!obj.burning,...heldLook(obj)}:sel&&pack.have(sel)>0.001?{m:sel==='firewood'?'wood':sel,part:Math.min(1,0.08+amount)}:null;
+    share.hold(dt,down.length?{...mine,down}:mine);
     showHeld(dt);
     showPouch();
     if(A.watching)S.target=null;
@@ -626,6 +820,7 @@ const ACH=[
   {id:'pixelNew',title:'Uncharted',desc:'Fused something the textbooks had to guess at'},
   {id:'pixelMaker',title:'One of a Kind',desc:'Made something nobody drew up for you'},
   {id:'pixelTimber',title:'Look Out Below',desc:'Brought a whole tree down'},
+  {id:'pixelCast',title:'Set in Its Ways',desc:'Knocked your first casting out of a mold'},
 ];
 const OWN=new Set(ACH.map(a=>a.id));
 
