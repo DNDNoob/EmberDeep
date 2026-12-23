@@ -324,7 +324,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const buildTower=plot=>{const type=picked('tower');pay(G.gold>=K.TOWER[type].levels[0].cost,'build',{plot,type})};
   const upgradeTower=plot=>{const cost=K.upgradeCost(G.towers[plot]);pay(cost>0&&G.gold>=cost,'upgrade',{plot})};
   const layTrap=tile=>{const type=picked('trap');pay(G.gold>=K.TRAP[type].cost,'trap',{tile,type})};
-  const recruit=()=>{const kind=picked('guard');pay(G.gold>=K.UNIT[kind].cost,'recruit',{kind})};
+  const recruit=()=>{const kind=picked('guard');pay(G.gold>=K.recruitCost(G,kind),'recruit',{kind})};
   const sendUnit=()=>{const kind=picked('unit');pay(!K.sendBlock(G,kind),'send',{kind,road:sel.road})};
   const raiseBand=()=>pay(G.mana>=K.WARBAND.costs[G.wb],'warband');
   const stepped=(list,v)=>list[(list.indexOf(v)+1)%list.length];
@@ -380,8 +380,8 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
       return [{title:d.name,cost:cost+' gold',poor:cost>gold,line:d.blurb,keys:press+' build'+(open('tower').length>1?' · '+alt+' next':'')},{x:p.x,y:1.55,z:p.z}];
     }
     if(at.barracks){
-      const kind=picked('guard'),d=K.UNIT[kind],full=d.max&&K.aliveOf(G,kind)>=d.max;
-      return [{title:d.name,cost:full?'Only '+d.max+' at once':d.cost+' gold',poor:full||d.cost>gold,line:d.blurb,keys:press+' recruit'+(open('guard').length>1?' · '+alt+' next':'')},
+      const kind=picked('guard'),d=K.UNIT[kind],full=d.max&&K.aliveOf(G,kind)>=d.max,cost=K.recruitCost(G,kind);
+      return [{title:d.name,cost:full?'Only '+d.max+' at once':cost+' gold',poor:full||cost>gold,line:d.blurb,keys:press+' recruit'+(open('guard').length>1?' · '+alt+' next':'')},
         {x:map.barracks.x,y:1.85,z:map.barracks.z}];
     }
     if(at.tile>=0){
@@ -404,7 +404,12 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
     const lines=(g,w,title,color,list)=>{text(g,title,w/2,58,70,color);list.forEach((l,i)=>text(g,l,w/2,134+i*52,33,undefined,w-40))};
     padSign.def.draw(k,(g,w)=>lines(g,w,'DEFEND',SIDE_HEX.def,[press+': take this side','Build on the stone plots','Trap the road, hire guards','Strike every imp']));
     padSign.atk.draw(k,(g,w)=>lines(g,w,'ATTACK',SIDE_HEX.atk,[press+': take this side','Send imps from the war tent','Raise your Warband','Smash towers and traps']));
-    barracksSign.draw(k,(g,w,h)=>{text(g,'GUARDHOUSE',w/2,h*0.33,52,SIDE_HEX.def);text(g,press+' recruit · '+alt+' choose',w/2,h*0.72,36,undefined,w-24)});
+    const soldier=picked('guard'),price=K.UNIT[soldier].name+': '+K.recruitCost(G,soldier)+' gold';
+    barracksSign.draw(k+price,(g,w,h)=>{
+      text(g,'GUARDHOUSE',w/2,h*0.23,48,SIDE_HEX.def);
+      text(g,price,w/2,h*0.55,36,undefined,w-24);
+      text(g,press+' recruit · '+alt+' choose',w/2,h*0.82,34,undefined,w-24);
+    });
     campSign.draw(k,(g,w,h)=>{
       text(g,'WAR TENT',w/2,h*0.23,52,SIDE_HEX.atk);
       text(g,press+' send · '+alt+' choose',w/2,h*0.56,36,undefined,w-24);

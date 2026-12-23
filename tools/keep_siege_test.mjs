@@ -254,6 +254,17 @@ const at=p=>[p.x,0,p.z,0,0,1.6],nowhere=at({x:0,z:-11});
   defender(G,'champion',20);G.gold=999;assert.equal(K.recruit(G,'champion'),false,'two at most');
 }
 
+{ // a standing army is dear
+  const G=field();
+  for(let i=0;i<2;i++)defender(G,'guard',10+i);
+  assert.equal(K.recruitCost(G,'guard'),K.UNIT.guard.cost,'two at the plain price');
+  defender(G,'guard',14);const price=K.UNIT.guard.cost+K.MUSTER.each;
+  assert.equal(K.recruitCost(G,'guard'),price);
+  G.gold=price-1;assert.equal(K.recruit(G,'guard'),false,'the plain price is not enough');
+  G.gold=price;assert.ok(K.recruit(G,'guard'));assert.equal(G.gold,0);
+  for(const u of G.units)u.hp=0;K.step(G,0.1);assert.equal(K.recruitCost(G,'guard'),K.UNIT.guard.cost,'the fallen cost nothing');
+}
+
 // ---- towers, traps, levels, warband ----------------------------------------------------------------------------------------
 { // frost
   const G=field(),s=beside(G,3),us=[imp(G,'brute',s),imp(G,'brute',s+0.8)],far=imp(G,'brute',2);tower(G,'frost');K.step(G,0.1);
@@ -389,5 +400,16 @@ for(const map of K.MAP_IDS){
   console.log(map,'veteran, 24 matches:',tally,'peak units',peak);
   assert.ok(peak<=K.LIMIT.spill+K.LIMIT.guards,'unit cap');
   assert.ok(tally.def>=4&&tally.atk>=4,map+': both sides win sometimes');
+}
+// a defender who only hires soldiers, never building, must not be a sure thing (a generous bound over rank 1, two difficulties)
+for(const map of K.MAP_IDS){
+  let wins=0;
+  for(const diff of ['veteran','warlord'])for(let seed=1;seed<=24;seed++){
+    const G=K.newSiege(seed*7717,0,{map,diff,kit:1,pilot:{def:{...K.DIFF[diff],only:'guards'}}});G.phase='play';
+    for(let i=0;G.phase==='play'&&i<3000;i++)K.step(G,0.1);
+    if(G.winner==='def')wins++;
+  }
+  console.log(map,'soldiers only, rank 1:',wins,'of 48 defender wins');
+  assert.ok(wins<=40,map+': soldiers alone are too strong');
 }
 console.log('keep siege rules ok ('+((Date.now()-started)/1000).toFixed(1)+' s)');

@@ -261,10 +261,13 @@ export function send(G,kind,road){
   if(d.boss)event(G,'boss',u.x,u.z);
   return true;
 }
+// A standing army is dear: each living soldier beyond the first `free` adds `each` gold to the next one.
+export const MUSTER={free:2,each:18};
+export const recruitCost=(G,kind)=>UNIT[kind].cost+MUSTER.each*Math.max(0,living(G,'def').length-MUSTER.free);
 export function recruit(G,kind='guard',road){
   const d=UNIT[kind];
-  if(G.phase!=='play'||!d||d.side!=='def'||!unlockedIn(G,d)||G.gold<d.cost||living(G,'def').length>=LIMIT.guards||d.max&&aliveOf(G,kind)>=d.max)return false;
-  G.gold-=d.cost;
+  if(G.phase!=='play'||!d||d.side!=='def'||!unlockedIn(G,d)||G.gold<recruitCost(G,kind)||living(G,'def').length>=LIMIT.guards||d.max&&aliveOf(G,kind)>=d.max)return false;
+  G.gold-=recruitCost(G,kind);
   const n=MAPS[G.map].roads.length,t=threatRoad(G);
   let r=Number.isInteger(road)&&road>=0&&road<n?road:t;
   if(r<0){r=G.lane%n;G.lane=(G.lane+1)%n}
@@ -683,7 +686,7 @@ function botRecruit(G,pro,mix,lead){
   const list=[];
   for(const k of GUARD_KINDS){
     const d=UNIT[k];
-    if(!unlockedIn(G,d)||d.max&&aliveOf(G,k)>=d.max||G.gold<d.cost)continue;
+    if(!unlockedIn(G,d)||d.max&&aliveOf(G,k)>=d.max||G.gold<recruitCost(G,k))continue;
     list.push([k,k==='guard'?1:k==='archer'?0.7+2*mix.air:1.2+mix.heavy]);
   }
   const k=choose(G,list);
@@ -703,6 +706,10 @@ function botDefend(G,b,dt,pro){
   const map=MAPS[G.map],minions=living(G,'atk');
   let lead=null,left=Infinity;
   for(const u of minions){const g=toGo(G,u);if(g<left){left=g;lead=u}}
+  if(b.think<=0&&pro.only==='guards'){   // the balance tests' soldiers-only defender: no towers or traps, recruits whenever it can
+    b.think=BOT_THINK*pro.think*(0.8+G.rand()*0.6);
+    botRecruit(G,pro,foeMix(G),lead);
+  }
   if(b.think<=0){
     b.think=BOT_THINK*pro.think*(0.8+G.rand()*0.6);
     const guards=living(G,'def').length,mix=foeMix(G),built=G.towers.filter(Boolean).length;
