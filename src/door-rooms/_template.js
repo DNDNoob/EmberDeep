@@ -88,6 +88,7 @@ export default {
   // party:'turn'|'once'|'train',    // shared-door rules; omit for a plain shared visit
   // lockedExit:true, shareFrames:true, reportFrame:true, ownLeave:true, boardState:true, ...  (see KNOWN in tools/room_check.mjs)
   // warm:seed=>Promise,             // bake heavy scenery while the door sits on the floor
+  // preload:false,                  // opt out of being built ahead (only if build() touches the page, the mic or state outside its scene)
   // loads:true,                      // show the loading screen until the room's `ready` promise resolves (the island)
   // music:'trackKey',               // a MUSIC_TRACKS key; rooms are silent by default
   // hostEvent:(m,id,room,io)=>{},   // validate and relay room events in a shared visit

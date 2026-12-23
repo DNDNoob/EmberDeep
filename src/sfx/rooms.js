@@ -96,4 +96,15 @@ export const ROOMS={
     t(427,1.67,'square',.072,0,-130,0),
     n(1.7,.15,1550,.8)
   ],
+  // the riddle floor: a loose stone cracks under a foot, then drops into the dark; an honest stone answers with a low knock
+  riddleCrack:[n(0.18,0.32,900,1.2),n(0.3,0.18,240,0.8),t(70,0.2,'square',0.1,0,-20)],
+  riddleDrop:[n(0.9,0.4,180,0.7),t(55,1.1,'sawtooth',0.22,0,-30),n(1.4,0.12,90,0.6,0.5)],
+  riddleSolid:[t(98,0.16,'sine',0.14),n(0.06,0.08,420,1.4)],
+  riddleFall:[n(1.6,0.5,500,0.5),t(320,1.5,'sawtooth',0.12,0,-260)],
+  riddleOpen:[n(0.6,0.3,140,0.8),t(196,0.5,'triangle',0.14,0.1),t(294,0.7,'triangle',0.12,0.3)],
+  // the lamp works: the Floodwarden's lens heating up as it finds you, the lock, the burn, and its heavy steps
+  lampWarm:({tone},{k})=>{tone(160+k*520,0.12,'sawtooth',0.03+0.08*k,0,40)},
+  lampLock:[t(880,0.12,'square',0.16),t(660,0.12,'square',0.16,0.13),t(880,0.12,'square',0.16,0.26),n(0.5,0.3,3200,0.8,0.3)],
+  lampBurn:[n(1.2,0.9,2600,0.5),n(1.0,0.6,400,0.7),t(140,1.0,'sawtooth',0.4,0,-90)],
+  lampStep:({tone,noise},{v})=>{noise(0.12,0.22*v,140,0.9);tone(48,0.18,'sine',0.25*v,0,-12)},
 };

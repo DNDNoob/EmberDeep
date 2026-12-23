@@ -6,7 +6,8 @@
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
-import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,lootMob,lootingLevel,smashChance} from './market-library.js';
+import {upgraded,upgradeKind} from './market-forge.js';
+import {ITEMS,itemOf,itemBonus,itemScore,allItems,SPELLS,spellOf,ABILITIES,abilityOf,rollDice,diceText,mobOf,PIT_FIGHTS,fightOf,allFights,lootMob,lootingLevel,smashChance} from './market-library.js';
 export const STATS=['STR','DEX','CON','INT','CHA'];
 export const STAT_NAMES={STR:'Strength',DEX:'Dexterity',CON:'Constitution',INT:'Intelligence',CHA:'Charisma'};
 
@@ -67,7 +68,10 @@ export function shiftPoint(c,s,dir){
 export const disadvantage=(c,s)=>!!c?.points&&stat(c,s)<=10;
 // a d20 for a check or attack with a stat: two dice, the lower one, with disadvantage
 // worn items that raise a stat ({id,name}), so a roll with that stat counts as boosted by them (the app's boostedRolls)
-export const boostedBy=(c,s)=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(itemBonus(it)[s]|0)>0).map(it=>({id:it.id,name:it.name}));
+// a worn item or a known spell as this crawler has it: the library entry with its upgrades (src/market-forge.js) applied
+export const gearOf=(c,id)=>upgraded(c,'item:'+id,itemOf(id));
+export const spellFor=(c,id)=>upgraded(c,'spell:'+id,spellOf(id));
+export const boostedBy=(c,s)=>Object.values(c?.gear||{}).map(id=>gearOf(c,id)).filter(it=>it&&(itemBonus(it)[s]|0)>0).map(it=>({id:it.id,name:it.name}));
 // every d20 the crawler rolls is counted in their stats (src/market-stats.js)
 export const d20=(rng,c,s)=>{const a=roll(rng,20),worse=disadvantage(c,s),d=worse?Math.min(a,roll(rng,20)):a;d20Rolled(c,{d,stat:s,worse,boosted:boostedBy(c,s)});return d};
 export function newCrawler(rng,opt={}){
@@ -78,7 +82,7 @@ export function newCrawler(rng,opt={}){
 // the score with the race bonus and gear added
 export function stat(c,s){
   let v=(c.base?.[s]||10)+(raceOf(c.race).bonus[s]||0);
-  for(const id of Object.values(c.gear||{}))v+=itemBonus(itemOf(id))[s]||0;
+  for(const id of Object.values(c.gear||{}))v+=itemBonus(gearOf(c,id))[s]||0;
   return v;
 }
 export const statMod=(c,s)=>mod(stat(c,s));
@@ -88,7 +92,7 @@ export function maxHp(c){
 }
 export function armorClass(c){
   let ac=10+statMod(c,'DEX');
-  for(const id of Object.values(c.gear||{}))ac+=itemBonus(itemOf(id)).AC||0;
+  for(const id of Object.values(c.gear||{}))ac+=itemBonus(gearOf(c,id)).AC||0;
   return ac;
 }
 // adds XP and returns how many levels were gained; each level gained gives skill XP to spend (src/market-skills.js)
@@ -98,6 +102,32 @@ export function gainXp(c,n){
   while(c.level<MAX_LEVEL&&c.xp>=LEVEL_XP[c.level]){c.level++;up++;addMoment(c,'Reached level '+c.level)}
   if(up)c.skillXPToSpend=poolAfterLevels(pool,up);
   return up;
+}
+
+/* ---------- the character creator's story questions, from the DnD app (src/lib/characterCreation.ts) ---------- */
+// Each has preset answers; a crawler can always write their own instead.
+export const BACKSTORY_QUESTIONS=[
+  {key:'profession',label:'Profession',question:'What did you do for a living?',presets:['Bug exterminator','Used car salesman','Middle school gym teacher','Night shift security guard',
+    'Line cook','Dental hygienist','Plumber','Barista','Insurance adjuster','Wedding DJ','Mall Santa','Pizza delivery driver','Librarian','Roofer','Veterinary tech']},
+  {key:'accomplishment',label:'Accomplishment',question:'What is one thing you accomplished?',presets:['Won 3rd place in the state high school 400m','Employee of the month, twice',
+    'Finished a half marathon','Won a county fair chili cook-off','Got a black belt in karate at age 12','Ate a 72 oz steak in under an hour','Spelling bee regional runner-up',
+    'Bowled a 250 game','Paid off my car loan early','Ran a successful lemonade stand for three summers']},
+  {key:'hobby',label:'Hobby',question:'What did you do for fun?',presets:['Bass fishing','Playing Dungeons & Dragons','Bird watching','Home brewing','Karaoke','Rock climbing at the gym',
+    'Woodworking','Speedrunning video games','Gardening','Paintball','Knitting','Geocaching','Bowling league','Baking sourdough']},
+  {key:'whenWorldEnded',label:'When the world ended',question:'Where were you when the world ended?',presets:['In the shower','At a kid\'s birthday party','Mid-shift at the drive-thru',
+    'Stuck in traffic','Asleep on the couch','In line at the DMV','On a first date','Walking the dog','In the middle of a job interview','Mowing the lawn']},
+  {key:'mostImportant',label:'Most important to you',question:'Who or what is the most important person, thing or animal in the world to you?',presets:['My little sister','My dog','My cat',
+    'My grandmother','My best friend since kindergarten','My kid','My vintage pickup truck','My dad\'s old pocket watch','My band']},
+];
+// turn one answer to the next or previous preset; a written answer starts from the first preset
+export function cycleStory(c,key,dir){
+  const q=BACKSTORY_QUESTIONS.find(x=>x.key===key);if(!q)return '';
+  c.backstory??={};const i=q.presets.indexOf(c.backstory[key]);
+  c.backstory[key]=q.presets[i<0?(dir>0?0:q.presets.length-1):(i+dir+q.presets.length)%q.presets.length];return c.backstory[key];
+}
+export function writeStory(c,key,text){
+  const t=String(text??'').replace(/[\u0000-\u001f<>]/g,' ').replace(/\s+/g,' ').trim().slice(0,80);
+  if(!t||!BACKSTORY_QUESTIONS.some(x=>x.key===key))return false;c.backstory??={};c.backstory[key]=t;return true;
 }
 
 /* ---------- loot boxes (Dirt, Copper, Silver, Gold) ---------- */
@@ -110,7 +140,7 @@ export const BOXES=[
 export const boxOf=id=>BOXES.find(b=>b.id===id)||null;
 // The items themselves are in the library (src/market-library.js), in the DnD app's shape: equipSlot, statModifiers, armorData,
 // weaponData, and abilities such as a potion's Quaff. lootTier says which boxes they come from.
-export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,mobOf};
+export {ITEMS,itemOf,itemBonus,itemScore,SPELLS,spellOf,ABILITIES,abilityOf,PIT_FIGHTS,fightOf,allFights,mobOf};
 const pick=(rng,list)=>list[Math.floor(rng()*list.length)];
 export function rollLoot(rng,boxId){
   const box=boxOf(boxId);if(!box)return [];
@@ -142,12 +172,19 @@ export function cleanGear(c){
 // wear an item from the pack (what was in its slot goes back to the pack), or take one off
 export function wearItem(c,id){
   cleanGear(c);const i=c.pack.indexOf(id),it=itemOf(id);
-  if(i<0||!it?.equipSlot)return false;
+  if(i<0||!it?.equipSlot||gearOf(c,c.gear[it.equipSlot])?.locked)return false;
   c.pack.splice(i,1);const old=c.gear[it.equipSlot];if(old)c.pack.push(old);c.gear[it.equipSlot]=id;bump(c,'gearSwaps');return true;
 }
-export function takeOff(c,slot){cleanGear(c);const id=c.gear[slot];if(!id)return false;delete c.gear[slot];c.pack.push(id);return true}
+// a cursed upgrade can stop it: 'locked' items stay on, and 'destroyOnUnequip' ones are lost when taken off
+export function takeOff(c,slot){
+  cleanGear(c);const id=c.gear[slot];if(!id)return false;const it=gearOf(c,id);
+  if(it?.locked)return false;
+  delete c.gear[slot];
+  if(it?.destroyOnUnequip){if(c.upgrades)delete c.upgrades['item:'+id];return 'destroyed'}
+  c.pack.push(id);return true;
+}
 // the worn weapon, if any
-export const weaponOf=c=>{const it=itemOf(c?.gear?.weapon);return it?.weaponData?it:null};
+export const weaponOf=c=>{const id=c?.gear?.weapon,it=id&&gearOf(c,id);return it?.weaponData?it:null};
 
 /* ---------- the merchants: a personality, a secret, a persuasion DC, and a memory of how you treated them ---------- */
 // feeling runs from -5 (won't deal with you) to +5 (an old friend). It is saved per crawler.
@@ -553,12 +590,12 @@ export function foeFor(c,id='gravel',n=0){
 // the wearer's armor against a hit: points taken off each hit, and damage types that do half
 export function armorWorn(c){
   let reduction=0;const resist=new Set();
-  for(const id of Object.values(c?.gear||{})){const a=itemOf(id)?.armorData;if(!a)continue;reduction+=a.reduction|0;for(const t of a.resist||[])resist.add(t)}
+  for(const id of Object.values(c?.gear||{})){const a=gearOf(c,id)?.armorData;if(!a)continue;reduction+=a.reduction|0;for(const t of a.resist||[])resist.add(t)}
   return {reduction,resist:[...resist]};
 }
 export function startBout(c,rng,{fight='gravel',ask=false}={}){
   cleanGear(c);
-  const plan=PIT_FIGHTS.find(f=>f.id===fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
+  const plan=fightOf(fight)||{id:fight,name:mobOf(fight)?.name||'Gravel',foes:[mobOf(fight)?fight:'gravel']};
   const you={hp:maxHp(c),max:maxHp(c),ac:armorClass(c),mana:maxMana(c),maxMana:maxMana(c),cond:[]};
   const seen={},foes=plan.foes.map(id=>{const n=seen[id]=(seen[id]|0)+1,f=foeFor(c,id,n-1);if(plan.foes.filter(x=>x===id).length>1)f.name+=' '+n;return f});
   const mine=d20(rng,c,'DEX')+statMod(c,'DEX');
@@ -611,13 +648,13 @@ function endBout(B,c,how,src){
   if(how!=='lost')bump(c,'combatsSurvived');
   if(how==='won'){
     bump(c,'combatEndingBlows');
-    const last=B.foes.length>1?'the last of '+(PIT_FIGHTS.find(f=>f.id===B.fight)?.name||'them'):B.foe.name;
+    const last=B.foes.length>1?'the last of '+(fightOf(B.fight)?.name||'them'):B.foe.name;
     addMoment(c,'Landed the final blow on '+last+(src?' with '+src.name:''));
     B.log.push('You win.');
   }
 }
 // worn items that add armor ({id,name}) and how much they add
-const armorGear=c=>Object.values(c?.gear||{}).map(itemOf).filter(it=>it&&(itemBonus(it).AC|0)>0);
+const armorGear=c=>Object.values(c?.gear||{}).map(id=>gearOf(c,id)).filter(it=>it&&(itemBonus(it).AC|0)>0);
 // the foes' turns, from slot 'from' of the initiative order until it is your turn again, or until a hit waits for your reaction
 function runFoes(B,rng,c,from){
   for(let k=from;k<B.order.length*2;k++){
@@ -668,6 +705,9 @@ function resolveSwing(B,rng,c,f,sw,hit,reacted){
   }
   if(hit){
     const armor=armorWorn(c),dmg=Math.max(0,typed(sw.raw,sw.type,{resist:armor.resist})-armor.reduction),before=B.you.hp;
+    if(c&&dmg<sw.raw){let left=sw.raw-dmg;
+      for(const id of Object.values(c.gear||{})){const it=gearOf(c,id),a=it?.armorData;if(!a||left<=0)continue;
+        const share=Math.min(left,(a.reduction|0)+((a.resist||[]).includes(sw.type)?Math.ceil(sw.raw/2):0));if(share>0){bumpSource(c,'items',id,itemOf(id).name,'damageAbsorbed',share);left-=share}}}
     B.you.hp=Math.max(0,B.you.hp-dmg);
     B.log.push(f.name+(d===20?' lands a crushing blow':' hits you')+' for '+dmg+(sw.type!=='Basic'?' '+sw.type.toLowerCase():'')+(dmg<sw.raw?' (your armor takes '+(sw.raw-dmg)+')':'')+'.');
     if(c)hpLost(c,{before,after:B.you.hp,max:B.you.max,by:f.name});
@@ -729,6 +769,7 @@ export function boutAction(B,c,action,rng){
       B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and hit'+(B.foes.length>1?' '+f.name:'')+(d===20?' (critical)':''));
       const n=dealt(raw,type);B.log[B.log.length-(f.hp<=0?2:1)]+=' for '+n+(type!=='Basic'?' '+type.toLowerCase():'')+'.';
       const r=weaponHit(c,wType);if(r)B.log.push('Your '+wType+' rank is now '+r+'.');
+      if(weapon&&src.id===weapon.id)onHits(B,c,weapon.onHit,f,rng,(n,t,to)=>dealt(n,type,to));
       return true;
     }
     B.log.push('You roll '+d+(am+bonus?' '+fmtMod(am+bonus):'')+' and miss.');return false;
@@ -736,10 +777,12 @@ export function boutAction(B,c,action,rng){
   const turnDone=()=>{bump(c,'turnsTaken');tickDown(B.you)};
   const endTurn=()=>{if(B.over)return true;turnDone();B.turn='foe';runFoes(B,rng,c,B.order.findIndex(o=>o.who==='you')+1);return true};
   if(action.startsWith?.('cast:')){
-    const sp=spellOf(action.slice(5));if(!sp||!knowsSpell(c,sp.id))return false;
+    const sp=spellFor(c,action.slice(5));if(!sp||!knowsSpell(c,sp.id))return false;
     const d=sp.spellData,bonusAction=d.actionType==='Bonus Action',cost=manaCost(c,sp.id);
     if((B.you.mana|0)<cost||(bonusAction&&B.bonus))return false;
-    B.you.mana-=cost;castSpell(c,sp.id);
+    if(sp.cost?.mana&&(B.you.mana|0)<cost+sp.cost.mana)return false;
+    B.you.mana-=cost+(sp.cost?.mana|0);castSpell(c,sp.id);
+    if(sp.cost?.hp){B.you.hp=Math.max(1,B.you.hp-sp.cost.hp);B.log.push(sp.name+' takes '+sp.cost.hp+' HP from you.')}
     src={kind:'spells',id:sp.id,name:sp.name};bumpSource(c,'spells',sp.id,sp.name,'uses');
     castEffect(B,c,sp,rng,{dealt,healed});
     if(bonusAction){B.bonus=true;return true}
@@ -758,7 +801,16 @@ export function boutAction(B,c,action,rng){
   }
   if(action==='yield'){endBout(B,c,'yielded');B.log.push('You raise a hand. The crowd boos, kindly.');return true}
   if(action==='dodge'){B.dodge=true;B.log.push('You keep your guard up.')}
-  else if(action==='attack'){src={kind:'attacks',id:weapon?.id||'attack',name:weapon?.name||'Attack'};strike({dmg:baseDmg})}
+  else if(action==='attack'){src={kind:'attacks',id:weapon?.id||'attack',name:weapon?.name||'Attack'};
+    if(weapon?.cost?.hp){B.you.hp=Math.max(1,B.you.hp-weapon.cost.hp);B.log.push(weapon.name+' takes '+weapon.cost.hp+' HP from you.')}
+    strike({dmg:baseDmg})}
+  else if(action.startsWith?.('move:')){
+    // a move an upgrade gave the weapon: once a bout unless it is at will; with damage it is a strike, else it is told
+    const mv=(weapon?.actions||[])[+action.slice(5)];if(!mv)return false;
+    B.used??={};const key='move:'+mv.name;if(mv.uses!=='atWill'&&B.used[key])return false;B.used[key]=true;
+    src={kind:'attacks',id:weapon.id,name:weapon.name};
+    if(mv.damage)strike({dmg:()=>rollDice(rng,[mv.damage])+am});else B.log.push(mv.name+': '+(mv.text||'done')+'.');
+  }
   else if(action==='special'){
     if(!B.special)return false;
     B.special=false;const s=job.special.id;src={kind:'attacks',id:s,name:job.special.name};
@@ -770,6 +822,14 @@ export function boutAction(B,c,action,rng){
     else if(s==='mend'){const n=Math.max(1,roll(rng,8)+statMod(c,'CON'))+healSkillBonus(c);bumpSource(c,src.kind,src.id,src.name,'uses');healed(n);B.log.push('You mend for '+n+'.')}
   }else return false;
   return endTurn();
+}
+// an upgrade's on-hit effects (src/market-forge.js): a chance of a condition and/or extra dice on each hit that lands
+function onHits(B,c,list,f,rng,dealt){
+  for(const e of list||[]){
+    if(f.hp<=0||rng()*100>=e.chance)continue;
+    if(e.extraDie){const n=dealt(rollDice(rng,[e.extraDie]),undefined,f);B.log.push('The upgrade bites: +'+n+'.')}
+    if(e.condition&&f.hp>0){addCond(f,{condition:e.condition,turns:e.turns||1});B.log.push(f.name+' is '+e.condition.toLowerCase()+'.')}
+  }
 }
 // what a spell does, from its spellData: damage that never misses, a spell attack or a save (an Area spell catches every foe still
 // up, each making its own save); healing; and a condition on the foe or on you
@@ -805,7 +865,8 @@ function castEffect(B,c,sp,rng,{dealt,healed}){
       B.log.push(sp.id==='missile'?'Three glowing darts strike '+f.name+' for '+n+'.':sp.id==='burning'?'Flame fans from your hands: '+n+' damage'+(targets.length>1?' to '+f.name:'')+'.':f.name+' takes '+n+' '+(d.damageType||'Basic').toLowerCase()+' damage.');
       dealt(half?Math.floor(full/2):full,d.damageType,f);
     }
-    if(d.effect&&!half&&f.hp>0){addCond(f,d.effect);B.log.push(f.name+' is '+d.effect.condition.toLowerCase()+' for '+d.effect.turns+' turn'+(d.effect.turns===1?'':'s')+'.')}
+    if(f.hp>0)onHits(B,c,sp.onHit,f,rng,(n,t,to)=>dealt(n,d.damageType,to));
+    if(d.effect&&!half&&f.hp>0){addCond(f,d.effect);bumpSource(c,'spells',sp.id,sp.name,'conditions');B.log.push(f.name+' is '+d.effect.condition.toLowerCase()+' for '+d.effect.turns+' turn'+(d.effect.turns===1?'':'s')+'.')}
   }
 }
 
@@ -834,7 +895,9 @@ export function castSpell(c,id){const before=masteryOf(c,id);c.spells??={};c.spe
 export function abilitiesOf(c){
   const out=[...ABILITIES.filter(a=>a.builtIn)],add=(a,from)=>{if(a&&!out.some(x=>x.id===a.id))out.push({...a,from})};
   add(abilityOf(jobOf(c.job).special.id),jobOf(c.job).name);
-  for(const id of Object.values(c.gear||{})){const it=itemOf(id);for(const aid of it?.abilities||[])add(abilityOf(aid),it.name)}
+  for(const id of Object.values(c.gear||{})){const it=gearOf(c,id);for(const aid of it?.abilities||[])add(abilityOf(aid),it.name)
+    // moves an upgrade gave the item
+    for(const a of it?.actions||[])add({id:'upgrade:'+id+':'+a.name,name:a.name,activation:'Action',uses:a.uses,usesCount:1,description:a.text||(a.damage?diceText([a.damage])+' damage':a.name),effects:[]},it.name)}
   for(const id of c.pack||[]){const it=itemOf(id);if(!it?.equipSlot)for(const aid of it?.abilities||[])add(abilityOf(aid),it.name)}
   return out;
 }

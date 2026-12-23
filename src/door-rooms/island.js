@@ -4,7 +4,7 @@ import {islandRoom,warmIsland,HOURS} from '../island/room.js';
 
 export default {
   id:'island',name:'a door on a warm beach',look:'island',fadeIn:1.6,
-  loads:true,
+  loads:true,preload:false,   // builds behind the loading screen: its sky and textures are too much to bake while someone is playing
   warm:()=>warmIsland(),
   ownLeave:true,
   hostEvent:(m,id,room,io)=>{

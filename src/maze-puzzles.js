@@ -1,65 +1,73 @@
-// One two-player latch per stone-maze floor. The kind is drawn from this floor's
-// own dice, so both players get the same puzzle and the rest of the maze never moves.
-// A lone delver is never blocked. With a friend on the floor, the way down also wants the latch.
+// One ring seal per stone-maze floor. The kind is drawn from this floor's own dice,
+// so every player gets the same puzzle and the rest of the maze never moves.
+// Every seal says plainly what it wants (goal), lights each ring the moment its rule is met,
+// and keeps a lit ring lit for a few seconds, so one delver can solve it alone.
+// Once both rings are lit together the seal opens for the rest of the floor.
+// Alone it is an optional puzzle with a gem reward; with a friend on the floor, the way down wants it open.
 import {mulberry32,hashStr} from './lib/rng.js';
 
-const KINDS=['split','lantern','bells','gaze','still','trade','away','rope','tally','twins','chord'];
-const SIMPLE=['split','lantern','bells','gaze','still','trade','away','rope'];
+const KINDS=['split','lantern','bells','gaze','still','away','rope','tally','twins','chord'];
+const SIMPLE=['split','lantern','bells','gaze','still','away','rope'];
+const FOUR=new Set(['tally','twins','chord']);
+const PICK=0.5;   // seconds you stand on a plate before it counts
+// notice: a short flavor line. goal: exactly what to do, shown with the notice and as the prompt near the rings.
+// hint: said after a ring goes dark or a wrong plate, once or twice. ok/bad: per-ring feedback.
 const LINES={
   split:{
-    notice:'Two pale rings in the dust. The floor is counting.',
-    step:'One weight. The stone does not answer.',
-    seal:'The seal is listening for more than one step.',
+    notice:'Two pale rings in the dust: a ring seal.',
+    goal:'Light both rings: stand on each one.',
+    hint:'A ring stays lit for a few seconds after you leave it. Get to the other one in time.',
   },
   lantern:{
-    notice:'A warm ring, and a colder one.',
-    step:'The chord is short a voice.',
-    seal:'The shards are in hand. The dark still wants another flame.',
+    notice:'A warm ring and a cold ring: a ring seal.',
+    goal:'Light both rings. The warm ring only lights for a lantern over a third full.',
+    hint:'The warm ring wants more flame. Top up your lantern, then stand on it again.',
+    bad:'Your lantern is too low to light the warm ring.',
   },
   bells:{
-    notice:'The rings hum, a little off your footsteps.',
-    step:'You arrived. Something else has not.',
-    seal:'The way down remembers who came late.',
+    notice:'Two rings that ring like bells: a race seal.',
+    goal:'Step on one ring to start its bell, then reach the other ring before the bell stops.',
+    hint:'Sprint from one ring to the other. Either ring can go first.',
   },
   gaze:{
-    notice:'Two rings, and a mark like a glance.',
-    step:'It is looking past you.',
-    seal:'The seal will not meet your eyes.',
+    notice:'Two rings with arrows: a ring seal.',
+    goal:'Light both rings: stand on each one facing the way its arrow points.',
+    hint:'Each arrow points at the other ring. Stand on the ring and look along the arrow.',
+    bad:'Face the way the arrow points.',
   },
   still:{
-    notice:'These rings sit heavier than the rest of the floor.',
-    step:'The dust has not settled.',
-    seal:'The way down is waiting for the floor to forget your steps.',
-  },
-  trade:{
-    notice:'Each ring is wearing the other color.',
-    step:'This ring already knows that foot.',
-    seal:'The seal wants the rings worn differently.',
-  },
-  tally:{
-    notice:'Four rings, and a little count hanging in the air.',
-    step:'One ring answers. The count is not finished.',
-    seal:'The scratches and the grooves are still arguing.',
+    notice:'Two heavy rings in the stone: a ring seal.',
+    goal:'Light both rings: stand perfectly still on each one for two seconds.',
+    hint:'Do not move at all while you stand on a ring, not even a step.',
   },
   away:{
-    notice:'The marks on the rings face outward.',
-    step:'You are still turned inward.',
-    seal:'The seal is looking the other way.',
-  },
-  twins:{
-    notice:'Four rings. Two of them are the same.',
-    step:'This one does not have a partner.',
-    seal:'The seal is waiting on the pair.',
+    notice:'Two rings with arrows: a ring seal.',
+    goal:'Light both rings: stand on each one facing the way its arrow points.',
+    hint:'These arrows point away from each other. Stand on the ring and look along the arrow.',
+    bad:'Face the way the arrow points.',
   },
   rope:{
-    notice:'A coil of rope, and a bare hitch.',
-    step:'The rope is still in the coil.',
-    seal:'The seal is waiting on the rope.',
+    notice:'A coil of rope and a bare post: a rope seal.',
+    goal:'Pick up the rope at the coil and carry it to the post.',
+    hint:'Step on the coil to pick up the rope end, then walk it all the way to the post.',
+  },
+  tally:{
+    notice:'Four numbered plates and a floating count: a sum seal.',
+    goal:'Light the two plates whose dots add up to the floating count.',
+    hint:'Count the dots on each plate. Only one pair adds up to the floating lights.',
+    bad:'Those two do not add up. The plates go dark.',
+  },
+  twins:{
+    notice:'Four numbered plates: a pair seal.',
+    goal:'Light the two plates that show the same number of dots.',
+    hint:'Count the dots on each plate. Exactly two of them match.',
+    bad:'That plate is not one of the matching pair. The plates go dark.',
   },
   chord:{
-    notice:'Four colors, and a small tune in the stone.',
-    step:'The stone answers with one voice.',
-    seal:'The two voices are not the ones in the stone.',
+    notice:'Four colored rings and a hum in the stone: a tune seal.',
+    goal:'The stone hums two notes. Each ring plays a note when you step on it. Light the two rings that play the hum.',
+    hint:'Stand still and listen to the hum, then step on the rings one at a time and compare.',
+    bad:'That note is not in the hum. The rings go dark.',
   },
 };
 
@@ -109,24 +117,20 @@ function twinNumbers(rng){
   return {v,ia:v.indexOf(twin),ib:v.lastIndexOf(twin)};
 }
 
+// four plates of 1 to 4 dots and a target that exactly one pair adds up to
 function tallyNumbers(rng){
   const ri=n=>(rng()*n)|0;
-  for(let attempt=0;attempt<40;attempt++){
+  for(let attempt=0;attempt<60;attempt++){
     const v=[1+ri(4),1+ri(4),1+ri(4),1+ri(4)];
-    const liar=ri(4);
-    const shown=v.map((n,i)=>i===liar?n+1:n);
     const pairs=[];
     for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)pairs.push([i,j,v[i]+v[j]]);
     const counts=new Map();
     for(const p of pairs)counts.set(p[2],(counts.get(p[2])||0)+1);
-    const unique=[...counts.keys()].filter(s=>counts.get(s)===1);
+    const unique=[...counts.keys()].filter(t=>counts.get(t)===1);
     if(!unique.length)continue;
     const target=unique[ri(unique.length)];
     const ans=pairs.find(p=>p[2]===target);
-    const shownHit=[];
-    for(let i=0;i<4;i++)for(let j=i+1;j<4;j++)if(shown[i]+shown[j]===target)shownHit.push(i+','+j);
-    if(shownHit.length===1&&shownHit[0]===ans[0]+','+ans[1])continue;
-    return {v,liar,target,ia:ans[0],ib:ans[1]};
+    return {v,target,ia:ans[0],ib:ans[1]};
   }
   return null;
 }
@@ -184,128 +188,171 @@ export function planMazeLatch(floor,seed,depth){
     a:[best.a%W,(best.a/W)|0],
     b:[best.b%W,(best.b/W)|0],
     gap:best.gap,
-    aAt:null,bAt:null,aOn:false,bOn:false,
+    open:false,lit:[null,null],
   };
-  if(kind==='tally'||kind==='twins'||kind==='chord'){
+  if(FOUR.has(kind)){
     const cells=tallyCluster(open,W);
     const nums=cells&&(kind==='tally'?tallyNumbers(rng):kind==='twins'?twinNumbers(rng):chordNotes(rng));
     if(!cells||!nums)kind=SIMPLE[ri(SIMPLE.length)];
     else{
-      const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],kind==='tally'&&i===nums.liar?1:0]);
+      const plates=cells.map((c,i)=>[c%W,(c/W)|0,nums.v[i],0]);
       const mx=plates.reduce((s,p)=>s+p[0],0)/4,mz=plates.reduce((s,p)=>s+p[1],0)/4;
-      return {...base,kind,plates,sum:nums.target||0,notes:nums.notes||null,mark:[mx,mz],
+      const L={...base,kind,plates,ia:nums.ia,ib:nums.ib,sum:nums.target||0,notes:nums.notes||null,mark:[mx,mz],
         a:[plates[nums.ia][0],plates[nums.ia][1]],
         b:[plates[nums.ib][0],plates[nums.ib][1]]};
+      L.window=latchWindow(L);
+      return L;
     }
   }
-  return {...base,kind};
+  const L={...base,kind};
+  L.window=latchWindow(L);
+  return L;
+}
+
+// How long a lit ring stays lit: enough to walk the hall between the rings, with room to turn around.
+// The race seal is tighter: a sprint with a little slack.
+export function latchWindow(L){
+  if(FOUR.has(L.kind))return 10;
+  const g=Math.max(4,L.gap||8);
+  if(L.kind==='bells')return Math.round((2+g/4.3*1.35)*10)/10;
+  return Math.round((6+g/2.7*1.5)*10)/10;
 }
 
 const on=(b,plate)=>Math.abs(b.x-(plate[0]+0.5))<0.46&&Math.abs(b.z-(plate[1]+0.5))<0.46;
 
-function facing(body,plate){
-  if(typeof body.yaw!=='number')return false;
-  const dx=(plate[0]+0.5)-body.x,dz=(plate[1]+0.5)-body.z,len=Math.hypot(dx,dz);
-  if(len<0.05)return false;
-  return (Math.cos(body.yaw)*dx+Math.sin(body.yaw)*dz)/len>0.5;
+// the arrow painted on a ring: toward the other ring (gaze) or away from it (away)
+export function arrowAngle(L,which){
+  const from=which?L.b:L.a,to=which?L.a:L.b;
+  const ang=Math.atan2(to[1]-from[1],to[0]-from[0]);
+  return L.kind==='away'?ang+Math.PI:ang;
 }
-function facingAway(body,plate){
+function alongArrow(body,ang){
   if(typeof body.yaw!=='number')return false;
-  const dx=(plate[0]+0.5)-body.x,dz=(plate[1]+0.5)-body.z,len=Math.hypot(dx,dz);
-  if(len<0.2)return false;
-  return (Math.cos(body.yaw)*dx+Math.sin(body.yaw)*dz)/len<-0.45;
+  return Math.cos(body.yaw)*Math.cos(ang)+Math.sin(body.yaw)*Math.sin(ang)>0.6;
 }
 
+// The plates a seal shows: [a,b] for a two-ring seal, all four for a plate seal.
+export function latchPlates(L){return L.plates?L.plates:[L.a,L.b]}
+// Which ring a plate index is: 0 (a), 1 (b) or -1 (a wrong plate).
+function ringOf(L,i){
+  if(!L.plates)return i;
+  return i===L.ia?0:i===L.ib?1:-1;
+}
+
+// Does this body meet this ring's rule right now? 'wait' while a still ring is still counting.
+function ringRule(L,which,body,time){
+  if(L.kind==='lantern'&&which===0)return (body.fuel??0)>35?'ok':'bad';
+  if(L.kind==='gaze'||L.kind==='away')return alongArrow(body,arrowAngle(L,which))?'ok':'bad';
+  if(L.kind==='still'){
+    const q=L.quiet&&L.quiet[body.id];
+    return q&&time-q.t>=2?'ok':'wait';
+  }
+  return 'ok';
+}
+
+// One step of the seal. Returns a list of events for the game to voice:
+// {e:'lit',which,left}, {e:'bad',which}, {e:'wrong'}, {e:'dark'}, {e:'open'}, {e:'carry'}.
 export function latchTick(latch,bodies,time){
-  if(!latch)return;
+  const ev=[];
+  if(!latch)return ev;
   latch.t=time;
-  const a=bodies.some(b=>on(b,latch.a));
-  const b=bodies.some(b=>on(b,latch.b));
-  if(a&&!latch.aOn)latch.aAt=time;
-  if(!a)latch.aAt=null;
-  if(b&&!latch.bOn)latch.bAt=time;
-  if(!b)latch.bAt=null;
-  latch.aOn=a;latch.bOn=b;
+  if(latch.open)return ev;
+  if(!latch.lit)latch.lit=[null,null];
   if(latch.kind==='still'){
     const q=latch.quiet||(latch.quiet={}),live=new Set();
     for(const body of bodies){
-      if(!on(body,latch.a)&&!on(body,latch.b))continue;
+      if(!latchPlates(latch).some(p=>on(body,p)))continue;
       live.add(body.id);
       const p=q[body.id];
       if(!p||Math.hypot(body.x-p.x,body.z-p.z)>0.07)q[body.id]={x:body.x,z:body.z,t:time};
     }
     for(const id of Object.keys(q))if(!live.has(id))delete q[id];
   }
-  if(latch.kind==='trade'){
-    const seen=latch.seen||(latch.seen={});
-    for(const body of bodies){
-      const s=seen[body.id]||(seen[body.id]={a:false,b:false});
-      if(on(body,latch.a))s.a=true;
-      if(on(body,latch.b))s.b=true;
-    }
-  }
   if(latch.kind==='rope'){
-    const R=latch.rope||(latch.rope={holder:null,walker:null,reach:0,tied:false});
-    const ax=latch.a[0]+0.5,az=latch.a[1]+0.5,bx=latch.b[0]+0.5,bz=latch.b[1]+0.5;
-    const span=Math.max(0.5,Math.hypot(bx-ax,bz-az));
-    const holders=bodies.filter(b=>on(b,latch.a));
-    const holder=holders.find(b=>b.id===R.holder)||holders[0];
-    if(!holder){R.holder=null;R.walker=null;R.reach=0;R.tied=false}
-    else{
-      R.holder=holder.id;
-      if(R.tied){
-        if(!bodies.some(b=>b.id!==holder.id&&on(b,latch.b))){R.tied=false;R.reach=0;R.walker=null}
-        else R.reach=1;
-      }else{
-        let walker=R.walker&&bodies.find(b=>b.id===R.walker&&b.id!==holder.id);
-        if(!walker){
-          walker=bodies.find(b=>b.id!==holder.id&&Math.hypot(b.x-ax,b.z-az)<1.25);
-          R.walker=walker?walker.id:null;
-          R.reach=0;
-        }
-        if(walker){
-          R.reach=Math.min(1,Math.hypot(walker.x-ax,walker.z-az)/span);
-          if(on(walker,latch.b)){R.tied=true;R.reach=1}
-        }
-      }
+    const R=latch.rope||(latch.rope={carrier:null});
+    let carrier=R.carrier&&bodies.find(b=>b.id===R.carrier);
+    if(R.carrier&&!carrier){R.carrier=null;latch.end=null;ev.push({e:'dark'})}
+    if(!carrier){
+      carrier=bodies.find(b=>on(b,latch.a));
+      if(carrier){R.carrier=carrier.id;ev.push({e:'carry'})}
     }
-    latch.reach=R.reach;latch.tied=R.tied;
+    if(carrier){
+      latch.end={x:carrier.x,z:carrier.z};
+      if(on(carrier,latch.b)){latch.open=true;latch.end={x:latch.b[0]+0.5,z:latch.b[1]+0.5};ev.push({e:'open'})}
+    }
+    return ev;
   }
+  const plates=latchPlates(latch);
+  const feet=latch.feet||(latch.feet=new Map()),now=new Map();
+  for(let i=0;i<plates.length;i++){
+    const here=bodies.filter(b=>on(b,plates[i]));
+    if(!here.length)continue;
+    const since=feet.has(i)?feet.get(i):time;
+    now.set(i,since);
+    // a plate seal only counts a plate you stop on for a moment, so walking across one on the way is free
+    if(latch.plates&&time-since<PICK)continue;
+    const picked=latch.plates&&latch.picked&&latch.picked.has(i);
+    const which=ringOf(latch,i);
+    if(which<0){
+      // a wrong plate puts every plate out, once per stop on it
+      if(!picked){
+        const was=latch.lit[0]!=null||latch.lit[1]!=null;
+        latch.lit=[null,null];latch.misses=(latch.misses|0)+1;
+        ev.push({e:'wrong',was});
+      }
+      continue;
+    }
+    const verdicts=here.map(b=>ringRule(latch,which,b,time));
+    if(verdicts.includes('ok')){
+      const fresh=latch.lit[which]==null||latch.lit[which]<time;
+      latch.lit[which]=time+latch.window;
+      if(fresh)ev.push({e:'lit',which,left:latch.window});
+    }else if(verdicts.includes('bad')&&!feet.has(i)){
+      ev.push({e:'bad',which});
+    }
+  }
+  if(latch.plates){
+    const picked=latch.picked||(latch.picked=new Set());
+    for(const i of [...picked])if(!now.has(i))picked.delete(i);
+    for(const [i,since] of now)if(time-since>=PICK)picked.add(i);
+  }
+  latch.feet=now;
+  for(let w=0;w<2;w++)if(latch.lit[w]!=null&&latch.lit[w]<time){
+    latch.lit[w]=null;
+    if(latch.lit[1-w]==null)ev.push({e:'dark'});
+  }
+  if(latch.lit[0]!=null&&latch.lit[1]!=null){latch.open=true;ev.push({e:'open'})}
+  return ev;
 }
 
-export function latchHeld(latch,bodies){
-  if(!latch)return true;
-  const A=bodies.filter(b=>on(b,latch.a));
-  const B=bodies.filter(b=>on(b,latch.b));
-  const pair=A.some(p=>B.some(q=>q.id!==p.id));
-  if(!pair)return false;
-  if(latch.kind==='lantern')return A.some(p=>(p.fuel??0)>35&&B.some(q=>q.id!==p.id));
-  if(latch.kind==='bells')return latch.aAt!=null&&latch.bAt!=null&&Math.abs(latch.aAt-latch.bAt)<=2.4;
-  if(latch.kind==='gaze')return A.some(p=>facing(p,latch.b)&&B.some(q=>q.id!==p.id&&facing(q,latch.a)));
-  if(latch.kind==='away')return A.some(p=>facingAway(p,latch.b)&&B.some(q=>q.id!==p.id&&facingAway(q,latch.a)));
-  if(latch.kind==='still'){
-    const q=latch.quiet||{},now=latch.t??0;
-    return A.some(p=>q[p.id]&&now-q[p.id].t>=1.6&&B.some(b=>b.id!==p.id&&q[b.id]&&now-q[b.id].t>=1.6));
-  }
-  if(latch.kind==='trade'){
-    const seen=latch.seen||{};
-    return A.some(p=>seen[p.id]?.b&&B.some(q=>q.id!==p.id&&seen[q.id]?.a));
-  }
-  if(latch.kind==='rope')return !!latch.tied;
-  return true;
+// The seal is open (solved). It stays open for the rest of the floor.
+export function latchHeld(latch){
+  return !latch||!!latch.open;
 }
 
+// With two or more delvers on the floor the way down wants the seal open. Alone it is optional.
 export function latchNeeded(latch,bodies){
-  return !!(latch&&bodies.length>=2);
+  return !!(latch&&!latch.open&&bodies.length>=2);
 }
 
 export function latchTouch(latch,body){
   if(!latch||!body)return false;
-  if(latch.plates)return latch.plates.some(p=>on(body,p));
-  return on(body,latch.a)||on(body,latch.b);
+  return latchPlates(latch).some(p=>on(body,p));
+}
+
+// 0..1 of a ring's lit time left, for the glow; 1 when open
+export function ringGlow(latch,which){
+  if(!latch)return 0;
+  if(latch.open)return 1;
+  const until=latch.lit&&latch.lit[which];
+  if(until==null)return 0;
+  return Math.max(0,Math.min(1,(until-(latch.t??0))/latch.window));
 }
 
 export function latchLine(latch,slot){
   const pack=LINES[latch?.kind]||LINES.split;
-  return pack[slot]||pack.notice;
+  return pack[slot]||pack.goal;
 }
+
+// Gems for opening a seal: a little more the deeper you are.
+export function latchReward(depth){return 3+Math.floor((depth|0)/2)}

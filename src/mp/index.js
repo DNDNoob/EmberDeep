@@ -11,6 +11,7 @@ import './glitch.js';
 import './hub.js';
 import './lift.js';
 import './lobby.js';
+import './maze-latch.js';
 import './mimic.js';
 import './moose.js';
 import './npcs.js';
