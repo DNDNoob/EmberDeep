@@ -89,7 +89,7 @@ export function stats(cells){
   const has=(x,y,z)=>inVolume(x,y,z)&&cells.has(key(x,y,z));
   const sharp=end.filter(([x,y,z])=>!has(x-1,y,z)&&!has(x+1,y,z)||!has(x,y,z-1)&&!has(x,y,z+1)).length/end.length;
   const span=i=>Math.max(...end.map(c=>c[i]))-Math.min(...end.map(c=>c[i]))+1,width=Math.max(span(0),span(2));
-  const heft=clamp(0.6+mass/2.5,0.6,1.7);
+  const heft=clamp(0.6+mass/2.2,0.6,1.8);
   const power=heft*(1+best*(0.1+0.2*sharp));
   // the thinnest layer below the top is where it gives way
   const neck=Math.min(...layers.slice(0,Math.max(1,height-1)));
@@ -192,4 +192,30 @@ export function layOut(cells,vs,handful){
     for(const [x,y,z] of chosen)voxels.push({x,y,z,mat});
   }
   return{voxels,left};
+}
+
+/* ---------- aiming into the block volume ---------- */
+// Walk a ray (in blocks: the volume spans 0..N on each axis) through the volume. Returns {dist (same unit), remove: key of the first block hit or
+// null, place: key of the empty cell a new block would go in, or null}, or null if the ray misses the volume. A new block goes against what the ray
+// hit, on the floor of the volume, or in the last cell along the ray that has something to stick to.
+export function pickCell(cells,o,d){
+  let t0=0,t1=Infinity;
+  for(let a=0;a<3;a++){
+    if(!d[a]){if(o[a]<0||o[a]>N)return null;continue}
+    const p=-o[a]/d[a],q=(N-o[a])/d[a];
+    t0=Math.max(t0,Math.min(p,q));t1=Math.min(t1,Math.max(p,q));
+  }
+  if(t0>=t1)return null;
+  const at=o.map((v,a)=>v+d[a]*(t0+1e-6)),c=at.map(v=>clamp(Math.floor(v),0,N-1)),step=d.map(Math.sign);
+  const next=d.map((v,a)=>v>0?(c[a]+1-o[a])/v:v<0?(c[a]-o[a])/v:Infinity),delta=d.map(v=>v?Math.abs(1/v):Infinity);
+  const sticks=(x,y,z)=>y===0||SIDES.some(([i,j,k])=>inVolume(x+i,y+j,z+k)&&cells.has(key(x+i,y+j,z+k)));
+  let dist=t0,last=null,stuck=null;
+  while(inVolume(...c)){
+    const k=key(...c);
+    if(cells.has(k))return{dist,remove:k,place:last};
+    last=k;if(sticks(...c))stuck=k;
+    const a=next[0]<next[1]?(next[0]<next[2]?0:2):(next[1]<next[2]?1:2);
+    dist=next[a];next[a]+=delta[a];c[a]+=step[a];
+  }
+  return{dist:t0,remove:null,place:stuck};
 }

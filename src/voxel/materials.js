@@ -44,7 +44,7 @@ export function register(name,def){
 }
 
 /* ---------- the hand-made rows: ids 0..20, never reorder ---------- */
-const G=(grip,o={})=>({phase:gripProps(grip).powder?'powder':'solid',...gripProps(grip),...o});
+const G=(grip,o={})=>({grip,phase:gripProps(grip).powder?'powder':'solid',...gripProps(grip),...o});
 const M=(name,color,o)=>register(name,{color,...o});
 M('air',0x000000,{phase:'gas',density:0,hardness:0,yields:null,jitter:0});
 M('stone',0x7d7a76,{...G('interlocked'),density:2.7,sub:'granite',label:'Stone'});

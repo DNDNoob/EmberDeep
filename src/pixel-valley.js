@@ -4,6 +4,7 @@ import {createGrid} from './voxel/grid.js';
 import {MATERIALS,MAT,AIR} from './voxel/materials.js';
 import {combine,atomsOf,formulaOf} from './voxel/chem/combine.js';
 import {mulberry32} from './lib/rng.js';
+import {BLOCK,buildable,starter,turn,makeObject,ownDesign,stats} from './voxel/objects.js';
 import {smoothstep,TAU} from './lib/math.js';
 
 export const SIZE={x:24,y:10,z:24};
@@ -16,6 +17,7 @@ export const LAYOUT={
   forge:{x:-2.7,z:7.1},
   table:{x:5.7,z:7.6},      // the periodic table wall, facing west
   crucible:{x:4,z:5.2},     // facing south, toward the arrival side
+  shaper:{x:1.1,z:4.1},     // the shaping bench, facing south, a few steps past the workbench
   pond:{x:4.6,z:-3.6,r:2.3},
   sand:{x:-3.4,z:-5.8,r:2},
   dirt:{x:0.9,z:-2.8,r:1.5},
@@ -44,7 +46,7 @@ export function buildValley(vs,seed=7){
   };
   const dist=(x,z,p)=>Math.hypot(x-p.x,z-p.z);
   const flat=(x,z)=>smoothstep(0.6,2.2,Math.min(dist(x,z,L.spawn),dist(x,z,L.entrance),dist(x,z,L.exit),dist(x,z,L.bench),dist(x,z,L.forge),dist(x,z,L.pond)-L.pond.r,
-    dist(x,z,L.crucible),Math.hypot(x-L.table.x,Math.max(0,Math.abs(z-L.table.z)-1.9))));
+    dist(x,z,L.crucible),dist(x,z,L.shaper),Math.hypot(x-L.table.x,Math.max(0,Math.abs(z-L.table.z)-1.9))));
   const heightAt=(x,z)=>{
     const edge=Math.max(Math.abs(x),Math.abs(z)),rim=smoothstep(9.6,11.8,edge)*(1.6+noise(z,x)*1.4)*smoothstep(1.2,3,Math.min(dist(x,z,L.entrance),dist(x,z,L.exit)));
     return GROUND+(noise(x,z)-0.45)*0.7*flat(x,z)+rim;
@@ -153,6 +155,7 @@ export function buildValley(vs,seed=7){
   // ...and so do the crucible and the posts of the chart
   block(L.crucible.x-0.45,0,L.crucible.z-0.45,L.crucible.x+0.45,GROUND,L.crucible.z+0.45,MAT.doorframe);
   for(const side of [-1.87,1.87])block(L.table.x-0.1,0,L.table.z+side-0.12,L.table.x+0.2,GROUND,L.table.z+side+0.12,MAT.doorframe);
+  block(L.shaper.x-0.4,0,L.shaper.z-0.35,L.shaper.x+0.4,GROUND,L.shaper.z+0.35,MAT.doorframe);
   // the forge: a fire bed far hotter than burning wood, sunk in a firebrick surround that cannot be broken
   {const f=L.forge,w=0.55,t=Math.max(vs,0.25),g=GROUND;
     block(f.x-w-t,g-0.5,f.z-w-t,f.x+w+t,g+0.75,f.z+w+t,MAT.firebrick);
@@ -167,33 +170,86 @@ export function buildValley(vs,seed=7){
 
 /* ---------- supplies and the workbench ---------- */
 export const HANDFUL=0.045;   // cubic meters in one handful, the same at every resolution
-export const CLUB_HITS=15;
 export const RECIPES=[
-  {id:'club',name:'CLUB',needs:{wood:2},gives:{tool:'club'}},
+  {id:'club',name:'CLUB',needs:{wood:2},gives:{shape:'club'}},
   {id:'firewood',name:'FIREWOOD',needs:{wood:1},gives:{supply:'firewood',n:2}},
 ];
+// Everything carried: supplies (in handfuls) and made objects (src/voxel/objects.js). `selected` is the supply that is thrown, built with and put in
+// the crucible; `holding` is the object in your hand, if any.
 export function createPack(){
   const amounts=new Map();   // supply name -> handfuls (firewood: pieces), in the order they were first picked up
-  const P={amounts,selected:'',club:0};
+  const P={amounts,selected:'',objects:[],holding:null,previous:'',nextId:1};
   P.have=name=>amounts.get(name)||0;
   P.list=()=>[...amounts.keys()].filter(k=>P.have(k)>0.001);
   const fix=()=>{const l=P.list();if(!l.includes(P.selected))P.selected=l[0]||''};
   P.add=(name,n)=>{if(n>0){amounts.set(name,P.have(name)+n);if(!P.selected)P.selected=name}};
-  P.take=(name,n)=>{const got=Math.min(n,P.have(name));amounts.set(name,P.have(name)-got);if(P.have(name)<=0.001)amounts.delete(name);fix();return got};
-  P.cycle=(dir=1)=>{const l=P.list();if(l.length)P.selected=l[(l.indexOf(P.selected)+dir+l.length)%l.length];return P.selected};
+  // `keep`: leave a used-up supply selected (the shaping bench, so the next block is never quietly something else)
+  P.take=(name,n,keep=false)=>{const got=Math.min(n,P.have(name));amounts.set(name,P.have(name)-got);if(P.have(name)<=0.001)amounts.delete(name);if(!keep)fix();return got};
   // voxels broken, by material id, as supplies in handfuls
   P.gather=(counts,vs)=>{
     for(const [id,n] of Object.entries(counts)){const y=MATERIALS[id].yields;if(y)P.add(y,n*vs**3/HANDFUL)}
   };
+
+  /* ---------- the pouch: one list of supplies, then objects ---------- */
+  P.current=()=>P.holding?'o:'+P.holding.id:P.have(P.selected)>0.001?'m:'+P.selected:'';
+  P.entries=()=>{
+    const out=P.list().map(name=>({key:'m:'+name,name,amount:P.have(name)}));
+    for(const o of P.objects)out.push({key:'o:'+o.id,object:o});
+    if(P.objects.length&&!P.list().length)out.push({key:'',name:''});   // empty hands
+    return out;
+  };
+  // take something from the pouch into your hands; remembers what was there before, for a quick swap back
+  P.choose=key=>{
+    const was=P.current();
+    if(key.startsWith('m:')){const name=key.slice(2);if(P.have(name)<=0.001)return false;P.selected=name;P.holding=null}
+    else if(key.startsWith('o:')){const o=P.objects.find(q=>q.id===+key.slice(2));if(!o)return false;P.holding=o}
+    else P.holding=null;
+    if(was!==P.current())P.previous=was;
+    return true;
+  };
+  P.addObject=object=>{const o={...object,id:P.nextId++};P.objects.push(o);P.choose('o:'+o.id);return o};
+  P.dropObject=o=>{P.objects=P.objects.filter(q=>q!==o);if(P.holding===o)P.holding=null;fix()};
+
   P.can=r=>Object.entries(r.needs).every(([k,n])=>P.have(k)>=n-1e-6);
   P.craft=r=>{
     if(!P.can(r))return false;
     for(const [k,n] of Object.entries(r.needs))P.take(k,n);
-    if(r.gives.tool==='club')P.club=CLUB_HITS;
-    if(r.gives.supply){P.add(r.gives.supply,r.gives.n);P.selected=r.gives.supply}
+    if(r.gives.shape){const [mat]=Object.keys(r.needs);P.addObject(makeObject(starter(r.gives.shape,mat)).object)}
+    if(r.gives.supply){P.add(r.gives.supply,r.gives.n);P.selected=r.gives.supply;P.holding=null}
     return true;
   };
   return P;
+}
+
+/* ---------- the shaping bench ---------- */
+// The piece being built: blocks cost supply and give it back. Every change goes through these, and `make` turns the blocks into an object.
+export function createShaper(){
+  const H={cells:new Map()};
+  H.put=(pack,k,name=pack.selected)=>{
+    if(k==null||H.cells.has(k)||!buildable(name)||pack.have(name)<BLOCK.handfuls-1e-9)return false;
+    pack.take(name,BLOCK.handfuls,true);H.cells.set(k,name);return true;
+  };
+  H.remove=(pack,k)=>{const name=H.cells.get(k);if(!name)return false;H.cells.delete(k);pack.add(name,BLOCK.handfuls);return true};
+  H.clear=pack=>{const had=H.cells.size>0;for(const name of H.cells.values())pack.add(name,BLOCK.handfuls);H.cells=new Map();return had};
+  // a starter shape in the selected supply, in place of what is there; refused if there is not enough of it
+  H.fill=(pack,shape,name=pack.selected)=>{
+    if(!buildable(name))return false;
+    const s=starter(shape,name);let back=0;
+    for(const m of H.cells.values())if(m===name)back+=BLOCK.handfuls;
+    if(pack.have(name)+back<s.size*BLOCK.handfuls-1e-9)return false;
+    H.clear(pack);pack.take(name,s.size*BLOCK.handfuls,true);H.cells=s;return true;
+  };
+  H.turn=way=>{if(!H.cells.size)return false;H.cells=turn(H.cells,way);return true};
+  H.stats=()=>stats(H.cells);
+  // -> {why:'empty'|'pieces'} or {object,stats,own}; the object goes into the pouch and your hand
+  H.make=pack=>{
+    const r=makeObject(H.cells);
+    if(!r.object)return r;
+    const own=ownDesign(H.cells);
+    H.cells=new Map();
+    return{object:pack.addObject(r.object),stats:r.stats,own};
+  };
+  return H;
 }
 
 /* ---------- the crucible ---------- */

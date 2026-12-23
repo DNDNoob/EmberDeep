@@ -8,8 +8,9 @@ import {buildChunk} from '../src/voxel/mesh.js';
 import {raycast} from '../src/voxel/raycast.js';
 import {createVoxelBody} from '../src/voxel/collide.js';
 import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
-import {buildValley,createPack,createCrucible,voxelSize,RECIPES,CLUB_HITS,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
+import {buildValley,createPack,createCrucible,voxelSize,RECIPES,createShaper,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
 import {mulberry32} from '../src/lib/rng.js';
+import {N,BLOCK,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,STARTERS} from '../src/voxel/objects.js';
 
 const VS=0.25;
 let passed=0;
@@ -94,8 +95,9 @@ test('ray and body find the voxels',()=>{
 test('the pack gathers, throws and crafts',()=>{
   const P=createPack(),vs=0.125;
   P.gather({[MAT.grass]:100,[MAT.wood]:Math.ceil(3*HANDFUL/vs**3)},vs);
-  assert.deepEqual(P.list(),['dirt','wood']);assert.equal(P.cycle(),'wood');
-  assert.ok(P.craft(RECIPES[0]));assert.equal(P.club,CLUB_HITS);
+  assert.deepEqual(P.list(),['dirt','wood']);assert.ok(P.choose('m:wood'));assert.equal(P.selected,'wood');
+  assert.ok(P.craft(RECIPES[0]));
+  const club=stats(P.holding.cells);assert.equal(club.word,'club');assert.equal(club.hits,15,'as many swings as the club always had');assert.ok(club.power>=2);
   assert.ok(P.craft(RECIPES[1]));assert.equal(P.have('firewood'),2);assert.equal(P.selected,'firewood');
   assert.ok(!P.craft(RECIPES[0]));
   assert.equal(voxelSize({low:true}),0.25);assert.equal(voxelSize({}),0.125);assert.equal(voxelSize({high:true}),0.1);
@@ -269,6 +271,85 @@ test('a fused material behaves in the world and comes to rest',()=>{
   const r=combine({K:2,S:1,O:4}),G=world(),sim=createSim(G,{seed:41});
   put(G,12,6,12,16,8,16,r.name,LOOSE);run(sim,20);
   assert.equal(tally(G,r.name),32);assert.equal(sim.pending(),0);
+});
+
+/* ---------- made things ---------- */
+const blade=m=>stats(starter('blade',m));
+test('the same blade behaves by its material',()=>{
+  const steel=blade('steel'),glass=blade('glass'),wood=blade('wood'),ice=blade('ice');
+  for(const s of [steel,glass,wood,ice])assert.equal(s.word,'blade');
+  assert.ok(steel.mass>glass.mass&&glass.mass>wood.mass&&steel.swing>wood.swing,'weight is density x volume');
+  assert.ok(steel.power>wood.power&&glass.power>wood.power,'a harder edge digs better');
+  assert.ok(steel.hits>5*glass.hits&&wood.hits>glass.hits&&ice.hits<8,'toughness');
+  assert.ok(glass.brittle&&ice.brittle&&!steel.brittle&&!wood.brittle);
+  assert.ok(wood.flammable&&!steel.flammable);
+  assert.ok(ice.melts<100&&steel.melts>1000&&wood.melts==null);
+});
+test('mud and sand fall apart at once, and a longer piece reaches farther',()=>{
+  for(const m of ['mud','sand','dirt']){const s=blade(m);assert.ok(s.crumbles&&s.hits===0,m)}
+  assert.ok(blade('steel').reach>stats(new Map([[key(4,0,4),'steel'],[key(4,1,4),'steel']])).reach);
+  assert.ok(stats(new Map([[key(4,0,4),'wood']])).power<stats(starter('club','wood')).power,'tiny does little');
+});
+test('a bowl holds water, a blade does not',()=>{
+  assert.equal(cavity(starter('bowl','stone')).length,18);assert.equal(stats(starter('bowl','stone')).word,'vessel');
+  assert.equal(blade('steel').holds,0);
+  const holed=starter('bowl','stone');holed.delete(key(4,0,4));assert.equal(cavity(holed).length,0,'a hole in the floor lets it out');
+});
+test('pieces must be connected',()=>{
+  const c=new Map([[key(0,0,0),'wood'],[key(5,0,5),'wood']]);
+  assert.ok(!connected(c));assert.equal(makeObject(c).why,'pieces');assert.equal(makeObject(new Map()).why,'empty');
+  const sword=starter('blade','steel'),n=sword.size;sword.delete(key(4,3,4));sword.delete(key(5,3,4));
+  trim(sword);assert.ok(sword.size<n&&connected(sword),'what lost its joint comes off');
+});
+test('the bench takes supply for every block and gives it all back',()=>{
+  const P=createPack(),H=createShaper();P.add('steel',2);
+  assert.ok(H.put(P,key(4,0,4)));assert.equal(P.have('steel'),2-BLOCK.handfuls);
+  assert.ok(!H.put(P,key(4,0,4)),'taken');assert.ok(!H.put(P,key(4,1,4),'water'),'water holds no shape');
+  assert.ok(H.fill(P,'blade'));const n=H.cells.size;assert.equal(P.have('steel'),2-n*BLOCK.handfuls);
+  assert.ok(H.turn('up'));assert.equal(H.cells.size,n);
+  assert.ok(H.clear(P));assert.equal(P.have('steel'),2);
+  assert.ok(H.put(P,key(0,0,0)));assert.ok(H.put(P,key(9,0,9)));assert.equal(H.make(P).why,'pieces');H.clear(P);
+  P.take('steel',2);P.add('wood',1/16);P.choose('m:wood');assert.ok(!H.fill(P,'club'),'not enough');
+  assert.ok(H.put(P,0));assert.ok(!H.put(P,1),'used up');assert.equal(P.selected,'wood','never quietly something else');
+});
+test('your own design is told from the starter shapes',()=>{
+  for(const name of STARTERS)assert.ok(!ownDesign(turn(starter(name,'steel'),'left')),name);
+  const c=starter('club','wood');c.set(key(2,6,4),'iron');assert.ok(ownDesign(c));
+});
+test('the pouch holds supplies and objects and swaps back to the last one',()=>{
+  const P=createPack(),H=createShaper();P.add('wood',3);P.add('dirt',1);P.choose('m:wood');
+  H.fill(P,'club');const made=H.make(P);assert.equal(P.holding,made.object);
+  assert.deepEqual(P.entries().map(e=>e.key),['m:wood','m:dirt','o:'+made.object.id]);
+  P.choose(P.previous);assert.equal(P.holding,null);assert.equal(P.selected,'wood');
+  P.choose(P.previous);assert.equal(P.holding,made.object);
+  P.dropObject(made.object);assert.equal(P.holding,null);assert.equal(P.entries().length,2);
+});
+test('aiming into the volume finds the block to take and the cell to fill',()=>{
+  const none=pickCell(new Map(),[4.5,20,4.5],[0,-1,0]);
+  assert.equal(none.remove,null);assert.equal(none.place,key(4,0,4));
+  const one=new Map([[key(4,0,4),'wood']]),top=pickCell(one,[4.5,20,4.5],[0,-1,0]),side=pickCell(one,[-5,0.5,4.5],[1,0,0]);
+  assert.equal(top.remove,key(4,0,4));assert.equal(top.place,key(4,1,4));assert.equal(side.place,key(3,0,4));
+  assert.equal(pickCell(one,[-5,8.5,4.5],[1,0,0]).place,null,'nothing to stick to in mid air');
+  assert.equal(pickCell(one,[-5,20,4.5],[1,0,0]),null);
+});
+test('a made thing goes back into the world with none of its material made or lost',()=>{
+  for(const vs of [0.25,0.125,0.1])for(const shape of STARTERS)for(const m of ['steel','wood','sand']){
+    const c=starter(shape,m),{voxels,left}=layOut(c,vs,HANDFUL);
+    const total=voxels.length*vs**3/HANDFUL+(left[m]||0);
+    assert.ok(Math.abs(total-cost(c)[m])<1e-9,`${shape} ${m} ${vs}`);
+    assert.ok((left[m]||0)<vs**3/HANDFUL,'less than a voxel left over');
+    assert.equal(new Set(voxels.map(v=>[v.x,v.y,v.z].join())).size,voxels.length,'no two in one place');
+  }
+  const two=starter('club','wood');two.set(key(4,8,4),'iron');two.set(key(3,8,4),'iron');two.set(key(5,8,4),'iron');
+  assert.ok(layOut(two,0.1,HANDFUL).voxels.some(v=>v.mat==='iron'));
+});
+test('heat takes the parts that melt or burn first from the far end',()=>{
+  const ice=starter('blade','ice');assert.equal(melting(ice,40),null,'the open air does not melt it');
+  const m=melting(ice,80);assert.equal(m.into,'water');assert.equal(melting(ice,300).into,'steam','and boils off if hot enough');assert.equal(Math.floor(m.k/100),9);
+  assert.equal(melting(starter('blade','steel'),900),null);assert.ok(melting(starter('blade','tin'),900));
+  assert.ok(burning(starter('club','wood')));assert.equal(burning(starter('club','stone')),null);
+  const table={};for(const x of ['steel','glass','wood','ice']){const s=blade(x);table[x]={mass:+s.mass.toFixed(2),power:+s.power.toFixed(2),reach:+s.reach.toFixed(2),swing:+s.swing.toFixed(2),hits:s.hits,melts:s.melts,flammable:s.flammable}}
+  console.table(table);
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----
