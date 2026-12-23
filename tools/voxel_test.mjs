@@ -1,6 +1,7 @@
 // node tools/voxel_test.mjs  -- the voxel engine (src/voxel/) and the valley built with it (src/pixel-valley.js), headless.
 import assert from 'node:assert/strict';
-import {createGrid,LOOSE,THROWN} from '../src/voxel/grid.js';
+import {createGrid,LOOSE,THROWN,SETTLED} from '../src/voxel/grid.js';
+import {createBodies,matrixOf,rotate} from '../src/voxel/bodies.js';
 import {createSim} from '../src/voxel/sim.js';
 import {MAT,MATERIALS,AIR,ELEMENT_MATERIAL,moltenName} from '../src/voxel/materials.js';
 import {ELEMENTS,ELEMENT} from '../src/voxel/chem/elements.js';
@@ -485,6 +486,157 @@ test('any two materials react or do not, without trouble, and the list stays bou
   for(let k=0;k<3000;k++){check(pick(solutions),pick(listed));check(pick(solutions),MAT[ELEMENT_MATERIAL[pick(common)]])}
   assert.ok(MATERIALS.length<ID_LIMIT);
   console.log(`    ${rules} pairs react; materials ${before} -> ${MATERIALS.length}; by rule: ${Object.entries(seen).map(([k,v])=>k+' '+v).join(', ')}`);
+});
+
+/* ---------- falling in one piece ---------- */
+// run sim and bodies together, as the room does; returns every body event
+const tumble=(G,sim,B,seconds,cost)=>{
+  const events=[];
+  for(let t=0;t<seconds;t+=1/60){
+    sim.update(1/60);
+    const flying=B.list.length,at=performance.now();B.step(1/60);
+    if(cost&&flying){const ms=performance.now()-at;cost.sum+=ms;cost.n++;cost.max=Math.max(cost.max,ms)}
+    events.push(...B.events.splice(0));sim.events.length=0;
+  }
+  return events;
+};
+// everything at rest: no body, nothing active, and the support pass (as play runs it) finds nothing hanging
+const atRest=(G,sim,B,label)=>{
+  assert.equal(B.list.length,0,label+': a body is left');assert.equal(sim.pending(),0,label+': still active '+sim.pending());
+  const all=[];for(let i=0;i<G.n;i++)if(G.ids[i])all.push(i);
+  const flags=G.flags.slice();assert.equal(G.support(all,G.n+1),0,label+': left hanging');G.flags.set(flags);
+};
+// the largest face-joined group of these materials: its share of all of them
+const inOnePiece=(G,names,near)=>{
+  const ids=new Set(names.map(n=>MAT[n])),left=new Set();
+  for(let i=0;i<G.n;i++)if(ids.has(G.ids[i])&&near(G.center(...G.xyz(i))))left.add(i);
+  const all=left.size;let best=0;
+  for(const start of left){
+    left.delete(start);const g=[start];
+    for(let h=0;h<g.length;h++){const [x,y,z]=G.xyz(g[h]);for(const [a,b,c] of [[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]])if(G.inBounds(x+a,y+b,z+c)&&left.delete(G.idx(x+a,y+b,z+c)))g.push(G.idx(x+a,y+b,z+c))}
+    best=Math.max(best,g.length);
+  }
+  return best/all;
+};
+const felled=(vs,cost)=>{
+  const G=buildValley(vs,7),sim=createSim(G,{seed:7}),B=createBodies(G,{seed:7}),t=LAYOUT.trees[0];
+  const before={wood:tally(G,'wood'),leaf:tally(G,'leaf')};
+  B.cutter=[t.x,t.z+1.4];   // the woodcutter stands to the south
+  const got=G.carve(t.x,G.heightAt(t.x,t.z)+0.55,t.z,0.42);
+  const events=tumble(G,sim,B,12,cost);
+  return{G,sim,B,t,events,before,cut:got.counts[MAT.wood]||0};
+};
+const costs=[];
+test('a tree cut at the base topples away from the cutter and comes to rest in one piece, at every voxel size',()=>{
+  for(const vs of [0.25,0.125,0.1]){
+    const cost={sum:0,max:0,n:0},d=felled(vs,cost),{G,t}=d;
+    const falls=d.events.filter(e=>e.type==='fall'),rests=d.events.filter(e=>e.type==='rest');
+    assert.equal(falls.length,1,vs+': one body');assert.equal(rests.length,1);assert.ok(d.events.some(e=>e.type==='impact'));
+    const body=falls[0].body;
+    assert.ok(body.cut&&body.voxels.length>300,vs+': the whole tree '+body.voxels.length);
+    assert.ok(body.pos[2]<t.z-0.6,vs+': fell north, center at z '+body.pos[2].toFixed(2));assert.ok(body.pos[1]<falls[0].point[1]-0.5,vs+': and came down');
+    assert.equal(tally(G,'wood'),d.before.wood-d.cut,vs+': wood conserved');
+    assert.ok(Math.abs(tally(G,'leaf')-d.before.leaf)<=d.before.leaf*0.01,vs+': leaves conserved within 1%');
+    const share=inOnePiece(G,['wood','leaf'],c=>Math.hypot(c[0]-t.x,c[2]-t.z)<3.6&&c[1]>G.heightAt(c[0],c[2])-0.05);
+    assert.ok(share>0.85,vs+': in one piece '+share.toFixed(3));
+    atRest(G,d.sim,d.B,'tree '+vs);
+    costs.push({'voxel size':vs,voxels:body.voxels.length,'frames aloft':cost.n,'ms/frame avg':+(cost.sum/cost.n).toFixed(3),'max':+cost.max.toFixed(2)});
+  }
+  console.table(costs);
+});
+test('the same cut gives the same world',()=>{
+  const a=felled(0.25),b=felled(0.25);
+  assert.deepEqual(a.G.ids,b.G.ids);assert.deepEqual(a.G.flags,b.G.flags);
+});
+test('a granite ledge cut at its root drops as one slab',()=>{
+  for(const vs of [0.25,0.125,0.1]){
+    const G=buildValley(vs,7),sim=createSim(G,{seed:7}),B=createBodies(G,{seed:7}),o=LAYOUT.outcrop,before=tally(G,'granite');
+    let cut=0;
+    for(let z=o.z-1.3;z<=o.z+1.3;z+=0.18)for(let y=1.35;y<=2.2;y+=0.18)cut+=G.carve(-5.3,GROUND+y,z,0.2).counts[MAT.granite]||0;
+    const events=tumble(G,sim,B,10),falls=events.filter(e=>e.type==='fall');
+    assert.equal(falls.length,1,vs+': one slab');
+    const slab=falls[0].body;
+    assert.ok(slab.voxels.length*vs**3>0.8,vs+': the shelf, '+(slab.voxels.length*vs**3).toFixed(2)+' m3');
+    assert.ok(slab.pos[1]<falls[0].point[1]-0.5,vs+': it dropped');
+    assert.equal(tally(G,'granite'),before-cut,vs+': granite conserved');
+    atRest(G,sim,B,'ledge '+vs);
+  }
+});
+// a block held up on a thin post, the post then taken away
+const posted=(name,vs=VS,{size=1,high=2,floor=null}={})=>{
+  const n=Math.round(6/vs),G=world(n,n,n,vs),m=q=>Math.round(q/vs),c=m(3),h=m(size/2);
+  if(floor)G.fill(0,1,0,n,m(floor[1]),n,MAT[floor[0]]);
+  G.fill(c,1,c,c+1,m(high),c+1,MAT.bedrock);G.fill(c-h,m(high),c-h,c+h,m(high)+Math.max(1,m(0.5)),c+h,MAT[name]);G.recount();
+  const sim=createSim(G,{seed:9}),B=createBodies(G,{seed:9}),count=tally(G,name);
+  const cut=()=>{for(let y=1;y<m(high);y++)G.set(c,y,c,AIR);G.loosened.push(G.idx(c,m(high)-1,c))};
+  return{G,sim,B,cut,count,c};
+};
+test('a slab cut free all round falls straight and rests square',()=>{
+  for(const vs of [0.25,0.125,0.1]){
+    const d=posted('stone',vs);d.cut();
+    const events=tumble(d.G,d.sim,d.B,8),slab=events.find(e=>e.type==='fall').body;
+    assert.ok(rotate(matrixOf(slab.q),[0,1,0])[1]>0.999,vs+': level');
+    assert.equal(tally(d.G,'stone'),d.count);
+    let settled=0;
+    for(let i=0;i<d.G.n;i++)if(d.G.ids[i]===MAT.stone){assert.ok(d.G.xyz(i)[1]<=Math.round(0.5/vs)+1,'on the floor');settled+=!!(d.G.flags[i]&SETTLED)}
+    assert.ok(settled>d.count*0.9,'still a slab, with a chip or two where it struck: '+settled+' of '+d.count);
+    atRest(d.G,d.sim,d.B,'slab '+vs);
+  }
+});
+test('soil still crumbles, and so does a chip too small to be a piece',()=>{
+  const d=posted('dirt');d.cut();
+  const events=tumble(d.G,d.sim,d.B,6);
+  assert.ok(!events.length,'no body');assert.equal(tally(d.G,'dirt'),d.count);assert.equal(d.sim.pending(),0);
+  const G=world(),sim=createSim(G,{seed:2}),B=createBodies(G,{seed:2});put(G,8,10,8,9,11,11,'stone');G.loosened.push(G.idx(8,10,8));
+  assert.ok(!tumble(G,sim,B,4).length);assert.equal(tally(G,'stone'),3);assert.equal(top(G,8,8),1);
+});
+test('glass and ice shatter into loose pieces',()=>{
+  for(const name of ['glass','ice']){
+    const d=posted(name,VS,{high:3.5});d.cut();
+    const events=tumble(d.G,d.sim,d.B,name==='ice'?3:8);
+    assert.ok(events.some(e=>e.type==='shatter'),name+' shattered');assert.ok(!events.some(e=>e.type==='rest'));
+    const left=tally(d.G,name);
+    if(name==='glass')assert.equal(left,d.count);else assert.ok(left>d.count*0.8,'ice '+left+' of '+d.count);
+    for(let i=0;i<d.G.n;i++)if(d.G.ids[i]===MAT[name])assert.ok((d.G.flags[i]&LOOSE)&&!(d.G.flags[i]&SETTLED));
+  }
+});
+test('a piece landing in water pushes the water aside, not out of the world',()=>{
+  const d=posted('stone',VS,{floor:['water',1]});
+  const water=tally(d.G,'water');d.cut();tumble(d.G,d.sim,d.B,12);
+  assert.equal(tally(d.G,'stone'),d.count);assert.equal(tally(d.G,'water'),water,'water conserved');assert.equal(d.B.list.length,0);
+});
+test('a resting piece falls again when it is dug from under, and not before',()=>{
+  const d=posted('wood',VS,{size:1.5});d.cut();tumble(d.G,d.sim,d.B,8);
+  assert.equal(d.G.settle(),0);
+  d.G.fill(0,1,0,d.G.sx,1,d.G.sz,AIR);
+  // lift it onto a new stump and take the stump away
+  const cells=[];for(let i=0;i<d.G.n;i++)if(d.G.ids[i]===MAT.wood)cells.push(d.G.xyz(i));
+  for(const [x,y,z] of cells)d.G.set(x,y,z,AIR);
+  for(const [x,y,z] of cells)d.G.set(x,y+6,z,MAT.wood,SETTLED);
+  d.G.fill(d.c,1,d.c,d.c+1,7,d.c+1,MAT.stone);d.G.recount();d.G.loosened.length=0;
+  d.G.loosened.push(d.G.idx(d.c,6,d.c));assert.equal(d.G.settle(),0,'held by the one block under it');
+  for(let y=1;y<7;y++)d.G.set(d.c,y,d.c,AIR);
+  d.G.loosened.push(d.G.idx(d.c,6,d.c));
+  const events=tumble(d.G,d.sim,d.B,8);
+  assert.ok(events.some(e=>e.type==='fall'&&e.body.voxels.length===cells.length),'fell again, whole');
+  assert.equal(tally(d.G,'wood'),cells.length);atRest(d.G,d.sim,d.B,'again');
+});
+test('too many or too big: the rest crumble as before',()=>{
+  const d=posted('stone'),B=createBodies(d.G,{seed:1,maxVoxels:10});d.cut();
+  assert.ok(!tumble(d.G,d.sim,B,6).length);assert.equal(tally(d.G,'stone'),d.count);assert.equal(d.sim.pending(),0);
+});
+test('a thrown thing flies as a body and lands; a falling piece pushes a person out, gently',()=>{
+  const G=world(),B=createBodies(G,{seed:3}),blocks=[...starter('blade','steel').keys()].map(k=>({x:k%10,y:k/100|0,z:(k/10|0)%10,id:MAT.steel}));
+  let landed=null;
+  B.spawn(blocks,{size:BLOCK.size,pos:[2,2,6],v:[0,2,-6],w:[-7,0,0],onRest:b=>{landed=b}});
+  for(let t=0;t<12&&!landed;t+=1/60)B.step(1/60);
+  assert.ok(landed&&landed.pos[2]<5&&landed.pos[1]<0.6&&landed.pos[1]>0.2,'landed on the floor '+landed?.pos);
+  assert.equal(B.list.length,0);assert.equal(tally(G,'steel'),0,'the caller decides what it becomes');
+  const d=posted('stone',VS,{high:3});d.cut();d.sim.update(1/30);
+  assert.equal(d.B.list.length,1);
+  const [x,,z]=d.B.list[0].pos,push=d.B.pushOut(x+0.45,d.B.list[0].pos[1]-1,z);
+  assert.ok(push[0]>0&&Math.hypot(...push)<=0.0601,'away from it '+push);
+  assert.deepEqual(d.B.pushOut(x+3,1,z),[0,0]);
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----

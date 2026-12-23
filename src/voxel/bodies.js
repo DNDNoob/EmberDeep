@@ -93,26 +93,23 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     });
     const has=(x,y,z)=>x>=min[0]&&y>=min[1]&&z>=min[2]&&x<=maxi[0]&&y<=maxi[1]&&z<=maxi[2]&&occ.has(key(x,y,z));
     // contact points: the outer corners, drawn a little inward so a face lying against something does not count, thinned to a budget
-    const corners=new Map();
+    let pts=[];
     for(const v of voxels){
-      if(SIDES.every(([i,j,k])=>has(v.x+i,v.y+j,v.z+k)))continue;
-      for(let k=0;k<8;k++){
-        const d=[k&1,k>>1&1,k>>2&1];
-        if(has(v.x+(d[0]?1:-1),v.y,v.z)||has(v.x,v.y+(d[1]?1:-1),v.z)||has(v.x,v.y,v.z+(d[2]?1:-1)))continue;
-        const p=[v.x+(d[0]?0.92:0.08),v.y+(d[1]?0.92:0.08),v.z+(d[2]?0.92:0.08)].map((q,a)=>q*size-local[a]);
-        corners.set(p.map(q=>Math.round(q/size*4)).join(),p);
-      }
+      const open=[[!has(v.x-1,v.y,v.z),!has(v.x+1,v.y,v.z)],[!has(v.x,v.y-1,v.z),!has(v.x,v.y+1,v.z)],[!has(v.x,v.y,v.z-1),!has(v.x,v.y,v.z+1)]];
+      for(let i=0;i<2;i++)if(open[0][i])for(let j=0;j<2;j++)if(open[1][j])for(let k=0;k<2;k++)if(open[2][k])
+        pts.push([(v.x+(i?0.92:0.08))*size-local[0],(v.y+(j?0.92:0.08))*size-local[1],(v.z+(k?0.92:0.08))*size-local[2]]);
     }
-    let pts=[...corners.values()];
-    for(let cell=size*1.5;pts.length>POINTS;cell*=1.3){
+    const all=pts;
+    for(let cell=size*Math.max(1.5,Math.sqrt(all.length/POINTS));pts.length>POINTS;cell*=1.3){
       const bucket=new Map();
-      for(const p of corners.values()){
-        const k=p.map(q=>Math.floor(q/cell)).join(),have=bucket.get(k);
+      for(const p of all){
+        const k=Math.floor(p[0]/cell)+1024*(Math.floor(p[1]/cell)+1024*Math.floor(p[2]/cell)),have=bucket.get(k);
         if(!have||dot(p,p)>dot(have,have))bucket.set(k,p);
       }
       pts=[...bucket.values()];
     }
     return{id:B.nextId++,voxels,size,origin,mass,local,com,I,invI:inverse3(I),occ,key,has,min,max:maxi,R,pts,
+      leafy:voxels.filter(v=>MATERIALS[v.id].grip==='foliage').length>voxels.length*0.3,
       pos:com.slice(),q:[0,0,0,1],v:[0,0,0],w:[0,0,0],age:0,still:0,touch:0,fallSpeed:0,hitAt:null,hinge:null,kind:'piece',cut:false,quiet:0,onRest:null,onImpact:null};
   };
 
@@ -282,7 +279,8 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     const push=[0,0,0],back=[0,0,0];
     for(const c of hits)for(let a=0;a<3;a++){const d=c.n[a]*c.depth;if(d>push[a])push[a]=d;if(d<back[a])back[a]=d}
     b.pos=b.pos.map((v,a)=>v+(push[a]+back[a])*0.6);
-    const damp=Math.exp(-h*(hits.length>3?2.5:0.8));
+    // a crown of leaves drags and catches, so a tree does not roll about on it
+    const damp=Math.exp(-h*(b.leafy?5:hits.length>3?2.5:0.8));
     b.v=b.v.map(v=>v*damp);b.w=b.w.map(v=>v*damp);
     if(hardest>1.2&&b.quiet<=0){
       b.quiet=0.25;
@@ -312,11 +310,16 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     const used=new Map(),out=new Map();
     const lo=[0,1,2].map(a=>Math.floor((pos[a]-b.R-[ox,oy,oz][a])/vs)),hi=[0,1,2].map(a=>Math.floor((pos[a]+b.R-[ox,oy,oz][a])/vs));
     const inside=[];   // cells the shape covers, taken or not
+    const k0=1/b.size,[l0,l1,l2]=b.local,min=b.min,mx=b.max;
     for(let y=lo[1];y<=hi[1];y++)for(let z=lo[2];z<=hi[2];z++)for(let x=lo[0];x<=hi[0];x++){
-      const p=unrotate(m,[ox+(x+0.5)*vs-pos[0],oy+(y+0.5)*vs-pos[1],oz+(z+0.5)*vs-pos[2]]);
-      const s=p.map((v,a)=>Math.floor((v+b.local[a])/b.size+1e-6));
-      if(!b.has(...s))continue;
-      const src=b.voxels[b.occ.get(b.key(...s))];
+      // (written out: a big piece asks this of a hundred thousand cells in one frame)
+      const px=ox+(x+0.5)*vs-pos[0],py=oy+(y+0.5)*vs-pos[1],pz=oz+(z+0.5)*vs-pos[2];
+      const a=Math.floor((m[0]*px+m[3]*py+m[6]*pz+l0)*k0+1e-6);if(a<min[0]||a>mx[0])continue;
+      const c=Math.floor((m[1]*px+m[4]*py+m[7]*pz+l1)*k0+1e-6);if(c<min[1]||c>mx[1])continue;
+      const d=Math.floor((m[2]*px+m[5]*py+m[8]*pz+l2)*k0+1e-6);if(d<min[2]||d>mx[2])continue;
+      const n0=b.occ.get(b.key(a,c,d));
+      if(n0===undefined)continue;
+      const src=b.voxels[n0];
       inside.push([x,y,z]);
       if(occupied(x,y,z,out))continue;
       const n=used.get(src.id)||0,list=want.get(src.id);
@@ -404,18 +407,26 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
   const rest=b=>{
     b.dead=true;
     if(b.onRest){b.onRest(b);B.events.push({type:'rest',body:b,mass:b.mass,point:b.pos.slice(),material:main(b)});return}
-    const cells=ground(lay(b)),broken=new Set(),grip=main(b).grip,at=b.hitAt,speed=b.fallSpeed;
+    const laid=lay(b),broken=new Map(),grip=main(b).grip,at=b.hitAt,speed=b.fallSpeed;
     if(at&&speed>3){
       const near=(i,r)=>{const p=G.center(...G.xyz(i));return len(sub(p,at))<r};
-      for(const [i,v] of cells){
+      for(const [i,v] of laid){
         const m=MATERIALS[v.id];
         // leaves come off a tree; the far end of a branch may snap; hard rock chips where it struck
-        if(m.grip==='foliage'){if(rng()<(near(i,0.9)?0.35:0.06))broken.add(i)}
-        else if(m.grip==='fiber'){if(speed>4&&near(i,0.3))broken.add(i)}
-        else if(grip==='interlocked'&&speed>4.5&&near(i,clamp(speed*0.05,0.2,0.55)))broken.add(i);
+        if(m.grip==='foliage'){if(rng()<(near(i,0.9)?0.35:0.06))broken.set(i,v)}
+        else if(m.grip==='fiber'){if(speed>4&&near(i,0.3))broken.set(i,v)}
+        else if(grip==='interlocked'&&speed>4.5&&near(i,clamp(speed*0.05,0.2,0.55)))broken.set(i,v);
       }
     }
-    write(cells,(v,i)=>v.flags|(broken.has(i)?LOOSE:SETTLED));
+    // what stays joined settles first; what broke off lies on it or beside it and falls by itself
+    for(const i of broken.keys())laid.delete(i);
+    const cells=ground(laid);
+    for(let [i,v] of broken){
+      while(i+Y<G.n&&(cells.has(i)||occupied(...G.xyz(i),cells)))i+=Y;
+      cells.set(i,v);broken.set(i,v);
+    }
+    const loose=new Set([...broken.values()]);
+    write(cells,v=>v.flags|(loose.has(v)?LOOSE:SETTLED));
     B.events.push({type:'rest',body:b,mass:b.mass,point:b.pos.slice(),material:main(b),count:cells.size,broken:broken.size});
   };
 
