@@ -20,6 +20,10 @@ export const ROOM_MOBS={
   rootwalker:{name:'Rootwalker',room:'stillwood'},
   'honey-bear':{name:'The Honey Runner',room:'stillwood'},
   'stillwood-queen':{name:'Still Wood Bee Queen',room:'stillwood'},
+  'island-tern':{name:'Bay Tern',room:'island'},
+  'island-turtle':{name:'Lagoon Turtle',room:'island'},
+  'island-fish':{name:'Reef Fish',room:'island'},
+  'island-butterfly':{name:'Blue Butterfly',room:'island'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

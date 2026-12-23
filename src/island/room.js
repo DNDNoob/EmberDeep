@@ -2,12 +2,14 @@
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
 import {clamp,smoothstep as ss} from '../lib/math.js';
 import {createIsland} from './world.js';
+import {spotted} from '../room-mobs.js';
 import {generateTerrain,DOOR,LOOKOUT,POOL,HALF} from './terrain-gen.js';
 import {DOOR_YAW} from './props.js';
 
 const EYE=1.6,WADE=1.15,STEEP=1.05;   // how deep the water may get and how steep a slope can be climbed
 // the hours the dial steps through: sun elevation and azimuth in degrees
 export const HOURS=[[27,112],[56,150],[11,212],[3.2,207],[-14,205],[7,119]];
+const SIGHT=[['island-tern','tern',34],['island-turtle','turtle',13],['island-fish','fish',10],['island-butterfly','butterfly',5]];   // how near an animal has to be to count as seen
 const ISLE=7;      // every visit is to the same island
 // the landform takes seconds of arithmetic, so it is worked out once, ahead of time while the door is on the floor
 let land=null;
@@ -17,7 +19,7 @@ function sliced(ms){let last=performance.now();return async()=>{if(performance.n
 export function islandRoom({group,scene,cam,renderer,o,A,finish,onClear}){
   const prev={bg:scene.background,near:cam.near,far:cam.far,fov:cam.fov};scene.background=null;cam.fov=72;cam.near=0.12;cam.far=14000;
   const S={yaw:0.62,pitch:0.02,t:0,in:0,fade:1,blur:0,bloom:0,hour:0,seen:new Set([0]),was:false,ambience:'island-shore',achieve:[]};
-  let W=null,gone=false,leaving=0,open=1,dial=0,dialTo=0,walkCells=null,ringed=0;
+  let W=null,gone=false,leaving=0,open=1,dial=0,dialTo=0,walkCells=null,ringed=0,look=1;const met=new Set();
   const fx=Math.sin(DOOR_YAW),fz=Math.cos(DOOR_YAW),quality=o.low?'low':o.ao?'high':'medium';
   const cellOf=(x,z)=>(Math.floor(x/4)+200)*1000+Math.floor(z/4)+200;
   const deckAt=(x,z)=>{for(const d of W.props.decks)if(x>=d.x0&&x<=d.x1&&z>=d.z0&&z<=d.z1)return d;return null};
@@ -83,6 +85,9 @@ export function islandRoom({group,scene,cam,renderer,o,A,finish,onClear}){
     open=clamp(open+(leaving?dt/0.8:-dt/1.6),0,1);S.doorShut=1-open;W.props.setDoor(open*open*(3-2*open));
     if(open===0&&!ringed){ringed=1;o.snd('islandLatch')}
     dial+=(dialTo-dial)*(1-Math.exp(-dt*2.6));W.props.dial.turn(dial);
+    // the Mob Archive keeps each kind of animal the first time it is seen well
+    if(!A.watching&&!leaving&&(look-=dt)<0){look=0.3;const e=[b.x,EYE+b.y,b.z],cp=Math.cos(S.pitch),d=[Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp];
+      for(const [id,kind,far] of SIGHT)if(!met.has(id)&&W.fauna.spots(kind,W.time,(W.night||0)>0.5).some(p=>spotted(e,d,p,far,0.8))){met.add(id);o.mob?.(id,ISLE)}}
     // which soundscape belongs to this spot
     const night=(W.night||0)>0.5,falls=Math.hypot(b.x-POOL.x,b.z-POOL.z)<24,inland=W.T.read(W.T.inner,b.x,b.z)>30;S.ambience=falls?'island-falls':inland?(night?'island-forest-night':'island-forest'):night?'island-shore-night':'island-shore';
     o.hud(A.watching?'<small>'+(A.label||'')+'</small>':'');pose();

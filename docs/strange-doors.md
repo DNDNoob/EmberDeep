@@ -117,6 +117,22 @@ strength to suit its lighting.
   should catch an edge. Place furniture legs and prop bases against the
   floor so the shared occlusion pass can shade those contacts.
 
+### A room with a renderer of its own
+
+The island (`src/island/`, see `docs/island.md`) does not use the shared
+composer. A room can do the same with these optional pieces:
+
+- `loads:true` on the descriptor keeps the loading screen up until the
+  room's `S.ready` promise resolves. Report progress with
+  `o.loading?.(part, label)`.
+- `S.renderFrame(width, height)` draws the whole frame at the drawing
+  buffer's size, in place of the shared scene pass and effects.
+- `S.ambience` names the ambience key to play, and may change as the
+  player walks around.
+
+Restore every renderer setting you change after each frame, and free all
+targets, textures and geometry in `onClear`.
+
 ## Use the shared movement
 
 Walkable rooms default to the maze controls. Use `createRoomWalker` from
@@ -224,6 +240,9 @@ to. A room declares which actions it uses (through `roomInput()` and
   sun sets and a thing comes out. A chest in the square holds an obsidian-glass
   sword. Each hit takes one limb. Kill it, then walk back through the door
   behind where you arrived. Leaving before it dies is a retreat.
+
+- The island is ordinary walking, with a freestanding door on the beach as
+  the way back. Interact works at the door and at one prop.
 
 ## Preview and check
 

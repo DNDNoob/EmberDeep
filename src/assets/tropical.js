@@ -167,7 +167,7 @@ function shrub(seed,lod,bloom='plain'){
     if(lod)card(m,q,V(soft.x+(r()-0.5),soft.y,soft.z+(r()-0.5)).normalize(),r()*TAU,(lod===2?0.62:0.33)*R,1,col,soft,b,i);
     else blade(m,q,V(soft.x+(r()-0.5)*0.9,soft.y*0.6-0.1,soft.z+(r()-0.5)*0.9).normalize(),V((r()-0.5)*0.6,1,(r()-0.5)*0.6).normalize(),0.13+0.07*r(),u=>0.048*Math.pow(Math.sin(Math.min(1,u*0.93+0.07)*Math.PI),0.75),2,{droop:0.6,fold:0.25,col:()=>col,bend0:b,bend1:b+0.04,phase:i,soft})}
   if(B){const n=lod===2?7:bloom==='bougain'?(lod?46:150):(lod?12:17);for(let i=0;i<n;i++){const a=r()*TAU,y=0.25+0.75*r(),s=Math.sqrt(1-y*y*0.9);q.set(Math.cos(a)*R*s*1.0,0.14+y*Hh*1.03,Math.sin(a)*R*s*1.0);soft.set(q.x/R,q.y/Hh*0.8,q.z/R).normalize();const k=lod===2?2.6:1;
-    if(bloom==='bougain')flower(m,q,soft,0.055*k*(lod?1.35:1),[mixc(B[0],B[1],r()),B[0]],1,3,0.45,1.0);else{flower(m,q,soft,0.082*k,B,lod?1:3,5,0.45,0.35);if(!lod)limb(m,[q.clone(),q.clone().addScaledVector(soft,0.085)],()=>0.004,3,{col:t=>t>0.5?[0.85,0.6,0.1]:[0.75,0.15,0.12],bend:()=>0.45,kind:2})}}}
+    if(bloom==='bougain')flower(m,q,soft,0.055*k*(lod?1.35:1),[mixc(B[0],B[1],r()),B[0]],lod?1:3,3,0.45,1.0);else{flower(m,q,soft,0.082*k,B,lod?1:3,5,0.45,0.35);if(!lod)limb(m,[q.clone(),q.clone().addScaledVector(soft,0.085)],()=>0.004,3,{col:t=>t>0.5?[0.85,0.6,0.1]:[0.75,0.15,0.12],bend:()=>0.45,kind:2})}}}
   return m.build(lod>0);
 }
 // a red heliconia: paddle leaves with hanging lobster-claw bracts

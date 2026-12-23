@@ -11,7 +11,7 @@ export default {
     if(m.kind!=='hour'||!Number.isInteger(m.data)||m.data<0||m.data>=HOURS.length)return;
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:m.data,all:true},to);
   },
-  mobs:[],
+  mobs:['island-tern','island-turtle','island-fish','island-butterfly'],
   achievements:[{id:'island',title:'Out of office',desc:'Spend a whole day on the island, from one morning to the next'}],
   ended:(res,ctx)=>{if(!ctx.archiving()&&Array.isArray(res.achieve)&&res.achieve.includes('island'))ctx.achieve('island')},
   build:c=>islandRoom({group:c.group,scene:c.scene,cam:c.cam,renderer:c.renderer,o:c.o,A:c.A,finish:c.finish,onClear:c.onClear}),

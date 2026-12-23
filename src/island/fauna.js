@@ -30,8 +30,8 @@ const FLYV=`uniform float uTime,uNight;uniform vec3 uCamPos;in vec4 iA;out vec2 
 const FLYF=`in vec2 vS;in float vB;void main(){float r=length(vS);float a=exp(-r*r*26.0)*2.2+exp(-r*r*5.0)*0.10*smoothstep(1.0,0.6,r);o=vec4(vec3(0.62,1.0,0.14)*a*vB*0.9,0.0);}`;
 
 export function createFauna({light,T,scene,wet,life}){
-  const r=mulberry32(41),all=[],day=[],night=[];
-  const flock=(kind,geo,list,opt={})=>{if(!list.length)return null;const g=new THREE.InstancedBufferGeometry();for(const n of ['position','normal','color','aux'])g.setAttribute(n,geo.attributes[n]);g.setIndex(geo.index);const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4);list.forEach(([a,b],i)=>{A.set(a,i*4);B.set(b,i*4)});
+  const r=mulberry32(41),all=[],day=[],night=[],herd={tern:[],fish:[],turtle:[],butterfly:[]};
+  const flock=(kind,geo,list,opt={})=>{if(!list.length)return null;herd[kind].push(...list);const g=new THREE.InstancedBufferGeometry();for(const n of ['position','normal','color','aux'])g.setAttribute(n,geo.attributes[n]);g.setIndex(geo.index);const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4);list.forEach(([a,b],i)=>{A.set(a,i*4);B.set(b,i*4)});
     g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));g.instanceCount=list.length;const m=new THREE.Mesh(g,new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS(kind),fragmentShader:HEAD+'layout(location=0) out vec4 o;'+FS,uniforms:light.U,defines:{...BODY_DEFS,SHTAPS:4},side:THREE.DoubleSide}));m.frustumCulled=false;scene.add(m);all.push(m);if(opt.day)day.push(m);return m};
   flock('tern',tern(),Array.from({length:22},(_,i)=>i<14?[[-10+30*(r()-0.5),24+22*r(),125+50*(r()-0.5),26+42*r()],[r()*6.28,(0.13+0.09*r())*(r()<0.3?-1:1),1.25,r()*2]]:[[10,72+34*r(),-60,34+30*r()],[r()*6.28,0.10+0.06*r(),1.35,r()*2]]),{day:1});
   // schools keep to water deep enough for them, near the reef heads and the jetty
@@ -42,5 +42,12 @@ export function createFauna({light,T,scene,wet,life}){
   {const L=[],put=(x,z)=>{const h=T.heightAt(x,z);if(h>1&&T.slopeAt(x,z)<1.3)L.push(x,h+0.5+1.6*r(),z,r())};for(let i=0;i<520;i++)put(-75+150*r(),28+62*r());for(let i=0;i<130;i++){const a=r()*6.28,q=9+14*r();put(POOL.x+Math.cos(a)*q,POOL.z+Math.sin(a)*q)}for(let i=0;i<120;i++)put(-119+34*(r()-0.5),108+30*(r()-0.5));
     const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array([-1,-1,0,1,-1,0,1,1,0,-1,1,0]),3));g.setIndex([0,1,2,0,2,3]);g.setAttribute('iA',new THREE.InstancedBufferAttribute(new Float32Array(L),4));g.instanceCount=L.length/4;
     const m=new THREE.Mesh(g,new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+FLYV,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+FLYF,uniforms:light.U,transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor}));m.frustumCulled=false;m.renderOrder=8;wet.add(m);all.push(m);night.push(m)}
-  return {pools,update(n){for(const m of day)m.visible=n<0.6;for(const m of night)m.visible=n>0.01},dispose(){for(const m of all){m.geometry.dispose();m.material.dispose()}}};
+  // where an animal is now, near enough to tell whether someone is looking at it (the exact paths are in the shader)
+  const where={
+    tern:([c,b],t)=>{const a=b[0]+t*b[1],q=c[3]*(1+0.22*Math.sin(a*2.3+b[0]*3));return [c[0]+Math.cos(a)*q,c[1]+Math.sin(a*1.7+b[0]*5)*6+Math.sin(t*0.31+b[0])*2.5,c[2]+Math.sin(a)*q*0.72]},
+    fish:([c,b],t)=>{const a=t*b[1]+b[3];return [c[0]+(Math.cos(a)+0.25*Math.sin(a*2.7))*c[3],c[1],c[2]+Math.sin(a*1.3)*c[3]*0.8]},
+    turtle:([c,b],t)=>{const a=b[0]+t*b[1];return [c[0]+Math.cos(a)*c[3],c[1],c[2]+(Math.sin(a)*0.62+Math.sin(a*2)*0.2)*c[3]]},
+    butterfly:([c])=>c};
+  const spots=(kind,t,dark)=>dark&&(kind==='tern'||kind==='butterfly')?[]:herd[kind].map(e=>where[kind](e,t));
+  return {pools,spots,update(n){for(const m of day)m.visible=n<0.6;for(const m of night)m.visible=n>0.01},dispose(){for(const m of all){m.geometry.dispose();m.material.dispose()}}};
 }
