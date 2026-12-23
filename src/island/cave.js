@@ -43,7 +43,7 @@ void main(){
   float fl=smoothstep(0.72,0.95,N.y);al=mix(al,al*0.6+vec3(0.045,0.036,0.030)*(0.5+h),fl*0.7);ro=mix(ro,0.95,fl*0.6);
   al*=mix(1.0,0.55,wet);ro=mix(ro,0.24,wet*(0.55+0.45*(1.0-h)));
   vec3 gd;vec4 g=caveGlow(p+N*1.15,gd);float gl=min(length(gd),1.0);vec3 D=gl>0.01?gd/gl:N;
-  float sky=clamp(g.a,0.0,1.0),sun=0.0;gP=p;if(sky>0.004)sun=dot(N,uSunDir)>-0.2?sunVis(p,N,ign(gl_FragCoord.xy))*cloudShade(p):0.0;
+  float sky=clamp(g.a,0.0,1.0),sun=0.0;gP=p;if(sky>0.004)sun=dot(N,uSunDir)>-0.2?sunVis(p+N*clamp(dist*0.07,0.4,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,ign(gl_FragCoord.xy))*cloudShade(p)*smoothstep(-0.02,0.22,dot(N,uSunDir)):0.0;gP=p;
   vec3 c=shade(al,Nd,V,ro,0.04,ao*sky*0.85,sun*smoothstep(0.004,0.02,sky));
   float nd=dot(Nd,D),face=mix(1.0,max(0.12,0.42+0.95*nd),smoothstep(0.02,0.35,gl));vec3 H=normalize(D+V);float spc=min(ggx(max(dot(Nd,H),0.0),max(ro*ro,0.05)),8.0)*max(nd,0.0)*(0.05+0.95*pow(1.0-max(dot(V,H),0.0),5.0))*smoothstep(0.02,0.25,gl);
   c+=g.rgb*(al*face*ao+spc*0.55+0.035*wet*pow(1.0-max(dot(Nd,V),0.0),4.0));
@@ -65,7 +65,9 @@ const CFS=`${NOISE}${LIGHT}${CAVE_LIGHT}in vec3 vP,vN,vL;in float vT;flat in vec
   vec3 k=vI.x<0.5?${f3(GLOW.cyan)}:vI.x<1.5?${f3(GLOW.violet)}:${f3(GLOW.rose)};float nv=max(dot(N,V),0.0),fr=pow(1.0-nv,4.0);
   // clouds and cracks inside the stone, seen a little way in
   vec3 q=vL*9.0-refract(-V,N,0.65).yzx*1.7;float inn=in2(q.xy*1.3+vI.y*31.0)*0.6+in2(q.yz*2.9+7.0)*0.4,vein=smoothstep(0.07,0.0,abs(in2(q.zx*1.1+3.0)-0.5));float pulse=0.92+0.08*sin(uTime*0.7+vI.y*30.0);
-  float body=mix(1.35,0.30,smoothstep(0.0,0.85,vT))+0.5*smoothstep(0.80,1.0,vT);inn=smoothstep(0.25,0.85,inn);vec3 deep=pow(k,vec3(1.6));vec3 c=(mix(deep*0.16,k*1.15,inn*inn)*body+deep*body*0.25+vein*mix(k,vec3(1.0),0.35)*0.8)*pulse*mix(0.6,1.25,nv);
+  float body=mix(1.35,0.30,smoothstep(0.0,0.85,vT))+0.5*smoothstep(0.80,1.0,vT);inn=smoothstep(0.25,0.85,inn);vec3 deep=pow(k,vec3(1.6));// flat planes deep in the stone catch the light one at a time
+  vec3 pl=floor(q*1.9+0.35*sin(q.yzx*1.7));float glint=pow(ih(pl.xy+pl.z*17.0+vI.y*5.0),3.0);
+  vec3 c=(mix(deep*0.05,k*0.72,inn*inn)*body+deep*body*0.16+deep*glint*0.85+vein*mix(k,vec3(1.0),0.35)*0.55)*pulse*mix(0.45,1.25,nv);c*=mix(0.35,1.0,smoothstep(0.02,0.24,vT));
   vec3 R=reflect(-V,N),gd;vec4 g=caveGlow(vP+N*0.7,gd);float sp=pow(max(dot(R,normalize(gd+N*0.2)),0.0),24.0);c+=g.rgb*(0.05+0.55*fr+sp*1.2)+mix(k,vec3(1.0),0.5)*0.5*pow(max(dot(R,normalize(vec3(sin(vI.y*40.0),0.7,cos(vI.y*23.0)))),0.0),30.0)*0.9;
   o=vec4(min(caveAir(c,vP,V,dist),vec3(60.0)),1.0);}`;
 // glow-worms: iA = where the thread is tied and its length; every thread is a string of droplets with the light at the top
