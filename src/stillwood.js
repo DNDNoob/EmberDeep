@@ -8,15 +8,17 @@ import {PROPS,bakeFam,bakeSpec,stillwoodPlaceholder} from './assets/props.js';
 import {createStillwoodBirds} from './stillwood-birds.js';
 import {detailOakAt,stillwoodSites,streamStillwoodDetails,DETAIL_OAK,stillwoodDetailClearance} from './stillwood-detail.js';
 import {createPondLife} from './stillwood-pond-life.js';
-import {applyRootwalkerPose,createRootwalker,rootwalkerPose,stepRootwalker,validRootwalkerPose,ROOT_SETTLE,ROOT_WAKE} from './stillwood-rootwalker.js';
+import {applyRootwalkerPose,createRootwalker,rootwalkerPose,stepRootwalker,summonRootwalker,validRootwalkerPose,ROOT_SETTLE,ROOT_WAKE} from './stillwood-rootwalker.js';
 import {rootwalkerModel} from './assets/creatures.js';
 import {spotted} from './room-mobs.js';
 import {createHoneyEncounter} from './stillwood-honey.js';
-import {createCottage,cottagePush,onCottagePad,cottageInside,cottageDoorWorld} from './stillwood-cottage.js';
+import {createCabins,cabinSite,cabinWorld} from './stillwood-cabin.js';
 
 import {heightGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
 import {clamp,lerp} from './lib/math.js';
 import {HASH21,VNOISE2} from './lib/glsl.js';
+import {hash2,valueNoise2 as vnoise} from './lib/rng.js';
+import {mountainRing} from './assets/landscape.js';
 export {heightGrid,domeGrid,makeRock,rockSurface,rockPush} from './rock-walking.js';
 
 const EYE=1.6;
@@ -181,49 +183,51 @@ export function pondSpawnDue(px,pz,last,every=STILL.pondEvery){
 export function cottageSpawnDue(walked,hasCottage,first=STILL.cottageFirst,every=STILL.cottageEvery){
   return walked>=(hasCottage?every:first);
 }
-// Ahead of the walker, a little to one side, facing back toward them. Seeded, and turned aside from ponds and other cottages.
-export function cottageSpawnAt({seed,index,x,z,yaw,ponds=[],cottages=[]}){
-  const h1=hash2(index,71,seed),h2=hash2(index,83,seed);
-  let ang=yaw+(h2-0.5)*0.35,px=0,pz=0;
-  for(let k=0;k<8;k++){
-    const f=horizForward(ang),dist=26+10*h1,side=(h2-0.5)*8+(k%2?1:-1)*k*3;
-    const rx=-f[1],rz=f[0];
-    px=x+f[0]*dist+rx*side;pz=z+f[1]*dist+rz*side;
-    const pondHit=ponds.some(p=>Math.hypot(px-p.x,pz-p.z)<p.r+14);
-    const homeHit=cottages.some(c=>Math.hypot(px-c.x,pz-c.z)<18);
-    if(!pondHit&&!homeHit&&Math.hypot(px,pz)>18)break;
-    ang+=0.55;
+// Ahead of the walker, facing back toward them: of the spots in front, the flattest one under the whole cabin and porch.
+// Seeded and pure (ground(x,z) is the terrain), turned aside from ponds and other cabins.
+export function cottageSpawnAt({seed,index,x,z,yaw,ponds=[],cottages=[],ground}){
+  const h1=hash2(index,71,seed),h2=hash2(index,83,seed),q=v=>Math.round(v*100)/100,base=26+10*h1;
+  const at=(off,dist)=>{
+    const f=horizForward(yaw+(h2-0.5)*0.2+off),px=x+f[0]*dist,pz=z+f[1]*dist;
+    return {x:q(px),z:q(pz),face:q(Math.atan2(x-px,z-pz)),i:index};
+  };
+  const free=c=>{
+    const mid=cabinWorld(c,0,-2);
+    return Math.hypot(c.x,c.z)>18&&!ponds.some(p=>Math.hypot(mid.x-p.x,mid.z-p.z)<p.r+16)&&!cottages.some(o=>Math.hypot(c.x-o.x,c.z-o.z)<26);
+  };
+  let best=null,score=Infinity;
+  for(const d of [0,5,-2])for(const off of [0,0.13,-0.13,0.27,-0.27]){
+    const c=at(off,base+d);if(!free(c))continue;
+    const v=ground?cabinSite(c,ground).relief+Math.abs(off)*0.2+Math.abs(d)*0.01:0;
+    if(v<score){score=v;best=c}
+    if(!ground)return best;
   }
-  const q=v=>Math.round(v*100)/100;
-  return {x:q(px),z:q(pz),face:q(Math.atan2(x-px,z-pz)),i:index};
+  if(best)return best;
+  for(const d of [8,16,24])for(const off of [0.55,-0.55,0.95,-0.95,1.5,-1.5,2.4,-2.4,3.14]){
+    const c=at(off,base+d);if(free(c))return c;
+  }
+  return at(0,base);
 }
+
 // Where the next pond appears: 25-35 m ahead of the player, in a seeded direction within about 15 degrees of where they face,
 // turned aside if it would crowd an existing pond. Pure and seeded: the host's result is what guests receive.
-export function pondSpawnAt({seed,index,x,z,yaw,ponds=[]}){
+export function pondSpawnAt({seed,index,x,z,yaw,ponds=[],cottages=[]}){
   const h1=hash2(index,17,seed),h2=hash2(index,29,seed),h3=hash2(index,43,seed),r=index===0?STILL.pondR:4.8+h3*1.2;
   let ang=yaw+(h2-0.5)*0.5,px=0,pz=0;
   for(let k=0;k<6;k++){
     const f=horizForward(ang),dist=25+10*h1;
     px=x+f[0]*dist;pz=z+f[1]*dist;
-    if(!stillwoodDetailClearance(px,pz,r+4)&&!ponds.some(p=>Math.hypot(px-p.x,pz-p.z)<p.r+r+8))break;
+    if(!stillwoodDetailClearance(px,pz,r+4)&&!ponds.some(p=>Math.hypot(px-p.x,pz-p.z)<p.r+r+8)&&
+      !cottages.some(c=>Math.hypot(px-c.x,pz-c.z)<r+18))break;
     ang+=0.7;
   }
   const q=v=>Math.round(v*100)/100;
   return {x:q(px),z:q(pz),r:q(r),i:index,fx:q(x),fz:q(z)};
 }
 
-function hash2(x,z,seed){
-  let h=Math.imul(x|0,374761393)^Math.imul(z|0,668265263)^(seed|0);
-  h=Math.imul(h^(h>>>13),1274126177);
-  return ((h^(h>>>16))>>>0)/4294967296;
-}
 // ---- hills: a smooth seeded height field, flattened round the spawn and into a basin under every pond (same maths runs in the ground shader) ----
 export const HILL={amp1:4.6,len1:64,amp2:1.3,len2:30,flat0:5,flat1:14,pondFlat0:1.5,pondFlat1:9,dish:0.35,rag:1.6};
 const sstep01=t=>{t=t<0?0:t>1?1:t;return t*t*(3-2*t)};
-function vnoise(u,v,s){
-  const iu=Math.floor(u),iv=Math.floor(v),fu=sstep01(u-iu),fv=sstep01(v-iv);
-  return lerp(lerp(hash2(iu,iv,s),hash2(iu+1,iv,s),fu),lerp(hash2(iu,iv+1,s),hash2(iu+1,iv+1,s),fu),fv);
-}
 // terrain before any pond is carved in (the level a pond is set at)
 export function terrainRaw(x,z,seed){
   const h=(vnoise(x/HILL.len1,z/HILL.len1,seed^0x7a11)-0.5)*2*HILL.amp1+(vnoise(x/HILL.len2,z/HILL.len2,seed^0x3c9d)-0.5)*2*HILL.amp2;
@@ -474,39 +478,6 @@ function makeDoor(){
   return root;
 }
 
-// ---- distant mountains: a few concentric skirts of seeded ridgelines that ride along with the camera (never reachable) ----
-// Each ring is a strip with vertex colors only: fog at the foot, rock/green in the middle, a pale cap on the tallest peaks.
-// Farther rings are paler (atmospheric perspective) and blend toward the sky/fog color.
-const MTN={layers:[{r:126,h:58,base:16,f:0.5,rock:0x6b8a8c,cap:0.8,k:2.3},{r:116,h:42,base:10,f:0.32,rock:0x4f7468,cap:0.4,k:3.1},{r:106,h:24,base:6,f:0.16,rock:0x3d5f50,cap:0,k:4.3}],cols:120,drop:-24};
-function mountainRing(seed,fogHex){
-  const fog=new THREE.Color(fogHex),snow=new THREE.Color(0xf2f6f4),C=MTN.cols,pos=[],col=[],idx=[],tmp=new THREE.Color(),tmp2=new THREE.Color();
-  const put=(x,y,z,c)=>{pos.push(x,y,z);col.push(c.r,c.g,c.b)};
-  const fbm=(a,k,s)=>{const u=Math.cos(a)*k,v=Math.sin(a)*k;return vnoise(u,v,s)*0.55+vnoise(u*2.1+7,v*2.1,s^0x55)*0.3+vnoise(u*4.3,v*4.3+3,s^0x2a)*0.15};
-  MTN.layers.forEach((L,li)=>{
-    const rock=new THREE.Color(L.rock).lerp(fog,L.f),foot=fog.clone().lerp(rock,0.45);
-    const row=[];
-    for(let j=0;j<=C;j++){
-      const aa=(j%C)/C*Math.PI*2;
-      const n=fbm(aa,L.k,seed^(li*977+0x6d)),m=fbm(aa,L.k*0.5,seed^(li*31+0x1f));
-      const pk=Math.pow(clamp((n*0.7+m*0.5-0.28)*1.55,0,1),1.35);
-      const h=L.base+pk*(L.h-L.base)+(vnoise(Math.cos(aa)*40,Math.sin(aa)*40,seed^li)-0.5)*1.3;
-      row.push({x:Math.cos(aa)*L.r,z:Math.sin(aa)*L.r,h,capA:clamp((h-L.h*0.62)/(L.h*0.3),0,1)*L.cap});
-    }
-    const b0=pos.length/3;
-    for(const q of row){
-      put(q.x,MTN.drop,q.z,fog);
-      put(q.x,q.h*0.12,q.z,foot);
-      put(q.x,q.h*(1-0.1-q.capA*0.2),q.z,rock);
-      tmp2.copy(rock).lerp(snow,q.capA*0.9);put(q.x,q.h,q.z,tmp2);
-    }
-    for(let j=0;j<C;j++)for(let r=0;r<3;r++){const a=b0+j*4+r,b=a+4;idx.push(a,a+1,b,b,a+1,b+1)}
-  });
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.setIndex(idx);
-  const m=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,side:THREE.DoubleSide,depthWrite:false,depthTest:false,toneMapped:true});
-  const mesh=new THREE.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=-10;
-  return mesh;
-}
-
 export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=7}){
   const Q=o.low?0:1,low=!!o.low;
   const pondInterval=o.fieldworkSurvey?.()?26:STILL.pondEvery;
@@ -518,7 +489,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const FOG=0xc5ddd0,fogD=low?0.034:0.026;
   scene.background=new THREE.Color(FOG);
   scene.fog=new THREE.FogExp2(FOG,fogD);
-  group.add(new THREE.HemisphereLight(0xd5eee4,0x4d6038,0.9));
+  const hemi=new THREE.HemisphereLight(0xd5eee4,0x4d6038,0.9);group.add(hemi);
   const sun=new THREE.DirectionalLight(0xfff0d0,1.55);
   sun.position.set(40,55,18);group.add(sun);
   const FOGC=new THREE.Color(FOG);
@@ -700,15 +671,21 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
   }
   const slotById=Object.fromEntries(slots.map(s=>[s.id,s]));
-  let trees=[],rocks=[],cottages=[],deadClear=false,S=null;
+  let trees=[],rocks=[],deadClear=false,S=null,walkerRef=null,trapUntil=0;
+  // the log cabins and everything that happens in them (src/stillwood-cabin.js)
+  const cabins=createCabins({group,scene,cam,renderer,o,A,finish,seed,low,ground:(x,z)=>H(x,z),hemi,sun,
+    trapped:()=>trapRootwalker(),report:id=>reportWildlife(id),
+    clearAt:(x,z)=>!trunkAt(x,z)&&pondDist(x,z)>0.8&&!rocks.some(r=>Math.hypot(r.cx-x,r.cz-z)<r.rb+0.5)&&
+      !detail.solids.some(([sx,sz,r])=>Math.hypot(x-sx,z-sz)<r+0.5)&&!detail.hollows.some(h=>h.blocks(x,z))});
+  const cottages=cabins.list;
   const treeR=t=>t.s.r*t.k+t.s.pad*Math.min(1.2,t.k);
-  const homeAt=(x,z)=>cottages.some(c=>onCottagePad(c,x,z));
+  const homeAt=(x,z,pad=0)=>cabins.pad(x,z,pad);
   const sitesNear=(x,z,reach)=>stillwoodSites(seed,x,z,reach).filter(site=>pondDist(site.x,site.z)>site.radius+9&&
     cottages.every(c=>Math.hypot(c.x-site.x,c.z-site.z)>site.radius+11));
   const detail=streamStillwoodDetails(group,{ground:(x,z)=>terrainRaw(x,z,seed),seed,low,sitesNear});
   const detailClear=(sites,x,z,pad=0)=>stillwoodDetailClearance(x,z,pad)||
     sites.some(site=>Math.hypot(x-site.x,z-site.z)<site.radius+pad);
-  const clearOf=(x,z)=>x*x+z*z<25||pondDist(x,z)<2.4||homeAt(x,z);
+  const clearOf=(x,z)=>x*x+z*z<25||pondDist(x,z)<2.4||homeAt(x,z,1.9)||cabins.way(x,z);
   function trunkAt(x,z){return trees.some(t=>(t.x-x)**2+(t.z-z)**2<(treeR(t)+0.9)**2)}
   const NEAR=low?10:15,AR=low?5:6;    // AR: chunks (16 m) generated round the player, so every prop's far distance is covered before it can be seen
   const bio=(x,z)=>{const b=biomeAt(x,z,seed),sp=sstep01((Math.hypot(x,z)-8)/16),pd=sstep01((pondDist(x,z)-2)/9),k=sp*pd;return [b.m*sp,b.d*k]};
@@ -773,6 +750,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     for(let dz=-1;dz<=1;dz++)for(let dx=-1;dx<=1;dx++)for(const o of bigsOf(kx+dx,kz+dz))bigRocks.push(o);
     const rockBlock=(x,z,m)=>{for(const r of bigRocks)if(Math.hypot(x-r.x,z-r.z)<r.r+m)return true;return false};
     for(const r of bigsOf(kx,kz)){
+      if(homeAt(r.x,r.z,r.r))continue;
       const sy=r.sc*(0.85+0.3*((r.v*7)%1));
       emit(r.moss?'bigmoss':'bigrock',r.v,r.x,-r.sink*r.sc*1.4,r.z,r.sc,sy,r.rot,{rk:1});
     }
@@ -795,7 +773,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         }
         // shrubs: under the trees, thinner in the sun
         const sx=x0+(R(12)-0.5)*3,sz=z0+(R(13)-0.5)*3;
-        if(pondDist(sx,sz)>0.9&&pathDist(sx,sz)>1&&!homeAt(sx,sz)&&!detailClear(sites,sx,sz)&&R(14)<(clearing?0.1:0.26)*(1+0.5*bd)*(low?1-0.4*bd:1)*(1-0.85*bm)&&!rockBlock(sx,sz,0.4))
+        if(pondDist(sx,sz)>0.9&&pathDist(sx,sz)>1&&!homeAt(sx,sz,0.8)&&!detailClear(sites,sx,sz)&&R(14)<(clearing?0.1:0.26)*(1+0.5*bd)*(low?1-0.4*bd:1)*(1-0.85*bm)&&!rockBlock(sx,sz,0.4))
           emit('shrub',R(15),sx,0,sz,0.75+R(16)*0.8,0.75+R(17)*0.7,R(18)*6.283,{th:R(10),bd});
         // flower clumps: meadow clearings, round the ponds and beside the paths
         const fx=x0+(R(19)-0.5)*3,fz=z0+(R(20)-0.5)*3,dPf=pondDist(fx,fz),pf=pathDist(fx,fz);
@@ -832,7 +810,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   }
   // everything round a pond that is not chunk-bound: the ring of stones, reeds, stepping stones
   function genPondRecs(){
-    const recs=[],emitP=(kind,v,x,y,z,sxz,sy,rot,extra)=>{recs.push(mkRec(kind,v,x,y,z,sxz,sy,rot,extra))};
+    const recs=[],emitP=(kind,v,x,y,z,sxz,sy,rot,extra)=>{if(!homeAt(x,z,0.6))recs.push(mkRec(kind,v,x,y,z,sxz,sy,rot,extra))};
     for(const pd of ponds){
       const pi=pd.i*53;
       // a ring of stones round the water, open where the path arrives
@@ -978,14 +956,20 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   S.treeList=()=>trees.map(t=>({x:t.x,z:t.z,kind:t.s.kind,k:t.k}));
   // ground for the walker: the hills plus the top of every climbable stone
   const G=(x,z)=>{
+    if(cabins.locked()||cabins.inHouse())return cabins.ground(x,z,walkerRef.b.y);
     let g=H(x,z);
     for(const r of rocks){if((x-r.cx)**2+(z-r.cz)**2>r.rb*r.rb)continue;const y=rockSurface(r,x,z);if(y>g)g=y}
-    for(const c of cottages)if(cottageInside(c,x,z))g=c.y+0.14;
-    return detail.floor(x,z,g);
+    const home=cabins.ground(x,z,walkerRef?.b.y);
+    return home??detail.floor(x,z,g);
   };
   S.G=G;
   const birds=createStillwoodBirds(group,{seed,low,ground:G,habitats:detail.habitats,
     open:(x,z)=>pondDist(x,z)>2.4&&!trunkAt(x,z)&&!homeAt(x,z)});
+  function trapRootwalker(){
+    trapUntil=(S?.t||0)+180;
+    Object.assign(rootwalker,{mode:'dormant',timer:180,age:0,speed:0,summon:0});rootModel.visible=false;
+    if(A.party()?.isLead)o.roomEvent('rw',rootwalkerPose(rootwalker));
+  }
   S.birds=()=>birds.birds.map(b=>({k:b.kind,mode:b.mode,y:+b.y.toFixed(2)}));
   S.fieldworkSubject=()=>{
     let closest=null,best=Infinity;
@@ -1048,11 +1032,14 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }else{
       const players=[{id:'local',x:body.x,y:body.y,z:body.z,yaw:S.yaw,shelter:detail.shelter(body)}];
       for(const [id,{pose,at}] of o.roomPeers?.()||[]){
-        if(performance.now()-at>1400)continue;
+        if(performance.now()-at>1400||cabins.peerIn(id))continue;
         const [x,y,z,yaw]=pose;
         if(Math.hypot(x-body.x,z-body.z)>55)continue;
         players.push({id,x,y,z,yaw,shelter:detail.shelter({x,z})});
       }
+      // near a waiting cabin it comes up behind whoever is there and drives them to the door
+      const herd=S.t>=trapUntil&&cabins.herdTarget(players.filter(p=>!p.shelter));
+      if(herd&&summonRootwalker(rootwalker,herd.player,herd.door,rootOpen)){herd.done();rootPublish=0}
       stepRootwalker(rootwalker,Math.min(dt,0.05),{players,hollows:detail.hollows.map(h=>h.site),open:rootOpen,ground:H});
       rootPublish-=dt;
       const active=rootwalker.mode!=='dormant';
@@ -1075,6 +1062,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     rootModel.userData.pose(rootGait,mode==='notice'?0:pace,strike,awake);
     rootSound-=dt;
     if(mode!==previous)rootSound=mode==='wake'?0.3:0;
+    if(previous==='dormant'&&mode==='chase')o.snd('cabinRoar',{v:1});
     if(d<28&&rootSound<=0&&(speed>0||mode==='strike'||mode==='wake')){
       const gain=Math.max(0.04,1-d/29),fast=mode==='chase',stirring=mode==='wake';
       o.noise(stirring?0.7:fast?0.15:0.36,(fast?0.15:0.12)*gain,stirring?520-320*awake:fast?210:390,0.7);
@@ -1093,7 +1081,9 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
     return false;
   }
-  const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,canStand:detail.canStand,collide:b=>{
+  const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,ceilingAt:(x,z)=>cabins.ceiling(x,z,walkerRef.b.y),
+    canStand:body=>cabins.locked()?cabins.canStand(body):detail.canStand(body),collide:S.push=b=>{   // S.push: tests ask it where one can walk
+    if(cabins.locked()){cabins.collide(b);return}
     for(const t of trees){
       const dx=b.x-t.x,dz=b.z-t.z,d=Math.hypot(dx,dz),m=0.32+treeR(t);
       if(d<m&&d>1e-4){b.x=t.x+dx/d*m;b.z=t.z+dz/d*m}
@@ -1110,7 +1100,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
     // last resort: still inside a stone after all that, so stand on it instead of being stuck
     for(const t of rocks){const y=rockSurface(t,b.x,b.z);if(y-b.y>0.2){b.y=y;b.vy=0;S.pops=(S.pops||0)+1}}
-    cottagePush(b,cottages);
+    cabins.collide(b);
     for(const [x,z,r] of detail.solids){
       const dx=b.x-x,dz=b.z-z,d=Math.hypot(dx,dz),reach=r+0.32;
       if(d<reach){b.x=x+(d>1e-4?dx/d:1)*reach;b.z=z+(d>1e-4?dz/d:0)*reach}
@@ -1122,7 +1112,8 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     }
   }});
   const b=walker.b;
-  S.WK=walker;
+  S.WK=walker;walkerRef=walker;
+  S.cabins=cabins;S.peerShown=(id,avatar)=>cabins.peerShown(id,avatar);
   // what is on screen: instances x triangles of the LOD each one uses
   S.stats=()=>{
     let near=0,far=0,n=0,f=0;
@@ -1145,38 +1136,28 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     const list=[...ponds,np];while(list.length>STILL.pondMax)list.shift();
     setPonds(list);rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
   };
-  const cottageGroups=new Map();
   let cottageWalk=0;
   const clearHome=changed=>{
-    // A cottage can also displace a clearing and its distant oak.
+    // A cabin can also displace a clearing and its distant oak.
+    pondRecs=genPondRecs();
     invalidateAreas(changed.map(c=>[c.x,c.z,c.x,c.z,45]));
     rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz,8);
   };
-  const dropCottage=c=>{
-    const g=cottageGroups.get(c.i);
-    if(g){group.remove(g.group);g.dispose();cottageGroups.delete(c.i)}
-  };
-  const mountCottage=spec=>{
-    spec.y=H(spec.x,spec.z);spec.open=!!spec.open;
-    const door=cottageDoorWorld(spec);spec.dx=door.x;spec.dz=door.z;
-    const home=createCottage(low);
-    home.group.position.set(spec.x,spec.y,spec.z);
-    home.group.rotation.y=spec.face;
-    group.add(home.group);
-    cottages.push(spec);cottageGroups.set(spec.i,home);
-  };
-  const setCottages=list=>{
-    const previous=cottages.slice();
-    for(const c of cottages)dropCottage(c);
-    cottages.length=0;
-    for(const spec of list)mountCottage(spec);
-    clearHome([...previous,...list]);
+  // the oldest cabins go first, but never one somebody is in
+  const trimCottages=changed=>{
+    for(let k=0;cottages.length>STILL.cottageMax&&k<cottages.length;){
+      const old=cottages[k];
+      if(cabins.busy(old)){k++;continue}
+      changed.push(old);cabins.drop(old);
+    }
   };
   S.cottages=()=>cottages.map(c=>({...c}));
+  S.walkedHome=metres=>{cottageWalk=metres};   // tests and tools: how far has been walked toward the next cabin
+  S.look=()=>({bg:scene.background.getHex(),fog:scene.fog.color.getHex(),density:+scene.fog.density.toFixed(4),mask:cam.layers.mask,hemi:hemi.intensity,sun:sun.intensity});
   S.snap=()=>({sd:seed,x:+b.x.toFixed(2),z:+b.z.toFixed(2),y:+b.y.toFixed(2),yaw:+S.yaw.toFixed(3),pitch:+S.pitch.toFixed(3),dx:+S.doorX.toFixed(2),dz:+S.doorZ.toFixed(2),face:+S.doorFace.toFixed(3),pin:S.pinned?1:0,
     spent:S.spentPond,unlocked:S.unlocked,hidden:S.hidden,cw:+cottageWalk.toFixed(1),cr:+(b.crouchBlend||0).toFixed(2),
     po:ponds.map(p=>[p.x,p.z,p.r,p.fx,p.fz,p.i]),
-    co:cottages.map(c=>[c.x,c.z,c.face,c.i,c.open?1:0]),rw:rootwalkerPose(rootwalker),hc:honey.snap()});
+    co:cottages.map(c=>[c.x,c.z,c.face,c.i,0]),cb:cabins.snap(),rw:rootwalkerPose(rootwalker),hc:honey.snap()});
   const applyLandmarks=q=>{
     if(Array.isArray(q.po)&&q.po.length<=STILL.pondMax){
       const list=q.po.filter(a=>Array.isArray(a)&&a.length>=6&&a.slice(0,6).every(Number.isFinite)).map(a=>({x:a[0],z:a[1],r:clamp(a[2],3,8),fx:a[3],fz:a[4],i:Math.max(0,a[5]|0)}));
@@ -1184,10 +1165,18 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       if(list.length===q.po.length&&!same){setPonds(list);S.mist=list.length?2.4:0}
     }
     if(Array.isArray(q.co)&&q.co.length<=STILL.cottageMax){
-      const list=q.co.filter(a=>Array.isArray(a)&&a.length>=5&&a.slice(0,4).every(Number.isFinite)).map(a=>({x:a[0],z:a[1],face:a[2],i:Math.max(0,a[3]|0),open:!!a[4]||!A.watching&&!!cottages.find(c=>c.i===a[3])?.open}));
-      const same=list.length===cottages.length&&list.every((c,k)=>c.i===cottages[k].i&&c.x===cottages[k].x&&c.z===cottages[k].z);
-      if(list.length===q.co.length&&!same)setCottages(list);
-      else for(let k=0;k<list.length;k++)cottages[k].open=list[k].open;
+      const list=q.co.filter(a=>Array.isArray(a)&&a.length>=5&&a.slice(0,4).every(Number.isFinite)).map(a=>({x:a[0],z:a[1],face:a[2],i:Math.max(0,a[3]|0)}));
+      if(list.length!==q.co.length)return;
+      const is=(a,c)=>a.i===c.i&&a.x===c.x&&a.z===c.z;
+      const gone=cottages.filter(c=>!list.some(a=>is(a,c))&&!cabins.busy(c)),fresh=list.filter(a=>!cottages.some(c=>is(a,c)));
+      if(!gone.length&&!fresh.length)return;
+      for(const c of gone)cabins.drop(c);
+      for(const spec of fresh){
+        const same=cottages.find(c=>c.i===spec.i);
+        if(same){if(cabins.busy(same))continue;cabins.drop(same)}
+        cabins.mount(spec);
+      }
+      clearHome([...gone,...fresh]);
     }
   };
   S.apply=q=>{
@@ -1199,7 +1188,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     applyLandmarks(q);
     if(Number.isFinite(q.cw))cottageWalk=q.cw;
     if(A.watching)b.crouchBlend=clamp(Number.isFinite(q.cr)?q.cr:0,0,1);
-    if(A.watching)honey.watch(q.hc);
+    if(A.watching){honey.watch(q.hc);cabins.watch(q)}
     if(validRootwalkerPose(q.rw)){
       rootNetwork=q.rw;applyRootwalkerPose(rootwalker,q.rw);
       if(!A.watching){rootwalker.mark='local';rootwalker.goal={x:q.x,z:q.z}}
@@ -1209,6 +1198,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   };
   S.partyApply=(q,quiet)=>{
     applyLandmarks(q);
+    cabins.shared(q);
     if(validRootwalkerPose(q.rw)&&(!A.playing()||quiet)){
       rootNetwork=q.rw;
       if(A.playing())applyRootwalkerPose(rootwalker,q.rw);
@@ -1247,6 +1237,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   let walkPh=0,lastWX=0,lastWZ=0,reflFlip=0,glimpse=null;
   S.beforeRender=()=>{
     cam.updateMatrixWorld();
+    if(cabins.inHouse()){
+      // the wood is not drawn from indoors, so neither is its mirror; whatever the room adds to the scene joins the house
+      for(const extra of scene.children)if(extra!==group&&!extra.userData.indoors){extra.traverse(x=>x.layers.enable(2));extra.userData.indoors=true}
+      S.refl.on=false;return;
+    }
     // is a pond on screen? no water in view: no reflection pass at all
     pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);frustum.setFromProjectionMatrix(pm);
     cam.matrixWorld.decompose(cp,cq,cs);
@@ -1304,7 +1299,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   const poseCam=dt=>{
     if(camY===null||b.y>G(b.x,b.z)+0.05||Math.abs(b.y-camY)>3)camY=b.y;else camY+=(b.y-camY)*Math.min(1,dt*16);
     cam.position.set(b.x,EYE+camY+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);
-    const shake=honey.shake();
+    const shake=honey.shake()+cabins.shake()*2.2;
     cam.rotation.set(S.pitch+0.014*shake*Math.sin(S.t*36),-S.yaw,0.019*shake*Math.sin(S.t*49),'YXZ');
   };
   // safety net: if the forest is not baked yet, hold the room behind a black fade (up to HOLD_MAX s) so it never opens on stand-ins
@@ -1319,10 +1314,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     if(!A.watching){
       lookStep(S,dt,input.lx,input.ly,MOVE.roomPitch);
       const ox=b.x,oz=b.z;
-      if(!honey.carrying()){
+      if(!honey.carrying()&&!cabins.holding()){
         if(honey.locked())b.jumpQ=b.vx=b.vz=0;
         landed=walker.step(dt,honey.locked()?{...input,mx:0,my:0,jump:false}:input,S.yaw).landed;
       }
+      if(cabins.locked()){indoors(dt,input);return}
       const distance=Math.hypot(b.x-ox,b.z-oz);
       moving=distance>dt*0.4;
       rebuild(Math.round(b.x/16),Math.round(b.z/16),b.vx,b.vz);
@@ -1330,7 +1326,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       const last=ponds[ponds.length-1];
       if(!last)S.distance+=distance;
       if(pendingPond===null&&(last?pondSpawnDue(b.x,b.z,last,pondInterval):S.distance>=pondInterval)){
-        const next=pondSpawnAt({seed,index:last?last.i+1:0,x:b.x,z:b.z,yaw:S.yaw,ponds});
+        const next=pondSpawnAt({seed,index:last?last.i+1:0,x:b.x,z:b.z,yaw:S.yaw,ponds,cottages});
         if(A.party()){
           pendingPond=next.i;
           o.roomEvent('po',[next.x,next.z,next.r,next.fx,next.fz,next.i]);
@@ -1341,17 +1337,14 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       cottageWalk+=distance;
       if(pendingCottage===null&&cottageSpawnDue(cottageWalk,cottages.length>0)){
         const lastHome=cottages[cottages.length-1];
-        const spec=cottageSpawnAt({seed,index:lastHome?lastHome.i+1:0,x:b.x,z:b.z,yaw:S.yaw,ponds,cottages});
+        const spec=cottageSpawnAt({seed,index:lastHome?lastHome.i+1:0,x:b.x,z:b.z,yaw:S.yaw,ponds,cottages,ground:H});
         if(A.party()){
           pendingCottage=spec.i;
           o.roomEvent('co',[spec.x,spec.z,spec.face,spec.i,0]);
         }else{
-          mountCottage(spec);
+          cabins.mount(spec);
           const changed=[spec];
-          while(cottages.length>STILL.cottageMax){
-            const old=cottages.shift();
-            changed.push(old);dropCottage(old);
-          }
+          trimCottages(changed);
           cottageWalk=0;
           clearHome(changed);
         }
@@ -1386,6 +1379,8 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       }
       const near=pondDist(b.x,b.z)<14;
       if(near&&!A.watching&&Math.floor(S.t)%5===0&&S.t%5<dt)o.tone(880+Math.sin(S.t)*40,0.12,'sine',0.015);
+    }else if(cabins.inHouse()){
+      indoors(dt,input);o.hud('<small>'+(A.label||'')+'</small>');return;
     }else{
       o.hud('<small>'+(A.label||'')+'</small>');
       rebuild(Math.round(b.x/16),Math.round(b.z/16));
@@ -1405,9 +1400,11 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
       watching:A.watching,survey:o.fieldworkSurvey?.()});
     if(honeyDeath)return;
     if(!A.watching){
-      o.honeyAction?.(honey.aimed());
+      o.actPrompt?.(honey.aimed());
       const dialogue=honey.dialogue();
-      o.hud((honeyLine?'<div class="honey-room-hint">'+honeyLine+'</div><small>'+o.hearts()+'</small>':'')+
+      let line=honeyLine;
+      if(!line&&live&&detail.atMouth(b)){const key=o.control?.('crouch');line=key==='Crouch'?'Hold Crouch':'Hold '+key+' to crouch'}
+      o.hud((line?'<div class="honey-room-hint">'+line+'</div><small>'+o.hearts()+'</small>':'')+
         (dialogue?'<div class="honey-room-dialogue"><small>Honey Runner</small><div>'+dialogue+'</div></div>':''));
       if((hivePing-=dt)<=0){
         hivePing=0.33;honey.markers(live&&o.honeySense?.(),detail.nests,b);
@@ -1425,17 +1422,25 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
         o.fieldworkCue?.('stillwood');
       }
     }
-    for(const c of cottages){
-      if(!c.open&&Math.hypot(b.x-c.dx,b.z-c.dz)<2.4)c.open=true;
-      const home=cottageGroups.get(c.i);if(home)home.step(dt,S.t,c.open);
-    }
+    if(cabins.update(dt,input,{walker,S,eye,dir,live}))return;
+    trimCottages([]);
   };
+  // locked in a cabin (or watching someone who is): nothing of the wood runs
+  function indoors(dt,input){
+    S.mist=0;S.shim=0;
+    if(A.watching)walker.b.vx=walker.b.vz=0;
+    poseCam(dt);
+    const eye=[cam.position.x,cam.position.y,cam.position.z];
+    if(cabins.update(dt,input,{walker,S,eye,dir:lookDir(S.yaw,S.pitch),live:!A.watching&&!o.archiving?.()}))return;
+    if(!cabins.locked())camY=null;
+  }
   onClear(()=>{
-    o.honeyAction?.(false);
+    o.actPrompt?.(false);
+    cabins.dispose();
     honey.dispose();
     rootModel.userData.dispose();
     detail.dispose();
-    deadClear=true;birds.dispose();for(const c of cottages)dropCottage(c);scene.background=prevBg;rt.dispose();mtn.geometry.dispose();mtn.material.dispose();ghostBody.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});ghostDoor.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
+    deadClear=true;birds.dispose();scene.background=prevBg;rt.dispose();mtn.geometry.dispose();mtn.material.dispose();ghostBody.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});ghostDoor.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
     const gs=new Set([ground.geometry,padGeo,cupGeo,waterGeo,...Object.values(holders)]);
     for(const s of slots){gs.add(s.near.geometry);gs.add(s.farM.geometry);s.near.dispose();s.farM.dispose()}
     for(const g of gs)g.dispose();

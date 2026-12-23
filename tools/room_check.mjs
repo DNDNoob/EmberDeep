@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, bazaar_walk_test, crawler_test, market_languages_test, market_stats_test, market_skills_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, gossip_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -52,9 +52,9 @@ ALLOW.forEach((a,k)=>{if(used[k]>a.n)bad(`game.js has ${used[k]} lines matching 
 // ---- descriptors ---------------------------------------------------------------------------------------------------------
 const inline=(roomsSrc.match(/const INLINE=\{([^}]*)\}/)?.[1]||'').split(',').map(s=>s.trim()).filter(Boolean);
 const looksBlock=gameSrc.slice(gameSrc.indexOf('const DOOR_LOOKS={'));
-const KNOWN=new Set(['id','name','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
+const KNOWN=new Set(['id','name','loads','look','mode','action','css','fadeIn','touchUse','disguise','infinite','party','lockedExit','shareFrames','reportFrame',
   'ownLeave','ownHud','boardState','followerMode','warps','clearOnEmpty','cinematic','leaveOnAbort','relockPointer','voiceKey','mobPose','hostEvent','hint',
-  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly']);
+  'warm','music','achievements','mobs','fieldwork','build','ended','lobbyOnly','preload']);
 const PARTY=new Set([undefined,'turn','once','train']);
 for(const d of ROOM_DEFS){
   const at=`door room ${d.id}`;
@@ -76,7 +76,7 @@ for(const d of ROOM_DEFS){
     else if(spec.room!==d.id)bad(`${at}: ROOM_MOBS.${id}.room is '${spec.room}'`);
     let model=null;try{model=roomMobExhibit(id)}catch(e){bad(`${at}: exhibit model for '${id}' throws: ${e.message}`)}
     if(model&&!model.children.length)bad(`${at}: creature '${id}' has no glass-case model in src/room-mob-exhibits.js`);
-    const spots=readdirSync(resolve(root,'src')).some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
+    const spots=[...readdirSync(resolve(root,'src')),...readdirSync(resolve(root,'src/island')).map(f=>'island/'+f)].some(f=>{if(!f.endsWith('.js')||/^(game|room-mobs|room-mob-exhibits|mob-research|news)\.js$/.test(f))return false;const t=src(f);return /\b(?:mob|report\w*)\??\.?\(/.test(t)&&t.includes(`'${id}'`)});
     if(!spots)bad(`${at}: nothing calls o.mob for '${id}' (spot it once on a live visit)`);
   }
 }
@@ -130,9 +130,15 @@ if(vcc.status!==0)bad('voice_check failed:\n'+(vcc.stdout+vcc.stderr).trim());
 // ---- bazaar_rules_test (the desert market's rules: spells, bouts, quests and the people to talk to) ----
 const bzr=spawnSync(process.execPath,[resolve(root,'tools/bazaar_rules_test.mjs')],{encoding:'utf8'});
 if(bzr.status!==0)bad('bazaar_rules_test failed:\n'+(bzr.stdout+bzr.stderr).trim());
+// ---- gossip_test (Gossip: profiles that grow, the web of ties, news passed on by each person's nature, quest leads) ----
+const gsp=spawnSync(process.execPath,[resolve(root,'tools/gossip_test.mjs')],{encoding:'utf8'});
+if(gsp.status!==0)bad('gossip_test failed:\n'+(gsp.stdout+gsp.stderr).trim());
 // ---- bazaar_walk_test (a headless walk through the whole desert market town: streets, squares, stations, a bout, the crowd) ----
 const bzw=spawnSync(process.execPath,[resolve(root,'tools/bazaar_walk_test.mjs')],{encoding:'utf8',timeout:60000});
 if(bzw.status!==0)bad('bazaar_walk_test failed:\n'+(bzw.stdout+bzw.stderr).trim());
+// ---- market_animals_test (the desert market's camels, donkeys, sheep and cacti: standing, walking, grazing, lying down) ----
+const mat=spawnSync(process.execPath,[resolve(root,'tools/market_animals_test.mjs')],{encoding:'utf8',timeout:60000});
+if(mat.status!==0)bad('market_animals_test failed:\n'+(mat.stdout+mat.stderr).trim());
 // ---- crawler_test (the desert market's crawler: ability points, disadvantage, and that nothing outside the market uses it yet) ----
 const crw=spawnSync(process.execPath,[resolve(root,'tools/crawler_test.mjs')],{encoding:'utf8'});
 if(crw.status!==0)bad('crawler_test failed:\n'+(crw.stdout+crw.stderr).trim());
@@ -145,6 +151,24 @@ if(mst.status!==0)bad('market_stats_test failed:\n'+(mst.stdout+mst.stderr).trim
 // ---- market_skills_test (the DnD app's skills and weapon ranks in the desert market, and that nothing outside the market uses them yet) ----
 const msk=spawnSync(process.execPath,[resolve(root,'tools/market_skills_test.mjs')],{encoding:'utf8'});
 if(msk.status!==0)bad('market_skills_test failed:\n'+(msk.stdout+msk.stderr).trim());
+// ---- market_library_test (the DnD app's items, spells and abilities libraries in the desert market, and the Crawler app on its phone) ----
+const mlb=spawnSync(process.execPath,[resolve(root,'tools/market_library_test.mjs')],{encoding:'utf8'});
+if(mlb.status!==0)bad('market_library_test failed:\n'+(mlb.stdout+mlb.stderr).trim());
+// ---- market_quests_test (the DnD app's quest steps and tiered rewards in the desert market) ----
+const mqt=spawnSync(process.execPath,[resolve(root,'tools/market_quests_test.mjs')],{encoding:'utf8'});
+if(mqt.status!==0)bad('market_quests_test failed:\n'+(mqt.stdout+mqt.stderr).trim());
+// ---- market_combat_test (the DnD app's fuller fights in the desert market's pit: several foes, reactions, mob loot) ----
+const mct=spawnSync(process.execPath,[resolve(root,'tools/market_combat_test.mjs')],{encoding:'utf8'});
+if(mct.status!==0)bad('market_combat_test failed:\n'+(mct.stdout+mct.stderr).trim());
+// ---- market_upgrades_test (the DnD app's item and spell upgrades, and the Dungeon AI's trees, in the desert market) ----
+const mup=spawnSync(process.execPath,[resolve(root,'tools/market_upgrades_test.mjs')],{encoding:'utf8'});
+if(mup.status!==0)bad('market_upgrades_test failed:\n'+(mup.stdout+mup.stderr).trim());
+// ---- market_episodes_test (episodes made from a prompt by the Dungeon AI's tools, in the desert market) ----
+const mep=spawnSync(process.execPath,[resolve(root,'tools/market_episodes_test.mjs')],{encoding:'utf8'});
+if(mep.status!==0)bad('market_episodes_test failed:\n'+(mep.stdout+mep.stderr).trim());
+// ---- market_places_test (the sky templates, size ranges and catalogs that episode places are built from) ----
+const mpl=spawnSync(process.execPath,[resolve(root,'tools/market_places_test.mjs')],{encoding:'utf8'});
+if(mpl.status!==0)bad('market_places_test failed:\n'+(mpl.stdout+mpl.stderr).trim());
 // ---- system_ai_check (the lobby System AI: its facts come from the registries, nothing from inside a strange door, the ask fits the relay) ----
 const sac=spawnSync(process.execPath,[resolve(root,'tools/system_ai_check.mjs')],{encoding:'utf8'});
 if(sac.status!==0)bad('system_ai_check failed:\n'+(sac.stdout+sac.stderr).trim());

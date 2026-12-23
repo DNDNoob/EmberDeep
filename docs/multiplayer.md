@@ -106,6 +106,26 @@ The lobby's Room Builder door is shared (`src/mp/room-builder.js`, `src/mp/lobby
   `rooms.js`); any receiver clears the sender's frozen lobby avatar (`p.hub=null`), which comes
   back with their next `hub` presence after they leave. Any lobby room can use it.
 
+## A shared voxel world
+
+`vox` (`src/mp/voxel.js`) carries the pixel world (`src/voxel/share.js`, docs/voxel.md "Playing together"). It goes straight from one player to the
+other concerned (no relay through the host), with `sd` the room's seed, and the room ignores anyone who may not say it: actions and held things only
+from members of the visit, world data only from its leader. An older client drops the unknown kind.
+
+| `op` | from | fields |
+| --- | --- | --- |
+| `hi`, `ping` | follower or watcher | send me the world; I am still listening |
+| `do` | member -> leader | `a` (number of the action), `q` `{t:'carve'\|'fling'\|'lay'\|'throw'\|'scoop'\|'spark'\|'take', e:[eye], ...}` (`take`: `owner`, `i` of a set-down thing); a carve may carry `tool:[[block,material,1?]]` (`1`: part of one casting) |
+| `ack` | leader -> actor | `a`, `ok`, `give:[[supply,handfuls]]`, `ach`, `n` (scooped), `bid` (thrown body), `cells` (what is really there now), `item` (the thing taken up) |
+| `snap` | leader -> one | `n` of `of`, `d`, `c`: the difference from the seeded world; the last part has `bs` (falling pieces) and `bn` (burning); each has `tm` |
+| `w` | leader -> listeners | `d`, `c` (changed cells), `bs` (pieces that came loose), `b` `[[id,x,y,z,qx,qy,qz,qw]]`, `be` (gone), `fx` (what to hear and see), `bn`, `give`, `ach`, `tm` (time of day, seconds; also alone every 4 s) |
+| `hold` | member -> members | `h`: `{o:[[block,material,1?]],f,l,g,down}` \| `{m:material,part,down}` \| `{down}` \| null; `l` is what is in it, `g` that it glows, `down` up to 6 set-down things `{i,p,y,l,g,o,h,pt,bk,bn,fi,sp,sk,md}` (the last: the whole thing, so it can change hands: wear, part, broken, burning, liquid, drips gathered, soak, mold) |
+| `took` | leader -> owner | `i`: somebody else has picked up the thing you set down |
+
+`c` is base64 of runs, each three variable-length integers: cells skipped, cells in the run, `name*8+flags`; `d` lists the material names it uses.
+Names only, never material ids: they differ between machines. The `rv` snapshot of a visit to a shared world adds `vl`, the leader's id, so a watcher
+knows whom to ask.
+
 ## Testing with two pages
 
 `?net=local` swaps Trystero for a `BroadcastChannel` (`src/net.js`), so two pages of one
@@ -115,4 +135,4 @@ second page with `&room=<code>`. `tools/room_builder_mp_test.mjs` is a worked ex
 Multiplayer behavior is covered by the two-page tests: `boss_mp_test`,
 `host_rejoin_test`, `lift_multiplayer_test`, `rings_mp_test`,
 `stillwood_glimpse_test`, `door_party_keys_test`, `neon_party_test`,
-`shared_terminal_test`, `room_builder_mp_test`.
+`shared_terminal_test`, `room_builder_mp_test`, `pixel_world_mp_test`.

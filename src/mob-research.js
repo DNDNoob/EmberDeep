@@ -35,10 +35,13 @@ export const RESEARCH_MOBS=[
 // Room-only creatures keep the type numbers they already have. The Riddler is
 // appended after them so an older research save still lines up slot for slot.
 const MAZE_MOBS=RESEARCH_MOBS;
+// Room creatures added after the Riddler take the slots after it, so the Riddler's slot (and its maze type number) never moves:
+// the first ROOM_MOBS_BEFORE_RIDDLER room ids keep START+i, later ones start at RIDDLER_TYPE+1.
 const ROOM_RESEARCH_START=MAZE_MOBS.at(-1).type+1;
+const ROOM_MOBS_BEFORE_RIDDLER=16;
+export const RIDDLER_TYPE=ROOM_RESEARCH_START+ROOM_MOBS_BEFORE_RIDDLER;
 export const ROOM_RESEARCH=Object.entries(ROOM_MOBS).map(([id,spec],i)=>
-  ({id,...spec,type:ROOM_RESEARCH_START+i,profile:'sighting'}));
-export const RIDDLER_TYPE=ROOM_RESEARCH_START+ROOM_RESEARCH.length;
+  ({id,...spec,type:i<ROOM_MOBS_BEFORE_RIDDLER?ROOM_RESEARCH_START+i:RIDDLER_TYPE+1+i-ROOM_MOBS_BEFORE_RIDDLER,profile:'sighting'}));
 RESEARCH_MOBS.push({type:RIDDLER_TYPE,id:'riddler',name:'Riddler',sound:'watch',soundLabel:'Question',aim:.7,profile:'observe',behavior:'Riddler posed a question'});
 export const ARCHIVE_MOBS=[...RESEARCH_MOBS,...ROOM_RESEARCH];
 const mobTypes=new Map(ARCHIVE_MOBS.map(mob=>[mob.type,mob]));
@@ -68,7 +71,7 @@ export function researchEventName(mob,kind){
   }
 }
 
-const ARCHIVE_SLOTS=RIDDLER_TYPE+1;
+const ARCHIVE_SLOTS=Math.max(RIDDLER_TYPE,...ROOM_RESEARCH.map(mob=>mob.type))+1;
 export function newResearchArchive(id){
   return Array.from({length:ARCHIVE_SLOTS},(_,type)=>isResearchType(type)?
     {id,revision:0,counts:RESEARCH_CATEGORIES.map(()=>0),photos:[],events:[]}:null);

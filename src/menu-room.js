@@ -20,6 +20,7 @@ import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationD
 import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {ASSETS} from './assets/index.js';
+import {createMobPen} from './mob-pen.js';
 
 const portals=[
   {id:'doors',x:-15.35,name:'Door Archive',color:0xb9c4ff},
@@ -36,7 +37,7 @@ const ROOM_DOOR_AT={x:-20.2,z:-4.3};
 export const roomDoorReach=({x,z,y=0})=>x>ROOM_DOOR_AT.x+0.5&&Math.abs(y)<1.5&&Math.hypot(x-ROOM_DOOR_AT.x-1.5,z-ROOM_DOOR_AT.z)<=3.6;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
-export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate}){
+export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate,mobLife,mobScale=1}){
   const scene=new THREE.Scene();
   scene.background=new THREE.Color(0x14121d);
   scene.fog=new THREE.Fog(0x17151f,24,64);
@@ -72,7 +73,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   let sharedSettings=null;
   let sharedTexture=null,defaultSettingsTexture=null;
   let sharedLift=null,liftAway=false;
-  let orrery;
+  let orrery,pen=null,penEntries=null;
   const newsKey='emberdeep.newsSeen',newsStamp=NEWS[0].date+' '+NEWS[0].title;
   let newsSeen=false;
   try{newsSeen=localStorage.getItem(newsKey)===newsStamp}catch{}
@@ -139,6 +140,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       b.x=FABRICATION_DESK.x+(dx<0?-printerDepth:printerDepth);
     }
     orrery?.block(b);
+    pen?.collide(b);
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
   }});
@@ -161,7 +163,9 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   for(const [x0,x1,y0,y1] of wallRects(-0.02,4.6,20.7))box(lobby,stone,(x0+x1)/2,(y0+y1)/2,WALL_Z,x1-x0,y1-y0,0.18);
   target(lobby,{locked:'hangar'},DOOR.x,DOOR.h/2,WALL_Z-0.12,DOOR.w,DOOR.h,0.1);
   const lobbyBuilders=[()=>{skyMat=buildAsteroidLobby(lobby)},()=>{hangarFront=buildHangarFront(lobby)},()=>{hangar=buildHangar(lobby)},
-    ()=>{orrery=createKeplerOrrery();lobby.add(orrery.group)}];
+    ()=>{orrery=createKeplerOrrery();lobby.add(orrery.group)},
+    // the Creature Pen (src/mob-pen.js): discovered creatures roam it at full size
+    ()=>{if(!mobLife)return;pen=createMobPen(lobby,{mobLife,scale:mobScale,sfx});if(penEntries){pen.sync(penEntries);retarget()}}];
 
   const tiles=new THREE.InstancedMesh(cube,stone,680);
   const tile=new THREE.Object3D(),shade=new THREE.Color();
@@ -208,7 +212,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   // The computers stand against the back wall (z 15) and face into the room (f=-1); the lift desk faces +z.
   for(const [id,x,z,name,sub] of [
     ['settings',-9.35,13.95,'Settings','Run setup · audio · graphics'],
-    ['guide',9.35,13.95,'Field Guide','Controls · records · achievements'],
+    ['guide',9.35,13.95,'Field Guide','Controls · records · achievements · credits'],
     ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator'],
     ['sysai',-15.35,13.95,'System AI','Ask anything about the game']
   ]){
@@ -322,7 +326,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   // A cage made of rails and a cable frame leaves the moving landings in view.
   box(cabin,iron,0,3.17,shaftZ,3.77,0.16,0.22);
   box(cabin,brass,0,3.26,shaftZ,0.28,0.16,0.34);
-  box(cabin,iron,0,11.0,shaftZ,0.062,15.64,0.062);
+  box(cabin,iron,0,11.0,shaftZ,0.062,15.64,0.062).userData.hoist=true;   // the cable up the shaft
   const lens=new THREE.MeshBasicMaterial({color:liftCabinLamps.color});
   for(const x of liftCabinLamps.sides){
     box(cabin,iron,x,3.04,shaftZ,0.09,0.26,0.18);
@@ -392,7 +396,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const screen=worldSign(model,['SELECT FLOOR','LIFT CONTROLS'],liftDesk.x,liftDesk.y,liftDesk.z+0.012,liftDesk.w,liftDesk.h,{
       font:'700 54px monospace',subFont:'600 31px monospace',background:'#101b20',border:'#3c6c64',color:'#a9e5d7'
     });
-    return {model,screen,setGate(progress){
+    const cable=parked.children.find(c=>c.userData.hoist);
+    return {model,screen,setOpenSky(open){if(cable)cable.visible=!open},setGate(progress){   // under open sky there is no shaft for the cable to run up
       const swing=THREE.MathUtils.smoothstep(progress,0,1)*Math.PI/2;
       for(const {mesh,side} of gates)mesh.rotation.y=-side*swing;
     }};
@@ -594,8 +599,12 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       galleries.set(portal.id,{...hall,known,discovered,fieldwork});
       portal.sign.setLabel([portal.name,known+' / '+entries.length+(override?' available':' discovered')]);
     }
-    targets.splice(0,targets.length,...hallTargets,...[...galleries.values()].flatMap(hall=>hall.targets));
+    penEntries=groups.mobs;pen?.sync(penEntries);
+    retarget();
     scene.updateMatrixWorld(true);
+  }
+  function retarget(){
+    targets.splice(0,targets.length,...hallTargets,...[...galleries.values()].flatMap(hall=>hall.targets),...(pen?.targets||[]));
   }
 
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),worldPoint=new THREE.Vector3();
@@ -613,7 +622,9 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
         if(!roomDoorReach(walker.b)||distance>3.4)continue;
       }else if(entry.station&&(terminals[entry.station].f||1)*(walker.b.z-terminals[entry.station].z)<=0.06)continue;
       if(ride&&!entry.lift)continue;
-      if(entry.kind){
+      if(entry.pen){
+        if(distance>3.2)continue;
+      }else if(entry.kind){
         const portal=portals.find(p=>p.id===entry.kind);
         if(walker.b.z>=wallZ+0.05||Math.abs(walker.b.x-portal.x)>=2.3||distance>(entry.playClip?3.4:6.2))continue;
       }
@@ -759,6 +770,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     animateRoomDoor(dt);
     pose();if(ride)cabin.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer.set(0,0),camera);
+    if(pen&&lobbyReady)pen.animate(dt,walker.b,active&&!ride&&!isBunkPosition(walker.b.x,walker.b.z)&&pen.distance(walker.b)<18);
     bunkAim=active&&!ride?bunk.aim(raycaster,walker.b):null;
     bunk.highlight(bunkAim);
     if(!lobbyReady||isBunkPosition(walker.b.x,walker.b.z)){
@@ -781,7 +793,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const control=orreryAim&&orrery.controlLabel(orreryAim);
     orreryHint.textContent=!active?'':control?`E: ${control}`:study
       ? `Close view of ${orrery.name(study)}. Click another body to go there. Scroll to move closer. Q walks again.`
-      : orreryAim ? `E: look closer at ${orrery.name(orreryAim)}` : '';
+      : orreryAim ? `E: look closer at ${orrery.name(orreryAim)}`
+      : focus?.pen ? `E: face the ${focus.name} for real. You lose nothing.` : '';
   }
   function animateLobby(time,view){
     if(!ride)for(const hall of galleries.values())hall.animate(time,view.position);

@@ -1,0 +1,829 @@
+{
+ "_about": "Prompts for /forge, the AI helper's ask that makes game content as JSON (src/ai/brain-prompts.js forgeAsk and tools/mimic_brain.py forge read this same file, so both ask the same thing). A prompt is the task's lines joined with newlines; <<field>> is replaced by that field of the ask, whitespace collapsed and cut to the length in fields.",
+ "upgrade": {
+  "fields": {
+   "kind": 40,
+   "tier": 4,
+   "item": 1200,
+   "existing": 600,
+   "profile": 1200,
+   "menu": 1600,
+   "limits": 700,
+   "drawbacks": 300
+  },
+  "lines": [
+   "You are the Dungeon AI: a sarcastic, theatrical game-show host who rewards crawlers for entertaining violence.",
+   "A crawler's <<kind>> has reached upgrade tier <<tier>>. Design upgrade trees for it, fitted to how this crawler actually plays.",
+   "Answer with JSON only, no other text, in exactly this shape:",
+   "{\"trees\":[{\"name\":\"Executioner\",\"pitch\":\"one line in your voice\",\"steps\":[{\"name\":\"Heavy Edge\",\"flavor\":\"one short line\",\"newName\":\"optional new name\",\"effects\":[...],\"drawback\":{...}}, ...3 steps]}, ...3 trees]}",
+   "Rules:",
+   "- Exactly 3 trees: one that leans into the crawler's play style, one that patches a weakness, and one wild card.",
+   "- Each tree has exactly 3 steps. Steps are claimed one tier apart, so later steps can be stronger.",
+   "- 1 or 2 effects per step, from this menu only (exact fields, whole numbers only):",
+   "<<menu>>",
+   "- Power limits (the game refuses anything over them):",
+   "<<limits>>",
+   "- A step may be a cursed bargain: add a \"drawback\" and it may use the NEXT tier's limits. At most one cursed step across all trees, usually in the wild card. Drawbacks: <<drawbacks>>",
+   "- \"newName\" is optional: rename it when a step changes it a lot (usually the last step), under 40 characters.",
+   "- Don't repeat an upgrade it already has. Keep it funny, a little cruel, playable, and friendly for all ages.",
+   "The <<kind>>: <<item>>",
+   "Upgrades it already has: <<existing>>",
+   "How the crawler plays: <<profile>>"
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "trees"
+   ],
+   "properties": {
+    "trees": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 3,
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "steps"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "pitch": {
+        "type": "string"
+       },
+       "steps": {
+        "type": "array",
+        "minItems": 3,
+        "maxItems": 3,
+        "items": {
+         "type": "object",
+         "required": [
+          "name",
+          "effects"
+         ],
+         "properties": {
+          "name": {
+           "type": "string"
+          },
+          "flavor": {
+           "type": "string"
+          },
+          "newName": {
+           "type": "string"
+          },
+          "effects": {
+           "type": "array",
+           "minItems": 1,
+           "maxItems": 2,
+           "items": {
+            "type": "object",
+            "required": [
+             "type"
+            ],
+            "properties": {
+             "type": {
+              "type": "string",
+              "enum": [
+               "dice",
+               "property",
+               "stat",
+               "onHit",
+               "action",
+               "defense",
+               "strange"
+              ]
+             }
+            }
+           }
+          },
+          "drawback": {
+           "type": "object",
+           "properties": {
+            "type": {
+             "type": "string",
+             "enum": [
+              "statPenalty",
+              "locked",
+              "destroyOnUnequip",
+              "cost",
+              "strange"
+             ]
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 1400
+ },
+ "episode": {
+  "fields": {
+   "prompt": 300,
+   "premise": 900,
+   "crawler": 300,
+   "market": 500
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 2 of the episode: turn the premise into the episode's outline. Use the premise's names, place and twist; do not start a different story.",
+   "The player's idea: <<prompt>>",
+   "The premise: <<premise>>",
+   "The player's crawler: <<crawler>>",
+   "The market already has: <<market>>",
+   "Answer with JSON only, in exactly this shape:",
+   "{\"title\":\"3 to 6 words\",\"hook\":\"two sentences the Storyteller says to start the story\",\"place\":\"one sentence describing the place, naming 3 or more things you can see in it\",\"characters\":[{\"name\":\"a name\",\"role\":\"who they are, a few words\",\"want\":\"what they want from the crawler\"}],\"villain\":{\"name\":\"a creature's name\",\"description\":\"one sentence\",\"many\":false},\"treasures\":[{\"name\":\"an item's name\",\"kind\":\"weapon\"|\"armor\"|\"ring\"|\"potion\"}],\"quest\":{\"name\":\"a quest name\",\"goal\":\"one sentence\"}}",
+   "Rules: 2 or 3 characters, new people who each play a different part in the story (one asks for help, one knows something, one may hide the twist); 1 villain to beat in the market's pit (\"many\": true for a pack of small ones); 1 or 2 treasures that fit the story; every name under 30 characters and different from the market's people. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "title",
+    "hook",
+    "place",
+    "characters",
+    "villain",
+    "treasures",
+    "quest"
+   ],
+   "properties": {
+    "title": {
+     "type": "string"
+    },
+    "hook": {
+     "type": "string"
+    },
+    "place": {
+     "type": "string"
+    },
+    "characters": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 3,
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "role",
+       "want"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "role": {
+        "type": "string"
+       },
+       "want": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "villain": {
+     "type": "object",
+     "required": [
+      "name",
+      "description"
+     ],
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "description": {
+       "type": "string"
+      },
+      "many": {
+       "type": "boolean"
+      }
+     }
+    },
+    "treasures": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 2,
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "kind"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "kind": {
+        "type": "string",
+        "enum": [
+         "weapon",
+         "armor",
+         "ring",
+         "potion"
+        ]
+       }
+      }
+     }
+    },
+    "quest": {
+     "type": "object",
+     "required": [
+      "name",
+      "goal"
+     ],
+     "properties": {
+      "name": {
+       "type": "string"
+      },
+      "goal": {
+       "type": "string"
+      }
+     }
+    }
+   }
+  },
+  "temperature": 0.9,
+  "maxTokens": 700
+ },
+ "character": {
+  "fields": {
+   "premise": 900,
+   "cast": 400,
+   "name": 40,
+   "role": 80,
+   "want": 160
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 3 of the episode: write one of its people so they can talk with the crawler.",
+   "The episode: <<premise>>",
+   "Everyone in it: <<cast>>",
+   "The person: <<name>>, <<role>>. They want: <<want>>",
+   "Answer with JSON only: {\"name\":\"<<name>>\",\"role\":\"who they are, one short phrase\",\"story\":\"two or three sentences of their past, tied to the episode's trouble\",\"manner\":\"how they talk and act, one sentence with a habit the crawler will notice\",\"knows\":\"one useful thing they know about the trouble\",\"secret\":\"one secret they share only with a friend, tied to the twist or to another person in the cast\",\"hello\":\"the first thing they say to a crawler, one short line in their own voice\"}",
+   "Give them a voice that sounds different from the others in the cast. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "name",
+    "role",
+    "story",
+    "manner",
+    "knows",
+    "secret",
+    "hello"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "role": {
+     "type": "string"
+    },
+    "story": {
+     "type": "string"
+    },
+    "manner": {
+     "type": "string"
+    },
+    "knows": {
+     "type": "string"
+    },
+    "secret": {
+     "type": "string"
+    },
+    "hello": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.9,
+  "maxTokens": 420
+ },
+ "item": {
+  "fields": {
+   "premise": 900,
+   "name": 40,
+   "kind": 12,
+   "menu": 700
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 4 of the episode: design one of its treasures.",
+   "The episode: <<premise>>",
+   "The item: <<name>> (a <<kind>>).",
+   "Answer with JSON only, using only these fields and values: <<menu>>",
+   "Write a one-sentence description that ties it to the episode. Keep it modest: this is an early-game treasure. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "name",
+    "description"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "rarity": {
+     "type": "string"
+    },
+    "equipSlot": {
+     "type": "string"
+    },
+    "statModifiers": {
+     "type": "object"
+    },
+    "armorData": {
+     "type": "object"
+    },
+    "weaponData": {
+     "type": "object"
+    },
+    "abilities": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 360
+ },
+ "mob": {
+  "fields": {
+   "premise": 900,
+   "name": 40,
+   "description": 200,
+   "menu": 600
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 5 of the episode: design its villain, the creature the crawler fights in the market's pit.",
+   "The episode: <<premise>>",
+   "The creature: <<name>>. <<description>>",
+   "Answer with JSON only, using only these fields and values: <<menu>>",
+   "Give its attacks names that fit it, and a resist and a weakness that fit the story. It fights a level 1 to 3 crawler, so keep its numbers small. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "name",
+    "description",
+    "hitPoints",
+    "ac",
+    "attacks"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "hitPoints": {
+     "type": "integer"
+    },
+    "ac": {
+     "type": "integer"
+    },
+    "attacks": {
+     "type": "array",
+     "minItems": 1,
+     "maxItems": 2,
+     "items": {
+      "type": "object",
+      "required": [
+       "name",
+       "damageDice"
+      ],
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "hitBonus": {
+        "type": "integer"
+       },
+       "damageDice": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "count": {
+           "type": "integer"
+          },
+          "sides": {
+           "type": "integer"
+          }
+         }
+        }
+       },
+       "damageBonus": {
+        "type": "integer"
+       },
+       "damageType": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "resist": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "vulnerable": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "temperature": 0.7,
+  "maxTokens": 360
+ },
+ "quest": {
+  "fields": {
+   "premise": 900,
+   "beats": 400,
+   "name": 60,
+   "goal": 200,
+   "steps": 900,
+   "rewards": 300
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 7 of the episode: write its quest for the job board.",
+   "The episode: <<premise>>",
+   "How the story goes: <<beats>>",
+   "The quest: <<name>>. Goal: <<goal>>",
+   "Its steps must each be one of these (copy the \"when\" exactly): <<steps>>",
+   "Rewards must be from: <<rewards>>",
+   "Answer with JSON only: {\"name\":\"<<name>>\",\"description\":\"two sentences for the board\",\"steps\":[{\"text\":\"what to do, a few words\",\"when\":{...}}],\"rewards\":[{\"tier\":\"Copper\",\"item\":\"an item id\"}]}",
+   "Use 3 or 4 steps in the order the story goes, ending with the win in the pit. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "name",
+    "description",
+    "steps"
+   ],
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "steps": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "required": [
+       "text",
+       "when"
+      ],
+      "properties": {
+       "text": {
+        "type": "string"
+       },
+       "when": {
+        "type": "object"
+       }
+      }
+     }
+    },
+    "rewards": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "tier": {
+        "type": "string"
+       },
+       "item": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   }
+  },
+  "temperature": 0.7,
+  "maxTokens": 420
+ },
+ "place": {
+  "fields": {
+   "premise": 900,
+   "place": 200,
+   "keep": 160,
+   "fabricator": 400,
+   "menu": 1700
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 6 of the episode: design the place where the trouble is. The game builds it on the fly from your choices.",
+   "The episode: <<premise>>",
+   "The place: <<place>>",
+   "<<keep>>",
+   "<<fabricator>>",
+   "Choose only from this menu: <<menu>>",
+   "Answer with JSON only, in exactly this shape:",
+   "{\"sky\":\"a sky id\",\"size\":\"a size id\",\"shape\":\"box\",\"theme\":\"a theme id\",\"description\":\"one sentence of what the crawler sees on walking in\",\"props\":[{\"id\":\"a prop id\",\"count\":3}],\"creatures\":[{\"id\":\"a creature id\",\"count\":2}],\"fabricate\":[{\"prompt\":\"a custom prop\",\"count\":1}]}",
+   "Pick \"roofed\" for anything indoors or underground, an open sky for anything outdoors. Pick 4 to 8 kinds of props that build the scene, and 0 to 3 kinds of creatures that would live there (they wander, they do not fight). Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "sky",
+    "size",
+    "shape",
+    "theme",
+    "props"
+   ],
+   "properties": {
+    "sky": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "theme": {
+     "type": "string"
+    },
+    "description": {
+     "type": "string"
+    },
+    "props": {
+     "type": "array",
+     "maxItems": 10,
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "creatures": {
+     "type": "array",
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "fabricate": {
+     "type": "array",
+     "maxItems": 3,
+     "items": {
+      "type": "object",
+      "properties": {
+       "prompt": {
+        "type": "string"
+       },
+       "count": {
+        "type": "integer"
+       }
+      }
+     }
+    }
+   }
+  },
+  "temperature": 0.6,
+  "maxTokens": 500
+ },
+ "premise": {
+  "fields": {
+   "prompt": 300,
+   "crawler": 300,
+   "market": 500,
+   "take": 120
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 1 of the episode: turn the player's short idea into a premise. Read the idea closely and keep everything the player asked for. Then add what a good game master would: a clear trouble, why it matters now, a place worth exploring, a surprise, and a satisfying ending.",
+   "The player's idea: <<prompt>>",
+   "The player's crawler: <<crawler>>",
+   "The market already has: <<market>>",
+   "<<take>>",
+   "Answer with JSON only, in exactly this shape:",
+   "{\"tone\":\"one of: cozy, adventurous, spooky, funny, mysterious, epic\",\"pitch\":\"the episode in one sentence\",\"setting\":\"two sentences on the place where the trouble is: what you see, hear and smell\",\"conflict\":\"what is wrong, who is hurt by it, and why it must be fixed now\",\"twist\":\"one surprise the crawler learns along the way\",\"beats\":[\"how it starts\",\"what makes it harder\",\"how it ends in the pit\"],\"sky\":\"one of: roofed (indoors or underground), noon, sunset, dawn, night, storm, overcast, aurora, bloodmoon, nebula\",\"size\":\"one of: cozy, small, medium, large, vast, huge\"}",
+   "Pick \"roofed\" for any place indoors or underground and an open sky for any place outdoors. Every part must fit the player's idea and each other. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "tone",
+    "pitch",
+    "setting",
+    "conflict",
+    "twist",
+    "beats",
+    "sky",
+    "size"
+   ],
+   "properties": {
+    "tone": {
+     "type": "string"
+    },
+    "pitch": {
+     "type": "string"
+    },
+    "setting": {
+     "type": "string"
+    },
+    "conflict": {
+     "type": "string"
+    },
+    "twist": {
+     "type": "string"
+    },
+    "beats": {
+     "type": "array",
+     "minItems": 3,
+     "maxItems": 3,
+     "items": {
+      "type": "string"
+     }
+    },
+    "sky": {
+     "type": "string"
+    },
+    "size": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 420
+ },
+ "revise": {
+  "fields": {
+   "plan": 2400,
+   "feedback": 300,
+   "market": 500
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "A player is planning an episode with you. Here is the plan so far, as JSON: <<plan>>",
+   "The player says: <<feedback>>",
+   "The market already has: <<market>>",
+   "Change the plan the way the player asks, and keep everything they did not ask to change. If they ask for something the game cannot do, do the closest thing it can.",
+   "Answer with JSON only: the whole plan in the same shape, {\"premise\":{...},\"outline\":{...}}, plus \"changed\":\"one sentence telling the player what you changed\".",
+   "The premise's sky is one of: roofed (indoors or underground), noon, sunset, dawn, night, storm, overcast, aurora, bloodmoon, nebula; its size one of: cozy, small, medium, large, vast, huge; its tone one of: cozy, adventurous, spooky, funny, mysterious, epic. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "premise",
+    "outline",
+    "changed"
+   ],
+   "properties": {
+    "premise": {
+     "type": "object"
+    },
+    "outline": {
+     "type": "object"
+    },
+    "changed": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.6,
+  "maxTokens": 1100
+ },
+ "script": {
+  "fields": {
+   "premise": 900,
+   "beats": 400,
+   "cast": 600,
+   "villain": 240,
+   "place": 240,
+   "steps": 900
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "Step 8 of the episode: write the narrator's script. A narrator's voice tells the story as the crawler plays it, like a storyteller at a table, and steers the crawler when they need it.",
+   "The episode: <<premise>>",
+   "How the story goes: <<beats>>",
+   "The people: <<cast>>",
+   "The villain: <<villain>>",
+   "The place: <<place>>",
+   "The quest's steps, by id, in order: <<steps>>",
+   "Answer with JSON only: {\"intro\":\"what the narrator says as the caravan arrives, two or three sentences that set the scene and the trouble\",\"scenes\":[{\"step\":\"a step id\",\"narrate\":\"what the narrator says the moment that step is done, one to three sentences that move the story on\",\"hint\":\"one sentence of story that nudges a lost crawler toward the next step, without naming places\"}],\"lose\":\"what the narrator says when the crawler loses in the pit, one or two sentences that keep their spirits up\",\"outro\":\"what the narrator says when the job is done, one or two sentences that end the story\"}",
+   "Write one scene for every step, in order. Speak to the crawler as you. Do not give directions or name places: the game adds them. Make the twist land in the scene after the win. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "intro",
+    "scenes",
+    "lose",
+    "outro"
+   ],
+   "properties": {
+    "intro": {
+     "type": "string"
+    },
+    "scenes": {
+     "type": "array",
+     "minItems": 2,
+     "maxItems": 4,
+     "items": {
+      "type": "object",
+      "required": [
+       "step",
+       "narrate"
+      ],
+      "properties": {
+       "step": {
+        "type": "string"
+       },
+       "narrate": {
+        "type": "string"
+       },
+       "hint": {
+        "type": "string"
+       }
+      }
+     }
+    },
+    "lose": {
+     "type": "string"
+    },
+    "outro": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 700
+ },
+ "narrate": {
+  "fields": {
+   "premise": 900,
+   "event": 160,
+   "script": 400,
+   "direct": 300,
+   "player": 300,
+   "recent": 500
+  },
+  "lines": [
+   "Ember Deep is a dungeon-crawler game. At the bottom of the dungeon is a desert market where crawlers rest, trade and fight in a pit. An episode is a short adventure that comes to the market with a caravan: a few new people, a trouble, a place to explore, a villain to beat in the pit and treasure.",
+   "You are the episode's narrator, a warm storyteller's voice the crawler hears as they play. You follow the script, but you say each moment in your own words, for what the crawler is really doing.",
+   "The episode: <<premise>>",
+   "What just happened: <<event>>",
+   "The script says: <<script>>",
+   "Where the crawler should go next: <<direct>>",
+   "The crawler: <<player>>",
+   "You said lately: <<recent>>",
+   "Answer with JSON only: {\"line\":\"what you say now, one or two sentences, at most 45 words\"}",
+   "Speak to the crawler as you, in the present tense. Keep to the script's facts and add nothing that changes the story. If there is somewhere to go next, end by telling them plainly what to do there, using only the place named. Do not repeat what you said lately. Keep it friendly for all ages: adventure and danger are fine, no gore, no cruelty to real groups, no real people. Use plain American English."
+  ],
+  "schema": {
+   "type": "object",
+   "required": [
+    "line"
+   ],
+   "properties": {
+    "line": {
+     "type": "string"
+    }
+   }
+  },
+  "temperature": 0.8,
+  "maxTokens": 140
+ }
+}

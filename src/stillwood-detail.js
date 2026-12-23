@@ -425,6 +425,7 @@ export function streamStillwoodDetails(parent,{ground,seed,low,sitesNear}){
     canStand(b){return !near(b.x,b.z)},
     shelter(b){return hollows.find(h=>h.covers(b.x,b.z))?.site},
     hidden(b){return hollows.some(h=>h.inside(b.x,b.z))},
+    atMouth(b){return hollows.some(h=>h.atMouth(b))},
     step(t,dt,player,eye,dir,report,birds,open){
       const hidden=this.hidden(player);
       const visible=[];

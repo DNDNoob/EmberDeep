@@ -14,7 +14,7 @@ function encounter(savedFriend='',hiveSites=hives){
   const b={x:0,y:0,z:0,vx:0,vy:0,vz:0},rewards=[],sightings=[];
   let hits=0;
   const c=createHoneyEncounter(new Group(),{seed,ground:()=>0,open:()=>true,
-    o:{tone(){},noise(){},damage(){hits++;return false},honeyFriend:()=>savedFriend,honeyReward:k=>rewards.push(k)},
+    o:{tone(){},noise(){},snd(){},damage(){hits++;return false},honeyFriend:()=>savedFriend,honeyReward:k=>rewards.push(k)},
     report:id=>sightings.push(id),onDeath:()=>assert.fail('unexpected player death')});
   const s=c.state;
   const frame=(target={x:b.x,y:b.y+1.5,z:b.z+1},press=false,landed=0,shelter=false)=>c.step(dt,{

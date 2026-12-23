@@ -276,7 +276,7 @@ class Ladder:
 LADDER = Ladder(MODELS)
 
 
-def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
+def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80, ctx=2048):
     """Ask the local chat model for one JSON object. Returns the object, or None.
 
     If the model in use fails, the next smaller one gets one try at the same request."""
@@ -287,13 +287,13 @@ def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80):
             "model": model, "stream": False, "think": "low" if reasoning else False,
             "messages": [{"role": "user", "content": prompt}],
             "format": schema,
-            "options": {"temperature": temperature, "num_ctx": 2048, "num_predict": predict + (384 if reasoning else 0)},
+            "options": {"temperature": temperature, "num_ctx": ctx, "num_predict": predict + (384 if reasoning else 0)},
         }).encode()
         for base in OLLAMA:
             try:
                 started = time.time()
                 req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
-                with urllib.request.urlopen(req, timeout=20) as r:
+                with urllib.request.urlopen(req, timeout=20 if ctx <= 2048 else 90) as r:
                     out = json.loads(r.read())
                 LADDER.timed(model, out, time.time() - started)
                 parsed = json.loads(out["message"]["content"])
@@ -491,6 +491,10 @@ def npc_line(q: dict) -> dict:
         if isinstance(h, dict) and h.get("text"):
             lines.append(f'{name if h.get("who") == "npc" else who}: "{_clip(h.get("text"), 200)}"')
     say, topic = _clip(q.get("say"), 140), _clip(q.get("topic"), 12)
+    # gossip (src/gossip.js): what they have heard lately, what came out about them before, and the news to pass on when asked
+    rumors = [x for x in (_clip(h, 200) for h in (q.get("heard") if isinstance(q.get("heard"), list) else [])[:4]) if x]
+    notes = [x for x in (_clip(h, 120) for h in (q.get("notes") if isinstance(q.get("notes"), list) else [])[-6:]) if x]
+    asks_gossip, passed, nature = topic == "gossip" and not say, _clip(q.get("pass"), 200), _clip(q.get("nature"), 240)
     # the language of the talk (the desert market's languages, src/market-languages.js); none means Worldspeech both ways
     lang = q.get("language") if isinstance(q.get("language"), dict) else {}
     reply, heard = _clip(lang.get("reply"), 24), _clip(lang.get("heard"), 24)
@@ -504,6 +508,7 @@ def npc_line(q: dict) -> dict:
             "self": f"{who} asks you about yourself.",
             "market": f"{who} asks you what this market is like.",
             "others": f"{who} asks what you think of the others in the market.",
+            "gossip": f"{who} asks whether you have heard any good gossip.",
         }.get(topic, f"{who} greets you.")) + (f" They speak to you in {heard}." if heard else "")
     gesture = bool(reply) and style in ("beast", "plant", "dead")
     real = bool(reply) and style == "real"
@@ -517,23 +522,33 @@ def npc_line(q: dict) -> dict:
         f"Your back story: {story}\n"
         f"How you talk: {manner}\n"
         f"What you think of the others in the market: {knows}\n"
+        + (f"Your nature: {nature}\n" if nature else "")
+        + (f"What you have already told crawlers about yourself (stay true to it): {' '.join(notes)}\n" if notes else "")
+        + ("Gossip you have heard lately (you may pass it on if it fits, and say who told you):\n" + "\n".join("- " + h for h in rumors) + "\n" if rumors else "")
         + (f"You trust this crawler, so if they ask, you may share your secret: {secret}\n" if secret else
            "You keep a secret, but you do not trust this crawler enough yet. If they pry, change the subject in character.\n")
         + f"You feel {mood} toward {who}" + (f", a {what}" if what else "") + ".\n"
         + ("The conversation so far:\n" + "\n".join(lines) + "\n" if lines else "")
-        + f"Now {asked}\n" + tongue
+        + f"Now {asked}\n"
+        + ((f"Pass on this news, in your own words, and say who told you: {passed}\n" if passed else "You have not heard anything new. Say so in character.\n") if asks_gossip else "")
+        + tongue
         + "Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, "
         "no emoji, no lists. Keep it friendly for all ages. Never mention being an AI, a model, a prompt or a game. "
         "If they ask about something you would not know, answer the way you would. If they are unkind, react in character.\n"
         f"Set warmth to 1 if {who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n"
-        'Answer with JSON only: {"line": "...", ' + (f'"{extra}": "...", ' if extra else "") + '"warmth": 0}'
+        f'If {who} told you something new about themselves or the world that you might pass on, put it in "news" in the third person, using their name, '
+        'under 20 words; otherwise leave it empty. If you just told them something new about your own life, put it in "fact" in the third person, '
+        'under 15 words; otherwise leave it empty.\n'
+        'Answer with JSON only: {"line": "...", ' + (f'"{extra}": "...", ' if extra else "") + '"warmth": 0, "news": "", "fact": ""}'
     )
     props = {"line": {"type": "string"}}
     if extra:
         props[extra] = {"type": "string"}
     props["warmth"] = {"type": "integer", "enum": [-1, 0, 1]}
+    props["news"] = {"type": "string"}
+    props["fact"] = {"type": "string"}
     schema = {"type": "object", "properties": props, "required": ["line"] + ([extra] if extra else []) + ["warmth"]}
-    out = chat_json(prompt, schema, temperature=0.8, predict=140)
+    out = chat_json(prompt, schema, temperature=0.8, predict=200)
     if not out:
         return {}
     line = " ".join(str(out.get("line") or "").split())
@@ -545,7 +560,34 @@ def npc_line(q: dict) -> dict:
         x = " ".join(str(out.get(extra) or "").split())
         if x and len(x) <= 400:
             res[extra] = x
+    for k in ("news", "fact"):
+        x = " ".join(str(out.get(k) or "").split())
+        if x and len(x) <= 160:
+            res[k] = x
     return res
+
+
+# /forge: game content as JSON (upgrade trees for the desert market, and later episodes). The prompts live in src/ai/forge-tasks.json,
+# which the browser's model reads too (forgeAsk in src/ai/brain-prompts.js); the game checks every answer itself.
+FORGE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "ai", "forge-tasks.json")
+try:
+    with open(FORGE_FILE, encoding="utf-8") as f:
+        FORGE = json.load(f)
+except Exception as e:
+    print(f"forge-tasks.json: {e}", file=sys.stderr)
+    FORGE = {}
+
+
+def forge(q: dict) -> dict:
+    """One piece of game content as JSON, from a task in forge-tasks.json; kept in step with forgeAsk in src/ai/brain-prompts.js."""
+    name = q.get("task") if isinstance(q.get("task"), str) else ""
+    t = FORGE.get(name) if name and not name.startswith("_") else None
+    if not isinstance(t, dict):
+        return {}
+    fields = t["fields"]
+    prompt = re.sub(r"<<(\w+)>>", lambda m: _clip(q.get(m.group(1)), fields[m.group(1)]) if m.group(1) in fields else "", "\n".join(t["lines"]))
+    out = chat_json(prompt, t["schema"], temperature=t["temperature"], predict=t["maxTokens"], ctx=t.get("ctx", 6144))
+    return out if isinstance(out, dict) else {}
 
 
 def system_answer(q: dict) -> dict:
@@ -698,6 +740,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, system_answer(q if isinstance(q, dict) else {}))
+            if path == "/emberdeep/forge":
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, forge(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/fabricate":
                 if not 0 < n <= MAX_PLAN:
                     return self._json(413, {"error": "request too large"})

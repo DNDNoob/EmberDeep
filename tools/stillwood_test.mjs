@@ -1,7 +1,7 @@
 // node tools/stillwood_test.mjs
 import assert from 'node:assert/strict';
 import {STILL,horizForward,lookDir,placeBehind,rayHitsPond,crossedDoor,stillStep,doorSeen,waterFill,viewFov,terrainH,terrainRaw,mirrorPoint,mirrorYaw,biomeAt,rockSurface,rockPush,jumpTop,jumpReach,heightGrid,domeGrid,makeRock,STEP_MIN,placeLine,HILL,pondSpawnDue,pondSpawnAt,cottageSpawnDue,cottageSpawnAt,clearField,segDist} from '../src/stillwood.js';
-import {cottagePush,cottageInside,cottageWorld} from '../src/stillwood-cottage.js';
+import {cabinPush,cabinInside,cabinWorld} from '../src/stillwood-cabin.js';
 import {stillwoodSites} from '../src/stillwood-detail.js';
 
 for(const seed of [0,7,83,0xffffffff]){
@@ -202,20 +202,19 @@ const settle=s=>{for(let i=0;i<Math.ceil(STILL.freezeDwell/0.05)+1&&!s.pinned;i+
   const moved=cottageSpawnAt({seed:7,index:0,x:40,z:-800,yaw:0,ponds:[{x:blocked.x,z:blocked.z,r:6}],cottages:[]});
   assert.ok(Math.hypot(moved.x-blocked.x,moved.z-blocked.z)>8,'moved off the pond');
 }
-// A shut door stops you. An open one lets you into the room, and the walls still do not.
-{const home={x:10,z:-20,face:0,open:false,y:0};
-  const body={x:10-0.84,z:-20+0.15};
-  cottagePush(body,[home]);
-  assert.ok(Math.hypot(body.x-(10-0.84),body.z-(-20+0.7))>0.2,'shut door pushes');
-  const open={...home,open:true};
-  const into={x:10,z:-22};
-  cottagePush(into,[open]);
-  assert.ok(cottageInside(open,into.x,into.z),'open door can be walked through');
-  const wall={x:10-2.9,z:-22};
-  cottagePush(wall,[open]);
-  assert.ok(!cottageInside(open,wall.x,wall.z)||Math.abs(wall.x-(10-2.9))>0.15,'wall pushes');
-  const back=cottageWorld(open,0,-2);
-  assert.ok(cottageInside(open,back.x,back.z));
+// A shut door stops you. An open one lets you into the parlor, and the log walls still do not.
+{const home={x:10,z:-20,face:0,y:0};
+  const at=(x,z)=>({y:0,...cabinWorld(home,x,z)});
+  const doorway=at(-1.3,-0.15);
+  assert.ok(cabinPush(doorway,home,true),'shut door pushes');
+  const open=at(-1.3,-0.15);
+  assert.ok(!cabinPush(open,home,false),'open doorway can be walked through');
+  assert.ok(cabinInside(home,10-1.3,-22));
+  const wall=at(-4.3,-3);
+  assert.ok(cabinPush(wall,home,false)&&cabinInside(home,wall.x,wall.z),'side wall pushes back into the room');
+  assert.ok(cabinPush(at(2,-0.15),home,false),'front wall pushes beside the door');
+  const turned={...home,face:1.2},back=cabinWorld(turned,0,-2);
+  assert.ok(cabinInside(turned,back.x,back.z));
 }
 // The meadow field is seeded and in 0..1; the path distance is a segment distance.
 {const a=clearField(12.3,-4.5,7);assert.equal(a,clearField(12.3,-4.5,7));assert.ok(a>=0&&a<=1);

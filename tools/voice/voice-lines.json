@@ -2814,6 +2814,86 @@
    "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only."
   },
   {
+   "id": "bazaar_pib.ai.01",
+   "speaker": "bazaar_pib",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_grukka.ai.01",
+   "speaker": "bazaar_grukka",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_purrline.ai.01",
+   "speaker": "bazaar_purrline",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_rosa.ai.01",
+   "speaker": "bazaar_rosa",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_quillon.ai.01",
+   "speaker": "bazaar_quillon",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_barley.ai.01",
+   "speaker": "bazaar_barley",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_palm.ai.01",
+   "speaker": "bazaar_palm",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_pellam.ai.01",
+   "speaker": "bazaar_pellam",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
    "id": "mimic_1.lure.01",
    "speaker": "mimic_1",
    "text": "Hello? Is someone there?",

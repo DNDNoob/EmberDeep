@@ -69,12 +69,12 @@ const newsChunks=()=>NEWS.slice(0,25).map((n,i)=>chunk('news.'+i,'Update Log: '+
 // ---- floors -----------------------------------------------------------------------------------------------------------------
 function floorChunks(){
   const where={};
-  for(let d=1;d<=40;d++)(where[floorKindAt(d)]??=[]).push(d);
+  for(let d=1;d<=60;d++)(where[floorKindAt(d)]??=[]).push(d);
   const out=[];
   for(const [kind,label] of Object.entries(FLOOR_LABELS)){
     const f=where[kind];
     if(!f)continue;
-    out.push(chunk('floor.'+kind,label,`${label} is a kind of floor in the maze. In the first forty floors it is floor ${list(f.map(String))}.`,'floor level depth'));
+    out.push(chunk('floor.'+kind,label,`${label} is a kind of floor in the maze. In the first sixty floors it is floor ${list(f.map(String))}.`,'floor level depth'));
   }
   const arena=where.arena||[];
   out.push(chunk('floor.arena','Boss floors',`Every fifth floor is a boss arena: floors ${list(arena.slice(0,4).map(String))} and on. A boss guards the way down, and the ten bosses come round again after floor 50, tougher each time.`,'boss arena fifth floor'));
@@ -126,7 +126,7 @@ const BASICS=[
   chunk('basics.lift','The Descent Lift',
     'The red-carpet hall of the lobby ends at the Descent Lift. Stand in it and use the lift controls to pick a floor, or choose the deepest floor you have reached. Friends in the lobby can ride together.','lift elevator descend start run floor deepest'),
   chunk('basics.stations','Lobby computers',
-    'The lobby has computers you walk up to and use: Settings, the Field Guide (controls, records, achievements), the Update Log, this System AI, and the 3D Fabricator. Walk away from one to close it. A trophy case shows the bosses you have beaten.','lobby computer terminal station settings guide'),
+    'The lobby has computers you walk up to and use: Settings, the Field Guide (controls, records, achievements, credits), the Update Log, this System AI, and the 3D Fabricator. Walk away from one to close it. A trophy case shows the bosses you have beaten.','lobby computer terminal station settings guide'),
   chunk('basics.fabricator','The 3D Fabricator',
     'The 3D Fabricator in the lobby makes a decorative prop from a few words. Type what you want, choose a method (automatic, text only, or reference images), generate it, preview it in the marked bay and place it. It uses an AI model, either on your computer or the AI helper.','fabricator fabricate fabrication print prop 3d generate printer make'),
   chunk('basics.phone','The P.H.O.N.E.',
@@ -142,7 +142,7 @@ const BASICS=[
   chunk('basics.voices','Live NPC voices',
     'Live NPC voices makes characters speak lines the game makes up as you play. It uses a voice on your computer when Run AI on this computer is on, or otherwise a voice server. It is off by default. The System AI has its own Speak answers box.','voice voices speak live npc kokoro audio sound'),
   chunk('basics.achievements','Achievements and the Field Guide',
-    'The Field Guide computer lists the controls and your records. Achievements show on the title screen once you earn them.','achievement trophy record guide'),
+    'The Field Guide computer lists the controls and your records, and its Credits button shows the tools, models and data the game is built on. Achievements show on the title screen once you earn them.','achievement trophy record guide'),
   chunk('basics.systemai','The System AI',
     'I am the System AI, the computer in the lobby that answers questions about Door Simulator out loud. I read from the game\'s own archives: controls, floors, bosses, creatures, potions, weapons and the Update Log. Turn Speak answers off if you want only text.','system ai assistant help question ask you'),
 ];
