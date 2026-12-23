@@ -16,6 +16,7 @@ import * as K from './market.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as G from './siege.js';
+import {WEAPON_MODELS,weaponModel} from './weapons.js';
 import * as W from './factory.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
@@ -97,6 +98,26 @@ export const ASSETS = {
   'siege-barracks': {group: 'prop', build: () => G.siegeBarracksModel(), note: 'small timber guardhouse with a blue roof; door faces -z'},
   'siege-tent': {group: 'prop', build: () => G.siegeTentModel(), note: 'round hide war tent with a pennant; door faces -z'},
   'siege-gate': {group: 'prop', build: () => G.siegeGateModel(), note: 'timber and horn war gate spanning a road along z'},
+  'siege-shield': creature(() => G.siegeShieldModel(), 'ember imp behind a door-sized shield of bolted scrap; Keep Siege, Mob Archive'),
+  'siege-shaman': creature(() => G.siegeShamanModel(), 'hooded ember shaman with a bone mask and an ember staff; state 1 casts; Keep Siege, Mob Archive'),
+  'siege-sapper': creature(() => G.siegeSapperModel(), 'small imp under a powder keg with a lit fuse; state 1 flares it; Keep Siege, Mob Archive'),
+  'siege-bat': creature(() => G.siegeBatModel(), 'flying cinder bat with flapping wings, body about 1.3 m up; Keep Siege, Mob Archive'),
+  'siege-magma': creature(() => G.siegeMagmaModel(), 'magma slug: black rock crust over a glowing body, eyes on stalks; Keep Siege, Mob Archive'),
+  'siege-maglet': creature(() => G.siegeMagletModel(), 'small hopping lump of the magma slug; Keep Siege'),
+  'siege-warlord': creature(() => G.siegeWarlordModel(), 'huge imp warlord with horned helm, ragged cape and two-bitted axe; Keep Siege, Mob Archive'),
+  'siege-archer': creature(() => G.siegeArcherModel(), 'blue keep archer with hood, feather, quiver and longbow; attack draws and looses; Keep Siege, Mob Archive'),
+  'siege-champion': creature(() => G.siegeChampionModel(), 'tall plate knight with a swept plume and greatsword; Keep Siege, Mob Archive'),
+  'siege-frost-tower': {group: 'prop', build: () => G.siegeFrostTowerModel(), note: 'floating ice crystal over a stone ring; pose(t,{aim,attack,fallen}), setLevel(1..3)'},
+  'siege-flame-tower': {group: 'prop', build: () => G.siegeFlameTowerModel(), note: 'iron brazier with an aiming brass nozzle and flame jet; pose(t,{aim,attack,fallen}), setLevel(1..3)'},
+  'siege-storm-tower': {group: 'prop', build: () => G.siegeStormTowerModel(), note: 'copper-ringed spire with a charged ball; pose(t,{aim,attack,fallen}), setLevel(1..3)'},
+  'siege-ballista': {group: 'prop', build: () => G.siegeBallistaModel(), note: 'great swivel bow on a stone drum; pose(t,{aim,attack,fallen}), setLevel(1..3)'},
+  'siege-tar': {group: 'prop', build: () => G.siegeTarModel(), note: 'tar pit with a tipped barrel and bubbles; pose(t,{attack,spent})'},
+  'siege-mine': {group: 'prop', build: () => G.siegeMineModel(), note: 'studded blast mine with a blinking light, blast and crater; pose(t,{attack,spent})'},
+  'siege-snare': {group: 'prop', build: () => G.siegeSnareModel(), note: 'staked rope net that springs shut; pose(t,{attack,spent})'},
+  'siege-map-table': {group: 'prop', build: () => G.siegeMapTableModel(), note: 'the furnishing table with a framed map board; userData.top takes a canvas texture'},
+  'siege-weapon-rack': {group: 'prop', build: () => G.siegeWeaponRackModel(), note: 'standing rack with empty pegs; userData.slot holds a weapon model upright'},
+  'siege-banner': {group: 'prop', build: () => G.siegeBannerModel(), note: 'gold victory banner on a pole; pose(t) stirs it'},
+  'siege-card': {group: 'prop', build: () => G.siegeCardModel(), note: 'small gold-rimmed slate for an in-world card; userData.face takes a texture'},
   conveyor: {group:'prop',build:(o={})=>W.conveyorModel(o),note:'factory belt conveyor along z, 1 m high: rails, legs, rollers, crawling belt ribs; len, width; pose(t,{speed}) (src/assets/factory.js)'},
   'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},
   'crate-stack': {group:'prop',build:(o={})=>W.crateStackModel(o),note:'pallet with two or three layers of stenciled crates; seed varies it; 1.3 m footprint'},
@@ -108,6 +129,9 @@ export const ASSETS = {
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
 };
+
+// the Blacksmith's weapons (weapons.js): grip at the origin, head up +y
+for (const id of WEAPON_MODELS) ASSETS['weapon-' + id] = {group: 'prop', build: () => weaponModel(id), note: 'the Blacksmith\'s ' + id + ' in 3D; grip at the origin, head up +y' + (id === 'crossbow' ? ' (rotation.x=PI/2 aims it)' : '')};
 
 // furnishings (furnishings.js): the room builder's set dressing, one entry each
 for (const id of FURNISHINGS) ASSETS['furn-' + id] = {group: 'prop', build: (o = {}) => furnishing(id, o), note: 'room furnishing \'' + id + '\' (primitives; pose(t) animates flames, holograms, crystals where it has them)'};

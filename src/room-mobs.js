@@ -25,6 +25,14 @@ export const ROOM_MOBS={
   siegeRunner:{name:'Ember Runner',room:'keepSiege'},
   siegeBrute:{name:'Ember Brute',room:'keepSiege'},
   siegeGuard:{name:'Keep Guard',room:'keepSiege'},
+  siegeShield:{name:'Ember Shieldbearer',room:'keepSiege'},
+  siegeShaman:{name:'Ember Shaman',room:'keepSiege'},
+  siegeSapper:{name:'Powder Sapper',room:'keepSiege'},
+  siegeBat:{name:'Cinder Bat',room:'keepSiege'},
+  siegeMagma:{name:'Magma Slug',room:'keepSiege'},
+  siegeWarlord:{name:'Ember Warlord',room:'keepSiege'},
+  siegeArcher:{name:'Keep Archer',room:'keepSiege'},
+  siegeChampion:{name:'Keep Champion',room:'keepSiege'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.
