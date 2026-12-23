@@ -7,7 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
-  {date:'2026-12-23',title:'Bring your own pieces',body:'Behind the door of tiny pieces, what you break is yours to keep and look through, and there is a new place to put it back together. What you come up with is up to you.'},
+  {date:'2026-12-23',title:'Bring your own pieces',body:'Behind the door of tiny pieces, what you break is yours to keep and look through, and there is a new place to put it back together. Things there also come apart with more weight to them, so watch what is standing over your head.'},
   {date:'2026-12-23',title:'Some assembly required',body:'A new strange door has turned up, and it looks like it was put together from a great many tiny pieces. Behind it, things do not always stay the way you found them, and you may end up with something nobody has named yet.'},
   {date:'2026-12-23',title:'Credit where it\'s due',body:'The Field Guide computer in the lobby now has a Credits button. Take a look at the tools, models and data the game is built on.'},
   {date:'2026-12-23',title:'AI settings stick while the game loads',body:'If you tick "Run AI on this computer" while the game is still starting up, your choice is now kept instead of being lost.'},

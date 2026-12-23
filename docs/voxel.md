@@ -17,6 +17,7 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `mesh.js` | 16³ chunk meshes: visible faces, greedy merging, corner shading, per-voxel speckle |
 | `raycast.js` | DDA ray from the eye: cell, face normal, material, distance |
 | `collide.js` | ground, walls, ceiling and wading depth for `createRoomWalker` |
+| `bodies.js` | falling pieces: grouping, mass, rigid motion, contacts, impact, back into voxels (see "Falling in one piece") |
 | `objects.js` | made things: shape and materials -> weight, digging power, toughness, heat, hollow; volume aiming; turning; back into voxels |
 | `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
@@ -163,15 +164,18 @@ An object is only its blocks. `stats(cells)` computes everything, with no list o
 - **weight**: density x volume (a block is 0.125 L); heavier swings slower;
 - **power** (digging damage per swing): weight, times the hardness of the best material in the top two layers, more if those are thin;
 - **reach** from height, **radius** of a blow from the width of the end;
-- **toughness** (blows it lasts): the weakest grip in the piece (welded 90, interlocked 30, fiber 14, fused and crystal 3, packed, contact and film 0),
-  a little more with a thicker neck. 0 crumbles the moment it is made; brittle ones shatter with glass-like bits;
+- **toughness** (blows it lasts): follows the load path from the grip (lowest layer) to the working end (top two layers). Going up from the weakest
+  grade (welded 90, interlocked 30, fiber 14, fused and crystal 3, packed, contact and film 0), the first one whose loss would leave no way between them
+  is the limit, a little more with a thicker neck. So wooden trimmings on a steel blade change nothing, while a wooden neck or a glass grip decides it.
+  Weaker blocks off that path (`weak`) chip off one at a time as the thing is used (`wear`), the weaker the sooner. 0 crumbles the moment it is made;
+  one limited by a brittle material shatters with glass-like bits;
 - **heat**: flammable blocks catch near a fire and burn away from the far end; blocks melt or boil at their material's point (nothing under 65 °C, so
   ice keeps in the hand and melts by the forge); water at the tip puts a burning one out;
 - **hollow**: empty cells with no way out sideways or down (`cavity`) hold a liquid: Interact on a liquid scoops, Interact again pours.
 
 The workbench CLUB is the CLUB starter in wood.
 
-**Back into the world.** Alternate with an object in hand sets it down if you look at the top of something within 2.4 m, and throws it otherwise.
+**Back into the world.** Alternate with an object in hand sets it down if you look at the top of something within 2.4 m, and throws it otherwise (it tumbles as a body and lies down where it stops).
 `layOut(cells,vs,handful)` lays it along the way you face. The volume is kept, not the picture: each material becomes as many **whole** voxels as its
 supply fills at the current voxel size, placed where its blocks fall on the coarser grid, and the remainder goes back into the pouch. So nothing is made
 or lost, and a blade is about 3 voxels at 0.25 m, 8 at 0.125 m and 17 at 0.1 m. An object too small for one voxel stays in hand. Vessels scoop whole
@@ -188,6 +192,36 @@ Flags: `LOOSE` (came loose: falls like rubble), `THROWN` (placed by the player).
 that do not stand on an unbroken column, measures each one's path back to support (up is free; sideways and down cost a step; moving from a firm
 material onto a weaker one starts the count again), and marks `LOOSE` whatever is farther than its `bond`. The flood is capped, and anything past the
 cap is assumed to hold. `unsupported(seeds)` answers the same question without changing anything, for world building.
+
+## Falling in one piece
+
+`src/voxel/bodies.js` (data only) takes what the support pass turns loose. `createBodies(G)` sets `G.onLoose`, which `settle()` calls with the fresh
+indices. Face-joined groups of solids that hold together (every solid grip but `packed`; soil, sand and mud never do) leave the grid as one **body**.
+These still crumble voxel by voxel, as before: a group under 4 voxels or 0.02 m3, leaves with no wood, anything past the body cap (10, 6 on low
+quality) or over the size cap (40000 voxels, 12000 on low).
+
+- **Motion**: mass and center of mass from the materials, a full inertia tensor, impulse contacts at up to 500 outer corners against the grid, at most
+  24 sub-steps a frame with speed held to what they can follow (no tunneling). A tall piece tips about an edge of its foot, away from whoever cut it
+  (within 6 m and 1.5 s), otherwise toward its overhang; a ledge is given a small dip at its free end; a slab cut free all round just drops.
+  `pushOut` moves a player out of a falling piece; bodies do not hurt.
+- **Coming to rest** (still, rocking in place, or after 9 s): the body is resampled into the grid with exactly as many voxels of each material as it
+  had. Cells already taken are never overwritten (the spare voxels go to the nearest open ones), liquid in the way is moved up and out, and each
+  face-joined part drops until something is under it. Near square-on orientations are squared up first. Voxels carry their temperature and timer.
+- **Impact**: glass, ice, salt and other brittle pieces shatter into loose voxels above 2.5 m/s. Above 3 m/s leaves are shaken loose; above 4 wood may
+  snap where it struck; above 4.5 hard rock chips.
+- **SETTLED** (grid flag): voxels that came to rest as a piece hold each other up, so anything under any one of them supports all of it. Dig that away
+  and it falls again as one. This is what keeps a fallen tree from being found unsupported the moment it lands.
+- **Leaves** joined to wood or to held leaves stay up however far out they are (only world building still trims them to their reach), so a tree goes
+  down with its crown.
+- **Heat**: nothing burns, melts or reacts while it is in the air. Flags, temperature and life timers come down with it, so a burning ember in a piece
+  carries on where it lands. Molten material is a liquid and is never part of a piece.
+- **Made things** thrown by the player are bodies of their own 5 cm blocks (`spawn`), so they tumble; at rest the room lays them down as voxels along
+  the way they were pointing.
+- **For sharing**: `claim` (freshly unsupported), `spawn`, `step` and the `events` list (`fall`, `impact`, `shatter`, `rest`) are the only ways in and
+  out. The same grid, inputs and step sizes give the same result.
+
+A piece is drawn as one mesh per bucket, built by the chunk mesher from the positions its voxels had (`chunks.piece`), so its colors do not change.
+The frame a big tree comes loose and the frame it lands cost a few tens of milliseconds at 0.1 m; in between, well under a millisecond.
 
 ## Sim
 
@@ -226,5 +260,7 @@ chunks.all();                                  // first build
 - A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.
 - Reactions by rule have no sound of their own beyond what the room already plays for burning and boiling; fizzing is silent.
 - Acids do not etch rock: stone, concrete and other blends have no formula, so no classes (limestone, calcite, marble and chalk do fizz).
-- Liquids have no pressure through U-bends; loose solids fall voxel by voxel, not as one rigid piece.
+- Liquids have no pressure through U-bends.
+- Falling pieces do not collide with each other, do not float, and roll or balance only roughly (their leaves drag). A piece resting on a corner stays
+  there: resting is not checked for balance.
 - Sim and meshing run on the main thread; finer voxels would want a worker.
