@@ -17,7 +17,7 @@ export const LAYOUT={
   forge:{x:-2.7,z:7.1},
   table:{x:5.7,z:7.6},      // the periodic table wall, facing west
   crucible:{x:4,z:5.2},     // facing south, toward the arrival side
-  shaper:{x:1.1,z:4.1},     // the shaping bench, facing south, a few steps past the workbench
+  shaper:{x:2,z:3.4},       // the shaping bench, facing south, a few steps past the workbench
   pond:{x:4.6,z:-3.6,r:2.3},
   sand:{x:-3.4,z:-5.8,r:2},
   dirt:{x:0.9,z:-2.8,r:1.5},

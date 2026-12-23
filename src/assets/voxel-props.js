@@ -1,4 +1,4 @@
-// Props made of little cubes, for voxel scenes: a workbench with a recipe board, a knobbly wooden club, the heap of supply held in a hand, a
+// Props made of little cubes, for voxel scenes: a workbench with a recipe board, the heap of supply held in a hand, a
 // periodic table wall and a crucible.
 import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
@@ -9,7 +9,7 @@ import {pixelText,pixelWidth} from '../voxel/pixeltext.js';
 import {ELEMENTS,tableSpot} from '../voxel/chem/elements.js';
 
 // paint a box as a stack of cubes of edge `c`, each a slightly different shade
-function cubes(b,rng,hex,x,y,z,w,h,d,c){
+export function cubes(b,rng,hex,x,y,z,w,h,d,c){
   const nx=Math.max(1,Math.round(w/c)),ny=Math.max(1,Math.round(h/c)),nz=Math.max(1,Math.round(d/c)),col=new THREE.Color();
   for(let i=0;i<nx;i++)for(let j=0;j<ny;j++)for(let k=0;k<nz;k++){
     if(i>0&&i<nx-1&&j>0&&j<ny-1&&k>0&&k<nz-1)continue;
@@ -60,18 +60,6 @@ export function voxelWorkbenchModel(){
   return adaptPose(g,[]);
 }
 
-// A club of stacked cubes: grip at the origin, head up +y.
-export function voxelClubModel(){
-  const g=new THREE.Group(),rng=mulberry32(47),b=batch(mats.painted({}));
-  cubes(b,rng,0x5a3a1e,0,0.02,0,0.04,0.2,0.04,0.04);
-  cubes(b,rng,0x7a5230,0,0.18,0,0.06,0.12,0.06,0.03);
-  cubes(b,rng,0x8a6038,0,0.3,0,0.12,0.14,0.12,0.04);
-  cubes(b,rng,0x6a4424,0.07,0.32,0,0.03,0.03,0.03,0.03);cubes(b,rng,0x6a4424,-0.02,0.27,0.07,0.03,0.03,0.03,0.03);
-  g.add(b.mesh());
-  g.userData.pose=()=>{};
-  return adaptPose(g,[]);
-}
-
 // The heap of a supply held in the palm. userData.fill(color,amount 0..1) sets what it is made of and how much of it there is.
 export function voxelHandfulModel(){
   const g=new THREE.Group(),N=48,size=0.024;
@@ -97,7 +85,7 @@ export function voxelHandfulModel(){
 }
 
 // a flat pixel-art screen of w x h pixels, `wide` meters across. Returns the mesh and paint(draw), which redraws it (nothing in Node).
-function screen(w,h,wide,{smooth=false}={}){
+export function screen(w,h,wide,{smooth=false}={}){
   const canvas=typeof document==='undefined'?null:document.createElement('canvas');
   let map=null;
   if(canvas){
@@ -112,7 +100,7 @@ function screen(w,h,wide,{smooth=false}={}){
 }
 // where a world ray meets a screen's front: {dist, x, y} in its pixels, or null
 const local={o:new THREE.Vector3(),d:new THREE.Vector3(),q:new THREE.Quaternion()};
-function onScreen(s,origin,dir){
+export function onScreen(s,origin,dir){
   s.mesh.updateWorldMatrix(true,false);
   const o=s.mesh.worldToLocal(local.o.copy(origin)),d=local.d.copy(dir).applyQuaternion(s.mesh.getWorldQuaternion(local.q).invert());
   if(d.z>=-1e-4||o.z<=0)return null;
@@ -168,7 +156,7 @@ export function voxelElementTableModel(){
 }
 
 // words wrapped to lines at most `max` pixels wide at scale 1; a word too long for a line is cut across lines
-const wrap=(text,max,keepCase=false)=>{
+export const wrap=(text,max,keepCase=false)=>{
   const out=[],fits=t=>pixelWidth(t,1,keepCase)<=max;
   for(const word of String(text).split(' ')){
     if(out.length&&fits(out[out.length-1]+' '+word)){out[out.length-1]+=' '+word;continue}

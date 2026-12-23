@@ -116,7 +116,7 @@ export function registerPhases(sub,name){
   }
 }
 // water first: its solid and gas are named rows
-registerSubstance(COMPOUNDS.ice,'ice',{clear:false,temp:-12,jitter:0.06,up:{at:1,to:'water'}});
+registerSubstance(COMPOUNDS.ice,'ice',{phase:'solid',bond:1.5,clear:false,temp:-12,jitter:0.06,up:{at:1,to:'water'}});
 Object.assign(MATERIALS[MAT.water],{down:{at:-1,to:'ice'},up:{at:100,to:'steam'},cap:9});
 MATERIALS[MAT.ice].cap=1.5;
 MATERIALS[MAT.steam].down={at:60,to:'water'};

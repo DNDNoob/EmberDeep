@@ -10,7 +10,7 @@ import {createVoxelBody} from '../src/voxel/collide.js';
 import {combine,atomsOf,ID_LIMIT} from '../src/voxel/chem/combine.js';
 import {buildValley,createPack,createCrucible,voxelSize,RECIPES,createShaper,LAYOUT,GROUND,HANDFUL} from '../src/pixel-valley.js';
 import {mulberry32} from '../src/lib/rng.js';
-import {N,BLOCK,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,STARTERS} from '../src/voxel/objects.js';
+import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,STARTERS} from '../src/voxel/objects.js';
 
 const VS=0.25;
 let passed=0;
@@ -176,6 +176,7 @@ test('water left on mud soaks down into the soil',()=>{
   const sim=createSim(G,{seed:17});run(sim,30);
   assert.equal(tally(G,'water'),0,'water left '+tally(G,'water'));
 });
+test('ice is a solid until it warms',()=>{assert.equal(MATERIALS[MAT.ice].phase,'solid');assert.ok(buildable('ice')&&!buildable('water'))});
 test('a settled world goes back to costing nothing',()=>{
   const G=buildValley(VS,7),sim=createSim(G,{seed:21}),r=mulberry32(5);
   assert.equal(sim.pending(),0);
