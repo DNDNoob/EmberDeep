@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {islandAnimal} from './assets/island-life.js';
 import {tropicalModel} from './assets/tropical.js';
-import {rangerModel} from './assets/characters.js';
+import {rangerModel,blockIslanderModel} from './assets/characters.js';
 import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel,floodwardenModel} from './assets/creatures.js';
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
@@ -163,7 +163,7 @@ export function roomMobExhibit(id){
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):null;
+    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -172,6 +172,9 @@ export function roomMobExhibit(id){
   }else if(id==='moose'){
     model.scale.setScalar(0.52);
     model.userData.exhibitPose=time=>model.userData.pose(time,1,0);
+  }else if(id==='islander'){
+    model.scale.setScalar(0.9);
+    model.userData.exhibitPose=time=>{model.rotation.y=Math.sin(time*0.7)*0.5;model.userData.pose(time)};
   }else if(id==='goose')marched(model,0.8,true,0.2);
   else if(id==='mother')marched(model,1.28,false);
   else if(id==='red-squirrel')model.scale.setScalar(1.56);

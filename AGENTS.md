@@ -45,6 +45,14 @@ Every change a player can notice (new door, floor, creature, item, room, sound, 
 - Group small fixes into one post. Pure refactors, tests and tooling need no post.
 - Then rebuild `index.html` (`npm run build`).
 
+## Licenses (sellable game)
+
+- Everything the game uses or ships, and anything used to make its content (models, datasets, assets, fonts, libraries, services), must allow selling the game later. A fee or revenue share after launch is fine; no upfront cost.
+- No non-commercial, research-only, region-restricted or share-alike (CC-BY-SA, GPL-style) licenses. Credit-only licenses (CC-BY, MIT, Apache) are fine.
+- Before adding any library, model, dataset, asset, font or service, check its license and add a row to `docs/licenses.md` in the same change (and to `CREDITS.md` if it needs attribution).
+- Record the source tool of generated content (e.g. music made with ACE-Step, voices made with Qwen3-TTS).
+- When unsure, mark the row "verify" and ask before shipping.
+
 ## Spelling
 
 All player-facing text (UI, signs, stencils, terminal screens, Update Log posts, door/creature descriptions, NPC lines) uses American English spelling: color, center, gray, armor, authorized, realize, meter, favorite, traveled, defense.

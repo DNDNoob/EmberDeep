@@ -18,7 +18,7 @@ const DEPTHS=String(arg('depths','1,3,6,15')).split(',').map(Number),REPS=+arg('
 // ---- unminified build + sourcemap, outside the repo
 const site=join(tmpdir(),'lift_perf_site');rmSync(site,{recursive:true,force:true});mkdirSync(site,{recursive:true});
 const r0=await build({entryPoints:[join(root,'src/game.js')],absWorkingDir:root,bundle:true,format:'iife',minify:false,sourcemap:'external',outfile:join(site,'bundle.js'),write:false,target:'es2020',legalComments:'none',
-  define:{__KIT_HASH__:JSON.stringify('liftperf')},alias:{'three/addons':'./node_modules/three/examples/jsm'}});
+  define:{__KIT_HASH__:JSON.stringify('liftperf'),__CREDITS__:'[]'},alias:{'three/addons':'./node_modules/three/examples/jsm'}});
 const js=r0.outputFiles.find(f=>f.path.endsWith('.js')).text.replace(/<\/script/gi,'<\\/script'),map=JSON.parse(r0.outputFiles.find(f=>f.path.endsWith('.map')).text);
 writeFileSync(join(site,'index.html'),readFileSync(join(root,'src/shell.html'),'utf8').replace('/*BUNDLE*/',()=>js));
 if(existsSync(join(root,'music')))symlinkSync(join(root,'music'),join(site,'music'));
