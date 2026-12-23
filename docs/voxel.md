@@ -78,6 +78,8 @@ bicarbonates (200 °C) and crystals holding water (120 °C). Alkali carbonates a
 more reactive, and only where the skin is a solid. It is far too slow for the active set, so the sim remembers up to 2000 such voxels it has seen and
 looks at them once a second; the rest of the world stays asleep. Iron and steel rust in water by their hand rows.
 
+A colored solution is a hair lighter than water so it rises to where it can be seen (only liquid faces against air are drawn). Real ones are denser.
+
 **What does not balance.** One voxel becomes one voxel: a salt and a water make one voxel of solution, a neutralization gives one voxel of salt and one
 of water whatever the formulas say, a burning voxel gives at most one of oxide, and in reduction and displacement the spare anion simply goes. A salt's
 formula is balanced by charge, taking the metal's charge from what it came out of (Fe2O3 gives iron(III) salts), else a usual one. A mixed oxide gives

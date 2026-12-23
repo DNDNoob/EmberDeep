@@ -176,7 +176,8 @@ export function solutionOf(sub){
   if(MAT[key]!==undefined)return key;
   if(MATERIALS.length>=ID_LIMIT)return'brine';
   const s=COMPOUNDS[sub],gas=MATERIALS[MAT[sub]].phase==='gas',ion=Object.keys(s.comp).find(k=>TINT[k]);
-  register(key,{color:ion?blend(WATER_BLUE,TINT[ion],0.8):blend(WATER_BLUE,s.color,0.4),phase:'liquid',density:1.15,sub,solute:sub,bondType:'hydrogen',
+  // a colored solution sits a hair lighter than water: only faces against air are drawn, so a tint under clear water would never be seen
+  register(key,{color:ion?blend(WATER_BLUE,TINT[ion],0.8):blend(WATER_BLUE,s.color,0.4),phase:'liquid',density:ion?0.998:1.15,sub,solute:sub,bondType:'hydrogen',
     formula:s.formula,label:s.label+' in water',clear:true,opacity:ion?0.78:0.66,jitter:0.08,cap:9,yields:key,known:!s.estimated,
     up:gas?{at:105,to:'steam'}:{at:105,to:sub,vent:'steam'}});
   return key;
