@@ -1558,6 +1558,21 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  // a leaf stacked out of little blocks: sky over grass over soil, one block knocked loose
+  pixel:{
+    leaf(f,D){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.05,0.04,0.035,0]);
+      const r=doorRng(D,'pixel'),COLS=5,ROWS=10,cell=0.1;
+      for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+        const hole=row===6&&col===1,j=0.82+r()*0.36,z=(col-(COLS-1)/2)*cell,y=0.065+row*cell;
+        const p=row>6?[0.25,0.5,0.78]:row===6||row===5&&r()<0.4?[0.18,0.42,0.1]:row<2?[0.22,0.21,0.2]:[0.24,0.13,0.06];
+        if(!hole)slab(f,[0.042,y,z],[0.014+r()*0.012,cell*0.94,cell*0.94],[p[0]*j,p[1]*j,p[2]*j,0]);
+      }
+      slab(f,[0.09,0.04,-0.12],[0.07,0.07,0.07],[0.18,0.42,0.1,0]);
+      doorKnob(f,[0.8,0.66,0.3,4]);
+    },
+    glow:null
+  },
   // a door built of blocks: scalloped mint turf over banded terracotta earth with a shell or two, on a driftwood step
   blocks:{
     leaf(f,D){
@@ -8386,7 +8401,7 @@ addEventListener('keydown',e=>{
   if(activeStation){
     if(e.code==='Escape'){e.preventDefault();closeStation();return}
     const scroll={ArrowUp:-60,ArrowDown:60,PageUp:-300,PageDown:300}[e.code];
-    if(scroll&&scrollNews(scroll)){e.preventDefault();return}
+    if(scroll&&scrollStation(scroll)){e.preventDefault();return}
     if(e.code==='Tab'){
       const controls=stationControls(),first=controls[0],last=controls.at(-1);
       if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}
@@ -8686,7 +8701,7 @@ function pollPad(){
       const controls=stationControls();
       (controls.includes(document.activeElement)?document.activeElement:controls[0])?.click();
     }else if(ph('stationUp')||ph('stationDown')){
-      if(!scrollNews(ph('stationUp')?-90:90)){
+      if(!scrollStation(ph('stationUp')?-90:90)){
         const controls=stationControls(),i=controls.indexOf(document.activeElement);
         controls[i<0?0:(i+(ph('stationUp')?-1:1)+controls.length)%controls.length]?.focus();
       }
@@ -10084,7 +10099,14 @@ const roomBuilder=createRoomBuilder({
     distance:()=>{const t=hub.stationPos('roombuilder'),p=hub.presence;return t?Math.hypot(t.x-p.x,t.z-p.z):Infinity},
   },
 });
-const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
+$('creditsList').replaceChildren(...__CREDITS__.map(({title,items})=>{
+  const section=document.createElement('section'),head=document.createElement('h2'),list=document.createElement('ul');
+  head.textContent=title;
+  list.append(...items.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
+  section.append(head,list);return section;
+}));
+// Long read-only panels: the arrow and page keys and the controller's up/down scroll them instead of stepping through buttons.
+const scrollStation=dy=>{if(activeStation!=='news'&&!(activeStation&&!$('creditsList').parentElement.hidden))return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
 let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
 const fabricationPending=new Set();
@@ -10229,7 +10251,7 @@ function stationShows(id){for(const panel of stationPanels)panel.hidden=panel.da
 function openBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation)||introSettings)return;
   $('stationTitle').textContent='Bug Blog';
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   stationShows('bugs');
   board.scrollTop=0;
   bugBlog.open();
@@ -10238,11 +10260,28 @@ function closeBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation))return;
   $('stationTitle').textContent=BUG_BLOG_STATIONS[activeStation];
   $('bugBlogOpen').hidden=false;
+  $('creditsOpen').hidden=activeStation!=='guide';
   stationShows(activeStation);
   board.scrollTop=0;
 }
 $('bugBlogOpen').addEventListener('click',openBugBlog);
 $('bugBack').addEventListener('click',closeBugBlog);
+// Credits: a second page of the Field Guide. Focus follows the swap so a controller's button press leads back and forth.
+function openCredits(){
+  if(activeStation!=='guide')return;
+  $('stationTitle').textContent='Credits';
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
+  stationShows('credits');
+  board.scrollTop=0;
+  $('creditsBack').focus({preventScroll:true});
+}
+function closeCredits(){
+  if(activeStation!=='guide')return;
+  closeBugBlog();   // restores the Field Guide's title, buttons and panel
+  $('creditsOpen').focus({preventScroll:true});
+}
+$('creditsOpen').addEventListener('click',openCredits);
+$('creditsBack').addEventListener('click',closeCredits);
 // Save files (src/saves.js): New game, Load and Delete on the settings terminal. Switching files swaps the saved keys and
 // reloads, so it is only offered in the lobby outside a shared game; the shared-game terminal just says so.
 const saveFiles=createSaveFiles();
@@ -10647,6 +10686,7 @@ function openStation(id){
     updateLiftScreen();
   }
   stationShows(id);
+  $('creditsOpen').hidden=id!=='guide';
   // the shared-game settings screen is its own copy, without the blog
   $('bugBlogOpen').hidden=!Object.hasOwn(BUG_BLOG_STATIONS,id)||inIntro||(MP.on&&id==='settings');
   board.classList.remove('hidden');
@@ -10675,7 +10715,7 @@ function closeStation(){
   editingLiftDepth=false;
   hub.focusPanel(null);
   board.classList.add('hidden');
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
   if(previous==='sysai')systemAi.close();

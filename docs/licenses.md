@@ -73,7 +73,8 @@ later checked by hand against the Hugging Face pages (links in the rows below); 
 7. **YouTube terms.** Re-read the YouTube API Services terms before the game is sold; the theater depends on them.
 8. **Multiplayer relays and hosting.** Public Nostr relays and GitHub Pages are third-party services; check their
    terms and plan replacements before launch.
-9. **In-game credits screen.** One is needed before launch to show everything in `CREDITS.md`. Not added in this change.
+9. ~~**In-game credits screen.**~~ Done: the Credits button on the lobby's Field Guide computer shows every heading and
+   bullet of `CREDITS.md`, read at build time.
 10. ~~**ANSUR II.**~~ Resolved 2026-12-16: public domain (US government work).
 11. **Firebase.** Needs a privacy policy and a check of Google's terms and pricing before launch.
 
