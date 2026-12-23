@@ -22,7 +22,7 @@ const WVS=`in float aLow;out vec3 vP,vN;void main(){vP=position;vN=normal;gl_Pos
 const WFS=`${HOLE_GLSL}${NOISE}${LIGHT}${CAVE_LIGHT}${LAVA}${GROUND_GLSL}
 uniform sampler2DArray tCol,tNor;in vec3 vP,vN;
 void main(){
-  vec3 p=vP;vec2 tc=p.xz-vec2(${F(THROAT.x)},${F(THROAT.z)});float tr=length(tc);if(p.y>groundH(p.xz)+0.02&&(tr>${F(THROAT.R-0.5)}||tr<0.0))discard;
+  vec3 p=vP;vec2 tc=p.xz-vec2(${F(THROAT.x)},${F(THROAT.z)});float tr=length(tc);if(p.y>groundH(p.xz)+0.05)discard;
   vec3 N=normalize(vN),V=uCamPos-p;float dist=length(V);V/=dist;
   vec3 w=pow(abs(N),vec3(5.0));w/=w.x+w.y+w.z;float shaft=smoothstep(17.0,12.5,tr);
   const int R=${LAYER.rock};float s=3.6,q=0.95;vec2 X=p.zy,Y=p.xz,Z=p.xy;
@@ -105,7 +105,7 @@ export function createCave({light,textures,maps,cave,scene,shadowScene,wet}){
   // the walls go in as a few pieces, so the ones out of view are skipped
   const pos=new THREE.BufferAttribute(cave.mesh.P,3),nor=new THREE.BufferAttribute(cave.mesh.N,3),bins=new Map(),P=cave.mesh.P,I=cave.mesh.I;
   for(let i=0;i<I.length;i+=3){const a=I[i]*3,k=P[a]>10&&P[a+2]<-44?'t'+Math.floor(P[a+1]/22):P[a+1]>45?'w':P[a+2]>-8?'a':P[a+2]>-33?'b':'c';let b=bins.get(k);if(!b)bins.set(k,b=[]);b.push(I[i],I[i+1],I[i+2])}
-  const wall=mat(WVS,WFS),dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+LVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+GROUND_GLSL+`in vec3 vP;void main(){if(vP.y>groundH(vP.xz)+0.02&&length(vP.xz-vec2(${F(THROAT.x)},${F(THROAT.z)}))>${F(THROAT.R-0.5)})discard;o=vec4(1.0);}`,uniforms:U,side:THREE.DoubleSide});
+  const wall=mat(WVS,WFS),dep=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+LVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;'+GROUND_GLSL+`in vec3 vP;void main(){if(vP.y>groundH(vP.xz)+0.05)discard;o=vec4(1.0);}`,uniforms:U,side:THREE.DoubleSide});
   for(const b of bins.values()){const g=new THREE.BufferGeometry();g.setAttribute('position',pos);g.setAttribute('normal',nor);g.setIndex(new THREE.BufferAttribute(new Uint32Array(b),1));let x0=1e9,y0=1e9,z0=1e9,x1=-1e9,y1=-1e9,z1=-1e9;for(const v of b){const q=v*3;x0=Math.min(x0,P[q]);x1=Math.max(x1,P[q]);y0=Math.min(y0,P[q+1]);y1=Math.max(y1,P[q+1]);z0=Math.min(z0,P[q+2]);z1=Math.max(z1,P[q+2])}box(g,x0,y0,z0,x1,y1,z1);add(scene,g,wall,-2);add(shadowScene,g,dep)}
   {const g=new THREE.CircleGeometry(10.6,48);g.rotateX(-Math.PI/2);g.translate(THROAT.x,THROAT.lava,THROAT.z);add(scene,g,mat(LVS,LFS),-1)}
   const inst=(base,n,attrs,b)=>{const g=new THREE.InstancedBufferGeometry();for(const [k,a] of Object.entries(base.attributes))g.setAttribute(k,a);g.setIndex(base.index);for(const [k,a,s] of attrs)g.setAttribute(k,new THREE.InstancedBufferAttribute(a,s));g.instanceCount=n;return box(g,...b)};
