@@ -144,17 +144,16 @@ export function voxelElementTableModel(){
       c.fillStyle=on?'#ffffff':FAMILY[e.category];c.fillRect(x+1,y+1,CELL-2,CELL-2);
       if(on){c.fillStyle=FAMILY[e.category];c.fillRect(x+3,y+3,CELL-6,CELL-6)}
       pixelText(c,String(e.z),x+4,y+4,{color:'#3a2c20'});
-      pixelText(c,e.symbol,x+((CELL-pixelWidth(e.symbol,2))>>1),y+11,{scale:2,color:'#14100c',keepCase:true});
+      pixelText(c,e.symbol,x+((CELL-pixelWidth(e.symbol,2,true))>>1),y+11,{scale:2,color:'#14100c',keepCase:true});
     }
     // the f-block's place in the table
     for(const [r,color] of [[5,FAMILY.lanthanide],[6,FAMILY.actinide]]){c.fillStyle=color;c.fillRect(2*CELL+9,HEAD+r*CELL+9,6,6)}
     const e=ELEMENTS[aim-1];
     if(!e){pixelText(c,'THE ELEMENTS',(chart.w-pixelWidth('THE ELEMENTS',4))>>1,5,{scale:4,color:'#ffdc8a'});return}
-    const title=`${e.z}  ${e.symbol}  ${e.name}`;
     // the name is in capitals, the symbol as it is written
-    const x=(chart.w-pixelWidth(title,4))>>1,head=`${e.z}  ${e.symbol}  `;
+    const head=`${e.z}  ${e.symbol}  `,lead=pixelWidth(head,4,true)+4,x=(chart.w-lead-pixelWidth(e.name,4))>>1;
     pixelText(c,head,x,5,{scale:4,color:'#ffdc8a',keepCase:true});
-    pixelText(c,e.name,x+head.length*16,5,{scale:4,color:'#fff4d0'});
+    pixelText(c,e.name,x+lead,5,{scale:4,color:'#fff4d0'});
   });
   g.userData.pick=(origin,dir)=>{
     const h=onScreen(chart,origin,dir);
@@ -168,12 +167,14 @@ export function voxelElementTableModel(){
   return adaptPose(g,[]);
 }
 
-// words wrapped to lines of at most n letters
-const wrap=(text,n)=>{
-  const out=[];
+// words wrapped to lines at most `max` pixels wide at scale 1; a word too long for a line is cut across lines
+const wrap=(text,max,keepCase=false)=>{
+  const out=[],fits=t=>pixelWidth(t,1,keepCase)<=max;
   for(const word of String(text).split(' ')){
-    if(out.length&&out[out.length-1].length+word.length<n)out[out.length-1]+=' '+word;
-    else for(let i=0;i<word.length;i+=n)out.push(word.slice(i,i+n));
+    if(out.length&&fits(out[out.length-1]+' '+word)){out[out.length-1]+=' '+word;continue}
+    let line='';
+    for(const ch of word){if(line&&!fits(line+ch)){out.push(line);line=ch}else line+=ch}
+    out.push(line);
   }
   return out;
 };
@@ -218,20 +219,20 @@ export function voxelCrucibleModel(){
     rim.visible=aim==='pot';
     slate.paint(c=>{
       c.fillStyle='#1d2226';c.fillRect(0,0,128,112);
-      const center=(text,y,scale,color,keepCase=false)=>pixelText(c,text,(128-pixelWidth(text,scale))>>1,y,{scale,color,keepCase});
+      const WIDE=124,center=(text,y,scale,color,keepCase=false)=>pixelText(c,text,(128-pixelWidth(text,scale,keepCase))>>1,y,{scale,color,keepCase});
       center('CRUCIBLE',3,2,'#ffdc8a');
-      if(hand)center(hand.slice(0,31),16,1,'#8fa6b4');
+      if(hand)center(wrap(hand,WIDE)[0],16,1,'#8fa6b4');
       if(result){
-        const big=wrap(result.label,15),lines=big.length<3?big:wrap(result.label,31),scale=big.length<3?2:1;
+        const big=wrap(result.label,WIDE/2),lines=big.length<3?big:wrap(result.label,WIDE),scale=big.length<3?2:1;
         let y=25;
         for(const line of lines.slice(0,3)){center(line,y,scale,'#ffffff');y+=scale*6+1}
-        center(result.formula.slice(0,31),y+2,1,'#cfe0ea',true);
+        center(wrap(result.formula,WIDE,true)[0],y+2,1,'#cfe0ea',true);
         center(result.bond,y+11,1,'#cfe0ea');
         const word=result.mix?'NO BOND: A MIX':result.known?'KNOWN':'ESTIMATED',w=pixelWidth(word)+8;
         c.fillStyle=result.known?'#2f7a44':'#9a6a18';c.fillRect((128-w)>>1,y+19,w,11);center(word,y+22,1,'#ffffff');
       }else if(formula){
-        const scale=formula.length<=10?3:formula.length<=15?2:1,per=Math.floor(124/(4*scale));
-        for(let i=0,y=38;i<formula.length&&i<per*3;i+=per,y+=scale*6+2)center(formula.slice(i,i+per),y,scale,'#ffffff',true);
+        const scale=[3,2].find(n=>pixelWidth(formula,n,true)<=WIDE)||1;
+        wrap(formula,WIDE/scale,true).slice(0,3).forEach((line,i)=>center(line,38+i*(scale*6+2),scale,'#ffffff',true));
       }else center('EMPTY',46,2,'#56656e');
       for(const [id,[x,label]] of Object.entries(PADS)){
         const on=aim===id;

@@ -16,7 +16,7 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `mesh.js` | 16³ chunk meshes: visible faces, greedy merging, corner shading, per-voxel speckle |
 | `raycast.js` | DDA ray from the eye: cell, face normal, material, distance |
 | `collide.js` | ground, walls, ceiling and wading depth for `createRoomWalker` |
-| `pixeltext.js` | a 3x5 pixel font for signs (`keepCase` for element symbols: CO is not Co) |
+| `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
 ## Bonds and grip
 
