@@ -44,6 +44,15 @@ export const exitStones=()=>Array.from({length:7},(_,i)=>{const a=Math.PI/2+(i+.
   const back=Math.sin(a)<0;   // the far stones stand tall, the near ones stay low so you can see in
   return {x:MEADOW.exit[0]+.5+Math.cos(a)*.95,z:MEADOW.exit[1]+.5+Math.sin(a)*.95,rad:.09,r:a*3,s:back?.42+(i%3)*.04:.3,h:back?3:1.5}});
 
+// Bake the meadow's trees and rocks ahead of time (from the floor before), one at a time in idle time, so they are
+// standing when you arrive instead of their stand-ins. The bakes are cached, so calling this again costs nothing.
+const PROP_IDS=['fir0','fir1','fir2','bigrock0','bigrock1','bigmoss0','boulder0','mossrock0','mossrock1','shrub0','shrub1','slab0'];
+let warming=null;
+export function warmMeadow(){
+  const idle=()=>new Promise(done=>window.requestIdleCallback?requestIdleCallback(done,{timeout:2000}):setTimeout(done,200));
+  return warming||=(async()=>{for(const id of PROP_IDS){await idle();await stillwoodProp(id).catch(e=>console.warn('meadow prop',id,e))}})();
+}
+
 /* ---------- the mesh ---------- */
 const col=h=>new THREE.Color(h);
 function terrain(M){

@@ -1,7 +1,7 @@
 // Floor type 'meadow' (the High Meadow; the scenery lives in src/meadow.js). A rest stop under open sky: nothing hunts here, the way
 // down and all three shards are in sight from the start, and you choose when to leave. See src/floors/index.js for the hook list.
 import * as THREE from 'three';
-import {MEADOW,meadowData,meadowHeight,meadowScatter,exitStones,buildMeadow,disposeMeadow} from '../meadow.js';
+import {MEADOW,meadowData,meadowHeight,meadowScatter,exitStones,buildMeadow,disposeMeadow,warmMeadow} from '../meadow.js';
 
 const HAZE=new THREE.Color(MEADOW.sky);
 const DAY_AIR={amb:[0.5,0.53,0.56],fog:HAZE.toArray(),density:0.015};
@@ -38,6 +38,7 @@ export default {
   sky:HAZE,
   air:()=>DAY_AIR,             // its own light and haze
   daylight:{torch:0.12},       // daylight: the torch is faint, and glows are drawn solid so they do not wash out
+  warmNext(){warmMeadow()},        // the trees and rocks, baked while you are still on the floor above
   mesh:(F,c)=>F.meadow?buildMeadow(F,c):undefined,
   ownsMesh:mesh=>!!mesh.userData.meadow,
   disposeMesh:disposeMeadow,
