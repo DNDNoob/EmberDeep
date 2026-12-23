@@ -23,6 +23,8 @@ import {BLOCK,cavity,buildable,connected,stats,melting,burning,trim,layOut,wear,
 import {biteAt,reachOf,wearOf} from '../voxel/tools.js';
 import {SET_TIME,QUENCH_TIME,bake,takes,castsInto,room,fillPart,pour,strain,fillLook,knockOut,isMoldShape,quenchCracks} from '../voxel/mold.js';
 import {POUCH_PAGE} from '../assets/voxel-made.js';
+import {hourAt,skyAt,sunStrength} from '../voxel/daylight.js';
+import {weep} from '../voxel/water.js';
 import {clamp} from '../lib/math.js';
 import {ASSETS} from '../assets/index.js';
 import * as mats from '../lib/materials.js';
@@ -50,13 +52,16 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     extra:(x,y,z)=>SOLIDS.some(s=>Math.abs(x-s.p.x)<s.hw-0.25&&Math.abs(z-s.p.z)<s.hd-0.25&&y<GROUND+s.h)});
   const pieces=new Map();   // falling body -> its mesh
   const prevBg=scene.background,prevFog=scene.fog;
-  scene.background=new THREE.Color(0x93c6ee);scene.fog=new THREE.Fog(0x93c6ee,22,60);
+  scene.background=new THREE.Color(0xacd2f0);scene.fog=new THREE.Fog(0xacd2f0,22,60);
   const chunks=createChunkRenderer(G,group);chunks.all();
-  group.add(new THREE.HemisphereLight(0xd4e9ff,0x9a8260,1.45));
+  const sky=ASSETS['voxel-sky'].build();group.add(sky);
+  const hemi=new THREE.HemisphereLight(0xd4e9ff,0x9a8260,1.45);group.add(hemi);
   const sun=new THREE.DirectionalLight(0xfff0cc,1.9);sun.position.set(7,14,5);group.add(sun);
   const bounce=new THREE.DirectionalLight(0xcfe0ff,0.85);bounce.position.set(-8,5,-6);group.add(bounce);   // so the walls facing away from the sun are not black
   const fireLight=new THREE.PointLight(0xff7a22,7,4.5,2);fireLight.position.set(LAYOUT.forge.x,GROUND+0.9,LAYOUT.forge.z);group.add(fireLight);
   const doorLamp=new THREE.PointLight(0xffc56a,5,5,2);doorLamp.position.set(LAYOUT.exit.x,GROUND+2.1,LAYOUT.exit.z+0.6);group.add(doorLamp);
+  // one more lamp, carried to whatever else glows: a melt in your hand or lying by, a fire out in the valley (always there, dark until needed)
+  const glowLamp=new THREE.PointLight(0xff8a30,0,6,2);group.add(glowLamp);
 
   const bench=ASSETS['voxel-workbench'].build();bench.position.set(LAYOUT.bench.x,GROUND,LAYOUT.bench.z);group.add(bench);
   const table=ASSETS['voxel-element-table'].build();table.position.set(LAYOUT.table.x,GROUND,LAYOUT.table.z);table.rotation.y=-Math.PI/2;group.add(table);
@@ -190,10 +195,13 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
       const n=Math.floor(melt.amount*HANDFUL/vs**3+1e-6);
       if(melt.t<0.4&&n)fling(at,v,melt.molten,n,THROWN,0.9,Math.min(14,n),()=>pack.add(melt.name,melt.amount));else pack.add(melt.name,melt.amount);
     }
+    drain(obj);
     if(!obj.fill)return;
-    const {name,amount}=obj.fill,n=Math.round(amount*HANDFUL/vs**3);
+    const {name,amount}=obj.fill,n=Math.floor(amount*HANDFUL/vs**3+1e-6);
     obj.fill=null;
-    if(n)fling(at,v,name,n,THROWN,0.9,Math.min(14,n),()=>{obj.fill={name,amount}});
+    // whole voxels pour out; the last dregs go back in the pouch
+    pack.add(name,Math.max(0,amount-handfuls(n)));
+    if(n)fling(at,v,name,n,THROWN,0.9,Math.min(14,n),()=>{obj.fill={name,amount:handfuls(n)}});
   };
   const breakObject=(obj,at)=>{
     const s=statsOf(obj);
@@ -218,7 +226,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     if(share.myThrown())return false;
     const s=statsOf(obj),hit=raycast(G,eyeAt(),look(),2.4);
     // looking at the top of something close by: set it down there. Otherwise it flies.
-    if(hit&&hit.normal[1]>0&&(obj.mold||obj.part)){   // molds and castings stand as they are, to be picked up again
+    if(hit&&hit.normal[1]>0&&(obj.mold||obj.part||s.holds)){   // molds, castings and vessels stand as they are, to be picked up again
       if(S.down.length>=6){o.snd('voxelStone');return false}
       pack.dropObject(obj);setDown(obj,hit.point,S.yaw);o.snd('voxelPlace');
       return true;
@@ -479,6 +487,87 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     }
   };
 
+  /* ---------- day and night ---------- */
+  const glowAt=new THREE.Vector3(),want=new THREE.Vector3();
+  let glowScan=0,glowFire=null;
+  // the glowing thing nearest the eye: in my hand, set down, or burning in the valley
+  const glowing=dt=>{
+    const eye=eyeAt(),obj=held();
+    if(obj&&(obj.burning||obj.mold?.fill&&fillLook(obj.mold.fill).glow))return{p:tipOf(obj),k:obj.burning?0.7:1};
+    for(const i of S.down)if(i.obj.burning||i.obj.mold?.fill&&fillLook(i.obj.mold.fill).glow)return{p:[i.pos[0],i.pos[1]+0.3,i.pos[2]],k:1};
+    if((glowScan-=dt)<=0){
+      glowScan=0.4;glowFire=null;
+      let best=81,n=G.active.length,step=Math.max(1,n>>9);
+      for(let k=0;k<n;k+=step){
+        const i=G.active[k],id=G.ids[i];
+        if(!id||!MATERIALS[id].glow)continue;
+        const p=G.center(...G.xyz(i)),d=(p[0]-eye[0])**2+(p[1]-eye[1])**2+(p[2]-eye[2])**2;
+        if(d<best){best=d;glowFire={p:[p[0],p[1]+0.35,p[2]],k:1}}
+      }
+    }
+    return glowFire;
+  };
+  const daylight=dt=>{
+    const q=skyAt(hourAt(share.clock));
+    S.clock=share.clock;S.sky=q;
+    scene.background.setHex(q.horizon);scene.fog.color.setHex(q.horizon);
+    sky.position.copy(cam.position);sky.userData.pose(S.t,{sky:q});
+    hemi.color.setHex(q.hemiSky);hemi.groundColor.setHex(q.hemiGround);hemi.intensity=q.hemiInt;
+    sun.color.setHex(q.lightColor);sun.intensity=q.lightInt;sun.position.set(q.lightDir[0]*18,q.lightDir[1]*18,q.lightDir[2]*18);
+    bounce.intensity=q.fillInt;bounce.position.set(-q.lightDir[0]*10,5,-q.lightDir[2]*10);
+    // the fires are what you see by at night
+    const flicker=1+Math.sin(S.t*11)*0.07+Math.sin(S.t*27)*0.05;
+    fireLight.intensity=(7+q.night*9)*flicker;fireLight.distance=4.5+q.night*4;
+    doorLamp.intensity=5+q.night*5;doorLamp.distance=5+q.night*2;
+    const g=glowing(dt),k=Math.min(1,dt*8);
+    if(g){want.set(...g.p);if(glowAt.lengthSq()===0||glowLamp.intensity<0.1)glowAt.copy(want);else glowAt.lerp(want,k);glowLamp.position.copy(glowAt)}
+    glowLamp.intensity+=((g?(2+q.night*7)*g.k*flicker:0)-glowLamp.intensity)*k;
+  };
+
+  /* ---------- water in a made thing: out through its walls, and off in the sun ---------- */
+  const open=p=>{
+    const [x,y,z]=G.cellOf(...p);
+    for(let v=Math.max(0,y+1);v<G.sy;v++){const id=G.get(x,v,z);if(id&&MATERIALS[id].phase!=='gas')return false}
+    return true;
+  };
+  const handfuls=n=>n*vs**3/HANDFUL;
+  // what has leaked out and does not yet make a whole voxel goes back to the pouch when the vessel is emptied some other way
+  const drain=obj=>{if(obj.seep){pack.add(obj.seep.name,obj.seep.h);obj.seep=null}};
+  // one vessel for dt seconds. `at`: where it drips from. Returns true when an unfired one has had all it can take.
+  const tendCup=(obj,dt,at)=>{
+    if(!obj.fill&&!obj.soak)return false;
+    // another liquid has been poured in since the last drips: those go back to the pouch
+    if(obj.fill&&obj.seep&&obj.seep.name!==obj.fill.name)drain(obj);
+    const r=weep(obj,dt,{inside:hollowOf(obj),per:handfuls(1),sun:open(at)?sunStrength(share.clock):0});
+    if(r.slump)return true;
+    if(r.out>0){
+      const id=MAT[r.name];
+      // a bead of it now and then, the faster the leak the more often; a whole voxel once enough has gathered
+      if((obj.drip=(obj.drip??0.5)-dt*Math.min(6,r.out/dt*220))<=0){obj.drip=1;chip(at,id,1,0.15);o.snd('voxelDrip',{v:0.5})}
+      if(r.voxels)fling(at,[0,-0.2,0],r.name,r.voxels,THROWN,0.15,1,()=>pack.add(r.name,handfuls(r.voxels)));
+    }
+    return false;
+  };
+  const hollows=new WeakMap();
+  const hollowOf=obj=>{let h=hollows.get(obj);if(!h||h.n!==obj.cells.size)hollows.set(obj,h={n:obj.cells.size,list:cavity(obj.cells)});return h.list};
+  // unfired clay that has stood full too long: it turns to mud where it is, and lets go of everything
+  const slump=(obj,at)=>{
+    for(const [k,name] of obj.cells)if(name==='clay')obj.cells.set(k,'mud');
+    obj.mold=null;spill(obj,at,[0,0.3,0]);scatter(obj.cells,at,0.7);
+    o.snd('voxelSplat');o.rumble?.(120,0.4,0.3);
+  };
+  const tendCups=dt=>{
+    const obj=held();
+    if(obj){
+      const tip=tipOf(obj);
+      if(tendCup(obj,dt,[tip[0],tip[1]-0.12,tip[2]])){slump(obj,tip);pack.dropObject(obj)}
+    }
+    for(const item of [...S.down]){
+      const at=[item.pos[0],item.pos[1]+0.06,item.pos[2]];
+      if(tendCup(item.obj,dt,at)){yieldDown(item.id);slump(item.obj,[at[0],at[1]+0.1,at[2]])}
+    }
+  };
+
   const drawFlying=()=>{
     bits.count=flying.length;
     flying.forEach((f,i)=>{mtx.makeTranslation(...f.p);bits.setMatrixAt(i,mtx);bits.setColorAt(i,tint.setHex(f.color))});
@@ -553,7 +642,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   // what is in a thing, as it goes to the others
   const heldLook=obj=>{
     const melt=obj.mold?.fill;
-    if(!melt)return{l:obj.fill};
+    if(!melt)return{l:obj.fill&&{name:obj.fill.name,amount:Math.ceil(obj.fill.amount*100)/100}};
     const look=fillLook(melt);
     return{l:{name:look.name,amount:melt.amount},g:look.glow};
   };
@@ -720,11 +809,12 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
   };
   S.voxNet=(m,from)=>share.receive(m,from);
   S.stale=()=>vs!==wantedSize();
+  S.drain=drain;
   const step=dt=>{
     S.thudT-=dt;
     for(const e of share.update(dt,party()))tell(e);
     temper(dt);
-    if(!A.watching)tendMolds(dt);
+    if(!A.watching){tendMolds(dt);tendCups(dt)}
     fell();
     if(sim.burning>0){S.crackleT-=dt;if(S.crackleT<=0){S.crackleT=0.4;o.snd('voxelCrackle',{v:Math.min(1,0.35+sim.burning/80)})}}
     drawFlying();
@@ -781,6 +871,7 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     o.hud(A.watching?'<small>'+(A.label||'')+'</small>':touchButtons());
     cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);
     cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
+    daylight(dt);
     chunks.update(o.low?4:6,cam.position);
     board();
     // in your hands: the made thing, or the heap of what is selected; the open pouch hides both

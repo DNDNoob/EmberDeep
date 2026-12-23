@@ -15,9 +15,11 @@ import {solutionOf} from './chem/rules.js';
 import {COMPOUNDS} from './chem/compounds.js';
 import {ELEMENT} from './chem/elements.js';
 import {createOps,flagsFor} from './ops.js';
+import {sunStrength} from './daylight.js';
 import {clamp} from '../lib/math.js';
 
 export const BATCH_EVERY=0.125;          // seconds between batches
+const TIME_EVERY=4;                      // at least this often a follower hears what time it is
 export const BATCH_BYTES=2200;           // of packed cells in one batch; the rest waits for the next
 export const LAND_BYTES=9000;            // ...except that what a landed piece left behind goes first, in up to this much at once
 const PART_BYTES=9000,MAX_PACKED=60000;  // one part of a snapshot; the longest packed string that is read at all
@@ -134,7 +136,11 @@ export function packObject(obj){
   if(obj.part)e.pt=1;
   if(obj.broken)e.bk=1;
   if(obj.burning)e.bn=1;
-  if(obj.fill)e.fi={name:obj.fill.name,amount:obj.fill.amount};
+  // (to hundredths: a leaking cup would otherwise be news every frame)
+  const some=f=>({name:f.name,amount:Math.floor(f.amount*100)/100});
+  if(obj.fill)e.fi=some(obj.fill);
+  if(obj.seep)e.sp=some({name:obj.seep.name,amount:obj.seep.h});
+  if(obj.soak)e.sk=Math.round(obj.soak);
   const m=obj.mold;
   if(m){
     e.md={f:m.fired?1:0,b:Math.round(m.baked),u:r3(m.uses),c:m.cavity,o:m.out};
@@ -149,6 +155,9 @@ export function unpackObject(e){
   if(!cells||!num(e.h))return null;
   const solid=solidFrom(e.o);
   const obj={cells,hits:clamp(e.h,0,1000),fill:fillFrom(e.fi),burning:!!e.bn,...(solid.size?{solid}:{}),...(e.pt?{part:true}:{}),...(e.bk?{broken:true}:{})};
+  const sp=fillFrom(e.sp);
+  if(sp)obj.seep={name:sp.name,h:sp.amount};
+  if(num(e.sk))obj.soak=clamp(e.sk,0,60);
   if(e.md){
     const d=e.md,cavity=spots(d.c),out=spots(d.o);
     if(!cavity||!out||cavity.length!==out.length||!num(d.u)||!num(d.b))return null;
@@ -175,7 +184,10 @@ function downFrom(list){
 // set down with that number (taken up and gone from the ground) / where it lies.
 export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()=>'me',send=()=>{},people=()=>[],own={}}){
   const base=G.ids.slice(),vs=G.vs;
-  const S={mode:'solo',lead:null,synced:false,alone:false,holds:new Map(),listeners:new Map(),sent:{bytes:0,messages:0},time:0};
+  // clock: seconds since this valley's morning (daylight.js); whoever leads the visit owns it
+  const S={mode:'solo',lead:null,synced:false,alone:false,holds:new Map(),listeners:new Map(),sent:{bytes:0,messages:0},time:0,clock:0};
+  let toldAt=0;
+  const hearTime=m=>{if(num(m.tm)&&m.tm>=0&&m.tm<1e8)S.clock=m.tm};
   const mail=new Map();   // player -> {give:[[name,handfuls]],ach:[id]} owed to someone else
   const mailFor=who=>{let m=mail.get(who);if(!m)mail.set(who,m={give:[],ach:[]});return m};
   const give=(who,name,h)=>{
@@ -399,8 +411,9 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     }
     if(fx.length)msg.fx=fx.slice(0,60);
     if(sim.burning>0)msg.bn=sim.burning;
-    if(msg.c===undefined&&!msg.bs&&!msg.b&&!msg.be&&!msg.fx&&(msg.bn||0)===lastBurn)return false;
-    lastBurn=msg.bn||0;
+    // the time of day goes with whatever is said, and by itself every few seconds
+    if(msg.c===undefined&&!msg.bs&&!msg.b&&!msg.be&&!msg.fx&&(msg.bn||0)===lastBurn&&S.time-toldAt<TIME_EVERY)return false;
+    lastBurn=msg.bn||0;msg.tm=+S.clock.toFixed(2);toldAt=S.time;
     for(const id of S.listeners.keys())emit(msg,id);
     return true;
   };
@@ -413,7 +426,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const list=[];
     for(let at=0;at<diff.length||!list.length;){
       const p=packCells(diff.slice(at,at+PART_BYTES),PART_BYTES);
-      list.push({d:p.d,c:p.c});at+=p.used;
+      list.push({d:p.d,c:p.c,tm:+S.clock.toFixed(2)});at+=p.used;
       if(!p.used)break;
     }
     for(const b of bodies.list)announced.set(b.id,b);
@@ -492,7 +505,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     bodies.list=[];ops.flying.length=0;G.loosened.length=0;removed=[];
     for(const s of Array.isArray(m.bs)?m.bs.slice(0,24):[])addBody(s);
     if(int(m.bn,0,1e7))sim.burning=m.bn;
-    parts=null;synced();
+    parts=null;hearTime(m);synced();
   };
   const onBatch=m=>{
     if(!S.synced)return;
@@ -501,7 +514,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(Array.isArray(m.b))for(const e of m.b.slice(0,24))moveBody(e);
     if(Array.isArray(m.be))for(const id of m.be.slice(0,48))endBody(id);
     sim.burning=int(m.bn,0,1e7)?m.bn:0;
-    present(m.fx);pouch(m);
+    hearTime(m);present(m.fx);pouch(m);
   };
   const onAck=m=>{
     const p=pending.get(m.a);
@@ -612,7 +625,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
   // Returns what to show and hear: ['dig'|'toss'|'chip'|'land'|'break'|'hiss'|'body'|'ach', ...]
   S.update=(dt,next)=>{
     info={members:new Set(),poses:new Map(),...next};
-    S.time+=dt;
+    S.time+=dt;S.clock+=dt;
     role();
     for(const id of S.holds.keys())if(!info.members.has(id))S.holds.delete(id);
     if(S.mode==='follow'){
@@ -624,6 +637,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
       }else if((pingAt-=dt)<=0){pingAt=PING_EVERY;emit({op:'ping'},S.lead)}
     }
     if(S.simulates()){
+      sim.sun=sunStrength(S.clock);
       sim.update(dt);
       if(!ops.felledBy())bodies.cutter=null;   // a tree felled a moment ago falls away from whoever cut it
       bodies.step(dt);

@@ -9,6 +9,7 @@ export const VOXEL={
   voxelLeaf:[n(0.14,0.13,5200,0.8),n(0.08,0.08,2600,1,0.04)],
   voxelSplash:[n(0.25,0.22,1100,0.7),n(0.2,0.12,3400,1,0.05),t(420,0.12,'sine',0.06,0,-250)],
   voxelSplat:[n(0.1,0.26,240,1.2),t(110,0.1,'sine',0.1,0,-40)],
+  voxelDrip:({tone},{v=1}={})=>{tone(820+Math.random()*420,0.05,'sine',0.05*v,0,-380)},
   voxelThrow:[n(0.16,0.1,900,0.8)],
   voxelCrackle:({noise},{v=1}={})=>{for(let i=0;i<4;i++)noise(0.03,(0.05+Math.random()*0.09)*v,1800+Math.random()*3000,3,Math.random()*0.45)},
   voxelHiss:[n(0.5,0.18,5600,0.7)],

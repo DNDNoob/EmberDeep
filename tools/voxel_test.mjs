@@ -19,6 +19,8 @@ import {isMoldShape,newMold,bake,takes,castsInto,pour,strain,room,knockOut,FIRE_
 import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,wear,STARTERS,snap,cellAt,itemName} from '../src/voxel/objects.js';
 import {quenchCracks,SET_TIME,QUENCH_TIME} from '../src/voxel/mold.js';
 import {createOps} from '../src/voxel/ops.js';
+import {porosity,weep,SEEP_MIN,SOFTEN} from '../src/voxel/water.js';
+import {DAY,hourAt,clockAt,sunStrength,skyAt} from '../src/voxel/daylight.js';
 
 const VS=0.25;
 const near=(a,b,what)=>assert.ok(Math.abs(a-b)<1e-6,what+': '+a+' vs '+b);
@@ -939,6 +941,127 @@ test('a dig gives twice the clay, never from clay a player put down; the bank ho
   ops.carve('dug',G.center(10,1,10),0.6,Infinity);ops.carve('set',G.center(20,1,20),0.6,Infinity);
   near(got.dug,2*4*VS**3/HANDFUL,'twice');near(got.set,4*VS**3/HANDFUL,'once');
 });
+
+/* ---------- water: what lets it through, drying, day and night ---------- */
+const bowl=name=>({cells:starter('bowl',name),fill:{name:'water',amount:cavity(starter('bowl',name)).length*BLOCK.handfuls},seep:null,soak:0});
+const PER=VS*VS*VS/HANDFUL;
+// seconds until a full bowl of `name` is empty (or slumps), and the voxels of water that came out of it
+const drainTime=(name,sun=0,per=0.125**3/HANDFUL)=>{
+  const o=bowl(name),inside=cavity(o.cells),full=o.fill.amount;
+  let t=0,voxels=0;
+  for(;t<3600&&o.fill;t+=0.1){
+    const r=weep(o,0.1,{inside,per,sun});voxels+=r.voxels;
+    if(r.slump)return{t,voxels,slump:true,left:o.fill.amount,full,pool:o.seep.h};
+  }
+  return{t:o.fill?Infinity:t,voxels,left:o.fill?o.fill.amount:0,full,pool:o.seep?.h||0};
+};
+const leakTimes={};
+test('porosity follows from what a thing is: metal and glass none, stone almost none, wood and fired clay slow, clay, soil and leaf fast',()=>{
+  const p=n=>porosity(MAT[n]);
+  for(const n of ['iron','copper','bronze','steel','tin','glass','porcelain','obsidian','ice','bedrock','firebrick','water'])assert.equal(p(n),0,n);
+  for(const n of ['stone','granite','limestone'])assert.ok(p(n)>0&&p(n)<SEEP_MIN,n+' '+p(n));
+  for(const n of ['wood','terracotta'])assert.ok(p(n)>=SEEP_MIN&&p(n)<0.06,n);
+  assert.ok(p('clay')>4*p('terracotta'));
+  for(const n of ['sand','dirt','grass','leaf','gravel'])assert.ok(p(n)>0.5,n);
+});
+test('glass and iron keep their water; wood and fired clay lose it slowly, unfired clay fast, and none of it is lost on the way down',()=>{
+  const per=0.125**3/HANDFUL;
+  for(const n of ['glass','iron','terracotta','wood','clay','leaf','stone']){
+    const r=drainTime(n);leakTimes[n]=r.slump?'slumps at '+r.t.toFixed(0)+' s ('+(100*r.left/r.full).toFixed(0)+'% left)':r.t===Infinity?'never':r.t.toFixed(0)+' s';
+    near(r.voxels*per+r.pool+r.left,r.full,n+' conserved');
+  }
+  assert.equal(drainTime('glass').voxels+drainTime('iron').voxels,0);
+  for(const n of ['wood','terracotta']){const t=drainTime(n).t;assert.ok(t>120&&t<480,n+' '+t)}
+  const clay=drainTime('clay');assert.ok(clay.slump&&clay.t<=SOFTEN+1&&clay.left<clay.full*0.6,'unfired clay: '+clay.t+' '+clay.left);
+  assert.ok(drainTime('leaf').t<20);assert.ok(drainTime('stone').t>1200);
+  // a cup in the noon sun loses very little
+  const cup=drainTime('glass',1);assert.ok(cup.t>600,'a glass of water at noon lasts '+cup.t);
+});
+
+// a valley floor to pour things on, under an open sky, with the sun up
+const yard=()=>{const G=world();G.fill(0,1,0,32,3,32,MAT.stone);G.recount();return G};
+const seconds=(sim,s)=>{for(let i=0;i<s*10;i++)sim.update(0.1);sim.events.length=0};
+// a shallow tray of water in the yard: stone rim, `deep` voxels of `name`
+const tray=(G,x0,name,deep=2)=>{
+  put(G,x0,3,10,x0+6,3+deep,16,'stone');put(G,x0+1,3,11,x0+5,3+deep,15,name);
+};
+test('a puddle dries by day and not at night, nor under a roof',()=>{
+  const G=yard(),sim=createSim(G,{seed:11});
+  tray(G,2,'water');tray(G,20,'water');put(G,19,9,9,27,10,17,'stone',0);
+  const n=()=>tally(G,'water');
+  seconds(sim,3);assert.equal(n(),64);
+  sim.sun=0;seconds(sim,300);assert.equal(n(),64,'night');
+  sim.sun=1;seconds(sim,400);
+  assert.equal(n(),32,'the open one is gone, the roofed one is not');
+  assert.equal(sim.pending(),0,'and the world is asleep');assert.equal(sim.damp.size<=32,true);
+});
+let dryTimes=null;
+test('noon dries faster than morning, and a fire close by faster still',()=>{
+  // (each is the average of a few trays: one voxel at a time is luck)
+  const time=(sun,fire)=>[12,21,30,39,48].reduce((sum,seed)=>{
+    const G=yard(),sim=createSim(G,{seed});tray(G,2,'water');
+    if(fire)put(G,8,3,11,9,4,15,'forgeBed');
+    sim.sun=sun;let t=0;while(tally(G,'water')&&t<3000){seconds(sim,5);t+=5}
+    return sum+t/5;
+  },0);
+  const noon=time(1,false),morning=time(sunStrength(0),false),hot=time(1,true);
+  dryTimes={noon,morning,hot};
+  assert.ok(noon<morning&&hot<noon,JSON.stringify(dryTimes));assert.ok(noon<300&&noon>30,'noon '+noon);
+});
+test('brine leaves its salt; mud dries to dirt and wet sand to sand; a pond keeps its water',()=>{
+  const G=yard(),sim=createSim(G,{seed:13});sim.sun=1;
+  tray(G,2,'brine',1);put(G,12,3,10,16,4,14,'mud');put(G,20,3,10,24,4,14,'wetSand');
+  // a shelf of water one voxel deep, running into a deeper well
+  put(G,2,3,22,3,6,30,'stone');put(G,12,3,22,13,6,30,'stone');put(G,3,3,22,12,6,23,'stone');put(G,3,3,29,12,6,30,'stone');
+  put(G,3,3,23,6,5,29,'stone');put(G,3,5,23,6,6,29,'water');put(G,6,3,23,12,6,29,'water');
+  const deep=tally(G,'water');
+  seconds(sim,900);
+  assert.equal(tally(G,'brine'),0);assert.equal(tally(G,'salt'),16,'all its salt');
+  assert.equal(tally(G,'mud'),0);assert.equal(tally(G,'dirt'),16);
+  assert.equal(tally(G,'wetSand'),0);assert.equal(tally(G,'sand'),16);
+  assert.equal(tally(G,'water'),deep,'the sheet is fed by its deep end');
+});
+test('standing water passes slowly through porous solids and not through tight ones, without keeping the world awake',()=>{
+  const through=floor=>{
+    const G=world(),sim=createSim(G,{seed:14});
+    // a box open at the top, its floor held up over an air space
+    put(G,8,1,8,14,5,14,'stone');put(G,9,1,9,13,4,13,'air');put(G,9,4,9,13,5,13,floor);put(G,8,5,8,14,7,14,'stone');put(G,9,5,9,13,7,13,'air');
+    put(G,9,5,9,13,6,13,'water');
+    seconds(sim,5);const early=tally(G,'water');
+    seconds(sim,240);
+    let below=0;for(let y=1;y<4;y++)for(let z=9;z<13;z++)for(let x=9;x<13;x++)if(G.get(x,y,z)===MAT.water)below++;
+    assert.equal(tally(G,'water'),early,floor+': none lost');assert.equal(sim.pending(),0,floor+': settled');
+    return below;
+  };
+  assert.equal(through('wood'),16,'through wood');assert.equal(through('terracotta'),16,'through fired clay');
+  assert.equal(through('stone'),0,'not through stone');assert.equal(through('iron'),0);assert.equal(through('glass'),0);
+});
+test('the valley\'s pond keeps its level through three days, and the world sleeps',()=>{
+  for(const vs of [0.25,0.125,0.1]){
+    const G=buildValley(vs,7),sim=createSim(G,{seed:7}),water=tally(G,'water'),before=G.ids.slice();
+    // wake the whole pond, so the sun gets its look at it
+    for(let i=0;i<G.n;i++)if(G.ids[i]===MAT.water)G.push(i);
+    seconds(sim,3);
+    assert.ok(sim.damp.size>0);
+    for(let t=0;t<3*DAY;t+=2){sim.sun=sunStrength(t);sim.update(1);sim.update(1)}
+    assert.equal(tally(G,'water'),water,vs+': the pond');
+    assert.ok(G.ids.every((v,i)=>v===before[i]),vs+': nothing drained or dried');
+    assert.equal(sim.pending(),0,vs+': settled');
+  }
+});
+test('the clock starts in the morning, has one night a day, and the sky keeps to its limits',()=>{
+  assert.equal(hourAt(0),8);assert.equal(hourAt(DAY),8);assert.ok(sunStrength(0)>0.3);
+  near(hourAt(clockAt(19)),19,'clockAt');
+  let dark=0;for(let t=0;t<DAY;t++)if(sunStrength(t)===0)dark++;
+  assert.ok(dark>DAY*0.3&&dark<DAY*0.5,'night lasts '+dark+' s of '+DAY);
+  for(let h=0;h<24;h+=0.25){
+    const q=skyAt(h);
+    assert.ok(q.lightInt>=0&&q.hemiInt>=0.9&&q.stars>=0&&q.stars<=1&&Math.abs(Math.hypot(...q.lightDir)-1)<1e-6,'hour '+h);
+    assert.ok(q.sun||q.moon,'something in the sky at '+h);
+  }
+  assert.ok(skyAt(0).stars===1&&skyAt(12).stars===0);
+});
+console.log('leak times, a full bowl (1.1 handfuls) at 0.125 m:',leakTimes,'\ndrying a 4x4x2 tray (s):',dryTimes);
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----
 console.log('\nvoxel size | grid | build ms | full mesh ms | quads | sim ms/frame avg (max) | remesh ms/frame avg (max) | chunks/frame');
