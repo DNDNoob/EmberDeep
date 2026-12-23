@@ -15,6 +15,7 @@ if(!isMainThread){
   const {combine}=await import('../src/voxel/chem/combine.js');
   const {buildValley,createPack,SOLIDS,GROUND,HANDFUL}=await import('../src/pixel-valley.js');
   const {mulberry32}=await import('../src/lib/rng.js');
+  const {starter}=await import('../src/voxel/objects.js');
   const {id,scramble}=workerData;
   for(const atoms of scramble)combine(atoms);
   const G=buildValley(VS,SD),sim=createSim(G,{seed:SD,budget:9000}),bodies=createBodies(G,{seed:SD}),pack=createPack(),rng=mulberry32(SD);
@@ -24,6 +25,7 @@ if(!isMainThread){
   const share=createShare({G,sim,bodies,handful:HANDFUL,sd:SD,rng,solids:SOLIDS,ground:GROUND,me:()=>id,
     people:()=>[me,...[...others.values()].map(e=>e.pose)],send:(m,to)=>{bytesTo[to]=(bytesTo[to]||0)+JSON.stringify({k:'vox',...m}).length;outbox.push([to,m])},own:{give:(n,h)=>pack.add(n,h)}});
   const eye=()=>[me[0],me[1]+1.6,me[2]];
+  let cup=null,returned=0;
   const act=(a,ctl)=>share.act({...a,e:eye()},ctl);
   const hash=()=>{
     const names=new Map();
@@ -50,6 +52,15 @@ if(!isMainThread){
       act({t:'fling',from,v,m:name,n,fl,sp,parts:Math.min(14,n)},{undo:()=>pack.add(name,vol)});
       return{};
     },
+    // a made thing: set down on a cell, or thrown; and a cup to scoop with
+    object:({how,shape,mat,base,from,v})=>{
+      const obj={cells:starter(shape,mat),fill:null,burning:false},at=base&&G.center(...base);
+      if(how==='lay')act({t:'lay',obj,base,yaw:0,at},{undo:()=>returned++});
+      else act({t:'throw',obj,from,v,yaw:0},{undo:()=>returned++});
+      return{blocks:obj.cells.size,returned};
+    },
+    scoop:({p,n})=>{cup={name:null,n:0};act({t:'scoop',p,m:'water',n},{done:r=>{cup={name:'water',n:r.n}},undo:()=>returned++});return{}},
+    state:()=>({cup,returned,flying:!!share.myThrown()}),
     compound:({atoms})=>{const r=combine(atoms);return{name:r.name,id:r.id}},
     digest:()=>({hash:hash(),census:census(),mode:share.mode,listeners:share.listeners.size,pending:sim.pending(),lead:share.lead}),
     cells:({box})=>{const out={};const a=G.cellOf(...box[0]),b=G.cellOf(...box[1]);
@@ -198,6 +209,32 @@ if(!isMainThread){
     assert.ok(C.synced,'C has the world');
     report.push(['joining snapshot',(await sent('A','C')/1024).toFixed(1)+' KB once']);
     await same('late join');
+  });
+
+  await step('a made thing set down or thrown by a follower is the same for everyone, and a scoop comes out of the one pond',async()=>{
+    stand(B,0,7.5);await tick(10);
+    const c0=(await same('before')).census;
+    const hit=await B.call('find',{x:0,z:6});
+    const {blocks}=await B.call('object',{how:'lay',shape:'blade',mat:'iron',base:[hit.c[0],hit.c[1]+1,hit.c[2]]});
+    await settle();
+    const c1=(await same('set down')).census,h=(await B.call('pack')).supplies.iron||0;
+    assert.ok(c1.iron>0,'iron lies there ('+c1.iron+')');
+    assert.ok(Math.abs(voxels(h)+c1.iron-(c0.iron||0)-voxels(blocks/16))<1e-6,'the voxels and what went back to the pouch add up to the blade');
+    await B.call('object',{how:'throw',shape:'club',mat:'wood',from:[0,4.4,7],v:[0,2,-4]});
+    await tick(8);
+    assert.ok((await B.call('state')).flying,'the club is in the air');
+    await settle();await tick(20);
+    assert.ok(!(await B.call('state')).flying,'and has landed');
+    assert.ok((await same('thrown')).census.wood>c1.wood,'and lies where it fell');
+    stand(B,2.4,-3.6);await tick(10);
+    const w0=(await A.call('digest')).census.water;
+    const surface=await B.call('find',{x:3.6,z:-3.6,names:['water']});
+    await B.call('scoop',{p:surface.p,n:10});
+    await settle();
+    const s=await B.call('state');
+    assert.equal(s.cup.n,10,'ten voxels in the cup');
+    assert.equal((await same('scoop')).census.water,w0-10);
+    assert.equal(s.returned,0,'nothing was refused');
   });
 
   await step('a fallen player watching a friend sees the edits too, and is not one of the diggers',async()=>{

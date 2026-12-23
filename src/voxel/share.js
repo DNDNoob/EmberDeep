@@ -325,10 +325,9 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     G.write(x,y,z,id,flags,m.life?Math.round((m.life[0]+m.life[1])*5):0);
     G.temp[i]=m.temp;
   };
-  const dropBody=id=>{
-    bodies.list=bodies.list.filter(b=>!(b.remote&&b.hostId===id));
-    if(mine&&mine.bid===id)mine=null;
-  };
+  const dropBody=id=>{bodies.list=bodies.list.filter(b=>!(b.remote&&b.hostId===id))};
+  // the leader says a piece is gone: if it was my thrown thing, it has landed or burst
+  const endBody=id=>{dropBody(id);if(mine&&mine.bid===id)mine=null};
   const addBody=s=>{
     if(!s||!int(s.i,1,1e9)||!vec(s.p)||!vec(s.q,4,2)||bodies.list.length>=24)return;
     dropBody(s.i);
@@ -397,7 +396,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(m.c!==undefined)unpackCells(m,G.n,(i,id,flags)=>{if(!predicted.has(i))write(i,id,flags)});
     if(Array.isArray(m.bs))for(const s of m.bs.slice(0,24))addBody(s);
     if(Array.isArray(m.b))for(const e of m.b.slice(0,24))moveBody(e);
-    if(Array.isArray(m.be))for(const id of m.be.slice(0,48))dropBody(id);
+    if(Array.isArray(m.be))for(const id of m.be.slice(0,48))endBody(id);
     sim.burning=int(m.bn,0,1e7)?m.bn:0;
     present(m.fx);pouch(m);
   };
