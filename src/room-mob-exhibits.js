@@ -1,6 +1,25 @@
 import * as THREE from 'three';
-import {rangerModel} from './assets/characters.js';
-import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel} from './assets/creatures.js';
+import {islandAnimal} from './assets/island-life.js';
+import {islandBeast} from './assets/island-fauna.js';
+import {tropicalModel} from './assets/tropical.js';
+import {rangerModel,blockIslanderModel} from './assets/characters.js';
+import {gooseModel,mooseModel,beeModel,bunnyModel,fishModel,foxModel,frogModel,squirrelModel,honeyBearModel,queenBeeModel,rootwalkerModel,floodwardenModel} from './assets/creatures.js';
+import {nightThingModel} from './assets/hamlet.js';
+import {siegeGruntModel,siegeRunnerModel,siegeBruteModel,siegeGuardModel,siegeShieldModel,siegeShamanModel,siegeSapperModel,siegeBatModel,siegeMagmaModel,siegeMagletModel,
+  siegeWarlordModel,siegeArcherModel,siegeChampionModel} from './assets/siege.js';
+
+// [builder, case scale, height off the case floor]
+const SIEGE={siegeGrunt:[siegeGruntModel,1.1],siegeRunner:[siegeRunnerModel,1.1],siegeBrute:[siegeBruteModel,0.86],siegeGuard:[siegeGuardModel,1.05],
+  siegeShield:[siegeShieldModel,0.98],siegeShaman:[siegeShamanModel,0.78],siegeSapper:[siegeSapperModel,0.95],siegeBat:[siegeBatModel,0.72,-0.24],
+  siegeMagma:[slugPair,1],siegeWarlord:[siegeWarlordModel,0.62],siegeArcher:[siegeArcherModel,0.9],siegeChampion:[siegeChampionModel,0.66]};
+
+// the slug with one of the maglets it breaks into at its side
+function slugPair(){
+  const root=new THREE.Group(),slug=siegeMagmaModel(),small=siegeMagletModel();
+  slug.position.x=-0.14;small.position.set(0.44,0,0.3);small.rotation.y=-0.4;root.add(slug,small);
+  root.userData.pose=(time,o)=>{slug.userData.pose(time,o);small.userData.pose(time+0.4,o)};
+  return root;
+}
 
 const skinMat=color=>new THREE.MeshStandardMaterial({color,roughness:0.84});
 
@@ -104,34 +123,13 @@ function teenPack(){
   return root;
 }
 
-// The village night thing: the same blocky limbs as in hamlet.js, red eyes, a long jaw. Feet at y=0.
+// The village night thing, the catalog model (src/assets/hamlet.js), shrunk to the glass case. Feet at y=0.
 function nightThing(){
-  const root=new THREE.Group();
-  const box=new THREE.BoxGeometry(1,1,1);
-  const body=skinMat(0x2a2433),gore=skinMat(0x6a2030),eyeMat=new THREE.MeshBasicMaterial({color:0xff3344});
-  const arms=[];
-  for(const [s,h,y] of [[-1,0.85,1.15],[1,0.9,1.12]]){
-    const arm=new THREE.Group();arm.position.set(s*0.42,y+h/2,0.02);root.add(arm);
-    part(arm,box,body,0,-h/2,0,0.16,h,0.16);arms.push(arm);
-  }
-  for(const s of [-1,1])part(root,box,body,s*0.16,0.4,0,0.2,0.7,0.2);
-  part(root,box,body,0,1.15,0,0.55,0.7,0.36);
-  part(root,box,body,0,1.7,0.06,0.4,0.38,0.36);
-  const jaw=new THREE.Group();jaw.position.set(0.05,1.48,0.22);root.add(jaw);
-  part(jaw,box,body,0,0,0,0.28,0.12,0.22);
-  for(const s of [-1,1])part(root,box,eyeMat,s*0.1,1.74,0.24,0.08,0.08,0.06);
-  part(root,box,gore,0,1.32,0.19,0.3,0.1,0.02);
-  part(root,box,body,-0.12,1.95,0,0.1,0.28,0.1);
-  part(root,box,body,0.14,1.92,0.02,0.1,0.26,0.1);
-  root.scale.setScalar(0.68);
-  root.userData.pose=time=>{
-    const bob=Math.sin(time*8)*0.08;
-    arms[0].rotation.x=-bob;arms[1].rotation.x=bob;
-    jaw.rotation.x=0.1+0.2*Math.max(0,Math.sin(time*2.4));
-    const glow=0.8+0.3*Math.sin(time*3);
-    eyeMat.color.setRGB(1.2*glow,0.2*glow,0.28*glow);
-  };
-  return root;
+  const model=nightThingModel();
+  model.scale.setScalar(0.45);
+  model.position.y=0.065;
+  model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0});
+  return model;
 }
 
 function marched(model,scale,flying,lift=0){
@@ -141,13 +139,34 @@ function marched(model,scale,flying,lift=0){
   return model;
 }
 
+// the island's animals: a patch of sand with what washed up on it, and the animal in the air (or water) above
+function islandCase(id){
+  const root=new THREE.Group(),kind=id.slice(7),movers=[];
+  const sand=new THREE.Mesh(new THREE.CylinderGeometry(0.52,0.56,0.05,36),skinMat(0xcdb68c));sand.position.y=0.025;root.add(sand);
+  const lay=(what,seed,x,z,s)=>{const m=tropicalModel(what,{seed});m.position.set(x,0.05,z);m.scale.setScalar(s);root.add(m)};
+  if(kind==='butterfly')lay('hibiscus',2,0,0,0.42);else{lay('shell',2,-0.3,0.18,1.6);lay('starfish',1,0.27,0.24,0.8);lay('shell',5,0.12,-0.3,1.4);if(!/tern|macaw|bat|crab|fowl/.test(kind))lay('coral',3,-0.18,-0.2,0.5)}
+  const add=(k,seed,s,path,make=islandAnimal)=>{const m=make(k,{seed});m.scale.setScalar(s);root.add(m);movers.push([m,path])};
+  if(kind==='tern')add('tern',0,1.0,t=>[0,0.92+0.05*Math.sin(t*1.3),0,Math.sin(t*0.4)*0.5]);
+  else if(kind==='turtle')add('turtle',0,0.78,t=>[0,0.80+0.05*Math.sin(t*0.9),0,t*0.25]);
+  else if(kind==='fish')for(let i=0;i<7;i++){const q=i*0.9,r=0.26+0.03*(i%3);add('fish',i%5,1.15,t=>[Math.cos(t*0.5+q)*r,0.66+0.09*(i%4)+0.03*Math.sin(t+i),Math.sin(t*0.5+q)*r,-(t*0.5+q)+Math.PI])}
+  else if(kind==='whale')add('whale',0,0.062,t=>[0,0.86+0.05*Math.sin(t*0.5),0,t*0.18],islandBeast);
+  else if(kind==='dolphin')for(let i=0;i<2;i++)add('dolphin',i,0.30-i*0.05,t=>[Math.cos(t*0.45+i*Math.PI)*0.22,0.80+0.12*Math.sin(t*0.9+i*2),Math.sin(t*0.45+i*Math.PI)*0.22,-(t*0.45+i*Math.PI)+Math.PI],islandBeast);
+  else if(kind==='ray')add('ray',0,0.26,t=>[0,0.84+0.06*Math.sin(t*0.7),0,t*0.22],islandBeast);
+  else if(kind==='macaw')add('macaw',0,0.82,t=>[0,0.92+0.05*Math.sin(t*1.1),0,Math.sin(t*0.35)*0.7],islandBeast);
+  else if(kind==='crab'){lay('heliconia',1,0.05,-0.2,0.5);lay('coconut',1,0.3,-0.12,1.2);add('crab',0,2.6,t=>[0.10*Math.sin(t*0.5),0.05,0.05,0.4*Math.sin(t*0.3)],islandBeast);add('crab',1,1.7,t=>[-0.24,0.05,0.26+0.05*Math.sin(t*0.7),2.2],islandBeast)}
+  else if(kind==='fowl'){lay('fern',2,0.05,-0.22,0.5);lay('heliconia',2,-0.1,-0.25,0.5);add('fowl',0,0.95,t=>[0.12,0.05,0,0.5+0.35*Math.sin(t*0.4)],islandBeast);add('fowl',1,0.85,t=>[-0.22,0.05,0.08,-0.6+0.3*Math.sin(t*0.5)],islandBeast)}
+  else if(kind==='bat')for(let i=0;i<3;i++)add('bat',i,1.15,t=>[Math.cos(t*0.8+i*2.1)*0.22,0.86+0.13*i+0.04*Math.sin(t*2+i),Math.sin(t*0.8+i*2.1)*0.22,-(t*0.8+i*2.1)+Math.PI],islandBeast);
+  else for(let i=0;i<4;i++)add('butterfly',i%3,2.2,t=>[Math.sin(t*0.6+i*1.7)*0.3,0.92+0.07*i+0.04*Math.sin(t*1.7+i),Math.cos(t*0.5+i*1.7)*0.3,t*0.4+i]);
+  root.userData.pose=t=>{for(const [m,path] of movers){const [x,y,z,a]=path(t);m.position.set(x,y,z);m.rotation.y=a;m.userData.pose(t,{speed:1})}};
+  return root;
+}
 export function roomMobExhibit(id){
   const group=new THREE.Group();
   const model=id==='guest'?guestModel():id==='teens'?teenPack():
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():null;
+    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):SIEGE[id]?SIEGE[id][0]():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -156,6 +175,9 @@ export function roomMobExhibit(id){
   }else if(id==='moose'){
     model.scale.setScalar(0.52);
     model.userData.exhibitPose=time=>model.userData.pose(time,1,0);
+  }else if(id==='islander'){
+    model.scale.setScalar(0.9);
+    model.userData.exhibitPose=time=>{model.rotation.y=Math.sin(time*0.7)*0.5;model.userData.pose(time)};
   }else if(id==='goose')marched(model,0.8,true,0.2);
   else if(id==='mother')marched(model,1.28,false);
   else if(id==='red-squirrel')model.scale.setScalar(1.56);
@@ -165,6 +187,10 @@ export function roomMobExhibit(id){
   }else if(id==='woodland-rabbit')model.scale.setScalar(1.63);
   else if(id==='pond-frog')model.scale.setScalar(4);
   else if(id==='rootwalker')model.scale.setScalar(0.28);
+  else if(id==='floodwarden'){
+    model.scale.setScalar(0.3);
+    model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0,yaw:0.7*Math.sin(time*0.5),pitch:0.15,glare:0.15+0.15*Math.sin(time*1.7)});
+  }
   else if(id==='honey-bear'){model.scale.setScalar(0.58);model.position.y=0.045}
   else if(id==='stillwood-queen'){
     model.scale.setScalar(3.6);
@@ -192,6 +218,10 @@ export function roomMobExhibit(id){
       model.rotation.y=time*0.6;
       model.userData.pose(time);
     };
+  }
+  if(SIEGE[id]){
+    model.scale.setScalar(SIEGE[id][1]);model.position.y=SIEGE[id][2]||0;
+    model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0.35});
   }
   group.add(model);
   group.userData.pose=(time)=>model.userData.exhibitPose?model.userData.exhibitPose(time):model.userData.pose?.(time);

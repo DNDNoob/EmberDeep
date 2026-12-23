@@ -77,6 +77,36 @@ t=R.talkLanguage(k,'ossi','worldspeech');q=R.npcAsk(k,'ossi',{topic:'self',lang:
 t=R.talkLanguage(k,'ossi','dervish');q=R.npcAsk(k,'ossi',{topic:'self',lang:t});ok(q.language?.reply==='Dervish'&&q.language.style==='plain','Ossi answers Dervish in Dervish');
 k.languages=['spanish','dervish'];t=R.talkLanguage(k,'rosa','spanish');q=R.npcAsk(k,'rosa',{topic:'market',lang:t});ok(q.language?.style==='real'&&t.askModel,'Rosa answers in Spanish');
 
+// ---- how each language sounds, as the DnD app's NPC voices do it (src/lib/npcSpeech/linePlan.mjs): each listener by their own languages
+{
+  const line={text:'Welcome to the market, friend!'},knows=(...ids)=>({name:'K',languages:['dervish','vernonacular'],tomes:ids});
+  const plain={name:'P',languages:['dervish','vernonacular']},wide={name:'W',languages:['spanish','base64'],tomes:['animals','plants','dead','telepathy']};
+  const h=(c,id,l=line)=>L.heardAs(c,l,id);
+  ok(h(plain,'worldspeech').kind==='voice'&&h(plain,'worldspeech').text===line.text,'Worldspeech is read as it is');
+  ok(h(plain,'vernonacular').text===line.text,'a language you know is read in its own words');
+  ok(h(wide,'vernonacular').kind==='voice'&&h(wide,'vernonacular').text===APP.vernonacular,'Vernonacular you don\'t know is read aloud scrambled, the wizard sound: '+h(wide,'vernonacular').text);
+  ok(h(plain,'kra-kow').text===APP['kra-kow']&&h(plain,'mewmew').text===APP.mewmew,'Kra Kow and Mewmew you don\'t know are read aloud scrambled');
+  ok(h(plain,'base64').kind==='droid'&&h(wide,'base64').kind==='droid','Base64 is droid beeps for everyone, whether they know it or not');
+  ok(h(wide,'mindspeech').kind==='none'&&h(plain,'mindspeech').kind==='none','Mindspeech is silent, even with telepathy');
+  ok(h(wide,'ward-sign').kind==='none'&&h(plain,'ward-sign').kind==='none','Ward sign is silent');
+  ok(h(plain,'spanish').text===line.text&&h(wide,'spanish').text===line.text,'Spanish is read in Spanish for everyone');
+  for(const g of ['beast','plant','dead']){
+    ok(h(plain,g).kind==='none',g+' you can\'t understand makes no sound (you see what it does)');
+    ok(h(wide,g).kind==='voice'&&h(wide,g).text===line.text,g+' you understand is read in its words');
+  }
+  ok(h(wide,'beast',{text:'*snorts* Dates, finally.'}).text==='Dates, finally.','*actions* are not read aloud');
+  ok(h(plain,'worldspeech',{text:'...'}).kind==='none','a line with no words is not read');
+  ok(knows('animals')&&h(knows('animals'),'beast').kind==='voice','the Speak with Animals tome lets you hear the camel');
+}
+// ---- the droid chatter is the DnD app's own, sample for sample (checksums made by the app's droid.ts)
+{
+  const {droidChatter}=await import('../src/lib/droid.js');
+  const sum=t=>{const b=droidChatter(t).samples;let s=0;for(let i=0;i<b.length;i+=97)s=(s*31+Math.round(b[i]*1e5))|0;return [b.length,s]};
+  ok(sum('Unit busy. Leave.').join()==='14191,-921057318','droid chatter for "Unit busy. Leave." matches the app: '+sum('Unit busy. Leave.'));
+  ok(sum('Greetings, organic. Exact change only.').join()==='39860,-75751024','droid chatter for a longer line matches the app');
+  const n=droidChatter('x'.repeat(2000)).samples.length;ok(n<=22050*4.5,'droid chatter stops near 4 seconds');
+}
+
 // ---- the languages stay in the desert market for now: nothing outside it reads market-languages.js
 const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(bazaar|bazaar-rules|market-languages)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+market-languages\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));

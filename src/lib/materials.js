@@ -8,7 +8,9 @@
 //   lamp(o)     MeshStandardMaterial that glows (set emissive/emissiveIntensity); lit, so it still shades
 //   glow(o)     MeshBasicMaterial: unlit lamps, screens, neon, sky, additive haze; pass fog/toneMapped/blending as needed
 //   glass(o)    transparent glass. glass({basic:true,color,opacity,side}) is the flat MeshBasicMaterial pane; without basic it is the
-//               MeshStandardMaterial pane with a fresnel rim and reflection streaks: glass({color,opacity,rim,streak,tint,side})
+//               MeshStandardMaterial pane with a fresnel rim and reflection streaks: glass({color,opacity,rim,streak,tint,side}).
+//               glass({crystal:true,color,opacity,frost,time}) is faceted cut crystal for vertex-colored geometry (see crystalGlass)
+//   daylit(o)   unlit vertex-color material with baked-in sun and sky and wind sway, for open-air scenery: daylit({time,grain,side})
 //
 // Every factory takes ONE options object. Keys are passed straight to the three.js material constructor (color, roughness, metalness,
 // emissive, side, transparent, opacity, flatShading, fog, toneMapped...), so a call reads the same as the `new THREE.Mesh*Material`
@@ -36,6 +38,7 @@
 //   existing family to a new family.
 
 import * as THREE from 'three';
+import {GLASS_SKY,HASH21,VNOISE2} from './glsl.js';
 
 const cache=new Map();
 
@@ -76,6 +79,38 @@ export const metal=standard('metal',{roughness:0.5,metalness:0.6});
 export const cloth=standard('cloth',{roughness:0.9});
 export const painted=standard('painted',{vertexColors:true,roughness:0.85});
 export const lamp=standard('lamp',{});
+
+// Unlit daylight for open-air scenery: sun and sky are worked out from the normal in the shader, so no scene lights are needed
+// (and the maze torch does not color it). Options: time ({value:seconds}, drives wind sway on vertices with an aSw attribute),
+// grain (0..1 ground mottling in world space), side. Instanced meshes are lit by their own rotation.
+export function daylit(o={}){return make('daylit',opt=>{
+  const {time={value:0},grain=0,...rest}=opt;
+  const m=new THREE.MeshBasicMaterial({vertexColors:true,...rest});
+  m.onBeforeCompile=sh=>{
+    sh.uniforms.uTime=time;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;attribute float aSw;varying vec2 vDayXZ;')
+      .replace('#include <color_vertex>',`#include <color_vertex>
+      {vec3 dn=normal;
+      #ifdef USE_INSTANCING
+      dn=mat3(instanceMatrix)*dn;
+      #endif
+      dn=normalize(mat3(modelMatrix)*dn);
+      vec3 li=mix(vec3(0.42,0.40,0.30),vec3(0.66,0.78,1.0),dn.y*0.5+0.5)*0.9+vec3(1.0,0.88,0.62)*0.95*max(dot(dn,normalize(vec3(0.45,0.72,0.35))),0.0);
+      vColor.rgb*=li;}`)
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      {vec4 dw=vec4(transformed,1.0);
+      #ifdef USE_INSTANCING
+      dw=instanceMatrix*dw;
+      #endif
+      dw=modelMatrix*dw;vDayXZ=dw.xz;
+      float ph=dw.x*0.9+dw.z*0.6;
+      transformed.x+=aSw*(sin(uTime*1.4+ph)*0.6+sin(uTime*2.7+ph*2.1)*0.25)*0.055;}`);
+    if(grain)sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>\nvarying vec2 vDayXZ;\n${HASH21}\n${VNOISE2}`)
+      .replace('#include <color_fragment>',`#include <color_fragment>\n  diffuseColor.rgb*=1.0+${(+grain).toFixed(3)}*(vnoise2(vDayXZ*5.0)*0.6+vnoise2(vDayXZ*17.0)*0.4-0.5);`);
+  };
+  m.customProgramCacheKey=()=>'daylit'+grain;
+  return m;
+},o)}
 export const glow=basic('glow',{});
 
 const flatGlass=basic('glass:basic',{transparent:true,depthWrite:false});
@@ -103,7 +138,41 @@ function ribbedGlass(opt){
   return m;
 }
 
+// Cut crystal for faceted geometry (the Glass Forest): see-through, premultiplied so overlapping pieces need no sorting, with a fresnel
+// rim, a fake reflection and refraction of an analytic sky (no transmission pass), glints and a slow caustic shimmer. The geometry carries
+// a color per vertex and `aG`, its inner-glow weight. opacity is the body's; frost (0..1) makes it milky; time is a shared uniform object.
+function crystalGlass(opt){
+  const {color=0xffffff,opacity=.14,frost=0,time={value:0},roughness=.1,metalness=0,side=THREE.FrontSide}=opt;
+  const m=new THREE.MeshStandardMaterial({color,roughness,metalness,side,vertexColors:true,transparent:true,opacity,premultipliedAlpha:true,depthWrite:false});
+  m.onBeforeCompile=sh=>{
+    sh.uniforms.uTime=time;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aG;varying float vGw;varying vec3 vCp;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvGw=aG;\n#ifdef USE_INSTANCING\nvCp=(instanceMatrix*vec4(position,1.)).xyz;\n#else\nvCp=position;\n#endif');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+      uniform float uTime;varying float vGw;varying vec3 vCp;
+      ${GLASS_SKY}`)
+      .replace('#include <opaque_fragment>',`
+        {
+        vec3 V=normalize(vViewPosition),Nn=normalize(normal);
+        float ndv=abs(dot(Nn,V)),fr=pow(1.-ndv,2.4);
+        vec3 R=inverseTransformDirection(reflect(-V,Nn),viewMatrix),T=inverseTransformDirection(refract(-V,Nn,.72),viewMatrix);
+        vec3 tint=diffuseColor.rgb,refl=glassSky(normalize(R+vec3(0.,.12,0.))),thru=glassSky(normalize(T+vec3(0.,.3,0.)));
+        float glint=pow(max(0.,dot(R,normalize(vec3(.45,.62,-.6)))),38.)+pow(max(0.,dot(R,normalize(vec3(-.6,.3,.5)))),60.);
+        float ca=sin(vCp.y*23.+vCp.x*9.-uTime*.9)*sin(vCp.y*11.-vCp.z*13.+uTime*.6);
+        float ca2=smoothstep(.55,1.,ca);
+        vec3 glow=tint*vGw*(.55+.25*sin(uTime*.8+vCp.x*1.7+vCp.z*2.3));
+        outgoingLight=outgoingLight*.12+tint*thru*.55+refl*fr*1.2+tint*fr*.55+glint*vec3(1.3,1.45,1.7)+tint*ca2*.28+glow;
+        diffuseColor.a=clamp(diffuseColor.a+fr*.6+glint+vGw*.3+ca2*.07+${frost.toFixed(2)}*.36,0.,.96);
+        outgoingLight=mix(outgoingLight,tint*(.2+.2*ndv)+refl*.16+glow*.5,${frost.toFixed(2)}*.6);
+        }
+        #include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey=()=>'crystalGlass:'+frost.toFixed(2);
+  return m;
+}
+
 export function glass(o={}){
+  if(o.crystal){const {crystal:_,...rest}=o;return make('glass:crystal',crystalGlass,rest)}
   if(o.basic){const {basic:_,...rest}=o;return flatGlass(rest)}
   return make('glass',ribbedGlass,o);
 }

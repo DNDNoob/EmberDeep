@@ -10,6 +10,7 @@ Door rooms normally give no on-screen hints or instructions: no HUD lines,
 no spoken tips. Players discover the rule themselves. Add a hint only when a
 room is otherwise unsolvable, and keep it cryptic (an image or a sound, not
 the answer). Atmospheric sound is fine; a spectator's name label is not a hint.
+A label that only names a control where it applies ("Hold X to crouch") is allowed.
 
 ## Build the playable version
 
@@ -117,6 +118,24 @@ strength to suit its lighting.
   should catch an edge. Place furniture legs and prop bases against the
   floor so the shared occlusion pass can shade those contacts.
 
+### A room with a renderer of its own
+
+The island (`src/island/`, see `docs/island.md`) does not use the shared
+composer. A room can do the same with these optional pieces:
+
+- `loads:true` on the descriptor keeps the loading screen up until the
+  room's `S.ready` promise resolves. Report progress with
+  `o.loading?.(part, label)`. If the room was built ahead and is ready, no
+  loading screen shows. Until the first `update` it must work in short slices
+  and leave the shared camera and renderer as it found them.
+- `S.renderFrame(width, height)` draws the whole frame at the drawing
+  buffer's size, in place of the shared scene pass and effects.
+- `S.ambience` names the ambience key to play, and may change as the
+  player walks around.
+
+Restore every renderer setting you change after each frame, and free all
+targets, textures and geometry in `onClear`.
+
 ## Use the shared movement
 
 Walkable rooms default to the maze controls. Use `createRoomWalker` from
@@ -217,13 +236,64 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The still wood is ordinary walking. The first pool appears after walking
   1,000 feet and gives one glimpse of the way back. Look into a different
   pool to pin the door, then walk back through it.
+  Later walks grow a log cabin (`src/stillwood-cabin.js`, house plan in
+  `src/stillwood-cabin-plan.js`) that becomes a locked-in chase through secret
+  passages; its shared state travels as the room's `ci`, `cl` and `ch` events.
 - The Neon Run is a seated ride. The cart moves by itself; look with the mouse,
   right stick or drag, and use Interact (E, click, X, Fire) to shoot, held to
   keep firing. At the prize counter, Interact steps you out through the exit.
-- The little village is ordinary walking. Villagers run the paths until the
-  sun sets and a thing comes out. A chest in the square holds an obsidian-glass
-  sword. Each hit takes one limb. Kill it, then walk back through the door
-  behind where you arrived. Leaving before it dies is a retreat.
+- The little village is ordinary walking. The sun sets about 80 seconds after arrival and a thing comes out of the trees.
+  Interact lights a street lamp (it will not step into a pool of light, but can scream a flame out), rings the chapel
+  bell (everyone goes indoors) and takes the glass sword from the altar. With the sword, Interact or Alternate swings;
+  a low cut takes a leg, a higher one an arm, on the side you are aiming at. Four limbs end it, dawn follows, and the
+  gate you arrived by leads home with gems for each survivor. The rules are `src/hamlet-rules.js`; in a shared visit
+  the party lead runs them and the others send `lamp`, `bell` and `cut` events, which the lead checks against their pose.
+- The blocky island is ordinary walking and jumping (a jump climbs one block). Interact pulls the sword from
+  the stump, swings it while you hold it, and at the door you arrived by, facing it, leaves. Whoever holds the
+  sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and
+  the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
+  when you are the one visitor.
+
+- The island is ordinary walking, with a freestanding door on the beach as
+  the way back. Interact works at the door and at one prop.
+
+On high quality a room's scene is drawn again for ambient occlusion. A crowd of small moving models can set `userData.noAO=true` on each model's root to stay out of that pass and save its draw calls.
+
+## Weapons from the maze and a room's own progress
+
+A room can let players use the Blacksmith weapons they own, through these hooks on `o`:
+
+- `o.weapons()` returns `{held, owned, stats(id)}`: the id in hand (`''` for none), the ids owned, and a fresh plain copy
+  of a weapon's current numbers (null for one not owned). Scale the numbers to the room, and cap them there.
+- `o.equipWeapon(id)` puts an owned weapon in hand, as cycling weapons does.
+- `o.weaponXp(amount)` gives the held weapon experience. Nothing is given while watching, previewing or replaying.
+
+A room that keeps progress between visits saves it with `o.save('room.<kind>', value)` and reads it with
+`o.load('room.<kind>', fallback)`. Do not save while `A.watching`, `o.archiving()` or `o.previewing()` is true, and read it
+in the first `update`, not in `build` (the player may have changed since the room was built ahead).
+
+## Preloading
+
+Rooms are built ahead of time so walking through a door needs no loading screen (`src/door-preload.js`). While the player is on a
+floor, the rooms behind the nearest unused doors (two, or one on Low quality) are built in idle time into a scene of their own
+(`ROOMS.preload` in `src/rooms.js`), their shaders are compiled in the background and one frame is drawn off screen. Floors that load
+behind a loading screen build them there instead. When the player walks in, `ROOMS.start` adopts the preloaded room if the kind and
+seed match, and builds it on the spot otherwise. Rooms that bake scenery first (`warm`) are built once the bake is done.
+
+A new room gets this for free if its `build(ctx)` keeps to its scene:
+
+- Add everything to `group` and change only `ctx.scene` and `ctx.cam`; register cleanup with `onClear`.
+- Talk to the player only through `o` (`o.say`, `o.hud`, `o.phoneApp`, `o.roomEvent`, ...): these are held while the room is
+  built ahead and passed on when the player walks in. Sounds made during the build are dropped, so start ambience in `update`.
+- Put no elements on the page, ask for no microphone and start no timers or network calls in the build; do that on the first
+  `update` instead. Read the player's state (gems, hearts, party) when you need it, not once in the build.
+
+A room whose build depends on something that can change before the player walks in (the pixel valley's voxel size, once a run is shared) gives its
+state a `stale()` that says so; a stale preload is thrown away and built again.
+
+A room that cannot keep to this sets `preload:false` in its descriptor and is built when the player walks in (the Mosquito
+Outpost does, for its panel). `node tools/door_preload_test.mjs` builds every room ahead and checks that it stays quiet and opens
+as built.
 
 ## Preview and check
 

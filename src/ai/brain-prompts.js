@@ -3,6 +3,7 @@
    player's computer. Each returns what the helper's endpoint would return, or null when the browser gave no usable answer,
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
+import FORGE from './forge-tasks.json' with {type:'json'};
 
 export function pickAsk(q){
   let clips=(Array.isArray(q?.clips)?q.clips:[]).filter(c=>c&&c.key&&c.text).slice(0,12);
@@ -76,6 +77,10 @@ export function npcAsk(q){
   const lines=(Array.isArray(q.history)?q.history:[]).slice(-6).filter(h=>h&&typeof h==='object'&&h.text)
     .map(h=>`${h.who==='npc'?name:who}: "${clip(h.text,200)}"`);
   const say=clip(q.say,140),topic=clip(q.topic,12);
+  // gossip (src/gossip.js): what they have heard lately, what came out about them before, and the news to pass on when asked
+  const rumors=(Array.isArray(q.heard)?q.heard:[]).slice(0,4).map(x=>clip(x,200)).filter(Boolean);
+  const notes=(Array.isArray(q.notes)?q.notes:[]).slice(-6).map(x=>clip(x,120)).filter(Boolean);
+  const asksGossip=topic==='gossip'&&!say,pass=clip(q.pass,200),nature=clip(q.nature,240);
   // the language of the talk (the desert market's languages, src/market-languages.js); none means Worldspeech both ways
   const L=q.language&&typeof q.language==='object'?q.language:{};
   const reply=clip(L.reply,24),style=NPC_STYLES.includes(L.style)?L.style:'',heard=clip(L.heard,24),lost=!!heard&&L.understood===false;
@@ -84,6 +89,7 @@ export function npcAsk(q){
     self:`${who} asks you about yourself.`,
     market:`${who} asks you what this market is like.`,
     others:`${who} asks what you think of the others in the market.`,
+    gossip:`${who} asks whether you have heard any good gossip.`,
   })[topic]||`${who} greets you.`)+(heard?` They speak to you in ${heard}.`:'');
   const gesture=reply&&['beast','plant','dead'].includes(style),real=reply&&style==='real',plain=reply&&style==='plain';
   const tongue=gesture?NPC_GESTURE_INTROS[style]+' Write your words in plain English in "line", and what you do as you say them in "action" (under 15 words, third person).\n':
@@ -93,24 +99,31 @@ export function npcAsk(q){
   return {
     prompt:`You are ${name}, ${role}, in a busy desert market that dungeon crawlers find behind a strange door. Stay fully in character.\n`+
       `Your back story: ${story}\nHow you talk: ${manner}\nWhat you think of the others in the market: ${knows}\n`+
+      (nature?`Your nature: ${nature}\n`:'')+
+      (notes.length?`What you have already told crawlers about yourself (stay true to it): ${notes.join(' ')}\n`:'')+
+      (rumors.length?'Gossip you have heard lately (you may pass it on if it fits, and say who told you):\n'+rumors.map(h=>'- '+h).join('\n')+'\n':'')+
       (secret?`You trust this crawler, so if they ask, you may share your secret: ${secret}\n`:
         'You keep a secret, but you do not trust this crawler enough yet. If they pry, change the subject in character.\n')+
       `You feel ${mood} toward ${who}`+(what?`, a ${what}`:'')+'.\n'+
       (lines.length?'The conversation so far:\n'+lines.join('\n')+'\n':'')+
-      `Now ${asked}\n`+tongue+
+      `Now ${asked}\n`+(asksGossip?(pass?`Pass on this news, in your own words, and say who told you: ${pass}\n`:'You have not heard anything new. Say so in character.\n'):'')+tongue+
       'Write only what you say out loud: one to three short sentences, under 45 words. No stage directions, no actions in asterisks, '+
       'no emoji, no lists. Keep it friendly for all ages. Never mention being an AI, a model, a prompt or a game. '+
       'If they ask about something you would not know, answer the way you would. If they are unkind, react in character.\n'+
       `Set warmth to 1 if ${who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n`+
-      'Answer with JSON only: {"line": "...", '+(extra?`"${extra}": "...", `:'')+'"warmth": 0}',
-    schema:{type:'object',properties:{line:{type:'string'},...(extra?{[extra]:{type:'string'}}:{}),warmth:{type:'integer',enum:[-1,0,1]}},
+      `If ${who} told you something new about themselves or the world that you might pass on, put it in "news" in the third person, using their name, `+
+      'under 20 words; otherwise leave it empty. If you just told them something new about your own life, put it in "fact" in the third person, '+
+      'under 15 words; otherwise leave it empty.\n'+
+      'Answer with JSON only: {"line": "...", '+(extra?`"${extra}": "...", `:'')+'"warmth": 0, "news": "", "fact": ""}',
+    schema:{type:'object',properties:{line:{type:'string'},...(extra?{[extra]:{type:'string'}}:{}),warmth:{type:'integer',enum:[-1,0,1]},news:{type:'string'},fact:{type:'string'}},
       required:['line',...(extra?[extra]:[]),'warmth']},
-    temperature:0.8,maxTokens:140,
+    temperature:0.8,maxTokens:200,
     read:o=>{
       const line=String(o?.line??'').replace(/\s+/g,' ').trim();
       if(!line||line.length>400)return null;
       const out={line,warmth:[-1,0,1].includes(o.warmth)?o.warmth:0};
       if(extra){const x=String(o?.[extra]??'').replace(/\s+/g,' ').trim();if(x&&x.length<=400)out[extra]=x}
+      for(const k of ['news','fact']){const x=String(o?.[k]??'').replace(/\s+/g,' ').trim();if(x&&x.length<=160)out[k]=x}
       return out;
     },
   };
@@ -151,7 +164,17 @@ export function systemAsk(q){
   };
 }
 
-export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk};
+// /forge: game content as JSON (upgrade trees for the desert market's items and spells, and later whole episodes). The prompts are
+// in src/ai/forge-tasks.json, which tools/mimic_brain.py reads too, so the browser and the helper ask exactly the same thing.
+// The game checks every answer itself (src/market-forge.js) before anyone sees it; here only the JSON comes back.
+export function forgeAsk(q){
+  const t=q&&typeof q.task==='string'&&Object.prototype.hasOwnProperty.call(FORGE,q.task)&&!q.task.startsWith('_')?FORGE[q.task]:null;
+  if(!t)return null;
+  const prompt=t.lines.join('\n').replace(/<<(\w+)>>/g,(m,k)=>Object.prototype.hasOwnProperty.call(t.fields,k)?clip(q[k],t.fields[k]):'');
+  return {prompt,schema:t.schema,temperature:t.temperature,maxTokens:t.maxTokens,read:o=>o&&typeof o==='object'&&!Array.isArray(o)?o:null};
+}
+
+export const BRAIN_ASKS={'/pick':pickAsk,'/riddle':riddleAsk,'/judge':judgeAsk,'/npc':npcAsk,'/system':systemAsk,'/forge':forgeAsk};
 
 // ask the browser's model; resolves to the endpoint's answer or null. force: ask even a model handed off for being slow
 // (the last try, after the helper gave nothing)

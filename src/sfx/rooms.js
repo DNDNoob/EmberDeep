@@ -3,6 +3,17 @@
 import {t,n} from './steps.js';
 
 export const ROOMS={
+  islandSand:p=>{p.noise(0.11,0.075,700+Math.random()*500,0.6);p.noise(0.07,0.03,2600+Math.random()*900,0.7,0.03)},
+  islandWade:p=>{p.noise(0.22,0.11,900+Math.random()*500,0.7);p.noise(0.30,0.05,2400,0.6,0.08);p.tone(320+Math.random()*160,0.09,'sine',0.03,0.04,180)},
+  islandPlank:p=>{p.tone(96+Math.random()*26,0.09,'triangle',0.13,0,-26);p.noise(0.05,0.12,420+Math.random()*160,1.1)},
+  islandStone:p=>{p.noise(0.07,0.075,1500+Math.random()*700,0.8);p.noise(0.05,0.05,420,0.8,0.01);p.noise(0.16,0.016,1300,0.6,0.11)},
+  islandLaunch:p=>{p.noise(0.10,0.12,300,0.8);p.noise(0.10,0.10,340,0.8,0.22);p.noise(0.5,0.16,240,0.5,0.40);p.noise(1.5,0.10,900,0.5,0.55);p.tone(150,0.10,'triangle',0.05,0.42,-50)},
+  islandLand:p=>{p.noise(0.16,0.15,360,0.7);p.noise(0.5,0.09,1100,0.5,0.05);p.noise(0.35,0.08,280,0.6,0.2);p.tone(120,0.12,'triangle',0.06,0.06,-40)},
+  islandSplash:p=>{p.noise(0.7,0.22,700,0.5);p.noise(1.4,0.10,2200,0.5,0.1);p.noise(1.6,0.12,220,0.5,0.15)},
+  islandBreach:(p,o={})=>{const v=o.vol??1;p.noise(2.6,0.16*v,150,0.5);p.noise(3.0,0.07*v,700,0.4,0.15);p.tone(52,1.1,'sine',0.10*v,0,-18)},
+  islandCluck:(p,o={})=>{const v=o.vol??1,f=560+Math.random()*160;for(let i=0;i<2+(Math.random()*3|0);i++)p.tone(f*(1+0.1*Math.random()),0.06,'triangle',0.030*v,i*0.17,-160)},
+  islandLatch:[t(210,0.05,'triangle',0.10,0,-60),n(0.05,0.14,1500,1.6),n(0.12,0.12,260,0.8,0.03)],
+  islandDial:p=>{for(let i=0;i<7;i++){p.noise(0.16,0.05+0.02*Math.random(),220+30*i+Math.random()*60,1.4,i*0.13);p.tone(58+Math.random()*8,0.12,'triangle',0.05,i*0.13)}p.tone(523,2.4,'sine',0.055,1.0);p.tone(784,2.0,'sine',0.035,1.06);p.tone(1318,1.6,'sine',0.018,1.12)},
   monolithVoice:({tone},{pitch,formant,upper,pan})=>{tone(pitch,.23,'triangle',.074,0,-16,pan);tone(formant,.15,'sine',.025,.018,-formant*.28,pan);tone(upper,.17,'sine',.013,.028,-upper*.13,pan)},
   neonCutout:({noise,tone},{astro})=>{noise(0.08,0.25,1800,1.5);tone(astro?140:520,0.12,astro?'sawtooth':'triangle',0.07,0,astro?-60:200)},
   theaterCry:({tone},{i})=>{tone(360+i*30,0.9,'sawtooth',0.07,i*0.05,-120);tone(420+i*25,0.7,'triangle',0.08,0.5+i*0.06,-100)},
@@ -91,4 +102,15 @@ export const ROOMS={
     t(427,1.67,'square',.072,0,-130,0),
     n(1.7,.15,1550,.8)
   ],
+  // the riddle floor: a loose stone cracks under a foot, then drops into the dark; an honest stone answers with a low knock
+  riddleCrack:[n(0.18,0.32,900,1.2),n(0.3,0.18,240,0.8),t(70,0.2,'square',0.1,0,-20)],
+  riddleDrop:[n(0.9,0.4,180,0.7),t(55,1.1,'sawtooth',0.22,0,-30),n(1.4,0.12,90,0.6,0.5)],
+  riddleSolid:[t(98,0.16,'sine',0.14),n(0.06,0.08,420,1.4)],
+  riddleFall:[n(1.6,0.5,500,0.5),t(320,1.5,'sawtooth',0.12,0,-260)],
+  riddleOpen:[n(0.6,0.3,140,0.8),t(196,0.5,'triangle',0.14,0.1),t(294,0.7,'triangle',0.12,0.3)],
+  // the lamp works: the Floodwarden's lens heating up as it finds you, the lock, the burn, and its heavy steps
+  lampWarm:({tone},{k})=>{tone(160+k*520,0.12,'sawtooth',0.03+0.08*k,0,40)},
+  lampLock:[t(880,0.12,'square',0.16),t(660,0.12,'square',0.16,0.13),t(880,0.12,'square',0.16,0.26),n(0.5,0.3,3200,0.8,0.3)],
+  lampBurn:[n(1.2,0.9,2600,0.5),n(1.0,0.6,400,0.7),t(140,1.0,'sawtooth',0.4,0,-90)],
+  lampStep:({tone,noise},{v})=>{noise(0.12,0.22*v,140,0.9);tone(48,0.18,'sine',0.25*v,0,-12)},
 };
