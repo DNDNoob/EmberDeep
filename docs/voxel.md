@@ -16,6 +16,7 @@ nothing about any room: the first scene using it is the strange door `pixelWorld
 | `mesh.js` | 16³ chunk meshes: visible faces, greedy merging, corner shading, per-voxel speckle |
 | `raycast.js` | DDA ray from the eye: cell, face normal, material, distance |
 | `collide.js` | ground, walls, ceiling and wading depth for `createRoomWalker` |
+| `objects.js` | made things: shape and materials -> weight, digging power, toughness, heat, hollow; volume aiming; turning; back into voxels |
 | `pixeltext.js` | a 5 pixel tall font for signs, mostly 3 wide, with a wider N, M and W (`keepCase` for element symbols: CO is not Co) |
 
 ## Bonds and grip
@@ -95,6 +96,42 @@ Interact on a cell of the chart takes a handful of that element. Interact on the
 FUSE and EMPTY to Interact with. Fusing needs two handfuls or more and gives the same number back as the result; EMPTY returns what went in. Everything
 is aimed in the world, so it works with the one Interact action on keyboard, controller and touch, and walking is never taken away.
 
+## The pouch
+
+`createPack` (`src/pixel-valley.js`) holds supplies in handfuls (`selected` is the one thrown, built with and put in the crucible) and made objects
+(`holding` is the one in your hand). Tool opens the pouch, a tray in front of you (`voxel-pouch`), six to a page; arrows / D-pad move, Interact or
+Tool takes, Back closes. The cursor opens on what you held before, so Tool twice swaps back. While it is open the room's control mode is `table`, so
+releasing a captured mouse closes it instead of pausing. Touch has ◀ ▶ Take Close buttons.
+
+## Made things (`objects.js`)
+
+The shaping bench (`voxel-shaping-bench`, `createShaper`) is a 10x10x10 volume of blocks. Alternate adds a block of the selected supply, Interact
+takes the aimed one back, arrows / D-pad turn the piece by quarter turns. Pads: MAKE, CLEAR and the starter shapes BLADE, CLUB, PICK, BOWL. A
+block costs a sixteenth of a handful and gives the same back. The brown floor is the grip end: **the lowest layer of the piece is where it is
+held**. MAKE refuses pieces that are not all joined face to face.
+
+An object is only its blocks. `stats(cells)` computes everything, with no list of known items:
+
+- **weight**: density x volume (a block is 0.125 L); heavier swings slower;
+- **power** (digging damage per swing): weight, times the hardness of the best material in the top two layers, more if those are thin;
+- **reach** from height, **radius** of a blow from the width of the end;
+- **toughness** (blows it lasts): the weakest grip in the piece (welded 90, interlocked 30, fiber 14, fused and crystal 3, packed, contact and film 0),
+  a little more with a thicker neck. 0 crumbles the moment it is made; brittle ones shatter with glass-like bits;
+- **heat**: flammable blocks catch near a fire and burn away from the far end; blocks melt or boil at their material's point (nothing under 65 °C, so
+  ice keeps in the hand and melts by the forge); water at the tip puts a burning one out;
+- **hollow**: empty cells with no way out sideways or down (`cavity`) hold a liquid: Interact on a liquid scoops, Interact again pours.
+
+The workbench CLUB is the CLUB starter in wood.
+
+**Back into the world.** Alternate with an object in hand sets it down if you look at the top of something within 2.4 m, and throws it otherwise.
+`layOut(cells,vs,handful)` lays it along the way you face. The volume is kept, not the picture: each material becomes as many **whole** voxels as its
+supply fills at the current voxel size, placed where its blocks fall on the coarser grid, and the remainder goes back into the pouch. So nothing is made
+or lost, and a blade is about 3 voxels at 0.25 m, 8 at 0.125 m and 17 at 0.1 m. An object too small for one voxel stays in hand. Vessels scoop whole
+voxels too (at least one, so a tiny cup may hold a little over its size at coarse resolution).
+
+Every change to the world or the pack goes through a few functions in `pixelWorld.js` (`carve`, `place`, `makePiece`, `throwIt`) and the pack and
+shaper methods: that is where sharing them with other players would hook in.
+
 ## Grid and support
 
 Index = `x + sx*(z + sz*y)`, so sorted indices run bottom-up. `set()` writes and wakes; `fill()` plus `recount()` is for building a world.
@@ -137,7 +174,8 @@ chunks.all();                                  // first build
 - World edits are not sent to other players or watchers: `snap()` carries only position and view. A shared world needs the edit list (carves,
   placements) relayed with a fixed sim seed, or chunk diffs.
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
-- Supplies are swapped one at a time (the Tool action only cycles forward), which gets long after taking many elements.
+- Made things are not saved and not sent to other players. An object that is thrown keeps flying as blocks only visually; it lands on the facing you have then.
+- A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.
 - Estimated compounds have no reactions of their own; an alkali metal inside a compound does not fizz.
 - Liquids have no pressure through U-bends; loose solids fall voxel by voxel, not as one rigid piece.
 - Sim and meshing run on the main thread; finer voxels would want a worker.
