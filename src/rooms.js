@@ -1711,7 +1711,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   // one frame of the room through the composer, into its own buffers (never the screen): shadow maps, ambient occlusion and the post
   // chain get their programs and buffers now instead of on the first frame inside
   function drawPreload(st){
-    if(!composer||st.dropped||A.active)return;
+    if(!composer||st.dropped||A.active||st.cur.renderFrame)return;   // a room with a renderer of its own warms that itself
     const keepCam=cameraState(),keepScene=scene,was=renderer.getRenderTarget(),screen=composer.renderToScreen;
     try{
       useScene(st.scene);putCamera(st.cam);sizeComposer();
@@ -1738,7 +1738,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     if(!st.ok){dropPreload(st);return null}
     st.ms=performance.now()-st.at;
     preloaded.set(id,st);
-    st.ready=compilePreload(st).then(()=>new Promise(res=>{
+    // a room that builds in steps (S.ready) is given its time first; if it fails, it is dropped and built on the spot instead
+    st.ready=(st.cur.ready?Promise.resolve(st.cur.ready).catch(()=>{dropPreload(st)}).then(()=>st.dropped||A.active?null:compilePreload(st)):compilePreload(st)).then(()=>new Promise(res=>{
       const draw=()=>{try{drawPreload(st)}finally{st.warm=true;res(st)}};
       if(window.requestIdleCallback)window.requestIdleCallback(draw,{timeout:300});else setTimeout(draw,0);
     }));

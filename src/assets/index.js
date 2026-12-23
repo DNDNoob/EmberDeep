@@ -23,6 +23,8 @@ import * as V from './voxel.js';
 import {tropicalModel} from './tropical.js';
 import {islandProp} from './island-props.js';
 import {islandAnimal} from './island-life.js';
+import {islandBeast} from './island-fauna.js';
+import {islandCrystal} from './island-cave.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -65,6 +67,16 @@ export const ASSETS = {
   'banded-fish': life('fish', 'the same fish with dark bands', 2),
   turtle:        life('turtle', 'green sea turtle with rowing flippers'),
   butterfly:     life('butterfly', 'blue butterfly; seeds 1 and 2 are orange and cream'),
+  // more of them (island-fauna.js); pose(t,{speed})
+  whale:         creature(() => islandBeast('whale'), 'humpback whale, 14 m, ridged throat and long white flippers'),
+  dolphin:       creature(() => islandBeast('dolphin'), 'bottlenose dolphin'),
+  'manta-ray':   creature(() => islandBeast('ray'), 'reef manta with a slow wingbeat'),
+  'ghost-crab':  creature(() => islandBeast('crab'), 'pale beach crab with stalked eyes'),
+  'jungle-fowl': creature(() => islandBeast('fowl'), 'red rooster; islandBeast(kind,{seed:1}) is the hen'),
+  macaw:         creature(() => islandBeast('macaw'), 'scarlet macaw, wings spread'),
+  'fruit-bat':   creature(() => islandBeast('bat'), 'small fruit bat, 0.5 m wings'),
+  'cave-crystal': {group: 'prop', build: ({seed = 1} = {}) => islandCrystal({seed}), note: 'glowing crystal cluster in three colors; pose(t) breathes the glow'},
+  'island-glider': beach('glider', 'bamboo and sailcloth hang glider, 10 m span; the origin is the pilot\'s head'),
   // the island (tropical.js, island-props.js): grown or built from a seed; tropicalGeometry(kind,{seed,lod}) has lighter levels
   'island-palm': tropical('palm', 'coconut palm with nuts and a dry skirt'),
   'island-canopy': tropical('canopy', 'broad jungle tree'),

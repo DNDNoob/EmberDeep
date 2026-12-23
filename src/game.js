@@ -6236,7 +6236,7 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   const finishing=prepared?.pending?.();
   // a room built ahead of time (src/door-preload.js) opens at once; one still compiling its shaders finishes behind the loading screen
   const preloaded=!prepared&&ROOMS.preloadState(kind,seed),wait=preloaded==='built'?ROOMS.preloadWait(kind,seed):null;
-  if(finishing||showProgress&&preloaded!=='ready'||door.loads)showLoading('Entering room',[
+  if(finishing||showProgress&&preloaded!=='ready'||door.loads&&preloaded!=='ready')showLoading('Entering room',[
     ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
     ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
     ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return ROOMS.state()?.ready??wait}]   // a room that builds in steps (descriptor `loads`) hands back a promise
