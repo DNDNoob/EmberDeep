@@ -115,12 +115,12 @@ function tree(kind,seed,lod){
     if(!lod)for(let j=0;j<K.twigs;j++){const e=clumps[i*K.twigs+j].p;limb(m,[P[4],P[4].clone().lerp(e,0.55).add(V(0,0.12*Ry,0)),e],t=>K.trunk*0.11*(1-0.8*t),4,{col:()=>bark,bend:t=>0.2+0.12*t,phase:ends[i].ph,vk:0.5})}}
   const nr=V(),q=V(),soft=V(),hang=K.flat;
   for(const c of clumps){
-    const cnt=lod===2?3:lod?15:Math.round((kind==='plumeria'?92:64)*(K.leaf[0]<0.2?1.6:1)),blaze=K.blaze&&c.bl<0.86;
+    const cnt=lod===2?6:lod?24:Math.round((kind==='plumeria'?92:64)*(K.leaf[0]<0.2?1.6:1)),blaze=K.blaze&&c.bl<0.86;
     for(let i=0;i<cnt;i++){
-      nr.set(r()*2-1,r()*2-1,r()*2-1);if(nr.lengthSq()>1){i--;continue}const l=nr.length();nr.multiplyScalar(1/Math.max(l,0.01));q.copy(nr).multiplyScalar(c.s*(lod===2?0.55:0.30+0.95*Math.pow(l,0.7)));q.y*=hang;const inner=clamp(q.length()/c.s,0,1);q.add(c.p);
+      nr.set(r()*2-1,r()*2-1,r()*2-1);if(nr.lengthSq()>1){i--;continue}const l=nr.length();nr.multiplyScalar(1/Math.max(l,0.01));q.copy(nr).multiplyScalar(c.s*(lod===2?0.80:0.30+0.95*Math.pow(l,0.7)));q.y*=hang;const inner=clamp(q.length()/c.s,0,1);q.add(c.p);
       soft.subVectors(q,C);soft.x/=R;soft.y=soft.y/Ry+0.35;soft.z/=R;const out=clamp(soft.length(),0,1.2);soft.normalize();
       const shade=clamp(0.40+0.42*out*(0.5+0.5*soft.y)+0.22*inner,0.33,1.08)*c.k,up=clamp((q.y-c.p.y)/c.s+0.55,0,1),red=blaze&&r()<0.30+0.75*up,col=red?tint(mixc(K.blaze[0],K.blaze[1],r()),0.55+0.55*shade):tint(mixc(K.A,K.B,r()),shade*(lod?1.05:1)),bend=0.22+0.25*inner;
-      if(lod){const s=lod===2?c.s*(1.05+0.45*r()):c.s*0.60;card(m,q,V(nr.x,nr.y*0.8+0.35,nr.z).normalize(),r()*TAU,s,lod===2?3:K.cell,col,soft,bend,c.ph+i)}
+      if(lod){const s=lod===2?c.s*(0.68+0.35*r()):c.s*0.48;card(m,q,V(nr.x,nr.y*0.8+0.35,nr.z).normalize(),r()*TAU,s,lod===2?3:K.cell,col,soft,bend,c.ph+i)}
       else{const d=V(nr.x+(r()-0.5)*0.9,nr.y*0.5-0.15+(r()-0.5)*0.6,nr.z+(r()-0.5)*0.9).normalize();const f=red?0.62:1,L=K.leaf[0]*(0.75+0.5*r())*f,W=K.leaf[1]*(0.8+0.4*r())*(red?1.1:1);
         blade(m,q,d,V((r()-0.5)*0.9,1,(r()-0.5)*0.9).normalize(),L,u=>W*Math.pow(Math.sin(Math.min(1,u*0.94+0.06)*Math.PI),0.8),2,{droop:0.7,fold:0.28,col:()=>col,bend0:bend,bend1:bend+0.05,flut:0.8,phase:c.ph+i*0.7,soft,kind:red?2:1})}
     }

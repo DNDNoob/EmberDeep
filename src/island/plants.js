@@ -110,7 +110,7 @@ export function createPlants(renderer,{light,maps,textures,items,quality=1,shado
           const g=tropicalGeometry(kind,{seed:v+1,lod:l});geos.push(g);const a=l?far[l-1]:-2,b=far[l],w=l?a*0.10+0.6:1,w2=b*0.10+0.6,cards=g.userData.cards;
           const U={...base,uFade:{value:new THREE.Vector4(a-w,a,b-w2,b)},uBark:{value:S.bark??0},uSoft:{value:S.soft??0}};if(l===0)U.uFade.value.set(-2,-1,b-w2,b);
           const mat=mk(VS,S.rock?ROCK:FS,U,{...BODY_DEFS,...(cards?{CARDS:1}:{})});
-          lods.push({a:l?a-w:-1,b,view:batch(g,mat,mine.length,scene),sh:null,g,cards});yield;
+          lods.push({fade:U.uFade.value,a:l?a-w:-1,b,view:batch(g,mat,mine.length,scene),sh:null,g,cards});yield;
         }
         // shadows are drawn from the lighter meshes
         const sh=[];for(let c=0;c<=S.shade;c++){const l=Math.min(lods.length-1,c===3?2:c===2?(lods.length>2&&S.soft?2:1):1);const L=lods[l];sh.push(batch(L.g,L.cards?depC:depN,mine.length,shadowScene))}
@@ -119,6 +119,8 @@ export function createPlants(renderer,{light,maps,textures,items,quality=1,shado
     }
     P.grass=grassField({base,mk,scene,quality,geos});
   };
+  // move the distances at which plants step down to lighter meshes; the last level still ends where it did
+  P.reach=k=>{for(const G of P.groups){const N=G.lods.length-1;let a=0;G.lods.forEach((L,l)=>{const b=l===N?Math.max(L.b0??=L.b,a*1.3):(L.b0??=L.b)*k,w=l?a*0.10+0.6:1,w2=b*0.10+0.6;L.a=l?a-w:-1;L.b=b;L.fade.set(l?a-w:-2,l?a:-1,b-w2,b);a=b})}};
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere();
   P.view=(cam,eye)=>{
     pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm);const pl=fr.planes;P.drawn=0;

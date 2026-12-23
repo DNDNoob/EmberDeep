@@ -7,7 +7,7 @@ import {DOOR_YAW} from './props.js';
 
 const EYE=1.6,WADE=1.15,STEEP=1.05;   // how deep the water may get and how steep a slope can be climbed
 // the hours the dial steps through: sun elevation and azimuth in degrees
-export const HOURS=[[27,112],[56,150],[11,212],[3.2,207],[-14,205],[4,98]];
+export const HOURS=[[27,112],[56,150],[11,212],[3.2,207],[-14,205],[7,119]];
 const ISLE=7;      // every visit is to the same island
 // the landform takes seconds of arithmetic, so it is worked out once, ahead of time while the door is on the floor
 let land=null;
@@ -49,12 +49,18 @@ export function islandRoom({group,scene,cam,renderer,o,A,finish,onClear}){
     walkCells=new Map();for(const c of [...w.life.colliders,...w.props.solids]){const k=cellOf(c[0],c[1]);walkCells.has(k)?walkCells.get(k).push(c):walkCells.set(k,[c])}
     w.guestScene=scene;group.add(...w.guestLights);w.guests=()=>group.children.some(c=>c.visible&&!c.isLight&&c.type!=='Object3D')||scene.children.some(c=>c!==group&&c.visible);
     // draw once from the start so the first step is not the one that compiles every shader
-    W=S.world=w;walker.b.y=ground(spawn.x,spawn.z);pose();w.props.setDoor(1);W.shadowAll=true;S.t0=performance.now();draw(320,180);W.shadowAll=false;W.post.cut();S.fade=0;S.in=0;
+    W=S.world=w;walker.b.y=ground(spawn.x,spawn.z);pose();w.props.setDoor(1);W.shadowAll=true;S.t0=performance.now();draw(320,180);W.shadowAll=false;enrich();W.post.cut();S.fade=0;S.in=0;
   })();
   S.ready.catch(e=>{console.error('The island could not be built',e);if(!gone)finish({k:'leave',why:'island'})});
   const pose=()=>{const b=walker.b;cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);cam.rotation.set(S.pitch,-S.yaw,0,'YXZ')};
   const draw=(w,h)=>{const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;cam.updateMatrixWorld();W.render(cam,dt,w,h,null)};
   S.renderFrame=(w,h)=>{if(W)draw(w,h);else renderer.clear()};
+  // a fast graphics card has time to spare: keep the finest plants out to a greater distance
+  const enrich=()=>{
+    if(quality!=='high')return;const gl=renderer.getContext(),px=new Uint8Array(4),T=[];
+    for(let i=0;i<7;i++){const a=performance.now();draw(1600,900);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);T.push(performance.now()-a)}
+    const ms=T.sort((a,b)=>a-b)[2];S.pace=ms;W.plants.reach(ms<8?1.8:ms<11?1.35:1);
+  };
   const near=(x,z,r)=>Math.hypot(walker.b.x-x,walker.b.z-z)<r;
   const facing=(x,z)=>{const dx=x-walker.b.x,dz=z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
   const setHour=(i,quiet)=>{

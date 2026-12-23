@@ -71,7 +71,7 @@ void main(){
   vec3 under=texture(uScene,ru).rgb*T+scat*(1.0-exp(-vec3(0.20,0.15,0.13)*len*mix(0.45,1.0,smoothstep(1.5,7.0,-s.g))));
   // light through thin crests
   float cr=smoothstep(0.05,0.9,vP.y)*pow(max(dot(-V,normalize(uSunDir*vec3(1,0.3,1)+N*0.35)),0.0),3.0);under+=uSunCol*sunIn*vec3(0.02,0.20,0.17)*cr*1.4;
-  float nv=max(dot(N,V),0.0),F=0.02+0.98*pow(1.0-nv,5.0)*mix(1.0,0.62,smoothstep(0.0,0.03,var));
+  float nv=max(dot(N,V),0.20*smoothstep(0.02,0.18,br.x)),F=0.02+0.98*pow(1.0-nv,5.0)*mix(1.0,0.62,smoothstep(0.0,0.03,var));
   float al=sqrt(clamp(var*0.55+0.00035+dist*0.0000022,0.0,0.09));
   vec3 R=reflect(-V,N);R.y=abs(R.y)+0.004;R=normalize(R);vec3 ref=envAt(R,clamp(sqrt(al)*0.85-0.08,0.0,0.6));
   #ifdef SSR
