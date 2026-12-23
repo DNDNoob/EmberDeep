@@ -16,7 +16,8 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
     temp:new Float32Array(n).fill(AMBIENT),   // deg C
     mark:new Uint8Array(n),active:[],
     dirty:new Set(),count:new Int32Array(nc),opaque:new Int32Array(nc),
-    loosened:[]};   // cells where a solid vanished or changed, waiting for a support pass
+    loosened:[],     // cells where a solid vanished or changed, waiting for a support pass
+    changed:null};   // a Set while a shared visit has listeners: cells whose material or flags changed (share.js)
   const X=1,Z=sx,Y=sx*sz;
   G.step={x:X,y:Y,z:Z};
   G.idx=(x,y,z)=>x+sx*(z+sz*y);
@@ -48,6 +49,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
   };
   G.write=(x,y,z,id,flags=0,timer=0)=>{
     const i=x+sx*(z+sz*y),old=G.ids[i];
+    if(G.changed&&(old!==id||G.flags[i]!==flags))G.changed.add(i);
     G.flags[i]=flags;G.timer[i]=timer;
     if(old===id)return i;
     G.ids[i]=id;
@@ -166,7 +168,7 @@ export function createGrid({sx,sy,sz,vs,ox=0,oy=0,oz=0}){
     for(const [i,cost] of region){
       if(cost!==Infinity)continue;
       const [x,y,z]=G.xyz(i);
-      G.flags[i]=(G.flags[i]|LOOSE)&~SETTLED;G.wake(x,y,z);fell.push(i);
+      G.flags[i]=(G.flags[i]|LOOSE)&~SETTLED;G.wake(x,y,z);fell.push(i);G.changed?.add(i);
     }
     G.fallen=fell;
     return fell.length;

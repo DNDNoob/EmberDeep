@@ -26,8 +26,12 @@ export const LAYOUT={
   trees:[{x:-3.6,z:3.6},{x:6.8,z:2.2},{x:-6.2,z:-6.6},{x:7.6,z:-8}],
 };
 
+// what the walker, thrown handfuls and falling pieces run into: the middle of each thing and half its size (the walker's own width included), and its height
+export const SOLIDS=[{p:LAYOUT.bench,hw:1,hd:0.6,h:0.9},{p:LAYOUT.table,hw:0.36,hd:2.15,h:2.7},{p:LAYOUT.crucible,hw:0.82,hd:0.58,h:0.8},{p:LAYOUT.shaper,hw:0.62,hd:0.52,h:0.75}];
+export const SHARED_VOXEL=0.125;   // everybody in a shared visit has the same grid, whatever their graphics setting
 // the voxel size for the game's quality setting (rooms see it as low / ao), or a ?pixels=0.2 override from the address bar
-export function voxelSize({low=false,high=false,search=''}={}){
+export function voxelSize({low=false,high=false,search='',shared=false}={}){
+  if(shared)return SHARED_VOXEL;
   const m=/[?&]pixels=([0-9.]+)/.exec(search),v=m?+m[1]:NaN;
   if(v>0)return Math.min(0.5,Math.max(0.08,v));
   return low?0.25:high?0.1:0.125;

@@ -124,6 +124,14 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     return b;
   };
 
+  // a body somebody else is moving (a shared visit): drawn and pushed out of like any other, never stepped here
+  B.ghost=(voxels,opts={})=>{
+    const b=build(voxels,opts);
+    b.remote=true;b.kind=opts.kind||'piece';
+    B.list.push(b);
+    return b;
+  };
+
   /* ---------- from the grid ---------- */
   // the freshly unsupported voxels, in face-joined groups of material that holds together
   const groups=indices=>{
@@ -434,7 +442,7 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
   B.step=dt=>{
     dt=Math.min(dt,1/20);B.time+=dt;
     for(const b of B.list){
-      if(b.dead)continue;
+      if(b.dead||b.remote)continue;
       b.age+=dt;b.quiet-=dt;
       const reach=Math.min(vs,b.size*2)*0.7,fastest=()=>(b.hinge?b.hinge.speed*(b.R+len(b.hinge.r))+1:len(b.v)+len(b.w)*b.R+G_ACC*dt);
       const n=clamp(Math.ceil(fastest()*dt/reach),1,SUBSTEPS),h=dt/n;

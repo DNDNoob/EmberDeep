@@ -5831,6 +5831,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
   roomMe:()=>MP.on?MP.id:'me',   // your own id among a room's members
+  // a room with a world of its own to share (src/voxel/share.js): are we in a shared game, and a message straight to one player
+  roomShared:()=>MP.on,roomSend:(m,to)=>mpSend({k:'vox',...m},to),
   achieve:id=>achieveRoom(id),   // for a room that awards mid-visit
   roomFinishing:(res,q)=>{
     finishDoorFieldwork(res,q);
