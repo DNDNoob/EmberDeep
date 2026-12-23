@@ -1,0 +1,112 @@
+// Puts the island together and draws it: createIsland() prepares everything step by step, render() draws one frame with its own light and camera pipeline.
+import * as THREE from 'three';
+import {generateTerrain} from './terrain-gen.js';
+import {createSky} from './sky.js';
+import {createLight} from './light.js';
+import {createTextures,createCaustics} from './textures.js';
+import {createTerrain,terrainMaps} from './terrain.js';
+import {createOcean} from './ocean.js';
+import {createPost} from './post.js';
+import {scatter} from './scatter.js';
+import {createPlants} from './plants.js';
+import {createFalls} from './falls.js';
+import {createIsles} from './isles.js';
+import {createFauna} from './fauna.js';
+import {createProps} from './props.js';
+
+export const QUALITY={
+  low:{pano:[2048,512],steps:45,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:10,scale:0.75,taps:6,plants:0.35},
+  medium:{pano:[4096,1024],steps:70,noise:96,tex:1024,shadow:2048,fft:128,ssr:16,ao:true,shaft:14,scale:0.85,taps:9,plants:0.65},
+  high:{pano:[8192,1536],steps:110,noise:128,tex:1024,shadow:2048,fft:256,ssr:28,ao:true,shaft:20,scale:1,taps:12,plants:1},
+};
+const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
+
+export async function createIsland({renderer,quality='high',seed=7,terrain=null,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),overrides={}}){
+  const Q={...QUALITY[quality],...overrides},W={Q,time:0,frame:0};
+  let last=performance.now();const breathe=async(p,label)=>{if(performance.now()-last>24){progress(p,label);await pause();last=performance.now()}};
+  const T=W.T=terrain||await generateTerrain(seed,{tick:p=>breathe(p*0.35,'land')});
+  const auto=renderer.autoClear,tone=renderer.toneMapping;renderer.autoClear=false;
+  const begin=()=>{renderer.autoClear=false;renderer.toneMapping=THREE.NoToneMapping},end=()=>{renderer.autoClear=auto;renderer.toneMapping=tone;renderer.setRenderTarget(null)};
+  begin();
+  const light=W.light=createLight(Q.shadow),U=light.U,maps=W.maps=terrainMaps(T);
+  const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:5});
+  const tex=W.tex=createTextures(renderer,Q.tex);
+  for(let i=0;i<tex.count;i++){tex.bake(i);end();await breathe(0.36+0.08*i/tex.count,'ground');begin()}
+  for(let z=0;z<sky.noiseSlices;z++){sky.bakeNoise(z);if((z&3)===3){end();await breathe(0.44+0.04*z/sky.noiseSlices,'sky');begin()}}
+  const caus=createCaustics(renderer,512);
+  const scene=W.scene=new THREE.Scene(),shadowScene=W.shadowScene=new THREE.Scene(),wet=W.wet=new THREE.Scene();
+  for(const s of [scene,shadowScene,wet])s.matrixWorldAutoUpdate=true;
+  const ground=W.ground=createTerrain({maps,light,textures:tex,caustic:caus.texture,cell:0.25});scene.add(ground.mesh);shadowScene.add(ground.shadow);
+  const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:10,cell:0.25});wet.add(ocean.mesh);
+  const post=W.post=createPost(renderer,{light,ao:Q.ao,shaftSteps:Q.shaft});
+  U.uEnv.value=sky.env.texture;
+  const life=W.life=scatter(T,maps,{seed,density:Math.min(1,Q.plants+0.15)});end();await breathe(0.5,'plants');begin();
+  const plants=W.plants=createPlants(renderer,{light,maps,textures:tex,items:life.items,quality:Q.plants,scene,shadowScene});
+  {let i=0;for(const _ of plants.build()){void _;end();await breathe(0.5+0.25*Math.min(1,i++/120),'plants');begin()}}
+  W.beforeShadow=(i,c)=>plants.shadow(i,c);W.beforeView=c=>plants.view(c,eye);
+  const falls=createFalls({light,foam:ocean.foam,wet}),isles=createIsles({light,scene}),props=W.props=createProps({light,maps,textures:tex,T,scene,shadowScene,wet}),fauna=W.fauna=createFauna({light,T,scene,wet,life});
+  // plain three.js lights, only for guests made of standard materials (other players)
+  const key=new THREE.DirectionalLight(0xffffff,1),fill=new THREE.HemisphereLight(0xffffff,0x887755,1);W.guestLights=[key,key.target,fill];
+  // An hour of the day is a sun elevation and azimuth in degrees (azimuth 0 looks at the peak, 90 is to its right). `now` is what lights the
+  // island, `next` the hour whose sky is being painted; once it is ready the two melt into each other.
+  const MOON=new THREE.Vector3(-0.45,0.62,0.55).normalize(),V3=()=>new THREE.Vector3();
+  const hour=(el,az)=>{const e=el*Math.PI/180,a=az*Math.PI/180,night=Math.min(1,Math.max(0,(-el-2)/8));return {el,az,night,lamp:Math.min(1,Math.max(0,(9-el)/10)),sun:new THREE.Vector3(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e)),day:el>-3}};
+  const capture=h=>{h.sunCol=sky.sunCol.clone();h.moonCol=sky.moonCol.clone();h.sh=sky.sh.map(v=>v.clone());h.key=h.day?h.sun:MOON;h.keyCol=h.day?h.sunCol:h.moonCol;return h};
+  const mixDir=(a,b,k,o)=>{o.copy(a).lerp(b,k);if(o.lengthSq()<1e-4)o.y=1;return o.normalize()};
+  let now=null,next=null,mix=1;const seen={sun:V3(),sunCol:V3(),moonCol:V3()};
+  const relight=()=>{
+    const a=now,b=next&&mix<1?next:now,k=mix<1?mix*mix*(3-2*mix):1,L=(x,y,o)=>o.copy(x).lerp(y,k);
+    for(let i=0;i<9;i++)L(a.sh[i],b.sh[i],U.uSH.value[i]);
+    if(a.day===b.day){mixDir(a.key,b.key,k,U.uSunDir.value);L(a.keyCol,b.keyCol,U.uSunCol.value)}
+    else{const q=k<0.5?a:b;U.uSunDir.value.copy(q.key);U.uSunCol.value.copy(q.keyCol).multiplyScalar(Math.abs(k*2-1))}
+    mixDir(a.sun,b.sun,k,seen.sun);L(a.sunCol,b.sunCol,seen.sunCol);L(a.moonCol,b.moonCol,seen.moonCol);W.night=a.night+(b.night-a.night)*k;W.lampK=a.lamp+(b.lamp-a.lamp)*k;sky.look(seen.sun,seen.sunCol,seen.moonCol,W.night);
+    {const n=W.night;if(n>0)U.uSH.value[0].x+=0.0045*n,U.uSH.value[0].y+=0.0065*n,U.uSH.value[0].z+=0.0095*n}const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);
+  };
+  const aim=h=>{sky.setSun(h.sun,MOON,0.055*h.night);sky.begin();return h};
+  // at once, behind the loading screen
+  W.setHour=async(el,az)=>{begin();now=aim(hour(el,az));for(;;){const d=sky.step(2);if(d)break;end();await breathe(0.8+0.2*sky.part,'sky');begin()}capture(now);next=null;mix=1;relight();end()};
+  // during play: a few tiles of the new sky each frame, then a slow change of light
+  W.goHour=(el,az)=>{W.ask=hour(el,az)};
+  W.changing=()=>!!W.ask||!!next;
+  const advance=dt=>{
+    if(W.ask&&!next){next=aim(W.ask);W.ask=null;mix=1}
+    if(next&&sky.busy){if(sky.step(W.skyRate||2)){capture(next);mix=0}}
+    else if(next){mix=Math.min(1,mix+dt/5);if(mix>=1){now=next;next=null}relight()}
+    sky.tick(dt,W.time);
+  };
+  const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=new THREE.Vector3(),eye=new THREE.Vector3(),cp=new THREE.Vector3();
+  W.updaters=[];
+  W.render=(cam,dt,width,height,target=null)=>{
+    begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));const fresh=post.resize(w,h);
+    W.time+=dt;W.frame++;const t=W.time;U.uTime.value=t;U.uFrame.value=W.frame;
+    advance(dt);
+    cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
+    prj.copy(cam.projectionMatrix);VP.multiplyMatrices(prj,cam.matrixWorldInverse);invVP.copy(VP).invert();
+    const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
+    ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);
+    caus.update(t);ocean.update(t);
+    props.update(t,W.lampK??0);U.uNight.value=W.night??0;fauna.update(W.night??0);for(const f of W.updaters)f(dt,t,cam,eye,look);
+    // sun shadows: the far cascades refresh less often
+    renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
+    for(let i=0;i<4;i++){
+      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%2===0:W.frame%5===1)))continue;
+      light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
+      renderer.setRenderTarget(light.target);renderer.clear(false,true,false);W.beforeShadow?.(i,c,light);renderer.render(shadowScene,c);
+    }
+    light.target.scissorTest=false;
+    // jitter the lens by part of a pixel; the temporal pass gathers the samples
+    cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    const jVP=cp.x!==undefined?new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse):VP,jInv=jVP.clone().invert();
+    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);W.beforeView?.(cam);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
+    post.afterOpaque(cam,jInv);
+    ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
+    falls.U.uScene.value=A.texture;falls.U.uDepth.value=A.depthTexture;falls.U.uInvVP.value.copy(jInv);falls.U.uVP.value.copy(jVP);falls.U.uRes.value.set(w,h);
+    renderer.setRenderTarget(B);renderer.render(wet,cam);
+    cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
+    if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
+  };
+  W.finishLoad=()=>{end()};
+  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,post,falls,isles,props,fauna])d.dispose();for(const m of Object.values(maps))m.dispose?.();ground.geo.dispose();ground.mesh.material.dispose();ground.shadow.material.dispose();W.plants?.dispose();end()};
+  end();W.begin=begin;W.end=end;
+  return W;
+}
