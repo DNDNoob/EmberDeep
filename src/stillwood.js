@@ -714,7 +714,9 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
   let trees=[],rocks=[],deadClear=false,S=null,walkerRef=null,trapUntil=0;
   // the log cabins and everything that happens in them (src/stillwood-cabin.js)
   const cabins=createCabins({group,scene,cam,renderer,o,A,finish,seed,low,ground:(x,z)=>H(x,z),hemi,sun,
-    trapped:()=>trapRootwalker(),report:id=>reportWildlife(id)});
+    trapped:()=>trapRootwalker(),report:id=>reportWildlife(id),
+    clearAt:(x,z)=>!trunkAt(x,z)&&pondDist(x,z)>0.8&&!rocks.some(r=>Math.hypot(r.cx-x,r.cz-z)<r.rb+0.5)&&
+      !detail.solids.some(([sx,sz,r])=>Math.hypot(x-sx,z-sz)<r+0.5)&&!detail.hollows.some(h=>h.blocks(x,z))});
   const cottages=cabins.list;
   const treeR=t=>t.s.r*t.k+t.s.pad*Math.min(1.2,t.k);
   const homeAt=(x,z,pad=0)=>cabins.pad(x,z,pad);
@@ -1120,7 +1122,7 @@ export function stillwoodRoom({group,scene,cam,renderer,o,A,finish,onClear,seed=
     return false;
   }
   const walker=S.walker=createRoomWalker({o,eye:EYE,x:0,z:0,groundAt:G,snap:0.7,ceilingAt:(x,z)=>cabins.ceiling(x,z,walkerRef.b.y),
-    canStand:body=>cabins.locked()?cabins.canStand(body):detail.canStand(body),collide:b=>{
+    canStand:body=>cabins.locked()?cabins.canStand(body):detail.canStand(body),collide:S.push=b=>{   // S.push: tests ask it where one can walk
     if(cabins.locked()){cabins.collide(b);return}
     for(const t of trees){
       const dx=b.x-t.x,dz=b.z-t.z,d=Math.hypot(dx,dz),m=0.32+treeR(t);

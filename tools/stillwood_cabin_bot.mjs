@@ -10,6 +10,30 @@ export function harness(){
   T.tick=(n=1,input={})=>{for(let i=0;i<n&&R.active;i++){R.update(1/60,{mx:0,my:0,lx:0,ly:0,...input});G.P.stam=100}};
   const local=(c,x,z)=>{const dx=x-c.x,dz=z-c.z,cs=Math.cos(c.face),sn=Math.sin(c.face);return {x:dx*cs-dz*sn,z:dx*sn+dz*cs}};
   const world=(c,x,z)=>{const cs=Math.cos(c.face),sn=Math.sin(c.face);return {x:c.x+x*cs+z*sn,z:c.z-x*sn+z*cs}};
+  T.toWorld=world;
+  // a way on foot, outside, from here to a cabin-local spot: a grid search that asks the room itself what is solid
+  T.pathTo=(x,z)=>{
+    const C=T.C,S=T.S,g=0.4,from={x:T.b.x,z:T.b.z},to=world(C.spec,x,z),free=new Map();
+    const lo=[Math.min(from.x,to.x)-14,Math.min(from.z,to.z)-14],W=Math.ceil((Math.abs(from.x-to.x)+28)/g),D=Math.ceil((Math.abs(from.z-to.z)+28)/g);
+    const at=c=>({x:lo[0]+(c%W)*g,z:lo[1]+(c/W|0)*g}),cell=p=>Math.round((p.z-lo[1])/g)*W+Math.round((p.x-lo[0])/g);
+    const open=c=>{
+      let v=free.get(c);
+      if(v===undefined){const p=at(c),b={x:p.x,z:p.z,y:S.G(p.x,p.z),vx:0,vy:0,vz:0};S.push(b);v=Math.hypot(b.x-p.x,b.z-p.z)<0.06;free.set(c,v)}
+      return v;
+    };
+    const start=cell(from),end=cell(to),prev=new Map([[start,-1]]),queue=[start];
+    for(let k=0;k<queue.length&&!prev.has(end);k++){
+      const c=queue[k],i=c%W,j=c/W|0;
+      for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const ni=i+di,nj=j+dj,n=nj*W+ni;
+        if(ni<0||nj<0||ni>=W||nj>=D||prev.has(n)||!open(n))continue;
+        prev.set(n,c);queue.push(n);
+      }
+    }
+    if(!prev.has(end))return null;
+    const way=[];for(let c=end;c!==start;c=prev.get(c))way.unshift(at(c));
+    return way.filter((p,k)=>k%3===2||k===way.length-1).map(p=>local(C.spec,p.x,p.z));
+  };
   T.local=()=>{const C=T.C,p=local(C.spec,T.b.x,T.b.z);return {x:p.x,y:T.b.y-C.spec.y,z:p.z}};
   T.aim=(x,y,z)=>{
     const C=T.C,q=world(C.spec,x,z),dx=q.x-T.b.x,dz=q.z-T.b.z,e=T.S.cam.position.y;

@@ -243,7 +243,8 @@ float cbN(float u,float v,float s){return vnoise3(vec3(u,v,s));}`)
   vec3 sx=dFdx(-vViewPosition),sy=dFdy(-vViewPosition),r1=cross(sy,normal),r2=cross(normal,sx);
   float det=dot(sx,r1)*faceDirection;
   vec3 gr=sign(det)*(dFdx(cbH)*r1+dFdy(cbH)*r2);
-  normal=normalize(abs(det)*normal-gr);
+  vec3 bent=abs(det)*normal-gr;
+  if(det*det>1e-30&&dot(bent,bent)>0.01*det*det)normal=normalize(bent); // never normalize a (near) zero vector: NaN blooms into black blocks
 }`)
       .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
 {

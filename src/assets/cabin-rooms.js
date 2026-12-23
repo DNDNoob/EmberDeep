@@ -7,6 +7,7 @@ import {HASH31,VNOISE3} from '../lib/glsl.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32,hashStr} from '../lib/rng.js';
 import {adaptPose} from '../lib/anim.js';
+import {CABIN} from './cabin.js';
 import {drain} from '../sculpt.js';
 
 const P=(w,d,h,wall)=>({w,d,h,wall});
@@ -27,32 +28,35 @@ export const HATCH={front:2.6,top:.95,rise:1.6,width:1.4};
 
 /* ---------------------------------------------------------------- materials */
 // surface patterns (per-vertex aPat)
-const PLAIN=0,FLOOR=1,LOG=2,STRIPE=3,FLORAL=4,BLUE=5,WASH=6,TILE=7,STONE=8,DIRT=9,RAW=10,GRX=11,GRY=12,GRZ=13,METAL=14,CLOTH=15,LATH=16,BRICK=17,DAMASK=18,FUR=19;
+const PLAIN=0,FLOOR=1,LOG=2,STRIPE=3,FLORAL=4,BLUE=5,WASH=6,TILE=7,STONE=8,DIRT=9,RAW=10,GRX=11,GRY=12,GRZ=13,METAL=14,CLOTH=15,LATH=16,BRICK=17,DAMASK=18,FUR=19,EMBER=20;
 
 const SURF_FRAG=`
 varying vec3 vP;varying vec3 vN;varying float vPat;
 ${HASH31}${VNOISE3}
-float cbH,cbR,cbM;
+float cbH,cbR,cbM;vec3 cbE=vec3(0.);
 float cbFbm(vec3 p){return vnoise3(p)*.6+vnoise3(p*2.7)*.3+vnoise3(p*7.3)*.1;}
 vec3 cbSurface(vec3 base){
   vec3 p=vP,an=abs(vN);float u=an.x>.5?p.z:p.x;float y=p.y;int k=int(vPat+.5);
   vec2 f=an.y>.5?p.xz:vec2(u,y);
-  float n=cbFbm(p*3.1),fine=vnoise3(p*38.);
+  // how much of a meter one pixel covers: fine seams and grain fade out before they can break up into dots
+  float px=max(length(fwidth(p)),1e-4),near=1.-smoothstep(.004,.014,px);
+  float n=cbFbm(p*3.1),fine=mix(.5,vnoise3(p*38.),1.-smoothstep(.01,.035,px));
   vec3 c=base;cbH=0.;cbR=.88;cbM=0.;
   if(k==1||k==10){
     float a=k==1?p.x:u, b=k==1?p.z:y, w=k==1?.21:.19;
     float id=floor(a/w), s=fract(a/w), bb=b/1.7+hash31(vec3(id,1.,2.));
     float tone=hash31(vec3(id,floor(bb),7.));
-    float gap=smoothstep(.0,.035,s)*smoothstep(1.,.965,s)*smoothstep(.0,.006,fract(bb));
-    float grain=vnoise3(vec3(a*55.,b*2.2,id))*.6+vnoise3(vec3(a*140.,b*7.,id))*.4;
+    float side=min(s,1.-s)*w,end=fract(bb)*1.7,aa=max(px,.004);
+    float gap=1.-max((1.-smoothstep(.003,.003+aa,side))*min(1.,.007/aa),(1.-smoothstep(.004,.004+aa,end))*min(1.,.009/aa));
+    float grain=mix(.5,vnoise3(vec3(a*55.,b*2.2,id))*.6+vnoise3(vec3(a*140.,b*7.,id))*.4,1.-.75*smoothstep(.004,.02,px));
     c*=mix(.34,1.,gap)*(.72+.5*tone)*(.74+.5*grain);
     c*=mix(.6,1.12,smoothstep(.25,.75,n));
-    float nail=1.-smoothstep(.007,.012,length(vec2((s-.5)*w,(fract(bb)-.03)*1.7)));
+    float nail=(1.-smoothstep(.007,.012,length(vec2((s-.5)*w,(fract(bb)-.03)*1.7))))*(1.-smoothstep(.003,.008,px));
     c=mix(c,vec3(.02),nail);
-    cbH=gap*.008+grain*.0015;cbR=k==1?.62+.3*n:.9;
+    cbH=(gap*.008+grain*.0015)*near;cbR=k==1?.62+.3*n:.9;
   }else if(k==2){
     float s=fract(y/.3),id=floor(y/.3);float r=sqrt(max(0.,1.-pow(2.*s-1.,2.)));
-    float grain=vnoise3(vec3(u*3.,y*60.,id))*.6+vnoise3(vec3(u*11.,y*140.,id))*.4;
+    float grain=mix(.5,vnoise3(vec3(u*3.,y*60.,id))*.6+vnoise3(vec3(u*11.,y*140.,id))*.4,1.-.75*smoothstep(.004,.02,px));
     float crack=smoothstep(.72,.8,vnoise3(vec3(u*2.2,y*34.,id*3.)));
     c*=(.34+.72*r)*(.7+.5*grain)*(.82+.36*hash31(vec3(id,3.,1.)))*(1.-.55*crack);
     float chink=1.-smoothstep(.03,.075,min(s,1.-s));c=mix(c,vec3(.34,.3,.23)*(.6+.6*fine),chink);
@@ -114,6 +118,10 @@ vec3 cbSurface(vec3 base){
     vec3 wood=c*(.6+.5*hash31(vec3(id,floor(u*.8),2.)))*(.7+.6*vnoise3(vec3(u*4.,y*90.,id)));
     vec3 gapc=vec3(.012,.009,.006)+vec3(.12,.1,.075)*step(.62,vnoise3(vec3(u*17.,y*40.,id)));
     c=mix(gapc,wood,lath);c=mix(c,vec3(.27,.235,.18)*(.6+.7*n),pl);cbH=mix(lath*.012,.016,pl)+fine*.001;cbR=.96;
+  }else if(k==20){   // a burning log: charred skin split by glowing cracks
+    float a=vnoise3(p*vec3(14.,22.,22.)),b=vnoise3(p*47.);
+    float crack=1.-smoothstep(.0,.11,abs(a-.5)+(b-.5)*.12);
+    c*=.35+.5*b;cbE=mix(vec3(.9,.16,.01),vec3(1.,.55,.08),b)*(crack*1.5+.12*smoothstep(.55,.8,a));cbH=a*.02;cbR=.95;
   }else if(k==19){
     float h=vnoise3(p*vec3(60.,18.,60.));c*=.55+.9*h;cbH=h*.012;cbR=.95;
   }else{
@@ -124,7 +132,34 @@ vec3 cbSurface(vec3 base){
 }
 vec3 cbBump(vec3 pos,vec3 nrm,float h){
   vec3 sx=dFdx(pos),sy=dFdy(pos),r1=cross(sy,nrm),r2=cross(nrm,sx);float det=dot(sx,r1);
-  vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);return normalize(abs(det)*nrm-g);
+  vec3 g=sign(det)*(dFdx(h)*r1+dFdy(h)*r2),b=abs(det)*nrm-g;
+  // never normalize a (near) zero vector: a NaN pixel blooms into a black block half the screen wide
+  return det*det>1e-30&&dot(b,b)>0.01*det*det?normalize(b):nrm;
+}`;
+
+// vF = (across -1..1, up 0..1, seed): tongues of flame; seed -1 is the sparks that rise off them, -2 a soft pool of light on brick
+const FIRE_TIME={value:0};
+const FIRE_FRAG=`
+varying vec3 vF;uniform float uFire;
+${HASH31}${VNOISE3}
+vec4 cabinFire(){
+  float u=vF.x,v=vF.y,s=vF.z,t=uFire;
+  if(s<-1.5){
+    float d=length(vec2(u,v*1.25-.1)),k=max(0.,1.-d);
+    return vec4(vec3(1.,.34,.05),k*k*(.34+.09*vnoise3(vec3(t*7.,0.,0.))));
+  }
+  if(s<0.){
+    vec2 q=vec2(u*7.+sin(v*9.+t*2.)*.35,v*9.-t*3.2),id=floor(q),g=fract(q)-.5;
+    float h=hash31(vec3(id,3.)),dot_=(1.-smoothstep(.05,.14,length(g*vec2(1.,.55))))*step(.86,h);
+    return vec4(vec3(1.,.55,.12),dot_*(1.-v)*smoothstep(0.,.2,v));
+  }
+  float n=vnoise3(vec3(u*2.2+s,v*3.-t*2.7,s*3.+t*.6))*.65+vnoise3(vec3(u*5.5+s,v*7.-t*5.2,t))*.35;
+  float x=u+(n-.5)*1.5*v,wide=max(0.,1.-v)*.82+.02;
+  float body=(1.-smoothstep(wide*.25,wide,abs(x)))*smoothstep(v-.34,v+.12,n*1.25)*smoothstep(0.,.1,v);
+  float heat=body*(1.15-v*1.35)*(.75+.5*n);
+  vec3 c=mix(vec3(.72,.07,.0),vec3(1.,.38,.02),smoothstep(.08,.42,heat));
+  c=mix(c,vec3(1.,.86,.48),smoothstep(.48,.85,heat));
+  return vec4(c*1.25,clamp(body*1.15,0.,1.));
 }`;
 
 let MATS=null;
@@ -139,6 +174,7 @@ function* materialSteps(){
       .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=cbSurface(diffuseColor.rgb);')
       .replace('#include <roughnessmap_fragment>','float roughnessFactor=cbR;')
       .replace('#include <metalnessmap_fragment>','float metalnessFactor=cbM;')
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=cbE;')
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=cbBump(-vViewPosition,normal,cbH);');
   };
   surf.customProgramCacheKey=()=>'cabinSurf';
@@ -147,7 +183,16 @@ function* materialSteps(){
   const art=mats.cloth({unique:true,map,vertexColors:true,alphaTest:.3,side:THREE.DoubleSide,roughness:.75,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.06});
   const lit=mats.glow({unique:true,vertexColors:true});
   const haze=mats.glow({unique:true,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-  return MATS={surf,art,glow:lit,haze};
+  const fire=mats.glow({unique:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
+  fire.onBeforeCompile=sh=>{
+    sh.uniforms.uFire=FIRE_TIME;
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aFire;varying vec3 vF;')
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nvF=aFire;');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+FIRE_FRAG)
+      .replace('#include <color_fragment>','diffuseColor=cabinFire();');
+  };
+  fire.customProgramCacheKey=()=>'cabinFire';
+  return MATS={surf,art,glow:lit,haze,fire};
 }
 
 /* ---------------------------------------------------------------- painted atlas (1024 square) */
@@ -266,7 +311,16 @@ class Bag{
     this.m.multiply(new THREE.Matrix4().compose(V.set(x,y,z).clone(),Q.setFromEuler(E.set(rx,ry,rz,'YXZ')),ONE));
     fn();this.m=this.stack.pop();return this;
   }
-  bucket(k){return this.b[k]||(this.b[k]={p:[],n:[],c:[],a:[],u:[]})}
+  bucket(k){return this.b[k]||(this.b[k]={p:[],n:[],c:[],a:[],u:[],f:[]})}
+  // an upright (or, with `flat`, lying) card for the fire shader, w wide and h tall from its base
+  fire(x,y,z,w,h,seed,ry=0,flat=false){
+    const B=this.bucket('fire'),c=Math.cos(ry),s=Math.sin(ry);col.set(0xffffff);
+    const q=[[-1,0],[1,0],[1,1],[-1,1]];
+    for(const i of [0,1,2,0,2,3]){
+      const [u,v]=q[i],p=flat?_v.set(x+u*w/2,y,z+v*h):_v.set(x+u*w/2*c,y+v*h,z-u*w/2*s);
+      this.vert(B,p,_n.set(0,1,0),null,0);B.f.push(u,v,seed);
+    }
+  }
   vert(B,p,n,uv,pat){
     V.copy(p).applyMatrix4(this.m);B.p.push(V.x,V.y,V.z);
     V.copy(n).applyMatrix3(M3.setFromMatrix4(this.m)).normalize();B.n.push(V.x,V.y,V.z);
@@ -357,8 +411,10 @@ class Bag{
       g.setAttribute('color',new THREE.Float32BufferAttribute(B.c,3));
       if(key==='surf')g.setAttribute('aPat',new THREE.Float32BufferAttribute(B.a,1));
       if(key==='art')g.setAttribute('uv',new THREE.Float32BufferAttribute(B.u,2));
+      if(key==='fire')g.setAttribute('aFire',new THREE.Float32BufferAttribute(B.f,3));
       const mesh=new THREE.Mesh(g,m[key]);mesh.castShadow=key==='surf';mesh.receiveShadow=key==='surf';
-      if(key==='haze')mesh.renderOrder=2;
+      if(key==='haze'||key==='fire')mesh.renderOrder=2;
+      if(key==='fire')mesh.onBeforeRender=()=>{FIRE_TIME.value=performance.now()/1000%600};
       into.add(mesh);
     }
     this.b={};return into;
@@ -555,15 +611,17 @@ function grate(B,s){
     B.box(0,.06,0,.36,.02,.26,IRON,METAL);
     for(const x of [-.14,.14])B.box(x,.03,0,.025,.05,.3,IRON,METAL);
     B.tube([[s*.15,.05,.15],[s*.15,.34,.15]],.014,.014,IRON,METAL,5);knob(B,s*.15,.37,.15,.032);
-    B.tube([[-.17,.11,.05],[.17,.12,-.02]],.055,.05,0x241509,GRX,7);B.tube([[-.15,.13,-.08],[.14,.17,.06]],.045,.04,0x2c1a0c,GRX,7);
+    B.tube([[-.17,.11,.05],[.17,.12,-.02]],.055,.05,0x3a1f0e,EMBER,9);B.tube([[-.15,.13,-.08],[.14,.17,.06]],.045,.04,0x341c0c,EMBER,9);
   });
 }
 function flames(B){
-  for(const [x,h,z] of [[-.27,.3,0],[-.13,.48,-.04],[0,.37,.05],[.12,.54,-.02],[.26,.28,.03],[.05,.22,.08],[-.2,.2,.07]]){
-    B.cone(x,h/2,z,.065,h,0xe8550c,0,0,'glow');B.cone(x+.008,h*.33,z+.045,.038,h*.66,0xffa825,0,0,'glow');B.cone(x,h*.2,z+.075,.022,h*.4,0xfff0a8,0,0,'glow');
+  B.fire(0,-.1,-.185,1.5,1.05,-2);                       // glow on the back of the hearth
+  B.fire(0,-.068,-.2,1.3,.75,-2,0,true);                 // and on the stones
+  for(const [x,h,w,z,ry] of [[-.25,.5,.3,0,.55],[-.12,.74,.34,-.05,-.3],[.02,.6,.36,.06,.15],[.13,.82,.32,-.03,.4],[.27,.46,.28,.03,-.55],[-.03,.4,.5,.1,0],[-.2,.34,.26,.09,-.5],[.2,.32,.24,.1,.5]]){
+    B.fire(x,-.02,z,w,h,1+x*7+z*31,ry);B.fire(x,-.02,z-.01,w*.75,h*.8,9+x*13,ry+1.25);
   }
+  B.fire(0,.1,.07,.8,1.0,-1);
   for(let i=0;i<14;i++)B.ball(-.36+i*.055,-.01+(i%2)*.02,.02+Math.sin(i*5)*.08,.04,.018,.03,i%2?0xff5a10:0xc02a04,0,0,'glow');
-  B.ball(0,.2,.05,.4,.3,.2,0x120601,0,0,'haze',true);
 }
 function fireback(B){
   B.box(0,.64,0,1.19,1.27,.05,0x24211e,METAL,0,.015);
@@ -589,8 +647,8 @@ function paintingLeaf(B,ox){
 
 // what a plain stretch of wall looks like in each room, so the sliding panel passes for it
 const LOOK={
-  parlor:{pat:LOG,hex:0x7a5232},kitchen:{pat:WASH,hex:0xbdb6a0},study:{pat:STRIPE,hex:0x2c4632,wain:0x3a2414},bedroom:{pat:FLORAL,hex:0x9c8a70},
-  nursery:{pat:BLUE,hex:0x6c8698},trophy:{pat:DAMASK,hex:0x4a1612,wain:0x2a180e},workshop:{pat:RAW,hex:0x80603c},attic:{pat:RAW,hex:0x5c4830},cellar:{pat:STONE,hex:0x6c675c},
+  parlor:{pat:LOG,hex:0x7a5232},kitchen:{pat:WASH,hex:0xbdb6a0},study:{pat:STRIPE,hex:0x41694a,wain:0x3a2414},bedroom:{pat:FLORAL,hex:0x9c8a70},
+  nursery:{pat:BLUE,hex:0x6c8698},trophy:{pat:DAMASK,hex:0x74221a,wain:0x2a180e},workshop:{pat:RAW,hex:0x80603c},attic:{pat:RAW,hex:0x5c4830},cellar:{pat:STONE,hex:0x84807a},
 };
 function panelLeaf(B,kind,ox){
   const L=LOOK[kind]||LOOK.parlor;
@@ -938,8 +996,8 @@ const PROPS={
   stove(B){
     for(const s of [-1,1])for(const k of [-1,1])B.tube([[s*.52,0,k*.27],[s*.44,.1,k*.23],[s*.47,.2,k*.24]],.028,.045,0x1c1b1a,METAL,7);
     B.box(-.07,.5,0,1.08,.6,.56,0x262422,METAL,0,.035);B.box(-.07,.83,0,1.18,.07,.66,0x35322e,METAL,0,.022);
-    B.box(-.3,.5,.29,.42,.34,.02,0x1a1918,METAL);for(let i=0;i<4;i++)B.box(-.42+i*.08,.45,.302,.035,.16,.006,i%2?0xff7a18:0xffa030,0,0,0,'glow');
-    B.ball(-.3,.45,.34,.3,.22,.12,0x2a0f02,0,0,'haze',true);
+    B.box(-.3,.5,.29,.42,.34,.02,0x1a1918,METAL);B.fire(-.3,.36,.303,.4,.27,3.1);B.fire(-.36,.36,.304,.24,.2,7.7);B.fire(-.22,.36,.305,.22,.23,5.2);B.fire(-.3,.3,.301,.5,.4,-2);
+    B.box(-.3,.35,.306,.36,.025,.01,0xff6a12,0,0,0,'glow');for(let i=0;i<5;i++)B.box(-.46+i*.08,.49,.312,.018,.3,.012,IRON,METAL);
     B.box(.22,.56,.29,.3,.26,.02,0x1a1918,METAL);knob(B,.1,.56,.31);knob(B,-.12,.56,.31);
     B.tube([[-.66,.76,.31],[.5,.76,.31]],.012,.012,BRASS,METAL,6);B.box(.1,.69,.325,.3,.16,.02,0x8a2a20,CLOTH,[.06,0,0]);
     B.cyl(.34,1.16,-.18,.085,.6,0x1c1b1a,METAL);B.cyl(.34,1.47,-.18,.098,.05,0x35322e,METAL);B.tube([[.34,1.45,-.18],[.34,1.62,-.2],[.34,1.66,-.35]],.085,.085,0x1c1b1a,METAL,10);
@@ -1161,13 +1219,13 @@ export function cabinPropModel(id,{seed=0,sheet=false}={}){
 const ROOM={
   parlor:{wall:[LOG,0x7a5232],floor:[FLOOR,0x6a4a2c],ceil:[RAW,0x6a4828],beam:0x4a2e18,trim:0x3a2412},
   kitchen:{wall:[WASH,0xc2bba4],floor:[STONE,0x74675a],ceil:[WASH,0x8a826e],beam:0x4a3220,trim:0x4a3220},
-  study:{wall:[STRIPE,0x2c4632],floor:[FLOOR,0x4e321c],ceil:[PLAIN,0x8a7e62],beam:0x33200f,trim:0x33200f},
+  study:{wall:[STRIPE,0x41694a],floor:[FLOOR,0x4e321c],ceil:[PLAIN,0x8a7e62],beam:0x33200f,trim:0x33200f},
   bedroom:{wall:[FLORAL,0x9c8a70],floor:[FLOOR,0x6a4a30],ceil:[PLAIN,0x9a8e74],beam:0x4a3220,trim:0x4a3220},
   nursery:{wall:[BLUE,0x6c8698],floor:[FLOOR,0x8a6a46],ceil:[BLUE,0x35475e],beam:0xc0b69a,trim:0xc0b69a},
-  trophy:{wall:[DAMASK,0x4a1612],floor:[FLOOR,0x452a18],ceil:[RAW,0x3a2414],beam:0x24140a,trim:0x2a180c},
+  trophy:{wall:[DAMASK,0x74221a],floor:[FLOOR,0x452a18],ceil:[RAW,0x3a2414],beam:0x24140a,trim:0x2a180c},
   workshop:{wall:[RAW,0x8a6a44],floor:[FLOOR,0x6e5638],ceil:[RAW,0x6a5034],beam:0x4a3420,trim:0x4a3420},
   attic:{wall:[RAW,0x5e4a32],floor:[FLOOR,0x5a4630],ceil:[RAW,0x4a3826],beam:0x3a2614,trim:0x3a2614},
-  cellar:{wall:[STONE,0x6c675c],floor:[DIRT,0x4a3c2c],ceil:[RAW,0x3e2c1c],beam:0x2e1e10,trim:0x2e1e10},
+  cellar:{wall:[STONE,0x84807a],floor:[DIRT,0x665642],ceil:[RAW,0x54402c],beam:0x2e1e10,trim:0x2e1e10},
 };
 const WALL_T=.12;
 // wall frames: local x runs along the wall (world = sign*x), +z into the room
@@ -1443,6 +1501,11 @@ export function* cabinRoomSteps(room,{openings=[],low=false}={}){
   }
   yield;
   for(const s of sides)buildWall(B,r,s,frames[s],openings,style);
+  // the parlor's fourth wall lines the inside of the cabin model's front, so all four are the same logs
+  if(r.kind==='parlor'){
+    const front=[{side:'s',at:CABIN.doorX,width:CABIN.doorW,height:CABIN.doorH,y:r.y},...[1,3].map(at=>({side:'s',at,width:1,height:1.1,y:r.y+.95}))];
+    buildWall(B,r,'s',frames.s,front,style);
+  }
   yield;
   // ceiling and beams
   const top=r.y+r.h,W=r.x1-r.x0,D=r.z1-r.z0,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,alongX=W<=D;

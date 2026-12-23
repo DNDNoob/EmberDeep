@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import {CABIN,logCabinSteps} from './assets/cabin.js';
 import {HATCH,cabinRoomSteps,warmCabinRooms,cabinPassageModel,cabinDecoyModel,cabinPropModel,cabinHatchModel} from './assets/cabin-rooms.js';
-import {rootwalkerSteps} from './assets/creatures.js';
+import {rootwalkerModel} from './assets/creatures.js';
 import {BODY,cabinPlan,roomOpenings,createCabinSpace,createCabinState,openLink,stepLinks,pickTrigger,createHunt,stepHunt,huntPose,
   validHuntPose,applyHuntPose,huntHits,HUNT_MODES,STRIKE} from './stillwood-cabin-plan.js';
 import {clamp,lerp,smoothstep} from './lib/math.js';
@@ -117,7 +117,32 @@ const bits=set=>{let m=0;for(const i of set)m|=1<<i;return m};
 const setOf=m=>{const s=new Set();for(let i=0;i<16;i++)if(m>>i&1)s.add(i);return s};
 
 /* ---------------------------------------------------------------- the encounter */
-export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,ground,hemi,sun,trapped,report}){
+// what shows past the broken front door: a foggy wood painted small, so that stretching it softens it
+function foggyWood(){
+  const w=128,h=200,cv=document.createElement('canvas'),R=mulberry32(5);cv.width=w;cv.height=h;
+  const g=cv.getContext('2d'),sky=g.createLinearGradient(0,0,0,h);
+  for(const [at,c] of [[0,'#8fa69c'],[0.34,'#cddacb'],[0.5,'#b4c3b0'],[0.57,'#66745a'],[0.75,'#3c452e'],[1,'#20261a']])sky.addColorStop(at,c);
+  g.fillStyle=sky;g.fillRect(0,0,w,h);
+  // three ranks of trunks, each nearer one darker and wider, with fog between
+  for(const [n,width,foot,color] of [[16,2,0.52,'rgba(120,142,126,0.55)'],[9,4,0.57,'rgba(78,96,80,0.75)'],[4,8,0.64,'rgba(36,44,32,0.92)']]){
+    g.fillStyle=color;
+    for(let i=0;i<n;i++){
+      const x=(i+0.2+R()*0.6)/n*w,t=width*(0.6+R()*0.8),lean=(R()-0.5)*8,y=h*(foot+R()*0.04);
+      g.beginPath();g.moveTo(x-t/2+lean,0);g.lineTo(x+t/2+lean,0);g.lineTo(x+t*0.8,y);g.lineTo(x-t*0.8,y);g.fill();
+      for(let k=0;k<3;k++){const by=R()*h*0.38,dir=R()<0.5?-1:1;g.beginPath();g.moveTo(x+lean*0.5,by+t);g.lineTo(x+dir*(8+R()*14),by-6-R()*8);g.lineTo(x+lean*0.5,by+t*1.5);g.fill()}
+    }
+    const fog=g.createLinearGradient(0,h*0.27,0,h*0.62);
+    fog.addColorStop(0,'rgba(205,218,203,0)');fog.addColorStop(0.75,'rgba(205,218,203,0.3)');fog.addColorStop(1,'rgba(205,218,203,0)');
+    g.fillStyle=fog;g.fillRect(0,0,w,h);
+  }
+  for(let i=0;i<260;i++){const x=R()*w,y=h*(0.6+R()*0.4);g.fillStyle=R()<0.5?'rgba(20,28,14,0.6)':'rgba(96,112,68,0.5)';g.fillRect(x,y,1+R()*3,1+R()*2)}
+  const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;
+  const mesh=new THREE.Mesh(new THREE.PlaneGeometry(2.6,4.2),new THREE.MeshBasicMaterial({map,fog:false,toneMapped:false,side:THREE.DoubleSide}));
+  mesh.userData.dispose=()=>{map.dispose();mesh.geometry.dispose();mesh.material.dispose()};
+  return mesh;
+}
+
+export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,ground,hemi,sun,trapped,report,clearAt=()=>true}){
   const list=[];                  // the specs the wood put up (shared with it): {x,z,face,i,y,rise,open}
   const homes=new Map();          // i -> the built cabin
   const calm=()=>!!o.fieldworkSurvey?.();
@@ -163,6 +188,24 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     if(dirty)debris.instanceMatrix.needsUpdate=true;
   }
 
+  // one monster serves every cabin, since only the house you are in ever shows one. It is built as the room opens (behind the
+  // fade), because its largest piece is far too slow to build in a frame of play.
+  const beast=rootwalkerModel();beast.scale.setScalar(BEAST_SCALE);beast.visible=false;beast.traverse(x=>x.layers.enable(2));
+  // Likewise the painted atlas, the largest texture a cabin draws with: painted and uploaded now. Its shaders and the monster's are
+  // then compiled one a frame on tiny hidden meshes, long before any cabin is in sight.
+  const warm=[],warming=[],samples=[],speck=new THREE.BoxGeometry(0.01,0.01,0.01);
+  {
+    const steps=warmCabinRooms(),n=speck.attributes.position.count;let r;while(!(r=steps.next()).done);
+    speck.setAttribute('color',new THREE.BufferAttribute(new Float32Array(n*3),3));
+    speck.setAttribute('aPat',new THREE.BufferAttribute(new Float32Array(n),1));
+    const seen=new Set();
+    beast.traverse(x=>{if(x.isMesh&&!x.isInstancedMesh&&!seen.has(x.material)){seen.add(x.material);warm.push(x)}});
+    for(const material of Object.values(r.value)){
+      const m=new THREE.Mesh(speck,material);m.visible=false;m.layers.enable(2);group.add(m);samples.push(m);warm.push(m);seen.add(material);
+    }
+    for(const material of seen)for(const k of ['map','bumpMap'])if(material[k])renderer.initTexture(material[k]);
+  }
+
   /* ---------- building, a few milliseconds at a time ---------- */
   const stats={longest:0,longestName:'',built:0};
   const layer=obj=>{obj.traverse(x=>x.layers.enable(2));return obj};
@@ -195,7 +238,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     // one material at a time: each may mean a new shader program
     const compile=()=>task('compile',function*(){
       const first=[];
-      root.traverse(x=>{const key=x.isMesh&&x.material.uuid+!!x.isInstancedMesh;if(key&&!C.made.has(key)){C.made.add(key);first.push(x)}});
+      for(const part of [root,beast])part.traverse(x=>{const key=x.isMesh&&x.material.uuid+!!x.isInstancedMesh;if(key&&!C.made.has(key)){C.made.add(key);first.push(x)}});
       for(const mesh of first){compiling(C,mesh);yield}
     });
     // it shows once its shader is ready (or after a moment, whatever the driver says), so it never arrives with a stall
@@ -205,7 +248,6 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     });
     task('plan',()=>{
       C.plan=cabinPlan(seedC);C.space=createCabinSpace(C.plan);C.hunt=createHunt(C.plan,seedC);
-      task('atlas',warmCabinRooms);
       room(0);
       for(const l of C.plan.links)if(l.a===0||l.b===0)passage(l);
       task('parlor ready',()=>{C.ready=true});
@@ -213,10 +255,9 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       for(let id=1;id<C.plan.rooms.length;id++)room(id);
       for(const l of C.plan.links)if(l.a!==0&&l.b!==0)passage(l);
       task('hatch',()=>{const e=C.plan.exit;C.hatch=add(cabinHatchModel(),objs(e.room),[e.x,C.plan.rooms[e.room].y,e.z],e.ry)});
-      task('monster',function*(){
-        C.beast=add(yield* rootwalkerSteps(),null);C.beast.scale.setScalar(BEAST_SCALE);
+      task('daylight',()=>{
         // daylight behind the broken front door (the wood itself is not drawn from indoors)
-        C.sky=add(new THREE.Mesh(new THREE.PlaneGeometry(2.6,3),new THREE.MeshBasicMaterial({color:0xcfe6cf,fog:false,toneMapped:false,side:THREE.DoubleSide})),null,[DX,1.4,1.7]);
+        C.sky=add(foggyWood(),null,[DX,0.9,1.7]);
       });
       compile();
       task('done',()=>{C.all=true});
@@ -250,7 +291,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
   const allNow=C=>until(C,()=>C.all);
   function disposeHome(C){
     C.queue.length=0;
-    const all=[...C.rooms.flatMap(r=>r?.objs??[]),...C.passages.map(p=>p?.obj),C.model,C.beast,C.sky].filter(Boolean);
+    const all=[...C.rooms.flatMap(r=>r?.objs??[]),...C.passages.map(p=>p?.obj),C.model,C.sky].filter(Boolean);
+    if(beast.parent===C.root)C.root.remove(beast);
     group.remove(C.root);
     // a material may not be freed while its shader is still compiling in the background (three.js trips over it)
     Promise.all(C.pending).then(()=>{
@@ -267,7 +309,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
   let near=null;    // the nearest cabin outside
   const out=new Set();          // cabins someone has got out of
   let ci={};                    // who is locked in which cabin (shared)
-  let seenAsk=0,sharedHunts={};
+  let seenAsk=0,sharedHunts={},forgetAt=0;
+  const warned=new Set();       // friends already counted as locked in (the Rootwalker goes in with them)
   let rage=null,shakeK=0,fadeOut=0,veilK=0,time=0,view=null,aimed=false;
   const peersIn=i=>{
     const found=[],peers=o.roomPeers?.();
@@ -291,8 +334,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       hc:hemi.color.clone(),hg:hemi.groundColor.clone(),hi:hemi.intensity,si:sun.intensity};
     group.traverse(x=>{if(x.isLight)x.layers.enable(2)});
     cam.layers.set(2);
-    scene.background.set(0x070504);scene.fog.color.set(0x0d0906);scene.fog.density=0.022;
-    hemi.color.set(0xb9a98f);hemi.groundColor.set(0x3a2a1c);hemi.intensity=1.35;sun.intensity=0.05;
+    scene.background.set(0x070605);scene.fog.color.set(0x0b0a0b);scene.fog.density=0.018;
+    hemi.color.set(0xaab6cc);hemi.groundColor.set(0x4a3c34);hemi.intensity=1.8;sun.intensity=0.05;
   }
 
   /* ---------- sounds ---------- */
@@ -364,6 +407,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       if((C.empty+=dt)>6&&(C.hunt.mode!=='outside'||C.hunt.age))reset(C);
       return false;
     }
+    // nobody had been in for a while: whatever the thing was doing then, it starts again from outside
+    if(C.empty>3&&C.hunt.mode!=='outside'&&lead())reset(C);
     C.empty=0;
     if(lead()){
       if(C.follower){C.follower=false;C.hunt.node=Math.max(0,C.space.room(C.hunt.x,C.hunt.z))}
@@ -383,7 +428,9 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     }else{
       C.follower=true;
       const d=sharedHunts[C.spec.i];
-      if(d){
+      // what the leader last said before I went in may be from an earlier chase: wait for something newer
+      if(C.stale&&JSON.stringify(d)!==C.stale)C.stale=null;
+      if(d&&!C.stale){
         C.state.broken=setOf(d[2]);
         const open=setOf(d[1]);
         // what I just opened stays open until the leader has heard of it
@@ -397,6 +444,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
   function reset(C){
     C.state=createCabinState();C.space.state=C.state;C.hunt=createHunt(C.plan,C.hunt.seed);C.breached=false;C.empty=0;
     C.seen={mode:'outside',broken:0,open:0,x:0,z:0,walked:0,beat:0,age:0};
+    if(A.party()&&lead())o.roomEvent('ch',[C.spec.i,0,0,...huntPose(C.hunt)]);
   }
 
   /* ---------- posing what is built ---------- */
@@ -425,6 +473,10 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     }
     if(me?.C===C)door=0;
     if(watch?.C===C&&watch.locked)door=0;
+    // it never swings shut on somebody who is standing in the way
+    const at=body&&!me&&!A.watching&&cabinLocal(C.spec,body.x,body.z);
+    C.doorway=!!at&&Math.abs(at.x)<W-CABIN.wall&&at.z<0.15&&at.z>BACK;
+    if(C.doorway)door=1;
     if(h&&C.breached&&(locked||me?.C===C))door=1;
     C.door+=(door-C.door)*Math.min(1,dt*(door?9:22));
     const inside=me?.C===C||watch?.C===C&&watch.locked;
@@ -458,6 +510,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       const k=Math.max(0,use-dt*1.5);n.userData.pose(time,{use:k});
       if(k)C.rattles.set(n,k);else C.rattles.delete(n);
     }
+    if(locked&&beast.parent!==C.root)C.root.add(beast);
+    C.beast=locked?beast:null;
     poseBeast(C,dt,locked);
   }
   function poseBeast(C,dt,locked){
@@ -468,21 +522,25 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     if(!b.visible)return;
     const pace=clamp(h.speed/5,0,1);
     C.gait+=dt*(0.25+pace*1.5);
-    let strike=0,stoop=1;
-    if(h.mode==='strike')strike=h.age<STRIKE.from?-0.6*Math.sin(Math.PI/2*h.age/STRIKE.from):Math.sin(Math.PI*clamp((h.age-STRIKE.from)/(STRIKE.time-STRIKE.from),0,1))*1.15;
-    else if(h.mode==='smash'){const k=((h.age+0.42)%0.62)/0.62;strike=k<0.55?-0.7*Math.sin(Math.PI*k/0.55):Math.sin(Math.PI*(k-0.55)/0.45)*1.2}
-    else if(h.mode==='recoil'&&h.age<1.4){stoop=1-0.45*Math.sin(Math.PI*h.age/1.4);strike=-0.55*Math.sin(Math.PI*h.age/1.4)}
-    b.userData.pose(C.gait,{pace:h.mode==='smash'?0:pace,strike,awake:1,stoop});
+    // one clear wind-up and sweep for a strike, both arms up and down for a smash, thrown back after a blow
+    let strike=0,smash=0,rear=0;
+    const ease=v=>{const k=clamp(v,0,1);return k*k*(3-2*k)},swing=k=>k<0.55?-ease(k/0.55):k<0.72?-1+2*(k-0.55)/0.17:1-ease((k-0.72)/0.28);
+    if(h.mode==='strike')strike=h.age<STRIKE.from?-ease(h.age/STRIKE.from):h.age<STRIKE.to?2*ease((h.age-STRIKE.from)/(STRIKE.to-STRIKE.from))-1:1-ease((h.age-STRIKE.to)/(STRIKE.time-STRIKE.to));
+    else if(h.mode==='smash')smash=swing(((h.age+0.42)%0.62)/0.62);
+    else if(h.mode==='recoil')rear=ease(h.age/0.2)*(1-ease((h.age-1)/0.4));
+    b.userData.pose(C.gait,{pace:h.mode==='smash'?0:pace,strike,awake:1,stoop:1,smash,rear});
     // under a low lintel it goes down nearly flat
-    const id=C.space.link(h.x,h.z,h.y),lowK=id>=0&&C.plan.links[id].low?0.5:1;
+    const id=C.space.link(h.x,h.z,h.y),lowK=id<0?1:C.plan.links[id].low?0.5:0.82;
     C.lowK+=(lowK-C.lowK)*Math.min(1,dt*7);
+    // and it draws its arms in to get through a passage
+    const slim=BEAST_SCALE*Math.min(1,0.45+0.55*C.lowK);
     b.position.set(h.x,h.y,h.z);b.rotation.y=h.yaw;
-    b.scale.set(BEAST_SCALE,BEAST_SCALE*C.lowK,BEAST_SCALE);
+    b.scale.set(slim,BEAST_SCALE*C.lowK,BEAST_SCALE);
   }
 
   /* ---------- lamps ---------- */
   const want=[];
-  const lamp=(key,C,x,y,z,intensity,color=0xffa85a,distance=13)=>{const q=cabinWorld(C.spec,x,z);want.push({key:C.spec.i+':'+key,x:q.x,y:C.spec.y+y,z:q.z,intensity,color,distance})};
+  const lamp=(key,C,x,y,z,intensity,color=0xffca94,distance=13)=>{const q=cabinWorld(C.spec,x,z);want.push({key:C.spec.i+':'+key,x:q.x,y:C.spec.y+y,z:q.z,intensity,color,distance})};
   function light(dt,inHouse,shown){
     want.length=0;
     if(inHouse&&inHouse.plan){
@@ -501,7 +559,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       add(id,1,11);
       for(const n of next.slice(1))add(n,0,11);
       if(id===0&&!C.breached)lamp('hearth',C,-3.4,0.9,-5.3,7,0xff7a2a,9);
-      if(want.length<3){const r=C.plan.rooms[id];lamp('fill'+id,C,(r.x0+r.x1)/2,r.y+1.7,r.z1-1.1,3.5,0xffc48a,9)}
+      if(want.length<3){const r=C.plan.rooms[id];lamp('fill'+id,C,(r.x0+r.x1)/2,r.y+1.7,r.z1-1.1,5,0xffd6b0,10)}
     }else if(near&&!spent(near.spec.i)){
       const C=near;
       lamp('lantern',C,DX+1.15,2,0.55,5,0xffb060,9);
@@ -524,6 +582,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
   function lock(C,body){
     parlorNow(C);
     if(C.hunt.mode==='gone'||C.hunt.mode!=='outside'&&!peersIn(C.spec.i).length)reset(C);
+    C.stale=lead()?null:JSON.stringify(sharedHunts[C.spec.i]);
     me={C,t:0,hit:0,swing:false,exit:null,bar:0,barShown:0,openShown:0,press:true,seen:false,hud:''};
     o.snd('cabinSlam');shakeK=0.6;C.stage=0;
     o.actPrompt?.(false);
@@ -549,7 +608,9 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     const C=me.C,i=C.spec.i;
     me=null;out.add(i);
     if(A.party())o.roomEvent('ci',[i,0,1]);
-    const p=cabinWorld(C.spec,0,BACK-3.2),b=walker.b;
+    // out behind the cabin, on the first spot with no trunk or stone on it
+    const spots=[[0,-3.2],[-1.8,-3],[1.8,-3],[0,-2.3],[-3.6,-2.6],[3.6,-2.6],[0,-1.4]].map(([x,z])=>cabinWorld(C.spec,x,BACK+z));
+    const p=spots.find(q=>clearAt(q.x,q.z))??spots[0],b=walker.b;
     Object.assign(b,{x:p.x,z:p.z,y:ground(p.x,p.z),vx:0,vy:0,vz:0,crouchBlend:0,crouched:false});
     S.yaw=-C.spec.face;S.pitch=0;
     setView(null);
@@ -624,7 +685,11 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     },
     drop(spec){
       const C=homes.get(spec.i);
-      if(C){disposeHome(C);homes.delete(spec.i)}
+      if(C){
+        disposeHome(C);homes.delete(spec.i);
+        if(near===C)near=null;
+        if(watch?.C===C)watch=null;
+      }
       const k=list.indexOf(spec);if(k>=0)list.splice(k,1);
     },
     busy:spec=>occupied(spec.i)||watch?.C.spec.i===spec.i,
@@ -656,8 +721,13 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
         return true;
       }
       for(const C of homes.values()){
-        const shut=spent(C.spec.i)||C.door<0.45;
+        const shut=!C.doorway&&(spent(C.spec.i)||C.door<0.45);
         cabinPush(b,C.spec,shut);
+        // a long, fast frame can carry a body clean past the middle of a wall: the only way in is through the open door
+        const now=cabinLocal(C.spec,b.x,b.z),within=Math.abs(now.x)<W&&now.z<0&&now.z>BACK,was=C.last;
+        if(within&&was&&!was.within&&Math.hypot(now.x-was.x,now.z-was.z)<1.5&&(shut||Math.abs(was.x-DX)>CABIN.doorW/2)){
+          const q=cabinWorld(C.spec,was.x,was.z);b.x=q.x;b.z=q.z;
+        }else C.last={x:now.x,z:now.z,within};
         // the parlor itself, seen and walked into through the open door
         const p=cabinLocal(C.spec,b.x,b.z);
         if(Math.abs(p.x)<W-CABIN.wall&&p.z<=INNER_FRONT&&p.z>BACK){
@@ -676,7 +746,16 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       near=null;
       let best=42;
       for(const C of homes.values()){const d=Math.hypot(body.x-C.spec.x,body.z-C.spec.z);if(d<best){best=d;near=C}}
-      pump(4,me?.C??watch?.C??near);
+      if(warm.length){const p=o.compile?.(warm.pop(),cam,scene);if(p)warming.push(p)}
+      pump(2,me?.C??watch?.C??near);
+      if(A.party()&&!A.watching){
+        const mine=o.roomMe?.();
+        // I am not locked in anything, so an entry under my name is from a visit that ended inside (I died, or left)
+        if(!me&&ci[mine]!==undefined&&time>forgetAt){forgetAt=time+1;o.roomEvent('ci',[ci[mine],0,0])}
+        // a friend has gone in: the thing outside is in there now. Only someone really here counts.
+        for(const id of warned)if(ci[id]===undefined)warned.delete(id);
+        for(const [id,{at}] of o.roomPeers?.()||[])if(ci[id]!==undefined&&!warned.has(id)&&performance.now()-at<2000){warned.add(id);trapped()}
+      }
       // over the threshold: the door goes
       if(!me&&!A.watching&&live&&!calm()&&near&&!spent(near.spec.i)){
         const p=localPlayer(near,body);
@@ -693,6 +772,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
         if(id>0&&!C.rooms[id]?.model||C.space.link(shown.x,shown.z,shown.y)>=0&&!C.all)allNow(C);
         cues(C,dt);
       }
+      beast.visible=false;
       for(const home of homes.values())poseHome(home,dt,body,home===C,home===C?shown:null);
       stepDebris(dt);
       light(dt,C,shown);
@@ -744,11 +824,7 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
       C.breached=!['outside','gone'].includes(C.hunt.mode);
     },
     shared(q){
-      if(q.ci&&typeof q.ci==='object'){
-        // somebody else went in: the thing outside is in there now
-        if(Object.keys(q.ci).some(id=>ci[id]===undefined&&id!==String(o.roomMe?.())))trapped();
-        ci=q.ci;
-      }
+      if(q.ci&&typeof q.ci==='object')ci=q.ci;
       if(Array.isArray(q.out))for(const i of q.out)if(Number.isInteger(i))out.add(i);
       if(q.ch&&typeof q.ch==='object'){
         sharedHunts={};
@@ -758,7 +834,8 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
         if(!(n>seenAsk))continue;
         seenAsk=n;
         const C=homes.get(i);
-        if(lead()&&C?.plan?.links[link])openLink(C.state,link);
+        // only for someone who is in there now: a late arrival is handed the old requests too
+        if(lead()&&C?.plan?.links[link]&&peersIn(i).length)openLink(C.state,link);
       }
     },
     spent:i=>spent(i),
@@ -768,8 +845,12 @@ export function createCabins({group,scene,cam,renderer,o,A,finish,seed,low,groun
     dispose(){
       setView(null);
       o.actPrompt?.(false);
+      const compiled=[...warming,...[...homes.values()].flatMap(C=>C.pending)];
+      speck.dispose();
+      for(const m of samples)group.remove(m);   // their materials are shared by every visit: the room must not free them with the group
       for(const C of homes.values())disposeHome(C);
       homes.clear();list.length=0;
+      Promise.all(compiled).then(()=>{beast.removeFromParent();beast.userData.dispose()});
       debris.geometry.dispose();debris.material.dispose();debris.dispose();veil.geometry.dispose();veil.material.dispose();
       me=null;watch=null;
     },
