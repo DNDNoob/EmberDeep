@@ -87,7 +87,8 @@ export default {
   pillars(c){   // columns of stone out in the halls, from the floor's own rng
     const {g,W,H,stx,sty,idx,rng,pillars}=c,room=clearance(g,W,H);
     for(let y=2;y<H-2;y++)for(let x=2;x<W-2;x++){
-      if(g[idx(x,y)]||room(x+0.5,y+0.5)<2||(x===stx&&y===sty))continue;
+      // only on the odd tiles: shards, gems and everything else are placed on the even ones, and must not end up inside the rock
+      if((x+y)%2===0||g[idx(x,y)]||room(x+0.5,y+0.5)<2||(x===stx&&y===sty))continue;
       if(rng()<0.09&&!pillars.some(q=>Math.hypot(q[0]-x-0.5,q[1]-y-0.5)<3.2)){g[idx(x,y)]=3;pillars.push([x+0.5,y+0.5])}
     }
   },

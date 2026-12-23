@@ -14,11 +14,11 @@ await pg.waitForFunction(()=>window.__game&&window.__game.genFloor);
 
 const r=await pg.evaluate(()=>{const G=window.__game,o={};
   o.url=G.URL_DEPTH;
-  o.kinds=[18,34,66,50,2,10,26].map(d=>G.floorKind(d));
-  // bosses come first, and so does anything listed before it in the floor order (the archive has 98)
-  o.changed=[];for(let d=1;d<=200;d++){const k=G.floorKind(d);if((k==='glass')!==(d>=18&&d%16===2&&k!=='arena'&&k!=='archive'&&k!=='castle'&&k!=='haunted'))o.changed.push(d)}
+  o.kinds=[18,66,114,50,2,10,34].map(d=>G.floorKind(d));
+  // every 48 floors from 18; bosses come first
+  o.changed=[];for(let d=1;d<=200;d++){const k=G.floorKind(d);if((k==='glass')!==(d%48===18&&k!=='arena'))o.changed.push(d)}
   // every seed: a bordered maze with the exit reachable and no stone pillars or secret pockets
-  o.solid=['GF1','GF2','GF3','GF4'].every(s=>[18,34].every(d=>{const F=G.genFloor(s,d),{W,H,g}=F;
+  o.solid=['GF1','GF2','GF3','GF4'].every(s=>[18,66].every(d=>{const F=G.genFloor(s,d),{W,H,g}=F;
     let border=true;for(let x=0;x<W;x++)if(g[x]!==1||g[(H-1)*W+x]!==1)border=false;
     const open=g.map(v=>v===2?0:v);   // the locked gate opens with its key
     return F.kind==='glass'&&F.name==='The Glass Forest'&&border&&G.bfs(open,W,H,F.start.tx,F.start.ty)[F.exit.ty*W+F.exit.tx]>0&&!F.sconces.length&&!F.pockets.length}));
@@ -34,7 +34,7 @@ const r=await pg.evaluate(()=>{const G=window.__game,o={};
   G.render(1.1);
   return o});
 ok(r.url===18,'?depth=18 is accepted');
-ok(JSON.stringify(r.kinds.slice(0,4))==='["glass","glass","glass","arena"]'&&!r.kinds.slice(4).includes('glass'),'18, 34 and 66 are the Glass Forest; 50 stays an arena ('+r.kinds+')');
+ok(JSON.stringify(r.kinds.slice(0,4))==='["glass","glass","glass","arena"]'&&!r.kinds.slice(4).includes('glass'),'18, 66 and 114 are the Glass Forest; 50 stays an arena ('+r.kinds+')');
 ok(r.changed.length===0,'no other depth is a glass floor'+(r.changed.length?' ('+r.changed+')':''));
 ok(r.solid,'glass floors are bordered mazes with a reachable exit, no sconces or pockets');
 ok(r.scene&&r.bare===0,'every wall tile has a glass tree ('+r.bare+' bare)');
