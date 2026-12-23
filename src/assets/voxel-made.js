@@ -63,7 +63,7 @@ export function voxelObjectModel(){
 }
 
 const BLOCK_SHOWN=0.06,FLOOR=0.75;   // a block's edge on the bench, and the height of the volume's floor
-const PADS={make:[4,45,42,14,'MAKE'],mold:[48,45,40,14,'MOLD'],clear:[90,45,34,14,'CLEAR'],blade:[4,61,40,12,'BLADE'],club:[46,61,38,12,'CLUB'],axe:[86,61,38,12,'AXE'],
+const PADS={make:[3,45,39,14,'MAKE'],mold:[44,45,39,14,'MOLD'],clear:[85,45,41,14,'CLEAR'],blade:[4,61,40,12,'BLADE'],club:[46,61,38,12,'CLUB'],axe:[86,61,38,12,'AXE'],
   pick:[4,75,40,12,'PICK'],shovel:[46,75,38,12,'SHOVEL'],bowl:[86,75,38,12,'BOWL']};
 
 // The shaping bench: a small table with a 10x10x10 block volume over it (brown floor: the end you will hold) and a board behind. Feet on y=0, facing +z.

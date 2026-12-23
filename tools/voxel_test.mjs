@@ -700,6 +700,13 @@ test('an axe chops, a pick cracks, a shovel digs; the wrong one works badly',()=
   assert.ok(stats(own).chop>=0.8,'a homemade hatchet');
 });
 
+test('a better metal bites better too: tin, copper, bronze, stone, iron, steel',()=>{
+  const by=['tin','copper','bronze','stone','iron','steel'].map(h=>{const b=bite(axe(h),MAT.wood);return b.per});
+  for(let i=1;i<by.length;i++)assert.ok(by[i]>by[i-1],by.map(v=>v.toFixed(2)).join());
+  for(const t of ['pick','axe'])for(const m of ['granite','hematite','wood'])
+    assert.ok(swings(tool(t,'iron'),m)<=swings(tool(t,'stone'),m),t+' '+m+': iron is never worse than stone');
+});
+
 test('a thicker handle and a tougher head last longer; harder targets wear faster',()=>{
   const life=(st,name)=>Math.ceil(st.hits/wearOf(st,MAT[name]));
   const thin=h=>axe(h),thick=h=>stats(thickAxe(h));

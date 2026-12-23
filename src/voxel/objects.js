@@ -61,7 +61,8 @@ export function cavity(cells){
 function bite(m){
   if(m.phase==='powder')return 0.25;
   const h=Number.isFinite(m.hardness)?m.hardness:1;
-  return m.bondType==='network'&&m.grip!=='fiber'?h+1:m.bondType==='metallic'?h:h*0.75;
+  // metals by how hard they are: tin smears, steel keeps a finer edge than stone
+  return m.bondType==='network'&&m.grip!=='fiber'?h+1:m.bondType==='metallic'?h*clamp(0.6+0.15*mohs(MAT[m.name]),0.8,1.6):h*0.75;
 }
 const BRITTLE=new Set(['fused','crystal']);
 const MELT_FLOOR=65;   // nothing in the open air of the valley melts in your hand (ice included): it takes a heat source
@@ -106,6 +107,7 @@ export function snap(cells){
 }
 
 /* ---------- what a shape is good for ---------- */
+const TOUGH_EDGE=2;
 const ramp=(v,a,b)=>clamp((v-a)/(b-a),0,1);
 // Chop, crack and dig, each 0..1, from the blocks alone, and the block that does each.
 //   chop: an edge: a long thin end of a sheet that sticks out to one side of the grip (less, for a thin blade standing straight up)
@@ -117,7 +119,9 @@ export function uses(cells){
   const has=(x,y,z)=>inVolume(x,y,z)&&cells.has(key(x,y,z));
   const thinIn=([x,y,z],a)=>a===0?!has(x-1,y,z)&&!has(x+1,y,z):!has(x,y,z-1)&&!has(x,y,z+1);
   const headAt=y1-Math.max(2,Math.floor(height*0.45)),head=list.filter(([p])=>p[1]>=headAt);
-  const hardest=blocks=>blocks.reduce((h,[,m])=>Math.max(h,mohs(MAT[m])),0);
+  // how hard a part strikes: its scratch hardness, and more for metal, which gives a little where stone would chip
+  const strikes=name=>mohs(MAT[name])+(matOf(name).bondType==='metallic'?TOUGH_EDGE:0);
+  const hardest=blocks=>blocks.reduce((h,[,m])=>Math.max(h,strikes(m)),0);
   const out={chop:0.1,crack:0.15,dig:0.2,hard:{chop:0,crack:0,dig:0},edge:head,point:head,face:head};
   const take=(mode,score,blocks)=>{if(score>out[mode]){out[mode]=score;out[mode==='chop'?'edge':mode==='crack'?'point':'face']=blocks}};
   for(const [a,sign] of [[0,1],[0,-1],[2,1],[2,-1]]){
