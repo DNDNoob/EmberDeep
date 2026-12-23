@@ -250,6 +250,19 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.
 
+## Weapons from the maze and a room's own progress
+
+A room can let players use the Blacksmith weapons they own, through these hooks on `o`:
+
+- `o.weapons()` returns `{held, owned, stats(id)}`: the id in hand (`''` for none), the ids owned, and a fresh plain copy
+  of a weapon's current numbers (null for one not owned). Scale the numbers to the room, and cap them there.
+- `o.equipWeapon(id)` puts an owned weapon in hand, as cycling weapons does.
+- `o.weaponXp(amount)` gives the held weapon experience. Nothing is given while watching, previewing or replaying.
+
+A room that keeps progress between visits saves it with `o.save('room.<kind>', value)` and reads it with
+`o.load('room.<kind>', fallback)`. Do not save while `A.watching`, `o.archiving()` or `o.previewing()` is true, and read it
+in the first `update`, not in `build` (the player may have changed since the room was built ahead).
+
 ## Preloading
 
 Rooms are built ahead of time so walking through a door needs no loading screen (`src/door-preload.js`). While the player is on a

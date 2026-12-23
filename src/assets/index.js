@@ -17,6 +17,7 @@ import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
 import * as G from './siege.js';
+import * as SN from './siege-nature.js';
 import {WEAPON_MODELS,weaponModel} from './weapons.js';
 import * as W from './factory.js';
 import * as V from './voxel.js';
@@ -168,6 +169,11 @@ export const ASSETS = {
   'siege-weapon-rack': {group: 'prop', build: () => G.siegeWeaponRackModel(), note: 'standing rack with empty pegs; userData.slot holds a weapon model upright'},
   'siege-banner': {group: 'prop', build: () => G.siegeBannerModel(), note: 'gold victory banner on a pole; pose(t) stirs it'},
   'siege-card': {group: 'prop', build: () => G.siegeCardModel(), note: 'small gold-rimmed slate for an in-world card; userData.face takes a texture'},
+  'siege-pine': {group: 'prop', build: () => SN.siegePineModel(), note: 'tall pine with snow on every tier, one merged mesh'},
+  'siege-mesa': {group: 'prop', build: (o = {}) => SN.siegeMesaModel(o.variant ?? o.seed ?? 0), note: 'banded red rock mesa about 8 m tall, 3 variants'},
+  'siege-ice-shards': {group: 'prop', build: () => SN.siegeIceShardsModel(), note: 'splinters of blue ice in a snow heap'},
+  'siege-bog-pool': {group: 'prop', build: () => SN.siegeBogPoolModel(), note: 'flat black pool with a smoldering rim, 2 m'},
+  'siege-way-post': {group: 'prop', build: () => SN.siegeWayPostModel(), note: 'war camp signpost with two pointing boards'},
   conveyor: {group:'prop',build:(o={})=>W.conveyorModel(o),note:'factory belt conveyor along z, 1 m high: rails, legs, rollers, crawling belt ribs; len, width; pose(t,{speed}) (src/assets/factory.js)'},
   'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},
   'crate-stack': {group:'prop',build:(o={})=>W.crateStackModel(o),note:'pallet with two or three layers of stenciled crates; seed varies it; 1.3 m footprint'},

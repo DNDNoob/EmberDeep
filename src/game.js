@@ -4355,7 +4355,11 @@ const wHeld=()=>SMITH.eq&&SMITH.own[SMITH.eq]?SMITH.eq:'';
 const wMaxHp=s=>s.type===6?s.hpMax||10:s.type===10?SPI.hp(s.lv||1)*(1+0.06*Math.max(0,R.depth-1)):s.type===8?2:mobDef(s.type)?.hp!=null?mobDef(s.type).hp*(1+0.06*Math.max(0,R.depth-1)):(s.type===2?3:6)*(1+0.06*Math.max(0,R.depth-1));
 function wCycle(){
   const L=WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id);if(!L.length){say('No weapons yet. The Blacksmith in the sanctuary forges them.',2.5);return}
-  const i=L.indexOf(SMITH.eq);SMITH.eq=L[(i+1)%L.length];smithSave();sfx('key');say(WEAPON[SMITH.eq].name+' in hand',1.5);
+  wEquip(L[(L.indexOf(SMITH.eq)+1)%L.length]);
+}
+function wEquip(id){
+  if(!SMITH.own[id])return false;
+  SMITH.eq=id;smithSave();sfx('key');say(WEAPON[id].name+' in hand',1.5);return true;
 }
 // ---- attacking
 function wAttack(){
@@ -5873,6 +5877,10 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fabricateProp:prompt=>fabricateTextProp(prompt),fabricatorReady:()=>fabricatorAvailable(),
   // a room's own save slot (emberdeep.<key>, synced with the account like the rest)
   load:(k,d)=>store.get(k,d),save:(k,v)=>store.set(k,v),
+  // the Blacksmith weapons you own, for a room that lets you use them (docs/strange-doors.md, "Weapons from the maze")
+  weapons:()=>({held:wHeld(),owned:WEAPONS.filter(w=>SMITH.own[w.id]).map(w=>w.id),stats:id=>SMITH.own[id]?JSON.parse(JSON.stringify(wStats(id))):null}),
+  equipWeapon:id=>wEquip(id),weaponXp:n=>{if(!previewStamina)wGainXp(wHeld(),n)},
+  previewing:()=>!!previewStamina,
   sta:P,speedMul:()=>moveMul(),lungs:()=>up.lungs|0,   // rooms share the player's stamina and the boots / cold modifiers
   mob:(id,seed)=>rememberRoomMob(id,seed),
   archiving:()=>!!archiveRun,

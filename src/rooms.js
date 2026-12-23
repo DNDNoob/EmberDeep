@@ -248,7 +248,8 @@ export function createRooms(renderer,o0){
   // a watcher is not the one in the room: no speech or shaking for them, and a fast-forward makes no sound
   const o=Object.assign({},o0,{say:(...a)=>{if(!A.watching)o0.say(...a)},rumble:(...a)=>{if(!A.watching)o0.rumble(...a)},
     snd:(...a)=>{if(!A.mute)sfx(...a)},tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
-    mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)}});
+    mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)},
+    equipWeapon:id=>!A.watching&&!!o0.equipWeapon?.(id),weaponXp:n=>{if(!A.watching)o0.weaponXp?.(n)}});
   // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
   // built and replayed when the room is entered. Sounds made while it is built are dropped (A.mute).
   for(const k of PRELOAD_HELD)if(typeof o[k]==='function'){const f=o[k];o[k]=(...a)=>{if(staging){staging.held.push([k,a]);return}return f(...a)}}

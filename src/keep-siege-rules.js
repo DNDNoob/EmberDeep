@@ -12,6 +12,9 @@ export * from './keep-siege-maps.js';
 export const MATCH={seconds:240,countdown:3,keepHp:260};
 export const REMATCH_AFTER=4;
 export const ECON={gold:140,goldRate:3.3,goldRamp:0.6,mana:120,manaRate:8,manaRamp:2.4};   // rates grow by their ramp per minute
+// Comebacks: the defender earns up to `gold` more as the keep is worn down; after `after` seconds with the keep still above `healthy`,
+// the attacker earns `mana` more.
+export const COMEBACK={gold:0.3,mana:0.15,after:110,healthy:0.75};
 export const MAX_RANK=10;
 export const SIDES=['def','atk'];
 
@@ -80,14 +83,14 @@ export const WARBAND={costs:[110,180,260],hp:0.12,dmg:0.12,name:'Warband',blurb:
 export const DIFF={
   recruit:{name:'Recruit',blurb:'A slow and careless foe',think:2,eco:0.75,waste:0.45,cool:1.3,power:0.6,speed:3},
   veteran:{name:'Veteran',blurb:'A fair fight',think:1,eco:0.98,waste:0.12,cool:1,power:1,speed:3.4},
-  warlord:{name:'Warlord',blurb:'Quick, rich and ruthless',think:0.82,eco:1.04,waste:0,cool:0.94,power:1.02,speed:3.6},
+  warlord:{name:'Warlord',blurb:'Quick, rich and ruthless',think:0.82,eco:1,defEco:0.85,waste:0,cool:0.94,power:1.02,speed:3.6},
 };
 export const DIFF_IDS=Object.keys(DIFF);
 // The balance knob: the attacker's mana (start and rate) on each map, per difficulty, at each kit rank 1-9 (rank 10 adds only a banner),
 // tuned by computer-against-computer play.
 export const BALANCE={
-  meadow:{recruit:[1.61,1.93,1.71,1.57,1.58,1.53,1.59,1.69,1.49],veteran:[1.41,1.62,1.59,1.65,1.65,1.6,1.65,1.67,1.47],warlord:[1.4,1.61,1.64,1.64,1.63,1.59,1.6,1.66,1.48]},
-  pass:{recruit:[1.48,1.7,1.46,1.32,1.32,1.38,1.4,1.42,1.31],veteran:[1.29,1.41,1.43,1.44,1.39,1.4,1.39,1.46,1.23],warlord:[1.28,1.44,1.42,1.46,1.38,1.42,1.4,1.4,1.2]},
+  meadow:{recruit:[1.61,1.93,1.71,1.57,1.58,1.53,1.59,1.69,1.49],veteran:[1.38,1.59,1.56,1.62,1.65,1.6,1.65,1.67,1.47],warlord:[1.4,1.61,1.64,1.64,1.63,1.59,1.6,1.66,1.48]},
+  pass:{recruit:[1.48,1.7,1.46,1.32,1.32,1.38,1.4,1.42,1.31],veteran:[1.26,1.38,1.4,1.41,1.39,1.4,1.39,1.46,1.23],warlord:[1.28,1.44,1.42,1.46,1.38,1.42,1.4,1.4,1.2]},
   canyon:{recruit:[3.3,3.58,3.23,2.1,2.2,2.23,2.34,2.21,2.09],veteran:[2.02,2.47,2.52,2.51,2.37,2.17,2.25,2.31,2.13],warlord:[2.02,2.37,2.54,2.48,2.36,2.22,2.34,2.32,2.07]},
   marsh:{recruit:[1.21,1.24,1.3,1.28,1.27,1.33,1.38,1.39,1.32],veteran:[1.25,1.36,1.4,1.41,1.42,1.42,1.41,1.48,1.34],warlord:[1.31,1.42,1.42,1.41,1.38,1.45,1.41,1.44,1.36]},
 };
@@ -130,7 +133,7 @@ export function heroStats(weaponStats,side,baseStats){
   const scale=Math.min(1,HERO.dpsCap*dps(base)/dps(w)),dmg=w.dmg*scale,shot=!!w.shot;
   return {side,kind:shot?'shot':'melee',dmg:dmg*HERO.dmgK,struct:dmg*HERO.structK,cd:w.cd,reach:shot?HERO.shotRange:w.range*HERO.reachK,
     minDot:Math.min(0.97,Math.cos(w.arc*Math.PI/360)*0.5),multi:w.multi,kb:w.kb,stun:w.stun,bleed:w.bleed*HERO.dmgK*scale,burn:w.burn*HERO.dmgK*scale,
-    root:w.root,rootT:w.rootT||1.5,shatter:w.shatter,spin:w.spin,quakeR:w.quakeR,quakeT:w.quakeT,
+    root:w.root,rootT:w.rootT||1.5,shatter:Math.max(1,Math.min(w.shatter,HERO.dpsCap*dps(base)/(dps(w)*scale))),spin:w.spin,quakeR:w.quakeR,quakeT:w.quakeT,
     pierce:w.shot?.pierce||0,blast:w.shot?.blast||0,blastFrac:w.shot?.blastFrac||0};
 }
 export const gearStats=(gear,side)=>gear&&WEAPON_BASE[gear.w]&&gear.st?heroStats(gear.st,side,WEAPON_BASE[gear.w]):heroStats(null,side);
@@ -825,9 +828,11 @@ export function step(G,dt){
 function tick(G,dt){
   G.t+=dt;
   // the computer's difficulty scales its income; a person's side always earns the plain rate
-  const eco=side=>humans(G,side)?1:profile(G,side).eco,min=Math.floor(G.t/60);
-  G.gold=Math.min(999,G.gold+(ECON.goldRate+ECON.goldRamp*min)*eco('def')*dt);
-  G.mana=Math.min(999,G.mana+(ECON.manaRate+ECON.manaRamp*min)*manaScale(G)*eco('atk')*dt);
+  // (the Warlord defends with a little less than it attacks with: a defender that sharp needs no extra gold)
+  const eco=side=>humans(G,side)?1:(side==='def'?profile(G,side).defEco:undefined)??profile(G,side).eco,min=Math.floor(G.t/60);
+  const worn=1-G.hp/MATCH.keepHp,stalled=G.t>COMEBACK.after&&G.hp>MATCH.keepHp*COMEBACK.healthy;
+  G.gold=Math.min(999,G.gold+(ECON.goldRate+ECON.goldRamp*min)*eco('def')*(1+COMEBACK.gold*worn)*dt);
+  G.mana=Math.min(999,G.mana+(ECON.manaRate+ECON.manaRamp*min)*manaScale(G)*eco('atk')*(stalled?1+COMEBACK.mana:1)*dt);
   if(G.bossCd>0)G.bossCd=Math.max(0,G.bossCd-dt);
   for(const side of SIDES)if(botPlays(G,side))stepBot(G,side,dt);
   stepUnits(G,dt);
@@ -875,7 +880,7 @@ export function deserialize(G,q){
   if(mapId!==G.map){G.map=mapId;G.units=[];G.towers=[];G.bots={def:bot(MAPS[mapId],'def'),atk:bot(MAPS[mapId],'atk')}}
   const map=MAPS[G.map];
   G.diff=DIFF_IDS[q.df]||G.diff;G.kit=Math.round(num(q.k,1,MAX_RANK,1));
-  G.phase=PHASES[q.p];G.t=num(q.t,0,999);G.count=num(q.c,0,9);G.winner=q.w==='atk'||q.w==='def'?q.w:'';
+  G.phase=PHASES[q.p];if(G.phase!=='over')delete G.over;G.t=num(q.t,0,999);G.count=num(q.c,0,9);G.winner=q.w==='atk'||q.w==='def'?q.w:'';
   G.hp=num(q.h,0,MATCH.keepHp);G.gold=num(q.g,0,999);G.mana=num(q.m,0,999);G.wb=Math.round(num(q.wb,0,WARBAND.costs.length));G.bossCd=num(q.bc,0,999);
   G.nextId=num(q.n,1,1e9,1);
   const old=new Map(G.units.map(u=>[u.id,u]));
