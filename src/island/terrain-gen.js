@@ -264,7 +264,12 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
   }
   for(let j=0;j<M;j++)for(let i=0;i<M;i++)open[j*M+i]=op[(j>>1)*Q+(i>>1)];
   blur(open,M,1,1);
-  const T={seed,M,N,cell:SIZE/N,height:F,coarse:hc,inner,shore,flow,paths,wet,wall,open,rockShore};
+  await tick(1);
+  return landQueries({seed,M,N,cell:SIZE/N,height:F,coarse:hc,inner,shore,flow,paths,wet,wall,open,rockShore});
+}
+// the lookups that go with the numbers (kept apart, so the numbers can come from a worker)
+export function landQueries(T){
+  const {M,N}=T,F=T.height;
   // bilinear height from the fine grid, the same lookup the shaders use
   T.heightAt=(x,z)=>{
     const u=clamp((x+HALF)*2-0.5,0,N-1.001),v=clamp((z+HALF)*2-0.5,0,N-1.001),i=u|0,j=v|0,s=u-i,t=v-j,k=j*N+i;
@@ -272,6 +277,5 @@ export async function generateTerrain(seed,{tick=async()=>{},drops=420000}={}){
   };
   T.read=(A,x,z)=>A[clamp(Math.floor(z+HALF),0,M-1)*M+clamp(Math.floor(x+HALF),0,M-1)];
   T.slopeAt=(x,z,e=1)=>Math.hypot(T.heightAt(x+e,z)-T.heightAt(x-e,z),T.heightAt(x,z+e)-T.heightAt(x,z-e))/(2*e);
-  await tick(1);
   return T;
 }

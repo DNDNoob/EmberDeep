@@ -5,7 +5,7 @@ import {HEAD} from './gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from './light.js';
 import {LAYER} from './textures.js';
 import {GROUND_GLSL} from './terrain.js';
-import {HOLE_GLSL,THROAT,GROTTO,GLOW} from './cave-gen.js';
+import {skyAt,HOLE_GLSL,THROAT,GROTTO,GLOW} from './cave-gen.js';
 import {crystalCluster} from '../assets/island-cave.js';
 import {mulberry32} from '../lib/rng.js';
 import {bat} from '../assets/island-fauna.js';
@@ -19,7 +19,7 @@ vec3 caveAir(vec3 c,vec3 p,vec3 v,float dist){vec3 d;vec4 a=caveGlow(p+v*min(dis
 const LAVA=`
 float lvo(vec2 p,out float id){vec2 i=floor(p),f=fract(p);float a=9.0,b=9.0;id=0.0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(x,y),h=vec2(ih(i+g),ih(i+g+31.7));vec2 r=g+0.5+0.42*sin(uTime*0.11+6.2831*h)-f;float d=dot(r,r);if(d<a){b=a;a=d;id=h.x;}else b=min(b,d);}return sqrt(b)-sqrt(a);}`;
 const WVS=`in float aLow;out vec3 vP,vN;void main(){vP=position;vN=normal;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.0);}`;
-const WFS=`${HOLE_GLSL}${NOISE}${LIGHT}${CAVE_LIGHT}${GROUND_GLSL}
+const WFS=`${HOLE_GLSL}${NOISE}${LIGHT}${CAVE_LIGHT}${LAVA}${GROUND_GLSL}
 uniform sampler2DArray tCol,tNor;in vec3 vP,vN;
 void main(){
   vec3 p=vP;vec2 tc=p.xz-vec2(${F(THROAT.x)},${F(THROAT.z)});float tr=length(tc);if(p.y>groundH(p.xz)+0.02&&(tr>${F(THROAT.R-0.5)}||tr<0.0))discard;
@@ -48,7 +48,7 @@ void main(){
   float nd=dot(Nd,D),face=mix(1.0,max(0.12,0.42+0.95*nd),smoothstep(0.02,0.35,gl));vec3 H=normalize(D+V);float spc=min(ggx(max(dot(Nd,H),0.0),max(ro*ro,0.05)),8.0)*max(nd,0.0)*(0.05+0.95*pow(1.0-max(dot(V,H),0.0),5.0))*smoothstep(0.02,0.25,gl);
   c+=g.rgb*(al*face*ao+spc*0.55+0.035*wet*pow(1.0-max(dot(Nd,V),0.0),4.0));
   // the rock still glows in its cracks near the lava
-  float hot=smoothstep(19.0,9.5,p.y+2.5*n1)*smoothstep(19.0,14.0,tr)*step(p.z,-40.0);if(hot>0.004){float v=abs(in2(p.xz*0.9+p.y*vec2(0.7,0.5))-0.5)+abs(in2(p.zx*2.3+p.y*1.7)-0.5)*0.35+(h-0.4)*0.16;float e=smoothstep(0.075,0.0,v)*hot;c+=${f3(GLOW.lava)}*e*e*(0.30+0.16*sin(uTime*0.9+n2*9.0));}
+  float hot=smoothstep(19.0,9.5,p.y+2.5*n1)*smoothstep(19.0,14.0,tr)*step(p.z,-40.0);if(hot>0.004){float id;vec2 cq=(abs(N.y)>0.55?p.xz:vec2(p.x+p.z,p.y*1.2))*0.62;cq+=0.30*vec2(in2(p.xz*1.9+p.y),in2(p.zx*1.9+p.y+5.0));float v=lvo(cq,id)+0.05*(h-0.45)+0.13*smoothstep(0.66,0.42,in2(p.xz*0.33+p.y*0.4+3.0));float e=smoothstep(0.034,0.0,v)*hot;c+=${f3(GLOW.lava)}*e*e*(0.30+0.16*sin(uTime*0.9+n2*9.0));}
   // lava just below lights the brink directly
   o=vec4(min(caveAir(c,p,V,dist),vec3(200.0)),1.0);
 }`;
@@ -92,13 +92,14 @@ const SVS=`in vec4 iM;uniform float uTime;uniform vec3 uCamPos;out vec3 vP;out v
 const SFS=`${NOISE}${LIGHT}uniform sampler2D uDepth;uniform mat4 uInvVP;uniform vec2 uRes;in vec3 vP;in vec2 vS;in float vA;void main(){float r=length(vS);float n=ifb(vS*1.9+vP.xz*0.045+vP.y*0.03);float a=smoothstep(1.0,0.0,r)*vA*smoothstep(0.30,0.85,n+0.25*(1.0-r));vec2 uv=gl_FragCoord.xy/uRes;vec4 w=uInvVP*vec4(vec3(uv,texture(uDepth,uv).r)*2.0-1.0,1.0);float d=distance(vP,uCamPos);a*=smoothstep(0.0,7.0,distance(w.xyz/w.w,uCamPos)-d)*smoothstep(3.0,22.0,d);if(a<0.003)discard;
   vec3 V=normalize(uCamPos-vP);float m=max(dot(-V,uSunDir),0.0),low=smoothstep(${F(THROAT.top+9)},${F(THROAT.top-16)},vP.y);vec3 c=vec3(0.84,0.85,0.86)*(uSunCol*(0.20+0.10*(vS.y*0.5+0.5)+0.6*pow(m,6.0))*(1.0-0.8*low)+skyLight(vec3(0,1,0))*0.75)+vec3(0.55,0.13,0.02)*low*0.5;o=vec4(haze(c,vP),a*0.32*smoothstep(${F(THROAT.top-20)},${F(THROAT.top+6)},uCamPos.y+max(0.0,distance(uCamPos.xz,vec2(${F(THROAT.x)},${F(THROAT.z)}))-12.0)*4.0));}`;
 
+export const CAVE_LAYER=6;   // a camera on this layer sees only the hollow
 export function createCave({light,textures,maps,cave,scene,shadowScene,wet}){
   const V=cave.volume,H=THREE.DataUtils.toHalfFloat,all=[],own=[],r=mulberry32(77);
   const vol=a=>{const h=new Uint16Array(a.length);for(let i=0;i<a.length;i++)h[i]=H(a[i]);const t=new THREE.Data3DTexture(h,...V.n);t.type=THREE.HalfFloatType;t.format=THREE.RGBAFormat;t.minFilter=t.magFilter=THREE.LinearFilter;t.unpackAlignment=1;t.needsUpdate=true;own.push(t);return t};
   const U={...light.U,uCaveL:{value:vol(V.light)},uCaveD:{value:vol(V.dir)},uCaveO:{value:new THREE.Vector3(...V.min).subScalar(V.h/2)},uCaveS:{value:new THREE.Vector3(...V.n).multiplyScalar(V.h)},uHeight:{value:maps.height},tCol:{value:textures.color},tNor:{value:textures.normal},uScene:{value:null},uDepth:{value:null},uInvVP:{value:new THREE.Matrix4()},uVP:{value:new THREE.Matrix4()},uRes:{value:new THREE.Vector2(1,1)}};
   const box=(g,x0,y0,z0,x1,y1,z1)=>{g.boundingSphere=new THREE.Sphere(new THREE.Vector3((x0+x1)/2,(y0+y1)/2,(z0+z1)/2),Math.hypot(x1-x0,y1-y0,z1-z0)/2);return g};
   const mat=(vs,fs,o={})=>new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+fs,uniforms:U,defines:{...BODY_DEFS},...o});
-  const add=(to,g,m,order=0)=>{const q=new THREE.Mesh(g,m);q.renderOrder=order;to.add(q);all.push(q);return q};
+  const add=(to,g,m,order=0)=>{const q=new THREE.Mesh(g,m);q.renderOrder=order;q.layers.enable(CAVE_LAYER);to.add(q);all.push(q);return q};
   // the walls go in as a few pieces, so the ones out of view are skipped
   const pos=new THREE.BufferAttribute(cave.mesh.P,3),nor=new THREE.BufferAttribute(cave.mesh.N,3),bins=new Map(),P=cave.mesh.P,I=cave.mesh.I;
   for(let i=0;i<I.length;i+=3){const a=I[i]*3,k=P[a]>10&&P[a+2]<-44?'t'+Math.floor(P[a+1]/22):P[a+1]>45?'w':P[a+2]>-8?'a':P[a+2]>-33?'b':'c';let b=bins.get(k);if(!b)bins.set(k,b=[]);b.push(I[i],I[i+1],I[i+2])}
@@ -120,7 +121,9 @@ export function createCave({light,textures,maps,cave,scene,shadowScene,wet}){
   const C={U,open:1,
     bats:t=>bats.map(([c,b])=>{const a=b[0]*40+t*b[1],q=c[3]*(1+0.22*Math.sin(a*1.7+b[0]*9));return [c[0]+Math.cos(a)*q,c[1]+Math.sin(a*0.9+b[0]*21)*b[3],c[2]+Math.sin(a)*q]}),
     // how open the sky is around the eye: 1 outdoors, 0 deep inside
-    update(eye,dt){const v=V.sky(eye.x,eye.y,eye.z);C.open+=(v-C.open)*(1-Math.exp(-dt*3));C.here=v},
+    update(eye,dt){const v=skyAt(V,eye.x,eye.y,eye.z);C.open+=(v-C.open)*(1-Math.exp(-dt*3));C.here=v;
+      // past the first bends nothing of the island can be seen, so it need not be drawn
+      C.sealed=eye.z<-5.5&&eye.y<48&&v<0.03&&cave.d(eye.x,eye.y,eye.z)<0},
     dispose(){for(const m of all){m.geometry.dispose();m.material.dispose()}for(const t of own)t.dispose()}};
   return C;
 }

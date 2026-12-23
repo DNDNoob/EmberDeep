@@ -35,13 +35,13 @@ export function holeAt(x,y,z){
   for(const m of MOUTHS){const dx=m.b[0]-m.a[0],dz=m.b[2]-m.a[2],t=((x-m.a[0])*dx+(z-m.a[2])*dz)/(dx*dx+dz*dz);if(t<0||t>1)continue;const u=Math.hypot(x-m.a[0]-dx*t,z-m.a[2]-dz*t)/m.w,v=y-m.a[1]-(m.b[1]-m.a[1])*t,q=Math.max(0,v-0.4*m.h)/(0.6*m.h);if(v>0.10&&u*u+q*q<0.92)return true}
   return false;
 }
-export async function generateCave(seed=7,{tick=async()=>{},cell=0.5,ground=null}={}){
+// the shape itself: cave.d(x,y,z) and cave.floorAt. drip is the list of dripstones, grown by generateCave
+export function caveShape(seed=7,drip=[]){
   const {n2,rand}=makeNoise(seed*31+5),n3=(x,y,z)=>(n2(x+y*0.31,z-y*0.27)+n2(y+31.3+z*0.23,x*0.9-7.7)+n2(z+17.1-x*0.19,y+5.5))*0.58;
   const segs=[];for(const [L,quiet] of [[TUBE,0],[SIDE,-1],[WINDOW,1]]){const P=resample(L),n=P.length;for(let i=0;i<n-1;i++){const a=P[i],b=P[i+1];segs.push({a,b,dx:b[0]-a[0],dz:b[1]-a[1],l:(b[0]-a[0])**2+(b[1]-a[1])**2,cx:(a[0]+b[0])/2,cz:(a[1]+b[1])/2,calm:quiet===0?ss(12,2,i):quiet===1?ss(n-14,n-4,i):0})}}
   const vault=(dh,v,w,h)=>{const q=Math.max(0,v-0.4*h)/(0.6*h),u=dh/w;return (Math.sqrt(u*u+q*q)-1)*Math.min(w,h*0.6)};
   // dripstone: x, z, tip height, length, radius at the root, +1 hangs / -1 stands
-  const drip=[];
-  const cave={drip};
+  const cave={drip,rand};
   const roomy=(x,y,z)=>{   // tubes and rooms, before any roughness: [distance to the walls, floor height, calm]
     let d=1e9,f=0,calm=0;
     for(const s of segs){if(Math.abs(x-s.cx)>14||Math.abs(z-s.cz)>14)continue;const t=clamp(((x-s.a[0])*s.dx+(z-s.a[1])*s.dz)/s.l,0,1),dh=Math.hypot(x-s.a[0]-s.dx*t,z-s.a[1]-s.dz*t),yf=s.a[2]+(s.b[2]-s.a[2])*t,w=s.a[3]+(s.b[3]-s.a[3])*t,h=s.a[4]+(s.b[4]-s.a[4])*t,q=vault(dh,y-yf,w,h);if(Math.abs(y-yf)>16)continue;if(q<d){d=q;f=yf;calm=s.calm}}
@@ -72,6 +72,13 @@ export async function generateCave(seed=7,{tick=async()=>{},cell=0.5,ground=null
     }
     return r;
   };
+  // floor under a point of air, or null
+  cave.floorAt=(x,z,y,reach=3)=>{let h=y+0.9,d=cave.d(x,h,z);if(d>=0)return null;for(let i=0;i<40&&y-h<reach;i++){const s=clamp(-d*0.6,0.04,0.6),q=cave.d(x,h-s,z);if(q>=0){let a=h,b=h-s;for(let k=0;k<6;k++){const m=(a+b)/2;if(cave.d(x,m,z)>=0)b=m;else a=m}return a}h-=s;d=q}return null};
+  return cave;
+}
+// everything about the hollow that takes time, as plain arrays: dripstone, walls, what glows and the light map. ground(x,z) is the hillside above
+export async function generateCave(seed=7,{tick=async()=>{},cell=0.5,ground=null}={}){
+  const cave=caveShape(seed),{rand,drip}=cave,T=THROAT;
   // grow the dripstone where there is roof or floor to hold it, clear of the walking line
   const probe=(x,z,y,dir)=>{for(let i=0;i<60;i++){if(cave.d(x,y,z)>0)return y;y+=dir*0.2}return null};
   {const L=resample(TUBE,3),line=(x,z)=>{let b=9;for(const q of L)b=Math.min(b,Math.hypot(q[0]-x,q[1]-z));return b},out=[];
@@ -79,8 +86,6 @@ export async function generateCave(seed=7,{tick=async()=>{},cell=0.5,ground=null
       const top=probe(x,z,y,1),bot=probe(x,z,y,-1);if(top===null||bot===null)continue;const room=top-bot,hang=rand()<0.68,l=line(x,z);if(!hang&&l<1.7)continue;const len=hang?Math.min(room-(l<1.8?2.5:0.8),0.5+rand()*rand()*room*0.75):0.4+rand()*Math.min(2.2,room*0.4);if(len<0.35)continue;
       out.push([x,z,hang?top-len:bot+len,len,0.10+0.13*len*(0.6+0.6*rand()),hang?1:-1])}
     drip.push(...out)}
-  // floor under a point of air, or null
-  cave.floorAt=(x,z,y,reach=3)=>{let h=y+0.9,d=cave.d(x,h,z);if(d>=0)return null;for(let i=0;i<40&&y-h<reach;i++){const s=clamp(-d*0.6,0.04,0.6),q=cave.d(x,h-s,z);if(q>=0){let a=h,b=h-s;for(let k=0;k<6;k++){const m=(a+b)/2;if(cave.d(x,m,z)>=0)b=m;else a=m}return a}h-=s;d=q}return null};
   // ---- the walls, in two boxes on one lattice so they join without a seam
   const hits=(x,z)=>Math.abs(x-T.x)<15&&Math.abs(z-T.z)<15,P=[],N=[],I=[];let k=0;
   const boxes=[[[-28,5,-60,24,25,20],(x,y,z)=>hits(x,z)],[[8.5,6,-72.5,39.5,133,-41.5],(x,y,z)=>!hits(x,z)||y>124],[[14,50,-44,28,66,-26],(x,y,z)=>hits(x,z)]];
@@ -133,7 +138,7 @@ async function lightVolume(c,ground,tick){
   for(const q of cells){const c0=lum(q),g=o=>{const a=q+o,b=q-o,A=a<N&&D[a]<0.35?lum(a):c0,C=b>=0&&D[b]<0.35?lum(b):c0;return (A-C)/(A+C+1e-5)};Q[q*4]=g(1);Q[q*4+1]=g(nx);Q[q*4+2]=g(nx*ny)}
   // the lattice points just inside the rock borrow from their neighbors, so walls do not darken where the lookup straddles them
   for(let pass=0;pass<2;pass++){const add=[];for(let q=nx*ny;q<N-nx*ny;q++){if(D[q]<0.35||fix[q]===2)continue;const s=[0,0,0,0,0,0,0],w0=[];for(const o of nb)if(D[q+o]<0.35||fix[q+o]===2)w0.push(q+o);if(!w0.length)continue;for(const m of w0){for(let a=0;a<4;a++)s[a]+=L[m*4+a];for(let a=0;a<3;a++)s[4+a]+=Q[m*4+a]}add.push(q,s.map(v=>v/w0.length))}for(let i=0;i<add.length;i+=2){const q=add[i],s=add[i+1];for(let a=0;a<4;a++)L[q*4+a]=s[a];for(let a=0;a<3;a++)Q[q*4+a]=s[4+a];fix[q]=2}}
-  const V={h,min:[X0,Y0,Z0],n:[nx,ny,nz],light:L,dir:Q};
-  V.sky=(x,y,z)=>{const i=Math.round((x-X0)/h),j=Math.round((y-Y0)/h),k=Math.round((z-Z0)/h);return i<0||j<0||k<0||i>=nx||j>=ny||k>=nz?1:L[id(i,j,k)*4+3]};
-  return V;
+  return {h,min:[X0,Y0,Z0],n:[nx,ny,nz],light:L,dir:Q};
 }
+// how much open sky reaches a point: 1 outdoors, 0 deep inside
+export function skyAt(V,x,y,z){const [nx,ny,nz]=V.n,i=Math.round((x-V.min[0])/V.h),j=Math.round((y-V.min[1])/V.h),k=Math.round((z-V.min[2])/V.h);return i<0||j<0||k<0||i>=nx||j>=ny||k>=nz?1:V.light[(i+j*nx+k*nx*ny)*4+3]}

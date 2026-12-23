@@ -62,8 +62,8 @@ export function createProps({light,maps,textures,T,scene,shadowScene,wet}){
   // the sundial on the lookout
   {const {x,z}=LOOKOUT,y=T.heightAt(x,z);put(sundialBase(1),x,y,z,0,{fade:0.4});P.dial=put(sundialPlate(),x,y+0.94,z,0,{k:0});P.dialAt=new THREE.Vector3(x,y+0.98,z);P.solids.push([x,z,0.66])}
   // a glider waits on the brink of the crater, nose down on its bar; a second one is the one being flown
-  {const g=glider(1),{x,z}=PERCH,y=T.heightAt(x,z);put(g,x,y+0.66,z,Math.PI,{k:0,tilt:[0.10,0]});P.perch=[x,z];const w=P.wing=put(g,0,-99,0,0,{k:0});
-    P.fly=(p,yaw,pitch,roll)=>{for(const q of [w.mesh,w.shade]){q.visible=!!p;if(p){q.position.copy(p);q.rotation.set(pitch,-yaw,-roll,'YXZ')}}};P.fly(null)}
+  {const g=glider(1),{x,z}=PERCH,y=T.heightAt(x,z);put(g,x,y+0.66,z,Math.PI,{k:0,tilt:[0.10,0]});P.perch=[x,z];const own=put(g,0,-99,0,0,{k:0}),others=[0,1,2].map(()=>put(g,0,-99,0,0,{k:0})),show=(w,p,yaw=0,pitch=0,roll=0)=>{for(const q of [w.mesh,w.shade]){q.visible=!!p;if(p){q.position.copy(p);q.rotation.set(pitch,-yaw,-roll,'YXZ')}}};
+    P.fly=(...a)=>show(own,...a);P.flyOthers=L=>others.forEach((w,i)=>show(w,...(L[i]||[null])));P.fly(null);P.flyOthers([])}
   P.lampCount=P.lamps.length;if(P.lamps.length>LAMPS)console.warn('island: too many lamps');
   P.update=(t,night)=>{const K=light.U.uLampK.value=night;P.flame.visible=K>0.01;P.lamps.forEach((l,i)=>{if(i>=LAMPS)return;const w=l.fire?0.80+0.13*Math.sin(t*9.1)+0.09*Math.sin(t*14.7+1)+0.08*Math.sin(t*23.3):0.96+0.04*Math.sin(t*5.3+i*2.1);light.U.uLamp.value[i].set(l.p.x,l.p.y,l.p.z,l.k*w)})};
   P.dispose=()=>{for(const g of geos)g.dispose();for(const m of mats)m.dispose()};

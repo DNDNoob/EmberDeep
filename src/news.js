@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-23',title:'The warm place has grown',body:'The sunny spot behind one of the strange doors is livelier now. The clouds move, the wildlife has moved in, and there is a good deal more to it than the beach. Bring comfortable shoes.'},
   {date:'2026-12-23',title:'Somewhere warm',body:'Somewhere behind one of the strange doors there is now sunshine. It has its own sky, sea and weather, and it is the prettiest place we have built so far. Set your graphics quality as high as your computer likes, and take your time.'},
   {date:'2026-12-23',title:'Crouching with Ctrl is safer',body:'Crouching with Ctrl while you walk no longer closes the game without asking first. You can also hold X to crouch.'},
   {date:'2026-12-23',title:'Some assembly required',body:'A new strange door has turned up, and it looks like it was put together from a great many tiny pieces. Behind it, things do not always stay the way you found them, and you may end up with something nobody has named yet.'},

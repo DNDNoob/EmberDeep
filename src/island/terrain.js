@@ -81,7 +81,7 @@ void main(){
   if(h<1.2&&sh.r>-30.0&&sh.r<6.0){float f,am,lv=sheet(p.xz,f,am),top=-0.09+0.36*am,mx=0.26+0.06*nz;float wet=smoothstep(mx+0.16,mx-0.02,h+0.05*(nf-0.5));
     m.c*=mix(1.0,0.50,wet);ro=mix(ro,0.42,wet);film=smoothstep(top+0.02,top-0.05,h)*(f>0.30?1.0-smoothstep(0.30,0.98,f)*0.75:smoothstep(lv+0.02,lv-0.02,h));film=max(film,wet*0.25);ro=mix(ro,0.07,film);Nd=normalize(mix(Nd,N,film*0.93));}
   float damp=smoothstep(0.05,0.6,mk.b)*step(0.5,h);m.c*=mix(1.0,0.55,damp);ro=mix(ro,0.28,damp*0.8);
-  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p,N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
+  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p+N*clamp(dist*0.07,0.9,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
   // underwater: sunlight loses red on the way down and gathers into caustics
   vec3 down=vec3(1.0);float wl=p.z>-20.0&&mk.b>0.4&&h>0.6?1e3:0.0;
   if(h<0.0){float q=-h;down=exp(-vec3(0.62,0.070,0.044)*q*1.15);vec3 sd=uSunDir;vec2 o=p.xz+sd.xz/max(sd.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.7,q)*exp(-q*0.10);vis*=mix(1.0,0.60,k);m.c*=mix(vec3(1.0),0.55+ca*1.75,k*vis);ro=0.95;}
