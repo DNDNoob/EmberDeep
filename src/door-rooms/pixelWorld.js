@@ -21,7 +21,7 @@ import {ELEMENTS} from '../voxel/chem/elements.js';
 import {buildValley,voxelSize,createPack,createCrucible,createShaper,LAYOUT,GROUND,HANDFUL,RECIPES,SOLIDS} from '../pixel-valley.js';
 import {BLOCK,cavity,buildable,connected,stats,melting,burning,trim,layOut,wear,cellAt,snap,makeObject} from '../voxel/objects.js';
 import {biteAt,reachOf,wearOf} from '../voxel/tools.js';
-import {FIRE_AT,FIRE_TIME,MOLD_MELTS,SET_TIME,QUENCH_TIME,castsInto,meltPoint,room,fillPart,pour,strain,fillLook,knockOut,isMoldShape} from '../voxel/mold.js';
+import {SET_TIME,QUENCH_TIME,bake,takes,castsInto,room,fillPart,pour,strain,fillLook,knockOut,isMoldShape} from '../voxel/mold.js';
 import {POUCH_PAGE} from '../assets/voxel-made.js';
 import {clamp} from '../lib/math.js';
 import {ASSETS} from '../assets/index.js';
@@ -328,19 +328,12 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     spill(obj,at,[0,0.5,0]);scatter(obj.cells,at,1.4);pack.dropObject(obj);
     o.snd(fired?'voxelShatter':'voxelSplat');o.rumble?.(160,0.5,0.4);
   };
-  const fire=(obj,T,dt)=>{
-    const m=obj.mold;
-    if(!m||m.fired||T<FIRE_AT)return;
-    m.baked+=dt;
-    if(m.baked<FIRE_TIME)return;
-    for(const k of obj.cells.keys())obj.cells.set(k,'terracotta');
-    m.fired=true;known.delete(obj);o.snd('voxelFired');
-  };
+  const fire=(obj,T,dt)=>{if(bake(obj,T,dt)){known.delete(obj);o.snd('voxelFired')}};
   // Interact on a melt with a mold in hand: fill it (unfired, it steams and cracks; so does any mold in a melt hotter than clay can stand)
   const fillMold=(obj,hit)=>{
-    const name=castsInto(hit.id),m=obj.mold;
-    if(!name||m.fill||obj.fill)return false;
-    if(!m.fired||(meltPoint(name)??0)>MOLD_MELTS){o.snd('voxelHiss');chip(hit.point,MAT.steam,14,1.2);crack(obj,ahead(0.6,0.15));return true}
+    const m=obj.mold,does=!obj.fill&&takes(m,hit.id),name=castsInto(hit.id);
+    if(!does)return false;
+    if(does==='crack'){o.snd('voxelHiss');chip(hit.point,MAT.steam,14,1.2);crack(obj,ahead(0.6,0.15));return true}
     if(S.scooping)return true;
     const molten=MATERIALS[hit.id].name,want=Math.max(1,Math.ceil(room(m)*HANDFUL/vs**3-1e-6));
     S.scooping=true;

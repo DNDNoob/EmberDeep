@@ -212,11 +212,11 @@ export function turn(cells,way){
 const box=(x0,y0,z0,x1,y1,z1)=>{const out=[];for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)out.push([x,y,z]);return out};
 // each as its grip (handle) and its head, so the two can be made of different things
 const SHAPES={
-  blade:{handle:box(4,0,4,4,2,4),head:[...box(3,3,4,6,3,4),...box(4,4,4,5,7,4),...box(4,8,4,4,9,4)]},
+  blade:{handle:box(4,0,4,4,2,4),head:[...box(3,3,4,6,3,4),...box(4,4,4,5,5,4),...box(4,6,4,4,7,4)]},   // (eight tall: it still fits in a mold)
   club:{handle:box(4,0,4,4,4,4),head:box(3,5,3,5,7,5)},   // 32 blocks: the workbench's two handfuls of wood
-  axe:{handle:box(4,0,4,4,7,4),head:[...box(5,5,4,5,7,4),...box(6,4,4,6,8,4)]},
+  axe:{handle:box(4,0,4,4,6,4),head:[...box(5,4,4,5,6,4),...box(6,3,4,6,7,4)]},
   pick:{handle:box(4,0,4,4,6,4),head:[...box(1,7,4,7,7,4),[1,6,4],[7,6,4]]},
-  shovel:{handle:box(4,0,4,4,5,4),head:box(3,6,4,5,9,4)},
+  shovel:{handle:box(4,0,4,4,3,4),head:box(3,4,4,5,7,4)},
   bowl:{handle:[],head:[...box(3,0,3,5,0,5),...box(3,0,2,5,2,2),...box(3,0,6,5,2,6),...box(2,0,3,2,2,5),...box(6,0,3,6,2,5)]},
 };
 export const STARTERS=Object.keys(SHAPES);

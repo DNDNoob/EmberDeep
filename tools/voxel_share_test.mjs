@@ -45,7 +45,10 @@ if(!isMainThread){
       let settled=0;if(args_count)for(let i=0;i<G.n;i++)if(G.ids[i]&&G.flags[i]&4)settled++;
       return{out,synced:share.synced,pieces:bodies.list.map(b=>b.remote?b.hostId:b.id),settled,flowing:sim.pending(),backlog:G.changed?.size||0,sent:{...bytesTo},busy:share.simulates()?sim.pending()+bodies.list.length+share.ops.flying.filter(f=>f.place).length+G.loosened.length:bodies.list.length};
     },
-    carve:({p,c,r=0.22,pow=20})=>{act({t:'carve',p,c,r,pow});return{}},
+    carve:({p,c,r=0.22,pow=20,tool})=>{act({t:'carve',p,c,r,pow,...(tool?{tool:{cells:starter(tool,'stone','wood')}}:{})});return{}},
+    // what I hold and what I have set down, and what I see in the others' hands
+    hold:({h})=>{share.hold(9,h);const out=outbox;outbox=[];return{out}},
+    holds:()=>({holds:[...share.holds].map(([id,h])=>({id,cells:h.cells&&[...h.cells.values()],fill:h.fill,glow:h.glow,down:(h.down||[]).map(d=>({n:d.cells.size,fill:d.fill,glow:d.glow,pos:d.pos}))}))}),
     // throw what is in the pack (a whole voxel count), or conjured matter for the parts that are not about supply
     fling:({from,v,name,n,fl=2,sp=0.2,free=false})=>{
       const vol=n*VS**3/HANDFUL;
@@ -329,10 +332,16 @@ if(!isMainThread){
     const before=await sent('A','B');
     const w=watchFall('A','B');
     let fell=false;
-    // chop across the trunk at knee height until it goes
+    // bare hands get nowhere with a trunk, however long B keeps at it, on either machine
+    const wood=async p=>(await p.call('cells',{box:[[6.3,3,1.7],[7.3,4.2,2.7]]})).out.wood;
+    const was=await wood(A);
+    for(let k=0;k<6;k++){await B.call('carve',{p:[6.8,3.6,2.45],c:[Math.floor(18.8/VS),Math.floor(3.6/VS),Math.floor(14.45/VS)],r:0.3,pow:100});await tick(3)}
+    await settle();
+    assert.equal(await wood(A),was,'the leader keeps the trunk whole');assert.equal(await wood(B),was,'and so does B');
+    // chop across the trunk at knee height with an axe until it goes
     for(let k=0;k<60&&!fell;k++){
-      const a=(k%8)/8*Math.PI*2,r=k<32?0.14:0.05,x=6.8+Math.cos(a)*r,z=2.2+Math.sin(a)*r,y=3.55+(k%3)*0.08;
-      await B.call('carve',{p:[x,y,z],c:[Math.floor((x+12)/VS),Math.floor(y/VS),Math.floor((z+12)/VS)],r:0.3,pow:100});
+      const a=(k%8)/8*Math.PI*2,r=k<32?0.2:0.07,x=6.8+Math.cos(a)*r,z=2.2+Math.sin(a)*r,y=3.55+(k%3)*0.08;
+      await B.call('carve',{p:[x,y,z],c:[Math.floor((x+12)/VS),Math.floor(y/VS),Math.floor((z+12)/VS)],r:0.3,pow:100,tool:'axe'});
       for(let q=0;q<6;q++)await w.tick();
       fell=w.falling();
     }
@@ -341,6 +350,20 @@ if(!isMainThread){
     await settle();await same('felled');
     assert.ok((await B.call('pack')).achieved.includes('pixelTimber'),'Timber is B\'s');
     assert.ok(!(await A.call('pack')).achieved.includes('pixelTimber'),'not A\'s');
+  });
+
+  await step('a friend sees the mold in my hand, its glow and fill, and what I have set down',async()=>{
+    const cup=[[0,'terracotta'],[1,'terracotta'],[10,'terracotta']];
+    post('B',(await B.call('hold',{h:{o:cup,f:false,l:{name:'moltenIron',amount:0.3},g:true,down:[{o:[[0,'iron',1]],p:[1,3,1],y:0.5,l:null,g:false}]}})).out);
+    await tick(3);
+    const seen=(await A.call('holds')).holds.find(h=>h.id==='B');
+    assert.deepEqual(seen.cells,['terracotta','terracotta','terracotta']);
+    assert.equal(seen.fill.name,'moltenIron');assert.ok(seen.glow);
+    assert.equal(seen.down.length,1);assert.deepEqual(seen.down[0].pos,[1,3,1]);
+    // empty-handed with something still on the ground
+    post('B',(await B.call('hold',{h:{down:[{o:cup,p:[2,3,1],y:0}]}})).out);await tick(3);
+    const after=(await A.call('holds')).holds.find(h=>h.id==='B');
+    assert.ok(!after.cells&&after.down.length===1);
   });
 
   await step('nonsense on the wire changes nothing and breaks nothing',async()=>{

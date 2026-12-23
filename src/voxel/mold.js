@@ -1,7 +1,7 @@
 // Clay molds (docs/voxel.md, "Molds"). A mold is a made thing (objects.js) built of nothing but clay with somewhere to hold a melt. It is soft
 // until fired; fired, it takes molten metal or glass, which sets into one solid piece the shape of the hollow. Pure data: runs in Node.
 import {MATERIALS,MAT} from './materials.js';
-import {N,BLOCK,key,cellAt,inVolume,cavity} from './objects.js';
+import {N,BLOCK,key,cellAt,inVolume,cavity,trim} from './objects.js';
 
 export const FIRE_AT=500;       // deg C: a wood fire, embers or the forge will do
 export const FIRE_TIME=6;       // seconds in that heat
@@ -34,6 +34,7 @@ export function wrapPattern(pattern){
       if(inVolume(...at)&&!spots.has(key(...at)))shell.set(key(...at),'clay');
     }
   }
+  trim(shell);   // clay shut inside the shape (the core of a bowl) hangs on nothing, so it is not part of the mold
   const hollow=[...spots.keys()].sort(order);
   return{shell,cavity:hollow,out:hollow.map(k=>spots.get(k))};
 }
@@ -44,6 +45,21 @@ export function castsInto(id){
   if(m.phase!=='liquid'||!m.down)return null;
   const to=MATERIALS[MAT[m.down.to]];
   return to.phase==='solid'&&(to.bondType==='metallic'||to.name==='glass')?to.name:null;
+}
+// time in the heat: after FIRE_TIME of it the clay is fired (returns true the moment that happens)
+export function bake(obj,T,dt){
+  const m=obj.mold;
+  if(!m||m.fired||T<FIRE_AT)return false;
+  m.baked+=dt;
+  if(m.baked<FIRE_TIME)return false;
+  for(const k of obj.cells.keys())obj.cells.set(k,'terracotta');
+  return m.fired=true;
+}
+// what pouring material `id` into the mold does: 'pour', 'crack' (unfired, or a melt hotter than clay stands), or null (not a melt, or full)
+export function takes(mold,id){
+  const name=castsInto(id);
+  if(!name||mold.fill)return null;
+  return!mold.fired||(meltPoint(name)??0)>MOLD_MELTS?'crack':'pour';
 }
 export const meltPoint=name=>MATERIALS[MAT[name]].up?.at??null;
 export const room=mold=>mold.cavity.length*BLOCK.handfuls;   // handfuls it holds
