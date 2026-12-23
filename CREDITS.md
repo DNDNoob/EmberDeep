@@ -1,6 +1,6 @@
 # Credits
 
-Third-party work the game must credit. Details and licenses are in `docs/licenses.md`.
+Third-party work the game must credit. Details and licenses are in `docs/licenses.md`; the WordNet license text is in `tools/fabrication-data/WORDNET-LICENSE.txt`. The lobby's Credits screen is built from the headings and bullets here, so rebuild after editing.
 
 ## Libraries
 - three.js, MIT, (c) three.js authors.
@@ -16,7 +16,7 @@ Third-party work the game must credit. Details and licenses are in `docs/license
 - Music made with ACE-Step. NPC voice clips made with Qwen3-TTS from text-designed voices.
 
 ## Data
-- Princeton WordNet 3.0, (c) 2006 Princeton University; license text in `tools/fabrication-data/WORDNET-LICENSE.txt`.
+- Princeton WordNet 3.0, (c) 2006 Princeton University.
 - ANSUR II anthropometric survey (Gordon et al. 2014, US Army), derived percentiles only.
 
 ## Services
