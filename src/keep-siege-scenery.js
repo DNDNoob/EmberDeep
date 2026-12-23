@@ -340,8 +340,8 @@ export function* buildField({root,map,seed,gone}){
     const near=inside(18,1).map(([x,z])=>[x,z,0.4+rnd()*0.5]),far=outside(40,0.9,9).map(([x,z])=>[x,z,0.8+rnd()*1.3]);
     scatter(pool,[...near,...far]);
     const reeds=[];
-    for(const [x,z,s] of [...near,...far])for(let i=0;i<5;i++){const a=rnd()*TAU,cx=x+Math.cos(a)*s*1.15,cz=z+Math.sin(a)*s*1.15;if(!busy(cx,cz,-0.2))reeds.push([cx,cz])}
-    scatter(siegeReedsModel(),reeds.map(([x,z],i)=>[x,z,0.75+((i*29)%10)/16]));
+    for(const [x,z,s] of [...near,...far])for(let i=0;i<5;i++){const a=rnd()*TAU,cx=x+Math.cos(a)*s*1.15,cz=z+Math.sin(a)*s*1.15;if(!busy(cx,cz,-0.2)&&!(Math.abs(cz)>hd-6&&Math.abs(cz)<hd&&Math.abs(cx)<11))reeds.push([cx,cz])}
+    scatter(siegeReedsModel(),reeds.map(([x,z],i)=>[x,z,(Math.abs(x)<hw&&Math.abs(z)<hd?0.45:0.75)+((i*29)%10)/(Math.abs(x)<hw&&Math.abs(z)<hd?40:16)]));
     yield;
     const dead=[...outside(56,1.6,14)].filter(([x,z])=>!(z>hd&&Math.abs(x)<14));
     for(let v=0;v<3;v++)scatter(siegeDeadTreeModel(v),third(dead,v).map(([x,z],i)=>[x,z,0.75+((i*31)%10)/18]));

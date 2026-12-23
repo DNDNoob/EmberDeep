@@ -73,7 +73,7 @@ export function keepSiegeRoom({group,scene,cam,o,A,finish,onClear,seed=7}){
   const rack=add(siegeWeaponRackModel(),K.RACK.x,0,K.RACK.z,-Math.PI/2);
   const way=add(siegeWayPostModel(),0,0,0);
   const banners={def:[],atk:[]};
-  for(const side of K.SIDES)for(const z of [-hd+0.7,hd-0.9]){const m=add(siegeBannerModel(),side==='def'?9:-9,0,z);m.visible=false;banners[side].push(m)}
+  for(const side of K.SIDES)for(const z of [-hd+0.7,hd-0.9]){const m=add(siegeBannerModel(),(side==='def'?1:-1)*(z>0?11.6:9),0,z);m.visible=false;banners[side].push(m)}
 
   // ---- signs: everything a player needs is painted in the field -----------------------------------------------------------------
   const sign=(w,h,px,x,y,z,ry=0)=>makeSign(add,w,h,px,x,y,z,ry);
