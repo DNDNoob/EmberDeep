@@ -4,7 +4,7 @@ import {createGrid,LOOSE} from './voxel/grid.js';
 import {MATERIALS,MAT,AIR} from './voxel/materials.js';
 import {combine,atomsOf,formulaOf} from './voxel/chem/combine.js';
 import {mulberry32} from './lib/rng.js';
-import {N,BLOCK,buildable,starter,handleBlocks,turn,makeObject,ownDesign,stats,key,cellAt} from './voxel/objects.js';
+import {N,BLOCK,buildable,starter,starterHead,handleBlocks,turn,makeObject,ownDesign,stats,key,cellAt} from './voxel/objects.js';
 import {wrapPattern,newMold,isMoldShape} from './voxel/mold.js';
 import {smoothstep,TAU} from './lib/math.js';
 
@@ -246,7 +246,7 @@ export function createPack(){
 // The piece being built: blocks cost supply and give it back. Every change goes through these, and `make` turns the blocks into an object.
 // `solid` are the blocks that came onto the bench as one casting (or a broken-off head): no joints between them.
 export function createShaper(){
-  const H={cells:new Map(),solid:new Set()};
+  const H={cells:new Map(),solid:new Set(),handle:true};   // handle off: the starters give the head alone
   const empty=()=>{H.cells=new Map();H.solid=new Set()};
   H.put=(pack,k,name=pack.selected)=>{
     if(k==null||H.cells.has(k)||!buildable(name)||pack.have(name)<BLOCK.handfuls-1e-9)return false;
@@ -259,12 +259,12 @@ export function createShaper(){
   H.fill=(pack,shape,name=pack.selected)=>{
     if(!buildable(name))return false;
     const back=m=>[...H.cells.values()].filter(q=>q===m).length*BLOCK.handfuls,spare=m=>pack.have(m)+back(m);
-    const handle=handleBlocks(shape),head=starter(shape,name).size-handle;
-    const stick=name!=='wood'&&spare('wood')>=handle*BLOCK.handfuls-1e-9?'wood':name;
+    const whole=H.handle||!handleBlocks(shape),handle=whole?handleBlocks(shape):0,head=starter(shape,name).size-handleBlocks(shape);
+    const stick=handle&&name!=='wood'&&spare('wood')>=handle*BLOCK.handfuls-1e-9?'wood':name;
     const need=stick===name?head+handle:head;
     if(spare(name)<need*BLOCK.handfuls-1e-9)return false;
     H.clear(pack);
-    const s=starter(shape,name,stick);
+    const s=whole?starter(shape,name,stick):starterHead(shape,name);
     for(const m of s.values())pack.take(m,BLOCK.handfuls,true);
     H.cells=s;return true;
   };

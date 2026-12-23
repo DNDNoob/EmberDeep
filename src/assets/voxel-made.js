@@ -63,8 +63,8 @@ export function voxelObjectModel(){
 }
 
 const BLOCK_SHOWN=0.06,FLOOR=0.75;   // a block's edge on the bench, and the height of the volume's floor
-const PADS={make:[3,45,39,14,'MAKE'],mold:[44,45,39,14,'MOLD'],clear:[85,45,41,14,'CLEAR'],blade:[4,61,40,12,'BLADE'],club:[46,61,38,12,'CLUB'],axe:[86,61,38,12,'AXE'],
-  pick:[4,75,40,12,'PICK'],shovel:[46,75,38,12,'SHOVEL'],bowl:[86,75,38,12,'BOWL']};
+const PADS={make:[3,45,39,14,'MAKE'],mold:[44,45,39,14,'MOLD'],clear:[85,45,41,14,'CLEAR'],blade:[3,61,30,12,'BLADE'],club:[35,61,30,12,'CLUB'],axe:[67,61,30,12,'AXE'],
+  pick:[3,75,30,12,'PICK'],shovel:[35,75,30,12,'SHOVEL'],bowl:[67,75,30,12,'BOWL'],handle:[99,61,27,26,'']};   // HANDLE: whether a starter comes with one
 
 // The shaping bench: a small table with a 10x10x10 block volume over it (brown floor: the end you will hold) and a board behind. Feet on y=0, facing +z.
 // userData.pick(origin,dir,cells) -> {dist,id:'cell',remove,place} | {dist,id:'pad',pad} | {dist,id:'board'} | null.
@@ -102,14 +102,14 @@ export function voxelShapingBenchModel(){
     return hit?{dist:hit.dist*B,id:'cell',remove:hit.remove,place:hit.place}:null;
   };
   let shown='';
-  g.userData.show=({cells=new Map(),aim=null,hand=null,stats=null,lines:text=[]}={})=>{
+  g.userData.show=({cells=new Map(),aim=null,hand=null,stats=null,handle=true,lines:text=[]}={})=>{
     blocks.userData.fill(cells,{size:B,grip:false});
     const place=aim?.id==='cell'&&hand?.can?aim.place:null,remove=aim?.id==='cell'?aim.remove:null;
     ghost.visible=fillGhost.visible=place!=null;
     if(place!=null){ghost.position.set(...at(place));fillGhost.position.copy(ghost.position);fillGhost.material.color.setHex(hand.color)}
     mark.visible=remove!=null;if(mark.visible)mark.position.set(...at(remove));
     const pad=aim?.id==='pad'?aim.pad:null;
-    const sig=JSON.stringify([pad,hand,stats,text]);
+    const sig=JSON.stringify([pad,hand,stats,handle,text]);
     if(sig===shown)return;shown=sig;
     board.paint(c=>{
       c.fillStyle='#20242b';c.fillRect(0,0,128,96);
@@ -129,6 +129,10 @@ export function voxelShapingBenchModel(){
         c.fillStyle=on?'#fff4d0':id==='make'?'#a8521e':id==='clear'?'#4a5660':'#3c4650';c.fillRect(x,y,w,t);
         const scale=t>13?2:1;
         pixelText(c,label,x+((w-pixelWidth(label,scale))>>1),y+((t-5*scale)>>1),{scale,color:on?'#241a10':'#ffffff'});
+        if(id==='handle'){
+          const ink=on?'#241a10':'#ffffff',line=(s,ty,color)=>pixelText(c,s,x+((w-pixelWidth(s))>>1),ty,{color});
+          line('HANDLE',y+6,ink);line(handle?'ON':'OFF',y+15,on?ink:handle?'#8fe07a':'#ff9a80');
+        }
       }
       if(text[0])center(text[0],89,'#8fa6b4');
     });

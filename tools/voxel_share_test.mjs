@@ -10,7 +10,7 @@ const VS=0.125,SEED=7,DT=1/30;
 if(!isMainThread){
   const {createSim}=await import('../src/voxel/sim.js');
   const {createBodies}=await import('../src/voxel/bodies.js');
-  const {createShare}=await import('../src/voxel/share.js');
+  const {createShare,packObject}=await import('../src/voxel/share.js');
   const {MATERIALS,MAT,AIR}=await import('../src/voxel/materials.js');
   const {combine}=await import('../src/voxel/chem/combine.js');
   const {buildValley,createPack,SOLIDS,GROUND,HANDFUL}=await import('../src/pixel-valley.js');
@@ -21,9 +21,11 @@ if(!isMainThread){
   const G=buildValley(VS,SD),sim=createSim(G,{seed:SD,budget:9000}),bodies=createBodies(G,{seed:SD}),pack=createPack(),rng=mulberry32(SD);
   const start=G.ids.slice();
   let me=[0,GROUND,9],outbox=[],others=new Map(),achieved=[];
+  const down=[],got=[];let refused=0;   // what I have set down, and what I have picked up
   const bytesTo={};   // what I have sent each player
   const share=createShare({G,sim,bodies,handful:HANDFUL,sd:SD,rng,solids:SOLIDS,ground:GROUND,me:()=>id,
-    people:()=>[me,...[...others.values()].map(e=>e.pose)],send:(m,to)=>{bytesTo[to]=(bytesTo[to]||0)+JSON.stringify({k:'vox',...m}).length;outbox.push([to,m])},own:{give:(n,h)=>pack.add(n,h)}});
+    people:()=>[me,...[...others.values()].map(e=>e.pose)],send:(m,to)=>{bytesTo[to]=(bytesTo[to]||0)+JSON.stringify({k:'vox',...m}).length;outbox.push([to,m])},
+    own:{give:(n,h)=>pack.add(n,h),where:i=>down.find(d=>d.id===i)?.pos,yield:i=>{const k=down.findIndex(d=>d.id===i);return k<0?null:down.splice(k,1)[0].obj}}});
   const eye=()=>[me[0],me[1]+1.6,me[2]];
   let cup=null,returned=0;
   const act=(a,ctl)=>share.act({...a,e:eye()},ctl);
@@ -47,6 +49,15 @@ if(!isMainThread){
     },
     carve:({p,c,r=0.22,pow=20,tool})=>{act({t:'carve',p,c,r,pow,...(tool?{tool:{cells:starter(tool,'stone','wood')}}:{})});return{}},
     // what I hold and what I have set down, and what I see in the others' hands
+    // set a mold down (held and filled, as it goes to the others), and pick a thing up
+    setDown:({i,pos})=>{
+      const cells=new Map([[0,'terracotta'],[1,'terracotta'],[10,'terracotta']]);
+      down.push({id:i,pos,obj:{cells,hits:3,fill:null,burning:false,mold:{fired:true,baked:6,uses:5.5,cavity:[11],out:[11],fill:{molten:'moltenIron',name:'iron',amount:0.0625,t:0.4,wet:false}}}});
+      share.hold(9,{down:down.map(d=>({i:d.id,p:d.pos,y:0,...packObject(d.obj)}))});const out=outbox;outbox=[];return{out}},
+    take:({owner,i})=>{
+      const done=r=>{if(r.item)got.push(r.item);else{const k=down.findIndex(d=>d.id===i);if(k>=0)got.push(down.splice(k,1)[0].obj)}};
+      act({t:'take',owner,i},{done,undo:()=>refused++});return{}},
+    bag:()=>({down:down.map(d=>d.id),refused,got:got.map(o=>({n:o.cells.size,hits:o.hits,uses:o.mold?.uses,fill:o.mold?.fill?.name,t:o.mold?.fill?.t}))}),
     hold:({h})=>{share.hold(9,h);const out=outbox;outbox=[];return{out}},
     holds:()=>({holds:[...share.holds].map(([id,h])=>({id,cells:h.cells&&[...h.cells.values()],fill:h.fill,glow:h.glow,down:(h.down||[]).map(d=>({n:d.cells.size,fill:d.fill,glow:d.glow,pos:d.pos}))}))}),
     // throw what is in the pack (a whole voxel count), or conjured matter for the parts that are not about supply
@@ -354,16 +365,37 @@ if(!isMainThread){
 
   await step('a friend sees the mold in my hand, its glow and fill, and what I have set down',async()=>{
     const cup=[[0,'terracotta'],[1,'terracotta'],[10,'terracotta']];
-    post('B',(await B.call('hold',{h:{o:cup,f:false,l:{name:'moltenIron',amount:0.3},g:true,down:[{o:[[0,'iron',1]],p:[1,3,1],y:0.5,l:null,g:false}]}})).out);
+    post('B',(await B.call('hold',{h:{o:cup,f:false,l:{name:'moltenIron',amount:0.3},g:true,down:[{i:1,o:[[0,'iron',1]],h:4,p:[1,3,1],y:0.5,l:null,g:false}]}})).out);
     await tick(3);
     const seen=(await A.call('holds')).holds.find(h=>h.id==='B');
     assert.deepEqual(seen.cells,['terracotta','terracotta','terracotta']);
     assert.equal(seen.fill.name,'moltenIron');assert.ok(seen.glow);
     assert.equal(seen.down.length,1);assert.deepEqual(seen.down[0].pos,[1,3,1]);
     // empty-handed with something still on the ground
-    post('B',(await B.call('hold',{h:{down:[{o:cup,p:[2,3,1],y:0}]}})).out);await tick(3);
+    post('B',(await B.call('hold',{h:{down:[{i:2,o:cup,h:4,p:[2,3,1],y:0}]}})).out);await tick(3);
     const after=(await A.call('holds')).holds.find(h=>h.id==='B');
     assert.ok(!after.cells&&after.down.length===1);
+  });
+
+  await step('a friend picks up what another set down, and only one of two gets it',async()=>{
+    stand(A,0.9,-1.2);stand(B,1.6,-1.6);stand(C,1.8,-1.4);await tick(10);
+    post('B',(await B.call('setDown',{i:1,pos:[1.5,3,-1.5]})).out);post('B',(await B.call('setDown',{i:2,pos:[1.4,3,-1.4]})).out);await tick(4);
+    // the leader and another follower grab for the same one at once
+    await C.call('take',{owner:'B',i:1});await A.call('take',{owner:'B',i:1});await tick(12);
+    const [a,b,c]=[await A.call('bag'),await B.call('bag'),await C.call('bag')];
+    assert.equal(a.got.length+c.got.length,1,'one of them has it');assert.equal(a.refused+c.refused,1,'the other was told no');
+    const it=[...a.got,...c.got][0];
+    assert.deepEqual(it,{n:3,hits:3,uses:5.5,fill:'iron',t:0.4},'the mold as it was, melt and all');
+    assert.deepEqual(b.down,[2],'and it is gone from where B left it');
+    // the owner and a friend at once
+    await B.call('take',{owner:'B',i:2});await C.call('take',{owner:'B',i:2});await tick(12);
+    const [b2,c2]=[await B.call('bag'),await C.call('bag')];
+    assert.equal(b2.got.length+c2.got.length-c.got.length,1,'B or C, not both');assert.deepEqual(b2.down,[]);
+    // the leader's own, taken by a follower who is beside it
+    post('A',(await A.call('setDown',{i:7,pos:[1,3,-1.3]})).out);await tick(4);
+    const had=(await B.call('bag')).got.length;
+    await B.call('take',{owner:'A',i:7});await tick(12);
+    assert.equal((await B.call('bag')).got.length,had+1);assert.deepEqual((await A.call('bag')).down,[]);
   });
 
   await step('nonsense on the wire changes nothing and breaks nothing',async()=>{

@@ -64,6 +64,8 @@ export function takes(mold,id){
 export const meltPoint=name=>MATERIALS[MAT[name]].up?.at??null;
 export const room=mold=>mold.cavity.length*BLOCK.handfuls;   // handfuls it holds
 export const fillPart=mold=>mold.fill?Math.min(1,mold.fill.amount/room(mold)):0;
+// water sets a casting fast; the shock cracks a glass casting (metal takes it)
+export const quenchCracks=name=>MATERIALS[MAT[name]].bondType!=='metallic';
 export const pour=(molten,name,amount)=>({molten,name,amount,t:0,wet:false});
 // how much of the mold one casting uses up: the hotter the melt, the more
 export const strain=name=>{const t=meltPoint(name)??MOLD_MELTS;return t<700?1:t<1200?1.5:t<1500?2:3};

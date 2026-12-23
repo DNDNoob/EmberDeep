@@ -108,6 +108,9 @@ export function snap(cells){
 
 /* ---------- what a shape is good for ---------- */
 const TOUGH_EDGE=2;
+// bronze work-hardens as it is used, far past what its scratch hardness says; soft pure metals lose their edge
+const HARDENS={bronze:1},SOFT_METAL=3,SOFT_DULL=1.2;
+const ROCK_HEFT=2.7;   // g/cm3: a head denser than rock hits harder but is made no slower to swing (it is cast thinner)
 const ramp=(v,a,b)=>clamp((v-a)/(b-a),0,1);
 // Chop, crack and dig, each 0..1, from the blocks alone, and the block that does each.
 //   chop: an edge: a long thin end of a sheet that sticks out to one side of the grip (less, for a thin blade standing straight up)
@@ -120,7 +123,7 @@ export function uses(cells){
   const thinIn=([x,y,z],a)=>a===0?!has(x-1,y,z)&&!has(x+1,y,z):!has(x,y,z-1)&&!has(x,y,z+1);
   const headAt=y1-Math.max(2,Math.floor(height*0.45)),head=list.filter(([p])=>p[1]>=headAt);
   // how hard a part strikes: its scratch hardness, and more for metal, which gives a little where stone would chip
-  const strikes=name=>mohs(MAT[name])+(matOf(name).bondType==='metallic'?TOUGH_EDGE:0);
+  const strikes=name=>mohs(MAT[name])+(matOf(name).bondType==='metallic'?TOUGH_EDGE+(HARDENS[name]||0):0);
   const hardest=blocks=>blocks.reduce((h,[,m])=>Math.max(h,strikes(m)),0);
   const out={chop:0.1,crack:0.15,dig:0.2,hard:{chop:0,crack:0,dig:0},edge:head,point:head,face:head};
   const take=(mode,score,blocks)=>{if(score>out[mode]){out[mode]=score;out[mode==='chop'?'edge':mode==='crack'?'point':'face']=blocks}};
@@ -169,12 +172,12 @@ export function stats(cells,solid=null){
   const n=cells.size;
   if(!n)return{blocks:0,mass:0,height:0,chop:0,crack:0,dig:0,hard:{chop:0,crack:0,dig:0},dull:1,power:0,edge:0,swing:0.3,reach:2.8,radius:0.2,hits:0,sharp:0,brittle:false,crumbles:false,flammable:false,melts:null,holds:0,weak:[],word:'nothing',head:null,label:'Nothing'};
   const y0=lowest(cells),y1=highest(cells),height=y1-y0+1;
-  let mass=0,head=null,best=-1,flammable=false,melts=null;
+  let mass=0,swung=0,head=null,best=-1,flammable=false,melts=null;
   const {tough,brittle,weak}=loadPath(cells,y0,y1,solid);
   const layers=new Array(height).fill(0),end=[];
   for(const [k,name] of cells){
     const m=matOf(name),[x,y,z]=cellAt(k);
-    mass+=m.density*BLOCK.liters;
+    mass+=m.density*BLOCK.liters;swung+=Math.min(m.density,ROCK_HEFT)*BLOCK.liters;
     layers[y-y0]++;
     if(m.flammable)flammable=true;
     if(m.up&&MATERIALS[MAT[m.up.to]].phase!=='solid'&&MATERIALS[MAT[m.up.to]].phase!=='powder'){const at=Math.max(m.up.at,MELT_FLOOR);if(melts==null||at<melts)melts=at}
@@ -190,11 +193,12 @@ export function stats(cells,solid=null){
   const crumbles=tough===0,hits=crumbles?0:clamp(Math.round(tough),1,400);
   const {chop,crack,dig,hard}=uses(cells);
   // a soft head dulls and bends: it uses the thing up faster than a hard, tough one
-  const dull=clamp((150/Math.max(1,strong(head)))**0.25,0.8,2);
+  const soft=head&&matOf(head).bondType==='metallic'&&mohs(MAT[head])<=SOFT_METAL&&!HARDENS[head];
+  const dull=clamp((150/Math.max(1,strong(head)))**0.25*(soft?SOFT_DULL:1),0.8,2);
   const holds=cavity(cells).length;
   const word=holds>=8?'vessel':holds?'scoop':chop>=0.6&&chop>=crack?'axe':crack>=0.7&&crack>=dig?'pick':dig>=0.6?'shovel':
     sharp>=0.6?(height<5?'shard':'blade'):height>=4?'club':'lump';
-  return{blocks:n,mass,height,chop,crack,dig,hard,dull,power,edge:best,swing:clamp(0.18+mass*0.025,0.18,0.95),reach:2.8+height*0.17,radius:0.2+0.035*Math.min(3,width),
+  return{blocks:n,mass,height,chop,crack,dig,hard,dull,power,edge:best,swing:clamp(0.18+swung*0.025,0.18,0.95),reach:2.8+height*0.17,radius:0.2+0.035*Math.min(3,width),
     hits,sharp,brittle,crumbles,flammable,melts,holds,weak,word,head,label:matOf(head).label+' '+word};
 }
 
@@ -226,6 +230,11 @@ const SHAPES={
 export const STARTERS=Object.keys(SHAPES);
 export const starter=(name,mat,handle=mat)=>new Map([['handle',handle],['head',mat]].flatMap(([part,m])=>SHAPES[name][part].map(([x,y,z])=>[key(x,y,z),m])));
 export const handleBlocks=name=>SHAPES[name].handle.length;
+// a starter's head on its own, standing on the floor of the volume (for a mold of just the head)
+export function starterHead(name,mat){
+  const at=SHAPES[name].head,floor=Math.min(...at.map(c=>c[1]));
+  return new Map(at.map(([x,y,z])=>[key(x,y-floor,z),mat]));
+}
 
 // where the blocks are, wherever they sit in the volume and however the piece is turned on the spot
 const signature=cells=>{
@@ -236,6 +245,30 @@ export function ownDesign(cells){
   if(cells.size<3)return false;
   const mine=signature(cells);
   return!STARTERS.some(name=>{let s=starter(name,'wood');for(let i=0;i<4;i++){if(signature(s)===mine)return true;s=turn(s,'left')}return false});
+}
+
+// the heads that have a name of their own, however they are turned or tipped
+let heads=null;
+const headShapes=()=>{
+  if(heads)return heads;
+  heads=new Map();
+  for(const name of ['axe','pick','shovel']){
+    const seen=[starterHead(name,'wood')];
+    heads.set(signature(seen[0]),name);
+    for(let i=0;i<seen.length;i++)for(const way of ['left','up']){
+      const t=turn(seen[i],way),s=signature(t);
+      if(!heads.has(s)){heads.set(s,name);seen.push(t)}
+    }
+  }
+  return heads;
+};
+// What a thing is called: a mold by how it has been fired, a head by what it is a head for, a snapped-off handle as that; else by its shape.
+export function itemName(obj,s=stats(obj.cells,obj.solid)){
+  if(obj.mold)return obj.mold.fired?'Fired mold':'Clay mold';
+  const mats=[...obj.cells.values()];
+  if(obj.broken&&mats.every(m=>matOf(m).grip==='fiber'))return'Broken handle';
+  if(s.head&&mats.every(m=>m===s.head)){const h=headShapes().get(signature(obj.cells));if(h)return matOf(s.head).label+' '+h+' head'}
+  return s.label;
 }
 
 // Make the blocks into a thing. Returns {why:'empty'|'pieces'} or {object,stats}. The object owns a copy of the blocks.

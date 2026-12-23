@@ -16,7 +16,9 @@ import {mulberry32} from '../src/lib/rng.js';
 import {mohs,strength} from '../src/voxel/hardness.js';
 import {bite,breaker,reachOf,wearOf} from '../src/voxel/tools.js';
 import {isMoldShape,newMold,bake,takes,castsInto,pour,strain,room,knockOut,FIRE_TIME,MOLD_MELTS} from '../src/voxel/mold.js';
-import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,wear,STARTERS,snap,cellAt} from '../src/voxel/objects.js';
+import {N,BLOCK,buildable,key,starter,stats,cost,turn,makeObject,ownDesign,pickCell,melting,burning,layOut,cavity,connected,trim,wear,STARTERS,snap,cellAt,itemName} from '../src/voxel/objects.js';
+import {quenchCracks,SET_TIME,QUENCH_TIME} from '../src/voxel/mold.js';
+import {createOps} from '../src/voxel/ops.js';
 
 const VS=0.25;
 const near=(a,b,what)=>assert.ok(Math.abs(a-b)<1e-6,what+': '+a+' vs '+b);
@@ -700,8 +702,8 @@ test('an axe chops, a pick cracks, a shovel digs; the wrong one works badly',()=
   assert.ok(stats(own).chop>=0.8,'a homemade hatchet');
 });
 
-test('a better metal bites better too: tin, copper, bronze, stone, iron, steel',()=>{
-  const by=['tin','copper','bronze','stone','iron','steel'].map(h=>{const b=bite(axe(h),MAT.wood);return b.per});
+test('metal is the upgrade: tin, copper, stone, bronze, iron, steel',()=>{
+  const by=['tin','copper','stone','bronze','iron','steel'].map(h=>{const b=bite(axe(h),MAT.wood);return b.per});
   for(let i=1;i<by.length;i++)assert.ok(by[i]>by[i-1],by.map(v=>v.toFixed(2)).join());
   for(const t of ['pick','axe'])for(const m of ['granite','hematite','wood'])
     assert.ok(swings(tool(t,'iron'),m)<=swings(tool(t,'stone'),m),t+' '+m+': iron is never worse than stone');
@@ -856,6 +858,86 @@ test('a casting is twice as tough as the same blocks stacked, and takes a handle
   assert.ok(H.turn('left')&&H.solid.size===h.cells.size,'turning keeps the casting whole');
   const made=H.make(P);
   assert.ok(made.object.solid.size===h.cells.size&&made.stats.chop>0.5&&swings(made.stats,'wood')>0,'a cast iron axe: '+made.stats.chop);
+});
+
+test('bronze is at least as good as stone, in time to cut and in how much one tool gets through',()=>{
+  const order=['tin','copper','stone','bronze','iron','steel'];
+  for(const shape of ['axe','pick','shovel'])for(const cast of [false,true]){
+    const mk=h=>{const c=starter(shape,h,'wood');return stats(c,cast?new Set([...c].filter(([,m])=>m===h).map(([k])=>k)):null)};
+    const job=shape==='axe'?'wood':shape==='pick'?'granite':'dirt';
+    // seconds a voxel (never if it only knocks), and voxels in the tool's life
+    const time=h=>{const st=mk(h),n=swings(st,job);return n?n*st.swing:Infinity},life=h=>{const st=mk(h),n=swings(st,job);return n?st.hits/wearOf(st,MAT[job])/n:0};
+    for(let i=1;i<order.length;i++){
+      const [a,b]=[order[i-1],order[i]];
+      assert.ok(time(b)<=time(a)+1e-9,shape+' '+b+' is no slower than '+a+' '+time(b)+' '+time(a));
+      // (on a shovel digging dirt one swing does it, so there only the life tells them apart)
+      assert.ok(Math.floor(life(b))>=Math.floor(life(a)),shape+' '+b+' lasts as long as '+a+': '+life(b)+' '+life(a));
+    }
+  }
+});
+
+test('the bench can give a starter\'s head alone, for a mold of just the head',()=>{
+  for(const shape of ['axe','pick','shovel']){
+    const P=clayPack(),H=createShaper();
+    assert.ok(H.fill(P,shape,'iron'));const whole=H.cells.size;
+    H.handle=false;assert.ok(H.fill(P,shape,'iron'));
+    assert.ok(H.cells.size<whole&&[...H.cells.values()].every(m=>m==='iron'),shape);
+    assert.ok(connected(H.cells)&&Math.min(...[...H.cells.keys()].map(k=>cellAt(k)[1]))===0,shape);
+    near(P.have('wood'),4,shape+': the handle came back');
+    const m=H.mold(P).object.mold;m.fill=pour('moltenIron','iron',room(m));
+    const k=knockOut(m),head=obj(k.cells,k.solid);
+    assert.equal(itemName(head),'Iron '+shape+' head');
+  }
+  const P=clayPack(),H=createShaper();H.handle=false;
+  assert.ok(H.fill(P,'bowl','clay')&&isMoldShape(H.cells),'a bowl is all one piece either way');
+});
+
+test('molds, heads and snapped handles are called what they are',()=>{
+  const P=clayPack(),H=createShaper();H.fill(P,'axe','iron');
+  const mold=H.mold(P).object;
+  assert.equal(itemName(mold),'Clay mold');bake(mold,900,FIRE_TIME);assert.equal(itemName(mold),'Fired mold');
+  H.handle=false;
+  for(const shape of ['axe','pick','shovel']){
+    H.clear(P);H.fill(P,shape,'iron');H.turn('left');H.turn('up');
+    assert.equal(itemName(obj(H.cells)),'Iron '+shape+' head',shape+' turned');
+  }
+  const stump=obj(snap(starter('axe','stone','wood')).stump);stump.broken=true;
+  assert.equal(itemName(stump),'Broken handle');
+  assert.equal(itemName(obj(starter('club','wood'))),'Wood club');
+});
+
+test('glass casts too; water sets a casting fast and cracks glass, not metal',()=>{
+  const P=clayPack(),H=createShaper();H.handle=false;H.fill(P,'axe','iron');
+  const o=H.mold(P).object;bake(o,900,FIRE_TIME);
+  assert.equal(takes(o.mold,MAT.moltenGlass),'pour');
+  o.mold.fill=pour('moltenGlass','glass',room(o.mold));
+  const k=knockOut(o.mold);
+  assert.ok([...k.cells.values()].every(m=>m==='glass'));near(k.cells.size/16+k.left,room(o.mold),'conserved');
+  assert.ok(quenchCracks('glass')&&!quenchCracks('iron')&&!quenchCracks('tin')&&!quenchCracks('bronze'));
+  assert.ok(QUENCH_TIME<SET_TIME);
+});
+
+test('an unfired mold cracks with a melt, and a mold wears out',()=>{
+  const P=clayPack(),H=createShaper();H.handle=false;H.fill(P,'axe','iron');
+  const o=H.mold(P).object;
+  for(const id of [MAT.moltenTin,MAT.moltenIron,MAT.moltenGlass])assert.equal(takes(o.mold,id),'crack');
+  bake(o,900,FIRE_TIME);
+  let casts=0;
+  while(o.mold.uses>0){o.mold.uses-=strain('iron');casts++}
+  assert.ok(casts>=3&&casts<=8,'iron castings in one mold: '+casts);
+});
+
+test('a dig gives twice the clay, never from clay a player put down; the bank holds ten axe molds',()=>{
+  for(const vs of [0.25,0.125,0.1]){
+    const G=buildValley(vs,7);let n=0;for(const v of G.ids)if(v===MAT.clay)n++;
+    const P=clayPack(0),H=createShaper();P.add('iron',20);H.fill(P,'axe','iron');P.add('clay',20);
+    const each=H.mold(P).object.cells.size/16;
+    assert.ok(n*vs**3/HANDFUL*MATERIALS[MAT.clay].gives>=10*each,vs+': '+(n*vs**3/HANDFUL*2/each).toFixed(1)+' molds');
+  }
+  const got={},G=world();put(G,10,1,10,12,2,12,'clay');put(G,20,1,20,22,2,22,'clay',THROWN);
+  const ops=createOps(G,{handful:HANDFUL,rng:mulberry32(1),bodies:{},give:(who,name,h)=>got[who]=(got[who]||0)+h});
+  ops.carve('dug',G.center(10,1,10),0.6,Infinity);ops.carve('set',G.center(20,1,20),0.6,Infinity);
+  near(got.dug,2*4*VS**3/HANDFUL,'twice');near(got.set,4*VS**3/HANDFUL,'once');
 });
 
 // ---- timings: build, full mesh, then 4 seconds of a busy scene (dig, water, sand, fire) ----

@@ -158,7 +158,7 @@ releasing a captured mouse closes it instead of pausing. Touch has ◀ ▶ Take 
 
 The shaping bench (`voxel-shaping-bench`, `createShaper`) is a 10x10x10 volume of blocks. Alternate adds a block of the selected supply, Interact
 takes the aimed one back, arrows / D-pad turn the piece by quarter turns. Pads: MAKE, MOLD, CLEAR and the starter shapes BLADE, CLUB, AXE, PICK,
-SHOVEL, BOWL. A starter has its head in the selected supply and its handle in wood, if enough wood is carried. The board shows chop, crack, dig,
+SHOVEL, BOWL, with a HANDLE ON/OFF pad (off: a starter is its head alone, for a mold of just the head; a bowl is always whole). A starter has its head in the selected supply and its handle in wood, if enough wood is carried. The board shows chop, crack, dig,
 weight and toughness. A
 block costs a sixteenth of a handful and gives the same back. The brown floor is the grip end: **the lowest layer of the piece is where it is
 held**. MAKE refuses pieces that are not all joined face to face.
@@ -167,7 +167,9 @@ An object is only its blocks. `stats(cells)` computes everything, with no list o
 
 - **weight**: density x volume (a block is 0.125 L); heavier swings slower;
 - **power** (the force of a swing): weight, times how well the best material in the top two layers bites, more if those are thin. Stone keeps an
-  edge; a metal's bite goes by its scratch hardness, so tin is poor and steel beats stone;
+  edge; a metal's bite goes by its scratch hardness, so tin is poor. Metal is the upgrade, on a tool: tin < copper < stone <= bronze < iron < steel
+  in seconds to cut and in how much one tool gets through (bronze work-hardens, `HARDENS`; soft metals dull, `SOFT_DULL`; a head denser than
+  rock hits harder and is no slower to swing, `ROCK_HEFT`);
 - **chop, crack, dig**: what the shape is good for (see "Hardness and tools");
 - **reach** from height, **radius** of a blow from the width of the end;
 - **toughness** (how much wear it takes): each layer between the grip and the working end carries the sum of its blocks' strength (material times
@@ -238,8 +240,10 @@ at the top. The pattern blocks come back to the pouch; only the clay is spent. A
 - **The casting** is one solid piece (`solid` blocks, twice as tough as the same shape stacked). With it in hand, Alternate on the bench sets it
   down whole, high in the volume, so a handle can be built under or beside it.
 
-Molds, castings and broken-off heads set down in the world stay as things (at most six, not turned into voxels) until picked up. Achievement
-`pixelCast` for the first casting.
+Molds, castings and broken-off heads set down in the world stay as things (at most six, not turned into voxels) until picked up, by anyone in the
+visit: the leader decides who gets it (`take`, `share.js`). `itemName` (`objects.js`) calls a mold `Clay mold` or `Fired mold`, a head
+`Iron axe head` (or pick, shovel), a snapped wooden haft `Broken handle`. A dig in the clay bank gives twice the clay it takes out (`gives`;
+clay a player put down gives back just what it was). Achievement `pixelCast` for the first casting.
 
 ## Grid and support
 
@@ -344,6 +348,6 @@ material ids) and `node tools/pixel_world_mp_test.mjs` (two real pages).
 - A follower's copy has no temperatures, so a thing held near hot voxels (not flames, embers or the forge) feels less heat there than for the leader.
 - The leader does not check a friend's pouch: a modified game could throw matter it never had (within a rate limit).
 - Nothing is saved: the valley is rebuilt from the seed on every visit.
-- Set-down molds and castings are each player's own: a friend sees them but cannot pick them up.
+- A set-down thing lives with whoever set it down (their machine warms and cools it): if they leave before it is picked up, it is gone.
 - Made things are not saved. A thrown object lands on the facing the thrower had.
 - A held object's heat is felt at one point ahead of you, by distance, with no shadowing by walls.
