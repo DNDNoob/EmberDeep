@@ -147,7 +147,7 @@ export function* sculptGen(sdf, bounds, cell, opts = {}) {
   }
   return {P: new Float32Array(VP), T: new Int32Array(T)};
 }
-const drain = g => { let r; while (!(r = g.next()).done); return r.value; };
+export const drain = g => { let r; while (!(r = g.next()).done); return r.value; };
 export const sculptIndexed = (sdf, bounds, cell, opts = {}) => drain(sculptGen(sdf, bounds, cell, opts));
 
 /* ---------- quadric error mesh simplification (Garland-Heckbert edge collapse) ---------- */

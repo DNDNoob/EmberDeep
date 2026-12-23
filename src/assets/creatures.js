@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
 import {adaptPose} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
+import {mergeStatic} from '../lib/batch.js';
+import {drain} from '../sculpt.js';
 export {sdfBirdModel} from './sdf-bird.js';
 export {sdfRaccoonModel} from './sdf-raccoon.js';
 
@@ -696,7 +698,8 @@ export function glowbellModel(){
 
 // ---- the Rootwalker (Still Wood, Mob Archive): a walking stump of bark and moss that wakes, stalks and strikes. Moved here from
 // src/stillwood-rootwalker.js (its behavior stays there) now that the Mob Archive builds it too. pose(time,pace,strike,awake) or the options form.
-function rootwalkerBark(){
+let barkPixels=null;   // painted once, whichever walker asks first
+function paintBark(){
   const width=256,height=384,color=new Uint8Array(width*height*4),heightMap=new Uint8Array(color.length);
   for(let row=0;row<height;row++){
     const y=row/height;
@@ -721,6 +724,10 @@ function rootwalkerBark(){
       heightMap[i+3]=255;
     }
   }
+  return {width,height,color,heightMap};
+}
+function rootwalkerBark(){
+  const {width,height,color,heightMap}=barkPixels??=paintBark();
   return [color,heightMap].map(pixels=>{
     const map=new THREE.DataTexture(pixels,width,height);
     map.wrapS=THREE.RepeatWrapping;
@@ -730,14 +737,22 @@ function rootwalkerBark(){
   });
 }
 
-export function rootwalkerModel(){
+export const rootwalkerModel=()=>drain(rootwalkerSteps());
+// the same model a piece at a time (one next() per idle slice)
+export function* rootwalkerSteps(){
   const root=new THREE.Group(),chest=new THREE.Group(),base=new THREE.Group(),legs=[],arms=[],eyes=[];
   const crown=new THREE.Group(),facePivot=new THREE.Group(),face=new THREE.Group(),growthRings=new THREE.Group();
   root.add(chest,base);
   chest.add(crown,facePivot,growthRings);facePivot.add(face);
   crown.position.y=3.18;
   facePivot.position.z=0.33;face.position.z=-0.33;
+  // only the indoor stoop moves these; upright they all sit where the parts always were
+  const skull=new THREE.Group(),antlerPivot=new THREE.Group(),antlers=new THREE.Group(),hump=new THREE.Group(),maw=new THREE.Group(),horns=new THREE.Group();
+  const neck=[new THREE.Group(),new THREE.Group()];
+  antlerPivot.position.set(0,3,-0.1);antlers.position.set(0,-3,0.1);antlerPivot.add(antlers);
+  chest.add(skull,antlerPivot,hump);face.add(maw,horns);root.add(...neck);
   const [grain,relief]=rootwalkerBark();
+  yield;
   const bark=new THREE.MeshStandardMaterial({color:0x695643,map:grain,bumpMap:relief,bumpScale:0.072,
     emissive:0x594735,emissiveMap:grain,emissiveIntensity:0.15,roughness:0.98});
   const split=new THREE.MeshStandardMaterial({color:0xb29a72,map:grain,bumpMap:relief,bumpScale:0.033,
@@ -751,6 +766,7 @@ export function rootwalkerModel(){
   const hollow=new THREE.MeshStandardMaterial({color:0x211b17,roughness:1});
   const fungus=new THREE.MeshStandardMaterial({color:0xa78a59,roughness:0.92});
   const core=new THREE.MeshStandardMaterial({color:0x9c6b28,emissive:0xb76e26,emissiveIntensity:0.75});
+  const pale=split.clone(),paleBase=pale.color.clone(),paleLit=new THREE.Color(0xd9c59c),amber=new THREE.Color(0xff8c00),amberBase=core.emissive.clone();
   const orb=new THREE.IcosahedronGeometry(1,1);
   const chunk=(p,m,x,y,z,sx,sy,sz)=>{
     const o=new THREE.Mesh(orb,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);p.add(o);return o;
@@ -838,16 +854,16 @@ export function rootwalkerModel(){
   bentRoot(chest,[[0.02,1.40,0],[-0.12,1.78,-0.04],[0.07,2.29,0.06],[0.025,2.78,0.13],[-0.11,3.33,0.20],[-0.22,3.49,0.07]],0.44,0.085,bark);
   bentRoot(chest,[[0.01,2.29,0.03],[0.30,2.51,0],[0.58,2.63,-0.15],[0.77,2.80,-0.28]],0.34,0.083,bark);
   bentRoot(chest,[[0.12,2.26,0.05],[-0.17,2.43,-0.04],[-0.51,2.57,0.04],[-0.72,2.75,-0.10]],0.29,0.086,bark);
-  chunk(chest,bark,-0.07,2.98,0.31,0.29,0.37,0.27).rotation.z=0.18;
-  chunk(face,split,-0.09,3.04,0.46,0.183,0.26,0.125).rotation.z=0.2;
+  chunk(skull,bark,-0.07,2.98,0.31,0.29,0.37,0.27).rotation.z=0.18;
+  chunk(face,pale,-0.09,3.04,0.46,0.183,0.26,0.125).rotation.z=0.2;
   chunk(face,hollow,-0.068,2.935,0.575,0.093,0.064,0.021).rotation.z=-0.25;
-  bentRoot(face,[[-0.17,2.947,0.574],[-0.104,2.918,0.599],[-0.053,2.925,0.603],[-0.014,2.90,0.58]],0.026,0.007,split);
+  bentRoot(face,[[-0.17,2.947,0.574],[-0.104,2.918,0.599],[-0.053,2.925,0.603],[-0.014,2.90,0.58]],0.026,0.007,pale);
   bentRoot(face,[[-0.038,3.24,0.54],[-0.075,3.16,0.578],[-0.057,3.11,0.598],[-0.11,2.995,0.599]],0.024,0.009,hollow);
-  limb(face,[-0.067,3.157,0.581],[-0.019,3.113,0.607],0.014,0.004,split);
+  limb(face,[-0.067,3.157,0.581],[-0.019,3.113,0.607],0.014,0.004,pale);
   limb(face,[-0.058,3.113,0.603],[0.006,3.077,0.598],0.008,0.003,hollow);
   for(let i=0;i<5;i++){
     const x=-0.23+i*0.062,y=2.94+0.018*Math.cos(i*2.3);
-    bentRoot(face,[[x,y,0.55],[x-0.02,y-0.14,0.52],[x+0.04,y-0.29,0.42],[x-0.035,y-0.36-0.045*(i%3),0.39]],0.035,0.007,i%2?split:bark);
+    bentRoot(face,[[x,y,0.55],[x-0.02,y-0.14,0.52],[x+0.04,y-0.29,0.42],[x-0.035,y-0.36-0.045*(i%3),0.39]],0.035,0.007,i%2?pale:bark);
   }
   const boughs=[
     [[-0.13,3.07,0.17],[-0.37,3.43,0.04],[-0.75,3.61,-0.12],[-1.04,3.73,-0.22]],
@@ -858,12 +874,12 @@ export function rootwalkerModel(){
     [[0.61,3.53,-0.14],[0.77,3.64,-0.04],[1.04,3.68,-0.09]],
   ];
   for(const [i,path] of boughs.entries()){
-    bentRoot(chest,path,i%3===0?0.148:0.069,0.009,i%3===0?bark:split);
+    bentRoot(antlers,path,i%3===0?0.148:0.069,0.009,i%3===0?bark:split);
     const [x,y,z]=path.at(-1);
-    fronds(chest,x,y,z,0.26+0.035*(i%3),10,i%2?0.8:0.2,true);
+    fronds(antlers,x,y,z,0.26+0.035*(i%3),10,i%2?0.8:0.2,true);
   }
-  fronds(chest,-0.53,3.52,-0.055,0.25,8,0.35,true);
-  fronds(chest,0.35,3.46,-0.24,0.24,8,0.2,true);
+  fronds(antlers,-0.53,3.52,-0.055,0.25,8,0.35,true);
+  fronds(antlers,0.35,3.46,-0.24,0.24,8,0.2,true);
   const crownLeaves={transforms:new Map(),twigs:[]},crownTufts=new Map(),tuft=new THREE.Object3D();
   for(const [i,[x,y,z,size]] of [
     [-0.91,0.71,-0.23,0.82],[-0.54,1.04,0.05,0.73],[0.13,1.35,-0.14,0.81],
@@ -881,6 +897,7 @@ export function rootwalkerModel(){
       fronds(crown,cx,cy+s*0.28,cz,s*1.22,6,a,true,crownLeaves);
     }
   }
+  yield;
   instances(crown,orb,crownTufts);
   plantFronds(crown,crownLeaves);
   bentRoot(base,[[0.03,-0.13,-0.05],[-0.07,0.52,0.04],[0.045,1.03,0.005],[0.015,1.55,0],[0.02,1.73,0]],0.46,0.29);
@@ -888,6 +905,7 @@ export function rootwalkerModel(){
     const a=i*2.4,w=0.62+0.22*Math.sin(i*8.1),x=Math.cos(a)*w,z=Math.sin(a)*w;
     bentRoot(base,[[x*0.14,0.61,z*0.14],[x*0.49,0.17,z*0.49],[x,0.02,z],[x*1.17,-0.11,z*1.17]],0.14,0.008);
   }
+  yield;
   const knot=chunk(chest,bark,0.095,2.34,0.365,0.19,0.25,0.072);
   knot.rotation.z=-0.28;
   chunk(chest,bark,0.098,2.33,0.421,0.134,0.185,0.029).rotation.z=-0.29;
@@ -902,7 +920,7 @@ export function rootwalkerModel(){
   limb(growthRings,[0.21,2.50,0.404],[0.152,2.19,0.409],0.017,0.007,split);
   mossPatch(chest,-0.40,2.60,0.33,0.27);
   mossPatch(chest,0.27,1.97,0.26,0.19);
-  mossPatch(chest,-0.23,3.25,0.39,0.14);
+  mossPatch(skull,-0.23,3.25,0.39,0.14);
   fronds(chest,-0.40,2.60,0.42,0.31,9);
   fronds(chest,0.25,1.98,0.35,0.23,8);
   const spine=[[-0.15,3.19,0.13],[-0.11,2.87,-0.091],[0.14,2.58,-0.253],[0.06,2.19,-0.27],[0.16,1.71,-0.24]];
@@ -920,13 +938,14 @@ export function rootwalkerModel(){
     limb(chest,vine[i],vine[i+1],0.019,0.015,mossShade);
     chunk(chest,moss,vine[i][0]-0.032,vine[i][1]-0.06,vine[i][2]+0.022,0.058,0.031,0.014).rotation.z=i%2?0.7:-0.8;
   }
+  yield;
   for(const side of [-1,1]){
     const eye=-0.1+side*0.092,eyeY=3.051+side*0.011;
     const socket=chunk(face,hollow,eye,eyeY,0.596,0.065,0.041,0.025);
     const pupil=chunk(face,core,eye,eyeY,0.618,0.039,0.014,0.012);
     socket.rotation.z=side*0.18;pupil.rotation.z=side*0.24;eyes.push({socket,pupil});
     limb(face,[eye-side*0.057,eyeY+0.023,0.617],[eye+side*0.062,eyeY+0.049,0.573],0.032,0.021,bark);
-    bentRoot(face,[[eye+side*0.047,eyeY+0.034,0.601],[eye+side*0.079,eyeY,0.574],[eye+side*0.058,eyeY-0.085,0.571]],0.027,0.008,split);
+    bentRoot(face,[[eye+side*0.047,eyeY+0.034,0.601],[eye+side*0.079,eyeY,0.574],[eye+side*0.058,eyeY-0.085,0.571]],0.027,0.008,pale);
     limb(chest,[side*0.33,2.45,-0.04],[side*0.83,3.0,-0.20],0.14,0.018,split);
     limb(chest,[side*0.43,2.5,-0.1],[side*0.68,2.67,-0.55],0.12,0.02);
     for(let i=0;i<4;i++){
@@ -934,6 +953,7 @@ export function rootwalkerModel(){
       limb(chest,[x*0.4,1.63,0.16],[x,2.58+0.055*i,0.35-0.05*i],0.027+i*0.014,0.027,split);
       chunk(chest,moss,x,2.51+Math.sin(i+side)*0.24,-0.025,0.11,0.1,0.12);
     }
+    yield;
     const arm=new THREE.Group();
     arm.position.set(side*0.50,2.47,0.12);chest.add(arm);arms.push(arm);
     bentRoot(arm,[[0,0,0],[side*0.14,-0.19,0.03],[side*0.34,-0.55,-0.04],[side*0.29,-0.84,0.10],[side*0.38,-1.18,0.25]],0.185,0.079,bark);
@@ -956,30 +976,142 @@ export function rootwalkerModel(){
     mossPatch(leg,side*0.20,-0.76,0.23,0.12);
     for(let i=0;i<3;i++)limb(leg,[side*0.20,-1.29,-0.09],[side*(0.08+i*0.13),-1.39,0.24-i*0.065],0.075,0.012);
   }
-  root.userData.pose=(time,pace=0.3,strike=0,awake=1)=>{
+  // the hunched back: two great bark shoulders and a ridge between them
+  for(const side of [-1,1]){
+    bentRoot(hump,[[side*0.05,2.3,-0.2],[side*0.34,3.05,-0.34],[side*0.64,3.24,-0.08],[side*0.72,3.0,0.14]],0.3,0.21,bark);
+    bentRoot(hump,[[side*0.12,2.4,-0.36],[side*0.42,3.2,-0.42],[side*0.72,3.38,-0.2]],0.11,0.03,split);
+    for(const [x,y,z,r] of [[0.5,3.36,-0.12,0.22],[0.72,3.2,0.04,0.17],[0.3,3.24,-0.42,0.2]])mossPatch(hump,side*x,y,z,r);
+    for(let i=0;i<3;i++)bentRoot(hump,[[side*(0.3+i*0.17),3.15,-0.3],[side*(0.4+i*0.22),3.55-i*0.07,-0.55],[side*(0.45+i*0.27),3.68-i*0.14,-0.92]],0.07,0.006,i%2?split:bark);
+  }
+  chunk(hump,bark,0,2.95,-0.22,0.46,0.42,0.36);
+  // the neck: two gnarled lengths, one unit long, laid from the shoulders to the skull
+  const stem=new THREE.CylinderGeometry(0.78,1,1.08,9);stem.translate(0,0.5,0);
+  const cord=new THREE.CylinderGeometry(0.1,0.18,1.05,5);cord.translate(0,0.5,0);
+  for(const part of neck){
+    part.add(new THREE.Mesh(stem,bark));
+    for(let i=0;i<4;i++){
+      const a=i*1.7+0.4,o=new THREE.Mesh(cord,i%2?split:bark);
+      o.position.set(Math.cos(a)*0.86,0,Math.sin(a)*0.86);part.add(o);
+    }
+  }
+  // indoors its head bristles: broken antlers and bark brows swept back off a broad pale mask
+  chunk(horns,pale,-0.088,3.07,0.49,0.175,0.21,0.1).rotation.z=0.12;
+  for(const side of [-1,1])chunk(horns,pale,-0.088+side*0.095,2.985,0.545,0.07,0.055,0.05).rotation.z=side*0.5;
+  for(const side of [-1,1]){
+    const x=-0.085+side*0.11;
+    bentRoot(horns,[[x,3.18,0.46],[x+side*0.1,3.34,0.28],[x+side*0.12,3.46,0.0],[x+side*0.24,3.6,-0.24]],0.066,0.005,bark);
+    limb(horns,[x+side*0.1,3.34,0.28],[x+side*0.25,3.48,0.3],0.028,0.003,split);
+    limb(horns,[x+side*0.12,3.45,0.03],[x+side*0.1,3.63,0.02],0.022,0.002,split);
+    bentRoot(horns,[[x+side*0.04,3.1,0.52],[x+side*0.17,3.13,0.38],[x+side*0.19,3.02,0.18],[x+side*0.12,2.98,-0.02]],0.066,0.02,bark);
+    mossPatch(horns,x+side*0.12,3.22,0.34,0.11);
+  }
+  bentRoot(horns,[[-0.09,3.22,0.5],[-0.07,3.33,0.34],[-0.1,3.34,0.12],[-0.06,3.24,-0.08]],0.085,0.03,bark);
+  for(let i=-2;i<=2;i++){   // ridged bark over the back of the skull
+    const x=-0.08+i*0.095,d=Math.abs(i)*0.035;
+    bentRoot(horns,[[x*1.1,3.27-d,0.42],[x*1.25,3.34-d*1.4,0.24],[x*1.2,3.22-d*1.2,0.05],[x,3.0-d*0.5,-0.02]],0.038,0.008,i%2?split:bark);
+  }
+  // the maw it opens when it rears: a black hollow with splinter teeth
+  maw.position.set(-0.075,2.915,0.585);
+  chunk(maw,hollow,0,-0.012,0.006,0.108,0.1,0.042);
+  for(let i=0;i<5;i++){
+    const x=-0.07+i*0.035,d=Math.abs(i-2)*0.012;
+    limb(maw,[x,0.082-d,0.04],[x+0.006,0.02-d*0.5,0.062],0.015,0.001,pale);
+    if(i<4)limb(maw,[x+0.018,-0.11+d,0.036],[x+0.014,-0.056+d*0.5,0.06],0.014,0.001,pale);
+  }
+  yield;
+  mergeStatic(root,new Set(eyes.flatMap(e=>[e.socket,e.pupil])));
+  // The indoor stoop (stoop 0..1; 0 is the forest look): hips drawn back and raised, the back humped up under the ceiling, the head
+  // thrust out low on its neck, both long arms reaching. Indoors smash (-1 arms up, 1 slammed down), strike (-1 wound up, 1 swept
+  // through) and rear (0..1, thrown back, maw wide) each move it their own way.
+  const HEAD=new THREE.Vector3(-0.08,3.0,0.5),mix=THREE.MathUtils.lerp;
+  const narrow=new THREE.Matrix4().makeTranslation(-0.08,3.0,0.27).multiply(new THREE.Matrix4().makeScale(0.76,0.82,0.74)).multiply(new THREE.Matrix4().makeTranslation(0.08,-3.0,-0.31));
+  const m4=new THREE.Matrix4(),m4b=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),at=new THREE.Vector3();
+  const size=new THREE.Vector3(),base_=new THREE.Vector3(),skullBack=new THREE.Vector3(),mid=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+  const headPos=new THREE.Vector3(),headQ=new THREE.Quaternion(),headSize=new THREE.Vector3(),partSize=new THREE.Vector3();
+  const lay=(part,a,b,r)=>{
+    at.subVectors(b,a);const len=at.length();
+    part.position.copy(a);part.quaternion.setFromUnitVectors(up,at.divideScalar(len||1));part.scale.set(r,len,r);
+  };
+  // moves a part from where it is to the indoor place a matrix (in its parent's space) asks for
+  const toward=(o,matrix,k)=>{matrix.decompose(at,q,partSize);o.position.lerp(at,k);o.quaternion.slerp(q,k);o.scale.lerp(partSize,k)};
+  root.userData.pose=(time,pace=0.3,strike=0,awake=1,stoop=0,smash=0,rear=0)=>{
     const gait=time*TAU,smooth=THREE.MathUtils.smoothstep;
     const stir=smooth(awake,0,0.40),boughs=smooth(awake,0.10,0.84),sight=smooth(awake,0.32,0.72),rise=smooth(awake,0.52,1);
     const peel=Math.sin(rise*Math.PI);
-    chest.position.y=peel*0.095+Math.abs(Math.sin(gait))*pace*0.08;
+    chest.position.set(0,peel*0.095+Math.abs(Math.sin(gait))*pace*0.08,0);
     chest.rotation.set(0.025+stir*0.045+pace*0.18+strike*0.31,Math.sin(gait)*pace*0.1,Math.cos(gait)*0.065*pace);
     crown.scale.set(1.18-stir*0.30,1-stir*0.13,1.3-stir*0.28);
-    crown.rotation.z=(1-rise)*0.048*Math.sin(stir*Math.PI);
-    facePivot.scale.z=0.3+sight*0.7;
+    crown.position.set(0,3.18,0);
+    crown.rotation.set(0,0,(1-rise)*0.048*Math.sin(stir*Math.PI));
+    facePivot.position.set(0,0,0.33);facePivot.quaternion.identity();
+    facePivot.scale.set(1,1,0.3+sight*0.7);
+    skull.position.set(0,0,0);skull.quaternion.identity();skull.scale.set(1,1,1);
+    antlerPivot.rotation.x=0;antlerPivot.scale.setScalar(1);
     growthRings.visible=stir>0.01;
     growthRings.position.z=-0.055*(1-sight);
     base.visible=rise<0.995;
     base.scale.setScalar(Math.max(0.01,1-rise));
+    hump.visible=maw.visible=horns.visible=neck[0].visible=neck[1].visible=stoop>0.01;
     for(let i=0;i<2;i++){
       const side=i*2-1,swing=Math.sin(gait+i*Math.PI)*pace,step=i?peel:peel*0.18;
       legs[i].rotation.set(swing*0.58-step*0.23,0,-side*(1-rise)*0.19);
       legs[i].position.set(side*(0.083+rise*0.167),1.43+Math.max(0,swing)*0.15+step*0.12,-0.14+rise*0.12+step*0.08);
+      legs[i].scale.set(1,1,1);
       arms[i].rotation.set(-swing*0.6-strike*1.08-0.08+(1-boughs)*(i?0.5:-0.42),
         (1-boughs)*(i?0.43:0.37),side*(1-boughs)*(i?2.19:2.45));
+      arms[i].position.set(side*0.5,2.47,0.12);arms[i].scale.set(1,1,1);
       const {socket,pupil}=eyes[i];
       socket.visible=pupil.visible=sight>0.02;
-      socket.scale.y=0.041*sight;pupil.scale.y=0.014*sight;
+      socket.scale.set(0.065*(1+stoop*0.12),0.041*sight*(1+stoop*0.3),0.025);
+      pupil.scale.set(0.039*(1+stoop*0.22),0.014*sight*(1+stoop*1.15),0.012*(1+stoop));
     }
     core.emissiveIntensity=sight*(0.63+pace*0.53+strike*0.7);
+    core.emissive.copy(amberBase).lerp(amber,stoop);
+    pale.color.copy(paleBase).lerp(paleLit,stoop);pale.emissiveIntensity=0.13+stoop*0.3;
+    if(stoop<=0)return;
+    const k=stoop,up_=Math.max(0,-smash),down=Math.max(0,smash),wound=Math.max(0,-strike),swept=Math.max(0,strike);
+    const sway=Math.sin(gait)*pace,heave=Math.abs(Math.sin(gait))*pace;
+    const lean=0.62+pace*0.07+swept*0.1+down*0.24-up_*0.22-rear*0.42;
+    chest.rotation.set(mix(chest.rotation.x,lean,k),mix(chest.rotation.y,sway*0.16+(wound-swept)*0.38,k),mix(chest.rotation.z,sway*0.13,k));
+    // turned about the hips
+    at.set(0,1.43,0).applyQuaternion(chest.quaternion);
+    chest.position.lerp(base_.set(sway*0.12,1.68+heave*0.08-down*0.16-rear*0.08,-0.55-rear*0.2).sub(at),k);
+    crown.position.lerp(at.set(0,2.72,-0.55),k);crown.rotation.x=-1.25*k;crown.scale.multiplyScalar(1-k*0.45);
+    antlerPivot.rotation.x=-1.15*k;antlerPivot.scale.setScalar(1-k*0.3);
+    for(let i=0;i<2;i++){
+      const side=i*2-1,swing=Math.sin(gait+i*Math.PI)*pace,hand=i===1;
+      legs[i].position.lerp(at.set(side*0.36+sway*0.1,1.68+Math.max(0,swing)*0.16,-0.55-rear*0.1),k);
+      legs[i].scale.y=1+0.17*k;
+      // reach: how far the arm is swung up from hanging; wide: how far out from the side
+      let reach=0.78+swing*0.42,wide=-0.04+0.03*Math.sin(time*5+i*2);
+      reach=mix(reach,2.15,up_);wide=mix(wide,0.42,up_);
+      reach=mix(reach,0.5,down);wide=mix(wide,0.02,down);
+      if(hand){
+        reach=mix(reach,1.85,wound);wide=mix(wide,0.95,wound);
+        reach=mix(reach,0.72,swept);wide=mix(wide,-0.55,swept);
+      }else{reach=mix(reach,0.4,wound);reach=mix(reach,0.3,swept);wide=mix(wide,0.3,swept)}
+      reach=mix(reach,0.45,rear);wide=mix(wide,0.55,rear);
+      arms[i].position.lerp(at.set(side*0.62,3.0,0.1),k);
+      arms[i].scale.setScalar(1+k*0.13);
+      arms[i].rotation.set(mix(arms[i].rotation.x,0.24-reach-chest.rotation.x,k),arms[i].rotation.y*(1-k),mix(arms[i].rotation.z,side*wide,k));
+    }
+    // the head, placed in the walker's own space so it stays low and level and looking ahead whatever the body does
+    headPos.set(sway*0.07,2.66-heave*0.1-down*0.32+up_*0.1+rear*0.4,1.72+swept*0.24+down*0.2-wound*0.18-rear*0.62);
+    headQ.setFromEuler(e.set(0.1-rear*0.32+down*0.12,-sway*0.08+(swept-wound)*0.12,Math.sin(time*2.3)*0.07+wound*0.22));
+    headSize.setScalar(1.8);
+    chest.updateMatrix();
+    m4.compose(headPos,headQ,headSize).multiply(m4b.makeTranslation(-HEAD.x,-HEAD.y,-HEAD.z));
+    m4.premultiply(m4b.copy(chest.matrix).invert());
+    // the skull behind the mask is drawn in narrow, so the pale face stands proud of it
+    toward(skull,m4b.copy(m4).multiply(narrow),k);
+    toward(facePivot,m4.multiply(m4b.makeTranslation(0,0,0.33)),k);
+    maw.scale.set(1+rear*0.2,Math.max(0.2,rear,wound*0.75,up_*0.6,swept*0.45),1);
+    // the neck arches from between the shoulders down to the back of the skull
+    base_.set(0,2.78,0.12).applyMatrix4(chest.matrix);
+    skullBack.set(0.01,-0.04,-0.24).multiplyScalar(1.8).applyQuaternion(headQ).add(headPos);
+    mid.lerpVectors(base_,skullBack,0.5);mid.y+=0.24;
+    lay(neck[0],base_,mid,0.23*k);lay(neck[1],mid,skullBack,0.17*k);
+    core.emissiveIntensity+=k*(0.9+swept*0.6+rear*0.6);
   };
   root.userData.dispose=()=>{
     const geometries=new Set();
@@ -989,10 +1121,10 @@ export function rootwalkerModel(){
     });
     for(const g of geometries)g.dispose();
     grain.dispose();relief.dispose();
-    for(const m of [bark,split,moss,mossShade,leafMoss,leafShade,crownLeaf,twig,hollow,fungus,core])m.dispose();
+    for(const m of [bark,split,pale,moss,mossShade,leafMoss,leafShade,crownLeaf,twig,hollow,fungus,core])m.dispose();
     root.removeFromParent();
   };
-  return adaptPose(root,['pace','strike','awake']);   // pose(time,pace,strike,awake) or pose(time,{pace,strike,awake})
+  return adaptPose(root,['pace','strike','awake','stoop','smash','rear']);   // positional, or pose(time,{pace,strike,awake,stoop,smash,rear})
 }
 
 // ---- Obera II jungle wildlife: prismwing (bird) and grazer (sailback / lanternback) ----
