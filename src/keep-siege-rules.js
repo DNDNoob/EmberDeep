@@ -23,19 +23,19 @@ export const SIDES=['def','atk'];
 // heavy (ballistas hit harder), heal, sapper, split, boss, haste, wreck, ranged, cleave, armor, max (alive at once), cooldown.
 export const UNIT={
   grunt:{side:'atk',rank:1,name:'Grunt',blurb:'A plain imp with a club',cost:20,hp:42,speed:1.7,dps:9,keep:8,bounty:5},
-  runner:{side:'atk',rank:1,name:'Runner',blurb:'Quick and frail',cost:15,hp:22,speed:3,dps:5,keep:6,bounty:3},
+  runner:{side:'atk',rank:1,name:'Runner',blurb:'Quick and frail',cost:15,hp:22,speed:3,dps:5,keep:5,bounty:3},
   brute:{side:'atk',rank:1,name:'Brute',blurb:'Slow, tough, breaks towers',cost:60,hp:134,speed:1.05,dps:15,keep:21,bounty:12,heavy:true,wreck:{dps:3,r:3.2}},
-  shield:{side:'atk',rank:2,name:'Shieldbearer',blurb:'Shrugs off arrows and bolts',cost:40,hp:86,speed:1.35,dps:8,keep:14,bounty:8,heavy:true,front:0.4},
+  shield:{side:'atk',rank:2,name:'Shieldbearer',blurb:'Shrugs off arrows and bolts',cost:40,hp:80,speed:1.35,dps:8,keep:13,bounty:8,heavy:true,front:0.4},
   sapper:{side:'atk',rank:4,name:'Sapper',blurb:'Blows up a tower by the road',cost:35,hp:28,speed:2.3,dps:4,keep:6,bounty:6,sapper:{reach:4.2,dmg:120}},
   bat:{side:'atk',rank:5,name:'Cinder Bat',blurb:'Flies over traps and cannons',cost:22,hp:30,speed:2.7,dps:0,keep:9,bounty:4,fly:true},
   shaman:{side:'atk',rank:6,name:'Shaman',blurb:'Heals the imps nearby',cost:40,hp:55,speed:1.5,dps:3,keep:6,bounty:9,heal:{r:3,hps:7}},
   magma:{side:'atk',rank:7,name:'Magma Slug',blurb:'Splits in three when it dies',cost:65,hp:110,speed:1.2,dps:10,keep:12,bounty:9,split:{kind:'maglet',n:3}},
-  maglet:{side:'atk',rank:7,name:'Maglet',blurb:'A spat-out bit of slug',cost:0,hp:18,speed:2.3,dps:5,keep:5,bounty:2,sendable:false},
+  maglet:{side:'atk',rank:7,name:'Maglet',blurb:'A spat-out bit of slug',cost:0,hp:18,speed:2.3,dps:5,keep:4,bounty:2,sendable:false},
   warlord:{side:'atk',rank:9,name:'Warlord',blurb:'Boss: hastens imps, wrecks towers',cost:270,hp:700,speed:0.95,dps:28,keep:70,bounty:60,heavy:true,boss:true,max:1,
     cooldown:55,haste:{r:3.6,k:1.3},wreck:{dps:18,r:3.6}},
   guard:{side:'def',rank:1,name:'Guard',blurb:'Holds the road with a spear',cost:40,hp:80,speed:1.6,dps:12},
   archer:{side:'def',rank:3,name:'Archer',blurb:'Shoots imps and bats',cost:55,hp:50,speed:1.5,dps:4,ranged:{range:5.5,dmg:9,cd:1}},
-  champion:{side:'def',rank:8,name:'Champion',blurb:'Armored knight, cleaves imps',cost:120,hp:300,speed:1.3,dps:17,armor:0.4,cleave:3,max:2},
+  champion:{side:'def',rank:8,name:'Champion',blurb:'Armored knight, cleaves imps',cost:150,hp:210,speed:1.3,dps:12,armor:0.3,cleave:3,max:2},
 };
 export const KINDS=Object.keys(UNIT);
 export const SEND_KINDS=KINDS.filter(k=>UNIT[k].side==='atk'&&UNIT[k].sendable!==false);
@@ -59,7 +59,7 @@ export const TOWER={
     {cost:120,hp:170,range:5.5,dmg:15,cd:1.6,chain:4,jump:2.8,keep:0.75},{cost:100,hp:220,range:6,dmg:22,cd:1.5,chain:4,jump:3,keep:0.78},
     {cost:150,hp:280,range:6.5,dmg:29,cd:1.4,chain:4,jump:3.2,keep:0.8}]},
   ballista:{rank:8,name:'Ballista',blurb:'Huge range, skewers big imps',shot:'line',air:true,levels:[
-    {cost:175,hp:170,range:8.2,dmg:28,cd:4.3,width:0.75,pierce:2,heavy:1.6},{cost:120,hp:220,range:9.2,dmg:39,cd:3.9,width:0.85,pierce:3,heavy:1.6},
+    {cost:185,hp:170,range:8.2,dmg:28,cd:4.3,width:0.75,pierce:2,heavy:1.6},{cost:120,hp:220,range:9.2,dmg:39,cd:3.9,width:0.85,pierce:3,heavy:1.6},
     {cost:170,hp:280,range:10.2,dmg:56,cd:3.7,width:0.9,pierce:3,heavy:1.7}]},
 };
 export const TOWER_KINDS=Object.keys(TOWER);
@@ -89,10 +89,10 @@ export const DIFF_IDS=Object.keys(DIFF);
 // The balance knob: the attacker's mana (start and rate) on each map, per difficulty, at each kit rank 1-9 (rank 10 adds only a banner),
 // tuned by computer-against-computer play.
 export const BALANCE={
-  meadow:{recruit:[1.61,1.93,1.71,1.57,1.58,1.53,1.59,1.69,1.49],veteran:[1.38,1.59,1.56,1.62,1.65,1.6,1.65,1.67,1.47],warlord:[1.4,1.61,1.64,1.64,1.63,1.59,1.6,1.66,1.48]},
-  pass:{recruit:[1.48,1.7,1.46,1.32,1.32,1.38,1.4,1.42,1.31],veteran:[1.26,1.38,1.4,1.41,1.39,1.4,1.39,1.46,1.23],warlord:[1.28,1.44,1.42,1.46,1.38,1.42,1.4,1.4,1.2]},
-  canyon:{recruit:[3.3,3.58,3.23,2.1,2.2,2.23,2.34,2.21,2.09],veteran:[2.02,2.47,2.52,2.51,2.37,2.17,2.25,2.31,2.13],warlord:[2.02,2.37,2.54,2.48,2.36,2.22,2.34,2.32,2.07]},
-  marsh:{recruit:[1.21,1.24,1.3,1.28,1.27,1.33,1.38,1.39,1.32],veteran:[1.25,1.36,1.4,1.41,1.42,1.42,1.41,1.48,1.34],warlord:[1.31,1.42,1.42,1.41,1.38,1.45,1.41,1.44,1.36]},
+  meadow:{recruit:[1.61,1.93,1.71,1.57,1.58,1.53,1.59,1.69,1.49],veteran:[1.38,1.62,1.59,1.65,1.65,1.6,1.65,1.67,1.47],warlord:[1.41,1.62,1.62,1.62,1.65,1.61,1.62,1.68,1.49]},
+  pass:{recruit:[1.48,1.7,1.46,1.32,1.32,1.38,1.4,1.42,1.31],veteran:[1.26,1.38,1.4,1.41,1.39,1.4,1.39,1.46,1.23],warlord:[1.29,1.45,1.43,1.47,1.44,1.48,1.46,1.41,1.21]},
+  canyon:{recruit:[3.3,3.58,3.23,2.1,2.2,2.23,2.34,2.21,2.09],veteran:[2.02,2.47,2.57,2.56,2.42,2.21,2.29,2.36,2.13],warlord:[2.02,2.41,2.58,2.52,2.4,2.25,2.34,2.32,2.07]},
+  marsh:{recruit:[1.21,1.24,1.3,1.28,1.27,1.33,1.38,1.39,1.32],veteran:[1.25,1.36,1.4,1.41,1.42,1.42,1.41,1.48,1.34],warlord:[1.24,1.34,1.39,1.38,1.38,1.45,1.4,1.4,1.28]},
 };
 export const manaScale=G=>BALANCE[G.map][G.diff][Math.min(G.kit,9)-1];
 
