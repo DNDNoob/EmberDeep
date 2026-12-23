@@ -6,14 +6,14 @@ import {mulberry32,hashStr} from './lib/rng.js';
 import {RIDDLER_TYPE} from './mob-research.js';
 
 const FALLBACK=[
-  {riddle:'I start at your feet when the torch does, and I die when you turn. What am I?',answer:'a shadow'},
-  {riddle:'I have a spine and many mouths, and I lead you down without taking a step. What am I?',answer:'a stair'},
-  {riddle:'Cut me and I do not bleed. Stack me and I become a hall. What am I?',answer:'stone'},
-  {riddle:'I am written once and read by feet. What am I?',answer:'a path'},
-  {riddle:'I arrive only after you speak, and I leave when you stop. What am I?',answer:'an echo'},
-  {riddle:'I am spent without coins, and when I am gone the dark comes closer. What am I?',answer:'light'},
-  {riddle:'I have no tongue, but the floor repeats me if you are late. What am I?',answer:'a footstep'},
-  {riddle:'Two of me make a doorway, and none of me make a wall. What am I?',answer:'an opening'},
+  {riddle:'The more you take, the more you leave behind. What am I?',answer:'footsteps'},
+  {riddle:'I follow you all day in the light and vanish in the dark. What am I?',answer:'a shadow'},
+  {riddle:'I have keys but open no locks, and you play me with your hands. What am I?',answer:'a piano'},
+  {riddle:'I can be cracked, made, told and played. What am I?',answer:'a joke'},
+  {riddle:'I go up and down the stairs without ever moving. What am I?',answer:'a staircase'},
+  {riddle:'I answer back in a cave, but only after you speak. What am I?',answer:'an echo'},
+  {riddle:'I eat wood and grow hungrier, but give me water and I die. What am I?',answer:'fire'},
+  {riddle:'I have a face and two hands, but no arms or legs. What am I?',answer:'a clock'},
 ];
 
 function openCount(g,W,H,x,y){
@@ -89,8 +89,10 @@ export function fallbackRiddle(salt){
 
 export function riddleMatch(guess,answer){
   const norm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim().replace(/^(a|an|the) /,'');
-  const g=norm(guess),a=norm(answer);
+  const one=s=>s.replace(/(\w{3,})s\b/g,'$1');   // "footstep" and "footsteps" both count
+  const g=one(norm(guess)),a=one(norm(answer));
   if(!g||!a)return false;
   if(g===a)return true;
   return g.split(' ').includes(a)||a.split(' ').length>1&&g.includes(a);
 }
+
