@@ -8,15 +8,18 @@
 //   leader -> follower   snap (the difference from the seeded world, in parts) · w (a batch: changed cells, falling pieces, sounds) · ack
 import {MATERIALS,MAT,AIR} from './materials.js';
 import {LOOSE,THROWN,SETTLED} from './grid.js';
-import {buildable,BLOCK,N} from './objects.js';
+import {buildable,BLOCK,N,stats,cavity} from './objects.js';
+import {breaker} from './tools.js';
 import {combine} from './chem/combine.js';
 import {solutionOf} from './chem/rules.js';
 import {COMPOUNDS} from './chem/compounds.js';
 import {ELEMENT} from './chem/elements.js';
 import {createOps,flagsFor} from './ops.js';
+import {sunStrength} from './daylight.js';
 import {clamp} from '../lib/math.js';
 
 export const BATCH_EVERY=0.125;          // seconds between batches
+const TIME_EVERY=4;                      // at least this often a follower hears what time it is
 export const BATCH_BYTES=2200;           // of packed cells in one batch; the rest waits for the next
 export const LAND_BYTES=9000;            // ...except that what a landed piece left behind goes first, in up to this much at once
 const PART_BYTES=9000,MAX_PACKED=60000;  // one part of a snapshot; the longest packed string that is read at all
@@ -104,7 +107,8 @@ const num=v=>typeof v==='number'&&Number.isFinite(v);
 const vec=(v,n=3,lim=200)=>Array.isArray(v)&&v.length===n&&v.every(q=>num(q)&&Math.abs(q)<=lim);
 const int=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<=hi;
 const r3=v=>+v.toFixed(3);
-const blocksOf=cells=>[...cells].map(([k,name])=>[k,name]);
+const blocksOf=(cells,solid)=>[...cells].map(([k,name])=>solid?.has(k)?[k,name,1]:[k,name]);
+const solidFrom=list=>new Set(list.filter(e=>e[2]===1).map(e=>e[0]));
 // a list of blocks off the wire -> Map(cell -> name), or null
 function cellsFrom(list){
   if(!Array.isArray(list)||!list.length||list.length>N*N*N)return null;
@@ -123,11 +127,67 @@ function fillFrom(f){
   return movable(id)&&num(f.amount)&&f.amount>0&&f.amount<=80?{name:MATERIALS[id].name,amount:f.amount}:null;
 }
 
+// what a held or set-down thing has in it, and whether that still glows
+const heldFill=h=>({fill:fillFrom(h.l),glow:!!h.g});
+
+/* ---------- a whole made thing, as it changes hands ---------- */
+export function packObject(obj){
+  const e={o:blocksOf(obj.cells,obj.solid),h:r3(obj.hits)};
+  if(obj.part)e.pt=1;
+  if(obj.broken)e.bk=1;
+  if(obj.burning)e.bn=1;
+  // (to hundredths: a leaking cup would otherwise be news every frame)
+  const some=f=>({name:f.name,amount:Math.floor(f.amount*100)/100});
+  if(obj.fill)e.fi=some(obj.fill);
+  if(obj.seep)e.sp=some({name:obj.seep.name,amount:obj.seep.h});
+  if(obj.soak)e.sk=Math.round(obj.soak);
+  const m=obj.mold;
+  if(m){
+    e.md={f:m.fired?1:0,b:Math.round(m.baked),u:r3(m.uses),c:m.cavity,o:m.out};
+    const f=m.fill;
+    if(f)e.md.fl={mo:f.molten,n:f.name,a:f.amount,t:+f.t.toFixed(1),w:f.wet?1:0};
+  }
+  return e;
+}
+const spots=(list,n=N*N*N)=>Array.isArray(list)&&list.length<=n&&list.every(k=>int(k,0,n-1))?list.slice():null;
+export function unpackObject(e){
+  const cells=e&&cellsFrom(e.o);
+  if(!cells||!num(e.h))return null;
+  const solid=solidFrom(e.o);
+  const obj={cells,hits:clamp(e.h,0,1000),fill:fillFrom(e.fi),burning:!!e.bn,...(solid.size?{solid}:{}),...(e.pt?{part:true}:{}),...(e.bk?{broken:true}:{})};
+  const sp=fillFrom(e.sp);
+  if(sp)obj.seep={name:sp.name,h:sp.amount};
+  if(num(e.sk))obj.soak=clamp(e.sk,0,60);
+  if(e.md){
+    const d=e.md,cavity=spots(d.c),out=spots(d.o);
+    if(!cavity||!out||cavity.length!==out.length||!num(d.u)||!num(d.b))return null;
+    obj.mold={fired:!!d.f,baked:clamp(d.b,0,60),uses:clamp(d.u,0,8),cavity,out,fill:null};
+    const f=d.fl;
+    if(f){
+      const molten=fillFrom({name:f.mo,amount:f.a}),set=fillFrom({name:f.n,amount:f.a});
+      if(molten&&set&&num(f.t))obj.mold.fill={molten:molten.name,name:set.name,amount:f.a,t:clamp(f.t,0,1),wet:!!f.w};
+    }
+  }
+  return obj;
+}
+// the things somebody has set down in the world (molds, castings, heads): each has a number of its owner's, so anyone may ask to pick it up
+function downFrom(list){
+  if(!Array.isArray(list))return[];
+  return list.slice(0,6).map(e=>{
+    const cells=e&&int(e.i,1,1e9)&&vec(e.p)&&num(e.y)&&cellsFrom(e.o);
+    return cells?{i:e.i,cells,pos:e.p,yaw:e.y,raw:e,...heldFill(e)}:null;
+  }).filter(Boolean);
+}
+
 // G, bodies, sim: the world. handful: m3 in a handful. me(): my id. send(msg,to). people(): [[x,y,z] feet] of everyone here (nothing is set down
-// inside them). own.give(name,handfuls): my pouch. own.lost(obj): a thrown object of mine comes back to me.
+// inside them). own.give(name,handfuls): my pouch. own.lost(obj): a thrown object of mine comes back to me. own.yield(i)/own.where(i): the thing I
+// set down with that number (taken up and gone from the ground) / where it lies.
 export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()=>'me',send=()=>{},people=()=>[],own={}}){
   const base=G.ids.slice(),vs=G.vs;
-  const S={mode:'solo',lead:null,synced:false,alone:false,holds:new Map(),listeners:new Map(),sent:{bytes:0,messages:0},time:0};
+  // clock: seconds since this valley's morning (daylight.js); whoever leads the visit owns it
+  const S={mode:'solo',lead:null,synced:false,alone:false,holds:new Map(),listeners:new Map(),sent:{bytes:0,messages:0},time:0,clock:0};
+  let toldAt=0;
+  const hearTime=m=>{if(num(m.tm)&&m.tm>=0&&m.tm<1e8)S.clock=m.tm};
   const mail=new Map();   // player -> {give:[[name,handfuls]],ach:[id]} owed to someone else
   const mailFor=who=>{let m=mail.get(who);if(!m)mail.set(who,m={give:[],ach:[]});return m};
   const give=(who,name,h)=>{
@@ -136,6 +196,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(had)had[1]+=h;else list.push([name,h]);
   };
   const ops=createOps(G,{bodies,handful,rng,rnd,solids,ground,people,give,me});
+  const taken=new Set();   // set-down things already picked up ("owner:number"), so two people never both get one
   S.ops=ops;
   bodies.avoid=ops.inside;
   let info={lead:null,members:new Set(),poses:new Map(),watching:false};
@@ -150,11 +211,13 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
   S.myThrown=()=>mine?mine.obj:null;
 
   /* ---------- actions ---------- */
+  // what a carve takes: `pow` swings on this spot with what is in the hand (a.tool; none: bare hands)
+  const bitesFor=a=>breaker(G,a.tool?stats(a.tool.cells,a.tool.solid):null,a.pow);
   // carry one out on this world. `a` is in the local form: a.obj is an object, a.m a material name.
   const exec=(who,a)=>{
     const feet=who===me()?people()[0]:info.poses.get(who)?.pose;
     if(a.t==='carve'){
-      const got=ops.carve(who,a.p,a.r,a.pow,a.c,feet);
+      const got=ops.carve(who,a.p,a.r,bitesFor(a),a.c,feet);
       return{ok:true,got};
     }
     if(a.t==='fling'){ops.fling(who,a.from,a.v,MAT[a.m],a.n,a.fl,a.sp,a.parts);return{ok:true}}
@@ -165,12 +228,32 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     }
     if(a.t==='lay')return{ok:ops.setDown(who,a.obj,a.base,a.yaw,a.at)};
     if(a.t==='throw'){const b=ops.throwObject(who,a.obj,a.from,a.v,a.yaw);return{ok:!!b,bid:b?.id}}
+    if(a.t==='take')return take(who,a.owner,a.i);
     return{ok:false};
   };
+  // somebody picks up a thing set down: whoever leads says who gets it, and its owner (who keeps it warm and counting) lets go of it
+  const lying=(owner,i)=>S.holds.get(owner)?.down?.find(d=>d.i===i);
+  const take=(who,owner,i)=>{
+    const key=owner+':'+i;
+    if(taken.has(key))return{ok:false};
+    let item=null;
+    if(owner!==who){
+      if(owner===me())item=own.yield?.(i);
+      else{
+        const d=lying(owner,i);
+        item=d&&unpackObject(d.raw);
+        if(item){emit({op:'took',i},owner);S.holds.get(owner).down=S.holds.get(owner).down.filter(q=>q!==d)}
+      }
+      if(!item)return{ok:false};
+    }
+    taken.add(key);
+    return{ok:true,item};
+  };
   const wire=a=>{
+    if(a.t==='carve'){const {tool,...rest}=a;return tool?{...rest,tool:blocksOf(tool.cells,tool.solid)}:rest}
     if(a.t!=='lay'&&a.t!=='throw')return a;
     const {obj,...rest}=a;
-    return{...rest,cells:blocksOf(obj.cells),fill:obj.fill,burning:!!obj.burning};
+    return{...rest,cells:blocksOf(obj.cells,obj.solid),fill:obj.fill,burning:!!obj.burning};
   };
   // what others should see and hear of an action
   const witness=(who,a,r)=>{
@@ -193,7 +276,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     emit({op:'do',a:n,q:wire(a)},S.lead);
     if(a.t!=='carve')return true;
     // show my own digging at once; the leader's answer puts it right
-    const got=G.carve(a.p[0],a.p[1],a.p[2],a.r,a.pow,a.c);
+    const got=G.carve(a.p[0],a.p[1],a.p[2],a.r,bitesFor(a),a.c);
     G.loosened.length=0;
     p.cells=got.removed;
     for(const i of got.removed)predicted.set(i,(predicted.get(i)||0)+1);
@@ -223,7 +306,15 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const cell=c=>Array.isArray(c)&&c.length===3&&int(c[0],0,G.sx-1)&&int(c[1],0,G.sy-1)&&int(c[2],0,G.sz-1)&&near(G.center(...c),6);
     if(q.t==='carve'){
       if(!vec(q.p)||!near(q.p,5.5)||!cell(q.c)||!near(q.p,6)||!num(q.r)||q.r<=0||q.r>0.4||!num(q.pow)||q.pow<=0||q.pow>1e4)return null;
-      return bucket(from,'swing',12,7,1)?{t:'carve',p:q.p,c:q.c,r:q.r,pow:q.pow}:null;
+      const cells=q.tool==null?null:cellsFrom(q.tool);
+      if(q.tool!=null&&!cells)return null;
+      return bucket(from,'swing',12,7,1)?{t:'carve',p:q.p,c:q.c,r:q.r,pow:q.pow,...(cells?{tool:{cells,solid:solidFrom(q.tool)}}:{})}:null;
+    }
+    if(q.t==='take'){
+      if(typeof q.owner!=='string'||q.owner.length>80||!int(q.i,1,1e9))return null;
+      // (their own they may always take up; another's, only from beside it)
+      const at=q.owner===from?q.e:q.owner===me()?own.where?.(q.i):lying(q.owner,q.i)?.pos;
+      return at&&near(at,4)?{t:'take',owner:q.owner,i:q.i}:null;
     }
     if(q.t==='spark')return cell(q.c)&&bucket(from,'spark',6,4,1)?{t:'spark',c:q.c}:null;
     if(q.t==='scoop'){
@@ -239,7 +330,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(q.t==='lay'||q.t==='throw'){
       const cells=cellsFrom(q.cells);
       if(!cells||!bucket(from,'matter',4000,400,Math.ceil(cells.size*BLOCK.handfuls*handful/vs**3))||!num(q.yaw))return null;
-      const obj={cells,fill:fillFrom(q.fill),burning:!!q.burning};
+      const obj={cells,solid:solidFrom(q.cells),fill:fillFrom(q.fill),burning:!!q.burning};
       if(q.t==='lay'){
         if(!cell(q.base)||!vec(q.at)||!near(q.at,6))return null;
         return{t:'lay',obj,base:q.base,yaw:q.yaw,at:q.at};
@@ -258,6 +349,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const reply={op:'ack',a:m.a,ok:!!r.ok,...takeMail(from)};
     if(r.n!=null){reply.n=r.n;reply.m=a.m}
     if(r.bid!=null)reply.bid=r.bid;
+    if(r.item)reply.item=packObject(r.item);
     // what is really there now where they may have guessed
     const q=m.q;
     if(q?.t==='carve'&&vec(q.p)&&num(q.r)&&q.r<=0.4){
@@ -319,8 +411,9 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     }
     if(fx.length)msg.fx=fx.slice(0,60);
     if(sim.burning>0)msg.bn=sim.burning;
-    if(msg.c===undefined&&!msg.bs&&!msg.b&&!msg.be&&!msg.fx&&(msg.bn||0)===lastBurn)return false;
-    lastBurn=msg.bn||0;
+    // the time of day goes with whatever is said, and by itself every few seconds
+    if(msg.c===undefined&&!msg.bs&&!msg.b&&!msg.be&&!msg.fx&&(msg.bn||0)===lastBurn&&S.time-toldAt<TIME_EVERY)return false;
+    lastBurn=msg.bn||0;msg.tm=+S.clock.toFixed(2);toldAt=S.time;
     for(const id of S.listeners.keys())emit(msg,id);
     return true;
   };
@@ -333,7 +426,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const list=[];
     for(let at=0;at<diff.length||!list.length;){
       const p=packCells(diff.slice(at,at+PART_BYTES),PART_BYTES);
-      list.push({d:p.d,c:p.c});at+=p.used;
+      list.push({d:p.d,c:p.c,tm:+S.clock.toFixed(2)});at+=p.used;
       if(!p.used)break;
     }
     for(const b of bodies.list)announced.set(b.id,b);
@@ -412,7 +505,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     bodies.list=[];ops.flying.length=0;G.loosened.length=0;removed=[];
     for(const s of Array.isArray(m.bs)?m.bs.slice(0,24):[])addBody(s);
     if(int(m.bn,0,1e7))sim.burning=m.bn;
-    parts=null;synced();
+    parts=null;hearTime(m);synced();
   };
   const onBatch=m=>{
     if(!S.synced)return;
@@ -421,7 +514,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(Array.isArray(m.b))for(const e of m.b.slice(0,24))moveBody(e);
     if(Array.isArray(m.be))for(const id of m.be.slice(0,48))endBody(id);
     sim.burning=int(m.bn,0,1e7)?m.bn:0;
-    present(m.fx);pouch(m);
+    hearTime(m);present(m.fx);pouch(m);
   };
   const onAck=m=>{
     const p=pending.get(m.a);
@@ -431,7 +524,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(m.cells)unpackCells(m.cells,G.n,(i,id,flags)=>{if(!predicted.has(i))write(i,id,flags)});
     if(m.ok){
       if(p.a.t==='throw'&&mine&&mine.obj===p.a.obj)mine.bid=m.bid;
-      p.ctl.done?.({ok:true,n:int(m.n,0,2000)?m.n:0,m:p.a.m});
+      p.ctl.done?.({ok:true,n:int(m.n,0,2000)?m.n:0,m:p.a.m,item:unpackObject(m.item)});
     }else{
       if(p.a.t==='throw'&&mine&&mine.obj===p.a.obj)mine=null;
       p.ctl.undo?.();
@@ -443,9 +536,10 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     if(!m||typeof m!=='object'||m.sd!==sd||typeof from!=='string'||from===me())return;
     if(m.op==='hold'){
       if(!info.members.has(from))return;
-      const h=m.h,id=h&&materialByName(h.m),cells=h&&h.o&&cellsFrom(h.o);
-      if(cells)S.holds.set(from,{cells,burning:!!h.f,fill:fillFrom(h.l)});
-      else if(movable(id??null))S.holds.set(from,{name:MATERIALS[id].name,part:clamp(+h.part||0,0,1)});
+      const h=m.h,id=h&&materialByName(h.m),cells=h&&h.o&&cellsFrom(h.o),down=h&&downFrom(h.down);
+      if(cells)S.holds.set(from,{cells,burning:!!h.f,...heldFill(h),down});
+      else if(movable(id??null))S.holds.set(from,{name:MATERIALS[id].name,part:clamp(+h.part||0,0,1),down});
+      else if(down?.length)S.holds.set(from,{down});
       else S.holds.delete(from);
       return;
     }
@@ -464,6 +558,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
       return;
     }
     if(S.mode!=='follow'||from!==S.lead)return;
+    if(m.op==='took'){if(int(m.i,1,1e9))own.yield?.(m.i);return}
     if(m.op==='snap')onSnap(m);else if(m.op==='w')onBatch(m);else if(m.op==='ack')onAck(m);
   };
 
@@ -494,7 +589,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const was=S.mode;
     if(mode!=='follow'&&was==='follow'&&!S.alone)takeOver();
     if(mode!=='lead'){S.listeners.clear();G.changed=null;mail.clear()}
-    announced.clear();
+    announced.clear();taken.clear();
     if(mode==='follow'){
       forget();parts=null;
       // whoever was simulating here stops; what is in the air is the new leader's to tell
@@ -530,7 +625,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
   // Returns what to show and hear: ['dig'|'toss'|'chip'|'land'|'break'|'hiss'|'body'|'ach', ...]
   S.update=(dt,next)=>{
     info={members:new Set(),poses:new Map(),...next};
-    S.time+=dt;
+    S.time+=dt;S.clock+=dt;
     role();
     for(const id of S.holds.keys())if(!info.members.has(id))S.holds.delete(id);
     if(S.mode==='follow'){
@@ -542,6 +637,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
       }else if((pingAt-=dt)<=0){pingAt=PING_EVERY;emit({op:'ping'},S.lead)}
     }
     if(S.simulates()){
+      sim.sun=sunStrength(S.clock);
       sim.update(dt);
       if(!ops.felledBy())bodies.cutter=null;   // a tree felled a moment ago falls away from whoever cut it
       bodies.step(dt);
@@ -578,7 +674,7 @@ export function createShare({G,sim,bodies,handful,sd,rng,rnd,solids,ground,me=()
     const list=out;out=[];
     return list;
   };
-  // what is in my hands, for the others to see: {o:[[cell,name]],f,l} | {m:name,part} | null
+  // what is in my hands (and what I have set down), for the others to see: {o:[[cell,name]],f,l,g,down} | {m:name,part,down} | null
   S.hold=(dt,h)=>{
     if(S.mode==='solo'||info.watching)return;
     holdAt-=dt;

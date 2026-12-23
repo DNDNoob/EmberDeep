@@ -19,6 +19,7 @@ import * as VX from './voxel-props.js';
 import {logCabinModel} from './cabin.js';
 import {CABIN_PROPS,cabinPropModel,cabinPassageModel,cabinDecoyModel,cabinRoomModel,cabinHatchModel} from './cabin-rooms.js';
 import * as VM from './voxel-made.js';
+import * as VS from './voxel-sky.js';
 import * as G from './siege.js';
 import * as SN from './siege-nature.js';
 import {WEAPON_MODELS,weaponModel} from './weapons.js';
@@ -157,6 +158,7 @@ export const ASSETS = {
   'voxel-object': {group:'prop',build:()=>VM.voxelObjectModel(),note:'anything built from little blocks of any material, grip at the origin; userData.fill(cells,{size,grip,liquid,burning})'},
   'voxel-shaping-bench': {group:'prop',build:()=>VM.voxelShapingBenchModel(),note:'table with a 10x10x10 block volume and a pixel board of pads; userData.pick(origin,dir,cells), show({cells,aim,hand,stats,lines})'},
   'voxel-pouch': {group:'prop',build:()=>VM.voxelPouchModel(),note:'open tray of up to six heaps or objects with pixel labels; userData.show({items,cursor,page,pages})'},
+  'voxel-sky': {group:'prop',build:()=>VS.voxelSkyModel(),note:'sky dome with stars and a square sun and moon; center on the camera, userData.pose(t,{sky}) with voxel/daylight.js skyAt(hour)'},
   'voxel-handful': {group:'prop',build:()=>VX.voxelHandfulModel(),note:'heap of little cubes held in a hand; userData.fill(color,0..1)'},
   'voxel-element-table': {group:'prop',build:()=>VX.voxelElementTableModel(),note:'periodic table wall chart, 3.6 m, pixel-drawn; userData.pick(origin,dir) -> {dist,z}, userData.show({aim})'},
   'voxel-crucible': {group:'prop',build:()=>VX.voxelCrucibleModel(),note:'crucible on a stand with a slate and FUSE / EMPTY pads; userData.pick, show({formula,result,hand,aim}), fill(color,0..1)'},

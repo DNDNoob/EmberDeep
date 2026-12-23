@@ -1,10 +1,11 @@
 // The Pixelated World Engine's first scene, the data half (src/door-rooms/pixelWorld.js draws it): a small seeded valley built into a voxel grid,
 // the pack of supplies the player carries, and the workbench recipes. No THREE here, so tools/voxel_test.mjs runs it in Node.
-import {createGrid} from './voxel/grid.js';
+import {createGrid,LOOSE} from './voxel/grid.js';
 import {MATERIALS,MAT,AIR} from './voxel/materials.js';
 import {combine,atomsOf,formulaOf} from './voxel/chem/combine.js';
 import {mulberry32} from './lib/rng.js';
-import {BLOCK,buildable,starter,turn,makeObject,ownDesign,stats} from './voxel/objects.js';
+import {N,BLOCK,buildable,starter,starterHead,handleBlocks,turn,makeObject,ownDesign,stats,key,cellAt} from './voxel/objects.js';
+import {wrapPattern,newMold,isMoldShape} from './voxel/mold.js';
 import {smoothstep,TAU} from './lib/math.js';
 
 export const SIZE={x:24,y:10,z:24};
@@ -26,6 +27,8 @@ export const LAYOUT={
   trees:[{x:-3.6,z:3.6},{x:6.8,z:2.2},{x:-6.2,z:-6.6},{x:7.6,z:-8}],
 };
 
+export const STICKS=[[-1.9,6.4,-0.9,6.9],[-0.7,4.3,0.3,3.8],[-4.6,5.3,-3.7,5.8],[5.3,0.7,6.3,1.1],[-2.6,-1.9,-1.8,-2.6],[3.6,1.6,4.5,1.2]];
+export const COBBLES=[[-1.3,5.1],[-2.1,2.3],[0.8,1.3],[-4.3,0.9],[-4.5,-1.1],[2.7,-0.1],[-3.2,-2.6],[1.3,7.9]];
 // what the walker, thrown handfuls and falling pieces run into: the middle of each thing and half its size (the walker's own width included), and its height
 export const SOLIDS=[{p:LAYOUT.bench,hw:1,hd:0.6,h:0.9},{p:LAYOUT.table,hw:0.36,hd:2.15,h:2.7},{p:LAYOUT.crucible,hw:0.82,hd:0.58,h:0.8},{p:LAYOUT.shaper,hw:0.62,hd:0.52,h:0.75}];
 export const SHARED_VOXEL=0.125;   // everybody in a shared visit has the same grid, whatever their graphics setting
@@ -111,6 +114,17 @@ export function buildValley(vs,seed=7){
     for(let k=0;k<=16;k++){const f=k/16;vein(o.x+o.r*0.95-f*0.5,GROUND+0.15+f*1.25,o.z+1.5-f*2.6,0.27,MAT.hematite,[MAT.granite])}
     for(let k=0;k<10;k++)G.ball(o.x+1+rng()*2.6,heightAt(o.x+2,o.z)+0.05,o.z+(rng()-0.5)*4,0.16+rng()*0.14,(x,y,z)=>put(x,y,z,MAT.gravel));
   }
+  // a bank of clay on the near side of the pond, outside the stony shore so the water does not turn it to mud
+  {const p=L.pond;
+    for(let k=0;k<=18;k++){
+      const a=0.8+k*0.055,r=p.r+0.8+0.12*Math.sin(k*1.7),x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
+      G.ball(x,heightAt(x,z)-0.12,z,Math.max(0.36,vs*1.2)*(1-Math.abs(k-9)/26),(cx,cy,cz)=>{
+        const c=G.center(cx,cy,cz);
+        if(Math.hypot(c[0]-p.x,c[2]-p.z)<p.r+0.42)return;
+        const i=cx+sx*(cz+sz*cy);if(ids[i]!==MAT.water&&cy>=bedrock)ids[i]=MAT.clay;
+      });
+    }
+  }
   // a pale band of limestone in the pond's stony shore, and a crust of rock salt by the sand
   for(let k=0;k<=14;k++){const a=1.9+k*0.075,r=L.pond.r+0.25;vein(L.pond.x+Math.cos(a)*r,GROUND-0.1,L.pond.z+Math.sin(a)*r,0.3,MAT.limestone,[MAT.stone])}
   for(const [dx,dz,r] of [[0,0,0.42],[0.45,0.2,0.3],[-0.25,0.4,0.24]]){
@@ -137,12 +151,14 @@ export function buildValley(vs,seed=7){
       const to=[from[0]+Math.cos(a)*reach,from[1]+0.25+rng()*0.45,from[2]+Math.sin(a)*reach];
       limbs.push(to);limb(from,to,0.09,MAT.wood);
     }
-    limb([t.x,g-0.4,t.z],head,0.19+rng()*0.05,MAT.wood);
+    limb([t.x,g-0.4,t.z],head,Math.max(0.23+rng()*0.04,vs*1.1),MAT.wood);   // thick enough that no hand gets through it (tools.js)
     for(const p of limbs)clump(p,0.55+rng()*0.25);
     clump([head[0],head[1]+0.3,head[2]],0.9+rng()*0.25);
   }
-  // a fallen branch by the path, ready to pick up
-  limb([-1.9,heightAt(-1.9,6.4)+0.1,6.4],[-0.9,heightAt(-0.9,6.9)+0.1,6.9],0.1,MAT.wood);
+  // fallen branches by the paths, ready to pick up, and loose cobbles: what bare hands can start with (tools.js)
+  for(const [x0,z0,x1,z1] of STICKS)limb([x0,heightAt(x0,z0)+0.1,z0],[x1,heightAt(x1,z1)+0.1,z1],0.1,MAT.wood);
+  const cobbles=[];
+  for(const [x,z] of COBBLES)G.ball(x,heightAt(x,z)+0.08,z,Math.max(0.26,vs*0.9),(a,b,c)=>{const i=a+sx*(c+sz*b);if(ids[i]===AIR){ids[i]=MAT.stone;cobbles.push(i)}});
   // the doorway you came in by, and the door out: nothing can break them
   const doorway=(p,closed)=>{
     const g=GROUND,t=Math.max(vs,0.25);
@@ -169,6 +185,7 @@ export function buildValley(vs,seed=7){
   // whatever the seed left hanging in the air is taken away, so nothing falls until the player does something
   for(let loose=G.unsupported(stamped);loose.length;loose=G.unsupported(stamped))for(const i of loose)ids[i]=AIR;
   G.recount();
+  for(const i of cobbles)if(ids[i]===MAT.stone)G.flags[i]=LOOSE;
   return G;
 }
 
@@ -218,7 +235,7 @@ export function createPack(){
   P.craft=r=>{
     if(!P.can(r))return false;
     for(const [k,n] of Object.entries(r.needs))P.take(k,n);
-    if(r.gives.shape){const [mat]=Object.keys(r.needs);P.addObject(makeObject(starter(r.gives.shape,mat)).object)}
+    if(r.gives.shape){const [mat]=Object.keys(r.needs);P.addObject(makeObject(starter(r.gives.shape,mat)).object)}   // (one material: no handle to tell apart)
     if(r.gives.supply){P.add(r.gives.supply,r.gives.n);P.selected=r.gives.supply;P.holding=null}
     return true;
   };
@@ -227,30 +244,62 @@ export function createPack(){
 
 /* ---------- the shaping bench ---------- */
 // The piece being built: blocks cost supply and give it back. Every change goes through these, and `make` turns the blocks into an object.
+// `solid` are the blocks that came onto the bench as one casting (or a broken-off head): no joints between them.
 export function createShaper(){
-  const H={cells:new Map()};
+  const H={cells:new Map(),solid:new Set(),handle:true};   // handle off: the starters give the head alone
+  const empty=()=>{H.cells=new Map();H.solid=new Set()};
   H.put=(pack,k,name=pack.selected)=>{
     if(k==null||H.cells.has(k)||!buildable(name)||pack.have(name)<BLOCK.handfuls-1e-9)return false;
     pack.take(name,BLOCK.handfuls,true);H.cells.set(k,name);return true;
   };
-  H.remove=(pack,k)=>{const name=H.cells.get(k);if(!name)return false;H.cells.delete(k);pack.add(name,BLOCK.handfuls);return true};
-  H.clear=pack=>{const had=H.cells.size>0;for(const name of H.cells.values())pack.add(name,BLOCK.handfuls);H.cells=new Map();return had};
-  // a starter shape in the selected supply, in place of what is there; refused if there is not enough of it
+  H.remove=(pack,k)=>{const name=H.cells.get(k);if(!name)return false;H.cells.delete(k);H.solid.delete(k);pack.add(name,BLOCK.handfuls);return true};
+  H.clear=pack=>{const had=H.cells.size>0;for(const name of H.cells.values())pack.add(name,BLOCK.handfuls);empty();return had};
+  // A starter shape in place of what is there: its head in the selected supply, its handle in wood when there is wood enough (else the same
+  // stuff). Refused if there is not enough for it.
   H.fill=(pack,shape,name=pack.selected)=>{
     if(!buildable(name))return false;
-    const s=starter(shape,name);let back=0;
-    for(const m of H.cells.values())if(m===name)back+=BLOCK.handfuls;
-    if(pack.have(name)+back<s.size*BLOCK.handfuls-1e-9)return false;
-    H.clear(pack);pack.take(name,s.size*BLOCK.handfuls,true);H.cells=s;return true;
+    const back=m=>[...H.cells.values()].filter(q=>q===m).length*BLOCK.handfuls,spare=m=>pack.have(m)+back(m);
+    const whole=H.handle||!handleBlocks(shape),handle=whole?handleBlocks(shape):0,head=starter(shape,name).size-handleBlocks(shape);
+    const stick=handle&&name!=='wood'&&spare('wood')>=handle*BLOCK.handfuls-1e-9?'wood':name;
+    const need=stick===name?head+handle:head;
+    if(spare(name)<need*BLOCK.handfuls-1e-9)return false;
+    H.clear(pack);
+    const s=whole?starter(shape,name,stick):starterHead(shape,name);
+    for(const m of s.values())pack.take(m,BLOCK.handfuls,true);
+    H.cells=s;return true;
   };
-  H.turn=way=>{if(!H.cells.size)return false;H.cells=turn(H.cells,way);return true};
-  H.stats=()=>stats(H.cells);
-  // -> {why:'empty'|'pieces'} or {object,stats,own}; the object goes into the pouch and your hand
+  H.turn=way=>{
+    if(!H.cells.size)return false;
+    const t=turn(new Map([...H.cells].map(([k,m])=>[k,[m,H.solid.has(k)]])),way);
+    H.cells=new Map([...t].map(([k,[m]])=>[k,m]));H.solid=new Set([...t].filter(([,v])=>v[1]).map(([k])=>k));
+    return true;
+  };
+  // set a whole casting (or head) down on the bench as part of the piece, as high in the volume as it goes, so a handle can go under it
+  H.place=(pack,obj)=>{
+    const at=[...obj.cells.keys()].map(cellAt),dy=N-1-Math.max(...at.map(c=>c[1]));
+    const moved=[...obj.cells].map(([k,m])=>{const [x,y,z]=cellAt(k);return[key(x,y+dy,z),m]});
+    if(!at.length||moved.some(([k])=>H.cells.has(k)))return false;
+    for(const [k,m] of moved){H.cells.set(k,m);H.solid.add(k)}
+    pack.dropObject(obj);return true;
+  };
+  // wrap the piece in clay: the pattern comes back to the pouch and the mold goes into your hand. -> {why:'empty'|'big'|'clay'} or {object}
+  H.mold=pack=>{
+    if(!H.cells.size)return{why:'empty'};
+    const w=wrapPattern(H.cells);
+    if(!w)return{why:'big'};
+    const own=[...H.cells.values()].filter(m=>m==='clay').length;
+    if(pack.have('clay')+own*BLOCK.handfuls<w.shell.size*BLOCK.handfuls-1e-9)return{why:'clay'};
+    H.clear(pack);pack.take('clay',w.shell.size*BLOCK.handfuls);
+    return{object:pack.addObject({cells:w.shell,hits:1,fill:null,burning:false,mold:newMold(w.shell,w.cavity,w.out)})};
+  };
+  H.stats=()=>stats(H.cells,H.solid);
+  // -> {why:'empty'|'pieces'} or {object,stats,own}; the object goes into the pouch and your hand. A hollow lump of clay is a mold.
   H.make=pack=>{
-    const r=makeObject(H.cells);
+    const r=makeObject(H.cells,H.solid);
     if(!r.object)return r;
+    if(isMoldShape(r.object.cells))r.object.mold=newMold(r.object.cells);
     const own=ownDesign(H.cells);
-    H.cells=new Map();
+    empty();
     return{object:pack.addObject(r.object),stats:r.stats,own};
   };
   return H;

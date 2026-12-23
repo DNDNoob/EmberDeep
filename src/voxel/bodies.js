@@ -429,9 +429,9 @@ export function createBodies(G,{seed=1,max=10,maxVoxels=40000,extra=null}={}){
     // what stays joined settles first; what broke off lies on it or beside it and falls by itself
     for(const i of broken.keys())laid.delete(i);
     const cells=ground(laid);
-    for(let [i,v] of broken){
+    for(let [i,v] of broken){   // (only read here: adding to it while walking it would set the same voxel down again and again)
       while(i+Y<G.n&&(cells.has(i)||occupied(...G.xyz(i),cells)))i+=Y;
-      cells.set(i,v);broken.set(i,v);
+      cells.set(i,v);
     }
     const loose=new Set([...broken.values()]);
     write(cells,v=>v.flags|(loose.has(v)?LOOSE:SETTLED));

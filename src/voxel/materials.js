@@ -136,6 +136,12 @@ for(const name of ['wood','leaf'])Object.assign(MATERIALS[MAT[name]],{ignite:100
 export const ELEMENT_MATERIAL=ELEMENT_SUBSTANCE;
 Object.assign(MATERIALS[MAT.brine],{up:{at:108,to:'salt',vent:'steam'},cap:9});
 
+// clay that has been through the fire: hard, brittle, and past melting in anything the valley has
+register('terracotta',{color:0xd4622c,phase:'solid',grip:'fused',...gripProps('fused'),bond:2,density:2,sub:'brick',formula:null,label:'Fired clay',jitter:0.12});
+
+// a dig in the clay bank gives twice the clay it takes out, so the bank goes a long way (ops.js; never for clay a player put down)
+MATERIALS[MAT.clay].gives=2;
+
 /* ---------- reactions ---------- */
 // Pair rules, checked between a voxel and its six neighbors. When a touches b, with `rate` chances per second, they become `to`[0] and `to`[1].
 // `spread` marks a flame front: its rate is scaled with the voxel size so fire crosses the same number of meters at any resolution.
