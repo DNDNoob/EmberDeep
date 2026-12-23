@@ -114,7 +114,7 @@ export function siegeTentModel(){
   const root=new THREE.Group();
   root.add(part('siege-tent',b=>{
     b.cone(HIDE,0,1.3,0,1.8,2.6,1.8);b.cone(SOOT,0,2.25,0,0.66,0.95,0.66);
-    b.box(0x0d0909,0,0.55,-1.15,0.7,1.1,0.5);b.pipe(TIMBER,[0,2.3,0],[0,3.3,0],0.04);b.box(EMBER,0.3,3.1,0,0.56,0.32,0.03);
+    b.box(0x0d0909,0,0.56,-1.285,0.66,1.24,0.05,turn(0.557,0,0));b.pipe(TIMBER,[0,2.3,0],[0,3.3,0],0.04);b.box(EMBER,0.3,3.1,0,0.56,0.32,0.03);
     for(let i=0;i<6;i++){const a=i/6*TAU+0.4;b.cone(HORN,Math.sin(a)*1.78,0.2,Math.cos(a)*1.78,0.06,0.4,0.06)}
   }));
   return root;
