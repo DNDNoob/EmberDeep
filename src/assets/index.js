@@ -15,12 +15,20 @@ import * as S from './sdf-mobs.js';
 import * as K from './market.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
+import * as VX from './voxel-props.js';
 import * as G from './siege.js';
 import {WEAPON_MODELS,weaponModel} from './weapons.js';
 import * as W from './factory.js';
+import * as V from './voxel.js';
+import {tropicalModel} from './tropical.js';
+import {islandProp} from './island-props.js';
+import {islandAnimal} from './island-life.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
+
+const tropical = (kind, note) => ({group: 'prop', build: ({seed = 1} = {}) => tropicalModel(kind, {seed: seed || 1}), note}), beach = (kind, note) => ({group: 'prop', build: ({seed = 1} = {}) => islandProp(kind, {seed: seed || 1}), note});
+const life = (kind, note, seed = 0) => creature(() => islandAnimal(kind, {seed}), note);
 
 const FOREST_LOOK = {bark: [.17, .1, .065], lit: [.1, .22, .11], dark: [.02, .05, .035]};   // the forest's 'pine' look
 export const ASSETS = {
@@ -51,6 +59,43 @@ export const ASSETS = {
   kite:         creature(() => C.sdfBirdModel({id: 'kite', scale: 0.72}), 'Still Wood kite: the same bird, broad rusty wings and a pale head'),
   floodwarden:  creature(() => C.floodwardenModel(), 'the lamp works Floodwarden: four-legged walking industrial floodlight with a caged head; pose(t,{speed,yaw,pitch,glare}); userData.aim is the head (beam along +z); Mob Archive'),
   raccoon:      creature(() => C.sdfRaccoonModel(), 'ray-marched raccoon with a mask and a ringed tail; pose(t,{phase,sniff,wag})'),
+  // the island's animals (island-life.js), seen there in the hundreds as instances of these meshes
+  tern:          life('tern', 'black-capped tern, 1 m wings; pose(t,{speed})'),
+  'reef-fish':   life('fish', 'yellow reef fish; islandAnimal(kind,{seed}) has five colorings', 0),
+  'banded-fish': life('fish', 'the same fish with dark bands', 2),
+  turtle:        life('turtle', 'green sea turtle with rowing flippers'),
+  butterfly:     life('butterfly', 'blue butterfly; seeds 1 and 2 are orange and cream'),
+  // the island (tropical.js, island-props.js): grown or built from a seed; tropicalGeometry(kind,{seed,lod}) has lighter levels
+  'island-palm': tropical('palm', 'coconut palm with nuts and a dry skirt'),
+  'island-canopy': tropical('canopy', 'broad jungle tree'),
+  'island-round': tropical('round', 'dense round-crowned jungle tree'),
+  'island-feather': tropical('feather', 'umbrella-crowned tree with fine leaves'),
+  'island-flame': tropical('flame', 'flame tree in red blossom'),
+  'island-plumeria': tropical('plumeria', 'frangipani in flower'),
+  'island-treefern': tropical('treefern', 'tree fern'),
+  'island-banana': tropical('banana', 'banana plant'),
+  'island-taro': tropical('taro', 'taro clump'),
+  'island-fern': tropical('fern', 'sword fern'),
+  'island-heliconia': tropical('heliconia', 'lobster-claw heliconia'),
+  'island-vine': tropical('vine', 'hanging vines'),
+  'island-hibiscus': tropical('hibiscus', 'red hibiscus shrub'),
+  'island-bougain': tropical('bougain', 'bougainvillea shrub'),
+  'island-wild': tropical('wild', 'patch of wildflowers'),
+  'island-driftwood': tropical('driftwood', 'bleached driftwood log'),
+  'island-coconut': tropical('coconut', 'fallen coconut'),
+  'island-coral': tropical('coral', 'branching coral'),
+  'island-shell': tropical('shell', 'seashell'),
+  'island-starfish': tropical('starfish', 'starfish'),
+  'island-door-frame': beach('doorFrame', 'weathered freestanding door frame in flowering creeper'),
+  'island-door-leaf': beach('doorLeaf', 'teal plank door with a sea-glass window; hinge at x=0'),
+  'island-jetty': beach('jetty', '30 m plank jetty with rope rails and lanterns; geometry.userData.lamps'),
+  'island-canoe': beach('canoe', 'outrigger canoe with a paddle'),
+  'island-sundial-base': beach('sundialBase', 'fluted stone pedestal with bronze hour marks'),
+  'island-sundial-plate': beach('sundialPlate', 'bronze gnomon plate that turns on the pedestal'),
+  'island-fire-ring': beach('fireRing', 'campfire ring with log seats'),
+  'island-fale': beach('fale', 'thatched beach shelter with a bench and a lantern'),
+  'island-hanging-lantern': beach('hangingLantern', 'bronze hurricane lantern'),
+  'island-hammock': beach('hammock', 'striped hammock'),
   // props (props.js): Still Wood's baked nature kinds, variant 0 at the given seed (seed%3 picks the palette family)
   fir:      prop('fir', 'conifer, 3 variants'),
   oak:      prop('oak', 'lobed-leaf oak, 2 variants'),
@@ -84,6 +129,11 @@ export const ASSETS = {
   'desert-cactus': {group:'prop',build:(o={})=>K.cactusModel({kind:['saguaro','barrel','pear','organ'][(o.variant|0)%4],...o}),note:'desert cactus, one merged mesh: variant 0 saguaro, 1 barrel, 2 prickly pear, 3 organ pipe; seed, height, flowers'},
   'honey-loot': {group:'prop',build:()=>C.honeyLootModel(),note:'red shirt, honey jar and bee-eye glasses'},
   'room-builder-door': {group: 'prop', build: (o = {}) => R.roomBuilderDoorModel(o), note: 'the lobby Room Builder door: stone surround, wooden leaf with handle, a status lamp, a screen mount and a threshold; pose(t,{state:\'idle\'|\'building\'|\'ready\'}); setLamp(state) (src/assets/room-door.js)'},
+  'voxel-workbench': {group:'prop',build:()=>VX.voxelWorkbenchModel(),note:'workbench built of little cubes with a pixel-lettered recipe board; userData.show({rows,selected,lines})'},
+  'voxel-club': {group:'prop',build:()=>VX.voxelClubModel(),note:'knobbly wooden club built of little cubes; grip at the origin'},
+  'voxel-handful': {group:'prop',build:()=>VX.voxelHandfulModel(),note:'heap of little cubes held in a hand; userData.fill(color,0..1)'},
+  'voxel-element-table': {group:'prop',build:()=>VX.voxelElementTableModel(),note:'periodic table wall chart, 3.6 m, pixel-drawn; userData.pick(origin,dir) -> {dist,z}, userData.show({aim})'},
+  'voxel-crucible': {group:'prop',build:()=>VX.voxelCrucibleModel(),note:'crucible on a stand with a slate and FUSE / EMPTY pads; userData.pick, show({formula,result,hand,aim}), fill(color,0..1)'},
   // Keep Siege (siege.js): soldiers pose(t,{speed,state,attack,fallen}), towers pose(t,{aim,attack,fallen})
   'siege-grunt': creature(() => G.siegeGruntModel(), 'ember imp soldier, red and black, with a spiked mace; Keep Siege, Mob Archive'),
   'siege-runner': creature(() => G.siegeRunnerModel(), 'thin, long-horned ember imp that sprints; Keep Siege, Mob Archive'),
@@ -122,7 +172,20 @@ export const ASSETS = {
   'stamp-press': {group:'prop',build:(o={})=>W.stampPressModel(o),note:'factory stamping press, about 3 m tall: C-frame, flywheel, slamming ram, hazard posts; pose(t,{rate})'},
   'crate-stack': {group:'prop',build:(o={})=>W.crateStackModel(o),note:'pallet with two or three layers of stenciled crates; seed varies it; 1.3 m footprint'},
   'work-lamp-blank': {group:'prop',build:(o={})=>W.workLampBlankModel(o),note:'half-built work lamp (base, arm, open shade) that rides a factory belt; seed picks the color'},
+  // blocky voxel kit (voxel.js): the island room's props, textured from a procedural tile atlas
+  'block-sword': {group:'prop',build:()=>V.blockSwordModel(),note:'toy sheriff\'s sword in wood (round-nosed blade, star badge guard, rope grip), grip at the origin; pose(t,{attack}) swings it'},
+  'block-stump': {group:'prop',build:(o={})=>V.blockStumpModel(o),note:'rope-bound palm stump, top at y=0.62'},
+  'block-sign': {group:'prop',build:(o={})=>V.blockSignModel(o),note:'plank sign with pixel lettering, board centered at the origin; o.lines'},
+  'block-fence': {group:'prop',build:(o={})=>V.blockFenceModel(o),note:'post-and-rail fence along +x; o.length in meters'},
+  'block-door': {group:'prop',build:(o={})=>V.blockDoorModel(o),note:'driftwood door in a frame of turf-topped earth blocks, facing +z'},
+  'block-palm': {group:'prop',build:(o={})=>V.blockPalmModel(o),note:'voxel palm: ringed slim trunk, star of drooping fronds, coconuts; seed'},
+  'block-reeds': {group:'prop',build:(o={})=>V.blockReedsModel(o),note:'one block of broad beach reeds with seed heads; seed'},
+  'block-cloud': {group:'prop',build:(o={})=>V.blockCloudModel(o),note:'stepped voxel cumulus with a pink underside (small in the gallery); seed'},
+  'block-sun': {group:'prop',build:(o={})=>V.blockSunModel(o),note:'stepped round voxel sun facing +z; o.size'},
+  'block-sky': {group:'prop',build:(o={})=>V.blockSkyModel(o),note:'sky dome, peach horizon to turquoise; o.radius'},
+  'block-sea': {group:'prop',build:(o={})=>V.blockSeaModel(o),note:'sea with shallow-to-deep bands and a foam line; o.land(x,z); pose(t)'},
   // characters (characters.js)
+  'block-islander': {group:'character',build:(o={})=>H.blockIslanderModel(o),note:'squat cube islander in a straw hat and a bright wrap; seed picks colors; pose(t,{speed,state,attack,fallen}), state \'hide\' crouches'},
   'toy-person': {group: 'character', build: () => H.personModel({skin: 0xc99470, top: 0x1d4f9d, sleeve: 0xf2f2f2, bottom: 0x2a2a30, hair: 0x4a2a16, style: 'bun', w: 1.05, h: 0.98, brow: 0x3a2010}).g, note: 'the Wheel breaks\' toy person (cashier look): parametric humanoid rig; pose(t,{armL,armR,head,chest,mouth,sit})'},
   ranger: {group: 'character', build: () => H.rangerModel(), note: 'park ranger in primitives; overlook, maze companion, Mob Archive'},
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},

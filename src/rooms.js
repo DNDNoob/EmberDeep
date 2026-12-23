@@ -1827,7 +1827,9 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       drawPartyAvatars();
       cur.beforeRender?.();
       if(externalView)localAvatar.visible=true;
-      if(composer){
+      // a room with a renderer of its own (S.renderFrame) draws the whole frame itself, at the drawing buffer's size
+      if(cur.renderFrame){const px=renderer.getDrawingBufferSize(new THREE.Vector2());cur.renderFrame(px.x,px.y)}
+      else if(composer){
         sizeComposer();
         bloom.strength=cur.bloom;
         blurPass.enabled=(cur.blur||0)>0.01;if(blurPass.enabled){blurPass.uniforms.uAmt.value=cur.blur*10*pr;blurPass.uniforms.uPx.value.set(1/(sz.x*pr),1/(sz.y*pr))}

@@ -10,6 +10,7 @@ Door rooms normally give no on-screen hints or instructions: no HUD lines,
 no spoken tips. Players discover the rule themselves. Add a hint only when a
 room is otherwise unsolvable, and keep it cryptic (an image or a sound, not
 the answer). Atmospheric sound is fine; a spectator's name label is not a hint.
+A label that only names a control where it applies ("Hold X to crouch") is allowed.
 
 ## Build the playable version
 
@@ -116,6 +117,22 @@ strength to suit its lighting.
   fabric roughness, restrained glass sheen, and small bevels where light
   should catch an edge. Place furniture legs and prop bases against the
   floor so the shared occlusion pass can shade those contacts.
+
+### A room with a renderer of its own
+
+The island (`src/island/`, see `docs/island.md`) does not use the shared
+composer. A room can do the same with these optional pieces:
+
+- `loads:true` on the descriptor keeps the loading screen up until the
+  room's `S.ready` promise resolves. Report progress with
+  `o.loading?.(part, label)`.
+- `S.renderFrame(width, height)` draws the whole frame at the drawing
+  buffer's size, in place of the shared scene pass and effects.
+- `S.ambience` names the ambience key to play, and may change as the
+  player walks around.
+
+Restore every renderer setting you change after each frame, and free all
+targets, textures and geometry in `onClear`.
 
 ## Use the shared movement
 
@@ -224,6 +241,14 @@ to. A room declares which actions it uses (through `roomInput()` and
   sun sets and a thing comes out. A chest in the square holds an obsidian-glass
   sword. Each hit takes one limb. Kill it, then walk back through the door
   behind where you arrived. Leaving before it dies is a retreat.
+- The blocky island is ordinary walking and jumping (a jump climbs one block). Interact pulls the sword from
+  the stump, swings it while you hold it, and at the door you arrived by, facing it, leaves. Whoever holds the
+  sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and
+  the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
+  when you are the one visitor.
+
+- The island is ordinary walking, with a freestanding door on the beach as
+  the way back. Interact works at the door and at one prop.
 
 ## Preloading
 

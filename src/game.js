@@ -1558,6 +1558,58 @@ function buildProp(pr,F){
    including ones added later: genFloor picks one with the door's seeded rng, so every player agrees on it.
    'wood' is the plain fallback for an unknown look. Stone jambs, lintel and the "used" state are shared code below. */
 const DOOR_LOOKS={
+  island:{
+    leaf(f){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.42,0.34,0.26,6]);
+      for(const z of[-0.19,-0.064,0.064,0.19])slab(f,[0.036,0.515,z],[0.006,0.98,0.118],[0.10,0.34,0.36,6]);
+      for(const y of[0.15,0.88])slab(f,[0.043,y,0],[0.010,0.07,0.49],[0.14,0.42,0.43,6]);
+      ball(f,[0.036,0.72,0],[0.012,0.085,0.085],[0.62,0.44,0.20,4]);ball(f,[0.044,0.72,0],[0.010,0.066,0.066],[0.42,0.80,0.78,4]);
+      for(const [y,z,s] of[[1.0,-0.2,1],[0.97,-0.12,0.8],[1.0,-0.05,1],[0.95,0.2,0.9],[1.0,0.13,0.7]])ball(f,[0.05,y,z],[0.016,0.026*s,0.03*s],s>0.85?[0.85,0.22,0.48,4]:[0.16,0.38,0.12,4]);
+      doorKnob(f,[0.7,0.5,0.22,4]);
+    },
+    glow:null
+  },
+  // a leaf stacked out of little blocks: sky over grass over soil, one block knocked loose
+  pixel:{
+    leaf(f,D){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.05,0.04,0.035,0]);
+      const r=doorRng(D,'pixel'),COLS=5,ROWS=10,cell=0.1;
+      for(let row=0;row<ROWS;row++)for(let col=0;col<COLS;col++){
+        const hole=row===6&&col===1,j=0.82+r()*0.36,z=(col-(COLS-1)/2)*cell,y=0.065+row*cell;
+        const p=row>6?[0.25,0.5,0.78]:row===6||row===5&&r()<0.4?[0.18,0.42,0.1]:row<2?[0.22,0.21,0.2]:[0.24,0.13,0.06];
+        if(!hole)slab(f,[0.042,y,z],[0.014+r()*0.012,cell*0.94,cell*0.94],[p[0]*j,p[1]*j,p[2]*j,0]);
+      }
+      slab(f,[0.09,0.04,-0.12],[0.07,0.07,0.07],[0.18,0.42,0.1,0]);
+      doorKnob(f,[0.8,0.66,0.3,4]);
+    },
+    glow:null
+  },
+  // a door built of blocks: scalloped mint turf over banded terracotta earth with a shell or two, on a driftwood step
+  blocks:{
+    leaf(f,D){
+      slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.4,0.19,0.13,0]);
+      const r=doorRng(D,'blocks'),cell=0.1;
+      for(let row=0;row<10;row++)for(let col=0;col<5;col++){
+        const z=(col-2)*cell,y=0.065+row*cell,j=0.92+r()*0.16;
+        slab(f,[0.042,y,z],[0.014,cell*0.95,cell*0.95],[0.76*j,0.4*j,0.28*j,0]);
+      }
+      for(const y of [0.22,0.47,0.63])slab(f,[0.052,y,0],[0.006,0.022,0.5],[0.56,0.26,0.2,0]);
+      slab(f,[0.055,0.95,0],[0.02,0.13,0.5],[0.33,0.72,0.58,0]);
+      for(let i=0;i<5;i++){
+        const z=(i-2)*cell;
+        slab(f,[0.055,0.865,z],[0.02,0.042,0.08],[0.33,0.72,0.58,0]);
+        slab(f,[0.055,0.83,z],[0.02,0.03,0.044],[0.33,0.72,0.58,0]);
+      }
+      for(let i=0;i<2;i++){
+        const z=(i?1:-1)*(0.08+r()*0.08),y=0.3+r()*0.22+i*0.12;
+        slab(f,[0.056,y,z],[0.008,0.034,0.07],[0.97,0.87,0.76,0]);slab(f,[0.056,y-0.028,z],[0.008,0.024,0.032],[0.9,0.78,0.66,0]);
+      }
+      slab(f,[0.066,0.96,-0.13+r()*0.26],[0.006,0.03,0.03],[0.97,0.5,0.44,0]);
+      slab(f,[0.06,0.04,0],[0.07,0.08,0.5],[0.82,0.74,0.6,6]);
+      doorKnob(f,[0.95,0.76,0.34,4]);
+    },
+    glow(D,t){return[0.5,0.95,0.86,0.34+0.12*Math.sin(t*1.9+D.ph)]}
+  },
   bazaar:{
     leaf(f){
       slab(f,[0.02,0.515,0],[0.03,1.03,0.5],[0.12,0.46,0.48,6]);
@@ -5758,6 +5810,7 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   fieldworkSurvey:()=>!!DOOR_FIELDWORK[archiveRun?.mastery]?.evidenceTasks,
   cameraView:()=>cameraView,createAvatar:remote=>localAvatar(remote,AVATAR_CTX),
   say:(t,s)=>say(t,s),tone:(...a)=>tone(...a),noise:(...a)=>noise(...a),rumble:(...a)=>rumble(...a),
+  loading:p=>{if(loading)$('loadingBar').value=100*Math.max(loading.index/loading.stages.length,Math.min(1,p))},
   hud:h=>{const el=$('roomHud');if(el.innerHTML!==h)el.innerHTML=h},
   rangerLine:line=>{$('roomHud').textContent=line},
   hurtFx:()=>{const h=$('hurt');h.style.transition='none';h.style.opacity=1;requestAnimationFrame(()=>{h.style.transition='opacity .9s';h.style.opacity=0})},
@@ -5789,6 +5842,8 @@ const ROOMS=createRooms(renderer,{post:POST,low:Q===0,ao:Q>=2,
   mooseSpikes:()=>P.spikeTraps,useMooseSpike:()=>{if(P.spikeTraps<1)return false;P.spikeTraps--;return true},
   mooseGems:()=>previewStamina?.mooseGems??wallet,
   party:()=>doorVisit,passTurn:()=>doorControl('pass'),
+  roomMe:()=>MP.on?MP.id:'me',   // your own id among a room's members
+  achieve:id=>achieveRoom(id),   // for a room that awards mid-visit
   roomFinishing:(res,q)=>{
     finishDoorFieldwork(res,q);
     if(doorVisit?.isLead&&q&&roomDef(doorVisit.kind)?.reportFrame){
@@ -6009,7 +6064,10 @@ function doorHostRecv(m,id){
     room.train=[...room.members.keys()].slice(0,8);room.trainId++;
     doorPublish('meta',doorMeta(m.i,room));
   }else if(m.op==='frame'){
-    if(Array.isArray(m.pose)&&m.pose.length===6&&m.pose.every(Number.isFinite))doorPublish('pose',{i:m.i,id,ticket:m.ticket,pose:m.pose});
+    if(Array.isArray(m.pose)&&m.pose.length===6&&m.pose.every(Number.isFinite)){
+      (room.poses??=new Map()).set(id,m.pose);   // the last place the host saw each visitor, for room rules that check reach
+      doorPublish('pose',{i:m.i,id,ticket:m.ticket,pose:m.pose});
+    }
     if(!m.q||typeof m.q!=='object'||m.turn!==room.turn||room.done||doorLeader(room)!==id||
         !roomDef(D.kind).shareFrames)return;
     if(D.kind==='theater'&&room.shared?.st==='crying'&&m.q.st!=='crying')return;
@@ -6018,7 +6076,7 @@ function doorHostRecv(m,id){
     doorPublish('shared',{i:m.i,id,turn:room.turn,q:m.q});
   }else if(m.op==='event')doorHostEvent(m,id,room);
 }
-const doorEventIO={publish:(op,fields,to)=>doorPublish(op,fields,to),leader:doorLeader};
+const doorEventIO={publish:(op,fields,to)=>doorPublish(op,fields,to),leader:doorLeader,pose:(room,id)=>room.poses?.get(id)};
 function doorHostEvent(m,id,room){
   roomDef(room.kind)?.hostEvent?.(m,id,room,doorEventIO);
 }
@@ -6191,10 +6249,10 @@ function beginRoom(kind,onEnd,seed,showProgress=false,prepared){
   const finishing=prepared?.pending?.();
   // a room built ahead of time (src/door-preload.js) opens at once; one still compiling its shaders finishes behind the loading screen
   const preloaded=!prepared&&ROOMS.preloadState(kind,seed),wait=preloaded==='built'?ROOMS.preloadWait(kind,seed):null;
-  if(finishing||showProgress&&preloaded!=='ready')showLoading('Entering room',[
+  if(finishing||showProgress&&preloaded!=='ready'||door.loads)showLoading('Entering room',[
     ...(finishing?[['Finishing the room',()=>prepared.finish()]]:[]),
     ...(showProgress?[['Opening the strange door',()=>buildStatic(F)]]:[]),
-    ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return wait}]
+    ['Preparing the room',()=>{ROOMS.start(kind,onEnd,seed,prepared);return ROOMS.state()?.ready??wait}]   // a room that builds in steps (descriptor `loads`) hands back a promise
   ]);
   else{
     if(showProgress)buildStatic(F);
@@ -7903,6 +7961,9 @@ function mpVoiceUI(){
 useStore(store);bindNpcVoiceUi();
 // "Run AI on this computer": the browser's own models answer first, then the AI helper address below (ai/local-ai.js)
 initLocalAi(store);
+{const early=window.__earlyAi||{};  // picked before this script had started (shell.html)
+if('localAi' in early)setLocalAi(early.localAi);
+window.__earlyAi=null;}
 {const syncLocalAi=()=>{
   document.querySelectorAll('.localAiChk').forEach(el=>{el.checked=localAiEnabled()});
   const line=localAiLine();document.querySelectorAll('.localAiLine').forEach(el=>{if(el.textContent!==line)el.textContent=line});
@@ -8366,7 +8427,7 @@ addEventListener('keydown',e=>{
   if(activeStation){
     if(e.code==='Escape'){e.preventDefault();closeStation();return}
     const scroll={ArrowUp:-60,ArrowDown:60,PageUp:-300,PageDown:300}[e.code];
-    if(scroll&&scrollNews(scroll)){e.preventDefault();return}
+    if(scroll&&scrollStation(scroll)){e.preventDefault();return}
     if(e.code==='Tab'){
       const controls=stationControls(),first=controls[0],last=controls.at(-1);
       if(e.shiftKey&&e.target===first){e.preventDefault();last.focus()}
@@ -8396,6 +8457,8 @@ addEventListener('keydown',e=>{
     return;
   }
   if(['Tab','Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();
+  // Ctrl is also crouch: walking with it held must not open the browser's save or bookmark boxes (held keys repeat)
+  if(e.ctrlKey&&(state==='play'||state==='room')&&['walkForward','walkBack','walkLeft','walkRight'].some(id=>ap(id,e)))e.preventDefault();
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
@@ -8466,6 +8529,16 @@ addEventListener('keydown',e=>{
   }
 });
 addEventListener('keyup',e=>{keys[e.code]=false});
+// A page cannot cancel Ctrl+W, so ask before closing while Ctrl is held to crouch. The key-up can be lost to the prompt.
+addEventListener('beforeunload',e=>{
+  if(!(keys.ControlLeft||keys.ControlRight)||state!=='play'&&state!=='room')return;
+  e.preventDefault();e.returnValue='';setTimeout(freeInput);
+});
+// In fullscreen, browsers with keyboard lock hand Ctrl+W to the game. Escape stays unlocked.
+document.addEventListener('fullscreenchange',()=>{
+  if(document.fullscreenElement)navigator.keyboard?.lock?.(['KeyW','ControlLeft','ControlRight']).catch(()=>{});
+  else navigator.keyboard?.unlock?.();
+});
 const lobbyHadLock=()=>state==='title'&&!shipNameDone&&(usingLock||!!document.pointerLockElement);
 addEventListener('blur',()=>{const lobby=lobbyHadLock();freeInput();pause();if(lobby)lobbyPauseShow()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){const lobby=lobbyHadLock();sprintLatched=false;pause();if(lobby)lobbyPauseShow()}});
@@ -8654,7 +8727,7 @@ function pollPad(){
       const controls=stationControls();
       (controls.includes(document.activeElement)?document.activeElement:controls[0])?.click();
     }else if(ph('stationUp')||ph('stationDown')){
-      if(!scrollNews(ph('stationUp')?-90:90)){
+      if(!scrollStation(ph('stationUp')?-90:90)){
         const controls=stationControls(),i=controls.indexOf(document.activeElement);
         controls[i<0?0:(i+(ph('stationUp')?-1:1)+controls.length)%controls.length]?.focus();
       }
@@ -9899,7 +9972,7 @@ function frameBody(now){
   mpVoiceTick(Math.min(raw,0.1));chatTick();
   if(state==='play'&&!STUDIO&&!loading)adapt(raw);
   const parkHold=!!GL.park&&GL.park.show!=='maze';
-  setHum();updateAmbience(Math.min(raw,0.1),{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
+  setHum();const roomSound=state==='room'&&!loading&&ROOMS.state()?.ambience;updateAmbience(Math.min(raw,0.1),roomSound?{F:{ambience:roomSound},state:'play'}:{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
   updateMusic(Math.min(raw,0.1),{F,state,lift:state==='title'&&hub.riding,chasing:CHASE.n,nearest:CHASE.near,inRoom:state==='room'||ROOMS.watching||ROOMS.active,room:ROOMS.kind,voiceActive:MP.on&&[...MP.peers.keys()].some(id=>VOX.speaking(id))});
   if(parkHold){if(GL.park.show!=='hitch'&&!window.__norender){resize();renderer.toneMappingExposure=1;PARK.render()}}
   else if(GL.frz<=0){
@@ -10052,7 +10125,14 @@ const roomBuilder=createRoomBuilder({
     distance:()=>{const t=hub.stationPos('roombuilder'),p=hub.presence;return t?Math.hypot(t.x-p.x,t.z-p.z):Infinity},
   },
 });
-const scrollNews=dy=>{if(activeStation!=='news')return false;board.scrollBy({top:dy});return true};
+$('creditsList').replaceChildren(...__CREDITS__.map(({title,items})=>{
+  const section=document.createElement('section'),head=document.createElement('h2'),list=document.createElement('ul');
+  head.textContent=title;
+  list.append(...items.map(text=>{const item=document.createElement('li');item.textContent=text;return item}));
+  section.append(head,list);return section;
+}));
+// Long read-only panels: the arrow and page keys and the controller's up/down scroll them instead of stepping through buttons.
+const scrollStation=dy=>{if(activeStation!=='news'&&!(activeStation&&!$('creditsList').parentElement.hidden))return false;board.scrollBy({top:dy});return true};
 let activeStation=null;
 let fabricated=[],fabricationRevision=0,fabricationScope=0,fabricationRequest=null,fabricationToast=0;
 const fabricationPending=new Set();
@@ -10197,7 +10277,7 @@ function stationShows(id){for(const panel of stationPanels)panel.hidden=panel.da
 function openBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation)||introSettings)return;
   $('stationTitle').textContent='Bug Blog';
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   stationShows('bugs');
   board.scrollTop=0;
   bugBlog.open();
@@ -10206,11 +10286,28 @@ function closeBugBlog(){
   if(!Object.hasOwn(BUG_BLOG_STATIONS,activeStation))return;
   $('stationTitle').textContent=BUG_BLOG_STATIONS[activeStation];
   $('bugBlogOpen').hidden=false;
+  $('creditsOpen').hidden=activeStation!=='guide';
   stationShows(activeStation);
   board.scrollTop=0;
 }
 $('bugBlogOpen').addEventListener('click',openBugBlog);
 $('bugBack').addEventListener('click',closeBugBlog);
+// Credits: a second page of the Field Guide. Focus follows the swap so a controller's button press leads back and forth.
+function openCredits(){
+  if(activeStation!=='guide')return;
+  $('stationTitle').textContent='Credits';
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
+  stationShows('credits');
+  board.scrollTop=0;
+  $('creditsBack').focus({preventScroll:true});
+}
+function closeCredits(){
+  if(activeStation!=='guide')return;
+  closeBugBlog();   // restores the Field Guide's title, buttons and panel
+  $('creditsOpen').focus({preventScroll:true});
+}
+$('creditsOpen').addEventListener('click',openCredits);
+$('creditsBack').addEventListener('click',closeCredits);
 // Save files (src/saves.js): New game, Load and Delete on the settings terminal. Switching files swaps the saved keys and
 // reloads, so it is only offered in the lobby outside a shared game; the shared-game terminal just says so.
 const saveFiles=createSaveFiles();
@@ -10615,6 +10712,7 @@ function openStation(id){
     updateLiftScreen();
   }
   stationShows(id);
+  $('creditsOpen').hidden=id!=='guide';
   // the shared-game settings screen is its own copy, without the blog
   $('bugBlogOpen').hidden=!Object.hasOwn(BUG_BLOG_STATIONS,id)||inIntro||(MP.on&&id==='settings');
   board.classList.remove('hidden');
@@ -10643,7 +10741,7 @@ function closeStation(){
   editingLiftDepth=false;
   hub.focusPanel(null);
   board.classList.add('hidden');
-  $('bugBlogOpen').hidden=true;
+  $('bugBlogOpen').hidden=$('creditsOpen').hidden=true;
   document.body.classList.remove('hub-panel','intro-settings');
   if(previous==='settings')resetOverrideForms();
   if(previous==='sysai')systemAi.close();
