@@ -116,7 +116,7 @@ export function createPlants(renderer,{light,maps,textures,items,quality=1,shado
           lods.push({fade:U.uFade.value,a:l?a-w:-1,b,view:batch(g,mat,mine.length,scene),sh:null,g,cards});yield;
         }
         // shadows are drawn from the lighter meshes
-        const sh=[];for(let c=0;c<=S.shade;c++){const l=Math.min(lods.length-1,c===3?2:c===2?(lods.length>2&&S.soft?2:1):1);const L=lods[l];sh.push(batch(L.g,L.cards?depC:depN,mine.length,shadowScene))}
+        const sh=[];for(let c=0;c<=S.shade;c++){const l=Math.min(lods.length-1,c>1||c===1&&quality<0.5?2:1);const L=lods[l];sh.push(batch(L.g,L.cards?depC:depN,mine.length,shadowScene))}
         P.groups.push({kind,S,data,n:mine.length,lods,sh});
       }
     }

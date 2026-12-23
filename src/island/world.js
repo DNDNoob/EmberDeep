@@ -105,7 +105,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     // sun shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
     for(let i=0;i<4&&!sealed;i++){
-      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%2===0:W.frame%5===1)))continue;
+      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%(Q.plants<0.5?4:2)===0:W.frame%(Q.plants<0.5?9:5)===1)))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);W.beforeShadow?.(i,c,light);renderer.render(shadowScene,c);
     }
