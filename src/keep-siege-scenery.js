@@ -28,17 +28,17 @@ export const THEMES={
     ground:{deep:0xb4c6de,fresh:0xe2ecf6,dry:0xcbd8e8,earth:0x8f99aa,ash:0x8b8794},
     road:{verge:0x93a3bc,dirt:0x8a8486,rut:0x665f66,stone:0xc4d2e4},plot:[0x9fb0c6,0x6f7d94],aurora:true,weather:'snow'},
   desert:{haze:0xd8a47a,fog:[48,120],bloom:0.2,
-    hemi:[0xcfe0ff,0xa05e38,1.3],sun:[0xfff2da,2.9,[8,24,9]],rim:[0xff9050,0.7,[-24,8,-10]],
+    hemi:[0xcfe0ff,0xa05e38,1.15],sun:[0xfff2da,2.4,[8,24,9]],rim:[0xff9050,0.7,[-24,8,-10]],
     west:[0xe2b288,0x6ea6da,0x1f58a8],east:[0xeec090,0x7fb0dc,0x2462b0],disc:[0xffffee,[50,86,54],17],clouds:[[0xfff0dc,0.35],[0xfff6ea,0.3]],
     hills:[[104,8,22,0xc98a68,0xa95a42,2],[72,3,13,0xb06a48,0x8e422c,5]],mesas:true,
     ground:{deep:0xae6238,fresh:0xc47c46,dry:0xdca566,earth:0x8c5034,ash:0x7a5444},
     road:{verge:0x8a4a30,dirt:0xd6a474,rut:0xaa7650,stone:0xb9694a},plot:[0xc59a78,0x99735a],weather:'dust'},
-  marsh:{haze:0x3a2630,fog:[24,84],bloom:0.45,
-    hemi:[0xc0b0d4,0x574636,1.6],sun:[0xffaa78,1.7,[-10,14,12]],rim:[0xff5a2a,1.3,[24,6,-6]],
-    west:[0x4a3348,0x2a1c36,0x0a0818],east:[0xff7430,0x8e2c32,0x1a0c24],disc:[0xff6a38,[112,9,-10],22],clouds:[[0x8a3a3c,0.7],[0x241a2c,0.75]],
-    hills:[[104,3,11,0x4a2c34,0x241826,2],[72,2,7,0x2c2228,0x17121a,5]],
-    ground:{deep:0x2c3726,fresh:0x4b5730,dry:0x675a36,earth:0x55412e,ash:0x3c322c},
-    road:{verge:0x3a3226,dirt:0x86684a,rut:0x604834,stone:0x8a8276},plot:[0x8f887e,0x625c56],weather:'ember'},
+  marsh:{haze:0x5c3a42,fog:[26,90],bloom:0.4,
+    hemi:[0xd8c8ec,0x7a6450,2.5],sun:[0xffb890,2.3,[-10,16,12]],rim:[0xff6a34,1.6,[24,6,-6]],
+    west:[0x6a4660,0x3a2a4c,0x100c24],east:[0xff7c34,0x9c3236,0x200e2a],disc:[0xff6a38,[112,9,-10],22],clouds:[[0x8a3a3c,0.7],[0x241a2c,0.75]],
+    hills:[[104,3,11,0x66404a,0x342436,2],[72,2,7,0x453238,0x241c28,5]],
+    ground:{deep:0x44543a,fresh:0x68764a,dry:0x8a7a50,earth:0x72583e,ash:0x54463e},
+    road:{verge:0x4c4232,dirt:0xa08262,rut:0x785c46,stone:0xa89e90},plot:[0x8f887e,0x625c56],weather:'ember'},
 };
 export const themeOf=id=>THEMES[K.MAPS[id].theme]||THEMES.meadow;
 /** Where the war camp's way post stands (maps with more than one road). */
@@ -243,7 +243,7 @@ export function* buildField({root,map,seed,gone}){
   ticks.push(t=>{wind.value=t});
   // one instanced mesh per prop variant. It starts as the cheap stand-in (so its shaders compile with the room) and takes the baked
   // shape when that lands. size is the height in meters; each instance varies it a little.
-  function plant(kind,variant,spots,size,mat,tint){
+  function plant(kind,variant,spots,size,mat,tint,gain=1){
     if(!spots.length)return;
     const id=kind+variant,first=stillwoodPlaceholder(kind),inst=new THREE.InstancedMesh(first,mat,spots.length);
     const lay=geo=>{
@@ -253,7 +253,7 @@ export function* buildField({root,map,seed,gone}){
       inst.instanceMatrix.needsUpdate=true;
     };
     lay(first);inst.frustumCulled=false;root.add(inst);
-    if(tint!==undefined)spots.forEach((_,i)=>inst.setColorAt(i,color.setHex(tint)));
+    if(tint!==undefined)spots.forEach((_,i)=>inst.setColorAt(i,color.setHex(tint).multiplyScalar(gain)));
     stillwoodProp(id,seed%3).then(prop=>{
       if(gone())return;
       const geo=prop.far.clone();inst.geometry.dispose();inst.geometry=geo;lay(geo);
@@ -303,9 +303,9 @@ export function* buildField({root,map,seed,gone}){
     yield;
     pebbles([...inside(26,0.3),...outside(28,0.4,7)],0x8894a8,0.1,0.32);
     // frozen puddles
-    const ice=new THREE.MeshStandardMaterial({color:0x6fa8d0,roughness:0.06,metalness:0.55,emissive:0x0a1e34});
+    const ice=new THREE.MeshStandardMaterial({color:0xa6cce6,roughness:0.08,metalness:0.35,emissive:0x14304a});
     const disc=new THREE.CircleGeometry(1,20).rotateX(-Math.PI/2);
-    for(const [x,z] of inside(16,1)){const r=0.45+rnd()*0.8;add(new THREE.Mesh(disc,ice),x,0.006+rnd()*0.004,z,rnd()*TAU).scale.set(r*1.4,1,r)}
+    for(const [x,z] of inside(12,1)){const r=0.3+rnd()*0.55;add(new THREE.Mesh(disc,ice),x,0.006+rnd()*0.004,z,rnd()*TAU).scale.set(r*1.4,1,r)}
     // snow lying along the fence rails
     const cap=mats.stone({color:0xf0f6fd,roughness:0.9,unique:true});
     for(const [w,d,x,z] of [[hw*2,0.13,0,-hd],[hw-1,0.13,-(hw+1)/2,hd],[hw-1,0.13,(hw+1)/2,hd],[0.13,hd*2,-hw,0],[0.13,hd*2,hw,0]])
@@ -337,14 +337,14 @@ export function* buildField({root,map,seed,gone}){
     pebbles(outside(64,0.9,4).filter(([x,z])=>!(z>hd&&Math.abs(x)<12)),0x9c4a30,0.5,1.5);
   }else{
     const pool=siegeBogPoolModel();
-    const near=inside(20,1).map(([x,z])=>[x,z,0.45+rnd()*0.55]),far=outside(46,0.9,9).map(([x,z])=>[x,z,1+rnd()*1.6]);
+    const near=inside(18,1).map(([x,z])=>[x,z,0.4+rnd()*0.5]),far=outside(40,0.9,9).map(([x,z])=>[x,z,0.8+rnd()*1.3]);
     scatter(pool,[...near,...far]);
     const reeds=[];
     for(const [x,z,s] of [...near,...far])for(let i=0;i<6;i++){const a=rnd()*TAU,cx=x+Math.cos(a)*s*1.15,cz=z+Math.sin(a)*s*1.15;if(!busy(cx,cz,-0.2))reeds.push([cx,cz])}
-    plant('reed',0,third(reeds,0,2),0.62,soft,0x9a8a66);plant('reed',1,third(reeds,1,2),0.8,soft,0x8a7a5a);
+    plant('reed',0,third(reeds,0,2),0.8,soft,0xe8d090,2.4);plant('reed',1,third(reeds,1,2),1.05,soft,0xd0b880,2.4);
     yield;
     const dead=[...outside(56,1.6,14)].filter(([x,z])=>!(z>hd&&Math.abs(x)<14));
-    plant('snag',0,dead,4.4,firm,0x8a7a78);
+    plant('snag',0,dead,4.4,firm,0xc8b8b0,3);
     plant('shrub',0,outside(50,0.6,7),0.6,firm,0x6a5a3a);
     plant('grass',2,[...inside(260,0),...outside(150,0.5,8)],0.26,soft,0x8c9060);
     plant('mossrock',0,[...inside(20,0.3),...outside(24,0.4,8)],0.24,firm);

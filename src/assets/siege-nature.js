@@ -28,9 +28,9 @@ export function siegeMesaModel(seed=0){
     const r=mulberry32(variant+91),out=[],bands=[0x8e3f2a,0xb0573a,0x9a4630,0xc46e45,0xa34c33,0xd08a58];
     let y=0,R=3.2;
     for(let i=0;i<9;i++){
-      const h=i?0.55+r()*0.65:1.5,top=R*(i%3===2?0.8:0.95);
+      const h=i?0.55+r()*0.65:1.5,top=R*(i%3===2?0.9:0.985);
       out.push(tint(new THREE.CylinderGeometry(top,R,h,7+variant),bands[(i+variant)%bands.length],{y:y+h/2,x:(r()-0.5)*0.35,z:(r()-0.5)*0.35,q:turn(0,r()*TAU,0)}));
-      y+=h;R=top*(i%3===2?0.95:0.99);
+      y+=h;R=top*(i%3===2?1.04:1);
     }
     out.push(tint(new THREE.CylinderGeometry(R*0.85,R,0.3,7+variant),0xd8a06a,{y:y+0.15}));
     // fallen blocks round the foot
@@ -48,9 +48,9 @@ export const siegeIceShardsModel=()=>model(part('siege-ice',b=>{
 
 /** A round pool of black water about 2 m across with a smoldering rim: flat, to lie on the ground. */
 export function siegeBogPoolModel(){
-  const water=part('siege-bog:water',()=>[tint(new THREE.CircleGeometry(1,18),0x0b0a10,{q:turn(-TAU/4),y:0.012})],painted({roughness:0.08,metalness:0.55}));
+  const water=part('siege-bog:water',()=>[tint(new THREE.CircleGeometry(1,18),0x1c1824,{q:turn(-TAU/4),y:0.012})],painted({roughness:0.08,metalness:0.55,emissive:0x4a1e14}));
   const rim=part('siege-bog:rim',b=>{
-    const out=[tint(new THREE.TorusGeometry(1,0.035,5,24),0xff6a1e,{q:turn(TAU/4),y:0.014})];
+    const out=[tint(new THREE.TorusGeometry(1,0.018,5,24),0xc4521a,{q:turn(TAU/4),y:0.014})];
     for(const [x,z,s] of [[0.35,0.2,0.05],[-0.45,-0.1,0.035],[0.05,-0.5,0.03],[-0.2,0.45,0.045]])b.ellipsoid(0xffa040,x,0.018,z,s,s*0.5,s);
     return out;
   },glow({vertexColors:true,toneMapped:false}));
