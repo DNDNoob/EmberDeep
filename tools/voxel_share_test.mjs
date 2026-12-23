@@ -20,8 +20,9 @@ if(!isMainThread){
   const G=buildValley(VS,SD),sim=createSim(G,{seed:SD,budget:9000}),bodies=createBodies(G,{seed:SD}),pack=createPack(),rng=mulberry32(SD);
   const start=G.ids.slice();
   let me=[0,GROUND,9],outbox=[],others=new Map(),achieved=[];
+  const bytesTo={};   // what I have sent each player
   const share=createShare({G,sim,bodies,handful:HANDFUL,sd:SD,rng,solids:SOLIDS,ground:GROUND,me:()=>id,
-    people:()=>[me,...[...others.values()].map(e=>e.pose)],send:(m,to)=>outbox.push([to,m]),own:{give:(n,h)=>pack.add(n,h)}});
+    people:()=>[me,...[...others.values()].map(e=>e.pose)],send:(m,to)=>{bytesTo[to]=(bytesTo[to]||0)+JSON.stringify({k:'vox',...m}).length;outbox.push([to,m])},own:{give:(n,h)=>pack.add(n,h)}});
   const eye=()=>[me[0],me[1]+1.6,me[2]];
   const act=(a,ctl)=>share.act({...a,e:eye()},ctl);
   const hash=()=>{
@@ -55,7 +56,7 @@ if(!isMainThread){
       for(let y=a[1];y<=b[1];y++)for(let z=a[2];z<=b[2];z++)for(let x=a[0];x<=b[0];x++){const v=G.get(x,y,z);if(v){const n=MATERIALS[v].name;out[n]=(out[n]||0)+1}}return{out}},
     // voxels of the seeded world no longer there, by what they give
     gone:()=>{const out={};for(let i=0;i<G.n;i++)if(start[i]&&G.ids[i]!==start[i]){const y=MATERIALS[start[i]].yields;if(y)out[y]=(out[y]||0)+1}return{out}},
-    pack:()=>({supplies:Object.fromEntries(pack.amounts),achieved,sent:{...share.sent}}),
+    pack:()=>({supplies:Object.fromEntries(pack.amounts),achieved,sent:{...share.sent},bytesTo}),
     // the first cell from the top of a column holding one of `names`
     find:({x,z,names})=>{const [cx,,cz]=G.cellOf(x,0,z);for(let y=G.sy-1;y>=0;y--){const v=G.get(cx,y,cz);if(v&&(!names||names.includes(MATERIALS[v].name)))return{c:[cx,y,cz],p:G.center(cx,y,cz),name:MATERIALS[v].name}}return{}},
     leave:()=>{share.leave();const out=outbox;outbox=[];return{out}},
@@ -68,7 +69,7 @@ if(!isMainThread){
   parentPort.postMessage({ready:true});
 }else{
   const peers=new Map();   // id -> {w,pos,inbox,synced,busy}
-  let order=[],seq=0;
+  let order=[],seq=0,watchers=[],deaf=false;
   const spawn=async(id,pos,scramble=[])=>{
     const w=new Worker(new URL(import.meta.url),{workerData:{id,scramble}}),waiting=new Map();
     await new Promise((res,rej)=>{w.once('message',res);w.once('error',rej)});
@@ -81,12 +82,13 @@ if(!isMainThread){
   const tick=async(n=1)=>{
     for(let k=0;k<n;k++){
       const lead=order[0],members=order.slice();
-      const results=await Promise.all(members.map(id=>{
+      const everyone=[...members,...watchers];
+      const results=await Promise.all(everyone.map(id=>{
         const p=peers.get(id),inbox=p.inbox;p.inbox=[];
         const poses=members.filter(q=>q!==id).map(q=>[q,{pose:[...peers.get(q).pos,0,0,1.6]}]);
-        return p.call('tick',{inbox,info:{lead,members,poses},pos:p.pos});
+        return p.call('tick',{inbox,info:watchers.includes(id)?{lead,watching:true,poses}:{lead,members,poses},pos:p.pos});
       }));
-      results.forEach((r,i)=>{const id=members[i],p=peers.get(id);p.synced=r.synced;p.busy=r.busy;post(id,r.out)});
+      results.forEach((r,i)=>{const id=everyone[i],p=peers.get(id);p.synced=r.synced;p.busy=r.busy;post(id,deaf?r.out.filter(([to])=>to!==lead):r.out)});
     }
   };
   // run until the leader's world is quiet and everything has arrived
@@ -106,7 +108,8 @@ if(!isMainThread){
     }
     return all[0];
   };
-  const sent=async id=>(await peers.get(id).call('pack')).sent.bytes;
+  // bytes one player has sent another so far
+  const sent=async(id,to)=>(await peers.get(id).call('pack')).bytesTo[to]||0;
   const rate=(bytes,seconds)=>(bytes/1024/Math.max(seconds,0.1)).toFixed(1)+' KB/s';
   const report=[];
   let passed=0;
@@ -127,7 +130,7 @@ if(!isMainThread){
   });
 
   await step('a follower digs: everyone sees the hole, and only the digger gets the dirt',async()=>{
-    const before=await sent('A'),gone0=(await A.call('gone')).out.dirt||0;
+    const before=await sent('A','B'),gone0=(await A.call('gone')).out.dirt||0;
     let ticks=0;
     for(let k=0;k<20;k++){
       const x=0.5+(k%5)*0.22,z=-2.9-Math.floor(k/5)*0.22;
@@ -135,8 +138,8 @@ if(!isMainThread){
       await B.call('carve',{p:hit.p,c:hit.c});
       await tick(9);ticks+=9;   // about three swings a second
     }
-    report.push(['digging (leader to one follower)',rate(await sent('A')-before,ticks*DT)]);
-    report.push(['digging (the digger\'s own actions)',rate(await sent('B'),ticks*DT)]);
+    report.push(['digging (leader to one follower)',rate(await sent('A','B')-before,ticks*DT)]);
+    report.push(['digging (the digger\'s own actions)',rate(await sent('B','A'),ticks*DT)]);
     await settle();await same('dig');
     const gone=(await A.call('gone')).out.dirt-gone0,mine=(await B.call('pack')).supplies.dirt||0,theirs=(await A.call('pack')).supplies.dirt||0;
     assert.ok(gone>40,'something was dug ('+gone+')');
@@ -190,25 +193,56 @@ if(!isMainThread){
 
   let C;
   await step('a late joiner gets everything that has happened',async()=>{
-    const before=await sent('A');
     C=await spawn('C',[-2,3,5],[{Ag:2,S:1},{Ca:1,C:2},{Na:3,Fe:1,F:6}]);
     await tick(20);
     assert.ok(C.synced,'C has the world');
-    report.push(['joining snapshot',((await sent('A')-before)/1024).toFixed(1)+' KB once']);
+    report.push(['joining snapshot',(await sent('A','C')/1024).toFixed(1)+' KB once']);
     await same('late join');
+  });
+
+  await step('a fallen player watching a friend sees the edits too, and is not one of the diggers',async()=>{
+    const W=await spawn('W',[0,3,9]);
+    order.pop();watchers=['W'];
+    await tick(20);
+    assert.ok(W.synced,'the watcher has the world');
+    stand(B,1.9,-1.9);await tick(10);
+    const hit=await B.call('find',{x:1.9,z:-3});
+    await B.call('carve',{p:hit.p,c:hit.c});
+    await settle();await tick(10);
+    const a=await A.call('digest'),w=await W.call('digest');
+    assert.equal(w.hash,a.hash,'the watcher sees the same grid');
+    await W.call('carve',{p:hit.p,c:hit.c});await settle();
+    assert.equal((await A.call('digest')).hash,a.hash,'a watcher cannot dig');
+    watchers=[];await W.w.terminate();peers.delete('W');
+  });
+
+  await step('a leader that never answers (an older game): after a while each plays alone, and catches up when it does',async()=>{
+    deaf=true;
+    const D=await spawn('D',[0.6,3,-1.4]);
+    await tick(Math.ceil(9/DT));
+    let d=await D.call('digest');
+    assert.equal(d.mode,'follow');assert.ok(!D.synced);
+    const hit=await D.call('find',{x:0.4,z:-2.4}),before=d.hash;
+    await D.call('carve',{p:hit.p,c:hit.c});await tick(10);
+    assert.notEqual((await D.call('digest')).hash,before,'D can still dig on its own');
+    deaf=false;await tick(90);
+    assert.ok(D.synced,'and is brought up to date once heard');
+    await settle();await same('caught up');
+    order=order.filter(id=>id!=='D');await D.w.terminate();peers.delete('D');
   });
 
   await step('a tree set alight burns the same for everyone',async()=>{
     stand(B,-3.6,5.2);await tick(10);
-    const before=await sent('A'),wood0=(await A.call('digest')).census.wood;
+    const before=await sent('A','B'),wood0=(await A.call('digest')).census.wood;
     for(let k=0;k<5;k++){await B.call('fling',{from:[-3.6,4.3+k*0.25,4.7],v:[0,0.6,-3],name:'ember',n:14,fl:3,free:true});await tick(20)}
-    let peak=0,prev=before,ticks=0;
+    let peak=0,prev=before,ticks=100;   // the throwing took 100 ticks
+    prev=await sent('A','B');
     while(ticks<2400){
       await tick(60);ticks+=60;
-      const now=await sent('A');peak=Math.max(peak,(now-prev)/2/2);prev=now;   // two seconds, two listeners
+      const now=await sent('A','B');peak=Math.max(peak,(now-prev)/2);prev=now;   // over two seconds
       if(A.busy===0)break;
     }
-    report.push(['a big fire, per follower',rate((await sent('A')-before)/2,ticks*DT)+' average, '+(peak/1024).toFixed(1)+' KB/s over the worst 2 s']);
+    report.push(['a big fire, per follower',rate(await sent('A','B')-before,ticks*DT)+' average, '+(peak/1024).toFixed(1)+' KB/s over the worst 2 s']);
     await settle();
     const c=(await same('fire')).census;
     assert.ok(c.wood<wood0-60,`wood burned (${wood0} to ${c.wood})`);
@@ -216,7 +250,7 @@ if(!isMainThread){
 
   await step('a felled tree falls and lands the same for everyone, and its feller gets the credit',async()=>{
     stand(B,6.8,3.9);await tick(10);
-    const before=await sent('A');
+    const before=await sent('A','B');
     let fell=false,ticks=0;
     // chop across the trunk at knee height until it goes
     for(let k=0;k<60&&!fell;k++){
@@ -227,7 +261,7 @@ if(!isMainThread){
     }
     assert.ok(fell,'B sees it go');
     for(let k=0;k<400&&A.busy>0;k+=10){await tick(10);ticks+=10}
-    report.push(['a tree fall, per follower',rate((await sent('A')-before)/2,ticks*DT)]);
+    report.push(['a tree fall, per follower',rate(await sent('A','B')-before,ticks*DT)]);
     await settle();await same('felled');
     assert.ok((await B.call('pack')).achieved.includes('pixelTimber'),'Timber is B\'s');
     assert.ok(!(await A.call('pack')).achieved.includes('pixelTimber'),'not A\'s');
@@ -271,11 +305,10 @@ if(!isMainThread){
   });
 
   await step('someone who left comes back to the world as it is now',async()=>{
-    const before=await sent('B');
     const A2=await spawn('A',[0.9,3,-1.2]);
     await tick(20);
     assert.ok(A2.synced);
-    report.push(['joining snapshot after the fire and the felled tree',((await sent('B')-before)/1024).toFixed(1)+' KB once']);
+    report.push(['joining snapshot after the fire and the felled tree',(await sent('B','A')/1024).toFixed(1)+' KB once']);
     await settle();await same('rejoin');
   });
 

@@ -40,9 +40,14 @@ try{
   const run=async(n=30)=>{for(let i=0;i<n;i+=3){await Promise.all(pages.map(p=>p.evaluate(()=>tick(3))));await sleep(15)}};
   const A=await open();
   await until('A lobby',g=>g.hub.lobbyReady,[A]);
+  // a room built ahead while playing alone, at this player's own voxel size
+  const early=await A.evaluate(async()=>{const st=__game.ROOMS.preload('pixelWorld',123);await st?.ready;return st?.cur.vs});
   const code=await A.evaluate(()=>{document.getElementById('hostBtn').click();return __game.MP.code});
   const B=await open('&room='+code);
   await until('connection',g=>g.hub.lobbyReady&&g.MP.peers.size===1&&(g.MP.host||g.MP.hostId));
+  check(early===0.25&&await A.evaluate(()=>__game.ROOMS.preloadState('pixelWorld',123)==='')&&
+    await A.evaluate(async()=>{const st=__game.ROOMS.preload('pixelWorld',123);await st?.ready;return st?.cur.vs})===0.125,'a room built ahead before the game was shared is built again on the shared grid');
+  await A.evaluate(()=>__game.ROOMS.dropPreloads());
   await Promise.all(pages.map(p=>p.evaluate(()=>{__game.hub.place(0,-8.6,0,0);tick()})));
   await A.evaluate(()=>{window.dispatchEvent(new KeyboardEvent('keydown',{code:'KeyE',key:'e',bubbles:true}));window.dispatchEvent(new KeyboardEvent('keyup',{code:'KeyE',key:'e',bubbles:true}));
     document.getElementById('seedIn').value='PIXELS';document.getElementById('liftDestination').requestSubmit()});

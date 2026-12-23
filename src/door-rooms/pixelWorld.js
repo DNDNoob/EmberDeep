@@ -557,7 +557,6 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
         if(S.atShape){const way=left?'left':right?'right':up?'up':down?'down':null;if(way&&shaper.turn(way))o.snd('voxelPlace')}
         else if(S.atBench){const nav=(right||down?1:0)-(left||up?1:0);if(nav)S.pick=(S.pick+nav+RECIPES.length)%RECIPES.length}
         if(pressed&&facing({x:LAYOUT.exit.x,z:LAYOUT.exit.z},1.7,0.4)){
-          share.leave();
           finish({k:'leave',why:'pixelWorld',achieve:[...earned]});return;
         }
         const obj=held(),aim=pressed&&!at&&obj?S.aim():null;
@@ -614,7 +613,8 @@ function buildPixelWorld({group,scene,cam,o,A,finish,onClear,seed}){
     if(Number.isFinite(q.yw))S.yaw=q.yw;if(Number.isFinite(q.pt))S.pitch=q.pt;
     if(A.watching)watchLead=typeof q.vl==='string'?q.vl:null;
   };
-  onClear(()=>{for(const node of pieces.values())node.userData.drop();pieces.clear();chunks.dispose();bits.dispose();heap.children[0].dispose?.();scene.background=prevBg;scene.fog=prevFog});
+  // (share.leave first: whoever carries the world on gets the last of it, however I left)
+  onClear(()=>{share.leave();for(const node of pieces.values())node.userData.drop();pieces.clear();chunks.dispose();bits.dispose();heap.children[0].dispose?.();scene.background=prevBg;scene.fog=prevFog});
   return S;
 }
 
