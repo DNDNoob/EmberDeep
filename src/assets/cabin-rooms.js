@@ -7,6 +7,7 @@ import {HASH31,VNOISE3} from '../lib/glsl.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32,hashStr} from '../lib/rng.js';
 import {adaptPose} from '../lib/anim.js';
+import {drain} from '../sculpt.js';
 
 const P=(w,d,h,wall)=>({w,d,h,wall});
 export const CABIN_PROPS={
@@ -127,7 +128,8 @@ vec3 cbBump(vec3 pos,vec3 nrm,float h){
 }`;
 
 let MATS=null;
-function materials(){
+const materials=()=>MATS??drain(materialSteps());
+function* materialSteps(){
   if(MATS)return MATS;
   const surf=mats.painted({unique:true,roughness:.88,metalness:0});
   surf.onBeforeCompile=sh=>{
@@ -140,7 +142,8 @@ function materials(){
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\nnormal=cbBump(-vViewPosition,normal,cbH);');
   };
   surf.customProgramCacheKey=()=>'cabinSurf';
-  const map=paintAtlas();
+  const map=yield* paintAtlas();
+  if(MATS)return MATS;   // something needed them while this was still painting
   const art=mats.cloth({unique:true,map,vertexColors:true,alphaTest:.3,side:THREE.DoubleSide,roughness:.75,emissive:0xffffff,emissiveMap:map,emissiveIntensity:.06});
   const lit=mats.glow({unique:true,vertexColors:true});
   const haze=mats.glow({unique:true,vertexColors:true,transparent:true,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
@@ -150,7 +153,7 @@ function materials(){
 /* ---------------------------------------------------------------- painted atlas (1024 square) */
 const CELL={portrait:[0,0,512,832],web:[512,0,512,512],clock:[512,512,256,256],moon:[768,512,256,256],land:[0,832,320,192],
   face:[320,832,192,192],plan:[512,768,256,256],kid:[768,768,256,256]};
-function paintAtlas(){
+function* paintAtlas(){
   const cv=document.createElement('canvas');cv.width=cv.height=1024;
   const g=cv.getContext('2d'),R=mulberry32(77);
   const oval=(x,y,rx,ry,fill,rot=0)=>{g.fillStyle=fill;g.beginPath();g.ellipse(x,y,rx,ry,rot,0,TAU);g.fill()};
@@ -160,6 +163,7 @@ function paintAtlas(){
   const brush=(x0,y0,w,h,n,a)=>{for(let i=0;i<n;i++){const x=x0+R()*w,y=y0+R()*h,l=4+R()*14;line([[x,y],[x+(R()-.5)*5,y+l]],R()<.5?`rgba(255,230,190,${a})`:`rgba(0,0,0,${a*1.6})`,1+R()*3)}};
   const inCell=(c,fn)=>{g.save();g.beginPath();g.rect(...c);g.clip();g.translate(c[0],c[1]);fn(c[2],c[3]);g.restore()};
   // the old hunter: stiff, gray, looking straight out
+  yield;
   inCell(CELL.portrait,(w,h)=>{
     let gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#3a3320');gr.addColorStop(.55,'#262415');gr.addColorStop(1,'#120f0a');g.fillStyle=gr;g.fillRect(0,0,w,h);
     soft(256,230,330,'128,104,58',.55);
@@ -193,6 +197,7 @@ function paintAtlas(){
     gr=g.createRadialGradient(256,330,200,256,400,560);gr.addColorStop(0,'rgba(0,0,0,0)');gr.addColorStop(1,'rgba(8,4,0,.8)');g.fillStyle=gr;g.fillRect(0,0,w,h);
   });
   // a corner web: transparent ground, strands from the top left corner
+  yield;
   inCell(CELL.web,(w,h)=>{
     const spokes=9,pt=(i,r)=>{const a=i/(spokes-1)*Math.PI/2;return [6+Math.cos(a)*r,6+Math.sin(a)*r]};
     for(let i=0;i<spokes;i++)line([pt(i,0),pt(i,430+R()*70)],'rgba(196,190,178,.95)',3);
@@ -200,36 +205,42 @@ function paintAtlas(){
       g.strokeStyle='rgba(188,182,170,.85)';g.lineWidth=2.2;g.beginPath();g.moveTo(...a);g.quadraticCurveTo(...m,...b);g.stroke()}
     for(let i=0;i<60;i++)oval(...pt(R()*8,40+R()*340),1+R()*3,1+R()*3,'rgba(150,140,125,.9)');
   });
+  yield;
   inCell(CELL.clock,()=>{
     oval(128,128,126,126,'#6e5526');oval(128,128,112,112,'#d8cba6');soft(128,128,112,'120,90,40',.25);
     g.fillStyle='#231a10';g.font='bold 22px serif';g.textAlign='center';g.textBaseline='middle';
     'XII,I,II,III,IV,V,VI,VII,VIII,IX,X,XI'.split(',').forEach((s,i)=>{const a=i/12*TAU;g.fillText(s,128+Math.sin(a)*88,128-Math.cos(a)*88)});
     line([[128,128],[128,56]],'#140d08',5);line([[128,128],[82,108]],'#140d08',8);oval(128,128,9,9,'#3a2a12');
   });
+  yield;
   inCell(CELL.moon,()=>{
     soft(128,128,126,'240,220,150',.35);g.fillStyle='#e8d68e';g.beginPath();g.arc(128,128,92,.55,TAU-.55+Math.PI*.0);g.fill();
     g.globalCompositeOperation='destination-out';oval(178,112,76,76,'#000');g.globalCompositeOperation='source-over';
     oval(74,106,7,10,'#2a2418');line([[56,160],[78,172],[104,164]],'#2a2418',4);oval(62,142,12,8,'rgba(190,90,80,.55)');
     brush(30,30,90,200,200,.08);
   });
+  yield;
   inCell(CELL.land,(w,h)=>{
     const gr=g.createLinearGradient(0,0,0,h);gr.addColorStop(0,'#59624f');gr.addColorStop(.55,'#8a7a4e');gr.addColorStop(1,'#241d12');g.fillStyle=gr;g.fillRect(0,0,w,h);
     poly([[0,130],[70,70],[130,115],[210,52],[320,125],[320,192],[0,192]],'#38402f');
     for(let i=0;i<60;i++){const x=R()*w,b=130+R()*55;poly([[x-9,b],[x,b-26-R()*30],[x+9,b]],'#161c10')}
     poly([[150,150],[150,124],[168,108],[188,124],[188,150]],'#2a1a10');g.fillStyle='#e0a040';g.fillRect(162,128,9,9);brush(0,0,w,h,500,.06);
   });
+  yield;
   inCell(CELL.face,()=>{
     g.fillStyle='#8c7a58';g.fillRect(0,0,192,192);soft(96,80,110,'220,200,160',.7);
     for(const [x,s] of [[58,1],[134,.82]]){poly([[x-46*s,192],[x-28*s,120],[x+28*s,120],[x+46*s,192]],'#261d14');oval(x,88,24*s,31*s,'#a89070');oval(x,66,27*s,15*s,'#3a2c1c');
       for(const d of [-9,9])oval(x+d*s,86,3,3.5,'#140e08');line([[x-8,104],[x+8,104]],'#3a2414',2)}
     brush(0,0,192,192,250,.07);
   });
+  yield;
   inCell(CELL.plan,()=>{   // an old hand-drawn map of the wood
     g.fillStyle='#b6a272';g.fillRect(0,0,256,256);soft(70,60,120,'90,60,20',.3);soft(200,200,110,'90,60,20',.4);
     let y=30;line(Array.from({length:12},(_,i)=>[i*24,y+=(R()-.35)*40]),'#5a3a20',5);
     for(let i=0;i<70;i++){const x=12+R()*232,v=12+R()*232;line([[x-5,v+5],[x,v-7],[x+5,v+5]],'#44502c',2)}
     line([[140,120],[164,144]],'#7a1a10',6);line([[164,120],[140,144]],'#7a1a10',6);brush(0,0,256,256,300,.05);
   });
+  yield;
   inCell(CELL.kid,()=>{
     g.fillStyle='#c9c0a4';g.fillRect(0,0,256,256);
     line([[40,200],[40,130],[78,95],[116,130],[116,200],[40,200]],'#7a2a20',6);
@@ -1413,7 +1424,10 @@ const DRESS={
   },
 };
 
-export function cabinRoomModel(room,{openings=[],low=false}={}){
+// the shared materials and painted atlas, worth a slice of their own before the first room
+export const warmCabinRooms=materialSteps;
+export const cabinRoomModel=(room,opts)=>drain(cabinRoomSteps(room,opts));
+export function* cabinRoomSteps(room,{openings=[],low=false}={}){
   const r={y:0,h:3,decoys:[],props:[],...room},style=ROOM[r.kind]||ROOM.parlor,group=new THREE.Group();
   const B=new Bag(),R=mulberry32(hashStr('cabin:'+r.kind+':'+(r.id??0))),frames=wallFrames(r);
   const sides=r.kind==='parlor'?['n','e','w']:['n','e','w','s'];
@@ -1427,7 +1441,9 @@ export function cabinRoomModel(room,{openings=[],low=false}={}){
     if(floorHoles.some(h=>mx>h.x0&&mx<h.x1&&mz>h.z0&&mz<h.z1))continue;
     B.quad([a,r.y,c],[a,r.y,d],[b,r.y,d],[b,r.y,c],style.floor[1],style.floor[0],'surf',0,[shade(a,c),shade(a,d),shade(b,d),shade(b,c)]);
   }
+  yield;
   for(const s of sides)buildWall(B,r,s,frames[s],openings,style);
+  yield;
   // ceiling and beams
   const top=r.y+r.h,W=r.x1-r.x0,D=r.z1-r.z0,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,alongX=W<=D;
   B.quad([r.x0,top,r.z0],[r.x1,top,r.z0],[r.x1,top,r.z1],[r.x0,top,r.z1],style.ceil[1],style.ceil[0],'surf',0,[.7,.7,.7,.7]);
@@ -1457,8 +1473,10 @@ export function cabinRoomModel(room,{openings=[],low=false}={}){
       (r.decoys=[...r.decoys,{x:r.x0,z:-5.3}])}
     for(const [side,x,ry] of [['w',r.x0,Math.PI/2],['e',r.x1,-Math.PI/2]])if(!busy(side,-3.6,1.25)){B.at(x,r.y,-3.6,ry,()=>shutterWindow(B));r.decoys=[...r.decoys,{x,z:-3.6}]}
   }
+  yield;
   const dresser=allocator(r,frames,openings,sides);
   if(!low)DRESS[r.kind]?.(B,dresser,r,R,frames,openings);
+  yield;
   // flat dressing on the floor
   if(r.kind==='parlor'||r.kind==='trophy'||r.kind==='bedroom'||r.kind==='nursery'){
     const x=cx,z=cz,y=r.y;
@@ -1480,7 +1498,9 @@ export function cabinRoomModel(room,{openings=[],low=false}={}){
     }
   }
   if(r.kind==='cellar')for(let i=0;i<40;i++){const x=lerp(r.x0+.15,r.x1-.15,R()),z=lerp(r.z0+.15,r.z1-.15,R());B.ball(x,r.y+.01,z,.03+R()*.07,.015+R()*.03,.03+R()*.06,0x5e574a,STONE,[0,R()*6,0])}
+  yield;
   B.group(group);
+  yield;
   // oil lamps hanging on chains, one per light
   const lamps=(r.lights?.length?r.lights:[[cx,r.y+2.35,cz]]).map(([x,y,z])=>[x,clamp(y,r.y+2.05,top-.3),z]);
   const hung=part(group,b=>{for(const [x,y,z] of lamps){

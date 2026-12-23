@@ -234,6 +234,9 @@ to. A room declares which actions it uses (through `roomInput()` and
 - The still wood is ordinary walking. The first pool appears after walking
   1,000 feet and gives one glimpse of the way back. Look into a different
   pool to pin the door, then walk back through it.
+  Later walks grow a log cabin (`src/stillwood-cabin.js`, house plan in
+  `src/stillwood-cabin-plan.js`) that becomes a locked-in chase through secret
+  passages; its shared state travels as the room's `ci`, `cl` and `ch` events.
 - The Neon Run is a seated ride. The cart moves by itself; look with the mouse,
   right stick or drag, and use Interact (E, click, X, Fire) to shoot, held to
   keep firing. At the prize counter, Interact steps you out through the exit.

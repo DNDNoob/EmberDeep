@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import * as mats from '../lib/materials.js';
 import {adaptPose} from '../lib/anim.js';
 import {TAU} from '../lib/math.js';
+import {mergeStatic} from '../lib/batch.js';
+import {drain} from '../sculpt.js';
 export {sdfBirdModel} from './sdf-bird.js';
 export {sdfRaccoonModel} from './sdf-raccoon.js';
 
@@ -696,7 +698,8 @@ export function glowbellModel(){
 
 // ---- the Rootwalker (Still Wood, Mob Archive): a walking stump of bark and moss that wakes, stalks and strikes. Moved here from
 // src/stillwood-rootwalker.js (its behavior stays there) now that the Mob Archive builds it too. pose(time,pace,strike,awake) or the options form.
-function rootwalkerBark(){
+let barkPixels=null;   // painted once, whichever walker asks first
+function paintBark(){
   const width=256,height=384,color=new Uint8Array(width*height*4),heightMap=new Uint8Array(color.length);
   for(let row=0;row<height;row++){
     const y=row/height;
@@ -721,6 +724,10 @@ function rootwalkerBark(){
       heightMap[i+3]=255;
     }
   }
+  return {width,height,color,heightMap};
+}
+function rootwalkerBark(){
+  const {width,height,color,heightMap}=barkPixels??=paintBark();
   return [color,heightMap].map(pixels=>{
     const map=new THREE.DataTexture(pixels,width,height);
     map.wrapS=THREE.RepeatWrapping;
@@ -730,7 +737,9 @@ function rootwalkerBark(){
   });
 }
 
-export function rootwalkerModel(){
+export const rootwalkerModel=()=>drain(rootwalkerSteps());
+// the same model a piece at a time (one next() per idle slice)
+export function* rootwalkerSteps(){
   const root=new THREE.Group(),chest=new THREE.Group(),base=new THREE.Group(),legs=[],arms=[],eyes=[];
   const crown=new THREE.Group(),facePivot=new THREE.Group(),face=new THREE.Group(),growthRings=new THREE.Group();
   root.add(chest,base);
@@ -738,6 +747,7 @@ export function rootwalkerModel(){
   crown.position.y=3.18;
   facePivot.position.z=0.33;face.position.z=-0.33;
   const [grain,relief]=rootwalkerBark();
+  yield;
   const bark=new THREE.MeshStandardMaterial({color:0x695643,map:grain,bumpMap:relief,bumpScale:0.072,
     emissive:0x594735,emissiveMap:grain,emissiveIntensity:0.15,roughness:0.98});
   const split=new THREE.MeshStandardMaterial({color:0xb29a72,map:grain,bumpMap:relief,bumpScale:0.033,
@@ -881,6 +891,7 @@ export function rootwalkerModel(){
       fronds(crown,cx,cy+s*0.28,cz,s*1.22,6,a,true,crownLeaves);
     }
   }
+  yield;
   instances(crown,orb,crownTufts);
   plantFronds(crown,crownLeaves);
   bentRoot(base,[[0.03,-0.13,-0.05],[-0.07,0.52,0.04],[0.045,1.03,0.005],[0.015,1.55,0],[0.02,1.73,0]],0.46,0.29);
@@ -888,6 +899,7 @@ export function rootwalkerModel(){
     const a=i*2.4,w=0.62+0.22*Math.sin(i*8.1),x=Math.cos(a)*w,z=Math.sin(a)*w;
     bentRoot(base,[[x*0.14,0.61,z*0.14],[x*0.49,0.17,z*0.49],[x,0.02,z],[x*1.17,-0.11,z*1.17]],0.14,0.008);
   }
+  yield;
   const knot=chunk(chest,bark,0.095,2.34,0.365,0.19,0.25,0.072);
   knot.rotation.z=-0.28;
   chunk(chest,bark,0.098,2.33,0.421,0.134,0.185,0.029).rotation.z=-0.29;
@@ -920,6 +932,7 @@ export function rootwalkerModel(){
     limb(chest,vine[i],vine[i+1],0.019,0.015,mossShade);
     chunk(chest,moss,vine[i][0]-0.032,vine[i][1]-0.06,vine[i][2]+0.022,0.058,0.031,0.014).rotation.z=i%2?0.7:-0.8;
   }
+  yield;
   for(const side of [-1,1]){
     const eye=-0.1+side*0.092,eyeY=3.051+side*0.011;
     const socket=chunk(face,hollow,eye,eyeY,0.596,0.065,0.041,0.025);
@@ -934,6 +947,7 @@ export function rootwalkerModel(){
       limb(chest,[x*0.4,1.63,0.16],[x,2.58+0.055*i,0.35-0.05*i],0.027+i*0.014,0.027,split);
       chunk(chest,moss,x,2.51+Math.sin(i+side)*0.24,-0.025,0.11,0.1,0.12);
     }
+    yield;
     const arm=new THREE.Group();
     arm.position.set(side*0.50,2.47,0.12);chest.add(arm);arms.push(arm);
     bentRoot(arm,[[0,0,0],[side*0.14,-0.19,0.03],[side*0.34,-0.55,-0.04],[side*0.29,-0.84,0.10],[side*0.38,-1.18,0.25]],0.185,0.079,bark);
@@ -956,7 +970,10 @@ export function rootwalkerModel(){
     mossPatch(leg,side*0.20,-0.76,0.23,0.12);
     for(let i=0;i<3;i++)limb(leg,[side*0.20,-1.29,-0.09],[side*(0.08+i*0.13),-1.39,0.24-i*0.065],0.075,0.012);
   }
-  root.userData.pose=(time,pace=0.3,strike=0,awake=1)=>{
+  yield;
+  mergeStatic(root,new Set(eyes.flatMap(e=>[e.socket,e.pupil])));
+  // stoop 0..1 leans it forward from the hips, head low and arms reaching, to get about indoors (0 is the forest look)
+  root.userData.pose=(time,pace=0.3,strike=0,awake=1,stoop=0)=>{
     const gait=time*TAU,smooth=THREE.MathUtils.smoothstep;
     const stir=smooth(awake,0,0.40),boughs=smooth(awake,0.10,0.84),sight=smooth(awake,0.32,0.72),rise=smooth(awake,0.52,1);
     const peel=Math.sin(rise*Math.PI);
@@ -978,7 +995,16 @@ export function rootwalkerModel(){
       const {socket,pupil}=eyes[i];
       socket.visible=pupil.visible=sight>0.02;
       socket.scale.y=0.041*sight;pupil.scale.y=0.014*sight;
+      arms[i].rotation.x-=stoop*(1.45+0.18*side*Math.sin(gait));
+      arms[i].rotation.z+=side*stoop*0.14;
     }
+    const lean=stoop*Math.max(0.55,0.9-Math.max(0,strike)*0.3);   // a blow already pitches it forward
+    chest.rotation.x+=lean;
+    chest.position.y+=1.43*(1-Math.cos(lean))-stoop*0.12;
+    chest.position.z=-1.43*Math.sin(lean);
+    crown.scale.multiplyScalar(1-stoop*0.52);
+    crown.position.y=3.18-stoop*0.34;crown.position.z=-stoop*0.2;   // the face stays clear of the boughs
+    facePivot.rotation.x=-stoop*0.9*(lean+strike*0.31);   // and keeps looking ahead
     core.emissiveIntensity=sight*(0.63+pace*0.53+strike*0.7);
   };
   root.userData.dispose=()=>{
@@ -992,7 +1018,7 @@ export function rootwalkerModel(){
     for(const m of [bark,split,moss,mossShade,leafMoss,leafShade,crownLeaf,twig,hollow,fungus,core])m.dispose();
     root.removeFromParent();
   };
-  return adaptPose(root,['pace','strike','awake']);   // pose(time,pace,strike,awake) or pose(time,{pace,strike,awake})
+  return adaptPose(root,['pace','strike','awake','stoop']);   // pose(time,pace,strike,awake,stoop) or pose(time,{pace,strike,awake,stoop})
 }
 
 // ---- Obera II jungle wildlife: prismwing (bird) and grazer (sailback / lanternback) ----

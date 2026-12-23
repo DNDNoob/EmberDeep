@@ -6,6 +6,7 @@ import {mulberry32} from '../lib/rng.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {HASH31,VNOISE3} from '../lib/glsl.js';
 import {painted,glow as basic} from '../lib/materials.js';
+import {drain} from '../sculpt.js';
 
 export const CABIN={w:9.0,d:7.6,wall:0.32,wallH:3.0,ridge:6.2,doorX:-1.3,doorW:1.4,doorH:2.3,porchD:2.6,stepsD:1.8,stepsW:2.2};
 
@@ -123,22 +124,27 @@ function Buf(rand){
       idx.push(rows[2][i],rows[2][j],t);
     }
   }
+  function shadeAll(bake,from,to){
+    for(let i=from*F;i<to*F;i+=F){
+      const r=bake(d[i],d[i+1],d[i+2],d[i+3],d[i+4],d[i+5],d[i+12]);
+      d[i+6]*=r[0];d[i+7]*=r[0];d[i+8]*=r[0];d[i+13]=Math.max(d[i+13],r[1]);
+    }
+  }
+  // the same baking a slice at a time, for a big buffer; geometry() without `bake` then only packs it
+  function* shadeSteps(bake){for(let i=0;i<count;i+=4000){shadeAll(bake,i,Math.min(count,i+4000));yield}}
   function geometry(bake){
     const g=new THREE.BufferGeometry(),part=(at,n)=>{
       const a=new Float32Array(count*n);
       for(let i=0,j=at,k=0;i<count;i++,j+=F)for(let c=0;c<n;c++)a[k++]=d[j+c];
       return new THREE.BufferAttribute(a,n);
     };
-    if(bake)for(let i=0;i<count*F;i+=F){
-      const r=bake(d[i],d[i+1],d[i+2],d[i+3],d[i+4],d[i+5],d[i+12]);
-      d[i+6]*=r[0];d[i+7]*=r[0];d[i+8]*=r[0];d[i+13]=Math.max(d[i+13],r[1]);
-    }
+    if(bake)shadeAll(bake,0,count);
     g.setAttribute('position',part(0,3));g.setAttribute('normal',part(3,3));g.setAttribute('color',part(6,3));
     g.setAttribute('aTex',part(9,4));g.setAttribute('aMoss',part(13,1));g.setAttribute('aP',part(0,3));
     g.setIndex(idx);
     return g;
   }
-  return {poly,obox,box,beam,log,stone,geometry,shade,pick,rand,count:()=>count};
+  return {poly,obox,box,beam,log,stone,geometry,shadeSteps,shade,pick,rand,count:()=>count};
 }
 
 /* ---------------- shader ---------------- */
@@ -268,7 +274,9 @@ function puffs(count,hex){
 }
 
 /* ---------------- the cabin ---------------- */
-export function logCabinModel({low=false,seed=0,rise=0.6}={}){
+// built in one go by logCabinModel, or a piece at a time (one next() per idle slice) from logCabinSteps
+export const logCabinModel=opts=>drain(logCabinSteps(opts));
+export function* logCabinSteps({low=false,seed=0,rise=0.6}={}){
   const rand=mulberry32((seed*2654435761>>>0)+91);
   const out=Buf(rand),front=Buf(rand),door=Buf(rand),bar=Buf(rand);
   const jit=a=>(rand()-0.5)*2*a;
@@ -305,6 +313,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
   front.box(0,3.04,-0.16,C.w-0.3,0.12,0.26,0x5e452e,PLANK);
   out.box(0,3.04,-D+0.16,C.w-0.3,0.12,0.26,0x5e452e,PLANK);
 
+  yield;
   /* ---- door frame ---- */
   const dl=DX-C.doorW/2,dr=DX+C.doorW/2;
   for(const [x,sx] of [[dl-0.09,-1],[dr+0.09,1]]){
@@ -314,6 +323,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
   front.box(DX,C.doorH+0.12,-0.14,C.doorW+0.56,0.24,0.46,0x4f3722,PLANK);
   front.box(DX,-0.02,-0.1,C.doorW+0.02,0.06,0.56,0x55402c,PLANK,{k:0.9});
 
+  yield;
   /* ---- windows ---- */
   // frame, warm panes and mullions; `n` points out of the wall, `u` runs along it
   function windowAt(buf,c,u,n){
@@ -340,6 +350,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
   for(const x of WIN.front)windowAt(front,v3(x,0,-0.16),v3(1,0,0),v3(0,0,1));
   for(const s of [-1,1])windowAt(out,v3(s*(W-0.16),0,WIN.sideZ),v3(0,0,-s),v3(s,0,0));
 
+  yield;
   /* ---- shutters: leaves stored shut, swung on the CPU when `shut` changes ---- */
   function shutterSet(windows,inner){
     const buf=Buf(rand),parts=[];
@@ -369,6 +380,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
   const winFrames=[...WIN.front.map(x=>({c:v3(x,0,-0.16),u:v3(1,0,0),n:v3(0,0,1)})),...[-1,1].map(s=>({c:v3(s*(W-0.16),0,WIN.sideZ),u:v3(0,0,-s),n:v3(s,0,0)}))];
   const shutOut=shutterSet(winFrames,false),shutIn=shutterSet(winFrames.slice(0,2),true);
 
+  yield;
   /* ---- front door (cabin coords; its group pivots at the hinge) ---- */
   const HZ=-0.27,DZ=-0.215;
   {
@@ -399,6 +411,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     }
   }
 
+  yield;
   /* ---- roof ---- */
   const RX=W+0.42,ridgeZ=-D/2,slope=(C.ridge-3.15)/(D/2),EAVE=0.36;
   const sag=(x,v)=>-0.13*Math.cos(clamp(x/RX,-1,1)*Math.PI/2)*(0.25+0.75*v)-0.025*Math.sin(x*2.3+seed)*v;
@@ -447,7 +460,9 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
   const eaveMoss=side=>(v,x)=>smoothstep(0.5,0,v)*(side<0?0.6:0.4)+0.14+0.32*Math.max(0,Math.sin(x*1.3+side*2+seed)+0.4*Math.sin(x*3.7+side))*(1-v);
   const slopeLen=Math.hypot(D/2+EAVE,(D/2+EAVE)*slope);
   shakes((x,v,l)=>roofAt(1,x,v,l),-RX,RX,slopeLen,{moss:eaveMoss(1),valley:0.2});
+  yield;
   shakes((x,v,l)=>roofAt(-1,x,v,l),-RX,RX,slopeLen,{moss:eaveMoss(-1),flip:true});
+  yield;
   shakes(porchAt,-W-0.22,W+0.22,PZ,{moss:(v,x)=>0.14+smoothstep(0.4,0,v)*0.2+smoothstep(0.6,1,v)*0.4+0.14*Math.sin(x*2.1+seed),valley:0.25});
   for(let i=0;i<(low?6:11);i++){
     const x=lerp(-W+0.1,W-0.1,i/(low?5:10));
@@ -477,6 +492,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     for(const s of [-1,1])out.log(v3(x-Math.sign(x)*0.12,C.ridge-0.3+sag(x,1),ridgeZ+s*0.34),v3(x+Math.sign(x)*0.05,C.ridge-0.3+sag(x,1),ridgeZ+s*0.34),0.07,{n:N-2,segs:1});
   }
 
+  yield;
   /* ---- gables: board and batten with a round attic window ---- */
   for(const s of [-1,1]){
     const X=s*(W-0.16),y0=3.05,top=z=>Math.max(y0,C.ridge-Math.abs(z-ridgeZ)*slope-0.11+sag(X,1-Math.abs(z-ridgeZ)/(D/2+EAVE)));
@@ -499,6 +515,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     out.box(cx+s*0.03,cy,ridgeZ,0.035,0.68,0.045,0x3c2a19,PLANK);out.box(cx+s*0.032,cy,ridgeZ,0.033,0.045,0.68,0x3c2a19,PLANK);
   }
 
+  yield;
   /* ---- porch ---- */
   {
     const n=low?26:40,pw=C.w/n;
@@ -546,6 +563,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     for(const s of [-1,1])out.beam(v3(DX+s*(sw/2+0.05),-0.27,P-0.02),v3(DX+s*(sw/2+0.05),ground-0.25,P+C.stepsD-0.02),0.09,0.24,0x5a442e,PLANK,{m:0.3});
   }
 
+  yield;
   /* ---- stone foundation ---- */
   {
     const deep=Math.min(2.1,rise+0.42),big=Math.max(1,Math.sqrt(deep)),courses=Math.ceil((deep-0.1)/((low?0.44:0.27)*big)),ch=(deep-0.1)/courses;
@@ -575,6 +593,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     face(v3(W,0,-D+0.05),v3(-W,0,-D+0.05),v3(0,0,-1),-0.13);
   }
 
+  yield;
   /* ---- chimney on the -x wall ---- */
   const CZ=-5.3,CTOP=6.55;
   {
@@ -605,6 +624,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     out.box(x,CTOP+0.11,CZ,0.3,0.06,0.4,0x14100c,MORTAR);
   }
 
+  yield;
   /* ---- signs of life ---- */
   // antlers over the door
   {
@@ -657,6 +677,7 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     for(const [y,r] of [[0.11,0.297],[0.34,0.322],[0.6,0.304]])out.log(v3(-3.75,y,0.55),v3(-3.75,y+0.045,0.55),r,{n:12,segs:1,caps:'',mode:IRON,hex:0x3a352f,rough:0,bend:0,groove:0});
   }
 
+  yield;
   /* ---- baked shade and damp ---- */
   const bake=(x,y,z,nx,ny,nz,mode)=>{
     if(mode===GLOW)return [1,0];
@@ -680,13 +701,18 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
     return [k,m];
   };
 
+  yield;
   /* ---- assembly ---- */
   const group=new THREE.Group(),mat=surfaceMaterial(),geos=[];
-  const mesh=(buf,name,parent=group)=>{const g=buf.geometry(bake),o=new THREE.Mesh(g,mat);o.name=name;o.castShadow=o.receiveShadow=true;geos.push(g);parent.add(o);return o};
-  const outer=mesh(out,'cabin-outer');mesh(front,'cabin-front');
+  const mesh=(buf,name,parent=group,baked=false)=>{const g=buf.geometry(baked?null:bake),o=new THREE.Mesh(g,mat);o.name=name;o.castShadow=o.receiveShadow=true;geos.push(g);parent.add(o);return o};
+  yield* out.shadeSteps(bake);
+  const outer=mesh(out,'cabin-outer',group,true);
+  yield* front.shadeSteps(bake);
+  mesh(front,'cabin-front',group,true);yield;
   const hinge=new THREE.Group();hinge.position.set(dl,0,HZ);group.add(hinge);
   const doorMesh=mesh(door,'cabin-door',hinge);doorMesh.position.set(-dl,0,-HZ);
   const barMesh=mesh(bar,'cabin-bar');
+  yield;
 
   const shutter=({buf,parts},name)=>{
     const o=mesh(buf,name),p=o.geometry.attributes.position,n=o.geometry.attributes.normal;
@@ -710,7 +736,9 @@ export function logCabinModel({low=false,seed=0,rise=0.6}={}){
       p.needsUpdate=n.needsUpdate=true;
     }};
   };
-  const outShut=shutter(shutOut,'cabin-shutters'),inShut=shutter(shutIn,'cabin-shutters-inner');
+  const outShut=shutter(shutOut,'cabin-shutters');
+  yield;
+  const inShut=shutter(shutIn,'cabin-shutters-inner');
 
   const smokeN=low?9:18,dustN=low?8:18,smoke=puffs(smokeN,0x989e9b),dust=puffs(dustN,0x67563f);
   group.add(smoke.mesh,dust.mesh);

@@ -115,7 +115,7 @@ function flood(plan,space,state){
   }
   return reached;
 }
-for(let s=0;s<SEEDS;s+=12){
+for(let s=0;s<SEEDS;s++){
   const plan=plans[s],space=spaces[s],all=new Set(plan.links.map(l=>l.id));
   assert.equal(flood(plan,space,{open:all}).size,plan.rooms.length,'seed '+s+' every room reachable');
   assert.deepEqual([...flood(plan,space,{open:new Set()})],[0],'seed '+s+' shut passages hold');
@@ -129,10 +129,29 @@ for(let s=0;s<SEEDS;s+=12){
   }
 }
 
+/* ---- a way 1.1 m wide (the beast's) between every opening of every room, with every passage shut */
+for(const [seed,plan] of plans.entries()){
+  const space=spaces[seed],shut=createCabinState(),D={bookcase:.3,clock:.3,wardrobe:.62,painting:.18,fireplace:.55,panel:.14,trapdoor:TRAPDOOR.front};
+  const out=(side,x,z,o)=>side==='n'?{x,z:z+o}:side==='s'?{x,z:z-o}:side==='w'?{x:x+o,z}:{x:x-o,z};
+  for(const r of plan.rooms){
+    const stands=[];
+    for(const l of plan.links){
+      if(l.a===r.id)stands.push(out(l.side,l.x,l.z,D[l.type]+.65));
+      if(l.b===r.id)stands.push(out(l.far.side,l.far.x,l.far.z,.75));
+    }
+    if(plan.exit.room===r.id)stands.push(out(plan.exit.side,plan.exit.x,plan.exit.z,HATCH.front+.7));
+    if(!r.id)stands.push({x:CABIN.doorX,z:-1.2});
+    for(const to of stands.slice(1)){
+      const way=space.path(stands[0],to,shut,BEAST),end=way?.[way.length-1];
+      assert.ok(end&&Math.hypot(end.x-to.x,end.z-to.z)<.3,`seed ${seed}: no 1.1 m way across the ${r.kind}`);
+    }
+  }
+}
+
 /* ---- the bots walk with the game's own movement */
 const EYE=1.6,DT=1/30;
-function player(plan,space,state){
-  const W=createRoomWalker({eye:EYE,x:CABIN.doorX,z:-1.2,snap:.25,
+function player(plan,space,state,speed=1){
+  const W=createRoomWalker({eye:EYE,x:CABIN.doorX,z:-1.2,snap:.25,speedMul:()=>speed,
     collide:b=>space.push(b,state),groundAt:(x,z)=>space.ground(x,z,W.b.y,state),canStand:b=>space.canStand(b),
     ceilingAt:(x,z)=>space.ceiling(x,z,W.b.y)-1.8});
   return W;
@@ -159,7 +178,7 @@ function pressSpot(plan,space,state,l,from){
   }
 }
 // delay: seconds spent in each room. stop: stand still after entering this many rooms.
-function run(seed,{delay=7,stop=Infinity,until=240,mode='walk'}={}){
+function run(seed,{delay=7,stop=Infinity,until=240}={}){
   const plan=plans[seed],space=spaces[seed],state=createCabinState(),W=player(plan,space,state),hunt=createHunt(plan,seed);
   const way=route(plan.links,0,plan.rooms.length-1),out={hits:[],escaped:false,enter:[],closest:99,events:new Set(),open:0};
   let room=0,step=0,since=0,plan2=null,swung=false,presses=0,target=null;
@@ -197,7 +216,7 @@ function run(seed,{delay=7,stop=Infinity,until=240,mode='walk'}={}){
           const front=wall(side,inHere.x,inHere.z,l.type==='trapdoor'&&room===l.a?TRAPDOOR.front+.4:.9);
           const inLink=space.link(b.x,b.z,b.y)===link;
           via=inLink||here===next?[goal]:[...(space.path(b,front,state,BODY)||[front]),goal];
-        }else via=space.path(b,goal,state,BODY)||[goal];
+        }else via=[...(space.path(b,goal,state,BODY)||[]),goal];
         target=via;target.passing=passing;
       }
       if(target.length>1&&Math.hypot(target[0].x-b.x,target[0].z-b.z)<.12)target.shift();
@@ -227,7 +246,7 @@ function run(seed,{delay=7,stop=Infinity,until=240,mode='walk'}={}){
 }
 
 const walkers=[];
-for(let s=0;s<SEEDS;s+=5){
+for(let s=0;s<SEEDS;s++){
   const r=run(s,{delay:7});
   assert.ok(r.escaped,`seed ${s}: the 7 s walker did not get out (${JSON.stringify({...r,events:[...r.events]})})`);
   assert.equal(r.hits.length,0,`seed ${s}: the 7 s walker was struck at ${r.hits}`);
@@ -236,7 +255,7 @@ for(let s=0;s<SEEDS;s+=5){
 for(const k of ['slam','pound','breach','roar','step','smash','broke'])assert.ok(walkers.some(r=>r.events.has(k)),k);
 
 const still=[[],[],[],[]];
-for(let s=0;s<SEEDS;s+=6)for(const stop of [0,1,2,3]){
+for(let s=0;s<SEEDS;s++)for(const stop of [0,1,2,3]){
   const r=run(s,{delay:6,stop,until:80});
   assert.ok(r.hits.length>=2,`seed ${s} stop ${stop}: standing still should get you struck (${r.hits})`);
   for(let i=1;i<r.hits.length;i++)assert.ok(r.hits[i]-r.hits[i-1]>=4,`seed ${s}: struck twice in ${r.hits[i]-r.hits[i-1]}`);
@@ -248,7 +267,7 @@ for(const [i,list] of still.entries())assert.ok(stat(list).max<=16,`standing sti
 
 /* ---- random walks, slides and sprints never stick, escape the house or tunnel */
 let wedged=0;
-for(let s=0;s<200;s++){
+for(let s=0;s<SEEDS;s++){
   const plan=plans[s],space=spaces[s],R=mulberry32(s+1),state=createCabinState();
   for(const l of plan.links)if(R()<.75)openLink(state,l.id);
   const W=player(plan,space,state),b=W.b;
@@ -259,7 +278,8 @@ for(let s=0;s<200;s++){
     assert.ok(space.room(b.x,b.z)>=0||space.link(b.x,b.z,b.y)>=0,`walk ${s}: out of the house at ${b.x},${b.z}`);
     const copy={x:b.x,z:b.z,crouched:b.crouched};
     assert.ok(!space.push(copy,state),`walk ${s}: not at rest where push left it`);
-    assert.ok(Math.hypot(b.x-at.x,b.z-at.z)<=.5,`walk ${s}: jumped ${Math.hypot(b.x-at.x,b.z-at.z)}`);
+    // a step is at most 0.53 m, and being pushed out of a corner can move it that far again: never further
+    assert.ok(Math.hypot(b.x-at.x,b.z-at.z)<=1.06,`walk ${s}: jumped ${Math.hypot(b.x-at.x,b.z-at.z)}`);
     at={x:b.x,z:b.z};
   }
   // wherever it ended, some direction still moves
@@ -271,6 +291,93 @@ for(let s=0;s<200;s++){
   if(!still2)wedged++;
 }
 assert.equal(wedged,0,'stuck bodies');
+
+/* ---- nobody gets through a shut passage, however they run and jump at it; an open one lets the beast through either way */
+for(let s=0;s<SEEDS;s++){
+  const plan=plans[s],space=spaces[s],all={open:new Set(plan.links.map(l=>l.id))},shut=createCabinState();
+  for(const l of plan.links){
+    if(l.type!=='trapdoor'){
+      const P=l.type==='wardrobe'?.62:l.type==='fireplace'?.55:.3;
+      for(const lean of [-.5,0,.5])for(const jump of [false,true])for(const start of [1.2,1.45,1.7])for(const speed of [1,1.5]){   // 1.5: boots and a potion
+        const W=player(plan,space,shut,speed),b=W.b,from=wall(l.side,l.x,l.z,P+start);
+        b.x=from.x;b.z=from.z;
+        const into=wall(l.side,l.x,l.z,-1),yaw=Math.atan2(into.x-l.x,l.z-into.z)+lean;
+        for(let i=0;i<30;i++){
+          W.step(.04,{my:-1,sprint:true,jump:jump&&i%8===0,crouch:l.low&&!jump},yaw);
+          assert.equal(space.room(b.x,b.z),l.a,`seed ${s}: through the shut ${l.type} ${l.id}`);
+        }
+      }
+    }
+    const d={bookcase:.3,clock:.3,wardrobe:.62,painting:.18,fireplace:.55,panel:.14,trapdoor:TRAPDOOR.front}[l.type];
+    const a=wall(l.side,l.x,l.z,d+.65),far=wall(l.far.side,l.far.x,l.far.z,.75);
+    a.y=plan.rooms[l.a].y;far.y=plan.rooms[l.b].y;
+    for(const [from,to] of [[a,far],[far,a]]){
+      const way=space.path(from,to,all,BEAST),end=way?.[way.length-1];
+      assert.ok(end&&Math.hypot(end.x-to.x,end.z-to.z)<.4,`seed ${s}: the beast cannot get through the open ${l.type} ${l.id}`);
+    }
+  }
+}
+
+/* ---- wherever somebody cowers, it reaches them */
+for(let s=0;s<SEEDS;s++){
+  const plan=plans[s],space=spaces[s],R=mulberry32(s+99),state=createCabinState(),hunt=createHunt(plan,s);
+  const nook={2:[3,-3.39,-23.88],4:[7,-12.79,-32.05],5:[5,-6.39,-32.55]}[s];
+  const room=plan.rooms[nook?nook[0]:R()*plan.rooms.length|0];
+  for(const l of plan.links)state.broken.add(l.id);
+  let p=nook?{id:'p',x:nook[1],y:room.y,z:nook[2]}:null;
+  while(!p){
+    // shoved into a wall or a piece of furniture, as close as a body gets
+    const q={x:room.x0+R()*(room.x1-room.x0),z:room.z0+R()*(room.z1-room.z0),crouched:false};
+    space.push(q,state);
+    if(space.room(q.x,q.z)===room.id)p={id:'p',x:q.x,y:space.ground(q.x,q.z,room.y,state),z:q.z};
+  }
+  let hit=false;
+  for(let t=0;t<60&&!hit;t+=DT){stepHunt(hunt,DT,{players:[p],space,state});hit=huntHits(hunt,p)}
+  assert.ok(hit,`seed ${s}: never reached ${JSON.stringify(p)} in the ${room.kind} (beast ${hunt.mode} at ${hunt.x.toFixed(2)},${hunt.y.toFixed(2)},${hunt.z.toFixed(2)})`);
+}
+
+/* ---- two players: it goes for whoever is near, and leaves when they are all out */
+for(let s=0;s<SEEDS;s++){
+  const plan=plans[s],space=spaces[s],state=createCabinState(),hunt=createHunt(plan,s);
+  const near={id:'a',x:0,y:0,z:-4.5},e=plan.exit,cellar=plan.rooms.length-1;
+  space.push(near,state);   // out of whatever stands there
+  const c=wall(e.side,e.x,e.z,HATCH.front+.5),away={id:'b',x:c.x,y:-3,z:c.z},struck={a:0,b:0};
+  let was=false;
+  for(let t=0;t<60;t+=DT){
+    stepHunt(hunt,DT,{players:[away,near],space,state});
+    const now=hunt.mode==='strike';
+    for(const p of [near,away])if(huntHits(hunt,p)&&!was){struck[p.id]++;was=true}
+    if(!now)was=false;
+  }
+  assert.ok(struck.a>=2&&!struck.b,`seed ${s}: ${JSON.stringify(struck)} with one in the parlor and one in room ${cellar}`);
+  // the near one gets away: it comes for the other
+  let got=false;
+  for(let t=0;t<90&&!got;t+=DT){stepHunt(hunt,DT,{players:[away],space,state});got=huntHits(hunt,away)}
+  assert.ok(got,`seed ${s}: never turned to the second player`);
+  for(let t=0;t<6;t+=DT)stepHunt(hunt,DT,{players:[],space,state});
+  assert.equal(hunt.mode,'gone');
+}
+
+/* ---- the stair, down and back up; the hearth, only on hands and knees */
+for(const [seed,plan] of plans.entries()){
+  const space=spaces[seed],state=createCabinState(),stair=plan.links.find(k=>k.type==='trapdoor'),W=player(plan,space,state),b=W.b;
+  openLink(state,stair.id);
+  const top=wall(stair.side,stair.x,stair.z,TRAPDOOR.front+.4),bottom=wall(stair.far.side,stair.far.x,stair.far.z,1);
+  b.x=top.x;b.z=top.z;b.y=0;
+  for(let i=0;i<150;i++)drive(W,bottom);
+  assert.equal(space.room(b.x,b.z),stair.b,`seed ${seed}: down the stair`);assert.ok(Math.abs(b.y+3)<.05,`seed ${seed}: at the bottom ${b.y}`);
+  for(let i=0;i<150;i++)drive(W,top);
+  assert.equal(space.room(b.x,b.z),stair.a,`seed ${seed}: up the stair`);assert.ok(Math.abs(b.y)<.05&&Math.hypot(b.x-top.x,b.z-top.z)<.1,`seed ${seed}: at the top ${b.y}`);
+  for(const l of plan.links.filter(k=>k.low)){
+    openLink(state,l.id);
+    const from=wall(l.side,l.x,l.z,1.3),to=wall(l.far.side,l.far.x,l.far.z,1);
+    for(const crouch of [false,true]){
+      b.x=from.x;b.z=from.z;b.y=0;b.crouched=false;
+      for(let i=0;i<200;i++)drive(W,to,{crouch});
+      assert.equal(space.room(b.x,b.z),crouch?l.b:l.a,`seed ${seed}: hearth ${crouch?'crouched':'standing'}`);
+    }
+  }
+}
 
 /* ---- low hearth, hole in the floor, triggers, shutting */
 {
@@ -295,6 +402,29 @@ assert.equal(wedged,0,'stuck bodies');
   assert.equal(pickTrigger(plan,state,eye,[-dir[0],0,-dir[2]],0)?.id===0,false);
 }
 
+/* ---- every passage can be worked from either side, and never shuts on somebody (or something) in it */
+for(const [seed,plan] of plans.entries()){
+  const space=spaces[seed],shut=createCabinState();
+  for(const l of plan.links){
+    for(const from of [l.a,l.b])assert.ok(pressSpot(plan,space,shut,l,from),`seed ${seed}: ${l.type} ${l.id} cannot be pressed from room ${from}`);
+    const stair=l.type==='trapdoor',state=createCabinState();openLink(state,l.id);
+    for(let s=stair?-TRAPDOOR.front+.1:-.2;s<l.len+.2;s+=.2){
+      const p=wall(l.side,l.x,l.z,-s),y=space.ground(p.x,p.z,stair?-1:0,state);
+      for(let i=0;i<5;i++)stepLinks(plan,state,1,[{...p,y}]);
+      assert.ok(state.open.has(l.id),`seed ${seed}: ${l.type} shut on a player at ${s.toFixed(1)}`);
+      for(let i=0;i<5;i++)stepLinks(plan,state,1,[],{mode:'hunt',...p,y});
+      assert.ok(state.open.has(l.id),`seed ${seed}: ${l.type} shut on the beast at ${s.toFixed(1)}`);
+    }
+    for(let i=0;i<5;i++)stepLinks(plan,state,1,[]);
+    assert.ok(!state.open.has(l.id),'deserted, it shuts');
+  }
+}
+{
+  const hunt=createHunt(plans[0],0);applyHuntPose(hunt,[3,0,0,-4,0,0,1,-1]);
+  stepHunt(hunt,1/30,{players:[{id:'p',x:0,y:0,z:-4}],space:spaces[0],state:createCabinState()});
+  assert.equal(hunt.mode,'hunt','a smash with nothing to smash');
+}
+
 /* ---- the pose sent over the network */
 {
   const plan=plans[3],space=spaces[3],state=createCabinState(),hunt=createHunt(plan,3),copy=createHunt(plan,3);
@@ -306,8 +436,19 @@ assert.equal(wedged,0,'stuck bodies');
   for(const bad of [null,[],packet.slice(1),[9,...packet.slice(1)],[packet[0],NaN,...packet.slice(2)]])assert.ok(!validHuntPose(bad));
 }
 
+/* ---- how long may somebody take over each room before it gets to them? */
+const sweep={};
+for(const delay of [3,5,7,9,10,11,12,13]){
+  let hurt=0,of=0;
+  for(let s=0;s<SEEDS;s+=3){of++;if(run(s,{delay}).hits.length)hurt++}
+  sweep[delay]=Math.round(100*hurt/of);
+}
+for(const d of [3,5,7,9])assert.equal(sweep[d],0,`struck at ${d} s a room`);
+assert.ok(sweep[10]<=20&&sweep[11]>=50&&sweep[13]>=85,'the pace has moved: '+JSON.stringify(sweep));
+
 assert.ok(genMs<5,'plan takes '+genMs);
 console.log(`plan ${genMs.toFixed(2)} ms; rooms ${JSON.stringify(counts)}; shortest way ${JSON.stringify(pathLengths)}`);
 console.log(`7 s walker: ${walkers.length} houses, all out unhurt in ${JSON.stringify(stat(walkers.map(r=>r.time)))} s; closest sight of it ${JSON.stringify(stat(walkers.map(r=>Math.min(99,r.closest))))} m`);
 console.log(`stand still, first blow after entering room #0..3: ${still.map(a=>JSON.stringify(stat(a))).join(' ')}`);
+console.log(`struck (% of houses) by seconds per room: ${JSON.stringify(sweep)}`);
 console.log('stillwood cabin test ok');

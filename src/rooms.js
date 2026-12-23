@@ -30,7 +30,7 @@ import * as mats from './lib/materials.js';
 export {DOOR_KINDS};
 // Game hooks a room may call while it is built that would reach the player (speech, the HUD, the phone, shared events...).
 // When the room is built ahead of time (A.preload) they are held and replayed the moment the player walks in.
-const PRELOAD_HELD=['say','hud','rangerLine','rumble','hurtFx','phoneApp','phoneRedraw','roomEvent','mooseTableFocus','honeyAction','fieldworkCue','passTurn','gems','mob'];
+const PRELOAD_HELD=['say','hud','rangerLine','rumble','hurtFx','phoneApp','phoneRedraw','roomEvent','mooseTableFocus','actPrompt','fieldworkCue','passTurn','gems','mob'];
 // Rooms that cannot be built ahead: the picture house is made once inside createRooms with the base scene, and asks for the microphone.
 // A descriptor opts out with preload:false (a build that touches the page, the microphone or other state outside its scene).
 const NO_PRELOAD=new Set(['theater']);
@@ -248,7 +248,9 @@ export function createRooms(renderer,o0){
   // a watcher is not the one in the room: no speech or shaking for them, and a fast-forward makes no sound
   const o=Object.assign({},o0,{say:(...a)=>{if(!A.watching)o0.say(...a)},rumble:(...a)=>{if(!A.watching)o0.rumble(...a)},
     snd:(...a)=>{if(!A.mute)sfx(...a)},tone:(...a)=>{if(!A.mute)o0.tone(...a)},noise:(...a)=>{if(!A.mute)o0.noise(...a)},hint:k=>A.watching?A.label:o0.hint(k),gems:n=>{if(!A.watching&&o0.gems)o0.gems(n)},sfx:n=>{if(!A.mute&&!A.watching&&o0.sfx)o0.sfx(n)},
-    mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)}});
+    mob:(id,seed)=>{if(!A.watching&&o0.mob)o0.mob(id,seed)},
+    // shaders and textures for something a room builds after it opened, against the lights and target it will be drawn with
+    compile:(obj,camera,target)=>compileInto(obj,camera,target)});
   // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
   // built and replayed when the room is entered. Sounds made while it is built are dropped (A.mute).
   for(const k of PRELOAD_HELD)if(typeof o[k]==='function'){const f=o[k];o[k]=(...a)=>{if(staging){staging.held.push([k,a]);return}return f(...a)}}
@@ -298,6 +300,17 @@ export function createRooms(renderer,o0){
     scene=sc;
     if(renderPass)renderPass.scene=sc;
     if(aoPass)aoPass.scene=sc;
+  }
+  function compileInto(obj,camera,target){
+    if(!renderer.compileAsync)return Promise.resolve();
+    const was=renderer.getRenderTarget(),seen=new Set();
+    try{
+      renderer.setRenderTarget(composer?composer.readBuffer:null);
+      obj.traverse(x=>{for(const m of [].concat(x.material||[]))for(const k of ['map','normalMap','emissiveMap','alphaMap','roughnessMap','bumpMap']){
+        const t=m&&m[k];if(t&&t.isTexture&&!t.isRenderTargetTexture&&!seen.has(t)){seen.add(t);renderer.initTexture(t)}}});
+      return renderer.compileAsync(obj,camera,target).catch(()=>{});
+    }catch(e){console.warn('Could not compile ahead',e);return Promise.resolve()}
+    finally{renderer.setRenderTarget(was)}
   }
   const disposeGroup=g=>g.traverse(m=>{if(m.geometry)m.geometry.dispose();if(m.material){const L=Array.isArray(m.material)?m.material:[m.material];for(const q of L){if(q.map&&q.map!==glowTex)q.map.dispose();q.dispose()}}});
   function clear(){
@@ -1789,7 +1802,8 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       b.vx=dx*0.4;b.vz=dz*0.4;b.bob+=travel*blend*1.5;
       b.x+=dx*blend;b.y+=(y-b.y)*blend;b.z+=dz*blend;
       b.crouchBlend+=((cur.peerCrouchAt?.(b.x,b.z)||0)-b.crouchBlend)*0.3;
-      avatar.visible=externalView||Math.hypot(x-cur.walker.b.x,z-cur.walker.b.z)>0.35;
+      // a room with separate places (the still wood cabin) says who is in the same one as you
+      avatar.visible=(externalView||Math.hypot(x-cur.walker.b.x,z-cur.walker.b.z)>0.35)&&(cur.peerShown?.(id,avatar)??true);
       avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
     }
   }

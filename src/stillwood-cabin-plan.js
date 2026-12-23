@@ -9,7 +9,8 @@ import {spotted} from './room-mobs.js';
 export const BODY=0.3,BEAST=0.55,HEIGHT=3,CELLAR_Y=-3;
 export const KEEP_OPEN=1.6,SHUT_AFTER=2.2,REACH=2.3;
 export const STRIKE={time:0.72,from:0.28,to:0.62,reach:1.9,start:1.5};
-const OUTSIDE=11,BREACH=1.2,SMASH=3.4,RECOIL=4;
+// LINGER: how long someone may stay in a new room before the beast may break in on them; SMASH: a passage with nobody new behind it
+const OUTSIDE=11,BREACH=1.2,SMASH=3.4,LINGER=9.6,RECOIL=4;
 
 /* ---------------------------------------------------------------- geometry on a wall: (lx along the wall, lz into the room), the models' own frame */
 const RY={n:0,s:Math.PI,w:Math.PI/2,e:-Math.PI/2};
@@ -164,7 +165,8 @@ function furnish(R,plan,path){
       taken.push(slot.box);keep.push(wr(slot.side,slot.x,slot.z,-.95,.95,0,HATCH.front+1.3));
     }else{
       const have=room.decoys.length,want=(room.id===0?3:2)+(R()<.35?1:0);
-      const first=shuffle(R,Object.keys(DECOY).filter(t=>t!=='fireplace'&&real.has(t)&&!plan.links.some(l=>l.type===t&&(l.a===room.id||l.b===room.id))));
+      const like=Object.keys(DECOY).filter(t=>t!=='fireplace'&&real.has(t)),away=like.filter(t=>!plan.links.some(l=>l.type===t&&(l.a===room.id||l.b===room.id)));
+      const first=shuffle(R,away.length?away:like);
       const types=[...first.slice(0,1),...shuffle(R,['bookcase','clock','wardrobe','painting','door','door'])];
       for(const type of types){
         if(room.decoys.length>=want)break;
@@ -172,7 +174,7 @@ function furnish(R,plan,path){
         if(!slot){if(type===first[0])return false;continue}
         taken.push(slot.box);room.decoys.push({type,side:slot.side,x:slot.x,z:slot.z,ry:slot.ry});
       }
-      if(room.decoys.length<Math.max(2,have+1))return false;
+      if(room.decoys.length<Math.max(2,have+1)||!room.decoys.some(k=>real.has(k.type)))return false;
     }
     // something in the middle to run circles around, with a beast's width of floor all about it
     let middles=0;
@@ -187,6 +189,7 @@ function furnish(R,plan,path){
       }
       if(middles>=(room.id&&R()<.3?2:1))break;
     }
+    if(!middles&&!cellar)return false;
     let wanted=2+(R()*2|0);
     for(const id of shuffle(R,WALLED[room.kind])){
       if(!wanted)break;
@@ -301,7 +304,7 @@ function nearestIn(rects,x,z){
   return {x:bx,z:bz,d:best};
 }
 
-const CELL=0.22;
+const CELL=0.22,SHUT_SHORT=1.2;
 export function createCabinSpace(plan){
   const links=plan.links,stair=links.find(l=>l.type==='trapdoor'),cache=new Map(),grids=new Map();
   const bx0=Math.min(...plan.rooms.map(r=>r.x0)),bz0=Math.min(...plan.rooms.map(r=>r.z0));
@@ -336,9 +339,11 @@ export function createCabinSpace(plan){
     }
     for(const l of links){
       if(l.low&&stand)continue;
-      // shut, the way is still open from the far side right up to the back of the furniture
-      const half=l.width/2-BODY,into=l.type==='trapdoor'?TRAPDOOR.front+R+.05:R+.05;
-      out.push(wr(l.side,l.x,l.z,-half,half,-l.len-R-.05,mask>>l.id&1?into:-R));
+      // shut, a player can still come in from the far side, but stops well short of the opening: the floor on the two sides
+      // is then so far apart that the nearest floor after even a boosted sprinting step is always the side it came from
+      // open, it reaches past the furniture, so that even the beast's width gets through between a hearth's cheeks
+      const half=l.width/2-BODY,into=(l.type==='trapdoor'?TRAPDOOR.front:PASS[l.type].d)+R+.05;
+      out.push(wr(l.side,l.x,l.z,-half,half,-l.len-R-.05,mask>>l.id&1?into:-(R===BODY?Math.min(SHUT_SHORT,l.len-.2):R)));
     }
     cache.set(key,out);return out;
   }
@@ -428,7 +433,15 @@ export function createCabinSpace(plan){
     }
     return true;
   }
-  const sight=(a,b,state=space.state,R=BODY)=>clear(grid(maskOf(state),R),a,b);
+  // whether nothing stands between two spots: exact, so hugging the furniture does not hide anyone
+  function sight(a,b,state=space.state,R=.1){
+    const floor=rects(maskOf(state),R),n=Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.1);
+    for(let k=1;k<n;k++){
+      const x=a.x+(b.x-a.x)*k/n,z=a.z+(b.z-a.z)*k/n;
+      if(!floor.some(r=>inside(r,x,z,1e-6)))return false;
+    }
+    return true;
+  }
   // waypoints from one point to another (A*, then straightened), or null when there is no way
   function path(from,to,state=space.state,R=BEAST){
     const g=grid(maskOf(state),R),s=cellNear(g,from.x,from.z),t=cellNear(g,to.x,to.z);
@@ -442,10 +455,13 @@ export function createCabinSpace(plan){
       return top;
     };
     cost[s]=0;add(s,h(s));
+    let end=s,short=Infinity;   // if the goal is in some sliver that cannot be got into, the nearest floor to it that can
     while(heap.length){
-      const [f,c]=take();if(c===t)break;
+      const [f,c]=take();
+      const i=c%W,j=c/W|0,off=(cx(i)-to.x)**2+(cz(j)-to.z)**2;
+      if(off<short){short=off;end=c}
+      if(c===t){end=t;break}
       if(f>cost[c]+h(c)+1e-3)continue;
-      const i=c%W,j=c/W|0;
       for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
         if(!a&&!b||i+a<0||i+a>=W||j+b<0||j+b>=D)continue;
         const n=c+a+b*W;
@@ -454,10 +470,9 @@ export function createCabinSpace(plan){
         if(v<cost[n]){cost[n]=v;prev[n]=c;add(n,v+h(n))}
       }
     }
-    if(s!==t&&prev[t]<0)return null;
-    const cells=[];for(let c=t;c>=0&&c!==s;c=prev[c])cells.push({x:cx(c%W),z:cz(c/W|0)});
+    const cells=[];for(let c=end;c>=0&&c!==s;c=prev[c])cells.push({x:cx(c%W),z:cz(c/W|0)});
     cells.reverse();
-    if(g[clamp(Math.floor((to.z-bz0)/CELL),0,D-1)*W+clamp(Math.floor((to.x-bx0)/CELL),0,W-1)])cells.push({x:to.x,z:to.z});
+    if(end===t&&g[clamp(Math.floor((to.z-bz0)/CELL),0,D-1)*W+clamp(Math.floor((to.x-bx0)/CELL),0,W-1)])cells.push({x:to.x,z:to.z});
     const out=[];
     for(let i=0,at=from;i<cells.length;){
       let k=i;while(k+1<cells.length&&clear(g,at,cells[k+1]))k++;
@@ -498,7 +513,7 @@ export function stepLinks(plan,state,dt,players,hunt){
   for(const l of plan.links){
     if(!state.open.has(l.id)||state.broken.has(l.id))continue;
     state.used.add(l.id);
-    const beast=hunt&&(hunt.mode==='hunt'||hunt.mode==='strike'||hunt.mode==='recoil')&&(()=>{const {s,t}=local(l,hunt.x,hunt.z);return Math.abs(t)<l.width/2&&s>-BEAST&&s<l.len+BEAST})();
+    const beast=hunt&&(hunt.mode==='hunt'||hunt.mode==='strike'||hunt.mode==='recoil')&&(()=>{const {s,t}=local(l,hunt.x,hunt.z);return Math.abs(t)<l.width/2&&s>-(l.type==='trapdoor'?TRAPDOOR.front:BEAST)&&s<l.len+BEAST})();
     if(beast||players.some(p=>holds(l,p))){state.idle[l.id]=0;continue}
     state.idle[l.id]=(state.idle[l.id]||0)+dt;
     if(state.idle[l.id]>=SHUT_AFTER){state.open.delete(l.id);state.idle[l.id]=0;shut.push(l.id)}
@@ -542,7 +557,7 @@ const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 
 export function createHunt(plan,seed){
   return {plan,seed,mode:'outside',age:0,time:0,x:CABIN.doorX,y:0,z:1.2,yaw:Math.PI,speed:0,link:-1,
-    mark:null,path:null,scan:0,beat:0,stride:0,alone:0,node:0};
+    mark:null,path:null,scan:0,beat:0,stride:0,alone:0,node:0,seen:{}};
 }
 export const huntPose=h=>[HUNT_MODES.indexOf(h.mode),h.x,h.y,h.z,h.yaw,h.speed,Math.min(90,h.age),h.link].map(v=>+v.toFixed(3));
 export const validHuntPose=p=>Array.isArray(p)&&p.length===8&&p.every(Number.isFinite)&&Number.isInteger(p[0])&&p[0]>=0&&p[0]<HUNT_MODES.length&&
@@ -586,24 +601,45 @@ function nodeOf(plan,space,mask,p,prefer){
   return r>=0?r:prefer;
 }
 
+// seconds since each player last reached a room they had not been in: that is how far they are from being caught up with
+function watch(h,dt,players,space){
+  for(const p of players){
+    const s=h.seen[p.id]||(h.seen[p.id]={rooms:[],wait:0}),r=space.room(p.x,p.z);
+    if(r>=0&&!s.rooms.includes(r)){s.rooms.push(r);s.wait=0}else s.wait+=dt;
+  }
+}
+const fresh=(h,p)=>(h.seen[p.id]?.wait??0)<LINGER;
+
 function seek(h,dt,target,speed,space,state,say){
   const plan=h.plan,mask=maskOf(state);
   h.node=nodeOf(plan,space,mask,h,h.node);
   const goal=nodeOf(plan,space,mask,target,h.node);
-  const way=route(plan.links,h.node,goal,i=>mask>>i&1?1:state.used.has(i)?20:Infinity);
+  const way=route(plan.links,h.node,goal,i=>mask>>i&1?1:state.used.has(i)?20:100);   // the ways people used, if any lead there
   if(!way)return;
-  const shut=way.find(i=>!(mask>>i&1));
+  // the last passage into the room of someone only just there is as far as it comes, until it has been broken
+  const last=way[way.length-1];
+  const held=way.length&&fresh(h,target)&&!state.broken.has(last)&&space.link(h.x,h.z,h.y)!==last?last:undefined;
+  const shut=way.find(i=>!(mask>>i&1)||i===held);
   if(shut===undefined){
-    if((h.scan-=dt)<=0||!h.path?.length){h.scan=.22;h.path=space.path(h,target,state,BEAST)}
+    if((h.scan-=dt)<=0||!h.path?.length){
+      h.scan=.22;h.path=space.path(h,target,state,BEAST)||[];
+      // somebody in a nook too tight for it, in the same room: it shoves through what is in the way
+      const end=h.path[h.path.length-1]||h,r=space.room(h.x,h.z);
+      if(r>=0&&r===space.room(target.x,target.z)&&Math.hypot(end.x-target.x,end.z-target.z)>STRIKE.start-.1)h.path.push({x:target.x,z:target.z});
+    }
     walk(h,dt,speed,space,state,say);return;
   }
   // up to the shut thing, from whichever side it is on
   const l=plan.links[shut];
   let room=h.node;
   for(const i of way){if(i===shut)break;const k=plan.links[i];room=k.a===room?k.b:k.a}
-  const spot=l.a===room?wp(l.side,l.x,l.z,0,l.type==='trapdoor'?.5:PASS[l.type].d+BEAST+.1):wp(l.side,l.x,l.z,0,-BEAST-.1);
+  // (from the far side it smashes from inside the passage, but waits outside it while it is still open)
+  const spot=wp(l.side,l.x,l.z,0,l.a===room?(l.type==='trapdoor'?TRAPDOOR.front:PASS[l.type].d)+BEAST+.1:-(mask>>l.id&1?l.len+BEAST+.1:BEAST+.1));
   if((h.scan-=dt)<=0||!h.path?.length){h.scan=.22;h.path=space.path(h,spot,state,BEAST)}
-  if(Math.hypot(spot.x-h.x,spot.z-h.z)<.5){setMode(h,'smash');h.link=shut;h.beat=.2;face(h,l,1);return}
+  if(Math.hypot(spot.x-h.x,spot.z-h.z)<.5){
+    if(mask>>shut&1){h.speed=0;face(h,target,dt);return}   // still open: it waits at the mouth
+    setMode(h,'smash');h.link=shut;h.beat=.2;face(h,l,1);return;
+  }
   walk(h,dt,speed,space,state,say);
 }
 
@@ -612,6 +648,7 @@ export function stepHunt(h,dt,{players,space,state}){
   const say=(k,at=h,link)=>events.push({k,x:at.x,y:at.y??h.y,z:at.z,...link!==undefined&&{link}});
   const within=players.filter(p=>space.room(p.x,p.z)>=0||space.link(p.x,p.z,p.y??0)>=0);
   if(h.mode==='gone')return events;
+  if(h.mode!=='outside'||h.age||within.length)watch(h,dt,within,space);
   if(h.mode==='outside'){
     if(!within.length&&!h.age)return events;
     const door={x:CABIN.doorX,y:1.1,z:0};
@@ -655,12 +692,15 @@ export function stepHunt(h,dt,{players,space,state}){
     if(h.age>=RECOIL)setMode(h,'hunt');
   }else if(h.mode==='smash'){
     const l=plan.links[h.link];
-    if(state.open.has(l.id)||state.broken.has(l.id)){setMode(h,'hunt');return events}
+    if(!l||state.open.has(l.id)||state.broken.has(l.id)){setMode(h,'hunt');return events}
     if((h.beat-=dt)<=0){h.beat=.62;say('smash',l,l.id)}
-    if(h.age>=SMASH){state.broken.add(l.id);say('broke',l,l.id);setMode(h,'hunt');h.link=-1}
+    // behind it is either the one it is after (it pounds until they have lingered) or only more house
+    const behind=target&&fresh(h,target)&&[l.a,l.b].includes(nodeOf(plan,space,maskOf(state),target,h.node))&&nodeOf(plan,space,maskOf(state),target,h.node)!==h.node;
+    if(h.age>=SMASH&&!behind){state.broken.add(l.id);say('broke',l,l.id);setMode(h,'hunt');h.link=-1}
   }else if(target){
     h.link=-1;
-    if(Math.hypot(target.x-h.x,target.z-h.z)<STRIKE.start&&Math.abs((target.y??0)-h.y)<1.4&&space.sight(h,target,state,BODY)){
+    if(Math.hypot(target.x-h.x,target.z-h.z)<STRIKE.start&&Math.abs((target.y??0)-h.y)<1.4&&
+      (space.room(h.x,h.z)>=0&&space.room(h.x,h.z)===space.room(target.x,target.z)||space.sight(h,target,state))){   // it claws over furniture, not through walls
       setMode(h,'strike');face(h,target,.1);say('strike');
     }else seek(h,dt,target,speed,space,state,say);
   }else h.speed=0;
