@@ -22,7 +22,7 @@ journal's tab (`src/journal/trade.js`, `city-trade.js`).
 
 ## The market (`market.js`)
 
-`createMarket({salt=0}) -> {at(day), events(day), price(id,day,{district,pressure,standing}), sellPrice(same), trend(id,day), why(id,day), news(day)}`
+`createMarket({salt=0}) -> {at(day), events(day), price(id,day,{district,pressure,standing}), sellPrice(same), trend(id,day), why(id,day), news(day), movers(day,n)}`; also exported: `newsLines(market,day)`, the day's wars, other events and shortages as plain sentences
 
 - `day` is the Ari day number (`Math.floor(skyState(step).t)`). Everything is a pure function of `(salt, day)`: the same for every player in a
   party, and ready for a clock that runs.
@@ -33,7 +33,8 @@ journal's tab (`src/journal/trade.js`, `city-trade.js`).
 - `price = base * district * stock^-elastic`, times the reputation tier's factor for the player's own prices, clamped to 0.4 to 4 times base,
   whole setil, at least 1.
 - `sellPrice` is what a keeper pays: 70% of the price before the reputation factor (never above 80% of what the same keeper asks this player), rounded
-  down. The same place never pays what it asks, so buying and selling on the spot always loses.
+  down. A sale is priced at the stock as it will stand once the keeper has the item. The same place never pays what it asks, so buying and selling
+  on the spot always loses.
 - A district makes a thing cheaper where it lands or is made (fish at the harbor) and dearer far from it (`DISTRICT` in `goods.js`), so carrying goods
   across the city can pay.
 - `trend(id,day)`: -2..2 against 6 days before. `why(id,day)`: the strongest cause in a few words ("the war in the Reshav", "winter"), or ''.
@@ -45,7 +46,8 @@ journal's tab (`src/journal/trade.js`, `city-trade.js`).
 - Supply and demand factors are by good id or by tag (`food`, `arms`, `reshav`...), and multiply.
 - An event has three parts: talk of it (`lead`: demand already moves a little, because people stock up), the thing itself (ramps in and out over a
   few days), and its end (stocks take their time to recover).
-- The calendar is drawn from `salt` in windows of days, so any day can be asked for directly. One war at most at a time.
+- The calendar is drawn from `salt` in windows of days, so any day can be asked for directly. One war at most at a time, and no opposite events
+  at once: an event with `yields` (a poor harvest, thin nets) is left out if it would share a day with the one it names.
 - The world is Andrew's. Events use its places and peoples (Attaria and Spadilla send grain and livestock, the Reshav Desert faddras, iron and copper,
   the Maja Mountains wool and cheese, Nandoora across the Snake Sea, Nefar and its frolt), never the book's characters or story:
   no king, no succession, no slave revolt, no ending of anything. It never rains and there are no stars.
@@ -57,9 +59,11 @@ journal's tab (`src/journal/trade.js`, `city-trade.js`).
 
 ## Playing it
 
-- **Slates:** every keeper of a stall or shop (and every tavern bar, for the vintner's goods) has a chalk slate beside them on the customer's
-  side, never before their face: name, price, an arrow, what the keeper pays, how many you carry (six goods at most). Where there is
-  furniture before the counter, the slate moves along to a clear place. The cells for buying, selling and changing gems are aimed at by
+- **Slates:** every keeper of a stall, and the one behind the counter of every shop and tavern (for a bar, the vintner's goods), has a chalk
+  slate beside them on the customer's side, never before their face: name, price, an arrow, what the keeper pays, how many you carry (six
+  goods at most). It stands on the side farther from where townsfolk stop to browse or watch, and moves along the counter until none of those
+  spots is between it and a reader 1.8 m before it. In a shop it keeps to the front room, out of doorways and the ways through; at a full
+  counter something may stand before it, or its edge may lie along the end of the way in from the door. The cells for buying, selling and changing gems are aimed at by
   looking (a ray from the eye to the slate, 2.6 m) and worked with Use. The camera and the feet stay free; walking off or looking away ends
   it. Crouching leaves the press to the stall itself. Eight slates are reused for the nearest keepers. Stalls take theirs in for the night;
   shops keep trading. The door, the dial, a curio and a street event take the press first; a slate takes it before the townsfolk.

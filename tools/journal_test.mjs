@@ -158,7 +158,7 @@ const loaf=d.trade.goods.find(g=>g.id==='bread'),blade=d.trade.goods.find(g=>g.i
 ok(loaf.n===3&&loaf.left===1&&blade.left===null,'trade: goods added up, the oldest loaf sets the freshness');
 ok(d.trade.seen.map(s=>s.title).join()==='Baker,Armorer'&&d.trade.seen[0].rows.length===2,'trade: prices by trade: '+d.trade.seen.map(s=>s.title));
 const th=html('trade',d);
-ok(th.includes('Short sword')&&th.includes('at the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
+ok(th.includes('Short sword')&&th.includes('by the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
 ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
 ok(trade().visible(J.journalData(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
 

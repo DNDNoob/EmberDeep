@@ -28,27 +28,72 @@ function stallOf(P,q){
   for(const c of seen)for(const p of P.props[c]||[]){if(p.kind!=='stall'||!p.trade)continue;const [x,z]=toWorld(p,0,0.95);if(Math.hypot(q.x-x,q.z-z)<=0.9)return p}
   return null;
 }
-// beside the keeper, never before their face: along the counter on the side away from them
-const beside=(kx,fx,side)=>{const s=Math.abs(kx-fx)>0.12?-Math.sign(kx-fx):side,lx=fx+s*0.86;return Math.abs(lx-kx)<0.73?kx+s*0.78:lx};
+// a person standing at p hides part of the slate s from whoever reads it from READ before it: the view narrows from the slate to the eye
+export const READ=1.8,BODY=0.25;
+export function hides(s,p){const [dx,dz]=into(s,p.x,p.z),d=SLATE.z-0.012-dz;return d>0&&d<READ&&Math.abs(dx)<BODY+SLATE.w/2*(1-d/READ)}
+// Where along the counter (local x of frame o, at depth lz): never before the keeper's face at kx, on the side of them farther from where
+// people stand to browse or watch, then further along. fits(x,give): give 0 is every rule, higher gives some up (in that order). `stand` are those spots, `also` the places a companion or a passer-by takes
+function alongside(o,lz,kx,fx,side,fits,stand,also){
+  const nom=s=>{const x=fx+s*0.86;return s*(x-kx)<0.73?kx+s*0.78:x};
+  const at=x=>{const [wx,wz]=toWorld(o,x,lz);return {x:wx,z:wz,yaw:o.yaw}};
+  const room=s=>{const a=at(nom(s));return stand.reduce((d,p)=>Math.min(d,Math.hypot(p.x-a.x,p.z-a.z)),9)};
+  const away=Math.abs(kx-fx)>0.12?-Math.sign(kx-fx):side,first=room(-away)>room(away)+0.05?-away:away;
+  let best=null,score=Infinity;
+  for(const give of [0,1,2])for(const more of [0,-0.11,0.06,0.12,0.18,0.25,0.32,0.4,0.5,0.6,0.72,0.85,1,1.1,1.25,1.4,1.6,1.8,2,2.2])for(const s of [first,-first]){
+    const x=nom(s)+s*more;if(Math.abs(x-kx)<0.73||!fits(x,give))continue;
+    const a=at(x),n=stand.filter(p=>hides(a,p)).length*100+also.filter(p=>hides(a,p)).length;
+    if(n<score){score=n;best=x}
+    if(!n)return best;
+  }
+  return best;
+}
+// is (x,z) inside something solid that is not the stall at `own`
+function taken(P,x,z,own){
+  for(const i of [-3,3])for(const j of [-3,3])for(const q of P.solidsOf?.(chunkAt(x+i,z+j))||[]){
+    if(q.off||q.r!==undefined&&Math.hypot(q.x-own.x,q.z-own.z)<0.01)continue;
+    if(q.r!==undefined){if(Math.hypot(x-q.x,z-q.z)<q.r)return true;continue}
+    const c=Math.cos(q.yaw),n=Math.sin(q.yaw),dx=x-q.x,dz=z-q.z;if(Math.abs(dx*c-dz*n)<q.w/2&&Math.abs(dx*n+dz*c)<q.d/2)return true;
+  }
+  return false;
+}
+// the counter or bar this keeper stands behind: others at work in a shop (the oven, the still, a servant with a tray) have no slate
+export function counterOf(store,q){
+  const [kx,kz]=storeLocal(store,q.x,q.z);
+  return storePlan(store).items.find(i=>(i.k==='counter'||i.k==='bar')&&kz>i.z&&Math.hypot(Math.max(0,Math.abs(i.x-kx)-i.w/2),i.z-kz)<1)||null;
+}
+const HALF=SLATE.w/2;
 export function slateSpots(P){
-  const out=[];
-  for(const list of P.props)for(const q of list||[]){
-    if(q.kind!=='spot'||q.act!=='keep')continue;
+  const out=[],all=P.props.flat().filter(p=>p?.kind==='spot'),looking=all.filter(p=>p.act==='browse'||p.act==='watch');
+  for(const q of all){
+    if(q.act!=='keep')continue;
     const store=q.store?P.storeAt?.(q.x,q.z):null,stall=store?null:stallOf(P,q),trade=store?.trade||stall?.trade;if(!trade)continue;
+    const near=p=>Math.hypot(p.x-q.x,p.z-q.z)<5,stand=looking.filter(near);
     let o,lx,lz,y,room=0;
     if(store){
-      const plan=storePlan(store),[kx,kz]=storeLocal(store,q.x,q.z);
-      let it=null,d=1e9;for(const i of plan.items){if(i.k!=='counter'&&i.k!=='bar')continue;const e=Math.hypot(i.x-kx,i.z-kz);if(e<d){d=e;it=i}}
+      const it=counterOf(store,q);if(!it)continue;
+      const plan=storePlan(store),[kx]=storeLocal(store,q.x,q.z),front=plan.rooms[0];
       o=store;y=store.floorY;room=roomId(store);
-      // before the counter (or, with none near, a pace in front of the keeper), where nothing stands in front for a customer to bump into
-      const near=it&&d<2.5,fit=x=>Math.max(-plan.ix+0.52,Math.min(plan.ix-0.52,x));
-      lz=near?it.z-it.d/2-0.09:kz-0.9;
-      const first=near?beside(kx,it.x,-plan.sx):kx+0.78,side=Math.sign(first-kx)||1;
-      const clear=x=>[0.55,0.85].every(back=>!plan.items.some(i=>i.solid&&i!==it&&Math.abs(x-i.x)<i.w/2+0.32&&Math.abs(lz-back-i.z)<i.d/2+0.32));
-      const tries=[first,...[-0.8,0.8,1.1,-1.1,1.4,-1.4,1.8,-1.8].map(o=>kx+o*side)].map(fit).filter(x=>Math.abs(x-kx)>=0.73);
-      lx=tries.find(clear)??fit(first);
+      // before the counter, in the front room, out of every doorway and the ways through the shop, with nothing in front to bump into.
+      // Where a full shop has no such place, something may stand before it, and at last its edge may lie along the way in from the door
+      lz=it.z-it.d/2-0.09;
+      const over=(r,x,g=0)=>x-HALF<r.x1+g&&x+HALF>r.x0-g&&lz-0.08<r.z1+g&&lz+0.08>r.z0-g;
+      // (the way along the counter is where the slate belongs)
+      const ways=plan.keep.filter(r=>Math.abs(r.z1-(plan.zc-0.36))>1e-6);
+      // somewhere before it to stand and read
+      const free=(x,z)=>x>front.x0+0.3&&x<front.x1-0.3&&z>front.z0+0.3&&!plan.items.some(i=>i.solid&&Math.abs(x-i.x)<i.w/2+0.36&&Math.abs(z-i.z)<i.d/2+0.36);
+      const fits=(x,give)=>[1,0.8,1.2,0.65].some(d=>[0,0.3,-0.3].some(o=>free(x+o,lz-d)))&&x-HALF>=front.x0&&x+HALF<=front.x1&&!plan.doors.some(r=>over(r,x,0.3))
+        &&!ways.some(r=>over(r,x)&&!(give>1&&r===plan.keep[0]&&Math.abs(x-plan.doorX)>0.6))
+        &&!plan.items.some(i=>i.solid&&i!==it&&over({x0:i.x-i.w/2,x1:i.x+i.w/2,z0:i.z-i.d/2,z1:i.z+i.d/2},x))
+        &&(give>0||[0.55,0.85].every(back=>!plan.items.some(i=>i.solid&&i!==it&&Math.abs(x-i.x)<i.w/2+0.32&&Math.abs(lz-back-i.z)<i.d/2+0.32)));
+      lx=alongside(o,lz,kx,it.x,-plan.sx,fits,stand,[]);
+      lx??=kx+0.86;
     }else{
-      const [kx]=into(stall,q.x,q.z);o=stall;y=stall.y;lx=beside(kx,0,1);lz=-0.86;
+      const [kx]=into(stall,q.x,q.z);o=stall;y=stall.y;lz=-0.86;
+      const fits=x=>Math.abs(x)<=1.7&&[-HALF,-HALF/2,0,HALF/2,HALF].every(d=>!taken(P,...toWorld(stall,x+d,lz),stall));
+      // a second customer beside the first (life.js), and whoever strolls up to the middle of the stall
+      const also=stand.filter(p=>p.act==='browse').map(p=>{const [x,z]=toWorld(p,0.85,0.15);return {x,z}});
+      const [mx,mz]=toWorld(stall,0,-1.35);also.push({x:mx,z:mz});
+      lx=alongside(o,lz,kx,0,1,fits,stand,also);
     }
     const [x,z]=toWorld(o,lx,lz);
     out.push({key:keepId(q),trade,district:store?.district||P.districtAt?.(q.x,q.z)||'',x,y,z,yaw:o.yaw,keeper:{x:q.x,z:q.z},store,stall,room});

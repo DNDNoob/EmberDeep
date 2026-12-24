@@ -51,11 +51,19 @@ for(const id of ['deram','skideram_pie'])assert.equal(GOODS[id].tags[0],GOODS.sk
 }
 
 // ---- the calendar
+const OPPOSITES=[['rich_harvest','poor_harvest'],['jecooth_run','empty_nets']];
+// opposites never meet, far out as well, and a day asked for alone says what it says in a run
+for(let salt=0;salt<60;salt++)for(let d=0;d<CALENDAR_YEAR*16;d+=3){
+  const ids=worldEvents(salt,d).map(e=>e.id);
+  for(const pair of OPPOSITES)assert.ok(!pair.every(id=>ids.includes(id)),`salt ${salt} day ${d}: ${pair} at once`);
+}
+assert.deepEqual(worldEvents(3,5000),(worldEvents(3,4999),worldEvents(3,5000)));
 for(const salt of SALTS){
   const seen=new Map();let any=0,war=0,days=CALENDAR_YEAR*16;const count=[];
   for(let d=0;d<days;d++){
     const a=worldEvents(salt,d),wars=a.filter(e=>e.kind==='war');
     assert.ok(wars.length<=1,'one war at a time');
+    for(const pair of OPPOSITES)assert.ok(!pair.every(id=>a.some(e=>e.id===id)),`salt ${salt} day ${d}: ${pair} at once`);
     assert.equal(new Set(a.map(e=>e.id)).size,a.length,'an event never overlaps itself');
     war+=wars.length;count.push(a.length);
     for(const e of a){assert.ok(e.strength>0&&e.strength<=1,`${e.id} ${e.strength}`);assert.ok(e.start<=e.end);seen.set(e.id,(seen.get(e.id)||0)+1)}

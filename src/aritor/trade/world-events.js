@@ -37,7 +37,7 @@ export const EVENTS=[
     'The fields in Attaria look heavy this season.|Farmers from Attaria are smiling, for once.',
     'Attaria is sending more grain than the barns can hold.|Wagon after wagon from Attaria. Bread should be cheap.',
     'The last of the big Attarian harvest is in the barns.|The wagons from Attaria are thinning out again.')),
-  E('poor_harvest','harvest','Poor harvest in Attaria','a poor harvest',-1,{},{wheat:0.7,bread:0.85,chedam:0.82,tapas:0.85,candles:0.92},{wheat:1.08},T(
+  E('poor_harvest','harvest','Poor harvest in Attaria','a poor harvest',-1,{yields:'rich_harvest'},{wheat:0.7,bread:0.85,chedam:0.82,tapas:0.85,candles:0.92},{wheat:1.08},T(
     'The grain in Attaria is coming up thin, I hear.|My cousin in Attaria says the ears are half empty.',
     'A poor harvest in Attaria. The bakers are counting sacks.|There is hardly any wheat on the Attaria road.',
     'Grain is starting to come from Attaria again.|The bakers are breathing easier about their flour.')),
@@ -61,7 +61,7 @@ export const EVENTS=[
     'The fishers say the jecooth are rising early.|Silver shapes all over the deep water, a fisher told me.',
     'The nets are bursting with jecooth. Have some stew.|Never seen so many jecooth on the quay.',
     'The jecooth run is thinning out.|The great run is over. Back to mending nets.')),
-  E('empty_nets','luck','Thin catch on the lake','the thin catch',-1,{},{jecooth:0.65,smoked_jecooth:0.8,stew:0.78,lamp_oil:0.85},{},T(
+  E('empty_nets','luck','Thin catch on the lake','the thin catch',-1,{yields:'jecooth_run'},{jecooth:0.65,smoked_jecooth:0.8,stew:0.78,lamp_oil:0.85},{},T(
     'The nets came up light twice this week.|Old fishers say the jecooth have gone deep.',
     'Hardly a jecooth in the lake. The fishers are fretting.|Thin catches day after day.',
     'The jecooth are coming back to the shallows.|A decent haul this morning, at last.')),
@@ -86,7 +86,7 @@ export const EVENTS=[
     'Games at the Barbitseum! The whole city is drinking.|I hear the roar from the Barbitseum from here.',
     'The games are done. The Barbitseum is swept out.|Well, that was a show. Now back to work.')),
   E('weddings','feast','Wedding season','the noble weddings',1,{days:[14,26]},{},{silk:1.35,garland:1.55,gaton:1.3,wine:1.25,frolt:1.25,wiver:1.2,gadinium:1.15,codov:1.2},T(
-    'Two great houses have announced weddings.|The seamstresses say the nobles are all getting betrothed.',
+    'Two great houses have announced weddings.|The tailors say the nobles are all getting betrothed.',
     'It is wedding after wedding on the hill. Not a garland to spare.|Every noble house is marrying someone off.',
     'The last of the wedding feasts has been cleared away.|The weddings are over, thank goodness.')),
   E('lantern_feast','feast','Feast of Lanterns','the lantern feast',1,{days:[5,9]},{},{light:1.4,drink:1.15,stew:1.2,padorak_cake:1.3,tapas:1.2,flowers:1.15},T(
@@ -109,8 +109,8 @@ export const EVENTS=[
     "Smoke over the Smiths' Quarter this morning.|A forge chimney caught last night. They got it out, just.",
     "Fire took half a row of forges in the Smiths' Quarter.|The smiths are working out of the ashes. Tools are short.",
     "The burnt forges are roofed again.|Hammers ringing as usual in the Smiths' Quarter.")),
-  E('fever','luck','Fever in the Slum','the fever',-1,{},{},{medicine:1.45,froughter_leaf:1.2,skotter_milk:1.15,tea:1.15},T(
-    'There are a few fevers down in the Slum.|The apothecaries say people are buying tinctures.',
+  E('fever','luck','Fever in the Lower Quarter','the fever',-1,{},{},{medicine:1.45,froughter_leaf:1.2,skotter_milk:1.15,tea:1.15},T(
+    'There are a few fevers down in the Lower Quarter.|The apothecaries say people are buying tinctures.',
     'Fever is going round. The apothecaries are cleaned out.|Half my street is down with the fever.',
     'The fever is passing, thank Gado.|Fewer sick this week.')),
   E('cold_snap','luck','Cold snap','the cold snap',-1,{days:[7,15],lead:[1,3],season:'winter'},{ordus:0.8,gaton:0.75},{cloth:1.25,light:1.2,stew:1.3,timber:1.25,tea:1.15,cider:0.85},T(
@@ -151,6 +151,17 @@ function occurrence(seed,series,W,k,pick,odds,shift=0){
 const MIDWINTER=49.5;
 export const warmth=day=>-Math.cos(Math.PI*2*(day-MIDWINTER)/SMALL_YEAR);
 
+// one series' occurrence in the window that holds a day, in days of the calendar. Each series has its own offset, so their windows do not
+// turn over together
+function seriesAt(seed,def,day){
+  const i=OTHERS.indexOf(def),W=Math.round(WINDOW/def.weight),shift=Math.floor(hash2(i,99,seed)*W);
+  const o=occurrence(seed,(i+1)*104729,W,Math.floor((day+shift)/W),()=>def,0.94,shift);
+  return o&&{...o,from:o.from-shift,start:o.start-shift,end:o.end-shift,last:o.last-shift};
+}
+// opposite things never go on at once: one that yields is left out if any occurrence of the other shares a day with it, talk and all.
+// (An occurrence is far shorter than a window, so the two ends of the span find every one that could.)
+const crowded=(seed,other,o)=>[o.from,o.last].some(d=>{const q=seriesAt(seed,other,d);return !!q&&q.from<=o.last&&q.last>=o.from});
+
 // the eclipse keeps the calendar: the 12th to the 18th of every winter month, talked of from the 8th
 function eclipseOn(day){
   const d=dateOf(day);if(!d.winter||d.day<8||d.day>21)return null;
@@ -171,13 +182,10 @@ export function worldEvents(salt,day){
   const seed=hashStr('aritor-events|'+salt),out=[];
   const add=o=>{if(o&&day>=o.from&&day<=o.last)out.push(record(salt,o,day))};
   add(occurrence(seed,7919,WAR_WINDOW,Math.floor(day/WAR_WINDOW),r=>WARS[Math.floor(r*WARS.length)],WAR_ODDS));
-  OTHERS.forEach((def,i)=>{
-    const W=Math.round(WINDOW/def.weight),shift=Math.floor(hash2(i,99,seed)*W),k=Math.floor((day+shift)/W);
-    // each series has its own offset, so their windows do not turn over together
-    const o=occurrence(seed,(i+1)*104729,W,k,()=>def,0.94,shift);
-    if(!o)return;
-    add({...o,from:o.from-shift,start:o.start-shift,end:o.end-shift,last:o.last-shift});
-  });
+  for(const def of OTHERS){
+    const o=seriesAt(seed,def,day);
+    if(o&&!(def.yields&&crowded(seed,eventDef(def.yields),o)))add(o);
+  }
   add(eclipseOn(day));
   return out;
 }

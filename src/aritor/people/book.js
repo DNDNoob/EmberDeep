@@ -32,7 +32,7 @@ const pick=(R,list)=>list[(R()*list.length)|0];
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 
 /* ---------- words ---------- */
-const WHERE={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
+export const WHERE={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
   gate:'by the West Gate',common:'in the back streets'};
 const TRADE_WORD={baker:'a baker',butcher:'a butcher',fish:'a fishmonger',cloth:'a cloth seller',potter:'a potter',books:'a bookbinder',smith:'a smith',lanterns:'a lantern maker',

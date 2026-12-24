@@ -27,7 +27,7 @@ const {createLife}=await import('../src/aritor/life.js');
 const {cityBook}=await import('../src/aritor/people/book.js');
 const {createSociety}=await import('../src/aritor/people/society.js');
 const {createTrade,SAVE_KEY}=await import('../src/aritor/trade/trade.js');
-const {slateSpots,layout,hitSlate,facePoint,drawSlate,shutAt,REACH,POOL}=await import('../src/aritor/trade/slates.js');
+const {slateSpots,counterOf,hides,layout,hitSlate,facePoint,drawSlate,shutAt,REACH,POOL}=await import('../src/aritor/trade/slates.js');
 const {GOODS,goodsFor}=await import('../src/aritor/trade/goods.js');
 const {GEM_SETIL,GEM_BACK}=await import('../src/aritor/config.js');
 const {SLATE,PRICE_BOARD}=await import('../src/assets/aritor-trade.js');
@@ -76,9 +76,12 @@ const has=new Set(spots.map(s=>s.keeper.x+','+s.keeper.z));
   for(const q of keeps){
     const store=q.store?P.storeAt(q.x,q.z):null;
     const stall=store?null:props.find(p=>p.kind==='stall'&&p.trade&&Math.hypot(q.x-toWorld(p,0,0.95)[0],q.z-toWorld(p,0,0.95)[1])<=0.9);
-    const trade=store?.trade||stall?.trade;if(!trade)continue;
+    const trade=store?.trade||stall?.trade;if(!trade||store&&!counterOf(store,q))continue;
     want++;assert.ok(has.has(q.x+','+q.z),'a slate for the '+trade+' keeper at '+q.x.toFixed(1)+','+q.z.toFixed(1));
   }
+  // one keeper a shop, the one behind the counter
+  assert.equal(new Set(spots.filter(s=>s.store).map(s=>s.store)).size,spots.filter(s=>s.store).length);
+  for(const st of P.stores)assert.ok(spots.some(s=>s.store===st),'a slate in every shop and tavern: '+st.trade+' at '+st.x.toFixed(0)+','+st.z.toFixed(0));
   assert.equal(spots.length,want);assert.equal(new Set(spots.map(s=>s.key)).size,spots.length);
   for(const s of spots){const n=goodsFor(s.trade).length;assert.ok(n>0&&n<=6,s.trade+' has '+n+' goods: a slate holds six')}
   console.log('  spots ok: '+spots.filter(s=>s.stall).length+' stalls, '+spots.filter(s=>s.store).length+' shops');
@@ -127,7 +130,12 @@ for(const s of spots){
   for(const side of [-0.47,-0.24,0,0.24,0.47]){const [x,z]=toWorld(s,side,0),hit=solidAt(x,z,ground(x,z),s.stall);if(hit)bad.push(why(s)+': inside something solid')}
   if(s.store){const p=storePlan(s.store),[lx,lz]=storeLocal(s.store,s.x,s.z);
     if(lz<-p.hd+1.8&&Math.abs(lx-p.doorX)<0.8+SLATE.w/2)bad.push(why(s)+': in the doorway');
-    if(Math.abs(lx)+SLATE.w/2>p.ix+0.05)bad.push(why(s)+': through a wall')}
+    const f=p.rooms[0],half=SLATE.w/2;
+    if(lx-half<f.x0-0.01||lx+half>f.x1+0.01||lz<f.z0||lz>f.z1)bad.push(why(s)+': not in the front room');
+    const over=(r,g=0)=>lx-half<r.x1+g-0.01&&lx+half>r.x0-g+0.01&&lz-0.08<r.z1+g&&lz+0.08>r.z0-g;
+    // (at a full counter its edge may lie along the end of the way in from the door, never across the middle of it)
+    if(p.keep.some(r=>Math.abs(r.z1-(p.zc-0.36))>1e-6&&!(r===p.keep[0]&&Math.abs(lx-p.doorX)>0.6)&&over(r)))bad.push(why(s)+': in a way through the shop');
+    if(p.doors.some(r=>over(r,0.3)))bad.push(why(s)+': in a doorway')}
   const c=customer(s);if(!c){bad.push(why(s)+': no customer can get to it');continue}
   stand.set(s,c);
   const y=ground(c.x,c.z),rows=goodsFor(s.trade).length;
@@ -141,6 +149,14 @@ for(const s of spots){
 }
 assert.equal(bad.length,0,bad.length+' faults in '+spots.length+' slates:\n'+bad.slice(0,20).join('\n'));
 console.log('  standing ok: every slate grounded, clear, reachable and every cell aimable');
+
+/* ---- nobody stands, browsing or watching, between a reader and the chalk ---- */
+{
+  const looking=props.filter(p=>p.kind==='spot'&&(p.act==='browse'||p.act==='watch'));
+  const hid=spots.filter(s=>looking.some(p=>hides(s,p)));
+  assert.equal(hid.length,0,hid.length+' of '+spots.length+' slates hidden by a browse or watch spot: '+hid.slice(0,8).map(why).join('; '));
+  console.log('  view ok: no browse or watch spot before any slate');
+}
 
 /* ---- at work ---- */
 const ctx2d=()=>new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:()=>{},set:()=>true});
