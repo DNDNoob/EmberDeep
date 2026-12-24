@@ -6,12 +6,12 @@ import assert from 'node:assert/strict';
 
 // ---- a stub 2D canvas: every drawing call is a no-op ----
 const ctx2d=new Proxy({},{get:(t,k)=>k in t?t[k]:k==='measureText'?s=>({width:String(s).length*20}):
-  (k==='createLinearGradient'||k==='createRadialGradient')?()=>({addColorStop(){}}):()=>{},set:(t,k,v)=>{t[k]=v;return true}});
+  k==='createImageData'?(w,h)=>({data:new Uint8ClampedArray(w*h*4)}):(k==='createLinearGradient'||k==='createRadialGradient')?()=>({addColorStop(){}}):()=>{},set:(t,k,v)=>{t[k]=v;return true}});
 globalThis.document={createElement:()=>({width:0,height:0,style:{},getContext:()=>ctx2d}),getElementById:()=>null,activeElement:null};
 globalThis.window??=globalThis;
 
 // fixed dice, so the bout and the crowd play out the same way every run
-const {mulberry32}=await import('../src/lib/rng.js');Math.random=mulberry32(20261215);
+const {mulberry32}=await import('../src/lib/rng.js');Math.random=mulberry32(20261224);
 const THREE=await import('three');
 const {bazaarRoom,validSay}=await import('../src/bazaar.js');
 const L=await import('../src/market-languages.js');
@@ -287,6 +287,73 @@ assert.ok(phoneApp.render().includes('<svg')&&pp.includes('Gravel')&&pp.includes
 assert.ok(app('person:gravel').includes('the huge, gentle pit fighter'),'a profile opens on the People page');
 for(let i=0;i<3;i++){S.t+=41;frame()}
 assert.ok(saved.bazaar.gossip.round>=3,'gossip goes round while you are in the market');
+
+// Reputation: gifts and trouble at the stalls (fixed dice both ways), the alms bowl, the Watch, posters, a chase and a fine
+const at=(x,z)=>{if(S.station)key('back');b.x=x;b.z=z;frame()};
+const stall=(x,z,tx,tz)=>{at(x,z);lookAt(tx,1.4,tz);press()};
+const R=()=>saved.bazaar.rep,W=()=>S.watch(),score=()=>W().rep.score('crawler');
+gems=60;
+stall(-2.2,-11,-3.9,-11);assert.equal(S.station,'ossi');
+choose('Give a gift');assert.equal(gems,59,'a gift costs a gem');assert.ok(R().deeds.some(d=>d.k==='charity'&&d.to==='ossi'),'and is charity to Ossi');
+choose('Give a gift');assert.equal(gems,59,'not again so soon');
+choose('Make trouble');assert.ok(text().includes('Steal something')&&text().includes('Rough them up'),'the trouble submenu');
+S.rig(20);choose('Steal something');assert.ok(gems>59&&gems<=62,'a good roll takes 1 to 3 gems ('+gems+')');
+const theft=R().deeds.find(d=>d.k==='steal'&&d.to==='ossi');assert.ok(theft&&theft.open&&text().includes('Nobody seems to notice'),'nobody saw it');
+choose('Make trouble');choose('Steal something');assert.equal(R().deeds.filter(d=>d.k==='steal'&&d.to==='ossi').length,1,'once only');
+key('back');stall(2.2,-15,3.9,-15);assert.equal(S.station,'teb');
+{const had=gems,feel=saved.bazaar.crawler.npc.teb.feel;choose('Make trouble');S.rig(1);choose('Steal something');
+  assert.ok(gems===had&&text().includes('You get nothing'),'a bad roll gets nothing');
+  const d=R().deeds.findLast(x=>x.k==='steal'&&x.to==='teb');assert.ok(d&&!d.open&&d.reach>0,'and Teb saw it');
+  assert.ok(saved.bazaar.crawler.npc.teb.feel<feel,'and thinks much less of you');}
+stall(-2.2,-18.4,-3.6,-18.4);assert.equal(S.station,'boxes');
+{const had=gems;choose('Make trouble');S.rig(20);choose('Rough them up');assert.ok(gems>=had+2&&gems<=had+4,'roughing up takes 2 to 4 gems');
+  assert.ok(R().deeds.some(x=>x.k==='rob'&&x.to==='ketch'&&x.reach>0),'and it is always seen');}
+assert.ok(saved.bazaar.trouble.ketch.rough>0&&saved.bazaar.trouble.ossi.gift>0,'the times are kept, so leaving and coming back does not reset them');
+key('back');assert.equal(S.station,null);
+// the alms bowl
+{const had=gems;at(-1.75,-28.8);lookAt(-1.75,0.6,-29.6);press();assert.equal(S.station,'alms','the alms bowl opens');
+  choose('Give 1 gem');choose('Give 3 gems');assert.equal(gems,had-4);assert.ok(R().deeds.some(d=>d.k==='help'),'three gems are help too');key('back');}
+// Dorrin walks the whole of his round without getting caught on anything
+{at(20,-31);const {ROUND}=await import('../src/market-watch.js'),seen=new Set(),d=W().dorrin;
+  for(let i=0;i<30*120;i++){frame();ROUND.forEach(([x,z],k)=>{if(Math.hypot(d.x-x,d.z-z)<0.6)seen.add(k)})}
+  assert.equal(seen.size,ROUND.length,'Dorrin reaches every corner of his round ('+[...seen]+')');}
+// wanted: the posters go up on all four walls
+for(const to of['sabra','dorrin'])W().deed({kind:'hurt',to,witnesses:['sabra','dorrin']});
+assert.ok(W().rep.wanted('crawler')>=2,'wanted');
+assert.equal(W().posters.sheets.filter(m=>m.visible).length,4,'four posters go up');
+assert.ok(W().posters.text.includes('WANTED: '+saved.bazaar.crawler.name)&&W().posters.text.includes('assault'),'with the name and the crimes: '+W().posters.text);
+assert.ok(said.some(t=>/You are wanted|enemy of the state/.test(t)),'and you are told');
+// escaping: Dorrin recognizes you and gives up when you are far away
+const near=()=>{const d=W().dorrin;if(S.station)key('back');b.x=d.x;b.z=d.z+(d.z<-4?3:-3);};
+const untilChase=()=>{S.since=S.t-6;for(let i=0;i<30*90&&!W().guards.chase;i++){if(!(i%60))near();frame()}assert.ok(W().guards.chase,'a guard recognizes you and gives chase')};
+W().guards.calm=0;untilChase();
+at(32,-37);for(let i=0;i<30;i++)frame();assert.ok(!W().guards.chase&&said.includes('Dorrin has lost sight of you.'),'far enough and he loses you');
+assert.ok(W().rep.bounty('crawler')>0,'the bounty stays');
+// caught: stand still and he takes the fine and walks you to the post
+W().guards.calm=0;W().guards.trail=[];W().dorrin.x=-1.2;W().dorrin.z=-12;
+{untilChase();const owed=W().rep.bounty('crawler'),had=gems;
+  for(let i=0;i<30*12&&W().guards.chase;i++)frame();
+  assert.ok(!W().guards.chase&&W().rep.bounty('crawler')===0,'caught, and the bounty is cleared');
+  assert.equal(gems,Math.max(0,had-owed),'the fine comes out of the purse');
+  assert.ok(Math.hypot(b.x-7.4,b.z+26.1)<0.5,'set down by the Watch post ('+b.x.toFixed(1)+', '+b.z.toFixed(1)+')');
+  assert.equal(W().posters.sheets.filter(m=>m.visible).length,0,'and the posters come down');}
+// read and tear down a poster, then pay at the post
+for(const to of['sabra','dorrin'])W().deed({kind:'rob',to,witnesses:['sabra']});
+S.since=S.t;at(2.9,-5.8);lookAt(4.41,1.6,-5.8);press();assert.ok(said.at(-1).includes('WANTED'),'a poster reads aloud: '+said.at(-1));
+press();assert.equal(W().posters.sheets.filter(m=>m.visible).length,3,'use again tears it down');
+stall(7.4,-25.4,7.4,-23.5);assert.equal(S.station,'sabra','the captain at her post');
+choose('Ask what the Watch knows');assert.ok(text().includes('Bounty: '+W().rep.bounty('crawler')+' gems'),'she says what is on the ledger');
+{const owed=W().rep.bounty('crawler');gems=owed+5;choose('Pay the fine');assert.ok(gems===5&&W().rep.bounty('crawler')===0,'the fine is paid');}
+assert.equal(W().posters.sheets.filter(m=>m.visible).length,0,'no bounty, no posters');
+gems=20;if(score()<0){const was=score();choose('Make amends');assert.ok(gems===17&&score()>=was,'amends cost 3 gems');}
+key('back');
+// a hated crawler is turned away, and can still give gifts
+W().rep.R.score.crawler=-90;stall(-33.2,-31,-35.7,-31);assert.equal(S.station,'library');
+assert.ok(text().includes('your kind of trouble'),'Vernon will not sell to the hated');key('back');
+// the phone says where you stand
+{const p=app('page:people');assert.ok(p.includes('Your standing: hated')&&p.includes('The Market Watch')&&p.includes('The Stallholders'),'the People page: '+p.slice(0,300));
+  assert.ok(app('person:gravel').includes('Standing:'),'and each profile shows their standing');}
+W().rep.R.score.crawler=0;at(0,-6);
 
 // back home through the door
 route('home',[[0,-3],[0,0.4]]);lookAt(0,1.2,1.2);press();

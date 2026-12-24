@@ -61,6 +61,12 @@ out about them before, and, when asked for gossip, the news to pass on. The repl
 them, which goes round as news from the crawler) and `fact` (a new detail about themselves, kept on their profile). See
 `docs/mimic-brain.md`. Without the local AI, gossip is passed on in fixed lines.
 
+## Reputation
+
+[Reputation](reputation.md) rides on the same web: a deed is news, and its score moves as far as the news gets. The market
+runs a reputation round with every gossip round. Deeds that count for or against the crawler go through `rep.deed`, which
+tells the witnesses itself, so don't also call `learn` for them.
+
 ## Saved state
 
 `newGossip()` is the saved shape; `cleanGossip(saved, book)` tidies it on load and drops people the book no longer has.
