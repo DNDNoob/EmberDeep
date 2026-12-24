@@ -10,6 +10,7 @@ import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
 import * as O from './orrery.js';
+import {agravoskOrreryModel} from './agravosk-orrery.js';
 import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
 import * as K from './market.js';
@@ -155,6 +156,7 @@ export const ASSETS = {
   'cave-crystals': {group: 'prop', build: ({seed = 0} = {}) => P.caveModel(P.caveCrystals(seed), glow({color: 0x66d8e8})), note: 'glowing crystal cluster, height 1; The Great Caverns'},
   'glass-tree': {group: 'prop', build: ({variant = 0, seed = 1} = {}) => P.glassTreeModel({kind: P.GLASS_TREE_KINDS[variant % 4], seed, hue: ['aqua', 'lilac', 'ice', 'mint'][variant % 4]}), note: 'Glass Forest tree of cut crystal with its bed of shards: variant 0 birch, 1 spire, 2 willow, 3 sapling; pose(t,{glint})'},
   orrery: {group: 'prop', build: () => O.orreryModel(), note: 'the lobby Kepler-47 orrery: table, brass rings, binary stars, planets, moons and station; pose(t) moves the bodies (src/assets/orrery.js)'},
+  'agravosk-orrery': {group: 'prop', build: () => agravoskOrreryModel(), note: 'the Agravosk system for the lobby orrery: Gado, Ari, Kalon, Tomah, ringed Tega, Vando and Jada on brass rings; pose(day) takes Ari days (src/assets/agravosk-orrery.js)'},
   hoverbike: {group: 'prop', build: () => B.hoverbikeModel(), note: 'rideable hoverbike for surface exploration after exiting the ship; pose(t,{speed,hover})'},
   'sdf-shade': creature(() => S.sdfShadeModel(), 'SDF ray-marched shade; simple body and head'),
   'sdf-slug': creature(() => S.sdfSlugModel(), 'SDF ray-marched slug; elongated body'),
