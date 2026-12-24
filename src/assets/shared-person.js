@@ -13,49 +13,42 @@ import {mulberry32} from '../lib/rng.js';
 import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 
 // The bodies a person can be built on. Both stand on the same skeleton, so one set of motions drives them; each file loads once, the
-// first time a scene asks for someone on it.
-//   man     the first body: shape and face morphs, robe, apron, wound wrap, beard
-//   woman   a whole head from Google's GNM model, draped clothes, braid and jewelry; the face is the file's own, so of the shape
-//           morphs below only `smile` and `browsUp` apply (docs/npc-base.md, "The woman")
-export const NPC_BODIES={man:'models/npc-base.glb',woman:'models/npc-woman.glb'};
+// first time a scene asks for someone on it. Each has its own whole head from Google's GNM model and its own draped clothes.
+//   man     old: robe, striped stole, sash with a brass lamp, turban, full beard and brows
+//   woman   middle-aged: robe, apron, sash, head wrap with a loose end, braid and jewelry
+// Next to each file is a light copy, NAME-far.glb (an eighth of the triangles, no expressions), shown from FAR meters off.
+export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb'};
 
-// The body's shape and face morphs (0..1 each), as the model file names them:
-//   heavy, thin, muscular, old           build and age
-//   african, asian, caucasian            face shape only (height and build stay)
-//   noseBroad, noseLong, jawStrong, cheeksFull
-//   mouthOpen, smile, blink, browsUp     expressions (the pose drives mouthOpen and blink)
-export const NPC_SHAPES=['heavy','thin','muscular','old','african','asian','caucasian','noseBroad','noseLong','jawStrong','cheeksFull','smile','browsUp'];
+// The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
+export const NPC_SHAPES=['smile','browsUp'];
 
 // ---- loading a body's model file, once ----
 const loaded={},waiting={};
 function canLoad(){return typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)}
-function arrive(body,scene){loaded[body]=scene;for(const f of (waiting[body]||[]).splice(0))f(scene)}
+function arrive(body,file){loaded[body]=file;for(const f of (waiting[body]||[]).splice(0))f(file)}
 function whenBody(body,fn){
   if(loaded[body]){fn(loaded[body]);return}
   const first=!waiting[body];(waiting[body]??=[]).push(fn);
   if(!first||!canLoad())return;
-  new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(NPC_BODIES[body]).then(g=>arrive(body,g.scene),
+  const load=url=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(g=>g.scene),url=NPC_BODIES[body];
+  Promise.all([load(url),load(url.replace('.glb','-far.glb')).catch(()=>null)]).then(([near,far])=>arrive(body,{near,far}),
     e=>{waiting[body].length=0;console.warn('A shared NPC body did not load, so people keep their simple look:',e?.message||e)});
 }
 
-// Hands over an already loaded copy of a body's scene (for checks that run outside a browser, which load it themselves).
-export function setNpcBody(body,scene){arrive(body,scene)}
+// Hands over already loaded copies of a body's scenes (for checks that run outside a browser, which load them themselves).
+export function setNpcBody(body,near,far=null){arrive(body,{near,far})}
 
 // ---- the recipe: colors and shape for one person ----
-// o: body ('man' by default, or 'woman'), seed, robe, wrap (false for none), skin, sash, apron (a color, or nothing for none), beard (true/false), beardColor,
-// hair (a color; the beard's by default), trim (the hem and cuffs; a darker robe by default), shape {name:0..1}, scale.
+// o: body ('man' by default, or 'woman'), seed, robe, wrap, skin, sash, apron (the woman's; a color, or nothing for none), beard (the man's;
+// true/false), beardColor, stole (the man's), shape {smile,browsUp}, scale.
 // The colors are drawn from the seed exactly as the market person draws them, so a person keeps their colors when they switch.
 function recipe(o){
   const r=mulberry32((o.seed|0)+7);
   const robe=o.robe??ROBES[Math.floor(r()*ROBES.length)],wrap=o.wrap??WRAPS[Math.floor(r()*WRAPS.length)],skin=o.skin??SKINS[Math.floor(r()*SKINS.length)];
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
-  // a gentle, seeded mix of build and face so no two people share a face
-  const s=mulberry32((o.seed|0)*9301+49297),pick=a=>a*s();
-  const shape={heavy:pick(0.5),thin:pick(0.3),muscular:pick(0.4),old:pick(0.5),african:pick(0.6),asian:pick(0.4),caucasian:pick(0.4),
-    noseBroad:pick(0.6),noseLong:pick(0.5),jawStrong:pick(0.6),cheeksFull:pick(0.5),smile:0.15+pick(0.2),browsUp:0,...(o.shape||{})};
+  const shape={smile:0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  const trim=o.trim??new THREE.Color(robe).multiplyScalar(0.62).getHex();
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,hair:o.hair??beardColor,trim,wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -95,34 +88,39 @@ const strands=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <alphat
 #endif
 	#include <alphatest_fragment>`)};
 
+// The beard's locks carry normals of their own, taken from the beard's whole round shape, so it lights as one soft mass. Keep them as they
+// are on both sides of a lock instead of turning them over on its back.
+const whiskers=sh=>{strands(sh);sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_begin>',
+  THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0','1.0'))};
+
+// Every part is culled by the whole person, any way they stand or reach, not by its own points, which move with the bones.
+const AROUND=new THREE.Sphere(new THREE.Vector3(0,0.85,0),1.25);
+
 // Every mesh gets its own copy of its materials, colored from the recipe, and the shape morphs set.
 function dress(model,R){
-  const colors={skin:R.skin,robe:R.robe,sash:R.sash,apron:R.apron??0xefe6d2,wrap:R.wrap||0xf3ecdc,trim:R.trim};
-  // hair, beard and brows are eight stacked shells each (hair0..7, beard0..7, brow0..7); the inner ones darker, like the roots
-  for(let k=0;k<8;k++){const f=0.62+0.38*k/7;colors['hair'+k]=new THREE.Color(R.hair).multiplyScalar(f).getHex();
-    colors['beard'+k]=new THREE.Color(R.beardColor).multiplyScalar(f).getHex();colors['brow'+k]=colors['hair'+k]}
-  // the woman's hair, trims, beads and brass keep their painted colors; her cloth is painted at 0.8 so folds can be lighter than its dye
-  const woman=R.body==='woman',lift=woman?1.25:1;
-  if(woman){delete colors.trim;Object.assign(colors,{handskin:R.skin,skirt:R.robe,tunic:0xd8c9a6,drape:R.wrap||0xf3ecdc,tails:R.sash})}
+  // cloth and hair are painted at 0.8 so folds and strands can be lighter than their dye; trims, brass, leather and the woman's own hair keep
+  // their painted colors
+  const lift=1.25,wrap=R.wrap||0xf3ecdc;
+  const colors={skin:R.skin,handskin:R.skin,robe:R.robe,skirt:R.robe,sash:R.sash,tails:R.sash,apron:R.apron??0xefe6d2,wrap,drape:wrap,tunic:0xd8c9a6,
+    stole:R.stole,beard:R.beardColor,bcap:R.beardColor};
   const meshes=[],mats=[];
   model.traverse(m=>{
     if(!m.isMesh)return;
     const q=m.material=m.material.clone(),n=q.name,skin=n==='skin'||n==='handskin',hair=q.alphaTest>0;
     const c=colors[n];if(c!=null)q.color.setHex(c).multiplyScalar(lift);
     if(skin){q.roughness=q.roughnessMap?1:0.62;q.metalness=0}   // the map holds the skin's own roughness
-    if(n==='eye'&&!woman)q.roughness=0.12;
     q.envMap=streetLight();q.envMapIntensity=n==='eye'?0.55:1;mats.push(q);
-    if(skin||hair){q.onBeforeCompile=skin?bleeds:strands;q.customProgramCacheKey=()=>skin?'npc-skin':'npc-strands'}
-    m.castShadow=!/^(hair|beard|brow)\d$/.test(n)&&n!=='lash'&&n!=='eye';   // the hair shells would cast a speckled shadow
-    m.receiveShadow=true;m.frustumCulled=false;
+    if(skin||hair){const own=n==='beard'||n==='bcap';q.onBeforeCompile=skin?bleeds:own?whiskers:strands;q.customProgramCacheKey=()=>skin?'npc-skin':own?'npc-whiskers':'npc-strands'}
+    m.castShadow=!/^(lash|eye|beard|bcap)$/.test(n);   // whiskers would cast a speckled shadow on the face under them
+    m.receiveShadow=true;m.boundingSphere=AROUND;
     if(m.morphTargetDictionary)meshes.push(m);
   });
   // the glow turns with the person: ahead is where they face
   const ahead=new THREE.Vector3();
   model.userData.face=()=>{model.getWorldDirection(ahead);const a=Math.atan2(ahead.x,ahead.z);for(const q of mats)q.envMapRotation.y=a};
-  // the apron, the wrap with its turban bands and the beard are worn only when the recipe has them
-  const show=(name,on)=>{const o=model.getObjectByName(name);if(o)o.visible=on};
-  show('Apron',R.apron!=null&&R.apron!==false);show('Wrap',R.wrap!==false);show('Turban',R.wrap!==false);show('Beard',!!R.beard);
+  // the apron and the beard are worn only when the recipe has them
+  const show=(name,on)=>model.traverse(o=>{if(o.isMesh&&o.name.replace(/_\d+$/,'')===name)o.visible=on});
+  show('Apron',R.apron!=null&&R.apron!==false);for(const n of['Beard','BeardCap','Mustache'])show(n,!!R.beard);
   const morph=(name,v)=>{for(const m of meshes){const i=m.morphTargetDictionary[name];if(i!=null)m.morphTargetInfluences[i]=v}};
   for(const k of NPC_SHAPES)morph(k,R.shape[k]||0);
   return morph;
@@ -224,11 +222,30 @@ function animate(rig,morph,hips,R){
   };
 }
 
+const FAR=6;   // meters from the camera; the switch back is a little nearer, so nobody flickers on the line
 function build3D(R,file){
-  const model=cloneSkinned(file);
+  const model=cloneSkinned(file.near),skinned=o=>{const l=[];o.traverse(m=>{if(m.isSkinnedMesh)l.push(m)});return l};
+  const near=skinned(model),far=[];
+  // the parts share one set of bones: one skeleton updated a frame, not one for each part
+  const one=near[0].skeleton,same=k=>k.bones.every((b,i)=>b===one.bones[i])&&k.boneInverses.every((m,i)=>m.equals(one.boneInverses[i]));
+  for(const m of near)if(m.skeleton!==one&&same(m.skeleton)){m.skeleton.dispose();m.skeleton=one}
+  // the light copy hangs on those same bones, so one pose moves both
+  if(file.far){
+    let bones=null;
+    for(const f of skinned(cloneSkinned(file.far))){
+      bones??=new THREE.Skeleton(f.skeleton.bones.map(b=>model.getObjectByName(b.name)),f.skeleton.boneInverses);
+      f.bind(bones,f.bindMatrix);near[0].parent.add(f);far.push(f);
+    }
+  }
   const morph=dress(model,R);
   const rig=rigOf(model);relax(model,rig);
-  const hips=new THREE.Group();hips.add(model);hips.userData.y0=0;
+  // the renderer asks every LOD, for each camera, what to show
+  const hips=new THREE.LOD(),at=new THREE.Vector3(),eye=new THREE.Vector3(),groups=[near,far].map(l=>l.filter(m=>m.visible));let isFar=null;
+  hips.update=cam=>{
+    const d=eye.setFromMatrixPosition(cam.matrixWorld).distanceTo(at.setFromMatrixPosition(hips.matrixWorld))/(cam.zoom||1),f=far.length>0&&d>(isFar?FAR*0.92:FAR);
+    if(f!==isFar){isFar=f;for(const m of groups[0])m.visible=!f;for(const m of groups[1])m.visible=f}
+  };
+  hips.add(model);hips.userData.y0=0;hips.update(new THREE.PerspectiveCamera());
   const pose=animate(rig,morph,hips,R);
   return {g:hips,pose:(...a)=>{pose(...a);model.userData.face()}};
 }

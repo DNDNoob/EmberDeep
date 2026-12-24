@@ -1,7 +1,7 @@
 # Stage 3: robe, tunic or skirt, draped by Blender's cloth simulation while the arms come down from the rest pose.
-# See docs/npc-base.md, "The woman". Runs from the work folder; build.sh runs the stages in order.
+# See docs/npc-base.md. Runs from the work folder; build.sh runs the stages in order.
 import sys,time;sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
-from lib import *;import bpy,pickle
+from lib import *;from who import *;import bpy,pickle
 from mathutils.bvhtree import BVHTree
 from mathutils import Vector
 s=np.load('w/s2.npz');P=pickle.load(open('w/s2.pkl','rb'));C,Cp,W=s['C'],s['Cp'],s['W'];bones=[str(b) for b in s['bones']];bi={b:i for i,b in enumerate(bones)}
@@ -138,6 +138,7 @@ if part=='skirt':
     X=sim(part,Vh,Fh,pin,50,shrink=-.03,bend=.5,tens=12,mass=.35);a=np.zeros(len(X))
 bad=0
 X,bad=nudge_out(X,Fh,.006 if part!='tunic' else .003,Cp,bodyF);print('nudged',bad)
+if TEB and part=='robe':X=lap(X,Fh,4)           # the pushes leave a saw edge at the armpits
 w=body_weights(X)
 if part!='skirt':w=w0
 if part!='skirt':

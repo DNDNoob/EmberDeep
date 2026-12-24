@@ -1,4 +1,4 @@
-# Mesh and texture helpers for the woman's build: subdivision, borders, UV rasterizing, 3D noise.
+# Mesh and texture helpers for the people's build: subdivision, borders, UV rasterizing, 3D noise.
 import numpy as np
 def edges_of(F):
     e=np.concatenate([F[:,[k,(k+1)%F.shape[1]]] for k in range(F.shape[1])]);return e

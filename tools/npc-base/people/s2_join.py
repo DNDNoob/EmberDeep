@@ -1,5 +1,5 @@
 # Stage 2: eases the head's bust onto the body, gives every point its bones, and works out the game's relaxed stance.
-# See docs/npc-base.md, "The woman". Runs from the work folder; build.sh runs the stages in order.
+# See docs/npc-base.md. Runs from the work folder; build.sh runs the stages in order.
 import sys,numpy as np,pickle,bpy
 sys.path.insert(0,__import__('os').path.dirname(__import__('os').path.abspath(__file__)))
 from gnm import *
