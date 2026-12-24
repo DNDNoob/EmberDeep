@@ -82,11 +82,13 @@ function spread(from,out,k,half,left,middle){
   for(let i=0;i<half*3;i++)out[i]+=from[i]*k;
   for(let i=0;i<left;i++){const a=i*3,b=(left+middle+i)*3;out[b]-=from[a]*k;out[b+1]+=from[a+1]*k;out[b+2]+=from[a+2]*k}
 }
+// The young end of the age slider is a grown-up already: a trace of every fold is always there.
+const years=face=>.2+.8*face.age;
 /** Every point of the head for a face, in meters. */
 function shaped(face){
   const {base,A,half,left,middle}=parts,out=Float32Array.from(base),add=(name,k)=>{if(k)spread(A['shape:'+name],out,k,half,left,middle)};
   add('start'+face.start,1);
-  for(const s of FACE_SLIDERS)if(s.shape)add(s.shape,s.oneWay?face[s.key]:face[s.key]*2-1);
+  for(const s of FACE_SLIDERS)if(s.shape)add(s.shape,s.key==='age'?years(face):face[s.key]*2-1);
   add('smile',.35);
   return out;
 }
@@ -148,7 +150,7 @@ float hairs=0.,lips=0.;`)
   c*=1.-folds*f_age*f_age*.34;c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),f_age*f_age*.16);
   c=mix(c,f_lipColor*worn,lips*.80);
   float beard=mask(vec2(2.,0.),vMapUv)*f_stubble,crown=mask(vec2(0.,1.),vMapUv),scalp=f_scalp.x*smoothstep(.02,.10,crown)*smoothstep(f_scalp.y,f_scalp.y+.30,crown+(dots-.35)*.24);
-  hairs=max(beard*(.22+.78*dots),scalp*(.62+.38*dots));
+  hairs=max(beard*(.40+.52*dots),scalp*(.62+.38*dots));
   c=mix(c,f_hairColor*.55,hairs);
   float b=mask(vec2(1.,0.),vMapUv),brow=smoothstep(.62-.60*f_brow,1.16-.52*f_brow,b)*min(1.,.62+.6*f_brow);
   c=mix(c,f_browColor*.85,brow*.86);hairs=max(hairs,brow);
@@ -326,9 +328,9 @@ function build(root,face){
     const tone=SKIN_TONES[f.skin],hair=HAIR_COLORS[f.hairColor],u=skin.material.userData.u;
     skin.material.color.setHex(tone.color);u.lipColor.value.setHex(tone.lips);u.redness.value=tone.red;
     u.hairColor.value.setHex(hair.color);u.browColor.value.setHex(hair.color).lerp(tmp.setHex(0x120b08),.45);
-    u.freckles.value=f.freckles;u.age.value=f.age;u.brow.value=f.brows;u.stubble.value=BEARDS[f.beard].stubble||0;
+    u.freckles.value=f.freckles;u.age.value=years(f);u.brow.value=f.brows;u.stubble.value=BEARDS[f.beard].stubble||0;
     const s=HAIR_STYLES[f.hair].scalp||[0,.3];u.scalp.value.set(...s);
-    eyes.material.userData.u.iris.value.setHex(EYE_COLORS[f.eyeColor].color);eyes.material.userData.u.age.value=f.age;
+    eyes.material.userData.u.iris.value.setHex(EYE_COLORS[f.eyeColor].color);eyes.material.userData.u.age.value=years(f);
     hairMat.color.setHex(hair.color).multiplyScalar(1.6);beardMat.color.copy(hairMat.color).multiplyScalar(.82);
     wear('hair',HAIR_STYLES[f.hair].mesh,p,hairMat);wear('beard',BEARDS[f.beard].mesh,p,beardMat);
   }

@@ -6,7 +6,7 @@
 // an older code then simply lacks them and they take their default.
 export const FACE_STYLES=['classic','lifelike'];
 
-// Drawn from life, light to deep. red: how much the blood shows through.
+// Light to deep, with the lips that go with each. red: how much the blood shows through.
 export const SKIN_TONES=[
   {name:'Porcelain',color:0xe8cfc2,lips:0xc48e86,red:1.05},{name:'Fair',color:0xdcbba8,lips:0xb97f74,red:1.05},{name:'Rose beige',color:0xcfa891,lips:0xad7469,red:1},
   {name:'Sand',color:0xc19a7c,lips:0xa06b5d,red:.95},{name:'Honey',color:0xad8567,lips:0x8f5e50,red:.9},{name:'Olive',color:0x987359,lips:0x7f5347,red:.85},
@@ -31,14 +31,14 @@ const slider=(key,label,o={})=>({key,label,shape:key,slider:true,value:.5,...o})
 const choice=(key,label,list,value=0)=>({key,label,choices:list.map(c=>c.name??c),value});
 export const FACE_FIELDS=[
   choice('start','Starting face',Array.from({length:STARTING_FACES},(_,i)=>(i+1)+' of '+STARTING_FACES)),
-  slider('masculine','Features',{ends:['soft','strong']}),slider('age','Age',{oneWay:true,value:.15,ends:['young','old']}),slider('build','Build',{ends:['lean','heavy']}),
+  slider('masculine','Features',{ends:['soft','strong']}),slider('age','Age',{oneWay:true,value:.12,ends:['20s','70s']}),slider('build','Build',{ends:['lean','heavy']}),
   slider('faceLength','Face length',{ends:['short','long']}),slider('jaw','Jaw width',{ends:['narrow','wide']}),slider('chin','Chin',{ends:['soft','strong']}),slider('cheekbones','Cheekbones',{ends:['flat','high']}),
   slider('brow','Brow height',{ends:['low','high']}),slider('browRidge','Brow ridge',{ends:['flat','deep']}),slider('eyeSize','Eye size',{ends:['small','large']}),
   slider('eyeSpacing','Eye spacing',{ends:['close','wide']}),slider('eyeTilt','Eye tilt',{ends:['down','up']}),slider('cheeks','Cheeks',{ends:['hollow','full']}),
   slider('noseWidth','Nose width',{ends:['narrow','wide']}),slider('noseLength','Nose length',{ends:['short','long']}),slider('noseBridge','Nose bridge',{ends:['low','high']}),
   slider('noseTip','Nose tip',{ends:['down','up']}),slider('mouthWidth','Mouth width',{ends:['narrow','wide']}),slider('lips','Lips',{ends:['thin','full']}),
   choice('skin','Skin tone',SKIN_TONES,2),slider('freckles','Freckles',{shape:null,value:0,ends:['none','many']}),choice('eyeColor','Eye color',EYE_COLORS),
-  choice('hair','Hairstyle',HAIR_STYLES,2),choice('hairColor','Hair color',HAIR_COLORS,1),slider('brows','Eyebrows',{shape:null,ends:['thin','thick']}),choice('beard','Facial hair',BEARDS)
+  choice('hair','Hairstyle',HAIR_STYLES,3),choice('hairColor','Hair color',HAIR_COLORS,1),slider('brows','Eyebrows',{shape:null,ends:['thin','thick']}),choice('beard','Facial hair',BEARDS)
 ];
 export const FACE_SLIDERS=FACE_FIELDS.filter(f=>f.slider);
 export const faceField=Object.fromEntries(FACE_FIELDS.map(f=>[f.key,f]));
@@ -75,14 +75,16 @@ export function readFaceSave(saved){
 /** A believable new face: a starting face with every slider nudged, and hair and coloring picked to go together. */
 export function randomFace(random=Math.random){
   const face=defaultFace(),pick=n=>Math.floor(random()*n),bell=()=>(random()+random()+random())/3;
-  for(const f of FACE_FIELDS)if(f.slider&&f.shape)face[f.key]=.5+(bell()-.5)*1.25;
-  face.start=pick(STARTING_FACES);face.age=random()**1.6;
+  for(const f of FACE_FIELDS)if(f.slider&&f.shape)face[f.key]=Math.min(1,Math.max(0,.5+(bell()-.5)*1.25));
+  // every face here is a grown-up's: keep clear of the big eyes, short nose and short face that read as a child
+  face.eyeSize=Math.min(face.eyeSize,.6);for(const k of ['faceLength','noseLength','jaw'])face[k]=Math.max(face[k],.42);
+  face.start=pick(STARTING_FACES);face.age=.05+.95*random()**1.6;
   face.masculine=face.start%2?.45+.45*random():.1+.45*random();
   // the starting faces come in pairs; each leans to a range of skin tones, with plenty of overlap
   const [low,high]=[[0,4],[6,9],[1,5],[2,6],[1,6],[1,8]][face.start>>1];
   face.skin=low+pick(high-low+1);
   face.freckles=face.skin<5&&random()<.35?random():random()<.2?random()*.4:0;
-  face.hair=pick(HAIR_STYLES.length);face.brows=.25+.6*random();
+  face.hair=face.masculine<.5?[2,3,4,4,5,6,6][pick(7)]:pick(HAIR_STYLES.length);face.brows=.25+.6*random();
   face.hairColor=face.age>.72&&random()<.7?7+pick(2):random()<.05?9:face.skin>4?pick(3):pick(7);
   face.eyeColor=face.skin>4?pick(3):pick(EYE_COLORS.length);
   face.beard=face.masculine>.55&&random()<.6?1+pick(BEARDS.length-1):0;

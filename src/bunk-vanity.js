@@ -79,6 +79,7 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
   function showReflection(){
     const on=reflected();shownReflected=on;portraitMount.visible=!on;
     jacket.group.visible=wearing&&(!on||jacket.bulge.visible);
+    jacket.group.position.x=mirrorX+(on?0.13:0);jacket.group.position.y=on?1.545:1.58;   // over the chest in either picture
     for(const part of jacket.group.children)if(part!==jacket.bulge&&part!==jacket.card)part.visible=!on;
   }
   const labelName=()=>ship&&!approved?'Approve nametag':'Nametag approved';

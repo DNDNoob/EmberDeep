@@ -5,9 +5,10 @@ r=np.random.default_rng(12)
 # gender, weights over the sampler's four groups, seed
 PICK=[(0,(0,0,1,0),1),(1,(0,0,1,0),2),(0,(0,0,0,1),3),(1,(0,0,0,1),4),(0,(0,1,0,0),5),(1,(0,1,0,0),6),(0,(1,0,0,0),7),(1,(1,0,0,0),8),(0,(.5,0,.5,0),9),(1,(0,.5,0,.5),10),(0,(0,.5,.5,0),11),(1,(.5,0,0,.5),12)]
 STARTS=[identity(g,p,np.random.default_rng(s).normal(size=(1,64)))[0,:HEAD] for g,p,s in PICK]
-# the samples lean toward the middle; step each a little further from the average so the faces are easy to tell apart
-STARTS=[MEAN+(s-MEAN)*1.35-DIR['build']*(1.25 if g==0 else .75)-DIR['masculine']*(.45 if g==0 else 0)+DIR['eyeSize']*.7 for s,(g,_,_) in zip(STARTS,PICK)]
-RANGE=dict(eyeSize=3.4,eyeTilt=3.4,noseTip=3.,browRidge=2.8,masculine=1.5,build=2.0,jaw=2.4,cheeks=2.4)
+# the samples lean toward the middle; step each a little further from the average so the faces are easy to tell apart,
+# and trim the weight a little (the samples run heavy)
+STARTS=[MEAN+(s-MEAN)*1.35-DIR['build']*(.65 if g==0 else .45)-DIR['masculine']*(.32 if g==0 else 0)+DIR['faceLength']*.4+(DIR['cheekbones']*.7-DIR['cheeks']*.7+DIR['noseLength']*.4+DIR['browRidge']*.25)*(1 if g==0 else .4) for s,(g,_,_) in zip(STARTS,PICK)]
+RANGE=dict(eyeSize=2.6,eyeTilt=3.4,noseTip=3.,browRidge=2.8,masculine=1.5,build=2.0,jaw=2.4,cheeks=2.4)
 def AGE(V):
     """skin that has let go: jowls and cheeks a little lower, hollow temples, bags under the eyes, longer ears and nose tip"""
     lm=landmarks(V);ax=np.abs(V[:,0]);d=np.zeros_like(V);sk=G('skin_exterior')[:,None]*1.
