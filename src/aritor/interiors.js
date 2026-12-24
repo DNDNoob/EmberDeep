@@ -10,8 +10,9 @@ const SHOW={low:30,medium:45,high:55},AHEAD=18,CACHE=40;
 export function createInteriors({P,materials,quality='high'}){
   const stores=P.stores||[],made=new Map(),group=new THREE.Group(),R=SHOW[quality]??45,U=materials.U;group.name='interiors';
   let job=null,wait=0,near=[];const stats={built:0,disposed:0,alive:0};
+  const kit=new Kit();   // one builder, kept: new arrays for every room made most of the garbage, and its pauses
   const dist=(s,e)=>Math.hypot(s.x-e.x,s.z-e.z,(s.floorY-e.y)*2)-Math.max(s.w,s.d)/2;
-  function*make(s){const k=new Kit();yield*storeFurniture(k,s);const g=yield*k.buildSteps();const m=new THREE.Mesh(g,materials.solid);m.matrixAutoUpdate=false;return m}
+  function*make(s){const k=kit.reset();yield*storeFurniture(k,s);const g=yield*k.buildSteps();const m=new THREE.Mesh(g,materials.solid);m.matrixAutoUpdate=false;return m}
   const drop=s=>{const m=made.get(s);group.remove(m);m.geometry.dispose();made.delete(s);stats.disposed++};
   const done=(s,m)=>{made.set(s,m);group.add(m);stats.built++;job=null};
   // which stores matter now, their meshes, and the lamps: the nearest few light their own rooms and spill a little onto the street
