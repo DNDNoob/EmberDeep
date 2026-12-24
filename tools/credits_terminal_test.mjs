@@ -25,7 +25,7 @@ async function lobby(options){
   await page.waitForFunction(()=>__game.hub.lobbyReady,null,{timeout:60000});
   return page;
 }
-const open=(page,id,x)=>page.evaluate(([id,x])=>{__game.hub.place(x,11.5,Math.PI,0.1);__game.openStation(id);__game.hub.update(1/60)},[id,x]);
+const open=(page,id,x,z=11.5,yaw=Math.PI)=>page.evaluate(([id,x,z,yaw])=>{__game.hub.place(x,z,yaw,0.1);__game.openStation(id);__game.hub.update(1/60)},[id,x,z,yaw]);
 const shot=async(page,name)=>{if(shots){await page.waitForTimeout(500);await page.screenshot({path:`${shots}/${name}.png`})}};
 const view=page=>page.evaluate(()=>({
   station:__game.activeStation,
@@ -49,8 +49,9 @@ const overlaps=page=>page.evaluate(()=>{
 
 try{
   const page=await lobby({viewport:{width:1120,height:700},deviceScaleFactor:2});
-  for(const [id,x] of [['settings',-9.35],['news',15.35],['sysai',-15.35]]){
-    await open(page,id,x);
+  for(const [id,...at] of [['settings',-9.35],['news',15.35],['sysai',-17.2,12.2,-Math.PI/2]]){
+    await open(page,id,...at);
+    assert.equal((await view(page)).station,id,id+' stays open');
     assert.equal((await view(page)).credits,false,`no Credits button on ${id}`);
     await page.evaluate(()=>__game.closeStation());
   }

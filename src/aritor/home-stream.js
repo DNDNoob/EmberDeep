@@ -15,6 +15,7 @@ export function createHomes({P,materials}){
   const group=new THREE.Group(),made=new Map(),doors=new Map(),U=materials.U;group.name='homes';
   const stats={built:0,disposed:0,alive:0};
   let job=null,wait=0,want=[],inside=null;
+  const dayKit=new Kit(),nightKit=new Kit();   // kept from house to house: new arrays every time made most of the garbage, and its pauses
   const doorAt=h=>lotToWorld(h,h.doorX,-h.d/2);
   const within=(h,x,z,m=0)=>{const [lx,lz]=lotLocal(h,x,z);return Math.abs(lx)<h.w/2+m&&Math.abs(lz)<h.d/2+m};
   // the lots whose doors are near, nearest first
@@ -32,7 +33,7 @@ export function createHomes({P,materials}){
   };
   function*make(h){
     const p=homePlan(h);yield;const phys=homePhysics(h,P);yield;
-    const day=new Kit(),night=new Kit();yield* homeModel(day,night,h);
+    const day=dayKit.reset(),night=nightKit.reset();yield* homeModel(day,night,h);
     const g=yield* day.buildSteps();const n=night.count?yield* night.buildSteps():null;
     return {p,phys,g,n};
   }

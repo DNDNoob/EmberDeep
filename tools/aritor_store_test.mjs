@@ -8,7 +8,7 @@ import {SEED} from '../src/aritor/config.js';
 const P=planQueries(await buildPlan(SEED)),walk=createWalk(P),S=P.stores;
 const taverns=S.filter(s=>s.kind==='tavern').length;
 assert.ok(S.length-taverns>=60&&taverns>=14,`${S.length-taverns} shops, ${taverns} taverns`);
-const bad=[];
+const bad=[];let rooms=0;
 for(const s of S){
   const p=storePlan(s),W=(x,z)=>storeToWorld(s,x,z),at=`${s.kind} ${s.trade} at ${s.x|0},${s.z|0} (${s.district})`;
   // the street in front, the doorstep, through the door, up to the counter
@@ -24,9 +24,22 @@ for(const s of S){
   assert.ok(Math.abs(walk.ground(b.x,b.z)-s.floorY)<0.01,at+': not on the floor');
   assert.ok(P.heightAt(b.x,b.z)<s.floorY,at+': the ground pokes through the floor');
   for(let i=way.length-2;ok&&i>=0;i--)if(!go(way[i])){bad.push(`${at}: stuck going out at step ${i}`);ok=false}
+  // and into every room behind, by its doorway, and out again
+  const T=0.16,cs=p.doors.find(d=>d.to==='side'),sgn=(a,b)=>Math.sign(a-b)||1;
+  const into=id=>{const d=p.doors.find(q=>q.to===id);
+    if(d.from==='front'&&d.axis==='x')return [[p.doorX,p.zc-0.75],[d.x,p.zc-0.75],[d.x,d.z-0.6],[d.x,d.z+0.6]];
+    const head=d.from==='front'?[[p.doorX,p.zc-0.75],[p.doorX,d.z]]:into(d.from);
+    if(d.axis==='z'){const last=head.at(-1),k=sgn(d.x,last[0]);return [...head,[last[0],d.z],[d.x-k*0.55,d.z],[d.x+k*0.55,d.z]]}
+    const c=into(d.from).at(-1);return [...head,[c[0],cs.z],[d.x,cs.z],[d.x,d.z-0.6],[d.x,d.z+0.6]]};
+  for(const r of p.rooms.slice(1)){
+    const path=[[p.doorX,-p.hd+1.0],...into(r.id)];let [x,z]=W(...path[0]);b.x=from.x=x;b.z=from.z=z;let fine=true;
+    for(const q of [...path.slice(1),...path.slice(0,-1).reverse()])if(fine&&!go(q)){fine=false;bad.push(`${at}: stuck on the way to the ${r.id} (${r.use}), local ${storeLocal(s,b.x,b.z).map(v=>v.toFixed(2))} for ${q.map(v=>v.toFixed(2))}`)}
+  }
+  rooms+=p.rooms.length;
+  assert.ok(p.rooms[0].x1-p.rooms[0].x0<=(p.tav?10:8)&&p.rooms[0].z1-p.rooms[0].z0<=(p.tav?9.01:7.01),at+': the front room is a hall');
   // walls hold: straight at the back and side walls from inside
   const [ix,iz]=W(p.doorX,-p.hd+0.8);
   for(const [lx,lz] of [[-p.hw-2,-p.hd+0.8],[p.hw+2,-p.hd+0.8]]){b.x=from.x=ix;b.z=from.z=iz;go([lx,lz]);assert.ok(Math.abs(storeLocal(s,b.x,b.z)[0])<p.hw-0.2,at+': through a side wall')}
 }
 assert.equal(bad.length,0,bad.length+' stores fail:\n'+bad.slice(0,12).join('\n'));
-console.log(`ok  ${S.length} stores (${taverns} taverns): every one walked into from its street to the counter and out again`);
+console.log(`ok  ${S.length} stores (${taverns} taverns): every one walked into from its street to the counter and out again, ${rooms} rooms in all`);
