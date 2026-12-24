@@ -17,6 +17,9 @@ they're about 2 GB together, GitHub Pages refuses files over 100 MB, and every v
 kokoro-js turns text into sounds with the `phonemizer` package, which is published as Apache-2.0 but is built from
 eSpeak NG, which is GPL-3.0. The game loads it from the CDN at run time rather than shipping it.
 
+Qwen3 runs with thinking off but still starts each reply with an empty `<think></think>` block, which `stripThink` in
+`src/ai/webllm-chat.js` removes; a reply that still isn't JSON is dropped with one console warning per model.
+
 ## When the browser hands off
 
 Each model is timed much like `tools/mimic_brain.py`, with more room because the game draws on the same graphics card:
