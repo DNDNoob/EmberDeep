@@ -16,5 +16,8 @@ def younger(V,eye,ex,k):
     m=g(z-lip,.013)*sm(.036,.022,ax)*fr;d[:,0]-=x*k['mouth']*m
     d[:,1]-=.0012*k['lips']*g(z-lip,.0075)*g(ax,.016)*sm(.0,-.012,y)                 # fuller lips
     c=g(ax-.043,.015)*g(z+.048,.018)*fr;d[:,0]+=np.sign(x)*.0016*k['cheek']*c;d[:,1]-=.0016*k['cheek']*c       # rounder cheeks, and no hollow under them
+    s=np.interp(z,[-.135,-.115,-.10,-.09,-.08,-.07,-.06,-.05,-.04,-.025],[0,.08,.15,.15,.13,.115,.08,.05,.02,0])*sm(.125,.075,y);d[:,0]-=x*k['slim']*s     # a slim lower face
+    d[:,1]+=k['slim']*(.0006*g(ax-.040,.014)*g(z+.060,.015))*fr     # flat cheeks beside the mouth, no hollow or pouch under the eye
+    d[:,1]+=k['slim']*(.0010*g(z+.0165,.0045)-.0016*g(z+.027,.0075))*g(ax-ex+.004,.015)*fr
     d[:,1]+=.0012*k['brow']*g(ax-.022,.018)*g(z-.016,.008)*fr                        # a softer brow ridge
     return V+d

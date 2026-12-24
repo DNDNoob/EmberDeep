@@ -6,7 +6,7 @@ PEOPLE=dict(
   aritea=dict(
     macros=dict(gender=0.0,cupsize=0.12,firmness=0.5,age=0.44,muscle=0.42,weight=0.42,proportions=0.55,height=0.61,african=0.0,asian=0.08,caucasian=0.92),
     gnm=dict(gender=0,ethnicity=(0,0,1,0),fem=1.0,nose=.0220),
-    young=dict(eyes=.085,short=.050,jaw=.085,nose=.13,tip=1.,mouth=.09,lips=1.,cheek=1.,brow=1.),smile=0.05,
+    young=dict(eyes=.17,short=.050,jaw=.085,nose=.04,tip=1.,mouth=-.07,lips=.35,cheek=0.,brow=1.,slim=.95),smile=0.05,
     garments=('gown','skirt'),waist=1.095,
     # linear colors
     hair=(0.42,0.27,0.115),brow=(0.21,0.125,0.055),iris=(0.215,0.130,0.350),iris_glow=(0.160,0.110,0.240),
@@ -16,7 +16,7 @@ PEOPLE=dict(
   ezonai=dict(
     macros=dict(gender=1.0,age=0.46,muscle=0.52,weight=0.42,proportions=0.55,height=0.60,african=0.0,asian=0.12,caucasian=0.88),
     gnm=dict(gender=1,ethnicity=(0,0,1,0),fem=0.0,nose=.0285),
-    young=dict(eyes=.045,short=.030,jaw=.060,nose=.09,tip=.6,mouth=.08,lips=.3,cheek=.6,brow=.3),smile=0.03,
+    young=dict(eyes=.045,short=.030,jaw=.060,nose=.09,tip=.6,mouth=.08,lips=.3,cheek=.6,brow=.3,slim=0.),smile=0.03,
     garments=('tunic','tail','trousers'),waist=1.105,
     hair=(0.200,0.066,0.024),brow=(0.120,0.046,0.020),iris=(0.085,0.165,0.060),iris_glow=(0.090,0.110,0.030),
     skin=0xdba888,freckles=0.55,blush=0.45,
