@@ -14,6 +14,8 @@ import {toWorld} from './plan.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
+import * as G from '../assets/aritor-gardens.js';
+import {ARITEA_COURT} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32} from '../lib/rng.js';
@@ -69,6 +71,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   };
   // a great building casts its full shape into the two near shadow maps and its middle level into the wide ones
   const stand=geo=>{const m=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=false;m.layers.set(1);shadowGroup.add(m);return {geo,main:m,shadow:null,aside:true}};
+  // a shadow cast by another, simpler shape than the one that is seen
+  const caster=geo=>{const m=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=false;shadowGroup.add(m);return {geo,main:m,shadow:null,aside:true}};
   const drop=o=>{if(!o)return;(o.aside?shadowGroup:group).remove(o.main);if(o.shadow)shadowGroup.remove(o.shadow);if(o.main.isInstancedMesh){o.main.dispose();o.shadow?.dispose()}free(o.geo)};
   const vis=(o,v)=>{o.main.visible=v;if(o.shadow)o.shadow.visible=v};
   const setPos=(o,x,y,z,yaw=0)=>{for(const m of [o.main,o.shadow])if(m){m.position.set(x,y,z);m.rotation.set(0,yaw,0);m.updateMatrix()}};
@@ -126,10 +130,12 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // low-end machines take the fine model of a great building only close to
   const great=quality==='low'?{d0:110,d1:1500}:{d1:1900};
   for(const id of ['library','barbitseum'])for(const p of places(id))family([p],1,landmark,{d0:260,keep1:true,early:true,...great});
-  // the palace in five pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
-  const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190]];
-  for(const p of places('palace'))for(const [section,lx,lz,r] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
-    family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{d0:150,keep1:true,early:true,x,z,r,...great,anchor:{x:p.x,z:p.z,r:250}})}
+  // the palace in pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
+  const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190],
+    // (Aritea's courtyard is shut in: its fine model is only worth drawing from close above)
+    ['court',159,60,28,45]];
+  for(const p of places('palace'))for(const [section,lx,lz,r,near=150] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
+    family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{keep1:true,early:true,x,z,r,...great,d0:Math.min(near,great.d0??150),anchor:{x:p.x,z:p.z,r:250}})}
   for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
@@ -180,6 +186,82 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     return g;
   }
 
+  /* ---------- the palace gardens (P.garden, from gardens.js by way of the plan) ---------- */
+  const garden=P.garden||[],dm=v=>Math.round((v||0)*10)/10;
+  const GROWS={froughter:[G.froughter,2],tree:[G.broadleaf,1],cypress:[G.cypress,1]};
+  // one template for every shape that is asked for
+  const piece=(p,lod)=>{
+    const w=dm(p.w),d=dm(p.d),key=(k,make)=>tpl(`g.${p.kind}.${k}.${lod}`,()=>make(lod));
+    switch(p.kind){
+      case 'hedge':return key(w+'.'+d,lod=>G.hedge({w,d,h:p.r||1,lod}));
+      case 'flowerbed':{const c=p.seed%6;return key(w+'.'+d+'.'+c,lod=>G.flowerbed({seed:c,w,d,lod}))}
+      case 'pool':return key(w+'.'+d,lod=>G.pool({w,d,lod}));
+      case 'tomaltwall':{const s=p.seed===1?1:2+p.seed%3;return key(w+'.'+s,lod=>G.tomaltWall({seed:s,w,lod}))}
+      case 'balustrade':return key(w,lod=>G.railing({w,lod}));
+      case 'pavilion':return key(p.r,lod=>G.pavilion({r:p.r||4.4,lod}));
+      // small things are not worth a place in the skyline
+      case 'urn':{const s=p.seed%3;return lod>1?null:key(s,lod=>G.urn({seed:s,lod}))}
+      case 'statue':{const s=p.seed%3;return key(s,lod=>G.statue({seed:s,lod}))}
+      case 'bench':return lod>1?null:key(0,lod=>A.bench({marble:true,lod}));
+      case 'wiverwell':return key(0,lod=>A.wiverwell({seed:3,lod}));
+      default:return null}
+  };
+  // what is long or wide stands at the highest ground under it (its sides reach down)
+  // (water and flowers sit a little into the uphill side, so that the downhill side does not stand up as a box)
+  const SINK={pool:0.2,flowerbed:0.15,hedge:0,pavilion:0};
+  const footing=p=>{
+    if(!(p.kind in SINK))return p.y;
+    const w=(p.w||p.r*2||0)/2,d=(p.d||p.r*2||0)/2;let y=p.y;
+    for(const a of [-1,1])for(const b of [-1,1])y=Math.max(y,P.heightAt(...toWorld(p,a*w,b*d)));return Math.max(p.y,y-SINK[p.kind]);
+  };
+  const FLAT={flowerbed:1,urn:1,bench:1};
+  for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
+    *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low)objs.push(caster(own(low)))}return objs}});
+  // the trees are instances, sorted into three levels by how near they stand: one mesh to a shape and level
+  const groves=[];
+  {
+    const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p3=new THREE.Vector3(),s3=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
+    for(const [kind,[make,n]] of Object.entries(GROWS)){
+      const list=garden.filter(p=>p.kind===kind);if(!list.length)continue;
+      const shapes=Array.from({length:n},(_,v)=>list.filter(p=>p.seed%n===v));
+      const at=p=>{const s=p.r||1;return m.compose(p3.set(p.x,p.y-0.05,p.z),q.setFromAxisAngle(up,p.yaw),s3.setScalar(s)).toArray(new Float32Array(16))};
+      groves.push({kind,make,n,list:list.map(p=>({x:p.x,y:p.y,z:p.z,v:p.seed%n,m:at(p)})),cap:shapes.map(a=>a.length),bands:[]});
+    }
+  }
+  function*plantGroves(){
+    for(const g of groves)for(let lod=0;lod<3;lod++)for(let v=0;v<(lod<2?g.n:1);v++){
+      const count=lod<2?Math.max(1,g.cap[v]):g.list.length,shape=l=>tpl(`g.${g.kind}.${v}.${l}`,()=>g.make({seed:v+1,lod:l}));
+      const o=mesh(shape(lod),lod===0,{count,cull:false});o.geo=null;
+      // the near ones throw the middle level's shadow
+      if(o.shadow){o.shadow.geometry=shape(1);o.shadow.frustumCulled=false}
+      vis(o,false);(g.bands[lod]??=[])[v]=o;yield}
+  }
+  const lastTrees=new THREE.Vector3(1e9,0,0);
+  function fillGroves(eye){
+    if(lastTrees.distanceTo(eye)<6)return;lastTrees.copy(eye);
+    for(const g of groves){
+      const n=g.bands.map(b=>b.map(()=>0));
+      for(const t of g.list){const d=Math.hypot(t.x-eye.x,t.y-eye.y,t.z-eye.z),l=d<30*detail?0:d<95*detail?1:2,v=l<2?t.v:0,o=g.bands[l][v],i=n[l][v]++;
+        o.main.instanceMatrix.array.set(t.m,i*16);o.shadow?.instanceMatrix.array.set(t.m,i*16)}
+      g.bands.forEach((b,l)=>b.forEach((o,v)=>{vis(o,n[l][v]>0);for(const x of [o.main,o.shadow])if(x){x.count=n[l][v];x.instanceMatrix.needsUpdate=true}}));
+    }
+  }
+  // the froughter seeds, sailing up out of the blossom into the sky
+  function seeds(){
+    const pos=[],dat=[],r=mulberry32(517);
+    for(const t of groves.find(g=>g.kind==='froughter')?.list||[])for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
+      pos.push(t.x+Math.cos(a)*q,t.y+1.8+r()*3,t.z+Math.sin(a)*q);dat.push(0.018+r()*0.02,r(),r()*TAU)}
+    for(const p of places('palace'))for(let i=0;i<40;i++){const a=r()*TAU,q=Math.sqrt(r())*5,[x,z]=toWorld(p,ARITEA_COURT.tree[0]+Math.cos(a)*q,ARITEA_COURT.tree[1]+Math.sin(a)*q);
+      pos.push(x,p.y+ARITEA_COURT.y+2.4+r()*4,z);dat.push(0.018+r()*0.02,r(),r()*TAU)}
+    if(!pos.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('dat',new THREE.Float32BufferAttribute(dat,3));
+    points(g,`uniform float uTime,uPx;in vec3 dat;out float vA;
+void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.0;p.x+=sin(t*11.0+dat.z)*(0.3+t*3.5);p.z+=cos(t*8.0+dat.z*2.0)*(0.3+t*3.0);
+  vec4 v=viewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*v;float s=projectionMatrix[1][1]*uPx*0.11/max(-v.z,0.5);gl_PointSize=clamp(s,1.0,14.0);
+  vA=smoothstep(0.0,0.06,t)*(1.0-smoothstep(0.6,1.0,t))*(1.0-smoothstep(90.0,190.0,length(v.xyz)))*min(1.0,s);if(vA<0.004)gl_Position=vec4(2.0,2.0,2.0,1.0);}`,
+`uniform vec3 uAir;in float vA;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir*1.5+0.02,vA*(1.0-r*r*0.6));}`,{transparent:true,depthWrite:false});
+  }
+
   /* ---------- farm islands ---------- */
   const shared=new Map(),tpl=(key,make)=>{let g=shared.get(key);if(!g)shared.set(key,g=own(make()));return g};
   // instanced trees and plants: the template's arrays are shared, the matrices are each island's own
@@ -222,6 +304,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   }
 
   /* ---------- lanterns ---------- */
+  // (the gardens' own lanterns are among them: the plan puts them there)
   const lanterns=P.lanterns,nL=lanterns.length/4,cell=64,grid=new Map();
   for(let i=0;i<nL;i++){const k=Math.floor(lanterns[i*4]/cell)+4096*Math.floor(lanterns[i*4+2]/cell);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
   const bands=[];   // instanced levels: {r, iA, iB, geo}
@@ -410,7 +493,8 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     for(const it of items){stats.items++;if(!it.far)continue;const g=yield*it.geo(2);sky.add(it,g);yield}
     yield*sky.build();
     const s=streamGeometry();if(s)mesh(own(s),false);yield;
-    yield*doors();yield;spray();yield;
+    yield*doors();yield;spray();seeds();yield;
+    yield*plantGroves();
     // the great buildings' middle level is made before anyone asks
     for(const it of items)if(it.early){const objs=yield*it.make(1);for(const o of objs)vis(o,false);it.built[1]=objs;stats.built++;yield}
     for(let k=0;k<5;k++)for(const lod of [2,1]){boatGeo(k,lod,false);yield}
@@ -435,7 +519,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
     if(!step(frame))return;
-    fill(eye);
+    fill(eye);fillGroves(eye);
     work(eye,frame);
     sky.flush();
     if(stream){vel.set(eye.x-last.x,eye.z-last.z);if(vel.length()>40||!dt)vel.set(0,0);else vel.divideScalar(dt);stream.update(eye.x,eye.z,vel.x,vel.y,frame)}
@@ -451,7 +535,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     prep??=prepare();while(!ready)if(prep.next().done)break;
     job=null;
     for(let n=0;n<600;n++){const next=plan(eye);if(!next)break;const [it,l]=next,objs=drain(it.make(l));for(const o of objs)vis(o,false);it.built[l]=objs;it.shown=-1;stats.built++}
-    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);stream?.flush(eye.x,eye.z);
+    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);lastTrees.x=1e9;fillGroves(eye);stream?.flush(eye.x,eye.z);
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
   return {
@@ -461,6 +545,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     dispose(){
       stream?.dispose();job=null;
       for(const it of items)for(let l=0;l<2;l++)discard(it,l);
+      for(const g of groves)for(const band of g.bands)for(const o of band)drop(o);
       for(const g of owned)g.dispose();owned.clear();shared.clear();
       for(const e of extras)e.mat?.dispose();
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();

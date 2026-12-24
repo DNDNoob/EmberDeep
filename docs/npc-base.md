@@ -42,7 +42,7 @@ Two people from Andrew's novel on the same skeleton and head system, built in `t
 - `fit_face.py` finds each face: the likeliest head from GNM's sampler whose eyes, nose, mouth and outline fall on points read off a
   reference picture. The answer is in `aritea.json` and `ezonai.json`, so the pictures are not needed to rebuild.
 - `young.py` then takes a few years off that head, since GNM's sampler makes grown faces: larger eyes, a shorter middle and lower face, a
-  slimmer nose a slimmer jaw and lower face, and a soft curve from cheek to chin. How much of each is in `people.py`.
+  slimmer nose, a slimmer jaw and lower face, and a soft curve from cheek to chin. How much of each is in `people.py`.
 - `s3_cloth.py` drapes her gown and skirt, and his tunic, its tail and the trousers. Under her gown is only a plain dress form.
 - `s4_wear.py` adds collar, belts, lacing, cuffs, slippers and boots; `s4h_hair.py` a full head of hair (a cap on the scalp, then locks:
   long and straight for her, coiled for him) and her circlet.
