@@ -23,6 +23,7 @@ import {FLOOR_LABELS} from '../floors/index.js';
 import {RESEARCH_MOBS,hallArchiveId} from '../mob-research.js';
 import {ROOM_MOBS} from '../room-mobs.js';
 import {reputationPlaces} from '../reputation-places.js';
+import {mapsFor} from './maps/index.js';
 
 export const NOTES_KEY='journalNotes',NOTE_COUNT=30,NOTE_CHARS=600;
 
@@ -141,7 +142,8 @@ function mobName(id){
 const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
 const creatures=value=>obj(value)?Object.keys(value).map(id=>({id,name:mobName(id)})).filter(m=>m.name):[];
 
-export function journalData(get,live=null){
+// place, optional, is what the room the player is in says of where they are (its journalMap())
+export function journalData(get,live=null,place=null){
   const read=key=>{try{const v=get(key);return v===undefined||v===null?null:JSON.parse(JSON.stringify(v))}catch{return null}};
   const safe=(fn,or)=>{try{return fn()}catch(e){console.warn('journal:',e);return or}};
   const stored=read('bazaar'),market=obj(stored)&&stored.v===1?stored:{};
@@ -172,7 +174,9 @@ export function journalData(get,live=null){
   // one entry per place that keeps a reputation: [{id,name,view}] (src/reputation-places.js)
   const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
 
-  return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
+  const maps=safe(()=>mapsFor(read,place),[]);
+
+  return {maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
     web:{nodes:[...(known?.web.nodes||[]),...(city?.web.nodes||[])],edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
     reputation,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

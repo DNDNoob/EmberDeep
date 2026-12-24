@@ -16,12 +16,13 @@ import {idle} from './ink.js';
 import {paintPlate,PLATES,CUTS,PLATE_W,PLATE_H} from './plates.js';
 import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece} from './ornament.js';
 
-const TAB_COLORS={you:'#7a2b24',quests:'#46592a',people:'#2f4a62',reputation:'#7d5418',discoveries:'#5a3366',notes:'#5d442f'};
+const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
 
-export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{},sketch=null}){
+export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{},sketch=null}){
   let dom=null,open=false,data=null,shown=[],tabId=tabs[0].id,spreadAt=0,pages=[],returnFocus=null,stale=false,leafTimer=0,resizeTimer=0;
   const draft={text:''};
+  let full=null;   // a tab that takes the whole spread (tab.full), while it shows
   // pictures kept for the session: the chapter paintings, door drawings, margins and initials
   const plates={},doors={},margins={},initials={},faces={},tails={};
   let platePx=0,fontsIn=false,leatherImg=null,covered=false,coverTimers=[],queue=[],drawing=false;
@@ -88,7 +89,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
   const isBare=blocks=>blocks.some(b=>b.includes('class="j-empty"'));
   // paint the rest quietly, one after another, so a tab is ready when it is turned to
   async function prepaint(){
-    const now=journalData(read,live());
+    const now=journalData(read,live(),here());
     for(const t of tabs)if(t.visible(now))await plate(t.id,innerHeight>=520&&isBare(t.blocks(now)));
   }
 
@@ -320,6 +321,22 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     dom.prev.disabled=spreadAt<=0;dom.next.disabled=spreadAt>=max;
     decorate();
   }
+  // the pages of the current tab: blocks laid into them, or one view over the whole spread
+  function lay(){
+    const tab=shown.find(t=>t.id===tabId);
+    if(full&&(full.id!==tab.id||!tab.full))dropFull();
+    dom.spread.classList.toggle('j-full',!!tab.full);dom.book.classList.toggle('j-full',!!tab.full);
+    if(!tab.full){paginate();show();return}
+    if(full){full.view.resize();return}
+    for(const side of [dom.left,dom.right]){side.body.replaceChildren();side.running.textContent=side.foot.textContent=''}
+    dom.vine.hidden=true;pages=[];
+    const host=el('div','j-fullpage');dom.spread.append(host);
+    full={id:tab.id,host,view:tab.full(host,{data,place:here,sfx})};
+  }
+  function dropFull(){
+    if(!full)return;
+    full.view.destroy();full.host.remove();full=null;dom.spread.classList.remove('j-full');dom.book.classList.remove('j-full');
+  }
   function drawTabs(){
     const had=dom.rail.contains(document.activeElement);
     dom.rail.replaceChildren(...shown.map(t=>{
@@ -335,13 +352,13 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     stale=false;size();
     shown=tabs.filter(t=>t.visible(data));
     if(!shown.some(t=>t.id===tabId))tabId=shown[0].id;
-    drawTabs();paginate();show();
+    drawTabs();lay();
     hint();
   }
   // the keys or buttons of the device in use; a touch screen has the bookmarks, corners and ✕ instead
   function hint(){
     const touch=currentDevice()==='touch',pair=(a,b)=>controlLabel(a)+' and '+controlLabel(b);
-    const text=touch?'':controlLabel('journalClose')+' to close  ·  '+pair('journalTabPrev','journalTabNext')+' change section  ·  '+
+    const text=touch?'':full?controlLabel('journalClose')+' to close  ·  '+pair('journalTabPrev','journalTabNext')+' change section  ·  '+(currentDevice()==='controller'?'right stick to move  ·  '+pair('journalZoomIn','journalZoomOut'):'drag or arrows to move  ·  wheel, '+pair('journalZoomIn','journalZoomOut'))+' to zoom  ·  '+controlLabel('journalFind')+' finds you':controlLabel('journalClose')+' to close  ·  '+pair('journalTabPrev','journalTabNext')+' change section  ·  '+
       pair('journalPrev','journalNext')+' turn pages';
     dom.hint.hidden=touch;
     if(dom.hint.textContent!==text)dom.hint.textContent=text;
@@ -353,6 +370,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     leafTimer=setTimeout(()=>l.remove(),320);
   }
   function turn(d){
+    if(full)return;
     const at=spreadAt,had=document.activeElement;
     spreadAt+=d;show();
     if(spreadAt===at)return;
@@ -362,7 +380,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
   function pick(id){
     if(id===tabId||!shown.some(t=>t.id===id))return;
     const back=shown.findIndex(t=>t.id===id)<shown.findIndex(t=>t.id===tabId);
-    tabId=id;spreadAt=0;drawTabs();paginate();show();leaf(back);sfx('voxelLeaf');
+    tabId=id;spreadAt=0;drawTabs();lay();hint();leaf(back);sfx('voxelLeaf');
   }
   const step=d=>{const i=shown.findIndex(t=>t.id===tabId);pick(shown[(i+d+shown.length)%shown.length].id)};
 
@@ -380,7 +398,10 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     if(isTypingTarget(e.target)||e.ctrlKey||e.metaKey||e.altKey)return;
     const is=id=>actionPressed(id,e,'journal');
     if(is('journalClose')){e.preventDefault();if(!e.repeat)api.close();return}
+    // the room's map key: to the map from another tab, and shut again from it
+    if(is('journalMapKey')&&shown.some(t=>t.id==='map')){e.preventDefault();if(!e.repeat){if(tabId==='map')api.close();else pick('map')}return}
     if(dom.rail.contains(e.target)&&(e.code==='ArrowUp'||e.code==='ArrowDown')){e.preventDefault();step(e.code==='ArrowUp'?-1:1);dom.rail.querySelector('[aria-selected="true"]').focus();return}
+    if(full&&full.view.key(e)){e.preventDefault();return}
     for(const [id,fn] of [['journalTabPrev',()=>step(-1)],['journalTabNext',()=>step(1)],['journalPrev',()=>turn(-1)],['journalNext',()=>turn(1)]])
       if(is(id)){e.preventDefault();fn();return}
   }
@@ -391,12 +412,15 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     get isOpen(){return open},
     get tab(){return tabId},
     get page(){return spreadAt},
-    open(){
+    get full(){return full?.view||null},
+    // tab: open straight on this one, if there is such a tab to show (else nothing opens)
+    open(tab){
       if(open||!canUse())return false;
+      if(tab){const t=tabs.find(t=>t.id===tab);if(!t?.visible(journalData(read,live(),here())))return false;tabId=tab}
       build();
       returnFocus=document.activeElement;
       open=true;onOpen();
-      data=journalData(read,live());
+      data=journalData(read,live(),here());
       while(jobs.length)jobs.shift()();
       dom.wrap.hidden=false;spreadAt=0;render();cover();
       addEventListener('keydown',onKey,true);addEventListener('resize',onResize);
@@ -409,6 +433,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       addDraft();   // a note left in the box is kept, not lost
       open=false;uncover(true);queue=[];
       removeEventListener('keydown',onKey,true);removeEventListener('resize',onResize);
+      dropFull();
       if(dom.wrap.contains(document.activeElement))document.activeElement.blur();
       dom.wrap.hidden=true;
       sfx('voxelPouch');
@@ -417,13 +442,14 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       returnFocus=null;
     },
     // controller: hit(button) is true on the press
-    pad(hit){
+    pad(hit,axes){
       if(!open)return;
       hint();
       if(['journalClose','journalTabPrev','journalTabNext','journalPrev','journalNext'].some(a=>padMatch(a,hit)))uncover(true);
       if(padMatch('journalClose',hit))api.close();
       else if(padMatch('journalTabPrev',hit))step(-1);
       else if(padMatch('journalTabNext',hit))step(1);
+      else if(full)full.view.pad(hit,axes);
       else if(padMatch('journalPrev',hit))turn(-1);
       else if(padMatch('journalNext',hit))turn(1);
     },

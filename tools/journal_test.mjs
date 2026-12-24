@@ -18,7 +18,7 @@ const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,people,reputation,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,reputation,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
 
 // ---- empty saves
@@ -174,6 +174,37 @@ const cityHtml=html('people',d)+html('reputation',d);
 for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.includes(raw),'aritor: '+raw+' got through');
 d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
+
+// ---- the map: its arithmetic, what it names and what it never names, and no tab before a visit
+const Geo=await load('src/journal/maps/geom.js'),Facts=await load('src/journal/maps/aritor-facts.js'),{MAPS}=await load('src/journal/maps/index.js');
+ok(!tab('map').visible(J.journalData(()=>null)),'map: no bookmark before a visit');
+ok(!tab('map').visible(J.journalData(get({'archive.doors':{kiln:{}},doorFieldwork:{aritor:{}}}))),'map: nor for other doors');
+for(const save of [{'archive.doors':{aritor:{}}},{aritor:{v:1}},{doorFieldwork:{aritor:{returned:true}}}])ok(tab('map').visible(J.journalData(get(save))),'map: shown after a visit: '+Object.keys(save));
+ok(tab('map').visible(J.journalData(()=>null,null,{id:'aritor',x:0,z:0,yaw:0})),'map: shown while there');
+ok(!tab('map').visible(J.journalData(()=>null,null,{id:'nowhere'})),'map: a place without a map offers none');
+const view={cx:120,cz:-40,s:.37,w:900,h:600};
+for(const [x,z] of [[0,0],[-3100,2500],[2800,-2700]]){const [a,b]=Geo.toWorld(view,...Geo.toScreen(view,x,z));ok(Math.hypot(a-x,b-z)<1e-6,'map: screen and world are each other\'s inverse')}
+ok(Geo.toScreen(view,120,-40).join()==='450,300'&&Geo.toScreen(view,220,-40)[0]>450&&Geo.toScreen(view,120,60)[1]>300,'map: east is right, south is down');
+{const v={cx:0,cz:0,s:1,w:100,h:100},before=Geo.toWorld(v,20,80);Geo.zoomAt(v,3,20,80,.1,10);const after=Geo.toWorld(v,20,80);ok(v.s===3&&Math.hypot(after[0]-before[0],after[1]-before[1])<1e-9,'map: zoom holds the point under the pointer')}
+ok(Geo.placeLabels([{n:1,boxes:[[0,0,10,10]]},{n:2,boxes:[[5,5,15,15]]},{n:3,boxes:[[20,0,30,10]]},{n:4,boxes:[[40,40,50,50]]}],{reserved:[[41,41,42,42]]}).map(l=>l.n).join()==='1,3','map: labels never lie on one another or on what is reserved');
+const {buildPlan,planQueries}=await load('src/aritor/plan.js'),M2=await load('src/aritor/map.js'),P=planQueries(await buildPlan(7));
+for(const aspect of [.65,1,1.45,2.1]){
+  const b=Facts.bounds(aspect);
+  ok(Math.abs((b.x1-b.x0)/(b.z1-b.z0)-aspect)<1e-6,'map: the sheet has the shape asked for');
+  const marks=[...Object.values(M2.PLACES),...M2.BELLS.map(([x,z])=>({x,z})),...M2.WELLS.map(([x,z])=>({x,z})),...M2.SCHOOLS,M2.GATE,M2.APEX,...Facts.places(P),...Facts.stores(P)];
+  ok(marks.every(p=>Geo.inside(b,p.x,p.z)),'map: every landmark is on the sheet at '+aspect);
+}
+const mid=id=>{const p=P.place(id);return Facts.locate(P,p.x+4,p.z+4)};
+ok(mid('library').district==='College Quarter'&&/Library of Aritor/.test(mid('library').text),'map: at the library: '+mid('library').text);
+ok(mid('barbitseum').district==='Arena Quarter','map: at the Barbitseum: '+mid('barbitseum').text);
+const fish=P.markets.find(m=>m.trade==='fish');ok(Facts.locate(P,fish.x,fish.z).text==='You are in the Harbor, near the Fish Market.','map: at the fish market: '+Facts.locate(P,fish.x,fish.z).text);
+ok(/west of the West Gate/.test(Facts.locate(P,-3600,-600).text),'map: beyond the wall');
+ok(/Koran Lake/.test(Facts.locate(P,-1500,2500).text),'map: out on the lake');
+const model={lake:{x:0,z:3000}},said=[...MAPS[0].labels(P,model).map(l=>l.text),...Facts.places(P).map(p=>p.name),...Facts.stores(P).map(p=>p.name),...Facts.districtLabels(P).map(d=>d.name),Facts.locate(P,P.den.x,P.den.z).text,
+  ...P.places.map(p=>Facts.locate(P,p.x,p.z).text)].join(' | ');
+ok(Facts.places(P).length>12&&Facts.stores(P).length>100&&Facts.districtLabels(P).length>=8,'map: it has names to show');
+const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
+ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}
