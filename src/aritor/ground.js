@@ -18,7 +18,7 @@ export const HGT=`uniform sampler2D uHeight;
 float groundH(vec2 p){vec2 u=(p-${V4}.xy)/${V4}.z+0.5;return any(greaterThan(abs(u-0.5),vec2(0.4999)))?${SEA}.0:textureLod(uHeight,u,0.0).r;}`;
 // faddras light pooled on the ground, for anything standing on it (needs HGT, uGlowT, uGlowK, uLampCol): add albedo*glowAt(p) to the color
 export const GLOW_GLSL=`uniform sampler2D uGlowT;uniform float uGlowK;
-vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return uLampCol*uGlowK*g*g*1.4*exp(-max(p.y-groundH(p.xz),0.0)/3.5);}`;
+vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return uLampCol*uGlowK*g*(0.55+0.45*g)*9.0*exp(-max(p.y-groundH(p.xz),0.0)/3.5);}`;
 
 const westOfWall=(x,z)=>{for(let i=1;i<WALL.length;i++){const [ax,az]=WALL[i-1],[bx,bz]=WALL[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return x<ax+(bx-ax)*(z-az)/(bz-az||1)-14}return x<WALL[WALL.length-1][0]-14&&z>WALL[WALL.length-1][1]};
 
@@ -73,7 +73,7 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p)
   vP=q;vB=p;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
 
 const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
-uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
+uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform vec4 uSq,uFore;uniform vec2 uSqHalf,uForeHalf;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
 ${MATS_GLSL}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 // rounded stones: x meters to the joint, y a number of its own, zw toward the nearest joint
@@ -154,6 +154,24 @@ void main(){
   if(marble>0.001){vec2 q=p.xz/0.9,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*0.9,fade=smoothstep(0.5,0.12,px),k=h22(i).x,chk=mod(i.x+i.y,2.0);
     vec3 c=mix(vec3(0.54,0.51,0.45),vec3(0.47,0.44,0.40),chk*fade+0.5*(1.0-fade))*(0.9+0.18*k*fade+0.08*nz);
     vec2 g=abs(fract(p.xz/7.2)-0.5)*7.2;float bd=smoothstep(3.15,3.15+px,max(g.x,g.y))*smoothstep(3.0,0.8,px);c=mix(c,vec3(0.36,0.27,0.22)*(0.9+0.2*k),bd);
+    // the great open floors are laid out: the Public Square in rings round its statue, the forecourt along the palace's axis
+    for(int n=0;n<2;n++){vec4 a=n==0?uSq:uFore;vec2 h=n==0?uSqHalf:uForeHalf,dd=p.xz-a.xy,l=vec2(a.z*dd.x-a.w*dd.y,a.w*dd.x+a.z*dd.y);if(any(greaterThan(abs(l),h+1.0)))continue;
+      float r=length(l),an=atan(l.y,l.x),w=px+0.02,soft=smoothstep(3.0,0.6,px);
+      vec3 red=vec3(0.30,0.12,0.075)*(0.85+0.3*k),dark=vec3(0.16,0.15,0.17),gold=vec3(0.55,0.37,0.12)*(0.9+0.2*k),white=vec3(0.66,0.63,0.56);
+      #define RING(a_,b_,col) c=mix(c,col,clamp((r-(a_))/w+0.5,0.0,1.0)*clamp(((b_)-r)/w+0.5,0.0,1.0));
+      float be=min(h.x-abs(l.x),h.y-abs(l.y));
+      c=mix(c,red,band1(be,1.6,3.4));c=mix(c,gold,band1(be,3.8,4.3));c=mix(c,dark,band1(be,1.1,1.6));
+      vec2 dq=vec2(fract((abs(l.x)>h.x-3.4?l.y:l.x)/3.0)-0.5,(be-2.5)/3.0);c=mix(c,white,(1.0-smoothstep(0.2,0.2+w/3.0,abs(dq.x)+abs(dq.y)))*band1(be,1.6,3.4)*soft);
+      if(n==1){c=mix(c,red,band1(abs(l.x),7.0,8.6));c=mix(c,gold,band1(abs(l.x),8.9,9.3));c=mix(c,c*vec3(0.93,0.88,0.82),band1(abs(l.x),-1.0,7.0));}
+      RING(6.6,7.4,dark) RING(12.0,14.2,red) RING(14.6,15.1,gold)
+      float star=abs(fract(an*8.0/6.2832)-0.5)*2.0,tip=mix(27.0,15.5,smoothstep(0.0,0.8,star));
+      c=mix(c,mod(floor(an*8.0/6.2832),2.0)<0.5?red:dark,clamp((tip-r)/w+0.5,0.0,1.0)*clamp((r-15.6)/w+0.5,0.0,1.0)*0.9);
+      RING(29.0,30.6,dark) RING(31.0,31.5,gold)
+      if(n==0){RING(44.0,45.6,red) RING(46.0,46.4,gold)
+        float sp=abs(fract(an*16.0/6.2832+0.5)-0.5)*6.2832/16.0*r;c=mix(c,red,(1.0-smoothstep(0.45,0.45+w,sp))*clamp((r-31.5)/w+0.5,0.0,1.0)*clamp((44.0-r)/w+0.5,0.0,1.0));
+        // paths worn pale and warm from corner to corner
+        float path=min(abs(dot(l,normalize(vec2(-h.y,h.x)))),abs(dot(l,normalize(vec2(h.y,h.x)))));c=mix(c,c*vec3(0.86,0.8,0.72),smoothstep(2.6,0.4,path+(nf-0.5)*2.5)*smoothstep(30.0,34.0,r)*0.7);}
+      c*=1.0-0.14*smoothstep(0.5,0.8,ifb(p.xz*0.17+2.0));}
     float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.9+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.18*vein*fade;c*=1.0-0.28*(1.0-smoothstep(0.004,0.012+px*0.5,e))*fade;
     al=mix(al,c,marble);bump=mix(bump,vec2(0.0),marble);ro=mix(ro,0.55+0.14*nf,marble);ao=mix(ao,1.0,marble);}
   vec3 Nd=N;
@@ -207,7 +225,11 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);gl_Position=projectionMatr
 export function createGround({P,light,textures,caustic,levels=10,half=HALFN,maps=planMaps(P),water={}}){
   const geo=clipGrid(half,Math.max(7,levels-2),CELL0),at={value:new THREE.Vector2()};
   light.U.uHeight={value:maps.height};light.U.uGlowT={value:maps.glow};light.U.uGlowK??={value:0};
-  const U={...light.U,uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
+  // where the laid-out floors are: middle and turn, half size
+  const floor_=(id,lz)=>{const p=P.places.find(o=>o.id===id);if(!p)return [new THREE.Vector4(1e9,0,1,0),new THREE.Vector2()];const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+    return [new THREE.Vector4(p.x+(lz??0)*s,p.z+(lz??0)*c,c,s),lz?new THREE.Vector2(48,60):new THREE.Vector2(p.w/2,p.d/2)]};
+  const sq=floor_('square'),fore=floor_('palace',-250);
+  const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
     uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
   const head=HEAD+'uniform vec2 uGridAt;\n',low=clipGrid(SHADOW_N,Math.max(6,levels-4),SHADOW_CELL);
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS(half),fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});

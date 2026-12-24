@@ -77,7 +77,7 @@ const crownTemplate=()=>template(q=>{
 
 /* ---------- near houses, built by hand ---------- */
 const CLOTHS=[PALETTE.kosh[0],PALETTE.kosh[0],PALETTE.kosh[1],PALETTE.kosh[2],[0.52,0.45,0.32],[0.10,0.22,0.16],[0.38,0.12,0.05]];
-const PAINTS=[[0.055,0.135,0.115],[0.05,0.11,0.21],[0.20,0.055,0.035],[0.16,0.09,0.04],[0.12,0.075,0.04],[0.11,0.16,0.07]];
+const PAINTS=[[0.33,0.21,0.075],[0.14,0.035,0.09],[0.10,0.17,0.18],[0.42,0.36,0.24],[0.055,0.135,0.115],[0.05,0.11,0.21],[0.20,0.055,0.035],[0.16,0.09,0.04],[0.12,0.075,0.04],[0.11,0.16,0.07]];
 const TRIM=[0.62,0.55,0.42],IRON=[0.035,0.033,0.032],WOOD=[0.17,0.10,0.05],LEAF=[[0.06,0.13,0.025],[0.09,0.16,0.03],[0.045,0.10,0.03]];
 const BLOOM=[[0.55,0.03,0.04],[0.7,0.25,0.35],[0.75,0.55,0.08],[0.65,0.62,0.55],[0.35,0.08,0.4]];
 
@@ -215,6 +215,7 @@ function* emitLot(k,P,i,detail){
     const col=pick(LEAF);for(let j=1;j<path.length;j++)leaves(path[j][0],path[j][1],-hd-0.12,shop?0.24:0.62,0.6,0.14,detail>1?34:12,0.095,col,true);
     if(chance(0.6)){leaves(hw-s,top,-hd-0.16,1.3,0.6,0.18,detail>1?80:26,0.11,col,true);if(chance(0.5))leaves(hw-s,top,-hd-0.24,1.2,0.5,0.18,detail>1?16:8,0.09,pick(BLOOM),true)}
   }
+  if(detail>0){livedIn();yield}
   if(detail>1&&(style===0||style===3)&&chance(0.3)&&H>GT){paint(IRON);const yy=ra(GT+1.5,H-0.6);for(const s of [ra(0.3,w*0.4),ra(w*0.6,w-0.3)])fb(s-0.02,yy,0,s+0.02,yy+0.03,0.4,'wentb');cloth(pick(CLOTHS),0.08);const q=ra(0.5,w-1.4);panel(q,q+0.8,yy-1.0,yy,0.38);cloth([0.6,0.55,0.44],0.08);panel(q+0.95,q+1.35,yy-0.6,yy,0.38)}
   // banners of Kosh on the great fronts
   if((style===6||style===2&&chance(0.3))&&floors>=3){
@@ -251,6 +252,52 @@ function* emitLot(k,P,i,detail){
       k.face(v[0],v[2],v[1]);k.face(v[0],v[3],v[2]);
     }
   }
+  // what people leave about their fronts: pipes and gutters, a hood over the door, things by the wall
+  function livedIn(){
+    const from=k.ni,plain=style!==2&&style!==6;deep++;
+    // gutter and drainpipe
+    const ps=chance(0.5)?0.16:w-0.16,pipe=plain?[0.06,0.075,0.07]:[0.20,0.16,0.09];
+    paint(pipe);if(!roof.flat)fb(-0.05,H-0.14,0,w+0.05,H-0.04,0.16,'wentsb');
+    if(chance(0.7)){const gy=Math.max(-0.1,ground(...F(ps,0.2))),[X,Z]=F(ps,0.13);k.cyl(X,gy+0.25,Z,0.05,0.05,H-gy-0.35,5,{caps:false});for(let yy=gy+1.2;yy<H-0.5;yy+=2.6)fb(ps-0.075,yy,0,ps+0.075,yy+0.06,0.2,'wentsb');k.tube([[X,gy+0.28,Z],[X,gy+0.07,Z-0.26]],0.05,{seg:5,caps:false})}
+    // a timber or cloth hood over the door
+    const dg=door>=0?gAt[door]:0;
+    if(door>=0&&plain&&style!==4&&chance(style===3?0.6:0.4)){
+      const a=(door+0.5)*bw-0.95,b=a+1.9,y0=dg+2.78;if(y0+0.35<GT+0.2){
+        if(style===3||chance(0.3))cloth(pick(CLOTHS).map(v=>v*0.6+0.05),0.03);else if(chance(0.5))k.mat(MAT.TILE,{color:look.roof.color,seed});else wood([0.20,0.12,0.06]);
+        const A=[hw-a,y0+0.32,-hd-0.02],B=[hw-b,y0+0.32,-hd-0.02],C=[hw-b,y0,-hd-0.62],D=[hw-a,y0,-hd-0.62];k.quad(A,B,C,D);k.quad(D,C,B,A);
+        wood();for(const s of [a+0.08,b-0.08]){fb(s-0.035,y0-0.06,0,s+0.035,y0,0.6,'wensb');k.tube([[hw-s,y0-0.55,-hd-0.04],[hw-s,y0-0.04,-hd-0.45]],0.028,{seg:4,caps:false})}}}
+    // things set down along the wall, one kind to a bay
+    const free_=[];for(let b=0;b<nb;b++)if(types[b]==='window'||types[b]==='blank')free_.push(b);
+    for(let n=0;n<2&&free_.length;n++){
+      if(!chance(n?0.3:style===2||style===6?0.25:0.75))continue;
+      const b=free_.splice(R()*free_.length|0,1)[0],sc=(b+0.5)*bw,[X0,Z0]=F(sc,0.3),gy=Math.max(ground(X0,Z0),Math.min(gAt[b],gAt[b]-0.05));
+      const what=style===2||style===5||style===6?(chance(0.5)?0:6):style===3?[2,3,7,7,1,4][R()*6|0]:style===4?[1,3,4,2][R()*4|0]:R()*7|0;
+      const jar=(s,out,h,col)=>{const [X,Z]=F(s,out);paint(col);k.lathe([[h*0.16,0],[h*0.34,h*0.3],[h*0.3,h*0.66],[h*0.12,h*0.8],[h*0.18,h],[h*0.11,h]],6,{x:X,y:gy,z:Z})};
+      if(what===0){for(let j=0;j<3;j++)jar(sc-0.5+j*0.42+ra(-0.05,0.05),0.28+ra(0,0.06),ra(0.38,0.72),pick([[0.40,0.14,0.05],[0.28,0.09,0.04],[0.45,0.25,0.10],[0.07,0.17,0.20]]))}
+      else if(what===1){for(let j=0;j<3;j++){const [X,Z]=F(sc-0.45+j*0.4,0.26+(j&1)*0.06),s=ra(0.17,0.24);cloth([0.36,0.27,0.14].map(v=>v*ra(0.7,1.2)));k.lathe([[0.01,0],[s,s*0.2],[s,s*0.9],[s*0.7,s*1.65],[s*0.25,s*1.95],[s*0.4,s*2.2],[0.01,s*2.1]],6,{x:X,y:gy,z:Z})}}
+      else if(what===2){   // firewood stacked under a plank
+        wood([0.24,0.15,0.08]);for(let r=0;r<4;r++)for(let j=0;j<6-(r&1);j++){const s=sc-0.6+j*0.22+(r&1)*0.11,[X,Z]=F(s,0.06);k.tube([[X,gy+0.11+r*0.18,Z],[X,gy+0.11+r*0.18,Z-ra(0.34,0.42)]],0.095,{seg:5})}
+        wood([0.14,0.09,0.05]);fb(sc-0.76,gy+0.8,0,sc+0.66,gy+0.85,0.5,'wentsb')}
+      else if(what===3){for(const [s,y0,q] of [[-0.3,0,0.3],[0.34,0,0.26],[-0.26,0.6,0.22]]){const [X,Z]=F(sc+s,0.32);wood([0.30,0.20,0.10].map(v=>v*ra(0.7,1.2)));k.push({x:X,y:gy+y0,z:Z,yaw:ra(-0.15,0.15)});k.box(-q,0,-q,q,q*2,q);wood([0.12,0.075,0.04]);for(const e of [0.04,q*2-0.09])k.box(-q-0.012,e,-q-0.012,q+0.012,e+0.05,q+0.012,{faces:'wens'});k.pop()}}
+      else if(what===4){   // a handcart stood on end against the wall
+        wood([0.22,0.14,0.07]);fb(sc-0.45,gy+0.3,0.14,sc+0.45,gy+1.55,0.2,'wentsb');for(const s of [-0.45,0.39])fb(sc+s,gy,0.2,sc+s+0.06,gy+1.95,0.28,'wentsb');
+        for(const s of [-0.53,0.53]){const [X,Z]=F(sc+s,0.3),P_=[];for(let j=0;j<=12;j++){const a=j/12*TAU;P_.push([X,gy+0.42+Math.sin(a)*0.38,Z+Math.cos(a)*0.24])}wood([0.10,0.06,0.03]);k.tube(P_,0.035,{seg:4,caps:false});for(let j=0;j<3;j++)k.tube([P_[j*2],P_[j*2+6]],0.018,{seg:3,caps:false})}}
+      else if(what===5&&n===0){   // a street shrine: a niche under a little roof, the gadinium disc, a lamp and flowers
+        const y0=gy+1.15;trim();fb(sc-0.42,y0-0.1,0,sc+0.42,y0,0.3);for(const s of [-0.34,0.28])fb(sc+s,y0,0,sc+s+0.06,y0+0.78,0.12,'wentsb');paint([0.05,0.09,0.22]);panel(sc-0.28,sc+0.28,y0,y0+0.78,0.015);
+        k.mat(MAT.TILE,{color:look.roof.color,seed});const [X,Z]=F(sc,0);k.tri([X+0.5,y0+0.78,Z-0.2],[X-0.5,y0+0.78,Z-0.2],[X,y0+1.08,Z-0.2]);k.quad([X+0.5,y0+0.78,Z],[X+0.5,y0+0.78,Z-0.2],[X,y0+1.08,Z-0.2],[X,y0+1.08,Z]);k.quad([X,y0+1.08,Z],[X,y0+1.08,Z-0.2],[X-0.5,y0+0.78,Z-0.2],[X-0.5,y0+0.78,Z]);
+        k.mat(MAT.GADINIUM,{seed});k.sphere(X,y0+0.46,Z-0.05,0.15,0.15,0.035,{seg:10,rings:5});for(let j=0;j<8;j++){const a=j/8*TAU;k.tube([[X+Math.cos(a)*0.18,y0+0.46+Math.sin(a)*0.18,Z-0.04],[X+Math.cos(a)*0.27,y0+0.46+Math.sin(a)*0.27,Z-0.04]],t=>0.016*(1-t)+0.003,{seg:3,caps:false})}
+        k.mat(MAT.FADDRAS,{y:0.08,color:[1,0.16,0.07],seed});fb(sc-0.3,y0,0.12,sc-0.22,y0+0.09,0.2,'wentsb');flowers(sc+0.18,y0+0.06,0.18,0.16,0.07)}
+      else if(what===6){bench(sc,gy);for(const s of [-0.95,0.95])if(bw>2.3)pot(sc+s,gy,0.2,1)}
+      else if(what===7){   // old boards leaning on the wall, and a sagging cloth over them
+        for(let j=0;j<6;j++){const s=sc-0.6+j*0.23,[X,Z]=F(s,0.42),top=ra(1.2,2.1);wood(pick([[0.2,0.13,0.07],[0.07,0.15,0.17],[0.22,0.07,0.04],[0.12,0.13,0.09]]));k.tube([[X,gy,Z],[X+ra(-0.08,0.08),gy+top,Z+0.36]],0.07,{seg:4})}
+        cloth(pick(CLOTHS).map(v=>v*0.45+0.07),0.05);const y0=gy+2.45;k.sheet([0,1,2].map(i=>[0,1,2,3].map(j=>[hw-(sc-0.8+j*0.53),y0-i*0.22-(j%3&&i?0.09:0),-hd-0.02-i*0.33])),{wind:(u,v)=>v*0.03});
+        wood();for(const s of [sc-0.8,sc+0.79])k.tube([[hw-s,y0-1,-hd-0.03],[hw-s,y0-0.44,-hd-0.66]],0.025,{seg:4,caps:false})}
+    }
+    // pots on the sills upstairs
+    for(let f=Math.round(GT/FLOOR);f<floors;f++)for(let b=0;b<nb;b++)if(chance(style===2||style===6?0.02:0.07)){const sc=(b+0.5)*bw,yy=f*FLOOR+0.9;trim(0.9);fb(sc-0.42,yy-0.08,0,sc+0.42,yy,0.22);
+      for(const s of [-0.22,0.2]){const [X,Z]=F(sc+s,0.11);k.mat(MAT.TILE,{color:[0.42,0.16,0.07],seed});k.lathe([[0.06,0],[0.11,0.17],[0.08,0.17]],5,{x:X,y:yy,z:Z});leaves(X,yy+0.27,Z,0.13,0.12,0.1,detail>1?8:5,0.07,pick(chance(0.6)?LEAF:BLOOM))}}
+    deep--;if(k.ni>from)k.fine.push(from,k.ni);
+  }
   function flowers(s,yy,out,rx,ry){const [X,Z]=F(s,out);leaves(X,yy,Z,rx,ry,0.14,detail>1?16:7,0.085,pick(LEAF));if(detail>0)leaves(X,yy+0.07,Z-0.02,rx*0.9,ry,0.14,detail>1?9:4,0.055,pick(BLOOM))}
   function pot(s,gy,r,kind){   // kind 1 a jar of flowers, 2 a clipped tree
     const [X,Z]=F(s,r+0.08);k.mat(MAT.TILE,{color:[0.42,0.16,0.07],seed});if(style===2||style===6)trim();
@@ -277,7 +324,9 @@ function* emitLot(k,P,i,detail){
   }
   function sign(s,yy){
     paint(IRON);fb(s-0.02,yy+0.34,0,s+0.02,yy+0.38,0.95,'wentb');k.tube([[hw-s,yy-0.05,-hd],[hw-s,yy+0.34,-hd-0.6]],0.015,{seg:4,caps:false});
-    paint(pick(PAINTS).map(v=>v*1.3));fb(s-0.035,yy-0.28,0.34,s+0.035,yy+0.26,0.9,'wentsb');k.mat(MAT.GADINIUM,{seed});fb(s-0.045,yy-0.12,0.5,s+0.045,yy+0.1,0.74,'we');
+    paint(pick(PAINTS).map(v=>v*1.3));fb(s-0.035,yy-0.28,0.34,s+0.035,yy+0.26,0.9,'wentsb');k.mat(MAT.GADINIUM,{seed});const [X,Z]=F(s,0.62),e=fract(seed*61.3)*4|0;
+    for(const q of [-0.045,0.045]){if(e===0)k.sphere(X+q,yy,Z,0.012,0.14,0.14,{seg:8,rings:5});else if(e===1){k.sphere(X+q,yy,Z-0.03,0.012,0.09,0.17,{seg:8,rings:4});k.tri([X+q,yy,Z+0.12],[X+q,yy-0.1,Z+0.22],[X+q,yy+0.1,Z+0.22]);k.tri([X+q,yy,Z+0.12],[X+q,yy+0.1,Z+0.22],[X+q,yy-0.1,Z+0.22])}
+      else if(e===2){fb(s+q-0.008,yy-0.16,0.57,s+q+0.008,yy+0.14,0.67,'we');fb(s+q-0.008,yy+0.02,0.47,s+q+0.008,yy+0.09,0.77,'we')}else for(const [dy,dz] of [[0.09,0],[-0.07,-0.11],[-0.07,0.11]])k.sphere(X+q,yy+dy,Z+dz,0.012,0.075,0.075,{seg:6,rings:4})}
   }
   function shopFront(s0,s1,a,b,g,oh,depth,gr,bay){
     const sc=(a+b)/2,open=b-a,trade=Math.floor(fract(seed*41.3)*5+(bay%2)*2)%5;
@@ -309,7 +358,7 @@ function* emitLot(k,P,i,detail){
     k.mat(MAT.FADDRAS,{y:0.16,color:[1,0.16,0.07],seed:fract(seed+bay*0.3)});fb(sc-0.08,g+oh-0.42,-0.42,sc+0.08,g+oh-0.23,-0.26,'wensb');paint(IRON);fb(sc-0.005,g+oh-0.23,-0.345,sc+0.005,g+oh,-0.335,'wens');
     const aw=fract(seed*8.3+bay*0.01);
     if(aw<0.72&&g+oh+0.45<GT+0.3)awning(s0+0.08,s1-0.08,g+oh+0.34,ra(0.4,0.6),ra(1.0,1.45),CLOTHS[Math.floor(fract(seed*23.1+(aw<0.2?bay*0.37:0))*CLOTHS.length)],fract(seed*29.9)<0.65);
-    else if(detail>0&&chance(0.6))sign(s0+0.12,g+2.6);
+    else if(detail>0&&chance(0.85))sign(s0+0.12,g+2.6);
     if(detail>0&&chance(0.35))(chance(0.6)?barrel:crate)(b-0.3,gr,0.45);
     if(detail>1&&chance(0.25)){cloth(pick(CLOTHS),0.02);for(let j=0;j<3;j++){const [X,Z]=F(a+0.25+j*0.14,0.5);k.sphere(X,gr+0.22,Z,0.2,0.3,0.2,{seg:6,rings:4})}}
   }

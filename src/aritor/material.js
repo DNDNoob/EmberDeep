@@ -159,8 +159,9 @@ void plaster(inout Surf S,vec2 uv,float seed,bool upright){
 }
 void ashlar(inout Surf S,vec2 uv,float seed){
   vec2 dir,id;float d=blocks(uv,0.36,0.74,seed,dir,id)+((in2(uv*11.0)-0.5)*0.009+(in2(uv*31.0)-0.5)*0.004)*det(0.08),k=det(0.45),t=h2(id.x+seed*7.0,id.y);
-  S.al*=mix(1.0,0.84+0.32*t,k)*mix(vec3(1.0),vec3(1.08,0.99,0.88),step(0.7,h2(id.y,id.x+3.0))*k);
-  vec2 p=uv+vec2(t,h2(id.y,id.x))*13.0;S.al*=0.82+0.36*ifb(p*2.6)*det(0.2)+0.17*(1.0-det(0.2));S.al*=1.0-0.35*smoothstep(0.68,0.82,in2(p*17.0))*det(0.05);
+  S.al*=mix(1.0,0.88+0.24*t,k)*mix(vec3(1.0),vec3(1.04,1.0,0.94),h2(id.y,id.x+3.0)*k);   // each block its own tone
+  vec2 p=uv+vec2(t,h2(id.y,id.x))*13.0;S.al*=1.0+(ifb(p*1.3)-0.5)*0.14*det(0.4)+(in2(p*9.0)-0.5)*0.07*det(0.11);   // soft weathering
+  S.al*=1.0-0.2*smoothstep(0.80,0.9,in2(p*29.0))*smoothstep(0.07,0.01,d)*det(0.035);   // small chips along the joints
   float j=1.0-smoothstep(0.004,0.008+fw,d);S.al=mix(S.al,S.al*0.74,j*det(0.16));S.al*=1.0-0.04*(1.0-det(0.16));
   bumpG(S,(d<0.022?dir*0.3:vec2(0.0))*det(0.07)+grad2(p*9.0,0.4)*0.22*det(0.12)+grad2(p*30.0,0.4)*0.2*det(0.04));S.ro=0.84;S.ao*=1.0-0.18*j*det(0.08);
 }
@@ -235,7 +236,24 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
     else if(h2(i,seed*83.0+face*3.0)<(kind==4?0.45:0.27)){door=true;}
     else if(kind!=3){bars=kind!=4;oW.x*=0.82;oW.y=fh*0.38;oW.z=fh*0.76;oW.w=min(oW.w,oW.x);}
     if(door){oW=vec4(min(kind==4?1.05:0.62,bay*0.5-0.2),-0.05,min(2.55,fh*0.80),0.0);if(kind==2||kind==3||hc<0.45)oW.w=oW.x*0.8;D=0.28;}}
-  bool blank=!ground&&(kind==0||kind==4)&&hb<0.10;if(blank)return;
+  if(!ground&&kind!=4&&kind!=3){
+    // no two houses keep one grid: columns of their own width and place, small attic lights, now and then a floor of arches
+    float cw=h2(i+face*3.0,seed*19.0+face),co=h2(face+seed*7.0,i);oW.x*=0.74+0.46*cw;p.x-=(co-0.5)*clamp(bay*0.5-oW.x-0.2,0.0,0.6);
+    if(j>floor(H/fh+0.5)-1.5&&fract(seed*11.9)<0.55){oW.y=fh*0.42;oW.z=fh*0.72;oW.x*=0.8;oW.w=0.0;}
+    else if(j<1.5&&fract(seed*29.3)<0.4){oW.z=fh*0.87;oW.w=oW.x*0.9;}
+    oW.w=min(oW.w,oW.x);}
+  if(kind==3){
+    // pale pilasters between the bays of the great houses, and a carved frieze of running scrolls under the eaves
+    float pl=ground?0.0:band(bay*0.5-abs(p.x),-0.01,0.2),fr_=band(uv.y,H-0.78,H-0.22);
+    if(pl>0.0){S.al=mix(S.al,vec3(0.72,0.69,0.62)*(1.0-0.3*box1(abs(fract((bay*0.5-abs(p.x))/0.07)-0.5),0.16)*det(0.05)),pl);S.sun*=1.0-0.5*sunUp*band(bay*0.5-abs(p.x),0.2,0.26)*det(0.08);}
+    if(fr_>0.0){vec2 q=vec2(fract(uv.x/0.62)-0.5,(uv.y-H+0.5)/0.62);float rr=length(q),sc=abs(fract(rr*4.2-atan(q.y,q.x)*0.16)-0.5),cut=step(rr,0.44)*smoothstep(0.34,0.16,sc)*det(0.07);
+      S.al=mix(S.al,vec3(0.70,0.66,0.57)*(1.0-0.45*cut),fr_);bumpG(S,q*cut*1.6*fr_);}
+    wallAl=S.al;}
+  bool blank=!ground&&((kind==0||kind==4)&&hb<0.10||kind<3&&h2(i*5.0+face,seed*71.0)<0.09);
+  if(blank){
+    // a blind arch keeps the place of the window that is not there
+    if(kind==2){float sd_=open_(p,vec4(oW.xy,oW.z,oW.x));S.al*=1.0-0.16*clamp(sd_/max(fw,0.003),0.0,1.0)*det(0.3);S.al*=1.0+0.2*band(sd_,-0.14,0.0)*det(0.1);}
+    return;}
   // ---- what the far view keeps: the share of wall that is window, and which of them are lit ----
   float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,(shop?0.55:door?0.0:0.36)*(0.2+0.8*smoothstep(0.45,0.95,uLit))),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
   vec3 warm=mix(AMBER,vec3(1.0,0.66,0.30),hc)*(0.55+1.1*h2(i,j+hw_*9.0))*(kind==4?0.5:1.0);
@@ -325,7 +343,7 @@ Surf surface(vec3 Vt,vec3 Lt){
   else if(id==4)timber(S,uv,seed,par>0.5);
   else if(id==5){float t=smoothstep(0.45,0.8,ifb(uv*2.3+seed*9.0+vP.y*0.7));S.al=mix(S.al,S.al*vec3(0.45,0.52,0.45),t*0.55);S.ro=mix(0.24,0.52,t)+(in2(uv*40.0)-0.5)*0.1*det(0.03);
     float sm=1.0-smoothstep(0.003,0.006+fw,abs(fract(uv.y/0.6)-0.5)*0.6);S.al*=1.0-0.35*sm*det(0.05);bumpG(S,grad2(uv*9.0,0.4)*0.10*det(0.1));S.mode=2;}
-  else if(id==6){float wv=sin(uv.x*520.0)*sin(uv.y*470.0);S.al*=1.0+0.22*wv*det(0.02);S.al*=0.84+0.32*ifb(uv*vec2(2.2,0.7)+seed*17.0);S.al*=1.0+(in2(uv*vec2(60.0,6.0))-0.5)*0.2*det(0.03);bumpG(S,grad2(uv*vec2(4.0,1.2)+seed*5.0,0.4)*0.25*det(0.3));S.ro=0.92;S.mode=1;}
+  else if(id==6){float wv=sin(uv.x*900.0)*sin(uv.y*820.0),px=max(fwidth(uv.x),fwidth(uv.y))*900.0;S.al*=1.0+0.12*wv*(1.0-smoothstep(0.5,1.3,px));/* gone before it can beat against the pixels */S.al*=0.84+0.32*ifb(uv*vec2(2.2,0.7)+seed*17.0);S.al*=1.0+(in2(uv*vec2(60.0,6.0))-0.5)*0.2*det(0.03);bumpG(S,grad2(uv*vec2(4.0,1.2)+seed*5.0,0.4)*0.25*det(0.3));S.ro=0.92;S.mode=1;}
   else if(id==7){vec2 c=floor(uv*1.4);S.al=S.al*0.6+0.004;S.ro=0.04;S.f0=0.14;S.n=normalize(N+T*(h2(c.x,c.y)-0.5)*0.07+B*(h2(c.y,c.x)-0.5)*0.07);S.em=AMBER*uLit*par*(0.5+h2(c.x,c.y+seed*9.0));}
   else if(id==8&&par<0.0){   // cut faddras tiles and jewels: their own color, lit from within after dark
     float t=ifb(vP.xz*3.0+vP.y*2.0+seed*9.0);S.al*=0.55*(0.8+0.4*t);S.ro=0.24;S.f0=0.05;S.em=vC*(-par)*(0.06+uGlowK*(0.8+0.25*sin(uTime*1.3+seed*40.0))*(0.7+0.6*t));}
@@ -349,6 +367,26 @@ Surf surface(vec3 Vt,vec3 Lt){
   else if(id==13){float t=ifb(uv*3.0+vP.y+seed*7.0);S.al*=0.8+0.4*t;S.al=mix(S.al,vec3(0.45,0.30,0.55),pow(1.0-max(dot(N,V),0.0),2.0)*0.6);S.al*=1.0+0.25*sin(uv.x*18.0+t*9.0-uTime*0.4)*det(0.15);S.ro=0.20+0.2*t;S.mode=2;}
   else if(id==14){S.al*=0.82+0.36*ifb(uv*9.0+vP.y*3.0+seed*9.0);S.al*=1.0+(in2(uv*90.0)-0.5)*0.2*det(0.015);bumpG(S,grad2(uv*55.0,0.4)*0.2*det(0.02));S.ro=0.66;}
   else{S.al*=0.90+0.20*ifb(uv*2.6+seed*9.0);S.al=mix(S.al,S.al*0.55+0.06,smoothstep(0.70,0.74,ifb(uv*4.0+seed*3.0))*det(0.1)*0.7);bumpG(S,grad2(uv*18.0,0.4)*0.12*det(0.06));S.ro=0.55;}
+  if(upright&&id==0&&vF.z>2.0){
+    float kd=fract(seed*5.7);
+    if(kd<0.34){ // a rusticated stone foot
+      float m=1.0-smoothstep(1.05,1.07+fw,hg);if(m>0.0){Surf R=S;R.al=vec3(0.34,0.29,0.22)*(0.85+0.3*fract(seed*3.1));ashlar(R,vec2(uv.x,hg),seed+0.3);S.al=mix(S.al,R.al,m);S.n=normalize(mix(S.n,R.n,m));}
+      S.al=mix(S.al,vec3(0.55,0.48,0.36),band(hg,1.05,1.18));}
+    else if(kd<0.6){ // a painted dado, scuffed
+      vec3 c=paintOf(fract(seed*9.1))*1.5+0.06;float m=(1.0-smoothstep(1.0,1.02+fw,hg))*(1.0-0.85*smoothstep(0.62,0.78,ifb(uv*2.7+seed*5.0)));S.al=mix(S.al,c,m*0.85);S.al*=1.0-0.45*band(hg,1.01,1.07)*det(0.06);}
+  }
+  if(upright&&id==4&&vF.z>4.5){   // house walls, not posts and carts
+    // old paint on runs of boards (each ends where it ends, flaked and faded), and a sheet of old roofing here and there
+    float row=floor(uv.y/1.15),pl=floor(uv.x/0.21),fx=fract(uv.x/0.21),fy=fract(uv.y/1.15),g=floor((pl+floor(h2(row,seed*9.0)*7.0))/6.0),k=h2(g+seed*31.0,row);
+    if(k>0.66){float t=h2(row,g+seed*13.0),j=h2(pl,row+seed*5.0),j2=h2(row+7.0,pl),rag=(in2(vec2(uv.x*31.0,uv.y*9.0))-0.5)*0.09;
+      if(k>0.9){float m=band(fx+pl,floor((pl+floor(h2(row,seed*9.0)*7.0))/6.0)*6.0-floor(h2(row,seed*9.0)*7.0)+0.6,(g+1.0)*6.0-floor(h2(row,seed*9.0)*7.0)-0.5)*band(fy+rag*0.3,0.08+0.1*t,0.9);
+        float rib=sin(uv.x*48.0)*det(0.06);vec3 pc=vec3(0.15,0.17,0.18)*(1.0+0.3*rib);pc=mix(pc,vec3(0.20,0.09,0.04),smoothstep(0.45,0.7,ifb(uv*2.0+9.0)));
+        S.al=mix(S.al,pc,m);bumpG(S,vec2(rib*0.5*m,0.0));S.ro=mix(S.ro,0.55,m);S.sun*=1.0-0.5*band(fy,0.0,0.07)*det(0.05);}
+      else{float m=band(fy+rag,0.04+0.3*j*j,0.96-0.34*j2*j2)*band(fx,0.04,0.96)*step(0.14,h2(pl,row+seed*3.0));
+        float flake=smoothstep(0.46,0.62,ifb(vec2(uv.x*11.0,uv.y*3.5)+seed*7.0)+(in2(uv*37.0)-0.5)*0.22*det(0.03));m*=1.0-flake*0.9*det(0.05)-0.3*(1.0-det(0.05));
+        vec3 pc=t<0.25?vec3(0.10,0.16,0.17):t<0.45?vec3(0.20,0.10,0.07):t<0.62?vec3(0.15,0.17,0.10):t<0.8?vec3(0.27,0.21,0.11):vec3(0.22,0.20,0.16);
+        float grain=clamp(dot(S.al,vec3(0.33))/max(dot(vC,vec3(0.33)),0.01),0.4,1.6);S.al=mix(S.al,pc*grain,m*(0.55+0.2*j));}}
+  }
   if(upright&&vF.x>0.0)windows(S,uv,seed,Lt,Vt);
   return S;
 }
@@ -380,7 +418,7 @@ void main(){
   // light bouncing off the sunlit street, and faddras light pooled below the lanterns
   c+=S.al*uSunCol*max(uSunDir.y,0.0)*0.07*upr*S.ao*cloudShade(vP);
   float glow=textureLod(uGlow,wuv,0.0).r*uGlowK*exp(-max(hg,0.0)/6.5);
-  c+=S.al*FAD*glow*(0.55+0.45*max(N.y,0.0))*1.1*S.ao;
+  c+=(S.al+0.02)*FAD*glow*(0.6+0.4*max(N.y,0.0))*9.0*S.ao;
   o=vec4(min(haze(c+S.em,vP),vec3(200.0)),1.0);
 }`;
 

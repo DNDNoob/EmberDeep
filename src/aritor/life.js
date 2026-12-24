@@ -14,7 +14,7 @@ import {mulberry32} from '../lib/rng.js';
 
 /* ---------- the clips each kind is baked into: [name, frames, time of frame k, speed, state] ---------- */
 const stride=info=>6.6*info.pace;
-const CITIZEN=[['walk',24,(k,i)=>(k/24*TAU-i.phase+TAU*4)/stride(i),1,'walk'],['stand',40,k=>k*0.425,0,'idle'],['sit',8,k=>k*0.9,0,'sit']];
+const CITIZEN=[['walk',24,(k,i)=>(k/24*TAU-i.phase+TAU*4)/stride(i),1,'walk'],['stand',40,k=>k*0.425,0,'idle'],['sit',8,k=>k*0.9,0,'sit'],['talk',48,k=>k/48*TAU/1.7,0,'talk']];
 const BEAST={
   bruskav:[['walk',32,k=>k/32*TAU/5.2,1,'walk'],['stand',48,k=>k*0.35,0,'idle']],
   padayipm:[['sit',48,k=>k*0.3,0,'sit'],['glide',16,k=>k*TAU/7/16,1,'glide']],
@@ -173,6 +173,8 @@ export function createLife({P,materials,light,quality='high'}){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
       if(p.kind==='stall'){const [x,z]=toWorld(p,0,0.66);add(x,z,p.y,p.yaw,'stand',VENDOR,p.seed);
         if(p.seed<0.7){const [bx,bz]=toWorld(p,(p.seed-0.35)*2,-1.35);if(free(bx,bz,0.2))add(bx,bz,ground(bx,bz),p.yaw+Math.PI,'stand',whoAt(bx,bz),(p.seed*3.3)%1)}}
+      else if(p.kind==='chat'){   // two or three stopped to talk
+        const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,s=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),s)}}
       else if(p.kind==='bench'&&p.seed<0.65){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed)}
     }
     const post=(o,lx,lz,yaw)=>{const [x,z]=toWorld(o,lx,lz);if(Math.hypot(x-eye.x,z-eye.z)<R&&free(x,z,0.2))add(x,z,ground(x,z),o.yaw+yaw,'stand',GUARD,(lx*0.137+0.5)%1)};
@@ -278,7 +280,7 @@ export function createLife({P,materials,light,quality='high'}){
       if(w.on&&Math.hypot(w.x-eye.x,w.z-eye.z)>R*1.15)w.on=false;
       if(!w.on){while(tries>0&&!w.on){tries--;spawnWalker(w,eye,first)}if(!w.on)continue}
       walk(w,dt,eye);person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.moving?'walk':'stand')}
-    for(let i=0;i<fixed.length;i++){const s=fixed[i];if(s.rank>share||people>=CROWD+20)continue;s.f+=dt*(s.clip==='sit'?1.1:2.35);person(s,s.x,s.y,s.z,s.yaw,s.clip)}
+    for(let i=0;i<fixed.length;i++){const s=fixed[i];if(s.rank>share||people>=CROWD+20)continue;s.f+=dt*(s.clip==='sit'?1.1:s.clip==='talk'?5:2.35);person(s,s.x,s.y,s.z,s.yaw,s.clip)}
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
       if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}

@@ -241,6 +241,28 @@ export function statue({seed=1,lod=0}={}){
     k.tube([[-0.34,5.75,-0.64],[-0.22,5.9,-0.66]],0.11,{seg:10})}
   return k.build();
 }
+// a tall standard: a stone foot, the pole, a gadinium ball and a long pennant of Kosh
+export function flagpole({seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed),c=KOSH[(seed%3+3)%3];
+  k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.cyl(0,0,0,0.5,0.42,0.5,8,{smooth:false});k.cyl(0,0.5,0,0.3,0.22,0.35,8,{smooth:false});
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.cyl(0,0.85,0,0.08,0.05,7.6,6,{caps:false});k.mat(GADINIUM,{color:HEM});k.sphere(0,8.55,0,0.15,0.15,0.15,{seg:8,rings:5});
+  const rows=(y0,y1,col)=>{k.mat(CLOTH,{color:col,seed:r()});k.sheet([y0,y1].map(y=>[0,1,2,3,4,5].map(i=>{const t=i/5;return [0.06+t*2.3,y-t*t*0.55+(8.0-y)*t*0.45,Math.sin(t*7)*0.12*t]})),{wind:u=>u*0.3})};
+  rows(8.3,7.65,c);rows(7.65,7.45,HEM);rows(7.45,6.95,c);
+  return k.build();
+}
+// kettle-hens off the lake: round violet birds with a gold crest and a paddle tail, a few pecking about
+export function flock({seed=1,lod=0,n=7}={}){
+  const k=kit(),r=rng(seed),S=lod?5:8;
+  for(let i=0;i<n;i++){const peck=r()<0.45,col=[[0.10,0.05,0.17],[0.06,0.09,0.20],[0.17,0.08,0.13]][r()*3|0];
+    k.push({x:(r()-0.5)*3.2,z:(r()-0.5)*3.2,yaw:r()*TAU,scale:0.85+r()*0.35});
+    k.mat(PAINT,{color:col,seed:r()});k.sphere(0,0.15,0,0.085,0.085,0.125,{seg:S,rings:S-2});
+    const hy=peck?0.09:0.29,hz=peck?-0.19:-0.11;k.tube([[0,0.18,-0.07],[0,(0.19+hy)/2+0.03,(hz-0.08)/2],[0,hy,hz]],t=>0.042-t*0.012,{seg:5});k.sphere(0,hy,hz,0.042,0.042,0.048,{seg:S,rings:4});
+    k.mat(PAINT,{color:[0.75,0.42,0.06]});k.tube([[0,hy-0.008,hz-0.035],[0,hy-0.035,hz-0.085]],t=>0.016*(1-t)+0.003,{seg:4});for(const s of [-1,0,1])k.tube([[s*0.01,hy+0.03,hz],[s*0.035,hy+0.095-Math.abs(s)*0.02,hz+0.04]],t=>0.006*(1-t)+0.002,{seg:3,caps:false});
+    for(const s of [-1,1])k.tube([[s*0.035,0.1,0.01],[s*0.038,0.004,0]],0.008,{seg:3,caps:false});
+    k.mat(PAINT,{color:tint(col,1.9)});k.tri([0,0.17,0.1],[-0.065,0.19,0.23],[0.065,0.19,0.23]);k.tri([0,0.17,0.1],[0.065,0.19,0.23],[-0.065,0.19,0.23]);for(const s of [-1,1])k.sphere(s*0.07,0.165,0.01,0.028,0.055,0.095,{seg:6,rings:4});
+    k.pop()}
+  return k.build();
+}
 export function square({seed=1,lod=0}={}){
   const k=kit(),r=rng(seed);k.add(statue({seed,lod}));
   if(lod>1)return k.build();

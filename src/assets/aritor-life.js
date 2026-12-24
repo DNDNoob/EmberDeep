@@ -470,6 +470,13 @@ function citizen(p,r,lod,{role,sex}){
     for(let i=0;i<=R;i++){const t=i/R,row=[];for(let j=0;j<=C;j++){const a=j/C*TAU,c_=Math.cos(a),s_=Math.sin(a),drop=t*(0.13+0.13*Math.max(0,s_)+0.10*Math.max(0,-s_)*Math.abs(Math.cos(a)));
         row.push([c_*lerp(0.070,sw+0.078,Math.pow(t,0.55)),neckY+0.028-drop*Math.pow(t,0.6),0.008+s_*lerp(0.065,0.158*wide+0.012,Math.pow(t,0.6))])}rows.push(row)}
     sheet(torso,rows,(u,v)=>u>0.84?accent:c,{mat:CLOTH,par:0.012,thick:0.003})}
+  if(!carry&&woman&&!robed&&role!=='noble'&&role!=='sercie'){
+    // a basket of fruit and greens on the arm
+    carry='basket';const g=p('prop',[-(sw+0.055),0.84*h,-0.016],'foreL'),x=-(sw+0.075),y=0.84*h-0.2,z=-0.03,wick=rgb(0x8a6330),sg=hi?14:5;
+    loft(g,[[x,y,z,0.085,0.11],[x,y+0.09,z,0.12,0.155],[x,y+0.11,z,0.128,0.165]],{seg:sg,color:(i,a)=>tone(wick,(Math.floor(a*7)+i)&1?1.15:0.75),mat:TIMBER,cap1:false});
+    tube(g,[[x,y+0.1,z-0.14,0.008],[x,y+0.19,z-0.07,0.008],[x,y+0.215,z,0.008],[x,y+0.19,z+0.07,0.008],[x,y+0.1,z+0.14,0.008]],wick,{seg:hi?5:3,mat:TIMBER});
+    if(hi)for(let i=0;i<9;i++){const a=i*2.4,q=Math.sqrt(i/9);ball(g,[x+Math.cos(a)*q*0.085,y+0.105+(1-q)*0.025,z+Math.sin(a)*q*0.115],[0.032,0.03,0.032],rgb([0xb8321c,0xd98a1a,0x4f7a24,0x6a2a5c][i%4]),{seg:6,rings:4,mat:PAINT})}
+  }
   if(hi)for(const {g} of p.list)for(let i=0;i<g.count;i++){const m=g.m[i*4];if(m!==CLOTH&&!(m===SKIN&&g.p[i*3+1]<1.1*h))continue;const k=0.86+0.28*noise(g.p[i*3]*23,g.p[i*3+1]*9,g.p[i*3+2]*23);for(let q=0;q<3;q++)g.c[i*3+q]*=k}
   return p.done('citizen',{role,woman,long,carry,H,h,phase:r()*TAU,pace:0.9+r()*0.2});
 }
@@ -556,6 +563,7 @@ const POSE={
       if(sit){ax=0.42;ex=0.75;az=s*0.03}
       if(carry==='crate'){ax=0.30;ex=1.20;az=-s*0.05;ez=-s*0.12}
       else if(carry==='tray'){ax=0.22;ex=1.25;az=s*0.02;ez=-s*0.05}
+      else if(carry==='basket'&&s<0){ax=0.16;ex=1.45;az=-0.1}
       else if(carry==='sack'&&s>0){ax=1.15;az=0.55;ex=1.75;ez=-0.3}
       else if(carry==='spear'&&s>0){ax=0.12-a*0.06*w;ex=0.22;az=0.06}
       else if(carry==='goad'&&s>0){ax=0.25-a*0.1*w+sway(t,0.12,1.1,phase)*idle;ex=0.55;az=0.05}
@@ -567,6 +575,11 @@ const POSE={
     if(long)P.hem={r:[sit?-1.42:-w*0.07+sway(f,0.07*w,2,1),0,-sway(f,0.035*w,1,-0.6)]};
     if(carry==='spear')P.prop={r:[-(P.armR.r[0]+P.foreR.r[0]),0,-P.armR.r[2]]};
     P.cloak={r:[sit?-0.1:-w*0.2+sway(f,0.04*w,2)-br*0.006,0,sway(t,0.02,1.3,phase)]};
+    if(state==='talk'){
+      // a hand that makes the point, a nod
+      const g=t*1.7;if(!carry||carry==='basket'){P.armR={r:[0.35+Math.sin(g*2)*0.16,Math.sin(g)*0.2,0.14]};P.foreR={r:[1.25+Math.sin(g*3)*0.35,0,Math.sin(g*2+1)*0.2]}}
+      P.head={r:[Math.sin(g*3)*0.07,Math.sin(g)*0.16,Math.sin(g*2)*0.05]};P.torso.r[1]=Math.sin(g)*0.09;
+    }
   },
 };
 export function poseParts(parts,t,{speed=0,state}={}){

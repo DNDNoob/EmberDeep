@@ -15,10 +15,11 @@ import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
-import {ARITEA_COURT} from '../assets/aritor-palace.js';
+import {createGroves} from './trees.js';
+import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
-import {mulberry32} from '../lib/rng.js';
+import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
 
 const KEYS=['position','normal','uv','color','mt','fc'],STEP=14000;   // vertices touched between two yields
@@ -188,7 +189,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
 
   /* ---------- the palace gardens (P.garden, from gardens.js by way of the plan) ---------- */
   const garden=P.garden||[],dm=v=>Math.round((v||0)*10)/10;
-  const GROWS={froughter:[G.froughter,2],tree:[G.broadleaf,1],cypress:[G.cypress,1]};
+  const GROWS={froughter:'froughter',tree:'broad',cypress:'cypress'};
   // one template for every shape that is asked for
   const piece=(p,lod)=>{
     const w=dm(p.w),d=dm(p.d),key=(k,make)=>tpl(`g.${p.kind}.${k}.${lod}`,()=>make(lod));
@@ -218,39 +219,43 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
     *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low)objs.push(caster(own(low)))}return objs}});
-  // the trees are instances, sorted into three levels by how near they stand: one mesh to a shape and level
-  const groves=[];
+  // the trees, flowers and vines are leaves and blossom (trees.js): all gathered here, instanced there
+  const planting=[],courtLamps=[];
   {
-    const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p3=new THREE.Vector3(),s3=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
-    for(const [kind,[make,n]] of Object.entries(GROWS)){
-      const list=garden.filter(p=>p.kind===kind);if(!list.length)continue;
-      const shapes=Array.from({length:n},(_,v)=>list.filter(p=>p.seed%n===v));
-      const at=p=>{const s=p.r||1;return m.compose(p3.set(p.x,p.y-0.05,p.z),q.setFromAxisAngle(up,p.yaw),s3.setScalar(s)).toArray(new Float32Array(16))};
-      groves.push({kind,make,n,list:list.map(p=>({x:p.x,y:p.y,z:p.z,v:p.seed%n,m:at(p)})),cap:shapes.map(a=>a.length),bands:[]});
+    for(const p of garden)if(GROWS[p.kind])planting.push({kind:GROWS[p.kind],x:p.x,y:p.y-0.05,z:p.z,yaw:p.yaw,s:p.r||1,v:p.seed});
+    const benches=garden.filter(p=>p.kind==='bench');
+    // a bed: plants close set in drifts of one color and kind, the soil showing between
+    const bedPlants=(at,y,yaw,w,d,seed)=>{
+      const r=mulberry32(seed*31+5),nx=Math.max(1,Math.round((w-0.3)/0.36)),nz=Math.max(1,Math.round((d-0.3)/0.36));
+      for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){if(r()<0.06)continue;
+        const a=-w/2+0.15+(i+0.5+(r()-0.5)*0.8)*(w-0.3)/nx,b=-d/2+0.15+(j+0.5+(r()-0.5)*0.8)*(d-0.3)/nz,[x,z]=at(a,b),f=G.drift(a,b,seed);
+        if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<1.15))continue;
+        planting.push({kind:f.spike?'spike':'daisy',x,y,z,yaw:r()*TAU,s:f.size*(0.8+r()*0.45),v:r()<0.07?0:f.color})}};
+    for(const [n,p] of garden.entries())if(p.kind==='flowerbed')bedPlants((a,b)=>toWorld(p,a,b),footing(p)+0.13,p.yaw,p.w,p.d,p.seed%6+n%3*6);
+    // tomalt vine over a wall face: panels side by side, leaving the padayipm's hole clear
+    const vines=(at,y,yaw,w,o={})=>{const n=Math.max(1,Math.round(w/1.8));
+      for(let i=0;i<n;i++){const a=-w/2+(i+0.5)*w/n;if(o.hole&&Math.abs(a)<1.2)continue;const [x,z]=at(a);planting.push({kind:'vine',x,y,z,yaw,s:(o.s||1)*(0.85+hash2(i,n)*0.25),v:i})}};
+    for(const p of garden)if(p.kind==='tomaltwall')for(const s of [-1,1])vines(a=>toWorld(p,a,s*0.23),p.y,p.yaw+(s<0?0:Math.PI),p.w,{hole:p.seed===1});
+    for(const p of places('palace')){
+      const C=ARITEA_COURT,at=(x,z)=>toWorld(p,x,z),[tx,tz]=C.tree,y=p.y+C.y;
+      for(const [x,z,s,yaw] of [[tx,tz,1.65,0.7],[170,48.6,0.66,2.1],[148,71,0.72,4]]){const [X,Z]=at(x,z);planting.push({kind:'froughter',x:X,y:y+0.08,z:Z,yaw:p.yaw+yaw,s,v:s>1?0:1})}
+      for(const [x,z,w,d,c] of COURT_BEDS)bedPlants((a,b)=>at(x+a,z+b),y+0.2,p.yaw,w,d,c);
+      const mz=(C.z0+C.z1)/2,len=C.z1-C.z0;
+      vines(a=>at(C.x0+0.58,mz+a),y,p.yaw-Math.PI/2,len,{hole:true});
+      vines(a=>at(C.x0+0.04,mz+a),y+3.3,p.yaw-Math.PI/2,len-2,{s:0.8});
+      const S=SANCTUARY,m=(S.z0+S.z1)/2;
+      for(const [a,b] of [[S.z0+0.5,m-3.4],[m+3.4,S.z1-0.5]])for(let h=0;h<4;h++)vines(q=>at(S.x0-0.06,(a+b)/2+q),p.y+h*3.4,p.yaw+Math.PI/2,(b-a)*(1-h*0.16),{s:1.1});
+      for(const [x,z] of COURT_LAMPS){const [X,Z]=at(x,z);courtLamps.push([X,y+2.45,Z,1.5])}
+      // one hangs over the well, and lights the boughs
+      const [X,Z]=at(159,59);courtLamps.push([X,y+3.4,Z,2]);
     }
   }
-  function*plantGroves(){
-    for(const g of groves)for(let lod=0;lod<3;lod++)for(let v=0;v<(lod<2?g.n:1);v++){
-      const count=lod<2?Math.max(1,g.cap[v]):g.list.length,shape=l=>tpl(`g.${g.kind}.${v}.${l}`,()=>g.make({seed:v+1,lod:l}));
-      const o=mesh(shape(lod),lod===0,{count,cull:false});o.geo=null;
-      // the near ones throw the middle level's shadow
-      if(o.shadow){o.shadow.geometry=shape(1);o.shadow.frustumCulled=false}
-      vis(o,false);(g.bands[lod]??=[])[v]=o;yield}
-  }
-  const lastTrees=new THREE.Vector3(1e9,0,0);
-  function fillGroves(eye){
-    if(lastTrees.distanceTo(eye)<6)return;lastTrees.copy(eye);
-    for(const g of groves){
-      const n=g.bands.map(b=>b.map(()=>0));
-      for(const t of g.list){const d=Math.hypot(t.x-eye.x,t.y-eye.y,t.z-eye.z),l=d<30*detail?0:d<95*detail?1:2,v=l<2?t.v:0,o=g.bands[l][v],i=n[l][v]++;
-        o.main.instanceMatrix.array.set(t.m,i*16);o.shadow?.instanceMatrix.array.set(t.m,i*16)}
-      g.bands.forEach((b,l)=>b.forEach((o,v)=>{vis(o,n[l][v]>0);for(const x of [o.main,o.shadow])if(x){x.count=n[l][v];x.instanceMatrix.needsUpdate=true}}));
-    }
-  }
+  const groves=createGroves({materials,quality,list:planting});
+  group.add(groves.group);shadowGroup.add(groves.shadowGroup);
   // the froughter seeds, sailing up out of the blossom into the sky
   function seeds(){
     const pos=[],dat=[],r=mulberry32(517);
-    for(const t of groves.find(g=>g.kind==='froughter')?.list||[])for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
+    for(const t of planting.filter(t=>t.kind==='froughter'&&t.s<=1.3))for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
       pos.push(t.x+Math.cos(a)*q,t.y+1.8+r()*3,t.z+Math.sin(a)*q);dat.push(0.018+r()*0.02,r(),r()*TAU)}
     for(const p of places('palace'))for(let i=0;i<40;i++){const a=r()*TAU,q=Math.sqrt(r())*5,[x,z]=toWorld(p,ARITEA_COURT.tree[0]+Math.cos(a)*q,ARITEA_COURT.tree[1]+Math.sin(a)*q);
       pos.push(x,p.y+ARITEA_COURT.y+2.4+r()*4,z);dat.push(0.018+r()*0.02,r(),r()*TAU)}
@@ -371,7 +376,9 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
     case 'stall':return ['stall'+s%5,()=>A.stall({seed:s%5})];case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
     case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
-    case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
+    case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:s%3!==0})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
+    case 'flock':return ['flock'+s%3,()=>A.flock({seed:s%3})];case 'figure':return ['figure'+s%3,()=>G.statue({seed:s%3,lod:0})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
     default:return null}};
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
   function*propsFor(chunk){
@@ -494,7 +501,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     yield*sky.build();
     const s=streamGeometry();if(s)mesh(own(s),false);yield;
     yield*doors();yield;spray();seeds();yield;
-    yield*plantGroves();
+    yield*groves.build();groves.done();
     // the great buildings' middle level is made before anyone asks
     for(const it of items)if(it.early){const objs=yield*it.make(1);for(const o of objs)vis(o,false);it.built[1]=objs;stats.built++;yield}
     for(let k=0;k<5;k++)for(const lod of [2,1]){boatGeo(k,lod,false);yield}
@@ -511,7 +518,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     if(W&&!lamped&&W.lampsFrom){lamped=true;
       // the real lamps hang where the lantern glass is, not at its foot
       const L=[];for(let i=0;i<nL;i++){const o=i*4,yaw=lanterns[o+3];L.push([lanterns[o]-Math.sin(yaw)*A.LANTERN.arm,lanterns[o+1]+A.LANTERN.y,lanterns[o+2]-Math.cos(yaw)*A.LANTERN.arm])}
-      W.lampsFrom(L)}
+      W.lampsFrom(L.concat(courtLamps))}
     const st=W?.state||W||{},night=W?.night??st.night??0,shade=st.shade??0,gush=st.gush??0,mist=st.mist??0,tide=W?.tide??st.tide??0;
     const k=1-Math.exp(-(dt||0)*1.5),ease=(u,v)=>{u.value+=(v-u.value)*(dt>0.5?1:k)};
     ease(materials.U.uShutter,shade);ease(uni.uGush,0.2+0.8*gush);ease(uni.uMist,mist);ease(uni.uShut,shade);
@@ -519,7 +526,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
     if(!step(frame))return;
-    fill(eye);fillGroves(eye);
+    fill(eye);groves.update(eye);
     work(eye,frame);
     sky.flush();
     if(stream){vel.set(eye.x-last.x,eye.z-last.z);if(vel.length()>40||!dt)vel.set(0,0);else vel.divideScalar(dt);stream.update(eye.x,eye.z,vel.x,vel.y,frame)}
@@ -535,7 +542,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     prep??=prepare();while(!ready)if(prep.next().done)break;
     job=null;
     for(let n=0;n<600;n++){const next=plan(eye);if(!next)break;const [it,l]=next,objs=drain(it.make(l));for(const o of objs)vis(o,false);it.built[l]=objs;it.shown=-1;stats.built++}
-    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);lastTrees.x=1e9;fillGroves(eye);stream?.flush(eye.x,eye.z);
+    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);groves.reset();groves.update(eye);stream?.flush(eye.x,eye.z);
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
   return {
@@ -545,7 +552,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     dispose(){
       stream?.dispose();job=null;
       for(const it of items)for(let l=0;l<2;l++)discard(it,l);
-      for(const g of groves)for(const band of g.bands)for(const o of band)drop(o);
+      groves.dispose();
       for(const g of owned)g.dispose();owned.clear();shared.clear();
       for(const e of extras)e.mat?.dispose();
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();
