@@ -22,7 +22,7 @@ stage.run('s5_paint.py',globals(),[("GAR=dict(aritea=('gown','skirt'),ezonai=('t
   ("tint(mole*0,\")","tint(NOD*.90,\")"),("fr_=\"\"\"\n","fr_=\"\"\"\n    "+nodes.strip()+"\n"),("(lip>.35,.8,.04)","(lip>.35,.8,%.3f)"%WR),
   (["tint(under*.16,","tint(under*.06,"],"tint(under*%.2f,"%(.12+.30*OLD)),("*.20*front,(.68,.54,.44))\",\"*%.3f*front,(.68,.54,.44))\"%(.20*P_['freckles'])","*.20*front,(.68,.54,.44))\",\"*%.3f*front,(.70,.56,.46))\"%(.05+.5*P_['age'])"),
   # the hair is painted pale to be dyed, but what shows of the scalp between the strands, and the brows, are always dark
-  ("g['HAIRC']=np.array(P_['hair'])*.55/SK","g['HAIRC']=np.array(P_['brow'])*.9/DUSK"),("g['BROW']=np.array(P_['brow'])/SK","DUSK=np.array([.50,.36,.26]);g['BROW']=np.array(P_['brow'])/DUSK"),("%((.74,)*2 if girl else (.86,)*2)","%((.90,)*2 if girl else (.94,)*2)"),("bw=%.4f*\"%(.0041 if girl else .0050)","bw=%.4f*\"%(.0044 if girl else .0054)"),
+  ("g['HAIRC']=np.array(P_['hair'])*.55/SK","g['HAIRC']=np.array(P_['brow'])*.9/DUSK"),("g['BROW']=np.array(P_['brow'])/SK","DUSK=np.array([.50,.36,.26]);g['BROW']=np.array(P_['brow'])/DUSK"),(["%((.95,)*2 if girl else (.90,)*2)","%((.74,)*2 if girl else (.86,)*2)"],"%((.90,)*2 if girl else (.94,)*2)"),(["bw=%.4f*\"%(.0055 if girl else .0052)","bw=%.4f*\"%(.0041 if girl else .0050)"],"bw=%.4f*\"%(.0044 if girl else .0054)"),
   (["al*=(1+.022*f0+.016*f1+.020*f2+.018*f3)"],"al*=(1+.040*f0+.030*f1+.030*f2+.022*f3)")],upto="if 'cloth' in args:")
 def hem(W_,H_,wid,hgt):
     """the dress's sewing, drawn flat: two dark bands above the hem and a narrow woven line between"""
@@ -47,5 +47,5 @@ if 'cloth' in args:
         else:'''
     stage.run('s5_paint.py',globals(),[("(('gown',2048),('skirt',2048)) if girl else (('tunic',2048),('tail',1024),('trousers2',1024))","%r"%(tuple((k,2048 if k in('gown','skirt','tunic') else 1024) for k in GAR),)),
       ("cand=rg.permutation(np.where(sh)[0])","cand=[]"),("        else:\n            col=lin(P_['dyes']['trousers'])",mine+"\n            col=lin(P_['dyes']['trousers'] if k=='trousers2' else 0x6b4a30)"),("save('trousers2_r',r_,False)","save(k+'_r',r_,False)")],start="if 'cloth' in args:",upto="if 'misc' in args:")
-stage.run('s5_paint.py',globals(),[("    if girl:\n        # woven braid","    if True:\n        # woven braid"),(["lc=np.array(P_['brow'])*(.75 if girl else .7)","lc=np.array(P_['brow'])*(1.0 if girl else .8)"],"lc=np.array(P_['brow'])*.8"),
+stage.run('s5_paint.py',globals(),[("    if girl:\n        # woven braid","    if True:\n        # woven braid"),(["lc=np.array(P_['brow'])*(.42 if girl else .8)","lc=np.array(P_['brow'])*(.75 if girl else .7)","lc=np.array(P_['brow'])*(1.0 if girl else .8)"],"lc=np.array(P_['brow'])*.8"),
   ("[(\"gy=rng.random()<.07\",\"gy=False\")","[(\"    if TEB:\\n        # white locks\",\"    if %r:\\n        # white locks\"%(not girl)),(\"gy=rng.random()<.07\",\"gy=False\")")],start="if 'misc' in args:")
