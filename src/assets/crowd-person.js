@@ -169,7 +169,7 @@ function faceTexture(g){
   g.setAttribute('aFace',new THREE.BufferAttribute(id,1));const t=new THREE.DataTexture(d,W,H,THREE.RGBAFormat,THREE.FloatType);t.needsUpdate=true;return t;
 }
 
-export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...levelOptions}={}){
+export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,shadowLayer=3,bodies=CROWD_BODIES,...levelOptions}={}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='crowd';
   const own=[],sources=[],kinds=new Map(),state=new Map(),rows=[];for(let i=max-1;i>=0;i--)rows.push(i);
   const lookData=new Float32Array(LOOK_W*max*4),looks=new THREE.DataTexture(lookData,LOOK_W,max,THREE.RGBAFormat,THREE.FloatType);looks.needsUpdate=true;own.push(looks);
@@ -193,7 +193,7 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
       const dark=drawnAs(island?new THREE.MeshBasicMaterial({...base,colorWrite:true}):new THREE.MeshDepthMaterial({...base,depthPacking:THREE.RGBADepthPacking}),{...o,shadow:true,normals:null});
       // what casts is not quite what shows, so the shadow has a count of its own over the same buffers
       const B={g,n:0,cast:0,show:0,A:at('iA'),B:at('iB'),C:at('iC'),mesh:new THREE.Mesh(g,mat)};B.meshes=[B.mesh];B.gs=g;
-      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(3);shadowGroup.add(s);B.meshes.push(s)}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
+      if(island){B.gs=new THREE.InstancedBufferGeometry();for(const n in g.attributes)B.gs.setAttribute(n,g.attributes[n]);B.gs.setIndex(g.index);own.push(B.gs);const s=new THREE.Mesh(B.gs,dark);s.layers.set(shadowLayer);shadowGroup.add(s);B.meshes.push(s)}else{B.mesh.castShadow=B.mesh.receiveShadow=true;B.mesh.customDepthMaterial=dark}
       group.add(B.mesh);for(const q of B.meshes){q.frustumCulled=false;q.matrixAutoUpdate=false;q.visible=false}
       g.instanceCount=0;own.push(g,mat,dark);K[far?'far':'mid']=B;
     });
@@ -273,7 +273,7 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
       else if(S.x<1){frameOf(S.was,own,fa);frameOf(still,own,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.x}
       else{frameOf(still,own,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
       const at=levels.of(p),y=p.y||0;
-      (at.d<FINE_SHADOW?fine:rest).push(p);
+      (at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
       if(thing&&at.full<0.5){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}

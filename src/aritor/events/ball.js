@@ -15,6 +15,8 @@ export function ballStep(ctx,b,dt){
   }
 }
 const aim=(b,x,z,speed,up)=>{const dx=x-b.x,dz=z-b.z,d=Math.hypot(dx,dz)||1;b.vx=dx/d*speed;b.vz=dz/d*speed;b.vy=up};
+// a child's kick: the leg swings (person-acts.js 'kick') whatever else they were about
+const swing=k=>{k.kick=0.75};
 const kickAt=(b,x,z,up)=>aim(b,x,z,clamp(Math.hypot(x-b.x,z-b.z)*0.75+2.2,3,8),up);
 const nearest=(list,p)=>{let best=null,d=1e9;for(const k of list){const q=Math.hypot(k.x-p.x,k.z-p.z);if(q<d){d=q;best=k}}return [best,d]};
 
@@ -33,7 +35,7 @@ function steal(ctx,E){
 }
 
 export default {
-  id:'ball',weight:3,
+  id:'ball',weight:3,clear:5.5,
   where:(ctx,eye,hour,rand)=>hour===HOURS.night||hour===HOURS.eclipse?null:openSpot(ctx,eye,rand,4.5),
   start(ctx,place){
     const E=ctx.E,n=4+(hash(ctx.seed,1)*3|0);
@@ -70,13 +72,13 @@ export default {
         for(const [i,k] of K.entries()){
           if(k===chaser){go(ctx,k,lead.x,lead.z,2.7,dt,0.35)}
           else{const a=k.a+Math.sin(E.life*0.35+i*2)*0.5,rad=3.2+Math.sin(E.life*0.7+i)*0.7;
-            if(go(ctx,k,E.c.x+Math.sin(a)*rad,E.c.z+Math.cos(a)*rad,dist(k,{x:E.c.x+Math.sin(a)*rad,z:E.c.z+Math.cos(a)*rad})>2?2.2:1,dt,0.5)){face(k,b.x,b.z);k.clip=E.joy>0?'talk':'stand'}}
+            if(go(ctx,k,E.c.x+Math.sin(a)*rad,E.c.z+Math.cos(a)*rad,dist(k,{x:E.c.x+Math.sin(a)*rad,z:E.c.z+Math.cos(a)*rad})>2?2.2:1,dt,0.5)){face(k,b.x,b.z);k.clip=E.joy>0?'cheer':'stand'}}
         }
         if(E.cool<=0&&d<0.6&&b.y-ctx.ground(b.x,b.z)<0.9&&chaser){
           const n=++E.k,toMe=E.joined&&Math.hypot(me.x-b.x,me.z-b.z)<14&&(E.turn>0?(E.turn=0,true):hash(ctx.seed,n)<0.4);
           const others=K.filter(k=>k!==chaser),far=dist(chaser,E.c)>8;
           const to=far?E.c:toMe?me:others[hash(ctx.seed,n+50)*others.length|0];
-          face(chaser,to.x,to.z);kickAt(b,to.x,to.z,1.4+hash(ctx.seed,n+9)*2.4);E.cool=0.7;ctx.sfx('aritorKick',b.x,b.z);
+          face(chaser,to.x,to.z);swing(chaser);kickAt(b,to.x,to.z,1.4+hash(ctx.seed,n+9)*2.4);E.cool=0.7;ctx.sfx('aritorKick',b.x,b.z);
           if(hash(ctx.seed,n+70)<0.3)ctx.sfx('aritorKidLaugh',b.x,b.z);
         }
       }
@@ -91,14 +93,16 @@ export default {
         if(E.carrier&&E.held>GIVE_UP){E.st='sulk';if(E.carrier==='me')steal(ctx,E)}
       }else{
         // sulking: heads down where they stand, and somebody grown comes over
-        for(const k of K){if(go(ctx,k,E.c.x+Math.sin(k.a)*1.6,E.c.z+Math.cos(k.a)*1.6,0.9,dt,0.3)){face(k,who.x,who.z);k.clip='pray'}}
+        for(const k of K){if(go(ctx,k,E.c.x+Math.sin(k.a)*1.6,E.c.z+Math.cos(k.a)*1.6,0.9,dt,0.3)){face(k,who.x,who.z);k.clip='sulk'}}
         if(!E.adult){const a=yawTo(who.x,who.z,E.c.x,E.c.z);let x=who.x-Math.sin(a)*7,z=who.z-Math.cos(a)*7;if(!ctx.free(x,z,0.4)){x=E.c.x;z=E.c.z}E.adult=ctx.actor(hash(ctx.seed,8)<0.5?'guard':'townswoman',x,z,{seed:hash(ctx.seed,9)})}
         if(go(ctx,E.adult,who.x,who.z,1.25,dt,2.2)){face(E.adult,who.x,who.z);E.adult.clip='stand'}
       }
       // the ball let go of near a child is theirs again
       if(!E.carrier&&E.held>0.35){const [k,d]=nearest(K,b);if(k&&d<0.75&&b.y-ctx.ground(b.x,b.z)<1.4){back(ctx,E);E.cool=0.5;ctx.act('got')}}
     }
-    if(E.joy>0)for(const k of K)k.lift=Math.max(0,Math.sin(E.joy*11+k.a*3))*0.16;else for(const k of K)k.lift=0;
+    for(const k of K){
+      if(k.kick>0){k.kick-=dt;k.clip='kick';k.at=0.3+(0.75-k.kick)*1.2}   // from the back swing through to the foot coming down
+      else{k.at=null;if(E.joy>0&&k.clip==='stand')k.clip='cheer'}}
     return E.life>100&&E.st==='play'&&!E.joined||E.life>300;
   },
   // whoever acted last says where things are

@@ -26,7 +26,7 @@ const GAP=[60,180],APART=80,AWAY=90;
 
 export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,seed=(Math.random()*1e9)|0}){
   const stage=createStage({scene,shadowScene,materials}),rand=mulberry32(seed>>>0);
-  let cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0;
+  let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0;
   const me={x:0,y:0,z:0,yaw:0,pitch:0,fx:0,fz:-1,vx:0,vz:0,speed:0,press:false};
 
   // free of houses, walls, posts and the lake
@@ -46,7 +46,9 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
 
   function context(run){
     const own=(o)=>(run.own.push(o),o);
-    return {...where,E:{},seed:run.seed,me,
+    return {...where,E:{},seed:run.seed,me,hour:sky,
+      // up to six lanterns with their shades held down: [{x,z,v:0..1}]
+      shade(list){const U=materials?.U?.uDown?.value;U?.forEach((u,i)=>u.set(list[i]?.x||0,list[i]?.z||0,list[i]?.v||0))},
       actor(kind,x,z,o={}){const id=`ev${run.n}-${run.own.length}`,spec={id,kind,x,z,...o};
         return own(life?.actor?.(spec)||{...spec,y:ground(x,z),yaw:o.yaw||0,clip:'stand',speed:0,held:null,on:true,lift:0,remove(){}})},
       prop:name=>own(stage.prop(name)),creature:(kind,x,z)=>own(stage.creature(kind,x,z,ground)),light:color=>own(stage.light(color)),
@@ -66,11 +68,12 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
   function begin(r){
     stop();const def=eventDef(r.id);if(!def)return;
     cur={def,n:r.n,seed:r.seed,x:r.place.x,z:r.place.z,own:[],walls:[],mine:false,aimed:false,over:0,age:0,sync:1.5};
-    cur.ctx=context(cur);def.start(cur.ctx,r.place);if(r.s)def.apply?.(cur.ctx,r.s);
+    cur.ctx=context(cur);def.start(cur.ctx,r.place);if(life)life.zone=def.clear?{x:cur.x,z:cur.z,r:def.clear}:null;   // passers-by go round it
+    if(r.s)def.apply?.(cur.ctx,r.s);
     last={id:r.id,x:r.place.x,z:r.place.z};wait=GAP[0]+rand()*(GAP[1]-GAP[0]);
   }
   function stop(){
-    if(!cur)return;cur.def.end?.(cur.ctx);for(const o of cur.own)o.remove();cur=null;if(rec)rec.done=true;
+    if(!cur)return;cur.def.end?.(cur.ctx);cur.ctx.shade([]);if(life)life.zone=null;for(const o of cur.own)o.remove();cur=null;if(rec)rec.done=true;
   }
   // out of the player's sight: behind them, or with a wall between
   function hidden(x,z){
@@ -95,7 +98,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
     get aimed(){return !!cur?.aimed},
     direct:(hour,only)=>direct(hour,only),
     update(dt,at,hour){
-      clock+=dt;Object.assign(me,{x:at.x,y:at.y,z:at.z,yaw:at.yaw,pitch:at.pitch||0,fx:at.fx,fz:at.fz,press:!!at.press});
+      clock+=dt;sky=hour;Object.assign(me,{x:at.x,y:at.y,z:at.z,yaw:at.yaw,pitch:at.pitch||0,fx:at.fx,fz:at.fz,press:!!at.press});
       const moved=prev?Math.hypot(at.x-prev.x,at.z-prev.z):0,jump=moved>6;
       me.vx=prev&&dt>0&&!jump?(at.x-prev.x)/dt:0;me.vz=prev&&dt>0&&!jump?(at.z-prev.z)/dt:0;me.speed=Math.hypot(me.vx,me.vz);prev={x:at.x,z:at.z};
       // somebody else's, not yet seen from here

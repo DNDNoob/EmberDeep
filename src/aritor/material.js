@@ -81,7 +81,7 @@ void districtLook(int style,int dk,float seed,inout vec3 wc,inout vec3 rc){float
 const OUT=`out vec3 vP,vN,vC;out vec2 vUv;flat out vec4 vM,vF;`;
 const WIND=`void sway(inout vec3 p,float id,float amp,float seed){int k=int(id+0.5);if((k==6||k==10)&&amp>0.0){float g=in2(p.xz*0.07-uWindV.xz*uTime*0.25),a=uTime*(k==6?3.1:1.9)+p.x*1.7+p.z*1.3+p.y*2.3+seed*6.28;
   p+=uWindV*amp*(0.25+g)*(0.55+0.45*sin(a))+vec3(sin(a*1.9),sin(a*2.7)*0.5,cos(a*1.6))*amp*0.18;}}`;
-const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime,uShutter;in vec3 color;in vec4 mt,fc;${OUT}
+const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime,uShutter;uniform vec3 uDown[6];in vec3 color;in vec4 mt,fc;${OUT}
 #if INST==1
 in mat4 iM;
 #elif INST==2
@@ -94,7 +94,11 @@ vec4 animRow(float frame,int k){return texelFetch(uAnim,ivec2(int(aRig.x+0.5)*3+
 ${WIND}
 void main(){
   vec4 q=vec4(position,1.0);vec3 n=normal;float seed=mt.z;
-  if(mt.x>14.5&&mt.y<0.0)q.y+=mt.y*uShutter;   // the lanterns' pull-down shades
+  if(mt.x>14.5&&mt.y<0.0){float sh=uShutter;   // the lanterns' pull-down shades
+#if INST==2
+    for(int i=0;i<6;i++)if(abs(iA.x-uDown[i].x)+abs(iA.z-uDown[i].y)<0.5)sh=max(sh,uDown[i].z);   // the ones a lamplighter has yet to lift
+#endif
+    q.y+=mt.y*sh;}
 #ifdef USE_INSTANCING
   q=instanceMatrix*q;n=mat3(instanceMatrix)*n;seed=fract(seed+instanceMatrix[3].x*0.131+instanceMatrix[3].z*0.077);
 #elif INST==1
@@ -501,7 +505,7 @@ vec3 roomLit(vec3 p,vec3 n,vec3 v,vec3 al,float ro,float room){
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
 export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
-  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},
+  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},uDown:{value:Array.from({length:6},()=>new THREE.Vector3(0,0,0))},
     uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()}};
   if(typeof document==='undefined')U.uSign={value:empty()};
   else{const t=new THREE.CanvasTexture(signCanvas());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}

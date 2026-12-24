@@ -1,5 +1,6 @@
 // What the street events share: walking an actor, finding room to play, a route down a street, a number that is the same for the whole party.
 import {TAU} from '../../lib/math.js';
+import {chunkAt} from '../config.js';
 
 export const HOURS={sunset:0,dusk:1,night:2,eclipse:3,midday:4,late:5};
 export const hash=(a,b=0)=>{const q=Math.sin(a*127.1+b*311.7)*43758.5453;return q-Math.floor(q)};
@@ -18,6 +19,8 @@ export function go(ctx,a,x,z,v,dt,near=0.25){
 // is there room for a circle of radius r
 export function open(ctx,x,z,r){
   if(!ctx.free(x,z,0.4))return false;const h=ctx.ground(x,z);
+  // no lantern post or trunk standing in the middle of it (the ring of samples below steps past thin things)
+  if(ctx.P.solidsOf(chunkAt(x,z)).some(s=>s.r!==undefined&&Math.hypot(s.x-x,s.z-z)<s.r+r*1.05))return false;
   for(const q of [r*0.5,r])for(let i=0;i<8;i++){const a=i/8*TAU,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(!ctx.free(px,pz,0.3)||Math.abs(ctx.ground(px,pz)-h)>0.7)return false}
   return true;
 }

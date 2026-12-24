@@ -50,7 +50,7 @@ function ware(B,trade,R,x,y,z,s=1){
   const pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R(),n=R();
   switch(trade){
     case 'baker':B.paint(pick([BREAD,[0.62,0.36,0.10],[0.36,0.16,0.04]]));
-      if(n<0.4)B.ball(x,y+0.08*s,z,0.15*s,0.09*s,0.1*s);else if(n<0.65){B.ring(x,y+0.04*s,z,0.09*s,0.035*s,9,true)}else if(n<0.85)B.rod([[x,y,z],[x+0.05*s,y+0.55*s,z]],0.045*s,5);
+      if(n<0.4)B.ball(x,y+0.08*s,z,0.15*s,0.09*s,0.1*s);else if(n<0.65){B.ring(x,y+0.04*s,z,0.09*s,0.035*s,9,true)}else if(n<0.85)B.rod([[x-0.19*s,y+0.05*s,z-0.02*s],[x+0.19*s,y+0.05*s,z+0.03*s]],0.05*s,6);   // a long loaf, lying
       else{B.ball(x,y+0.05*s,z,0.12*s,0.06*s,0.12*s);B.ball(x+0.04*s,y+0.12*s,z,0.08*s,0.05*s,0.08*s)}break;
     case 'butcher':if(n<0.5){B.paint([0.36,0.06,0.04]).ball(x,y+0.09*s,z,0.15*s,0.1*s,0.11*s);B.paint(CREAM).rod([[x+0.12*s,y+0.1*s,z],[x+0.25*s,y+0.15*s,z]],0.025*s)}
       else{B.paint([0.30,0.05,0.04]);for(let i=0;i<3;i++)B.ring(x,y+0.04*s+i*0.02,z,0.1*s-i*0.02,0.03*s,6,true)}break;

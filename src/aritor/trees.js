@@ -183,7 +183,7 @@ export function createTrees({P,materials,quality='high'}){
   const grow=(i,j,size,out,cx,cz)=>{
     const h=hash2(i,j*3+1),x=(i+hash2(i,j+11))*size,z=(j+hash2(i+7,j))*size,d=Math.hypot(x-cx,z-cz);
     const c=P.coverAt(x,z,cv),wood=c[2]>0.55,green=c[1]>0.55&&c[0]<0.35;if(!wood&&!green)return;
-    const y=P.heightAt(x,z);if(y<1.3)return;
+    const y=P.heightAt(x,z);if(y<1.3||P.deckAt(x,z)!==null)return;   // nothing grows up through stairs or a floor
     const gi=Math.floor((x-WORLD.x0)/4),gj=Math.floor((z-WORLD.z0)/4);if(P.road[2*(gj*1920+gi)]>190)return;if(wood&&pathDist(x,z)<(size===4?3.4:1.9))return;
     let kind,s;
     let fade=0;

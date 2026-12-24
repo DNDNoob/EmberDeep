@@ -55,7 +55,7 @@ The common people of Aritor (carters, porters, vendors, farmhands) are lifelike,
 
 | Level | Who | What it is | Triangles |
 |---|---|---|---|
-| full | the nearest, at most `full` of them (`src/aritor/config.js`: 6 on High, 4 on Medium, 2 on Low), inside 8 m | the shared 3D person: own face, strands of hair, moving eyes and mouth | 90k to 160k |
+| full | the nearest, at most `full` of them (`src/aritor/config.js`: 6 on High, 2 on Medium, 2 on Low), inside 8 m | the shared 3D person: own face, strands of hair, moving eyes and mouth | 90k to 160k |
 | light | everyone else inside 22 m | one mesh and two 1024 px pictures taken from the full person, with the same nine ways a face can differ | 6k to 8k |
 | simple | the rest, to the edge of the crowd | one mesh painted per vertex | about 800 |
 

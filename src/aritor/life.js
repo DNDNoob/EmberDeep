@@ -120,7 +120,8 @@ export function createLife({P,materials,light,quality='high',full}){
 
   /* ---------- the lifelike people ---------- */
   // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
-  const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},max:MAXP,front:-1,cap:full??Q.full,spare:quality==='low'?1:2,near:quality==='low'?5:8,mid:quality==='low'?14:22}),folk=[];
+  const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},max:MAXP,front:-1,cap:full??Q.full,...(quality!=='high'&&{fineShadow:0,shadowLayer:2}),   // below High the light copy casts for everybody, into the nearest shadow map only
+    spare:quality==='low'?1:2,near:quality==='low'?5:8,mid:quality==='low'?14:22}),folk=[];
   group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
   /* ---------- batches ---------- */
@@ -298,6 +299,8 @@ export function createLife({P,materials,light,quality='high',full}){
     if(q<1.6&&q>1e-3&&v){const push=(1.6-q)*Math.min(1,dt*5),sx=Math.cos(w.yaw),sz=-Math.sin(w.yaw),side=dx*sx+dz*sz<0?-1:1;w.ox+=sx*side*push*0.8+dx/q*push*0.5;w.oz+=sz*side*push*0.8+dz/q*push*0.5}
     else{const k=Math.exp(-dt*0.7);w.ox*=k;w.oz*=k}
     if(q<0.6&&q>1e-3){w.ox+=dx/q*(0.6-q);w.oz+=dz/q*(0.6-q)}
+    // and round a street event's ground
+    if(api.zone){const ax=w.x+w.ox-api.zone.x,az=w.z+w.oz-api.zone.z,d=Math.hypot(ax,az);if(d<api.zone.r&&d>1e-3){const push=Math.min(api.zone.r-d,dt*2)/d;w.ox+=ax*push;w.oz+=az*push}}
     if((w.ox||w.oz)&&!free(w.x+w.ox,w.z+w.oz,0.2)){w.ox*=0.5;w.oz*=0.5}
     w.y=ground(w.x+w.ox,w.z+w.oz);
   }
@@ -307,7 +310,8 @@ export function createLife({P,materials,light,quality='high',full}){
     for(let i=0;i<walkers.length;i++){const a=walkers[i];if(!a.on)continue;
       for(let j=0;j<walkers.length;j++){const b=walkers[j];if(j!==i&&b.on)apart(a,b.x+b.ox,b.z+b.oz)}
       for(const s of fixed)if(s.shown)apart(a,s.x,s.z);
-      for(const g of squadMen)if(g.on)apart(a,g.x,g.z)}
+      for(const g of squadMen)if(g.on)apart(a,g.x,g.z);
+      for(const o of actors)if(o.on)apart(a,o.x,o.z)}
   }
 
   /* ---------- people who stay put: at their work, at stalls and tables, on benches, at their posts ---------- */
@@ -501,6 +505,7 @@ export function createLife({P,materials,light,quality='high',full}){
     if(later.length&&++frame%20===0)later.shift()();
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
     dt=Math.min(dt||0,0.1);hour=W?.state?.hour??0;
+    shadowGroup.visible=hour!==2;   // at night nothing of theirs shows on the ground, and it is a third of their draws
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
     if(first){for(const L of [walkers,beasts,padys,tides,squadMen])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
     else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered)gather(eye);
@@ -594,5 +599,6 @@ export function createLife({P,materials,light,quality='high',full}){
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){actors.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  return {group,shadowGroup,addTo,warm,update,seen,actor,near:nearby,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits}};
+  const api={group,shadowGroup,addTo,warm,update,seen,actor,near:nearby,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
+  return api;
 }
