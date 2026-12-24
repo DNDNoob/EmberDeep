@@ -13,7 +13,7 @@ const P=6,X=200,ZF=-110,ZT=124,ZB=150,DOME={z:10};
 const DRUM=19,CAP=29,RING_Y=87;
 
 // the retaining wall of one podium face, seen from outside on local -z: plinth, pilasters, blind arches with statues, cornice
-function face(k,len,h,L){
+function face(k,len,h,L,order=false){
   marble(k,COL.warm);k.wall(len,0,0,0,-5,h);
   if(L>=2)return;
   molding(k,[[0,0],[len,0]],h-0.6,0.6,0.7,L,false);
@@ -21,17 +21,18 @@ function face(k,len,h,L){
   const n=Math.max(1,Math.round(len/10.5)),s=len/n;
   for(let i=0;i<=n;i++){marble(k);const x=Math.min(len-0.9,Math.max(0.9,i*s));k.box(x-0.9,0.8,-0.45,x+0.9,h-0.6,0,{faces:'nwe'});if(!L)k.box(x-1.05,h-1.1,-0.6,x+1.05,h-0.6,0)}
   if(h>4)for(let i=0;i<n;i++)niche(k,(i+0.5)*s,1.4,0,2.6,h-2.6,L,i%2===0);
+  // the sides stand open to the public gardens: a column before every pier, and a gilded door at the middle
+  if(order){marble(k);for(let i=0;i<=n;i++){const x=Math.min(len-0.9,Math.max(0.9,i*s));column(k,x,0.8,-1.05,h-1.4,0.42,L,{flutes:L?0:14,seg:10});if(!L)k.box(x-0.7,0,-1.7,x+0.7,0.8,-0.4)}
+    const x=(Math.floor(n/2)+0.5)*s;gold(k);archPanel(k,x,0,-0.12,4,h-1,L?4:10)}
 }
 
 function* podium(k,L){
-  const faces=[[-X,ZF,-32,ZF,P],[32,ZF,X,ZF,P],[-X,ZB,-X,ZT,3],[-X,ZT,-X,ZF,P],[X,ZF,X,ZT,P],[X,ZT,X,ZB,3],[X,ZB,-X,ZB,3]];
-  for(const [x0,z0,x1,z1,h] of faces){const len=Math.hypot(x1-x0,z1-z0);k.push({x:x0,z:z0,yaw:Math.atan2(-(z1-z0),x1-x0)});face(k,len,h,L);k.pop();yield}
+  const faces=[[-X,ZF,-32,ZF],[32,ZF,X,ZF],[-X,ZT,-X,ZF,true],[X,ZF,X,ZT,true],[X,ZT,-X,ZT]];
+  for(const [x0,z0,x1,z1,order] of faces){const len=Math.hypot(x1-x0,z1-z0);k.push({x:x0,z:z0,yaw:Math.atan2(-(z1-z0),x1-x0)});face(k,len,P,L,order);k.pop();yield}
   // the floor of the terrace, leaving the slot of the great stair open
-  marble(k,COL.shade);deck(k,-X,-86,X,ZT,P);deck(k,-X,ZF,-32,-86,P);deck(k,32,ZF,X,-86,P);deck(k,-X,ZT,X,ZB,3);
-  marble(k,COL.warm);k.wall(-X,ZT,X,ZT,3,P);
+  marble(k,COL.shade);deck(k,-X,-86,X,ZT,P);deck(k,-X,ZF,-32,-86,P);deck(k,32,ZF,X,-86,P);
   if(L<2){
-    for(const path of [[[-32,ZF+0.4],[-X+0.4,ZF+0.4],[-X+0.4,ZT-0.4],[-42,ZT-0.4]],[[42,ZT-0.4],[X-0.4,ZT-0.4],[X-0.4,ZF+0.4],[32,ZF+0.4]]]){balustrade(k,path,P,L);yield}
-    balustrade(k,[[-X+0.4,ZT],[-X+0.4,ZB-0.4],[X-0.4,ZB-0.4],[X-0.4,ZT]],3,L);yield;
+    for(const path of [[[-32,ZF+0.4],[-X+0.4,ZF+0.4],[-X+0.4,ZT-0.4]],[[X-0.4,ZT-0.4],[X-0.4,ZF+0.4],[32,ZF+0.4]]]){balustrade(k,path,P,L);yield}
   }
 }
 
@@ -112,6 +113,12 @@ function* portico(k,L){
   yield;
 }
 
+// the same porch turned about for the face that looks over the bay
+function* bayPortico(k,L){
+  const turn={z:20,yaw:Math.PI},it=portico(k,L);
+  for(;;){k.push(turn);const r=it.next();k.pop();if(r.done)return;yield}
+}
+
 // one of the three tegastones: a great curved rib of stone from the roof to a spire over the dome, inlaid with gadinium
 function tegastone(k,a,L){
   const n=L===0?28:L===1?10:4,B=[[55,31],[58,68],[34,RING_Y-1],[14,RING_Y+0.5]],c=Math.cos(a),s=Math.sin(a),S=[];
@@ -155,6 +162,16 @@ function* centralDome(k,L){
   gold(k);const p=[],m=L?L>1?6:18:48;for(let i=0;i<=m;i++){const a=TAU*i/m;p.push([Math.cos(a)*14,RING_Y,z+Math.sin(a)*14])}k.tube(p,0.7,{seg:L?3:8,caps:false});
 }
 
+// a wing's colonnade before the wall at z, looking toward dir
+function* loggia(k,a,b,z,dir,h,L){
+  const at=d=>z+dir*d,y1=P+h,n=13;
+  for(let i=0;i<n;i++){column(k,a+(b-a)*i/(n-1),P,at(3.2),h-1.6,0.72,L);if(i%3===2)yield}
+  entablature(k,Math.min(a,b)-1.5,Math.min(z,at(4.6)),Math.max(a,b)+1.5,Math.max(z,at(4.6)),y1-1.6,1.6,L,{out:0.7,dentils:false});
+  balustrade(k,[[a,at(4.2)],[b,at(4.2)]],y1,L,{every:(94)/12});
+  for(let i=1;i<12;i+=2)statue(k,a+(b-a)*i/12,y1,at(2.6),dir>0?Math.PI:0,0.85,L);
+  for(let i=2;i<12;i+=4)banner(k,a+(b-a)*(i+0.5)/12,y1-2.2,at(3.4),2.6,8,dir>0?Math.PI:0,COL.blue,COL.yellow,L);
+}
+
 // a wing: four halls of three stories round a courtyard, domed pavilions at the outer corners
 function* wing(k,s,L){
   const h=16.5,y1=P+h,xi=s*70,xo=s*196,lo=Math.min(xi,xo),hi=Math.max(xi,xo),z0=-78,z1=94,D=15;
@@ -162,12 +179,8 @@ function* wing(k,s,L){
     k.mat(11,{color:COL.lead2});k.hip(a-0.2,b-0.2,c+0.2,d+0.2,y1+1.6,4.6,{over:0.7,ridge:!L})};
   hall(lo,z0,hi,z0+D);yield;hall(lo,z1-D,hi,z1);yield;
   hall(s<0?lo:hi-D,z0+D,s<0?lo+D:hi,z1-D);yield;hall(s<0?hi-D:lo,z0+D,s<0?hi:lo+D,z1-D);yield;
-  // a colonnade across the front, between the pavilions
-  if(L<2){const n=13,a=s*76,b=s*170;for(let i=0;i<n;i++){column(k,a+(b-a)*i/(n-1),P,z0-3.2,h-1.6,0.72,L);if(i%3===2)yield}
-    entablature(k,Math.min(a,b)-1.5,z0-4.6,Math.max(a,b)+1.5,z0,y1-1.6,1.6,L,{out:0.7,dentils:false});
-    balustrade(k,[[a,z0-4.2],[b,z0-4.2]],y1,L,{every:(94)/12});
-    for(let i=1;i<12;i+=2)statue(k,a+(b-a)*i/12,y1,z0-2.6,0,0.85,L);
-    for(let i=2;i<12;i+=4)banner(k,a+(b-a)*(i+0.5)/12,y1-2.2,z0-3.4,2.6,8,0,COL.blue,COL.yellow,L)}
+  // a colonnade across the front, between the pavilions, and another toward the bay
+  if(L<2){yield* loggia(k,s*76,s*170,z0,-1,h,L);yield* loggia(k,s*76,s*170,z1,1,h,L)}
   else column(k,s*123,P,z0-3,h,2,L);
   yield;
   for(const [px,pz] of [[s*187,z0+7],[s*187,z1-7],[s*76,z0+7]]){
@@ -214,22 +227,75 @@ function* court(k,s,L,rnd){
   marble(k,COL.warm);for(const [a,b,c,d] of [[cx-47,cz-3,cx-31,cz+3],[cx+31,cz-3,cx+47,cz+3],[cx-3,cz-70,cx+3,cz-31],[cx-3,cz+31,cx+3,cz+70]])deck(k,a,b,c,d,P+0.12);
 }
 
-// behind the palace: a long pool and parterres, then the lower garden over the water
+// behind the palace, on the podium: a long pool between parterres under the bay portico
 function* gardens(k,L,rnd){
-  k.mat(15,{color:COL.lawn});deck(k,-66,62,66,120,P+0.06);deck(k,-196,97,-70,120,P+0.06);deck(k,70,97,196,120,P+0.06);deck(k,-196,128,196,146,3.06);
-  if(L>=2){k.mat(9,{color:[0.02,0.12,0.14]});deck(k,-30,72,30,104,P+0.3);return}
-  pool(k,-30,72,30,104,P,L);
-  marble(k,COL.warm);for(const s of [-1,1]){deck(k,s*38-2.5,62,s*38+2.5,120,P+0.12);deck(k,s*130-3,97,s*130+3,120,P+0.12)}deck(k,-196,134,196,139,3.12);
-  // the water stair down to the lower garden
-  marble(k);k.push({x:0,z:ZT+9,yaw:Math.PI});k.stairs(20,0.2,0.6,15,{y:3});k.pop();
-  // a round pavilion at the end of the axis
-  for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8;column(k,Math.cos(a)*5,P,113+Math.sin(a)*5,6,0.4,L)}
-  marble(k);k.lathe([[4.2,6],[5.8,6.2],[5.8,7],[4.6,7.1]],L?8:24,{y:P,z:113});dome(k,0,P+7,113,4.8,3.4,L,{ribs:8,lantern:L?0:2,seg:L?10:28});
+  k.mat(15,{color:COL.lawn});deck(k,-66,62,66,120,P+0.06);deck(k,-196,100,-70,120,P+0.06);deck(k,70,100,196,120,P+0.06);
+  if(L>=2){k.mat(9,{color:[0.02,0.12,0.14]});deck(k,-22,88,22,114,P+0.3);return}
+  pool(k,-22,88,22,114,P,L);
+  marble(k,COL.warm);for(const s of [-1,1]){deck(k,s*30-2.5,62,s*30+2.5,120,P+0.12);deck(k,s*130-3,100,s*130+3,120,P+0.12)}deck(k,-30,115,30,124,P+0.12);deck(k,-196,120.5,196,123.6,P+0.12);
   yield;
-  for(let i=0;i<26;i++){const x=-190+i*15.2;if(Math.abs(x)>16){cypress(k,x,3,144,5+rnd()*2.5,L);if(!(i%3))statue(k,x+6,3,143,Math.PI,0.9,L)}if(i%8===7)yield}
-  for(const s of [-1,1])for(let i=0;i<6;i++){const x=s*(46+(i%3)*8),z=68+Math.floor(i/3)*40+rnd()*4;tree(k,x,P,z,2.6+rnd()*1.2,L,i%2?COL.leaf:[0.09,0.13,0.025]);if(!L&&i%2)yield}
+  for(let i=0;i<26;i++){const x=-190+i*15.2;if(Math.abs(x)>36){cypress(k,x,P,118,5+rnd()*2.5,L);if(!(i%3))statue(k,x+6,P,117,Math.PI,0.9,L)}if(i%8===7)yield}
+  for(const s of [-1,1])for(let i=0;i<6;i++){const x=s*(40+(i%3)*9),z=68+Math.floor(i/3)*38+rnd()*4;tree(k,x,P,z,2.6+rnd()*1.2,L,i%2?COL.leaf:[0.09,0.13,0.025]);if(!L&&i%2)yield}
   for(const s of [-1,1])for(let i=0;i<9;i++){const x=s*(78+i*13.5);if(Math.abs(Math.abs(x)-150)>9){tree(k,x,P,108+rnd()*6,2.4+rnd(),L)}if(i%3===2)yield}
-  for(const s of [-1,1])pool(k,s*100-14,130,s*100+14,143,3,L);
+}
+
+// the bay front: a double stair down to the private terrace with a water stair between its flights, a long loggia under the
+// podium either side of it, parterres, and a railing with a gate toward the public gardens
+function* bayFront(k,L,rnd){
+  const W0=10,W1=42,n=L>=2?1:L?10:30,run=(W1-W0)/n;
+  marble(k,COL.marble);
+  for(const s of [-1,1]){
+    if(L>=2)k.quad([s*W1,0,s>0?133:125],[s*W1,0,s>0?125:133],[s*W0,P,s>0?125:133],[s*W0,P,s>0?133:125]);
+    else{k.push({x:s*W1,z:129,yaw:-s*Math.PI/2});k.stairs(8,P/n,run,n);k.pop()}
+    if(L<2){
+      // the rail runs down with the steps, and the wall under them is opened in arches
+      marble(k);k.tube([[s*W1,1.15,132.8],[s*W0,P+1.15,132.8]],0.17,{seg:6});
+      for(let i=0;i<=16;i++){const x=s*(W1-(W1-W0)*i/16),y=P*i/16;k.box(x-0.14,y,132.66,x+0.14,y+1.1,132.94,{faces:'nswe'})}
+      dark(k,COL.shade);for(const [x,h] of [[13.5,3.6],[19,2.9],[24.5,2.2]]){k.push({x:s*x,z:133.06,yaw:Math.PI});archPanel(k,0,0,0,3.2,h,L?4:8);k.pop()}
+      statue(k,s*43.5,0,134,Math.PI,1.5,L);lantern(k,s*9,P,132,2.6,L);
+    }
+    yield;
+  }
+  // the landing, and the water coming down from it step by step into the pool
+  marble(k,COL.warm);k.box(-W0,0,124,W0,P,133,{faces:'nwet'});
+  const steps=L?3:7;
+  for(let i=0;i<steps;i++){const z0=133+i*8/steps,z1=133+(i+1)*8/steps,y=P-(i+1)*P/(steps+0.4);
+    marble(k,COL.warm);for(const s of [-1,1])k.box(s*8-1,0,z0,s*8+1,y+0.9,z1,{faces:'nswet'});
+    k.box(-7,0,z0,7,y-0.12,z1,{faces:'s'});
+    k.mat(9,{color:[0.03,0.16,0.19]});deck(k,-7,z0,7,z1,y);
+    k.mat(9,{color:[0.05,0.2,0.24],y:-1});k.quad([-6.6,y,z0+0.04],[6.6,y,z0+0.04],[6.6,y+P/(steps+0.4),z0+0.04],[-6.6,y+P/(steps+0.4),z0+0.04]);
+  }
+  pool(k,-24,141,24,148.4,0,L);
+  yield;
+  // the loggia: the podium walk carried out on columns
+  for(const s of [-1,1]){
+    const a=46,b=X-1.4,m=19,lo=Math.min(s*a,s*b),hi=Math.max(s*a,s*b);
+    if(L<2)for(let i=0;i<=m;i++){column(k,s*(a+(b-a)*i/m),0,129.4,P-1.3,0.44,L,{flutes:L?0:14,seg:10});if(i%4===3)yield}
+    else for(let i=0;i<=8;i++)column(k,s*(a+(b-a)*i/8),0,129.4,P-1.3,0.8,L);
+    entablature(k,lo-1,124,hi+1,130.2,P-1.3,1.3,L,{out:0.5,dentils:false,top:false});marble(k,COL.shade);deck(k,lo-1,124,hi+1,130.2,P+0.02);
+    if(L<2){balustrade(k,[[lo,129.9],[hi,129.9]],P,L,{every:(b-a)/10});for(let i=0;i<10;i++)urn(k,s*(a+(b-a)*(i+0.5)/10),P,129.4,L)}
+    yield;
+  }
+  if(L<2)balustrade(k,[[-44,123.6],[-W0,123.6]],P,L),balustrade(k,[[W0,123.6],[44,123.6]],P,L);
+  // the private terrace
+  k.mat(15,{color:COL.lawn});deck(k,-X,124,X,ZB,0.05);
+  marble(k,COL.warm);deck(k,-X,131,X,135,0.1);deck(k,-44,133,44,ZB,0.09);
+  if(L>=2){marble(k);for(const s of [-1,1])k.box(Math.min(s*7,s*X),0,ZB-0.6,Math.max(s*7,s*X),1.1,ZB-0.3,{faces:'nst'});return}
+  for(const s of [-1,1]){
+    for(const x of [70,136]){pool(k,s*x-16,137,s*x+16,146,0,L);statue(k,s*(x+33),0,141.5,Math.PI,1,L)}
+    for(let i=0;i<13;i++){const x=s*(48+i*12.2);cypress(k,x,0,147.3,4+rnd()*1.5,L)}
+    yield;
+    balustrade(k,s<0?[[-X+0.4,ZT],[-X+0.4,ZB-0.4],[-7,ZB-0.4]]:[[7,ZB-0.4],[X-0.4,ZB-0.4],[X-0.4,ZT]],0,L,{h:1.3});
+    // the gate
+    marble(k);k.box(s*5.5-0.8,0,ZB-1.2,s*5.5+0.8,3.6,ZB,{faces:'nswet'});gold(k);k.sphere(s*5.5,4.2,ZB-0.6,0.6,0.6,0.6,{seg:L?6:12,rings:L?4:8});
+    k.tube([[s*4.7,2.6,ZB-0.6],[s*2.4,3.3,ZB-0.6],[0,3.7,ZB-0.6]],0.09,{seg:4});for(let i=0;i<(L?3:9);i++){const x=s*(0.25+i*(L?1.6:0.54));k.tube([[x,0.1,ZB-0.6],[x,3.65-x*x*0.045,ZB-0.6]],0.05,{seg:4,caps:false})}
+    lantern(k,s*5.5,4.7,ZB-0.6,0.4,L);
+    yield;
+  }
+}
+function urn(k,x,y,z,L){
+  marble(k);k.lathe([[0.3,0],[0.14,0.16],[0.34,0.3],[0.55,0.75],[0.42,0.8]],L?5:9,{x,y,z});
+  k.mat(10,{color:COL.leaf,y:0.08});k.sphere(x,y+0.95,z,0.46,0.34,0.46,{seg:L?5:8,rings:L?3:5});
 }
 
 // the dragon eyrie: a slim tower with landing ledges, an open loft and a pointed cap
@@ -261,7 +327,8 @@ function skyline(k,drop){
     roof=(a,b,c,d,y,h)=>{const zm=(b+d)/2,xm=(a+c)/2,along=c-a>=d-b,R=along?[[a+4,y+h,zm],[c-4,y+h,zm]]:[[xm,y+h,b+4],[xm,y+h,d-4]];
       if(along){q([c,y,b],[a,y,b],...R);q([a,y,d],[c,y,d],R[1],R[0]);k.tri([a,y,b],[a,y,d],R[0]);k.tri([c,y,d],[c,y,b],R[1])}
       else{q([a,y,b],[a,y,d],R[1],R[0]);q([c,y,d],[c,y,b],R[0],R[1]);k.tri([c,y,b],[a,y,b],R[0]);k.tri([a,y,d],[c,y,d],R[1])}};
-  marble(k,COL.warm);walls(-X,ZF,X,ZT,-5,P);walls(-X,ZT,X,ZB,-5,3);marble(k,COL.shade);deck(k,-X,ZF,X,ZT,P);deck(k,-X,ZT,X,ZB,3);
+  marble(k,COL.warm);walls(-X,ZF,X,ZT,-5,P);marble(k,COL.shade);deck(k,-X,ZF,X,ZT,P);for(const s of [-1,1])for(let i=0;i<12;i++)column(k,s*(X+1),0,ZF+10+i*19,P-0.6,0.8,L);
+  drain(bayFront(k,L));drain(bayPortico(k,L));
   marble(k);q([-28,P+0.1,-86],[28,P+0.1,-86],[28,0,ZF-0.2],[-28,0,ZF-0.2]);q([-45,0,-150],[45,0,-150],[45,-drop,-198],[-45,-drop,-198]);
   gold(k);for(const s of [-1,1])k.lathe([[1.5,0],[0,19]],4,{x:s*52,y:P,z:-100});
   marble(k);lit(-62,-40,62,60,P,P+24);walls(-62,-40,62,60,P+24,P+26.4);deck(k,-62,-40,62,60,P+26.4);k.box(-44,P+16,-58,44,P+18,-40,{faces:'nweb'});deck(k,-44,-58,44,-40,P+18);
@@ -274,10 +341,11 @@ function skyline(k,drop){
   for(const s of [-1,1]){const lo=Math.min(s*70,s*196),hi=lo+126;
     for(const [a,b,c,d] of [[lo,-78,hi,-63],[lo,79,hi,94],[s<0?lo:hi-15,-63,s<0?lo+15:hi,79],[s<0?hi-15:lo,-63,s<0?hi:lo+15,79]]){marble(k);lit(a,b,c,d,P,P+18,5.5,4.6);k.mat(11,{color:COL.lead2});roof(a,b,c,d,P+18,5)}
     for(const pz of [-71,87])cap(s*187,P+27,pz,7,7);
-    k.mat(15,{color:COL.lawn});deck(k,Math.min(s*85,s*181),-63,Math.max(s*85,s*181),79,P+0.06);deck(k,Math.min(s*70,s*196),97,Math.max(s*70,s*196),120,P+0.06)}
+    k.mat(15,{color:COL.lawn});deck(k,Math.min(s*85,s*181),-63,Math.max(s*85,s*181),79,P+0.06);deck(k,Math.min(s*70,s*196),100,Math.max(s*70,s*196),120,P+0.06);
+    marble(k);k.box(Math.min(s*76,s*170),P+14.9,94,Math.max(s*76,s*170),P+16.5,98.6,{faces:'nsweb'});for(let i=0;i<7;i++)k.cyl(s*(76+i*15.6),P,97.2,1.2,1,15,3,{caps:false})}
   marble(k);k.cyl(-133,P,8,28,28,19,10,{caps:false});dome(k,-133,P+19,8,26,12,L,{seg:10});
   marble(k);k.cyl(133,P,8,22,22,14.5,8,{caps:false});dome(k,133,P+14.5,8,20,18,L,{id:7,color:[0.04,0.13,0.17],y2:0.55,seg:10});
-  k.mat(9,{color:[0.02,0.12,0.14]});deck(k,-30,72,30,104,P+0.2);
+  k.mat(9,{color:[0.02,0.12,0.14]});deck(k,-22,88,22,114,P+0.2);
   marble(k);k.cyl(150,3,112,6.8,4.8,52,6,{caps:false});k.cyl(150,55,112,6,6,6.6,6,{caps:false});
   for(const [ly,t] of [[27,-2.2],[39,0.6],[50,-1.2]]){const P_=[[150,112],...circlePath(150,112,10,2,t-1.2,t+1.2)];k.poly(P_.map(p=>[p[0],ly,p[1]]),[0,1,0])}
   k.mat(11,{color:COL.lead});k.lathe([[6,0],[0,10]],6,{x:150,y:61.6,z:112});
@@ -288,8 +356,8 @@ export const PALACE_SECTIONS=['base','main','west','east','gardens'];
 export function* palaceSteps({seed=1,lod=0,drop=2.76,section}={}){
   const k=new Kit(),L=lod|0,rnd=mulberry32(seed*977+3);k.mat(2,{seed:(seed*0.137)%1});
   if(L>=2){skyline(k,drop);return yield* k.buildSteps()}
-  const all={base:()=>[podium(k,L),grandStair(k,L),approach(k,L,drop)],main:()=>[mainHall(k,L),portico(k,L),centralDome(k,L)],
-    west:()=>[wing(k,-1,L),feastHall(k,-133,8,L),court(k,-1,L,rnd)],east:()=>[wing(k,1,L),council(k,133,8,L),court(k,1,L,rnd),eyrie(k,150,112,L)],gardens:()=>[gardens(k,L,rnd)]};
+  const all={base:()=>[podium(k,L),grandStair(k,L),approach(k,L,drop)],main:()=>[mainHall(k,L),portico(k,L),bayPortico(k,L),centralDome(k,L)],
+    west:()=>[wing(k,-1,L),feastHall(k,-133,8,L),court(k,-1,L,rnd)],east:()=>[wing(k,1,L),council(k,133,8,L),court(k,1,L,rnd),eyrie(k,150,112,L)],gardens:()=>[gardens(k,L,rnd),bayFront(k,L,rnd)]};
   for(const name of section?[section]:PALACE_SECTIONS)for(const part of all[name]()){yield* part;yield}
   return yield* k.buildSteps();
 }

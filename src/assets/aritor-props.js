@@ -263,14 +263,17 @@ export function planter({seed=1,lod=0,tree=true}={}){
     k.mat(PAINT,{color:r()<0.5?[0.6,0.05,0.04]:[0.7,0.45,0.6]});k.sphere(Math.cos(a)*q,0.74,Math.sin(a)*q,0.035,0.035,0.035,{seg:4,rings:3})}
   return k.build();
 }
-export function gardenWall({seed=1,lod=0,w=6}={}){
+// h: its height; both: the vine creeps over either face
+export function gardenWall({seed=1,lod=0,w=6,h=1.9,both=false}={}){
   const k=kit(),r=rng(seed);
-  k.mat(STONE,{color:[0.46,0.39,0.28],seed:r()});k.box(-w/2,0,-0.22,w/2,1.9,0.22);k.mat(MARBLE,{color:[0.62,0.57,0.48]});k.box(-w/2-0.06,1.9,-0.3,w/2+0.06,2.02,0.3,{bevel:0.03});
+  k.mat(STONE,{color:[0.46,0.39,0.28],seed:r()});k.box(-w/2,0,-0.22,w/2,h,0.22);k.mat(MARBLE,{color:[0.62,0.57,0.48]});k.box(-w/2-0.06,h,-0.3,w/2+0.06,h+0.12,0.3,{bevel:0.03});
   // tomalt bark: the vine creeping over it
-  for(let i=0;i<(lod?3:7);i++){const x=-w/2+w*(i+r())/(lod?3:7),pts=[[x,0,-0.25]];for(let j=1;j<6;j++)pts.push([clamp(pts[j-1][0]+(r()-0.5)*0.8,-w/2,w/2),j*0.41,-0.25-r()*0.03]);
-    pts.push([pts[5][0],2.06,0]);k.mat(TIMBER,{color:[0.12,0.08,0.05]});if(!lod)k.tube(pts,t=>0.045*(1-t)+0.012,{seg:4});
-    for(let j=1;j<pts.length;j++)for(let q=0;q<(lod?1:4);q++){k.mat(LEAVES,{color:[0.05,0.12+r()*0.05,0.03],y:0.02,seed:r()});
-      k.sphere(pts[j][0]+(r()-0.5)*0.5,pts[j][1]+(r()-0.5)*0.35,pts[j][2]-0.04,0.17+r()*0.14,0.13+r()*0.1,0.08+r()*0.05,{seg:6,rings:4,noise:rockNoise(j+q,0.5)})}}
+  for(const side of both?[1,-1]:[1]){k.push({yaw:side>0?0:Math.PI});
+  for(let i=0;i<(lod?3:7);i++){const x=-w/2+w*(i+r())/(lod?3:7),pts=[[x,0,-0.25]];for(let j=1;j<6;j++)pts.push([clamp(pts[j-1][0]+(r()-0.5)*0.8,-w/2,w/2),j*h*0.216,-0.25-r()*0.03]);
+    pts.push([pts[5][0],h+0.16,0]);k.mat(TIMBER,{color:[0.12,0.08,0.05]});if(!lod)k.tube(pts,t=>0.045*(1-t)+0.012,{seg:both?3:4});
+    for(let j=1;j<pts.length;j++)for(let q=0;q<(lod?1:both?2:4);q++){k.mat(LEAVES,{color:[0.05,0.12+r()*0.05,0.03],y:0.02,seed:r()});
+      k.sphere(pts[j][0]+(r()-0.5)*0.5,pts[j][1]+(r()-0.5)*0.35,pts[j][2]-0.04,0.17+r()*0.14,0.13+r()*0.1,0.08+r()*0.05,{seg:both?4:6,rings:both?3:4,noise:rockNoise(j+q,0.5)})}}
+    k.pop()}
   return k.build();
 }
 export function bench({seed=1,lod=0,marble=false}={}){

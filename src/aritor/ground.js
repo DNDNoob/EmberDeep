@@ -68,7 +68,7 @@ out vec3 vP;
 void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p),p.y);
   // break a cliff face out of the smooth height map: push it in and out by ledges and ribs
   vec2 s=textureLod(uGrad,(p-${V4}.xy)/${V4}.z+0.5,0.0).rg;float k=smoothstep(1.0,2.4,length(s))*step(c,6.0);
-  if(k>0.0){vec2 n=normalize(-s);float a=in2(vec2(dot(p,vec2(n.y,-n.x))*0.13,q.y*0.07))-0.5,b=in2(vec2(dot(p,vec2(n.y,-n.x))*0.42+9.0,q.y*0.5))-0.5;q.xz+=n*(a*5.0+b*1.6)*k;}
+  if(k>0.0){vec2 n=normalize(-s);float a=in2(vec2(dot(p,vec2(n.y,-n.x))*0.13,q.y*0.07))-0.5,b=in2(vec2(dot(p,vec2(n.y,-n.x))*0.42+9.0,q.y*0.5))-0.5;float u=dot(p,vec2(n.y,-n.x)),e=in2(vec2(u*0.045+3.0,q.y*0.018))-0.5;q.xz+=n*(a*2.6+b*1.0+e*6.0)*k;}
   vP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
 
 const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
@@ -160,14 +160,17 @@ void main(){
     vec3 w=pow(abs(N),vec3(4.0));w/=w.x+w.y+w.z;float s=5.2;Mat a=pick(${LAYER.rock},p.zy/s),b=pick(${LAYER.rock},p.xz/s),c=pick(${LAYER.rock},p.xy/s),a2=pick(${LAYER.rock},p.zy/(s*4.3)),c2=pick(${LAYER.rock},p.xy/(s*4.3));
     Mat r=Mat(a.c*w.x+b.c*w.y+c.c*w.z,a.h*w.x+b.h*w.y+c.h*w.z,vec2(0.0),a.r*w.x+b.r*w.y+c.r*w.z,a.a*w.x+b.a*w.y+c.a*w.z);
     float cl=smoothstep(20.0,4.0,dist);if(cl>0.01){float q=1.13;Mat d1=pick(${LAYER.rock},p.zy/q),d2=pick(${LAYER.rock},p.xz/q),d3=pick(${LAYER.rock},p.xy/q);r.c*=mix(1.0,0.45+1.15*(d1.h*w.x+d2.h*w.y+d3.h*w.z),cl);a.n+=d1.n*cl*0.8;b.n+=d2.n*cl*0.8;c.n+=d3.n*cl*0.8;}
-    float wy=p.y+(ifb(p.xz*0.06)-0.5)*5.0,bed=in2(vec2(wy*0.62,3.0))*0.6+in2(vec2(wy*2.1,9.0))*0.4,seam=smoothstep(0.12,0.0,abs(fract(wy*0.31+in2(p.xz*0.05)*0.6)-0.5)-0.012);
-    r.c=vec3(dot(r.c,vec3(0.33)))*vec3(1.75,1.52,1.18)*mix(0.7,1.25,bed)*(0.75+0.5*(a2.h*w.x+c2.h*w.z+0.5*w.y))*(1.0-0.45*seam*(1.0-w.y));
+    // beds of uneven thickness that dip and swell along the face, so they never read as courses of masonry
+    float wy=p.y+(ifb(p.xz*0.009)-0.5)*16.0+(ifb(p.xz*0.07+4.0)-0.5)*1.2,far=smoothstep(120.0,500.0,dist),bed=in2(vec2(wy*0.21,3.0))*0.65+mix(0.5,in2(vec2(wy*0.83,9.0)),smoothstep(1.2,0.3,px))*0.35,
+      seam=smoothstep(0.1,0.0,abs(fract(wy*0.13+in2(p.xz*0.03)*1.4)-0.5)-0.01)*smoothstep(0.35,0.7,in2(p.xz*0.11+vec2(0.0,wy*0.05)));
+    // far off, the texture's own repeat would draw stripes: it settles to its average
+    r.c=vec3(mix(dot(r.c,vec3(0.33)),dot(textureLod(tCol,vec3(0.37,0.61,float(${LAYER.rock})),10.0).rgb,textureLod(tCol,vec3(0.37,0.61,float(${LAYER.rock})),10.0).rgb*0.33),smoothstep(50.0,260.0,dist)*0.85))*vec3(1.75,1.52,1.18)*mix(mix(0.7,1.25,bed),1.0,far*0.75)*(0.75+0.5*(a2.h*w.x+c2.h*w.z+0.5*w.y))*(1.0-0.45*seam*(1.0-far)*(1.0-w.y));
     r.c=mix(r.c,r.c*vec3(1.2,0.85,0.55),smoothstep(0.55,0.75,ifb(vec2(p.x+p.z,p.y*2.0)*0.05)));
     Mat ms=pick(${LAYER.moss},(w.y>0.5?p.xz:w.x>w.z?p.zy:p.xy)/2.4);float green=smoothstep(0.6,0.9,N.y+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1)*smoothstep(1.5,5.0,hw)+0.8*smoothstep(0.62,0.76,ifb(vec2((p.x+p.z)*0.1,p.y*0.16)))*smoothstep(4.0,12.0,hw);r.c=mix(r.c,ms.c,clamp(green,0.0,0.85));
     float t=smoothstep(0.25,0.75,rock+(r.h-0.45)*0.8*(1.0-abs(rock*2.0-1.0)));al=mix(al,r.c,t);ro=mix(ro,r.r,t);ao=mix(ao,r.a,t);bump*=1.0-t;
     vec3 tn=vec3(0.0,a.n.y,a.n.x)*w.x+vec3(b.n.x,0.0,b.n.y)*w.y+vec3(c.n.x,c.n.y,0.0)*w.z+(vec3(0.0,a2.n.y,a2.n.x)*w.x+vec3(c2.n.x,c2.n.y,0.0)*w.z)*0.8;
     // ledges of the beds catch the light
-    float led=cos((wy*0.31+in2(p.xz*0.05)*0.6)*12.566)*(1.0-w.y)*smoothstep(1.5,0.4,px);Nd=normalize(mix(N,normalize(cross(dFdx(p),dFdy(p))),t*0.75*step(1.0,slope))+(tn*1.1+vec3(0.0,led*0.5,0.0))*t);
+    float led=cos((wy*0.13+in2(p.xz*0.03)*1.4)*12.566)*(1.0-w.y)*smoothstep(1.5,0.4,px)*(1.0-far)*0.6;Nd=normalize(mix(N,normalize(cross(dFdx(p),dFdy(p))),t*0.4*step(1.0,slope))+(tn*1.1*mix(1.0,0.35,smoothstep(50.0,260.0,dist))+vec3(0.0,led*0.5,0.0))*t);
     // tidewalkers stain the rocks brown between the tides, darkest in the middle of the band
     float band=smoothstep(0.85,0.15,abs(h-0.05+0.2*(nf-0.5)));al=mix(al,al*vec3(0.55,0.33,0.2),band*t);
   }

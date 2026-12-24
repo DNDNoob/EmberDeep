@@ -35,7 +35,7 @@ export const COAST=P([
   165,1469,114,1469,110,1471,107,1477,104,1480,85,1481,77,1484,72,1488,69,1500,58,1513,47,1522,43,1530,30,1533,27,1548,12,1555,2,1556,-60,1556,-60,409]);
 
 // stretches of that shore with cliffs (height in meters along them) and with the harbor's stone edge
-export const CLIFF={pts:P([868,968, 885,985, 940,1045, 985,1110, 1040,1185, 1085,1250, 1140,1330, 1170,1400, 1200,1465, 1250,1500, 1268,1530]),h:[14,26,38,40,42,34,30,36,44,30,12]};
+export const CLIFF={pts:P([868,968, 885,985, 940,1045, 985,1110, 1040,1185, 1085,1250, 1140,1330, 1170,1400, 1200,1465, 1250,1500, 1268,1530]),h:[14,34,80,80,66,44,34,36,44,30,12]};
 export const HARBOR=P([300,712, 345,722, 400,765, 450,800, 500,840, 540,875, 600,892, 660,915, 730,918, 800,932, 860,975, 885,990]);
 export const PIERS=[353,398,443,488,533,578,623].map(x=>{const y={353:736,398:768,443:798,488:830,533:878,578:892,623:908}[x];return {...pt(x,y),len:x<500?150:165}});
 
@@ -71,14 +71,14 @@ export const GATE=pt(294,614);
 
 // named places; w across the front, d deep, face = the point the front looks at
 export const PLACES={
-  palace:{...pt(1012,1032),w:400,d:300,face:pt(1095,957),y:38},
+  palace:{...pt(1012,1032),w:400,d:300,face:pt(1095,957),y:80},
   barbitseum:{...pt(1360,482),r:90,face:pt(1012,1032)},
   library:{...pt(1043,449),w:220,d:160,face:pt(1063,469)},
   square:{...pt(1255,677),w:160,d:104,face:pt(1255,700)},
   mosaic:{...pt(1291,675),r:22},
   tega:{...pt(1538,998),w:60,d:40,face:pt(1515,993)},
   door:pt(913,122),        // moved onto the sand just inside the waterline by the plan
-  oboras:{...pt(924,196),w:22,d:14},
+  oboras:{...pt(935,196),w:22,d:14},
   spring:pt(1212,525),waterfall:pt(1147,1353),
   gatemarket:{...pt(352,627),w:64,d:48},
   fishmarket:{...pt(482,766),w:52,d:44},
@@ -90,6 +90,11 @@ export const WELLS=P([560,360, 935,503, 1086,295, 1120,468, 1200,478, 494,734, 6
   1160,1161, 1098,1186, 1316,1241, 1260,1424, 1335,1515, 1479,713, 1519,634, 1523,736, 1434,823, 1610,929, 620,470, 900,620, 1180,300, 800,330]);
 // the strip of woods behind the north beaches
 export const WOODS=P([766,252, 792,200, 822,146, 872,124, 920,126, 975,142, 1040,168, 1100,188, 1195,194]);
+// the climb to the palace: from the foot of its steps (`fore`) and from the cliff tops the ground falls away inland at `grade`,
+// but never stands higher over the harbor than `quay` per meter back from it
+export const RISE={fore:70,grade:.047,quay:.13};
+// the public gardens in the palace's own frame (x right, z back toward the bay): everything in here but the building
+export const GARDEN={x:430,z0:-140,z1:460};
 // gentle hills: x,y (px), radius (m), height (m)
 export const HILLS=[[620,520,520,10],[850,420,420,8],[1180,560,380,7],[1120,790,420,6],[1500,620,360,9],[1590,1090,480,12],[1330,1330,380,8],[560,700,300,5],[1000,230,300,4]];
 

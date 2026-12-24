@@ -51,6 +51,16 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 - `solids`: `{x,z,yaw,w,d,top}` oriented boxes, or `{x,z,r,top}` posts, hashed by chunk in `solidsOf(chunk)`; lots are solids too.
 - `ring`: the center line of Gado's Thoroughfare as points with cumulated length, for the achievement and the carts.
 
+## The climb, the cliffs and the gardens
+
+- The palace stands at y 80 on the bay cliffs. `map.js` `RISE` gives the climb: the ground falls from the forecourt (y 70) and from every high cliff top
+  inland at `grade`, capped near the harbor (`quay`). Main roads stay under 7%. Banks steeper than about 18% near the palace get trees, not streets or lots.
+- A cliff face is a ramp across the exact shore distance with noise on it, so it follows the coast, not the 4 m grid; `ground.js` adds ribs and bedding.
+- **The view from the door:** `plan.js` `over(x,z,r)` is the height a thing may reach inside the wedge from the arrival beach to the dome. Lots lose
+  floors or are left out, trees are kept small. A new tall landmark must stay out of that wedge (the plan test casts rays at the dome).
+- **Gardens:** `gardens.js` `layoutGardens({seed})` lays them in the palace's frame; `plan.js` clips them to the coast and roads, stands them on the
+  ground (`P.garden`, plus their solids), paints the lawns and walks, and runs a balustrade along the brink. `M.GARDEN` is the reserved rectangle.
+
 ## The mesh format
 
 Everything solid, from a palace to a bucket, is a `BufferGeometry` with an index and:
