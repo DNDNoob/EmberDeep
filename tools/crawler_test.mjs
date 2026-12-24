@@ -35,8 +35,8 @@ ok(cleanCrawler(R.newCrawler(rng))===null&&cleanCrawler(R.newCrawler(rng),{signe
 ok(cleanCrawler({...c,points:{STR:9,DEX:0,CON:0,INT:0,CHA:1}})===null,'points that break the rules are not trusted');
 ok(cleanCrawler({...c,base:{...c.base,STR:30}}).base.STR===20,'the points decide the scores');
 
-// ---- the crawler stays in the desert market for now: nothing outside it reads crawler.js
-const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(crawler|bazaar|bazaar-rules)\.js$/.test(f))
+// ---- the crawler stays in the desert market for now: nothing outside it reads crawler.js (the journal only shows it)
+const users=readdirSync(new URL('../src/',import.meta.url),{recursive:true}).filter(f=>/\.js$/.test(f)&&!/^(crawler|bazaar|bazaar-rules|journal[\\/]data)\.js$/.test(f))
   .filter(f=>/from '(\.\.?\/)+crawler\.js'/.test(readFileSync(new URL('../src/'+f,import.meta.url),'utf8')));
 ok(users.length===0,'only the desert market uses the crawler, not '+users.join(', '));
 

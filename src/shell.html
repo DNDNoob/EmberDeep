@@ -217,6 +217,9 @@
   body:not(.hasmoose) #tMoose,body:not(.hasmoose) #tLure{display:none}
   #tPause{right:calc(150px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:42px;height:42px;font-size:14px}
   /* rooms and the lobby have no minimap, so the corner is free; 4px keeps it clear of DANCE on a 390px-tall phone */
+  /* the journal's button is the lobby's; in the maze and rooms it is on the pause panel */
+  #tJournal{right:calc(58px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px;font-size:9px}
+  body:not(.hub-room) #tJournal{display:none}
   body.inroom #tPause,body.hub-room #tPause{right:calc(14px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px}
   #tMap{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:130px;height:130px;border-radius:10px;border:0;background:none}
   #stickBase,#stickKnob{position:absolute;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%)}
@@ -596,6 +599,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <div id="tLure" class="tbtn">LURE</div>
   <div id="tTalk" class="tbtn">TALK</div>
   <div id="tChat" class="tbtn">CHAT</div>
+  <div id="tJournal" class="tbtn" role="button" aria-label="Journal">LOG</div>
 </div>
 <div id="toast"></div><div id="achToast"></div>
 <div id="chat" hidden><div id="chatLog"></div><input id="chatIn" class="plain" type="text" maxlength="200" placeholder="Say something, Enter to send, Esc to close" autocomplete="off"></div>
@@ -827,6 +831,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <h2>PAUSED</h2>
   <div class="sub kb">Click Resume to capture the mouse, or press Enter to keep playing with the keyboard.</div>
   <button id="resumeBtn">RESUME</button>
+  <div class="row"><button id="journalBtn" type="button" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none">JOURNAL</button></div>
   <b class="setHead">Settings</b>
   <div class="row" data-shared-settings>
     <label><span class="kb">Mouse speed</span><span class="tc" style="display:inline">Look speed</span> <input class="sensP" type="range" min="0.4" max="2.5" step="0.1" value="1" aria-label="Mouse speed"></label>

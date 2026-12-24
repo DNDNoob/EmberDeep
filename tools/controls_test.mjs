@@ -22,7 +22,7 @@ const KEYS=[
   'ShiftLeft','ControlLeft','BracketLeft','BracketRight','PageUp','PageDown',
 ];
 const BUTTONS=Array.from({length:16},(_,i)=>i);
-const TOUCH=['tJump','tCrouch','tFlash','tPause','tMap','tPick','tAtk','tInv','tMoose','tLure','tTalk','tChat'];
+const TOUCH=['tJournal','tJump','tCrouch','tFlash','tPause','tMap','tPick','tAtk','tInv','tMoose','tLure','tTalk','tChat'];
 const ALL_SCENES=['title','play','room-walk','room-table','room-choice','room-read','talk','pause','dead','lobbyPaused','roomPaused'];
 
 const SCENES=process.env.SCENES?process.env.SCENES.split(','):ALL_SCENES;
@@ -59,6 +59,7 @@ try{
     window.pressedPad=[];
     const leave=()=>{
       if(document.activeElement&&document.activeElement!==document.body)document.activeElement.blur();
+      if(g.journal.isOpen)g.journal.close('auto');
       if(g.activeStation)g.closeStation();
       if(g.state==='room')g.roomLeave();
       if(g.talk)g.closeTalk();
@@ -111,7 +112,7 @@ try{
       state:g.state,lobbyPaused:g.lobbyPaused,roomPaused:g.roomPaused,station:g.activeStation||'',
       mode:g.state==='room'?g.ROOMS.controlMode():'',kind:g.state==='room'?g.ROOMS.kind:'',
       toast:document.getElementById('toast').textContent,
-      vis:['pause','talk','dead','lobbyPause','chat','phone'].filter(vis).join(','),
+      vis:['pause','talk','dead','lobbyPause','chat','phone','journal'].filter(vis).join(','),
       body:[...document.body.classList].filter(c=>c!=='playing').sort().join(' '),
       keys:Object.keys(g.keys).filter(k=>g.keys[k]).join(','),
       ri,jumpQ:+(g.P.jumpQ||0)>0,sel:g.pot.sel,depth:g.R.depth,
