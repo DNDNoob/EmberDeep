@@ -4,7 +4,7 @@
 //   userData.parts     {picks (each with userData.orreryId), foci (id -> body), reaches (id -> camera reach), names (id -> label)}
 // Directions are the real ones. Distances and sizes are squeezed to fit the table: at true scale Ari and Kalon would be one dot.
 import * as THREE from 'three';
-import {dateLine,kalonIgnition,positions} from '../aritor/agravosk-system.js';
+import {kalonIgnition,positions} from '../aritor/agravosk-system.js';
 import {adaptPose} from '../lib/anim.js';
 import {mulberry32} from '../lib/rng.js';
 import * as mat from '../lib/materials.js';
@@ -12,7 +12,6 @@ import {nameTag,sphere,wire} from './orrery.js';
 
 const H=0.62,TAU=Math.PI*2;                                    // the height the Kepler bodies ride at too
 const PAIR=0.5,TWIN=0.112,TOMAH=0.25,TEGA=0.86,VANDO=1.07,JADA=0.062,JADA_DAYS=19;
-export const agravoskDate=t=>dateLine(t);
 
 // a small painted globe: land and sea in soft patches, with ice at the poles
 function globe(parent,radius,seed,{land,sea,patch,ice,seas=0.5}){

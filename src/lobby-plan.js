@@ -19,6 +19,8 @@ export const DOOR_HEIGHT=2.55;
 export const ORRERY_AT={x:-20.95,z:-4.25};                 // the corner by the Door Archive, clear of its entrance (x -17.65 and east)
 export const TROPHY={x:-24.35,z:5.02};                     // against the bunk room's side wall, facing the hallway
 export const ROOM_DOOR_AT={x:-25.95,z:-9.9};               // on the workshop's far wall, opposite its entrance
+export const MAP_BOARD={x:-20.05,y:1.62,z:4.1,w:1.8,h:2.16};   // between the hallway's mouth and the bunk room, facing the hall
+export const SYSTEM_AI_AT={x:-19.6,z:12.2};                // its screen: on the west wall south of the bunk room, facing the hall
 export const inWorkshop=({x,z})=>x<ROOMS.workshop.x1+0.2&&x>ROOMS.workshop.x0-0.2&&z<ROOMS.workshop.z1&&z>ROOMS.workshop.z0-0.4;
 
 // ---- walking: where the middle of a body may be. Overlapping rectangles, so doorways join the rooms to the hallway.

@@ -22,7 +22,7 @@ import * as mats from './lib/materials.js';
 import {ASSETS} from './assets/index.js';
 import {createMobPen} from './mob-pen.js';
 import {buildLobbyWing} from './lobby-wing.js';
-import {ROOM_DOOR_AT,TROPHY,collideWing,inWorkshop} from './lobby-plan.js';
+import {MAP_BOARD,ROOM_DOOR_AT,SYSTEM_AI_AT,TROPHY,collideWing,inWorkshop} from './lobby-plan.js';
 
 const portals=[
   {id:'doors',x:-15.35,name:'Door Archive',color:0xb9c4ff},
@@ -144,6 +144,9 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const f=desk.f||1,d=f*(b.z-desk.z);
       if(Math.abs(b.x-desk.x)<2.48&&d>-0.45&&d<0.57)b.z=desk.z+f*0.57;
     }
+    // against the west wall: the System AI's desk and the map board
+    if(Math.abs(b.z-SYSTEM_AI_AT.z)<2.75)b.x=Math.max(b.x,SYSTEM_AI_AT.x+0.57);
+    if(Math.abs(b.z-MAP_BOARD.z)<MAP_BOARD.w/2+0.25)b.x=Math.max(b.x,MAP_BOARD.x+0.42);
     orrery?.block(b);
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
@@ -213,18 +216,19 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   for(const x of [-3.08,3.08])for(const y of [3.68,4.34])box(lobby,gold,x,y,wallZ+0.28,0.047,0.047,0.04);
   mounted(lobby,'DESCENT LIFT',0,3.47,wallZ+0.28,2.26,0.32,{font:'bold 105px Georgia'});
 
-  // The computers stand against the back wall (z 15) and face into the room (f=-1); the lift desk faces +z.
+  // The computers stand against the back wall (z 15) and face into the room (f=-1); the lift desk faces +z. The System AI stands against the
+  // west wall and faces +x: like the Room Builder's, its screen is placed in its own mount's space, with world saying where that is.
   for(const [id,x,z,name,sub] of [
     ['settings',-9.35,13.95,'Settings','Run setup · audio · graphics'],
     ['guide',9.35,13.95,'Field Guide','Controls · records · achievements · credits'],
     ['news',15.35,13.95,'Update Log','What\'s new in Door Simulator'],
-    ['sysai',-15.35,13.95,'System AI','Ask anything about the game']
+    ['sysai',SYSTEM_AI_AT.x,SYSTEM_AI_AT.z,'System AI','Ask anything about the game']
   ]){
-    const settings=id==='settings',f=-1;
+    const settings=id==='settings',f=-1,west=id==='sysai';
     const w=terminalWidth,h=terminalHeight,y=1.92;
-    terminals[id]={x,y,z,w,h,f};
     const desk=new THREE.Group();
-    desk.position.set(x,0,z);desk.rotation.y=Math.PI;lobby.add(desk);
+    desk.position.set(x,0,z);desk.rotation.y=west?Math.PI/2:Math.PI;lobby.add(desk);
+    terminals[id]=west?{x:0,y,z:0,w,h,mount:desk,world:{x,z},east:true}:{x,y,z,w,h,f};
     box(desk,iron,0,0.51,-0.33,w*.70,1.03,0.58);
     box(desk,brass,0,0.075,-0.15,w*.82,0.15,0.86);
     box(desk,iron,0,y,-0.46,w+0.55,h+0.39,0.84);
@@ -612,6 +616,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
   }
 
   const raycaster=new THREE.Raycaster(),pointer=new THREE.Vector2(),worldPoint=new THREE.Vector3();
+  // how far a body stands in front of a computer's screen (behind it: negative)
+  const beforeScreen=(desk,b)=>desk.east?b.x-desk.world.x:(desk.f||1)*(b.z-desk.z);
   function aim(x=0,y=0,aimCamera=camera){
     raycaster.setFromCamera(pointer.set(x,y),aimCamera);
     for(const hit of raycaster.intersectObjects(targets,false)){
@@ -624,7 +630,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
         if(!roomDoorReach(walker.b))continue;
       }else if(entry.roomDoor){
         if(!roomDoorReach(walker.b)||distance>3.4)continue;
-      }else if(entry.station&&(terminals[entry.station].f||1)*(walker.b.z-terminals[entry.station].z)<=0.06)continue;
+      }else if(entry.station&&beforeScreen(terminals[entry.station],walker.b)<=0.06)continue;
       if(ride&&!entry.lift)continue;
       if(entry.pen){
         if(distance>3.2)continue;
@@ -791,10 +797,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       return;
     }
     if(panel){
-      const desk=terminals[panel];
+      const desk=terminals[panel],at=stationPos(panel);
       const outOfReach=panel==='fabrication'?!fabricationDeskReach(walker.b):panel==='roombuilder'?!roomDoorReach(walker.b):
-        (panel==='lift'&&!onLiftPlatform(walker.b))||(desk.f||1)*(walker.b.z-desk.z)<=0.08||
-        Math.hypot(walker.b.x-desk.x,walker.b.z-desk.z)>(panel==='lift'?4:6.5);
+        (panel==='lift'&&!onLiftPlatform(walker.b))||beforeScreen(desk,walker.b)<=0.08||
+        Math.hypot(walker.b.x-at.x,walker.b.z-at.z)>(panel==='lift'?4:6.5);
       if(outOfReach)onLeavePanel();
     }
     focus=aim();

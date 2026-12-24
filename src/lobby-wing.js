@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {worldSign} from './archive-hall.js';
 import * as mats from './lib/materials.js';
-import {ALCOVE,DOOR_HEIGHT,HALLWAY,ROOMS,WEST_WALL} from './lobby-plan.js';
+import {drawLobbyMap} from './art/lobby-map.js';
+import {ALCOVE,DOOR_HEIGHT,HALLWAY,MAP_BOARD,ROOMS,WEST_WALL} from './lobby-plan.js';
 
 const T=0.35;                       // wall thickness
 const FLOOR={workshop:0x5d666b,spare:0x5b5965,trophies:0x6b5a50,pen:0x5e6048};
@@ -120,7 +121,7 @@ export function buildLobbyWing(parent){
   // ---- the orrery's alcove: the northwest corner of the hall, pushed out to the west
   floor(ALCOVE,0x5b5965);ceiling(ALCOVE);trim(ALCOVE);
   wall('x',ALCOVE.z0-T/2,ALCOVE.x0,WEST_WALL-0.08,top);
-  lampAt(-22.6,ALCOVE.h-0.22,-4.25,0xffc890,20,8,1.8,'z');
+  lampAt(-22.6,ALCOVE.h-0.22,-4.25,0xffd2a0,58,12,1.8,'z');lampAt(-20.9,ALCOVE.h-0.22,-4.25,0xffd2a0,34,10,1.8,'z');
   // ---- the two openings in the rock of the west wall: posts, a beam and the hallway's name
   for(const z of [ALCOVE.z0+0.12,N,HALLWAY.z1+0.12])box(iron,WEST_WALL-0.02,1.85,z,0.86,3.7,z===N?0.42:0.34);
   box(iron,WEST_WALL-0.02,3.68,(ALCOVE.z0+HALLWAY.z1)/2+0.06,0.88,0.34,HALLWAY.z1-ALCOVE.z0+0.46);
@@ -129,6 +130,17 @@ export function buildLobbyWing(parent){
   const name=worldSign(group,['WEST HALL','Workshop  ·  Trophies  ·  Creature Pen'],WEST_WALL+0.4,3.27,mid,2.9,0.42,
     {background:'#241c18',border:'#b28a5e',font:'600 104px Georgia',subFont:'500 62px Georgia',color:'#ffdda6'});
   name.rotation.y=Math.PI/2;
+
+  // ---- the map of this side of the lobby, in a timber frame with a small lamp over it
+  {
+    const {x,y,z,w,h}=MAP_BOARD,map=new THREE.CanvasTexture(drawLobbyMap());
+    map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+    box(timber,x-0.06,y,z,0.1,h+0.2,w+0.2);
+    for(const s of [-1,1]){box(timber,x-0.3,1.45,z+s*(w/2-0.1),0.5,0.1,0.1);box(brass,x+0.005,y+s*(h/2+0.05),z,0.05,0.05,w+0.2);box(brass,x+0.005,y,z+s*(w/2+0.05),0.05,h+0.1,0.05)}
+    const face=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mats.glow({map,color:0xd9d3cc}));
+    face.name='Lobby map';face.position.set(x+0.006,y,z);face.rotation.y=Math.PI/2;group.add(face);
+    box(iron,x+0.16,y+h/2+0.24,z,0.34,0.05,0.05);box(iron,x+0.32,y+h/2+0.2,z,0.12,0.1,0.9);box(lens,x+0.32,y+h/2+0.145,z,0.08,0.015,0.82);
+  }
 
   const blocks=new THREE.InstancedMesh(cube,mats.stone({color:0xffffff,roughness:0.78}),slabs.length);
   const at=new THREE.Object3D(),tint=new THREE.Color();blocks.name='West hall stonework';

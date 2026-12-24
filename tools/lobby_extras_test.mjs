@@ -88,6 +88,18 @@ const {createMobPen,PEN}=await import('../src/mob-pen.js');
   assert.ok(still.equals(orrery.focus('ari')),'pause holds the system on the table');
   assert.notDeepEqual(glass().uBody.value.map(b=>b.toArray()),before,'and leaves the window running');
   orrery.press('system');assert.equal(orrery.system,'kepler');
+  // the date panel follows each system's own clock: it moves on with the planets, and holds, speeds up and starts over with the buttons
+  const panel=()=>orrery.group.getObjectByName('Orrery date panel').userData.lines;
+  orrery.press('reset');orrery.animate(0);
+  assert.deepEqual(panel(),['3 MARCH 2356','THE KEPLER-47 SYSTEM','EARTH CALENDAR  ·  00:00','0 DAYS SINCE THE START  ·  RUNNING AT 1×']);
+  orrery.animate(1.5/(1.15*0.5/24));
+  assert.deepEqual(panel(),['4 MARCH 2356','THE KEPLER-47 SYSTEM','EARTH CALENDAR  ·  12:00','1 DAY SINCE THE START  ·  RUNNING AT 1×']);
+  orrery.press('system');orrery.animate(0);assert.match(panel()[3],/PAUSED/);
+  orrery.press('reset');orrery.press('pause');orrery.animate(0);
+  assert.deepEqual(panel().slice(0,3),['THE 18TH OF SUFIN FRAYAN','THE AGRAVOSK SYSTEM','3853 I.T.  ·  DOWAN']);
+  orrery.press('speed');orrery.animate(2.5/0.12/4);
+  assert.equal(panel()[0],'THE 20TH OF SUFIN FRAYAN');assert.equal(panel()[3],'2 DAYS SINCE THE START  ·  RUNNING AT 4×');
+  orrery.press('system');
 
   const model=ASSETS['agravosk-orrery'].build(),{foci}=model.userData.parts,p=id=>foci[id].position;
   for(let t=0;t<263;t+=3.7){

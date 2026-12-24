@@ -126,11 +126,11 @@ export function orreryModel(){
   const lamp=new THREE.PointLight(0xffc27a,16,7,2);
   lamp.position.y=1.7;group.add(lamp);
   const cord=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.7,6),brass);
-  cord.position.y=2.15;group.add(cord);
+  cord.name='Orrery lamp cord';cord.position.y=2.15;group.add(cord);
   const shade=new THREE.Mesh(new THREE.ConeGeometry(0.26,0.18,16,1,true),new THREE.MeshStandardMaterial({
     color:0xf2bb66,emissive:0x9c4c16,emissiveIntensity:0.85,roughness:0.55,side:THREE.DoubleSide
   }));
-  shade.position.y=1.72;group.add(shade);
+  shade.name='Orrery lamp shade';shade.position.y=1.72;group.add(shade);
 
   const stage=new THREE.Group(),model=new THREE.Group();
   stage.position.y=0.84;stage.scale.setScalar(0.78);group.add(stage);stage.add(model);

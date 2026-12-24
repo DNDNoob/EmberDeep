@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import {PLANETS,STARS,PLANET_STYLES,OBERA_MOONS,MIND_VAULT,
   binaryPolar,moonOffset,orbitalPosition,orbitPolar} from './kepler-system.js';
 import {orreryModel,DAY,SIM} from './assets/orrery.js';
-import {agravoskDate,agravoskOrreryModel} from './assets/agravosk-orrery.js';
-import {dayNumber} from './aritor/agravosk-system.js';
+import {agravoskOrreryModel} from './assets/agravosk-orrery.js';
+import {QUARTERS,dateLine,dateOf,dayNumber} from './aritor/agravosk-system.js';
+import {worldSign} from './archive-hall.js';
+import * as mats from './lib/materials.js';
 import {OPENING} from './aritor/config.js';
-import {ORRERY_AT} from './lobby-plan.js';
+import {ALCOVE,ORRERY_AT} from './lobby-plan.js';
 
 // The table (radius 1.34) stands in the lobby's northwest corner; the observation window is the far wall at x ≈ +21, z = 4.
 const {x:X,z:Z}=ORRERY_AT,REACH=1.58;
@@ -66,6 +68,16 @@ export function windowSky(time){
 // the controls' labels, the picking and the walk-up blocking, and the window sky the lobby glass shows (always Kepler-47: that is what is outside).
 const AGRAVOSK_DAYS=0.12;                                      // Ari days a second at 1x: Kalon and Ari circle each other in about 7 minutes
 const AGRAVOSK_START=dayNumber(OPENING);                       // the evening Aritor opens on
+const KEPLER_START=Date.UTC(2356,2,3),MONTH=['JANUARY','FEBRUARY','MARCH','APRIL','MAY','JUNE','JULY','AUGUST','SEPTEMBER','OCTOBER','NOVEMBER','DECEMBER'];
+// what the date panel reads after so many days on the table: the date, the year, and how far the table has run
+function keplerCalendar(days){
+  const d=new Date(KEPLER_START+Math.floor(days)*864e5);
+  return {date:d.getUTCDate()+' '+MONTH[d.getUTCMonth()]+' '+d.getUTCFullYear(),year:'EARTH CALENDAR  ·  '+String(Math.floor(days%1*24)).padStart(2,'0')+':00'};
+}
+function agravoskCalendar(days){
+  const t=AGRAVOSK_START+days,d=dateOf(t);
+  return {date:dateLine(t).toUpperCase(),year:d.year+' I.T.'+(d.quarter===undefined?'':'  ·  '+QUARTERS[d.quarter].toUpperCase())};
+}
 export function createKeplerOrrery(){
   const group=orreryModel(),parts=group.userData.parts,agravosk=agravoskOrreryModel();
   group.position.set(X,0,Z);
@@ -75,16 +87,24 @@ export function createKeplerOrrery(){
   {const {ari,kalon}=agravosk.userData.parts.foci,a=ari.position,k=kalon.position;agravosk.rotation.y=Math.atan2(a.z+k.z,a.x+k.x)-0.7}
   const {controls:{system,pause,rate,reset},plate}=parts,buttons=parts.picks.filter(p=>['system','pause','speed','reset'].includes(p.userData.orreryId));
   const systems={
-    kepler:{model:parts.system,...parts,name:'Kepler-47',time:0,speed:0,paused:false,home:'c',draw(time){group.userData.pose(time)}},
-    agravosk:{model:agravosk,...agravosk.userData.parts,name:'Agravosk',time:0,speed:0,paused:false,home:'gado',
+    kepler:{model:parts.system,...parts,name:'Kepler-47',days:DAY*SIM,calendar:keplerCalendar,time:0,speed:0,paused:false,home:'c',draw(time){group.userData.pose(time)}},
+    agravosk:{model:agravosk,...agravosk.userData.parts,name:'Agravosk',days:AGRAVOSK_DAYS,calendar:agravoskCalendar,time:0,speed:0,paused:false,home:'gado',
       draw(time){agravosk.userData.pose(AGRAVOSK_START+time*AGRAVOSK_DAYS)}}
   };
   systems.agravosk.picks=[...buttons,...systems.agravosk.picks];
-  let shown=systems.kepler,plateLine='';
+  // the date panel, high on the wall behind the table, where it can be read over the turning worlds
+  const panel=new THREE.Group();panel.position.set(ALCOVE.x0+0.12-X,2.62,0);panel.rotation.y=Math.PI/2;group.add(panel);
+  const frame=new THREE.Mesh(new THREE.BoxGeometry(3.02,0.98,0.08),mats.metal({color:0x3a332c,metalness:0.5,roughness:0.6}));frame.position.z=-0.05;panel.add(frame);
+  const panelFace=worldSign(panel,'',0,0,0.0,2.9,0.86,{background:'#12100d',border:'#c6a15a',color:'#ffe2ad',font:'600 70px Georgia',subFont:'500 34px Georgia',linePositions:[104,41,170,214]});
+  panelFace.name='Orrery date panel';
+  for(const part of ['cord','shade'])group.getObjectByName('Orrery lamp '+part).visible=false;   // the ceiling lamps light the table here, and nothing hangs in front of the panel
+  let shown=systems.kepler,plateLine='',panelLine='';
   function label(){
-    const line=shown===systems.agravosk?'ORRERY  ·  '+agravoskDate(AGRAVOSK_START+shown.time*AGRAVOSK_DAYS).toUpperCase():'ORRERY  ·  3 MARCH 2356';
-    if(line===plateLine)return;
-    plateLine=line;plate.draw(shown.name.toUpperCase(),line);
+    const days=shown.time*shown.days,{date,year}=shown.calendar(days),line='ORRERY  ·  '+date,gone=Math.floor(days);
+    if(line!==plateLine){plateLine=line;plate.draw(shown.name.toUpperCase(),line)}
+    const status=(gone===1?'1 DAY':gone.toLocaleString('en-US')+' DAYS')+' SINCE THE START  ·  '+(shown.paused?'PAUSED':'RUNNING AT '+SPEEDS[shown.speed]+'×');
+    if(line+year+status===panelLine)return;
+    panelLine=line+year+status;panelFace.setLabel(panelFace.userData.lines=[date,'THE '+shown.name.toUpperCase()+' SYSTEM',year,status]);
   }
   function drawControls(){
     const other=shown===systems.kepler?systems.agravosk:systems.kepler;

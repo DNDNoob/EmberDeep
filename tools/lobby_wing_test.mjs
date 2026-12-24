@@ -1,7 +1,7 @@
 // Checks the lobby's west hall without a browser: every room can be walked to, no wall can be walked through, the Door Archive's entrance stays clear of
 // the orrery, friends in the rooms are accepted, and props saved in the Fabricator's older bays move to today's. node tools/lobby_wing_test.mjs
 import assert from 'node:assert/strict';
-import {ALCOVE,HALLWAY,ORRERY_AT,ROOMS,ROOM_DOOR_AT,TROPHY,WEST_WALL,collideWing,inWorkshop,isWingPosition} from '../src/lobby-plan.js';
+import {ALCOVE,HALLWAY,MAP_BOARD,ORRERY_AT,ROOMS,ROOM_DOOR_AT,SYSTEM_AI_AT,TROPHY,WEST_WALL,collideWing,inWorkshop,isWingPosition} from '../src/lobby-plan.js';
 import {FABRICATION_BAY,FABRICATION_DESK,fabricationDeskReach,fabricationSpotFree,readFabricationPlacement} from '../src/fabrication-protocol.js';
 
 // ---- walking: spread out from the hall in 10 cm steps, the way a body moves
@@ -36,6 +36,10 @@ for(const [x,z,dx,dz,why] of [[-30,-0.8,0,-1.4,'hallway to workshop'],[-23.1,-3,
 // ---- the orrery leaves the Door Archive's entrance (its west post is at x -17.65) and a path in front of it free
 assert.ok(ORRERY_AT.x+1.58<-17.65-1.2,'a person passes between the orrery and the entrance');
 assert.ok(ORRERY_AT.x-1.58>ALCOVE.x0+0.38&&ORRERY_AT.z-1.58>ALCOVE.z0+0.38&&ORRERY_AT.z+1.58<ALCOVE.z1-0.38,'and all the way around it');
+
+// ---- the map board and the System AI hang on the hall's west wall, clear of the hallway, the bunk room's door (z 7.7 to 9.6) and each other
+assert.ok(MAP_BOARD.x>WEST_WALL&&MAP_BOARD.z-MAP_BOARD.w/2-0.1>HALLWAY.z1+0.3&&MAP_BOARD.z+MAP_BOARD.w/2+0.1<5.85,'the map fits between the hallway and the bunk room');
+assert.ok(SYSTEM_AI_AT.z-2.53>9.6&&SYSTEM_AI_AT.z+2.53<15,'the System AI leaves the bunk room\'s door free');
 
 // ---- the stations stand inside their rooms and answer only there
 assert.ok(inWorkshop(FABRICATION_DESK)&&inWorkshop(ROOM_DOOR_AT)&&inWorkshop(FABRICATION_BAY));
