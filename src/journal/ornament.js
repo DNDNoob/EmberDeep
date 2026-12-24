@@ -93,6 +93,87 @@ export function tailpiece(seed){
   return A.canvas;
 }
 
+/* ---------- a pencil study for the page facing an empty chapter: a thing that belongs to the chapter, in a ruled roundel ---------- */
+export function study(chapter){
+  const A=sheet(360,400,720,{you:41,quests:43,people:47,reputation:53,discoveries:59,notes:61}[chapter]||41),G='92,76,60',cx=180,cy=200;
+  const l=(pts,o={})=>A.line(pts,{w:1.7,a:0.8,color:G,taper:0.3,jitter:0.7,echo:false,...o});
+  const ring=(x,y,rx,ry=rx,o={})=>l(ellipse(x,y,rx,ry,{n:48,from:A.rnd(-3,0),to:Math.PI*2+A.rnd(-0.1,0.3)}),o);
+  const hatch=(p,o={})=>A.hatch(p,{color:G,gap:5,len:22,w:0.9,a:0.42,...o});
+  const box=(x,y,w,h,o={})=>A.edges(rect(x,y,w,h),{w:1.6,a:0.78,color:G,over:4,jitter:0.4,echo:false,...o});
+  // the roundel: two rings, the ticks of a divided circle, construction lines running past, and a sprig at each side
+  ring(cx,cy,158,158,{w:1.8});ring(cx,cy,148,148,{w:0.8,a:0.6});
+  for(let i=0;i<72;i++){const t=i/72*6.283,r=i%6?153:148;l([[cx+Math.cos(t)*r,cy+Math.sin(t)*r],[cx+Math.cos(t)*158,cy+Math.sin(t)*158]],{w:0.7,a:0.6,smooth:false})}
+  l([[cx,8],[cx,58]],{w:0.8,a:0.5});l([[cx,342],[cx,392]],{w:0.8,a:0.5});l([[2,cy],[48,cy]],{w:0.8,a:0.5});l([[312,cy],[358,cy]],{w:0.8,a:0.5});
+  for(const [x,y,a] of [[cx-4,42,-2.7],[cx+4,42,-0.45],[cx-4,358,2.7],[cx+4,358,0.45]])leaf(A,x,y,a,26,'umber',0.22);
+  for(const y of [42,358]){A.fill(poly(cx,y,3,8),G,0.8)}
+  A.cloud(cx,cy,140,140,'ochre',0.14);
+  const ground=(y,w)=>{hatch(ellipse(cx,y,w,9),{angle:0.02,len:40,gap:4});l([[cx-w-14,y+2],[cx+w+18,y-1]],{w:0.9,a:0.55})};
+  if(chapter==='you'){
+    // a traveller's lantern
+    ring(cx,96,17,17,{w:2.4});l([[cx-6,112],[cx-34,132]]);l([[cx+6,112],[cx+34,132]]);
+    l([[cx-40,134],[cx-26,118],[cx+26,118],[cx+40,134],[cx-40,134]],{w:2,smooth:false});
+    box(cx-34,134,68,116,{w:1.9});l([[cx,134],[cx,168]],{w:1});l([[cx,226],[cx,250]],{w:1});
+    l(spline([[cx,170],[cx+13,192],[cx+9,210],[cx,216],[cx-10,208],[cx-11,190],[cx,170]],3),{w:1.8});l(spline([[cx,188],[cx+5,202],[cx,210],[cx-4,200],[cx,188]],3),{w:1});
+    A.cloud(cx,195,62,70,'gold',0.3);l([[cx,216],[cx,230]],{w:2});box(cx-13,230,26,14);
+    l([[cx-42,250],[cx+42,250],[cx+34,272],[cx-34,272],[cx-42,250]],{w:2,smooth:false});
+    hatch(rect(cx+18,138,14,108),{angle:1.45,len:18});hatch([[cx-34,254],[cx+38,254],[cx+32,270],[cx-30,270]],{angle:-0.8});
+    for(let i=0;i<9;i++){const t=-2.9+i*0.73;l([[cx+Math.cos(t)*56,195+Math.sin(t)*66],[cx+Math.cos(t)*76,195+Math.sin(t)*88]],{w:0.9,a:0.45,smooth:false})}
+    ground(290,58);
+  }else if(chapter==='quests'){
+    // an unrolled chart with a way marked on it
+    const top=spline([[86,118],[140,108],[196,122],[272,112]],4),foot=spline([[92,284],[148,272],[206,288],[276,278]],4);
+    l(top,{w:2});l(foot,{w:2});l([[86,118],[92,284]]);l([[272,112],[276,278]]);
+    for(const [x,y] of [[86,118],[276,278]]){ring(x,y+(y<200?-2:2),10,10);ring(x,y+(y<200?-2:2),4,4,{w:1})}
+    const way=spline([[112,254],[142,232],[134,200],[168,184],[210,208],[226,178],[238,150]],4);
+    for(let i=0;i<way.length-3;i+=6)l(way.slice(i,i+4),{w:2.2,taper:0.15});
+    ring(112,254,5,5,{w:2});l([[228,140],[250,162]],{w:3,a:0.9});l([[250,140],[228,162]],{w:3,a:0.9});
+    for(const [x,y] of [[176,246],[198,238],[216,252],[108,160],[128,150]]){l([[x-9,y+9],[x,y-8],[x+10,y+9]],{smooth:false,w:1.4});hatch([[x,y-8],[x+10,y+9],[x+2,y+9]],{angle:1.1,len:10,gap:3})}
+    hatch([[252,116],[272,112],[276,278],[258,276]],{angle:1.5,len:26,dens:(x)=>(x-250)/26});
+    ground(312,86);
+  }else if(chapter==='people'){
+    // two cups set down on a table, and a lamp between friends
+    const cup=(x,y,w,h,side)=>{ring(x,y,w,9);l(spline([[x-w,y],[x-w*0.82,y+h*0.7],[x-w*0.4,y+h],[x+w*0.4,y+h],[x+w*0.82,y+h*0.7],[x+w,y]],3),{w:2});
+      l(spline([[x+side*w,y+8],[x+side*(w+20),y+12],[x+side*(w+15),y+h*0.6],[x+side*w*0.8,y+h*0.62]],3),{w:1.8});
+      hatch([[x+w*0.25,y+10],[x+w*0.92,y+8],[x+w*0.6,y+h*0.85],[x+w*0.2,y+h*0.95]],{angle:1.35,len:16});
+      for(const dx of [-7,7])l(spline([[x+dx,y-12],[x+dx+7,y-28],[x+dx-4,y-44],[x+dx+5,y-60]],3),{w:0.9,a:0.5,taper:0.45});
+      ring(x,y+h+7,w*1.25,8,{w:1.2})};
+    cup(124,214,32,52,-1);cup(238,214,32,52,1);
+    l([[62,286],[300,284]],{w:2});l([[68,296],[294,295]],{w:1,a:0.6});
+    hatch([[70,287],[292,286],[288,295],[74,295]],{angle:-0.7,len:12,gap:6});
+    l(spline([[181,252],[160,240],[166,214],[181,206],[196,214],[202,240],[181,252]],3),{w:1.8});box(171,252,20,12);ring(181,266,24,6,{w:1.4});
+    l(spline([[181,204],[190,188],[181,170],[174,190],[181,204]],3),{w:1.6});A.cloud(181,190,46,52,'gold',0.34);
+  }else if(chapter==='reputation'){
+    // a pair of scales
+    ring(cx,88,9,9,{w:2});l([[cx-3,97],[cx-4,286]],{w:2});l([[cx+3,97],[cx+4,286]],{w:2});
+    l(spline([[82,122],[130,112],[cx,108],[230,112],[278,122]],4),{w:2.6});
+    for(const [x,y] of [[82,122],[278,122]]){ring(x,y,4,4);const b=y+92;l([[x,y+4],[x-34,b]],{w:1});l([[x,y+4],[x+34,b]],{w:1});l([[x,y+4],[x,b]],{w:0.8,a:0.5});
+      l([[x-40,b],[x+40,b]],{w:2});const bowl=spline([[x-40,b],[x-24,b+20],[x,b+26],[x+24,b+20],[x+40,b]],3);l(bowl,{w:2});hatch([...bowl],{angle:-0.9,len:16,dens:(px)=>(px-x+30)/60})}
+    l([[cx-34,286],[cx+34,286],[cx+48,302],[cx-48,302],[cx-34,286]],{w:2,smooth:false});hatch([[cx+4,288],[cx+34,288],[cx+44,300],[cx+4,300]],{angle:-0.8,len:12});
+    ground(310,74);
+  }else if(chapter==='discoveries'){
+    // a door standing by itself, a little open, under a star
+    const arch=[[124,292],[124,160],...ellipse(cx,160,56,56,{from:Math.PI,to:Math.PI*2,n:20}),[236,292]];
+    l(arch,{w:2.4,smooth:false});l([[114,292],[114,160],...ellipse(cx,160,66,66,{from:Math.PI,to:Math.PI*2,n:22}),[246,292]],{w:1.2,smooth:false});
+    for(let i=1;i<8;i++){const t=Math.PI+i*Math.PI/8;l([[cx+Math.cos(t)*56,160+Math.sin(t)*56],[cx+Math.cos(t)*66,160+Math.sin(t)*66]],{w:1,smooth:false})}
+    l([[124,160],[152,150],[154,304],[124,292]],{w:1.8,smooth:false});ring(146,226,4,4,{w:2});
+    hatch([[126,164],[150,155],[152,298],[126,290]],{angle:1.5,len:40,gap:6});
+    hatch([[158,150],[232,150],[232,288],[158,288]],{angle:-0.85,len:30,dens:(x)=>(x-150)/110});
+    l([[124,292],[236,292]],{w:2});l([[154,304],[262,330]],{w:0.9,a:0.5});l([[236,292],[300,316]],{w:0.9,a:0.5});
+    for(let k=0;k<4;k++){const t=k*Math.PI/4,len=k%2?7:16;l([[196-Math.cos(t)*len,192-Math.sin(t)*len],[196+Math.cos(t)*len,192+Math.sin(t)*len]],{w:1.4,smooth:false,taper:0.45})}
+    A.cloud(196,192,34,34,'gold',0.45);
+  }else{
+    // a quill standing in its pot
+    l(spline([[150,240],[136,262],[140,292],[158,302],[202,302],[220,292],[224,262],[210,240]],3),{w:2.2});ring(180,240,30,8,{w:2});ring(180,238,20,5,{w:1.4});
+    hatch([[196,248],[220,258],[216,292],[198,300]],{angle:1.3,len:22});
+    l(spline([[180,238],[196,190],[220,140],[262,84]],4),{w:2});
+    const vane=spline([[190,204],[186,168],[206,126],[236,98],[262,84],[258,118],[244,150],[220,176],[196,196]],4);l(vane,{w:1.6});
+    for(let i=1;i<9;i++){const t=i/9,x=192+t*64,y=200-t*108;l([[x,y],[x-16+t*4,y-4]],{w:0.8,a:0.6});l([[x,y],[x+14-t*6,y+8]],{w:0.8,a:0.6})}
+    hatch([[200,188],[244,130],[240,152],[218,176]],{angle:0.5,len:14});
+    l([[96,306],[136,300]],{w:1});ground(308,64);A.splat(250,300,16,9,G,0.6,2.6);
+  }
+  return A.canvas;
+}
+
 /* ---------- section rules, checks, the seal and the stamp ---------- */
 export function rule(seed){
   const A=sheet(420,12,840,seed);

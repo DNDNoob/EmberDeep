@@ -6,7 +6,7 @@ import * as M from '../../aritor/map.js';
 import {WORLD,CELL,N,CHUNK,CHUNKS} from '../../aritor/config.js';
 import {LOT,FLAG,TREE,TREE_KINDS,KIND_NAMES} from '../../aritor/plan.js';
 import {mulberry32,hash2,valueNoise2} from '../../lib/rng.js';
-import {coast} from './aritor-facts.js';
+import {coast,buildings,others,hush} from './aritor-facts.js';
 import {landmark,tree,compass,cartouche} from './aritor-sprites.js';
 
 const INK='44,28,17',WATER='58,82,126';
@@ -36,6 +36,10 @@ function grain(){
 
 // a place beyond the square the plan covers, folded back inside it
 const mirror=(v,lo)=>{const hi=lo+WORLD.size;return Math.max(lo+4,Math.min(hi-4,v<lo?2*lo-v:v>hi?2*hi-v:v))};
+// The plan covers only a square. West of it the country is carried on from noise, blended in over a few hundred meters: folding the
+// plan's own ground back over its edge would show as a mirrored pattern.
+const beyond=x=>Math.max(0,Math.min(1,(WORLD.x0+420-x)/420));
+const wild=(x,z)=>valueNoise2(x/330,z/330,31)*.66+valueNoise2(x/95,z/95,32)*.34>.52?1:0;
 // the soft washes, one sample every `res` meters: land by district or country, water darker toward the shore
 function*washes(P,b,res){
   const w=Math.ceil((b.x1-b.x0)/res),h=Math.ceil((b.z1-b.z0)/res),land=make(w,h),water=make(w,h);
@@ -53,10 +57,14 @@ function*washes(P,b,res){
       // land (a little past the waterline too: the shore's own polygon cuts it)
       if(shore<-40&&x>W0)continue;
       P.coverAt(sx,sz,cv);
+      const far=beyond(x);
+      if(far){cv[0]*=1-far;cv[1]*=1-far;cv[3]*=1-far;cv[2]=cv[2]*(1-far)+wild(x,z)*far}
       let c,a;
       if(x<wx){
         if(cv[2]>.3){c=[84,104,62];a=.46}
-        else{const f=hash2(Math.floor((x+m*90)/190),Math.floor((z+n*90)/150),5);c=f<.34?[170,150,76]:f<.67?[132,142,72]:[186,142,82];a=.24+f*.1}
+        else{
+          // fields lie askew, their edges wandering
+          const u=x+(valueNoise2(x/420,z/420,41)-.5)*260,v=z+(valueNoise2(x/420,z/420,42)-.5)*260,f=hash2(Math.floor((u*.92+v*.39+m*70)/230),Math.floor((v*.92-u*.39+n*70)/150),5);c=f<.34?[170,150,76]:f<.67?[132,142,72]:[186,142,82];a=.2+f*.09}
       }else{
         c=TINT[kindAt(x,z)]||TINT.common;a=.46;
         if(cv[2]>.3){c=[88,110,66];a=.46}else if(cv[1]>.6&&cv[0]<.3){c=[112,136,68];a=.44}
@@ -121,7 +129,7 @@ export function*prepare(P,b,{s,fonts}){
   const woods=yield* forest(P);yield;
   const cliffs=hachures(P);yield;
   // the drawings, at the size they are set on the sheet (meters wide)
-  const sprites={},wide={palace:640,barbitseum:420,library:380,college:230,school:140,oboras:96,belltower:80,gate:280,door:130,ship:150};
+  const sprites={},wide={palace:640,barbitseum:420,library:380,college:230,school:140,oboras:96,belltower:80,gate:280,door:130,ship:150,hall:120};
   for(const id in wide){sprites[id]={...landmark(id,Math.max(20,wide[id]*s*1.25)),wide:wide[id]};yield}
   const crowns={};for(const k of ['broad','pine','cypress','olive','bush']){crowns[k]=[tree(k,28,k.length*3+1),tree(k,28,k.length*5+2),tree(k,28,k.length*7+3)];yield}
   const extras=[],avoid=[];
@@ -161,6 +169,8 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   g.globalCompositeOperation='destination-out';g.fillStyle='#000';g.fill(m.land);g.globalCompositeOperation='source-over';
   if(m.tint){g.save();g.clip(m.land);g.drawImage(m.tint.land,b.x0,b.z0,m.tint.w,m.tint.h);g.restore()}
   else{g.fillStyle=col('168,128,74',.14);g.fill(m.land)}
+  // the farm isles lie outside the washes, so they are tinted here
+  for(const o of m.isles)if(hit(o.x,o.z,o.r*1.3)){g.fillStyle=col(o.crop?'176,154,74':'112,136,68',.42);g.fill(o.path)}
   yield;
 
   // ripple lines that hug the shore, fainter the farther out
@@ -228,7 +238,8 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     for(let j=cj(z0-40);j<=cj(z1+40);j++)for(let i=ci(x0-40);i<=ci(x1+40);i++){
       const [start,count]=P.lotsOf[j*CHUNKS+i];
       for(let n=start;n<start+count;n++){
-        const o=n*LOT,x=L[o],z=L[o+1],lw=L[o+3]/2+grow,ld=L[o+4]/2+grow,c=Math.cos(L[o+5]),q=Math.sin(L[o+5]),style=L[o+7];
+        const o=n*LOT,x=L[o],z=L[o+1],lw=L[o+3]/2+grow,ld=L[o+4]/2+grow;if(!hit(x,z,lw+ld+off))continue;
+        const c=Math.cos(L[o+5]),q=Math.sin(L[o+5]),style=L[o+7];
         const at=(a,d,dx=0)=>[x+a*c+d*q+dx,z-a*q+d*c+dx],quad=(path,dx)=>{const A=at(-lw,-ld,dx),B=at(lw,-ld,dx),C=at(lw,ld,dx),D=at(-lw,ld,dx);path.moveTo(...A);path.lineTo(...B);path.lineTo(...C);path.lineTo(...D);path.closePath()};
         quad(shade,off);
         quad(roof(L[o+11]&FLAG.store?'store':(style===2||style===6?'noble':(style===3||style===4?'dark:':'')+KIND_NAMES[L[o+9]])+'|'+(street?L[o+8]*3|0:1)),0);
@@ -275,10 +286,12 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     const size={broad:3.6,pine:3,cypress:1.8,olive:2.4,bush:1.3};
     const crown=(k,x,z,r,v)=>{const img=m.crowns[k][Math.abs(v)%3];g.drawImage(img,x-r*1.4,z-r*1.5,r*2.8,r*2.8*img.height/img.width)};
     const gap=street?8:Math.max(30,px(10)),C=P.cover,list=[];
-    for(let j=Math.floor((z0-20)/gap);j*gap<z1+20;j++)for(let i=Math.floor((x0-20)/gap);i*gap<x1+20;i++){
-      const x=(i+.15+hash2(i,j,11)*.7)*gap,z=(j+.15+hash2(i,j,12)*.7)*gap,mx=mirror(x,WORLD.x0),mz=mirror(z,WORLD.z0);if(!occupied(x,z)&&(x>WORLD.x0||!inPoly(m.coast,x,z)))continue;
+    for(let j=Math.floor((z0-20)/gap);j*gap<z1+20;j++)for(let i=Math.floor((x0-20)/gap)-1;i*gap<x1+20+gap;i++){
+      // every other row set half a step over, and each tree well off its spot, so no rows show
+      const x=(i+(j&1)*.5+(hash2(i,j,11)-.5)*1.3)*gap,z=(j+.5+(hash2(i,j,12)-.5)*1.3)*gap,mx=mirror(x,WORLD.x0),mz=mirror(z,WORLD.z0);if(!occupied(x,z)&&(x>WORLD.x0||!inPoly(m.coast,x,z)))continue;
       const k=4*(Math.floor((mz-WORLD.z0)/CELL)*N+Math.floor((mx-WORLD.x0)/CELL));
-      if(C[k+2]<77||P.shoreAt(mx,mz)<16||C[k]>110&&C[k+2]<90)continue;
+      const far=beyond(x),wood=C[k+2]*(1-far)+wild(x,z)*255*far;
+      if(wood<77||P.shoreAt(mx,mz)<16||!far&&C[k]>110&&wood<90)continue;
       if(!street&&hash2(i,j,13)<.2)continue;
       list.push([x,z,hash2(i,j,14)<.55?'broad':'pine',(street?3.6+hash2(i,j,15)*1.8:Math.max(12,px(4.6)))*(1),i*7+j*3]);
     }
@@ -286,9 +299,13 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     for(const [c,trees] of m.woods){
       const cx=WORLD.x0+(c%CHUNKS+.5)*CHUNK,cz=WORLD.z0+((c/CHUNKS|0)+.5)*CHUNK;if(!hit(cx,cz,CHUNK))continue;
       for(const [x,z,scale,kind] of trees){
+        if(!hit(x,z,street?12:px(16)))continue;
         const name=TREE_KINDS[kind];
-        if(!street){if(name==='bush')continue;const key=Math.floor(x/34)*8192+Math.floor(z/34);if(seen.has(key))continue;seen.add(key)}
-        list.push([x,z,name,street?size[name]*scale:Math.max(9,px(3.4)),Math.abs(x*3+z)|0]);
+        let X=x,Z=z;
+        if(!street){if(name==='bush')continue;const key=Math.floor(x/34)*8192+Math.floor(z/34);if(seen.has(key))continue;seen.add(key);
+          // thinned to one a cell, then shaken loose of the cells so that orchard rows and streets do not read as a grid
+          X+=(hash2(x|0,z|0,21)-.5)*30;Z+=(hash2(x|0,z|0,22)-.5)*30}
+        list.push([X,Z,name,street?size[name]*scale:Math.max(9,px(3.4)),Math.abs(x*3+z)|0]);
       }
     }
     list.sort((a,b)=>a[1]-b[1]);
@@ -300,8 +317,15 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   const turned=(p,fn)=>{g.save();g.translate(p.x,p.z);g.rotate(-(p.yaw||0));fn();g.restore()};
   const slab=(wd,d,fill,edge=1.4,cx=0,cz=0)=>{g.globalCompositeOperation='destination-out';g.fillStyle='#000';g.fillRect(cx-wd/2,cz-d/2,wd,d);g.globalCompositeOperation='source-over';g.fillStyle=fill;g.fillRect(cx-wd/2,cz-d/2,wd,d);if(edge){g.strokeStyle=col(INK,.88);g.lineWidth=px(edge);g.strokeRect(cx-wd/2,cz-d/2,wd,d)}};
   const round=(x,z,r,fill,edge=1.2)=>{g.beginPath();g.arc(x,z,r,0,7);if(fill){g.fillStyle=fill;g.fill()}if(edge){g.strokeStyle=col(INK,.85);g.lineWidth=px(edge);g.stroke()}};
+  // a building that matters: deeper color, a heavy edge, a light line inside and a fine one round it
+  const hall=(wd,d,cx=0,cz=0)=>{slab(wd,d,col('168,86,60',.86),2.8,cx,cz);g.strokeStyle=col('246,226,180',.95);g.lineWidth=px(1.4);const i=Math.min(px(4),wd*.18,d*.18);g.strokeRect(cx-wd/2+i,cz-d/2+i,wd-i*2,d-i*2);
+    g.strokeStyle=col(INK,.6);g.lineWidth=px(1);g.strokeRect(cx-wd/2-px(3.5),cz-d/2-px(3.5),wd+px(7),d+px(7));line(g,[[cx-wd*.36,cz],[cx+wd*.36,cz]],px(1.3),col(INK,.7))};
+  // open ground that matters (a burial ground, a garden): a walled plot with small marks in rows
+  const plot=(wd,d)=>{g.fillStyle=col('118,138,82',.4);g.fillRect(-wd/2,-d/2,wd,d);g.strokeStyle=col(INK,.9);g.lineWidth=px(2.2);g.strokeRect(-wd/2,-d/2,wd,d);g.strokeStyle=col(INK,.55);g.lineWidth=px(1);g.strokeRect(-wd/2+px(3),-d/2+px(3),wd-px(6),d-px(6));
+    const step=Math.max(px(11),Math.min(wd,d)/6);g.beginPath();for(let z=-d/2+step;z<d/2-step/2;z+=step)for(let x=-wd/2+step;x<wd/2-step/2;x+=step){g.moveTo(x,z-px(3));g.lineTo(x,z+px(3));g.moveTo(x-px(2),z-px(1));g.lineTo(x+px(2),z-px(1))}g.strokeStyle=col(INK,.7);g.stroke()};
+  const extra=new Map(others(P).map(o=>[o.p,o]));
   const water=(x,z,r)=>{g.globalCompositeOperation='destination-out';round(x,z,r,'#000',0);g.globalCompositeOperation='source-over';round(x,z,r,col('238,224,190',.55),1.2);round(x,z,r*.62,col(WATER,.75),.9)};
-  for(const p of P.places){
+  for(const p of buildings(P)){
     const R=Math.max(p.w||0,p.d||0,p.r||0,p.len||0,20);if(!hit(p.x,p.z,R+px(30)))continue;
     if(p.id==='quay')turned(p,()=>{slab(p.pier?Math.max(p.w,px(3.4)):p.w,p.d,col('150,110,70',.6),p.pier?1.3:.8);if(street)for(let z=-p.d/2+2;z<p.d/2;z+=3)line(g,[[-p.w/2,z],[p.w/2,z]],px(.8),col(INK,.35))});
     else if(p.id==='bridge')turned(p,()=>{const wd=Math.max(p.w,px(4));slab(wd,p.d,col('226,204,160',.8),0);for(const q of [-1,1])line(g,[[q*wd/2,-p.d/2-px(2)],[q*(wd/2),p.d/2+px(2)]],px(1.6),col(INK,.9))});
@@ -314,13 +338,19 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     else if(p.id==='mosaic'){const r=p.r||Math.max(p.w,22)/2;round(p.x,p.z,r,col('212,152,48',.5),1.2);g.fillStyle=col('152,48,44',.8);g.beginPath();for(let i=0;i<16;i++){const t=i*Math.PI/8,q=i%2?r*.38:r*.92;g.lineTo(p.x+Math.cos(t)*q,p.z+Math.sin(t)*q)}g.fill();round(p.x,p.z,r*.2,col('46,62,104',.9),.8)}
     else if(p.id==='spring'){water(p.x,p.z,Math.max(p.r||5,px(4)));for(const q of [1,2])round(p.x,p.z,Math.max(p.r||5,px(4))+px(q*3.5),null,.8)}
     else if(p.id==='waterfall'){const u=Math.max(3,px(3));for(let i=-2;i<=2;i++)line(g,[[p.x+i*u,p.z-u*2.5],[p.x+i*u+u*.5,p.z],[p.x+i*u-u*.2,p.z+u*2.5]],px(1.3),col('36,56,100',.9))}
+    else if(extra.has(p)){
+      // anything the city has that this painter does not know by name: its ground plan, or a mark
+      const o=extra.get(p),wd=Math.max(o.w,px(street?20:9)),d=Math.max(o.d,px(street?16:8));
+      if(o.open)turned(p,()=>plot(wd,d));
+      else if(street){if(o.round)round(p.x,p.z,Math.max(o.w/2,px(12)),col('168,86,60',.86),2.8);else turned(p,()=>hall(wd,d))}
+    }
     else if(street){
-      if(p.id==='palace')turned(p,()=>{slab(p.w,p.d,col('214,170,108',.7),2.2);slab(p.w*.82,p.d*.7,col('196,140,80',.6),1.4);for(const a of [-1,1])for(const c of [-1,1])round(a*p.w*.45,c*p.d*.43,14,col('168,72,52',.85),1.6);round(0,0,52,col('226,172,62',.9),2);round(0,0,30,null,1.2);for(let i=0;i<12;i++){const t=i*Math.PI/6;line(g,[[0,0],[Math.cos(t)*52,Math.sin(t)*52]],px(1),col(INK,.55))}round(0,0,8,col('238,224,190',1),1.2);
+      if(p.id==='palace')turned(p,()=>{slab(p.w,p.d,col('214,170,108',.7),3.4);slab(p.w*.82,p.d*.7,col('196,140,80',.6),1.4);for(const a of [-1,1])for(const c of [-1,1])round(a*p.w*.45,c*p.d*.43,14,col('168,72,52',.85),1.6);round(0,0,52,col('226,172,62',.9),2);round(0,0,30,null,1.2);for(let i=0;i<12;i++){const t=i*Math.PI/6;line(g,[[0,0],[Math.cos(t)*52,Math.sin(t)*52]],px(1),col(INK,.55))}round(0,0,8,col('238,224,190',1),1.2);
         for(let x=-p.w*.36;x<=p.w*.37;x+=p.w*.06)round(x,-p.d/2-4,2.4,col('238,224,190',1),1)});
       else if(p.id==='barbitseum'){const r=p.r||90;g.globalCompositeOperation='destination-out';round(p.x,p.z,r,'#000',0);g.globalCompositeOperation='source-over';round(p.x,p.z,r,col('176,108,66',.7),2.2);for(let i=1;i<=4;i++)round(p.x,p.z,r*(1-i*.1),null,.9);round(p.x,p.z,r*.52,col('212,176,112',.8),1.6);for(let i=0;i<32;i++){const t=i*Math.PI/16;line(g,[[p.x+Math.cos(t)*r*.6,p.z+Math.sin(t)*r*.6],[p.x+Math.cos(t)*r,p.z+Math.sin(t)*r]],px(1),col(INK,.55))}}
-      else if(p.id==='library')turned(p,()=>{slab(p.w,p.d,col('214,170,108',.66),2);slab(p.w*.62,p.d*.6,col('196,140,80',.5),1.2);round(0,0,Math.min(p.w,p.d)*.19,col('90,128,124',.85),1.8);for(let x=-p.w*.44;x<=p.w*.45;x+=p.w*.08)round(x,-p.d/2-5,2.6,col('238,224,190',1),1)});
-      else if(['college','tega','school','oboras'].includes(p.id))turned(p,()=>{slab(p.w,p.d,col('186,132,96',.7),1.8);line(g,[[-p.w*.42,0],[p.w*.42,0]],px(1.1),col(INK,.6))});
-      else if(p.id==='belltower')turned(p,()=>{slab(7,7,col('168,72,52',.8),1.8);round(0,0,1.8,col('212,152,48',1),1)});
+      else if(p.id==='library')turned(p,()=>{slab(p.w,p.d,col('214,170,108',.66),3.4);slab(p.w*.62,p.d*.6,col('196,140,80',.5),1.2);round(0,0,Math.min(p.w,p.d)*.19,col('90,128,124',.85),1.8);for(let x=-p.w*.44;x<=p.w*.45;x+=p.w*.08)round(x,-p.d/2-5,2.6,col('238,224,190',1),1)});
+      else if(['college','tega','school','oboras'].includes(p.id))turned(p,()=>hall(p.w,p.d));
+      else if(p.id==='belltower')turned(p,()=>{slab(7,7,col('168,72,52',.8),2.8);round(0,0,1.8,col('212,152,48',1),1)});
       else if(p.id==='gate')turned(p,()=>{slab(p.w,p.d,col('150,126,100',.95),2);for(const a of [-1,1])round(a*p.w*.42,0,p.d*.66,col('150,126,100',.95),1.8)});
       else if(p.id==='townmark'&&p.mark!=='guardhouse')turned(p,()=>slab(p.w,p.d,col('150,110,80',.45),1));
       else if(p.id==='door')turned(p,()=>{slab(2.4,.7,col('238,224,190',1),1.4);round(0,0,3.6,null,.9)});
@@ -356,8 +386,9 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     const stand=(id,x,z,scale=1)=>{const sp=m.sprites[id],wd=sp.wide*scale,ht=wd*sp.h/sp.w,X=x-wd/2,Z=z-ht*.72;if(!hit(x,z-ht*.2,Math.max(wd,ht)))return;
       g.globalCompositeOperation='destination-out';g.drawImage(sp.mask,X,Z,wd,ht);g.globalCompositeOperation='source-over';g.drawImage(sp.img,X,Z,wd,ht)};
     const ids={palace:'palace',barbitseum:'barbitseum',library:'library',quad:'college',tega:'school',school:'school',oboras:'oboras',belltower:'belltower',gate:'gate',door:'door'};
-    for(const p of P.places.filter(p=>ids[p.id]).sort((a,b)=>a.z-b.z)){stand(ids[p.id],p.x,p.z);yield}
+    for(const p of buildings(P).filter(p=>ids[p.id]).sort((a,b)=>a.z-b.z)){stand(ids[p.id],p.x,p.z);yield}
     (P.boats||[]).forEach((r,i)=>{const p=r.pts,n=p.length/2|0;for(const f of i%2?[.2,.7]:[.45]){const k=(n*f|0)*2;if(P.shoreAt(p[k],p[k+1])<-110&&!m.avoid.some(o=>Math.abs(o.x-p[k])<o.w/2+80&&Math.abs(o.z-p[k+1])<o.h/2+80))stand('ship',p[k],p[k+1])}});
+    for(const [p,o] of extra)if(!o.open)stand('hall',p.x,p.z);
     for(const e of m.extras){const ht=e.wide*e.h/e.w;if(!hit(e.x,e.z,Math.max(e.wide,ht)))continue;g.drawImage(e.img,e.x-e.wide/2,e.z-ht/2,e.wide,ht)}
   }
 }

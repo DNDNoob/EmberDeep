@@ -128,6 +128,8 @@ export const CSS=`
 .j-body.j-blank{display:flex;flex-direction:column}
 .j-body.j-blank:before{content:"";flex:.35}
 .j-body.j-blank>.j-cell{flex:none}
+.j-body.j-studied{display:flex}
+.j-study{display:block;margin:auto;width:auto;height:auto;max-width:84%;max-height:84%;mix-blend-mode:multiply;opacity:.62}
 .j-tail{display:block;flex:none;width:min(240px,74%);margin:auto auto 6px;mix-blend-mode:multiply}
 .j-margin{position:absolute;left:7px;top:12px;width:30px;height:calc(100% - 24px);mix-blend-mode:multiply;pointer-events:none}
 .j-margin[hidden]{display:none}

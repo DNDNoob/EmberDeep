@@ -35,10 +35,34 @@ export function coast(b){
   return [...keep,...run(last,[far,last[1]+260],1),...run([far,first[1]-420],first,4).slice(0,-1)];
 }
 
+/* ---------- what the map may show ---------- */
+// The kinds of P.places this map draws in a way of its own. Any other entry the city adds gets a plain drawing and its own name.
+const KNOWN=new Set(['palace','library','barbitseum','tega','school','college','quad','square','mosaic','market','oboras','belltower','well','fountain','gate','wall','walltower','townmark','door','spring','waterfall','quay','bridge']);
+// NEVER on the map: the dragon and its clearing, street events, the curiosities, catacombs and the ways into them, the palace's private
+// court, and anything flagged hidden or secret. An entry whose words say any of that is left out altogether.
+const NEVER=/dragon|\bden\b|lair|clearing|catacomb|crypt|ossuar|undercroft|sewer|curio|\bevents?\b|aritea|\bcourt(yard)?\b|hidden|secret/i;
+export const hush=p=>!p||!!p.hidden||!!p.secret||Object.entries(p).some(([k,v])=>typeof v==='string'?NEVER.test(v):!!v&&NEVER.test(k));
+export const buildings=P=>P.places.filter(p=>!hush(p));
+const titled=v=>String(v||'').replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.-]+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1)).join(' ');
+const givenName=p=>p.name||p.label||p.title||signName(p.sign)||'';
+// the entries this map knows nothing about: {p,x,z,w,d,round,open,name}. A name it cannot read off the entry comes from the entry's kind,
+// and only for something with a footprint; whatever has no name and no footprint is not a building
+export function others(P){
+  const out=[];
+  for(const p of buildings(P)){
+    if(KNOWN.has(p.id))continue;
+    const w=p.w||(p.r?p.r*2:0),d=p.d||(p.r?p.r*2:0),id=['building','landmark','place'].includes(p.id)?p.kind:p.id;
+    const name=givenName(p)||sign(p.id)||(w&&d?titled(id):'');
+    if(!name&&!(w&&d)||NEVER.test(name))continue;
+    out.push({p,x:p.x,z:p.z,w,d,round:!p.w&&!!p.r,open:!!p.open||/cemeter|grave|burial|garden|park|orchard|field/i.test(id+' '+name),name});
+  }
+  return out;
+}
+
 // every named place: {name, x, z, kind, r (how far off one is still "at" it)}
 export function places(P){
   const out=[],add=(kind,name,x,z,r=40)=>{if(name)out.push({kind,name,x,z,r})};
-  const at=id=>P.places.find(p=>p.id===id);
+  const at=id=>buildings(P).find(p=>p.id===id);
   const palace=at('palace');if(palace)add('palace','The Palace',palace.x,palace.z,Math.max(palace.w,palace.d)*.6);
   const gate=at('gate');if(gate)add('gate',sign('westgate'),gate.x,gate.z,40);
   const square=at('square');if(square)add('square',sign('square'),square.x,square.z,Math.max(square.w,square.d)*.6);
@@ -48,11 +72,18 @@ export function places(P){
   const tega=at('tega');if(tega)add('great',sign('tega'),tega.x,tega.z,45);
   for(const m of P.markets||[])add('market',sign(m.trade==='fish'?'fishmarket':'m.'+m.trade),m.x,m.z,Math.max(m.w,m.d)*.7);
   const door=at('door');if(door)add('door','The Door',door.x,door.z,30);
+  // a school or a tower of the college that the city has given a name of its own
+  for(const p of buildings(P))if(KNOWN.has(p.id)&&p.id!=='tega'&&p.name&&!NEVER.test(p.name))add('other',p.name,p.x,p.z,Math.max(p.w||0,p.d||0,60)*.6);
+  for(const o of others(P))add('other',o.name,o.x,o.z,Math.max(o.w,o.d,60)*.6);
   return out;
 }
 // the walk-in shops and taverns, by the names over their doors
-export const stores=P=>(P.stores||[]).map(s=>({kind:s.kind,name:signName(s.sign),x:s.x,z:s.z,w:s.w,d:s.d,yaw:s.yaw})).filter(s=>s.name);
+// `family`: the sign over the door carries a family's name, not just the trade's word
+export const stores=P=>(P.stores||[]).filter(s=>!hush(s)).map(s=>({kind:s.kind,name:signName(s.sign),family:!!s.sign?.startsWith('f.'),x:s.x,z:s.z,w:s.w,d:s.d,yaw:s.yaw})).filter(s=>s.name);
 export const RING_NAME=sign('ring');
+// the streets that have a name, to be lettered along their course: {name,line}. (A street's id is not a sign's key: the harbor's
+// street is not called "Harbor", so only the ring road and a 'road.<id>' sign count.)
+export const namedRoads=P=>(P.roads||[]).filter(r=>!hush(r)).map(r=>({name:r.name||(r.id==='ring'?RING_NAME:sign('road.'+r.id)),line:r.pts})).filter(r=>r.name&&!NEVER.test(r.name));
 
 // one name a district, laid along its buildings: {kind,name,x,z,angle (radians, screen clockwise),bend (meters),span (meters)}
 export function districtLabels(P){
@@ -111,11 +142,13 @@ export function locate(P,x,z){
   // the closest thing one is at, measured by how far into its ground; else the nearest named place and which way it lies
   let at=null,score=1,far=null,best=1e9;
   for(const p of list){const d=Math.hypot(p.x-x,p.z-z),q=d/p.r;if(q<score){score=q;at=p}if(d<best&&p.kind!=='tavern'&&p.kind!=='shop'){best=d;far=p}}
-  const spoken=p=>SHOPWORDS[p.name]||(p.name.startsWith('The ')?'the '+p.name.slice(4):p.kind==='shop'||p.kind==='tavern'||p.name==='Tega School'?p.name:'the '+p.name);
+  const spoken=p=>SHOPWORDS[p.name]||(/^the /i.test(p.name)?'the '+p.name.slice(4):p.kind==='shop'||p.kind==='tavern'||p.name==='Tega School'?p.name:'the '+p.name);
   const ring=P.roads?.find(r=>r.id==='ring'),onRing=ring&&!at&&lineDistance(x,z,ring.pts)<14;
-  if(at)return say(where,'near '+spoken(at));
+  // beside or beyond the gate itself, "west of the West Gate" would be said twice over
+  const lead=p=>west&&p?.kind==='gate'?'out in the country':where;
+  if(at)return say(lead(at),'near '+spoken(at));
   if(onRing)return say(where,'on '+RING_NAME);
   if(!far)return say(where||'in Aritor','');
   const m=Math.max(10,Math.round(best/10)*10),dist=m>=1000?(m/1000).toFixed(1)+' km':m+' m';
-  return say(where,dist+' '+bearing(x-far.x,z-far.z)+' of '+spoken(far));
+  return say(lead(far),dist+' '+bearing(x-far.x,z-far.z)+' of '+spoken(far));
 }

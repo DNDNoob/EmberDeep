@@ -23,6 +23,17 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 
 `blocks` returns small HTML strings, one per entry; the book flows them into pages and never cuts one (an over-tall block scrolls). Escape every dynamic string with `esc` (`blocks.js`). Give a heading the class `j-keep` so it stays with what follows. An empty tab shows one line saying what will appear there. No spoilers: nothing is named or counted until the player has found it.
 
+## Maps
+
+The Map tab (`map.js`) is one sheet over both pages. `maps/index.js` registers one descriptor a place (the fields are listed at its head); the tab shows only when `mapsFor` finds a place the player has visited, or is in now. A room says where the player is with `journalMap()` (`{id,x,z,yaw,plan}`); inside such a room M (MAP on a touch screen) opens the journal at the map.
+
+- `maps/view.js`: pan and zoom (drag, arrows, right stick; wheel, +/-, pinch, triggers), Home finds the player. The whole place is painted once a session in idle slices. Up close, tiles are painted at the view's own scale when the motion stops, kept, and faded in. Nothing runs while the map is shut.
+- `maps/aritor*.js`: Aritor, read from the city's plan, its traced map and its signs. `maps/geom.js`: the arithmetic and the label placing.
+
+A new building only needs an entry in `P.places`. The map draws it and letters its `name` (or `label`, `title`, sign, or else its id) with no change here; give it `w`/`d` or `r`. A burial ground or garden is drawn as open ground (or set `open:true`). A street is lettered when it has a `name` or a `road.<id>` entry in `PLACE_SIGNS` (the ring road has its own).
+
+**Never on the map:** the dragon, its clearing or its name, street events, anything in `P.curios`, catacombs and any way into them, `ARITEA_COURT`, and anything flagged `hidden` or `secret`. `hush` in `maps/aritor-facts.js` drops an entry whose words say any of that, and the painter and the names read only what passes it. `tools/journal_test.mjs` checks it.
+
 ## Reputation contract
 
 The Reputation tab draws `data.reputation`, a list with one entry per place that keeps a reputation (`[]` for none):

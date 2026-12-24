@@ -14,7 +14,7 @@ import {paperCanvas,leatherArt} from './art.js';
 import {loadFonts,HAND,TITLE} from './fonts.js';
 import {idle} from './ink.js';
 import {paintPlate,PLATES,CUTS,PLATE_W,PLATE_H} from './plates.js';
-import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece} from './ornament.js';
+import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece,study} from './ornament.js';
 
 const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
@@ -24,7 +24,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
   const draft={text:''};
   let full=null;   // a tab that takes the whole spread (tab.full), while it shows
   // pictures kept for the session: the chapter paintings, door drawings, margins and initials
-  const plates={},doors={},margins={},initials={},faces={},tails={};
+  const plates={},doors={},margins={},initials={},faces={},tails={},studies={};
   let platePx=0,fontsIn=false,leatherImg=null,covered=false,coverTimers=[],queue=[],drawing=false;
   const still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
   const whenIdle=window.requestIdleCallback||(f=>setTimeout(f,60));
@@ -318,6 +318,13 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
         if(plateBox&&over>0)plateBox.style.height=Math.max(84,parseFloat(plateBox.style.height)-over)+'px';
       }
     });
+    // a facing page with nothing to say (an empty chapter's, above all) holds a pencil study of something that belongs to the chapter
+    const facing=!single()&&!dom.right.body.firstChild;
+    dom.right.body.classList.toggle('j-studied',facing);
+    if(facing){
+      const art=studies[tabId]??=study(tabId),c=el('canvas','j-study',{'aria-hidden':'true'});
+      c.width=art.width;c.height=art.height;c.getContext('2d').drawImage(art,0,0);dom.right.body.append(c);
+    }
     dom.prev.disabled=spreadAt<=0;dom.next.disabled=spreadAt>=max;
     decorate();
   }

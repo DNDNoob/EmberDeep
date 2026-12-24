@@ -41,6 +41,7 @@ const DRAW={
     body(rect(10,30,64,28),'ochre',0.5);body([[6,32],[22,16],[62,16],[78,32]],'indigo',0.55);body(rect(36,8,12,14),'ochre',0.5,1.5);body([[34,9],[42,0],[50,9]],'indigo',0.6,1.4);
     for(let x=16;x<70;x+=13)arch(x,50,6,13);
   }],
+  hall:[64,52,(A,body,arch)=>{body(rect(4,44,56,6),'umber',0.35,1.4);body(rect(9,24,46,20),'ochre',0.5);body([[5,25],[32,6],[59,25]],'madder',0.6);for(let x=13;x<50;x+=9)body(rect(x,27,4,17),'ochre',0.2,1);arch(28,44,8,13)}],
   school:[56,44,(A,body,arch)=>{body(rect(8,20,40,22),'ochre',0.5);body([[4,22],[28,6],[52,22]],'madder',0.55);arch(24,42,8,14);arch(12,36,5,9);arch(39,36,5,9)}],
   oboras:[48,74,(A,body,arch)=>{body(rect(10,22,28,50),'ochre',0.5);body([[6,24],[24,4],[42,24]],'violet',0.6);for(let y=40;y<66;y+=13){arch(15,y,6,9);arch(27,y,6,9)}A.line([[24,4],[24,0]],{w:2})}],
   belltower:[34,74,(A,body,arch)=>{body(rect(9,26,16,46),'ochre',0.5,1.8);body(rect(7,18,20,10),'ochre',0.6,1.6);body([[5,19],[17,2],[29,19]],'madder',0.65,1.7);arch(13,28,8,9,0.85);A.fill(ellipse(17,26,2.5,3,{n:10}),'212,152,48',1);arch(14,72,6,11);A.line([[13,40],[13,54]],{w:1})}],

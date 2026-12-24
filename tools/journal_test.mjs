@@ -1,5 +1,6 @@
 // node tools/journal_test.mjs  -- the journal's data (src/journal/data.js) and tabs, in node: empty and broken saves, a full save,
 // escaping, nothing shown for what hasn't been found, and saves never changed. Run by tools/room_check.mjs.
+import {readFileSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve,dirname} from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -198,13 +199,29 @@ const mid=id=>{const p=P.place(id);return Facts.locate(P,p.x+4,p.z+4)};
 ok(mid('library').district==='College Quarter'&&/Library of Aritor/.test(mid('library').text),'map: at the library: '+mid('library').text);
 ok(mid('barbitseum').district==='Arena Quarter','map: at the Barbitseum: '+mid('barbitseum').text);
 const fish=P.markets.find(m=>m.trade==='fish');ok(Facts.locate(P,fish.x,fish.z).text==='You are in the Harbor, near the Fish Market.','map: at the fish market: '+Facts.locate(P,fish.x,fish.z).text);
-ok(/west of the West Gate/.test(Facts.locate(P,-3600,-600).text),'map: beyond the wall');
+{const t=Facts.locate(P,-3600,-600).text;ok(/west of the West Gate/.test(t)&&t.split('West Gate').length===2,'map: beyond the wall, the gate said once: '+t)}
 ok(/Koran Lake/.test(Facts.locate(P,-1500,2500).text),'map: out on the lake');
 const model={lake:{x:0,z:3000}},said=[...MAPS[0].labels(P,model).map(l=>l.text),...Facts.places(P).map(p=>p.name),...Facts.stores(P).map(p=>p.name),...Facts.districtLabels(P).map(d=>d.name),Facts.locate(P,P.den.x,P.den.z).text,
   ...P.places.map(p=>Facts.locate(P,p.x,p.z).text)].join(' | ');
 ok(Facts.places(P).length>12&&Facts.stores(P).length>100&&Facts.districtLabels(P).length>=8,'map: it has names to show');
 const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
 ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
+
+// buildings the city adds later show by themselves; what must never be on the map never is
+const added=[['barracks',{w:60,d:30}],['temple',{w:40,d:50,name:'Temple of the Tide'}],['guildhall',{w:30,d:20,name:"Coopers' Guild Hall"}],['bathhouse',{w:36,d:24}],['playhouse',{r:20}],['cemetery',{w:80,d:60}]];
+const banned=[['dragon',{w:9,d:9,name:'The Dragon'}],['clearing',{r:7}],['house',{w:9,d:9,name:"The Dragon's Rest"}],['catacombs',{w:8,d:8}],['chapel',{w:8,d:8,leads:'catacombs'}],['well2',{w:2,d:2,catacombEntrance:true,name:'Old Shaft'}],
+  ['court',{w:28,d:45,name:'Aritea\'s Court'}],['shrine',{w:8,d:8,name:'Quiet Shrine',hidden:true}],['vault',{w:8,d:8,name:'Vault',secret:true}],['event',{w:8,d:8,name:'A Street Event'}]];
+const grown={...P,places:[...P.places,...[...added,...banned].map(([id,e],i)=>({id,x:200+i*90,z:-300,y:0,yaw:0,...e}))]};
+for(const k of ['curios','den'])Object.defineProperty(grown,k,{get(){fails.push('map: read P.'+k)}});
+const newNames=['Barracks','Temple of the Tide',"Coopers' Guild Hall",'Bathhouse','Playhouse','Cemetery'],shown=MAPS[0].labels(grown,model).map(l=>l.text);
+for(const n of newNames)ok(shown.includes(n),'map: a new building is named: '+n);
+ok(Facts.others(grown).map(o=>o.name).join()===newNames.join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
+ok(Facts.buildings(grown).length===P.places.length+added.length,'map: nothing hidden is drawn');
+ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is said to be near it: '+Facts.locate(grown,200,-300).text);
+for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}
+for(const f of ['aritor.js','aritor-facts.js','aritor-paint.js','view.js'])ok(!/\.(curios|den|beats)\b|ARITEA_COURT/.test(readFileSync(resolve(root,'src/journal/maps',f),'utf8')),'map: '+f+' reads nothing hidden');
+
+ok(Facts.namedRoads(P).map(r=>r.name).join()===Facts.RING_NAME,'map: only the streets with names of their own are lettered: '+Facts.namedRoads(P).map(r=>r.name));
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}

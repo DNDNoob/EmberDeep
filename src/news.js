@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'A map for the city on the lake',body:'If you have been to the great city on the lake, your journal now has a map of it. While you are there, press M to open it.'},
   {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},
   {date:'2026-12-24',title:'Room to breathe in the lobby',body:'The lobby has a new west hall beside the bunk room. The Fabricator and the Room Builder now share a workshop there, and the trophies and the Creature Pen have rooms of their own. Props you placed have moved along with the Fabricator. The orrery has a new corner by the Door Archive, with a panel that keeps the date, and a button on its table brings up a second star system, Agravosk. Lost? There is a map on the wall by the hall.'},
   {date:'2026-12-24',title:'Somebody lives here',body:'The houses of the great city on the lake are now proper homes, room after room, and no two households live quite alike. Step softly after dark, some people are asleep.'},
