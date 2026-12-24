@@ -20,6 +20,7 @@ import {BOSS_IDS} from '../bosses/index.js';
 import {FLOOR_LABELS} from '../floors/index.js';
 import {RESEARCH_MOBS,hallArchiveId} from '../mob-research.js';
 import {ROOM_MOBS} from '../room-mobs.js';
+import {reputationPlaces} from '../reputation-places.js';
 
 export const NOTES_KEY='journalNotes',NOTE_COUNT=30,NOTE_CHARS=600;
 
@@ -157,11 +158,8 @@ export function journalData(get,live=null){
     mobs:safe(()=>remembered(read('archive.mobs'),mobName),[]),
   };
 
-  // REPUTATION: [{id,name,view}], one per place. Once src/reputation-places.js is here, import it at the top with
-  //   import {reputationPlaces} from '../reputation-places.js';
-  // and replace the line below with
-  //   const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
-  const reputation=[];
+  // one entry per place that keeps a reputation: [{id,name,view}] (src/reputation-places.js)
+  const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
 
   return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:known?.people||[],web:known?.web||{nodes:[],edges:[]},
     reputation,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};

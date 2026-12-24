@@ -317,6 +317,22 @@
     "src/system-ai.js",
     "src/ai/game-knowledge.js"
    ]
+  },
+  "bazaar_sabra": {
+   "name": "Captain Sabra",
+   "description": "Captain of the Market Watch in the desert market door room. Short, fair and unhurried, very dry humor. Adult, low, even.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
+  },
+  "bazaar_dorrin": {
+   "name": "Dorrin",
+   "description": "Young guard of the Market Watch in the desert market door room. Eager, polite, a little too official. Young adult, bright.",
+   "files": [
+    "src/bazaar.js",
+    "src/bazaar-rules.js"
+   ]
   }
  },
  "lines": [
@@ -3292,6 +3308,26 @@
    "dynamic": false,
    "currently_voiced": "none",
    "note": "Not recorded yet; spoken live until a clip is added"
+  },
+  {
+   "id": "bazaar_sabra.ai.01",
+   "speaker": "bazaar_sabra",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
+  },
+  {
+   "id": "bazaar_dorrin.ai.01",
+   "speaker": "bazaar_dorrin",
+   "text": "${reply}",
+   "context": "What they say when you talk to them and the local AI writes the reply, or a line in a language you don't follow, read aloud scrambled",
+   "source": "src/bazaar.js",
+   "dynamic": true,
+   "note": "Written at run time by the host's local AI (tools/mimic_brain.py /npc) from their back story; spoken live only.",
+   "currently_voiced": "none"
   }
  ],
  "spelling_flags": [],

@@ -36,6 +36,12 @@ export const MARKET_TIES=[
   T('hush','palm','stands in the shade of','shades',2,'Hush stands in the Old Palm\'s shade by the water.'),
   T('hush','barley','is heard by','hears',1,'Old Barley hears Hush and does not mind.'),
   T('quillon','pellam','is nervous of','unsettles',1,'The coffin in the square makes Quillon nervous.'),
+  T('sabra','dorrin','trains','patrols for',3,'Captain Sabra caught Dorrin taking dates and gave him a spear instead of a fine.'),
+  T('ketch','sabra','saves candles for','gets candles from',3,'Mother Ketch saves Captain Sabra a candle for night rounds.'),
+  T('ossi','dorrin','feeds spiced nuts to','gets spiced nuts from',3,'Ossi gives Dorrin spiced nuts, then asks what he has seen.'),
+  T('tally','sabra','adds up the fines of','has her fines added up by',2,'Tally-7 checks the Watch ledger and has found no mistakes, to its disappointment.'),
+  T('teb','dorrin','asks for help with the lamps from','helps with the lamps of',2,'Dorrin lights Teb\'s far lamps on the evening round.'),
+  T('gravel','sabra','is friends with','',1,'Gravel and Captain Sabra have an understanding about friendly bouts.'),
 ];
 
 // leads for the board's jobs: who knows them first. key is what a quest step {kind:'hear', what:key} waits for.
@@ -59,7 +65,7 @@ const N=(talk,tight,memory,wits,charm)=>({talk,tight,memory,wits,charm});
 export const MARKET_TRAITS={
   ossi:N(5,1,4,4,4),teb:N(3,2,1,2,3),ketch:N(3,3,5,4,2),gravel:N(2,4,3,2,2),vernon:N(2,3,5,5,2),pib:N(3,3,4,4,1),grukka:N(4,1,2,1,2),
   purrline:N(3,4,3,4,5),ammet:N(1,5,4,4,3),rosa:N(5,2,3,3,5),tally:N(2,3,5,5,1),quillon:N(4,1,2,3,2),hush:N(1,3,4,4,3),
-  barley:N(2,2,3,1,1),palm:N(1,2,5,2,1),pellam:N(1,4,1,3,2)};
+  barley:N(2,2,3,1,1),palm:N(1,2,5,2,1),pellam:N(1,4,1,3,2),sabra:N(2,4,5,5,3),dorrin:N(4,2,3,2,4)};
 // someone the book has no nature for (an episode's cast): a middling one, set by their id so it stays the same
 function seededTraits(id){
   let h=7;for(const ch of id)h=(h*31+ch.charCodeAt(0))>>>0;
@@ -67,7 +73,7 @@ function seededTraits(id){
   return N(r(),r(),r(),r(),r());
 }
 const sentences=s=>String(s||'').split(/(?<=[.!?])\s+/).map(x=>x.trim()).filter(Boolean);
-const shortName=(id,P)=>id==='ketch'?'Mother Ketch':['palm','pellam','barley','purrline','ammet'].includes(id)?P.name:P.name.split(' ')[0];
+const shortName=(id,P)=>id==='ketch'?'Mother Ketch':['palm','pellam','barley','purrline','ammet','sabra'].includes(id)?P.name:P.name.split(' ')[0];
 // one profile from a persona: the role is always known; each meeting adds a line of their story
 export function profileFrom(id,P){
   return {name:P.name,short:shortName(id,P),role:P.role,details:sentences(P.story).slice(0,6),episode:!!P.episode,traits:MARKET_TRAITS[id]||seededTraits(id)};

@@ -396,6 +396,38 @@ export const PERSONAS={
     topics:{self:['I crawled. I read. I rested. The book is still overdue. || The coffin lid shifts a finger\'s width, and dust sighs out.'],
       market:['In my day the pit was a garden. || A cold breath rises from the stone.'],others:['Vernon. Young, then. Kind. || Something inside the coffin taps twice.'],
       unheard:['Speak to the dead in the tongue of the dead. || The coffin stays silent.']}},
+  // the Market Watch: the captain at the post in the plaza, and the younger guard on patrol (src/market-watch.js)
+  sabra:{languages:['worldspeech','vernonacular'],name:'Captain Sabra',role:'the captain of the Market Watch, who keeps the ledger of fines at the little post in the plaza',
+    story:'Sabra was a toll keeper on a desert road where every traveler swore they had already paid. She followed a runaway fare through a strange door and '+
+      'found a market with no law at all and plenty of arguments. She set a table down in the plaza, wrote three rules in a ledger and has sat by it ever since. '+
+      'She would rather collect a fine than a grudge. She keeps every paid fine crossed out neatly, because a crossed line means it is over.',
+    manner:'Short, fair and unhurried, with a very dry sense of humor; calls people "crawler", quotes her own ledger and never raises her voice.',
+    knows:'Ossi reports everything, mostly things that are not crimes. Mother Ketch saves her a candle for night rounds. Dorrin is keen, runs too fast '+
+      'and is learning when not to.',
+    secret:'One line in the ledger has her own name on it, an old toll she never paid. She has not crossed it out.',
+    topics:{
+      self:['I kept a toll road once. Everyone had already paid. You learn to write things down.',
+        'Three rules. Do not take, do not hurt, do not make me stand up.'],
+      market:['A fine paid is a thing finished. That is the whole secret of a quiet market.',
+        'The market moves every night. The ledger comes with it. I sleep on it to be sure.'],
+      others:['Ossi reports everything. Yesterday it was a suspicious cloud.',
+        'Dorrin is a good guard. He will be a better one when he stops running into pots.'],
+      unheard:['Say it again, crawler. Slowly, so I can write it down.']}},
+  dorrin:{languages:['worldspeech','dervish'],name:'Dorrin',role:'the young guard of the Market Watch who walks a patrol through the street and the plaza',
+    story:'Dorrin grew up in a caravan and learned to sleep with one eye open so nobody took the dates. He joined the Watch because the captain caught him '+
+      'taking dates and offered him a spear instead of a fine. He walks the same round all day and knows which cobble is loose. He wants very much to arrest '+
+      'somebody properly, once, without tripping.',
+    manner:'Eager, polite and a little too official; says "move along" to people who are already moving, then apologizes.',
+    knows:'Captain Sabra sees everything and pretends to see less. Ossi gives him spiced nuts and then asks what he has seen. Teb asks him to light the far lamps.',
+    secret:'He still has the date stone from the day the captain caught him, and keeps it in his sash for luck.',
+    topics:{
+      self:['I walk the round: registry, well, pit and back. Somebody has to, and I like it.',
+        'The captain gave me this spear. I have only dropped it on my own foot twice.'],
+      market:['It is a good market. Mostly people lose things rather than take them.',
+        'The loose cobble is by the well. Watch your step.'],
+      others:['The captain says she is not fond of anyone. She saves me the warm end of the bench.',
+        'Ossi asks what I saw, and then everyone knows what I saw.'],
+      unheard:['Sorry, once more? I was watching a suspicious goat.']}},
 };
 // [topic, the button, what the crawler is taken to have said]
 export const TALK_TOPICS=[['self','Ask about themselves','Tell me about yourself.'],['market','Ask about the market','What is this market like?'],
