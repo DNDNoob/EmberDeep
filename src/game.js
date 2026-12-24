@@ -50,6 +50,7 @@ import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCa
 import {createForest,CORE_H} from './forest.js';
 import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes} from './forest-routes.js';
 import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,groundskeeper,meshOwner} from './floors/index.js';
+import {chunkMesh} from './lib/chunks.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
@@ -982,6 +983,7 @@ function buildMesh(F,preview=false){
   const dock=F.lift;
   const own=FD.mesh?.(F,{Q});   // a floor that is one hand-built mesh (the haunted house, the meadow)
   if(own){
+    chunkMesh(own);
     if(preview)return own;
     installWorldMesh(F,own);return;
   }
@@ -1109,6 +1111,7 @@ function buildMesh(F,preview=false){
   geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,mats);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
   FD.decorate?.(F,mesh,{Q,UT});   // a floor's own scenery hangs off the world mesh, so it travels and is freed with it
+  chunkMesh(mesh);   // the view and the shadow cubes draw only the parts of the floor they can see
   // A passing landing only needs this mesh. Do not touch the playable world.
   if(preview)return mesh;
   installWorldMesh(F,mesh);
@@ -1158,6 +1161,7 @@ function ringsWorldMesh(F){
   const shift=v=>{for(let i=0;i<v.length;i+=9){v[i]-=cc;v[i+2]-=cc}return v};
   const root=quadsMesh(F,parts.get(-1)||[]);RG.meshes=[];
   for(let k=1;k<=RINGS.n;k++){const m=quadsMesh(F,shift(parts.get(k)||[]));m.position.set(cc,0,cc);m.userData.q=RG.q[k];root.add(m);RG.meshes[k]=m}
+  for(const m of [root,...RG.meshes])if(m)chunkMesh(m);
   return root;
 }
 function installWorldMesh(F,mesh,deferCleanup=false){
@@ -1909,8 +1913,10 @@ function buildStatic(F){
     buildStrangeDoor(f,D,st,dk);
   }
   TB=CH;
-  upload(decorMesh,DEC);
+  uploadDecor();
 }
+// the decor is one buffer for the whole floor: sorted into chunks (src/lib/chunks.js) before it is sent to the GPU
+function uploadDecor(){upload(decorMesh,DEC);chunkMesh(decorMesh)}
 /* ---------- sprites ---------- */
 const MAXS=900, SV=10;
 const sprData=new Float32Array(MAXS*6*SV);
@@ -9512,7 +9518,9 @@ if(POST){
     const ov=gtaoPass.overrideVisibility.bind(gtaoPass);
     // creatures and NPCs stay out of the ambient-occlusion pass: their thin, layered parts read as deep crevices and the pass
     // darkened whole fronts of them (the Fizzler's label went black at high quality)
-    gtaoPass.overrideVisibility=function(){ov();sprMesh.visible=false;charMesh.visible=false};
+    // so do glows with no normals that write no depth (the cavern's light shafts and floor pools): drawn solid here they turned into black shapes
+    const noSurface=o=>{if(o.isMesh&&o.material.depthWrite===false&&!o.geometry.attributes.normal)o.visible=false};
+    gtaoPass.overrideVisibility=function(){ov();sprMesh.visible=false;charMesh.visible=false;scene.traverseVisible(noSurface)};
     // Ambient occlusion was the single biggest cost of a maze frame: a second full-resolution pass over the whole scene for normals and
     // depth, the AO itself, a denoise, then a full-screen copy of the picture just to multiply the AO onto it. Now its buffers are half
     // the size (a quarter of the pixels; AO is soft anyway and the denoise hides the difference), and it multiplies straight onto the
@@ -10996,7 +11004,7 @@ function prepareLanding(seed,depth){
       if(!task.mesh||!task.decor)return false;
       task.installed=true;
       if(task.own)installWorldMesh(task.floor,task.mesh,true);
-      DEC.buf.set(task.decor);DEC.n=task.decorN;upload(decorMesh,DEC);
+      DEC.buf.set(task.decor);DEC.n=task.decorN;uploadDecor();
       return true;
     },
     dispose(){
