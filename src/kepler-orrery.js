@@ -95,7 +95,7 @@ export function createKeplerOrrery(){
   // the date panel, high on the wall behind the table, where it can be read over the turning worlds
   const panel=new THREE.Group();panel.position.set(ALCOVE.x0+0.12-X,2.62,0);panel.rotation.y=Math.PI/2;group.add(panel);
   const frame=new THREE.Mesh(new THREE.BoxGeometry(3.02,0.98,0.08),mats.metal({color:0x3a332c,metalness:0.5,roughness:0.6}));frame.position.z=-0.05;panel.add(frame);
-  const panelFace=worldSign(panel,'',0,0,0.0,2.9,0.86,{background:'#12100d',border:'#c6a15a',color:'#ffe2ad',font:'600 70px Georgia',subFont:'500 34px Georgia',linePositions:[104,41,170,214]});
+  const panelFace=worldSign(panel,'',0,0,0.0,2.9,0.86,{background:'#12100d',border:'#c6a15a',color:'#ffe2ad',font:'600 62px Georgia',subFont:'500 34px Georgia',linePositions:[104,41,170,214]});
   panelFace.name='Orrery date panel';
   for(const part of ['cord','shade'])group.getObjectByName('Orrery lamp '+part).visible=false;   // the ceiling lamps light the table here, and nothing hangs in front of the panel
   let shown=systems.kepler,plateLine='',panelLine='';
