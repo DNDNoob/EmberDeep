@@ -25,7 +25,7 @@ Outside the square everything is lake or backdrop.
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
-| `life.js` | People, carts, animals, boats: what moves |
+| `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
@@ -136,6 +136,7 @@ Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half a
 - **Kinds** (`CITIZEN_ROLES`): 23 kinds of person with their own clothes, hats and tools; append new ones at the end (the index seeds each look).
   Far bodies are welded eight to a batch. Skin and hair are marked `mt.y` 1 and 2 (tinted per person, drawn smooth); uniforms and faction robes
   use `NODYE` so the per-person cloth dye leaves their colors alone. Tools are parts scaled to nothing except in the clip that uses them.
+- **Lifelike**: the kinds in `LIFELIKE` (life.js) are drawn with the crowd's people, seated, at work and carrying; the rest as the figures above.
 - **City guard**: quartered tabard of deep red and gray, spear and round shield; after dusk one of a pair carries a faddras lantern that lays a
   pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Pairs walk `P.beats`; posted ones stand at `guard`/`royal` spots.
 - **Who is where**: by `P.districtAt`, markets and the palace; how full each `spot` is goes by act and hour (`BUSY`). Shops keep only their keeper

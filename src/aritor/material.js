@@ -153,6 +153,23 @@ void main(){
   vP=p;vN=vec3(c*n.x+s*n.z,n.y,c*n.z-s*n.x);vC=col;vUv=st;vM=vec4(id,mt.y,seed,mt.w);vF=F;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 
 const SHADOW_FS=`layout(location=0) out vec4 o;void main(){o=vec4(1.0);}`;
+// the rooms' light, shared with whatever else is drawn indoors
+const ROOM_BOX=`uniform vec4 uRoomLamp[12],uRoomBox,uRoomAt;
+float roomAt(vec3 p){
+  if(uRoomAt.w<0.5)return 0.0;
+  vec3 d=p-uRoomAt.xyz;vec2 q=vec2(d.x*uRoomBox.x-d.z*uRoomBox.y,d.x*uRoomBox.y+d.z*uRoomBox.x);
+  return abs(q.x)<uRoomBox.z&&abs(q.y)<uRoomBox.w&&d.y>-0.1&&d.y<3.2?uRoomAt.w:0.0;
+}`;
+const ROOM_LAMPS=`vec3 roomLamps(vec3 p,vec3 n,vec3 v,vec3 al,float ro,vec3 spec,float ao,float room,bool tav){
+  vec3 c=vec3(0.0);
+  for(int i=0;i<12;i++){
+    float w=uRoomLamp[i].w;if(floor(w/16.0)!=room)continue;vec3 l=uRoomLamp[i].xyz-p;float d2=dot(l,l);if(d2>90.0)continue;l*=inversesqrt(d2+1e-4);
+    float k=mod(w,16.0)/(d2+0.9)*smoothstep(90.0,30.0,d2)*(0.85+0.15*sin(uTime*(tav?7.0:3.0)+float(i)*2.1));
+    float nl=max((dot(n,l)+0.3)/1.3,0.0);c+=(al*nl+min(ggx(max(dot(n,normalize(l+v)),0.0),max(ro*ro,0.05)),8.0)*spec)*vec3(1.0,0.62,0.30)*k*(0.55+0.45*ao);
+  }
+  return c;
+}`;
+
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
 uniform sampler2D uGlow,uHeight;uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
 const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
@@ -368,21 +385,13 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
 
 // ---- inside the shops and taverns (aritor-interiors.js: mt.w = 2*room + shade). No street light, no haze: daylight by the shadow maps,
 // and only the lamps of its own room, so nothing shows through a wall. uRoomBox/uRoomAt: the one store whose living things are indoors.
-uniform vec4 uRoomLamp[12],uRoomBox,uRoomAt;
-float roomOf(){
-  if(vM.w>1.5)return floor(vM.w*0.5);
-  if(uRoomAt.w<0.5)return 0.0;
-  vec3 d=vP-uRoomAt.xyz;vec2 q=vec2(d.x*uRoomBox.x-d.z*uRoomBox.y,d.x*uRoomBox.y+d.z*uRoomBox.x);
-  return abs(q.x)<uRoomBox.z&&abs(q.y)<uRoomBox.w&&d.y>-0.1&&d.y<3.2?uRoomAt.w:0.0;
-}
+${ROOM_BOX}
+float roomOf(){return vM.w>1.5?floor(vM.w*0.5):roomAt(vP);}
+${ROOM_LAMPS}
 vec3 indoor(Surf S,float room){
   float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*S.sun;bool tav=room>4.5;
   vec3 c=S.al*(uSunCol*max(dot(S.n,uSunDir),0.0)*vis*0.9+skyLight(vec3(0.0,1.0,0.0))*S.ao*(0.30+0.24*max(S.n.y,0.0)+0.14*abs(S.n.z))+vec3(1.0,0.70,0.45)*S.ao*(0.06+uLit*(tav?0.09:0.02)));
-  for(int i=0;i<12;i++){
-    float w=uRoomLamp[i].w;if(floor(w/16.0)!=room)continue;vec3 l=uRoomLamp[i].xyz-vP;float d2=dot(l,l);if(d2>90.0)continue;l*=inversesqrt(d2+1e-4);
-    float k=mod(w,16.0)/(d2+0.9)*smoothstep(90.0,30.0,d2)*(0.85+0.15*sin(uTime*(tav?7.0:3.0)+float(i)*2.1));
-    float nl=max((dot(S.n,l)+0.3)/1.3,0.0);c+=(S.al*nl+min(ggx(max(dot(S.n,normalize(l+V)),0.0),max(S.ro*S.ro,0.05)),8.0)*(S.mode==2?S.al*0.3:vec3(S.f0*0.3)))*vec3(1.0,0.62,0.30)*k*(0.55+0.45*S.ao);
-  }
+  c+=roomLamps(vP,S.n,V,S.al,S.ro,S.mode==2?S.al*0.3:vec3(S.f0*0.3),S.ao,room,tav);
   return c+S.em+(S.mode==2?S.al*0.06:vec3(0.0));
 }
 Surf surface(vec3 Vt,vec3 Lt){
@@ -475,6 +484,16 @@ void main(){
   c+=(S.al+0.02)*FAD*glow*(0.6+0.4*max(N.y,0.0))*9.0*S.ao;
   o=vec4(min(haze(c+S.em,vP),vec3(200.0)),1.0);
 }`;
+
+// The same room light for materials that are not this one (the lifelike people: islandLit's `inside`).
+export const ROOM_GLSL=`uniform float uLit;
+${ROOM_BOX}
+${ROOM_LAMPS}
+vec3 roomLit(vec3 p,vec3 n,vec3 v,vec3 al,float ro,float room){
+  bool tav=room>4.5;float vis=sunVis(p,n,ign(gl_FragCoord.xy));
+  return al*(uSunCol*max(dot(n,uSunDir),0.0)*vis*0.9+skyLight(vec3(0.0,1.0,0.0))*(0.30+0.24*max(n.y,0.0)+0.14*abs(n.z))+vec3(1.0,0.70,0.45)*(0.06+uLit*(tav?0.09:0.02)))+roomLamps(p,n,v,al,ro,vec3(0.01),1.0,room,tav);
+}
+`;
 
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
 export function createMaterials({light,glow,height,levels,quality='high'}){

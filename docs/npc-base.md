@@ -41,11 +41,48 @@ Two people from Andrew's novel on the same skeleton and head system, built in `t
 - `reuse.py` runs the stages in `../people` with named changes, and stops if a change no longer matches, so an edit there can't slip past unseen.
 - `fit_face.py` finds each face: the likeliest head from GNM's sampler whose eyes, nose, mouth and outline fall on points read off a
   reference picture. The answer is in `aritea.json` and `ezonai.json`, so the pictures are not needed to rebuild.
+- `young.py` then takes a few years off that head, since GNM's sampler makes grown faces: larger eyes, a shorter middle and lower face, a
+  slimmer nose, a slimmer jaw and lower face, and a soft curve from cheek to chin. How much of each is in `people.py`.
 - `s3_cloth.py` drapes her gown and skirt, and his tunic, its tail and the trousers. Under her gown is only a plain dress form.
 - `s4_wear.py` adds collar, belts, lacing, cuffs, slippers and boots; `s4h_hair.py` a full head of hair (a cap on the scalp, then locks:
   long and straight for her, coiled for him) and her circlet.
 - `s5_paint.py` paints in real colors, so the game tints only the skin. The trees, blossoms and storybook hem on her skirt are drawn in code.
 - `GNM_HEAD_NPZ=... GNM_REPO=... PY=python tools/npc-base/ari/build.sh aritea|ezonai WORK_DIR` builds one person.
+
+## Aritor's crowd
+
+The common people of Aritor (carters, porters, vendors, farmhands) are lifelike, and each is drawn as richly as their distance deserves:
+
+| Level | Who | What it is | Triangles |
+|---|---|---|---|
+| full | the nearest, at most `full` of them (`src/aritor/config.js`: 6 on High, 4 on Medium, 2 on Low), inside 8 m | the shared 3D person: own face, strands of hair, moving eyes and mouth | 90k to 160k |
+| light | everyone else inside 22 m | one mesh and two 1024 px pictures taken from the full person, with the same nine ways a face can differ | 6k to 8k |
+| simple | the rest, to the edge of the crowd | one mesh painted per vertex | about 800 |
+
+- `src/crowd/levels.js` decides who is what (pure arithmetic; `node tools/crowd_test.mjs`). A full copy is dressed a few meters early and unseen, so
+  stepping closer never waits, and every change melts over a third of a second in a pattern of dots.
+- `src/assets/crowd-person.js` draws them. The light and simple levels are one instanced draw for each body, posed in the vertex shader from the
+  shared person's own motion baked into a picture of bones when the file loads, so a change of level keeps its step.
+- `src/assets/aritor-people.js` is who they are: `PEOPLES` (skin, hair and face of each people of Ari, from Andrew's book and what he has decided
+  since), who is met where, the dyes, and `aritorLook(seed)`. Every level takes its colors from the same look.
+- `src/island/standard.js` gives ordinary three.js materials the island's light, so people stand in the same sun, shadow and haze as the street.
+- Four bodies so far, built in `tools/npc-base/aritor/` from the stages of `../ari` with named changes (`stage.py`): `carter`, `merchant`, `weaver` and
+  `matron`. `faces.py` samples their faces from GNM; `s7_crowd.py` makes both light copies out of the finished person. Cloth and hair are painted pale
+  and dyed in the game. `GNM_HEAD_NPZ=... GNM_REPO=... PY=python tools/npc-base/aritor/build.sh carter WORK_DIR` builds one.
+- **Cost**, counted by `node tools/aritor_crowd.mjs` in a market square with 79 people (all passes, one frame): they add 7 draw calls and
+  0.47M triangles with nobody full, 78 and 0.83M with a cap of 4, 135 and 1.18M with 6, 153 and 1.14M with 8. The stretch of city around them is 193
+  and 2.87M. Moving everyone takes under 1 ms of the processor a frame, and dressing a newcomer about 10 ms, at most one a frame.
+  The full bodies' pictures take about 305 MB of graphics memory for all four, however many people wear them; the light copies' 45 MB.
+- **Not measured: speed on a real graphics card.** The caps are an estimate until `node tools/aritor_crowd.mjs --gpu` has run on a gaming PC.
+- **Who has a body** is one table, `LIFELIKE` in `src/aritor/life.js`: a kind named there is drawn by the crowd whatever it is doing, a kind left
+  out shows as its old figure (nobles, priests, scholars, sercies, guards, the King's Guard and children, until they have bodies and clothes of
+  their own). Everyone is an old figure until the files have loaded, or where they can't.
+- **What they do** is `src/assets/person-acts.js`: sitting, drinking, the trades of the street and how a load is carried, as turns of the shared
+  skeleton's bones over its own motion. The full person poses them live; the light copies bake them into the same picture of bones as the walk.
+  A crowd person says `act` (with its clock `at`) and `carry`.
+- **What they hold** (`src/assets/held-things.js`) is the old figures' basket, sack, mug, broom, hammer, book, lute, bread, stick, bucket and net,
+  fitted to each body in the pose that uses it: a mesh on the bone for the full person, one more draw a body for everyone else. No shadow.
+- Indoors they take the room's own light (`ROOM_GLSL`, `islandLit`'s `inside`), as the figures do.
 
 ## In the game
 

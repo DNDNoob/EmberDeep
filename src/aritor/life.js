@@ -1,13 +1,17 @@
 // The silent people and the animals of Aritor, only round the player: walkers with somewhere to go (a stall, a bench, into a shop or tavern),
 // some in company, people at work on the plan's 'spot' props, guards on their beats and at their posts, bruskav drawing carts, padayipms on lamp posts and roofs, tidewalkers along the north beach's tide line. Every kind is one
 // instanced draw of its rigid parts, posed in the vertex shader from a baked animation (material.js INST 3), so a frame only writes places.
+// The plain townspeople are lifelike (LIFELIKE): crowd-person.js draws each as richly as their distance deserves, whatever they are doing. Until
+// its models have loaded, or where they can't, they are the old figures; so are the kinds with no lifelike body yet.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),dispose(),stats}
 import * as THREE from 'three';
 import {citizenParts,CITIZEN_ROLES,lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
+import {createCrowd} from '../assets/crowd-person.js';
+import {aritorLook} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
 import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
-import {FLOOR,roofHeight} from './material.js';
+import {FLOOR,roofHeight,ROOM_GLSL} from './material.js';
 import {LOT,toWorld} from './plan.js';
 import {storePlan,storeToWorld} from './stores.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
@@ -46,6 +50,31 @@ const MIX=Object.fromEntries(Object.entries({
   smith:{smith:5,porter:2,carter:2,townsman:2,townswoman:1},villa:{noble:2,servant:3,farmhand:2,townswoman:2,elder:1},
   arena:{townsman:3,townswoman:2,sailor:1,porter:2,vendor:1,bard:.3},
 }).map(([k,v])=>[k,mixOf(v)]));
+// Who has a lifelike body, one line a kind: a kind named here is drawn by crowd-person.js, a kind left out as its old figure (not yet: noble,
+// priest, scholar, sercie, guard, lampguard, royal, boy, girl). bodies: which of aritor-people.js's (listed twice, met twice as often);
+// look: aritorLook's role (town unless said); carry: how many have which load; old: gray with years; dull: washed-out clothes
+export const LIFELIKE={
+  carter:{bodies:['carter','carter','merchant'],carry:{stick:0.3}},
+  vendor:{bodies:['merchant','matron','weaver'],look:'merchant',carry:{basket:0.4}},
+  porter:{bodies:['carter','carter','merchant'],carry:{sack:0.8}},
+  sailor:{bodies:['carter','carter','merchant','weaver'],carry:{sack:0.25}},
+  farmhand:{bodies:['weaver','carter','matron'],carry:{basket:0.45,sack:0.2}},
+  smith:{bodies:['carter']},
+  townsman:{bodies:['carter','merchant'],carry:{sack:0.08,bread:0.08}},
+  townswoman:{bodies:['weaver','weaver','matron'],carry:{basket:0.45}},
+  waterbearer:{bodies:['weaver','matron','carter']},
+  servant:{bodies:['weaver','matron','carter'],carry:{bread:0.5,basket:0.3}},
+  elder:{bodies:['matron','merchant'],old:true,carry:{stick:0.9}},
+  pauper:{bodies:['carter','matron'],dull:0.6},
+  bard:{bodies:['merchant','weaver'],look:'merchant'},
+  keeper:{bodies:['merchant','carter','matron'],look:'merchant'},
+};
+function folkOf(who,seed){
+  const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),look=aritorLook(n,{role:L.look||'town',body:L.bodies[n%L.bodies.length],old:L.old});
+  if(L.dull)for(const k of ['cloth','second','over','sash'])look[k]=look[k].map(v=>v*L.dull);
+  let roll=(seed*53.71)%1,carry=null;for(const k in L.carry){if((roll-=L.carry[k])<0){carry=k;break}}
+  return {look,carry,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
+}
 // how likely somebody is at a spot, by the hour (Sunset, Dusk, Night, Eclipse, Midday, Late afternoon)
 const BUSY={keep:[.8,.3,0,.6,1,1],browse:[.6,.25,.04,.35,.85,.75],hammer:[.8,.4,.08,.5,1,1],draw:[.6,.3,.08,.3,.8,.7],drink:[.8,1,1,.5,.35,.45],sweep:[.5,.2,0,.2,.7,.5],
   play:[.7,.15,0,.3,1,.9],perform:[1,1,1,.5,.5,.8],watch:[.8,.9,.9,.4,.55,.7],load:[.7,.35,.1,.4,1,.9],mend:[.6,.3,.05,.4,1,.8],read:[.6,.25,.05,.3,.9,.8],
@@ -71,11 +100,16 @@ function bake(lists,clips){
 // an unposed model (a cart) as one part that stays where it is
 const still=g=>Object.assign([{geometry:g,pivot:[0,0,0],name:'all',parent:null}],{kind:'still',info:{}});
 
-export function createLife({P,materials,light,quality='high'}){
+export function createLife({P,materials,light,quality='high',full}){
   const Q=QUALITY[quality]||QUALITY.high,R=quality==='low'?55:quality==='medium'?70:85,NEAR=quality==='low'?9:quality==='medium'?13:17,CROWD=Q.crowd;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='life';
   const MAXP=CROWD+(quality==='low'?24:48),NEARCAP=quality==='low'?8:quality==='medium'?18:30;
   const rand=mulberry32(0x11fe),ra=(a,b)=>a+(b-a)*rand(),own=[],stats={draws:0,people:0};
+
+  /* ---------- the lifelike people ---------- */
+  // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
+  const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},max:MAXP,front:-1,cap:full??Q.full,spare:quality==='low'?1:2,near:quality==='low'?5:8,mid:quality==='low'?14:22}),folk=[];
+  group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
   /* ---------- batches ---------- */
   const batches={},jobs=[];
@@ -108,7 +142,7 @@ export function createLife({P,materials,light,quality='high'}){
   jobs.push(()=>batch('pady0',4,[lifeParts('padayipm',{seed:2,lod:0})],BEAST.padayipm,true),()=>batch('pady1',12,[lifeParts('padayipm',{seed:2,lod:1})],BEAST.padayipm,false));
   jobs.push(()=>batch('tide0',12,[lifeParts('tidewalker',{seed:3,lod:0})],BEAST.tidewalker,false),()=>batch('tide1',32,[lifeParts('tidewalker',{seed:3,lod:1})],BEAST.tidewalker,false));
   const build=()=>{const j=jobs.shift();if(j)j();return !jobs.length};
-  async function warm(pause=()=>new Promise(r=>setTimeout(r))){while(!build())await pause()}
+  async function warm(pause=()=>new Promise(r=>setTimeout(r))){while(!build())await pause();if(await coming)await crowd.prime(pause)}
 
   /* ---------- where one may walk ---------- */
   // free of houses, walls, posts and the lake
@@ -155,7 +189,7 @@ export function createLife({P,materials,light,quality='high'}){
   const walkers=Array.from({length:CROWD},(_,i)=>({i,on:false,x:0,y:0,z:0,yaw:0,speed:1.2,road:-1,d:0,dir:1,off:0,ox:0,oz:0,who:0,scale:1,tint:0,f:0,wait:0,look:0,clip:'stand',path:[],act:null,doing:0,lead:null,side:0,stuck:0,moving:false}));
   const at=[0,0,0,0];
   const pace=k=>k===KIND.elder?ra(0.5,0.65):k===KIND.noble||k===KIND.priest||k===KIND.scholar?ra(0.75,1.0):k===KIND.porter||k===KIND.waterbearer?ra(0.8,1.05):ra(0.9,1.35);
-  function fresh(w,who){w.who=who;w.speed=pace(who);w.scale=ra(0.93,1.07);w.tint=rand();w.ox=w.oz=0;w.f=rand()*20;w.wait=0;w.look=rand();w.path.length=0;w.act=null;w.doing=0;w.lead=null;w.stuck=0;w.on=true}
+  function fresh(w,who){w.who=who;w.speed=pace(who);w.scale=ra(0.93,1.07);w.tint=rand();w.ox=w.oz=0;w.f=rand()*20;w.wait=0;w.look=rand();w.path.length=0;w.act=null;w.doing=0;w.lead=null;w.stuck=0;w.folk=folkOf(who,w.tint);w.on=true}
   // in company: a child beside a grown-up, a servant behind a noble, two friends
   function company(w){
     const n=walkers[w.i+1];if(!n||n.on||w.i+1>=want||rand()>0.42)return;
@@ -265,10 +299,13 @@ export function createLife({P,materials,light,quality='high'}){
   }
 
   /* ---------- people who stay put: at their work, at stalls and tables, on benches, at their posts ---------- */
-  const fixed=[],players=[];let fixedAt=[1e9,1e9],gathered=-1;
+  const fixed=[],players=[];let fixedAt=[1e9,1e9],gathered=-1,known=new Map();   // known: the lifelike person at each place, so a new gathering changes nobody
   function gather(eye){
     fixed.length=0;goals.length=0;players.length=0;fixedAt=[eye.x,eye.z];gathered=hour;
-    const add=(x,z,y,yaw,clip,who,seed)=>{const o={x,z,y,yaw,clip,who,seed,scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1};fixed.push(o);return o};
+    const before=known;known=new Map();
+    const add=(x,z,y,yaw,clip,who,seed)=>{const o={x,z,y,yaw,clip,who,seed,scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1,folk:null};
+      if(LIFELIKE[CITIZEN_ROLES[who]]){const key=who+':'+x.toFixed(1)+','+z.toFixed(1);o.folk=before.get(key)||folkOf(who,(seed*5.3+(Math.abs(x*0.31+z*0.17))%1)%1);known.set(key,o.folk)}
+      fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
@@ -279,7 +316,7 @@ export function createLife({P,materials,light,quality='high'}){
       else if(p.kind==='stall'){const [x,z]=toWorld(p,0,-1.35);if(free(x,z,0.2))goals.push({x,z,yaw:p.yaw+Math.PI,clip:'browse'})}
       else if(p.kind==='chat'){   // two or three stopped to talk
         if(roll<BUSY.browse[hour]+0.15){const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,v=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),v)}}}
-      else if(p.kind==='bench'&&roll<BUSY.lean[hour]){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed)}
+      else if(p.kind==='bench'&&roll<BUSY.lean[hour]){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed).bench=true}
       if(p.kind==='spot'&&(p.act==='guard'||p.act==='royal'))posts++;
     }
     // every open shop and tavern near is somewhere to go
@@ -320,7 +357,7 @@ export function createLife({P,materials,light,quality='high'}){
     const a=lo*2,c=((lo+1)%b.m)*2,l=b.s[lo+1]-b.s[lo]||1,k=(d-b.s[lo])/l,p=b.pts;
     out[0]=lerp(p[a],p[c],k);out[1]=lerp(p[a+1],p[c+1],k);out[2]=(p[c]-p[a])/l;out[3]=(p[c+1]-p[a+1])/l;return out;
   }
-  const squadMen=Array.from({length:12},()=>({on:false,x:0,y:0,z:0,yaw:0,who:0,clip:'walk',f:0,turn:0,ox:0,oz:0,scale:1,tint:0,moving:false}));
+  const squadMen=Array.from({length:12},()=>({on:false,x:0,y:0,z:0,yaw:0,who:0,clip:'walk',f:0,turn:0,ox:0,oz:0,scale:1,tint:0,moving:false,speed:0.95,kind:-1,folk:null}));
   let beatT=0;
   function march(dt,eye){
     let n=0;beatT+=dt;const gap=night()||hour===1?70:120;
@@ -337,7 +374,7 @@ export function createLife({P,materials,light,quality='high'}){
         const ex=eye.x-at[0],ez=eye.z-at[1],ahead_=-ex*Math.sin(q.yaw)-ez*Math.cos(q.yaw),lat=ex*rx+ez*rz,dodge=ahead_>-1&&ahead_<3&&Math.abs(lat)<1.3?(lat>0?-1:1)*(1.3-Math.abs(lat)):0;
         q.dodge=lerp(q.dodge||0,dodge,Math.min(1,dt*4));
         for(const side of [-1,1]){const g=squadMen[n++];let off=side*0.55+q.dodge,x=at[0]+rx*off,z=at[1]+rz*off;if(!free(x,z,0.22)){x=at[0]+rx*side*0.2;z=at[1]+rz*side*0.2}
-          g.on=true;g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
+          g.on=true;g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;if(g.kind!==g.who){g.kind=g.who;g.folk=folkOf(g.who,(n*0.137)%1)}g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
           const px=eye.x-x,pz=eye.z-z,d=Math.hypot(px,pz),to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-q.yaw),Math.cos(to-q.yaw)),watch=d<6&&Math.abs(rel)<2.1;
           if(g.moving){g.clip=watch&&Math.abs(rel)>0.35?(rel>0?'lookL':'lookR'):'walk';g.f=q.d*20/1.35}
           else{g.turn=lerp(g.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*4));g.clip=Math.abs(g.turn)>0.08?'turn':'guard'}}
@@ -423,7 +460,7 @@ export function createLife({P,materials,light,quality='high'}){
 
   /* ---------- a frame ---------- */
   let first=true,hour=0,want=0,frame=0;const prev=new THREE.Vector3(1e9,0,0);
-  function update(dt,t,eye,W){
+  function update(dt,t,eye,W,look){
     if(jobs.length){build();if(jobs.length)return}
     if(later.length&&++frame%20===0)later.shift()();
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
@@ -433,14 +470,18 @@ export function createLife({P,materials,light,quality='high'}){
     else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered)gather(eye);
     if(Math.hypot(eye.x-perchAt[0],eye.z-perchAt[1])>20)findPerches(eye);
     for(const k in batches)batches[k].n=0;
+    folk.length=0;const lifelike=crowd.ready;
     const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
-    // people: the near ones in full, the rest from the far batches
+    // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
     let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
-    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP)return;const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
+    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP)return;
+      if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
+      if(lifelike&&o.folk){const q=o.folk,walking=clip==='walk'||clip==='lookL'||clip==='lookR';
+        q.x=x;q.y=y;q.z=z;q.yaw=yaw;q.walk=walking?o.speed:0;q.talk=clip==='talk'?1:0;q.act=walking||clip==='talk'||clip==='stand'?null:o.bench?'bench':clip;q.at=t+(o.seed??o.tint)*40;folk.push(q);people++;return}
+      const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
       if(d<NEAR*NEAR&&near0<NEARCAP){b=batches['near'+o.who];if(b&&b.n>=b.cap)b=null}
       if(!b){b=batches['far'+(o.who/GROUP|0)];v=o.who%GROUP}else near0++;
-      put(b,x,y,z,yaw,clip,f,scale,o.tint,v);people++;
-      if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}};
+      put(b,x,y,z,yaw,clip,f,scale,o.tint,v);people++};
     march(dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,g.yaw,g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
     for(const s of fixed){s.shown=people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
       let clip=s.clip,f;
@@ -461,6 +502,7 @@ export function createLife({P,materials,light,quality='high'}){
       if(w.clip==='walk')w.f+=w.speed*dt*20/1.35;
       person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
     spread();
+    if(lifelike){crowd.update(dt,folk,eye,look);near0+=crowd.stats.full+crowd.stats.mid}
     pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
@@ -485,7 +527,7 @@ export function createLife({P,materials,light,quality='high'}){
       scuttle(c,dt,level,eye);const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
       put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
-    let draws=0;
+    let draws=lifelike?crowd.stats.draws:0;
     for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
       for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
     stats.draws=draws+(pools?1:0);stats.people=people;stats.near=near0;first=false;
@@ -508,6 +550,6 @@ export function createLife({P,materials,light,quality='high'}){
     return false;
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
-  function dispose(){group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits}};
+  function dispose(){crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
+  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits}};
 }

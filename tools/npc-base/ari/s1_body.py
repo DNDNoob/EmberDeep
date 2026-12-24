@@ -4,7 +4,7 @@ from people import *;import reuse;H=os.path.dirname(os.path.abspath(__file__))
 S_=P_.get('head',.97)
 run=lambda n,s:reuse.run(n,{'__name__':'__main__'},s)
 run('s1_body.py',[("WHO['body']",repr(P_['macros'])),("k_=NECK/rig.data.bones['neck_01'].head_local.z","k_=1."),
- ("os.path.join(os.path.dirname(os.path.abspath(__file__)),'..',WHO['identity'])",repr(os.path.join(H,ME+'.json'))),("S=0.97","S=%r"%S_)])
+ ("os.path.join(os.path.dirname(os.path.abspath(__file__)),'..',WHO['identity'])",repr(os.path.join(H,ME+'.json'))),("S=0.97","S=%r"%S_),("if TEB:\n    from age import older;gv=older(gv,em)","from young import younger;gv=younger(gv,S*gem+off,abs(S*(gj[2]-gj[3])[0])/2,P_['young'])"),("from who import *","from who import *;P_=%r"%P_)])
 run('s2_join.py',[])
 import numpy as np,bpy
 if ME=='aritea':
