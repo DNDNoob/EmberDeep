@@ -8900,7 +8900,15 @@ function setHum(){
   if(b!==humB){humB=b;humG.gain.setTargetAtTime(b,ac.currentTime,0.02)}
   if(h!==hvB){hvB=h;hvG.gain.setTargetAtTime(h,ac.currentTime,0.5)}
 }
-function toggleMute(){muted=!muted;store.set('muted',muted);if(master)master.gain.value=muted?0:0.55;say(muted?'Sound off':'Sound on',1)}
+function toggleMute(){muted=!muted;store.set('muted',muted);if(master)master.gain.value=muted?0:0.55;say(muted?'Sound off':'Sound on',1);syncMuteBadge()}
+// the lasting "Sound off" badge: called on load, on toggle and from the 100 ms timer (device and room changes)
+function syncMuteBadge(){
+  const b=$('muteBadge');
+  if(b.hidden===muted)b.hidden=!muted;
+  if(!muted)return;
+  const key=state==='room'&&roomDef(ROOMS.kind)?.voiceKey?'':controlLabel('mute'),text=key?'Sound off ('+key+')':'Sound off';
+  if(b.textContent!==text)b.textContent=text;
+}
 const shipVoiceBuffers=new Map();
 let currentShipVoice=null,shipVoiceTurn=0;
 async function playShipVoice(id){
@@ -10085,7 +10093,11 @@ function frameBody(now){
     mpTags();
   }
 }
+$('muteBadge').addEventListener('pointerdown',e=>e.preventDefault());   // a click must not leave focus on it
+$('muteBadge').addEventListener('click',e=>{e.stopPropagation();e.currentTarget.blur();initAudio();if(muted)toggleMute()});
+syncMuteBadge();
 setInterval(()=>{
+  syncMuteBadge();
   renderDoorControls();
   if(!document.hidden)return;
   const now=performance.now();
