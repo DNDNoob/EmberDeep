@@ -43,6 +43,18 @@ const sprint=(quality,speed)=>{
 };
 for(const q of ['low','medium','high'])sprint(q,SPRINT);
 
+// flying (src/aritor/fly.js): three times the sprint, with build times no kinder than node measures (20 to 92 ms, High up to 130)
+for(const q of ['low','medium','high']){
+  const speed=33.3,W=world({quality:q,cost:[20,q==='high'?130:92]}),{S,Q}=W;let [x,z]=ROUTE[0],frames=0,under=0,close=0;S.flush(x,z);
+  for(const [tx,tz] of ROUTE.slice(1))while(Math.hypot(tx-x,tz-z)>speed/60){
+    const d=Math.hypot(tx-x,tz-z),vx=(tx-x)/d*speed,vz=(tz-z)/d*speed;x+=vx/60;z+=vz/60;S.update(x,z,vx,vz);W.advance(FRAME);frames++;
+    const i=Math.floor((x-WORLD.x0)/CHUNK),j=Math.floor((z-WORLD.z0)/CHUNK);if(S.shown.has(j*CHUNKS+i))under++;
+    let all=true;for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){const c=(j+a)*CHUNKS+i+b;if(chunkDist(c,x,z)<=60&&!S.shown.has(c))all=false}if(all)close++;
+  }
+  console.log(`${q} flying at ${speed} m/s: chunk underfoot built ${(100*under/frames).toFixed(1)}% of frames, all within 60 m ${(100*close/frames).toFixed(1)}%`);
+  assert(under/frames>0.98,'the city keeps up with a flyer');S.dispose();assert.equal(W.alive.size,0);
+}
+
 // standing on a border and stepping back and forth must not flap
 {
   const W=world(),{S}=W,edge=WORLD.x0+30*CHUNK,z=WORLD.z0+30.5*CHUNK;

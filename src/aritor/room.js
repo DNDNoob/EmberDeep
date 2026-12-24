@@ -8,6 +8,7 @@ import {announce,hush} from '../wheel-screens.js';
 import {createCity,warmCity} from './city.js';
 import {loadPlan} from './plan-load.js';
 import {createWalk,createRing} from './walk.js';
+import {createFly} from './fly.js';   // [fly] temporary
 import {skyState} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
 import {HARBOR} from './map.js';
@@ -31,6 +32,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   scene.background=null;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;
   const quality=o.low?'low':o.ao?'high':'medium';
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
+  let fly=null;   // [fly]
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
@@ -46,7 +48,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const eye=main.clone();   // the camera is shared with every other room, so what is drawn before anyone walks in uses this one
   const forward=new THREE.Vector3();
   const pose=cam=>{const b=walker.b;cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');cam.updateMatrixWorld()};
-  const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
+  const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{fly?.reset();/* [fly] */Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
 
   const city=createCity({renderer,quality,plan,overrides,pause:rest,slice:()=>rush?24:5,progress:(p,l)=>{if(entered)o.loading?.(p,l)}});
   S.city=city;
@@ -56,6 +58,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const door=P.place('door');walk=createWalk(P);ring=createRing(P);
     last.x=walker.b.x=door.x;last.z=walker.b.z=door.z-1.8;walker.b.y=walk.ground(door.x,door.z-1.8);pose(eye);
     const step=S.step;
+    fly=createFly(walk,{x:door.x,z:door.z-1.8});   // [fly]
     await city.build({eye:eye.position,step});if(gone||!city.ready)return;
     C=city;const W=C.W;
     dialAt=S.step;for(let i=0;i<3;i++){angle[i]=REST[i]+S.step*TURN[i];C.places.dial.turn(i,angle[i])}
@@ -115,14 +118,18 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
 
   const facing=p=>{const dx=p.x-walker.b.x,dz=p.z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
-  const atDoor=()=>{const d=C.P.place('door');return near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return near(d,2.2)&&facing(d)};
+  const aloft=()=>!!fly?.high(walker.b);   // [fly] the door and the dial are out of reach from up there
+  const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial());
   S.update=(dt,input)=>{
     if(!entered){entered=rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}
     if(!S.world)return;S.t+=dt;const b=walker.b;
+    if(A.watching)fly.reset();   // [fly]
     if(!A.watching){
       const press=!!input.press&&!S.was;S.was=!!input.press;
-      if(!leaving){lookStep(S,dt,input.lx||0,input.ly||0,MOVE.roomPitch);walker.step(dt,input,S.yaw)}
+      if(!leaving){lookStep(S,dt,input.lx||0,input.ly||0,MOVE.roomPitch);
+        // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
+        if(fly.step(dt,b,input,S.yaw,C.W.tide||0)){last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
       if(press&&!leaving){
         if(atDoor()){leaving=0.001;o.snd('aritorDoor')}
         else if(atDial()&&!C.W.changing()){const n=S.step+1;setStep(n);o.roomEvent?.('hour',n)}
@@ -149,7 +156,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.partyInput=(kind,data)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data)};
   S.partyApply=q=>{if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED});
-  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,200));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true)};
+  S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true)};
   S.test={step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get ring(){return ring},met};
   onClear(()=>{gone=true;rush=false;hush();city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;

@@ -51,7 +51,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-15,15),clamp(vz,-15,15),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);

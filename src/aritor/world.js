@@ -136,6 +136,12 @@ in vec3 vP,vN,vC;in float vF;
 void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0);
   // canopy and field edges, standing in for what is too far to model
   vec3 al=vC*(0.55+0.9*a)*(0.8+0.4*b);n=normalize(n+vec3(in2(vP.xz*0.06)-0.5,0.0,in2(vP.xz*0.06+9.0)-0.5)*0.9);
+  // close by the square's edge a flyer looks straight down on it: earth, fields and single trees like the land inside
+  float out_=length(max(max(vec2(${WORLD.x0}.0,${WORLD.z0}.0)-vP.xz,vP.xz-vec2(${WORLD.x0+WORLD.size}.0,${WORLD.z0+WORLD.size}.0)),0.0)),close=(1.0-vF)*smoothstep(2200.0,500.0,out_)*smoothstep(2.5,5.0,vP.y);
+  if(close>0.0){vec2 q=vP.xz/vec2(90.0,64.0)+in2(vP.xz*0.01)*0.8,i=floor(q);float k=ih(i),fw=max(fwidth(vP.x),fwidth(vP.z));
+    vec3 land=mix(vec3(0.17,0.115,0.055),vec3(0.085,0.12,0.035),smoothstep(0.35,0.7,b))*(0.8+0.4*a);if(k>0.82)land=mix(vec3(0.33,0.25,0.09),vec3(0.11,0.17,0.045),ih(i+7.0))*(0.85+0.3*a);
+    vec2 t=vP.xz/11.0,j=floor(t);float r=ih(j+31.0),dot_=step(0.55-0.3*in2(vP.xz*0.006),r)*smoothstep(0.42,0.28,length(fract(t)-0.5-(vec2(ih(j+3.0),ih(j+5.0))-0.5)*0.5));
+    land=mix(land,vec3(0.035,0.09,0.018),mix(dot_*step(k,0.82),0.18,smoothstep(3.0,9.0,fw)));al=mix(al,land*2.1,close);}
   vec3 c=al*(uSunCol*max(dot(n,uSunDir),0.0)+skyLight(n));c=haze(c,vP);
   // the green haze that far lands are lost in
   float l=dot(c,vec3(0.3,0.55,0.15));c=mix(c,l*vec3(0.78,1.12,0.92),vF*0.6);

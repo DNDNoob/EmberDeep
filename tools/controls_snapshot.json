@@ -3543,7 +3543,9 @@
    "vis": "",
    "body": "inroom kilnroom",
    "keys": "KeyH",
-   "ri": {},
+   "ri": {
+    "fly": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,
@@ -8776,7 +8778,9 @@
    "vis": "",
    "body": "inroom",
    "keys": "KeyH",
-   "ri": {},
+   "ri": {
+    "fly": true
+   },
    "jumpQ": false,
    "sel": 0,
    "depth": 2,

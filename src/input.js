@@ -129,6 +129,7 @@ export const ACTIONS={
   navigate:row([],[],null,['Arrow keys','D-pad','Tap an option'],['room']),
   navigateHorizontal:row([],[],null,['←/→','D-pad ←/→','Tap an option'],['room']),
   look:row([],[],null,['Mouse or ←/→','Right stick','Drag to look'],['room']),
+  fly:row(K('KeyH'),[],null,['H','',''],['room']),   // temporary: src/aritor/fly.js
 };
 
 // Rebinding hook: replace fields of rows. Unknown ids are ignored.
