@@ -6,9 +6,8 @@ world (what someone saw: a bout won, a lamp given back) and from crawlers (what 
 Quests hook in through **leads**.
 
 The engine is `src/gossip.js`: plain rules and data, no THREE, no page and no clock of its own, so any scene can use it and
-node can test it (`tools/gossip_test.mjs`, run by `room_check`). It is on in the desert market now (`src/bazaar.js`, book in
-`src/market-gossip.js`). The Ari city's townsfolk (Phase 2 of the Ari door room plan) should use the same engine with a book
-of their own rather than a copy.
+node can test it (`tools/gossip_test.mjs`, run by `room_check`). It is on in the desert market (`src/bazaar.js`, book in
+`src/market-gossip.js`) and in Aritor, which has a book of its own (see "In Aritor").
 
 ## A book
 
@@ -60,6 +59,22 @@ When the market asks the local AI for a line (`/npc`), it sends the person's nat
 out about them before, and, when asked for gossip, the news to pass on. The reply may carry `news` (something the crawler told
 them, which goes round as news from the crawler) and `fact` (a new detail about themselves, kept on their profile). See
 `docs/mimic-brain.md`. Without the local AI, gossip is passed on in fixed lines.
+
+## Reputation
+
+[Reputation](reputation.md) rides on the same web: a deed is news, and its score moves as far as the news gets. The market
+runs a reputation round with every gossip round. Deeds that count for or against the crawler go through `rep.deed`, which
+tells the witnesses itself, so don't also call `learn` for them.
+
+## In Aritor
+
+`cityBook(P)` (`src/aritor/people/book.js`) is the city's book: `people`, `ties` and opening `rumors`, and the factions and habits
+reputation reads. Every record also has where the person stands (`x`, `z`, `district`), their `kind` and, for keepers, `trade` and
+`store`. Neighbors are tied, tavern keepers know the whole street, suppliers cross the quarters and the guards report up to their
+captain, so news can get from anywhere to anywhere. `nearestPerson(book,x,z,filter)` finds who was close by, and `eventNews` in
+`lines.js` is what a street event leaves them saying. The save keeps only the people met and their ties (`saveBook`). Details are
+third-person sentences, as the market's are. The journal's People tab lists the city's people after the market's
+(`src/journal/city-people.js`), and its drawn web holds the 24 best-connected of them at most.
 
 ## Saved state
 

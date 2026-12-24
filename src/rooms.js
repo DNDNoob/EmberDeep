@@ -1816,6 +1816,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       // a room with separate places (the still wood cabin) says who is in the same one as you
       avatar.visible=(externalView||Math.hypot(x-cur.walker.b.x,z-cur.walker.b.z)>0.35)&&(cur.peerShown?.(id,avatar)??true);
       avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
+      cur.poseAvatar?.(avatar,id);
     }
   }
   function sizeComposer(){
@@ -1832,20 +1833,24 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     if(cur.frame)cur.frame();
     cam.updateProjectionMatrix();
     const walker=cur.walker,view=o.cameraView?.()||'first';
-    externalView=!fieldPhoto&&!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
-      &&!cur.veil?.visible&&viewRig.place(cam,view,walker.eye-crouchOffset(walker.b,walker.eye),cameraClearance);
+    // a room may carry the camera itself for a while (S.placeCamera: true placed, false stay in the eye, undefined not now)
+    if(!fieldPhoto&&cur.placeCamera)viewRig.save(cam);
+    const carried=fieldPhoto?undefined:cur.placeCamera?.(cam);
+    externalView=carried??(!fieldPhoto&&!!walker&&!A.watching&&A.controlMode()==='walk'&&(cur.tableMix||0)<0.01
+      &&!cur.veil?.visible&&viewRig.place(cam,view,walker.eye-crouchOffset(walker.b,walker.eye),cameraClearance));
     const hand=cur.hand,showHand=hand?.visible;
     if(externalView){
       localAvatar??=o.createAvatar();
       if(localAvatar.parent!==scene)scene.add(localAvatar);
       localAvatar.visible=false;
       localAvatar.userData.pose(cur.t||0,walker.b,cur.yaw,cur.pitch,walker.eye);
+      cur.poseAvatar?.(localAvatar);
       if(hand)hand.visible=false;
       displayCamera.copy(cam,false);
     }
     if(crosshair){
-      crosshair.style.visibility=externalView&&view==='second'?'hidden':'';
-      if(externalView&&view==='third')viewRig.aimMarker(crosshair,cam,walker.eye,cur.bp?.[cur.aim]);
+      crosshair.style.visibility=externalView&&(carried||view==='second')?'hidden':'';
+      if(externalView&&!carried&&view==='third')viewRig.aimMarker(crosshair,cam,walker.eye,cur.bp?.[cur.aim]);
       else{crosshair.style.left='';crosshair.style.top=''}
     }
     try{

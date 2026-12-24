@@ -8,6 +8,16 @@ export const yawTo=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz);   // the turn that makes 
 export const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 export const r2=v=>Math.round(v*100)/100;
 export const face=(a,x,z)=>{a.yaw=yawTo(a.x,a.z,x,z)};
+// free of houses, walls, posts and the lake
+export function freeAt(P,x,z,r=0.35){
+  const c=chunkAt(x,z);if(c<0)return false;
+  if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
+  for(const s of P.solidsOf(c)){const dx=x-s.x,dz=z-s.z;
+    if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+r)*(s.r+r))return false;continue}
+    const lim=(s.w+s.d)*0.5+r;if(dx>lim||dx<-lim||dz>lim||dz<-lim)continue;
+    const co=Math.cos(s.yaw),si=Math.sin(s.yaw);if(Math.abs(dx*co-dz*si)<s.w/2+r&&Math.abs(dx*si+dz*co)<s.d/2+r)return false}
+  return true;
+}
 // a step toward a point, sliding round what is in the way; true once there
 export function go(ctx,a,x,z,v,dt,near=0.25){
   const d=Math.hypot(x-a.x,z-a.z);

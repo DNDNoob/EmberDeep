@@ -1,7 +1,8 @@
 // The street events of Aritor and the director that starts one now and then. An event is one descriptor a file (see _template.js).
 // A party sees the same one: the start, the seed and whatever a player does to it go through the room's event messages (kind 'ev'), the host
 // keeps the last of them for late comers, and whoever acted last says where things stand.
-//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,seed}) -> {update(dt,me,hour),recv(data),shared(rec),aimed,dispose}
+//   createEvents({P,life,scene,shadowScene,materials,sfx,send,onDeed,onStart,seed}) -> {update(dt,me,hour),recv(data),shared(rec),aimed,used,dispose}
+//   onStart(id,x,z): an event has begun here (news for the neighbors). used: this update's press went to the event
 //   me: {x,y,z,yaw,fx,fz,pitch,press,vx,vz}  (press: the use action went down this frame; fx,fz: the way one looks)
 import ball from './ball.js';
 import snatch from './snatch.js';
@@ -14,31 +15,24 @@ import carriage from './carriage.js';
 import barbitseum from './barbitseum.js';
 import tavern from './tavern.js';
 import {createStage} from './stage.js';
+import {freeAt} from './kit.js';
 import {mulberry32} from '../../lib/rng.js';
-import {chunkAt} from '../config.js';
 
 export const EVENTS=[ball,snatch,spill,procession,lamplighter,bard,thief,carriage,barbitseum,tavern];
 export const eventDef=id=>EVENTS.find(e=>e.id===id);
-// What the player did that a town would remember: {kind:'steal'|'play'|'return'|'help',to,text,witnesses}. Nothing keeps count yet; this is
-// the one place to connect whatever does.
+// What the player did that a town would remember: {kind:'steal'|'play'|'return'|'help',to,text,witnesses}. to and witnesses are life ids;
+// text is in the third person with {name} where the player's name goes, since townspeople repeat it. The room hands this to
+// people/society.js; without an onDeed nothing is kept.
 export function deed(d){}
 const GAP=[60,180],APART=80,AWAY=90;
 
-export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,seed=(Math.random()*1e9)|0}){
+export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send=()=>{},onDeed=deed,onStart=()=>{},seed=(Math.random()*1e9)|0}){
   const stage=createStage({scene,shadowScene,materials}),rand=mulberry32(seed>>>0);
-  let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0;
+  let sky=0,cur=null,rec=null,n=0,wait=30+rand()*40,last=null,serial=0,prev=null,clock=0,used=false;
   const me={x:0,y:0,z:0,yaw:0,pitch:0,fx:0,fz:-1,vx:0,vz:0,speed:0,press:false};
 
-  // free of houses, walls, posts and the lake
-  function free(x,z,r=0.35){
-    const c=chunkAt(x,z);if(c<0)return false;
-    if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
-    for(const s of P.solidsOf(c)){const dx=x-s.x,dz=z-s.z;
-      if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+r)*(s.r+r))return false;continue}
-      const lim=(s.w+s.d)*0.5+r;if(dx>lim||dx<-lim||dz>lim||dz<-lim)continue;
-      const co=Math.cos(s.yaw),si=Math.sin(s.yaw);if(Math.abs(dx*co-dz*si)<s.w/2+r&&Math.abs(dx*si+dz*co)<s.d/2+r)return false}
-    return !cur?.walls.some(w=>Math.hypot(x-w.x,z-w.z)<w.r+r);
-  }
+  // free for somebody to stand: the city's solids, and what the running event has put there
+  const free=(x,z,r=0.35)=>freeAt(P,x,z,r)&&!cur?.walls.some(w=>Math.hypot(x-w.x,z-w.z)<w.r+r);
   const ground=(x,z)=>{const d=P.deckAt(x,z),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
   const paved=(x,z)=>P.coverAt(x,z)[0]>0.6;
   const heard=(x,z,far=40)=>Math.max(0,1-Math.hypot(x-me.x,z-me.z)/far);
@@ -70,6 +64,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
     cur={def,n:r.n,seed:r.seed,x:r.place.x,z:r.place.z,own:[],walls:[],mine:false,aimed:false,over:0,age:0,sync:1.5};
     cur.ctx=context(cur);def.start(cur.ctx,r.place);if(life)life.zone=def.clear?{x:cur.x,z:cur.z,r:def.clear}:null;   // passers-by go round it
     if(r.s)def.apply?.(cur.ctx,r.s);
+    onStart(def.id,cur.x,cur.z);
     last={id:r.id,x:r.place.x,z:r.place.z};wait=GAP[0]+rand()*(GAP[1]-GAP[0]);
   }
   function stop(){
@@ -96,6 +91,7 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
   return {
     get current(){return cur},get record(){return rec},
     get aimed(){return !!cur?.aimed},
+    get used(){return used},
     direct:(hour,only)=>direct(hour,only),
     update(dt,at,hour){
       clock+=dt;sky=hour;Object.assign(me,{x:at.x,y:at.y,z:at.z,yaw:at.yaw,pitch:at.pitch||0,fx:at.fx,fz:at.fz,press:!!at.press});
@@ -103,11 +99,13 @@ export function createEvents({P,life,scene,shadowScene,materials,sfx=()=>{},send
       me.vx=prev&&dt>0&&!jump?(at.x-prev.x)/dt:0;me.vz=prev&&dt>0&&!jump?(at.z-prev.z)/dt:0;me.speed=Math.hypot(me.vx,me.vz);prev={x:at.x,z:at.z};
       // somebody else's, not yet seen from here
       if(!cur&&rec&&!rec.done&&Math.hypot(rec.place.x-me.x,rec.place.z-me.z)<AWAY*0.8)begin(rec);
+      used=false;
       if(cur){
         cur.age+=dt;cur.aimed=false;
         if(!cur.over){if(cur.def.tick(cur.ctx,dt))cur.over=dt||1e-3}
         else{cur.over+=dt;cur.def.tick(cur.ctx,dt)}
         stage.update(dt,clock);
+        used=!!at.press&&!me.press;
         const far=Math.hypot(cur.x-me.x,cur.z-me.z);
         // ends quietly: once the player has gone, or some while after it is over and nobody is looking
         if(far>AWAY&&!cur.def.busy?.(cur.ctx)||cur.over>12&&(hidden(cur.x,cur.z)||far>35)||cur.over>45)stop();

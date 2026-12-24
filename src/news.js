@@ -8,6 +8,11 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},
+  {date:'2026-12-24',title:'Look up over the city on the lake',body:'People in the great city on the lake have started telling a story about something old, made of metal, that was not built to stay on the ground. Nobody will say where it is. If you like long walks off the beaten path, this might be a good day for one.'},
+  {date:'2026-12-24',title:'Names on the street',body:'The townspeople of the great city on the lake now have names, know one another and have plenty to say. Be mindful how you carry yourself there, because word gets around.'},
+  {date:'2026-12-24',title:'Quiet on purpose?',body:'When the sound is switched off, a small note on screen now says so. Click or tap it to turn the sound back on.'},
+  {date:'2026-12-24',title:'Lost for words no more',body:'With “Run AI on this computer” on, the people you talk to and the lobby’s System AI answer in their own words again.'},
+  {date:'2026-12-24',title:'The market remembers',body:'The desert market now has its own Watch, and people there think better or worse of you for what you do. A kind hand goes a long way, and a light-fingered one may find their face somewhere they did not expect.'},
   {date:'2026-12-24',title:'Keep a journal',body:'Press L to open your new journal. Your jobs, the people you have met, the things you have found and your own notes are all in there, under colorful bookmarks. On a controller press Back in the lobby; anywhere else you will find it on the pause screen.'},
   {date:'2026-12-24',title:'Come on in',body:'Doors across the great city on the lake are no longer only for show. Walk up to one and see who is home.'},
   {date:'2026-12-24',title:'Green and growing',body:'The great city on the lake has grown in: real grass on the lawns, leafy trees in the squares, and ferns, flowers and climbing vines in the corners that were bare before.'},

@@ -179,12 +179,17 @@ class ChatModel{
   }
   // one JSON object, or null
   async json(opts){
+    let text=null;
     try{
-      const text=await this.ask(opts);
+      text=await this.ask(opts);
       if(text==null)return null;
       const v=JSON.parse(text);
       return v&&typeof v==='object'?v:null;
-    }catch{return null}
+    }catch{
+      // an answer that came back but can't be read would otherwise look like no answer at all: say so, once
+      if(text!=null&&!this.warned){this.warned=true;console.warn(`${this.name} reply is not JSON: ${JSON.stringify(String(text).slice(0,80))}`)}
+      return null;
+    }
   }
 }
 

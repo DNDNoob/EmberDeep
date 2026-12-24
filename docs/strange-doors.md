@@ -132,6 +132,11 @@ composer. A room can do the same with these optional pieces:
   buffer's size, in place of the shared scene pass and effects.
 - `S.ambience` names the ambience key to play, and may change as the
   player walks around.
+- `S.placeCamera(cam)` lets a room carry the camera while the player rides
+  something: return true once it is placed (the player's figure is drawn),
+  false to stay in the eye, undefined when it is not riding. `S.cycleView()`
+  answers the camera key meanwhile, with the view's name, and
+  `S.poseAvatar(avatar,id)` leans a figure (no id: the player's own).
 
 Restore every renderer setting you change after each frame, and free all
 targets, textures and geometry in `onClear`.
