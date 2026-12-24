@@ -2,7 +2,8 @@
 // station and the Kuiper belt on brass orbit rings, a name tag over each body and three brass control plates (pause, speed, reset).
 // Catalog model orreryModel() returns the table at the origin (the lobby places it and owns the clock, the controls and the picking: src/kepler-orrery.js).
 //   pose(t)            t is the orrery's own running clock (seconds of lobby time, scaled by the speed switch); moves every body, the belt and the tags
-//   userData.parts     {controls:{pause,rate,reset} (each {face,draw(label,lit)}), picks (meshes a ray can hit, each with userData.orreryId), foci (id -> body mesh),
+//   userData.parts     {controls:{system,pause,rate,reset} (each {face,draw(label,lit)}), plate:{draw(title,line)} (the name plate on the front),
+//                      stage (the group over the table top that a star system stands in), system (this one's own group, to hide), picks (meshes a ray can hit, each with userData.orreryId), foci (id -> body mesh),
 //                      reaches (id -> camera reach), names (id -> label), DAY, SIM}
 // Lives in its own file (not props.js) because props.js is hashed into the baked-mesh cache key; listed in tools/dup_check.mjs CATALOG_FILES.
 import * as THREE from 'three';
@@ -15,13 +16,13 @@ import {adaptPose} from '../lib/anim.js';
 export const DAY=1.15,SIM=0.5/24;
 export const stationName='Obera Post-Arcology';
 
-function flat([r,theta],tilt=0){
+export function flat([r,theta],tilt=0){
   // The disk stays on the wood. Bodies sit high enough that a tilted moon
   // or the asteroid's belly never crosses the tabletop.
   return new THREE.Vector3(r*Math.cos(theta),0.62+Math.sin(tilt)*r*0.22,r*Math.sin(theta));
 }
 
-function wire(parent,color,radius,sample){
+export function wire(parent,color,radius,sample){
   const pts=[];
   for(let i=0;i<96;i++)pts.push(sample(i/96));
   const curve=new THREE.CatmullRomCurve3(pts,true,'catmullrom',0.05);
@@ -29,9 +30,10 @@ function wire(parent,color,radius,sample){
     color,metalness:0.82,roughness:0.3,emissive:color,emissiveIntensity:0.22
   }));
   parent.add(mesh);
+  return mesh;
 }
 
-function sphere(parent,radius,color,basic){
+export function sphere(parent,radius,color,basic){
   const material=basic
     ? new THREE.MeshBasicMaterial({color})
     : new THREE.MeshStandardMaterial({color,roughness:0.55,metalness:0.08,emissive:color,emissiveIntensity:0.12});
@@ -44,23 +46,27 @@ function plate(){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=128;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#1c1612';ctx.fillRect(0,0,512,128);
-  ctx.strokeStyle='#c6a15a';ctx.lineWidth=8;ctx.strokeRect(10,10,492,108);
-  ctx.fillStyle='#f3e6c8';ctx.textAlign='center';ctx.font='600 46px Georgia, serif';
-  ctx.fillText('KEPLER-47',256,62);
-  ctx.fillStyle='#c6a15a';ctx.font='500 22px Georgia, serif';
-  ctx.fillText('ORRERY  ·  3 MARCH 2356',256,98);
   const map=new THREE.CanvasTexture(canvas);
+  function draw(title,line){
+    ctx.fillStyle='#1c1612';ctx.fillRect(0,0,512,128);
+    ctx.strokeStyle='#c6a15a';ctx.lineWidth=8;ctx.strokeRect(10,10,492,108);
+    ctx.fillStyle='#f3e6c8';ctx.textAlign='center';ctx.font='600 46px Georgia, serif';
+    ctx.fillText(title,256,62);
+    ctx.fillStyle='#c6a15a';ctx.font='500 22px Georgia, serif';
+    ctx.fillText(line,256,98,470);
+    map.needsUpdate=true;
+  }
+  draw('KEPLER-47','ORRERY  ·  3 MARCH 2356');
   map.colorSpace=THREE.SRGBColorSpace;
   const mesh=new THREE.Mesh(new THREE.BoxGeometry(0.72,0.18,0.02),new THREE.MeshBasicMaterial({map}));
   mesh.position.set(1.33,0.67,0);
   mesh.rotation.y=Math.PI/2;
-  return mesh;
+  return {mesh,draw};
 }
 
-function control(group,brass,z){
+function control(group,brass,z,x=1.13){
   const frame=new THREE.Mesh(new THREE.BoxGeometry(0.21,0.042,0.31),brass);
-  frame.position.set(1.13,0.81,z);
+  frame.position.set(x,0.81,z);
   group.add(frame);
   const canvas=document.createElement('canvas');
   canvas.width=256;canvas.height=160;
@@ -75,9 +81,27 @@ function control(group,brass,z){
     ctx.fillStyle=lit?'#60401d':'#251b14';ctx.fillRect(0,0,256,160);
     ctx.strokeStyle='#be9553';ctx.lineWidth=4;ctx.strokeRect(8,8,240,144);
     ctx.fillStyle='#ffe7bb';ctx.font='bold 46px "Segoe UI", sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,128,81);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(label,128,81,226);
     map.needsUpdate=true;
   }};
+}
+
+// a floating name over a body
+export function nameTag(parent,text,width=256){
+  const canvas=document.createElement('canvas');
+  canvas.width=width;canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  ctx.font='600 40px Georgia, serif';
+  ctx.fillStyle='#ffe7c2';
+  ctx.textAlign='center';
+  ctx.textBaseline='middle';
+  ctx.fillText(text,width/2,34);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false}));
+  sprite.scale.set(0.34*width/256,0.085,1);
+  parent.add(sprite);
+  return sprite;
 }
 
 export function orreryModel(){
@@ -93,26 +117,27 @@ export function orreryModel(){
     const leg=new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.05,0.7,6),mat.wood({color:0x4b3930,roughness:0.84}));
     leg.position.set(Math.cos(a)*1.05,0.35,Math.sin(a)*1.05);group.add(leg);
   }
-  group.add(plate());
-  const pause=control(group,brass,0.34),rate=control(group,brass,0),reset=control(group,brass,-0.34);
+  const front=plate();group.add(front.mesh);
+  const system=control(group,brass,0.51,1.05),pause=control(group,brass,0.17),rate=control(group,brass,-0.17),reset=control(group,brass,-0.51,1.05);
+  system.face.userData.orreryId='system';
   pause.face.userData.orreryId='pause';
   rate.face.userData.orreryId='speed';
   reset.face.userData.orreryId='reset';
   const lamp=new THREE.PointLight(0xffc27a,16,7,2);
   lamp.position.y=1.7;group.add(lamp);
   const cord=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.008,0.7,6),brass);
-  cord.position.y=2.15;group.add(cord);
+  cord.name='Orrery lamp cord';cord.position.y=2.15;group.add(cord);
   const shade=new THREE.Mesh(new THREE.ConeGeometry(0.26,0.18,16,1,true),new THREE.MeshStandardMaterial({
     color:0xf2bb66,emissive:0x9c4c16,emissiveIntensity:0.85,roughness:0.55,side:THREE.DoubleSide
   }));
-  shade.position.y=1.72;group.add(shade);
+  shade.name='Orrery lamp shade';shade.position.y=1.72;group.add(shade);
 
-  const model=new THREE.Group();
-  model.position.y=0.84;model.scale.setScalar(0.78);group.add(model);
+  const stage=new THREE.Group(),model=new THREE.Group();
+  stage.position.y=0.84;stage.scale.setScalar(0.78);group.add(stage);stage.add(model);
   const base=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.2,0.028,48),mat.metal({color:0x161311,roughness:0.55,metalness:0.4}));
-  base.position.y=-0.02;model.add(base);
+  base.position.y=-0.02;stage.add(base);
   const rim=new THREE.Mesh(new THREE.TorusGeometry(1.16,0.012,6,56),brass);
-  rim.rotation.x=Math.PI/2;rim.position.y=-0.004;model.add(rim);
+  rim.rotation.x=Math.PI/2;rim.position.y=-0.004;stage.add(rim);
 
   const [A,B]=STARS.map(star=>sphere(model,star.displayRadius,star.color,true));
   const planets=PLANETS.map(planet=>{
@@ -178,22 +203,7 @@ export function orreryModel(){
   const beltHit=new THREE.Mesh(new THREE.TorusGeometry((beltInner+beltOuter)/2,0.07,6,40),new THREE.MeshBasicMaterial({visible:false}));
   beltHit.rotation.x=Math.PI/2;beltHit.position.y=0.6;beltHit.userData.orreryId='belt';model.add(beltHit);
 
-  function tag(text,width=256){
-    const canvas=document.createElement('canvas');
-    canvas.width=width;canvas.height=64;
-    const ctx=canvas.getContext('2d');
-    ctx.font='600 40px Georgia, serif';
-    ctx.fillStyle='#ffe7c2';
-    ctx.textAlign='center';
-    ctx.textBaseline='middle';
-    ctx.fillText(text,width/2,34);
-    const map=new THREE.CanvasTexture(canvas);
-    map.colorSpace=THREE.SRGBColorSpace;
-    const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map,transparent:true,depthWrite:false}));
-    sprite.scale.set(0.34*width/256,0.085,1);
-    model.add(sprite);
-    return sprite;
-  }
+  const tag=(text,width)=>nameTag(model,text,width);
   const tags=[
     [A,tag('Mora'),0.1],
     [B,tag('Osi'),0.08],
@@ -205,7 +215,7 @@ export function orreryModel(){
   ];
   for(const moon of moons)tags.push([moon.mesh,tag(moon.name),0.05]);
 
-  const picks=[pause.face,rate.face,reset.face];
+  const picks=[system.face,pause.face,rate.face,reset.face];
   function mark(mesh,id,radius){
     const hit=new THREE.Mesh(new THREE.SphereGeometry(radius,8,6),new THREE.MeshBasicMaterial({visible:false}));
     hit.userData.orreryId=id;
@@ -223,7 +233,7 @@ export function orreryModel(){
   const local=new THREE.Vector3();
 
   const origin=new THREE.Vector3();
-  group.userData.parts={controls:{pause,rate,reset},picks,foci,reaches,names};
+  group.userData.parts={controls:{system,pause,rate,reset},plate:front,stage,system:model,picks,foci,reaches,names};
   group.userData.pose=time=>{
     const t=time*DAY*SIM;
     const [primary,secondary]=binaryPolar(t);

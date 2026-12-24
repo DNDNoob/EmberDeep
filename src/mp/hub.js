@@ -1,6 +1,7 @@
 // The lobby hall: where friends stand and the shared terminal.
 // Wire format and rules: docs/multiplayer.md. Everything from game.js arrives through ctx (MP_CTX in game.js).
 import {isBunkPosition} from '../bunk-room.js';
+import {isWingPosition} from '../lobby-plan.js';
 import {normalizeAppearance} from '../player-appearance.js';
 import {defineMessages} from './registry.js';
 
@@ -10,7 +11,7 @@ defineMessages('hub',{
     const a=m.a;
     if(!Array.isArray(a)||a.length!==4||!a.every(Number.isFinite))return;
     const [x,y,z,yaw]=a;
-    if(Math.abs(x)>21&&!isBunkPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
+    if(Math.abs(x)>21&&!isBunkPosition(x,z)&&!isWingPosition(x,z)||y< -10000||y>3||z< -34||z>16||Math.abs(yaw)>1e4)return;
     const station=['settings','guide','news','sysai','lift','fabrication'].includes(m.station)?m.station:null;
     let ride=null;
     if(m.ride&&sharedLift.trip&&m.ride===sharedLift.trip.id){

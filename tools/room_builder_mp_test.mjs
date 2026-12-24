@@ -42,9 +42,9 @@ try{
   const B=await open('&room='+code);
   await until('Connection',g=>g.hub.lobbyReady&&g.MP.peers.size===1&&(g.MP.host||g.MP.hostId));
   const idA=await A.evaluate(()=>__game.MP.id),idB=await B.evaluate(()=>__game.MP.id);
-  const door=[-16.4,-3.6,-Math.PI/2,0.05],at=[-18.5,-3.35,-Math.PI/2,0];
+  const door=[-26.65,-6.1,0,0.05],at=[-26.9,-8.2,0,0];
   const place=(p,a)=>p.evaluate(a=>{__game.hub.place(...a);tick(2)},a);
-  await place(A,[-18.9,-4.4,-Math.PI/2,0.05]);await place(B,door);
+  await place(A,[-25.85,-8.6,0,0.05]);await place(B,door);
   const shot=async(p,name)=>{if(!shots)return;await p.bringToFront();await p.evaluate(()=>{__game.hub.update(1/60);__game.hubRender()});await sleep(250);await p.screenshot({path:`${shots}/${name}.png`})};
 
   // A asks for a room
@@ -53,7 +53,7 @@ try{
   check(await until('B sees the build',g=>g.roomBuilder.state==='building'&&g.roomBuilder.progress>0.2&&g.roomBuilder.progress<0.9),'B\'s door shows the build in progress');
   const mid=await B.evaluate(()=>({mine:__game.roomBuilder.mine,text:__game.roomBuilder.text,state:__game.roomBuilder.state,p:__game.roomBuilder.progress,hasBuild:!!__game.roomBuilder.build,door:__game.hub.roomDoorPose().state}));
   check(mid.mine===false&&mid.text===text&&mid.hasBuild&&mid.door==='building','B is a follower holding its own copy of A\'s request ('+JSON.stringify(mid)+')');
-  await place(B,[-15.2,-5.4,-Math.PI/2,0.05]);await shot(B,'mp-door-peer');await place(B,door);
+  await place(B,[-24.9,-5.1,0,0.05]);await shot(B,'mp-door-peer');await place(B,door);
   // B asks while A builds: refused
   await B.evaluate(()=>{document.getElementById('rbInput').value='a neon space station';document.getElementById('rbForm').requestSubmit()});
   check(await B.evaluate(()=>__game.roomBuilder.text)===text&&/still building/.test(await B.evaluate(()=>document.getElementById('rbLog').textContent)),'B asking mid-build gets the polite refusal');
@@ -109,7 +109,7 @@ try{
   check(keptOwn.every(s=>s==='ready'),'the door is still ready for either to go back in');
 
   // a new request after ready replaces the room for both; B enters before its copy is complete and it is finished behind the loading screen
-  await A.evaluate(()=>{__game.hub.place(-18.9,-4.4,-Math.PI/2,0.05);__game.openStation('roombuilder');document.getElementById('rbInput').value='an icy cave with crystals';document.getElementById('rbForm').requestSubmit()});
+  await A.evaluate(()=>{__game.hub.place(-25.85,-8.6,0,0.05);__game.openStation('roombuilder');document.getElementById('rbInput').value='an icy cave with crystals';document.getElementById('rbForm').requestSubmit()});
   check(await until('B follows the new room',g=>g.roomBuilder.text==='an icy cave with crystals'),'a request after ready replaces the door for B');
   check(await until('B ready',g=>g.roomBuilder.state==='ready',900),'ready again on both');
   await place(B,at);
@@ -118,7 +118,7 @@ try{
   check(await until('B inside the ice cave',g=>g.state==='room'&&g.ROOMS.active&&!g.loading,600,[B]),'B walks into the replaced room (its copy was '+(gap.done?'already finished':'finished behind the loading screen')+')');
   check(await B.evaluate(()=>__game.roomBuilder.spec.theme)==='ice','B is in the new room');
   // a third request while B is inside the ice cave: the door moves on, B's room stays whole until B leaves
-  await A.evaluate(()=>{__game.hub.place(-18.9,-4.4,-Math.PI/2,0.05);__game.openStation('roombuilder');document.getElementById('rbInput').value='a neon space station';document.getElementById('rbForm').requestSubmit()});
+  await A.evaluate(()=>{__game.hub.place(-25.85,-8.6,0,0.05);__game.openStation('roombuilder');document.getElementById('rbInput').value='a neon space station';document.getElementById('rbForm').requestSubmit()});
   check(await until('door moved on',g=>g.roomBuilder.text==='a neon space station'&&g.roomBuilder.state==='building',900,[A]),'A replaces the door again');
   // the door does not hear B while B is inside (it is not in the lobby), so B's copy is simply left alone; B catches up on leaving
   const during=await B.evaluate(()=>{for(let i=0;i<10;i++)tick(2);__game.ROOMS.render();return {active:__game.ROOMS.active,state:__game.state,theme:__game.roomBuilder.spec.theme}});
