@@ -1,5 +1,5 @@
 // The visit to Aritor: arriving through the Door Between, walking, the Tryst dial and the date, sounds, the Mob Archive, and the way back.
-// What the townspeople make of the player is people/society.js, wired in here.
+// What the townspeople make of the player is people/society.js and what they sell is trade/trade.js, both wired in here.
 // The city itself is city.js; where one may stand is walk.js.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
@@ -17,6 +17,7 @@ import {createEvents} from './events/index.js';
 import {createCurios} from './events/curios.js';
 import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
+import {createTrade,validSalt,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {skyState} from './hours.js';
@@ -43,7 +44,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const quality=o.low?'low':o.ao?'high':'medium';
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
-  let events=null,society=null,curios=null,curioStage=null,zoom=1,sharedEv=null;
+  let events=null,society=null,trade=null,curios=null,curioStage=null,zoom=1,sharedEv=null,sharedSalt=null;
   let air=null,ride=null,sharedDragon=null,sight3=null;   // the metal dragon (dragon-ride.js) and the camera behind it
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
@@ -81,7 +82,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // street events and curiosities (events/): the city's own people and material, the room's event messages for the party
     const snd=(n,q)=>o.snd(n,q),stageOf={scene:W.scene,shadowScene:W.shadowScene,materials:C.materials};
     events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m),onDeed:d=>society?.deed(d),onStart:(id,x,z)=>society?.news(id,x,z)});if(sharedEv)events.shared(sharedEv);
-    if(!A.watching)society=townsfolk(P,snd);
+    if(!A.watching){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt})}
     curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});
     air.boats=()=>C.places.afloat();
     ride=createDragonRide({P,walk,air,o,walker,last,...stageOf,...C.materials,snd,send:m=>o.roomEvent?.('dragon',m),cut:()=>C?.W.post.cut()});if(sharedDragon)ride.shared(sharedDragon);
@@ -104,6 +105,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:o.load?.('face',null)}),
       put:(x,z,yaw)=>put(x,z,yaw,0),posters:createPosters({P,materials:C.materials,scene:C.W.scene})});
   }
+  // the market: the player's own purse and goods, one market for the whole party (the first one's salt)
+  function market(P,snd){
+    return createTrade({P,life:C.life,saved:o.load?.(TRADE_KEY,null),save:v=>{if(!A.watching)o.save?.(TRADE_KEY,v)},salt:sharedSalt,
+      say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),
+      standing:()=>society.factor,willTrade:()=>society.trades(),learn:(n,at)=>society.hear(n,at),materials:C.materials,scene:C.W.scene});
+  }
+  const salted=n=>{if(validSalt(n)){sharedSalt=n;trade?.setSalt(n)}};
   S.ready.catch(e=>{console.error('Aritor could not be built',e);if(!gone&&entered)finish({k:'leave',why:'aritor'})});
   S.renderFrame=(w,h)=>{if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
 
@@ -168,15 +176,16 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const aloft=()=>!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
-  S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!society?.aimed);
+  S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!trade?.aimed||!!society?.aimed);
   const street=(dt,input,press)=>{
     const b=walker.b,taken=atDoor()||atDial()||ride.riding||ride.near(S.yaw),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
     const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken);curious=seen.aimed;if(seen.used)me.press=false;
-    const used=me.press,hour=skyState(S.step).hour;
+    const used=me.press,sky=skyState(S.step),hour=sky.hour;
     events.update(dt,me,hour);
-    // the townsfolk get the press only when the door, the dial, a curio and the street event have no use for it
-    const busy=taken||seen.aimed||events.aimed||events.used;
-    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy,crouch:(b.crouchBlend||0)>0.5},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy});
+    // the price slates, then the townsfolk, get the press only when the door, the dial, a curio and the street event have no use for it
+    const busy=taken||seen.aimed||events.aimed||events.used,crouch=(b.crouchBlend||0)>0.5;
+    trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy,crouch},{day:Math.floor(sky.t),title:sky.title,hour,watching:A.watching,busy,aloft:aloft()||!!leaving});
+    society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!trade?.used,crouch},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:busy||!!trade?.aimed});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
   };
@@ -215,8 +224,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const label=A.watching?A.label||'':leaving?'':ride.label;o.hud(A.watching||label?'<small>'+label+'</small>':'');
   };
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
-  S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id)};
-  S.partyApply=q=>{if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt)};
+  S.partyApply=q=>{salted(q?.market);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED,dr:ride?.snap()||undefined});
   // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
   S.placeCamera=cam=>{if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
@@ -224,7 +233,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.peerShown=(id,avatar)=>{ride?.seatPeer(id,avatar);return true};
   S.poseAvatar=(avatar,id)=>ride?.poseAvatar(avatar,id);
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true);ride?.apply(q.dr)};
-  S.test={event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},get society(){return society},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ring(){return ring},met};
-  onClear(()=>{gone=true;rush=false;hush();events?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  S.test={event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},get society(){return society},get trade(){return trade},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ring(){return ring},met};
+  onClear(()=>{gone=true;rush=false;hush();events?.dispose();trade?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=trade=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

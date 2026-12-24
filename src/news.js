@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'Market day',body:'Prices in the markets of the great city on the lake now move with the seasons and the news of the day. Look for the chalk slates, and buy with care.'},
   {date:'2026-12-24',title:'More names to learn',body:'The great city on the lake has more people worth stopping for, from the quayside to the quiet corners where folk in bright robes linger. Say hello, and see what they are talking about.'},
   {date:'2026-12-24',title:'Room to breathe in the lobby',body:'The lobby has a new west hall beside the bunk room. The Fabricator and the Room Builder now share a workshop there, and the trophies and the Creature Pen have rooms of their own. Props you placed have moved along with the Fabricator. The orrery has a new corner by the Door Archive, with a panel that keeps the date, and a button on its table brings up a second star system, Agravosk. Lost? There is a map on the wall by the hall.'},
   {date:'2026-12-24',title:'Somebody lives here',body:'The houses of the great city on the lake are now proper homes, room after room, and no two households live quite alike. Step softly after dark, some people are asleep.'},

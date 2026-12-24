@@ -235,6 +235,11 @@ trail). Walk up to it to climb on; it stays wherever it is set down, and a new v
 
 `node tools/aritor_flight_test.mjs` finds it, flies it at random over the town, lands it, walks a roof and plays the party's two sides.
 
+## The market (`src/aritor/trade/`)
+
+Prices move with seasons, wars and shortages; goods are bought and sold at chalk slates by every stall and shop counter, and each market
+square has a price board. See `docs/aritor-trade.md`.
+
 ## Gossip and reputation (`src/aritor/people/`)
 
 The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
