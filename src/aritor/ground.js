@@ -19,7 +19,7 @@ export const HGT=`uniform sampler2D uHeight;
 float groundH(vec2 p){vec2 u=(p-${V4}.xy)/${V4}.z+0.5;return any(greaterThan(abs(u-0.5),vec2(0.4999)))?${SEA}.0:textureLod(uHeight,u,0.0).r;}`;
 // faddras light pooled on the ground, for anything standing on it (needs HGT, uGlowT, uGlowK, uLampCol): add albedo*glowAt(p) to the color
 export const GLOW_GLSL=`uniform sampler2D uGlowT;uniform float uGlowK;
-vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return uLampCol*uGlowK*g*(0.55+0.45*g)*9.0*exp(-max(p.y-groundH(p.xz),0.0)/3.5);}`;
+vec3 glowAt(vec3 p){if(uGlowK<0.001)return vec3(0.0);vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;float g=textureLod(uGlowT,u,0.0).r;return mix(uLampCol,vec3(1.0,0.50,0.15),0.45)*uGlowK*g*(0.2+0.8*g)*8.5*exp(-max(p.y-groundH(p.xz),0.0)/3.2);}`;
 
 const westOfWall=(x,z)=>{for(let i=1;i<WALL.length;i++){const [ax,az]=WALL[i-1],[bx,bz]=WALL[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return x<ax+(bx-ax)*(z-az)/(bz-az||1)-14}return x<WALL[WALL.length-1][0]-14&&z>WALL[WALL.length-1][1]};
 
