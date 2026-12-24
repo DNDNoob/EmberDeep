@@ -44,6 +44,9 @@ export function createWalk(P){
     const lim=(s.w+s.d)*0.5+R;if(dx>lim||dx<-lim||dz>lim||dz<-lim)return false;
     const co=Math.cos(s.yaw),si=Math.sin(s.yaw),lx=dx*co-dz*si,lz=dx*si+dz*co,px=s.w/2+R-Math.abs(lx),pz=s.d/2+R-Math.abs(lz);
     if(px<=0||pz<=0)return false;
+    // corners are round, so a walker who clips the end of a wall slides round it and does not stick on it
+    const cx=R-px,cz=R-pz;
+    if(cx>0&&cz>0){const q=cx*cx+cz*cz;if(q>=R*R)return false;const l=Math.sqrt(q),m=(R-l)/l,ex=(lx<0?-cx:cx)*m,ez=(lz<0?-cz:cz)*m;out[0]=ex*co+ez*si;out[1]=-ex*si+ez*co;return true}
     const ex=px<pz?(lx<0?-px:px):0,ez=px<pz?0:(lz<0?-pz:pz);out[0]=ex*co+ez*si;out[1]=-ex*si+ez*co;return true;
   };
   const blocked=(x,z,foot=ground(x,z),R=RADIUS-0.02)=>{let hit=false;near(x,z,s=>{if(!hit&&push(s,x,z,foot,R))hit=true});return hit};

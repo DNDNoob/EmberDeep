@@ -5,9 +5,13 @@ import {clamp,lerp,smoothstep,TAU} from '../lib/math.js';
 import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
 import * as M from './map.js';
 import {layoutGardens} from './gardens.js';
+import * as T_ from './town.js';
+
+export {districtAt} from './town.js';
+import {layoutStores,storeQueries,storeTop} from './stores.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
-export const FLAG={shop:1,flat:2};
+export const FLAG={shop:1,flat:2,store:8,stair:16};
 export const TREE=6,TREE_KINDS=['broad','pine','cypress','olive','bush'];
 const X0=WORLD.x0,Z0=WORLD.z0,END=WORLD.size;
 const OM=2*N,OC=2;     // the occupancy raster: 2 m
@@ -278,6 +282,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     await tick(.31)}
   stampLine(elbow,M.ELBOW.w/2+.3,STREET);
 
+  const eye=heightAt(door.x,door.z)+1.45,aim=pl.palace.y+5,spread=200/sL;
+  const alongOf=(x,z)=>((x-door.x)*sdx+(z-door.z)*sdz)/sL,latOf=(x,z)=>Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;
+  const over=(x,z,r=0)=>{const a=alongOf(x,z);if(a<-10||a>sL-250)return Infinity;
+    return latOf(x,z)-r>13+Math.max(0,a)*(spread+.003)?Infinity:eye+(aim-eye)*Math.max(0,a)/sL};
   /* --- reserved ground --- */
   const reserve=(o,w,d,pad,bit=KEEP)=>nearRect(OM,OC,o,w,d,pad,k=>occ[k]|=bit);
   for(const p of P.places){
@@ -307,14 +315,31 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const y=Math.max(1.9,heightAt(o.x,o.z));flatten(o,size,size,16,y);reserve(o,size,size,0,KEEP|PLAZA);
     const p=place(kind,o,{y,yaw:o.yaw,w:size,d:size});squares.push(p);return p;
   };
+  {
+    const roadNear=(x,z,max)=>{let best=null,bd=max;for(const r of roads){if(r.id==='west')continue;const P_=r.pts;for(let i=1;i<P_.length;i++){const a=P_[i-1],b=P_[i];if(Math.abs(a[0]-x)>max+40||Math.abs(a[1]-z)>max+40)continue;
+        const [d,t]=segDist(x,z,a[0],a[1],b[0],b[1]);if(d<bd){bd=d;best={x:lerp(a[0],b[0],t),z:lerp(a[1],b[1],t),dist:d,hw:r.hw[i]}}}}return best};
+    // free ground, off every road, on a slope that will take a level square. `but`: a square this one may touch
+    const freeAt=(o,but)=>{let ok=true,lo=1e9,hi=-1e9;
+      for(let a=-2;a<=2&&ok;a++)for(let b=-2;b<=2;b++){const [x,z]=toWorld(o,a*o.w/4,b*o.d/4),h=heightAt(x,z);if(shoreAt(x,z)<14){ok=false;break}lo=Math.min(lo,h);hi=Math.max(hi,h)}
+      if(!ok||hi-lo>2.6)return false;
+      const c=but&&Math.cos(but.yaw),sn=but&&Math.sin(but.yaw);
+      nearRect(OM,OC,o,o.w,o.d,1,k=>{if(!(occ[k]&(WET|ROAD|KEEP|STREAM|WOODS|OUT|STREET)))return;
+        if(but&&!(occ[k]&(WET|ROAD|OUT))){const dx=X0+(k%OM+.5)*OC-but.x,dz=Z0+((k/OM|0)+.5)*OC-but.z;if(Math.abs(dx*c-dz*sn)<but.w/2+3&&Math.abs(dx*sn+dz*c)<but.d/2+3)return}ok=false});
+      return ok&&over(o.x,o.z,Math.hypot(o.w,o.d)/2)===Infinity};
+    // level it (the main roads keep their own grade) and hold it: cobbled, never built on
+    const take=(o,blend,paved,level)=>{const y=level??Math.max(1.9,heightAt(o.x,o.z));
+      nearRect(N,CELL,o,o.w,o.d,blend,(k,q)=>{if(shore[k]>0&&road[2*k]<240)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
+      reserve(o,o.w,o.d,0,paved?KEEP|STREET:KEEP);return y};
+    P.markets=[...P.places].filter(p=>p.id==='market').map(p=>({x:p.x,z:p.z,y:p.y,yaw:p.yaw,w:p.w,d:p.d,trade:p.kind==='fish'?'fish':'food',district:p.kind==='fish'?'harbor':'gate'}));
+    P.markets.push(...T_.reserveTown({seed,rand:mulberry32(seed+4177),free:freeAt,roadNear,take,place}));
+  }
   for(const b of M.BELLS)smallSquare(b,17,'belltower');
   M.WELLS.forEach((w,i)=>smallSquare(w,15,i%3===2?'fountain':'well'));
   await tick(.33);
 
   /* --- neighborhoods: each has its own street grid, turned along the slope --- */
   const hoods=[];
-  const kindAt=(x,z)=>{const wx=x+(noise(x,z,260,11)-.5)*150,wz=z+(noise(x,z,260,12)-.5)*150;let best=1e18,kind='common';
-    for(const s of M.DISTRICT_SEEDS){const d=(wx-s.x)**2+(wz-s.z)**2;if(d<best){best=d;kind=s.kind}}return kind};
+  const kindAt=(x,z)=>T_.districtAt(seed,x,z);
   {
     const BIN=256,bins=new Map(),key=(x,z)=>Math.floor(x/BIN)*4096+Math.floor(z/BIN);
     const tooNear=(x,z,r)=>{for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)for(const h of bins.get(key(x+a*BIN,z+b*BIN))||[])if((h.x-x)**2+(h.z-z)**2<Math.min(r,KINDS[h.kind].apart)**2)return true;return false};
@@ -418,10 +443,6 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // the view of the palace: a green mall opens from the door, as wide at every distance as the palace's 400 m looks from there,
   // and nothing in it may stand up in front of the walls. `over(x,z,r)` is how high a thing of radius r may reach there (Infinity
   // outside the opening); the trees add their own noise to r, so the edge of the woods stays ragged
-  const eye=heightAt(door.x,door.z)+1.45,aim=pl.palace.y+5,spread=200/sL;
-  const alongOf=(x,z)=>((x-door.x)*sdx+(z-door.z)*sdz)/sL,latOf=(x,z)=>Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;
-  const over=(x,z,r=0)=>{const a=alongOf(x,z);if(a<-10||a>sL-250)return Infinity;
-    return latOf(x,z)-r>13+Math.max(0,a)*(spread+.003)?Infinity:eye+(aim-eye)*Math.max(0,a)/sL};
   const addLot=(x,z,w,d,yaw,floors,style,dist,flags)=>{
     const c=Math.cos(yaw),s=Math.sin(yaw),box={x,z,hw:w/2,hd:d/2,c,s};if(!free(box))return false;
     let lo=1e9,hi=-1e9;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[0,0]]){const h=heightAt(x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c);if(h<lo)lo=h;if(h>hi)hi=h}
@@ -443,7 +464,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       if(main&&kind!=='slum'&&kind!=='old'){w=Math.max(w,11);d=Math.max(d,12)}
       for(let go=0;go<3&&!placed;go++,w*=.78,d*=.82){
         if(w<5.2)w=5.2;if(d<6)d=6;if(s+w>L+3)continue;
-        const p=at(s+w/2),nx=-p[3]*side,nz=p[2]*side,off=hwNow+set+d/2,x=p[0]+nx*off,z=p[1]+nz*off,yaw=Math.atan2(nx,nz),c=Math.cos(yaw),sn=Math.sin(yaw);
+        // no house quite flush with its neighbor: some stand back behind a little yard, the old ones lean a touch
+        const loose=main?0:kind==='villa'||kind==='south'?3.5:kind==='old'||kind==='slum'?1.6:2.4,back=!main&&rand()<.3?ra(.3,loose):rand()*.25;
+        const p=at(s+w/2),nx=-p[3]*side,nz=p[2]*side,off=hwNow+set+back+d/2,x=p[0]+nx*off,z=p[1]+nz*off,yaw=Math.atan2(nx,nz)+(main?0:(rand()-.5)*(kind==='old'||kind==='slum'?.09:.03)),c=Math.cos(yaw),sn=Math.sin(yaw);
         if(x<X0+40||z<Z0+40||x>X0+END-40||z>Z0+END-40||!fits(x,z,w,d,c,sn))continue;
         let style=0,r=rand();for(let i=0;i<T.styles.length;i+=2)if(r<=T.styles[i+1]){style=T.styles[i];break}
         let floors=floorsAt(x,z,T,kind);
@@ -452,11 +475,13 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
         if(main&&(kind==='market'||kind==='arena')&&rand()<.08)style=2;
         const flags=(main||(kind==='market'&&rand()<.35)?FLAG.shop:0)|(style===2||style===4||style===6||rand()<.3?FLAG.flat:0);
         placed=addLot(x,z,w,d,yaw,floors,style,KIND_NAMES.indexOf(kind),flags);
+        if(placed&&back>1.2)corners.push([x-nx*(d/2+back*.5)+nz*(w/2-.9),z-nz*(d/2+back*.5)-nx*(w/2-.9),kind]);
       }
       // next door: the wall is shared; now and then a passage or a yard
-      if(placed){s+=w/.78+(rand()<T.gap?ra(3,11):.08)}else s+=2.5;
+      if(placed){const gap=rand()<T.gap+.035?ra(3,11):.08;if(gap>5){const q=at(s+w/.78+gap/2);corners.push([q[0]-q[3]*side*(hwNow+set+3.5),q[1]+q[2]*side*(hwNow+set+3.5),kind,true])}s+=w/.78+gap}else s+=2.5;
     }
   };
+  const corners=[];   // odd corners left by setbacks and gaps: trees, gardens, a ruin
   const pace=(i,p)=>(i&31)===31?tick(p):null;
   for(const r of roads){if(r.id==='west')continue;for(const side of [1,-1])front(r.pts,r.hw,side,{main:true,set:1});await tick(.5)}
   for(const side of [1,-1])front(elbow,M.ELBOW.w/2,side,{set:.5});
@@ -737,9 +762,6 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(const p of P.places){
     if(p.id==='well'||p.id==='fountain'){prop(p.id,p.x,p.z,p.yaw);post(p.x,p.z,p.id==='well'?1.5:2.6,1.4);scatter(p,['bench','bench','barrel','stall'],3)}
     else if(p.id==='belltower')scatter(p,['bench','barrel'],2,1.5);
-    else if(p.id==='market'){prop('fountain',p.x,p.z,p.yaw);post(p.x,p.z,2.6,1.4);
-      for(let a=-p.w/2+6;a<p.w/2-5;a+=8)for(let b=-p.d/2+6;b<p.d/2-5;b+=9){const [x,z]=toWorld(p,a,b);if(Math.hypot(x-p.x,z-p.z)<7)continue;prop('stall',x,z,p.yaw+(b<0?Math.PI:0));post(x,z,1.3,2.4)}
-      scatter(p,p.kind==='fish'?['barrel','crate','cart','barrel']:['cart','crate','barrel','bench'],16)}
     else if(p.id==='square'){
       scatter(p,['bench','bench','stall','banner'],26,4);
       // beds and flags, little fountains in the four quarters, vendors' carts, birds off the lake, people talking
@@ -802,6 +824,32 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let n=0,got=0;got<9&&n<600;n++){const x=door.x+ra(-20,18),z=door.z+ra(-10,9),d=Math.hypot(x-door.x,z-door.z);if(d<7||d>22||shoreAt(x,z)<0||Math.hypot(x-door.x-5.6,z-door.z-2.2)<3||Math.abs(x-door.x)<3&&z>door.z)continue;got++;rock(x,z,ra(.2,.9))}
   }
 
+  /* --- the town: markets, stores, guards and the small work of the streets --- */
+  {
+    const tr=mulberry32(seed+90210),paved=(x,z)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!(occ[o]&(ROAD|STREET|PLAZA))&&!built[o]};
+    const spot=(act,x,z,tx,tz,who)=>{const d=P.decks,p=prop('spot',x,z,Math.atan2(x-tx,z-tz),{act,who});if(!p)return;
+      for(const k of d){const dx=x-k.x,dz=z-k.z,c=Math.cos(k.yaw),s=Math.sin(k.yaw),lx=dx*c-dz*s,lz=dx*s+dz*c;if(Math.abs(lx)<=k.w/2&&Math.abs(lz)<=k.d/2)p.y=Math.max(p.y,lerp(k.y0,k.y1,lz/k.d+.5))}return p};
+    for(const [x,z,kind,gap] of corners){const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);if(built[o]||occ[o]&(WET|ROAD|STREAM|PLAZA))continue;
+      const r=rand();if(gap&&r<.22){prop('mark',x,z,rand()*TAU,{mark:'ruin'})}else if(r<(gap?.55:.16))tree(x,z,ra(.45,.75),['olive','cypress','broad','bush'][rand()*4|0])}
+    P.trees=Float32Array.from(trees);
+    P.stores=T_.chooseStores({seed,lots:P.lots,LOT,KIND_NAMES,markets:P.markets,heightAt,paved,flag:FLAG.store,shopFlag:FLAG.shop,topOf:storeTop});
+    T_.layMarkets({rand:tr,markets:P.markets,prop,post,spot});
+    T_.postSpots({rand:tr,places:P.places,props,lots:P.lots,LOT,KIND_NAMES,flag:FLAG.store,spot,prop,post,paved,pal,lib:P.places.find(p=>p.id==='library')});
+    const clearAt=(x,z)=>!built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)];
+    T_.gateways({seed,roads:P.roads,prop,post,clearAt:(x,z)=>!(occ[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]&(WET|STREAM))&&!P.decks.some(d=>Math.hypot(d.x-x,d.z-z)<d.d/2+4)});
+    P.beats=T_.beats({markets:P.markets,square:P.places.find(p=>p.id==='square'),ring:P.ring,pal,clearAt});
+    // nothing left lying across a store's door
+    for(const s of P.stores){const [x,z]=toWorld(s,0,-s.d/2-1.4);for(const c of new Set([s.chunk,chunkAt(x,z)]))props[c]=props[c].filter(p=>p.kind==='spot'||p.kind==='gateway'||Math.hypot(p.x-x,p.z-z)>2.4)}
+    // outside stairs on some older houses
+    for(let i=0;i<lots.length;i++){const L_=P.lots,o=i*LOT,kind=KIND_NAMES[L_[o+9]],w=L_[o+3],d=L_[o+4],seed_=L_[o+8];
+      if(L_[o+11]&(FLAG.shop|FLAG.store)||w<8||!(kind==='old'||kind==='slum'||kind==='south'||kind==='villa'||kind==='harbor')||tr()>.09)continue;
+      const side=(seed_*61.7)%1<.5?-1:1,at={x:L_[o],z:L_[o+1],yaw:L_[o+5]},[x,z]=toWorld(at,-side*(w/2-.15-w*.21),-d/2-.36);if(!paved(x,z))continue;
+      L_[o+11]|=FLAG.stair;P.solids.push({x,z,yaw:at.yaw,w:w*.42+.3,d:.72,top:L_[o+2]+4.5})}
+    const L=layoutStores(P.stores,{heightAt});
+    P.solids.push(...L.solids);P.decks.push(...L.decks);
+    for(const q of L.spots){const c=chunkAt(q.x,q.z);if(c>=0)props[c].push(q)}
+  }
+
   /* --- farm islands and boat loops --- */
   {
     const open=(x,z,r)=>{if(Math.abs(x-X0-END/2)>END/2-r||Math.abs(z-Z0-END/2)>END/2-r)return false;return shoreAt(x,z)<-(r+70)};
@@ -829,6 +877,7 @@ export function planQueries(P){
   P.shoreAt=(x,z)=>bilinear(shore,x,z);
   P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
   P.place=id=>P.places.find(p=>p.id===id);
+  P.districtAt=(x,z)=>T_.districtAt(P.seed,x,z);
   P.lotsIn=c=>{const [start,count]=P.lotsOf[c]||[0,0];return P.lots.subarray(start*LOT,(start+count)*LOT)};
 
   // oriented boxes and posts, filed under every chunk they touch
@@ -838,7 +887,7 @@ export function planQueries(P){
   };
   const box=(x,z,yaw,w,d,top)=>file(byChunk,{x,z,yaw,w,d,top},Math.hypot(w,d)/2);
   const L=P.lots;
-  for(let i=0;i<L.length;i+=LOT)box(L[i],L[i+1],L[i+5],L[i+3],L[i+4],L[i+2]+L[i+6]*3.2+2);
+  for(let i=0;i<L.length;i+=LOT)if(!(L[i+11]&FLAG.store))box(L[i],L[i+1],L[i+5],L[i+3],L[i+4],L[i+2]+L[i+6]*3.2+2);
   for(const s of P.solids)file(byChunk,s,s.r??Math.hypot(s.w,s.d)/2);
   const T=P.trees;
   for(let i=0;i<T.length;i+=TREE)if(T[i+4]!==4)file(byChunk,{x:T[i],z:T[i+2],r:.35*T[i+3],top:T[i+1]+5*T[i+3]},1);
@@ -859,6 +908,7 @@ export function planQueries(P){
     for(const s of [-1,1]){const [x,wz]=toWorld(p,s*at,z??-p.d/2-7);box(x,wz,p.yaw,w,d,p.y+6)}
   }
   P.solidsOf=c=>byChunk.get(c)||[];
+  storeQueries(P);
 
   const decks=new Map();for(const d of P.decks)file(decks,d,Math.hypot(d.w,d.d)/2);
   // the top of the highest deck under (x,z), or null

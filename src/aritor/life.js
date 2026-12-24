@@ -1,31 +1,55 @@
-// The silent people and the animals of Aritor, only round the player: walkers on the main roads and in the streets, people at stalls and on
-// benches, guards, bruskav drawing carts, padayipms on lamp posts and roofs, tidewalkers along the north beach's tide line. Every kind is one
+// The silent people and the animals of Aritor, only round the player: walkers with somewhere to go (a stall, a bench, into a shop or tavern),
+// some in company, people at work on the plan's 'spot' props, guards on their beats and at their posts, bruskav drawing carts, padayipms on lamp posts and roofs, tidewalkers along the north beach's tide line. Every kind is one
 // instanced draw of its rigid parts, posed in the vertex shader from a baked animation (material.js INST 3), so a frame only writes places.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),dispose(),stats}
 import * as THREE from 'three';
-import {citizenParts,lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
+import {citizenParts,CITIZEN_ROLES,lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import * as PROPS from '../assets/aritor-props.js';
 import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
 import {FLOOR,roofHeight} from './material.js';
 import {LOT,toWorld} from './plan.js';
+import {storePlan,storeToWorld} from './stores.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 
 /* ---------- the clips each kind is baked into: [name, frames, time of frame k, speed, state] ---------- */
 const stride=info=>6.6*info.pace;
-const CITIZEN=[['walk',24,(k,i)=>(k/24*TAU-i.phase+TAU*4)/stride(i),1,'walk'],['stand',40,k=>k*0.425,0,'idle'],['sit',8,k=>k*0.9,0,'sit'],['talk',48,k=>k/48*TAU/1.7,0,'talk']];
+// [name, frames, seconds a turn, speed, state]; the walking ones are timed by their stride instead
+const ACTS=[['stand',24,17,0,'idle'],['sit',4,3.6,0,'sit'],['talk',32,3.7,0,'talk'],['turn',13,0,0,'turn'],['run',12,0,1,'run'],['hammer',24,1.6,0,'hammer'],['sweep',16,2.62,0,'sweep'],
+  ['draw',16,3.31,0,'draw'],['drink',32,7,0,'drink'],['perform',16,1.57,0,'perform'],['watch',32,8,0,'watch'],['load',20,4.19,0,'load'],['mend',12,1.96,0,'mend'],['read',12,15.7,0,'read'],
+  ['lean',12,9,0,'lean'],['pray',16,11.4,0,'pray'],['keep',24,7.85,0,'keep'],['browse',24,10.5,0,'browse'],['guard',32,18,0,'guard']];
+const PERIOD=Object.fromEntries(ACTS.map(a=>[a[0],a[2]])),FRAMES=Object.fromEntries(ACTS.map(a=>[a[0],a[1]]));
+const walkClip=(name,n,state)=>[name,n,(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i),1,state];
+const CITIZEN=[walkClip('walk',20,'walk'),walkClip('lookL',16,'lookL'),walkClip('lookR',16,'lookR'),
+  ...ACTS.map(([name,n,T,v,state])=>[name,n,name==='turn'?k=>(k/(n-1)-0.5)*2.4:name==='run'?(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i):k=>k/n*T,v,state])];
 const BEAST={
   bruskav:[['walk',32,k=>k/32*TAU/5.2,1,'walk'],['stand',48,k=>k*0.35,0,'idle']],
   padayipm:[['sit',48,k=>k*0.3,0,'sit'],['glide',16,k=>k*TAU/7/16,1,'glide']],
   tidewalker:[['walk',16,k=>k/16*TAU/11,1,'walk'],['stand',32,k=>k*0.28,0,'idle']],
 };
 const layout=clips=>{const L={rows:0};for(const [name,n] of clips){L[name]=[L.rows,n];L.rows+=n}return L};
-// the eight kinds of person: who is met where is chosen from these
-const PEOPLE=[{role:'carter',sex:'m',seed:3},{role:'porter',sex:'m',seed:8},{role:'vendor',sex:'f',seed:5},{role:'farmhand',sex:'f',seed:12},{role:'noble',sex:'f',seed:2},{role:'priest',sex:'m',seed:7},{role:'scholar',sex:'f',seed:4},{role:'sercie',sex:'m',seed:9}];
-const CARTER=0,PORTER=1,VENDOR=2,FARM=3,NOBLE=4,PRIEST=5,SCHOLAR=6,GUARD=7;
-const MIX={common:[[CARTER,3],[PORTER,3],[VENDOR,3],[FARM,3],[PRIEST,.5],[SCHOLAR,.5],[GUARD,.4],[NOBLE,.3]],noble:[[NOBLE,6],[SCHOLAR,1],[PRIEST,1],[GUARD,1.5],[PORTER,1]],
-  college:[[SCHOLAR,6],[PRIEST,2],[FARM,1],[PORTER,1],[CARTER,1]],poor:[[PORTER,3],[FARM,3],[CARTER,2],[VENDOR,1]]};
+// every kind of person; who is met where is chosen by district and hour
+const KIND=Object.fromEntries(CITIZEN_ROLES.map((r,i)=>[r,i]));
+const PEOPLE=CITIZEN_ROLES.map((role,i)=>({role,seed:3+i*5+(role==='guard'?1:0),sex:{noble:'f',priest:'m',scholar:'f',sercie:'m',vendor:'f',farmhand:'f',carter:'m',porter:'m',sailor:'m',bard:'m',servant:'f',elder:'m',pauper:'m',keeper:'m'}[role]}));
+const GROUP=8;   // how many kinds one far batch holds
+const mixOf=o=>{const L=Object.entries(o).map(([k,w])=>[KIND[k],w]);L.sum=L.reduce((a,b)=>a+b[1],0);return L};
+const ANY={townsman:3,townswoman:3,carter:1,porter:1,waterbearer:1,farmhand:1,elder:1,servant:1,priest:.3,scholar:.3,sercie:.05};
+const MIX=Object.fromEntries(Object.entries({
+  common:ANY,old:{...ANY,elder:2},
+  gate:{townsman:3,townswoman:3,carter:3,porter:2,farmhand:2,vendor:1,elder:1},
+  market:{townswoman:4,townsman:3,vendor:2,farmhand:2,porter:2,servant:2,elder:1,waterbearer:1,noble:.4,priest:.3},
+  harbor:{sailor:6,porter:4,vendor:1,townswoman:1,pauper:1,carter:1},shipyard:{sailor:4,porter:3,smith:1,carter:1,townsman:1},
+  college:{scholar:8,priest:1,townsman:1,servant:1,noble:.3},noble:{noble:5,servant:3,scholar:1,priest:1,townsman:1},
+  palace:{priest:6,noble:2,servant:2,scholar:1,townswoman:1},
+  slum:{pauper:5,townswoman:2,porter:2,waterbearer:2,elder:1,carter:1},south:{pauper:3,townswoman:2,porter:2,farmhand:2,elder:1,carter:1},
+  smith:{smith:5,porter:2,carter:2,townsman:2,townswoman:1},villa:{noble:2,servant:3,farmhand:2,townswoman:2,elder:1},
+  arena:{townsman:3,townswoman:2,sailor:1,porter:2,vendor:1,bard:.3},
+}).map(([k,v])=>[k,mixOf(v)]));
+// how likely somebody is at a spot, by the hour (Sunset, Dusk, Night, Eclipse, Midday, Late afternoon)
+const BUSY={keep:[.8,.3,0,.6,1,1],browse:[.6,.25,.04,.35,.85,.75],hammer:[.8,.4,.08,.5,1,1],draw:[.6,.3,.08,.3,.8,.7],drink:[.8,1,1,.5,.35,.45],sweep:[.5,.2,0,.2,.7,.5],
+  play:[.7,.15,0,.3,1,.9],perform:[1,1,1,.5,.5,.8],watch:[.8,.9,.9,.4,.55,.7],load:[.7,.35,.1,.4,1,.9],mend:[.6,.3,.05,.4,1,.8],read:[.6,.25,.05,.3,.9,.8],
+  lean:[.7,.7,.45,.5,.5,.6],pray:[.8,.7,.3,.9,.35,.5]};
 
 // geometry of several part lists in one, each vertex knowing its part (and which list it came from)
 function weld(lists){
@@ -50,6 +74,7 @@ const still=g=>Object.assign([{geometry:g,pivot:[0,0,0],name:'all',parent:null}]
 export function createLife({P,materials,light,quality='high'}){
   const Q=QUALITY[quality]||QUALITY.high,R=quality==='low'?55:quality==='medium'?70:85,NEAR=quality==='low'?9:quality==='medium'?13:17,CROWD=Q.crowd;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='life';
+  const MAXP=CROWD+(quality==='low'?24:48),NEARCAP=quality==='low'?8:quality==='medium'?18:30;
   const rand=mulberry32(0x11fe),ra=(a,b)=>a+(b-a)*rand(),own=[],stats={draws:0,people:0};
 
   /* ---------- batches ---------- */
@@ -69,10 +94,15 @@ export function createLife({P,materials,light,quality='high'}){
     if(c){const n=c[1],w=((f%n)+n)%n,j=w|0;a=base+c[0]+j;b=base+c[0]+(j+1)%n;k=w-j}
     const A=B.A.array,V=B.B.array,o=i*4;A[o]=x;A[o+1]=y;A[o+2]=z;A[o+3]=yaw;V[o]=a;V[o+1]=b;V[o+2]=k;V[o+3]=scale;B.C.array[i]=tint;
   }
-  PEOPLE.forEach((who,i)=>jobs.push(()=>batch('near'+i,quality==='low'?4:8,[citizenParts({...who,lod:0})],CITIZEN,true)));
-  // one person a step (the sculpting is slow), then their batch
-  const far=[];for(const who of PEOPLE)jobs.push(()=>far.push(citizenParts({...who,lod:1})));
-  jobs.push(()=>batch('far',CROWD+24,far,CITIZEN,false));
+  // one person a step (the sculpting is slow), then their batch. Near bodies: the commonest before the visit, the rest a few frames apart
+  // during it (until then the far body stands in)
+  const later=[],FIRST=['townsman','townswoman','guard','lampguard','porter','vendor','keeper','smith'];
+  [...FIRST,...CITIZEN_ROLES.filter(r=>!FIRST.includes(r))].forEach((role,n)=>{const i=KIND[role];(n<FIRST.length?jobs:later).push(()=>batch('near'+i,quality==='low'?3:6,[citizenParts({...PEOPLE[i],lod:0})],CITIZEN,true))});
+  for(let g=0;g*GROUP<PEOPLE.length;g++){const list=[];for(const who of PEOPLE.slice(g*GROUP,(g+1)*GROUP))jobs.push(()=>list.push(citizenParts({...who,lod:1})));jobs.push(()=>batch('far'+g,MAXP,list,CITIZEN,false))}
+  // the light a guard's lantern lays on the ground
+  const pool=(()=>{const g=new THREE.CircleGeometry(2.6,20).rotateX(-Math.PI/2),pos=g.attributes.position,col=new Float32Array(pos.count*3);col.set([0.16,0.035,0.012]);g.setAttribute('color',new THREE.BufferAttribute(col,3));
+    const m=new THREE.MeshBasicMaterial({vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),mesh=new THREE.InstancedMesh(g,m,10);
+    mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;group.add(mesh);own.push(g,m);return mesh})(),PM=new THREE.Matrix4();
   jobs.push(()=>batch('bruskav0',3,[lifeParts('bruskav',{seed:1,lod:0})],BEAST.bruskav,true),()=>batch('bruskav1',8,[lifeParts('bruskav',{seed:1,lod:1})],BEAST.bruskav,false));
   for(const k of ['cart','carriage'])if(PROPS[k])jobs.push(()=>batch(k,8,[still(PROPS[k]({seed:2,lod:0}))],null,true));
   jobs.push(()=>batch('pady0',4,[lifeParts('padayipm',{seed:2,lod:0})],BEAST.padayipm,true),()=>batch('pady1',12,[lifeParts('padayipm',{seed:2,lod:1})],BEAST.padayipm,false));
@@ -112,78 +142,211 @@ export function createLife({P,materials,light,quality='high'}){
   }
   const near=[],nearRing=[];
 
-  const noble=[],kindAt=(x,z)=>{let best=1e18,kind='common';for(const s of DISTRICT_SEEDS){const d=(x-s.x)**2+(z-s.z)**2;if(d<best){best=d;kind=s.kind}}return kind};
-  function whoAt(x,z){
-    const k=kindAt(x,z),mix=MIX[k]||(k==='slum'||k==='south'||k==='harbor'||k==='shipyard'?MIX.poor:MIX.common);
-    let sum=0;for(const m of mix)sum+=m[1];let q=rand()*sum;for(const m of mix)if((q-=m[1])<0)return m[0];return mix[0][0];
-  }
+  const kindAt=(x,z)=>{if(P.districtAt)return P.districtAt(x,z);let best=1e18,kind='common';for(const s of DISTRICT_SEEDS){const d=(x-s.x)**2+(z-s.z)**2;if(d<best){best=d;kind=s.kind}}return kind};
+  const palace=P.place('palace'),markets=P.markets||[];
+  const marketAt=(x,z)=>markets.some(m=>Math.hypot(x-m.x,z-m.z)<Math.max(m.w,m.d)*0.7+8);
+  function pickKind(mix){let q=rand()*mix.sum;for(const m of mix)if((q-=m[1])<0)return m[0];return mix[0][0]}
+  const whoAt=(x,z)=>pickKind(MIX[marketAt(x,z)?'market':palace&&Math.hypot(x-palace.x,z-palace.z)<230?'palace':kindAt(x,z)]||MIX.common);
+  const oneOf=(...roles)=>KIND[roles[rand()*roles.length|0]];
+  const night=()=>hour===2;
 
   /* ---------- people ---------- */
   // walkers are a fixed pool, so a frame makes nothing new
-  const walkers=Array.from({length:CROWD},()=>({on:false,x:0,y:0,z:0,yaw:0,speed:1.2,road:-1,d:0,dir:1,off:0,ox:0,oz:0,who:0,scale:1,tint:0,f:0,wait:0,look:0}));
+  const walkers=Array.from({length:CROWD},(_,i)=>({i,on:false,x:0,y:0,z:0,yaw:0,speed:1.2,road:-1,d:0,dir:1,off:0,ox:0,oz:0,who:0,scale:1,tint:0,f:0,wait:0,look:0,clip:'stand',path:[],act:null,doing:0,lead:null,side:0,stuck:0,moving:false}));
   const at=[0,0,0,0];
+  const pace=k=>k===KIND.elder?ra(0.5,0.65):k===KIND.noble||k===KIND.priest||k===KIND.scholar?ra(0.75,1.0):k===KIND.porter||k===KIND.waterbearer?ra(0.8,1.05):ra(0.9,1.35);
+  function fresh(w,who){w.who=who;w.speed=pace(who);w.scale=ra(0.93,1.07);w.tint=rand();w.ox=w.oz=0;w.f=rand()*20;w.wait=0;w.look=rand();w.path.length=0;w.act=null;w.doing=0;w.lead=null;w.stuck=0;w.on=true}
+  // in company: a child beside a grown-up, a servant behind a noble, two friends
+  function company(w){
+    const n=walkers[w.i+1];if(!n||n.on||w.i+1>=want||rand()>0.42)return;
+    const noble=w.who===KIND.noble,child=!noble&&!night()&&hour!==1&&rand()<0.45;
+    const x=w.x+Math.cos(w.yaw)*0.7,z=w.z-Math.sin(w.yaw)*0.7;if(!free(x,z,0.25))return;
+    fresh(n,noble?KIND.servant:child?oneOf('boy','girl'):rand()<0.5?w.who:whoAt(x,z));
+    n.lead=w;n.side=rand()<0.5?0.72:-0.72;n.back=noble?1.1:0;n.x=x;n.z=z;n.y=ground(x,z);n.yaw=w.yaw;n.road=-1;
+  }
   function spawnWalker(w,eye,first){
-    const ang=rand()*TAU,d=first?ra(5,R):ra(R*0.6,R);
-    w.who=0;w.speed=ra(0.85,1.35);w.scale=ra(0.95,1.05);w.tint=rand();w.ox=w.oz=0;w.f=rand()*24;w.wait=0;w.look=rand();
+    const ang=rand()*TAU,d=first?ra(3,R):ra(R*0.6,R);
+    let x,z,yaw=0,road=-1;
     stationsNear(eye.x,eye.z,R,near);
-    if(near.length&&rand()<0.62){
+    if(near.length&&rand()<0.55){
       const s=near[rand()*near.length|0],r=roads[s[0]];if(!first&&Math.hypot(s[2]-eye.x,s[3]-eye.z)<R*0.5)return false;
-      w.road=s[0];w.d=clamp(s[1]+ra(-4,4),0.5,r.len-0.5);w.dir=rand()<0.5?1:-1;
+      road=s[0];w.d=clamp(s[1]+ra(-4,4),0.5,r.len-0.5);w.dir=rand()<0.5?1:-1;
       const half=(r.ring?Math.min(r.w,14):r.w)/2;w.off=ra(-1,1)*Math.max(0.3,half-0.9);
-      along(r,w.d,at);w.x=at[0]-at[3]*w.off;w.z=at[1]+at[2]*w.off;w.yaw=Math.atan2(-at[2]*w.dir,-at[3]*w.dir);
-      if(!free(w.x,w.z))return false;
+      along(r,w.d,at);x=at[0]-at[3]*w.off;z=at[1]+at[2]*w.off;yaw=Math.atan2(-at[2]*w.dir,-at[3]*w.dir);
+      if(!free(x,z))return false;
     }else{
-      const x=eye.x+Math.sin(ang)*d,z=eye.z+Math.cos(ang)*d;if(paved(x,z)<200||!free(x,z,0.5))return false;
-      w.road=-1;w.x=x;w.z=z;
+      // thickest where there is a market
+      const m=markets.length&&rand()<0.5?markets[rand()*markets.length|0]:null;
+      if(m&&Math.hypot(m.x-eye.x,m.z-eye.z)<R){x=m.x+ra(-.5,.5)*m.w;z=m.z+ra(-.5,.5)*m.d}else{x=eye.x+Math.sin(ang)*d;z=eye.z+Math.cos(ang)*d}
+      if(paved(x,z)<200||!free(x,z,0.5)||(!first&&Math.hypot(x-eye.x,z-eye.z)<R*0.45))return false;
       // set off the way the street runs: the longest clear reach of eight
-      let best=0;for(let k=0;k<8;k++){const a=k*TAU/8+0.2;let n=0;while(n<8&&free(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)&&paved(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)>120)n++;const sc=n+rand();if(sc>best){best=sc;w.yaw=a}}
+      let best=0;for(let k=0;k<8;k++){const a=k*TAU/8+0.2;let n=0;while(n<8&&free(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)&&paved(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)>120)n++;const sc=n+rand();if(sc>best){best=sc;yaw=a}}
       if(best<2)return false;
     }
-    w.who=whoAt(w.x,w.z);w.y=ground(w.x,w.z);w.on=true;return true;
+    fresh(w,whoAt(x,z));w.road=road;w.x=x;w.z=z;w.yaw=yaw;w.y=ground(x,z);
+    if(rand()<0.7)errand(w);company(w);return true;
   }
+  /* ---------- errands: somewhere to walk to and something to do there ---------- */
+  const goals=[];
+  function errand(w){
+    for(let k=0;k<14;k++){
+      const g=goals[rand()*goals.length|0];if(!g)return false;
+      const d=Math.hypot(g.x-w.x,g.z-w.z);if(d<1.5||d>30)continue;
+      if(night()&&!g.open)continue;
+      w.path.length=0;
+      if(g.store){const p=storePlan(g.store),S=(lx,lz)=>storeToWorld(g.store,lx,lz);
+        const spot=p.spots.find(q=>q.act==='browse');if(!spot)continue;
+        const front=S(p.doorX,-p.hd-1),inside=S(p.doorX,-p.hd+1.1),via=S(p.doorX,spot.z),stand=S(spot.x+ra(-.5,.5),spot.z-ra(0,.5));
+        if(!clear(w.x,w.z,front[0],front[1],9))continue;
+        w.path.push(front,inside,via,stand);w.act={clip:rand()<0.6?'browse':'talk',yaw:g.store.yaw+spot.yaw,dur:ra(5,14),out:[via,inside,front]}}
+      else{if(!clear(w.x,w.z,g.x,g.z,9))continue;w.path.push([g.x,g.z]);w.act={clip:g.clip,yaw:g.yaw,dur:ra(4,12)}}
+      w.road=-1;return true;
+    }
+    return false;
+  }
+  // (only the start of the way is looked at: what is farther is slid round, or given up on)
+  function clear(ax,az,bx,bz,far){const d=Math.hypot(bx-ax,bz-az),n=Math.ceil(d/1.2);for(let i=1;i<n&&i*d/n<far;i++)if(!free(ax+(bx-ax)*i/n,az+(bz-az)*i/n,0.22))return false;return true}
   const TURNS=[0.45,-0.45,0.95,-0.95,1.6,-1.6,Math.PI];
   const ahead=(x,z,a,d)=>free(x-Math.sin(a)*d,z-Math.cos(a)*d,0.3)&&paved(x-Math.sin(a)*d,z-Math.cos(a)*d)>90;
+  const turnTo=(w,want,k)=>{w.yaw+=Math.atan2(Math.sin(want-w.yaw),Math.cos(want-w.yaw))*Math.min(1,k)};
+  // a step toward a point, sliding round what is in the way
+  function stepTo(w,tx,tz,v,dt){
+    const want=Math.atan2(w.x-tx,w.z-tz),len=Math.min(v*dt,Math.hypot(tx-w.x,tz-w.z));
+    for(const k of [0,0.6,-0.6,1.3,-1.3]){const a=want+k,x=w.x-Math.sin(a)*len,z=w.z-Math.cos(a)*len;if(free(x,z,0.22)){w.x=x;w.z=z;turnTo(w,a,dt*7);return true}}
+    return false;
+  }
   function walk(w,dt,eye){
-    let v=w.speed;
-    if(w.wait>0){w.wait-=dt;v=0}else if(rand()<dt*0.012)w.wait=ra(2,7);
-    if(v&&w.road>=0){
-      const r=roads[w.road];w.d+=v*dt*w.dir;
-      if(r.ring)w.d=(w.d%r.len+r.len)%r.len;else if(w.d<0.5||w.d>r.len-0.5){w.dir*=-1;w.d=clamp(w.d,0.5,r.len-0.5)}
-      along(r,w.d,at);w.x=at[0]-at[3]*w.off;w.z=at[1]+at[2]*w.off;const want=Math.atan2(-at[2]*w.dir,-at[3]*w.dir);w.yaw+=Math.atan2(Math.sin(want-w.yaw),Math.cos(want-w.yaw))*Math.min(1,dt*5);
-    }else if(v){
-      w.look-=dt;
-      if(w.look<0){w.look=0.3;if(!ahead(w.x,w.z,w.yaw,1.6)){let turned=false;for(let k=0;k<TURNS.length&&!turned;k++)if(ahead(w.x,w.z,w.yaw+TURNS[k],2.4)){w.yaw+=TURNS[k];turned=true}if(!turned){w.wait=2;w.yaw+=Math.PI}}}
-      const x=w.x-Math.sin(w.yaw)*v*dt,z=w.z-Math.cos(w.yaw)*v*dt;if(free(x,z,0.2)){w.x=x;w.z=z}else w.look=0;
+    let v=w.speed,clip=null;
+    if(w.lead){
+      const L=w.lead;if(!L.on){w.lead=null;w.road=-1}else{
+        const c=Math.cos(L.yaw),n=Math.sin(L.yaw),tx=L.x+c*w.side+n*w.back,tz=L.z-n*w.side+c*w.back,d=Math.hypot(tx-w.x,tz-w.z);
+        if(d>6){w.x=L.x;w.z=L.z}
+        if(d>(L.moving?0.12:0.5)){v=Math.min(2,L.speed*(d>0.8?1.45:1));if(!stepTo(w,tx,tz,v,dt))v=0}else{v=0;if(L.moving)turnTo(w,L.yaw,dt*5);else{turnTo(w,Math.atan2(w.x-L.x,w.z-L.z),dt*3);clip=w.who===KIND.servant?'stand':'talk'}}
+      }
     }
+    if(!w.lead){
+      if(w.doing>0){w.doing-=dt;v=0;clip=w.act.clip;turnTo(w,w.act.yaw,dt*5);
+        if(w.doing<=0){const out=w.act.out;w.act=null;if(out){w.path.push(...out);w.act={clip:'stand',yaw:w.yaw,dur:0.4}}else if(rand()<0.5)errand(w)}}
+      else if(w.wait>0){w.wait-=dt;v=0}
+      else if(w.path.length){
+        const t=w.path[0];
+        if(Math.hypot(t[0]-w.x,t[1]-w.z)<0.28){w.path.shift();if(!w.path.length&&w.act)w.doing=w.act.dur}
+        else{const px=w.x,pz=w.z;if(!stepTo(w,t[0],t[1],v,dt))v=0;
+          w.stuck=Math.hypot(w.x-px,w.z-pz)<v*dt*0.3||!v?w.stuck+dt:Math.max(0,w.stuck-dt);if(w.stuck>2.5){w.path.length=0;w.act=null;w.stuck=0}}
+      }
+      else if(w.road>=0){
+        if(rand()<dt*0.03&&errand(w))return walk(w,0,eye);
+        const r=roads[w.road];w.d+=v*dt*w.dir;
+        if(r.ring)w.d=(w.d%r.len+r.len)%r.len;else if(w.d<0.5||w.d>r.len-0.5){w.dir*=-1;w.d=clamp(w.d,0.5,r.len-0.5)}
+        along(r,w.d,at);w.x=at[0]-at[3]*w.off;w.z=at[1]+at[2]*w.off;turnTo(w,Math.atan2(-at[2]*w.dir,-at[3]*w.dir),dt*5);
+      }else{
+        if(rand()<dt*0.08&&errand(w))return walk(w,0,eye);
+        w.look-=dt;
+        if(w.look<0){w.look=0.3;if(!ahead(w.x,w.z,w.yaw,1.6)){let turned=false;for(let k=0;k<TURNS.length&&!turned;k++)if(ahead(w.x,w.z,w.yaw+TURNS[k],2.4)){w.yaw+=TURNS[k];turned=true}if(!turned){w.wait=2;w.yaw+=Math.PI}}}
+        const x=w.x-Math.sin(w.yaw)*v*dt,z=w.z-Math.cos(w.yaw)*v*dt;if(free(x,z,0.2)){w.x=x;w.z=z}else w.look=0;
+      }
+    }
+    w.moving=v>0;w.clip=v?'walk':clip||'stand';
     // they step round the player: aside while near, back to their line after
     const dx=w.x+w.ox-eye.x,dz=w.z+w.oz-eye.z,q=Math.hypot(dx,dz);
-    if(q<1.7&&q>1e-3){const push=(1.7-q)*Math.min(1,dt*5),sx=Math.cos(w.yaw),sz=-Math.sin(w.yaw),side=dx*sx+dz*sz<0?-1:1;w.ox+=sx*side*push*0.8+dx/q*push*0.6;w.oz+=sz*side*push*0.8+dz/q*push*0.6}
+    if(q<1.6&&q>1e-3&&v){const push=(1.6-q)*Math.min(1,dt*5),sx=Math.cos(w.yaw),sz=-Math.sin(w.yaw),side=dx*sx+dz*sz<0?-1:1;w.ox+=sx*side*push*0.8+dx/q*push*0.5;w.oz+=sz*side*push*0.8+dz/q*push*0.5}
     else{const k=Math.exp(-dt*0.7);w.ox*=k;w.oz*=k}
-    if(q<0.55&&q>1e-3){w.ox+=dx/q*(0.55-q);w.oz+=dz/q*(0.55-q)}
-    w.y=ground(w.x+w.ox,w.z+w.oz);w.f+=v?v*dt*24/1.35:dt*2.35;w.moving=v>0;
+    if(q<0.6&&q>1e-3){w.ox+=dx/q*(0.6-q);w.oz+=dz/q*(0.6-q)}
+    if((w.ox||w.oz)&&!free(w.x+w.ox,w.z+w.oz,0.2)){w.ox*=0.5;w.oz*=0.5}
+    w.y=ground(w.x+w.ox,w.z+w.oz);
+  }
+  // nobody walks through anybody
+  function apart(w,x,z){const dx=w.x+w.ox-x,dz=w.z+w.oz-z,q=dx*dx+dz*dz;if(q<0.3&&q>1e-6){const d=Math.sqrt(q),push=(0.55-d)*0.5,nx=w.ox+dx/d*push,nz=w.oz+dz/d*push;if(free(w.x+nx,w.z+nz,0.2)){w.ox=nx;w.oz=nz}}}
+  function spread(){
+    for(let i=0;i<walkers.length;i++){const a=walkers[i];if(!a.on)continue;
+      for(let j=0;j<walkers.length;j++){const b=walkers[j];if(j!==i&&b.on)apart(a,b.x+b.ox,b.z+b.oz)}
+      for(const s of fixed)if(s.shown)apart(a,s.x,s.z);
+      for(const g of squadMen)if(g.on)apart(a,g.x,g.z)}
   }
 
-  /* ---------- people who stay put: at stalls, on benches, at the gates ---------- */
-  const fixed=[];let fixedAt=[1e9,1e9];
+  /* ---------- people who stay put: at their work, at stalls and tables, on benches, at their posts ---------- */
+  const fixed=[],players=[];let fixedAt=[1e9,1e9],gathered=-1;
   function gather(eye){
-    fixed.length=0;fixedAt=[eye.x,eye.z];
-    const add=(x,z,y,yaw,clip,who,seed)=>fixed.push({x,z,y,yaw,clip,who,seed,f:seed*40,scale:0.95+seed*0.1,tint:(seed*7.7)%1,rank:(seed*13.1)%1});
-    const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);
+    fixed.length=0;goals.length=0;players.length=0;fixedAt=[eye.x,eye.z];gathered=hour;
+    const add=(x,z,y,yaw,clip,who,seed)=>{const o={x,z,y,yaw,clip,who,seed,scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1};fixed.push(o);return o};
+    const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
-      if(p.kind==='stall'){const [x,z]=toWorld(p,0,0.66);add(x,z,p.y,p.yaw,'stand',VENDOR,p.seed);
-        if(p.seed<0.7){const [bx,bz]=toWorld(p,(p.seed-0.35)*2,-1.35);if(free(bx,bz,0.2))add(bx,bz,ground(bx,bz),p.yaw+Math.PI,'stand',whoAt(bx,bz),(p.seed*3.3)%1)}}
+      const u=(p.seed*31.7+p.x*0.173+p.z*0.317)%1,roll=Math.abs(u);
+      if(p.kind==='spot'){spot(p,roll,add);
+        // passers-by stop where customers, idlers and the pious do: a pace beside whoever is there
+        if(p.act==='browse'||p.act==='pray'||p.act==='watch'||p.act==='draw'){const [x,z]=toWorld(p,0.85,0.15);if(free(x,z,0.25)&&!P.storeAt?.(x,z))goals.push({x,z,yaw:p.yaw,clip:p.act==='draw'?'talk':p.act})}}
+      else if(p.kind==='stall'){const [x,z]=toWorld(p,0,-1.35);if(free(x,z,0.2))goals.push({x,z,yaw:p.yaw+Math.PI,clip:'browse'})}
       else if(p.kind==='chat'){   // two or three stopped to talk
-        const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,s=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),s)}}
-      else if(p.kind==='bench'&&p.seed<0.65){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed)}
+        if(roll<BUSY.browse[hour]+0.15){const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,v=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),v)}}}
+      else if(p.kind==='bench'&&roll<BUSY.lean[hour]){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed)}
+      if(p.kind==='spot'&&(p.act==='guard'||p.act==='royal'))posts++;
     }
-    const post=(o,lx,lz,yaw)=>{const [x,z]=toWorld(o,lx,lz);if(Math.hypot(x-eye.x,z-eye.z)<R&&free(x,z,0.2))add(x,z,ground(x,z),o.yaw+yaw,'stand',GUARD,(lx*0.137+0.5)%1)};
-    for(const o of P.places){
-      if(o.id==='gate')for(const s of [-1,1])for(const f of [-1,1])post(o,s*(o.w/2+1),f*(o.d/2+1.5),f<0?0:Math.PI);
-      else if(o.id==='palace')for(const x of [-26,-14,-6,6,14,26])for(const lz of [-o.d/2-3,-o.d/2-20])post(o,x,lz,0);
-    }
-    for(const s of fixed)if(s.who===GUARD)s.rank=0;
+    // every open shop and tavern near is somewhere to go
+    for(const q of P.stores||[])if(Math.hypot(q.x-eye.x,q.z-eye.z)<R*0.7){const g={x:q.x,z:q.z,store:q,open:q.kind==='tavern'};goals.push(g);if(q.kind==='tavern'||marketAt(q.x,q.z))goals.push(g)}
+    if(!P.beats&&!posts){const post=(o,lx,lz,yaw,who)=>{const [x,z]=toWorld(o,lx,lz);if(Math.hypot(x-eye.x,z-eye.z)<R&&free(x,z,0.2))add(x,z,ground(x,z),o.yaw+yaw,'guard',KIND[who],(lx*0.137+0.5)%1)};
+      for(const o of P.places){
+        if(o.id==='gate')for(const s of [-1,1])for(const f of [-1,1])post(o,s*(o.w/2+1),f*(o.d/2+1.5),f<0?0:Math.PI,'guard');
+        else if(o.id==='palace')for(const x of [-26,-14,-6,6,14,26])for(const lz of [-o.d/2-3,-o.d/2-20])post(o,x,lz,0,'royal')}}
+    fixed.sort((a,b)=>a.d-b.d);
   }
+  function spot(p,roll,add){
+    const store=P.storeAt?.(p.x,p.z),tav=store?.kind==='tavern',act=p.act;
+    if(act==='guard'||act==='royal'){add(p.x,p.z,p.y??ground(p.x,p.z),p.yaw,'guard',act==='royal'?KIND.royal:night()&&roll<0.5?KIND.lampguard:KIND.guard,p.seed).post=true;return}
+    let chance=BUSY[act]?.[hour]??0.5;
+    // shops keep a lamp and their keeper after dark, taverns are full; stalls close
+    if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
+    if(act==='perform'&&tav&&(store.seed*7.3)%1>0.75)return;
+    if(roll>=chance)return;
+    if(act==='play'){for(let i=0,n=2+(p.seed*5|0)%2;i<n;i++){const k=add(p.x,p.z,ground(p.x,p.z),0,'run',oneOf('boy','girl'),(p.seed+i*0.31)%1);k.play={x:p.x,z:p.z,a:i*1.3+p.seed*9,r:1.3+0.5*((p.seed*3+i*0.4)%1)};players.push(k)}return}
+    const who=p.who&&KIND[p.who]!==undefined?KIND[p.who]:act==='keep'?(tav?KIND.keeper:store?.trade==='smith'?KIND.smith:oneOf('keeper','townsman','vendor','townswoman'))
+      :act==='hammer'?KIND.smith:act==='draw'?oneOf('waterbearer','townswoman','farmhand','servant'):act==='sweep'?oneOf('townswoman','servant','keeper'):act==='perform'?KIND.bard
+      :act==='load'?oneOf('porter','porter','sailor'):act==='mend'?KIND.sailor:act==='read'?KIND.scholar:act==='pray'&&roll<0.2?KIND.priest:whoAt(p.x,p.z);
+    const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]?act:'stand',who===KIND.boy||who===KIND.girl?KIND.townsman:who,p.seed);
+    if(act==='drink'){o.scale=1}
+  }
+  // children at chase round their patch
+  function play(o,dt){
+    const q=o.play,a=q.a+=dt*(1.5+0.6*Math.sin(q.a*0.7))/q.r,r=q.r+0.5*Math.sin(a*2.3),x=q.x+Math.cos(a)*r,z=q.z+Math.sin(a)*r;
+    if(free(x,z,0.2)){o.yaw=Math.atan2(o.x-x,o.z-z);o.x=x;o.z=z;o.y=ground(x,z);o.clip='run'}else{o.clip='stand';q.a+=dt*2}
+  }
+
+  /* ---------- the guard: pairs walking their beats in step ---------- */
+  const beats=(P.beats||[]).map((b,n)=>{const p=b.pts,s=[0];const m=p.length/2;for(let i=1;i<=m;i++){const a=(i-1)*2,c=(i%m)*2;s.push(s[i-1]+Math.hypot(p[c]-p[a],p[c+1]-p[a+1]))}
+    let x0=1e9,z0=1e9,x1=-1e9,z1=-1e9;for(let i=0;i<m;i++){x0=Math.min(x0,p[i*2]);x1=Math.max(x1,p[i*2]);z0=Math.min(z0,p[i*2+1]);z1=Math.max(z1,p[i*2+1])}
+    return {n,pts:p,m,s,len:s[m],kind:b.kind,x0,z0,x1,z1,squads:new Map()}});
+  function onBeat(b,d,out){
+    d=(d%b.len+b.len)%b.len;let lo=0,hi=b.m;while(hi-lo>1){const k=(lo+hi)>>1;if(b.s[k]<=d)lo=k;else hi=k}
+    const a=lo*2,c=((lo+1)%b.m)*2,l=b.s[lo+1]-b.s[lo]||1,k=(d-b.s[lo])/l,p=b.pts;
+    out[0]=lerp(p[a],p[c],k);out[1]=lerp(p[a+1],p[c+1],k);out[2]=(p[c]-p[a])/l;out[3]=(p[c+1]-p[a+1])/l;return out;
+  }
+  const squadMen=Array.from({length:12},()=>({on:false,x:0,y:0,z:0,yaw:0,who:0,clip:'walk',f:0,turn:0,ox:0,oz:0,scale:1,tint:0,moving:false}));
+  let beatT=0;
+  function march(dt,eye){
+    let n=0;beatT+=dt;const gap=night()||hour===1?70:120;
+    for(const b of beats){
+      if(eye.x<b.x0-R||eye.x>b.x1+R||eye.z<b.z0-R||eye.z>b.z1+R||b.len<8)continue;
+      const count=Math.max(1,Math.round(b.len/gap));
+      for(let i=0;i<count;i++){
+        let q=b.squads.get(i);if(!q){q={d:i*b.len/count+beatT*0.9,stop:0,next:8+rand()*30,yaw:NaN};b.squads.set(i,q)}
+        if(q.stop>0)q.stop-=dt;else{q.d+=dt*0.95;if((q.next-=dt)<0){q.next=ra(18,45);q.stop=ra(4,9)}}
+        onBeat(b,q.d,at);if(Math.hypot(at[0]-eye.x,at[1]-eye.z)>R||n+2>squadMen.length)continue;
+        const want=Math.atan2(-at[2],-at[3]);q.yaw=Number.isFinite(q.yaw)?q.yaw+Math.atan2(Math.sin(want-q.yaw),Math.cos(want-q.yaw))*Math.min(1,dt*4):want;
+        const rx=Math.cos(q.yaw),rz=-Math.sin(q.yaw);
+        // the pair moves aside for someone standing in its way
+        const ex=eye.x-at[0],ez=eye.z-at[1],ahead_=-ex*Math.sin(q.yaw)-ez*Math.cos(q.yaw),lat=ex*rx+ez*rz,dodge=ahead_>-1&&ahead_<3&&Math.abs(lat)<1.3?(lat>0?-1:1)*(1.3-Math.abs(lat)):0;
+        q.dodge=lerp(q.dodge||0,dodge,Math.min(1,dt*4));
+        for(const side of [-1,1]){const g=squadMen[n++];let off=side*0.55+q.dodge,x=at[0]+rx*off,z=at[1]+rz*off;if(!free(x,z,0.22)){x=at[0]+rx*side*0.2;z=at[1]+rz*side*0.2}
+          g.on=true;g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
+          const px=eye.x-x,pz=eye.z-z,d=Math.hypot(px,pz),to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-q.yaw),Math.cos(to-q.yaw)),watch=d<6&&Math.abs(rel)<2.1;
+          if(g.moving){g.clip=watch&&Math.abs(rel)>0.35?(rel>0?'lookL':'lookR'):'walk';g.f=q.d*20/1.35}
+          else{g.turn=lerp(g.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*4));g.clip=Math.abs(g.turn)>0.08?'turn':'guard'}}
+      }
+    }
+    for(;n<squadMen.length;n++)squadMen[n].on=false;
+  }
+  // which frame of a piece of work: timed off the clock, so nobody jumps when the street is gathered again
+  const workFrame=(clip,seed,t)=>(t+seed*40)*FRAMES[clip]/PERIOD[clip];
 
   /* ---------- bruskav and their carts ---------- */
   const beasts=Array.from({length:quality==='low'?3:quality==='medium'?5:7},()=>({on:false,road:0,d:0,dir:1,off:0,x:0,y:0,z:0,yaw:0,cyaw:0,cx:0,cy:0,cz:0,carriage:false,f:0,tint:0,stop:0}));
@@ -234,6 +397,8 @@ export function createLife({P,materials,light,quality='high'}){
       p.a[0]=p.x;p.a[1]=p.y;p.a[2]=p.z;p.b[0]=to[0];p.b[1]=to[1];p.b[2]=to[2];p.dur=Math.hypot(to[0]-p.x,to[2]-p.z)/6.5;p.glide=1e-3;p.yaw=Math.atan2(p.x-to[0],p.z-to[2])}
   }
 
+  const hits=[];   // hammer blows struck this frame, for the ear
+
   /* ---------- tidewalkers: at the edge of the tide on the north shore ---------- */
   const door=P.place('door')||{x:0,z:0};
   const tides=Array.from({length:quality==='low'?12:28},()=>({on:false,x:0,y:0,z:0,yaw:0,f:0,wait:0,dir:1,scale:1}));
@@ -257,30 +422,46 @@ export function createLife({P,materials,light,quality='high'}){
   }
 
   /* ---------- a frame ---------- */
-  let first=true,hour=0;const prev=new THREE.Vector3(1e9,0,0);
+  let first=true,hour=0,want=0,frame=0;const prev=new THREE.Vector3(1e9,0,0);
   function update(dt,t,eye,W){
     if(jobs.length){build();if(jobs.length)return}
+    if(later.length&&++frame%20===0)later.shift()();
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
     dt=Math.min(dt||0,0.1);hour=W?.state?.hour??0;
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
-    if(first){for(const L of [walkers,beasts,padys,tides])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
-    if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>14)gather(eye);
+    if(first){for(const L of [walkers,beasts,padys,tides,squadMen])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
+    else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered)gather(eye);
     if(Math.hypot(eye.x-perchAt[0],eye.z-perchAt[1])>20)findPerches(eye);
     for(const k in batches)batches[k].n=0;
     const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
-    // people: the near ones in full, the rest from the far batch
-    let near0=0,people=0,tries=first?CROWD*8:3;
-    const person=(o,x,y,z,yaw,clip)=>{const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
-      if(d<NEAR*NEAR){b=batches['near'+o.who];if(b&&b.n>=b.cap)b=null}
-      if(!b){b=batches.far;v=o.who}else near0++;
-      put(b,x,y,z,yaw,clip,o.f,o.scale,o.tint,v);people++};
-    let want=Math.round(CROWD*share);
+    // people: the near ones in full, the rest from the far batches
+    let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
+    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP)return;const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
+      if(d<NEAR*NEAR&&near0<NEARCAP){b=batches['near'+o.who];if(b&&b.n>=b.cap)b=null}
+      if(!b){b=batches['far'+(o.who/GROUP|0)];v=o.who%GROUP}else near0++;
+      put(b,x,y,z,yaw,clip,f,scale,o.tint,v);people++;
+      if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}};
+    march(dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,g.yaw,g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
+    for(const s of fixed){s.shown=people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
+      let clip=s.clip,f;
+      if(s.play){play(s,dt);clip=s.clip;f=(t+s.seed*9)*13}
+      else{
+        if(s.post){const px=eye.x-s.x,pz=eye.z-s.z,to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-s.yaw),Math.cos(to-s.yaw)),watch=px*px+pz*pz<30&&Math.abs(rel)<1.9;
+          s.turn=lerp(s.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*3));if(Math.abs(s.turn)>0.08)clip='turn'}
+        f=clip==='turn'?(s.turn/2.4+0.5)*12:workFrame(clip,s.seed,t);
+        if(clip==='hammer'){const beat=Math.floor((t+s.seed*40)/PERIOD.hammer-0.72);if(beat!==s.beat){if(s.beat>=0)hits.push(s);s.beat=beat}}
+      }
+      person(s,s.x,s.y,s.z,s.yaw,clip,f)}
+    want=Math.round(CROWD*share);
     for(let i=0;i<walkers.length;i++){const w=walkers[i];
       if(i>=want){w.on=false;continue}
       if(w.on&&Math.hypot(w.x-eye.x,w.z-eye.z)>R*1.15)w.on=false;
       if(!w.on){while(tries>0&&!w.on){tries--;spawnWalker(w,eye,first)}if(!w.on)continue}
-      walk(w,dt,eye);person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.moving?'walk':'stand')}
-    for(let i=0;i<fixed.length;i++){const s=fixed[i];if(s.rank>share||people>=CROWD+20)continue;s.f+=dt*(s.clip==='sit'?1.1:s.clip==='talk'?5:2.35);person(s,s.x,s.y,s.z,s.yaw,s.clip)}
+      walk(w,dt,eye);
+      if(w.clip==='walk')w.f+=w.speed*dt*20/1.35;
+      person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
+    spread();
+    pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
       if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}
@@ -307,7 +488,7 @@ export function createLife({P,materials,light,quality='high'}){
     let draws=0;
     for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
       for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
-    stats.draws=draws;stats.people=people;stats.near=near0;first=false;
+    stats.draws=draws+(pools?1:0);stats.people=people;stats.near=near0;first=false;
   }
 
   /* ---------- the Mob Archive: has the player really spotted one? ---------- */
@@ -328,5 +509,5 @@ export function createLife({P,materials,light,quality='high'}){
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,lists:{walkers,fixed,beasts,padys,tides}};
+  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits}};
 }

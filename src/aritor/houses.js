@@ -3,9 +3,11 @@
 // the swap is not noticed. createHouses() -> {group,nearGroup,shadowGroup,near(chunk),show,hide,dispose,setLevel,update,hooks,levels,stats}.
 import * as THREE from 'three';
 import {Kit,MAT} from '../assets/aritor-kit.js';
-import {lotLook,roofHeight,FLOOR} from './material.js';
+import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
 import {CHUNKS,CHUNK,WORLD,PALETTE} from './config.js';
 import {LOT,FLAG} from './plan.js';
+import {storeTop} from './stores.js';
+import {storeGround} from '../assets/aritor-interiors.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
@@ -82,33 +84,35 @@ const TRIM=[0.62,0.55,0.42],IRON=[0.035,0.033,0.032],WOOD=[0.17,0.10,0.05],LEAF=
 const BLOOM=[[0.55,0.03,0.04],[0.7,0.25,0.35],[0.75,0.55,0.08],[0.65,0.62,0.55],[0.35,0.08,0.4]];
 
 // one lot into kit k (cleared by the caller)
-function* emitLot(k,P,i,detail){
+function* emitLot(k,P,i,detail,store){
   const L=P.lots,o=i*LOT,x=L[o],z=L[o+1],y=L[o+2],w=L[o+3],d=L[o+4],yaw=L[o+5],floors=L[o+6],style=L[o+7],seed=L[o+8],flags=L[o+11];
   const R=mulberry32((seed*4294967296)>>>0),ra=(a,b)=>a+(b-a)*R(),pick=A=>A[R()*A.length|0],chance=p=>R()<p;
-  const look=lotLook(style,seed),H=floors*FLOOR,roof=roofOf(style,seed,flags,w,d),hw=w/2,hd=d/2;
+  const district=L[o+9],DL=DISTRICT_LOOK[district],look=lotLook(style,seed,district),H=floors*FLOOR,roof=roofOf(style,seed,flags,w,d),hw=w/2,hd=d/2;
   const c=Math.cos(yaw),sn=Math.sin(yaw),ground=(lx,lz)=>P.heightAt(x+lx*c+lz*sn,z-lx*sn+lz*c)-y;
   const wallMat=(tint=1)=>k.mat(look.wall.id,{color:look.wall.color.map(v=>v*tint),seed}),trim=(tint=1)=>k.mat(style===2?MAT.MARBLE:MAT.STONE,{color:(style===2?PALETTE.marble[2]:TRIM).map(v=>v*tint),seed});
   const wood=(col=WOOD)=>k.mat(MAT.TIMBER,{color:col,seed}),paint=col=>k.mat(MAT.PAINT,{color:col,seed}),cloth=(col,wind=0)=>k.mat(MAT.CLOTH,{color:col,y:wind,seed});
   const windows=(wallH,kind=look.kind)=>k.win({bay:look.bay,floor:FLOOR,wall:wallH,kind});
-  const paintCol=PAINTS[Math.floor(fract(seed*17.3)*PAINTS.length)],clothCol=CLOTHS[Math.floor(fract(seed*23.1)*CLOTHS.length)];
+  const paintCol=DL.paint[fract(seed*17.3)*2|0],clothCol=DL.cloth[fract(seed*23.1)*2|0],awnings=[DL.cloth[0],DL.cloth[1],CLOTHS[4]];
   k.push({x,y,z,yaw});
   // the small things (leaves, goods, jars, rails): noted by index range, so that a house a street or two off is drawn without them
   k.fine=[];let deep=0;const small=f=>(...a)=>{const from=k.ni;deep++;f(...a);if(!--deep&&k.ni>from)k.fine.push(from,k.ni)};
   leaves=small(leaves);pot=small(pot);barrel=small(barrel);crate=small(crate);bench=small(bench);
   // front coordinates: s along the front from the viewer's left, out away from the wall
-  const F=(s,out=0)=>[hw-s,-hd-out];
+  let J=0;   // how far the upper floors jut out over the street (set once the ground floor is done)
+  const F=(s,out=0)=>[hw-s,-hd-out-J];
   // a box in front coordinates
-  const fb=(s0,y0,out0,s1,y1,out1,faces='wentb')=>k.box(hw-s1,y0,-hd-out1,hw-s0,y1,-hd-out0,{faces});
+  const fb=(s0,y0,out0,s1,y1,out1,faces='wentb')=>k.box(hw-s1,y0,-hd-out1-J,hw-s0,y1,-hd-out0-J,{faces});
   // a flat panel facing the street
-  const panel=(s0,s1,y0,y1,out,u0=0)=>k.wall(hw-s0,-hd-out,hw-s1,-hd-out,y0,y1,u0,0);
+  const panel=(s0,s1,y0,y1,out,u0=0)=>k.wall(hw-s0,-hd-out-J,hw-s1,-hd-out-J,y0,y1,u0,0);
   const nb=Math.max(1,Math.round(w/look.bay)),bw=w/nb;
   // the street: how high the ground stands along the front
   const gAt=[];for(let b=0;b<nb;b++)gAt.push(Math.max(0,ground(...F((b+0.5)*bw,0.3))));
-  const gMax=Math.max(...gAt),GT=Math.min(H,Math.max(FLOOR,Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR));
+  const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.max(FLOOR,Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR));
 
   // ---- the shell ----
   wallMat();windows(H);
-  k.wall(-hw,hd,hw,hd,-0.8,H,0,-0.8);k.wall(hw,hd,hw,-hd,-0.8,H,0,-0.8);k.wall(-hw,-hd,-hw,hd,-0.8,H,0,-0.8);
+  const low=store?GT:-0.8;   // a store's ground floor is its own (storeGround)
+  if(low<H){k.wall(-hw,hd,hw,hd,low,H,0,low);k.wall(hw,hd,hw,-hd,low,H,0,low);k.wall(-hw,-hd,-hw,hd,low,H,0,low)}
   if(GT<H)k.wall(hw,-hd,-hw,-hd,GT,H,0,GT);
   k.win(null);
 
@@ -119,19 +123,22 @@ function* emitLot(k,P,i,detail){
   if(style===2||style===6||style===5)door=(nb-1)>>1;
   if(style===4){span=Math.min(2,nb);door=Math.min(door,nb-span)}
   if(shop){for(let b=0;b<nb;b++)types[b]='shop';if(nb>1)door=fract(seed*5.3)<0.5?0:nb-1;else door=-1}
+  const stair=flags&FLAG.stair?(fract(seed*61.7)<0.5?-1:1):0;   // which end of the front the outside stair takes
+  if(stair&&door>=0)door=stair<0?nb-span:0;
   if(door>=0){types[door]='door';if(span>1)for(let j=1;j<span;j++)types[door+j]='skip'}
-  for(let b=0;b<nb;b++){
+  for(let b=0;b<nb&&!store;b++){
     let t=types[b];if(t==='skip')continue;
     if(b)yield;
     const s0=b*bw,sp=t==='door'?span:1,s1=s0+bw*sp,sc=(s0+s1)/2,g=Math.max(gAt[b],gAt[b+sp-1]);
     if(t==='window'&&chance(style===4?0.45:0.2))t='blank';
+    if(stair&&(stair<0?s0<w*0.55:s1>w*0.45)&&t!=='door')t='blank';
     if(t==='shop'&&(bw<1.9||chance(0.12)))t='window';
     // below the sill: a footing of stone wherever the hill drops away
     trim(0.62);fb(s0,-0.8,-0.05,s1,g+0.34,0.09,t==='door'?'we':'went');
     if(t==='window'||t==='blank'){
       wallMat();
       // uv starts a floor up: the material then cuts a window here and no door
-      if(t==='window')k.win({bay:bw,floor:FLOOR,wall:FLOOR*4,kind:style===2?3:style===4?4:style===3?(look.kind||1):look.kind===0?1:look.kind===5?2:look.kind});
+      if(t==='window')k.win({bay:bw,floor:FLOOR,wall:FLOOR*4,kind:8*(district+1)+(style===2?3:style===4?4:style===3?((look.kind&7)||1):(look.kind&7)===0?1:(look.kind&7)===5?2:look.kind&7)});
       panel(s0,s1,g+0.3,GT,0,0);if(t==='window'){const n=k.count;for(let v=n-4;v<n;v++)k.A[2][v*2+1]+=FLOOR+0.3}k.win(null);
       if(t==='window'&&detail>1&&chance(0.25)){wood();fb(sc-0.5,g+0.95,0,sc+0.5,g+1.12,0.24);flowers(sc,g+1.2,0.14,0.45,0.12)}
       if(t==='blank'&&chance(0.5))bench(sc,g);
@@ -180,12 +187,19 @@ function* emitLot(k,P,i,detail){
   yield;
   // string course over the ground floor, carried round the sides
   const band=(y0,h,out,tint=1,all=true)=>{trim(tint);fb(-out,y0,0,w+out,y0+h,out,'wentb');if(all){k.box(-hw-out,y0,-hd,-hw,y0+h,hd,{faces:'wtbs'});k.box(hw,y0,-hd,hw+out,y0+h,hd,{faces:'etbs'});k.box(-hw-out,y0,hd,hw+out,y0+h,hd+out,{faces:'stbwe'})}};
-  if(GT<H-0.5&&style!==3&&fract(seed*9.7)<0.8)band(GT-0.08,0.2,0.1,1,style===2||style===6||fract(seed*3.9)<0.5);
+  if(stair&&!store)outsideStair(stair);
+  // the upper floors of some older houses jut out over the street, on the ends of their joists
+  if((style===0||style===1||style===3)&&floors>=3&&H-GT>2&&fract(seed*37.9)<(district===0||district===8?0.55:district===12||district===1?0.25:0.08)){
+    J=0.45;wood();for(let s=0.12;s<w;s+=0.62){fb(s-0.07,GT-0.2,-J-0.05,s+0.07,GT,0.06,'wentb')}
+    wallMat();windows(H);k.wall(hw,-hd-J,-hw,-hd-J,GT,H,0,GT);k.wall(-hw,-hd-J,-hw,-hd,GT,H,0,GT);k.wall(hw,-hd,hw,-hd-J,GT,H,0,GT);k.win(null);
+    wood();fb(-0.04,GT-0.02,-J,w+0.04,GT+0.14,0.04,'wentb');
+  }
+  if(GT<H-0.5&&style!==3&&fract(seed*9.7)<0.8&&!J)band(GT-0.08,0.2,0.1,1,style===2||style===6||fract(seed*3.9)<0.5);
   if(style===6)for(let f=3;f<floors;f+=2)band(f*FLOOR-0.1,0.24,0.14);
   // corner stones up the front
   if(detail>0&&(style===1||style===6||style===2||(style===0&&fract(seed*6.1)<0.25))){
     trim(style===2?1:0.95);const step=detail>1?0.38:0.62;let n=0;
-    for(let yy=gMax+0.34;yy<H-0.45;yy+=step,n++){const len=n&1?0.34:0.56;fb(-0.05,yy,-len,len,yy+step-0.03,0.05,'wentb');fb(w-len,yy,-len,w+0.05,yy+step-0.03,0.05,'wentb')}
+    for(let yy=(store||J?GT:gMax)+0.34;yy<H-0.45;yy+=step,n++){const len=n&1?0.34:0.56;fb(-0.05,yy,-len,len,yy+step-0.03,0.05,'wentb');fb(w-len,yy,-len,w+0.05,yy+step-0.03,0.05,'wentb')}
   }
 
   yield;
@@ -209,23 +223,23 @@ function* emitLot(k,P,i,detail){
   }else if(detail>0)for(let f=first;f<floors;f++)for(let b=0;b<nb;b++)if(chance(0.09)){const sc=(b+0.5)*bw,yy=f*FLOOR+0.62;wood();fb(sc-0.52,yy,0,sc+0.52,yy+0.16,0.26);flowers(sc,yy+0.25,0.15,0.45,0.13)}
   yield;
   // vines climbing, washing hooks
-  if(detail>0&&fract(seed*19.3)<(style===5?0.5:style===3||style===4?0.1:0.2)){
+  if(detail>0&&!store&&!J&&!stair&&fract(seed*19.3)<(style===5?0.5:style===3||style===4?0.1:0.2)){
     const q=shop?ra(0.08,0.2):ra(0.1,0.8),s=chance(0.5)?q:w-q,top=ra(FLOOR,H);
     wood([0.10,0.065,0.035]);const from=k.ni,path=[[hw-s,0,-hd-0.05]];for(let yy=1;yy<=top;yy+=1)path.push([hw-clamp(s+ra(-1,1)*(shop?0.08:0.35),0.05,w-0.05),yy,-hd-0.07]);if(path.length>2)k.tube(path,t=>0.06*(1-t*0.7),{seg:4,caps:false});if(k.ni>from)k.fine.push(from,k.ni);
     const col=pick(LEAF);for(let j=1;j<path.length;j++)leaves(path[j][0],path[j][1],-hd-0.12,shop?0.24:0.62,0.6,0.14,detail>1?34:12,0.095,col,true);
     if(chance(0.6)){leaves(hw-s,top,-hd-0.16,1.3,0.6,0.18,detail>1?80:26,0.11,col,true);if(chance(0.5))leaves(hw-s,top,-hd-0.24,1.2,0.5,0.18,detail>1?16:8,0.09,pick(BLOOM),true)}
   }
-  if(detail>0){livedIn();yield}
+  if(detail>0&&!store&&!J&&!stair){livedIn();yield}
   if(detail>1&&(style===0||style===3)&&chance(0.3)&&H>GT){paint(IRON);const yy=ra(GT+1.5,H-0.6);for(const s of [ra(0.3,w*0.4),ra(w*0.6,w-0.3)])fb(s-0.02,yy,0,s+0.02,yy+0.03,0.4,'wentb');cloth(pick(CLOTHS),0.08);const q=ra(0.5,w-1.4);panel(q,q+0.8,yy-1.0,yy,0.38);cloth([0.6,0.55,0.44],0.08);panel(q+0.95,q+1.35,yy-0.6,yy,0.38)}
   // banners of Kosh on the great fronts
   if((style===6||style===2&&chance(0.3))&&floors>=3){
     for(const s of style===6?[bw*0.5+0.0,w-bw*0.5]:[w*0.5]){const y1=H-0.9,y0=Math.max(GT+0.4,y1-ra(5,8));paint(IRON);fb(s-0.6,y1,0,s+0.6,y1+0.07,0.42,'wentb');
-      cloth(PALETTE.kosh[style===6?0:1],0.12);k.sheet([[[hw-s+0.52,y1,-hd-0.4],[hw-s-0.52,y1,-hd-0.4]],[[hw-s+0.52,(y0+y1)/2,-hd-0.43],[hw-s-0.52,(y0+y1)/2,-hd-0.43]],[[hw-s+0.52,y0,-hd-0.4],[hw-s-0.52,y0,-hd-0.4]]],{wind:(u,v)=>0.14*v});
+      cloth(style===6?PALETTE.kosh[0]:DL.cloth[0],0.12);k.sheet([[[hw-s+0.52,y1,-hd-0.4],[hw-s-0.52,y1,-hd-0.4]],[[hw-s+0.52,(y0+y1)/2,-hd-0.43],[hw-s-0.52,(y0+y1)/2,-hd-0.43]],[[hw-s+0.52,y0,-hd-0.4],[hw-s-0.52,y0,-hd-0.4]]],{wind:(u,v)=>0.14*v});
       cloth(PALETTE.kosh[2],0.12);k.sheet([[[hw-s+0.53,y1-0.9,-hd-0.425],[hw-s-0.53,y1-0.9,-hd-0.425]],[[hw-s+0.53,y1-1.15,-hd-0.428],[hw-s-0.53,y1-1.15,-hd-0.428]]],{wind:0.03})}
   }
-  if(style===4)hoist();
-  if(style===2)portico();
-  if(style===5)loggiaHood();
+  if(style===4&&!store)hoist();
+  if(style===2&&!store)portico();
+  if(style===5&&!store&&!stair)loggiaHood();
 
   yield;
   // ---- the roof ----
@@ -238,8 +252,18 @@ function* emitLot(k,P,i,detail){
   if(roof.flat)flatTop();else pitched();
   if(style===6)crown();
   k.pop();
+  if(store){yield;storeGround(k,store);k.win(null)}
 
   /* ----- parts ----- */
+  // a stone stair along the front to a door upstairs (the plan gives it its solid)
+  function outsideStair(side){
+    const n=12,run=w*0.42,top=Math.min(GT,H-0.5),at=j=>side<0?0.15+j*run/n:w-0.15-j*run/n;
+    trim(0.75);for(let j=0;j<n;j++){const a=at(j),b=at(j+1);fb(Math.min(a,b),-0.6,0,Math.max(a,b)+0.01,top*(j+1)/n,0.7,'wentb')}
+    const e=at(n),f=e+(side<0?1.1:-1.1);fb(Math.min(e,f),top-0.2,0,Math.max(e,f),top,0.72,'wentsb');
+    paint([0.14,0.07,0.03]);panel(Math.min(e,f)+0.1,Math.max(e,f)-0.1,top,Math.min(H-0.2,top+2.2),0.04);
+    paint(IRON);k.tube([[hw-at(0),0.95,-hd-0.66],[hw-e,top+0.95,-hd-0.66],[hw-f,top+0.95,-hd-0.66]],0.03,{seg:4,caps:false});
+    for(let j=0;j<=n;j+=3){const a=at(j);fb(a-0.02,top*j/n,0.64,a+0.02,top*j/n+0.95,0.68,'wen')}
+  }
   function leaves(cx,cy,cz,rx,ry,rz,n,size,col,wall=false){
     k.mat(MAT.LEAVES,{color:col,y:0.015,seed:fract(seed+cx*0.1)});
     for(let j=0;j<n;j++){
@@ -357,7 +381,7 @@ function* emitLot(k,P,i,detail){
     }
     k.mat(MAT.FADDRAS,{y:0.16,color:[1,0.16,0.07],seed:fract(seed+bay*0.3)});fb(sc-0.08,g+oh-0.42,-0.42,sc+0.08,g+oh-0.23,-0.26,'wensb');paint(IRON);fb(sc-0.005,g+oh-0.23,-0.345,sc+0.005,g+oh,-0.335,'wens');
     const aw=fract(seed*8.3+bay*0.01);
-    if(aw<0.72&&g+oh+0.45<GT+0.3)awning(s0+0.08,s1-0.08,g+oh+0.34,ra(0.4,0.6),ra(1.0,1.45),CLOTHS[Math.floor(fract(seed*23.1+(aw<0.2?bay*0.37:0))*CLOTHS.length)],fract(seed*29.9)<0.65);
+    if(aw<0.72&&g+oh+0.45<GT+0.3)awning(s0+0.08,s1-0.08,g+oh+0.34,ra(0.4,0.6),ra(1.0,1.45),awnings[Math.floor(fract(seed*23.1+(aw<0.2?bay*0.37:0))*3)],fract(seed*29.9)<0.65);
     else if(detail>0&&chance(0.85))sign(s0+0.12,g+2.6);
     if(detail>0&&chance(0.35))(chance(0.6)?barrel:crate)(b-0.3,gr,0.45);
     if(detail>1&&chance(0.25)){cloth(pick(CLOTHS),0.02);for(let j=0;j<3;j++){const [X,Z]=F(a+0.25+j*0.14,0.5);k.sphere(X,gr+0.22,Z,0.2,0.3,0.2,{seg:6,rings:4})}}
@@ -416,7 +440,7 @@ function* emitLot(k,P,i,detail){
   }
   function pitched(){
     k.mat(MAT.TILE,{color:look.roof.color,seed});
-    if(roof.hip)k.hip(-hw,-hd,hw,hd,H,roof.h,{over:0.45,ridge:false});else k.gable(-hw,-hd,hw,hd,H,roof.h,{over:0.45,ridge:false,axis:roof.turn?'z':'x',end:{id:look.wall.id,color:look.wall.color}});
+    if(roof.hip)k.hip(-hw,-hd-J,hw,hd,H,roof.h,{over:0.45,ridge:false});else k.gable(-hw,-hd-J,hw,hd,H,roof.h,{over:0.45,ridge:false,axis:roof.turn?'z':'x',end:{id:look.wall.id,color:look.wall.color}});
     // ridge and hip caps
     const rw=roof.turn?d:w,rd=roof.turn?w:d,ins=roof.hip?Math.min(rd/2,rw*0.45):-0.26,len=rw/2-ins,T=(px,py,pz)=>roof.turn?[pz,py,-px]:[px,py,pz];
     k.mat(MAT.TILE,{color:look.roof.color.map(v=>v*0.8),seed});
@@ -438,7 +462,7 @@ function* emitLot(k,P,i,detail){
   function flatTop(){
     const stone={id:MAT.STONE,color:style===2?PALETTE.marble[0]:TRIM};
     const balus=(style===2||style===5&&chance(0.5))&&detail>0;
-    wallMat();k.flatRoof(-hw,-hd,hw,hd,H,{parapet:balus?0.22:0.95,coping:stone});
+    wallMat();k.flatRoof(-hw,-hd-J,hw,hd,H,{parapet:balus?0.22:0.95,coping:stone});
     if(balus){trim();const sp=detail>1?0.42:0.8,Y=H+0.34;
       for(const [ax,az,bx,bz] of [[-hw,-hd,hw,-hd],[hw,-hd,hw,hd],[hw,hd,-hw,hd],[-hw,hd,-hw,-hd]]){const len=Math.hypot(bx-ax,bz-az),ux=(bx-ax)/len,uz=(bz-az)/len,ix=-uz*0.15,iz=ux*0.15;
         for(let s=0.3;s<len;s+=sp){const X=ax+ux*s+ix,Z=az+uz*s+iz;k.box(X-0.07,Y,Z-0.07,X+0.07,Y+0.62,Z+0.07,{faces:'wens'})}
@@ -519,7 +543,7 @@ export function createHouses({P,materials,quality='high',detail}){
     const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4),C=new Float32Array(list.length*4),box=new THREE.Box3(),p=new THREE.Vector3();
     list.forEach((i,j)=>{
       const o=i*LOT,[x,z,y,w,d,yaw,floors,style,seed]=L.subarray(o,o+9),c=L[o+10],flags=L[o+11],r=roofOf(style,seed,flags,w,d);
-      A.set([x,y,z,yaw],j*4);B.set([w,d,floors,style],j*4);C.set([seed,(c%CHUNKS+0.5)/CHUNKS,((c/CHUNKS|0)+0.5)/CHUNKS,(flags&1)|(r.flat?2:0)|(r.hip?4:0)],j*4);
+      A.set([x,y,z,yaw],j*4);B.set([w,d,floors,style],j*4);C.set([seed,(c%CHUNKS+0.5)/CHUNKS,((c/CHUNKS|0)+0.5)/CHUNKS,(flags&1)|(r.flat?2:0)|(r.hip?4:0)|16*L[o+9]],j*4);
       const R=Math.hypot(w,d)/2+2;box.expandByPoint(p.set(x-R,y-1,z-R));box.expandByPoint(p.set(x+R,y+floors*FLOOR+(style===6?14:6),z+R));
     });
     const at=a=>new THREE.InstancedBufferAttribute(a,4);return {iA:at(A),iB:at(B),iC:at(C),box,n:list.length};
@@ -550,6 +574,7 @@ export function createHouses({P,materials,quality='high',detail}){
     }
   };
 
+  const storeOf=new Map((P.stores||[]).map(s=>[s.lot,s]));
   // ---- near chunks ----
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
@@ -560,7 +585,7 @@ export function createHouses({P,materials,quality='high',detail}){
     for(let i=start;i<start+n;i++){
       const o=i*LOT,q=Q4[(L[o]<mx?0:1)+(L[o+1]<mz?0:2)];
       if(!q.pk){q.pk=packer();q.pk.reserve(est,est*2);yield}
-      kit.reset();yield* emitLot(kit,P,i,detail);q.pk.add(kit);
+      kit.reset();yield* emitLot(kit,P,i,detail,L[o+11]&FLAG.store?storeOf.get(i):null);q.pk.add(kit);
       const R=Math.hypot(L[o+3],L[o+4])/2+2;
       for(const box of [q.box,whole]){box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R))}
       yield;

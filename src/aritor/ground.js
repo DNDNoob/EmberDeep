@@ -7,7 +7,8 @@ import {SHORE} from '../island/shorewaves.js';
 import {LAYER} from '../island/textures.js';
 import {MATS_GLSL} from '../island/terrain.js';
 import {N,CELL,WORLD} from './config.js';
-import {RING,RING_W,APEX_W,ROADS,WALL,DISTRICT_SEEDS} from './map.js';
+import {RING,RING_W,APEX_W,ROADS,WALL} from './map.js';
+import {districtAt} from './town.js';
 import {clamp,smoothstep} from '../lib/math.js';
 
 const HALFN=112,CELL0=0.5,SEA=-30,SHADOW_N=48,SHADOW_CELL=1;
@@ -49,19 +50,23 @@ export function*planMapSteps(P){
   lay(RING,RING_W,true);for(const r of ROADS)lay(r.pts,r.w,false);
   yield;
   // fields: open land beyond the West Wall
-  const Q=N/4,field=new Uint8Array(Q*Q*2);
+  const Q=N/4,field=new Uint8Array(Q*Q*2),pave=new Uint8Array(Q*Q*4);
   for(let j=0;j<Q;j++){for(let i=0;i<Q;i++){const x=WORLD.x0+(i+0.5)*CELL*4,z=WORLD.z0+(j+0.5)*CELL*4,k=(j*Q+i)*2;field[k]=westOfWall(x,z)?255:0;
     // the slums and the far south arm have earth lanes, not cobbles
-    let best=1e18,kind='';for(const s of DISTRICT_SEEDS){const d=(x-s.x)**2+(z-s.z)**2;if(d<best){best=d;kind=s.kind}}field[k+1]=kind==='slum'||kind==='south'?255:0}if((j&31)===31)yield}
+    const kind=districtAt(P.seed,x,z);field[k+1]=kind==='slum'||kind==='south'?255:0;
+    const t_=PAVING[kind],o=(j*Q+i)*4;for(let c=0;c<3;c++)pave[o+c]=t_[c]*128;pave[o+3]=t_[3]*255}if((j&31)===31)yield}
   const t=(a,f,type,o)=>dataTex(a,N,N,f,type,o);
   return {
     height:t(H,THREE.RedFormat,THREE.FloatType),grad:t(g,THREE.RGFormat,THREE.HalfFloatType,mip),shore:t(s,THREE.RGBAFormat,THREE.HalfFloatType),
     cover:t(P.cover,THREE.RGBAFormat,THREE.UnsignedByteType,mip),road:t(P.road,THREE.RGFormat,THREE.UnsignedByteType,mip),glow:t(P.glow,THREE.RedFormat,THREE.UnsignedByteType,mip),
-    way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),
+    way:t(way,THREE.RedFormat,THREE.HalfFloatType),field:dataTex(field,Q,Q,THREE.RGFormat,THREE.UnsignedByteType),pave:dataTex(pave,Q,Q,THREE.RGBAFormat,THREE.UnsignedByteType),
   };
 }
 export function planMaps(P){const it=planMapSteps(P);for(;;){const r=it.next();if(r.done)return r.value}}
 
+// per quarter: paving tint (times 0.5 in the texture) and kind: 0 cobbles only, 0.5 both, 1 slabs
+const PAVING={old:[1.12,0.90,0.70,0],gate:[1.02,0.98,0.90,0.5],harbor:[0.82,0.93,1.10,0],shipyard:[0.72,0.64,0.55,0.25],noble:[1.30,1.28,1.24,1],college:[0.92,1.06,0.90,1],
+  arena:[1.18,0.76,0.62,0],market:[1.22,0.98,0.76,1],slum:[0.66,0.57,0.46,0],smith:[0.60,0.57,0.56,0.25],villa:[1.20,1.04,0.82,0.5],south:[1.14,1.05,0.76,0.25],common:[1.0,1.0,1.0,0.5]};
 const VS=half=>`${CLIP(half)}
 uniform vec3 uCamPos;uniform sampler2D uGrad;${HGT}${NOISE}
 out vec3 vP;out vec2 vB;
@@ -73,7 +78,7 @@ void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p)
   vP=q;vB=p;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
 
 const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
-uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform vec4 uSq,uFore;uniform vec2 uSqHalf,uForeHalf;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
+uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uPave,uCaustic;uniform vec4 uSq,uFore;uniform vec2 uSqHalf,uForeHalf;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
 ${MATS_GLSL}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 // rounded stones: x meters to the joint, y a number of its own, zw toward the nearest joint
@@ -121,7 +126,9 @@ void main(){
   // ---- paving: pale flagstones in the streets (cover near 1), packed cobbles in yards and lanes (about 0.65), bare earth where it thins out.
   // Each kind fades to its own average color before its stones get too small to draw
   float lane=texture(uField,u).g*smoothstep(0.35,0.6,ifb(p.xz*0.05)+0.12);
-  float earth=smoothstep(0.03,0.22,paved)*(1.0-beach),cob=smoothstep(0.42,0.56,paved+(nf-0.5)*0.1)*(1.0-0.92*lane),flag=smoothstep(0.74,0.9,paved+(nf-0.5)*0.08)*(1.0-lane);
+  // each quarter paves its own way: a color, and cobbles (a 0), a mix, or slabs right across (a 1)
+  vec4 pv=texture(uPave,u);float slabs=clamp(pv.a*2.0-1.0,0.0,1.0),cobbles=clamp(1.0-pv.a*2.0,0.0,1.0);
+  float earth=smoothstep(0.03,0.22,paved)*(1.0-beach),cob=smoothstep(0.42,0.56,paved+(nf-0.5)*0.1)*(1.0-0.92*lane),flag=max(smoothstep(0.74,0.9,paved+(nf-0.5)*0.08)*(1.0-cobbles),cob*slabs)*(1.0-lane);
   if(earth>0.001){Mat s=pick2(${LAYER.sand},p.xz,2.0);float dm=ifb(p.xz*0.42+7.0),df=ifb(p.xz*3.1+2.0);vec3 c=s.c*mix(vec3(0.25,0.205,0.155),vec3(0.42,0.36,0.28),smoothstep(0.25,0.75,dm*0.6+df*0.4));
     float peb=smoothstep(0.55,0.75,ifb(p.xz*0.8+21.0));if(dist<40.0){Mat q=pick(${LAYER.pebble},p.xz/1.1);c=mix(c,q.c*0.8,peb*0.5);}
     al=mix(al,c,earth);bump=mix(bump,s.n*0.5+(vec2(ifb(p.xz*3.1+vec2(2.12,2.0)),ifb(p.xz*3.1+vec2(2.0,2.12)))-df)*2.0,earth);ro=mix(ro,0.95,earth);ao=mix(ao,1.0,earth);}
@@ -140,6 +147,10 @@ void main(){
     if(fade>0.001){float j=smoothstep(0.006,0.035,e);vec3 s=base*(0.76+0.48*k)*(0.9+0.2*ifb(p.xz*4.0+k*30.0))*mix(vec3(1.0),vec3(1.10,0.96,0.84),step(0.68,fract(k*5.7)))*mix(vec3(1.0),vec3(0.9,0.95,1.04),step(0.8,fract(k*9.3)));
       c=mix(base,mix(base*0.62,s,j),fade);nn=((vec2(f.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.07,min(f.x,1.0-f.x)*0.7))+vec2(0.0,f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.07,min(f.y,1.0-f.y)*0.46)))*0.25+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
     c*=1.0-0.18*smoothstep(0.55,0.8,ifb(p.xz*0.31+4.0));al=mix(al,c,flag);bump=mix(bump,nn,flag);ro=mix(ro,0.62,flag);ao=mix(ao,a,flag);}
+  if(earth>0.001&&marble<0.999){
+    // the quarter's tint; footpaths worn pale across it, and grime where nobody walks
+    float walk=ifb(p.xz*0.045+vec2(11.0)),worn=smoothstep(0.075,0.0,abs(walk-0.5)+(nf-0.5)*0.05),grime=smoothstep(0.52,0.75,ifb(p.xz*0.021+31.0));
+    al*=mix(vec3(1.0),pv.rgb*2.0*(1.0-0.22*grime)*(1.0+0.28*worn),earth);ro=mix(ro,0.55,worn*earth*0.6);}
   if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),fade=smoothstep(0.34,0.09,px);vec3 base=mix(vec3(0.36,0.32,0.25),vec3(0.45,0.40,0.32),smoothstep(0.3,0.7,nz));
     // well laid courses of dressed stone, wheel tracks worn into them, a curb and its gutter along each side
     vec2 q=p.xz+vec2(in2(p.xz*0.35),in2(p.xz*0.35+5.0))*0.07;q.y/=0.42;float row=floor(q.y);q.x=q.x/0.64+h22(vec2(row,13.0)).x;vec2 i=vec2(floor(q.x),row),f=fract(q);
@@ -229,7 +240,7 @@ export function createGround({P,light,textures,caustic,levels=10,half=HALFN,maps
   const floor_=(id,lz)=>{const p=P.places.find(o=>o.id===id);if(!p)return [new THREE.Vector4(1e9,0,1,0),new THREE.Vector2()];const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
     return [new THREE.Vector4(p.x+(lz??0)*s,p.z+(lz??0)*c,c,s),lz?new THREE.Vector2(48,60):new THREE.Vector2(p.w/2,p.d/2)]};
   const sq=floor_('square'),fore=floor_('palace',-250);
-  const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
+  const U={...light.U,uSq:{value:sq[0]},uSqHalf:{value:sq[1]},uFore:{value:fore[0]},uForeHalf:{value:fore[1]},uGridAt:at,uGrad:{value:maps.grad},uCover:{value:maps.cover},uRoad:{value:maps.road},uWay:{value:maps.way},uField:{value:maps.field},uPave:{value:maps.pave},uCaustic:{value:caustic},tCol:{value:textures.color},tNor:{value:textures.normal},
     uShoreT:water.uShoreT||{value:maps.shore},uMap:water.uMap||{value:new THREE.Vector4(...MAP_CENTER,0)},uTide:water.uTide||{value:0},uSurf:water.uSurf||{value:0.6}};
   const head=HEAD+'uniform vec2 uGridAt;\n',low=clipGrid(SHADOW_N,Math.max(6,levels-4),SHADOW_CELL);
   const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:head+VS(half),fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,LAKE:1}});

@@ -8,6 +8,8 @@ import {createTrees} from './trees.js';
 import {createStream,frameBudget} from './stream.js';
 import {createPlaces} from './places.js';
 import {createLife} from './life.js';
+import {createInteriors} from './interiors.js';
+import {storeQueries} from './stores.js';
 import {loadPlan} from './plan-load.js';
 import {skyState} from './hours.js';
 import {QUALITY} from './config.js';
@@ -18,16 +20,17 @@ export const warmCity=()=>loadPlan();
 
 export function createCity({renderer,quality='high',progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,plan,overrides}){
   const Q={...QUALITY[quality],...overrides};
-  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,gone=false,mark=performance.now();
+  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,gone=false,mark=performance.now();
   const C={ready:false,Q};
   // hand the page back whenever a slice has run long
   const breathe=async(p,label)=>{if(p!==undefined)progress(p,label);if(performance.now()-mark>slice()){await pause();mark=performance.now();if(gone)throw Object.assign(new Error('city dropped'),{dropped:true})}};
-  const free=()=>{S?.dispose();L?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=L=PL=T=H=M=W=C.W=null;C.ready=false};
+  const free=()=>{S?.dispose();L?.dispose();IN?.dispose();PL?.dispose();T?.dispose();H?.dispose();M?.dispose();W?.dispose();S=L=IN=PL=T=H=M=W=C.W=null;C.ready=false};
 
   // spawn: {x,z} where the player will stand; eye: a Vector3 at that spot; step: the dial's count
   C.build=async({eye,step=0})=>{
     try{
       const P=C.P=plan||await loadPlan({onProgress:p=>progress(p*0.3,'Laying out the city')});if(gone)return;
+      if(!P.storeAt)storeQueries(P);
       W=C.W=await createAritor({renderer,quality,plan:P,overrides,slice,pause,progress:(p,l)=>progress(0.3+p*0.3,l==='sky'?'The sky':'Raising the land')});if(gone)return free();
       M=C.materials=createMaterials({light:W.light,glow:W.maps.glow,height:W.maps.height,quality});await breathe(0.6,'Raising the skyline');
       H=C.houses=createHouses({P,materials:M,quality});await breathe(0.66);
@@ -35,12 +38,14 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
       L=C.life=createLife({P,materials:M,light:W.light,quality});
+      IN=C.interiors=createInteriors({P,materials:M,quality});IN.addTo(W.scene);
       H.addTo(W.scene,W.shadowScene);T.addTo(W.scene,W.shadowScene);PL.addTo(W.scene,W.shadowScene);L.addTo(W.scene,W.shadowScene);
       W.setSky&&await W.setSky(skyState(step));if(gone)return free();
       copyLight();await L.warm(()=>breathe(0.72,'The people'));
       // the landmarks and everything standing near the door
       for(let still=0,was=-1;still<12;){PL.update(0,0,eye,W);const n=PL.stats.built+PL.stats.chunks*1000;still=PL.ready&&n===was?still+1:0;was=n;await breathe(0.75,'The great houses')}
       while(!S.ready(Q.near,eye.x,eye.z)){S.update(eye.x,eye.z,0,0);await breathe(0.86,'The streets')}
+      IN.flush(eye,W);
       C.ready=true;progress(0.92,'The beach');
     }catch(e){if(gone||e.dropped)return free();throw e}
   };
@@ -51,7 +56,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);

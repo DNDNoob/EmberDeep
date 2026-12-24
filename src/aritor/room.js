@@ -33,7 +33,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const quality=o.low?'low':o.ao?'high':'medium';
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
-  let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,harbor=null,spots=null,bells=[];
+  let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
     collide:b=>{if(!walk)return;walk.collide(b,last);
@@ -90,6 +90,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const along=(pts,x,z)=>{let best=1e9;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t))}return best};
   const soundscape=()=>{
     const b=walker.b,P=C.P,night=skyState(S.step).hour===2,shore=P.shoreAt(b.x,b.z),h=P.heightAt(b.x,b.z);
+    const roof=P.storeAt?.(b.x,b.z);if(roof)return roof.kind==='tavern'?'aritor-tavern':'aritor-shop';
     const spot=spots.find(p=>near(p,p.id==='waterfall'?90:p.id==='barbitseum'?260:p.id==='spring'?30:16));
     if(spot?.id==='waterfall')return 'aritor-falls';
     if(spot&&spot.id!=='barbitseum')return 'aritor-fountain';
@@ -98,6 +99,10 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(shore<45&&h<5)return night?'aritor-shore-night':'aritor-shore';
     if(P.coverAt(b.x,b.z)[2]>0.4)return night?'aritor-woods-night':'aritor-woods';
     if(spot)return 'aritor-arena';
+    const district=P.districtAt?.(b.x,b.z);
+    if(!night&&P.markets?.some(m=>near(m,Math.max(m.w,m.d)*0.7+8)))return 'aritor-market';
+    if(district==='college')return 'aritor-college';
+    if(district==='villa')return 'aritor-villa';
     const c=(b.z-WORLD.z0)/4|0,busy=P.road[2*(c*1920+((b.x-WORLD.x0)/4|0))]>150;
     return night?'aritor-city-night':busy?'aritor-busy':'aritor-city';
   };
@@ -107,6 +112,15 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
     if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)})}
     if((chirpAt-=dt)<0){chirpAt=4+Math.random()*9;let d=22;for(const q of C.life.lists.padys)if(q.on)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<22)o.snd('aritorChirp',{vol:ss(22,4,d)})}
+  };
+  // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
+  const folk=dt=>{
+    const b=walker.b,L=C.life.lists,P=C.P,inside=P.storeAt?.(b.x,b.z),far=(q,r)=>{const d=Math.hypot(q.x-b.x,q.z-b.z);return d<r?ss(r,2,d)*(P.storeAt?.(q.x,q.z)===inside?1:0.3):0};
+    for(const q of L.hits){const v=far(q,28);if(v)o.snd('aritorAnvil',{vol:v})}
+    if((bootAt-=dt)<0){bootAt=0.72;let v=0;for(const g of L.guards)if(g.on&&g.moving)v=Math.max(v,far(g,16));if(v)o.snd('aritorBoots',{vol:v})}
+    if((luteAt-=dt)<0){luteAt=2.2;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='perform')v=Math.max(v,far(q,26));if(v)o.snd('aritorLute',{vol:v})}
+    if((laughAt-=dt)<0){laughAt=4+Math.random()*9;let v=0;for(const q of L.fixed)if(q.shown&&q.clip==='drink')v=Math.max(v,far(q,18));if(v)o.snd('aritorLaugh',{vol:v})}
+    if((hawkAt-=dt)<0){hawkAt=5+Math.random()*8;if(!inside&&skyState(S.step).hour!==2){let v=0;for(const m of P.markets||[])v=Math.max(v,far(m,45));if(v)o.snd('aritorHawker',{vol:v})}}
   };
   // the Mob Archive keeps each kind the first time it is seen well
   const sight=()=>{
@@ -149,7 +163,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     pose(main);C.update(dt,main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
-    voices(dt);
+    voices(dt);folk(dt);
     o.hud(A.watching?'<small>'+(A.label||'')+'</small>':'');
   };
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.

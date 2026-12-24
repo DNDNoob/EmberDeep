@@ -51,6 +51,29 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 - `solids`: `{x,z,yaw,w,d,top}` oriented boxes, or `{x,z,r,top}` posts, hashed by chunk in `solidsOf(chunk)`; lots are solids too.
 - `ring`: the center line of Gado's Thoroughfare as points with cumulated length, for the achievement and the carts.
 
+## Town life (`town.js`)
+
+- `P.districtAt(x,z)` is the one definition of the quarter. Each quarter has its own washes, roofs, shutters and awning cloth (`DISTRICT_LOOK`
+  in `material.js`; a window `kind` carries `8*(district+1)`), paving (`PAVING` in `ground.js`), a landmark (a `townmark` place, drawn as a
+  `mark` prop) and gateways (`gateway` props) where a main road enters it.
+- `P.markets` `{x,z,y,yaw,w,d,trade,district,nook?}`: squares reserved before the streets are laid; stalls stand in clusters and are
+  covered at night (`places.js`).
+- `P.stores`: the walk-in shops and taverns (`stores.js`). Their lot has `FLAG.store`, no lot solid, and `houses.near` builds it only from
+  `storeTop(s)` up, calling `storeGround(kit,store)` for the ground floor.
+- `spot` props `{act,x,y,z,yaw,who?}`: where somebody stands or sits (facing -z turned by yaw); drawn by nobody, peopled by `life.js`.
+- `P.beats` `[{pts:[x,z,...],kind:'city'|'royal'}]`: closed patrol walks.
+- Irregularity: setbacks and small turns (plan), `FLAG.stair` outside stairs (plan solid, `houses.js`), jutting upper floors (`houses.js`),
+  trees and ruins in the odd corners.
+
+## Stores: shops and taverns one walks into
+
+`plan.js` picks them (`P.stores`, `town.js`); `stores.js` (pure) is the one floor plan each is drawn, walked and lit from: `storePlan(s)`,
+`layoutStores` (thin wall solids with a door gap, furniture solids, floor and doorstep decks, `spot` props), `storeTop(s)`, `P.storeAt(x,z)`.
+`src/assets/aritor-interiors.js` builds them: `storeGround(kit,store)` (front, sign, walls, floor, ceiling; merged into the house chunk) and
+`storeFurniture` (streamed by `interiors.js` within 45 m, in slices). Indoor faces carry `mt.w = 2*room + shade`: `material.js` lights them
+with daylight through the shadow maps and only their own room's lamps (`uRoomLamp`), with no street glow or haze, so nothing leaks through a
+wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and out again.
+
 ## The climb, the cliffs and the gardens
 
 - The palace stands at y 80 on the bay cliffs. `map.js` `RISE` gives the climb: the ground falls from the forecourt (y 70) and from every high cliff top
@@ -107,3 +130,15 @@ the sunset, and leaves by walking back through it. The line in `FOREWORD` shows 
 - **Sound:** `aritor-*` soundscapes in `src/ambience.js`, `aritor*` one-shots in `src/sfx/rooms.js`.
 
 Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).
+
+## The people (life.js, aritor-life.js)
+
+- **Kinds** (`CITIZEN_ROLES`): 23 kinds of person with their own clothes, hats and tools; append new ones at the end (the index seeds each look).
+  Far bodies are welded eight to a batch. Skin and hair are marked `mt.y` 1 and 2 (tinted per person, drawn smooth); uniforms and faction robes
+  use `NODYE` so the per-person cloth dye leaves their colors alone. Tools are parts scaled to nothing except in the clip that uses them.
+- **City guard**: quartered tabard of deep red and gray, spear and round shield; after dusk one of a pair carries a faddras lantern that lays a
+  pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Pairs walk `P.beats`; posted ones stand at `guard`/`royal` spots.
+- **Who is where**: by `P.districtAt`, markets and the palace; how full each `spot` is goes by act and hour (`BUSY`). Shops keep only their keeper
+  at night, taverns fill, stalls close.
+- **Walkers** have errands (beside a customer, into a shop or tavern through its door and out again), some go in company (children, servants).
+- **Sound**: `aritor-market/college/villa/tavern/shop` soundscapes; anvils, boots, lute, laughter and hawkers come from where the people are.

@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';
+import * as THREE from 'three';
+import {createLife} from '../src/aritor/life.js';
 import {buildPlan,planQueries,toWorld} from '../src/aritor/plan.js';
 import {coastZ} from '../src/aritor/gardens.js';
 import {createWalk,createRing} from '../src/aritor/walk.js';
@@ -55,11 +57,22 @@ function follow(path,label,each){
 const go=(to,label,near=4,each)=>{const r=route({x:b.x,z:b.z},to,near);assert.ok(r,`no way to ${label}`);follow(r,label,each);assert.ok(Math.hypot(to.x-b.x,to.z-b.z)<near+2,label+' reached')};
 const spot=(id,lx=0,lz=0,n=0)=>{const p=P.places.filter(q=>q.id===id)[n],[x,z]=toWorld(p,lx,lz);return {x,z}};
 
+/* ---- the people: a market by day and by night, with stand-in materials ---- */
+{
+  const mat=()=>new THREE.MeshBasicMaterial(),L=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await L.warm(async()=>{});
+  const m=P.markets[0],eye=new THREE.Vector3(m.x,P.heightAt(m.x,m.z)+1.6,m.z),count={};
+  for(const hour of [4,2]){for(let i=0,t=hour*100;i<300;i++)L.update(1/30,t+=1/30,eye,{state:{hour},tide:0});
+    const walkers=L.lists.walkers.filter(w=>w.on),guards=L.lists.guards.filter(g=>g.on);count[hour]=L.stats.people;
+    assert.ok(walkers.every(w=>Number.isFinite(w.x+w.y+w.z+w.yaw)),'walkers have places');
+    assert.equal(guards.length%2,0,'guards walk in pairs');}
+  assert.ok(count[4]>30&&count[4]>count[2],`the market is busier by day (${count[4]} vs ${count[2]})`);
+  L.dispose();console.log('  people about');
+}
 assert.ok(!W.blocked(b.x,b.z),'the arrival spot is free');
 for(let i=2;i<P.path.length;i+=2)go({x:P.path[i],z:P.path[i+1]},'the woods path '+i/2,6);
 console.log('  woods path walked');
 const pal=P.place('palace');
-go(spot('palace',0,-pal.d/2-4),'the palace steps',5);
+go(spot('palace',0,-pal.d/2-4),'the palace steps',3);
 assert.ok(Math.abs(b.y-pal.y)<1.5,`on the palace platform (${b.y.toFixed(1)} vs ${pal.y.toFixed(1)})`);
 console.log('  palace steps climbed');
 // from the forecourt round both sides of the palace, through the gardens, to the bay promenade; and no way over the cliff there
@@ -90,7 +103,7 @@ go({x:fish.x,z:fish.z-7},'the harbor market',8);console.log('  harbor reached');
 // wander anywhere for a while, then go home the way you came: nothing may hold you
 {
   const r=mulberry32(5),from=trail.length;let yaw=0;
-  for(let i=0;i<4000;i++){if(i%60===0)yaw=r()*Math.PI*2;step(yaw);if(i%8===0)trail.push({x:b.x,z:b.z})}
+  for(let i=0;i<4000;i++){if(i%60===0)yaw=r()*Math.PI*2;step(yaw);if(i%3===0)trail.push({x:b.x,z:b.z})}
   const back=trail.slice(from-1).reverse();let px=b.x,pz=b.z;
   for(const p of back){assert.ok(clear(px,pz,p.x,p.z)||Math.hypot(p.x-px,p.z-pz)<8,'the way back is open');px=p.x;pz=p.z}
   follow(back,'the way back');console.log('  wandered and returned');

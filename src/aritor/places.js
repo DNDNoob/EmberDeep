@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
 import {createStream,frameBudget} from './stream.js';
-import {toWorld} from './plan.js';
+import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
+import {DISTRICT_LOOK,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
@@ -362,19 +363,27 @@ void main(){vec4 v=viewMatrix*vec4(position,1.0);float d=length(v.xyz);gl_Positi
     for(const p of [...water.filter(p=>p.kind==='fountain'),...places('spring')]){
       for(let i=0;i<26;i++){const a=r()*TAU,q=r()*6;put(p.x+Math.cos(a)*q,p.y+0.4+r()*0.6,p.z+Math.sin(a)*q,(r()-0.3)*7,0.3+r()*0.5,(r()-0.3)*7,2.5+r()*4,0.04+r()*0.05,1)}
       if(p.kind==='fountain')for(let i=0;i<40;i++){const a=r()*TAU;put(p.x,p.y+4.2,p.z,Math.cos(a)*r()*1.7,0.4+r()*1.4,Math.sin(a)*r()*1.7,0.07+r()*0.16,0.5+r()*0.5,2)}}
+    // smoke from the smiths' chimneys and forges
+    {const smoke=(x,y,z,n)=>{for(let i=0;i<n;i++)put(x+(r()-0.5)*0.2,y,z+(r()-0.5)*0.2,0.6+r()*0.5,4+r()*2,0.3+r()*0.4,0.7+r()*0.6,0.09+r()*0.03,3)};
+      for(const p of places('townmark'))if(p.mark==='forge'){const [x,z]=toWorld(p,1.6,0.6);smoke(x,p.y+6.5,z,12)}
+      const L_=P.lots,smith=KIND_NAMES.indexOf('smith');
+      for(let i=0;i<L_.length;i+=LOT){const style=L_[i+7],w=L_[i+3],d=L_[i+4],seed=L_[i+8];if(L_[i+9]!==smith||(seed*53.3)%1>(style===7?0.8:0.3)||(L_[i+11]&FLAG.flat))continue;
+        const turn=d>w,u=0.24*(turn?d:w),v=0.14*(turn?w:d),o={x:L_[i],z:L_[i+1],yaw:L_[i+5]},[x,z]=toWorld(o,turn?v:u,turn?-u:v);smoke(x,L_[i+2]+L_[i+6]*3.3+roofHeight(w,d)*0.8+0.6,z,7)}}
     const g=new THREE.BufferGeometry(),F=(a,n)=>new THREE.Float32BufferAttribute(a,n);g.setAttribute('position',F(base,3));g.setAttribute('vel',F(vel,3));g.setAttribute('dat',F(dat,4));
-    points(g,`uniform float uTime,uPx,uMist,uGush,uTide;in vec3 vel;in vec4 dat;out float vA;
+    points(g,`uniform float uTime,uPx,uMist,uGush,uTide;in vec3 vel;in vec4 dat;out float vA,vS;
 void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;float a=sin(t*3.14159);
-  if(kind<0.5){p.y+=-6.0*t*t+uTide;a*=0.34;}else if(kind<1.5){a*=uMist*0.16;}else{p.y-=3.6*t*t;a*=uGush*0.7;}
+  if(kind<0.5){p.y+=-6.0*t*t+uTide;a*=0.34;}else if(kind<1.5){a*=uMist*0.16;}else if(kind>2.5){p.x+=t*t*3.0;p.z+=t*t*1.2;a*=0.2*(1.0-t*0.6);}else{p.y-=3.6*t*t;a*=uGush*0.7;}
   vec4 v=viewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*v;float s=projectionMatrix[1][1]*uPx*dat.x*(0.6+0.8*t)/max(-v.z,0.5);
-  gl_PointSize=min(s,140.0);vA=a*smoothstep(1.0,6.0,-v.z)*min(1.0,s);if(vA<0.004)gl_Position=vec4(2.0,2.0,2.0,1.0);}`,
-`uniform vec3 uAir;in float vA;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir,vA*(1.0-r*r));}`,{transparent:true,depthWrite:false});
+  if(kind>2.5)s*=0.45+1.3*t;vS=kind>2.5?0.38:1.0;gl_PointSize=min(s,140.0);vA=a*smoothstep(1.0,6.0,-v.z)*min(1.0,s);if(vA<0.004)gl_Position=vec4(2.0,2.0,2.0,1.0);}`,
+`uniform vec3 uAir;in float vA,vS;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir*vS,vA*(1.0-r*r));}`,{transparent:true,depthWrite:false});
   }
 
   /* ---------- the things lying about in a near chunk ---------- */
-  const skip=new Set(['well','fountain']);
+  const skip=new Set(['well','fountain','spot']);
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
-    case 'stall':return ['stall'+s%5,()=>A.stall({seed:s%5})];case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
+    case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
+    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
+    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':''),()=>A.gateway({w,arch:p.arch,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
     case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
     case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:s%3!==0})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
@@ -382,7 +391,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     default:return null}};
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
   function*propsFor(chunk){
-    const parts=[],temp=[];
+    const parts=[],temp=[],covers=[];
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
       if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
@@ -390,16 +399,20 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(...k);yield}
         const g=shared.get(k[0]),slip=p.kind==='boat';parts.push([g,p.x,p.y+(slip?0.45:0),p.z,p.yaw]);
         // market goods stand beside every third stall
-        if(p.kind==='stall'&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
+        if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),x0_(p),p.y,p.z,p.yaw])}
+        if(p.kind==='stall'&&!p.trade&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
       }
     }
-    const g=yield*merge(parts);for(const q of temp)q.dispose();return g;
+    const g=yield*merge(parts);for(const q of temp)q.dispose();
+    if(g&&covers.length)g.userData.night=own(yield*merge(covers));
+    return g;
   }
-  const chunks=new Map();
+  const chunks=new Map();let dark=false;const x0_=p=>p.x;
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
-    hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
-    dispose:g=>g&&free(g),setLevel:()=>{}};
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
+      if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
+    hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
+    dispose:g=>{if(g){free(g.userData.night);free(g)}},setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
 
   /* ---------- boats ---------- */
@@ -525,6 +538,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uTime.value=time;uni.uGlow.value=materials.U.uGlowK.value;uni.uTide.value=tide;
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
+    if(dark!==night>0.8){dark=night>0.8;for(const o of chunks.values())if(o.night)o.night.visible=dark}
     if(!step(frame))return;
     fill(eye);groves.update(eye);
     work(eye,frame);

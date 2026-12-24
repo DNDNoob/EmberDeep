@@ -38,15 +38,44 @@ const STYLES=[
   {wall:[1,PALETTE.marble.map(c=>c.map((v,i)=>v*[0.82,0.78,0.72][i]))],roof:[11,PALETTE.lead],kinds:[3,2,3,3],bay:2.8},   // ministry tower
   {wall:[0,PALETTE.plaster],roof:[3,PALETTE.roof],kinds:[5,5,5,5],bay:3.2},        // workshop
 ];
+// each quarter's own colors, in the order of plan.js KIND_NAMES: washes, roof tiles, painted shutters and doors, cloth (awnings and banners)
+const DL=(walls,roofs,paint,cloth)=>({walls,roofs,paint,cloth});
+export const DISTRICT_LOOK=[
+  DL([[.62,.39,.15],[.54,.31,.13],[.66,.49,.24]],[[.42,.11,.04],[.50,.16,.05]],[[.045,.15,.085],[.14,.07,.03]],[[.20,.30,.08],[.55,.36,.08]]),        // old: ochre, red tile, green
+  DL([[.55,.42,.26],[.46,.34,.23],[.63,.53,.36]],[[.22,.11,.055],[.31,.16,.08]],[[.30,.18,.05],[.11,.06,.035]],[[.45,.16,.04],[.52,.45,.30]]),       // gate: sand, brown
+  DL([[.70,.72,.72],[.28,.44,.56],[.50,.62,.62]],[[.10,.15,.27],[.17,.20,.29]],[[.025,.10,.28],[.55,.57,.55]],[[.04,.14,.36],[.66,.66,.60]]),        // harbor: whitewash and blue
+  DL([[.22,.14,.08],[.32,.20,.11],[.42,.30,.19]],[[.085,.065,.055],[.16,.09,.06]],[[.26,.055,.025],[.07,.05,.035]],[[.46,.37,.22],[.30,.08,.04]]),    // shipyard: tar and sailcloth
+  DL([[.76,.72,.63],[.72,.66,.54],[.70,.70,.70]],[[.09,.25,.20],[.14,.20,.30]],[[.13,.025,.11],[.03,.11,.08]],[[.20,.03,.24],[.62,.46,.10]]),        // noble: cream, verdigris, plum
+  DL([[.36,.46,.28],[.68,.60,.36],[.32,.43,.42]],[[.08,.12,.32],[.13,.18,.34]],[[.035,.13,.07],[.55,.38,.03]],[[.04,.22,.09],[.07,.12,.45]]),        // college: the scholars' green, blue, yellow
+  DL([[.50,.12,.055],[.60,.22,.08],[.40,.15,.09]],[[.20,.04,.02],[.30,.065,.035]],[[.27,.025,.015],[.045,.035,.035]],[[.48,.025,.02],[.05,.04,.04]]),  // arena: terracotta and blood red
+  DL([[.68,.29,.23],[.74,.50,.08],[.09,.38,.35]],[[.52,.19,.045],[.42,.13,.045]],[[.02,.20,.22],[.34,.03,.17]],[[.55,.03,.22],[.02,.28,.30]]),       // market: rose, saffron, turquoise
+  DL([[.23,.20,.16],[.31,.22,.12],[.19,.21,.18]],[[.13,.095,.07],[.21,.14,.085]],[[.10,.13,.13],[.16,.10,.06]],[[.22,.17,.11],[.13,.15,.11]]),        // slum: faded boards and rags
+  DL([[.19,.165,.155],[.31,.22,.17],[.14,.135,.14]],[[.05,.048,.055],[.11,.07,.055]],[[.03,.03,.035],[.20,.07,.02]],[[.12,.10,.09],[.45,.15,.02]]),     // smith: soot and iron
+  DL([[.78,.52,.29],[.76,.66,.45],[.72,.39,.27]],[[.60,.23,.055],[.50,.17,.045]],[[.04,.21,.17],[.50,.45,.32]],[[.70,.25,.30],[.20,.36,.12]]),       // villa: apricot
+  DL([[.76,.68,.34],[.78,.74,.58],[.64,.57,.28]],[[.37,.22,.06],[.46,.29,.09]],[[.035,.17,.20],[.16,.20,.05]],[[.62,.42,.06],[.05,.25,.28]]),        // south: lemon and gold
+  DL([[.62,.50,.34],[.50,.35,.24],[.61,.57,.48]],[[.42,.13,.055],[.30,.12,.075]],[[.055,.135,.115],[.20,.055,.035]],[[.45,.035,.035],[.05,.10,.34]]),  // common
+];
+const KINDS=['old','gate','harbor','shipyard','noble','college','arena','market','slum','smith','villa','south','common'];
+// how strongly a style takes its quarter's wash (marble, slum timber and the ministries keep their own)
+const WASH=[1,0.4,0,0,0.3,0.65,0,1],TILED=[1,1,0,1,1,1,0,1];
 const frac=v=>v-Math.floor(v);
-export function lotLook(style,seed){
+export function lotLook(style,seed,district=-1){
+  if(typeof district==='string')district=KINDS.indexOf(district);
   const S=STYLES[style]||STYLES[0],tint=0.92+0.16*frac(seed*13.7),pick=(L,k)=>L[Math.floor(frac(seed*k)*L.length)].map(v=>v*tint);
-  return {wall:{id:S.wall[0],color:pick(S.wall[1],7.31)},roof:{id:S.roof[0],color:pick(S.roof[1],3.77)},kind:S.kinds[Math.floor(frac(seed*5.19)*4)],bay:S.bay};
+  const wall=pick(S.wall[1],7.31),roof=pick(S.roof[1],3.77),D=DISTRICT_LOOK[district];
+  if(D){const w=pick(D.walls,11.17),q=WASH[style]??0;for(let i=0;i<3;i++)wall[i]+=(w[i]-wall[i])*q;if(TILED[style]){const r=pick(D.roofs,5.93);for(let i=0;i<3;i++)roof[i]=style===3?roof[i]*0.4+r[i]*0.6:r[i]}}
+  // a window kind carries the quarter with it (8 per step), for the color of its shutters
+  return {wall:{id:S.wall[0],color:wall},roof:{id:S.roof[0],color:roof},kind:S.kinds[Math.floor(frac(seed*5.19)*4)]+8*(district+1),bay:S.bay};
 }
 const f=v=>Number(v).toFixed(4),v3=c=>`vec3(${c.map(f)})`,pickGL=(L,k)=>L.map((c,i)=>i<L.length-1?`t<${f((i+1)/L.length)}?${v3(c)}:`:v3(c)).join('').replace(/^/,`(t=fract(seed*${f(k)}),`)+')';
-const LOT_GL=`void lotLook(int style,float seed,out float wid,out vec3 wc,out float rid,out vec3 rc,out float kind,out float bay){float t;int k=int(fract(seed*5.19)*4.0);
+const DGL=(name,k,n)=>`const vec3 ${name}[${DISTRICT_LOOK.length*n}]=vec3[](${DISTRICT_LOOK.flatMap(d=>d[k].map(v3)).join(',')});`;
+const LOT_GL=`${DGL('dWall','walls',3)}${DGL('dRoof','roofs',2)}${DGL('dCloth','cloth',2)}
+void lotLook(int style,float seed,out float wid,out vec3 wc,out float rid,out vec3 rc,out float kind,out float bay){float t;int k=int(fract(seed*5.19)*4.0);
 ${STYLES.map((S,i)=>`${i?'else ':''}${i<STYLES.length-1?`if(style==${i})`:''}{wid=${f(S.wall[0])};wc=${pickGL(S.wall[1],7.31)};rid=${f(S.roof[0])};rc=${pickGL(S.roof[1],3.77)};kind=vec4(${S.kinds.map(f)})[k];bay=${f(S.bay)};}`).join('\n')}
-  float tint=0.92+0.16*fract(seed*13.7);wc*=tint;rc*=tint;}`;
+  float tint=0.92+0.16*fract(seed*13.7);wc*=tint;rc*=tint;}
+void districtLook(int style,int dk,float seed,inout vec3 wc,inout vec3 rc){float tint=0.92+0.16*fract(seed*13.7);
+  float q=style==0||style==7?1.0:style==1?0.4:style==4?0.3:style==5?0.65:0.0;wc=mix(wc,dWall[dk*3+int(fract(seed*11.17)*3.0)]*tint,q);
+  if(style!=2&&style!=6){vec3 r=dRoof[dk*2+int(fract(seed*5.93)*2.0)]*tint;rc=style==3?mix(rc,r,0.6):r;}}`;
 
 const OUT=`out vec3 vP,vN,vC;out vec2 vUv;flat out vec4 vM,vF;`;
 const WIND=`void sway(inout vec3 p,float id,float amp,float seed){int k=int(id+0.5);if((k==6||k==10)&&amp>0.0){float g=in2(p.xz*0.07-uWindV.xz*uTime*0.25),a=uTime*(k==6?3.1:1.9)+p.x*1.7+p.z*1.3+p.y*2.3+seed*6.28;
@@ -75,7 +104,9 @@ void main(){
   q=vec4(dot(m0,q),dot(m1,q),dot(m2,q),1.0);n=vec3(dot(m0.xyz,n),dot(m1.xyz,n),dot(m2.xyz,n));
   float c=cos(iA.w),s=sin(iA.w);q.xyz*=iB.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;
   // cloth takes a dye of its own; a far batch holds every kind of person and each one shows only its own
-  if(int(mt.x+0.5)==6)c0*=0.72+0.56*fract(iC*vec3(7.31,13.7,23.9));
+  if(int(mt.x+0.5)==6&&mt.y>-0.001)c0*=0.72+0.56*fract(iC*vec3(7.31,13.7,23.9));
+  // each person's own skin and hair (mt.y 1 and 2)
+  if(int(mt.x+0.5)==14&&mt.y>0.5)c0*=mt.y<1.5?mix(vec3(1.10,1.07,1.05),vec3(0.68,0.62,0.58),fract(iC*31.7)):mix(vec3(1.25,1.2,1.15),vec3(0.5,0.48,0.5),fract(iC*47.3));
   if(abs(floor(iB.x/uClips)-aRig.y)>0.5)q=vec4(0.0,-1.0e5,0.0,1.0);}
 #elif INST==2
   {float c=cos(iB.x),s=sin(iB.x);q.xyz*=iA.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;seed=fract(seed+iB.y);}
@@ -94,10 +125,11 @@ void main(){
   if(texelFetch(uLevels,ivec2(iC.yz*vec2(textureSize(uLevels,0))),0).r*255.0>float(LEVEL)-0.5){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   float w=iB.x,d=iB.y,wallH=iB.z*${f(FLOOR)},roofH=clamp(0.3*min(w,d),1.2,4.5),seed=iC.x;
   float wid,rid,kind,bay;vec3 wc,rc;lotLook(int(iB.w+0.5),seed,wid,wc,rid,rc,kind,bay);
+  int dk=int(iC.w+0.5)/16;districtLook(int(iB.w+0.5),dk,seed,wc,rc);
   float id=mt.x,y=position.y<=1.0?position.y*wallH:wallH+(position.y-1.0)*roofH;vec3 L=vec3(position.x*w,y,position.z*d)+off;
   vec3 n=normalize(normal/vec3(w,abs(normal.y)>0.01?roofH:wallH,d)),col=color;
   // parts of a shared template (mt.z): 1 roof, 2 chimney, 3 parapet (flat lots), 4 awning (shops). flags: 1 shop, 2 flat, 4 hipped
-  int part=int(mt.z+0.5),fl=int(iC.w+0.5);bool flatR=(fl&2)!=0,hip=(fl&4)!=0;
+  int part=int(mt.z+0.5),fl=int(iC.w+0.5)&15;bool flatR=(fl&2)!=0,hip=(fl&4)!=0;
   if((part==3&&!flatR)||(part==4&&(fl&1)==0)){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   if(part==1||part==2){   // the roof turns so its ridge runs along the longer side
     bool turn=d>w;float pw=turn?d:w,pd=turn?w:d,rh=flatR?0.0:roofH,ins=hip&&!flatR?min(pd*0.5,pw*0.45):0.0;
@@ -111,10 +143,10 @@ void main(){
     }else{if(position.y>1.5)L.y=wallH+rh+off.y;}
     if(turn){L.xz=vec2(L.z,-L.x);n.xz=vec2(n.z,-n.x);}
   }
-  if(part==4){float t=fract(seed*23.1);col=t<0.35?vec3(0.45,0.035,0.035):t<0.55?vec3(0.05,0.10,0.34):t<0.8?vec3(0.62,0.42,0.07):vec3(0.55,0.47,0.33);}
+  if(part==4){float t=fract(seed*23.1);col=t<0.82?dCloth[dk*2+(t<0.45?0:1)]:vec3(0.55,0.47,0.33);}
   vec2 st;vec4 F=vec4(0.0);bool roof=abs(id-3.0)<0.5,wall=id<0.5;
   if(abs(n.y)<0.3){bool side=abs(n.x)>abs(n.z);float len=side?d:w;st=vec2(side?(n.x>0.0?0.5*d-L.z:L.z+0.5*d):(n.z>0.0?L.x+0.5*w:0.5*w-L.x),L.y);
-    if(wall&&part==0){float nb=floor(len/bay+0.5);F=vec4(position.y<=1.001&&off.x==0.0&&off.z==0.0&&len>0.7*bay?len/nb:0.0,${f(FLOOR)},wallH,kind);}}
+    if(wall&&part==0){float nb=floor(len/bay+0.5);F=vec4(position.y<=1.001&&off.x==0.0&&off.z==0.0&&len>0.7*bay?len/nb:0.0,${f(FLOOR)},wallH,kind+float(8*(dk+1)));}}
   else{vec3 t=cross(vec3(0.0,1.0,0.0),n);t=length(t)<0.01?vec3(1.0,0.0,0.0):normalize(t);st=vec2(dot(L,t),dot(L,cross(n,t)));}
   if(wall){id=wid;col*=wc;}else if(roof){id=rid;col*=rc;}
   float c=cos(iA.w),s=sin(iA.w);vec3 p=vec3(iA.x+c*L.x+s*L.z,iA.y+L.y,iA.z-s*L.x+c*L.z);sway(p,id,mt.y,seed);
@@ -209,12 +241,13 @@ void rock(inout Surf S,float seed){
   float cr=abs(in2(q*1.3+a*2.0)-0.5);S.al*=1.0-0.5*(1.0-smoothstep(0.01,0.03+fw,cr))*det(0.1);bumpG(S,grad2(q*2.2,0.4)*0.55*det(0.3)+grad2(p*3.0,0.4)*0.35*det(0.25)+grad2(q*11.0,0.4)*0.25*det(0.08));S.ro=0.88;
 }
 // shutters, doors: a painted or plain board with battens and louvres
+${DGL('dPaint','paint',2)}
 vec3 paintOf(float t){return t<0.24?vec3(0.055,0.135,0.115):t<0.44?vec3(0.05,0.11,0.21):t<0.62?vec3(0.20,0.055,0.035):t<0.80?vec3(0.33,0.21,0.075):t<0.90?vec3(0.11,0.16,0.07):vec3(0.14,0.075,0.04);}
 
 // the opening of one window: half width, sill and head, rise of the arched head (0 = flat)
 float open_(vec2 p,vec4 o){float sp=o.z-o.w;if(o.w>0.0&&p.y>sp){vec2 e=vec2(p.x,(p.y-sp)*o.x/o.w);return min((1.0-length(e)/o.x)*min(o.x,o.w),p.y-o.y);}return min(o.x-abs(p.x),min(p.y-o.y,o.z-p.y));}
 void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
-  float bay=vF.x,fh=vF.y,H=vF.z;int kind=int(vF.w+0.5);float i=floor(uv.x/bay),j=floor(uv.y/fh);vec2 p=vec2(uv.x-(i+0.5)*bay,uv.y-j*fh);
+  float bay=vF.x,fh=vF.y,H=vF.z;int kind=int(vF.w+0.5)&7,dk=(int(vF.w+0.5)>>3)-1;float i=floor(uv.x/bay),j=floor(uv.y/fh);vec2 p=vec2(uv.x-(i+0.5)*bay,uv.y-j*fh);
   float sunUp=Lt.z>0.03?1.0:0.0,drop=clamp(Lt.y/max(Lt.z,0.05),0.0,3.5);vec2 lean=Lt.xy/max(Lt.z,0.05);
   vec3 wallAl=S.al,trim=mix(vec3(0.66,0.58,0.45),wallAl*1.25,0.25)*(0.85+0.3*in2(uv*7.0));
   // string courses between floors and a band under the eaves
@@ -258,7 +291,7 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
   float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,(shop?0.55:door?0.0:0.36)*(0.2+0.8*smoothstep(0.45,0.95,uLit))),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
   vec3 warm=mix(AMBER,vec3(1.0,0.66,0.30),hc)*(0.55+1.1*h2(i,j+hw_*9.0))*(kind==4?0.5:1.0);
   float shutW=min(oW.x*0.98,bay*0.5-oW.x-0.04);bool shutters=(kind==1||(kind==5&&!ground)||(kind==0&&fract(seed*3.3)<0.4))&&!ground&&shutW>0.18;
-  vec3 paint=paintOf(fract(seed*17.3));
+  vec3 paint=dk<0?paintOf(fract(seed*17.3)):dPaint[dk*2+int(fract(seed*17.3)*2.0)];
   Surf W=S;W.em=vec3(0.0);
   // ---- on the wall plane: surround, sill, hood ----
   float sd=open_(p,oW),stoneFrame=(kind==3||kind==2||door||shop||(fract(seed*7.7)<0.35&&kind!=4))?1.0:kind==4?0.6:0.0;
@@ -333,9 +366,28 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
   S=W;
 }
 
+// ---- inside the shops and taverns (aritor-interiors.js: mt.w = 2*room + shade). No street light, no haze: daylight by the shadow maps,
+// and only the lamps of its own room, so nothing shows through a wall. uRoomBox/uRoomAt: the one store whose living things are indoors.
+uniform vec4 uRoomLamp[12],uRoomBox,uRoomAt;
+float roomOf(){
+  if(vM.w>1.5)return floor(vM.w*0.5);
+  if(uRoomAt.w<0.5)return 0.0;
+  vec3 d=vP-uRoomAt.xyz;vec2 q=vec2(d.x*uRoomBox.x-d.z*uRoomBox.y,d.x*uRoomBox.y+d.z*uRoomBox.x);
+  return abs(q.x)<uRoomBox.z&&abs(q.y)<uRoomBox.w&&d.y>-0.1&&d.y<3.2?uRoomAt.w:0.0;
+}
+vec3 indoor(Surf S,float room){
+  float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*S.sun;bool tav=room>4.5;
+  vec3 c=S.al*(uSunCol*max(dot(S.n,uSunDir),0.0)*vis*0.9+skyLight(vec3(0.0,1.0,0.0))*S.ao*(0.30+0.24*max(S.n.y,0.0)+0.14*abs(S.n.z))+vec3(1.0,0.70,0.45)*S.ao*(0.06+uLit*(tav?0.09:0.02)));
+  for(int i=0;i<12;i++){
+    float w=uRoomLamp[i].w;if(floor(w/16.0)!=room)continue;vec3 l=uRoomLamp[i].xyz-vP;float d2=dot(l,l);if(d2>90.0)continue;l*=inversesqrt(d2+1e-4);
+    float k=mod(w,16.0)/(d2+0.9)*smoothstep(90.0,30.0,d2)*(0.85+0.15*sin(uTime*(tav?7.0:3.0)+float(i)*2.1));
+    float nl=max((dot(S.n,l)+0.3)/1.3,0.0);c+=(S.al*nl+min(ggx(max(dot(S.n,normalize(l+V)),0.0),max(S.ro*S.ro,0.05)),8.0)*(S.mode==2?S.al*0.3:vec3(S.f0*0.3)))*vec3(1.0,0.62,0.30)*k*(0.55+0.45*S.ao);
+  }
+  return c+S.em+(S.mode==2?S.al*0.06:vec3(0.0));
+}
 Surf surface(vec3 Vt,vec3 Lt){
   int id=int(vM.x+0.5);float par=vM.y,seed=vM.z;vec2 uv=vUv;bool upright=abs(N.y)<0.5;
-  Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w,1.0,0);
+  Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w>1.5?mod(vM.w,2.0):vM.w,1.0,0);
   if(id==0)plaster(S,uv,seed,upright);
   else if(id==1)ashlar(S,uv,seed);
   else if(id==2)marble(S,uv,seed);
@@ -365,6 +417,7 @@ Surf surface(vec3 Vt,vec3 Lt){
   else if(id==11)leadRoof(S,uv,seed);
   else if(id==12)rock(S,seed);
   else if(id==13){float t=ifb(uv*3.0+vP.y+seed*7.0);S.al*=0.8+0.4*t;S.al=mix(S.al,vec3(0.45,0.30,0.55),pow(1.0-max(dot(N,V),0.0),2.0)*0.6);S.al*=1.0+0.25*sin(uv.x*18.0+t*9.0-uTime*0.4)*det(0.15);S.ro=0.20+0.2*t;S.mode=2;}
+  else if(id==14&&par>0.5){S.al*=0.95+0.1*ifb(uv*40.0+seed*9.0);S.ro=par<1.5?0.56:0.6;if(par>1.5)bumpG(S,grad2(uv*vec2(260.0,40.0),0.4)*0.3*det(0.012));}
   else if(id==14){S.al*=0.82+0.36*ifb(uv*9.0+vP.y*3.0+seed*9.0);S.al*=1.0+(in2(uv*90.0)-0.5)*0.2*det(0.015);bumpG(S,grad2(uv*55.0,0.4)*0.2*det(0.02));S.ro=0.66;}
   else{S.al*=0.90+0.20*ifb(uv*2.6+seed*9.0);S.al=mix(S.al,S.al*0.55+0.06,smoothstep(0.70,0.74,ifb(uv*4.0+seed*3.0))*det(0.1)*0.7);bumpG(S,grad2(uv*18.0,0.4)*0.12*det(0.06));S.ro=0.55;}
   if(upright&&id==0&&vF.z>2.0){
@@ -400,6 +453,7 @@ void main(){
   vec2 wuv=(vP.xz-vec2(${f(WORLD.x0)},${f(WORLD.z0)}))/${f(WORLD.size)};
   hg=vP.y-textureLod(uHeight,wuv,0.0).r;
   Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)));
+  float room=roomOf();if(room>0.5){o=vec4(min(indoor(S,room),vec3(200.0)),1.0);return;}
   float upr=1.0-smoothstep(0.3,0.7,abs(N.y));
   S.ao*=mix(1.0,0.66+0.34*smoothstep(0.0,3.2,hg),upr);
   float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*cloudShade(vP)*S.sun;
@@ -425,7 +479,8 @@ void main(){
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
 export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
-  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0}};
+  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},
+    uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()}};
   const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};
   const cache=new Map(),pair=(key,vs,defines)=>{let p=cache.get(key);if(!p)cache.set(key,p={mat:make(vs,defines),shadow:make(vs,defines,true)});return p};
   const solid=pair('solid',VS,{}),housesAt=level=>pair('houses'+level,HOUSE_VS,{LEVEL:level,HOUSES:1}),h=housesAt(2);

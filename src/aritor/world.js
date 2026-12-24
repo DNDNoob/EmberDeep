@@ -290,7 +290,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.lampsFrom(plan.lanterns);
   const near=[];
   const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
-    for(const l of lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
+    const extra=W.extraLamps;
+    for(const l of extra?.length?lamps.concat(extra):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
     for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
   U.uLampCol.value.set(...PALETTE.lamplight);
 
