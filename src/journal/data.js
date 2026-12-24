@@ -6,6 +6,7 @@
 // (which tidy their argument in place) can't touch a save. A missing or broken save gives an empty section, never an exception.
 // It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
+import {cityPeople} from './city-people.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
 import {upgraded} from '../market-forge.js';
@@ -139,6 +140,7 @@ export function journalData(get,live=null){
   const crawler=safe(()=>readCrawler(read,market),null);
   const web=safe(()=>readWeb(market,crawler),null);
   const known=web?safe(()=>readPeople(web,crawler),null):null;
+  const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16)),null);
 
   const you=safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
@@ -161,6 +163,7 @@ export function journalData(get,live=null){
   // one entry per place that keeps a reputation: [{id,name,view}] (src/reputation-places.js)
   const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
 
-  return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:known?.people||[],web:known?.web||{nodes:[],edges:[]},
+  return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
+    web:{nodes:[...(known?.web.nodes||[]),...(city?.web.nodes||[])],edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
     reputation,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

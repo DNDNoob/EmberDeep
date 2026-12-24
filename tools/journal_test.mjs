@@ -34,11 +34,13 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:{lamp:'taken',nope:'paid',pit:{}},questSteps:{lamp:5},stats:{moments:[null,3,{}]},gear:{weapon:null},level:'many',xp:{}},
+  {v:1,rep:{v:1,deeds:'d',score:[]},gossip:{v:1,met:'x'},book:{v:1,people:[null],ties:{}}},
+  {v:1,rep:{v:1},gossip:{v:1,met:{a:2,__proto__:1}},book:{v:1,people:{a:{name:'A',traits:'t',details:7},b:null},ties:[null,{a:'a',b:'zz'}]}},
   {v:1,crawler:null,gossip:{v:1,news:{1:null},knows:{ossi:'x'},met:{ossi:'2',nobody:4},heard:[1],leads:{lamp:'x'}},episode:{v:1,npcs:[null,{}]}}];
 for(const bad of junk){
   for(const key of [...KEYS,null]){
@@ -118,6 +120,26 @@ for(const bad of [null,undefined,'x',{},[],[null,7,'x'],[{}],[{id:'a',name:'A'}]
   }catch(e){fails.push('malformed reputation threw: '+JSON.stringify(bad)+': '+e.message)}
 }
 ok(html('reputation',{reputation:[{name:'A',view:{}},{name:'B',view:{deeds:[{text:'x',at:2}]}}]}).match(/<h3/g).length===1,'reputation: a place with nothing gets no heading');
+
+// ---- Aritor: the people met in the city join the market's, under ids of their own; nothing until somebody is met
+const person=(name,extra)=>({name,short:name.split(' ')[0],role:'a baker',details:[name+' bakes <early>.','Second.'],faction:'market',kind:'keeper',...extra});
+const town={v:1,people:{ossi:person('Anso Orrin'),b:person('Mika <Fenn>'),c:person('Not Met')},ties:[{a:'ossi',b:'b',label:'saves crusts for',strength:3},{a:'ossi',b:'c',label:'knows',strength:1}]};
+const cg=G.newGossip();cg.met={ossi:2,b:1};cg.ties={'b|ossi':1};
+const rep={v:1,round:1,next:2,score:{crawler:-30},fac:{},bounty:{},deeds:[{id:1,k:'steal',by:'crawler',to:'b',key:'k1',t:'Wren took a <loaf>',w:-10,r:1,reach:0.5}]};
+const aritor={v:1,gossip:cg,rep,book:town},withCity={...save,aritor};
+const kept=JSON.stringify(aritor);
+d=J.journalData(get(withCity));
+ok(JSON.stringify(aritor)===kept,'aritor: the save is not changed');
+ok(d.people.map(p=>p.id).join()==='ossi,teb,aritor:ossi,aritor:b','aritor: those met join the market\'s, ids apart: '+d.people.map(p=>p.id));
+const anso=d.people[2];
+ok(anso.name==='Anso Orrin'&&anso.met===2&&anso.learned.length===2&&anso.ties.length===1&&anso.mood===R.moodOf(anso.feel)&&anso.feel<0,'aritor: a profile the page can draw');
+ok(d.web.nodes.some(n=>n.id==='aritor:b')&&d.web.edges.some(e=>e.a==='aritor:ossi'&&e.b==='aritor:b')&&new Set(d.web.nodes.map(n=>n.id)).size===d.web.nodes.length,'aritor: in the web too');
+const place=d.reputation.find(x=>x.id==='aritor');
+ok(place?.name==='Aritor'&&place.view.people.map(p=>p.name).join()==='Anso Orrin,Mika Fenn'&&place.view.deeds.length===1,'aritor: its own reputation section');
+const cityHtml=html('people',d)+html('reputation',d);
+for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.includes(raw),'aritor: '+raw+' got through');
+d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
+ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}

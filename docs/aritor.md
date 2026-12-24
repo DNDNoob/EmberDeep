@@ -30,6 +30,9 @@ Outside the square everything is lake or backdrop.
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
+| `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
+| `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
+| `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
 Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
@@ -161,6 +164,8 @@ Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half a
 
 ## The people (life.js, aritor-life.js)
 
+Who each of them is, and what they make of the player, is under "Gossip and reputation" below.
+
 - **Kinds** (`CITIZEN_ROLES`): 23 kinds of person with their own clothes, hats and tools; append new ones at the end (the index seeds each look).
   Far bodies are welded eight to a batch. Skin and hair are marked `mt.y` 1 and 2 (tinted per person, drawn smooth); uniforms and faction robes
   use `NODYE` so the per-person cloth dye leaves their colors alone. Tools are parts scaled to nothing except in the clip that uses them.
@@ -181,5 +186,36 @@ the lamplighter, the bard's lights, a thief and the guard, a noble's carriage, t
 every 1-3 minutes of walking, never the same twice running nor within 80 m of the last, out of sight, and ends it quietly once the player has gone.
 People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
 one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
-and where things stand according to whoever acted last. No score is kept: `deed()` in `index.js` is the one hook. `curios.js` works the
+and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
+start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
 gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
+
+## Gossip and reputation (`src/aritor/people/`)
+
+The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
+spot, the guards, the first pair of each beat, the sergeants and captains, and a few children and a carter. Ordinary passers-by are nobody in
+particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
+`{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
+
+- **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
+  a piece of news, someone they know, then small talk. No panel, and walking away ends it. The hated and enemies of the state are refused.
+  The door, the dial, a curio and a street event's target take the press first.
+- **Remarks:** now and then someone close says something, from what they have heard and how the player stands.
+- **Alms:** use on a pauper gives one gem, once a person a visit.
+- **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
+  whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
+- **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
+  together as one nearby shopkeeper.
+- **News:** a street event that starts near named people becomes something two or three of them talk about.
+- **The law** (`watch.js`): at level 1 guards keep an eye on you. From level 2 posters go up on the notice boards and one City Guard
+  (two at level 3) runs after you: faster than a walk, slower than a sprint. Get 45 m away or out of sight for 10 s and they give up. Caught,
+  you pay what the purse holds and are set down before a guardhouse. At a guard's post you can pay the bounty yourself. The King's Guard
+  warns at levels 1 and 2 and joins only at level 3. No chase in the first 8 s, while flying, watching or leaving.
+- **Posters** (`posters.js`): one merged mesh over `P.boards`, drawn with the sign material and the poster's own texture (same program, so
+  nothing compiles during play). Use reads one; use again soon after tears it down for the visit.
+
+**Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
+others the guard stays where they stood. Spectators have none.
+
+`life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
+`attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
