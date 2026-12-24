@@ -9,8 +9,9 @@ import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {serve} from './serve.mjs';
+import {argReader,list,breakdownOption,runProbe,saveShots,printScenario} from './scene_probe_report.mjs';
 const here=dirname(fileURLToPath(import.meta.url)),root=resolve(here,'..');
-const arg=(k,d)=>{const i=process.argv.indexOf('--'+k);return i<0?d:(process.argv[i+1]&&!process.argv[i+1].startsWith('--')?process.argv[i+1]:true)};
+const arg=argReader();
 const W=+arg('w',480),H=+arg('h',270),FRAMES=+arg('frames',20),SHOTS=arg('shots','/tmp/probe-shots'),QUALITY=arg('quality','high'),BD=arg('breakdown',false);
 mkdirSync(SHOTS,{recursive:true});
 
@@ -28,36 +29,14 @@ await page.evaluate(([w,h])=>window.__probe.view(w,h),[W,H]);
 const all=Object.keys(await page.evaluate(()=>window.__probe.list()));
 const names=arg('only')?String(arg('only')).split(','):all;
 const out={};
-const pad=(s,n)=>String(s??'-').padStart(n);
 for(const name of names){
   const t0=Date.now();
-  await page.evaluate(([name,o])=>window.__probe.start(name,o),[name,{frames:FRAMES,shots:true,enterTimeout:+arg('enter-timeout',300)*1000,only:arg('segments')?String(arg('segments')).split(','):null,breakdown:BD===true||BD==='all'?true:BD?String(BD).split(','):false}]);
-  let seen='';
-  for(;;){
-    await page.waitForTimeout(2000);
-    const s=await page.evaluate(()=>({...window.__probe.status}));
-    const line=`${s.segment} ${s.phase} ${s.progress||''}`;
-    if(line!==seen){seen=line;process.stderr.write(`  [${name} +${Math.round((Date.now()-t0)/1000)}s] ${line}\n`)}
-    if(s.state!=='running'){if(s.error)console.log(s.error);break}
-    if(Date.now()-t0>3600000){console.log(name+': gave up after an hour');break}
-  }
-  const r=await page.evaluate(name=>window.__probe.results[name],name);
+  const {result:r,error}=await runProbe(page,name,{frames:FRAMES,shots:true,enterTimeout:+arg('enter-timeout',300)*1000,only:list(arg('segments')),breakdown:breakdownOption(BD)});
+  if(error)console.log(error);
   if(!r){console.log(name+': no result');continue}
-  for(const s of r.segments||[])if(s.shot){writeFileSync(join(SHOTS,`${name}-${s.name}.jpg`),Buffer.from(s.shot.split(',')[1],'base64'));delete s.shot}
+  saveShots(r,SHOTS,name);
   out[name]=r;
-  console.log(`\n=== ${name}  (${Math.round((Date.now()-t0)/1000)} s)  quality ${r.quality}, buffer ${r.buffer?.w}x${r.buffer?.h}, GPU timer ${r.gpuTimer}`);
-  if(r.error){console.log(r.error);continue}
-  console.log('entry',JSON.stringify(r.entry));
-  console.log('segment               update med/p95/max     submit med   total med/p95/max      gpu med   calls med/max     tris med/max       progs linked');
-  for(const s of r.segments){
-    if(s.error){console.log(s.name.padEnd(20),'ERROR',s.error.split('\n').slice(0,3).join(' | '));continue}
-    console.log(s.name.padEnd(20),pad(`${s.update?.med}/${s.update?.p95}/${s.update?.max}`,20),pad(s.submit?.med,10),pad(`${s.total?.med}/${s.total?.p95}/${s.total?.max}`,22),
-      pad(s.gpu?.med,8),pad(`${s.calls?.med}/${s.calls?.max}`,13),pad(`${s.tris?.med}/${s.tris?.max}`,19),pad(s.programs,6),pad(s.programsLinked,6),s.cutShort||'');
-    console.log('   ',JSON.stringify(s.note));
-    if(s.breakdown){const b=s.breakdown;console.log('    breakdown base',b.baselineMs,'end',b.baselineEndMs,'unavailable',b.unavailable);
-      for(const f of b.features)console.log('      off',f.off.padEnd(44),'saves',f.saved);
-      for(const g of b.groups)console.log('      hide saves',pad(g.saved,8),g.what)}
-  }
+  printScenario(name,r,Math.round((Date.now()-t0)/1000));
 }
 if(arg('json'))writeFileSync(arg('json'),JSON.stringify(out,null,1));
 if(errors.length)console.log('\npage errors:',[...new Set(errors)].slice(0,10));

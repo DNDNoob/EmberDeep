@@ -4,13 +4,15 @@
 //   __probe.start('island',{frames:180})         returns at once; also start(['a','b']) or start('all')
 //   __probe.status                               {state:'running'|'done'|'error', name, segment, i, of, ...}
 //   __probe.results.island                       stats per segment
+//   __probe.live('island','beach-noon')          10 s of that segment on the game's own frame loop; returns at once, result in results.live
 //   __probe.breakdown('island','beach-noon')     replays up to that segment, holds the camera and switches features off one at a time;
 //                                                returns at once, result in results.island.segments[..].breakdown
 //   __probe.shot(0.5)                            jpeg data URL of the current view
 //   __probe.restore()                            puts the page's size and hooks back
-// Never uses requestAnimationFrame for timing (a hidden pane runs it about once a second): the game's frame callbacks are parked while
+// Except in live(), never uses requestAnimationFrame for timing (a hidden pane runs it about once a second): the game's frame callbacks are parked while
 // probing and the probe steps update + render itself at dt=1/60. Timer and idle callbacks of 4 ms or less go through MessageChannel so
-// loading does not crawl in a hidden pane. See tools/scene_probe.mjs for the headless runner.
+// loading does not crawl in a hidden pane. See tools/scene_probe.mjs for the headless runner and
+// tools/scene_probe_gpu.mjs to run it on a real graphics card with only Node and Chrome or Edge.
 (()=>{
 'use strict';
 if(window.__probe)return;
@@ -712,14 +714,7 @@ async function measureSegment(sc,seg,n,ctx,out,opts){
   out.programsLinked=linkedEnd;
   out.worst=[...frames].sort((x,y)=>y.total-x.total).slice(0,5).map(f=>({i:f.i,total:round(f.total),update:round(f.update),submit:round(f.submit),gpu:round(f.gpu),calls:f.calls,tris:f.tris,linked:f.linked}));
 }
-async function runScenario(name,opts){
-  const sc=SCENARIOS[name];
-  if(!sc)throw new Error('no scenario '+name);
-  const segments=sc.segments();
-  const res={scenario:name,quality:['low','medium','high'][G.Q],buffer:bufferSize(),view:viewSize,gpuTimer:!!timerExt,segments:[]};
-  const ctx={G,done:res.segments,progress:p=>{status.progress=p}};
-  currentScene=null;
-  Object.assign(status,{name,segment:'enter',phase:'enter',i:0,of:0,progress:''});
+async function enterScenario(sc,res,ctx,opts){
   if(sc.kind==='room'){
     res.entry={};
     ctx.S=await enterRoom(sc.room,sc.seed,res.entry,opts.enterTimeout??300000);
@@ -734,6 +729,16 @@ async function runScenario(name,opts){
     res.entry.programsLinked=links-l0;
     res.floor=G.F.kind;
   }
+}
+async function runScenario(name,opts){
+  const sc=SCENARIOS[name];
+  if(!sc)throw new Error('no scenario '+name);
+  const segments=sc.segments();
+  const res={scenario:name,quality:['low','medium','high'][G.Q],buffer:bufferSize(),view:viewSize,gpuTimer:!!timerExt,segments:[]};
+  const ctx={G,done:res.segments,progress:p=>{status.progress=p}};
+  currentScene=null;
+  Object.assign(status,{name,segment:'enter',phase:'enter',i:0,of:0,progress:''});
+  await enterScenario(sc,res,ctx,opts);
   res.buffer=bufferSize();
   const only=opts.only?[].concat(opts.only):null;
   const last=opts.upTo?segments.findIndex(s=>s.name===opts.upTo):segments.length-1;
@@ -751,7 +756,7 @@ async function runScenario(name,opts){
       Object.assign(status,{phase:'frames',of:n});
       const bd=opts.breakdown&&(opts.breakdown===true||[].concat(opts.breakdown).includes(seg.name));
       await measureSegment(sc,seg,n,ctx,out,{...opts,breakdown:bd});
-      res.buffer=bufferSize();
+      res.buffer=out.buffer=bufferSize();
     }catch(e){out.error=String(e?.stack||e);console.error('scene_probe',name,seg.name,e)}
     res.segments.push(out);
     if(!opts.replay){results[name]=res}
@@ -805,12 +810,74 @@ function breakdown(name,segment){
   })();
   return {started:name+'/'+segment};
 }
+/* ---------- live: a segment played by the game's own animation frame loop ---------- */
+// The segment is set up as usual, then the game runs by itself; each frame the probe only moves the player and feeds the input.
+// What it times is the gap between frames, so it is capped at the screen's refresh rate.
+async function playLive(sc,seg,ctx,seconds){
+  const n=Math.round(seconds/DT),gaps=[],undo=[];
+  const patch=(obj,key,value)=>{const had=Object.prototype.hasOwnProperty.call(obj,key),was=obj[key];obj[key]=value;undo.push(()=>{if(had)obj[key]=was;else delete obj[key]})};
+  let store=null;try{store=window.localStorage}catch(e){}
+  if(store){const target=window.Storage&&store instanceof window.Storage?window.Storage.prototype:store;patch(target,'setItem',()=>{});patch(target,'removeItem',()=>{})}
+  seg.input={};
+  if(sc.kind==='room'){const update=G.ROOMS.update;patch(G.ROOMS,'update',function(dt,input){return update.call(this,dt,{...input,...seg.input})})}
+  const want=bufferSize();
+  let resized=0,cutShort=null;
+  try{
+    await new Promise((done,fail)=>{
+      let first=null,last=null,i=0;
+      const step=now=>{
+        try{
+          first??=now;
+          const t=(now-first)/1000;
+          if(last!==null&&t>0.5)gaps.push(now-last);   // the first half second is the game picking its loop up again
+          last=now;status.i=Math.round(t);
+          // an older build has no way to hold the render scale: put it back if it dropped
+          const b=bufferSize();if(b.w!==want.w||b.h!==want.h){resized++;applySize()}
+          if(t>=seconds)return done();
+          if(G.state!==(sc.kind==='room'?'room':'play')){cutShort='state became '+G.state+' after '+round(t)+' s';return done()}
+          keepAlive();
+          const to=Math.min(n-1,Math.floor(t/DT));
+          for(i=Math.max(i,to-5);i<=to;i++)seg.input=seg.frame(i,n,ctx)||{};
+          window.requestAnimationFrame(step);
+        }catch(e){fail(e)}
+      };
+      window.requestAnimationFrame(step);
+    });
+  }finally{while(undo.length)undo.pop()()}
+  const total=gaps.reduce((a,x)=>a+x,0);
+  return {seconds:round(total/1000),frames:gaps.length,fps:total?round(gaps.length*1000/total):null,frameMs:stats(gaps),
+    over20ms:gaps.filter(x=>x>20).length,over34ms:gaps.filter(x=>x>34).length,resized,buffer:bufferSize(),cutShort};
+}
+function live(name,segment,{seconds=10,enterTimeout}={}){
+  if(busy)return {error:'already running '+status.name};
+  const sc=SCENARIOS[name];
+  if(!sc)return {error:'no scenario '+name};
+  const segments=sc.segments(),seg=segment?segments.find(s=>s.name===segment):segments[0];
+  if(!seg)return {error:'no segment '+segment,segments:segments.map(s=>s.name)};
+  Object.assign(status,{state:'running',name,segment:'enter',phase:'live setup',i:0,progress:'',queue:[name],done:[],error:null,startedAt:Date.now()});
+  busy=(async()=>{
+    try{
+      if(!viewSize)view();
+      install();await park();applySize();
+      const res={},ctx={G,done:[],progress:p=>{status.progress=p}};
+      await enterScenario(sc,res,ctx,{enterTimeout});
+      status.segment=seg.name;
+      await seg.setup(ctx);
+      uninstall();   // from here the game draws its own frames
+      Object.assign(status,{phase:'live',progress:''});
+      results.live={scenario:name,segment:seg.name,...await playLive(sc,seg,ctx,seconds)};
+      status.done.push(name);status.state='done';
+    }catch(e){status.state='error';status.error=String(e?.stack||e)}
+    finally{uninstall();busy=null}
+  })();
+  return {started:name+'/'+seg.name};
+}
 function restore(){
   uninstall();
   for(const [key,d] of saved){if(d)Object.defineProperty(window,key,d);else delete window[key]}
   saved.clear();viewSize=null;
   G.perf.rs=null;G.resize();
 }
-window.__probe={view,start,breakdown,shot,restore,status,results,
+window.__probe={view,start,live,breakdown,shot,restore,status,results,
   list:()=>Object.fromEntries(Object.entries(SCENARIOS).map(([k,s])=>[k,s.segments().map(q=>q.name)]))};
 })();
