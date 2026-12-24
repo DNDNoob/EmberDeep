@@ -91,7 +91,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
   const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=new THREE.Vector3(),eye=new THREE.Vector3(),cp=new THREE.Vector3();
   W.updaters=[];
   W.render=(cam,dt,width,height,target=null)=>{
-    begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));const fresh=post.resize(w,h);
+    begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));post.resize(w,h);
     W.time+=dt;W.frame++;const t=W.time;U.uTime.value=t;U.uFrame.value=W.frame;
     advance(dt);
     cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
@@ -103,7 +103,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     // guests are lit by plain lights, which do not know about rock: dim them by hand
     key.intensity=(W.keyK||0)*cave.open;fill.intensity=0.25+0.75*cave.open;
     // sun shadows: the far cascades refresh less often
-    renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll){renderer.clear(true,true,false)}
+    renderer.setRenderTarget(light.target);if(W.frame<4||W.shadowAll){renderer.clear(true,true,false)}   // the shadow atlas does not change with the picture's size
     for(let i=0;i<4&&!sealed;i++){
       if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%(Q.plants<0.5?4:2)===0:W.frame%(Q.plants<0.5?9:5)===1)))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
@@ -120,7 +120,7 @@ export async function createIsland({renderer,quality='high',seed=7,terrain=null,
     cave.U.uScene.value=A.texture;cave.U.uDepth.value=A.depthTexture;cave.U.uInvVP.value.copy(jInv);cave.U.uVP.value.copy(jVP);cave.U.uRes.value.set(w,h);
     renderer.setRenderTarget(B);if(sealed)cam.layers.set(CAVE_LAYER);renderer.render(wet,cam);cam.layers.mask=lay;
     cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
-    if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
+    post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
   };
   // Get everything the first frame needs onto the graphics card in small steps: shaders compiled in the background, then each mesh drawn once
   // on its own into a tiny picture, so walking in does not stall.

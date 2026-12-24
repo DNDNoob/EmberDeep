@@ -1633,10 +1633,14 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   A.controlMode=()=>cur?.controlMode?.()||modeOf(A.kind);
   // a room only ever sees the controls its mode allows
   const gate=(k,inp)=>{const m=modeOf(k);return m==='walk'?inp:m==='look'||m==='none'&&!A.playing()?{lx:inp.lx||0,ly:inp.ly||0}:Z};
+  // A.settling: the room shown is still building in steps (S.ready), so its frame times say nothing about how fast it draws
+  const settled=new WeakSet();
+  function watchReady(c){const done=()=>{settled.add(c)};if(c.ready)Promise.resolve(c.ready).then(done,done)}
+  Object.defineProperty(A,'settling',{get:()=>!!cur?.ready&&!settled.has(cur)});
   const build=(kind,seed)=>{
     setup();A.active=true;A.kind=kind;held=false;
     cur=make(kind,seed);
-    cur.fade=0;cur.in=0;
+    cur.fade=0;cur.in=0;watchReady(cur);
   };
   // watching someone else's room: the same scene, driven by their snapshots instead of our input
   A.watch=(kind,q)=>{
@@ -1659,7 +1663,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       preloaded.delete(st.id);
       A.watching=false;ensureComposer();done=cb;A.active=true;A.kind=kind;
       useScene(st.scene);group=st.group;clearHooks=st.hooks;putCamera(st.cam);
-      cur=st.cur;cur.fade=0;cur.in=0;
+      cur=st.cur;cur.fade=0;cur.in=0;watchReady(cur);
       for(const [k,a] of st.held){try{o[k](...a)}catch(e){console.error(e)}}
       A.preloadHits++;
       cur.update(0,Z);
@@ -1667,7 +1671,7 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
     }
     A.watching=false;setup();done=cb;A.active=true;A.kind=kind;
     cur=make(kind,seed!==undefined?seed:(Math.random()*4294967296)>>>0,prepared);
-    cur.fade=0;cur.in=0;
+    cur.fade=0;cur.in=0;watchReady(cur);
     cur.update(0,Z);
   };
   /* ---------- preloading ----------

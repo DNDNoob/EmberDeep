@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {mulberry32} from './lib/rng.js';
 import {clamp,lerp,smoothstep,TAU} from './lib/math.js';
 import * as mats from './lib/materials.js';
-import {stillwoodProp,stillwoodPlaceholder,natureMaterial} from './assets/props.js';
+import {bakeSpec,getProp,stillwoodPlaceholder,natureMaterial} from './assets/props.js';
 import {furnishing} from './assets/furnishings.js';
 import {cratePileModel,cactusModel} from './assets/market.js';
 import {siegeBarracksModel,siegeTentModel,siegeGateModel} from './assets/siege.js';
@@ -67,6 +67,8 @@ function blobs(w,h,list){
   }
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t;
 }
+
+const MEADOW_GRASS=230;
 
 export function* buildField({root,map,seed,gone}){
   const T=themeOf(map.id),theme=map.theme,{hw,hd}=K.FIELD;
@@ -254,7 +256,10 @@ export function* buildField({root,map,seed,gone}){
     };
     lay(first);inst.frustumCulled=false;root.add(inst);
     if(tint!==undefined)spots.forEach((_,i)=>inst.setColorAt(i,color.setHex(tint).multiplyScalar(gain)));
-    stillwoodProp(id,seed%3).then(prop=>{
+    // The meadow is sown with hundreds of tufts seen from meters away, so its grass is baked leaner than the woods' (lean only gives the bake
+    // its own cache key: the key does not look at budgets). The other maps have fewer, and their tufts break apart when trimmed.
+    const spec=bakeSpec(seed%3)[id],opts=kind==='grass'&&theme==='meadow'?{...spec.opts,budget:{far:MEADOW_GRASS},lean:MEADOW_GRASS}:spec.opts;
+    getProp(spec.bake,spec.pseed,opts).then(prop=>{
       if(gone())return;
       const geo=prop.far.clone();inst.geometry.dispose();inst.geometry=geo;lay(geo);
     }).catch(()=>{});
@@ -295,7 +300,7 @@ export function* buildField({root,map,seed,gone}){
     yield;
     // drifts, dry stalks poking through, ice and grey rock
     const drifts=[...inside(46,0.5),...outside(90,0.2,9)];
-    const snow=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,2),mats.stone({color:0xe6eef8,roughness:0.85,unique:true}),drifts.length);
+    const snow=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),mats.stone({color:0xe6eef8,roughness:0.85,unique:true}),drifts.length);
     drifts.forEach(([x,z],i)=>{const r=i<46?0.2+rnd()*0.35:0.35+rnd()*0.7;snow.setMatrixAt(i,m.compose(p.set(x,-r*0.06,z),q.setFromAxisAngle(UP,rnd()*TAU),sc.set(r*1.5,r*0.2,r)))});
     root.add(snow);
     plant('grass',0,inside(90,0),0.2,soft,0xc0a882);

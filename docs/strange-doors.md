@@ -295,6 +295,10 @@ A room that cannot keep to this sets `preload:false` in its descriptor and is bu
 Outpost does, for its panel). `node tools/door_preload_test.mjs` builds every room ahead and checks that it stays quiet and opens
 as built.
 
+## Adaptive resolution
+
+Rooms share the maze's adaptive render scale (`src/adaptive.js`, `node tools/adaptive_test.mjs`): under 47 fps it drops a step of 0.1 (down to 0.5), and after four seconds at 57 or more it climbs back. The maze and each room kind keep their own scale for the session, and a room starts at full. Frames are not judged while a room is still building (until `S.ready` resolves), paused or in a hidden tab, or for about a second and a half afterwards. A room that draws the frame itself (`S.renderFrame`) gets the drawing buffer's current size every frame and must handle a change of size cheaply and without a flash.
+
 ## Preview and check
 
 Start a solo run and call `__game.previewRoom('mirror', 7)` from the

@@ -809,7 +809,7 @@ function restore(){
   uninstall();
   for(const [key,d] of saved){if(d)Object.defineProperty(window,key,d);else delete window[key]}
   saved.clear();viewSize=null;
-  G.perf.rs=1;G.resize();
+  G.perf.rs=null;G.resize();
 }
 window.__probe={view,start,breakdown,shot,restore,status,results,
   list:()=>Object.fromEntries(Object.entries(SCENARIOS).map(([k,s])=>[k,s.segments().map(q=>q.name)]))};
