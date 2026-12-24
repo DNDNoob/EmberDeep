@@ -11,6 +11,8 @@ import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {adaptPose,sway} from '../lib/anim.js';
 import {mulberry32} from '../lib/rng.js';
 import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
+import {createActor} from './person-acts.js';
+import {DERIVED,deriveBody} from './aritor-bodies.js';
 
 // The bodies a person can be built on. Both stand on the same skeleton, so one set of motions drives them; each file loads once, the
 // first time a scene asks for someone on it. Each has its own whole head from Google's GNM model and its own draped clothes.
@@ -25,10 +27,15 @@ import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 // Next to each file is a light copy, NAME-far.glb (an eighth of the triangles, no expressions), shown from FAR meters off.
 export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',aritea:'models/npc-aritea.glb',ezonai:'models/npc-ezonai.glb',
   'aritor-carter':'models/npc-aritor-carter.glb','aritor-merchant':'models/npc-aritor-merchant.glb','aritor-weaver':'models/npc-aritor-weaver.glb','aritor-matron':'models/npc-aritor-matron.glb'};
+// The rest of Aritor is made from those four once they are here (aritor-bodies.js): children, guards, robes and gowns. A woman's file is
+// remade the same way, for the bones that let her skirt sit.
+for(const b in DERIVED)NPC_BODIES['aritor-'+b]??='models/npc-aritor-'+DERIVED[b].base+'.glb';
 // legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest.
 // crowd: the light copies are drawn by crowd-person.js, so there is no NAME-far.glb
 const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04},
-  'aritor-carter':{legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{stride:0.45,crowd:true},'aritor-matron':{stride:0.42,crowd:true}};
+  'aritor-boy':{legs:0.075,stride:0.95,crowd:true},'aritor-girl':{stride:0.7,crowd:true},'aritor-guard':{legs:0.075,stride:0.85,crowd:true},'aritor-royal':{legs:0.075,stride:0.8,crowd:true},
+  'aritor-robe':{legs:0.075,stride:0.45,skirt:true,crowd:true},'aritor-gown':{stride:0.45,skirt:true,crowd:true},
+  'aritor-carter':{legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{stride:0.45,skirt:true,crowd:true},'aritor-matron':{stride:0.42,skirt:true,crowd:true}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
 export const NPC_SHAPES=['smile','browsUp'];
@@ -36,7 +43,7 @@ export const NPC_SHAPES=['smile','browsUp'];
 export const NPC_FACES=['heavy','bones','nose','nostrils','jaw','long','lips','brow','ears'];
 
 // ---- loading a body's model file, once ----
-const loaded={},waiting={};
+const loaded={},waiting={},raw={};
 export function canLoad(){return typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)}
 function arrive(body,file){loaded[body]=file;for(const f of (waiting[body]||[]).splice(0))f(file)}
 function whenBody(body,fn){
@@ -44,6 +51,12 @@ function whenBody(body,fn){
   const first=!waiting[body];(waiting[body]??=[]).push(fn);
   if(!first||!canLoad())return;
   const load=url=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(g=>g.scene),url=NPC_BODIES[body];
+  if(body.startsWith('aritor-')){
+    // each shipped body of Aritor is read once, however many are made from it, so they share its pictures
+    const d=DERIVED[body.slice(7)],base=d?.base||body.slice(7);
+    const made=file=>{try{arrive(body,{near:d?deriveBody(body.slice(7),file,false):file,far:null})}catch(e){console.warn('A body of Aritor could not be made:',e)}};
+    (raw[base]??=load(url)).then(made,e=>{waiting[body].length=0;raw[base]=null;console.warn('A shared NPC body did not load:',e?.message||e)});return;
+  }
   Promise.all([load(url),OWN[body]?.crowd?null:load(url.replace('.glb','-far.glb')).catch(()=>null)]).then(([near,far])=>arrive(body,{near,far}),
     e=>{waiting[body].length=0;console.warn('A shared NPC body did not load, so people keep their simple look:',e?.message||e)});
 }
@@ -157,7 +170,8 @@ function dress(model,R){
 // Each turn is a rotation in the model's own frame (x to the person's left, y up, z forward), taken at the bone, so a
 // child bone carries its parent's turn along. rest() records the current pose as the frame the turns start from.
 const BONES=['pelvis','spine_01','spine_02','spine_03','neck_01','head','clavicle_l','clavicle_r','upperarm_l','upperarm_r','lowerarm_l','lowerarm_r',
-  'hand_l','hand_r','eye_l','eye_r','thigh_l','thigh_r','calf_l','calf_r','foot_l','foot_r'];
+  'hand_l','hand_r','eye_l','eye_r','thigh_l','thigh_r','calf_l','calf_r','foot_l','foot_r',
+  'skirtP_l','skirtP_r','skirtPK_l','skirtPK_r','skirtTK_l','skirtTK_r'];
 const FINGERS=['index','middle','ring','pinky'];
 const qa=new THREE.Quaternion(),qb=new THREE.Quaternion(),X=new THREE.Vector3(1,0,0),Y=new THREE.Vector3(0,1,0),Z=new THREE.Vector3(0,0,1);
 function rigOf(model){
@@ -168,9 +182,11 @@ function rigOf(model){
   for(const n in J)if(!J[n].b)delete J[n];
   const rest=()=>{model.updateMatrixWorld(true);for(const n in J){const j=J[n];j.rest=j.b.quaternion.clone();j.w=j.b.getWorldQuaternion(new THREE.Quaternion());j.wi=j.w.clone().invert()}};
   const turn=(n,q)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.copy(j.rest).multiply(qb)};
+  const eased=new THREE.Quaternion();
+  const ease=(n,q,w)=>{const j=J[n];if(!j)return;qb.copy(j.wi).multiply(q).multiply(j.w);j.b.quaternion.slerp(eased.copy(j.rest).multiply(qb),w)};   // turn(), but only w of the way from how it is
   const reset=()=>{for(const n in J)J[n].b.quaternion.copy(J[n].rest)};
   const at=n=>J[n]?.b.getWorldPosition(new THREE.Vector3());
-  return {J,rest,turn,reset,at};
+  return {J,rest,turn,ease,reset,at};
 }
 const about=(axis,a)=>new THREE.Quaternion().setFromAxisAngle(axis,a);
 const both=(...qs)=>qs.reduce((p,q)=>p.multiply(q),new THREE.Quaternion());
@@ -209,10 +225,11 @@ function relax(model,rig,legs=0){
 }
 
 // The motion. t seconds; speed 0..1 walks; talk 0..1 is a person in conversation (moving mouth while they speak, nods, a hand
-// gesture); attack 0..1 swings the right arm; armUp 0..1 raises the left arm (a seller calling out). Blinks on its own.
+// gesture); attack 0..1 swings the right arm; armUp 0..1 raises the left arm (a seller calling out). Blinks on its own. act names one of
+// person-acts.js (sitting, a trade, a load), eased in by weight.
 function animate(rig,morph,hips,R){
-  let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1;
-  return (t,speed=0,talk=0,attack=0,armUp=0)=>{
+  let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1,actor=createActor(rig,hips,OWN[R.body]?.skirt);
+  return (t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1)=>{
     rig.reset();
     const ph=t*7.5,idle=1-speed;
     // breathing and a slow weight shift
@@ -248,6 +265,7 @@ function animate(rig,morph,hips,R){
     morph('mouthOpen',mouth*0.55);morph('pucker',speaking*Math.max(0,Math.sin(t*5.3+1))*0.35);
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
     morph('blink',bt<0.035?Math.sin(bt/0.035*Math.PI):0);
+    if(act)actor(act,t,weight);
   };
 }
 
@@ -294,8 +312,8 @@ export function sharedPersonModel(o={}){
   const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,beard:R.beard,beardColor:R.beardColor,scale:1});
   root.add(stand);
   let live=null;
-  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0)=>{
-    if(live)live.pose(t,speed,talk,attack,armUp);
+  root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0,act=null,weight=1)=>{
+    if(live)live.pose(t,speed,talk,attack,armUp,act,weight);
     else stand.userData.pose(t,{speed,talk,attack,armUp});
   };
   whenBody(R.body,file=>{
@@ -303,5 +321,5 @@ export function sharedPersonModel(o={}){
     catch(e){live=null;console.warn('The shared NPC body could not be dressed, so this person keeps the simple look:',e?.message||e)}
   });
   root.userData.shared=()=>!!live;   // true once the 3D body has replaced the stand-in
-  return adaptPose(root,['speed','talk','attack','armUp']);
+  return adaptPose(root,['speed','talk','attack','armUp','act','weight']);
 }

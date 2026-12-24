@@ -152,28 +152,41 @@ function tileGeo(n,seg,seed,wide){
   for(let i=0;i<n;i++){const x=r()*TILE,z=r()*TILE,a=r()*6.2832,h=r(),s=r(),k=p.length/3;for(let j=0;j<seg;j++){const t=j/seg;p.push(-1,t,wide,1,t,wide);b.push(x,z,a,h,x,z,a,h)}p.push(0,1,wide);b.push(x,z,a,h);void s;for(let j=0;j<seg-1;j++){const q=k+j*2;idx.push(q,q+1,q+3,q,q+3,q+2)}const q=k+(seg-1)*2;idx.push(q,q+1,q+2)}
   const g=new THREE.InstancedBufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(p),3));g.setAttribute('bl',new THREE.BufferAttribute(new Float32Array(b),4));g.setIndex(new THREE.BufferAttribute(new Uint32Array(idx),1));return g;
 }
-const GVS=`${NOISE}${GROUND_GLSL}
-uniform vec3 uCamPos,uWindV;uniform float uTime;uniform sampler2D uCover,uMask;uniform vec4 uFade;in vec4 bl;in vec2 iT;
+// the grass shaders are shared with Aritor's lawns (aritor/greenery.js): `decl` declares what `site` reads. `site` runs for a blade rooted at
+// world c (d meters from the eye, r1 r2 its own numbers, live 0 when its ring hides it) and sets g (ground height), H (blade height,
+// 0 hides it), A (albedo at mid height) and under (0..1 shade from what grows above)
+export const grassVS=(decl,site)=>`${NOISE}${decl}
+uniform vec3 uCamPos,uWindV;uniform float uTime;uniform vec4 uFade;in vec4 bl;in vec2 iT;
 out vec3 vP,vN,vC;out vec2 vG;
 float hs(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*45758.5);}
-void main(){vec2 c=iT+bl.xy;vec4 cv=textureLod(uCover,c/768.0+0.5,0.0);float d=distance(vec3(c.x,uCamPos.y,c.y),uCamPos);
-  float r1=hs(c+0.7),r2=hs(c+5.3),clump=in2(c*0.55),dune=0.0;float g=groundH(c);dune=smoothstep(4.2,2.2,g);
-  float keep=step(r1,cv.g*1.25-0.16-dune*0.55*smoothstep(0.62,0.42,in2(c*0.75+11.0)))*step(uFade.x,d+r2*uFade.y)*step(d+r2*uFade.w,uFade.z);
-  float H=mix(0.22,0.62,bl.w*bl.w)*mix(0.55,1.45,clump)*mix(1.0,1.55,dune)*(0.55+0.45*cv.g)*keep,W=position.z*mix(1.0,0.75,bl.w),t=position.y;
+void main(){vec2 c=iT+bl.xy;float d=distance(vec3(c.x,uCamPos.y,c.y),uCamPos);
+  float r1=hs(c+0.7),r2=hs(c+5.3),live=step(uFade.x,d+r2*uFade.y)*step(d+r2*uFade.w,uFade.z);float g,H,under;vec3 A;
+  ${site}
+  float W=position.z*mix(1.0,0.75,bl.w),t=position.y;
   vec2 f=vec2(cos(bl.z),sin(bl.z)),s=vec2(-f.y,f.x);float gust=in2(c*0.021-uWindV.xz*uTime*0.16)*0.75+in2(c*0.16-uWindV.xz*uTime*0.6)*0.6;
   float lean=(0.35+0.75*r2)*t*t*H;vec2 w=uWindV.xz*t*t*H*(gust*0.75-0.12+0.10*sin(uTime*3.1+c.x*1.7+r1*6.0));vec3 p=vec3(c.x,g-0.03,c.y);p.xz+=f*lean+w;p.y+=H*t*(1.0-0.28*(0.35+0.75*r2)*t)-dot(w,w)*0.4;
   vec3 V=normalize(uCamPos-p);vec3 sd=vec3(s.x,0.0,s.y);float wd=W*(1.0-pow(t,1.8))*step(0.001,H);p+=sd*position.x*wd;
   vec3 tan=normalize(vec3(f.x*lean*2.0,H,f.y*lean*2.0)+1e-4),n=normalize(cross(sd,tan));if(dot(n,V)<0.0)n=-n;n=normalize(n+sd*position.x*0.55*sign(dot(n,V)));vN=normalize(mix(n,vec3(0.0,1.0,0.0),0.35+0.35*smoothstep(12.0,40.0,d)));
-  vec3 A=mix(vec3(0.062,0.122,0.016),vec3(0.150,0.212,0.032),r1);A*=mix(vec3(0.82,0.94,0.9),vec3(1.22,1.10,0.85),in2(c*0.11+3.0));A=mix(A,vec3(0.26,0.225,0.080),step(0.88,r2)*0.8+dune*0.40);vC=A*(0.45+0.95*t);vP=p;vG=vec2(t,cv.r);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
-const GFS=`${NOISE}${LIGHT}in vec3 vP,vN,vC;in vec2 vG;void main(){vec3 V=normalize(uCamPos-vP);float vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy))*cloudShade(vP);float ao=mix(0.30,1.0,vG.x)*mix(1.0,0.5,vG.y);
-  o=vec4(min(haze(shadeLeaf(vC,vC*vec3(1.5,1.45,0.5),normalize(vN),V,0.50,ao,vis*mix(0.55,1.0,vG.x)),vP),vec3(200.0)),1.0);}`;
-function grassField({base,mk,scene,quality,geos}){
-  const R=[{n:Math.round(5200*quality),seg:3,w:0.0078,r:13,f:[-1,0.01,15,4]},{n:Math.round(1900*quality),seg:2,w:0.013,r:34,f:[10,5,36,8]},{n:Math.round(620*quality),seg:1,w:0.029,r:78,f:[27,8,80,26]}];
-  const L=R.map((c,i)=>{const g=tileGeo(c.n,c.seg,77+i,c.w),cap=2200,buf=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2);buf.setUsage(THREE.DynamicDrawUsage);g.setAttribute('iT',buf);g.instanceCount=0;geos.push(g);
-    const m=new THREE.Mesh(g,mk(GVS,GFS,{...base,uFade:{value:new THREE.Vector4(...c.f)}},{...BODY_DEFS,SHTAPS:5}));m.frustumCulled=false;m.matrixAutoUpdate=false;scene.add(m);return {...c,g,buf,m,cap}});
+  vC=A*(0.45+0.95*t);vP=p;vG=vec2(t,under);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
+// `add` adds light of the city's own (lantern glow) to c
+export const grassFS=(decl='',add='')=>`${NOISE}${LIGHT}${decl}in vec3 vP,vN,vC;in vec2 vG;void main(){vec3 V=normalize(uCamPos-vP);float vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy))*cloudShade(vP);float ao=mix(0.30,1.0,vG.x)*mix(1.0,0.5,vG.y);
+  vec3 c=shadeLeaf(vC,vC*vec3(1.5,1.45,0.5),normalize(vN),V,0.50,ao,vis*mix(0.55,1.0,vG.x));${add}
+  o=vec4(min(haze(c,vP),vec3(200.0)),1.0);}`;
+const GVS=grassVS(`${GROUND_GLSL}
+uniform sampler2D uCover,uMask;`,`vec4 cv=textureLod(uCover,c/768.0+0.5,0.0);float clump=in2(c*0.55),dune=0.0;g=groundH(c);dune=smoothstep(4.2,2.2,g);
+  float keep=step(r1,cv.g*1.25-0.16-dune*0.55*smoothstep(0.62,0.42,in2(c*0.75+11.0)))*live;
+  H=mix(0.22,0.62,bl.w*bl.w)*mix(0.55,1.45,clump)*mix(1.0,1.55,dune)*(0.55+0.45*cv.g)*keep;under=cv.r;
+  A=mix(vec3(0.062,0.122,0.016),vec3(0.150,0.212,0.032),r1);A*=mix(vec3(0.82,0.94,0.9),vec3(1.22,1.10,0.85),in2(c*0.11+3.0));A=mix(A,vec3(0.26,0.225,0.080),step(0.88,r2)*0.8+dune*0.40);`);
+const GFS=grassFS();
+const RINGS=quality=>[{n:Math.round(5200*quality),seg:3,w:0.0078,r:13,f:[-1,0.01,15,4]},{n:Math.round(1900*quality),seg:2,w:0.013,r:34,f:[10,5,36,8]},{n:Math.round(620*quality),seg:1,w:0.029,r:78,f:[27,8,80,26]}];
+// `has(i,j)` (optional) says whether tile i,j holds any grass, so that bare tiles are not drawn at all
+export function grassField({base,mk,scene,quality,geos,vs=GVS,fs=GFS,rings=RINGS(quality),defines={...BODY_DEFS,SHTAPS:5},has=null,cap=2200}){
+  const R=rings;
+  const L=R.map((c,i)=>{const g=tileGeo(c.n,c.seg,77+i,c.w),buf=new THREE.InstancedBufferAttribute(new Float32Array(cap*2),2);buf.setUsage(THREE.DynamicDrawUsage);g.setAttribute('iT',buf);g.instanceCount=0;geos.push(g);
+    const m=new THREE.Mesh(g,mk(vs,fs,{...base,uFade:{value:new THREE.Vector4(...c.f)}},defines));m.frustumCulled=false;m.matrixAutoUpdate=false;scene.add(m);return {...c,g,buf,m,cap}});
   return {view(cam,eye,pl){
     for(const c of L){let n=0;const x0=Math.floor((eye.x-c.r)/TILE),x1=Math.floor((eye.x+c.r)/TILE),z0=Math.floor((eye.z-c.r)/TILE),z1=Math.floor((eye.z+c.r)/TILE),inn=c.f[0]-c.f[1]-TILE*0.8;
-      for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*TILE,z=(j+0.5)*TILE,d=Math.hypot(x-eye.x,z-eye.z);if(d>c.r+3||d<inn-2)continue;let ok=true;for(let k=0;k<4;k++){const p=pl[k],q=p.normal;if(q.x*x+q.z*z+q.y*(eye.y-1)+p.constant<-3.4-Math.abs(q.y)*(4+d*0.7)){ok=false;break}}if(!ok||n>=c.cap)continue;c.buf.array[n*2]=i*TILE;c.buf.array[n*2+1]=j*TILE;n++}
+      for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){const x=(i+0.5)*TILE,z=(j+0.5)*TILE,d=Math.hypot(x-eye.x,z-eye.z);if(d>c.r+3||d<inn-2)continue;let ok=true;for(let k=0;k<4;k++){const p=pl[k],q=p.normal;if(q.x*x+q.z*z+q.y*(eye.y-1)+p.constant<-3.4-Math.abs(q.y)*(4+d*0.7)){ok=false;break}}if(!ok||n>=c.cap||has&&!has(i,j))continue;c.buf.array[n*2]=i*TILE;c.buf.array[n*2+1]=j*TILE;n++}
       c.m.visible=n>0;c.g.instanceCount=n;c.buf.clearUpdateRanges();c.buf.addUpdateRange(0,n*2);c.buf.needsUpdate=true}
   }};
 }
