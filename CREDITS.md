@@ -14,6 +14,8 @@ Third-party work the game must credit. Details and licenses are in `docs/license
 - Qwen3-1.7B and Qwen2.5-Coder-1.5B-Instruct, Apache-2.0, (c) Alibaba Cloud (Qwen team), run on-device through WebLLM.
 - Kokoro-82M v1.0, Apache-2.0, by hexgrad, for live NPC voices.
 - GNM Head and GNM Body v4, Apache-2.0, (c) Google LLC, for the lifelike faces in the mirror.
+- GNM Head v3, Apache-2.0, (c) Google LLC, for the faces of the market's lifelike people.
+- MakeHuman body data through MPFB 2, CC0, by the MakeHuman community.
 - Music made with ACE-Step. NPC voice clips made with Qwen3-TTS from text-designed voices.
 
 ## Data

@@ -14,6 +14,7 @@ import * as B from './hoverbike.js';
 import * as S from './sdf-mobs.js';
 import * as K from './market.js';
 import * as LH from './lifelike-head.js';
+import * as SP from './shared-person.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
@@ -227,6 +228,7 @@ export const ASSETS = {
   groundskeeper: {group: 'character', build: () => H.groundskeeperModel(), note: 'the haunted house Groundskeeper: merged green-coat guard with glowing eyes; pose(t,{state,x,z,face}); Mob Archive'},
   'market-person': {group:'character',build:(o={})=>K.marketPersonModel(o),note:'robed desert market person with a head wrap, merged into four meshes; seed picks colors; pose(t,{speed,talk,attack,armUp})'},
   'lifelike-head': {group:'character',build:(o={})=>LH.lifelikeHeadModel(o.face),note:'a realistic head and shoulders from Google\'s GNM model (models/lifelike/, docs/lifelike-head.md); userData.setFace(face) takes a face from src/player-face.js; empty until its files load; pose(t,{look})'},
+  'shared-person': {group:'character',build:(o={})=>SP.sharedPersonModel(o),note:'the shared 3D NPC bodies (body: man or woman; models/npc-man.glb and npc-woman.glb, see docs/npc-base.md) dressed as market people; colors from a recipe; shows the market person until the file loads; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
   // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
   cottage: {group:'prop',build:(o={})=>M.cottageModel({storeys:(o.variant|0)%2+1,roof:['thatch','slate'][(o.variant|0)>>1&1],...o}),note:'crooked half-timbered cottage (jetty, thatch or slate, shutters, door); pose(t,{lit,shutters,door}); smithy:true adds an open forge'},

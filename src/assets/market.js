@@ -7,9 +7,9 @@ import {painted} from '../lib/materials.js';
 import {adaptPose,bob,sway} from '../lib/anim.js';
 import {mulberry32} from '../lib/rng.js';
 
-const ROBES=[0xe9dcc2,0xc9a46a,0x7a4a2c,0x3d5a80,0xb5442e,0xd8c9a8,0x5f7d4e,0x8a5a8c,0xefe6d2,0x2f3a4a];
-const WRAPS=[0xf3ecdc,0xd6452b,0x2a6fa8,0xe2b23c,0x1e1e22,0x7b3f8c,0xf5f1e6];
-const SKINS=[0x8d5a3b,0xa86f48,0xc68b5e,0x6b4029,0xd9a273,0x5a3521];
+export const ROBES=[0xe9dcc2,0xc9a46a,0x7a4a2c,0x3d5a80,0xb5442e,0xd8c9a8,0x5f7d4e,0x8a5a8c,0xefe6d2,0x2f3a4a];
+export const WRAPS=[0xf3ecdc,0xd6452b,0x2a6fa8,0xe2b23c,0x1e1e22,0x7b3f8c,0xf5f1e6];
+export const SKINS=[0x8d5a3b,0xa86f48,0xc68b5e,0x6b4029,0xd9a273,0x5a3521];
 
 // A market person in a long robe and a head wrap. o: seed (picks the colors), robe, wrap, skin, sash, beard, apron, scale.
 // pose(t,{speed,talk,attack,armUp}): speed 0..1 walks (bob, sway and arm swing), talk nods the head, attack 0..1 swings the right arm,
