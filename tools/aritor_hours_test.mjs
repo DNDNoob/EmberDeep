@@ -5,16 +5,17 @@ import {dayNumber} from '../src/aritor/agravosk-system.js';
 import {OPENING} from '../src/aritor/config.js';
 
 const a=skyState(0);
-assert.equal(a.title,'18th day of Sufin, the winter month');
+assert.equal(a.title,'17th day of Sufin, the winter month');   // the day after that month's eclipse
 assert.equal(a.small,'Dowan, the second small year');
 assert.match(a.year,/Fifty-Third Year/);
 assert.deepEqual(a.date,OPENING);
 assert.ok(a.sun.el>1.2&&a.sun.el<3.2,'sunset sun height '+a.sun.el);
 assert.ok(Math.abs(a.sun.az-270)<3,'sunset in the west');
-assert.ok(a.shade>0.12&&a.shade<0.4,'shades a quarter down, got '+a.shade);
+assert.equal(a.eclipse,0,'no eclipse at the arrival sunset');
+assert.ok(a.shade>0.6&&a.shade<0.9,'Kalon still glows from yesterday: shades three quarters down, got '+a.shade);
 
 const d=skyState(1),tomah=d.bodies.tomah.dir;
-assert.equal(d.date.day,18);
+assert.equal(d.date.day,17);
 assert.equal(d.sun.el,-7);
 assert.ok(tomah[1]>Math.sin(2*Math.PI/180)&&tomah[1]<Math.sin(8*Math.PI/180)&&tomah[0]>0.9,'Tomah low in the east at dusk '+tomah);
 

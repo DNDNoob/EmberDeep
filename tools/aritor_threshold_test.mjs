@@ -1,0 +1,206 @@
+// The threshold of Aritor (src/aritor/self/): a crawler's first visit. Part 1 (node): the slab's controls driven by press, with no page and no
+// THREE: every people, a written and a refused answer, a face kept per people, filling in with no AI and with a fake one, stepping through.
+// Part 2 (Chromium, needs a built index.html): the room itself. It opens on the threshold before the city is built, the draft survives
+// walking out, the builder works with the AI off and with a fake helper, steps through onto the beach on the 17th of Sufin, goes straight to
+// the beach after a reload, and gives its memory back.
+//   node tools/aritor_threshold_test.mjs [--node] [--shots DIR]
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {resolve,dirname,join} from 'node:path';
+import {mkdirSync} from 'node:fs';
+import {createSlab,wrap} from '../src/aritor/self/slab.js';
+import {newSelf,cleanSelf,QUESTIONS} from '../src/aritor/self/self.js';
+import {CULTURES} from '../src/aritor/self/cultures.js';
+import {defaultLook,cleanLook,lookOf,BODIES,DYES} from '../src/aritor/self/look.js';
+import {personRecipe} from '../src/assets/aritor-people.js';
+import {readFace,EYE_COLORS,SKIN_TONES} from '../src/player-face.js';
+import {mulberry32} from '../src/lib/rng.js';
+
+/* ---------- the looks ---------- */
+for(const c of CULTURES)for(let seed=1;seed<=200;seed++){
+  const L=defaultLook(c.id,seed),f=readFace(L.face);
+  assert.deepEqual(L,defaultLook(c.id,seed));assert.deepEqual(cleanLook(L,c.id),L);
+  assert.ok(f.eyeSize<=.62&&f.faceLength>=.41&&f.noseLength>=.41&&f.jaw>=.41&&f.age<.6,'a grown-up: '+c.id+' '+seed);
+  assert.equal(f.ears,c.id==='geim'?1:0);
+  if(c.id!=='grooda')assert.notEqual(SKIN_TONES[f.skin].name,'Crimson');
+  const look=lookOf({people:c.id,look:L}),R=personRecipe(look);
+  assert.ok(BODIES.some(b=>b.id===look.body)&&R.body==='aritor-'+look.body&&look.skin.every(v=>v>=0&&v<=1)&&Object.values(look.face).every(v=>Math.abs(v)<=1.6));
+}
+assert.ok([...Array(2000)].some((_,i)=>SKIN_TONES[readFace(defaultLook('grooda',i).face).skin].name==='Crimson'),'the rare crimson is born');
+assert.ok(EYE_COLORS[readFace(defaultLook('majan',3).face).eyeColor].name.match(/green/i),'Majans have green eyes');
+for(const bad of [null,7,'x',{},{face:'2zz',body:'guard',cloth:99,second:-1,over:1.5,height:'tall'}]){const L=cleanLook(bad,'koshan');assert.ok(BODIES.some(b=>b.id===L.body)&&DYES[L.cloth]&&DYES[L.second]&&DYES[L.over]&&L.height>=0&&L.height<=1)}
+console.log('  looks: 12 peoples, 200 each, grown-up and repeatable');
+
+/* ---------- the slab, by press ---------- */
+const ctx={measureText:s=>({width:String(s).length*9}),fillRect(){},fillText(){},save(){},restore(){},translate(){}};
+assert.deepEqual(wrap(ctx,'one two three',63),['one two','three']);assert.ok(wrap(ctx,'x'.repeat(40),90).every(l=>l.length<=10));
+const self=newSelf(mulberry32(3));let through=null,saves=0,typed=null,asked=[];
+let answer=null;
+const slab=createSlab({self,rng:mulberry32(4),ask:async q=>{asked.push(q);return answer},changed:()=>saves++,write:w=>typed=w,step:s=>through=s,now:()=>123});
+const at=id=>{slab.draw(ctx);const r=slab.regions.find(q=>q.id===id);assert.ok(r,'no control '+id+' among '+slab.regions.map(q=>q.id));return slab.hit(r.x+r.w/2,r.y+r.h/2)};
+const press=id=>{const h=at(id);assert.equal(h.id,id);slab.use(h)};
+const settle=()=>new Promise(r=>setTimeout(r,20));
+const seen=new Set();for(let i=0;i<CULTURES.length;i++){press('people>');seen.add(self.people)}
+assert.equal(seen.size,CULTURES.length,'the arrows reach every people');
+for(const c of CULTURES){press('p:'+c.id);assert.equal(self.people,c.id)}
+press('p:braskite');self.look={...self.look,cloth:(self.look.cloth+1)%DYES.length};const shaped={...self.look};press('p:geim');press('p:braskite');assert.deepEqual(self.look,shaped,'the face shaped for a people is kept');
+press('next');assert.equal(slab.page,1);
+for(const q of QUESTIONS){const was=self.answers[q.key];press('q:'+q.key+'>');assert.notEqual(self.answers[q.key],was);press('q:'+q.key+'<');assert.equal(self.answers[q.key],was)}
+press('a:home');assert.equal(typed.key,'home');assert.equal(slab.written('home','in a house with a blue door'),'');assert.equal(self.answers.home,'in a house with a blue door');
+assert.ok(slab.written('family','I am the lost prince of Kosh'),'royalty is refused');assert.ok(!/prince/.test(self.answers.family));assert.ok(slab.note);
+press('c0');press('p:majan');assert.equal(self.answers.home,'in a house with a blue door','a written answer survives another people');
+press('c3');assert.equal(slab.page,3);const body=self.look.body;press('body>');assert.notEqual(self.look.body,body);press('height>');press('tall');
+press('c4');press('tell');assert.ok(slab.busy);await settle();assert.equal(self.by,'lines');assert.ok(self.name&&self.history&&self.ties.length&&self.secret);
+assert.equal(asked[0].home,'in a house with a blue door');
+press('name');slab.written('name','Ilsa Vantry');assert.equal(self.name,'Ilsa Vantry');
+answer={name:'Somebody Else',history:'Ilsa walked down from the hills with one bag and a good knife.',ties:[{name:'Old Pim',who:'a tanner',note:'Buys what Ilsa brings in.'}],secret:'Ilsa cannot bear to hear a key turn.'};
+press('tell');await settle();assert.equal(self.name,'Ilsa Vantry','a written name is kept');assert.equal(self.by,'ai');assert.match(self.history,/good knife/);
+assert.ok(!through);press('through');assert.equal(through,self);assert.ok(self.made&&self.at===123&&cleanSelf(JSON.parse(JSON.stringify(self)))&&saves>10);
+{const s=newSelf(mulberry32(9)),b=createSlab({self:s,rng:mulberry32(2)});b.draw(ctx);const r=b.regions.find(q=>q.id==='choose');b.use({id:'choose',act:r.act});await settle();
+  assert.ok(b.page===4&&s.name&&s.history,'"Choose for me" goes to the last page, filled in');b.waking=.5;b.draw(ctx);assert.equal(b.hit(250,300),null);assert.equal(b.use({act:()=>assert.fail()}),false)}
+console.log('  slab: every control by press; refusals; with and without the AI');
+if(process.argv.includes('--node'))process.exit(0);
+
+/* ---------- part 2: the room in the built game ---------- */
+const root=resolve(dirname(fileURLToPath(import.meta.url)),'..'),shots=process.argv.includes('--shots')?process.argv[process.argv.indexOf('--shots')+1]:'';
+let chromium;try{({chromium}=createRequire(import.meta.url)('playwright'))}catch{({chromium}=createRequire('/')('playwright'))}
+const {serve}=await import('./serve.mjs'),server=await serve(root);
+if(shots)mkdirSync(shots,{recursive:true});
+const br=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const errs=[],fake={name:'Tavo Merrin',history:'Tavo came down the lake road with a borrowed coat and a plan that lasted one day. The harbor took Tavo on the second morning, and nobody there has asked what came before.',
+  ties:[{name:'Mirko Dunay',who:'a foreman at the harbor',note:'Saved Tavo a place on the morning gang.'},{name:'Vesna Oster',who:'an old landlady',note:'Keeps a box of their things, for now.'}],secret:'Tavo tells home there is a fine room, and it is a shared loft.'};
+async function open(context){
+  const pg=await context.newPage();pg.setDefaultTimeout(0);
+  pg.on('pageerror',e=>errs.push(String(e)));pg.on('console',m=>{if(m.type()==='error')errs.push(m.text())});
+  await pg.route('**/emberdeep/forge',r=>r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(fake)}));
+  await pg.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberdeep.quality','"low"');
+    window.requestAnimationFrame=fn=>{window.nextFrame=fn};
+    window.tick=(n=1,draw=false,dt=32)=>{window.__norender=!draw;for(let i=0;i<n;i++)window.nextFrame?.(window.testClock=(window.testClock??performance.now())+dt);window.__norender=true};
+    setInterval(()=>{if(window.nextFrame&&!window.hold)window.tick()},60);
+    const C=HTMLCanvasElement.prototype,get=C.getContext;C.getContext=function(t,a){const g=get.call(this,t,a);if(g&&/webgl/.test(t)&&!g.__counted){g.__counted=1;const live=window.__gl={};
+      for(const n of ['Buffer','Texture','Program','Framebuffer']){const set=new Set(),mk=g['create'+n].bind(g),rm=g['delete'+n].bind(g);live[n]=0;g['create'+n]=()=>{const o=mk();set.add(o);live[n]=set.size;return o};g['delete'+n]=o=>{set.delete(o);live[n]=set.size;rm(o)}}}return g}});
+  await pg.goto(server.url+'index.html?intro=0',{timeout:120000});
+  await pg.waitForFunction(()=>window.__game?.genFloor,null,{timeout:120000,polling:200});
+  await pg.evaluate(()=>window.__game.startRun('ar1',1,true));
+  return pg;
+}
+const enter=async pg=>{
+  assert.ok(await pg.evaluate(()=>window.__game.previewRoom('aritor',7)),'the room opens');
+  await pg.waitForFunction(()=>window.__game.ROOMS.state()?.ready,null,{polling:200,timeout:600000});
+  await pg.evaluate(()=>window.__game.ROOMS.state().ready);
+  await pg.waitForFunction(()=>document.getElementById('loading').hidden,null,{polling:200});
+};
+const T=(pg,fn,arg)=>pg.evaluate(([fn,arg])=>{const S=window.__game.ROOMS.state(),G=S.threshold;return new Function('S','G','arg','return ('+fn+')(S,G,arg)')(S,G,arg)},[fn.toString(),arg]);
+const act=async(pg,id)=>{assert.ok(await T(pg,(S,G,id)=>G.test.press(id),id),'no control '+id);await pg.evaluate(()=>window.tick(2))};
+const value=(pg,fn)=>T(pg,fn);
+const settledGl=async pg=>{let was=-1;for(let same=0;same<3;){await pg.waitForTimeout(1500);const n=await pg.evaluate(()=>window.__gl.Program+window.__gl.Buffer);same=n===was?same+1:0;was=n}return pg.evaluate(()=>({...window.__gl}))};
+// one drawn frame and its picture
+const picture=async(pg,name,size)=>{
+  if(!shots)return;if(size)await pg.setViewportSize(size);
+  await pg.evaluate(()=>{window.hold=true;window.tick(1,true)});
+  await pg.screenshot({path:join(shots,name+'.jpg'),type:'jpeg',quality:90,timeout:0});await pg.evaluate(()=>{window.hold=false});
+};
+const stand=(pg,x,z,yaw,pitch=-0.06)=>T(pg,(S,G,a)=>{Object.assign(G.walker.b,{x:a.x,z:a.z,vx:0,vz:0});S.yaw=a.yaw;S.pitch=a.pitch},{x,z,yaw,pitch});
+
+const view={width:shots?800:480,height:shots?500:270},context=await br.newContext({viewport:view,deviceScaleFactor:shots?2:1});
+let pg=await open(context);
+await enter(pg);
+assert.ok(await value(pg,(S,G)=>!!G&&!S.world),'the threshold is ready before the city');
+assert.ok(await pg.evaluate(()=>window.__game.state==='room'));
+// leaving halfway: pick a people, walk back out through the door
+await act(pg,'p:reshavi');
+await stand(pg,0,1.2,0);await T(pg,()=>{window.hold=true;const S=window.__game.ROOMS.state();for(let i=0;i<120&&window.__game.ROOMS.active;i++)window.__game.ROOMS.update(1/30,{mx:0,my:1,press:0,lx:0,ly:0})});
+await pg.evaluate(()=>{window.hold=false});
+await pg.waitForFunction(()=>window.__game.state==='play',null,{polling:200});
+assert.equal(await pg.evaluate(()=>JSON.parse(localStorage.getItem('emberdeep.ariCrawler')||'{}').people),'reshavi','the draft is kept');
+const before=await settledGl(pg);
+console.log('  walked out halfway; the draft is kept');
+await enter(pg);
+assert.equal(await value(pg,(S,G)=>G.self.people),'reshavi');
+await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.faceTab.state==='ready',null,{polling:300,timeout:300000});
+for(const c of CULTURES){await act(pg,'p:'+c.id);assert.equal(await value(pg,(S,G)=>G.self.people),c.id)}
+await act(pg,'p:braskite');
+await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
+await stand(pg,0,0,0);await T(pg,(S,G)=>G.test.paint());await picture(pg,'02-threshold-people');
+console.log('  all twelve peoples');
+// a written answer, typed
+await act(pg,'c1');await stand(pg,-0.62,-0.5,0.02);await act(pg,'a:home');
+await pg.waitForSelector('#bzSay');await pg.fill('#bzSay','behind a smithy that never let the house cool, by the river');await pg.press('#bzSay','Enter');await pg.evaluate(()=>window.tick(2));
+assert.match(await value(pg,(S,G)=>G.self.answers.home),/never let the house cool/);
+await act(pg,'a:want');await pg.waitForSelector('#bzSay');await pg.fill('#bzSay','to be crowned king');await pg.press('#bzSay','Enter');await pg.evaluate(()=>window.tick(2));
+assert.ok(!/king/.test(await value(pg,(S,G)=>G.self.answers.want)));
+await stand(pg,-0.72,-0.3,0.0);await T(pg,(S,G)=>G.test.paint());await picture(pg,'03-story');
+// the face: the mirror's own sliders
+await act(pg,'c2');const face=await value(pg,(S,G)=>G.self.look.face);
+await T(pg,(S,G)=>G.test.pressAt(318,36+66));await pg.evaluate(()=>window.tick(3));
+assert.notEqual(await value(pg,(S,G)=>G.self.look.face),face,'the face changes');
+assert.equal(await value(pg,(S,G)=>G.self.people),'braskite');
+await stand(pg,-0.05,-0.15,0.0);await T(pg,(S,G)=>G.test.paint());await pg.evaluate(()=>window.tick(4,true,60));await picture(pg,'04-face');
+await act(pg,'c3');await act(pg,'body>');await act(pg,'cloth>');await act(pg,'height>');
+await stand(pg,-0.05,-0.15,0.0);await T(pg,(S,G)=>G.test.paint());await pg.evaluate(()=>window.tick(2,true,60));await picture(pg,'05-clothes');
+// the AI off: ready lines
+await act(pg,'c4');await act(pg,'tell');
+await pg.waitForFunction(()=>{const G=window.__game.ROOMS.state().threshold;return !G.slab.busy},null,{polling:300,timeout:120000});
+assert.ok(await value(pg,(S,G)=>G.self.by==='lines'&&!!G.self.name&&!!G.self.history&&G.self.ties.length>0));
+console.log('  face, clothes, and the ready lines');
+// a helper switched on: the fake brain answers
+await pg.evaluate(()=>{const box=document.getElementById('brainChk');box.checked=true;box.dispatchEvent(new Event('change'))});
+await act(pg,'tell');
+await pg.waitForFunction(()=>!window.__game.ROOMS.state().threshold.slab.busy,null,{polling:300,timeout:120000});
+assert.equal(await value(pg,(S,G)=>G.self.name),'Tavo Merrin');assert.equal(await value(pg,(S,G)=>G.self.by),'ai');
+await stand(pg,-0.72,-0.35,0.0);await T(pg,(S,G)=>G.test.paint());await picture(pg,'06-filled-in');
+console.log('  the fake helper');
+// through: onto the beach
+await act(pg,'through');
+await pg.waitForFunction(()=>{const S=window.__game.ROOMS.state();return !S.threshold&&!!S.world},null,{polling:500,timeout:900000});
+await pg.waitForFunction(()=>window.__game.ROOMS.state().t>5.6,null,{polling:200,timeout:900000});
+assert.equal(await pg.evaluate(()=>window.__game.state),'room');
+const date=await pg.evaluate(()=>document.getElementById('wofAnn')?.textContent||'');assert.match(date,/17th day of Sufin/);
+assert.ok(await pg.evaluate(()=>!!window.__game.ROOMS.state().test.society),'the townspeople are there');
+await pg.evaluate(()=>{window.hold=true});
+await picture(pg,'07-beach-arrival');await pg.evaluate(()=>{window.hold=false});
+const made=await pg.evaluate(()=>JSON.parse(localStorage.getItem('emberdeep.ariCrawler')));
+assert.ok(made.made&&made.name==='Tavo Merrin'&&made.people==='braskite'&&cleanSelf(made));
+console.log('  stepped through onto the beach: '+date.replace(/\s+/g,' '));
+await pg.evaluate(()=>window.__game.roomLeave());const after=await settledGl(pg);
+console.log('  gl objects, threshold only / after the whole visit:',JSON.stringify(before),JSON.stringify(after));
+for(const k of ['Texture','Framebuffer'])assert.ok(after[k]<=before[k]+6,k+' come back: '+before[k]+' -> '+after[k]);
+// a second threshold visit leaves no more behind than the first
+await pg.evaluate(()=>localStorage.removeItem('emberdeep.ariCrawler'));
+const visit=async()=>{await enter(pg);await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.faceTab.state==='ready'&&!!window.__game.ROOMS.state().world,null,{polling:500,timeout:900000});
+  await pg.evaluate(()=>window.tick(3,true));await pg.evaluate(()=>window.__game.roomLeave());return settledGl(pg)};
+const a=await visit(),b=await visit();
+console.log('  two visits to the threshold:',JSON.stringify(a),JSON.stringify(b));
+for(const k of ['Buffer','Texture','Program','Framebuffer'])assert.ok(b[k]<=a[k]+4,`${k} come back (${a[k]} -> ${b[k]})`);
+// a reload: a crawler already made goes straight to the beach
+await pg.evaluate(v=>localStorage.setItem('emberdeep.ariCrawler',JSON.stringify(v)),made);await pg.close();
+pg=await open(context);
+assert.ok(await pg.evaluate(()=>window.__game.previewRoom('aritor',7)));
+await pg.waitForFunction(()=>window.__game.ROOMS.state(),null,{polling:200,timeout:600000});
+assert.ok(await pg.evaluate(()=>!window.__game.ROOMS.state().threshold),'no builder');
+await pg.waitForFunction(()=>window.__game.ROOMS.state()?.world&&window.__game.ROOMS.state().t>0.3,null,{polling:500,timeout:900000});
+assert.equal(await pg.evaluate(()=>window.__game.ROOMS.state().self.name),'Tavo Merrin');
+console.log('  after a reload: straight to the beach');
+await pg.close();
+
+/* ---------- the twelve default peoples, full length ---------- */
+if(shots){
+  const c2=await br.newContext({viewport:{width:600,height:900},deviceScaleFactor:1});pg=await open(c2);
+  await pg.evaluate(()=>localStorage.removeItem('emberdeep.ariCrawler'));
+  await enter(pg);const tiles=[];
+  for(const c of CULTURES){
+    await act(pg,'p:'+c.id);
+    await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
+    await stand(pg,0.42,-0.55,0.15,-0.2);
+    await pg.evaluate(()=>{window.hold=true;const P=window.__game.ROOMS.state().threshold.test.place;P.turn(0.1,false);P.turn(0.001,true);window.tick(1,true,1)});
+    tiles.push((await pg.screenshot({type:'png',timeout:0})).toString('base64'));await pg.evaluate(()=>{window.hold=false});
+  }
+  const sheet=await c2.newPage({viewport:{width:1500,height:1400},deviceScaleFactor:1});
+  await sheet.setContent('<body style="margin:0;background:#120e1a;display:grid;grid-template-columns:repeat(6,250px);gap:0;color:#f2e8d5;font:700 22px monospace;text-align:center">'+
+    CULTURES.map((c,i)=>'<figure style="margin:0"><div style="width:250px;height:560px;overflow:hidden;position:relative"><img src="data:image/png;base64,'+tiles[i]+'" style="position:absolute;width:600px;left:-175px;top:-170px"></div><figcaption style="padding:6px 0 14px">'+c.name+'</figcaption></figure>').join('')+'</body>');
+  await sheet.screenshot({path:join(shots,'01-twelve-peoples.jpg'),type:'jpeg',quality:92,fullPage:true});
+}
+assert.deepEqual(errs.filter(e=>!/GL Driver|favicon|net::|Failed to load|URL scheme "file"/.test(e)),[]);
+await br.close();server.close();
+console.log('threshold ok');

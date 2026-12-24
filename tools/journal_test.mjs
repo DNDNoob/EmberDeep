@@ -34,7 +34,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','ariCrawler'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -140,6 +140,17 @@ const cityHtml=html('people',d)+html('reputation',d);
 for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.includes(raw),'aritor: '+raw+' got through');
 d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
+
+// ---- who the crawler is in Aritor: a section of the You tab, escaped, and the city knows them by that name
+const S=await load('src/aritor/self/self.js');
+const me=S.surprise(()=>0.3);await S.fillIn(me,{rng:()=>0.3});me.made=true;
+S.writeName(me,'Wilm Tester');S.writeAnswer(me,'family','a <goose> & me');await S.fillIn(me,{rng:()=>0.3});
+const ariSave={...withCity,ariCrawler:me},ariKept=JSON.stringify(ariSave);
+d=J.journalData(get(ariSave));
+ok(d.you.ari?.name==='Wilm Tester'&&d.you.ari.secret===me.secret&&d.you.ari.ties.length===me.ties.length&&JSON.stringify(ariSave)===ariKept,'ari: read, not written');
+const you=html('you',d);
+ok(you.includes('In Aritor')&&you.includes('Wilm Tester')&&you.includes(G.esc(me.secret))&&you.includes('goose &amp; me')&&!you.includes('<goose>'),'ari: shown, escaped');
+ok(!html('you',J.journalData(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}

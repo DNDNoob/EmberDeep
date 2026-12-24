@@ -6,8 +6,9 @@ export const WORLD={x0:-4352,z0:-3584,size:7680};
 export const mapX=px=>(px-1070)*4,mapZ=py=>(py-760)*4;
 export const chunkAt=(x,z)=>{const i=Math.floor((x-WORLD.x0)/CHUNK),j=Math.floor((z-WORLD.z0)/CHUNK);return i<0||j<0||i>=CHUNKS||j>=CHUNKS?-1:j*CHUNKS+i};
 
-// the visit opens on this day (Andrew, Dec 23: two days after that month's eclipse)
-export const OPENING={year:3853,month:3,day:18};
+// the visit opens on this day (Andrew, Dec 24: arrive at sunset on the 17th of Sufin, the day after that month's eclipse; Oboras's tide walk
+// is at sunset on the 18th, so it is the second evening)
+export const OPENING={year:3853,month:3,day:17};
 export const FOREWORD='Where reality melds with the void and the future commands the past.';
 
 // near/mid: how far each level of the city reaches in meters; build: milliseconds a frame for streaming; keep: chunks held in memory; crowd: walkers near the player, full: how many people at once are drawn in full detail

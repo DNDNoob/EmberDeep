@@ -1,13 +1,17 @@
 // Gossip and reputation at work in Aritor (docs/aritor.md "Gossip and reputation"): what the townspeople see and pass on, talking with them,
 // remarks in passing, alms, taking from a stall, news of street events, and the law (watch.js, posters.js). The rules are src/gossip.js and
 // src/reputation.js, the people people/book.js, their words people/lines.js. No THREE and no page, so node can live a visit headless.
-//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now}) ->
+//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now,self}) ->
+//     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
+//     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
 //   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
 import {gossipWeb,cleanGossip} from '../../gossip.js';
 import {reputation,cleanReputation,tierOf,firstFeeling,willTrade,CRIME_NAMES} from '../../reputation.js';
 import {saveBook,nearestPerson} from './book.js';
 import * as lines from './lines.js';
+import {selfLine} from '../self/self.js';
+import {cultureOf,NEWS,NEWCOMER,treatBand} from '../self/cultures.js';
 import {createWatch} from './watch.js';
 import {PLACE_SIGNS} from '../signs.js';
 import {toWorld} from '../plan.js';
@@ -33,9 +37,9 @@ const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
 const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
-  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now()}){
+  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now(),self=null}){
   const people=book.people,person=id=>({...people[id],id});
-  const crawler=()=>name()||'the Delver';
+  const crawler=()=>self?.name||name()||'the Delver';
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
   const G=cleanGossip(saved?.gossip,book),R=cleanReputation(saved?.rep,book);
   const web=gossipWeb(book,G,{rng,crawler});
@@ -47,7 +51,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
   const visit={met:new Map(),alms:new Set(),stalls:new Set()};
 
-  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G)})}
+  // who has just arrived: told once for each identity, kept with the save
+  const people_=self&&cultureOf(self.people),who=people_?self.at+':'+self.name:'';
+  let newcomer=typeof saved?.newcomer==='string'?saved.newcomer:'',fresh=false,welcomes=0;
+  function arrive(me){
+    if(!who||newcomer===who)return;
+    newcomer=who;fresh=true;
+    const close=Object.entries(people).map(([id,p])=>[id,Math.hypot(p.x-me.x,p.z-me.z)]).sort((a,b)=>a[1]-b[1]).slice(0,rng()<0.5?2:3);
+    const text=NEWS[Math.floor(rng()*NEWS.length)].replace('{who}',()=>selfLine(self,124));
+    for(const [id] of close)web.learn(id,{key:'self-'+who,text,about:'crawler',tone:0});
+  }
+
+  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G),...(newcomer?{newcomer}:{})})}
   const districtOf=(x,z)=>P.districtAt?.(x,z)||'';
 
   /* ---------- the law ---------- */
@@ -132,7 +147,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       }else if(step===1){
         if(!m?.detail)continue;tell(m.detail);
       }else if(step===2){
-        const n=web.tell(id,{roll:1+Math.floor(rng()*20),feel:firstFeeling(rep.score('crawler'))});
+        // at first, a people is taken a little more or less warmly
+        const lean=people_&&(G.met[id]|0)<=1?Math.round(people_.treat*2):0;
+        const n=web.tell(id,{roll:1+Math.floor(rng()*20),feel:firstFeeling(rep.score('crawler'))+lean});
         if(!n)continue;
         if(n.held)tell(p.name+': '+HELD[Math.floor(rng()*HELD.length)]);else quote(id,n.line);
       }else if(step===3){
@@ -243,6 +260,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
     if(!close.length||rng()>0.45)return;
     const o=close[Math.floor(rng()*close.length)],id=o.person,knows=knownOf(id);
+    if(fresh&&welcomes<2&&Math.abs(score)<10){
+      const said=NEWCOMER[treatBand(people_.treat)];
+      welcomes++;remarkAt=t+REMARK_GAP;remarked=id;quote(id,said[Math.floor(rng()*said.length)]);return;
+    }
     if(!knows.length&&Math.abs(score)<10)return;
     const line=lines.remark(person(id),{...context(id),knows});if(!line)return;
     remarkAt=t+REMARK_GAP;remarked=id;quote(id,line);
@@ -257,7 +278,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   function update(dt,me,{hour=0,watching:w=false,aloft=false,leaving=false,busy=false}={}){
     watching=w;here.x=me.x;here.z=me.z;hourNow=hour;fade=Math.max(0,fade-dt/1.4);
     if(w){aimed=null;talk=null;watch.stop();return}
-    t+=dt;if(unsaved){unsaved=false;persist()}
+    t+=dt;if(unsaved){unsaved=false;arrive(me);persist()}
     // gossip goes round, and reputation with it
     if((roundAt+=dt)>=GOSSIP_ROUND){roundAt=0;G.last=now();web.spread(1);lawNews(rep.tick(1).found);persist()}
     watch.update(dt,me,{t,level:rep.wanted('crawler'),off:aloft||leaving,hour});

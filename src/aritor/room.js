@@ -1,5 +1,6 @@
 // The visit to Aritor: arriving through the Door Between, walking, the Tryst dial and the date, sounds, the Mob Archive, and the way back.
-// What the townspeople make of the player is people/society.js, wired in here.
+// What the townspeople make of the player is people/society.js, wired in here. A crawler's first visit starts in the threshold (self/), where
+// they say who they are while the city is built behind it; once made (save key SELF_KEY) the visit opens on the beach.
 // The city itself is city.js; where one may stand is walk.js.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
@@ -19,6 +20,8 @@ import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
+import {createThreshold} from './self/threshold.js';
+import {SELF_KEY,cleanSelf} from './self/self.js';
 import {skyState} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
 import {HARBOR} from './map.js';
@@ -47,6 +50,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   let air=null,ride=null,sharedDragon=null,sight3=null;   // the metal dragon (dragon-ride.js) and the camera behind it
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
+  // who the crawler is; a first visit, watched by nobody, waits in the threshold until they have said (gate)
+  const known=o.load?.(SELF_KEY,null);S.self=(known&&cleanSelf(known))||null;
+  let gate=null,veil=0,prime=false,raised=0;
   const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
     collide:b=>{if(!walk)return;if(ride?.roof){air.collide(b,last);return}walk.collide(b,last);
       // the door is a door: shut, it is solid
@@ -62,11 +68,11 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const pose=cam=>{const b=walker.b;cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');cam.updateMatrixWorld()};
   const put=(x,z,yaw=S.yaw,pitch=S.pitch)=>{fly?.reset();/* [fly] */if(ride)ride.roof=false;Object.assign(walker.b,{x,z,vx:0,vz:0,vy:0});last.x=x;last.z=z;walker.b.y=walk.ground(x,z);S.yaw=yaw;S.pitch=pitch;C.W.post.cut()};
 
-  const city=createCity({renderer,quality,plan,overrides,pause:rest,slice:()=>rush?24:5,progress:(p,l)=>{if(entered)o.loading?.(p,l)}});
+  const city=createCity({renderer,quality,plan,overrides,pause:rest,slice:()=>rush?24:5,progress:(p,l)=>{raised=p;if(entered&&!gate)o.loading?.(p,l)}});
   S.city=city;
   const draw=city.render;
-  S.ready=(async()=>{
-    const P=plan||await loadPlan({onProgress:p=>{if(entered)o.loading?.(p*0.3,'Laying out the city')}});if(gone)return;
+  const raise=async()=>{
+    const P=plan||await loadPlan({onProgress:p=>{if(entered&&!gate)o.loading?.(p*0.3,'Laying out the city')}});if(gone)return;
     const door=P.place('door');walk=createWalk(P);ring=createRing(P);
     last.x=walker.b.x=door.x;last.z=walker.b.z=door.z-1.8;walker.b.y=walk.ground(door.x,door.z-1.8);pose(eye);
     const step=S.step;
@@ -81,37 +87,60 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // street events and curiosities (events/): the city's own people and material, the room's event messages for the party
     const snd=(n,q)=>o.snd(n,q),stageOf={scene:W.scene,shadowScene:W.shadowScene,materials:C.materials};
     events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m),onDeed:d=>society?.deed(d),onStart:(id,x,z)=>society?.news(id,x,z)});if(sharedEv)events.shared(sharedEv);
-    if(!A.watching)society=townsfolk(P,snd);
+    if(!A.watching&&!gate)society=townsfolk(P,snd);
     curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});
     air.boats=()=>C.places.afloat();
     ride=createDragonRide({P,walk,air,o,walker,last,...stageOf,...C.materials,snd,send:m=>o.roomEvent?.('dragon',m),cut:()=>C?.W.post.cut()});if(sharedDragon)ride.shared(sharedDragon);
     C.places.door.setOpen(1);C.update(0.016,eye);
     C.homes.onDoor=(opening,x,y,z)=>o.snd('aritorHouseDoor',{vol:opening?1:0.7});
     await C.warm(eye);if(gone)return;
-    W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut();
+    // the first picture, drawn once ahead of the arrival (from the threshold, in the frame that covers it: see renderFrame)
+    if(gate)prime=true;else firstPicture(W);
     harbor=HARBOR;
     spots=P.places.filter(p=>p.id==='spring'||p.id==='waterfall'||p.id==='barbitseum');
     for(const list of P.props)for(const p of list)if(p.kind==='fountain'||p.kind==='well')spots.push({...p,id:'water'});
     bells=P.places.filter(p=>p.id==='belltower');
-    S.in=0;S.world=C;
-  })();
+    if(!gate)S.in=0;S.world=C;
+  };
+  function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
+  // through the door of the threshold: the beach, exactly as a crawler already made arrives
+  function arrive(){
+    gate.dispose();gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
+    main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix();
+    society=townsfolk(C.P,(n,q)=>o.snd(n,q));pose(main);C.W.post.cut();
+  }
+  // the threshold's frame: the player stands there while the city is built; "Step through" opens it, at once or as soon as the city is up
+  function waiting(dt,input){
+    if(leaving){leaving+=dt;S.fade=ss(0,0.6,leaving);if(leaving>0.65)finish({k:'leave',why:'aritor'});return}
+    gate.update(dt,input);S.fade=0;
+    if(!gate?.stepped)return;
+    if(!S.world){rush=true;gate.waking(raised);return}
+    gate.waking(null);S.fade=veil=Math.min(1,veil+dt/0.9);if(veil>=1)arrive();
+  }
+  if(!S.self&&!A.watching){
+    gate=createThreshold({S,renderer,cam:main,o,A,onStep:self=>{S.self=JSON.parse(JSON.stringify(self))},onBack:()=>{leaving=0.001;o.snd('aritorDoor')}});
+    S.walker=gate.walker;S.threshold=gate;
+    S.ready=gate.ready();
+    raise().catch(e=>{console.error('Aritor could not be built',e);if(!gone)finish({k:'leave',why:'aritor'})});
+  }else S.ready=raise();
   // gossip and reputation: each visitor's own, kept in their own save
   function townsfolk(P,snd){
     // the player's own name: the market's crawler is somebody else
     const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
     return createSociety({P,life:C.life,book:cityBook(P),saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
-      say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,
-      face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:o.load?.('face',null)}),
+      say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
+      // a crawler who has said who they are is drawn on a poster with the face they gave
+      face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
       put:(x,z,yaw)=>put(x,z,yaw,0),posters:createPosters({P,materials:C.materials,scene:C.W.scene})});
   }
   S.ready.catch(e=>{console.error('Aritor could not be built',e);if(!gone&&entered)finish({k:'leave',why:'aritor'})});
-  S.renderFrame=(w,h)=>{if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
+  S.renderFrame=(w,h)=>{if(gate){if(prime&&S.world){prime=false;firstPicture(S.world.W)}gate.render();return}if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
 
   /* ---------- the date ---------- */
   const floatDate=()=>{const s=skyState(S.step),key=s.title+s.year;if(key===dated)return;dated=key;announce(s.title,s.small+'\n'+s.year,'#c9a24a',{drift:28,hold:2,fade:1.5})};
   const setStep=(n,quiet)=>{
     if(!validStep(n)||n===S.step)return;S.step=n;if(!S.world)return;
-    C.goHour(n);if(!quiet){o.snd('aritorDial');o.snd('aritorBell',{vol:0.8,n:3})}
+    C.goHour(n);if(!quiet&&!gate){o.snd('aritorDial');o.snd('aritorBell',{vol:0.8,n:3})}
     if(told>1)floatDate();
   };
 
@@ -168,7 +197,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const aloft=()=>!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
-  S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!society?.aimed);
+  S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!society?.aimed);
   const street=(dt,input,press)=>{
     const b=walker.b,taken=atDoor()||atDial()||ride.riding||ride.near(S.yaw),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
     const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken);curious=seen.aimed;if(seen.used)me.press=false;
@@ -181,7 +210,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
   };
   S.update=(dt,input)=>{
-    if(!entered){entered=rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}
+    if(!entered){entered=true;if(!gate){rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}}
+    if(gate){waiting(dt,input);return}
     if(!S.world)return;S.t+=dt;const b=walker.b;
     air.tide=C.W.tide||0;
     if(A.watching){fly.reset();/* [fly] */ride.update(dt,S,input,false,true)}
@@ -217,14 +247,16 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
   S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id)};
   S.partyApply=q=>{if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
-  S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED,dr:ride?.snap()||undefined});
+  S.tap=(nx,ny,camera)=>!!gate&&!leaving&&gate.tap(nx,ny,camera);
+  // (a player still in the threshold is, to everyone else, standing by the door)
+  S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED,dr:ride?.snap()||undefined});
   // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
-  S.placeCamera=cam=>{if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
+  S.placeCamera=cam=>{if(gate)return false;if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
   S.cycleView=()=>ride?.toggleView()||'';
-  S.peerShown=(id,avatar)=>{ride?.seatPeer(id,avatar);return true};
+  S.peerShown=(id,avatar)=>{if(gate)return false;ride?.seatPeer(id,avatar);return true};
   S.poseAvatar=(avatar,id)=>ride?.poseAvatar(avatar,id);
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true);ride?.apply(q.dr)};
   S.test={event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},get society(){return society},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ring(){return ring},met};
-  onClear(()=>{gone=true;rush=false;hush();events?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  onClear(()=>{gone=true;rush=false;hush();gate?.dispose();gate=null;events?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }
