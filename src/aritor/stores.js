@@ -15,91 +15,224 @@ export const storeLocal=(s,x,z)=>{const c=Math.cos(s.yaw),n=Math.sin(s.yaw),dx=x
 // which of eight "rooms" a store is, so that its lamps light it and not its neighbor through the wall; taverns are 5..8
 export const roomId=s=>1+((Math.abs(Math.round(s.x*0.19)+Math.round(s.z*0.23)*2))%4)+(s.kind==='tavern'?4:0);
 
+// A store is a few rooms of human size behind real inner walls, not one hall: front = the shop floor or common room, back = workroom or kitchen,
+// side = office, bed corner or snug, store = behind the side room. What the lot has over is closed off as the neighbor's part.
+export const INNER_T=0.16,DOOR_W=1.15;
 const cache=new WeakMap();
+const hit=(a,b,g=0)=>a.x0<b.x1-g&&a.x1>b.x0+g&&a.z0<b.z1-g&&a.z1>b.z0+g;
+const rect=(x0,z0,x1,z1)=>({x0,z0,x1,z1});
 export function storePlan(s){
   let p=cache.get(s);if(p)return p;
-  const R=mulberry32(((s.seed*4294967296)>>>0)^0x57a11),tav=s.kind==='tavern';
+  const R=mulberry32(((s.seed*4294967296)>>>0)^0x57a11),tav=s.kind==='tavern',ra=(a,b)=>a+(b-a)*R();
   const hw=s.w/2,hd=s.d/2,ix=hw-WALL_T,iz=hd-WALL_T,H=Math.min(3.25,storeTop(s)-s.floorY);   // the ceiling over the floor
-  const sx=R()<0.5?-1:1;   // the side the counter stands against; the stair is on the other
+  const trade=tav?'tavern':s.trade,arr=((s.seed*3137)|0)%3,T=INNER_T;
   const doorW=tav?1.8:1.55,dr=R();
-  // a shop's door is in the middle or well to one side (away from the counter's middle does not matter: the way in runs straight back)
   const doorX=tav||dr<0.45||ix<3?0:(dr<0.72?-1:1)*(ix-doorW/2-0.55);
-  const windows=[];
-  for(const [a,b] of [[-ix,doorX-doorW/2],[doorX+doorW/2,ix]])if(b-a>1.35){
-    const n=b-a>4.6?2:1,L=(b-a)/n;for(let i=0;i<n;i++)windows.push([a+i*L+0.3,a+(i+1)*L-0.3])}
-  const items=[],spots=[],lamps=[],wares=[];
-  const item=(k,x,z,w,d,o={})=>{const it={k,x,z,w,d,yaw:0,solid:true,...o};items.push(it);return it};
-  const spot=(act,x,z,yaw=0,y=0,who)=>spots.push({act,x,z,yaw,y,who});
-  const zc=iz-1.65,cl=clamp(2*ix-2.6,2.4,tav?4.6:3.6),cx=sx*(ix-cl/2);
-  item(tav?'bar':'counter',cx,zc,cl,0.62);
-  // the stair to a shut door upstairs, and the back door beside it
-  item('stairs',-sx*(ix-0.48),iz-1.3,0.96,2.6,{side:-sx});
-  item('backdoor',-sx*Math.max(0,ix-1.75),iz-0.04,1.0,0.08,{solid:false});
-  const forge=s.trade==='smith'&&!tav,oven=s.trade==='baker'&&!tav;
-  if(tav){
-    item('kegs',cx,iz-0.34,cl-0.2,0.66);
-    spot('keep',cx,zc+0.66);spot('browse',cx-0.6*sx,zc-0.72,Math.PI);
-    const hz=clamp(-0.4,-iz+2.2,zc-1.7);
-    item('hearth',sx*(ix-0.34),hz,0.68,2.2,{side:sx});
-    // the musician's corner, a hand's height up, by the front window away from the fire
-    const stx=-sx*(ix-1.0),stz=-iz+1.0;item('stage',stx,stz,2.0,2.0,{solid:false,h:0.2,side:-sx});
-    spot('perform',stx,stz,Math.atan2(stx,stz+0.0)||0.001,0.2);
-    // the floor between the door and the bar stays clear; each house fills the rest its own way
-    const z0=-iz+2.35,z1=zc-1.05,mix=(R()*3)|0;
-    let seats=0;const sit=(x,z,yaw,p=0.75)=>{if(R()<p&&seats<14){seats++;spot('drink',x,z,yaw)}};
-    // round tables keep their stools well off the bar
-    const round=(x,z)=>{z=Math.max(-iz+1.5,Math.min(z,zc-2.15));item('round',x,z,0.8,0.8);for(let k=0;k<4;k++){const a=k*Math.PI/2;if(k%2&&R()<0.45)continue;const px=x+Math.sin(a)*0.68,pz=z+Math.cos(a)*0.68;item('stool',px,pz,0.36,0.36);sit(px,pz,a,0.55)}};
-    // high-backed booths down the wall away from the fire
-    const booths=[];if(ix>=3.6){for(let z=-iz+3.15;z+0.95<=iz-2.8&&booths.length<3;z+=2.05){booths.push(z);const x=-sx*(ix-0.78);item('booth',x,z,1.5,1.9);for(const q of [-1,1])sit(x,z+q*0.66,q>0?0:Math.PI,0.6)}}
-    const long=(tx,tz,tl)=>{item('table',tx,tz,0.82,tl);
-      for(const b of [-1,1]){item('bench',tx+b*0.66,tz,0.34,tl);for(const q of tl>2.2?[-0.3,0.3]:[0])sit(tx+b*0.66,tz+q*tl,b*Math.PI/2)}};
-    // columns of tables both sides of the way in: [x, what stands there]
-    const cols=[];
-    for(const q of [-sx,sx]){const lim=q===sx?ix-1.55:booths.length?ix-2.45:ix-0.95;for(let x=1.65;x<=lim+0.05;x+=2.25)cols.push(q*x)}
-    if(!cols.length)cols.push(-sx*clamp(ix-1.15,1.55,2.6));
-    const span=z1-z0,two=span>5.2;
-    cols.forEach((tx,i)=>{const kind=(i+mix)%3;
-      if(two){const mid=(z0+z1)/2,a=(mid-0.55)-z0,b=z1-(mid+0.55);
-        if(kind===0){long(tx,z0+a/2,Math.min(a,2.6));round(tx,mid+0.55+b/2)}else{round(tx,z0+0.7);long(tx,z1-Math.min(b,2.6)/2,Math.min(b,2.6))}
-        if(i%2===0)item('screen',tx,mid,1.7,0.14)}
-      else if(kind===2&&cols.length>1){round(tx,z0+0.55);if(span>3.3)round(tx,z1-0.6)}
-      else{const tl=clamp(span,1.6,3.0);long(tx,(z0+z1)/2,tl)}
-    });
-    if(ix<3.9)round(sx*(ix-0.75),-iz+1.15);
-    else{item('casks',sx*(ix-0.75),-iz+0.5,1.3,0.7);const h2=hz>-iz+4.4?hz-3.0:hz+3.0;
-      // a big room has a second fire
-      if(iz>=5.2&&h2>-iz+2.1&&h2<iz-2.0)item('hearth',sx*(ix-0.34),h2,0.68,2.2,{side:sx})}
-    spot('watch',stx+sx*1.7,stz+0.3,sx>0?Math.PI/2:-Math.PI/2);spot('watch',stx+sx*1.5,stz+1.1,sx>0?1.2:-1.2);
-    if(!booths.length)item('game',-sx*(ix-0.04),clamp(0.6,-iz+2,iz-3.2),0.08,0.9,{solid:false,side:-sx});
-    lamps.push([sx*(ix-0.9),0.8,hz,2.2],...items.filter(q=>q.k==='hearth').slice(1).map(q=>[sx*(ix-0.9),0.8,q.z,1.6]),[0,H-0.75,-iz*0.35,1.3],[0,H-0.75,iz*0.25,1.1],[cx,H-0.8,iz-0.9,0.8]);
-    // benches and a barrel table outside by the door
-    for(const b of [-1,1]){const x=b*(doorW/2+1.05);if(Math.abs(x)+0.8<hw)item('outseat',x,-hd-0.48,1.5,0.62,{out:true})}
-  }else{
-    spot('keep',cx,zc+0.66);
-    spot('browse',cx+sx*0.3,zc-0.75,Math.PI);
-    if(oven)item('oven',sx*(ix-0.8),iz-0.36,1.6,0.72,{side:sx});
-    else if(forge)item('forge',sx*(ix-0.8),iz-0.36,1.6,0.72,{side:sx});
-    else item('backshelf',cx,iz-0.2,cl,0.4);
-    // goods along both side walls
-    for(const q of [-1,1]){const a=-iz+0.45,b=q===sx?zc-0.75:Math.min(zc-0.3,iz-2.85);
-      if(b-a>1.2){item('shelf',q*(ix-0.21),(a+b)/2,0.42,b-a,{side:q});if(R()<0.6)spot('browse',q*(ix-0.95),a+(b-a)*(0.3+R()*0.4),q>0?-Math.PI/2:Math.PI/2)}}
-    // the thing that is this trade's own, on the floor
-    const away=doorX?-Math.sign(doorX):-sx,fx=away*(ix-1.12),fz=clamp(-iz+2.0,-iz+1.4,zc-1.8);
-    if(Math.abs(fx-doorX)>=1.2){
-      item('feature',fx,fz,1.2,0.82,{side:away});
-      if(forge)spot('hammer',fx-away*0.0,fz+0.75,0);
-    }
-    if(forge&&Math.abs(fx-doorX)<1.2)spot('hammer',sx*(ix-1.0),zc+0.66,Math.PI);
-    // a wide shop has more out on the floor, clear of the way in and of its own thing
-    for(let x=-ix+2.3;x<=ix-2.3;x+=2.5)for(let z=-iz+2.0;z<=zc-2.0;z+=2.4){
-      if(items.filter(q=>q.k==='stand').length>=4||Math.abs(x-doorX)<1.4||items.some(q=>q.k==='feature'&&Math.hypot(q.x-x,q.z-z)<2))continue;item('stand',x,z,1.2,0.75)}
-    spot('sweep',doorX+(doorX>0?-1:1)*(doorW/2+0.25),-hd-0.75,R()*0.8-0.4,0);
-    lamps.push([cx,H-0.8,zc-0.2,1.0],[0,H-0.8,-iz*0.4,0.7]);
-    if(ix>4.8)for(const q of [-1,1])lamps.push([q*ix*0.6,H-0.8,iz*0.2,0.9]);
-    if(oven||forge)lamps.push([sx*(ix-0.8),1.0,iz-1.0,1.1]);
+  // ---- the rooms ----
+  const Wf=Math.min(2*ix,tav?ra(8.8,9.8):ra(5.8,7.6));
+  let Df=Math.min(2*iz,tav?ra(7.6,8.8):ra(5.4,6.6));
+  if(2*iz-Df-T<2.4)Df=2*iz-2.6-T>=(tav?5.4:4.8)?2*iz-2.6-T:Math.min(2*iz,tav?9:7);
+  const x0=clamp(doorX-Wf*[0.5,0.38,0.62][arr],Math.max(-ix,doorX+doorW/2+0.3-Wf),Math.min(ix-Wf,doorX-doorW/2-0.3)),x1=x0+Wf;
+  const sx=R()<0.5?-1:1;   // the end of the front room the counter stands at; the way to the back is at the other
+  const zA=-iz+Df,zB=iz-zA-T>=2.2?Math.min(iz,zA+T+(tav?4.4:ra(3.2,4.2))):zA,Wb=Math.min(Wf,tav?7.2:5.4),bx0=sx>0?x0:x1-Wb,bx1=bx0+Wb;
+  const roomL=x0+ix-T,roomR=ix-x1-T,cs=roomR>=roomL?1:-1,free=Math.max(roomL,roomR),Ws=free>=2.4?Math.min(free,tav?4.2:ra(2.8,3.8)):0;
+  const rooms=[{id:'front',use:tav?'common':'shop',...rect(x0,-iz,x1,zA)}],doors=[];
+  const room=(id,use,r)=>{const o={id,use,...r};rooms.push(o);return o};
+  const bdx=sx>0?x0+0.85:x1-0.85,cdz=clamp(-iz+Df*0.44,-iz+2.0,zA-2.3);
+  // a doorway in a wall running along x (at z) or along z (at x)
+  const doorZ=(x,z,from,to)=>doors.push({from,to,axis:'x',x,z:z+T/2,w:DOOR_W,...rect(x-DOOR_W/2,z-0.01,x+DOOR_W/2,z+T+0.01)});
+  const doorS=(x,z,from,to)=>doors.push({from,to,axis:'z',x:x+T/2,z,w:DOOR_W,...rect(x-0.01,z-DOOR_W/2,x+T+0.01,z+DOOR_W/2)});
+  const back=zB>zA,sxm=cs>0?x1:x0-T,side=Ws>0;
+  let split=false;
+  if(back){
+    // with no room beside, a wide back is two: the workroom behind the way in from the shop, the store beyond it
+    split=!side&&Wf>=6.4;
+    if(split){const mid=(x0+x1)/2,wk=sx>0?rect(x0,zA+T,mid+0.3,zB):rect(mid-0.3,zA+T,x1,zB);room('back',tav?'kitchen':'work',wk);
+      room('store',tav?'barrels':'storeroom',sx>0?rect(wk.x1+T,zA+T,x1,zB):rect(x0,zA+T,wk.x0-T,zB));
+      doorS(sx>0?wk.x1:wk.x0-T,(zA+T+zB)/2-0.2,'back','store')}
+    else room('back',tav?'kitchen':'work',rect(bx0,zA+T,bx1,zB));
+    doorZ(bdx,zA,'front','back');
   }
-  p={s,tav,hw,hd,ix,iz,H,sx,doorW,doorX,windows,sill:tav?0.82:0.92,head:Math.min(2.45,H-0.55),items,spots,lamps,wares,zc,cx,cl};
+  if(side){
+    const c=cs>0?rect(x1+T,-iz,x1+T+Ws,zA):rect(x0-T-Ws,-iz,x0-T,zA);
+    room('side',tav?'snug':['office','bed','storeroom'][(arr+((s.seed*59)|0))%3],c);doorS(sxm,cdz,'front','side');
+    if(back){room('store',tav?'barrels':'storeroom',rect(c.x0,zA+T,c.x1,zB));
+      doorZ(cs>0?c.x0+Math.min(0.8,Ws/2):c.x1-Math.min(0.8,Ws/2),zA,'side','store')}
+  }
+  const front=rooms[0],R2=id=>rooms.find(r=>r.id===id);
+  // ---- openings in the front: only where a room is behind them; the rest of the front is the neighbor's, shuttered ----
+  const windows=[],blind=[];
+  const spans=[[x0,x1],...(side?[[R2('side').x0,R2('side').x1]]:[])];
+  for(const [l,r] of spans)for(const [a,b] of l===x0?[[l,doorX-doorW/2],[doorX+doorW/2,r]]:[[l,r]])if(b-a>1.35){
+    const n=b-a>4.6?2:1,L=(b-a)/n;for(let i=0;i<n;i++)windows.push([a+i*L+0.3,a+(i+1)*L-0.3])}
+  {let at=-ix;for(const [l,r] of [...spans].sort((a,b)=>a[0]-b[0])){if(l-at>1.6)blind.push([at+0.3,l-0.3]);at=r}if(ix-at>1.6)blind.push([at+0.3,ix-0.3])}
+  // ---- what stands where ----
+  const items=[],spots=[],lamps=[],wares=[],keep=[];
+  const clearway=(a,b,c,d)=>keep.push(rect(Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)));
+  const spot=(act,x,z,yaw=0,y=0,who,carry)=>spots.push({act,x,z,yaw,y,who,carry});
+  // k at (x,z), L long and D deep, its face turned to local -z by yaw; refused when it would stand in a way or in something else
+  const put=(k,x,z,L,D,o={})=>{const q=Math.abs(Math.sin(o.yaw||0))>0.7,w=q?D:L,d=q?L:D,it={k,x,z,w,d,L,D,yaw:0,solid:true,arr,...o},r=rect(x-w/2,z-d/2,x+w/2,z+d/2);
+    if(it.solid){if(!o.anyway&&(keep.some(o=>hit(o,r,0.01))||items.some(o=>o.solid&&!o.out&&hit(rect(o.x-o.w/2,o.z-o.d/2,o.x+o.w/2,o.z+o.d/2),r,0.01))||!rooms.some(o=>r.x0>=o.x0-0.01&&r.x1<=o.x1+0.01&&r.z0>=o.z0-0.01&&r.z1<=o.z1+0.01)))return null}
+    items.push(it);return it};
+  // against wall 'w','e','n'(front),'s'(back) of a room: the free stretch nearest `at` (0..1 along it), L long at most and `min` at least
+  const wall=(k,r,side,D,L,min=L,o={})=>{
+    const along=side==='w'||side==='e',a=along?r.z0:r.x0,b=along?r.z1:r.x1,c=side==='w'?r.x0+D/2:side==='e'?r.x1-D/2:side==='n'?r.z0+D/2:r.z1-D/2;
+    const yaw=side==='w'?-Math.PI/2:side==='e'?Math.PI/2:side==='n'?Math.PI:0;
+    for(let len=L;len>=min-1e-6;len-=0.3){const at=o.at??0.5,want=a+0.06+len/2+(b-a-0.12-len)*at,n=Math.ceil((b-a-len)/0.2);if(b-a-0.12<len)continue;
+      for(let i=0;i<=2*n+1;i++){const q=want+(i&1?-1:1)*Math.ceil(i/2)*0.2;if(q-len/2<a+0.05||q+len/2>b-0.05)continue;
+        const it=put(k,along?c:q,along?q:c,len,D,{...o,yaw,side});if(it)return it}}
+    return null};
+  // out on the floor of a room, near (x,z); shifts a little if something is there
+  const floor=(k,x,z,L,D,o={})=>{for(const [dx,dz] of [[0,0],[0.3,0],[-0.3,0],[0,0.3],[0,-0.3],[0.6,0],[-0.6,0],[0,0.6],[0,-0.6],[0.9,0.3],[-0.9,-0.3]]){const it=put(k,x+dx,z+dz,L,D,o);if(it)return it}return null};
+  const lamp=(x,y,z,k=1)=>lamps.push([x,y,z,k]);
+  // ---- the ways, kept clear ----
+  const zc=zA-1.35,cl=clamp(Wf-2.3,2.2,tav?4.6:3.4),cx=sx>0?x1-cl/2:x0+cl/2;
+  clearway(doorX-0.6,-iz,doorX+0.6,zc-0.35);   // in from the door
+  clearway(Math.min(doorX,bdx,cx)-0.4,zc-1.15,Math.max(doorX,bdx,cx)+0.4,zc-0.36);   // along the counter
+  if(back)clearway(bdx-0.55,zc-1.15,bdx+0.55,zA+T+1.0);
+  for(const d of doors){if(d.from==='front'&&d.to==='back')continue;
+    if(d.from==='back'){clearway(bdx-0.55,zA,bdx+0.55,d.z);clearway(Math.min(bdx,d.x)-0.55,d.z-0.55,Math.max(bdx,d.x)+0.55,d.z+0.55)}
+    if(d.axis==='z'){clearway(d.x-1.0,d.z-0.55,d.x+1.0,d.z+0.55);if(d.from==='front')clearway(doorX,d.z-0.55,d.x,d.z+0.55)}
+    else{clearway(d.x-0.55,d.z-1.0,d.x+0.55,d.z+1.0);if(d.from==='side'){const c=doors.find(q=>q.to==='side');clearway(c.x,c.z-0.55,d.x,c.z+0.55);clearway(d.x-0.55,c.z,d.x+0.55,d.z)}}}
+  put(tav?'bar':'counter',cx,zc,cl,0.62,{anyway:true});
+  const other=sx>0?'w':'e',same=sx>0?'e':'w';
+  if(tav)put('kegs',cx,zA-0.34,cl-0.2,0.66,{anyway:true});else put('backshelf',cx,zA-0.2,cl,0.4,{anyway:true});
+  spot('keep',cx,zc+0.66);
+  spot('browse',cx+(tav?-0.6*sx:sx*0.3),zc-0.72,Math.PI);
+  const mid=(x0+x1)/2,midZ=(-iz+zc-1.15)/2,halfL=doorX-x0,halfR=x1-doorX;
+  const backR=R2('back'),sideR=R2('side'),storeR=R2('store');
+  if(tav){
+    // the fire, the musician's corner, and tables either side of the way in
+    const hs=sx>0?'e':'w',hz=wall('hearth',front,hs,0.68,2.2,1.6,{at:0.45,side:hs});
+    const stx=sx>0?x0+1.05:x1-1.05,stz=-iz+1.05;
+    if(Math.abs(stx-doorX)>1.7){put('stage',stx,stz,1.9,1.9,{solid:false,h:0.2,side:-sx});keep.push(rect(stx-0.95,-iz,stx+0.95,stz+0.95));spot('perform',stx,stz,Math.atan2(stx-doorX,stz)||0.001,0.2);
+      spot('watch',stx+sx*1.5,stz+0.2,sx>0?Math.PI/2:-Math.PI/2)}
+    let seats=0;const sit=(x,z,yaw,p=0.7)=>{if(R()<p&&seats<12){seats++;spot('drink',x,z,yaw)}};
+    const round=(x,z)=>{if(!floor('round',x,z,0.8,0.8))return;const it=items[items.length-1];
+      for(let k=0;k<4;k++){const a=k*Math.PI/2+(arr===2?0.6:0),px=it.x+Math.sin(a)*0.68,pz=it.z+Math.cos(a)*0.68;if((k%2&&R()<0.4)||!put('stool',px,pz,0.36,0.36))continue;sit(px,pz,a,0.55)}};
+    const long=(x,z,len)=>{const it=floor('table',x,z,0.82,len);if(!it)return false;for(const b of [-1,1])if(put('bench',it.x+b*0.66,it.z,0.34,len))for(const q of len>2.2?[-0.3,0.3]:[0])sit(it.x+b*0.66,it.z+q*len,b*Math.PI/2,0.6);return true};
+    const booth=(z)=>{const it=put('booth',sx>0?x0+0.78:x1-0.78,z,1.5,1.9);if(it)for(const q of [-1,1])sit(it.x,it.z+q*0.66,q>0?0:Math.PI,0.6)};
+    if(arr===0){booth(-iz+3.3);booth(-iz+5.4)}
+    const cols=[[x0+halfL/2-0.2,halfL],[x1-halfR/2+0.2,halfR]];
+    cols.forEach(([tx,room],i)=>{if(room<1.9)return;const a=-iz+1.9,b=zc-1.55;
+      if((i+arr)%3===0){if(!long(tx,(a+b)/2,Math.min(2.6,b-a)))round(tx,(a+b)/2)}
+      else if((i+arr)%3===1){round(tx,a);round(tx,Math.max(a+1.7,b-0.2))}
+      else{long(tx,a+0.7,1.6);round(tx,b)}});
+    wall('casks',front,sx>0?'w':'e',0.7,1.3,1.1,{at:0.85});wall('woodpile',front,hs,0.45,1.0,0.7,{at:0.75});
+    wall('pegs',front,'n',0.12,1.2,0.6,{solid:false,at:doorX>mid?0:1});wall('lute',front,sx>0?'w':'e',0.1,0.7,0.5,{solid:false,at:0.3});
+    wall('trophies',front,'w',0.1,2.2,1.2,{solid:false,at:0.6});wall('trophies',front,'e',0.1,2.2,1.2,{solid:false,at:0.6,second:true});
+    spot('keep',clamp(mid-halfL*0.3,x0+0.8,x1-0.8),zc-1.4,0.6,0,'servant','tray');
+    if(hz)lamp(hz.x-sx*0.55,0.8,hz.z,2.0);
+    lamp(mid,H-0.75,-iz+Df*0.3,1.2);lamp(mid,H-0.75,-iz+Df*0.66,1.0);lamp(cx,H-0.8,zA-0.9,0.7);
+    for(const b of [-1,1]){const x=b*(doorW/2+1.05);if(Math.abs(x)+0.8<hw)put('outseat',x,-hd-0.48,1.5,0.62,{out:true,solid:true,anyway:true})}
+  }else{
+    // shelves down the walls, a display in the window, something low and something tall out on the floor
+    for(const [ws,side] of [[other,-sx],[same,sx]]){
+      const style=arr===1&&ws===same?'rack':'shelf';
+      const a=wall(style,front,ws,0.42,arr===2?2.4:3.6,1.0,{at:arr===2?0.15:0.4});
+      if(a){spot('browse',a.x+(ws==='w'?0.75:-0.75),a.z,a.yaw+Math.PI);if(a.L>1.5)put('ladder',a.x+(ws==='w'?0.3:-0.3),a.z+a.L*0.28,0.5,0.5,{solid:false,yaw:a.yaw})}
+      wall(arr===ws.length%3?'sacks':'crates',front,ws,0.6,1.1,0.6,{at:0.95});
+    }
+    for(const [a,b] of windows)if(b<=x1+0.01&&a>=x0-0.01)put('window',(a+b)/2,-iz+0.2,b-a,0.3,{solid:false});
+    // the islands: by the arrangement
+    for(const [room,c,dir] of [[halfL,x0+halfL/2-0.1,-1],[halfR,x1-halfR/2+0.1,1]]){if(room<1.6)continue;
+      const wide=Math.min(1.0,room-1.5),span=zc-1.3+iz;
+      if(arr===0){floor('island',c,midZ,Math.min(2.2,span-1.6),Math.max(0.6,wide),{yaw:Math.PI/2})||floor('island',c,midZ,1.1,0.65)}
+      else if(arr===1){floor(dir===sx?'rack':'island',c,-iz+1.6,1.1,0.55);if(span>3.4)floor('island',c,midZ+1.0,1.0,0.6)}
+      else{floor('barrels',c+dir*0.1,-iz+1.3,0.9,0.8);if(span>3.0)floor('island',c,midZ+0.8,1.3,0.7,{yaw:dir<0?0.0:Math.PI/2})}
+    }
+    // the trade's own thing, on the floor when there is no room behind
+    if(!backR)wall('feature',front,other,0.9,1.6,1.1,{at:0.2});
+    for(const [ws,at] of [['s',0],['s',1],[other,1],[same,1]])wall('highshelf',front,ws,0.26,1.4,0.7,{at});
+    put('broom',bdx+(sx>0?-0.68:0.68),zA-0.12,0.3,0.2,{solid:false});put('basket',cx-sx*(cl/2-0.1),zc+0.9,0.55,0.45,{solid:false});
+    spot('sweep',doorX+(doorX>0?-1:1)*(doorW/2+0.25),-hd-0.75,R()*0.8-0.4,0);
+    lamp(cx,H-0.8,zc-0.2,1.0);lamp(mid,H-0.8,-iz+Df*0.33,0.9);
+  }
+  // ---- the rooms behind ----
+  if(backR){const r=backR,w=r.x1-r.x0,m=(r.x0+r.x1)/2,mz=(r.z0+r.z1)/2,far=r.x1-bdx>bdx-r.x0?'e':'w',near=far==='e'?'w':'e',fx=far==='e'?1:-1;
+    if(w>4.2&&r.z1-r.z0>=3.0&&!tav)put('stairs',r.x0+(far==='w'?0.48:w-0.48),r.z1-1.15,0.9,2.1);
+    if(tav){
+      const h=wall('hearth',r,'s',0.68,2.2,1.4,{at:far==='e'?0.8:0.2,big:true,side:'s'});
+      const t=floor('dough',m+fx*0.3,mz-0.1,Math.min(1.7,w-2.4),0.8);
+      wall('washtub',r,far,0.7,1.1,0.8,{at:0.3});wall('pantry',r,near,0.45,1.6,0.9,{at:0.9});wall('sacks',r,far,0.6,1.0,0.6,{at:0.95});
+      put('beamhams',m,mz+0.4,w-1,0.3,{solid:false});
+      if(h)spot('keep',h.x-fx*0.2,h.z-0.85,Math.PI,0,'townswoman');
+      if(t)spot('keep',t.x,t.z-0.75,Math.PI,0,'keeper');
+      if(h)lamp(h.x,0.9,h.z-0.8,1.6);
+    }else{
+      const wk=WORK[trade];
+      let main=null;
+      for(const [j,[k,L,D,where,o]] of wk.entries()){
+        const it=where==='floor'?floor(k,m+fx*(arr===1?0.5:-0.1)*(j?-1:1),mz+(arr===2?0.3:-0.1)+(j>1?0.5:0),Math.min(L,w-1.9),D,o)||wall(k,r,far,D,L,L*0.6,o)
+          :wall(k,r,where==='far'?far:where==='near'?near:'s',D,Math.min(L,w-1.4),Math.min(L,w-1.4)*0.55,{at:where==='back'?(arr===1?0.15:0.85):arr*0.35+j*0.1,...o});
+        if(it&&!main&&o?.act)main=[it,o.act,o.who];
+      }
+      wall('crates',r,near,0.6,1.1,0.6,{at:1});
+      if(main){const [it,act,who]=main,fz=-Math.cos(it.yaw),fxx=-Math.sin(it.yaw),off=it.D/2+0.42;spot(act,it.x+fxx*off,it.z+fz*off,it.yaw+Math.PI,0,who)}
+      if(trade==='baker'||trade==='smith'||trade==='potter')lamp(m+fx*(w/2-1),1.0,r.z1-0.9,1.0);
+    }
+    lamp(m,H-0.7,mz,0.9);
+    put('backdoor',m-fx*0.2,r.z1-0.04,1.0,0.08,{solid:false});
+    // what gathers round any workplace: shelves up the walls, things set down in the corners and by the work
+    for(const [j,ws] of [far,near,'s','s'].entries())wall('highshelf',r,ws,0.26,1.5,0.7,{at:j*0.3});
+    wall(tav?'barrels':'barrels',r,near,0.6,0.9,0.7,{at:0.6});wall('sacks',r,far,0.55,0.9,0.6,{at:0});
+    if(tav){const t=floor('round',m-fx*1.6,mz+0.3,0.8,0.8);if(t)put('stool',t.x,t.z+0.68,0.36,0.36)}
+    else floor('stool',m-fx*0.9,mz-0.5,0.36,0.36);
+    put('litter',m+fx*0.2,mz,Math.min(2.4,w-1),Math.min(1.8,r.z1-r.z0-1),{solid:false});
+  }
+  if(storeR){const r=storeR,m=(r.x0+r.x1)/2,mz=(r.z0+r.z1)/2;
+    for(const [j,ws] of ['s','e','w'].entries()){wall(tav?(j===2?'casks':'caskrack'):(j+arr)%2?'crates':'shelf',r,ws,tav?0.7:0.5,2.4,0.9,{at:0.7});if(!tav)wall('sacks',r,ws,0.55,0.9,0.6,{at:0})}
+    if(tav)put('hatch',m,mz,1.0,1.0,{solid:false});else floor('heap',m,mz+0.3,0.9,0.8);
+    lamp(m,H-0.7,mz,0.6);
+  }
+  if(sideR){const r=sideR,m=(r.x0+r.x1)/2,out=r.x0>x1?'e':'w',mz=(r.z0+r.z1)/2;
+    if(tav){
+      const t=floor('round',m+(out==='e'?0.3:-0.3),mz-0.4,0.8,0.8);
+      if(t)for(let k=0;k<4;k++){const a=k*Math.PI/2,px=t.x+Math.sin(a)*0.68,pz=t.z+Math.cos(a)*0.68;if(put('stool',px,pz,0.36,0.36)&&R()<0.5)spot('drink',px,pz,a)}
+      wall('settle',r,'s',0.55,2.0,1.1);wall('settle',r,out,0.55,1.8,1.1,{at:0.8});wall('trophies',r,out,0.1,1.6,1.0,{solid:false,at:0.2});
+      put('rug',m,mz-0.4,1.9,2.2,{solid:false});
+      const d=doors.find(q=>q.to==='side');put('curtain',d.x,d.z,0.2,DOOR_W,{solid:false});
+    }else if(r.use==='office'){
+      const desk=wall('desk',r,out,0.7,1.4,1.0,{at:0.7});wall('shelf',r,'s',0.4,1.8,0.9);wall('chest',r,'n',0.5,1.0,0.7,{at:out==='e'?1:0});
+      if(desk)spot('read',desk.x+(out==='e'?-0.75:0.75),desk.z,out==='e'?-Math.PI/2:Math.PI/2,0,'keeper');
+    }else if(r.use==='bed'){
+      wall('bed',r,out,1.0,2.0,1.6,{at:0.9});wall('chest',r,'s',0.5,1.0,0.6,{at:out==='e'?0:1});wall('washtub',r,'n',0.5,0.8,0.6,{at:out==='e'?1:0});put('rug',m,mz,1.4,1.8,{solid:false});
+    }else{wall('shelf',r,out,0.45,2.4,0.9);wall('crates',r,'s',0.6,1.4,0.7);wall('sacks',r,'n',0.55,1.0,0.6,{at:out==='e'?1:0})}
+    if(trade==='books'){wall('nook',r,'n',0.8,1.2,0.9,{at:out==='e'?1:0})}
+    lamp(m,H-0.75,mz,0.7);
+  }
+  if(trade==='books'&&!sideR){const n=wall('nook',front,other,0.8,1.2,0.9,{at:1});if(n)spot('read',n.x+(other==='w'?0.6:-0.6),n.z,other==='w'?Math.PI/2:-Math.PI/2)}
+  p={s,tav,arr,hw,hd,ix,iz,H,sx,doorW,doorX,windows,blind,sill:tav?0.82:0.92,head:Math.min(2.45,H-0.55),rooms,doors,items,spots,lamps,wares,keep,zc,cx,cl,zA,bdx};
   cache.set(s,p);return p;
+}
+// what each trade's workroom holds: [kind, length, depth, against 'back'|'far'|'near' wall or out on the 'floor', options]
+const WORK={
+  baker:[['oven',1.6,0.75,'back'],['trough',1.5,0.65,'floor',{act:'keep',who:'keeper'}],['cooling',1.6,0.55,'far'],['sacks',1.3,0.6,'near']],
+  butcher:[['coldrack',2.2,0.55,'back'],['block',0.9,0.7,'floor',{act:'hammer',who:'keeper'}],['coldrack',1.6,0.55,'far'],['barrels',1.0,0.8,'near']],
+  fish:[['smokerack',1.8,0.6,'back'],['icetubs',1.6,0.75,'floor',{act:'mend',who:'townswoman'}],['barrels',1.2,0.7,'far'],['nets',1.4,0.3,'near',{solid:false}]],
+  cloth:[['loom',1.6,1.0,'far',{act:'mend',who:'townswoman'}],['cutting',1.8,0.9,'floor'],['dyetubs',1.7,0.75,'back'],['shelf',1.6,0.42,'near']],
+  potter:[['kiln',1.5,0.9,'back'],['wheel',0.9,0.9,'floor',{act:'mend',who:'keeper'}],['drying',1.8,0.45,'far'],['clay',1.0,0.7,'near']],
+  books:[['press',1.1,0.9,'far',{act:'keep',who:'keeper'}],['binding',1.7,0.8,'floor'],['shelf',2.0,0.42,'back'],['drylines',1.8,0.3,'near',{solid:false}]],
+  smith:[['forge',1.6,0.75,'back'],['anvil',0.8,0.5,'floor',{act:'hammer',who:'smith'}],['quench',0.9,0.7,'far'],['weapons',1.8,0.4,'near']],
+  lanterns:[['glassbench',1.8,0.75,'far',{act:'mend',who:'keeper'}],['faddras',1.3,0.8,'back'],['binding',1.4,0.8,'floor'],['shelf',1.6,0.42,'near']],
+  apothecary:[['still',1.6,0.75,'back'],['mortar',1.3,0.75,'floor',{act:'keep',who:'townswoman'}],['herbrack',1.8,0.4,'far'],['shelf',1.8,0.42,'near']],
+  wine:[['caskrack',2.4,0.75,'back'],['caskrack',2.0,0.75,'far'],['barrels',0.9,0.8,'floor',{act:'mend',who:'keeper'}],['hatch',1.0,1.0,'floor',{solid:false}]],
+  jewels:[['jewelbench',1.4,0.7,'back',{act:'mend',who:'keeper'}],['strongbox',0.9,0.6,'far'],['desk',1.2,0.6,'near']],
+  armor:[['polisher',0.9,0.7,'far',{act:'mend',who:'smith'}],['stands',2.2,0.6,'back'],['anvil',0.8,0.5,'floor'],['weapons',1.6,0.4,'near']],
+  rope:[['spinwheel',0.9,0.8,'far',{act:'mend',who:'townswoman'}],['ropewalk',2.8,0.45,'back'],['coils',1.0,0.8,'floor'],['coils',1.2,0.7,'near']],
+  secondhand:[['heap',1.8,1.0,'back'],['heap',1.0,0.9,'floor',{act:'mend',who:'keeper'}],['heap',1.6,0.8,'far'],['shelf',1.6,0.42,'near']],
+  flowers:[['potting',1.8,0.75,'back',{act:'mend',who:'townswoman'}],['buckets',1.6,0.7,'far'],['potting',1.0,0.65,'floor'],['herbrack',1.4,0.4,'near']],
+};
+
+// the walls and closed-off parts inside, as boxes: everything that is neither a room nor a doorway
+export function storeBlocks(p){
+  const open=[...p.rooms,...p.doors],cut=(k,lim)=>[...new Set([-lim,lim,...open.flatMap(r=>[r[k+'0'],r[k+'1']]).map(v=>+clamp(v,-lim,lim).toFixed(3))])].sort((a,b)=>a-b);
+  const X=cut('x',p.ix),Z=cut('z',p.iz),out=[];
+  for(let j=0;j<Z.length-1;j++){let run=null;const z=(Z[j]+Z[j+1])/2;
+    for(let i=0;i<X.length-1;i++){const x=(X[i]+X[i+1])/2;
+      if(Z[j+1]-Z[j]<0.03||open.some(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1)){run=null;continue}
+      if(run)run.x1=X[i+1];else out.push(run=rect(X[i],Z[j],X[i+1],Z[j+1]))}}
+  return out;
 }
 
 // what the plan needs: walls and furniture to bump into, the floor and the doorstep to stand on, and where the people are
@@ -112,6 +245,7 @@ export function layoutStores(stores,{heightAt}){
     solid(0,hd-WALL_T/2,s.w,WALL_T);
     // the front, either side of the door, with its ledges
     for(const [a,b] of [[-hw,doorX-doorW/2],[doorX+doorW/2,hw]])if(b-a>0.05)solid((a+b)/2,-hd+(WALL_T-0.14)/2,b-a,WALL_T+0.14);
+    for(const b of storeBlocks(p))if(b.x1-b.x0>0.02)solid((b.x0+b.x1)/2,(b.z0+b.z1)/2,b.x1-b.x0,b.z1-b.z0);
     for(const it of p.items)if(it.solid)solid(it.x,it.z,it.w,it.d,F+(it.out?0.9:2.2));
     const deck=(lx,lz,w,d,y0,y1)=>{const [x,z]=storeToWorld(s,lx,lz);decks.push({kind:'storefloor',x,z,yaw:s.yaw,w,d,y0,y1,rail:false})};
     deck(0,0,s.w,s.d,F,F);
@@ -119,7 +253,7 @@ export function layoutStores(stores,{heightAt}){
     deck(doorX,-hd-0.35,doorW+0.3,0.7,low,F);
     for(const it of p.items)if(it.k==='stage')deck(it.x,it.z,it.w,it.d,F+it.h,F+it.h);
     p.spots.forEach((q,i)=>{const [x,z]=storeToWorld(s,q.x,q.z),out=Math.abs(q.z)>hd;
-      spots.push({kind:'spot',act:q.act,x,y:out?heightAt(x,z):F+q.y,z,yaw:s.yaw+q.yaw,seed:(s.seed*13.7+i*0.37)%1,who:q.who,store:true})});
+      spots.push({kind:'spot',act:q.act,x,y:out?heightAt(x,z):F+q.y,z,yaw:s.yaw+q.yaw,seed:(s.seed*13.7+i*0.37)%1,who:q.who,carry:q.carry,store:true})});
   }
   return {solids,decks,spots};
 }

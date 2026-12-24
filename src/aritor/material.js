@@ -27,6 +27,7 @@ import {WORLD,PALETTE} from './config.js';
 import {signCanvas} from './signs.js';
 
 export const FLOOR=3.3;
+export const ROOM_LISTS={uBld:3,uBldR:3,uCell:16,uCellI:16,uOpen:10,uOpenB:10,uFoot:20,uFeet:8};
 export const roofHeight=(w,d)=>Math.min(4.5,Math.max(1.2,0.3*Math.min(w,d)));
 // per lot style: wall material and colors, roof material and colors, window kinds (seed picks), bay width
 const STYLES=[
@@ -160,23 +161,82 @@ void main(){
   vP=p;vN=vec3(c*n.x+s*n.z,n.y,c*n.z-s*n.x);vC=col;vUv=st;vM=vec4(id,mt.y,seed,mt.w);vF=F;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 
 const SHADOW_FS=`layout(location=0) out vec4 o;void main(){o=vec4(1.0);}`;
-// the rooms' light, shared with whatever else is drawn indoors
-const ROOM_BOX=`uniform vec4 uRoomLamp[12],uRoomBox,uRoomAt;
+// the rooms' light, shared with whatever else is drawn indoors. roomlight.js fills the lists with the buildings round the player:
+// uBld (x, floor y, z, -), uBldR (cos, sin, door x, front z), uCell/uCellI an inner room's box in its building's frame and (id, building,
+// ceiling), uOpen/uOpenB a window or door (center, base id) and (inward x, z, half width, half height), uFoot furniture, uFeet people.
+const ROOM_BOX=`uniform vec4 uRoomLamp[12],uRoomBox,uRoomAt,uBld[3],uBldR[3],uCell[16],uCellI[16],uOpen[10],uOpenB[10],uFoot[20],uFeet[8];uniform int uCellN,uOpenN,uFootN,uFeetN;
 float roomAt(vec3 p){
   if(uRoomAt.w<0.5)return 0.0;
   vec3 d=p-uRoomAt.xyz;vec2 q=vec2(d.x*uRoomBox.x-d.z*uRoomBox.y,d.x*uRoomBox.y+d.z*uRoomBox.x);
   return abs(q.x)<uRoomBox.z&&abs(q.y)<uRoomBox.w&&d.y>-0.1&&d.y<3.2?uRoomAt.w:0.0;
+}
+// where a point of room \'room\' lies: its building\'s frame q, its inner room\'s box, building, ceiling and id (base+8k). A face marked with
+// the base id alone is placed by position (ask a little way off the face, into the room it looks into).
+struct Cell{vec2 q;vec4 box;int b;float h,id,front;};
+Cell cellAt(vec3 p,vec3 gn,float room,bool person){
+  vec3 a=person?p:p+gn*0.2;
+  for(int pass=0;pass<2;pass++){float m=pass==0?0.04:0.55;
+    for(int i=0;i<uCellN;i++){vec4 I=uCellI[i];if(!person&&room>8.5?abs(I.x-room)>0.5:mod(I.x-room,8.0)>0.5)continue;
+      int b=int(I.y);vec3 d=a-uBld[b].xyz;vec2 r=uBldR[b].xy,q=vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x);vec4 o=uCell[i];
+      if(q.x>o.x-m&&q.x<o.y+m&&q.y>o.z-m&&q.y<o.w+m){d=p-uBld[b].xyz;return Cell(vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x),o,b,I.z,I.x,I.w);}}}
+  return Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);
 }`;
-const ROOM_LAMPS=`vec3 roomLamps(vec3 p,vec3 n,vec3 v,vec3 al,float ro,vec3 spec,float ao,float room,bool tav){
-  vec3 c=vec3(0.0);
-  for(int i=0;i<12;i++){
-    float w=uRoomLamp[i].w;if(floor(w/16.0)!=room)continue;vec3 l=uRoomLamp[i].xyz-p;float d2=dot(l,l);if(d2>90.0)continue;l*=inversesqrt(d2+1e-4);
-    float k=mod(w,16.0)/(d2+0.9)*smoothstep(90.0,30.0,d2)*(0.85+0.15*sin(uTime*(tav?7.0:3.0)+float(i)*2.1));
-    float nl=max((dot(n,l)+0.3)/1.3,0.0);c+=(al*nl+min(ggx(max(dot(n,normalize(l+v)),0.0),max(ro*ro,0.05)),8.0)*spec)*vec3(1.0,0.62,0.30)*k*(0.55+0.45*ao);
+// The light of a room: day through the windows and door (a sun patch that follows the sun, cool sky fill, a shaft of dust), bounce off
+// floor and walls, the room\'s own lamps and fire, and the shade of corners, furniture and feet. No shadow map is read indoors.
+const ROOM_LIGHT=`const vec3 OIL=vec3(1.0,0.64,0.31),FIRE=vec3(1.0,0.47,0.16);
+vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,float ao,float room,bool person){
+  float base=mod(room-1.0,8.0)+1.0,day=1.0-uLit;bool tav=base>4.5,front=C.front>0.5;room=C.id;
+  // ---- corners, the edges of floor and ceiling, under furniture and round feet
+  float occ=1.0,hf=1.0;
+  if(C.b>=0){
+    vec2 r=uBldR[C.b].xy,nl=abs(vec2(gn.x*r.x-gn.z*r.y,gn.x*r.y+gn.z*r.x)),e=min(C.q-C.box.xz,C.box.yw-C.q);hf=p.y-uBld[C.b].y;
+    e=mix(max(e,0.0),vec2(9.0),smoothstep(0.5,0.9,nl));float up=abs(gn.y);
+    float eh=mix(max(hf,0.0),9.0,step(0.5,up)),ec=mix(max(C.h-hf,0.0),9.0,step(0.5,up));
+    occ=(1.0-0.48*exp(-e.x*2.4))*(1.0-0.48*exp(-e.y*2.4))*(1.0-0.38*exp(-eh*4.0))*(1.0-0.30*exp(-ec*3.0));
+    if(!person&&gn.y>0.7&&hf<0.1){for(int i=0;i<uFootN;i++){vec4 f=uFoot[i];if(int(f.z/16.0)!=C.b)continue;
+        vec2 d=abs(C.q-f.xy)-vec2(mod(f.z,16.0),f.w);occ*=mix(0.44,1.0,smoothstep(-0.12,0.28,max(d.x,d.y)+0.4*min(max(d.x,0.0),max(d.y,0.0))));}
+      for(int i=0;i<uFeetN;i++){vec2 d=p.xz-uFeet[i].xz;if(abs(p.y-uFeet[i].y)<0.15)occ*=1.0-0.5*exp(-dot(d,d)/(uFeet[i].w*uFeet[i].w));}}
   }
-  return c;
+  float open=ao*occ;
+  // ---- the day
+  vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
+  light+=(sunC*vec3(0.110,0.090,0.066)+sky*0.16)*day*open*(front?1.0:0.6)*(1.0+0.35*max(-n.y,0.0));
+  float direct=0.0,fill=0.0;vec3 shaft=vec3(0.0);
+  for(int i=0;i<uOpenN;i++){
+    vec4 o=uOpen[i],k=uOpenB[i];if(abs(o.w-base)>0.5||!front)continue;vec3 d=p-o.xyz;if(dot(d,d)>110.0)continue;
+    if(C.b>=0){vec3 w=o.xyz-uBld[C.b].xyz;float ox=w.x*uBldR[C.b].x-w.z*uBldR[C.b].y;if(ox<C.box.x-0.05||ox>C.box.y+0.05)continue;}
+    vec3 in_=vec3(k.x,0.0,k.y);vec2 side=vec2(k.y,-k.x);float depth=dot(d,in_),through=-dot(uSunDir,in_),area=4.0*k.z*k.w;if(depth<-0.3)continue;
+    // sky fill: what the opening looks like from here
+    float d2=dot(d,d),id=inversesqrt(d2+0.04);fill+=area/(d2*1.3+area+0.35)*(0.35+0.65*max(depth*id,0.0))*max((0.35-dot(n,d)*id)/1.35,0.0);
+    if(through<0.02||day<0.05)continue;
+    // the sun: back along its ray to the opening\'s plane
+    float t=depth/through;if(t>0.0){vec3 h=d+uSunDir*t;float lat=dot(h.xz,side),soft=0.025+0.035*t+0.02,m=smoothstep(k.z+soft,k.z-soft,abs(lat))*smoothstep(k.w+soft,k.w-soft,abs(h.y));
+      if(k.w<0.9)m*=smoothstep(0.012,0.012+soft,abs(lat))*smoothstep(0.015,0.015+soft,abs(h.y-k.w*0.25));direct=max(direct,m*exp(-t*0.05));}
+#ifdef SHAFTS
+    if(!person){vec3 eye=uCamPos-o.xyz,ray=d-eye;float acc=0.0;
+      for(int s=0;s<4;s++){vec3 q=eye+ray*((float(s)+0.5)*0.25);float qd=dot(q,in_),qt=qd/through;if(qd<0.0||qt>6.0)continue;vec3 h=q+uSunDir*qt;
+        acc+=smoothstep(k.z+0.12,k.z-0.12,abs(dot(h.xz,side)))*smoothstep(k.w+0.12,k.w-0.12,abs(h.y))*exp(-qt*0.35);}
+      if(acc>0.0)shaft+=sunC*0.006*acc*min(length(ray),7.0)*0.25*(0.65+0.7*in2((p.xy+p.zz)*5.0+vec2(uTime*0.11,-uTime*0.07)));}
+#endif
+  }
+  light+=(sky*1.35+sunC*vec3(0.11,0.105,0.10))*min(fill,1.1)*day*mix(1.0,open,0.6);
+  light+=sunC*max(dot(n,uSunDir),0.0)*direct*0.85+sunC*vec3(1.0,0.8,0.55)*direct*0.04;
+  // evening: a little warm spill so that corners are dim, not black
+  light+=vec3(1.0,0.66,0.40)*open*open*(0.022+uLit*(tav?0.022:0.0));
+  // ---- lamps and fire, their gloss, the soot they leave, and their bounce off floor and walls
+  vec3 lit=vec3(0.0),gloss=vec3(0.0);float soot=0.0,bounce=0.0,a2=max(ro*ro,0.05);
+  for(int i=0;i<12;i++){
+    float w=uRoomLamp[i].w,id=floor(w/16.0);if(person?mod(id-room,8.0)>0.5:abs(id-room)>0.5)continue;
+    vec3 l=uRoomLamp[i].xyz-p;float d2=dot(l,l);if(d2>90.0)continue;float s=mod(w,16.0);bool fire=s>7.999;if(fire)s-=8.0;
+    float fl=fire?0.84+0.09*sin(uTime*9.3+float(i)*2.1)+0.07*sin(uTime*15.7+sin(uTime*4.1)*2.0+float(i)):0.96+0.04*sin(uTime*3.0+float(i)*2.1);
+    if(!person&&gn.y<0.6){float dy=-l.y;if(dy>0.45){float rr=fire?0.55+0.28*dy:0.20+0.05*dy,q=dot(l.xz,l.xz)*(fire?0.55:1.0);soot=max(soot,exp(-q/(rr*rr))*smoothstep(0.45,fire?0.9:0.7,dy)*(fire?smoothstep(3.6,1.2,dy):smoothstep(1.3,0.6,dy)));}}
+    vec3 col=fire?FIRE:OIL;float win=smoothstep(90.0,26.0,d2),k=s*fl*win/(d2*(0.7+0.5*uLit)+0.7);bounce+=s*fl*win/(d2*0.12+4.0);
+    l*=inversesqrt(d2+1e-4);float nl=max((dot(n,l)+0.22)/1.22,0.0);lit+=col*nl*k;
+    gloss+=col*min(ggx(max(dot(n,normalize(l+v)),0.0),a2),14.0)*k*step(0.0,dot(n,l));
+  }
+  light+=lit*(0.30+0.70*open)*mix(0.55,1.05,uLit)+vec3(1.0,0.60,0.34)*bounce*0.075*open*open;
+  return al*light*(1.0-0.55*soot)+gloss*spec*(0.5+0.5*ao)+shaft*day;
 }`;
-
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}
 uniform sampler2D uGlow,uHeight,uSign;uniform float uGlowK,uLit;in vec3 vP,vN,vC;in vec2 vUv;flat in vec4 vM,vF;
 const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
@@ -390,20 +450,100 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
   S=W;
 }
 
-// ---- inside the shops and taverns (aritor-interiors.js: mt.w = 2*room + shade). No street light, no haze: daylight by the shadow maps,
-// and only the lamps of its own room, so nothing shows through a wall. uRoomBox/uRoomAt: the one store whose living things are indoors.
+// ---- inside the shops, taverns and houses (mt.w = 2*room + shade). No street light, no haze, only that room\'s lamps, so nothing
+// shows through a wall. uRoomBox/uRoomAt: the one building whose living things (no mt.w of their own) are indoors.
 ${ROOM_BOX}
 float roomOf(){return vM.w>1.5?floor(vM.w*0.5):roomAt(vP);}
-${ROOM_LAMPS}
-vec3 indoor(Surf S,float room){
-  float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*S.sun;bool tav=room>4.5;
-  vec3 c=S.al*(uSunCol*max(dot(S.n,uSunDir),0.0)*vis*0.9+skyLight(vec3(0.0,1.0,0.0))*S.ao*(0.30+0.24*max(S.n.y,0.0)+0.14*abs(S.n.z))+vec3(1.0,0.70,0.45)*S.ao*(0.06+uLit*(tav?0.09:0.02)));
-  c+=roomLamps(vP,S.n,V,S.al,S.ro,S.mode==2?S.al*0.3:vec3(S.f0*0.3),S.ao,room,tav);
-  return c+S.em+(S.mode==2?S.al*0.06:vec3(0.0));
+${ROOM_LIGHT}
+vec3 indoor(Surf S,Cell C,float room){
+  vec3 spec=S.mode==2?S.al*1.1:vec3(S.f0*0.55);
+  vec3 c=roomLight(C,vP,S.n,N,V,S.al,S.ro,spec,S.ao,room,vM.w<1.5);
+  return c+S.em+(S.mode==2?S.al*(0.06+0.08*(1.0-uLit)):vec3(0.0));
 }
-Surf surface(vec3 Vt,vec3 Lt){
+// ---- indoor surfaces: fewer noise calls than the weathered ones outside, detail fading by footprint so nothing crawls ----
+// floors: q in the room\'s frame (x across, y in from the front), wear 0..1 where feet go
+void planks(inout Surf S,vec2 q,float seed,float wear){
+  float x=q.x/0.19+0.22*sin(q.x*7.3+seed*40.0),i=floor(x),fx=fract(x),t0=h2(i,seed*31.0),L=(q.y+t0*7.0)/1.9,j=floor(L),t=h2(i+j*17.0,seed*13.0),k=det(0.19);
+  S.al*=mix(1.0,0.66+0.68*t,k)*mix(vec3(1.0),mix(vec3(1.08,0.98,0.90),vec3(0.93,1.0,1.05),h2(j,i)),k);
+  float g=in2(vec2(x*7.0+t*31.0,q.y*1.7+t*19.0));S.al*=1.0+(g-0.5)*0.34*det(0.07)+sin(x*38.0+g*14.0)*0.11*det(0.02);
+  float ex=min(fx,1.0-fx)*0.19,ey=min(fract(L),1.0-fract(L))*1.9,gap=1.0-smoothstep(0.0025,0.0045+fw,min(ex,ey));
+  S.al*=1.0-0.68*gap*det(0.05)-0.05*(1.0-det(0.05));
+#ifdef FINE
+  vec2 nh=vec2((abs(fx-0.5)-0.30)*0.19,ey-0.055);S.al*=1.0-0.7*smoothstep(0.011,0.005,length(nh))*det(0.014);
+#endif
+  S.al=mix(S.al,S.al*1.35+vec3(0.022,0.017,0.011),wear*(0.55+0.45*g));S.ro=0.62-0.2*wear;bumpG(S,vec2(ex<0.012?sign(0.5-fx)*0.4*det(0.03):0.0,0.0));
+}
+void flags(inout Surf S,vec2 q,float seed,float wear,bool tile){
+  vec2 dir=vec2(0.0),id;float d;
+  if(tile){vec2 c=q/0.27,f=fract(c),e=min(f,1.0-f)*0.27;id=floor(c);d=min(e.x,e.y);}
+  else{float row=floor(q.y/0.56),w=0.42+0.4*h2(row,seed*5.0),x=(q.x+h2(row,seed)*3.0)/w;id=vec2(floor(x),row);vec2 f=vec2(fract(x),fract(q.y/0.56)),e=min(f,1.0-f)*vec2(w,0.56);
+    d=min(e.x,e.y);dir=e.x<e.y?vec2(sign(0.5-f.x),0.0):vec2(0.0,sign(0.5-f.y));}
+  float m=in2(q*3.1+seed*9.0),t=h2(id.x+seed*7.0,id.y),k=det(0.27);d+=(m-0.5)*0.012*det(0.05);
+  S.al*=mix(1.0,0.74+0.52*t,k)*(0.84+0.32*m)*mix(vec3(1.0),vec3(1.07,0.99,0.90),h2(id.y,id.x)*k);
+  float j=1.0-smoothstep(0.004,0.008+fw,d);S.al=mix(S.al,vec3(0.10,0.080,0.055),j*0.75*det(0.07));
+  S.al=mix(S.al,S.al*1.28+0.015,wear*(0.5+m*0.5));S.al*=1.0+(in2(q*19.0)-0.5)*0.22*det(0.05);
+  bumpG(S,dir*(d<0.022?-0.35:0.0)*det(0.05));S.ro=(tile?0.45:0.74)-0.22*wear+0.2*j;S.f0=0.035;
+}
+void indoorPlaster(inout Surf S,vec2 p,float seed,float h,float ny){
+  p+=seed*vec2(37.0,91.0);float a=in2(p*0.62);
+  vec2 q=vec2(p.x*2.7+a*3.4,p.y*3.6+in2(p*1.6)*3.0);float tr=in2(q),tr2=in2(q+vec2(0.22,0.30));
+  S.al*=0.84+0.32*a;S.al*=1.0+(tr-tr2)*0.20*det(0.14)+(smoothstep(0.35,0.65,tr)-0.5)*0.09*det(0.3);S.al*=mix(vec3(1.0),vec3(1.05,0.985,0.91),smoothstep(0.45,0.75,tr2)*0.6);
+  S.al*=1.0+(in2(p*34.0)-0.5)*0.11*det(0.03);S.ro=0.9;
+  if(abs(ny)>0.5)return;
+  // scuffs at hand and chair height, damp creeping up from the floor
+  float sc=smoothstep(0.55,0.85,in2(p*vec2(1.7,5.5)+4.0))*smoothstep(1.3,0.5,h);S.al*=1.0-0.16*sc;
+  float damp=smoothstep(0.62,0.04,h+(a-0.5)*0.55+(tr-0.5)*0.22);S.al*=mix(vec3(1.0),vec3(0.62,0.60,0.52),damp*0.8);S.ro-=0.2*damp;
+  // a fine crack here and there; only in poor houses a patch fallen to the brick
+  float poor=step(fract(seed*3.9),0.22);
+  float cr=abs(in2(p*1.9+vec2(tr,a)*1.4)-0.5),line=(1.0-smoothstep(0.002,0.004+fw*1.5,cr))*smoothstep(0.76-0.1*poor,0.86,in2(p*0.45+5.0))*det(0.03);S.al*=1.0-0.45*line;
+  if(poor>0.5){float pn=in2(p*0.55+17.0)+(tr-0.5)*0.10+(tr2-0.5)*0.06,m=smoothstep(0.83,0.835+fw*0.2,pn);
+    S.al*=1.0+0.25*smoothstep(0.80,0.83,pn)*(1.0-m)*det(0.1);
+    if(m>0.0){vec2 dir,id;float d=blocks(p,0.085,0.24,seed,dir,id);vec3 c=vec3(0.28,0.11,0.06)*(0.7+0.6*h2(id.x,id.y));c=mix(c,vec3(0.34,0.28,0.20),(1.0-smoothstep(0.004,0.009+fw,d))*det(0.05));
+      S.al=mix(S.al,c*(1.0-0.35*smoothstep(0.87,0.835,pn)),m);}}
+}
+// boards: paneling on walls, boards overhead and on furniture
+void boards(inout Surf S,vec2 uv,float seed){
+  float x=uv.x/0.16,i=floor(x),fx=fract(x),t=h2(i,seed*31.0),g=in2(vec2(x*6.0+t*23.0,uv.y*2.1+t*17.0));
+  S.al*=mix(1.0,0.76+0.48*t,det(0.16))*(1.0+(g-0.5)*0.42*det(0.06)+sin(x*44.0+g*16.0)*0.13*det(0.015));
+  float d=min(fx,1.0-fx)*0.16;S.al*=1.0-0.55*(1.0-smoothstep(0.002,0.004+fw,d))*det(0.05);
+  bumpG(S,vec2(d<0.014?sign(0.5-fx)*0.45*det(0.035):0.0,0.0));S.ro=0.55+0.2*g;S.f0=0.04;
+}
+// rugs: a woven field of medallions, a border of teeth; flat cloth elsewhere: weave, stripes at the hem
+void weave(inout Surf S,vec2 uv,float seed,bool rug){
+  float px=fw*700.0,w=sin(uv.x*700.0)*sin(uv.y*640.0)*(1.0-smoothstep(0.5,1.2,px));S.al*=1.0+0.16*w;
+  S.al*=0.86+0.28*in2(uv*vec2(23.0,3.0)+seed*7.0)*det(0.05)+0.14*(1.0-det(0.05));S.al*=0.9+0.2*in2(uv*1.7+seed*3.0);
+  vec3 alt=S.al.gbr*0.55+vec3(0.20,0.13,0.05);
+  if(rug){vec2 c=abs(fract(uv/0.34)-0.5);float m=c.x+c.y,dia=smoothstep(0.02,-0.02,abs(m-0.34)-0.055)+smoothstep(0.13,0.09,m);
+    float edge=step(min(uv.x,uv.y),0.09),teeth=step(abs(fract((uv.x+uv.y)/0.09)-0.5),0.25)*edge;
+    S.al=mix(S.al,alt,min(dia,1.0)*0.75*det(0.06));S.al=mix(S.al,alt*1.2,teeth*det(0.035));S.al=mix(S.al,(S.al+alt)*0.5,(1.0-det(0.06))*0.3);}
+  else{float st=smoothstep(0.02,0.012,abs(fract(uv.y/0.62)-0.2)*0.62)+smoothstep(0.012,0.006,abs(fract(uv.y/0.62)-0.29)*0.62);S.al=mix(S.al,alt,min(st,1.0)*0.6*det(0.04));bumpG(S,vec2(sin(uv.x*14.0+in2(uv*2.0)*3.0)*0.22*det(0.2),0.0));}
+  S.ro=0.94;S.f0=0.02;S.mode=0;
+}
+// everything indoors that has a look of its own; false leaves it to surface()
+bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
+  float h=C.b>=0?vP.y-uBld[C.b].y:hg-0.3;bool floor_=N.y>0.7&&h<0.09;vec2 q=C.b>=0?C.q:uv;
+  if(floor_){
+    // the worn way: from the door into the room, and round its middle
+    float wear=0.0;
+    if(C.b>=0){vec4 R=uBldR[C.b];float zc=(C.box.z+C.box.w)*0.5,xc=(C.box.x+C.box.y)*0.5;
+      float a=C.q.x-mix(R.z,xc,smoothstep(R.w,zc,C.q.y))-0.22*sin(C.q.y*1.7+seed*9.0);wear=exp(-a*a/0.28)*smoothstep(zc+1.6,zc-0.3,C.q.y);
+      wear=max(wear,0.55*exp(-dot(C.q-vec2(xc,zc),C.q-vec2(xc,zc))/1.6));wear*=smoothstep(0.3,0.7,in2(C.q*1.9+7.0))*0.7+0.45;}
+    if(id==4){planks(S,q,seed,wear);return true;}
+    if(id==1){flags(S,q,seed,wear,vC.r>vC.g*1.7);return true;}
+    if(id==6){weave(S,uv,seed,true);return true;}
+    if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.3,wear);S.ro=0.95;S.f0=0.02;return true;}
+    return false;
+  }
+  if(id==0){indoorPlaster(S,uv,seed,h,N.y);return true;}
+  if(id==4){boards(S,abs(N.y)>0.5&&C.b>=0?q:uv,seed);return true;}
+  if(id==6){weave(S,uv,seed,false);return true;}
+  if(id==15){float a=in2(uv*9.0+vP.y*4.0+seed*9.0);S.al*=0.84+0.32*a;S.al*=1.0+(in2(uv*47.0)-0.5)*0.16*det(0.03);S.ro=0.24+0.2*a;S.f0=0.055;return true;}   // glaze and paint
+  return false;
+}
+Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   int id=int(vM.x+0.5);float par=vM.y,seed=vM.z;vec2 uv=vUv;bool upright=abs(N.y)<0.5;
   Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w>1.5?mod(vM.w,2.0):vM.w,1.0,0);
+  if(inside&&indoorSurface(S,uv,seed,id,par,C))return S;
   if(id==0)plaster(S,uv,seed,upright);
   else if(id==1)ashlar(S,uv,seed);
   else if(id==2)marble(S,uv,seed);
@@ -472,8 +612,9 @@ void main(){
   if(lx+ly<1e-7)fw=length(fwidth(vP));
   vec2 wuv=(vP.xz-vec2(${f(WORLD.x0)},${f(WORLD.z0)}))/${f(WORLD.size)};
   hg=vP.y-textureLod(uHeight,wuv,0.0).r;
-  Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)));
-  float room=roomOf();if(room>0.5){o=vec4(min(indoor(S,room),vec3(200.0)),1.0);return;}
+  float room=roomOf();Cell C=Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);if(room>0.5)C=cellAt(vP,N,room,vM.w<1.5);
+  Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)),vM.w>1.5,C);
+  if(room>0.5){o=vec4(min(indoor(S,C,room),vec3(200.0)),1.0);return;}
   float upr=1.0-smoothstep(0.3,0.7,abs(N.y));
   S.ao*=mix(1.0,0.66+0.34*smoothstep(0.0,3.2,hg),upr);
   float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*cloudShade(vP)*S.sun;
@@ -491,19 +632,17 @@ void main(){
   else c=shade(S.al,S.n,V,S.ro,S.f0,S.ao,vis);
   // light bouncing off the sunlit street, and faddras light pooled below the lanterns
   c+=S.al*uSunCol*max(uSunDir.y,0.0)*0.07*upr*S.ao*cloudShade(vP);
-  float glow=textureLod(uGlow,wuv,0.0).r*uGlowK*exp(-max(hg,0.0)/6.5);
-  c+=(S.al+0.02)*FAD*glow*(0.6+0.4*max(N.y,0.0))*9.0*S.ao;
+  // (squared, so each pool keeps to its lantern and leaves the night between; amber in the red, so walls keep their own color)
+  float g=textureLod(uGlow,wuv,0.0).r,glow=g*(0.2+0.8*g)*uGlowK*exp(-max(hg,0.0)/4.2);
+  c+=(S.al+0.008)*mix(FAD,AMBER,0.45)*glow*(0.6+0.4*max(N.y,0.0))*10.0*S.ao;
   o=vec4(min(haze(c+S.em,vP),vec3(200.0)),1.0);
 }`;
 
 // The same room light for materials that are not this one (the lifelike people: islandLit's `inside`).
 export const ROOM_GLSL=`uniform float uLit;
 ${ROOM_BOX}
-${ROOM_LAMPS}
-vec3 roomLit(vec3 p,vec3 n,vec3 v,vec3 al,float ro,float room){
-  bool tav=room>4.5;float vis=sunVis(p,n,ign(gl_FragCoord.xy));
-  return al*(uSunCol*max(dot(n,uSunDir),0.0)*vis*0.9+skyLight(vec3(0.0,1.0,0.0))*(0.30+0.24*max(n.y,0.0)+0.14*abs(n.z))+vec3(1.0,0.70,0.45)*(0.06+uLit*(tav?0.09:0.02)))+roomLamps(p,n,v,al,ro,vec3(0.01),1.0,room,tav);
-}
+${ROOM_LIGHT}
+vec3 roomLit(vec3 p,vec3 n,vec3 v,vec3 al,float ro,float room){return roomLight(cellAt(p,n,room,true),p,n,n,v,al,ro,vec3(0.02),1.0,room,true);}
 `;
 
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
@@ -511,14 +650,16 @@ export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
   const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},uDown:{value:Array.from({length:6},()=>new THREE.Vector3(0,0,0))},
     uGone:{value:Array.from({length:8},()=>new THREE.Vector4(0,-999,0,0))},
-    uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()}};
+    uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()},
+    ...Object.fromEntries(Object.entries(ROOM_LISTS).map(([k,n])=>[k,{value:Array.from({length:n},()=>new THREE.Vector4())}])),uCellN:{value:0},uOpenN:{value:0},uFootN:{value:0},uFeetN:{value:0}};
   if(typeof document==='undefined')U.uSign={value:empty()};
   else{const t=new THREE.CanvasTexture(signCanvas());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}
-  const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};
+  const fine=quality==='low'?{}:{FINE:1,SHAFTS:1};
+  const make=(vs,defines,shadow=false)=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+vs,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms:U,defines:{SHTAPS:taps,INST:0,...fine,...defines},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};
   const cache=new Map(),pair=(key,vs,defines)=>{let p=cache.get(key);if(!p)cache.set(key,p={mat:make(vs,defines),shadow:make(vs,defines,true)});return p};
   const solid=pair('solid',VS,{}),housesAt=level=>pair('houses'+level,HOUSE_VS,{LEVEL:level,HOUSES:1}),h=housesAt(2);
   return {solid:solid.mat,shadow:solid.shadow,houses:h.mat,houseShadow:h.shadow,U,housesAt,instanced:kind=>pair('inst'+kind,VS,{INST:kind}),
     // a batch of the living: its own animation texture, everything else shared
-    rigged(anim,clips){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
+    rigged(anim,clips){const uniforms={...U,uAnim:{value:anim},uClips:{value:clips}},mk=shadow=>{const m=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+VS,fragmentShader:HEAD+(shadow?SHADOW_FS:FS),uniforms,defines:{SHTAPS:taps,INST:3,...fine},side:shadow?THREE.DoubleSide:THREE.FrontSide});own.push(m);return m};return {mat:mk(false),shadow:mk(true)}},
     dispose(){for(const x of own)x.dispose()}};
 }
