@@ -127,7 +127,7 @@
   body.touch #chat{bottom:auto;top:calc(150px + env(safe-area-inset-top));left:calc(14px + env(safe-area-inset-left));font-size:12px;width:min(300px,60vw)}
   #tTalk{right:calc(150px + env(safe-area-inset-right));bottom:calc(150px + env(safe-area-inset-bottom));width:62px;height:62px;font-size:12px}
   #tChat{right:calc(200px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));width:42px;height:42px;font-size:11px}
-  body:not(.mp) #tTalk,body:not(.mp) #tChat,body:not(.voice) #tTalk{display:none}
+  body:not(.mp) #tChat,body:not(.voice) #tTalk{display:none}
   .ptag{position:fixed;left:0;top:0;font-size:13px;letter-spacing:.06em;white-space:nowrap;pointer-events:none;z-index:4;
     text-shadow:0 1px 3px #000,0 0 8px #000;font-family:Georgia,serif}
   input.plain[type=text]{text-transform:none;letter-spacing:.04em}
@@ -188,6 +188,16 @@
   .opt .cost{color:#ffd84a;white-space:nowrap}
   .opt.sel{background:rgba(255,170,80,.22);border-color:rgba(255,190,110,.8)}
   .opt.off{opacity:.45}
+  #talkText{white-space:pre-line}
+  #talkYou{font-size:13px;opacity:.6;margin-top:6px}
+  #talkYou:empty{display:none}
+  #talkSayRow{display:flex;gap:8px;margin:0 0 10px}
+  #talkSayRow[hidden]{display:none}
+  #talkSay{flex:1;min-width:0;font:14px inherit;font-family:inherit;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.45);color:#f3e6cf;border:1px solid rgba(255,190,110,.35);text-align:left}
+  #talkSay:focus{outline:none;border-color:rgba(255,190,110,.9)}
+  #talkSend{font-size:13px;padding:6px 14px;margin:0;border-radius:8px;background:rgba(255,170,80,.22);color:#ffd9a0;border:1px solid rgba(255,190,110,.5);box-shadow:none;letter-spacing:normal}
+  #earLine{position:fixed;left:0;right:0;top:calc(40px + env(safe-area-inset-top));text-align:center;font-size:13px;letter-spacing:.04em;color:#9fe3c4;pointer-events:none;z-index:4;text-shadow:0 1px 3px #000,0 0 8px #000}
+  body.inroom #earLine{top:auto;bottom:calc(12px + env(safe-area-inset-bottom))}
   #talkOpts{display:grid;grid-template-columns:1fr 1fr;gap:5px 8px}
   @media (max-width:540px){#talkOpts{grid-template-columns:1fr}}
   .tgrp{grid-column:1/-1;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.5;margin:6px 2px 0}
@@ -608,6 +618,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 <div id="toast"></div><div id="achToast"></div>
 <div id="chat" hidden><div id="chatLog"></div><input id="chatIn" class="plain" type="text" maxlength="200" placeholder="Say something, Enter to send, Esc to close" autocomplete="off"></div>
 <div id="prompt"></div>
+<div id="earLine"></div>
 <div id="roomHud"></div><div id="roomCross"></div>
 <div id="doorPartyActions" aria-label="Room party" hidden>
   <div id="doorPartyStatus" role="status" hidden></div>
@@ -617,7 +628,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
   <button type="button" id="doorPartyExit" hidden>Return to maze</button>
 </div>
 <button type="button" id="doorPartyJoin" hidden><span id="doorPartyJoinText"></span><small>Join room · N to accept</small></button>
-<div id="talk" class="hidden"><div id="talkPurse"></div><div id="talkName"></div><div id="talkText"></div><div id="talkOpts"></div><div id="talkHint"></div></div>
+<div id="talk" class="hidden"><div id="talkPurse"></div><div id="talkName"></div><div id="talkYou"></div><div id="talkText" aria-live="polite"></div><div id="talkSayRow"><input id="talkSay" class="plain" type="text" maxlength="200" placeholder="Say something..." aria-label="Say something" autocomplete="off" enterkeyhint="send"><button id="talkSend" type="button">Send</button></div><div id="talkOpts"></div><div id="talkHint"></div></div>
 <div id="fade" class="fx"></div>
 <div id="loading" hidden>
   <div id="loadingCard">
@@ -789,6 +800,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <label>Voice chat <select class="voiceSel"><option value="off">Off</option><option value="ptt">Push to talk (hold C)</option><option value="open">Open mic</option></select></label>
     <button id="soloBtn" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none" hidden>PLAY ALONE INSTEAD</button>
   </div>
+  <div class="row"><small class="hint" style="display:block;width:100%">Characters within about 5 feet hear you when your microphone is on. Your voice is turned into text on this computer and the recording is never saved. They remember some of what you tell them.</small></div>
   <div class="row">
     <label title="Friends sound quieter the farther away they are, go silent past about 18 tiles, and are muffled behind walls. The host's choice applies to everyone."><input class="proxChk" type="checkbox"> Voices fade with distance</label>
   </div>
@@ -864,7 +876,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
     <div class="row">Friends can join with this link. The game keeps going while you are paused.</div>
     <div class="row"><input id="mpLinkIn" class="plain" type="text" readonly> <button id="copyBtn" style="font-size:13px;padding:8px 20px;background:rgba(255,255,255,.15);color:#fff;box-shadow:none">COPY INVITE LINK</button></div>
     <div class="hint" id="mpList"></div>
-    <div class="row"><label>Voice chat <select class="voiceSel"><option value="off">Off</option><option value="ptt">Push to talk (hold C)</option><option value="open">Open mic</option></select></label></div>
+    <div class="row"><label>Voice chat <select class="voiceSel"><option value="off">Off</option><option value="ptt">Push to talk (hold C)</option><option value="open">Open mic</option></select></label><small class="hint" style="display:block;width:100%">Characters within about 5 feet hear you when your microphone is on. Your voice is turned into text on this computer and the recording is never saved. They remember some of what you tell them.</small></div>
     <div class="row" id="hostOpts" hidden>
       <label title="Friends sound quieter the farther away they are, and muffled behind walls"><input id="proxChk" class="proxChk" type="checkbox"> Voices fade with distance</label>
       <label title="A creature that wears a player's face and replays what they said"><input id="mimicChk" type="checkbox"> The mimic hunts</label>

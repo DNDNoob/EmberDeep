@@ -64,7 +64,8 @@ RETRY_BIGGER = float(os.environ.get("MIMIC_RETRY_BIGGER", "30")) * 60
 WHISPER = os.environ.get("MIMIC_WHISPER", "small.en")
 ORIGINS = {o.strip() for o in os.environ.get(
     "MIMIC_ORIGINS", "https://dndnoob.github.io,http://localhost:8123,http://127.0.0.1:8123,http://localhost:8080,http://127.0.0.1:8080").split(",") if o.strip()}
-MAX_CLIP = 300_000   # bytes; the game never sends more than 200 KB
+MAX_CLIP = 300_000   # bytes; the game never sends more than 200 KB of voice chat
+MAX_SPEECH = 500_000   # bytes; something said to a character: up to 15 s of 16 kHz 16-bit WAV
 MAX_JSON = 20_000
 MAX_PLAN = 64_000   # the Fabricator's planner sends its whole instructions and examples
 FABRICATION_MODEL = os.environ.get("MIMIC_FABRICATION_MODEL", "qwen2.5-coder:1.5b").strip() or "qwen2.5-coder:1.5b"
@@ -276,38 +277,52 @@ class Ladder:
 LADDER = Ladder(MODELS)
 
 
-def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80, ctx=2048):
-    """Ask the local chat model for one JSON object. Returns the object, or None.
+def _chat(body, options, predict, ctx, read):
+    """One chat request to the local model. read(content) -> (done, value); done False tries the next Ollama address.
 
     If the model in use fails, the next smaller one gets one try at the same request."""
     for attempt in range(2):
         model = LADDER.current()
         reasoning = model.startswith("gpt-oss")   # these always think first; "low" keeps it short, and the thinking needs room
-        body = json.dumps({
-            "model": model, "stream": False, "think": "low" if reasoning else False,
-            "messages": [{"role": "user", "content": prompt}],
-            "format": schema,
-            "options": {"temperature": temperature, "num_ctx": ctx, "num_predict": predict + (384 if reasoning else 0)},
+        data = json.dumps({
+            "model": model, "stream": False, "think": "low" if reasoning else False, **body,
+            "options": {**options, "num_ctx": ctx, "num_predict": predict + (384 if reasoning else 0)},
         }).encode()
         for base in OLLAMA:
             try:
                 started = time.time()
-                req = urllib.request.Request(base + "/api/chat", data=body, headers={"Content-Type": "application/json"})
+                req = urllib.request.Request(base + "/api/chat", data=data, headers={"Content-Type": "application/json"})
                 with urllib.request.urlopen(req, timeout=20 if ctx <= 2048 else 90) as r:
                     out = json.loads(r.read())
                 LADDER.timed(model, out, time.time() - started)
-                parsed = json.loads(out["message"]["content"])
-                if keys is not None:
-                    key = parsed.get("key", "")
-                    return key if key in keys else None
-                if isinstance(parsed, dict):
-                    return parsed
+                done, value = read(out["message"]["content"])
+                if done:
+                    return value
                 break
             except Exception as e:
                 print(f"{model} at {base}: {e}", file=sys.stderr)
         if not LADDER.failed(model):
             return None
     return None
+
+
+def chat_json(prompt, schema, keys=None, temperature=0.4, predict=80, ctx=2048):
+    """Ask the local chat model for one JSON object. Returns the object, or None."""
+    def read(content):
+        parsed = json.loads(content)
+        if keys is not None:
+            key = parsed.get("key", "")
+            return True, key if key in keys else None
+        return isinstance(parsed, dict), parsed
+    return _chat({"messages": [{"role": "user", "content": prompt}], "format": schema}, {"temperature": temperature}, predict, ctx, read)
+
+
+def chat_text(messages, temperature=0.7, top_p=0.9, presence=0.3, predict=90, ctx=2048):
+    """Ask the local chat model for plain text from a list of chat turns. Returns the text, or None."""
+    def read(content):
+        text = re.sub(r"^\s*<think>[\s\S]*?</think>", "", str(content or "")).strip()
+        return bool(text), text
+    return _chat({"messages": messages}, {"temperature": temperature, "top_p": top_p, "presence_penalty": presence}, predict, ctx, read)
 
 
 PLAN_OPTIONS = {"temperature": (0.0, 2.0), "top_p": (0.0, 1.0), "repeat_penalty": (0.5, 2.0), "seed": (0, 2**31 - 1), "num_predict": (1, 400)}
@@ -632,6 +647,142 @@ def system_answer(q: dict) -> dict:
     return {"answer": answer}
 
 
+# Open talk with any character (src/conversation.js); talk and notes are kept in step with talkAsk and notesAsk in
+# src/ai/brain-prompts.js. The game tidies every line again (cleanReply), so here a reply is only trimmed.
+TALK_CHARS, TALK_HISTORY = 3900, 320
+
+
+def _words(v, n=240):
+    """A player's words: one line, no quotes, clipped."""
+    return _clip(re.sub(r'["“”„‟«»＂`<>]', " ", v if isinstance(v, str) else ""), n).strip()
+
+
+def _name(v):
+    return _clip(re.sub(r'["“”„‟«»＂`<>:]', " ", v if isinstance(v, str) else ""), 24).strip()
+
+
+def talk(q: dict) -> dict:
+    """One spoken line of open talk, in character. Empty if the model does not answer."""
+    name, words = _clip(q.get("name"), 40), _words(q.get("words"))
+    if not name or not words:
+        return {}
+    short, role, place = _clip(q.get("short"), 40) or name, _clip(q.get("role"), 100) or "a neighbor", _clip(q.get("place"), 80) or "town"
+    pl = q.get("player") if isinstance(q.get("player"), dict) else {}
+    who, what = _name(pl.get("name")) or "friend", _clip(pl.get("what"), 60) or "a visitor"
+
+    def items(v, n, size):
+        return [x for x in (_clip(h, size) for h in (v if isinstance(v, list) else [])) if x][:n]
+
+    story, manner, opinions = _clip(q.get("story"), 500), _clip(q.get("manner"), 160), _clip(q.get("opinions"), 160)
+    knows, secret = _clip(q.get("knows"), 350), _clip(q.get("secret"), 160)
+    mood, scene = _clip(q.get("mood"), 40) or "friendly", _clip(q.get("scene"), 160)
+    nature, language = _clip(q.get("nature"), 120), _clip(q.get("language"), 24)
+    remembered, heard, facts = items(q.get("remembered"), 4, 100), items(q.get("heard"), 3, 120), items(q.get("facts"), 2, 200)
+    system = "\n".join(x for x in [
+        f"You are {name}, {role}. You are having a normal, friendly chat with {who}, {what}, in {place}.",
+        f"Your past: {story}" if story else "",
+        f"You: {' '.join(x for x in (manner, opinions) if x)}" if manner or opinions else "",
+        f"You know: {knows}" if knows else "",
+        f"Your nature: {nature}" if nature else "",
+        "Gossip you have heard (pass it on only if it fits, and say who told you):\n" + "\n".join("- " + h for h in heard) if heard else "",
+        f"You trust {who}, so if they ask, you may share your secret: {secret}" if secret else
+        f"You keep a secret, but you do not trust {who} enough yet. If they pry, change the subject." if q.get("keeps") else "",
+        " ".join(x for x in (scene, f"You remember: {' '.join(remembered)}" if remembered else "") if x),
+        f"You feel {mood} toward {who}.",
+        "You speak in plain everyday words, the way a neighbor talks. No poetry, no wise sayings, no comparisons. Keep it friendly for all ages. "
+        f'Never say you are an AI, a model or a game. Call them {who} or "you", never boy, girl, lad, miss or sir. '
+        "Say only what you say out loud, with no stage directions.",
+        f"You are speaking {language}. Write your words in plain English; the game turns them into {language} by itself, so never encode, cipher or translate them." if language else "",
+    ] if x)
+    ov = q.get("overheard") if isinstance(q.get("overheard"), dict) else {}
+    other, them = _words(ov.get("text")), _name(ov.get("name")) or "Someone"
+    say = "\n".join([f'{who}: "{words}"'] + ([f'{them} just said: "{other}"', "Add something of your own or disagree. Do not repeat it."] if other else [])) + "\n\n" + "\n".join(
+        ([f"What is true for you: {' '.join(facts)}"] if facts else []) +
+        [f"Say what {short} answers. Respond to what {who} said, in one or two short sentences." + (f" Then ask {who} something about it." if q.get("askBack") else "") +
+         (" Use new words, not anything you said before." if q.get("again") else "")])
+    past = []
+    for h in (q.get("history") if isinstance(q.get("history"), list) else [])[-8:]:
+        if not isinstance(h, dict):
+            continue
+        m = {"role": "assistant", "content": _clip(h.get("text"), 160)} if h.get("who") == "npc" else {"role": "user", "content": _words(h.get("text"), 160)}
+        if m["content"]:
+            past.append(m)
+    while past and past[-1]["role"] == "user":   # words nobody answered: the last message carries the new ones
+        past.pop()
+    room, at = max(TALK_HISTORY, TALK_CHARS - len(system) - len(say)), len(past)
+    while at > 0 and len(past[at - 1]["content"]) <= room:
+        at -= 1
+        room -= len(past[at]["content"])
+    turns = []
+    for m in past[at:]:
+        if turns and turns[-1]["role"] == m["role"]:
+            turns[-1]["content"] += " " + m["content"]
+        else:
+            turns.append(dict(m))
+    out = chat_text([{"role": "system", "content": system}, *turns, {"role": "user", "content": say}],
+                    temperature=0.85 if q.get("again") else 0.7, top_p=0.9, presence=0.3, predict=90)
+    line = " ".join(str(out or "").split())[:600]
+    return {"line": line} if line else {}
+
+
+NOTHING = re.compile(r"^(none|nothing|n ?a|no|null|empty|unknown|not (?:mentioned|given|said|known|applicable)|no (?:new )?(?:fact|facts|information|info))$")
+STOP = set(("a an the and or but if so of to in on at for with from by is are am was were be been do does did have has had i im ive me my mine you your youre yours we our they them their it its "
+            "he she his her this that these those there here what who whom which when where why how can could would should will shall may might must not no yes dont cant very really just also too "
+            "some any all one about as than then now get got like likes liked love loves know think want thing things something anything tell said say says please well oh hey hi hello").split())
+
+
+def _split_words(s):
+    return re.findall(r"[^\W_]+", re.sub(r"['’]", "", str(s or "").lower()))
+
+
+def _keys(s, drop=()):
+    skip = {w for d in drop for w in _split_words(d)}
+    return {w[:4] for w in _split_words(s) if len(w) > 2 and w not in STOP and w not in skip}
+
+
+def valid_remember(remember, words, name, short, who) -> str:
+    """A fact about the player that the player said themself, or '' (validRemember in src/conversation.js)."""
+    t = _words(remember, 120)
+    if not t or NOTHING.match(" ".join(_split_words(t))) or re.search(r"\b(did not|didn't|has not|hasn't) (say|said|mention|tell|told|share)|\bnothing (new|about)\b", t, re.I):
+        return ""
+    them = [x for x in (_clip(n, 40).lower() for n in (name, short, (name.split() or [""])[0])) if len(x) > 1 and x != who.lower()]
+    low = t.lower()
+    if any(low == n or low.startswith((n + " ", n + "'", n + "’")) for n in them) or re.match(r"(you|i|i'm|my)\b", low):
+        return ""
+    return t if _keys(t, (who, "crawler", "player")) & _keys(words, (who,)) else ""
+
+
+def notes(q: dict) -> dict:
+    """What is worth keeping from the last exchange. Empty if the model does not answer."""
+    name, words = _clip(q.get("name"), 40), _words(q.get("words"))
+    if not name or not words:
+        return {}
+    short, line = _clip(q.get("short"), 40), _clip(q.get("line"), 300)
+    who = _name(q["player"].get("name") if isinstance(q.get("player"), dict) else "") or "the player"
+    prompt = (
+        f'{who} was chatting with {name}.\n{who}: "{words}"\n{name}: "{line}"\n'
+        f'Set "warmth" to 1 if {who} was kind or interesting to talk to, -1 if they were rude or cruel, otherwise 0.\n'
+        f'In "remember" put one short fact about {who} that {who} said about themself, starting with "{who}", under 15 words, without he or she. '
+        f"Facts about {name} do not count. Most of the time there is none: leave it empty.\n"
+        f'If {who} told something new about themselves or the world that {name} might pass on, put it in "news" in the third person, under 20 words; otherwise leave it empty. '
+        f'If {name} told something new about their own life, put it in "fact" in the third person, under 15 words; otherwise leave it empty.\n'
+        'Answer with JSON only: {"warmth": 0, "remember": "", "news": "", "fact": ""}'
+    )
+    schema = {"type": "object", "properties": {"warmth": {"type": "integer", "enum": [-1, 0, 1]}, "remember": {"type": "string"},
+                                               "news": {"type": "string"}, "fact": {"type": "string"}},
+              "required": ["warmth", "remember", "news", "fact"]}
+    out = chat_json(prompt, schema, temperature=0.2, predict=120)
+    if not out:
+        return {}
+    w = out.get("warmth")
+    res = {"warmth": w if w in (-1, 0, 1) else 0, "remember": valid_remember(out.get("remember"), words, name, short, who), "news": "", "fact": ""}
+    for k in ("news", "fact"):
+        x = " ".join(str(out.get(k) or "").split())
+        if x and len(x) <= 160 and not re.match(r"(none|nothing|n/a|empty)\.?$", x, re.I):
+            res[k] = x
+    return res
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "MimicBrain/1"
 
@@ -683,7 +834,8 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == "/emberdeep/transcribe":
                 global _pending
-                if not 0 < n <= MAX_CLIP:
+                copying = query.get("copy") == ["1"]
+                if not 0 < n <= (MAX_CLIP if copying else MAX_SPEECH):
                     return self._json(413, {"error": "clip too large"})
                 with _pending_lock:
                     busy = _pending >= MAX_PENDING
@@ -735,6 +887,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(413, {"error": "request too large"})
                 q = json.loads(self.rfile.read(n))
                 return self._json(200, npc_line(q if isinstance(q, dict) else {}))
+            if path in ("/emberdeep/talk", "/emberdeep/notes"):
+                if not 0 < n <= MAX_JSON:
+                    return self._json(413, {"error": "request too large"})
+                q = json.loads(self.rfile.read(n))
+                return self._json(200, (talk if path.endswith("talk") else notes)(q if isinstance(q, dict) else {}))
             if path == "/emberdeep/system":
                 if not 0 < n <= MAX_JSON:
                     return self._json(413, {"error": "request too large"})

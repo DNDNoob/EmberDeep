@@ -1,0 +1,144 @@
+// Open talk in Aritor, headless: a persona for every named person, the microphone's near() and hear(), turns, refusal, the talk button's small
+// talk, and what is remembered and saved.
+//   node tools/aritor_talk_test.mjs
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {buildPlan,planQueries} from '../src/aritor/plan.js';
+import {createLife} from '../src/aritor/life.js';
+import {storeQueries} from '../src/aritor/stores.js';
+import {cityBook} from '../src/aritor/people/book.js';
+import {createPersonas} from '../src/aritor/people/talk.js';
+import {createSociety} from '../src/aritor/people/society.js';
+import {REMEMBERED} from '../src/aritor/people/chat.js';
+import {createExchange,factsFor,fallbackLine,newMemory,talkRequest} from '../src/conversation.js';
+import {mulberry32} from '../src/lib/rng.js';
+
+const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);
+const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
+const book=cityBook(P),ids=Object.keys(book.people),DT=1/30;
+
+/* ---- personas ---- */
+{
+  const of=createPersonas(book),again=createPersonas(cityBook(P)),seen=new Set();
+  for(const id of ids){
+    const p=of(id),b=book.people[id];
+    assert.ok(p===of(id),'cached');assert.deepEqual(p,again(id),'the same every visit: '+id);
+    for(const [k,n] of [['name',40],['short',40],['role',100],['place',80],['story',500],['manner',160],['opinions',160],['knows',350]])assert.ok(p[k]&&p[k].length<=n||(k==='story'&&!b.details.length),id+' '+k+': '+p[k]);
+    assert.ok(p.place.startsWith('the island city of Aritor, '),p.place);assert.ok(p.talk>=1&&p.talk<=5);
+    assert.ok(Object.keys(p.everyday).length>=8,id+' categories');
+    for(const lines of Object.values(p.everyday))for(const l of lines)assert.ok(l&&l.length<=300&&!/\{/.test(l),l);
+    for(const [who,line] of p.about){assert.ok(who&&line&&line.length<=300,id+' '+line);assert.ok(!/\bI (am|is|has|does)\b.*\b(undefined)\b|\bI (is|has)\b/.test(line),line)}
+    seen.add(JSON.stringify(p.everyday));
+  }
+  assert.ok(seen.size>ids.length*0.9,'people differ: '+seen.size);
+  let same=0,pairs=0;for(const t of book.ties){const a=of(t.a),b=of(t.b);pairs++;if(a.everyday.food[0]===b.everyday.food[0])same++}
+  assert.ok(same/pairs<0.3,'neighbors rarely open with the same line: '+(same/pairs).toFixed(2));
+  // the pools are full enough
+  for(const [kind,n] of [['child',4],['guard',4],['keeper',6]]){
+    const got={};for(const id of ids.filter(id=>book.people[id].kind===kind))for(const [c,l] of Object.entries(of(id).everyday))(got[c]??=new Set()).add(l.at(-1));
+    for(const [c,set] of Object.entries(got))assert.ok(set.size>=n,kind+' '+c+' has '+set.size);
+  }
+  // a tie is something to say when they are asked about that one
+  assert.match(factsFor(of('maren'),'What is Dorit like?')[0],/Dorit\?/);assert.match(of('dorit').about.find(r=>r[0].includes('linny'))[1],/my daughter/);
+  assert.ok(fallbackLine(of('mika'),newMemory(),'What do you like to eat?'));
+  console.log('  personas ok:',ids.length,'|',of(ids.at(-1)).about.at(-1)?.[1]);
+}
+
+/* ---- a visit ---- */
+const ground=(x,z)=>Math.max(P.heightAt(x,z),P.deckAt(x,z)??-99);
+const eye=new THREE.Vector3();let clock=0;
+const show=(x,z,dt=DT)=>{eye.set(x,ground(x,z)+1.6,z);life.update(dt,clock+=dt,eye,{state:{hour:0}})};
+// open ground with nobody about
+const spot=(()=>{for(const m of P.markets)for(let r=20;r<120;r+=10)for(let a=0;a<6;a++){const x=m.x+Math.sin(a)*r,z=m.z+Math.cos(a)*r;
+  show(x,z);if(!P.storeAt(x,z)&&!P.homeIn&&!life.near(x,z,9).some(o=>o.person))return {x,z}}assert.fail('no open spot')})();
+const me={x:spot.x,z:spot.z,y:ground(spot.x,spot.z),yaw:0,fx:0,fz:-1,press:false,crouch:false};
+const tick=()=>new Promise(r=>setImmediate(r));
+function visit({saved=null,ai=null,exchange=true}={}){
+  const V={says:[],saves:[],asks:[],spoken:[],voice:null,offs:0};const rng=mulberry32(3);
+  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',
+    onVoice:v=>(V.voice=v,()=>V.offs++),
+    exchange:exchange?opts=>createExchange({...opts,ask:async body=>(V.asks.push(body),ai?ai(body):null),
+      speak:(id,line,o)=>(V.spoken.push({id,line,who:opts.voiceOf(id)}),{done:Promise.resolve(),duration:1,stop(){}}),hush:()=>{}}):null});
+  V.step=(n=1,ctx={},who=me)=>{for(let i=0;i<n;i++){show(who.x,who.z);V.S.update(DT,i?{...who,press:false}:who,{hour:0,...ctx})}};
+  V.settle=async()=>{for(let i=0;i<60&&V.S.chat.busy;i++)await tick();assert.ok(!V.S.chat.busy,'the talk ends')};
+  V.data=()=>V.saves.at(-1);
+  return V;
+}
+const actors=[];
+function stand(person,dx,dz){
+  const a=life.actor({id:'t-'+person,kind:book.people[person].kind==='child'?'child':'townsman',x:me.x+dx,z:me.z+dz,person});actors.push(a);return a;
+}
+const clear=()=>{for(const a of actors.splice(0))a.remove()};
+
+{
+  const V=visit();assert.equal(V.voice,null,'nothing registered before the first update');
+  stand('maren',0,-1);stand('dorit',0.9,-0.8);stand('nan',-1.1,-0.8);stand('jory',0,-4);
+  V.step();assert.ok(V.voice);
+  const near=V.voice.near();
+  assert.deepEqual(near.map(p=>p.id).sort(),['dorit','maren','nan'],'the three within 5 feet');
+  assert.ok(near.every(p=>p.dist>=0&&p.dist<=5&&p.persona&&p.name&&p.facing>=0));
+  // without an AI, each answers in turn with their own line
+  V.voice.hear('What do you all like to eat?');await V.settle();
+  assert.deepEqual(V.spoken.map(s=>s.id),near.map(p=>p.id),'one after another, nearest first');
+  assert.equal(new Set(V.spoken.map(s=>s.line)).size,3);
+  assert.ok(V.says[0].startsWith('You: "What do you all like to eat?" '),V.says[0]);assert.ok(V.says.slice(1).every(t=>!t.startsWith('You:')));
+  assert.equal(V.spoken[0].who.speaker,'aritor:'+V.spoken[0].id);assert.ok(Number.isFinite(V.spoken[0].who.pos.x));
+  assert.deepEqual(Object.keys(V.data().talk).sort(),['dorit','maren','nan'],'those talked with are saved');
+  assert.equal(V.data().talk.maren.log[0].who,'crawler');assert.equal(V.data().gossip.met.maren,1);
+  // named: that one only
+  V.spoken.length=0;V.voice.hear('Dorit, how are you today?');await V.settle();assert.deepEqual(V.spoken.map(s=>s.id),['dorit']);
+  // up in the air nobody hears, and the far one never does
+  V.step(2,{aloft:true});assert.deepEqual(V.voice.near(),[]);V.step(2);
+  clear();stand('jory',0,-2.6);V.step();assert.deepEqual(V.voice.near(),[],'2.6 m off is too far');V.spoken.length=0;V.voice.hear('Hello there');await V.settle();assert.equal(V.spoken.length,0);
+  clear();V.S.dispose();assert.equal(V.offs,1);
+  console.log('  voice ok:',V.says.slice(0,3).join(' / '));
+}
+
+/* ---- with the AI: the request, the notes' limit, and walking off ---- */
+{
+  const V=visit({ai:()=>({line:'I had a good bowl of stew by the fire today.'})});
+  stand('maren',0,-1);V.step();V.voice.hear('Tell me about Dorit please');await V.settle();
+  const q=V.asks[0];assert.equal(q.name,'Maren Oakes');assert.equal(q.player.name,'Zed');assert.ok(q.facts.some(f=>f.includes('Dorit')),q.facts.join());assert.ok(q.nature);
+  assert.equal(V.spoken[0].line,'I had a good bowl of stew by the fire today.');assert.deepEqual(V.voice.saying(),[],'quiet again');
+  assert.equal(talkRequest({persona:V.S.chat.personaOf('maren'),words:'hello'}).name,'Maren Oakes');
+  V.voice.hear('What else is new with you?');V.step(1,{},{...me,x:me.x+9});await V.settle();
+  clear();V.S.dispose();
+}
+
+/* ---- nobody will talk to the hated ---- */
+{
+  const V=visit();V.step();for(let i=0;i<6;i++)V.S.deed({kind:'kill',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
+  assert.ok(V.S.rep.wanted('crawler')>=3);stand('maren',0,-1);stand('dorit',0.9,-0.8);V.step();V.says.length=0;
+  V.voice.hear('Hello, how are you all?');await V.settle();
+  assert.equal(V.asks.length,0,'no talk');assert.equal(V.spoken.length,0);assert.equal(V.says.length,1,'one refusal: '+V.says);assert.match(V.says[0],/^(Maren Oakes|Dorit Sela): "/);
+  clear();V.S.dispose();console.log('  refusal ok:',V.says[0]);
+}
+
+/* ---- the talk button: its steps, then small talk; remembered on the next visit ---- */
+{
+  let saved=null;
+  for(const n of [1,2]){
+    const V=visit({saved,exchange:n===1});const a=stand('maren',0,-1.2);
+    const press=async()=>{V.says.length=0;V.step(2,{},{...me,press:true});for(let i=0;i<10;i++)await tick();return V.says.join(' | ')};
+    V.step(3);assert.equal(V.S.talkable(me)?.o.person,'maren');
+    const heard=[];for(let i=0;i<5;i++){heard.push(await press());V.S.chat.cancel()}
+    if(n===1){assert.ok(heard[0].includes('a tavern keeper'),heard[0]);
+      for(const h of heard.slice(4))assert.match(h,/^You: ".+" \| You: ".+" Maren Oakes: ".+"$/,h)}
+    else{assert.match(heard[0],/Zed|Good to see you/,'greeted as somebody known: '+heard[0]);assert.ok(V.S.chat.metBefore('maren'))}
+    saved=V.data();assert.ok(saved.talk.maren.met>0);a.remove();actors.length=0;V.S.dispose();
+    console.log('  button ok, visit',n+':',(n===1?heard[4]:heard[0]).slice(0,160));
+  }
+}
+
+/* ---- the save ---- */
+{
+  const talk={};ids.slice(0,90).forEach((id,i)=>talk[id]={log:[{who:'npc',text:'Hello.'}],about:[],feel:0,met:1,last:1000+i,asked:{}});
+  talk.nobody={met:1};talk[ids[100]]={met:'x',log:'junk'};
+  const V=visit({saved:{v:1,talk}});V.step();
+  const kept=Object.keys(V.data().talk);assert.equal(kept.length,REMEMBERED);assert.ok(kept.includes(ids[89])&&!kept.includes(ids[0])&&!kept.includes('nobody')&&!kept.includes(ids[100]));
+  V.S.dispose();
+  for(const old of [null,{v:1},{v:1,talk:'junk'}]){const W=visit({saved:old});W.step();assert.deepEqual(W.data().talk,{});W.S.dispose()}
+  console.log('  save ok:',kept.length,'kept');
+}
+console.log('aritor_talk_test ok');
+process.exit(0);

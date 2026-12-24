@@ -87,6 +87,10 @@ const before=gems;choose('Shield');assert.ok(gems===before-3,'a Shield tome cost
 choose('Speak with Dead');choose('Speak with Animals');assert.equal(gems,before-11,'Speak with Dead and Speak with Animals cost 8 gems');
 assert.ok(saved.bazaar.crawler.tomes.includes('dead'),'the tome is kept');key('back');
 const settle=async()=>{await new Promise(r=>setTimeout(r,0));frame()};
+// type a line to whoever is being talked to (the box stays open after sending)
+const tell=words=>{if(!hud.includes('id="bzSay"'))choose('Say something');S.draft=words;S.sendTyped();frame()};
+// the rows of the talk panel that are things to say
+const offered=()=>{const rows=[...hud.matchAll(/<button[^>]*data-room-choice="\d+"[^>]*>([^<]*)/g)].map(m=>m[1]);return rows.slice(0,rows.indexOf('Ask about the others'))};
 // Sir Pellam's coffin answers only in Dead, three questions a visit
 route('to the coffin',[[-30,-35.2]]);lookAt(-30,0.8,-36.6);press();assert.equal(S.station,'pellam','the coffin opens straight into talking');
 assert.ok(text().includes('Speak in: ◀ Dead'),'with the tome, the talk starts in Dead');
@@ -99,7 +103,9 @@ assert.ok(text().includes('2 questions left'),'one question used');key('back');
 // Quillon speaks Vernonacular, one of the crawler's picks
 route('to Quillon',[[-26.5,-28.1]]);lookAt(-26.5,1.3,-26.9);press();assert.equal(S.station,'quillon');
 assert.ok(text().includes('Speak in: ◀ Vernonacular'),'the talk starts in a language both know');
-choose('Ask about the market');await settle();
+assert.equal(offered().length,3,'three things to say are offered: '+offered());
+tell('What is this market like?');await settle();
+assert.ok(hud.includes('id="bzSay"'),'the box stays open after sending');
 assert.ok(S.line.includes('library')&&S.note==='In Vernonacular','Quillon is understood in Vernonacular: '+S.line);key('back');
 // the statue, the benches and the palms are solid
 route('round the square',[[-27,-34.5],[-34,-34],[-34,-27.5],[-27,-27.5]]);
@@ -174,7 +180,8 @@ key('back');
 // its first person stands in the yard and talks
 const n1=S.episode().npcs[0];route('to '+E.npcs[0].name,[[n1.p.x+Math.sin(n1.p.face)*1.1,n1.p.z+Math.cos(n1.p.face)*1.1]]);lookAt(n1.p.x,1.4,n1.p.z);press();
 assert.equal(S.station,'ep1','the episode\'s first person can be talked to');assert.ok(S.line.length>5,'they say hello');
-choose('Ask about themselves');await settle();assert.ok(S.line.length>5,'and answer');key('back');
+assert.equal(offered().length,3);S.choose(0);await settle();assert.ok(S.sub.startsWith('You: ')&&S.line.length>5,'and answer what is picked: '+S.line);
+tell('Tell me about yourself.');await settle();assert.ok(S.line.includes(E.npcs[0].name)||S.line.includes(E.npcs[0].story.split('.')[0]),'and tell of themselves: '+S.line);key('back');
 assert.ok(saved.bazaar.crawler.questSteps['ep-quest'].includes('s0'),'talking to them ticks the first step');
 await settle();assert.ok(S.narrator().line.includes('blue tent'),'the narrator says what they told you and sends you to the blue tent: '+S.narrator().line);
 // the blue tent leads to the episode's place, built far out in the dunes, and its door leads back

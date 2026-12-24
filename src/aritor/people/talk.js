@@ -1,0 +1,122 @@
+// Who each of Aritor's named people is when the player talks with them: the persona src/conversation.js wants, made from the city's book
+// (./book.js). The same person every visit (everything is picked by their id). Pure: no THREE, no page, no clock, no Math.random.
+//   createPersonas(book) -> personaOf(id) -> {id,name,short,role,place,story,manner,opinions,knows,talk,aliases,everyday,about} or null
+import {voiceOf} from './lines.js';
+import {hashStr} from '../../lib/rng.js';
+import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,TRADE_WORK} from './everyday.js';
+
+const L=s=>s.split('|');
+const DISTRICT={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
+  shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
+  gate:'by the West Gate',palace:'at the palace',common:'in the back streets'};
+// how they speak: plain words only (a small model takes a figure of speech much too far)
+const MANNER={
+  child:'You are a child. You talk fast, in short simple sentences.',
+  guard:'You are a guard. You speak briefly and practically, and you are fair.',
+  royal:'You are a palace guard. You speak formally and briefly.',
+  tavern:'You are a warm and hearty host who likes company.',
+  noble:'You are polite and a little formal.',
+  low:'You speak bluntly and you are careful with strangers.',
+  plain:'You speak plainly and in a friendly way.',
+};
+const OPINIONS=L('You think the lake fish costs too much lately.|You think the lamplighter comes round too late.|You think a good soup fixes most things.|You think the carts should keep off the narrow streets.|You think gobum is best a day past ripe.|You think the King\'s Guard polish more than they walk.|You think the bell towers ring too early.|You think the College talks more than it does.|You think the padayipms are bolder than they used to be.|You think the best market is the one nearest your door.|You think people should stay in for the whole eclipse.|You think a fair price needs no shouting.');
+const CHILD_OPINIONS=L('You think grown-ups go to bed too early.|You think padayipms understand every word.|You think the best ball is the one that bounces over awnings.|You think greens are a trick.|You think the guards are nice if you are quick.|You think tidewalkers can dance.');
+
+// the hand-written ties, told by each side: [what the first says of the second, what the second says of the first]
+const TIE_LINES={
+  'mika|tolo':['Tolo? We play ball together. We are still arguing about a goal from last winter. It was mine.','Mika? We play ball. That goal last winter did not count, whatever Mika says.'],
+  'mika|anso':['Anso saves me crusts. Anso pretends not to see me coming.','Mika? I leave the end crusts where small hands can reach, and I look the other way.'],
+  'tolo|wenna':['Wenna sends me on errands and pays me in flowers. I give them to my mother.','Tolo runs my errands. I pay in flowers, and they go straight home to Tolo\'s mother.'],
+  'mika|quill':['Mother Quill patches my knees. A lot.','Mika? I have bandaged those knees more often than anyone\'s.'],
+  'dask|jory':['Jory keeps a slate for me. There is a small matter of a barrel that rolled away.','Dask drinks here and owes me for a barrel that rolled away.'],
+  'dask|rusk':['Rusk does my wheel irons. Rusk says the cart is held together by habit.','Dask? I repair that cart. It is held together by habit and not much else.'],
+  'captain|royalcaptain':['Captain Marrin and I play stones. Neither of us will say who is ahead.','Captain Thale and I play stones. I will not say who is ahead.'],
+  'post0|captain':['I report to Captain Thale. I send word about the carts, asked for or not.','Sergeant Pike sends me reports on carts nobody asked about. I read them all.'],
+  'post1|captain':['Captain Thale sends me the hard cases. I take it as a compliment.','Sergeant Vell gets the hard cases from me. Vell settles them.'],
+  'post2|captain':['The Captain and I trained under the same old guard. We do not need many words.','Sergeant Dunmore trained beside me under the same old guard. I trust Dunmore.'],
+  'post3|captain':['I report to Captain Thale. There is talk of a promotion, and then it stays talk.','Sergeant Sallow is due a promotion. I keep meaning to see to it.'],
+  'post4|captain':['The Captain reads my reports aloud. I choose to think that is praise.','Sergeant Aster\'s reports cheer the whole room. I read them aloud.'],
+  'maren|dorit':['Dorit? We have been insulting each other fondly for twenty years.','Maren? Twenty years of insults, and I would not trade one of them.'],
+  'dorit|linny':['Linny is my daughter. She moved her stall as far from mine as the trade allows.','Dorit is my mother. I put my stall as far from hers as I could and still sell fish.'],
+  'maren|ebba':['I buy my mooring rope from Ebba. A fair price, and Ebba drinks the difference.','Maren buys rope from me. I give a fair price and drink the difference.'],
+  'vessa|dorit':['I mend Dorit\'s rings. A fish still turns up at midwinter.','Vessa mends my rings. I still send a fish round at midwinter.'],
+  'corin|ilvan':['Ilvan gives me supper and we argue about books until the fire is out.','Corin eats here most nights. We argue about books until the fire is out.'],
+  'nan|pim':['Pim and I play dice. We know too much about each other to quarrel.','Nan and I play dice. Neither of us can afford to fall out.'],
+  'nan|quill':['When somebody is ill on my street I send for Mother Quill, who comes without being paid.','When Nan sends for me, I go. No payment.'],
+  'borrick|hedda':['Hedda is my cousin. We compete over everything that pours.','Borrick is my cousin. Whatever Borrick pours, I pour better.'],
+  'borrick|quill':['I buy bruise salve from Mother Quill by the crock in bout season.','Borrick buys my salve by the crock when the bouts are on.'],
+  'rusk|hedda':['Hedda makes me finish a jug of water before I get any ale.','Rusk drinks here. Water first, then ale. Smiths forget.'],
+  'anso|amabel':['Amabel takes the same bread order as in my father\'s day.','I buy my bread from Anso, the same order I had from Anso\'s father.'],
+  'wenna|anso':['Anso the baker? Well. I may have left a flower or two there. Do not make a thing of it.','Wenna? Somebody keeps leaving flowers at the bakery. I cannot work out what it means.'],
+  'pim|post2':['Sergeant Dunmore has searched my shop twice and found buttons. I stay out of the way.','Pim? I have searched that shop twice and found buttons. I am still watching.'],
+  'jory|amabel':['Amabel sells me old casks and drives a hard bargain for an empty barrel.','Jory buys my old casks. Jory pays what I say in the end.'],
+};
+// "plays ball with" -> "play ball with"
+const firstPerson=label=>label.replace(/^\S+/,v=>({is:'am',has:'have',does:'do',goes:'go'})[v]||(/(?:ch|sh|ss|x|zz)es$/.test(v)?v.slice(0,-2):/ies$/.test(v)?v.slice(0,-3)+'y':v.replace(/s$/,'')));
+const CLOSE=[L('We are not close, mind.|That is about all of it.|I could not tell you much more.'),L('We get on well enough.|A good sort.|No complaints there.'),L('We are close.|I would do a lot for that one.|I trust that one.')];
+const TITLES=/^(captain|sergeant|mother|widow|old)$/i;
+// what somebody may be called besides their name and short name
+function aliasesOf(p){
+  const out=[],words=p.name.split(/\s+/),short=p.short.split(/\s+/);
+  if(short.length>1)out.push(short.at(-1));
+  const first=words.find(w=>!TITLES.test(w));
+  if(first&&first!==p.short&&!/^\d+$/.test(first))out.push(first);
+  if(p.kind==='guard'||p.kind==='royal')out.push('guard');
+  return [...new Set(out)];
+}
+// n of a list, in an order of this person's own
+function take(list,seed,n){
+  const k=hashStr(seed)%list.length,step=1+(hashStr(seed+'~')%Math.max(1,list.length-1)),out=[];
+  for(let i=0;i<list.length*2&&out.length<n;i++){const x=list[(k+i*(i<list.length?step:1))%list.length];if(!out.includes(x))out.push(x)}
+  return out;
+}
+// as many whole pieces as fit
+function fit(parts,max){
+  let out='';
+  for(const s of parts){const next=out?out+' '+s:s;if(next.length<=max)out=next}
+  return out;
+}
+
+export function createPersonas(book){
+  const made=new Map(),ties=new Map();
+  for(const t of book.ties||[])for(const [a,b,label] of [[t.a,t.b,t.label],[t.b,t.a,t.back||t.label]])
+    (ties.get(a)||ties.set(a,[]).get(a)).push({to:b,label,strength:t.strength,note:t.note,hand:TIE_LINES[t.a+'|'+t.b]?.[a===t.a?0:1]});
+
+  function build(id){
+    const p=book.people[id],voice=voiceOf(p),traits=p.traits||{},mine=(ties.get(id)||[]).filter(t=>book.people[t.to]).sort((a,b)=>(b.hand?1:0)-(a.hand?1:0)||b.strength-a.strength);
+    const where=DISTRICT[p.district]||DISTRICT.common;
+
+    const extra=[];
+    if(traits.talk>=4)extra.push('You like to chat.');else if(traits.talk<=2)extra.push('You are a person of few words.');
+    if(traits.charm>=4)extra.push('You are cheerful.');else if(traits.tight>=4)extra.push('You are private.');else if(traits.wits>=4)extra.push('You notice things.');
+
+    const pool=voice==='child'?EVERYDAY_CHILD:voice==='guard'||voice==='royal'?EVERYDAY_GUARD:EVERYDAY_PLAIN;
+    const everyday={};
+    for(const [c,lines] of Object.entries(pool))everyday[c]=take(lines,id+'|'+c,2);
+    const trade=p.kind==='keeper'&&voice==='tavern'?'tavern':p.kind==='keeper'||p.kind==='stall'?p.trade:null;
+    if(TRADE_WORK[trade])everyday.work=[TRADE_WORK[trade],everyday.work[0]];
+    if(p.kind==='carter')everyday.work=['I drive a cart. Loads in, loads out, and the bruskav sets the pace.',everyday.work[0]];
+    if(voice==='royal')everyday.work=['I stand watch at the palace. Mostly that means standing very still.',everyday.work[0]];
+
+    const about=mine.slice(0,12).map(t=>{
+      const q=book.people[t.to],names=[...new Set([q.name,q.short,...aliasesOf(q).filter(a=>a!=='guard')])].join('|').toLowerCase();
+      const line=t.hand||q.short+'? I '+firstPerson(t.label)+' '+q.short+'. '+take(CLOSE[Math.max(0,Math.min(2,(t.strength|0)-1))],id+'>'+t.to,1)[0];
+      return [names,line];
+    });
+
+    return {
+      id,name:p.name,short:p.short,role:p.role,
+      place:'the island city of Aritor, '+where,
+      story:fit(p.details||[],500),
+      manner:fit([MANNER[voice],...extra],160),
+      opinions:fit(take(voice==='child'?CHILD_OPINIONS:OPINIONS,id+'|op',2),160),
+      knows:fit(['You know your way around '+(p.district==='palace'?'the palace front':where.replace(/^(in|by|at|among|on) /,''))+'.',...mine.filter(t=>t.note).map(t=>t.note)],350),
+      talk:traits.talk||3,aliases:aliasesOf(p),everyday,about,
+    };
+  }
+  return id=>{
+    if(!Object.prototype.hasOwnProperty.call(book.people,id))return null;
+    let out=made.get(id);if(!out)made.set(id,out=build(id));
+    return out;
+  };
+}
