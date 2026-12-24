@@ -130,6 +130,11 @@ walking, the party) plus the Groundskeeper model and pose; run it on a build bef
 - **A descriptor** (`src/characters/_template.js`) has `id` (the NPC's `n.type`, or the Lurk's guise `map`), `draw(n,B,s,out,ctx)` that emits the body for one frame, and optional
   `seated`, `headY` (eye height), `faceSafe` (the Keeper faces the safe room before you speak to him) and `warm` (start baking the sculpt within this many meters). `out` gets `top`
   (where the "has something for you" marker floats), and `lantern`, `lamp`, `cauldron` or `anvil` for the effects `game.js` still draws (spark sprites, the clang, the bubbling pot).
+- **Personas.** The Keeper, Ilse, Brakk, Pat, Gorrum and Old Fennick can be talked with, typed in the talk panel or out loud. Each descriptor carries a `persona` (shape in the header of
+  `src/conversation.js`, example in `_template.js`, read with `personaOf(type)`): a short concrete story, a plain manner (no metaphors: the small model turns them into one in every line),
+  opinions, what they know (only what the game already tells players, never strange doors, glitches, scares or secrets), a harmless secret, how talkative they are, first person `everyday`
+  lines and `about` rows, which are also what they say with no AI. The talking itself is `src/npc-talk.js`: who is in earshot, the replies, memory (saved as `npcMemory`), captions, the
+  "can hear you" line (`src/hud/ears.js`) and the exchange a door room gets. A talking character's body nods, moves its jaw and turns to you (`CHAR_CTX.speaks`).
 - **The Keeper** (`keeper.js`, `frames.js`): the sculpted body is the recipe `KEEPER` (catalog entry `keeper`, baked by `src/npc_kit.js`), posed by `humanoidFrames` (the base, torso, head, jaw
   and hanging-beard frames) and drawn through `ctx.drawRecipe`, the GPU parts plumbing that stays in `game.js` with the bake itself (`keeperWarm`, `keeperReady`). The staff, lantern and belt gem
   are primitives, and the staff hand is locked to the rod (`tools/npc_grip.mjs`). Until the bake finishes, or with `?npc=classic`, the old all-primitive Keeper is drawn.

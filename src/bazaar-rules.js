@@ -4,6 +4,7 @@
 // Every function that rolls takes rng (a ()=>0..1 function, e.g. mulberry32 from src/lib/rng.js) so a test can fix the dice.
 
 import {DEFAULT_LANGUAGE,replyLanguage,understands,isGesture,isReal,languageName} from './market-languages.js';
+import {cleanMemory} from './conversation.js';
 import {bump,bumpIn,bumpSource,addMoment,d20Rolled,hpLost} from './market-stats.js';
 import {SKILL_XP_PER_SUCCESS,skillXpToSpend,poolAfterLevels,earnSkillXp,haggleSkillBonus,healSkillBonus,skillRank,weaponTypeOf,weaponRank,weaponHit} from './market-skills.js';
 import {upgraded,upgradeKind} from './market-forge.js';
@@ -443,6 +444,14 @@ export function talkLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
   const known=personLanguages(pid),{reply,heardKnown}=replyLanguage(known,spoken,remember(c,P.merchant||pid));
   return {spoken,reply,heardKnown,askModel:isGesture(reply)||understands(c,reply)};
 }
+// the same answer without remembering the language (to lay out a panel, or to see who could chat). plain: they heard the words and
+// answer in words this crawler follows, so the talk can be an open one (src/conversation.js)
+export function peekLanguage(c,pid,spoken=DEFAULT_LANGUAGE){
+  const P=PERSONAS[pid];if(!P)return null;
+  const {reply,heardKnown}=replyLanguage(personLanguages(pid),spoken,{lang:c.npc?.[P.merchant||pid]?.lang});
+  const askModel=isGesture(reply)||understands(c,reply);
+  return {spoken,reply,heardKnown,askModel,plain:askModel&&heardKnown&&!isGesture(reply)&&!isReal(reply)};
+}
 // the request for the local AI: who they are, how they feel about this crawler, the last few lines, what was just asked or said,
 // and, away from Worldspeech, the language of it all
 // gossip (src/gossip.js), all optional: heard, what they have heard lately (lines); notes, what came out about them in earlier talks;
@@ -476,9 +485,25 @@ export function npcHeard(c,pid,asked,line,warmth,visit){
   const P=PERSONAS[pid];if(!P||!line)return;
   const id=P.merchant||pid,mem=remember(c,id);
   mem.log=[...(mem.log||[]),...(asked?[{who:'crawler',text:String(asked).slice(0,160)}]:[]),{who:'npc',text:String(line).slice(0,200)}].slice(-8);
-  const w=Math.sign(+warmth||0),feel=feelingOf(c,id);
+  warmTo(c,pid,warmth,visit);
+}
+// kind or unkind talk moves how they feel a little, and only so far in one visit
+export function warmTo(c,pid,warmth,visit){
+  const id=PERSONAS[pid]?.merchant||pid,mem=remember(c,id),w=Math.sign(+warmth||0),feel=feelingOf(c,id);
   if(w>0&&(visit.up|0)<1){visit.up=(visit.up|0)+1;mem.feel=Math.min(5,feel+1)}
   else if(w<0&&(visit.down|0)<2){visit.down=(visit.down|0)+1;mem.feel=Math.max(-5,feel-1)}
+}
+// What an open conversation (src/conversation.js) reads and writes for someone: the crawler's own record of them in c.npc, so it
+// saves as before, now with what they know about the crawler (about), when they last talked (last) and what was asked (asked).
+// Warmth is the market's to hand out (warmTo), so the conversation can read how they feel but not move it.
+const tidied=new WeakSet();
+export function talkMemory(c,pid){
+  const id=PERSONAS[pid]?.merchant||pid;
+  const read=()=>{const r=remember(c,id);if(!tidied.has(r)){const {log,about,asked,met,last}=cleanMemory(r);Object.assign(r,{log,about,asked,met,last});tidied.add(r)}return r};
+  const view={};
+  for(const k of ['log','about','asked','met','last'])Object.defineProperty(view,k,{enumerable:true,get:()=>read()[k],set:v=>{read()[k]=v}});
+  Object.defineProperty(view,'feel',{enumerable:true,get:()=>feelingOf(c,id),set:()=>{}});
+  return view;
 }
 // without the local AI: the next fixed line for that topic (or a "say that again" for typed words)
 export function npcFallback(c,pid,topic){

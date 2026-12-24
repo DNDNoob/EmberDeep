@@ -1,7 +1,7 @@
 // node tools/room_check.mjs  -- static check of the strange-door registry (src/door-rooms/). No browser.
 // For every registered room: required fields, a builder, an achievement list (empty = explicitly none), a door look that exists,
 // every creature it declares is a Mob Archive exhibit with a glass-case model and an o.mob call, and fieldwork specs are complete.
-// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, gossip_test, reputation_test, wanted_poster_test, aritor_people_test, aritor_society_test, aritor_trade_test, aritor_slates_test, journal_test, lobby_wing_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
+// Also fails when src/game.js gains a kind/why comparison against a registered door kind that is not in ALLOW below, and runs dup_check, floor_check, mob_check, boss_check, mp_check, item_check, glitch_check, hud_check, sfx_check, voice_check, system_ai_check, bazaar_rules_test, gossip_test, conversation_test, listen_test, market_talk_test, aritor_talk_test, reputation_test, wanted_poster_test, aritor_people_test, aritor_society_test, aritor_trade_test, aritor_slates_test, journal_test, lobby_wing_test, bazaar_walk_test, market_animals_test, crawler_test, market_languages_test, market_stats_test, market_skills_test, market_library_test, market_quests_test, market_combat_test, market_upgrades_test, market_episodes_test, market_places_test and fabricator_local_check.
 // Add new door-room logic to the room's descriptor (src/door-rooms/<id>.js) instead of branching on the kind in game.js.
 import {readFileSync,readdirSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -138,9 +138,15 @@ for(const name of ['reputation_test','wanted_poster_test']){
   const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8'});
   if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
 }
+// ---- conversation_test (open talk: who hears and answers, one voice at a time, cleaning, memory) and listen_test (speech from the mic) ----
+for(const name of ['conversation_test','listen_test']){
+  const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8',timeout:60000});
+  if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
+}
 // ---- aritor_people_test (who lives in Aritor, what they say), aritor_society_test (gossip and reputation at work in the city),
-//      aritor_trade_test (the market's rules) and aritor_slates_test (its slates and boards in the city) ----
-for(const name of ['aritor_people_test','aritor_society_test','aritor_trade_test','aritor_slates_test']){
+// aritor_trade_test (the market's rules) and aritor_slates_test (its slates and boards in the city),
+// aritor_talk_test and market_talk_test (open talk with the city's people and the desert market's) ----
+for(const name of ['aritor_people_test','aritor_society_test','aritor_trade_test','aritor_slates_test','aritor_talk_test','market_talk_test']){
   const run=spawnSync(process.execPath,[resolve(root,'tools/'+name+'.mjs')],{encoding:'utf8',timeout:120000});
   if(run.status!==0)bad(name+' failed:\n'+(run.stdout+run.stderr).trim());
 }

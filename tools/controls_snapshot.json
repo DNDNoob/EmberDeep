@@ -10967,7 +10967,7 @@
    "emote": null,
    "hedge": false,
    "touch": "falsefalsefalsefalse",
-   "talk": 12,
+   "talk": 15,
    "wcur": null
   },
   "key:KeyX": {
@@ -11261,7 +11261,7 @@
    "emote": null,
    "hedge": false,
    "touch": "falsefalsefalsefalse",
-   "talk": 12,
+   "talk": 15,
    "wcur": null
   },
   "key:ArrowDown": {
@@ -11849,7 +11849,7 @@
    "emote": null,
    "hedge": false,
    "touch": "falsefalsefalsefalse",
-   "talk": 12,
+   "talk": 15,
    "wcur": null
   },
   "pad:13": {

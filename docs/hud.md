@@ -17,6 +17,7 @@ Everything the game redraws each frame while you play a floor is a **panel**: on
 | `keys` | 80 | gate key and ward stone |
 | `wallet` | 90 | gems and level |
 | `party` | 100 | the multiplayer line |
+| `ears` | 105 | who can hear you, while a character is in earshot and the mic is on |
 | `fps` | 110 | frame rate and render scale |
 | `map` | 200 | the minimap canvas (`drawMap`, the castle and haunted-house variants) |
 

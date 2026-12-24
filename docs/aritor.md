@@ -34,6 +34,7 @@ Outside the square everything is lake or backdrop.
 | `events/` | Street events and curiosities (see "Street events") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
 | `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
+| `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
@@ -278,6 +279,23 @@ Person ids are spot ids and stay; a save made earlier keeps its old names in its
 
 **Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
 others the guard stays where they stood. Spectators have none.
+
+### Open talk (`chat.js`, `talk.js`, `everyday.js`)
+
+Every named person can be talked with, through `src/conversation.js` (`docs/conversations.md`).
+
+- **Personas:** `createPersonas(book)` makes each one from the book and their id: place, story (their details), a plain manner (by kind and
+  traits), opinions, what they know (their ties' notes), two everyday lines a category (`everyday.js`: grown people, children and guards have
+  their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
+- **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
+  not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
+  don't answer. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+- **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
+  `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
+- **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
+  market's way: news into the web, facts onto the profile, and kind or rude words as a deed, once a person a visit.
+
+`node tools/aritor_talk_test.mjs` checks the personas and a talk headless.
 
 `life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.

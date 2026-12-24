@@ -10,7 +10,7 @@ const fields={
   gtx:{event:'change',label:'Dedicated graphics',read:v=>typeof v==='boolean'?v:undefined},
   toggleSprint:{event:'change',label:'Toggle sprint',read:v=>typeof v==='boolean'?v:undefined},
   cameraView:{event:'change',label:'Camera view',read:v=>typeof v==='string'&&Object.hasOwn(CAMERA_VIEWS,v)?v:undefined},
-  voice:{event:'change',label:'Voice chat',read:v=>['off','ptt','open'].includes(v)?v:undefined},
+  voice:{event:'change',label:'Microphone',read:v=>['off','ptt','open'].includes(v)?v:undefined},
   music:{event:'input',label:'Music volume',read:v=>number(v,0,100)},
   sfx:{event:'input',label:'Effects volume',read:v=>number(v,0,100)},
   ambience:{event:'input',label:'Ambience volume',read:v=>number(v,0,100)},
