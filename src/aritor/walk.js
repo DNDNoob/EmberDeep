@@ -39,7 +39,7 @@ export function createWalk(P){
   // how far a solid pushes a walker at p, or nothing. Low things underfoot do not count.
   const out=[0,0];
   const push=(s,x,z,foot,R)=>{
-    if(s.top<=foot+0.25)return false;const dx=x-s.x,dz=z-s.z;
+    if(s.off||s.top<=foot+0.25)return false;const dx=x-s.x,dz=z-s.z;
     if(s.r!==undefined){const q=dx*dx+dz*dz,m=s.r+R;if(q>=m*m)return false;const l=Math.sqrt(q)||1e-3;out[0]=(q?dx/l:1)*(m-l);out[1]=(dz/l)*(m-l);return true}
     const lim=(s.w+s.d)*0.5+R;if(dx>lim||dx<-lim||dz>lim||dz<-lim)return false;
     const co=Math.cos(s.yaw),si=Math.sin(s.yaw),lx=dx*co-dz*si,lz=dx*si+dz*co,px=s.w/2+R-Math.abs(lx),pz=s.d/2+R-Math.abs(lz);

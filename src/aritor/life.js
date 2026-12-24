@@ -349,6 +349,8 @@ export function createLife({P,materials,light,quality='high',full}){
     const store=P.storeAt?.(p.x,p.z),tav=store?.kind==='tavern',act=p.act;
     if(act==='guard'||act==='royal'){add(p.x,p.z,p.y??ground(p.x,p.z),p.yaw,'guard',act==='royal'?KIND.royal:night()&&roll<0.5?KIND.lampguard:KIND.guard,p.seed).post=true;return}
     let chance=BUSY[act]?.[hour]??0.5;
+    // at home: about by day, asleep (assets/aritor-homes.js) or up by the fire at night
+    if(p.home)chance=night()?(act==='sit'?0.3:0):0.9;
     // shops keep a lamp and their keeper after dark, taverns are full; stalls close
     if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
     if(act==='perform'&&tav&&(store.seed*7.3)%1>0.75)return;
@@ -508,7 +510,7 @@ export function createLife({P,materials,light,quality='high',full}){
     shadowGroup.visible=hour!==2;   // at night nothing of theirs shows on the ground, and it is a third of their draws
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
     if(first){for(const L of [walkers,beasts,padys,tides,squadMen])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
-    else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered)gather(eye);
+    else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered||P.stale){P.stale=false;gather(eye)}
     if(Math.hypot(eye.x-perchAt[0],eye.z-perchAt[1])>20)findPerches(eye);
     for(const k in batches)batches[k].n=0;
     folk.length=0;const lifelike=crowd.ready;

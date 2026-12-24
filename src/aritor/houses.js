@@ -7,6 +7,7 @@ import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
 import {CHUNKS,CHUNK,WORLD,PALETTE} from './config.js';
 import {LOT,FLAG} from './plan.js';
 import {storeTop} from './stores.js';
+import {frontOf,homeOf} from './homes.js';
 import {storeGround} from '../assets/aritor-interiors.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
@@ -84,7 +85,7 @@ const TRIM=[0.62,0.55,0.42],IRON=[0.035,0.033,0.032],WOOD=[0.17,0.10,0.05],LEAF=
 const BLOOM=[[0.55,0.03,0.04],[0.7,0.25,0.35],[0.75,0.55,0.08],[0.65,0.62,0.55],[0.35,0.08,0.4]];
 
 // one lot into kit k (cleared by the caller)
-function* emitLot(k,P,i,detail,store){
+function* emitLot(k,P,i,detail,store,home){
   const L=P.lots,o=i*LOT,x=L[o],z=L[o+1],y=L[o+2],w=L[o+3],d=L[o+4],yaw=L[o+5],floors=L[o+6],style=L[o+7],seed=L[o+8],flags=L[o+11];
   const R=mulberry32((seed*4294967296)>>>0),ra=(a,b)=>a+(b-a)*R(),pick=A=>A[R()*A.length|0],chance=p=>R()<p;
   const district=L[o+9],DL=DISTRICT_LOOK[district],look=lotLook(style,seed,district),H=floors*FLOOR,roof=roofOf(style,seed,flags,w,d),hw=w/2,hd=d/2;
@@ -104,9 +105,11 @@ function* emitLot(k,P,i,detail,store){
   const fb=(s0,y0,out0,s1,y1,out1,faces='wentb')=>k.box(hw-s1,y0,-hd-out1-J,hw-s0,y1,-hd-out0-J,{faces});
   // a flat panel facing the street
   const panel=(s0,s1,y0,y1,out,u0=0)=>k.wall(hw-s0,-hd-out-J,hw-s1,-hd-out-J,y0,y1,u0,0);
-  const nb=Math.max(1,Math.round(w/look.bay)),bw=w/nb;
+  const front=frontOf({w,style,seed,flags,district}),{nb,bw,shop,types,door,span,stair}=front;
   // the street: how high the ground stands along the front
   const gAt=[];for(let b=0;b<nb;b++)gAt.push(Math.max(0,ground(...F((b+0.5)*bw,0.3))));
+  // a house one can enter has its door at its floor
+  if(home)for(let j=0;j<span;j++)gAt[door+j]=home.floorY-y-0.02;
   const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.max(FLOOR,Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR));
 
   // ---- the shell ----
@@ -117,22 +120,10 @@ function* emitLot(k,P,i,detail,store){
   k.win(null);
 
   // ---- the ground floor, bay by bay ----
-  const shop=!!(flags&FLAG.shop)&&style!==2&&style!==5&&style!==6||style===7;
-  const types=new Array(nb).fill('window');
-  let door=Math.floor(fract(seed*31.7)*nb),span=1;
-  if(style===2||style===6||style===5)door=(nb-1)>>1;
-  if(style===4){span=Math.min(2,nb);door=Math.min(door,nb-span)}
-  if(shop){for(let b=0;b<nb;b++)types[b]='shop';if(nb>1)door=fract(seed*5.3)<0.5?0:nb-1;else door=-1}
-  const stair=flags&FLAG.stair?(fract(seed*61.7)<0.5?-1:1):0;   // which end of the front the outside stair takes
-  if(stair&&door>=0)door=stair<0?nb-span:0;
-  if(door>=0){types[door]='door';if(span>1)for(let j=1;j<span;j++)types[door+j]='skip'}
   for(let b=0;b<nb&&!store;b++){
     let t=types[b];if(t==='skip')continue;
     if(b)yield;
     const s0=b*bw,sp=t==='door'?span:1,s1=s0+bw*sp,sc=(s0+s1)/2,g=Math.max(gAt[b],gAt[b+sp-1]);
-    if(t==='window'&&chance(style===4?0.45:0.2))t='blank';
-    if(stair&&(stair<0?s0<w*0.55:s1>w*0.45)&&t!=='door')t='blank';
-    if(t==='shop'&&(bw<1.9||chance(0.12)))t='window';
     // below the sill: a footing of stone wherever the hill drops away
     trim(0.62);fb(s0,-0.8,-0.05,s1,g+0.34,0.09,t==='door'?'we':'went');
     if(t==='window'||t==='blank'){
@@ -144,7 +135,7 @@ function* emitLot(k,P,i,detail,store){
       if(t==='blank'&&chance(0.5))bench(sc,g);
       continue;
     }
-    const open=t==='door'?(style===4?Math.min(3.2,bw*sp-0.7):style===2||style===6?Math.min(2.1,bw-0.4):Math.min(1.35,bw-0.6)):bw-0.42;
+    const open=t==='door'?front.open:bw-0.42;
     const oh=t==='door'?(style===4||style===2||style===6?3.0:2.45):2.62,top=GT-g;
     const arched=t==='door'&&(style===1||style===2||style===4||style===5||style===6||fract(seed*7.7)<0.45)||(t==='shop'&&fract(seed*4.9)<0.4&&style!==7);
     const depth=t==='shop'?0.85:0.22;
@@ -173,11 +164,14 @@ function* emitLot(k,P,i,detail,store){
     if(t==='door'){
       // the leaves of the door
       const dz=depth,dcol=style===4||fract(seed*5.1)<0.45?WOOD:paintCol;
+      const leaf=k.count;
       if(dcol===WOOD)wood(dcol);else paint(dcol);
       panel(a,sc-0.01,g,g+oh,-dz,0);panel(sc+0.01,z1,g,g+oh,-dz,open/2);
       paint(IRON);for(const sy of [0.45,oh-0.75])fb(a+0.02,g+sy,-dz,z1-0.02,g+sy+0.07,-dz+0.025,'ntb');
       fb(sc-0.012,g,-dz,sc+0.012,g+oh,-dz+0.03,'nwe');
       k.mat(MAT.GADINIUM,{seed});for(const s of [-0.11,0.11])fb(sc+s-0.03,g+1.02,-dz,sc+s+0.03,g+1.14,-dz+0.07,'wentb');
+      // marked, so the shader can take them away while the door swings open (home-stream.js)
+      if(home)for(let v=leaf;v<k.count;v++)k.A[5][v*4]=-1;
       if(style!==4&&(shop||chance(0.7)))lantern(a-0.42<s0+0.05?z1+0.3:a-0.42,g+2.45);
       if(style===4){for(let j=0;j<3&&detail>0;j++)if(chance(0.6))(chance(0.5)?barrel:crate)(chance(0.5)?a-0.45:z1+0.45,g,0.45)}
       else if(style!==2&&detail>0&&chance(0.35))pot(chance(0.5)?a-0.38:z1+0.38,gr,0.32,1);
@@ -199,7 +193,7 @@ function* emitLot(k,P,i,detail,store){
   // corner stones up the front
   if(detail>0&&(style===1||style===6||style===2||(style===0&&fract(seed*6.1)<0.25))){
     trim(style===2?1:0.95);const step=detail>1?0.38:0.62;let n=0;
-    for(let yy=(store||J?GT:gMax)+0.34;yy<H-0.45;yy+=step,n++){const len=n&1?0.34:0.56;fb(-0.05,yy,-len,len,yy+step-0.03,0.05,'wentb');fb(w-len,yy,-len,w+0.05,yy+step-0.03,0.05,'wentb')}
+    for(let yy=(store||J?GT:gMax)+0.34;yy<H-0.45;yy+=step,n++){const len=n&1?0.34:0.56,in_=home?Math.min(len,0.18):len;fb(-0.05,yy,-in_,len,yy+step-0.03,0.05,'wentb');fb(w-len,yy,-in_,w+0.05,yy+step-0.03,0.05,'wentb')}
   }
 
   yield;
@@ -586,7 +580,7 @@ export function createHouses({P,materials,quality='high',detail}){
     for(let i=start;i<start+n;i++){
       const o=i*LOT,q=Q4[(L[o]<mx?0:1)+(L[o+1]<mz?0:2)];
       if(!q.pk){q.pk=packer();q.pk.reserve(est,est*2);yield}
-      kit.reset();yield* emitLot(kit,P,i,detail,L[o+11]&FLAG.store?storeOf.get(i):null);q.pk.add(kit);
+      kit.reset();yield* emitLot(kit,P,i,detail,L[o+11]&FLAG.store?storeOf.get(i):null,homeOf(P,i));q.pk.add(kit);
       const R=Math.hypot(L[o+3],L[o+4])/2+2;
       for(const box of [q.box,whole]){box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R))}
       yield;

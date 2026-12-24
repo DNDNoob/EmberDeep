@@ -888,9 +888,10 @@ export function planQueries(P){
     for(let i=Math.floor((o.x-r-X0)/CHUNK),i1=Math.floor((o.x+r-X0)/CHUNK);i<=i1;i++)for(let j=Math.floor((o.z-r-Z0)/CHUNK),j1=Math.floor((o.z+r-Z0)/CHUNK);j<=j1;j++){
       if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const k=j*CHUNKS+i;if(!map.has(k))map.set(k,[]);map.get(k).push(o)}
   };
-  const box=(x,z,yaw,w,d,top)=>file(byChunk,{x,z,yaw,w,d,top},Math.hypot(w,d)/2);
+  const box=(x,z,yaw,w,d,top)=>{const o={x,z,yaw,w,d,top};file(byChunk,o,Math.hypot(w,d)/2);return o};
   const L=P.lots;
-  for(let i=0;i<L.length;i+=LOT)if(!(L[i+11]&FLAG.store))box(L[i],L[i+1],L[i+5],L[i+3],L[i+4],L[i+2]+L[i+6]*3.2+2);
+  P.lotSolid=new Map();   // by lot: homes.js sets one aside while its house is open
+  for(let i=0;i<L.length;i+=LOT)if(!(L[i+11]&FLAG.store))P.lotSolid.set(i/LOT,box(L[i],L[i+1],L[i+5],L[i+3],L[i+4],L[i+2]+L[i+6]*3.2+2));
   for(const s of P.solids)file(byChunk,s,s.r??Math.hypot(s.w,s.d)/2);
   const T=P.trees;
   for(let i=0;i<T.length;i+=TREE)if(T[i+4]!==4)file(byChunk,{x:T[i],z:T[i+2],r:.35*T[i+3],top:T[i+1]+5*T[i+3]},1);
@@ -911,9 +912,12 @@ export function planQueries(P){
     for(const s of [-1,1]){const [x,wz]=toWorld(p,s*at,z??-p.d/2-7);box(x,wz,p.yaw,w,d,p.y+6)}
   }
   P.solidsOf=c=>byChunk.get(c)||[];
+  const unfile=(map,o)=>{for(const list of map.values()){const i=list.indexOf(o);if(i>=0)list.splice(i,1)}};
+  P.addSolid=o=>file(byChunk,o,o.r??Math.hypot(o.w,o.d)/2);P.removeSolid=o=>unfile(byChunk,o);
   storeQueries(P);
 
   const decks=new Map();for(const d of P.decks)file(decks,d,Math.hypot(d.w,d.d)/2);
+  P.addDeck=d=>file(decks,d,Math.hypot(d.w,d.d)/2);P.removeDeck=d=>unfile(decks,d);
   // the top of the highest deck under (x,z), or null
   P.deckAt=(x,z)=>{
     const c=chunkAt(x,z),list=decks.get(c);let best=null;

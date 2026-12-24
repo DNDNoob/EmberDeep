@@ -75,6 +75,17 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 with daylight through the shadow maps and only their own room's lamps (`uRoomLamp`), with no street glow or haze, so nothing leaks through a
 wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and out again.
 
+## Homes: the ordinary houses one walks into
+
+Every other lot whose ground allows it (about 96%) can be entered; its door stays in the street picture, shut. `homes.js` (pure) holds
+`frontOf(lot)` (the bays the facade draws, shared with `houses.js`), the cheap per-lot test `homeOf` (floor above the land inside, a step of
+at most 1.05 m from the street, 2.5 m of headroom), ten floor plans as data (`LAYOUTS`, chosen by style and district, stretched to the lot
+and varied by seed) and `homePhysics`. `home-stream.js` builds a house (`assets/aritor-homes.js`) within 40 m of its door, a slice a frame,
+then swaps the lot's one solid box (`P.lotSolid`) for its walls in one step, and drops it past 70 m, never while you are inside. A door
+swings open as you walk up: the merged house's leaves (marked `fc.x<0`) are hidden through `uGone` and two hung leaves are drawn instead,
+so the near chunk is never rebuilt. Rooms are drawn, lit and lived in only while the door is open or you are inside. Windows indoors are
+`GLASS` with `mt.y<0`. Upstairs is a shut door. `node tools/aritor_homes_test.mjs`.
+
 ## Signs, notice boards, curiosities
 
 `src/aritor/signs.js` (pure but for the painting) holds every name and lays them all on one canvas atlas painted at load; `material.js` draws
