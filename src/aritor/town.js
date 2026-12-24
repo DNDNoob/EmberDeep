@@ -5,6 +5,7 @@ import {clamp,TAU} from '../lib/math.js';
 import {DISTRICT_SEEDS,PLACES,GATE,APEX} from './map.js';
 import {mapX,mapZ} from './config.js';
 import {nameStores,PLACE_SIGNS} from './signs.js';
+import {CIVIC} from './civic-sites.js';
 
 export function districtAt(seed,x,z){
   const wx=x+(valueNoise2(x/260,z/260,seed*131+11)-.5)*150,wz=z+(valueNoise2(x/260,z/260,seed*131+12)-.5)*150;let best=1e18,kind='common';
@@ -64,6 +65,22 @@ export function reserveTown({seed,rand,free,roadNear,take,place}){
   return markets;
 }
 
+// the civic buildings' ground (civic-sites.js): level, near a street, its front turned to it, a lane to it where it stands back
+export function reserveCivic({free,roadNear,take,place,heightAt}){
+  const made=[];
+  for(const c of CIVIC){
+    let o=null;const near=c.id==='dungeon'&&made.find(m=>m.site==='barracks'),at=near?toW(near,near.w/2+26,6):[c.x,c.z];
+    for(const [k,R] of [[1,260],[.93,380],[.85,520],[.85,900]]){o=findSite(free,roadNear,at[0],at[1],Math.round(c.w*k),Math.round(c.d*k),R);if(o)break}
+    if(!o)continue;
+    const q=roadNear(o.x,o.z,160);if(c.toward)o.yaw=yawTo(o.x,o.z,c.toward.x,c.toward.z);
+    const y=take(o,26,c.id!=='cemetery');place('civic',{x:o.x,z:o.z},{site:c.id,y,yaw:o.yaw,w:o.w,d:o.d});
+    let lane=null;
+    if(q&&q.dist-q.hw>o.d/2+1){const a=toW(o,0,-o.d/2),n=Math.max(2,Math.ceil(Math.hypot(q.x-a[0],q.z-a[1])/6));lane=Array.from({length:n+1},(_,i)=>[a[0]+(q.x-a[0])*i/n,a[1]+(q.z-a[1])*i/n])}
+    made.push({site:c.id,x:o.x,z:o.z,y,yaw:o.yaw,w:o.w,d:o.d,lane});
+  }
+  return made;
+}
+
 /* ---------- the stores one can walk into ---------- */
 const TRADES={old:['baker','butcher','potter','apothecary','baker'],market:['cloth','lanterns','apothecary','cloth','baker'],college:['books','books','apothecary','lanterns'],noble:['jewels','wine','cloth','flowers','jewels'],
   arena:['armor','butcher','armor','baker','wine'],smith:['smith','smith','potter','armor'],shipyard:['rope','rope','fish'],harbor:['fish','rope','wine','fish'],slum:['secondhand','secondhand','potter','secondhand'],
@@ -102,6 +119,7 @@ export function chooseStores({seed,lots,LOT,KIND_NAMES,markets,heightAt,paved,fl
   // and along the main streets
   const main=cand.filter(c=>c.main);
   take(main,'tavern',8,320);take(main,'shop',60,70);
+  take(main.concat(cand),'shop',209-stores.length,40);
   nameStores(stores);
   return stores;
 }

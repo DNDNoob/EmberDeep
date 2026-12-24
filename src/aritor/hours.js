@@ -1,6 +1,6 @@
 // The dial: turns a count of dial steps into a date on Ari and everything about the sky at that moment (docs/aritor.md "Hours and dates").
 // Pure: no DOM, no Three.js. World frame: x east, y up, z south.
-import {skyAt,positions,dayNumber,dateOf,yearLine,QUARTERS,SETTINGS} from './agravosk-system.js';
+import {skyAt,positions,dayNumber,yearLine,quarterLine,SETTINGS} from './agravosk-system.js';
 import {OPENING} from './config.js';
 import {clamp,smoothstep} from '../lib/math.js';
 
@@ -8,7 +8,7 @@ import {clamp,smoothstep} from '../lib/math.js';
 export const LAT=5;
 export const HOUR_NAMES=['Sunset','Dusk','Night','Eclipse','Midday','Late afternoon'];
 const FRAC=[0.745,0.8,0.92,0.5,0.5,0.66];   // share of the day since midnight (dusk and eclipse are searched for)
-const SHORT=['Ada','Gan','Rom','Sufin','Yad','Raska','Raba','Son'],COUNT=['first','second','third','fourth'],RAD=Math.PI/180;
+const SHORT=['Ada','Gan','Rom','Sufin','Yad','Raska','Raba','Son'],RAD=Math.PI/180;
 const sky=t=>skyAt(t,{latDeg:LAT});
 const dir=(el,az)=>[Math.sin(az*RAD)*Math.cos(el*RAD),Math.sin(el*RAD),-Math.cos(az*RAD)*Math.cos(el*RAD)];
 
@@ -55,6 +55,13 @@ function frame(t){
   const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
   return id=>{const v=[0,1,2].map(i=>P.gado[i]-P[id][i]),l=Math.hypot(...v);return [dot(v,east)/l,dot(v,up)/l,-dot(v,north)/l]};
 }
+// How wide Gado and Kalon are drawn (half angles, radians). One enlargement for both at every hour, so that Kalon always stands about 1.6 times
+// as wide as Gado, as it does in truth. A low sun swells, and Kalon swells with it. SUN_HALF is the sun disk painted into the sky (world.js).
+export const SUN_HALF=0.0135;
+export function drawnSizes(S){
+  const low=S.sun.el>-3?(1-smoothstep(3,12,S.sun.el))*(1-S.eclipse):0,half=S.sun.diamDeg*RAD/2,enlarge=SUN_HALF/half*(1+0.6*low);
+  return {gado:half*enlarge,kalon:S.bodies.kalon.diamDeg*RAD/2*enlarge,enlarge};
+}
 const ordinal=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
 
 const known=new Map();
@@ -65,9 +72,11 @@ export function skyState(step){
   const t=hour===3?c.when:hour===1?duskTime(day):day+FRAC[hour],s=sky(t),of=frame(t),winter=!!(date.month&1),eclipse=s.eclipse;
   const bodies={};
   for(const id of ['kalon','tomah','tega','vando']){const b=s[id];bodies[id]={dir:dir(b.altDeg,b.azDeg),diamDeg:b.diamDeg,lit:b.lit??1,litDir:of(id)}}
-  const glow=s.kalonGlow,D=dateOf(t),q=D.quarter;
+  const glow=s.kalonGlow;
+  // the eclipse of the middle of Son, the last winter month, has a name of its own
+  const wedan=hour===3&&date.month===7?'The Wedan Eclipse\n':'';
   S={step,hour,name:HOUR_NAMES[hour],t,date:{...date},
-    title:ordinal(date.day)+' day of '+SHORT[date.month]+', the '+(winter?'winter':'summer')+' month',small:QUARTERS[q]+', the '+COUNT[q]+' small year',year:yearLine(date.year),
+    title:ordinal(date.day)+' day of '+SHORT[date.month]+', the '+(winter?'winter':'summer')+' month',small:wedan+quarterLine(t),year:yearLine(date.year),
     // dusk keeps the light of a sun only just down, while the moons are those of a little later
     sun:{el:hour===1?-7:s.gado.altDeg,az:s.gado.azDeg,diamDeg:s.gado.diamDeg},bodies,eclipse,kalonGlow:glow,winter,
     clouds:winter?0.3:0.58,

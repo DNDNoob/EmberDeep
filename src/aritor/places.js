@@ -10,12 +10,14 @@
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
 import {createStream,frameBudget} from './stream.js';
+import {civicExterior} from '../assets/aritor-civic.js';
 import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
 import {DISTRICT_LOOK,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
+import {monumentSteps} from '../assets/aritor-monuments.js';
 import {createGroves} from './trees.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
@@ -143,6 +145,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
   family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
+  // the civic buildings (civic/): their outsides
+  family(P.civic||[],1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
@@ -163,6 +167,11 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     if(!jetGeo.has(lod))jetGeo.set(lod,own(A.arispringJets({lod})));
     const o={geo:null,main:new THREE.Mesh(jetGeo.get(lod),materials.solid),shadow:null};o.main.matrixAutoUpdate=false;o.main.position.set(p.x,p.y+A.JET_Y,p.z);o.main.updateMatrix();group.add(o.main);jets.push(o.main);return [o]};
   family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,extra:jetsOf});
+  // ---- monuments and wiverwells (adorn.js): each form sculpted once, in slices, then copied to its place ----
+  const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
+  family(adorned,230,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
+    if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
+    return world(sculpted.get(k).clone(),p)},{d0:90,d1:650,far:false});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;
@@ -203,9 +212,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
       case 'pavilion':return key(p.r,lod=>G.pavilion({r:p.r||4.4,lod}));
       // small things are not worth a place in the skyline
       case 'urn':{const s=p.seed%3;return lod>1?null:key(s,lod=>G.urn({seed:s,lod}))}
-      case 'statue':{const s=p.seed%3;return key(s,lod=>G.statue({seed:s,lod}))}
+      case 'statue':return null;   // (adorn.js stands a monument or a well here)
       case 'bench':return lod>1?null:key(0,lod=>A.bench({marble:true,lod}));
-      case 'wiverwell':return key(0,lod=>A.wiverwell({seed:3,lod}));
+      case 'wiverwell':return null;
       default:return null}
   };
   // what is long or wide stands at the highest ground under it (its sides reach down)
@@ -379,7 +388,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   }
 
   /* ---------- the things lying about in a near chunk ---------- */
-  const skip=new Set(['well','fountain','spot']);
+  const skip=new Set(['well','fountain','spot','adorn']);
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
     case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
     case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];

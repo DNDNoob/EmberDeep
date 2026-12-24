@@ -350,6 +350,7 @@ export function createLife({P,materials,light,quality='high',full}){
     fixed.sort((a,b)=>a.d-b.d);
   }
   function spot(p,roll,add0){
+    if(p.chance&&roll>=p.chance[hour])return;   // the civic buildings' people keep their own hours
     // whoever is at a plan spot is named after the spot, so the same keeper or guard is met again
     const add=(...a)=>{const o=add0(...a);o.id=idAt(p.x,p.z);return o};
     const store=P.storeAt?.(p.x,p.z),tav=store?.kind==='tavern',act=p.act;
@@ -358,14 +359,14 @@ export function createLife({P,materials,light,quality='high',full}){
     // at home: about by day, asleep (assets/aritor-homes.js) or up by the fire at night
     if(p.home)chance=act==='lie'?(night()?1:0):night()?(act==='sit'||act==='knit'?0.3:0):0.9;
     // shops keep a lamp and their keeper after dark, taverns are full; stalls close
-    if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
+    if(p.chance)chance=1;else if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
     if(act==='perform'&&tav&&(store.seed*7.3)%1>0.75)return;
     if(roll>=chance)return;
     if(act==='play'){for(let i=0,n=2+(p.seed*5|0)%2;i<n;i++){const k=add(p.x,p.z,ground(p.x,p.z),0,'run',KIND[(p.seed*13+i)%2<1?'boy':'girl'],(p.seed+i*0.31)%1);k.id=idAt(p.x,p.z)+'#'+i;k.play||={x:p.x,z:p.z,a:i*1.3+p.seed*9,r:1.3+0.5*((p.seed*3+i*0.4)%1)};players.push(k)}return}
     const who=p.who&&KIND[p.who]!==undefined?KIND[p.who]:act==='keep'?(tav?KIND.keeper:store?.trade==='smith'?KIND.smith:oneOf('keeper','townsman','vendor','townswoman'))
       :act==='hammer'?KIND.smith:act==='draw'?oneOf('waterbearer','townswoman','farmhand','servant'):act==='sweep'?oneOf('townswoman','servant','keeper'):act==='perform'?KIND.bard
       :act==='load'?oneOf('porter','porter','sailor'):act==='mend'?KIND.sailor:act==='read'?KIND.scholar:act==='pray'&&roll<0.2?KIND.priest:whoAt(p.x,p.z);
-    const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]||p.home&&HOME_ACTS.has(act)?act:'stand',!p.home&&(who===KIND.boy||who===KIND.girl)?KIND.townsman:who,p.seed);
+    const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]||(p.home||p.civic)&&HOME_ACTS.has(act)?act:'stand',!p.home&&(who===KIND.boy||who===KIND.girl)?KIND.townsman:who,p.seed);
     if(act==='drink'){o.scale=1}
     if(p.carry)o.arms=p.carry;   // a barmaid's tray of mugs (stores.js)
   }
@@ -557,7 +558,7 @@ export function createLife({P,materials,light,quality='high',full}){
       a.y=ground(a.x,a.z)+a.lift;const c=a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
       person(a,a.x,a.y,a.z,a.yaw,c,c==='walk'?a.far*20/1.35:c==='run'?a.far*12/1.1:workFrame(FRAMES[c]?c:'stand',a.seed,a.at??t))}
     march(dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,g.yaw,g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
-    for(const s of fixed){s.shown=!borrowed.has(s.id)&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
+    for(const s of fixed){s.shown=!borrowed.has(s.id)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
       let clip=s.clip,f,yaw=s.yaw;
       const to=attended.size?attended.get(s.id):undefined;
       if(to){to.left-=dt;const want=to.left>0?Math.atan2(s.x-to.x,s.z-to.z):s.yaw,off=Math.atan2(Math.sin(want-to.yaw),Math.cos(want-to.yaw));

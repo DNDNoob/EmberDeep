@@ -92,11 +92,37 @@ export const WELLS=P([560,360, 935,503, 1086,295, 1120,468, 1200,478, 494,734, 6
 export const WOODS=P([766,252, 792,200, 822,146, 872,124, 920,126, 975,142, 1040,168, 1100,188, 1195,194]);
 // the climb to the palace: from the foot of its steps (`fore`) and from the cliff tops the ground falls away inland at `grade`,
 // but never stands higher over the harbor than `quay` per meter back from it
-export const RISE={fore:70,grade:.047,quay:.13};
+export const RISE={fore:70,grade:.058,quay:.14};
 // the public gardens in the palace's own frame (x right, z back toward the bay): everything in here but the building
 export const GARDEN={x:430,z0:-140,z1:460};
-// gentle hills: x,y (px), radius (m), height (m)
-export const HILLS=[[620,520,520,10],[850,420,420,8],[1180,560,380,7],[1120,790,420,6],[1500,620,360,9],[1590,1090,480,12],[1330,1330,380,8],[560,700,300,5],[1000,230,300,4]];
+// The land the city grew on. Hills: where the top is (px), half widths along and across (m), turn (degrees), height over the
+// country round it (m), and which way the steep side faces (degrees, 0 north, 90 east) with how much shorter that side is.
+const hill=(id,x,y,rx,ry,turn,h,face,short)=>({id,...pt(x,y),rx,ry,turn,h,face,short});
+export const HILLS=[
+  hill('wall-mount',455,425,430,330,20,34,225,.55),
+  hill('old-ridge',560,625,520,200,14,30,190,.5),
+  hill('mariners',850,790,330,250,-35,27,215,.55),
+  hill('college-hill',805,370,400,330,-15,33,300,.6),
+  hill('north-down',1130,270,420,260,25,27,20,.6),
+  hill('law-mount',1160,590,240,200,40,30,110,.55),
+  hill('arena-heights',1560,590,360,300,-30,34,250,.6),
+  hill('middle-ridge',960,620,470,170,-28,24,200,.6),
+  hill('tega-hill',1570,880,380,330,10,40,285,.5),
+  hill('east-shoulder',1330,840,300,230,55,28,100,.55),
+  hill('south-ridge',1470,1190,520,210,-52,36,300,.5),
+  hill('south-crown',1310,1420,330,270,15,38,240,.55),
+  hill('well-rise',710,540,280,210,60,22,130,.65),
+  hill('villa-rise',1640,1010,260,220,0,24,60,.7),
+];
+// spurs between hills: from, to, height (m), half width (m)
+export const RIDGES=[['wall-mount','old-ridge',20,230],['old-ridge','mariners',18,220],['wall-mount','well-rise',22,240],['well-rise','college-hill',20,230],
+  ['college-hill','north-down',21,250],['mariners','middle-ridge',18,220],['law-mount','arena-heights',18,210],['arena-heights','tega-hill',25,260],
+  ['tega-hill','south-ridge',25,260],['east-shoulder','south-ridge',19,230],['south-ridge','south-crown',27,270]];
+// little cliffs and outcrops inside the town: middle (px), length (m), which way the drop faces (degrees), drop (m)
+const scarp=(x,y,len,face,drop)=>({...pt(x,y),len,face,drop});
+export const SCARPS=[scarp(560,668,190,195,9),scarp(795,420,130,290,8),scarp(1528,900,170,280,11),scarp(1448,1218,200,300,10),scarp(1600,620,120,255,8),scarp(465,460,110,215,9)];
+// wet hollows on the low harbor side: middle (px), radius (m)
+export const MARSH=[{...pt(325,762),r:110},{...pt(372,716),r:70}];
 
 // districts: the nearest seed wins. Kinds are described in plan.js
 export const DISTRICT_SEEDS=[

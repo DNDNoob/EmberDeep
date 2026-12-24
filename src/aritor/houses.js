@@ -6,6 +6,7 @@ import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
 import {CHUNKS,CHUNK,WORLD,PALETTE} from './config.js';
 import {LOT,FLAG} from './plan.js';
+import {chunkAt} from './config.js';
 import {storeTop} from './stores.js';
 import {frontOf,homeOf} from './homes.js';
 import {storeGround} from '../assets/aritor-interiors.js';
@@ -48,9 +49,11 @@ function roofPart(quad,over){
   quad([[0.5,1,0.5],[0.5,1,-0.5],[0.5,2,0]],[1,0,0],0,1);
   quad([[-0.5,1,-0.5],[-0.5,1,0.5],[-0.5,2,0]],[-1,0,0],0,1);
 }
-const farTemplate=()=>template(q=>{sides(q);roofPart(q,0)});
+// (the skirt: houses on a slope stand on their pads, and the ground falls away below some of them)
+const skirt=q=>sides(q,{y0:0,y1:0,o:0.05,lift:[-4,0],color:[0.62,0.58,0.52]});
+const farTemplate=()=>template(q=>{sides(q);roofPart(q,0);skirt(q)});
 const midTemplate=()=>template(q=>{
-  sides(q);roofPart(q,0.42);
+  sides(q);roofPart(q,0.42);skirt(q);
   // a cornice under the eaves and a plinth course
   sides(q,{y0:1,y1:1,o:0.14,lift:[-0.32,-0.02],color:[1.12,1.1,1.06],part:0});
   // chimney
@@ -111,6 +114,12 @@ function* emitLot(k,P,i,detail,store,home){
   // a house one can enter has its door at its floor
   if(home)for(let j=0;j<span;j++)gAt[door+j]=home.floorY-y-0.02;
   const gMax=Math.max(...gAt),GT=Math.min(H,store?storeTop(store)-y:Math.max(FLOOR,Math.ceil((gMax+2.75)/FLOOR-0.05)*FLOOR));
+
+  // ---- the plinth: stone under whatever stands out over falling ground ----
+  const under=(P.foot?P.foot[i]:y)-y;
+  if(under<-0.55){const b=under-0.35,o_=0.06;trim(0.6);
+    k.wall(-hw-o_,hd+o_,hw+o_,hd+o_,b,0.05,0,b);k.wall(hw+o_,hd+o_,hw+o_,-hd-o_,b,0.05,0,b);k.wall(-hw-o_,-hd-o_,-hw-o_,hd+o_,b,0.05,0,b);k.wall(hw+o_,-hd-o_,-hw-o_,-hd-o_,b,0.05,0,b);
+    trim(0.75);for(const s_ of [-1,1]){k.box(-hw-0.12,0,s_*hd-0.1,hw+0.12,0.12,s_*hd+0.1,{faces:'wentb'});k.box(s_*hw-0.1,0,-hd,s_*hw+0.1,0.12,hd,{faces:'wentb'})}}
 
   // ---- the shell ----
   wallMat();windows(H);
@@ -570,6 +579,27 @@ export function createHouses({P,materials,quality='high',detail}){
   };
 
   const storeOf=new Map((P.stores||[]).map(s=>[s.lot,s]));
+  // ---- what holds the hillside: by chunk ----
+  const land=new Map();
+  {const file=it=>{const c=chunkAt(it.x,it.z);if(c>=0)(land.get(c)||land.set(c,[]).get(c)).push(it)};
+    for(const q of P.walls||[])file(q);for(const q of P.stairs||[])file({...q,rise:q.y1-q.y0})}
+  // a stone terrace: the holding wall, its coping and the earth behind it
+  function terrace(k,q){
+    const hw=q.w/2,hd=q.d/2,h=q.y1-q.y0;k.push({x:q.x,y:q.y0,z:q.z,yaw:q.yaw});
+    k.mat(MAT.STONE,{color:TRIM.map(v=>v*0.62),seed:fract(q.x*0.37)});k.box(-hw,-0.7,-hd,hw,h,hd,{faces:'wens'});
+    for(let y=0.45;y<h-0.3;y+=0.9){k.mat(MAT.STONE,{color:TRIM.map(v=>v*0.5),seed:fract(y+q.z)});k.box(-hw-0.03,y,-hd-0.03,hw+0.03,y+0.07,-hd+0.1,{faces:'wentb'})}
+    k.mat(MAT.STONE,{color:TRIM,seed:fract(q.z*0.71)});k.box(-hw-0.08,h,-hd-0.12,hw+0.08,h+0.16,-hd+0.35,{faces:'wentsb'});
+    k.mat(MAT.PLASTER,{color:[0.075,0.095,0.035],seed:fract(q.x+q.z)});k.box(-hw,h-0.05,-hd+0.35,hw,h+0.04,hd,{faces:'t'});
+    k.pop();
+  }
+  // a flight of stone steps (or a landing): local z climbs from y0 to y1
+  function flight(k,q){
+    const hw=q.w/2,hd=q.d/2,n=Math.max(1,Math.round(q.rise/0.17)),run=q.d/n,c=Math.cos(q.yaw),s=Math.sin(q.yaw);
+    k.push({x:q.x,y:q.y0,z:q.z,yaw:q.yaw});
+    for(let j=0;j<n;j++){const z=-hd+j*run,top=q.rise*(j+1)/n,g=P.heightAt(q.x+(z+run/2)*s,q.z+(z+run/2)*c)-q.y0;
+      k.mat(MAT.STONE,{color:TRIM.map(v=>v*(j&1?0.9:0.82)),seed:fract(q.x*0.13+j*0.31)});k.box(-hw,Math.min(g,top)-0.4,z,hw,top,z+run,{faces:'wetn'})}
+    k.pop();
+  }
   // ---- near chunks ----
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
@@ -585,6 +615,11 @@ export function createHouses({P,materials,quality='high',detail}){
       for(const box of [q.box,whole]){box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R))}
       yield;
     }
+    {let q=0;for(const it of land.get(chunk)||[]){
+      const t=Q4[(it.x<mx?0:1)+(it.z<mz?0:2)];if(!t.pk){t.pk=packer();t.pk.reserve(est,est*2)}
+      kit.reset();if(it.rise===undefined)terrace(kit,it);else flight(kit,it);t.pk.add(kit);
+      const R=Math.hypot(it.w,it.d)/2+1;for(const box of [t.box,whole]){box.expandByPoint(p.set(it.x-R,it.y0-4,it.z-R));box.expandByPoint(p.set(it.x+R,it.y1+1,it.z+R))}
+      if(++q%4===0)yield}}
     const parts=[];for(const q of Q4){const g=q.pk?.geometry(q.box);if(g){parts.push(g);yield}}
     return {parts,proxy:proxy(start,n,whole),dispose(){for(const g of parts)g.dispose();this.proxy.dispose()}};
   }

@@ -8,6 +8,7 @@ import {catalogMesh} from './aritor-kit.js';
 import {mulberry32} from '../lib/rng.js';
 import {TAU,clamp} from '../lib/math.js';
 
+export const TALL_KINDS=['poplar','spire','oak','umbrella','froughter','skideram','trestocur'];
 // white, pale blue, blue, violet, lilac, gold, deep blue: the Ari beds
 export const BLOOMS=[[0.82,0.84,0.86],[0.42,0.6,0.95],[0.1,0.2,0.78],[0.26,0.07,0.55],[0.55,0.34,0.8],[0.85,0.55,0.05],[0.05,0.08,0.5],[0.85,0.7,0.3]];
 /* ---------- the leaf atlas: 4 x 3 cells of clusters, painted once; green marks petals ---------- */
@@ -54,7 +55,7 @@ export function paintAtlas(){
 }
 
 /* ---------- the plants themselves ---------- */
-const BARK=[0.13,0.085,0.055],PINEBARK=[0.19,0.10,0.06],OLIVEBARK=[0.16,0.14,0.11];
+const BARK=[0.13,0.085,0.055],PINEBARK=[0.15,0.09,0.06],OLIVEBARK=[0.16,0.14,0.11];
 function mesh(build){
   const P=[],N=[],U=[],C=[],A=[],I=[];
   const v=(p,n,u,col,leaf,wind)=>{P.push(...p);N.push(...n);U.push(...u);C.push(...col);A.push(leaf,wind);return P.length/3-1};
@@ -101,9 +102,63 @@ function crown(card,R,o){
   }
 }
 export const GREEN={broad:[0.055,0.118,0.032],broad2:[0.072,0.124,0.03],pine:[0.035,0.085,0.028],cypress:[0.022,0.060,0.026],olive:[0.082,0.132,0.058],bush:[0.060,0.120,0.028],fern:[0.075,0.17,0.028]};
+// the tall trees (adorn.js plants them): lod 0 full, 1 light, 2 a few dozen triangles that keep the shape from across the city
+function tallTree(kind,lod,R){
+  const ra=(a,b)=>a+(b-a)*R(),sides=lod?3:8,pick=(a,b,c)=>lod===0?a:lod===1?b:c;
+  return mesh(({limb,card})=>{
+    const leaves=(c,r,n,size,cell,col,o={})=>crown(card,R,{c,r,n:Math.max(1,Math.round(n)),size,cell,col,...o});
+    if(kind==='poplar'||kind==='spire'){
+      const pop=kind==='poplar',H=pop?19:18,W=pop?2:1.3,col=pop?[0.075,0.135,0.032]:GREEN.cypress,cell=pop?0:2;
+      limb(lod===2?[[0,-0.4,0],[0,H*0.3,0]]:[[0,-0.4,0],[0.05,H*0.3,0],[0,H*0.65,0.05],[0,H*0.92,0]],pop?0.34:0.26,0.05,lod===2?3:sides,pop?OLIVEBARK:BARK,0.12);
+      const n=pick(pop?330:300,60,9),low=pop?2.6:0.7;
+      for(let i=0;i<n;i++){const t=(i+R())/n,y=low+t*(H-low),rr=W*(0.3+0.75*Math.sin(Math.PI*Math.min(1,t*0.84+0.1)))*(t>0.82?(1-t)*4.6+0.18:1),a=i*2.4+ra(-0.4,0.4),x=Math.cos(a),z=Math.sin(a),s=pick(pop?0.56:0.5,1.15,pop?2.1:1.7),shade=0.68+t*0.55+ra(-0.14,0.14);
+        card([x*rr*(lod===2?0.2:0.62),y,z*rr*(lod===2?0.2:0.62)],[x,0.2,z],Math.min(s*0.85,rr+0.25),s*1.35,cell,[x*0.9,0.45,z*0.9],col.map(v=>v*shade),0.2+t*0.45,ra(-0.2,0.2));
+        if(lod===0&&i%2===0)card([x*rr*0.25,y+0.2,z*rr*0.25],[-z,0.15,x],0.6,1,cell,[x*0.5,0.8,z*0.5],col.map(v=>v*0.62),0.25)}
+    }else if(kind==='oak'){   // a broad old shade tree: a great trunk, heavy limbs out and up, the crown in masses
+      const bark=[0.078,0.064,0.048];
+      if(lod===0)for(let i=0;i<9;i++){const a=i*TAU/9+ra(-0.2,0.2),c=Math.cos(a),q=Math.sin(a);limb([[c*0.78,-0.2,q*0.78],[c*0.6,1.2,q*0.6],[c*ra(0.45,0.55),3,q*ra(0.45,0.55)],[c*0.3,4.6,q*0.3]],ra(0.12,0.2),0.06,4,bark.map(v=>v*ra(0.7,1.3)))}
+      limb([[0,-0.5,0],[0.1,1.6,-0.05],[-0.08,3.2,0.08],[0,4.6,0]],0.72,0.48,lod===2?4:sides+2,bark,0.02);
+      if(lod===0)for(let i=0;i<6;i++){const a=i*TAU/6+ra(-0.3,0.3),c=Math.cos(a),q=Math.sin(a);limb([[c*0.4,0.9,q*0.4],[c*1.05,0.15,q*1.05],[c*ra(1.6,2.3),-0.3,q*ra(1.6,2.3)]],0.28,0.05,5,bark)}
+      const n=pick(6,6,4);
+      for(let i=0;i<n;i++){const a=i*TAU/n+ra(-0.35,0.35),c=Math.cos(a),q=Math.sin(a),L=ra(4.2,6),y=ra(7,10.5),e=[c*L,y,q*L];
+        if(lod<2)limb([[0,ra(3.2,4.4),0],[c*L*0.35,y*0.66,q*L*0.35],[c*L*0.7,y*0.86,q*L*0.7],e],0.38,0.07,lod?3:7,bark,0.15);
+        if(lod===0)for(const d of [-1,1])limb([[c*L*0.45,y*0.72,q*L*0.45],[c*L*0.7-q*d*1.6,y+0.4,q*L*0.7+c*d*1.6],[c*L*0.75-q*d*2.8,y+1.4,q*L*0.75+c*d*2.8]],0.14,0.03,4,bark,0.3);
+        leaves([c*(L+0.3),y+0.9,q*(L+0.3)],[2.9,2.1,2.9],pick(78,11,2),pick(0.72,1.65,3),0,i%2?GREEN.broad:GREEN.broad2)}
+      leaves([0,12.6,0],[5,3.7,5],pick(170,24,5),pick(0.76,1.8,3.6),0,GREEN.broad2.map(v=>v*1.05));
+      if(lod<2)for(let i=0;i<pick(5,3,0);i++){const a=ra(0,TAU);leaves([Math.cos(a)*3,ra(7,8.5),Math.sin(a)*3],[1.8,1,1.8],pick(30,6,0),pick(0.6,1.3,0),0,GREEN.broad)}
+    }else if(kind==='umbrella'){   // the hill pine: a tall bare leaning stem under a flat wide head
+      const bx=ra(-1.4,1.4),bz=ra(-1.4,1.4),top=13.4;
+      limb([[0,-0.4,0],[bx*0.2,4.5,bz*0.2],[bx*0.7,9,bz*0.7],[bx,top-1,bz]],0.5,0.18,lod===2?4:sides,PINEBARK,0.08);
+      const n=pick(8,6,4);for(let i=0;i<n;i++){const a=i*TAU/n+ra(-0.3,0.3),q=ra(2.8,4.4),e=[bx+Math.cos(a)*q,top+ra(-0.4,0.7),bz+Math.sin(a)*q];
+        if(lod<2)limb([[bx*0.8,ra(9.2,11.4),bz*0.8],[(bx+e[0])/2,e[1]-1.1,(bz+e[2])/2],e],0.19,0.05,lod?3:6,PINEBARK,0.2);
+        leaves(e,[2.4,1.05,2.4],pick(46,7,2),pick(0.76,1.6,2.7),1,GREEN.pine,{up:0.9})}
+      leaves([bx,top+1.2,bz],[4.2,1.5,4.2],pick(90,14,3),pick(0.84,1.9,3.3),1,GREEN.pine.map(v=>v*1.15),{up:1});
+    }else if(kind==='froughter'){   // Ari's own, grown to a street tree: forking low, white and blue bloom among the leaves
+      const bark=[0.16,0.11,0.075];limb([[0,-0.4,0],[0.2,0.9,-0.1],[-0.1,1.9,0.12],[0,2.6,0]],0.55,0.3,lod===2?4:sides,bark,0.02);
+      const n=pick(5,5,3);for(let i=0;i<n;i++){const a=i*TAU/n+ra(-0.3,0.3),c=Math.cos(a),q=Math.sin(a),L=ra(3,4.2),y=ra(5,6.8);
+        if(lod<2)limb([[0,2.1,0],[c*L*0.3,3.4,q*L*0.3],[c*L*0.75,y-0.7,q*L*0.75],[c*L,y+0.6,q*L]],0.25,0.05,lod?3:6,bark,0.2);
+        leaves([c*L,y+1,q*L],[1.9,1.35,1.9],pick(36,6,2),pick(0.55,1.25,2.1),0,[0.075,0.14,0.04]);leaves([c*L,y+1,q*L],[2.05,1.45,2.05],pick(30,5,1),pick(0.4,0.95,1.8),8,[0.05,0.11,0.035],{core:0.45,kind:3})}
+      leaves([0,8.6,0],[2.8,2,2.8],pick(70,11,3),pick(0.6,1.35,2.6),9,[0.07,0.13,0.04],{kind:3});
+    }else if(kind==='skideram'){   // skideram: a straight reddish stem, boughs in flat shelves that narrow upward
+      const bark=[0.13,0.075,0.052];limb([[0,-0.4,0],[0,5,0],[0.1,10,0],[0,14.4,0]],0.44,0.07,lod===2?4:sides,bark,0.1);
+      const tiers=pick(6,5,4);for(let i=0;i<tiers;i++){const t=i/tiers,y=4+t*10.2,rr=4.8*(1-t*0.72),m=pick(5,4,2),turn=i*1.3;
+        for(let j=0;j<m;j++){const a=j*TAU/m+turn+ra(-0.2,0.2),e=[Math.cos(a)*rr*0.68,y+ra(-0.2,0.35),Math.sin(a)*rr*0.68];
+          if(lod<2)limb([[0,y-0.2,0],[e[0]*0.6,y+0.15,e[2]*0.6],e],0.12*(1-t*0.5),0.02,lod?3:5,bark,0.3);
+          leaves(e,[rr*0.46,0.34,rr*0.46],pick(16,3,1),pick(0.3+rr*0.11,rr*0.34+0.4,rr*0.75),3,[0.06,0.13,0.075],{up:1.1})}}
+      leaves([0,14.6,0],[0.9,1,0.9],pick(22,5,2),pick(0.5,0.9,1.4),3,[0.07,0.15,0.08]);
+    }else{   // trestocur: a knot of roots standing out of the bank, and a low wide head of leaves over it
+      const bark=[0.17,0.12,0.08],m=pick(9,6,4);
+      for(let i=0;i<m;i++){const a=i*TAU/m+ra(-0.3,0.3),c=Math.cos(a),q=Math.sin(a),L=ra(1.4,3.2);
+        limb([[c*L,-0.5,q*L],[c*L*0.8+ra(-0.4,0.4),ra(0.7,1.4),q*L*0.8+ra(-0.4,0.4)],[c*0.3,ra(2,3),q*0.3],[-c*ra(0.3,1.2),ra(3.4,4.6),-q*ra(0.3,1.2)]],ra(0.16,0.27),0.07,lod===2?3:lod?3:6,bark,0.04)}
+      const n=pick(6,5,3);for(let i=0;i<n;i++){const a=i*TAU/n+ra(-0.3,0.3),q=ra(1.8,2.9);leaves([Math.cos(a)*q,ra(4.6,5.8),Math.sin(a)*q],[2,1.25,2],pick(48,8,2),pick(0.55,1.3,2.3),0,[0.05,0.115,0.05])}
+      leaves([0,6.2,0],[2.8,1.6,2.8],pick(70,10,3),pick(0.6,1.4,2.6),0,[0.065,0.13,0.055]);
+    }
+  });
+}
 // lod 0 full, 1 light
 export function treeGeometry(kind,variant,lod){
   const R=mulberry32(701+variant*97+TREE_KINDS.indexOf(kind)*13),ra=(a,b)=>a+(b-a)*R(),sides=lod?3:7;
+  if(TALL_KINDS.includes(kind))return tallTree(kind,lod,R);
   return mesh(({limb,card})=>{
     if(kind==='broad'){
       const col=variant?GREEN.broad2:GREEN.broad,th=variant?4.4:3.2,lean=[ra(-0.5,0.5),ra(-0.5,0.5)];
@@ -219,6 +274,29 @@ export function islandPlant(kind,{seed=1,lod=0,moss=false}={}){
     if(moss){const k=clamp(N.getY(i)*2.2-0.5,0,1);C.setXYZ(i,C.getX(i)*(1-k)+0.05*k,C.getY(i)*(1-k)+0.11*k,C.getZ(i)*(1-k)+0.02*k)}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',src.attributes.position);g.setAttribute('normal',N);g.setAttribute('color',C);
   g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('aux',new THREE.BufferAttribute(aux,2));g.setIndex(src.index);return g;
+}
+// shrubs and bushes, 0.4 to 2.5 m at scale 1, one mesh each
+export const SHRUBS=['box','hedge','rose','oleander','lavender','lilac','juniper','laurel','berry','broom','pampas'];
+export function shrubGeometry(kind){
+  const R=mulberry32(1201+SHRUBS.indexOf(kind)*31),ra=(a,b)=>a+(b-a)*R();
+  return mesh(({limb,card})=>{
+    const leaves=(c,r,n,size,cell,col,o={})=>crown(card,R,{c,r,n,size,cell,col,core:0.12,wind:0.3,...o});
+    const stems=(n,h,w)=>{for(let i=0;i<n;i++){const a=i*TAU/n+ra(-0.4,0.4),x=Math.cos(a)*w,z=Math.sin(a)*w;limb([[x*0.15,-0.1,z*0.15],[x*0.5,h*0.55,z*0.5],[x,h,z]],0.035,0.008,3,BARK,0.3)}};
+    // heads of flowers over the outside of a dome
+    const flowers=(c,r,n,size,col)=>{for(let i=0;i<n;i++){const a=R()*TAU,e=ra(-0.15,1.35),x=Math.cos(a)*Math.cos(e),y=Math.sin(e),z=Math.sin(a)*Math.cos(e),p=[c[0]+x*r[0],c[1]+y*r[1],c[2]+z*r[2]];card(p,[x,y+0.3,z],size,size,6,[x,y+0.6,z],col.map(v=>v*ra(0.75,1.2)),0.35,R()*6)}};
+    if(kind==='box'){leaves([0,0.45,0],[0.5,0.45,0.5],70,0.17,0,[0.05,0.11,0.03],{core:0.45,wind:0.1,up:0.5})}
+    else if(kind==='hedge'){for(let i=-1;i<=1;i++)leaves([i*0.45,0.5,0],[0.34,0.52,0.34],46,0.18,0,[0.045,0.1,0.028],{core:0.3,wind:0.1})}
+    else if(kind==='rose'){stems(6,0.8,0.45);leaves([0,0.65,0],[0.65,0.5,0.65],50,0.22,0,GREEN.broad);flowers([0,0.68,0],[0.66,0.52,0.66],22,0.11,R()<0.5?[0.75,0.04,0.05]:[0.8,0.2,0.3])}
+    else if(kind==='oleander'){stems(7,1.8,0.6);for(let i=0;i<6;i++){const a=i*TAU/6,c=[Math.cos(a)*0.55,ra(1.1,1.8),Math.sin(a)*0.55];leaves(c,[0.45,0.5,0.45],18,0.3,3,[0.06,0.13,0.055]);flowers(c,[0.42,0.45,0.42],6,0.12,[0.85,0.28,0.4])}leaves([0,0.8,0],[0.7,0.7,0.7],30,0.3,3,[0.05,0.11,0.045])}
+    else if(kind==='lavender'){leaves([0,0.2,0],[0.5,0.22,0.5],26,0.17,3,[0.1,0.15,0.1]);for(let i=0;i<34;i++){const a=R()*TAU,q=Math.sqrt(R())*0.55,x=Math.cos(a)*q,z=Math.sin(a)*q,h=0.62-q*0.35+ra(-0.06,0.08);card([x,h-0.18,z],[Math.cos(a),0.1,Math.sin(a)],0.05,0.2,5,[0,1,0],[0.09,0.14,0.08],0.5);card([x*1.12,h+0.06,z*1.12],[Math.cos(a*3),0.1,Math.sin(a*3)],0.045,0.11,6,[x,1,z],[0.34,0.13,0.62],0.5)}}
+    else if(kind==='lilac'){stems(6,1.9,0.65);leaves([0,1.45,0],[0.95,0.85,0.95],85,0.3,0,[0.07,0.135,0.04]);leaves([0,0.6,0],[0.7,0.45,0.7],26,0.28,0,[0.05,0.1,0.03]);flowers([0,1.5,0],[0.98,0.9,0.98],30,0.17,R()<0.5?[0.45,0.2,0.65]:[0.82,0.8,0.78])}
+    else if(kind==='juniper'){limb([[0,-0.1,0],[0,0.9,0]],0.06,0.02,4,BARK,0.1);for(let i=0;i<80;i++){const t=(i+R())/80,y=0.15+t*1.5,rr=0.55*(1-t*0.8)*ra(0.7,1.3),a=i*2.4,x=Math.cos(a),z=Math.sin(a);card([x*rr*0.8,y,z*rr*0.8],[x+ra(-0.6,0.6),0.3,z+ra(-0.6,0.6)],0.13,0.24,2,[x*0.9,0.5,z*0.9],[0.04,0.09,0.06].map(v=>v*(0.8+t*0.6)),0.15+t*0.2,ra(-0.2,0.2))}}
+    else if(kind==='laurel'){stems(5,1.3,0.4);leaves([0,1.05,0],[0.85,1.05,0.85],120,0.27,0,[0.04,0.095,0.03],{core:0.3});leaves([0.45,0.6,0.25],[0.55,0.6,0.55],30,0.25,0,[0.055,0.11,0.032])}
+    else if(kind==='berry'){stems(6,1,0.55);leaves([0,0.8,0],[0.8,0.6,0.8],64,0.24,3,[0.085,0.14,0.05]);flowers([0,0.8,0],[0.78,0.6,0.78],26,0.055,[0.8,0.07,0.02])}
+    else if(kind==='broom'){for(let i=0;i<46;i++){const a=R()*TAU,q=ra(0.15,0.75),x=Math.cos(a)*q,z=Math.sin(a)*q,h=ra(0.6,1.3);card([x*0.6,h*0.55,z*0.6],[Math.cos(a),0.2,Math.sin(a)],0.13,h*0.55,5,[x,1,z],[0.08,0.14,0.035],0.5,ra(-0.2,0.2));if(i%2)card([x,h,z],[x,0.5,z],0.1,0.1,6,[x,1,z],[0.85,0.6,0.03],0.5,R()*6)}}
+    else{for(let i=0;i<30;i++){const a=R()*TAU,x=ra(-0.3,0.3),z=ra(-0.3,0.3),h=ra(0.45,0.75);card([x,h*0.85,z],[Math.cos(a),0.2,Math.sin(a)],ra(0.18,0.3),h,5,[0,0.7,0.4],[0.14,0.17,0.06].map(v=>v*ra(0.8,1.25)),0.65,ra(-0.2,0.2))}
+      for(let i=0;i<9;i++){const x=ra(-0.4,0.4),z=ra(-0.4,0.4),h=ra(1.4,1.9);limb([[x*0.3,0.2,z*0.3],[x,h,z]],0.008,0.004,3,[0.2,0.18,0.09],0.6);card([x,h+0.14,z],[R()-0.5,0.1,R()-0.5],0.07,0.22,5,[0,1,0],[0.62,0.55,0.4],0.75,3.14)}}
+  });
 }
 // lake reeds about 1.6 m, with their brown heads
 export function reedGeometry(){

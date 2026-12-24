@@ -168,6 +168,17 @@ Lanterns have pull-down shades: `shade` 0..1 lowers the shade and dims that ligh
 Eclipse moves the calendar to the 16th of the next winter month whose eclipse is seen by day; Midday after it is the 16th of the next summer month.
 A party shares the step count, so everyone has the same date and hour. There are no stars: the system sits behind a black veil.
 
+Gado and Kalon are drawn by one enlargement at every hour (`drawnSizes` in `hours.js`, about 2.5x; a low sun swells and Kalon with it), so Kalon
+always stands about 1.6 times as wide. In the dark hour it covers Gado wholly: a dark ember disc, a thin uneven red ring, and Gado's pale corona
+about the sun behind it. Under the floating date stands `quarterLine` (`agravosk-system.js`), and the eclipse of mid Son is named the Wedan Eclipse.
+
+## Sitting (`sit.js`)
+
+Benches (plan, gardens, the statue's ring), curio stools, and the stools, benches, settles, booths and chairs of stores and open homes.
+Press by one looked at to sit (the room's `press` action), press or move to get up. The eye sits 1.15 m over the floor. A new kind of outdoor
+seat can be a plan prop `{kind:'seat',x,y,z,yaw,h}`. Claims are sent to the party as `seat` room events; others are shown crouched on the seat.
+`node tools/aritor_sit_test.mjs`.
+
 ## The visit
 
 The room is `aritor` (`src/door-rooms/aritor.js`, the marble door with three rings; in the world it is the Door Between). `loads:true`,

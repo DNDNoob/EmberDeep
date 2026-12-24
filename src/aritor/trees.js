@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {TREE,TREE_KINDS} from './plan.js';
-import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant} from '../assets/aritor-plants.js';
+import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant,TALL_KINDS} from '../assets/aritor-plants.js';
 import {createGreenery} from './greenery.js';
 import {WORLD,PALETTE} from './config.js';
 import {hash2,valueNoise2} from '../lib/rng.js';
@@ -146,10 +146,11 @@ export function createTrees({P,materials,quality='high'}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='trees';group.matrixAutoUpdate=shadowGroup.matrixAutoUpdate=false;
   // the plan's trees as records: x,y,z,scale, yaw,tint,stretch,kind, then the mesh they use
   const T=withPlanted(P),count=T.length/TREE,D=new Float32Array(count*8),V=new Uint8Array(count);
-  const VAR={broad:2,pine:2,cypress:1,olive:1,bush:2},base=[];let nv=0;for(const k of TREE_KINDS){base.push(nv);nv+=VAR[k]}
+  const VAR={broad:2,pine:2,cypress:1,olive:1,bush:2},base=[];let nv=0;for(const k of TREE_KINDS){VAR[k]??=1;base.push(nv);nv+=VAR[k]}
+  const tall=TREE_KINDS.map(k=>TALL_KINDS.includes(k));
   const HC=64,hash=new Map(),hkey=(i,j)=>i*4096+j;
   for(let i=0;i<count;i++){
-    const o=i*TREE,k=T[i*TREE+4],s=T[o+5],h=hash2(i,17);D.set([T[o],T[o+1]-0.05,T[o+2],T[o+3],s*TAU,hash2(i,5),0.85+0.3*hash2(i,9),k],i*8);
+    const o=i*TREE,k=T[i*TREE+4],s=T[o+5],h=hash2(i,17);D.set([T[o],T[o+1]-0.05,T[o+2],T[o+3],s*TAU,hash2(i,5),tall[k]?0.92+0.16*hash2(i,9):0.85+0.3*hash2(i,9),tall[k]?0:k],i*8);
     V[i]=base[k]+(VAR[TREE_KINDS[k]]>1?(h<0.5?0:1):0);
     const key=hkey(Math.floor(T[o]/HC),Math.floor(T[o+2]/HC));if(!hash.has(key))hash.set(key,[]);hash.get(key).push(i);
   }
@@ -158,12 +159,15 @@ export function createTrees({P,materials,quality='high'}){
     setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
     nearB.push(batch(g0,mat,700,group));shadowB.push(batch(g1,depth,900,shadowGroup));midB.push(batch(g1,mat,3500,group));
   }
+  // the tall ones keep their shape to the far side of the city: a mesh of their own for each kind, all of them in one draw
+  const farTall=TREE_KINDS.map((k,i)=>{if(!tall[i])return null;const g=treeGeometry(k,0,2);geos.push(g);let n=0;for(let t=0;t<count;t++)if(T[t*TREE+4]===i)n++;return batch(g,mat,Math.max(1,n),group)});
+  const tallList=[];for(let i=0;i<count;i++)if(tall[T[i*TREE+4]])tallList.push(i);
   // ferns and wildflowers are the island's own; the grass is greenery.js's
   const small=[islandPlant('fern',{lod:1}),smallGeometry(1),islandPlant('wild',{seed:4})].map((g,k)=>{geos.push(g);return batch(g,mat,[500,600,120][k],group)});
   const green=createGreenery({P,K,group,shadowGroup,quality});
   // the rest of the city: one draw per tile, over the whole plan
   const far=farGeometry(),TS=1280,tiles=new Map();geos.push(far);
-  for(let i=0;i<count;i++){const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
+  for(let i=0;i<count;i++){if(tall[T[i*TREE+4]])continue;const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
   for(const list of tiles.values()){
     list.sort((a,b)=>hash2(a,3)-hash2(b,3));
     const g=new THREE.InstancedBufferGeometry();for(const k in far.attributes)g.setAttribute(k,far.attributes[k]);g.setIndex(far.index);
@@ -206,6 +210,9 @@ export function createTrees({P,materials,quality='high'}){
     for(const t of nearList)shadowB[V[t]].push(D,t*8);
     for(const t of midList)if(Math.hypot(D[t*8]-cx,D[t*8+2]-cz)<Q.near+45)shadowB[V[t]].push(D,t*8);
     for(const B of shadowB)B.end();
+    for(const B of farTall)if(B)B.n=0;
+    for(const t of tallList){const d=Math.hypot(D[t*8]-cx,D[t*8+2]-cz);if(d>=Q.mid&&d<2400)farTall[T[t*TREE+4]].push(D,t*8)}
+    for(const B of farTall)B?.end();
     under=[];
     for(const [size,R] of [[4,Q.under],[0.85,Q.grass*0.8]])for(let i=Math.floor((cx-R)/size);i<=(cx+R)/size;i++)for(let j=Math.floor((cz-R)/size);j<=(cz+R)/size;j++)grow(i,j,size,under,cx,cz);
   };
@@ -217,7 +224,7 @@ export function createTrees({P,materials,quality='high'}){
     if(cam){pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm)}
     const seen=(x,y,z,r)=>!cam||(sp.center.set(x,y,z),sp.radius=r,fr.intersectsSphere(sp));
     for(const B of nearB)B.n=0;for(const B of midB)B.n=0;for(const B of small)B.n=0;
-    for(const [list,batches] of [[nearList,nearB],[midList,midB]])for(const t of list){const o=t*8,s=D[o+3];if(seen(D[o],D[o+1]+5*s,D[o+2],7*s))batches[V[t]].push(D,o)}
+    for(const [list,batches] of [[nearList,nearB],[midList,midB]])for(const t of list){const o=t*8,s=D[o+3];const big=tall[T[t*TREE+4]];if(seen(D[o],D[o+1]+(big?9:5)*s,D[o+2],(big?13:7)*s))batches[V[t]].push(D,o)}
     for(const u of under)if(seen(u[0],u[1]+0.6,u[2],2)){rec.set(u);small[u[8]].push(rec,0)}
     stats.tris=0;stats.near=stats.mid=stats.under=0;
     for(const [batches,key] of [[nearB,'near'],[midB,'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
