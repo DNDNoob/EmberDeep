@@ -50,6 +50,7 @@ import {metalDragon} from './metal-dragon.js';
 import {adaptPose} from '../lib/anim.js';
 import {storeModel} from './aritor-interiors.js';
 import {houseInside} from './aritor-homes.js';
+import {housewaresModel} from './aritor-housewares.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -275,6 +276,7 @@ export const ASSETS = {
   'aritor-event': {group: 'prop', build: ({kind = 'ball'} = {}) => adaptPose(aritorMesh(EVENT_MODELS[kind]()), () => {}), note: 'the small things of Aritor\'s street events (kind: ball, loaf, gobum, purse, bread, wheel, lamp, pole, firebowl, table, coin)'},
   // Aritor's walk-in shop or tavern (aritor-interiors.js): front faces -z
   'aritor-house-inside': {group: 'prop', build: ({style=0, district=0} = {}) => adaptPose(aritorMesh(houseInside({style, district})), () => {}), note: 'Aritor ordinary house ground floor: room, windows, furniture (aritor/homes.js picks the floor plan)'},
+  'aritor-housewares': {group: 'prop', build: ({seed=3} = {}) => adaptPose(housewaresModel({seed}), () => {}), note: 'the small things of Aritor households, all in rows: crockery, food, candles, books, linen, baskets, tools, toys, plants, wall hangings, rugs'},
   'aritor-store': {group: 'prop', build: ({trade='baker', kind='shop'} = {}) => adaptPose(storeModel({trade, kind}), () => {}), note: 'Aritor ground-floor shop (trade: baker, books, smith, ...) or tavern (kind) with front, sign, interior and furniture'},
   // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},

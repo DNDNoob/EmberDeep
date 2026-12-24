@@ -22,6 +22,8 @@ Outside the square everything is lake or backdrop.
 | `plan-worker.js`, `plan-load.js` | Runs the plan in a worker (inlined by `build.mjs`), or in slices on the page |
 | `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
 | `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
+| `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
@@ -76,18 +78,38 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 `src/assets/aritor-interiors.js` builds them: `storeGround(kit,store)` (front, sign, walls, floor, ceiling; merged into the house chunk) and
 `storeFurniture` (streamed by `interiors.js` within 45 m, in slices). Indoor faces carry `mt.w = 2*room + shade`: `material.js` lights them
 with daylight through the shadow maps and only their own room's lamps (`uRoomLamp`), with no street glow or haze, so nothing leaks through a
-wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and out again.
+wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and every room.
+
+A store is not one hall: `p.rooms` (front at most 8 x 7 m in a shop, 10 x 9 in a tavern; workroom or kitchen behind; office, bed corner or snug
+beside; storeroom or barrels behind that) joined by `p.doors` in real inner walls; `storeBlocks(p)` is everything else, solid. Front openings
+exist only where a room is behind them (`p.blind` is shuttered). Items are placed by `stores.js` so that the ways between doors stay clear:
+`{k,x,z,L,D,yaw,side,solid}`, drawn in their own frame by `DRAW[k]` in `aritor-interiors.js`. `p.arr` (0-2) is the arrangement; a tavern's wall
+pieces come from its sign's picture (`tavernTheme`). A spot may carry `carry` (the barmaid's tray).
 
 ## Homes: the ordinary houses one walks into
 
 Every other lot whose ground allows it (about 96%) can be entered; its door stays in the street picture, shut. `homes.js` (pure) holds
 `frontOf(lot)` (the bays the facade draws, shared with `houses.js`), the cheap per-lot test `homeOf` (floor above the land inside, a step of
-at most 1.05 m from the street, 2.5 m of headroom), ten floor plans as data (`LAYOUTS`, chosen by style and district, stretched to the lot
-and varied by seed) and `homePhysics`. `home-stream.js` builds a house (`assets/aritor-homes.js`) within 40 m of its door, a slice a frame,
+at most 1.05 m from the street, 2.5 m of headroom), ten layouts as data (`LAYOUTS`, chosen by style and district) and `homePhysics`. A layout takes a footprint of its
+lot (the rest stays the neighbor's, solid) and cuts it into two to five rooms with inner walls and doorways (open, curtained, or with a
+door standing open). `ROOMS` says what stands in each kind of room and who is at it; `householdFor` picks who lives there and `BRINGS`
+what they add. A piece with a solid is only placed if every doorway of its room can still be reached. Small things (crockery, food, linen,
+tools, toys, wall hangings) are `assets/aritor-housewares.js`: `thing(B,name,R,x,y,z,s,yaw)` on the brush of `aritor-interiors.js`.
+Residents are lifelike people: acts `lie` (asleep, the cover is drawn in the night mesh), `floor` and `knit` are in `person-acts.js`. `home-stream.js` builds a house (`assets/aritor-homes.js`) within 40 m of its door, a slice a frame,
 then swaps the lot's one solid box (`P.lotSolid`) for its walls in one step, and drops it past 70 m, never while you are inside. A door
 swings open as you walk up: the merged house's leaves (marked `fc.x<0`) are hidden through `uGone` and two hung leaves are drawn instead,
 so the near chunk is never rebuilt. Rooms are drawn, lit and lived in only while the door is open or you are inside. Windows indoors are
 `GLASS` with `mt.y<0`. Upstairs is a shut door. `node tools/aritor_homes_test.mjs`.
+
+## Indoor light (material.js, roomlight.js)
+
+- **Room ids.** A building has a base id 1..8 (`roomId`/`homeRoom`; 5..8 taverns): builders mark faces `mt.w = 2*base + shade` and lamps
+  `w = base*16 + strength` (strength below 8). Inner room k of `rooms` is id `base+8*k`; `roomlight.js` and the shader work it out from
+  where a lamp or a face is. A lamp lights only its own inner room, so give every inner room a lamp.
+- **Room boxes.** `storePlan(s).rooms` / `homePlan(h).rooms` = `[{x0,x1,z0,z1,h}]` in the building's frame, index k, `h` the ceiling
+  (optional). The corners, the floor edge and the ceiling edge are shaded from these; without them the whole footprint is one room.
+- Windows and the door of the front (k = 0) give the daylight: sun patches, sky fill and shafts. Furniture in `items` with a footprint
+  gets a contact shadow on the floor, people too. Nothing else is needed from the builders.
 
 ## Signs, notice boards, curiosities
 

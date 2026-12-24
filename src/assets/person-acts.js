@@ -40,6 +40,10 @@ export const PERSON_ACTS={
   sack:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.0,2.05,0.42,-0.25);A.lean(0.1)}},
   bread:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,1.4,0.04,-0.35)}},
   stick:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.28,0.55,0.12);A.lean(0.2);A.head(-0.1,0,0)}},
+  // at home: asleep on a bed (its cover is drawn over them), a child at play on the floor, needles going by the fire
+  lie:{span:8,n:16,pose(t,A){A.lie(0.55+Math.sin(t*TAU/4)*0.006);for(const s of [1,-1]){A.arm(s,0.08,0.3,0.12);A.leg(s,0.02,0.05,0.03)}A.head(0.1,0.3,0)}},
+  floor:{span:6,n:24,pose(t,A){const u=Math.sin(t*TAU/3),v=Math.sin(t*TAU/2);A.sit(0.02);A.lean(0.22+u*0.06,v*0.15);A.arm(1,0.55+u*0.3,0.7-v*0.3,0.1,-0.2);A.arm(-1,0.6-u*0.25,0.8+v*0.3,0.1,-0.2);A.head(0.36,v*0.2,0)}},
+  knit:{span:8,n:32,pose(t,A){const u=Math.sin(t*TAU*1.5)*0.07;A.sit(0.47);A.arm(1,0.32+u,1.5,0.02,-0.5);A.arm(-1,0.32-u,1.5+u,0.02,-0.5);A.head(0.32,Math.sin(t*TAU/8)*0.12,0)}},
   // seated
   sit:{span:8,n:24,pose(t,A){A.sit(0.47);for(const s of [1,-1])A.arm(s,0.34,0.8,0.02,-0.12)}},
   bench:{span:8,n:24,pose(t,A){PERSON_ACTS.sit.pose(t,A);A.sit(0.56)}},   // a street bench stands higher than a tavern's
@@ -90,6 +94,8 @@ export function createActor(rig,hips,skirt=false){
     },
     kneel(){if(skirt)return sink(H-0.45);leg(1,1.45,1.45,0.14);leg(-1,0.08,1.66);sink(H-(T+0.09))},
   };
+  // flat on the back, head behind where they stood, the hips at height y
+  A.lie=y=>{set('pelvis',-Math.PI/2);sink(H-y)};
   A.hop=h=>{hips.position.y+=h*w};
   return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);act.pose(t,A)};
 }

@@ -26,6 +26,7 @@ const stride=info=>6.6*info.pace;
 const ACTS=[['stand',24,17,0,'idle'],['sit',4,3.6,0,'sit'],['talk',32,3.7,0,'talk'],['turn',13,0,0,'turn'],['run',12,0,1,'run'],['hammer',24,1.6,0,'hammer'],['sweep',16,2.62,0,'sweep'],
   ['draw',16,3.31,0,'draw'],['drink',32,7,0,'drink'],['perform',16,1.57,0,'perform'],['watch',32,8,0,'watch'],['load',20,4.19,0,'load'],['mend',12,1.96,0,'mend'],['read',12,15.7,0,'read'],
   ['lean',12,9,0,'lean'],['pray',16,11.4,0,'pray'],['keep',24,7.85,0,'keep'],['browse',24,10.5,0,'browse'],['guard',32,18,0,'guard']];
+const HOME_ACTS=new Set(['lie','floor','knit']);   // only the lifelike people have these
 const PERIOD=Object.fromEntries(ACTS.map(a=>[a[0],a[2]])),FRAMES=Object.fromEntries(ACTS.map(a=>[a[0],a[1]]));
 const walkClip=(name,n,state)=>[name,n,(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i),1,state];
 const CITIZEN=[walkClip('walk',20,'walk'),walkClip('lookL',16,'lookL'),walkClip('lookR',16,'lookR'),
@@ -318,11 +319,15 @@ export function createLife({P,materials,light,quality='high',full}){
   /* ---------- people who stay put: at their work, at stalls and tables, on benches, at their posts ---------- */
   const fixed=[],players=[];let fixedAt=[1e9,1e9],gathered=-1,known=new Map();   // known: the lifelike person at each place, so a new gathering changes nobody
   function gather(eye){
+    const kept=new Map();if(hour===gathered)for(const o of fixed)kept.set(o.key,o);
     fixed.length=0;goals.length=0;players.length=0;fixedAt=[eye.x,eye.z];gathered=hour;
     const before=known;known=new Map();
-    const add=(x,z,y,yaw,clip,who,seed)=>{const o={x,z,y,yaw,clip,who,seed,id:idAt(x,z),scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1,folk:null};
+    const add=(x,z,y,yaw,clip,who,seed)=>{
+      const at_=x.toFixed(1)+','+z.toFixed(1)+','+seed,was=kept.get(at_);
+      if(was){was.d=Math.hypot(was.x-eye.x,was.z-eye.z);if(was.folk)known.set(was.who+':'+x.toFixed(1)+','+z.toFixed(1),was.folk);fixed.push(was);return was}
+      const o={x,z,y,yaw,clip,who,seed,id:idAt(x,z),scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1,folk:null};
       if(LIFELIKE[CITIZEN_ROLES[who]]){const key=who+':'+x.toFixed(1)+','+z.toFixed(1);o.folk=before.get(key)||folkOf(who,(seed*5.3+(Math.abs(x*0.31+z*0.17))%1)%1);known.set(key,o.folk)}
-      fixed.push(o);return o};
+      o.key=at_;fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
@@ -351,19 +356,20 @@ export function createLife({P,materials,light,quality='high',full}){
     if(act==='guard'||act==='royal'){add(p.x,p.z,p.y??ground(p.x,p.z),p.yaw,'guard',act==='royal'?KIND.royal:night()&&roll<0.5?KIND.lampguard:KIND.guard,p.seed).post=true;return}
     let chance=BUSY[act]?.[hour]??0.5;
     // at home: about by day, asleep (assets/aritor-homes.js) or up by the fire at night
-    if(p.home)chance=night()?(act==='sit'?0.3:0):0.9;
+    if(p.home)chance=act==='lie'?(night()?1:0):night()?(act==='sit'||act==='knit'?0.3:0):0.9;
     // shops keep a lamp and their keeper after dark, taverns are full; stalls close
     if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
     // somebody with a name of their own (people/seats.js) is always at their place by day
     if(p.named&&!night())chance=1;
     if(act==='perform'&&tav&&(store.seed*7.3)%1>0.75)return;
     if(roll>=chance)return;
-    if(act==='play'){for(let i=0,n=2+(p.seed*5|0)%2;i<n;i++){const k=add(p.x,p.z,ground(p.x,p.z),0,'run',KIND[(p.seed*13+i)%2<1?'boy':'girl'],(p.seed+i*0.31)%1);k.id=idAt(p.x,p.z)+'#'+i;k.play={x:p.x,z:p.z,a:i*1.3+p.seed*9,r:1.3+0.5*((p.seed*3+i*0.4)%1)};players.push(k)}return}
+    if(act==='play'){for(let i=0,n=2+(p.seed*5|0)%2;i<n;i++){const k=add(p.x,p.z,ground(p.x,p.z),0,'run',KIND[(p.seed*13+i)%2<1?'boy':'girl'],(p.seed+i*0.31)%1);k.id=idAt(p.x,p.z)+'#'+i;k.play||={x:p.x,z:p.z,a:i*1.3+p.seed*9,r:1.3+0.5*((p.seed*3+i*0.4)%1)};players.push(k)}return}
     const who=p.who&&KIND[p.who]!==undefined?KIND[p.who]:act==='keep'?(tav?KIND.keeper:store?.trade==='smith'?KIND.smith:oneOf('keeper','townsman','vendor','townswoman'))
       :act==='hammer'?KIND.smith:act==='draw'?oneOf('waterbearer','townswoman','farmhand','servant'):act==='sweep'?oneOf('townswoman','servant','keeper'):act==='perform'?KIND.bard
       :act==='load'?oneOf('porter','porter','sailor'):act==='mend'?KIND.sailor:act==='read'?KIND.scholar:act==='pray'&&roll<0.2?KIND.priest:whoAt(p.x,p.z);
-    const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]?act:'stand',who===KIND.boy||who===KIND.girl?KIND.townsman:who,p.seed);
+    const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]||p.home&&HOME_ACTS.has(act)?act:'stand',!p.home&&(who===KIND.boy||who===KIND.girl)?KIND.townsman:who,p.seed);
     if(act==='drink'){o.scale=1}
+    if(p.carry)o.arms=p.carry;   // a barmaid's tray of mugs (stores.js)
   }
   // children at chase round their patch
   function play(o,dt){
@@ -535,13 +541,15 @@ export function createLife({P,materials,light,quality='high',full}){
     const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
     let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
-    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP)return;
+    const gate=W?.indoor;
+    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP||gate&&!gate.person(x,y,z))return;
       if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
       if(lifelike&&o.folk){const q=o.folk,walking=clip==='walk'||clip==='lookL'||clip==='lookR';
         q.x=x;q.y=y;q.z=z;q.yaw=yaw;q.walk=walking?o.speed:0;q.talk=clip==='talk'?1:0;q.act=walking||clip==='talk'||clip==='stand'?null:o.bench?'bench':clip;q.at=t+(o.seed??o.tint)*40;
         // an actor's kick or throw starts when the event asks for it
         if(o.remove){q.carry=o.held||o.arms;if(o.was!==clip){o.was=clip;o.since=t}q.at=o.at??(clip==='run'||clip==='skip'?o.far/(clip==='run'?1.3:1.1):t-o.since)}
         folk.push(q);people++;return}
+      if(HOME_ACTS.has(clip)){if(clip==='lie')return;clip='sit'}
       if(!FRAMES[clip]&&clip!=='walk'&&clip!=='lookL'&&clip!=='lookR')clip=clip==='skip'?'run':'stand';
       const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
       if(d<NEAR*NEAR&&near0<NEARCAP){b=batches['near'+o.who];if(b&&b.n>=b.cap)b=null}
@@ -580,7 +588,7 @@ export function createLife({P,materials,light,quality='high',full}){
       if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}
       if(b.on&&Math.hypot(b.x-eye.x,b.z-eye.z)>BR*1.15)b.on=false;
       if(!b.on){spawnBeast(b,eye,first);if(!b.on)continue}else drive(b,dt,eye);
-      if(!b.on)continue;const d=Math.hypot(b.x-eye.x,b.z-eye.z),lod=d<28&&batches.bruskav0.n<batches.bruskav0.cap?'bruskav0':'bruskav1';
+      if(!b.on||gate&&!gate.person(b.x,b.y,b.z))continue;const d=Math.hypot(b.x-eye.x,b.z-eye.z),lod=d<28&&batches.bruskav0.n<batches.bruskav0.cap?'bruskav0':'bruskav1';
       put(batches[lod],b.x,b.y,b.z,b.yaw,b.moving?'walk':'stand',b.f,1,b.tint);
       put(batches[b.carriage?'carriage':'cart'],b.cx,b.cy,b.cz,b.cyaw,null,0,1,b.tint)}
     // padayipms, out mostly after dark
@@ -589,13 +597,13 @@ export function createLife({P,materials,light,quality='high',full}){
       if(i>=out){p.on=false;continue}
       if(p.on&&Math.hypot(p.x-eye.x,p.z-eye.z)>65)p.on=false;
       if(!p.on){if(perches.length)spawnPady(p,eye,first);if(!p.on)continue}
-      hop(p,dt);const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
+      hop(p,dt);if(gate&&!gate.person(p.x,p.y,p.z))continue;const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
       put(batches[lod],p.x,p.y,p.z,p.yaw,p.glide>0?'glide':'sit',p.f,1,0)}
     let tideTries=first?600:4;
     for(const c of tides){
       if(c.on&&(Math.hypot(c.x-eye.x,c.z-eye.z)>40||Math.abs(c.y-level-0.1)>0.5))c.on=false;
       if(!c.on){while(tideTries>0&&!c.on){tideTries--;spawnTide(c,eye,level,first)}if(!c.on)continue}
-      scuttle(c,dt,level,eye);const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
+      scuttle(c,dt,level,eye);if(gate&&!gate.person(c.x,c.y,c.z))continue;const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
       put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
     let draws=lifelike?crowd.stats.draws:0;

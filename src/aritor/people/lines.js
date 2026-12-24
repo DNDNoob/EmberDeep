@@ -46,6 +46,7 @@ const INTRO={
   priest:L('Gado warm you. I\'m {me}, {role}.|I am {me}, {role}. Sit a moment, if you like.|A new face. I\'m {me}.|{me}, {role}. You look as if you have walked far.'),
   scholar:L('Oh. Hello. I\'m {me}, {role}.|{me}, {role}. Forgive me, I was miles away.|I am {me}. I do not believe we have met.|My name is {me}. Yours can wait until I have somewhere to write it.'),
   sercie:L('I\'m {me}, {role}. You caught me resting.|{me}, {role}. Forgive me, it was a long walk in.|I am {me}, {role}. Yes, the blue robe gives it away.'),
+  worker:L('Good day. I\'m {me}, {role}.|{me}, {role}. Mind where you step.|Haven\'t seen you before. I\'m {me}.|I\'m {me}. {role}, most days.'),
   plain:L('Good day. I\'m {me}, {role}.|I\'m {me}. {role}, if you need one.|Haven\'t seen you before. I\'m {me}.|{me}\'s my name. Looking or buying?'),
 };
 const HELLO={
@@ -87,7 +88,7 @@ export function greeting(p,ctx={}){
   const first=ctx.met!==true&&!(+ctx.met>1),band=bandOf(ctx);
   // somebody they have never spoken to but have every reason to fear or turn away does not introduce themselves
   if(first&&(band==='plain'||band==='warm'||band==='dear'||band==='watched')){
-    const intro=fill(pick(INTRO[voiceOf(p)],ctx),p,ctx);
+    const intro=fill(pick(INTRO[p?.kind==='worker'?'worker':voiceOf(p)],ctx),p,ctx);
     return band==='dear'&&ctx.name?intro+' I\'ve heard good things.':intro;
   }
   return from(HELLO,p,ctx);
