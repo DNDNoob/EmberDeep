@@ -8543,6 +8543,7 @@ addEventListener('keydown',e=>{
   if((e.code==='Tab'||e.target?.closest?.('#doorPartyActions,#doorPartyJoin')&&['Enter','NumpadEnter','Space'].includes(e.code))&&doorLocalReady()&&doorInvites.size)return;
   if(actionPressed('camera',e,state)){
     if(state==='title'&&hub.intro?.toggleCamera())return;
+    const own=state==='room'&&ROOMS.state()?.cycleView?.();if(own){say(own,1.4);return}
     setCameraView(nextCameraView(cameraView));
     say(CAMERA_VIEWS[cameraView],1.4);
     return;

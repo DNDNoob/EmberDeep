@@ -158,6 +158,7 @@ the sunset, and leaves by walking back through it. The line in `FOREWORD` shows 
   the way you came is always open. The jambs, dial, statue and boulders get colliders here.
 - **The dial:** its count of steps is the party's hour (`hostEvent`, kept in `room.shared` for late comers). It only goes forward.
 - **Achievement** `aritorRing`: every 50 m stretch of Gado's Thoroughfare visited on foot, within the road, in one visit.
+- **Metal dragon:** see the end of this page.
 - **Sound:** `aritor-*` soundscapes in `src/ambience.js`, `aritor*` one-shots in `src/sfx/rooms.js`.
 
 Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half alone, a few seconds; the browser half needs a built `index.html`).
@@ -189,6 +190,28 @@ one event through the room's messages (`kind:'ev'`; the host keeps the last in `
 and where things stand according to whoever acted last. What the player does in one is a deed (`onDeed`, third person with `{name}`), and each
 start is news for the neighbors (`onStart`). The ball game always has the same two children, and the spilled cart the same carter. `curios.js` works the
 gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.
+
+## The metal dragon
+
+One flying machine, hidden in a clearing of the woods west of the path from the beach (`P.den` in `plan.js`: the spot, its trees, a half grown-over
+trail). Walk up to it to climb on; it stays wherever it is set down, and a new visit finds it back in the woods.
+
+- **`src/flight.js`** is flying for any room: a profile of numbers (`METAL_DRAGON`: speeds, turning, climb, a ceiling of a thousand feet) and an
+  `air` of four questions about the world. Another flier is another profile, another room another `air`. No three.js, no DOM.
+- **`src/aritor/air.js`** is the city as that `air`: how high everything stands (houses from their lots, the great buildings read off their own
+  models), where it is level enough to set down on ground or roof, how a rider stands beside it, walking about on a roof (never off its edge).
+  `prepare()` is stepped behind the loading screen. Under a bridge or an arch is not somewhere to fly.
+- **`src/aritor/dragon-ride.js`** is getting on and off, the camera from behind (`S.placeCamera`, asked by `rooms.js`; the camera key swaps it for
+  the saddle through `S.cycleView`), sounds, drawing, and the party.
+- **`src/assets/metal-dragon.js`** is the model (`dragonParts`, `dragonPose`).
+- **Rules:** forward goes where the rider looks, back brakes, nothing held comes to a hover. Use lands at the nearest good spot, and any push of the
+  stick takes over again. No landing on water, on boats or beyond the West Wall. Low things are hopped over and walls slid along, so there is no
+  crash. The lake wind turns it back `EDGE` meters past the city's square. A dragon left on a roof with nobody near goes back to the woods.
+- **Party:** one dragon, one rider. Room event kind `'dragon'` (`on`, `at`, `off`; the host answers a second rider `no`), kept in
+  `room.shared.dragon`; everyone else works out where it is from the rider's own pose.
+- The picture's temporal smoothing follows it (`post.follow` in `src/island/post.js`), or it would smear at speed.
+
+`node tools/aritor_flight_test.mjs` finds it, flies it at random over the town, lands it, walks a roof and plays the party's two sides.
 
 ## Gossip and reputation (`src/aritor/people/`)
 

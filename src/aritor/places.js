@@ -447,12 +447,14 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     const meshes=parts.map(q=>{const m=new THREE.Mesh(q.geometry,materials.solid);m.matrixAutoUpdate=false;g.add(m);return m});group.add(g);return beasts[i]={parts,g,meshes,mats:[]};
   }
   const bm=new THREE.Matrix4(),bq=new THREE.Quaternion(),bp=new THREE.Vector3(),one=new THREE.Vector3(1,1,1),eu=new THREE.Euler();
+  const sailing=[],HULL=[[12.5,22.5],[9,17],[8,3.6],[3.8,6.4],[9.5,14]];   // by kind: half its length, its masthead
   function sail(t,eye,tide,budget){
-    const team=[];
+    const team=[];sailing.length=0;
     for(const b of boats){
       let x=b.x,z=b.z,yaw=b.yaw;
       if(b.route){const s=b.s+b.speed*t;const a=along(b,s+9),ax=a.x,az=a.z,c=along(b,s-9),dx=ax-c.x,dz=az-c.z;const m=along(b,s);x=m.x;z=m.z;yaw=Math.atan2(-dx,-dz)}
-      const d=Math.hypot(x-eye.x,z-eye.z),far=5200,lod=d>far?-1:d<220*detail?0:d<900*detail?1:2;
+      const d=Math.hypot(x-eye.x,z-eye.z),far=5200;if(d<260)sailing.push({x,z,r:HULL[b.kind][0],top:tide+HULL[b.kind][1]});
+      const lod=d>far?-1:d<220*detail?0:d<900*detail?1:2;
       if(lod!==b.lod){
         // a level not built yet waits its turn: one a frame
         const key=`boat${b.kind}.${lod}.${b.harness?1:0}`;
@@ -562,6 +564,8 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
   return {
+    // the boats under way, as something a flier must not go through: where, how wide and how high
+    afloat:()=>sailing,
     group,shadowGroup,items,boats,beasts,stats,door,dial,prepare,update,flush,propsFor,hooks,
     get ready(){return ready},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},

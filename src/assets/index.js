@@ -46,6 +46,7 @@ import * as AG from './aritor-gardens.js';
 import * as AP from './aritor-plants.js';
 import {catalogMesh as aritorMesh} from './aritor-kit.js';
 import {EVENT_MODELS} from './aritor-events.js';
+import {metalDragon} from './metal-dragon.js';
 import {adaptPose} from '../lib/anim.js';
 import {storeModel} from './aritor-interiors.js';
 import {houseInside} from './aritor-homes.js';
@@ -270,6 +271,7 @@ export const ASSETS = {
   'aritor-basodor':    creature(() => lifeModel('basodor'), 'armored lake beast, 5 m body and 14 m of rayed fins, harnessed; undulates'),
   'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/idle/graze'),
   'aritor-citizen':    {group: 'character', build: ({role, seed = 3, lod = 0} = {}) => citizenModel({role, seed, lod}), note: 'Aritor townsfolk, guards and children by role (CITIZEN_ROLES) and seed; pose(t,{speed,state:walk/idle/carry/sit/talk/hammer/sweep/draw/drink/perform/guard/...})'},
+  'metal-dragon': {group:'prop',build:()=>metalDragon(),note:'a flying machine of steel plates and gold, 14 m long and as wide, with railings, a steering column and yellow stones; pose(t,{speed}): 0 stands with folded wings, 1 flies; faces -z (dragonParts, dragonPose for a room of its own)'},
   'aritor-event': {group: 'prop', build: ({kind = 'ball'} = {}) => adaptPose(aritorMesh(EVENT_MODELS[kind]()), () => {}), note: 'the small things of Aritor\'s street events (kind: ball, loaf, gobum, purse, bread, wheel, lamp, pole, firebowl, table, coin)'},
   // Aritor's walk-in shop or tavern (aritor-interiors.js): front faces -z
   'aritor-house-inside': {group: 'prop', build: ({style=0, district=0} = {}) => adaptPose(aritorMesh(houseInside({style, district})), () => {}), note: 'Aritor ordinary house ground floor: room, windows, furniture (aritor/homes.js picks the floor plan)'},

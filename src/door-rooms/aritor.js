@@ -1,6 +1,7 @@
 // Door room: the city of Aritor on Koran Lake, streamed round the player. Its renderer, plan and models live in src/aritor/ (see docs/aritor.md).
 // A shared visit: the Tryst dial's count is the hour for everyone there.
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
+import {validDragon} from '../aritor/dragon-ride.js';
 
 export default {
   id:'aritor',name:'a marble door carved with rings',look:'aritor',fadeIn:1.6,
@@ -16,6 +17,13 @@ export default {
       if(d.op==='start'){if(d.n<=(ev?.n||0))return;room.shared={step:now,...room.shared,ev:{n:d.n,id:d.id,place:d.place,seed:d.seed,s:null}}}
       else if(!ev||d.n!==ev.n||(d.op!=='do'&&d.op!=='sync'))return;
       else if(d.s)room.shared={...room.shared,ev:{...ev,s:d.s}};
+    }
+    // the metal dragon (src/aritor/dragon-ride.js): one rider at a time, and the first to ask has it
+    else if(m.kind==='dragon'){
+      const q=room.shared?.dragon||{by:null,at:null},taken=q.by!==null&&q.by!==id&&room.members.has(q.by);
+      if(d?.op==='on'){if(taken){io.publish('input',{i:m.i,id,kind:'dragon',data:{op:'no',...q},all:true},id);return}room.shared={step:now,...room.shared,dragon:{by:id,at:q.at}}}
+      else if((d?.op==='at'||d?.op==='off')&&q.by===id&&validDragon(d.at))room.shared={step:now,...room.shared,dragon:{by:d.op==='at'?id:null,at:d.at}};
+      else return;
     }else return;
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);
