@@ -35,11 +35,12 @@ export function plate(hex,points,thick=0.02,where){
 
 // one geometry per part per page: a wave of thirty imps is thirty sets of meshes over the same few buffers
 const GEO=new Map();
-/** The mesh for part `key`. paint(b) fills a batch and may return extra tinted geometries (tint, plate) to merge with it. */
-export function part(key,paint,material=skin()){
+/** The mesh for part `key`. paint(b) fills a batch and may return extra tinted geometries (tint, plate) to merge with it; shape is batch()'s
+ *  option for cheaper pipes and ellipsoids. */
+export function part(key,paint,material=skin(),shape){
   let g=GEO.get(key);
   if(!g){
-    const b=batch(material);let painted0=0;
+    const b=batch(material,shape);let painted0=0;
     const count=f=>(...a)=>{painted0++;f(...a)};
     const extra=paint({box:count(b.box),ellipsoid:count(b.ellipsoid),pipe:count(b.pipe),cone:count(b.cone)})||[];
     const all=painted0?[b.mesh().geometry,...extra]:extra;
