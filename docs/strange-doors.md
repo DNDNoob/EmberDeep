@@ -254,6 +254,8 @@ to. A room declares which actions it uses (through `roomInput()` and
   the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
   when you are the one visitor.
 
+- Aritor (`aritor`, see `docs/aritor.md`) is a whole city, streamed round the player, with its own renderer. Ordinary
+  walking and USE only: the door on the beach is the way out, and the dial beside it turns the hour for everyone.
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.
 

@@ -42,42 +42,59 @@ vec3 swell(vec4 s){float o=s.b,sh=smoothstep(0.5,14.0,s.r);return vec3(mix(0.085
 const VS=`${CLIP(HALFN)}
 uniform float uTime;uniform vec3 uCamPos;${NOISE}${SHORE}${WAVES}
 out vec3 vP;out vec2 vQ;out float vC;
-void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vQ=p;vC=c;vec4 s=shoreAt(p);if(any(greaterThan(abs(p),vec2(383.0))))s=vec4(200.0,-46.0,1.0,-300.0);
+void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vQ=p;vC=c;vec4 s=shoreAt(p);
+#ifndef LAKE
+  if(any(greaterThan(abs(p),vec2(383.0))))s=vec4(200.0,-46.0,1.0,-300.0);
+#endif
   vec3 a=swell(s),d=vec3(0.0);
   d+=textureLod(uD0,p/${PATCH[0].toFixed(1)},max(0.0,log2(c/0.68))).xyz*a.x;d+=textureLod(uD1,p/${PATCH[1].toFixed(1)},max(0.0,log2(c/0.16))).xyz*a.y;if(c<0.6)d+=textureLod(uD2,p/${PATCH[2].toFixed(1)},max(0.0,log2(c/0.038))).xyz*a.z;
   if(s.r<60.0)d.y+=breaker(p,s.r,s.b).x;
   float rf=smoothstep(3.0,0.9,-s.g)*smoothstep(-70.0,-92.0,s.a);if(rf>0.0){float k=fract(s.a/-26.0-uTime/9.0+in2(p*0.02)*1.2),x=(k-0.35)*26.0;d.y+=rf*0.75*exp(-pow(x/(x<0.0?3.2:1.6),2.0));}
+  
+#ifdef LAKE
+  d.y+=uTide;
+#endif
   float cur=length(p-uCamPos.xz);vP=vec3(p.x+d.x,d.y-cur*cur/12742000.0,p.y+d.z);gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.0);}`;
 const FS=`${NOISE}${LIGHT}${SHORE}${WAVES}
 uniform float uNight;uniform sampler2D uScene,uDepth,uFoam;uniform mat4 uInvVP,uVP;uniform vec2 uRes;in vec3 vP;in vec2 vQ;in float vC;
 vec3 worldAt(vec2 uv,float z){vec4 q=uInvVP*vec4(vec3(uv,z)*2.0-1.0,1.0);return q.xyz/q.w;}
-const vec3 ABS=vec3(0.62,0.070,0.044);
+#ifdef LAKE
+uniform vec3 uAbs,uShallow,uDeep;
+#define ABS uAbs
+#define LEVEL(y) ((y)-uTide)
+#else
+const vec3 ABS=vec3(0.62,0.070,0.044),uShallow=vec3(0.0,0.112,0.122),uDeep=vec3(0.002,0.034,0.070);
+#define LEVEL(y) (y)
+#endif
 void main(){
-  vec2 q=vQ,uv=gl_FragCoord.xy/uRes;vec4 s=shoreAt(q);if(any(greaterThan(abs(q),vec2(383.0))))s=vec4(200.0,-46.0,1.0,-300.0);
+  vec2 q=vQ,uv=gl_FragCoord.xy/uRes;vec4 s=shoreAt(q);
+#ifndef LAKE
+  if(any(greaterThan(abs(q),vec2(383.0))))s=vec4(200.0,-46.0,1.0,-300.0);
+#endif
   vec3 toV=uCamPos-vP;float dist=length(toV);vec3 V=toV/dist,a=swell(s);
   vec4 s0=texture(uS0,q/${PATCH[0].toFixed(1)}),s1=texture(uS1,q/${PATCH[1].toFixed(1)}),s2=texture(uS2,q/${PATCH[2].toFixed(1)});
   vec2 sl=s0.xy*a.x+s1.xy*a.y+s2.xy*a.z*1.1;
   // what the mipmaps averaged away comes back as roughness
   float var=max(s0.w-dot(s0.xy,s0.xy),0.0)*a.x*a.x+max(s1.w-dot(s1.xy,s1.xy),0.0)*a.y*a.y+max(s2.w-dot(s2.xy,s2.xy),0.0)*a.z*a.z;
   vec3 br=vec3(0.0);
-  if(s.r<60.0){const float e=0.22;br=breaker(q,s.r,s.b);vec2 gx=vec2(shoreAt(q+vec2(1.5,0.0)).r-s.r,shoreAt(q+vec2(0.0,1.5)).r-s.r)/1.5;float hx=breaker(q+vec2(e,0.0),s.r+gx.x*e,s.b).x,hz=breaker(q+vec2(0.0,e),s.r+gx.y*e,s.b).x;sl+=vec2(hx-br.x,hz-br.x)/e;sl*=mix(1.0,smoothstep(-0.02,0.35,vP.y-s.g),0.85);}
+  if(s.r<60.0){const float e=0.22;br=breaker(q,s.r,s.b);vec2 gx=vec2(shoreAt(q+vec2(1.5,0.0)).r-s.r,shoreAt(q+vec2(0.0,1.5)).r-s.r)/1.5;float hx=breaker(q+vec2(e,0.0),s.r+gx.x*e,s.b).x,hz=breaker(q+vec2(0.0,e),s.r+gx.y*e,s.b).x;sl+=vec2(hx-br.x,hz-br.x)/e;sl*=mix(1.0,smoothstep(-0.02,0.35,LEVEL(vP.y)-s.g),0.85);}
   vec3 N=normalize(vec3(-sl.x,1.0,-sl.y));if(dot(N,V)<0.02)N=normalize(N+V*(0.03-dot(N,V)));
   float zs=texture(uDepth,uv).r;vec3 bot=worldAt(uv,zs);float thick=max(0.0,dot(bot-vP,-V)),deep=vP.y-bot.y;
   // bend the view of the bottom, but never pull in something standing in front of the water
   vec2 off=N.xz*vec2(1.0,1.0)*min(thick,2.2)*0.11/max(dist*0.55,1.0);off.y=-off.y;vec2 ru=clamp(uv+off,vec2(0.001),vec2(0.999));float zr=texture(uDepth,ru).r;vec3 b2=worldAt(ru,zr);if(dot(b2-vP,-V)<0.0||zr<gl_FragCoord.z){ru=uv;b2=bot;}
   float len=min(length(b2-vP),400.0);vec3 T=exp(-ABS*len);
   float sunIn=cloudShade(vP),vis=sunVis(vP,vec3(0.0,1.0,0.0),ign(gl_FragCoord.xy));vec3 amb=skyLight(vec3(0.0,1.0,0.0)),sun=uSunCol*max(uSunDir.y,0.0)*sunIn;
-  vec3 scat=(sun*0.95+amb)*mix(vec3(0.0,0.112,0.122),vec3(0.002,0.034,0.070),smoothstep(4.0,24.0,-s.g));
+  vec3 scat=(sun*0.95+amb)*mix(uShallow,uDeep,smoothstep(4.0,24.0,-s.g));
   vec3 under=texture(uScene,ru).rgb*T+scat*(1.0-exp(-vec3(0.20,0.15,0.13)*len*mix(0.45,1.0,smoothstep(1.5,7.0,-s.g))));
   // light through thin crests
-  float cr=smoothstep(0.05,0.9,vP.y)*pow(max(dot(-V,normalize(uSunDir*vec3(1,0.3,1)+N*0.35)),0.0),3.0);under+=uSunCol*sunIn*vec3(0.02,0.20,0.17)*cr*1.4;
+  float cr=smoothstep(0.05,0.9,LEVEL(vP.y))*pow(max(dot(-V,normalize(uSunDir*vec3(1,0.3,1)+N*0.35)),0.0),3.0);under+=uSunCol*sunIn*vec3(0.02,0.20,0.17)*cr*1.4;
   float nv=max(dot(N,V),0.20*smoothstep(0.02,0.18,br.x)),F=0.02+0.98*pow(1.0-nv,5.0)*mix(1.0,0.62,smoothstep(0.0,0.03,var));
   float al=sqrt(clamp(var*0.55+0.00035+dist*0.0000022,0.0,0.09));
   vec3 R=reflect(-V,N);R.y=abs(R.y)+0.004;R=normalize(R);vec3 ref=envAt(R,clamp(sqrt(al)*0.85-0.08,0.0,0.6));
   #ifdef SSR
   {float st=0.35+dist*0.012,j=ign(gl_FragCoord.xy+7.0);vec3 p=vP+R*st*j;float hit=0.0;vec2 hu=uv;float lst=0.0;
     for(int i=0;i<SSR;i++){p+=R*st;st*=1.17;vec4 c=uVP*vec4(p,1.0);if(c.w<=0.0)break;vec3 n=c.xyz/c.w*0.5+0.5;if(any(greaterThan(abs(n.xy-0.5),vec2(0.5)))||n.z>1.0)break;float z=texture(uDepth,n.xy).r;
-      if(z<n.z&&z<1.0){vec3 w=worldAt(n.xy,z);float dd=dot(w-p,-normalize(p-uCamPos));if(dd<st*1.8+1.0&&w.y>-0.2){vec3 lo=p-R*st,hi=p;for(int k=0;k<5;k++){vec3 md=(lo+hi)*0.5;vec4 c2=uVP*vec4(md,1.0);vec3 n2=c2.xyz/c2.w*0.5+0.5;if(texture(uDepth,n2.xy).r<n2.z){hi=md;hu=n2.xy;}else lo=md;}vec2 e=smoothstep(vec2(0.5),vec2(0.38),abs(hu-0.5));hit=e.x*e.y;break;}}}
+      if(z<n.z&&z<1.0){vec3 w=worldAt(n.xy,z);float dd=dot(w-p,-normalize(p-uCamPos));if(dd<st*1.8+1.0&&LEVEL(w.y)>-0.2){vec3 lo=p-R*st,hi=p;for(int k=0;k<5;k++){vec3 md=(lo+hi)*0.5;vec4 c2=uVP*vec4(md,1.0);vec3 n2=c2.xyz/c2.w*0.5+0.5;if(texture(uDepth,n2.xy).r<n2.z){hi=md;hu=n2.xy;}else lo=md;}vec2 e=smoothstep(vec2(0.5),vec2(0.38),abs(hu-0.5));hit=e.x*e.y;break;}}}
     if(hit>0.0)ref=mix(ref,min(textureLod(uScene,hu,0.0).rgb,vec3(20.0)),hit);}
   #endif
   vec3 H=normalize(uSunDir+V);float nh=max(dot(N,H),0.0),vh=max(dot(V,H),0.0),nl=max(dot(N,uSunDir),0.0);
@@ -95,22 +112,27 @@ void main(){
   fo=clamp(fo,0.0,1.0);
   vec3 fc=vec3(0.86,0.90,0.92)*(uSunCol*(0.35+0.65*max(dot(normalize(N+vec3(0.0,0.5,0.0)),uSunDir),0.0))*sunIn*vis+amb*0.95)*(0.62+0.38*fine);c=mix(c,fc,fo*0.94);
   // after dark the breaking water lights up from within
+#ifndef LAKE
   if(uNight>0.01){float gl=fo*(0.15+0.85*fine)*mix(0.35,1.15,clamp(lace,0.0,1.0))*smoothstep(26.0,4.0,s.r)*(0.35+0.65*in2(q*0.6+uTime*0.15))+br.y*0.9+0.25*rf*fo;vec2 sq=q*7.0,si=floor(sq);float sp=step(0.965,ih(si))*smoothstep(0.38,0.05,length(fract(sq)-0.5-0.25*(vec2(ih(si+3.0),ih(si+9.0))-0.5)))*smoothstep(0.55,0.95,in2(q*0.9-uTime*0.35))*smoothstep(40.0,6.0,dist)*0.8*smoothstep(40.0,10.0,s.r);c+=vec3(0.010,0.30,0.52)*uNight*(gl*gl*0.17+gl*0.03+sp*0.45);}
+#endif
   // the very edge of the sheet is a film, not a step
   c=mix(texture(uScene,uv).rgb,c,smoothstep(0.0,0.055,deep+fo*0.02));
   c=haze(c,vP);o=vec4(min(c,vec3(900.0)),1.0);
 }`;
 
-export function createOcean(renderer,{light,maps,n=256,seed=5,levels=9,cell=0.25,ssr=26}){
+// `lake` {map:[cx,cz,size], wind:[3], amp:[3], chop, surf, absorb, shallow, deep} makes it a lake: its shore map covers `map` (see SHORE), the level follows
+// O.U.uTide, and there is no reef and no night glow.
+export function createOcean(renderer,{light,maps,n=256,seed=5,levels=9,cell=0.25,ssr=26,lake=null}){
   const rand=mulberry32(seed),wd=[0.80,-0.60],fp=dataTypeOpts();
   const C=PATCH.map((L,i)=>{const dk=2*Math.PI/L,next=PATCH[i+1]?2*Math.PI/PATCH[i+1]*3:1e9,lo=i?2*Math.PI/L*3:0;
     const mk=o=>rt(n,n,{wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,...o});
-    return {L,h0:spectrum(n,L,lo,next,[7.6,5.4,3.6][i],wd,[0.0048,0.0046,0.0050][i],rand),a:mk(fp),b:mk(fp),disp:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),slope:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),dk}});
-  const pE=new Pass(EVOLVE,{t0:{value:null},uT:{value:0},uL:{value:1},uN:{value:n}}),pF=new Pass(FFT,{t:{value:null},uNs:{value:2},uN:{value:n},uH:{value:true}}),pD=new Pass(DISP,{t:{value:null},uCh:{value:1.15}}),pS=new Pass(SLOPE,{t:{value:null},uL:{value:1},uN:{value:n}});
+    return {L,h0:spectrum(n,L,lo,next,(lake?.wind||[7.6,5.4,3.6])[i],lake?.dir||wd,(lake?.amp||[0.0048,0.0046,0.0050])[i],rand),a:mk(fp),b:mk(fp),disp:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter}),slope:mk({generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),dk}});
+  const pE=new Pass(EVOLVE,{t0:{value:null},uT:{value:0},uL:{value:1},uN:{value:n}}),pF=new Pass(FFT,{t:{value:null},uNs:{value:2},uN:{value:n},uH:{value:true}}),pD=new Pass(DISP,{t:{value:null},uCh:{value:lake?.chop??1.15}}),pS=new Pass(SLOPE,{t:{value:null},uL:{value:1},uN:{value:n}});
   const foam=new THREE.WebGLRenderTarget(1024,1024,{depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:8}),pFo=new Pass(FOAM);
   const at={value:new THREE.Vector2()},U={...light.U,uGridAt:at,uShoreT:{value:maps.shore},uD0:{value:C[0].disp.texture},uD1:{value:C[1].disp.texture},uD2:{value:C[2].disp.texture},uS0:{value:C[0].slope.texture},uS1:{value:C[1].slope.texture},uS2:{value:C[2].slope.texture},
     uScene:{value:null},uDepth:{value:null},uFoam:{value:foam.texture},uInvVP:{value:new THREE.Matrix4()},uVP:{value:new THREE.Matrix4()},uRes:{value:new THREE.Vector2()}};
-  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+'uniform vec2 uGridAt;\n'+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,...(ssr?{SSR:ssr}:{})}});
+  const mat=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+'uniform vec2 uGridAt;\n'+VS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+FS,uniforms:U,defines:{...BODY_DEFS,...(ssr?{SSR:ssr}:{}),...(lake?{LAKE:1}:{})}});
+  if(lake){const V=a=>({value:new THREE.Vector3(...a)});Object.assign(U,{uMap:{value:new THREE.Vector4(...lake.map,0)},uTide:{value:0},uSurf:{value:lake.surf??0.6},uAbs:V(lake.absorb),uShallow:V(lake.shallow),uDeep:V(lake.deep)})}
   const mesh=new THREE.Mesh(clipGrid(HALFN,levels,cell),mat);mesh.frustumCulled=false;
   // four huge quads carry the sea from the edge of the grid to the horizon
   const O={mesh,U,at:at.value,foam:foam.texture};

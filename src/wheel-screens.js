@@ -7,6 +7,10 @@ const css=`
 #wofAnn.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
 #wofAnn b{display:block;font-size:54px;letter-spacing:.04em;color:#fff6d0;-webkit-text-stroke:3px #2a0606;text-shadow:0 4px 0 #2a0606,0 0 30px rgba(255,190,60,.8)}
 #wofAnn span{display:inline-block;margin-top:10px;font:600 18px Georgia,serif;color:#ffe9c0;background:rgba(20,8,4,.78);padding:8px 16px;border-radius:8px;border:2px solid var(--wc,#d9a521)}
+#wofAnn.drift{width:max-content;max-width:94vw;padding:26px 70px;background:radial-gradient(closest-side,rgba(8,3,14,.62),rgba(8,3,14,.45) 55%,transparent)}
+#wofAnn.drift b{font:600 clamp(24px,3.8vw,46px) Georgia,serif;-webkit-text-stroke:0;text-shadow:0 2px 4px #000,0 0 26px rgba(0,0,0,.6)}
+#wofAnn.drift b:empty{display:none}
+#wofAnn.drift span{white-space:pre-line;background:none;border:0;padding:0;color:#fff2d8;text-shadow:0 1px 2px #000,0 0 6px #000,0 0 16px #000;font:italic 400 clamp(15px,1.7vw,20px)/1.55 Georgia,serif}
 #wofFx{position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:12;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;pointer-events:none;max-width:80vw}
 #wofFx div{font:600 13px Georgia,serif;color:#ffe9c0;background:rgba(18,8,4,.72);border:1px solid rgba(217,165,33,.6);border-radius:12px;padding:3px 10px;white-space:nowrap}
 body.inroom #wofFx{display:none}
@@ -64,10 +68,18 @@ function setup(){
 }
 
 let annT=0;
-export function announce(title,sub,color){
+// opts {drift,hold,fade} (px, seconds, seconds): a quiet title that floats up and fades instead of popping in
+export function announce(title,sub,color,opts){
   setup();const el=$('wofAnn');el.querySelector('b').textContent=title;el.querySelector('span').textContent=sub||'';el.querySelector('span').style.display=sub?'':'none';
-  el.style.setProperty('--wc',color||'#d9a521');el.classList.add('on');clearTimeout(annT);annT=setTimeout(()=>el.classList.remove('on'),5200);
+  el.style.setProperty('--wc',color||'#d9a521');clearTimeout(annT);el.classList.toggle('drift',!!opts);el.style.transition=el.style.transform='';
+  if(!opts){el.classList.add('on');annT=setTimeout(()=>el.classList.remove('on'),5200);return}
+  const {drift=24,hold=2,fade=1.5}=opts,rise=.6+hold+fade;
+  el.classList.remove('on');el.style.transition='none';el.style.transform='translate(-50%,-50%)';void el.offsetWidth;
+  el.style.transition=`opacity .6s,transform ${rise}s linear`;el.classList.add('on');el.style.transform=`translate(-50%,calc(-50% - ${drift}px))`;
+  annT=setTimeout(()=>{el.style.transition=`opacity ${fade}s,transform ${rise}s linear`;el.classList.remove('on')},(.6+hold)*1000);
 }
+// take any announcement down at once
+export function hush(){if(!ready)return;clearTimeout(annT);const el=$('wofAnn');el.style.transition='none';el.classList.remove('on')}
 // list: [[label, secondsLeft]]
 let fxKey='';
 export function statusStrip(list){

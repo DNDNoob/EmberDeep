@@ -1,0 +1,344 @@
+// Puts Aritor's land, lake and sky together and draws them, built from the island's pieces (docs/aritor.md, docs/island.md): createAritor() prepares
+// everything step by step, setSky/goSky turn the dial, render() draws one frame. Houses, places, life and plants add their meshes to W.scene.
+import * as THREE from 'three';
+import {HEAD,livePasses,rt,clipGrid} from '../island/gpu.js';
+import {createSky} from '../island/sky.js';
+import {createLight,LIGHT,NOISE,BODY_DEFS,LAMPS} from '../island/light.js';
+import {createTextures,createCaustics} from '../island/textures.js';
+import {createOcean} from '../island/ocean.js';
+import {createPost} from '../island/post.js';
+import {QUALITY,PALETTE,WORLD} from './config.js';
+import {cullGrid,waterIn} from './clipcull.js';
+import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
+import {WALL} from './map.js';
+import {clamp,smoothstep,mix as lerp,TAU} from '../lib/math.js';
+import {valueNoise2} from '../lib/rng.js';
+
+export const CAMERA={near:0.12,far:14000,fov:72};
+const V=(x=0,y=0,z=0)=>new THREE.Vector3(x,y,z),V3=a=>new THREE.Vector3(...a);
+const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=i/b|0}return r};
+
+// ---- what Ari's sky adds to the painted air: laid into the light and the reflections too
+const DRESS=`uniform vec3 uVeil,uDim,uBand,uSunAt;uniform float uStreak,uHorizon,uGreen;
+float rn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);vec4 h=fract(sin(vec4(dot(i,vec2(127.1,311.7)),dot(i+vec2(1,0),vec2(127.1,311.7)),dot(i+vec2(0,1),vec2(127.1,311.7)),dot(i+vec2(1,1),vec2(127.1,311.7))))*43758.5453);return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);}
+float rfb(vec2 p){return rn(p)*0.52+rn(p*2.03+7.1)*0.27+rn(p*4.1+3.3)*0.14+rn(p*8.3+1.7)*0.07;}
+vec3 dress(vec3 d,vec3 c,float clear){
+  vec2 s=normalize(uSunAt.xz+1e-5),f=normalize(d.xz+1e-5);float toward=dot(f,s)*0.5+0.5,y=d.y;
+  if(uStreak>0.001){
+    // long ribbons of high cloud lit from below by the low sun: gold by the water, then red, then rose against the blue
+    vec2 q=d.xz/(y+0.11);float along=dot(q,vec2(-s.y,s.x)),across=dot(q,s);vec2 w=vec2(rfb(q*0.45),rfb(q*0.45+9.0));
+    float a=rfb(vec2(along*0.22,across*1.25)+w*1.6),b=rfb(vec2(along*0.55+4.0,across*3.4)+w*2.2);
+    float rib=smoothstep(0.44,0.74,a*0.72+b*0.42-0.06)*smoothstep(0.012,0.07,y)*(1.0-smoothstep(0.28,0.62,y));
+    float t=smoothstep(0.02,0.34,y+(b-0.5)*0.1);vec3 gold=vec3(1.55,0.52,0.075),red=vec3(0.80,0.085,0.035),rose=vec3(0.42,0.105,0.17);
+    vec3 k=t<0.45?mix(gold,red,smoothstep(0.0,0.45,t)):mix(red,rose,smoothstep(0.45,1.0,t));k*=0.28+0.9*pow(toward,2.0);
+    c=mix(c,k*(0.7+0.6*b),rib*uStreak*(0.35+0.65*toward));
+    // and the glow the sun itself hangs in
+    float m=max(dot(d,uSunAt),0.0);c+=vec3(1.0,0.22,0.035)*uStreak*(pow(m,60.0)*0.22+pow(m,700.0)*0.25)*(0.25+0.75*clear);
+    c+=vec3(0.55,0.12,0.03)*uStreak*exp(-y*13.0)*pow(toward,3.0)*0.3;
+  }
+  c=c*uDim+uVeil*(1.25-0.5*y);
+  // the green haze over the lake by day, which everything far off fades into
+  c*=mix(vec3(1.0),vec3(0.90,1.05,0.94),uGreen*exp(-max(y,0.0)*16.0));
+  // the warm band round the horizon in the dark hour, and Kalon's red afterglow
+  c+=uBand*exp(-y*uHorizon)*(uStreak>0.001?1.0:0.55+0.45*toward);
+  return c;
+}`;
+// ---- the other bodies, drawn on the view only: 0 Kalon, 1 Tomah, 2 Tega, 3 Vando
+const OVER=`uniform vec3 uBody[4],uLitDir[4],uKalonAt;uniform vec4 uDisc;uniform float uKGlow,uEcl,uDayAir,uLowSun,uTwi;
+float bn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float n=dot(i,vec3(1.0,57.0,113.0));vec4 a=fract(sin(n+vec4(0.0,1.0,57.0,58.0))*43758.5453),b=fract(sin(n+113.0+vec4(0.0,1.0,57.0,58.0))*43758.5453);
+  return mix(mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y),mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y),f.z);}
+float bfb(vec3 p){return bn(p)*0.55+bn(p*2.1+3.0)*0.29+bn(p*4.3+9.0)*0.16;}
+// the disk of a body: coverage, and the point of the sphere seen
+float disk(vec3 d,vec3 at,float R,float px,out vec3 n,out vec2 q){
+  vec3 right=normalize(cross(at,abs(at.y)>0.99?vec3(1,0,0):vec3(0,1,0))),up=cross(right,at);vec3 o=d-at;q=vec2(dot(o,right),dot(o,up))/R;float r=length(q),z=sqrt(max(1.0-r*r,0.0));
+  n=right*q.x+up*q.y-at*z;return dot(d,at)<0.0?0.0:smoothstep(1.0+px/R,1.0-px/R,r);}
+vec3 over(vec3 d,vec3 c,float clear){
+  float px=length(fwidth(d))*0.75,land=smoothstep(-0.004,0.006,d.y);vec3 n;vec2 q;
+  // the low sun: a great red disk, deeper toward its foot, barred by thin cloud
+  if(uLowSun>0.001){float R=0.028,r=length(d-uSun)/R;float bar=smoothstep(0.55,0.8,bn(vec3(d.y*260.0,d.x*14.0,d.z*14.0)))*smoothstep(0.2,-0.9,(d.y-uSun.y)/R);
+    float m=smoothstep(1.0+px/R,1.0-px/R,r)*land;vec3 k=mix(vec3(0.42,0.004,0.002),vec3(1.15,0.065,0.006),smoothstep(-1.0,0.9,(d.y-uSun.y)/R))*(1.0-0.3*r*r);
+    c=mix(c,mix(k,vec3(0.45,0.035,0.02),bar),m*uLowSun*(0.85+0.15*clear));c+=vec3(0.9,0.09,0.01)*exp(-max(r-1.0,0.0)*2.2)*(1.0-m)*uLowSun*0.45*land;}
+  // by day the air in front of a body adds its own light to it
+  vec3 air=min(c,vec3(0.7))*uDayAir;
+  // Vando: a blue point
+  {float r=length(d-uBody[3]);float R=max(uDisc.w,px*1.1);c+=vec3(0.45,0.68,1.0)*(smoothstep(R*1.3,0.0,r)*2.4+exp(-r/(R*3.5))*0.14)*clear*land*(1.0-uDayAir);}
+  // Tega: a small blue world inside its thin ring
+  {float R=max(uDisc.z,px*1.5),m=disk(d,uBody[2],R,px,n,q);vec2 e=vec2(q.x*0.94+q.y*0.34,(q.y*0.94-q.x*0.34)*3.4);float ring=exp(-pow((length(e)-2.0)*R/max(px,R*0.14),2.0))*step(0.0,dot(d,uBody[2]));
+    float lit=0.12+max(dot(n,uLitDir[2]),0.0);vec3 k=mix(vec3(0.07,0.20,0.62),vec3(0.28,0.55,0.9),bfb(vec3(n.x*2.0,n.y*9.0,n.z*2.0)))*lit*1.5;
+    c=mix(c,k+air,m*clear*land);if(ring>0.01&&!(m>0.5&&q.y>0.0))c+=vec3(0.30,0.42,0.62)*ring*0.7*clear*land*(1.0-uDayAir*0.6);}
+  // Tomah: dark purple, cratered, with the Eye, in a soft halo
+  {float R=max(uDisc.y,px*1.5),m=disk(d,uBody[1],R,px,n,q);float r=length(d-uBody[1])/R;
+    c+=vec3(0.20,0.065,0.42)*(exp(-max(r-1.0,0.0)*1.6)*0.22+exp(-r*0.28)*0.05)*(1.0-m)*(0.3+0.7*max(dot(-uBody[1],uLitDir[1]),0.0))*clear*land*(1.0-uDayAir*0.85);
+    if(m>0.0){float lit=smoothstep(-0.08,0.25,dot(n,uLitDir[1]));float t=bfb(n*3.1),cr=smoothstep(0.62,0.70,bn(n*6.5+2.0))-smoothstep(0.55,0.62,bn(n*6.5+2.0))*0.6;
+      vec3 k=mix(vec3(0.085,0.030,0.160),vec3(0.230,0.095,0.350),t)*(1.0+cr*0.5);
+      // the Eye: a great dark crater with a bright rim and a peak at its middle
+      float e=length(q-vec2(-0.26,0.20));k=mix(k,vec3(0.030,0.008,0.065),smoothstep(0.34,0.28,e));k+=vec3(0.30,0.16,0.42)*exp(-pow((e-0.35)/0.05,2.0))+vec3(0.32,0.18,0.45)*exp(-e*e/0.004);
+      k*=(0.12+lit*2.6)*(0.55+0.45*sqrt(max(1.0-dot(q,q),0.0)));c=mix(c,k+air,m*max(clear,0.6*uTwi)*land);c+=vec3(0.30,0.11,0.60)*uTwi*exp(-max(r-1.0,0.0)*0.9)*0.3*(1.0-m)*land;}}
+  // Kalon: a ruby world with dark seas, burning dully of itself; in the dark hour it stands before the sun
+  {float R=max(uDisc.x,px*1.5),r=length(d-uKalonAt)/R,m=disk(d,uKalonAt,R,px,n,q);float e2=uEcl*uEcl*uEcl*uEcl;
+    c+=vec3(0.50,0.030,0.012)*uKGlow*(exp(-max(r-1.0,0.0)*1.9)*0.22+exp(-r*0.3)*0.04)*(1.0-m)*clear*land*(1.0-uDayAir*0.7);
+    if(m>0.0){float lit=smoothstep(-0.06,0.3,dot(n,uLitDir[0]));float t=bfb(n*2.4+1.0),f=bfb(n*7.0);
+      vec3 k=mix(vec3(0.12,0.004,0.004),vec3(0.62,0.045,0.022),smoothstep(0.32,0.68,t))*(0.7+0.6*f);
+      float limb=0.45+0.55*sqrt(max(1.0-dot(q,q),0.0));vec3 body=k*(lit*2.4+0.22)*limb+k*uKGlow*(0.45+1.6*smoothstep(0.6,0.75,f))*0.7;
+      c=mix(c,body*(1.0-e2*0.985)+air*(1.0-e2),m*max(clear,uEcl)*land);}
+    // the ring of fire and the corona round it
+    if(e2>0.001){float a=atan(q.y,q.x),o=max(r-1.0,0.0);float ray=0.55+0.45*bn(vec3(cos(a)*5.0,sin(a)*5.0,1.0))+0.4*bn(vec3(cos(a)*13.0,sin(a)*13.0,4.0));
+      float ring=exp(-pow((r-1.0)/max(0.035,px/R),2.0));c+=(vec3(5.0,0.32,0.10)*ring+(vec3(1.0,0.20,0.13)*exp(-o*2.2)*ray*0.95+vec3(0.55,0.20,0.34)*exp(-o*0.9)*ray*ray*0.12)*(1.0-m))*e2*land*(0.3+0.7*clear);}}
+  return c;
+}`;
+
+// ---- everything about a moment that can melt into another
+const NIGHT_KEY=[0.62,0.46,1.0],KALON_KEY=[1.0,0.27,0.18];
+function lookOf(S){
+  const e=S.sun.el*Math.PI/180,a=S.sun.az*Math.PI/180,sun=V(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
+  const B=S.bodies,ecl=S.eclipse,day=S.sun.el>-3,low=day?1-smoothstep(4,24,S.sun.el):0,dusk=S.hour===1,night=S.night,glow=S.kalonGlow;
+  const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=kal>tom;
+  const moon=V3((red?B.kalon:B.tomah).dir);if(moon.y<0.12){moon.y=0.12;moon.normalize()}
+  const L={el:S.sun.el,sun,moon,moonE:(day?0:0.075)*Math.max(0.35,red?kal:tom),tint:V3(red?KALON_KEY:NIGHT_KEY),day,
+    night,lamp:S.lamp*(1-0.25*S.shade),glowK:S.lamp*(1-0.3*S.shade),shade:S.shade,tide:S.tide,mist:S.mist,gush:S.gush,cover:(0.22+0.55*S.clouds)*(S.hour===0?0.4:dusk?0.45:1),
+    streak:S.hour===0?1:dusk?0.5:S.hour===5?0.12:0,
+    veil:V(0.0032,0.0019,0.0064).multiplyScalar(night*(1-0.5*ecl)),
+    dim:V(1,1,1).lerp(V(0.050,0.018,0.052),ecl),
+    band:ecl>0?V(0.13,0.022,0.012).multiplyScalar(ecl*ecl):V(0.014,0.0016,0.001).multiplyScalar(night*glow+(dusk?1:0)),horizon:ecl>0?9:13,
+    // the second moon fills the shade from the other side
+    extra:V3(red?NIGHT_KEY:KALON_KEY).multiplyScalar(night*(1-ecl)*0.012*(0.4+(red?tom:kal))),
+    kalon:V3(B.kalon.dir),tomah:V3(B.tomah.dir),tega:V3(B.tega.dir),vando:V3(B.vando.dir),
+    litK:V3(B.kalon.litDir),litT:V3(B.tomah.litDir),litG:V3(B.tega.litDir),
+    // drawn a little larger than life where life would be a speck
+    disc:new THREE.Vector4(B.kalon.diamDeg*(1+3.2*ecl),B.tomah.diamDeg*(2.6+6*(dusk?1:0)),0.22,0.06).multiplyScalar(Math.PI/360),
+    kglow:glow,ecl,dayAir:day?smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75:dusk?0.2:0,
+    // the sun's color on the disk, and on the ground
+    disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
+    green:day&&ecl<=0?1-0.6*low:0,
+    twilight:dusk?V(0.075,0.05,0.13):night>0.5&&!day?V(0.022,0.017,0.045):V(0,0,0),
+    twi:dusk?1:0,
+    haze:ecl>0?0.3:!day||dusk?0.07:S.winter?0.5:0.42,
+    expHi:day?lerp(ecl>0?1.35:13,2.3,low):dusk?4.8:4.2,
+    cool:night>0.5&&!day?V(0.97,0.93,1.13):S.winter?V(0.955,0.99,1.06):V(0.975,1.0,1.035),
+    warm:day&&low>0.5?V(1.08,0.99,0.91):night>0.5?V(1.05,0.975,0.99):S.winter?V(1.015,1.0,0.985):V(1.035,1.0,0.955),
+    sat:1.4-0.12*ecl,
+    // ground mist takes the color of the hour, or it lies across the dark sky as a pale stripe
+    fogCol:night>0.8?V(0.016,0.016,0.040):dusk?V(0.045,0.030,0.070):ecl>0?V(0.030,0.012,0.030):V(0.145,0.171,0.225),
+  };
+  return L;
+}
+const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
+    if(typeof x==='number')o[key]=x+(y-x)*k;else if(typeof x==='boolean')o[key]=k<0.5?x:y;
+    else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG'].includes(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
+  return o};
+
+// ---- the far shore: the rest of Setil, the mainland round the lake, and Sercie Tower
+const BVS=`uniform vec3 uCamPos;in vec3 color;in float aFar;out vec3 vP,vN,vC;out float vF;
+void main(){vP=position;vN=normal;vC=color;vF=aFar;vec3 p=position;float d=length(p.xz-uCamPos.xz);p.y-=d*d/12742000.0;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
+const BFS=`${NOISE}${LIGHT}
+uniform float uNight;
+in vec3 vP,vN,vC;in float vF;
+void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0);
+  // canopy and field edges, standing in for what is too far to model
+  vec3 al=vC*(0.55+0.9*a)*(0.8+0.4*b);n=normalize(n+vec3(in2(vP.xz*0.06)-0.5,0.0,in2(vP.xz*0.06+9.0)-0.5)*0.9);
+  // close by the square's edge a flyer looks straight down on it: earth, fields and single trees like the land inside
+  float out_=length(max(max(vec2(${WORLD.x0}.0,${WORLD.z0}.0)-vP.xz,vP.xz-vec2(${WORLD.x0+WORLD.size}.0,${WORLD.z0+WORLD.size}.0)),0.0)),close=(1.0-vF)*smoothstep(2200.0,500.0,out_)*smoothstep(2.5,5.0,vP.y);
+  if(close>0.0){vec2 q=vP.xz/vec2(90.0,64.0)+in2(vP.xz*0.01)*0.8,i=floor(q);float k=ih(i),fw=max(fwidth(vP.x),fwidth(vP.z));
+    vec3 land=mix(vec3(0.17,0.115,0.055),vec3(0.085,0.12,0.035),smoothstep(0.35,0.7,b))*(0.8+0.4*a);if(k>0.82)land=mix(vec3(0.33,0.25,0.09),vec3(0.11,0.17,0.045),ih(i+7.0))*(0.85+0.3*a);
+    vec2 t=vP.xz/11.0,j=floor(t);float r=ih(j+31.0),dot_=step(0.55-0.3*in2(vP.xz*0.006),r)*smoothstep(0.42,0.28,length(fract(t)-0.5-(vec2(ih(j+3.0),ih(j+5.0))-0.5)*0.5));
+    land=mix(land,vec3(0.035,0.09,0.018),mix(dot_*step(k,0.82),0.18,smoothstep(3.0,9.0,fw)));al=mix(al,land*2.1,close);}
+  vec3 c=al*(uSunCol*max(dot(n,uSunDir),0.0)+skyLight(n));c=haze(c,vP);
+  // the green haze that far lands are lost in
+  float l=dot(c,vec3(0.3,0.55,0.15));c=mix(c,l*vec3(0.78,1.12,0.92),vF*0.6);
+  c*=mix(1.0,0.35,uNight*vF);   // far lands are dark shapes against the evening
+  o=vec4(c,1.0);}`;
+const fbm=(x,z,s)=>valueNoise2(x,z,s)*0.55+valueNoise2(x*2.1,z*2.1,s+1)*0.29+valueNoise2(x*4.3,z*4.3,s+2)*0.16;
+export const SERCIE={x:WALL[13][0]-3500,z:-420};
+function backdrop(P){
+  const pos=[],col=[],far=[],idx=[];
+  const vert=(x,y,z,c,f)=>{pos.push(x,y,z);col.push(...c);far.push(f);return pos.length/3-1};
+  const grid=(nu,nv,at)=>{const base=[];for(let j=0;j<=nv;j++)for(let i=0;i<=nu;i++){const [x,y,z,c,f]=at(i/nu,j/nv);base.push([vert(x,y,z,c,f),y])}
+    for(let j=0;j<nv;j++)for(let i=0;i<nu;i++){const a=base[j*(nu+1)+i],b=base[j*(nu+1)+i+1],c=base[(j+1)*(nu+1)+i],d=base[(j+1)*(nu+1)+i+1];if(Math.max(a[1],b[1],c[1],d[1])<-3)continue;idx.push(a[0],c[0],b[0],b[0],c[0],d[0])}};
+  const wood=[0.028,0.065,0.02],fieldA=[0.16,0.17,0.055],fieldB=[0.28,0.22,0.09],sand=[0.5,0.44,0.32];
+  const hills=(x,z)=>{const n=fbm(x/1500,z/1500,11),r=fbm(x/520,z/520,23);return 4+Math.max(0,n-0.34)*330+r*r*46};
+  const cover=(x,z,h)=>{const w=fbm(x/700,z/700,5),f=valueNoise2(x/240,z/240,41);return h<2.5?sand:w>0.5?wood:f>0.55?fieldA:f>0.4?fieldB:[0.07,0.13,0.03]};
+  // Setil west of the city's square: it meets the plan's own ground at the edge and climbs into round hills
+  // its north coast falls away to the southwest, so that from the arrival beach the sun goes down into open water
+  const X0=WORLD.x0,coast=x=>-1404+(valueNoise2(x/1700,0,3)-0.5)*900*smoothstep(0,2500,X0-x)+smoothstep(300,5000,X0-x)*500;
+  grid(110,150,(u,v)=>{const x=X0-Math.pow(u,1.5)*11500,z=-4200+v*15500,d=X0-x,edge=P.heightAt(X0+3,clamp(z,WORLD.z0+3,WORLD.z0+WORLD.size-3));
+    const inland=smoothstep(-40,500,z-coast(x)),k=smoothstep(0,1000,d),h=lerp(edge,lerp(-30,hills(x,z),inland),k)+(k>0.1?valueNoise2(x/46,z/46,7)*7*inland:0);
+    return [x,h,z,cover(x,z,h),0]});
+  // and south of it, on the west side only
+  grid(60,40,(u,v)=>{const x=X0+u*2600,z=WORLD.z0+WORLD.size+v*7200,d=z-WORLD.z0-WORLD.size,edge=P.heightAt(x,WORLD.z0+WORLD.size-3),inland=smoothstep(-200,500,-3000-d*0.12-x);
+    const h=lerp(edge,lerp(-30,hills(x,z),inland),smoothstep(0,700,d));return [x,h,z,cover(x,z,h),0]});
+  // the mainland: a long low shore all round the north, east and south
+  const C=[MAP_CENTER[0],MAP_CENTER[1]];
+  grid(420,7,(u,v)=>{const a=(-0.33+u*1.1)*TAU/2,side=smoothstep(0,0.06,u)*smoothstep(1,0.94,u),r0=9400+(fbm(u*14,0,61)-0.5)*2600,r=r0+v*4200;
+    const x=C[0]+Math.sin(a)*r,z=C[1]-Math.cos(a)*r;const crest=(30+Math.pow(fbm(u*30,v*2.5,71),2)*520+fbm(u*120,v*9,83)*60)*side;
+    const h=v===0?-6:v>0.99?-6:crest*Math.sin(Math.PI*Math.min(1,v*0.92+0.05));return [x,h,z,wood,1]});
+  // Sercie Tower on its rise
+  const {x:sx,z:sz}=SERCIE,base=Math.max(12,hills(sx,sz)),stone=[0.17,0.15,0.13],lead=[0.06,0.07,0.10];
+  const lathe=(prof,c,seg=14)=>grid(seg,prof.length-1,(u,v)=>{const [r,y]=prof[Math.round(v*(prof.length-1))];return [sx+Math.cos(-u*TAU)*r,base+y,sz+Math.sin(-u*TAU)*r,c,0]});
+  lathe([[90,-40],[52,0],[34,8]],wood,20);lathe([[17,0],[13,16],[11,92],[15,98],[15,106],[10,106]],stone);lathe([[10,106],[8,128],[11,131],[6,139],[0.4,168]],lead);
+  for(let i=0;i<4;i++){const a=i*TAU/4+0.4,px=sx+Math.cos(a)*30,pz=sz+Math.sin(a)*30;grid(8,3,(u,v)=>{const [r,y]=[[6,0],[5,44],[6.5,47],[0.3,66]][Math.round(v*3)];return [px+Math.cos(-u*TAU)*r,base+y,pz+Math.sin(-u*TAU)*r,v>0.7?lead:stone,0]})}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.setAttribute('aFar',new THREE.BufferAttribute(new Float32Array(far),1));
+  g.setIndex(idx);g.computeVertexNormals();return g;
+}
+
+// the lake: a short fetch, so small waves, and fresh blue-green water
+const LAKE={map:MAP_CENTER,wind:[4.3,3.5,2.5],amp:[0.0036,0.0040,0.0048],dir:[0.34,0.94],chop:1.0,surf:0.6,absorb:[0.50,0.095,0.085],shallow:[0.005,0.100,0.098],deep:[0.004,0.042,0.058]};
+
+export async function createAritor({renderer,quality='high',plan,progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,overrides={}}){
+  const Q={...QUALITY[quality],...overrides},W={Q,time:0,frame:0,plan};
+  let last=performance.now();const breathe=async(p,label)=>{if(performance.now()-last>slice()){progress(p,label);await pause();last=performance.now()}};
+  // the renderer belongs to the game: borrow it between begin() and end(), and hand it back as it was
+  const was={on:false,color:new THREE.Color()};
+  const begin=()=>{if(was.on)return;was.on=true;was.auto=renderer.autoClear;was.tone=renderer.toneMapping;was.alpha=renderer.getClearAlpha();renderer.getClearColor(was.color);was.target=renderer.getRenderTarget();renderer.autoClear=false;renderer.toneMapping=THREE.NoToneMapping},
+    end=()=>{if(!was.on)return;was.on=false;renderer.autoClear=was.auto;renderer.toneMapping=was.tone;renderer.setClearColor(was.color,was.alpha);renderer.setRenderTarget(was.target)};
+  const ease=async(p,label)=>{end();await breathe(p,label);begin()};
+  // full-screen shaders compiled in the background, aimed at a picture as the passes are (see docs/island.md)
+  const compile=async()=>{if(!renderer.compileAsync)return;const c=new THREE.OrthographicCamera(),L=[],into=rt(4,4);renderer.setRenderTarget(into);for(const p of livePasses()){if(p.warm)continue;p.warm=true;L.push(renderer.compileAsync(p.scene,c).catch(()=>{}))}end();await Promise.all(L);into.dispose();begin()};
+  let maps=null;{const it=planMapSteps(plan);for(;;){const r=it.next();if(r.done){maps=r.value;break}await breathe(0.3,'city')}}
+  W.maps=maps;
+  begin();
+  const light=W.light=createLight(Q.shadow),U=light.U;U.uGlowK={value:0};
+  // shadow layers, so that heavy things cast from a lighter stand-in farther out. By map, nearest first: 2 the first only, 1 all but the first,
+  // 3 the first two, 4 the last two (houses.js, places.js, life.js)
+  [[2,3],[1,3],[1,4],[1,4]].forEach((L,i)=>L.forEach(n=>light.cams[i].layers.enable(n)));
+  const skyU={uVeil:{value:V()},uDim:{value:V(1,1,1)},uBand:{value:V()},uSunAt:{value:V(-1,0,0)},uStreak:{value:0},uHorizon:{value:13},uGreen:{value:0}};
+  const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0},uTwi:{value:0}};
+  const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:11,sunSize:0.0135,dress:{glsl:DRESS,uniforms:skyU},over:{glsl:OVER,uniforms:bodyU}});
+  const tex=W.tex=createTextures(renderer,Q.tex);await compile();
+  for(let i=0;i<tex.count;i++){tex.bake(i);await ease(0.32+0.1*i/tex.count,'ground')}
+  for(let z=0;z<sky.noiseSlices;z++){sky.bakeNoise(z);if((z&3)===3)await ease(0.42+0.06*z/sky.noiseSlices,'sky')}
+  const caus=createCaustics(renderer,512);
+  const scene=W.scene=new THREE.Scene(),shadowScene=W.shadowScene=new THREE.Scene(),wet=W.wet=new THREE.Scene();
+  const ocean=W.ocean=createOcean(renderer,{light,maps,n:Q.fft,ssr:Q.ssr,levels:10,cell:0.25,lake:LAKE});ocean.U.uNight={value:0};await ease(0.5,'lake');wet.add(ocean.mesh);
+  const ground=W.ground=createGround({half:{low:72,medium:88,high:112}[quality]||112,P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
+  const bg=backdrop(plan),bm=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+BVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+BFS,uniforms:U,defines:{...BODY_DEFS},side:THREE.DoubleSide});
+  const back=W.backdrop=new THREE.Mesh(bg,bm);back.frustumCulled=false;scene.add(back);await ease(0.6,'lake');
+    // the two clip grids, coarser on lesser machines, in wedges that are culled (clipcull.js). The island's ocean and our land both ship at
+  // their High size
+  let top=8;for(let i=0;i<plan.height.length;i+=7)top=Math.max(top,plan.height[i]);
+  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:waterIn(plan.height)});
+  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72}[quality],cell:0.5,levels:Math.max(7,Q.levels-2)});
+  // the two near shadow maps take the land from rings of 2 m cells (built with 1 m, finer than the height map), which is a quarter of the
+  // triangles; the wide ones keep the full grid, whose far rings shape the cliffs' shadows (Low: coarse everywhere)
+  const dep=ground.shadow.material,coarse=clipGrid(24,Math.max(6,Q.levels-4),2);
+  const depNear=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:dep.vertexShader.replace('(g.z*48.0)','(g.z*24.0)'),fragmentShader:dep.fragmentShader,uniforms:dep.uniforms,side:dep.side});
+  const under=new THREE.Mesh(coarse,depNear);under.frustumCulled=false;shadowScene.add(under);
+  if(quality==='low'){under.layers.set(1);under.layers.enable(2);ground.shadow.visible=false}else{under.layers.set(3);ground.shadow.layers.set(4)}
+  const frustum=new THREE.Frustum(),FM=new THREE.Matrix4(),sight=c=>frustum.setFromProjectionMatrix(FM.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
+  const post=W.post=createPost(renderer,{light,ao:Q.ao,shaftSteps:Q.shaft});post.passes.pS.u.uMist.value.set(0,-9999,0,1);
+  U.uEnv.value=sky.env.texture;U.uShade.value=0.7;
+  await compile();ocean.paint();await ease(0.65,'lake');
+  // plain three.js lights, only for guests made of standard materials (other players)
+  const key=new THREE.DirectionalLight(0xffffff,1),fill=new THREE.HemisphereLight(0xffffff,0x665544,1);W.guestLights=[key,key.target,fill];
+
+  // ---- the hour
+  let now=null,next=null,cur={},mixK=1,seenPaint=0;
+  const coverTo=L=>{sky.U.uCover.value=L.cover};
+  const dressWith=L=>{skyU.uVeil.value.copy(L.veil);skyU.uDim.value.copy(L.dim);skyU.uBand.value.copy(L.band);skyU.uSunAt.value.copy(L.sun);skyU.uStreak.value=L.streak;skyU.uGreen.value=L.green;skyU.uHorizon.value=L.horizon};
+  const keyOf=(L,sunCol,moonCol,o)=>{if(!L.day)return o.copy(moonCol);o.copy(sunCol).multiply(L.keyTint);
+  // a low sun is redder than the eye believes: ease it toward a warm white
+  const y=o.x*0.35+o.y*0.55+o.z*0.1;return o.lerp(V(y*1.5,y,y*0.7),L.soft).multiplyScalar(L.keyK)};
+  const aim=L=>{coverTo(L);sky.setSun(L.sun,L.moon,L.moonE,L.tint.toArray());
+    // the light the sky bounces off the ground follows the light that falls on it
+    L.rawSun=sky.sunCol.clone();sky.sunCol.multiply(L.keyTint).multiplyScalar(1-0.86*L.ecl);sky.begin(now?9:5);return L};
+  const capture=L=>{L.sunCol=L.rawSun;L.moonCol=sky.moonCol.clone();L.sh=sky.sh.map(v=>v.clone());L.keyCol=keyOf(L,L.sunCol,L.moonCol,V())};
+  const bake=(L,n,later)=>{dressWith(L);const done=sky.step(n,later);if(cur.sun)dressWith(cur);return done};
+  const disk=V(),keyDir=V(),keyCol=V(),moonShow=V();
+  const relight=()=>{
+    const a=now,b=next&&mixK<1?next:now,k=mixK<1?mixK*mixK*(3-2*mixK):1;
+    const from={...a},to={...b};for(const o of [from,to])for(const n of ['sh','keyCol','rawSun','sunCol','moonCol'])delete o[n];
+    blend(from,to,k,cur);
+    for(let i=0;i<9;i++)U.uSH.value[i].copy(a.sh[i]).lerp(b.sh[i],k);
+    const ka=a.day?a.sun:a.moon,kb=b.day?b.sun:b.moon;
+    if(a.day===b.day){keyDir.copy(ka).lerp(kb,k);keyCol.copy(a.keyCol).lerp(b.keyCol,k)}
+    else{const q=k<0.5;keyDir.copy(q?ka:kb);keyCol.copy(q?a.keyCol:b.keyCol).multiplyScalar(Math.abs(k*2-1))}
+    if(keyDir.lengthSq()<1e-4)keyDir.y=1;keyDir.normalize();// the key stands a little higher than the sun itself, or flat ground at sunset would get nothing
+    if(keyDir.y<0.11){keyDir.y=0.11;keyDir.normalize()}
+    U.uSunDir.value.copy(keyDir);U.uSunCol.value.copy(keyCol);
+    U.uSH.value[0].addScaledVector(cur.veil,4.2).add(cur.extra).add(cur.fill).add(cur.twilight);
+    dressWith(cur);
+    bodyU.uBody.value[0].copy(cur.kalon);bodyU.uBody.value[1].copy(cur.tomah);bodyU.uBody.value[2].copy(cur.tega);bodyU.uBody.value[3].copy(cur.vando);
+    bodyU.uKalonAt.value.copy(cur.kalon);bodyU.uLitDir.value[0].copy(cur.litK);bodyU.uLitDir.value[1].copy(cur.litT);bodyU.uLitDir.value[2].copy(cur.litG);
+    bodyU.uDisc.value.copy(cur.disc);bodyU.uKGlow.value=cur.kglow;bodyU.uEcl.value=cur.ecl;bodyU.uDayAir.value=cur.dayAir;bodyU.uLowSun.value=cur.lowSun;bodyU.uTwi.value=cur.twi;
+    // the sun's disk: a great red one by the water, white-gold high up
+    const sc=(mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),cur.disk).multiplyScalar((1-cur.ecl)*(1-cur.lowSun)/3500);
+    sky.look(cur.sun,disk,moonShow.set(0,0,0),0);
+    U.uLampK.value=cur.lamp*0.3;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
+    U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
+    Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});
+    const pf=post.passes.pF.u;pf.uCool.value.copy(cur.cool);pf.uWarm.value.copy(cur.warm);pf.uSat.value=cur.sat;post.passes.pE.u.uKeyHi.value=cur.expHi;
+    const c=U.uSunCol.value,s0=U.uSH.value[0];key.position.copy(U.uSunDir.value).multiplyScalar(100);key.color.setRGB(c.x,c.y,c.z);key.intensity=Math.PI;const q=0.282095*Math.PI;fill.color.setRGB(s0.x*q,s0.y*q,s0.z*q);fill.groundColor.copy(fill.color).multiplyScalar(0.45);fill.intensity=1;
+  };
+  // at once, behind the loading screen
+  W.setSky=async state=>{begin();W.state=state;W.ask=null;const L=aim(lookOf(state));
+    for(;;){const quiet=slice()<12,d=bake(L,quiet?1:4,quiet);if(d){if(quiet){end();await sky.reading;begin()}break}end();await breathe(0.66+0.2*sky.part,'sky');begin()}
+    sky.fade=0.999;sky.tick(1,W.time);sky.tick(0,W.time);capture(L);now=L;next=null;mixK=1;seenPaint=sky.painted;cur={};relight();lampTick=0;post.cut();end()};
+  // during play: a few tiles of the new sky each frame, then five seconds of change
+  W.goSky=state=>{W.state=state;W.ask=lookOf(state)};
+  W.changing=()=>!!W.ask||!!next;
+  const advance=W.advance=dt=>{
+    if(!now)return;
+    if(W.ask&&!next){if(sky.fade<1)sky.fadeTime=1;else{next=aim(W.ask);W.ask=null;mixK=1;sky.fadeTime=5}}
+    if(next&&sky.busy){if(bake(next,W.skyRate||4,true)){const L=next;(sky.reading||Promise.resolve()).then(()=>{capture(L);if(next===L)mixK=0})}}
+    else if(next){if(next.sh){mixK=Math.min(1,mixK+dt/5);if(mixK>=1){now=next;next=null;seenPaint=sky.painted}relight()}}
+    else if(!W.ask){sky.drift(dt);if(seenPaint!==sky.painted){for(let i=0;i<9;i++)now.sh[i].lerp(sky.sh[i],1-Math.exp(-dt/3));relight()}}
+    sky.tick(dt,W.time);
+  };
+  // ---- lanterns: the twelve nearest are real lamps
+  let lamps=[],lampTick=0;
+  // a flat list of x,y,z,yaw (the plan's lanterns) or an array of [x,y,z,strength]
+  W.lampsFrom=list=>{lamps=[];if(!list)return;if(typeof list[0]==='number')for(let i=0;i<list.length;i+=4)lamps.push([list[i],list[i+1]+2.55,list[i+2],1]);else lamps=list.map(l=>[l[0],l[1],l[2],l[3]??1]);lampTick=0};
+  W.lampsFrom(plan.lanterns);
+  const near=[];
+  const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
+    for(const l of lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
+    for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
+  U.uLampCol.value.set(...PALETTE.lamplight);
+
+  const invVP=new THREE.Matrix4(),VP=new THREE.Matrix4(),prev=new THREE.Matrix4(),jVP=new THREE.Matrix4(),jInv=new THREE.Matrix4(),prj=new THREE.Matrix4(),jit=new THREE.Vector2(),look=V(),eye=V();
+  W.wind={v:U.uWindV.value,gust:0.5};
+  W.updaters=[];W.beforeShadow=[];W.beforeView=[];
+  W.render=(cam,dt,width,height,target=null)=>{
+    begin();const w=Math.max(8,Math.round(width*Q.scale)),h=Math.max(8,Math.round(height*Q.scale));const fresh=post.resize(w,h);
+    W.time+=dt;W.frame++;const t=W.time;U.uTime.value=t;U.uFrame.value=W.frame;
+    advance(dt);
+    // the wind off the lake: its way is uWindV, which cloth and leaves sway by (it must hold still, their gusts scroll along it); the strength rises and falls
+    W.wind.gust=clamp(0.55+0.3*Math.sin(t*0.23)+0.2*Math.sin(t*0.71+1.3),0,1);
+    cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
+    prj.copy(cam.projectionMatrix);VP.multiplyMatrices(prj,cam.matrixWorldInverse);invVP.copy(VP).invert();
+    const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
+    ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);caus.update(t);ocean.update(t);lampsAt(eye);for(const f of W.updaters)f(dt,t,cam,eye,look);
+    // shadows: the far cascades refresh less often
+    renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
+    for(let i=0;i<4;i++){
+      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%4===0:W.frame%9===1)))continue;
+      light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
+      renderer.setRenderTarget(light.target);renderer.clear(false,true,false);for(const f of W.beforeShadow)f(i,c,light);renderer.render(shadowScene,c);
+    }
+    light.target.scissorTest=false;
+    // jitter the lens by part of a pixel; the temporal pass gathers the samples
+    cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    jVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);jInv.copy(jVP).invert();
+    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);land.cull(frustum,eye.x,eye.z);lake.cull(frustum,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
+    post.afterOpaque(cam,jInv);
+    ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
+    renderer.setRenderTarget(B);renderer.render(wet,cam);
+    cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
+    if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
+  };
+  // get the first frame's needs onto the card in small steps: shaders compiled in the background, then each mesh drawn once on its own
+  W.warm=async cam=>{
+    begin();post.resize(320,180);const tiny=rt(4,4,{depthBuffer:true}),jobs=[];
+    if(renderer.compileAsync){
+      const add=(what,into,target)=>{renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(what,cam,into).catch(()=>{}))},rest=async()=>{if(performance.now()-last>slice()){end();await pause();last=performance.now();begin()}};
+      for(const s of [scene,shadowScene,wet]){const seen=new Set(),L=[];s.traverse(m=>{if(m.isMesh&&!seen.has(m.material)){seen.add(m.material);L.push(m)}});for(const m of L){add(m,s,s===shadowScene?light.target:post.T.A);await rest()}}
+      for(const p of livePasses()){add(p.scene,null,post.T.A);await rest()}
+      add(post.last,null,null);end();await Promise.all(jobs);begin()}
+    const L=9,eyeL=cam.layers.mask;
+    for(const s of [scene,shadowScene,wet]){const list=[];s.traverse(m=>{if(m.isMesh)list.push(m)});
+      for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;await ease(0.99,'sky')}}
+    tiny.dispose();end();
+  };
+  W.dispose=()=>{lake.dispose();land.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
+  end();W.begin=begin;W.end=end;
+  return W;
+}

@@ -14,7 +14,7 @@ assert.equal(spotted(eye,forward,[0,1.6,-13]),false);
 assert.equal(spotted(eye,forward,[0,1.6,-4],3),false);
 assert.equal(spotted(eye,[0,0,-2],[0,1.6,-2]),true);
 
-assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen','floodwarden','islander','island-tern','island-turtle','island-fish','island-butterfly','island-whale','island-dolphin','island-ray','island-macaw','island-crab','island-fowl','island-bat','siegeGrunt','siegeRunner','siegeBrute','siegeGuard','siegeShield','siegeShaman','siegeSapper','siegeBat','siegeMagma','siegeWarlord','siegeArcher','siegeChampion']);
+assert.deepEqual(Object.keys(ROOM_MOBS),['guest','teens','moose','goose','mother','nightthing','ranger','red-squirrel','honeybee','red-fox','woodland-rabbit','pond-frog','pond-fish','rootwalker','honey-bear','stillwood-queen','floodwarden','islander','island-tern','island-turtle','island-fish','island-butterfly','island-whale','island-dolphin','island-ray','island-macaw','island-crab','island-fowl','island-bat','siegeGrunt','siegeRunner','siegeBrute','siegeGuard','siegeShield','siegeShaman','siegeSapper','siegeBat','siegeMagma','siegeWarlord','siegeArcher','siegeChampion','aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav']);
 for(const [id,mob] of Object.entries(ROOM_MOBS)){
   assert.equal(typeof mob.name,'string');
   assert.ok(mob.name.length>1,id);

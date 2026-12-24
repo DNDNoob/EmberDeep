@@ -45,6 +45,10 @@ export const ROOM_MOBS={
   siegeWarlord:{name:'Ember Warlord',room:'keepSiege'},
   siegeArcher:{name:'Keep Archer',room:'keepSiege'},
   siegeChampion:{name:'Keep Champion',room:'keepSiege'},
+  'aritor-tidewalker':{name:'Tidewalker',room:'aritor'},
+  'aritor-padayipm':{name:'Padayipm',room:'aritor'},
+  'aritor-basodor':{name:'Basodor',room:'aritor'},
+  'aritor-bruskav':{name:'Bruskav',room:'aritor'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.
