@@ -1,0 +1,20 @@
+# Takes a few years off a face: the ordinary differences between a grown head and a sixteen- or seventeen-year-old's. Meters from the point
+# between the eyes (x out, y back, z up). Everything near moves together, so lids stay on the eyes and lips on the teeth.
+import numpy as np
+from gnm import G
+def younger(V,eye,ex,k):
+    """V: the head's points; ex: half the distance between the eyes; k: how much of each change (people.py)"""
+    p=V-eye;x,y,z=p.T;ax=np.abs(x);up,lo=G('upper_lip'),G('lower_lip');lip=p[up&(ax<.003)][:,2].min();no=p[G('nose_region')];tip=no[np.argmin(no[:,1])]
+    g=lambda d,s:np.exp(-(d/s)**2);sm=lambda a,b,v:np.clip((v-a)/(b-a),0,1)**2*(3-2*np.clip((v-a)/(b-a),0,1));fr=sm(.075,.035,y);d=np.zeros_like(V)
+    for sg in(1,-1):                                                   # larger eyes for the face
+        c=np.array([sg*ex,0,0]);q=p-c;w=np.exp(-(np.linalg.norm(q,axis=1)/.0195)**4);d+=q*(k['eyes']*w)[:,None]
+    d[:,2]+=k['short']*fr*np.where(z<0,np.minimum(-z,.105)*sm(-.175,-.118,z),0)      # a shorter middle and lower face
+    d[:,0]-=x*k['jaw']*sm(.085,.03,y)*g(z+.098,.030)                                 # the jaw narrows to a smaller chin
+    wide=g(z-tip[2]+.008,.013)*sm(.030,.016,ax)*sm(.012,-.008,y);d[:,0]-=x*k['nose']*wide
+    d[:,0]-=x*k['nose']*.7*g(z+.012,.016)*sm(.016,.008,ax)*sm(.012,-.002,y)          # a slimmer bridge
+    t=g(ax,.012)*g(z-tip[2],.012)*sm(.0,-.02,y);d[:,2]+=.0018*k['tip']*t;d[:,1]+=.0016*k['tip']*t
+    m=g(z-lip,.013)*sm(.036,.022,ax)*fr;d[:,0]-=x*k['mouth']*m
+    d[:,1]-=.0012*k['lips']*g(z-lip,.0075)*g(ax,.016)*sm(.0,-.012,y)                 # fuller lips
+    c=g(ax-.043,.015)*g(z+.048,.018)*fr;d[:,0]+=np.sign(x)*.0016*k['cheek']*c;d[:,1]-=.0016*k['cheek']*c       # rounder cheeks, and no hollow under them
+    d[:,1]+=.0012*k['brow']*g(ax-.022,.018)*g(z-.016,.008)*fr                        # a softer brow ridge
+    return V+d

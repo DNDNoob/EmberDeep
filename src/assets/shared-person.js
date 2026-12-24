@@ -22,8 +22,8 @@ import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 // recipe's colors only `skin` applies, and it has a default.
 // Next to each file is a light copy, NAME-far.glb (an eighth of the triangles, no expressions), shown from FAR meters off.
 export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',aritea:'models/npc-aritea.glb',ezonai:'models/npc-ezonai.glb'};
-// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt
-const OWN={aritea:{skin:0xe8ba9a,stride:0.45},ezonai:{skin:0xdba888,legs:0.06}};
+// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest
+const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
 export const NPC_SHAPES=['smile','browsUp'];
@@ -52,7 +52,7 @@ function recipe(o){
   const r=mulberry32((o.seed|0)+7);
   const robe=o.robe??ROBES[Math.floor(r()*ROBES.length)],wrap=o.wrap??WRAPS[Math.floor(r()*WRAPS.length)],skin=o.skin??OWN[o.body]?.skin??SKINS[Math.floor(r()*SKINS.length)];
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
-  const shape={smile:0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
+  const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
   return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,wander:(o.seed|0)*1.7};
 }
