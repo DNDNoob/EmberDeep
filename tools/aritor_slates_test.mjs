@@ -1,0 +1,257 @@
+// The market's slates and boards in the city, headless, with the real plan: where every slate stands, that a customer can walk up and
+// work each of its cells, buying and selling, stalls at night, a new day, spectators, a party's one market, and that the boards moved
+// nothing else in the plan.   node tools/aritor_slates_test.mjs
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {register} from 'node:module';
+import {fileURLToPath} from 'node:url';
+
+// run with --plain: the same plan built with no price boards, printed as a digest
+const PLAIN=process.argv.includes('--plain');
+if(PLAIN)register('data:text/javascript,'+encodeURIComponent(`export async function load(url,ctx,next){const r=await next(url,ctx);
+  if(!url.endsWith('/src/aritor/town.js'))return r;const s=String(r.source),a='for(const m of P.markets){const s=site(';
+  if(!s.includes(a))throw new Error('the price board loop has moved: update aritor_slates_test');return {...r,source:s.replace(a,'for(const m of []){const s=site(')}}`));
+
+const {buildPlan,planQueries,toWorld}=await import('../src/aritor/plan.js');
+const {chunkAt,CHUNK}=await import('../src/aritor/config.js');
+const P=planQueries(await buildPlan(7));
+const digest=(solids,props)=>createHash('sha1').update(Buffer.from(P.lots.buffer,P.lots.byteOffset,P.lots.byteLength)).update(JSON.stringify([solids,props,P.boards,P.curios])).digest('hex');
+if(PLAIN){console.log(digest(P.solids,P.props.map(l=>l)));process.exit(0)}
+
+const THREE=await import('three');
+const {storeQueries,storePlan,storeToWorld,storeLocal}=await import('../src/aritor/stores.js');
+if(!P.storeAt)storeQueries(P);
+const {createWalk}=await import('../src/aritor/walk.js');
+const {createLife}=await import('../src/aritor/life.js');
+const {cityBook}=await import('../src/aritor/people/book.js');
+const {createSociety}=await import('../src/aritor/people/society.js');
+const {createTrade,SAVE_KEY}=await import('../src/aritor/trade/trade.js');
+const {slateSpots,layout,hitSlate,facePoint,drawSlate,shutAt,REACH,POOL}=await import('../src/aritor/trade/slates.js');
+const {GOODS,goodsFor}=await import('../src/aritor/trade/goods.js');
+const {GEM_SETIL,GEM_BACK}=await import('../src/aritor/config.js');
+const {SLATE,PRICE_BOARD}=await import('../src/assets/aritor-trade.js');
+const {skyState}=await import('../src/aritor/hours.js');
+const {HOURS}=await import('../src/aritor/events/kit.js');
+const room=(await import('../src/door-rooms/aritor.js')).default;
+
+const walk=createWalk(P),spots=slateSpots(P),EYE=1.6,DT=1/30;
+const props=P.props.flat().filter(Boolean),keeps=props.filter(p=>p.kind==='spot'&&p.act==='keep');
+const why=s=>`${s.trade} ${s.store?'shop':'stall'} at ${s.x.toFixed(1)},${s.z.toFixed(1)} (${s.district})`;
+
+/* ---- the plan is as it was, but for the boards ---- */
+{
+  const added=P.priceBoards.length*5,boardProps=P.props.flat().filter(p=>p?.kind==='priceboard').length;
+  assert.equal(boardProps,P.priceBoards.length);
+  const mine=s=>s.r!==undefined&&P.priceBoards.some(b=>Math.hypot(s.x-b.x,s.z-b.z)<1.3&&Math.abs(s.top-P.heightAt(s.x,s.z)-2.7)<1e-6);
+  const extra=P.solids.filter(mine);assert.equal(extra.length,added,'five posts a board');
+  const got=digest(P.solids.filter(s=>!mine(s)),P.props.map(l=>l.filter(p=>p.kind!=='priceboard')));
+  const run=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--plain'],{encoding:'utf8',timeout:60000});
+  assert.equal(run.status,0,run.stderr);
+  assert.equal(got,run.stdout.trim(),'lots, solids, props, boards and curios are what they were');
+  console.log('  plan ok: '+P.priceBoards.length+' boards, nothing else moved');
+}
+
+/* ---- every market has a board one can walk up to ---- */
+const stroll=(way)=>{
+  const b={x:way[0][0],z:way[0][1]},from={...b};if(walk.blocked(b.x,b.z))return null;
+  for(const [tx,tz] of way.slice(1)){let there=false;for(let i=0;i<300&&!there;i++){const dx=tx-b.x,dz=tz-b.z,l=Math.hypot(dx,dz);if(l<0.12){there=true;break}const k=Math.min(1,0.1/l);b.x+=dx*k;b.z+=dz*k;walk.collide(b,from)}if(!there)return null}
+  return b;
+};
+for(const m of P.markets){
+  const b=P.priceBoards.find(b=>b.trade===m.trade&&Math.hypot(b.x-m.x,b.z-m.z)<60);assert.ok(b,'a board at the '+m.trade+' market');
+  const front=toWorld(b,0,-2.5),ok=[[0,-7],[-4,-6],[4,-6],[0,-4],[-6,-3],[6,-3]].some(([x,z])=>stroll([toWorld(b,x,z),front]));
+  assert.ok(ok,'the '+m.trade+' board is reached from in front');
+  assert.ok(Math.abs(P.heightAt(b.x,b.z)-b.y)<0.05&&P.heightAt(b.x,b.z)>0,'on the ground');
+  // nothing stands between it and a reader
+  for(const p of P.props.flat()){if(!p||!['stall','cart','mark','sign','board','curio'].includes(p.kind))continue;const [lx,,lz]=((dx,dz)=>[dx*Math.cos(b.yaw)-dz*Math.sin(b.yaw),0,dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)])(p.x-b.x,p.z-b.z);
+    assert.ok(!(lz<-0.5&&lz>-5.5&&Math.abs(lx)<1.2),'a '+p.kind+' stands before the '+m.trade+' board')}
+}
+console.log('  boards ok: '+P.markets.length+' markets');
+
+/* ---- a slate for every keeper who trades ---- */
+const has=new Set(spots.map(s=>s.keeper.x+','+s.keeper.z));
+{
+  let want=0;
+  for(const q of keeps){
+    const store=q.store?P.storeAt(q.x,q.z):null;
+    const stall=store?null:props.find(p=>p.kind==='stall'&&p.trade&&Math.hypot(q.x-toWorld(p,0,0.95)[0],q.z-toWorld(p,0,0.95)[1])<=0.9);
+    const trade=store?.trade||stall?.trade;if(!trade)continue;
+    want++;assert.ok(has.has(q.x+','+q.z),'a slate for the '+trade+' keeper at '+q.x.toFixed(1)+','+q.z.toFixed(1));
+  }
+  assert.equal(spots.length,want);assert.equal(new Set(spots.map(s=>s.key)).size,spots.length);
+  for(const s of spots){const n=goodsFor(s.trade).length;assert.ok(n>0&&n<=6,s.trade+' has '+n+' goods: a slate holds six')}
+  console.log('  spots ok: '+spots.filter(s=>s.stall).length+' stalls, '+spots.filter(s=>s.store).length+' shops');
+}
+
+/* ---- each stands on the floor, out of everything, and can be walked up to and worked ---- */
+// where a customer stands: before the slate, on their side of it. In a shop or tavern, everywhere the walker's own rule gets to from
+// the street door is found first (a flood over a 20 cm grid)
+const inside=new Map(),STEP_=0.2;
+function reachable(store){
+  let seen=inside.get(store);if(seen)return seen;
+  const p=storePlan(store),todo=[[p.doorX,-p.hd-0.5]];seen=new Set();inside.set(store,seen);
+  const key=(x,z)=>Math.round(x/STEP_)+','+Math.round(z/STEP_),W=(x,z)=>storeToWorld(store,x,z);seen.add(key(...todo[0]));
+  while(todo.length){const [x,z]=todo.pop();
+    for(const [dx,dz] of [[STEP_,0],[-STEP_,0],[0,STEP_],[0,-STEP_]]){const nx=x+dx,nz=z+dz,k=key(nx,nz);
+      if(seen.has(k)||Math.abs(nx)>p.hw||nz>p.hd||nz<-p.hd-1||!walk.allowed(...W(nx,nz),...W(x,z)))continue;seen.add(k);todo.push([nx,nz])}}
+  return seen;
+}
+function customer(s){
+  for(const d of [1.0,0.8,1.2,0.65])for(const side of [0,0.3,-0.3,0.6,-0.6]){
+    const c=toWorld(s,side,SLATE.z-d);if(walk.blocked(c[0],c[1]))continue;
+    if(s.store){
+      const [lx,lz]=storeLocal(s.store,...c);
+      if(P.storeAt(...c)===s.store&&reachable(s.store).has(Math.round(lx/STEP_)+','+Math.round(lz/STEP_)))return {x:c[0],z:c[1]};
+    }else for(const [x,z] of [[0,-2.6],[-1.6,-2.2],[1.6,-2.2],[0,-1.7],[-2.6,-1.2],[2.6,-1.2]]){const b=stroll([toWorld(s,x,z),c]);if(b)return b}
+  }
+  return null;
+}
+const ground=(x,z)=>walk.ground(x,z);
+const aim=(from,y,at)=>{const dx=at[0]-from.x,dy=at[1]-(y+EYE),dz=at[2]-from.z,l=Math.hypot(dx,dy,dz);
+  return {dir:[dx/l,dy/l,dz/l],yaw:Math.atan2(dx,-dz),pitch:Math.asin(dy/l),eye:[from.x,y+EYE,from.z]}};
+function solidAt(x,z,foot,own){
+  for(const i of [-CHUNK,0,CHUNK])for(const j of [-CHUNK,0,CHUNK]){const c=chunkAt(x+i,z+j);if(c<0)continue;
+    for(const q of P.solidsOf(c)){
+      if(q.off||q.top<=foot+0.25||own&&q.r!==undefined&&Math.hypot(q.x-own.x,q.z-own.z)<0.01)continue;
+      if(q.r!==undefined){if(Math.hypot(x-q.x,z-q.z)<q.r)return q;continue}
+      const co=Math.cos(q.yaw),si=Math.sin(q.yaw),dx=x-q.x,dz=z-q.z;if(Math.abs(dx*co-dz*si)<q.w/2&&Math.abs(dx*si+dz*co)<q.d/2)return q}}
+  return null;
+}
+const stand=new Map(),bad=[];
+for(const s of spots){
+  // the foot: the floor in a shop, and no leg in the air or deeper than it reaches at a stall
+  for(const side of [-1,1]){const [x,z]=toWorld(s,side*(SLATE.w/2-0.1),0),g=ground(x,z),gap=s.y-g;
+    if(gap>0.125||gap<-0.2)bad.push(why(s)+': a leg is '+(gap>0?'off the ground by ':'sunk by ')+Math.abs(gap).toFixed(2))}
+  // (the plan's one solid for a stall is a circle round all of it, easel and all; anything else there is in the way)
+  for(const side of [-0.47,-0.24,0,0.24,0.47]){const [x,z]=toWorld(s,side,0),hit=solidAt(x,z,ground(x,z),s.stall);if(hit)bad.push(why(s)+': inside something solid')}
+  if(s.store){const p=storePlan(s.store),[lx,lz]=storeLocal(s.store,s.x,s.z);
+    if(lz<-p.hd+1.8&&Math.abs(lx-p.doorX)<0.8+SLATE.w/2)bad.push(why(s)+': in the doorway');
+    if(Math.abs(lx)+SLATE.w/2>p.ix+0.05)bad.push(why(s)+': through a wall')}
+  const c=customer(s);if(!c){bad.push(why(s)+': no customer can get to it');continue}
+  stand.set(s,c);
+  const y=ground(c.x,c.z),rows=goodsFor(s.trade).length;
+  for(const cell of layout(rows)){
+    const q=aim(c,y,facePoint(s,cell.x+cell.w/2,cell.y+cell.h/2)),h=hitSlate(s,q.eye,q.dir);
+    if(!h||h.t>REACH||Math.hypot(h.px-cell.x-cell.w/2,h.py-cell.y-cell.h/2)>2){bad.push(why(s)+': cell '+cell.id+' cannot be aimed at');break}
+  }
+  // whoever stands before the keeper to talk sees them past the slate, not through it
+  const front=toWorld({x:s.keeper.x,z:s.keeper.z,yaw:s.yaw},0,-1.7),q=aim({x:front[0],z:front[1]},ground(...front),[s.keeper.x,s.y+1.55,s.keeper.z]);
+  if(hitSlate(s,q.eye,q.dir,4))bad.push(why(s)+': it stands before the keeper\'s face');
+}
+assert.equal(bad.length,0,bad.length+' faults in '+spots.length+' slates:\n'+bad.slice(0,20).join('\n'));
+console.log('  standing ok: every slate grounded, clear, reachable and every cell aimable');
+
+/* ---- at work ---- */
+const ctx2d=()=>new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:()=>{},set:()=>true});
+const doc={createElement:()=>({width:0,height:0,getContext:ctx2d})};
+const materials=()=>({solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})});
+const D=skyState(0),D0=Math.floor(D.t);
+function visit({saved=null,gems=5,salt=3,standing=()=>1,willTrade=()=>true,learn=()=>{}}={}){
+  const V={gems,says:[],sounds:[],saves:[],learned:[],scene:new THREE.Scene()};
+  V.T=createTrade({P,saved,salt,save:v=>V.saves.push(JSON.stringify(v)),say:t=>V.says.push(t),snd:n=>V.sounds.push(n),purse:()=>V.gems,
+    takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,learn:(n,at)=>{V.learned.push(n);learn(n,at)},materials:materials(),scene:V.scene,document:doc});
+  V.ctx={day:D0,title:D.title,hour:HOURS.sunset};
+  V.step=(me,n=1)=>{for(let i=0;i<n;i++)V.T.update(DT,{...me,press:i?false:me.press},V.ctx)};
+  V.settle=me=>V.step({...me,press:false},40);
+  V.slot=s=>V.T.slates.slots.find(q=>q.spot?.key===s.key);
+  // look at a cell of a slate from the customer's place
+  V.look=(s,id,extra={})=>{const c=stand.get(s),y=ground(c.x,c.z),cell=layout(goodsFor(s.trade).length).find(q=>q.id===id),q=aim(c,y,facePoint(s,cell.x+cell.w/2,cell.y+cell.h/2));return {x:c.x,y,z:c.z,yaw:q.yaw,pitch:q.pitch,press:false,crouch:false,...extra}};
+  V.press=(s,id)=>{const me=V.look(s,id);V.settle(me);V.says.length=0;V.sounds.length=0;V.step({...me,press:true});return V.says.join(' | ')};
+  V.data=()=>JSON.parse(V.saves.at(-1));
+  return V;
+}
+const stall=spots.find(s=>s.stall),shop=spots.find(s=>s.store);
+for(const s of [stall,shop]){
+  const V=visit({gems:3}),id=goodsFor(s.trade)[0],name=GOODS[id].name;
+  V.settle(V.look(s,'buy:0'));
+  assert.ok(V.T.aimed,'aimed at '+why(s));assert.ok(V.slot(s).view&&V.slot(s).face.visible,'the slate is drawn');assert.equal(V.slot(s).view.hot,'buy:0');
+  assert.equal(V.slot(s).view.rows[0].name,name);assert.ok(V.data().seen[id].price>0,'a price looked at is remembered');
+  assert.equal(V.press(s,'buy:0'),'You have not enough coin.');assert.ok(V.T.used&&V.sounds.includes('seal'));
+  V.press(s,'buyCoins');assert.equal(V.gems,2);assert.equal(V.T.account.setil,GEM_SETIL);
+  V.press(s,'buyCoins');V.press(s,'buyCoins');assert.equal(V.gems,0);assert.equal(V.T.account.setil,3*GEM_SETIL);
+  assert.equal(V.press(s,'buyCoins'),'You have no gem to change.');
+  assert.equal(V.press(s,'sell:0'),'You have none of that to sell.');
+  V.gems=200;for(let i=0;i<200;i++)V.press(s,'buyCoins');
+  const coins=V.T.account.setil,price=V.T.account.quote(id,s.district).buy;
+  assert.equal(V.press(s,'buy:0'),'');assert.equal(V.T.account.setil,coins-price);assert.equal(V.T.account.count(id),1);assert.ok(V.sounds.includes('key'));
+  assert.equal(V.slot(s).view.rows[0].have,1,'the slate shows it');assert.equal(V.data().lots[0][0],id,'and it is saved');
+  const had=V.T.account.setil;V.press(s,'sell:0');assert.ok(V.T.account.setil>had&&V.T.account.setil<had+price,'sold for less than it costs');assert.equal(V.T.account.count(id),0);assert.ok(V.sounds.includes('ding'));
+  {const rich=visit({saved:{v:1,setil:1e6}});let full='';for(let i=0;i<30&&!full;i++)full=rich.press(s,'buy:0');assert.equal(full,'Your pack is full.');assert.equal(rich.T.account.room(),0)}
+  const g=V.gems,c=V.T.account.setil;V.press(s,'buyGem');assert.equal(V.gems,g+1);assert.equal(V.T.account.setil,c-GEM_BACK);
+  // walking off lets go
+  const me=V.look(s,'buy:0'),far={...me,x:me.x+40,press:true};V.says.length=0;V.step(far);assert.ok(!V.T.aimed&&!V.T.used&&!V.says.length,'walked off');
+  V.T.dispose();assert.equal(V.scene.children.length,0,'taken down');
+}
+console.log('  trading ok: a stall and a shop');
+
+/* ---- a keeper who refuses ---- */
+{
+  const V=visit({willTrade:()=>false,saved:{v:1,setil:100}});
+  assert.equal(V.press(stall,'buy:0'),'The keeper will not trade with you.');assert.equal(V.press(stall,'buyCoins'),'The keeper will not trade with you.');
+  assert.equal(V.T.account.setil,100);assert.equal(V.gems,5);assert.ok(V.slot(stall).view.refused);
+}
+/* ---- night, a new day, spectators ---- */
+{
+  const V=visit(),me=V.look(stall,'buy:0');V.settle(me);assert.ok(V.T.aimed);
+  V.ctx={...V.ctx,hour:HOURS.night};V.settle(me);assert.ok(shutAt(stall,HOURS.night)&&!V.slot(stall)&&!V.T.aimed,'stalls shut at night');
+  assert.ok(!shutAt(shop,HOURS.night));V.settle(V.look(shop,'buy:0'));assert.ok(V.T.aimed&&V.slot(shop),'shops keep trading');
+  V.ctx={...V.ctx,hour:HOURS.sunset};V.settle(me);assert.ok(V.T.aimed,'open again');
+  assert.ok(V.T.slates.slots.filter(q=>q.spot).length<=POOL);
+  const board=V.T.slates.boardMesh();assert.ok(board.visible,'the boards are written');
+  const sig=V.slot(stall).sig;
+  const next=skyState(1),far=skyState(60);V.ctx={day:Math.floor(far.t),title:far.title,hour:HOURS.sunset};V.settle(me);
+  assert.notEqual(V.slot(stall).sig,sig,'a new day is written up');assert.ok(next.t>=D.t);
+  const w=visit();w.ctx={...w.ctx,watching:true};w.settle({...w.look(stall,'buyCoins'),press:true});w.step({...w.look(stall,'buyCoins'),press:true});
+  assert.ok(!w.T.aimed&&!w.T.used&&w.gems===5&&!w.sounds.length&&!w.learned.length&&w.T.slates.slots.every(q=>!q.spot),'watching does nothing');
+}
+/* ---- two visitors of one party see one market ---- */
+{
+  const a=visit({salt:41}),b=visit({salt:902});b.T.setSalt(41);assert.equal(b.T.salt,41);
+  for(const V of [a,b])V.settle(V.look(stall,'buy:0'));
+  assert.deepEqual(a.slot(stall).view.rows,b.slot(stall).view.rows);
+  for(let d=D0;d<D0+40;d++)for(const id of goodsFor(stall.trade))assert.equal(a.T.market.price(id,d),b.T.market.price(id,d));
+  const c=visit({salt:902});c.settle(c.look(stall,'buy:0'));
+  assert.notDeepEqual(Array.from({length:60},(_,i)=>c.T.market.price('bread',D0+i)),Array.from({length:60},(_,i)=>a.T.market.price('bread',D0+i)));
+}
+console.log('  night, days, watching and party ok');
+
+/* ---- with the townsfolk: gossip once, and talking still works ---- */
+const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
+{
+  const book=cityBook(P),says=[];
+  const society=createSociety({P,life,book,rng:Math.random,say:t=>says.push(t),purse:()=>0});
+  const V=visit({learn:(n,at)=>society.hear(n,at),willTrade:()=>society.trades(),standing:()=>society.factor});
+  const me=V.look(stall,'buy:0');let clock=0;
+  const live=(m,n=3)=>{for(let i=0;i<n;i++){const q=i?{...m,press:false}:m;life.update(DT,clock+=DT,new THREE.Vector3(m.x,m.y+EYE,m.z),{state:{hour:0}});
+    V.T.update(DT,q,V.ctx);society.update(DT,{...q,fx:Math.sin(m.yaw),fz:-Math.cos(m.yaw),press:q.press&&!V.T.used},{hour:0,busy:V.T.aimed})}};
+  for(let d=0;d<30;d++){V.ctx={...V.ctx,day:D0+d};live(me,2)}
+  V.ctx={...V.ctx,day:D0+29};live(me);
+  const keys=Object.values(society.web.G.news).map(n=>n.k).filter(k=>k&&k.startsWith(V.T.salt+':'));
+  assert.ok(keys.length>0,'the keepers talk of the world');assert.equal(new Set(keys).size,keys.length,'each thing once');
+  const told=new Set(V.learned.map(n=>n.key));assert.ok([...told].every(k=>k.startsWith(V.T.salt+':')));assert.ok(keys.every(k=>told.has(k)));
+  // in front of the keeper, looking at them and not at a slate
+  let talked=0;
+  for(const s of spots.filter(s=>s.stall).slice(0,12)){
+    const [x,z]=toWorld({x:s.keeper.x,z:s.keeper.z,yaw:s.yaw},0,-1.7),y=ground(x,z),q=aim({x,z},y,[s.keeper.x,y+1.55,s.keeper.z]);
+    const m={x,y,z,yaw:q.yaw,pitch:q.pitch,press:false,crouch:false};V.ctx={...V.ctx,hour:0};live(m,30);says.length=0;live({...m,press:true});
+    assert.ok(!V.T.aimed&&!V.T.used,'no slate is aimed at: '+why(s));if(says.length)talked++;
+  }
+  assert.ok(talked>=4,'keepers still talk: '+talked);
+  society.dispose();V.T.dispose();
+  console.log('  townsfolk ok: '+keys.length+' pieces of news, '+talked+' keepers talked');
+}
+
+/* ---- the host: the first market wins, latecomers get it, nothing else loses it ---- */
+{
+  const host={members:new Map([['a',1],['b',2]])},sent=[],io={publish:(op,m,from)=>sent.push(m)};
+  const send=(id,kind,data)=>room.hostEvent({i:0,kind,data},id,host,io);
+  for(const junk of [null,{},{salt:-1},{salt:1.5},{salt:'3'},{salt:1e9}])send('a','market',junk);
+  assert.ok(host.shared?.market===undefined&&!sent.length);
+  send('a','market',{salt:41});assert.equal(host.shared.market,41);assert.deepEqual(sent.at(-1).data,{salt:41});
+  send('b','market',{salt:902});assert.equal(host.shared.market,41,'the first one holds');assert.deepEqual([sent.at(-1).id,sent.at(-1).data],['b',{salt:41}],'and the latecomer is told');
+  send('a','hour',1);send('a','ev',{op:'start',n:1,id:'ball',place:0,seed:4});send('a','ev',{op:'sync',n:1,s:{a:1}});send('a','dragon',{op:'on'});
+  assert.equal(host.shared.market,41,'the hour, events and the dragon keep it');assert.equal(host.shared.step,1);assert.equal(host.shared.ev.n,1);assert.equal(host.shared.dragon.by,'a');
+  send('b','market',{salt:41});assert.equal(host.shared.market,41);
+}
+console.log('aritor slates: ok ('+spots.length+' slates, '+P.priceBoards.length+' boards)');

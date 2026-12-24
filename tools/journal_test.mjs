@@ -18,7 +18,7 @@ const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,people,reputation,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,people,reputation,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
 
 // ---- empty saves
@@ -34,7 +34,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -140,6 +140,27 @@ const cityHtml=html('people',d)+html('reputation',d);
 for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.includes(raw),'aritor: '+raw+' got through');
 d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
+
+// ---- Trade: the market purse, goods and prices from 'aritorTrade'; no bookmark until there is something to show
+const trade=()=>tab('trade');
+for(const none of [null,{},{v:2,setil:50},{v:1},{v:1,setil:0,visits:3,lots:[],mark:{},seen:{}},{v:1,setil:-4,lots:[['nothing',2]],seen:{nothing:{price:3}}}]){
+  d=J.journalData(get({aritorTrade:none}));
+  ok(!trade().visible(d),'trade: no bookmark for '+JSON.stringify(none));
+  ok(html('trade',d).includes('class="j-empty"'),'trade: nothing to show says so');
+}
+const purse={v:1,setil:91,visits:2,lots:[['bread',2,2],['bread',1,0],['sword',1,9],['jecooth',3,0]],mark:{},
+  seen:{wheat:{price:13,day:5,district:'harbor',title:'The <1st> of Somewhere'},bread:{price:7,day:5,district:'other',title:''},sword:{price:140,day:4,district:'__proto__',title:'x'}}};
+const keptPurse=JSON.stringify(purse);
+d=J.journalData(get({aritorTrade:purse}));
+ok(JSON.stringify(purse)===keptPurse,'trade: the save is not changed');
+ok(trade().visible(d)&&d.trade.purse==='1 gado, 3 duoa and 3 setil','trade: the purse in coins: '+d.trade?.purse);
+const loaf=d.trade.goods.find(g=>g.id==='bread'),blade=d.trade.goods.find(g=>g.id==='sword');
+ok(loaf.n===3&&loaf.left===1&&blade.left===null,'trade: goods added up, the oldest loaf sets the freshness');
+ok(d.trade.seen.map(s=>s.title).join()==='Baker,Armorer'&&d.trade.seen[0].rows.length===2,'trade: prices by trade: '+d.trade.seen.map(s=>s.title));
+const th=html('trade',d);
+ok(th.includes('Short sword')&&th.includes('at the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
+ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
+ok(trade().visible(J.journalData(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}
