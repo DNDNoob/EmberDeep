@@ -417,6 +417,16 @@ export const amb={
   const splash={every:[.25,1.1],vol:[.15,.6],echo:.2,play(a){a.drip({f:a.rand(1100,2600),amp:.08})}};
   const echo={time:.29,fb:.3,tone:2600,mix:.55};
   const scape=(key,level,beds,shots=[])=>registerAmbience(key,{level,bed:1,beds,shots,echo});
+  // the districts, and what is heard with a roof overhead (the street comes through low and dull)
+  const gullCry={every:[4,13],vol:[.15,.6],echo:.4,play(a){const f=a.rand(1300,1800);for(let i=0,n=1+(Math.random()*3|0);i<n;i++)a.tone({type:'triangle',f:f*1.25,f2:f*.8,dur:.28,amp:.028,att:.04,when:i*.33})}};
+  const street=g=>[noise('lowpass',300,.7,g,[{target:'gain',rate:.3,depth:.5,walk:true}])];
+  const fire={every:[.12,.7],vol:[.15,.6],play(a){a.noise({type:'bandpass',f:a.rand(900,3200),q:2,dur:a.rand(.02,.07),amp:.07})}};
+  const clink={every:[1.5,6],vol:[.1,.45],echo:.15,play(a){a.ping({f:a.rand(1900,3200),dur:.14,amp:.02})}};
+  scape('aritor-market',1,[wind(.01),...murmur(.05)],[{...hail,every:[2,6]},{...hail,every:[5,12]},{...bird,every:[18,45]}]);
+  scape('aritor-college',.8,[wind(.016),leaves],[{...bird,every:[9,24]},{every:[5,14],vol:[.1,.35],play(a){a.noise({type:'highpass',f:3200,f2:5200,q:.7,dur:.22,amp:.04,swell:true})}}]);
+  scape('aritor-villa',.85,[wind(.03),leaves,leaves],[bird,{...bird,every:[8,20]}]);
+  scape('aritor-tavern',.9,[...murmur(.045),...street(.015)],[fire,clink,{...hail,every:[3,9],echo:.1}]);
+  scape('aritor-shop',.6,[...street(.04),...murmur(.006)],[{every:[7,20],vol:[.1,.4],play(a){a.creak({f:a.rand(140,260),dur:a.rand(.3,.7),amp:.05})}}]);
   scape('aritor-shore',1,[...lap,wind(.02)],[{...bird,every:[11,30]}]);
   scape('aritor-shore-night',.9,[...lap,cricket]);
   scape('aritor-woods',1,[wind(.02),leaves,...lap.map(b=>({...b,gain:b.gain*.25}))],[bird,{...bird,every:[8,22]}]);
@@ -425,7 +435,7 @@ export const amb={
   scape('aritor-city-night',.8,[wind(.022),cricket2,...murmur(.004)],[{...creak,every:[20,50]}]);
   scape('aritor-busy',1,[wind(.012),...murmur(.04)],[{...hail,every:[2,7]},hammer]);
   scape('aritor-arena',1,[wind(.012),...murmur(.03),noise('bandpass',620,.8,.03,[{target:'gain',rate:.14,depth:.9,walk:true}])],[cheer,horn]);
-  scape('aritor-harbor',1,[...lap.map(b=>({...b,gain:b.gain*.55})),...murmur(.012),wind(.022)],[creak,slap,hail]);
+  scape('aritor-harbor',1,[...lap.map(b=>({...b,gain:b.gain*.55})),...murmur(.012),wind(.022)],[creak,{...creak,every:[6,17]},slap,hail,gullCry]);
   scape('aritor-cliff',1,[wind(.11),noise('highpass',2400,.4,.014,[{target:'gain',rate:.3,depth:.7,walk:true}]),...lap.map(b=>({...b,gain:b.gain*.35}))],[{...bird,every:[14,36]}]);
   scape('aritor-fountain',.9,[noise('bandpass',2300,.6,.045,[{target:'gain',rate:.8,depth:.25,walk:true}]),noise('lowpass',420,.6,.05),...murmur(.01)],[splash]);
   scape('aritor-falls',1,[noise('lowpass',900,.4,.17,[{target:'gain',rate:.4,depth:.12,walk:true}]),noise('bandpass',2400,.4,.05,[{target:'gain',rate:.7,depth:.2,walk:true}]),noise('lowpass',160,.7,.14)],[splash]);

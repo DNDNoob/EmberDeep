@@ -7,7 +7,7 @@ import {Kit} from './aritor-kit.js';
 import {TAU} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 import {COL,marble,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,columnRow,balustrade,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree} from './aritor-masonry.js';
-import {froughter,flowerbed,tomaltWall} from './aritor-gardens.js';
+import {flowerbed,tomaltWall} from './aritor-gardens.js';
 import {wiverwell,bench} from './aritor-props.js';
 
 const P=6,X=200,ZF=-110,ZT=124,ZB=150,DOME={z:10};
@@ -15,6 +15,9 @@ const P=6,X=200,ZF=-110,ZT=124,ZB=150,DOME={z:10};
 const DRUM=19,CAP=29,RING_Y=87;
 // Aritea's private courtyard, inside the east wing on the bay side: the open ground between its four ranges, palace frame, y the floor
 export const ARITEA_COURT={x0:141,x1:177,z0:42,z1:77,y:P,tree:[151,58]};
+// its flower beds [x,z,w,d,seed] and lantern posts [x,z]; places.js plants them and lights them
+export const COURT_BEDS=[[150,47,8,1.6,1],[161,47,8,1.6,4],[154,72,9,1.6,0],[165.5,72,9,1.6,5],[172,54,1.6,7,2],[172,66.5,1.6,7,1],[143.3,49,1.6,6,4],[143.3,68,1.6,5,0]];
+export const COURT_LAMPS=[[144.6,52],[168,55],[164,70]];
 // the Celestion priests' wing: the sanctuary block on the west wall over the public garden; its skylight's middle and the alcove's
 export const SANCTUARY={x0:-200,x1:-176,z0:16,z1:44,top:P+20,skylight:[-190,30],alcove:[-200,30]};
 
@@ -249,22 +252,14 @@ function* ariteaCourt(k,L,rnd){
   yield;
   k.mat(15,{color:COL.lawn});deck(k,x0,z0,x1,z1,P+0.1);
   const at=(x,y,z,yaw,g,s=1)=>{k.add(g,{x,y,z,yaw,scale:s});g.dispose()};
-  if(L>=2){for(const [x,z,r] of [[151,58,5],[170,49,2.6],[148,71,2.6]]){k.mat(10,{color:[0.09,0.17,0.08],y:0.02});k.sphere(x,P+r*0.8,z,r,r*0.55,r,{seg:6,rings:4})}return}
-  const [tx,tz]=ARITEA_COURT.tree;
-  at(tx,P,tz,0.7,froughter({seed:3,lod:0}),1.65);yield;
-  at(170,P,48.6,2.1,froughter({seed:6,lod:0}),0.66);at(148,P,71,4,froughter({seed:9,lod:0}),0.72);yield;
+  if(L>=2)return;
   // the well, its round walk, and the stone bench facing it under the boughs
   marble(k,COL.warm);k.disc(161,P+0.13,60,4.2,L?14:36,{inner:2.4});deck(k,164.8,58.8,174,61.2,P+0.14);
   at(161,P+0.1,60,0,wiverwell({seed:3,lod:L}));at(156.4,P+0.1,60,-Math.PI/2,bench({marble:true,lod:L}),1.15);
   yield;
   at(x0+0.35,P,mz,-Math.PI/2,tomaltWall({seed:1,lod:L,w:z1-z0,hole:true}));
-  // the vine climbing on past the old wall
-  for(let i=0;i<(L?36:150);i++){const z=z0+0.8+rnd()*(z1-z0-1.6),y=P+3+rnd()*rnd()*5.5;k.mat(10,{color:[0.045,0.1+rnd()*0.06,0.028],y:0.03,seed:rnd()});
-    k.sphere(x0+0.12,y,z,0.22,0.3+rnd()*0.4,0.4+rnd()*0.6,{seg:5,rings:L?3:4})}
-  yield;
   // beds of flowers inside the cloister and by the walk
-  for(const [x,z,w,d,c] of [[150,47,8,1.6,1],[161,47,8,1.6,4],[154,72,9,1.6,0],[165.5,72,9,1.6,5],[172,54,1.6,7,2],[172,66.5,1.6,7,1],[143.3,49,1.6,6,4],[143.3,68,1.6,5,0]])
-    at(x,P+0.08,z,0,flowerbed({seed:c,w,d,lod:0}));
+  for(const [x,z,w,d,c] of COURT_BEDS)at(x,P+0.08,z,0,flowerbed({seed:c,w,d,lod:0}));
   yield;
   // the cloister: slim columns, round arches and a lean-to roof on the north, east and south
   const walk=(ax,az,bx,bz,ox,oz)=>{const n=Math.round(Math.hypot(bx-ax,bz-az)/3.6),dx=(bx-ax)/n,dz=(bz-az)/n;
@@ -274,10 +269,10 @@ function* ariteaCourt(k,L,rnd){
     const a=[ax,P+4.6,az],b=[bx,P+4.6,bz],c=[bx+ox,P+5.7,bz+oz],d=[ax+ox,P+5.7,az+oz];lead();
     const up=(b[2]-a[2])*(d[0]-a[0])-(b[0]-a[0])*(d[2]-a[2])>0;if(up)k.quad(a,b,c,d);else k.quad(b,a,d,c)};
   walk(x0+3,z0+3,x1-3,z0+3,0,-3);yield;walk(x1-3,z0+3,x1-3,z1-3,3,0);yield;walk(x1-3,z1-3,x0+3,z1-3,0,3);yield;
-  for(const [x,z] of [[144.6,52],[168,55],[164,70]])lantern(k,x,P,z,2.2,L);
+  for(const [x,z] of COURT_LAMPS)lantern(k,x,P,z,2.2,L);
   // short grass
-  if(!L)for(let i=0;i<900;i++){const x=x0+1+rnd()*(x1-x0-2),z=z0+1+rnd()*(z1-z0-2),a=rnd()*TAU,c=Math.cos(a)*0.045,s=Math.sin(a)*0.045;k.mat(10,{color:[0.11,0.21+rnd()*0.07,0.045],y:0.04,seed:rnd()});
-    k.tri([x-c,P+0.1,z-s],[x+c,P+0.1,z+s],[x,P+0.2,z]);k.tri([x+c,P+0.1,z+s],[x-c,P+0.1,z-s],[x,P+0.2,z])}
+  if(!L)for(let i=0;i<1500;i++){const x=x0+1+rnd()*(x1-x0-2),z=z0+1+rnd()*(z1-z0-2),a=rnd()*TAU,c=Math.cos(a)*0.022,s=Math.sin(a)*0.022;k.mat(10,{color:[0.08,0.15+rnd()*0.05,0.035],y:0.04,seed:rnd()});
+    k.tri([x-c,P+0.1,z-s],[x+c,P+0.1,z+s],[x,P+0.165,z]);k.tri([x+c,P+0.1,z+s],[x-c,P+0.1,z-s],[x,P+0.165,z])}
 }
 
 // the Celestion priests' sanctuary: a tall plain block out of the west wing to the podium's face, rising from the public garden, a
@@ -302,7 +297,7 @@ function* sanctuary(k,L){
     marble(k,COL.shade);k.box(x0+0.8,0,mz-1.6,x0+d,0.55,mz+1.6);
     yield}
   // the vine grown over the wall either side of the alcove, and green at its foot
-  if(L<2)for(const [a,b] of [[z0+0.5,mz-3.4],[mz+3.4,z1-0.5]]){
+  if(L===1)for(const [a,b] of [[z0+0.5,mz-3.4],[mz+3.4,z1-0.5]]){
     for(let i=0;i<(L?3:6);i++){const z=a+(b-a)*(i+r())/(L?3:6),p=[[x0-0.1,0,z]];for(let j=1;j<=6;j++)p.push([x0-0.1,j*3.4,Math.max(a,Math.min(b,p[j-1][2]+(r()-0.5)*2.6))]);k.mat(4,{color:[0.12,0.08,0.05]});k.tube(p,t=>0.13*(1-t)+0.03,{seg:3,caps:false});
       for(const q of p)for(let n=0;n<(L?2:9);n++){k.mat(10,{color:[0.045,0.1+r()*0.06,0.028],y:0.02,seed:r()});k.sphere(x0-0.1,q[1]+(r()-0.5)*3.4,q[2]+(r()-0.5)*2.6*(1.2-q[1]/30),0.22,(L?0.9:0.3)+r()*0.35,(L?0.8:0.3)+r()*0.4,{seg:5,rings:3,noise:(x,y,z)=>1+0.35*Math.sin(y*7+z*9)})}}
     yield}

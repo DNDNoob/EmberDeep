@@ -134,7 +134,7 @@ export function layoutGardens({seed=1}={}){
     g(26,232,98,292,13.5,0.9);g(124,232,220,262,13.5,0.85);g(246,154,328,250,13,0.75);
     // the outer woods
     g(350,-122,424,296,10.5,0.22);
-    for(const z of [78,108])bench(s*238.5,z,face(-s,0));
+    for(const z of [92,116])bench(s*238.5,z,face(-s,0));
   });
   // odd trees wherever there is still room
   for(let i=0;i<260;i++){const s=R()<0.5?-1:1,x=s*ra(240,426),z=ra(-140,240);if(z<coastZ(x)-12)tree(R()<0.3?'froughter':'tree',x,z,ra(0.7,1))}
@@ -164,5 +164,8 @@ export function layoutGardens({seed=1}={}){
 
   // nothing inside the palace's own ground
   const out=o=>Math.abs(o.x)<206&&o.z<156&&o.z>-156;
-  return {beds,items:items.filter(o=>!out(o)&&o.z>-139),solids:solids.filter(o=>!out(o)&&o.z>-139)};
+  // no bench stands across a flower bed: it and its solid go
+  const flowers=items.filter(o=>o.kind==='flowerbed'),across=b=>b.kind==='bench'&&flowers.some(f=>{const c=Math.abs(Math.cos(b.yaw)),s=Math.abs(Math.sin(b.yaw));return Math.abs(b.x-f.x)<f.w/2+c*1.05+s*0.35+0.15&&Math.abs(b.z-f.z)<f.d/2+s*1.05+c*0.35+0.15});
+  const gone=items.filter(across),there=o=>gone.some(b=>Math.abs(o.x-b.x)<0.02&&Math.abs(o.z-b.z)<0.02);
+  return {beds,items:items.filter(o=>!across(o)&&!out(o)&&o.z>-139),solids:solids.filter(o=>!(o.w===2.1&&there(o))&&!out(o)&&o.z>-139)};
 }

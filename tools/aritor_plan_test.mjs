@@ -153,6 +153,23 @@ console.log('ok  decks');
   assert.ok(doors>count*.97,'too many doors cut off');
   assert.ok(door.y>1.3&&door.y<1.9&&P.shoreAt(door.x,door.z-12)>0&&P.shoreAt(door.x,door.z-19)<0,'door not on the sand by the water');
 }
+/* the town: markets, walk-in stores, spots, patrol walks */
+{
+  const stores=P.stores,spots=P.props.flat().filter(p=>p.kind==='spot'),trades=new Set(P.markets.map(m=>m.trade));
+  assert.ok(P.markets.length>=10&&trades.size>=10,'markets '+P.markets.length);
+  assert.ok(stores.filter(s=>s.kind==='shop').length>=60&&stores.filter(s=>s.kind==='tavern').length>=14,'stores '+stores.length);
+  assert.ok(new Set(stores.map(s=>s.district)).size===KIND_NAMES.length,'a district without a store');
+  for(const s of stores){
+    const at=`store at ${s.x|0},${s.z|0}`,door=P.heightAt(...toWorld(s,0,-s.d/2-.4));
+    assert.ok(s.w>=7&&s.d>=8&&L[s.lot*LOT]===s.x&&s.floorY-door<.45&&s.floorY>door,at);
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++)assert.ok(P.heightAt(...toWorld(s,a*s.w/4,b*s.d/4))<=s.floorY,at+' ground over the floor');
+    assert.equal(P.storeAt(s.x,s.z),s);
+  }
+  for(const act of ['keep','browse','hammer','draw','drink','sweep','play','perform','watch','load','mend','read','guard','royal','lean','pray'])assert.ok(spots.some(p=>p.act===act),'no '+act+' spot');
+  assert.ok(P.beats.filter(b=>b.kind==='city').length>=P.markets.length&&P.beats.some(b=>b.kind==='royal'),'beats '+P.beats.length);
+  assert.equal(P.districtAt(mapX(1570),mapZ(1120)),'slum');
+  console.log(`ok  ${P.markets.length} markets, ${stores.length} stores, ${spots.length} spots, ${P.beats.length} beats`);
+}
 assert.ok(took<6000,'plan took '+took);
 console.log('all good');
 
