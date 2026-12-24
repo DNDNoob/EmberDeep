@@ -21,6 +21,8 @@ import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {ASSETS} from './assets/index.js';
 import {createMobPen} from './mob-pen.js';
+import {buildLobbyWing} from './lobby-wing.js';
+import {ROOM_DOOR_AT,TROPHY,collideWing,inWorkshop} from './lobby-plan.js';
 
 const portals=[
   {id:'doors',x:-15.35,name:'Door Archive',color:0xb9c4ff},
@@ -30,11 +32,9 @@ const portals=[
 ];
 const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
-const TROPHY={x:-19.98,z:12.36};
 const screenWidth=900;
-// the Room Builder door: on the lobby's west wall just north of the Fabricator (the orrery fills the wall south of it); it faces +x, its door toward the Fabricator and its screen beyond
-const ROOM_DOOR_AT={x:-20.2,z:-4.3};
-export const roomDoorReach=({x,z,y=0})=>x>ROOM_DOOR_AT.x+0.5&&Math.abs(y)<1.5&&Math.hypot(x-ROOM_DOOR_AT.x-1.5,z-ROOM_DOOR_AT.z)<=3.6;
+// the Room Builder door stands on the workshop's far wall and faces the workshop's entrance (+z)
+export const roomDoorReach=({x,z,y=0})=>inWorkshop({x,z})&&z>ROOM_DOOR_AT.z+0.25&&Math.abs(y)<1.5&&Math.hypot(x-ROOM_DOOR_AT.x,z-ROOM_DOOR_AT.z-1.5)<=3.6;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
 
 export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveLobby,mazeFov,sampleFloor,prepareLanding,landingGlimpse,passingLook,onLeavePanel,createVisitor,appearance,shipIntro,cameraView=()=> 'first',createAvatar,floorTypeName,fabricate,mobLife,mobScale=1}){
@@ -109,6 +109,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     box(mount,iron,0,0,-0.047,w+0.11,h+0.11,0.095);
     return worldSign(mount,text,0,0,0.005,w,h,options);
   }
+  const stood={x:BUNK_SPAWN.x,z:BUNK_SPAWN.z};   // the last place the body stood clear of the west hall's walls
   const walker=createRoomWalker({eye,x:BUNK_SPAWN.x,z:BUNK_SPAWN.z,speedMul:()=>0.76,o:{sfx},collide(b){
     if(ride){
       b.x=clamp(b.x,-1.58,1.58);
@@ -116,6 +117,16 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       return;
     }
     if(bunk.collide(b))return;
+    const wing=collideWing(b,stood);
+    stood.x=b.x;stood.z=b.z;
+    if(wing){       // the west hall, its rooms and the orrery's alcove (src/lobby-plan.js)
+      channel=null;
+      if(Math.abs(b.x-TROPHY.x)<2.45)b.z=b.z>2.9?Math.min(b.z,TROPHY.z-0.61):b.z;
+      const printerDepth=FABRICATION_DESK.depth/2+.24,dx=b.x-FABRICATION_DESK.x,dz=b.z-FABRICATION_DESK.z;
+      if(Math.abs(dx)<printerDepth&&Math.abs(dz)<FABRICATION_DESK.width/2+.24)b.x=FABRICATION_DESK.x+(dx<0?-printerDepth:printerDepth);
+      orrery?.block(b);pen?.collide(b);
+      return;
+    }
     b.x=clamp(b.x,-20.1,20.1);b.z=Math.min(14.55,b.z);
     if(b.z>=wallZ)channel=null;
     else {
@@ -133,14 +144,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       const f=desk.f||1,d=f*(b.z-desk.z);
       if(Math.abs(b.x-desk.x)<2.48&&d>-0.45&&d<0.57)b.z=desk.z+f*0.57;
     }
-    if(Math.abs(b.z-TROPHY.z)<2.45&&b.x<TROPHY.x+0.61)b.x=TROPHY.x+0.61;
-    const printerDepth=FABRICATION_DESK.depth/2+.24;
-    const dx=b.x-FABRICATION_DESK.x,dz=b.z-FABRICATION_DESK.z;
-    if(Math.abs(dx)<printerDepth&&Math.abs(dz)<FABRICATION_DESK.width/2+.24){
-      b.x=FABRICATION_DESK.x+(dx<0?-printerDepth:printerDepth);
-    }
     orrery?.block(b);
-    pen?.collide(b);
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
   }});
@@ -156,13 +160,13 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
 
   scene.add(new THREE.HemisphereLight(0xddd5f9,0x877075,1.22));
   light(lobby,0xffcc96,132,0,3.47,1,21);
-  light(lobby,0xffb585,74,-17.9,2.32,3.8,15);
+  light(lobby,0xffb585,74,-17.9,2.9,3.8,15);
   light(lobby,0x83b7ef,111,18.3,3.8,4,18);
   light(lobby,0xc3b4f4,163,0,7.9,4,30);
   box(lobby,dark,0,-0.19,3.97,41.1,0.35,21.94);
   for(const [x0,x1,y0,y1] of wallRects(-0.02,4.6,20.7))box(lobby,stone,(x0+x1)/2,(y0+y1)/2,WALL_Z,x1-x0,y1-y0,0.18);
   target(lobby,{locked:'hangar'},DOOR.x,DOOR.h/2,WALL_Z-0.12,DOOR.w,DOOR.h,0.1);
-  const lobbyBuilders=[()=>{skyMat=buildAsteroidLobby(lobby)},()=>{hangarFront=buildHangarFront(lobby)},()=>{hangar=buildHangar(lobby)},
+  const lobbyBuilders=[()=>{skyMat=buildAsteroidLobby(lobby)},()=>{buildLobbyWing(lobby)},()=>{hangarFront=buildHangarFront(lobby)},()=>{hangar=buildHangar(lobby)},
     ()=>{orrery=createKeplerOrrery();lobby.add(orrery.group)},
     // the Creature Pen (src/mob-pen.js): discovered creatures roam it at full size
     ()=>{if(!mobLife)return;pen=createMobPen(lobby,{mobLife,scale:mobScale,sfx});if(penEntries){pen.sync(penEntries);retarget()}}];
@@ -256,7 +260,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
 
   // the Room Builder door (src/room-builder/): a catalog model, its screen and a pooled lamp. game.js drives it through setRoomDoor.
   const roomDoor=ASSETS['room-builder-door'].build(),doorAnchors=roomDoor.userData.anchors;
-  roomDoor.position.set(ROOM_DOOR_AT.x,0,ROOM_DOOR_AT.z);roomDoor.rotation.y=Math.PI/2;lobby.add(roomDoor);
+  roomDoor.position.set(ROOM_DOOR_AT.x,0,ROOM_DOOR_AT.z);lobby.add(roomDoor);
   const doorScreen=worldSign(roomDoor,['ROOM BUILDER','Ask me for a room'],doorAnchors.screen.x,doorAnchors.screen.y,doorAnchors.screen.z,doorAnchors.screen.w,doorAnchors.screen.h,{
     color:'#9ee8c0',background:'#0b1814',border:'#3f7a64',font:'600 40px monospace',subFont:'500 24px monospace',linePositions:[36,92,150]});
   terminals.roombuilder={x:doorAnchors.screen.x,y:doorAnchors.screen.y,z:doorAnchors.screen.z,w:doorAnchors.screen.w,h:doorAnchors.screen.h,mount:roomDoor,world:{x:ROOM_DOOR_AT.x,z:ROOM_DOOR_AT.z}};
@@ -286,10 +290,10 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     printer.setActivity(activity?.phase,activity?.asset);
   }
 
-  // The trophy case faces the room from the side wall near the hangar.
+  // The trophy case stands in its own room off the west hall and faces the hallway.
   const trophyCase=new THREE.Group(),trophySlots=[];
   trophyCase.name='Trophy case';
-  trophyCase.position.set(TROPHY.x,0,TROPHY.z);trophyCase.rotation.y=Math.PI/2;lobby.add(trophyCase);
+  trophyCase.position.set(TROPHY.x,0,TROPHY.z);trophyCase.rotation.y=Math.PI;lobby.add(trophyCase);
   box(trophyCase,iron,0,1.25,-0.32,4.3,2.5,0.12);box(trophyCase,brass,0,2.55,-0.2,4.4,0.12,0.36);
   for(const y of [0,.52,1.04,1.56])box(trophyCase,dark,0,y,-0.12,4.3,0.10,0.42);
   for(const x of [-2.15,2.15])box(trophyCase,iron,x,1.25,-0.12,0.1,2.5,0.42);
@@ -672,6 +676,12 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     studyDist=orrery.reach(id);
     study=id;
   }
+  // the table's own buttons; a body being studied is let go when the table changes to the other star system
+  function pressOrrery(id){
+    if(!orrery.press(id))return false;
+    if(id==='system'){sfx('ding');if(study)study=null}
+    return true;
+  }
   function pickOrrery(){
     return active&&!ride&&orrery?.inReach(walker.b)?orrery.pick(raycaster):null;
   }
@@ -770,6 +780,8 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     animateRoomDoor(dt);
     pose();if(ride)cabin.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer.set(0,0),camera);
+    // the pen is out of sight from the hall's east half, so nothing of it is drawn there
+    if(pen)pen.group.visible=walker.b.x<2;
     if(pen&&lobbyReady)pen.animate(dt,walker.b,active&&!ride&&!isBunkPosition(walker.b.x,walker.b.z)&&pen.distance(walker.b)<18);
     bunkAim=active&&!ride?bunk.aim(raycaster,walker.b):null;
     bunk.highlight(bunkAim);
@@ -906,7 +918,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const min=orrery.reach(study)*0.45,max=Math.max(1.6,orrery.reach(study)*8);
     studyDist=clamp(studyDist*(e.deltaY>0?1.1:0.9),min,max);
   },{passive:true});
-  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,setRoomDoor,roomDoorPose:()=>({...ROOM_DOOR_AT,out:{x:ROOM_DOOR_AT.x+1.6,z:ROOM_DOOR_AT.z+0.95},yaw:Math.PI/2,state:doorState}),stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
+  return {get scene(){return scene},get camera(){return camera},update,render,markNewsSeen,setStationLines,setRoomDoor,roomDoorPose:()=>({...ROOM_DOOR_AT,out:{x:ROOM_DOOR_AT.x-0.95,z:ROOM_DOOR_AT.z+1.6},yaw:Math.PI,state:doorState}),stationPos,get newsUnseen(){return !newsSeen},syncArchives,syncVisitors,watchLift,liftMode,setSharedLift,engageLift,reset,resetLift,setActive,
     intro,wakeIntro(){intro?.wakeAlarm()},fabrication,
     setFabricationActivity(id,name,phase,asset){
       const activity={name,phase,asset,updated:performance.now()};
@@ -1034,7 +1046,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(vanityHit){bunk.use(vanityHit);return}
       if(!lobbyReady)return;
       if(focus){activate(focus);return}
-      if(orreryAim&&orrery.press(orreryAim))return;
+      if(orreryAim&&pressOrrery(orreryAim))return;
       if(study){
         if(orreryAim&&orreryAim!==study)beginStudy(orreryAim);
         else if(!orreryAim)study=null;
@@ -1058,7 +1070,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       raycaster.setFromCamera(pointer.set(x,y),aimCamera);
       const id=pickOrrery();
       if(!id)return false;
-      if(!orrery.press(id))beginStudy(id);
+      if(!pressOrrery(id))beginStudy(id);
       return true;
     }};
 }

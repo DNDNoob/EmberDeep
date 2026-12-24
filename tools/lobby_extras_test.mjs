@@ -5,7 +5,7 @@ import {readFileSync} from 'node:fs';
 import * as THREE from 'three';
 
 // worldSign draws on a canvas: a do-nothing 2D context is enough here
-const ctx=new Proxy({},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true}});
+const ctx=new Proxy({createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4),width:w,height:h})},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true}});
 globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>ctx})};
 
 const {readBugNotes,bugReport,BUG_LIMITS}=await import('../src/bug-blog.js');
@@ -48,13 +48,13 @@ const {createMobPen,PEN}=await import('../src/mob-pen.js');
   pen.sync(Array.from({length:12},(_,i)=>entry('m'+i)));
   assert.equal(pen.count,PEN.max);
 
-  // the rail blocks, the gate (west) lets you in
+  // the rail blocks, the gate (north, toward the hallway) lets you in
   const rail={x:PEN.x+PEN.r+0.05,z:PEN.z};
   pen.collide(rail);
   assert.ok(Math.hypot(rail.x-PEN.x,rail.z-PEN.z)>=PEN.r+0.27,'pushed back outside the east rail');
-  const gate={x:PEN.x-PEN.r,z:PEN.z};
+  const gate={x:PEN.x,z:PEN.z-PEN.r};
   pen.collide(gate);
-  assert.equal(gate.x,PEN.x-PEN.r,'the gate is open');
+  assert.equal(gate.z,PEN.z-PEN.r,'the gate is open');
 
   // a visitor in the middle draws them over and gets lunged at, and nobody leaves the pen
   const visitor={x:PEN.x,z:PEN.z};
@@ -66,7 +66,40 @@ const {createMobPen,PEN}=await import('../src/mob-pen.js');
   assert.ok(growls>0,'they lunge and growl');
   assert.ok(poses>0);
   const before=poses;
-  pen.animate(1/30,{x:-40,z:0},false);
+  pen.animate(1/30,{x:10,z:0},false);
   assert.equal(poses,before,'no redraws when nobody is near');
+}
+// ---- the orrery: its first button swaps Kepler-47 for the Agravosk system, and the window outside keeps showing Kepler-47
+{
+  const {createKeplerOrrery}=await import('../src/kepler-orrery.js');
+  const {dayNumber}=await import('../src/aritor/agravosk-system.js');
+  const {ASSETS}=await import('../src/assets/index.js');
+  const orrery=createKeplerOrrery(),glass=()=>{const v=()=>new THREE.Vector4(),c=()=>new THREE.Vector3(),u={uMag:{},uRoll:{},uTime:{},uStation:{value:c()},uForward:{value:c()},uRight:{value:c()},uUp:{value:c()},
+    uBody:{value:Array.from({length:8},v)},uTint:{value:Array.from({length:8},c)}};orrery.fillWindow(u);return u};
+  orrery.animate(1);
+  assert.equal(orrery.system,'kepler');assert.equal(orrery.name('c'),'Obera');
+  const before=glass().uBody.value.map(b=>b.toArray());
+  assert.ok(orrery.press('system'));
+  assert.equal(orrery.system,'agravosk');assert.equal(orrery.name('kalon'),'Kalon');
+  assert.match(orrery.controlLabel('system'),/Kepler-47/);
+  assert.deepEqual(glass().uBody.value.map(b=>b.toArray()),before,'the window does not change with the table');
+  orrery.press('pause');orrery.animate(5);
+  const still=orrery.focus('ari').clone();orrery.animate(5);
+  assert.ok(still.equals(orrery.focus('ari')),'pause holds the system on the table');
+  assert.notDeepEqual(glass().uBody.value.map(b=>b.toArray()),before,'and leaves the window running');
+  orrery.press('system');assert.equal(orrery.system,'kepler');
+
+  const model=ASSETS['agravosk-orrery'].build(),{foci}=model.userData.parts,p=id=>foci[id].position;
+  for(let t=0;t<263;t+=3.7){
+    model.userData.pose(t);
+    const middle=p('ari').clone().add(p('kalon')).multiplyScalar(0.5);
+    assert.ok(Math.abs(Math.hypot(middle.x,middle.z)-0.5)<1e-6,'the twins ride their shared orbit');
+    assert.ok(p('tomah').distanceTo(p('ari'))>0.09&&p('tomah').distanceTo(p('kalon'))>0.09,'Tomah never touches them');
+    for(const b of Object.values(foci))assert.ok(Math.hypot(b.position.x,b.position.z)<1.15,'everything stays over the table');
+  }
+  // the middle of a winter month: Kalon stands between Ari and Gado, as in Aritor's sky
+  model.userData.pose(dayNumber({year:3853,month:1,day:16}));
+  assert.ok(p('kalon').length()<p('ari').length());
+  assert.ok(Math.abs(Math.atan2(p('kalon').z,p('kalon').x)-Math.atan2(p('ari').z,p('ari').x))<0.03);
 }
 console.log('lobby_extras_test ok');
