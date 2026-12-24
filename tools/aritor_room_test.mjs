@@ -7,6 +7,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL,fileURLToPath} from 'node:url';
 import {resolve,dirname} from 'node:path';
 import {buildPlan,planQueries,toWorld} from '../src/aritor/plan.js';
+import {coastZ} from '../src/aritor/gardens.js';
 import {createWalk,createRing} from '../src/aritor/walk.js';
 import {createRoomWalker,MOVE,scaleFor} from '../src/movement.js';
 import {createFly,leadsOut} from '../src/aritor/fly.js';
@@ -61,6 +62,27 @@ const pal=P.place('palace');
 go(spot('palace',0,-pal.d/2-4),'the palace steps',5);
 assert.ok(Math.abs(b.y-pal.y)<1.5,`on the palace platform (${b.y.toFixed(1)} vs ${pal.y.toFixed(1)})`);
 console.log('  palace steps climbed');
+// from the forecourt round both sides of the palace, through the gardens, to the bay promenade; and no way over the cliff there
+for(const s of [-1,1]){
+  const side=s<0?'west':'east';
+  go(spot('palace',0,-pal.d/2-60),'the forecourt',6);
+  for(const [lx,lz] of [[232,-120],[232,150],[110,200],[13,240]])go(spot('palace',s*lx,lz),`the ${side} gardens ${lx},${lz}`,6);
+  go(spot('palace',s*13,coastZ(s*13)-6),`the bay promenade from the ${side}`,5);
+  assert.ok(Math.abs(b.y-pal.y)<3,'the rear garden is level with the palace '+b.y);
+}
+{
+  const rail=P.garden.filter(g=>g.kind==='balustrade');let tried=0,least=1e9;
+  for(const g of rail){
+    // straight at the water from 6 m inside each length of the balustrade
+    let nx=-Math.sin(g.yaw),nz=-Math.cos(g.yaw);if(P.shoreAt(g.x+nx*6,g.z+nz*6)>P.shoreAt(g.x-nx*6,g.z-nz*6)){nx=-nx;nz=-nz}
+    for(const turn of [-0.6,0,0.6]){const at={x:g.x-nx*4,z:g.z-nz*4},from={...at};if(W.blocked(at.x,at.z))continue;tried++;
+      const dx=nx*Math.cos(turn)-nz*Math.sin(turn),dz=nz*Math.cos(turn)+nx*Math.sin(turn);
+      const top=W.ground(at.x,at.z);for(let i=0;i<80;i++){at.x+=dx*.15;at.z+=dz*.15;W.collide(at,from)}
+      least=Math.min(least,P.shoreAt(at.x,at.z));assert.ok(W.ground(at.x,at.z)>top-4,`off the cliff at ${at.x|0},${at.z|0}`)}
+  }
+  assert.ok(tried>200&&least>9,`the balustrade holds (${tried} tries, nearest the water ${least.toFixed(1)} m)`);
+  console.log(`  gardens walked both ways to the bay; the balustrade holds (${tried} tries, never nearer the water than ${least.toFixed(1)} m)`);
+}
 go(spot('square',0,-12),'the square',6);console.log('  square reached');
 const fish=P.places.find(p=>p.id==='market'&&p.kind==='fish');
 go({x:fish.x,z:fish.z-7},'the harbor market',8);console.log('  harbor reached');

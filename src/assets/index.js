@@ -40,6 +40,7 @@ import {lifeModel, citizenModel} from './aritor-life.js';
 import {LANDMARKS as ARITOR_LANDMARKS} from './aritor-landmarks.js';
 import * as AR from './aritor-props.js';
 import * as AB from './aritor-boats.js';
+import * as AG from './aritor-gardens.js';
 import {catalogMesh as aritorMesh} from './aritor-kit.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
@@ -301,3 +302,6 @@ for (const id of Object.keys(CABIN_PROPS)) ASSETS['cabin-prop-' + id] = {group: 
 for (const kind of ['parlor', 'kitchen', 'study', 'bedroom', 'nursery', 'trophy', 'workshop', 'attic', 'cellar']) ASSETS['cabin-room-' + kind] = {group: 'prop', build: () => cabinRoomModel({id: 1, kind, x0: -3, x1: 3, z0: -5, z1: 0}), note: 'cabin room shell and dressing: ' + kind};
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));
+// the public gardens of Aritor (aritor-gardens.js)
+for(const [id,fn,note] of [['aritor-froughter','froughter','spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf','broadleaf','full round garden tree'],['aritor-cypress','cypress','tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed','flowerbed','stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall','tomaltWall','tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)']])
+  ASSETS[id]={group:'prop',build:({seed,lod}={})=>aritorMesh(AG[fn]({seed,lod})),note};

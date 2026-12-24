@@ -64,15 +64,16 @@ export function planMaps(P){const it=planMapSteps(P);for(;;){const r=it.next();i
 
 const VS=half=>`${CLIP(half)}
 uniform vec3 uCamPos;uniform sampler2D uGrad;${HGT}${NOISE}
-out vec3 vP;
+out vec3 vP;out vec2 vB;
 void main(){float c;vec2 p=clipXZ(position,uGridAt,c);vec3 q=vec3(p.x,groundH(p),p.y);
   // break a cliff face out of the smooth height map: push it in and out by ledges and ribs
   vec2 s=textureLod(uGrad,(p-${V4}.xy)/${V4}.z+0.5,0.0).rg;float k=smoothstep(1.0,2.4,length(s))*step(c,6.0);
-  if(k>0.0){vec2 n=normalize(-s);float a=in2(vec2(dot(p,vec2(n.y,-n.x))*0.13,q.y*0.07))-0.5,b=in2(vec2(dot(p,vec2(n.y,-n.x))*0.42+9.0,q.y*0.5))-0.5;q.xz+=n*(a*5.0+b*1.6)*k;}
-  vP=q;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
+  // (the noise is read at world positions, never along the slope's own direction: that turns too fast to measure along)
+  if(k>0.0){vec2 n=normalize(-s),w=p+q.y*vec2(0.31,0.19);float a=in2(w*0.07)-0.5,e=in2(p*0.027+q.y*vec2(0.007,0.005)+3.0)-0.5;q.xz+=n*((a+0.5)*2.2+(e+0.5)*5.0)*k*0.85;}   // outward only: a hollow under the flat top would open a slot
+  vP=q;vB=p;gl_Position=projectionMatrix*viewMatrix*vec4(q,1.0);}`;
 
 const FS=`${NOISE}${LIGHT}${SHORE}${HGT}${GLOW_GLSL}
-uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;
+uniform sampler2D uGrad,uCover,uRoad,uWay,uField,uCaustic;uniform sampler2DArray tCol,tNor;in vec3 vP;in vec2 vB;
 ${MATS_GLSL}
 vec2 h22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(0.1031,0.1030,0.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 // rounded stones: x meters to the joint, y a number of its own, zw toward the nearest joint
@@ -81,7 +82,8 @@ vec4 stones(vec2 p,float jit){vec2 i=floor(p),f=fract(p);vec2 a=vec2(8.0),b=vec2
   vec2 n=normalize(b-a+1e-5);return vec4(dot(0.5*(a+b),n),h22(id+17.0).x,n);}
 float band1(float x,float a,float b){float w=fwidth(x)+1e-4;return clamp((x-a)/w+0.5,0.0,1.0)*clamp((b-x)/w+0.5,0.0,1.0);}
 void main(){
-  vec3 p=vP;vec2 u=(p.xz-${V4}.xy)/${V4}.z+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p),px=length(fwidth(p.xz))+1e-4;
+  // what the ground is, is read where the face was before it was broken out (vB), not where it ended up
+  vec3 p=vP;vec2 u=(vB-${V4}.xy)/${V4}.z+0.5;vec3 V=normalize(uCamPos-p);float dist=length(uCamPos-p),px=length(fwidth(p.xz))+1e-4;
   vec2 g=texture(uGrad,u).rg;vec3 N=normalize(vec3(-g.x,1.0,-g.y));vec4 cv=texture(uCover,u);vec2 rd=texture(uRoad,u).rg;
   float slope=length(g),nz=ifb(p.xz*0.11),nf=ifb(p.xz*0.9),n0=ifb(p.xz*0.013),h=p.y,hw=h-uTide;
   vec4 sh=shoreAt(p.xz);
@@ -160,14 +162,28 @@ void main(){
     vec3 w=pow(abs(N),vec3(4.0));w/=w.x+w.y+w.z;float s=5.2;Mat a=pick(${LAYER.rock},p.zy/s),b=pick(${LAYER.rock},p.xz/s),c=pick(${LAYER.rock},p.xy/s),a2=pick(${LAYER.rock},p.zy/(s*4.3)),c2=pick(${LAYER.rock},p.xy/(s*4.3));
     Mat r=Mat(a.c*w.x+b.c*w.y+c.c*w.z,a.h*w.x+b.h*w.y+c.h*w.z,vec2(0.0),a.r*w.x+b.r*w.y+c.r*w.z,a.a*w.x+b.a*w.y+c.a*w.z);
     float cl=smoothstep(20.0,4.0,dist);if(cl>0.01){float q=1.13;Mat d1=pick(${LAYER.rock},p.zy/q),d2=pick(${LAYER.rock},p.xz/q),d3=pick(${LAYER.rock},p.xy/q);r.c*=mix(1.0,0.45+1.15*(d1.h*w.x+d2.h*w.y+d3.h*w.z),cl);a.n+=d1.n*cl*0.8;b.n+=d2.n*cl*0.8;c.n+=d3.n*cl*0.8;}
-    float wy=p.y+(ifb(p.xz*0.06)-0.5)*5.0,bed=in2(vec2(wy*0.62,3.0))*0.6+in2(vec2(wy*2.1,9.0))*0.4,seam=smoothstep(0.12,0.0,abs(fract(wy*0.31+in2(p.xz*0.05)*0.6)-0.5)-0.012);
-    r.c=vec3(dot(r.c,vec3(0.33)))*vec3(1.75,1.52,1.18)*mix(0.7,1.25,bed)*(0.75+0.5*(a2.h*w.x+c2.h*w.z+0.5*w.y))*(1.0-0.45*seam*(1.0-w.y));
-    r.c=mix(r.c,r.c*vec3(1.2,0.85,0.55),smoothstep(0.55,0.75,ifb(vec2(p.x+p.z,p.y*2.0)*0.05)));
+    // beds of uneven thickness that dip and swell along the face. Each scale of them is gone before a bed gets as narrow as a
+    // few pixels, so they never turn to stripes; what carries far is patchy, not banded
+    float wy=p.y+(ifb(p.xz*0.009)-0.5)*22.0+(ifb(p.xz*0.06+4.0)-0.5)*5.0,fy=fwidth(wy)+1e-4,
+      broad=(in2(vec2(wy*0.09,3.0)+p.xz*0.024)-0.5)*mix(0.3,1.0,smoothstep(2.6,0.6,fy)),
+      // the beds show in patches only
+      shown=smoothstep(0.3,0.75,in2(vec2((p.x-p.z)*0.035,wy*0.05)+21.0)),fine=(in2(vec2(wy*0.55,9.0)+p.xz*0.085)-0.5)*smoothstep(0.9,0.2,fy)*shown,
+      patchy=ifb(vec2(p.x+p.z*0.7,wy*1.7)*0.022+11.0)-0.5,
+      seam=smoothstep(0.09,0.0,abs(fract(wy*0.17+in2(p.xz*0.05)*1.7)-0.5))*smoothstep(0.4,0.7,in2(p.xz*0.13+vec2(0.0,wy*0.07)))*smoothstep(0.8,0.2,fy),
+      // upright joints, broken off from bed to bed
+      crack=smoothstep(0.05,0.0,abs(in2(vec2(p.x*0.21+p.z*0.17,wy*0.035))-0.5))*smoothstep(0.35,0.65,in2(vec2(p.x+p.z,wy)*0.09+7.0))*smoothstep(1.6,0.4,px);
+    // far off, the texture's own repeat would draw stripes: it settles to its average
+    float far=smoothstep(40.0,220.0,dist);vec3 av=textureLod(tCol,vec3(0.37,0.61,float(${LAYER.rock})),10.0).rgb;
+    r.c=vec3(mix(dot(r.c,vec3(0.33)),dot(av,vec3(0.33)),far))*vec3(1.75,1.52,1.18)*(1.0+broad*0.18+fine*0.24+patchy*0.55)*(1.25+(a2.h*w.x+c2.h*w.z+0.5*w.y-0.5)*0.5*(1.0-far))*(1.0-(0.28*seam*shown+0.35*crack)*(1.0-w.y));
+    r.c=mix(r.c,r.c*vec3(1.15,0.89,0.66),smoothstep(0.55,0.8,ifb(vec2(p.x+p.z,wy*2.0)*0.035)));
+    // scree: broken stone heaped along the foot
+    float scree=smoothstep(3.0,-1.0,hw-4.0-ifb(p.xz*0.09)*9.0)*smoothstep(-0.3,0.3,hw);if(scree>0.001){float st=mix(0.5,in2(p.xz*0.9+p.y*0.7)*0.6+in2(p.xz*2.3+p.y*1.9)*0.4,smoothstep(1.2,0.3,px));r.c=mix(r.c,vec3(0.30,0.26,0.2)*(0.55+0.9*st),scree);}
     Mat ms=pick(${LAYER.moss},(w.y>0.5?p.xz:w.x>w.z?p.zy:p.xy)/2.4);float green=smoothstep(0.6,0.9,N.y+(ifb(p.xz*0.3+p.y*0.12)-0.5)*1.1)*smoothstep(1.5,5.0,hw)+0.8*smoothstep(0.62,0.76,ifb(vec2((p.x+p.z)*0.1,p.y*0.16)))*smoothstep(4.0,12.0,hw);r.c=mix(r.c,ms.c,clamp(green,0.0,0.85));
     float t=smoothstep(0.25,0.75,rock+(r.h-0.45)*0.8*(1.0-abs(rock*2.0-1.0)));al=mix(al,r.c,t);ro=mix(ro,r.r,t);ao=mix(ao,r.a,t);bump*=1.0-t;
     vec3 tn=vec3(0.0,a.n.y,a.n.x)*w.x+vec3(b.n.x,0.0,b.n.y)*w.y+vec3(c.n.x,c.n.y,0.0)*w.z+(vec3(0.0,a2.n.y,a2.n.x)*w.x+vec3(c2.n.x,c2.n.y,0.0)*w.z)*0.8;
     // ledges of the beds catch the light
-    float led=cos((wy*0.31+in2(p.xz*0.05)*0.6)*12.566)*(1.0-w.y)*smoothstep(1.5,0.4,px);Nd=normalize(mix(N,normalize(cross(dFdx(p),dFdy(p))),t*0.75*step(1.0,slope))+(tn*1.1+vec3(0.0,led*0.5,0.0))*t);
+    float led=((in2(vec2((wy+0.5)*0.55,9.0)+p.xz*0.085)-0.5)*smoothstep(0.9,0.2,fy)*shown-fine)*(1.0-w.y);
+Nd=normalize(mix(N,normalize(cross(dFdx(p),dFdy(p))),t*0.4*step(1.0,slope))+(tn*1.1*mix(1.0,0.15,far)+vec3(0.0,led*0.7,0.0))*t);
     // tidewalkers stain the rocks brown between the tides, darkest in the middle of the band
     float band=smoothstep(0.85,0.15,abs(h-0.05+0.2*(nf-0.5)));al=mix(al,al*vec3(0.55,0.33,0.2),band*t);
   }
@@ -175,7 +191,7 @@ void main(){
   // ---- water's edge: dark wet sand, a mirror right after the sheet slides back
   if(hw<1.0&&sh.r>-30.0&&sh.r<6.0){float f,am,lv=sheet(p.xz,f,am),top=-0.09+0.36*am,mx=0.18+0.05*nz;float wet=smoothstep(mx+0.14,mx-0.02,hw+0.05*(nf-0.5));
     al*=mix(vec3(1.0),vec3(0.55,0.52,0.5),wet);ro=mix(ro,0.42,wet);film=smoothstep(top+0.02,top-0.05,hw)*(f>0.30?1.0-smoothstep(0.30,0.98,f)*0.75:smoothstep(lv+0.02,lv-0.02,hw))*beach;film=max(film,wet*0.2);ro=mix(ro,0.07,film);Nd=normalize(mix(Nd,N,film*0.93));}
-  float dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p+N*clamp(dist*0.07,0.3,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,dith):0.0;gP=p;vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
+  float steep=smoothstep(0.9,1.7,slope)*rock,dith=ign(gl_FragCoord.xy),vis=dot(N,uSunDir)>-0.25?sunVis(p+N*clamp(dist*0.07,0.3,3.5)*smoothstep(0.75,0.45,N.y)*smoothstep(0.55,0.1,dot(N,uSunDir)),N,dith):0.0;gP=p;vis=mix(vis,1.0,steep);vis*=cloudShade(p)*smoothstep(-0.02,0.10,dot(N,uSunDir)+0.05);
   // under water: red goes first and the light gathers into caustics; the bed turns to dark silt with depth
   vec3 down=vec3(1.0);
   if(hw<0.0){float q=-hw;al=mix(al,vec3(0.075,0.085,0.055)*(0.7+0.6*nz),smoothstep(2.0,11.0,q));down=exp(-vec3(0.45,0.09,0.075)*q*1.15);vec2 o=p.xz+uSunDir.xz/max(uSunDir.y,0.2)*q;vec3 ca=texture(uCaustic,o*0.155).rgb*0.65+texture(uCaustic,o.yx*0.093+0.4).rgb*0.5;ca*=2.0;float k=smoothstep(0.02,0.5,q)*exp(-q*0.2);vis*=mix(1.0,0.65,k);al*=mix(vec3(1.0),0.6+ca*1.5,k*vis);ro=0.95;}
