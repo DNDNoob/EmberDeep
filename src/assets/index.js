@@ -43,6 +43,7 @@ import {lifeModel, citizenModel} from './aritor-life.js';
 import {LANDMARKS as ARITOR_LANDMARKS} from './aritor-landmarks.js';
 import * as AR from './aritor-props.js';
 import * as AB from './aritor-boats.js';
+import * as AT from './aritor-trade.js';
 import * as AG from './aritor-gardens.js';
 import * as AP from './aritor-plants.js';
 import {catalogMesh as aritorMesh} from './aritor-kit.js';
@@ -283,6 +284,8 @@ export const ASSETS = {
   // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
   'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},
+  'aritor-price-slate': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceSlate({seed})), () => {}), note: 'blank chalk price slate in a timber frame on a little easel, face 0.95 x 0.75 m (aritor/trade/slates.js writes on it)'},
+  'aritor-price-board': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceBoard({seed})), () => {}), note: 'weathered market price board on two posts under a little tiled roof, face 2.2 x 1.5 m'},
   'aritor-curio': {group: 'prop', build: ({kind='gadoscope', seed=1} = {}) => adaptPose(aritorMesh(AR.curio({kind, seed})), () => {}), note: 'Aritor curiosity: gadoscope, flipstall, moondial, gametable, wishbasin, memorial, puppets, washnest (sleeping padayipm), halfstatue, loft (pigeons)'},
   // Aritor's big buildings seen from outside (aritor-palace.js, aritor-landmarks.js): lod 0 close, 1 mid, 2 skyline; front faces -z
   'aritor-palace': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.palace.build({seed, lod})), note: 'The Grand Palace, 400 x 300 m: central dome held by three tegastones, wings, pillared steps, gardens, dragon eyrie'},

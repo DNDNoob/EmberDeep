@@ -1,6 +1,6 @@
 // Who lives in Aritor: the one book that both Gossip (src/gossip.js) and Reputation (src/reputation.js) read for the city.
 // cityBook(P) walks the plan (P.props, P.stores, P.markets, P.beats, P.places) and gives everybody who keeps a counter or a stall,
-// stands a post, leads a patrol or plays in a square a person of their own: some two dozen written by hand, the rest made from
+// stands a post, leads a patrol, plays in a square or has a seat of their own (./seats.js) a person of their own: some three dozen by hand, the rest made from
 // a hash of their spot's id, so they are the same people on every visit. Pure: no THREE, no page, no clock and no Math.random.
 //   cityBook(P) -> {people, ties, factions, habits, rumors, at (life id -> person id), posts:{guard:[{x,z,yaw,captain}]}}
 //   nearestPerson(book,x,z,{faction,kind,not}) -> [id, distance] or null
@@ -21,8 +21,11 @@ export const CITY_FACTIONS={
   noble:{name:'The Noble Quarter',friends:['college','royal']},
   low:{name:'The Lower Quarter',friends:['kids'],rivals:['guard']},
   kids:{name:'The Street Children',friends:['low','market']},
+  temple:{name:'The Celestion Priesthood',friends:['noble','scholars']},
+  scholars:{name:'The Scholars Guild',friends:['college','temple']},
+  sercies:{name:'The Sercies',friends:['scholars','royal']},
 };
-export const KINDS=['keeper','stall','guard','royal','child','carter'];
+export const KINDS=['keeper','stall','guard','royal','child','carter','priest','scholar','sercie','worker'];
 
 // the same id the townspeople are drawn under (life.js)
 const idAt=p=>`at${p.x.toFixed(1)},${p.z.toFixed(1)}`;
@@ -32,7 +35,7 @@ const pick=(R,list)=>list[(R()*list.length)|0];
 const d2=(a,b)=>(a.x-b.x)**2+(a.z-b.z)**2;
 
 /* ---------- words ---------- */
-const WHERE={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
+export const WHERE={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
   shipyard:'at the shipyards',arena:'in the Arena Quarter',noble:'in the Noble Quarter',villa:'among the villas',south:'on the Southside',slum:'in the Lower Quarter',
   gate:'by the West Gate',common:'in the back streets'};
 const TRADE_WORD={baker:'a baker',butcher:'a butcher',fish:'a fishmonger',cloth:'a cloth seller',potter:'a potter',books:'a bookbinder',smith:'a smith',lanterns:'a lantern maker',
@@ -84,24 +87,33 @@ const GUARD_WORDS=L('{n} walks the same round and still looks down every side la
 const ROYAL_WORDS=L('{n} can stand a whole watch without shifting a foot.|{n} spends an hour a day on the gold of the breastplate.|{n} misses the noise of the lower streets.|{n} has been told not to smile on duty and mostly manages.|{n} brushes the plume with a horse comb.|{n} knows every step of the palace front by its wear.|{n} sends half the pay to family.|{n} is warm in summer and says nothing about it.|{n} practices the halberd salute in an empty yard.|{n} buys sweets on rest days and eats them alone.|{n} dreads the windy side of the forecourt.|{n} reads cheap tales off duty.|{n} is very particular about the hang of the blue cloak.|{n} can spot a scuffed buckle at twenty paces.');
 const CHILD_WORDS=L('{n} knows every shortcut in the quarter.|{n} has a pocket full of smooth stones.|{n} is not allowed near the fountain again.|{n} can whistle through a gap in their teeth.|{n} says they are the fastest and will race anyone.|{n} has a scab on each knee at all times.|{n} is learning letters and hates the curly ones.|{n} feeds crusts to the padayipms.|{n} claims to have seen a tidewalker dance.|{n} trades marbles with very hard bargaining.|{n} wants a lantern of their own.|{n} sleeps with a wooden boat.|{n} can copy any hawker\'s cry.|{n} tells on others and is told on in turn.|{n} counts carts from a doorstep.|{n} has lost one shoe more than once.|{n} hides when it is washing day.|{n} is saving for a spinning top.|{n} draws boats on walls with charcoal.|{n} will not eat greens without a fight.');
 
+const PRIEST_WORDS=L('{n} brushes the black stripes of the yellow robe every morning.|{n} turns to face Gado before speaking of anything that matters.|{n} keeps dried fruit in a sleeve for whoever looks faint.|{n} has a singing voice and uses it less than asked.|{n} sweeps the step of a little shrine nobody else tends.|{n} is patient with questions and impatient with queues.|{n} airs the spare robe on a line and guards it from padayipms.|{n} knows most of the children on the street by name.|{n} sits with the sick and talks about ordinary things.|{n} drinks water warm, even at noon.|{n} mends sandals badly and wears them anyway.|{n} counts breaths when the crowd gets loud.|{n} has ink on one cuff from writing letters for neighbors.|{n} takes the long way round to greet the lamplighter.');
+const SCHOLAR_WORDS=L('{n} walks into people while looking up.|{n} has chalk dust on the green sleeve.|{n} keeps a tally on the back of an old receipt.|{n} forgets to eat until somebody sets a bowl down.|{n} will argue a point long after winning it.|{n} has worn a shiny patch on one elbow of the robe.|{n} borrows ink and returns an empty pot.|{n} sleeps in the afternoon to be awake for the sky.|{n} draws little circles in the margin of everything.|{n} squints at the clouds as if they were being rude.|{n} carries a stub of charcoal behind one ear.|{n} apologizes to doorframes.|{n} saves the clear nights in a notebook.|{n} mislays one sandal a month.');
+const SERCIE_WORDS=L('{n} folds the sleeves of the dark blue robe so the white stripes line up.|{n} takes tea without anything in it.|{n} walks at the same pace uphill and down.|{n} pulls on gloves before handling a powerstone, every time.|{n} is fond of fried dough and will not admit how fond.|{n} waters a potted herb on a windowsill.|{n} listens longer than most people talk.|{n} resoles a pair of boots worn thin on the long walk in from Sercie Tower.|{n} hums one low tune while thinking.|{n} is quiet and very hungry after a day of helping with the healing.|{n} writes to a friend at the northern front on thin paper.|{n} sits where the door can be seen and the sun cannot.|{n} mends a favorite cup with resin, again.|{n} always has exact coin.');
+const SEAT_KINDS={priest:{faction:'temple',role:'a priest of Gado',pool:PRIEST_WORDS,tie:['shares a shrine bench with']},
+  scholar:{faction:'scholars',role:'a scholar',pool:SCHOLAR_WORDS,tie:['compares notes with']},
+  sercie:{faction:'sercies',role:'a sercie',pool:SERCIE_WORDS,tie:['takes supper with']}};
+
 // role lines for guards and children
 const GUARD_ROLE=L('a guard of the City Guard|a spear of the City Guard|a watch guard of the City Guard');
 const CHILD_ROLE=L('a child who plays|one of the children|a young tearaway who plays');
 
 /* ---------- names ---------- */
-const FIRST_A=L('Al|An|Ber|Bri|Cal|Cas|Dav|Del|Ed|Em|Fen|Gar|Hal|Hen|Il|Is|Jas|Jor|Kel|Lin|Mar|Mer|Nad|Nil|Or|Per|Ros|Sel|Tam|Tor|Ul|Ves|Wil|Yan');
-const FIRST_B=L('a|an|ek|el|en|et|ia|ik|in|is|o|on|or|ra|ric|ue|wen|ya|as|ie');
-const LAST_A=L('Ash|Bell|Brook|Cask|Clay|Dell|Dun|Fair|Fern|Gale|Hart|Hol|Lark|Mill|Moss|Oak|Pen|Reed|Rook|Salt|Stone|Thorn|Vale|Wick');
-const LAST_B=L('by|combe|den|er|field|ford|ley|man|mere|ow|son|stead|well|wright');
+// Koshan names. Holy Names, after the gods, are common: about a third of the people carry one. The rest have first names of a like
+// sound, and everybody's surname is after a trade or a place
+export const HOLY_NAMES=L('Gadrian|Gadessa|Gadorin|Gadimar|Gadelle|Tegason|Tegaline|Tegorin|Tegarra|Vandri|Vandessa|Vandimar|Vandora|Freyan|Freyessa|Freymar|Eloyra|Eloyric|Eloyas');
+const FIRST_A=L('Av|Bes|Caz|Ebr|Hes|Isk|Jaz|Kov|Lum|Mav|Ob|Orr|Pel|Quor|Dov|Sav|Tav|Ul|Vor|Yar|Zel|Ash|Bril|Cer|Drav|Ost|Sel|Tuv|Ysk|Pruv|Ket|Nim');
+const FIRST_B=L('an|eth|ari|ori|iel|em|ik|una|essa|ira|o|ue|im|asin|ovar|uin');
+const SURNAMES=L('Farmerson|Boatson|Netterson|Lampson|Millson|Potterson|Ropeson|Tanson|Weaverson|Cooperson|Quayson|Reedson|Saltson|Orduson|Dyerson|Masonson|Bellson|Cartson|Sailson|Oarson|Kilnson|Loomson|Hearthson|Wellson|Stoneson|Tilerson|Wickson|Barrowson|Anvilson|Gullson|Orchardson|Bakerson');
 // nobody is named after a figure of another story (checked by tools/aritor_people_test.mjs too)
-export const BANNED_NAMES=L('aritea|ezonai|oboras|janadine|celestion|gado|barbar|arya|aragorn|arwen|frodo|bilbo|gandalf|merlin|geralt|zelda|link|elsa|anna|harry|ron|luke|leia|tyrion|sansa|katniss|bella|edward|thor|loki|yoda|mario|sabra|dorrin|ossi|teb|bram');
+export const BANNED_NAMES=L('aritea|ezonai|oboras|janadine|celestion|gado|barbar|arya|aragorn|arwen|frodo|bilbo|gandalf|merlin|geralt|zelda|link|elsa|anna|harry|ron|luke|leia|tyrion|sansa|katniss|bella|edward|thor|loki|yoda|mario|sabra|dorrin|ossi|teb|bram|vando|tega|freya|eloyan|kalon|tomah|agravosk|nimue|ebro');
 // the family over a shop's door (signs.js SHOPS), for the keeper's surname
 const FAMILY={baker:'Orrin',butcher:'Haddo',fish:'Sela',cloth:'Dorvan',potter:'Vesh',books:'Amarel',smith:'Brakka',lanterns:'Iloro',wine:'Castavel',jewels:'Tamsin',armor:'Korr',rope:'Nyland',flowers:'Liriel'};
 const OWN_NAME={apothecary:'Mother Quill',secondhand:'Old Pim'};
 
 /* ---------- the people written by hand ---------- */
 const N=(talk,tight,memory,wits,charm)=>({talk,tight,memory,wits,charm});
-// spot: {store:trade | tavern:1 | stall:trade | post:n | captain | royal | child:n | carter}, districts: preferred quarters in turn
+// spot: {store:trade | tavern:1 | stall:trade | seat:tag | post:n | captain | royal | child:n | carter}; extra: {faction} over the usual one
 const H=(id,name,short,role,spot,traits,base,details,extra={})=>({id,name,short,role,spot,traits,base,details,...extra});
 export const HAND=[
   H('mika','Mika Fenn','Mika','a girl who runs the ball game',{child:0},N(5,1,3,4,4),10,[
@@ -180,6 +192,39 @@ export const HAND=[
   H('wenna','Wenna Liriel','Wenna','a flower seller',{stall:'flowers'},N(4,2,4,3,5),15,[
     'Wenna is the youngest Liriel sister and gets the outdoor pitch.','Wenna tucks a spare bloom behind the ear of anyone looking glum.',
     'Wenna buys her stems before dawn from the villa gardens.','Wenna writes down who ordered flowers, then loses the list.']),
+  H('harbormaster','Vandri Quayson','Vandri','the harbor master',{seat:'harbormaster'},N(3,4,5,5,3),12,[
+    'Vandri writes every boat into a ledger with a waxed cover.','Vandri measures the day in cups of tea gone cold.',
+    'Vandri has never raised a voice on the quay and has never had to.','Vandri keeps a drawer of mooring tags that match no boat.'],{faction:'harbor'}),
+  H('ferryman','Ostrem Oarson','Ostrem','a ferryman',{seat:'ferryman'},N(2,3,4,3,3),10,[
+    'Ostrem pats the gunwale before stepping in, every time.','Ostrem takes payment in coin, fish or a decent song.',
+    'Ostrem has one good oar and one that is nearly as good.','Ostrem naps in the bottom of the boat with a hat on.'],{faction:'harbor'}),
+  H('trader','Ikka Dosumi','Ikka','a trader from Sobel, an island of Nefar',{seat:'trader'},N(4,3,4,4,4),2,[
+    'Ikka came from Sobel with two chests and has since filled five.','Ikka still finds the bread here too sweet and says so politely.',
+    'Ikka counts change in one tongue and grumbles in another.','Ikka keeps a shell from home in a coat pocket.'],{faction:'harbor'}),
+  H('farmer','Gadrian Farmerson','Gadrian','a farmer from the farm islands',{seat:'farmer'},N(3,2,3,3,3),12,[
+    'Gadrian grows ordus on a floating trestocur island out in the bay.','Gadrian walks on the quay as if it ought to be bobbing.',
+    'Gadrian brings ashore one sack more than was ordered and sells it anyway.','Gadrian names the island\'s ducks and pretends not to.'],{faction:'harbor'}),
+  H('laborer','Hesten Orduson','Hesten','a day laborer from the farm islands',{seat:'laborer'},N(3,2,2,2,4),6,[
+    'Hesten rows in with the ordus and hires out until dusk.','Hesten can carry a full sack and finish a story at the same time.',
+    'Hesten is saving for a pair of boots that do not leak.','Hesten sends half the day\'s coin home on the evening boat.'],{faction:'harbor'}),
+  H('fan','Brilla Millson','Brilla','a follower of the Barbitseum bouts',{seat:'fan'},N(5,1,4,2,4),4,[
+    'Brilla remembers every bout and most of them wrong.','Brilla has lost a voice on horn days more than once.',
+    'Brilla wears a ribbon for a favorite who stopped fighting years ago.','Brilla will explain a throw using whoever is standing nearest.'],{faction:'market'}),
+  H('foodseller','Savira Kilnson','Savira','a food seller at the food market',{stall:'food'},N(4,2,3,3,4),14,[
+    'Savira starts the fire before the gate carts begin to roll.','Savira wraps hot dumplings in a leaf and warns about the first bite.',
+    'Savira has a ladle older than the stall.','Savira never tells what is in the brown sauce.']),
+  H('fruitseller','Nimmet Orchardson','Nimmet','a fruit seller with a basket at the Public Square',{seat:'fruitseller'},N(4,2,4,3,4),10,[
+    'Nimmet stacks gobum in a pyramid in the basket and dares anyone to take the bottom one.','Nimmet cuts a taster slice for anyone who looks doubtful.',
+    'Nimmet keeps a damp cloth over the best ones.','Nimmet can tell a ripe one by the smell from two paces.'],{faction:'market'}),
+  H('priest','Eloyra Lampson','Eloyra','a priest of Gado',{seat:'priest'},N(3,3,4,4,5),18,[
+    'Eloyra wears the yellow robe with its black stripe pressed flat.','Eloyra greets Gado each morning and the neighbors right after.',
+    'Eloyra is teaching a stray to wait politely for crusts.','Eloyra cannot walk past a crying child or an unswept step.']),
+  H('scholar','Tegason Bellson','Tegason','a scholar who watches the sky',{seat:'scholar'},N(3,2,4,5,2),8,[
+    'Tegason wears the green robe with its blue and yellow stripes buttoned wrong.','Tegason watches the sky and writes down what it does.',
+    'Tegason has a crick in the neck from looking up.','Tegason trades explanations for hot food.']),
+  H('sercie','Freyan Weaverson','Freyan','a sercie who heals',{seat:'sercie'},N(2,4,4,4,3),8,[
+    'Freyan keeps the dark blue robe with white stripes very clean.','Freyan is a healer and is bone tired after a hard morning of it.',
+    'Freyan has a weakness for candied peel.','Freyan plays stones slowly and does not mind losing.']),
 ];
 const T=(a,b,label,back,strength,note)=>({a,b,label,back:back||label,strength,note});
 export const HAND_TIES=[
@@ -208,11 +253,31 @@ export const HAND_TIES=[
   T('anso','amabel','sells bread to','buys bread from',2,'Amabel has had the same order since Anso\'s father baked.'),
   T('wenna','anso','is sweet on','is puzzled by the flowers of',1,'Somebody keeps leaving flowers at the bakery, and it is not a mystery to anyone but Anso.'),
   T('pim','post2','stays out of the way of','keeps an eye on',1,'Sergeant Dunmore has searched Pim\'s shop twice and found buttons.'),
+  T('harbormaster','maren','takes a bowl at the house of','keeps a bowl warm for',2,'Maren asks about the late boats and Vandri pretends it is not allowed.'),
+  T('harbormaster','ferryman','keeps the mooring book for','ties up under the eye of',2),
+  T('harbormaster','trader','stamps the chests of','argues landing fees with',1,'Vandri and Ikka have the same quarrel about fees each season.'),
+  T('ferryman','ebba','buys mooring line from','sells mooring line to',1),
+  T('trader','dorit','buys salt fish from','sells salt fish to',1),
+  T('farmer','laborer','shares a boat with','',3,'Gadrian and Hesten row in together and split the noon loaf.'),
+  T('farmer','fruitseller','sells to','buys from',2),
+  T('laborer','dask','loads carts beside','has carts loaded by',1),
+  T('fan','borrick','argues bouts at the house of','argues bouts with',2,'Borrick says Brilla has never been right about a bout.'),
+  T('foodseller','anso','buys flour ends from','saves flour ends for',1),
+  T('foodseller','dask','feeds','is fed by',2),
+  T('priest','quill','sits with the sick beside','',2,'Mother Quill brings the salve and Eloyra brings the patience.'),
+  T('priest','scholar','argues gently with','',2,'Eloyra and Tegason have been disagreeing politely for years.'),
+  T('scholar','ilvan','settles a slate at the house of','chalks bets for',2),
+  T('sercie','scholar','plays stones with','',2),
+  T('sercie','royalcaptain','exchanges bows with','',1),
   T('jory','amabel','buys old casks from','sells old casks to',1,'Amabel drives a hard bargain for an empty barrel.'),
 ];
 
 // opening news: small, harmless, and nothing that gives a secret of the city away
 export const RUMORS=[
+  {key:'ar-gladiator',who:['fan','borrick'],text:'There is a new gladiator at the Barbitseum and no two people agree about the footwork'},
+  {key:'ar-betrothal',who:['foodseller','wenna'],text:'Talk is that the princess is to be betrothed, and nobody knows to whom'},
+  {key:'ar-tides',who:['harbormaster','ferryman'],text:'The tide marks on the harbor stones stand higher than they did last year'},
+  {key:'ar-kalon',who:['scholar','priest'],text:'The scholars are grumbling that Kalon is rising a little late'},
   {key:'ar-ball',who:['mika','anso'],text:'The ball went over an awning again and landed in somebody\'s flour'},
   {key:'ar-wheel',who:['dask','rusk'],text:'Dask says one more wheel like the last and he will carry the fruit on his back'},
   {key:'ar-fish',who:['dorit','maren'],text:'The catch was so big this week that Dorit ran out of leaves to wrap it'},
@@ -241,20 +306,26 @@ export const HABITS=[
   W('ilvan','lie','corin','Ilvan told Corin the glue talk was fascinating'),W('nan','charity','mika','Nan filled Mika\'s bowl twice'),
   W('quill','help','nan','Mother Quill sat up with Nan\'s sick neighbor'),W('pim','kind','nan','Pim found Nan a chair with all its legs'),
   W('jory','lie','dask','Jory told Dask the slate had been wiped, and it had not'),W('amabel','charity','jory','Amabel lent Jory a cask and forgot to ask for it'),
+  W('harbormaster','help','ferryman','Vandri held the rope while Ostrem bailed'),W('ferryman','charity','harbormaster','Ostrem left a fish on the harbor master\'s step'),
+  W('trader','kind','dorit','Ikka brought Dorit a pinch of spice from home'),W('farmer','charity','laborer','Gadrian gave Hesten the bruised ordus to take home'),
+  W('laborer','help','dask','Hesten put a shoulder to Dask\'s stuck wheel'),W('fan','rude','borrick','Brilla told Borrick he never could have won that bout'),
+  W('foodseller','charity','mika','Savira handed Mika the broken dumplings'),W('fruitseller','kind','wenna','Nimmet swapped Wenna a ripe gobum for a posy'),
+  W('priest','help','nan','Eloyra carried water to Nan\'s back door'),W('scholar','lie','ilvan','Tegason told Ilvan the slate would be paid on the eighth day'),
+  W('sercie','kind','scholar','Freyan let Tegason take back a move at stones'),W('priest','charity','tolo','Eloyra gave Tolo a heel of bread and a button'),
   W('wenna','charity','quill','Wenna brought Mother Quill the flowers that would not sell'),W('wenna','kind','anso','Wenna left a flower on the bakery step'),
 ];
 
 /* ---------- the book ---------- */
 // everybody who stands somewhere, in the plan's own order
 function spots(P){
-  const stall=[],keep=[],guard=[],royal=[],play=[];
+  const stall=[],keep=[],guard=[],royal=[],play=[],named=[];
   for(const list of P.props||[])for(const p of list||[]){
     if(p.kind==='stall'){stall.push(p);continue}
     if(p.kind!=='spot')continue;
-    if(p.act==='keep'){if(!p.who)keep.push(p)}else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
+    if(p.named)named.push(p);else if(p.act==='keep'){if(!p.who)keep.push(p)}else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
     else if(p.act==='guard'||p.who==='guard')guard.push(p);
   }
-  return {stall,keep,guard,royal,play};
+  return {stall,keep,guard,royal,play,named};
 }
 const nearest=(list,o,ok)=>{let best=null,bd=Infinity;for(const q of list){if(ok&&!ok(q))continue;const d=d2(q,o);if(d<bd){bd=d;best=q}}return best};
 const byPlace=(a,b)=>a.x-b.x||a.z-b.z;
@@ -285,6 +356,7 @@ export function cityBook(P){
     const stall=nearest(S.stall,p),m=nearest(P.markets||[],p),trade=stall&&d2(stall,p)<9?stall.trade:m?.trade||'food';
     seats.push({life:idAt(p),x:p.x,z:p.z,kind:'stall',district:districtOf(P,p.x,p.z),trade,hours:'by day'});
   }
+  for(const p of S.named)seats.push({life:idAt(p),x:p.x,z:p.z,kind:SEAT_KINDS[p.who]?p.who:'worker',seat:p.seat||'',district:districtOf(P,p.x,p.z),hours:'by day'});
   for(const p of S.guard)seats.push({life:idAt(p),x:p.x,z:p.z,kind:'guard',district:districtOf(P,p.x,p.z)});
   for(const p of S.royal)seats.push({life:idAt(p),x:p.x,z:p.z,kind:'royal',district:'palace'});
   (P.beats||[]).forEach((b,n)=>{for(const k of [0,1]){const x=b.pts[0],z=b.pts[1];
@@ -295,7 +367,7 @@ export function cityBook(P){
     ...(c.trade?{trade:c.trade}:{}),...(c.store?{store:c.store}:{}),...(c.hours?{hours:c.hours}:{}),...extra});
   const taken=new Set(),bind=(id,c,h)=>{
     taken.add(c);if(c.life)at[c.life]=id;
-    const faction=c.kind==='guard'?'guard':c.kind==='royal'?'royal':c.kind==='child'?'kids':c.kind==='carter'?'market':c.kind==='stall'?(c.district==='slum'?'low':c.district==='harbor'?'harbor':'market'):factionFor(c.kind,c.district,c.trade,c.tavern);
+    const faction=h.faction||SEAT_KINDS[c.kind]?.faction||(c.kind==='guard'?'guard':c.kind==='royal'?'royal':c.kind==='child'?'kids':c.kind==='carter'?'market':c.kind==='stall'?(c.district==='slum'?'low':c.district==='harbor'?'harbor':'market'):factionFor(c.kind,c.district,c.trade,c.tavern));
     people[id]=record(c,{name:h.name,short:h.short,role:h.role,details:h.details.slice(),traits:{...h.traits},faction,base:h.base});
   };
   const free=(kind,ok)=>seats.filter(c=>c.kind===kind&&!taken.has(c)&&!c.beat&&(!ok||ok(c))).sort(byPlace);
@@ -312,18 +384,24 @@ export function cityBook(P){
     else if(s.tavern){const all=free('keeper',q=>q.tavern);c=all.find(q=>q.district===s.tavern)||all[0]}
     else if(s.store){const all=free('keeper',q=>!q.tavern&&q.trade===s.store);c=all.find(q=>q.family)||all[0]}
     else if(s.stall){const all=free('stall');c=all.find(q=>q.trade===s.stall)||all[0]}
+    else if(s.seat)c=seats.find(q=>q.seat===s.seat&&!taken.has(q));
     if(c)bind(h.id,c,h);
   }
 
   /* everybody else, made from the id of their spot */
   const names=new Set(Object.values(people).map(p=>p.name)),shorts=new Set(Object.values(people).map(p=>p.short));
   const banned=new Set(BANNED_NAMES);
-  const fresh=(R,surname)=>{
+  // many share a Holy Name, only never two within a short walk of each other; every other first name is one person's own
+  const holy=new Map(HOLY_NAMES.map(n=>[n,Object.values(people).filter(p=>p.short===n)]));
+  const fresh=(R,surname,c)=>{
+    const blessed=R()<0.36;
     for(let i=0;i<60;i++){
-      const first=pick(R,FIRST_A)+pick(R,FIRST_B);
-      if(banned.has(first.toLowerCase())||shorts.has(first))continue;
-      const name=first+' '+(surname||pick(R,LAST_A)+pick(R,LAST_B));
-      if(!names.has(name)){names.add(name);return [name,first]}
+      const isHoly=blessed&&i<12,first=isHoly?pick(R,HOLY_NAMES):pick(R,FIRST_A)+pick(R,FIRST_B);
+      if(banned.has(first.toLowerCase())||(isHoly?holy.get(first).some(q=>d2(q,c)<3600):shorts.has(first)))continue;
+      const name=first+' '+(surname||pick(R,SURNAMES));
+      if(names.has(name))continue;
+      names.add(name);if(isHoly)holy.get(first).push(c);else shorts.add(first);
+      return [name,first];
     }
     let n=2,first=pick(R,FIRST_A)+pick(R,FIRST_B);while(names.has(first+' '+n))n++;names.add(first+' '+n);return [first+' '+n,first];
   };
@@ -344,8 +422,10 @@ export function cityBook(P){
     const where=WHERE[c.district]||WHERE.common;
     const family=c.kind==='keeper'&&c.family;
     if(family&&OWN_NAME[c.trade]&&!names.has(OWN_NAME[c.trade])){name=short=OWN_NAME[c.trade];names.add(name)}
-    else [name,short]=fresh(R,family?FAMILY[c.trade]:'');
-    if(c.kind==='guard'){role=pick(R,GUARD_ROLE);pools=[GUARD_WORDS,GUARD_WORDS]}
+    else [name,short]=fresh(R,family?FAMILY[c.trade]:'',c);
+    const seat=SEAT_KINDS[c.kind];
+    if(seat){role=seat.role+' '+where;pools=[seat.pool,seat.pool]}
+    else if(c.kind==='guard'){role=pick(R,GUARD_ROLE);pools=[GUARD_WORDS,GUARD_WORDS]}
     else if(c.kind==='royal'){role='a guard of the King\'s Guard';pools=[ROYAL_WORDS,ROYAL_WORDS]}
     else if(c.kind==='child'){role=pick(R,CHILD_ROLE)+' '+where;pools=[CHILD_WORDS,CHILD_WORDS]}
     else if(c.tavern){role='a tavern keeper '+where;pools=[BY_TRADE.tavern,BY_DISTRICT[c.district]||BY_DISTRICT.common];traits.talk=Math.max(3,traits.talk)}
@@ -408,6 +488,13 @@ export function cityBook(P){
   for(const id of children){
     for(const q of near(id,children,2))tie(id,q,'plays with','',2);
     for(const q of near(id,bakers,1))tie(id,q,'begs crusts from','saves crusts for',1);
+  }
+  // the other priests, scholars and sercies know the hand-written one of their kind, and whoever is about
+  const grown=of(p=>p.kind!=='child');
+  for(const id of of(p=>SEAT_KINDS[p.kind])){
+    const k=people[id].kind;if(id===k)continue;
+    tie(id,k,SEAT_KINDS[k].tie[0],'',2);
+    for(const q of near(id,grown,2))tie(id,q,'stops to chat with','',1);
   }
   join(people,ties,tie);
 

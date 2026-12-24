@@ -40,6 +40,9 @@ assert.deepEqual(guest.hostShares(), {brain: true, voice: true});
 
 // an ask goes to the host's helper and comes back
 assert.deepEqual(await guest.ask('/npc', {who: 'Ossi'}, 1000), {line: 'hello Ossi'});
+// open talk and its notes are the game's own asks too
+for(const path of ['/talk', '/notes']) assert.deepEqual(await guest.ask(path, {who: 'Gorrum'}, 1000), {line: 'hello Gorrum'});
+assert.deepEqual(helperCalls.slice(-2), ['/talk', '/notes']);
 // a path the game doesn't use never leaves the guest, and the host refuses one sent by hand
 assert.equal(await guest.ask('/admin', {who: 'x'}, 200), null);
 const before = helperCalls.length;

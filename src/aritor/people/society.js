@@ -5,10 +5,11 @@
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
 //   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
 import {gossipWeb,cleanGossip} from '../../gossip.js';
-import {reputation,cleanReputation,tierOf,firstFeeling,willTrade,CRIME_NAMES} from '../../reputation.js';
+import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
 import {saveBook,nearestPerson} from './book.js';
 import * as lines from './lines.js';
 import {createWatch} from './watch.js';
+import {createChat} from './chat.js';
 import {PLACE_SIGNS} from '../signs.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
@@ -33,7 +34,7 @@ const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
 const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
-  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now()}){
+  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null}){
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>name()||'the Delver';
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
@@ -47,7 +48,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
   const visit={met:new Map(),alms:new Set(),stalls:new Set()};
 
-  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G)})}
+  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G),talk:chat.memories()})}
   const districtOf=(x,z)=>P.districtAt?.(x,z)||'';
 
   /* ---------- the law ---------- */
@@ -112,6 +113,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     persist();
   }
 
+  /* ---------- the market's news ---------- */
+  // a war, a harvest, a shortage (trade/market.js news): something two or three keepers near "at" talk about, once a key
+  const marketHeard=new Set();
+  function hear(n,at=here){
+    if(watching||gone||!n?.key||!n.text||marketHeard.has(n.key))return;
+    marketHeard.add(n.key);
+    const key=String(n.key).slice(0,60);if(Object.values(G.news).some(q=>q.k===key))return;
+    const close=Object.entries(people).filter(([,p])=>p.kind==='keeper'||p.kind==='stall').map(([id,p])=>[id,Math.hypot(p.x-at.x,p.z-at.z)]).sort((a,b)=>a[1]-b[1]).slice(0,8);
+    for(let i=rng()<0.5?2:3;i>0&&close.length;i--)web.learn(close.splice(Math.floor(rng()*close.length),1)[0][0],{key,text:n.text,tone:n.tone});
+    persist();
+  }
+
   /* ---------- talk ---------- */
   const context=id=>{const score=rep.score('crawler');return {score,tier:tierOf(score),level:rep.wanted('crawler'),met:G.met[id]|0,name:crawler(),rng,district:districtOf(people[id].x,people[id].z)}};
   const shut=()=>!willTrade(rep.score('crawler'))||rep.wanted('crawler')>=3;
@@ -120,13 +133,17 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const id=o.person,p=person(id);
     if(!talk||talk.person!==id)talk={person:id,step:0};
     talk.x=o.x;talk.z=o.z;life.attend?.(o.id,me.x,me.z,6);
-    if(shut()){quote(id,lines.refusal(p,context(id)));talk.step=0;return}
+    if(shut()){chat.cancel();quote(id,lines.refusal(p,context(id)));talk.step=0;return}
     let m=visit.met.get(id);
+    if(talk.step<4)chat.cancel();
     for(;;){
       const step=talk.step++;
       if(step===0){
-        if(!m){m=web.meet(id);visit.met.set(id,m)}
-        const line=lines.greeting(p,context(id));if(!line)continue;
+        m=meet(id);
+        // somebody talked with on an earlier visit, and still glad of it, greets from what they remember
+        const known=!m.first&&G.met[id]>1&&chat.metBefore(id)&&['plain','warm','dear'].includes(lines.bandOf(context(id)));
+        const line=known?chat.hello(id):lines.greeting(p,context(id));if(!line)continue;
+        chat.noted(id,line);
         // the first time of all: who they are
         if(m.first&&!line.toLowerCase().includes(p.role.toLowerCase()))tell(p.name+', '+p.role+': "'+line+'"');else quote(id,line);
       }else if(step===1){
@@ -138,11 +155,12 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       }else if(step===3){
         const tie=web.revealTie(id);if(!tie)continue;
         tell(web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
-      }else quote(id,lines.remark(p,{...context(id),knows:knownOf(id)})||lines.greeting(p,context(id)));
+      }else chat.ask(o,me);   // then small talk: the player asks something
       break;
     }
     persist();
   }
+  const meet=id=>visit.met.get(id)||(visit.met.set(id,web.meet(id)),visit.met.get(id));
   // what this one has heard about the player
   const knownOf=id=>(G.knows[id]||[]).map(x=>G.news[x.n]).filter(n=>n?.a==='crawler').map(n=>n.t);
 
@@ -216,6 +234,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
   const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
 
+  /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
+  const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name,shut,seconds,knownOf,meet,persist,
+    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id)});
+
   /* ---------- what a press would do ---------- */
   // {kind:'fine'|'poster'|'steal'|'alms'|'talk', ...} or null
   function talkable(me){
@@ -239,7 +261,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- said in passing ---------- */
   function remarks(me){
-    if(t<remarkAt||talk)return;
+    if(t<remarkAt||talk||chat.busy)return;
     const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
     if(!close.length||rng()>0.45)return;
     const o=close[Math.floor(rng()*close.length)],id=o.person,knows=knownOf(id);
@@ -256,12 +278,13 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   function update(dt,me,{hour=0,watching:w=false,aloft=false,leaving=false,busy=false}={}){
     watching=w;here.x=me.x;here.z=me.z;hourNow=hour;fade=Math.max(0,fade-dt/1.4);
-    if(w){aimed=null;talk=null;watch.stop();return}
+    if(w){aimed=null;talk=null;watch.stop();chat.deafen();return}
     t+=dt;if(unsaved){unsaved=false;persist()}
     // gossip goes round, and reputation with it
     if((roundAt+=dt)>=GOSSIP_ROUND){roundAt=0;G.last=now();web.spread(1);lawNews(rep.tick(1).found);persist()}
     watch.update(dt,me,{t,level:rep.wanted('crawler'),off:aloft||leaving,hour});
     if(talk&&Math.hypot(me.x-talk.x,me.z-talk.z)>LEAVE)talk=null;
+    chat.update(dt,me,aloft||leaving||fade>0.5);
     const free=!aloft&&!leaving&&!busy;
     if(!free)aimed=null;
     else if((look-=dt)<=0||me.press){look=0.1;aimed=talkable(me)}
@@ -270,7 +293,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   return {
-    update,news,talkable,rep,web,watch,
+    update,news,talkable,rep,web,watch,chat,hear,
+    // for the market: what a keeper asks of this player, and whether one will deal with them at all
+    get factor(){return priceFactor(rep.score('crawler'))},
+    trades:()=>!shut(),
     // from a street event: whoever it was done to has a word for it, if they are close
     deed(d){
       const r=deed(d);if(!r?.to||!d.to)return r;
@@ -280,6 +306,6 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     },
     get aimed(){return !!aimed},
     get fade(){return fade},
-    dispose(){if(gone)return;watch.stop();persist();gone=true;posters?.dispose();if(life.personOf)life.personOf=null},
+    dispose(){if(gone)return;chat.dispose();watch.stop();persist();gone=true;posters?.dispose();if(life.personOf)life.personOf=null},
   };
 }

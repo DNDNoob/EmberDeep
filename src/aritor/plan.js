@@ -6,6 +6,7 @@ import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
 import * as M from './map.js';
 import {layoutGardens} from './gardens.js';
 import * as T_ from './town.js';
+import {seatPeople} from './people/seats.js';
 
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
@@ -891,7 +892,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let n=0;n<8000&&isles.length<68;n++){const south=rand(),x=ra(-3900,900),z=lerp(500,4050,Math.sqrt(south));add(x,z,15+rand()**3*(z>2400?130:70))}
   }
   await tick(1);
-  return P;
+  return seatPeople(P);
 }
 const hills=M.HILLS.map(([x,y,r,h])=>[mapX(x),mapZ(y),r,h]);
 

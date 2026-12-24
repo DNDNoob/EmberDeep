@@ -34,6 +34,7 @@ Outside the square everything is lake or backdrop.
 | `events/` | Street events and curiosities (see "Street events") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
 | `people/society.js` | Gossip and reputation at work: talk, remarks, alms, stall theft, event news, the law's notices. No THREE |
+| `people/talk.js`, `people/chat.js`, `people/everyday.js` | Open talk: personas, who hears the player, memories, everyday lines. Pure |
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
@@ -235,12 +236,29 @@ trail). Walk up to it to climb on; it stays wherever it is set down, and a new v
 
 `node tools/aritor_flight_test.mjs` finds it, flies it at random over the town, lands it, walks a roof and plays the party's two sides.
 
+## The market (`src/aritor/trade/`)
+
+Prices move with seasons, wars and shortages; goods are bought and sold at chalk slates by every stall and shop counter, and each market
+square has a price board. See `docs/aritor-trade.md`.
+
 ## Gossip and reputation (`src/aritor/people/`)
 
 The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
 spot, the guards, the first pair of each beat, the sergeants and captains, and a few children and a carter. Ordinary passers-by are nobody in
 particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
 `{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
+
+Besides the counters and posts there are **seats** (`people/seats.js`, `seatPeople(P)`, the last step of `buildPlan`): outdoor spots that get
+`who` and `named:true`, so `life.js` always peoples them by day. Priests pray (one by the Public Square), scholars read in the College Quarter,
+sercies stand about there, a fruit seller keeps a basket by the Public Square (on the
+guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, farmer, laborer and a follower of the bouts have theirs. It uses no
+dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
+have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
+powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
+robes with white stripes, they serve on the northern front, where acolytes also go, and Sercie Tower stands a couple of miles west of the
+city wall. Lines touch on this lightly and claim nothing more.
+Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
+Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
   a piece of news, someone they know, then small talk. No panel, and walking away ends it. The hated and enemies of the state are refused.
@@ -261,6 +279,23 @@ particular. `society.js` runs it; `room.js` only builds it, hands it the press a
 
 **Parties:** each player has their own reputation, saved on their own machine, and only the player being chased sees the chase; to the
 others the guard stays where they stood. Spectators have none.
+
+### Open talk (`chat.js`, `talk.js`, `everyday.js`)
+
+Every named person can be talked with, through `src/conversation.js` (`docs/conversations.md`).
+
+- **Personas:** `createPersonas(book)` makes each one from the book and their id: place, story (their details), a plain manner (by kind and
+  traits), opinions, what they know (their ties' notes), two everyday lines a category (`everyday.js`: grown people, children and guards have
+  their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
+- **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
+  not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
+  don't answer. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+- **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
+  `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
+- **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the
+  market's way: news into the web, facts onto the profile, and kind or rude words as a deed, once a person a visit.
+
+`node tools/aritor_talk_test.mjs` checks the personas and a talk headless.
 
 `life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
