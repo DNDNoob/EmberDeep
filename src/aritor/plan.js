@@ -863,11 +863,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let i=0;i<old.length;i+=TREE){const x=old[i],z=old[i+2],s=old[i+3],k=old[i+4],d=near(x,z);
       if(d<130&&(d<D.r+SIZE[TREE_KINDS[k]][1]*s||k!==4&&off(x,z)<1.7||k===4&&off(x,z)<.9))continue;keep(x,old[i+1],z,s,k,old[i+5])}
     // and thicker woods round it, so that it is found and not seen from the path
-    const mine=[];
-    for(let n=0;n<900&&mine.length<64;n++){const a=hr()*TAU,d=lerp(9,30,hr()),x=D.x+Math.cos(a)*d,z=D.z+Math.sin(a)*d,bush=hr()<.34,kind=bush?'bush':hr()<.62?'broad':'pine',s=bush?.8+hr()*.6:.85+hr()*.45;
+    const by=[];for(let i=0;i<kept.length;i+=TREE)if(near(kept[i],kept[i+2])<36)by.push([kept[i],kept[i+2]]);
+    for(let n=0,got=0;n<900&&got<64;n++){const a=hr()*TAU,d=lerp(9,30,hr()),x=D.x+Math.cos(a)*d,z=D.z+Math.sin(a)*d,bush=hr()<.34,kind=bush?'bush':hr()<.62?'broad':'pine',s=bush?.8+hr()*.6:.85+hr()*.45;
       if(d<D.r+SIZE[kind][1]*s||off(x,z)<(bush?1.6:2.6)||SIZE[kind][0]*s>over(x,z,SIZE[kind][1]*s)-heightAt(x,z)-1)continue;
-      let clear=true;for(let i=0;clear&&i<kept.length;i+=TREE)if(Math.hypot(kept[i]-x,kept[i+2]-z)<(bush?1.6:3))clear=false;
-      if(clear){mine.push(1);keep(x,heightAt(x,z),z,s,TREE_KINDS.indexOf(kind),hr())}}
+      if(!by.some(t=>Math.hypot(t[0]-x,t[1]-z)<(bush?1.6:3))){got++;by.push([x,z]);keep(x,heightAt(x,z),z,s,TREE_KINDS.indexOf(kind),hr())}}
     P.trees=Float32Array.from(kept);
     // trodden ground, and what whoever hid it left there
     const wear=(k,f)=>{cover[4*k+2]=Math.min(cover[4*k+2],lerp(255,96,f));cover[4*k+1]=Math.max(cover[4*k+1],150*f);cover[4*k]=Math.max(cover[4*k],52*f)};

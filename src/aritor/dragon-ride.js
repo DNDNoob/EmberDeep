@@ -23,7 +23,7 @@ export function createDragonRide({P,walk,air,o,walker,last,scene,shadowScene,mat
   const body={x:0,y:0,z:0,yaw:0,pitch:0,roll:0};
   const R={riding:false,roof:false,saddle:false,label:'',fov:0,body,get mode(){return F.mode},get flight(){return F},
     // for the picture's smoothing (post.follow): is it going anywhere, how it stands, and how big it is with its rider
-    get moving(){return node.visible&&(R.riding||by!==null)},get matrix(){return node.matrix},box:[7.2,4.4,7.8]};
+    get moving(){return node.visible&&(R.riding||by!==null)},get matrix(){return node.matrix},get box(){return F.mode==='landed'&&R.riding?[4,4.4,7.8,0.1]:[7.3,6.5,7.8,2.2]}};
   let rest=den.slice(),by=null,since=0,remote=null,solid=null,told=0,lonely=0,refuse=0;
   let fold=1,legs=1,beat=0,flap=0,wave=0,nose=0,turn=0,gust=0,wind=0,back=14;
 
@@ -168,7 +168,7 @@ export function createDragonRide({P,walk,air,o,walker,last,scene,shadowScene,mat
   R.poseAvatar=(avatar,id)=>{const on=id===undefined?R.riding:by!==null&&String(id)===by;avatar.rotation.x=avatar.rotation.z=0;if(!on)return;
     turnBy.setFromEuler(avatar.rotation);leaning.setFromEuler(E.set(body.pitch*0.8,-body.yaw,-body.roll,'YXZ')).multiply(Q.setFromEuler(E.set(0,body.yaw,0,'YXZ')));avatar.quaternion.copy(leaning).multiply(turnBy)};
   R.seatPeer=(id,avatar)=>{const q=avatar.userData.doorBody;if(by===null||String(id)!==by||!q)return;seatOf(body,seat);Object.assign(q,{x:seat.x,y:seat.y,z:seat.z,vx:0,vz:0,bob:0,crouchBlend:0})};
-  R.dispose=()=>{lift();node.removeFromParent();shade.removeFromParent();for(const q of own)q.dispose()};
+  R.dispose=()=>{lift();node.removeFromParent();shade.removeFromParent();for(const q of own)q.dispose();for(const q of parts)q.geometry.dispose()};
   R.den=den;R.state=()=>({by,rest:rest.slice(),riding:R.riding,mode:F.mode});
   return R;
 }

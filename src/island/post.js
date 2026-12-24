@@ -38,11 +38,12 @@ void main(){vec2 e=1.0/uRes;vec3 m1=vec3(0.0),m2=vec3(0.0),cur=vec3(0.0);float z
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y)*e;vec3 c=textureLod(uCur,vUv+q,0.0).rgb;c=c*(1.0-sh.a)+sh.rgb;c=yc(tm(c));m1+=c;m2+=c*c;float z=textureLod(uDepth,vUv+q,0.0).r;if(z<zc){zc=z;zo=q;}
     vec2 dd=vec2(x,y)-uJit;float w=exp(-2.29*dot(dd,dd));cur+=c*w;ws+=w;}
   cur/=ws;m1/=9.0;m2/=9.0;vec3 sg=sqrt(max(m2-m1*m1,0.0));vec3 p=worldAt(vUv+zo,zc);
-  if(uBodyBox.w>0.0){vec3 l=(uBody*vec4(p,1.0)).xyz;if(abs(l.x)<uBodyBox.x&&l.y>-0.3&&l.y<uBodyBox.y&&abs(l.z)<uBodyBox.z)p=(uBodyWas*vec4(l,1.0)).xyz;}
+  float body=1.0;if(uBodyBox.w>0.0){vec3 l=(uBody*vec4(p,1.0)).xyz;if(abs(l.x)<uBodyBox.x&&l.y>-uBodyBox.w&&l.y<uBodyBox.y&&abs(l.z)<uBodyBox.z){p=(uBodyWas*vec4(l,1.0)).xyz;body=0.76;}}
   vec4 q=uPrevVP*vec4(p,1.0);vec2 pu=q.xy/q.w*0.5+0.5-zo;
   float k=0.93;if(any(greaterThan(abs(pu-0.5),vec2(0.5)))||q.w<=0.0||uReset>0.5)k=0.0;
   vec3 h=yc(tm(cub(uHist,pu)));vec3 lo=m1-sg*1.25,hi=m1+sg*1.25;vec3 ce=0.5*(lo+hi),ex=0.5*(hi-lo)+1e-4,v=h-ce;vec3 a=abs(v/ex);float ma=max(a.x,max(a.y,a.z));if(ma>1.0)h=ce+v/ma;
   float sp=length((pu-vUv)*uRes);k*=mix(1.0,0.90,clamp(sp/24.0,0.0,1.0));
+  k*=body;   // its own parts move too, so it leans on the past less
   o=vec4(itm(cy(mix(cur,h,k))),1.0);if(any(isnan(o))||any(isinf(o)))o=vec4(0.0,0.0,0.0,1.0);}`;
 const DOWN=`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 s(vec2 d){return min(textureLod(t,vUv+d*uPx,0.0).rgb,vec3(400.0));}float kw(vec3 c){return 1.0/(1.0+max(c.r,max(c.g,c.b)));}
 void main(){vec3 a=s(vec2(-2,2)),b=s(vec2(0,2)),c=s(vec2(2,2)),d=s(vec2(-2,0)),e=s(vec2(0)),f=s(vec2(2,0)),g=s(vec2(-2)),h=s(vec2(0,-2)),i=s(vec2(2,-2)),j=s(vec2(-1,1)),k=s(vec2(1,1)),l=s(vec2(-1)),m=s(vec2(1,-1));
@@ -83,10 +84,10 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
     pT.u.uReset.value=1;pE.u.uReset.value=1;return true;
   };
   P.cut=()=>{pT.u.uReset.value=1;pE.u.uReset.value=1};
-  // one big thing that moves with or past the camera (a matrix and half its width, its height, half its length; null for none): the smoothing
+  // one big thing that moves with or past the camera (a matrix, and [half its width, how high, half its length, how far below its foot]; null for none): the smoothing
   // follows it from frame to frame instead of smearing it over what is behind
   const was=new THREE.Matrix4();let had=false;
-  P.follow=(m,box)=>{const u=pT.u;if(!m){had=false;u.uBodyBox.value.w=0;return}u.uBody.value.copy(m).invert();u.uBodyWas.value.copy(had?was:m);u.uBodyBox.value.set(box[0],box[1],box[2],1);was.copy(m);had=true};
+  P.follow=(m,box)=>{const u=pT.u;if(!m){had=false;u.uBodyBox.value.w=0;return}u.uBody.value.copy(m).invert();u.uBodyWas.value.copy(had?was:m);u.uBodyBox.value.fromArray(box);was.copy(m);had=true};
   Object.defineProperty(P,'T',{get:()=>T});
   P.passes={pS,pF,pE};
   // after the opaque picture: shade contacts, hand over a copy for water to read
