@@ -70,3 +70,16 @@ export const TRADE_WORK={
   food:'Hot food from the stall. If you can smell it, I am doing it right.',
   tavern:'I keep the house. Pouring, stirring, and hearing everybody\'s troubles twice.',
 };
+// the same for those with a seat of their own, by kind (priest, scholar, sercie) or by id (the hand-written workers)
+export const SEAT_WORK={
+  priest:'I serve Gado. I say the morning greeting, sit with the sick and sweep the shrine step.',
+  scholar:'I study, mostly. I read, I write things down, and I argue about what I wrote.',
+  sercie:'I am a sercie. I handle powerstones and help with healing, and it is tiring work.',
+  harbormaster:'I am the harbor master. I write every boat into the ledger and settle where it ties up.',
+  ferryman:'I run a ferry. I row people across and take coin, fish or a decent song.',
+  trader:'I trade. I came over from Sobel with two chests, and now I have five to look after.',
+  farmer:'I grow ordus on a floating island out in the bay, and I bring the sacks ashore to sell.',
+  laborer:'I row in with the ordus and hire out until dusk. Mostly I carry sacks.',
+  fan:'Work? What I care about is the bouts at the Barbitseum. I see them and I argue about them.',
+  fruitseller:'I sell fruit from a basket at the Public Square. I stack the gobum and cut tasters.',
+};

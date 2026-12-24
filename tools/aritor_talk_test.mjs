@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {buildPlan,planQueries} from '../src/aritor/plan.js';
 import {createLife} from '../src/aritor/life.js';
 import {storeQueries} from '../src/aritor/stores.js';
-import {cityBook} from '../src/aritor/people/book.js';
+import {cityBook,HAND_TIES} from '../src/aritor/people/book.js';
 import {createPersonas} from '../src/aritor/people/talk.js';
 import {createSociety} from '../src/aritor/people/society.js';
 import {REMEMBERED} from '../src/aritor/people/chat.js';
@@ -29,6 +29,15 @@ const book=cityBook(P),ids=Object.keys(book.people),DT=1/30;
     for(const lines of Object.values(p.everyday))for(const l of lines)assert.ok(l&&l.length<=300&&!/\{/.test(l),l);
     for(const [who,line] of p.about){assert.ok(who&&line&&line.length<=300,id+' '+line);assert.ok(!/\bI (am|is|has|does)\b.*\b(undefined)\b|\bI (is|has)\b/.test(line),line)}
     seen.add(JSON.stringify(p.everyday));
+  }
+  // nobody is left without a manner, a story or a word on their work, and every hand tie is told in its own words by both sides
+  for(const id of ids){const p=of(id);
+    for(const [k,t] of [['manner',p.manner],['story',p.story],['work',p.everyday.work?.join(' ')]])assert.ok(t&&!/undefined/.test(t),id+' '+k+': '+t);}
+  const generic=/(We are not close, mind|That is about all of it|I could not tell you much more|We get on well enough|A good sort|No complaints there|We are close|I would do a lot for that one|I trust that one)\.$/;
+  for(const t of HAND_TIES)for(const [a,b] of [[t.a,t.b],[t.b,t.a]]){
+    if(!book.people[a]||!book.people[b])continue;
+    const row=of(a).about.find(r=>r[0].split('|').includes(book.people[b].name.toLowerCase()));
+    assert.ok(row&&!generic.test(row[1]),'no TIE_LINES: '+a+' on '+b+': '+row?.[1]);
   }
   assert.ok(seen.size>ids.length*0.9,'people differ: '+seen.size);
   let same=0,pairs=0;for(const t of book.ties){const a=of(t.a),b=of(t.b);pairs++;if(a.everyday.food[0]===b.everyday.food[0])same++}

@@ -3,7 +3,7 @@
 //   createPersonas(book) -> personaOf(id) -> {id,name,short,role,place,story,manner,opinions,knows,talk,aliases,everyday,about} or null
 import {voiceOf} from './lines.js';
 import {hashStr} from '../../lib/rng.js';
-import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,TRADE_WORK} from './everyday.js';
+import {EVERYDAY_PLAIN,EVERYDAY_CHILD,EVERYDAY_GUARD,TRADE_WORK,SEAT_WORK} from './everyday.js';
 
 const L=s=>s.split('|');
 const DISTRICT={old:'in the Old Town',market:'in the Market Quarter',college:'in the College Quarter',smith:'in the Smiths\' Quarter',harbor:'by the harbor',
@@ -16,6 +16,9 @@ const MANNER={
   royal:'You are a palace guard. You speak formally and briefly.',
   tavern:'You are a warm and hearty host who likes company.',
   noble:'You are polite and a little formal.',
+  priest:'You are a priest. You are calm and kind, and you listen.',
+  scholar:'You are a scholar. You are curious, a little absent-minded, and precise.',
+  sercie:'You are a sercie. You are quiet and polite, and a bit tired.',
   low:'You speak bluntly and you are careful with strangers.',
   plain:'You speak plainly and in a friendly way.',
 };
@@ -50,6 +53,22 @@ const TIE_LINES={
   'wenna|anso':['Anso the baker? Well. I may have left a flower or two there. Do not make a thing of it.','Wenna? Somebody keeps leaving flowers at the bakery. I cannot work out what it means.'],
   'pim|post2':['Sergeant Dunmore has searched my shop twice and found buttons. I stay out of the way.','Pim? I have searched that shop twice and found buttons. I am still watching.'],
   'jory|amabel':['Amabel sells me old casks and drives a hard bargain for an empty barrel.','Jory buys my old casks. Jory pays what I say in the end.'],
+  'harbormaster|maren':['I take my bowl at Maren\'s. Maren asks about the late boats, and I act as if I am not allowed to say.','Vandri eats here, and I keep the bowl warm. I ask about the late boats, and Vandri pretends it is not allowed.'],
+  'harbormaster|ferryman':['I keep the mooring book for Ostrem. It goes in the ledger like every boat.','Vandri keeps the mooring book. I tie up where Vandri can see me.'],
+  'harbormaster|trader':['I stamp Ikka\'s chests. We have the same quarrel about fees every season.','Vandri stamps my chests. Every season I argue the landing fee again.'],
+  'ferryman|ebba':['I get my mooring line from Ebba. A boat has to be tied to something.','Ostrem buys mooring line from me. I test every coil first.'],
+  'trader|dorit':['I buy my salt fish from Dorit. Dorit is very loud and the fish is good.','Ikka buys salt fish from me. All the way from Sobel, and Ikka comes to my stall.'],
+  'farmer|laborer':['Hesten and I row in together. We split the noon loaf.','Gadrian and I share a boat in. At noon we split a loaf.'],
+  'farmer|fruitseller':['I sell to Nimmet. Fruit off my island ends up in that basket.','I buy from Gadrian, off the farm islands. The best ones go under my damp cloth.'],
+  'laborer|dask':['I load carts next to Dask. A full sack and a story, both at once.','Hesten loads my cart. Good with a sack, and never short of a story.'],
+  'fan|borrick':['I argue the bouts at Borrick\'s. Borrick says I have never been right. I remember it differently.','Brilla argues bouts at my tables. Never been right about one yet.'],
+  'foodseller|anso':['I buy flour ends from Anso. They do nicely for my dumplings.','I save my flour ends for Savira. Better used than swept up.'],
+  'foodseller|dask':['I feed Dask. A carter has to eat something besides fruit.','Savira feeds me. Hot food, and a warning about the first bite.'],
+  'priest|quill':['I sit with the sick beside Mother Quill. Mother Quill brings the salve and I bring the patience.','Eloyra and I sit with the sick. I bring the salve. Eloyra has the patience.'],
+  'priest|scholar':['Tegason and I have disagreed for years, very politely.','Eloyra and I argue, gently. We have been at it for years and nobody has raised a voice.'],
+  'scholar|ilvan':['I settle my slate at Ilvan\'s. Ilvan chalks the sums for our bets.','Tegason drinks here. I chalk up the bets, and the slate gets settled in time.'],
+  'sercie|scholar':['I play stones with Tegason. I play slowly, and I do not mind losing.','Freyan and I play stones. Freyan takes a long while over each move.'],
+  'sercie|royalcaptain':['Captain Marrin and I exchange bows. That is the extent of it.','Freyan the sercie? We exchange bows.'],
 };
 // "plays ball with" -> "play ball with"
 const firstPerson=label=>label.replace(/^\S+/,v=>({is:'am',has:'have',does:'do',goes:'go'})[v]||(/(?:ch|sh|ss|x|zz)es$/.test(v)?v.slice(0,-2):/ies$/.test(v)?v.slice(0,-3)+'y':v.replace(/s$/,'')));
@@ -98,6 +117,9 @@ export function createPersonas(book){
     if(p.kind==='carter')everyday.work=['I drive a cart. Loads in, loads out, and the bruskav sets the pace.',everyday.work[0]];
     if(voice==='royal')everyday.work=['I stand watch at the palace. Mostly that means standing very still.',everyday.work[0]];
 
+    const seatWork=SEAT_WORK[id]||SEAT_WORK[p.kind];
+    if(seatWork)everyday.work=[seatWork,everyday.work[0]];
+
     const about=mine.slice(0,12).map(t=>{
       const q=book.people[t.to],names=[...new Set([q.name,q.short,...aliasesOf(q).filter(a=>a!=='guard')])].join('|').toLowerCase();
       const line=t.hand||q.short+'? I '+firstPerson(t.label)+' '+q.short+'. '+take(CLOSE[Math.max(0,Math.min(2,(t.strength|0)-1))],id+'>'+t.to,1)[0];
@@ -108,7 +130,7 @@ export function createPersonas(book){
       id,name:p.name,short:p.short,role:p.role,
       place:'the island city of Aritor, '+where,
       story:fit(p.details||[],500),
-      manner:fit([MANNER[voice],...extra],160),
+      manner:fit([MANNER[voice]||MANNER.plain,...extra],160),
       opinions:fit(take(voice==='child'?CHILD_OPINIONS:OPINIONS,id+'|op',2),160),
       knows:fit(['You know your way around '+(p.district==='palace'?'the palace front':where.replace(/^(in|by|at|among|on) /,''))+'.',...mine.filter(t=>t.note).map(t=>t.note)],350),
       talk:traits.talk||3,aliases:aliasesOf(p),everyday,about,

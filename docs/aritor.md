@@ -243,6 +243,18 @@ spot, the guards, the first pair of each beat, the sergeants and captains, and a
 particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
 `{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
 
+Besides the counters and posts there are **seats** (`people/seats.js`, `seatPeople(P)`, the last step of `buildPlan`): outdoor spots that get
+`who` and `named:true`, so `life.js` always peoples them by day. Priests pray (one by the Public Square), scholars read in the College Quarter,
+sercies stand about there, a fruit seller keeps a basket by the Public Square (on the
+guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, farmer, laborer and a follower of the bouts have theirs. It uses no
+dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
+have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
+powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
+robes with white stripes, they serve on the northern front, where acolytes also go, and Sercie Tower stands a couple of miles west of the
+city wall. Lines touch on this lightly and claim nothing more.
+Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
+Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
+
 - **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
   a piece of news, someone they know, then small talk. No panel, and walking away ends it. The hated and enemies of the state are refused.
   The door, the dial, a curio and a street event's target take the press first.
@@ -269,7 +281,7 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
 
 - **Personas:** `createPersonas(book)` makes each one from the book and their id: place, story (their details), a plain manner (by kind and
   traits), opinions, what they know (their ties' notes), two everyday lines a category (`everyday.js`: grown people, children and guards have
-  their own; counters add a line about the trade) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
+  their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
 - **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
   not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
   don't answer. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
