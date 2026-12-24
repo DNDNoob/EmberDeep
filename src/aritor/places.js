@@ -121,7 +121,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low)objs.push(caster(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -171,7 +171,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
   family(adorned,230,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:90,d1:650,far:false});
+    return world(sculpted.get(k).clone(),p)},{d0:60,d1:650,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;

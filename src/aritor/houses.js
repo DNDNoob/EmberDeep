@@ -603,9 +603,9 @@ export function createHouses({P,materials,quality='high',detail}){
   // ---- near chunks ----
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
-    const [start,n]=P.lotsOf[chunk]||[0,0];if(!n)return null;
+    const [start,n]=P.lotsOf[chunk]||[0,0];if(!n&&!land.has(chunk))return null;
     const mx=WORLD.x0+(chunk%CHUNKS+0.5)*CHUNK,mz=WORLD.z0+((chunk/CHUNKS|0)+0.5)*CHUNK,whole=new THREE.Box3(),p=new THREE.Vector3();
-    const est=Math.ceil(n/4)*[1400,2400,3400][detail],Q4=[0,1,2,3].map(()=>({pk:null,box:new THREE.Box3()}));
+    const est=Math.ceil(Math.max(n,4)/4)*[1400,2400,3400][detail],Q4=[0,1,2,3].map(()=>({pk:null,box:new THREE.Box3()}));
     const kit=new Kit();kit._grow(16384);kit._growI(32768);
     for(let i=start;i<start+n;i++){
       const o=i*LOT,q=Q4[(L[o]<mx?0:1)+(L[o+1]<mz?0:2)];
@@ -652,9 +652,9 @@ export function createHouses({P,materials,quality='high',detail}){
   const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const g=m.geometry,d=g.boundingBox.distanceToPoint(eye),all=d<fineR+(g.userData.all?12:0);if(all!==g.userData.all){g.userData.all=all;g.setDrawRange(0,all?Infinity:g.userData.base)}}};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,
-    has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,
+    has:chunk=>land.has(chunk)||(P.lotsOf[chunk]||[0,0])[1]>0,
     // what createStream needs, ready made
-    hooks:{has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:made=>made?.dispose(),setLevel},
+    hooks:{has:chunk=>land.has(chunk)||(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:made=>made?.dispose(),setLevel},
     addTo(scene,shadowScene){scene.add(group,nearGroup);shadowScene.add(shadowGroup)},
     dispose(){for(const c of [...shown.keys()]){const {made}=shown.get(c);hide(c);made.dispose()}for(const g of made)g.dispose();for(const k in tpl)tpl[k].dispose();levels.dispose();group.removeFromParent();nearGroup.removeFromParent();shadowGroup.removeFromParent()},
   };

@@ -69,8 +69,13 @@ export function reserveTown({seed,rand,free,roadNear,take,place}){
 export function reserveCivic({free,roadNear,take,place,heightAt}){
   const made=[];
   for(const c of CIVIC){
-    let o=null;const near=c.id==='dungeon'&&made.find(m=>m.site==='barracks'),at=near?toW(near,near.w/2+26,6):[c.x,c.z];
-    for(const [k,R] of [[1,260],[.93,380],[.85,520],[.85,900]]){o=findSite(free,roadNear,at[0],at[1],Math.round(c.w*k),Math.round(c.d*k),R);if(o)break}
+    let o=null;const near=c.id==='dungeon'&&made.find(m=>m.site==='barracks');
+    const fit=at=>{for(const [k,R] of [[1,260],[.93,380],[.85,520],[.85,900]]){const q=findSite(free,roadNear,at[0],at[1],Math.round(c.w*k),Math.round(c.d*k),R);if(q)return q}return null};
+    // the dungeon: beside the barracks, on the side where the ground before its gate is nearest its own level
+    if(near){let best=1e9;for(const [dx,dz] of [[1,6],[-1,6],[1,-60],[-1,-60],[1,60],[-1,60],[0,-70],[0,70]]){const q=fit(toW(near,dx*(near.w/2+26),dz));if(!q)continue;
+      const y=heightAt(q.x,q.z);let bad=Math.hypot(q.x-near.x,q.z-near.z)*.07;for(const k of [4,10,16,24])for(const u of [-.3,0,.3])bad=Math.max(bad,Math.abs(heightAt(...toW(q,u*q.w,-q.d/2-k))-y)+Math.hypot(q.x-near.x,q.z-near.z)*.07);
+      if(bad<best){best=bad;o=q}}}
+    else o=fit([c.x,c.z]);
     if(!o)continue;
     const q=roadNear(o.x,o.z,160);if(c.toward)o.yaw=yawTo(o.x,o.z,c.toward.x,c.toward.z);
     const y=take(o,26,c.id!=='cemetery');place('civic',{x:o.x,z:o.z},{site:c.id,y,yaw:o.yaw,w:o.w,d:o.d});

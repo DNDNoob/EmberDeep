@@ -130,8 +130,8 @@ function*figure(k,who,{lod=0,stone='white',seed=0.4,sit=false}={}){
   const o=FIG[who],trim=()=>skin(k,stone==='gilt'?'bronze':'gilt',seed),main=()=>skin(k,stone,seed);
   main();
   const bounds=[-0.82,-0.02,-0.5,0.82,2.05,0.5];
-  const body=yield*bake('b.'+who+(lod?1:0),bodySDF(o),bounds,lod?0.04:0.017,lod?800:4200);put(k,body);
-  const hk=`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,head=yield*bake(hk,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:2400);
+  const body=yield*bake('b.'+who+(lod?1:0),bodySDF(o),bounds,lod?0.04:0.017,lod?800:3200);put(k,body);
+  const hk=`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,head=yield*bake(hk,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:1800);
   put(k,head,p=>[p[0]*1.04,p[1]*1.04+1.668,p[2]*1.04-0.006]);
   if(!lod)for(const s of [-1,1]){const [el,hd]=o.arms[s<0?0:1],grip=!o.open&&!!o.hold?.[s<0?0:1],m=yield*bake('hand'+(grip?1:0),handSDF(grip),[-0.09,-0.18,-0.08,0.07,0.01,0.03],0.0055,380);
     // fingers run on from the forearm, the palm turned to the front and in
@@ -203,12 +203,13 @@ function*build(k,form,seed,lod){
     // astride: the same man, hips on the beast's back, his legs inside its flanks
     k.push({y:2.45,z:0.1,scale:1.15});yield*figure(k,'rider',{lod,stone:'bronze',seed:r});k.pop()}
   else if(form==='fallen'){ // an old colossus come down: the head on its cheek, half in the earth, the drum of a column and a hand
-    const hm=yield*bake('h.short.1.0.'+(lod?1:0),headSDF({hair:'short',beard:1}),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:2400);
+    const hm=yield*bake('h.short.1.0.'+(lod?1:0),headSDF({hair:'short',beard:1}),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:1800);
     skin(k,'stone',r);const c=Math.cos(1.05),sn=Math.sin(1.05),rot=v=>[v[0]*c-v[1]*sn,v[0]*sn+v[1]*c,v[2]];
     put(k,hm,p=>{const q=rot(p);return [q[0]*7,q[1]*7+0.36,q[2]*7]},rot);
     k.push({x:1.5,y:0.05,z:0.5,yaw:0.7});k.tube([[0,0.2,-0.5],[0.1,0.34,0.7]],0.42,{seg:14});k.pop();
     for(let i=0;i<9;i++){const a=R()*TAU,q=1+R()*1.1,s=0.12+R()*0.25;k.push({x:Math.cos(a)*q,z:Math.sin(a)*q,yaw:R()*3});k.box(-s,-0.1,-s*0.7,s,s*0.8,s*0.7,{bevel:s*0.3});k.pop()}
-    k.mat(MAT.LEAVES,{color:[0.05,0.11,0.03],y:0.01,seed:r});for(let i=0;i<(lod?10:46);i++){const a=R()*TAU,q=0.3+R()*1.6;k.sphere(Math.cos(a)*q,0.02,Math.sin(a)*q,0.18,0.09+R()*0.08,0.18,{seg:6,rings:4,noise:(x,y,z)=>1+Math.sin(x*13+z*11)*0.3})}}
+    // grass and weeds grown up about it: tufts of thin blades
+    k.mat(MAT.LEAVES,{color:[0.09,0.12,0.035],y:0.01,seed:r});for(let i=0;i<(lod?8:44);i++){const a=R()*TAU,q=0.35+R()*1.7,x=Math.cos(a)*q,z=Math.sin(a)*q;for(let j=0;j<(lod?3:7);j++){const b=R()*TAU,l=0.1+R()*0.22,c=Math.cos(b),sn=Math.sin(b);k.tube([[x+c*0.03,-0.02,z+sn*0.03],[x+c*0.08,l*0.8,z+sn*0.08],[x+c*(0.08+l*0.5),l,z+sn*(0.08+l*0.5)]],t=>0.012*(1-t)+0.001,{seg:3,caps:false})}}}
   else if(form==='obelisk'){skin(k,'stone',r);k.box(-1.3,-1.2,-1.3,1.3,0.25,1.3,{bevel:0.04});k.box(-1,0.25,-1,1,0.5,1,{bevel:0.04});skin(k,'warm',r);k.box(-0.75,0.5,-0.75,0.75,1.5,0.75,{bevel:0.06});
     const ring=(a,y)=>[[-a,y,-a],[a,y,-a],[a,y,a],[-a,y,a]],lo=ring(0.52,1.5),hi=ring(0.33,7.8);
     for(let i=0;i<4;i++){const j=(i+1)%4;k.quad(lo[j],lo[i],hi[i],hi[j])}skin(k,'gilt',r);for(let i=0;i<4;i++){const j=(i+1)%4;k.tri(hi[j],hi[i],[0,8.6,0])}
@@ -220,7 +221,7 @@ function*build(k,form,seed,lod){
   else if(form==='bust'){skin(k,'stone',r);k.box(-1.15,-1.2,-0.4,1.15,0.3,0.4,{bevel:0.04});skin(k,'warm',r);k.box(-1,0.3,-0.05,1,2.3,0.3);k.box(-1.2,2.3,-0.25,1.2,2.5,0.4,{bevel:0.04});
     for(const x of [-0.5,0.5]){skin(k,'dark',r);const P=[[x-0.34,1.05,-0.06]];for(let i=0;i<=10;i++){const a=Math.PI*(1-i/10);P.push([x+Math.cos(a)*0.34,1.75+Math.sin(a)*0.34,-0.06])}P.push([x+0.34,1.05,-0.06]);k.poly([P[0],P.at(-1),...P.slice(1,-1).reverse()],[0,0,-1]);
       skin(k,'warm',r);k.tube(P,0.055,{seg:5});k.box(x-0.4,0.96,-0.28,x+0.4,1.06,0.05,{bevel:0.02});
-      const who=x<0?'eloyan':(seed&1?'vando':'scholar'),o=FIG[who],hm=yield*bake(`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:2400);
+      const who=x<0?'eloyan':(seed&1?'vando':'scholar'),o=FIG[who],hm=yield*bake(`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0062,lod?300:1800);
       skin(k,seed%3?'white':'bronze',r);k.lathe([[0.13,0],[0.1,0.1],[0.11,0.13]],10,{x,y:1.06,z:-0.16});k.sphere(x,1.3,-0.14,0.24,0.14,0.11,{seg:12,rings:8});put(k,hm,p=>[p[0]*1.55+x,p[1]*1.55+1.62,p[2]*1.55-0.16])}}
   else if(form==='shrine'){skin(k,'stone',r);k.box(-0.55,-1,-0.4,0.55,0.25,0.4,{bevel:0.04});k.box(-0.3,0.25,-0.22,0.3,0.95,0.22,{bevel:0.03});skin(k,'warm',r);k.box(-0.48,0.95,-0.34,0.48,1.05,0.34,{bevel:0.02});
     k.box(-0.42,1.05,0.1,0.42,1.9,0.24);for(const x of [-0.42,0.34])k.box(x,1.05,-0.24,x+0.08,1.9,0.1);k.mat(MAT.TILE,{color:[0.36,0.12,0.055],seed:r});k.gable(-0.5,-0.3,0.5,0.3,1.9,0.34,{over:0.1,end:{id:MAT.MARBLE,color:BONE.warm}});
@@ -234,13 +235,13 @@ function water(k,y,r,S){k.mat(MAT.WATER,{y:1,color:[0.015,0.11,0.16]});k.disc(0,
 function wiver(k,r,y,S,seed){k.mat(MAT.WIVER,{color:BLUE,seed});k.lathe([[r+0.012,y+0.07],[r-0.025,y+0.02],[r-0.012,y-0.06],[r+0.012,y-0.1]],S)}
 function bucket(k,x,y,z,seed,lod){k.mat(MAT.TIMBER,{color:[0.26,0.16,0.08],seed});k.lathe([[0.001,0],[0.12,0],[0.165,0.27],[0.145,0.27],[0.11,0.04],[0.001,0.04]],lod?6:12,{x,y,z});
   if(!lod){k.mat(MAT.PAINT,{color:[0.05,0.045,0.04]});for(const [q,h] of [[0.13,0.06],[0.157,0.22]])k.lathe([[q,h],[q+0.012,h+0.012],[q,h+0.025]],12,{x,y,z});k.tube([[x-0.15,y+0.26,z],[x-0.1,y+0.38,z],[x,y+0.42,z],[x+0.1,y+0.38,z],[x+0.15,y+0.26,z]],0.008,{seg:4})}}
-// flags round the foot, the near ones dark and shining with what is spilt
-function wet(k,R,r0,r1,n){for(let i=0;i<n;i++){const a=TAU*(i+R()*0.6)/n,q=lerp(r0,r1,R()),x=Math.cos(a)*q,z=Math.sin(a)*q,w=R()<0.6;
-  k.mat(w?MAT.WIVER:MAT.STONE,{color:w?[0.07,0.065,0.055]:[0.27,0.23,0.17],seed:0.4,ao:w?0.75:1});const s=0.1+R()*0.24,p=[];for(let j=0;j<9;j++){const b=-TAU*j/9,m=s*(0.7+R()*0.6);p.push([x+Math.cos(b)*m,0.028+i*0.0004,z+Math.sin(b)*m*0.75])}k.poly(p,[0,1,0])}}
+// the flags round the foot darken and shine where water is spilt: soft-edged splashes, the thickest by the kerb
+function wet(k,R,r0,r1,n){for(let i=0;i<n;i++){const a=TAU*(i+R()*0.8)/n,t=R(),q=lerp(r0,r1,t*t),x=Math.cos(a)*q,z=Math.sin(a)*q,s=(0.07+R()*0.15)*(1.25-t*0.7),f=R()*TAU;
+  k.mat(MAT.PAINT,{color:[0.2,0.145,0.09].map(v=>v*(0.85+t*0.5)),seed:0.4});const p=[];for(let j=0;j<18;j++){const b=-TAU*j/18,m=s*(1+Math.sin(b*3+f)*0.22+Math.sin(b*5-f)*0.12);p.push([x+Math.cos(b)*m*1.2,0.028+i*0.0004,z+Math.sin(b)*m*0.8])}k.poly(p,[0,1,0])}}
 function*well(k,form,seed,lod){
   const R=mulberry32(seed*71+3),r=R(),S=lod?12:32;
   if(form==='village'){ // a ring of rough blocks, each its own
-    const n=lod?9:13;for(let row=0;row<3;row++)for(let i=0;i<n;i++){const a=TAU*(i+row*0.5)/n;k.mat(MAT.STONE,{color:[0.36,0.31,0.24].map(v=>v*(0.75+R()*0.45)),seed:r});k.push({x:Math.cos(a)*1.02,y:row*0.26,z:Math.sin(a)*1.02,yaw:-a});k.box(-0.19-R()*0.03,0,-0.22,0.17+R()*0.03,0.25+R()*0.02,0.22,{bevel:0.05});k.pop()}
+    const n=lod?9:13;for(let row=0;row<3;row++)for(let i=0;i<n;i++){const a=TAU*(i+row*0.5)/n;k.mat(MAT.ROCK,{color:[0.3,0.25,0.18].map(v=>v*(0.85+R()*0.3)),seed:r});k.push({x:Math.cos(a)*1.02,y:row*0.26,z:Math.sin(a)*1.02,yaw:-a});k.box(-0.19-R()*0.03,0,-0.22,0.17+R()*0.03,0.25+R()*0.02,0.22,{bevel:0.05});k.pop()}
     k.mat(MAT.STONE,{color:[0.2,0.17,0.13]});k.lathe([[0.86,0.8],[0.86,0.1]],S);wiver(k,0.85,0.68,S,r);water(k,0.55,0.87,S);
     if(!lod){bucket(k,-0.98,0.78,-0.28,r,lod);bucket(k,1.35,0.03,0.6,R(),lod);wet(k,R,1.35,2.2,16)}}
   else if(form==='noble'){
@@ -265,7 +266,7 @@ function*well(k,form,seed,lod){
     k.mat(MAT.WIVER,{color:BLUE,seed:r});k.box(-1.01,0.46,-0.465,1.01,0.6,-0.44);k.box(-1.01,0.46,0.16,1.01,0.6,0.2);k.box(-0.13,0.95,0.14,0.13,1.3,0.2,{bevel:0.03});k.tube([[0,1.15,0.18],[0,1.13,-0.06],[0,1.05,-0.16]],0.05,{seg:8});
     k.mat(MAT.WATER,{y:1,color:[0.015,0.11,0.16]});k.quad([-1.01,0.57,0.16],[1.01,0.57,0.16],[1.01,0.57,-0.46],[-1.01,0.57,-0.46]);
     k.mat(MAT.WATER,{color:[0.35,0.5,0.6]});k.tube([[0,1.04,-0.17],[0,0.9,-0.22],[0,0.57,-0.25]],t=>0.028*(1-t*0.4),{seg:6,caps:false});
-    if(!lod){bucket(k,-0.6,0.72,-0.53,r,lod);bucket(k,1.55,0.02,-0.3,R(),lod);k.mat(MAT.WIVER,{color:[0.05,0.06,0.07],seed:r});for(let i=0;i<14;i++){k.disc((R()-0.5)*2.4,0.025+i*0.0006,-0.8-R()*0.8,0.1+R()*0.2,9)}wet(k,R,1.6,2.0,9)}}
+    if(!lod){bucket(k,-0.6,0.72,-0.53,r,lod);bucket(k,1.55,0.02,-0.3,R(),lod);k.mat(MAT.PAINT,{color:[0.17,0.125,0.08],seed:r});for(let i=0;i<14;i++){k.disc((R()-0.5)*2.4,0.025+i*0.0006,-0.8-R()*0.8,0.1+R()*0.2,9)}wet(k,R,1.6,2.0,9)}}
   else{ // stepped: up three treads to the rim, then stairs going down to the water
     k.mat(MAT.STONE,{color:[0.45,0.38,0.28],seed:r});k.lathe([[2.55,-0.5],[2.55,0.17],[2.2,0.17],[2.2,0.34],[1.85,0.34],[1.85,0.52],[1.72,0.56],[1.5,0.56]],S,{smooth:false});
     k.mat(MAT.MARBLE,{color:[0.64,0.6,0.52],seed:r});k.lathe([[1.5,0.56],[1.5,0.42],[1.24,0.42],[1.24,0.28],[0.98,0.28],[0.98,0.02]],S,{smooth:false});wiver(k,1.49,0.53,S,r);wiver(k,0.97,0.25,S,r);water(k,0.2,1.23,S);

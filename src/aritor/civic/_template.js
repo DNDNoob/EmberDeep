@@ -11,6 +11,8 @@ export default {
   // openings through the walls: (x,z) the middle of the wall, axis the way the wall runs, t its thickness
   doors:[{x:0,z:-5.7,axis:'x',w:2,h:2.7,t:0.6}],
   windows:[{x:-4,z:-5.7,axis:'x',w:1.2,sill:1.1,head:2.6,t:0.6}],
+  // an upstairs: rooms, doors and windows with y 2.5 or more, a flight in steps, items and spots with lv:<that height>.  dome:<rise> on a room
+  // furniture:{name:{size:[w,d,h],seats:[0],draw(B,it,H){}}} for pieces only this building has.  yard:true: an open yard, few or no rooms
   walls:[],   // yard walls: {x0,z0,x1,z1,h,t,crenel}
   steps:[],   // flights: {x,z,w,d,y0,y1} from y0 at the -z end to y1
   // furniture: k is a name in ITEMS (layout.js, its footprint) and in DRAW (assets/aritor-civic.js). out: stands in the open

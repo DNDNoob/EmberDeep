@@ -52,13 +52,14 @@ export default {
     {act:'stand',x:-11,z:6.9,yaw:-PI/2,who:'guard',chance:ALL},{act:'pray',x:6.1,z:-1,yaw:PI,who:'priest',chance:[0.6,0.3,0,0.5,0.7,0.3]},
     {act:'guard',x:-2.6,z:-14.9,yaw:0,who:'guard',out:true},{act:'guard',x:2.6,z:-14.9,yaw:0,who:'guard',out:true},{act:'load',x:-6,z:-9.5,yaw:PI/2,who:'porter',chance:[0.4,0,0,0,0.8,0.7],out:true}],
   lamps:[[0,4.2,-2,1],[-7,4,-2,1.2],[-8.6,2.9,-3.8,0.8,1],[-12,3.9,-2,0.8],[6.1,3.1,-0.3,0.8,1],[0,3.6,3.4,0.8,1],[-10.5,2.3,6.4,0.75,1],[-3.5,2.3,6.4,0.6,1],[3.5,2.3,6.4,0.65,1],[10.5,2.3,6.4,0.55,1],[-7,2.6,11,0.25,1],[7,2.6,11,0.25,1]],
-  exterior(X,lod){
-    for(const s of [-1,1]){X.tower(s*3.6,-13.6,1.7,7);X.tower(s*14.8,-4.6,1.9,8.4);X.tower(s*15.6,-13.6,1.3,5.6)}
+  *exterior(X,lod){
+    for(const s of [-1,1]){X.tower(s*3.6,-13.6,1.7,7);X.tower(s*15,-6.1,1.6,8.4);X.tower(s*15.6,-13.6,1.3,5.6)}
     X.gateArch(0,-13.6,4.8,4.2);
     for(const x of [-10,-4.2,4.2,10])X.buttress(x,-5,0,5);
     for(const x of [-9.6,-5,5,9.6])X.buttress(x,-14,0,3.6);
     X.sign(0,5.6,-14.05,'chains');
-    X.hill(-14.6,14.6,5.4,13.4,lod);
+    yield;
+    yield*X.hill(-14.6,14.6,5.4,13.4,lod);
     if(!lod){for(const s of [-1,1]){X.lantern(s*2,3,-14.1);X.lantern(s*1.6,4.4,-5.15)}}
   },
 };

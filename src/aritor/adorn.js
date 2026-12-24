@@ -74,7 +74,7 @@ export function adornPlan(P,rng=mulberry32(5151),{kinds,heightAt=P.heightAt,shor
     made.push(p);P.solids.push({x,z,r,top:y+h});disc(x,z,r+0.4);
     // benches that look at it, and whoever has come for water
     const at=(a,q)=>[x-Math.sin(yaw+a)*q,z-Math.cos(yaw+a)*q];
-    let seats=o.benches??(well?(R()<0.6?1:0):2);
+    let seats=o.benches??(well?(R()<0.5?1:0):1+(R()<0.35?1:0));
     for(const a of [0.55,-0.55,Math.PI/2,-Math.PI/2,0]){if(!seats)break;const [bx,bz]=at(a,r+2.6);if(!clear(bx,bz,1.1,1.2,'spot')||!lie(bx,bz,0.9)||Math.abs(heightAt(bx,bz)-y)>0.5)continue;
       put('bench',bx,heightAt(bx,bz),bz,Math.atan2(bx-x,bz-z));disc(bx,bz,1.1,'prop');seats--}
     if(well){let folk=1+(R()<0.4?1:0);for(const a of [-0.3,2.0,-2.2,3.14]){if(!folk)break;const [px,pz]=at(a,form==='trough'?1.35:r+0.55),q=form==='trough'?[px,pz]:at(a,r+0.55);

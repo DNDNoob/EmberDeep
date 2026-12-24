@@ -53,7 +53,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     collide:b=>{if(!walk)return;if(ride?.roof){air.collide(b,last);return}walk.collide(b,last);
       // the door is a door: shut, it is solid
       if(shut>0.5){const d=C.P.place('door'),dx=b.x-d.x,dz=b.z-d.z;if(Math.abs(dx)<0.66&&Math.abs(dz)<0.34){b.z=d.z+(dz<0?-0.34:0.34);last.z=b.z}}
-      const g=walk.ground(b.x,b.z);if(b.y<g)b.y=g},
+      const g=walk.ground(b.x,b.z,b.y);if(b.y<g)b.y=g},
     groundAt:(x,z)=>ride?.roof?air.stand(x,z)??air.stand(last.x,last.z)??walk.ground(x,z):walk?walk.ground(x,z):0,
     speedMul:()=>walk&&!ride?.roof?1-0.42*ss(0,-0.9,walk.ground(walker.b.x,walker.b.z)):1,
     sound:e=>{if(A.watching||!walk)return;if(e.jumped)o.sfx?.('jump');else if(e.landed>0.8||e.step){const b=walker.b,h=C.P.heightAt(b.x,b.z),deck=C.P.deckAt(b.x,b.z),sand=h<2.4&&C.P.shoreAt(b.x,b.z)<20;

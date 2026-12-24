@@ -22,7 +22,7 @@ export function createCivic({P,materials}){
     let near=null,best=20;for(const b of made.keys()){const d=dist(b,eye);if(d<=best){best=d;near=b}}
     const at=P.civicAt(eye.x,eye.z);if(at)near=at;if(!near||!made.has(near))return;
     const L=U.uRoomLamp.value;let n=0;
-    const lamps=near.def.lamps.map(([x,y,z,k,fire])=>{const i=near.def.rooms.findIndex(r=>x>r.x0-0.1&&x<r.x1+0.1&&z>r.z0-0.1&&z<r.z1+0.1),[wx,wz]=near.world(x,z);
+    const lamps=near.def.lamps.map(([x,y,z,k,fire])=>{const i=near.def.rooms.findIndex(r=>y>=(r.y||0)&&y<=(r.y||0)+r.h+(r.dome||0)&&x>r.x0-0.1&&x<r.x1+0.1&&z>r.z0-0.1&&z<r.z1+0.1),[wx,wz]=near.world(x,z);
       return i<0?null:[wx,near.F+y,wz,near.roomId(i)*16+Math.min(7.9,k*2)+(fire?8:0)]}).filter(Boolean)
       .sort((a,c)=>Math.hypot(a[0]-eye.x,a[1]-eye.y,a[2]-eye.z)-Math.hypot(c[0]-eye.x,c[1]-eye.y,c[2]-eye.z));
     if(at){for(const l of lamps)if(n<12)L[n++].set(...l);while(n<12)L[n++].set(0,-999,0,0);

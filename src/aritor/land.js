@@ -35,7 +35,7 @@ export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
     }
     const hill=top+.2*(sum-top),n=((ridge(x,z,330,83)-.62)*26+(ridge(x,z,150,84)-.62)*12+(ridge(x,z,66,85)-.62)*3.2)*(.6+.4*Math.min(1,hill/16));
     let h=6+6*noise(x,z,640,1)+3*noise(x,z,250,2)+hill+n+(noise(x,z,400,86)-.45)*34+(noise(x,z,230,87)-.5)*13;
-    h=6+(h-6)*1.58;if(h>58)h=58+Math.min(12,(h-58)*.22);
+    h=6+(h-6)*1.595;if(h>58)h=58+Math.min(12,(h-58)*.22);
     // the line of sight from the door to the dome stays low
     const along=((x-door.x)*sdx+(z-door.z)*sdz)/sL;
     if(along>0&&along<sL){const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;if(lat<420){const cap=3+along*.0135;if(h>cap)h=lerp(cap,h,smoothstep(90,420,lat))}}
@@ -44,10 +44,11 @@ export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
 }
 
 // heights for every `every` m of a set of streets such that none climbs more than `grade`, junctions agreeing; `fixed` spots hold
+const NONE=[];
 export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
   const X=[],Z=[],H=[],F=[],E=[],runs=[];
   const node=(x,z)=>{X.push(x);Z.push(z);H.push(at(x,z));F.push(fixed(x,z)?1:0);E.push([]);return X.length-1};
-  const join=(a,b)=>{const d=Math.hypot(X[a]-X[b],Z[a]-Z[b]);E[a].push(b,d);E[b].push(a,d)};
+  const join=(a,b)=>{const d=Math.sqrt((X[a]-X[b])**2+(Z[a]-Z[b])**2);E[a].push(b,d);E[b].push(a,d)};
   lines.forEach((l,li)=>{
     const pts=l.pts,run={ids:[],hw:[],li};let carry=0;
     const hwAt=i=>typeof l.hw==='number'?l.hw:l.hw[i];
@@ -59,16 +60,20 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
   });
   {const G=12,map=new Map(),line=new Int32Array(X.length);for(const r of runs)for(const i of r.ids)line[i]=r.li;
     for(let i=0;i<X.length;i++){const a=Math.floor(X[i]/G),b=Math.floor(Z[i]/G);
-      for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)for(const j of map.get((a+u)*65536+b+v)||[])if(line[j]!==line[i]&&Math.hypot(X[i]-X[j],Z[i]-Z[j])<G)join(i,j);
+      for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)for(const j of map.get((a+u)*65536+b+v)||NONE)if(line[j]!==line[i]&&(X[i]-X[j])**2+(Z[i]-Z[j])**2<G*G)join(i,j);
       const k=a*65536+b;(map.get(k)||map.set(k,[]).get(k)).push(i)}}
   // the greatest function climbing no faster than `grade` that stays under the seeds
+  // (the joins packed flat: the walk below goes over them four times)
+  const n=X.length,from=new Int32Array(n+1);for(let i=0;i<n;i++)from[i+1]=from[i]+E[i].length/2;
+  const J=new Int32Array(from[n]),D=new Float64Array(from[n]);for(let i=0;i<n;i++){const e=E[i];for(let j=0,o=from[i];j<e.length;j+=2,o++){J[o]=e[j];D[o]=grade*e[j+1]}}
+  const heap=new Int32Array(from[n]+n+1),key=new Float64Array(from[n]+n+1);
   const under=(seed)=>{
-    const d=Float64Array.from(seed),heap=[],key=[];
-    const push=(k,i)=>{let n=heap.length;heap.push(i);key.push(k);while(n){const p=(n-1)>>1;if(key[p]<=k)break;heap[n]=heap[p];key[n]=key[p];n=p}heap[n]=i;key[n]=k};
-    for(let i=0;i<d.length;i++)if(d[i]<1e8)push(d[i],i);
-    while(heap.length){const i=heap[0],k=key[0],li=heap.pop(),lk=key.pop();
-      if(heap.length){let n=0;for(;;){let c=2*n+1;if(c>=heap.length)break;if(c+1<heap.length&&key[c+1]<key[c])c++;if(key[c]>=lk)break;heap[n]=heap[c];key[n]=key[c];n=c}heap[n]=li;key[n]=lk}
-      if(k>d[i])continue;const e=E[i];for(let j=0;j<e.length;j+=2){const v=k+grade*e[j+1],o=e[j];if(v<d[o]-1e-6){d[o]=v;push(v,o)}}}
+    const d=Float64Array.from(seed);let size=0;
+    const push=(k,i)=>{let m=size++;while(m){const p=(m-1)>>1;if(key[p]<=k)break;heap[m]=heap[p];key[m]=key[p];m=p}heap[m]=i;key[m]=k};
+    for(let i=0;i<n;i++)if(d[i]<1e8)push(d[i],i);
+    while(size){const i=heap[0],k=key[0],li=heap[--size],lk=key[size];
+      if(size){let m=0;for(;;){let c=2*m+1;if(c>=size)break;if(c+1<size&&key[c+1]<key[c])c++;if(key[c]>=lk)break;heap[m]=heap[c];key[m]=key[c];m=c}heap[m]=li;key[m]=lk}
+      if(k>d[i])continue;for(let j=from[i],j1=from[i+1];j<j1;j++){const v=k+D[j],o=J[j];if(v<d[o]-1e-6){d[o]=v;push(v,o)}}}
     return d;
   };
   const lo=under(H),hi=under(H.map(v=>-v)),top=under(H.map((v,i)=>F[i]?v:1e9)),bot=under(H.map((v,i)=>F[i]?-v:1e9));
@@ -87,38 +92,57 @@ export function stampGrade({net,height,shore,nearSeg,blend,skip}){
 
 // every lot a level pad at its street front: the ground under it cut down, what falls away below left to its plinth.
 // A lot is [x,z,y,w,d,yaw,...]; y becomes the highest ground under it and l[12] the lowest.
-export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,held}){
+export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,held,keep}){
   const pad=new Float32Array(N*N).fill(1e9),most=new Float32Array(N*N);
-  for(const l of lots){const y=l[2];nearRect({x:l[0],z:l[1],yaw:l[5]},l[3],l[4],1.2,k=>{if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y})}
+  // the pad is no higher than a few steps over the street at the door, so the hill is cut away behind rather than the door hoisted
+  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},front=a=>heightAt(...toW(o,a*l[3],-l[4]/2-1.3)),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
+    nearRect(o,l[3],l[4],4,k=>{if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y})}
   for(let k=0;k<N*N;k++){
     if(pad[k]>=height[k]||shore[k]<=0||stream[k]<14||held[k])continue;
     const i=k%N,j=k/N|0,o=(2*j)*OM+2*i,n=!!(occ[o]&street)+!!(occ[o+1]&street)+!!(occ[o+OM]&street)+!!(occ[o+OM+1]&street);
-    if(n>1)continue;   // a street keeps its grade
-    height[k]=Math.min(height[k],Math.max(1.3,pad[k],most[k]-4));
+    if(n>2)continue;   // a street keeps its grade
+    height[k]=Math.min(height[k],Math.max(1.3,pad[k],most[k]-6));
   }
   // where two streets at different grades run close, ease the step between them
   {const paved=new Uint8Array(N*N),list=[];for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const o=(2*j)*OM+2*i;if(occ[o]&street&&occ[o+1]&street&&occ[o+OM]&street&&occ[o+OM+1]&street&&shore[j*N+i]>12&&stream[j*N+i]>=14&&!held[j*N+i]){paved[j*N+i]=1;list.push(j*N+i)}}
-    for(let it=0;it<10;it++)for(const k of list){let sum=0,n=0,far=0;for(const d of [1,-1,N,-N])if(paved[k+d]){const h=height[k+d];sum+=h;n++;far=Math.max(far,Math.abs(h-height[k]))}
+    for(let it=0;it<10;it++)for(const k of list){let sum=0,n=0,far=0;const y=height[k];
+      if(paved[k+1]){const h=height[k+1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+      if(paved[k-1]){const h=height[k-1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+      if(paved[k+N]){const h=height[k+N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+      if(paved[k-N]){const h=height[k-N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
       if(n>1&&far>.8)height[k]=lerp(height[k],sum/n,.7)}}
+  // what the pads leave standing between them would be heaps and fins: open ground is brought down to a walkable bank
+  {const paved=k=>{const i=k%N,j=k/N|0,o=(2*j)*OM+2*i;return (occ[o]|occ[o+1]|occ[o+OM]|occ[o+OM+1])&street};
+    const free=k=>pad[k]>=1e9&&pad[k+1]>=1e9&&pad[k-1]>=1e9&&pad[k+N]>=1e9&&pad[k-N]>=1e9&&pad[k+N+1]>=1e9&&pad[k+N-1]>=1e9&&pad[k-N+1]>=1e9&&pad[k-N-1]>=1e9&&shore[k]>60&&stream[k]>=14&&!held[k]&&!paved(k)&&!keep(k);
+    const ease=(k,d)=>{const top=height[k+d]+2.4;if(height[k]>top&&free(k))height[k]=top};
+    for(let j=1;j<N-1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){ease(k,-1);ease(k,-N)}
+    for(let j=N-2;j>0;j--)for(let i=N-2,k=j*N+N-2;i>0;i--,k--){ease(k,1);ease(k,N)}}
   for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]};let lo=1e9,hi=-1e9;
-    for(let a=0;a<=6;a++)for(let b=0;b<=6;b++){const h=heightAt(...toW(o,(a/6-.5)*l[3],(b/6-.5)*l[4]));if(h<lo)lo=h;if(h>hi)hi=h}
+    const c=Math.cos(l[5]),s=Math.sin(l[5]);
+    for(let a=0;a<=6;a++){const lx=(a/6-.5)*l[3],ox=l[0]+lx*c,oz=l[1]-lx*s;for(let b=0;b<=6;b++){const lz=(b/6-.5)*l[4],h=heightAt(ox+lz*s,oz+lz*c);if(h<lo)lo=h;if(h>hi)hi=h}}
     l[2]=Math.max(1.25,hi);l[12]=lo}
 }
 
 // stone steps with landings where a lane is too steep for a ramp: walkable decks {x,z,yaw,w,d,y0,y1}, drawn by houses.js
 export function stairLanes({lines,heightAt,skip}){
   const out=[],taken=new Set(),U=6;
+  // one flight to a spot: where lanes meet or run close, a second set of steps across the first is a jumble
+  const hash=new Map(),over=(a,b,w)=>{for(const t of [.15,.5,.85]){const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+      for(const q of hash.get(Math.floor(x/16)*65536+Math.floor(z/16))||[]){const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L;
+        for(const side of [-.5,0,.5]){const ex=x-uz*w*side-q.x,ez=z+ux*w*side-q.z,c=Math.cos(q.yaw),s=Math.sin(q.yaw);if(Math.abs(ex*c-ez*s)<q.w/2&&Math.abs(ex*s+ez*c)<q.d/2)return true}}}return false};
+  const file=q=>{const R=Math.hypot(q.w,q.d)/2+4;for(let i=Math.floor((q.x-R)/16);i<=Math.floor((q.x+R)/16);i++)for(let j=Math.floor((q.z-R)/16);j<=Math.floor((q.z+R)/16);j++){const k=i*65536+j;(hash.get(k)||hash.set(k,[]).get(k)).push(q)}};
   for(const l of lines){
     const pts=l.pts,hw=typeof l.hw==='number'?l.hw:l.hw;let carry=0,prev=null;
     for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);if(!L)continue;let s=carry;
       for(;s<L;s+=U){const p=[a[0]+(b[0]-a[0])*s/L,a[1]+(b[1]-a[1])*s/L];
         if(prev){const len=Math.hypot(p[0]-prev[0],p[1]-prev[1]),h0=heightAt(...prev),h1=heightAt(...p),g=Math.abs(h1-h0)/len;
           const mx=(p[0]+prev[0])/2,mz=(p[1]+prev[1])/2,key=Math.round(mx/5)*65536+Math.round(mz/5);
-          if(len>4&&g>.195&&g<.6&&!taken.has(key)&&!skip(mx,mz)){
+          if(len>4&&g>.195&&g<.6&&!taken.has(key)&&!skip(mx,mz)&&!over(prev,p,clamp(hw*2-.6,2,3.6))){
             taken.add(key);
             const up=h1>h0,A=up?prev:p,B=up?p:prev,low=Math.min(h0,h1),high=Math.max(h0,h1),ux=(B[0]-A[0])/len,uz=(B[1]-A[1])/len,yaw=Math.atan2(ux,uz),w=clamp(hw*2-.6,2,3.6),run=len-1.4;
             let lift=.06;for(const t of [.25,.5,.75])lift=Math.max(lift,heightAt(A[0]+ux*run*t,A[1]+uz*run*t)-lerp(low,high,t)+.04);
             out.push({x:A[0]+ux*run/2,z:A[1]+uz*run/2,yaw,w,d:run,y0:low+lift,y1:high+lift},{x:A[0]+ux*(run+.7),z:A[1]+uz*(run+.7),yaw,w,d:1.45,y0:high+lift,y1:high+lift});
+            file(out[out.length-2]);file(out[out.length-1]);
           }
         }
         prev=p}

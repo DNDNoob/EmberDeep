@@ -101,6 +101,27 @@ swings open as you walk up: the merged house's leaves (marked `fc.x<0`) are hidd
 so the near chunk is never rebuilt. Rooms are drawn, lit and lived in only while the door is open or you are inside. Windows indoors are
 `GLASS` with `mt.y<0`. Upstairs is a shut door. `node tools/aritor_homes_test.mjs`.
 
+## Civic buildings (`src/aritor/civic/`)
+
+The plan reserves level ground for each entry of `civic-sites.js` and lists it in `P.places` as `{id:'civic',site,x,z,y,yaw,w,d}`
+(`town.js reserveCivic`). A building is one descriptor whose `id` is that site's id. To add one: copy `_template.js`, fill it in, and add it
+to the list in `civic/index.js`. Nothing else changes. `layout.js` (pure) turns it into solids, floors, people's spots and seats; `places.js`
+draws the outside at three distances; `stream.js` builds the inside as one comes near; `roomlight.js` and `indoors.js` light and cull it.
+`node tools/aritor_civic_test.mjs` walks into every room from the street and out again.
+
+- Frame: x along the street, z into the site, the front toward -z, y over the floor. Keep inside `size`.
+- Two levels: a room, door or window takes `y` (its floor). Under 2.5 it is a split level reached by `steps` (the dungeon's lodge over its
+  cells, which is also how to make a cellar: the land is not opened below the site's level). From 2.5 up it is a true upstairs, over other rooms:
+  give the flight a `steps` entry from 0 to that height, and mark upstairs items and spots `lv:<height>`. The floor and ceiling open over the flight.
+- A tall hall: a high block and a room with a high `h`; `dome:<rise>` swells its ceiling. Outside, `X.dome` in `exterior`.
+- An open yard: `walls`, `out:true` items and spots, `yard:true` if it has fewer than four rooms.
+- Its own furniture, without touching shared files: `furniture:{name:{size:[w,d,h],seats:[..],draw(B,it,H)}}`; `H` is `furnitureHelpers`.
+- Shared furniture: `DRAW` (and `ITEMS` for footprints). Outside helpers, `X` in `exterior(X,lod)`, from `exteriorKit` in
+  `assets/aritor-civic.js`: `buttress, tower, gateArch, arch, crenels, colonnade, dome, stairs, bars, banner, lantern, sign, chimney, hill`.
+  `X.hill` is a generator: `*exterior` and `yield*X.hill(...)`. Do long work in pieces so no build slice passes 8 ms.
+- People keep their hours by `chance`. Doors do not close by the hour.
+- The jail: `P.jail={cells:[{x,y,z,yaw,door,empty}],release,openCell(i),shutCell(i)}`, the empty open cell first.
+
 ## Indoor light (material.js, roomlight.js)
 
 - **Room ids.** A building has a base id 1..8 (`roomId`/`homeRoom`; 5..8 taverns): builders mark faces `mt.w = 2*base + shade` and lamps

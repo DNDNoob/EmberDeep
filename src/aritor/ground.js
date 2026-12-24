@@ -95,6 +95,8 @@ void main(){
   float rock=clamp(smoothstep(0.75,1.25,slope+(nf-0.5)*0.45+(nz-0.5)*0.3)+cv.a*(0.9+(nf-0.5)),0.0,1.0);
   // cliffs hide the paving's edge, so the steep faces of quays stay bare stone
   float paved=clamp(cv.r*1.04,0.0,1.0)*(1.0-rock);
+  // nobody paves a bank: too steep for a street or a stair, it is turf
+  paved*=1.0-smoothstep(0.5,0.75,slope+(nf-0.5)*0.2);
   float beach=smoothstep(2.3+(nz-0.5)*1.8,1.1+(nz-0.5)*1.8,hw+0.4*(nf-0.5))*(1.0-smoothstep(0.02,0.3,paved))*(1.0-smoothstep(0.5,0.9,slope))*smoothstep(-70.0,-30.0,sh.r);
   // the white sand runs well back from the water, to where the woods take over
   beach=max(beach,(1.0-smoothstep(27.0,37.0,-sh.r+(nz-0.5)*16.0+(nf-0.5)*7.0))*(1.0-smoothstep(3.2,4.4,hw))*(1.0-smoothstep(0.02,0.15,paved))*(1.0-smoothstep(0.35,0.6,slope))*(1.0-smoothstep(0.55,0.9,cv.b))*(1.0-smoothstep(0.02,0.2,cv.g)));
@@ -104,7 +106,7 @@ void main(){
   // mown and trodden: mostly its own average color, so it reads as grass and not as carpet
   {vec3 av=textureLod(tCol,vec3(0.37,0.61,float(${LAYER.turf})),10.0).rgb;m.c=mix(av*av,m.c,mix(0.32,0.18,cv.g));m.n*=0.35;}
   m.c*=mix(vec3(1.3,1.12,0.7),vec3(0.88,1.18,0.72),clamp(cv.g*1.3+(n0-0.5)*1.6,0.0,1.0))*(0.8+0.45*nz)*(0.86+0.28*ifb(p.xz*0.37+3.0));
-  {Mat e=pick2(${LAYER.sand},p.xz,1.9);e.c*=mix(vec3(0.34,0.29,0.22),vec3(0.50,0.44,0.33),nz);mixM(m,bh,e,clamp(smoothstep(0.52,0.74,ifb(p.xz*0.07+31.0))*(1.0-cv.g)+(1.0-cv.g)*(1.0-cv.b)*0.25,0.0,0.9),1.0);}
+  {Mat e=pick2(${LAYER.sand},p.xz,1.9);e.c*=mix(vec3(0.34,0.29,0.22),vec3(0.50,0.44,0.33),nz);mixM(m,bh,e,clamp(smoothstep(0.52,0.74,ifb(p.xz*0.07+31.0))*(1.0-cv.g)+(1.0-cv.g)*(1.0-cv.b)*0.25,0.0,0.9)*(1.0-0.85*smoothstep(0.35,0.65,slope)),1.0);}
   if(cv.g>0.3&&dist<60.0){vec2 q=p.xz*3.0,i=floor(q);float f=step(0.93,h22(i).x)*smoothstep(0.34,0.14,length(fract(q)-0.5-(h22(i+4.0)-0.5)*0.4))*smoothstep(0.55,0.72,ifb(p.xz*0.28))*smoothstep(60.0,20.0,dist);
     m.c=mix(m.c,h22(i+9.0).x>0.66?vec3(0.75,0.72,0.62):h22(i+9.0).x>0.33?vec3(0.55,0.09,0.05):vec3(0.75,0.45,0.04),f*cv.g);}
   // fields beyond the wall: a patchwork with furrows
