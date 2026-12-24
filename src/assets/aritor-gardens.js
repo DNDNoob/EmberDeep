@@ -35,16 +35,16 @@ export function froughter({seed=1,lod=0}={}){
   const k=new Kit(),r=rng(seed),n=4+seed%3,turn=r()*TAU;
   if(lod>=2){
     k.mat(TIMBER,{color:BARK});k.cyl(0,0,0,0.3,0.2,2,3,{caps:false});
-    for(const [x,y,z,s,col] of [[0.2,3.3,0,3.3,[0.07,0.15,0.07]],[-1.9,2.8,1.2,2.2,[0.13,0.21,0.17]],[1.7,3.1,-1.6,2.1,[0.05,0.12,0.04]]]){k.mat(LEAVES,{color:col,y:0.02});k.sphere(x,y,z,s,s*0.58,s,{seg:5,rings:4,noise:lumpy(seed+x)})}
-    strew(k,r,[0,3.3,0],3.6,2.1,6,0.5,BLOOM);
+    for(const [x,y,z,s,col] of [[0.2,3.3,0,3.3,[0.07,0.15,0.07]],[-1.9,2.8,1.2,2.2,[0.13,0.21,0.17]],[1.7,3.1,-1.6,2.1,[0.05,0.12,0.04]]]){k.mat(LEAVES,{color:col,y:0.02});k.sphere(x,y,z,s,s*0.58,s,{seg:4,rings:3,noise:lumpy(seed+x)})}
+    strew(k,r,[0,3.3,0],3.6,2.1,5,0.55,BLOOM);
     return k.build();
   }
   // a short trunk that forks low, the limbs running out nearly level and turning up
-  k.mat(TIMBER,{color:BARK,seed:r()});k.tube([[0,-0.1,0],[0.06,0.5,-0.03],[0,1.05,0]],t=>0.42-0.14*t,{seg:lod?5:8});
+  k.mat(TIMBER,{color:BARK,seed:r()});k.tube([[0,-0.1,0],[0.06,0.5,-0.03],[0,1.05,0]],t=>0.42-0.14*t,{seg:lod?4:8});
   const clumps=[];
   for(let i=0;i<n;i++){const a=turn+TAU*i/n+(r()-0.5)*0.5,c=Math.cos(a),s=Math.sin(a),L=2.5+r()*1.3,y=1.5+r()*0.8;
     const P=[[0,0.85,0],[c*L*0.35+(r()-0.5)*0.4,1.25+r()*0.3,s*L*0.35],[c*L*0.72,y,s*L*0.72+(r()-0.5)*0.4],[c*L,y+0.7,s*L]];
-    k.mat(TIMBER,{color:BARK});k.tube(P,t=>0.19*(1-t)+0.04,{seg:lod?4:6,caps:false});
+    k.mat(TIMBER,{color:BARK});k.tube(P,t=>0.19*(1-t)+0.04,{seg:lod?3:6,caps:false});
     if(!lod){const b=P[2];k.tube([P[1],[b[0]-s*0.7,b[1]+0.5,b[2]+c*0.7],[b[0]-s*1.2,b[1]+1.2,b[2]+c*1.2]],t=>0.09*(1-t)+0.02,{seg:4,caps:false})}
     clumps.push([c*(L+0.1),y+0.95+r()*0.25,s*(L+0.1),1.35+r()*0.35]);
     const m=turn+TAU*(i+0.5)/n;clumps.push([Math.cos(m)*(1.7+r()*0.5),3+r()*0.7,Math.sin(m)*(1.7+r()*0.5),1.45+r()*0.3]);
@@ -53,17 +53,17 @@ export function froughter({seed=1,lod=0}={}){
   // a few sprays hanging low enough to touch
   for(let i=0;i<3;i++){const a=r()*TAU,q=2.6+r()*1.2;clumps.push([Math.cos(a)*q,1.75+r()*0.35,Math.sin(a)*q,0.7+r()*0.25])}
   for(const [x,y,z,s] of clumps){
-    k.mat(LEAVES,{color:LEAF[r()*2|0],y:0.06,seed:r()});k.sphere(x,y,z,s*0.82,s*0.56,s*0.82,{seg:lod?5:7,rings:lod?4:5,noise:lumpy(x*3+z)});
-    if(lod)strew(k,r,[x,y,z],s,s*0.68,8,0.33,BLOOM);
-    else{strew(k,r,[x,y,z],s,s*0.7,Math.round(30*s),0.17,[...LEAF,[0.11,0.2,0.05]]);strew(k,r,[x,y,z],s*1.04,s*0.74,Math.round(70*s),0.105,BLOOM)}
+    k.mat(LEAVES,{color:LEAF[r()*2|0],y:0.06,seed:r()});k.sphere(x,y,z,s*0.82,s*0.56,s*0.82,{seg:lod?4:7,rings:lod?3:5,noise:lumpy(x*3+z)});
+    if(lod)strew(k,r,[x,y,z],s,s*0.68,5,0.34,BLOOM);
+    else{strew(k,r,[x,y,z],s,s*0.7,Math.round(20*s),0.2,[...LEAF,[0.11,0.2,0.05]]);strew(k,r,[x,y,z],s*1.04,s*0.74,Math.round(48*s),0.125,BLOOM)}
   }
   // fallen blossom
-  if(!lod)for(let i=0;i<60;i++){const a=r()*TAU,q=0.6+r()*3.6;k.mat(PAINT,{color:BLOOM[r()*4|0]});fleck(k,[Math.cos(a)*q,0.025+r()*0.01,Math.sin(a)*q],[0,1,0],0.06,r()*TAU)}
+  if(!lod)for(let i=0;i<36;i++){const a=r()*TAU,q=0.6+r()*3.6;k.mat(PAINT,{color:BLOOM[r()*4|0]});fleck(k,[Math.cos(a)*q,0.025+r()*0.01,Math.sin(a)*q],[0,1,0],0.06,r()*TAU)}
   return k.build();
 }
 export function broadleaf({seed=1,lod=0}={}){
   const k=new Kit(),r=rng(seed),col=LEAF[seed%2];
-  if(lod>=2){k.mat(LEAVES,{color:col,y:0.02});k.sphere(0,3.9,0,2.6,2.3,2.6,{seg:6,rings:4,noise:lumpy(seed)});k.mat(TIMBER,{color:BARK});k.cyl(0,0,0,0.3,0.2,2.2,3,{caps:false});return k.build()}
+  if(lod>=2){k.mat(LEAVES,{color:col,y:0.02});k.sphere(0,3.9,0,2.6,2.3,2.6,{seg:5,rings:3,noise:lumpy(seed)});k.mat(TIMBER,{color:BARK});k.cyl(0,0,0,0.3,0.2,2.2,3,{caps:false});return k.build()}
   treeAt(k,0,0,0,2.6,lod,col);
   strew(k,r,[0,4.4,0],2.65,2.15,lod?50:420,lod?0.45:0.2,[col,[0.09,0.17,0.04],[0.12,0.19,0.05]]);
   return k.build();
@@ -93,10 +93,10 @@ export function flowerbed({seed=1,lod=0,w=4,d=2}={}){
   k.mat(PAINT,{color:[0.055,0.085,0.022]});k.quad([-x,0.14,z],[x,0.14,z],[x,0.14,-z],[-x,0.14,-z]);
   if(lod>=2){k.mat(PAINT,{color:PETALS[seed%6]});k.quad([-x*0.7,0.3,z*0.6],[x*0.7,0.3,z*0.6],[x*0.7,0.3,-z*0.6],[-x*0.7,0.3,-z*0.6]);return k.build()}
   // bands of one color each, two colors to a bed
-  const a=PETALS[seed%6],b=PETALS[(seed+1+seed%4)%6],n=Math.round(w*d*(lod?3:11));
+  const a=PETALS[seed%6],b=PETALS[(seed+1+seed%4)%6],n=Math.round(w*d*(lod?0.9:8.5));
   for(let i=0;i<n;i++){const px=(r()-0.5)*(w-0.4),pz=(r()-0.5)*(d-0.4),edge=Math.max(Math.abs(px)/x,Math.abs(pz)/z),col=edge>0.55?a:b,y=(edge>0.55?0.26:0.42)+r()*0.1;
     if(!lod&&i%2){k.mat(LEAVES,{color:[0.06,0.14,0.035],y:0.05,seed:r()});fleck(k,[px,y-0.1,pz],[0,1,0],0.17,r()*TAU)}
-    k.mat(PAINT,{color:col,seed:r()});fleck(k,[px,y,pz],[0,1,0],lod?0.19:0.085,r()*TAU);
+    k.mat(PAINT,{color:col,seed:r()});fleck(k,[px,y,pz],[0,1,0],lod?0.34:0.085,r()*TAU);
     if(!lod){const s=0.05;k.quad([px-s,y-0.12,pz],[px+s,y-0.12,pz],[px+s,y,pz],[px-s,y,pz])}}
   return k.build();
 }
@@ -135,7 +135,7 @@ export function tomaltWall({seed=2,lod=0,w=8,hole=seed===1}={}){
 }
 // a round domed belvedere on eight columns
 export function pavilion({seed=1,lod=0,r=4.4}={}){
-  const k=new Kit();marble(k,COL.warm);k.cyl(0,-2.5,0,r+0.5,r+0.5,2.66,lod?10:32);
+  const k=new Kit();marble(k,COL.warm);k.cyl(0,-10,0,r+0.5,r+0.5,10.16,lod?10:32);
   if(lod>=2){marble(k);for(let i=0;i<4;i++){const a=TAU*(i+0.5)/4;k.cyl(Math.cos(a)*(r-0.6),0,Math.sin(a)*(r-0.6),0.4,0.3,4.4,3,{caps:false})}k.mat(11,{color:COL.lead});k.lathe([[r,4.4],[r*0.7,6.4],[0,7.2]],8);return k.build()}
   for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8;column(k,Math.cos(a)*(r-0.6),0.16,Math.sin(a)*(r-0.6),4.2,0.3,lod,{flutes:lod?0:16,seg:12})}
   marble(k);k.lathe([[r-1,4.36],[r+0.2,4.5],[r+0.25,5],[r+0.55,5.15],[r+0.55,5.3],[r-0.4,5.4]],lod?12:40);

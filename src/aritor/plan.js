@@ -415,11 +415,13 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     }
     return clamp(f,2,7);
   };
-  // the view of the dome: from anywhere within 8 m of the door, nothing may stand up into the wedge toward the drum and dome.
-  // `over(x,z,r)` is how high a thing of radius r may reach there (Infinity out of the wedge); the ragged edge keeps it a clearing, not a cut
-  const eye=heightAt(door.x,door.z)+1.45,aim=pl.palace.y+12;
-  const over=(x,z,r=0)=>{const a=((x-door.x)*sdx+(z-door.z)*sdz)/sL;if(a<-10||a>sL-250)return Infinity;
-    const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;return lat-r>lerp(11,63,clamp(a/sL,0,1))?Infinity:eye+(aim-eye)*Math.max(0,a)/sL};
+  // the view of the palace: a green mall opens from the door, as wide at every distance as the palace's 400 m looks from there,
+  // and nothing in it may stand up in front of the walls. `over(x,z,r)` is how high a thing of radius r may reach there (Infinity
+  // outside the opening); the trees add their own noise to r, so the edge of the woods stays ragged
+  const eye=heightAt(door.x,door.z)+1.45,aim=pl.palace.y+5,spread=200/sL;
+  const alongOf=(x,z)=>((x-door.x)*sdx+(z-door.z)*sdz)/sL,latOf=(x,z)=>Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;
+  const over=(x,z,r=0)=>{const a=alongOf(x,z);if(a<-10||a>sL-250)return Infinity;
+    return latOf(x,z)-r>13+Math.max(0,a)*(spread+.003)?Infinity:eye+(aim-eye)*Math.max(0,a)/sL};
   const addLot=(x,z,w,d,yaw,floors,style,dist,flags)=>{
     const c=Math.cos(yaw),s=Math.sin(yaw),box={x,z,hw:w/2,hd:d/2,c,s};if(!free(box))return false;
     let lo=1e9,hi=-1e9;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[0,0]]){const h=heightAt(x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c);if(h<lo)lo=h;if(h>hi)hi=h}
@@ -516,6 +518,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       const x=X0+(k%N+.5)*CELL,z=Z0+((k/N|0)+.5)*CELL;if(!inside(x,z,9))return;
       let n=0;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1]]){const [lx,lz]=local(x+a,z+b);n+=pavedAt(lx,lz)}
       cover[4*k]=Math.min(255,n*85);cover[4*k+1]=n>2?0:255;cover[4*k+2]=0;road[2*k+1]=0});
+    for(const g of P.garden)if(g.kind==='flowerbed'||g.kind==='pool'||g.kind==='hedge')
+      nearRect(N,CELL,g,g.w,g.d,1.5,k=>{cover[4*k+1]=Math.min(cover[4*k+1],130)});
     // the balustrade along the brink: the coast walked 14 m in, in lengths of about 6 m
     const line=[];
     for(const [x,z] of resample(coast.filter(([x,z])=>{const [lx]=local(x,z);return Math.abs(lx)<G.x+90&&lineDist(x,z,M.CLIFF.pts)[0]<170&&Math.hypot(x-pal.x,z-pal.z)<700}),2)){
@@ -556,6 +560,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       }
       if(any&WOODS&&s>26){wood=255;green=0;pave=paved*64}
       if(any&STREAM&&!paved){green=255;pave=0}
+      // the mall from the door: open turf where the woods and the yards would be
+      if(s>26&&!paved&&!under&&alongOf(x,z)<1500&&over(x,z,(noise(x,z,31,52)-.5)*14)<Infinity){green=255;wood=0;pave=0}
       if(dCliff[k]<9&&s<9)rock=255;
       else if(i>0&&j>0&&i<N-1&&j<N-1){const g=Math.max(Math.abs(height[k+1]-height[k-1]),Math.abs(height[k+N]-height[k-N]))/8;if(g>.55)rock=Math.min(255,(g-.55)*600)|0}
       if(dQuay[k]<14)pave=255;
@@ -638,6 +644,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- lanterns and the light they pool on the ground --- */
   const lan=[],taken=new Set();
   const lantern=(x,z,yaw,apart=9)=>{
+    const a=alongOf(x,z);if(a>0&&a<600&&latOf(x,z)<a*spread+.4)return;
     const h=heightAt(x,z);if(h<1.2||occAt(x,z)&(WET|STREAM)||built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)])return;
     const k=Math.floor(x/apart)*65536+Math.floor(z/apart);if(taken.has(k))return;taken.add(k);lan.push(x,h,z,yaw);
   };
@@ -656,9 +663,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let i=0;i<n;i++){const t=(i+.5)/n*4,e=t|0,u=(t-e)*2-1,w=p.w/2-1.5,d=p.d/2-1.5,[x,z]=toWorld(p,[u*w,w,-u*w,-w][e],[-d,u*d,d,-u*d][e]);lantern(x,z,p.yaw,3)}
   }
   // the path through the woods, from the beach up to the north avenue
-  const path=[[door.x,door.z+6],[door.x+2,door.z+50],[door.x+10,door.z+120],[mapX(917),mapZ(160)],[mapX(920),mapZ(183)],[mapX(916),mapZ(187)]];
+  const path=[...[[0,6],[11,46],[24,118],[31,152],[42,224],[28,246]].map(([a,b])=>[door.x+a,door.z+b]),[mapX(916),mapZ(187)]];
   P.path=Float32Array.from(path.flat());
   {let s=8,side=1;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);for(;s<L;s+=14,side=-side)lantern(a[0]+dx*s/L-dz/L*2.4*side,a[1]+dz*s/L+dx/L*2.4*side,Math.atan2(-dz/L*side,dx/L*side),5);s-=L}}
+  for(const it of P.garden)if(it.kind==='lantern')lan.push(it.x,it.y,it.z,it.yaw);   // they pool light like the street ones
   P.lanterns=Float32Array.from(lan);
   for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];nearSeg(N,CELL,a[0],a[1],b[0],b[1],3,k=>{if(shore[k]>26){cover[4*k]=Math.max(cover[4*k],90);cover[4*k+2]=Math.min(cover[4*k+2],120)}})}
   {
@@ -675,7 +683,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // [height, crown radius] at scale 1: a tree that would stand into the view is kept small, or gives way to a bush
   const SIZE={broad:[9,3.6],pine:[12.5,3],cypress:[11,1.2],olive:[5.5,2.4],bush:[1.5,1]};
   const tree=(x,z,scale,kind)=>{const y=heightAt(x,z);if(y<=1.25)return;
-    const room=over(x,z,SIZE[kind][1]*scale+noise(x,z,23,51)*9)-y;
+    const room=over(x,z,SIZE[kind][1]*scale+noise(x,z,23,51)*9)-y-.7;
     if(SIZE[kind][0]*scale>room){const k=room/SIZE[kind][0];if(k>.55&&rand()<.5)scale=k;else if(room>1.5&&rand()<.5){kind='bush';scale=Math.min(1,room/1.6)}else return}
     trees.push(x,y,z,scale,TREE_KINDS.indexOf(kind),rand())};
   const pathDist=(x,z)=>lineDist(x,z,path)[0];

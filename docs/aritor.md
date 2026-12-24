@@ -55,11 +55,13 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 
 - The palace stands at y 80 on the bay cliffs. `map.js` `RISE` gives the climb: the ground falls from the forecourt (y 70) and from every high cliff top
   inland at `grade`, capped near the harbor (`quay`). Main roads stay under 7%. Banks steeper than about 18% near the palace get trees, not streets or lots.
-- A cliff face is a ramp across the exact shore distance with noise on it, so it follows the coast, not the 4 m grid; `ground.js` adds ribs and bedding.
-- **The view from the door:** `plan.js` `over(x,z,r)` is the height a thing may reach inside the wedge from the arrival beach to the dome. Lots lose
-  floors or are left out, trees are kept small. A new tall landmark must stay out of that wedge (the plan test casts rays at the dome).
-- **Gardens:** `gardens.js` `layoutGardens({seed})` lays them in the palace's frame; `plan.js` clips them to the coast and roads, stands them on the
-  ground (`P.garden`, plus their solids), paints the lawns and walks, and runs a balustrade along the brink. `M.GARDEN` is the reserved rectangle.
+- A cliff face is a ramp across the exact shore distance with noise on it, so it follows the coast, not the 4 m grid. `ground.js` pushes
+  buttresses out of it (outward only; the material is still read at the unmoved place) and paints the beds, which fade out before they could
+  draw as stripes. Steep rock takes no shadow-map shadow (the map's unbroken face cuts teeth into it).
+- **The view from the door:** `plan.js` `over(x,z,r)` is the height a thing may reach inside the opening from the arrival beach, as wide at
+  every distance as the palace's 400 m looks from there (6.2 degrees). Inside it unbuilt ground is turf, lots lose floors or are left out,
+  trees are kept small and no lantern stands in front of the palace from the door; the woods path runs beside the line of sight. A new tall
+  thing must stay out of it (the plan test casts rays across the whole width).
 
 ## The mesh format
 

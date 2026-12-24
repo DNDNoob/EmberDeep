@@ -83,7 +83,7 @@ console.log('ok  decks');
   assert.ok(pal.y>=75&&pal.y<=90,'palace height '+pal.y);
   for(const [lx,lz] of [[0,0],[-200,-150],[200,-150],[-200,150],[200,150],[0,220],[250,0],[-250,0]]){const [x,z]=toWorld(pal,lx,lz);assert.ok(Math.abs(P.heightAt(x,z)-pal.y)<4,`palace ground at ${lx},${lz}: ${P.heightAt(x,z)}`)}
   const G=P.garden,rail=G.filter(g=>g.kind==='balustrade'),kinds=new Set(G.map(g=>g.kind));
-  assert.ok(['froughter','wiverwell','bench','tomaltwall','balustrade','pool'].every(k=>kinds.has(k)),'gardens: '+[...kinds]);
+  assert.ok(['froughter','wiverwell','bench','balustrade','pool'].every(k=>kinds.has(k)),'gardens: '+[...kinds]);
   for(const g of G){assert.ok(P.shoreAt(g.x,g.z)>11,g.kind+' over the brink');assert.ok(Math.abs(g.y-P.heightAt(g.x,g.z))<.01,g.kind+' off the ground')}
   // the balustrade is one run along the cliff
   let gaps=0,len=0;for(let i=0;i<rail.length;i++){len+=rail[i].w;if(i&&Math.hypot(rail[i].x-rail[i-1].x,rail[i].z-rail[i-1].z)>(rail[i].w+rail[i-1].w)/2+1.5)gaps++}
@@ -111,9 +111,16 @@ console.log('ok  decks');
   const DOME=[[32,38],[42,36],[52,34],[64,30],[76,20],[86,6],[95,0]],HALL=[[14,60],[24,48]];
   const eyes=[[0,0],[-8,0],[8,0],[0,-6],[0,7],[-5,-4],[5,5],[0,-1.8]].map(([a,b])=>[door.x+a,door.z+b]).filter(([x,z])=>P.shoreAt(x,z)>1);
   let rays=0,hidden=0,hall=0,hallHidden=0,first='';
+  // the palace's whole width, 400 m: the walls from a little above its ground, all the way to both ends
+  const WIDE=[[8,200],[16,200],[24,190]];let wide=0,wideHidden=0,wideFirst='';
   for(const [ex,ez] of eyes){const ey=P.heightAt(ex,ez)+1.65;
     for(const [list,dome] of [[DOME,1],[HALL,0]])for(const [h,hw] of list)for(const s of hw?[-1,-.5,0,.5,1]:[0]){
       const why=block(ex,ey,ez,pal.x-uz*hw*s,pal.y+h,pal.z+ux*hw*s);if(dome){rays++;if(why){hidden++;first||=why}}else{hall++;if(why)hallHidden++}}}
+  for(const [ex,ez] of eyes)for(const [h,hw] of WIDE)for(let s=-1;s<=1;s+=.125){wide++;const why=block(ex,P.heightAt(ex,ez)+1.65,ez,pal.x-uz*hw*s,pal.y+h,pal.z+ux*hw*s);if(why){wideHidden++;wideFirst||=why}}
+  // and from the door itself no lantern stands in front of it
+  for(let i=0;i<P.lanterns.length;i+=4){const x=P.lanterns[i]-door.x,z=P.lanterns[i+2]-door.z,a=x*ux+z*uz;if(a>0&&a<600)assert.ok(Math.abs(x*uz-z*ux)>a*200/far,`a lantern stands before the palace at ${a|0} m`)}
+  console.log(`ok  the palace's width from the door: ${wideHidden} of ${wide} rays blocked${wideFirst?' ('+wideFirst+')':''}; ${(400/far*180/Math.PI).toFixed(1)} degrees wide`);
+  assert.ok(wideHidden<=wide*.01,'the palace is hidden from the door: '+wideFirst);
   const ey=P.heightAt(door.x,door.z)+1.65,deg=h=>Math.atan((pal.y+h-ey)/far)*180/Math.PI;
   let low=0;while(low<95&&block(door.x,ey,door.z,pal.x,pal.y+low,pal.z))low++;
   console.log(`ok  from the door (${eyes.length} spots): ${hidden} of ${rays} rays to the drum and dome blocked, main hall ${hallHidden} of ${hall}; clear from ${deg(low).toFixed(2)} to ${deg(95).toFixed(2)} degrees up (the dome is ${(deg(95)-deg(32)).toFixed(2)} tall, ${(76/far*180/Math.PI).toFixed(2)} wide)`);

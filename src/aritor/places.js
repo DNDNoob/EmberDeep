@@ -15,6 +15,7 @@ import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
+import {ARITEA_COURT} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32} from '../lib/rng.js';
@@ -129,10 +130,12 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // low-end machines take the fine model of a great building only close to
   const great=quality==='low'?{d0:110,d1:1500}:{d1:1900};
   for(const id of ['library','barbitseum'])for(const p of places(id))family([p],1,landmark,{d0:260,keep1:true,early:true,...great});
-  // the palace in five pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
-  const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190]];
-  for(const p of places('palace'))for(const [section,lx,lz,r] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
-    family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{d0:150,keep1:true,early:true,x,z,r,...great,anchor:{x:p.x,z:p.z,r:250}})}
+  // the palace in pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
+  const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190],
+    // (Aritea's courtyard is shut in: its fine model is only worth drawing from close above)
+    ['court',159,60,28,45]];
+  for(const p of places('palace'))for(const [section,lx,lz,r,near=150] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
+    family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{keep1:true,early:true,x,z,r,...great,d0:Math.min(near,great.d0??150),anchor:{x:p.x,z:p.z,r:250}})}
   for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
@@ -204,14 +207,17 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
       default:return null}
   };
   // what is long or wide stands at the highest ground under it (its sides reach down)
+  // (water and flowers sit a little into the uphill side, so that the downhill side does not stand up as a box)
+  const SINK={pool:0.2,flowerbed:0.15,hedge:0,pavilion:0};
   const footing=p=>{
-    if(!['pool','flowerbed','hedge','pavilion'].includes(p.kind))return p.y;
+    if(!(p.kind in SINK))return p.y;
     const w=(p.w||p.r*2||0)/2,d=(p.d||p.r*2||0)/2;let y=p.y;
-    for(const a of [-1,1])for(const b of [-1,1])y=Math.max(y,P.heightAt(...toWorld(p,a*w,b*d)));return y;
+    for(const a of [-1,1])for(const b of [-1,1])y=Math.max(y,P.heightAt(...toWorld(p,a*w,b*d)));return Math.max(p.y,y-SINK[p.kind]);
   };
-  for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:70,d1:700,
-    *geo(lod){const parts=[];for(const p of c.list){const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1);if(low)objs.push(caster(own(low)))}return objs}});
+  const FLAT={flowerbed:1,urn:1,bench:1};
+  for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
+    *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low)objs.push(caster(own(low)))}return objs}});
   // the trees are instances, sorted into three levels by how near they stand: one mesh to a shape and level
   const groves=[];
   {
@@ -236,7 +242,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     if(lastTrees.distanceTo(eye)<6)return;lastTrees.copy(eye);
     for(const g of groves){
       const n=g.bands.map(b=>b.map(()=>0));
-      for(const t of g.list){const d=Math.hypot(t.x-eye.x,t.y-eye.y,t.z-eye.z),l=d<38*detail?0:d<150*detail?1:2,v=l<2?t.v:0,o=g.bands[l][v],i=n[l][v]++;
+      for(const t of g.list){const d=Math.hypot(t.x-eye.x,t.y-eye.y,t.z-eye.z),l=d<30*detail?0:d<95*detail?1:2,v=l<2?t.v:0,o=g.bands[l][v],i=n[l][v]++;
         o.main.instanceMatrix.array.set(t.m,i*16);o.shadow?.instanceMatrix.array.set(t.m,i*16)}
       g.bands.forEach((b,l)=>b.forEach((o,v)=>{vis(o,n[l][v]>0);for(const x of [o.main,o.shadow])if(x){x.count=n[l][v];x.instanceMatrix.needsUpdate=true}}));
     }
@@ -246,6 +252,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     const pos=[],dat=[],r=mulberry32(517);
     for(const t of groves.find(g=>g.kind==='froughter')?.list||[])for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
       pos.push(t.x+Math.cos(a)*q,t.y+1.8+r()*3,t.z+Math.sin(a)*q);dat.push(0.018+r()*0.02,r(),r()*TAU)}
+    for(const p of places('palace'))for(let i=0;i<40;i++){const a=r()*TAU,q=Math.sqrt(r())*5,[x,z]=toWorld(p,ARITEA_COURT.tree[0]+Math.cos(a)*q,ARITEA_COURT.tree[1]+Math.sin(a)*q);
+      pos.push(x,p.y+ARITEA_COURT.y+2.4+r()*4,z);dat.push(0.018+r()*0.02,r(),r()*TAU)}
     if(!pos.length)return;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('dat',new THREE.Float32BufferAttribute(dat,3));
     points(g,`uniform float uTime,uPx;in vec3 dat;out float vA;
 void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.0;p.x+=sin(t*11.0+dat.z)*(0.3+t*3.5);p.z+=cos(t*8.0+dat.z*2.0)*(0.3+t*3.0);
@@ -296,8 +304,8 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
   }
 
   /* ---------- lanterns ---------- */
-  // the gardens' own lanterns stand with the city's
-  const lanterns=Float32Array.from([...P.lanterns,...garden.filter(p=>p.kind==='lantern').flatMap(p=>[p.x,p.y,p.z,p.yaw])]),nL=lanterns.length/4,cell=64,grid=new Map();
+  // (the gardens' own lanterns are among them: the plan puts them there)
+  const lanterns=P.lanterns,nL=lanterns.length/4,cell=64,grid=new Map();
   for(let i=0;i<nL;i++){const k=Math.floor(lanterns[i*4]/cell)+4096*Math.floor(lanterns[i*4+2]/cell);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
   const bands=[];   // instanced levels: {r, iA, iB, geo}
   const nearR={low:35,medium:65,high:110}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
@@ -537,6 +545,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     dispose(){
       stream?.dispose();job=null;
       for(const it of items)for(let l=0;l<2;l++)discard(it,l);
+      for(const g of groves)for(const band of g.bands)for(const o of band)drop(o);
       for(const g of owned)g.dispose();owned.clear();shared.clear();
       for(const e of extras)e.mat?.dispose();
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();

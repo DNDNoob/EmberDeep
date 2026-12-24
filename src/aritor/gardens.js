@@ -96,31 +96,22 @@ export function layoutGardens({seed=1}={}){
   pool(0,190,12,30);pool(0,(244+prom(0)-14)/2,12,prom(0)-14-244);
   for(let z=180;z<prom(13)-12;z+=13){if(Math.abs(z-216)<30)continue;for(const s of SIDES)tree('cypress',s*19,z,1+0.12*Math.sin(z))}
 
-  /* ---------- the walled Palace Garden, on the east side ---------- */
+  /* ---------- on the east side, a round of froughter trees about a wiverwell ---------- */
+  // (the Palace Garden itself is private and lies inside the building: ARITEA_COURT in assets/aritor-palace.js)
   {
-    const x0=264,x1=312,z0=-20,z1=33,cx=288,cz=6,wall=(x,z,w,yaw,hole=0)=>{put('tomaltwall',x,z,{w,d:0.6,yaw,seed:hole?1:2+(R()*990|0)});slab(x,z,w,0.7,3.4,yaw);const c=Math.cos(yaw),s=Math.sin(yaw);for(let a=-w/2+1;a<w/2;a+=2.5)taken.push([x+a*c,z-a*s,1.2])};
-    const run=(ax,az,bx,bz,hole=-1)=>{const L=Math.hypot(bx-ax,bz-az),n=Math.ceil(L/6.5),yaw=Math.atan2(-(bz-az),bx-ax);
-      for(let i=0;i<n;i++){const t=(i+0.5)/n;wall(ax+(bx-ax)*t,az+(bz-az)*t,L/n+0.05,yaw,i===hole)}};
-    way(rect(236,cz-2.5,x0+1,cz+2.5));way(rect(cx-2.5,z1-1,cx+2.5,50));
-    // gates in the west and south walls
-    run(x0,z0,x0,cz-2.5);run(x0,cz+2.5,x0,z1);run(x1,z0,x1,z1);run(x0,z0,x1,z0,3);run(x0,z1,cx-2.5,z1);run(cx+2.5,z1,x1,z1);
-    for(const [a,b] of [[x0,cz-2.9],[x0,cz+2.9],[cx-2.9,z1],[cx+2.9,z1],[x0,z0],[x1,z0],[x0,z1],[x1,z1]]){put('urn',a,b);post(a,b,0.55,4);taken.push([a,b,1])}
-    way(rect(x0,cz-1.5,cx-5,cz+1.5));way(rect(cx-1.5,cz+5,cx+1.5,z1));plaza(cx,cz,6.5);
-    put('wiverwell',cx,cz,{seed:7});post(cx,cz,2.2,1.1);taken.push([cx,cz,3]);
-    // the great froughter tree leans its low branches over a bench
-    tree('froughter',cx+9,cz-10,1.6,true);tree('froughter',cx-13,cz+16,1.1,true);tree('froughter',cx+15,cz+17,1,true);tree('froughter',cx-14,cz-15,0.95,true);
-    for(const [bx,bz] of [[cx+5.4,cz],[cx,cz-5.4],[cx+6,cz-13],[cx-7,cz+10]])bench(bx,bz,face(cx-bx,cz-bz));
-    for(let x=x0+7;x<x1-4;x+=10){bed(x,z0+1.8,7,1.8);if(Math.abs(x-cx)>7)bed(x,z1-1.8,7,1.8)}
-    for(let z=z0+7;z<z1-4;z+=10)bed(x1-1.8,z,1.8,7);
-    for(const [a,b] of [[x0+3,z0+4],[x0+3,z1-4],[x1-4,cz]])lantern(a,b);
-    taken.push([cx,cz,7]);
+    const cx=288,cz=6;
+    way(rect(236,cz-2.5,cx-8,cz+2.5));way(rect(cx-2.5,cz+8,cx+2.5,50));plaza(cx,cz,9);
+    well(cx,cz,9);
+    for(const [r,n,s,o] of [[15,9,1.15,0.2],[24,14,0.95,0]])for(let i=0;i<n;i++){const a=o+TAU*i/n;tree('froughter',cx+Math.cos(a)*r,cz+Math.sin(a)*r,s)}
+    for(let i=0;i<4;i++){const a=TAU*i/4+0.3;lantern(cx+Math.cos(a)*9.6,cz+Math.sin(a)*9.6)}
   }
   /* ---------- its counterpart on the west: the pool garden ---------- */
   {
     const cx=-288,cz=6;
     way(rect(cx-30,cz-26,cx+30,cz+26),'plaza');way(rect(-236,cz-3,cx+30,cz+3));
-    pool(cx,cz,40,22);
-    for(const s of SIDES){for(let i=-2;i<=2;i++){urn(cx+i*11,cz+s*14);}for(const t of [-13,13])bench(cx+t,cz+s*22,face(0,-s));
+    // the ground falls to the west here: three basins, each level, stepping down
+    for(const i of [-1,0,1])pool(cx+i*13,cz,9,26);
+    for(const s of SIDES){for(let i=-2;i<=2;i++){urn(cx+i*11,cz+s*16);}for(const t of [-13,13])bench(cx+t,cz+s*22,face(0,-s));
       for(let i=-3;i<=3;i++)tree('cypress',cx+i*10.5,cz+s*34,1.05);statue(cx+s*26,cz,face(-s,0))}
   }
 
