@@ -49,6 +49,7 @@ export function marketPersonModel(o={}){
   const armL=arm(-1),armR=arm(1);
   root.scale.setScalar(o.scale||1);
   root.userData.parts={head,armL,armR,body:bodyMesh};
+  root.userData.skin=skin;
   root.userData.pose=(t,speed=0,talk=0,attack=0,armUp=0)=>{
     const ph=t*7.5;
     bodyMesh.position.y=bob(ph,0.035*speed);

@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},
   {date:'2026-12-24',title:'Keep a journal',body:'Press L to open your new journal. Your jobs, the people you have met, the things you have found and your own notes are all in there, under colorful bookmarks. On a controller press Back in the lobby; anywhere else you will find it on the pause screen.'},
   {date:'2026-12-24',title:'Come on in',body:'Doors across the great city on the lake are no longer only for show. Walk up to one and see who is home.'},
   {date:'2026-12-24',title:'Green and growing',body:'The great city on the lake has grown in: real grass on the lawns, leafy trees in the squares, and ferns, flowers and climbing vines in the corners that were bare before.'},

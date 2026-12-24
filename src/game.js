@@ -35,6 +35,9 @@ import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchAr
 import {createPhone} from './phone.js';
 import {UPG,levelFrom} from './upgrades.js';
 import {createJournal,JOURNAL_TABS} from './journal/index.js';
+import {createSketcher} from './journal/studio.js';
+import {ASSETS} from './assets/index.js';
+import {loadBody} from './assets/shared-person.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
@@ -8451,7 +8454,28 @@ $('brainUrl').addEventListener('change',()=>{BRAIN.url=$('brainUrl').value.trim(
 const keys={};
 /* ---------- the journal (src/journal/): while it is open this player is held just as the pause panel holds them ---------- */
 let journalHeld=null;
+// The models the journal sketches: a person as the market builds them (their simple look if the lifelike body will not load in time),
+// and a creature as the Mob Archive's glass case holds it.
+async function journalModel(spec){
+  if(spec.kind==='mob'){
+    if(!Object.hasOwn(ROOM_MOBS,spec.id)&&!RESEARCH_MOBS.some(m=>hallArchiveId(m)===spec.id)&&spec.id!=='groundskeeper')return null;
+    const life=mobLife(spec.id),fresh=!Object.hasOwn(ROOM_MOBS,spec.id)&&spec.id!=='groundskeeper';
+    life.pose(1,0);
+    // only what was built for this sketch is given back; a material other scenes share keeps its program
+    return {object:life.group,frame:'full',dispose(){life.group.traverse(o=>{o.geometry?.dispose();if(fresh)o.material?.dispose()})}};
+  }
+  const look={...spec.look};let kind=look.model||'market-person',shared=false;
+  if(kind==='shared-person'){
+    shared=await Promise.race([loadBody(look.body||'man'),new Promise(ok=>setTimeout(ok,8000,false))]);
+    if(!shared)kind='market-person';
+  }
+  const object=ASSETS[kind].build(look);object.userData.pose?.(1,{});
+  return {object,frame:kind==='camel'?'full':'bust',skin:kind==='camel'?null:object.userData.skin,
+    // a shared body's shapes belong to everyone wearing it; its materials are this person's own
+    dispose(){object.traverse(o=>{if(!o.isMesh)return;o.material?.dispose?.();if(!shared)o.geometry.dispose()})}};
+}
 const journal=createJournal(document.body,{tabs:JOURNAL_TABS,read:k=>store.get(k,null),write:(k,v)=>store.set(k,v),sfx:n=>sfx(n),
+  sketch:renderer?createSketcher(()=>renderer,journalModel):null,
   live:()=>state!=='title'&&!lobbyVisit?{depth:R.depth,floor:floorTag(),gems:R.gems,shards:P.shards,time:R.time}:null,
   canUse:()=>['title','play','pause','room'].includes(state)&&!loading&&!archiveRun&&!activeStation&&!chatOpen&&!phone.open&&!shipNameDone&&
     !(state==='title'?hub.intro?.active:P.down||P.ko),

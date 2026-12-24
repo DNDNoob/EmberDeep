@@ -119,6 +119,33 @@ for(const bad of [null,undefined,'x',{},[],[null,7,'x'],[{}],[{id:'a',name:'A'}]
 }
 ok(html('reputation',{reputation:[{name:'A',view:{}},{name:'B',view:{deeds:[{text:'x',at:2}]}}]}).match(/<h3/g).length===1,'reputation: a place with nothing gets no heading');
 
+// ---- the drawings: only what has been met or found gets a sketch, and the geometry under them
+const {MARKET_LOOKS,episodeLooks}=await load('src/market-looks.js');
+const O=await load('src/journal/ornament.js'),Ink=await load('src/journal/ink.js'),S=await load('src/journal/sketch.js');
+const slots=h=>[...h.matchAll(/data-sketch="([^"]*)"/g)].map(m=>m[1]);
+ok(!slots(blank).length&&!blank.includes('data-door='),'empty: nobody and nothing is sketched');
+ok(slots(html('people',d)).join()==='person:ossi,person:teb','full: a portrait for each person met, and no one else');
+ok(slots(html('discoveries',d)).join()==='mob:groundskeeper','full: a study for each creature seen; unknown ids have none');
+ok(d.people[0].look===MARKET_LOOKS.ossi&&d.discoveries.seen.length===1&&d.discoveries.seen[0].name==='Groundskeeper','full: looks and creature ids come with the data');
+ok((html('discoveries',d).match(/data-door="/g)||[]).length===d.discoveries.doors.length,'full: a door drawing for each door entered');
+const designs=new Set(Object.values(DOOR_KINDS).map(k=>O.doorDesign(k.look)));
+ok(designs.size<=12&&[...designs].every(n=>Number.isInteger(n)&&n>=0&&n<12)&&O.doorDesign('not-a-look')===0,'doors: at most twelve designs');
+const cast=episodeLooks(7,3);
+ok(cast.length===3&&JSON.stringify(episodeLooks(7,1)[0])===JSON.stringify(cast[0])&&new Set(cast.map(c=>c.seed)).size===3,'an episode\'s cast keeps its looks');
+const line=Ink.spline([[0,0],[40,0],[40,40]],4);
+ok(line[0].join()==='0,0'&&line.at(-1).join()==='40,40'&&line.every(p=>p.every(Number.isFinite)),'ink: a spline runs from its first point to its last');
+ok(Ink.ragged([[0,0],[100,0],[100,100]],()=>0.5,0.2,2).every(p=>p.every(Number.isFinite)),'ink: a ragged edge stays finite');
+{ // a bright square on a dark ground: its four sides are traced, its flat middle is not
+  const W=64,mag=new Float32Array(W*W),dx=new Float32Array(W*W),dy=new Float32Array(W*W);
+  for(let i=12;i<52;i++){for(const [x,y,gx,gy] of [[i,12,0,1],[i,51,0,1],[12,i,1,0],[51,i,1,0]]){mag[y*W+x]=1;dx[y*W+x]=gx;dy[y*W+x]=gy}}
+  const found=S.chains(mag,dx,dy,W,W,0.3,0.5);
+  ok(found.length>0&&found.length<12&&found.every(l=>l.pts.every(([x,y])=>x===12||x===51||y===12||y===51)),'sketch: edges become a few lines along the edges');
+  ok(!S.chains(new Float32Array(W*W),dx,dy,W,W,0.3,0.5).length,'sketch: nothing to trace, no lines');
+  const px=new Uint8Array(W*W*4).map((_,i)=>i%4===3?255:i<W*W*2?200:40);
+  const groups=m=>{const g=S.colorGroups(px,m,2);for(;;){const s=g.next();if(s.done)return s.value}};
+  ok(groups(new Uint8Array(W*W).fill(1)).length===2&&!groups(new Uint8Array(W*W)).length,'sketch: color groups');
+}
+
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}
 console.log('journal_test ok');
