@@ -13,6 +13,7 @@ const BASE=[[0.60,0.48,0.33],[0.42,0.36,0.28],[0.74,0.71,0.65],[0.42,0.13,0.055]
 const KEYS=[['position',3],['normal',3],['uv',2],['color',3],['mt',4],['fc',4]];
 const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 const len=a=>Math.hypot(a[0],a[1],a[2]),norm=a=>{const l=len(a)||1;return [a[0]/l,a[1]/l,a[2]/l]},dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
+const CHUNK=120000;
 const ID=[1,0,0,0, 0,1,0,0, 0,0,1,0];
 
 export class Kit{
@@ -288,9 +289,15 @@ export class Kit{
     const ix=geo.index,n=ix?ix.count:p.count;for(let i=0;i<n;i+=3)this.face(base+(ix?ix.getX(i):i),base+(ix?ix.getX(i+1):i+1),base+(ix?ix.getX(i+2):i+2));
     [this.id,this.color,this.y,this.seed,this.ao]=keep;return this.pop();
   }
-  build(){
-    const g=new THREE.BufferGeometry(),n=this.count;KEYS.forEach(([k,s],i)=>g.setAttribute(k,new THREE.BufferAttribute(this.A[i].slice(0,n*s),s)));
-    g.setIndex(new THREE.BufferAttribute(this.I.slice(0,this.ni),1));g.computeBoundingBox();g.computeBoundingSphere();return g;
+  build(){const it=this.buildSteps();for(;;){const r=it.next();if(r.done)return r.value}}
+  // the same, a little at a time: a great building's arrays are too much to copy and measure in one frame
+  *buildSteps(){
+    const g=new THREE.BufferGeometry(),n=this.count;
+    for(let i=0;i<KEYS.length;i++){const [k,s]=KEYS[i],src=this.A[i],out=new Float32Array(n*s);for(let a=0;a<n*s;a+=CHUNK){out.set(src.subarray(a,Math.min(n*s,a+CHUNK)),a);if(n*s>CHUNK)yield}g.setAttribute(k,new THREE.BufferAttribute(out,s))}
+    g.setIndex(new THREE.BufferAttribute(this.I.slice(0,this.ni),1));
+    const P=g.attributes.position.array,box=new THREE.Box3(),lo=box.min,hi=box.max;
+    for(let i=0;i<P.length;i+=3){const x=P[i],y=P[i+1],z=P[i+2];if(x<lo.x)lo.x=x;if(y<lo.y)lo.y=y;if(z<lo.z)lo.z=z;if(x>hi.x)hi.x=x;if(y>hi.y)hi.y=y;if(z>hi.z)hi.z=z;if(i%60000===59997)yield}
+    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());return g;
   }
 }
 // uv in meters for a flat face: along the horizontal of the face, then up it (x,z on floors)

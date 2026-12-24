@@ -1,13 +1,14 @@
 // Puts Aritor's land, lake and sky together and draws them, built from the island's pieces (docs/aritor.md, docs/island.md): createAritor() prepares
 // everything step by step, setSky/goSky turn the dial, render() draws one frame. Houses, places, life and plants add their meshes to W.scene.
 import * as THREE from 'three';
-import {HEAD,livePasses,rt} from '../island/gpu.js';
+import {HEAD,livePasses,rt,clipGrid} from '../island/gpu.js';
 import {createSky} from '../island/sky.js';
 import {createLight,LIGHT,NOISE,BODY_DEFS,LAMPS} from '../island/light.js';
 import {createTextures,createCaustics} from '../island/textures.js';
 import {createOcean} from '../island/ocean.js';
 import {createPost} from '../island/post.js';
 import {QUALITY,PALETTE,WORLD} from './config.js';
+import {cullGrid,waterIn} from './clipcull.js';
 import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
 import {WALL} from './map.js';
 import {clamp,smoothstep,mix as lerp,TAU} from '../lib/math.js';
@@ -205,6 +206,18 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   const ground=W.ground=createGround({half:{low:72,medium:88,high:112}[quality]||112,P:plan,light,textures:tex,caustic:caus.texture,levels:Q.levels,maps,water:ocean.U});scene.add(ground.mesh);shadowScene.add(ground.shadow);
   const bg=backdrop(plan),bm=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:HEAD+BVS,fragmentShader:HEAD+'layout(location=0) out vec4 o;\n'+BFS,uniforms:U,defines:{...BODY_DEFS},side:THREE.DoubleSide});
   const back=W.backdrop=new THREE.Mesh(bg,bm);back.frustumCulled=false;scene.add(back);await ease(0.6,'lake');
+    // the two clip grids, coarser on lesser machines, in wedges that are culled (clipcull.js). The island's ocean and our land both ship at
+  // their High size
+  let top=8;for(let i=0;i<plan.height.length;i+=7)top=Math.max(top,plan.height[i]);
+  const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:waterIn(plan.height)});
+  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72}[quality],cell:0.5,levels:Math.max(7,Q.levels-2)});
+  // the two near shadow maps take the land from rings of 2 m cells (built with 1 m, finer than the height map), which is a quarter of the
+  // triangles; the wide ones keep the full grid, whose far rings shape the cliffs' shadows (Low: coarse everywhere)
+  const dep=ground.shadow.material,coarse=clipGrid(24,Math.max(6,Q.levels-4),2);
+  const depNear=new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:dep.vertexShader.replace('(g.z*48.0)','(g.z*24.0)'),fragmentShader:dep.fragmentShader,uniforms:dep.uniforms,side:dep.side});
+  const under=new THREE.Mesh(coarse,depNear);under.frustumCulled=false;shadowScene.add(under);
+  if(quality==='low'){under.layers.set(1);under.layers.enable(2);ground.shadow.visible=false}else{under.layers.set(3);ground.shadow.layers.set(4)}
+  const frustum=new THREE.Frustum(),FM=new THREE.Matrix4(),sight=c=>frustum.setFromProjectionMatrix(FM.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse));
   const post=W.post=createPost(renderer,{light,ao:Q.ao,shaftSteps:Q.shaft});post.passes.pS.u.uMist.value.set(0,-9999,0,1);
   U.uEnv.value=sky.env.texture;U.uShade.value=0.7;
   await compile();ocean.paint();await ease(0.65,'lake');
@@ -299,7 +312,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // jitter the lens by part of a pixel; the temporal pass gathers the samples
     cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     jVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);jInv.copy(jVP).invert();
-    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
+    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);land.cull(frustum,eye.x,eye.z);lake.cull(frustum,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
     post.afterOpaque(cam,jInv);
     ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
     renderer.setRenderTarget(B);renderer.render(wet,cam);
@@ -319,7 +332,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
       for(const m of list){const k=[m.layers.mask,m.frustumCulled,m.visible];m.layers.set(L);m.frustumCulled=false;m.visible=true;cam.layers.set(L);renderer.setRenderTarget(tiny);renderer.render(s,cam);m.layers.mask=k[0];m.frustumCulled=k[1];m.visible=k[2];cam.layers.mask=eyeL;await ease(0.99,'sky')}}
     tiny.dispose();end();
   };
-  W.dispose=()=>{for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
+  W.dispose=()=>{lake.dispose();land.dispose();coarse.dispose();depNear.dispose();for(const d of [light,sky,tex,caus,ocean,ground,post])d.dispose();bg.dispose();bm.dispose();end()};
   end();W.begin=begin;W.end=end;
   return W;
 }

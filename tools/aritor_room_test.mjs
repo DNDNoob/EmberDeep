@@ -130,6 +130,8 @@ const enter=async()=>{
 };
 const counts=()=>pg.evaluate(()=>({...window.__gl}));
 const held=[];
+// the floor left behind goes on compiling its own shaders for a while: count once that has stopped
+const settled=async()=>{let was=-1;for(let same=0;same<3;){await pg.waitForTimeout(2000);const n=(await counts()).Program;same=n===was?same+1:0;was=n}};
 for(let visit=0;visit<2;visit++){
   await enter();
   const r=await pg.evaluate(async()=>{
@@ -151,7 +153,7 @@ for(let visit=0;visit<2;visit++){
   assert.deepEqual(r.seen.map(q=>q[1]),['Dusk','Night','Eclipse','Midday','Late afternoon','Sunset','Dusk']);
   assert.equal(r.back,7,'the hour only goes forward');
   held.push(await counts());
-  await pg.evaluate(()=>window.__game.roomLeave());await pg.waitForTimeout(2000);
+  await pg.evaluate(()=>window.__game.roomLeave());await settled();
   assert.ok(await pg.evaluate(()=>window.__game.state==='play'&&!document.getElementById('wofAnn')?.classList.contains('on')),'nothing lingers');
   held.push(await counts());
 }

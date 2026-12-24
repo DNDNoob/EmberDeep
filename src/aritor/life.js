@@ -70,7 +70,9 @@ export function createLife({P,materials,light,quality='high'}){
     const A=B.A.array,V=B.B.array,o=i*4;A[o]=x;A[o+1]=y;A[o+2]=z;A[o+3]=yaw;V[o]=a;V[o+1]=b;V[o+2]=k;V[o+3]=scale;B.C.array[i]=tint;
   }
   PEOPLE.forEach((who,i)=>jobs.push(()=>batch('near'+i,quality==='low'?4:8,[citizenParts({...who,lod:0})],CITIZEN,true)));
-  jobs.push(()=>batch('far',CROWD+24,PEOPLE.map(who=>citizenParts({...who,lod:1})),CITIZEN,false));
+  // one person a step (the sculpting is slow), then their batch
+  const far=[];for(const who of PEOPLE)jobs.push(()=>far.push(citizenParts({...who,lod:1})));
+  jobs.push(()=>batch('far',CROWD+24,far,CITIZEN,false));
   jobs.push(()=>batch('bruskav0',3,[lifeParts('bruskav',{seed:1,lod:0})],BEAST.bruskav,true),()=>batch('bruskav1',8,[lifeParts('bruskav',{seed:1,lod:1})],BEAST.bruskav,false));
   for(const k of ['cart','carriage'])if(PROPS[k])jobs.push(()=>batch(k,8,[still(PROPS[k]({seed:2,lod:0}))],null,true));
   jobs.push(()=>batch('pady0',4,[lifeParts('padayipm',{seed:2,lod:0})],BEAST.padayipm,true),()=>batch('pady1',12,[lifeParts('padayipm',{seed:2,lod:1})],BEAST.padayipm,false));

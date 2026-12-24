@@ -5,7 +5,7 @@ import {createAritor} from './world.js';
 import {createMaterials} from './material.js';
 import {createHouses} from './houses.js';
 import {createTrees} from './trees.js';
-import {createStream} from './stream.js';
+import {createStream,frameBudget} from './stream.js';
 import {createPlaces} from './places.js';
 import {createLife} from './life.js';
 import {loadPlan} from './plan-load.js';
@@ -46,11 +46,12 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   };
   const copyLight=()=>{M.U.uGlowK.value=W.light.U.uGlowK.value;M.U.uLit.value=Math.min(1,W.lampK??0)};
   let lx=NaN,lz=NaN;
+  const frame=frameBudget(Q.build);
   // everything that moves or streams, once a frame, round the camera
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);S.update(e.x,e.z,clamp(vx,-15,15),clamp(vz,-15,15));PL.update(dt,W.time,e,W);L.update(dt,W.time,e,W);
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-15,15),clamp(vz,-15,15),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);

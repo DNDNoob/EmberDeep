@@ -198,19 +198,23 @@ function motif(x,z,R){
   if(q<0.95)return 'gold';
   return Math.floor((a+Math.PI)/TAU*120)&1?'red':'dark';
 }
-export function mosaic({lod=0,r:R=22,seed=1}={}){
+// (in steps for the city: fifty thousand little tiles)
+export function* mosaicSteps({lod=0,r:R=22,seed=1}={}){
   const k=kit(),rand=rng(seed),step=lod===0?0.34:lod===1?0.8:1.8,gap=lod?0:0.022;
   k.mat(STONE,{color:[0.07,0.055,0.045],seed:0.2});for(let i=0,n=lod?0:14;i<n;i++)k.disc(0,0,0,(i+1)*R/n,96,{inner:i*R/n});   // in rings, so that it can be laid over uneven ground
+  yield;
   const nr=Math.round(R/step);
   for(let i=0;i<nr;i++){const r0=i*R/nr,r1=(i+1)*R/nr,n=Math.max(6,Math.round(TAU*(r0+r1)/2/step));
     for(let j=0;j<n;j++){const a0=TAU*(j+(i&1)*0.5)/n,a1=a0+TAU/n,rm=(r0+r1)/2,am=(a0+a1)/2,name=motif(Math.cos(am)*rm,Math.sin(am)*rm,R),c=TILES[name];
       k.mat(FADDRAS,{y:-Math.max(0.02,GLOWS[name]),color:tint(c,0.82+rand()*0.36),seed:rand()});
       const g0=gap/Math.max(r0,0.4),g1=gap/r1,p=(rr,a)=>[Math.cos(a)*rr,0.012,Math.sin(a)*rr];
-      k.quad(p(r0+gap,a0+g0),p(r0+gap,a1-g0),p(r1-gap,a1-g1),p(r1-gap,a0+g1))}}
+      k.quad(p(r0+gap,a0+g0),p(r0+gap,a1-g0),p(r1-gap,a1-g1),p(r1-gap,a0+g1));if(j%120===119)yield}
+    yield}
   // the marble kerb that frames it
   k.mat(MARBLE,{color:[0.62,0.56,0.46],seed:0.5});k.lathe([[R+0.9,0],[R+0.85,0.1],[R+0.05,0.1],[R,0]],lod?48:128);
-  return k.build();
+  return yield* k.buildSteps();
 }
+export const mosaic=o=>{const it=mosaicSteps(o);for(;;){const s=it.next();if(s.done)return s.value}};
 
 /* ---------- the public square ---------- */
 export function statue({seed=1,lod=0}={}){

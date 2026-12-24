@@ -10,7 +10,7 @@ import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
 const fract=v=>v-Math.floor(v);
-const TILE=6,TN=CHUNKS/TILE,TSIZE=TILE*CHUNK;   // chunks per tile side
+const TILE=4,TN=CHUNKS/TILE,TSIZE=TILE*CHUNK;   // chunks per tile side
 // the roof of a lot: the same answers here and (through the flags) in the template shader
 export function roofOf(style,seed,flags,w,d){
   const flat=!!(flags&FLAG.flat)||style===6,hip=!flat&&(style===2||style===5||fract(seed*11.3)<0.28);
@@ -92,6 +92,9 @@ function* emitLot(k,P,i,detail){
   const windows=(wallH,kind=look.kind)=>k.win({bay:look.bay,floor:FLOOR,wall:wallH,kind});
   const paintCol=PAINTS[Math.floor(fract(seed*17.3)*PAINTS.length)],clothCol=CLOTHS[Math.floor(fract(seed*23.1)*CLOTHS.length)];
   k.push({x,y,z,yaw});
+  // the small things (leaves, goods, jars, rails): noted by index range, so that a house a street or two off is drawn without them
+  k.fine=[];let deep=0;const small=f=>(...a)=>{const from=k.ni;deep++;f(...a);if(!--deep&&k.ni>from)k.fine.push(from,k.ni)};
+  leaves=small(leaves);pot=small(pot);barrel=small(barrel);crate=small(crate);bench=small(bench);
   // front coordinates: s along the front from the viewer's left, out away from the wall
   const F=(s,out=0)=>[hw-s,-hd-out];
   // a box in front coordinates
@@ -119,6 +122,7 @@ function* emitLot(k,P,i,detail){
   if(door>=0){types[door]='door';if(span>1)for(let j=1;j<span;j++)types[door+j]='skip'}
   for(let b=0;b<nb;b++){
     let t=types[b];if(t==='skip')continue;
+    if(b)yield;
     const s0=b*bw,sp=t==='door'?span:1,s1=s0+bw*sp,sc=(s0+s1)/2,g=Math.max(gAt[b],gAt[b+sp-1]);
     if(t==='window'&&chance(style===4?0.45:0.2))t='blank';
     if(t==='shop'&&(bw<1.9||chance(0.12)))t='window';
@@ -184,6 +188,7 @@ function* emitLot(k,P,i,detail){
     for(let yy=gMax+0.34;yy<H-0.45;yy+=step,n++){const len=n&1?0.34:0.56;fb(-0.05,yy,-len,len,yy+step-0.03,0.05,'wentb');fb(w-len,yy,-len,w+0.05,yy+step-0.03,0.05,'wentb')}
   }
 
+  yield;
   // ---- the upper floors ----
   const first=Math.round(GT/FLOOR);
   if(style===3){   // timber frame and patches
@@ -199,13 +204,14 @@ function* emitLot(k,P,i,detail){
   if(floors>first&&fract(seed*13.1)<balc){
     const mode=R()*3|0;   // one long balcony, a stack, or a scatter
     if(mode===0&&nb>=2){const f=first+(R()*(floors-first)|0),b0=R()*(nb-1)|0,b1=Math.min(nb,b0+2+(R()*nb|0));balcony(b0*bw+0.1,b1*bw-0.1,f,b0,b1)}
-    else if(mode===1){const b=R()*nb|0;for(let f=first;f<floors;f++)balcony(b*bw+0.15,(b+1)*bw-0.15,f,b,b+1)}
-    else for(let f=first;f<floors;f++)for(let b=0;b<nb;b++)if(chance(0.14))balcony(b*bw+0.18,(b+1)*bw-0.18,f,b,b+1);
+    else if(mode===1){const b=R()*nb|0;for(let f=first;f<floors;f++){balcony(b*bw+0.15,(b+1)*bw-0.15,f,b,b+1);yield}}
+    else for(let f=first;f<floors;f++,yield)for(let b=0;b<nb;b++)if(chance(0.14))balcony(b*bw+0.18,(b+1)*bw-0.18,f,b,b+1);
   }else if(detail>0)for(let f=first;f<floors;f++)for(let b=0;b<nb;b++)if(chance(0.09)){const sc=(b+0.5)*bw,yy=f*FLOOR+0.62;wood();fb(sc-0.52,yy,0,sc+0.52,yy+0.16,0.26);flowers(sc,yy+0.25,0.15,0.45,0.13)}
+  yield;
   // vines climbing, washing hooks
   if(detail>0&&fract(seed*19.3)<(style===5?0.5:style===3||style===4?0.1:0.2)){
     const q=shop?ra(0.08,0.2):ra(0.1,0.8),s=chance(0.5)?q:w-q,top=ra(FLOOR,H);
-    wood([0.10,0.065,0.035]);const path=[[hw-s,0,-hd-0.05]];for(let yy=1;yy<=top;yy+=1)path.push([hw-clamp(s+ra(-1,1)*(shop?0.08:0.35),0.05,w-0.05),yy,-hd-0.07]);if(path.length>2)k.tube(path,t=>0.06*(1-t*0.7),{seg:4,caps:false});
+    wood([0.10,0.065,0.035]);const from=k.ni,path=[[hw-s,0,-hd-0.05]];for(let yy=1;yy<=top;yy+=1)path.push([hw-clamp(s+ra(-1,1)*(shop?0.08:0.35),0.05,w-0.05),yy,-hd-0.07]);if(path.length>2)k.tube(path,t=>0.06*(1-t*0.7),{seg:4,caps:false});if(k.ni>from)k.fine.push(from,k.ni);
     const col=pick(LEAF);for(let j=1;j<path.length;j++)leaves(path[j][0],path[j][1],-hd-0.12,shop?0.24:0.62,0.6,0.14,detail>1?34:12,0.095,col,true);
     if(chance(0.6)){leaves(hw-s,top,-hd-0.16,1.3,0.6,0.18,detail>1?80:26,0.11,col,true);if(chance(0.5))leaves(hw-s,top,-hd-0.24,1.2,0.5,0.18,detail>1?16:8,0.09,pick(BLOOM),true)}
   }
@@ -279,17 +285,21 @@ function* emitLot(k,P,i,detail){
     k.quad([hw-b,g+0.02,-hd+depth],[hw-a,g+0.02,-hd+depth],[hw-a,g+0.02,-hd],[hw-b,g+0.02,-hd]);
     // shelves of goods against the back
     for(let sh=0;sh<3;sh++){const yy=g+1.05+sh*0.45;wood();fb(a+0.08,yy,-depth+0.02,b-0.08,yy+0.05,-depth+0.3,'ntb');
+      const from=k.ni;
       if(detail>0)for(let s=a+0.2;s<b-0.2;s+=ra(0.2,0.36)){const h=ra(0.14,0.34),r=ra(0.06,0.11);
         if(trade===0){k.mat(MAT.TILE,{color:pick([[0.45,0.18,0.08],[0.12,0.22,0.30],[0.55,0.42,0.22]]),seed});const [X,Z]=F(s,-depth+0.17);k.lathe([[r*0.7,0],[r,h*0.55],[r*0.4,h*0.85],[r*0.55,h]],5,{x:X,y:yy+0.05,z:Z})}
         else if(trade===1){for(let j=0,at=yy+0.05;j<2+(h>0.24);j++){cloth(pick(CLOTHS).map(v=>v*0.7+0.04));const t=ra(0.06,0.1);fb(s-r*ra(1,1.6),at,-depth+0.05,s+r*ra(1,1.6),at+t,-depth+0.3,'went');at+=t}s+=0.12}
-        else{paint(pick([[0.45,0.28,0.10],[0.30,0.12,0.04],[0.20,0.24,0.06],[0.5,0.4,0.2]]));fb(s-r,yy+0.05,-depth+0.06,s+r,yy+0.05+h*0.7,-depth+0.26,'went')}}}
+        else{paint(pick([[0.45,0.28,0.10],[0.30,0.12,0.04],[0.20,0.24,0.06],[0.5,0.4,0.2]]));fb(s-r,yy+0.05,-depth+0.06,s+r,yy+0.05+h*0.7,-depth+0.26,'went')}}
+      if(k.ni>from)k.fine.push(from,k.ni)}
     // the counter and what is set out on it
     if(style!==7){
       wood([0.24,0.15,0.075]);fb(a+0.04,g,-0.02,b-0.04-Math.min(0.75,open*0.35),g+0.86,0.12,'wentb');wood([0.32,0.21,0.11]);fb(a-0.02,g+0.86,-0.2,b+0.02-Math.min(0.75,open*0.35),g+0.93,0.3,'wentb');
       const ce=b-Math.min(0.75,open*0.35);
+      const from=k.ni;
       for(let s=a+0.24;s<ce-0.18;s+=0.46){wood([0.36,0.24,0.11]);const [X,Z]=F(s,0.05);k.lathe([[0.13,0],[0.2,0.14],[0.18,0.15]],7,{x:X,y:g+0.93,z:Z});
         const col=pick([[0.55,0.10,0.03],[0.62,0.36,0.04],[0.16,0.30,0.05],[0.55,0.34,0.14],[0.22,0.04,0.12]]);paint(col);
         for(let j=0;j<(detail>1?6:detail?3:1);j++)k.sphere(X+ra(-0.11,0.11),g+1.08+(j>3?0.08:0),Z+ra(-0.1,0.1),detail?0.075:0.17,detail?0.07:0.08,detail?0.075:0.17,{seg:5,rings:3})}
+      if(k.ni>from)k.fine.push(from,k.ni);
     }else{   // a workshop: bench, tools, and the forge's glow
       wood();fb(a+0.1,g+0.75,-depth+0.3,sc,g+0.85,-0.1,'wentb');fb(a+0.15,g,-depth+0.35,a+0.25,g+0.75,-depth+0.45,'wens');
       paint(IRON);const [X,Z]=F(sc+open*0.2,-0.15);k.box(X-0.2,g,Z-0.15,X+0.2,g+0.45,Z+0.15);k.box(X-0.33,g+0.45,Z-0.12,X+0.33,g+0.62,Z+0.12);
@@ -311,8 +321,9 @@ function* emitLot(k,P,i,detail){
     trim();fb(s0,yy-0.14,0,s1,yy+0.02,out);for(const s of [s0+0.2,s1-0.2]){fb(s-0.09,yy-0.36,0,s+0.09,yy-0.14,out*0.55,'wenb');fb(s-0.09,yy-0.56,0,s+0.09,yy-0.36,out*0.25,'wenb')}
     const iron=style!==2&&style!==6;
     if(iron){paint(IRON);const sp=detail>1?0.15:detail?0.24:0.45,n=Math.max(2,Math.round((s1-s0)/sp));
-      for(let j=0;j<=n;j++){const s=s0+0.03+(s1-s0-0.06)*j/n;fb(s-0.012,yy,out-0.05,s+0.012,yy+0.95,out-0.026,'wen')}
+      const from=k.ni;for(let j=0;j<=n;j++){const s=s0+0.03+(s1-s0-0.06)*j/n;fb(s-0.012,yy,out-0.05,s+0.012,yy+0.95,out-0.026,'wen')}
       for(const e of [s0+0.03,s1-0.03])for(let q=0.2;q<out-0.1;q+=sp*1.3)fb(e-0.012,yy,q,e+0.012,yy+0.95,q+0.024,'wen');
+      if(k.ni>from)k.fine.push(from,k.ni);
       fb(s0,yy+0.93,out-0.07,s1,yy+0.99,out);fb(s0,yy+0.93,0,s0+0.06,yy+0.99,out-0.07);fb(s1-0.06,yy+0.93,0,s1,yy+0.99,out-0.07);
     }else{trim();const n=Math.max(2,Math.round((s1-s0)/(detail>1?0.3:0.55)));for(let j=0;j<=n;j++){const s=s0+0.08+(s1-s0-0.16)*j/n;fb(s-0.05,yy,out-0.14,s+0.05,yy+0.82,out-0.05,'wens')}fb(s0,yy+0.82,out-0.18,s1,yy+0.96,out+0.02);fb(s0,yy+0.82,0,s0+0.14,yy+0.96,out-0.18);fb(s1-0.14,yy+0.82,0,s1,yy+0.96,out-0.18)}
     if(detail>0){if(chance(0.7))flowers(s0+0.3,yy+0.3,out-0.28,0.25,0.3);if(chance(0.45))flowers(s1-0.3,yy+0.3,out-0.28,0.25,0.3);
@@ -411,7 +422,7 @@ function* emitLot(k,P,i,detail){
 
 /* ---------- a chunk's geometry, packed small and filled lot by lot ---------- */
 function packer(){
-  let cap=0,icap=0,n=0,ni=0,pos,nor,uv,col,mt,fc,idx;
+  let cap=0,icap=0,n=0,ni=0,pos,nor,uv,col,mt,fc,idx;let late=new Uint32Array(4096),nl=0;
   const half=THREE.DataUtils.toHalfFloat;
   const grow=(v,i)=>{
     if(v>cap){cap=Math.max(v,cap*1.5|0);const g=(A,T,s)=>{const B=new T(cap*s);if(A)B.set(A.subarray(0,n*s));return B};pos=g(pos,Float32Array,3);nor=g(nor,Int8Array,4);uv=g(uv,Float32Array,2);col=g(col,Uint16Array,4);mt=g(mt,Uint16Array,4);fc=g(fc,Uint16Array,4)}
@@ -427,14 +438,18 @@ function packer(){
         col[o]=half(C[a]);col[o+1]=half(C[a+1]);col[o+2]=half(C[a+2]);
         mt[o]=half(T[b]);mt[o+1]=half(T[b+1]);mt[o+2]=half(T[b+2]);mt[o+3]=half(T[b+3]);
         if(F[b]||F[b+2]){fc[o]=half(F[b]);fc[o+1]=half(F[b+1]);fc[o+2]=half(F[b+2]);fc[o+3]=half(F[b+3])}else fc[o]=fc[o+1]=fc[o+2]=fc[o+3]=0}
-      const I=k.I;for(let i=0;i<k.ni;i++)idx[ni+i]=I[i]+n;n+=m;ni+=k.ni;
+      const I=k.I,F_=k.fine||[];let i=0;
+      for(let r=0;r<=F_.length;r+=2){const to=r<F_.length?F_[r]:k.ni;for(;i<to;i++)idx[ni++]=I[i]+n;if(r<F_.length){const end=F_[r+1];if(nl+end-i>late.length){const B=new Uint32Array(Math.max(nl+end-i,late.length*2));B.set(late);late=B}for(;i<end;i++)late[nl++]=I[i]+n}}
+      n+=m;
     },
     geometry(box){
+      if(!ni&&!nl)return null;
+      const base=ni;grow(n,ni+nl);idx.set(late.subarray(0,nl),ni);ni+=nl;
       const g=new THREE.BufferGeometry(),drop=function(){this.array=null};
       const set=(name,A,size,opt)=>{const a=new THREE.BufferAttribute(A.subarray(0,n*size),size,opt===true);if(opt==='half')a.isFloat16BufferAttribute=true;a.onUpload(drop);g.setAttribute(name,a)};
       set('position',pos,3);set('normal',nor,4,true);set('uv',uv,2);set('color',col,4,'half');set('mt',mt,4,'half');set('fc',fc,4,'half');
       g.setIndex(new THREE.BufferAttribute(idx.subarray(0,ni),1).onUpload(drop));
-      g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.userData.tris=ni/3;g.userData.bytes=n*48+ni*4;return g;
+      g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());g.userData.tris=ni/3;g.userData.base=base;g.userData.bytes=n*48+ni*4;return g;
     }
   };
 }
@@ -476,7 +491,7 @@ export function createHouses({P,materials,quality='high',detail}){
     tiles.push({x0,z0,mid,far,n:d.n,isMid:false});
   }
   if(crowns.length)tileMesh(tpl.crown,instances(crowns));
-  const midR={low:420,medium:700,high:950}[quality]??700,thin={low:[1500,0.6],medium:[2800,0.8],high:[1e9,1]}[quality];
+  const midR={low:200,medium:540,high:720}[quality]??540,thin={low:[1500,0.6],medium:[2800,0.8],high:[1e9,1]}[quality];
   // pick each tile's template by how far its nearest edge is
   const update=eye=>{
     for(const T of tiles){
@@ -487,16 +502,22 @@ export function createHouses({P,materials,quality='high',detail}){
   };
 
   // ---- near chunks ----
+  // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
     const [start,n]=P.lotsOf[chunk]||[0,0];if(!n)return null;
-    const pk=packer(),box=new THREE.Box3(),p=new THREE.Vector3();const est=n*[1400,2400,3400][detail];pk.reserve(est,est*2);yield;
+    const mx=WORLD.x0+(chunk%CHUNKS+0.5)*CHUNK,mz=WORLD.z0+((chunk/CHUNKS|0)+0.5)*CHUNK,whole=new THREE.Box3(),p=new THREE.Vector3();
+    const est=Math.ceil(n/4)*[1400,2400,3400][detail],Q4=[0,1,2,3].map(()=>({pk:null,box:new THREE.Box3()}));
     const kit=new Kit();kit._grow(16384);kit._growI(32768);
     for(let i=start;i<start+n;i++){
-      kit.reset();yield* emitLot(kit,P,i,detail);pk.add(kit);
-      const o=i*LOT,R=Math.hypot(L[o+3],L[o+4])/2+2;box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R));
+      const o=i*LOT,q=Q4[(L[o]<mx?0:1)+(L[o+1]<mz?0:2)];
+      if(!q.pk){q.pk=packer();q.pk.reserve(est,est*2);yield}
+      kit.reset();yield* emitLot(kit,P,i,detail);q.pk.add(kit);
+      const R=Math.hypot(L[o+3],L[o+4])/2+2;
+      for(const box of [q.box,whole]){box.expandByPoint(p.set(L[o]-R,L[o+2]-1,L[o+1]-R));box.expandByPoint(p.set(L[o]+R,L[o+2]+L[o+6]*FLOOR+(L[o+7]===6?14:7),L[o+1]+R))}
       yield;
     }
-    const geo=pk.geometry(box);if(geo)geo.userData.proxy=proxy(start,n,box);return geo;
+    const parts=[];for(const q of Q4){const g=q.pk?.geometry(q.box);if(g){parts.push(g);yield}}
+    return {parts,proxy:proxy(start,n,whole),dispose(){for(const g of parts)g.dispose();this.proxy.dispose()}};
   }
   // what the wider shadow maps are drawn from: each lot as a block and its roof, a little inside the real walls
   function proxy(start,n,box){
@@ -515,18 +536,22 @@ export function createHouses({P,materials,quality='high',detail}){
   }
   const shown=new Map();
   const setLevel=(chunk,level)=>{if(levels.image.data[chunk]!==level){levels.image.data[chunk]=level;levels.needsUpdate=true}};
-  const show=(chunk,geo)=>{
-    if(!geo||shown.has(chunk))return;const m=new THREE.Mesh(geo,materials.solid),s=new THREE.Mesh(geo,materials.shadow),p=new THREE.Mesh(geo.userData.proxy,materials.shadow);
-    s.layers.set(2);p.layers.set(1);   // the whole house in the nearest shadow map only, the block of it in the wider ones (world.js)
-    for(const q of [m,s,p])q.matrixAutoUpdate=false;nearGroup.add(m);shadowGroup.add(s,p);shown.set(chunk,[m,s,p]);
+  const show=(chunk,made)=>{
+    if(!made||shown.has(chunk))return;const meshes=[],shade=[];
+    for(const g of made.parts){const m=new THREE.Mesh(g,materials.solid),s=new THREE.Mesh(g,materials.shadow);s.layers.set(2);nearGroup.add(m);shade.push(s);meshes.push(m)}
+    const x=new THREE.Mesh(made.proxy,materials.shadow);x.layers.set(1);shade.push(x);   // the whole house in the nearest shadow map only, the block of it in the wider ones (world.js)
+    for(const q of [...meshes,...shade]){q.matrixAutoUpdate=false}shadowGroup.add(...shade);shown.set(chunk,{meshes,shade,made});
   };
-  const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(e[0]);shadowGroup.remove(e[1],e[2]);shown.delete(chunk)};
+  const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(...e.meshes);shadowGroup.remove(...e.shade);shown.delete(chunk)};
+  // the small things of a quarter are drawn only within a street or two
+  const fineR={low:60,medium:95,high:150}[quality]??95;
+  const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const g=m.geometry,d=g.boundingBox.distanceToPoint(eye),all=d<fineR+(g.userData.all?12:0);if(all!==g.userData.all){g.userData.all=all;g.setDrawRange(0,all?Infinity:g.userData.base)}}};
   return {
-    group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update,tiles,detail,
+    group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,
     has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,
     // what createStream needs, ready made
-    hooks:{has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:geo=>{geo?.userData.proxy?.dispose();geo?.dispose()},setLevel},
+    hooks:{has:chunk=>(P.lotsOf[chunk]||[0,0])[1]>0,build:near,show,hide,dispose:made=>made?.dispose(),setLevel},
     addTo(scene,shadowScene){scene.add(group,nearGroup);shadowScene.add(shadowGroup)},
-    dispose(){for(const c of [...shown.keys()]){const g=shown.get(c)[0].geometry;hide(c);g.userData.proxy?.dispose();g.dispose()}for(const g of made)g.dispose();for(const k in tpl)tpl[k].dispose();levels.dispose();group.removeFromParent();nearGroup.removeFromParent();shadowGroup.removeFromParent()},
+    dispose(){for(const c of [...shown.keys()]){const {made}=shown.get(c);hide(c);made.dispose()}for(const g of made)g.dispose();for(const k in tpl)tpl[k].dispose();levels.dispose();group.removeFromParent();nearGroup.removeFromParent();shadowGroup.removeFromParent()},
   };
 }

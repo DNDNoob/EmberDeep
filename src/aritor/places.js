@@ -9,7 +9,7 @@
 //   door = {group,leaf,setOpen(0..1)}, dial = {group,rings,turn(i,angle)}.
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
-import {createStream} from './stream.js';
+import {createStream,frameBudget} from './stream.js';
 import {toWorld} from './plan.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
@@ -19,28 +19,40 @@ import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
 
-const KEYS=['position','normal','uv','color','mt','fc'];
+const KEYS=['position','normal','uv','color','mt','fc'],STEP=14000;   // vertices touched between two yields
 // one geometry out of many already in world space, or placed by [geometry,x,y,z,yaw,scale]; a generator, one part a step
 function*merge(parts){
+  if(parts.length===1&&!parts[0][0]){const g=parts[0];return g}
   let nv=0,ni=0;for(const p of parts){const g=p[0]||p;nv+=g.attributes.position.count;ni+=g.index.count}
   if(!nv)return null;
-  const size=parts.length?KEYS.map(k=>(parts[0][0]||parts[0]).attributes[k].itemSize):[],out=KEYS.map((k,i)=>new Float32Array(nv*size[i])),I=new Uint32Array(ni);
-  let v=0,i=0,since=0;
+  const size=parts.length?KEYS.map(k=>(parts[0][0]||parts[0]).attributes[k].itemSize):[],out=[],box=new THREE.Box3();
+  for(let j=0;j<KEYS.length;j++){out.push(new Float32Array(nv*size[j]));if(nv>STEP)yield}
+  const I=new Uint32Array(ni);let v=0,i=0,since=0;
   for(const p of parts){
-    const g=p[0]||p,n=g.attributes.position.count;
-    KEYS.forEach((k,j)=>out[j].set(g.attributes[k].array,v*size[j]));
-    if(p[0])move(out[0],out[1],v,n,p[1],p[2],p[3],p[4]||0,p[5]??1);
-    const src=g.index.array;for(let q=0;q<src.length;q++)I[i+q]=src[q]+v;
-    v+=n;i+=src.length;if((since+=n)>9000){since=0;yield}
+    const g=p[0]||p,n=g.attributes.position.count,src=g.index.array;
+    for(let a=0;a<n;a+=STEP){
+      const m=Math.min(STEP,n-a);KEYS.forEach((k,j)=>out[j].set(g.attributes[k].array.subarray(a*size[j],(a+m)*size[j]),(v+a)*size[j]));
+      move(out[0],out[1],v+a,m,p[0]?p[1]:0,p[0]?p[2]:0,p[0]?p[3]:0,p[0]&&p[4]||0,p[0]?p[5]??1:1,box);
+      if((since+=m)>=STEP){since=0;yield}
+    }
+    for(let a=0;a<src.length;a+=STEP*3){const end=Math.min(src.length,a+STEP*3);for(let q=a;q<end;q++)I[i+q]=src[q]+v;if(src.length>STEP*3)yield}
+    v+=n;i+=src.length;
   }
   const m=new THREE.BufferGeometry();KEYS.forEach((k,j)=>m.setAttribute(k,new THREE.BufferAttribute(out[j],size[j])));m.setIndex(new THREE.BufferAttribute(I,1));
-  m.computeBoundingSphere();return m;
+  m.boundingBox=box;m.boundingSphere=box.getBoundingSphere(new THREE.Sphere());return m;
 }
-function move(P,N,v,n,x,y,z,yaw,s){
-  const c=Math.cos(yaw),q=Math.sin(yaw);
-  for(let i=v*3;i<(v+n)*3;i+=3){const a=P[i]*s,b=P[i+2]*s,d=N[i],e=N[i+2];P[i]=a*c+b*q+x;P[i+1]=P[i+1]*s+y;P[i+2]=b*c-a*q+z;N[i]=d*c+e*q;N[i+2]=e*c-d*q}
+function move(P,N,v,n,x,y,z,yaw,s,box){
+  const c=Math.cos(yaw),q=Math.sin(yaw),lo=box.min,hi=box.max;
+  for(let i=v*3;i<(v+n)*3;i+=3){const a=P[i]*s,b=P[i+2]*s,d=N[i],e=N[i+2],X=P[i]=a*c+b*q+x,Y=P[i+1]=P[i+1]*s+y,Z=P[i+2]=b*c-a*q+z;N[i]=d*c+e*q;N[i+2]=e*c-d*q;
+    if(X<lo.x)lo.x=X;if(Y<lo.y)lo.y=Y;if(Z<lo.z)lo.z=Z;if(X>hi.x)hi.x=X;if(Y>hi.y)hi.y=Y;if(Z>hi.z)hi.z=Z}
 }
-const world=(g,p,y=p.y)=>g.rotateY(p.yaw||0).translate(p.x,y,p.z);
+// a geometry to its place in the world, in slices
+function*place(g,p,y=p.y){
+  const P=g.attributes.position.array,N=g.attributes.normal.array,n=P.length/3,box=new THREE.Box3();
+  for(let a=0;a<n;a+=STEP){move(P,N,a,Math.min(STEP,n-a),p.x,y,p.z,p.yaw||0,1,box);if(n>STEP)yield}
+  g.boundingBox=box;box.getBoundingSphere(g.boundingSphere??=new THREE.Sphere());return g;
+}
+const world=(g,p,y=p.y)=>drain(place(g,p,y));
 const drain=it=>{for(;;){const r=it.next();if(r.done)return r.value}};
 const radiusOf=p=>p.r??Math.hypot(p.w||p.len||10,p.d||10)/2;
 
@@ -56,7 +68,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     group.add(o.main);if(o.shadow)shadowGroup.add(o.shadow);return o;
   };
   // a great building casts its full shape into the two near shadow maps and its middle level into the wide ones
-  const stand=geo=>{const m=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=false;m.layers.set(4);shadowGroup.add(m);return {geo,main:m,shadow:null,aside:true}};
+  const stand=geo=>{const m=new THREE.Mesh(geo,materials.shadow);m.matrixAutoUpdate=false;m.layers.set(1);shadowGroup.add(m);return {geo,main:m,shadow:null,aside:true}};
   const drop=o=>{if(!o)return;(o.aside?shadowGroup:group).remove(o.main);if(o.shadow)shadowGroup.remove(o.shadow);if(o.main.isInstancedMesh){o.main.dispose();o.shadow?.dispose()}free(o.geo)};
   const vis=(o,v)=>{o.main.visible=v;if(o.shadow)o.shadow.visible=v};
   const setPos=(o,x,y,z,yaw=0)=>{for(const m of [o.main,o.shadow])if(m){m.position.set(x,y,z);m.rotation.set(0,yaw,0);m.updateMatrix()}};
@@ -97,17 +109,27 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     return [...m.values()].map(c=>{const x=c.reduce((s,p)=>s+p.x,0)/c.length,z=c.reduce((s,p)=>s+p.z,0)/c.length;return {list:c,x,z,r:Math.max(...c.map(p=>Math.hypot(p.x-x,p.z-z)+radiusOf(p)))}})};
   // an item made of parts that are built in world space: part(p,lod) -> generator returning a geometry
   const family=(list,size,part,opt={})=>{for(const c of clusters(list,size))addItem({x:c.x,z:c.z,r:c.r,...opt,
-    *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)q.dispose();return g},
+    *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)if(q!==g)q.dispose();return g},
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(3);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
+      if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
+      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
   function*landmark(p,lod){
-    const L=landmarks[p.id];if(!L)return null;const o={...seeded(p),lod,drop:stepsDeck?stepsDeck.y1-stepsDeck.y0:undefined};
-    const g=L.steps?yield*L.steps(o):L.build(o);return g?world(g,p):null;
+    const L=landmarks[p.id];if(!L||lod>1&&p.section&&p.section!=='main')return null;
+    // (the skyline has the palace whole)
+    const o={...seeded(p),lod,drop:stepsDeck?stepsDeck.y1-stepsDeck.y0:undefined};
+    const g=L.steps?yield*L.steps(o):L.build(o);return g?yield*place(g,p):null;
   }
-  for(const id of ['palace','library','barbitseum'])for(const p of places(id))family([p],1,landmark,{d0:id==='palace'?330:260,d1:1900,keep1:true,early:true});
+  // low-end machines take the fine model of a great building only close to
+  const great=quality==='low'?{d0:110,d1:1500}:{d1:1900};
+  for(const id of ['library','barbitseum'])for(const p of places(id))family([p],1,landmark,{d0:260,keep1:true,early:true,...great});
+  // the palace in five pieces, so that only what is near and in view is drawn in full: [name, middle x, middle z, radius] in its own frame
+  const SECTIONS=[['base',0,-60,190],['main',0,0,95],['west',-135,8,100],['east',135,20,120],['gardens',0,110,190]];
+  for(const p of places('palace'))for(const [section,lx,lz,r] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
+    family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{d0:150,keep1:true,early:true,x,z,r,...great,anchor:{x:p.x,z:p.z,r:250}})}
   for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
@@ -116,7 +138,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
-    const g=world(A.mosaic({lod,r:p.r}),p,0),a=g.attributes.position,lift=[0.05,0.09,0.3][lod];for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)+P.heightAt(a.getX(i),a.getZ(i))+lift);return g},{d0:170,d1:900,shadow:false});
+    const g=yield*place(yield*A.mosaicSteps({lod,r:p.r}),p,0),a=g.attributes.position,lift=[0.05,0.09,0.3][lod];for(let i=0;i<a.count;i++){a.setY(i,a.getY(i)+P.heightAt(a.getX(i),a.getZ(i))+lift);if(i%12000===11999)yield}return g},{d0:170,d1:900,shadow:false});
   family(places('square'),1,function*(p,lod){return world(A.square({seed:3,lod}),p)},{d0:200,d1:800});
   // ---- bridges ----
   family(places('bridge'),420,function*(p,lod){
@@ -203,14 +225,17 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const lanterns=P.lanterns,nL=lanterns.length/4,cell=64,grid=new Map();
   for(let i=0;i<nL;i++){const k=Math.floor(lanterns[i*4]/cell)+4096*Math.floor(lanterns[i*4+2]/cell);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
   const bands=[];   // instanced levels: {r, iA, iB, geo}
-  const nearR={low:55,medium:85,high:120}[quality]??85,midR={low:260,medium:420,high:600}[quality]??420;
+  const nearR={low:35,medium:65,high:110}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
   const pair=materials.instanced(2);
   function lanternBand(lod,cap,shadow){
     const src=own(A.lantern({seed:4,lod})),g=new THREE.InstancedBufferGeometry();for(const k in src.attributes)g.setAttribute(k,src.attributes[k]);g.setIndex(src.index);
     const iA=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4),iB=new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4);g.setAttribute('iA',iA);g.setAttribute('iB',iB);g.instanceCount=0;own(g);
-    const meshes=[new THREE.Mesh(g,pair.mat)];group.add(meshes[0]);if(shadow){meshes.push(new THREE.Mesh(g,pair.shadow));shadowGroup.add(meshes[1])}
+    const meshes=[new THREE.Mesh(g,pair.mat)];group.add(meshes[0]);
+    // a post's shadow is the same from the simpler model, and only the two near maps are fine enough to hold it
+    let sg=null;if(shadow){const low=own(A.lantern({seed:4,lod:1}));sg=new THREE.InstancedBufferGeometry();for(const k in low.attributes)sg.setAttribute(k,low.attributes[k]);sg.setIndex(low.index);sg.setAttribute('iA',iA);sg.setAttribute('iB',iB);sg.instanceCount=0;own(sg);
+      const m=new THREE.Mesh(sg,pair.shadow);m.layers.set(3);meshes.push(m);shadowGroup.add(m)}
     for(const m of meshes){m.frustumCulled=false;m.matrixAutoUpdate=false}
-    bands.push({iA,iB,g,cap});
+    bands.push({iA,iB,g,sg,cap});
   }
   lanternBand(0,quality==='low'?220:640,true);lanternBand(1,quality==='low'?1400:3200,false);
   const lastFill=new THREE.Vector2(1e9,1e9);
@@ -222,7 +247,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
       let b=d<nearR?0:1;if(b===0&&n[0]>=bands[0].cap)b=1;const B_=bands[b];if(n[b]>=B_.cap)continue;const at=n[b]++*4;
       B_.iA.array.set([lanterns[o],lanterns[o+1],lanterns[o+2],1],at);B_.iB.array.set([lanterns[o+3],(q*0.137)%1,0,0],at);
     }
-    bands.forEach((b,i)=>{b.g.instanceCount=n[i];b.iA.needsUpdate=b.iB.needsUpdate=true});
+    bands.forEach((b,i)=>{b.g.instanceCount=n[i];if(b.sg)b.sg.instanceCount=n[i];b.iA.needsUpdate=b.iB.needsUpdate=true});
   }
 
   /* ---------- points: far lanterns as red sparks, and soft spray and mist ---------- */
@@ -270,7 +295,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     const parts=[],temp=[];
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
-      if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
+      if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
       else if(p.kind==='laundry'){const g=A.laundry({seed:p.seed*9999|0,x1:p.x1-p.x,z1:p.z1-p.z,y0:0,y1:p.y1-p.y});temp.push(g);parts.push([g,p.x,p.y,p.z,0]);yield}
       else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(...k);yield}
         const g=shared.get(k[0]),slip=p.kind==='boat';parts.push([g,p.x,p.y+(slip?0.45:0),p.z,p.yaw]);
@@ -282,7 +307,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   }
   const chunks=new Map();
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
     dispose:g=>g&&free(g),setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
@@ -354,11 +379,13 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     let best=null,score=Infinity;
     for(const it of items){
       const d=dist(it,eye),d0=it.d0*detail,d1=it.d1*detail,cur=it.shown;
-      const want=d<d0*(cur===0?1.15:1)?0:d<d1*(cur>=0&&cur<=1?1.12:1)?1:2;
+      // pieces of one building turn to the skyline together
+      const want=d<d0*(cur===0?1.15:1)?0:(it.anchor?dist(it.anchor,eye):d)<d1*(cur>=0&&cur<=1?1.12:1)?1:2;
       let level=want;while(level<2&&!it.built[level])level++;
       // nothing coarser stands: a finer one will do
       if(level===2&&want===2)level=2;else if(level===2&&!it.far)level=it.built[0]?0:2;
       show(it,level);
+      if(it.anchor&&level===1){const near=dist(it.anchor,eye)<330*detail;for(const o of it.built[1])if(o.aside)o.main.visible=near}
       for(let l=0;l<2;l++){
         const reach=l?d1:d0;
         if(!it.built[l]){
@@ -369,13 +396,13 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     }
     return best;
   }
-  function work(eye,budget){
+  function work(eye,frame){
     const next=plan(eye);
     if(!job&&next)job={it:next[0],lod:next[1],gen:next[0].make(next[1])};
-    const t0=clock();
-    while(job&&clock()-t0<budget){
+    while(job&&!frame.spent){
       const s0=clock(),r=job.gen.next();stats.worstStep=Math.max(stats.worstStep,clock()-s0);
-      if(r.done){const {it,lod}=job;job=null;it.built[lod]=r.value;for(const o of r.value)vis(o,false);it.shown=-1;stats.built++;plan(eye);break}
+      if(r.done){const {it,lod}=job;job=null;it.built[lod]=r.value;for(const o of r.value)vis(o,false);it.shown=-1;stats.built++;plan(eye);frame.spent=true;break}
+      if(frame.left()<=0)break;
     }
   }
 
@@ -390,9 +417,12 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     ready=true;
   }
   let prep=null,time=0,lamped=false;
-  const step=budget=>{prep??=prepare();const t0=clock();while(!ready&&clock()-t0<budget){const s0=clock(),r=prep.next();stats.worstStep=Math.max(stats.worstStep,clock()-s0);if(r.done)break}return ready};
+  const step=frame=>{prep??=prepare();while(!ready){const s0=clock(),r=prep.next();stats.worstStep=Math.max(stats.worstStep,clock()-s0);if(r.done||frame.left()<=0)break}return ready};
+  const own_=frameBudget(Q.build,clock);
   const eyeAt=new THREE.Vector3(),last=new THREE.Vector3(1e9,0,0),vel=new THREE.Vector2();
-  function update(dt,t,eye,W){
+  // frame: the city's shared budget for this frame (stream.js), or one of our own
+  function update(dt,t,eye,W,frame){
+    if(!frame){frame=own_;frame.begin()}
     time=t??time+dt;eyeAt.copy(eye);
     if(W&&!lamped&&W.lampsFrom){lamped=true;
       // the real lamps hang where the lantern glass is, not at its foot
@@ -404,11 +434,11 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uTime.value=time;uni.uGlow.value=materials.U.uGlowK.value;uni.uTide.value=tide;
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
-    if(!step(Q.build))return;
+    if(!step(frame))return;
     fill(eye);
-    work(eye,Q.build);
+    work(eye,frame);
     sky.flush();
-    if(stream){vel.set(eye.x-last.x,eye.z-last.z);if(vel.length()>40||!dt)vel.set(0,0);else vel.divideScalar(dt);stream.update(eye.x,eye.z,vel.x,vel.y)}
+    if(stream){vel.set(eye.x-last.x,eye.z-last.z);if(vel.length()>40||!dt)vel.set(0,0);else vel.divideScalar(dt);stream.update(eye.x,eye.z,vel.x,vel.y,frame)}
     last.copy(eye);
     // what floats rides the tide; moored boats also lift a little
     for(const it of items){if(!it.float||it.shown<0||it.shown>1)continue;const y=tide+(it.r<60?Math.sin(time*1.1+it.x)*0.04:0);for(const o of it.built[it.shown]||[])if(Math.abs(o.main.position.y-y)>0.003)setPos(o,0,y,0)}

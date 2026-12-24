@@ -11,9 +11,13 @@ export function chunkDist(chunk,x,z){
   const x0=WORLD.x0+(chunk%CHUNKS)*CHUNK,z0=WORLD.z0+(chunk/CHUNKS|0)*CHUNK;
   return Math.hypot(Math.max(x0-x,0,x-x0-CHUNK),Math.max(z0-z,0,z-z0-CHUNK));
 }
+// One frame's building time, shared by everything that streams: begin() each frame; `spent` once something finished (its upload is this
+// frame's one big one)
+export const frameBudget=(ms,clock=()=>performance.now())=>({until:0,spent:false,begin(){this.until=clock()+ms;this.spent=false},left(){return this.until-clock()}});
 export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose=()=>{},setLevel=()=>{},near=220,cache=70,budgetMs=2.5,hysteresis=48,lead=3,clock=()=>performance.now()}){
   const made=new Map(),shown=new Set();   // chunk -> {obj, used} in order of last use
   let job=null,tick=0,at={x:0,z:0,ax:0,az:0};
+  const own=frameBudget(budgetMs,clock);
   const stats={built:0,disposed:0,dropped:0,maxAlive:0,shows:0,hides:0};
   // how soon a chunk matters: distance to the stretch from here to where the player is heading, then to the player
   const score=c=>{const d=chunkDist(c,at.x,at.z);let best=d;for(const t of [0.5,1])best=Math.min(best,chunkDist(c,at.x+(at.ax-at.x)*t,at.z+(at.az-at.z)*t));return [best,d]};
@@ -37,17 +41,17 @@ export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose
   };
   const cancel=()=>{if(job){job.gen.return?.();job=null;stats.dropped++}};
   // returns the chunk it finished, if any
-  const work=(list,want,budget)=>{
+  const work=(list,want,frame)=>{
     if(job&&!want.has(job.chunk))cancel();
+    if(frame?.spent)return null;
     // something right at hand does not wait behind something far off
     const first=list.find(c=>!made.has(c));
     if(job&&first!==undefined&&first!==job.chunk&&score(first)[1]<near*0.35&&score(job.chunk)[1]>near*0.7)cancel();
     if(!job){if(first===undefined||!room(want))return null;job={chunk:first,gen:build(first)}}
-    const t0=clock();
     for(;;){
       const r=job.gen.next();
-      if(r.done){const c=job.chunk;made.set(c,{obj:r.value,used:tick});job=null;stats.built++;stats.maxAlive=Math.max(stats.maxAlive,made.size);reveal(c);return c}
-      if(clock()-t0>=budget)return null;
+      if(r.done){const c=job.chunk;made.set(c,{obj:r.value,used:tick});job=null;stats.built++;stats.maxAlive=Math.max(stats.maxAlive,made.size);reveal(c);if(frame)frame.spent=true;return c}
+      if(frame&&frame.left()<=0)return null;
     }
   };
   const plan=(x,z,vx=0,vz=0)=>{
@@ -66,7 +70,7 @@ export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose
     stats,shown,
     get alive(){return made.size},
     get building(){return job?job.chunk:null},
-    update(x,z,vx=0,vz=0){const {list,want}=plan(x,z,vx,vz);return work(list,want,budgetMs)},
+    update(x,z,vx=0,vz=0,frame){const {list,want}=plan(x,z,vx,vz);if(!frame){frame=own;frame.begin()}return work(list,want,frame)},
     // is everything within radius of (x,z) standing?
     ready(radius=near,x=at.x,z=at.z){
       for(let j=Math.floor((z-radius-WORLD.z0)/CHUNK);j<=(z+radius-WORLD.z0)/CHUNK;j++)for(let i=Math.floor((x-radius-WORLD.x0)/CHUNK);i<=(x+radius-WORLD.x0)/CHUNK;i++){
@@ -74,7 +78,7 @@ export function createStream({has=()=>true,build,show=()=>{},hide=()=>{},dispose
       return true;
     },
     // build all that is wanted now, at once (tests, or behind a loading screen)
-    flush(x=at.x,z=at.z){const {list,want}=plan(x,z,0,0);for(let n=0;n<=list.length+1&&list.some(c=>!made.has(c));n++)work(list,want,Infinity)},
+    flush(x=at.x,z=at.z){const {list,want}=plan(x,z,0,0);for(let n=0;n<=list.length+1&&list.some(c=>!made.has(c));n++)work(list,want,null)},
     dispose(){cancel();for(const c of [...made.keys()])drop(c)},
   };
 }

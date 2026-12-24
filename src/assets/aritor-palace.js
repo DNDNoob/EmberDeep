@@ -85,7 +85,7 @@ function* mainHall(k,L){
 
 function* portico(k,L){
   const z=-56,h=16,top=P+h,w=44;
-  for(let i=0;i<12;i++){column(k,-41+i*(82/11),P,z,h,1.25,L,{flutes:L?0:20,seg:16});if(L===0&&i%2)yield}
+  for(let i=0;i<12;i++){column(k,-41+i*(82/11),P,z,h,1.25,L,{flutes:L?0:20,seg:16});if(i%2)yield}
   for(const s of [-1,1])column(k,s*41,P,z+8,h,1.25,L,{flutes:L?0:20,seg:16});
   yield;
   entablature(k,-w,z-2,w,-40,top,2,L,{out:1.2,top:false});
@@ -94,7 +94,9 @@ function* portico(k,L){
     // the balcony's middle bows forward, on corbels
     marble(k);k.box(-11,P+17.2,z-5.5,11,P+18.02,z-2,{faces:'nsweb'});deck(k,-11,z-5.5,11,z-2,P+18.02);
     for(const x of [-9,-3,3,9]){k.quad([x-0.5,P+17.2,z-2],[x+0.5,P+17.2,z-2],[x+0.5,P+15,z-2],[x-0.5,P+15,z-2]);k.quad([x-0.5,P+17.2,z-5],[x+0.5,P+17.2,z-5],[x+0.5,P+15,z-2],[x-0.5,P+15,z-2]);k.tri([x-0.5,P+17.2,z-5],[x-0.5,P+15,z-2],[x-0.5,P+17.2,z-2]);k.tri([x+0.5,P+17.2,z-2],[x+0.5,P+15,z-2],[x+0.5,P+17.2,z-5])}
+    yield;
     balustrade(k,[[-w+0.3,-40.3],[-w+0.3,z-1.7],[-11,z-1.7],[-11,z-5.2],[11,z-5.2],[11,z-1.7],[w-0.3,z-1.7],[w-0.3,-40.3]],P+18,L,{h:1.2,every:7});
+    yield;
     // awnings and the doors onto the balcony
     for(const x of [-7,0,7]){gold(k);archPanel(k,x,P+18,-40.12,3.4,4.8,L?4:8)}
     paint(k,COL.cream);k.id=6;k.sheet([[[-10,P+23.6,-40.2],[0,P+23.6,-40.2],[10,P+23.6,-40.2]],[[-10,P+22,-46],[0,P+22.3,-46],[10,P+22,-46]]],{wind:(u,v)=>v*0.15});
@@ -139,7 +141,7 @@ function* centralDome(k,L){
   marble(k,COL.shade);k.cyl(0,y,z,r+5,r+5,2,seg,{smooth:false});
   marble(k);k.win({bay:5.3,floor:(h-2)/2,kind:2});k.lathe([[r-3,2],[r-3,h]],seg,{y,z});k.win(null);
   const nc=L?16:32;
-  if(L<2)for(let i=0;i<nc;i++){const a=TAU*(i+0.5)/nc;column(k,Math.cos(a)*(r+0.6),y+2,z+Math.sin(a)*(r+0.6),h-2,0.75,L);if(!L&&i%4===3)yield}
+  if(L<2)for(let i=0;i<nc;i++){const a=TAU*(i+0.5)/nc;column(k,Math.cos(a)*(r+0.6),y+2,z+Math.sin(a)*(r+0.6),h-2,0.75,L);if(i%4===3)yield}
   else for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8;column(k,Math.cos(a)*(r+0.6),y+2,z+Math.sin(a)*(r+0.6),h-2,1.4,L)}
   marble(k);k.lathe([[r-3,h],[r+1.6,h],[r+1.8,h+0.5],[r+2.4,h+1],[r+2.4,h+1.5],[r-1,h+1.6]],seg,{y,z});
   if(L<2){balustrade(k,circlePath(0,z,r+1.8,L?20:40),y+h+1.5,L,{closed:true,h:1,every:30,balls:false,space:1})}
@@ -161,7 +163,7 @@ function* wing(k,s,L){
   hall(lo,z0,hi,z0+D);yield;hall(lo,z1-D,hi,z1);yield;
   hall(s<0?lo:hi-D,z0+D,s<0?lo+D:hi,z1-D);yield;hall(s<0?hi-D:lo,z0+D,s<0?hi:lo+D,z1-D);yield;
   // a colonnade across the front, between the pavilions
-  if(L<2){const n=13,a=s*76,b=s*170;for(let i=0;i<n;i++){column(k,a+(b-a)*i/(n-1),P,z0-3.2,h-1.6,0.72,L);if(!L&&i%3===2)yield}
+  if(L<2){const n=13,a=s*76,b=s*170;for(let i=0;i<n;i++){column(k,a+(b-a)*i/(n-1),P,z0-3.2,h-1.6,0.72,L);if(i%3===2)yield}
     entablature(k,Math.min(a,b)-1.5,z0-4.6,Math.max(a,b)+1.5,z0,y1-1.6,1.6,L,{out:0.7,dentils:false});
     balustrade(k,[[a,z0-4.2],[b,z0-4.2]],y1,L,{every:(94)/12});
     for(let i=1;i<12;i+=2)statue(k,a+(b-a)*i/12,y1,z0-2.6,0,0.85,L);
@@ -183,7 +185,7 @@ function* feastHall(k,cx,cz,L){
   const r=25,seg=L?L>1?10:24:72;
   marble(k,COL.warm);k.cyl(cx,P,cz,r+5,r+5,0.9,seg);
   marble(k);k.win({bay:5,floor:7.5,kind:2});k.lathe([[r,0.9],[r,15.9]],seg,{x:cx,y:P,z:cz});k.win(null);
-  const n=L?L>1?8:16:32;for(let i=0;i<n;i++){const a=TAU*(i+0.5)/n;column(k,cx+Math.cos(a)*(r+3.4),P+0.9,cz+Math.sin(a)*(r+3.4),13,L>1?1.3:0.8,L);if(!L&&i%4===3)yield}
+  const n=L?L>1?8:16:32;for(let i=0;i<n;i++){const a=TAU*(i+0.5)/n;column(k,cx+Math.cos(a)*(r+3.4),P+0.9,cz+Math.sin(a)*(r+3.4),13,L>1?1.3:0.8,L);if(i%4===3)yield}
   marble(k);k.lathe([[r,13.9],[r+4.6,13.9],[r+4.8,14.6],[r+5.2,15.2],[r+5.2,15.9],[r,16]],seg,{x:cx,y:P,z:cz});
   if(L<2)balustrade(k,circlePath(cx,cz,r+4.6,L?18:36),P+15.9,L,{closed:true,h:1,every:40,balls:false,space:1.1});
   marble(k,COL.warm);k.cyl(cx,P+15.9,cz,r-1,r-1,3,seg,{caps:false});
@@ -224,9 +226,9 @@ function* gardens(k,L,rnd){
   for(let i=0;i<8;i++){const a=TAU*(i+0.5)/8;column(k,Math.cos(a)*5,P,113+Math.sin(a)*5,6,0.4,L)}
   marble(k);k.lathe([[4.2,6],[5.8,6.2],[5.8,7],[4.6,7.1]],L?8:24,{y:P,z:113});dome(k,0,P+7,113,4.8,3.4,L,{ribs:8,lantern:L?0:2,seg:L?10:28});
   yield;
-  for(let i=0;i<26;i++){const x=-190+i*15.2;if(Math.abs(x)>16){cypress(k,x,3,144,5+rnd()*2.5,L);if(!(i%3))statue(k,x+6,3,143,Math.PI,0.9,L)}if(!L&&i%8===7)yield}
+  for(let i=0;i<26;i++){const x=-190+i*15.2;if(Math.abs(x)>16){cypress(k,x,3,144,5+rnd()*2.5,L);if(!(i%3))statue(k,x+6,3,143,Math.PI,0.9,L)}if(i%8===7)yield}
   for(const s of [-1,1])for(let i=0;i<6;i++){const x=s*(46+(i%3)*8),z=68+Math.floor(i/3)*40+rnd()*4;tree(k,x,P,z,2.6+rnd()*1.2,L,i%2?COL.leaf:[0.09,0.13,0.025]);if(!L&&i%2)yield}
-  for(const s of [-1,1])for(let i=0;i<9;i++){const x=s*(78+i*13.5);if(Math.abs(Math.abs(x)-150)>9){tree(k,x,P,108+rnd()*6,2.4+rnd(),L)}if(!L&&i%3===2)yield}
+  for(const s of [-1,1])for(let i=0;i<9;i++){const x=s*(78+i*13.5);if(Math.abs(Math.abs(x)-150)>9){tree(k,x,P,108+rnd()*6,2.4+rnd(),L)}if(i%3===2)yield}
   for(const s of [-1,1])pool(k,s*100-14,130,s*100+14,143,3,L);
 }
 
@@ -281,12 +283,15 @@ function skyline(k,drop){
   k.mat(11,{color:COL.lead});k.lathe([[6,0],[0,10]],6,{x:150,y:61.6,z:112});
 }
 
-export function* palaceSteps({seed=1,lod=0,drop=2.76}={}){
+// section: one of PALACE_SECTIONS (the city builds, culls and levels them apart), or all of it
+export const PALACE_SECTIONS=['base','main','west','east','gardens'];
+export function* palaceSteps({seed=1,lod=0,drop=2.76,section}={}){
   const k=new Kit(),L=lod|0,rnd=mulberry32(seed*977+3);k.mat(2,{seed:(seed*0.137)%1});
-  if(L>=2){skyline(k,drop);return k.build()}
-  for(const part of [podium(k,L),grandStair(k,L),approach(k,L,drop),mainHall(k,L),portico(k,L),centralDome(k,L),wing(k,-1,L),wing(k,1,L),
-    feastHall(k,-133,8,L),council(k,133,8,L),court(k,-1,L,rnd),court(k,1,L,rnd),gardens(k,L,rnd),eyrie(k,150,112,L)]){yield* part;yield}
-  return k.build();
+  if(L>=2){skyline(k,drop);return yield* k.buildSteps()}
+  const all={base:()=>[podium(k,L),grandStair(k,L),approach(k,L,drop)],main:()=>[mainHall(k,L),portico(k,L),centralDome(k,L)],
+    west:()=>[wing(k,-1,L),feastHall(k,-133,8,L),court(k,-1,L,rnd)],east:()=>[wing(k,1,L),council(k,133,8,L),court(k,1,L,rnd),eyrie(k,150,112,L)],gardens:()=>[gardens(k,L,rnd)]};
+  for(const name of section?[section]:PALACE_SECTIONS)for(const part of all[name]()){yield* part;yield}
+  return yield* k.buildSteps();
 }
 export const palace=o=>drain(palaceSteps(o));
 palace.steps=palaceSteps;

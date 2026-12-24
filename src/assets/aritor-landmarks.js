@@ -89,13 +89,13 @@ function* barbitseumSteps(o={}){
         // the attic: a small window between pilasters
         stone(k,COL.stone);k.wall(chord/2,0,-chord/2,0,19.2,22);if(!L){glass(k,0.25);archPanel(k,0,19.8,-0.05,1,1.5,4)}
         if(!L&&i%3===0)statue(k,0,7.2,0.8,0,0.95,L,{plinth:0.2})}
-      k.pop();if(!L&&i%3===2)yield}
+      k.pop();if(i%3===2)yield}
     // attached columns between the bays, in three orders
     for(let i=0;i<N;i++){const a=-Math.PI/2+step*i;if(nearGate(a,0.082))continue;const x=Math.cos(a)*(R+0.12),z=Math.sin(a)*(R+0.12);
       k.push({x,z,yaw:-a-Math.PI/2});
       for(let t=0;t<3;t++){if(!L){k.push({y:t*H});marble(k,COL.warm);k.box(-0.5,0,-0.45,0.5,0.8,0.1,{faces:'nwet'});k.lathe([[0.34,0.8],[0.33,2.8],[0.27,5.1]],8,{arc:[Math.PI,TAU],sides:false});k.lathe([[0.28,5.1],[0.34,5.3],[0.48,5.65]],8,{arc:[Math.PI,TAU],sides:false});k.box(-0.56,5.65,-0.55,0.56,5.95,0.1,{faces:'nwetb'});k.pop()}
           else{marble(k,COL.warm);k.box(-0.3,t*H,-0.35,0.3,t*H+5.9,0,{faces:'nwe'})}}
-      marble(k,COL.warm);k.box(-0.35,19.2,-0.3,0.35,22,0,{faces:'nwe'});k.pop();if(!L&&i%8===7)yield}
+      marble(k,COL.warm);k.box(-0.35,19.2,-0.3,0.35,22,0,{faces:'nwe'});k.pop();if(i%8===7)yield}
   }else{
     stone(k,COL.stone);k.cyl(0,0,0,R,R,22,N,{smooth:false,caps:false});
     k.mat(1,{color:COL.darkstone,ao:0.45});for(let i=0;i<N;i++){const a=step*(i+0.5);k.push({yaw:-a-Math.PI/2});const z=-R*Math.cos(step/2)-0.08,x=R*step*0.3;for(const y of [1,7.4,13.8])k.quad([x,y,z],[-x,y,z],[-x,y+4.2,z],[x,y+4.2,z]);k.pop()}
@@ -129,7 +129,7 @@ function* barbitseumSteps(o={}){
   yield;
   // banners of Kosh from the attic, and flags along the rim
   if(L<2)for(let i=0;i<N;i+=L?6:6){const a=-Math.PI/2+step*(i+3.5);if(nearGate(a,0.13))continue;banner(k,Math.cos(a)*(R+0.85),18.7,Math.sin(a)*(R+0.85),3.2,9+rnd()*0.6,-a-Math.PI/2,COL.blue,COL.yellow,L);
-    flag(k,Math.cos(a)*(R-1),22.4,Math.sin(a)*(R-1),5.6,3.2,COL.blue,COL.yellow,L);if(!L)yield}
+    flag(k,Math.cos(a)*(R-1),22.4,Math.sin(a)*(R-1),5.6,3.2,COL.blue,COL.yellow,L);yield}
   for(const [a,color] of GATES){
     k.push({x:Math.cos(a)*(R-0.6),z:Math.sin(a)*(R-0.6),yaw:-a-Math.PI/2});
     if(L<2)gatePavilion(k,color,L);
@@ -138,7 +138,7 @@ function* barbitseumSteps(o={}){
   // the bench where one waits, beside the chief gate
   if(!L){marble(k,COL.warm);for(const x of [-13,13]){k.box(x-1.8,0.35,-R-1.1,x+1.8,0.52,-R-0.4);for(const s of [-1.4,1.4])k.box(x+s-0.2,0,-R-1,x+s+0.2,0.35,-R-0.5)}}
   watchTower(k,L);
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const barbitseum=maker(barbitseumSteps);
 
@@ -191,12 +191,12 @@ function* librarySteps(o={}){
   // the dome over the open atrium: drum, colonnade, gilded ribs, lantern to 70 m
   marble(k,COL.warm);k.cyl(0,48,0,36,36,2,L>1?12:L?24:64);
   marble(k);k.win({bay:5.4,floor:6.4,kind:2});k.lathe([[29,50],[29,56.4]],L>1?12:L?24:64);k.win(null);
-  if(L<2)for(let i=0,n=L?16:32;i<n;i++){const a=TAU*(i+0.5)/n;column(k,Math.cos(a)*32.6,50,Math.sin(a)*32.6,6.4,0.7,L);if(!L&&i%6===5)yield}
+  if(L<2)for(let i=0,n=L?16:32;i<n;i++){const a=TAU*(i+0.5)/n;column(k,Math.cos(a)*32.6,50,Math.sin(a)*32.6,6.4,0.7,L);if(i%6===5)yield}
   marble(k);k.lathe([[29,56.4],[33.8,56.4],[34.4,57.4],[34.4,58],[28,58.2]],L>1?12:L?24:64);
   yield;
   dome(k,0,58,0,28,9.5,L,{color:COL.lead2,ribs:24,lantern:L<2?6:0,seg:L?L>1?12:32:80});
   if(L>=2){marble(k);k.cyl(0,66,0,4,4,2.5,6,{caps:false});gold(k);k.lathe([[4,0],[0,4]],6,{y:68.5})}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const library=maker(librarySteps);
 
@@ -213,6 +213,7 @@ function* collegeSteps(o={}){
     const n=Math.round(w*2/10.8);for(let i=0;i<=n;i++){const x=-w+0.8+(w*2-1.6)*i/n;if(Math.abs(x)<8)continue;marble(k,COL.warm);k.box(x-0.45,0.5,z0-0.4,x+0.45,H-0.6,z0,{faces:'nwe'});k.box(x-0.4,0.5,d-0.3,x+0.4,H-0.6,d,{faces:'swe'})}
     for(const x of [-w*0.62,-w*0.3,w*0.3,w*0.62]){stone(k,COL.darkstone);k.box(x-0.6,H,1,x+0.6,H+5.4,2.2,{faces:'nswet'});k.box(x-0.75,H+5.4,0.85,x+0.75,H+5.7,2.35)}
   }
+  yield;
   // the entrance bay: taller, with a doorway, columns and a pediment
   marble(k);k.win({bay:3.4,floor:fh,wall:H+1.2,kind:2});k.wall(6.5,-d+0.4,-6.5,-d+0.4,0.5,H+1.2);k.win(null);k.wall(6.5,0,6.5,-d+0.4,0.5,H+1.2);k.wall(-6.5,-d+0.4,-6.5,0,0.5,H+1.2);
   marble(k,COL.warm);molding(k,[[-6.5,-d+0.4],[6.5,-d+0.4]],H+0.6,0.6,0.5,L,false);
@@ -223,7 +224,7 @@ function* collegeSteps(o={}){
   // a bell cote on the ridge of the longer halls
   if(w>35){const y=H+Math.min(4.6,d*0.55)-0.4;marble(k);k.box(-2,y,-1.6,2,y+2,1.6,{faces:'nswet'});for(const [x,z] of [[-1.5,-1.1],[1.5,-1.1],[-1.5,1.1],[1.5,1.1]])column(k,x,y+2,z,2.6,0.2,L);
     k.box(-2.1,y+4.6,-1.7,2.1,y+5,1.7);dome(k,0,y+5,0,1.8,1.8,L,{ribs:8,gilt:true,seg:L?8:20});gold(k);k.sphere(0,y+3.6,0,0.6,0.7,0.6,{seg:8,rings:5});k.cyl(0,y+6.7,0,0.12,0.02,1.4,5)}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const college=maker(collegeSteps);
 
@@ -232,7 +233,7 @@ function* quadSteps(o={}){
   k.mat(15,{color:COL.lawn});deck(k,-w,-d,w,d,0.1);
   marble(k,COL.shade);for(const [a,b,c,e] of [[-3,-d,3,-9],[-3,9,3,d],[-w,-3,-9,3],[9,-3,w,3],[-w,-d,w,-d+3.5],[-w,d-3.5,w,d],[-w,-d+3.5,-w+3.5,-3],[w-3.5,-d+3.5,w,-3],[-w,3,-w+3.5,d-3.5],[w-3.5,3,w,d-3.5]])deck(k,a,b,c,e,0.17);
   k.disc(0,0.18,0,10,L?16:40,{inner:5.4});
-  if(L>=2)return k.build();
+  if(L>=2)return yield* k.buildSteps();
   // the fountain
   marble(k,COL.warm);k.lathe([[5.4,0],[5.5,0.35],[5.8,0.45],[5.8,0.65],[5,0.65],[5,0.2]],L?10:32);
   k.mat(9,{color:[0.02,0.12,0.14]});k.disc(0,0.45,0,5,L?10:32);
@@ -247,7 +248,7 @@ function* quadSteps(o={}){
     for(const [x,z,yaw] of [[sx*4,sz*22,sx*Math.PI/2],[sx*24,sz*4,sz>0?0:Math.PI]]){k.push({x,z,yaw});marble(k);k.box(-1.3,0.34,-0.3,1.3,0.48,0.3);k.box(-1.1,0,-0.25,-0.8,0.34,0.25);k.box(0.8,0,-0.25,1.1,0.34,0.25);if(!L)k.box(-1.3,0.48,0.2,1.3,0.95,0.32);k.pop()}
     lantern(k,sx*8,0,sz*8,2.4,L);
     yield}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const quad=maker(quadSteps);
 
@@ -303,7 +304,7 @@ const schoolSteps=(fixed)=>function*(o={}){
   const [k,L,rnd]=start(o),s=o.seed??1,v=fixed?null:((Math.floor(s)%3)+3)%3;
   school_(k,L,rnd,{w:o.w||60,d:o.d||40,mirror:fixed||v===1?1:-1,fine:true,
     wall:fixed?COL.plaster:[[0.56,0.40,0.26],[0.66,0.60,0.50],[0.46,0.30,0.20]][v],roof:fixed?COL.tile:[COL.tile2,COL.lead,COL.tile][v],banners:fixed?COL.red:[COL.green,COL.purple,COL.black][v]});
-  return k.build();
+  return yield* k.buildSteps();
 };
 export const tega=maker(schoolSteps(true)),school=maker(schoolSteps(false));
 
@@ -325,7 +326,7 @@ function* obosSteps(o={}){
     else k.quad([x-sw/2,y,up*-run/2],[x+sw/2,y,up*-run/2],[x+sw/2,y+fh,up*run/2],[x-sw/2,y+fh,up*run/2]);
     k.box(x1,y+fh-0.14,up*(run/2),w,y+fh,up*d)}
   if(L<2){k.mat(4,{color:COL.timber});for(const z of [-d+0.1,0,d-0.1])k.box(w-0.14,0,z-0.07,w,H,z+0.07)}
-  if(L>=2)return k.build();
+  if(L>=2)return yield* k.buildSteps();
   // the door, an awning, and a balcony with washing
   dark(k,[0.09,0.05,0.025]);archPanel(k,-2,0.35,-d-0.06,1.5,2.6,L?4:8);
   cloth(k,[[[-4,3.1,-d-0.05],[0,3.1,-d-0.05]],[[-4,2.6,-d-1.2],[0,2.6,-d-1.2]]],COL.red,0.08);
@@ -340,7 +341,7 @@ function* obosSteps(o={}){
   stone(k,COL.stone);k.box(1,y,0.5,4.5,y+2.6,d-0.5,{faces:'nswet'});dark(k);archPanel(k,2.7,y,0.45,1,2,6);
   k.mat(4,{color:COL.timber});for(const x of [-w+1.2,-2])k.box(x,y,2,x+0.1,y+2,2.1);k.tube([[-w+1.25,y+1.95,2.05],[-1.95,y+1.95,2.05]],0.012,{seg:3});
   for(const [i,c] of [COL.cream,COL.yellow,COL.cream].entries()){const x=-w+2+i*2.4;cloth(k,[[[x,y+1.93,2.05],[x+1.6,y+1.93,2.05]],[[x,y+0.7,2.1],[x+1.6,y+0.7,2.1]]],c,0.2)}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const oboras=maker(obosSteps);
 
@@ -370,7 +371,7 @@ function* belltowerSteps(o={}){
   if(v===0){k.mat(3,{color:COL.tile});k.hip(-2.3,-2.3,2.3,2.3,26.7,3.2,{over:0.15,ridge:!L});gold(k);k.lathe([[0.3,0],[0.1,0.6],[0.3,0.9],[0,1.7]],L?4:8,{y:29.6})}
   else if(v===1){marble(k);k.cyl(0,26.7,0,2,2,0.8,L?L>1?6:8:16,{smooth:false});dome(k,0,27.5,0,2,2.2,L,{ribs:8,seg:L?L>1?6:12:24});gold(k);k.lathe([[0.3,0],[0.1,0.5],[0.25,0.8],[0,1.5]],L?4:8,{y:29.6})}
   else{marble(k);k.cyl(0,26.7,0,2,2,0.9,8,{smooth:false});k.mat(11,{color:COL.lead});k.cyl(0,27.6,0,2.2,0.12,3.4,8,{smooth:false,caps:false});gold(k);k.sphere(0,31.2,0,0.3,0.3,0.3,{seg:L?5:10,rings:L?3:6})}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const belltower=maker(belltowerSteps);
 
@@ -400,7 +401,7 @@ function* gateSteps(o={}){
   stone(k,COL.stone);k.box(-ix,11.4,-d+1.5,ix,13.4,d-1.5,{faces:'t'});
   marble(k,COL.shade);for(const z of [-d+1.5,d-1.5])molding(k,z<0?[[-ix,z],[ix,z]]:[[ix,z],[-ix,z]],13,0.5,0.4,L,false);
   crenels(k,[[-ix,-d+1.9],[ix,-d+1.9]],13.4,L);crenels(k,[[-ix,d-1.9],[ix,d-1.9]],13.4,L);
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const gate=maker(gateSteps);
 
@@ -416,7 +417,7 @@ function* walltowerSteps(o={}){
     k.mat(3,{color:COL.tile});k.lathe([[r*0.98,0],[0,4.8]],seg,{y:h+2.4});if(!L){k.mat(4,{color:COL.timber});k.disc(0,h+2.42,0,r*0.98,seg,{down:true})}
     gold(k);k.lathe([[0.3,0],[0.1,0.8],[0.3,1.1],[0,2]],L?4:8,{y:h+7})}
   else flag(k,0,h,0,6,3.4,COL.blue,COL.yellow,L);
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const walltower=maker(walltowerSteps);
 
@@ -429,7 +430,7 @@ function* wallSteps(o={}){
   crenels(k,[[len,-d+0.25],[-len,-d+0.25]],h-0.9,L,{h:0.9});
   stone(k);if(L<2)k.box(-len,h-0.9,d-0.3,len,h,d,{faces:'nswet'});else k.box(-len,h-0.9,-d,len,h,d,{faces:'nst'});
   if(!L)for(let x=-len+4;x<len-2;x+=8){stone(k,COL.warm);k.box(x-0.5,1.6,-d-0.45,x+0.5,h-2,-d,{faces:'nwe'});k.quad([x+0.5,h-2,-d-0.45],[x-0.5,h-2,-d-0.45],[x-0.5,h-1.4,-d],[x+0.5,h-1.4,-d]);dark(k);k.box(x+3.9,h-3.4,-d-0.02,x+4.1,h-2.2,-d,{faces:'n'})}
-  return k.build();
+  return yield* k.buildSteps();
 }
 export const wall=maker(wallSteps);
 
