@@ -82,7 +82,7 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   assert.deepEqual(V.spoken.map(s=>s.id),near.map(p=>p.id),'one after another, nearest first');
   assert.equal(new Set(V.spoken.map(s=>s.line)).size,3);
   assert.ok(V.says[0].startsWith('You: "What do you all like to eat?" '),V.says[0]);assert.ok(V.says.slice(1).every(t=>!t.startsWith('You:')));
-  assert.equal(V.spoken[0].who.speaker,'aritor:'+V.spoken[0].id);assert.ok(Number.isFinite(V.spoken[0].who.pos.x));
+  assert.match(V.spoken[0].who.speaker,new RegExp('^aritor:([fm]:)?'+V.spoken[0].id+'$'));assert.ok(Number.isFinite(V.spoken[0].who.pos.x));
   assert.deepEqual(Object.keys(V.data().talk).sort(),['dorit','maren','nan'],'those talked with are saved');
   assert.equal(V.data().talk.maren.log[0].who,'crawler');assert.equal(V.data().gossip.met.maren,1);
   // named: that one only

@@ -231,12 +231,15 @@ export function createNpcTalk(X){
     if(copy)for(const tr of copy.getTracks())tr.stop();
     copy=null;tapped=null;
   }
+  // lets go of the characters' copy of the mic at once, also one still being tapped
+  function micOff(){
+    if(tapped){listener.detach();dropCopy()}
+    people=[];
+  }
   function micTick(){
     const mode=X.voiceMode(),stream=X.VOX.stream,now=performance.now();
-    if(mode==='off'||!stream){
-      if(tapped){listener.detach();dropCopy()}
-      people=[];return;
-    }
+    // nobody to talk to on the title screen, so no copy of the mic is held there
+    if(mode==='off'||!stream||X.state()==='title'){micOff();return}
     listener??=createListener({context:()=>X.audio(),ears,helper,saying,onHeard:heard});
     if(tapped!==stream){
       dropCopy();tapped=stream;
@@ -291,7 +294,7 @@ export function createNpcTalk(X){
       const r=remote.get(n.type);return !!r&&r.n===n&&r.until>performance.now();
     },
     // is there any way to write out what the player says?
-    canListen,
+    canListen,micOff,
     // a new floor, the title, death or a door room: whatever was being said stops
     reset(){maze.cancel();remote.clear();pending=null;talker=null;line='';people=[];lastPeople=[];bought=null},
     roomClosed(){for(const ex of exchanges)ex.cancel();exchanges.clear();regs.clear()},

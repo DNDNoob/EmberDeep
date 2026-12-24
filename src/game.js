@@ -111,7 +111,7 @@ const phoneSettings=document.querySelector('.phone-settings');
 phoneSettings.append(...[...document.querySelectorAll('#pause [data-shared-settings]')].map(row=>row.cloneNode(true)));
 const phoneRoomSettings=document.createElement('div');
 phoneRoomSettings.className='phone-settings';
-phoneRoomSettings.append($('mpPause').querySelector('.voiceSel').closest('.row').cloneNode(true));
+{const row=$('micRow').cloneNode(true);row.removeAttribute('id');phoneRoomSettings.append(row)}
 const phoneHostControls=new Map();
 for(const id of ['hostOpts','brainOpts']){
   const row=$(id).cloneNode(true);row.removeAttribute('id');
@@ -7958,14 +7958,18 @@ $('phoneRing').addEventListener('click',()=>{phone.select('calls');phone.show()}
 let voiceMode=['off','ptt','open'].includes(store.get('voice','off'))?store.get('voice','off'):'off';
 MP.prox=!!store.get('prox',true);MP.mimicOn=!!store.get('mimic',true);
 function mpCfg(){return {k:'cfg',prox:MP.prox,mimic:MP.mimicOn}}
+let voiceAsk=0;
 // turn the microphone on or off for this room
 async function mpVoiceSet(mode){
   voiceMode=mode;store.set('voice',mode);
   document.querySelectorAll('.voiceSel').forEach(el=>el.value=mode);
-  if(mode==='off'){if(VOX.send&&MP.room)MP.room.removeStream(VOX.send);VOX.disable();return}
+  const ask=++voiceAsk;
+  if(mode==='off'){if(VOX.send&&MP.room)MP.room.removeStream(VOX.send);npcTalk.micOff();VOX.disable();return}
   initAudio();
   const had=!!VOX.stream;
-  if(!await VOX.enable(mode)){say('No microphone, or permission was refused',3);document.querySelectorAll('.voiceSel').forEach(el=>el.value='off');voiceMode='off';return}
+  const got=await VOX.enable(mode);
+  if(ask!==voiceAsk)return;   // switched again while the browser was still asking: the later choice stands
+  if(!got){say('No microphone, or permission was refused',3);document.querySelectorAll('.voiceSel').forEach(el=>el.value='off');voiceMode='off';return}
   if(!had&&MP.on&&MP.room)MP.room.addStream(VOX.send);
   if(!npcTalk.canListen()&&!earHintSaid){earHintSaid=true;say((had?'':mode==='ptt'?'Voice on: hold C to talk. ':'Voice on. ')+NO_EARS_HINT,5)}
   else if(!had)say(mode==='ptt'?'Voice on: hold C to talk':'Voice on: your microphone is open',3);

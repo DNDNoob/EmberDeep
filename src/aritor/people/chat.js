@@ -10,6 +10,9 @@ export const REMEMBERED=60,EAR_REACH=3.2;
 const FOOT=0.3048,BODIES=0.3+0.2,LEAVE=4.2,COUNTER=4.9;
 const MOOD={enemy:'frightened',wanted:'nervous',hated:'angry',cold:'cold',watched:'wary',warm:'friendly',dear:'very fond'};
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+// those the book's own words call she or he; anybody else is voiced to match the body they are drawn with
+const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',quill:'f',vessa:'f',wenna:'f',
+  anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
 export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',shut=()=>false,refusal,
   band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5}){
@@ -22,6 +25,13 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
 
   let ex=null,off=null,gone=false,here=null,away=true,line='',words='',shown=true,face=0;
   const engaged=new Map(),warmed=new Set(),before=new Map();   // person -> where they are; who has been warmed this visit; feeling before /notes
+  // each person's voice, settled the first time they are spoken with, so that stopping it always names the same one
+  const voiced=new Map();
+  const speaker=(id,drawn)=>{
+    let s=voiced.get(id);
+    if(!s){const sex=has(TOLD,id)?TOLD[id]:drawn;voiced.set(id,s='aritor:'+(sex?sex+':':'')+id)}
+    return s;
+  };
   const player=()=>({name:cleanName(name()),what:'a visitor from outside the city'});
   const personOf=id=>({...people[id],id});
 
@@ -30,7 +40,7 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     const opts={memory,player,now,rng,
       voiceOf:id=>{const q=engaged.get(id);
         // children have no voice that would suit them: captions only
-        return {speaker:people[id]?.kind==='child'?'':'aritor:'+id,pos:q?{x:q.x,z:q.z}:{x:people[id].x,z:people[id].z}}},
+        return {speaker:people[id]?.kind==='child'?'':speaker(id),pos:q?{x:q.x,z:q.z}:{x:people[id].x,z:people[id].z}}},
       extra:q=>{
         const id=q.id,mine=knownOf(id).slice(-2),rest=web.heardLines(id,3).filter(h=>!mine.some(t=>h.endsWith(t)));
         return {mood:MOOD[band(id)],heard:[...mine,...rest].slice(0,3),nature:web.natureLine(id)};
@@ -61,12 +71,12 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     const r=talk().hear(text,list);
     if(!r.plan.length){words=was;shown=wasShown;return false}
     engaged.clear();
-    for(const {id} of r.plan){const q=list.find(p=>p.id===id);engaged.set(id,{life:q.life,x:q.x,z:q.z})}
+    for(const {id} of r.plan){const q=list.find(p=>p.id===id);engaged.set(id,{life:q.life,x:q.x,z:q.z});speaker(id,q.sex)}
     face=0;
     return true;
   }
   const row=(o,id,dist,facing)=>{const persona=personaOf(id);
-    return {id,name:persona.name,short:persona.short,aliases:persona.aliases,dist,facing,talk:persona.talk,persona,life:o.id,x:o.x,z:o.z}};
+    return {id,name:persona.name,short:persona.short,aliases:persona.aliases,dist,facing,talk:persona.talk,persona,life:o.id,x:o.x,z:o.z,sex:o.sex}};
 
   // the named people within earshot, distances in feet between the two bodies
   function near(){
