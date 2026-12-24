@@ -46,38 +46,42 @@ if girl:
     def scalp_pt(y,z_or_ang,off):
         """a point over the scalp: y behind the eyes, angle from straight up (0) out to the side"""
         a=z_or_ang;c=Vector((0,ey+y,ez+.030));d=Vector((np.sin(a),0,np.cos(a)));q=skB.ray_cast(c+d*.25,-d,.25);return np.array(q[0])+np.array(d)*off if q[0] is not None else None
-    yf=ey+.052
+    ANG=np.array([.02,.25,.45,.65,.85,1.05,1.2,1.35,1.5]);HY={}
+    for sg in(1,-1):                                 # how far back the hairline runs at each angle round the head
+        o=[]
+        for a in ANG:
+            y_=.05
+            for yy in np.arange(-.03,.06,.001):
+                q=scalp_pt(yy,sg*a,0.)
+                if q is not None and field(q[None])[0]>.0005:y_=yy;break
+            o.append(y_)
+        HY[sg]=np.array(o)
     def lock(sg,grp,t,lay,seed):
         """grp front: from the part over the temple, down before the shoulder. back: down behind it. t 0..1 spreads the locks"""
         r_=np.random.default_rng(seed);o=.0085+.0045*lay+r_.uniform(0,.002);j=lambda s_:r_.normal(0,s_)
         if grp=='front':
-            y0=ip(t,[0,1],[.004,.075])+j(.002);path=[scalp_pt(y0+dy,sg*a,o*k) for a,dy,k in((.05,0,.55),(.45,.010+.012*(1-t),.9),(.9,.026+.026*(1-t),1.),(1.3,.044+.034*(1-t),1.))]
+            y0=ip(t,[0,1],[.004,.075])+j(.002);q=min(1,t/.55);q=q*q*(3-2*q);A_=(.03,.22,.45,.70,.95,1.20,1.40)
+            old=np.interp(A_,(.03,.45,.9,1.3),(0,.010+.012*(1-t),.026+.026*(1-t),.044+.034*(1-t)))+y0;hug=np.interp(A_,ANG,HY[sg])+.0015+.0010*lay+np.array([.0,.0005,.001,.0015,.003,.006,.010]);path=[scalp_pt(h_*(1-q)+o_*q,sg*a,o*k) for a,h_,o_,k in zip(A_,hug,old,(.45,.50+.2*q,.55+.3*q,.62+.38*q,.75+.25*q,.9+.1*q,1.))]
             path=[q for q in path if q is not None];x1=.080+.010*lay*.5;q=1-t             # q 1: the lock nearest the face
-            path+=[np.array([sg*(x1+j(.002)),ey+.060-.014*q+.020*t+j(.002),ez-.022]),np.array([sg*(.083+.004*t+j(.003)),ey+.055-.020*q+.022*t,ez-.075]),np.array([sg*(.080+.026*t+j(.004)),ey+.040-.030*q+.018*t,ez-.130]),
+            q=1-t;x1=.069+.014*t+.0045*lay
+            path+=[np.array([sg*(x1+j(.0015)),ey+.046-.027*q+.036*t+j(.002),ez-.022]),np.array([sg*(.068+.020*t+j(.003)),ey+.040-.036*q+.034*t,ez-.075]),np.array([sg*(.073+.033*t+j(.004)),ey+.038-.032*q+.018*t,ez-.130]),
                    np.array([sg*(.078+.040*t+j(.004)),-.095+.012*t,ez-.185]),np.array([sg*(.076+.046*t+j(.005)),-.140+.022*t,ez-.260]),np.array([sg*(.076+.046*t+j(.007)),-.160+.026*t,ez-.340])]
             end=ez-.405-.030*(1-abs(2*t-1))+j(.018);path.append(np.array([sg*(.074+.044*t+j(.009)),-.158+.026*t,end]))
         else:
             y0=ip(t,[0,1],[.070,.128])+j(.002);amax=ip(t,[0,1],[1.45,.75]);path=[scalp_pt(min(y0+dy,.150),sg*a,o*k) for a,dy,k in((.05,0,.55),(amax*.40,.008,.9),(amax*.72,.018,1.),(amax,.028,1.))]
             path=[q for q in path if q is not None];X=.092*(1-t)**.75+.004;Yb=ey+.115+.060*np.sqrt(max(0,1-(X/.10)**2))
             path+=[np.array([sg*(X*.93+j(.002)),Yb+.002,ez-.040]),np.array([sg*(X*.95+j(.003)),Yb-.006,ez-.100]),np.array([sg*(X*1.05+j(.004)),max(Yb-.015,.060),ez-.170]),np.array([sg*(X*1.18+j(.005)),.082,ez-.260]),np.array([sg*(X*1.22+j(.007)),.078,ez-.360]),np.array([sg*(X*1.20+j(.010)),.070,ez-.445-.035*t+j(.018)])]
-        path=np.array(path);cl=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))];n=17;P=CubicSpline(cl,path)(np.linspace(0,1,n)**.96*cl[-1])
-        P=clear(P,np.r_[np.full(1,.002),np.full(n-1,o)]);wv=r_.uniform(0,6);tt=np.linspace(0,1,n);O=outward(P);S_=nz(np.cross(np.gradient(P,axis=0),O));P=P+S_*(np.sin(tt*9+wv)*.0035*tt)[:,None]+O*(np.sin(tt*7+wv*2)*.0025*tt)[:,None]
-        wd=[.032,.023,.013][lay]*r_.uniform(.85,1.15)*ip(tt,[0,.08,.3,.8,1],[.95,.95,1,1,.72]);return ribbon_card(P,O,wd,r_.integers(0,4),uoff=0)
+        path=np.array(path);cl=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))];n=20;P=CubicSpline(cl,path)(np.linspace(0,1,n)**.96*cl[-1])
+        P=clear(P,np.r_[np.full(1,.002),np.full(n-1,o)]);wv=r_.uniform(0,6);tt=np.linspace(0,1,n);O=outward(P)
+        if grp=='front':                             # beside the face the locks turn to the front, so they hang over the temples and ears
+            O=nz(O+np.array([0,-1.,0])*(1.1*np.interp(P[:,2],[ez-.26,ez-.15,ez-.0,ez+.03],[0,1,1,0])*(1-.6*t))[:,None])
+        S_=nz(np.cross(np.gradient(P,axis=0),O));P=P+S_*(np.sin(tt*9+wv)*.0035*tt)[:,None]+O*(np.sin(tt*7+wv*2)*.0025*tt)[:,None]
+        wd=[.032,.023,.013][lay]*r_.uniform(.85,1.15)*ip(tt,[0,.08,.3,.8,1],[.95,.95,1,1,.72])*(.62+.38*min(1,t/.4) if grp=='front' else 1);return ribbon_card(P,O,wd,r_.integers(0,4),uoff=0)
     k=0
-    for lay,nf,nb in((0,15,15),(1,17,17),(2,14,12)):
+    for lay,nf,nb in((0,24,15),(1,24,17),(2,16,12)):
         for sg in(1,-1):
             for grp,m in(('front',nf),('back',nb)):
                 for i in range(m):cards.append(lock(sg,grp,(i+rng.uniform(.2,.8))/m,lay,900+k));k+=1
-    # the hair along the forehead and temples, combed back from the hairline
-    for sg in(1,-1):
-        for i in range(42):
-            r_=np.random.default_rng(500+i+100*(sg>0));a0=.04+1.30*(i+r_.uniform(.2,.8))/42;y_=None
-            for yy in np.arange(-.03,.07,.002):
-                q=scalp_pt(yy,sg*a0,0.)
-                if q is not None and field(q[None])[0]>.0015:y_=yy;break
-            if y_ is None:continue
-            path=[scalp_pt(y_+dy+.0,sg*min(a0+da*(1.15-.5*a0),1.45),o_) for dy,da,o_ in((-.001,0,.0008),(.010,.03,.0062),(.026,.13,.0125),(.046,.30,.0150),(.066,.48,.0150),(.085,.66,.0120))];path=np.array([q for q in path if q is not None])
-            cl=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))];tt=np.linspace(0,1,10);P=CubicSpline(cl,path)(tt*cl[-1]);O=np.array([nz(q-np.array([0,ey+.085,ez])) for q in P]);cards.append(ribbon_card(P,O,.0105*r_.uniform(.8,1.3)*ip(tt,[0,.15,.8,1],[.55,.9,1,.6]),r_.integers(0,4)))
     # the two side strands, twisted and drawn back over the rest to the back of the head
     tw=[]
     for sg in(1,-1):
@@ -118,10 +122,10 @@ else:w=W1(len(v),'head')
 putc('Hair',v,f,u_,w,'hair',np.ones(len(v)));OUT['Hair']['N']=nrm;OUT['Hair']['card']=np.repeat(np.arange(len(cards)),[len(c[0]) for c in cards])
 if girl:
     # the circlet: two fine gold strands and a small knot, resting on the hair and across the brow
-    aB=bvh(np.concatenate([gp,CV]),np.concatenate([skF[~earM[skF].any(1)],F+len(gp)]));NA=90;th=np.linspace(0,2*np.pi,NA,endpoint=False);f_=np.cos(th);zc=ez+.049+.006*(f_-1)*-1*0+np.where(f_<0,-.004*f_,0);C0=[]
+    aB=bvh(np.concatenate([gp,CV]),np.concatenate([skF[~earM[skF].any(1)],F+len(gp)]));NA=90;th=np.linspace(0,2*np.pi,NA,endpoint=False);f_=np.cos(th);zc=ez+.063+.006*(f_-1)*-1*0+np.where(f_<0,.010*f_,0);C0=[]
     hv=OUT['Hair']['V'];hv=hv[hv[:,2]>ez+.01];ha=np.arctan2(hv[:,0],-(hv[:,1]-ey-.083));hr=np.hypot(hv[:,0],hv[:,1]-ey-.083)
     for a,z_ in zip(th,zc):
-        d=Vector((np.sin(a),-np.cos(a),0));q=aB.ray_cast(Vector((0,ey+.083,z_))+d*.3,-d,.3);R_=np.hypot(q[0][0],q[0][1]-ey-.083);m=(np.abs((ha-a+np.pi)%(2*np.pi)-np.pi)<.05)&(np.abs(hv[:,2]-z_)<.007);R_=max(R_+.0015,np.percentile(hr[m],70)+.001 if m.sum()>2 else 0);C0.append(R_)
+        d=Vector((np.sin(a),-np.cos(a),0));q=aB.ray_cast(Vector((0,ey+.083,z_))+d*.3,-d,.3);R_=np.hypot(q[0][0],q[0][1]-ey-.083);m=(np.abs((ha-a+np.pi)%(2*np.pi)-np.pi)<.05)&(np.abs(hv[:,2]-z_)<.010);R_=max(R_+.0015,np.percentile(hr[m],96)+.0022 if m.sum()>2 else 0);C0.append(R_)
     C0=np.array(C0)
     for _ in range(3):C0=np.maximum(C0,.5*C0+.25*(np.roll(C0,1)+np.roll(C0,-1)))
     for _ in range(5):C0=.5*C0+.25*(np.roll(C0,1)+np.roll(C0,-1))
@@ -130,7 +134,7 @@ if girl:
         s_=np.sin(th*11+m*np.pi);tw.append(tube_(C1+np.array([0,0,1])*(s_*.0021)[:,None]+O*(.0016+.0008*np.cos(th*11+m*np.pi))[:,None],.00125,6,close=True))
     k0=C1[0]+[0,-.0030,0];tw+=[torus(k0+[sx*.0034,0,sz],np.array([0,1.,0]),np.array([0,0,1.]),.0032,.0011,12,5) for sx,sz in((1,0),(-1,0))]+[torus(k0+[0,-.0004,-.0046],np.array([0,1.,0]),np.array([0,0,1.]),.0026,.0011,12,5)]
     v,f,u_=merge(tw);putc('Circlet',v,f,u_,W1(len(v),'head'),'gold',np.ones(len(v)))
-LS=(.0074,.0030) if girl else (.0056,.0022)
+LS=(.0062,.0030) if girl else (.0056,.0022)
 reuse.run('s4h_hair.py',globals(),[("Ln=(.0058 if TEB else .0082)*prof","Ln=%r*prof"%LS[0]),("Ln=.0040*prof","Ln=%r*prof"%LS[1])],start='# ---- lashes:')
 # upper lashes only: at this size the lower ones read as dots
 o=OUT['Lashes'];up_=o['UV'][:,:,1].max(1)<=.5;o['F'],o['UV']=o['F'][up_],o['UV'][up_];pickle.dump({k:OUT[k] for k in OUT},open('w/s4h.pkl','wb'))

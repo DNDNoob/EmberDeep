@@ -6,7 +6,7 @@ ME=os.environ.get('NPC','carter')
 # the bodies' own proportions only: the faces are Google's (faces.py)
 KOSH=dict(african=.0,asian=.45,caucasian=.55);DARK=dict(african=.55,asian=.05,caucasian=.40)
 # smile and young: read by ../ari's stages
-BASE=dict(gnm={},young=dict(eyes=0,short=0,jaw=0,nose=0,tip=0,mouth=0,lips=0,cheek=0,brow=0),smile=.05,freckles=.0,iris=(.060,.026,.010),iris_glow=(.050,.024,.008),age=0.,wide=1.)
+BASE=dict(gnm={},young=dict(eyes=0,short=0,jaw=0,nose=0,tip=0,mouth=0,lips=0,cheek=0,brow=0,soft=0,slim=0,narrow=0,ears=0),smile=.05,freckles=.0,iris=(.060,.026,.010),iris_glow=(.050,.024,.008),age=0.,wide=1.)
 PALE=0xcacaca
 PEOPLE=dict(
   # a Koshan carter: linen shirt under a leather jerkin, leather trousers, boots. Black hair combed back, a short beard
