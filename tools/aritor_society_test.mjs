@@ -60,6 +60,13 @@ function keeper(skip=0){
   console.log('  talk ok:',heard.slice(0,3).join(' / ').slice(0,200));
   V.end();
 }
+/* ---- and the priest by the Public Square ---- */
+{
+  const p=spots.find(p=>p.seat==='priest');assert.ok(p,'a seat for the priest');const V=visit(),[x,z]=toWorld(p,0,-1.4);show(x,z);
+  const o=life.near(p.x,p.z,3).find(q=>q.id===idAt(p));assert.ok(o,'the priest is there');assert.equal(o.kind,'priest');
+  const me=at(x,z,o),q=V.S.talkable(me);assert.equal(q?.o.person,'priest');const said=V.press(me);
+  assert.ok(said.includes(book.people.priest.name.split(' ')[0]),said);console.log('  priest ok:',said);V.end();
+}
 /* ---- the hated get nothing ---- */
 {
   const k=keeper(),V=visit();for(let i=0;i<6;i++)V.S.deed({kind:'kill',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
