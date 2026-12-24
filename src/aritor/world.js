@@ -262,7 +262,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // the sun's disk: a great red one by the water, white-gold high up
     const sc=(mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),cur.disk).multiplyScalar((1-cur.ecl)*(1-cur.lowSun)/3500);
     sky.look(cur.sun,disk,moonShow.set(0,0,0),0);
-    U.uLampK.value=cur.lamp*0.3;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
+    U.uLampK.value=cur.lamp*0.85;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
     U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
     Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});
     const pf=post.passes.pF.u;pf.uCool.value.copy(cur.cool);pf.uWarm.value.copy(cur.warm);pf.uSat.value=cur.sat;post.passes.pE.u.uKeyHi.value=cur.expHi;
@@ -290,7 +290,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   W.lampsFrom(plan.lanterns);
   const near=[];
   const lampsAt=eye=>{if(lampTick--%8)return;near.length=0;let worst=Infinity;
-    for(const l of lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
+    const extra=W.extraLamps;
+    for(const l of extra?.length?lamps.concat(extra):lamps){const d=(l[0]-eye.x)**2+(l[1]-eye.y)**2+(l[2]-eye.z)**2;if(near.length<LAMPS||d<worst){near.push([d,l]);near.sort((a,b)=>a[0]-b[0]);if(near.length>LAMPS)near.pop();worst=near[near.length-1][0]}}
     for(let i=0;i<LAMPS;i++){const n=near[i],v=U.uLamp.value[i];if(n)v.set(n[1][0],n[1][1],n[1][2],4.5*n[1][3]);else v.set(0,-999,0,0)}};
   U.uLampCol.value.set(...PALETTE.lamplight);
 

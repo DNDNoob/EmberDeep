@@ -2,6 +2,7 @@
 // ship / barge / fishingBoat / patrolBoat({seed,lod,harness}) -> BufferGeometry. harness rigs the bow for a basodor swimming beneath.
 // isleParts({r,seed,crop,lod}) -> {base, trees, plants} (y 0 = the lake; trees and plants are placements for instancing trestocur() and
 // ordus()); isle(...) is the same all merged.
+import {strew} from './aritor-gardens.js';
 import {Kit,MAT} from './aritor-kit.js';
 import {TAU,clamp,lerp} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
@@ -152,7 +153,9 @@ export function trestocur({seed=1,lod=0}={}){
     if(!lod){const c=Math.cos(a0),s=Math.sin(a0);k.tube([[c*0.8,0.5,s*0.8],[c*1.7,0.25,s*1.7+0.2],[c*2.7,-0.3,s*2.7]],t=>0.2*(1-t)+0.05,{seg:4})}}
   if(lod>1){k.mat(LEAVES,{color:[0.05,0.11,0.025],seed:r()});k.sphere(0,H*0.75,0,2.6,1.9,2.6,{seg:5,rings:3});return k.build()}
   const crown=[[0,H,0,2.1],[1.6,H*0.82,0.5,1.4],[-1.5,H*0.86,-0.4,1.5],[0.2,H*0.8,-1.7,1.25],[-0.3,H*0.84,1.6,1.35],[0.4,H*1.18,0.2,1.3]];
-  crown.forEach(([x,y,z,s],i)=>{k.mat(LEAVES,{color:tint([0.05,0.115,0.025],0.8+r()*0.5),y:0.05,seed:r()});k.sphere(x,y,z,s,s*0.62,s,{seg:lod?6:9,rings:lod?4:6,noise:lumpy(i*3+seed)})});
+  // near: leaves one by one over a small dark heart; farther: lumps
+  crown.forEach(([x,y,z,s],i)=>{const col=tint([0.05,0.115,0.025],0.8+r()*0.5),q=lod?1:0.55;k.mat(LEAVES,{color:col.map(v=>v*(lod?1:0.6)),y:0.05,seed:r()});k.sphere(x,y,z,s*q,s*0.62*q,s*q,{seg:lod?6:7,rings:lod?4:5,noise:lumpy(i*3+seed)});
+    if(!lod)strew(k,r,[x,y,z],s,s*0.66,Math.round(s*90),0.2,[col,tint(col,1.45),tint(col,0.75)],LEAVES,{wind:0.05})});
   return k.build();
 }
 const FRUIT=[[0.16,0.34,0.03],[0.95,0.36,0.015],[0.26,0.035,0.24]];

@@ -10,15 +10,17 @@
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
 import {createStream,frameBudget} from './stream.js';
-import {toWorld} from './plan.js';
+import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
+import {DISTRICT_LOOK,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
-import {ARITEA_COURT} from '../assets/aritor-palace.js';
+import {createGroves} from './trees.js';
+import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
-import {mulberry32} from '../lib/rng.js';
+import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
 
 const KEYS=['position','normal','uv','color','mt','fc'],STEP=14000;   // vertices touched between two yields
@@ -145,7 +147,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
     const g=yield*place(yield*A.mosaicSteps({lod,r:p.r}),p,0),a=g.attributes.position,lift=[0.05,0.09,0.3][lod];for(let i=0;i<a.count;i++){a.setY(i,a.getY(i)+P.heightAt(a.getX(i),a.getZ(i))+lift);if(i%12000===11999)yield}return g},{d0:170,d1:900,shadow:false});
-  family(places('square'),1,function*(p,lod){return world(A.square({seed:3,lod}),p)},{d0:200,d1:800});
+  family(places('square'),1,function*(p,lod){return world(A.square({seed:3,lod,trees:false}),p)},{d0:200,d1:800});
   // ---- bridges ----
   family(places('bridge'),420,function*(p,lod){
     const low=Math.min(P.heightAt(p.x,p.z),p.y0,p.y1);
@@ -188,7 +190,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
 
   /* ---------- the palace gardens (P.garden, from gardens.js by way of the plan) ---------- */
   const garden=P.garden||[],dm=v=>Math.round((v||0)*10)/10;
-  const GROWS={froughter:[G.froughter,2],tree:[G.broadleaf,1],cypress:[G.cypress,1]};
+  const GROWS={froughter:'froughter',tree:'broad',cypress:'cypress'};
   // one template for every shape that is asked for
   const piece=(p,lod)=>{
     const w=dm(p.w),d=dm(p.d),key=(k,make)=>tpl(`g.${p.kind}.${k}.${lod}`,()=>make(lod));
@@ -218,39 +220,43 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
     *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low)objs.push(caster(own(low)))}return objs}});
-  // the trees are instances, sorted into three levels by how near they stand: one mesh to a shape and level
-  const groves=[];
+  // the trees, flowers and vines are leaves and blossom (trees.js): all gathered here, instanced there
+  const planting=[],courtLamps=[];
   {
-    const m=new THREE.Matrix4(),q=new THREE.Quaternion(),p3=new THREE.Vector3(),s3=new THREE.Vector3(),up=new THREE.Vector3(0,1,0);
-    for(const [kind,[make,n]] of Object.entries(GROWS)){
-      const list=garden.filter(p=>p.kind===kind);if(!list.length)continue;
-      const shapes=Array.from({length:n},(_,v)=>list.filter(p=>p.seed%n===v));
-      const at=p=>{const s=p.r||1;return m.compose(p3.set(p.x,p.y-0.05,p.z),q.setFromAxisAngle(up,p.yaw),s3.setScalar(s)).toArray(new Float32Array(16))};
-      groves.push({kind,make,n,list:list.map(p=>({x:p.x,y:p.y,z:p.z,v:p.seed%n,m:at(p)})),cap:shapes.map(a=>a.length),bands:[]});
+    for(const p of garden)if(GROWS[p.kind])planting.push({kind:GROWS[p.kind],x:p.x,y:p.y-0.05,z:p.z,yaw:p.yaw,s:p.r||1,v:p.seed});
+    const benches=garden.filter(p=>p.kind==='bench');
+    // a bed: plants close set in drifts of one color and kind, the soil showing between
+    const bedPlants=(at,y,yaw,w,d,seed)=>{
+      const r=mulberry32(seed*31+5),nx=Math.max(1,Math.round((w-0.3)/0.36)),nz=Math.max(1,Math.round((d-0.3)/0.36));
+      for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){if(r()<0.06)continue;
+        const a=-w/2+0.15+(i+0.5+(r()-0.5)*0.8)*(w-0.3)/nx,b=-d/2+0.15+(j+0.5+(r()-0.5)*0.8)*(d-0.3)/nz,[x,z]=at(a,b),f=G.drift(a,b,seed);
+        if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<1.15))continue;
+        planting.push({kind:f.spike?'spike':'daisy',x,y,z,yaw:r()*TAU,s:f.size*(0.8+r()*0.45),v:r()<0.07?0:f.color})}};
+    for(const [n,p] of garden.entries())if(p.kind==='flowerbed')bedPlants((a,b)=>toWorld(p,a,b),footing(p)+0.13,p.yaw,p.w,p.d,p.seed%6+n%3*6);
+    // tomalt vine over a wall face: panels side by side, leaving the padayipm's hole clear
+    const vines=(at,y,yaw,w,o={})=>{const n=Math.max(1,Math.round(w/1.8));
+      for(let i=0;i<n;i++){const a=-w/2+(i+0.5)*w/n;if(o.hole&&Math.abs(a)<1.2)continue;const [x,z]=at(a);planting.push({kind:'vine',x,y,z,yaw,s:(o.s||1)*(0.85+hash2(i,n)*0.25),v:i})}};
+    for(const p of garden)if(p.kind==='tomaltwall')for(const s of [-1,1])vines(a=>toWorld(p,a,s*0.23),p.y,p.yaw+(s<0?0:Math.PI),p.w,{hole:p.seed===1});
+    for(const p of places('palace')){
+      const C=ARITEA_COURT,at=(x,z)=>toWorld(p,x,z),[tx,tz]=C.tree,y=p.y+C.y;
+      for(const [x,z,s,yaw] of [[tx,tz,1.65,0.7],[170,48.6,0.66,2.1],[148,71,0.72,4]]){const [X,Z]=at(x,z);planting.push({kind:'froughter',x:X,y:y+0.08,z:Z,yaw:p.yaw+yaw,s,v:s>1?0:1})}
+      for(const [x,z,w,d,c] of COURT_BEDS)bedPlants((a,b)=>at(x+a,z+b),y+0.2,p.yaw,w,d,c);
+      const mz=(C.z0+C.z1)/2,len=C.z1-C.z0;
+      vines(a=>at(C.x0+0.58,mz+a),y,p.yaw-Math.PI/2,len,{hole:true});
+      vines(a=>at(C.x0+0.04,mz+a),y+3.3,p.yaw-Math.PI/2,len-2,{s:0.8});
+      const S=SANCTUARY,m=(S.z0+S.z1)/2;
+      for(const [a,b] of [[S.z0+0.5,m-3.4],[m+3.4,S.z1-0.5]])for(let h=0;h<4;h++)vines(q=>at(S.x0-0.06,(a+b)/2+q),p.y+h*3.4,p.yaw+Math.PI/2,(b-a)*(1-h*0.16),{s:1.1});
+      for(const [x,z] of COURT_LAMPS){const [X,Z]=at(x,z);courtLamps.push([X,y+2.45,Z,1.5])}
+      // one hangs over the well, and lights the boughs
+      const [X,Z]=at(159,59);courtLamps.push([X,y+3.4,Z,2]);
     }
   }
-  function*plantGroves(){
-    for(const g of groves)for(let lod=0;lod<3;lod++)for(let v=0;v<(lod<2?g.n:1);v++){
-      const count=lod<2?Math.max(1,g.cap[v]):g.list.length,shape=l=>tpl(`g.${g.kind}.${v}.${l}`,()=>g.make({seed:v+1,lod:l}));
-      const o=mesh(shape(lod),lod===0,{count,cull:false});o.geo=null;
-      // the near ones throw the middle level's shadow
-      if(o.shadow){o.shadow.geometry=shape(1);o.shadow.frustumCulled=false}
-      vis(o,false);(g.bands[lod]??=[])[v]=o;yield}
-  }
-  const lastTrees=new THREE.Vector3(1e9,0,0);
-  function fillGroves(eye){
-    if(lastTrees.distanceTo(eye)<6)return;lastTrees.copy(eye);
-    for(const g of groves){
-      const n=g.bands.map(b=>b.map(()=>0));
-      for(const t of g.list){const d=Math.hypot(t.x-eye.x,t.y-eye.y,t.z-eye.z),l=d<30*detail?0:d<95*detail?1:2,v=l<2?t.v:0,o=g.bands[l][v],i=n[l][v]++;
-        o.main.instanceMatrix.array.set(t.m,i*16);o.shadow?.instanceMatrix.array.set(t.m,i*16)}
-      g.bands.forEach((b,l)=>b.forEach((o,v)=>{vis(o,n[l][v]>0);for(const x of [o.main,o.shadow])if(x){x.count=n[l][v];x.instanceMatrix.needsUpdate=true}}));
-    }
-  }
+  const groves=createGroves({materials,quality,list:planting});
+  group.add(groves.group);shadowGroup.add(groves.shadowGroup);
   // the froughter seeds, sailing up out of the blossom into the sky
   function seeds(){
     const pos=[],dat=[],r=mulberry32(517);
-    for(const t of groves.find(g=>g.kind==='froughter')?.list||[])for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
+    for(const t of planting.filter(t=>t.kind==='froughter'&&t.s<=1.3))for(let i=0;i<14;i++){const a=r()*TAU,q=Math.sqrt(r())*4;
       pos.push(t.x+Math.cos(a)*q,t.y+1.8+r()*3,t.z+Math.sin(a)*q);dat.push(0.018+r()*0.02,r(),r()*TAU)}
     for(const p of places('palace'))for(let i=0;i<40;i++){const a=r()*TAU,q=Math.sqrt(r())*5,[x,z]=toWorld(p,ARITEA_COURT.tree[0]+Math.cos(a)*q,ARITEA_COURT.tree[1]+Math.sin(a)*q);
       pos.push(x,p.y+ARITEA_COURT.y+2.4+r()*4,z);dat.push(0.018+r()*0.02,r(),r()*TAU)}
@@ -357,25 +363,37 @@ void main(){vec4 v=viewMatrix*vec4(position,1.0);float d=length(v.xyz);gl_Positi
     for(const p of [...water.filter(p=>p.kind==='fountain'),...places('spring')]){
       for(let i=0;i<26;i++){const a=r()*TAU,q=r()*6;put(p.x+Math.cos(a)*q,p.y+0.4+r()*0.6,p.z+Math.sin(a)*q,(r()-0.3)*7,0.3+r()*0.5,(r()-0.3)*7,2.5+r()*4,0.04+r()*0.05,1)}
       if(p.kind==='fountain')for(let i=0;i<40;i++){const a=r()*TAU;put(p.x,p.y+4.2,p.z,Math.cos(a)*r()*1.7,0.4+r()*1.4,Math.sin(a)*r()*1.7,0.07+r()*0.16,0.5+r()*0.5,2)}}
+    // smoke from the smiths' chimneys and forges
+    {const smoke=(x,y,z,n)=>{for(let i=0;i<n;i++)put(x+(r()-0.5)*0.2,y,z+(r()-0.5)*0.2,0.6+r()*0.5,4+r()*2,0.3+r()*0.4,0.7+r()*0.6,0.09+r()*0.03,3)};
+      for(const p of places('townmark'))if(p.mark==='forge'){const [x,z]=toWorld(p,1.6,0.6);smoke(x,p.y+6.5,z,12)}
+      const L_=P.lots,smith=KIND_NAMES.indexOf('smith');
+      for(let i=0;i<L_.length;i+=LOT){const style=L_[i+7],w=L_[i+3],d=L_[i+4],seed=L_[i+8];if(L_[i+9]!==smith||(seed*53.3)%1>(style===7?0.8:0.3)||(L_[i+11]&FLAG.flat))continue;
+        const turn=d>w,u=0.24*(turn?d:w),v=0.14*(turn?w:d),o={x:L_[i],z:L_[i+1],yaw:L_[i+5]},[x,z]=toWorld(o,turn?v:u,turn?-u:v);smoke(x,L_[i+2]+L_[i+6]*3.3+roofHeight(w,d)*0.8+0.6,z,7)}}
     const g=new THREE.BufferGeometry(),F=(a,n)=>new THREE.Float32BufferAttribute(a,n);g.setAttribute('position',F(base,3));g.setAttribute('vel',F(vel,3));g.setAttribute('dat',F(dat,4));
-    points(g,`uniform float uTime,uPx,uMist,uGush,uTide;in vec3 vel;in vec4 dat;out float vA;
+    points(g,`uniform float uTime,uPx,uMist,uGush,uTide;in vec3 vel;in vec4 dat;out float vA,vS;
 void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;float a=sin(t*3.14159);
-  if(kind<0.5){p.y+=-6.0*t*t+uTide;a*=0.34;}else if(kind<1.5){a*=uMist*0.16;}else{p.y-=3.6*t*t;a*=uGush*0.7;}
+  if(kind<0.5){p.y+=-6.0*t*t+uTide;a*=0.34;}else if(kind<1.5){a*=uMist*0.16;}else if(kind>2.5){p.x+=t*t*3.0;p.z+=t*t*1.2;a*=0.2*(1.0-t*0.6);}else{p.y-=3.6*t*t;a*=uGush*0.7;}
   vec4 v=viewMatrix*vec4(p,1.0);gl_Position=projectionMatrix*v;float s=projectionMatrix[1][1]*uPx*dat.x*(0.6+0.8*t)/max(-v.z,0.5);
-  gl_PointSize=min(s,140.0);vA=a*smoothstep(1.0,6.0,-v.z)*min(1.0,s);if(vA<0.004)gl_Position=vec4(2.0,2.0,2.0,1.0);}`,
-`uniform vec3 uAir;in float vA;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir,vA*(1.0-r*r));}`,{transparent:true,depthWrite:false});
+  if(kind>2.5)s*=0.45+1.3*t;vS=kind>2.5?0.38:1.0;gl_PointSize=min(s,140.0);vA=a*smoothstep(1.0,6.0,-v.z)*min(1.0,s);if(vA<0.004)gl_Position=vec4(2.0,2.0,2.0,1.0);}`,
+`uniform vec3 uAir;in float vA,vS;void main(){float r=length(gl_PointCoord-0.5)*2.0;if(r>1.0)discard;o=vec4(uAir*vS,vA*(1.0-r*r));}`,{transparent:true,depthWrite:false});
   }
 
   /* ---------- the things lying about in a near chunk ---------- */
-  const skip=new Set(['well','fountain']);
+  const skip=new Set(['well','fountain','spot']);
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
-    case 'stall':return ['stall'+s%5,()=>A.stall({seed:s%5})];case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
+    case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
+    case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];
+    case 'curio':return ['curio.'+p.curio,()=>A.curio({kind:p.curio,seed:5})];
+    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1,trees:false})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
+    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
     case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
-    case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
+    case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
+    case 'flock':return ['flock'+s%3,()=>A.flock({seed:s%3})];case 'figure':return ['figure'+s%3,()=>G.statue({seed:s%3,lod:0})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
     default:return null}};
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
   function*propsFor(chunk){
-    const parts=[],temp=[];
+    const parts=[],temp=[],covers=[];
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
       if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
@@ -383,16 +401,20 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(...k);yield}
         const g=shared.get(k[0]),slip=p.kind==='boat';parts.push([g,p.x,p.y+(slip?0.45:0),p.z,p.yaw]);
         // market goods stand beside every third stall
-        if(p.kind==='stall'&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
+        if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),x0_(p),p.y,p.z,p.yaw])}
+        if(p.kind==='stall'&&!p.trade&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
       }
     }
-    const g=yield*merge(parts);for(const q of temp)q.dispose();return g;
+    const g=yield*merge(parts);for(const q of temp)q.dispose();
+    if(g&&covers.length)g.userData.night=own(yield*merge(covers));
+    return g;
   }
-  const chunks=new Map();
+  const chunks=new Map();let dark=false;const x0_=p=>p.x;
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);stats.chunks=chunks.size},
-    hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
-    dispose:g=>g&&free(g),setLevel:()=>{}};
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
+      if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
+    hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
+    dispose:g=>{if(g){free(g.userData.night);free(g)}},setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
 
   /* ---------- boats ---------- */
@@ -494,7 +516,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     yield*sky.build();
     const s=streamGeometry();if(s)mesh(own(s),false);yield;
     yield*doors();yield;spray();seeds();yield;
-    yield*plantGroves();
+    yield*groves.build();groves.done();
     // the great buildings' middle level is made before anyone asks
     for(const it of items)if(it.early){const objs=yield*it.make(1);for(const o of objs)vis(o,false);it.built[1]=objs;stats.built++;yield}
     for(let k=0;k<5;k++)for(const lod of [2,1]){boatGeo(k,lod,false);yield}
@@ -511,15 +533,16 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     if(W&&!lamped&&W.lampsFrom){lamped=true;
       // the real lamps hang where the lantern glass is, not at its foot
       const L=[];for(let i=0;i<nL;i++){const o=i*4,yaw=lanterns[o+3];L.push([lanterns[o]-Math.sin(yaw)*A.LANTERN.arm,lanterns[o+1]+A.LANTERN.y,lanterns[o+2]-Math.cos(yaw)*A.LANTERN.arm])}
-      W.lampsFrom(L)}
+      W.lampsFrom(L.concat(courtLamps))}
     const st=W?.state||W||{},night=W?.night??st.night??0,shade=st.shade??0,gush=st.gush??0,mist=st.mist??0,tide=W?.tide??st.tide??0;
     const k=1-Math.exp(-(dt||0)*1.5),ease=(u,v)=>{u.value+=(v-u.value)*(dt>0.5?1:k)};
     ease(materials.U.uShutter,shade);ease(uni.uGush,0.2+0.8*gush);ease(uni.uMist,mist);ease(uni.uShut,shade);
     uni.uTime.value=time;uni.uGlow.value=materials.U.uGlowK.value;uni.uTide.value=tide;
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
+    if(dark!==night>0.8){dark=night>0.8;for(const o of chunks.values())if(o.night)o.night.visible=dark}
     if(!step(frame))return;
-    fill(eye);fillGroves(eye);
+    fill(eye);groves.update(eye);
     work(eye,frame);
     sky.flush();
     if(stream){vel.set(eye.x-last.x,eye.z-last.z);if(vel.length()>40||!dt)vel.set(0,0);else vel.divideScalar(dt);stream.update(eye.x,eye.z,vel.x,vel.y,frame)}
@@ -535,7 +558,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     prep??=prepare();while(!ready)if(prep.next().done)break;
     job=null;
     for(let n=0;n<600;n++){const next=plan(eye);if(!next)break;const [it,l]=next,objs=drain(it.make(l));for(const o of objs)vis(o,false);it.built[l]=objs;it.shown=-1;stats.built++}
-    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);lastTrees.x=1e9;fillGroves(eye);stream?.flush(eye.x,eye.z);
+    plan(eye);sky.flush();lastFill.set(1e9,1e9);fill(eye);groves.reset();groves.update(eye);stream?.flush(eye.x,eye.z);
     sail(time,eye,uni.uTide.value,{boats:1e9});
   }
   return {
@@ -545,7 +568,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     dispose(){
       stream?.dispose();job=null;
       for(const it of items)for(let l=0;l<2;l++)discard(it,l);
-      for(const g of groves)for(const band of g.bands)for(const o of band)drop(o);
+      groves.dispose();
       for(const g of owned)g.dispose();owned.clear();shared.clear();
       for(const e of extras)e.mat?.dispose();
       group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear();

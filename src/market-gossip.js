@@ -5,6 +5,8 @@
 // An episode's cast (src/market-episodes.js) joins the book while the episode runs: simple profiles, tied to each other and to Rosa,
 // whose caravan camps in the same yard.
 
+import {PERSONAS,MERCHANTS,feelingOf,moodOf} from './bazaar-rules.js';
+
 // [a, b, label (a ... b), back (b ... a, if it reads differently), strength 1..3, note]
 const T=(a,b,label,back,strength,note)=>({a,b,label,back:back||label,strength,note});
 export const MARKET_TIES=[
@@ -99,4 +101,13 @@ export function addCast(book,cast,ep){
 export function dropCast(book,ids){
   for(const id of ids)delete book.people[id];
   book.ties=book.ties.filter(t=>!ids.includes(t.a)&&!ids.includes(t.b));
+}
+
+// What the crawler knows about one person, the one reading of it for every page that shows people (the market phone's People
+// page and the journal): the gossip profile (null for a stranger to the book), the details learned (their story, then what came
+// out in talk), their secret once it has been told, and how they feel about this crawler.
+export function knownPerson(web,c,pid){
+  const profile=web?.profile(pid);if(!profile)return null;
+  const key=PERSONAS[pid]?.merchant||pid,feel=feelingOf(c||{},key);
+  return {profile,learned:[...profile.details,...profile.notes],secret:c?.npc?.[key]?.secret&&MERCHANTS[pid]?MERCHANTS[pid].secret:'',feel,mood:moodOf(feel)};
 }

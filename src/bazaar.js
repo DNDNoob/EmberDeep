@@ -38,7 +38,7 @@ import {reputation,cleanReputation,reputationView,tierOf,TIERS,priceFactor,first
 import {marketRepBook} from './market-reputation.js';
 import {buildPost,guardMinds,wantedPosters,arm,GUARD_LOOK,POST,POST_DESK,SET_DOWN,ROUND as PATROL} from './market-watch.js';
 import {posterFace} from './art/wanted-poster.js';
-import {marketBook,addCast,dropCast,lampRumor} from './market-gossip.js';
+import {marketBook,addCast,dropCast,lampRumor,knownPerson} from './market-gossip.js';
 import {createSky} from './market-skies.js';
 import {createRoomBuild} from './room-builder/build.js';
 import {bump as count,bumpIn as countIn,walked,TILES,tileValue,playStyleTags,PLAY_STYLE_RULES,sourceLine,d20Average} from './market-stats.js';
@@ -1293,14 +1293,14 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   // a profile as the crawler knows it, with the part of the web around them
   function profileHtml(pid,{web=true}={}){
-    const p=GW?.profile(pid);if(!p)return '';
-    const told=[...p.details,...p.notes],mem=C.npc?.[PERSONAS[pid]?.merchant||pid];
+    const k=knownPerson(GW,C,pid);if(!k)return '';
+    const p=k.profile,told=k.learned;
     const theirs=REP&&p.met?REP.standing(pid).score:null;
     return '<span class="bz-profile"><small><b>'+esc(p.name)+'</b>, '+esc(p.role)+(p.met?' · met '+p.met+' time'+(p.met===1?'':'s'):' · not met yet')+'</small>'+
       (theirs===null?'':'<br><small>Standing: '+esc(standingText(theirs))+'</small>')+
       (told.length?'<br><small>'+told.map(esc).join(' ')+'</small>':'')+
       (p.traits.length?'<br><small>'+p.traits.map(t=>esc(t.name)+' '+dots(t.score)).join(' · ')+'</small>':'')+
-      (mem?.secret&&MERCHANTS[pid]?'<br><small>Their secret: '+esc(MERCHANTS[pid].secret)+'</small>':'')+
+      (k.secret?'<br><small>Their secret: '+esc(k.secret)+'</small>':'')+
       (p.ties.length?'<br><small>'+p.ties.map(t=>esc(t.line)).join(' · ')+'</small>':'')+
       (p.more?'<br><small>More to learn as you get to know them.</small>':'')+
       (web?webSvg(GW.web(),{center:pid,size:180}):'')+'</span>';
