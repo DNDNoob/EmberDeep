@@ -10245,7 +10245,8 @@ function readFabricationRecords(values){
   if(!Array.isArray(values)||values.length>FABRICATION_LIMIT)return null;
   const records=[],ids=new Set();
   for(const value of values){
-    const place=readFabricationPlacement(value,{allowPreviousBay:true});
+    const place=readFabricationPlacement(value,{allowPreviousBay:true,others:records});
+    if(!place&&readFabricationPlacement(value,{allowPreviousBay:true}))continue;   // a prop from an older bay that today's full bay has no room for
     if(!place||!validFabricationPlacementId(value.id)||ids.has(value.id)||!fabricationSpotFree(place,records))return null;
     const walkAt=Number.isSafeInteger(value.walkAt)&&value.walkAt>=0?value.walkAt:0;
     ids.add(value.id);records.push({...place,id:value.id,walkAt});
