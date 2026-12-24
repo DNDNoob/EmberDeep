@@ -32,6 +32,21 @@ They load at runtime next to `index.html` (like `music/` and `voice/`), so the p
 - **Textures** are painted in numpy by where each texel sits on the finished figure (pores, wrinkles, age spots, the woman's brows hair by
   hair, worn and dusty cloth). Cloth, skin and white hair are painted at 0.8 of white, so the recipe's color times 1.25 tints them.
 
+## Aritea and Ezonai
+
+Two people from Andrew's novel on the same skeleton and head system, built in `tools/npc-base/ari/`: `models/npc-aritea.glb` and
+`models/npc-ezonai.glb`, each with its `-far` copy. `sharedPersonModel({body:'aritea'})` and `body:'ezonai'` show them. No room uses them yet.
+
+- `people.py` holds what differs between them: body numbers, hair, eye and skin colors, dyes, hairline. `NPC=aritea|ezonai` picks one.
+- `reuse.py` runs the stages in `../people` with named changes, and stops if a change no longer matches, so an edit there can't slip past unseen.
+- `fit_face.py` finds each face: the likeliest head from GNM's sampler whose eyes, nose, mouth and outline fall on points read off a
+  reference picture. The answer is in `aritea.json` and `ezonai.json`, so the pictures are not needed to rebuild.
+- `s3_cloth.py` drapes her gown and skirt, and his tunic, its tail and the trousers. Under her gown is only a plain dress form.
+- `s4_wear.py` adds collar, belts, lacing, cuffs, slippers and boots; `s4h_hair.py` a full head of hair (a cap on the scalp, then locks:
+  long and straight for her, coiled for him) and her circlet.
+- `s5_paint.py` paints in real colors, so the game tints only the skin. The trees, blossoms and storybook hem on her skirt are drawn in code.
+- `GNM_HEAD_NPZ=... GNM_REPO=... PY=python tools/npc-base/ari/build.sh aritea|ezonai WORK_DIR` builds one person.
+
 ## In the game
 
 `src/assets/shared-person.js` loads a body once, dresses a copy per person from a recipe (`body`, colors, `smile`, `scale`) and poses the

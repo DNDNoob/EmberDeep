@@ -16,8 +16,14 @@ import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 // first time a scene asks for someone on it. Each has its own whole head from Google's GNM model and its own draped clothes.
 //   man     old: robe, striped stole, sash with a brass lamp, turban, full beard and brows
 //   woman   middle-aged: robe, apron, sash, head wrap with a loose end, braid and jewelry
+//   aritea  sixteen: a red gown sewn with white blossoms, a storybook hem, long fair hair, a thin circlet
+//   ezonai  seventeen: linen tunic, belt, leather trousers and boots, short ruddy curls
+// The last two are from Andrew's novel (docs/npc-base.md, "Aritea and Ezonai"). Everything on them is painted in its own color, so of a
+// recipe's colors only `skin` applies, and it has a default.
 // Next to each file is a light copy, NAME-far.glb (an eighth of the triangles, no expressions), shown from FAR meters off.
-export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb'};
+export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',aritea:'models/npc-aritea.glb',ezonai:'models/npc-ezonai.glb'};
+// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt
+const OWN={aritea:{skin:0xe8ba9a,stride:0.45},ezonai:{skin:0xdba888,legs:0.06}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
 export const NPC_SHAPES=['smile','browsUp'];
@@ -39,12 +45,12 @@ function whenBody(body,fn){
 export function setNpcBody(body,near,far=null){arrive(body,{near,far})}
 
 // ---- the recipe: colors and shape for one person ----
-// o: body ('man' by default, or 'woman'), seed, robe, wrap, skin, sash, apron (the woman's; a color, or nothing for none), beard (the man's;
+// o: body ('man' by default, or another of NPC_BODIES), seed, robe, wrap, skin, sash, apron (the woman's; a color, or nothing for none), beard (the man's;
 // true/false), beardColor, stole (the man's), shape {smile,browsUp}, scale.
 // The colors are drawn from the seed exactly as the market person draws them, so a person keeps their colors when they switch.
 function recipe(o){
   const r=mulberry32((o.seed|0)+7);
-  const robe=o.robe??ROBES[Math.floor(r()*ROBES.length)],wrap=o.wrap??WRAPS[Math.floor(r()*WRAPS.length)],skin=o.skin??SKINS[Math.floor(r()*SKINS.length)];
+  const robe=o.robe??ROBES[Math.floor(r()*ROBES.length)],wrap=o.wrap??WRAPS[Math.floor(r()*WRAPS.length)],skin=o.skin??OWN[o.body]?.skin??SKINS[Math.floor(r()*SKINS.length)];
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
@@ -78,7 +84,9 @@ function streetLight(){
 const SKIN_BLEED=THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;',
   `vec3 irradiance = dotNL * directLight.color;
 	vec3 bleed = vec3( 0.32, 0.13, 0.08 );
-	irradiance = max( ( vec3( dot( geometryNormal, directLight.direction ) ) + bleed ) / ( 1.0 + bleed ), 0.0 ) * directLight.color;`);
+	vec3 soft = max( ( vec3( dot( geometryNormal, directLight.direction ) ) + bleed ) / ( 1.0 + bleed ), 0.0 ) * directLight.color;`)
+  // the shine keeps the plain light: past the shadow's edge the shine's own math divides by almost nothing, which made red sparks in the sun
+  .replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );','reflectedLight.directDiffuse += soft * BRDF_Lambert( material.diffuseColor );');
 const bleeds=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <lights_physical_pars_fragment>',SKIN_BLEED)};
 // Hair is cut out of its texture, and the smaller copies used at a distance average the strands away: raise the alpha with the distance.
 const strands=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <alphatest_fragment>',
@@ -103,6 +111,7 @@ function dress(model,R){
   const lift=1.25,wrap=R.wrap||0xf3ecdc;
   const colors={skin:R.skin,handskin:R.skin,robe:R.robe,skirt:R.robe,sash:R.sash,tails:R.sash,apron:R.apron??0xefe6d2,wrap,drape:wrap,tunic:0xd8c9a6,
     stole:R.stole,beard:R.beardColor,bcap:R.beardColor};
+  if(OWN[R.body])for(const k in colors)if(!k.endsWith('skin'))delete colors[k];
   const meshes=[],mats=[];
   model.traverse(m=>{
     if(!m.isMesh)return;
@@ -150,8 +159,10 @@ const both=(...qs)=>qs.reduce((p,q)=>p.multiply(q),new THREE.Quaternion());
 
 // The model file stands in MPFB's A-pose. Bring the arms down to the sides, the elbows a little bent and the fingers relaxed,
 // and record that as the rest pose that every frame's motion starts from.
-function relax(model,rig){
+function relax(model,rig,legs=0){
   rig.rest();
+  if(legs){for(const side of['l','r']){const q=about(Z,side==='l'?-legs:legs);rig.turn('thigh_'+side,q)}model.updateMatrixWorld(true);rig.rest();
+    for(const side of['l','r'])rig.turn('foot_'+side,about(Z,side==='l'?legs:-legs));model.updateMatrixWorld(true);rig.rest()}
   for(const side of['l','r']){
     const s=rig.at('upperarm_'+side),e=rig.at('lowerarm_'+side);if(!s||!e)continue;
     const sign=Math.sign(e.x-s.x)||1;
@@ -182,7 +193,7 @@ function relax(model,rig){
 // The motion. t seconds; speed 0..1 walks; talk 0..1 is a person in conversation (moving mouth while they speak, nods, a hand
 // gesture); attack 0..1 swings the right arm; armUp 0..1 raises the left arm (a seller calling out). Blinks on its own.
 function animate(rig,morph,hips,R){
-  let talkFrom=-1e9,wasTalk=0;
+  let talkFrom=-1e9,wasTalk=0;const stride=OWN[R.body]?.stride??1;
   return (t,speed=0,talk=0,attack=0,armUp=0)=>{
     rig.reset();
     const ph=t*7.5,idle=1-speed;
@@ -193,8 +204,8 @@ function animate(rig,morph,hips,R){
     // walking: hips swing the legs, knees bend on the way through, arms swing against the legs. The stride is short, as in a
     // long robe, so the legs stay inside the skirt
     const step=sway(ph,0.3*speed);
-    rig.turn('thigh_l',about(X,-step));rig.turn('thigh_r',about(X,step));
-    rig.turn('calf_l',about(X,Math.max(0,Math.sin(ph+1.4))*0.5*speed));rig.turn('calf_r',about(X,Math.max(0,Math.sin(ph+1.4+Math.PI))*0.5*speed));
+    rig.turn('thigh_l',about(X,-step*stride));rig.turn('thigh_r',about(X,step*stride));
+    rig.turn('calf_l',about(X,Math.max(0,Math.sin(ph+1.4))*0.5*speed*stride));rig.turn('calf_r',about(X,Math.max(0,Math.sin(ph+1.4+Math.PI))*0.5*speed*stride));
     hips.position.y=hips.userData.y0+Math.abs(Math.sin(ph))*0.03*speed;
     // talking: nods and a slow look around, an open hand now and then
     if(talk>0&&!wasTalk)talkFrom=t;wasTalk=talk;
@@ -238,7 +249,7 @@ function build3D(R,file){
     }
   }
   const morph=dress(model,R);
-  const rig=rigOf(model);relax(model,rig);
+  const rig=rigOf(model);relax(model,rig,OWN[R.body]?.legs);
   // the renderer asks every LOD, for each camera, what to show
   const hips=new THREE.LOD(),at=new THREE.Vector3(),eye=new THREE.Vector3(),groups=[near,far].map(l=>l.filter(m=>m.visible));let isFar=null;
   hips.update=cam=>{
