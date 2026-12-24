@@ -14,7 +14,7 @@ export default {
     E.fruit=[];for(let i=0;i<14;i++){const a=yaw+Math.PI/2+(hash(ctx.seed,i)-0.5)*3.4,d=1.1+hash(ctx.seed,i+40)*2.2,x=p.x+Math.sin(a)*d,z=p.z+Math.cos(a)*d;
       if(!ctx.free(x,z,0.1))continue;const f=ctx.prop('gobum');Object.assign(f,{x,z,y:ctx.ground(x,z)});E.fruit.push(f)}
     const spot=(a,d)=>{const x=p.x+Math.sin(a)*d,z=p.z+Math.cos(a)*d;return ctx.free(x,z,0.3)?[x,z]:[p.x+Math.sin(a)*1.5,p.z+Math.cos(a)*1.5]};
-    const who=(kind,i,a,d)=>{const [x,z]=spot(a,d),o=ctx.actor(kind,x,z,{seed:hash(ctx.seed,60+i),yaw:yawTo(x,z,p.x,p.z)});o.home=[x,z];return o};
+    const who=(kind,i,a,d)=>{const [x,z]=spot(a,d),o=ctx.actor(kind,x,z,{seed:i?hash(ctx.seed,60+i):0.37,yaw:yawTo(x,z,p.x,p.z),...(!i&&{person:'dask'})});o.home=[x,z];return o};
     E.carter=who('carter',0,yaw,1.7);E.helper=who('porter',1,yaw+2,8);E.kids=[who('boy',2,yaw+1,7),who('girl',3,yaw+4,8)];E.look=[who('townswoman',4,yaw+3,3.8),who('elder',5,yaw+4.6,4),who('townsman',6,yaw+5.6,3.6)];
     E.t=0;E.hand=null;E.gone=[];ctx.sfx('aritorCrash',p.x,p.z);
   },
@@ -30,8 +30,8 @@ export default {
     const up=Math.max(0,Math.min(1,(E.t-14)/8));E.cart.roll=0.3*(1-up*0.8);
     if(E.hand){
       const f=E.hand;if(E.mine){f.x=me.x-Math.sin(me.yaw)*0.55+Math.cos(me.yaw)*0.25;f.z=me.z-Math.cos(me.yaw)*0.55-Math.sin(me.yaw)*0.25;f.y=me.y+1.05;
-        if(ctx.target(E.cart,3)&&ctx.use()){Object.assign(f,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z});E.hand=null;E.mine=false;ctx.deed({kind:'help',to:E.carter.id,text:'You put spilled fruit back on the cart.'});ctx.sfx('aritorCheer',p.x,p.z,{v:0.4});ctx.act('put')}
-        else if(Math.hypot(me.x-p.x,me.z-p.z)>14&&!E.stole){E.stole=true;ctx.deed({kind:'steal',to:E.carter.id,text:'You walked off with a fruit from a spilled cart.'});ctx.sfx('aritorShout',p.x,p.z)}}
+        if(ctx.target(E.cart,3)&&ctx.use()){Object.assign(f,{x:E.cart.x,y:E.cart.y+1,z:E.cart.z});E.hand=null;E.mine=false;ctx.deed({kind:'help',to:E.carter.id,text:'{name} put spilled fruit back on the carter\'s cart'});ctx.sfx('aritorCheer',p.x,p.z,{v:0.4});ctx.act('put')}
+        else if(Math.hypot(me.x-p.x,me.z-p.z)>14&&!E.stole){E.stole=true;ctx.deed({kind:'steal',to:E.carter.id,text:'{name} walked off with fruit from a spilled cart'});ctx.sfx('aritorShout',p.x,p.z)}}
     }else{
       const f=E.fruit.find(f=>f.visible&&ctx.target(f,1.9,0.25));
       if(f&&ctx.use()){E.hand=f;E.mine=true;ctx.sfx('aritorBall',f.x,f.z,{v:0.3});ctx.act('take')}

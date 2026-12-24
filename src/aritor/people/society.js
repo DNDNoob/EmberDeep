@@ -1,0 +1,285 @@
+// Gossip and reputation at work in Aritor (docs/aritor.md "Gossip and reputation"): what the townspeople see and pass on, talking with them,
+// remarks in passing, alms, taking from a stall, news of street events, and the law (watch.js, posters.js). The rules are src/gossip.js and
+// src/reputation.js, the people people/book.js, their words people/lines.js. No THREE and no page, so node can live a visit headless.
+//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now}) ->
+//     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
+//   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
+import {gossipWeb,cleanGossip} from '../../gossip.js';
+import {reputation,cleanReputation,tierOf,firstFeeling,willTrade,CRIME_NAMES} from '../../reputation.js';
+import {saveBook,nearestPerson} from './book.js';
+import * as lines from './lines.js';
+import {createWatch} from './watch.js';
+import {PLACE_SIGNS} from '../signs.js';
+import {toWorld} from '../plan.js';
+import {chunkAt} from '../config.js';
+import {HOURS,dist} from '../events/kit.js';
+
+export const SAVE_KEY='aritor';
+export const GOSSIP_ROUND=40;
+const TALK=2.3,STALL_TALK=3.2,LEAVE=4.2,STALL=2.3,REMARK_GAP=35,HEAR=90,ASK=10;
+const WANTED_NEWS=['The City Guard has lost interest in you.','The City Guard is keeping an eye on you.',
+  'You are wanted in Aritor. Your face is going up on the notice boards.','You are an enemy of the state. Every guard in Aritor knows it.'];
+// what a hand can slip off each trade's stall
+const GOODS={food:'a little pie',fish:'a dried fish',veg:'a ripe gobum',cloth:'a ribbon',books:'a small book',jewels:'a brass ring',arms:'a whetstone',
+  tools:'an awl',rope:'a hank of twine',secondhand:'an old spoon',flowers:'a posy'};
+const ALMS=['"Bless your door."','"That is supper. Thank you."','"You are kinder than most."','"May your road be short."'];
+const HELD=['"There is something, but it is not for your ears yet."','"I know a thing. Ask me when I know you better."'];
+const CAUGHT=['"That is the end of your run."','"Got you. Now the fine."','"You will not outrun the Guard."'];
+
+const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const idAt=(x,z)=>`at${x.toFixed(1)},${z.toFixed(1)}`;
+const gems=n=>n+' gem'+(n===1?'':'s');
+const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
+const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
+
+export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
+  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now()}){
+  const people=book.people,person=id=>({...people[id],id});
+  const crawler=()=>name()||'the Delver';
+  const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
+  const G=cleanGossip(saved?.gossip,book),R=cleanReputation(saved?.rep,book);
+  const web=gossipWeb(book,G,{rng,crawler});
+  const rep=reputation(book,R,{rng,web,name:id=>id==='crawler'?Name():web.nameOf(id)});
+  const tell=(text,s)=>{if(text)say(text,s??seconds(text))};
+  const quote=(id,line,s)=>{if(line)tell(people[id].name+': "'+line.replace(/^"|"$/g,'')+'"',s)};
+  life.personOf=id=>book.at[id];
+
+  let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
+  const visit={met:new Map(),alms:new Set(),stalls:new Set()};
+
+  function persist(){if(!watching)save({v:1,gossip:G,rep:R,book:saveBook(book,G)})}
+  const districtOf=(x,z)=>P.districtAt?.(x,z)||'';
+
+  /* ---------- the law ---------- */
+  const mine=()=>({level:rep.wanted('crawler'),bounty:rep.bounty('crawler')});
+  let lastLaw=mine(),posted='';
+  function posterState(){
+    const {level,bounty}=mine(),crimes=level<2?[]:rep.crimesOf('crawler').map(k=>CRIME_NAMES[k]),key=level<2?'':JSON.stringify([crawler(),crimes,bounty,level>=3]);
+    if(key===posted)return;posted=key;
+    posters?.show(key?{face:face(),name:Name(),crimes,bounty,enemy:level>=3}:null);
+  }
+  // say what changed: a crime worked out or booked, or the wanted level
+  function lawNews(found=[]){
+    const now_=mine(),out=[];
+    for(const d of found)if(d.by==='crawler'&&has(people,d.to))out.push(web.shortOf(d.to)+' worked out it was you.');
+    if(now_.level!==lastLaw.level)out.push(WANTED_NEWS[now_.level]);
+    else if(now_.bounty>lastLaw.bounty)out.push('The City Guard has heard. Your bounty is '+gems(now_.bounty)+'.');
+    lastLaw=now_;if(out.length)say(out.join(' '),4.5);
+    posterState();
+  }
+
+  /* ---------- who saw ---------- */
+  const posts=book.posts?.guard||[];
+  const sergeant=at=>{let best=null,d=1e9;for(const p of posts){const q=dist(p,at);if(q<d){d=q;best=p.captain}}
+    return best||nearestPerson(book,at.x,at.z,{kind:'guard'})?.[0]||''};
+  const nearestKeeper=at=>{const q=nearestPerson(book,at.x,at.z,{kind:['keeper','stall']});return q?.[0]&&q[1]<=HEAR?q[0]:''};
+  // a life id (or a person id) -> the person, given who is about
+  const resolve=(id,around)=>{const p=around.get(id)?.person||(has(book.at,id)?book.at[id]:id);return has(people,p)?p:''};
+
+  // something the player did. to and witnesses are life ids or person ids; text is third person with {name}
+  function deed({kind,to='',text='',witnesses=[],key}={},at=here){
+    if(watching||gone)return null;
+    const around=new Map(life.near(at.x,at.z,30).map(o=>[o.id,o])),target=to?resolve(to,around):'',seen=new Set();
+    let passers=false;
+    for(const w of witnesses){
+      const p=resolve(w,around);if(p){seen.add(p);continue}
+      const o=around.get(w);
+      if(o?.faction==='city'){const s=sergeant(o);if(s)seen.add(s)}
+      else if(o?.faction==='royal'){if(has(people,'royalcaptain'))seen.add('royalcaptain')}
+      else passers=true;
+    }
+    // passers-by are nobody in particular: what they saw is street talk that reaches the nearest shopkeeper
+    if(passers){const k=nearestKeeper(at);if(k)seen.add(k)}
+    const words=String(text).replace(/^\{name\}/,Name()).replace(/\{name\}/g,crawler());
+    const r=rep.deed({kind,by:'crawler',to:target,text:words||undefined,witnesses:[...seen],key});
+    lawNews();persist();
+    return r;
+  }
+
+  /* ---------- street events make news ---------- */
+  function placeName(x,z){
+    let m=null,d=80;for(const q of P.markets||[]){const e=Math.hypot(q.x-x,q.z-z);if(e<d){d=e;m=q}}
+    const sign=m&&PLACE_SIGNS[m.trade==='fish'?'fishmarket':'m.'+m.trade];
+    return sign?'the '+sign[0]:'the '+(PLACE_SIGNS['d.'+districtOf(x,z)]?.[0]||'city');
+  }
+  function news(eventId,x,z){
+    if(watching||gone)return;
+    const close=Object.entries(people).map(([id,p])=>[id,Math.hypot(p.x-x,p.z-z)]).filter(q=>q[1]<=70).sort((a,b)=>a[1]-b[1]).slice(0,rng()<0.5?2:3);
+    if(!close.length)return;
+    const n=lines.eventNews(eventId,placeName(x,z));if(!n?.text)return;
+    const key='ev-'+eventId+'-'+Math.round(x)+'-'+Math.round(z)+'-'+G.round;
+    for(const [id] of close)web.learn(id,{key,text:n.text,tone:n.tone});
+    persist();
+  }
+
+  /* ---------- talk ---------- */
+  const context=id=>{const score=rep.score('crawler');return {score,tier:tierOf(score),level:rep.wanted('crawler'),met:G.met[id]|0,name:crawler(),rng,district:districtOf(people[id].x,people[id].z)}};
+  const shut=()=>!willTrade(rep.score('crawler'))||rep.wanted('crawler')>=3;
+  // each press goes on: who they are, something of theirs, a piece of news, someone they know, then small talk
+  function speak(o,me){
+    const id=o.person,p=person(id);
+    if(!talk||talk.person!==id)talk={person:id,step:0};
+    talk.x=o.x;talk.z=o.z;life.attend?.(o.id,me.x,me.z,6);
+    if(shut()){quote(id,lines.refusal(p,context(id)));talk.step=0;return}
+    let m=visit.met.get(id);
+    for(;;){
+      const step=talk.step++;
+      if(step===0){
+        if(!m){m=web.meet(id);visit.met.set(id,m)}
+        const line=lines.greeting(p,context(id));if(!line)continue;
+        // the first time of all: who they are
+        if(m.first&&!line.toLowerCase().includes(p.role.toLowerCase()))tell(p.name+', '+p.role+': "'+line+'"');else quote(id,line);
+      }else if(step===1){
+        if(!m?.detail)continue;tell(m.detail);
+      }else if(step===2){
+        const n=web.tell(id,{roll:1+Math.floor(rng()*20),feel:firstFeeling(rep.score('crawler'))});
+        if(!n)continue;
+        if(n.held)tell(p.name+': '+HELD[Math.floor(rng()*HELD.length)]);else quote(id,n.line);
+      }else if(step===3){
+        const tie=web.revealTie(id);if(!tie)continue;
+        tell(web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
+      }else quote(id,lines.remark(p,{...context(id),knows:knownOf(id)})||lines.greeting(p,context(id)));
+      break;
+    }
+    persist();
+  }
+  // what this one has heard about the player
+  const knownOf=id=>(G.knows[id]||[]).map(x=>G.news[x.n]).filter(n=>n?.a==='crawler').map(n=>n.t);
+
+  /* ---------- alms ---------- */
+  function alms(o,me){
+    visit.alms.add(o.id);life.attend?.(o.id,me.x,me.z,4);
+    if(!(purse()>=1&&takeGems(1))){visit.alms.delete(o.id);tell('You have nothing to give. They shrug and wish you well anyway.');return}
+    snd('gem');tell('You give a gem. '+ALMS[Math.floor(rng()*ALMS.length)]);
+    const witnesses=life.near(me.x,me.z,12).map(q=>q.id);
+    deed({kind:'charity',to:o.person||'',text:'{name} gave a gem to someone begging in the street',witnesses},me);
+  }
+
+  /* ---------- the stalls ---------- */
+  // the stall the player stands before (the customer's side), looking at it, with whoever keeps it
+  function stallAt(me){
+    // the props of the chunks within a few paces
+    const chunks=new Set();for(const dx of [-4,4])for(const dz of [-4,4]){const c=chunkAt(me.x+dx,me.z+dz);if(c>=0)chunks.add(c)}
+    const props=[...chunks].flatMap(c=>P.props[c]||[]);
+    for(const p of props){
+      if(p.kind!=='stall'||!p.trade)continue;
+      const dx=me.x-p.x,dz=me.z-p.z,d=Math.hypot(dx,dz);if(d>STALL)continue;
+      const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+      if(dx*s+dz*c>-0.6||Math.abs(dx*c-dz*s)>1.8||-(dx*me.fx+dz*me.fz)/(d||1)<0.6)continue;
+      const [kx,kz]=toWorld(p,0,0.95);
+      for(const q of props){
+        if(q.kind!=='spot'||q.act!=='keep'||Math.hypot(q.x-kx,q.z-kz)>0.9)continue;
+        const keeper=book.at[idAt(q.x,q.z)];if(keeper)return {p,keeper,spot:idAt(q.x,q.z),key:idAt(p.x,p.z)};
+      }
+    }
+    return null;
+  }
+  function pocket(st,me,hour){
+    visit.stalls.add(st.key);
+    const around=life.near(st.p.x,st.p.z,6);
+    // whoever is turned this way may see; the dark and a tight crowd help the thief
+    const eyes=around.filter(o=>{const d=Math.hypot(me.x-o.x,me.z-o.z)||1;return o.yaw===undefined||(-Math.sin(o.yaw)*(me.x-o.x)-Math.cos(o.yaw)*(me.z-o.z))/d>-0.35});
+    const dim=hour===HOURS.dusk||hour===HOURS.eclipse?0.6:hour===HOURS.night?0.45:1,crowd=around.filter(o=>Math.hypot(o.x-me.x,o.z-me.z)<3).length>=4?0.65:1;
+    let unseen=1;for(const o of eyes)unseen*=1-(o.person===st.keeper?0.65:0.3)*dim*crowd;
+    const seen=rng()<1-unseen,thing=GOODS[st.p.trade]||'something small';
+    giveGems(1);
+    deed({kind:'steal',to:st.keeper,text:'{name} took '+thing+' from '+web.shortOf(st.keeper)+'\'s stall',witnesses:seen?eyes.map(o=>o.id):[]},me);
+    if(seen){
+      snd('aritorShout');life.attend?.(st.spot,me.x,me.z,6);
+      const line=lines.reaction(person(st.keeper),'steal',context(st.keeper))||'Thief! I saw that!';
+      tell(web.shortOf(st.keeper)+': "'+line+'" You pocket '+thing+'.');
+    }else tell('You slip '+thing+' into your pocket. Nobody calls out. (+1 gem)');
+  }
+
+  /* ---------- paying the fine ---------- */
+  function fine(o,me){
+    const owed=rep.bounty('crawler'),who=(o.person&&people[o.person]?.name)||(o.faction==='royal'?'King\'s Guard':'Guard');
+    life.attend?.(o.id,me.x,me.z,6);
+    if(!asked||asked.id!==o.id||t-asked.t>ASK){asked={id:o.id,t};tell(who+': "There is a fine of '+gems(owed)+' against your name. Hand it over and it is forgotten. Well?"',6);return}
+    asked=null;
+    if(!(purse()>=owed&&takeGems(owed))){tell(who+': "You do not have '+gems(owed)+'. Come back when you do."');return}
+    rep.payFine('crawler');snd('seal');lastLaw=mine();watch.end();posterState();persist();
+    tell(who+': "Paid. Your name is struck off. Keep it that way."');
+  }
+
+  /* ---------- caught ---------- */
+  function caught(){
+    const owed=rep.bounty('crawler'),took=Math.min(owed,purse());
+    if(took)takeGems(took);
+    rep.payFine('crawler');lastLaw=mine();
+    let g=null,d=1e9;for(const p of P.places){if(p.id!=='townmark'||p.mark!=='guardhouse')continue;const e=dist(p,here);if(e<d){d=e;g=p}}
+    let id='';
+    if(g){const [x,z]=toWorld(g,0,-g.d/2-2.6);put(x,z,Math.atan2(g.x-x,-(g.z-z)));id=sergeant(g)}
+    fade=1;talk=null;snd('seal');posterState();persist();
+    const who=has(people,id)?people[id].name:'The sergeant';
+    tell(who+': '+CAUGHT[Math.floor(rng()*CAUGHT.length)]+' '+(!took&&owed?'Your purse is empty, so they call it settled.':took<owed?'They take all you have, '+gems(took)+', and call it settled.':'They take '+gems(took)+' for your fine.'),6);
+  }
+  const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
+
+  /* ---------- what a press would do ---------- */
+  // {kind:'fine'|'poster'|'steal'|'alms'|'talk', ...} or null
+  function talkable(me){
+    const around=life.near(me.x,me.z,STALL_TALK),here_=P.storeAt?.(me.x,me.z);
+    const ahead=(reach,ok)=>{let best=null,score=-1e9;for(const o of around){const d=dist(o,me);if(!ok(o,d)||d>reach(o))continue;const f=facing(me,o,d);if(f<0.6||P.storeAt?.(o.x,o.z)!==here_)continue;const s=f-d*0.15;if(s>score){score=s;best=o}}return best};
+    // at a post the fine can be paid, even with the chase on
+    if(rep.bounty('crawler')>0){const o=ahead(()=>2.7,o=>o.faction&&o.id.startsWith('at'));if(o)return {kind:'fine',o}}
+    const sheet=posters?posters.at(me):-1;if(sheet>=0)return {kind:'poster',sheet};
+    if(me.crouch){const st=stallAt(me);if(st&&!visit.stalls.has(st.key)&&hourNow!==HOURS.night)return {kind:'steal',st}}
+    const poor=ahead(()=>TALK,o=>o.kind==='pauper'&&!o.id.startsWith('ev')&&!visit.alms.has(o.id));if(poor)return {kind:'alms',o:poor};
+    const o=ahead(o=>people[o.person].kind==='stall'?STALL_TALK:TALK,o=>o.person&&has(people,o.person));
+    return o?{kind:'talk',o}:null;
+  }
+  function act(a,me,hour){
+    if(a.kind==='fine')fine(a.o,me);
+    else if(a.kind==='poster'){const r=posters.use(a.sheet,t);tell(r.line,r.torn?3:6);if(r.torn)snd('aritorShade')}
+    else if(a.kind==='steal')pocket(a.st,me,hour);
+    else if(a.kind==='alms')alms(a.o,me);
+    else speak(a.o,me);
+  }
+
+  /* ---------- said in passing ---------- */
+  function remarks(me){
+    if(t<remarkAt||talk)return;
+    const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
+    if(!close.length||rng()>0.45)return;
+    const o=close[Math.floor(rng()*close.length)],id=o.person,knows=knownOf(id);
+    if(!knows.length&&Math.abs(score)<10)return;
+    const line=lines.remark(person(id),{...context(id),knows});if(!line)return;
+    remarkAt=t+REMARK_GAP;remarked=id;quote(id,line);
+  }
+
+  /* ---------- arriving, and every frame ---------- */
+  const here={x:0,z:0};let hourNow=0;
+  web.seed(book.rumors);
+  {const r=G.round;web.catchUp(now());const {found}=rep.tick(G.round-r);lawNews(found)}
+  let unsaved=true;
+
+  function update(dt,me,{hour=0,watching:w=false,aloft=false,leaving=false,busy=false}={}){
+    watching=w;here.x=me.x;here.z=me.z;hourNow=hour;fade=Math.max(0,fade-dt/1.4);
+    if(w){aimed=null;talk=null;watch.stop();return}
+    t+=dt;if(unsaved){unsaved=false;persist()}
+    // gossip goes round, and reputation with it
+    if((roundAt+=dt)>=GOSSIP_ROUND){roundAt=0;G.last=now();web.spread(1);lawNews(rep.tick(1).found);persist()}
+    watch.update(dt,me,{t,level:rep.wanted('crawler'),off:aloft||leaving,hour});
+    if(talk&&Math.hypot(me.x-talk.x,me.z-talk.z)>LEAVE)talk=null;
+    const free=!aloft&&!leaving&&!busy;
+    if(!free)aimed=null;
+    else if((look-=dt)<=0||me.press){look=0.1;aimed=talkable(me)}
+    if(me.press&&free&&aimed){act(aimed,me,hour);look=0}
+    if(free&&(remarkLook-=dt)<=0){remarkLook=1;remarks(me)}
+  }
+
+  return {
+    update,news,talkable,rep,web,watch,
+    // from a street event: whoever it was done to has a word for it, if they are close
+    deed(d){
+      const r=deed(d);if(!r?.to||!d.to)return r;
+      const o=life.near(here.x,here.z,9).find(q=>q.id===d.to);
+      if(o)quote(r.to,lines.reaction(person(r.to),d.kind,context(r.to)));
+      return r;
+    },
+    get aimed(){return !!aimed},
+    get fade(){return fade},
+    dispose(){if(gone)return;watch.stop();persist();gone=true;posters?.dispose();if(life.personOf)life.personOf=null},
+  };
+}
