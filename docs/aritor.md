@@ -267,12 +267,29 @@ trail). Walk up to it to climb on; it stays wherever it is set down, and a new v
 
 `node tools/aritor_flight_test.mjs` finds it, flies it at random over the town, lands it, walks a roof and plays the party's two sides.
 
+## The market (`src/aritor/trade/`)
+
+Prices move with seasons, wars and shortages; goods are bought and sold at chalk slates by every stall and shop counter, and each market
+square has a price board. See `docs/aritor-trade.md`.
+
 ## Gossip and reputation (`src/aritor/people/`)
 
 The city uses the same engines as the desert market (`docs/gossip.md`, `docs/reputation.md`) on one book, `cityBook(P)`: everyone at a keep
 spot, the guards, the first pair of each beat, the sergeants and captains, and a few children and a carter. Ordinary passers-by are nobody in
 particular. `society.js` runs it; `room.js` only builds it, hands it the press and shows its fade. Saved under `'aritor'` as
 `{v:1,gossip,rep,book}` (`book` is the small copy of the people met, for the journal).
+
+Besides the counters and posts there are **seats** (`people/seats.js`, `seatPeople(P)`, the last step of `buildPlan`): outdoor spots that get
+`who` and `named:true`, so `life.js` always peoples them by day. Priests pray (one by the Public Square), scholars read in the College Quarter,
+sercies stand about there, a fruit seller keeps a basket by the Public Square (on the
+guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, farmer, laborer and a follower of the bouts have theirs. It uses no
+dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
+have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
+powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
+robes with white stripes, they serve on the northern front, where acolytes also go, and Sercie Tower stands a couple of miles west of the
+city wall. Lines touch on this lightly and claim nothing more.
+Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
+Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
   a piece of news, someone they know, then small talk. No panel, and walking away ends it. The hated and enemies of the state are refused.

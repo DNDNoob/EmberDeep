@@ -3,7 +3,7 @@
 import {valueNoise2,mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 import {DISTRICT_SEEDS,PLACES,GATE,APEX} from './map.js';
-import {mapX,mapZ} from './config.js';
+import {mapX,mapZ,chunkAt} from './config.js';
 import {nameStores,PLACE_SIGNS} from './signs.js';
 import {CIVIC} from './civic-sites.js';
 
@@ -263,7 +263,7 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
     for(let i=0;i<9;i++){const a=i*TAU/8,q=i<8?r:0,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(taken(px,pz,road)||Math.abs(heightAt(px,pz)-h)>0.2+r*0.12)return false}
     return !P.decks.some(d=>Math.hypot(d.x-x,d.z-z)<Math.min(d.w,d.d)/2+r)};
   // the nearest clear spot to (x,z), spiraling out
-  const site=(x,z,r,{reach=30,road=false}={})=>{for(let q=0;q<=reach;q+=1.5){const n=q?Math.ceil(TAU*q/2):1;for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(clear(px,pz,r,road))return [px,pz]}}return null};
+  const site=(x,z,r,{reach=30,road=false,also=null}={})=>{for(let q=0;q<=reach;q+=1.5){const n=q?Math.ceil(TAU*q/2):1;for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(clear(px,pz,r,road)&&(!also||also(px,pz)))return [px,pz]}}return null};
   const hold=(x,z,r,h=2.4)=>{post(x,z,r,h);file(x,z,r)};
   // a sign or thing fronting the point it is read from; posts: [local x, local z, radius] colliders
   const stand=(kind,at,face,r,extra,posts,opt)=>{const s=site(at[0],at[1],r,opt);if(!s)return null;const [x,z]=s,yaw=yawTo(x,z,face[0],face[1]),p=prop(kind,x,z,yaw,extra);if(!p)return null;
@@ -314,4 +314,14 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
     for(let i=0;i<lots.length/LOT;i++){const o=i*LOT,f=lots[o+11];if(!(f&flat)||(f&skip)||lots[o+6]>3||Math.min(lots[o+3],lots[o+4])<6)continue;const d=Math.hypot(lots[o]-m.x,lots[o+1]-m.z);if(d<bd&&d>25){bd=d;best=o}}
     if(best!==null){const l={x:lots[best],z:lots[best+1],yaw:lots[best+5]},[x,z]=toW(l,0,-lots[best+4]/2+2),y=lots[best+2]+lots[best+6]*3.3,p=prop('curio',x,z,l.yaw,{curio:'loft',y:y+0.02});
       if(p)curios.push({id:'loft',kind:'loft',x,y:p.y,z,yaw:p.yaw})}}
+
+  // a big price board in every market square (aritor/trade), near its edge and facing the middle. Last of all, and it draws nothing from
+  // the random stream (so not through prop()): everything placed before is where it was
+  const priced=P.priceBoards=[];
+  // and it wants to be read from 5 m: no stall, tree or post in the strip before it
+  const open=(x,z,m)=>{const b={x,z,yaw:yawTo(x,z,m.x,m.z)};for(let d=2;d<=5.5;d+=0.7)for(const a of [-0.7,0,0.7])if(near(...toW(b,a,-d),0.15))return false;return true};
+  for(const m of P.markets){const s=site(...toW(m,0,-m.d/2+1.4),1.7,{reach:45,also:(x,z)=>open(x,z,m)});if(!s)continue;const [x,z]=s,yaw=yawTo(x,z,m.x,m.z),c=chunkAt(x,z),y=heightAt(x,z);if(c<0)continue;
+    props[c].push({kind:'priceboard',x,y,z,yaw,seed:0.37});
+    for(const a of [-1.2,-0.6,0,0.6,1.2]){const [px,pz]=toW({x,z,yaw},a,0.03);post(px,pz,Math.abs(a)>1?0.18:0.3,2.7)}
+    file(x,z,1.7);priced.push({id:'prices'+priced.length,trade:m.trade,x,y,z,yaw})}
 }

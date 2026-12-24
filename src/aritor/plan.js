@@ -7,6 +7,7 @@ import * as M from './map.js';
 import {layoutGardens} from './gardens.js';
 import * as T_ from './town.js';
 import {shapeLand,gradeNet,stampGrade,lotPads,stairLanes,retaining} from './land.js';
+import {seatPeople} from './people/seats.js';
 
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
@@ -1000,7 +1001,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   await tick(.995);
   for(const q of P.stairs)deck({...q,kind:'stair'});
   await tick(1);
-  return P;
+  return seatPeople(P);
 }
 
 /* ---------- the questions asked of a finished plan ---------- */

@@ -18,6 +18,7 @@ import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
 import {monumentSteps} from '../assets/aritor-monuments.js';
+import {priceBoard} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
@@ -391,7 +392,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   const skip=new Set(['well','fountain','spot','adorn']);
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
     case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
-    case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];
+    case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];case 'priceboard':return ['priceboard',()=>priceBoard({seed:1})];
     case 'curio':return ['curio.'+p.curio,()=>A.curio({kind:p.curio,seed:5})];
     case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1,trees:false})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
     case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];

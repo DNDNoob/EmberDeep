@@ -7,8 +7,10 @@
 //   met: how many times this person has been met, counting this one (0 or 1 is a first meeting)
 // Lines are spoken, short and never a hint about the game: no keys, no places to find things.
 
-// voices: child, guard, royal, tavern, noble, low, plain
+// voices: child, guard, royal, tavern, noble, low, priest, scholar, sercie (hellos of their own, the scholars' lines otherwise), plain
+// (workers too)
 export const voiceOf=p=>p?.kind==='child'?'child':p?.kind==='guard'?'guard':p?.kind==='royal'?'royal':
+  p?.kind==='priest'?'priest':p?.kind==='scholar'?'scholar':p?.kind==='sercie'?'sercie':p?.kind==='worker'?'plain':
   p?.kind==='keeper'&&/tavern/.test(p.role||'')?'tavern':p?.faction==='noble'?'noble':p?.faction==='low'?'low':'plain';
 // how they take the player: enemy, wanted, hated, cold, watched, plain, warm, dear
 export function bandOf({score=0,tier,level=0}={}){
@@ -21,6 +23,8 @@ export function bandOf({score=0,tier,level=0}={}){
   return tier==='liked'||score>=10?'warm':'plain';
 }
 const L=s=>s.split('|');
+// a voice's lines in a table: its own, else the scholars' for a sercie
+const own=(table,v)=>table[v]||(v==='sercie'?table.scholar:undefined);
 const pick=(list,ctx)=>list[Math.min(list.length-1,Math.max(0,((ctx?.rng?ctx.rng():Math.random())*list.length)|0))]||'';
 // {n}: the player's name, or a word that fits when they have none; {me}: the speaker; {role}: what they are. Whatever lands at the
 // start of a sentence gets its capital ("I'm Emwen. A food seller, ...")
@@ -28,7 +32,7 @@ const fill=(line,p,ctx)=>{
   const name=ctx?.name&&!/^the delver$/i.test(ctx.name)?String(ctx.name).slice(0,40):'';
   return line.replaceAll('{n}',name||(voiceOf(p)==='noble'||voiceOf(p)==='royal'?'traveler':'friend')).replaceAll('{me}',p?.short||p?.name||'me').replaceAll('{role}',p?.role||'a neighbor').replace(/(^|[.!?]["']?\s+)([a-z])/g,(m,a,c)=>a+c.toUpperCase());
 };
-const from=(table,p,ctx)=>{const v=voiceOf(p),band=bandOf(ctx),list=table[v]?.[band]||table.plain[band];return list?fill(pick(list,ctx),p,ctx):''};
+const from=(table,p,ctx)=>{const v=voiceOf(p),band=bandOf(ctx),list=own(table,v)?.[band]||table.plain[band];return list?fill(pick(list,ctx),p,ctx):''};
 
 /* ---------- hello ---------- */
 // the first time: who they are
@@ -39,6 +43,10 @@ const INTRO={
   tavern:L('Come in off the street! I\'m {me}, {role}.|I\'m {me}. {role}, for my sins. Sit where there\'s room.|New face! {me}\'s the name, and the cups are mine.'),
   noble:L('I am {me}, {role}. How may I be of service?|Good day. {me}. I don\'t believe we have been introduced.|{me}, {role}. Do mind the displays.'),
   low:L('{me}. {role}. You\'re not from the watch, are you?|Name\'s {me}. Don\'t stare, it\'s rude.|I\'m {me}. What brings you down this way?'),
+  priest:L('Gado warm you. I\'m {me}, {role}.|I am {me}, {role}. Sit a moment, if you like.|A new face. I\'m {me}.|{me}, {role}. You look as if you have walked far.'),
+  scholar:L('Oh. Hello. I\'m {me}, {role}.|{me}, {role}. Forgive me, I was miles away.|I am {me}. I do not believe we have met.|My name is {me}. Yours can wait until I have somewhere to write it.'),
+  sercie:L('I\'m {me}, {role}. You caught me resting.|{me}, {role}. Forgive me, it was a long walk in.|I am {me}, {role}. Yes, the blue robe gives it away.'),
+  worker:L('Good day. I\'m {me}, {role}.|{me}, {role}. Mind where you step.|Haven\'t seen you before. I\'m {me}.|I\'m {me}. {role}, most days.'),
   plain:L('Good day. I\'m {me}, {role}.|I\'m {me}. {role}, if you need one.|Haven\'t seen you before. I\'m {me}.|{me}\'s my name. Looking or buying?'),
 };
 const HELLO={
@@ -63,6 +71,14 @@ const HELLO={
   low:{plain:L('You again.|What?|Still in one piece, then.'),warm:L('All right, {n}?|Here\'s {n}. Pull up a tub.'),dear:L('{n}! Anyone gives you trouble down here, you say.|You\'re one of ours now, {n}.'),
     watched:L('Guards have been looking your way. Mind yourself.|Careful, {n}. Eyes about.'),cold:L('We don\'t want your sort of luck.|Take it somewhere else.'),hated:L('You robbed your own kind. Get out.|Nothing here for you. Nothing.'),
     wanted:L('I never saw you. Keep walking.|You\'ll bring the watch down on us all.'),enemy:L('Not here! They\'ll pull the street apart!|Go, before they find you by my door.')},
+  priest:{plain:L('Good day to you again.|The sun is kind today.|Come and share the shade.'),warm:L('{n}. It does me good to see you.|Gado warm you, {n}.|Sit with me, {n}.'),
+    dear:L('{n}! I was hoping the day would bring you.|There is always room beside me for you, {n}.'),watched:L('You have the look of someone with a weight on them, {n}.|Walk gently today, {n}.'),
+    cold:L('I will not turn you away, but be brief.|I have heard things. Mend them.'),hated:L('Not today. Go and make amends.|I cannot sit with you.'),
+    wanted:L('The watch is looking for you. Go to them yourself.|Please do not bring trouble to this step.'),enemy:L('Peace. Please. Take your trouble elsewhere.|There are children here. Go.')},
+  scholar:{plain:L('Ah, you again.|Yes? I have a moment.|Hello. What was I doing?'),warm:L('{n}! Good. I needed an interruption.|Well met, {n}.|I remember you, {n}. I wrote it down.'),
+    dear:L('{n}! Stay, stay, I will make room.|My favorite interruption. Hello, {n}.'),watched:L('I have been hearing your name, {n}. Curious.|You are being talked about, {n}.'),
+    cold:L('I am occupied.|Perhaps another day.'),hated:L('I would prefer you did not stand there.|Kindly leave me be.'),
+    wanted:L('I have seen the notice boards. Please keep walking.|That face is on the boards. Yours.'),enemy:L('No closer. I will call out.|Please go. I want no part of this.')},
   plain:{plain:L('Good day again.|Hello. Need something?|Back, are you?'),warm:L('{n}! Good to see you.|Well met, {n}. How\'s the road?|There you are, {n}.'),
     dear:L('{n}! You do a heart good.|Whatever you need, {n}. I mean that.|The best customer the street ever had!'),watched:L('People are saying things, {n}.|I\'ll keep my eye on the counter, if you don\'t mind.'),
     cold:L('What do you want?|I\'m busy. Very busy.'),hated:L('I\'ve nothing for you.|Get away from here.'),wanted:L('Don\'t hurt me. I haven\'t seen a thing.|Your face is up on the boards. Please go.'),
@@ -72,7 +88,7 @@ export function greeting(p,ctx={}){
   const first=ctx.met!==true&&!(+ctx.met>1),band=bandOf(ctx);
   // somebody they have never spoken to but have every reason to fear or turn away does not introduce themselves
   if(first&&(band==='plain'||band==='warm'||band==='dear'||band==='watched')){
-    const intro=fill(pick(INTRO[voiceOf(p)],ctx),p,ctx);
+    const intro=fill(pick(INTRO[p?.kind==='worker'?'worker':voiceOf(p)],ctx),p,ctx);
     return band==='dear'&&ctx.name?intro+' I\'ve heard good things.':intro;
   }
   return from(HELLO,p,ctx);
@@ -95,6 +111,10 @@ const PASSING={
     watched:L('Check your purse, dear.'),cold:L('How dreadful. That one again.'),hated:L('Somebody ought to do something about that.'),wanted:L('Is that not the face on the boards?'),enemy:L('Guards! Guards!')},
   low:{plain:L('Spare a thought, spare a crust.|Roof\'s leaking again.|Water queue\'s long today.'),warm:L('All right, {n}.|Good one, that {n}.'),dear:L('{n}! Bless you.|Nobody lays a finger on that one.'),
     watched:L('Watch is about. Heads down.'),cold:L('Hold on to your things.'),hated:L('Spit, and keep walking.'),wanted:L('Didn\'t see you. Never did.'),enemy:L('Clear the street! They\'re coming for that one!')},
+  priest:{plain:L('Gado is generous this hour.|Drink some water. It is warm out.|A quiet prayer, then breakfast.|Mind the old step there.'),warm:L('Go brightly, {n}.|Good to see you about, {n}.'),
+    dear:L('There is {n}, who does good quietly.|Gado shine on you, {n}.'),watched:L('Whatever it is, it can be mended.'),cold:L('Some doors close for a reason.'),hated:L('Shame is a heavy thing to carry so lightly.'),wanted:L('The boards have your face on them.'),enemy:L('Get indoors, all of you.')},
+  scholar:{plain:L('Now where did I put that?|The light is very good just now.|One moment, I had a thought.|My neck aches.'),warm:L('Good day, {n}.|Ah, {n}. Watch your step.'),dear:L('{n}! I was just speaking well of you.|Always glad to see you, {n}.'),
+    watched:L('Interesting company to keep an eye on.'),cold:L('I shall look elsewhere.'),hated:L('Some people teach nothing but caution.'),wanted:L('I have read that notice. That is the one.'),enemy:L('Stand aside! Make for the doors!')},
   plain:{plain:L('Fresh today!|Come and look, looking is free.|Weather\'s holding.|My back is not what it was.|Who moved my stool?|A good price, a fair price!'),
     warm:L('Morning, {n}!|Saved you a good one, {n}.|Nice to see you about.'),dear:L('There\'s {n}! Bless your boots!|I was just saying how kind you are.|{n}! Take the shade, sit a while!'),
     watched:L('Count the stock after that one goes by.|I\'m watching the counter.'),cold:L('Keep your hands to yourself.|Not that one again.'),hated:L('Shame on you.|Cover the goods!'),
@@ -106,10 +126,11 @@ export const remark=(p,ctx={})=>from(PASSING,p,ctx);
 const NO={
   child:L('I\'m not talking to you.|No. Mam said.|You can\'t make me.'),guard:L('I don\'t chat with wanted folk.|Save it for the sergeant.|Nothing to say to you.'),
   royal:L('You will not be heard.|Leave the palace ground.'),tavern:L('No cup, no talk. Out.|I\'m closed. To you.|You\'ll get nothing across my counter.'),
-  noble:L('I have nothing whatever to say to you.|Remove yourself.'),low:L('Get lost.|I don\'t know you and I don\'t want to.'),
+  noble:L('I have nothing whatever to say to you.|Remove yourself.'),
+  priest:L('Make your amends first.|I will not speak with you today.'),scholar:L('I have nothing to say to you.|Please go. I am occupied.'),low:L('Get lost.|I don\'t know you and I don\'t want to.'),
   plain:L('I won\'t serve you.|Not to you. Not today.|Please leave.|I\'ve nothing to say.'),
 };
-export const refusal=(p,ctx={})=>fill(pick(NO[voiceOf(p)]||NO.plain,ctx),p,ctx);
+export const refusal=(p,ctx={})=>fill(pick(own(NO,voiceOf(p))||NO.plain,ctx),p,ctx);
 
 /* ---------- something just done, to them or before their eyes ---------- */
 const SORT={steal:'theft',rob:'theft',hurt:'violence',kill:'violence',threaten:'violence',lie:'slight',rude:'slight',kind:'nice',play:'play',help:'help',return:'return',quest:'help',charity:'charity',amends:'amends'};
@@ -122,11 +143,15 @@ const REACT={
     nice:L('That\'s kindly said.|You\'ve a good way about you.|Why, thank you.'),play:L('Good to see the young ones laughing.|You\'ve still got legs on you.'),help:L('Thank you, truly.|I couldn\'t have managed.|Bless you for that.'),
     return:L('You brought it back. Well, I never.|Honest folk still walk the streets.'),charity:L('That was a good thing you did.|Not many would.'),amends:L('Well. It takes something to come back. Accepted.')},
   noble:{theft:L('Unhand that at once!|Thievery! In this quarter!'),violence:L('Barbarity! Guards!'),slight:L('I beg your pardon?'),nice:L('How very gracious.'),help:L('Most obliging of you.'),charity:L('Commendable. Truly.')},
+  priest:{theft:L('That does not belong to you!|Put it back. There is still time.'),violence:L('Stop this! Stop at once!|No! Not before my eyes.'),slight:L('That was unkindly said.|You are better than that, I hope.'),
+    nice:L('Gado warm you for that.|A gentle word. Thank you.'),play:L('Laughter is a good offering.|Carry on, it does everyone good.'),help:L('Thank you. Hands like yours are needed.'),return:L('Honestly done. It will be remembered.'),charity:L('That was well given.|You have fed more than a stomach.'),amends:L('Then it is mended. Come, sit.')},
+  scholar:{theft:L('I saw that! I was looking straight at it!|Thief! Over here!'),violence:L('Stop! Somebody, stop this!|This is barbarous.'),slight:L('That was neither clever nor kind.|I beg your pardon?'),
+    nice:L('How pleasant. Thank you.|Oh. That is kind.'),play:L('A lively game. Mind my notes.|I used to be quite good at that.'),help:L('Much obliged. I would have been here all day.'),return:L('You brought it back. Remarkable.'),charity:L('A decent act. I shall note it.'),amends:L('Very well. We begin again.')},
   low:{theft:L('Oi! We\'ve little enough!|Thieving off us? Us?'),violence:L('Leave off! Leave them be!'),slight:L('Say that again. Go on.'),nice:L('Huh. Nice to hear.'),help:L('Ta. Won\'t forget it.'),charity:L('You\'re a good one. Don\'t let it get about.')},
 };
 export function reaction(p,kind,ctx={}){
   const sort=SORT[kind];if(!sort)return '';
-  const v=voiceOf(p),table=v==='royal'?REACT.guard:v==='tavern'?REACT.plain:REACT[v]||REACT.plain;
+  const v=voiceOf(p),table=v==='royal'?REACT.guard:v==='tavern'?REACT.plain:own(REACT,v)||REACT.plain;
   return fill(pick(table[sort]||REACT.plain[sort],ctx),p,ctx);
 }
 

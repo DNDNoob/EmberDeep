@@ -9,6 +9,10 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 
 `game.js` only wires it: when it may open, holding the world as the pause panel does (solo stops, a shared game goes on), and closing it when what it was opened over is gone.
 
+## Trade
+
+Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods or a seen price.
+
 ## Adding a tab
 
 1. Add `src/journal/<id>.js` exporting `{id, name, order, visible(data), blocks(data)}`, and `mount(el, api)` only if it needs fields or buttons.
