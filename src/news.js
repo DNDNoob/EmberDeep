@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'Look up over the city on the lake',body:'People in the great city on the lake have started telling a story about something old, made of metal, that was not built to stay on the ground. Nobody will say where it is. If you like long walks off the beaten path, this might be a good day for one.'},
   {date:'2026-12-24',title:'The market remembers',body:'The desert market now has its own Watch, and people there think better or worse of you for what you do. A kind hand goes a long way, and a light-fingered one may find their face somewhere they did not expect.'},
   {date:'2026-12-24',title:'Keep a journal',body:'Press L to open your new journal. Your jobs, the people you have met, the things you have found and your own notes are all in there, under colorful bookmarks. On a controller press Back in the lobby; anywhere else you will find it on the pause screen.'},
   {date:'2026-12-24',title:'Come on in',body:'Doors across the great city on the lake are no longer only for show. Walk up to one and see who is home.'},

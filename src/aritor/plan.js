@@ -853,6 +853,29 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
   }
 
+  /* --- a clearing in the woods behind the arrival beach, where a metal dragon is hidden (dragon-ride.js) --- */
+  {
+    const D=P.den={x:-703,z:-2510,r:7},hr=mulberry32(seed+4177),near=(x,z)=>Math.hypot(x-D.x,z-D.z);
+    // an old trail, half grown over: it leaves the path unmarked and only shows a little way in
+    const trail=[[-617,-2534],[-634,-2529],[-652,-2517],[-671,-2519],[-690,-2512],[D.x+3,D.z]],off=(x,z)=>lineDist(x,z,trail)[0];
+    D.y=heightAt(D.x,D.z);D.yaw=Math.PI/2-.25;D.trail=trail;
+    const kept=[],keep=(x,y,z,s,k,r)=>kept.push(x,y,z,s,k,r),old=P.trees;
+    for(let i=0;i<old.length;i+=TREE){const x=old[i],z=old[i+2],s=old[i+3],k=old[i+4],d=near(x,z);
+      if(d<130&&(d<D.r+SIZE[TREE_KINDS[k]][1]*s||k!==4&&off(x,z)<1.7||k===4&&off(x,z)<.9))continue;keep(x,old[i+1],z,s,k,old[i+5])}
+    // and thicker woods round it, so that it is found and not seen from the path
+    const mine=[];
+    for(let n=0;n<900&&mine.length<64;n++){const a=hr()*TAU,d=lerp(9,30,hr()),x=D.x+Math.cos(a)*d,z=D.z+Math.sin(a)*d,bush=hr()<.34,kind=bush?'bush':hr()<.62?'broad':'pine',s=bush?.8+hr()*.6:.85+hr()*.45;
+      if(d<D.r+SIZE[kind][1]*s||off(x,z)<(bush?1.6:2.6)||SIZE[kind][0]*s>over(x,z,SIZE[kind][1]*s)-heightAt(x,z)-1)continue;
+      let clear=true;for(let i=0;clear&&i<kept.length;i+=TREE)if(Math.hypot(kept[i]-x,kept[i+2]-z)<(bush?1.6:3))clear=false;
+      if(clear){mine.push(1);keep(x,heightAt(x,z),z,s,TREE_KINDS.indexOf(kind),hr())}}
+    P.trees=Float32Array.from(kept);
+    // trodden ground, and what whoever hid it left there
+    const wear=(k,f)=>{cover[4*k+2]=Math.min(cover[4*k+2],lerp(255,96,f));cover[4*k+1]=Math.max(cover[4*k+1],150*f);cover[4*k]=Math.max(cover[4*k],52*f)};
+    nearSeg(N,CELL,D.x,D.z,D.x,D.z,11,(k,d)=>wear(k,1-smoothstep(5,11,d)));
+    for(let i=2;i<trail.length;i++)nearSeg(N,CELL,...trail[i-1],...trail[i],3.5,(k,d)=>wear(k,.75*(1-d/3.5)));
+    for(const [kind,a,d,yaw] of [['crate',2.55,7.1,.5],['crate',2.8,7.6,1.9],['barrel',2.33,7.3,0],['bench',4.1,6.9,.7]]){const x=D.x+Math.cos(a)*d,z=D.z+Math.sin(a)*d;props[chunkAt(x,z)].push({kind,x,y:heightAt(x,z),z,yaw,seed:hr()});post(x,z,.5,.9)}
+  }
+
   /* --- farm islands and boat loops --- */
   {
     const open=(x,z,r)=>{if(Math.abs(x-X0-END/2)>END/2-r||Math.abs(z-Z0-END/2)>END/2-r)return false;return shoreAt(x,z)<-(r+70)};
