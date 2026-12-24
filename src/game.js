@@ -62,6 +62,7 @@ const {speak,sayKnown,playLine,sayText,stopSpeaker,initNpcVoice,bindNpcVoiceUi,N
 import {initMusic,useStore,updateMusic,setVolumes,getVolumes,onVolumes,music} from './music.js';
 import {createMenuRoom,onLiftPlatform,roomDoorReach} from './menu-room.js';
 import {appearanceChoice,appearanceField,normalizeAppearance} from './player-appearance.js';
+import {faceCode,readFaceSave} from './player-face.js';
 import {jacketColors} from './jacket.js';
 import {createSettingsScreen,createTerminalSession} from './shared-terminal.js';
 import {createFabricationPanel,fetchFabricationAsset,fabricateTextProp,fabricatorAvailable} from './fabrication.js';
@@ -178,6 +179,9 @@ const AV=EYE/0.84;   // scale of the humanoid player avatars: the avatar's eyes 
 const defaultPlayerColor=[0.62,0.32,0.2];
 let playerLook=normalizeAppearance(store.get('appearance',0));
 function setPlayerLook(look){playerLook=look;store.set('appearance',look)}
+// the mirror's Lifelike tab (src/player-face.js): a save of its own, so the look above and what other players see stay as they are
+let playerFace=readFaceSave(store.get('face',null));
+function savePlayerFace(change){playerFace={...playerFace,...change};store.set('face',{style:playerFace.style,face:faceCode(playerFace.face)})}
 const savedJacketColor=store.get('jacketColor',appearanceChoice(playerLook,appearanceField.cloak));
 let playerJacketColor=Number.isInteger(savedJacketColor)&&savedJacketColor>=0&&savedJacketColor<jacketColors.length?savedJacketColor:0;
 function setPlayerJacketColor(color){playerJacketColor=color;store.set('jacketColor',color)}
@@ -10101,7 +10105,8 @@ const hub=createMenuRoom(renderer,{sfx,asset:exhibitAsset,activate:useMenuAsset,
   floorTypeName,
   sampleFloor:memoFloor,prepareLanding:preparedLanding,landingGlimpse,passingLook,onLeavePanel:()=>closeStation(),createVisitor:peer=>hubVisitor(peer,AVATAR_CTX),
   appearance:{getLook:()=>playerLook,setLook:setPlayerLook,getName:myName,getColor:localPlayerColor,
-    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,buildPortrait:(look,baseColor,wearingJacket)=>mirrorPortrait(look,baseColor,wearingJacket,AVATAR_CTX)}});
+    getJacketColor:()=>playerJacketColor,setJacketColor:setPlayerJacketColor,editName:editShipName,
+    renderer,getStyle:()=>playerFace.style,setStyle:style=>savePlayerFace({style}),getFace:()=>playerFace.face,setFace:face=>savePlayerFace({face}),buildPortrait:(look,baseColor,wearingJacket)=>mirrorPortrait(look,baseColor,wearingJacket,AVATAR_CTX)}});
 const shipNameForm=$('shipNameForm'),shipName=$('shipName');
 let shipNameDone=null,shipNameRelock=false;
 function editShipName(done){
