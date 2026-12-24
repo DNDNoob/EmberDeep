@@ -220,6 +220,9 @@
   /* the journal's button is the lobby's; in the maze and rooms it is on the pause panel */
   #tJournal{right:calc(58px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px;font-size:9px}
   body:not(.hub-room) #tJournal{display:none}
+  /* a room with a map in the journal offers it beside Pause */
+  #tRoomMap{right:calc(58px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px;font-size:9px;display:none}
+  body.inroom.room-map #tRoomMap{display:flex}
   body.inroom #tPause,body.hub-room #tPause{right:calc(14px + env(safe-area-inset-right));top:calc(4px + env(safe-area-inset-top));width:36px;height:36px}
   #tMap{right:calc(10px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:130px;height:130px;border-radius:10px;border:0;background:none}
   #stickBase,#stickKnob{position:absolute;border-radius:50%;pointer-events:none;display:none;transform:translate(-50%,-50%)}

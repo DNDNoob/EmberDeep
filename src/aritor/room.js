@@ -217,6 +217,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
   S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id)};
   S.partyApply=q=>{if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  // where the player is, for the journal's map (read only)
+  S.journalMap=()=>C&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED,dr:ride?.snap()||undefined});
   // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
   S.placeCamera=cam=>{if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};

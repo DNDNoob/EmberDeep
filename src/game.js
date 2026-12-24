@@ -8474,8 +8474,11 @@ async function journalModel(spec){
     // a shared body's shapes belong to everyone wearing it; its materials are this person's own
     dispose(){object.traverse(o=>{if(!o.isMesh)return;o.material?.dispose?.();if(!shared)o.geometry.dispose()})}};
 }
+// where the player stands in a room that has a map in the journal (the room's journalMap(); see docs/journal.md "Maps")
+function roomPlace(){return state!=='title'&&ROOMS.active&&ROOMS.state()?.journalMap?.()||null}
 const journal=createJournal(document.body,{tabs:JOURNAL_TABS,read:k=>store.get(k,null),write:(k,v)=>store.set(k,v),sfx:n=>sfx(n),
   sketch:renderer?createSketcher(()=>renderer,journalModel):null,
+  here:roomPlace,
   live:()=>state!=='title'&&!lobbyVisit?{depth:R.depth,floor:floorTag(),gems:R.gems,shards:P.shards,time:R.time}:null,
   canUse:()=>['title','play','pause','room'].includes(state)&&!loading&&!archiveRun&&!activeStation&&!chatOpen&&!phone.open&&!shipNameDone&&
     !(state==='title'?hub.intro?.active:P.down||P.ko),
@@ -8559,6 +8562,7 @@ addEventListener('keydown',e=>{
   if(roomMode==='table'&&['Backspace','Enter','NumpadEnter','Escape'].includes(e.code))e.preventDefault();
   if(e.repeat)return;
   if(actionPressed('journal',e,state)&&journal.open()){e.preventDefault();return}
+  if(state==='room'&&actionPressed('journalMapKey',e,state)&&roomPlace()&&journal.open('map')){e.preventDefault();return}
   if(actionPressed('pause',e)&&openIntroSettings()){e.preventDefault();return}
   if(!e.repeat&&actionPressed('doorParty',e)){
     if(doorLocalReady()&&doorInvites.size){e.preventDefault();doorControl('join');return}
@@ -8781,6 +8785,7 @@ document.addEventListener('touchstart',()=>{if(P.hug)grannyMash()},{capture:true
   btn('tTalk',()=>{touch.talk=true},()=>{touch.talk=false});
   btn('tChat',()=>{chatOpenBox()});
   btn('tJournal',()=>journal.open());
+  {const b=document.createElement('div');b.id='tRoomMap';b.className='tbtn';b.textContent='MAP';b.setAttribute('aria-label','Map');$('touch').appendChild(b);btn('tRoomMap',()=>{journal.open('map')})}
   $('quitBtn').addEventListener('click',toTitle);
   $('retryBtn').addEventListener('click',()=>startFromMenu(R.seed,R.startDepth));
   document.addEventListener('contextmenu',e=>{if(touch.on)e.preventDefault()});
@@ -8815,7 +8820,8 @@ function pollPad(){
   pad.lx=lx*(0.45+0.55*Math.abs(lx))*sens;pad.ly=ly*(0.45+0.55*Math.abs(ly))*sens;
   if(gp.buttons.some((_,i)=>B(i))||pad.mx||pad.my||lx||ly)noteDevice('controller');
   if(journal.isOpen){
-    pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;journal.pad(hit);
+    const axes={lx:pad.lx/(sens||1),ly:pad.ly/(sens||1),zoomIn:padMatch('journalZoomIn',B)?1:0,zoomOut:padMatch('journalZoomOut',B)?1:0};
+    pad.mx=pad.my=pad.lx=pad.ly=0;pad.roomButtons.length=0;journal.pad(hit,axes);
     for(let i=0;i<gp.buttons.length;i++)pad.prev[i]=B(i);
     return;
   }
@@ -10045,7 +10051,7 @@ function step(now){
   const moving=state==='play'||state==='room'||state==='title';
   if(moving!==wasPlaying){wasPlaying=moving;document.body.classList.toggle('playing',wasPlaying)}
   roomWatch();
-  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns()}}
+  if(state==='room'){prepareDoorRoom();if(!roomPaused)ROOMS.update(dt,roomInput());else if(MP.on)ROOMS.update(dt,NOIN);if(state==='room'){if(roomDef(ROOMS.kind)?.cinematic)document.body.classList.toggle('room-cinematic',ROOMS.controlMode()==='none');$('fade').style.opacity=ROOMS.fade();$('roomCross').classList.toggle('on',ROOMS.aimed());mirrorBtns();if(touch.on)document.body.classList.toggle('room-map',!!ROOMS.state()?.journalMap)}}
   else if(ROOMS.watching){ROOMS.update(dt,NOIN);$('fade').style.opacity=ROOMS.fade()}
   const live=()=>!archiveRun?.mastery&&(state==='play'||(MP.on&&(state==='pause'||state==='talk'||state==='room'&&!lobbyVisit)));   // a lobby room has no floor to simulate
   // a fake hang: nothing moves for you, though the room carries on
