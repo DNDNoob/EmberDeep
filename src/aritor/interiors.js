@@ -19,7 +19,9 @@ export function createInteriors({P,materials,quality='high'}){
     near=[];for(const s of stores){if(Math.abs(s.x-e.x)>R+AHEAD+20||Math.abs(s.z-e.z)>R+AHEAD+20)continue;const d=dist(s,e);if(d<R+AHEAD)near.push([d,s])}
     near.sort((a,b)=>a[0]-b[0]);
     for(const [s,m] of made){const d=dist(s,e);m.visible=d<R;if(d>R+AHEAD+25)drop(s)}
-    let n=0;const spill=[],at=P.storeAt?.(e.x,e.z);
+    let n=0;const spill=[],at=P.storeAt?.(e.x,e.z),home=P.homeLight;
+    // the house you are in, or looking into, lights first (home-stream.js)
+    if(home)for(const [x,y,z,w] of home.lamps)U.uRoomLamp.value[n++].set(x,y,z,w);
     if(at){const i=near.findIndex(q=>q[1]===at);if(i>0)near.unshift(...near.splice(i,1))}
     for(const [d,s] of near){
       if(d>R)break;const p=storePlan(s),id=roomId(s),k=p.tav?1:0.8;
@@ -31,7 +33,8 @@ export function createInteriors({P,materials,quality='high'}){
     if(W)W.extraLamps=spill;
     // the store whose visitors are indoors: the one you are in, or the nearest
     const s=at||(near[0]&&near[0][0]<10?near[0][1]:null);
-    if(s){const p=storePlan(s);U.uRoomAt.value.set(s.x,s.floorY,s.z,roomId(s));U.uRoomBox.value.set(Math.cos(s.yaw),Math.sin(s.yaw),p.ix,p.iz)}else U.uRoomAt.value.w=0;
+    if(home&&!at){U.uRoomAt.value.copy(home.at);U.uRoomBox.value.copy(home.box)}
+    else if(s){const p=storePlan(s);U.uRoomAt.value.set(s.x,s.floorY,s.z,roomId(s));U.uRoomBox.value.set(Math.cos(s.yaw),Math.sin(s.yaw),p.ix,p.iz)}else U.uRoomAt.value.w=0;
   };
   const next=()=>near.find(q=>!made.has(q[1]))?.[1];
   return {

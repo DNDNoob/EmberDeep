@@ -74,6 +74,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m)});if(sharedEv)events.shared(sharedEv);
     curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});
     C.places.door.setOpen(1);C.update(0.016,eye);
+    C.homes.onDoor=(opening,x,y,z)=>o.snd('aritorHouseDoor',{vol:opening?1:0.7});
     await C.warm(eye);if(gone)return;
     W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut();
     harbor=HARBOR;
@@ -98,6 +99,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const along=(pts,x,z)=>{let best=1e9;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t))}return best};
   const soundscape=()=>{
     const b=walker.b,P=C.P,night=skyState(S.step).hour===2,shore=P.shoreAt(b.x,b.z),h=P.heightAt(b.x,b.z);
+    if(P.homeIn)return 'aritor-shop';
     const roof=P.storeAt?.(b.x,b.z);if(roof)return roof.kind==='tavern'?'aritor-tavern':'aritor-shop';
     const spot=spots.find(p=>near(p,p.id==='waterfall'?90:p.id==='barbitseum'?260:p.id==='spring'?30:16));
     if(spot?.id==='waterfall')return 'aritor-falls';

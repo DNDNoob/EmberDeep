@@ -21,6 +21,7 @@ export const ROOMS={
   islandDial:p=>{for(let i=0;i<7;i++){p.noise(0.16,0.05+0.02*Math.random(),220+30*i+Math.random()*60,1.4,i*0.13);p.tone(58+Math.random()*8,0.12,'triangle',0.05,i*0.13)}p.tone(523,2.4,'sine',0.055,1.0);p.tone(784,2.0,'sine',0.035,1.06);p.tone(1318,1.6,'sine',0.018,1.12)},
   // Aritor: a bronze bell (o.n strokes, o.vol for distance), the Tryst dial's three rings, the marble door, a cart's iron wheels, a padayipm
   aritorBell:(p,o={})=>{const v=o.vol??1;for(let i=0;i<(o.n||1);i++){const w=i*1.7;p.tone(196,3.2,'sine',0.085*v,w);p.tone(392,2.4,'sine',0.040*v,w);p.tone(470,1.8,'sine',0.022*v,w);p.tone(587,1.2,'sine',0.014*v,w);p.noise(0.05,0.03*v,2600,1.5,w)}},
+  aritorHouseDoor:(p,o={})=>{const v=o.vol??1;p.noise(0.22,0.035*v,520,0.8);p.tone(150,0.28,'triangle',0.022*v,0.02,-40);p.noise(0.05,0.03*v,1700,1.5,0.3)},
   aritorDial:p=>{for(let i=0;i<6;i++){p.noise(0.03,0.11,2400+i*130,3,i*0.11);p.tone(150+i*14,0.06,'triangle',0.05,i*0.11)}p.tone(660,1.6,'sine',0.045,0.72);p.tone(990,1.2,'sine',0.022,0.76)},
   aritorDoor:[n(0.9,0.12,220,0.7),t(98,0.9,'triangle',0.08,0,-30),t(740,1.6,'sine',0.028,0.25),t(1108,1.3,'sine',0.014,0.32),n(0.06,0.14,900,1.4,0.75)],
   aritorCart:(p,o={})=>{const v=o.vol??1;p.noise(0.4,0.05*v,140+Math.random()*60,0.8);p.noise(0.06,0.04*v,700+Math.random()*500,2,Math.random()*0.3);if(Math.random()<0.3)p.tone(330+Math.random()*90,0.14,'sawtooth',0.008*v,0.1,60)},

@@ -81,7 +81,7 @@ void districtLook(int style,int dk,float seed,inout vec3 wc,inout vec3 rc){float
 const OUT=`out vec3 vP,vN,vC;out vec2 vUv;flat out vec4 vM,vF;`;
 const WIND=`void sway(inout vec3 p,float id,float amp,float seed){int k=int(id+0.5);if((k==6||k==10)&&amp>0.0){float g=in2(p.xz*0.07-uWindV.xz*uTime*0.25),a=uTime*(k==6?3.1:1.9)+p.x*1.7+p.z*1.3+p.y*2.3+seed*6.28;
   p+=uWindV*amp*(0.25+g)*(0.55+0.45*sin(a))+vec3(sin(a*1.9),sin(a*2.7)*0.5,cos(a*1.6))*amp*0.18;}}`;
-const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime,uShutter;in vec3 color;in vec4 mt,fc;${OUT}
+const VS=`${NOISE}uniform vec3 uWindV;uniform float uTime,uShutter;uniform vec4 uGone[8];in vec3 color;in vec4 mt,fc;${OUT}
 #if INST==1
 in mat4 iM;
 #elif INST==2
@@ -113,6 +113,8 @@ void main(){
   {float c=cos(iB.x),s=sin(iB.x);q.xyz*=iA.w;q.xz=vec2(c*q.x+s*q.z,c*q.z-s*q.x);n.xz=vec2(c*n.x+s*n.z,c*n.z-s*n.x);q.xyz+=iA.xyz;seed=fract(seed+iB.y);}
 #endif
   q=modelMatrix*q;sway(q.xyz,mt.x,mt.y,seed);
+  // the leaves of a house door that is swinging: gone from the merged house (home-stream.js draws them)
+  if(fc.x<-0.5)for(int i=0;i<8;i++)if(distance(q.xz,uGone[i].xz)<uGone[i].w&&abs(q.y-uGone[i].y-1.5)<2.0){q=vec4(0.0,-1.0e5,0.0,1.0);break;}
   vP=q.xyz;vN=mat3(modelMatrix)*n;
 #if INST==3
   vC=c0;
@@ -406,7 +408,9 @@ Surf surface(vec3 Vt,vec3 Lt){
   else if(id==5){float t=smoothstep(0.45,0.8,ifb(uv*2.3+seed*9.0+vP.y*0.7));S.al=mix(S.al,S.al*vec3(0.45,0.52,0.45),t*0.55);S.ro=mix(0.24,0.52,t)+(in2(uv*40.0)-0.5)*0.1*det(0.03);
     float sm=1.0-smoothstep(0.003,0.006+fw,abs(fract(uv.y/0.6)-0.5)*0.6);S.al*=1.0-0.35*sm*det(0.05);bumpG(S,grad2(uv*9.0,0.4)*0.10*det(0.1));S.mode=2;}
   else if(id==6){float wv=sin(uv.x*900.0)*sin(uv.y*820.0),px=max(fwidth(uv.x),fwidth(uv.y))*900.0;S.al*=1.0+0.12*wv*(1.0-smoothstep(0.5,1.3,px));/* gone before it can beat against the pixels */S.al*=0.84+0.32*ifb(uv*vec2(2.2,0.7)+seed*17.0);S.al*=1.0+(in2(uv*vec2(60.0,6.0))-0.5)*0.2*det(0.03);bumpG(S,grad2(uv*vec2(4.0,1.2)+seed*5.0,0.4)*0.25*det(0.3));S.ro=0.92;S.mode=1;}
-  else if(id==7){vec2 c=floor(uv*1.4);S.al=S.al*0.6+0.004;S.ro=0.04;S.f0=0.14;S.n=normalize(N+T*(h2(c.x,c.y)-0.5)*0.07+B*(h2(c.y,c.x)-0.5)*0.07);S.em=AMBER*uLit*par*(0.5+h2(c.x,c.y+seed*9.0));}
+  else if(id==7){vec2 c=floor(uv*1.4);S.al=S.al*0.6+0.004;S.ro=0.04;S.f0=0.14;S.n=normalize(N+T*(h2(c.x,c.y)-0.5)*0.07+B*(h2(c.y,c.x)-0.5)*0.07);S.em=AMBER*uLit*par*(0.5+h2(c.x,c.y+seed*9.0));
+    // a window seen from indoors: the day outside, or the dark
+    if(par<0.0){S.al=vec3(0.015);S.f0=0.02;S.em=mix(skyLight(vec3(0.0,1.0,0.0))*1.5+vec3(0.16,0.15,0.13),vec3(0.008,0.011,0.024),uLit)*(0.85+0.15*h2(c.x,c.y));}}
   else if(id==8&&par<0.0){   // cut faddras tiles and jewels: their own color, lit from within after dark
     float t=ifb(vP.xz*3.0+vP.y*2.0+seed*9.0);S.al*=0.55*(0.8+0.4*t);S.ro=0.24;S.f0=0.05;S.em=vC*(-par)*(0.06+uGlowK*(0.8+0.25*sin(uTime*1.3+seed*40.0))*(0.7+0.6*t));}
   else if(id==8){   // faddras: red-hot metal seen through a glass cube; mt.y is the cube's edge when its faces start uv at a corner
@@ -502,6 +506,7 @@ const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpd
 export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
   const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},
+    uGone:{value:Array.from({length:8},()=>new THREE.Vector4(0,-999,0,0))},
     uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()}};
   if(typeof document==='undefined')U.uSign={value:empty()};
   else{const t=new THREE.CanvasTexture(signCanvas());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}

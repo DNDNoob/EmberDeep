@@ -14,9 +14,9 @@ import {helmet} from './aritor-props.js';
 import {clamp,TAU,lerp} from '../lib/math.js';
 
 const T=WALL_T;
-const WOODS=[[0.20,0.11,0.05],[0.30,0.18,0.08],[0.12,0.065,0.032],[0.38,0.25,0.12],[0.22,0.09,0.04]];
+export const WOODS=[[0.20,0.11,0.05],[0.30,0.18,0.08],[0.12,0.065,0.032],[0.38,0.25,0.12],[0.22,0.09,0.04]];
 const WASH=[[0.66,0.56,0.40],[0.62,0.44,0.25],[0.45,0.52,0.36],[0.60,0.38,0.30],[0.42,0.48,0.56],[0.72,0.66,0.54],[0.55,0.30,0.16]];
-const IRON=[0.035,0.033,0.032],TRIM=[0.62,0.55,0.42],CREAM=[0.70,0.62,0.45],RED=[0.45,0.035,0.035],BLUE=[0.05,0.10,0.34],GOLD=[0.72,0.45,0.08],GREEN=[0.06,0.22,0.10],PURPLE=[0.18,0.04,0.22],CLAY=[0.45,0.17,0.07],BREAD=[0.55,0.28,0.07],PALE=[0.6,0.62,0.66],BLACK=[0.012,0.01,0.009];
+export const IRON=[0.035,0.033,0.032],TRIM=[0.62,0.55,0.42],CREAM=[0.70,0.62,0.45],RED=[0.45,0.035,0.035],BLUE=[0.05,0.10,0.34],GOLD=[0.72,0.45,0.08],GREEN=[0.06,0.22,0.10],PURPLE=[0.18,0.04,0.22],CLAY=[0.45,0.17,0.07],BREAD=[0.55,0.28,0.07],PALE=[0.6,0.62,0.66],BLACK=[0.012,0.01,0.009];
 const CLOTHS=[RED,BLUE,GOLD,GREEN,PURPLE,CREAM,[0.38,0.12,0.05],[0.08,0.22,0.26]];
 // each trade's own: the paint of its front, its awning, whether the openings are arched
 const TRADE={
@@ -29,7 +29,7 @@ const TRADE={
 };
 
 // ---- a small brush: materials for inside and out, and the few shapes everything is made of ----
-function brush(k,s,indoor){
+export function brush(k,s,indoor){
   const room=roomId(s),seed=s.seed;
   const B={k,room,seed,indoor,shade:0.6};
   B.m=(id,color,y=0,ao=B.shade)=>{k.mat(id,{color,y,seed,ao:B.indoor?2*room+clamp(ao,0.05,0.99):Math.min(1,ao+0.35)});return B};
@@ -46,7 +46,7 @@ function brush(k,s,indoor){
 }
 
 // ---- goods: one thing of a trade, standing at (x,y,z), about s across ----
-function ware(B,trade,R,x,y,z,s=1){
+export function ware(B,trade,R,x,y,z,s=1){
   const pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R(),n=R();
   switch(trade){
     case 'baker':B.paint(pick([BREAD,[0.62,0.36,0.10],[0.36,0.16,0.04]]));
@@ -78,8 +78,8 @@ function ware(B,trade,R,x,y,z,s=1){
 }
 function k3(B,a,b,c){B.k.tri(a,b,c);B.k.tri(a,c,b)}
 function row(B,trade,R,x0,x1,y,z,step=0.34,s=1){for(let x=x0+step/2;x<x1-step*0.3;x+=step*(0.85+R()*0.4))ware(B,trade,R,x,y,z+(R()-0.5)*0.06,s)}
-function tankard(B,x,y,z){B.wood(WOODS[3]).cyl(x,y,z,0.055,0.06,0.15,7);B.iron().ring(x+0.075,y+0.08,z,0.035,0.009,7);B.paint(CREAM).ball(x,y+0.155,z,0.052,0.025,0.052,6,3)}
-function barrel(B,x,y,z,r=0.36,h=0.9){B.wood(WOODS[1]).turned(x,y,z,[[r*0.8,0],[r,h*0.33],[r*1.02,h*0.55],[r*0.8,h]],9);B.k.disc(x,y+h-0.02,z,r*0.8,9);B.iron();for(const q of [0.18,0.78])B.cyl(x,y+h*q,z,r*0.99,r*0.99,0.045,9,false)}
+export function tankard(B,x,y,z){B.wood(WOODS[3]).cyl(x,y,z,0.055,0.06,0.15,7);B.iron().ring(x+0.075,y+0.08,z,0.035,0.009,7);B.paint(CREAM).ball(x,y+0.155,z,0.052,0.025,0.052,6,3)}
+export function barrel(B,x,y,z,r=0.36,h=0.9){B.wood(WOODS[1]).turned(x,y,z,[[r*0.8,0],[r,h*0.33],[r*1.02,h*0.55],[r*0.8,h]],9);B.k.disc(x,y+h-0.02,z,r*0.8,9);B.iron();for(const q of [0.18,0.78])B.cyl(x,y+h*q,z,r*0.99,r*0.99,0.045,9,false)}
 
 // ---- the pictures on signs: drawn facing -z, centered at the origin, s across ----
 export function tradeSign(k,trade,s=1,B=brush(k,{seed:0.3,x:0,z:0},false)){
