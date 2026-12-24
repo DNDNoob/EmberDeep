@@ -63,8 +63,8 @@ if girl:
             y0=ip(t,[0,1],[.004,.075])+j(.002);q=min(1,t/.55);q=q*q*(3-2*q);A_=(.03,.22,.45,.70,.95,1.20,1.40)
             old=np.interp(A_,(.03,.45,.9,1.3),(0,.010+.012*(1-t),.026+.026*(1-t),.044+.034*(1-t)))+y0;hug=np.interp(A_,ANG,HY[sg])+.0015+.0010*lay+np.array([.0,.0005,.001,.0015,.003,.006,.010]);path=[scalp_pt(h_*(1-q)+o_*q,sg*a,o*k) for a,h_,o_,k in zip(A_,hug,old,(.45,.50+.2*q,.55+.3*q,.62+.38*q,.75+.25*q,.9+.1*q,1.))]
             path=[q for q in path if q is not None];x1=.080+.010*lay*.5;q=1-t             # q 1: the lock nearest the face
-            q=1-t;x1=.074+.009*t+.0045*lay
-            path+=[np.array([sg*(x1+j(.0015)),ey+.050-.014*q+.032*t+j(.002),ez-.022]),np.array([sg*(.075+.013*t+j(.003)),ey+.044-.024*q+.030*t,ez-.075]),np.array([sg*(.080+.026*t+j(.004)),ey+.040-.030*q+.018*t,ez-.130]),
+            q=1-t;x1=.069+.014*t+.0045*lay
+            path+=[np.array([sg*(x1+j(.0015)),ey+.046-.027*q+.036*t+j(.002),ez-.022]),np.array([sg*(.068+.020*t+j(.003)),ey+.040-.036*q+.034*t,ez-.075]),np.array([sg*(.073+.033*t+j(.004)),ey+.038-.032*q+.018*t,ez-.130]),
                    np.array([sg*(.078+.040*t+j(.004)),-.095+.012*t,ez-.185]),np.array([sg*(.076+.046*t+j(.005)),-.140+.022*t,ez-.260]),np.array([sg*(.076+.046*t+j(.007)),-.160+.026*t,ez-.340])]
             end=ez-.405-.030*(1-abs(2*t-1))+j(.018);path.append(np.array([sg*(.074+.044*t+j(.009)),-.158+.026*t,end]))
         else:
@@ -72,7 +72,10 @@ if girl:
             path=[q for q in path if q is not None];X=.092*(1-t)**.75+.004;Yb=ey+.115+.060*np.sqrt(max(0,1-(X/.10)**2))
             path+=[np.array([sg*(X*.93+j(.002)),Yb+.002,ez-.040]),np.array([sg*(X*.95+j(.003)),Yb-.006,ez-.100]),np.array([sg*(X*1.05+j(.004)),max(Yb-.015,.060),ez-.170]),np.array([sg*(X*1.18+j(.005)),.082,ez-.260]),np.array([sg*(X*1.22+j(.007)),.078,ez-.360]),np.array([sg*(X*1.20+j(.010)),.070,ez-.445-.035*t+j(.018)])]
         path=np.array(path);cl=np.r_[0,np.cumsum(np.linalg.norm(np.diff(path,axis=0),axis=1))];n=20;P=CubicSpline(cl,path)(np.linspace(0,1,n)**.96*cl[-1])
-        P=clear(P,np.r_[np.full(1,.002),np.full(n-1,o)]);wv=r_.uniform(0,6);tt=np.linspace(0,1,n);O=outward(P);S_=nz(np.cross(np.gradient(P,axis=0),O));P=P+S_*(np.sin(tt*9+wv)*.0035*tt)[:,None]+O*(np.sin(tt*7+wv*2)*.0025*tt)[:,None]
+        P=clear(P,np.r_[np.full(1,.002),np.full(n-1,o)]);wv=r_.uniform(0,6);tt=np.linspace(0,1,n);O=outward(P)
+        if grp=='front':                             # beside the face the locks turn to the front, so they hang over the temples and ears
+            O=nz(O+np.array([0,-1.,0])*(1.1*np.interp(P[:,2],[ez-.26,ez-.15,ez-.0,ez+.03],[0,1,1,0])*(1-.6*t))[:,None])
+        S_=nz(np.cross(np.gradient(P,axis=0),O));P=P+S_*(np.sin(tt*9+wv)*.0035*tt)[:,None]+O*(np.sin(tt*7+wv*2)*.0025*tt)[:,None]
         wd=[.032,.023,.013][lay]*r_.uniform(.85,1.15)*ip(tt,[0,.08,.3,.8,1],[.95,.95,1,1,.72])*(.62+.38*min(1,t/.4) if grp=='front' else 1);return ribbon_card(P,O,wd,r_.integers(0,4),uoff=0)
     k=0
     for lay,nf,nb in((0,24,15),(1,24,17),(2,16,12)):
@@ -119,7 +122,7 @@ else:w=W1(len(v),'head')
 putc('Hair',v,f,u_,w,'hair',np.ones(len(v)));OUT['Hair']['N']=nrm;OUT['Hair']['card']=np.repeat(np.arange(len(cards)),[len(c[0]) for c in cards])
 if girl:
     # the circlet: two fine gold strands and a small knot, resting on the hair and across the brow
-    aB=bvh(np.concatenate([gp,CV]),np.concatenate([skF[~earM[skF].any(1)],F+len(gp)]));NA=90;th=np.linspace(0,2*np.pi,NA,endpoint=False);f_=np.cos(th);zc=ez+.049+.006*(f_-1)*-1*0+np.where(f_<0,-.004*f_,0);C0=[]
+    aB=bvh(np.concatenate([gp,CV]),np.concatenate([skF[~earM[skF].any(1)],F+len(gp)]));NA=90;th=np.linspace(0,2*np.pi,NA,endpoint=False);f_=np.cos(th);zc=ez+.063+.006*(f_-1)*-1*0+np.where(f_<0,.010*f_,0);C0=[]
     hv=OUT['Hair']['V'];hv=hv[hv[:,2]>ez+.01];ha=np.arctan2(hv[:,0],-(hv[:,1]-ey-.083));hr=np.hypot(hv[:,0],hv[:,1]-ey-.083)
     for a,z_ in zip(th,zc):
         d=Vector((np.sin(a),-np.cos(a),0));q=aB.ray_cast(Vector((0,ey+.083,z_))+d*.3,-d,.3);R_=np.hypot(q[0][0],q[0][1]-ey-.083);m=(np.abs((ha-a+np.pi)%(2*np.pi)-np.pi)<.05)&(np.abs(hv[:,2]-z_)<.010);R_=max(R_+.0015,np.percentile(hr[m],96)+.0022 if m.sum()>2 else 0);C0.append(R_)

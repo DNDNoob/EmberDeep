@@ -26,12 +26,12 @@ if 'skin' in args or 'eye' in args:
       ("tint(nosz*.5,","tint(nosz*%.2f,"%(BL*.8)),("tint(under*.55,","tint(under*.06,"),("tint(sock*.45,(.74,.62,.60))","tint(sock*.10,(.88,.74,.72))"),("zl=z_+.0705","zl=z_+.0625"),("al*=(1+.055*f0+.045*f1+.05*f2+.03*f3)","al*=(1+.022*f0+.016*f1+.020*f2+.018*f3)"),("np.stack([.02*f1,-.03*f1,-.035*f1],2)","np.stack([.008*f1,-.012*f1,-.012*f1],2)"),("bc=.0165+.0085*","bc=%s*"%(".0118+.0030" if girl else ".0112+.0026")),("tint(mole*(not TEB),","tint(mole*0,"),
       ("tint(sm(.17,.07,w1+.02*f2)",fr_.strip('\n').lstrip()),("*.20*front,(.68,.54,.44))","*%.3f*front,(.68,.54,.44))"%(.20*P_['freckles'])),
       ("tint(lip*(.70 if TEB else .92),(.78,.50,.47) if TEB else (.90,.52,.50))","tint(lip*.90,%s)"%('(.90,.50,.52)' if girl else '(.88,.60,.56)')),("al*=(1-.10*pore)","al*=(1-.05*pore)"),("hgt-=.000055*pore","hgt-=.000026*pore"),
-      ("hgt-=.00026*wr;","wr=wr*np.where(lip>.35,.8,.04);hgt-=.00026*wr;"),("bw=.0046*","bw=%.4f*"%(.0043 if girl else .0052)),
-      ("brow[:,:,None]*.88)+np.array([.060,.046,.042])*brow[:,:,None]*.88","brow[:,:,None]*%.2f)+BROW*brow[:,:,None]*%.2f"%((.84,)*2 if girl else (.90,)*2)),
+      ("hgt-=.00026*wr;","wr=wr*np.where(lip>.35,.8,.04);hgt-=.00026*wr;"),("bw=.0046*","bw=%.4f*"%(.0055 if girl else .0052)),
+      ("brow[:,:,None]*.88)+np.array([.060,.046,.042])*brow[:,:,None]*.88","brow[:,:,None]*%.2f)+BROW*brow[:,:,None]*%.2f"%((.95,)*2 if girl else (.90,)*2)),
       ("kh=np.clip(kh,0,1)*front*(.35 if TEB else 1);","kh=np.clip(kh,0,1)*front*%.2f;wing=wing*0;"%(.42 if girl else .30)),("np.array([.02,.018,.02])*kh","np.array([.16,.085,.07])*kh"),("tint(smud*(.25 if TEB else .42),(.50,.40,.40))","tint(smud*.16,(.70,.52,.50))"),
       ("ins=np.zeros((N_,N_),bool)","nh=sm(.62,.34,ao)*sm(.024,.018,ax)*sm(.016,.006,np.abs(z_+.040))*sm(.01,-.005,y);al*=(1-.80*nh)[:,:,None]*np.array([1,.86,.82])**nh[:,:,None];hw=sm(-.002,.007,hair_field(m[:,:,:3]))[:,:,None];al=al*(1-hw)+HAIRC*hw;ins=np.zeros((N_,N_),bool)"),
       ("-.10*kh+.15*brow","-.04*kh+.15*brow"),
-      ("irc=np.array([.120,.050,.014])","irc=np.array(%s)"%f3(P_['iris'])),("np.array([.10,.045,.010])*np.exp","np.array(%s)*np.exp"%f3(P_['iris_glow'])),("np.array([.50,.43,.355] if TEB else [.56,.49,.43])","np.array([.62,.57,.53])"),("c*=(1-.62*sh)","c*=(1-.50*sh)"),("ir=np.hypot(*(iv[lf][:,:2]-iv[lf][:,:2].mean(0)).T).max()*.97","ir=np.hypot(*(iv[lf][:,:2]-iv[lf][:,:2].mean(0)).T).max()*%.3f"%(1.06 if girl else 1.02)),("(1-.75*sm(.80,1.0,q))","(1-.62*sm(.82,1.0,q))"),
+      ("irc=np.array([.120,.050,.014])","irc=np.array(%s)"%f3(P_['iris'])),("np.array([.10,.045,.010])*np.exp","np.array(%s)*np.exp"%f3(P_['iris_glow'])),("np.array([.50,.43,.355] if TEB else [.56,.49,.43])","np.array([.62,.57,.53])"),("c*=(1-.62*sh)","c*=(1-.50*sh)"),("ir=np.hypot(*(iv[lf][:,:2]-iv[lf][:,:2].mean(0)).T).max()*.97","ir=np.hypot(*(iv[lf][:,:2]-iv[lf][:,:2].mean(0)).T).max()*%.3f"%(1.15 if girl else 1.02)),("(1-.75*sm(.80,1.0,q))","(1-.62*sm(.82,1.0,q))"),
       ],start='# ======================= skin',upto='# ======================= cloth')
 # ======================= cloth, in its real colors =======================
 reuse.run('s5_paint.py',g,[("GRID=dict(stole=(12,92,0),skirt=(96,40,1),apron=(30,36,0),drape=(12,44,0))","GRID=dict(skirt=(96,42,1),tail=(80,20,1))"),("if k=='tunic':","if k=='-':")],start='GRID=dict(',upto="if 'cloth' in which:")
@@ -134,7 +134,7 @@ if 'misc' in args:
         for m_,k_ in((sm(.95,.86,d),(.74,.66,.50)),(sm(.56,.46,d),(.25,.012,.016)),(sm(.24,.16,d),(.66,.42,.12))):c=c*(1-m_[:,:,None])+np.array(k_)*m_[:,:,None]
         cd=np.maximum(sm(.10,.06,np.abs(v-.08)),sm(.10,.06,np.abs(v-.92)));tw=.5+.5*np.sin((u*16+v*6)*2*np.pi);c=c*(1-cd[:,:,None])+np.array([.70,.44,.13])*(.6+.6*tw)[:,:,None]*cd[:,:,None];save('trim',c);save('trim_n',tnormal(gf(cd*2+sm(.95,.86,d)+.8*tw*cd,.8),.9)*.5+.5,False)
 if 'hair' in args:
-    g.update(tnormal=tnormal,tile_noise=noise_tile);H=np.array(P_['hair']);lc=np.array(P_['brow'])*(1.0 if girl else .8)
+    g.update(tnormal=tnormal,tile_noise=noise_tile);H=np.array(P_['hair']);lc=np.array(P_['brow'])*(.42 if girl else .8)
     reuse.run('s5_paint.py',g,[("gy=rng.random()<.07","gy=False"),("np.array([.026,.0145,.0085])*b","np.array(%s)*b*np.array([1,b**.12,b**.22])"%f3(H)),("b=rng.uniform(.55,1.5)","b=rng.uniform(.58,1.42)"),("(.55+.75*u[m])","(.72+.45*u[m])"),
       ("c=np.array([.030,.0165,.0095])","c=np.array(%s)"%f3(H*.88)),("gyk=sm(1.9,2.4,","gyk=0*sm(1.9,2.4,"),("np.full((n,n*2,3),70 if TEB else 14,np.uint8)","np.ones((n,n*2,3),np.uint8)*np.array(%r,np.uint8)"%([int(255*x) for x in srgb(lc)],))],start="if 'hair' in which:")
 tick('done')
