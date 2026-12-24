@@ -142,6 +142,19 @@ where `load(key, default)` reads the save.
 - A score changes box and tome prices (`priceFactor`), turns away the hated (`willTrade`), sets how a stranger first feels
   (`firstFeeling`) and draws remarks in passing. The local AI gets `say('crawler')` first in `heard`.
 
+## In Aritor
+
+- The book is `cityBook(P)` in `src/aritor/people/book.js`: the same object serves gossip and reputation. It is built from the
+  city's plan, so it has a person for every store and stall counter, guard post, patrol's first pair and child at play (some 560),
+  two dozen or so written by hand and the rest made from their spot's id. `at` maps a townsperson's life id (`at...`, `beat...`) to
+  a person; `mika`, `tolo`, `dask`, `captain`, `royalcaptain` and `post0`..`post4` are fixed ids, and `posts.guard` the guardhouses.
+- Two factions are the law, the City Guard and the King's Guard. The others are the market and tavern keepers, the harbor, college,
+  smiths, noble and lower quarters, and the street children.
+- The save is `'aritor'`: `{v:1, gossip, rep, book}`. `book` is `saveBook(book,G)`, a copy of the people met and those tied to them,
+  so a journal or profile can show them without the plan; `savedBook` reads it back safely. `reputationPlaces` shows the city once
+  somebody has been met or something done.
+- What people say about a standing is in `src/aritor/people/lines.js`. `node tools/aritor_people_test.mjs` checks both.
+
 ## Saved state
 
 `newReputation()` is the saved shape; `cleanReputation(saved, book)` tidies it on load and drops people, factions and kinds

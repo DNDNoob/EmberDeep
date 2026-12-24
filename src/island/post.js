@@ -27,7 +27,7 @@ void main(){float z=textureLod(uDepth,vUv,0.0).r;vec3 p=worldAt(vUv,z),d=p-uCamP
     for(int c=0;c<4;c++){vec3 k=(uShM[c]*vec4(q,1.0)).xyz;vec2 e=abs(k.xy-0.5);if(max(e.x,e.y)<0.48){v=shTap(vec3(k.xy,k.z-0.0006),c);break;}}
     vec3 r=q-uMist.xyz;float ms=exp(-dot(r*vec3(1.0,0.75,1.0),r)/(uMist.w*uMist.w));float dn=0.00055*exp(-max(q.y-2.0,0.0)/26.0)+0.018*ms;s+=v*dn*dt;mi+=dn*dt*0.6;}mi*=uOpen;
   o=vec4(uSunCol*s*ph+skyLight(vec3(0,1,0))*mi*0.45,1.0-exp(-mi*0.5));}`;
-const TAA=`${VIEW}uniform sampler2D uCur,uHist,uDepth,uShaft;uniform mat4 uPrevVP;uniform vec2 uRes;uniform float uReset;uniform vec2 uJit;
+const TAA=`${VIEW}uniform sampler2D uCur,uHist,uDepth,uShaft;uniform mat4 uPrevVP,uBody,uBodyWas;uniform vec4 uBodyBox;uniform vec2 uRes;uniform float uReset;uniform vec2 uJit;
 vec3 tm(vec3 c){return c/(1.0+max(c.r,max(c.g,c.b)));}vec3 itm(vec3 c){return c/max(1.0-max(c.r,max(c.g,c.b)),1e-3);}
 vec3 yc(vec3 c){return vec3(dot(c,vec3(0.25,0.5,0.25)),dot(c,vec3(0.5,0.0,-0.5)),dot(c,vec3(-0.25,0.5,-0.25)));}vec3 cy(vec3 c){return vec3(c.x+c.y-c.z,c.x+c.z,c.x-c.y-c.z);}
 vec3 cub(sampler2D t,vec2 u){vec2 p=u*uRes,c=floor(p-0.5)+0.5,f=p-c;vec2 w0=f*(-0.5+f*(1.0-0.5*f)),w1=1.0+f*f*(-2.5+1.5*f),w2=f*(0.5+f*(2.0-1.5*f)),w3=f*f*(-0.5+0.5*f),w=w1+w2;vec2 a=(c-1.0)/uRes,b=(c+2.0)/uRes,m=(c+w2/w)/uRes;
@@ -37,10 +37,13 @@ void main(){vec2 e=1.0/uRes;vec3 m1=vec3(0.0),m2=vec3(0.0),cur=vec3(0.0);float z
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y)*e*2.0;sh+=textureLod(uShaft,vUv+q,0.0);sw+=1.0;}sh/=sw;
   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y)*e;vec3 c=textureLod(uCur,vUv+q,0.0).rgb;c=c*(1.0-sh.a)+sh.rgb;c=yc(tm(c));m1+=c;m2+=c*c;float z=textureLod(uDepth,vUv+q,0.0).r;if(z<zc){zc=z;zo=q;}
     vec2 dd=vec2(x,y)-uJit;float w=exp(-2.29*dot(dd,dd));cur+=c*w;ws+=w;}
-  cur/=ws;m1/=9.0;m2/=9.0;vec3 sg=sqrt(max(m2-m1*m1,0.0));vec3 p=worldAt(vUv+zo,zc);vec4 q=uPrevVP*vec4(p,1.0);vec2 pu=q.xy/q.w*0.5+0.5-zo;
+  cur/=ws;m1/=9.0;m2/=9.0;vec3 sg=sqrt(max(m2-m1*m1,0.0));vec3 p=worldAt(vUv+zo,zc);
+  float body=1.0;if(uBodyBox.w>0.0){vec3 l=(uBody*vec4(p,1.0)).xyz;if(abs(l.x)<uBodyBox.x&&l.y>-uBodyBox.w&&l.y<uBodyBox.y&&abs(l.z)<uBodyBox.z){p=(uBodyWas*vec4(l,1.0)).xyz;body=0.76;}}
+  vec4 q=uPrevVP*vec4(p,1.0);vec2 pu=q.xy/q.w*0.5+0.5-zo;
   float k=0.93;if(any(greaterThan(abs(pu-0.5),vec2(0.5)))||q.w<=0.0||uReset>0.5)k=0.0;
   vec3 h=yc(tm(cub(uHist,pu)));vec3 lo=m1-sg*1.25,hi=m1+sg*1.25;vec3 ce=0.5*(lo+hi),ex=0.5*(hi-lo)+1e-4,v=h-ce;vec3 a=abs(v/ex);float ma=max(a.x,max(a.y,a.z));if(ma>1.0)h=ce+v/ma;
   float sp=length((pu-vUv)*uRes);k*=mix(1.0,0.90,clamp(sp/24.0,0.0,1.0));
+  k*=body;   // its own parts move too, so it leans on the past less
   o=vec4(itm(cy(mix(cur,h,k))),1.0);if(any(isnan(o))||any(isinf(o)))o=vec4(0.0,0.0,0.0,1.0);}`;
 const DOWN=`uniform sampler2D t;uniform vec2 uPx;uniform float uFirst;vec3 s(vec2 d){return min(textureLod(t,vUv+d*uPx,0.0).rgb,vec3(400.0));}float kw(vec3 c){return 1.0/(1.0+max(c.r,max(c.g,c.b)));}
 void main(){vec3 a=s(vec2(-2,2)),b=s(vec2(0,2)),c=s(vec2(2,2)),d=s(vec2(-2,0)),e=s(vec2(0)),f=s(vec2(2,0)),g=s(vec2(-2)),h=s(vec2(0,-2)),i=s(vec2(2,-2)),j=s(vec2(-1,1)),k=s(vec2(1,1)),l=s(vec2(-1)),m=s(vec2(1,-1));
@@ -69,7 +72,7 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   const P={w:0,h:0,frame:0},I={value:new THREE.Matrix4()},R={value:new THREE.Vector2()},R2={value:new THREE.Vector2()},near={value:0.15};let T=null,flip=0;
   const v=x=>({value:x});
   const pAO=new Pass(AO,{uInvVP:I,uDepth:v(null),uRes:R2,uCamPos:light.U.uCamPos,uFrame:light.U.uFrame,uProj:v(1)}),pAB=new Pass(AOBLUR,{t:v(null),uDepth:v(null),uRes:R2,uNear:near}),pC=new Pass(COMPOSE,{uCol:v(null),uDepth:v(null),uAO:v(null),uNear:near},{depth:true});
-  const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15)),uOpen:v(1)},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
+  const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15)),uOpen:v(1)},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uBody:v(new THREE.Matrix4()),uBodyWas:v(new THREE.Matrix4()),uBodyBox:v(new THREE.Vector4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
   const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0),uBloomK:v(0.055),uSat:v(1.4),uCool:v(new THREE.Vector3(0.965,1.0,1.045)),uWarm:v(new THREE.Vector3(1.03,1.0,0.965))});
   const ex=[0,1].map(()=>rt(1,1,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
   const drop=()=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
@@ -81,6 +84,10 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
     pT.u.uReset.value=1;pE.u.uReset.value=1;return true;
   };
   P.cut=()=>{pT.u.uReset.value=1;pE.u.uReset.value=1};
+  // one big thing that moves with or past the camera (a matrix, and [half its width, how high, half its length, how far below its foot]; null for none): the smoothing
+  // follows it from frame to frame instead of smearing it over what is behind
+  const was=new THREE.Matrix4();let had=false;
+  P.follow=(m,box)=>{const u=pT.u;if(!m){had=false;u.uBodyBox.value.w=0;return}u.uBody.value.copy(m).invert();u.uBodyWas.value.copy(had?was:m);u.uBodyBox.value.fromArray(box);was.copy(m);had=true};
   Object.defineProperty(P,'T',{get:()=>T});
   P.passes={pS,pF,pE};
   // after the opaque picture: shade contacts, hand over a copy for water to read
