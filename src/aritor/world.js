@@ -311,7 +311,9 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
     for(let i=0;i<4;i++){
-      if(!(i<2||W.shadowAll||W.frame<4||(i===2?W.frame%4===0:W.frame%9===1)))continue;
+      // indoors the eye hardly moves, so beyond the first map one at most is redrawn in a frame; a skipped map keeps its picture
+      const due=W.indoor&&!W.changing()?i<1||(i===1?W.frame%4===0:i===2?W.frame%16===1:W.frame%32===2):i<2||(i===2?W.frame%4===0:W.frame%9===1);
+      if(!(due||W.shadowAll||W.frame<4))continue;
       light.fit(i,eye,look);const c=light.cams[i],s=light.size;light.target.viewport.set((i&1)*s,(i>>1)*s,s,s);light.target.scissor.copy(light.target.viewport);light.target.scissorTest=true;
       renderer.setRenderTarget(light.target);renderer.clear(false,true,false);for(const f of W.beforeShadow)f(i,c,light);renderer.render(shadowScene,c);
     }
@@ -319,10 +321,10 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     // jitter the lens by part of a pixel; the temporal pass gathers the samples
     cam.projectionMatrix.elements[8]+=jit.x*2/w;cam.projectionMatrix.elements[9]+=jit.y*2/h;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
     jVP.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);jInv.copy(jVP).invert();
-    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);land.cull(frustum,eye.x,eye.z);lake.cull(frustum,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
+    const A=post.T.A,B=post.T.B;renderer.setRenderTarget(A);renderer.clear(true,true,false);sky.draw(A,jInv,eye);for(const f of W.beforeView)f(cam);sight(cam);const inside=W.indoor,cut=inside?inside.hide(cam,scene):frustum;land.cull(cut,eye.x,eye.z);lake.cull(cut,eye.x,eye.z);renderer.setRenderTarget(A);renderer.render(scene,cam);if(W.guests?.())renderer.render(W.guestScene,cam);
     post.afterOpaque(cam,jInv);
     ocean.U.uScene.value=A.texture;ocean.U.uDepth.value=A.depthTexture;ocean.U.uInvVP.value.copy(jInv);ocean.U.uVP.value.copy(jVP);ocean.U.uRes.value.set(w,h);
-    renderer.setRenderTarget(B);renderer.render(wet,cam);
+    renderer.setRenderTarget(B);renderer.render(wet,cam);inside?.restore();
     cam.projectionMatrix.copy(prj);cam.projectionMatrixInverse.copy(prj).invert();
     if(fresh)prev.copy(VP);post.finish(dt,t,prev,jit,target);prev.copy(VP);end();
   };

@@ -11,13 +11,14 @@ import {PALETTE} from '../aritor/config.js';
 import {mulberry32} from '../lib/rng.js';
 import {signFace,signRect,TAVERNS} from '../aritor/signs.js';
 import {helmet} from './aritor-props.js';
+import {thing} from './aritor-housewares.js';
 import {clamp,TAU,lerp} from '../lib/math.js';
 
 const T=WALL_T;
 export const WOODS=[[0.20,0.11,0.05],[0.30,0.18,0.08],[0.12,0.065,0.032],[0.38,0.25,0.12],[0.22,0.09,0.04]];
 const WASH=[[0.66,0.56,0.40],[0.62,0.44,0.25],[0.45,0.52,0.36],[0.60,0.38,0.30],[0.42,0.48,0.56],[0.72,0.66,0.54],[0.55,0.30,0.16]];
-export const IRON=[0.035,0.033,0.032],TRIM=[0.62,0.55,0.42],CREAM=[0.70,0.62,0.45],RED=[0.45,0.035,0.035],BLUE=[0.05,0.10,0.34],GOLD=[0.72,0.45,0.08],GREEN=[0.06,0.22,0.10],PURPLE=[0.18,0.04,0.22],CLAY=[0.45,0.17,0.07],BREAD=[0.55,0.28,0.07],PALE=[0.6,0.62,0.66],BLACK=[0.012,0.01,0.009];
-const CLOTHS=[RED,BLUE,GOLD,GREEN,PURPLE,CREAM,[0.38,0.12,0.05],[0.08,0.22,0.26]];
+export const IRON=[0.035,0.033,0.032],TRIM=[0.62,0.55,0.42],CREAM=[0.62,0.54,0.39],RED=[0.27,0.060,0.040],BLUE=[0.060,0.105,0.185],GOLD=[0.43,0.26,0.070],GREEN=[0.105,0.145,0.060],PURPLE=[0.135,0.065,0.085],CLAY=[0.45,0.17,0.07],BREAD=[0.55,0.28,0.07],PALE=[0.6,0.62,0.66],BLACK=[0.012,0.01,0.009];
+const CLOTHS=[RED,BLUE,GOLD,GREEN,PURPLE,CREAM,[0.30,0.12,0.055],[0.20,0.15,0.09]];
 // each trade's own: the paint of its front, its awning, whether the openings are arched
 const TRADE={
   baker:{paint:[0.45,0.22,0.05],awn:GOLD,arch:1},butcher:{paint:[0.30,0.03,0.025],awn:RED},fish:{paint:[0.05,0.16,0.24],awn:[0.08,0.24,0.36]},
@@ -37,9 +38,9 @@ export function brush(k,s,indoor){
   B.iron=()=>B.m(MAT.PAINT,IRON);B.glow=(c=[1,0.16,0.07])=>B.m(MAT.FADDRAS,c,0,0.9);B.gold=()=>B.m(MAT.GADINIUM,PALETTE.gadinium);
   B.box=(x0,y0,z0,x1,y1,z1,f)=>{k.box(x0,y0,z0,x1,y1,z1,f?{faces:f}:undefined);return B};
   B.at=(x,y,z,w,h,d,f)=>B.box(x-w/2,y,z-d/2,x+w/2,y+h,z+d/2,f);   // standing on y
-  B.ball=(x,y,z,rx,ry=rx,rz=rx,seg=6,rings=4)=>{k.sphere(x,y,z,rx,ry,rz,{seg,rings});return B};
+  B.ball=(x,y,z,rx,ry=rx,rz=rx,seg=6,rings=4)=>{const m=Math.max(rx,ry,rz);if(B.fine&&m>0.035){seg=Math.max(seg,m>0.09?10:8);rings=Math.max(rings,m>0.09?6:5)}k.sphere(x,y,z,rx,ry,rz,{seg,rings});return B};
   B.cyl=(x,y,z,r0,r1,h,seg=8,caps=true)=>{k.cyl(x,y,z,r0,r1,h,seg,{caps});return B};
-  B.turned=(x,y,z,prof,seg=8)=>{k.lathe(prof,seg,{x,y,z});return B};
+  B.turned=(x,y,z,prof,seg=8)=>{const m=Math.max(...prof.map(p=>p[0]));if(seg>6&&m>(B.fine?0.05:0.11))seg=Math.max(seg,m>0.09?(B.fine?14:11):(B.fine?11:9));k.lathe(prof,seg,{x,y,z});return B};
   B.rod=(pts,r,seg=3)=>{k.tube(pts,r,{seg,caps:false});return B};
   B.ring=(x,y,z,R,r,n=12,flat=false)=>{const p=[];for(let i=0;i<=n;i++){const a=i/n*TAU,c=Math.cos(a)*R,d=Math.sin(a)*R;p.push(flat?[x+c,y,z+d]:[x+c,y+d,z])}return B.rod(p,r)};
   return B;
@@ -50,9 +51,9 @@ export function ware(B,trade,R,x,y,z,s=1){
   const pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R(),n=R();
   switch(trade){
     case 'baker':B.paint(pick([BREAD,[0.62,0.36,0.10],[0.36,0.16,0.04]]));
-      if(n<0.4)B.ball(x,y+0.08*s,z,0.15*s,0.09*s,0.1*s);else if(n<0.65){B.ring(x,y+0.04*s,z,0.09*s,0.035*s,9,true)}else if(n<0.85)B.rod([[x-0.19*s,y+0.05*s,z-0.02*s],[x+0.19*s,y+0.05*s,z+0.03*s]],0.05*s,6);   // a long loaf, lying
+      if(n<0.4)B.ball(x,y+0.058*s,z,0.11*s,0.065*s,0.078*s);else if(n<0.65){B.ring(x,y+0.04*s,z,0.09*s,0.035*s,9,true)}else if(n<0.85)B.rod([[x-0.19*s,y+0.05*s,z-0.02*s],[x+0.19*s,y+0.05*s,z+0.03*s]],0.05*s,6);   // a long loaf, lying
       else{B.ball(x,y+0.05*s,z,0.12*s,0.06*s,0.12*s);B.ball(x+0.04*s,y+0.12*s,z,0.08*s,0.05*s,0.08*s)}break;
-    case 'butcher':if(n<0.5){B.paint([0.36,0.06,0.04]).ball(x,y+0.09*s,z,0.15*s,0.1*s,0.11*s);B.paint(CREAM).rod([[x+0.12*s,y+0.1*s,z],[x+0.25*s,y+0.15*s,z]],0.025*s)}
+    case 'butcher':if(n<0.5){B.paint([0.23,0.07,0.05]).ball(x,y+0.09*s,z,0.15*s,0.1*s,0.11*s);B.paint(CREAM).rod([[x+0.12*s,y+0.1*s,z],[x+0.25*s,y+0.15*s,z]],0.025*s)}
       else{B.paint([0.30,0.05,0.04]);for(let i=0;i<3;i++)B.ring(x,y+0.04*s+i*0.02,z,0.1*s-i*0.02,0.03*s,6,true)}break;
     case 'fish':B.m(MAT.WIVER,pick([[0.30,0.42,0.52],[0.45,0.50,0.52],[0.42,0.30,0.24]]));B.ball(x,y+0.045*s,z,0.17*s,0.05*s,0.065*s);
       k3(B,[x+0.15*s,y+0.045*s,z],[x+0.26*s,y+0.045*s,z-0.07*s],[x+0.26*s,y+0.045*s,z+0.07*s]);break;
@@ -62,9 +63,9 @@ export function ware(B,trade,R,x,y,z,s=1){
       else if(n<0.75)B.turned(x,y,z,[[r*0.6,0],[r,h*0.45],[r*0.45,h*0.85],[r*0.6,h],[r*0.5,h]],7);else B.turned(x,y,z,[[r*0.5,0],[r*1.4,h*0.3],[r*1.25,h*0.28]],9);break}
     case 'books':if(n<0.65){let q=x-0.17*s;for(let i=0;i<5&&q<x+0.17*s;i++){const w=ra(0.035,0.07)*s;B.paint(pick([RED,BLUE,GREEN,PURPLE,CREAM,[0.2,0.1,0.04]])).box(q,y,z-0.1*s,q+w-0.006,y+ra(0.22,0.33)*s,z+0.1*s);q+=w}}
       else if(n<0.85){for(let i=0;i<3;i++)B.paint(pick([RED,BLUE,GREEN])).at(x,y+i*0.05*s,z,0.24*s,0.048*s,0.18*s)}else B.paint(CREAM).k.tube([[x-0.12*s,y+0.03,z],[x+0.12*s,y+0.03,z]],0.03*s,{seg:5});break;
-    case 'smith':B.iron();if(n<0.4){B.rod([[x,y,z],[x,y+0.4*s,z]],0.018*s);B.at(x,y+0.4*s,z,0.16*s,0.07*s,0.07*s)}else if(n<0.7)B.ring(x,y+0.1*s,z,0.09*s,0.022*s,10);else{B.at(x,y,z,0.22*s,0.06*s,0.12*s);B.m(MAT.WIVER,PALE).at(x,y+0.06*s,z,0.2*s,0.04*s,0.05*s)}break;
+    case 'smith':B.iron();if(n<0.4){B.rod([[x,y,z],[x,y+0.4*s,z]],0.018*s);B.at(x,y+0.4*s,z,0.16*s,0.07*s,0.07*s)}else if(n<0.7)B.ring(x,y+0.1*s,z,0.09*s,0.022*s,10);else{B.at(x,y,z,0.22*s,0.06*s,0.12*s);B.m(MAT.WIVER,[0.20,0.22,0.26]).at(x,y+0.06*s,z,0.2*s,0.04*s,0.05*s)}break;
     case 'lanterns':{B.gold().at(x,y,z,0.16*s,0.025*s,0.16*s);B.glow(n<0.7?[1,0.16,0.07]:[1,0.45,0.12]).at(x,y+0.025*s,z,0.11*s,0.17*s,0.11*s);B.gold().turned(x,y+0.195*s,z,[[0.11*s,0],[0.01,0.09*s]],4);break}
-    case 'apothecary':if(n<0.75){B.paint(pick([[0.10,0.35,0.22],[0.45,0.28,0.05],[0.08,0.15,0.40],[0.30,0.06,0.30],CREAM]));B.turned(x,y,z,[[0.07*s,0],[0.085*s,0.05*s],[0.085*s,0.16*s],[0.04*s,0.2*s],[0.045*s,0.24*s],[0.001,0.25*s]],7)}
+    case 'apothecary':if(n<0.75){B.paint(pick([[0.11,0.23,0.16],[0.34,0.22,0.07],[0.09,0.13,0.24],[0.19,0.09,0.14],CREAM]));B.turned(x,y,z,[[0.07*s,0],[0.085*s,0.05*s],[0.085*s,0.16*s],[0.04*s,0.2*s],[0.045*s,0.24*s],[0.001,0.25*s]],7)}
       else B.m(MAT.LEAVES,[0.10,0.14,0.04]).ball(x,y+0.08*s,z,0.11*s,0.09*s,0.1*s,6,3);break;
     case 'jewels':B.cloth(PURPLE).at(x,y,z,0.2*s,0.04*s,0.16*s);if(n<0.5)B.gold().ring(x,y+0.1*s,z,0.05*s,0.012*s,10);else{B.m(MAT.FADDRAS,pick([[0.8,0.05,0.05],[0.05,0.3,0.9],[0.05,0.7,0.2],[0.6,0.1,0.8]]),-0.6).turned(x,y+0.04*s,z,[[0.001,0],[0.055*s,0.06*s],[0.035*s,0.09*s],[0.001,0.095*s]],6)}break;
     case 'armor':if(n<0.55){B.m(MAT.WIVER,PALE);helmet(B.k,x,y,z,s*1.05,{metal:pick([[0.42,0.46,0.54],[0.50,0.42,0.28],[0.24,0.26,0.30]]),crest:pick([RED,BLUE,CREAM])})}
@@ -152,7 +153,7 @@ export function storeGround(k,store){
       stone(0.85);k.box(a-0.12,base,-hd-0.34,b+0.12,f,-hd+0.02);k.box(a-0.28,base,-hd-0.62,b+0.28,f-0.17,-hd-0.34);
       k.quad([a,f+0.005,-hd+T],[b,f+0.005,-hd+T],[b,f+0.005,-hd],[a,f+0.005,-hd]);
       const left=a-P.rooms[0].x0,right=P.rooms[0].x1-b,side=right>left?1:-1,hinge=side>0?b:a;
-      if(Math.max(left,right)>w*0.9){inn.paint(paint,0.55).box(hinge+side*0.06,f+0.02,-hd+T+0.02,hinge+side*(w*0.9),y1-0.1,-hd+T+0.08);inn.iron();for(const q of [0.45,1.7])inn.box(hinge+side*0.08,f+q,-hd+T+0.08,hinge+side*w*0.75,f+q+0.07,-hd+T+0.095);inn.gold().ball(hinge+side*w*0.75,f+1.05,-hd+T+0.11,0.04)}
+      if(Math.max(left,right)>w*0.9){inn.wood(WOODS[1],0.55).box(hinge+side*0.06,f+0.02,-hd+T+0.02,hinge+side*(w*0.9),y1-0.1,-hd+T+0.08);inn.iron();for(const q of [0.45,1.7])inn.box(hinge+side*0.08,f+q,-hd+T+0.08,hinge+side*w*0.75,f+q+0.07,-hd+T+0.095);inn.gold().ball(hinge+side*w*0.75,f+1.05,-hd+T+0.11,0.04)}
     }else if(!tav&&R()<0.6){   // shutters thrown back on the wall
       for(const [x,d] of [[a-0.09,-1],[b+0.09,1]]){const room=d<0?x-(-hw):hw-x,sw=Math.min(0.5,w*0.45);if(room<sw+0.05||holes.some(o=>o!==h&&o.a<Math.max(x,x+d*sw)&&o.b>Math.min(x,x+d*sw)))continue;
         out.paint(paint,0.9).box(x,y0+0.02,-hd-0.05,x+d*sw,y1-(arched?0.45:0.05),-hd-0.01);out.wood(WOODS[2]);for(const q of [0.25,0.75])out.box(x,y0+(y1-y0)*q*0.8,-hd-0.065,x+d*sw,y0+(y1-y0)*q*0.8+0.06,-hd-0.05)}
@@ -245,8 +246,8 @@ export function storeGround(k,store){
 }
 
 // ---- shapes the rooms share ----
-const HIDE=[0.30,0.19,0.10],JUTE=[0.36,0.27,0.14],STRAW=[0.55,0.42,0.14],SLATE=[0.10,0.11,0.12],GOBUM=[0.30,0.62,0.90],LINEN=[0.62,0.58,0.48],LEAF=[0.07,0.15,0.04],HAM=[0.30,0.075,0.04];
-function sack(B,x,y,z,s=1,open=false){B.cloth(JUTE).turned(x,y,z,[[0.17*s,0],[0.24*s,0.17*s],[0.2*s,0.42*s],[0.09*s,0.52*s],[0.13*s,0.58*s],[0.01,0.55*s]],7);if(open)B.paint(CREAM).ball(x,y+0.57*s,z,0.1*s,0.05*s,0.1*s,6,3)}
+const HIDE=[0.26,0.165,0.09],JUTE=[0.29,0.215,0.115],STRAW=[0.55,0.42,0.14],SLATE=[0.10,0.11,0.12],GOBUM=[0.30,0.62,0.90],LINEN=[0.62,0.58,0.48],LEAF=[0.07,0.15,0.04],HAM=[0.19,0.070,0.040];
+function sack(B,x,y,z,s=1,open=false){B.cloth(JUTE).turned(x,y,z,[[0.17*s,0],[0.24*s,0.17*s],[0.2*s,0.42*s],[0.09*s,0.52*s],[0.13*s,0.58*s],[0.01,0.55*s]],12);if(open)B.paint(CREAM).ball(x,y+0.57*s,z,0.1*s,0.05*s,0.1*s,6,3)}
 function crate(B,R,x,y,z,s=0.46,stock=null){B.wood(WOODS[3]).at(x,y,z,s,s*0.62,s);B.wood(WOODS[2]);for(const q of [-1,1])B.at(x+q*(s/2-0.03),y,z,0.05,s*0.66,s+0.02);B.at(x,y+s*0.28,z,s+0.015,0.04,s+0.015);
   if(stock){B.cloth(STRAW).at(x,y+s*0.62,z,s-0.09,0.03,s-0.09);for(let i=0;i<3;i++)ware(B,stock,R,x+(i-1)*s*0.26,y+s*0.6,z+(R()-0.5)*s*0.4,0.65)}else B.wood(WOODS[1]).at(x,y+s*0.62,z,s+0.03,0.035,s+0.03)}
 function tub(B,x,y,z,r,h,fill){B.wood(WOODS[1]).turned(x,y,z,[[r*0.86,0],[r,h],[r*0.93,h],[r*0.9,h*0.82]],11);B.iron().ring(x,y+h*0.3,z,r*0.93,0.012,12,true).ring(x,y+h*0.8,z,r*0.985,0.012,12,true);if(fill){B.paint(fill);B.k.disc(x,y+h*0.85,z,r*0.92,11)}}
@@ -258,7 +259,7 @@ function meal(B,R,x,y,z){const q=R();if(q<0.3)tankard(B,x,y,z);else if(q<0.5){bo
   else if(q<0.68){B.wood(WOODS[3]).cyl(x,y,z,0.13,0.14,0.018,9);ware(B,R()<0.6?'baker':'butcher',R,x+0.02,y+0.018,z,0.6);B.iron().rod([[x-0.12,y+0.025,z-0.08],[x+0.05,y+0.025,z-0.11]],0.006)}
   else if(q<0.78){bottle(B,x,y,z);bowl(B,x+0.16,y,z+0.04)}else if(q<0.86){B.paint([0.45,0.62,0.75]);B.k.disc(x,y+0.004,z,0.09+R()*0.08,9);B.wood(WOODS[3]).rod([[x-0.09,y+0.055,z],[x+0.06,y+0.055,z+0.04]],0.055,7)}
   else{for(let i=0;i<5;i++){B.paint(i&1?CREAM:RED).at(x+(R()-0.5)*0.24,y,z+(R()-0.5)*0.24,0.035,0.035,0.035)}for(let i=0;i<3;i++)B.paint(CREAM).at(x+0.15+i*0.02,y+i*0.003,z-0.08,0.06,0.004,0.09)}}
-function rug(B,x,z,w,d,c){B.cloth(c).at(x,0.004,z,w,0.01,d);B.cloth(CREAM).at(x,0.006,z,w-0.18,0.01,d-0.18);B.cloth(c).at(x,0.008,z,w-0.3,0.01,d-0.3);B.cloth(GOLD).at(x,0.01,z,w*0.35,0.01,d*0.35);B.cloth(CREAM);for(let q=-w/2+0.05;q<w/2;q+=0.1)for(const e of [-1,1])B.at(x+q,0.003,z+e*(d/2+0.04),0.025,0.006,0.09)}
+function rug(B,x,z,w,d,c){B.cloth(c).at(x,0.004,z,w,0.01,d);B.cloth(CREAM).at(x,0.006,z,w-0.18,0.01,d-0.18);B.cloth(c).at(x,0.008,z,w-0.3,0.01,d-0.3);B.cloth(c.map((v,i)=>v*0.4+GOLD[i]*0.6)).at(x,0.01,z,w*0.22,0.01,d*0.22);B.cloth(CREAM);for(let q=-w/2+0.05;q<w/2;q+=0.1)for(const e of [-1,1])B.at(x+q,0.003,z+e*(d/2+0.04),0.025,0.006,0.09)}
 // a worktable: top at height h
 function bench(B,L,D,h,c=WOODS[1],x=0,z=0){B.wood(c).at(x,h-0.07,z,L,0.07,D);B.wood(WOODS[2]);for(const a of [-1,1])for(const b of [-1,1])B.at(x+a*(L/2-0.08),0,z+b*(D/2-0.08),0.08,h-0.07,0.08);B.at(x,0.18,z,L-0.16,0.05,0.07)}
 function cloak(B,x,y,c){B.iron().rod([[x,y,0.05],[x,y,-0.05]],0.012);B.cloth(c).turned(x,y-0.82,-0.04,[[0.17,0],[0.12,0.4],[0.08,0.68],[0.025,0.8]],7)}
@@ -313,11 +314,13 @@ const THEMES={horn:['horns','shields'],spear:['arms','horns'],shield:['shields',
 export const tavernTheme=sign=>THEMES[TAVERNS[+String(sign||'t0').slice(1)]?.[1]]||THEMES.horn;
 
 // ---- what stands inside ----
+const FINE=new Set(['counter','window','cupboard','dough','table','round','booth','sacks','coldrack','block','cooling','island']);
 export function*storeFurniture(k,store){
   const P=storePlan(store),{ix,iz,H,tav,items,lamps,doorX,rooms}=P,s=store,trade=tav?'tavern':s.trade,f=s.floorY,arr=P.arr;
   const R=mulberry32(((s.seed*4294967296)>>>0)^0xf0b),pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R();
   const B=brush(k,s,true),wood=pick(WOODS),top=pick(WOODS),c2=pick(CLOTHS);B.R=R;
   const sh=z=>lerp(0.9,0.55,clamp((z+iz)/(2*iz),0,1));
+  const T=(n,x,y,z,sc=1,yaw=0)=>thing(B,n,R,x,y,z,sc,yaw);
   k.win(null);k.push({x:s.x,y:f,z:s.z,yaw:s.yaw});
   const stock=tav?'wine':trade,theme=tav?tavernTheme(s.sign):null;
   const tag=(x,y,z)=>{B.paint(CREAM).at(x,y-0.085,z,0.07,0.06,0.008);B.iron().rod([[x,y-0.03,z],[x,y,z]],0.003)};
@@ -327,28 +330,29 @@ export function*storeFurniture(k,store){
       // goods in rows, stacks and a gap, with price tags
       const gap=ra(-L/2,L/2-0.5);row(B,goods,R,-L/2+0.08,gap,y+0.045,0,L>3?0.42:0.34);row(B,goods,R,gap+ra(0.25,0.5),L/2-0.08,y+0.045,0,L>3?0.42:0.34,n&1?0.85:1);
       if(!tav)for(let x=-L/2+ra(0.2,0.6);x<L/2-0.1;x+=ra(0.7,1.3))tag(x,y,-0.205);yield}
-    B.wood(wood).box(-L/2,h,-0.21,L/2,h+0.07,0.21);for(let x=-L/2+0.4;x<L/2-0.2;x+=0.9)if(R()<0.6)ware(B,goods,R,x,h+0.07,0,1.25)};
+    B.wood(wood).box(-L/2,h,-0.21,L/2,h+0.07,0.21);for(let x=-L/2+0.4;x<L/2-0.2;x+=0.9)if(R()<0.6)ware(B,goods,R,x,h+0.07,0,0.9)};
   const stack=(x,z,n=3)=>{let y=0;for(let i=0;i<n;i++){const s=0.5-i*0.07;crate(B,R,x+ra(-0.04,0.04),y,z+ra(-0.04,0.04),s,i===n-1?stock:null);y+=s*0.66}};
   const hang=(x,y,z,what)=>{const cy=H-0.19;B.iron().rod([[x,cy,z],[x,y+0.12,z]],0.006);
-    if(what==='ham'){B.paint(HAM).ball(x,y-0.1,z,0.11,0.22,0.09,8,5);B.paint(CREAM).rod([[x,y+0.04,z],[x,y+0.14,z]],0.025)}
+    if(what==='ham'){B.paint(HAM).ball(x,y-0.06,z,0.075,0.14,0.065,10,7);B.paint(CREAM).rod([[x,y+0.04,z],[x,y+0.14,z]],0.025)}
     else if(what==='fish'){B.m(MAT.WIVER,pick([[0.35,0.46,0.55],[0.55,0.36,0.14]])).ball(x,y-0.1,z,0.055,0.19,0.035);k3(B,[x,y-0.27,z],[x-0.07,y-0.38,z],[x+0.07,y-0.38,z])}
     else if(what==='garlic'){B.paint(pick([[0.62,0.55,0.40],[0.50,0.22,0.05],[0.45,0.04,0.03]]));for(let j=0;j<7;j++)B.ball(x+(j&1?0.035:-0.035),y+0.08-j*0.045,z+(j&2?0.025:-0.025),0.04,0.04,0.04,5,3)}
     else if(what==='pot'){pot(B,x,y-0.12,z,ra(0.1,0.16),pick([IRON,[0.55,0.23,0.08]]))}
-    else if(what==='herb'){B.cloth(JUTE).ring(x,y+0.1,z,0.022,0.009,6,true);const c=pick([[0.10,0.15,0.035],[0.24,0.19,0.06],[0.15,0.16,0.09],[0.28,0.10,0.24]]);B.m(MAT.LEAVES,c);for(let i=0;i<6;i++){const a=i*TAU/6,px=x+Math.cos(a)*0.09,pz=z+Math.sin(a)*0.09;k3(B,[x,y+0.1,z],[px,y-0.2,pz],[px+0.06,y-0.12,pz+0.04])}}
-    else if(what==='basket'){B.wood(STRAW).turned(x,y-0.14,z,[[0.1,0],[0.17,0.13],[0.15,0.13]],8)}
+    else if(what==='herb'){B.cloth(JUTE).ring(x,y+0.1,z,0.022,0.009,6,true);const c=pick([[0.10,0.15,0.035],[0.24,0.19,0.06],[0.15,0.16,0.09],[0.15,0.09,0.11]]);B.m(MAT.LEAVES,c);for(let i=0;i<9;i++){const a=i*2.4,px=x+Math.cos(a)*(0.02+i*0.005),pz=z+Math.sin(a)*(0.02+i*0.005);k3(B,[x,y+0.1,z],[px,y-0.12,pz],[px+0.028,y-0.06,pz+0.02])}}
+    else if(what==='basket'){const d=STRAW.map(v=>v*0.62);B.cloth(d).turned(x,y-0.3,z,[[0.085,0],[0.13,0.05],[0.14,0.16],[0.125,0.16],[0.11,0.05]],12);B.ring(x,y-0.14,z,0.138,0.012,12,true);B.rod([[x-0.13,y-0.14,z],[x-0.08,y+0.02,z],[x,y+0.1,z],[x+0.08,y+0.02,z],[x+0.13,y-0.14,z]],0.008);B.paint(BREAD).ball(x-0.04,y-0.15,z,0.07,0.04,0.055).ball(x+0.05,y-0.14,z+0.02,0.06,0.038,0.05)}
     else if(what==='coil'){B.cloth([0.45,0.32,0.13]);for(let j=0;j<3;j++)B.ring(x,y-0.1-j*0.028,z,0.17,0.022,10)}
     else if(what==='lantern'){B.glow(R()<0.65?[1,0.16,0.07]:[1,0.45,0.12]).at(x,y-0.1,z,0.14,0.19,0.14);B.gold().at(x,y+0.09,z,0.17,0.025,0.17).at(x,y-0.12,z,0.17,0.02,0.17)}
     else if(what==='cloth'){B.cloth(pick(CLOTHS));k.quad([x-0.22,cy-0.06,z],[x+0.22,cy-0.06,z],[x+0.22,y-0.35,z+0.04],[x-0.22,y-0.35,z+0.04]);k.quad([x-0.22,y-0.35,z+0.04],[x+0.22,y-0.35,z+0.04],[x+0.22,cy-0.06,z],[x-0.22,cy-0.06,z])}};
   const DRAW={
     *counter(it,L,D){
       B.wood(wood).at(0,0,0,L,0.95,D-0.1);B.wood(top).at(0,0.95,0,L+0.1,0.08,D+0.04);
-      B.paint(trade==='jewels'?PURPLE:TRADE[trade].paint);const n=Math.round(L/0.6);for(let i=0;i<n;i++)B.at(-L/2+(i+0.5)*L/n,0.14,-D/2+0.04,L/n-0.14,0.66,0.02);
+      B.paint((trade==='jewels'?PURPLE:TRADE[trade].paint).map((v,i)=>v*0.45+[0.11,0.068,0.032][i]));const n=Math.round(L/0.6);for(let i=0;i<n;i++)B.at(-L/2+(i+0.5)*L/n,0.14,-D/2+0.04,L/n-0.14,0.66,0.02);
       // the scale, the ledger and its quill, the coin box, a bowl of coins
       const sx=L*0.33;B.gold().cyl(sx,1.03,0,0.1,0.06,0.04).rod([[sx,1.05,0],[sx,1.45,0]],0.018).rod([[sx-0.22,1.42,0],[sx+0.22,1.46,0]],0.012);
       for(const q of [-1,1]){const py=1.2+q*0.02;B.rod([[sx+q*0.21,1.42+q*0.02,0],[sx+q*0.21,py,0]],0.004);B.turned(sx+q*0.21,py-0.02,0,[[0.01,0],[0.09,0.025],[0.085,0.02]],9)}
       B.paint(HIDE).at(0.02,1.03,0.08,0.38,0.035,0.27);B.paint(CREAM).at(-0.07,1.065,0.08,0.17,0.008,0.24).at(0.11,1.065,0.08,0.17,0.008,0.24);B.rod([[0.14,1.08,0.08],[0.26,1.27,0.04]],0.008);bottle(B,0.29,1.03,0.14,BLACK,0.4);
       B.wood(WOODS[4]).at(-0.34,1.03,0.1,0.26,0.13,0.18);B.iron().at(-0.34,1.1,0.1,0.28,0.025,0.19);bowl(B,-0.3,1.03,-0.14,PALETTE.gadinium);
       row(B,stock,R,-L/2+0.08,-0.5,1.03,-0.05,0.36,1);
+      if(L>2.6){T(pick(['candlestick','flowerjar','jug','oillamp']),-L/2+0.18,1.03,0.17,0.9);T(pick(['basket','linen','bookstack','board']),L*0.14,1.03,0.1,0.7)}T('mug',0.3,1.03,-0.2,0.85);
       B.iron().rod([[L/2+0.02,0.9,-0.1],[L/2+0.12,0.75,-0.1]],0.012)},
     *bar(it,L,D){
       B.wood(wood).at(0,0,0,L,1.05,D-0.12);B.wood(top).at(0,1.05,0,L+0.14,0.09,D+0.06);B.wood(WOODS[2]);for(let q=-L/2+0.1;q<L/2;q+=0.42)B.at(q,0.05,-D/2+0.05,0.08,0.96,0.03);
@@ -374,6 +378,7 @@ export function*storeFurniture(k,store){
       crate(B,R,-L/4,0,0,0.4,null);sack(B,L/4,0,0,0.6)},
     *window(it,L){const y=P.sill-0.1;B.wood(top).box(-L/2,y,-0.12,L/2,y+0.05,0.14);B.wood(WOODS[2]);for(const q of [-L/2+0.08,L/2-0.08])B.at(q,0,0.06,0.07,y,0.1);
       B.cloth(c2).box(-L/2+0.02,y+0.05,-0.1,L/2-0.02,y+0.06,0.13);for(let x=-L/2+0.22;x<L/2-0.15;x+=0.34){const h=R()<0.4?0.14:0;if(h)B.wood(wood).at(x,y+0.05,0.02,0.22,h,0.18);ware(B,stock,R,x,y+0.06+h,0.02,0.85)}
+      T('herbpot',-L/2+0.25,y+0.06,-0.04,0.6);T(pick(['flowerjar','candle','jug']),L/2-0.25,y+0.06,-0.03,0.7);
       // curtains tied back at both ends
       for(const q of [-1,1]){const x=q*(L/2-0.04);B.cloth(c2);for(const [y0,y1,w0,w1] of [[1.35,P.head+0.1,0.07,0.24],[y+0.07,1.35,0.13,0.07]]){const a=[x,y0,-0.1],b=[x-q*w0,y0,-0.1],c=[x-q*w1,y1,-0.1],d=[x,y1,-0.1];k.quad(a,b,c,d);k.quad(b,a,d,c)}B.gold().at(x-q*0.05,1.33,-0.11,0.12,0.04,0.03)}
       B.iron().rod([[-L/2,P.head+0.11,-0.1],[L/2,P.head+0.11,-0.1]],0.014)},
@@ -389,7 +394,7 @@ export function*storeFurniture(k,store){
       const c=pick([[0.55,0.28,0.08],[0.05,0.045,0.04],[0.35,0.33,0.30]]);B.cloth(c).ball(0.02,0.13,0.01,0.15,0.08,0.11,8,5).ball(-0.11,0.17,-0.04,0.065,0.06,0.06,7,4);for(const q of [-0.035,0.035])k3(B,[-0.11+q-0.02,0.21,-0.04],[-0.11+q+0.02,0.21,-0.04],[-0.11+q,0.26,-0.04]);B.rod([[0.14,0.11,0.02],[0.1,0.09,-0.11],[-0.03,0.09,-0.12]],0.022,5)},
     *stairs(it,L,D){const n=12,run=D/n,rise=Math.min(0.24,(H-0.3)/n*0.95);for(let i=0;i<n;i++){const z0=-D/2+i*run;B.wood(wood).box(-L/2,0,z0,L/2,(i+1)*rise-0.04,z0+run,'wentb');B.wood(top).box(-L/2-0.03,(i+1)*rise-0.05,z0-0.04,L/2+0.03,(i+1)*rise,z0+run)}
       for(const e of [-1,1]){B.wood(WOODS[2]).rod([[e*(L/2-0.04),0.9,-D/2],[e*(L/2-0.04),0.9+n*rise,D/2]],0.035,5);for(let i=0;i<n;i+=3)B.rod([[e*(L/2-0.04),(i+1)*rise,-D/2+(i+0.5)*run],[e*(L/2-0.04),(i+1)*rise+0.86,-D/2+(i+0.5)*run]],0.02)}},
-    *backdoor(){B.wood(WOODS[2]).box(-0.56,0,-0.03,0.56,2.2,0.04);B.paint(TRADE[trade].paint,0.4).box(-0.46,0,-0.05,0.46,2.1,-0.03);B.iron();for(const y of [0.4,1.6])B.box(-0.46,y,-0.06,0.3,y+0.07,-0.05);B.gold().ball(0.32,1.05,-0.08,0.04)},
+    *backdoor(){B.wood(WOODS[2]).box(-0.56,0,-0.03,0.56,2.2,0.04);B.wood(WOODS[1],0.45).box(-0.46,0,-0.05,0.46,2.1,-0.03);B.wood(WOODS[0],0.4);for(const x of [-0.16,0.15])B.box(x,0,-0.055,x+0.012,2.1,-0.05);B.iron();for(const y of [0.4,1.6])B.box(-0.46,y,-0.06,0.3,y+0.07,-0.05);B.gold().ball(0.32,1.05,-0.08,0.04)},
     // ---- workrooms ----
     *oven(it,L,D){B.m(MAT.STONE,[0.36,0.15,0.08]).at(0,0,0,L,1.0,D);B.turned(0,1.0,0.05,[[0.72,0],[0.66,0.3],[0.42,0.55],[0.001,0.66]],14);B.m(MAT.STONE,[0.45,0.20,0.10]);const arc=[];for(let i=0;i<=10;i++){const a=Math.PI*i/10;arc.push([Math.cos(a)*0.36,1.02+Math.sin(a)*0.36,-D/2-0.01])}B.rod(arc,0.07,6);
       B.paint(BLACK,0.2).ball(0,1.02,-D/2+0.06,0.33,0.3,0.06,12,6);B.glow([1,0.42,0.08]).ball(0,1.06,-D/2,0.24,0.1,0.04);for(const q of [-0.12,0.02,0.14])B.paint(BREAD,0.9).ball(q,1.06,-D/2-0.04,0.07,0.045,0.06);
@@ -442,7 +447,7 @@ export function*storeFurniture(k,store){
     *still(it,L,D){bench(B,L,D,0.8,WOODS[0]);B.m(MAT.STONE,[0.36,0.15,0.08]).at(-0.4,0.8,0,0.46,0.2,0.46);B.glow([1,0.45,0.08]).at(-0.4,0.84,-0.235,0.2,0.1,0.01);const cu=[0.55,0.23,0.08];B.paint(cu).turned(-0.4,1.0,0,[[0.14,0],[0.25,0.2],[0.22,0.4],[0.08,0.55],[0.05,0.72],[0.001,0.74]],11);B.rod([[-0.4,1.7,0],[-0.1,1.72,0],[0.22,1.4,0]],0.028,6);
       for(let i=0;i<5;i++)B.ring(0.3,1.12+i*0.06,0,0.12,0.016,10,true);tub(B,0.3,0.8,0,0.19,0.34);bottle(B,0.58,0.8,-0.1,GOBUM,1.2);bottle(B,0.72,0.8,0.08,[0.3,0.55,0.2]);for(let x=-L/2+0.2;x<L/2-0.1;x+=0.25)ware(B,'apothecary',R,x,0.23,0,1)},
     *mortar(it,L,D){bench(B,L,D,0.82,WOODS[3]);B.m(MAT.STONE,[0.45,0.42,0.38]).turned(-0.2,0.82,0,[[0.09,0],[0.14,0.13],[0.11,0.13],[0.04,0.06]],10);B.wood(WOODS[2]).rod([[-0.2,0.9,0],[-0.07,1.08,0.04]],0.025);for(const x of [0.2,0.45])bowl(B,x,0.82,0.1,pick([[0.3,0.36,0.08],[0.5,0.28,0.05],[0.35,0.06,0.1]]));B.paint(HIDE).at(0.1,0.82,-0.17,0.34,0.03,0.24);B.paint(CREAM).at(0.1,0.85,-0.17,0.3,0.008,0.21);candle(B,-L/2+0.12,0.82,0.18);for(let i=0;i<4;i++)ware(B,'apothecary',R,-L/2+0.15+i*0.11,0.82,-0.2,0.7)},
-    *herbrack(it,L){B.wood(WOODS[2]).box(-L/2,2.1,0,L/2,2.17,0.1).box(-L/2,1.5,0,L/2,1.56,0.1);for(const x of [-L/2,L/2])B.at(x,0,0.06,0.07,2.2,0.07);for(let x=-L/2+0.16;x<L/2-0.1;x+=0.23)for(const y of [1.98,1.38]){const c=trade==='flowers'?pick([[0.6,0.05,0.1],[0.75,0.45,0.05],[0.3,0.1,0.45],[0.5,0.3,0.1]]):pick([[0.10,0.15,0.035],[0.24,0.19,0.06],[0.15,0.16,0.09],[0.28,0.10,0.24]]);B.m(MAT.LEAVES,c);for(let i=0;i<5;i++){const a=i*TAU/5,px=x+Math.cos(a)*0.08,pz=-0.02+Math.sin(a)*0.05;k3(B,[x,y+0.1,0],[px,y-0.24,pz],[px+0.055,y-0.16,pz-0.03])}B.cloth(JUTE).ring(x,y+0.08,0,0.02,0.008,6,true)}},
+    *herbrack(it,L){B.wood(WOODS[2]).box(-L/2,2.1,0,L/2,2.17,0.1).box(-L/2,1.5,0,L/2,1.56,0.1);for(const x of [-L/2,L/2])B.at(x,0,0.06,0.07,2.2,0.07);for(let x=-L/2+0.16;x<L/2-0.1;x+=0.23)for(const y of [1.98,1.38]){const c=trade==='flowers'?pick([[0.6,0.05,0.1],[0.75,0.45,0.05],[0.3,0.1,0.45],[0.5,0.3,0.1]]):pick([[0.10,0.15,0.035],[0.24,0.19,0.06],[0.15,0.16,0.09],[0.17,0.10,0.14]]);B.m(MAT.LEAVES,c);for(let i=0;i<5;i++){const a=i*TAU/5,px=x+Math.cos(a)*0.08,pz=-0.02+Math.sin(a)*0.05;k3(B,[x,y+0.1,0],[px,y-0.24,pz],[px+0.055,y-0.16,pz-0.03])}B.cloth(JUTE).ring(x,y+0.08,0,0.02,0.008,6,true)}},
     *caskrack(it,L,D){B.wood(WOODS[2]);for(const x of [-L/2,0,L/2])B.at(x,0,0,0.09,1.7,D-0.2);for(const y of [0.12,0.95])B.box(-L/2,y,-D/2+0.1,L/2,y+0.08,D/2-0.1);const n=Math.max(1,Math.floor(L/0.72));for(let j=0;j<2;j++)for(let i=0;i<n;i++){const x=-L/2+(i+0.5)*L/n,y=0.5+j*0.83;B.wood(WOODS[(i+j)%2]);k.tube([[x,y,-D/2+0.06],[x,y,0],[x,y,D/2-0.06]],t=>0.27+Math.sin(t*Math.PI)*0.05,{seg:10});k.disc&&B.paint(WOODS[3]).ball(x,y,-D/2+0.06,0.26,0.26,0.02,10,3);B.iron().ring(x,y,-D/2+0.14,0.29,0.016,10);B.gold().rod([[x,y-0.12,-D/2],[x,y-0.14,-D/2-0.08]],0.02);yield}},
     *hatch(){B.wood(WOODS[2]).at(0,0,0,0.98,0.03,0.98);B.wood(WOODS[1]);for(let x=-0.36;x<0.4;x+=0.24)B.at(x,0.028,0,0.22,0.012,0.86);B.iron().at(0,0.04,-0.28,0.7,0.012,0.07).at(0,0.04,0.28,0.7,0.012,0.07).ring(0.3,0.06,0,0.09,0.018,10,true)},
     *jewelbench(it,L,D){bench(B,L,D,0.9,WOODS[4]);B.wood(WOODS[0]).box(-L/2,0.9,D/2-0.1,L/2,1.25,D/2);B.cloth(PURPLE).at(0,0.9,-0.05,0.6,0.01,0.34);for(let i=0;i<6;i++)B.m(MAT.FADDRAS,pick([[0.8,0.05,0.05],[0.05,0.3,0.9],[0.05,0.7,0.2],[0.6,0.1,0.8]]),-0.6).ball(-0.24+i*0.09,0.93,ra(-0.15,0.05),0.022,0.02,0.022,5,3);
@@ -473,11 +478,11 @@ export function*storeFurniture(k,store){
       for(let i=0;i<11;i++){const q=ra(-0.42,0.42),h=ra(0.2,0.55)*(1-Math.abs(q)),r=ra(0.06,0.12);B.glow(i%3?[1,0.45,0.08]:[1,0.75,0.2]).turned(q,0.18,ra(-0.08,0.1),[[r,0],[r*0.7,h*0.45],[0.004,h]],5)}
       B.iron().rod([[-0.5,0.95,-0.05],[0.5,0.95,-0.05]],0.014);pot(B,0,0.55,-0.05,0.22);B.iron().rod([[0,0.82,-0.05],[0,0.95,-0.05]],0.008);
       if(big){for(const x of [-0.45,0.42]){B.iron().rod([[x,0.95,-0.05],[x,0.8,-0.05]],0.008);pot(B,x,0.62,-0.05,0.12,[0.55,0.23,0.08])}B.iron().rod([[-0.9,1.38,-0.4],[0.9,1.38,-0.4]],0.012);for(const x of [-0.7,-0.45,0.5,0.75])pot(B,x,1.1,-0.42,0.11,[0.55,0.23,0.08])}
-      for(const [q,h] of [[-0.8,0.22],[-0.5,0.16],[0.75,0.3]])ware(B,'potter',R,q,1.6,-0.1,h*3.6);if(!big&&theme){candle(B,0.1,1.6,-0.2);candle(B,0.3,1.6,-0.2)}},
+      for(const [q,h] of [[-0.8,0.22],[-0.5,0.16],[0.75,0.3]])ware(B,'potter',R,q,1.6,-0.1,h*3.6);T('kettle',-0.95,0.12,-0.42,0.9);T('bellows',0.92,0.12,-0.4);T('jug',0.1,1.6,-0.2,0.9);T('candlestick',0.38,1.6,-0.2,0.85);T('plate',-0.2,1.6,-0.15)},
     *table(it,L,D){B.wood(top).at(0,0.72,0,L,0.08,D);B.wood(wood);for(const q of [-1,1])B.at(0,0,q*(D/2-0.25),L-0.25,0.72,0.09);B.box(-0.04,0.25,-D/2+0.25,0.04,0.33,D/2-0.25);
       for(let q=-D/2+0.24;q<D/2-0.1;q+=0.48)for(const e of [-0.21,0.21])if(R()<0.8)meal(B,R,e,0.8,q+ra(-0.06,0.06));candle(B,0,0.8,0)},
     *bench(it,L,D){B.wood(wood).at(0,0.42,0,L,0.07,D);for(const q of [-1,1])B.at(0,0,q*(D/2-0.2),L-0.06,0.42,0.08)},
-    *round(){B.wood(top).cyl(0,0.72,0,0.42,0.42,0.06,14);B.wood(wood).cyl(0,0,0,0.09,0.07,0.72,8).cyl(0,0,0,0.26,0.2,0.05,10);for(const [x,z] of [[-0.19,0.04],[0.15,0.17],[0.08,-0.2]])meal(B,R,x,0.78,z);candle(B,0,0.78,0)},
+    *round(){B.wood(top).cyl(0,0.72,0,0.42,0.42,0.06,14);B.wood(wood).cyl(0,0,0,0.09,0.07,0.72,8).cyl(0,0,0,0.26,0.2,0.05,10);for(const [x,z] of [[-0.19,0.04],[0.15,0.17],[0.08,-0.2]])meal(B,R,x,0.78,z);T(pick(['candlestick','jug','oillamp','candle']),0,0.78,0,0.8)},
     *stool(){B.wood(top).cyl(0,0.43,0,0.18,0.18,0.06,10);for(let i=0;i<3;i++){const a=i*TAU/3;B.wood(wood).rod([[Math.cos(a)*0.15,0,Math.sin(a)*0.15],[Math.cos(a)*0.08,0.43,Math.sin(a)*0.08]],0.028)}},
     *booth(it,L,D){for(const q of [-1,1]){const bz=q*(D/2-0.2);B.wood(wood).box(-L/2,0,bz-0.2,L/2,0.44,bz+0.2);B.wood(top).box(-L/2,0.44,bz-0.22,L/2,0.5,bz+0.22);B.cloth(RED).at(0,0.5,bz,L-0.2,0.04,0.3);
         B.wood(wood).box(-L/2,0.5,bz+q*0.12,L/2,1.45,bz+q*0.2);B.wood(WOODS[2]).box(-L/2-0.03,1.45,bz+q*0.09,L/2+0.03,1.54,bz+q*0.23);for(const e of [-L/2,L/2-0.08])B.box(e,0,bz-0.2,e+0.08,0.78,bz+0.2)}
@@ -491,27 +496,33 @@ export function*storeFurniture(k,store){
     *curtain(it){const d=1.15;B.iron().rod([[0,2.2,-d/2-0.1],[0,2.2,d/2+0.1]],0.018);B.cloth(c2);for(const [z0,z1] of [[-d/2,-d/2+0.34],[d/2-0.2,d/2]])for(let z=z0;z<z1-0.01;z+=0.085){k.tube([[0,2.18,z+0.04],[0,1.1,z+0.04+(z<0?-0.06:0.04)],[0,0.04,z+0.04]],0.055,{seg:5,caps:false})}},
     *stage(it,L,D){B.wood(WOODS[1],0.8).at(0,0,0,L,it.h,D);B.wood(WOODS[2]).box(-L/2-0.03,it.h-0.05,-D/2-0.03,L/2+0.03,it.h+0.005,D/2+0.03,'wens');B.cloth(RED).at(0,it.h,0,L-0.5,0.012,D-0.5);const q=it.side*0.55;B.wood(wood).cyl(q,it.h,-0.45,0.17,0.17,0.45,9)},
     *beamhams(it,L){for(let x=-L/2,i=0;x<=L/2;x+=0.34,i++)hang(x,H-0.62-ra(0,0.2),(i&1)*0.25,['ham','pot','garlic','herb','pot','ham','herb'][i%7])},
-    *dough(it,L,D){bench(B,L,D,0.82,WOODS[3]);B.paint(CREAM).at(-0.1,0.82,0,L*0.6,0.008,D-0.15);B.paint([0.72,0.58,0.34]).ball(-0.15,0.89,0,0.18,0.09,0.15,9,5);B.wood(WOODS[1]).rod([[0.1,0.86,-0.2],[0.45,0.86,-0.1]],0.035,6);for(let i=0;i<3;i++)ware(B,'baker',R,L/2-0.2,0.82,-0.22+i*0.22,0.8);ware(B,'butcher',R,-L/2+0.2,0.82,0.12,0.8);B.m(MAT.WIVER,PALE).at(-L/2+0.25,0.825,-0.2,0.25,0.008,0.035);bowl(B,0.25,0.82,0.18,[0.3,0.36,0.08]);for(let i=0;i<5;i++)B.paint([0.5,0.22,0.05]).ball(0.4+ra(-0.1,0.1),0.85,0.15+ra(-0.08,0.08),0.035,0.03,0.035,5,3);pot(B,-L/4,0.22,0,0.18);pot(B,L/4,0.22,0,0.15,[0.55,0.23,0.08])},
+    *dough(it,L,D){bench(B,L,D,0.82,WOODS[3]);B.paint(CREAM).at(-0.1,0.82,0,L*0.6,0.008,D-0.15);B.paint([0.72,0.58,0.34]).ball(-0.15,0.89,0,0.18,0.09,0.15,9,5);B.wood(WOODS[1]).rod([[0.1,0.86,-0.2],[0.45,0.86,-0.1]],0.035,6);for(let i=0;i<3;i++)ware(B,'baker',R,L/2-0.2,0.82,-0.22+i*0.22,0.8);ware(B,'butcher',R,-L/2+0.2,0.82,0.12,0.8);B.m(MAT.WIVER,PALE).at(-L/2+0.25,0.825,-0.2,0.25,0.008,0.035);bowl(B,0.25,0.82,0.18,[0.3,0.36,0.08]);for(let i=0;i<5;i++)B.paint([0.5,0.22,0.05]).ball(0.4+ra(-0.1,0.1),0.85,0.15+ra(-0.08,0.08),0.035,0.03,0.035,5,3);pot(B,-L/4,0.22,0,0.18);T('pan',L/4,0.22,0);T('ladle',0.02,0.82,0.28);T('waterjar',L/2+0.04,0,D/2-0.1,0.75);T('oillamp',-L/2+0.12,0.82,-0.28)},
     *highshelf(it,L){for(const [y,q] of [[1.5,0.95],[1.98,0.75]]){B.wood(top).box(-L/2,y,-0.13,L/2,y+0.04,0.13);for(const x of [-L/2+0.12,L/2-0.12])B.iron().rod([[x,y-0.22,0.12],[x,y,-0.06]],0.012);row(B,tav?(y<1.6?'wine':'potter'):stock,R,-L/2+0.04,L/2-0.04,y+0.04,0,0.3,q*0.85);yield}},
     // the trade's leavings on the floor, and a bucket
     *litter(it,L,D){const C={baker:CREAM,butcher:STRAW,fish:PALE,cloth:c2,potter:[0.34,0.19,0.12],books:CREAM,smith:BLACK,lanterns:GOLD,apothecary:[0.10,0.15,0.035],wine:STRAW,jewels:BLACK,armor:PALE,rope:STRAW,secondhand:JUTE,flowers:LEAF,tavern:STRAW}[trade]||STRAW;
       B.paint(C);for(let i=0;i<34;i++){const x=ra(-L/2,L/2),z=ra(-D/2,D/2),a=ra(0,3.2),l=ra(0.02,0.09),y=0.004+i*0.0001;k.tri([x-Math.cos(a)*l,y,z-Math.sin(a)*l],[x+Math.sin(a)*l*0.3,y,z-Math.cos(a)*l*0.3],[x+Math.cos(a)*l,y,z+Math.sin(a)*l])}},
     *outseat(){},
+    // a low cupboard with what a household keeps on it
+    *cupboard(it,L,D){B.wood(wood).at(0,0,0,L,0.86,D-0.04);B.wood(top).at(0,0.86,0,L+0.06,0.05,D+0.02);for(const q of [-1,1]){B.wood(top).at(q*L/4,0.1,-D/2+0.015,L/2-0.12,0.64,0.015);B.gold().ball(q*0.06,0.46,-D/2,0.02)}
+      T(tav?'jug':'linen',-L*0.3,0.91,0,tav?1:0.9);T(pick(['basket','waterjar','cheese','bowl']),0,0.91,0.02,0.55);T(pick(['candlestick','oillamp','jug']),L*0.3,0.91,0,0.85);T('mug',L*0.15,0.91,-0.12);T('bucket',L/2-0.2,0,-D/2-0.02,0.7)},
+    *wallshelf(it,L){k.push({z:0.06});T('shelf',0,1.55,0,Math.min(1,L/1.15));k.pop();T('herbs',-0.3,1.5,-0.08,0.7);T('onions',0.34,1.5,-0.06,0.6)},
+    *hangings(it){k.push({z:0.04});T(it.what,0,it.what==='painting'||it.what==='mirror'?1.65:1.6,0);k.pop()},
   };
   DRAW.feature=function*(it,L,D){const [kind,l,d]=WORKSHOP[trade]||WORKSHOP.secondhand;yield*DRAW[kind](it,Math.min(L,l),Math.min(D,d))};
   for(const it of items){
-    const fn=DRAW[it.k];if(!fn||it.out)continue;B.shade=sh(it.z);
+    const fn=DRAW[it.k];if(!fn||it.out)continue;B.shade=sh(it.z);B.fine=FINE.has(it.k);
     k.push({x:it.x,z:it.z,yaw:it.yaw});yield*fn(it,it.L,it.D);k.pop();yield;
   }
+  B.fine=false;
   // what hangs from the beams, by trade: over the shop floor, never at head height over the way
   const cy=H-0.19,main=rooms[0];
-  const HANG={apothecary:['herb',14],butcher:['ham',8],fish:['fish',10],tavern:['garlic',7],lanterns:['lantern',20],baker:['basket',6],potter:['pot',5],smith:['pot',4],rope:['coil',8],cloth:['cloth',4],flowers:['herb',9],secondhand:['lantern',5],books:['lantern',3],wine:['garlic',3],jewels:['lantern',3],armor:['coil',2]}[trade];
+  const HANG={apothecary:['herb',14],butcher:['ham',8],fish:['fish',10],tavern:['garlic',7],lanterns:['lantern',10],baker:['basket',6],potter:['pot',5],smith:['pot',4],rope:['coil',8],cloth:['cloth',4],flowers:['herb',9],secondhand:['lantern',5],books:['lantern',3],wine:['garlic',3],jewels:['lantern',3],armor:['coil',2]}[trade];
   if(HANG){const [what,n]=HANG;B.shade=0.8;const w=main.x1-main.x0;for(let i=0;i<n;i++){const x=main.x0+0.45+(w-0.9)*((i*0.618+R()*0.1)%1),z=main.z0+0.9+(main.z1-main.z0-2.2)*((i*0.414+0.2)%1);
     const low=what==='cloth'?2.15:Math.max(2.3,cy-ra(0.25,0.55));if(what==='cloth'&&Math.abs(x-doorX)<1)continue;hang(x,Math.min(low,cy-0.2),z,what)}yield}
   // a rug worn along the way from the door, and the mat
   {B.shade=0.75;const c=pick([RED,BLUE,PURPLE,GREEN]),z0=-iz+0.15,len=Math.min(3.4,P.zc+iz-1.0);
     B.cloth(JUTE).at(doorX,0.003,z0+0.3,1.0,0.016,0.55);B.cloth(HIDE);for(let x=-0.4;x<0.45;x+=0.16)B.at(doorX+x,0.019,z0+0.3,0.07,0.004,0.45);
-    if(len>1.2){const m=z0+0.75+len/2;rug(B,doorX,m,tav?1.4:1.1,len,c);B.cloth(c.map(v=>v*0.55+0.08));for(let i=0;i<7;i++)B.k.disc(doorX+ra(-0.2,0.2),0.016+i*0.0003,m+ra(-len/2,len/2)*0.8,ra(0.09,0.2),8)}}
+    if(len>1.2){const m=z0+0.75+len/2;rug(B,doorX,m,tav?1.4:1.1,len,c);}}
   // things on the walls of the shop: a clock of pegs, a slate, a little shelf
   // the lamps: a lantern on a chain where each light is
   for(const [x,y,z] of lamps){if(y<1.5)continue;B.shade=0.9;B.iron().rod([[x,H-0.02,z],[x,y+0.22,z]],0.008,3);B.gold().turned(x,y+0.12,z,[[0.17,0],[0.03,0.11]],6);B.glow([1,0.45,0.12]).at(x,y-0.09,z,0.16,0.21,0.16);B.gold().at(x,y-0.12,z,0.2,0.03,0.2)}

@@ -12,6 +12,7 @@ import {createLife} from './life.js';
 import {createInteriors} from './interiors.js';
 import {createHomes} from './home-stream.js';
 import {createRoomLight} from './roomlight.js';
+import {createIndoors} from './indoors.js';
 import {storeQueries} from './stores.js';
 import {loadPlan} from './plan-load.js';
 import {skyState} from './hours.js';
@@ -23,7 +24,7 @@ export const warmCity=()=>loadPlan();
 
 export function createCity({renderer,quality='high',progress=()=>{},pause=()=>new Promise(r=>setTimeout(r)),slice=()=>24,plan,overrides}){
   const Q={...QUALITY[quality],...overrides};
-  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,gone=false,mark=performance.now();
+  let W=null,M=null,H=null,T=null,S=null,PL=null,L=null,IN=null,HM=null,RL=null,ID=null,gone=false,mark=performance.now();
   const C={ready:false,Q};
   // hand the page back whenever a slice has run long
   const breathe=async(p,label)=>{if(p!==undefined)progress(p,label);if(performance.now()-mark>slice()){await pause();mark=performance.now();if(gone)throw Object.assign(new Error('city dropped'),{dropped:true})}};
@@ -43,7 +44,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full});
       IN=C.interiors=createInteriors({P,materials:M,quality});IN.addTo(W.scene);
       HM=C.homes=createHomes({P,materials:M,quality});HM.addTo(W.scene);
-      RL=createRoomLight({P,materials:M,life:L,homes:HM});
+      RL=createRoomLight({P,materials:M,life:L,homes:HM});ID=createIndoors({P,homes:HM});
       H.addTo(W.scene,W.shadowScene);T.addTo(W.scene,W.shadowScene);PL.addTo(W.scene,W.shadowScene);L.addTo(W.scene,W.shadowScene);
       W.setSky&&await W.setSky(skyState(step));if(gone)return free();
       copyLight();await L.warm(()=>breathe(0.72,'The people'));
@@ -61,7 +62,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);RL.update(dt,e);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W,look??cam.getWorldDirection(ahead));
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);IN.update(dt,W.time,e,W,frame);HM.update(dt,e,frame);RL.update(dt,e);W.indoor=ID.update(e);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W,look??cam.getWorldDirection(ahead));
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);

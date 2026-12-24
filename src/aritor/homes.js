@@ -68,16 +68,16 @@ function test(P,i){
 // what can stand in a room: [along its wall, out from it, solid to this height (0: walk through)]
 export const PIECES={
   bed:[1.5,2.05,0.6],cot:[1.0,2.0,0.55],childbed:[0.8,1.5,0.5],pallet:[0.95,1.9,0.3],cradle:[0.9,0.55,0.6],hearth:[1.9,0.6,2.2],stove:[1.3,0.65,1.0],
-  table:[1.5,0.85,0.8],bigtable:[2.6,1.0,0.8],smalltable:[0.8,0.7,0.8],kitchentable:[1.4,0.6,0.85],stool:[0.38,0.38,0],chair:[0.52,0.52,0.45],bench:[1.5,0.36,0.45],armchair:[0.75,0.7,0.5],
+  table:[1.5,0.85,0.8],bigtable:[2.6,1.0,0.8],smalltable:[0.8,0.7,0.8],kitchentable:[1.4,0.6,0.85],stool:[0.38,0.38,0],chair:[0.5,0.48,0.45],bench:[1.5,0.36,0.45],armchair:[0.75,0.7,0.5],
   chest:[0.9,0.5,0.6],dresser:[1.4,0.42,2],sideboard:[1.8,0.5,0.95],shelves:[1.4,0.34,2],washstand:[0.7,0.45,0.85],waterbutt:[0.55,0.55,0.75],logs:[0.6,0.4,0.4],corner:[0.55,0.4,1.4],
   jars:[1.0,0.45,0.7],barrels:[1.3,0.6,0.9],crates:[1.4,0.75,1.3],sacks:[1.2,0.7,0.8],rack:[2.0,0.6,2.1],workbench:[1.8,0.7,0.95],loom:[1.5,1.1,1.5],wheel:[0.8,0.5,1.1],kiln:[1.3,1.1,1.6],
   desk:[1.4,0.7,0.8],books:[1.6,0.38,2.2],bookpile:[0.55,0.4,0.6],globe:[0.6,0.6,1.2],nets:[1.4,0.45,1.2],
   statue:[0.7,0.7,2.2],column:[0.45,0.45,3],urn:[0.55,0.55,1],plant:[0.45,0.45,0.9],trough:[1.6,0.5,0.6],stall:[0.12,1.7,1.3],hay:[1.3,0.9,0.8],cart:[1.3,2.3,1.0],tack:[1.4,0.2,0],
   stairs:[2.6,0.9,2.5],shutdoor:[1.1,0.08,0],banner:[0.9,0.06,0],rug:[2.0,1.4,0],carpet:[1.4,3.6,0],mat:[0.8,0.5,0],loft:[2.6,1.2,0],hoist:[0.6,0.6,0],
   // on the walls: the things of aritor-housewares.js (above a man's reach or over low furniture)
-  painting:[1.05,0.1,0],portrait:[0.66,0.1,0],starchart:[1.1,0.1,0],chalk:[1.1,0.05,0],mirror:[0.55,0.1,0],disc:[0.6,0.1,0],shrine:[0.6,0.22,0],shelf:[1.15,0.26,0],racks:[1.05,0.14,0],pegs:[1.1,0.2,0],net:[1.8,0.14,0],towel:[0.55,0.1,0],saw:[0.6,0.05,0],laundry:[2.3,0.1,0],
+  painting:[1.05,0.1,0],portrait:[0.66,0.1,0],starchart:[1.1,0.1,0],chalk:[1.1,0.05,0],mirror:[0.55,0.1,0],disc:[0.6,0.1,0],shrine:[0.6,0.22,0],shelf:[1.15,0.26,0],racks:[1.05,0.14,0],pegs:[1.1,0.2,0],net:[1.8,0.14,0],towel:[0.55,0.1,0],saw:[0.6,0.05,0],laundry:[2.3,0.1,0],sconce:[0.3,0.18,0],drape:[0.9,0.14,0],
 };
-export const WALLTHINGS=['painting','portrait','starchart','chalk','mirror','disc','shrine','shelf','racks','pegs','net','towel','saw','laundry','tack','banner'];
+export const WALLTHINGS=['painting','portrait','starchart','chalk','mirror','disc','shrine','shelf','racks','pegs','net','towel','saw','laundry','tack','banner','sconce','drape'];
 // each layout: the floor, the footprint it may take of its lot (the rest stays the neighbor's), and its rooms, the first one behind the
 // door: [kind, share of the space]
 const LAYOUTS={
@@ -180,27 +180,27 @@ const ROOMS={
   living:['hearth back keep:a','table mid','chair @table sit:b','stool @table','stool @table','bench @table .6','dresser wall','chest wall .7','logs wall','corner wall','rug mid .7','shelf wall','mat door','pegs wall','shrine wall .7','waterbutt wall .5'],
   alcove:['cot back lie:a','pallet side lie:b .6','chest wall','basin wall .0','washstand wall .7','pegs wall','crates wall .5','sacks wall','mat mid .6','shelf wall'],
   kitchen:['hearth back keep:a','kitchentable wall keep:b .9','dresser wall','waterbutt wall','jars wall','barrels wall .7','sacks wall','corner wall','logs wall','shelf wall','racks wall','racks wall .5','table mid .5','stool @table sit:b'],
-  bedroom:['bed back lie:a','chest wall','washstand wall','dresser wall .4','chair wall .7 sit:b','mat mid','pegs wall','mirror wall .6','shelf wall .5','disc wall .4'],
+  bedroom:['bed back lie:a','chest wall','washstand wall','dresser wall','chair wall .7 sit:b','chest wall .6','mat mid','rug mid','pegs wall','mirror wall .6','shelf wall','disc wall .4','painting wall .4','shrine wall .3','corner wall .5','crates wall .4'],
   chamber:['bed back lie:a','chest wall','dresser wall','washstand wall','armchair wall sit:a','rug mid','mirror wall','painting wall','plant wall','portrait wall'],
   nursery:['childbed back lie:k','childbed back lie:k .7','cradle wall','chest wall','rug mid','stool mid .7 sit:b','chalk wall','chalk wall .6','shelf wall','pegs wall'],
   pantry:['shelves back','shelves side','barrels wall','sacks wall','jars wall','crates wall .6','racks wall .5'],
   work:['workbench side hammer:a','shelves wall','table mid .6','stool @table sit:b','chest wall','crates wall','corner wall','mat door','pegs wall','saw wall','racks wall','logs wall .5'],
   hall:['bench wall sit:b','pegs wall','chest wall','urn wall .7','mat door','mirror wall','stairs side','shutdoor back','portrait wall .6','plant wall','rug mid'],
   parlor:['hearth back','armchair mid sit:a','armchair mid sit:b','smalltable mid','sideboard wall','books wall .6','chest wall','rug mid','painting wall','portrait wall','plant wall','shrine wall .5'],
-  study:['desk side read:a','chair @desk','books wall','chest wall','starchart wall .3','painting wall','rug mid','globe wall .4','shelf wall'],
-  greathall:['carpet mid','column mid','column mid','column mid','column mid','statue back','statue back .6','stairs side','bench wall sit:b','urn wall','urn wall','sideboard wall keep:b','plant wall','plant wall','painting wall','painting wall','portrait wall','banner wall','banner wall','shutdoor back'],
-  salon:['hearth back','armchair mid sit:a','armchair mid sit:b .7','smalltable mid','sideboard wall','books wall','rug mid','painting wall','portrait wall','portrait wall','mirror wall','plant wall','plant wall','statue wall .5','chest wall'],
-  dining:['bigtable mid','chair @bigtable sit:a','chair @bigtable','chair @bigtable','chair @bigtable','chair @bigtable .7','sideboard wall keep:b','dresser wall','carpet mid','painting wall','portrait wall','plant wall','plant wall'],
+  study:['desk side read:a','chair @desk','books wall','chest wall','rug mid','table mid','chair @table sit:b','chair @table .6','globe mid .7','armchair mid','bookpile wall','bookpile wall','starchart wall .5','painting wall','shelf wall','sconce wall','plant wall .5'],
+  greathall:['carpet mid','column mid','column mid','column mid','column mid','statue back','statue back .6','stairs side','bench wall sit:b','urn wall','urn wall','sconce wall','sconce wall','drape wall','sideboard wall keep:b','plant wall','plant wall','painting wall','painting wall','portrait wall','banner wall','banner wall','shutdoor back'],
+  salon:['hearth back','drape wall','sconce wall','sconce wall','armchair mid sit:a','armchair mid sit:b .7','smalltable mid','sideboard wall','books wall','rug mid','painting wall','portrait wall','portrait wall','mirror wall','plant wall','plant wall','statue wall .5','chest wall'],
+  dining:['bigtable mid','chair @bigtable sit:a','chair @bigtable','chair @bigtable','chair @bigtable','chair @bigtable','chair @bigtable','chair @bigtable .8','sideboard wall keep:b','dresser wall','sideboard wall','carpet mid','drape wall','drape wall','drape wall','sconce wall','sconce wall','sconce wall','sconce wall','painting wall','portrait wall','painting wall','chair wall','chair wall','plant wall','plant wall','urn wall'],
   passage:['bench wall .5','pegs wall','pegs wall .6','shelf wall','mat door'],
   goods:['desk front read:b','rack mid','rack mid','rack mid','rack mid','rack mid','rack mid','rack side','rack side','crates wall load:a','crates wall','barrels wall','barrels wall','sacks wall','sacks wall','crates mid','hoist mid','shutdoor back'],
   office:['desk wall read:b','chair @desk','chest wall','shelves wall','shelf wall','pegs wall','bookpile wall'],
   store:['shelves back','crates wall','barrels wall load:b','sacks wall','jars wall','crates wall','shelves side .6'],
-  stalls:['cart mid','stall side','stall side','stall side','stall side','stall side','stall side','trough side','trough side','hay wall load:a','hay wall','barrels wall','bench front sit:b','tack wall','corner wall'],
+  stalls:['cart mid','stall side','stall side','stall side','stall side','stall side','stall side','trough side','trough side','hay wall load:a','hay wall','barrels wall','bench front sit:b','tack wall','tack wall','corner wall','corner wall','hay wall','sacks wall','sacks wall','crates wall','logs wall','pegs wall','saw wall','net wall .4','shelf wall'],
   tackroom:['tack wall','tack wall','workbench wall mend:b','chest wall','saw wall','pegs wall','barrels wall','stool mid sit:b'],
   hayroom:['loft back','hay wall','hay wall','hay wall load:a','sacks wall','corner wall','trough wall .5'],
   shop:['workbench side hammer:a','workbench side','table mid','stool @table sit:b','crates wall','barrels wall','shelves wall','tack wall','saw wall','mat door','logs wall'],
   kiln:['kiln back keep:b','logs wall','jars wall','jars wall','workbench wall','sacks wall','corner wall'],
-  lodging:['pallet side lie:a','pallet side lie:b .8','crate wall','stool mid sit:a .7','chest wall .5','laundry back .6','pegs wall','shelf wall .6','corner wall .5','mat mid .6','sacks wall .5','crates wall .3'],
+  lodging:['pallet side lie:a','pallet side lie:b .8','smalltable mid','stool @smalltable sit:a','crate wall','chest wall','washstand wall','laundry back .8','pegs wall','pegs wall .6','shelf wall','shelf wall .6','corner wall','logs wall .7','jars wall .7','mat mid .7','sacks wall .4','crates wall .6','chalk wall .2'],
   cookroom:['hearth back keep:b','kitchentable wall','waterbutt wall','table mid','stool @table sit:b','stool @table','jars wall','shelf wall','racks wall','corner wall','laundry back'],
   library:['books back','books side','books side','books wall','desk mid .0','armchair wall sit:b','smalltable mid','bookpile wall','bookpile wall','globe mid .6','rug mid','starchart wall'],
 };
@@ -322,12 +322,12 @@ export function homePlan(h){
     const W=r.x1-r.x0,D=r.z1-r.z0;let it=null;
     if(where[0]==='@'){
       // seats drawn up to the table just set down
-      const T_=items.findLast(q=>q.room===r&&q.kind===where.slice(1));if(!T_)return;const turned=Math.abs(Math.sin(T_.yaw))>0.7,tw=turned?T_.d:T_.w,td=turned?T_.w:T_.d;
-      const places=T_.kind==='desk'?[[0,-1]]:[[-0.25,-1],[0.25,1],[0.25,-1],[-0.25,1],[1,0],[-1,0]],first=T_.kind==='desk'?0:R()*4|0;
-      for(let i=0;i<places.length&&!it;i++){const [u,v]=places[(first+i)%places.length];let x,z,yaw;
-        if(T_.kind==='desk'){x=T_.x-Math.sin(T_.yaw)*(T_.d/2+0.2);z=T_.z-Math.cos(T_.yaw)*(T_.d/2+0.2);yaw=T_.yaw+Math.PI}
-        else{x=T_.x+(v?u*tw:u*(tw/2+0.24));z=T_.z+v*(td/2+0.23);yaw=v?(v<0?Math.PI:0):u*Math.PI/2}
-        const box=rect(x,z,len,out);if(T_.kind!=='desk'&&(items.some(q=>q.room===r&&(q.kind==='chair'||q.kind==='stool'||q.kind==='bench')&&hit(rect(q.x,q.z,0.5,0.45),box,0))))continue;
+      const T_=items.findLast(q=>q.room===r&&q.kind===where.slice(1));if(!T_)return;const cs=Math.cos(T_.yaw),sn=Math.sin(T_.yaw);
+      // places in the table's own frame: [along it, which long side], then its ends
+      const e=T_.w>2?0.3:0.24,places=T_.kind==='desk'?[[0,-1]]:[[-e,-1],[e,1],[e,-1],[-e,1],...(T_.w>2?[[0,-1],[0,1]]:[]),[1,0],[-1,0]],first=T_.kind==='desk'?0:R()*4|0;
+      for(let i=0;i<places.length&&!it;i++){const [u,v]=places[(first+i)%places.length],lx=v?u*T_.w:u*(T_.w/2+0.27),lz=T_.kind==='desk'?-(T_.d/2+0.2):v*(T_.d/2+0.28);
+        const x=T_.x+lx*cs+lz*sn,z=T_.z-lx*sn+lz*cs,yaw=T_.yaw+(T_.kind==='desk'?Math.PI:v?(v<0?Math.PI:0):u*Math.PI/2);
+        const box=rect(x,z,len,out);if(T_.kind!=='desk'&&(items.some(q=>q.room===r&&(q.kind==='chair'||q.kind==='stool'||q.kind==='bench')&&hit(rect(q.x,q.z,0.45,0.45),box,0))))continue;
         if(T_.kind==='desk'){if(fits(r,box,true))items.push(it={kind,x,z,w:len,d:out,yaw,side:0,top:0,room:r})}
         else it=take(r,kind,x,z,yaw,0,top,len,out);
       }

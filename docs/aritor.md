@@ -23,6 +23,7 @@ Outside the square everything is lake or backdrop.
 | `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
 | `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
 | `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |

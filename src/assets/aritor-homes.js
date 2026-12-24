@@ -10,24 +10,25 @@ import {lotLook,DISTRICT_LOOK} from '../aritor/material.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
-const CREAM=[0.70,0.62,0.45],RED=[0.40,0.035,0.035],BLUE=[0.05,0.09,0.30],GOLD=[0.66,0.42,0.08],GREEN=[0.06,0.19,0.09],PURPLE=[0.16,0.04,0.20],STRAW=[0.55,0.38,0.10];
-const CLOTHS=[RED,BLUE,GOLD,GREEN,PURPLE,CREAM,[0.36,0.12,0.05],[0.07,0.20,0.25]];
-const WASH={oneroom:[[0.42,0.30,0.18],[0.36,0.27,0.19],[0.46,0.36,0.22]],other:[[0.68,0.57,0.39],[0.64,0.43,0.22],[0.44,0.52,0.34],[0.60,0.36,0.27],[0.40,0.47,0.56],[0.74,0.68,0.54],[0.55,0.29,0.14]]};
+const CREAM=[0.62,0.54,0.39],RED=[0.26,0.058,0.040],BLUE=[0.058,0.100,0.175],GOLD=[0.40,0.245,0.068],GREEN=[0.100,0.135,0.058],PURPLE=[0.130,0.064,0.082],STRAW=[0.48,0.34,0.12];
+const CLOTHS=[RED,BLUE,GOLD,GREEN,PURPLE,CREAM,[0.29,0.115,0.052],[0.19,0.145,0.09]];
+const WASH={oneroom:[[0.42,0.30,0.18],[0.36,0.27,0.19],[0.46,0.36,0.22]],other:[[0.64,0.55,0.39],[0.55,0.40,0.22],[0.42,0.44,0.30],[0.52,0.35,0.26],[0.43,0.45,0.45],[0.70,0.65,0.53],[0.46,0.28,0.17]]};
 
 export function doorLeaf(h,side){
-  const f=h.front,frac=v=>v-Math.floor(v),dark=h.style===4||frac(h.seed*5.1)<0.45,col=dark?[0.17,0.10,0.05]:DISTRICT_LOOK[h.district].paint[frac(h.seed*17.3)*2|0];
+  const f=h.front,frac=v=>v-Math.floor(v),dark=h.style===4||frac(h.seed*5.1)<0.45,old=DISTRICT_LOOK[h.district].paint[frac(h.seed*17.3)*2|0],grey=(old[0]+old[1]+old[2])/3,col=dark?[0.17,0.10,0.05]:old.map((v,i)=>(v*0.45+grey*0.55)*0.55+[0.035,0.022,0.01][i]);   // old paint, gone dull
   const k=new Kit(),w=h.open/2,x0=side<0?0:-w,x1=side<0?w:0,H=f.oh-0.02;
-  k.mat(dark?MAT.TIMBER:MAT.PAINT,{color:col,seed:h.seed});k.box(x0+0.008,0,0,x1-0.008,H,0.06);
+  k.mat(dark?MAT.TIMBER:MAT.PAINT,{color:col,seed:h.seed});k.box(x0+0.008,0,0,x1-0.008,H,0.03,{faces:'wentb'});k.mat(MAT.TIMBER,{color:[0.24,0.14,0.065],seed:h.seed});k.box(x0+0.008,0,0.03,x1-0.008,H,0.06,{faces:'westb'});
   k.mat(MAT.PAINT,{color:IRON,seed:h.seed});for(const y of [0.45,H-0.75]){k.box(x0+0.02,y,-0.022,x1-0.02,y+0.07,0);k.box(x0+0.02,y,0.06,x1-0.02,y+0.07,0.075)}
   k.mat(MAT.PAINT,{color:[0.34,0.22,0.06],seed:h.seed});const kx=side<0?x1-0.09:x0+0.09;k.box(kx-0.022,1.05,-0.05,kx+0.022,1.1,0.09);
   return k.build();
 }
 
+const HAND=new Set(['table','smalltable','kitchentable','bigtable','sideboard','dresser','desk','sacks','jars','urn','chest','crate','washstand']);
 export function*homeModel(k,night,h){
   const p=homePlan(h),s={seed:h.seed,x:h.x,z:h.z},B=brush(k,s,true),R=mulberry32(((h.seed*4294967296)>>>0)^0xf0012),pick=A=>A[R()*A.length|0],ra=(a,b)=>a+(b-a)*R();
   const {x0,x1,z0,z1,C,rooms,inner,windows,name,household:who}=p,doorX=h.doorX,open=h.open,oh=h.oh,WT=0.12,DH=2.2;
   const rough=name==='oneroom'||name==='warehouse'||name==='stable'||name==='tenement'||who==='lodgers',grand=name==='noble',rich=grand||who==='merchant';
-  const lot=lotLook(h.style,h.seed,h.district),washes=grand?[[0.72,0.68,0.58],[0.66,0.54,0.40],[0.50,0.56,0.52],[0.62,0.40,0.34],[0.46,0.50,0.62]]:name==='warehouse'||name==='stable'?[lot.wall.color]:WASH[rough?'oneroom':'other'];
+  const lot=lotLook(h.style,h.seed,h.district),washes=grand?[[0.72,0.68,0.58],[0.66,0.54,0.40],[0.50,0.56,0.52],[0.62,0.40,0.34],[0.46,0.50,0.62]]:name==='warehouse'||name==='stable'?[[0.40,0.33,0.23],[0.34,0.29,0.22],[0.46,0.39,0.28]]:WASH[rough?'oneroom':'other'];
   const wood=pick(WOODS),top=pick(WOODS),beam=WOODS[2],dado=pick(rough?WOODS:[WOODS[0],WOODS[4],[0.10,0.16,0.14],[0.22,0.07,0.04]]),cloth=pick(CLOTHS),cloth2=pick(CLOTHS);
   const win=name==='warehouse'||name==='stable'?MAT.STONE:MAT.PLASTER,first=R()*washes.length|0;
   const washOf=new Map(rooms.map((r,i)=>[r,washes[(first+i)%washes.length]]));
@@ -48,8 +49,6 @@ export function*homeModel(k,night,h){
         const v=(kind==='earth'?ra(0.9,1.08):ra(0.82,1.14))*(kind==='marble'&&(i+j)%2?0.42:1)*(1-wear*(kind==='boards'?0.22:0.3));
         B.m(kind==='boards'?MAT.TIMBER:kind==='marble'?MAT.MARBLE:kind==='earth'?MAT.PAINT:MAT.STONE,base.map(c=>c*v),0,0.42+0.54*light(mx,mz));
         k.quad([x,0,zb],[xb,0,zb],[xb,0,za],[x,0,za]);}}
-    // a stain or two
-    for(let n=rough?4:1;n>0;n--){B.m(kind==='boards'?MAT.TIMBER:MAT.PAINT,base.map(c=>c*0.78),0,0.45);const sx_=ra(r.x0+0.4,r.x1-0.4),sz_=ra(r.z0+0.4,r.z1-0.4);k.push({x:sx_,z:sz_,yaw:ra(0,3),scale:[1,1,ra(0.4,0.7)]});k.disc(0,0.0015+n*2e-4,0,ra(0.08,0.24),7);k.pop()}
   }
   // thresholds
   B.m(MAT.STONE,[0.34,0.29,0.22],0,0.9);k.quad([doorX-open/2,0.004,z0],[doorX+open/2,0.004,z0],[doorX+open/2,0.004,-h.d/2],[doorX-open/2,0.004,-h.d/2]);
@@ -111,7 +110,10 @@ export function*homeModel(k,night,h){
     B.m(MAT.GLASS,[0.05,0.06,0.08],-1,0.99);k.wall(a,zg,b,zg,y0,y1);
     B.m(MAT.PLASTER,wash,0,0.95);k.quad([a,y0,zg],[a,y0,z0],[a,y1,z0],[a,y1,zg]);k.quad([b,y0,z0],[b,y0,zg],[b,y1,zg],[b,y1,z0]);k.quad([a,y1,zg],[a,y1,z0],[b,y1,z0],[b,y1,zg]);
     B.wood(WOODS[3],0.9).box(a-0.08,y0-0.07,z0-0.16,b+0.08,y0,z0+0.09);
-    B.wood(beam,0.55);const n=w.shop?Math.max(2,Math.round((b-a)/0.55)):2;for(let i=1;i<n;i++){const x=a+(b-a)*i/n;B.box(x-0.022,y0,zg,x+0.022,y1,zg+0.04)}
+    const n=w.shop?Math.max(2,Math.round((b-a)/0.55)):2;
+    B.wood(WOODS[2],0.4);for(let i=0;i<=n;i++){const x=a+0.03+(b-a-0.06)*i/n;k.quad([x-0.02,y0+0.002,z0+0.085],[x+0.035,y0+0.002,z0+0.085],[x+0.005,y0+0.002,zg+0.01],[x-0.05,y0+0.002,zg+0.01])}
+    k.quad([a,y0+0.0015,zg+0.035],[b,y0+0.0015,zg+0.035],[b,y0+0.0015,zg],[a,y0+0.0015,zg]);
+    B.wood(beam,0.55);for(let i=1;i<n;i++){const x=a+(b-a)*i/n;B.box(x-0.022,y0,zg,x+0.022,y1,zg+0.04)}
     B.box(a,y0+(y1-y0)*0.6,zg,b,y0+(y1-y0)*0.6+0.045,zg+0.045).box(a-0.07,y0,z0-0.02,a,y1,z0+0.03).box(b,y0,z0-0.02,b+0.07,y1,z0+0.03).box(a-0.1,y1,z0-0.02,b+0.1,y1+0.09,z0+0.035);
     if(!rough&&!w.shop&&R()<0.75){const c=pick(CLOTHS);B.wood(beam).box(a-0.3,y1+0.09,z0+0.03,b+0.3,y1+0.13,z0+0.09);B.cloth(c,0.8);for(const [e,d] of [[a,-1],[b,1]])for(let i=0;i<4;i++)k.tube([[e+d*(0.03+i*0.065),y1+0.1,z0+0.07+(i&1)*0.03],[e+d*(0.05+i*0.055),y0-0.28,z0+0.07+(i&1)*0.04]],0.035,{seg:4,caps:false})}
     for(let x=a+0.14;x<b-0.1;x+=0.34)if(R()<(w.shop?0.5:0.8))T(pick(sills),x,y0,z0-0.06,0.62);
@@ -122,6 +124,7 @@ export function*homeModel(k,night,h){
   for(const it of p.items){
     const {kind,w,d,room}=it,a=-w/2,b=w/2,f=-d/2,g=d/2;
     B.shade=clamp(0.5+0.35*(1-(it.z-z0)/p.depth),0.48,0.85);
+    B.fine=HAND.has(kind);
     k.push({x:it.x,z:it.z,yaw:it.yaw});
     const legs=(W,D,H,t=0.07)=>{B.wood(wood);for(const i of [-1,1])for(const j of [-1,1])B.at(i*(W/2-t),0,j*(D/2-t),t,H,t)};
     const board=(y,W,D,t=0.06,col=top)=>{B.wood(col).box(-W/2,y,-D/2,W/2,y+t,D/2)};
@@ -181,7 +184,7 @@ export function*homeModel(k,night,h){
       case 'jars':T('waterjar',-0.3,0,0,0.85);T('waterjar',0.08,0,0.04,0.65);T('jug',0.36,0,-0.05,1.2);break;
       case 'barrels':barrel(B,-w/4,0,0,0.29,0.88);barrel(B,w/4,0,0.0,0.25,0.72);T(pick(['mug','bottle','bowl','ropecoil']),-w/4,0.88,0);break;
       case 'crates':{const n=R();for(const [x,y,z,q] of [[-0.34,0,0,0.66],[0.34,0,0.02,0.6],[n<0.5?-0.3:0.05,0.66,0,0.5]]){const qy=y===0.66&&x>-0.1?0.6:y;B.wood(pick(WOODS)).box(x-q/2,qy,z-q/2,x+q/2,qy+q,z+q/2);B.wood(beam);for(const e of [qy+0.04,qy+q-0.09])B.box(x-q/2-0.012,e,z-q/2-0.012,x+q/2+0.012,e+0.05,z+q/2+0.012)}break}
-      case 'sacks':for(const [x,z,q] of [[-0.3,0.02,1],[0.2,-0.03,0.9],[0.02,0.12,0.75]]){const c=pick([[0.45,0.33,0.16],[0.36,0.27,0.14],[0.5,0.4,0.22]]);B.cloth(c).turned(x,0,z,[[0.2*q,0],[0.27*q,0.24*q],[0.2*q,0.55*q],[0.06*q,0.66*q],[0.11*q,0.76*q]],9);B.cloth(beam).ring(x,0.67*q,z,0.065*q,0.012,8,true)}break;
+      case 'sacks':for(const [x,z,q] of [[-0.3,0.02,1],[0.2,-0.03,0.9],[0.02,0.12,0.75]]){const c=pick([[0.29,0.21,0.11],[0.23,0.17,0.095],[0.33,0.26,0.15]]);B.cloth(c).turned(x,0,z,[[0.2*q,0],[0.27*q,0.24*q],[0.2*q,0.55*q],[0.06*q,0.66*q],[0.11*q,0.76*q]],12);B.cloth(beam).ring(x,0.67*q,z,0.065*q,0.012,8,true)}break;
       case 'rack':{B.wood(wood);for(const q of [a,-0.03,b-0.06])for(const z of [f,g-0.06])B.box(q,0,z,q+0.06,2.05,z+0.06);for(const y of [0.1,0.78,1.46]){B.wood(top).box(a,y,f,b,y+0.05,g);
           for(let q=a+0.3;q<b-0.2;q+=0.48){const n=R(),yy=y+0.05;if(n<0.35){const e=ra(0.34,0.46);B.wood(pick(WOODS)).box(q-e/2,yy,-e/2,q+e/2,yy+e,e/2);B.wood(beam).box(q-e/2-0.01,yy+e-0.07,-e/2-0.01,q+e/2+0.01,yy+e-0.03,e/2+0.01)}else if(n<0.55){B.cloth([0.45,0.33,0.16]).ball(q,yy+0.19,0,0.2,0.21,0.21,8,5)}else if(n<0.75)T('waterjar',q,yy,0,0.6);else if(n<0.88){T('linen',q,yy,0,1.1)}else T('ropecoil',q,yy,0,1.1)}}break}
       case 'workbench':{legs(w,d,0.8,0.1);board(0.8,w,d,0.1);B.wood(wood).box(a+0.1,0.2,f+0.1,b-0.1,0.24,g-0.1);T('hammertool',-0.3,0.9,-0.1);T('saw',0.25,1.03,0.1);T('shears',0.0,0.9,0.18);T('mortar',0.6,0.9,0.1,0.8);B.iron().at(b-0.2,0.9,f+0.12,0.16,0.12,0.14);for(let i=0;i<4;i++){B.wood(WOODS[3]).at(ra(a+0.2,b-0.3),0.9,ra(-0.2,0.2),ra(0.1,0.3),0.025,0.05)}T('firewood',-0.3,0.24,0,0.8);break}
@@ -199,7 +202,7 @@ export function*homeModel(k,night,h){
       case 'plant':T('potplant',0,0,0,rich?2:1.7);break;
       case 'trough':B.wood(wood).box(a,0.22,f,b,0.3,g);B.box(a,0.3,f,b,0.55,f+0.06).box(a,0.3,g-0.06,b,0.55,g).box(a,0,f,a+0.09,0.55,g).box(b-0.09,0,f,b,0.55,g);B.m(MAT.WATER,[0.03,0.09,0.11]).box(a+0.08,0.3,f+0.05,b-0.08,0.47,g-0.05,'t');break;
       case 'stall':B.wood(wood);B.at(0,0,f+0.07,0.12,1.7,0.12).at(0,0,g-0.07,0.12,1.45,0.12);for(const y of [0.28,0.68,1.08])B.wood(top).box(-0.035,y,f+0.1,0.035,y+0.2,g-0.1);B.wood(beam).box(-0.05,1.34,f,0.05,1.42,g);break;
-      case 'hay':for(let i=0;i<5;i++){B.cloth(STRAW.map(v=>v*ra(0.7,1.25))).ball(ra(a*0.55,b*0.55),ra(0.1,0.4),ra(f*0.2,g*0.2),ra(0.3,0.45),ra(0.18,0.34),ra(0.25,0.35),7,4)}
+      case 'hay':{const tint=()=>STRAW.map((v,i)=>v*[0.8,0.82,0.9][i]*ra(0.75,1.1));for(const [x,y,z,q] of [[-0.3,0,0,0.04],[0.32,0,0.03,-0.07],[0.02,0.34,0,0.1]]){B.cloth(tint());k.push({x,y,z,yaw:q});k.box(-0.3,0,-0.22,0.3,0.34,0.22,{bevel:0.07});B.cloth([0.2,0.13,0.05]);for(const e of [-0.15,0.15])k.box(e-0.012,-0.002,-0.226,e+0.012,0.345,0.226,{faces:'nst'});k.pop()}}
         for(let i=0;i<24;i++){const x=ra(a,b),z=ra(f,g);B.cloth(STRAW.map(v=>v*ra(0.8,1.3))).k.tri([x,ra(0.1,0.5),z],[x+ra(-0.2,0.2),ra(0.3,0.7),z+ra(-0.1,0.1)],[x+0.02,ra(0.1,0.5),z+0.01])}break;
       case 'cart':{B.wood(wood).box(a+0.12,0.55,f+0.55,b-0.12,0.62,g);for(const x of [a+0.12,b-0.16]){B.wood(top).box(x,0.62,f+0.55,x+0.04,1.0,g);B.wood(wood).rod([[x+0.02,0.6,f+0.55],[x+(x<0?0.12:-0.12),0.2,f]],0.035)}B.box(a+0.12,0.62,g-0.04,b-0.12,0.95,g);
         for(const x of [a+0.04,b-0.04]){const P_=[],c=0.45;for(let i=0;i<=16;i++){const q=i/16*TAU;P_.push([x,c+Math.cos(q)*0.42,0.35+Math.sin(q)*0.42])}B.iron().rod(P_,0.03,4);B.wood(beam);for(let i=0;i<8;i++){const q=i/8*TAU;B.rod([[x,c,0.35],[x,c+Math.cos(q)*0.41,0.35+Math.sin(q)*0.41]],0.02)}}
@@ -225,6 +228,10 @@ export function*homeModel(k,night,h){
       case 'knit':T('yarn',0,0,0,1.2);T('knitting',0.02,0.13,-0.02);break;
       case 'shoes':T('boots',-0.04,0,0,0.85);T('shoes',0.0,0,0.14,0.8);if(it.kids){T('smallshoes',-0.18,0,0.12);T('smallshoes',-0.3,0,0.02,0.85)}break;
       case 'laundry':T('laundry',0,Math.min(2.4,C-0.3),f-0.08,Math.min(1,(x1-x0)/3));break;
+      case 'sconce':B.gold().box(-0.07,1.62,g-0.02,0.07,1.9,g).rod([[0,1.7,g-0.02],[0,1.66,g-0.11],[0,1.72,g-0.14]],0.012).cyl(0,1.72,g-0.14,0.045,0.035,0.02,10);B.paint(CREAM).cyl(0,1.74,g-0.14,0.017,0.017,0.12,8);B.glow([1,0.6,0.18]).ball(0,1.9,g-0.14,0.018,0.04,0.018);break;
+      case 'drape':{const c=pick([RED,GREEN,BLUE,PURPLE]),y=Math.min(C-0.3,2.6);B.wood(beam).rod([[a,y,g-0.08],[b,y,g-0.08]],0.022,6);B.gold().ball(a,y,g-0.08,0.04).ball(b,y,g-0.08,0.04);B.cloth(c,0.75);
+        for(const [e,dir] of [[a+0.05,1],[b-0.05,-1]])for(let i=0;i<4;i++){const x=e+dir*i*0.075;k.tube([[x,y,g-0.07-(i&1)*0.04],[x-dir*i*0.012,1.05,g-0.06-(i&1)*0.05],[x+dir*i*0.005,0.05,g-0.07-(i&1)*0.05]],0.046,{seg:6,caps:false})}
+        B.cloth(GOLD).box(a+0.02,1.0,g-0.135,a+0.28,1.07,g-0.02).box(b-0.28,1.0,g-0.135,b-0.02,1.07,g-0.02);break}
       case 'shrine':T('shrine',0,1.05,g);break;
       case 'chalk':T('chalk',0,ra(0.6,0.8),g);break;
       default:if(THINGS[kind]){const Y={painting:1.6,portrait:1.6,starchart:1.6,mirror:1.45,disc:1.65,shelf:1.45,racks:1.55,pegs:1.55,net:2.05,towel:1.35,saw:1.4}[kind]??1.4;
@@ -232,7 +239,7 @@ export function*homeModel(k,night,h){
     }
     k.pop();yield;
   }
-  B.shade=0.7;
+  B.shade=0.7;B.fine=false;
   if(p.straw){for(let i=0;i<150;i++){const x=ra(x0+0.1,x1-0.1),z=ra(z0+0.1,z1-0.1),q=ra(0,TAU),L=ra(0.1,0.28);B.cloth(STRAW.map(v=>v*ra(0.6,1.2)));k.tri([x,0.012,z],[x+Math.cos(q)*L,0.014,z+Math.sin(q)*L],[x+0.03,0.012,z+0.02]);k.tri([x,0.012,z],[x+0.03,0.012,z+0.02],[x+Math.cos(q)*L,0.014,z+Math.sin(q)*L])}}
   // things hung from the beams, toward the back where the fire is
   for(const r of rooms){

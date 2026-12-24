@@ -484,22 +484,28 @@ void flags(inout Surf S,vec2 q,float seed,float wear,bool tile){
   S.al=mix(S.al,S.al*1.28+0.015,wear*(0.5+m*0.5));S.al*=1.0+(in2(q*19.0)-0.5)*0.22*det(0.05);
   bumpG(S,dir*(d<0.022?-0.35:0.0)*det(0.05));S.ro=(tile?0.45:0.74)-0.22*wear+0.2*j;S.f0=0.035;
 }
+vec2 cr_q=vec2(0.0);vec4 cr_box=vec4(0.0);
 void indoorPlaster(inout Surf S,vec2 p,float seed,float h,float ny){
   p+=seed*vec2(37.0,91.0);float a=in2(p*0.62);
   vec2 q=vec2(p.x*2.7+a*3.4,p.y*3.6+in2(p*1.6)*3.0);float tr=in2(q),tr2=in2(q+vec2(0.22,0.30));
-  S.al*=0.84+0.32*a;S.al*=1.0+(tr-tr2)*0.20*det(0.14)+(smoothstep(0.35,0.65,tr)-0.5)*0.09*det(0.3);S.al*=mix(vec3(1.0),vec3(1.05,0.985,0.91),smoothstep(0.45,0.75,tr2)*0.6);
+  S.al*=0.84+0.32*a;S.al*=1.0+(tr-tr2)*0.08*det(0.14)+(smoothstep(0.35,0.65,tr)-0.5)*0.09*det(0.3);S.al*=mix(vec3(1.0),vec3(1.05,0.985,0.91),smoothstep(0.45,0.75,tr2)*0.6);
   S.al*=1.0+(in2(p*34.0)-0.5)*0.11*det(0.03);S.ro=0.9;
   if(abs(ny)>0.5)return;
   // scuffs at hand and chair height, damp creeping up from the floor
   float sc=smoothstep(0.55,0.85,in2(p*vec2(1.7,5.5)+4.0))*smoothstep(1.3,0.5,h);S.al*=1.0-0.16*sc;
   float damp=smoothstep(0.62,0.04,h+(a-0.5)*0.55+(tr-0.5)*0.22);S.al*=mix(vec3(1.0),vec3(0.62,0.60,0.52),damp*0.8);S.ro-=0.2*damp;
-  // a fine crack here and there; only in poor houses a patch fallen to the brick
+  // short hairlines, rare, only by a room's corners or above its openings; in poor houses a patch fallen to the brick
   float poor=step(fract(seed*3.9),0.22);
-  float cr=abs(in2(p*1.9+vec2(tr,a)*1.4)-0.5),line=(1.0-smoothstep(0.002,0.004+fw*1.5,cr))*smoothstep(0.76-0.1*poor,0.86,in2(p*0.45+5.0))*det(0.03);S.al*=1.0-0.45*line;
-  if(poor>0.5){float pn=in2(p*0.55+17.0)+(tr-0.5)*0.10+(tr2-0.5)*0.06,m=smoothstep(0.83,0.835+fw*0.2,pn);
-    S.al*=1.0+0.25*smoothstep(0.80,0.83,pn)*(1.0-m)*det(0.1);
+  {vec2 cs=vec2(0.55,0.6),id=floor(p/cs),f=(fract(p/cs)-0.5)*cs;float r=h2(id.x,id.y+seed*17.0);
+    if(r>0.80-0.1*poor){float a=1.0+(h2(id.y,id.x)-0.5)*1.3;vec2 d=vec2(cos(a),sin(a)),l=vec2(dot(f,d),dot(f,vec2(-d.y,d.x)));
+      l.y+=(in2(vec2(l.x*24.0,r*40.0))-0.5)*0.022;float len=0.07+0.13*h2(id.x+3.0,id.y),taper=smoothstep(len,len*0.3,abs(l.x));
+      float line=(1.0-smoothstep(0.0012*taper,0.0012*taper+0.0012+fw,abs(l.y)))*taper*det(0.02),near=smoothstep(1.85,2.15,h);
+      if(cr_box.x<cr_box.y){float cd=max(min(cr_q.x-cr_box.x,cr_box.y-cr_q.x),min(cr_q.y-cr_box.z,cr_box.w-cr_q.y));near=max(near,smoothstep(0.75,0.35,cd));}
+      S.al*=1.0-0.38*line*near;}}
+  if(poor>0.5){float pn=in2(p*0.55+17.0)+(tr-0.5)*0.10+(tr2-0.5)*0.06,pl=0.855+0.12*smoothstep(0.35,0.9,h),m=smoothstep(pl,pl+0.005+fw*0.2,pn);
+    S.al*=1.0+0.2*smoothstep(pl-0.03,pl,pn)*(1.0-m)*det(0.1);
     if(m>0.0){vec2 dir,id;float d=blocks(p,0.085,0.24,seed,dir,id);vec3 c=vec3(0.28,0.11,0.06)*(0.7+0.6*h2(id.x,id.y));c=mix(c,vec3(0.34,0.28,0.20),(1.0-smoothstep(0.004,0.009+fw,d))*det(0.05));
-      S.al=mix(S.al,c*(1.0-0.35*smoothstep(0.87,0.835,pn)),m);}}
+      S.al=mix(S.al,c*(1.0-0.35*smoothstep(pl+0.04,pl+0.005,pn)),m);}}
 }
 // boards: paneling on walls, boards overhead and on furniture
 void boards(inout Surf S,vec2 uv,float seed){
@@ -512,7 +518,7 @@ void boards(inout Surf S,vec2 uv,float seed){
 void weave(inout Surf S,vec2 uv,float seed,bool rug){
   float px=fw*700.0,w=sin(uv.x*700.0)*sin(uv.y*640.0)*(1.0-smoothstep(0.5,1.2,px));S.al*=1.0+0.16*w;
   S.al*=0.86+0.28*in2(uv*vec2(23.0,3.0)+seed*7.0)*det(0.05)+0.14*(1.0-det(0.05));S.al*=0.9+0.2*in2(uv*1.7+seed*3.0);
-  vec3 alt=S.al.gbr*0.55+vec3(0.20,0.13,0.05);
+  vec3 alt=mix(S.al.gbr,vec3(dot(S.al,vec3(0.333))),0.7)*0.7+vec3(0.15,0.11,0.06);
   if(rug){vec2 c=abs(fract(uv/0.34)-0.5);float m=c.x+c.y,dia=smoothstep(0.02,-0.02,abs(m-0.34)-0.055)+smoothstep(0.13,0.09,m);
     float edge=step(min(uv.x,uv.y),0.09),teeth=step(abs(fract((uv.x+uv.y)/0.09)-0.5),0.25)*edge;
     S.al=mix(S.al,alt,min(dia,1.0)*0.75*det(0.06));S.al=mix(S.al,alt*1.2,teeth*det(0.035));S.al=mix(S.al,(S.al+alt)*0.5,(1.0-det(0.06))*0.3);}
@@ -534,7 +540,7 @@ bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
     if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.3,wear);S.ro=0.95;S.f0=0.02;return true;}
     return false;
   }
-  if(id==0){indoorPlaster(S,uv,seed,h,N.y);return true;}
+  if(id==0){if(C.b>=0){cr_q=C.q;cr_box=C.box;}indoorPlaster(S,uv,seed,h,N.y);return true;}
   if(id==4){boards(S,abs(N.y)>0.5&&C.b>=0?q:uv,seed);return true;}
   if(id==6){weave(S,uv,seed,false);return true;}
   if(id==15){float a=in2(uv*9.0+vP.y*4.0+seed*9.0);S.al*=0.84+0.32*a;S.al*=1.0+(in2(uv*47.0)-0.5)*0.16*det(0.03);S.ro=0.24+0.2*a;S.f0=0.055;return true;}   // glaze and paint
@@ -554,7 +560,14 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   else if(id==6){float wv=sin(uv.x*900.0)*sin(uv.y*820.0),px=max(fwidth(uv.x),fwidth(uv.y))*900.0;S.al*=1.0+0.12*wv*(1.0-smoothstep(0.5,1.3,px));/* gone before it can beat against the pixels */S.al*=0.84+0.32*ifb(uv*vec2(2.2,0.7)+seed*17.0);S.al*=1.0+(in2(uv*vec2(60.0,6.0))-0.5)*0.2*det(0.03);bumpG(S,grad2(uv*vec2(4.0,1.2)+seed*5.0,0.4)*0.25*det(0.3));S.ro=0.92;S.mode=1;}
   else if(id==7){vec2 c=floor(uv*1.4);S.al=S.al*0.6+0.004;S.ro=0.04;S.f0=0.14;S.n=normalize(N+T*(h2(c.x,c.y)-0.5)*0.07+B*(h2(c.y,c.x)-0.5)*0.07);S.em=AMBER*uLit*par*(0.5+h2(c.x,c.y+seed*9.0));
     // a window seen from indoors: the day outside, or the dark
-    if(par<0.0){S.al=vec3(0.015);S.f0=0.02;S.em=mix(skyLight(vec3(0.0,1.0,0.0))*1.5+vec3(0.16,0.15,0.13),vec3(0.008,0.011,0.024),uLit)*(0.85+0.15*h2(c.x,c.y));}}
+    if(par<0.0){S.al=vec3(0.015);S.f0=0.02;
+      // across the street: sky over uneven roofs, a sunlit wall with a dark window or two below (uv runs from the sill up)
+      vec3 sky=skyLight(vec3(0.0,1.0,0.0));float bx=floor(uv.x/0.37+seed*7.0),roof=0.36+0.30*h2(bx,seed*5.0),v=uv.y;
+      vec3 up=mix(sky*1.45+vec3(0.20,0.18,0.14),sky*1.05+vec3(0.02,0.05,0.10),smoothstep(0.35,1.15,v));
+      vec3 lum=sky*0.45+vec3(0.20,0.17,0.12),wall=mix(vec3(0.95,0.72,0.46),vec3(0.72,0.55,0.40),h2(bx,3.0))*lum;
+      vec2 wq=vec2(fract(uv.x/0.19),fract(v/0.24));wall*=1.0-0.6*step(0.3,wq.x)*step(wq.x,0.68)*step(0.3,wq.y)*step(wq.y,0.75)*step(0.45,h2(floor(uv.x/0.19),floor(v/0.24)+seed));
+      wall=mix(wall,vec3(0.55,0.24,0.13)*lum,step(roof-0.07,v));wall*=0.7+0.3*smoothstep(0.0,0.3,v);
+      vec3 day=mix(wall,up,smoothstep(roof-0.006,roof+0.006,v));S.em=mix(day,vec3(0.008,0.011,0.024),uLit)*(0.92+0.08*h2(c.x,c.y));}}
   else if(id==8&&par<0.0){   // cut faddras tiles and jewels: their own color, lit from within after dark
     float t=ifb(vP.xz*3.0+vP.y*2.0+seed*9.0);S.al*=0.55*(0.8+0.4*t);S.ro=0.24;S.f0=0.05;S.em=vC*(-par)*(0.06+uGlowK*(0.8+0.25*sin(uTime*1.3+seed*40.0))*(0.7+0.6*t));}
   else if(id==8){   // faddras: red-hot metal seen through a glass cube; mt.y is the cube's edge when its faces start uv at a corner

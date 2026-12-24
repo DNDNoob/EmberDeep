@@ -523,7 +523,8 @@ export function createLife({P,materials,light,quality='high',full}){
     const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
     let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
-    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP)return;
+    const gate=W?.indoor;
+    const person=(o,x,y,z,yaw,clip,f,scale=o.scale)=>{if(people>=MAXP||gate&&!gate.person(x,y,z))return;
       if(o.who===KIND.lampguard&&pools<10&&(hour===1||hour===2||hour===3)){pool.setMatrixAt(pools++,PM.makeTranslation(x-Math.sin(yaw)*0.3,y+0.03,z-Math.cos(yaw)*0.3))}
       if(lifelike&&o.folk){const q=o.folk,walking=clip==='walk'||clip==='lookL'||clip==='lookR';
         q.x=x;q.y=y;q.z=z;q.yaw=yaw;q.walk=walking?o.speed:0;q.talk=clip==='talk'?1:0;q.act=walking||clip==='talk'||clip==='stand'?null:o.bench?'bench':clip;q.at=t+(o.seed??o.tint)*40;
@@ -566,7 +567,7 @@ export function createLife({P,materials,light,quality='high',full}){
       if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}
       if(b.on&&Math.hypot(b.x-eye.x,b.z-eye.z)>BR*1.15)b.on=false;
       if(!b.on){spawnBeast(b,eye,first);if(!b.on)continue}else drive(b,dt,eye);
-      if(!b.on)continue;const d=Math.hypot(b.x-eye.x,b.z-eye.z),lod=d<28&&batches.bruskav0.n<batches.bruskav0.cap?'bruskav0':'bruskav1';
+      if(!b.on||gate&&!gate.person(b.x,b.y,b.z))continue;const d=Math.hypot(b.x-eye.x,b.z-eye.z),lod=d<28&&batches.bruskav0.n<batches.bruskav0.cap?'bruskav0':'bruskav1';
       put(batches[lod],b.x,b.y,b.z,b.yaw,b.moving?'walk':'stand',b.f,1,b.tint);
       put(batches[b.carriage?'carriage':'cart'],b.cx,b.cy,b.cz,b.cyaw,null,0,1,b.tint)}
     // padayipms, out mostly after dark
@@ -575,13 +576,13 @@ export function createLife({P,materials,light,quality='high',full}){
       if(i>=out){p.on=false;continue}
       if(p.on&&Math.hypot(p.x-eye.x,p.z-eye.z)>65)p.on=false;
       if(!p.on){if(perches.length)spawnPady(p,eye,first);if(!p.on)continue}
-      hop(p,dt);const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
+      hop(p,dt);if(gate&&!gate.person(p.x,p.y,p.z))continue;const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
       put(batches[lod],p.x,p.y,p.z,p.yaw,p.glide>0?'glide':'sit',p.f,1,0)}
     let tideTries=first?600:4;
     for(const c of tides){
       if(c.on&&(Math.hypot(c.x-eye.x,c.z-eye.z)>40||Math.abs(c.y-level-0.1)>0.5))c.on=false;
       if(!c.on){while(tideTries>0&&!c.on){tideTries--;spawnTide(c,eye,level,first)}if(!c.on)continue}
-      scuttle(c,dt,level,eye);const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
+      scuttle(c,dt,level,eye);if(gate&&!gate.person(c.x,c.y,c.z))continue;const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
       put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
     let draws=lifelike?crowd.stats.draws:0;

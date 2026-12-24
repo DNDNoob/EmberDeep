@@ -118,6 +118,7 @@ export function storePlan(s){
       if((i+arr)%3===0){if(!long(tx,(a+b)/2,Math.min(2.6,b-a)))round(tx,(a+b)/2)}
       else if((i+arr)%3===1){round(tx,a);round(tx,Math.max(a+1.7,b-0.2))}
       else{long(tx,a+0.7,1.6);round(tx,b)}});
+    round((x0+x1)/2+(doorX>(x0+x1)/2?-1.55:1.55),-iz+Df*0.52);
     wall('casks',front,sx>0?'w':'e',0.7,1.3,1.1,{at:0.85});wall('woodpile',front,hs,0.45,1.0,0.7,{at:0.75});
     wall('pegs',front,'n',0.12,1.2,0.6,{solid:false,at:doorX>mid?0:1});wall('lute',front,sx>0?'w':'e',0.1,0.7,0.5,{solid:false,at:0.3});
     wall('trophies',front,'w',0.1,2.2,1.2,{solid:false,at:0.6});wall('trophies',front,'e',0.1,2.2,1.2,{solid:false,at:0.6,second:true});
@@ -171,6 +172,8 @@ export function storePlan(s){
       if(main){const [it,act,who]=main,fz=-Math.cos(it.yaw),fxx=-Math.sin(it.yaw),off=it.D/2+0.42;spot(act,it.x+fxx*off,it.z+fz*off,it.yaw+Math.PI,0,who)}
       if(trade==='baker'||trade==='smith'||trade==='potter')lamp(m+fx*(w/2-1),1.0,r.z1-0.9,1.0);
     }
+    wall('cupboard',r,near,0.45,1.3,0.8,{at:0.3})||wall('cupboard',r,'s',0.45,1.1,0.8,{at:0.5});
+    for(const [ws,at] of [[near,0.6],[far,0.1],['s',0.55]])wall('wallshelf',r,ws,0.2,1.15,0.8,{solid:false,at});
     lamp(m,H-0.7,mz,0.9);
     put('backdoor',m-fx*0.2,r.z1-0.04,1.0,0.08,{solid:false});
     // what gathers round any workplace: shelves up the walls, things set down in the corners and by the work
@@ -190,6 +193,9 @@ export function storePlan(s){
       const t=floor('round',m+(out==='e'?0.3:-0.3),mz-0.4,0.8,0.8);
       if(t)for(let k=0;k<4;k++){const a=k*Math.PI/2,px=t.x+Math.sin(a)*0.68,pz=t.z+Math.cos(a)*0.68;if(put('stool',px,pz,0.36,0.36)&&R()<0.5)spot('drink',px,pz,a)}
       wall('settle',r,'s',0.55,2.0,1.1);wall('settle',r,out,0.55,1.8,1.1,{at:0.8});wall('trophies',r,out,0.1,1.6,1.0,{solid:false,at:0.2});
+      wall('cupboard',r,'n',0.45,1.3,0.8,{at:out==='e'?1:0})||wall('casks',r,'n',0.7,1.3,1.1,{at:0.5});
+      for(const [ws,at,what] of [['s',0.1,'painting'],['s',0.9,'mirror'],['n',0.5,'pegs'],[out,0.5,'shelf']])wall('hangings',r,ws,0.1,1.1,0.8,{solid:false,at,what});
+      {const t2=floor('round',m-(out==='e'?0.5:-0.5),mz+1.0,0.8,0.8);if(t2){put('stool',t2.x,t2.z-0.66,0.36,0.36);put('stool',t2.x+0.66,t2.z,0.36,0.36)}}
       put('rug',m,mz-0.4,1.9,2.2,{solid:false});
       const d=doors.find(q=>q.to==='side');put('curtain',d.x,d.z,0.2,DOOR_W,{solid:false});
     }else if(r.use==='office'){
@@ -197,7 +203,7 @@ export function storePlan(s){
       if(desk)spot('read',desk.x+(out==='e'?-0.75:0.75),desk.z,out==='e'?-Math.PI/2:Math.PI/2,0,'keeper');
     }else if(r.use==='bed'){
       wall('bed',r,out,1.0,2.0,1.6,{at:0.9});wall('chest',r,'s',0.5,1.0,0.6,{at:out==='e'?0:1});wall('washtub',r,'n',0.5,0.8,0.6,{at:out==='e'?1:0});put('rug',m,mz,1.4,1.8,{solid:false});
-    }else{wall('shelf',r,out,0.45,2.4,0.9);wall('crates',r,'s',0.6,1.4,0.7);wall('sacks',r,'n',0.55,1.0,0.6,{at:out==='e'?1:0})}
+    }else{wall('shelf',r,out,0.45,2.4,0.9);wall('cupboard',r,'n',0.45,1.3,0.8,{at:0.5});wall('wallshelf',r,'s',0.2,1.15,0.8,{solid:false,at:0.3});wall('barrels',r,out,0.6,0.9,0.7,{at:1});wall('crates',r,'s',0.6,1.4,0.7);wall('sacks',r,'n',0.55,1.0,0.6,{at:out==='e'?1:0})}
     if(trade==='books'){wall('nook',r,'n',0.8,1.2,0.9,{at:out==='e'?1:0})}
     lamp(m,H-0.75,mz,0.7);
   }
