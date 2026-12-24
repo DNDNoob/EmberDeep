@@ -1,0 +1,168 @@
+// Everything the journal shows, read from the saves and nothing else, so it works in the lobby, the maze and behind any door.
+// journalData(get,live): get(key) reads the store (store.get(key,default) in game.js); live, optional, is the run going on right now
+// (depth, floor, gems, shards, time), which no save holds.
+//
+// No page, no THREE, and it NEVER writes: every value is copied as it comes out of the store, so the cleaners borrowed from the game
+// (which tidy their argument in place) can't touch a save. A missing or broken save gives an empty section, never an exception.
+// It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
+import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
+import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
+import {cleanItem,itemBonus} from '../market-library.js';
+import {upgraded} from '../market-forge.js';
+import {cleanPersona} from '../market-episodes.js';
+import {marketBook,addCast,knownPerson} from '../market-gossip.js';
+import {gossipWeb,cleanGossip} from '../gossip.js';
+import {levelFrom} from '../upgrades.js';
+import {readFieldwork} from '../door-fieldwork.js';
+import {DOOR_KINDS,ROOM_FIELDWORK} from '../door-rooms/index.js';
+import {ACHIEVEMENTS} from '../achievements.js';
+import {BOSS_IDS} from '../bosses/index.js';
+import {FLOOR_LABELS} from '../floors/index.js';
+import {RESEARCH_MOBS,hallArchiveId} from '../mob-research.js';
+import {ROOM_MOBS} from '../room-mobs.js';
+
+export const NOTES_KEY='journalNotes',NOTE_COUNT=30,NOTE_CHARS=600;
+
+const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+const list=v=>Array.isArray(v)?v:[];
+const text=(v,n=200)=>typeof v==='string'?v.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,n):'';
+const num=v=>Number.isFinite(+v)?Math.max(0,Math.floor(+v)):0;
+const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
+const sentence=s=>s?s[0].toUpperCase()+s.slice(1):s;
+
+// the player's own notes, tidied: at most NOTE_COUNT of NOTE_CHARS characters, each with an id of its own; empty ones are dropped
+export function cleanNotes(value){
+  const out=[],used=new Set();
+  for(const n of list(value)){
+    if(out.length>=NOTE_COUNT)break;
+    const t=typeof n?.text==='string'?n.text.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0009\u000b-\u001f]/g,' ').slice(0,NOTE_CHARS):'';
+    if(!t.trim())continue;
+    let id=num(n.id)||1;while(used.has(id))id++;
+    used.add(id);out.push({id,text:t,at:num(n.at)});
+  }
+  return out;
+}
+
+// the crawler the market plays with: the shared copy under 'crawler' wins over the market's own (as in src/bazaar.js)
+function readCrawler(read,market){
+  const c=cleanCrawler(read(CRAWLER_KEY),{signed:false})||cleanCrawler(market.crawler,{signed:false});
+  if(!c)return null;
+  for(const k of ['quests','questSteps','npc','stats','backstory','gear','upgrades'])if(c[k]!==undefined&&!obj(c[k]))delete c[k];
+  return c;
+}
+
+// an ability score as the market counts it, including worn things from the market's own libraries and episode (not loaded here)
+function score(c,s,extra){
+  let v=stat(c,s);
+  for(const id of Object.values(c.gear||{}))if(!itemOf(id)&&extra.has(id))v+=itemBonus(upgraded(c,'item:'+id,extra.get(id)))[s]||0;
+  return v;
+}
+function sheet(c,market){
+  if(!c||c.made!==true)return null;
+  const extra=new Map();
+  for(const it of [...list(market.library?.items),...list(market.episode?.items)]){
+    const clean=cleanItem(it);if(!clean)continue;
+    extra.set(clean.id,clean);extra.set(clean.id.startsWith('ep-')?clean.id:'ep-'+clean.id,clean);
+  }
+  const level=Math.max(1,Math.min(MAX_LEVEL,num(c.level)));
+  return {name:text(c.name,40)||'A crawler',race:raceOf(c.race).name,job:jobOf(c.job).name,level,xp:num(c.xp),next:level<MAX_LEVEL?LEVEL_XP[level]:0,
+    stats:STATS.map(s=>{const v=score(c,s,extra);return {name:STAT_NAMES[s],score:v,mod:mod(v)}}),
+    story:BACKSTORY_QUESTIONS.map(q=>({label:q.label,text:text(c.backstory?.[q.key],80)})).filter(x=>x.text),
+    moments:list(c.stats?.moments).map(m=>({text:text(m?.text,160),at:num(m?.at)})).filter(m=>m.text).reverse(),
+    bouts:{won:num(c.bouts?.won),lost:num(c.bouts?.lost)}};
+}
+
+// the gossip web as the market builds it: the regulars, and the episode's cast while one runs
+function readWeb(market,c){
+  const book=marketBook(Object.fromEntries(Object.entries(PERSONAS).filter(([,P])=>!P.episode)));
+  const ep=market.episode;
+  if(obj(ep)&&ep.v===1){
+    const cast=list(ep.npcs).slice(0,3).map((p,i)=>cleanPersona(p,'ep'+(i+1),p?.want)).filter(Boolean);
+    if(cast.length)addCast(book,cast,ep);
+  }
+  let saved;try{saved=cleanGossip(market.gossip,book)}catch{saved=cleanGossip(null,book)}
+  return gossipWeb(book,saved,{crawler:()=>c?.name||'A crawler'});
+}
+function readPeople(web,c){
+  const map=web.web();
+  const people=map.nodes.map(({id})=>{
+    const k=knownPerson(web,c,id);if(!k)return null;
+    const p=k.profile;
+    return {id,name:p.name,role:p.role,met:p.met,learned:k.learned,secret:k.secret,feel:k.feel,mood:k.mood,
+      traits:p.traits.map(t=>({name:t.name,score:t.score})),ties:p.ties.map(t=>({line:t.line,note:t.note})),more:p.more>0,
+      rumors:Object.entries(web.G.heard).filter(([,who])=>who===id).map(([n])=>web.G.news[n]?.t).filter(Boolean).reverse()};
+  }).filter(Boolean);
+  return {people,web:map};
+}
+
+// the jobs this crawler has taken: the board's, any kept with the market, and the running episode's
+function readQuests(market,c,web){
+  const out={open:[],ready:[],done:[]};
+  if(!c?.quests)return out;
+  const known=new Map(QUESTS.map(q=>[q.id,q]));
+  const more=list(market.quests).slice();
+  if(obj(market.episode?.quest))more.push({...market.episode.quest,id:'ep-quest'});
+  for(const raw of more){const q=obj(raw)&&cleanQuest(raw);if(q&&!known.has(q.id))known.set(q.id,q)}
+  for(const [id,state] of Object.entries(c.quests)){
+    const q=known.get(id),where={taken:'open',done:'ready',paid:'done'}[state];
+    if(!q||!where)continue;
+    const ticked=list(c.questSteps?.[id]);
+    out[where].push({id,name:q.name,description:q.description,gems:q.gems,xp:q.xp,
+      steps:q.steps.map(s=>({text:s.text,done:where!=='open'||ticked.includes(s.id)})),
+      leads:where==='open'&&web?web.leadsFor(id):[]});
+  }
+  return out;
+}
+
+function readDoors(read){
+  const work=readFieldwork(read('doorFieldwork')),seen=read('archive.doors');
+  const ids=Object.keys(DOOR_KINDS).filter(id=>(obj(seen)&&own(seen,id))||Object.keys(work[id]||{}).length);
+  return ids.map(id=>{
+    const e=work[id]||{};
+    const steps=ROOM_FIELDWORK[id]?[['Came back out',e.returned===true],['Photo taken',!!e.photo],['Sound recorded',e.recording===true],['Cleared',e.cleared===true]]
+      .map(([label,done])=>({label,done})):[];
+    return {id,name:sentence(DOOR_KINDS[id].name),steps,mastered:!!e.mastered};
+  });
+}
+function mobName(id){
+  if(id==='groundskeeper')return 'Groundskeeper';
+  return RESEARCH_MOBS.find(m=>hallArchiveId(m)===id)?.name||(own(ROOM_MOBS,id)?ROOM_MOBS[id].name:'');
+}
+// keys of a remembered archive, named; unknown ids are left out
+const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
+
+export function journalData(get,live=null){
+  const read=key=>{try{const v=get(key);return v===undefined||v===null?null:JSON.parse(JSON.stringify(v))}catch{return null}};
+  const safe=(fn,or)=>{try{return fn()}catch(e){console.warn('journal:',e);return or}};
+  const stored=read('bazaar'),market=obj(stored)&&stored.v===1?stored:{};
+  const crawler=safe(()=>readCrawler(read,market),null);
+  const web=safe(()=>readWeb(market,crawler),null);
+  const known=web?safe(()=>readPeople(web,crawler),null):null;
+
+  const you=safe(()=>{
+    const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
+    return {name:text(read('name'),16)||'Delver',level:levelFrom(read('up')),gems:num(read('wallet')),deepest:depth,
+      best:num(best?.depth)?{depth:num(best.depth),score:num(best.score)}:null};
+  },{name:'Delver',level:1,gems:0,deepest:0,best:null});
+  you.crawler=safe(()=>sheet(crawler,market),null);
+  you.run=obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
+
+  const discoveries={
+    doors:safe(()=>readDoors(read),[]),
+    achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at)
+      .map(([id,at])=>({title:ACHIEVEMENTS[id].title,desc:ACHIEVEMENTS[id].desc,at:num(at)})).sort((x,y)=>x.at-y.at):[]},[]),
+    trophies:safe(()=>{const t=read('trophies');return obj(t)?Object.entries(t).filter(([id,e])=>own(BOSS_IDS,id)&&num(e?.n)>0)
+      .map(([id,e])=>({name:BOSS_IDS[id].name,n:num(e.n),best:num(e.best)})):[]},[]),
+    floors:safe(()=>remembered(read('archive.floors'),id=>own(FLOOR_LABELS,id)?FLOOR_LABELS[id]:''),[]),
+    mobs:safe(()=>remembered(read('archive.mobs'),mobName),[]),
+  };
+
+  // REPUTATION: [{id,name,view}], one per place. Once src/reputation-places.js is here, import it at the top with
+  //   import {reputationPlaces} from '../reputation-places.js';
+  // and replace the line below with
+  //   const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
+  const reputation=[];
+
+  return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:known?.people||[],web:known?.web||{nodes:[],edges:[]},
+    reputation,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
+}
