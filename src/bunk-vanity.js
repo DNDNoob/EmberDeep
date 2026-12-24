@@ -1,11 +1,14 @@
 import * as THREE from 'three';
 import {worldSign} from './archive-hall.js';
 import {appearanceChoice,appearanceFields,cycleAppearance} from './player-appearance.js';
-import {createJacket,jacketColors} from './jacket.js';
+import {createJacket,jacketColorHex,jacketColors} from './jacket.js';
+import {createFaceTab} from './face-tab.js';
 
 const mirrorX=0.72,controlsX=-0.68,sinkFront=5.65;
-const controlsWidth=1.23,controlsHeight=1.26,controlsY=1.835;
-const rowTop=82,rowHeight=59,screenWidth=500,screenHeight=590;
+const tabHeight=52;   // the strip above the page that picks the style: Classic or Lifelike
+const controlsWidth=1.23,controlsHeight=1.26*(590+tabHeight)/590,controlsY=1.835+1.26*tabHeight/590/2;
+const rowTop=82,rowHeight=59,screenWidth=500,screenHeight=590+tabHeight;
+const styleTabs=[['classic','Classic',6],['lifelike','Lifelike',252]],tabWidth=242;
 const pageY=449,nameY=516,buttonHeight=53;
 const jacketField={label:'Jacket color',choices:jacketColors};
 const fields=[jacketField,...appearanceFields];
@@ -13,7 +16,7 @@ const pages=[fields.slice(0,6),fields.slice(6)];
 const arrows=[[-1,238],[1,454]];
 
 export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
-  {getLook,setLook,getName,getColor,getJacketColor,setJacketColor,editName,buildPortrait},sfx,{ship=false}={}){
+  {getLook,setLook,getName,getColor,getJacketColor,setJacketColor,editName,buildPortrait,renderer,getStyle=()=>'classic',setStyle=()=>{},getFace,setFace},sfx,{ship=false}={}){
   const enamel=new THREE.MeshStandardMaterial({color:0xd2d4c4,roughness:0.34});
   const glass=new THREE.MeshStandardMaterial({color:0x365357,roughness:0.45});
   const depth=back-0.13;
@@ -67,11 +70,35 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
   controls.name='Appearance controls';
   controls.position.set(controlsX,controlsY,depth-0.092);
   controls.rotation.y=Math.PI;group.add(controls);
+  // the Lifelike tab draws its own page and its own reflection; this file's look and portrait stay as they are
+  const faceTab=getFace?createFaceTab(group,{x:mirrorX,y:1.89,z:depth-0.139,width:1.24,height:1.09},
+    {renderer,getFace,saveFace:setFace,jacket:{field:jacketField,get:getJacketColor,set:setJacketColor,worn:()=>wearing},clothes:()=>wearing?jacketColorHex(getJacketColor()):0x4a5052},sfx):null;
+  const lifelike=()=>!!faceTab&&getStyle()==='lifelike',reflected=()=>lifelike()&&faceTab.ready;
+  let shownReflected;
+  // In the lifelike glass only the pocket's bulge and access card still stand out in front; the rest of the plain jacket and head step aside.
+  function showReflection(){
+    const on=reflected();shownReflected=on;portraitMount.visible=!on;
+    jacket.group.visible=wearing&&(!on||jacket.bulge.visible);
+    for(const part of jacket.group.children)if(part!==jacket.bulge&&part!==jacket.card)part.visible=!on;
+  }
   const labelName=()=>ship&&!approved?'Approve nametag':'Nametag approved';
   const fieldChoice=(look,field)=>field===jacketField?getJacketColor():appearanceChoice(look,field);
 
   function draw(look,name){
+    ctx.setTransform(1,0,0,1,0,0);
     ctx.fillStyle='#172528';ctx.fillRect(0,0,screenWidth,screenHeight);
+    if(faceTab){
+      const open=lifelike()?'lifelike':'classic';
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='700 21px monospace';
+      for(const [style,title,x] of styleTabs){
+        ctx.fillStyle=highlight?.style===style?'#e2bc79':style===open?'#233538':'#101b1d';ctx.fillRect(x,6,tabWidth,tabHeight-6);
+        ctx.fillStyle=highlight?.style===style?'#192627':style===open?'#f6e4bf':'#8fa9a3';ctx.fillText(title,x+tabWidth/2,tabHeight/2+4);
+        if(style===open){ctx.fillStyle='#e2bc79';ctx.fillRect(x,6,tabWidth,3)}
+      }
+      ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    }
+    ctx.translate(0,tabHeight);
+    if(lifelike()){faceTab.draw(ctx,name,highlight);drawNameButtons();texture.needsUpdate=true;return}
     ctx.fillStyle='#233538';ctx.fillRect(0,0,screenWidth,72);
     ctx.fillStyle='#f6e4bf';ctx.font='700 29px monospace';ctx.fillText('APPEARANCE',19,32);
     ctx.font='20px monospace';ctx.fillStyle='#adc9c3';ctx.fillText(name,20,58,screenWidth-40);
@@ -97,6 +124,13 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
       ctx.fillStyle=selected?'#e2bc79':'#3b5654';ctx.fillRect(x-22,pageY+8,44,42);
       ctx.fillStyle=selected?'#192627':'#f6e4bf';ctx.fillText(direction<0?'‹':'›',x,pageY+29);
     }
+    drawNameButtons();
+    ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    texture.needsUpdate=true;
+  }
+
+  function drawNameButtons(){
+    ctx.textAlign='center';ctx.textBaseline='middle';
     if(wearing){
       const buttons=ship?[[12,233,'Edit nametag','edit'],[254,234,labelName(),'approve']]:[[12,476,'Edit nametag','edit']];
       for(const [x,w,title,action] of buttons){
@@ -107,7 +141,6 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
       }
     }
     ctx.textAlign='left';ctx.textBaseline='alphabetic';
-    texture.needsUpdate=true;
   }
 
   function refresh(){
@@ -122,10 +155,15 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     if(look!==shownLook||name!==shownName||jacketColor!==shownJacket||wearing!==shownWearing){
       jacket.update(name,jacketColor,look);draw(look,name);
     }
+    if(faceTab&&reflected()!==shownReflected)showReflection();
     shownLook=look;shownName=name;shownColor=color;shownJacket=jacketColor;shownWearing=wearing;
   }
   function aim(ray,side,playerDepth,eye=ray.ray.origin){
-    if(playerDepth<3.7||Math.abs(side)>2.02)return null;
+    const close=playerDepth>=3.7&&Math.abs(side)<=2.02,found=close?aimAt(ray,eye):null;
+    faceTab?.look(found,side-mirrorX,playerDepth>1.4);
+    return found;
+  }
+  function aimAt(ray,eye){
     const targets=[controls,basinTarget];
     if(ship)targets.push(mirrorTarget);
     if(jacket.bulge.visible)targets.push(jacket.bulge,jacket.cardFace);
@@ -135,12 +173,17 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     if(hit.object===jacket.bulge||hit.object===jacket.cardFace)return {action:'key',label:approved?'Take the access card':'Inspect the access card'};
     if(hit.object===mirrorTarget)return {action:'mirror',label:'Look in mirror'};
     if(hit.object===basinTarget)return {wash:true,label:ship?'Use sink':'Wash face to restore defaults'};
-    const y=(1-hit.uv.y)*screenHeight;
+    const y=(1-hit.uv.y)*screenHeight-tabHeight;
     const x=hit.uv.x*screenWidth;
+    if(y<0){
+      const tab=faceTab&&styleTabs.find(([,,left])=>x>=left&&x<=left+tabWidth);
+      return tab?{style:tab[0],label:tab[1]+' style'}:null;
+    }
     if(wearing&&y>=nameY&&y<=nameY+buttonHeight&&x>=12&&x<=488){
       if(!ship||x<=245)return {action:'edit',label:'Edit nametag'};
       if(x>=254&&!approved)return {action:'approve',label:'Approve nametag'};
     }
+    if(lifelike())return faceTab.hit(x,y);
     if(y>=pageY&&y<pageY+58){
       const direction=x<80?-1:x>400?1:0;
       return direction?{page:direction,label:'Change appearance page'}:null;
@@ -152,14 +195,19 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
     return {field,direction,label:field.label+' · '+(direction<0?'Previous':'Next')};
   }
   function setHighlight(hit){
-    if(hit?.field===highlight?.field&&hit?.direction===highlight?.direction&&hit?.page===highlight?.page&&hit?.action===highlight?.action)return;
+    if(hit?.field===highlight?.field&&hit?.direction===highlight?.direction&&hit?.page===highlight?.page&&hit?.action===highlight?.action&&hit?.style===highlight?.style&&hit?.id===highlight?.id)return;
+    if(hit?.style==='lifelike')faceTab.load();   // looking at the tab is enough to start fetching it
     highlight=hit;draw(getLook(),getName());
   }
   function use(hit){
-    if(hit.action==='edit'){
+    if(hit.style){
+      if(hit.style!==getStyle()){setStyle(hit.style);if(hit.style==='lifelike')faceTab.load();highlight=null;draw(getLook(),getName());sfx('pick')}
+    }else if(hit.face){
+      faceTab.use(hit);
+    }else if(hit.action==='edit'){
       editName(saved=>{if(saved){sfx('pick');refresh()}});
     }else if(hit.wash){
-      if(!ship){setLook(0);setJacketColor(0)}
+      if(!ship){if(lifelike()){faceTab.reset();draw(getLook(),getName())}else{setLook(0);setJacketColor(0)}}
       washTime=0.95;stream.visible=true;sink.setLabel(ship?'WATER RUNNING':'APPEARANCE RESET');sfx('washFace');
     }else if(hit.page){
       page=(page+hit.page+pages.length)%pages.length;
@@ -173,6 +221,10 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
   }
   function update(dt){
     refresh();
+    if(faceTab){
+      if(lifelike()&&faceTab.state==='idle')faceTab.load();
+      faceTab.update(dt,lifelike());
+    }
     if(washTime<=0)return;
     washTime-=dt;
     stream.material.opacity=0.51+0.15*Math.sin(washTime*68);
@@ -181,7 +233,9 @@ export function createBunkVanity(group,box,{trim,wood,lockers,lens},back,
   function setJacket(on,nameApproved,bulge){
     wearing=on;approved=nameApproved;
     jacket.group.visible=on;jacket.bulge.visible=jacket.card.visible=bulge;
+    if(faceTab)showReflection();
     draw(getLook(),getName());
   }
-  return {aim,setHighlight,use,update,setJacket,sinkFront,sinkMin:mirrorX-0.565,sinkMax:mirrorX+0.565};
+  faceTab?.onChange(()=>draw(getLook(),getName()));
+  return {aim,setHighlight,use,update,setJacket,faceTab,sinkFront,sinkMin:mirrorX-0.565,sinkMax:mirrorX+0.565};
 }

@@ -13,7 +13,7 @@ import {isProgressKey,describeSave} from './account.js';
 export const MAX_SAVES=5;
 const PREFIX='emberdeep.';
 const META='saves';
-export const SHARED_KEYS=new Set(['name','appearance','jacketColor']);
+export const SHARED_KEYS=new Set(['name','appearance','jacketColor','face']);
 export const isSlotKey=k=>isProgressKey(k)&&!SHARED_KEYS.has(k)&&k!==META;
 
 // The live save file's keys, as raw JSON strings.
