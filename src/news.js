@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'Lost for words no more',body:'With “Run AI on this computer” on, the people you talk to and the lobby’s System AI answer in their own words again.'},
   {date:'2026-12-24',title:'The market remembers',body:'The desert market now has its own Watch, and people there think better or worse of you for what you do. A kind hand goes a long way, and a light-fingered one may find their face somewhere they did not expect.'},
   {date:'2026-12-24',title:'Keep a journal',body:'Press L to open your new journal. Your jobs, the people you have met, the things you have found and your own notes are all in there, under colorful bookmarks. On a controller press Back in the lobby; anywhere else you will find it on the pause screen.'},
   {date:'2026-12-24',title:'Come on in',body:'Doors across the great city on the lake are no longer only for show. Walk up to one and see who is home.'},
