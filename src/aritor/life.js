@@ -1,9 +1,13 @@
 // The silent people and the animals of Aritor, only round the player: walkers on the main roads and in the streets, people at stalls and on
 // benches, guards, bruskav drawing carts, padayipms on lamp posts and roofs, tidewalkers along the north beach's tide line. Every kind is one
 // instanced draw of its rigid parts, posed in the vertex shader from a baked animation (material.js INST 3), so a frame only writes places.
+// The common people (carters, porters, vendors, farmhands) are lifelike: crowd-person.js draws each as richly as their distance deserves. Until
+// its models have loaded, or where they can't, they are the old figures; so are nobles, priests, scholars, guards and whoever sits, for now.
 // createLife({P,materials,light,quality}) -> {group,shadowGroup,addTo(scene,shadowScene),warm(),update(dt,t,eye,W),seen(kind,eye,look),dispose(),stats}
 import * as THREE from 'three';
 import {citizenParts,lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
+import {createCrowd} from '../assets/crowd-person.js';
+import {aritorLook} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
 import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
@@ -27,6 +31,10 @@ const CARTER=0,PORTER=1,VENDOR=2,FARM=3,NOBLE=4,PRIEST=5,SCHOLAR=6,GUARD=7;
 const MIX={common:[[CARTER,3],[PORTER,3],[VENDOR,3],[FARM,3],[PRIEST,.5],[SCHOLAR,.5],[GUARD,.4],[NOBLE,.3]],noble:[[NOBLE,6],[SCHOLAR,1],[PRIEST,1],[GUARD,1.5],[PORTER,1]],
   college:[[SCHOLAR,6],[PRIEST,2],[FARM,1],[PORTER,1],[CARTER,1]],poor:[[PORTER,3],[FARM,3],[CARTER,2],[VENDOR,1]]};
 
+// who of them has a lifelike body, and on which
+const LIFELIKE={[CARTER]:['town',['carter','carter','merchant']],[PORTER]:['slave',['carter','carter','merchant']],[VENDOR]:['merchant',['merchant','matron','weaver']],[FARM]:['town',['weaver','weaver','matron']]};
+const folkOf=(who,seed)=>{const L=LIFELIKE[who];if(!L)return null;const n=Math.floor(seed*1e6);return {look:aritorLook(n,{role:L[0],body:L[1][n%L[1].length]}),x:0,y:0,z:0,yaw:0,walk:0,talk:0,on:true}};
+
 // geometry of several part lists in one, each vertex knowing its part (and which list it came from)
 function weld(lists){
   const names=['position','normal','uv','color','mt'],size=[3,3,2,3,4],out=names.map(()=>[]),rig=[],index=[];let base=0;
@@ -47,10 +55,15 @@ function bake(lists,clips){
 // an unposed model (a cart) as one part that stays where it is
 const still=g=>Object.assign([{geometry:g,pivot:[0,0,0],name:'all',parent:null}],{kind:'still',info:{}});
 
-export function createLife({P,materials,light,quality='high'}){
+export function createLife({P,materials,light,quality='high',full}){
   const Q=QUALITY[quality]||QUALITY.high,R=quality==='low'?55:quality==='medium'?70:85,NEAR=quality==='low'?9:quality==='medium'?13:17,CROWD=Q.crowd;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='life';
   const rand=mulberry32(0x11fe),ra=(a,b)=>a+(b-a)*rand(),own=[],stats={draws:0,people:0};
+
+  /* ---------- the lifelike people ---------- */
+  // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
+  const crowd=createCrowd({island:{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11},max:CROWD+24,front:-1,cap:full??Q.full,spare:quality==='low'?1:2,near:quality==='low'?5:8,mid:quality==='low'?14:22}),folk=[];
+  group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
   /* ---------- batches ---------- */
   const batches={},jobs=[];
@@ -78,7 +91,7 @@ export function createLife({P,materials,light,quality='high'}){
   jobs.push(()=>batch('pady0',4,[lifeParts('padayipm',{seed:2,lod:0})],BEAST.padayipm,true),()=>batch('pady1',12,[lifeParts('padayipm',{seed:2,lod:1})],BEAST.padayipm,false));
   jobs.push(()=>batch('tide0',12,[lifeParts('tidewalker',{seed:3,lod:0})],BEAST.tidewalker,false),()=>batch('tide1',32,[lifeParts('tidewalker',{seed:3,lod:1})],BEAST.tidewalker,false));
   const build=()=>{const j=jobs.shift();if(j)j();return !jobs.length};
-  async function warm(pause=()=>new Promise(r=>setTimeout(r))){while(!build())await pause()}
+  async function warm(pause=()=>new Promise(r=>setTimeout(r))){while(!build())await pause();if(await coming)await crowd.prime(pause)}
 
   /* ---------- where one may walk ---------- */
   // free of houses, walls, posts and the lake
@@ -139,7 +152,7 @@ export function createLife({P,materials,light,quality='high'}){
       let best=0;for(let k=0;k<8;k++){const a=k*TAU/8+0.2;let n=0;while(n<8&&free(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)&&paved(x-Math.sin(a)*(n+1)*3,z-Math.cos(a)*(n+1)*3)>120)n++;const sc=n+rand();if(sc>best){best=sc;w.yaw=a}}
       if(best<2)return false;
     }
-    w.who=whoAt(w.x,w.z);w.y=ground(w.x,w.z);w.on=true;return true;
+    w.who=whoAt(w.x,w.z);w.y=ground(w.x,w.z);w.folk=folkOf(w.who,w.tint);w.on=true;return true;
   }
   const TURNS=[0.45,-0.45,0.95,-0.95,1.6,-1.6,Math.PI];
   const ahead=(x,z,a,d)=>free(x-Math.sin(a)*d,z-Math.cos(a)*d,0.3)&&paved(x-Math.sin(a)*d,z-Math.cos(a)*d)>90;
@@ -167,12 +180,12 @@ export function createLife({P,materials,light,quality='high'}){
   const fixed=[];let fixedAt=[1e9,1e9];
   function gather(eye){
     fixed.length=0;fixedAt=[eye.x,eye.z];
-    const add=(x,z,y,yaw,clip,who,seed)=>fixed.push({x,z,y,yaw,clip,who,seed,f:seed*40,scale:0.95+seed*0.1,tint:(seed*7.7)%1,rank:(seed*13.1)%1});
+    const add=(x,z,y,yaw,clip,who,seed)=>fixed.push({x,z,y,yaw,clip,who,seed,f:seed*40,scale:0.95+seed*0.1,tint:(seed*7.7)%1,rank:(seed*13.1)%1,folk:clip==='stand'?folkOf(who,(seed*5.3+(x*0.31+z*0.17)%1+1)%1):null,talk:0});
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
       if(p.kind==='stall'){const [x,z]=toWorld(p,0,0.66);add(x,z,p.y,p.yaw,'stand',VENDOR,p.seed);
-        if(p.seed<0.7){const [bx,bz]=toWorld(p,(p.seed-0.35)*2,-1.35);if(free(bx,bz,0.2))add(bx,bz,ground(bx,bz),p.yaw+Math.PI,'stand',whoAt(bx,bz),(p.seed*3.3)%1)}}
+        if(p.seed<0.7){const [bx,bz]=toWorld(p,(p.seed-0.35)*2,-1.35);if(free(bx,bz,0.2)){fixed[fixed.length-1].talk=1;add(bx,bz,ground(bx,bz),p.yaw+Math.PI,'stand',whoAt(bx,bz),(p.seed*3.3)%1)}}}
       else if(p.kind==='bench'&&p.seed<0.65){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed)}
     }
     const post=(o,lx,lz,yaw)=>{const [x,z]=toWorld(o,lx,lz);if(Math.hypot(x-eye.x,z-eye.z)<R&&free(x,z,0.2))add(x,z,ground(x,z),o.yaw+yaw,'stand',GUARD,(lx*0.137+0.5)%1)};
@@ -256,7 +269,7 @@ export function createLife({P,materials,light,quality='high'}){
 
   /* ---------- a frame ---------- */
   let first=true,hour=0;const prev=new THREE.Vector3(1e9,0,0);
-  function update(dt,t,eye,W){
+  function update(dt,t,eye,W,look){
     if(jobs.length){build();if(jobs.length)return}
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
     dt=Math.min(dt||0,0.1);hour=W?.state?.hour??0;
@@ -265,10 +278,13 @@ export function createLife({P,materials,light,quality='high'}){
     if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>14)gather(eye);
     if(Math.hypot(eye.x-perchAt[0],eye.z-perchAt[1])>20)findPerches(eye);
     for(const k in batches)batches[k].n=0;
+    folk.length=0;const lifelike=crowd.ready;
     const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the near ones in full, the rest from the far batch
     let near0=0,people=0,tries=first?CROWD*8:3;
-    const person=(o,x,y,z,yaw,clip)=>{const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
+    const person=(o,x,y,z,yaw,clip)=>{
+      if(lifelike&&o.folk){const f=o.folk;f.x=x;f.y=y;f.z=z;f.yaw=yaw;f.walk=clip==='walk'?o.speed:0;f.talk=o.talk||0;folk.push(f);people++;return}
+      const d=(x-eye.x)**2+(z-eye.z)**2;let b=null,v=0;
       if(d<NEAR*NEAR){b=batches['near'+o.who];if(b&&b.n>=b.cap)b=null}
       if(!b){b=batches.far;v=o.who}else near0++;
       put(b,x,y,z,yaw,clip,o.f,o.scale,o.tint,v);people++};
@@ -279,6 +295,7 @@ export function createLife({P,materials,light,quality='high'}){
       if(!w.on){while(tries>0&&!w.on){tries--;spawnWalker(w,eye,first)}if(!w.on)continue}
       walk(w,dt,eye);person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.moving?'walk':'stand')}
     for(let i=0;i<fixed.length;i++){const s=fixed[i];if(s.rank>share||people>=CROWD+20)continue;s.f+=dt*(s.clip==='sit'?1.1:2.35);person(s,s.x,s.y,s.z,s.yaw,s.clip)}
+    if(lifelike){crowd.update(dt,folk,eye,look);near0+=crowd.stats.full+crowd.stats.mid}
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
       if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}
@@ -302,7 +319,7 @@ export function createLife({P,materials,light,quality='high'}){
       scuttle(c,dt,level,eye);const d=Math.hypot(c.x-eye.x,c.z-eye.z),lod=d<7&&batches.tide0.n<batches.tide0.cap?'tide0':'tide1';
       put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
-    let draws=0;
+    let draws=lifelike?crowd.stats.draws:0;
     for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
       for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
     stats.draws=draws;stats.people=people;stats.near=near0;first=false;
@@ -325,6 +342,6 @@ export function createLife({P,materials,light,quality='high'}){
     return false;
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
-  function dispose(){group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,lists:{walkers,fixed,beasts,padys,tides}};
+  function dispose(){crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
+  return {group,shadowGroup,addTo,warm,update,seen,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides}};
 }

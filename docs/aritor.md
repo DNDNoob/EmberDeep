@@ -25,7 +25,7 @@ Outside the square everything is lake or backdrop.
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
-| `life.js` | People, carts, animals, boats: what moves |
+| `life.js` | People, carts, animals, boats: what moves. The common people are lifelike and swap detail by distance (`docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |

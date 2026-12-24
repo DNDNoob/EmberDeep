@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-23',title:'Strangers with faces of their own',body:'In a certain great city far from here, the carters, porters, sellers and weavers in the streets now look like real people, each with a face, a build and clothes of their own. Walk up to one and see. The nobles, priests, scholars and guards are still getting dressed.'},
   {date:'2026-12-23',title:'Gardens over the bay',body:'The city on the lake has a taller skyline. The streets now climb toward the palace, and there are wide public gardens around it to stroll through, right up to the cliffs over the water.'},
   {date:'2026-12-23',title:'A city behind a marble door',body:'One of the strange doors now opens onto a great city on a lake, far from here and under a very different sky. It is a long walk from one end to the other, so give yourself time, and look up now and then.'},
   {date:'2026-12-23',title:'A second look in the mirror',body:'The mirrors in the bunk room and on the ship have a new Lifelike tab. Shape a realistic face from the jaw to the eyelids, pick the hair, skin and freckles, or press Surprise me and meet someone new. It is an early look, so for now only your mirror shows it: friends still see your Classic self, which is right where you left it.'},
