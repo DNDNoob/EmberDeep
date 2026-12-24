@@ -4,7 +4,7 @@
    so the caller can ask the helper next. Keep these in step with mimic_brain.py when either changes. */
 const clip=(v,n)=>String(v??'').replace(/\s+/g,' ').trim().slice(0,n);
 import FORGE from './forge-tasks.json' with {type:'json'};
-import {cleanWords,cleanName,cleanReply,validRemember} from '../conversation.js';
+import {cleanWords,cleanName,cleanReply,validRemember,keysOf} from '../conversation.js';
 
 export function pickAsk(q){
   let clips=(Array.isArray(q?.clips)?q.clips:[]).filter(c=>c&&c.key&&c.text).slice(0,12);
@@ -178,6 +178,11 @@ export function forgeAsk(q){
 // Open talk with any character (src/conversation.js talkRequest): plain text and real chat turns, which the small model
 // follows far better than one JSON ask. About 900 tokens at most: every field is clipped and old turns are left out first.
 const TALK_CHARS=3900,TALK_HISTORY=320;
+// text inside the last message's parentheses must not close them early
+function inBrackets(s){
+  let d=0;for(const c of s){if(c==='(')d++;else if(c===')'&&--d<0)break}
+  return d?s.replace(/[()]/g,''):s;
+}
 export function talkAsk(q){
   const name=clip(q?.name,40),words=cleanWords(q?.words,240);
   if(!name||!words)return null;
@@ -187,7 +192,10 @@ export function talkAsk(q){
   const list=(v,n,len)=>(Array.isArray(v)?v:[]).map(x=>clip(x,len)).filter(Boolean).slice(0,n);
   const story=clip(q.story,500),manner=clip(q.manner,160),opinions=clip(q.opinions,160),knows=clip(q.knows,350),secret=clip(q.secret,160);
   const mood=clip(q.mood,40)||'friendly',scene=clip(q.scene,160),nature=clip(q.nature,120),language=clip(q.language,24);
-  const remembered=list(q.remembered,4,100),heard=list(q.heard,3,120),facts=list(q.facts,2,200);
+  // what they were told that bears on these words goes in the last message instead of the system line
+  const all=list(q.remembered,4,100),want=keysOf(words,[who]);
+  const told=all.filter(r=>!r.startsWith('It has been ')&&keysOf(r,[who,'said']).some(k=>want.includes(k))).slice(0,2);
+  const remembered=all.filter(r=>!told.includes(r)),heard=list(q.heard,3,120),facts=list(q.facts,2,200);
   const system=[`You are ${name}, ${role}. You are having a normal, friendly chat with ${who}, ${what}, in ${place}.`,
     story?`Your past: ${story}`:'',
     manner||opinions?`You: ${[manner,opinions].filter(Boolean).join(' ')}`:'',
@@ -205,10 +213,15 @@ export function talkAsk(q){
   ].filter(Boolean).join('\n');
   const ov=q.overheard&&typeof q.overheard==='object'?q.overheard:{};
   const other=cleanWords(ov.text,240),them=cleanName(ov.name)||'Someone';
-  const say=[`${who}: "${words}"`,...(other?[`${them} just said: "${other}"`,'Add something of your own or disagree. Do not repeat it.']:[])].join('\n')+'\n\n'+
-    [...(facts.length?[`What is true for you: ${facts.join(' ')}`]:[]),
-      `Say what ${short} answers. Respond to what ${who} said, in one or two short sentences.`+(q.askBack?` Then ask ${who} something about it.`:'')+
-      (q.again?' Use new words, not anything you said before.':'')].join('\n');
+  const prefix=`${who} said: `,about=facts.join(' ');
+  const say=words+'\n\n('+[
+    other?`${them} just said: "${inBrackets(other)}". Add something of your own or disagree. Do not repeat it.`:'',
+    about?`About you: ${inBrackets(about)}${/[.!?…]$/.test(about)?'':'.'}`:'',
+    ...told.map(r=>`${who} told you before: "${inBrackets(cleanWords(r.startsWith(prefix)?r.slice(prefix.length):r,100))}".`),
+    `Answer ${who} as ${short}, in the first person. React to what ${who} just said, in one or two short sentences.`,
+    q.askBack?`Then ask ${who} one question about it.`:'',
+    q.again?'Use new words, not anything you said before.':'',
+    'Write only the spoken words: no actions, no narration.'].filter(Boolean).join(' ')+')';
   // the last turns as real chat turns, newest kept first while they fit
   const past=(Array.isArray(q.history)?q.history:[]).slice(-8).filter(h=>h&&typeof h==='object')
     .map(h=>h.who==='npc'?{role:'assistant',content:clip(h.text,160)}:{role:'user',content:cleanWords(h.text,160)}).filter(m=>m.content);
@@ -220,7 +233,8 @@ export function talkAsk(q){
   return {
     messages:[{role:'system',content:system},...turns,{role:'user',content:say}],
     text:true,temperature:q.again?0.85:0.7,topP:0.9,presence:0.3,maxTokens:90,
-    read:t=>{const line=cleanReply(t,{name,short,player:who});return line?{line}:null},
+    // a reply with nothing to say in it is {line:''}, so converse asks again
+    read:t=>String(t??'').trim()?{line:cleanReply(t,{name,short,player:who})}:null,
   };
 }
 

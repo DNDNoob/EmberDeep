@@ -10,11 +10,18 @@ never writes its own talk loop or prompt. Its header lists the exported function
 2. `planReplies` picks who answers and in what order.
 3. For each speaker in turn, `talkRequest` builds the `/talk` ask: who they are, what they remember, the last few turns,
    and up to two of their own true lines that bear on the words (`factsFor`). The second and third speaker also get what
-   the one before just said.
-4. `converse` asks the AI (twice at most, when the first line repeats an earlier one), tidies the reply (`cleanReply`) and,
-   with no AI, answers with the character's own line (`fallbackLine`). A statement gets a reaction, not an answer.
+   the one before just said. The last message is the player's bare words, a blank line, then one instruction in
+   parentheses (what was overheard, "About you", up to two remembered things that match the words as
+   `<name> told you before: "..."`, how to answer, "Write only the spoken words"). `talkAsk` and `talk()` in
+   `tools/mimic_brain.py` must build it the same way.
+4. `converse` asks the AI (twice at most, when the first line repeats an earlier one), tidies the reply (`cleanReply`: labels,
+   even a misspelled own name, and narration are removed) and drops sentences that repeat them or the player. With
+   no AI, answers with the character's own line (`fallbackLine`). A statement gets a reaction, not an answer.
 5. The line is shown and spoken. If the player said four words or more, `/notes` then runs in the background and may
-   keep one fact about the player, and how kind they were.
+   keep one fact about the player, and how kind they were. The small model often returns neither, and the AI may be
+   off, so plain word rules back it up, also for short lines: `selfStatements` keeps what the player said about
+   themself (`Andy said: my sister Mia is a baker`), and `wordWarmth` gives -1 for an insult and +1 for an apology,
+   thanks or a compliment.
 
 When the AI isn't ready (downloading, off, failed) the ask resolves to null at once and the character answers with their
 own line, so the player never waits. The browser model, the host's AI and the AI helper are described in

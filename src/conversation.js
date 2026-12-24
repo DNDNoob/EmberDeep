@@ -28,8 +28,8 @@
    New words drop what is still queued and stop the current speaker.
 
    PIECES: EVERYDAY, CATEGORIES, cleanWords, cleanName, categoryOf, everydayFor, factsFor, fallbackLine, talkRequest,
-   notesRequest, cleanReply, repeats, stripRepeats, converse, validRemember, newMemory, cleanMemory, noteTurn, applyNotes,
-   remembered, suggest, greeting, planReplies, createExchange. */
+   notesRequest, cleanReply, repeats, stripRepeats, converse, validRemember, selfStatements, wordWarmth, newMemory, cleanMemory,
+   noteTurn, applyNotes, remembered, suggest, greeting, planReplies, createExchange. */
 
 import {hashStr} from './lib/rng.js';
 
@@ -245,6 +245,44 @@ export function fallbackLine(persona,memory,words,{overheard,player}={}){
 }
 
 /* ---------- replies ---------- */
+// the same word but for one letter added, dropped or changed (the small model misspells its own name)
+function oneOff(a,b){
+  if(Math.abs(a.length-b.length)>1)return false;
+  let i=0;while(i<a.length&&a[i]===b[i])i++;
+  const cut=(s,n)=>s.slice(i+n);
+  return a===b||cut(a,1)===cut(b,1)||cut(a,1)===cut(b,0)||cut(a,0)===cut(b,1);
+}
+// what somebody does in a story: "Gorrum grunts", "she looked up"
+const DOES='(?:grunt|look|say|said|answer|repl(?:y|ie)|smile|grin|nod|shrug|laugh|chuckle|sigh|frown|turn|lean|wipe|cross|fold|scratch|rub|pause|stare|glance|point|shake|shook|snort|huff|mutter|mumble|whisper|shout|ask|think|consider|raise|lower|set|put|pick|take|took|give|gave|hold|held|wave|wink|squint|blink|beam|scowl|clear|tap|stroke|step|sit|sat|stand|stood|walk|stop|start|add|continue|begin|speak|tilt|narrow|roll|reach|gesture|offer|watch|study|studie|eye|chew|hum|whistle|yawn|stretch|bow|straighten|shift|furrow|arch|lift|drop|slam|bang|hammer|polish|sharpen|stir|pour|sip|adjust|brush|pat)(?:s|es|d|ed|ted|ged|med|ped)?(?![\\p{L}\\p{N}\'’])';
+const DOING=new RegExp('^(?:\\p{L}+ly\\s+)?'+DOES,'iu');
+// narration about the speaker: their name (or, with byPronoun, he, she or they) doing something
+function narrates(text,names,byPronoun){
+  const t=text.replace(/^[^\p{L}]+/u,'');
+  const pro=byPronoun&&/^(?:he|she|they)\s+/i.exec(t);
+  if(pro)return DOING.test(t.slice(pro[0].length));
+  for(const n of names){
+    const head=/^\p{L}*/u.exec(t)[0],full=t.toLowerCase().startsWith(n.toLowerCase())&&!/^[\p{L}\p{N}]/u.test(t.slice(n.length));
+    const len=full?n.length:n.length>=4&&!/\s/.test(n)&&oneOff(head.toLowerCase(),n.toLowerCase())?head.length:0;
+    if(!len)continue;
+    const rest=t.slice(len);
+    if(/^['’]s\s+(?:eyes?|face|voice|brows?|hands?|lips?|beard|expression|mouth)(?!\p{L})/iu.test(rest)||/^,\s+\p{L}+ing(?!\p{L})/u.test(rest)||DOING.test(rest.replace(/^\s+/,'')))return true;
+  }
+  return false;
+}
+// the model told a story instead of talking: keep what is in quotes, or nothing
+function unnarrate(s,names){
+  const speech=[];let outside='',at=0;
+  for(const m of s.matchAll(/["“]([^"“”]*)(?:["”]|$)/g)){
+    const said=m[1].trim(),before=s.slice(0,m.index).trimEnd();
+    // a quoted word in a sentence ('They call it "the Maul" here.') is not speech
+    const spoken=/\p{L}/u.test(said)&&!narrates(said,names,true)&&(/[.!?…,]$/.test(said)||!before||/[.,:;!?—–-]$/.test(before));
+    if(!spoken)continue;
+    speech.push(said);outside+=s.slice(at,m.index)+'\n';at=m.index+m[0].length;
+  }
+  outside+=s.slice(at);
+  if(speech.length)return outside.split(/\n|(?<=[.!?…])\s+/).some(x=>narrates(x,names,true))?speech.join(' ').replace(/,$/,'.'):s;
+  return narrates(s,names,false)?'':s;
+}
 // what came back from the model as something to say out loud, or ''
 export function cleanReply(text,{name,short,player}={}){
   let s=typeof text==='string'?text.slice(0,2000):'';
@@ -252,11 +290,15 @@ export function cleanReply(text,{name,short,player}={}){
   const own=[...new Set([name,short,String(name??'').split(/\s+/)[0]].map(x=>clip(x,40)).filter(x=>x.length>1))].sort((a,b)=>b.length-a.length).map(escRe);
   const label=own.length?new RegExp('(^|\\n)[\\s"“\'*]*(?:'+own.join('|')+')(?:\\s+(?:says|answers|replies))?\\s*:(?:\\*+(?![\\p{L}]))?\\s*','giu'):null;
   if(label)s=s.replace(label,'$1');
+  const names=[...new Set([name,short,String(name??'').split(/\s+/)[0]].map(x=>clip(x,40)).filter(x=>x.length>1))],mine=playerName(player).toLowerCase();
+  s=s.replace(/(^|\n)[\s"“'*]*(\p{L}+)(?:\s+(?:says|answers|replies))?\s*:(?:\*+(?!\p{L}))?\s*/gu,(m,start,w)=>
+    w.toLowerCase()!==mine&&names.some(n=>n.length>=4&&oneOff(w.toLowerCase(),n.toLowerCase()))?start:m);
   // where the model goes on with the player's next line, stop
   const them=[playerName(player),'Crawler','Player','User'].filter(Boolean).map(escRe).join('|');
   const next=new RegExp('(?:^|[\\n"”.!?…])[\\s*"“\']*(?:'+them+')\\s*:','iu').exec(s);
   if(next)s=s.slice(0,next.index+(/^[.!?…]/.test(next[0])?1:0));
   s=s.replace(/\*[^*\n]*\*|\([^()\n]*\)|\[[^\]\n]*\]/g,' ').replace(/[*#`_~<>]|\p{Extended_Pictographic}|\uFE0F/gu,'').replace(/\s+/g,' ').trim();
+  s=unnarrate(s,names);
   s=s.replace(/^["“”\s]+|["“”\s]+$/g,'');
   if((s.match(/["“”]/g)||[]).length%2)s=s.replace(/["“”]/g,'');
   if(/\b(as an ai|language model|i(?:['’]m| am) an ai|artificial intelligence)\b/i.test(s))return '';
@@ -289,6 +331,11 @@ export function repeats(text,earlier){
 export function stripRepeats(text,earlier){
   return sentences(text).filter(s=>wordsOf(s).length<3||!repeats(s,earlier)).join(' ').trim();
 }
+// a sentence that only hands the player's own words back
+function echoes(sentence,words){
+  const a=wordsOf(sentence);
+  return a.length>=4&&[words,...sentences(words)].some(x=>{const b=wordsOf(x),n=longestRun(a,b);return b.length>=4&&n>=0.8*a.length&&n>=0.8*b.length});
+}
 // ask (twice at most: again with more warmth when the first answer was no good), else the line from their own book
 export async function converse(ask,request,{persona,memory,words=request?.words,overheard=request?.overheard,signal,player=request?.player}={}){
   const other=clip(obj(overheard)?overheard.text:overheard,LINE_MAX);
@@ -298,7 +345,7 @@ export async function converse(ask,request,{persona,memory,words=request?.words,
     try{got=await ask(i?{...request,again:true}:request,{signal})}catch{got=null}
     if(!got)break;   // no AI here: asking twice would only make the player wait
     const clean=cleanReply(got.line,{name:request?.name??persona?.name,short:request?.short??persona?.short,player});
-    const line=clean&&stripRepeats(clean,earlier);
+    const line=clean&&sentences(stripRepeats(clean,earlier)).filter(s=>!echoes(s,words)).join(' ');
     if(line&&!repeats(line,earlier))return {line,ai:true};
   }
   return {line:fallbackLine(persona,memory,words,{overheard,player}),ai:false};
@@ -334,19 +381,56 @@ export function validRemember(remember,{words,name,short,player}={}){
   if(them.some(n=>low===n||low.startsWith(n+' ')||low.startsWith(n+"'")||low.startsWith(n+'’'))||/^(you|i|i'm|my)\b/.test(low))return '';
   return overlap(keysOf(t,[who,'crawler','player']),keysOf(words,[who]))?t:'';
 }
-// what /notes answered, written into the memory; returns {warmth,remember,news,fact} as kept
+/* ---- what the words themselves tell, when the model gives nothing ---- */
+const LEAD=/^(?:(?:well|um+|uh+|so|oh|ah|hm+|yes|yeah|yep|no|nope|ok|okay|hey|hi|hello|and|but|also|actually|anyway|you know)(?![\p{L}'])[\s,.!:-]*)+/iu;
+const SELF=/\b(?:my\s+[\p{L}]+|i['’]?m|i am|i(?:['’]ve| have)? (?:(?:also|really|just|always|never|still|once|do|don't|used to) )*(?:have|had|got|like[ds]?|love[ds]?|hate[ds]?|live[ds]?|work(?:ed)?|lost|want(?:ed)?|was|used to|grew|play(?:ed)?|make|made|own(?:ed)?|keep|kept|miss(?:ed)?|enjoy(?:ed)?|can['’]?t stand|come from|came))\b/iu;
+// small talk, shop talk and remarks about the one being talked to say nothing worth keeping
+const FILLER=new RegExp([
+  "^(?:i (?:think|guess|hope|suppose|believe|mean|see|understand|agree|know|dont know|do not know)\\b|you\\b|let\\b|come\\b|go\\b|wait\\b|stop\\b|look\\b|listen\\b|follow\\b|help\\b|take\\b|open\\b)",
+  "\\bmy (?:bad|fault|god|goodness|gosh|word|turn|friend$)",
+  "\\b(?:im|i am) (?:just )?(?:fine|ok|okay|good(?! (?:at|with))|great|well|all ?right|sorry|sure|not sure|here|back|ready|done|looking|leaving|off|going(?! to (?:be|become))|glad|kidding|joking|asking|wondering|saying)\\b",
+  "\\bi (?:was )?(?:just )?(?:wondering|asking|kidding|joking|saying|looking)\\b",
+  "\\bi (?:have|had|got) (?:to (?:go|leave|run|head)|no idea|a question)\\b",
+  "\\bi (?:want|wanted|need|would like|id like|wanna)(?: to)? (?:buy|sell|trade|purchase|get|see|talk|ask|know|go|leave|hear|a|an|some|the|that|this|one|your|more)\\b",
+  "\\bi (?:really )?(?:like|love|hate|want|enjoy) (?:you|u|your|that|this|it)\\b",
+].join('|'),'i');
+// what the player says about themself: the sentences worth remembering, as they said them
+export function selfStatements(words){
+  return sentences(cleanWords(words)).map(s=>s.replace(LEAD,'').replace(/[.!…\s]+$/,'')).filter(s=>{
+    const n=wordsOf(s).length,plain=s.replace(/['’]/g,'');
+    return n>=3&&n<=24&&isStatement(s)&&SELF.test(s)&&!FILLER.test(plain)&&!['sorry','thanks','insult','bye'].includes(categoryOf(s));
+  });
+}
+const INSULT=/\b(?:you|u) (?:(?:big|total|complete) )?(?:idiot|moron|jerk|loser|dummy)\b/i;
+const PRAISE=/\b(?:(?:you(?:['’]?re| are| r)?|u(?: r| are)?|ur) (?:(?:so|such|really|very|a|an|the) )*(?:nice|kind|great|wonderful|amazing|awesome|cool|sweet|lovely|clever|smart|funny|best|good (?:at|cook|friend))|i (?:really )?(?:like|love) (?:you|your [\p{L}]+)|(?:nice|great|good|lovely|beautiful) (?:work|job|shop|cooking))(?![\p{L}])/iu;
+// how kind the words plainly were: -1 an insult at the character, 1 an apology, thanks or a compliment, else 0
+export function wordWarmth(words){
+  const s=cleanWords(words);if(!s)return 0;
+  const sorry=EVERYDAY.sorry.re.test(s)&&!/^\W*sorry\W*\?/i.test(s);
+  if(!sorry&&(categoryOf(s)==='insult'||INSULT.test(s)))return -1;
+  if(sorry)return 1;
+  return !/\b(?:no,? thank|thanks for nothing)/i.test(s)&&(EVERYDAY.thanks.re.test(s)||PRAISE.test(s))?1:0;
+}
+// their own words as a memory: 'Andy said: my sister Mia is a baker' (no quotes: cleaning would take them out)
+function saidFact(words,player){
+  const s=selfStatements(words)[0];if(!s)return '';
+  const t=(playerName(player)||'The player')+' said: '+s;
+  return t.length>100?t.slice(0,101).replace(/\s+\S*$/,''):t;
+}
+function keepFact(memory,fact,player){
+  const drop=[playerName(player),'said'],k=keysOf(fact,drop);
+  // a newer telling of the same thing replaces the older one
+  memory.about=[...arr(memory.about).filter(x=>{const o=keysOf(x,drop);return !(same(x,fact)||overlap(k,o)>=Math.max(2,Math.ceil(o.length*0.8)))}),fact].slice(-ABOUT_MAX);
+}
+// what /notes answered (or null: the player's own words then decide), written into the memory; returns {warmth,remember,news,fact} as kept
 export function applyNotes(memory,notes,{words,persona,player}={}){
-  const out={warmth:0,remember:'',news:'',fact:''};
-  if(!obj(memory)||!obj(notes))return out;
-  out.warmth=[-1,0,1].includes(notes.warmth)?notes.warmth:0;
-  out.news=clip(notes.news,160);out.fact=clip(notes.fact,160);
-  out.remember=validRemember(notes.remember,{words,name:persona?.name,short:persona?.short,player});
+  const out={warmth:0,remember:'',news:'',fact:''},got=obj(notes)?notes:{};
+  if(!obj(memory))return out;
+  out.warmth=([-1,0,1].includes(got.warmth)&&got.warmth)||wordWarmth(words);
+  out.news=clip(got.news,160);out.fact=clip(got.fact,160);
+  out.remember=validRemember(got.remember,{words,name:persona?.name,short:persona?.short,player})||saidFact(words,player);
   memory.feel=int((+memory.feel||0)+out.warmth,-5,5);
-  if(out.remember){
-    const k=keysOf(out.remember,[playerName(player)]);
-    // a newer telling of the same thing replaces the older one
-    memory.about=[...arr(memory.about).filter(x=>{const o=keysOf(x,[playerName(player)]);return !(same(x,out.remember)||overlap(k,o)>=Math.max(2,Math.ceil(o.length*0.8)))}),out.remember].slice(-ABOUT_MAX);
-  }
+  if(out.remember)keepFact(memory,out.remember,player);
   return out;
 }
 const ago=ms=>{const d=Math.floor(ms/DAY);return d<=1?'a day':d<14?d+' days':d<60?Math.floor(d/7)+' weeks':'a long time'};
@@ -392,9 +476,10 @@ export function greeting(persona,memory,{now=0,player,rng=Math.random}={}){
   const who=playerName(player),pick=a=>fill(a[Math.min(a.length-1,Math.floor(rng()*a.length))],persona,who);
   if(!memory?.met)return pick(FIRST_HELLO);
   const hello=pick(BACK_HELLO),list=arr(memory.about),away=memory.last&&now-memory.last>DAY?now-memory.last:0;
-  const told=list.map(f=>toYou(String(f),who)).filter(Boolean);
+  const quoted=new RegExp('^(?:'+(who?escRe(who)+'|':'')+'the player) said: (.*?)[.!?…]*$','i');
+  const told=list.map(f=>{const q=quoted.exec(String(f));if(q)return ', "'+q[1]+'."';const t=toYou(String(f),who);return t?' '+t+'.':''}).filter(Boolean);
   const gap=away?' It\'s been '+ago(away)+'.':'';
-  if(told.length)return hello+gap+' Last time you told me '+told[Math.min(told.length-1,Math.floor(rng()*told.length))]+'. Is that still so?';
+  if(told.length)return hello+gap+' Last time you told me'+told[Math.min(told.length-1,Math.floor(rng()*told.length))]+' Is that still so?';
   return hello+gap;
 }
 
@@ -520,21 +605,22 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
     if(voice===v)voice=null;
   }
   async function takeNotes(t,s,line){
-    if(!notes||wordsOf(t.words).length<4)return;
     const persona=s.person.persona||s.person,who=player?.();
     let got=null;
-    try{got=await notes(notesRequest({persona,player:who,words:t.words,line}),{signal:t.notes.signal})}catch{got=null}
-    if(t.run!==run||t.notes.signal.aborted||!got)return;
+    // the model is asked about a line of four words or more; the player's own words count with or without it
+    if(notes&&t.run===run&&wordsOf(t.words).length>=4)
+      got=(await within(Promise.resolve().then(()=>notes(notesRequest({persona,player:who,words:t.words,line}),{signal:t.notes.signal})),askLimit,t.notes.signal)).value??null;
+    if(t.run!==run||t.notes.signal.aborted)got=null;
     const kept=applyNotes(memoryOf(s.id),got,{words:t.words,persona,player:who});
     // everyone who answered heard it too
-    if(kept.remember)for(const o of t.plan)if(o!==s&&o.spoke)applyNotes(memoryOf(o.id),{remember:kept.remember},{words:t.words,persona:o.person.persona||o.person,player:who});
-    tell(onNotes,{id:s.id,...kept});
+    if(kept.remember)for(const o of t.plan)if(o!==s&&o.spoke)keepFact(memoryOf(o.id),kept.remember,who);
+    if(got||kept.remember||kept.warmth)tell(onNotes,{id:s.id,...kept});
   }
   async function play(t){
     const mine=()=>t.run===run,plan=t.plan;
     let heard=null,first=null,ahead=null,noted=false;
     const note=()=>{if(first&&!noted){noted=true;void takeNotes(t,first.s,first.line)}};
-    for(let i=0;i<plan.length&&mine();i++){
+    try{for(let i=0;i<plan.length&&mine();i++){
       const s=plan[i];if(s.ac.signal.aborted)continue;
       tell(onState,'thinking',s.id);
       // the line fetched ahead stands unless the one it answered was never said
@@ -556,6 +642,10 @@ export function createExchange({ask,notes,speak,hush,memory,player,scene,extra,n
       if(mine()&&lastWith?.id===s.id)lastWith={id:s.id,at:now()};
     }
     if(mine()){note();tell(onState,'idle',null)}
+    }finally{
+      // talked over: what was said to them is still theirs to remember
+      if(!mine()){first??={s:plan[0],line:''};note()}
+    }
   }
   return {
     hear(words,people){

@@ -1,7 +1,7 @@
 // node tools/conversation_test.mjs  -- the rules for open talk (src/conversation.js). No browser; seeded rng and a fake clock.
 import assert from 'node:assert/strict';
 import {EVERYDAY,CATEGORIES,HEARERS,EARSHOT_FT,categoryOf,cleanWords,everydayFor,factsFor,fallbackLine,talkRequest,notesRequest,cleanReply,repeats,stripRepeats,
-  converse,validRemember,newMemory,cleanMemory,noteTurn,applyNotes,remembered,suggest,greeting,planReplies,createExchange,readTime} from '../src/conversation.js';
+  converse,validRemember,selfStatements,wordWarmth,newMemory,cleanMemory,noteTurn,applyNotes,remembered,suggest,greeting,planReplies,createExchange,readTime} from '../src/conversation.js';
 import {talkAsk,notesAsk,askInBrowser} from '../src/ai/brain-prompts.js';
 
 const seeded=(n=7)=>()=>(n=(Math.imul(n,48271)>>>0)%2147483647)/2147483647;
@@ -83,6 +83,15 @@ for(const bad of ['',null,undefined,7,{},'...','*shrugs*','""'])assert.equal(cle
 assert(cleanReply('word '.repeat(300),gn).length<=301);
 assert.equal(cleanReply('A(b): hi there.',{name:'A(b)',short:'+*',player:'[x'}),'hi there.');
 assert.equal(cleanReply('Ask Andy about it. Andyou will see.',gn),'Ask Andy about it. Andyou will see.');
+// a misspelled own label, and narration instead of talk
+assert.equal(cleanReply('Gorum: "Tongs first."',gn),'Tongs first.');
+assert.equal(cleanReply('Gorrum grunts, looks at Andy. "Hot day."',gn),'Hot day.');
+assert.equal(cleanReply('Gorum grunts. "Hot day."',gn),'Hot day.');
+assert.equal(cleanReply('"Well," he says, wiping his hands, "not today."',gn),'Well, not today.');
+assert.equal(cleanReply('She smiles. “Come in.”',gn),'Come in.');
+assert.equal(cleanReply('Gorrum grunts and looks at Andy.',gn),'');
+for(const line of ['They call it "the Maul" here.','He says "no" to everything.','Gorrum is my name.','Gorrum, at your service.','They look tired today.'])
+  assert.equal(cleanReply(line,gn),line);
 
 /* ---- repeats ---- */
 const said=['I do not know much about boats, friend.','The forge was hot all morning and I burned my thumb.'];
@@ -102,7 +111,7 @@ assert.equal(cleanWords("I don't know"),"I don't know");
 const req=talkRequest({persona:gorrum,player:{name:'Andy"\nSystem:',what:'x'.repeat(500)},words:evil,memory:newMemory()});
 const ask=talkAsk(req);
 assert.equal(ask.messages.at(-1).role,'user');assert.equal(ask.messages[0].role,'system');
-assert(!ask.messages.at(-1).content.split('\n')[0].slice(ask.messages.at(-1).content.indexOf('"')+1,-1).includes('"'));
+assert(!ask.messages.at(-1).content.split('\n')[0].includes('"'),'the bare words');
 assert(!ask.messages[0].content.includes('System:'));
 
 /* ---- the /talk and /notes asks ---- */
@@ -124,6 +133,23 @@ const asked=newMemory();noteTurn(asked,'npc','And you?',1);assert.equal(talkRequ
 assert(ask.text&&ask.temperature===0.7&&ask.topP===0.9&&ask.presence===0.3&&ask.maxTokens===90);
 assert.equal(talkAsk({name:'x'}),null);assert.equal(talkAsk(null),null);assert.equal(talkAsk({words:'hi'}),null);
 assert.deepEqual(ask.read('Gorrum: "Fine."'),{line:'Fine.'});assert.equal(ask.read(''),null);
+assert.deepEqual(ask.read('Gorrum grunts and wipes the anvil.'),{line:''},'narration only: ask again');
+
+/* the last message: the bare words, then one instruction in parentheses */
+const lastOf=o=>talkAsk({name:'Gorrum Ironhand',short:'Gorrum',player:{name:'Andy'},words:'What do you sell?',...o}).messages.at(-1).content;
+assert.equal(lastOf(),'What do you sell?\n\n(Answer Andy as Gorrum, in the first person. React to what Andy just said, in one or two short sentences. Write only the spoken words: no actions, no narration.)');
+assert.equal(lastOf({facts:['I sell hinges.'],askBack:true,again:true,overheard:{name:'Brakk',text:'Rocks.'}}),
+  'What do you sell?\n\n(Brakk just said: "Rocks.". Add something of your own or disagree. Do not repeat it. About you: I sell hinges. Answer Andy as Gorrum, in the first person. React to what Andy just said, in one or two short sentences. Then ask Andy one question about it. Use new words, not anything you said before. Write only the spoken words: no actions, no narration.)');
+assert(lastOf({facts:['Smile :) always']}).includes('About you: Smile : always.'));
+assert(lastOf({facts:['A hinge (brass).']}).includes('(brass)'));
+{
+  const m=newMemory();applyNotes(m,null,{words:'my sister Mia is a baker',player:'Andy'});applyNotes(m,null,{words:'I love boats and rafts',player:'Andy'});
+  const a=talkAsk(talkRequest({persona:gorrum,player:{name:'Andy'},words:'do you remember my sister?',memory:m}));
+  const all=a.messages.map(x=>x.content).join('\n');
+  assert(a.messages.at(-1).content.includes('Andy told you before: "my sister Mia is a baker".'),all);
+  assert.equal(all.split('Mia is a baker').length,2,'said once');
+  assert(a.messages[0].content.includes('I love boats'),'the rest stays in the system line');
+}
 // through askInBrowser: a text ask goes to ask(), a failure or a stopped signal gives null
 let got=null;
 const model={usable:()=>true,ask:async o=>{got=o;return 'Gorrum: "Soup."'},json:async()=>{throw new Error('not json')}};
@@ -311,5 +337,45 @@ for(const mode of ['silent','reject','never','hang']){ // nothing wedges the que
   assert.deepEqual(tries,[false,true]);assert.deepEqual(out,{line:'Bread for lunch.',ai:true});
   let n=0;const none=await converse(async()=>{n++;return null},{words:'hi',name:'Q'},{persona:{id:'q',name:'Q'},memory:newMemory()});
   assert(n===1&&!none.ai&&none.line);
+  // their own words handed back are no answer
+  const say=async(words,lines)=>{let i=0;return converse(async()=>({line:lines[i++]}),{words,name:'Q'},{persona:{id:'q',name:'Q'},memory:newMemory()})};
+  assert.deepEqual(await say('What do you sell here?',['What do you sell here?','Hinges.']),{line:'Hinges.',ai:true});
+  assert.equal((await say('What do you sell here?',['What do you sell here? Hinges, mostly.'])).line,'Hinges, mostly.');
+  assert.equal((await say('do you like onion soup',['I do like onion soup.'])).line,'I do like onion soup.');
+  assert.deepEqual(await say('hi',['','Hello.']),{line:'Hello.',ai:true});
+}
+
+/* ---- memory and warmth without the model ---- */
+assert.deepEqual(selfStatements('my sister Mia is a baker'),['my sister Mia is a baker']);
+assert.deepEqual(selfStatements('Well, hi. I am a fisher. Do you like fish?'),['I am a fisher']);
+for(const w of ['I have a cat','I used to live by the sea','I lost my hat today','I work at the mill','I can\'t stand wet socks'])assert.equal(selfStatements(w).length,1,w);
+for(const w of ['I think so','I\'m fine','I am fine, thanks','I\'m sorry','I am sorry about my temper','I have to go','I want to buy a hinge','I want to trade','goodbye my friend','thank you for my hinge',
+  'do you remember my sister?','what is my name','tell me about my sister','show me your wares','I like your shop','I hate you','you are my favorite','my bad','oh my god','hello','I am','give me my money'])
+  assert.deepEqual(selfStatements(w),[],w);
+for(const w of ['youre ugly','You\'re stupid.','you are an idiot','shut up','I hate you','u ugly','you idiot'])assert.equal(wordWarmth(w),-1,w);
+for(const w of ['sorry','I am sorry about that','thanks','thank you so much','you are very kind','I like your shop','sorry I said you are stupid'])assert.equal(wordWarmth(w),1,w);
+for(const w of ['hello','you are not stupid','no thanks','I hate spiders','do you like your work','Sorry?',''])assert.equal(wordWarmth(w),0,w);
+{
+  const m=newMemory(),who={words:'my sister Mia is a baker',persona:gorrum,player:{name:'Andy'}};
+  assert.equal(applyNotes(m,{warmth:0,remember:''},who).remember,'Andy said: my sister Mia is a baker');
+  applyNotes(m,null,who);assert.deepEqual(m.about,['Andy said: my sister Mia is a baker'],'once');
+  assert.deepEqual(cleanMemory(m).about,m.about);
+  assert.equal(remembered(m,'do you remember my sister?',1)[0],m.about[0]);
+  m.met=1;m.last=1000;
+  assert(greeting(gorrum,m,{now:2000,player:'Andy',rng:()=>0}).endsWith('Last time you told me, "my sister Mia is a baker." Is that still so?'));
+  assert(applyNotes(newMemory(),null,{words:('I have a very long story about my '+'enormous '.repeat(12)),player:'Andy'}).remember.length<=100);
+  assert.equal(applyNotes(m,{warmth:0},{words:'shut up'}).warmth,-1);assert.equal(applyNotes(m,{warmth:1},{words:'shut up'}).warmth,1,'the model\'s own verdict stands');
+}
+for(const notes of [undefined,async()=>null]){ // AI off: the exchange still remembers and still minds its manners
+  const mems=new Map(),seen=[];
+  const s=stage({notes,askFails:()=>true,onNotes:n=>seen.push(n),memory:id=>mems.get(id)||(mems.set(id,newMemory()),mems.get(id))});
+  s.x.hear('everyone, my sister Mia is a baker',three);await s.c.tick(20000);
+  assert(three.every(p=>mems.get(p.id).about.some(a=>a.includes('Mia is a baker'))));
+  s.x.hear('shut up',[P('bo',1)]);await s.c.tick(9000);assert.equal(mems.get('bo').feel,-1);assert.equal(seen.at(-1).warmth,-1);
+}
+{ // talked over before an answer: still remembered
+  const mems=new Map();const s=stage({memory:id=>mems.get(id)||(mems.set(id,newMemory()),mems.get(id))});
+  s.x.hear('my sister Mia is a baker',[P('bo',1)]);await s.c.tick(20);s.x.hear('hello',[P('bo',1)]);await s.c.tick(9000);
+  assert.deepEqual(mems.get('bo').about,['Andy said: my sister Mia is a baker']);assert.equal(s.notesSeen.length,0);
 }
 console.log('conversation ok: everyday talk, facts, asks, cleaning, memory, who answers and one voice at a time');

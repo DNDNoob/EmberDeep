@@ -652,6 +652,16 @@ def system_answer(q: dict) -> dict:
 TALK_CHARS, TALK_HISTORY = 3900, 320
 
 
+def _in_brackets(s):
+    """Text inside the last message's parentheses must not close them early."""
+    d = 0
+    for c in s:
+        d += (c == "(") - (c == ")")
+        if d < 0:
+            break
+    return re.sub(r"[()]", "", s) if d else s
+
+
 def _words(v, n=240):
     """A player's words: one line, no quotes, clipped."""
     return _clip(re.sub(r'["“”„‟«»＂`<>]', " ", v if isinstance(v, str) else ""), n).strip()
@@ -677,7 +687,10 @@ def talk(q: dict) -> dict:
     knows, secret = _clip(q.get("knows"), 350), _clip(q.get("secret"), 160)
     mood, scene = _clip(q.get("mood"), 40) or "friendly", _clip(q.get("scene"), 160)
     nature, language = _clip(q.get("nature"), 120), _clip(q.get("language"), 24)
-    remembered, heard, facts = items(q.get("remembered"), 4, 100), items(q.get("heard"), 3, 120), items(q.get("facts"), 2, 200)
+    # what they were told that bears on these words goes in the last message instead of the system line
+    every, want = items(q.get("remembered"), 4, 100), _keys(words, (who,))
+    told = [r for r in every if not r.startswith("It has been ") and _keys(r, (who, "said")) & want][:2]
+    remembered, heard, facts = [r for r in every if r not in told], items(q.get("heard"), 3, 120), items(q.get("facts"), 2, 200)
     system = "\n".join(x for x in [
         f"You are {name}, {role}. You are having a normal, friendly chat with {who}, {what}, in {place}.",
         f"Your past: {story}" if story else "",
@@ -696,10 +709,16 @@ def talk(q: dict) -> dict:
     ] if x)
     ov = q.get("overheard") if isinstance(q.get("overheard"), dict) else {}
     other, them = _words(ov.get("text")), _name(ov.get("name")) or "Someone"
-    say = "\n".join([f'{who}: "{words}"'] + ([f'{them} just said: "{other}"', "Add something of your own or disagree. Do not repeat it."] if other else [])) + "\n\n" + "\n".join(
-        ([f"What is true for you: {' '.join(facts)}"] if facts else []) +
-        [f"Say what {short} answers. Respond to what {who} said, in one or two short sentences." + (f" Then ask {who} something about it." if q.get("askBack") else "") +
-         (" Use new words, not anything you said before." if q.get("again") else "")])
+    prefix, about = f"{who} said: ", " ".join(facts)
+    say = words + "\n\n(" + " ".join(x for x in [
+        f'{them} just said: "{_in_brackets(other)}". Add something of your own or disagree. Do not repeat it.' if other else "",
+        f"About you: {_in_brackets(about)}{'' if about.endswith(('.', '!', '?', '…')) else '.'}" if about else "",
+        *[f'{who} told you before: "{_in_brackets(_words(r[len(prefix):] if r.startswith(prefix) else r, 100))}".' for r in told],
+        f"Answer {who} as {short}, in the first person. React to what {who} just said, in one or two short sentences.",
+        f"Then ask {who} one question about it." if q.get("askBack") else "",
+        "Use new words, not anything you said before." if q.get("again") else "",
+        "Write only the spoken words: no actions, no narration.",
+    ] if x) + ")"
     past = []
     for h in (q.get("history") if isinstance(q.get("history"), list) else [])[-8:]:
         if not isinstance(h, dict):

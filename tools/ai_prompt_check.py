@@ -38,6 +38,8 @@ plain={'name':'Gorrum','short':'Gorrum','role':'a smith','place':'the lower hall
   'words':'  What do you "eat"?\n','facts':['I like onion soup.','Too much salt.'],'askBack':True,'again':False}
 qs['talks']=[plain,dict(plain,again=True,secret='I cannot read.',keeps=False,language='Dervish',overheard={'name':'Brakk','text':'I eat "rocks".'}),
   {'name':'Ossi','words':'hello'},
+  dict(plain,words='do you remember my sister?',remembered=['Andy said: my sister Mia is a baker','Andy said: I love boats','Andy\'s sister sings','It has been 3 days since you two last talked.'],
+    facts=['A bracket ) alone','(a pair)'],overheard={'name':'Brakk','text':'Oh :('}),
   dict(plain,story='s '*600,knows='k '*600,manner='m '*200,history=[{'who':'npc' if i%2 else 'crawler','text':(str(i)+' word ')*40} for i in range(12)]+[{'who':'npc','text':'end'}])]
 qs['notes']=[{'name':'Gorrum','short':'Gorrum','player':{'name':'Andy'},'words':'I have a sister named Mia who bakes','line':'Bread! I like your sister already.'},{'name':'Ossi','words':'hi'}]
 for q in qs['talks']:b.talk(q)
