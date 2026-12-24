@@ -4,6 +4,8 @@ import {clamp,TAU} from '../../lib/math.js';
 import {HOURS,hash,go,face,openSpot,open,yawTo,dist,r2} from './kit.js';
 
 const G=9.8,R=0.17,STEP=1/60,GIVE_UP=22;
+// two of them are always the same two children (people/book.js), so they can be got to know
+const REGULARS=[{person:'mika',kind:'girl',seed:0.23},{person:'tolo',kind:'boy',seed:0.71}];
 // bounce it about: off the ground and off anything one cannot walk through
 export function ballStep(ctx,b,dt){
   for(let left=dt;left>1e-6;left-=STEP){
@@ -23,7 +25,7 @@ const nearest=(list,p)=>{let best=null,d=1e9;for(const k of list){const q=Math.h
 function cheer(ctx,E){E.joy=2.2;ctx.sfx('aritorCheer',E.ball.x,E.ball.z)}
 function back(ctx,E){   // the game has its ball again
   E.st='play';E.held=0;E.carrier=null;
-  if(E.stolen){E.stolen=false;ctx.deed({kind:'return',to:E.kids[0].id,text:'You gave the children their ball back.'})}
+  if(E.stolen){E.stolen=false;ctx.deed({kind:'return',to:E.kids[0].id,text:'{name} gave the children their ball back'})}
   E.mine=false;cheer(ctx,E);E.adult?.remove();E.adult=null;
 }
 function took(ctx,E){
@@ -31,7 +33,7 @@ function took(ctx,E){
 }
 function steal(ctx,E){
   if(E.stolen)return;E.stolen=true;
-  ctx.deed({kind:'steal',to:E.kids[0].id,text:'You walked off with the children\'s ball.'});
+  ctx.deed({kind:'steal',to:E.kids[0].id,text:'{name} walked off with the children\'s ball'});
 }
 
 export default {
@@ -40,7 +42,8 @@ export default {
   start(ctx,place){
     const E=ctx.E,n=4+(hash(ctx.seed,1)*3|0);
     E.c={x:place.x,z:place.z};E.ball={x:place.x,y:ctx.ground(place.x,place.z)+1.5,z:place.z,vx:0,vy:0,vz:0};
-    E.kids=Array.from({length:n},(_,i)=>{const a=i/n*TAU+hash(ctx.seed,2)*6,x=place.x+Math.sin(a)*3.4,z=place.z+Math.cos(a)*3.4,k=ctx.actor(hash(ctx.seed,3+i)<0.5?'boy':'girl',x,z,{seed:hash(ctx.seed,20+i),yaw:yawTo(x,z,place.x,place.z)});k.a=a;return k});
+    E.kids=Array.from({length:n},(_,i)=>{const a=i/n*TAU+hash(ctx.seed,2)*6,x=place.x+Math.sin(a)*3.4,z=place.z+Math.cos(a)*3.4,who=REGULARS[i];
+      const k=ctx.actor(who?who.kind:hash(ctx.seed,3+i)<0.5?'boy':'girl',x,z,{seed:who?who.seed:hash(ctx.seed,20+i),yaw:yawTo(x,z,place.x,place.z),...(who&&{person:who.person})});k.a=a;return k});
     E.model=ctx.prop('ball');E.st='play';E.k=0;E.cool=1;E.held=0;E.joy=0;E.shout=0;E.carrier=null;E.mine=false;E.joined=false;E.stolen=false;E.turn=0;E.life=0;
   },
   tick(ctx,dt){
@@ -59,7 +62,7 @@ export default {
         for(const k of K){const l=Math.hypot(k.x-b.x,k.z-b.z)||1,c=((k.x-b.x)*dx+(k.z-b.z)*dz)/l;if(c>best){best=c;to=k}}
         if(to)kickAt(b,to.x,to.z,2.6);else aim(b,b.x+dx,b.z+dz,clamp(h*2,3,6),2.4);
         E.cool=0.5;ctx.sfx('aritorKick',b.x,b.z);
-        if(!E.joined){E.joined=true;ctx.deed({kind:'play',to:K[0].id,text:'You joined the children\'s ball game.'})}
+        if(!E.joined){E.joined=true;ctx.deed({kind:'play',to:K[0].id,text:'{name} joined the children\'s ball game'})}
         if(E.st!=='play')back(ctx,E);else if(hash(ctx.seed,E.k)<0.6)cheer(ctx,E);
         E.turn=4;ctx.act('kick');
       }
