@@ -1,0 +1,22 @@
+// Trade: the market purse, what you carry and the prices you have seen. Draws data.trade (city-trade.js); no bookmark until there is some.
+import {head,sub,empty,fact,esc} from './blocks.js';
+
+const keeps=left=>left===null?'keeps well':left<=1?'will not keep till your next visit':'keeps '+left+' more days';
+
+export default {
+  id:'trade',name:'Trade',order:45,
+  visible:({trade})=>!!trade,
+  blocks({trade}){
+    if(!trade)return [head('Trade'),empty('Your purse, your goods and the prices you have seen will be kept here.')];
+    const out=[head('Purse'),'<div class="j-facts">'+fact('Coin',trade.purse)+'</div>',sub('In your pack')];
+    if(!trade.goods.length)out.push('<p><em>Nothing from the market.</em></p>');
+    for(const g of trade.goods)out.push('<p class="j-entry">'+esc(g.n+' × '+g.name)+' <small>'+esc(keeps(g.left))+'</small></p>');
+    if(!trade.seen.length)return out;
+    out.push(head('Prices you have seen'));
+    for(const t of trade.seen){
+      out.push(sub(t.title));
+      for(const r of t.rows)out.push('<div class="j-entry">'+fact(r.name,r.price)+'<small>'+esc([r.where,r.when].filter(Boolean).join(', '))+'</small></div>');
+    }
+    return out;
+  },
+};

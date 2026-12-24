@@ -5,7 +5,7 @@
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
 //   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
 import {gossipWeb,cleanGossip} from '../../gossip.js';
-import {reputation,cleanReputation,tierOf,firstFeeling,willTrade,CRIME_NAMES} from '../../reputation.js';
+import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
 import {saveBook,nearestPerson} from './book.js';
 import * as lines from './lines.js';
 import {createWatch} from './watch.js';
@@ -110,6 +110,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     const n=lines.eventNews(eventId,placeName(x,z));if(!n?.text)return;
     const key='ev-'+eventId+'-'+Math.round(x)+'-'+Math.round(z)+'-'+G.round;
     for(const [id] of close)web.learn(id,{key,text:n.text,tone:n.tone});
+    persist();
+  }
+
+  /* ---------- the market's news ---------- */
+  // a war, a harvest, a shortage (trade/market.js news): something two or three keepers near "at" talk about, once a key
+  const marketHeard=new Set();
+  function hear(n,at=here){
+    if(watching||gone||!n?.key||!n.text||marketHeard.has(n.key))return;
+    marketHeard.add(n.key);
+    const key=String(n.key).slice(0,60);if(Object.values(G.news).some(q=>q.k===key))return;
+    const close=Object.entries(people).filter(([,p])=>p.kind==='keeper'||p.kind==='stall').map(([id,p])=>[id,Math.hypot(p.x-at.x,p.z-at.z)]).sort((a,b)=>a[1]-b[1]).slice(0,8);
+    for(let i=rng()<0.5?2:3;i>0&&close.length;i--)web.learn(close.splice(Math.floor(rng()*close.length),1)[0][0],{key,text:n.text,tone:n.tone});
     persist();
   }
 
@@ -281,7 +293,10 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   return {
-    update,news,talkable,rep,web,watch,chat,
+    update,news,talkable,rep,web,watch,chat,hear,
+    // for the market: what a keeper asks of this player, and whether one will deal with them at all
+    get factor(){return priceFactor(rep.score('crawler'))},
+    trades:()=>!shut(),
     // from a street event: whoever it was done to has a word for it, if they are close
     deed(d){
       const r=deed(d);if(!r?.to||!d.to)return r;
