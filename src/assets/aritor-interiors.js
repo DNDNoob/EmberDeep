@@ -259,7 +259,7 @@ function meal(B,R,x,y,z){const q=R();if(q<0.3)tankard(B,x,y,z);else if(q<0.5){bo
   else if(q<0.68){B.wood(WOODS[3]).cyl(x,y,z,0.13,0.14,0.018,9);ware(B,R()<0.6?'baker':'butcher',R,x+0.02,y+0.018,z,0.6);B.iron().rod([[x-0.12,y+0.025,z-0.08],[x+0.05,y+0.025,z-0.11]],0.006)}
   else if(q<0.78){bottle(B,x,y,z);bowl(B,x+0.16,y,z+0.04)}else if(q<0.86){B.paint([0.45,0.62,0.75]);B.k.disc(x,y+0.004,z,0.09+R()*0.08,9);B.wood(WOODS[3]).rod([[x-0.09,y+0.055,z],[x+0.06,y+0.055,z+0.04]],0.055,7)}
   else{for(let i=0;i<5;i++){B.paint(i&1?CREAM:RED).at(x+(R()-0.5)*0.24,y,z+(R()-0.5)*0.24,0.035,0.035,0.035)}for(let i=0;i<3;i++)B.paint(CREAM).at(x+0.15+i*0.02,y+i*0.003,z-0.08,0.06,0.004,0.09)}}
-function rug(B,x,z,w,d,c){B.cloth(c).at(x,0.004,z,w,0.01,d);B.cloth(CREAM).at(x,0.006,z,w-0.18,0.01,d-0.18);B.cloth(c).at(x,0.008,z,w-0.3,0.01,d-0.3);B.cloth(c.map((v,i)=>v*0.4+GOLD[i]*0.6)).at(x,0.01,z,w*0.22,0.01,d*0.22);B.cloth(CREAM);for(let q=-w/2+0.05;q<w/2;q+=0.1)for(const e of [-1,1])B.at(x+q,0.003,z+e*(d/2+0.04),0.025,0.006,0.09)}
+function rug(B,x,z,w,d,c){B.cloth(c).at(x,0.004,z,w,0.01,d);B.cloth(CREAM).at(x,0.006,z,w-0.18,0.01,d-0.18);B.cloth(c).at(x,0.008,z,w-0.3,0.01,d-0.3);B.cloth(CREAM);for(let q=-w/2+0.05;q<w/2;q+=0.1)for(const e of [-1,1])B.at(x+q,0.003,z+e*(d/2+0.04),0.025,0.006,0.09)}
 // a worktable: top at height h
 function bench(B,L,D,h,c=WOODS[1],x=0,z=0){B.wood(c).at(x,h-0.07,z,L,0.07,D);B.wood(WOODS[2]);for(const a of [-1,1])for(const b of [-1,1])B.at(x+a*(L/2-0.08),0,z+b*(D/2-0.08),0.08,h-0.07,0.08);B.at(x,0.18,z,L-0.16,0.05,0.07)}
 function cloak(B,x,y,c){B.iron().rod([[x,y,0.05],[x,y,-0.05]],0.012);B.cloth(c).turned(x,y-0.82,-0.04,[[0.17,0],[0.12,0.4],[0.08,0.68],[0.025,0.8]],7)}

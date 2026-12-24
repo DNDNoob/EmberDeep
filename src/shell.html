@@ -478,6 +478,9 @@
   #phone [data-phone-status]{margin-top:8px;color:#dcf2b1}
   #phone .phone-controls{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0}
   #phone [data-phone-events] button{flex-shrink:0}
+  /* top right, under the minimap (the bottom center belongs to the belt and its hint); below the phone, which can open over it */
+  #muteBadge{position:fixed;right:calc(18px + env(safe-area-inset-right));top:222px;z-index:7;padding:4px 10px;white-space:nowrap;letter-spacing:.04em;background:#140e09eb;color:#ffd9a0;border:1px solid rgba(255,190,110,.45);box-shadow:none;text-shadow:none;font:700 12px system-ui}
+  body.touch #muteBadge{right:calc(12px + env(safe-area-inset-right));top:calc(150px + env(safe-area-inset-top))}
   #phoneRing{position:fixed;right:18px;bottom:58px;z-index:8;padding:7px 10px;font:700 12px system-ui}
   body.touch #phoneRing{bottom:calc(186px + env(safe-area-inset-bottom))}
   #phone [data-phone-gallery]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -495,6 +498,7 @@ body.glitch-park #hud,body.glitch-park #map{visibility:hidden}
 <canvas id="gl"></canvas>
 <button id="phoneOpen" type="button" aria-controls="phone" aria-expanded="false" hidden>P.H.O.N.E. <kbd>O</kbd></button>
 <button id="phoneRing" type="button" hidden>Incoming call</button>
+<button id="muteBadge" type="button" hidden>Sound off</button>
 <aside id="phone" aria-labelledby="phoneTitle" hidden>
   <header><div><h2 id="phoneTitle">P.H.O.N.E.</h2><small>Personal Hardened Omni-Node Engine</small></div><button type="button" data-phone-close>Close</button></header>
   <nav aria-label="P.H.O.N.E. apps">
