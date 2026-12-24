@@ -14,6 +14,9 @@ const Rp=await load('src/reputation.js');
 const {reputationPlaces}=await load('src/reputation-places.js');
 const {journalData}=await load('src/journal/data.js');
 const {mulberry32}=await load('src/lib/rng.js');
+const {seatPeople}=await load('src/aritor/people/seats.js');
+const THREE=await load('node_modules/three/build/three.module.js');
+const {createLife}=await load('src/aritor/life.js');
 const fails=[];const ok=(c,m)=>{if(!c)fails.push(m)};
 
 const P=planQueries(await buildPlan(SEED));
@@ -38,7 +41,34 @@ ok(keepers===stores,'a keeper for every store: '+keepers+' of '+stores);
 ok(all.filter(p=>p.kind==='stall').length>100,'stall keepers');
 for(let n=0;n<P.beats.length;n++)ok(book.at[`beat${n}.0.0`]&&book.at[`beat${n}.0.1`],'the first pair of beat '+n);
 
+/* ---------- seats ---------- */
+const spots=P.props.flat().filter(p=>p.kind==='spot'),seats=spots.filter(p=>p.named),lifeId=p=>`at${p.x.toFixed(1)},${p.z.toFixed(1)}`;
+ok(seats.length>=20&&new Set(seats.map(lifeId)).size===seats.length,'seats, each its own: '+seats.length);
+ok(seats.every(p=>p.who&&!p.store&&!p.home&&!P.storeAt(p.x,p.z)),'every seat is out of doors');
+ok(seats.every(p=>people[book.at[lifeId(p)]]),'every seat has a person');
+for(const h of B.HAND.filter(h=>h.spot.seat)){const p=seats.find(q=>q.seat===h.spot.seat);ok(p&&book.at[lifeId(p)]===h.id,'the seat of '+h.id+' leads to them')}
+const count_=(who)=>seats.filter(p=>p.who===who).length;
+ok(count_('priest')===8&&count_('sercie')===3&&count_('scholar')>=4,'priests, sercies, scholars: '+[count_('priest'),count_('sercie'),count_('scholar')]);
+ok(spots.filter(p=>p.act==='read'&&!p.store&&P.districtAt(p.x,p.z)==='college').every(p=>p.who==='scholar'),'every reader in the College Quarter is a scholar');
+ok(new Set(seats.filter(p=>p.who==='priest').map(p=>P.districtAt(p.x,p.z))).size>=5,'priests are spread over the quarters');
+{const sq=P.places.find(p=>p.id==='square'),p=seats.find(q=>q.seat==='fruitseller');ok(p&&p.who==='vendor'&&Math.hypot(p.x-sq.x,p.z-sq.z)<100,'the fruit seller is by the Public Square');
+  ok(people.fruitseller?.kind==='worker'&&people.fruitseller.faction==='market','a fruit seller of the market');
+  ok(spots.filter(q=>q.act==='guard'&&Math.hypot(q.x-p.x,q.z-p.z)<8).length===2,'the guardhouse there keeps its two on duty')}
+const marked=JSON.stringify(P.props);seatPeople(P);ok(JSON.stringify(P.props)===marked,'marking twice changes nothing');
+ok(JSON.stringify(planQueries(await buildPlan(SEED)).props)===marked,'the same seats on every build');
+for(const f of ['temple','scholars','sercies'])ok(all.some(p=>p.faction===f),'members of '+f);
+// a named spot is taken at every hour
+{const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
+  const eye=new THREE.Vector3();let clock=0,missing=[];
+  for(let hour=0;hour<6;hour++)for(const p of seats){if(hour===2)continue;eye.set(p.x+1,Math.max(P.heightAt(p.x,p.z),P.deckAt(p.x,p.z)??-99)+1.6,p.z);life.update(1/30,clock+=1/30,eye,{state:{hour}});
+    if(!life.near(p.x,p.z,3).some(o=>o.id===lifeId(p)&&o.kind===p.who))missing.push(hour+' '+lifeId(p))}
+  ok(!missing.length,'a named spot is occupied by day: '+missing.slice(0,5).join(' / '));life.dispose()}
+
 /* ---------- names and records ---------- */
+const made_=Object.entries(people).filter(([id])=>!B.HAND.some(h=>h.id===id)).map(([,p])=>p.name.split(' ')[0]);
+const holy=made_.filter(n=>B.HOLY_NAMES.includes(n)).length;
+ok(holy>=made_.length/4&&holy<made_.length/2,'Holy Names are common: '+holy+' of '+made_.length);
+ok(all.every(p=>!/\d/.test(p.name)),'nobody is numbered');
 ok(new Set(ids).size===ids.length&&new Set(all.map(p=>p.name)).size===all.length,'names are unique');
 const fixed=['mika','tolo','dask','captain','royalcaptain','post0','post1','post2','post3','post4'];
 for(const id of fixed)ok(people[id],'the fixed id '+id);
@@ -103,7 +133,9 @@ for(let i=0;i<300;i++){web.spread(1);rep.tick(1)}
 ok(all.length&&ids.every(id=>rep.wanted(id)===0),'habits never make anybody wanted');
 
 /* ---------- what they say ---------- */
-const kinds=['child','guard','royal','keeper','stall','carter'],sample=[];
+const kinds=B.KINDS,sample=[];
+for(const v of ['priest','scholar','sercie','worker'])ok(all.some(p=>p.kind===v),'there is a '+v);
+ok(T.voiceOf({kind:'priest'})==='priest'&&T.voiceOf({kind:'sercie'})==='sercie'&&T.voiceOf({kind:'worker',faction:'harbor'})==='plain','the new voices');
 for(const k of kinds)for(const f of Object.keys(B.CITY_FACTIONS)){const id=ids.find(i=>people[i].kind===k&&people[i].faction===f);if(id)sample.push({...people[id],id})}
 sample.push({...people.borrick,id:'borrick'},{...people.nan,id:'nan'});
 const tiers=Rp.TIERS.map(x=>x.id),score={hated:-80,disliked:-40,unknown:0,liked:20,respected:50,beloved:90},rng=mulberry32(11);
@@ -138,6 +170,10 @@ ok(JSON.stringify(Gs.cleanGossip(g,back).met)===JSON.stringify(g.met),'the gossi
 for(const bad of [null,undefined,7,'x',[],{},{people:[null]},{people:{a:null,b:{}}},{people:{a:{name:'A',faction:'__proto__',traits:5}},ties:[null,{a:'a',b:'b'},{a:'constructor',b:'a'}]},JSON.parse('{"people":{"__proto__":{"name":"x"}}}')]){
   const s=B.savedBook(bad);ok(s&&s.people&&Array.isArray(s.ties)&&!s.ties.length,'junk: '+JSON.stringify(bad));
 }
+
+// a copy saved before the names changed still reads, and keeps its own names until the next visit
+const old=B.savedBook({people:{[B.HAND[0].id]:people.mika,'at1.0,2.0':{...people.anso,name:'Alan Ashby',short:'Alan',kind:'keeper'}},ties:[]});
+ok(old.people['at1.0,2.0']?.name==='Alan Ashby'&&old.people.mika,'an old name survives in the save copy');
 
 /* ---------- the journal ---------- */
 w.tell('anso');
