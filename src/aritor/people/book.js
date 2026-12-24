@@ -251,7 +251,7 @@ function spots(P){
   for(const list of P.props||[])for(const p of list||[]){
     if(p.kind==='stall'){stall.push(p);continue}
     if(p.kind!=='spot')continue;
-    if(p.act==='keep')keep.push(p);else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
+    if(p.act==='keep'){if(!p.who)keep.push(p)}else if(p.act==='royal')royal.push(p);else if(p.act==='play')play.push(p);
     else if(p.act==='guard'||p.who==='guard')guard.push(p);
   }
   return {stall,keep,guard,royal,play};

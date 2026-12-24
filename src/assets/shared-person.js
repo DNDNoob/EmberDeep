@@ -265,7 +265,7 @@ function animate(rig,morph,hips,R){
     const mouth=speaking*Math.abs(Math.sin(t*11.3)*0.6+Math.sin(t*7.1)*0.4);
     morph('mouthOpen',mouth*0.55);morph('pucker',speaking*Math.max(0,Math.sin(t*5.3+1))*0.35);
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
-    morph('blink',bt<0.035?Math.sin(bt/0.035*Math.PI):0);
+    morph('blink',act==='lie'?1:bt<0.035?Math.sin(bt/0.035*Math.PI):0);
     if(act)actor(act,t,weight);
   };
 }
