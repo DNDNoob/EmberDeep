@@ -24,11 +24,15 @@ import {PERSON_ACTS} from './person-acts.js';
 import {heldThing,HELD_NAMES} from './held-things.js';
 import {sharedPersonModel,personMotion,loadBody,releaseBody,giveBack,canLoad,NPC_FACES} from './shared-person.js';
 import {ARITOR_BODIES,personRecipe,aritorLook} from './aritor-people.js';
+import {DERIVED,deriveBody,STRIPE_GLSL,STRIPED,WORN} from './aritor-bodies.js';
 
 export const CROWD_BODIES=Object.keys(ARITOR_BODIES);
 const fileOf=body=>`models/npc-aritor-${body}-crowd.glb`;
+const read=body=>{if(!files.has(body))files.set(body,new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(fileOf(body)).then(g=>g.scene));return files.get(body)};
+const made=new Map();
 const files=new Map();   // body: its light copies, fetched once for every scene
-const fetchBody=body=>{if(!files.has(body))files.set(body,new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(fileOf(body)).then(g=>g.scene));return files.get(body)};
+// the other bodies are made from the four files, once
+const fetchBody=body=>{const D=DERIVED[body];if(!D)return read(body);if(!made.has(body))made.set(body,read(D.base).then(s=>deriveBody(body,s,true)));return made.get(body)};
 
 // ---- the motion, as pictures of bones ----
 // each frame is a row, each bone three texels (the rows of its matrix). Walking, standing and talking run on one clock (PACE seconds are one
@@ -50,7 +54,8 @@ function bakeMotion(scene,body){
     const line=new Float32Array(W*4),t=k/n*span,f=speed?0:Math.max(0,(t-span*0.86)/(span*0.14));   // the last stretch of a clip leans into its start
     row(t+span,speed,talk,act,line,1-f*f*(3-2*f));if(f>0)row(t,speed,talk,act,line,f*f*(3-2*f));data.set(line,at*W*4);
   }
-  const tex=new THREE.DataTexture(data,W,ROWS,THREE.RGBAFormat,THREE.FloatType);tex.needsUpdate=true;
+  // half floats: a millimeter at arm's length is plenty for the copies that are drawn from this, at half the memory
+  const half=Uint16Array.from(data,THREE.DataUtils.toHalfFloat),tex=new THREE.DataTexture(half,W,ROWS,THREE.RGBAFormat,THREE.HalfFloatType);tex.needsUpdate=true;
   return {tex,things:bakeThings(model,set,names,inv)};
 }
 // Held things on this body: each is fitted in the pose that uses it, and then rides one bone. `local` hangs on the full person's bone;
@@ -99,12 +104,16 @@ function writeLook(data,row,look){
   const T=personRecipe(look).tint,o=row*LOOK_W*4;
   for(let s=0;s<SLOTS.length;s++){const k=DYE[s]?.find(n=>T[n]),c=k?T[k]:[1,1,1];data[o+s*4]=c[0];data[o+s*4+1]=c[1];data[o+s*4+2]=c[2];data[o+s*4+3]=1}
   NPC_FACES.forEach((f,i)=>{data[o+SLOTS.length*4+(i/3|0)*4+i%3]=look.face?.[f]||0});
+  data[o+3]=look.head||1;data[o+7]=look.stripe||0;   // a child's head size; whose stripes are on the cloth
 }
 
 // ---- the shaders ----
 // a pattern of dots that never lines up with itself: each level shows on its own share of them, so a change melts instead of popping
 const DOTS='fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(0.06711056,0.00583715))))';
-const PERSON=`attribute vec4 iA,iB,iC;attribute float aPart;attribute vec4 skinIndex,skinWeight;uniform highp sampler2D uMoves,uLooks;varying vec2 vShow;varying vec3 vDye;
+const PERSON=`attribute vec4 iA,iB,iC;attribute float aPart;attribute vec4 skinIndex,skinWeight;uniform highp sampler2D uMoves,uLooks;varying vec2 vShow;varying vec3 vDye;varying vec4 vRest;
+#ifdef CHILD
+attribute float aHead;uniform vec3 uNeck;
+#endif
 #ifdef FACES
 attribute float aFace;uniform highp sampler2D uFaces;
 #endif
@@ -115,6 +124,10 @@ void person(out vec3 P,out mat3 R){
 #ifdef FACES
   if(aFace>=0.0){int k=int(aFace+0.5);ivec2 w=ivec2(textureSize(uFaces,0).x,0);
     for(int j=0;j<3;j++){vec3 a=texelFetch(uLooks,ivec2(${SLOTS.length}+j,row),0).rgb;for(int i=0;i<3;i++){int t=k*9+j*3+i;P+=a[i]*texelFetch(uFaces,ivec2(t%w.x,t/w.x),0).xyz;}}}
+#endif
+  vRest=vec4(position,slot==1||slot==3?texelFetch(uLooks,ivec2(1,row),0).a:0.0);
+#ifdef CHILD
+  P=uNeck+(P-uNeck)*mix(1.0,texelFetch(uLooks,ivec2(0,row),0).a,aHead);
 #endif
   vec4 a0=vec4(0.0),a1=a0,a2=a0;ivec4 J=ivec4(skinIndex+0.5);int f0=int(iB.x+0.5),f1=int(iB.y+0.5);
   for(int i=0;i<4;i++){float w=skinWeight[i];if(w<=0.0)continue;int b=J[i];
@@ -127,22 +140,24 @@ void person(out vec3 P,out mat3 R){
 #ifdef CASTS
   if((wears&4)==0)P=vec3(0.0,-1.0e5,0.0);
 #endif
-  if((worn==1&&(wears&1)==0)||(worn==2&&(wears&2)==0))P=vec3(0.0,-1.0e5,0.0);   // what this one does not wear
+  if((worn==1&&(wears&1)==0)||(worn==2&&(wears&2)==0)||(worn>2&&(wears&(1<<worn))==0))P=vec3(0.0,-1.0e5,0.0);   // what this one does not wear
 #endif
 }
 `;
-function drawnAs(material,{moves,looks,faces,far,normals,shadow,things}){
+function drawnAs(material,{moves,looks,faces,far,normals,shadow,things,neck}){
   material.onBeforeCompile=sh=>{
-    Object.assign(sh.uniforms,{uMoves:{value:moves},uLooks:{value:looks},...(faces?{uFaces:{value:faces}}:{}),...(normals?{uShape:{value:normals}}:{})});
-    const V=(faces?'#define FACES\n':'')+(things?'#define THINGS\n':'')+(shadow?'#define CASTS\n':'')+PERSON+(normals?'varying mat3 vTurn;\n':'');
+    Object.assign(sh.uniforms,{uMoves:{value:moves},uLooks:{value:looks},...(faces?{uFaces:{value:faces}}:{}),...(normals?{uShape:{value:normals}}:{}),...(neck?{uNeck:{value:new THREE.Vector3(...neck)}}:{})});
+    const V=(faces?'#define FACES\n':'')+(things?'#define THINGS\n':'')+(shadow?'#define CASTS\n':'')+(neck?'#define CHILD\n':'')+PERSON+(normals?'varying mat3 vTurn;\n':'');
     sh.vertexShader=sh.vertexShader.replace('void main() {',V+'void main() {\nvec3 pP;mat3 pR;person(pP,pR);')
       .replace('#include <beginnormal_vertex>','vec3 objectNormal=normalize(pR*normal);').replace('#include <begin_vertex>','vec3 transformed=pP;'+(shadow?'':'if(vShow.y<=vShow.x)transformed=vec3(0.0,-1.0e5,0.0);')+(normals?'vTurn=normalMatrix*pR;':''));
     if(shadow)return;
-    sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec2 vShow;varying vec3 vDye;${normals?'varying mat3 vTurn;uniform sampler2D uShape;':''}\nvoid main() {\n{float d=${DOTS};if(d<vShow.x||d>=vShow.y)discard;}`)
-      .replace('#include <color_fragment>','#include <color_fragment>\n\tdiffuseColor.rgb*=vDye;');
-    if(normals)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','normal=normalize(vTurn*(texture2D(uShape,vMapUv).xyz*2.0-1.0))*faceDirection;');
+    sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec2 vShow;varying vec3 vDye;varying vec4 vRest;\n${STRIPE_GLSL}${normals?'varying mat3 vTurn;uniform sampler2D uShape;':''}\nvoid main() {\n{float d=${DOTS};if(d<vShow.x||d>=vShow.y)discard;}`)
+      // what was modeled onto a light copy has no place in its pictures: its color is the point's own
+      .replace('#include <map_fragment>','#ifdef USE_MAP\n\tif(vMapUv.x>-0.5)diffuseColor*=texture2D(map,vMapUv);\n#endif')
+      .replace('#include <color_fragment>','#include <color_fragment>\n\tdiffuseColor.rgb=aritorStripes(diffuseColor.rgb*vDye,vRest.xyz,vRest.w);');
+    if(normals)sh.fragmentShader=sh.fragmentShader.replace('#include <normal_fragment_maps>','if(vMapUv.x>-0.5)normal=normalize(vTurn*(texture2D(uShape,vMapUv).xyz*2.0-1.0))*faceDirection;');
   };
-  material.customProgramCacheKey=()=>'crowd'+(things?'-things':far?'-far':'-mid')+(shadow?'-shadow':'');
+  material.customProgramCacheKey=()=>'crowd'+(things?'-things':far?'-far':'-mid')+(shadow?'-shadow':'')+(neck?'-child':'');
   return material;
 }
 
@@ -167,12 +182,13 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
     for(const k in things)own.push(things[k].local,things[k].bound);
     scene.traverse(m=>{
       if(!m.isSkinnedMesh)return;const far=/^Far/i.test(m.name),src=m.geometry,g=new THREE.InstancedBufferGeometry();
-      for(const n of ['position','normal','uv','color','skinIndex','skinWeight'])if(src.attributes[n]&&!(n==='color'&&!far))g.setAttribute(n,src.attributes[n]);
+      const ours=!!DERIVED[body];   // a made body has colors of its own on what was added to it
+      for(const n of ['position','normal','uv','color','skinIndex','skinWeight','aHead'])if(src.attributes[n]&&!(n==='color'&&!far&&!ours))g.setAttribute(n,src.attributes[n]);
       const part=src.attributes._part||src.attributes._PART;g.setAttribute('aPart',part);g.setIndex(src.index);g.morphAttributes.position=src.morphAttributes.position;
       const faces=far?null:faceTexture(g);g.morphAttributes={};if(faces)own.push(faces);
       const at=n=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(max*4),4);a.setUsage(THREE.DynamicDrawUsage);g.setAttribute(n,a);return a};
-      const o={moves,looks,faces,far,normals:far?null:m.material.normalMap},base={side:THREE.DoubleSide};
-      const mat=drawnAs(new THREE.MeshStandardMaterial({...base,roughness:0.86,metalness:0,map:far?null:m.material.map,vertexColors:far}),o);
+      const o={moves,looks,faces,far,normals:far?null:m.material.normalMap,neck:g.attributes.aHead?scene.userData.neck:null},base={side:THREE.DoubleSide};
+      const mat=drawnAs(new THREE.MeshStandardMaterial({...base,roughness:0.86,metalness:0,map:far?null:m.material.map,vertexColors:far||ours}),o);
       if(island)islandLit(mat,island.U,{taps:island.taps,inside:island.inside});
       const dark=drawnAs(island?new THREE.MeshBasicMaterial({...base,colorWrite:true}):new THREE.MeshDepthMaterial({...base,depthPacking:THREE.RGBADepthPacking}),{...o,shadow:true,normals:null});
       // what casts is not quite what shows, so the shadow has a count of its own over the same buffers
@@ -205,12 +221,16 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
   function heroOf(look){
     const show={value:new THREE.Vector2(-1,0)};
     const model=sharedPersonModel({...personRecipe(look),finish:(q,m,{skin})=>{
-      const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q);
-      q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uShow=show;sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform vec2 uShow;\nvoid main() {\n{float d=${DOTS};if(d<uShow.x||d>=uShow.y)discard;}`)};
-      q.customProgramCacheKey=()=>key()+'|melt';
+      const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q),kind=STRIPED.test(q.name)?look.stripe||0:0,rest={value:new THREE.Matrix4()};
+      if(kind){m.skeleton.bones[0].updateWorldMatrix(true,false);rest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix)}
+      q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uShow=show;sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform vec2 uShow;\nvoid main() {\n{float d=${DOTS};if(d<uShow.x||d>=uShow.y)discard;}`);
+        // the files' cloth points are packed small; the stripes go by where a point stands in the rest pose, in meters
+        if(kind){sh.uniforms.uRest=rest;sh.vertexShader=sh.vertexShader.replace('void main() {','uniform mat4 uRest;varying vec3 vRest;\nvoid main() {\nvRest=(uRest*vec4(position,1.0)).xyz;');
+          sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vRest;\n${STRIPE_GLSL}void main() {`).replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aritorStripes(diffuseColor.rgb,vRest,${kind}.0);`)}};
+      q.customProgramCacheKey=()=>key()+'|melt'+kind;
       if(island)islandLit(q,island.U,{taps:island.taps,skin,inside:island.inside});
     }});
-    model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null};   // the light copy casts for all
+    model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1};   // the light copy casts for all
   }
   const drop=model=>{model.removeFromParent();const bones=new Set();model.traverse(m=>{if(m.isMesh&&m.material!==held)m.material.dispose();if(m.skeleton)bones.add(m.skeleton)});for(const b of bones)b.dispose()};
   const levels=createLevels({...levelOptions,isReady:s=>!!heroes[s]?.model.userData.shared(),onSlot(s,p){
@@ -221,7 +241,8 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
   const fa=[0,0,0],fb=[0,0,0];
   function put(B,p,S,y,lo,hi,casts){
     if(!B||B.n>=max)return;const o=B.n++*4,a=B.A.array,b=B.B.array,c=B.C.array,L=p.look;
-    a[o]=p.x;a[o+1]=y;a[o+2]=p.z;a[o+3]=S.yaw;b[o]=S.a;b[o+1]=S.b;b[o+2]=S.k;b[o+3]=L.scale||1;c[o]=lo;c[o+1]=hi;c[o+2]=S.row;c[o+3]=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);
+    a[o]=p.x;a[o+1]=y;a[o+2]=p.z;a[o+3]=S.yaw;b[o]=S.a;b[o+1]=S.b;b[o+2]=S.k;b[o+3]=L.scale||1;c[o]=lo;c[o+1]=hi;c[o+2]=S.row;
+    let w=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);if(L.wear)for(const n of L.wear)if(WORN[n])w|=1<<WORN[n];if(L.body==='royal')w|=1<<WORN.Cloak;c[o+3]=w;
   }
   // close by, the finer copy casts the shadow, so it fits the face it falls on; farther off the simple one does
   const fine=[],rest=[];
@@ -258,6 +279,7 @@ export function createCrowd({island=null,max=128,front=1,bodies=CROWD_BODIES,...
       if(thing&&at.full<0.5){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
       if(H){H.model.visible=at.full>0;H.show.value.set(-1,at.full>=1?2:at.full);
         if(H.model.visible){
+          if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
           const moving=S.walk>0.5,doing=moving?p.carry:act?p.act:p.carry;
           handOver(H,p.look.body,at.full>=0.5?thing:null);
           H.model.position.set(p.x,y,p.z);H.model.rotation.y=S.yaw;H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(1-S.walk),0,0,doing||null,moving?1:act?S.x:1)}}

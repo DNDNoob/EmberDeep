@@ -8,10 +8,17 @@ export default {
   warm:()=>warmCity(),
   ownLeave:true,clearOnEmpty:true,
   hostEvent:(m,id,room,io)=>{
-    const now=room.shared?.step||0;
-    if(m.kind!=='hour'||!validStep(m.data)||m.data<=now||m.data>now+6)return;
-    room.shared={step:m.data};   // handed to whoever walks in later
-    for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:m.data,all:true},to);
+    const d=m.data,now=room.shared?.step||0;
+    if(m.kind==='hour'){if(!validStep(d)||d<=now||d>now+6)return;room.shared={...room.shared,step:d}}
+    // the street events (src/aritor/events/): the first start of each number wins, and only the current one can be acted on
+    else if(m.kind==='ev'){
+      const ev=room.shared?.ev;if(!d||!Number.isInteger(d.n)||JSON.stringify(d).length>3000)return;
+      if(d.op==='start'){if(d.n<=(ev?.n||0))return;room.shared={step:now,...room.shared,ev:{n:d.n,id:d.id,place:d.place,seed:d.seed,s:null}}}
+      else if(!ev||d.n!==ev.n||(d.op!=='do'&&d.op!=='sync'))return;
+      else if(d.s)room.shared={...room.shared,ev:{...ev,s:d.s}};
+    }else return;
+    // (handed to whoever walks in later)
+    for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);
   },
   mobs:['aritor-tidewalker','aritor-padayipm','aritor-basodor','aritor-bruskav'],
   achievements:[{id:'aritorRing',title:"Gado's Thoroughfare",desc:'Walk the whole ring road around Aritor in one visit'}],

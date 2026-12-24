@@ -74,9 +74,12 @@ The common people of Aritor (carters, porters, vendors, farmhands) are lifelike,
   and 2.87M. Moving everyone takes under 1 ms of the processor a frame, and dressing a newcomer about 10 ms, at most one a frame.
   The full bodies' pictures take about 305 MB of graphics memory for all four, however many people wear them; the light copies' 45 MB.
 - **Not measured: speed on a real graphics card.** The caps are an estimate until `node tools/aritor_crowd.mjs --gpu` has run on a gaming PC.
-- **Who has a body** is one table, `LIFELIKE` in `src/aritor/life.js`: a kind named there is drawn by the crowd whatever it is doing, a kind left
-  out shows as its old figure (nobles, priests, scholars, sercies, guards, the King's Guard and children, until they have bodies and clothes of
-  their own). Everyone is an old figure until the files have loaded, or where they can't.
+- **Who has a body** is one table, `LIFELIKE` in `src/aritor/life.js`: a kind named there is drawn by the crowd whatever it is doing. Everyone is
+  an old figure until the files have loaded, or where they can't.
+- **Children, guards, robes and gowns are made at load time** from the four shipped bodies (`src/assets/aritor-bodies.js`, no more downloads;
+  they share the pictures and the skeleton). A child is a rest-pose reshaping (bone stretches and a face warp; the head's size is per person), an
+  outfit is cloth pushed out from the body's own surface plus modeled pieces skinned to its bones, and stripes are painted by the shader. The
+  same file gives long skirts extra bones so they bend when their wearer sits or kneels.
 - **What they do** is `src/assets/person-acts.js`: sitting, drinking, the trades of the street and how a load is carried, as turns of the shared
   skeleton's bones over its own motion. The full person poses them live; the light copies bake them into the same picture of bones as the walk.
   A crowd person says `act` (with its clock `at`) and `carry`.

@@ -45,6 +45,7 @@ import * as AB from './aritor-boats.js';
 import * as AG from './aritor-gardens.js';
 import * as AP from './aritor-plants.js';
 import {catalogMesh as aritorMesh} from './aritor-kit.js';
+import {EVENT_MODELS} from './aritor-events.js';
 import {adaptPose} from '../lib/anim.js';
 import {storeModel} from './aritor-interiors.js';
 
@@ -267,8 +268,13 @@ export const ASSETS = {
   'aritor-basodor':    creature(() => lifeModel('basodor'), 'armored lake beast, 5 m body and 14 m of rayed fins, harnessed; undulates'),
   'aritor-bruskav':    creature(() => lifeModel('bruskav'), 'docile shaggy draft beast, 1.9 m at the hump, with yoke; state walk/idle/graze'),
   'aritor-citizen':    {group: 'character', build: ({role, seed = 3, lod = 0} = {}) => citizenModel({role, seed, lod}), note: 'Aritor townsfolk, guards and children by role (CITIZEN_ROLES) and seed; pose(t,{speed,state:walk/idle/carry/sit/talk/hammer/sweep/draw/drink/perform/guard/...})'},
+  'aritor-event': {group: 'prop', build: ({kind = 'ball'} = {}) => adaptPose(aritorMesh(EVENT_MODELS[kind]()), () => {}), note: 'the small things of Aritor\'s street events (kind: ball, loaf, gobum, purse, bread, wheel, lamp, pole, firebowl, table, coin)'},
   // Aritor's walk-in shop or tavern (aritor-interiors.js): front faces -z
   'aritor-store': {group: 'prop', build: ({trade='baker', kind='shop'} = {}) => adaptPose(storeModel({trade, kind}), () => {}), note: 'Aritor ground-floor shop (trade: baker, books, smith, ...) or tavern (kind) with front, sign, interior and furniture'},
+  // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
+  'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
+  'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},
+  'aritor-curio': {group: 'prop', build: ({kind='gadoscope', seed=1} = {}) => adaptPose(aritorMesh(AR.curio({kind, seed})), () => {}), note: 'Aritor curiosity: gadoscope, flipstall, moondial, gametable, wishbasin, memorial, puppets, washnest (sleeping padayipm), halfstatue, loft (pigeons)'},
   // Aritor's big buildings seen from outside (aritor-palace.js, aritor-landmarks.js): lod 0 close, 1 mid, 2 skyline; front faces -z
   'aritor-palace': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.palace.build({seed, lod})), note: 'The Grand Palace, 400 x 300 m: central dome held by three tegastones, wings, pillared steps, gardens, dragon eyrie'},
   'aritor-barbitseum': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.barbitseum.build({seed, lod})), note: 'Aritor round arena 180 m across: three tiers of arches, five bannered gates, stands, canopy and the Watch Tower'},
@@ -312,5 +318,5 @@ for (const kind of ['parlor', 'kitchen', 'study', 'bedroom', 'nursery', 'trophy'
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));
 // the public gardens of Aritor (aritor-gardens.js)
-for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf',o=>AP.plantModel('broad',o),'full round garden tree'],['aritor-cypress',o=>AP.plantModel('cypress',o),'tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed',AP.bedModel,'stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall',AP.vineModel,'tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)']])
+for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf',o=>AP.plantModel('broad',o),'full round garden tree'],['aritor-cypress',o=>AP.plantModel('cypress',o),'tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed',AP.bedModel,'stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall',AP.vineModel,'tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)'],['aritor-pot',()=>AP.shaderModel(AG.plantPot()),'clay doorstep pot'],['aritor-reeds',()=>AP.shaderModel(AP.reedGeometry()),'clump of lake reeds with brown heads'],['aritor-roots',()=>AP.shaderModel(AP.rootGeometry()),'surface roots spreading from a trunk']])
   ASSETS[id]={group:'prop',build:({seed,lod}={})=>typeof fn==='function'?fn({seed,lod}):aritorMesh(AG[fn]({seed,lod})),note};

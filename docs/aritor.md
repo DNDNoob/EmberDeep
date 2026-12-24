@@ -29,6 +29,7 @@ Outside the square everything is lake or backdrop.
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
+| `events/` | Street events and curiosities (see "Street events") |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
 Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
@@ -74,6 +75,14 @@ Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `a
 with daylight through the shadow maps and only their own room's lamps (`uRoomLamp`), with no street glow or haze, so nothing leaks through a
 wall; `uRoomBox` treats people in the nearest store the same way. `node tools/aritor_store_test.mjs` walks into every store and out again.
 
+## Signs, notice boards, curiosities
+
+`src/aritor/signs.js` (pure but for the painting) holds every name and lays them all on one canvas atlas painted at load; `material.js` draws
+a face with material id `SIGN` (16) from it, so a sign is just a quad in whatever mesh it belongs to (`signFace(kit,key,x,y,z,w,h)`, facing -z).
+`nameStores` gives each store its `sign` key (taverns by quarter, no name twice). Store fronts are lettered by `storeGround`, gateways and
+guardhouses by their models, everything else by `sign` props placed by `signsAndCurios` (`town.js`), which also fills
+`P.boards [{id,x,y,z,yaw,w,h}]` (blank notice boards; y the panel's middle) and `P.curios [{id,kind,x,y,z,yaw}]`.
+
 ## The climb, the cliffs and the gardens
 
 - The palace stands at y 80 on the bay cliffs. `map.js` `RISE` gives the climb: the ground falls from the forecourt (y 70) and from every high cliff top
@@ -85,6 +94,14 @@ wall; `uRoomBox` treats people in the nearest store the same way. `node tools/ar
   every distance as the palace's 400 m looks from there (6.2 degrees). Inside it unbuilt ground is turf, lots lose floors or are left out,
   trees are kept small and no lantern stands in front of the palace from the door; the woods path runs beside the line of sight. A new tall
   thing must stay out of it (the plan test casts rays across the whole width).
+
+## Greenery (trees.js, greenery.js)
+
+`createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns
+`createGreenery`: the island's grass (`grassField` in `island/plants.js`, with its own site shader) over a 128 m map of where
+grass may stand, rebuilt a few rows a frame as the player walks and blank under every solid, lot, deck, stall, bed and stream;
+and the island's plants (`islandPlant` in `assets/aritor-plants.js`) with reeds, ivy, weeds, pots, roots and a few palms
+(the palace gardens and, rarely, a great house). Placement is by hashing, the same every time, and nothing has a solid.
 
 ## The mesh format
 
@@ -136,10 +153,22 @@ Check it with `node tools/aritor_room_test.mjs` (`--node` for the walking half a
 - **Kinds** (`CITIZEN_ROLES`): 23 kinds of person with their own clothes, hats and tools; append new ones at the end (the index seeds each look).
   Far bodies are welded eight to a batch. Skin and hair are marked `mt.y` 1 and 2 (tinted per person, drawn smooth); uniforms and faction robes
   use `NODYE` so the per-person cloth dye leaves their colors alone. Tools are parts scaled to nothing except in the clip that uses them.
-- **Lifelike**: the kinds in `LIFELIKE` (life.js) are drawn with the crowd's people, seated, at work and carrying; the rest as the figures above.
+- **Lifelike**: every kind is in `LIFELIKE` (life.js) and drawn with the crowd's people (`docs/npc-base.md`), seated, at work, at play and
+  carrying; the figures above show until its files have loaded. `life.actor({id,kind,...})` is a person an event moves, `life.near(x,z,r)` who is
+  about (ids from the plan's spots and beats; guards carry `faction`).
 - **City guard**: quartered tabard of deep red and gray, spear and round shield; after dusk one of a pair carries a faddras lantern that lays a
   pool of light. **King's Guard**: white and gold plate, plume, blue cloak, halberd. Pairs walk `P.beats`; posted ones stand at `guard`/`royal` spots.
 - **Who is where**: by `P.districtAt`, markets and the palace; how full each `spot` is goes by act and hour (`BUSY`). Shops keep only their keeper
   at night, taverns fill, stalls close.
 - **Walkers** have errands (beside a customer, into a shop or tavern through its door and out again), some go in company (children, servants).
 - **Sound**: `aritor-market/college/villa/tavern/shop` soundscapes; anvils, boots, lute, laughter and hawkers come from where the people are.
+
+## Street events (`src/aritor/events/`)
+
+One descriptor a file (`_template.js`), listed in `index.js`: the ball game, a padayipm with a baker's loaf, a spilled cart, the priests of Gado,
+the lamplighter, the bard's lights, a thief and the guard, a noble's carriage, the Barbitseum's horns, dice in a tavern. The director starts one
+every 1-3 minutes of walking, never the same twice running nor within 80 m of the last, out of sight, and ends it quietly once the player has gone.
+People are `life.actor`; props and animals are `stage.js` (models in `src/assets/aritor-events.js`), drawn in the city's material. A party shares
+one event through the room's messages (`kind:'ev'`; the host keeps the last in `room.shared.ev`): the start and seed, what a player does to it,
+and where things stand according to whoever acted last. No score is kept: `deed()` in `index.js` is the one hook. `curios.js` works the
+gadoscope (hold use), flipper books and wishing basin of `P.curios`. `node tools/aritor_events_test.mjs` runs them all headless.

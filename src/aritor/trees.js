@@ -6,7 +6,8 @@ import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {TREE,TREE_KINDS} from './plan.js';
-import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH} from '../assets/aritor-plants.js';
+import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant} from '../assets/aritor-plants.js';
+import {createGreenery} from './greenery.js';
 import {WORLD,PALETTE} from './config.js';
 import {hash2,valueNoise2} from '../lib/rng.js';
 import {TAU,clamp} from '../lib/math.js';
@@ -47,6 +48,10 @@ void main(){
     al*=mix(0.45+t.r*1.0,0.35+t.r*0.75,t.g*step(1.5,vA.x));
     float vis=sunVis(vP,V*0.5+uSunDir*0.5,dith)*cloudShade(vP),ao=mix(0.45,1.0,smoothstep(0.0,3.5,hg))*(0.75+0.25*t.r);
     c=shadeLeaf(al,al*mix(vec3(1.15,1.35,0.6),vec3(0.55),t.g*step(1.5,vA.x)),N,V,0.6,ao,vis);
+  }else if(vA.x<-0.5){
+    // modeled leaves and petals (the island's plants), seen from either side
+    if(dot(N,V)<0.0)N=-N;al*=1.15;float vis=sunVis(vP,V*0.5+uSunDir*0.5,dith)*cloudShade(vP),ao=mix(0.5,1.0,smoothstep(0.0,0.9,hg));
+    c=shadeLeaf(al,al*(vA.x<-1.5?vec3(0.8):vec3(1.3,1.45,0.6)),N,V,0.55,ao,vis);
   }else{
     float st=in2(vec2(vT.x*23.0,vT.y*2.3+vA.y*9.0)),sc=ifb(vec2(vT.x*9.0,vT.y*5.0));al*=0.45+0.8*st+0.35*sc;al=mix(al,vec3(0.07,0.09,0.025),smoothstep(0.55,0.75,ifb(vP.xz*1.7+vP.y))*smoothstep(2.5,0.3,hg)*0.7);
     float vis=sunVis(vP,N,dith)*cloudShade(vP);c=shade(al,N,V,0.9,0.02,mix(0.5,1.0,smoothstep(0.0,1.6,hg)),vis);
@@ -127,13 +132,20 @@ export function createGroves({materials,quality='medium',list}){
     dispose(){K.dispose();group.removeFromParent();shadowGroup.removeFromParent();group.clear();shadowGroup.clear()}};
 }
 
+// the plan's trees, and the small ones that stand in the squares' planters and the market rings (the props draw only the stone)
+function withPlanted(P){
+  const add=[],olive=TREE_KINDS.indexOf('olive'),broad=TREE_KINDS.indexOf('broad'),put=(x,y,z,s,k)=>add.push(x,y,z,s,k,hash2(x*7|0,z*7|0));
+  for(const list of P.props||[])for(const p of list){if(p.kind==='planter'&&(p.seed*997|0)%3)put(p.x,p.y+0.55,p.z,0.74,olive);else if(p.mark==='marketree')put(p.x,p.y+0.4,p.z,0.72,broad)}
+  for(const p of P.places||[])if(p.id==='square')for(let i=0;i<8;i+=2){const a=TAU*i/8-(p.yaw||0);put(p.x+Math.cos(a)*14,p.y+0.55,p.z+Math.sin(a)*14,0.74,olive)}
+  const T=new Float32Array(P.trees.length+add.length);T.set(P.trees);T.set(add,P.trees.length);return T;
+}
 const QUAL={low:{near:38,mid:150,under:22,grass:20,far:0.6},medium:{near:60,mid:240,under:36,grass:30,far:0.85},high:{near:85,mid:320,under:48,grass:40,far:1}};
 
 export function createTrees({P,materials,quality='high'}){
   const DENSE={low:0.9,medium:1.45,high:2.1}[quality]||1.45,Q=QUAL[quality]||QUAL.medium,K=leafKit(materials),{U,mat,depth,farMat,geos,batch}=K;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='trees';group.matrixAutoUpdate=shadowGroup.matrixAutoUpdate=false;
   // the plan's trees as records: x,y,z,scale, yaw,tint,stretch,kind, then the mesh they use
-  const T=P.trees,count=T.length/TREE,D=new Float32Array(count*8),V=new Uint8Array(count);
+  const T=withPlanted(P),count=T.length/TREE,D=new Float32Array(count*8),V=new Uint8Array(count);
   const VAR={broad:2,pine:2,cypress:1,olive:1,bush:2},base=[];let nv=0;for(const k of TREE_KINDS){base.push(nv);nv+=VAR[k]}
   const HC=64,hash=new Map(),hkey=(i,j)=>i*4096+j;
   for(let i=0;i<count;i++){
@@ -146,7 +158,9 @@ export function createTrees({P,materials,quality='high'}){
     setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
     nearB.push(batch(g0,mat,700,group));shadowB.push(batch(g1,depth,900,shadowGroup));midB.push(batch(g1,mat,3500,group));
   }
-  const small=[0,1,2,3].map(k=>{const g=smallGeometry(k);geos.push(g);return batch(g,mat,[2000,600,5000,1200][k],group)});
+  // ferns and wildflowers are the island's own; the grass is greenery.js's
+  const small=[islandPlant('fern',{lod:1}),smallGeometry(1),islandPlant('wild',{seed:4})].map((g,k)=>{geos.push(g);return batch(g,mat,[500,600,120][k],group)});
+  const green=createGreenery({P,K,group,shadowGroup,quality});
   // the rest of the city: one draw per tile, over the whole plan
   const far=farGeometry(),TS=1280,tiles=new Map();geos.push(far);
   for(let i=0;i<count;i++){const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
@@ -177,11 +191,9 @@ export function createTrees({P,materials,quality='high'}){
       if(!wood||d>Q.under)return;kind=h<0.6?0:h<0.72?1:-1;if(kind<0)return;s=0.6+hash2(i+3,j+5)*(kind?0.7:0.9);
     }else{
       const reach=Q.grass*0.8;if(d>reach)return;const patch=valueNoise2(x/9,z/9,77),mown=inGardens(x,z);
-      if(wood){if(h>0.6)return;kind=h<0.04?0:2;s=h<0.04?0.45:1.2+h*1.4}
-      else if(mown){if(c[0]>0.1)return;kind=2;s=0.48+hash2(i+1,j+1)*0.12}
-      else{if(h>0.55+patch*0.5)return;kind=patch>0.66&&h<0.04?3:2;
-        // rough and tall only where nobody walks: patchy verges toward the woods and the cliffs
-        s=0.65+hash2(i+1,j+1)*0.35+(c[2]>0.2||P.shoreAt(x,z)<30?patch*1.1:0)}
+      if(wood){if(h>0.6)return;if(h>0.05)return;kind=0;s=0.6}
+      else if(mown)return;
+      else{if(patch<=0.66||h>=0.04)return;kind=2;s=0.65+hash2(i+1,j+1)*0.35}
       fade=reach;
     }
     out.push([x,y-0.02,z,s,h*40,hash2(i,j+31),1,fade,kind]);
@@ -200,6 +212,7 @@ export function createTrees({P,materials,quality='high'}){
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere();
   const stats={near:0,mid:0,under:0,tris:0};
   const update=(eye,cam)=>{
+    green.update(eye,cam);
     if(Math.hypot(eye.x-center.x,eye.z-center.y)>6)gather(eye.x,eye.z);
     if(cam){pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm)}
     const seen=(x,y,z,r)=>!cam||(sp.center.set(x,y,z),sp.radius=r,fr.intersectsSphere(sp));
@@ -210,8 +223,8 @@ export function createTrees({P,materials,quality='high'}){
     for(const [batches,key] of [[nearB,'near'],[midB,'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
   };
   return {
-    group,shadowGroup,update,stats,materials:[mat,farMat],
+    group,shadowGroup,update,stats,green,materials:[mat,farMat],
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
-    dispose(){K.dispose();group.removeFromParent();shadowGroup.removeFromParent()},
+    dispose(){green.dispose();K.dispose();group.removeFromParent();shadowGroup.removeFromParent()},
   };
 }

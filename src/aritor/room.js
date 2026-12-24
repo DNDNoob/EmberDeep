@@ -4,11 +4,14 @@ import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from '../movement.js';
 import {clamp,smoothstep as ss,TAU} from '../lib/math.js';
 import {spotted} from '../room-mobs.js';
+import {createStage} from './events/stage.js';
 import {announce,hush} from '../wheel-screens.js';
 import {createCity,warmCity} from './city.js';
 import {loadPlan} from './plan-load.js';
 import {createWalk,createRing} from './walk.js';
 import {createFly} from './fly.js';   // [fly] temporary
+import {createEvents} from './events/index.js';
+import {createCurios} from './events/curios.js';
 import {skyState} from './hours.js';
 import {FOREWORD,SEED,WORLD} from './config.js';
 import {HARBOR} from './map.js';
@@ -33,6 +36,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const quality=o.low?'low':o.ao?'high':'medium';
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
+  let events=null,curios=null,curioStage=null,zoom=1,sharedEv=null;
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
   const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
@@ -65,6 +69,10 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(S.step!==step)await C.setHour(S.step);
     // other visitors are lit by plain lights and drawn over the city
     W.guestScene=scene;group.add(...W.guestLights);W.guests=()=>group.children.some(c=>c.visible&&!c.isLight&&c.type!=='Object3D')||scene.children.some(c=>c!==group&&c.visible);
+    // street events and curiosities (events/): the city's own people and material, the room's event messages for the party
+    const snd=(n,q)=>o.snd(n,q),stageOf={scene:W.scene,shadowScene:W.shadowScene,materials:C.materials};
+    events=createEvents({P,life:C.life,...stageOf,sfx:snd,send:m=>o.roomEvent?.('ev',m)});if(sharedEv)events.shared(sharedEv);
+    curioStage=createStage(stageOf);curios=createCurios({P,stage:curioStage,sfx:snd});
     C.places.door.setOpen(1);C.update(0.016,eye);
     await C.warm(eye);if(gone)return;
     W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut();
@@ -134,14 +142,23 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const facing=p=>{const dx=p.x-walker.b.x,dz=p.z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
   const aloft=()=>!!fly?.high(walker.b);   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
-  S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial());
+  let curious=false;
+  S.aimed=()=>!!S.world&&!leaving&&(atDoor()||atDial()||curious||!!events?.aimed);
+  const street=(dt,input,press)=>{
+    const b=walker.b,taken=atDoor()||atDial(),me={x:b.x,y:b.y,z:b.z,yaw:S.yaw,pitch:S.pitch,fx:Math.sin(S.yaw),fz:-Math.cos(S.yaw),press:press&&!taken&&!A.watching&&!leaving};
+    const seen=curios.update(dt,me,!!input.press&&!A.watching&&!taken);curious=seen.aimed;if(seen.used)me.press=false;
+    events.update(dt,me,skyState(S.step).hour);
+    // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
+    const was=zoom;zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));if(Math.abs(zoom-was)>1e-4){main.fov=CAMERA.fov*zoom;main.updateProjectionMatrix()}
+  };
   S.update=(dt,input)=>{
     if(!entered){entered=rush=true;main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix()}
     if(!S.world)return;S.t+=dt;const b=walker.b;
     if(A.watching)fly.reset();   // [fly]
+    let pressed=false;
     if(!A.watching){
-      const press=!!input.press&&!S.was;S.was=!!input.press;
-      if(!leaving){lookStep(S,dt,input.lx||0,input.ly||0,MOVE.roomPitch);
+      const press=!!input.press&&!S.was;S.was=!!input.press;pressed=press;
+      if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
         // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
         if(fly.step(dt,b,input,S.yaw,C.W.tide||0)){last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
       if(press&&!leaving){
@@ -160,18 +177,18 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(was>0&&open===0)o.snd('islandLatch');
     // the dial's rings creep round to their places
     if(dialAt!==S.step){dialAt+=(S.step-dialAt)*(1-Math.exp(-dt*2.6));if(Math.abs(S.step-dialAt)<0.002)dialAt=S.step;for(let i=0;i<3;i++)C.places.dial.turn(i,REST[i]+dialAt*TURN[i])}
-    pose(main);C.update(dt,main);
+    pose(main);street(dt,input,pressed);C.update(dt,main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
       if(!A.watching&&!leaving){sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
     o.hud(A.watching?'<small>'+(A.label||'')+'</small>':'');
   };
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
-  S.partyInput=(kind,data)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data)};
-  S.partyApply=q=>{if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  S.partyInput=(kind,data)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data)};
+  S.partyApply=q=>{if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED});
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true)};
-  S.test={step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get ring(){return ring},met};
-  onClear(()=>{gone=true;rush=false;hush();city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  S.test={event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get ring(){return ring},met};
+  onClear(()=>{gone=true;rush=false;hush();events?.dispose();curios?.dispose();curioStage?.dispose();events=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

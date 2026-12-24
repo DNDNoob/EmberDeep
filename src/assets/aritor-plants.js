@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {TREE_KINDS} from '../aritor/plan.js';
 import {flowerbed,tomaltWall,drift} from './aritor-gardens.js';
+import {tropicalGeometry} from './tropical.js';
 import {catalogMesh} from './aritor-kit.js';
 import {mulberry32} from '../lib/rng.js';
 import {TAU,clamp} from '../lib/math.js';
@@ -209,6 +210,31 @@ export function smallGeometry(kind){
       for(let i=0;i<6;i++){const col=[[0.75,0.72,0.66],[0.8,0.55,0.06],[0.22,0.3,0.75],[0.3,0.12,0.6]][i%4?0:(R()*4|0)];card([ra(-0.4,0.4),ra(0.12,0.22),ra(-0.4,0.4)],[0,1,0.3],0.045,0.045,6,[0,1,0],col,0.4,R()*6)}}
   });
 }
+// the island's plants (tropical.js) in the format of the trees' shader: aux.x 0 bark, 1 a card of the atlas, -1 a modeled leaf, -2 a petal;
+// aux.y how far the wind bends it. Their leaf cards are laid on the broad leaves' cell. moss: green on whatever faces up (rocks)
+export function islandPlant(kind,{seed=1,lod=0,moss=false}={}){
+  const src=tropicalGeometry(kind,{seed,lod}),A=src.attributes.aux,U=src.attributes.uv,C=src.attributes.color,N=src.attributes.normal,cards=src.userData.cards,n=A.count,aux=new Float32Array(n*2),uv=new Float32Array(n*2);
+  for(let i=0;i<n;i++){const w=A.getW(i),card=cards&&w>0.5&&w<1.5;aux[i*2]=w<0.5||w>2.5?0:card?1:w>1.5?-2:-1;aux[i*2+1]=A.getX(i);
+    uv[i*2]=card?(U.getX(i)*4%1)*0.25:U.getX(i);uv[i*2+1]=card?U.getY(i)/ROWS:U.getY(i);
+    if(moss){const k=clamp(N.getY(i)*2.2-0.5,0,1);C.setXYZ(i,C.getX(i)*(1-k)+0.05*k,C.getY(i)*(1-k)+0.11*k,C.getZ(i)*(1-k)+0.02*k)}}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',src.attributes.position);g.setAttribute('normal',N);g.setAttribute('color',C);
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('aux',new THREE.BufferAttribute(aux,2));g.setIndex(src.index);return g;
+}
+// lake reeds about 1.6 m, with their brown heads
+export function reedGeometry(){
+  const R=mulberry32(203),ra=(a,b)=>a+(b-a)*R();
+  return mesh(({limb,card})=>{
+    for(let i=0;i<9;i++){const a=R()*TAU,x=ra(-0.35,0.35),z=ra(-0.35,0.35),h=ra(0.5,0.85);card([x,h*0.9,z],[Math.cos(a),0.15,Math.sin(a)],ra(0.16,0.26),h,5,[0,0.6,0.5],[0.11,0.17,0.045].map(v=>v*ra(0.75,1.25)),0.7,ra(-0.12,0.12))}
+    for(let i=0;i<5;i++){const x=ra(-0.3,0.3),z=ra(-0.3,0.3),h=ra(1.2,1.75),lx=ra(-0.15,0.15),lz=ra(-0.15,0.15);limb([[x,0,z],[x+lx*0.4,h*0.6,z+lz*0.4],[x+lx,h,z+lz]],0.008,0.005,3,[0.13,0.15,0.05],0.7);
+      limb([[x+lx,h-0.02,z+lz],[x+lx*1.06,h+0.09,z+lz*1.06],[x+lx*1.12,h+0.2,z+lz*1.12]],0.022,0.02,5,[0.12,0.055,0.022],0.75)}
+  });
+}
+// surface roots spreading from a trunk's foot (trunk radius about 0.3 at scale 1)
+export function rootGeometry(){
+  const R=mulberry32(77),ra=(a,b)=>a+(b-a)*R();
+  return mesh(({limb})=>{for(let i=0;i<6;i++){const a=i*TAU/6+ra(-0.3,0.3),c=Math.cos(a),s=Math.sin(a),l=ra(0.9,1.9),b=ra(-0.35,0.35);
+    limb([[c*0.15,0.22,s*0.15],[c*0.45-s*b*0.2,0.07,s*0.45+c*b*0.2],[c*l*0.7+s*b*0.25,0.025,s*l*0.7-c*b*0.25],[c*l,-0.03,s*l]],0.09,0.012,5,[0.15,0.1,0.065])}});
+}
 export const farGeometry=()=>{
   const g=new THREE.BufferGeometry(),P=[],U=[],I=[];
   // position.z: a card's turn, or 10 for the flat one that keeps the clump whole from above
@@ -232,6 +258,8 @@ void main(){vec3 al=vC;
 let atlas=null;
 const leafMat=(petal=[1,1,1])=>new THREE.ShaderMaterial({glslVersion:THREE.GLSL3,vertexShader:VS,fragmentShader:FS,side:THREE.DoubleSide,uniforms:{uLeaf:{value:atlas||=paintAtlas()},uPetal:{value:new THREE.Vector3(...petal)}}});
 const full=make=>{dense=1.45;const g=make();dense=1;return g};
+// any geometry in the trees' shader format, on its own
+export const shaderModel=g=>new THREE.Group().add(new THREE.Mesh(g,leafMat()));
 // kind 'froughter', or one of the plan's tree kinds
 export function plantModel(kind,{seed=1,lod=0}={}){
   const g=full(()=>kind==='froughter'?froughterGeometry(seed%2,lod?1:0):treeGeometry(kind,kind==='broad'?seed%2:0,lod?1:0));

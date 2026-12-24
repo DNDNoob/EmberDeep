@@ -1,5 +1,6 @@
 // What grows and stands in the public gardens of Aritor (src/aritor/gardens.js lays them out), in the mesh format of docs/aritor.md:
 // y 0 = ground, front -z, meters. Each is name({seed,lod,...}) -> BufferGeometry, lod 0 near, 1 mid, 2 far.
+import * as THREE from 'three';
 import {Kit,MAT} from './aritor-kit.js';
 import {TAU} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
@@ -21,7 +22,7 @@ function fleck(k,p,n,s,turn){
   if((e[1]*f[2]-e[2]*f[1])*n[0]+(e[2]*f[0]-e[0]*f[2])*n[1]+(e[0]*f[1]-e[1]*f[0])*n[2]>0)k.quad(A,B,C,D);else k.quad(D,C,B,A);
 }
 // flecks over an ellipsoid, thicker on top
-function strew(k,r,c,rx,ry,n,size,colors,mat=LEAVES,o={}){
+export function strew(k,r,c,rx,ry,n,size,colors,mat=LEAVES,o={}){
   for(let i=0;i<n;i++){const a=r()*TAU,u=r()*1.55-0.55,h=Math.min(1,u),q=Math.sqrt(1-h*h),d=[Math.cos(a)*q,h,Math.sin(a)*q],out=1+r()*0.16;
     k.mat(mat,{color:colors[r()*colors.length|0],y:o.wind??0.1,seed:r()});
     const m=[d[0],d[1]+0.7,d[2]],l=Math.hypot(...m);
@@ -29,6 +30,11 @@ function strew(k,r,c,rx,ry,n,size,colors,mat=LEAVES,o={}){
 }
 
 /* ---------- the made things ---------- */
+// a clay pot for a doorstep, 0.45 m high, in the format of the trees' shader (aux.x 0: bark, so it reads as rough clay)
+export function plantPot(){
+  const g=new THREE.LatheGeometry([[0.001,0],[0.15,0],[0.22,0.24],[0.19,0.36],[0.23,0.45],[0.18,0.46],[0.001,0.4]].map(([x,y])=>new THREE.Vector2(x,y)),9),n=g.attributes.position.count;
+  const col=new Float32Array(n*3);for(let i=0;i<n;i++)col.set([0.3,0.115,0.05],i*3);g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('aux',new THREE.BufferAttribute(new Float32Array(n*2),2));return g;
+}
 export function hedge({seed=1,lod=0,w=4,d=0.8,h=1}={}){
   const k=new Kit(),r=rng(seed);
   k.mat(LEAVES,{color:HEDGE,y:0.01,seed:r()});k.box(-w/2,-1.2,-d/2,w/2,h,d/2,lod?{faces:'nswet'}:{bevel:0.12});

@@ -189,7 +189,7 @@ function* emitLot(k,P,i,detail,store){
   const band=(y0,h,out,tint=1,all=true)=>{trim(tint);fb(-out,y0,0,w+out,y0+h,out,'wentb');if(all){k.box(-hw-out,y0,-hd,-hw,y0+h,hd,{faces:'wtbs'});k.box(hw,y0,-hd,hw+out,y0+h,hd,{faces:'etbs'});k.box(-hw-out,y0,hd,hw+out,y0+h,hd+out,{faces:'stbwe'})}};
   if(stair&&!store)outsideStair(stair);
   // the upper floors of some older houses jut out over the street, on the ends of their joists
-  if((style===0||style===1||style===3)&&floors>=3&&H-GT>2&&fract(seed*37.9)<(district===0||district===8?0.55:district===12||district===1?0.25:0.08)){
+  if(!store&&(style===0||style===1||style===3)&&floors>=3&&H-GT>2&&fract(seed*37.9)<(district===0||district===8?0.55:district===12||district===1?0.25:0.08)){
     J=0.45;wood();for(let s=0.12;s<w;s+=0.62){fb(s-0.07,GT-0.2,-J-0.05,s+0.07,GT,0.06,'wentb')}
     wallMat();windows(H);k.wall(hw,-hd-J,-hw,-hd-J,GT,H,0,GT);k.wall(-hw,-hd-J,-hw,-hd,GT,H,0,GT);k.wall(hw,-hd,hw,-hd-J,GT,H,0,GT);k.win(null);
     wood();fb(-0.04,GT-0.02,-J,w+0.04,GT+0.14,0.04,'wentb');
@@ -387,6 +387,7 @@ function* emitLot(k,P,i,detail,store){
     if(detail>1&&chance(0.25)){cloth(pick(CLOTHS),0.02);for(let j=0;j<3;j++){const [X,Z]=F(a+0.25+j*0.14,0.5);k.sphere(X,gr+0.22,Z,0.2,0.3,0.2,{seg:6,rings:4})}}
   }
   function balcony(s0,s1,f,b0,b1){
+    if(store&&f*FLOOR<GT+1)return;   // nothing hangs low over a store's sign
     const yy=f*FLOOR+0.08,out=style===2?0.95:0.8;
     // tall doors onto it, over the window
     for(let b=b0;b<b1;b++){const sc=(b+0.5)*bw,hw2=Math.min(0.62,bw*0.24+0.06);trim();fb(sc-hw2-0.12,yy,0,sc+hw2+0.12,yy+2.72,0.045,'wentb');paint(paintCol);panel(sc-hw2,sc+hw2,yy+0.08,yy+2.6,0.052);

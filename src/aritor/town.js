@@ -4,6 +4,7 @@ import {valueNoise2,mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 import {DISTRICT_SEEDS,PLACES,GATE,APEX} from './map.js';
 import {mapX,mapZ} from './config.js';
+import {nameStores,PLACE_SIGNS} from './signs.js';
 
 export function districtAt(seed,x,z){
   const wx=x+(valueNoise2(x/260,z/260,seed*131+11)-.5)*150,wz=z+(valueNoise2(x/260,z/260,seed*131+12)-.5)*150;let best=1e18,kind='common';
@@ -101,6 +102,7 @@ export function chooseStores({seed,lots,LOT,KIND_NAMES,markets,heightAt,paved,fl
   // and along the main streets
   const main=cand.filter(c=>c.main);
   take(main,'tavern',8,320);take(main,'shop',60,70);
+  nameStores(stores);
   return stores;
 }
 
@@ -213,9 +215,80 @@ export function gateways({seed,roads,prop,post,clearAt}){
       if(was&&k!==was&&run>110&&!done.some(q=>Math.hypot(q[0]-x,q[1]-z)<170)&&Math.hypot(x-APEX.x,z-APEX.z)>120){
         const dx=x-px,dz=z-pz,l=Math.hypot(dx,dz),nx=-dz/l,nz=dx/l,hw=r.hw[i]-.55;
         if(clearAt(x+nx*hw,z+nz*hw,x,z)&&clearAt(x-nx*hw,z-nz*hw,x,z)){
-          prop('gateway',x,z,Math.atan2(dx,dz),{w:hw*2,arch:r.w<=12,district:k});for(const q of [-1,1])post(x+nx*hw*q,z+nz*hw*q,.55,5);done.push([x,z]);run=0}
+          // the face met walking on shows the quarter entered, the other face the one left
+          const name=q=>PLACE_SIGNS['d.'+q]?'d.'+q:null;
+          prop('gateway',x,z,Math.atan2(dx,dz),{w:hw*2,arch:r.w<=12,district:k,name:name(k),back:name(was)});for(const q of [-1,1])post(x+nx*hw*q,z+nz*hw*q,.55,5);done.push([x,z]);run=0}
       }
       was=k;
     }
   }
+}
+
+/* ---------- the written signs, the notice boards and the curiosities ---------- */
+// P.boards [{id,x,y,z,yaw,w,h}]: blank notice boards, (x,y,z) the middle of the panel's face, looking -z turned by yaw.
+// P.curios [{id,kind,x,y,z,yaw}]: things to find, standing at (x,y,z) and fronting -z turned by yaw.
+export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_NAMES,flat,skip}){
+  const hash=new Map(),G=8,key=(i,j)=>i*65536+j;
+  const file=(x,z,r)=>{for(let i=Math.floor((x-r)/G);i<=Math.floor((x+r)/G);i++)for(let j=Math.floor((z-r)/G);j<=Math.floor((z+r)/G);j++){const k=key(i,j);(hash.get(k)||hash.set(k,[]).get(k)).push([x,z,r])}};
+  for(const s of P.solids)file(s.x,s.z,s.r??Math.hypot(s.w,s.d)/2);
+  for(const L of props)for(const p of L)if(p.kind!=='laundry'&&p.kind!=='gateway')file(p.x,p.z,p.kind==='spot'?0.8:p.kind==='stall'||p.kind==='cart'?1.6:0.7);
+  for(const s of P.stores){const [x,z]=toW(s,0,-s.d/2-1.5);file(x,z,2.5)}
+  for(let i=0;i<P.lanterns.length;i+=4)file(P.lanterns[i],P.lanterns[i+2],0.9);
+  const near=(x,z,r)=>{for(let i=Math.floor((x-r)/G);i<=Math.floor((x+r)/G);i++)for(let j=Math.floor((z-r)/G);j<=Math.floor((z+r)/G);j++)for(const [a,b,q] of hash.get(key(i,j))||[])if(Math.hypot(a-x,b-z)<r+q)return true;return false};
+  // clear ground for a disc of radius r, level enough
+  const clear=(x,z,r,road)=>{if(near(x,z,r))return false;const h=heightAt(x,z);
+    for(let i=0;i<9;i++){const a=i*TAU/8,q=i<8?r:0,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(taken(px,pz,road)||Math.abs(heightAt(px,pz)-h)>0.2+r*0.12)return false}
+    return !P.decks.some(d=>Math.hypot(d.x-x,d.z-z)<Math.min(d.w,d.d)/2+r)};
+  // the nearest clear spot to (x,z), spiraling out
+  const site=(x,z,r,{reach=30,road=false}={})=>{for(let q=0;q<=reach;q+=1.5){const n=q?Math.ceil(TAU*q/2):1;for(let i=0;i<n;i++){const a=i/n*TAU,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q;if(clear(px,pz,r,road))return [px,pz]}}return null};
+  const hold=(x,z,r,h=2.4)=>{post(x,z,r,h);file(x,z,r)};
+  // a sign or thing fronting the point it is read from; posts: [local x, local z, radius] colliders
+  const stand=(kind,at,face,r,extra,posts,opt)=>{const s=site(at[0],at[1],r,opt);if(!s)return null;const [x,z]=s,yaw=yawTo(x,z,face[0],face[1]),p=prop(kind,x,z,yaw,extra);if(!p)return null;
+    for(const [a,b,q] of posts){const [px,pz]=toW({x,z,yaw},a,b);post(px,pz,q,2.4)}file(x,z,r);return p};
+  const sign=(key,form,at,face,opt)=>stand('sign',at,face,form==='plate'?0.9:1.9,{key,form},form==='stele'?[[-1.1,0,.45],[0,0,.45],[1.1,0,.45]]:form==='post'?[[-1.6,0,.15],[1.6,0,.15]]:[[0,0,.15]],opt);
+  const place=id=>P.places.find(p=>p.id===id),front=(o,d,side=0)=>[toW(o,side,-d),toW(o,side,-d-12)];
+
+  /* important places */
+  const lib=place('library'),bar=place('barbitseum'),tega=place('tega'),gate=place('gate'),sq=place('square');
+  if(lib)for(const q of [-1,1])sign('library','stele',...front(lib,lib.d/2+21,q*54));
+  if(bar)for(const q of [-1,1])sign('barbitseum','stele',...front(bar,bar.r+7,q*14),{reach:40});
+  if(tega)sign('tega','stele',...front(tega,tega.d/2+5,9));
+  if(gate)sign('westgate','stele',toW(gate,11,gate.d/2+5),toW(gate,11,gate.d/2+30),{reach:40});
+  if(sq)for(const q of [-1,1])sign('square','stele',toW(sq,q*13,-sq.d/2+2.5),toW(sq,q*13,-sq.d));
+  for(const m of P.markets){const k=m.trade==='fish'?'fishmarket':'m.'+(m.trade);for(const q of [-1,1])sign(k,'post',toW(m,q*m.w*0.22,q*(m.d/2-1.6)),toW(m,q*m.w*0.22,q*m.d),{reach:14})}
+  {const fm=P.markets.find(m=>m.trade==='fish');if(fm){sign('harbor','post',[fm.x+34,fm.z+44],[fm.x+60,fm.z],{reach:60});sign('harbor','post',[fm.x+120,fm.z+150],[fm.x+120,fm.z+90],{reach:60})}}
+
+  /* Gado's Thoroughfare: a plate at the corners along the ring */
+  {const R=P.ring.pts,n=R.length/4|0;let last=[1e9,1e9],side=1,got=0;
+    for(let i=2;i<n-2&&got<18;i+=3){const o=i*4,x=R[o],z=R[o+2];if(Math.hypot(x-last[0],z-last[1])<170)continue;
+      const dx=R[o+4]-R[o-4],dz=R[o+6]-R[o-2],l=Math.hypot(dx,dz)||1,nx=-dz/l*side,nz=dx/l*side,px=x+nx*8.4,pz=z+nz*8.4;
+      if(sign('ring','plate',[px,pz],[px-dx/l*8+0,pz-dz/l*8],{reach:4,road:true})){last=[x,z];side=-side;got++}}}
+
+  /* notice boards */
+  const boards=P.boards=[];
+  const board=(at,face,reach=24)=>{if(boards.length>=13)return;const p=stand('board',at,face,1.3,{},[[-0.93,0.05,.13],[0,0.05,.3],[0.93,0.05,.13]],{reach});if(p)boards.push({id:'board'+boards.length,x:p.x,y:p.y+1.45,z:p.z,yaw:p.yaw,w:1.7,h:1.2})};
+  if(gate){board(toW(gate,-12,gate.d/2+7),toW(gate,-12,gate.d/2+30),40)}
+  for(const t of ['food','fish','veg','cloth','books','arms']){const m=P.markets.find(m=>m.trade===t);if(m)board(toW(m,-m.w/2+2,m.d*0.12),[m.x,m.z],18)}
+  for(const g of P.places.filter(p=>p.id==='townmark'&&p.mark==='guardhouse').slice(0,4))board(toW(g,-g.w/2-2.2,-g.d/2+0.5),toW(g,-g.w/2-2.2,-g.d/2-10));
+  if(sq)for(const q of [-1,1])board(toW(sq,q*sq.w*0.3,sq.d/2-3),[sq.x,sq.z]);
+
+  /* curiosities */
+  const curios=P.curios=[];
+  const curio=(id,kind,at,face,r,posts,opt={})=>{const p=stand('curio',at,face,r,{curio:kind},posts,opt);if(p)curios.push({id,kind,x:p.x,y:p.y,z:p.z,yaw:p.yaw});return p};
+  // the gadoscope beside the head of the library steps, looking out over the city
+  if(lib){const [x,z]=toW(lib,58,-lib.d/2-9),[fx,fz]=toW(lib,70,-lib.d/2-40),p=prop('curio',x,z,yawTo(x,z,fx,fz),{curio:'gadoscope'});if(p){hold(x,z,0.8,1.6);curios.push({id:'gadoscope',kind:'gadoscope',x,y:p.y,z,yaw:p.yaw})}}
+  for(const [i,t] of ['books','cloth'].entries()){const m=P.markets.find(m=>m.trade===t);if(m)curio('flipbooks'+i,'flipstall',toW(m,m.w*0.2,m.d*0.2),[m.x,m.z],1.6,[[-0.7,0,.65],[0.7,0,.65]])}
+  if(sq){curio('moondial','moondial',toW(sq,-sq.w*0.16,-sq.d*0.16),[sq.x,sq.z],2,[[0,0,1.25]]);curio('gametable','gametable',toW(sq,sq.w*0.3,sq.d*0.22),[sq.x,sq.z],1.8,[[0,0,.65],[0,-1.05,.3],[0,1.05,.3]]);
+    curio('memorial','memorial',toW(sq,-sq.w*0.3,sq.d/2-4),[sq.x,sq.z],2.8,[[-1.9,.1,.6],[-.65,.1,.65],[.65,.1,.65],[1.9,.1,.6]])}
+  {const f=P.places.filter(p=>p.id==='fountain').sort((a,b)=>Math.hypot(a.x-(sq?.x||0),a.z-(sq?.z||0))-Math.hypot(b.x-(sq?.x||0),b.z-(sq?.z||0)));
+    for(const o of f){if(curio('wishbasin','wishbasin',[o.x-4.4,o.z],[o.x-20,o.z],1.2,[[0,0,.95]],{reach:6}))break}}
+  const mk=P.markets.find(m=>m.trade==='cloth');
+  if(mk)curio('puppets','puppets',toW(mk,-mk.w/2-7,0),[mk.x,mk.z],3.9,[[-1.5,0.2,1.25],[0,0.2,1.3],[1.5,0.2,1.25]],{reach:60});
+  {const m=P.markets.find(m=>m.trade==='secondhand');if(m)curio('washnest','washnest',toW(m,m.w/2+5,0),[m.x,m.z],2.9,[[-2.1,-1.5,.12],[2.1,-1.5,.12],[2.1,1.5,.12],[-2.1,1.5,.12],[1.4,.9,.4]],{reach:60})}
+  {const m=P.markets.find(m=>m.trade==='veg');if(m)curio('halfstatue','halfstatue',toW(m,-m.w/2-6,4),[m.x,m.z],2.4,[[0,0.2,1.0],[1.75,-.5,.4],[-1.8,.4,.5],[1.1,-.8,.45]],{reach:60})}
+  // a loft up on a flat roof by the old market
+  {const m=P.markets.find(m=>m.trade==='veg')||P.markets[0];let best=null,bd=1e9;
+    for(let i=0;i<lots.length/LOT;i++){const o=i*LOT,f=lots[o+11];if(!(f&flat)||(f&skip)||lots[o+6]>3||Math.min(lots[o+3],lots[o+4])<6)continue;const d=Math.hypot(lots[o]-m.x,lots[o+1]-m.z);if(d<bd&&d>25){bd=d;best=o}}
+    if(best!==null){const l={x:lots[best],z:lots[best+1],yaw:lots[best+5]},[x,z]=toW(l,0,-lots[best+4]/2+2),y=lots[best+2]+lots[best+6]*3.3,p=prop('curio',x,z,l.yaw,{curio:'loft',y:y+0.02});
+      if(p)curios.push({id:'loft',kind:'loft',x,y:p.y,z,yaw:p.yaw})}}
 }

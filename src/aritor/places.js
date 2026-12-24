@@ -147,7 +147,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
     const g=yield*place(yield*A.mosaicSteps({lod,r:p.r}),p,0),a=g.attributes.position,lift=[0.05,0.09,0.3][lod];for(let i=0;i<a.count;i++){a.setY(i,a.getY(i)+P.heightAt(a.getX(i),a.getZ(i))+lift);if(i%12000===11999)yield}return g},{d0:170,d1:900,shadow:false});
-  family(places('square'),1,function*(p,lod){return world(A.square({seed:3,lod}),p)},{d0:200,d1:800});
+  family(places('square'),1,function*(p,lod){return world(A.square({seed:3,lod,trees:false}),p)},{d0:200,d1:800});
   // ---- bridges ----
   family(places('bridge'),420,function*(p,lod){
     const low=Math.min(P.heightAt(p.x,p.z),p.y0,p.y1);
@@ -382,11 +382,13 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   const skip=new Set(['well','fountain','spot']);
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
     case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
-    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
-    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':''),()=>A.gateway({w,arch:p.arch,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
+    case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];
+    case 'curio':return ['curio.'+p.curio,()=>A.curio({kind:p.curio,seed:5})];
+    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1,trees:false})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
+    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
     case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
-    case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:s%3!==0})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
+    case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
     case 'flock':return ['flock'+s%3,()=>A.flock({seed:s%3})];case 'figure':return ['figure'+s%3,()=>G.statue({seed:s%3,lod:0})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
     default:return null}};
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));

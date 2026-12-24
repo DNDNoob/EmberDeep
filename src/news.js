@@ -7,6 +7,10 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'Green and growing',body:'The great city on the lake has grown in: real grass on the lawns, leafy trees in the squares, and ferns, flowers and climbing vines in the corners that were bare before.'},
+  {date:'2026-12-24',title:'Read the signs',body:'The great city on the lake now has names over its doors and on its corners, so you can tell one tavern from the next. There are also a few curious things standing about for people who look around.'},
+  {date:'2026-12-24',title:'Everyone is dressed now',body:'In the great city on the lake, children run about the streets, and the guards, priests, scholars and noble folk now look as real as their neighbors. Some have also worked out how to sit down properly.'},
+  {date:'2026-12-24',title:'Something is always happening',body:'Keep walking in the great city on the lake and its streets have small stories of their own. Some are only for watching. Others might like you to join in.'},
   {date:'2026-12-24',title:'The city up close',body:'The great city on the lake rewards a slow walk now. The gardens are in bloom, the squares are busier, every street has more going on, and the lanterns throw a warmer light after dark.'},
   {date:'2026-12-23',title:'Strangers with faces of their own',body:'In a certain great city far from here, the carters, porters, sellers and weavers in the streets now look like real people, each with a face, a build and clothes of their own. Walk up to one and see. The nobles, priests, scholars, guards and children are still getting dressed.'},
   {date:'2026-12-23',title:'Gardens over the bay',body:'The city on the lake has a taller skyline. The streets now climb toward the palace, and there are wide public gardens around it to stroll through, right up to the cliffs over the water.'},

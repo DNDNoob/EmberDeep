@@ -9,6 +9,8 @@ import {storePlan,storeTop,roomId,WALL_T,TRADES} from '../aritor/stores.js';
 import {lotLook} from '../aritor/material.js';
 import {PALETTE} from '../aritor/config.js';
 import {mulberry32} from '../lib/rng.js';
+import {signFace,signRect} from '../aritor/signs.js';
+import {helmet} from './aritor-props.js';
 import {clamp,TAU,lerp} from '../lib/math.js';
 
 const T=WALL_T;
@@ -65,7 +67,7 @@ function ware(B,trade,R,x,y,z,s=1){
     case 'apothecary':if(n<0.75){B.paint(pick([[0.10,0.35,0.22],[0.45,0.28,0.05],[0.08,0.15,0.40],[0.30,0.06,0.30],CREAM]));B.turned(x,y,z,[[0.07*s,0],[0.085*s,0.05*s],[0.085*s,0.16*s],[0.04*s,0.2*s],[0.045*s,0.24*s],[0.001,0.25*s]],7)}
       else B.m(MAT.LEAVES,[0.10,0.14,0.04]).ball(x,y+0.08*s,z,0.11*s,0.09*s,0.1*s,6,3);break;
     case 'jewels':B.cloth(PURPLE).at(x,y,z,0.2*s,0.04*s,0.16*s);if(n<0.5)B.gold().ring(x,y+0.1*s,z,0.05*s,0.012*s,10);else{B.m(MAT.FADDRAS,pick([[0.8,0.05,0.05],[0.05,0.3,0.9],[0.05,0.7,0.2],[0.6,0.1,0.8]]),-0.6).turned(x,y+0.04*s,z,[[0.001,0],[0.055*s,0.06*s],[0.035*s,0.09*s],[0.001,0.095*s]],6)}break;
-    case 'armor':if(n<0.55){B.m(MAT.WIVER,pick([[0.22,0.25,0.30],[0.35,0.30,0.22]])).ball(x,y+0.09*s,z,0.13*s,0.14*s,0.14*s,7,4);B.gold().ball(x,y+0.24*s,z,0.02*s,0.05*s,0.02*s)}
+    case 'armor':if(n<0.55){B.m(MAT.WIVER,PALE);helmet(B.k,x,y,z,s*1.05,{metal:pick([[0.42,0.46,0.54],[0.50,0.42,0.28],[0.24,0.26,0.30]]),crest:pick([RED,BLUE,CREAM])})}
       else{B.paint(pick([RED,BLUE,GREEN])).ball(x,y+0.2*s,z,0.17*s,0.2*s,0.03*s,8,4);B.gold().ball(x,y+0.2*s,z-0.035*s,0.045*s,0.045*s,0.03*s)}break;
     case 'rope':B.cloth(pick([[0.45,0.32,0.13],[0.30,0.20,0.09],[0.55,0.45,0.25]]));for(let i=0;i<3;i++)B.ring(x,y+0.025*s+i*0.045*s,z,(0.14-i*0.01)*s,0.026*s,7,true);break;
     case 'flowers':{B.paint(CLAY).turned(x,y,z,[[0.06*s,0],[0.1*s,0.16*s],[0.085*s,0.16*s]],5);B.m(MAT.LEAVES,[0.06,0.16,0.03]).ball(x,y+0.23*s,z,0.11*s,0.09*s,0.11*s,5,3);
@@ -168,22 +170,24 @@ export function storeGround(k,store){
   }if(k.ni>from&&k.fine)k.fine.push(from,k.ni)}
   // awning over the windows
   if(look.awn&&!tav)for(const [a,b] of windows){
-    const y=Math.min(wh+0.2,f+H-0.45),n=Math.max(3,Math.round((b-a+0.3)/0.32)),q=(b-a+0.3)/n;
+    const y=Math.min(wh+0.03,f+H-0.45),n=Math.max(3,Math.round((b-a+0.3)/0.32)),q=(b-a+0.3)/n;
     for(let j=0;j<n;j++){out.cloth(j&1?CREAM:look.awn,0.9);const x0=a-0.15+j*q,x1=x0+q,A=[x0,y,-hd-0.05],Bq=[x1,y,-hd-0.05],C=[x1,y-0.34,-hd-0.82],D=[x0,y-0.34,-hd-0.82];
       k.quad(Bq,A,D,C);k.quad(A,Bq,C,D);k3(out,D,C,[(x0+x1)/2,y-0.55,-hd-0.83])}
     out.iron();for(const x of [a-0.1,b+0.1])out.rod([[x,y-0.75,-hd-0.02],[x,y-0.35,-hd-0.8]],0.016);
   }
-  // the board over the door with the trade's picture, big enough to know from across the street
-  {const by=dh+0.42,bw=Math.min(1.5,hw*2-0.6),x=clamp(doorX,-hw+bw/2+0.1,hw-bw/2-0.1);
-    out.wood(WOODS[2],0.9).box(x-bw/2,by-0.34,-hd-0.1,x+bw/2,by+0.4,-hd);out.paint(tav?[0.05,0.12,0.09]:[0.75,0.66,0.46],1).box(x-bw/2+0.07,by-0.28,-hd-0.115,x+bw/2-0.07,by+0.34,-hd-0.1);
-    out.paint(paint,1).box(x-bw/2-0.06,by+0.4,-hd-0.14,x+bw/2+0.06,by+0.48,-hd);
-    k.push({x,y:by+0.03,z:-hd-0.14});tradeSign(k,trade,0.72,out);k.pop()}
-  // the hanging sign, seen along the street
-  {const side=doorX>0?-1:1,x=clamp(doorX+side*(doorW/2+0.55),-hw+0.2,hw-0.2),y=f+2.72;
+  // the name over the door, clear above the awnings and under the floor above (signs.js; taverns bring their little picture)
+  const key=s.sign||(tav?'t0':'s.'+trade),aspect=signRect(key).aspect;
+  {const low=f+2.62;let bh=tav?0.56:0.48,bw=bh*aspect;   // it may stand a little over the string course
+    if(bw>hw*2-0.8){bw=hw*2-0.8;bh=bw/aspect}
+    const x=clamp(doorX,-hw+bw/2+0.4,hw-bw/2-0.4),y=low+bh/2;
+    out.wood(WOODS[2],0.9).box(x-bw/2-0.05,low-0.02,-hd-0.14,x+bw/2+0.05,low+bh+0.02,-hd);out.paint(paint,1).box(x-bw/2-0.09,low+bh+0.01,-hd-0.18,x+bw/2+0.09,low+bh+0.06,-hd);
+    signFace(k,key,x,y,-hd-0.152,bw,bh)}
+  // the hanging sign, seen along the street: the picture, out at the end of the front where no awning reaches
+  {const side=doorX>0?-1:1,x=side*(hw-0.17),y=f+2.72;
     out.iron().box(x-0.025,y+0.46,-hd-1.15,x+0.025,y+0.51,-hd);out.rod([[x,y+0.02,-hd-0.02],[x,y+0.46,-hd-0.55]],0.02);
     for(const q of [0.3,0.98])out.rod([[x,y+0.33,-hd-q],[x,y+0.46,-hd-q]],0.012);
-    out.paint(paint,0.95).box(x-0.035,y-0.42,-hd-1.08,x+0.035,y+0.34,-hd-0.2);out.paint(tav?[0.05,0.12,0.09]:[0.75,0.66,0.46],1).box(x-0.045,y-0.35,-hd-1.01,x+0.045,y+0.27,-hd-0.27);
-    for(const d of [1,-1]){k.push({x:x+d*0.055,y:y-0.04,z:-hd-0.64,yaw:-d*Math.PI/2});tradeSign(k,trade,0.6,out);k.pop()}}
+    out.paint(paint,0.95).box(x-0.035,y-0.42,-hd-1.08,x+0.035,y+0.34,-hd-0.2);if(!tav)out.paint([0.75,0.66,0.46],1).box(x-0.045,y-0.35,-hd-1.01,x+0.045,y+0.27,-hd-0.27);
+    for(const d of [1,-1]){k.push({x:x+d*0.055,y:y-0.04,z:-hd-0.64,yaw:-d*Math.PI/2});if(tav)signFace(k,key,0,0,0,0.7,0.7,{pic:true});else tradeSign(k,trade,0.6,out);k.pop()}}
   // lanterns by the door
   for(const q of tav?[-1,1]:[doorX>0?1:-1]){const x=doorX+q*(doorW/2+0.24),y=f+2.05;if(Math.abs(x)>hw-0.14)continue;out.iron().box(x-0.02,y+0.3,-hd-0.3,x+0.02,y+0.34,-hd).box(x-0.13,y+0.2,-hd-0.36,x+0.13,y+0.25,-hd-0.1);
     out.glow().at(x,y-0.1,-hd-0.23,0.18,0.3,0.18);out.iron().at(x,y-0.15,-hd-0.23,0.23,0.05,0.23)}
@@ -270,6 +274,19 @@ export function*storeFurniture(k,store){
       B.paint(CREAM).cyl(x,0.8,z,0.025,0.025,0.12,6);B.glow([1,0.6,0.15]).ball(x,0.95,z,0.018,0.04,0.018,5,3);
     }else if(it.k==='bench'){B.wood(wood).at(x,0.42,z,w,0.07,d);for(const q of [-1,1])B.at(x,0,z+q*(d/2-0.2),w-0.06,0.42,0.08)}
     else if(it.k==='round'){B.wood(top).cyl(x,0.72,z,0.42,0.42,0.06,14);B.wood(wood).cyl(x,0,z,0.09,0.07,0.72,8).cyl(x,0,z,0.26,0.2,0.05,10);tankard(B,x-0.15,0.78,z);tankard(B,x+0.12,0.78,z+0.14)}
+    else if(it.k==='booth'){   // two high-backed settles facing over a table
+      for(const q of [-1,1]){const bz=z+q*(d/2-0.2);B.wood(wood).box(x-w/2,0,bz-0.2,x+w/2,0.44,bz+0.2);B.wood(top).box(x-w/2,0.44,bz-0.22,x+w/2,0.5,bz+0.22);
+        B.wood(wood).box(x-w/2,0.5,bz+q*0.12,x+w/2,1.45,bz+q*0.2);B.wood(WOODS[2]).box(x-w/2-0.03,1.45,bz+q*0.09,x+w/2+0.03,1.54,bz+q*0.23);
+        for(const e of [-w/2,w/2-0.08])B.box(x+e,0,bz-0.2,x+e+0.08,0.78,bz+0.2)}
+      B.wood(top).at(x,0.72,z,w-0.3,0.07,0.6);B.wood(wood).at(x,0,z,0.12,0.72,0.12);
+      tankard(B,x-0.2,0.79,z-0.12);tankard(B,x+0.25,0.79,z+0.1);B.paint(CREAM).cyl(x,0.79,z,0.022,0.022,0.11,6);B.glow([1,0.6,0.15]).ball(x,0.93,z,0.017,0.038,0.017,5,3);
+    }else if(it.k==='screen'){   // a half wall of boards under a lattice, posts to the beams
+      B.wood(wood).box(x-w/2,0,z-0.05,x+w/2,1.15,z+0.05);B.wood(top).box(x-w/2-0.02,1.15,z-0.08,x+w/2+0.02,1.22,z+0.08);
+      for(const e of [-w/2,w/2-0.1])B.wood(WOODS[2]).box(x+e,0,z-0.07,x+e+0.1,H-0.17,z+0.07);B.box(x-w/2,1.86,z-0.04,x+w/2,1.94,z+0.04);
+      B.wood(wood);for(let q=x-w/2+0.1;q<x+w/2-0.5;q+=0.26){B.rod([[q,1.22,z],[q+0.46,1.88,z]],0.014);B.rod([[q+0.46,1.22,z],[q,1.88,z]],0.014)}
+      for(let q=x-w/2+0.3;q<x+w/2-0.2;q+=0.5)if(R()<0.6)ware(B,R()<0.5?'potter':'wine',R,q,1.22,z,0.8);
+    }else if(it.k==='casks'){barrel(B,x-0.2,0,z,0.3,0.86);barrel(B,x+0.36,0,z+0.04,0.24,0.62);barrel(B,x-0.18,0.86,z,0.2,0.46);tankard(B,x+0.3,0.62,z-0.05);
+      B.cloth([0.36,0.27,0.14]).turned(x+0.55,0,z-0.3,[[0.14,0],[0.19,0.14],[0.15,0.34],[0.05,0.42],[0.08,0.47],[0.01,0.45]],7)}
     else if(it.k==='stool'){B.wood(top).cyl(x,0.43,z,0.18,0.18,0.06,10);for(let i=0;i<3;i++){const a=i*TAU/3;B.wood(wood).rod([[x+Math.cos(a)*0.15,0,z+Math.sin(a)*0.15],[x+Math.cos(a)*0.08,0.43,z+Math.sin(a)*0.08]],0.028)}}
     else if(it.k==='stage'){B.wood(WOODS[1],0.8).at(x,0,z,w,it.h,d);B.wood(WOODS[2]).box(x-w/2-0.03,it.h-0.05,z-d/2-0.03,x+w/2+0.03,it.h+0.005,z+d/2+0.03,'wens');
       B.cloth(RED).at(x,it.h,z,w-0.5,0.012,d-0.5);
@@ -299,15 +316,30 @@ export function*storeFurniture(k,store){
     yield;
   }
   B.shade=0.55;
+  // a bunch of herbs hung by the stalks: sprigs spreading downward from the tie, small leaves along each, some in seed
+  function bunch(x,y,z){const leaf=pick([[0.10,0.15,0.035],[0.24,0.19,0.06],[0.15,0.16,0.09]]),head=R()<0.35?pick([[0.30,0.10,0.28],[0.55,0.38,0.06]]):null,len=ra(0.26,0.4);
+    B.cloth([0.45,0.32,0.13]).ring(x,y,z,0.022,0.009,6,true);
+    for(let i=0;i<7;i++){const a=i*TAU/7+R(),w=ra(0.04,0.13),l=len*ra(0.7,1),tip=[x+Math.cos(a)*w,y-l,z+Math.sin(a)*w];B.wood(WOODS[3]).rod([[x,y+0.04,z],[x+Math.cos(a)*w*0.4,y-l*0.45,z+Math.sin(a)*w*0.4],tip],0.004,3);
+      B.m(MAT.LEAVES,leaf);for(let j=2;j<=6;j++){const t=j/6,px=x+(tip[0]-x)*t,py=y+(tip[1]-y)*t,pz=z+(tip[2]-z)*t,b=a+(j&1?1.8:-1.8);k3(B,[px,py+0.02,pz],[px+Math.cos(b)*0.055,py-0.03,pz+Math.sin(b)*0.055],[px,py-0.045,pz])}
+      if(head){B.paint(head).ball(tip[0],tip[1],tip[2],0.018,0.026,0.018,4,3)}}}
   // overhead, by trade
   const cy=H-0.19;
-  if(trade==='apothecary'||trade==='butcher'||trade==='tavern'){const n=trade==='tavern'?10:18;for(let i=0;i<n;i++){const x=ra(-ix+0.5,ix-0.5),z=ra(-iz*0.3,iz-0.4),l=ra(0.25,0.45);B.wood(WOODS[2]).rod([[x,cy,z],[x,cy-l*0.4,z]],0.006,3);
-    if(trade==='butcher'){B.paint([0.30,0.07,0.04]).ball(x,cy-l,z,0.09,0.2,0.08)}else{B.m(MAT.LEAVES,pick([[0.12,0.16,0.04],[0.22,0.17,0.05],[0.16,0.08,0.12]])).turned(x,cy-l-0.18,z,[[0.11,0],[0.06,0.13],[0.012,0.22]],6)}}}
+  if(trade==='apothecary'||trade==='butcher'||trade==='tavern'){const n=trade==='tavern'?12:16;for(let i=0;i<n;i++){const x=ra(-ix+0.5,ix-0.5),z=ra(-iz*0.3,iz-0.4),l=ra(0.22,0.4);B.wood(WOODS[2]).rod([[x,cy,z],[x,cy-l*0.5,z]],0.005,3);
+    if(trade==='butcher'){B.paint([0.30,0.07,0.04]).ball(x,cy-l,z,0.09,0.2,0.08)}
+    else if(trade==='tavern'&&i%4===3){B.paint(pick([[0.62,0.55,0.40],[0.50,0.22,0.05]]));for(let j=0;j<8;j++)B.ball(x+(j&1?0.035:-0.035),cy-l*0.5-j*0.045,z+(j&2?0.025:-0.025),0.04,0.04,0.04,5,3)}
+    else bunch(x,cy-l*0.5,z)}}
   if(trade==='lanterns')for(let z=-iz+1.0;z<iz-1.2;z+=0.75)for(let x=-ix+0.7;x<ix-0.6;x+=0.7){const y=cy-ra(0.3,0.7);B.iron().rod([[x,cy,z],[x,y+0.2,z]],0.005,3);B.glow(R()<0.65?[1,0.16,0.07]:[1,0.45,0.12]).at(x,y,z,0.15,0.2,0.15);B.gold().at(x,y+0.2,z,0.18,0.02,0.18).at(x,y-0.02,z,0.18,0.02,0.18)}
   if(trade==='cloth')for(const [x,c] of [[-ix+1.1,c2],[-ix+1.7,CREAM],[ix-1.4,pick(CLOTHS)]]){B.cloth(c);k.quad([x,cy,-0.2],[x+0.5,cy,-0.2],[x+0.5,1.9,-0.15],[x,1.9,-0.15]);k.quad([x,1.9,-0.15],[x+0.5,1.9,-0.15],[x+0.5,cy,-0.2],[x,cy,-0.2])}
-  if(trade==='armor')for(const q of [-1,1]){const x=q*(ix-0.9),z=-iz+1.0;if(Math.abs(x-doorX)<doorW/2+0.4||tav)continue;B.wood(WOODS[2]).cyl(x,0,z,0.2,0.04,0.1,8).cyl(x,0,z,0.04,0.04,1.3,6);B.m(MAT.WIVER,PALE).turned(x,0.85,z,[[0.17,0],[0.23,0.32],[0.27,0.52],[0.09,0.66]],10);ware(B,'armor',()=>0.3,x,1.48,z,1.1)}
+  if(trade==='armor')for(const q of [-1,1]){const x=q*(ix-0.9),z=-iz+1.0;if(Math.abs(x-doorX)<doorW/2+0.4||tav)continue;B.wood(WOODS[2]).cyl(x,0,z,0.2,0.04,0.1,8).cyl(x,0,z,0.04,0.04,1.3,6);B.m(MAT.WIVER,PALE).turned(x,0.85,z,[[0.17,0],[0.23,0.32],[0.27,0.52],[0.09,0.66]],10);helmet(B.k,x,1.5,z,1.15)}
   if(trade==='flowers')for(let i=0;i<14;i++){const x=(R()<0.5?-1:1)*ra(ix-1.0,ix-0.65),z=ra(-iz+0.5,iz-3);if(Math.hypot(x-doorX,z+iz)>1.4)ware(B,'flowers',R,x,0,z,ra(0.9,1.4))}
   if(trade==='rope')for(let i=0;i<7;i++){const x=ra(-ix+0.6,ix-0.6);B.cloth([0.45,0.32,0.13]);for(let j=0;j<3;j++)B.ring(x,cy-0.3-j*0.03,iz-0.55,0.2,0.022,10)}
+  if(tav){   // cloth on the walls, a shelf of mugs, pegs with cloaks, a rack of antlers over the second door
+    for(const q of [-1,1])for(let z=-iz+1.2;z<iz-3.2;z+=2.9){const X=q*(ix-0.05),kind=R()*3|0;B.shade=sh(z);
+      if(q===P.sx&&items.some(o=>o.k==='hearth'&&Math.abs(o.z-z)<2))continue;
+      if(kind===0){B.wood(WOODS[2]).box(X-0.05,2.32,z-0.62,X+0.05,2.4,z+0.62);const c=pick(CLOTHS);B.cloth(c).box(X-0.02,1.62,z-0.52,X+0.02,2.34,z+0.52);B.cloth(GOLD).box(X-0.028,1.72,z-0.52,X+0.028,1.8,z+0.52);B.cloth(CREAM).box(X-0.028,2.14,z-0.52,X+0.028,2.2,z+0.52)}
+      else if(kind===1){B.wood(wood).box(X-q*0.2,1.72,z-0.6,X,1.77,z+0.6);for(let j=0;j<5;j++){if(R()<0.6)tankard(B,X-q*0.1,1.77,z-0.48+j*0.24);else ware(B,'potter',R,X-q*0.1,1.77,z-0.48+j*0.24,0.8)}}
+      else{B.wood(wood).box(X-q*0.05,1.72,z-0.45,X,1.82,z+0.45);for(const e of [-0.28,0.28])if(R()<0.8){B.cloth(pick([[0.10,0.13,0.20],[0.22,0.12,0.06],[0.09,0.14,0.08]])).turned(X-q*0.13,0.9,z+e,[[0.16,0],[0.12,0.45],[0.09,0.72],[0.03,0.86]],7)}}}
+  }
   // a rug on the way in
   {const rz=tav?-iz+1.3:-iz+1.4,w=Math.min(1.5,doorW),c=pick([RED,BLUE,PURPLE,GREEN]);B.shade=0.75;B.cloth(c).at(tav?0:doorX*0.6,0.004,rz,w,0.012,1.7);B.cloth(GOLD).at(tav?0:doorX*0.6,0.006,rz,w-0.24,0.012,1.46);B.cloth(c).at(tav?0:doorX*0.6,0.008,rz,w-0.38,0.012,1.32)}
   // sacks and crates in a corner
@@ -318,7 +350,7 @@ export function*storeFurniture(k,store){
 }
 
 /* ---------- the asset catalog ---------- */
-const sample=(trade,kind='shop')=>({kind,trade,x:0,z:0,y:0,floorY:0.2,yaw:0,w:kind==='tavern'?10:8.5,d:9.5,floors:3,style:0,seed:0.37,district:0,chunk:0,lot:0});
+const sample=(trade,kind='shop')=>({kind,trade,sign:kind==='tavern'?'t0':'s.'+trade,x:0,z:0,y:0,floorY:0.2,yaw:0,w:kind==='tavern'?10:8.5,d:9.5,floors:3,style:0,seed:0.37,district:0,chunk:0,lot:0});
 export function storeModel({trade='baker',kind='shop'}={}){
   const k=new Kit(),s=sample(trade,kind);storeGround(k,s);for(const it=storeFurniture(k,s);!it.next().done;);return catalogMesh(k.build());
 }

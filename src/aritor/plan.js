@@ -848,6 +848,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const L=layoutStores(P.stores,{heightAt});
     P.solids.push(...L.solids);P.decks.push(...L.decks);
     for(const q of L.spots){const c=chunkAt(q.x,q.z);if(c>=0)props[c].push(q)}
+    // written signs, notice boards and the curiosities, each on free ground with its collider
+    const wet=(x,z,mask)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!built[o]||!!(occ[o]&mask)};
+    T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
   }
 
   /* --- farm islands and boat loops --- */

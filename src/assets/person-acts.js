@@ -9,12 +9,33 @@
 // In pose(t,A): arm(side,raise,elbow,out,in) (side 1 left, -1 right; radians, forward and bent are positive), lean(forward,twist),
 // head(down,turn,tilt), leg(side,hip,knee,out), sit(seat) on a seat that high, kneel(), knees(bend).
 import * as THREE from 'three';
-import {smoothstep as ss,clamp} from '../lib/math.js';
+import {smoothstep as ss,clamp,TAU} from '../lib/math.js';
 import {sway} from '../lib/anim.js';
 
 const sat=(t,k,a=0,b=1)=>ss(a,b,Math.sin(t*k));
 export const PERSON_ACTS={
+  // children's play (and anyone's). run and skip: one turn is two steps
+  run:{span:0.7,n:16,pose(t,A){const p=t/0.7*TAU;A.lean(0.24);A.head(-0.14,0,0);A.hop(Math.abs(Math.sin(p))*0.06-0.03);
+    for(const s of [1,-1]){const u=Math.sin(p)*s;A.leg(s,0.15+u*0.75,0.35+Math.max(0,Math.cos(p)*s)*1.25);A.arm(s,-u*0.85,1.5,0.1)}}},
+  skip:{span:1,n:20,pose(t,A){const p=t*TAU,hop=Math.abs(Math.sin(p));A.hop(hop*0.14-0.02);A.head(-0.08,0,Math.sin(p)*0.08);
+    for(const s of [1,-1]){const u=Math.sin(p)*s;A.leg(s,Math.max(-0.2,u)*0.9,Math.max(0,u)*1.5+0.1);A.arm(s,-u*0.6,0.55,0.25)}}},
+  kick:{span:1.4,n:20,pose(t,A){const u=(t/1.4)%1,back=ss(0,0.35,u)*(1-ss(0.35,0.5,u)),out=ss(0.38,0.5,u)*(1-ss(0.65,0.95,u));
+    A.leg(-1,-back*0.7+out*1.15,back*1.2+out*0.15);A.lean(0.08+back*0.1-out*0.16);A.arm(1,out*0.9+0.1,0.5,0.45);A.arm(-1,back*0.7-out*0.4,0.4,0.4);A.head(0.18,0,0)}},
+  throw:{span:1.6,n:20,pose(t,A){const u=(t/1.6)%1,back=ss(0,0.45,u)*(1-ss(0.45,0.6,u)),go=ss(0.48,0.6,u)*(1-ss(0.75,1,u));
+    A.arm(-1,-back*0.9+go*1.7+0.15,1.0+back*0.9-go*0.7,0.5*back+0.12);A.arm(1,back*1.2+0.1,0.6,0.15);A.lean(go*0.24-back*0.14,go*0.35-back*0.4);A.leg(1,go*0.35+back*0.1,go*0.25)}},
+  catch:{span:2,n:16,pose(t,A){const u=(t/2)%1,in_=ss(0.45,0.6,u)*(1-ss(0.8,1,u));for(const s of [1,-1])A.arm(s,1.25-in_*0.65,0.55+in_*1.1,0.1,-0.28);A.knees(0.12+in_*0.15);A.head(-0.16+in_*0.4,0,0)}},
+  cheer:{span:1.2,n:16,pose(t,A){const p=t/1.2*TAU,u=Math.abs(Math.sin(p));A.hop(u*0.11);for(const s of [1,-1])A.arm(s,2.55+Math.sin(p*2+s)*0.25,0.55+u*0.3,0.32);A.head(-0.2,0,0);for(const s of [1,-1])A.leg(s,0,u*0.3)}},
+  sulk:{span:6,n:12,pose(t,A){A.lean(0.14);A.head(0.5,sway(t,0.1,1.05),0);for(const s of [1,-1])A.arm(s,0.42,1.75,0.02,-1.15);A.leg(-1,0.12+sat(t,TAU/6*2,0.6,0.9)*0.2,0.25)}},
+  point:{span:4,n:12,pose(t,A){A.arm(-1,1.45+sway(t,0.05,TAU/4*2),0.24,0.06,0.05);A.arm(1,0.05,0.35,0.08);A.head(-0.04,0,0);A.lean(0.04,0.12)}},
+  crouch:{span:4,n:12,pose(t,A){A.knees(1.15);A.lean(0.42);A.head(-0.05,sway(t,0.3,TAU/4),0);for(const s of [1,-1])A.arm(s,0.55,0.75,0.08,-0.2)}},
   // carried: these go with walking as well as standing
+  crate:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.3,1.45,0.14,-0.06);A.lean(-0.04)}},
+  tray:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.1,1.5,0.1,0.06)}},
+  jar:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.25,2.0,0.5,-0.35);A.lean(0.05)}},
+  book:{span:8,n:16,carry:true,pose(t,A){A.arm(1,0.22,1.55,0.08,-0.55)}},
+  lantern:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.4,0.9,0.16)}},
+  spear:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.16,1.15,0.2,0.06)}},
+  halberd:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,0.16,1.15,0.2,0.06)}},
   basket:{span:8,n:16,carry:true,pose(t,A){A.arm(1,0.12,1.45,0.14)}},
   sack:{span:8,n:16,carry:true,pose(t,A){A.arm(-1,1.0,2.05,0.42,-0.25);A.lean(0.1)}},
   bread:{span:8,n:16,carry:true,pose(t,A){for(const s of [1,-1])A.arm(s,0.22,1.4,0.04,-0.35)}},
@@ -50,8 +71,9 @@ export function createActor(rig,hips,skirt=false){
   // the legs' own lengths, so feet come to the ground however a body is built
   const hip=rig.at('thigh_l'),knee=rig.at('calf_l'),ankle=rig.at('foot_l'),ok=hip&&knee&&ankle;
   const H=ok?hip.y:0.9,T=ok?hip.distanceTo(knee):0.42,S=ok?knee.distanceTo(ankle):0.42,a=ok?ankle.y:0.08;
-  const names=n=>({thigh:'thigh_'+n,calf:'calf_'+n,foot:'foot_'+n,upper:'upperarm_'+n,lower:'lowerarm_'+n}),L=names('l'),R=names('r');   // named once, not every frame
-  const leg=(s,up,bend,out=0)=>{const n=s>0?L:R;set(n.thigh,-up,out*s,0,'YXZ');set(n.calf,bend);set(n.foot,up-bend)};
+  const names=n=>({thigh:'thigh_'+n,calf:'calf_'+n,foot:'foot_'+n,upper:'upperarm_'+n,lower:'lowerarm_'+n,hang:'skirtP_'+n,shin:'skirtPK_'+n,shin2:'skirtTK_'+n}),L=names('l'),R=names('r');
+  const bends=!!rig.J.skirtP_l;if(bends)skirt=false;   // a skirt with bones of its own sits like anyone (aritor-bodies.js)   // named once, not every frame
+  const leg=(s,up,bend,out=0)=>{const n=s>0?L:R;set(n.thigh,-up,out*s,0,'YXZ');set(n.calf,bend);set(n.foot,up-bend);if(bends){set(n.hang,-up,out*s,0,'YXZ');set(n.shin,bend);set(n.shin2,bend)}};
   const sink=m=>{hips.position.y+=(hips.userData.y0-m-hips.position.y)*w};
   const A={
     arm(s,raise,elbow,out=0,into=0){const n=s>0?L:R;set(n.upper,-raise,0,out*s);set(n.lower,-(elbow-0.22),0,into*s)},
@@ -68,5 +90,6 @@ export function createActor(rig,hips,skirt=false){
     },
     kneel(){if(skirt)return sink(H-0.45);leg(1,1.45,1.45,0.14);leg(-1,0.08,1.66);sink(H-(T+0.09))},
   };
+  A.hop=h=>{hips.position.y+=h*w};
   return (name,t,weight=1)=>{const act=PERSON_ACTS[name];if(!act||weight<=0)return;w=Math.min(1,weight);act.pose(t,A)};
 }

@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import {Kit,MAT} from './aritor-kit.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
+import {signFace} from '../aritor/signs.js';
+import {strew} from './aritor-gardens.js';
 
 const {PLASTER,STONE,MARBLE,TILE,TIMBER,GADINIUM,CLOTH,GLASS,FADDRAS,WATER,LEAVES,LEAD,ROCK,WIVER,PAINT}=MAT;
 const rng=seed=>mulberry32((seed|0)*9973+17);
@@ -263,7 +265,7 @@ export function flock({seed=1,lod=0,n=7}={}){
     k.pop()}
   return k.build();
 }
-export function square({seed=1,lod=0}={}){
+export function square({seed=1,lod=0,trees=true}={}){
   const k=kit(),r=rng(seed);k.add(statue({seed,lod}));
   if(lod>1)return k.build();
   // four lamp standards, stone planters with trimmed trees, and marble benches round the statue
@@ -271,16 +273,18 @@ export function square({seed=1,lod=0}={}){
     k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.box(x-0.45,0,z-0.45,x+0.45,0.7,z+0.45,{bevel:0.06});k.column({x,y:0.7,z,h:3.6,r:0.2,order:'tuscan',seg:lod?8:14});
     lamp(k,x,4.75,z,{lod,seed:r()});k.mat(PAINT,{color:IRON});k.box(x-0.02,4.3,z-0.02,x+0.02,4.6,z+0.02)}
   for(let i=0;i<8;i++){const a=TAU*i/8,x=Math.cos(a)*14,z=Math.sin(a)*14;
-    if(i&1){k.push({x,z,yaw:-a-Math.PI/2});k.add(bench({seed:seed+i,lod,marble:true}));k.pop()}else{k.push({x,z});k.add(planter({seed:seed+i,lod}));k.pop()}}
+    if(i&1){k.push({x,z,yaw:-a-Math.PI/2});k.add(bench({seed:seed+i,lod,marble:true}));k.pop()}else{k.push({x,z});k.add(planter({seed:seed+i,lod,tree:trees}));k.pop()}}
   return k.build();
 }
+const CROWN=[[0.055,0.125,0.028],[0.085,0.16,0.035],[0.035,0.09,0.025]];
 export function planter({seed=1,lod=0,tree=true}={}){
   const k=kit(),r=rng(seed);
   k.mat(STONE,{color:[0.48,0.41,0.31],seed:r()});k.box(-0.85,0,-0.85,0.85,0.5,0.85,{bevel:0.06});
   k.mat(MARBLE,{color:[0.68,0.63,0.54]});for(const s of [-1,1]){k.box(-0.95,0.5,s*0.78-0.12,0.95,0.62,s*0.78+0.12);k.box(s*0.78-0.12,0.5,-0.66,s*0.78+0.12,0.62,0.66)}
   k.mat(PAINT,{color:[0.07,0.045,0.025]});k.quad([-0.7,0.56,0.7],[0.7,0.56,0.7],[0.7,0.56,-0.7],[-0.7,0.56,-0.7]);
   if(tree){k.mat(TIMBER,{color:DARKWOOD});k.tube([[0,0.5,0],[0.04,1.2,0.02],[0,1.8,0]],0.07,{seg:5});
-    for(const [y,s] of [[2.25,0.75],[2.85,0.55],[3.3,0.32]]){k.mat(LEAVES,{color:[0.055,0.125,0.028],y:0.04,seed:r()});k.sphere(0,y,0,s,s*0.7,s,{seg:lod?7:14,rings:lod?5:9,noise:rockNoise(y*7+seed,0.28)})}}
+    // (in the city the trees are trees.js's, planted into the bare soil: tree false)
+    for(const [y,s] of [[2.25,0.75],[2.85,0.55],[3.3,0.32]])strew(k,r,[0,y,0],s,s*0.7,lod?60:220,lod?0.16:0.09,CROWN,LEAVES,{wind:0.04})}
   if(!lod)for(let i=0;i<16;i++){const a=r()*TAU,q=0.3+r()*0.34;k.mat(LEAVES,{color:[0.08,0.18,0.03],seed:r()});k.sphere(Math.cos(a)*q,0.62,Math.sin(a)*q,0.14,0.11,0.14,{seg:6,rings:4});
     k.mat(PAINT,{color:r()<0.5?[0.6,0.05,0.04]:[0.7,0.45,0.6]});k.sphere(Math.cos(a)*q,0.74,Math.sin(a)*q,0.035,0.035,0.035,{seg:4,rings:3})}
   return k.build();
@@ -294,7 +298,7 @@ export function gardenWall({seed=1,lod=0,w=6,h=1.9,both=false}={}){
   for(let i=0;i<(lod?3:7);i++){const x=-w/2+w*(i+r())/(lod?3:7),pts=[[x,0,-0.25]];for(let j=1;j<6;j++)pts.push([clamp(pts[j-1][0]+(r()-0.5)*0.8,-w/2,w/2),j*h*0.216,-0.25-r()*0.03]);
     pts.push([pts[5][0],h+0.16,0]);k.mat(TIMBER,{color:[0.12,0.08,0.05]});if(!lod)k.tube(pts,t=>0.045*(1-t)+0.012,{seg:both?3:4});
     for(let j=1;j<pts.length;j++)for(let q=0;q<(lod?1:both?2:4);q++){k.mat(LEAVES,{color:[0.05,0.12+r()*0.05,0.03],y:0.02,seed:r()});
-      k.sphere(pts[j][0]+(r()-0.5)*0.5,pts[j][1]+(r()-0.5)*0.35,pts[j][2]-0.04,0.17+r()*0.14,0.13+r()*0.1,0.08+r()*0.05,{seg:both?4:6,rings:both?3:4,noise:rockNoise(j+q,0.5)})}}
+      strew(k,r,[pts[j][0]+(r()-0.5)*0.5,pts[j][1]+(r()-0.5)*0.35,pts[j][2]-0.04],0.2+r()*0.1,0.16+r()*0.08,lod?6:both?9:16,lod?0.14:0.085,CROWN,LEAVES,{wind:0.02})}}
     k.pop()}
   return k.build();
 }
@@ -354,7 +358,7 @@ function wares(k,trade,top,r,lod){
     for(let i=0;i<5;i++)jar(k,0.5+(i%3)*0.3,top,-0.45+(i>2?0.34:0),0.36+r()*0.14,[[0.10,0.015,0.03],[0.02,0.07,0.04],[0.35,0.20,0.05]][i%3],r,lod)}
   else if(trade==='arms'){for(let i=0;i<5;i++){const x=-1+i*0.42;k.mat(PAINT,{color:[0.30,0.31,0.34]});k.box(x-0.035,top+0.01,-0.66,x+0.035,top+0.05,0.0);k.mat(GADINIUM,{color:HEM});k.box(x-0.12,top+0.01,0,x+0.12,top+0.06,0.05);k.mat(TIMBER,{color:DARKWOOD});k.box(x-0.03,top+0.01,0.05,x+0.03,top+0.05,0.24)}
     for(const [x,c] of [[-0.8,KOSH[0]],[0,KOSH[1]],[0.8,KOSH[0]]]){k.mat(PAINT,{color:c});k.sphere(x,0.5,-0.82,0.3,0.34,0.05,{seg:10,rings:6});k.mat(GADINIUM,{color:HEM});k.sphere(x,0.5,-0.87,0.08,0.09,0.04,{seg:8,rings:5})}
-    for(const x of [-0.55,0.55]){k.mat(PAINT,{color:[0.30,0.31,0.34]});k.sphere(x,top+0.3,0.1,0.17,0.2,0.17,{seg:9,rings:6})}}
+    for(const x of [-0.55,0.55])helmet(k,x,top,0.1,1.15)}
   else if(trade==='tools'){for(let i=0;i<7;i++)jar(k,-1.05+i*0.35,top,i&1?-0.05:-0.45,0.22+r()*0.2,[[0.36,0.13,0.05],[0.25,0.09,0.04],[0.45,0.26,0.12]][i%3],r,lod);
     for(let i=0;i<6;i++){const x=-1+i*0.4;k.mat(PAINT,{color:IRON});k.tube([[x,2.4,0.58],[x,2.02-r()*0.2,0.58]],0.012,{seg:4});if(i&1)k.sphere(x,1.9,0.58,0.16,0.13,0.16,{seg:9,rings:6});else k.box(x-0.09,1.82,0.55,x+0.09,1.95,0.61)}}
   else if(trade==='rope'){for(let i=0;i<4;i++)coil(k,-0.9+i*0.6,top,-0.28,0.2+r()*0.05,3+(r()*3|0),r);for(let i=0;i<3;i++){k.mat(CLOTH,{color:[0.55,0.48,0.32],seed:r()});k.tube([[-0.7+i*0.7,top+0.1,0.05],[-0.2+i*0.7,top+0.1,0.1]],0.09,{seg:7})}}
@@ -651,19 +655,19 @@ export function trystDial({lod=0,turn=[0.4,2.3,4.4]}={}){
 
 /* ---------- what stands about a town: behind the stalls, and the landmarks of the quarters ---------- */
 const STONEC=[0.42,0.36,0.27],DEEPRED=[0.30,0.022,0.018],GRAY=[0.30,0.30,0.31],SOOT=[0.13,0.11,0.10];
-export function townmark({mark='sacks',seed=1,lod=0}={}){
+export function townmark({mark='sacks',seed=1,lod=0,trees=true}={}){
   const k=kit(),r=rng(seed),pick=A=>A[r()*A.length|0];
   const wood=(c=WOOD)=>k.mat(TIMBER,{color:c,seed:r()}),stone=(c=STONEC)=>k.mat(STONE,{color:c,seed:r()}),cloth=c=>k.mat(CLOTH,{color:c,seed:r()}),iron=()=>k.mat(PAINT,{color:IRON});
   const post=(x,z,h,t=0.09,y=0)=>k.box(x-t,y,z-t,x+t,y+h,z+t),put=(x,y,z,yaw,g)=>{k.push({x,y,z,yaw});k.add(g);k.pop()};
   const roof=(w,d,y,h,c=[0.36,0.10,0.045])=>{k.mat(TILE,{color:c,seed:r()});k.hip(-w/2,-d/2,w/2,d/2,y,h,{over:0.45,ridge:false})};
-  const tree=(y,R,H)=>{wood(DARKWOOD);k.tube([[0,y,0],[0.12,y+H*0.45,0.05],[-0.05,y+H,0]],t=>0.3-t*0.15,{seg:7});for(let i=0;i<(lod?3:8);i++){const a=i*2.4;k.mat(LEAVES,{color:[0.05+r()*0.03,0.13+r()*0.04,0.025],y:0.03,seed:r()});k.sphere(Math.cos(a)*R*0.55*(i?1:0),y+H+0.4+r()*0.9,Math.sin(a)*R*0.55*(i?1:0),R*0.62,R*0.46,R*0.62,{seg:9,rings:6,noise:rockNoise(i+seed,0.3),wind:0.03})}};
+  const tree=(y,R,H)=>{wood(DARKWOOD);k.tube([[0,y,0],[0.12,y+H*0.45,0.05],[-0.05,y+H,0]],t=>0.3-t*0.15,{seg:7});for(let i=0;i<(lod?3:8);i++){const a=i*2.4;strew(k,r,[Math.cos(a)*R*0.55*(i?1:0),y+H+0.4+r()*0.9,Math.sin(a)*R*0.55*(i?1:0)],R*0.62,R*0.46,lod?60:200,lod?0.24:0.14,CROWN,LEAVES,{wind:0.03})}};
   if(mark==='sacks'){for(const [x,z,q] of [[0,0,0.28],[0.48,0.08,0.24],[0.2,0.4,0.22],[-0.42,0.2,0.2]])sack(k,x,0,z,q,r,lod)}
   else if(mark==='crate'){put(0,0,0,0.1,crate({seed,lod}));put(0.66,0,0.2,-0.3,crate({seed:seed+1,lod}));put(0.2,0.62,0.05,0.4,crate({seed:seed+2,lod}))}
   else if(mark==='amphorae'){for(let i=0;i<5;i++)jar(k,-0.5+(i%3)*0.45,0,(i>2?0.4:0),0.7+r()*0.3,[0.40,0.16,0.07],r,lod)}
   else if(mark==='dyevat'){const c=pick([[0.45,0.02,0.2],[0.02,0.24,0.3],[0.6,0.4,0.03],[0.04,0.06,0.36]]);wood();k.lathe([[0.55,0],[0.64,0.65]],12);k.mat(PAINT,{color:c});k.disc(0,0.58,0,0.62,12);iron();k.tube(ring(0.63,0.5,14),0.025,{seg:4,caps:false});wood();k.tube([[0.2,0.4,0.1],[0.75,1.35,0.3]],0.03,{seg:5});cloth(c);k.sheet([[[-0.3,0.9,-0.62],[0.3,0.9,-0.62]],[[-0.32,0.15,-0.72],[0.28,0.12,-0.72]]])}
   else if(mark==='bookpile'){for(let i=0;i<(lod?8:20);i++){const x=(i%3)*0.34-0.34,y=(i/3|0)*0.09;k.mat(PAINT,{color:pick([[0.2,0.03,0.02],[0.03,0.12,0.06],[0.04,0.06,0.22],[0.3,0.18,0.06]]),seed:r()});k.box(x-0.14,y,-0.11,x+0.13,y+0.085,0.11+r()*0.05)}}
   else if(mark==='weaponrack'){wood();for(const x of [-0.8,0.8])post(x,0,1.5,0.05);for(const y of [0.5,1.35])k.box(-0.85,y,-0.04,0.85,y+0.07,0.04);for(let i=0;i<6;i++){const x=-0.65+i*0.26;wood(DARKWOOD);k.tube([[x,0,-0.14],[x,2.0,0]],0.022,{seg:5});k.mat(PAINT,{color:[0.3,0.31,0.34]});if(i&1)k.cyl(x,2.0,0,0.05,0.001,0.28,6);else k.box(x-0.02,1.85,-0.02,x+0.2,2.08,0.02)}}
-  else if(mark==='armorstand'){wood(DARKWOOD);post(0,0,1.2,0.05);k.box(-0.4,1.3,-0.04,0.4,1.37,0.04);k.mat(PAINT,{color:[0.28,0.29,0.32]});k.lathe([[0.2,0.75],[0.26,1.05],[0.3,1.3],[0.14,1.45]],10);k.sphere(0,1.68,0,0.17,0.2,0.18,{seg:10,rings:7});k.mat(PAINT,{color:DEEPRED});k.sphere(0,1.9,0,0.05,0.12,0.16,{seg:8,rings:5})}
+  else if(mark==='armorstand'){wood(DARKWOOD);post(0,0,1.2,0.05);k.box(-0.4,1.3,-0.04,0.4,1.37,0.04);k.mat(PAINT,{color:[0.28,0.29,0.32]});k.lathe([[0.2,0.75],[0.26,1.05],[0.3,1.3],[0.14,1.45]],10);helmet(k,0,1.45,0,1.3,{crest:DEEPRED})}
   else if(mark==='anvil'){wood(DARKWOOD);k.cyl(0,0,0,0.26,0.22,0.45,9);iron();k.box(-0.1,0.45,-0.12,0.1,0.62,0.12);k.box(-0.3,0.62,-0.13,0.26,0.76,0.13);k.tri([0.26,0.76,-0.13],[0.26,0.76,0.13],[0.55,0.72,0]);k.tri([0.26,0.62,0.13],[0.26,0.62,-0.13],[0.55,0.72,0])}
   else if(mark==='coil'){coil(k,0,0,0,0.42,6,r);coil(k,0.8,0,0.25,0.3,4,r)}
   else if(mark==='junk'){for(let i=0;i<(lod?8:18);i++){const x=r()*1.5-0.75,z=r()*1.0-0.5,y=Math.max(0,0.5-Math.abs(x)*0.6-Math.abs(z)*0.4)*r();
@@ -673,8 +677,8 @@ export function townmark({mark='sacks',seed=1,lod=0}={}){
   else if(mark==='shrine'){stone([0.55,0.5,0.4]);k.box(-0.45,0,-0.14,0.45,0.85,0.14);k.mat(PAINT,{color:[0.05,0.09,0.22]});k.box(-0.3,0.9,0.02,0.3,1.65,0.1);stone([0.55,0.5,0.4]);for(const s of [-0.36,0.3])k.box(s,0.85,-0.08,s+0.06,1.7,0.1);k.mat(TILE,{color:[0.36,0.1,0.045]});k.gable(-0.45,-0.2,0.45,0.14,1.7,0.3,{over:0.08});
     k.mat(GADINIUM,{color:HEM});k.sphere(0,1.28,-0.02,0.17,0.17,0.035,{seg:12,rings:6});k.mat(FADDRAS,{y:0.08,color:[1,0.16,0.07]});k.box(-0.3,0.85,-0.12,-0.22,0.95,-0.04);bunch(k,0.24,0.85,-0.04,r,1)}
   else if(mark==='ruin'){stone([0.34,0.29,0.22]);for(let i=0;i<9;i++){const x=-2+i*0.45;k.box(x,0,-0.25,x+0.44,0.3+r()*(i<3?2.2:0.9),0.2)}for(let i=0;i<5;i++)k.box(-2.1,0,0.2+i*0.4,-1.65,0.2+r()*1.4,0.58+i*0.4);
-    for(let i=0;i<(lod?6:14);i++){k.mat(ROCK,{color:[0.3,0.26,0.2],seed:r()});k.sphere(r()*3-1.5,0.05,0.4+r()*1.4,0.2+r()*0.25,0.16,0.2+r()*0.2,{seg:6,rings:4})}for(let i=0;i<6;i++){k.mat(LEAVES,{color:[0.06,0.13,0.025],y:0.02,seed:r()});k.sphere(r()*3.6-1.8,0.25,r()*1.6-0.2,0.4,0.3,0.4,{seg:7,rings:5,noise:rockNoise(i,0.4)})}}
-  else if(mark==='marketree'){stone([0.5,0.45,0.35]);k.lathe([[1.5,0],[1.5,0.45],[1.25,0.45]],14);k.mat(PAINT,{color:[0.12,0.07,0.04]});k.disc(0,0.4,0,1.25,14);tree(0.4,2.4,3.2)}
+    for(let i=0;i<(lod?6:14);i++){k.mat(ROCK,{color:[0.3,0.26,0.2],seed:r()});k.sphere(r()*3-1.5,0.05,0.4+r()*1.4,0.2+r()*0.25,0.16,0.2+r()*0.2,{seg:6,rings:4})}if(trees)for(let i=0;i<6;i++)strew(k,r,[r()*3.6-1.8,0.25,r()*1.6-0.2],0.4,0.3,lod?20:60,0.11,CROWN)}
+  else if(mark==='marketree'){stone([0.5,0.45,0.35]);k.lathe([[1.5,0],[1.5,0.45],[1.25,0.45]],14);k.mat(PAINT,{color:[0.12,0.07,0.04]});k.disc(0,0.4,0,1.25,14);if(trees)tree(0.4,2.4,3.2)}
   else if(mark==='bellpost'){stone();k.cyl(0,0,0,1.1,0.95,0.4,10);wood(DARKWOOD);for(const x of [-0.8,0.8])post(x,0,3.6,0.12,0.4);k.box(-1.1,3.7,-0.14,1.1,3.96,0.14);k.mat(TILE,{color:[0.36,0.1,0.045]});k.gable(-1.15,-0.5,1.15,0.5,3.96,0.55,{over:0.15});k.mat(GADINIUM,{color:HEM});k.lathe([[0.5,2.7],[0.4,2.8],[0.32,3.2],[0.2,3.45],[0.01,3.5]],14);iron();k.tube([[0,3.5,0],[0,3.75,0]],0.04,{seg:5});cloth(KOSH[2]);k.tube([[0,2.7,0],[0.05,1.3,0]],0.02,{seg:4})}
   else if(mark==='dyeracks'){wood();for(const z of [-1.6,0.6]){for(const x of [-3.6,0,3.6])post(x,z,3.4,0.07);k.tube([[-3.7,3.3,z],[3.7,3.3,z]],0.05,{seg:5});for(let i=0;i<9;i++){const x=-3.3+i*0.78;if(Math.abs(x)<0.2)continue;cloth(pick([[0.55,0.03,0.22],[0.02,0.28,0.3],[0.66,0.45,0.04],[0.05,0.09,0.42],[0.5,0.04,0.03],[0.2,0.05,0.35]]));const q=r()*0.7;k.sheet([0,1,2,3].map(j=>[0,1].map(u=>[x+u*0.68-0.02*j,3.3-j*(0.75+q*0.2),z+Math.sin(j*2+u)*0.05])),{wind:(u,v)=>v*0.09})}}
     for(const x of [-2,1.6])put(x,0,2.1,0,townmark({mark:'dyevat',seed:seed+x*3|0,lod}))}
@@ -706,13 +710,14 @@ export function guardhouse({seed=1,lod=0}={}){
   for(let x=-3.5;x<3.3;x+=1.15)for(const z of [-1.5,2.65])k.box(x,6.45,z,x+0.6,7.05,z+0.28);for(let z=-0.4;z<2.3;z+=1.15)for(const x of [-3.55,3.27])k.box(x,6.45,z,x+0.28,7.05,z+0.6);
   k.mat(STONE,{color:GRAY});k.box(-1.0,0.5,-1.45,-0.7,3.0,-1.3);k.box(0.7,0.5,-1.45,1.0,3.0,-1.3);k.box(-1.15,2.9,-1.5,1.15,3.3,-1.3);k.mat(TIMBER,{color:DARKWOOD});k.box(-0.7,0.5,-1.36,0.7,2.9,-1.31);
   k.mat(GADINIUM,{color:HEM});k.sphere(0,4.9,-1.33,0.55,0.62,0.07,{seg:12,rings:7});
+  k.mat(TIMBER,{color:DARKWOOD});k.box(-1.3,3.72,-1.6,1.3,4.26,-1.5);signFace(k,'guard',0,3.99,-1.612,2.48,0.45);
   for(const x of [-2.2,2.2]){k.mat(CLOTH,{color:[0.42,0.025,0.02],seed:r()});k.sheet([[[x-0.5,5.8,-1.45],[x+0.5,5.8,-1.45]],[[x-0.5,4.2,-1.5],[x+0.5,4.2,-1.5]],[[x-0.5,2.8,-1.46],[x+0.5,2.8,-1.46]]],{wind:(u,v)=>v*0.05});k.mat(CLOTH,{color:[0.45,0.45,0.46]});k.sheet([[[x-0.51,4.5,-1.52],[x+0.51,4.5,-1.52]],[[x-0.51,4.15,-1.53],[x+0.51,4.15,-1.53]]])}
   for(const x of [-1.5,1.5]){k.mat(PAINT,{color:IRON});k.box(x-0.03,2.55,-1.75,x+0.03,2.6,-1.3);k.mat(FADDRAS,{y:0.22,color:[1,0.16,0.07]});k.box(x-0.12,2.22,-1.86,x+0.12,2.52,-1.62)}
   k.mat(TIMBER,{color:WOOD});for(const x of [-3.0,3.0]){for(let i=0;i<3;i++)k.tube([[x-0.25+i*0.25,0.5,-1.75],[x-0.25+i*0.25,2.9,-1.45]],0.025,{seg:5});k.box(x-0.4,1.5,-1.68,x+0.4,1.58,-1.58)}
   return k.build();
 }
 // into a new quarter: an arch over a narrow road, a pair of pillars by a broad one. w: between the two feet; color: the quarter's cloth
-export function gateway({seed=1,lod=0,w=10,arch=false,color=KOSH[0],stone=[0.55,0.49,0.38],marble=false}={}){
+export function gateway({seed=1,lod=0,w=10,arch=false,color=KOSH[0],stone=[0.55,0.49,0.38],marble=false,name=null,back=null}={}){
   const k=kit(),r=rng(seed),hw=w/2,M=()=>k.mat(marble?MARBLE:STONE,{color:marble?PALEMARBLE:stone,seed:r()});
   for(const s of [-1,1]){const x=s*hw;M();k.box(x-0.55,-0.6,-0.55,x+0.55,0.7,0.55);k.box(x-0.4,0.7,-0.4,x+0.4,5.2,0.4);k.box(x-0.52,5.2,-0.52,x+0.52,5.55,0.52);
     if(!arch){k.mat(GADINIUM,{color:HEM});k.sphere(x,6.0,0,0.36,0.45,0.36,{seg:10,rings:7})}
@@ -721,5 +726,184 @@ export function gateway({seed=1,lod=0,w=10,arch=false,color=KOSH[0],stone=[0.55,
       for(const [z,f] of [[-0.35,1],[0.35,-1]]){const q=[[B[0],B[1],z],[A[0],A[1],z],[A[0],A[1]+t,z],[B[0],B[1]+t,z]];k.quad(...(f>0?q:q.slice().reverse()))}
       k.quad([xa,A[1],-0.35],[xb,B[1],-0.35],[xb,B[1],0.35],[xa,A[1],0.35]);k.quad([xa,A[1]+t,0.35],[xb,B[1]+t,0.35],[xb,B[1]+t,-0.35],[xa,A[1]+t,-0.35])}
     k.mat(GADINIUM,{color:HEM});k.sphere(0,7.4,0,0.3,0.36,0.3,{seg:10,rings:7})}
+  // the quarter's name: hung under the crown of an arch, or across the pillar on the walker's right
+  for(const [key,yaw] of [[name,0],[back,Math.PI]]){if(!key)continue;k.push({yaw});
+    const x=arch?0:-hw,y=arch?5.72:4.3,sw=arch?Math.min(3.4,w-2.4):2.5,sh=sw/5.95,z=arch?-0.06:-0.56;
+    k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.box(x-sw/2-0.08,y-sh/2-0.07,z,x+sw/2+0.08,y+sh/2+0.07,arch?0:-0.42);
+    if(arch){k.mat(PAINT,{color:IRON});for(const q of [-sw*0.36,sw*0.36])k.box(q-0.015,y+sh/2,-0.04,q+0.015,6.46,-0.01)}
+    signFace(k,key,x,y,z-0.012,sw,sh);k.pop()}
   return k.build();
 }
+
+/* ---------- helmets, signs, notice boards and the curiosities ---------- */
+// an open-faced helmet, its face toward -z, resting on y: dome, brow band, nasal, cheek plates, neck flare and a crest
+export function helmet(k,x,y,z,s=1,{metal=[0.42,0.46,0.52],crest=[0.55,0.03,0.02]}={}){
+  const keep=[k.id,k.color,k.y,k.ao],r=0.14*s,face=Math.PI*1.5,open=0.8;k.push({x,y,z});
+  k.mat(WIVER,{color:metal});k.lathe([[r,r*0.85],[r*0.97,r*1.25],[r*0.78,r*1.65],[r*0.45,r*1.9],[0.001,r*1.98]],12);
+  k.lathe([[r*1.22,0],[r*1.04,r*0.3],[r,r*0.85]],10,{arc:[face+open,face+Math.PI*2-open],sides:false});
+  k.mat(PAINT,{color:[0.012,0.01,0.009]});k.sphere(0,r*0.7,r*0.1,r*0.82,r*0.7,r*0.82,{seg:8,rings:5});
+  k.mat(GADINIUM,{color:HEM});k.lathe([[r*1.04,r*0.82],[r*1.07,r*1.0]],12);k.box(-r*0.09,r*0.25,-r*1.1,r*0.09,r*0.95,-r*0.96);
+  k.mat(WIVER,{color:metal});for(const q of [-1,1])k.box(q*r*0.48,r*0.08,-r*0.92,q*r*0.82,r*0.82,-r*0.72);
+  k.mat(CLOTH,{color:crest});const c=i=>{const a=0.5+i/8*2.5;return [0,r*0.95+Math.sin(a)*r*0.98,-Math.cos(a)*r*0.98]},up=i=>{const p=c(i),h=1.5-Math.abs(i-3)*0.04;return [0,r*0.95+(p[1]-r*0.95)*h,p[2]*h]};
+  for(let i=0;i<8;i++){k.quad(c(i),c(i+1),up(i+1),up(i));k.quad(c(i+1),c(i),up(i),up(i+1))}
+  k.pop();[k.id,k.color,k.y,k.ao]=keep;
+}
+const signPost=(k,x,z,h,t=0.08)=>k.box(x-t,0,z-t,x+t,h,z+t);
+// a lettered face on both sides of a slab centered at (0,y,0)
+function twoSided(k,key,y,w,h,d,o){for(const yaw of [0,Math.PI]){k.push({yaw});signFace(k,key,0,y,-d-0.012,w,h,o);k.pop()}}
+// a freestanding sign: 'stele' a marble slab with carved letters, 'post' a painted board on two posts (walk under it), 'plate' a street plate
+export function citySign({key='square',form='stele',seed=1,lod=0}={}){
+  const k=kit(),r=rng(seed);
+  if(form==='stele'){const w=2.9,M=(c=PALEMARBLE)=>k.mat(MARBLE,{color:c,seed:r()});
+    M();k.box(-w/2-0.25,0,-0.34,w/2+0.25,0.22,0.34);k.box(-w/2-0.1,0.22,-0.24,w/2+0.1,0.62,0.24);k.box(-w/2,0.62,-0.11,w/2,1.55,0.11,{bevel:0.025});
+    M([0.74,0.71,0.64]);k.box(-w/2-0.12,1.55,-0.17,w/2+0.12,1.7,0.17,{bevel:0.03});k.mat(GADINIUM,{color:HEM});k.sphere(0,1.84,0,0.13,0.15,0.13,{seg:10,rings:7});
+    twoSided(k,key,1.09,w-0.16,(w-0.16)/5.95,0.11,{color:[0.74,0.71,0.64]});}
+  else if(form==='post'){k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(const x of [-1.6,1.6]){signPost(k,x,0,3.35,0.09);k.box(x-0.14,3.35,-0.14,x+0.14,3.45,0.14)}k.box(-1.68,3.14,-0.06,1.68,3.22,0.06);
+    k.mat(TIMBER,{color:WOOD,seed:r()});k.box(-1.35,2.55,-0.045,1.35,3.06,0.045);k.mat(PAINT,{color:IRON});for(const x of [-1.0,1.0])k.box(x-0.012,3.04,-0.012,x+0.012,3.16,0.012);
+    twoSided(k,key,2.805,2.62,0.45,0.045);}
+  else{k.mat(PAINT,{color:IRON});k.cyl(0,0,0,0.11,0.09,0.12,8);k.cyl(0,0,0,0.04,0.035,2.62,7);k.mat(GADINIUM,{color:HEM});k.sphere(0,3.07,0,0.05,0.06,0.05,{seg:7,rings:5});
+    k.mat(PAINT,{color:[0.55,0.45,0.2]});k.box(-0.86,2.62,-0.025,0.86,3.0,0.025);twoSided(k,key,2.81,1.66,0.33,0.025);}
+  return k.build();
+}
+// a blank notice board under a little roof, a few old scraps round its edges and the middle left free. The panel's face is at z=0,
+// its middle BOARD.y up, BOARD.w x BOARD.h
+export const BOARD={y:1.45,w:1.7,h:1.2};
+export function noticeBoard({seed=1}={}){
+  const k=kit(),r=rng(seed),{y,w,h}=BOARD;
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(const x of [-w/2-0.07,w/2+0.07])signPost(k,x,0.05,y+h/2+0.3,0.07);
+  for(const dy of [-h/2-0.09,h/2+0.02])k.box(-w/2,y+dy,-0.03,w/2,y+dy+0.07,0.1);
+  for(let i=0;i<7;i++){k.mat(TIMBER,{color:tint([0.34,0.22,0.11],0.8+r()*0.4),seed:r()});const x=-w/2+i*w/7;k.box(x+0.004,y-h/2,0,x+w/7-0.004,y+h/2,0.06)}
+  k.mat(TILE,{color:[0.34,0.1,0.045],seed:r()});k.gable(-w/2-0.2,-0.14,w/2+0.2,0.24,y+h/2+0.3,0.26,{over:0.12});
+  // the scraps: paper torn and faded, some with a little drawing
+  const spots=[[-0.7,0.42],[-0.72,-0.05],[-0.66,-0.43],[0.68,0.38],[0.72,-0.38],[0.2,0.52],[-0.25,-0.5]];
+  for(let i=0;i<spots.length;i++){if(r()<0.2)continue;const [a,b]=spots[i],sw=0.08+r()*0.04,sh=0.05+r()*0.035,q=(r()-0.5)*0.05,x=a,Y=y+b,z=-0.006-i*0.0006;
+    k.mat(PAINT,{color:[[0.66,0.57,0.38],[0.58,0.50,0.34],[0.72,0.66,0.50],[0.55,0.42,0.28]][r()*4|0],seed:r()});k.quad([x+sw,Y-sh-q,z],[x-sw,Y-sh+q,z],[x-sw*0.94,Y+sh+q,z],[x+sw,Y+sh*0.8-q,z]);
+    if(r()<0.6){k.mat(PAINT,{color:[[0.25,0.04,0.02],[0.03,0.08,0.22],[0.04,0.12,0.05]][r()*3|0]});for(let j=0;j<3;j++)k.sphere(x+(r()-0.5)*sw,Y+(r()-0.5)*sh,z-0.001,sw*(0.15+r()*0.2),sh*(0.15+r()*0.3),0.002,{seg:6,rings:3})}
+    k.mat(WIVER,{color:[0.3,0.32,0.36]});k.sphere(x,Y+sh*0.75,z-0.006,0.012,0.012,0.01,{seg:5,rings:3})}
+  return k.build();
+}
+
+// a gadoscope: a long brass tube in three drawn lengths on a three-legged stand, a small finder along it, on a stone footing
+function gadoscope(k,r){
+  k.mat(STONE,{color:[0.42,0.36,0.27],seed:r()});k.cyl(0,-0.4,0,0.85,0.8,0.52,10);
+  k.mat(TIMBER,{color:DARKWOOD,seed:r()});for(let i=0;i<3;i++){const a=i*TAU/3+0.5;k.tube([[Math.cos(a)*0.55,0.12,Math.sin(a)*0.55],[Math.cos(a)*0.05,1.32,Math.sin(a)*0.05]],0.035,{seg:6});k.mat(GADINIUM,{color:HEM});k.sphere(Math.cos(a)*0.55,0.14,Math.sin(a)*0.55,0.045,0.04,0.045,{seg:6,rings:4});k.mat(TIMBER,{color:DARKWOOD})}
+  k.mat(GADINIUM,{color:HEM});k.cyl(0,1.26,0,0.09,0.07,0.14,10);k.sphere(0,1.46,0,0.075,0.09,0.075,{seg:10,rings:6});
+  const dir=(t)=>[0,1.5+t*0.5,-t*0.86],tube=(a,b,rad,c)=>{k.mat(GADINIUM,{color:c});k.tube([dir(a),dir(b)],rad,{seg:12,caps:true})};
+  tube(-0.55,0.05,0.07,HEM);tube(0.05,0.55,0.095,[0.80,0.60,0.26]);tube(0.55,1.0,0.12,HEM);for(const t of [-0.55,0.05,0.55,0.98])tube(t,t+0.04,t>0.9?0.14:t>0.5?0.13:0.105,[0.55,0.38,0.14]);
+  tube(-0.66,-0.55,0.035,[0.25,0.16,0.07]);k.mat(GLASS,{color:[0.25,0.4,0.5]});k.sphere(...dir(1.035),0.11,0.11,0.03,{seg:12,rings:6});
+  k.mat(GADINIUM,{color:HEM});k.tube([[0.13,1.56,0.0],[0.13,1.9,-0.6]],0.028,{seg:8});
+}
+// a stall of flipper books: little books on a sloped counter, some fanned open mid-flip with a drawn figure on the leaves
+function flipStall(k,r){
+  const wood=(c=WOOD)=>k.mat(TIMBER,{color:c,seed:r()});
+  wood();for(const x of [-1.2,1.2]){signPost(k,x,0.5,2.55,0.05);signPost(k,x,-0.45,0.86,0.05)}
+  k.box(-1.25,0.82,-0.55,1.25,0.88,0.55);wood(DARKWOOD);k.box(-1.2,0.2,0.3,1.2,0.82,0.34);k.quad([1.15,0.89,-0.1],[-1.15,0.89,-0.1],[-1.15,1.12,0.45],[1.15,1.12,0.45]);k.quad([-1.15,0.89,-0.1],[1.15,0.89,-0.1],[1.15,1.12,0.45],[-1.15,1.12,0.45]);
+  const cols=[[0.45,0.03,0.03],[0.04,0.08,0.30],[0.04,0.18,0.08],[0.55,0.34,0.04],[0.24,0.03,0.26]];
+  for(let i=0;i<24;i++){const x=-1.05+(i%8)*0.3,row=i/8|0,y=0.93+row*0.072,z=-0.03+row*0.17;k.mat(PAINT,{color:cols[(i+row)%5],seed:r()});k.box(x-0.09,y,z-0.06,x+0.09,y+0.05,z+0.06);k.mat(PAINT,{color:[0.75,0.68,0.50]});k.box(x-0.082,y+0.012,z-0.066,x+0.082,y+0.038,z-0.06)}
+  // two held open on little rests, their leaves fanned
+  for(const [x,c] of [[-0.6,0],[0.55,1]]){for(let j=0;j<7;j++){const a=-1.15+j*0.36,h=0.2,L=[x,0.89,-0.36],T=[x+Math.sin(a)*h,0.89+Math.cos(a)*h,-0.36];k.mat(PAINT,{color:j===0||j===6?cols[c]:[0.80,0.74,0.56],seed:r()});
+      const A=[L[0],L[1],-0.44],B=[T[0],T[1],-0.44],C=[T[0],T[1],-0.28],D=[L[0],L[1],-0.28];k.quad(A,B,C,D);k.quad(B,A,D,C)}
+    k.mat(PAINT,{color:[0.03,0.02,0.015]});const ux=x+0.02,uy=1.02;k.sphere(ux,uy+0.04,-0.447,0.02,0.02,0.003,{seg:8,rings:4});for(const [a,b] of [[[0,0.02],[0,-0.04]],[[0,-0.04],[-0.03,-0.08]],[[0,-0.04],[0.035,-0.07]],[[0,0],[c?0.045:-0.045,c?0.02:-0.01]]])k.tube([[ux+a[0],uy+a[1],-0.447],[ux+b[0],uy+b[1],-0.447]],0.005,{seg:3})}
+  // awning
+  for(let i=0;i<8;i++){k.mat(CLOTH,{color:i&1?[0.62,0.5,0.3]:[0.05,0.1,0.36],seed:r()});const x0=-1.4+i*0.35,x1=x0+0.35;k.sheet([[[x0,2.62,0.62],[x1,2.62,0.62]],[[x0,2.28,-0.7],[x1,2.28,-0.7]]],{wind:(u,v)=>v*0.01});k.sheet([[[x0,2.28,-0.7],[x1,2.28,-0.7]],[[(x0+x1)/2,2.1,-0.72],[(x0+x1)/2,2.1,-0.72]]],{wind:0.02})}
+  wood(DARKWOOD);k.box(-0.9,1.78,-0.52,0.9,2.1,-0.47);signFace(k,'flips',0,1.94,-0.532,1.72,0.29);k.mat(PAINT,{color:IRON});for(const x of [-0.8,0.8])k.box(x-0.008,2.1,-0.5,x+0.008,2.36,-0.49);
+}
+// the moons without a word: a sloped stone face with the orbits inlaid, each moon a ball of its own color, and a gnomon for the hour
+function moonDial(k,r){
+  const stone=(c=[0.55,0.50,0.40])=>k.mat(STONE,{color:c,seed:r()});
+  stone([0.42,0.36,0.27]);k.cyl(0,0,0,1.55,1.5,0.18,16);k.cyl(0,0.18,0,0.55,0.42,0.75,10);
+  k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.cyl(0,0.93,0,1.05,1.12,0.16,32);
+  k.mat(MARBLE,{color:[0.10,0.12,0.22]});k.disc(0,1.094,0,0.95,32);
+  k.mat(GADINIUM,{color:HEM});for(const R of [0.36,0.6,0.85])k.tube(ring(R,1.1,36),0.012,{seg:4,caps:false});k.tube(ring(1.0,1.098,36),0.022,{seg:4,caps:false});
+  for(let i=0;i<24;i++){const a=i/24*TAU,q=i%6?0.93:0.89;k.tube([[Math.cos(a)*q,1.1,Math.sin(a)*q],[Math.cos(a)*0.99,1.1,Math.sin(a)*0.99]],0.009,{seg:3})}
+  k.mat(FADDRAS,{y:-1.2,color:[1,0.5,0.1]});k.sphere(0,1.19,0,0.14,0.14,0.14,{seg:14,rings:9});
+  for(const [R,a,s,c] of [[0.36,0.8,0.06,[0.75,0.75,0.8]],[0.6,2.7,0.085,[0.55,0.12,0.05]],[0.85,4.6,0.07,[0.08,0.3,0.5]]]){k.mat(PAINT,{color:c});k.sphere(Math.cos(a)*R,1.1+s,Math.sin(a)*R,s,s,s,{seg:10,rings:7})}
+  k.mat(GADINIUM,{color:HEM});const g=[[0,1.1,0.95],[0,1.62,0.95],[0,1.1,0.3]];k.tri(...g);k.tri(g[0],g[2],g[1]);
+}
+// a stone table with a board of squares, pieces left mid-game, and two stools
+function gameTable(k,r){
+  const stone=(c=[0.50,0.45,0.35])=>k.mat(STONE,{color:c,seed:r()});
+  stone([0.42,0.36,0.27]);k.cyl(0,0,0,0.3,0.22,0.68,10);stone();k.box(-0.62,0.68,-0.62,0.62,0.78,0.62,{bevel:0.02});
+  for(let i=0;i<8;i++)for(let j=0;j<8;j++){k.mat(MARBLE,{color:(i+j)&1?[0.07,0.06,0.07]:[0.80,0.76,0.66],seed:r()});const x=-0.48+i*0.12,z=-0.48+j*0.12;k.quad([x,0.781,z+0.12],[x+0.12,0.781,z+0.12],[x+0.12,0.781,z],[x,0.781,z])}
+  const man=(i,j,black,type)=>{const x=-0.42+i*0.12,z=-0.42+j*0.12;k.mat(MARBLE,{color:black?[0.10,0.05,0.04]:[0.85,0.80,0.68],seed:r()});
+    const P=[[[0.042,0],[0.02,0.035],[0.016,0.06],[0.03,0.075],[0.001,0.1]],[[0.042,0],[0.026,0.03],[0.022,0.1],[0.036,0.105],[0.036,0.14],[0.001,0.14]],[[0.045,0],[0.024,0.04],[0.016,0.13],[0.036,0.16],[0.012,0.175],[0.02,0.2],[0.001,0.21]]][type];k.lathe(P,8,{x,y:0.782,z})};
+  for(const [i,j,b,t] of [[0,0,0,1],[1,1,0,0],[2,1,0,0],[4,0,0,2],[3,3,0,0],[6,2,0,1],[5,1,0,0],[7,7,1,1],[6,6,1,0],[4,7,1,2],[3,5,1,0],[2,6,1,0],[4,4,1,1],[1,6,1,0]])man(i,j,b,t);
+  for(let i=0;i<3;i++){k.mat(MARBLE,{color:[0.85,0.8,0.68]});k.sphere(0.55,0.81,-0.3+i*0.1,0.03,0.03,0.045,{seg:6,rings:4})}
+  for(const z of [-1.05,1.05]){stone();k.cyl(0,0,z,0.2,0.16,0.42,9);k.cyl(0,0.42,z,0.27,0.27,0.08,12)}
+}
+// a basin for wishes: a low round bowl of still water with coins shining in it, a little pillar in the middle
+function wishBasin(k,r){
+  k.mat(MARBLE,{color:PALEMARBLE,seed:r()});k.cyl(0,0,0,0.62,0.5,0.28,14);k.lathe([[0.55,0.28],[0.85,0.55],[0.92,0.72],[0.8,0.74],[0.72,0.62],[0.001,0.56]],18);
+  k.mat(GADINIUM,{color:HEM});for(let i=0;i<34;i++){const a=r()*TAU,q=Math.sqrt(r())*0.66;k.cyl(Math.cos(a)*q,0.625,Math.sin(a)*q,0.035,0.035,0.008+r()*0.008,7)}
+  k.mat(WATER,{y:0,color:[0.02,0.14,0.15]});k.tube(ring(0.72,0.66,24),0.012,{seg:3,caps:false});
+  k.mat(MARBLE,{color:PALEMARBLE});k.cyl(0,0.55,0,0.09,0.07,0.55,10);k.mat(GADINIUM,{color:HEM});k.sphere(0,1.19,0,0.1,0.12,0.1,{seg:10,rings:7});
+  for(const [x,z] of [[0.82,0.12],[-0.3,-0.8]]){k.cyl(x,0.74,z,0.035,0.035,0.01,7)}
+}
+// a wall of small plaques with a ledge of candles and flowers at its foot, never all out
+function memorialWall(k,r){
+  const stone=(c=[0.44,0.38,0.29])=>k.mat(STONE,{color:c,seed:r()});
+  stone();k.box(-2.4,0,0,2.4,2.3,0.42);stone([0.55,0.49,0.38]);k.box(-2.55,2.3,-0.08,2.55,2.48,0.5,{bevel:0.04});k.box(-2.5,0,-0.45,2.5,0.3,0);for(const x of [-2.55,2.3])k.box(x,0,-0.1,x+0.25,2.3,0.45);
+  for(let i=0;i<9;i++)for(let j=0;j<4;j++){if(r()<0.12)continue;const x=-2.0+i*0.5,y=0.78+j*0.36;k.mat(MARBLE,{color:tint([0.72,0.68,0.60],0.7+r()*0.4),seed:r()});k.box(x-0.2,y,-0.035,x+0.2,y+0.27,0);
+    k.mat(PAINT,{color:[0.13,0.10,0.07]});for(let q=0;q<3;q++)k.box(x-0.14+r()*0.04,y+0.06+q*0.07,-0.04,x+0.04+r()*0.11,y+0.078+q*0.07,-0.035)}
+  for(let i=0;i<26;i++){const x=-2.3+i*0.183+r()*0.05,z=-0.3+r()*0.2,h=0.08+r()*0.2;k.mat(PAINT,{color:[0.80,0.74,0.58],seed:r()});k.cyl(x,0.3,z,0.028,0.028,h,6);
+    if(r()<0.85){k.mat(FADDRAS,{y:-2.2,color:[1,0.55,0.12]});k.sphere(x,0.3+h+0.035,z,0.016,0.038,0.016,{seg:5,rings:4})}}
+  for(const x of [-1.6,0.3,1.8])bunch(k,x,0.3,-0.14,r,1);for(let i=0;i<14;i++){k.mat(PAINT,{color:PETALS[r()*PETALS.length|0]});k.sphere(-2+r()*4,0.33,-0.38+r()*0.1,0.035,0.02,0.035,{seg:5,rings:3})}
+}
+// a low stage with a striped puppet booth on it, two puppets up, and benches before it
+function puppetStage(k,r){
+  const wood=(c=WOOD)=>k.mat(TIMBER,{color:c,seed:r()}),cl=c=>k.mat(CLOTH,{color:c,seed:r()});
+  wood();k.box(-2.3,0,-1.1,2.3,0.45,1.5);wood(DARKWOOD);k.box(-2.35,0.4,-1.15,2.35,0.46,1.55);
+  for(let i=0;i<6;i++){cl(i&1?[0.62,0.5,0.3]:[0.45,0.03,0.035]);const x=-1.2+i*0.4;k.box(x,0.46,-0.35,x+0.4,1.55,-0.28);k.box(x,2.45,-0.35,x+0.4,2.75,-0.28)}
+  for(const s of [-1,1]){cl([0.45,0.03,0.035]);k.box(s*0.95,1.55,-0.35,s*1.2,2.45,-0.28);cl([0.62,0.42,0.06]);k.sheet([[[s*0.95,2.45,-0.37],[s*0.62,2.45,-0.37]],[[s*0.98,1.95,-0.39],[s*0.88,1.95,-0.39]],[[s*0.99,1.6,-0.38],[s*0.78,1.6,-0.38]]]);wood(DARKWOOD);k.box(s*1.2-0.06,0.46,-0.36,s*1.2+0.06,2.8,0.5)}
+  cl([0.03,0.025,0.05]);k.box(-1.2,0.46,0.45,1.2,2.7,0.5);
+  wood();k.box(-1.3,1.5,-0.46,1.3,1.58,-0.26);k.mat(TILE,{color:[0.05,0.12,0.3],seed:r()});k.gable(-1.3,-0.45,1.3,0.55,2.8,0.55,{over:0.12});k.mat(GADINIUM,{color:HEM});k.sphere(0,3.45,0.05,0.1,0.14,0.1,{seg:8,rings:6});
+  for(const [x,c,h] of [[-0.42,[0.05,0.12,0.4],0.06],[0.4,[0.06,0.25,0.1],-0.04]]){cl(c);k.lathe([[0.19,1.55],[0.09,1.85+h],[0.06,1.93+h]],10,{x,z:-0.3});k.mat(PAINT,{color:[0.55,0.34,0.22]});k.sphere(x,2.05+h,-0.3,0.12,0.13,0.11,{seg:10,rings:7});
+    k.mat(PAINT,{color:[0.02,0.015,0.01]});for(const e of [-0.04,0.04])k.sphere(x+e,2.07+h,-0.405,0.016,0.016,0.008,{seg:5,rings:3});k.mat(PAINT,{color:[0.5,0.04,0.03]});k.sphere(x,2.01+h,-0.405,0.02,0.035,0.022,{seg:6,rings:4});cl(c);k.lathe([[0.13,2.13+h],[0.01,2.34+h]],8,{x,z:-0.3});for(const e of [-1,1])k.tube([[x+e*0.09,1.82,-0.32],[x+e*0.24,1.94+h+e*0.05,-0.36]],0.028,{seg:5})}
+  for(const [x,z] of [[-1.2,-2.2],[1.2,-2.2],[0,-3.1]]){wood();k.box(x-0.85,0.34,z-0.16,x+0.85,0.42,z+0.16);for(const e of [-0.65,0.65])k.box(x+e-0.05,0,z-0.13,x+e+0.05,0.34,z+0.13)}
+}
+// washing strung every which way between four poles, and in the sag of it all a padayipm asleep
+function washNest(k,r){
+  const wood=(c=DARKWOOD)=>k.mat(TIMBER,{color:c,seed:r()}),P=[[-2.1,-1.5],[2.1,-1.5],[2.1,1.5],[-2.1,1.5]];
+  wood();for(const [x,z] of P){signPost(k,x,z,3.0,0.06)}
+  const line=(a,b,sag)=>Array.from({length:11},(_,i)=>{const t=i/10;return [lerp(a[0],b[0],t),lerp(a[1],b[1],t)-Math.sin(t*Math.PI)*sag,lerp(a[2],b[2],t)]});
+  const top=(i,y)=>[P[i][0],y,P[i][1]],L=[[0,2,2.9,0.55],[1,3,2.85,0.5],[0,1,2.95,0.3],[3,2,2.9,0.28],[1,2,2.7,0.2],[0,3,2.75,0.22]].map(([a,b,y,s])=>line(top(a,y),top(b,y-0.05),s));
+  k.mat(CLOTH,{color:[0.5,0.42,0.25]});for(const l of L)k.tube(l,0.009,{seg:3,caps:false});
+  const C=[[0.62,0.58,0.46],[0.45,0.04,0.03],[0.05,0.10,0.36],[0.62,0.42,0.06],[0.06,0.22,0.12],[0.66,0.64,0.56]];
+  for(const l of [L[2],L[3],L[4],L[5]])for(let i=1;i<9;i+=2.6|0){if(r()<0.3)continue;const a=l[i],b=l[i+1],h=0.45+r()*0.5;k.mat(CLOTH,{color:C[r()*C.length|0],seed:r()});k.sheet([[a,b],[[a[0],a[1]-h/2,a[2]+0.04],[b[0],b[1]-h/2,b[2]+0.04]],[[a[0],a[1]-h,a[2]],[b[0],b[1]-h*0.92,b[2]]]],{wind:(u,v)=>v*0.07})}
+  // a sheet slung where the lines cross, and who has found it
+  const y=2.34;k.mat(CLOTH,{color:[0.66,0.60,0.46],seed:r()});const G=[];for(let i=0;i<=6;i++){const row=[];for(let j=0;j<=6;j++){const u=i/6*2-1,v=j/6*2-1;row.push([u*0.62,y-(1-u*u)*(1-v*v*0.6)*0.3+Math.abs(v)*0.14,v*0.45])}G.push(row)}k.sheet(G,{wind:0.004});
+  const fur=[0.014,0.012,0.014],by=y-0.22;k.mat(PAINT,{color:fur,seed:r()});k.sphere(0.02,by+0.08,0,0.27,0.15,0.2,{seg:14,rings:9});k.sphere(-0.24,by+0.11,-0.07,0.12,0.11,0.11,{seg:12,rings:8});
+  for(const e of [-1,1]){k.lathe([[0.04,0],[0.001,0.08]],7,{x:-0.25+e*0.07,y:by+0.19,z:-0.04+e*0.02})}
+  k.mat(PAINT,{color:[0.42,0.36,0.28]});k.sphere(-0.33,by+0.085,-0.13,0.055,0.045,0.055,{seg:8,rings:6});k.mat(PAINT,{color:[0.008,0.006,0.006]});k.sphere(-0.375,by+0.09,-0.16,0.018,0.016,0.018,{seg:6,rings:4});
+  k.mat(PAINT,{color:[0.55,0.47,0.34]});for(const e of [-1,1])k.tube([[-0.31+e*0.045,by+0.135,-0.165],[-0.29+e*0.07,by+0.125,-0.15]],0.006,{seg:3});
+  const tail=Array.from({length:15},(_,i)=>{const a=0.1+i/14*3.3;return [Math.cos(a)*0.3+0.02,by+0.07-i*0.001,-Math.sin(a)*0.23]});
+  for(let i=0;i<14;i++){k.mat(PAINT,{color:i&2?[0.36,0.30,0.22]:fur,seed:r()});k.tube([tail[i],tail[i+1]],0.072-i*0.0028,{seg:8,caps:i===13})}
+  wood([0.3,0.2,0.1]);k.lathe([[0.3,0],[0.36,0.42],[0.33,0.44]],10,{x:1.4,z:0.9});k.mat(CLOTH,{color:C[5]});k.sphere(1.4,0.42,0.9,0.3,0.13,0.3,{seg:9,rings:5});
+}
+// a mason's yard: a statue half out of its block under a scaffold, rough stone, chips and tools
+function halfStatue(k,r){
+  const M=(c=PALEMARBLE)=>k.mat(MARBLE,{color:c,seed:r()}),rough=()=>k.mat(ROCK,{color:[0.72,0.70,0.65],seed:r()}),wood=()=>k.mat(TIMBER,{color:WOOD,seed:r()});
+  rough();k.box(-0.62,0,-0.5,0.62,0.55,0.5,{bevel:0.06});for(const [x0,y0,z0,x1,y1,z1] of [[-0.52,0.55,-0.36,0.1,1.08,0.44],[0.02,0.55,-0.22,0.5,0.9,0.42],[-0.4,1.05,-0.2,0.44,1.42,0.46],[-0.5,1.35,0.12,-0.18,1.85,0.44],[0.24,0.85,0.08,0.5,1.62,0.4]]){rough();k.box(x0,y0,z0,x1,y1,z1,{bevel:0.07})}
+  // the finished half, from the waist up
+  M();k.lathe([[0.27,1.35],[0.23,1.6],[0.31,1.95],[0.34,2.1],[0.2,2.22],[0.09,2.26],[0.08,2.34]],14);k.sphere(0,2.5,0,0.14,0.18,0.15,{seg:14,rings:10});
+  k.sphere(0,2.57,0.03,0.165,0.15,0.17,{seg:12,rings:8,noise:rockNoise(9,0.14)});k.sphere(0,2.49,-0.155,0.022,0.045,0.035,{seg:6,rings:4});for(const e of [-0.055,0.055])k.box(e-0.028,2.535,-0.148,e+0.028,2.548,-0.13);k.box(-0.04,2.42,-0.142,0.04,2.432,-0.125);
+  k.tube([[-0.31,2.07,0],[-0.46,1.75,-0.04],[-0.34,1.55,-0.3]],t=>0.095-t*0.04,{seg:8});k.sphere(-0.33,1.55,-0.33,0.06,0.055,0.065,{seg:8,rings:5});k.tube([[0.31,2.07,0],[0.44,1.75,0.08],[0.4,1.42,0.2]],0.09,{seg:8});
+  wood();for(const x of [-1.15,1.15])for(const z of [-0.2,0.75])signPost(k,x,z,2.5,0.045);for(const x of [-1.15,1.15])k.box(x-0.04,1.6,-0.3,x+0.04,1.67,0.85);k.box(-1.2,1.67,0.55,1.2,1.73,0.9);k.tube([[-1.15,0,0.75],[-1.15,1.6,-0.2]],0.03,{seg:4});
+  for(let i=0;i<60;i++){const a=r()*TAU,q=0.55+r()*0.95;rough();k.sphere(Math.cos(a)*q,0.015,Math.sin(a)*q,0.02+r()*0.07,0.015+r()*0.035,0.02+r()*0.06,{seg:4,rings:3})}
+  rough();for(const [x,z,s] of [[1.75,-0.5,0.34],[-1.8,0.4,0.42],[-1.55,-0.55,0.22]])k.box(x-s,0,z-s*0.7,x+s,s*1.3,z+s*0.7,{bevel:s*0.18});
+  wood();k.box(0.75,0.42,-0.95,1.45,0.5,-0.65);for(const x of [0.82,1.38])signPost(k,x,-0.8,0.44,0.05);k.tube([[0.88,0.53,-0.87],[1.14,0.53,-0.72]],0.025,{seg:5});M([0.3,0.3,0.32]);k.cyl(1.18,0.5,-0.7,0.08,0.07,0.1,8);k.mat(PAINT,{color:IRON});for(let i=0;i<3;i++)k.tube([[0.85+i*0.08,0.52,-0.7],[1.0+i*0.08,0.52,-0.9]],0.012,{seg:4});
+}
+// a keeper's loft on a flat roof: a slatted house on stilts, holes and perches, a ladder, and the birds
+function roofLoft(k,r){
+  const wood=(c=WOOD)=>k.mat(TIMBER,{color:c,seed:r()});
+  wood(DARKWOOD);for(const x of [-1.2,1.2])for(const z of [-0.75,0.75])signPost(k,x,z,1.45,0.07);for(const s of [-1,1])k.tube([[-1.2,0.1,s*0.75],[1.2,1.3,s*0.75]],0.035,{seg:4});
+  wood();k.box(-1.45,1.45,-1.05,1.45,1.55,0.95);for(let i=0;i<11;i++){wood(tint([0.36,0.24,0.12],0.75+r()*0.5));const x=-1.3+i*0.2364;k.box(x,1.55,-0.8,x+0.225,2.65,0.8)}
+  k.mat(PAINT,{color:[0.012,0.009,0.007]});for(let i=0;i<4;i++)for(let j=0;j<2;j++){const x=-0.9+i*0.6,y=1.78+j*0.45;k.box(x-0.1,y,-0.815,x+0.1,y+0.22,-0.8);k.mat(TIMBER,{color:DARKWOOD});k.box(x-0.14,y-0.04,-0.95,x+0.14,y,-0.8);k.mat(PAINT,{color:[0.012,0.009,0.007]})}
+  k.mat(TILE,{color:[0.30,0.09,0.04],seed:r()});k.gable(-1.35,-0.85,1.35,0.85,2.65,0.7,{over:0.2,end:{id:TIMBER,color:WOOD}});
+  wood();for(const x of [1.6,2.0])k.tube([[x,0,-0.4],[x-0.12,1.75,-0.35]],0.035,{seg:5});for(let i=1;i<7;i++)k.box(1.56-i*0.017,i*0.25,-0.4,1.96-i*0.017,i*0.25+0.03,-0.36);
+  const bird=(x,y,z,a)=>{const c=r()<0.4?[0.75,0.74,0.70]:[0.20,0.23,0.30];k.push({x,y,z,yaw:a});k.mat(PAINT,{color:c,seed:r()});k.sphere(0,0.1,0,0.08,0.085,0.14,{seg:8,rings:6});k.sphere(0,0.2,-0.11,0.05,0.05,0.055,{seg:7,rings:5});k.tri([-0.05,0.11,0.1],[0.05,0.11,0.1],[0,0.14,0.27]);k.tri([0.05,0.11,0.1],[-0.05,0.11,0.1],[0,0.14,0.27]);k.mat(PAINT,{color:[0.65,0.3,0.05]});k.sphere(0,0.19,-0.175,0.012,0.012,0.028,{seg:4,rings:3});k.pop()};
+  for(const [x,y,z,a] of [[-0.9,1.78,-0.9,0.3],[0.3,2.23,-0.9,-0.5],[0.9,1.55,-0.95,0.1],[-0.5,3.35,0,1.6],[0.5,3.35,0,-1.2],[-1.25,1.55,-0.95,2.0],[0.1,3.35,0.0,0.4]])bird(x,y,z,a);
+  wood(DARKWOOD);k.lathe([[0.18,0],[0.22,0.2],[0.2,0.22]],8,{x:-1.7,z:-0.6});k.mat(PAINT,{color:[0.6,0.45,0.12]});k.disc(-1.7,0.19,-0.6,0.19,8);for(let i=0;i<12;i++)k.sphere(-1.5+r()*0.9,0.01,-1.1+r()*0.5,0.012,0.008,0.012,{seg:4,rings:3});
+}
+export const CURIOS={gadoscope,flipstall:flipStall,moondial:moonDial,gametable:gameTable,wishbasin:wishBasin,memorial:memorialWall,puppets:puppetStage,washnest:washNest,halfstatue:halfStatue,loft:roofLoft};
+export function curio({kind='gadoscope',seed=1}={}){const k=kit();CURIOS[kind](k,rng(seed));return k.build()}

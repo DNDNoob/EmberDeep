@@ -44,21 +44,34 @@ export function storePlan(s){
     // the musician's corner, a hand's height up, by the front window away from the fire
     const stx=-sx*(ix-1.0),stz=-iz+1.0;item('stage',stx,stz,2.0,2.0,{solid:false,h:0.2,side:-sx});
     spot('perform',stx,stz,Math.atan2(stx,stz+0.0)||0.001,0.2);
-    // long tables with a bench at each side; the way from the door to the bar stays clear
-    const z0=-iz+2.35,z1=zc-1.05,tl=clamp(z1-z0,1.6,3.0),tz=(z0+z1)/2;
-    const cols=[-sx*clamp(ix-1.15,1.55,2.6)];if(ix>=3.9)cols.push(sx*1.75);
-    // a wide room takes more of them, toward both walls
-    for(let tx=-sx*4.9;Math.abs(tx)<=ix-1.15;tx-=sx*2.4)cols.push(tx);
-    for(let tx=sx*4.15;Math.abs(tx)<=ix-1.9;tx+=sx*2.4)cols.push(tx);
-    for(const tx of cols){
-      item('table',tx,tz,0.82,tl);
-      for(const b of [-1,1]){item('bench',tx+b*0.66,tz,0.34,tl);
-        for(const q of tl>2.2?[-0.3,0.3]:[0])if(R()<0.75)spot('drink',tx+b*0.66,tz+q*tl,b*Math.PI/2)}
-    }
-    if(ix<3.9){const tx=sx*(ix-0.75),z=-iz+1.15;item('round',tx,z,0.8,0.8);for(const b of [-1,1]){item('stool',tx,z+b*0.68,0.36,0.36);if(R()<0.7)spot('drink',tx,z+b*0.68,b>0?0:Math.PI)}}
+    // the floor between the door and the bar stays clear; each house fills the rest its own way
+    const z0=-iz+2.35,z1=zc-1.05,mix=(R()*3)|0;
+    let seats=0;const sit=(x,z,yaw,p=0.75)=>{if(R()<p&&seats<14){seats++;spot('drink',x,z,yaw)}};
+    // round tables keep their stools well off the bar
+    const round=(x,z)=>{z=Math.max(-iz+1.5,Math.min(z,zc-2.15));item('round',x,z,0.8,0.8);for(let k=0;k<4;k++){const a=k*Math.PI/2;if(k%2&&R()<0.45)continue;const px=x+Math.sin(a)*0.68,pz=z+Math.cos(a)*0.68;item('stool',px,pz,0.36,0.36);sit(px,pz,a,0.55)}};
+    // high-backed booths down the wall away from the fire
+    const booths=[];if(ix>=3.6){for(let z=-iz+3.15;z+0.95<=iz-2.8&&booths.length<3;z+=2.05){booths.push(z);const x=-sx*(ix-0.78);item('booth',x,z,1.5,1.9);for(const q of [-1,1])sit(x,z+q*0.66,q>0?0:Math.PI,0.6)}}
+    const long=(tx,tz,tl)=>{item('table',tx,tz,0.82,tl);
+      for(const b of [-1,1]){item('bench',tx+b*0.66,tz,0.34,tl);for(const q of tl>2.2?[-0.3,0.3]:[0])sit(tx+b*0.66,tz+q*tl,b*Math.PI/2)}};
+    // columns of tables both sides of the way in: [x, what stands there]
+    const cols=[];
+    for(const q of [-sx,sx]){const lim=q===sx?ix-1.55:booths.length?ix-2.45:ix-0.95;for(let x=1.65;x<=lim+0.05;x+=2.25)cols.push(q*x)}
+    if(!cols.length)cols.push(-sx*clamp(ix-1.15,1.55,2.6));
+    const span=z1-z0,two=span>5.2;
+    cols.forEach((tx,i)=>{const kind=(i+mix)%3;
+      if(two){const mid=(z0+z1)/2,a=(mid-0.55)-z0,b=z1-(mid+0.55);
+        if(kind===0){long(tx,z0+a/2,Math.min(a,2.6));round(tx,mid+0.55+b/2)}else{round(tx,z0+0.7);long(tx,z1-Math.min(b,2.6)/2,Math.min(b,2.6))}
+        if(i%2===0)item('screen',tx,mid,1.7,0.14)}
+      else if(kind===2&&cols.length>1){round(tx,z0+0.55);if(span>3.3)round(tx,z1-0.6)}
+      else{const tl=clamp(span,1.6,3.0);long(tx,(z0+z1)/2,tl)}
+    });
+    if(ix<3.9)round(sx*(ix-0.75),-iz+1.15);
+    else{item('casks',sx*(ix-0.75),-iz+0.5,1.3,0.7);const h2=hz>-iz+4.4?hz-3.0:hz+3.0;
+      // a big room has a second fire
+      if(iz>=5.2&&h2>-iz+2.1&&h2<iz-2.0)item('hearth',sx*(ix-0.34),h2,0.68,2.2,{side:sx})}
     spot('watch',stx+sx*1.7,stz+0.3,sx>0?Math.PI/2:-Math.PI/2);spot('watch',stx+sx*1.5,stz+1.1,sx>0?1.2:-1.2);
-    item('game',-sx*(ix-0.04),clamp(0.6,-iz+2,iz-3.2),0.08,0.9,{solid:false,side:-sx});
-    lamps.push([sx*(ix-0.9),0.8,hz,2.2],[0,H-0.75,-iz*0.35,1.3],[0,H-0.75,iz*0.25,1.1],[cx,H-0.8,iz-0.9,0.8]);
+    if(!booths.length)item('game',-sx*(ix-0.04),clamp(0.6,-iz+2,iz-3.2),0.08,0.9,{solid:false,side:-sx});
+    lamps.push([sx*(ix-0.9),0.8,hz,2.2],...items.filter(q=>q.k==='hearth').slice(1).map(q=>[sx*(ix-0.9),0.8,q.z,1.6]),[0,H-0.75,-iz*0.35,1.3],[0,H-0.75,iz*0.25,1.1],[cx,H-0.8,iz-0.9,0.8]);
     // benches and a barrel table outside by the door
     for(const b of [-1,1]){const x=b*(doorW/2+1.05);if(Math.abs(x)+0.8<hw)item('outseat',x,-hd-0.48,1.5,0.62,{out:true})}
   }else{
