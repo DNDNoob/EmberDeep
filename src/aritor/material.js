@@ -509,12 +509,8 @@ vec3 roomLit(vec3 p,vec3 n,vec3 v,vec3 al,float ro,float room){
 const blank=()=>{const t=new THREE.DataTexture(new Uint8Array(4),1,1);t.needsUpdate=true;return t};
 export function createMaterials({light,glow,height,levels,quality='high'}){
   const own=[],empty=()=>{const t=blank();own.push(t);return t},taps=(typeof quality==='object'?quality.taps:{low:5,medium:8,high:11}[quality])||BODY_DEFS.SHTAPS;
-<<<<<<< HEAD
   const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},uDown:{value:Array.from({length:6},()=>new THREE.Vector3(0,0,0))},
-=======
-  const U={...light.U,uGlow:{value:glow||empty()},uHeight:{value:height||empty()},uLevels:{value:levels||empty()},uGlowK:{value:0},uLit:{value:0},uShutter:{value:0},
     uGone:{value:Array.from({length:8},()=>new THREE.Vector4(0,-999,0,0))},
->>>>>>> homes-wip
     uRoomLamp:{value:Array.from({length:12},()=>new THREE.Vector4(0,-99,0,0))},uRoomBox:{value:new THREE.Vector4()},uRoomAt:{value:new THREE.Vector4()}};
   if(typeof document==='undefined')U.uSign={value:empty()};
   else{const t=new THREE.CanvasTexture(signCanvas());t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;own.push(t);U.uSign={value:t}}
