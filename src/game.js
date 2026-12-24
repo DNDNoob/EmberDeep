@@ -38,6 +38,7 @@ import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
 import {roomActions} from './room-controls.js';
 import {ACTIONS,PAD,actionPressed,actionIndex,held,padMatch,controlLabel,devicePick,currentDevice,noteDevice,configureInput,isTypingTarget,isTextEntry,touchButton} from './input.js';
+import {createAdaptiveScale} from './adaptive.js';
 import {CAMERA_VIEWS,cameraViewRig,nextCameraView} from './camera-view.js';
 import {KEEPER,bakeRecipe,bakeRecipeIdle,bakeIsDone,bakeStarted,bakeExport,bakePrime,KIT_HASH} from './assets/characters.js';
 import {loadBake,saveBake,cacheStats} from './npc_cache.js';
@@ -50,6 +51,7 @@ import {CASTLE_GALLERY,castleHatchAt,startCastleHatch,drawCastleHatches,createCa
 import {createForest,CORE_H} from './forest.js';
 import {forestSubmerged,forestRootAt,forestRootTile,forestCover,drawForestRoutes} from './forest-routes.js';
 import {atmosphereOf,previewDepthOf,FLOOR_LABELS,floorDef,floorKindAt,floorPhysics,mazeLayout,groundskeeper,meshOwner} from './floors/index.js';
+import {chunkMesh} from './lib/chunks.js';
 import {MOVE,stepMove,lookStep,lookBy,bobY,crouchOffset,noclipDest} from './movement.js';
 import {lurkStep} from './lurk.js';
 import {mobDef,TROLL,SPI,SLUG,FIZZ,GRAN} from './mobs/index.js';
@@ -986,6 +988,7 @@ function buildMesh(F,preview=false){
   const dock=F.lift;
   const own=FD.mesh?.(F,{Q});   // a floor that is one hand-built mesh (the haunted house, the meadow)
   if(own){
+    chunkMesh(own);
     if(preview)return own;
     installWorldMesh(F,own);return;
   }
@@ -1113,6 +1116,7 @@ function buildMesh(F,preview=false){
   geo.computeBoundingSphere();
   const mesh=new THREE.Mesh(geo,mats);mesh.castShadow=true;mesh.receiveShadow=true;mesh.frustumCulled=false;
   FD.decorate?.(F,mesh,{Q,UT});   // a floor's own scenery hangs off the world mesh, so it travels and is freed with it
+  chunkMesh(mesh);   // the view and the shadow cubes draw only the parts of the floor they can see
   // A passing landing only needs this mesh. Do not touch the playable world.
   if(preview)return mesh;
   installWorldMesh(F,mesh);
@@ -1162,6 +1166,7 @@ function ringsWorldMesh(F){
   const shift=v=>{for(let i=0;i<v.length;i+=9){v[i]-=cc;v[i+2]-=cc}return v};
   const root=quadsMesh(F,parts.get(-1)||[]);RG.meshes=[];
   for(let k=1;k<=RINGS.n;k++){const m=quadsMesh(F,shift(parts.get(k)||[]));m.position.set(cc,0,cc);m.userData.q=RG.q[k];root.add(m);RG.meshes[k]=m}
+  for(const m of [root,...RG.meshes])if(m)chunkMesh(m);
   return root;
 }
 function installWorldMesh(F,mesh,deferCleanup=false){
@@ -1913,8 +1918,10 @@ function buildStatic(F){
     buildStrangeDoor(f,D,st,dk);
   }
   TB=CH;
-  upload(decorMesh,DEC);
+  uploadDecor();
 }
+// the decor is one buffer for the whole floor: sorted into chunks (src/lib/chunks.js) before it is sent to the GPU
+function uploadDecor(){upload(decorMesh,DEC);chunkMesh(decorMesh)}
 /* ---------- sprites ---------- */
 const MAXS=900, SV=10;
 const sprData=new Float32Array(MAXS*6*SV);
@@ -9445,7 +9452,8 @@ function glRecv(m,p){
 function glDraw(t,ex,ez,fwx,fwz){for(const d of hooked('draw'))d.draw(GLITCH_CTX,t,ex,ez,fwx,fwz)}
 
 /* ---------- render ---------- */
-let rs=1,rsCeil=1,fAcc=0,fN=0,goodSecs=0,lastRaise=-99,clock=0,fpsShown=0;
+let rs=1,fpsShown=0;
+const scaler=createAdaptiveScale();
 let composer=null,fxaaPass=null,bloomPass=null,gtaoPass=null,viewKey='',torchShadowAt=-1;
 const charMesh=paintedMesh(CH.buf,true,0.012),decorMesh=paintedMesh(DEC.buf,false,0);
 const LURK={buf:new Float32Array(13*24000),n:0,cap:24000};
@@ -9516,7 +9524,9 @@ if(POST){
     const ov=gtaoPass.overrideVisibility.bind(gtaoPass);
     // creatures and NPCs stay out of the ambient-occlusion pass: their thin, layered parts read as deep crevices and the pass
     // darkened whole fronts of them (the Fizzler's label went black at high quality)
-    gtaoPass.overrideVisibility=function(){ov();sprMesh.visible=false;charMesh.visible=false};
+    // so do glows with no normals that write no depth (the cavern's light shafts and floor pools): drawn solid here they turned into black shapes
+    const noSurface=o=>{if(o.isMesh&&o.material.depthWrite===false&&!o.geometry.attributes.normal)o.visible=false};
+    gtaoPass.overrideVisibility=function(){ov();sprMesh.visible=false;charMesh.visible=false;scene.traverseVisible(noSurface)};
     // Ambient occlusion was the single biggest cost of a maze frame: a second full-resolution pass over the whole scene for normals and
     // depth, the AO itself, a denoise, then a full-screen copy of the picture just to multiply the AO onto it. Now its buffers are half
     // the size (a quarter of the pixels; AO is soft anyway and the denoise hides the difference), and it multiplies straight onto the
@@ -9547,18 +9557,11 @@ function resize(){
   camera.aspect=w/h;camera.updateProjectionMatrix();
   if(composer){composer.setPixelRatio(pr);composer.setSize(w,h);fxaaPass.material.uniforms.resolution.value.set(1/(w*pr),1/(h*pr))}
 }
+// Render scale follows the frame rate, one scale per scene kind (the maze, each door room): src/adaptive.js. resize() applies it.
 function adapt(rawDt){
-  if(state!=='play'||rawDt>1.5)return;
-  fAcc+=rawDt;fN++;clock+=rawDt;
-  if(fAcc<1)return;
-  const fps=fN/fAcc;fAcc=0;fN=0;fpsShown=fps;
-  if(fps<48&&rs>0.5){
-    if(clock-lastRaise<6)rsCeil=Math.max(0.5,rs-0.1);
-    rs=Math.max(0.5,rs-0.1);goodSecs=0;
-  }else if(fps>=57){
-    goodSecs++;
-    if(goodSecs>=4&&rs<rsCeil-0.001){rs=Math.min(rsCeil,rs+0.1);goodSecs=0;lastRaise=clock}
-  }else goodSecs=0;
+  const room=ROOMS.active&&(state==='room'||ROOMS.watching);
+  const measuring=!loading&&!STUDIO&&!document.hidden&&(room?!roomPaused&&!ROOMS.settling:state==='play');
+  rs=scaler.frame(room?'room:'+ROOMS.kind:state==='play'||state==='title'?'maze':null,rawDt,measuring);fpsShown=scaler.fps;
 }
 const AMB_ZERO=[0,0,0],ID3=[1,0,0,0,1,0,0,0,1];
 const WHITE=[1,1,1],METAL=[0.6,0.62,0.68,4],SCONCE_COL=[1.0,0.5,0.18],PANEL_COL=[1.0,0.95,0.72];
@@ -10013,10 +10016,10 @@ function frameBody(now){
   advanceLoading(now);
   const raw=step(now);
   if(raw>0&&raw<0.5)frameEma+=(raw-frameEma)*0.1;
+  adapt(raw);
   resize();   // size the canvas and the composer from the very first frame, not after the loading screen (a late first resize stalls on everything queued)
   if(loading&&loading.index<loading.stages.length)return;
   mpVoiceTick(Math.min(raw,0.1));chatTick();
-  if(state==='play'&&!STUDIO&&!loading)adapt(raw);
   const parkHold=!!GL.park&&GL.park.show!=='maze';
   setHum();const roomSound=state==='room'&&!loading&&ROOMS.state()?.ambience;updateAmbience(Math.min(raw,0.1),roomSound?{F:{ambience:roomSound},state:'play'}:{F,state,hold:GL.frz>0||!!GL.fall||P.away||parkHold,listener:P});
   updateMusic(Math.min(raw,0.1),{F,state,lift:state==='title'&&hub.riding,chasing:CHASE.n,nearest:CHASE.near,inRoom:state==='room'||ROOMS.watching||ROOMS.active,room:ROOMS.kind,voiceActive:MP.on&&[...MP.peers.keys()].some(id=>VOX.speaking(id))});
@@ -11001,7 +11004,7 @@ function prepareLanding(seed,depth){
       if(!task.mesh||!task.decor)return false;
       task.installed=true;
       if(task.own)installWorldMesh(task.floor,task.mesh,true);
-      DEC.buf.set(task.decor);DEC.n=task.decorN;upload(decorMesh,DEC);
+      DEC.buf.set(task.decor);DEC.n=task.decorN;uploadDecor();
       return true;
     },
     dispose(){
@@ -11710,7 +11713,7 @@ function studio(o){
   const key=o.seed+'/'+o.depth;
   if(!STUDIO||STUDIO.key!==key||state!=='play'){STUDIO=null;startRun(o.seed,o.depth,true);
     F.shades.length=0;for(const id of['title','pause','dead','talk'])$(id).classList.add('hidden');STUDIO={key,spot:null}}
-  rs=1;rsCeil=1;
+  scaler.reset('maze');rs=1;
   if(!STUDIO.spot){ // a straight run of open floor, dim and empty
     const W=F.W,g=F.g,free=(x,y)=>x>0&&y>0&&x<W-1&&y<F.H-1&&g[y*W+x]===0&&!F.safeMask[y*W+x]&&!F.traps.some(q=>q.tx===x&&q.ty===y)&&!F.props.some(q=>Math.floor(q.x)===x&&Math.floor(q.z)===y)&&!F.items.some(q=>!q.got&&Math.floor(q.x)===x&&Math.floor(q.z)===y);
     const far=(x,z)=>F.sconces.every(q=>Math.hypot(q.lx-x,q.lz-z)>4.5)&&(!F.safe||Math.hypot(F.safe.x-x,F.safe.z-z)>9)&&Math.hypot(F.exit.x-x,F.exit.z-z)>6&&F.items.every(q=>q.got||q.type==='chest'||Math.hypot(q.x-x,q.z-z)>3.5);
@@ -11808,6 +11811,6 @@ const MP_CTX={
   get sharedFieldwork(){return sharedFieldwork},set sharedFieldwork(v){sharedFieldwork=v},
   get state(){return state}
 };
-window.__game={doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
+window.__game={doorPreload,npcVoice,sfx,tone,noise,npcProbe,guardProbe,toTitle,closeStation,die,lobbyPauseHide,pipelineWarm:pipeWarmState,mpJoinClick,ringsOptions,ringsRaster,ringsTurn,ringsStartForTest:p=>ringsStart(p),wHit,wSend,bossStruck,mimicPos,heartBeat,heartOnBeat,handAng,dillPlan,BSOLID,bpTake,EMO,emoteNext,emoteStop,NR,perf:{get composer(){return composer},torchLight,poolLights,shadLights,get gtao(){return gtaoPass},get bloom(){return bloomPass},get fxaa(){return fxaaPass},get rs(){return rs},set rs(v){scaler.pin(v);if(v!=null)rs=v;viewKey=''}},wMaxHp,TROLL,trollTick:mobTickHook(9),trollWall:(s,T,MD)=>mobDef(9).wall(s,T,MD,MOB_CTX),canUse,SPI,SLUG,KO,spiderTick:mobTickHook(10),slugTick:mobTickHook(8),slugPeel,slugOn,koTry,koUp,helpStart,webClear,webMul,crawlPlayerTick,get crawl(){return CRAWL},liftCache:()=>[...liftCache.values()].map(e=>({seed:e.seed,depth:e.depth,ready:e.task.ready,compiled:e.compiled})),stillwoodWarmState,stillwoodWarm,doorSeed,wofQ:WOQ,tkTargets,rrStart,wofClear,wofTick,mpPosFlags,wof:WOF,fx:FX,get tk(){return TK},get bomb(){return BOMB},get rr(){return RR},set rr(v){RR=v},rrAct,get ts(){return TS},get brk(){return BRK},set tk(v){TK=v},get cg(){return CG},set cg(v){CG=v},departFromLift,wofSpinStart,wofResolve,wofBegin,wofScene,planSpin,pickSlice,sliceAt,spinAngle,NEWS,openStation,roomBuilder,enterFromLobby,get lobbyRoom(){return lobbyRoom},get activeStation(){return activeStation},hub,get lobbyPaused(){return lobbyPaused},get roomPaused(){return roomPaused},simLockLost(){if(document.pointerLockElement){document.exitPointerLock();return}usingLock=true;document.dispatchEvent(new Event("pointerlockchange"))},music,get menuPosition(){return hub.position},previewRoom,keeperReady:()=>{PROBE_SYNC=true;return keeperReady()},keeperLoad:()=>KEEPER_LOAD,KEEPER_T,keeperSaved:()=>KEEPER_SAVED,gripProbe,studio,benchNpc,NPC_T,GPU_RIGS,get CH(){return CH},bakeRecipe,KEEPER,get keeperStats(){return bakeRecipe(KEEPER).stats},guideInfo,guideCompute,GD,achieve,ACH,amb,roomInput,XR,xrayTick,wallsBetween,update,render,drawHUD,drawMap:()=>drawMapPanel(HUD_CTX),camera,scene,get BABY(){return glitchDef("fall").api.baby()},get Q(){return Q},mpRecv,blocked,solidAt,onTileChange,pkWhy,pkApply,pkAim,usePick,pkReapply,doorPlan,doorCountFor,doorOrder,flashStun,collect,get watching(){return RW},roomLeave,DOOR_LOOKS,DOOR_KINDS,buildStatic,glitch:glTest,PARK,setSkyTime:t=>hub.setSkyTime(t),get skyTime(){return hub.skyTime},hubLook:(dyaw,dpitch)=>hub.look(dyaw,dpitch),hubRender:t=>{if(t!=null)hub.setSkyTime(t);hub.render(1,t??hub.skyTime)},hubStep:(dt,inp)=>hub.update(dt,inp||{},dt),pause,resume,GL,ROOMS,sdoorOpen,kilnGame,KILN,roomEnd,MP,mpHost,hurt,keys,MIM,CLIPS,VOX,mpVoiceSet,chatOpenBox,chatClose,mimicEat,surfPreview(i,nrm,p){const t=SURFS.get(i,p),rt=nrm?t.rtN:t.rtA,n=rt.width,px=new Uint8Array(n*n*4);renderer.readRenderTargetPixels(rt,0,0,n,n,px);const c=document.createElement('canvas');c.width=c.height=n;const x=c.getContext('2d'),im=x.createImageData(n,n);im.data.set(px);if(!nrm)for(let k=3;k<px.length;k+=4)im.data[k]=255;else for(let k=0;k<px.length;k+=4){im.data[k]=im.data[k+1]=im.data[k+2]=255-px[k+3];im.data[k+3]=255}x.putImageData(im,0,0);return c.toDataURL('image/jpeg',0.9)},get wallet(){return wallet},set wallet(v){wallet=v},up,openTalk,closeTalk,pickTalk,moveTalk,get talk(){return talk},get nearNpc(){return nearNpc},act,genFloor,bfs,loadFloor,get F(){return F},FOREST,get forestGrp(){return forestGrp},BIOMES,VARIANTS,biomeIx,floorKind,pickVariant,SURFS,worldMats,get URL_DEPTH(){return URL_DEPTH},renderer,resize,get state(){return state},get rs(){return rs},get panelLvl(){return panelLvl},watcher,banish,startRun,useFlash,P,R,touch,patYell,initAudio,fizzTick:mobTickHook(4),fizzMe,FIZZ,grannyTick:mobTickHook(5),grannyWoozy,grannyGrab,grannyMash,GRAN,smith:SMITH,W,wAttack,sprList,wApply,wStats,wHeld,wCycle,clickL,clickR,WEAPONS,pot:POT,PFX,potLand,potDrink,potThrow,beltAdd,potBrew,potMon,potTouch,POTIONS,INGREDIENTS,brew,brewAny,potInfo,ps,potHud,wLevelOf,wRanks,wChoice,wGainXp,wXpFor,wReward,smithTalk,BS,BOSSES,bossAt,danceKey,danceChart,bossStart,bossWin,bossTrophies,bMain,wPunch,BP,bpAct,bpUse,bossArmor};
 lobbyWarm=prepareLobby();
 requestAnimationFrame(frame);

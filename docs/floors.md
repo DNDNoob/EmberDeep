@@ -46,6 +46,10 @@ the same floor at the same depth.
 - A hook should guard its own data (`F.castle?...`). A look drawn in the menu or
   on a passing floor carries a kind but not the floor's data.
 
+## Whole-floor meshes are drawn in chunks
+
+The world mesh and the decor cover the whole floor, and each point light's shadow is a cube of six views. `chunkMesh` (`src/lib/chunks.js`) sorts such a mesh's triangles by 8x8-tile square and hangs one culled child per square on it, so each view draws only what it can see. The parent keeps the full geometry (the lift's view of the floor clones it) but is not drawn. `game.js` calls it for every world mesh and the decor, so a new floor type needs nothing; a vertex shader that moves such a mesh more than 0.25 needs a larger `pad`. `node tools/chunks_test.mjs` checks it.
+
 ## Still in `game.js`
 
 These are single-floor features that read the floor's own data and are not

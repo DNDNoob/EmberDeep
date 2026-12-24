@@ -72,13 +72,16 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   const pS=new Pass(SHAFT,{...light.U,uInvVP:I,uDepth:v(null),uMist:v(new THREE.Vector4(8,8,20,15)),uOpen:v(1)},{defines:{...BODY_DEFS,STEPS:shaftSteps}}),pT=new Pass(TAA,{uInvVP:I,uCur:v(null),uHist:v(null),uDepth:v(null),uShaft:v(null),uPrevVP:v(new THREE.Matrix4()),uRes:R,uReset:v(1),uJit:v(new THREE.Vector2())});
   const pD=new Pass(DOWN,{t:v(null),uPx:v(new THREE.Vector2()),uFirst:v(0)}),pU=new Pass(UP,{t:v(null),uB:v(null),uPx:v(new THREE.Vector2()),uK:v(0.6)}),pE=new Pass(EXPO,{t:v(null),uPrev:v(null),uDt:v(0),uReset:v(1),uKeyLo:v(0.08),uKeyHi:v(13)}),pF=new Pass(FINAL,{t:v(null),uBloom:v(null),uExp:v(null),uRes:R,uTime:v(0),uSharp:v(1),uWetK:v(0)});
   const ex=[0,1].map(()=>rt(1,1,{type:THREE.FloatType,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter}));
-  const drop=()=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
+  let carry=null;   // the last temporal history of the size before, blended into the first frame at the new one
+  const drop=keep=>{if(!T)return;for(const t of [T.A,T.B,T.ao,T.ab,T.sh,...T.h,...T.d,...T.u])if(t!==keep)t.dispose();T.A.depthTexture.dispose();T.B.depthTexture.dispose();T=null};
   P.resize=(w,h)=>{
-    if(w===P.w&&h===P.h)return false;drop();P.w=w;P.h=h;const w2=Math.ceil(w/2),h2=Math.ceil(h/2);R.value.set(w,h);R2.value.set(w2,h2);
+    if(w===P.w&&h===P.h)return false;
+    // a change of size (adaptive resolution) keeps the history and the exposure, so the picture neither shimmers nor flashes
+    carry?.dispose();carry=T&&T.h[flip];drop(carry);P.w=w;P.h=h;const w2=Math.ceil(w/2),h2=Math.ceil(h/2);R.value.set(w,h);R2.value.set(w2,h2);
     const dt=()=>{const d=new THREE.DepthTexture(w,h,THREE.FloatType);d.minFilter=d.magFilter=THREE.NearestFilter;return d};
     T={A:rt(w,h,{depthBuffer:true,depthTexture:dt()}),B:rt(w,h,{depthBuffer:true,depthTexture:dt()}),ao:rt(w2,h2,{type:THREE.UnsignedByteType}),ab:rt(w2,h2,{type:THREE.UnsignedByteType}),sh:rt(w2,h2),h:[rt(w,h),rt(w,h)],d:[],u:[]};
     let a=w2,b=h2;for(let i=0;i<7&&Math.min(a,b)>4;i++){T.d.push(rt(a,b));T.u.push(rt(a,b));a=Math.ceil(a/2);b=Math.ceil(b/2)}
-    pT.u.uReset.value=1;pE.u.uReset.value=1;return true;
+    if(!carry){pT.u.uReset.value=1;pE.u.uReset.value=1}return true;
   };
   P.cut=()=>{pT.u.uReset.value=1;pE.u.uReset.value=1};
   Object.defineProperty(P,'T',{get:()=>T});
@@ -92,13 +95,13 @@ export function createPost(renderer,{light,ao=true,shaftSteps=18}){
   };
   P.finish=(dt,time,prevVP,jit,out=null)=>{
     pS.u.uDepth.value=T.B.depthTexture;pS.render(renderer,T.sh);
-    const src=T.h[flip],dst=T.h[1-flip];pT.u.uCur.value=T.B.texture;pT.u.uHist.value=src.texture;pT.u.uDepth.value=T.B.depthTexture;pT.u.uShaft.value=T.sh.texture;pT.u.uPrevVP.value.copy(prevVP);pT.u.uJit.value.copy(jit);pT.render(renderer,dst);pT.u.uReset.value=0;
+    const src=carry||T.h[flip],dst=T.h[1-flip];pT.u.uCur.value=T.B.texture;pT.u.uHist.value=src.texture;pT.u.uDepth.value=T.B.depthTexture;pT.u.uShaft.value=T.sh.texture;pT.u.uPrevVP.value.copy(prevVP);pT.u.uJit.value.copy(jit);pT.render(renderer,dst);pT.u.uReset.value=0;carry?.dispose();carry=null;
     let t=dst;T.d.forEach((q,i)=>{pD.u.t.value=t.texture;pD.u.uPx.value.set(1/t.width,1/t.height);pD.u.uFirst.value=i?0:1;pD.render(renderer,q);t=q});
     const L=T.d.length;let up=T.d[L-1];for(let i=L-2;i>=0;i--){pU.u.t.value=up.texture;pU.u.uB.value=T.d[i].texture;pU.u.uPx.value.set(1/up.width,1/up.height);pU.u.uK.value=0.62;pU.render(renderer,T.u[i]);up=T.u[i]}
     pE.u.t.value=T.d[Math.min(4,L-1)].texture;pE.u.uPrev.value=ex[flip].texture;pE.u.uDt.value=dt;pE.render(renderer,ex[1-flip]);pE.u.uReset.value=0;
     pF.u.t.value=dst.texture;pF.u.uBloom.value=up.texture;pF.u.uExp.value=ex[1-flip].texture;pF.u.uTime.value=time;pF.render(renderer,out);flip=1-flip;
   };
   P.last=pF.scene;   // the pass that may draw straight to the screen
-  P.dispose=()=>{drop();ex.forEach(e=>e.dispose());for(const p of [pAO,pAB,pC,pS,pT,pD,pU,pE,pF])p.dispose()};
+  P.dispose=()=>{carry?.dispose();drop();ex.forEach(e=>e.dispose());for(const p of [pAO,pAB,pC,pS,pT,pD,pU,pE,pF])p.dispose()};
   return P;
 }

@@ -18,9 +18,9 @@ export const siegePineModel=()=>model(part('siege-pine',b=>{
     const y=0.8+i*0.72,r=1.45-i*0.24,h=1.25-i*0.08;
     b.cone(i%2?0x274a46:0x1f3f40,0,y+h/2,0,r,h,r,i*0.7);
     b.cone(0xe8f2fa,0,y+h*0.72,0,r*0.56,h*0.56,r*0.56,i*0.7);
-    for(let j=0;j<5;j++){const a=j/5*TAU+i;b.ellipsoid(0xdcebf6,Math.sin(a)*r*0.72,y+0.16,Math.cos(a)*r*0.72,r*0.2,0.06,r*0.2)}
+    for(let j=0;j<5;j++){const a=j/5*TAU+i;b.ellipsoid(0xdcebf6,Math.sin(a)*r*0.72,y+0.16,Math.cos(a)*r*0.72,r*0.21,0.065,r*0.21)}
   }
-},painted({roughness:0.9,flatShading:true})));
+},painted({roughness:0.9,flatShading:true}),{detail:0}));   // a field holds over a hundred, so the snow clumps are 20 triangles
 
 /** A flat-topped tower of banded red rock, about 8 m tall and 6 m across. seed varies its shape. */
 export function siegeMesaModel(seed=0){
@@ -63,7 +63,7 @@ export function siegeDeadTreeModel(seed=0){
     };
     limb([0,0,0],[0.04,1,0.02],2.4,0.24,3);
     for(let i=0;i<5;i++){const a=i/5*TAU+variant;b.pipe(bark,[0,0.35,0],[Math.cos(a)*0.55,0,Math.sin(a)*0.55],0.08)}
-  },painted({roughness:0.95,flatShading:true,emissive:0x1c100c})));
+  },painted({roughness:0.95,flatShading:true,emissive:0x1c100c}),{sides:5}));
 }
 
 /** A clump of dark marsh reeds with cattail heads, about 1.2 m tall and 0.6 m across. */
@@ -71,19 +71,19 @@ export const siegeReedsModel=()=>model(part('siege-reeds',b=>{
   const r=mulberry32(12);
   for(let i=0;i<16;i++){
     const a=r()*TAU,d=r()*0.26,x=Math.cos(a)*d,z=Math.sin(a)*d,h=0.55+r()*0.65,tip=[x*1.7,h,z*1.7];
-    b.pipe(i%3?0x55603a:0x7c7446,[x,0,z],tip,0.018);
+    b.pipe(i%3?0x55603a:0x7c7446,[x,0,z],tip,0.022);
     if(i%3===0)b.ellipsoid(0x6a3420,tip[0],tip[1]+0.07,tip[2],0.05,0.13,0.05);
   }
-},painted({roughness:0.9,flatShading:true,emissive:0x141006})));
+},painted({roughness:0.9,flatShading:true,emissive:0x141006}),{sides:3,open:true,detail:0}));   // hundreds of clumps: thin three-sided stalks
 
 /** A round pool of black water about 2 m across with a smoldering rim: flat, to lie on the ground. */
 export function siegeBogPoolModel(){
   const water=part('siege-bog:water',()=>[tint(new THREE.CircleGeometry(1,18),0x1c1824,{q:turn(-TAU/4),y:0.012})],painted({roughness:0.08,metalness:0.55,emissive:0x4a1e14}));
   const rim=part('siege-bog:rim',b=>{
-    const out=[tint(new THREE.TorusGeometry(1,0.018,5,24),0xc4521a,{q:turn(TAU/4),y:0.014})];
+    const out=[tint(new THREE.TorusGeometry(1,0.02,3,24),0xc4521a,{q:turn(TAU/4),y:0.014})];
     for(const [x,z,s] of [[0.35,0.2,0.05],[-0.45,-0.1,0.035],[0.05,-0.5,0.03],[-0.2,0.45,0.045]])b.ellipsoid(0xffa040,x,0.018,z,s,s*0.5,s);
     return out;
-  },glow({vertexColors:true,toneMapped:false}));
+  },glow({vertexColors:true,toneMapped:false}),{detail:0});
   return model(water,rim);
 }
 
