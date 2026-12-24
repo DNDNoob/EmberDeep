@@ -6,7 +6,7 @@
 //   pad     standard-mapping gamepad button indices (Xbox names in PAD)
 //   touch   id of the on-screen button (or null when touch uses a gesture or nothing)
 //   label   what to show the player: [keyboard, controller, touch]
-//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, any
+//   scenes  where the row applies: title, play, room, talk, pause, dead, lobbyPause, roomPause, journal, any
 //
 // Same key, different scene = different row (Q is pickaxe in the maze, alternate in a room and
 // close in a conversation); they are meant to stay separate. Handlers ask the table instead of
@@ -53,6 +53,14 @@ export const ACTIONS={
   // rooms and the maze share one crouch; X rolls instead while a hedgehog
   crouch:row(K('KeyX','ControlLeft','ControlRight'),[PAD.DOWN],'tCrouch',['X','D-pad ↓','Crouch'],['play','room']),
   jump:row(K('Space'),[PAD.A],'tJump',['Space','A','Jump'],['play','room']),
+
+  // ---- the journal (src/journal/). Back opens it in the lobby only; in the maze and rooms it is a button on the pause panel ----
+  journal:row(K('KeyL'),[PAD.BACK],'tJournal',['L','Back','Journal'],['title','play','room']),
+  journalClose:row(K('KeyL','Escape'),[PAD.B],null,['L','B','Close'],['journal']),
+  journalTabPrev:row(K('KeyQ'),[PAD.LB],null,['Q','LB',''],['journal']),
+  journalTabNext:row(K('KeyE'),[PAD.RB],null,['E','RB',''],['journal']),
+  journalPrev:row(K('ArrowLeft','KeyA'),[PAD.LEFT],null,['←','D-pad ←',''],['journal']),
+  journalNext:row(K('ArrowRight','KeyD'),[PAD.RIGHT],null,['→','D-pad →',''],['journal']),
 
   // ---- lobby ----------------------------------------------------------------------------------
   titleUse:row(K('KeyE','Enter'),[PAD.X,PAD.RT],'tFlash',['E','X','USE'],['title']),

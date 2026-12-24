@@ -1,0 +1,18 @@
+// The journal's tab registry: one file per tab in this folder, like the HUD panels in src/hud/. See docs/journal.md.
+//
+// A tab ({...} default export) declares:
+//   id, name      unique id and the word on its bookmark
+//   order         tab order, ascending (leave gaps)
+//   visible(data) true when the bookmark should be there; data is journalData() (data.js)
+//   blocks(data)  an array of small HTML strings, every dynamic string escaped; the book flows them into pages and never cuts one
+//   mount(el,api) optional: called for each block's element, to add fields and buttons
+import you from './you.js';
+import quests from './quests.js';
+import people from './people.js';
+import reputation from './reputation.js';
+import discoveries from './discoveries.js';
+import notes from './notes.js';
+
+export const JOURNAL_TABS=[you,quests,people,reputation,discoveries,notes].sort((a,b)=>a.order-b.order);
+export {journalData,cleanNotes,NOTES_KEY} from './data.js';
+export {createJournal} from './book.js';

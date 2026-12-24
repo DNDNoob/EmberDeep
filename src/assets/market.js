@@ -146,6 +146,20 @@ export function brassLampModel(){
   return adaptPose(root,['glint']);
 }
 
+// An alms bowl: a wide brass bowl with a few coins in it, on a low stone stand. The rim is about 0.62 m up.
+export function almsBowlModel(){
+  const root=new THREE.Group(),b=batch(painted({roughness:0.9}));
+  b.cone(0xb89c74,0,0.2,0,0.27,0.4,0.27);b.box(0xc9b089,0,0.42,0,0.42,0.1,0.42);b.box(0xb89c74,0,0.03,0,0.56,0.06,0.56);
+  root.add(b.mesh());
+  const m=batch(painted({roughness:0.35,metalness:0.75})),brass=0xc89a3a;
+  m.ellipsoid(brass,0,0.52,0,0.2,0.06,0.2);
+  for(let i=0;i<20;i++){const a=i/20*Math.PI*2,a2=(i+1)/20*Math.PI*2;m.pipe(brass,[Math.cos(a)*0.25,0.6,Math.sin(a)*0.25],[Math.cos(a2)*0.25,0.6,Math.sin(a2)*0.25],0.025);
+    m.pipe(brass,[Math.cos(a)*0.25,0.6,Math.sin(a)*0.25],[Math.cos(a)*0.15,0.51,Math.sin(a)*0.15],0.035)}
+  for(const [x,z,y] of[[0,0,0.585],[0.08,0.05,0.575],[-0.07,0.06,0.578],[0.03,-0.09,0.572],[-0.09,-0.04,0.57]])m.ellipsoid(0xf0c84a,x,y,z,0.05,0.012,0.05);
+  root.add(m.mesh());
+  return root;
+}
+
 /* ---------- the market's animals: camels, donkeys and sheep ---------- */
 // One four-legged builder for all three. Each leg hangs from a hip pivot, and a long leg has a knee pivot partway down, so the animal
 // can walk, graze and lie down. Units are meters, hooves at y=0 standing, facing +z.

@@ -319,5 +319,7 @@ export const VOICE_LINES={
   "system_ai.greet.01":["system_ai","System AI online. Ask me anything about Door Simulator.",0],
   "system_ai.think.01":["system_ai","Checking the archives.",0],
   "system_ai.unsure.01":["system_ai","I couldn't find that in my records. Try asking another way.",0],
-  "system_ai.offline.01":["system_ai","My language core is offline right now, so here is what the archives say.",0]
+  "system_ai.offline.01":["system_ai","My language core is offline right now, so here is what the archives say.",0],
+  "bazaar_sabra.ai.01":["bazaar_sabra","${reply}",1],
+  "bazaar_dorrin.ai.01":["bazaar_dorrin","${reply}",1]
 };
