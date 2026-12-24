@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-23',title:'A second look in the mirror',body:'The mirrors in the bunk room and on the ship have a new Lifelike tab. Shape a realistic face from the jaw to the eyelids, pick the hair, skin and freckles, or press Surprise me and meet someone new. It is an early look, so for now only your mirror shows it: friends still see your Classic self, which is right where you left it.'},
   {date:'2026-12-23',title:'Real faces in the market',body:'Two sellers in the desert market, one with spices and one with lamps, are trying out a more lifelike look: real faces, eyes that wander and blink, mouths that move when they talk, and clothes with folds in them. If it works out, the rest of the market will follow.'},
   {date:'2026-12-23',title:'The right tool for the job',body:'Behind the door of tiny pieces, bare hands only get you so far now. What you make, and what you make it from, decides what it can do and how long it lasts, and the soft stuff by the water may be worth a second look. The days pass in there now, too, so mind what you carry things in.'},
   {date:'2026-12-23',title:'Mind your step',body:'A certain floor that asks you a question is less patient with people who run past it. Take a moment to think before you cross.'},
