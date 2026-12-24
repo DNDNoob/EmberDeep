@@ -18,28 +18,42 @@ import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 //   woman   middle-aged: robe, apron, sash, head wrap with a loose end, braid and jewelry
 //   aritea  sixteen: a red gown sewn with white blossoms, a storybook hem, long fair hair, a thin circlet
 //   ezonai  seventeen: linen tunic, belt, leather trousers and boots, short ruddy curls
-// The last two are from Andrew's novel (docs/npc-base.md, "Aritea and Ezonai"). Everything on them is painted in its own color, so of a
+//   aritor-carter, -merchant, -weaver, -matron   the four townspeople the crowds of Aritor are made from (aritor-people.js picks each one's
+//           people, face, hair, clothes and colors and hands them over as `tint`, `hide` and `face`)
+// Aritea and Ezonai are from Andrew's novel (docs/npc-base.md, "Aritea and Ezonai"). Everything on them is painted in its own color, so of a
 // recipe's colors only `skin` applies, and it has a default.
 // Next to each file is a light copy, NAME-far.glb (an eighth of the triangles, no expressions), shown from FAR meters off.
-export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',aritea:'models/npc-aritea.glb',ezonai:'models/npc-ezonai.glb'};
-// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest
-const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04}};
+export const NPC_BODIES={man:'models/npc-man.glb',woman:'models/npc-woman.glb',aritea:'models/npc-aritea.glb',ezonai:'models/npc-ezonai.glb',
+  'aritor-carter':'models/npc-aritor-carter.glb','aritor-merchant':'models/npc-aritor-merchant.glb','aritor-weaver':'models/npc-aritor-weaver.glb','aritor-matron':'models/npc-aritor-matron.glb'};
+// legs: how far each leg turns in from the model's wide stance, for a person whose legs show. stride: shorter steps, for feet that stay inside a skirt. smile: the face at rest.
+// crowd: the light copies are drawn by crowd-person.js, so there is no NAME-far.glb
+const OWN={aritea:{skin:0xe8ba9a,stride:0.45,smile:0.06},ezonai:{skin:0xdba888,legs:0.06,smile:0.04},
+  'aritor-carter':{legs:0.075,stride:0.85,crowd:true},'aritor-merchant':{legs:0.075,stride:0.55,crowd:true},'aritor-weaver':{stride:0.45,crowd:true},'aritor-matron':{stride:0.42,crowd:true}};
 
 // The face's morphs a recipe can set (0..1 each). The files also hold mouthOpen, pucker and blink, which the motion drives.
 export const NPC_SHAPES=['smile','browsUp'];
+// The ways the faces of Aritor's townspeople differ, about -1..1 each. The eyes and the hairline never move.
+export const NPC_FACES=['heavy','bones','nose','nostrils','jaw','long','lips','brow','ears'];
 
 // ---- loading a body's model file, once ----
 const loaded={},waiting={};
-function canLoad(){return typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)}
+export function canLoad(){return typeof document!=='undefined'&&typeof location!=='undefined'&&/^https?:$/.test(location.protocol)}
 function arrive(body,file){loaded[body]=file;for(const f of (waiting[body]||[]).splice(0))f(file)}
 function whenBody(body,fn){
   if(loaded[body]){fn(loaded[body]);return}
   const first=!waiting[body];(waiting[body]??=[]).push(fn);
   if(!first||!canLoad())return;
   const load=url=>new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url).then(g=>g.scene),url=NPC_BODIES[body];
-  Promise.all([load(url),load(url.replace('.glb','-far.glb')).catch(()=>null)]).then(([near,far])=>arrive(body,{near,far}),
+  Promise.all([load(url),OWN[body]?.crowd?null:load(url.replace('.glb','-far.glb')).catch(()=>null)]).then(([near,far])=>arrive(body,{near,far}),
     e=>{waiting[body].length=0;console.warn('A shared NPC body did not load, so people keep their simple look:',e?.message||e)});
 }
+
+// Fetches a body's file ahead of time; resolves true once people on it can be built.
+export const loadBody=body=>new Promise(ok=>{if(!canLoad()&&!loaded[body])ok(false);else whenBody(body,()=>ok(true))});
+
+// Gives a body's place on the graphics card back once a scene full of its people is gone. The file stays loaded, so it can return at once.
+export function releaseBody(body){for(const s of Object.values(loaded[body]||{}))if(s)giveBack(s)}
+export function giveBack(scene){scene.traverse(m=>{if(!m.isMesh)return;m.geometry.dispose();for(const k of ['map','normalMap','roughnessMap','metalnessMap'])m.material[k]?.dispose()})}
 
 // Hands over already loaded copies of a body's scenes (for checks that run outside a browser, which load them themselves).
 export function setNpcBody(body,near,far=null){arrive(body,{near,far})}
@@ -54,7 +68,7 @@ function recipe(o){
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -112,14 +126,16 @@ function dress(model,R){
   const colors={skin:R.skin,handskin:R.skin,robe:R.robe,skirt:R.robe,sash:R.sash,tails:R.sash,apron:R.apron??0xefe6d2,wrap,drape:wrap,tunic:0xd8c9a6,
     stole:R.stole,beard:R.beardColor,bcap:R.beardColor};
   if(OWN[R.body])for(const k in colors)if(!k.endsWith('skin'))delete colors[k];
+  if(R.tint)Object.assign(colors,R.tint);   // material name: a color, or [r,g,b] that its painted color is multiplied by
   const meshes=[],mats=[];
   model.traverse(m=>{
     if(!m.isMesh)return;
     const q=m.material=m.material.clone(),n=q.name,skin=n==='skin'||n==='handskin',hair=q.alphaTest>0;
-    const c=colors[n];if(c!=null)q.color.setHex(c).multiplyScalar(lift);
+    const c=colors[n];if(Array.isArray(c))q.color.fromArray(c);else if(c!=null)q.color.setHex(c).multiplyScalar(lift);
     if(skin){q.roughness=q.roughnessMap?1:0.62;q.metalness=0}   // the map holds the skin's own roughness
     q.envMap=streetLight();q.envMapIntensity=n==='eye'?0.55:1;mats.push(q);
     if(skin||hair){const own=n==='beard'||n==='bcap';q.onBeforeCompile=skin?bleeds:own?whiskers:strands;q.customProgramCacheKey=()=>skin?'npc-skin':own?'npc-whiskers':'npc-strands'}
+    R.finish?.(q,m,{skin,hair});   // a scene with a light of its own, or a crowd that melts people in, has its say last
     m.castShadow=!/^(lash|eye|beard|bcap)$/.test(n);   // whiskers would cast a speckled shadow on the face under them
     m.receiveShadow=true;m.boundingSphere=AROUND;
     if(m.morphTargetDictionary)meshes.push(m);
@@ -129,9 +145,11 @@ function dress(model,R){
   model.userData.face=()=>{model.getWorldDirection(ahead);const a=Math.atan2(ahead.x,ahead.z);for(const q of mats)q.envMapRotation.y=a};
   // the apron and the beard are worn only when the recipe has them
   const show=(name,on)=>model.traverse(o=>{if(o.isMesh&&o.name.replace(/_\d+$/,'')===name)o.visible=on});
-  show('Apron',R.apron!=null&&R.apron!==false);for(const n of['Beard','BeardCap','Mustache'])show(n,!!R.beard);
+  if(R.hide)for(const n of R.hide)show(n,false);
+  else{show('Apron',R.apron!=null&&R.apron!==false);for(const n of['Beard','BeardCap','Mustache'])show(n,!!R.beard)}
   const morph=(name,v)=>{for(const m of meshes){const i=m.morphTargetDictionary[name];if(i!=null)m.morphTargetInfluences[i]=v}};
   for(const k of NPC_SHAPES)morph(k,R.shape[k]||0);
+  for(const k of NPC_FACES)morph(k,R.face?.[k]||0);
   return morph;
 }
 
@@ -231,6 +249,13 @@ function animate(rig,morph,hips,R){
     const bt=(t*0.31+0.37*Math.sin(t*0.13))%1;
     morph('blink',bt<0.035?Math.sin(bt/0.035*Math.PI):0);
   };
+}
+
+// The same motion for another copy of a body on this skeleton (the light copies a crowd is drawn from): pose(t,speed,talk,...) moves the bones of
+// `model`, which hangs on `root`.
+export function personMotion(model,body,wander=0){
+  const rig=rigOf(model),root=new THREE.Group();relax(model,rig,OWN[body]?.legs);root.add(model);root.userData.y0=0;
+  return {root,pose:animate(rig,()=>{},root,{body,wander})};
 }
 
 const FAR=6;   // meters from the camera; the switch back is a little nearer, so nobody flickers on the line

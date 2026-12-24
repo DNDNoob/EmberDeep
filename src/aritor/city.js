@@ -1,6 +1,7 @@
 // The whole of Aritor as one thing: plan, sky and land, houses, trees, landmarks and props, people and beasts, prepared in slices and drawn
 // each frame. createCity() -> {P,W,materials,houses,trees,stream,places,life,ready,update(dt,cam,look),render(cam,dt,w,h),warm(cam),
 // setHour(step),goHour(step),dispose()}. The room (room.js) owns walking and everything a player does.
+import {Vector3} from 'three';
 import {createAritor} from './world.js';
 import {createMaterials} from './material.js';
 import {createHouses} from './houses.js';
@@ -34,7 +35,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       T=C.trees=createTrees({P,materials:M,quality});await breathe(0.7);
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
       PL=C.places=createPlaces({P,materials:M,light:W.light,quality,ownStream:true});
-      L=C.life=createLife({P,materials:M,light:W.light,quality});
+      L=C.life=createLife({P,materials:M,light:W.light,quality,full:Q.full});
       H.addTo(W.scene,W.shadowScene);T.addTo(W.scene,W.shadowScene);PL.addTo(W.scene,W.shadowScene);L.addTo(W.scene,W.shadowScene);
       W.setSky&&await W.setSky(skyState(step));if(gone)return free();
       copyLight();await L.warm(()=>breathe(0.72,'The people'));
@@ -45,13 +46,13 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
     }catch(e){if(gone||e.dropped)return free();throw e}
   };
   const copyLight=()=>{M.U.uGlowK.value=W.light.U.uGlowK.value;M.U.uLit.value=Math.min(1,W.lampK??0)};
-  let lx=NaN,lz=NaN;
+  let lx=NaN,lz=NaN;const ahead=new Vector3();
   const frame=frameBudget(Q.build);
   // everything that moves or streams, once a frame, round the camera
   C.update=(dt,cam,look)=>{
     if(!C.ready)return;const e=cam.position;
     let vx=0,vz=0;if(dt>0&&Math.hypot(e.x-lx,e.z-lz)<40){vx=(e.x-lx)/dt;vz=(e.z-lz)/dt}lx=e.x;lz=e.z;
-    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W);
+    copyLight();H.update(e);T.update(e,cam);frame.begin();S.update(e.x,e.z,clamp(vx,-36,36),clamp(vz,-36,36),frame);PL.update(dt,W.time,e,W,frame);L.update(dt,W.time,e,W,look??cam.getWorldDirection(ahead));
   };
   C.render=(cam,dt,w,h)=>W&&W.render(cam,dt,w,h,null);
   C.warm=cam=>W.warm(cam);
