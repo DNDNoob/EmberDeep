@@ -40,7 +40,8 @@ function tideBand(k,from,base){
 }
 
 /* ---------- lanterns ---------- */
-export const LANTERN={cube:0.3,y:2.55,arm:0.38,drop:0.27};
+export const LANTERN={cube:0.3,y:2.55,arm:0.38,drop:0.28};
+const HANG=0.4;   // the finial's height above the cube's middle, where a hanging rod ends
 // the glass cube of faddras with its cage, cap and pull-down shade, hanging with its middle at (x,y,z)
 function lamp(k,x,y,z,{lod=0,shade=null,seed=0.3}={}){
   const e=LANTERN.cube,h=e/2;
@@ -49,27 +50,28 @@ function lamp(k,x,y,z,{lod=0,shade=null,seed=0.3}={}){
   k.mat(GADINIUM,{color:[0.55,0.42,0.2]});
   if(!lod){for(const a of [-1,1])for(const b of [-1,1])k.box(x+a*h-0.014,y-h,z+b*h-0.014,x+a*h+0.014,y+h,z+b*h+0.014,{faces:'wens'});
     k.box(x-h-0.02,y-h-0.035,z-h-0.02,x+h+0.02,y-h,z+h+0.02);k.lathe([[0.001,0],[0.03,0.02],[0.018,0.06],[0.001,0.08]],6,{x,y:y-h-0.115,z})}
-  // the cap, high enough to hold the raised shade
-  const top=y+h+0.3;
-  k.mat(PAINT,{color:[0.035,0.032,0.038]});k.lathe([[h*1.75,0],[h*0.85,0.11],[0.025,0.17]],4,{x,y:top,z});
-  if(!lod){k.mat(GADINIUM,{color:HEM});k.sphere(x,top+0.2,z,0.03,0.04,0.03,{seg:6,rings:4})}
-  // the shade: a sleeve of leather rolled up over the glass, pulled down near an eclipse
-  const d=LANTERN.drop,s=h+0.028,y0=y+h+0.01,y1=y0+0.27,off=shade===null?0:shade*d;
-  k.mat(PAINT,{color:[0.045,0.018,0.012],y:shade===null?-d:0,seed});
+  // the roof sits on the cube, with only the rolled-up shade's band under its eaves
+  const top=y+h+0.055,R=h*1.95;
+  k.mat(PAINT,{color:[0.035,0.032,0.038]});k.lathe([[0.001,0],[R,0],[h*0.85,0.11],[0.025,0.17]],4,{x,y:top,z,arc:[TAU/8,TAU*9/8],smooth:false});
+  if(!lod){k.mat(GADINIUM,{color:HEM});k.sphere(x,top+0.19,z,0.03,0.04,0.03,{seg:6,rings:4})}
+  // the shade: a sleeve of leather rolled up under the eaves; near an eclipse its lower hem is drawn down over the glass
+  const d=LANTERN.drop,s=h+0.028,y0=y+h-0.006,y1=top-0.002,off=shade===null?0:shade*d,move=shade===null?-d:0;
+  const side=(a,b)=>{k.quad(a,b,[b[0],y1,b[2]],[a[0],y1,a[2]]);const T=k.A[4];T[(k.count-2)*4+1]=T[(k.count-1)*4+1]=0};   // the top two corners stay put
+  k.mat(PAINT,{color:[0.045,0.018,0.012],y:move,seed});
   for(const [a,b,c,dd] of [[-s,-s,s,-s],[s,-s,s,s],[s,s,-s,s],[-s,s,-s,-s]]){
-    k.quad([x+c,y0-off,z+dd],[x+a,y0-off,z+b],[x+a,y1-off,z+b],[x+c,y1-off,z+dd]);
-    if(!lod)k.quad([x+a,y0-off,z+b],[x+c,y0-off,z+dd],[x+c,y1-off,z+dd],[x+a,y1-off,z+b])}
-  if(!lod){k.mat(PAINT,{color:[0.45,0.32,0.1],y:shade===null?-d:0});
+    side([x+c,y0-off,z+dd],[x+a,y0-off,z+b]);
+    if(!lod)side([x+a,y0-off,z+b],[x+c,y0-off,z+dd])}
+  if(!lod){k.mat(PAINT,{color:[0.45,0.32,0.1],y:move});
     for(const [a,b,c,dd] of [[-s,-s,s,-s],[s,-s,s,s],[s,s,-s,s],[-s,s,-s,-s]])k.tube([[x+a,y0-off,z+b],[x+c,y0-off,z+dd]],0.012,{seg:4,caps:false});
-    k.tube([[x,y0-off,z-s-0.01],[x,y0-off-0.12,z-s-0.02]],0.005,{seg:3});k.mat(GADINIUM,{color:HEM,y:shade===null?-d:0});k.sphere(x,y0-off-0.14,z-s-0.02,0.022,0.03,0.022,{seg:5,rings:3})}
+    k.tube([[x,y0-off,z-s-0.01],[x,y0-off-0.12,z-s-0.02]],0.005,{seg:3});k.sphere(x,y0-off-0.14,z-s-0.02,0.022,0.03,0.022,{seg:5,rings:3})}
 }
 export function lantern({seed=1,lod=0,shade=null}={}){
   const k=kit(),r=rng(seed),{y,arm}=LANTERN;
   k.mat(TIMBER,{color:DARKWOOD,seed:r()});k.cyl(0,0,0,0.075,0.055,3.3,lod?4:8);
   if(!lod){k.mat(STONE,{color:[0.3,0.26,0.2]});k.cyl(0,0,0,0.19,0.14,0.14,8);k.mat(GADINIUM,{color:HEM});k.cyl(0,3.28,0,0.07,0.07,0.06,8);k.sphere(0,3.4,0,0.06,0.08,0.06,{seg:6,rings:4});
     k.mat(PAINT,{color:IRON});k.tube([[0,3.22,0],[0,3.3,-0.18],[0,3.24,-arm],[0,3.15,-arm]],0.022,{seg:5});k.tube([[0,2.75,0],[0,3.0,-0.05],[0,3.24,-0.24]],0.015,{seg:4});
-    k.tube([[0,3.18,-arm],[0,y+0.62,-arm]],0.008,{seg:3})}
-  else if(lod<2){k.mat(PAINT,{color:IRON});k.box(-0.02,3.2,-arm,0.02,3.25,0)}
+    k.tube([[0,3.16,-arm],[0,y+HANG,-arm]],0.008,{seg:3})}
+  else if(lod<2){k.mat(PAINT,{color:IRON});k.box(-0.02,3.2,-arm,0.02,3.25,0);k.tube([[0,3.22,-arm],[0,y+HANG-0.04,-arm]],0.012,{seg:3,caps:false})}
   lamp(k,0,y,-arm,{lod,shade,seed:r()});
   return k.build();
 }
@@ -77,7 +79,8 @@ export function wallLantern({seed=1,lod=0,shade=null}={}){
   const k=kit(),r=rng(seed),z=-0.42,y=2.6;
   k.mat(PAINT,{color:IRON,seed:r()});k.box(-0.09,2.78,-0.03,0.09,3.3,0,{bevel:0.01});
   k.tube([[0,3.2,0],[0,3.3,-0.22],[0,3.25,z],[0,3.18,z]],0.022,{seg:lod?3:5});
-  if(!lod){k.tube([[0,2.85,0],[0,2.92,-0.16],[0,3.1,-0.3],[0,3.24,-0.3]],0.015,{seg:4});k.tube([[0,3.18,z],[0,y+0.62,z]],0.008,{seg:3})}
+  if(!lod)k.tube([[0,2.85,0],[0,2.92,-0.16],[0,3.1,-0.3],[0,3.24,-0.3]],0.015,{seg:4});
+  if(lod<2)k.tube([[0,3.18,z],[0,y+HANG-(lod?0.04:0),z]],lod?0.012:0.008,{seg:3,caps:false});
   lamp(k,0,y,z,{lod,shade,seed:r()});
   return k.build();
 }
