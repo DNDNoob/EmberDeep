@@ -642,11 +642,12 @@ export function* paintPlate(id,px,cut=false){
   const seed={you:11,quests:23,people:37,reputation:41,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
   const [x0,x1]=cut&&CUTS[id]||[0,PLATE_W];
   if(x0>0)A.fade=()=>{};   // faded once it is cut
+  yield;
   yield* PLATES[id](A);
   if(!(x0>0))return A.canvas;
   yield;
   const B=sheet(x1-x0,PLATE_H,(x1-x0)*A.k,seed+1);
   B.g.drawImage(A.canvas,x0*A.k,0,(x1-x0)*A.k,A.canvas.height,0,0,x1-x0,PLATE_H);
-  B.fade({soft:0.17,pow:3.4});
+  B.fade({soft:0.15,pow:2.7,rag:0.26});
   return B.canvas;
 }

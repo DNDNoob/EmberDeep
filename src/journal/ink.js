@@ -196,13 +196,13 @@ export function sheet(W,H,px,seed=1){
 
   // the picture dies away into the paper with a soft, uneven wet edge on every side, and is gone before the sheet's own edge: a rounded
   // shape wandering only inward from the largest that fits. (The mask is painted small and stretched, which blurs it.)
-  A.fade=({cx=W/2,cy=H/2,rx=W*0.5,ry=H*0.5,soft=0.14,pow=2.8}={})=>{
+  A.fade=({cx=W/2,cy=H/2,rx=W*0.5,ry=H*0.5,soft=0.14,pow=2.8,rag=0.15}={})=>{
     rx=Math.min(rx,cx-W*0.008,W*0.992-cx);ry=Math.min(ry,cy-H*0.012,H*0.988-cy);
     const q=0.11,m=canvas(c.width*q,c.height*q),o=m.getContext('2d'),im=o.createImageData(m.width,m.height);
     // wobble round the rim: a few waves of different sizes, 0..1
     const waves=[[3,0.3],[7,0.3],[17,0.22],[37,0.18]].map(([f,a])=>[f,a,rnd(0,6.283)]);
     const wobble=t=>waves.reduce((v,[f,a,p])=>v+a*(0.5+0.5*Math.sin(t*f+p)),0);
-    const edge=t=>1-0.15*wobble(t),ramp=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
+    const edge=t=>1-rag*wobble(t),ramp=v=>{v=Math.max(0,Math.min(1,v));return v*v*(3-2*v)};
     for(let y=0;y<m.height;y++)for(let x=0;x<m.width;x++){
       const u=((x+0.5)/(k*q)-cx)/rx,v=((y+0.5)/(k*q)-cy)/ry,d=Math.pow(Math.abs(u)**pow+Math.abs(v)**pow,1/pow),e=edge(Math.atan2(v,u));
       im.data[(y*m.width+x)*4+3]=255*ramp((e-d)/(soft*0.85));

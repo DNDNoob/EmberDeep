@@ -175,19 +175,20 @@ export function doorArt(design,px=120){
 // web: {nodes:[{id,name}],edges:[{a,b,w}]}; faces: id → canvas (a portrait, when one has been drawn)
 export function webArt(web,faces,px,hand){
   const W=440,H=360,A=sheet(W,H,px,77),g=A.g,n=web.nodes.length,at={};
-  web.nodes.forEach((p,i)=>{const a=-Math.PI/2+i/n*Math.PI*2+(n===2?Math.PI/2:0),ring=n>8&&i%2?0.72:1;at[p.id]=[W/2+Math.cos(a)*150*ring,H/2+Math.sin(a)*108*ring]});
-  const R=n>9?21:n>6?27:33;
+  web.nodes.forEach((p,i)=>{const a=-Math.PI/2+i/n*Math.PI*2+(n===2?Math.PI/2:0);at[p.id]=[W/2+Math.cos(a)*(n>8?154:150),H/2+Math.sin(a)*(n>8?128:108)]});
+  const R=n>8?19:n>6?27:33;
   for(const [i,e] of web.edges.entries()){
     const p=at[e.a?.id??e.a],q=at[e.b?.id??e.b];if(!p||!q)continue;
     const m=mix(p,q,0.5),dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy)||1,bow=(i%2?1:-1)*(12+(i*7)%14),c=[m[0]-dy/d*bow,m[1]+dx/d*bow];
     A.line([p,mix(mix(p,c,0.5),mix(c,q,0.5),0.5),q],{w:1.1+Math.min(3,(e.w??e.weight??1)*0.7),a:0.72,taper:0.3,breaks:0.04,jitter:1.1});
   }
-  // where each name is written: above a circle in the upper half, below one in the lower, so the lines (which run inward) miss it
+  // where each name is written: above a circle in the upper half, below one in the lower, so the lines (which run inward) miss it.
+  // A crowd's names all go below (but the topmost), so none lands on the next circle round.
   const size=n>9?19:21,names={};
   g.font=size+'px '+hand;g.textAlign='center';g.textBaseline='alphabetic';
   for(const p of web.nodes){
     const [x,y]=at[p.id],m=g.measureText(p.name),tw=m.width,up=m.actualBoundingBoxAscent,down=m.actualBoundingBoxDescent;
-    const tx=Math.max(tw/2+4,Math.min(W-tw/2-4,x)),ty=y<H/2+4?y-R-6-down:y+R+6+up;
+    const tx=Math.max(tw/2+4,Math.min(W-tw/2-4,x)),ty=(n>8?y<H/2-120:y<H/2+4)?y-R-6-down:y+R+6+up;
     names[p.id]=[tx,ty];
     A.reserve(ellipse(tx,ty-(up-down)/2,tw/2+7,(up+down)/2+4).slice(0,-1));
   }

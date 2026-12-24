@@ -43,14 +43,15 @@ export function paperCanvas(side=-1){
   return c;
 }
 // dark leather: pebbled grain and worn, paler patches
-export function leatherArt(seed=19){
+export function* leatherArt(seed=19){
   const S=256,[c,g]=canvas(S,S),r=mulberry32(seed);
   g.fillStyle='#3b2015';g.fillRect(0,0,S,S);
   for(let i=0;i<40;i++)blot(g,r()*S,r()*S,20+r()*60,r()<0.5?'rgba(120,70,40,0.2)':'rgba(10,4,2,0.3)');
   for(let i=0;i<5200;i++){
+    if(i%1300===0)yield;
     const x=r()*S,y=r()*S,s=0.8+r()*2.2;
     g.fillStyle='rgba(8,3,1,0.3)';g.beginPath();g.ellipse(x,y,s,s*0.8,r()*3,0,7);g.fill();
     g.fillStyle='rgba(190,128,82,0.13)';g.beginPath();g.ellipse(x-0.7,y-0.7,s*0.7,s*0.5,r()*3,0,7);g.fill();
   }
-  return c.toDataURL('image/png');
+  return c;
 }

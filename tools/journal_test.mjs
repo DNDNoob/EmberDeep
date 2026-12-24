@@ -147,6 +147,14 @@ ok(Ink.ragged([[0,0],[100,0],[100,100]],()=>0.5,0.2,2).every(p=>p.every(Number.i
   const groups=m=>{const g=S.colorGroups(px,m,2);for(;;){const s=g.next();if(s.done)return s.value}};
   ok(groups(new Uint8Array(W*W).fill(1)).length===2&&!groups(new Uint8Array(W*W)).length,'sketch: color groups');
 }
+// ---- who knows whom: a crowd is drawn place by place, ten heads at most, everyone once
+{ const {webParts}=await import('../src/journal/people.js');
+  const nodes=[...Array.from({length:6},(_,i)=>({id:'m'+i,name:'M'+i})),...Array.from({length:25},(_,i)=>({id:'aritor:c'+i,name:'C'+i}))],edges=[{a:'m0',b:'m5'},{a:'aritor:c0',b:'aritor:c24'}];
+  const parts=webParts({nodes,edges});
+  ok(parts.length===4&&parts.every(x=>x.nodes.length<=10)&&new Set(parts.flatMap(x=>x.nodes.map(n=>n.id))).size===31,'web: split into drawings everyone is in once: '+parts.map(x=>x.nodes.length));
+  ok(parts[0].label==='in the market'&&parts[1].label==='in Aritor, 1 of 3'&&parts[1].edges.length===1&&parts[0].edges.length===1,'web: by place, friends kept together');
+  ok(webParts({nodes:nodes.slice(0,10),edges}).length===1,'web: ten make one drawing');
+}
 // ---- Aritor: the people met in the city join the market's, under ids of their own; nothing until somebody is met
 const person=(name,extra)=>({name,short:name.split(' ')[0],role:'a baker',details:[name+' bakes <early>.','Second.'],faction:'market',kind:'keeper',...extra});
 const town={v:1,people:{ossi:person('Anso Orrin'),b:person('Mika <Fenn>'),c:person('Not Met')},ties:[{a:'ossi',b:'b',label:'saves crusts for',strength:3},{a:'ossi',b:'c',label:'knows',strength:1}]};

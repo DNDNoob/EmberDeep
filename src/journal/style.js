@@ -88,7 +88,7 @@ export const CSS=`
 .j-list small{display:block}
 .j-more{font-style:italic;color:var(--soft)}
 .j-web{margin:0 0 8px;text-align:center}
-.j-webart{width:100%;max-width:min(340px,43vh);margin:0 auto;aspect-ratio:440/330}
+.j-webart{width:100%;max-width:min(330px,40vh);margin:0 auto;aspect-ratio:440/360}
 .j-webart canvas{display:block;width:100%;height:100%;mix-blend-mode:multiply}
 .j-web figcaption{font-family:var(--hand);font-size:17px;color:var(--soft)}
 .j-score{margin:0 0 11px}
@@ -202,7 +202,7 @@ body.touch .j-hint{display:none}
 /* a phone on its side */
 .journal.short .j-book{padding:10px}
 .journal.short .j-page{padding:6px 18px 4px 24px}
-.journal.short .j-page.right{padding:8px 22px 4px 18px}
+.journal.short .j-page.right{padding:6px 22px 4px 18px}
 .journal.short .j-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 .journal.short .j-poster{margin:10px 4px 12px;padding:12px 6px 8px}
 .journal.short .j-poster strong{font-size:20px;letter-spacing:.08em}

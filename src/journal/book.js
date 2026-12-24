@@ -8,6 +8,7 @@
 import {actionPressed,padMatch,isTypingTarget,controlLabel,currentDevice,noteDevice} from '../input.js';
 import {journalData,NOTES_KEY,NOTE_COUNT,NOTE_CHARS,cleanNotes} from './data.js';
 import {head} from './blocks.js';
+import {webParts} from './people.js';
 import {CSS} from './style.js';
 import {paperCanvas,leatherArt} from './art.js';
 import {loadFonts,HAND,TITLE} from './fonts.js';
@@ -65,7 +66,10 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     const set=(name,url)=>dom.wrap.style.setProperty(name,'url('+url+')');
     // (the sheets of paper are large: they are encoded off the main thread)
     const sheetOf=(name,side)=>paperCanvas(side).toBlob(b=>{if(b)set(name,URL.createObjectURL(b))});
-    jobs=[()=>{const leather=leatherArt();set('--leather',leather);leatherImg=new Image();leatherImg.src=leather},
+    // (the leather takes a few turns: each asks for the next until it is done)
+    const leather=leatherArt();
+    const hide=()=>{const s=leather.next();if(!s.done)return void jobs.unshift(hide);s.value.toBlob(b=>{if(!b)return;const url=URL.createObjectURL(b);set('--leather',url);leatherImg=new Image();leatherImg.src=url})};
+    jobs=[hide,
       ()=>sheetOf('--paper-l',-1),()=>sheetOf('--paper-r',1),...[0,1,2].map(i=>()=>set('--rule'+i,rule(3+i))),...[0,1,2].map(i=>()=>set('--tick'+i,mark(true,11+i*5))),
       ...[0,1,2].map(i=>()=>set('--todo'+i,mark(false,31+i*7))),()=>set('--seal',seal(4)),()=>set('--stamp',stamp(9)),
       ...Object.keys(TAB_COLORS).map(id=>()=>set('--mark-'+id,stitched(id)))];
@@ -110,7 +114,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       drawing=false;
       if(pic!==undefined)faces[keyOf(key,spec)]=pic;
       if(dom&&pic!==undefined){for(const slot of dom.wrap.querySelectorAll('.j-sketch'))if(slot.dataset.sketch===key)place(slot,pic,true);
-        if(pic&&spec.kind==='person')drawWeb()}
+        if(pic&&spec.kind==='person')drawWebs()}
     }
     pump();
   }
@@ -127,14 +131,18 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       const k=keyOf(key,spec);
       if(k in faces)place(slot,faces[k]);else want(key);
     }
-    const web=dom.spread.querySelector('[data-web]');
-    if(web){drawWeb();if(sketch)for(const n of data.web.nodes){const key='person:'+n.id,spec=specOf(key);if(spec&&!(keyOf(key,spec) in faces))want(key)}}
+    if(sketch)for(const {part} of drawWebs())for(const n of part.nodes){const key='person:'+n.id,spec=specOf(key);if(spec&&!(keyOf(key,spec) in faces))want(key)}
   }
-  function drawWeb(){
-    const box=dom.spread.querySelector('[data-web]');if(!box)return;
+  // the drawings of who knows whom on the pages in view
+  function drawWebs(){
+    const boxes=[...dom.spread.querySelectorAll('[data-web]')];if(!boxes.length)return [];
     const known={};for(const p of data.people)if(p.look){const pic=faces[keyOf('person:'+p.id,{look:p.look})];if(pic)known[p.id]=pic}
-    const w=box.clientWidth||300,c=webArt(data.web,known,Math.round(w*Math.min(2,devicePixelRatio||1)),HAND);
-    c.setAttribute('aria-hidden','true');box.replaceChildren(c);
+    const parts=webParts(data.web);
+    return boxes.map(box=>{
+      const part=parts[+box.dataset.web],w=box.clientWidth||300,c=webArt(part,known,Math.round(w*Math.min(2,devicePixelRatio||1)),HAND);
+      c.setAttribute('aria-hidden','true');box.replaceChildren(c);
+      return {part};
+    });
   }
 
   // ---- decorations of the pages on show ----
@@ -165,7 +173,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
     if(short&&!bare)return null;
     // an empty chapter's painting is cut nearer square and stands as tall as the page allows
     const cut=bare&&!short&&!!CUTS[tab.id],aspect=cut?(CUTS[tab.id][1]-CUTS[tab.id][0])/PLATE_H:PLATE_W/PLATE_H;
-    const h=Math.round(cut?Math.min(width/aspect,height*0.6,height-270):Math.min(width*0.57,height*(short?0.4:height<480?0.34:0.43))),cell=el('div','j-cell'),name=tab.name;
+    const h=Math.round(cut?Math.min(width/aspect,height*0.6,height-270):Math.min(width*0.57,height*(short?0.4:!bare||height<480?0.34:0.43))),cell=el('div','j-cell'),name=tab.name;
     const box=el('div','j-opening j-keep');
     if(h>=84){const p=el('div','j-plate',{'aria-hidden':'true','data-plate':tab.id});if(cut)p.dataset.cut='1';p.style.height=h+'px';box.append(p)}else box.classList.add('j-bare');
     const title=el('h2','j-chapter',{'aria-label':name});
@@ -258,6 +266,18 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       cell.firstElementChild.classList.add('j-keep');
     }
     const heights=cells.map(c=>c.getBoundingClientRect().height);
+    // the first thing written shares the painting's page: the painting gives up height for it, and goes if it would be a mere strip
+    // (an empty chapter's page holds all of it, and the tailpiece at its foot)
+    const whole=isBare(blocks),plateBox=top?.querySelector('.j-plate');
+    if(plateBox){
+      let need=heights[0]+(whole?64:0);
+      for(let i=1;i<cells.length;i++){need+=heights[i];if(!whole&&!cells[i].querySelector(':scope>.j-keep'))break}
+      if(need>height){
+        const h=Math.floor(parseFloat(plateBox.style.height)-(need-height));
+        if(h>=84)plateBox.style.height=h+'px';else{plateBox.parentNode.classList.add('j-bare');plateBox.remove()}
+        heights[0]=top.getBoundingClientRect().height;
+      }
+    }
     pages=[[]];let used=0;
     cells.forEach((cell,i)=>{
       const h=heights[i];
@@ -292,6 +312,9 @@ export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>tru
       if(bare){
         const art=tails[tabId]??=tailpiece(shown.findIndex(t=>t.id===tabId)+3),c=el('canvas','j-tail',{'aria-hidden':'true'});
         c.width=art.width;c.height=art.height;c.getContext('2d').drawImage(art,0,0);side.body.append(c);
+        // (where the words take more room than was reckoned, the painting gives it up)
+        const plateBox=side.body.querySelector('.j-plate'),over=side.body.scrollHeight-side.body.clientHeight;
+        if(plateBox&&over>0)plateBox.style.height=Math.max(84,parseFloat(plateBox.style.height)-over)+'px';
       }
     });
     dom.prev.disabled=spreadAt<=0;dom.next.disabled=spreadAt>=max;
