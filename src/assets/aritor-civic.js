@@ -277,8 +277,8 @@ export function*civicInterior(k,b){
     B.m(MAT.MARBLE,q.rim||[0.60,0.54,0.44],0,0.68);const m=0.34,t=0.035;B.box(x0-m,y,z0-m,x1+m,y+t,z0).box(x0-m,y,z1,x1+m,y+t,z1+m).box(x0-m,y,z0,x0,y+t,z1).box(x1,y,z0,x1+m,y+t,z1);
     for(const s of q.stairs||[]){const [sx,sz,sw]=s;B.box(sx-sw/2,h,sz-0.2,sx+sw/2,h+POOL/2,sz+0.2)}yield}
   // the sides of a hole one goes down by
-  for(const q of def.holes||[]){const i=roomOfPoint((q.x0+q.x1)/2,(q.z0+q.z1)/2);B.room=b.roomId(i);B.m(MAT.STONE,[0.17,0.155,0.13],0,0.4);const h=-0.36;
-    for(const [a,e,g,f] of [[q.x0,q.z0,q.x1,q.z0],[q.x1,q.z1,q.x0,q.z1],[q.x0,q.z1,q.x0,q.z0],[q.x1,q.z0,q.x1,q.z1]]){if(e===f&&e===q.z1)continue;k.quad([a,h,e],[g,h,f],[g,0,f],[a,0,e])}}
+  for(const q of def.holes||[]){const i=roomOfPoint((q.x0+q.x1)/2,(q.z0+q.z1)/2);B.room=b.roomId(i);B.m(MAT.STONE,[0.17,0.155,0.13],0,0.4);const h=-0.5,x0=q.x0+0.02,x1=q.x1-0.02;
+    for(const [a,e,g,f] of [[x0,q.z0+0.02,x1,q.z0+0.02],[x1,q.z1,x0,q.z1],[x0,q.z1,x0,q.z0],[x1,q.z0,x1,q.z1]]){if(e===f&&e===q.z1)continue;k.quad([a,h,e],[g,h,f],[g,0,f],[a,0,e])}}
   // raised floors: a chancel, a dais
   for(const q of def.platforms||[]){if(q.bare)continue;const i=roomOfPoint(q.x,q.z);B.room=b.roomId(i);k.push({x:q.x,z:q.z,yaw:q.yaw||0});for(let y=0,n=Math.round(q.y/0.16)||1,j=0;j<n;j++){y=q.y*j/n;const e=(n-1-j)*0.32;B.m(q.id??MAT.MARBLE,q.color||[0.62,0.58,0.50],0,0.66);B.box(-q.w/2-e,y,-q.d/2-e,q.w/2+e,q.y*(j+1)/n,q.d/2+e)}k.pop();yield}
   // the flights inside

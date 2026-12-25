@@ -165,7 +165,7 @@ void main(){
 
 const SHADOW_FS=`layout(location=0) out vec4 o;void main(){o=vec4(1.0);}`;
 // the rooms' light, shared with whatever else is drawn indoors. roomlight.js fills the lists with the buildings round the player:
-// uBld (x, floor y, z, -), uBldR (cos, sin, door x, front z), uCell/uCellI an inner room's box in its building's frame and (id, building,
+// uBld (x, floor y, z, 1 underground), uBldR (cos, sin, door x, front z), uCell/uCellI an inner room's box in its building's frame and (id, building,
 // ceiling), uOpen/uOpenB a window or door (center, base id) and (inward x, z, half width, half height), uFoot furniture, uFeet people.
 // A stained window (sacred.js) adds 0.04*(pane+1) to its opening's id and lays its picture on the floor; one with no inward direction is
 // overhead and round.
@@ -184,7 +184,7 @@ Cell cellAt(vec3 p,vec3 gn,float room,bool person){
     for(int i=0;i<uCellN;i++){vec4 I=uCellI[i];if(!person&&room>8.5?abs(I.x-room)>0.5:mod(I.x-room,8.0)>0.5)continue;
       int b=int(I.y);vec3 d=a-uBld[b].xyz;vec2 r=uBldR[b].xy,q=vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x);vec4 o=uCell[i];
       if(q.x>o.x-m&&q.x<o.y+m&&q.y>o.z-m&&q.y<o.w+m){d=p-uBld[b].xyz;return Cell(vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x),o,b,I.z,I.x,I.w);}}}
-  return Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);
+  return Cell(vec2(0.0),vec4(0.0),-1,3.0,room,uBld[0].w>0.5?2.4:1.0);   // between two rooms underground no day either
 }`;
 // The light of a room: day through the windows and door (a sun patch that follows the sun, cool sky fill, a shaft of dust), bounce off
 // floor and walls, the room\'s own lamps and fire, and the shade of corners, furniture and feet. No shadow map is read indoors.

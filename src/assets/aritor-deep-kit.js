@@ -78,7 +78,7 @@ export const DEEP={
   }),
   // bones laid in courses like firewood, skulls let in between them. L along, hh high
   bonewall:P(3,0.4,1.6,function*(B,it){const L=it.L,H=it.hh??1.6;B.paint([0.05,0.038,0.024],0.3).box(-L/2,0,0,L/2,H,0.2);let y=0;
-    while(y<H-0.1){const sk=(y/0.42|0)%2===1&&y+0.2<H;if(sk){for(let x=-L/2+0.12;x<L/2-0.05;x+=0.185)skull(B,x,y,-0.03,1.05,(B.R()-0.5)*0.3,1);y+=0.19}else for(let q=0;q<4&&y<H;q++){for(let x=-L/2+0.05+(q%2)*0.05;x<L/2-0.03;x+=0.098){const c=BONE.map(v=>v*(0.55+B.R()*0.5));B.paint(c,0.55);knob(B,x,y+0.042,-0.025,0.05)}y+=0.075}yield}}),
+    while(y<H-0.1){const sk=(y/0.42|0)%2===1&&y+0.2<H;if(sk){for(let x=-L/2+0.12;x<L/2-0.05;x+=0.185)skull(B,x,y,-0.03,1.05,(B.R()-0.5)*0.3,1);y+=0.19}else for(let q=0;q<4&&y<H;q++){for(let x=-L/2+0.05+(q%2)*0.05;x<L/2-0.03;x+=0.098){const w=0.55+B.R()*0.5;B.paint(BONE.map(v=>v*w),0.55);knob(B,x,y+0.042,-0.025,0.05)}y+=0.075}yield}}),
   skulls:P(0.8,0.5,0,(B,it)=>{const n=it.n??6;for(let i=0;i<n;i++)skull(B,(B.R()-0.5)*it.L,i>n*0.7?0.15:0,(B.R()-0.5)*it.D*0.6,1,(B.R()-0.5)*2.6);for(let i=0;i<n;i++){const x=(B.R()-0.5)*it.L*1.2,z=(B.R()-0.5)*it.D*1.2,a=B.R()*TAU;longbone(B,[x,0.02,z],[x+Math.cos(a)*0.35,0.025,z+Math.sin(a)*0.35])}}),
   candles:P(0.5,0.3,0,(B,it)=>{for(let i=0;i<(it.n??5);i++)candle(B,(B.R()-0.5)*it.L,0,(B.R()-0.5)*it.D,0.05+B.R()*0.15)}),
   // a stone chest, its lid a little aside or whole

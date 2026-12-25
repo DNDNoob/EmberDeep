@@ -27,7 +27,7 @@ export function createRoomLight({P,materials,life,homes}){
     const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
     for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=d.pane?0.28-(d.t??0.6)/2:(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz,PANES[d.pane]])}
     if(!y)for(const s of def.skylights||[])open.push([s.x,s.z,s.r,s.y-s.r,s.y+s.r,0,0,PANES[s.pane]]);   // glass overhead
-    return {x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms:rooms.map(r=>r.cave?{...r,x0:r.x0-0.9,x1:r.x1+0.9,z0:r.z0-0.9,z1:r.z1+0.9,h:r.h+(r.vault||0)}:({...r,h:r.h+(r.vault||r.dome||0)})),H:3.6,open,
+    return {deep:def.deep,x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms:rooms.map(r=>r.cave?{...r,x0:r.x0-0.9,x1:r.x1+0.9,z0:r.z0-0.9,z1:r.z1+0.9,h:r.h+(r.vault||0)+0.9}:({...r,h:r.h+(r.vault||r.dome||0)})),H:3.6,open,
       foot:b.items.filter(q=>q.h&&!q.out&&q.k!=='bars'&&q.k!=='partition'&&Math.abs(q.y-y)<0.1).map(q=>[q.x,q.z,q.w/2,q.d/2])};
   };
   const set=(name,i,a,b,c,d)=>U[name].value[i].set(a,b,c,d);
@@ -41,7 +41,7 @@ export function createRoomLight({P,materials,life,homes}){
     let nc=0,no=0,nf=0;seen=L.slice(0,3).map(([,o,as])=>as(o));floors.length=0;
     seen.forEach((B,i)=>{
       const c=Math.cos(B.yaw),n=Math.sin(B.yaw),world=(x,z)=>[B.x+x*c+z*n,B.z-x*n+z*c];floors.push(B);
-      set('uBld',i,B.x,B.y,B.z,0);set('uBldR',i,c,n,B.door,B.front);
+      set('uBld',i,B.x,B.y,B.z,B.deep?1:0);set('uBldR',i,c,n,B.door,B.front);
       B.rooms.forEach((r,k)=>{if(nc<16){set('uCell',nc,r.x0,r.x1,r.z0,r.z1);set('uCellI',nc++,B.base+8*(r.k??k),i,r.h??B.H,r.light??(r.still?2:r.z0<B.front+0.5?1:0))}});
       // openings look into the house: the front faces local -z, so inward is local +z
       for(const [x,z,half,y0,y1,ix=0,iz=1,pane=-1] of B.open){if(no>=14)break;if(half<0.05)continue;const [wx,wz]=world(x,z);set('uOpen',no,wx,B.y+(y0+y1)/2,wz,B.base+(pane+1)*0.04);set('uOpenB',no++,ix*c+iz*n,-ix*n+iz*c,half,(y1-y0)/2)}
@@ -57,7 +57,7 @@ export function createRoomLight({P,materials,life,homes}){
       for(const B of floors){
         if((id-B.base)%8||Math.abs(v.y-B.y-1.6)>2.2)continue;const dx=v.x-B.x,dz=v.z-B.z,c=Math.cos(B.yaw),s=Math.sin(B.yaw),x=dx*c-dz*s,z=dx*s+dz*c;
         const k=B.rooms.findIndex(r=>x>r.x0-0.02&&x<r.x1+0.02&&z>r.z0-0.02&&z<r.z1+0.02);if(k<0)continue;
-        if(id===B.base)v.w+=128*k;if(v.y-B.y<1.35&&v.w%16<8)v.w+=8;break;
+        if(id===B.base)v.w+=128*k;if(v.y-B.y<1.35&&v.w%16<8&&B.rooms[k].light!==3)v.w+=8;break;
       }}
     // soft shade under whoever stands indoors
     if((when-=dt)>0&&dt)return;when=0.1;let n=0;

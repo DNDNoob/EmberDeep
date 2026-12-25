@@ -69,7 +69,8 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
   assert.ok(start,d.id+': the street front is blocked');
   // every cell shut but the empty one, as the game starts
   const got=reach(b,start);
-  for(const r of d.rooms){const x=(r.x0+r.x1)/2,z=(r.z0+r.z1)/2;if(!got(x,z,Math.min(r.x1-r.x0,r.z1-r.z0)/2,b.F+(r.y||0)))bad.push('room '+r.id+' not reached')}
+  for(const r of d.rooms){const x=(r.x0+r.x1)/2,z=(r.z0+r.z1)/2,stair=(d.steps||[]).some(q=>Math.abs(x-q.x)<q.w/2&&Math.abs(z-q.z)<q.d/2); // the middle of a stairwell is on its flight
+    if(!got(x,z,Math.min(r.x1-r.x0,r.z1-r.z0)/2,stair?undefined:b.F+(r.y||0)))bad.push('room '+r.id+' not reached')}
   for(const c of b.cells)if(c.empty){const [x,z]=b.local(c.x,c.z);if(!got(x,z,0.6))bad.push('the empty cell is not reached')}
   // spots and seats: not inside anything, and (but for the prisoners') within reach
   const held=([x,z])=>b.cells.some(c=>{const [cx,cz]=b.local(c.x,c.z);return !c.empty&&Math.abs(x-cx)<1.9&&Math.abs(z-cz)<2.2});
@@ -101,6 +102,8 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
 for(const b of P.deep){const top=b.top,holes=top.def.holes;assert.equal(holes.length,2,'two ways down');
   for(const h of holes)assert.ok(top.def.rooms.some(r=>r.see!=='front'&&h.x0>=r.x0-0.01&&h.x1<=r.x1+0.01&&h.z0>=r.z0-0.01&&h.z1<=r.z1+0.01),'a way down stands open to the street');
   for(let i=0;i<4000;i++){const x=b.x+(i%80-40)*1.2,z=b.z+((i/80|0)-25)*1.3,y=walk.ground(x,z,1e3);assert.ok(!P.under(x,z,y+0.01)||holes.some(h=>{const [lx,lz]=b.local(x,z);return lx>h.x0-0.01&&lx<h.x1+0.01&&lz>h.z0-0.01&&lz<h.z1+0.01}),'somebody on the ground falls through it')}
+  // and the land lies well over every room
+  for(const r of b.def.rooms)for(let x=r.x0;x<=r.x1;x+=1)for(let z=r.z0;z<=r.z1;z+=1){const y=P.heightAt(...b.world(x,z))-b.F;assert.ok(y>r.h+(r.vault||0)+0.1||holes.some(h=>x>h.x0-0.6&&x<h.x1+0.6&&z>h.z0-0.6&&z<h.z1+0.6),`${r.id} would show above the ground`)}
   assert.ok(!b.def.name&&!b.def.spots.length&&!P.places.some(p=>p.site===b.id||/catacomb|crypt/i.test(JSON.stringify([p.name,p.site])))&&!CIVIC.some(s=>s.id===b.id),'it has a name, a place or people');
   console.log(`ok  under: ${b.def.rooms.length} rooms, both ways down, unseen and unnamed`)}
 for(const f of ['src/news.js','src/aritor/people/book.js','src/aritor/people/chat.js','src/aritor/signs.js'])for(const l of readFileSync(new URL('../'+f,import.meta.url),'utf8').split('\n'))if(!/^\s*\/\//.test(l))assert.ok(!/catacomb|ossuary|under the (cemetery|chapel|burial)/i.test(l),f+' speaks of it: '+l.slice(0,120));

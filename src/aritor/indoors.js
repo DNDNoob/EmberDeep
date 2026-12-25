@@ -41,6 +41,8 @@ export function createIndoors({P,homes}){
   const drop=o=>{o.visible=false;hidden.push(o)};
   const sift=(o,open)=>{
     if(!o.visible||o.name==='life')return;   // people are sifted one by one as they are gathered
+    if(o.name==='civic'&&B.o.def?.holes)return;   // what is below a hole is seen through it
+    if(B.o.top&&o.parent?.isScene&&!o.isLight&&o.name!=='civic')return drop(o);   // under the ground: whatever has footings may reach into a room
     if(!open&&o.name==='places'&&B.o.def?.at)return drop(o);   // rooms inside a landmark: it stands all round them, and none of it is seen
     if(o.isMesh&&!o.isSkinnedMesh){
       if(!o.frustumCulled||o.isInstancedMesh){if(!open)drop(o)}
@@ -60,14 +62,15 @@ export function createIndoors({P,homes}){
       const seen=B.open.filter(([x0,x1,y0,y1])=>{box.makeEmpty();for(const x of [x0-PAD,x1+PAD])for(const y of [y0-PAD,y1+PAD])box.expandByPoint(world(x,B.y+y,B.front,p));return camF.intersectsBox(box)});
       const open=seen.length>0;if(open)through(view,union(seen));
       sift(scene,open);
-      return {intersectsBox:b=>camF.intersectsBox(b)&&(b.intersectsBox(room)||open&&view.intersectsBox(b))};
+      const pit=!open&&(B.o.top||B.o.def?.holes);   // a windowless room over or under a way down: no land shows in the hole
+      return {intersectsBox:b=>!pit&&camF.intersectsBox(b)&&(b.intersectsBox(room)||open&&view.intersectsBox(b))};
     },
     restore(){for(const o of hidden)o.visible=true;hidden.length=0},
   };
   return {update(e){
     B=find(e);if(!B)return null;c=Math.cos(B.yaw);s=Math.sin(B.yaw);eye.copy(e);
     // the room itself: the footprint behind the front wall, as a box that stays clear of the neighbors
-    room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [0.1,B.high??2.8])room.expandByPoint(world(x,B.y+y,z,p));
+    room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [B.o.def?.pools?-0.5:0.1,B.high??2.8])room.expandByPoint(world(x,B.y+y,z,p));
     const u=union(B.open);if(u)through(all,u);else all.planes[0].set(p.set(0,1,0),-1e9);
     return gate;
   }};

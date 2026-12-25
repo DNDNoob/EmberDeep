@@ -126,13 +126,13 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
     if(foot===undefined)return null;
     for(const b of P.deep){
       if(Math.abs(x-b.x)>70||Math.abs(z-b.z)>70)continue;const [lx,lz]=b.local(x,z),open=b.top.def.holes?.some(h=>hit(h,lx,lz));
-      if(!open&&foot>b.top.F-0.6)continue;let y=null;
+      if(!open&&foot>Math.min(b.top.F,P.heightAt(x,z))-0.6)continue;let y=null;
       for(const q of b.floors)if(hit(q,lx,lz)){const h=q.y0+(q.y1-q.y0)*(lz-q.z0)/(q.z1-q.z0);if(h<=foot+0.55&&(y===null||h>y))y=h}
       if(y!==null)return {b,y}}
     return null;
   };
   // the building whose ground holds the point; with a height, the one under it for whoever is down there
-  P.civicAt=(x,z,y)=>{if(y!==undefined&&P.deep.length){for(const b of P.deep)if(Math.abs(x-b.x)<70&&Math.abs(z-b.z)<70&&y<b.top.F+0.9){const [lx,lz]=b.local(x,z);if((y<b.top.F-0.1||!b.top.def.rooms.some(r=>hit(r,lx,lz,0.3)))&&b.floors.some(q=>hit(q,lx,lz,0.4)))return b}}
+  P.civicAt=(x,z,y)=>{if(y!==undefined&&P.deep.length){for(const b of P.deep)if(Math.abs(x-b.x)<70&&Math.abs(z-b.z)<70&&y<Math.min(b.top.F,P.heightAt(x,z))+0.9){const [lx,lz]=b.local(x,z);if((y<Math.min(b.top.F,P.heightAt(x,z))-0.1||!b.top.def.rooms.some(r=>hit(r,lx,lz,0.3)))&&b.floors.some(q=>hit(q,lx,lz,0.4)))return b}}
     for(const b of P.civic)if(!b.def.deep){if(Math.abs(x-b.x)>50||Math.abs(z-b.z)>50)continue;const [lx,lz]=b.local(x,z);if(Math.abs(lx)<b.w/2&&Math.abs(lz)<b.d/2)return b}return null};
   if(P.civic.some(b=>b.upper.length)){
     // foot: the height one stands at. Without it, the floor at the bottom answers
