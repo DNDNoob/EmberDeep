@@ -573,7 +573,11 @@ export function quay({seed=1,lod=0,w=30,d=13,y=1.9,steps=null}={}){
   if(has){face(-W,sx-sw*1.8,D);face(sx+sw*1.8,W,D);face(sx-sw*1.8,sx+sw*1.8,D-sw)}else face(-W,W,D);
   k.mat(STONE,{color:stone});for(const s of [-1,1])k.wall(s*W,s>0?D:-D,s*W,s>0?-D:D,-4,y);
   k.mat(STONE,{color:[0.34,0.29,0.22],seed:r()});
-  const top=(x0,x1,z0,z1)=>k.quad([x0,y,z1],[x1,y,z1],[x1,y,z0],[x0,y,z0],{uv:[[x0,z1],[x1,z1],[x1,z0],[x0,z0]]});
+  // the paving: dark and wet along the edge and wherever a catch was tipped out, worn pale down the middle
+  const top=(x0,x1,z0,z1)=>{const nx=Math.max(1,Math.ceil((x1-x0)/(lod?6:1.3))),nz=Math.max(1,Math.ceil((z1-z0)/(lod?4:1.1))),row=[];
+    for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){const x=x0+(x1-x0)*i/nx,z=z0+(z1-z0)*j/nz,n=valueNoise2(x*0.31+seed,z*0.31,seed),m=valueNoise2(x*0.9,z*0.9+seed,seed+3),wet=smoothstep(3.6,0.9,D-z+(n-0.5)*5),stain=smoothstep(0.47,0.64,n*0.7+m*0.3);
+      const q=(0.84+0.36*m)*(1-0.5*wet)*(1-0.42*stain)*(0.94+0.12*smoothstep(3.5,0,Math.abs(z)));k.color=[0.245*q,0.212*q*(1+0.03*wet),0.166*q*(1+0.14*wet)];const v=k.vert(x,y,z,0,1,0,x,z);if(!j)row[i]=[];row[i][j]=v}
+    for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){k.face(row[i][j],row[i][j+1],row[i+1][j]);k.face(row[i+1][j],row[i][j+1],row[i+1][j+1])}};
   if(has){top(-W,W,-D,D-sw);top(-W,sx-sw*1.8,D-sw,D);top(sx+sw*1.8,W,D-sw,D)}else top(-W,W,-D,D);
   // the steps down to the boats, cut back into the wall
   if(has){const n=lod?5:12,run=sw*3.2/n;for(let i=0;i<n;i++){const x0=sx-sw*1.8+i*run,h=y-(i+1)*(y+0.35)/n,from=k.count;k.mat(STONE,{color:tint(stone,1.1),seed:r()});k.box(x0,-1.5,D-sw,x0+run,h,D-0.02,{faces:'wenst'});band(from)}}
@@ -744,6 +748,32 @@ export function townmark({mark='sacks',seed=1,lod=0,trees=true}={}){
   else if(mark==='gazebo'){stone([0.66,0.6,0.48]);k.cyl(0,0,0,3.1,3.0,0.35,8);for(let i=0;i<8;i++){const a=(i+0.5)/8*TAU;k.lathe([[0.2,0.35],[0.14,0.55],[0.12,3.1],[0.2,3.3]],8,{x:Math.cos(a)*2.6,z:Math.sin(a)*2.6})}k.lathe([[2.85,3.3],[2.85,3.55],[2.5,3.6]],16);k.mat(TILE,{color:[0.56,0.22,0.055],seed:r()});k.lathe([[3.1,3.55],[2.0,4.4],[0.6,5.1],[0.01,5.3]],16);k.mat(GADINIUM,{color:HEM});k.sphere(0,5.5,0,0.18,0.24,0.18,{seg:8,rings:6});put(0,0.35,0,0,bench({seed,lod,marble:true}));for(let i=0;i<4;i++){const a=i/4*TAU;bunch(k,Math.cos(a)*3.0,0.3,Math.sin(a)*3.0,r,lod)}}
   else if(mark==='washhouse'){stone();k.box(-3.6,0,-1.1,3.6,0.75,1.1);k.mat(WATER,{y:0,color:[0.012,0.09,0.09]});k.box(-3.35,0.74,-0.85,3.35,0.77,0.85);stone();k.box(-4.2,0,1.9,4.2,2.8,2.3);wood();for(const x of [-4,0,4])post(x,-2.2,2.8,0.13);roof(8.6,4.8,2.8,1.4);
     for(let i=0;i<5;i++){cloth(pick([[0.66,0.62,0.52],[0.3,0.4,0.5],[0.5,0.2,0.15]]));k.box(-2.9+i*1.35,0.76,-1.15,-2.3+i*1.35,0.86,-0.8)}for(const x of [-3,3])put(x,0,1.4,0,goods({seed,lod:1}))}
+  // ---- the harbor's own: a treadwheel crane, goods waiting under a tarpaulin, nets on a rack, the catch
+  else if(mark==='crane'){stone([0.40,0.35,0.27]);k.box(-1.15,0,-1.15,1.15,0.5,1.15,{bevel:0.05});wood([0.30,0.20,0.11]);
+    for(const x of [-0.5,0.5])k.tube([[x*1.5,0.5,-0.9],[x*0.5,5.6,0]],0.12,{seg:4});for(const x of [-0.5,0.5])k.tube([[x*1.5,0.5,0.9],[x*0.5,5.6,0]],0.12,{seg:4});k.box(-0.42,5.45,-0.2,0.42,5.75,0.2);k.box(-0.62,2.6,-0.62,0.62,2.74,0.62);
+    wood([0.36,0.24,0.13]);k.tube([[0,3.0,-1.5],[0,5.7,0.1],[0,8.1,3.7]],t=>0.15-t*0.05,{seg:6});k.tube([[0,2.7,0.2],[0,6.9,1.9]],0.06,{seg:4});
+    // the wheel a man walks in to wind it
+    wood();for(const x of [-1.02,-0.72]){k.tube(ring(0.98,1.55,lod?10:18,0,0).map(([a,,b])=>[x,1.62+a,b]),0.05,{seg:4,caps:false});for(let i=0;i<4;i++){const q=i/4*Math.PI;k.tube([[x,1.62+Math.cos(q)*0.95,Math.sin(q)*0.95],[x,1.62-Math.cos(q)*0.95,-Math.sin(q)*0.95]],0.028,{seg:3})}}
+    if(!lod)for(let i=0;i<20;i++){const q=i/20*TAU;k.box(-1.0,1.62+Math.cos(q)*0.95-0.015,Math.sin(q)*0.95-0.05,-0.74,1.62+Math.cos(q)*0.95+0.015,Math.sin(q)*0.95+0.05)}k.tube([[-1.15,1.62,0],[0.7,1.62,0]],0.07,{seg:6});
+    k.mat(TIMBER,{color:[0.30,0.24,0.14]});k.tube([[0,1.7,0.08],[0,5.8,0.12],[0,8.05,3.72]],0.022,{seg:3});k.tube([[0,8.05,3.75],[0.03,2.95,3.75]],0.022,{seg:3});for(const s of [-1,1])k.tube([[0.03,2.95,3.75],[s*0.42,2.25,3.75]],0.016,{seg:3});
+    iron();k.cyl(0,7.93,3.7,0.13,0.13,0.1,8);cloth([0.40,0.33,0.21]);k.box(-0.5,1.7,3.38,0.5,2.28,4.1,{bevel:0.12});k.mat(TIMBER,{color:[0.30,0.24,0.14]});for(const x of [-0.26,0.26])k.tube([[x,1.68,3.36],[x,2.3,3.36],[x,2.3,4.12],[x,1.68,4.12]],0.014,{seg:3});
+    put(1.75,0,0.55,0.3,crate({seed,lod}))}
+  else if(mark==='cargo'){const c=pick([[0.20,0.16,0.10],[0.10,0.14,0.17],[0.25,0.12,0.07]]);for(const [x,y,z,q] of [[-1.15,0,-0.3,0.06],[-1.1,0,0.62,-0.08],[-0.2,0,-0.25,0.02],[-0.72,0.62,-0.2,0.2],[-0.15,0,0.65,0.1]])put(x,y,z,q,crate({seed:seed+(x*7|0)+9,lod}));
+    for(const [x,z] of [[0.75,-0.35],[1.5,-0.25],[1.15,0.42]])put(x,0,z,x,barrel({seed:seed+(x*5|0),lod}));k.push({x:1.6,y:1.32,z:-0.32});k._mul([0,-1,0,0,1,0,0,0,0,0,1,0]);k.add(barrel({seed:seed+5,lod}));k.pop();
+    cloth(c);const top=(u,v)=>[-1.72+u*1.95,[0.12,0.84,1.42,1.36,0.80,0.2][v]-Math.abs(u-0.45)*0.35+Math.sin(u*9+v)*0.03,[-1.02,-0.78,-0.5,0.2,1.05,1.24][v]];if(lod<1)k.sheet([0,1,2,3,4,5].map(v=>[0,0.25,0.5,0.75,1].map(u=>top(u,v))),{wind:(u,v)=>v>0.8?0.02:0.004});
+    k.mat(TIMBER,{color:[0.34,0.27,0.16]});for(const u of [0.25,0.75])k.tube([0,1,2,3,4,5].map(v=>{const p=top(u,v);return [p[0],p[1]+0.02,p[2]]}),0.016,{seg:3});sack(k,0.55,0,1.0,0.27,r,lod);sack(k,1.05,0,1.12,0.24,r,lod);sack(k,0.82,0.42,1.06,0.22,r,lod);coil(k,1.75,0,0.95,0.3,4,r)}
+  else if(mark==='netrack'){wood([0.28,0.2,0.12]);for(const x of [-1.9,0,1.9]){k.tube([[x,0,-0.45],[x+0.04,2.35,0]],0.045,{seg:5});k.tube([[x,0,0.45],[x-0.04,2.35,0]],0.045,{seg:5})}k.tube([[-2.15,2.28,0],[0,2.24,0],[2.15,2.3,0]],0.04,{seg:5});
+    // netting: meshes of cord, looped over the pole and trailing on the stones
+    k.mat(CLOTH,{color:pick([[0.16,0.14,0.09],[0.10,0.15,0.15],[0.20,0.12,0.07]]),seed:r()});const N=(u,v)=>[-1.95+u*3.9,2.32-Math.abs(v)*(1.75+0.28*Math.sin(u*8)),v*0.62+Math.sin(u*13)*0.05];
+    const n=lod?7:17;for(let i=0;i<=n;i++)for(const s of lod?[1]:[-1,1])k.tube([0,0.33,0.66,1].map((v,j)=>N(Math.min(1,Math.max(0,(i+(j&1?0.5:0)*s)/n)),v*s)),0.009,{seg:3,caps:false});for(const s of [-1,1])for(let j=1;j<(lod?3:8);j++)k.tube(Array.from({length:10},(_,i)=>N(i/9,s*j/(lod?3:7))),0.008,{seg:3,caps:false});
+    for(let i=0;i<(lod?0:9);i++){const p=N(i/8,1);k.mat(TIMBER,{color:[0.45,0.25,0.10],seed:r()});k.sphere(p[0],p[1],p[2]+0.03,0.07,0.05,0.05,{seg:6,rings:4})}
+    basket(k,-1.2,0,0.95,[0.30,0.36,0.40],r,1);basket(k,-0.55,0,1.0,[0.34,0.38,0.40],r,1);coil(k,1.3,0,0.95,0.26,4,r)}
+  else if(mark==='catch'){   // a skiff turned over for its caulking, creels and pots beside it
+    const H=[0.22,0.09,0.03],row=t=>{const w=0.62*Math.sin(Math.min(1,Math.max(0,t*0.86+0.07))*Math.PI)**0.7,x=-1.9+t*3.8;return [-1,-0.72,-0.3,0,0.3,0.72,1].map(q=>[x,0.1+(1-q*q)*0.52+0.07*Math.abs(t-0.5),q*w])};
+    k.mat(TIMBER,{color:pick([[0.09,0.20,0.27],[0.30,0.09,0.04],[0.36,0.30,0.20]]),seed:r()});const rows=(lod?[0,0.25,0.5,0.75,1]:[0,0.08,0.2,0.35,0.5,0.65,0.8,0.92,1]).map(row);k.sheet(rows);k.mat(TIMBER,{color:H});k.tube(rows.map(q=>[q[3][0],q[3][1]+0.02,0]),0.045,{seg:4});for(const e of [0,6])k.tube(rows.map(q=>q[e]),0.035,{seg:4});
+    for(const x of [-0.9,0.9]){wood();k.box(x-0.06,0,-0.7,x+0.06,0.14,0.7)}
+    for(let i=0;i<4;i++){const x=-1.5+i*0.62,y=i===3?0.36:0,xx=i===3?-0.9:x;k.mat(TIMBER,{color:[0.33,0.24,0.13],seed:r()});for(let j=0;j<(lod?3:6);j++)k.tube(Array.from({length:7},(_,q)=>[xx-0.24+j*0.48/(lod?2:5),y+Math.sin(q/6*Math.PI)*0.34+0.02,1.15-Math.cos(q/6*Math.PI)*0.22]),0.012,{seg:3});for(const [a,b] of [[0.02,-0.22],[0.02,0.22],[0.26,-0.15],[0.26,0.15],[0.36,0]])k.tube([[xx-0.26,y+a,1.15+b],[xx+0.26,y+a,1.15+b]],0.012,{seg:3})}
+    basket(k,1.15,0,1.05,[0.36,0.42,0.46],r,lod);basket(k,1.7,0,0.95,[0.34,0.40,0.45],r,lod)}
   else if(mark==='nets'){wood();for(const x of [-4.4,0,4.4]){post(x,0,3.0,0.07);k.tube([[x,2.9,0],[x,0,-0.8]],0.04,{seg:5})}k.tube([[-4.5,2.95,0],[4.5,2.95,0]],0.04,{seg:5});cloth([0.14,0.12,0.075]);const sag=(u,v)=>[-4.3+u*8.6,2.9-v*(2.3+Math.sin(u*9)*0.3),Math.sin(v*3)*0.35+Math.sin(u*17)*0.08*v];
     for(let i=0;i<=28;i++)k.tube([0,1,2,3,4].map(j=>sag(i/28,j/4)),0.012,{seg:3,caps:false});for(let j=1;j<=8;j++)k.tube(Array.from({length:15},(_,i)=>sag(i/14,j/8)),0.012,{seg:3,caps:false});for(let i=0;i<9;i++){k.mat(TIMBER,{color:[0.45,0.25,0.08]});const p=sag((i+0.5)/9,1);k.sphere(p[0],p[1],p[2],0.11,0.11,0.11,{seg:7,rings:5})}put(-2,0,1.2,0,barrel({seed,lod}));put(2.6,0,1.0,0,crate({seed,lod}));coil(k,1,0,1.4,0.4,4,r)}
   else if(mark==='washline'){}

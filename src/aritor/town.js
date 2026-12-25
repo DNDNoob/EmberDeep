@@ -15,6 +15,25 @@ export function districtAt(seed,x,z){
 const toW=(o,lx,lz)=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [o.x+lx*c+lz*s,o.z-lx*s+lz*c]};
 const yawTo=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz);   // the turn that makes local -z look from the first point toward the second
 
+// ---- what stands about on the harbor wall: cranes at the edge, goods, nets and boats behind them ----
+export const HARBOR_GOODS={crane:[2.7,2.7,5.6],cargo:[4,2.4,1.3],netrack:[4.2,1.2,2],catch:[4,2.2,1]};   // width, depth, how high it stands in the way
+export function harborGoods(P,push){
+  const S=[...P.solids],quays=P.places.filter(p=>p.id==='quay'),spots=P.props.flat().filter(p=>p.kind==='spot');
+  for(const [n,q] of quays.entries()){
+    const R=mulberry32(q.x*7+q.z*13|0),steps=mulberry32((Math.abs(Math.round(q.x*3+q.z))&2047)*9973+17),cut=!q.pier&&steps()<.6&&q.w>14?(steps()-.5)*(q.w-12):null;   // (the steps props.js cuts)
+    const set=(mark,lx,lz,turn)=>{const [w,d,h]=HARBOR_GOODS[mark],r=Math.hypot(w,d)/2,[x,z]=toW(q,lx,lz),yaw=q.yaw+turn;
+      if(cut!==null&&lz+d/2>q.d/2-2.6&&Math.abs(lx-cut)<4+w/2)return;
+      for(const o of quays)if(o!==q){const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),t=Math.sin(o.yaw);if(Math.abs(dx*c-dz*t)<o.w/2+r+.6&&Math.abs(dx*t+dz*c)<o.d/2+r+.6)return}   // never where one wall or pier runs into the next
+      if(S.some(o=>Math.hypot(o.x-x,o.z-z)<(o.r??Math.min(o.w,o.d)/2)+r+.8)||spots.some(o=>Math.hypot(o.x-x,o.z-z)<r+1))return;
+      if(P.props[chunkAt(x,z)]?.some(p=>p.kind!=='spot'&&Math.hypot(p.x-x,p.z-z)<r+.6))return;
+      push('mark',x,z,yaw,{mark,y:q.y,seed:R()});const o={x,z,yaw,w:w-.5,d:d-.3,top:q.y+h};S.push(o);P.solids.push(o)};
+    if(q.pier){for(let z=-q.d/2+26;z<q.d/2-8;z+=9+R()*6)set(R()<.6?'cargo':R()<.5?'netrack':'catch',(R()<.5?-1:1)*3.1,z,Math.PI/2);continue}
+    // the edge is for boats and the back for the street: goods lie along both, the middle is walked
+    if(n%3===0)set('crane',(R()-.5)*(q.w-14),q.d/2-2.1,0);
+    for(let x=-q.w/2+6;x<q.w/2-5;x+=4.8+R()*3){const k=R();set(k<.42?'cargo':k<.74?'netrack':'catch',x,R()<.6?q.d/2-2.4:-q.d/2+2.4,(R()-.5)*.2+(R()<.5?0:Math.PI))}
+  }
+}
+
 // a market a district: [district, trade, map pixel it wants to be near, width, depth]
 export const MARKET_WANTS=[
   ['old','veg',[520,700],42,30],['market','cloth',[1150,690],50,36],['college','books',[935,470],36,30],['noble','jewels',[1045,1000],40,34],
