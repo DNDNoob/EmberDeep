@@ -22,7 +22,7 @@ export function createIndoors({P,homes}){
       open:[[pl.doorX-pl.doorW/2,pl.doorX+pl.doorW/2,0,Math.min(2.5,pl.H-0.55)],...pl.windows.map(([a,b])=>[a,b,pl.sill,pl.head])]}}
     else if(h=P.civicAt?.(e.x,e.z)){
       // inside a civic room that shows nothing of the city, or only what is before its front (civic/)
-      const [x,z]=h.local(e.x,e.z),r=h.def.rooms.find(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1&&Math.abs(e.y-h.F-(r.y||0)-1.7)<1.3);
+      const [x,z]=h.local(e.x,e.z),at=q=>h.def.rooms.find(r=>x>r.x0-q&&x<r.x1+q&&z>r.z0-q&&z<r.z1+q&&Math.abs(e.y-h.F-(r.y||0)-1.7)<1.3),r=at(0)||h.def.at&&at(0.7);
       if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
         o={o:h,x:h.x,z:h.z,y:h.F+y,yaw:h.yaw,front,w:h.w,d:h.d,open:r.see==='none'?[]:[...h.def.doors.map(d=>[d,0,d.h]),...h.def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out&&Math.abs(d.z+d.out[1]*(d.t??0.6)/2-front)<0.3&&d.out[1]<0).map(([d,a,b])=>[d.x-d.w/2,d.x+d.w/2,(d.y||0)-y+a,(d.y||0)-y+b])}}
     }
@@ -41,6 +41,7 @@ export function createIndoors({P,homes}){
   const drop=o=>{o.visible=false;hidden.push(o)};
   const sift=(o,open)=>{
     if(!o.visible||o.name==='life')return;   // people are sifted one by one as they are gathered
+    if(!open&&o.name==='places'&&B.o.def?.at)return drop(o);   // rooms inside a landmark: it stands all round them, and none of it is seen
     if(o.isMesh&&!o.isSkinnedMesh){
       if(!o.frustumCulled||o.isInstancedMesh){if(!open)drop(o)}
       else{

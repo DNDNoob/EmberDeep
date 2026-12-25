@@ -172,7 +172,9 @@ export function createLife({P,materials,light,quality='high',full}){
     return true;
   }
   const ground=(x,z)=>{const d=P.deckAt(x,z),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
-  const paved=(x,z)=>{const i=(x-WORLD.x0)/CELL|0,j=(z-WORLD.z0)/CELL|0;return i<0||j<0||i>=N||j>=N?0:P.cover[(j*N+i)*4]};
+  // (passersby keep to the street: the rooms of a civic building have their own people)
+  const inRoom=(x,z)=>{const b=P.civicAt?.(x,z);if(!b)return false;const [u,v]=b.local(x,z);return b.def.rooms.some(r=>u>r.x0-0.7&&u<r.x1+0.7&&v>r.z0-0.7&&v<r.z1+0.7)};
+  const paved=(x,z)=>{const i=(x-WORLD.x0)/CELL|0,j=(z-WORLD.z0)/CELL|0;return i<0||j<0||i>=N||j>=N||inRoom(x,z)?0:P.cover[(j*N+i)*4]};
 
   // the main roads as short stations, filed by 64 m square
   const roads=P.roads.map(r=>{const pts=r.pts,s=[0];for(let i=2;i<pts.length;i+=2)s.push(s[s.length-1]+Math.hypot(pts[i]-pts[i-2],pts[i+1]-pts[i-1]));return {id:r.id,w:r.w,pts,s,len:s[s.length-1],ring:r.id==='ring'}});

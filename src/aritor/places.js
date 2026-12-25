@@ -153,7 +153,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('hillmark'),1,function*(p,lod){return yield*place(yield*monumentSteps({form:p.form,seed:3,lod}),p)},{d0:150,d1:900});
   family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
   // the civic buildings (civic/): their outsides
-  family(P.civic||[],1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
+  family((P.civic||[]).filter(b=>!b.def.at),1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
