@@ -248,6 +248,7 @@ export const NEWS=[
     body:'The telescope and cockpit displays now put less strain on your browser during flight. If graphics briefly reset, the ship pauses until they return.'},
   {date:'2026-11-29',title:'The lobby door opens again',
     body:'Fixed a Floor Archive exhibit that could lock players in the bunk room. If an exhibit fails to load, you can still enter the lobby and visit the other displays.'},
+  {date:'2026-11-29',title:'A closer look at Obera',
     body:'Watch for blue-white ridges, rusty plains, and bright crater rims as you approach Obera Post-Arcology Station - XY489. The asteroid takes up a little less space on the lobby Orrery.'},
   {date:'2026-11-29',title:'Easier entry from the bunk room',
     body:'The lobby door can now open even if the game has trouble preloading the lighting.'},
