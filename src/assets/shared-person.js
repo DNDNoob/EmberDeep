@@ -9,6 +9,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {clone as cloneSkinned} from 'three/addons/utils/SkeletonUtils.js';
 import {adaptPose,sway} from '../lib/anim.js';
+import {smoothstep as ss} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 import {marketPersonModel,ROBES,WRAPS,SKINS} from './market.js';
 import {createActor} from './person-acts.js';
@@ -73,7 +74,7 @@ export function setNpcBody(body,near,far=null){arrive(body,{near,far})}
 
 // ---- the recipe: colors and shape for one person ----
 // o: body ('man' by default, or another of NPC_BODIES), seed, robe, wrap, skin, sash, apron (the woman's; a color, or nothing for none), beard (the man's;
-// true/false), beardColor, stole (the man's), shape {smile,browsUp}, scale.
+// true/false), beardColor, stole (the man's), shape {smile,browsUp}, scale, ears ('pointed').
 // The colors are drawn from the seed exactly as the market person draws them, so a person keeps their colors when they switch.
 function recipe(o){
   const r=mulberry32((o.seed|0)+7);
@@ -81,7 +82,7 @@ function recipe(o){
   const sash=o.sash??WRAPS[Math.floor(r()*WRAPS.length)];
   const shape={smile:OWN[o.body]?.smile??0.15+0.2*mulberry32((o.seed|0)*9301+49297)(),browsUp:0,...(o.shape||{})};
   const beard=o.beard??mulberry32((o.seed|0)+11)()<0.4,beardColor=o.beardColor??0x2a1c14;
-  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,wander:(o.seed|0)*1.7};
+  return {body:NPC_BODIES[o.body]?o.body:'man',robe,wrap,skin,sash,apron:o.apron,shape,beard,beardColor,stole:o.stole??0xe6d8ba,tint:o.tint,hide:o.hide,face:o.face,finish:o.finish,ears:o.ears,wander:(o.seed|0)*1.7};
 }
 
 // ---- light ----
@@ -276,6 +277,25 @@ export function personMotion(model,body,wander=0){
   return {root,pose:animate(rig,()=>{},root,{body,wander})};
 }
 
+// Pointed ears for one person: the tips of the skin's ears are drawn up and back. That person's skin gets a geometry of its own (marked
+// userData.own, for whoever throws the person away to dispose); everybody else keeps the shared one.
+function pointEars(model){
+  model.updateMatrixWorld(true);const eye=model.getObjectByName('eye_l');if(!eye)return;
+  const E=eye.getWorldPosition(new THREE.Vector3()),p=new THREE.Vector3(),D=new THREE.Matrix4(),Di=new THREE.Matrix4();
+  model.traverse(m=>{
+    if(!m.isSkinnedMesh||m.material.name!=='skin')return;
+    D.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);Di.copy(D).invert();
+    const from=m.geometry.attributes.position,all=[];let wide=0,top=0;
+    for(let i=0;i<from.count;i++){const q=p.fromBufferAttribute(from,i).applyMatrix4(D).clone();all.push(q);if(Math.abs(q.y-E.y)<0.035&&Math.abs(q.x)<0.11)wide=Math.max(wide,Math.abs(q.x))}
+    for(const q of all)if(Math.abs(q.y-E.y)<0.06&&Math.abs(q.x)>wide-0.012&&Math.abs(q.x)<=wide)top=Math.max(top,q.y);
+    if(!top)return;
+    const to=new Float32Array(from.count*3);
+    all.forEach((q,i)=>{const ax=Math.abs(q.x),w=ax>wide+0.001?0:ss(wide-0.018,wide-0.004,ax)*ss(top-0.024,top-0.002,q.y)*(q.y<top+0.004?1:0);
+      q.x+=Math.sign(q.x)*w*w*0.006;q.y+=w*w*0.022;q.z-=w*w*0.009;q.applyMatrix4(Di).toArray(to,i*3)});
+    const g=m.geometry.clone();g.setAttribute('position',new THREE.BufferAttribute(to,3));g.userData.own=true;m.geometry=g;
+  });
+}
+
 const FAR=6;   // meters from the camera; the switch back is a little nearer, so nobody flickers on the line
 function build3D(R,file){
   const model=cloneSkinned(file.near),skinned=o=>{const l=[];o.traverse(m=>{if(m.isSkinnedMesh)l.push(m)});return l};
@@ -292,6 +312,7 @@ function build3D(R,file){
     }
   }
   const morph=dress(model,R);
+  if(R.ears==='pointed')pointEars(model);
   const rig=rigOf(model);relax(model,rig,OWN[R.body]?.legs);
   // the renderer asks every LOD, for each camera, what to show
   const hips=new THREE.LOD(),at=new THREE.Vector3(),eye=new THREE.Vector3(),groups=[near,far].map(l=>l.filter(m=>m.visible));let isFar=null;

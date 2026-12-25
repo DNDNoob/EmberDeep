@@ -208,7 +208,8 @@ for(const id of ids){
 
 // ---- places, shipments and shortages
 {
-  const S=D0+20,L=36;
+  // a fixed day, not the opening's: how high a shortage peaks turns on the season, and these bounds were measured from here
+  const S=dayNumber({year:3853,month:3,day:17})+20,L=36;
   // one thing alone, from day S for L days, ramping as the calendar's do
   const only=id=>d=>d<S||d>=S+L?[]:[{id,part:'on',strength:Math.min(1,(d-S+1)/3,(S+L-d+1)/3)}];
   const calm=createMarket({salt:1,events:false}),under=id=>createMarket({salt:1,events:only(id)});
@@ -230,7 +231,8 @@ for(const id of ids){
   assert.ok(spread.bread>=0.12&&spread.bread<=0.25,`bread varies ${(spread.bread*100).toFixed(1)}%`);
   // grain that never came from the hungry country is dear because it is being sent there, in words that fit both sentences
   for(const [id,words] of [['famine_maradell','the grain going to Maradell'],['famine_reshav','the grain going to the Reshav']]){
-    const m=under(id),said=g=>new Set(Array.from({length:L},(_,i)=>m.why(g,S+i)));
+    // whether wheat runs short enough to show in the loaf turns on the season and each run's luck, so every run is heard
+    const ms=SALTS.map(salt=>createMarket({salt,events:only(id)})),said=g=>new Set(ms.flatMap(m=>Array.from({length:L},(_,i)=>m.why(g,S+i))));
     assert.ok(said('wheat').has(words),`${id} wheat: ${[...said('wheat')]}`);
     assert.ok(said('bread').has(words+' keeping wheat short'),`${id} bread: ${[...said('bread')]}`);
     for(const g of ['wheat','chedam','bread','beer'])for(const w of said(g))assert.ok(!w.startsWith('the famine')&&!w.startsWith('the dry wells')&&!/blight/.test(w),`${id} ${g}: ${w}`);

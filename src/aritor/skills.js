@@ -2,6 +2,7 @@
 // it on the curve the desert market's skills use too, and the save. Pure.
 //   createSkills({saved,save,head}) -> {rank(id), xp(id), toNext(id), earn(id,n) -> the new rank when it went up, else 0, data()}
 //   head: ranks of a head start ({merchant:1}): a floor under the xp, never added twice
+//   headStart(self) -> the head start of a crawler (self/self.js): 'persuasion' starts at merchant 1, anyone else (or nobody) at nothing
 import {rankXp} from '../lib/math.js';
 
 export const MAX_RANK=5,SAVE_KEY='ariSkills';
@@ -20,6 +21,7 @@ const MOST_XP=1e7;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
 export const rankForXp=xp=>{let r=0;while(r<MAX_RANK&&xp>=rankXp(r+1))r++;return r};
 export const xpAt=rank=>rankXp(Math.max(0,Math.min(MAX_RANK,Math.floor(rank)||0)));
+export const headStart=self=>self?.skill==='persuasion'?{merchant:1}:{};
 
 // a saved set is untrusted: whatever is not a skill with a sensible number is dropped
 export function cleanSkills(saved){

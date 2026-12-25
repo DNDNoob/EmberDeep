@@ -159,7 +159,9 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
 ## Merchant skill (`../skills.js`, `account.js`)
 
 Skill XP by skill, a rank from it on the desert market's curve (`rankXp` in `src/lib/math.js`: 50, 150, 300, 500, 750), five ranks at most. Saved as
-`'ariSkills'` `{v:1,xp:{merchant:n}}`. A head start is a floor under the XP (`headStart` in `room.js`, empty for now).
+`'ariSkills'` `{v:1,xp:{merchant:n}}`. A head start is a floor under the XP, never added on top (`headStart` in `../skills.js`):
+a crawler whose starting skill is `persuasion` (a peddler's past) starts at rank 1, anyone else at 0. The room reads it from the crawler's saved
+identity when the market opens, and the journal reads the same rule.
 
 | Teaches (`XP` in `account.js`) | XP |
 | --- | --- |

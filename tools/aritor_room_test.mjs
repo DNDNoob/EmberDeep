@@ -16,6 +16,7 @@ import {createFly,leadsOut} from '../src/aritor/fly.js';
 import {WORLD} from '../src/aritor/config.js';
 import {skyState} from '../src/aritor/hours.js';
 import {mulberry32} from '../src/lib/rng.js';
+import {seedCrawler} from './aritor_seed.mjs';
 
 const P=planQueries(await buildPlan(7)),W=createWalk(P),door=P.place('door');
 
@@ -196,6 +197,7 @@ await pg.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberde
   setInterval(()=>{if(window.nextFrame&&!window.hold)window.nextFrame(window.testClock=(window.testClock??performance.now())+32)},40);
   const C=HTMLCanvasElement.prototype,get=C.getContext;C.getContext=function(t,a){const g=get.call(this,t,a);if(g&&/webgl/.test(t)&&!g.__counted){g.__counted=1;const live=window.__gl={};
     for(const n of ['Buffer','Texture','Program','Framebuffer']){const set=new Set(),mk=g['create'+n].bind(g),rm=g['delete'+n].bind(g);live[n]=0;g['create'+n]=()=>{const o=mk();set.add(o);live[n]=set.size;return o};g['delete'+n]=o=>{set.delete(o);live[n]=set.size;rm(o)}}}return g}});
+await seedCrawler(pg);
 await pg.goto(pathToFileURL(root+'/index.html').href+'?intro=0',{timeout:120000});
 await pg.waitForFunction(()=>window.__game?.genFloor,null,{timeout:120000,polling:200});
 await pg.evaluate(()=>{delete window.__game.ACH.aritorRing;window.__game.startRun('ar1',1,true)});

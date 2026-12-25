@@ -2,7 +2,8 @@
 // shown, the paper, and that the reliability of a source and the chance on a forecast are honest.   node tools/aritor_merchant_test.mjs
 // (--tables also prints the calibration and a sample paper)
 import assert from 'node:assert/strict';
-import {createSkills,cleanSkills,SKILLS,MAX_RANK,rankForXp,xpAt} from '../src/aritor/skills.js';
+import {createSkills,cleanSkills,headStart,SKILLS,MAX_RANK,rankForXp,xpAt} from '../src/aritor/skills.js';
+import {newSelf,writeAnswer,cleanSelf} from '../src/aritor/self/self.js';
 import {createAccount,cleanAccount,XP,CAPACITY} from '../src/aritor/trade/account.js';
 import {createMarket,newsLines} from '../src/aritor/trade/market.js';
 import {stories,truthOf,falseRumors,SOURCES,CITY,MOST_STORIES,LEAST_STORIES} from '../src/aritor/trade/stories.js';
@@ -33,6 +34,14 @@ const tables=process.argv.includes('--tables'),D0=dayNumber(OPENING),ids=Object.
   const h=createSkills({head:{merchant:1}});assert.equal(h.xp('merchant'),50);
   h.earn('merchant',10);assert.equal(createSkills({saved:h.data(),head:{merchant:1}}).xp('merchant'),60);
   assert.equal(createSkills({saved:{v:1,xp:{merchant:400}},head:{merchant:1}}).xp('merchant'),400);
+  // who gets one: a crawler whose skill is persuasion (a peddler), read from the identity as it is saved
+  const who=work=>{const s=newSelf(()=>0.3);writeAnswer(s,'work',work);return s};
+  assert.equal(who('a peddler').skill,'persuasion');
+  assert.deepEqual(headStart(who('a peddler')),{merchant:1});
+  assert.deepEqual(headStart(who('I sold pots from a stall')),{merchant:1});
+  assert.deepEqual(headStart(cleanSelf(JSON.parse(JSON.stringify(who('a peddler'))),{made:false})),{merchant:1});
+  for(const s of [who('a dock hand'),null,undefined,{},{skill:'x'}])assert.deepEqual(headStart(s),{});
+  assert.equal(createSkills({head:headStart(who('a peddler'))}).rank('merchant'),1);
 }
 
 /* ---- what teaches ---- */

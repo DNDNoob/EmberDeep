@@ -7,7 +7,10 @@
 // It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
 import {cityPeople} from './city-people.js';
+import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
+import {cultureOf} from '../aritor/self/cultures.js';
 import {cityTrade} from './city-trade.js';
+import {headStart} from '../aritor/skills.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
 import {upgraded} from '../market-forge.js';
@@ -139,6 +142,14 @@ function mobName(id){
   if(id==='groundskeeper')return 'Groundskeeper';
   return RESEARCH_MOBS.find(m=>hallArchiveId(m)===id)?.name||(own(ROOM_MOBS,id)?ROOM_MOBS[id].name:'');
 }
+// who the crawler is in Ari (src/aritor/self/), once made; it is the player's own book, so the secret is in it
+function readAri(read){
+  const s=cleanSelf(read(SELF_KEY));
+  if(!s)return null;
+  return {name:s.name,people:cultureOf(s.people).name,home:s.answers.home,history:s.history,
+    answers:QUESTIONS.filter(q=>q.key!=='home').map(q=>({label:q.label,text:s.answers[q.key]})),ties:s.ties,secret:s.secret};
+}
+
 // keys of a remembered archive, named; unknown ids are left out
 const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
 const creatures=value=>obj(value)?Object.keys(value).map(id=>({id,name:mobName(id)})).filter(m=>m.name):[];
@@ -151,8 +162,9 @@ export function journalData(get,live=null,place=null){
   const crawler=safe(()=>readCrawler(read,market),null);
   const web=safe(()=>readWeb(market,crawler),null);
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
-  const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16)),null);
-  const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills')),null);
+  const ari=safe(()=>readAri(read),null);
+  const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16)),null);
+  const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills'),headStart(cleanSelf(read(SELF_KEY)))),null);
 
   const you=safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
@@ -160,6 +172,7 @@ export function journalData(get,live=null,place=null){
       best:num(best?.depth)?{depth:num(best.depth),score:num(best.score)}:null};
   },{name:'Delver',level:1,gems:0,deepest:0,best:null});
   you.crawler=safe(()=>sheet(crawler,market),null);
+  you.ari=ari;
   you.run=obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
 
   const discoveries={
