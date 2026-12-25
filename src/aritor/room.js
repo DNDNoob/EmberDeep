@@ -20,13 +20,13 @@ import {createEvents} from './events/index.js';
 import {createCurios} from './events/curios.js';
 import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
-import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
-import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
 import {SAVE_KEY as NEWS_KEY} from './news-book.js';
-import {createClock} from './clock.js';
 import {createNature} from './nature.js';   // the journal's Nature chapter
 import {NATURE_KEY} from '../journal/nature-data.js';
 import {FACES_KEY} from '../journal/faces-data.js';
+import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
+import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createClock} from './clock.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {createThreshold} from './self/threshold.js';
@@ -114,7 +114,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(!gate)S.in=0;S.world=C;
   };
   function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
-  // the townsfolk and the market, once there is somebody for them to know
+  // the townsfolk, the market and the nature finder, once there is somebody for them to know (never while the threshold is up)
   function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
     nature=createNature({P,trees:C.trees,green:C.trees.green,life:C.life,places:C.places,load:()=>o.load?.(NATURE_KEY,null),
       save:v=>{if(!A.watching)o.save?.(NATURE_KEY,v)},say:t=>o.say?.(t,3),snd})}

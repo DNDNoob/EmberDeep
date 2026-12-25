@@ -187,11 +187,18 @@ const Who=await load('src/aritor/self/self.js');
 const me=Who.surprise(()=>0.3);await Who.fillIn(me,{rng:()=>0.3});me.made=true;
 Who.writeName(me,'Wilm Tester');Who.writeAnswer(me,'family','a <goose> & me');await Who.fillIn(me,{rng:()=>0.3});
 const ariSave={...withCity,ariCrawler:me},ariKept=JSON.stringify(ariSave);
-d=J.journalData(get(ariSave));
+d=jd(get(ariSave));
 ok(d.you.ari?.name==='Wilm Tester'&&d.you.ari.secret===me.secret&&d.you.ari.ties.length===me.ties.length&&JSON.stringify(ariSave)===ariKept,'ari: read, not written');
 const you=html('you',d);
 ok(you.includes('In Aritor')&&you.includes('Wilm Tester')&&you.includes(G.esc(me.secret))&&you.includes('goose &amp; me')&&!you.includes('<goose>'),'ari: shown, escaped');
-ok(!html('you',J.journalData(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
+ok(!html('you',jd(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
+// the same identity where the journal is all about Ari: under their Ari name, above what the city says
+d=J.journalData(get(ariSave),null,null,J.SCOPES.ari);
+const mine=html('you',d);
+ok(d.you.name==='Wilm Tester'&&mine.startsWith('<h3 class="j-h j-keep">Wilm Tester</h3>')&&!mine.includes('<span>Name</span>'),'ari scope: headed by their name in Ari');
+ok(mine.indexOf(G.esc(me.secret))>0&&mine.indexOf(G.esc(me.secret))<mine.indexOf('>In Aritor<')&&mine.includes('goose &amp; me')&&!mine.includes('<goose>'),'ari scope: who they are, above what the city says, escaped');
+ok(html('you',J.journalData(get({ariCrawler:me}),null,null,J.SCOPES.ari)).includes(G.esc(me.secret)),'ari scope: shown even before the city has anything to say');
+ok(!html('you',J.journalData(get({...withCity,ariCrawler:{...me,made:false}}),null,null,J.SCOPES.ari)).includes(G.esc(me.secret)),'ari scope: a half-made crawler is not shown');
 // ---- the map: its arithmetic, what it names and what it never names, and no tab before a visit
 const Geo=await load('src/journal/maps/geom.js'),Facts=await load('src/journal/maps/aritor-facts.js'),{MAPS}=await load('src/journal/maps/index.js');
 ok(!tab('map').visible(jd(()=>null)),'map: no bookmark before a visit');
@@ -340,7 +347,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   ok(d.people.every(p=>p.id.startsWith('aritor:'))&&d.reputation.map(p=>p.id).join()==='aritor'&&d.maps.join()==='aritor','ari: only the city\'s people, name and map');
   const you=html('you',d);
   for(const t of ['Ana &lt;x&gt;','Standing in the city','1 gado, 3 duoa and 3 setil','People met','Plants and animals sketched','Visits'])ok(you.includes(t),'ari: You shows '+t);
-  ok(d.you.city.met===2&&d.you.city.sketched===2&&d.you.city.visits===2&&d.you.ari===undefined,'ari: its numbers are the saves\' own');
+  ok(d.you.city.met===2&&d.you.city.sketched===2&&d.you.city.visits===2&&d.you.ari===null,'ari: its numbers are the saves\' own');
   const fresh=ari({'archive.doors':{aritor:{}}});
   ok(tabs(fresh)==='you,map,people,nature,news,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
   ok(tab('nature').visible(ari({},{id:'aritor',x:0,z:0,yaw:0}))&&tab('people').visible(ari({},{id:'aritor',x:0,z:0,yaw:0})),'ari: the chapters open while there');

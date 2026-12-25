@@ -7,9 +7,9 @@
 // It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
 import {cityPeople} from './city-people.js';
+import {FACES_KEY} from './faces-data.js';
 import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
 import {cultureOf} from '../aritor/self/cultures.js';
-import {FACES_KEY} from './faces-data.js';
 import {cityTrade} from './city-trade.js';
 import {cleanNews,SAVE_KEY as NEWS_KEY} from '../aritor/news-book.js';
 import {headStart} from '../aritor/skills.js';
@@ -178,14 +178,15 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
 
   const news=safe(()=>cleanNews(read(NEWS_KEY)),null);
 
-  const who=safe(()=>({name:text(read('name'),16)||'Delver'}),{name:'Delver'});
+  // with the maze left out, the player goes by the name they have in Ari, once they have one
+  const who=safe(()=>({name:ari?.name||text(read('name'),16)||'Delver'}),{name:'Delver'});
   const you=!scope.maze?who:safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
     return {name:text(read('name'),16)||'Delver',level:levelFrom(read('up')),gems:num(read('wallet')),deepest:depth,
       best:num(best?.depth)?{depth:num(best.depth),score:num(best.score)}:null};
   },{name:'Delver',level:1,gems:0,deepest:0,best:null});
   you.crawler=safe(()=>sheet(crawler,market),null);
-  if(ari)you.ari=ari;
+  you.ari=ari;
   you.run=scope.maze&&obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
 
   const maze=(fn,or)=>scope.maze?safe(fn,or):or;
