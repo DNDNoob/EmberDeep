@@ -12,6 +12,7 @@ import {seatPeople} from './people/seats.js';
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
 import {adornPlan} from './adorn.js';
+import * as SERC from './sercie.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
 export const FLAG={shop:1,flat:2,store:8,stair:16};
@@ -286,6 +287,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(const dir of [1,-1])for(let n=0;n<N;n++){sweep(dir>0?n:N-1-n,dir);if((n&15)===15)await tick(.04)}
   await tick(.06);
   signShore(shore,land,dist);
+  // the crag of Sercie Tower is dry land of its own, off the cliffs (sercie.js)
+  const crag=[],SC=M.SERCIE;nearSeg(N,CELL,SC.x,SC.z,SC.x,SC.z,SERC.REACH,k=>{const s=SERC.shoreOf(X0+(k%N+.5)*CELL,Z0+((k/N|0)+.5)*CELL);if(s>shore[k]&&!land[k]){shore[k]=s;crag.push(k)}});
   await tick(.08);
 
   /* --- what kind of shore: beach, cliff or harbor wall --- */
@@ -345,6 +348,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(let j=0;j<LG;j++){for(let i=0;i<LG;i++){const x=X0+i*16,z=Z0+j*16,q=landform(x,z);LH[j*LG+i]=q.h;LN[j*LG+i]=q.n}if((j&31)===31)await tick(.1)}
   const landAt=(i,j)=>{const u=(i+.5)/4,v=(j+.5)/4,a=u|0,b=v|0,p=u-a,q=v-b,o=b*LG+a;lo_.h=lerp(lerp(LH[o],LH[o+1],p),lerp(LH[o+LG],LH[o+LG+1],p),q);lo_.n=lerp(lerp(LN[o],LN[o+1],p),lerp(LN[o+LG],LN[o+LG+1],p),q);return lo_};
   for(let j=0;j<N;j++){heightRow(j);if((j&15)===15)await tick(.1+.1*j/N)}
+  for(const k of crag)height[k]=SERC.bedOf(shore[k],height[k]);
   // west of the wall the country rolls
   const cityPoly=[[M.WALL[0][0],Z0-10],...M.WALL,[M.WALL[M.WALL.length-1][0]+40,M.WALL[M.WALL.length-1][1]+260],[M.WALL[M.WALL.length-1][0]+420,Z0+END+10],[X0+END+10,Z0+END+10],[X0+END+10,Z0-10]];
   const inCity=new Uint8Array(N*N);fillPolygon(cityPoly,N,CELL,k=>inCity[k]=1);
@@ -394,6 +398,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   site('oboras',{...pl.oboras,face:{x:pl.oboras.x+40,z:pl.oboras.z-18}},pl.oboras.w,pl.oboras.d,{floors:4},16);
   site('market',pl.gatemarket,pl.gatemarket.w,pl.gatemarket.d,{kind:'gate'});
   site('market',pl.fishmarket,pl.fishmarket.w,pl.fishmarket.d,{kind:'fish'});
+  // the forecourt at the head of the Sercies' bridge, and the tower across the water
+  const yard=SERC.yard,yardY=heightAt(yard.x,yard.z),sercie=place('sercie',M.SERCIE,{name:'Sercie Tower',y:yardY+SERC.RISE,yaw:M.SERCIE.yaw,w:64,d:62,head:yardY});
+  nearRect(N,CELL,yard,yard.w,yard.d,16,(k,q)=>{if(shore[k]>9)height[k]=lerp(yardY,height[k],smoothstep(1,16,q))});
+  const tower=SERC.sercieWalks(sercie.y,yardY);
   await tick(.24);
 
   /* --- the stream's green valley --- */
@@ -413,6 +421,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- occupancy: water, wall country, woods --- */
   const occ=new Uint8Array(OM*OM);
   for(let j=0;j<N;j++){wetRow(j,occ,shore,dCliff,dQuay,inCity);if((j&127)===127)await tick(.28)}
+  nearSeg(OM,OC,SC.x,SC.z,SC.x,SC.z,58,k=>occ[k]=WET);
   for(let i=1;i<M.WOODS.length;i++){const a=M.WOODS[i-1],b=M.WOODS[i];nearWoods(occ,noise,a[0],a[1],b[0],b[1])}
   // the banks too steep to build on, where the climb drops to the harbor, are left to the trees: no streets or lots
   for(let j=1;j<N-1;j+=128){steepBanks(j,Math.min(N-1,j+128),height,shore,inCity,occ,palace);await tick(.29)}
@@ -443,7 +452,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   stampLine(elbow,M.ELBOW.w/2+.3,STREET);
   // the great roads climb gently: cut into the crowns, banked across the hollows
   {
-    const held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall');
+    const held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall').concat(yard);
     const fixed=(x,z)=>held.some(p=>{const c=Math.cos(p.yaw),s_=Math.sin(p.yaw),dx=x-p.x,dz=z-p.z;return Math.abs(dx*c-dz*s_)<p.w/2+6&&Math.abs(dx*s_+dz*c)<p.d/2+6});
     const net=gradeNet({lines:roads.map(r=>({pts:r.pts,hw:r.hw})),grade:.07,fixed:(x,z)=>fixed(x,z)||sd[clamp((z-Z0)/CELL|0,0,N-1)*N+clamp((x-X0)/CELL|0,0,N-1)]<14,
       at:(x,z)=>{const h=heightAt(x,z),i=clamp((x-X0)/CELL|0,0,N-1),j=clamp((z-Z0)/CELL|0,0,N-1),k=j*N+i;return sd[k]<14?bedAt(k)+2.2:h}});
@@ -470,6 +479,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     else if(p.id==='square'){reserve(p,p.w,p.d,3);reserve(p,p.w,p.d,0,PLAZA)}
     else if(p.id==='library'){const [x,z]=toWorld(p,0,-12);reserve({x,z,yaw:p.yaw},p.w,p.d+24,8);reserve({x,z,yaw:p.yaw},p.w,p.d+24,0,STREET)}
     else if(p.id==='quad'){reserve(p,150,132,0)}
+    else if(p.id==='sercie'){reserve(yard,yard.w,yard.d,3);reserve(yard,yard.w,yard.d,0,PLAZA)}
     else if(p.id==='market'){reserve(p,p.w,p.d,2);reserve(p,p.w,p.d,0,PLAZA)}
     else if(p.id!=='college')reserve(p,p.w,p.d,5);
   }
@@ -590,7 +600,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- lanes are graded too, more steeply; then the small ups and downs of yards, greens and lanes --- */
   const civicLanes=civic.filter(c=>c.lane).map(c=>({pts:c.lane,hw:2.6}));
   {
-    const lines=[...rows,...crosses,...civicLanes,{pts:elbow,hw:M.ELBOW.w/2}],held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall');
+    const lines=[...rows,...crosses,...civicLanes,{pts:elbow,hw:M.ELBOW.w/2}],held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall').concat(yard);
     const holds=held.map(p=>({x:p.x,z:p.z,c:Math.cos(p.yaw),s:Math.sin(p.yaw),hw:p.w/2+3,hd:p.d/2+3,r:(p.w+p.d)/2+6}));
     const fixed=(x,z)=>{const i=clamp((x-X0)/CELL|0,0,N-1),j=clamp((z-Z0)/CELL|0,0,N-1);if(road[2*(j*N+i)]>200)return true;
       for(const p of holds){const dx=x-p.x,dz=z-p.z;if(dx<p.r&&dx>-p.r&&dz<p.r&&dz>-p.r&&Math.abs(dx*p.c-dz*p.s)<p.hw&&Math.abs(dx*p.s+dz*p.c)<p.hd)return true}return false};
@@ -633,6 +643,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     if(i===1||i===r.pts.length-1){const e=i===1?a:b;claim({x:e[0],z:e[1],hw:hw+.1,hd:hw+.1,c:Math.cos(yaw),s:Math.sin(yaw)})}}
   // and so do the landmarks and squares
   for(const p of P.places)if(p.w&&p.id!=='quad'&&p.id!=='barbitseum')claim({x:p.x,z:p.z,hw:p.w/2,hd:p.d/2,c:Math.cos(p.yaw),s:Math.sin(p.yaw)});
+  claim({x:yard.x,z:yard.z,hw:yard.w/2+2,hd:yard.d/2,c:Math.cos(yard.yaw),s:Math.sin(yard.yaw)});
   const gate=M.GATE,heart=M.PLACES.square;
   const floorsAt=(x,z,T,kind,roadW)=>{
     let f=Math.round(ra(T.floors[0]-.35,T.floors[1]+.35));
@@ -813,6 +824,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   };
   for(let j=0;j<N;j++){coverRow(j);if((j&31)===31)await tick(.86)}
   for(const k of rockAt){cover[4*k]=0;cover[4*k+3]=255}
+  for(const k of crag)if(shore[k]>-9){cover[4*k]=cover[4*k+1]=cover[4*k+2]=0;cover[4*k+3]=255}
   // a trodden way over each crown and down its easy side to the first street
   for(const h of M.HILLS)if(h.crown){const f=(h.face+180)*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f);let p=[h.x,h.z];
     for(let s=6;s<h.crown*3.2;s+=6){const w=Math.sin(s/19+h.x)*9,q=[h.x+fx*s-fz*w,h.z+fz*s+fx*w];if(s>h.crown*.8&&occAt(q[0],q[1])&(STREET|ROAD))break;
@@ -905,7 +917,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
         for(const side of sides===2?[1,-1]:[n&1&&sides===0?-1:1]){const nx=-dz/L*side,nz=dx/L*side;lantern(x+nx*(hw-inset),z+nz*(hw-inset),Math.atan2(nx,nz))}}
       s-=L}
   };
-  for(const r of roads)if(r.id!=='west')lanternRow(r.pts,r.hw,28,2,.9);
+  for(const r of roads)if(r.id!=='west')lanternRow(r.pts,r.hw,r.id==='sercie'?20:28,2,.9);
   lanternRow(elbow,M.ELBOW.w/2,24,0,.4);
   for(let i=0;i<rows.length;i++){lanternRow(rows[i].pts,rows[i].hw,ra(36,46),0,.4);await pace(i,.9)}
   for(const p of P.places)if(p.id==='square'||p.id==='market'||p.id==='belltower'||p.id==='well'||p.id==='fountain'||p.id==='quad'){
@@ -917,6 +929,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   P.path=Float32Array.from(path.flat());
   {let s=8,side=1;for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i],dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz);for(;s<L;s+=14,side=-side)lantern(a[0]+dx*s/L-dz/L*2.4*side,a[1]+dz*s/L+dx/L*2.4*side,Math.atan2(-dz/L*side,dx/L*side),5);s-=L}}
   for(const it of P.garden)if(it.kind==='lantern')lan.push(it.x,it.y,it.z,it.yaw);   // they pool light like the street ones
+  lan.push(...tower.lanterns);
   P.lanterns=Float32Array.from(lan);
   for(let i=1;i<path.length;i++){const a=path[i-1],b=path[i];nearSeg(N,CELL,a[0],a[1],b[0],b[1],3,k=>{if(shore[k]>26){cover[4*k]=Math.max(cover[4*k],90);cover[4*k+2]=Math.min(cover[4*k+2],120)}})}
   {
@@ -969,10 +982,11 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   const avenue=new Set(),avKey=(x,z)=>Math.floor(x/4)+','+Math.floor(z/4);
   const planted=(x,z,scale,kind)=>{if(built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]||occAt(x,z)&(WET|STREAM)||P.decks.some(d=>Math.hypot(d.x-x,d.z-z)<d.d/2+4))return;tree(x,z,scale,kind);
     for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++)avenue.add(avKey(x+a*4,z+b*4))};
-  for(const r of roads){if(r.id==='west'||r.id==='palace')continue;const pts=resample(r.pts,r.id==='ring'?19:27);
+  for(const r of roads){if(r.id==='west'||r.id==='palace')continue;const pts=resample(r.pts,r.id==='ring'?19:r.id==='sercie'?13:27);
     for(const p of pts)for(const s of [1,-1]){const hw=r.w/2-.9,x=p[0]-p[3]*s*hw,z=p[1]+p[2]*s*hw;
       let clear=true;for(const o of roads)if(o!==r&&lineDist(x,z,o.pts)[0]<o.w/2+1){clear=false;break}
-      if(clear)planted(x,z,.62+rand()*.14,r.id==='ring'?'broad':'olive')}}
+      if(clear)planted(x,z,.62+rand()*.14,r.id==='ring'?'broad':r.id==='sercie'?'cypress':'olive')}}
+  for(const s of [-1,1])for(const lz of [-10,-3,4]){const [x,z]=toWorld(yard,s*(yard.w/2-1.6),lz);planted(x,z,.78,'cypress')}
   for(let z=-292;z<=-206;z+=12.3)for(const s of [-1,1]){for(const [lx,k,sc] of [[34,'cypress',.95],[50,'broad',.9]]){const [x,wz]=toWorld(pal,s*lx,z+(k==='broad'?6:0));planted(x,wz,sc,k)}}
 
   /* --- props --- */
@@ -1114,6 +1128,11 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const i of M.ISLES)for(const k of [1,.7,.45]){const n=isles.length;add(i.x,i.z,i.r*k);if(isles.length>n)break}
     for(let n=0;n<8000&&isles.length<68;n++){const south=rand(),x=ra(-3900,900),z=lerp(500,4050,Math.sqrt(south));add(x,z,15+rand()**3*(z>2400?130:70))}
   }
+  // Sercie Tower and its bridge: what is walked on, what stands in the way, who is about
+  P.decks.push(...tower.decks);P.solids.push(...tower.solids);
+  for(const q of tower.spots)props[chunkAt(q.x,q.z)].push({kind:'spot',seed:hash2(q.x*8|0,q.z*8|0,seed),...q});
+  for(const q of tower.statues){props[chunkAt(q.x,q.z)].push({kind:'adorn',form:'sercie',seed:hash2(q.x|0,q.z|0,seed),...q});P.solids.push({x:q.x,z:q.z,r:1,top:q.y+4})}
+  for(const q of tower.props){props[chunkAt(q.x,q.z)].push({seed:hash2(q.x|0,q.z|0,seed),...q})}
   adornPlan(P,mulberry32(seed+5151),{kinds:TREE_KINDS,heightAt,shoreAt});   // monuments, wiverwells, tall trees (adorn.js)
   // rocks at the foot of the outcrops
   {const rr=mulberry32(seed+611);

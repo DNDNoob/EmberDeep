@@ -14,6 +14,7 @@ import {civicExterior} from '../assets/aritor-civic.js';
 import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
 import {DISTRICT_LOOK,roofHeight} from './material.js';
 import {LANDMARKS} from '../assets/aritor-landmarks.js';
+import {stairs} from './sercie.js';
 import * as A from '../assets/aritor-props.js';
 import * as B from '../assets/aritor-boats.js';
 import * as G from '../assets/aritor-gardens.js';
@@ -141,6 +142,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     ['court',159,60,28,45]];
   for(const p of places('palace'))for(const [section,lx,lz,r,near=150] of SECTIONS){const [x,z]=toWorld(p,lx,lz);
     family([p],1,function*(p,lod){return yield*landmark({...p,section},lod)},{keep1:true,early:true,x,z,r,...great,d0:Math.min(near,great.d0??150),anchor:{x:p.x,z:p.z,r:250}})}
+  // Sercie Tower, its crag and its bridge, each drawn as finely as one is near to it
+  for(const p of places('sercie'))for(const [section,z,r,near] of [['rock',0,60,170],['bridge',-92,70,170],['halls',8,36,190],['tower',2,40,230]]){const [x,wz]=toWorld(p,0,z);
+    family([p],1,function*(p,lod){const g=yield*LANDMARKS.sercie.steps({...p,lod,section});return yield*place(g,p)},{keep1:true,early:true,x,z:wz,r,...great,d0:Math.min(near,great.d0??near)})}
   for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
@@ -149,7 +153,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('hillmark'),1,function*(p,lod){return yield*place(yield*monumentSteps({form:p.form,seed:3,lod}),p)},{d0:150,d1:900});
   family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
   // the civic buildings (civic/): their outsides
-  family(P.civic||[],1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
+  family((P.civic||[]).filter(b=>!b.def.at),1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
   // ---- the plaza and the square ----
   for(const p of places('mosaic'))family([p],1,function*(p,lod){
     // laid on the ground itself, which is not quite level under it
@@ -447,6 +451,8 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
             if(P.shoreAt(x,wz)<-3)moor({x,z:wz,yaw:p.yaw+(r()<0.5?0:Math.PI),kind})}}
       else if(r()<0.35){const [x,z]=toWorld(p,(r()-0.5)*p.w*0.5,p.d/2+2);if(P.shoreAt(x,z)<-2)moor({x,z,yaw:p.yaw+Math.PI/2*(r()<0.5?1:-1),kind:3})}
     }
+    // and one at the foot of the Sercies' stair
+    for(const p of places('sercie')){const g=stairs(p.y).stage,o=Math.sign(g.x*Math.cos(g.yaw)-g.z*Math.sin(g.yaw))*(g.w/2+3),[x,z]=toWorld(p,g.x+Math.cos(g.yaw)*o,g.z-Math.sin(g.yaw)*o);moor({x,z,yaw:p.yaw+g.yaw,kind:3})}
     family(moored,360,function*(p,lod){return world(KINDS[p.kind](lod),p,0)},{d0:200,d1:1000,float:true,shadow:false});
   }
   const pos={x:0,z:0,dx:0,dz:0};

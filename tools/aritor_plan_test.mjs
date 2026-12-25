@@ -263,7 +263,7 @@ function png(file,[px0,py0,pw,ph],zoom){
   }
   for(const d of P.decks)if(d.kind!=='palacesteps')rect(d.x,d.z,d.w,d.d,d.yaw,d.kind==='bridge'?[210,200,180]:[136,120,100]);
   const T=P.trees,TC=[[52,92,42],[34,66,40],[30,58,34],[108,128,74],[72,104,48]];
-  for(let i=0;i<T.length;i+=TREE)dot(T[i],T[i+2],2.7*T[i+3],TC[T[i+4]],.92);
+  for(let i=0;i<T.length;i+=TREE)dot(T[i],T[i+2],2.7*T[i+3],TC[T[i+4]]||TC[0],.92);
   for(const list of P.props)for(const p of list){
     if(p.kind==='rock')dot(p.x,p.z,p.r,[122,100,82]);else if(zoom>=3)dot(p.x,p.z,1,p.kind==='stall'?[220,60,50]:p.kind==='banner'?[150,20,30]:[90,64,44]);
   }

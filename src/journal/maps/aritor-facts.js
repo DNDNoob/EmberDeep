@@ -41,7 +41,7 @@ export function coast(b){
 
 /* ---------- what the map may show ---------- */
 // The kinds of P.places this map draws in a way of its own. Any other entry the city adds gets a plain drawing and its own name.
-const KNOWN=new Set(['palace','library','barbitseum','tega','school','college','quad','square','mosaic','market','oboras','belltower','well','fountain','gate','wall','walltower','townmark','door','spring','waterfall','quay','bridge']);
+const KNOWN=new Set(['palace','library','barbitseum','tega','school','college','quad','square','mosaic','market','oboras','belltower','well','fountain','gate','wall','walltower','townmark','door','spring','waterfall','quay','bridge','sercie']);
 // NEVER on the map: the dragon and its clearing, street events, the curiosities, catacombs and the ways into them, the palace's private
 // court, and anything flagged hidden or secret. An entry whose words say any of that is left out altogether.
 const NEVER=/dragon|\bden\b|lair|clearing|catacomb|crypt|ossuar|undercroft|sewer|curio|\bevents?\b|aritea|\bcourt(yard)?\b|hidden|secret/i;

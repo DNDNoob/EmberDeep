@@ -2,6 +2,7 @@
 // both scales: paintTile draws whatever part of the city a tile covers at its own pixels a meter, so the whole-city sheet and the street view
 // are the same hand. All geometry is read from the plan and src/aritor/map.js; nothing secret or hidden is drawn (no hidden clearings,
 // private courts, guards or people). Paint is transparent where the paper shows: the page multiplies it over its own.
+import {foot,world as cragPoint,BRIDGE,TERRACE,HALLS,TOWER} from '../../aritor/sercie.js';
 import * as M from '../../aritor/map.js';
 import {WORLD,CELL,N,CHUNK,CHUNKS} from '../../aritor/config.js';
 import {LOT,FLAG,TREE,TREE_KINDS,KIND_NAMES} from '../../aritor/plan.js';
@@ -125,13 +126,15 @@ export function*prepare(P,b,{s,fonts,home=b}){
   const tall=home.x1-home.x0<(home.z1-home.z0)*.8,h=home.z1-home.z0,room=tall?{...home,z0:home.z0+h*.13,z1:home.z1-h*.08}:home;
   const c=outline(b),res=Math.max(7,(b.x1-b.x0)/1400);
   const isles=(P.isles||[]).map((o,k)=>{const r=mulberry32(k+5),path=new Path2D(),pts=[];for(let i=0;i<18;i++){const t=i/18*Math.PI*2,q=o.r*(.82+r()*.3);pts.push([o.x+Math.cos(t)*q,o.z+Math.sin(t)*q])}pts.push(pts[0]);pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));return {...o,pts,path}});
+  // the Sercies' crag: its own waterline, turned to where it stands
+  const crag=P.places.find(p=>p.id==='sercie');if(crag){const pts=[],path=new Path2D();for(let i=0;i<=40;i++)pts.push(cragPoint(Math.cos(i/20*Math.PI)*foot(i%40/20*Math.PI),Math.sin(i/20*Math.PI)*foot(i%40/20*Math.PI)));pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));isles.push({x:crag.x,z:crag.z,r:50,rock:crag,pts,path})}
   const land=new Path2D(c.path);for(const o of isles)land.addPath(o.path);
   yield;
   const tint=yield* washes(P,b,res);yield;
   const woods=yield* forest(P);yield;
   const cliffs=hachures(P);yield;
   // the drawings, at the size they are set on the sheet (meters wide)
-  const sprites={},wide={palace:640,barbitseum:420,library:380,college:230,school:140,oboras:96,belltower:80,gate:280,door:130,ship:150,hall:120};
+  const sprites={},wide={palace:640,sercie:120,barbitseum:420,library:380,college:230,school:140,oboras:96,belltower:80,gate:280,door:130,ship:150,hall:120};
   for(const id in wide){sprites[id]={...landmark(id,Math.max(20,wide[id]*s*1.25)),wide:wide[id]};yield}
   const crowns={};for(const k of ['broad','pine','cypress','olive','bush']){crowns[k]=[tree(k,28,k.length*3+1),tree(k,28,k.length*5+2),tree(k,28,k.length*7+3)];yield}
   const extras=[],avoid=[];
@@ -172,7 +175,7 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   if(m.tint){g.save();g.clip(m.land);g.drawImage(m.tint.land,b.x0,b.z0,m.tint.w,m.tint.h);g.restore()}
   else{g.fillStyle=col('168,128,74',.14);g.fill(m.land)}
   // the farm isles lie outside the washes, so they are tinted here
-  for(const o of m.isles)if(hit(o.x,o.z,o.r*1.3)){g.fillStyle=col(o.crop?'176,154,74':'112,136,68',.42);g.fill(o.path)}
+  for(const o of m.isles)if(hit(o.x,o.z,o.r*1.3)){g.fillStyle=col(o.rock?'120,108,96':o.crop?'176,154,74':'112,136,68',.42);g.fill(o.path)}
   yield;
 
   // ripple lines that hug the shore, fainter the farther out
@@ -286,7 +289,7 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   // trees: the woods sown evenly, the parks and streets tree by tree
   {
     const size={broad:3.6,pine:3,cypress:1.8,olive:2.4,bush:1.3};
-    const crown=(k,x,z,r,v)=>{const img=m.crowns[k][Math.abs(v)%3];g.drawImage(img,x-r*1.4,z-r*1.5,r*2.8,r*2.8*img.height/img.width)};
+    const crown=(k,x,z,r,v)=>{const img=(m.crowns[k]||m.crowns[k==='poplar'||k==='spire'?'cypress':'broad'])[Math.abs(v)%3];g.drawImage(img,x-r*1.4,z-r*1.5,r*2.8,r*2.8*img.height/img.width)};
     const gap=street?8:Math.max(30,px(10)),C=P.cover,list=[];
     for(let j=Math.floor((z0-20)/gap);j*gap<z1+20;j++)for(let i=Math.floor((x0-20)/gap)-1;i*gap<x1+20+gap;i++){
       // every other row set half a step over, and each tree well off its spot, so no rows show
@@ -377,8 +380,15 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
     for(const run of near(M.HARBOR,x0-80,z0-80,x1+80,z1+80))line(g,run,px(1),col(INK,.35),[px(2),px(4)]);
   }
   for(const run of near(m.coast,x0-40,z0-40,x1+40,z1+40)){line(g,run,px(2.2),col(INK,.92));line(g,run.map((p,i)=>[p[0]+(hash2(p[0]|0,i,3)-.5)*px(2.4),p[1]+(hash2(p[1]|0,i,4)-.5)*px(2.4)]),px(.8),col(INK,.5))}
-  for(const o of m.isles){if(!hit(o.x,o.z,o.r*1.3))continue;line(g,o.pts,px(1.7),col(INK,.9));
-    if(o.crop){g.save();g.clip(o.path);const gap=Math.max(9,px(5));g.beginPath();for(let z=o.z-o.r*1.2;z<o.z+o.r*1.2;z+=gap){g.moveTo(o.x-o.r*1.2,z);g.lineTo(o.x+o.r*1.2,z+o.r*.4)}g.strokeStyle=col('104,80,36',.55);g.lineWidth=px(1);g.stroke();g.restore()}
+  for(const o of m.isles){if(!hit(o.x,o.z,o.rock?170:o.r*1.3))continue;line(g,o.pts,px(1.7),col(INK,.9));
+    if(o.rock){
+      // cliffs all round, the terrace, the bridge to the shore and, close up, the tower's plan
+      const p=o.rock;g.beginPath();o.pts.forEach(([x,z],i)=>{const q=[p.x-x,p.z-z],k=.16+.1*(i%3);g.moveTo(x,z);g.lineTo(x+q[0]*k,z+q[1]*k)});g.strokeStyle=col(INK,.7);g.lineWidth=px(1);g.stroke();
+      turned(p,()=>{const wd=Math.max(BRIDGE.w,px(4)),l=BRIDGE.z1-BRIDGE.z0,c=(BRIDGE.z0+BRIDGE.z1)/2;slab(wd,l,col('226,204,160',.8),0,0,c);for(const q of [-1,1])line(g,[[q*wd/2,BRIDGE.z0],[q*wd/2,BRIDGE.z1]],px(1.6),col(INK,.9));
+        if(street){for(const z of BRIDGE.piers)slab(wd+4,BRIDGE.pier*.8,col('150,126,100',.9),1,0,z);g.beginPath();TERRACE.forEach(([x,z],i)=>i?g.lineTo(x,z):g.moveTo(x,z));g.closePath();g.fillStyle=col('226,204,160',.8);g.fill();g.strokeStyle=col(INK,.88);g.lineWidth=px(1.8);g.stroke();
+          for(const h of HALLS)hall(h.x1-h.x0,h.z1-h.z0,(h.x0+h.x1)/2,(h.z0+h.z1)/2);hall(TOWER.hw*2+2,TOWER.hw*2+2,0,TOWER.z);slab(TOWER.hw,TOWER.hw,col('46,62,104',.85),1.4,0,TOWER.z)}});
+    }
+    else if(o.crop){g.save();g.clip(o.path);const gap=Math.max(9,px(5));g.beginPath();for(let z=o.z-o.r*1.2;z<o.z+o.r*1.2;z+=gap){g.moveTo(o.x-o.r*1.2,z);g.lineTo(o.x+o.r*1.2,z+o.r*.4)}g.strokeStyle=col('104,80,36',.55);g.lineWidth=px(1);g.stroke();g.restore()}
     else{const q=mulberry32(o.x|0);for(let i=0;i<Math.min(40,o.r/7);i++){const t=q()*6.3,d=Math.sqrt(q())*o.r*.62,r=Math.max(5,px(3)),img=m.crowns.broad[i%3];g.drawImage(img,o.x+Math.cos(t)*d-r*1.4,o.z+Math.sin(t)*d-r*1.5,r*2.8,r*2.8)}}
   }
   yield;
@@ -387,7 +397,7 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   if(!street){
     const stand=(id,x,z,scale=1)=>{const sp=m.sprites[id],wd=sp.wide*scale,ht=wd*sp.h/sp.w,X=x-wd/2,Z=z-ht*.72;if(!hit(x,z-ht*.2,Math.max(wd,ht)))return;
       g.globalCompositeOperation='destination-out';g.drawImage(sp.mask,X,Z,wd,ht);g.globalCompositeOperation='source-over';g.drawImage(sp.img,X,Z,wd,ht)};
-    const ids={palace:'palace',barbitseum:'barbitseum',library:'library',quad:'college',tega:'school',school:'school',oboras:'oboras',belltower:'belltower',gate:'gate',door:'door'};
+    const ids={palace:'palace',barbitseum:'barbitseum',library:'library',quad:'college',tega:'school',school:'school',oboras:'oboras',belltower:'belltower',gate:'gate',door:'door',sercie:'sercie'};
     for(const p of buildings(P).filter(p=>ids[p.id]).sort((a,b)=>a.z-b.z)){stand(ids[p.id],p.x,p.z);yield}
     (P.boats||[]).forEach((r,i)=>{const p=r.pts,n=p.length/2|0;for(const f of i%2?[.2,.7]:[.45]){const k=(n*f|0)*2;if(P.shoreAt(p[k],p[k+1])<-110&&!m.avoid.some(o=>Math.abs(o.x-p[k])<o.w/2+80&&Math.abs(o.z-p[k+1])<o.h/2+80))stand('ship',p[k],p[k+1])}});
     for(const [p,o] of extra)if(!o.open)stand('hall',p.x,p.z);

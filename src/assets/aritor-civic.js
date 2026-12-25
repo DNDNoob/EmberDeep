@@ -8,6 +8,8 @@
 import {Kit,MAT,catalogMesh} from './aritor-kit.js';
 import {brush,barrel,tankard} from './aritor-interiors.js';
 import {KIT} from './aritor-civic-kit.js';
+import {stained,vaultOver,domeOver,roundWall,archFill,roundArch,TEMPLE} from './aritor-temple-kit.js';
+import {monumentSteps} from './aritor-monuments.js';
 import {thing} from './aritor-housewares.js';
 import {signFace,signRect} from '../aritor/signs.js';
 import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER} from '../aritor/civic/layout.js';
@@ -96,8 +98,16 @@ export const DRAW={
 };
 
 // what a descriptor's own furniture draws with: def.furniture={name:{size:[w,d,h],seats:[..],draw(B,it,H)}}
-export const furnitureHelpers={MAT,TAU,legs,spear,shield,bars,arch,barrel,tankard,thing,draw:DRAW,colors:{IRON,OAK,DARKOAK,PINE,STEEL,RED,GRAY,STRAW,LINEN,CREAM,JUTE}};
-const drawItem=(def,B,it)=>(def.furniture?.[it.k]?.draw||DRAW[it.k])(B,it,furnitureHelpers);
+// a god or a scholar in stone (aritor-monuments.js, its middle level), meshed once for all the temples; sink hides its own plinth
+const FIG=new Map();
+function*statue(B,form,x,y,z,s,color,sink=0.95){
+  if(!FIG.has(form)){const g=yield*monumentSteps({form,seed:3,lod:1}),m=g.attributes.mt,c=g.attributes.color;for(let i=0;i<m.count;i++)if(m.getX(i)===13||m.getX(i)===1){m.setX(i,2);c.setXYZ(i,...color)}FIG.set(form,g)}
+  B.k.push({x,z}).move(0,y,0);B.k.add(FIG.get(form),{y:-sink*s,scale:s},{room:B.room});B.k.pop();yield;
+}
+export const furnitureHelpers={MAT,TAU,statue,legs,spear,shield,bars,arch,barrel,tankard,thing,draw:DRAW,colors:{IRON,OAK,DARKOAK,PINE,STEEL,RED,GRAY,STRAW,LINEN,CREAM,JUTE}};
+const drawItem=function*(def,B,it){const r=(def.furniture?.[it.k]?.draw||DRAW[it.k])(B,it,furnitureHelpers);if(r?.next)yield*r};
+// into the frame of an opening on a wall face that looks along (nx,nz): x along the wall, -z out of it
+const faceFrame=(k,x,y,z,nx,nz)=>k.push({x,y,z,yaw:nx?-nx*Math.PI/2:nz>0?Math.PI:0});
 
 /* ---------- walls with openings ---------- */
 // the openings (doors, windows) that pass through the line `axis` at `at`, between a and b: [from,to,y0,y1,opening]
@@ -122,7 +132,7 @@ function face(k,axis,at,dir,a,b,y0,y1,H){
 /* ---------- the outside ---------- */
 export function exteriorKit(k,b,lod){
   const def=b.def,B=brush(k,{seed:0.3,x:0,z:0},false),C=def.stone,F=RISE;B.R=mulberry32(77);
-  const stone=(q=1,id=MAT.STONE)=>{k.mat(id,{color:C.map(v=>v*q),seed:0.31});return X};
+  const stone=(q=1,id=def.mat??MAT.STONE)=>{k.mat(id,{color:C.map(v=>v*q),seed:0.31});return X};
   const X={k,B,lod,stone,arch:(x,y,z,w,rise)=>{stone(1.25);arch(k,x,y,z,w,rise);return X},bars:(...a)=>{bars(B,...a);return X},
     // merlons along a line at height y
     crenels(x0,z0,x1,z1,y,t=0.45){const L=Math.hypot(x1-x0,z1-z0),n=Math.max(1,Math.round(L/1.5));stone(1.08);k.push({x:(x0+x1)/2,y,z:(z0+z1)/2,yaw:-Math.atan2(z1-z0,x1-x0)});
@@ -163,6 +173,9 @@ export function exteriorKit(k,b,lod){
   };
   return X;
 }
+// a flat roof left open for a dome to stand in: M.eye {x,z,r}
+function roofRound(k,M,y){const {x,z,r}=M.eye,n=40,at=i=>{const a=i/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a),t=Math.min((c>0?M.x1-x:x-M.x0)/Math.max(1e-6,Math.abs(c)),(s>0?M.z1-z:z-M.z0)/Math.max(1e-6,Math.abs(s)));return [[x+c*r,y,z+s*r],[x+c*t,y,z+s*t]]};
+  for(let i=0;i<n;i++){const [a,A]=at(i),[b,C]=at(i+1);k.poly([a,A,C,b],[0,1,0])}for(const X of [M.x0,M.x1])for(const Z of [M.z0,M.z1]){const g=Math.atan2(Z-z,X-x)/(Math.PI*2)*n,[,A]=at(Math.floor(g)),[,C]=at(Math.floor(g)+1);k.poly([A,[X,y,Z],C],[0,1,0])}}
 export function*civicExterior(k,b,lod){
   const def=b.def,F=RISE,X=exteriorKit(k,b,lod),B=X.B,C=def.stone,stone=X.stone;k.win(null);
   for(const M of def.blocks){
@@ -172,12 +185,12 @@ export function*civicExterior(k,b,lod){
     if(!lod)for(const [z,d] of [[M.z0,-1],[M.z1,1]]){const H=holes(def,'x',z,M.x0,M.x1,F).filter(h=>h[5]);let from=M.x0;stone(0.8);for(const h of [...H,[M.x1,M.x1]].sort((p,q)=>p[0]-q[0])){if(h[0]-from>0.05)k.box(from,-0.8,Math.min(z,z+d*0.14),h[0],0.55,Math.max(z,z+d*0.14));from=h[1]}}
     if(!far){stone(1.18);k.box(M.x0-0.12,top-0.28,M.z0-0.12,M.x1+0.12,top-0.1,M.z0);k.box(M.x0-0.12,top-0.28,M.z1,M.x1+0.12,top-0.1,M.z1+0.12);k.box(M.x0-0.12,top-0.28,M.z0,M.x0,top-0.1,M.z1);k.box(M.x1,top-0.28,M.z0,M.x1+0.12,top-0.1,M.z1)}
     if(M.roof==='gable'){
-      const along=(M.z1-M.z0)>(M.x1-M.x0),e=0.35,rise=Math.min(2.4,(along?M.x1-M.x0:M.z1-M.z0)*0.24),mx=(M.x0+M.x1)/2,mz=(M.z0+M.z1)/2,x0=M.x0-e,x1=M.x1+e,z0=M.z0-e,z1=M.z1+e,r=top+rise;
-      k.mat(MAT.TILE,{color:[0.30,0.075,0.035],seed:0.5});
+      const along=(M.z1-M.z0)>(M.x1-M.x0),e=0.35,rise=M.rise??Math.min(2.4,(along?M.x1-M.x0:M.z1-M.z0)*0.24),mx=(M.x0+M.x1)/2,mz=(M.z0+M.z1)/2,x0=M.x0-e,x1=M.x1+e,z0=M.z0-e,z1=M.z1+e,r=top+rise;
+      k.mat(M.tile?.[0]??MAT.TILE,{color:M.tile?.[1]??[0.30,0.075,0.035],seed:0.5});
       if(along){k.quad([x0,top,z0],[x0,top,z1],[mx,r,z1],[mx,r,z0]);k.quad([x1,top,z1],[x1,top,z0],[mx,r,z0],[mx,r,z1]);stone();k.tri([M.x1,top,M.z0],[M.x0,top,M.z0],[mx,r-0.1,M.z0]);k.tri([M.x0,top,M.z1],[M.x1,top,M.z1],[mx,r-0.1,M.z1])}
       else{k.quad([x1,top,z0],[x0,top,z0],[x0,r,mz],[x1,r,mz]);k.quad([x0,top,z1],[x1,top,z1],[x1,r,mz],[x0,r,mz]);stone();k.tri([M.x0,top,M.z0],[M.x0,top,M.z1],[M.x0,r-0.1,mz]);k.tri([M.x1,top,M.z1],[M.x1,top,M.z0],[M.x1,r-0.1,mz])}
     }else{
-      stone(0.7);k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);
+      stone(0.7);if(M.eye)roofRound(k,M,top);else k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);
       const P=[[M.x0,M.z0,M.x1,M.z0],[M.x0,M.z1,M.x1,M.z1],[M.x0,M.z0,M.x0,M.z1],[M.x1,M.z0,M.x1,M.z1]];
       if(!far)for(const [x0,z0,x1,z1] of P){
         // no parapet against a taller mass: it would reach into that one's rooms
@@ -185,13 +198,16 @@ export function*civicExterior(k,b,lod){
     }
     yield;
   }
+  const glassOf=d=>{const [nx,nz]=d.out,t=(d.t??0.6)/2;faceFrame(k,d.x+nx*t,F+(d.y||0)+d.sill,d.z+nz*t,nx,nz);stained(k,q=>stone(1.12*q),d,{lod})};
+  if(lod>1){for(const d of def.windows)if(d.pane){glassOf(d);k.pop()}}
   if(lod<2){
     // frames round the openings that face out
-    for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list){if(!d.out)continue;
+    for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list){if(!d.out)continue;if(d.pane){glassOf(d);k.pop();yield;continue}
       const [nx,nz]=d.out,t=(d.t??0.6)/2,y=F+(d.y||0),y0=door?y:y+d.sill,y1=door?y+d.h:y+d.head,w=d.w/2;
       k.push({x:d.x+nx*t,z:d.z+nz*t,yaw:nz<0?0:nz>0?Math.PI:-nx*Math.PI/2});
-      stone(1.22);for(const s of [-1,1])k.box(s*w-0.11,y0,-0.09,s*w+0.11,y1,0.04);k.box(-w-0.2,y1,-0.12,w+0.2,y1+0.24,0.04);if(!door)k.box(-w-0.18,y0-0.14,-0.14,w+0.18,y0,0.04);
-      if(door&&!lod){X.arch(0,y1+0.62,-0.06,d.w+0.3,0.42)}
+      stone(1.22);for(const s of [-1,1])k.box(s*w-0.11,y0,-0.09,s*w+0.11,y1,0.04);if(!d.arch)k.box(-w-0.2,y1,-0.12,w+0.2,y1+0.24,0.04);if(!door)k.box(-w-0.18,y0-0.14,-0.14,w+0.18,y0,0.04);
+      if(d.arch){stone();k.push({y:y0});archFill(k,d.w,d.h,roundArch(d.w,d.h),-0.005);k.pop()}
+      if(door&&!lod&&!d.arch){X.arch(0,y1+0.62,-0.06,d.w+0.3,0.42)}
       if(d.bars&&!lod)bars(B,-w,w,y0,y1,0.06,0.16);
       k.pop();yield}
     for(const w of def.walls||[]){const t=(w.t??0.6)/2,x0=Math.min(w.x0,w.x1),x1=Math.max(w.x0,w.x1),z0=Math.min(w.z0,w.z1),z1=Math.max(w.z0,w.z1);
@@ -200,7 +216,7 @@ export function*civicExterior(k,b,lod){
     for(const d of def.doors)if(d.out&&!d.y){const [nx,nz]=d.out,q=(d.t??0.6)/2;stone(1.15);k.push({x:d.x+nx*q,z:d.z+nz*q,yaw:nz<0?0:nz>0?Math.PI:-nx*Math.PI/2});k.box(-d.w/2-0.15,-0.8,-0.34,d.w/2+0.15,F-0.02,0);k.box(-d.w/2-0.3,-0.8,-0.62,d.w/2+0.3,F/2-0.03,-0.34);k.pop()}
     const more=def.exterior?.(X,lod);if(more?.next)yield*more;yield;
   }else{const more=def.exterior?.({...X,banner:()=>0,lantern:()=>0,sign:()=>0,bars:()=>0,buttress:()=>0,arch:()=>0,crenels:()=>0},2);if(more?.next)yield*more}
-  if(!lod)for(const it of b.items)if(it.out){k.push({x:it.x,y:it.y+F,z:it.z,yaw:it.yaw});B.shade=0.9;drawItem(def,B,it);k.pop();yield}
+  if(!lod)for(const it of b.items)if(it.out){k.push({x:it.x,y:it.y+F,z:it.z,yaw:it.yaw});B.shade=0.9;yield*drawItem(def,B,it);k.pop();yield}
 }
 
 /* ---------- the inside ---------- */
@@ -215,35 +231,45 @@ export function*civicInterior(k,b){
     for(let u=0;u<nx;u++)for(let v=0;v<nz;v++)f(q.x0+(q.x1-q.x0)*u/nx,q.x0+(q.x1-q.x0)*(u+1)/nx,q.z0+(q.z1-q.z0)*v/nz,q.z0+(q.z1-q.z0)*(v+1)/nz)}};
   for(const [i,r] of def.rooms.entries()){
     B.room=b.roomId(i);const y=r.y||0,cy=y+r.h,{x0,x1,z0,z1}=r;
-    const [fid,fc]=r.floor==='plank'?[MAT.TIMBER,[0.26,0.155,0.07]]:r.floor==='earth'?[MAT.PAINT,[0.14,0.10,0.06]]:[MAT.STONE,r.see==='none'?[0.12,0.115,0.10]:[0.27,0.24,0.20]];
-    tiles(r,y>=UPPER?holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5):[],2.4,(a,c,q,s)=>{B.m(fid,fc,fid===MAT.TIMBER?1:0,0.62);k.quad([a,y,s],[c,y,s],[c,y,q],[a,y,q])});
+    const [fid,fc]=r.floor==='plank'?[MAT.TIMBER,[0.26,0.155,0.07]]:r.floor==='earth'?[MAT.PAINT,[0.14,0.10,0.06]]:r.floor==='marble'?[MAT.MARBLE,r.pave||[0.60,0.55,0.46]]:[MAT.STONE,r.see==='none'?[0.12,0.115,0.10]:[0.27,0.24,0.20]];
+    tiles(r,y>=UPPER?holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5):[],2.4,(a,c,q,s)=>{B.m(fid,fc,fid===MAT.TIMBER?1:fid===MAT.MARBLE?3:0,0.62);k.quad([a,y,s],[c,y,s],[c,y,q],[a,y,q])});
+    // painted overhead (aritor-temple-kit.js), or
+    if(r.vault)yield*vaultOver(k,B,r,cy,def);else if(r.paint)yield*domeOver(k,B,r,cy);else{
     // the ceiling; dome: it swells up that much over the room's middle
     const top=(x,z)=>cy+(r.dome?r.dome*Math.sqrt(Math.max(0,1-((2*x-x0-x1)/(x1-x0))**2-((2*z-z0-z1)/(z1-z0))**2)):0);
-    tiles(r,holes.filter(h=>h.y0<cy&&h.y1>cy),r.dome?0.8:2.4,(a,c,q,s)=>{B.m(r.floor==='plank'?MAT.PLASTER:MAT.STONE,r.wall.map(v=>v*0.7),0,0.5);k.quad([a,top(a,q),q],[c,top(c,q),q],[c,top(c,s),s],[a,top(a,s),s])});
-    const beams=Math.round((x1-x0)/2.6);B.wood(DARKOAK,0.6);if(r.floor==='plank'&&!r.dome&&!holes.some(h=>h.x0<x1&&h.x1>x0&&h.z0<z1&&h.z1>z0&&h.y0<cy&&h.y1>cy))for(let u=1;u<beams;u++){const x=x0+(x1-x0)*u/beams;B.box(x-0.09,cy-0.2,z0,x+0.09,cy,z1,'nsbwe')}
-    const wid=r.floor==='plank'?MAT.PLASTER:r.see==='none'||r.wall[0]<0.3?MAT.STONE:MAT.PLASTER;
+    tiles(r,holes.filter(h=>h.y0<cy&&h.y1>cy),r.dome?0.8:2.4,(a,c,q,s)=>{r.coffer?B.m(MAT.MARBLE,r.wall,3,0.62):B.m(r.floor==='plank'?MAT.PLASTER:MAT.STONE,r.wall.map(v=>v*0.7),0,0.5);k.quad([a,top(a,q),q],[c,top(c,q),q],[c,top(c,s),s],[a,top(a,s),s])})}
+    const beams=Math.round((x1-x0)/2.6);B.wood(DARKOAK,0.6);if(r.floor==='plank'&&!r.dome&&!r.vault&&!holes.some(h=>h.x0<x1&&h.x1>x0&&h.z0<z1&&h.z1>z0&&h.y0<cy&&h.y1>cy))for(let u=1;u<beams;u++){const x=x0+(x1-x0)*u/beams;B.box(x-0.09,cy-0.2,z0,x+0.09,cy,z1,'nsbwe')}
+    if(r.round){yield*roundWall(k,B,r,y,cy,def.doors);continue}
+    const wid=r.wmat??(r.floor==='plank'?MAT.PLASTER:r.see==='none'||r.wall[0]<0.3?MAT.STONE:MAT.PLASTER);
     for(const [axis,at,dir,a,c] of [['x',z0,1,x0,x1],['x',z1,-1,x0,x1],['z',x0,1,z0,z1],['z',x1,-1,z0,z1]]){
-      const H=holes_(def,axis,at,a,c,y,cy);B.m(wid,r.wall,0,0.6);face(k,axis,at,dir,a,c,y,cy,H);
+      const H=holes_(def,axis,at,a,c,y,cy);B.m(wid,r.wall,0,0.6);face(k,axis,at+dir*0.012,dir,a,c,y,cy,H);   // a hair inside: a taller block's outer face may lie in the same plane
+
       // a skirting, stopping at the doors
       let from=a;B.m(MAT.STONE,r.wall.map(v=>v*0.55),0,0.45);
       for(const h of [...H.filter(h=>h[5]&&Math.abs(h[2]-y)<0.05),[c,c]].sort((m,n)=>m[0]-n[0])){const q=h[0];if(q-from>0.05){const lo=Math.min(at,at+dir*0.04),hi=Math.max(at,at+dir*0.04);axis==='x'?B.box(from,y,lo,q,y+0.18,hi):B.box(lo,y,from,hi,y+0.18,q)}from=h[1]}
       // the thickness of the wall in each opening, and its frame
-      for(const h of H){const d=h[4];if(done.has(d))continue;done.add(d);const t=(d.t??0.6)/2,mid=axis==='x'?d.z:d.x,c0=mid-t,c1=mid+t,[u,v,lo,hi]=h;
+      for(const h of H){const d=h[4],n=axis==='x'?[0,dir]:[dir,0];
+        if(d.pane){faceFrame(k,axis==='x'?d.x:at,(d.y||0)+d.sill,axis==='x'?at:d.z,...n);stained(k,q=>B.m(r.wmat??MAT.STONE,r.wall.map(v=>v*q),0,0.62),d,{inside:true,ao:2*B.room+0.8});k.pop();done.add(d);continue}
+        if(d.arch){faceFrame(k,axis==='x'?d.x:at,d.y||0,axis==='x'?at:d.z,...n);B.m(wid,r.wall,0,0.6);archFill(k,d.w,d.h,roundArch(d.w,d.h),-0.004);B.m(MAT.MARBLE,[0.70,0.66,0.58],0,0.66);k.tube([...roundArch(d.w,d.h,16).slice(1),[-d.w/2,0]].map(([a,q])=>[a,q,-0.02]),0.09,{seg:6,caps:false});k.pop()}
+        if(done.has(d))continue;done.add(d);const t=(d.t??0.6)/2,mid=axis==='x'?d.z:d.x,c0=mid-t,c1=mid+t,[u,v,lo,hi]=h;
         const bx=(a0,y0,w0,a1,y1,w1,f)=>axis==='x'?B.box(a0,y0,w0,a1,y1,w1,f):B.box(w0,y0,a0,w1,y1,a1,f);
         const q=(P0,P1,P2,P3)=>{k.quad(P0,P1,P2,P3);k.quad(P1,P0,P3,P2)},pt=(along,yy,across)=>axis==='x'?[along,yy,across]:[across,yy,along];
-        B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);q(pt(u,lo,c0),pt(u,lo,c1),pt(u,hi,c1),pt(u,hi,c0));q(pt(v,lo,c1),pt(v,lo,c0),pt(v,hi,c0),pt(v,hi,c1));q(pt(u,hi,c0),pt(u,hi,c1),pt(v,hi,c1),pt(v,hi,c0));q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));
-        if(h[5]&&wid!==MAT.STONE){B.wood(OAK,0.6);bx(u-0.1,lo,c0-0.03,u,hi,c1+0.03);bx(v,lo,c0-0.03,v+0.1,hi,c1+0.03);bx(u-0.16,hi,c0-0.045,v+0.16,hi+0.14,c1+0.045)}
+        B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);if(d.arch){B.m(wid,r.wall.map(v=>v*0.9),0,0.55);const A=roundArch(d.w,d.h,14),m=(u+v)/2,I=[...A,A[0]];for(let i=0;i<A.length;i++){const [a,y0]=I[i],[b,y1]=I[i+1];if(Math.hypot(a-b,y0-y1)<1e-4||y0+y1<1e-4)continue;q(pt(m+a,lo+y0,c0),pt(m+a,lo+y0,c1),pt(m+b,lo+y1,c1),pt(m+b,lo+y1,c0))}B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));continue}
+        q(pt(u,lo,c0),pt(u,lo,c1),pt(u,hi,c1),pt(u,hi,c0));q(pt(v,lo,c1),pt(v,lo,c0),pt(v,hi,c0),pt(v,hi,c1));q(pt(u,hi,c0),pt(u,hi,c1),pt(v,hi,c1),pt(v,hi,c0));q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));
+        if(h[5]&&wid!==MAT.STONE&&!d.arch){B.wood(OAK,0.6);bx(u-0.1,lo,c0-0.03,u,hi,c1+0.03);bx(v,lo,c0-0.03,v+0.1,hi,c1+0.03);bx(u-0.16,hi,c0-0.045,v+0.16,hi+0.14,c1+0.045)}
       }
     }
     yield;
   }
+  // raised floors: a chancel, a dais
+  for(const q of def.platforms||[]){if(q.bare)continue;const i=roomOfPoint(q.x,q.z);B.room=b.roomId(i);k.push({x:q.x,z:q.z,yaw:q.yaw||0});for(let y=0,n=Math.round(q.y/0.16)||1,j=0;j<n;j++){y=q.y*j/n;const e=(n-1-j)*0.32;B.m(q.id??MAT.MARBLE,q.color||[0.62,0.58,0.50],0,0.66);B.box(-q.w/2-e,y,-q.d/2-e,q.w/2+e,q.y*(j+1)/n,q.d/2+e)}k.pop();yield}
   // the flights inside
   for(const s of def.steps||[]){if(s.y0<0)continue;const i=roomOfPoint(s.x,s.z,s.y0>=UPPER?s.y0:undefined);if(i<0)continue;B.room=b.roomId(i);
     const n=Math.ceil(Math.abs(s.y1-s.y0)/0.2);for(let j=0;j<n;j++){const h=s.y0+(s.y1-s.y0)*(j+0.5)/n;B.m(MAT.STONE,[0.19,0.175,0.15],0,0.6);B.box(s.x-s.w/2,0,s.z-s.d/2+j*s.d/n,s.x+s.w/2,h,s.z-s.d/2+(j+1)*s.d/n)}yield}
   for(const h of holes){const r=def.rooms.find(r=>(r.y||0)>=UPPER&&h.x0<r.x1&&h.x1>r.x0&&h.z0<r.z1&&h.z1>r.z0);if(!r)continue;B.room=b.roomId(def.rooms.indexOf(r));
     for(const x of [h.x0,h.x1]){if(x<=r.x0+0.1||x>=r.x1-0.1)continue;B.wood(DARKOAK,0.7).box(x-0.04,r.y+0.95,h.z0,x+0.04,r.y+1.03,h.z1);for(let z=h.z0;z<=h.z1;z+=0.3)B.box(x-0.025,r.y,z-0.025,x+0.025,r.y+0.95,z+0.025)}}
   for(const it of b.items){if(it.out)continue;const i=roomOfPoint(it.x,it.z,it.lv);if(i<0)continue;B.room=b.roomId(i);B.shade=0.75;
-    k.push({x:it.x,y:it.y,z:it.z,yaw:it.yaw});drawItem(def,B,it);k.pop();yield}
+    k.push({x:it.x,y:it.y,z:it.z,yaw:it.yaw});yield*drawItem(def,B,it);k.pop();yield}
   k.pop();
 }
 // the openings in a room's own wall face that are on its level
@@ -251,8 +277,8 @@ const holes_=(def,axis,at,a,c,y0,y1)=>holes(def,axis,at,a,c,0).filter(h=>h[3]>y0
 
 // for the catalog: a row of the furniture
 export function civicFurnitureModel(){
-  const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);const all={...DRAW};for(const n in KIT)if(n!=='thing')all[n]=(B,it)=>KIT[n].draw(B,{y:0,L:KIT[n].size[0],D:KIT[n].size[1]},furnitureHelpers);
+  const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);const all={...DRAW},K={...KIT,...TEMPLE};for(const n in K)if(n!=='thing')all[n]=(B,it)=>K[n].draw(B,{y:0,L:K[n].size[0],D:K[n].size[1],w:2,g:'gado'},furnitureHelpers);
   const names=Object.keys(all);
-  names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});all[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});k.pop()});
+  names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});const q=all[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});if(q?.next)for(const s of q)void s;k.pop()});
   return catalogMesh(k.build());
 }

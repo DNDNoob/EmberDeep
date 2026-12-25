@@ -280,10 +280,11 @@ export class Kit{
     this.W=W;return this}
   balustrade(path,o){return this.rail(path,o)}
   // another geometry, moved by t (a Matrix4 or {x,y,z,yaw,scale}). Without its own mt it takes the current material and color
-  add(geo,t){
+  // room: it stands in that inner room (material.js, mt.w)
+  add(geo,t,{room=0}={}){
     this.push(t);const a=geo.attributes,p=a.position,nr=a.normal,u=a.uv,c=a.color,m=a.mt,f=a.fc,base=this.count,keep=[this.id,this.color,this.y,this.seed,this.ao],col=[0,0,0];
     for(let i=0;i<p.count;i++){
-      if(m){this.id=m.getX(i);this.y=m.getY(i);this.seed=m.getZ(i);this.ao=m.getW(i)*keep[4]}
+      if(m){this.id=m.getX(i);this.y=m.getY(i);this.seed=m.getZ(i);this.ao=room?2*room+Math.max(0.05,Math.min(0.95,m.getW(i))):m.getW(i)*keep[4]}
       if(c){col[0]=c.getX(i);col[1]=c.getY(i);col[2]=c.getZ(i);this.color=col}
       this.vert(p.getX(i),p.getY(i),p.getZ(i),nr?nr.getX(i):0,nr?nr.getY(i):1,nr?nr.getZ(i):0,u?u.getX(i):0,u?u.getY(i):0,f?[f.getX(i),f.getY(i),f.getZ(i),f.getW(i)]:null)}
     const ix=geo.index,n=ix?ix.count:p.count;for(let i=0;i<n;i+=3)this.face(base+(ix?ix.getX(i):i),base+(ix?ix.getX(i+1):i+1),base+(ix?ix.getX(i+2):i+2));

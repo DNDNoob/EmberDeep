@@ -23,6 +23,8 @@ Outside the square everything is lake or backdrop.
 | `ground.js` | The land: the island's clip grid over the plan's height map, with paving, grass, sand, cliffs |
 | `material.js` | The one material every building, landmark and prop is drawn with, its instanced version and its shadow version |
 | `roomlight.js` | The room boxes, windows, furniture and people the indoor light reads (see "Indoor light") |
+| `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
+| `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
@@ -32,6 +34,7 @@ Outside the square everything is lake or backdrop.
 | `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
+| `sercie.js` | Sercie Tower's ground plan: crag, terrace, bridge, stairs, decks, solids, people's spots; the plan, the model and the journal's map all read it. Pure |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
@@ -40,7 +43,16 @@ Outside the square everything is lake or backdrop.
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
-Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+
+### Sercie Tower
+
+The seat of the stone wielders stands on a crag in the bay (`SERCIE` in `map.js`), its middle 138 m off the cliff, midway between the palace and the
+tip of the peninsula. `ROADS` has the avenue from Gado's Thoroughfare to the forecourt at the bridge head. `sercie.js` is the one source of its
+shape, in the tower's own frame (y 0 the terrace, -z toward the city): the plan lifts the lake bed inside `foot(a)` into rock, so shore, foam and
+boats keep off it, and lays the decks and solids; `src/assets/aritor-sercie.js` draws the same numbers in four sections (`rock`, `bridge`,
+`halls`, `tower`), each with three levels; `LANDMARKS.sercie` is the whole, which `air.js` flies round. The tower is shut inside.
+Move or reshape it there and nowhere else. `node tools/aritor_sercie_test.mjs` walks it.
 
 ## The plan object
 
@@ -125,6 +137,26 @@ draws the outside at three distances; `stream.js` builds the inside as one comes
 - People keep their hours by `chance`. Doors do not close by the hour.
 - The jail: `P.jail={cells:[{x,y,z,yaw,door,empty}],release,openCell(i),shutCell(i)}`, the empty open cell first.
 
+### Temples (`civic/temples.js`)
+
+Four houses in one file: noble (white marble, gilt, two needles), old (a stone square under a dome with an open eye), market (striped brick, aisles,
+bell tower), south (small, limewashed). Each has the seven windows, Eloyan's round one, a painted sky, altar, side chapel and priests' room.
+
+- A window with `pane:'tega'` is stained glass (`sacred.js` `PANES`; three times as high as wide, round for `eloyan`; `plain`, `plain2` for side
+  rooms). `roomlight.js` hands the pane on with the opening, and the sun lays its picture on the floor, moving with the hour. A `skylights` entry
+  `{x,z,y,r,pane}` does it from above. At most 14 openings are lit at once.
+- Overhead: `vault:<rise>` with `ribs:[z..]`, or `paint:'dome'|'tinted'` with `drum`, `dome`, `eye`, `domeRibs`. A block whose flat roof would cut
+  through a dome takes `eye:{x,z,r}`; nothing in `exterior` may cross the inside either. `still:true` dims the plain daylight so the glass tells.
+- `arch:true` rounds a door's head; `platforms` are raised floors; furniture is in `assets/aritor-temple-kit.js` (`sacredKit`).
+- Lettering is Koshid from the texts only (`hymn`, `hymn2`, `glory` in `sacred.js`). Do not make up more.
+
+### The council (`civic/council.js`)
+
+`HALL_DEFS` in `civic/index.js` are rooms inside a landmark (`at:'palace'`): no site and no outside. `palace-front.js` swaps the palace's one solid for
+its stair, terrace, columns and doors and leaves a hole for these rooms; all else stays shut, and nothing in the game speaks of what is behind it.
+The way: bronze doors (`gate`, which swing as one comes near), great hall, crossing, passage, then the round chamber (`round:true`) under tinted glass.
+The nine sit on the back half, three of each house, by day only. The test walks it from the forecourt.
+
 ## Indoor light (material.js, roomlight.js)
 
 - **Room ids.** A building has a base id 1..8 (`roomId`/`homeRoom`; 5..8 taverns): builders mark faces `mt.w = 2*base + shade` and lamps
@@ -180,7 +212,8 @@ Everything solid, from a palace to a bucket, is a `BufferGeometry` with an index
 On a windowed wall uv starts at the wall's lower left corner seen from outside.
 
 Material ids: 0 plaster, 1 cut stone, 2 marble, 3 roof tile, 4 timber, 5 gadinium (pale gold metal), 6 cloth (y = how far wind moves it), 7 dark glass,
-8 faddras (glows red), 9 still or circling water, 10 leaves (y = wind), 11 lead or slate roof, 12 rough rock, 13 wiver (bluish metal), 14 skin/hide, 15 painted.
+8 faddras (glows red), 9 still or circling water, 10 leaves (y = wind), 11 lead or slate roof, 12 rough rock, 13 wiver (bluish metal), 14 skin/hide, 15 painted,
+17 stained glass and 18 painted or carved murals (uv into the atlases of `sacred.js`; 18 reads `mt.y`: 0 paint and gold leaf, 1 relief, 2 a picture of light).
 
 Marble (id 2) reads `mt.y`: 0 blocks on walls and floors and one piece elsewhere, 0..1 a fluted shaft (the width of a flute, 2πr/count), 2 a carved
 frieze with gadinium behind it, 3 inlaid floors and coffered ceilings, below 0 a weathered statue. Fluted shafts and coffers glow warm at night, as if from braziers.
@@ -301,8 +334,8 @@ guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, f
 dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
 have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
 powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
-robes with white stripes, they serve on the northern front, where acolytes also go, and Sercie Tower stands a couple of miles west of the
-city wall. Lines touch on this lightly and claim nothing more.
+robes with white stripes, they serve on the northern front, where acolytes also go, and their seat is Sercie Tower, on its rock in the bay
+("Sercie Tower" below). Lines touch on this lightly and claim nothing more.
 Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
