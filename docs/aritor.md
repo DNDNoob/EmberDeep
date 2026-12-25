@@ -182,6 +182,9 @@ On a windowed wall uv starts at the wall's lower left corner seen from outside.
 Material ids: 0 plaster, 1 cut stone, 2 marble, 3 roof tile, 4 timber, 5 gadinium (pale gold metal), 6 cloth (y = how far wind moves it), 7 dark glass,
 8 faddras (glows red), 9 still or circling water, 10 leaves (y = wind), 11 lead or slate roof, 12 rough rock, 13 wiver (bluish metal), 14 skin/hide, 15 painted.
 
+Marble (id 2) reads `mt.y`: 0 blocks on walls and floors and one piece elsewhere, 0..1 a fluted shaft (the width of a flute, 2πr/count), 2 a carved
+frieze with gadinium behind it, 3 inlaid floors and coffered ceilings, below 0 a weathered statue. Fluted shafts and coffers glow warm at night, as if from braziers.
+
 ## Distance
 
 - **Near** (chunk level 2): `houses.near(chunk)` builds one merged mesh; props, people, colliders live here.
