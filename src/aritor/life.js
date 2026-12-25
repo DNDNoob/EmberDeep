@@ -123,7 +123,7 @@ export function createLife({P,materials,light,quality='high',full}){
   /* ---------- the lifelike people ---------- */
   // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
   const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},max:MAXP,front:-1,cap:full??Q.full,...(quality!=='high'&&{fineShadow:0,shadowLayer:2}),   // below High the light copy casts for everybody, into the nearest shadow map only
-    spare:quality==='low'?1:2,near:quality==='low'?5:6.5,mid:quality==='low'?14:18}),folk=[];
+    spare:quality==='low'?1:2,near:quality==='low'?5:5.5,mid:quality==='low'?14:18}),folk=[];
   group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
   /* ---------- batches ---------- */

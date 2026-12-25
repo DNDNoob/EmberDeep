@@ -632,12 +632,15 @@ export function createHouses({P,materials,quality='high',detail}){
   }
   if(crowns.length)tileMesh(tpl.crown,instances(crowns));
   // far off, a square of four tiles is one draw of the far template instead of four
-  const supers=[],parapets=[];
+  const supers=[],parapets=[],vast=[],bySize=(a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6];
   {const m=new Map();for(const T of tiles){const k=Math.floor((T.x0-WORLD.x0)/(TSIZE*2)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*2)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(T)}
-    for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(T=>T.list).sort((a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6]));
+    for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(T=>T.list).sort(bySize));
       const mesh=tileMesh(tpl.skyline,d);mesh.visible=false;supers.push({four,mesh,n:d.n,on:false})}
     // the parapets of the flat roofs, a draw for each square of four
     for(const four of m.values()){const flat=four.flatMap(T=>T.list).filter(i=>roofOf(L[i*LOT+7],L[i*LOT+8],L[i*LOT+11],L[i*LOT+3],L[i*LOT+4]).flat);if(!flat.length)continue;const mesh=tileMesh(tpl.parapet,instances(flat));mesh.visible=false;parapets.push({four,mesh})}}
+  // and at the far side of the city four of those squares are one
+  {const m=new Map();for(const S of supers){const T=S.four[0],k=Math.floor((T.x0-WORLD.x0)/(TSIZE*4)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*4)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(S)}
+    for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(S=>S.four.flatMap(T=>T.list)).sort(bySize)),mesh=tileMesh(tpl.skyline,d);mesh.visible=false;vast.push({four,mesh,n:d.n,on:false})}}
   for(const T of tiles)delete T.list;
   const midR={low:200,medium:460,high:460}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[1800,0.72]}[quality];
   // pick each tile's template by how far its nearest edge is
@@ -648,10 +651,11 @@ export function createHouses({P,materials,quality='high',detail}){
       T.far.geometry.instanceCount=!near&&d>thin[0]?Math.ceil(T.n*thin[1]):T.n;T.mid.geometry.instanceCount=T.n;T.d=d;
     }
     for(const S of supers){
-      const d=Math.min(...S.four.map(T=>T.d)),on=d>oneR-(S.on?60:0);
+      const d=S.d=Math.min(...S.four.map(T=>T.d)),on=d>oneR-(S.on?60:0);
       S.mesh.visible=on;if(on)S.mesh.geometry.instanceCount=d>thin[0]?Math.ceil(S.n*thin[1]):S.n;
       if(on||S.on)for(const T of S.four)T.far.visible=!on&&!T.isMid;S.on=on;
     }
+    for(const V of vast){V.on=Math.min(...V.four.map(S=>S.d))>thin[0]-(V.on?60:0);V.mesh.visible=V.on;if(V.on){V.mesh.geometry.instanceCount=Math.ceil(V.n*thin[1]);for(const S of V.four)S.mesh.visible=false}}
     for(const S of parapets)S.mesh.visible=S.four.some(T=>T.isMid);
   };
 
