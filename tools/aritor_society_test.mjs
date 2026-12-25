@@ -221,6 +221,20 @@ function crier(n=2){
   const N=visit({saved:O.data()});assert.deepEqual(Object.values(N.S.web.G.news).map(q=>q.k).filter(q=>/^\d|^ev-ball/.test(q)),['ev-ball-1']);N.end();
   console.log('  news by the talk button ok');
 }
+/* ---- a story had from somebody they know: that tie comes to light ---- */
+{
+  const k=keeper(),tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;let told=null;
+  const word={ask:id=>told?null:{story:1,line:'Somebody told me this. Thing.',via},told:(st,id,v)=>{told=[st,id,v];return ''},town:()=>{}};
+  const V=visit({word});V.dice=0.9999;const key=k.id<via?k.id+'|'+via:via+'|'+k.id;
+  assert.ok(!V.S.web.G.ties[key]);for(let i=0;i<4&&!told;i++)V.press(k.me);
+  assert.deepEqual(told,[1,k.id,via]);assert.equal(V.data().gossip.ties[key],1,'the web grows');V.end();
+  console.log('  a tie from a story ok');
+}
+/* ---- the seeded rumors sit with people they concern, and each pair is tied or in the same work ---- */
+{
+  for(const r of book.rumors){assert.ok(r.who.length,r.key);
+    if(r.who.length>1)assert.ok(book.ties.some(t=>r.who.includes(t.a)&&r.who.includes(t.b)),r.key+': '+r.who+' know each other')}
+}
 /* ---- said in passing ---- */
 {
   const k=keeper(),word=crier(30),V=visit({word});V.dice=0;

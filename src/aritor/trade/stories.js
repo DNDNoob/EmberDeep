@@ -1,7 +1,7 @@
 // The daily news (docs/aritor-trade.md "News and rumors"): 4 to 6 stories a market day, the same for everybody who asks of the same market and
 // day. News is certain. A rumor is talk of a thing to come, from somebody who is right as often as their reliability says: every real event's
 // talk is one, and there are others about things that never come. A story or two of city life moves no price at all. Pure.
-//   stories(market,day) -> [{key,thread,stage,status,city,regions,kind:'news'|'rumor',source,head,text,event (an event id or null),part,from,start,end,weight}]
+//   stories(market,day) -> [{key,thread,stage,status,city,regions,kind:'news'|'rumor',source,head,text,event (an event id or null),about (a denial: the event talked of),part,from,start,end,weight}]
 //     thread: one name for one matter, the same for its talk, its coming and its end (and for a false rumor and its denial), with the salt in it.
 //     Every thread looks alike, so a saved one tells nothing of whether a rumor is true. stage: 0 talk, 1 it is here, 2 it is ending or was denied
 //     (a later part is news again); status: the words for that part; regions: the places it names. Who knows what is word.js
@@ -21,37 +21,37 @@ export const SOURCES={
 };
 const DEALERS=['pilot','guard','regular','singer'];
 export const MOST_STORIES=6,LEAST_STORIES=4;
-// stories of the city: nothing in them moves a price
+// stories of the city: nothing in them moves a price. The third field says who it concerns, so who can know it first hand (word.js reason)
 export const CITY=[
-  ['A goat on the roof','A goat was found on the baker\'s roof again. Nobody knows how.'],
-  ['Lost slipper','One green slipper waits at the fountain for its owner.'],
-  ['Singing contest','Two fishers sang at each other until both lost their voices.'],
-  ['A very large gobum','A gobum as big as a head is on show by the orchard gate.'],
-  ['Cat elected','The dock hands have made the gray cat their foreman.'],
-  ['Kite in the tower','A child\'s kite is stuck on the bell tower. Ladders are short.'],
-  ['Bench repainted','The bench by the quay is blue now. Sit with care.'],
-  ['Long queue','People queued an hour before learning there was nothing to buy.'],
-  ['Ferry manners','The ferrymen ask riders not to feed the birds mid-crossing.'],
-  ['A wedding ring found','A ring turned up in a loaf. The baker would like a word.'],
-  ['Old friends','Two old neighbors made up after a quarrel about a fence.'],
-  ['Puzzle at the college','A student says the library stairs have one step too many.'],
-  ['Loud snoring','A sleeper in the porch of the hall woke half the street.'],
-  ['Soup record','A man at the Lower Quarter ate eleven bowls of stew.'],
-  ['Wandering bruskav','A bruskav walked into a tailor\'s shop and was fitted out.'],
-  ['Hat on a statue','Somebody has given the fountain figure a straw hat again.'],
-  ['Boat named','A new skiff was named after its owner\'s grandmother.'],
-  ['Lantern art','A lantern maker is showing one shaped like a fish.'],
-  ['Honest finder','A purse found at the market went back with every coin in it.'],
-  ['Padayipm chorus','The padayipm by the wall have been very loud at dawn.'],
-  ['Tidy street','Chandler\'s row swept itself a prize for the cleanest doorsteps.'],
-  ['Dice forbidden','No more dice on the ferry steps, says the ferry keeper.'],
-  ['Lost and found','A small boy was found asleep in a coil of rope, and well.'],
-  ['New recipe','A tavern cook puts gobum in the stew. Opinions differ.'],
-  ['Window boxes','The flower sellers judged the window boxes on Lamp Street.'],
-  ['Stubborn door','A locksmith spent all morning on a door that was not locked.'],
-  ['Race on stilts','Children raced on stilts round the square. The smallest won.'],
-  ['Heavy sack','A porter carried a sack up the hill for a bet, and then another.'],
-  ['Early riser','The ferry bell was rung before dawn by a very eager goat.'],
+  ['A goat on the roof','A goat was found on the baker\'s roof again. Nobody knows how.','t:baker d:old'],
+  ['Lost slipper','One green slipper waits at the fountain for its owner.','d:market k:child'],
+  ['Singing contest','Two fishers sang at each other until both lost their voices.','t:fish d:harbor'],
+  ['A very large gobum','A gobum as big as a head is on show by the orchard gate.','t:veg d:gate'],
+  ['Cat elected','The dock hands have made the gray cat their foreman.','d:harbor,shipyard f:harbor'],
+  ['Kite in the tower','A child\'s kite is stuck on the bell tower. Ladders are short.','k:child d:old'],
+  ['Bench repainted','The bench by the quay is blue now. Sit with care.','d:harbor'],
+  ['Long queue','People queued an hour before learning there was nothing to buy.','d:market t:secondhand'],
+  ['Ferry manners','The ferrymen ask riders not to feed the birds mid-crossing.','d:harbor f:harbor'],
+  ['A wedding ring found','A ring turned up in a loaf. The baker would like a word.','t:baker'],
+  ['Old friends','Two old neighbors made up after a quarrel about a fence.','d:common,south'],
+  ['Puzzle at the college','A student says the library stairs have one step too many.','d:college f:college,scholars t:books'],
+  ['Loud snoring','A sleeper in the porch of the hall woke half the street.','d:old,noble k:guard'],
+  ['Soup record','A man at the Lower Quarter ate eleven bowls of stew.','d:slum f:low'],
+  ['Wandering bruskav','A bruskav walked into a tailor\'s shop and was fitted out.','t:cloth,butcher'],
+  ['Hat on a statue','Somebody has given the fountain figure a straw hat again.','d:market k:child,guard'],
+  ['Boat named','A new skiff was named after its owner\'s grandmother.','d:harbor,shipyard'],
+  ['Lantern art','A lantern maker is showing one shaped like a fish.','t:lanterns'],
+  ['Honest finder','A purse found at the market went back with every coin in it.','d:market k:guard'],
+  ['Padayipm chorus','The padayipm by the wall have been very loud at dawn.','d:gate,common k:guard'],
+  ['Tidy street','Chandler\'s row swept itself a prize for the cleanest doorsteps.','d:common,south t:lanterns'],
+  ['Dice forbidden','No more dice on the ferry steps, says the ferry keeper.','d:harbor t:tavern'],
+  ['Lost and found','A small boy was found asleep in a coil of rope, and well.','t:rope k:child'],
+  ['New recipe','A tavern cook puts gobum in the stew. Opinions differ.','t:tavern,food'],
+  ['Window boxes','The flower sellers judged the window boxes on Lamp Street.','t:flowers'],
+  ['Stubborn door','A locksmith spent all morning on a door that was not locked.','d:smith t:tools,smith'],
+  ['Race on stilts','Children raced on stilts round the square. The smallest won.','k:child d:market'],
+  ['Heavy sack','A porter carried a sack up the hill for a bet, and then another.','d:noble,market k:carter,worker'],
+  ['Early riser','The ferry bell was rung before dawn by a very eager goat.','d:harbor f:harbor'],
 ];
 
 const threadOf=(market,matter)=>market.salt+'.'+hashStr(market.salt+'|'+matter).toString(36);
@@ -118,8 +118,8 @@ const SHORT_LINES=[
   (load,from)=>`Very little is coming in from ${from} just now.`,
   (load,from)=>`The porters have had no work with goods from ${from}.`,
 ];
-const plain=(thread,key,head,text,weight,{kind='news',source='crier',stage=0,status='',city=false,regions=[]}={})=>
-  real({key,thread,stage,status,city,regions,kind,source,head,text,event:null,part:null,from:0,start:0,end:0,weight},true);
+const plain=(thread,key,head,text,weight,{kind='news',source='crier',stage=0,status='',city=false,regions=[],about=null}={})=>
+  real({key,thread,stage,status,city,regions,kind,source,head,text,event:null,about,part:null,from:0,start:0,end:0,weight},true);
 
 const known=new WeakMap();
 export function stories(market,day){
@@ -130,7 +130,7 @@ export function stories(market,day){
   const priced=market.events(day).map(a=>eventStory(market,a,day));
   for(const o of invented(market,day)){
     priced.push(o.denied?plain(threadOf(market,'told|'+o.def.id+'|'+o.source+'|'+o.n),`${salt}:deny:${o.def.id}:${o.n}`,'No truth in it',`All that talk about ${o.def.cause} came to nothing.`,3,
-      {stage:2,status:'came to nothing',regions:regionsOf(o.def)}):falseStory(market,o,day));
+      {stage:2,status:'came to nothing',regions:regionsOf(o.def),about:o.def.id}):falseStory(market,o,day));
   }
   for(const s of market.shipments(day).filter(s=>s.pct<60&&s.cause).sort((a,b)=>a.pct-b.pct).slice(0,2)){
     const r=REGIONS[s.id];

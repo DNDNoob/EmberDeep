@@ -2,7 +2,7 @@
 // remarks in passing, alms, taking from a stall, news of street events, and the law (watch.js, posters.js). The rules are src/gossip.js and
 // src/reputation.js, the people people/book.js, their words people/lines.js. No THREE and no page, so node can live a visit headless.
 //   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now,self,word}) ->
-//     word: the day's news as it is told (trade/trade.js word: {ask(personId), told(story,personId), town(text,personId)}) or null. The
+//     word: the day's news as it is told (trade/trade.js word: {ask(personId), told(story,personId,via), town(text,personId)}) or null. The
 //     talk button, a remark in passing and a spoken question give the player stories they have not heard; nobody cold to them tells any
 //     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
 //     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
@@ -153,7 +153,9 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   function story(id){
     if(mute())return null;
     const w=word?.ask(id);if(!w)return null;
-    return {line:w.line,note:word.told(w.story,id)};
+    // had from somebody they know: that tie is now known to the player
+    if(w.via)web.revealTie(id,w.via);
+    return {line:w.line,note:word.told(w.story,id,w.via)};
   }
   // each press goes on: who they are, something of theirs, the day's news and then the town's, someone they know, then small talk
   function speak(o,me){

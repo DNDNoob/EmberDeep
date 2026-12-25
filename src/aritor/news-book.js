@@ -3,7 +3,7 @@
 // somebody tells it. The journal reads it (journal/news.js) and so do the slates. Pure.
 //   createNewsBook({saved,save}) -> {has(story,day), hear(story,teller,{day,number,source}), town(text,teller,number), refresh(paper,day,linesOf),
 //     earn(day,points), note(), data()}
-//   teller: {name,role}
+//   teller: {name,role,from?} (from: the name of the person they had it from)
 import {clamp} from '../lib/math.js';
 
 export const SAVE_KEY='ariNews';
@@ -15,7 +15,7 @@ const MOST=1e7;
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const str=(v,n)=>typeof v==='string'?v.replace(/[\u0000-\u001f<>]/g,' ').trim().slice(0,n):'';
 const int=(v,max=MOST,d=0)=>typeof v==='number'&&Number.isFinite(v)?clamp(Math.floor(v),0,max):d;
-const who=v=>obj(v)&&str(v.name,40)?{name:str(v.name,40),role:str(v.role,80)}:null;
+const who=v=>obj(v)&&str(v.name,40)?{name:str(v.name,40),role:str(v.role,80),...(str(v.from,40)?{from:str(v.from,40)}:{})}:null;
 
 function entry(e){
   if(!obj(e)||typeof e.t!=='string'||!/^\d{1,9}\.[0-9a-z]{1,12}$/.test(e.t))return null;
@@ -36,7 +36,7 @@ export function cleanNews(saved){
   }
   for(const raw of Array.isArray(saved.town)?saved.town.slice(-200):[]){
     const by=who(raw),text=str(raw?.text,200);
-    if(by&&text&&!out.town.some(q=>q.text===text))out.town.push({text,...by,n:int(raw.n,MOST,1)});
+    if(by&&text&&!out.town.some(q=>q.text===text))out.town.push({text,name:by.name,role:by.role,n:int(raw.n,MOST,1)});
   }
   out.stories=out.stories.slice(-LIMITS.stories);out.town=out.town.slice(-LIMITS.town);
   if(Number.isInteger(saved.xpDay)&&saved.xpDay>=0&&saved.xpDay<=MOST){out.xpDay=saved.xpDay;out.xpGot=int(saved.xpGot,XP_A_DAY)}
@@ -79,7 +79,7 @@ export function createNewsBook({saved=null,save=()=>{}}={}){
   function town(text,teller,number){
     const t=who(teller),line=str(text,200);
     if(!t||!line||a.town.some(q=>q.text===line))return false;
-    a.town.push({text:line,...t,n:number});
+    a.town.push({text:line,name:t.name,role:t.role,n:number});
     while(a.town.length>LIMITS.town)a.town.shift();
     persist();
     return true;

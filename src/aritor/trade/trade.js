@@ -7,9 +7,9 @@
 //   salt,base: a party's market, if one is already there. sky: the sky's day on entry, if known. clock: the city's saved day (../clock.js)
 //   me: {x,y,z,yaw,pitch,press,crouch}   ctx: {day (the sky's),hour,watching,busy (the press is wanted by something else),aloft}
 //   standing() -> the price factor, willTrade() -> will anybody deal with them
-//   folk(personId) -> the person (people/book.js), news: the save 'ariNews', written through saveNews
-//   word, for the townsfolk (people/society.js): {ask(personId) -> {line,story} they have that the player has not heard, or null;
-//     told(story,personId) -> words to put after the line ('' mostly); town(text,personId): a piece of the town's gossip as it was told}
+//   book: who lives here and how they are tied (people/book.js), news: the save 'ariNews', written through saveNews
+//   word, for the townsfolk (people/society.js): {ask(personId) -> {line,story,via} they have that the player has not heard, or null (via:
+//     the person they had it from, or ''); told(story,personId,via) -> words to put after the line ('' mostly); town(text,personId): a piece of the town's gossip as it was told}
 import {createMarket} from './market.js';
 import {createAccount,XP} from './account.js';
 import {GOODS,goodsFor} from './goods.js';
@@ -17,7 +17,7 @@ import {coinWords} from './coins.js';
 import {createSlates} from './slates.js';
 import {tradeTitle} from './titles.js';
 import {stories,SOURCES} from './stories.js';
-import {knows,tellLine,boardStories} from './word.js';
+import {createWord,boardStories} from './word.js';
 import {createNewsBook,BOARD} from '../news-book.js';
 import {prepare,ready,needed} from './forecast.js';
 import {newsView,priceView,slateNote,slateRows,short} from './views.js';
@@ -38,7 +38,7 @@ const WHY={poor:'You have not enough coin.',full:'Your pack is full.',none:'You 
 const CHANGE_WHY={poor:{buyCoins:'You have no gem to change.',buyGem:'You have not enough coin for a gem.'},shut:{buyGem:'Nobody will part with another gem this visit.'},full:{buyCoins:'Your purse will hold no more.'}};
 
 export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,sky=null,clock=createClock(),skills=createSkills(),say=()=>{},snd=()=>{},purse=()=>0,
-  takeGems=()=>false,giveGems=()=>{},standing=()=>1,willTrade=()=>true,folk=()=>null,news=null,saveNews=()=>{},materials,scene,document}){
+  takeGems=()=>false,giveGems=()=>{},standing=()=>1,willTrade=()=>true,book=null,news=null,saveNews=()=>{},materials,scene,document}){
   const account=createAccount({saved,market:null,day:null,standing,willTrade,purse,takeGems,giveGems});
   // one lasting market a player: the salt fixed at the first visit (an older save: its count of visits), and days that only go forward
   const own=account.world,ownSalt=own?own.salt:account.visits%1e6;
@@ -54,6 +54,8 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
   const slates=createSlates({P,materials,scene,document});
   let day=null,number=1,title='',aimed=null,used=false,pickIn=0,lookIn=0,fresh=true,hot='',work=null,known=false,boards=true,drawn=-1,later=null;
   const heard=createNewsBook({saved:news,save:saveNews});
+  // who knows what of the day's news, from who they are and who they know (word.js)
+  const mouth=book?createWord(book):null,folk=id=>book&&Object.hasOwn(book.people,id)?book.people[id]:null;
   const seen=new Set();
   const persist=()=>save(account.data()),rank=()=>skills.rank('merchant');
 
@@ -86,6 +88,8 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
       setil:coinWords(account.setil),gems:purse(),coins:['1 gem → '+GEM_SETIL+' setil',GEM_BACK+' setil → 1 gem'],refused:!willTrade(),hot:cell};
   }
   const show=()=>{for(const slot of slates.slots)if(slot.spot){const here=aimed?.slot===slot;slates.show(slot,view(slot.spot,here?aimed.cell?.id||'':'',here?aimed.row:-1))}};
+  // what a new day wants worked out, in small steps: first who has heard what, then the forecast tables
+  function* dayWork(tables,d){if(mouth)yield* mouth.prepare(market,d);yield* tables}
   function turn(d){
     day=d;account.setWorld(ownSalt,d);
     number=Math.max(1,d-account.world.first+1);title='Market day '+number;
@@ -95,7 +99,7 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     clock.saveDay(account.world.day);
     // the forecast tables: today's first, then all the rest, a little each frame
     const today=needed(market,d);known=today.every(ready);
-    work=prepare([...today,...EVENTS.map(e=>e.id)]);
+    work=dayWork(prepare([...today,...EVENTS.map(e=>e.id)]),d);
     if(spoiled.length)say('Gone off in your pack: '+spoiled.map(short).join(', ')+'.',5);
     refresh();persist();
   }
@@ -139,12 +143,12 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
   }
   const word={
     ask(id){
-      const p=day===null?null:folk(id);if(!p)return null;
-      const person={...p,id},story=knows(market,day,person).find(s=>!heard.has(s,day));
-      return story?{story,line:tellLine(story,person,day)}:null;
+      if(day===null||!folk(id))return null;
+      const held=mouth.knows(market,day,id).find(q=>!heard.has(q.story,day));
+      return held?{story:held.story,line:mouth.say(market,day,id,held),via:held.via}:null;
     },
-    told(story,id){
-      const p=day===null?null:folk(id);if(!p||!record(story,{name:p.name,role:p.role},LATER))return '';
+    told(story,id,via=''){
+      const p=day===null?null:folk(id);if(!p||!record(story,{name:p.name,role:p.role,from:folk(via)?.name},LATER))return '';
       snd('voxelLeaf',{vol:0.6});
       return heard.note()?ADDED:'';
     },

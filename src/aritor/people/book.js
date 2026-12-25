@@ -275,7 +275,7 @@ export const HAND_TIES=[
 // opening news: small, harmless, and nothing that gives a secret of the city away
 export const RUMORS=[
   {key:'ar-gladiator',who:['fan','borrick'],text:'There is a new gladiator at the Barbitseum and no two people agree about the footwork'},
-  {key:'ar-betrothal',who:['foodseller','wenna'],text:'Talk is that the princess is to be betrothed, and nobody knows to whom'},
+  {key:'ar-betrothal',who:['vessa','wenna'],text:'Talk is that the princess is to be betrothed, and nobody knows to whom'},
   {key:'ar-tides',who:['harbormaster','ferryman'],text:'The tide marks on the harbor stones stand higher than they did last year'},
   {key:'ar-kalon',who:['scholar','priest'],text:'The scholars are grumbling that Kalon is rising a little late'},
   {key:'ar-ball',who:['mika','anso'],text:'The ball went over an awning again and landed in somebody\'s flour'},
@@ -288,7 +288,7 @@ export const RUMORS=[
   {key:'ar-salve',who:['quill','borrick'],text:'Mother Quill is running low on bruise salve and fighters are being careful'},
   {key:'ar-cask',who:['jory','amabel'],text:'Jory swears a cask got lighter overnight and suspects the cat'},
   {key:'ar-boots',who:['royalcaptain','captain'],text:'The new palace boots squeak and nobody is allowed to mention it'},
-  {key:'ar-beans',who:['amabel','hedda'],text:'Amabel won another night of dice and now owns more beans than the market'},
+  {key:'ar-beans',who:['amabel','anso'],text:'Amabel won another night of dice and now owns more beans than the market'},
 ];
 const W=(by,kind,to,text)=>({by,kind,to,text});
 export const HABITS=[
@@ -316,6 +316,7 @@ export const HABITS=[
 ];
 
 /* ---------- the book ---------- */
+const SQUARE=45;
 // everybody who stands somewhere, in the plan's own order
 function spots(P){
   const stall=[],keep=[],guard=[],royal=[],play=[],named=[];
@@ -497,6 +498,8 @@ export function cityBook(P){
     for(const q of near(id,grown,2))tie(id,q,'stops to chat with','',1);
   }
   join(people,ties,tie);
+  // whose counter or stall is on a market square: they hear the crier
+  for(const p of Object.values(people))if(p.kind==='stall'||p.kind==='keeper'&&(P.markets||[]).some(m=>d2(m,p)<SQUARE*SQUARE))p.square=true;
 
   const byId=a=>a.filter(h=>people[h.by]&&people[h.to]);
   return {people,ties,factions:CITY_FACTIONS,habits:byId(HABITS),

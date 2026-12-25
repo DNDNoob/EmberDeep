@@ -11,7 +11,7 @@ function story(e){
   const kind=e.kind==='rumor'?'Rumor'+(e.source?', from '+e.source:'')+(e.trust?' ('+e.trust+')':''):'News';
   return '<div class="j-entry">'+sub(e.head)+'<p>'+esc(e.text)+'</p>'+(e.status?'<p><em>'+esc(cap(e.status)+(e.latest!==e.n?', you heard on market day '+e.latest:'')+'.')+'</em></p>':'')+
     e.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+
-    '<small>'+esc(kind+'. '+(e.by.role||e.by.name!==BOARD.name?'Told by '+teller(e.by):'Read on the news board')+', market day '+e.latest+'.'+(e.also.length?' Also from '+and(e.also.map(t=>t.name))+'.':''))+'</small></div>';
+    '<small>'+esc(kind+'. '+(e.by.role||e.by.name!==BOARD.name?'Told by '+teller(e.by)+(e.by.from?', who heard it from '+e.by.from:''):'Read on the news board')+', market day '+e.latest+'.'+(e.also.length?' Also from '+and(e.also.map(t=>t.name))+'.':''))+'</small></div>';
 }
 
 export default {

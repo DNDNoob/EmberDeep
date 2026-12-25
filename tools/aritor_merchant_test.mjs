@@ -6,7 +6,12 @@ import {createSkills,cleanSkills,headStart,SKILLS,MAX_RANK,rankForXp,xpAt} from 
 import {newSelf,writeAnswer,cleanSelf} from '../src/aritor/self/self.js';
 import {createAccount,cleanAccount,XP,CAPACITY} from '../src/aritor/trade/account.js';
 import {createNewsBook,cleanNews,XP_A_DAY,LIMITS,BOARD} from '../src/aritor/news-book.js';
-import {knows,tellLine,boardStories,openness,AMONG,WAYS} from '../src/aritor/trade/word.js';
+import {createWord,reason,tellLine,boardStories,openness,kinOf,WAYS} from '../src/aritor/trade/word.js';
+import {buildPlan,planQueries} from '../src/aritor/plan.js';
+import {storeQueries} from '../src/aritor/stores.js';
+import {cityBook} from '../src/aritor/people/book.js';
+import {REGIONS} from '../src/aritor/trade/regions.js';
+import {MAX_HOPS} from '../src/gossip.js';
 import {createMarket} from '../src/aritor/trade/market.js';
 import {stories,truthOf,falseRumors,SOURCES,CITY,MOST_STORIES,LEAST_STORIES} from '../src/aritor/trade/stories.js';
 import {effects,forecast,forecastGood,prepare,MOVE,WIDER} from '../src/aritor/trade/forecast.js';
@@ -282,13 +287,45 @@ const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
 }
 /* ---- word of mouth: threads, who knows what, the board, and the book of what was heard ---- */
 {
-  const person=(id,o={})=>({id,kind:'stall',role:'a baker',district:'market',faction:'market',traits:{talk:3,tight:3},...o});
-  const folk=[];
-  for(let i=0;i<40;i++)folk.push(person('s'+i),person('h'+i,{district:'harbor',faction:'harbor',kind:'keeper',role:'a fishmonger by the harbor'}),
-    person('t'+i,{kind:'keeper',role:'a tavern keeper in the Old Town',district:'old'}),person('g'+i,{kind:'guard',role:'a guard'}),
-    person('c'+i,{kind:'child',role:'a child',district:'slum'}),person('w'+i,{kind:'worker',role:'a porter',district:'noble'}));
-  const byThread=new Map(),told={},counts={};let all=0,denied=0;
-  for(const salt of [1,2,3,4,5]){
+  const P=planQueries(await buildPlan(7));if(!P.storeAt)storeQueries(P);
+  const town=cityBook(P),mouth=createWord(town),folk=Object.entries(town.people).map(([id,p])=>({...p,id}));
+  const person=(id,o={})=>({id,kind:'stall',role:'a baker',trade:'baker',district:'market',faction:'market',square:true,traits:{talk:3,tight:3,memory:3},...o});
+
+  // nobody knows a thing for no reason: every event at every part, its denial, a shortage from every region, every source and every city bit
+  const made=(o)=>({thread:'1.x',stage:1,city:false,regions:[],kind:'news',source:'crier',head:'',text:'x',event:null,about:null,...o});
+  const all_=[];
+  for(const e of EVENTS){const regions=Object.keys(e.regions);
+    for(const source of Object.keys(SOURCES))all_.push(made({event:e.id,regions,source,stage:0,kind:source==='crier'?'news':'rumor'}));
+    all_.push(made({about:e.id,regions,stage:2}))}
+  for(const r in REGIONS)all_.push(made({regions:[r]}));
+  for(const [head,text,tag] of CITY){assert.ok(/^([dtkf]:[a-z,]+)( [dtkf]:[a-z,]+)*$/.test(tag),head);
+    for(const source of Object.keys(SOURCES))all_.push(made({city:true,head,text,source}))}
+  for(const s of all_){const n=folk.filter(p=>reason(s,p)).length;
+    assert.ok(n>0,'somebody can know it: '+(s.event||s.about||s.head||s.regions));
+    assert.ok(n<folk.length*0.8,'and not everybody: '+(s.event||s.about||s.head||s.regions)+' '+n)}
+  // the reasons come from the book's own facts
+  const war=made({event:'war_north',regions:['north','attaria','woods'],source:'pilot',stage:0,kind:'rumor'}),dearth=made({event:'famine_attaria',regions:['attaria']});
+  for(const trade of ['armor','arms','smith','apothecary'])assert.equal(reason(war,person('a',{trade,district:'old'})),'goods',trade);
+  assert.equal(reason(war,person('a',{kind:'guard',trade:undefined,district:'old'})),'work');
+  assert.equal(reason(dearth,person('a',{district:'old'})),'goods','a baker knows of grain');
+  assert.equal(reason(dearth,person('a',{kind:'keeper',role:'a tavern keeper',trade:'wine',district:'old'})),'goods','and a tavern keeper');
+  const fever=made({event:'fever'});
+  assert.equal(reason(fever,person('a',{kind:'worker',trade:undefined,district:'slum',faction:'low'})),'place');
+  assert.equal(reason(fever,person('a',{kind:'worker',trade:undefined,district:'old',faction:'market'})),null);
+  assert.equal(reason(fever,person('a',{kind:'sercie',trade:undefined,district:'college'})),'work');
+  const lock=made({event:'canal_lock',regions:Object.keys(eventDef('canal_lock').regions),source:'regular',stage:0,kind:'rumor'});
+  const idle=o=>person('a',{kind:'worker',role:'a porter',trade:undefined,district:'old',faction:'market',square:false,...o});
+  assert.equal(reason(lock,idle({district:'harbor'})),'place');assert.equal(reason(lock,idle({district:'shipyard'})),'place');
+  assert.equal(reason(made({source:'pilot',event:'eclipse'}),idle({district:'harbor'})),'company');
+  assert.equal(reason(made({source:'singer',event:'eclipse'}),idle({kind:'child'})),'company');
+  // the crier is for those with a counter on a square
+  assert.equal(reason(made({event:'weddings'}),idle({kind:'keeper',square:true})),'company');assert.equal(reason(made({event:'weddings'}),idle({kind:'keeper'})),null);
+  const goat=made({city:true,head:'A goat on the roof'});assert.equal(reason(goat,person('a')),'city');assert.equal(reason(goat,idle({district:'harbor'})),null);
+  assert.ok(folk.filter(p=>p.square).length>100&&folk.filter(p=>p.square).length<folk.length/2,'market squares');
+
+  const byThread=new Map(),counts={};let all=0,denied=0;
+  const salts=[1,2,3,4,5];
+  for(const salt of salts){
     const m=createMarket({salt});
     for(let d=D0;d<D0+300;d++){
       const p=stories(m,d);
@@ -301,29 +338,49 @@ const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
         if(was){assert.ok(s.stage>=was.stage,'a matter only goes on');if(!s.city&&s.stage===2&&s.status==='came to nothing'){denied++;assert.equal(was.stage,0)}}
         byThread.set(s.thread,s);
       }
-      if(d%7)continue;
-      const heard=new Set();
-      for(const q of folk){const k=knows(m,d,q);assert.ok(k.length<=2&&k.every(s=>p.includes(s)));assert.deepEqual(k,knows(createMarket({salt}),d,q),'the same for everybody');
-        for(const s of k){heard.add(s.thread);const c=told[s.source]||(told[s.source]={in:0,out:0});c[AMONG[s.source](q)?'in':'out']++}
-        for(const s of k)assert.ok(tellLine(s,q,d).includes(s.text)&&tellLine(s,q,d).length<150)}
-      for(const s of p){all++;assert.ok(heard.has(s.thread),'somebody knows: '+s.head)}
       const b=boardStories(m,d),priced=b.filter(s=>!s.city).length;
       assert.ok(b.length>=2&&b.length<=3&&b.every(s=>p.includes(s))&&priced<=2,'board: '+b.length+' '+priced);
       assert.deepEqual(b,boardStories(createMarket({salt}),d));counts[priced]=(counts[priced]||0)+1;
     }
   }
-  assert.ok(denied>0&&all>300);assert.ok((counts[1]||0)>(counts[2]||0),'mostly one that moves prices: '+JSON.stringify(counts));
-  // a source's word goes to its own first
-  for(const [source,c] of Object.entries(told)){const n=folk.filter(AMONG[source]).length;assert.ok(c.in/n>2*c.out/(folk.length-n),source+' '+JSON.stringify(c))}
-  assert.ok(openness(person('a',{traits:{talk:1,tight:5}}))<openness(person('a'))&&openness(person('a'))<openness(person('a',{traits:{talk:5,tight:1}})));
-  // said in the first person, a rumor with its source, a child more simply
-  const paper=stories(createMarket({salt:1}),D0+3),r=paper.find(s=>s.kind==='rumor'),n=paper.find(s=>s.kind==='news');
-  for(let i=0;i<30;i++){
-    if(r)assert.ok(tellLine(r,person('p'+i),D0).toLowerCase().includes(SOURCES[r.source].name),tellLine(r,person('p'+i),D0));
-    if(n)assert.match(tellLine(n,person('c'+i,{kind:'child'}),D0),/^(Guess what!|Did you know\?) /);
+  assert.ok(denied>0);assert.ok((counts[1]||0)>(counts[2]||0),'mostly one that moves prices: '+JSON.stringify(counts));
+
+  // many days, everybody: whoever knows a story has it first hand for a reason, or by a tie from somebody who does, at most MAX_HOPS out
+  const tied=new Set(town.ties.flatMap(t=>[t.a+'|'+t.b,t.b+'|'+t.a])),again=createWord(town),hops=[0,0,0,0];let fit=0,fitN=0,any=0,anyN=0;
+  for(const salt of [1,2,3])for(let d=D0;d<D0+90;d+=3){
+    const m=createMarket({salt});
+    for(const s of stories(m,d)){
+      const T=mouth.table(m,d,s);all++;assert.ok(T.size>0,'somebody knows: '+s.head);
+      assert.deepEqual([...again.table(createMarket({salt}),d,stories(createMarket({salt}),d).find(q=>q.thread===s.thread))],[...T],'the same for a whole party');
+      for(const [id,q] of T){
+        hops[q.hops]++;
+        if(!q.via){assert.equal(q.hops,0);assert.equal(q.why,reason(s,{...town.people[id],id}));assert.ok(q.why,'first hand only with a reason');continue}
+        assert.ok(tied.has(id+'|'+q.via),'by a tie');assert.equal(q.hops,T.get(q.via).hops+1);assert.ok(q.hops<=MAX_HOPS);
+        let at=id,n=0;while(T.get(at).via){at=T.get(at).via;assert.ok(++n<=MAX_HOPS)}assert.ok(reason(s,{...town.people[at],id:at}),'the chain goes back to somebody with a reason');
+      }
+      for(const p of folk){const has=T.has(p.id);if(reason(s,p)){fitN++;fit+=has}anyN++;any+=has}
+    }
+    for(const p of folk){const k=mouth.knows(m,d,p.id),h=mouth.holds(m,d,p.id);
+      assert.ok(k.length<=2&&k.length===Math.min(2,h.length));
+      for(const q of k){const line=mouth.say(m,d,p.id,q);assert.ok(line.includes(q.story.text)&&line.length<170&&!/\{|\b(he|she)\b/i.test(line.replace(q.story.text,'')),line);
+        if(q.via){const v=town.people[q.via];assert.ok(line.includes(v.short),line);assert.ok(q.story.kind!=='rumor'||line.includes(SOURCES[q.story.source].name),line)}
+        else if(q.story.kind==='rumor')assert.ok(line.toLowerCase().includes(SOURCES[q.story.source].name),line)}}
   }
-  for(const list of Object.values(WAYS))for(const w of list)clean(w.replace('{t}','x').replace(/\{who\}/i,'y'),'way');
-  console.log('  word of mouth ok: '+byThread.size+' matters, board '+JSON.stringify(counts));
+  assert.ok(hops[1]>0&&hops[2]>0);assert.ok(fit/fitN>2*any/anyN,'the right kind of person beats anybody: '+(fit/fitN)+' '+(any/anyN));
+  // what somebody has is had for good while the matter stands, and more have it as the days pass
+  {const m=createMarket({salt:1});for(let d=D0;d<D0+60;d++)for(const s of stories(m,d)){if(s.city)continue;const next=stories(m,d+1).find(q=>q.thread===s.thread&&q.stage===s.stage);
+    if(!next||d%5)continue;const a=mouth.table(m,d,s),b=mouth.table(m,d+1,next);for(const id of a.keys())assert.ok(b.has(id),'not forgotten');assert.ok(b.size>=a.size)}}
+  assert.ok(openness(person('a',{traits:{talk:1,tight:5,memory:1}}))<openness(person('a'))&&openness(person('a'))<openness(person('a',{traits:{talk:5,tight:1,memory:5}})));
+  // a relation is named only where the tie's own words say it
+  assert.equal(kinOf({a:'dorit',b:'linny',label:'is mother to',back:'is daughter to'},'dorit'),'mother');
+  assert.equal(kinOf({a:'dorit',b:'linny',label:'is mother to',back:'is daughter to'},'linny'),'daughter');
+  assert.equal(kinOf({a:'x',b:'y',label:'shares a boat with',back:'shares a boat with'},'x'),'');
+  const told=tellLine({...war,text:'Spears.',head:'War'},person('a'),D0,{why:'company',via:{name:'Dorit',kin:'mother'},hops:1});
+  assert.ok(/my mother Dorit|^My mother Dorit/.test(told)&&told.includes('a harbor pilot'),told);
+  assert.match(tellLine({...dearth,text:'x.'},person('c',{kind:'child'}),D0,{why:'place'}),/^(Guess what!|Did you know\?) /);
+  assert.match(tellLine({...dearth,text:'x.'},person('a'),D0,{why:'goods'}),/so I know/);
+  for(const q of Object.values(WAYS))for(const list of Object.values(q))for(const w of Array.isArray(list)?list:Object.values(list).flat())clean(w.replace('{t}','x').replace(/\{(who|n)\}/gi,'y'),'way');
+  console.log('  word of mouth ok: '+byThread.size+' matters, board '+JSON.stringify(counts)+', hops '+hops.join()+', fitting '+(fit/fitN).toFixed(2)+' against '+(any/anyN).toFixed(2));
 
   // the book: only what was heard, a later part is news again, caps, and a save that cannot be trusted
   const saves=[],book=createNewsBook({save:v=>saves.push(v)}),who={name:'Maren Oakes',role:'a tavern keeper by the harbor'};

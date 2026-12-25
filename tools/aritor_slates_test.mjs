@@ -31,7 +31,7 @@ const {slateSpots,counterOf,hides,layout,hitSlate,facePoint,drawSlate,drawNews,n
 const {GOODS,goodsFor}=await import('../src/aritor/trade/goods.js');
 const {stories}=await import('../src/aritor/trade/stories.js');
 const {newsView}=await import('../src/aritor/trade/views.js');
-const {knows,boardStories}=await import('../src/aritor/trade/word.js');
+const {createWord,boardStories}=await import('../src/aritor/trade/word.js');
 const {BOARD,XP_A_DAY}=await import('../src/aritor/news-book.js');
 const {XP}=await import('../src/aritor/trade/account.js');
 const {NOTHING_HEARD}=await import('../src/aritor/trade/views.js');
@@ -194,10 +194,10 @@ const ctx2d=()=>new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k i
 const doc={createElement:()=>({width:0,height:0,getContext:ctx2d})};
 const materials=()=>({solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})});
 const D=skyState(0),D0=Math.floor(D.t);
-function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=()=>true,folk=()=>null,news=null}={}){
+function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=()=>true,book=null,news=null}={}){
   const V={gems,says:[],sounds:[],saves:[],books:[],scene:new THREE.Scene()};
   V.T=createTrade({P,saved,salt,clock,skills,save:v=>V.saves.push(JSON.stringify(v)),say:t=>V.says.push(t),snd:n=>V.sounds.push(n),purse:()=>V.gems,
-    takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,folk,news,saveNews:v=>V.books.push(JSON.stringify(v)),materials:materials(),scene:V.scene,document:doc});
+    takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,book,news,saveNews:v=>V.books.push(JSON.stringify(v)),materials:materials(),scene:V.scene,document:doc});
   V.ctx={day:D0,title:D.title,hour:HOURS.sunset};
   V.step=(me,n=1)=>{for(let i=0;i<n;i++)V.T.update(DT,{...me,press:i?false:me.press},V.ctx)};
   V.settle=me=>V.step({...me,press:false},40);
@@ -367,11 +367,19 @@ const drawnWords=()=>{const words=[];return {words,g:new Proxy({measureText:t=>(
   console.log('  news read ok (smallest type '+least+' of full size)');
 }
 
+// harbor porters who all know each other in a row, for a market with no city round it
+function porters(n){
+  const people={},ties=[];
+  for(let i=0;i<n;i++){people['p'+i]={name:'Ann p'+i,short:'Ann '+i,role:'a porter',kind:'worker',district:'harbor',faction:'harbor',traits:{talk:5,tight:1,memory:5}};
+    if(i)ties.push({a:'p'+(i-1),b:'p'+i,label:'carries with',back:'carries with',strength:3})}
+  return {people,ties};
+}
+
 /* ---- the slates say nothing of a change until it has been heard ---- */
 {
   const skills=createSkills({head:{merchant:3}}),id=goodsFor(stall.trade)[0];
-  const folk=pid=>({name:'Ann '+pid,role:'a porter',kind:'worker',district:'harbor',faction:'harbor',traits:{talk:5,tight:1}});
-  const V=visit({skills,folk});const me=V.look(stall,'buy:0');V.settle(me);for(let i=0;i<8000&&V.slot(stall).view.note.at(-1)==='Still weighing the talk...';i++)V.step(me);
+  const book=porters(60);
+  const V=visit({skills,book});const me=V.look(stall,'buy:0');V.settle(me);for(let i=0;i<8000&&V.slot(stall).view.note.at(-1)==='Still weighing the talk...';i++)V.step(me);
   const last=()=>V.slot(stall).view.note.at(-1);
   assert.equal(last(),NOTHING_HEARD);
   // ask a great many people, day after day, until what they say bears on this good
@@ -385,13 +393,14 @@ const drawnWords=()=>{const words=[];return {words,g:new Proxy({measureText:t=>(
   assert.ok(V.book().notes===3);
   // the talk of the town goes in as told
   V.T.word.town('Pim told me: the ferry is late.','p1');assert.deepEqual(V.book().town,[{text:'Pim told me: the ferry is late.',name:'Ann p1',role:'a porter',n:V.T.number}]);
+  {const from=V.book().stories.filter(e=>e.by.from);assert.ok(from.length>0,'had from somebody they know');assert.match(from[0].by.from,/^Ann p\d+$/)}
   console.log('  slate ok: silent until heard, then a forecast after '+asked+' stories');
 }
 
 /* ---- a party: the first one's market, and each hears their own; matched by thread ---- */
 {
-  const folk=pid=>({name:'Ann',role:'a porter',kind:'worker',district:'harbor',faction:'harbor',traits:{talk:5,tight:1}});
-  const a=visit({salt:41,folk}),b=visit({salt:902,folk});a.T.setWorld(41,D0+4);b.T.setWorld(41,D0+4);
+  const book=porters(60);
+  const a=visit({salt:41,book}),b=visit({salt:902,book});a.T.setWorld(41,D0+4);b.T.setWorld(41,D0+4);
   for(const V of [a,b])V.settle(V.look(stall,'buy:0'));
   let pid=0,w=null;while(!(w=a.T.word.ask('p'+pid)))pid++;
   assert.deepEqual(b.T.word.ask('p'+pid),w,'the same person has the same thing to say to both');
@@ -416,9 +425,9 @@ const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged
   const book=cityBook(P),says=[];
   // the room's wiring: the townsfolk tell what the market says they have
   let V=null;
-  const word={ask:id=>V.T.word.ask(id),told:(st,id)=>V.T.word.told(st,id),town:(t,id)=>V.T.word.town(t,id)};
+  const word={ask:id=>V.T.word.ask(id),told:(st,id,via)=>V.T.word.told(st,id,via),town:(t,id)=>V.T.word.town(t,id)};
   const society=createSociety({P,life,book,rng:Math.random,say:t=>says.push(t),purse:()=>0,word});
-  V=visit({willTrade:()=>society.trades(),standing:()=>society.factor,folk:id=>book.people[id]||null});
+  V=visit({willTrade:()=>society.trades(),standing:()=>society.factor,book});
   const me=V.look(stall,'buy:0');let clock=0;
   const live=(m,n=3)=>{for(let i=0;i<n;i++){const q=i?{...m,press:false}:m;life.update(DT,clock+=DT,new THREE.Vector3(m.x,m.y+EYE,m.z),{state:{hour:0}});
     V.T.update(DT,q,V.ctx);society.update(DT,{...q,fx:Math.sin(m.yaw),fz:-Math.cos(m.yaw),press:q.press&&!V.T.used},{hour:0,busy:V.T.aimed})}};
