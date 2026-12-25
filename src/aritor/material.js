@@ -213,7 +213,7 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   float open=ao*occ;
   // ---- the day
   // a room lit by its glass (front 2) keeps the plain day out
-  float still=C.front>1.5?0.30:1.0;vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
+  float still=C.front>1.5?0.16:1.0;vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
   light+=(sunC*vec3(0.110,0.090,0.066)+sky*0.16)*day*still*open*(front?1.0:0.6)*(1.0+0.35*max(-n.y,0.0));
   vec3 direct=vec3(0.0),fill=vec3(0.0),shaft=vec3(0.0);
   for(int i=0;i<uOpenN;i++){

@@ -12,5 +12,9 @@ import healer from './healer.js';
 import customs from './customs.js';
 import mint from './mint.js';
 import inn from './inn.js';
+import temples from './temples.js';
+import council from './council.js';
 
-export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon,slavemarket,slavequarters,scholarsguild,smithsguild,granary,embassy,healer,customs,mint,inn].map(d=>[d.id,d]));
+export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon,slavemarket,slavequarters,scholarsguild,smithsguild,granary,embassy,healer,customs,mint,inn,...temples].map(d=>[d.id,d]));
+// rooms inside a landmark, which take no site of their own: `at` names the place, and its outside is the landmark's
+export const HALL_DEFS={council};

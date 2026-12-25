@@ -2,7 +2,8 @@
 // spots, seats, the rooms' light and the cells of the jail. Pure: the walk, the drawing and the test all read it.
 //   layoutCivic(P,defs) -> P.civic=[b]; adds P.civicAt(x,z), P.seats (more of them) and P.jail          (safe to call again)
 //   openCell(P,i) / shutCell(P,i)   the i-th cell door of the jail, its solid with it
-import {CIVIC_DEFS} from './index.js';
+import {CIVIC_DEFS,HALL_DEFS} from './index.js';
+import {openFront} from '../palace-front.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 
@@ -61,6 +62,12 @@ function lay(P,def,p){
     if(d.out&&!d.y){const [nx,nz]=d.out,r={...box(d.x+nx*((d.t??0.6)/2+0.3),d.z+nz*((d.t??0.6)/2+0.3),nz?d.w+0.4:0.6,nz?0.6:d.w+0.4)};
       const c=Math.cos(p.yaw),s=Math.sin(p.yaw),[x,z]=b.world((r.x0+r.x1)/2,(r.z0+r.z1)/2),yaw=p.yaw+Math.atan2(-nx,-nz);void c;void s;
       const o={kind:'civicstep',x,z,yaw,w:d.w+0.4,d:0.6,y0:p.y,y1:F,rail:false};b.decks.push(o);P.addDeck(o)}}
+  // raised floors, and the wall of a round room: a ring of blocks, open at its doors
+  for(const q of def.platforms||[]){const [x,z]=b.world(q.x,q.z),o={kind:'civicfloor',x,z,yaw:p.yaw+(q.yaw||0),w:q.w,d:q.d,y0:F+q.y,y1:F+q.y,rail:false};b.decks.push(o);P.addDeck(o)}
+  for(const r of def.rooms)if(r.round){const R=(r.x1-r.x0)/2,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,n=48,w=2*Math.PI*(R+0.8)/n;
+    const block=(lx,lz,yaw,w,d)=>{const [x,z]=b.world(lx,lz),o={x,z,yaw:p.yaw+yaw,w,d,top:F+r.h};b.solids.push(o);P.addSolid(o)};
+    for(let i=0;i<n;i++){const a=(i+0.5)/n*Math.PI*2,x=cx+Math.cos(a)*(R+0.4),z=cz+Math.sin(a)*(R+0.4);if(!def.doors.some(d=>Math.hypot(d.x-x,d.z-z)<d.w/2+w/2+0.4))block(x,z,Math.PI/2-a,w,0.8)}
+    for(const d of def.doors)if(d.axis==='x'&&Math.abs(Math.hypot(d.x-cx,d.z-cz)-R)<1)for(const s of [-1,1])block(d.x+s*(d.w/2+0.65),d.z+(d.z<cz?0.1:-0.1),0,1.3,0.9)}
   for(const s of def.steps||[])deck(box(s.x,s.z,s.w,s.d),F+s.y0,F+s.y1);
   b.items=def.items.map(it=>{const [w0,d0,h]=def.furniture?.[it.k]?.size||ITEMS[it.k],L=it.w??w0,D=it.d??d0,q=Math.abs(Math.sin(it.yaw||0))>0.7,o={yaw:0,...it,L,D,h,w:q?D:L,d:q?L:D,y:(it.y??0)+(it.out?-RISE:levelAt(def,it.x,it.z,it.lv))};
     if(h&&it.solid!==false)solid(box(o.x,o.z,o.w,o.d),F+o.y+h,(it.lv??0)>=UPPER?F+it.lv:undefined);return o});
@@ -97,6 +104,8 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
   if(P.civic)return P.civic;
   P.seats||=[];P.civic=[];
   for(const p of P.places)if(p.id==='civic'&&defs[p.site])P.civic.push(lay(P,defs[p.site],p));
+  // the rooms inside the palace: its front is opened, and they stand on its own floor
+  const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS)){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}
   // the building whose ground holds the point
   P.civicAt=(x,z)=>{for(const b of P.civic){if(Math.abs(x-b.x)>50||Math.abs(z-b.z)>50)continue;const [lx,lz]=b.local(x,z);if(Math.abs(lx)<b.w/2&&Math.abs(lz)<b.d/2)return b}return null};
   if(P.civic.some(b=>b.upper.length)){
