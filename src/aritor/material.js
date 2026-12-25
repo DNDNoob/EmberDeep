@@ -594,8 +594,12 @@ void indoorPlaster(inout Surf S,vec2 p,float seed,float h,float ny){
   // scuffs at hand and chair height, damp creeping up from the floor
   float sc=smoothstep(0.55,0.85,in2(p*vec2(1.7,5.5)+4.0))*smoothstep(1.3,0.5,h);S.al*=1.0-0.16*sc;
   float damp=smoothstep(0.62,0.04,h+(a-0.5)*0.55+(tr-0.5)*0.22);S.al*=mix(vec3(1.0),vec3(0.62,0.60,0.52),damp*0.8);S.ro-=0.2*damp;
+  // years of hearth smoke under the ceiling, a coat of wash that stopped short of the last one, and mends in a newer plaster
+  float smoke=smoothstep(1.7,3.0,h+(a-0.5)*1.1+(tr-0.5)*0.35);S.al*=mix(vec3(1.0),vec3(0.60,0.52,0.43),smoke*0.62);
+  {float co=in2(vec2(p.x*0.42+3.0,p.y*0.75+9.0))+(tr-0.5)*0.12,e=smoothstep(0.55,0.56+fw,co);S.al*=mix(1.0,1.13,e*(1.0-smoke));S.al*=1.0-0.16*band(co,0.543,0.556)*det(0.03);
+    vec2 mc=vec2(1.9,1.5),mi=floor(p/mc),mf=(fract(p/mc)-0.5)*mc;float mr=h2(mi.x+seed*23.0,mi.y);if(mr>0.76){vec2 c0=(vec2(h2(mi.y,mi.x),h2(mi.x+7.0,mi.y))-0.5)*0.7;float d=length((mf-c0)*vec2(1.0,1.4))-0.16-0.18*fract(mr*17.0)+(in2(p*6.0)-0.5)*0.16,m=1.0-smoothstep(0.0,0.012+fw,d);S.al=mix(S.al,vec3(dot(S.al,vec3(0.36)))*vec3(1.08,1.0,0.86)*(0.88+0.24*in2(p*21.0)),m*0.40);S.al*=1.0-0.08*band(d,-0.012,0.012)*det(0.04);}}
   // short hairlines, rare, only by a room's corners or above its openings; in poor houses a patch fallen to the brick
-  float poor=step(fract(seed*3.9),0.22);
+  float poor=step(fract(seed*3.9),0.45);
   {vec2 cs=vec2(0.55,0.6),id=floor(p/cs),f=(fract(p/cs)-0.5)*cs;float r=h2(id.x,id.y+seed*17.0);
     if(r>0.80-0.1*poor){float a=1.0+(h2(id.y,id.x)-0.5)*1.3;vec2 d=vec2(cos(a),sin(a)),l=vec2(dot(f,d),dot(f,vec2(-d.y,d.x)));
       l.y+=(in2(vec2(l.x*24.0,r*40.0))-0.5)*0.022;float len=0.07+0.13*h2(id.x+3.0,id.y),taper=smoothstep(len,len*0.3,abs(l.x));
@@ -637,7 +641,13 @@ bool indoorSurface(inout Surf S,vec2 uv,float seed,int id,float par,Cell C){
     if(id==4){planks(S,q,seed,wear);return true;}
     if(id==1){flags(S,q,seed,wear,vC.r>vC.g*1.7);return true;}
     if(id==6){weave(S,uv,seed,true);return true;}
-    if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.3,wear);S.ro=0.95;S.f0=0.02;return true;}
+    if(id==15){float a=in2(q*2.3+seed*9.0),b=in2(q*13.0);S.al*=0.72+0.56*a;S.al*=1.0+(b-0.5)*0.4*det(0.08);S.al=mix(S.al,S.al*1.45,wear);S.ro=0.95-0.25*wear;S.f0=0.02;
+      // trodden earth: a few flat stones sunk in it, cracks where it dried, straw and crumbs
+      {vec2 fc=q/vec2(0.74,0.62),fi=floor(fc),ff=fract(fc)-0.5;float fr=h2(fi.x+seed*31.0,fi.y);if(fr>0.60){vec2 sz=vec2(0.30,0.33)*(0.75+0.35*h2(fi.y,fi.x)),e=abs(ff+(in2(q*5.0+fi)-0.5)*0.10)-sz;float d=max(max(e.x,e.y),(e.x+e.y)*0.7+0.09)*0.66,m=1.0-smoothstep(-0.004,0.006+fw,d);
+        S.al=mix(S.al,vec3(0.235,0.20,0.155)*(0.72+0.55*fract(fr*37.0))*(0.8+0.4*in2(q*17.0)),m*0.85);S.al*=1.0-0.4*band(d,-0.004,0.026)*det(0.04);S.ro=mix(S.ro,0.66,m);}}
+      {float cr=abs(in2(q*2.1+vec2(in2(q*5.3),in2(q*5.3+9.0))*0.6+3.0)-0.5);S.al*=1.0-0.35*(1.0-smoothstep(0.004,0.012+fw*2.0,cr))*det(0.03)*(1.0-wear);}
+      for(int n=0;n<2;n++){vec2 g=q*(n==0?7.0:11.0)+float(n)*5.0,gi=floor(g),gf=fract(g)-0.5;float r1=h2(gi.x+seed*7.0,gi.y);if(r1>0.72){float an=r1*61.0;vec2 dv=vec2(cos(an),sin(an));float al_=dot(gf,dv),ac=dot(gf,vec2(-dv.y,dv.x))+al_*al_*0.25,st=(1.0-smoothstep(0.018,0.03+fw*9.0,abs(ac)))*step(abs(al_),0.36);S.al=mix(S.al,vec3(0.42,0.31,0.13)*(0.6+0.6*fract(r1*91.0)),st*0.8*det(0.02));}}
+      return true;}
     return false;
   }
   if(id==0){if(C.b>=0){cr_q=C.q;cr_box=C.box;}indoorPlaster(S,uv,seed,h,N.y);return true;}
