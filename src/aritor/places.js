@@ -122,7 +122,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -169,12 +169,12 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const jetsOf=(p,lod)=>{if(p.kind!=='fountain')return [];
     if(!jetGeo.has(lod))jetGeo.set(lod,own(A.arispringJets({lod})));
     const o={geo:null,main:new THREE.Mesh(jetGeo.get(lod),materials.solid),shadow:null};o.main.matrixAutoUpdate=false;o.main.position.set(p.x,p.y+A.JET_Y,p.z);o.main.updateMatrix();group.add(o.main);jets.push(o.main);return [o]};
-  family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,extra:jetsOf});
+  family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,low:true,extra:jetsOf});
   // ---- monuments and wiverwells (adorn.js): each form sculpted once, in slices, then copied to its place ----
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
   family(adorned,100,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:42,d1:650,far:false,shadow:false,cast:true});
+    return world(sculpted.get(k).clone(),p)},{d0:30,d1:650,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;
@@ -231,7 +231,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   const FLAT={flowerbed:1,urn:1,bench:1};
   for(const c of clusters(garden.filter(p=>!GROWS[p.kind]&&p.kind!=='lantern'),230))addItem({x:c.x,z:c.z,r:c.r,d0:55,d1:700,
     *geo(lod,cast){const parts=[];for(const p of c.list){if(cast&&FLAT[p.kind])continue;const had=shared.size,g=piece(p,lod);if(shared.size>had)yield;if(g)parts.push([g,p.x,footing(p),p.z,p.yaw])}return yield*merge(parts)},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low)objs.push(caster(own(low)))}return objs}});
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),false)];if(!lod){const low=yield*this.geo(1,true);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}return objs}});
   // the trees, flowers and vines are leaves and blossom (trees.js): all gathered here, instanced there
   const planting=[],courtLamps=[];
   {

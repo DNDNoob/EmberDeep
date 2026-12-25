@@ -1,7 +1,7 @@
 // Aritor's ordinary buildings. Every lot of the plan is an instance in a tile mesh (mid and far templates, always loaded); near chunks are
 // one merged mesh each with real doors, shop fronts, balconies, roofs and clutter. Colors, roof shape and chimney agree between the two, so
 // the swap is not noticed. createHouses() -> {group,nearGroup,shadowGroup,near(chunk),show,hide,dispose,setLevel,update,hooks,levels,stats}.
-import {terrace,flight} from './stonework.js';
+import {terrace,flight,verge} from './stonework.js';
 import * as THREE from 'three';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
@@ -47,8 +47,9 @@ function roofPart(quad,over){
   quad([[0.5,1,-0.5,e,dy,-e],[-0.5,1,-0.5,-e,dy,-e],[-0.5,2,0,-e,0,0],[0.5,2,0,e,0,0]],[0,0.45,-0.9],3,1);
   quad([[-0.5,1,0.5,-e,dy,e],[0.5,1,0.5,e,dy,e],[0.5,2,0,e,0,0],[-0.5,2,0,-e,0,0]],[0,0.45,0.9],3,1);
   // the ends: gables of wall, or hips
-  quad([[0.5,1,0.5],[0.5,1,-0.5],[0.5,2,0]],[1,0,0],0,1);
-  quad([[-0.5,1,-0.5],[-0.5,1,0.5],[-0.5,2,0]],[-1,0,0],0,1);
+  // (a hip reaches out to the eaves like the slopes; the shader leaves that out for a gable)
+  quad([[0.5,1,0.5,e,dy,e],[0.5,1,-0.5,e,dy,-e],[0.5,2,0,e,0,0]],[1,0,0],0,1);
+  quad([[-0.5,1,-0.5,-e,dy,-e],[-0.5,1,0.5,-e,dy,e],[-0.5,2,0,-e,0,0]],[-1,0,0],0,1);
 }
 // (the skirt: houses on a slope stand on their pads, and the ground falls away below some of them)
 const skirt=q=>sides(q,{y0:0,y1:0,o:0.05,lift:[-4,0],color:[0.62,0.58,0.52]});
@@ -621,6 +622,12 @@ export function createHouses({P,materials,quality='high',detail}){
       kit.reset();kit.fine=[];if(it.rise===undefined)terrace(kit,it);else flight(kit,it,P.heightAt,P.deckAt);t.pk.add(kit);
       const R=Math.hypot(it.w,it.d)/2+1;for(const box of [t.box,whole]){box.expandByPoint(p.set(it.x-R,it.y0-4,it.z-R));box.expandByPoint(p.set(it.x+R,it.y1+1,it.z+R))}
       if(++q%2===0)yield}}
+    // the untrodden ground between the houses: all of it small things, drawn within a street or two
+    if(n){const x0=WORLD.x0+(chunk%CHUNKS)*CHUNK,z0=WORLD.z0+(chunk/CHUNKS|0)*CHUNK,S=P.solidsOf?.(chunk)||[];
+      const free=(x,z)=>{for(const s of S){const dx=x-s.x,dz=z-s.z;if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+0.25)**2)return false;continue}const c=Math.cos(s.yaw),t=Math.sin(s.yaw);if(Math.abs(dx*c-dz*t)<s.w/2+0.2&&Math.abs(dx*t+dz*c)<s.d/2+0.2)return false}return P.deckAt(x,z)===null};
+      for(const half of [0,1])for(const side of [0,1]){const q=Q4[side+half*2];if(!q.pk)continue;kit.reset();kit.fine=[];
+        for(const _ of verge(kit,P,{x0:x0+side*CHUNK/2,z0:z0+half*CHUNK/2,size:CHUNK/2,detail,free}))yield;
+        if(kit.ni){kit.fine=[0,kit.ni];q.pk.add(kit);q.box.expandByPoint(p.set(x0+side*CHUNK/2,q.box.min.y,z0+half*CHUNK/2));q.box.expandByPoint(p.set(x0+(side+1)*CHUNK/2,q.box.max.y,z0+(half+1)*CHUNK/2));whole.union(q.box);yield}}}
     const parts=[];for(const q of Q4){const g=q.pk?.geometry(q.box);if(g){parts.push(g);yield}}
     return {parts,proxy:proxy(start,n,whole),dispose(){for(const g of parts)g.dispose();this.proxy.dispose()}};
   }
@@ -628,14 +635,15 @@ export function createHouses({P,materials,quality='high',detail}){
   function proxy(start,n,box){
     const pos=[],idx=[];
     for(let i=start;i<start+n;i++){
-      const o=i*LOT,c=Math.cos(L[o+5]),sn=Math.sin(L[o+5]),w=L[o+3]/2-0.18,d=L[o+4]/2-0.18,y=L[o+2],h=y+L[o+6]*FLOOR-0.12,flat=L[o+11]&2,along=w>=d,rh=flat?0:roofHeight(L[o+3],L[o+4])-0.12,b=pos.length/3;
+      const o=i*LOT,c=Math.cos(L[o+5]),sn=Math.sin(L[o+5]),w=L[o+3]/2-0.18,d=L[o+4]/2-0.18,y=L[o+2],h=y+L[o+6]*FLOOR-0.12,along=w>=d,roof=roofOf(L[o+7],L[o+8],L[o+11],L[o+3],L[o+4]),flat=roof.flat,rh=flat?0:roof.h-0.2,b=pos.length/3,
+        ins=roof.hip?Math.min(Math.min(w,d),Math.max(w,d)*0.9)+0.1:0;   // (a hipped end slopes in, or it would lie in its own shadow)
       const v=(x,yy,z)=>pos.push(L[o]+x*c+z*sn,yy,L[o+1]-x*sn+z*c),q=(a,e,f,g)=>idx.push(b+a,b+e,b+f,b+a,b+f,b+g);
       for(const yy of [y-0.5,h]){v(-w,yy,-d);v(w,yy,-d);v(w,yy,d);v(-w,yy,d)}
       for(let k=0;k<4;k++)q(k,(k+1)%4,(k+1)%4+4,k+4);
       if(flat){q(4,5,6,7);continue}
       const ox=w+0.35,oz=d+0.35;v(-ox,h,-oz);v(ox,h,-oz);v(ox,h,oz);v(-ox,h,oz);   // 8..11: the eaves
-      if(along){v(-w,h+rh,0);v(w,h+rh,0);q(8,9,13,12);q(10,11,12,13);idx.push(b+8,b+12,b+11,b+9,b+10,b+13)}
-      else{v(0,h+rh,-d);v(0,h+rh,d);q(9,10,13,12);q(11,8,12,13);idx.push(b+8,b+9,b+12,b+10,b+11,b+13)}
+      if(along){v(ins-w,h+rh,0);v(w-ins,h+rh,0);q(8,9,13,12);q(10,11,12,13);idx.push(b+8,b+12,b+11,b+9,b+10,b+13)}
+      else{v(0,h+rh,ins-d);v(0,h+rh,d-ins);q(9,10,13,12);q(11,8,12,13);idx.push(b+8,b+9,b+12,b+10,b+11,b+13)}
     }
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setIndex(idx);g.boundingBox=box.clone();g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());return g;
   }

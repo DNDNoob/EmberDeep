@@ -46,10 +46,10 @@ function step(yaw,sprint=true){
   assert.ok(b.y>=W.ground(b.x,b.z)-0.02,`fell through at ${b.x.toFixed(1)},${b.z.toFixed(1)}`);
   assert.ok(P.heightAt(b.x,b.z)>-1.3||P.deckAt(b.x,b.z)!==null,`in deep water at ${b.x},${b.z}`);
 }
-function follow(path,label,each){
+function follow(path,label,each,close=1.2){
   for(const p of path){
     let n=0;
-    while(Math.hypot(p.x-b.x,p.z-b.z)>1.2){step(Math.atan2(p.x-b.x,-(p.z-b.z)),Math.hypot(p.x-b.x,p.z-b.z)>3);each?.();
+    while(Math.hypot(p.x-b.x,p.z-b.z)>close){step(Math.atan2(p.x-b.x,-(p.z-b.z)),Math.hypot(p.x-b.x,p.z-b.z)>3);each?.();
       assert.ok(++n<400,`stuck walking to ${label} at ${b.x.toFixed(1)},${b.z.toFixed(1)}, heading ${p.x},${p.z}`)}
     trail.push({x:b.x,z:b.z});
   }
@@ -106,7 +106,8 @@ go({x:fish.x,z:fish.z-7},'the harbor market',8);console.log('  harbor reached');
   for(let i=0;i<4000;i++){if(i%60===0)yaw=r()*Math.PI*2;step(yaw);if(i%3===0)trail.push({x:b.x,z:b.z})}
   const back=trail.slice(from-1).reverse();let px=b.x,pz=b.z;
   for(const p of back){assert.ok(clear(px,pz,p.x,p.z)||Math.hypot(p.x-px,p.z-pz)<8,'the way back is open');px=p.x;pz=p.z}
-  follow(back,'the way back');console.log('  wandered and returned');
+  // (in his own footsteps: a wider berth would cut the corners he slid round)
+  follow(back,'the way back',null,0.6);console.log('  wandered and returned');
 }
 // the gate is closed, and nothing gets round the wall beside it
 {

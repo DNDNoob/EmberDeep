@@ -16,7 +16,7 @@ export const WELLS=['village','noble','roofed','trough','stepped'];
 export const FOOT={giekin:[1.3,5],warking:[1.3,5.6],sercie:[1,4],gladiator:[1,4],scholar:[1,4],basodor:[2.6,3.6],bruskav:[2.2,3.6],rider:[2.2,4.6],fallen:[2.4,2.6],obelisk:[1.2,9],relief:[2.4,3],bust:[1.1,2.6],shrine:[0.7,2.2],
   village:[1.5,1.1],noble:[2,1.2],roofed:[1.6,3.2],trough:[1.4,2],stepped:[2.6,0.8]};
 for(const g of GODS)FOOT[g]=[1.5,6];
-const GRAND=1.55;Object.assign(FOOT,{rotunda:[14.8,26],citadel:[20,26],beacon:[7.6,42]});
+const GRAND=1.55;   // (the crowns stand on places of their own, map.js HILLS: rotunda 14.8 m round, citadel 20, beacon 7.6)
 
 /* ---------- sculpting ---------- */
 const cache=new Map();
@@ -42,7 +42,7 @@ const cone=(a,b,r1,r2)=>(x,y,z)=>sdRoundCone(x,y,z,a[0],a[1],a[2],b[0],b[1],b[2]
 const ball=(c,r)=>(x,y,z)=>sdSphere(x-c[0],y-c[1],z-c[2],r);
 const egg=(c,r)=>(x,y,z)=>sdEllipsoid(x-c[0],y-c[1],z-c[2],r[0],r[1],r[2]);
 // a hanging cloth: an oval tube flaring downward, creased; front/back: which side of z it covers
-function drape(o){const {y0,y1,x0,x1,z0,z1,folds=11,deep=0.2,twist=1.7,back=false,thick=0}=o;
+function drape(o){const {y0,y1,x0,x1,z0,z1,folds=12,deep=0.27,twist=1.7,back=false,thick=0}=o;
   return (x,y,z)=>{const t=clamp((y1-y)/(y1-y0),0,1),rx=lerp(x0,x1,t),rz=lerp(z0,z1,t),a=Math.atan2(z,x),
       // round ridges with sharp creases between, a few of them running out before the waist
       q=a*folds/2+Math.sin(a*3+y*twist)*0.9,ridge=Math.abs(Math.sin(q)),lost=Math.abs(Math.sin(q*0.5+0.8)),
@@ -51,7 +51,7 @@ function drape(o){const {y0,y1,x0,x1,z0,z1,folds=11,deep=0.2,twist=1.7,back=fals
     if(thick)d=Math.max(Math.abs(d+thick)-thick,back?0.02-z:-1);
     return Math.max(d,y-y1,y0-y)}}
 // the body, 1.8 m tall, without head and hands
-function bodySDF(o){
+function bodySDF(o,thick=0.018){
   const arms=o.arms,parts=[],add=(f,k=0.035)=>parts.push([f,k]),robe=o.dress==='robe',bare=o.dress==='bare';
   add(egg([0,0.96,0],[0.165,0.12,0.115]));add(cone([0,0.98,0],[0,1.17,0],0.12,0.128),0.06);
   add(egg([0,1.3,0.004],[0.175,0.175,0.115]),0.07);
@@ -62,7 +62,9 @@ function bodySDF(o){
     add(cone(hip,knee,0.084,0.05),0.03);add(cone(knee,ankle,0.05,0.033),0.02);add(egg([(knee[0]+ankle[0])/2,0.37,(knee[2]+ankle[2])/2+0.02],[0.052,0.11,0.055]),0.03);
     add(cone(ankle,[s*0.13,0.035,ankle[2]-0.15],0.045,0.03),0.025);
     const [el,hd]=arms[s<0?0:1],sh=[s*0.195,1.41,0.005];
-    add(cone(sh,el,0.064,0.04),0.028);add(cone(el,hd,bare?0.042:0.046,0.026),0.018);add(ball(sh,0.066),0.03);
+    add(cone(sh,el,0.056,0.038),0.028);add(cone(el,hd,0.036,0.024),0.018);add(ball(sh,0.066),0.03);
+    // the swell of the upper arm and of the forearm below the elbow
+    {const m=(a,b,t)=>[0,1,2].map(i=>lerp(a[i],b[i],t));add(cone(m(sh,el,0.32),m(sh,el,0.68),0.055,0.046),0.02);add(cone(m(el,hd,0.12),m(el,hd,0.42),0.044,0.036),0.02)}
     if(robe)add(cone(sh,[lerp(sh[0],el[0],0.95),lerp(sh[1],el[1],0.95),lerp(sh[2],el[2],0.95)],0.072,0.068),0.02),
       add(cone(el,[lerp(el[0],hd[0],0.45),lerp(el[1],hd[1],0.45)-0.04,lerp(el[2],hd[2],0.45)],0.06,0.045),0.03);
   }
@@ -74,7 +76,7 @@ function bodySDF(o){
     for(let i=0;i<3;i++)add((x,y,z)=>sdCapsule(x,y,z,0.085+i*0.03,1.08,-0.15,0.1+i*0.036,0.46+i*0.07,-0.215-i*0.004,0.017),0.005);
     add(ball([0.02,1.1,-0.13],0.026),0.006);add((x,y,z)=>sdCapsule(x,y,z,0.02,1.09,-0.135,0.0,0.84,-0.172,0.011),0.004);add((x,y,z)=>sdCapsule(x,y,z,0.02,1.09,-0.135,0.045,0.8,-0.178,0.011),0.004);
     // the neckline
-    add((x,y,z)=>{const a=clamp((1.5-y)/0.13,0,1);return Math.hypot(Math.abs(x)-0.085*(1-a),y-(1.5-a*0.13),z+0.045+a*0.075)-0.011},0.006);
+    add((x,y,z)=>{const a=clamp((1.5-y)/0.13,0,1);return Math.hypot(Math.abs(x)-0.085*(1-a),y-(1.5-a*0.13),z+0.045+a*0.075)-0.011},0.02);
     add((x,y,z)=>Math.hypot(Math.hypot(x/1.1,z/0.82)-0.142,y-1.1)-0.022,0.008)}
   else if(!bare){ // a breastplate and the strips of a war skirt
     add(egg([0,1.27,-0.005],[0.19,0.2,0.13]),0.02);
@@ -83,15 +85,18 @@ function bodySDF(o){
     add((x,y,z)=>sdSphere(x,y-1.41,z+0.1,0.02),0.004);add(drape({y0:0.56,y1:1.05,x0:0.155,x1:0.22,z0:0.125,z1:0.17,folds:18,deep:0.13,twist:0}),0.012);
     add((x,y,z)=>Math.hypot(Math.hypot(x,z/0.8)-0.158,y-1.06)-0.025,0.006);for(const s of [-1,1]){add(egg([s*0.205,1.43,0],[0.09,0.065,0.085]),0.008);add(cone([s*0.108,0.47,-0.02],[s*0.114,0.13,-0.01],0.064,0.046),0.006)}}
   else add(drape({y0:0.6,y1:1.03,x0:0.15,x1:0.2,z0:0.12,z1:0.15,folds:8,deep:0.2}),0.015);
-  if(o.cloak)add(drape({y0:0.12,y1:1.45,x0:0.2,x1:0.42,z0:0.14,z1:0.33,folds:13,deep:0.14,back:true,thick:0.018}),0.02);
-  return (x,y,z)=>{let d=1e9;for(const [f,k] of parts)d=smin(d,f(x,y,z),k);return d};
+  if(o.cloak)add(drape({y0:0.12,y1:1.45,x0:0.2,x1:0.42,z0:0.14,z1:0.33,folds:13,deep:0.14,back:true,thick}),0.02);
+  return (x,y,z)=>{let d=1e9;for(const [f,k] of parts)d=smin(d,f(x,y,z),k);
+    // cloth pulled across the chest from the shoulder, and rucked along the sleeves
+    if(robe&&d<0.05&&y>1.06&&y<1.6){const ax=Math.abs(x),w=ax>0.21?Math.sin(ax*36+y*10+z*12):Math.sin((x*0.8+y)*27+Math.sin(x*11+z*7)*0.9),k=clamp((y-1.12)*12,0,1)*clamp((1.53-y)*12,0,1);d+=(Math.abs(w)-0.62)*0.012*k}
+    return d};
 }
 // the head, its own origin between the ears, facing -z
 function headSDF({hair='short',beard=0,fem=false}){
   const skull=egg([0,0.018,0.012],[0.078,0.098,0.096]),jaw=egg([0,-0.038,-0.016],[fem?0.054:0.062,0.072,0.07]);
   return (x,y,z)=>{
     const ax=Math.abs(x);let d=smin(skull(x,y,z),jaw(x,y,z),0.035);
-    d=smin(d,sdSphere(x,y+0.094,z+0.066,fem?0.017:0.023),0.018);d=smin(d,sdSphere(ax-0.045,y+0.021,z+0.064,0.021),0.018);
+    d=smin(d,sdSphere(x,y+0.094,z+0.066,fem?0.017:0.023),0.018);d=smin(d,sdSphere(ax-0.044,y+0.019,z+0.06,0.02),0.03);
     // brows: a hard ledge over deep sockets
     d=smin(d,sdCapsule(ax,y,z,0.009,0.0225,-0.088,0.053,0.0215,-0.069,fem?0.0085:0.0125),0.008);
     d=ssub(d,sdEllipsoid(ax-0.0305,y-0.0005,z+0.095,0.0235,0.0145,0.024),0.005);
@@ -102,16 +107,16 @@ function headSDF({hair='short',beard=0,fem=false}){
     d=smin(d,sdRoundCone(x,y,z,0,0.017,-0.084,0,-0.031,-0.106,0.0062,0.0098),0.006);d=smin(d,sdSphere(ax-0.0105,y+0.036,z+0.0915,0.0072),0.003);
     d=ssub(d,sdSphere(ax-0.0065,y+0.0425,z+0.0985,0.0034),0.0015);
     d=ssub(d,sdCapsule(ax,y,z,0.021,-0.034,-0.09,0.036,-0.056,-0.077,0.0028),0.004);
-    d=smin(d,sdCapsule(ax,y,z,0,-0.0555,-0.0915,0.0215,-0.0595,-0.08,0.0056),0.003);d=smin(d,sdCapsule(ax,y,z,0,-0.0705,-0.088,0.017,-0.0695,-0.08,0.0066),0.003);
-    d=ssub(d,sdCapsule(ax,y,z,0,-0.0633,-0.099,0.026,-0.0622,-0.0835,0.0027),0.0015);
+    d=smin(d,sdCapsule(ax,y,z,0,-0.0555,-0.0915,0.026,-0.0605,-0.078,0.0052),0.003);d=smin(d,sdCapsule(ax,y,z,0,-0.0705,-0.088,0.017,-0.0695,-0.08,0.0066),0.003);
+    d=ssub(d,sdCapsule(ax,y,z,0,-0.0633,-0.099,0.03,-0.0626,-0.0815,0.0025),0.0015);
     d=smin(d,sdEllipsoid(ax-0.08,y+0.008,z-0.012,0.011,0.028,0.019),0.008);
     d=smin(d,sdRoundCone(x,y,z,0,-0.06,0.015,0,-0.17,0.02,0.047,0.052),0.025);
-    const a=Math.atan2(x,z),wave=(0.55-Math.abs(Math.sin(a*11+Math.sin(y*46)*1.1+Math.sin(a*5)*0.8)))*0.0085+(0.5-Math.abs(Math.sin(a*29+y*70)))*0.0028;
+    const a=Math.atan2(x,z),wave=hair==='short'?(0.35-Math.abs(Math.sin(x*62+Math.sin(z*40)*0.8)*Math.cos(y*62)+Math.sin(y*62)*Math.cos(z*62+Math.sin(x*37)*0.8)))*0.011:(0.55-Math.abs(Math.sin(a*8+Math.sin(y*34+a*2)*1.0+Math.sin(a*5)*0.7)))*0.0105+(0.5-Math.abs(Math.sin(a*19+y*38)))*0.0026;
     if(hair!=='bald'){let h=sdEllipsoid(x,y-0.026,z-0.02,0.092,0.11,0.108)+wave;h=Math.max(h,-sdEllipsoid(x,y+0.035,z+0.085,0.072,0.092,0.075));
       if(hair==='short')h=Math.max(h,-(y+0.045));d=smin(d,h,0.008);
       if(hair==='long')d=smin(d,Math.max(sdRoundCone(x,y*1,z*1.5,0,0,0.06,0,-0.25,0.075,0.085,0.11)*0.7+wave*1.6,-sdEllipsoid(x,y+0.05,z+0.08,0.07,0.12,0.09)),0.012)}
     if(beard){let b=sdRoundCone(x,y,z,0,-0.075,-0.05,0,-0.09-beard*0.11,-0.06,0.046,0.012+beard*0.012);b=smin(b,sdCapsule(ax,y,z,0.008,-0.05,-0.09,0.055,-0.075,-0.06,0.009),0.012);b=smin(b,sdCapsule(ax,y,z,0.03,-0.085,-0.058,0.07,-0.03,-0.02,0.016),0.015);
-      d=smin(d,b+(0.5-Math.abs(Math.sin(x*150+Math.sin(y*75)*1.3)))*0.0065,0.004)}
+      d=smin(d,b+(0.5-Math.abs(Math.sin(x*78+Math.sin(y*52+ax*20)*1.1)))*0.0075,0.004)}
     return d};
 }
 // a right hand hanging from the wrist at the origin, palm toward -z
@@ -152,8 +157,8 @@ function*figure(k,who,{lod=0,stone='white',seed=0.4,sit=false}={}){
   const o=FIG[who],trim=()=>skin(k,stone==='gilt'?'bronze':'gilt',seed),main=()=>skin(k,stone,seed);
   main();
   const bounds=[-0.82,-0.02,-0.5,0.82,2.05,0.5];
-  const body=yield*bake('b.'+who+(lod?1:0),bodySDF(o),bounds,lod?0.04:0.0145,lod?800:4200);put(k,body);
-  const hk=`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,head=yield*bake(hk,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0046,lod?300:3000);
+  const body=yield*bake('b.'+who+(lod?1:0),bodySDF(o,lod?0.03:0.018),bounds,lod?0.025:0.0125,lod?1900:9000);put(k,body);
+  const hk=`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,head=yield*bake(hk,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.009:0.0039,lod?700:9000);
   put(k,head,p=>[p[0]*1.04,p[1]*1.04+1.668,p[2]*1.04-0.006]);
   if(!lod)for(const s of [-1,1]){const [el,hd]=o.arms[s<0?0:1],grip=!o.open&&!!o.hold?.[s<0?0:1],m=yield*bake('hand'+(grip?1:0),handSDF(grip),[-0.09,-0.18,-0.08,0.07,0.01,0.03],0.0045,560);
     // fingers run on from the forearm, the palm turned to the front and in
@@ -164,7 +169,7 @@ function*figure(k,who,{lod=0,stone='white',seed=0.4,sit=false}={}){
   }
   const S=lod?6:12;
   if(o.crown){trim();k.lathe([[0.096,1.73],[0.1,1.79],[0.088,1.8]],S*2);for(let i=0;i<8;i++){const a=TAU*i/8,c=Math.cos(a),s=Math.sin(a);k.tube([[c*0.095,1.78,s*0.095],[c*0.108,1.86,s*0.108]],t=>0.016*(1-t)+0.003,{seg:4})}main()}
-  if(o.hood){main();const rows=[];for(let i=0;i<=8;i++){const v=i/8;rows.push(Array.from({length:13},(_,j)=>{const a=-0.75*Math.PI+1.5*Math.PI*j/12,y=1.82-v*v*0.42,r=0.02+Math.sin(Math.min(1,v*1.4)*Math.PI/2)*0.11+v*v*0.07;return [Math.sin(a)*r,y,Math.cos(a)*r+0.015]}))}k.sheet(rows)}
+  if(o.hood){main();const rows=[];for(let i=0;i<=10;i++){const v=i/10;rows.push(Array.from({length:33},(_,j)=>{const a=-0.74*Math.PI+1.48*Math.PI*j/32,y=1.815-v*v*0.42,r=0.02+Math.sin(Math.min(1,v*1.5)*Math.PI/2)*0.098+v*v*0.075+(Math.abs(Math.sin(a*4.5+v))-0.6)*0.034*v*v-(Math.abs(j-16)>14?0.012*v:0);return [Math.sin(a)*r,y,Math.cos(a)*r+0.015]}))}k.sheet(rows)}
   if(o.wings)for(const s of [-1,1])for(let row=0;row<3;row++){const n=lod?5:11-row*2;for(let i=0;i<n;i++){const t=(i+0.5)/n,root=[s*(0.1+t*0.62),1.36+Math.sin(t*2.4)*0.4-row*0.06,0.13+row*0.022],len=(0.5-row*0.12)*(0.55+Math.sin(t*2.6)*0.6+t*0.5),dx=s*(0.1+t*t*0.55),end=[root[0]+dx*len,root[1]-len*(1-t*0.45),root[2]+0.08],mid=[(root[0]+end[0])/2+s*0.03,(root[1]+end[1])/2+0.02,root[2]+0.05],w=0.055-row*0.008;
     k.sheet([[[root[0]-w*0.6,root[1],root[2]],[root[0]+w*0.6,root[1],root[2]]],[[mid[0]-w,mid[1],mid[2]],[mid[0]+w,mid[1],mid[2]]],[[end[0]-w*0.12,end[1],end[2]],[end[0]+w*0.12,end[1],end[2]]]]);
     if(!lod&&row===0)k.tube([root,mid,end],t2=>0.012*(1-t2)+0.003,{seg:4})}
@@ -256,8 +261,8 @@ function*build(k,form,seed,lod){
     const whole=headSDF({hair:'short',beard:0}),hurt=(x,y,z)=>{ // struck off along the crown, a crack down the cheek, the nose chipped
         let d=whole(x,y,z);d=ssub(d,sdEllipsoid(x-0.085,y-0.115,z-0.02,0.062,0.05,0.09)+Math.sin(x*130+z*70)*0.003+Math.sin(y*160)*0.002,0.003);
         d=ssub(d,sdCapsule(x,y,z,0.035,0.09,-0.09,0.05+Math.sin(y*90)*0.004,-0.03,-0.075,0.0026),0.001);d=ssub(d,sdSphere(x+0.006,y+0.034,z+0.113,0.0075),0.0015);return d},
-      hm=yield*bake('colossus.'+(lod?1:0),hurt,[-0.14,-0.2,-0.14,0.14,0.15,0.18],lod?0.014:0.0042,lod?500:5200),S=12.5,
-      hand=yield*bake('colossal hand.'+(lod?1:0),(x,y,z)=>smin(handSDF(false)(x,y,z),sdRoundCone(x,y,z,0,0.0,0,0,0.12,0,0.027,0.034),0.02),[-0.09,-0.18,-0.08,0.07,0.13,0.05],lod?0.011:0.0042,lod?240:1500);
+      hm=yield*bake('colossus.'+(lod?1:0),hurt,[-0.14,-0.2,-0.14,0.14,0.15,0.18],lod?0.009:0.0039,lod?1100:9500),S=12.5,
+      hand=yield*bake('colossal hand.'+(lod?1:0),(x,y,z)=>smin(handSDF(false)(x,y,z),sdRoundCone(x,y,z,0,0.0,0,0,0.12,0,0.027,0.034),0.02),[-0.09,-0.18,-0.08,0.07,0.13,0.05],lod?0.008:0.0042,lod?500:1500);
     const turn=(a,b,c)=>{const ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c);return ([x,y,z])=>{let t=x*cc-y*sc;y=x*sc+y*cc;x=t;t=y*ca-z*sa;z=y*sa+z*ca;y=t;return [x*cb+z*sb,y,-x*sb+z*cb]}};
     skin(k,'warm',r);const hr=turn(0.3,-0.22,0.2);put(k,hm,p=>{const q=hr(p);return [q[0]*S-0.55,q[1]*S+0.82,q[2]*S+0.35]},hr);
     // (fingers up, the palm to the front)
@@ -304,7 +309,7 @@ function*build(k,form,seed,lod){
   else if(form==='bust'){skin(k,'stone',r);k.box(-1.15,-1.2,-0.4,1.15,0.3,0.4,{bevel:0.04});skin(k,'warm',r,true);k.box(-1,0.3,-0.05,1,2.3,0.3);k.box(-1.2,2.3,-0.25,1.2,2.5,0.4,{bevel:0.04});
     for(const x of [-0.5,0.5]){skin(k,'dark',r);const P=[[x-0.34,1.05,-0.06]];for(let i=0;i<=10;i++){const a=Math.PI*(1-i/10);P.push([x+Math.cos(a)*0.34,1.75+Math.sin(a)*0.34,-0.06])}P.push([x+0.34,1.05,-0.06]);k.poly([P[0],P.at(-1),...P.slice(1,-1).reverse()],[0,0,-1]);
       skin(k,'warm',r);k.tube(P,0.055,{seg:5});k.box(x-0.4,0.96,-0.28,x+0.4,1.06,0.05,{bevel:0.02});
-      const who=x<0?'eloyan':(seed&1?'vando':'scholar'),o=FIG[who],hm=yield*bake(`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.016:0.0046,lod?300:3000);
+      const who=x<0?'eloyan':(seed&1?'vando':'scholar'),o=FIG[who],hm=yield*bake(`h.${o.hair}.${o.beard||0}.${o.fem||0}.${lod?1:0}`,headSDF(o),[-0.14,-0.3,-0.14,0.14,0.15,0.18],lod?0.009:0.0039,lod?700:9000);
       skin(k,seed%3?'white':'bronze',r);k.lathe([[0.13,0],[0.1,0.1],[0.11,0.13]],10,{x,y:1.06,z:-0.16});k.sphere(x,1.3,-0.14,0.24,0.14,0.11,{seg:12,rings:8});put(k,hm,p=>[p[0]*1.55+x,p[1]*1.55+1.62,p[2]*1.55-0.16])}}
   else if(form==='shrine'){skin(k,'stone',r);k.box(-0.55,-1,-0.4,0.55,0.25,0.4,{bevel:0.04});k.box(-0.3,0.25,-0.22,0.3,0.95,0.22,{bevel:0.03});skin(k,'warm',r);k.box(-0.48,0.95,-0.34,0.48,1.05,0.34,{bevel:0.02});
     k.box(-0.42,1.05,0.1,0.42,1.9,0.24);for(const x of [-0.42,0.34])k.box(x,1.05,-0.24,x+0.08,1.9,0.1);k.mat(MAT.TILE,{color:[0.36,0.12,0.055],seed:r});k.gable(-0.5,-0.3,0.5,0.3,1.9,0.34,{over:0.1,end:{id:MAT.MARBLE,color:BONE.warm}});

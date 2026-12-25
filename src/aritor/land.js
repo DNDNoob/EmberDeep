@@ -115,7 +115,7 @@ export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,h
   // what the pads leave standing between them would be heaps and fins: open ground is brought down to a walkable bank
   {const paved=k=>{const i=k%N,j=k/N|0,o=(2*j)*OM+2*i;return (occ[o]|occ[o+1]|occ[o+OM]|occ[o+OM+1])&street};
     const free=k=>pad[k]>=1e9&&pad[k+1]>=1e9&&pad[k-1]>=1e9&&pad[k+N]>=1e9&&pad[k-N]>=1e9&&pad[k+N+1]>=1e9&&pad[k+N-1]>=1e9&&pad[k-N+1]>=1e9&&pad[k-N-1]>=1e9&&shore[k]>60&&stream[k]>=14&&!held[k]&&!paved(k)&&!keep(k);
-    const ease=(k,d)=>{const top=height[k+d]+2.4;if(height[k]>top&&free(k))height[k]=top};
+    const ease=(k,d)=>{const top=height[k+d]+2;if(height[k]>top&&free(k))height[k]=top};
     for(let j=1;j<N-1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){ease(k,-1);ease(k,-N)}
     for(let j=N-2;j>0;j--)for(let i=N-2,k=j*N+N-2;i>0;i--,k--){ease(k,1);ease(k,N)}}
   for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]};let lo=1e9,hi=-1e9;
@@ -171,4 +171,13 @@ export function retaining({P,LOT,built,heightAt,occ,street,stream}){
     }
   }
   return out;
+}
+
+// the ground before a civic front runs down (or up) to its yard at a walking slope, so that nobody comes on the building over a bank
+export function aprons({sites,height,shore,skip}){
+  for(const o of sites){const c=Math.cos(o.yaw),s=Math.sin(o.yaw),R=70,i0=Math.max(1,(o.x-R-X0)/CELL|0),i1=Math.min(N-2,(o.x+R-X0)/CELL|0),j0=Math.max(1,(o.z-R-Z0)/CELL|0),j1=Math.min(N-2,(o.z+R-Z0)/CELL|0);
+    for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const k=j*N+i,dx=X0+(i+.5)*CELL-o.x,dz=Z0+(j+.5)*CELL-o.z,out=-(dx*s+dz*c)-o.d/2,side=Math.max(0,Math.abs(dx*c-dz*s)-o.w/2);
+      if(out<=0||shore[k]<=14||skip(k))continue;
+      const d=Math.hypot(out,side),far=Math.max(0,d-2),turn=smoothstep(.55,1,side/d),g=lerp(.125,.7,turn)*far+.05,h=height[k];
+      height[k]=clamp(h,Math.max(1.3,o.y-g),o.y+g)}}
 }

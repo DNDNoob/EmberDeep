@@ -69,9 +69,31 @@ export function flight(k,q,heightAt,deckAt=()=>null){
     if(!open[0]){const [z,t,l]=row[0];k.mat(MAT.STONE,{color:tone(RUBBLE,0.9),seed});e>0?k.quad([b,l,z],[a,l,z],[a,t,z],[b,t,z]):k.quad([a,l,z],[b,l,z],[b,t,z],[a,t,z])}
     // an iron rail where one could fall, or on the one side of a steep flight
     if(drop>0.9||(!flat&&q.rise>1&&e===(seed<0.5?-1:1)&&seed*7%1<0.7)){k.mat(MAT.PAINT,{color:IRON,seed});const x=e*(hw+W/2),pts=row.map(r=>[x,Math.max(r[3]+1.02,r[1]+0.4),r[0]]);for(let i=0;i<N;i++)if(!open[i])k.tube([pts[i],pts[i+1]],0.022,{seg:5});
-      row.forEach((r,i)=>{if(i<N&&!open[i])k.box(x-0.014,r[1]+0.05,r[0]-0.014+(i?0:0.05),x+0.014,pts[i][1],r[0]+0.014+(i?0:0.05),{faces:'wens'})})}
+      row.forEach((r,i)=>{const o=i===0?0.05:i===N?-0.05:0;if(!open[Math.min(i,N-1)])k.box(x-0.014,r[1]+0.05,r[0]-0.014+o,x+0.014,pts[i][1],r[0]+0.014+o,{faces:'wens'})})}
     else if(R()<0.5){const i=R()*N|0,r=row[i];if(!open[i])leaves(k,R,e*(hw+W+0.2),Math.min(r[1],r[2]+0.75)+0.1,r[0]+0.4,0.3,0.24,0.5,44,0.1,GREENS[R()*3|0])}
     if(flat&&R()<0.45)pot(k,R,e*(hw-0.26),0,hd-0.35-R()*0.4,0.85+R()*0.4);
     for(let i=0;i<3;i++){const z=lerp(-hd,hd,R());blades(k,R,e*(hw+W+0.1),land(e*(hw+W+0.1),z)-0.02,z,6,0.34,GREENS[R()*3|0])}}
   k.pop();
+}
+
+// what grows and lies about where the paving gives out and nobody builds: tufts, weeds in flower, stones, a few stalks along the walls.
+// One chunk's worth, a row at a time: free(x,z) says whether a spot is clear. Yields after each row with something in the kit
+export function*verge(k,P,{x0,z0,size,detail=1,free}){
+  const R=mulberry32(((x0*13.7+z0*7.3)*10)>>>0),step=[4.2,2.1,1.8][detail]??2.1,cv=[0,0,0,0];
+  for(let z=z0+step/2;z<z0+size;z+=step){let any=0;
+    for(let x=x0+step/2;x<x0+size;x+=step){
+      const px=x+(R()-0.5)*step,pz=z+(R()-0.5)*step,v=R();P.coverAt(px,pz,cv);const [paved,green,wood]=cv;
+      // thickest along the ragged edge of the paving, thinner over the open ground, almost none in gardens and streets
+      const edge=paved>0.06&&paved<0.62?1:0,q=edge?0.8:paved>=0.62?0.018:green>0.4?0.10:0.3+0.55*(Math.sin(px*0.21+Math.sin(pz*0.13)*2)*Math.sin(pz*0.17)>-0.1);
+      if(v>q*(1-wood*0.6)||P.shoreAt(px,pz)<16||!free(px,pz))continue;
+      const y=P.heightAt(px,pz),dx=P.heightAt(px+0.5,pz)-P.heightAt(px-0.5,pz),dz=P.heightAt(px,pz+0.5)-P.heightAt(px,pz-0.5);if(Math.hypot(dx,dz)>1)continue;any++;
+      const kind=R(),n=2+(R()*4|0);
+      if(kind<0.68){const dry=R(),col=dry<0.35?[0.20,0.165,0.065]:tone(GREENS[R()*3|0],0.8+R()*0.6),h=0.16+R()*0.26;
+        for(let i=0;i<n;i++){const a=(R()-0.5)*0.9,b=(R()-0.5)*0.9;blades(k,R,px+a,y+a*dx+b*dz-0.02,pz+b,5+(R()*4|0),h*(0.7+R()*0.6),col)}}
+      else if(kind<0.80){const h=0.13+R()*0.12;leaves(k,R,px,y+h*0.7,pz,0.24,h*0.7,0.24,14,0.085,GREENS[R()*3|0]);if(R()<0.5)leaves(k,R,px,y+h*1.6,pz,0.2,0.05,0.2,5,0.045,BLOOMS[R()*4|0])}
+      else for(let i=0;i<n;i++){const s=0.05+R()*R()*0.24,a=(R()-0.5)*1.1,b=(R()-0.5)*1.1,g=y+a*dx+b*dz;k.mat(MAT.ROCK,{color:tone(COPE,0.62+R()*0.5),seed:R()});
+        k.sphere(px+a,g+s*0.12,pz+b,s,s*(0.45+R()*0.3),s*(0.7+R()*0.3),{seg:6,rings:4,noise:(u,v_,w)=>0.85+0.22*Math.sin(u*5+w*4+px)+0.1*Math.sin(v_*7+pz)});
+        if(i===0&&s>0.14)blades(k,R,px+a+s*0.7,g-0.02,pz+b,5,0.2,GREENS[1])}
+    }
+    if(any)yield}
 }

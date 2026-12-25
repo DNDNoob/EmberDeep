@@ -78,7 +78,9 @@ export function reserveCivic({free,roadNear,take,place,heightAt}){
     else o=fit([c.x,c.z]);
     if(!o)continue;
     const q=roadNear(o.x,o.z,160);if(c.toward)o.yaw=yawTo(o.x,o.z,c.toward.x,c.toward.z);
-    const y=take(o,26,c.id!=='cemetery');place('civic',{x:o.x,z:o.z},{site:c.id,y,yaw:o.yaw,w:o.w,d:o.d});
+    // its yard stands near the level of the street before it, not in a pit under it
+    let level;if(q&&!near){const h=heightAt(o.x,o.z),r=heightAt(q.x,q.z),g=Math.max(0,q.dist-q.hw-o.d/2)*.1+.4;level=Math.max(1.9,Math.min(r+g,Math.max(r-g,h)));if(Math.abs(level-h)<1.5)level=undefined}
+    const y=take(o,26,c.id!=='cemetery',level);place('civic',{x:o.x,z:o.z},{site:c.id,y,yaw:o.yaw,w:o.w,d:o.d});
     let lane=null;
     if(q&&q.dist-q.hw>o.d/2+1){const a=toW(o,0,-o.d/2),n=Math.max(2,Math.ceil(Math.hypot(q.x-a[0],q.z-a[1])/6));lane=Array.from({length:n+1},(_,i)=>[a[0]+(q.x-a[0])*i/n,a[1]+(q.z-a[1])*i/n])}
     made.push({site:c.id,x:o.x,z:o.z,y,yaw:o.yaw,w:o.w,d:o.d,lane});
