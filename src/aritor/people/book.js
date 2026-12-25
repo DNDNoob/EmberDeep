@@ -275,7 +275,7 @@ export const HAND_TIES=[
 // opening news: small, harmless, and nothing that gives a secret of the city away
 export const RUMORS=[
   {key:'ar-gladiator',who:['fan','borrick'],text:'There is a new gladiator at the Barbitseum and no two people agree about the footwork'},
-  {key:'ar-betrothal',who:['vessa','wenna'],text:'Talk is that the princess is to be betrothed, and nobody knows to whom'},
+  {key:'ar-betrothal',who:['vessa'],text:'Talk is that the princess is to be betrothed, and nobody knows to whom'},
   {key:'ar-tides',who:['harbormaster','ferryman'],text:'The tide marks on the harbor stones stand higher than they did last year'},
   {key:'ar-kalon',who:['scholar','priest'],text:'The scholars are grumbling that Kalon is rising a little late'},
   {key:'ar-ball',who:['mika','anso'],text:'The ball went over an awning again and landed in somebody\'s flour'},

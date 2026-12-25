@@ -211,14 +211,35 @@ or denied) says which part it is, and `regions` which places it names.
 
 ## Word of mouth (`word.js`, `../news-book.js`)
 
-Most news travels from mouth to mouth. `knows(market,day,person)` gives the stories of the day that person can tell, at most 2, from hashes of
-the thread, the person and the day, so a whole party gets the same answer. A source's word goes to its own first: a harbor pilot's to harbor
-folk, a caravan guard's to guards, carters and gate folk, a tavern regular's to tavern keepers, a street singer's to children and the Lower
-Quarter, the market crier's to keepers and stalls. Others have it now and then. Both chances grow with each day the thing has been about
-(`CHANCE`), and the shy and the tight-lipped tell less. They say it in the first person, a rumor with its source.
+Most news travels from mouth to mouth, and nobody knows a thing for no reason. Everything comes from hashes of the thread, the person and the
+day, so a whole party gets the same answer.
 
-Measured over the real city (6 salts, 60 days): of about 5 stories a day, 1 person gives 0.85, 3 people about 2 (1 or 2 most often), 10 about
-3.4, 20 about 4, and no story goes unknown.
+**First hand.** `reason(story,person)` says why somebody could know a story themselves, from the book's own facts; null means they cannot.
+
+| reason | who |
+|---|---|
+| `goods` | they deal in a good the matter clearly moves (`goodsMoved`: its supply and demand, what is made from what, and where goods come from; a move of `MOVED` or more) |
+| `work` | their work puts them by it: guards at a war, carters on the roads, priests and sercies at a sickness, the harbor master at the water, a few hand-written ones |
+| `place` | it happens where they are (`HERE`: a fever in the Lower Quarter, the canal lock at the harbor and shipyards), or is felt there first (the gate for roads, the harbor for water) |
+| `company` | they meet the source at work (`AMONG`): a harbor pilot's word goes to harbor folk, a caravan guard's to guards, carters and gate folk, a tavern regular's to tavern keepers, a street singer's to children and the Lower Quarter, the market crier's to those with a counter or stall on a market square |
+| `city` | a bit of city life that concerns their district, trade, kind or faction (the third field of each `CITY` row in `stories.js`) |
+
+Of those with a reason only some have it on a given day (`CHANCE`), more as the days pass; talkers and people with a good memory more, the shy,
+the tight-lipped and the forgetful less. At least one of them always has it.
+
+**By a tie.** From there a story passes along the book's ties, a round a day up to `ROUNDS`, by `shareChance` (`../../gossip.js`: tie strength,
+talk, tight, wits, charm), at most `MAX_HOPS` from somebody who had it first hand. What somebody holds is `{story, via, hops}`; `via` is who they
+had it from. A day's answer is worked out once and cached; `prepare(market,day)` does it in small steps on a new market day.
+
+**Saying it.** Each person tells at most 2 (`knows`), first hand before hearsay. First hand they say it by their reason ("I sell the stuff, so I
+know.", "It is on my own street."); by a tie they name who told them ("Hedda told me this.", "My mother Dorit ..." only where the tie's label says
+so), and a rumor still names its source. Children speak more simply. A story had by a tie makes that tie known to the player (`revealTie`), so the
+People tab's web grows.
+
+Measured over the real city (588 people, 6 salts, 60 days, about 5 stories a day): 3 people in a market square give 1.7 of the day's stories
+between them, 1 person 0.6, 10 picked at random 3.0, 20 picked at random 3.8, and no story goes unknown. Somebody with a reason has a given story
+about 33% of the time against 13% for anybody (a rumor 2 to 3 times as likely, a city bit nearly 6 times). Working a whole day out takes about
+1 ms (8 ms at most); in steps, no step is over 2 ms.
 
 A story reaches the player (only one not heard before):
 
@@ -230,8 +251,8 @@ A story reaches the player (only one not heard before):
 Nobody who thinks little of the player (disliked or worse, or refusing to talk) tells any. An unheard story is never given to the talk AI,
 which could not record what it said of it. The first three times ever, "(Added to your journal.)" follows the line.
 
-**The book** (save `'ariNews'`, `{v:1,stories,town,xpDay,xpGot,notes}`): one entry a thread with the latest part heard, who told it and up to 3
-others, the market days of first hearing and of the latest part, a word for a later part ("it has begun", "it is easing", "came to
+**The book** (save `'ariNews'`, `{v:1,stories,town,xpDay,xpGot,notes}`): one entry a thread with the latest part heard, who told it (and who they had
+it from) and up to 3 others, the market days of first hearing and of the latest part, a word for a later part ("it has begun", "it is easing", "came to
 nothing") only once it has been heard, and the forecast lines. A matter is current while the day's paper has the part that was heard; one that
 has run out, or has moved to a part nobody has told, is older news with no forecast. Lines are renewed on each new market day and rise in rank.
 40 stories and 30 pieces of town talk are kept. A city bit counts as new again after 5 days, anything else after 20 days out of the paper.

@@ -318,6 +318,9 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   ok(h.includes('<small>News. Read on the news board, market day 14.</small>')&&!h.includes('market crier'),'news: no source on news: '+h);
   ok(h.includes('Read on the news board, market day 14.')&&h.includes('It has begun, you heard on market day 14.')&&h.includes('Iron up in 3 to 6 days (40%)')&&h.split('In brackets: how likely it is.').length===2,'news: the later part and the forecast lines');
   ok(!h.includes('<i>')&&!h.includes('<a ferry>')&&h.includes('Pim, a dealer, market day 3.'),'news: escaped');
+  // had from somebody they know: that name is told too, and escaped; an entry from before has no such words
+  const had=html('news',J.journalData(get({ariNews:{v:1,stories:[e('1.e',{by:{...me,from:'Hedda <Cole>'},n:14,latest:14})]}})));
+  ok(had.includes('Told by Maren  Oakes, a tavern keeper by the harbor, who heard it from Hedda  Cole, market day 14.')&&!h.includes('who heard it'),'news: who the teller had it from: '+had);
   // no thread shows, and for a newcomer no forecast
   ok(!/1\.[abc]/.test(h.replace(/(Head|Text) 1\.[abc]/g,'')),'news: no thread shows');
   const newcomer=html('news',J.journalData(get({ariNews:{v:1,stories:[e('1.d',{lines:[]})]}})));

@@ -35,7 +35,7 @@ A new species: add its catalog model to `src/assets/`, a row to `nature-species.
 
 ## News
 
-What the player has heard of the city's doings (`news.js`, the save `ariNews`, `src/aritor/news-book.js`; see "Word of mouth" in `docs/aritor-trade.md`): current stories newest first, older ones, and the talk of the town exactly as told, each with who told it and the market day. Only what was heard is there. The bookmark shows once the city has been visited.
+What the player has heard of the city's doings (`news.js`, the save `ariNews`, `src/aritor/news-book.js`; see "Word of mouth" in `docs/aritor-trade.md`): current stories newest first, older ones, and the talk of the town exactly as told, each with who told it (and who they had it from, when they did) and the market day. Only what was heard is there. The bookmark shows once the city has been visited.
 
 ## Trade
 

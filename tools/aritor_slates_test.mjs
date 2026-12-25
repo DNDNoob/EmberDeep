@@ -393,7 +393,11 @@ function porters(n){
   assert.ok(V.book().notes===3);
   // the talk of the town goes in as told
   V.T.word.town('Pim told me: the ferry is late.','p1');assert.deepEqual(V.book().town,[{text:'Pim told me: the ferry is late.',name:'Ann p1',role:'a porter',n:V.T.number}]);
-  {const from=V.book().stories.filter(e=>e.by.from);assert.ok(from.length>0,'had from somebody they know');assert.match(from[0].by.from,/^Ann p\d+$/)}
+  // somebody who had it from a person they know: the book keeps that name
+  {const U=visit({book});U.settle(U.look(stall,'buy:0'));
+    let i=0,w=null;for(;i<60&&!(w?.via);i++)w=U.T.word.ask('p'+i);
+    assert.ok(w?.via,'somebody had it from somebody');U.T.word.told(w.story,'p'+(i-1),w.via);
+    assert.equal(U.book().stories.find(e=>e.t===w.story.thread).by.from,'Ann '+w.via)}
   console.log('  slate ok: silent until heard, then a forecast after '+asked+' stories');
 }
 
