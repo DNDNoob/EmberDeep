@@ -1191,7 +1191,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const q of streetBanks(P,{lines:[...roads,...rows,...crosses,...P.places.filter(q=>q.id==='quay'&&!q.pier&&!q.wall).flatMap(q=>[-8.5,-11.5].map(z=>({pts:[-.5,.5].map(t=>toWorld(q,t*q.w,z)),hw:0})))],heightAt,built:isBuilt,street:(x,z)=>!!(occAt(x,z)&(ROAD|STREET|PLAZA)),stream:(x,z)=>sd[clamp((z-Z0)/CELL|0,0,N-1)*N+clamp((x-X0)/CELL|0,0,N-1)]<14}))
       if(![-1,0,1].some(u=>[-1,0,1].some(v=>bins.has(Math.round(q.x/6+u)*65536+Math.round(q.z/6+v)))))P.walls.push(q)}
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
-  waysidePlan(P,{heightAt,shoreAt,coverAt:(x,z)=>[0,1,2,3].map(k=>bilinear(cover,x,z,4,k)/255),over,occupied:isBuilt});   // (wayside.js)
+  waysidePlan(P,{heightAt,shoreAt,coverAt:(x,z)=>[0,1,2,3].map(k=>bilinear(cover,x,z,4,k)/255),over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2))for(let k=0;k<TREE;k++)keep.push(T[i+k]);P.trees=Float32Array.from(keep);

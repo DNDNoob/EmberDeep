@@ -4,7 +4,7 @@
 import {mulberry32,valueNoise2} from '../lib/rng.js';
 import {TAU,clamp,smoothstep} from '../lib/math.js';
 
-export function waysidePlan(P,{heightAt,shoreAt,coverAt,over,occupied}){
+export function waysidePlan(P,{heightAt,shoreAt,coverAt,over,occupied,villa}){
   const R=mulberry32(((P.seed||7)*7919+31)>>>0),out=P.wayside=[],door=P.places.find(p=>p.id==='door'),pal=P.places.find(p=>p.id==='palace');if(!door||!pal)return out;
   const sL=Math.hypot(pal.x-door.x,pal.z-door.z),sx=(pal.x-door.x)/sL,sz=(pal.z-door.z)/sL,T=P.trees,near=[];
   for(let i=0;i<T.length;i+=6)if(Math.hypot(T[i]-door.x,T[i+2]-door.z)<360)near.push([T[i],T[i+2]]);
@@ -68,6 +68,25 @@ export function waysidePlan(P,{heightAt,shoreAt,coverAt,over,occupied}){
         // elsewhere the stream has made its own edge
         if(b.wet&&!cut&&R()<0.75){const list=[];for(let j=2+(R()*5|0);j--;){const r=0.12+R()*R()*0.6,o=(R()-0.35)*1.7,t=(R()-0.5)*5.4,u=b.x+b.nx*o-b.nz*t,v=b.z+b.nz*o+b.nx*t;list.push([u,Math.max(heightAt(u,v),b.y-0.3)+r*0.1,v,r])}put({kind:'stones',world:true,x:b.x,y:0,z:b.z,seed:R(),wet:0.05,list},46)}}}
     end()}
+  /* ---------- the lake before the villas ---------- */
+  const L=P.lots,seen=new Set(),g2=(x,z)=>{const e=5,a=shoreAt(x+e,z)-shoreAt(x-e,z),b=shoreAt(x,z+e)-shoreAt(x,z-e),l=Math.hypot(a,b)||1;return [a/l,b/l]},trees=new Set();for(let i=0;i<T.length;i+=6)trees.add(Math.round(T[i]/2)+','+Math.round(T[i+2]/2));
+  const tree=(x,z)=>{for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(trees.has(Math.round(x/2+u)+','+Math.round(z/2+v)))return true;return false};
+  const level=(x,z,q)=>{for(let i=0;i<4;i++){const [a,b]=g2(x,z),d=shoreAt(x,z)-q;x-=a*d;z-=b*d}return [x,z]};
+  const WID=5.8,LOTN=12;let since=9;
+  for(let i=0;i<L.length;i+=LOTN){const x=L[i],z=L[i+1],s0=shoreAt(x,z);if(s0<24||s0>62||Math.hypot(x-door.x,z-door.z)<420)continue;
+    if(!villa(x,z))continue;let [u,v]=level(x,z,21);
+    // along the shore both ways from before the house, a bay at a time
+    for(const e of [1,-1]){let a=u,b=v;for(let n=0;n<4;n++){const k=Math.round(a/4)+','+Math.round(b/4);let used=false;for(let p=-1;p<=1;p++)for(let q=-1;q<=1;q++)if(seen.has((Math.round(a/4)+p)+','+(Math.round(b/4)+q)))used=true;const [gx,gz]=g2(a,b),h=heightAt(a,b);
+        if(used){if(n)break}
+        else{if(Math.abs(shoreAt(a,b)-21)>2.5||h<1.6||h>2.7||occupied(a,b)||coverAt(a,b)[0]>0.35||tree(a,b)||Math.abs(heightAt(a+gz*2.6,b-gx*2.6)-heightAt(a-gz*2.6,b+gx*2.6))>0.3)break;
+          seen.add(k);since++;const yaw=Math.atan2(gx,gz),steps=since>4&&R()<0.5,y=h-0.02;if(steps)since=0;
+          put({kind:'gardenwall',x:a,y,z:b,yaw,seed:R(),w:WID,steps},46);
+          const c=Math.cos(yaw),t=Math.sin(yaw),solid=(lx,w)=>P.solids.push({x:a+lx*c,z:b-lx*t,yaw,w,d:0.6,top:y+1.1});if(steps){solid(-(WID/2+1.35)/2,WID/2-1.35);solid((WID/2+1.35)/2,WID/2-1.35)}else solid(0,WID);
+          const clear=(x,z)=>!tree(x,z)&&!occupied(x,z);
+          if(steps&&R()<0.42){const [px,pz]=level(a,b,5),[jx,jz]=g2(px,pz),l=17,y1=1.05,w=2.1,ya=Math.atan2(jx,jz);if(shoreAt(px-jx*16,pz-jz*16)<-6){put({kind:'jetty',x:px,y:y1,z:pz,yaw:ya,l,w,seed:R()},46);P.decks.push({x:px-jx*l/2,z:pz-jz*l/2,yaw:ya,w,d:l,y0:y1,y1,rail:false,kind:'jetty'})}}
+          else if(R()<0.2){const [px,pz]=level(a,b,12+R()*3),q=heightAt(px,pz);if(clear(px,pz)){put({kind:'awning',x:px,y:q-0.02,z:pz,yaw:yaw+(R()-0.5)*0.5,seed:R()},46);P.solids.push({x:px,z:pz,r:0.75,top:q+0.5})}}
+          else if(R()<0.13){const [px,pz]=level(a,b,8+R()*3),q=heightAt(px,pz);if(clear(px,pz)){put({kind:'skiff',x:px,y:q-0.03,z:pz,yaw:yaw+Math.PI/2+(R()-0.5)*1.2,seed:R()},46);P.solids.push({x:px,z:pz,r:0.9,top:q+0.6})}}}
+        const [px,pz]=g2(a,b);[a,b]=level(a+pz*WID*e,b-px*WID*e,21)}}}
   for(const c of out){let x=0,z=0;for(const p of c.parts){x+=p.x;z+=p.z}c.x=x/c.parts.length;c.z=z/c.parts.length;c.r=c.parts.reduce((m,p)=>Math.max(m,Math.hypot(p.x-c.x,p.z-c.z)+8),0)}
   return out;
 }

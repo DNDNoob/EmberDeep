@@ -160,13 +160,13 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // Sercie Tower, its crag and its bridge, each drawn as finely as one is near to it
   for(const p of places('sercie'))for(const [section,z,r,near] of [['rock',0,60,170],['bridge',-92,70,170],['halls',8,36,190],['tower',2,40,230]]){const [x,wz]=toWorld(p,0,z);
     family([p],1,function*(p,lod){const g=yield*LANDMARKS.sercie.steps({...p,lod,section});return yield*place(g,p)},{keep1:true,early:true,x,z:wz,r,...great,d0:Math.min(near,great.d0??near)})}
-  for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:220,d1:900});
+  for(const id of ['tega','oboras','gate','quad'])family(places(id),400,landmark,{d0:id==='gate'?140:220,d1:900,...(id==='gate'?{shadow:false,cast:true}:{})});
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
   // the crowns of the hills (assets/aritor-monuments.js)
   family(places('hillmark'),1,function*(p,lod){return yield*place(yield*monumentSteps({form:p.form,seed:3,lod}),p)},{d0:150,d1:900});
-  family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
+  family([...places('wall'),...places('walltower')],200,landmark,{d0:120,d1:800,shadow:false,cast:true});
   // the civic buildings (civic/): their outsides
   family((P.civic||[]).filter(b=>!b.def.at),1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
   // ---- the plaza and the square ----
