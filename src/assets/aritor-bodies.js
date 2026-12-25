@@ -109,7 +109,7 @@ function headRing(Rs,y,band=0.012){
   return z1<z0?{rx:0.03,rz:0.03,cz:-0.01}:{rx:x,rz:(z1-z0)/2,cz:(z0+z1)/2};
 }
 // a long skirt round the legs: it sits and strides with them
-function underRobe(q,rig,top,bottom,col,r0=[0.158,0.135],r1=[0.245,0.215]){
+function underRobe(q,rig,top,bottom,col,r0=[0.158,0.135],r1=[0.305,0.25]){
   const hip=rig.at.thigh_l.y,knee=rig.at.calf_l.y,rows=[];
   for(let j=0;j<=12;j++){const k=j/12,y=lerp(top,bottom,k),rx=lerp(r0[0],r1[0],k),rz=lerp(r0[1],r1[1],k);
     rows.push(Array.from({length:28},(_,i)=>{const a=i/28*TAU,fold=1+0.05*k*Math.sin(a*11),x=Math.sin(a)*rx*fold,z=Math.cos(a)*rz*fold-0.012;

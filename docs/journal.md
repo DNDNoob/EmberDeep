@@ -20,7 +20,7 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 
 A new section that isn't Ari's goes behind `data.scope` (`maze`, `market`, `places`) in the same way, and `tools/journal_test.mjs` checks both settings.
 
-The You page leaves room for the player's Ari identity: put it in `data.you.ari` and draw it where `you.js` says.
+The player's Ari identity (`data.you.ari`, read from `ariCrawler` in either setting, once made) is drawn on the You page by `identity` in `you.js`; with `ari` it sits under their Ari name, above what the city says of them.
 
 ## Nature
 

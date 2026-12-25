@@ -8,6 +8,7 @@ import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
 import {FXAAShader} from 'three/addons/shaders/FXAAShader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {makeSurfaces} from './textures.js';
+import {tolerantCompile} from './lib/compile-async.js';
 import {openRoom,newRoomCode,cleanCode} from './net.js';
 import {createVoice} from './voice.js';
 import {guidePath,guideBeacon,GUIDE_RANGE} from './guide.js';
@@ -153,6 +154,7 @@ try{
   renderer=new THREE.WebGLRenderer({canvas,antialias:Q===0&&!SAFE,alpha:false,stencil:false,powerPreference:WANT_GTX&&!SAFE?'high-performance':'default'});
   if(pixelRatio!==1)renderer.setDrawingBufferSize(width,height,pixelRatio);
 }catch(e){renderer=null}
+if(renderer)tolerantCompile(renderer); // compileAsync that survives a material disposed while it waits
 // Reading a shader's log forces the driver to finish compiling it right there, freezing the frame. Leave it to ?debug, so shaders
 // compile in parallel (renderer.compileAsync, behind the loading screens) instead of stalling the first frames of play.
 if(renderer)renderer.debug.checkShaderErrors=/[?&]debug\b/.test(location.search);

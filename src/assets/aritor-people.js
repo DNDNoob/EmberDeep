@@ -1,23 +1,34 @@
 // Who walks the streets of Aritor: the peoples of Ari, what they look like, and a person of any of them from a seed. Pure data, no three.js.
 //
 //   aritorLook(seed,{people,body,role}) -> a look: everything that tells one person from the next, the same at every distance
-//     {seed,people,body,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}      colors are [r,g,b], linear
+//     {seed,people,body,eyes,skin,hair,cloth,second,over,trouser,sash,face,smile,beard,extra,scale}  colors are [r,g,b], linear; eyes a hex color; ears and shaved only where they apply
 //   personRecipe(look) -> the recipe sharedPersonModel (shared-person.js) dresses the full model from
 //
 // The looks follow Andrew's book and notes. To change how a people looks, change its row here: nothing else holds a skin or a hair color.
 import {mulberry32} from '../lib/rng.js';
 
 const lin=h=>[16,8,0].map(s=>{const c=((h>>s)&255)/255;return c<=0.04045?c/12.92:((c+0.055)/1.055)**2.4});
-// skin: from, to. hair: colors with how common each is. face: which way the faces lean, on the axes of NPC_FACES. curls: how many have curly hair
+// name: how the people is called. skin: from, to. hair: colors with how common each is. eyes: the same for eyes. face: which way the faces
+// lean, on the axes of NPC_FACES. curls: how many have curly hair. ears: 'pointed' where they are. rare: {chance,skin}, one born unlike the rest.
+// The first seven are the street's crowd (MIX); the others are met as who a crawler may be (src/aritor/self/).
 export const PEOPLES={
-  koshan:{skin:[0xe2b592,0xbf8f69],hair:[[0x14100e,8],[0x241812,2]],face:{bones:0.4,nose:0.3},curls:0.05},                    // an Italian complexion (Andrew), "hair as black as night", high cheekbones, dark brown eyes
-  attarian:{skin:[0xd6a880,0xb07e58],hair:[[0x16110e,6],[0x2a1b13,3]],face:{bones:0.3,jaw:0.3},curls:0},                    // look much like Koshans
-  reshavi:{skin:[0x9a6846,0x4e3122],hair:[[0x0f0c0b,1]],face:{lips:0.5,nostrils:0.5},curls:1},                              // dark or dark tan, curly black hair
-  braskite:{skin:[0xeac6ab,0xd0a181],hair:[[0x3a2417,3],[0x5a4028,2],[0x7a5c3a,1]],face:{bones:-1.1,ears:1.1,heavy:0.3},curls:0.1},   // East European in look (Andrew); "low cheekbones, brown eyes, and large ears"
-  majan:{skin:[0xe6bd9e,0xd09d7a],hair:[[0x4a2413,3],[0x6a3a1c,2],[0x2a1a12,1]],face:{long:0.4},curls:0.4},                 // hunters and herdsmen of the mountains
-  spadillite:{skin:[0xe0b290,0xbd8a66],hair:[[0x1c130f,4],[0x3a2417,3],[0x5a3a20,1]],face:{nose:0.6,long:0.3},curls:0.3},   // Spanish in look, Andrew says
-  nandooran:{skin:[0xe4bf9c,0xcfa07a],hair:[[0x100d0c,1]],face:{nose:-0.9,bones:0.4,brow:-0.8,lips:0.2},curls:0},           // Chinese in look, Andrew says
-  nefar:{skin:[0xe8c6a2,0xc89c76],hair:[[0x0d0b0b,1]],face:{nose:-0.5,brow:-0.6,jaw:-0.4,heavy:-0.4},curls:0},                   // the Nefar traders: Japanese in feel
+  koshan:{name:'Koshan',skin:[0xe2b592,0xbf8f69],hair:[[0x14100e,8],[0x241812,2]],eyes:[[0x2e1a0e,1]],face:{bones:0.4,nose:0.3},curls:0.05},                    // an Italian complexion (Andrew), "hair as black as night", high cheekbones, dark brown eyes
+  attarian:{name:'Attarian',skin:[0xd6a880,0xb07e58],hair:[[0x16110e,6],[0x2a1b13,3]],eyes:[[0x2e1a0e,7],[0x685033,2]],face:{bones:0.3,jaw:0.3},curls:0},                    // look much like Koshans
+  reshavi:{name:'Reshavi',skin:[0x9a6846,0x4e3122],hair:[[0x0f0c0b,1]],eyes:[[0x22130a,1]],face:{lips:0.5,nostrils:0.5},curls:1},                              // dark or dark tan, curly black hair
+  braskite:{name:'Braskite',skin:[0xeac6ab,0xd0a181],hair:[[0x3a2417,3],[0x5a4028,2],[0x7a5c3a,1]],eyes:[[0x4a2814,3],[0x5a3a20,1]],face:{bones:-1.1,ears:1.1,heavy:0.3},curls:0.1},   // East European in look (Andrew); "low cheekbones, brown eyes, and large ears"
+  majan:{name:'Majan',skin:[0xe6bd9e,0xd09d7a],hair:[[0x4a2413,3],[0x6a3a1c,2],[0x2a1a12,1]],eyes:[[0x55663f,3],[0x6a7a44,1]],face:{long:0.4},curls:0.4},                 // hunters and herdsmen of the mountains; green eyes
+  spadillite:{name:'Spadillite',skin:[0xe0b290,0xbd8a66],hair:[[0x1c130f,4],[0x3a2417,3],[0x5a3a20,1]],eyes:[[0x4a2814,3],[0x685033,2],[0x55663f,1]],face:{nose:0.6,long:0.3},curls:0.3},   // Spanish in look, Andrew says
+  nandooran:{name:'Nandooran',skin:[0xe4bf9c,0xcfa07a],hair:[[0x100d0c,1]],eyes:[[0x22130a,1]],face:{nose:-0.9,bones:0.4,brow:-0.8,lips:0.2},curls:0},           // Chinese in look, Andrew says
+  // Tibetan and Incan together (Andrew). Their ruling caste is born with a mark; a player is never one of them, so nobody is marked
+  yorida:{name:'Yorida',skin:[0xc48d66,0x9a6644],hair:[[0x0f0c0b,7],[0x22150f,1]],eyes:[[0x2a170c,1]],face:{bones:0.8,nose:0.4,jaw:0.2},curls:0},
+  // the Land of Unending Springs: darker than most Koshans, and every hundredth child is born crimson
+  grooda:{name:'Grooda',skin:[0x8a5a3c,0x56362a],hair:[[0x0f0c0b,5],[0x2a1a12,1]],eyes:[[0x2e1a0e,4],[0x8a5a24,1]],face:{lips:0.4,nose:-0.2,jaw:-0.2},curls:0.7,rare:{chance:0.01,skin:[0xa8332c,0x7a1f22]}},
+  // pale, pointed ears, vivid hair and eyes; the eyes turn gold with age
+  geim:{name:'Geim',skin:[0xf2ded2,0xe4c6b4],hair:[[0xc8ced8,2],[0x2e6a8a,2],[0x6a3a8a,2],[0x8a1f3a,2],[0x1f6a4a,1],[0xd0a84a,1]],eyes:[[0x6a4ab0,2],[0x2a7ac0,2],[0x2a9a6a,2],[0x8a98a8,1]],
+    old:{eyes:0xc89a2a},face:{long:0.6,jaw:-0.5,bones:0.5,nose:-0.3},curls:0.15,ears:'pointed'},
+  nefarian:{name:'Nefarian',skin:[0xbc8560,0x8a5a3c],hair:[[0x100c0a,5],[0x22150f,2]],eyes:[[0x2a170c,1]],face:{heavy:0.4,nose:0.2,nostrils:0.5,lips:0.4,jaw:0.5},curls:0.35},   // Polynesian (Andrew); Nefar is islands, Sobel one of them
+  // Greek islanders, with some fair families
+  maradell:{name:'Maradell',skin:[0xe4b896,0xc08c66],hair:[[0x1c130f,4],[0x3a2417,3],[0xa8844a,2]],eyes:[[0x4a2814,3],[0x685033,2],[0x44667f,1],[0x55663f,1]],face:{nose:0.5,brow:0.3},curls:0.55},
 };
 // who is met: mostly native Koshans; of the others more among the merchants ("the easiest class for nonnatives to join"); captured people of every
 // nation among the labor slaves, whose hair is kept short by custom
@@ -46,7 +57,9 @@ export function aritorLook(seed,{people,body,role='town',old:aged,dull}={}){
   const face={};for(const q of ['heavy','bones','nose','nostrils','jaw','long','lips','brow','ears'])face[q]=Math.max(-1.6,Math.min(1.6,(P.face[q]||0)*0.8+g()*0.95));
   if(old)face.heavy=Math.min(1.6,face.heavy+0.3);
   const linen=shade(pick(LINEN)),dress=shade(pick(DRESS)),slave=role==='slave';
-  const look=outfit({seed:seed|0,people,body,role,skin:a.map((v,i)=>(v+(b[i]-v)*k)*wear),hair,cloth:B.sex==='f'?dress:linen,second:B.sex==='f'?shade(pick(body==='matron'?SHAWL:APRON)):linen,
+  const born=mulberry32((seed|0)*2246822519+3141),odd=born()<(P.rare?.chance||0),skin=odd?P.rare.skin.map(lin):[a,b];
+  let q=born()*P.eyes.reduce((t,e)=>t+e[1],0);const eyes=old&&P.old?.eyes||(P.eyes.find(e=>(q-=e[1])<0)||P.eyes[0])[0];
+  const look=outfit({seed:seed|0,people,body,role,eyes,...(P.ears?{ears:P.ears}:{}),skin:skin[0].map((v,i)=>(v+(skin[1][i]-v)*k)*wear),hair,cloth:B.sex==='f'?dress:linen,second:B.sex==='f'?shade(pick(body==='matron'?SHAWL:APRON)):linen,
     over:body==='merchant'?shade(pick(COAT)):pick(LEATHER).map(v=>v*(0.8+0.4*wear)),trouser:(q=>[q,q*0.97,q*0.92])(0.6+0.8*r()),sash:shade(pick(SASH)),
     face,smile:0.05+0.3*r()*r(),beard:B.sex==='m'&&(body==='merchant'?r()<0.8:r()<0.55)&&!slave,
     extra:body==='weaver'?r()<0.62:body==='matron'?r()<0.75:true,      // the apron, the shawl; the jerkin and the coat are always worn, because the belt is cut to lie over them
@@ -98,5 +111,5 @@ export function personRecipe(L){
     tint:{skin,handskin:skin,tunic:cloth,tail:cloth,linen2:cloth,gown:cloth,skirt:cloth,wool:cloth,apron:second,shawl:second,hair,cap:hair,twist:hair,beard,bcap:beard,
       trousers2:L.trouser,...(coat?{coat:over(L.over,PAINT.cloth),flaps:over(L.over,PAINT.cloth),sash:over(L.sash,PAINT.cloth)}:{jerkin:L.over,flaps:L.over})},
     hide:[...(L.beard?[]:['Beard','BeardCap','Mustache']),...(L.extra?[]:EXTRAS[L.body]),...PIECES.filter(p=>!(L.body==='royal'&&(p==='Cloak'||p==='Sword')||L.body==='guard'&&p==='Sword'||L.wear?.includes(p))),
-      ...(L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[])],face:L.face,shape:{smile:L.smile},scale:L.scale};
+      ...(L.shaved||L.wear?.includes('Hood')?['Hair','HairCap','Twists']:[])],...(L.ears?{ears:L.ears}:{}),face:L.face,shape:{smile:L.smile},scale:L.scale};
 }

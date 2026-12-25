@@ -8,6 +8,8 @@
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
 import {cityPeople} from './city-people.js';
 import {FACES_KEY} from './faces-data.js';
+import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
+import {cultureOf} from '../aritor/self/cultures.js';
 import {cityTrade} from './city-trade.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
@@ -145,6 +147,14 @@ function mobName(id){
   if(id==='groundskeeper')return 'Groundskeeper';
   return RESEARCH_MOBS.find(m=>hallArchiveId(m)===id)?.name||(own(ROOM_MOBS,id)?ROOM_MOBS[id].name:'');
 }
+// who the crawler is in Ari (src/aritor/self/), once made; it is the player's own book, so the secret is in it
+function readAri(read){
+  const s=cleanSelf(read(SELF_KEY));
+  if(!s)return null;
+  return {name:s.name,people:cultureOf(s.people).name,home:s.answers.home,history:s.history,
+    answers:QUESTIONS.filter(q=>q.key!=='home').map(q=>({label:q.label,text:s.answers[q.key]})),ties:s.ties,secret:s.secret};
+}
+
 // keys of a remembered archive, named; unknown ids are left out
 const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
 const creatures=value=>obj(value)?Object.keys(value).map(id=>({id,name:mobName(id)})).filter(m=>m.name):[];
@@ -160,16 +170,19 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const crawler=scope.market?safe(()=>readCrawler(read,market),null):null;
   const web=scope.market?safe(()=>readWeb(market,crawler),null):null;
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
-  const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16),read(FACES_KEY)),null);
+  const ari=safe(()=>readAri(read),null);
+  const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16),read(FACES_KEY)),null);
   const trade=safe(()=>cityTrade(read('aritorTrade')),null);
 
-  const who=safe(()=>({name:text(read('name'),16)||'Delver'}),{name:'Delver'});
+  // with the maze left out, the player goes by the name they have in Ari, once they have one
+  const who=safe(()=>({name:ari?.name||text(read('name'),16)||'Delver'}),{name:'Delver'});
   const you=!scope.maze?who:safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
     return {name:text(read('name'),16)||'Delver',level:levelFrom(read('up')),gems:num(read('wallet')),deepest:depth,
       best:num(best?.depth)?{depth:num(best.depth),score:num(best.score)}:null};
   },{name:'Delver',level:1,gems:0,deepest:0,best:null});
   you.crawler=safe(()=>sheet(crawler,market),null);
+  you.ari=ari;
   you.run=scope.maze&&obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
 
   const maze=(fn,or)=>scope.maze?safe(fn,or):or;
