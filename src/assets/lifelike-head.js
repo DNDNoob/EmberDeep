@@ -12,6 +12,7 @@ import * as THREE from 'three';
 import {mulberry32} from '../lib/rng.js';
 import {HASH21,VNOISE2} from '../lib/glsl.js';
 import {adaptPose} from '../lib/anim.js';
+import {smoothstep as smooth} from '../lib/math.js';
 import {defaultFace,FACE_SLIDERS,HAIR_STYLES,BEARDS,SKIN_TONES,HAIR_COLORS,EYE_COLORS} from '../player-face.js';
 
 const DIR='models/lifelike/';
@@ -90,7 +91,16 @@ function shaped(face){
   add('start'+face.start,1);
   for(const s of FACE_SLIDERS)if(s.shape)add(s.shape,s.key==='age'?years(face):face[s.key]*2-1);
   add('smile',.35);
+  if(face.ears)pointed(out);
   return out;
+}
+// Pointed ears: the upper rim of each ear is drawn up, out and back to a tip. Which points, and how far each goes, is read once off the base head.
+let tips=null;
+function pointed(out){
+  if(!tips){const {base}=parts;tips=[];for(let i=0;i<base.length;i+=3){const x=base[i],y=base[i+1],z=base[i+2],ax=Math.abs(x);
+    if(ax<.074||y<.262||y>.31||z<-.022||z>.045)continue;
+    const w=smooth(.074,.084,ax)*smooth(.262,.295,y)*Math.exp(-(((z-.006)/.013)**2));if(w>.01)tips.push([i,w,Math.sign(x)])}}
+  for(const [i,w,side] of tips){out[i]+=side*w*w*.006;out[i+1]+=w*w*.024;out[i+2]-=w*w*.009}
 }
 const scratch=new THREE.Vector3();
 function skinNormals(p){

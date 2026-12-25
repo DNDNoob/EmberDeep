@@ -1,6 +1,6 @@
 // Open talk with Aritor's named people (src/conversation.js): out loud through the player's microphone, and the small talk the talk button
 // goes on to. ./society.js runs it; personas are ./talk.js. No THREE and no page, so node can live it (tools/aritor_talk_test.mjs).
-//   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds}) ->
+//   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds}) ->
 //     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,words,me),update(dt,me,off),cancel(),memories(),busy,dispose()}
 //   exchange(opts) and onVoice(voice) are the room's (o.exchange, o.onVoice); without them talk is silent and uses each person's own lines.
 import {createExchange,newMemory,cleanMemory,noteTurn,greeting,suggest,planReplies,cleanName} from '../../conversation.js';
@@ -14,7 +14,7 @@ const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
 const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',quill:'f',vessa:'f',wenna:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
-export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',shut=()=>false,refusal,
+export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
   band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
@@ -32,7 +32,7 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     if(!s){const sex=has(TOLD,id)?TOLD[id]:drawn;voiced.set(id,s='aritor:'+(sex?sex+':':'')+id)}
     return s;
   };
-  const player=()=>({name:cleanName(name()),what:'a visitor from outside the city'});
+  const player=()=>({name:cleanName(name()),what:what()||'a visitor from outside the city'});
   const personOf=id=>({...people[id],id});
 
   function talk(){

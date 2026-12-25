@@ -4,6 +4,7 @@ import {reputationView} from './reputation.js';
 import {marketRepBook} from './market-reputation.js';
 import {PERSONAS} from './bazaar-rules.js';
 import {savedBook} from './aritor/people/book.js';
+import {cleanSelf,SELF_KEY} from './aritor/self/self.js';
 
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 
@@ -26,7 +27,8 @@ function city(load){
   const D=load('aritor',null);
   if(!obj(D)||D.v!==1||!obj(D.rep)||D.rep.v!==1)return null;
   const met=obj(D.gossip)&&obj(D.gossip.met)?D.gossip.met:{};
-  const name=String(load('name','')||'The Delver');   // the player's own name: the crawler lives in the market
+  // who they are in Ari once made, else the player's own name (the market's crawler is somebody else)
+  const name=cleanSelf(load(SELF_KEY,null))?.name||String(load('name','')||'The Delver');
   const view=reputationView(D.rep,savedBook(D.book),{met,name,place:'Aritor'});
   return view.people.length||view.deeds.length?{id:'aritor',name:'Aritor',view}:null;
 }

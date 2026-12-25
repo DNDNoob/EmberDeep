@@ -1,6 +1,7 @@
-// You: the player's standing from the saves, the run going on, and the crawler's sheet once one has been signed.
+// You: the player's standing from the saves, the run going on, who they are in Aritor once made, and the crawler's sheet once signed.
 import {head,sub,para,fact,esc,clock,day} from './blocks.js';
 import {fmtMod} from '../bazaar-rules.js';
+const sentence=s=>s?s[0].toUpperCase()+s.slice(1):'';
 
 export default {
   id:'you',name:'You',order:10,
@@ -13,6 +14,13 @@ export default {
     const r=you.run;
     if(r)out.push('<div class="j-inset">'+'<h4 class="j-sub">This run</h4>'+fact('Depth',r.depth)+(r.floor?fact('Floor',r.floor):'')+
       fact('Gems',r.gems)+fact('Shards',r.shards+' / 3')+fact('Time',clock(r.time))+'</div>');
+    const a=you.ari;
+    if(a){
+      out.push(head('In Aritor'),'<div class="j-facts">'+fact('Name',a.name)+fact('People',a.people)+fact('Home',sentence(a.home))+'</div>',para(a.history));
+      for(const q of a.answers)out.push('<p><em>'+esc(q.label)+'.</em> '+esc(sentence(q.text))+'</p>');
+      if(a.ties.length){out.push(sub('Ties'));for(const t of a.ties)out.push('<p class="j-entry"><b>'+esc(t.name)+'</b>, '+esc(t.who)+'. '+esc(t.note)+'</p>')}
+      out.push(sub('A secret'),para(a.secret));
+    }
     const c=you.crawler;
     if(!c)return out;
     out.push(head('Crawler'),'<div class="j-facts">'+fact('Name',c.name)+fact('Calling','Level '+c.level+' '+c.race+' '+c.job)+
