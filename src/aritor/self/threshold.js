@@ -26,7 +26,7 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
   let dirty=true,writing=null,stepped=false,left=false,hot=null,lastHud=null,was=true,paint=0,aimedDoor=false;
 
   // the face page is the mirror's own Lifelike tab, head and shoulders filling the tall glass
-  const faceTab=createFaceTab(place.stand,{x:0,y:MIRROR.y,z:place.glass.position.z-0.004,width:MIRROR.w,height:MIRROR.h},{renderer,picture:[512,1024],view:{fov:20,at:0.2},
+  const faceTab=createFaceTab(place.stand,{x:0,y:MIRROR.y,z:place.glass.position.z-0.004,width:MIRROR.w,height:MIRROR.h},{renderer,picture:[512,1024],view:{fov:17,at:0.237},
     getFace:()=>readFace(self.look.face),saveFace:f=>{self.look={...self.look,face:faceCode(f)};changed()},
     clothes:()=>DYES[self.look.cloth].color,jacket:{field:{key:'jacket',label:'',choices:[]},get:()=>0,set(){},worn:()=>false},
     title:'YOUR FACE',note:'This is the face you take into the city',
@@ -94,7 +94,7 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
     if(h===lastHud)return;lastHud=h;o.hud(h);
     const el=writing&&box();if(!el)return;
     el.value=writing.value||'';
-    el.addEventListener?.('keydown',e=>{if(e.key==='Enter'){e.preventDefault();send(true)}else if(e.key==='Escape'){e.preventDefault();send(false)}e.stopPropagation()});
+    el.addEventListener?.('keydown',e=>{if(e.key==='Enter'){e.preventDefault();send(true)}else if(e.key==='Escape'){e.preventDefault();send(false)}else if(e.key==='Tab')e.preventDefault();e.stopPropagation()});   // Tab would leave the box, and the next key would walk
     // pressing a button must not take the focus first: a phone would fold its keyboard away and move the button from under the finger
     for(const b of doc.querySelectorAll?.('#roomHud [data-say]')||[]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>send(b.dataset.say==='ok'))}
     el.focus?.();
@@ -138,6 +138,7 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
       // for the tests: a press on the slab's region of that id (or on the face page's control at that point)
       press(id){slab.draw(place.slab.canvas.getContext('2d'),null);const r=slab.regions.find(q=>q.id===id);if(!r)return false;press({id,act:r.act,px:r.x+r.w/2,py:r.y+r.h/2});return true},
       pressAt(x,y){return press(slab.hit(x,y))},
+      get hot(){return hot},
       paint(){dirty=true}},
     dispose(opts){slab.dispose();writing=null;faceTab.dispose();const release=place.dispose(opts);if(lastHud)o.hud('');return release}
   };

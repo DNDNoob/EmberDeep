@@ -4,7 +4,7 @@
 //   DYES, BODIES                 what the clothes page offers; cloth, second and over are indexes into DYES
 //   defaultLook(people,seed)     a believable starting look of that people, the same for the same seed
 //   cleanLook(v,people)          a safe look from anything a save holds
-//   lookOf(self)                 an aritorLook()-shaped object for personRecipe(), plus eyes (hex), ears ('pointed'|'') and shaved
+//   lookOf(self)                 an aritorLook()-shaped object for personRecipe(), plus eyes (hex), ears ('pointed'|''), mustache (no beard) and shaved
 import {PEOPLES,ARITOR_BODIES} from '../../assets/aritor-people.js';
 import {SKIN_TONES,HAIR_COLORS,EYE_COLORS,FACE_FIELDS,STOPS,randomFace,faceCode,readFace} from '../../player-face.js';
 import {mulberry32,hashStr} from '../../lib/rng.js';
@@ -44,10 +44,11 @@ export function defaultLook(people,seed=1){
   face.freckles=face.skin<4&&r()<.25?step(r()*.8):0;
   face.hairColor=nearest(HAIR_COLORS,weighted(P.hair,r));
   face.eyeColor=nearest(EYE_COLORS,weighted(P.eyes||DARK_EYES,r));
-  face.hair=r()<(P.curls||0)?5:man?[2,3,3,2,4,1][pick(6)]:[3,4,4,6,6,2][pick(6)];
+  // only styles the full-length figure can show too: the merchant's hair is curly, the carter's cropped, the women's long or put up
+  face.hair=r()<(P.curls||0)?5:man?[2,3,3,2,2,1][pick(6)]:[3,4,4,6,6,6][pick(6)];
   face.beard=man&&r()<.45?1+pick(3):0;
   face.ears=P.ears==='pointed'?1:0;
-  const body=man?(r()<.5?'carter':'merchant'):r()<.6?'weaver':'matron';
+  const body=man?(face.hair===5?'merchant':'carter'):r()<.6?'weaver':'matron';
   return {v:1,face:faceCode(face),body,cloth:pick(DYES.length),second:pick(DYES.length),over:pick(DYES.length),height:Math.round((.3+.4*r())*20)/20};
 }
 
@@ -63,12 +64,12 @@ export function lookOf(self){
   const seed=hashStr(people+L.body),dye=i=>lin(DYES[i].color),lean=v=>clamp((v-.5)*3,-1.5,1.5);
   const face={heavy:lean(f.build),bones:lean(f.cheekbones),nose:lean((f.noseWidth+f.noseBridge)/2),nostrils:lean(f.noseWidth),jaw:lean(f.jaw),long:lean(f.faceLength),
     lips:lean(f.lips),brow:lean(f.brow),ears:clamp((P.face?.ears||0)*.8,-1.6,1.6)};
-  // gray comes with the years, as it does on the street
-  const gray=clamp((f.age-.55)*2,0,.8),hair=lin(HAIR_COLORS[f.hairColor].color).map((v,i)=>v+([.42,.40,.38][i]-v)*gray);
+  // the hair color they chose, at any age: the lifelike head does not gray it either
+  const hair=lin(HAIR_COLORS[f.hairColor].color);
   // jerkins are leather, painted already: a dye only shades them
   const leather=L.body==='carter',over=leather?dye(L.over).map(v=>clamp(v*5,.12,1.6)):dye(L.over);
   return {seed,people,body:L.body,role:'town',skin:lin(SKIN_TONES[f.skin].color),hair,cloth:dye(L.cloth),second:L.body==='gown'?dye(L.cloth):dye(L.second),
     over:L.body==='gown'?dye(L.cloth):over,trouser:lin(0x4a3c30),sash:lin([0x9a3a22,0xb0802c,0x2c5a5a,0x7a2a3a,0xb89a5c][L.over%5]),face,smile:.1,
-    beard:B.sex==='m'&&f.beard>0,extra:true,scale:(B.sex==='m'?.955:1)*(.93+.14*L.height),wear:L.body==='robe'?['UnderRobe']:[],
+    beard:B.sex==='m'&&f.beard>1,mustache:f.beard===2,extra:true,scale:(B.sex==='m'?.955:1)*(.93+.14*L.height),wear:L.body==='robe'?['UnderRobe']:[],
     eyes:EYE_COLORS[f.eyeColor].color,ears:f.ears?'pointed':'',shaved:f.hair<2};
 }

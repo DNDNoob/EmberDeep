@@ -45,6 +45,7 @@ const iris=hex=>(q)=>{
 export function recipeOf(self){
   const L=lookOf(self),R=personRecipe(L);
   if(L.shaved)R.hide=[...R.hide,'Hair','HairCap','Twists'];
+  if(L.mustache)R.hide=[...R.hide,'Beard','BeardCap'];
   return {...R,ears:L.ears,finish:iris(L.eyes)};
 }
 // Throws one person away: their own materials and geometry. The body's file, shared with everybody built on it, stays.
@@ -104,7 +105,7 @@ export function createPlace(renderer){
   let person=null,shown='',spin=0,time=0,wait=0,dirty=true,was=false,gone=false;
   const used=new Set();
   function show(self){
-    const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.scale,L.eyes,L.ears,L.shaved,L.wear]);
+    const L=lookOf(self),k=JSON.stringify([L.body,L.skin,L.hair,L.cloth,L.second,L.over,L.face,L.beard,L.mustache,L.scale,L.eyes,L.ears,L.shaved,L.wear]);
     if(k===shown)return;shown=k;used.add('aritor-'+L.body);
     const next=sharedPersonModel(recipeOf(self));drop(person);person=next;turntable.add(person);dirty=true;
   }

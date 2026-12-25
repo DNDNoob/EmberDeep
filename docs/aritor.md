@@ -339,6 +339,9 @@ use it, or tap it. Walking back through the door leaves; the draft is saved as i
   lifelike head and shoulders fill the glass instead.
 - **The look** (`self/look.js`, pure): each people's row in `PEOPLES` makes a starting face, and `lookOf` turns that same face into the tint,
   hair and face morphs of the body, so both pictures are one person.
+  The figure has one head of hair each, so only shaved, stubble, mustache and beard follow the face there; a dealt look takes the figure
+  whose hair suits it (curls go with the merchant).
+- **In talk** the AI hears the crawler's name, people and work (`selfWhat`, "a Koshan dock hand"), never the secret (`people/chat.js`).
 - **What "Choose for me" keeps:** answers and a name the player wrote. A telling still under way is dropped if the draft changes under it.
 - **Loading:** `S.ready` resolves as soon as the threshold can be drawn, and the city builds behind it in small slices. "Step through" opens at
   once if the city is up; if not, the slab says it is still waking and it opens by itself. A made crawler, and a watcher, never see any of it.

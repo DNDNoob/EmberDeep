@@ -10,6 +10,7 @@
 //   fillIn(self,{ask,rng,timeout}) -> Promise<self>   never rejects; ask(q) is the /forge call and may be null, slow or nonsense
 //   ready(self)                                       it has all it needs to be made (all answers, a name and a history)
 //   selfLine(self,max)                                one line for the AI and for gossip; never the secret
+//   selfWhat(self,max)                                their people and work, "a Koshan dock hand", for the talk AI; '' for nobody
 //   cleanSelf(v,{made=true}) -> a safe copy of anything a save holds, or null (made:false takes a half-built draft too)
 // Besides the shared fields a self keeps `seed` (its own starting look) and `own` (the name was typed, so nothing replaces it).
 // Changing the people or an answer empties history, ties and secret until it is filled in again.
@@ -154,6 +155,13 @@ export function selfLine(self,max=240){
   const from=home?ready_('home')?' who grew up '+home:', who says of home "'+home+'"':'';
   const to=want?ready_('want')?', here '+want:', who says they want "'+want+'"':'';
   return [head+from+to,head+to,head+from,head].find(s=>s.length<=max)||head.slice(0,max);
+}
+
+// people and work for open talk (/talk clips it at 60): written work, or one too long, is only a visitor
+export function selfWhat(self,max=48){
+  const c=cultureOf(self?.people);if(!c)return '';
+  const head=article(c.name)+' '+c.name+' ',work=self.answers?.work,s=presetsFor(self,'work').includes(work)?head+work.replace(/^an? /,''):'';
+  return s&&s.length<=max?s:head+'visitor';
 }
 
 /* ---------- filling in ---------- */

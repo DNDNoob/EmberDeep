@@ -10,7 +10,7 @@ import {gossipWeb,cleanGossip} from '../../gossip.js';
 import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
 import {saveBook,nearestPerson} from './book.js';
 import * as lines from './lines.js';
-import {selfLine} from '../self/self.js';
+import {selfLine,selfWhat} from '../self/self.js';
 import {cultureOf,NEWS,NEWCOMER,treatBand} from '../self/cultures.js';
 import {createWatch} from './watch.js';
 import {createChat} from './chat.js';
@@ -252,7 +252,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const watch=createWatch({P,life,rng,say:tell,shout:()=>snd('aritorShout'),nameOf:id=>people[id]?.name,caught});
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
-  const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name,shut,seconds,knownOf,meet,persist,
+  const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
     refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id)});
 
   /* ---------- what a press would do ---------- */

@@ -72,6 +72,19 @@ assert.ok(!through);press('through');assert.equal(through,self);assert.ok(self.m
   b.written('family','a mother who mends nets and will not sit down');b.written('name','Perrin Sallow');
   for(let i=0;i<20;i++){b.go(0);b.draw(ctx);b.use({id:'choose',act:b.regions.find(q=>q.id==='choose').act});await settle();
     assert.equal(s.answers.family,'a mother who mends nets and will not sit down');assert.equal(s.name,'Perrin Sallow');assert.ok(s.history)}}
+// every control of every page is where aim or a finger finds it: on the slab, big enough, none lying over another. (The face page's own
+// controls are the mirror's, tried in the browser below.)
+{const s=newSelf(mulberry32(21)),b=createSlab({self:s,rng:mulberry32(22),ask:()=>new Promise(()=>{})});
+  const check=what=>{b.draw(ctx);assert.ok(b.regions.length,what);
+    for(const r of b.regions){const h=b.hit(r.x+r.w/2,r.y+r.h/2);assert.equal(h?.id,r.id,what+': '+r.id+' is covered');assert.ok(r.x>=0&&r.y>=0&&r.x+r.w<=500&&r.y+r.h<=660&&r.w>=40&&r.h>=30,what+': '+r.id);
+      for(const q of b.regions)assert.ok(q===r||q.x>=r.x+r.w||r.x>=q.x+q.w||q.y>=r.y+r.h||r.y>=q.y+q.h,what+': '+r.id+' over '+q.id)}
+    return b.regions.map(r=>r.id)};
+  for(const n of [0,1,3,4]){b.go(n);check('page '+(n+1))}
+  b.go(2);assert.ok(['c0','c1','c2','c3','c4','back','next'].every(id=>check('the face page').includes(id)));
+  b.go(4);b.written('name','Perrin Sallow');assert.ok(check('before the telling').includes('tell'));
+  b.go(4);b.draw(ctx);const r=b.regions.find(q=>q.id==='tell');b.use({id:'tell',act:r.act});assert.ok(b.busy);check('while the water thinks');b.cancel();
+  s.history='A short past.';s.ties=[{name:'Old Pim',who:'a tanner',note:'Buys hides.'}];s.secret='A thing.';
+  assert.ok(['name','tell','through'].every(id=>check('after the telling').includes(id)))}
 console.log('  slab: every control by press; refusals; with and without the AI; late tellings dropped');
 if(process.argv.includes('--node'))process.exit(0);
 
@@ -90,7 +103,8 @@ async function open(context){
   await pg.route('**/emberdeep/forge',r=>helper?r.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},body:JSON.stringify(fake)}):r.abort());
   await pg.addInitScript(()=>{window.__norender=true;localStorage.setItem('emberdeep.quality','"low"');
     window.requestAnimationFrame=fn=>{window.nextFrame=fn};
-    window.tick=(n=1,draw=false,dt=32)=>{window.__norender=!draw;for(let i=0;i<n;i++)window.nextFrame?.(window.testClock=(window.testClock??performance.now())+dt);window.__norender=true};
+    window.tick=(n=1,draw=false,dt=32)=>{window.__norender=!draw;for(let i=0;i<n;i++)window.nextFrame?.(window.testClock=Math.max((window.testClock??0)+dt,performance.now()));window.__norender=true};
+    // (never behind the real clock: the game times a loading screen by it, and a lagging frame clock holds it up longer at every visit)
     setInterval(()=>{if(window.nextFrame&&!window.hold)window.tick()},60);
     const C=HTMLCanvasElement.prototype,get=C.getContext;C.getContext=function(t,a){const g=get.call(this,t,a);if(g&&/webgl/.test(t)&&!g.__counted){g.__counted=1;const live=window.__gl={};
       for(const n of ['Buffer','Texture','Program','Framebuffer']){const set=new Set(),mk=g['create'+n].bind(g),rm=g['delete'+n].bind(g);live[n]=0;g['create'+n]=()=>{const o=mk();set.add(o);live[n]=set.size;return o};g['delete'+n]=o=>{set.delete(o);live[n]=set.size;rm(o)}}}return g}});
@@ -144,6 +158,39 @@ await pg.waitForSelector('#bzSay');await pg.fill('#bzSay','behind a smithy that 
 assert.match(await value(pg,(S,G)=>G.self.answers.home),/never let the house cool/);
 await act(pg,'a:want');await pg.waitForSelector('#bzSay');await pg.fill('#bzSay','to be crowned king');await pg.press('#bzSay','Enter');await pg.evaluate(()=>window.tick(2));
 assert.ok(!/king/.test(await value(pg,(S,G)=>G.self.answers.want)));
+// keys typed into the box stay in the box: nobody walks, nothing is used, no menu opens
+await act(pg,'a:family');await pg.waitForSelector('#bzSay');await pg.evaluate(()=>window.tick(30));
+const held=()=>pg.evaluate(()=>{const G=window.__game.ROOMS.state().threshold;return JSON.stringify([G.walker.b.x.toFixed(3),G.walker.b.z.toFixed(3),G.slab.page,!!G.writing,window.__game.state,
+  [...document.querySelectorAll('body > *')].filter(e=>e.id!=='roomHud'&&!e.hidden&&getComputedStyle(e).display!=='none').map(e=>e.id).join()])});
+const still=await held();
+for(const k of ['KeyW','KeyA','KeyS','KeyD','KeyE','KeyI','KeyQ','KeyM','Space','Tab','ArrowUp']){await pg.keyboard.down(k);await pg.evaluate(()=>window.tick(8));await pg.keyboard.up(k)}
+assert.equal(await held(),still,'a key typed in the box reached the game');
+await pg.fill('#bzSay','');await pg.press('#bzSay','Escape');await pg.evaluate(()=>window.tick(2));
+assert.ok(await value(pg,(S,G)=>!G.writing));
+// every control on every page can be reached by looking at it: stand before the slab and aim at each in turn
+const aimAll=page=>T(pg,(S,G,page)=>{
+  const face=G.test.place.slab.face,W=face.geometry.parameters.width,H=face.geometry.parameters.height,at=new Map();
+  G.test.paint();window.tick(1);
+  if(page===2){
+    for(let py=4;py<660;py+=6)for(let px=4;px<500;px+=6){const h=G.slab.hit(px,py);if(!h)continue;const k=[h.id,h.field?.key,h.direction,h.page].join(':');
+      const q=at.get(k)||at.set(k,{x:0,y:0,n:0}).get(k);q.x+=px;q.y+=py;q.n++}
+  }else for(const r of G.slab.regions)at.set(r.id,{x:r.x+r.w/2,y:r.y+r.h/2,n:1});
+  const missed=[];
+  for(const [k,q] of at){
+    const x=q.x/q.n,y=q.y/q.n;face.updateWorldMatrix(true,false);
+    const p=face.localToWorld(face.position.clone().set((x/500-.5)*W,(.5-y/660)*H,0));
+    Object.assign(G.walker.b,{x:-0.72,z:-0.5,vx:0,vz:0});const dx=p.x+0.72,dz=p.z+0.5;
+    S.yaw=Math.atan2(dx,-dz);S.pitch=Math.atan2(p.y-1.6,Math.hypot(dx,dz));window.tick(1);
+    const h=G.test.hot,got=h?(page===2?[h.id,h.field?.key,h.direction,h.page].join(':'):h.id):'nothing';
+    if(got!==k||!G.aimed())missed.push(k+' -> '+got);
+  }
+  return {count:at.size,missed};
+},page);
+for(const n of [0,1,3,4]){await act(pg,'c'+n);const r=await aimAll(n);assert.ok(r.count>=7,'page '+(n+1)+': '+r.count);assert.deepEqual(r.missed,[],'page '+(n+1))}
+await act(pg,'c2');
+for(let p=0;p<4;p++){const r=await aimAll(2);assert.ok(r.count>=12,'face page '+(p+1)+': '+r.count);assert.deepEqual(r.missed,[],'face page '+(p+1));await T(pg,(S,G)=>G.test.pressAt(453,66+449+29));await pg.evaluate(()=>window.tick(2))}
+console.log('  every control on every page is reached by aim');
+await act(pg,'c1');
 await stand(pg,-0.72,-0.3,0.0);await T(pg,(S,G)=>G.test.paint());await picture(pg,'03-story');
 // the face: the mirror's own sliders
 await act(pg,'c2');const face=await value(pg,(S,G)=>G.self.look.face);
@@ -195,10 +242,11 @@ assert.ok(await pg.evaluate(()=>!window.__game.ROOMS.state().threshold),'no buil
 await pg.waitForFunction(()=>window.__game.ROOMS.state()?.world&&window.__game.ROOMS.state().t>0.3,null,{polling:500,timeout:900000});
 assert.equal(await pg.evaluate(()=>window.__game.ROOMS.state().self.name),'Tavo Merrin');
 console.log('  after a reload: straight to the beach');
-// (the threshold leaves no more on the graphics card than a visit that never saw it)
+// (what a threshold leaves beyond a visit that never saw it is made once and kept for next time: the lifelike head's files and the light the
+// faces reflect. So it is printed, and what is held to is that visit after visit comes to no more than the first.)
 await pg.evaluate(()=>window.__game.roomLeave());const direct=await settledGl(pg);
 console.log('  gl objects after a visit straight to the beach:',JSON.stringify(direct));
-for(const k of ['Texture','Framebuffer'])assert.ok(after[k]<=direct[k]+6,`${k} come back after the threshold (${direct[k]} straight in, ${after[k]} through it)`);
+for(const k of ['Texture','Framebuffer'])assert.ok(b[k]<=after[k]+4,`${k} do not pile up (${after[k]} after the first visit, ${b[k]} after the third)`);
 await pg.close();
 
 /* ---------- the twelve default peoples, full length ---------- */
@@ -206,6 +254,8 @@ if(shots){
   const c2=await br.newContext({viewport:{width:600,height:900},deviceScaleFactor:1});pg=await open(c2);
   await pg.evaluate(()=>localStorage.removeItem('emberdeep.ariCrawler'));
   await enter(pg);const tiles=[];
+  // the person alone: no dark of the arrival still lifting, and no words from the floor behind
+  await pg.addStyleTag({content:'#fade,#toast,#achToast,#earLine,#roomHud{display:none!important}'});
   for(const c of CULTURES){
     await act(pg,'p:'+c.id);
     await pg.waitForFunction(()=>window.__game.ROOMS.state().threshold.test.place.person?.userData.shared?.(),null,{polling:300,timeout:300000});
@@ -215,7 +265,7 @@ if(shots){
   }
   const sheet=await c2.newPage({viewport:{width:1500,height:1400},deviceScaleFactor:1});
   await sheet.setContent('<body style="margin:0;background:#120e1a;display:grid;grid-template-columns:repeat(6,250px);gap:0;color:#f2e8d5;font:700 22px monospace;text-align:center">'+
-    CULTURES.map((c,i)=>'<figure style="margin:0"><div style="width:250px;height:560px;overflow:hidden;position:relative"><img src="data:image/png;base64,'+tiles[i]+'" style="position:absolute;width:600px;left:-175px;top:-170px"></div><figcaption style="padding:6px 0 14px">'+c.name+'</figcaption></figure>').join('')+'</body>');
+    CULTURES.map((c,i)=>'<figure style="margin:0"><div style="width:250px;height:560px;overflow:hidden;position:relative"><img src="data:image/png;base64,'+tiles[i]+'" style="position:absolute;width:600px;left:-175px;top:-135px"></div><figcaption style="padding:6px 0 14px">'+c.name+'</figcaption></figure>').join('')+'</body>');
   await sheet.screenshot({path:join(shots,'01-twelve-peoples.jpg'),type:'jpeg',quality:92,fullPage:true});
 }
 assert.deepEqual(errs.filter(e=>!/GL Driver|favicon|net::|Failed to load|URL scheme "file"/.test(e)),[]);
