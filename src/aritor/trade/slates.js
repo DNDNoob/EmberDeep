@@ -141,6 +141,8 @@ function chalk(g,text,x,y,size,color=CHALK,{align='left',max}={}){
   g.font=`700 ${size}px ${FONT}`;g.textAlign=align;g.textBaseline='middle';g.fillStyle=color;
   g.fillText(text,x,y,max);g.globalAlpha=0.35;g.fillText(text,x+0.9,y+0.6,max);g.globalAlpha=1;
 }
+// where the lines at the foot of a slate go, [height, type size] a line, for one, two or three of them: the longest of each fits the face
+const NOTE=[[[443,22]],[[427,22],[459,23]],[[418,21],[441,21],[465,22]]];
 const rule=(g,x,y,w,a=0.35)=>{g.fillStyle=`rgba(240,238,226,${a})`;g.fillRect(x,y,w,2);g.fillStyle=`rgba(240,238,226,${a*0.4})`;g.fillRect(x+6,y+2,w*0.6,1)};
 // an arrow drawn as a shape: one head for a move, two for a big one, a bar for none (so color is never the only sign)
 function arrow(g,x,y,t,s=1){
@@ -149,7 +151,7 @@ function arrow(g,x,y,t,s=1){
   const d=t>0?-1:1,head=cy=>{g.beginPath();g.moveTo(x,cy+d*8*s);g.lineTo(x+10*s,cy-d*3*s);g.lineTo(x-10*s,cy-d*3*s);g.closePath();g.fill()};
   if(Math.abs(t)>1){head(y+d*4*s);head(y-d*7*s)}else{head(y+d*3*s);g.fillRect(x-3*s,d<0?y-1*s:y-10*s,6*s,11*s)}
 }
-// view: {title, rows:[{name,trend?,word?,buy,sell,have}], note:[up to two lines], setil (words), gems, coins:[words of the two changes], refused,
+// view: {title, rows:[{name,trend?,word?,buy,sell,have}], note:[up to three lines], setil (words), gems, coins:[words of the two changes], refused,
 //   hot (a cell id)}. What a row or the note holds is what the reader's merchant rank shows (views.js): nothing is drawn for what is not there
 export function drawSlate(g,view){
   const {w,h}=PX;ground(g,w,h,view.title.length+view.rows.length);
@@ -171,8 +173,9 @@ export function drawSlate(g,view){
   chalk(g,'Purse: '+view.setil,12,332,23,CHALK,{max:330});chalk(g,'Gems: '+view.gems,w-12,332,23,CHALK,{align:'right',max:150});
   for(const c of cells)if(c.row===undefined){const ink=view.refused?null:box(c);chalk(g,view.coins[c.id==='buyCoins'?0:1],c.x+c.w/2,c.y+c.h/2+1,23,ink||CHALK,{align:'center',max:c.w-14})}
   rule(g,8,402,w-16,0.55);
-  const note=view.note||[];
-  note.slice(0,2).forEach((t,i)=>chalk(g,t,w/2,note.length>1?427+i*32:443,i||note.length<2?25:22,i?HOT:CHALK,{align:'center',max:w-24}));
+  // what the thing is comes first; what is coming (the last line, when there is more than one) is in the other chalk
+  const note=(view.note||[]).slice(0,NOTE.length);
+  note.forEach((t,i)=>{const [y,size]=NOTE[note.length-1][i];chalk(g,t,w/2,y,size,i&&i===note.length-1?HOT:CHALK,{align:'center',max:w-24})});
   if(view.refused){g.save();g.fillStyle='rgba(20,24,26,0.6)';g.fillRect(0,46,w,h-46);g.translate(w/2,214);g.rotate(-0.12);
     g.strokeStyle=UP;g.lineWidth=5;g.strokeRect(-200,-48,400,96);chalk(g,'Not to you.',0,4,62,CHALK,{align:'center',max:370});g.restore()}
 }

@@ -52,18 +52,20 @@ export function priceView({market,paper,day,rank,title}){
   return {date:title,up:m.up.map(row),down:m.down.map(row),news:paper.filter(s=>s.kind==='news'&&s.event).map(s=>s.text)};
 }
 
-// the two lines at the foot of a slate. good: the one being looked at, or null
+// the lines at the foot of a slate, three at most. good: the one being looked at, or null
 export function slateNote({market,day,rank,number,good=null,district,ready=true}){
   if(rank<1)return ['Fresh chalk for market day '+number+'.'];
   if(!good)return [rank<2?'An arrow shows which way a price has gone.':'Look at a price to weigh it up.'];
   const name=cap(short(good));
-  if(rank<2){const t=market.trend(good,day);return [name+': '+(t>0?'has been rising.':t<0?'has been falling.':'holding steady.')]}
-  const word=dearness(market,day,good,district),first=name+(word==='usual'?' is at its usual price.':' is '+word+' just now.');
+  if(rank<2){const t=market.trend(good,day);return [name+': '+(t>0?'rising lately.':t<0?'falling lately.':'holding steady.')]}
+  // (no verb: a name may be of one thing or of many)
+  const word=dearness(market,day,good,district),first=name+(word==='usual'?': at the usual price.':': '+word+' just now.');
   if(rank<3)return [first];
   const e=ready?forecastGood(market,day,good):null;
   const second=!ready?'Still weighing the talk...':!e?'No word of a change.':
-    rank===3?odds(e.chance,3)+'% to go '+way(e)+', '+e.days[0]+' to '+e.days[1]+' days.':odds(e.chance,4)+'% to go '+percent(e)+' '+inDays(e.mid)+'.';
-  return [rank>=5?first+' Sells best '+bestSale(market,day,good)+'.':first,second];
+    rank===3?odds(e.chance,3)+'% chance: '+way(e)+' in '+e.days[0]+' to '+e.days[1]+' days.':
+    odds(e.chance,4)+'% chance: '+way(e)+' '+Math.abs(e.size)+'% in about '+(e.mid===1?'1 day.':e.mid+' days.');
+  return rank>=5?[first,'Sells best '+bestSale(market,day,good)+'.',second]:[first,second];
 }
 export function slateRows({market,account,day,rank,trade,district}){
   return goodsFor(trade).map(id=>{

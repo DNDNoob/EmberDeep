@@ -1,9 +1,9 @@
 // The market at work in a visit (docs/aritor-trade.md): the market day, what the slates and boards say to this player's merchant rank, a press
 // on a slate, what it teaches, and news for the gossip. The rules are market.js, stories.js, forecast.js and account.js, the words are
 // views.js, what is drawn and aimed at is slates.js. No page but the canvases, so node can trade headless.
-//   createTrade({P,life,saved,save,salt,base,sky,skills,say,snd,purse,takeGems,giveGems,standing,willTrade,learn,materials,scene,document}) ->
+//   createTrade({P,life,saved,save,salt,base,sky,clock,skills,say,snd,purse,takeGems,giveGems,standing,willTrade,learn,materials,scene,document}) ->
 //     {update(dt,me,ctx),setWorld(salt,base),aimed,used,salt,day,base,number,account,skills,market,slates,dispose}
-//   salt,base: a party's market, if one is already there. sky: the sky's day on entry, if known
+//   salt,base: a party's market, if one is already there. sky: the sky's day on entry, if known. clock: the city's saved day (../clock.js)
 //   me: {x,y,z,yaw,pitch,press,crouch}   ctx: {day (the sky's),hour,watching,busy (the press is wanted by something else),aloft}
 //   standing() -> the price factor, willTrade() -> will anybody deal with them, learn(news,at) -> into the city's gossip
 import {createMarket} from './market.js';
@@ -19,6 +19,7 @@ import {newsView,priceView,slateNote,slateRows,short} from './views.js';
 import {EVENTS,eventDef} from './world-events.js';
 import {createSkills,SKILLS} from '../skills.js';
 import {skyState} from '../hours.js';
+import {createClock} from '../clock.js';
 import {GEM_SETIL,GEM_BACK} from '../config.js';
 
 export const SAVE_KEY='aritorTrade';
@@ -30,17 +31,18 @@ const EYE=1.6,SEEN=4,READ_NEWS=5,SLICE=1.5;
 const WHY={poor:'You have not enough coin.',full:'Your pack is full.',none:'You have none of that to sell.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.'};
 const CHANGE_WHY={poor:{buyCoins:'You have no gem to change.',buyGem:'You have not enough coin for a gem.'},shut:{buyGem:'Nobody will part with another gem this visit.'},full:{buyCoins:'Your purse will hold no more.'}};
 
-export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,sky=null,skills=createSkills(),say=()=>{},snd=()=>{},purse=()=>0,
+export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,sky=null,clock=createClock(),skills=createSkills(),say=()=>{},snd=()=>{},purse=()=>0,
   takeGems=()=>false,giveGems=()=>{},standing=()=>1,willTrade=()=>true,learn=()=>{},materials,scene,document}){
   const account=createAccount({saved,market:null,day:null,standing,willTrade,purse,takeGems,giveGems});
   // one lasting market a player: the salt fixed at the first visit (an older save: its count of visits), and days that only go forward
   const own=account.world,ownSalt=own?own.salt:account.visits%1e6;
   let seed=validSalt(salt)?salt:ownSalt,shared=validDay(base)?base:null,market=createMarket({salt:seed});account.setMarket(market);
-  // the only place that decides the market day, from the sky's: a saved clock for the city would replace this
+  // the only place that decides the market day, from the sky's: a running clock for the city would replace this
   let offset=null,skyNow=null;
   function marketDay(skyDay){
     skyNow=skyDay;
-    if(offset===null)offset=shared!==null?shared-FIRST_SKY_DAY:Math.max(own?own.day+1:0,skyDay)-skyDay;
+    // a party's day, or the day after the last one: the city's saved day, or the account's where that is missing or behind
+    if(offset===null)offset=shared!==null?shared-FIRST_SKY_DAY:Math.max(Math.floor(Math.max(clock.loadDay()??-1,own?.day??-1))+1,skyDay)-skyDay;
     return skyDay+offset;
   }
   const slates=createSlates({P,materials,scene,document});
@@ -73,6 +75,8 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     number=Math.max(1,d-account.world.first+1);title='Market day '+number;
     fresh=boards=news=true;seen.clear();
     const {spoiled}=account.setDay(d);
+    // the city's day goes with it, never behind the account's own (a party's day may be an earlier one)
+    clock.saveDay(account.world.day);
     paper=stories(market,d);
     // the forecast tables: today's first, then all the rest, a little each frame
     const today=needed(market,d);known=today.every(ready);

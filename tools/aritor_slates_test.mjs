@@ -37,6 +37,7 @@ const {createSkills}=await import('../src/aritor/skills.js');
 const {GEM_SETIL,GEM_BACK}=await import('../src/aritor/config.js');
 const {SLATE,PRICE_BOARD,SHIP_BOARD}=await import('../src/assets/aritor-trade.js');
 const {skyState}=await import('../src/aritor/hours.js');
+const {createClock}=await import('../src/aritor/clock.js');
 const {HOURS}=await import('../src/aritor/events/kit.js');
 const room=(await import('../src/door-rooms/aritor.js')).default;
 
@@ -190,9 +191,9 @@ const ctx2d=()=>new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k i
 const doc={createElement:()=>({width:0,height:0,getContext:ctx2d})};
 const materials=()=>({solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})});
 const D=skyState(0),D0=Math.floor(D.t);
-function visit({saved=null,gems=5,salt=3,skills,standing=()=>1,willTrade=()=>true,learn=()=>{}}={}){
+function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=()=>true,learn=()=>{}}={}){
   const V={gems,says:[],sounds:[],saves:[],learned:[],scene:new THREE.Scene()};
-  V.T=createTrade({P,saved,salt,skills,save:v=>V.saves.push(JSON.stringify(v)),say:t=>V.says.push(t),snd:n=>V.sounds.push(n),purse:()=>V.gems,
+  V.T=createTrade({P,saved,salt,clock,skills,save:v=>V.saves.push(JSON.stringify(v)),say:t=>V.says.push(t),snd:n=>V.sounds.push(n),purse:()=>V.gems,
     takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,learn:(n,at)=>{V.learned.push(n);learn(n,at)},materials:materials(),scene:V.scene,document:doc});
   V.ctx={day:D0,title:D.title,hour:HOURS.sunset};
   V.step=(me,n=1)=>{for(let i=0;i<n;i++)V.T.update(DT,{...me,press:i?false:me.press},V.ctx)};
@@ -277,6 +278,46 @@ console.log('  night, days, watching and party ok');
   assert.equal(z.T.account.visits,9);
 }
 console.log('  lasting market ok');
+
+/* ---- the city's saved day ('ariDay'): it only goes forward, and the market starts the day after it ---- */
+{
+  // a player's own saves, as the room hands them over; a spectator's save writes nothing (room.js)
+  const store=(day,writes=[])=>{const kept=day===undefined?{}:{ariDay:day};
+    return {kept,writes,clock:createClock({load:(k,d)=>k in kept?kept[k]:d,save:(k,v)=>{writes.push(v);kept[k]=v}})}};
+  for(const bad of [undefined,null,'9',-1,NaN,Infinity,1e9,{},[3],true])assert.equal(store(bad).clock.loadDay(),null,String(bad));
+  const s=store(12.5);assert.equal(s.clock.loadDay(),12.5);
+  for(const t of [3,12.5,NaN,-4,'20',Infinity])s.clock.saveDay(t);assert.deepEqual(s.writes,[],'never a smaller one, nor nonsense');
+  s.clock.saveDay(13);assert.equal(s.kept.ariDay,13);const junk=store('x');junk.clock.saveDay(4);assert.equal(junk.kept.ariDay,4,'junk is written over');
+  assert.equal(createClock().loadDay(),null);createClock().saveDay(3);
+
+  const enter=(o)=>{const V=visit({salt:null,...o});V.settle(V.look(stall,'buy:0'));return V};
+  const save=(world,lots=[])=>({v:1,setil:5,lots,world});
+  // the saved day wins over the account's when it is later, and its fraction is dropped
+  const a=store(D0+9.7),A=enter({clock:a.clock,saved:save({salt:3,day:D0+2,first:D0},[['sword',1,1]])});
+  assert.equal(A.T.day,D0+10);assert.equal(a.kept.ariDay,D0+10);assert.equal(A.data().world.day,D0+10);
+  assert.equal(A.data().lots[0][2],9,'the pack ages from the day it was last aged to, once');
+  const A2=enter({clock:a.clock,saved:A.data()});assert.equal(A2.T.day,D0+11);assert.equal(A2.data().lots[0][2],10);
+  // missing, broken or behind: the account's day stands in, and the clock catches up
+  for(const bad of [undefined,'soon',D0-50]){
+    const b=store(bad),B=enter({clock:b.clock,saved:save({salt:3,day:D0+4,first:D0})});
+    assert.equal(B.T.day,D0+5,String(bad));assert.equal(b.kept.ariDay,D0+5);
+  }
+  // never before the sky's day; a new player starts on it, and it is saved
+  const c=store(3),C=enter({clock:c.clock});assert.equal(C.T.day,D0);assert.equal(c.kept.ariDay,D0);
+  // the dial's days are saved as they come
+  C.ctx={...C.ctx,day:D0+7};C.settle(C.look(stall,'buy:0'));assert.equal(c.kept.ariDay,D0+7);
+  // a party on an earlier day: its day holds for the visit, and neither save goes back
+  const p=store(D0+30),Q=visit({salt:3,clock:p.clock,saved:save({salt:3,day:D0+30,first:D0},[['sword',1,1]])});
+  Q.T.setWorld(41,D0+4);Q.settle(Q.look(stall,'buy:0'));
+  assert.equal(Q.T.day,D0+4);assert.equal(p.kept.ariDay,D0+30);assert.equal(Q.data().world.day,D0+30);assert.equal(Q.data().lots[0][2],1);
+  const Q2=enter({clock:p.clock,saved:Q.data()});assert.equal(Q2.T.day,D0+31);assert.equal(Q2.data().lots[0][2],2);
+  // and one whose clock was lost does not save the party's earlier day over their own
+  const l=store(),L=visit({salt:3,clock:l.clock,saved:save({salt:3,day:D0+30,first:D0})});L.T.setWorld(41,D0+4);L.settle(L.look(stall,'buy:0'));
+  assert.equal(l.kept.ariDay,D0+30);
+  // watching saves nothing
+  const w=store(),W=visit({salt:null,clock:w.clock});W.ctx={...W.ctx,watching:true};W.settle(W.look(stall,'buy:0'));assert.deepEqual(w.writes,[]);
+}
+console.log('  city day ok');
 
 /* ---- reading the news board ---- */
 {

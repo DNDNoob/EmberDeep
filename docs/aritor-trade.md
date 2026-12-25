@@ -21,7 +21,7 @@ Nothing raises a price directly.
 | `trade.js` | Puts it together for the room: the market day, a press on a slate, reading the news, gossip |
 | `titles.js` | What the slates and the journal call a trade and a district. Pure |
 
-Outside the folder: `src/aritor/skills.js` (Ari's skills), the slate and board models (`src/assets/aritor-trade.js`), where the boards stand (`town.js`, `P.priceBoards` and `P.shipBoards`) and the
+Outside the folder: `src/aritor/skills.js` (Ari's skills), `src/aritor/clock.js` (the city's saved day), the slate and board models (`src/assets/aritor-trade.js`), where the boards stand (`town.js`, `P.priceBoards` and `P.shipBoards`) and the
 journal's tab (`src/journal/trade.js`, `city-trade.js`).
 
 ## The market (`market.js`)
@@ -140,15 +140,17 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
 - **Standing:** a keeper who will not talk to you will not trade. Reputation sets your price (`priceFactor`).
 - **Gossip:** news, rumors (the false ones too) and shortages go to keepers near you (`society.hear`), one key a thing.
 - **One market, and the day goes on:** each player has one lasting market, `world:{salt,day,first}` in `'aritorTrade'`: the salt fixed at the
-  first visit (an older save: its count of visits), the last market day seen and the first one. A new visit starts the day after; inside a
-  visit the dial moves it on. The market day is the sky's day plus an offset set on entry, decided in one function (`marketDay` in
-  `trade.js`), so that a saved clock for the city can replace it. It only goes forward. The sky still opens on the same date every visit, so
-  the boards and the journal print no calendar date, only "Market day N", counted from the player's first. Seasons in prices follow the
-  market day.
+  first visit (an older save: its count of visits), the last market day the pack was aged to and the first one. The city's own day is saved
+  apart, `'ariDay'` (`../clock.js`): one decimal number on the scale of `skyState(...).t`, never written smaller than it stands. A new visit
+  starts the day after it (`floor + 1`, never before the sky's day), and each new market day is saved with it; inside a visit the dial moves
+  it on. Where `'ariDay'` is missing, broken or behind `world.day`, `world.day` stands in, so the market never goes back and no day ages a
+  pack twice. The market day is the sky's day plus an offset set on entry, decided in one function (`marketDay` in `trade.js`), so that a
+  running clock for the city can replace it. The sky still opens on the same date every visit, so the boards and the journal print no
+  calendar date, only "Market day N", counted from the player's first. Seasons in prices follow the market day. Spectators save neither.
 - **Parties:** the first one's salt and day hold for all (message `kind:'market'` `{salt,day}`, `room.shared.market` and `marketDay`).
   `day` is the market day as it stood on the sky's first day, so it stays right however far the dial has been turned. An older client sends
-  the salt alone. N in "Market day N" counts from each player's own first day. Purse, goods and skills are each player's own, and each
-  client draws its own boards by its own rank. Spectators have no market.
+  the salt alone. N in "Market day N" counts from each player's own first day. Purse, goods, skills and saved days are each player's own (a
+  party on an earlier day turns nobody's back), and each client draws its own boards by its own rank. Spectators have no market.
 - **Journal:** the Trade tab shows the merchant rank, progress and what the next rank shows, the last paper read, the purse, what you carry
   and how long it keeps, and the prices you have seen, by trade, with where and when. A price counts as seen when you look at its slate, or
   face it from within 4 m. "Where goods come from" lists each place the news has spoken of: its land, what it sends, and from rank 1 how it
@@ -156,7 +158,7 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
 
 ## Merchant skill (`../skills.js`, `account.js`)
 
-Skill XP by skill, a rank from it on the desert market's curve (`xpForRank`: 50, 150, 300, 500, 750), five ranks at most. Saved as
+Skill XP by skill, a rank from it on the desert market's curve (`rankXp` in `src/lib/math.js`: 50, 150, 300, 500, 750), five ranks at most. Saved as
 `'ariSkills'` `{v:1,xp:{merchant:n}}`. A head start is a floor under the XP (`headStart` in `room.js`, empty for now).
 
 | Teaches (`XP` in `account.js`) | XP |
@@ -176,8 +178,8 @@ the test reaches rank 1 after 2 good sales, 2 after about 10, 3 after about 35, 
 | 0 Newcomer | name, buy, sell, have | the stories | 8 plain prices |
 | 1 Peddler | arrows | | rising and falling, and the sure news |
 | 2 Trader | dear, cheap or usual | what each story will move, and which way | |
-| 3 Merchant | the chance and a range of days for the good looked at | the same | |
-| 4 Master merchant | chance to 5%, one day, how much | the same | |
+| 3 Merchant | for the good looked at: "70% chance: up in 3 to 6 days." | the same | |
+| 4 Master merchant | "75% chance: up 40% in about 5 days." | the same | |
 | 5 Guild master | where that good sells best today | how far to trust each source | |
 
 Below rank 5 the news board ends with "A practiced merchant would see more here." A view that may not show a thing does not hold it.

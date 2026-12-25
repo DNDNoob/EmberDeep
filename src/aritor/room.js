@@ -19,6 +19,7 @@ import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createClock} from './clock.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {skyState} from './hours.js';
@@ -115,6 +116,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     const skills=createSkills({saved:o.load?.(SKILLS_KEY,null),save:v=>{if(!A.watching)o.save?.(SKILLS_KEY,v)},head:headStart(o)});
     return createTrade({P,life:C.life,saved:o.load?.(TRADE_KEY,null),save:v=>{if(!A.watching)o.save?.(TRADE_KEY,v)},salt:sharedSalt,base:sharedBase,
       sky:Math.floor(skyState(S.step).t),skills,
+      clock:createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}}),
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),
       standing:()=>society.factor,willTrade:()=>society.trades(),learn:(n,at)=>society.hear(n,at),materials:C.materials,scene:C.W.scene});
   }

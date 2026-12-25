@@ -221,13 +221,22 @@ clean(HINT,'hint');
   assert.ok(lines(4).every(l=>/ [+-]\d+%: \d?[05]%, in \d+ days?$/.test(l)),lines(4));
   assert.ok(!v[4].news.stories.some(s=>/seldom|mostly|half/.test(s.source)));
   assert.ok(v[5].news.stories.filter(s=>s.mark==='rumor').every(s=>/, (seldom wrong|mostly right|right half the time|mostly wrong)$/.test(s.source)));
-  assert.match(v[3].note[1],/%|No word of a change/);assert.equal(v[2].note.length,1);assert.match(v[5].note[0],/Sells best /);
+  assert.match(v[3].note[1],/%|No word of a change/);assert.equal(v[2].note.length,1);assert.match(v[5].note[1],/^Sells best .+\.$/);assert.equal(v[5].note.length,3);assert.equal(v[4].note.length,2);
   for(const r of [0,1,2,3,4])assert.equal(v[r].news.hint,HINT);assert.equal(v[5].news.hint,'');
   for(const r of [0,1,2,3,4,5]){
     for(const s of v[r].news.stories)for(const l of s.lines)clean(l,'story line',60);
     for(const good of [null,...ids])for(const l of slateNote({market,day,rank:r,number:3,good,district:'harbor'}))clean(l,'note',80);
   }
   assert.deepEqual(storyLines([],5),[]);
+  // the forecast on a slate, as a sentence, for every good over many days
+  let said=[0,0];
+  for(let d=day;d<day+200;d+=7)for(const good of ids)for(const rank of [3,4,5]){
+    const line=slateNote({market,day:d,rank,number:1,good,district:'market'}).at(-1);
+    if(line==='No word of a change.')continue;
+    assert.match(line,rank===3?/^\d?0% chance: (up|down) in \d+ to \d+ days\.$/:/^\d?[05]% chance: (up|down) \d+% in about (1 day|([2-9]|\d\d) days)\.$/,'rank '+rank);
+    said[rank===3?0:1]++;
+  }
+  assert.ok(said[0]>20&&said[1]>40,said.join());
   if(tables)console.log(JSON.stringify(v[4],null,1));
 }
 console.log('aritor merchant: ok');

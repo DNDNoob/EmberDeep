@@ -1,8 +1,8 @@
 // Ari's skills (docs/aritor-trade.md "Merchant skill", "How to add a skill"): what a visitor has learned to see. Skill XP by skill, a rank from
-// it on the market's curve, and the save. Pure.
+// it on the curve the desert market's skills use too, and the save. Pure.
 //   createSkills({saved,save,head}) -> {rank(id), xp(id), toNext(id), earn(id,n) -> the new rank when it went up, else 0, data()}
 //   head: ranks of a head start ({merchant:1}): a floor under the xp, never added twice
-import {xpForRank} from '../market-skills.js';
+import {rankXp} from '../lib/math.js';
 
 export const MAX_RANK=5,SAVE_KEY='ariSkills';
 // ranks[n]: the title at rank n. shows[n]: what that rank lets you see, after "You can now see" and "Next you will see"
@@ -18,8 +18,8 @@ export const SKILLS={
 };
 const MOST_XP=1e7;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
-export const rankForXp=xp=>{let r=0;while(r<MAX_RANK&&xp>=xpForRank(r+1))r++;return r};
-export const xpAt=rank=>xpForRank(Math.max(0,Math.min(MAX_RANK,Math.floor(rank)||0)));
+export const rankForXp=xp=>{let r=0;while(r<MAX_RANK&&xp>=rankXp(r+1))r++;return r};
+export const xpAt=rank=>rankXp(Math.max(0,Math.min(MAX_RANK,Math.floor(rank)||0)));
 
 // a saved set is untrusted: whatever is not a skill with a sensible number is dropped
 export function cleanSkills(saved){
