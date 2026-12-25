@@ -211,8 +211,10 @@ function steepBanks(j0,j1,height,shore,inCity,occ,palace){
 // the small ups and downs of yards, greens and lanes
 function unevenGround(j0,j1,noise,height,shore,road,sd,inCity,flat){
   for(let j=j0;j<j1;j++){const z=Z0+(j+.5)*CELL;
-    for(let i=0,k=j*N;i<N;i++,k++){if(!inCity[k]||shore[k]<30||sd[k]<12||road[2*k]>40||flat[k]||height[k]<2)continue;
-      const x=X0+(i+.5)*CELL;height[k]=Math.max(1.6,height[k]+((noise(x,z,27,71)-.5)*.8+(noise(x,z,11,72)-.5)*.3)*smoothstep(30,70,shore[k])*(1-road[2*k]/40))}}
+    let i0=0,i1=N-1;while(i0<N&&!inCity[j*N+i0])i0++;while(i1>i0&&!inCity[j*N+i1])i1--;if(i0===N)continue;
+    noise.row(ROW_A,z,27,71,i0,i1);noise.row(ROW_B,z,11,72,i0,i1);
+    for(let i=i0,k=j*N+i0;i<=i1;i++,k++){if(!inCity[k]||shore[k]<30||sd[k]<12||road[2*k]>40||flat[k]||height[k]<2)continue;
+      height[k]=Math.max(1.6,height[k]+((ROW_A[i]-.5)*.8+(ROW_B[i]-.5)*.3)*smoothstep(30,70,shore[k])*(1-road[2*k]/40))}}
 }
 
 // valueNoise2(x/s,z/s,base+k), remembering for each k the four corners of the lattice square it last stood in: along a row nearly every
@@ -668,8 +670,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- lots along every frontage --- */
   const HB=32,HW=512,hash=new Array(HW*HW),lots=[],roofRoom=5.5;
   const hkey=(i,j)=>((i+256)&511)*HW+((j+256)&511),none=[];
-  const free=b=>{const r=Math.hypot(b.hw,b.hd);
-    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const L=hash[hkey(i,j)]||none;for(let n=0,m=L.length;n<m;n++)if(boxesOverlap(b,L[n],.02))return false}return true};
+  let last={x:1e9,z:1e9,hw:0,hd:0,c:1,s:0};   // (what stood in the way of the one before most often stands in the way again)
+  const free=b=>{if(boxesOverlap(b,last,.02))return false;const r=Math.sqrt(b.hw*b.hw+b.hd*b.hd);
+    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const L=hash[hkey(i,j)]||none;for(let n=0,m=L.length;n<m;n++)if(boxesOverlap(b,L[n],.02)){last=L[n];return false}}return true};
   const claim=b=>{const r=Math.hypot(b.hw,b.hd);
     for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const k=hkey(i,j);(hash[k]??=[]).push(b)}};
   const clear=(x,z,w,d,c,s,mask,inner=0)=>{
@@ -841,8 +844,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(let i=0;i<lots.length;i++){const l=lots[i];for(let m=rectCells(OM,OC,{x:l[0],z:l[1],yaw:l[5]},l[3],l[4],.6);m--;)built[HIT[m]]=1;if((i&2047)===2047)await tick(.85)}
   const palC=Math.cos(pal.yaw),palS=Math.sin(pal.yaw);
   const coverRow=(j,shore,occ,built,hoodOf,hoods,inCity,cover,road,height,dCliff,dQuay,noise)=>{
-    const z=Z0+(j+.5)*CELL;
-    for(let i=0;i<N;i++){
+    const z=Z0+(j+.5)*CELL;let i0=0,i1=N-1;while(i0<N&&shore[j*N+i0]<=0)i0++;if(i0===N)return;while(shore[j*N+i1]<=0)i1--;
+    noise.row(ROW_A,z,23,21,i0,i1);
+    for(let i=i0;i<=i1;i++){
       const k=j*N+i,s=shore[k];if(s<=0)continue;
       const o=(2*j)*OM+2*i,a=occ[o],b=occ[o+1],c=occ[o+OM],d=occ[o+OM+1],any=a|b|c|d,x=X0+(i+.5)*CELL;
       const hard=ROAD|STREET|PLAZA,paved=(a&hard?1:0)+(b&hard?1:0)+(c&hard?1:0)+(d&hard?1:0),plaza=(a&PLAZA?1:0)+(b&PLAZA?1:0)+(c&PLAZA?1:0)+(d&PLAZA?1:0);
@@ -851,7 +855,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       let pave=paved*64,green=0,wood=0,rock=0;
       if(T&&!(any&WET)){
         // yards: earth and cobbles in the tight quarters, grass in the airy ones
-        if(!paved&&!under)green=noise(x,z,23,21)<T.garden?255:0;
+        if(!paved&&!under)green=ROW_A[i]<T.garden?255:0;
         if(!green)pave=Math.max(pave,under?170:Math.round(T.garden>.6?60:150));
       }
       if(!inCity[k]&&s>24){
@@ -1202,7 +1206,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const q of streetBanks(P,{lines:[...roads,...rows,...crosses,...P.places.filter(q=>q.id==='quay'&&!q.pier&&!q.wall).flatMap(q=>[-8.5,-11.5].map(z=>({pts:[-.5,.5].map(t=>toWorld(q,t*q.w,z)),hw:0})))],heightAt,built:isBuilt,street:(x,z)=>!!(occAt(x,z)&(ROAD|STREET|PLAZA)),stream:(x,z)=>sd[clamp((z-Z0)/CELL|0,0,N-1)*N+clamp((x-X0)/CELL|0,0,N-1)]<14}))
       if(![-1,0,1].some(u=>[-1,0,1].some(v=>bins.has(Math.round(q.x/6+u)*65536+Math.round(q.z/6+v)))))P.walls.push(q)}
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
-  waysidePlan(P,{heightAt,shoreAt,coverAt:(x,z)=>[0,1,2,3].map(k=>bilinear(cover,x,z,4,k)/255),over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
+  waysidePlan(P,{heightAt,shoreAt,paveAt:(x,z)=>bilinear(cover,x,z,4,0)/255,over,occupied:isBuilt,villa:(x,z)=>kindAt(x,z)==='villa'});   // (wayside.js)
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2))for(let k=0;k<TREE;k++)keep.push(T[i+k]);for(const p of sites)for(const [x,z,s] of CIVIC.find(c=>c.id===p.site)?.trees||[]){const [u,v]=toWorld(p,x,z);keep.push(u,p.y,v,s,TREE_KINDS.indexOf('cypress'),hash2(u*8|0,v*8|0,seed))}P.trees=Float32Array.from(keep);

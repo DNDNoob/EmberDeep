@@ -127,7 +127,7 @@ function bankLeftovers(height,shore,pad,occ,street,stream,held,keep){
 export function lotPads({work,lots,height,shore,heightAt,occ,under,HIT,street,stream,held,keep}){
   const pad=work[0].fill(1e9),most=work[1].fill(0);
   // the pad is no higher than a few steps over the street at the door, so the hill is cut away behind rather than the door hoisted
-  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},front=a=>heightAt(...toW(o,a*l[3],-l[4]/2-1.3)),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
+  for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]},fc=Math.cos(l[5]),fs=Math.sin(l[5]),fz=-l[4]/2-1.3,front=a=>heightAt(l[0]+a*l[3]*fc+fz*fs,l[1]-a*l[3]*fs+fz*fc),y=Math.min(l[2],Math.min(front(-.36),front(0),front(.36))+.45);
     for(let m=under(o,l[3],l[4],4);m--;){const k=HIT[m];if(y<pad[k])pad[k]=y;if(y>most[k])most[k]=y}}
   for(let k=0;k<N*N;k++){
     if(pad[k]>=height[k]||shore[k]<=0||stream[k]<14||held[k])continue;

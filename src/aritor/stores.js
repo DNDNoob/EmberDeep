@@ -71,16 +71,21 @@ export function storePlan(s){
   const clearway=(a,b,c,d)=>keep.push(rect(Math.min(a,c),Math.min(b,d),Math.max(a,c),Math.max(b,d)));
   const spot=(act,x,z,yaw=0,y=0,who,carry)=>spots.push({act,x,z,yaw,y,who,carry});
   // k at (x,z), L long and D deep, its face turned to local -z by yaw; refused when it would stand in a way or in something else
-  const put=(k,x,z,L,D,o={})=>{const q=Math.abs(Math.sin(o.yaw||0))>0.7,w=q?D:L,d=q?L:D,it={k,x,z,w,d,L,D,yaw:0,solid:true,arr,...o},r=rect(x-w/2,z-d/2,x+w/2,z+d/2);
-    if(it.solid){if(!o.anyway&&(keep.some(o=>hit(o,r,0.01))||items.some(o=>o.solid&&!o.out&&o.x-o.w/2<r.x1-0.01&&o.x+o.w/2>r.x0+0.01&&o.z-o.d/2<r.z1-0.01&&o.z+o.d/2>r.z0+0.01)||!rooms.some(o=>r.x0>=o.x0-0.01&&r.x1<=o.x1+0.01&&r.z0>=o.z0-0.01&&r.z1<=o.z1+0.01)))return null}
+  // (most tries are refused, so nothing is made for them)
+  const R_=rect(0,0,0,0),taken=r=>{for(const o of keep)if(hit(o,r,0.01))return true;
+    for(const o of items)if(o.solid&&!o.out&&o.x-o.w/2<r.x1-0.01&&o.x+o.w/2>r.x0+0.01&&o.z-o.d/2<r.z1-0.01&&o.z+o.d/2>r.z0+0.01)return true;
+    for(const o of rooms)if(r.x0>=o.x0-0.01&&r.x1<=o.x1+0.01&&r.z0>=o.z0-0.01&&r.z1<=o.z1+0.01)return false;return true};
+  const put=(k,x,z,L,D,o={})=>{const q=Math.abs(Math.sin(o.yaw||0))>0.7,w=q?D:L,d=q?L:D;
+    if((o.solid??true)&&!o.anyway){R_.x0=x-w/2;R_.z0=z-d/2;R_.x1=x+w/2;R_.z1=z+d/2;if(taken(R_))return null}
+    const it={k,x,z,w,d,L,D,yaw:0,solid:true,arr,...o};
     items.push(it);return it};
   // against wall 'w','e','n'(front),'s'(back) of a room: the free stretch nearest `at` (0..1 along it), L long at most and `min` at least
   const wall=(k,r,side,D,L,min=L,o={})=>{
     const along=side==='w'||side==='e',a=along?r.z0:r.x0,b=along?r.z1:r.x1,c=side==='w'?r.x0+D/2:side==='e'?r.x1-D/2:side==='n'?r.z0+D/2:r.z1-D/2;
-    const yaw=side==='w'?-Math.PI/2:side==='e'?Math.PI/2:side==='n'?Math.PI:0;
+    const yaw=side==='w'?-Math.PI/2:side==='e'?Math.PI/2:side==='n'?Math.PI:0,o_={...o,yaw,side};
     for(let len=L;len>=min-1e-6;len-=0.3){const at=o.at??0.5,want=a+0.06+len/2+(b-a-0.12-len)*at,n=Math.ceil((b-a-len)/0.2);if(b-a-0.12<len)continue;
       for(let i=0;i<=2*n+1;i++){const q=want+(i&1?-1:1)*Math.ceil(i/2)*0.2;if(q-len/2<a+0.05||q+len/2>b-0.05)continue;
-        const it=put(k,along?c:q,along?q:c,len,D,{...o,yaw,side});if(it)return it}}
+        const it=put(k,along?c:q,along?q:c,len,D,o_);if(it)return it}}
     return null};
   // out on the floor of a room, near (x,z); shifts a little if something is there
   const floor=(k,x,z,L,D,o={})=>{for(const [dx,dz] of [[0,0],[0.3,0],[-0.3,0],[0,0.3],[0,-0.3],[0.6,0],[-0.6,0],[0,0.6],[0,-0.6],[0.9,0.3],[-0.9,-0.3]]){const it=put(k,x+dx,z+dz,L,D,o);if(it)return it}return null};
