@@ -21,19 +21,28 @@ export function createRoomLight({P,materials,life,homes}){
       open:[[h.doorX,p.z0,(homes.doors.get(h.i)?.a??0)>0.25?h.open/2:0.001,0,h.oh],...p.windows.map(w=>[w.x,p.z0,w.half,w.y0,w.y1])],
       foot:p.solids.filter(r=>r.top>0).map(r=>[r.x,r.z,r.w/2,r.d/2])};
   };
+  // a civic building (civic/layout.js), one entry a floor level
+  const civic=([b,y])=>{
+    const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
+    for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz])}
+    return {x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms,H:3.6,open,
+      foot:b.items.filter(q=>q.h&&!q.out&&q.k!=='bars'&&q.k!=='partition'&&Math.abs(q.y-y)<0.1).map(q=>[q.x,q.z,q.w/2,q.d/2])};
+  };
   const set=(name,i,a,b,c,d)=>U[name].value[i].set(a,b,c,d);
   const look=eye=>{
     const L=[];
     for(const e of homes?.made.values()||[])if(e.mesh.visible)L.push([Math.hypot(e.h.x-eye.x,e.h.z-eye.z)-(P.homeIn===e.h?100:0),e.h,home]);
     for(const s of P.stores||[]){if(Math.abs(s.x-eye.x)>40||Math.abs(s.z-eye.z)>40)continue;const d=Math.hypot(s.x-eye.x,s.z-eye.z)-Math.max(s.w,s.d)/2;if(d<24)L.push([d-(P.storeAt?.(eye.x,eye.z)===s?100:0),s,store])}
+    for(const b of P.civic||[]){const d=Math.hypot(b.x-eye.x,b.z-eye.z)-Math.max(b.w,b.d)/2;if(d>15)continue;
+      for(const y of new Set(b.def.rooms.map(r=>r.y||0)))L.push([d-(P.civicAt(eye.x,eye.z)===b?100-Math.abs(eye.y-b.F-1.6-y):0),[b,y],civic])}
     L.sort((a,b)=>a[0]-b[0]);
     let nc=0,no=0,nf=0;seen=L.slice(0,3).map(([,o,as])=>as(o));floors.length=0;
     seen.forEach((B,i)=>{
       const c=Math.cos(B.yaw),n=Math.sin(B.yaw),world=(x,z)=>[B.x+x*c+z*n,B.z-x*n+z*c];floors.push(B);
       set('uBld',i,B.x,B.y,B.z,0);set('uBldR',i,c,n,B.door,B.front);
-      B.rooms.forEach((r,k)=>{if(nc<16){set('uCell',nc,r.x0,r.x1,r.z0,r.z1);set('uCellI',nc++,B.base+8*k,i,r.h??B.H,r.z0<B.front+0.5?1:0)}});
+      B.rooms.forEach((r,k)=>{if(nc<16){set('uCell',nc,r.x0,r.x1,r.z0,r.z1);set('uCellI',nc++,B.base+8*(r.k??k),i,r.h??B.H,r.z0<B.front+0.5?1:0)}});
       // openings look into the house: the front faces local -z, so inward is local +z
-      for(const [x,z,half,y0,y1] of B.open){if(no>=10)break;if(half<0.05)continue;const [wx,wz]=world(x,z);set('uOpen',no,wx,B.y+(y0+y1)/2,wz,B.base);set('uOpenB',no++,n,c,half,(y1-y0)/2)}
+      for(const [x,z,half,y0,y1,ix=0,iz=1] of B.open){if(no>=10)break;if(half<0.05)continue;const [wx,wz]=world(x,z);set('uOpen',no,wx,B.y+(y0+y1)/2,wz,B.base);set('uOpenB',no++,ix*c+iz*n,-ix*n+iz*c,half,(y1-y0)/2)}
       for(const [x,z,hx,hz] of B.foot){if(nf>=20)break;set('uFoot',nf++,x,z,i*16+Math.min(15,hx),hz)}
     });
     U.uCellN.value=nc;U.uOpenN.value=no;U.uFootN.value=nf;

@@ -6,6 +6,9 @@ import {deflateSync,crc32} from 'node:zlib';
 import {buildPlan,planQueries,boxesOverlap,lineDist,toWorld,LOT,TREE,KIND_NAMES} from '../src/aritor/plan.js';
 import {N,CELL,WORLD,CHUNKS,SEED,mapX,mapZ,chunkAt} from '../src/aritor/config.js';
 import {hash2} from '../src/lib/rng.js';
+import {CIVIC} from '../src/aritor/civic-sites.js';
+import {TALL} from '../src/aritor/adorn.js';
+import * as M from '../src/aritor/map.js';
 import {clamp} from '../src/lib/math.js';
 
 const arg=name=>{const i=process.argv.indexOf(name);return i<0?null:process.argv[i+1]};
@@ -56,16 +59,38 @@ for(const b of P.boats)for(let i=0;i<b.pts.length;i+=2)assert.ok(P.shoreAt(b.pts
   console.log('ok  lots clear of each other, roads, water, stream, landmarks');
 }
 
-/* slopes: main roads under 10%, paved ground under 22% */
+/* slopes: main roads at most 9%, paved ground that is not a stair lane mostly under 22% */
 {
   const top=(x,z)=>{const d=P.deckAt(x,z),h=P.heightAt(x,z);return d===null?h:Math.max(d,h)};
   let worst=0,where='',steep=0,n=0;
   for(const r of P.roads)for(let i=1;i<r.hw.length;i++){const ax=r.pts[2*i-2],az=r.pts[2*i-1],bx=r.pts[2*i],bz=r.pts[2*i+1],len=Math.hypot(bx-ax,bz-az),m=Math.ceil(len/6);
     for(let k=0;k<m;k++){const x=ax+(bx-ax)*k/m,z=az+(bz-az)*k/m;if(x<WORLD.x0+8)continue;const s=Math.abs(top(x+(bx-ax)/len*6,z+(bz-az)/len*6)-top(x,z))/6;if(s>worst){worst=s;where=`${r.id} at ${x/4+1070|0},${z/4+760|0}px`}}}
-  console.log(`ok? steepest main road ${(worst*100).toFixed(1)}% (${where})`);assert.ok(worst<.07,'main road too steep');
+  console.log(`ok? steepest main road ${(worst*100).toFixed(1)}% (${where})`);assert.ok(worst<=.0905,'main road too steep');
+  // the street's own surface: a drop into the yard of a house cut below it is its wall, not the street's slope
+  const rise=(k,d)=>{const a=P.cover[4*(k+d)]>=200,b=P.cover[4*(k-d)]>=200;return a&&b?(P.height[k+d]-P.height[k-d])/8:a?(P.height[k+d]-P.height[k])/4:b?(P.height[k]-P.height[k-d])/4:0};
+  let cliff=0;
   for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const k=j*N+i;if(P.cover[4*k]<200||P.shore[k]<12)continue;const x=WORLD.x0+(i+.5)*CELL,z=WORLD.z0+(j+.5)*CELL;if(P.deckAt(x,z)!==null)continue;
-    n++;if(Math.hypot(P.height[k+1]-P.height[k-1],P.height[k+N]-P.height[k-N])/8>.22)steep++}
-  console.log(`ok  paved cells over 22%: ${steep} of ${n}`);assert.ok(steep<n*.002,'steep streets');
+    n++;const g=Math.hypot(rise(k,1),rise(k,N));if(g>.22)steep++;if(g>.4)cliff++}
+  console.log(`ok  paved cells over 22%: ${steep} of ${n}, over 40%: ${cliff}`);assert.ok(steep<n*.04,'steep streets');assert.ok(cliff<n*.006,'streets like cliffs');
+}
+
+/* the land: hills and hollows, not one slope. Standard deviation of the ground inside the wall in 300 m squares (2.6 m before the hills) */
+{
+  const W=M.WALL,wallX=z=>{for(let i=1;i<W.length;i++){const [ax,az]=W[i-1],[bx,bz]=W[i];if(z>=Math.min(az,bz)&&z<=Math.max(az,bz))return ax+(bx-ax)*(z-az)/(bz-az||1)}return z<W[0][1]?W[0][0]:W[W.length-1][0]};
+  const sd=[],S=75;let high=0;
+  for(let j0=0;j0+S<=N;j0+=S)for(let i0=0;i0+S<=N;i0+=S){const v=[];for(let j=j0;j<j0+S;j+=3)for(let i=i0;i<i0+S;i+=3){const k=j*N+i;if(P.shore[k]>20&&WORLD.x0+(i+.5)*CELL>wallX(WORLD.z0+(j+.5)*CELL)){v.push(P.height[k]);high=Math.max(high,P.height[k])}}
+    if(v.length<200)continue;const m=v.reduce((a,b)=>a+b)/v.length;sd.push(Math.sqrt(v.reduce((a,b)=>a+(b-m)**2,0)/v.length))}
+  const mean=sd.reduce((a,b)=>a+b)/sd.length;
+  console.log(`ok  relief: mean deviation ${mean.toFixed(2)} m over ${sd.length} squares (was 2.62), highest ${high.toFixed(0)} m, ${P.stairs.length} stair pieces, ${P.walls.length} terraces`);
+  assert.ok(mean>=2.62*3,'the city is too flat');assert.ok(high<=P.place('palace').y+1,'a hill over the palace');
+}
+
+/* lots cut into the slope: no corner buried, none floating over its plinth */
+{
+  let worst=0;
+  for(let i=0;i<count;i++){const [x,z,y,w,d,yaw]=L.subarray(i*LOT,i*LOT+6),foot=P.foot[i];assert.ok(foot<=y+.01&&y-foot<9,`plinth of lot ${i}: ${y} over ${foot}`);
+    for(const a of [-1,1])for(const b of [-1,1]){const h=P.heightAt(...toWorld({x,z,yaw},a*w/2,b*d/2));worst=Math.max(worst,h-y,foot-h);assert.ok(h<=y+.05&&h>=foot-.05,`lot ${i} at ${x|0},${z|0}: corner ${h.toFixed(2)}, floor ${y.toFixed(2)}, plinth ${foot.toFixed(2)}`)}}
+  console.log(`ok  ${count} lots: every corner between plinth and floor (worst ${worst.toFixed(3)} m)`);
 }
 
 /* decks: a bridge meets the ground at both ends */
@@ -83,6 +108,8 @@ console.log('ok  decks');
   assert.ok(pal.y>=75&&pal.y<=90,'palace height '+pal.y);
   for(const [lx,lz] of [[0,0],[-200,-150],[200,-150],[-200,150],[200,150],[0,220],[250,0],[-250,0]]){const [x,z]=toWorld(pal,lx,lz);assert.ok(Math.abs(P.heightAt(x,z)-pal.y)<4,`palace ground at ${lx},${lz}: ${P.heightAt(x,z)}`)}
   const G=P.garden,rail=G.filter(g=>g.kind==='balustrade'),kinds=new Set(G.map(g=>g.kind));
+  // the gardens' wiverwells are drawn as adorn props now
+  const gpal=P.place('palace');if(P.props.flat().some(p=>p.kind==='adorn'&&(p.form==='noble'||p.form==='stepped')&&Math.hypot(p.x-gpal.x,p.z-gpal.z)<600))kinds.add('wiverwell');
   assert.ok(['froughter','wiverwell','bench','balustrade','pool'].every(k=>kinds.has(k)),'gardens: '+[...kinds]);
   for(const g of G){assert.ok(P.shoreAt(g.x,g.z)>11,g.kind+' over the brink');assert.ok(Math.abs(g.y-P.heightAt(g.x,g.z))<.01,g.kind+' off the ground')}
   // the balustrade is one run along the cliff
@@ -94,7 +121,7 @@ console.log('ok  decks');
 /* the dome from the arrival beach: nothing may stand between */
 {
   const pal=P.place('palace'),door=P.place('door'),dx=pal.x-door.x,dz=pal.z-door.z,far=Math.hypot(dx,dz),ux=dx/far,uz=dz/far;
-  const SIZE=[[9,3.6],[12.5,3],[11,1.2],[5.5,2.4],[1.5,1]];
+  const SIZE=[[9,3.6],[12.5,3],[11,1.2],[5.5,2.4],[1.5,1],...Object.values(TALL).map(([r,h])=>[h,r])];
   // everything that could stand in the way, filed in 32 m squares
   const map=new Map(),file=(x,z,r,o)=>{for(let i=Math.floor((x-r)/32);i<=Math.floor((x+r)/32);i++)for(let j=Math.floor((z-r)/32);j<=Math.floor((z+r)/32);j++){const k=i+','+j;(map.get(k)||map.set(k,[]).get(k)).push(o)}};
   for(let i=0;i<L.length;i+=LOT){const [x,z,y,w,d,yaw,floors]=L.subarray(i,i+7),c=Math.cos(yaw),s=Math.sin(yaw);file(x,z,Math.hypot(w,d)/2,{what:'lot',x,z,top:y+floors*3.3+4.5,hit:(px,pz)=>Math.abs((px-x)*c-(pz-z)*s)<w/2&&Math.abs((px-x)*s+(pz-z)*c)<d/2})}
@@ -104,7 +131,7 @@ console.log('ok  decks');
   const done=new Set();
   for(let c=0;c<CHUNKS*CHUNKS;c++)for(const o of P.solidsOf(c)){if(done.has(o))continue;done.add(o);
     if(o.r!==undefined){if(o.r>1)file(o.x,o.z,o.r,{what:'post',x:o.x,z:o.z,top:o.top,hit:(px,pz)=>Math.hypot(px-o.x,pz-o.z)<o.r});continue}
-    if(o.w<2&&o.d<2)continue;const co=Math.cos(o.yaw),si=Math.sin(o.yaw);file(o.x,o.z,Math.hypot(o.w,o.d)/2,{what:'building',x:o.x,z:o.z,top:o.top+3,hit:(px,pz)=>Math.abs((px-o.x)*co-(pz-o.z)*si)<o.w/2&&Math.abs((px-o.x)*si+(pz-o.z)*co)<o.d/2})}
+    if(o.w<2&&o.d<2)continue;const co=Math.cos(o.yaw),si=Math.sin(o.yaw);file(o.x,o.z,Math.hypot(o.w,o.d)/2,{what:'building',x:o.x,z:o.z,top:o.top+(o.wall?0:3),hit:(px,pz)=>Math.abs((px-o.x)*co-(pz-o.z)*si)<o.w/2&&Math.abs((px-o.x)*si+(pz-o.z)*co)<o.d/2})}
   const block=(ex,ey,ez,tx,ty,tz)=>{const n=Math.ceil(Math.hypot(tx-ex,tz-ez)/1.5);for(let k=4;k<n;k++){const t=k/n,x=ex+(tx-ex)*t,y=ey+(ty-ey)*t,z=ez+(tz-ez)*t;if((t*far)>far-260)return null;
     if(P.heightAt(x,z)>y)return 'ground';for(const o of map.get(Math.floor(x/32)+','+Math.floor(z/32))||[])if(o.top>y&&o.hit(x,z))return `${o.what} at ${x|0},${z|0} (${(t*far)|0} m out)`}return null};
   // the drum and dome: [height over the palace's ground, half width]
@@ -148,11 +175,26 @@ console.log('ok  decks');
   const goals={gate:[gate.x+14,gate.z-2],'palace steps':front('palace',()=>200),library:front('library',p=>p.d/2+18),arena:front('barbitseum',p=>p.r+6),square:[P.place('square').x,P.place('square').z],
     tega:front('tega',p=>p.d/2+4),harbor:(q=>[q.x,q.z])(P.places.filter(p=>p.pier).sort((a,b)=>Math.abs(a.x-mapX(533))-Math.abs(b.x-mapX(533)))[0]),'southern tip':[mapX(1305),mapZ(1515)],waterfall:[mapX(1170),mapZ(1340)]};
   for(const [name,[x,z]] of Object.entries(goals))assert.ok(reach(x,z,name==='southern tip'||name==='waterfall'?40:8),'cannot walk from the door to the '+name);
+  for(const p of P.places)if(p.id==='civic')assert.ok(reach(...toWorld(p,0,-p.d/2+2),4),'cannot walk from the door to the '+p.site);
   let doors=0;for(let i=0;i<count;i++){const [x,z,,,d,yaw]=L.subarray(i*LOT,i*LOT+6),o=d/2+1.6;if(reach(x-Math.sin(yaw)*o,z-Math.cos(yaw)*o,2))doors++}
   console.log(`ok  walkable from the door to ${Object.keys(goals).join(', ')}; ${(doors/count*100).toFixed(1)}% of front doors`);
   assert.ok(doors>count*.97,'too many doors cut off');
   assert.ok(door.y>1.3&&door.y<1.9&&P.shoreAt(door.x,door.z-12)>0&&P.shoreAt(door.x,door.z-19)<0,'door not on the sand by the water');
 }
+/* the ground kept for the civic buildings: level, with nothing on it (that one can walk to it is checked with the walk, above) */
+{
+  const sites=P.places.filter(p=>p.id==='civic');
+  assert.deepEqual(sites.map(p=>p.site).sort(),CIVIC.map(c=>c.id).sort(),'a civic site did not fit');
+  for(const p of sites){const c=CIVIC.find(c=>c.id===p.site),at=`${p.site} at ${p.x|0},${p.z|0}`;
+    assert.ok(p.w>=Math.round(c.w*.85)&&p.d>=Math.round(c.d*.85),at+' shrunk too far');
+    let lo=1e9,hi=-1e9;for(let a=-4;a<=4;a++)for(let b=-4;b<=4;b++){const h=P.heightAt(...toWorld(p,a/8*(p.w-6),b/8*(p.d-6)));lo=Math.min(lo,h);hi=Math.max(hi,h)}
+    assert.ok(hi-lo<.2&&Math.abs(lo-p.y)<.2,`${at} not level: ${lo.toFixed(2)}..${hi.toFixed(2)} at y ${p.y.toFixed(2)}`);
+    const box={x:p.x,z:p.z,hw:p.w/2,hd:p.d/2,c:Math.cos(p.yaw),s:Math.sin(p.yaw)};
+    for(let i=0;i<L.length;i+=LOT)if(Math.hypot(L[i]-p.x,L[i+1]-p.z)<90)assert.ok(!boxesOverlap(box,{x:L[i],z:L[i+1],hw:L[i+3]/2,hd:L[i+4]/2,c:Math.cos(L[i+5]),s:Math.sin(L[i+5])},.5),at+' has a house on it');
+  }
+  console.log(`ok  ${sites.length} civic sites level and free: ${sites.map(p=>`${p.site} ${p.w}x${p.d}`).join(', ')}`);
+}
+
 /* the town: markets, walk-in stores, spots, patrol walks */
 {
   const stores=P.stores,spots=P.props.flat().filter(p=>p.kind==='spot'),trades=new Set(P.markets.map(m=>m.trade));

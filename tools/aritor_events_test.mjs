@@ -82,7 +82,7 @@ for(const [i,m] of P.markets.slice(0,4).entries()){
   C.a.update(0,A,0);C.b.update(0,Bp,0);assert.ok(C.a.direct(0,'ball'));pump();
   const a=C.a.current.ctx.E,b=C.b.current.ctx.E;assert.equal(b.kids.length,a.kids.length);
   const gap=()=>Math.hypot(a.ball.x-b.ball.x,a.ball.z-b.ball.z),step=(s,pa=A,pb=Bp)=>{for(let t=0;t<s;t+=DT){C.a.update(DT,pa,0);C.b.update(DT,pb,0);pump()}};
-  step(20);assert.ok(gap()<1,'in step: '+gap().toFixed(2));
+  for(let t=0;t<30;t+=DT){step(DT);assert.ok(gap()<0.3,'in step at '+t.toFixed(1)+' s: '+gap().toFixed(2))}
   // b takes the ball: a sees it go
   b.cool=1;b.ball.vx=b.ball.vz=b.ball.vy=0;b.ball.y=ground(b.ball.x,b.ball.z)+0.17;const p=look(at(b.ball.x,b.ball.z+1.2),b.ball);
   C.b.update(DT,{...p,press:true},0);pump();assert.equal(a.carrier,'other');step(4,A,p);assert.ok(gap()<0.5,'the carried ball is where b is: '+gap().toFixed(2));assert.equal(a.st,'taken');

@@ -108,13 +108,15 @@ export default {
       else{k.at=null;if(E.joy>0&&k.clip==='stand')k.clip='cheer'}}
     return E.life>100&&E.st==='play'&&!E.joined||E.life>300;
   },
-  // whoever acted last says where things are
-  snap:ctx=>{const E=ctx.E,b=E.ball;return {b:[b.x,b.y,b.z,b.vx,b.vy,b.vz].map(r2),k:E.kids.map(k=>[r2(k.x),r2(k.z)]),st:E.st,c:E.carrier?1:0,at:E.carrier==='me'?[r2(ctx.me.x),r2(ctx.me.y),r2(ctx.me.z),r2(ctx.me.yaw)]:null,n:E.k,h:r2(E.held),j:E.joined?1:0}},
+  // whoever acted last says where things are. Unrounded, with everything the next kick hangs on (its timer, the game's clock, where each
+  // child is): the game is chaotic on uneven ground, and a centimeter or a frame's difference soon puts the two sides' balls meters apart
+  snap:ctx=>{const E=ctx.E,b=E.ball;return {b:[b.x,b.y,b.z,b.vx,b.vy,b.vz],k:E.kids.map(k=>[k.x,k.z]),st:E.st,c:E.carrier?1:0,at:E.carrier==='me'?[r2(ctx.me.x),r2(ctx.me.y),r2(ctx.me.z),r2(ctx.me.yaw)]:null,n:E.k,h:r2(E.held),j:E.joined?1:0,t:[E.cool,E.life,E.joy,E.turn]}},
   apply(ctx,s){
     const E=ctx.E,ok=Array.isArray(s?.b)&&s.b.length===6&&s.b.every(Number.isFinite)&&Array.isArray(s.k)&&['play','taken','sulk'].includes(s.st);if(!ok)return;
-    const b=E.ball;[b.x,b.y,b.z,b.vx,b.vy,b.vz]=s.b;E.st=s.st;E.k=s.n|0;E.held=+s.h||0;
+    const b=E.ball;[b.x,b.y,b.z,b.vx,b.vy,b.vz]=s.b;E.st=s.st;E.k=s.n|0;E.held=+s.h||0;E.joined=!!s.j;
+    if(Array.isArray(s.t)&&s.t.length===4&&s.t.every(Number.isFinite))[E.cool,E.life,E.joy,E.turn]=s.t;
     E.carrier=s.c?'other':null;if(E.carrier&&Array.isArray(s.at)){E.at={x:s.at[0],y:s.at[1],z:s.at[2],yaw:s.at[3]};const a=E.at;b.x=a.x-Math.sin(a.yaw)*0.55;b.z=a.z-Math.cos(a.yaw)*0.55;b.y=a.y+0.95}
-    s.k.forEach((p,i)=>{const k=E.kids[i];if(k&&Array.isArray(p)&&Math.hypot(p[0]-k.x,p[1]-k.z)>0.7){k.x=p[0];k.z=p[1]}});
+    s.k.forEach((p,i)=>{const k=E.kids[i];if(k&&Array.isArray(p)&&Number.isFinite(p[0]+p[1])){k.x=p[0];k.z=p[1]}});
     if(s.st==='play'){E.adult?.remove();E.adult=null}
   },
   // carrying: the others need to see where the ball goes

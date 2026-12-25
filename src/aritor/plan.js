@@ -6,14 +6,16 @@ import {CELL,CHUNK,CHUNKS,N,WORLD,SEED,chunkAt,mapX,mapZ} from './config.js';
 import * as M from './map.js';
 import {layoutGardens} from './gardens.js';
 import * as T_ from './town.js';
+import {shapeLand,gradeNet,stampGrade,lotPads,stairLanes,retaining,aprons} from './land.js';
 import {seatPeople} from './people/seats.js';
 
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
+import {adornPlan} from './adorn.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
 export const FLAG={shop:1,flat:2,store:8,stair:16};
-export const TREE=6,TREE_KINDS=['broad','pine','cypress','olive','bush'];
+export const TREE=6,TREE_KINDS=['broad','pine','cypress','olive','bush','poplar','spire','oak','umbrella','froughter','skideram','trestocur'];
 const X0=WORLD.x0,Z0=WORLD.z0,END=WORLD.size;
 const OM=2*N,OC=2;     // the occupancy raster: 2 m
 const WET=1,ROAD=2,STREET=4,KEEP=8,STREAM=16,WOODS=32,OUT=64,PLAZA=128;
@@ -45,7 +47,8 @@ function segDist(px,pz,ax,az,bx,bz){
   const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz;let t=L?((px-ax)*dx+(pz-az)*dz)/L:0;t=t<0?0:t>1?1:t;
   const ex=px-ax-dx*t,ez=pz-az-dz*t;return [Math.sqrt(ex*ex+ez*ez),t];
 }
-export function lineDist(x,z,pts){let best=1e9,at=0,s=0;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]),[d,t]=segDist(x,z,a[0],a[1],b[0],b[1]);if(d<best){best=d;at=s+L*t}s+=L}return [best,at]}
+export function lineDist(x,z,pts){let best=1e18,at=0,s=0;for(let i=1,n=pts.length;i<n;i++){const a=pts[i-1],b=pts[i],ax=a[0],az=a[1],dx=b[0]-ax,dz=b[1]-az,L2=dx*dx+dz*dz,L=Math.sqrt(L2);
+  let t=L2?((x-ax)*dx+(z-az)*dz)/L2:0;t=t<0?0:t>1?1:t;const ex=x-ax-dx*t,ez=z-az-dz*t,d=ex*ex+ez*ez;if(d<best){best=d;at=s+L*t}s+=L}return [Math.min(1e9,Math.sqrt(best)),at]}
 const lengthOf=pts=>pts.reduce((s,p,i)=>i?s+Math.hypot(p[0]-pts[i-1][0],p[1]-pts[i-1][1]):0,0);
 // points every `step` meters along a polyline, with their direction
 function resample(pts,step){
@@ -68,62 +71,221 @@ function fillPolygon(poly,n,cell,set){
     for(let i=0,k=poly.length-1;i<poly.length;k=i++){const [ax,az]=poly[i],[bx,bz]=poly[k];if((az>z)!==(bz>z))xs.push(ax+(z-az)/(bz-az)*(bx-ax))}
     xs.sort((a,b)=>a-b);for(let k=0;k+1<xs.length;k+=2){const a=Math.max(0,Math.ceil((xs[k]-X0)/cell-.5)),b=Math.min(n-1,Math.floor((xs[k+1]-X0)/cell-.5));for(let i=a;i<=b;i++)set(j*n+i)}}
 }
-// every cell of a grid within r of a segment: f(index, distance, t)
+// every cell of a grid within r of a segment: f(index, distance, t). Only the stretch of each row that the line (or disc) can reach is walked
+let S0=0,S1=0;   // the stretch of the row last asked of rowSpan
+function rowSpan(cell,ax,dx,dz,r,reach,pz,i0,i1){
+  S0=i0;S1=i1;let lo,hi;
+  if(dz>.5||dz<-.5){
+    // a slanting segment only comes near a short stretch of each row
+    let t0=(pz-r)/dz,t1=(pz+r)/dz;if(t0>t1){const q=t0;t0=t1;t1=q}if(t0<0)t0=0;if(t1>1)t1=1;if(t0>1)t0=1;if(t1<0)t1=0;
+    const u=ax+t0*dx,v=ax+t1*dx;S0=Math.max(i0,Math.ceil(((u<v?u:v)-r-X0)/cell-.5));S1=Math.min(i1,Math.floor(((u>v?u:v)+r-X0)/cell-.5));
+    const m=pz*dx,p=(m-reach)/dz,q=(m+reach)/dz;lo=ax+(p<q?p:q);hi=ax+(p<q?q:p);
+  }else if(!dx&&!dz){const h=r*r-pz*pz;if(h<0){S1=S0-1;return}const w=Math.sqrt(h);lo=ax-w;hi=ax+w}
+  else return;
+  const a=Math.ceil((lo-X0)/cell-.51),b=Math.floor((hi-X0)/cell-.49);if(a>S0)S0=a;if(b<S1)S1=b;
+}
 function nearSeg(n,cell,ax,az,bx,bz,r,f){
   const i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((Math.max(ax,bx)+r-X0)/cell-.5));
   const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((Math.max(az,bz)+r-Z0)/cell-.5));
-  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r;
-  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*cell-az;for(let i=i0;i<=i1;i++){const px=X0+(i+.5)*cell-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez;if(d2<=r2)f(j*n+i,Math.sqrt(d2),t)}}
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r,reach=r*Math.sqrt(L);
+  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*cell-az;rowSpan(cell,ax,dx,dz,r,reach,pz,i0,i1);
+    for(let i=S0,a1=S1;i<=a1;i++){const px=X0+(i+.5)*cell-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez;if(d2<=r2)f(j*n+i,Math.sqrt(d2),t)}}
+}
+// the same for the commonest question, how far is the nearest segment: field = min(field, distance), with no call per cell
+function nearMin(field,ax,az,bx,bz,r){
+  const i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/CELL-.5)),i1=Math.min(N-1,Math.floor((Math.max(ax,bx)+r-X0)/CELL-.5));
+  const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/CELL-.5)),j1=Math.min(N-1,Math.floor((Math.max(az,bz)+r-Z0)/CELL-.5));
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r,reach=r*Math.sqrt(L);
+  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*CELL-az;rowSpan(CELL,ax,dx,dz,r,reach,pz,i0,i1);
+    for(let i=S0,a1=S1,k=j*N+S0;i<=a1;i++,k++){const px=X0+(i+.5)*CELL-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez,old=field[k];
+      if(d2<=r2&&d2<old*old){const d=Math.sqrt(d2);if(d<old)field[k]=d}}}
+}
+// and for the stream: the nearest distance and how far down the stream that nearest point lies
+function nearStream(sd,at,ax,az,bx,bz,r,s,len){
+  const i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/CELL-.5)),i1=Math.min(N-1,Math.floor((Math.max(ax,bx)+r-X0)/CELL-.5));
+  const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/CELL-.5)),j1=Math.min(N-1,Math.floor((Math.max(az,bz)+r-Z0)/CELL-.5));
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r,reach=r*Math.sqrt(L);
+  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*CELL-az;rowSpan(CELL,ax,dx,dz,r,reach,pz,i0,i1);
+    for(let i=S0,a1=S1,k=j*N+S0;i<=a1;i++,k++){const px=X0+(i+.5)*CELL-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez,old=sd[k];
+      if(d2<=r2&&d2<old*old){const d=Math.sqrt(d2);if(d<old){sd[k]=d;at[k]=s+len*t}}}}
+}
+// the ragged edge of the woods along one stretch of their outline (fine grid): 55 m to 165 m out, by the noise
+function nearWoods(occ,noise,ax,az,bx,bz){
+  const r=170,i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/OC-.5)),i1=Math.min(OM-1,Math.floor((Math.max(ax,bx)+r-X0)/OC-.5));
+  const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/OC-.5)),j1=Math.min(OM-1,Math.floor((Math.max(az,bz)+r-Z0)/OC-.5));
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,reach=165*Math.sqrt(L);
+  for(let j=j0;j<=j1;j++){const z=Z0+(j+.5)*OC,pz=z-az;rowSpan(OC,ax,dx,dz,165,reach,pz,i0,i1);
+    for(let i=S0,a1=S1,k=j*OM+S0;i<=a1;i++,k++){if(occ[k]&WOODS)continue;
+      const x=X0+(i+.5)*OC,px=x-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez;
+      if(d2>=165*165)continue;
+      if(d2>=55*55&&Math.sqrt(d2)>=55+noise(x,z,130,7)*80+noise(x,z,37,8)*30)continue;
+      occ[k]|=WOODS}}
+}
+// and for graded streets: how far past the edge of the nearest one (half width hw), and the height it wants there (ta to tb along it)
+function nearGrade(best,to,ax,az,bx,bz,r,hw,ta,tb){
+  const i0=Math.max(0,Math.ceil((Math.min(ax,bx)-r-X0)/CELL-.5)),i1=Math.min(N-1,Math.floor((Math.max(ax,bx)+r-X0)/CELL-.5));
+  const j0=Math.max(0,Math.ceil((Math.min(az,bz)-r-Z0)/CELL-.5)),j1=Math.min(N-1,Math.floor((Math.max(az,bz)+r-Z0)/CELL-.5));
+  const dx=bx-ax,dz=bz-az,L=dx*dx+dz*dz,r2=r*r,reach=r*Math.sqrt(L);
+  for(let j=j0;j<=j1;j++){const pz=Z0+(j+.5)*CELL-az;rowSpan(CELL,ax,dx,dz,r,reach,pz,i0,i1);
+    for(let i=S0,a1=S1,k=j*N+S0;i<=a1;i++,k++){const px=X0+(i+.5)*CELL-ax;let t=L?(px*dx+pz*dz)/L:0;t=t<0?0:t>1?1:t;const ex=px-dx*t,ez=pz-dz*t,d2=ex*ex+ez*ez;
+      if(d2<=r2){const e=Math.sqrt(d2)-hw;if(e<best[k]){best[k]=e;to[k]=lerp(ta,tb,t)}}}}
 }
 // every cell inside a turned rectangle grown by `pad`: f(index, distance outside the bare rectangle)
 function nearRect(n,cell,o,w,d,pad,f){
-  const R=Math.hypot(w,d)/2+pad,c=Math.cos(o.yaw),s=Math.sin(o.yaw);
-  for(let j=Math.max(0,Math.ceil((o.z-R-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((o.z+R-Z0)/cell-.5));j<=j1;j++)
-    for(let i=Math.max(0,Math.ceil((o.x-R-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((o.x+R-X0)/cell-.5));i<=i1;i++){
-      const dx=X0+(i+.5)*cell-o.x,dz=Z0+(j+.5)*cell-o.z,a=Math.abs(dx*c-dz*s)-w/2,b=Math.abs(dx*s+dz*c)-d/2;
-      if(a>pad||b>pad)continue;const q=a>0?b>0?Math.sqrt(a*a+b*b):a:b>0?b:0;if(q<=pad)f(j*n+i,q)}
+  const c=Math.cos(o.yaw),s=Math.sin(o.yaw),ac=Math.abs(c),as=Math.abs(s),hw=w/2+pad,hd=d/2+pad,Rx=ac*hw+as*hd+1e-6,Rz=as*hw+ac*hd+1e-6;   // the turned box's own bounds
+  const i0=Math.max(0,Math.ceil((o.x-Rx-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((o.x+Rx-X0)/cell-.5));
+  for(let j=Math.max(0,Math.ceil((o.z-Rz-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((o.z+Rz-Z0)/cell-.5));j<=j1;j++){
+    const dz=Z0+(j+.5)*cell-o.z;let a0=i0,a1=i1;
+    // the row is cut by each pair of sides
+    if(ac>.01){const p=(dz*s-hw)/c,q=(dz*s+hw)/c,u=Math.ceil((o.x+(p<q?p:q)-X0)/cell-.51),v=Math.floor((o.x+(p<q?q:p)-X0)/cell-.49);if(u>a0)a0=u;if(v<a1)a1=v}
+    if(as>.01){const p=(-dz*c-hd)/s,q=(-dz*c+hd)/s,u=Math.ceil((o.x+(p<q?p:q)-X0)/cell-.51),v=Math.floor((o.x+(p<q?q:p)-X0)/cell-.49);if(u>a0)a0=u;if(v<a1)a1=v}
+    for(let i=a0;i<=a1;i++){
+      const dx=X0+(i+.5)*cell-o.x,a=Math.abs(dx*c-dz*s)-w/2,b=Math.abs(dx*s+dz*c)-d/2;
+      if(a>pad||b>pad)continue;const q=a>0?b>0?Math.sqrt(a*a+b*b):a:b>0?b:0;if(q<=pad)f(j*n+i,q)}}
 }
 // do two turned boxes {x,z,hw,hd,c,s} overlap?
 export function boxesOverlap(a,b,slack=0){
-  const dx=b.x-a.x,dz=b.z-a.z;
-  for(const [ux,uz] of [[a.c,-a.s],[a.s,a.c],[b.c,-b.s],[b.s,b.c]]){
-    const ra=a.hw*Math.abs(a.c*ux-a.s*uz)+a.hd*Math.abs(a.s*ux+a.c*uz),rb=b.hw*Math.abs(b.c*ux-b.s*uz)+b.hd*Math.abs(b.s*ux+b.c*uz);
-    if(Math.abs(dx*ux+dz*uz)>=ra+rb-slack)return false;
-  }
-  return true;
+  const dx=b.x-a.x,dz=b.z-a.z,far=a.hw+a.hd+b.hw+b.hd;
+  if(dx>far||dx<-far||dz>far||dz<-far)return false;
+  // apart along a side of one or the other
+  const k=Math.abs(a.c*b.c+a.s*b.s),q=Math.abs(a.s*b.c-a.c*b.s);
+  return !(Math.abs(dx*a.c-dz*a.s)>=a.hw+b.hw*k+b.hd*q-slack||Math.abs(dx*a.s+dz*a.c)>=a.hd+b.hw*q+b.hd*k-slack||
+    Math.abs(dx*b.c-dz*b.s)>=b.hw+a.hw*k+a.hd*q-slack||Math.abs(dx*b.s+dz*b.c)>=b.hd+a.hw*q+a.hd*k-slack);
 }
 const bilinear=(a,x,z,stride=1,k=0)=>{
   const u=clamp((x-X0)/CELL-.5,0,N-1),v=clamp((z-Z0)/CELL-.5,0,N-1),i=Math.min(N-2,u|0),j=Math.min(N-2,v|0),p=u-i,q=v-j,o=(j*N+i)*stride+k,r=o+N*stride;
   return lerp(lerp(a[o],a[o+stride],p),lerp(a[r],a[r+stride],p),q);
 };
 
+// (the same for a plain grid: asked far more often than any other)
+const bilinear1=(a,x,z)=>{
+  let u=(x-X0)/CELL-.5,v=(z-Z0)/CELL-.5;u=u<0?0:u>N-1?N-1:u;v=v<0?0:v>N-1?N-1:v;
+  let i=u|0,j=v|0;if(i>N-2)i=N-2;if(j>N-2)j=N-2;const p=u-i,q=v-j,o=j*N+i,r=o+N,b=a[o],c=a[r],t=b+(a[o+1]-b)*p;
+  return t+(c+(a[r+1]-c)*p-t)*q;
+};
+
+const PROBE=[-1,-1,1,-1,-1,1,1,1,0,-1,0,1,0,0,-.5,-1,.5,-1];   // where a lot's ground is read
+
+// (plain functions, not loops inside buildPlan: they run over every cell and compile far better alone)
+// the banks too steep to build on, where the climb drops to the harbor, are left to the trees: no streets or lots
+function steepBanks(j0,j1,height,shore,inCity,occ,palace){
+  const most=(.42*2*CELL)**2,least=(.2*2*CELL)**2,flank=(.27*2*CELL)**2;
+  for(let j=j0;j<j1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){
+    const dx=height[k+1]-height[k-1],dz=height[k+N]-height[k-N],g=dx*dx+dz*dz;
+    if(g<=least||shore[k]<26||!inCity[k])continue;
+    if(g>most||(X0+(i+.5)*CELL-palace.x)**2+(Z0+(j+.5)*CELL-palace.z)**2<490000){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])if(!(occ[q]&(WET|OUT)))occ[q]|=WOODS}
+    // the steep side of a hill is left to turf, scrub and rock
+    else if(g>flank){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])if(!(occ[q]&(WET|OUT)))occ[q]|=KEEP|STREAM}
+  }
+}
+// the small ups and downs of yards, greens and lanes
+function unevenGround(j0,j1,seed,height,shore,road,sd,inCity,flat){
+  const a=seed*131+71,b=seed*131+72;
+  for(let j=j0;j<j1;j++){const z=Z0+(j+.5)*CELL;
+    for(let i=0,k=j*N;i<N;i++,k++){if(!inCity[k]||shore[k]<30||sd[k]<12||road[2*k]>40||flat[k]||height[k]<2)continue;
+      const x=X0+(i+.5)*CELL;height[k]=Math.max(1.6,height[k]+((valueNoise2(x/27,z/27,a)-.5)*.8+(valueNoise2(x/11,z/11,b)-.5)*.3)*smoothstep(30,70,shore[k])*(1-road[2*k]/40))}}
+}
+
+// valueNoise2(x/s,z/s,base+k), remembering for each k the four corners of the lattice square it last stood in: along a row nearly every
+// call lands in the same one
+function latticeNoise(base){
+  const at=new Float64Array(128*6).fill(NaN);
+  return (x,z,s,k)=>{
+    const u=x/s,v=z/s,iu=Math.floor(u),iv=Math.floor(v),a=u-iu,b=v-iv,fu=a*a*(3-2*a),fv=b*b*(3-2*b),o=k*6;
+    let p,q,r,t;
+    if(at[o]===iu&&at[o+1]===iv){p=at[o+2];q=at[o+3];r=at[o+4];t=at[o+5]}
+    else{const seed=base+k;at[o]=iu;at[o+1]=iv;at[o+2]=p=hash2(iu,iv,seed);at[o+3]=q=hash2(iu+1,iv,seed);at[o+4]=r=hash2(iu,iv+1,seed);at[o+5]=t=hash2(iu+1,iv+1,seed)}
+    const x0=p+(q-p)*fu,x1=r+(t-r)*fu;
+    return x0+(x1-x0)*fv;
+  };
+}
+// the nearest stretch of coast, handed from cell to neighbor: sweep(j,dir) goes over one row
+function coastSweeper(coast,near,dist){
+  const nc=coast.length,S=new Float64Array(nc*5);
+  for(let s=0;s<nc;s++){const a=coast[s],b=coast[(s+1)%nc],dx=b[0]-a[0],dz=b[1]-a[1];S.set([a[0],a[1],dx,dz,dx*dx+dz*dz||1],s*5)}
+  const offer=(k,i,j,o)=>{const s=near[o];if(s<0||s===near[k]||dist[o]>dist[k]+6)return;
+    const q=s*5,ax=S[q],az=S[q+1],dx=S[q+2],dz=S[q+3],px=X0+(i+.5)*CELL,pz=Z0+(j+.5)*CELL;
+    let t=((px-ax)*dx+(pz-az)*dz)/S[q+4];t=t<0?0:t>1?1:t;const ex=px-ax-dx*t,ez=pz-az-dz*t,d=Math.sqrt(ex*ex+ez*ez);if(d<dist[k]){dist[k]=d;near[k]=s}};
+  return (j,dir)=>{
+    const up=j-dir>=0&&j-dir<N,row=j*N,prev=(j-dir)*N;
+    for(let m=0;m<N;m++){const i=dir>0?m:N-1-m,k=row+i;if(i>0)offer(k,i,j,row+i-1);if(up){offer(k,i,j,prev+i);if(i>0)offer(k,i,j,prev+i-1);if(i<N-1)offer(k,i,j,prev+i+1)}}
+    for(let i=N-2;i>=0;i--)offer(row+i,i,j,row+i+1);
+    for(let i=1;i<N;i++)offer(row+i,i,j,row+i-1);
+  };
+}
+function signShore(shore,land,dist){for(let k=0;k<N*N;k++){const d=dist[k]<9000?dist[k]:9000;shore[k]=land[k]?d:-d}}
+// water and the country outside the wall, four fine cells to a cell
+function wetRow(j,occ,shore,dCliff,dQuay,inCity){
+  for(let i=0;i<N;i++){const k=j*N+i,s=shore[k];let b=0;
+    if(s<(dCliff[k]<60?15:dQuay[k]<80?13:30))b=WET;
+    else if(!inCity[k])b=OUT;
+    if(b){const o=(2*j)*OM+2*i;occ[o]=b;occ[o+1]=b;occ[o+OM]=b;occ[o+OM+1]=b}}
+}
+function westRow(j,inCity,shore,height,noise){
+  for(let i=0;i<N;i++){const k=j*N+i;if(inCity[k]||shore[k]<20)continue;const x=X0+(i+.5)*CELL,z=Z0+(j+.5)*CELL,f=smoothstep(60,420,M.GATE.x-x)*smoothstep(20,200,shore[k]);
+    if(f>0)height[k]+=f*(noise(x,z,330,5)*16+noise(x,z,110,6)*3-6);if(height[k]<1.4)height[k]=1.4}
+}
+function glowFrom(g,glow){for(let k=0;k<N*N;k++){const v=g[k];if(v)glow[k]=v<255?v:255}}
+// the swell of the city, every 16 m: cones of ground falling from the crest points (x,z,height)
+function swellRow(j,CG,rise,crest,noise){
+  const z=Z0+j*16;for(let i=0;i<CG;i++){const x=X0+i*16;
+    const spur=.72+noise(x,z,330,3)*.6,least=M.RISE.grade*Math.min(1,spur);
+    let up=0;for(let n=0,m=crest.length;n<m;n+=3){const top=crest[n+2],far=(top-up)/least;if(far<=0)break;const dx=x-crest[n],dz=z-crest[n+1],d2=dx*dx+dz*dz;if(d2>=far*far)continue;const r=Math.sqrt(d2),h=top-M.RISE.grade*r*lerp(1,spur,smoothstep(80,420,r));if(h>up)up=h}
+    if(up>16)up=Math.min(up,2.2+Math.max(0,lineDist(x,z,M.HARBOR)[0]-40)*M.RISE.quay);
+    rise[j*CG+i]=up}
+}
+function valley(k0,k1,sd,at,shore,height,y0,y1,sLen){
+  for(let k=k0;k<k1;k++){const d=sd[k];if(d>150||shore[k]<=0)continue;const bed=lerp(y0,y1,at[k]/sLen),bank=bed+2.2;
+    let h=lerp(bank,height[k],smoothstep(14,150,d));
+    if(d<11)h=lerp(bed-.4,h,smoothstep(2.5,11,d));
+    height[k]=h}
+}
+
+// which neighborhood each cell of a row belongs to, and the street where two meet
+function hoodRow(j,hoodOf,land,inCity,occ,noise,near2){
+  const z=Z0+(j+.5)*CELL;
+  for(let i=0;i<N;i++){
+    const k=j*N+i;if(!land[k]||!inCity[k])continue;
+    const x=X0+(i+.5)*CELL,wx=x+(noise(x,z,95,14)-.5)*34,wz=z+(noise(x,z,95,15)-.5)*34,list=near2(i,j);
+    let d1=1e18,d2=1e18,a=null,b=null;
+    for(let n=0,m=list.length;n<m;n++){const h=list[n],ex=wx-h.x,ez=wz-h.z,d=ex*ex+ez*ez;if(d<d1){d2=d1;b=a;d1=d;a=h}else if(d<d2){d2=d;b=h}}
+    if(!a)continue;
+    hoodOf[k]=a.id;const far=Math.sqrt((x-a.x)*(x-a.x)+(z-a.z)*(z-a.z));if(far>a.R)a.R=far;
+    if(b){const sw=Math.min(KINDS[a.kind].sw,KINDS[b.kind].sw);
+      // the two half widths either side of the line between them, in meters
+      const gap=(Math.sqrt(d2)-Math.sqrt(d1))/2;
+      if(gap<sw/2+1.2){const o=(2*j)*OM+2*i;for(let n=0;n<4;n++){const q=o+(n&1)+(n>>1)*OM,qx=X0+(q%OM+.5)*OC,qz=Z0+((q/OM|0)+.5)*OC,ex=qx+wx-x,ez=qz+wz-z;
+        if(!(occ[q]&(WET|OUT|WOODS|KEEP|STREAM))&&Math.abs(Math.hypot(ex-b.x,ez-b.z)-Math.hypot(ex-a.x,ez-a.z))/2<sw/2)occ[q]|=STREET}}
+    }
+  }
+}
+// where a road from a to b crosses the stream (S: x,z per point): call f(x,z,ex,ez,den,fx,fz) for each, downstream in order
+function crossings(a,b,S,f){
+  const ax=a[0],az=a[1],ex=b[0]-ax,ez=b[1]-az;
+  for(let j=2,n=S.length;j<n;j+=2){const cx=S[j-2],cz=S[j-1],fx=S[j]-cx,fz=S[j+1]-cz,den=ex*fz-ez*fx;if(!den)continue;
+    const t=((cx-ax)*fz-(cz-az)*fx)/den,u=((cx-ax)*ez-(cz-az)*ex)/den;if(t<0||t>=1||u<0||u>=1)continue;
+    f(ax+ex*t,az+ez*t,ex,ez,den,fx,fz)}
+}
+
 /* ---------- the plan ---------- */
 export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
-  const rand=mulberry32((seed^0x41524954)>>>0),ra=(a,b)=>a+(b-a)*rand(),noise=(x,z,s,k)=>valueNoise2(x/s,z/s,seed*131+k);
+  const rand=mulberry32((seed^0x41524954)>>>0),ra=(a,b)=>a+(b-a)*rand(),noise=latticeNoise(seed*131);
   const P={seed,places:[],decks:[],solids:[]};
   const height=P.height=new Float32Array(N*N),shore=P.shore=new Float32Array(N*N);
   const cover=P.cover=new Uint8Array(N*N*4),road=P.road=new Uint8Array(N*N*2),glow=P.glow=new Uint8Array(N*N);
-  const heightAt=(x,z)=>bilinear(height,x,z),shoreAt=(x,z)=>bilinear(shore,x,z);
+  const heightAt=(x,z)=>bilinear1(height,x,z),shoreAt=(x,z)=>bilinear1(shore,x,z);
 
   /* --- the waterline: which side, and the exact distance to it --- */
   const land=new Uint8Array(N*N),coast=M.COAST,nc=coast.length;
   fillPolygon(coast,N,CELL,k=>land[k]=1);
   const dist=new Float32Array(N*N).fill(1e9),near=new Int16Array(N*N).fill(-1);
-  const segD=(k,s)=>{const a=coast[s],b=coast[(s+1)%nc],px=X0+(k%N+.5)*CELL,pz=Z0+((k/N|0)+.5)*CELL,dx=b[0]-a[0],dz=b[1]-a[1];
-    let t=((px-a[0])*dx+(pz-a[1])*dz)/(dx*dx+dz*dz||1);t=t<0?0:t>1?1:t;const ex=px-a[0]-dx*t,ez=pz-a[1]-dz*t;return Math.sqrt(ex*ex+ez*ez)};
   for(let s=0;s<nc;s++){const a=coast[s],b=coast[(s+1)%nc];nearSeg(N,CELL,a[0],a[1],b[0],b[1],8,(k,d)=>{if(d<dist[k]){dist[k]=d;near[k]=s}})}
   await tick(.02);
   // carry the nearest segment outward in two sweeps, each row taken from both ends
-  const offer=(k,o)=>{const s=near[o];if(s<0||s===near[k]||dist[o]>dist[k]+6)return;const d=segD(k,s);if(d<dist[k]){dist[k]=d;near[k]=s}};
-  const sweep=(j,dir)=>{
-    const up=j-dir>=0&&j-dir<N,row=j*N,prev=(j-dir)*N;
-    for(let m=0;m<N;m++){const i=dir>0?m:N-1-m,k=row+i;if(i>0)offer(k,row+i-1);if(up){offer(k,prev+i);if(i>0)offer(k,prev+i-1);if(i<N-1)offer(k,prev+i+1)}}
-    for(let i=N-2;i>=0;i--)offer(row+i,row+i+1);
-    for(let i=1;i<N;i++)offer(row+i,row+i-1);
-  };
+  const sweep=coastSweeper(coast,near,dist);
   for(const dir of [1,-1])for(let n=0;n<N;n++){sweep(dir>0?n:N-1-n,dir);if((n&15)===15)await tick(.04)}
   await tick(.06);
-  for(let k=0;k<N*N;k++)shore[k]=land[k]?Math.min(dist[k],9000):-Math.min(dist[k],9000);
+  signShore(shore,land,dist);
   await tick(.08);
 
   /* --- what kind of shore: beach, cliff or harbor wall --- */
@@ -133,34 +295,26 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const cliff=lineDist(mx,mz,M.CLIFF.pts)[0]<170,quay=!cliff&&lineDist(mx,mz,M.HARBOR)[0]<130;
     if(quay)quaySegs.push(s);
     const f=cliff?dCliff:quay?dQuay:null;
-    if(f){nearSeg(N,CELL,a[0],a[1],b[0],b[1],cliff?330:240,(k,d)=>{if(d<f[k])f[k]=d});await tick(.09)}
+    if(f){nearMin(f,a[0],a[1],b[0],b[1],cliff?330:240);await tick(.09)}
   }
   const cliffAt=(()=>{const pts=M.CLIFF.pts,h=M.CLIFF.h,at=[0];for(let i=1;i<pts.length;i++)at.push(at[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
     return (x,z)=>{const s=lineDist(x,z,pts)[1];let i=1;while(i<pts.length-1&&at[i]<s)i++;return lerp(h[i-1],h[i],clamp((s-at[i-1])/(at[i]-at[i-1]),0,1))}})();
 
+  const stream=resample(M.STREAM.pts,6),sLen=lengthOf(M.STREAM.pts),BED=[22,16];
   /* --- the landform --- */
   // the door: on dry sand, 14.5 m in from the water, on the map's x
-  const door=(()=>{const x=M.PLACES.door.x;for(let z=M.PLACES.door.z-200;z<M.PLACES.door.z+300;z+=.5)if(bilinear(shore,x,z)>=14.5)return {x,z};return M.PLACES.door})();
+  const door=(()=>{const x=M.PLACES.door.x;for(let z=M.PLACES.door.z-200;z<M.PLACES.door.z+300;z+=.5)if(shoreAt(x,z)>=14.5)return {x,z};return M.PLACES.door})();
   const palace=M.PLACES.palace;
   // the line of sight from the door to the dome: the ground stays low under it
   const sight=[[door.x,door.z],[palace.x,palace.z]],sdx=palace.x-door.x,sdz=palace.z-door.z,sL=Math.hypot(sdx,sdz);
   // the swell of the city is slow, so it is worked out every 16 m and read between
-  const CG=N/4+1,swell=new Float32Array(CG*CG),rise=new Float32Array(CG*CG),inland=new Float32Array(N*N);
+  const CG=N/4+1,rise=new Float32Array(CG*CG),inland=new Float32Array(N*N);
   // the climb to the palace: cones of ground falling from the forecourt and from every high stretch of cliff
   const pal={x:palace.x,z:palace.z,yaw:yawTo(palace,palace.face)},crest=[];
   for(let lx=-160;lx<=160;lx+=40)for(let lz=-200;lz<=150;lz+=50){const [x,z]=toWorld(pal,lx,lz);crest.push([x,z,M.RISE.fore])}
   for(const [x,z] of resample(M.CLIFF.pts,40)){const h=cliffAt(x,z);if(h>40)crest.push([x,z,h])}
-  const swellRow=j=>{const z=Z0+j*16;for(let i=0;i<CG;i++){const x=X0+i*16;
-    let C=22+9*noise(x,z,620,1)+3*noise(x,z,240,2);
-    for(let n=0;n<hills.length;n++){const h=hills[n],q=((x-h[0])*(x-h[0])+(z-h[1])*(z-h[1]))/(h[2]*h[2]);if(q<1)C+=h[3]*(1-q)*(1-q)}
-    C=Math.min(44,C);
-    const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL,along=((x-door.x)*sdx+(z-door.z)*sdz)/sL;
-    if(along>0&&along<sL&&lat<420){const cap=3+along*.0135;if(C>cap)C=lerp(cap,C,smoothstep(70,420,lat))}
-    swell[j*CG+i]=C;
-    let up=0;for(let n=0;n<crest.length;n++){const q=crest[n],h=q[2]-M.RISE.grade*Math.sqrt((x-q[0])*(x-q[0])+(z-q[1])*(z-q[1]));if(h>up)up=h}
-    if(up>16)up=Math.min(up,2.2+Math.max(0,lineDist(x,z,M.HARBOR)[0]-40)*M.RISE.quay);
-    rise[j*CG+i]=up}};
-  for(let j=0;j<CG;j++){swellRow(j);if((j&31)===31)await tick(.1)}
+  const peaks=Float64Array.from([...crest].sort((a,b)=>b[2]-a[2]).flat());   // highest first: the walk can stop early
+  for(let j=0;j<CG;j++){swellRow(j,CG,rise,peaks,noise);if((j&31)===31)await tick(.1)}
   const heightRow=j=>{const z=Z0+(j+.5)*CELL,cj=(j+.5)/4|0,v=(j+.5)/4-cj;
     for(let i=0;i<N;i++){const k=j*N+i,x=X0+(i+.5)*CELL,s=shore[k];
       // a cliff face is a ramp across the shore distance (not the grid's own steps), pushed in and out into ribs and coves
@@ -172,28 +326,37 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
         if(face<1&&face>0)h=lerp(h,cliffAt(x,z),face);
         height[k]=h;continue;
       }
-      const ci=(i+.5)/4|0,u=(i+.5)/4-ci,o=cj*CG+ci,C=lerp(lerp(swell[o],swell[o+1],u),lerp(swell[o+CG],swell[o+CG+1],u),v);
+      const ci=(i+.5)/4|0,u=(i+.5)/4-ci,o=cj*CG+ci,land_=landAt(i,j),C=land_.h;
       const beach=s<18?s*.11:1.98+Math.min(s-18,200)*.012;
-      let h=s<18?beach:lerp(beach,Math.max(C,beach),smoothstep(18,760,s));
+      let h=s<18?beach:lerp(beach,Math.max(C,beach),smoothstep(18,270,s));
       const q=1-smoothstep(20,230,dQuay[k]);
-      if(q>0)h=lerp(h,Math.min(h,2.2+Math.max(0,s-30)*.045),q);
+      if(q>0)h=lerp(h,Math.min(h,2.2+Math.max(0,s-30)*.05),q);
       // the climb, rounded into what was there
       const up=lerp(lerp(rise[o],rise[o+1],u),lerp(rise[o+CG],rise[o+CG+1],u),v),lift=up*smoothstep(0,30,s),near=Math.max(0,6-Math.abs(h-lift))/6;
-      h=Math.max(h,lift)+near*near*1.5*smoothstep(2,12,lift);
+      h=Math.max(h,lift+(lift>h?land_.n*smoothstep(8,30,lift)*(1-smoothstep(52,66,lift)):0))+near*near*1.5*smoothstep(2,12,lift);
       const c=1-smoothstep(30,320,dCliff[k]);
       if(c>0){h=lerp(h,cliffAt(x,z),c)}
       if(face<1)h=lerp(-10,h,face);
       height[k]=h;inland[k]=Math.max(C,up);
     }
   };
+  const landform=shapeLand({noise,door,palace,hills:M.HILLS,ridges:M.RIDGES,stream,bed:BED});
+  const LG=N/4+1,LH=new Float32Array(LG*LG),LN=new Float32Array(LG*LG),lo_={h:0,n:0};
+  for(let j=0;j<LG;j++){for(let i=0;i<LG;i++){const x=X0+i*16,z=Z0+j*16,q=landform(x,z);LH[j*LG+i]=q.h;LN[j*LG+i]=q.n}if((j&31)===31)await tick(.1)}
+  const landAt=(i,j)=>{const u=(i+.5)/4,v=(j+.5)/4,a=u|0,b=v|0,p=u-a,q=v-b,o=b*LG+a;lo_.h=lerp(lerp(LH[o],LH[o+1],p),lerp(LH[o+LG],LH[o+LG+1],p),q);lo_.n=lerp(lerp(LN[o],LN[o+1],p),lerp(LN[o+LG],LN[o+LG+1],p),q);return lo_};
   for(let j=0;j<N;j++){heightRow(j);if((j&15)===15)await tick(.1+.1*j/N)}
   // west of the wall the country rolls
   const cityPoly=[[M.WALL[0][0],Z0-10],...M.WALL,[M.WALL[M.WALL.length-1][0]+40,M.WALL[M.WALL.length-1][1]+260],[M.WALL[M.WALL.length-1][0]+420,Z0+END+10],[X0+END+10,Z0+END+10],[X0+END+10,Z0-10]];
   const inCity=new Uint8Array(N*N);fillPolygon(cityPoly,N,CELL,k=>inCity[k]=1);
-  for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i;if(inCity[k]||shore[k]<20)continue;const x=X0+(i+.5)*CELL,z=Z0+(j+.5)*CELL,f=smoothstep(60,420,M.GATE.x-x)*smoothstep(20,200,shore[k]);
-      if(f>0)height[k]+=f*(noise(x,z,330,5)*16+noise(x,z,110,6)*3-6);if(height[k]<1.4)height[k]=1.4}
-    if((j&63)===63)await tick(.2)}
+  for(let j=0;j<N;j++){westRow(j,inCity,shore,height,noise);if((j&63)===63)await tick(.2)}
   await tick(.21);
+  // little cliffs: the ground steps down toward `face`
+  const rockAt=[];
+  for(const q of M.SCARPS){const a=q.face*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a),R=q.len/2+70;
+    nearSeg(N,CELL,q.x,q.z,q.x,q.z,R,k=>{if(shore[k]<30||dQuay[k]<120)return;const x=X0+(k%N+.5)*CELL,z=Z0+((k/N|0)+.5)*CELL,
+      along=(x-q.x)*-fz+(z-q.z)*fx,out=(x-q.x)*fx+(z-q.z)*fz+(noise(x,z,37,61)-.5)*14,t=1-smoothstep(q.len*.3,q.len*.55,Math.abs(along));
+      if(t<=0)return;const step=smoothstep(-3.5,3.5,out),back=1-smoothstep(10,66,Math.abs(out));
+      height[k]=Math.min(Math.max(79,height[k]),Math.max(1.6,height[k]+q.drop*t*back*(.5-step)));if(Math.abs(out)<4.5&&t>.45)rockAt.push(k)})}
 
   /* --- level ground for the landmarks --- */
   const flatten=(o,w,d,blend,y)=>nearRect(N,CELL,o,w,d,blend,(k,q)=>{if(shore[k]>0)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
@@ -225,7 +388,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   await tick(.23);
   site('barbitseum',pl.barbitseum,208,208,{r:pl.barbitseum.r},50);
   const sq=site('square',pl.square,pl.square.w,pl.square.d,{},40);
-  site('mosaic',pl.mosaic,pl.mosaic.r*2,pl.mosaic.r*2,{r:pl.mosaic.r},34,null);
+  site('mosaic',pl.mosaic,pl.mosaic.r*2,pl.mosaic.r*2,{r:pl.mosaic.r},34,sq.y);
   site('tega',pl.tega,pl.tega.w,pl.tega.d);
   for(const s of M.SCHOOLS)site('school',{...s,face:pl.barbitseum},60,40);
   site('oboras',{...pl.oboras,face:{x:pl.oboras.x+40,z:pl.oboras.z-18}},pl.oboras.w,pl.oboras.d,{floors:4},16);
@@ -233,16 +396,15 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   site('market',pl.fishmarket,pl.fishmarket.w,pl.fishmarket.d,{kind:'fish'});
   await tick(.24);
 
-  /* --- the stream's shallow green valley --- */
-  const stream=resample(M.STREAM.pts,6),sLen=lengthOf(M.STREAM.pts);
+  /* --- the stream's green valley --- */
+  const sd=new Float32Array(N*N).fill(1e3);let bedAt;
   {
-    const y0=clamp(heightAt(M.STREAM.pts[0][0],M.STREAM.pts[0][1])-2,26,34),y1=24;
-    const sd=new Float32Array(N*N).fill(1e3),at=new Float32Array(N*N);let s=0;
-    for(let i=1;i<stream.length;i++){const a=stream[i-1],b=stream[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);nearSeg(N,CELL,a[0],a[1],b[0],b[1],150,(k,d,t)=>{if(d<sd[k]){sd[k]=d;at[k]=s+L*t}});s+=L;if((i&31)===31)await tick(.25)}
-    for(let k=0;k<N*N;k++){const d=sd[k];if(d>150||shore[k]<=0)continue;const bed=lerp(y0,y1,at[k]/sLen),bank=bed+2.2;
-      let h=lerp(bank,height[k],smoothstep(14,150,d));
-      if(d<11)h=lerp(bed-.4,h,smoothstep(2.5,11,d));
-      height[k]=h;if((k&65535)===0)await tick(.26)}
+    const [y0,y1]=BED;
+    const at=new Float32Array(N*N);let s=0;
+    for(let i=1;i<stream.length;i++){const a=stream[i-1],b=stream[i],L=Math.hypot(b[0]-a[0],b[1]-a[1]);nearStream(sd,at,a[0],a[1],b[0],b[1],150,s,L);s+=L;if((i&31)===31)await tick(.25)}
+    // (in slices of 64k cells)
+    for(let k=0;k<N*N;k+=65536){valley(k,Math.min(N*N,k+65536),sd,at,shore,height,y0,y1,sLen);await tick(.26)}
+    bedAt=k=>lerp(y0,y1,at[k]/sLen);
     P.stream=new Float32Array(stream.length*4);let u=0;
     stream.forEach((p,i)=>{if(i)u+=Math.hypot(p[0]-stream[i-1][0],p[1]-stream[i-1][1]);P.stream.set([p[0],lerp(y0,y1,u/sLen),p[1],M.STREAM.w],i*4)});
   }
@@ -250,15 +412,12 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
 
   /* --- occupancy: water, wall country, woods --- */
   const occ=new Uint8Array(OM*OM);
-    for(let j=0;j<N;j++){for(let i=0;i<N;i++){const k=j*N+i,s=shore[k];let b=0;
-      if(s<(dCliff[k]<60?15:dQuay[k]<80?13:30))b|=WET;
-      else if(!inCity[k])b|=OUT;
-      if(b){const o=(2*j)*OM+2*i;occ[o]=occ[o+1]=occ[o+OM]=occ[o+OM+1]=b}}
-    if((j&127)===127)await tick(.28)}
-  for(let i=1;i<M.WOODS.length;i++){const a=M.WOODS[i-1],b=M.WOODS[i];nearSeg(OM,OC,a[0],a[1],b[0],b[1],170,(k,d)=>{const x=X0+(k%OM+.5)*OC,z=Z0+((k/OM|0)+.5)*OC;if(d<55+noise(x,z,130,7)*80+noise(x,z,37,8)*30)occ[k]|=WOODS})}
+  for(let j=0;j<N;j++){wetRow(j,occ,shore,dCliff,dQuay,inCity);if((j&127)===127)await tick(.28)}
+  for(let i=1;i<M.WOODS.length;i++){const a=M.WOODS[i-1],b=M.WOODS[i];nearWoods(occ,noise,a[0],a[1],b[0],b[1])}
   // the banks too steep to build on, where the climb drops to the harbor, are left to the trees: no streets or lots
-  nearSeg(N,CELL,palace.x,palace.z,palace.x,palace.z,1100,k=>{const i=k%N,j=k/N|0;if(shore[k]<26||i<1||j<1||i>=N-1||j>=N-1)return;
-    if(Math.hypot(height[k+1]-height[k-1],height[k+N]-height[k-N])/(2*CELL)>.18){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])if(!(occ[q]&(WET|OUT)))occ[q]|=WOODS}});
+  for(let j=1;j<N-1;j+=128){steepBanks(j,Math.min(N-1,j+128),height,shore,inCity,occ,palace);await tick(.29)}
+  for(const k of rockAt){const i=k%N,j=k/N|0,o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])occ[q]|=KEEP}
+  for(const q of M.MARSH)nearSeg(OM,OC,q.x,q.z,q.x,q.z,q.r,k=>{if(!(occ[k]&(WET|OUT)))occ[k]|=KEEP|STREAM});
   await tick(.3);
   const stampLine=(pts,hw,bit)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];nearSeg(OM,OC,a[0],a[1],b[0],b[1],typeof hw==='number'?hw:(hw[i-1]+hw[i])/2,k=>occ[k]|=bit)}};
 
@@ -282,6 +441,16 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],b=r.pts[i],h=(r.hw[i-1]+r.hw[i])/2;nearSeg(N,CELL,a[0],a[1],b[0],b[1],h+24,(k,d)=>{const v=d<=h?255:255*(1-(d-h)/24)|0;if(v>road[2*k])road[2*k]=v})}
     await tick(.31)}
   stampLine(elbow,M.ELBOW.w/2+.3,STREET);
+  // the great roads climb gently: cut into the crowns, banked across the hollows
+  {
+    const held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall');
+    const fixed=(x,z)=>held.some(p=>{const c=Math.cos(p.yaw),s_=Math.sin(p.yaw),dx=x-p.x,dz=z-p.z;return Math.abs(dx*c-dz*s_)<p.w/2+6&&Math.abs(dx*s_+dz*c)<p.d/2+6});
+    const net=gradeNet({lines:roads.map(r=>({pts:r.pts,hw:r.hw})),grade:.07,fixed:(x,z)=>fixed(x,z)||sd[clamp((z-Z0)/CELL|0,0,N-1)*N+clamp((x-X0)/CELL|0,0,N-1)]<14,
+      at:(x,z)=>{const h=heightAt(x,z),i=clamp((x-X0)/CELL|0,0,N-1),j=clamp((z-Z0)/CELL|0,0,N-1),k=j*N+i;return sd[k]<14?bedAt(k)+2.2:h}});
+    await tick(.315);
+    stampGrade({net,height,shore,nearGrade,blend:44,skip:k=>sd[k]<9||shore[k]<14});
+    await tick(.32);
+  }
 
   const eye=heightAt(door.x,door.z)+1.45,aim=pl.palace.y+5,spread=200/sL;
   const alongOf=(x,z)=>((x-door.x)*sdx+(z-door.z)*sdz)/sL,latOf=(x,z)=>Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;
@@ -307,35 +476,59 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   stampLine(M.WALL,9,KEEP);
   stampLine(stream.map(p=>[p[0],p[1]]),M.STREAM.w/2+10,STREAM);
   // small squares at the wells and bell towers, where there is room for them
-  const squares=[];
+  const squares=[];let civic;
   const smallSquare=([px,pz],size,kind)=>{const at={x:px,z:pz};
     let o=null;const yaw=noise(at.x,at.z,300,9)*TAU;
     for(let r=0;r<=60&&!o;r+=10)for(let a=0;a<(r?8:1)&&!o;a++){const x=at.x+Math.cos(a*TAU/8)*r,z=at.z+Math.sin(a*TAU/8)*r;let ok=true;
       nearRect(OM,OC,{x,z,yaw},size,size,1,k=>{if(occ[k]&(WET|ROAD|KEEP|STREAM|WOODS|OUT|STREET))ok=false});if(ok)o={x,z,yaw}}
     if(!o)return;
-    const y=Math.max(1.9,heightAt(o.x,o.z));flatten(o,size,size,16,y);reserve(o,size,size,0,KEEP|PLAZA);
+    const y=Math.max(1.9,heightAt(o.x,o.z));nearRect(N,CELL,o,size,size,16,(k,q)=>{if(shore[k]>0&&road[2*k]<150)height[k]=lerp(y,height[k],smoothstep(0,16,q))});reserve(o,size,size,0,KEEP|PLAZA);
     const p=place(kind,o,{y,yaw:o.yaw,w:size,d:size});squares.push(p);return p;
   };
   {
-    const roadNear=(x,z,max)=>{let best=null,bd=max;for(const r of roads){if(r.id==='west')continue;const P_=r.pts;for(let i=1;i<P_.length;i++){const a=P_[i-1],b=P_[i];if(Math.abs(a[0]-x)>max+40||Math.abs(a[1]-z)>max+40)continue;
-        const [d,t]=segDist(x,z,a[0],a[1],b[0],b[1]);if(d<bd){bd=d;best={x:lerp(a[0],b[0],t),z:lerp(a[1],b[1],t),dist:d,hw:r.hw[i]}}}}return best};
+    const RB=128,roadBins=new Map();for(const r of roads){if(r.id==='west')continue;for(let i=1;i<r.pts.length;i++){const a=r.pts[i-1],k=Math.floor(a[0]/RB)*4096+Math.floor(a[1]/RB);(roadBins.get(k)||roadBins.set(k,[]).get(k)).push(a,r.pts[i],r.hw[i])}}
+    const roadNear=(x,z,max)=>{let bd=max*max,A=null,B=null,T=0,hw=0;const R=max+40;
+      for(let u=Math.floor((x-R)/RB),u1=Math.floor((x+R)/RB),v1=Math.floor((z+R)/RB);u<=u1;u++)for(let v=Math.floor((z-R)/RB);v<=v1;v++){const L=roadBins.get(u*4096+v);if(!L)continue;
+        for(let i=0;i<L.length;i+=3){const a=L[i],b=L[i+1],ax=a[0],az=a[1];if(ax-x>R||x-ax>R||az-z>R||z-az>R)continue;const dx=b[0]-ax,dz=b[1]-az,l2=dx*dx+dz*dz;let t=l2?((x-ax)*dx+(z-az)*dz)/l2:0;t=t<0?0:t>1?1:t;const ex=x-ax-dx*t,ez=z-az-dz*t,d=ex*ex+ez*ez;if(d<bd){bd=d;A=a;B=b;T=t;hw=L[i+2]}}}
+      return A&&{x:lerp(A[0],B[0],T),z:lerp(A[1],B[1],T),dist:Math.sqrt(bd),hw}};
     // free ground, off every road, on a slope that will take a level square. `but`: a square this one may touch
     const freeAt=(o,but)=>{let ok=true,lo=1e9,hi=-1e9;
       for(let a=-2;a<=2&&ok;a++)for(let b=-2;b<=2;b++){const [x,z]=toWorld(o,a*o.w/4,b*o.d/4),h=heightAt(x,z);if(shoreAt(x,z)<14){ok=false;break}lo=Math.min(lo,h);hi=Math.max(hi,h)}
-      if(!ok||hi-lo>2.6)return false;
+      if(!ok||hi-lo>(but?3.5:6.5))return false;
       const c=but&&Math.cos(but.yaw),sn=but&&Math.sin(but.yaw);
       nearRect(OM,OC,o,o.w,o.d,1,k=>{if(!(occ[k]&(WET|ROAD|KEEP|STREAM|WOODS|OUT|STREET)))return;
         if(but&&!(occ[k]&(WET|ROAD|OUT))){const dx=X0+(k%OM+.5)*OC-but.x,dz=Z0+((k/OM|0)+.5)*OC-but.z;if(Math.abs(dx*c-dz*sn)<but.w/2+3&&Math.abs(dx*sn+dz*c)<but.d/2+3)return}ok=false});
       return ok&&over(o.x,o.z,Math.hypot(o.w,o.d)/2)===Infinity};
     // level it (the main roads keep their own grade) and hold it: cobbled, never built on
     const take=(o,blend,paved,level)=>{const y=level??Math.max(1.9,heightAt(o.x,o.z));
-      nearRect(N,CELL,o,o.w,o.d,blend,(k,q)=>{if(shore[k]>0&&road[2*k]<240)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
+      nearRect(N,CELL,o,o.w,o.d,blend,(k,q)=>{if(shore[k]>0&&road[2*k]<170)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
       reserve(o,o.w,o.d,0,paved?KEEP|STREET:KEEP);return y};
     P.markets=[...P.places].filter(p=>p.id==='market').map(p=>({x:p.x,z:p.z,y:p.y,yaw:p.yaw,w:p.w,d:p.d,trade:p.kind==='fish'?'fish':'food',district:p.kind==='fish'?'harbor':'gate'}));
     P.markets.push(...T_.reserveTown({seed,rand:mulberry32(seed+4177),free:freeAt,roadNear,take,place}));
+    civic=T_.reserveCivic({free:freeAt,roadNear,take,place,heightAt});
   }
+  // what stands on top of the hills, seen from everywhere
+  const occAt_=(x,z)=>occ[clamp((z-Z0)/OC|0,0,OM-1)*OM+clamp((x-X0)/OC|0,0,OM-1)];
+  // (near the brink of the steep side, with nothing but turf and rock before it)
+  for(const h of M.HILLS)if(h.mark){const f=h.face*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f),r={rotunda:14.8,citadel:20,beacon:7.6}[h.mark],top=heightAt(h.x,h.z);
+    let s=0;while(s<230&&heightAt(h.x+fx*(s+4),h.z+fz*(s+4))>top-5&&!(occAt_(h.x+fx*(s+r),h.z+fz*(s+r))&(ROAD|OUT|WET)))s+=4;s=Math.max(0,s-r-5);
+    const at={x:h.x+fx*s,z:h.z+fz*s},y=heightAt(at.x,at.z),yaw=(180-h.face)*Math.PI/180,p=place('hillmark',at,{form:h.mark,name:h.mark[0].toUpperCase()+h.mark.slice(1),y,r:r+13,yaw});
+    nearSeg(OM,OC,at.x,at.z,at.x+fx*70,at.z+fz*70,r+22,k=>{if(!(occ[k]&(WET|OUT|ROAD|KEEP|STREET|PLAZA)))occ[k]|=KEEP|STREAM});
+    nearSeg(N,CELL,p.x,p.z,p.x,p.z,r+22,(k,d)=>{if(road[2*k]<170)height[k]=lerp(y,height[k],smoothstep(r+1,r+22,d))});nearSeg(OM,OC,p.x,p.z,p.x,p.z,r+3,k=>occ[k]|=KEEP|STREAM);
+    for(const [lx,lz,q,top] of h.mark==='citadel'?[[-7.8,4.6,8.3,25],[10.2,-3.9,6,12],[1.5,-2.8,2.5,7],[3.9,9.9,4.6,6]]:[[0,0,h.mark==='beacon'?7.4:13.6,h.mark==='beacon'?41:25]]){const [x,z]=toWorld(p,lx,lz);P.solids.push({x,z,r:q,top:y+top})}}
   for(const b of M.BELLS)smallSquare(b,17,'belltower');
   M.WELLS.forEach((w,i)=>smallSquare(w,15,i%3===2?'fountain':'well'));
+  // a lane from each civic front to the street, and the hillside the dungeon is cut into
+  for(const c of civic){
+    if(c.lane){stampLine(c.lane,3,STREET)}
+    if(c.site==='dungeon'){const R=Math.hypot(c.w/2+40,c.d/2+70);
+      nearSeg(N,CELL,c.x,c.z,c.x,c.z,R,k=>{if(shore[k]<30||road[2*k]>60)return;const x=X0+(k%N+.5)*CELL,z=Z0+((k/N|0)+.5)*CELL,co=Math.cos(c.yaw),si=Math.sin(c.yaw),lx=(x-c.x)*co-(z-c.z)*si,lz=(x-c.x)*si+(z-c.z)*co;
+        const t=smoothstep(c.d/2+1,c.d/2+9,lz)*(1-smoothstep(c.d/2+18,c.d/2+60,lz))*(1-smoothstep(c.w/2,c.w/2+26,Math.abs(lx)));
+        if(t>0){height[k]=Math.max(height[k],c.y+13*t)}});
+      const [bx,bz]=toWorld(c,0,c.d/2+17);reserve({x:bx,z:bz,yaw:c.yaw},c.w+10,30,0,KEEP|WOODS)}
+  }
+  // the crowns of the hills stay open: turf, rock and trees about whatever stands on top
+  for(const h of M.HILLS)if(h.crown)nearSeg(OM,OC,h.x,h.z,h.x,h.z,h.crown*1.35,(k,d)=>{const x=X0+(k%OM+.5)*OC,z=Z0+((k/OM|0)+.5)*OC;if(d<h.crown*(.7+.65*noise(x,z,46,63))&&!(occ[k]&(WET|OUT|ROAD|KEEP|STREET|PLAZA)))occ[k]|=KEEP|STREAM});
   await tick(.33);
 
   /* --- neighborhoods: each has its own street grid, turned along the slope --- */
@@ -348,7 +541,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       const x=ra(M.GATE.x,2900),z=ra(-2700,3200);if(shoreAt(x,z)<40||x<M.GATE.x-100)continue;
       const kind=kindAt(x,z),T=KINDS[kind];if(tooNear(x,z,T.apart))continue;
       // along the contour, where there is a slope to follow
-      const gx=(bilinear(inland,x+90,z)-bilinear(inland,x-90,z))||0,gz=(bilinear(inland,x,z+90)-bilinear(inland,x,z-90))||0;
+      const gx=heightAt(x+60,z)-heightAt(x-60,z),gz=heightAt(x,z+60)-heightAt(x,z-60);
       let angle=Math.hypot(gx,gz)>2.5?Math.atan2(gx,-gz):noise(x,z,520,13)*Math.PI;
       if(kind==='noble')angle=Math.atan2(M.APEX.z-palace.z,M.APEX.x-palace.x);
       angle+=(rand()-.5)*(kind==='old'?2.6:kind==='slum'?.9:.22);
@@ -363,24 +556,11 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const BIN=256,GW=Math.ceil(END/BIN),grid=Array.from({length:GW*GW},()=>[]);
     for(const h of hoods){const i=Math.floor((h.x-X0)/BIN),j=Math.floor((h.z-Z0)/BIN);
       for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){const u=i+a,v=j+b;if(u>=0&&v>=0&&u<GW&&v<GW)grid[v*GW+u].push(h)}}
-    const hoodRow=j=>{
-      const z=Z0+(j+.5)*CELL;
-      for(let i=0;i<N;i++){
-        const k=j*N+i;if(!land[k]||!inCity[k])continue;
-        const x=X0+(i+.5)*CELL,wx=x+(noise(x,z,95,14)-.5)*34,wz=z+(noise(x,z,95,15)-.5)*34;
-        let d1=1e18,d2=1e18,a=null,b=null;
-        for(const h of grid[(j*CELL/BIN|0)*GW+(i*CELL/BIN|0)]){const d=(wx-h.x)**2+(wz-h.z)**2;if(d<d1){d2=d1;b=a;d1=d;a=h}else if(d<d2){d2=d;b=h}}
-        if(!a)continue;
-        hoodOf[k]=a.id;a.R=Math.max(a.R,Math.sqrt((x-a.x)**2+(z-a.z)**2));
-        if(b){const sw=Math.min(KINDS[a.kind].sw,KINDS[b.kind].sw);
-          // the two half widths either side of the line between them, in meters
-          const gap=(Math.sqrt(d2)-Math.sqrt(d1))/2;
-          if(gap<sw/2+1.2){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1]){const qx=X0+(q%OM+.5)*OC,qz=Z0+((q/OM|0)+.5)*OC,ex=qx+wx-x,ez=qz+wz-z;
-            if(!(occ[q]&(WET|OUT|WOODS|KEEP|STREAM))&&Math.abs(Math.hypot(ex-b.x,ez-b.z)-Math.hypot(ex-a.x,ez-a.z))/2<sw/2)occ[q]|=STREET}}
-        }
-      }
-    };
-    for(let j=0;j<N;j++){hoodRow(j);if((j&15)===15)await tick(.35+.08*j/N)}
+    // only the seeds that can be one of the nearest two anywhere in a tile (its half diagonal and the jitter: under 80 m) are tried there
+    const TILE=16,TW=Math.ceil(N/TILE),tiles=new Array(TW*TW),near2=(i,j)=>{const t=(j/TILE|0)*TW+(i/TILE|0);if(tiles[t])return tiles[t];
+      const list=grid[(j*CELL/BIN|0)*GW+(i*CELL/BIN|0)],cx=X0+((i/TILE|0)+.5)*TILE*CELL,cz=Z0+((j/TILE|0)+.5)*TILE*CELL,d=list.map(h=>Math.hypot(h.x-cx,h.z-cz)),far=(d.slice().sort((a,b)=>a-b)[1]??1e9)+160;
+      return tiles[t]=list.filter((h,n)=>d[n]<=far)};
+    for(let j=0;j<N;j++){hoodRow(j,hoodOf,land,inCity,occ,noise,near2);if((j&15)===15)await tick(.35+.08*j/N)}
   }
   const hoodAt=(x,z)=>{const i=Math.floor((x-X0)/CELL),j=Math.floor((z-Z0)/CELL);return i<0||j<0||i>=N||j>=N?-1:hoodOf[j*N+i]};
   const occAt=(x,z)=>{const i=Math.floor((x-X0)/OC),j=Math.floor((z-Z0)/OC);return i<0||j<0||i>=OM||j>=OM?WET:occ[j*OM+i]};
@@ -406,19 +586,42 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(let i=0;i<rows.length;i++){stampLine(rows[i].pts,rows[i].hw,STREET);if((i&63)===63)await tick(.46)}
   for(let i=0;i<crosses.length;i++){stampLine(crosses[i].pts,crosses[i].hw,STREET);if((i&63)===63)await tick(.48)}
 
+  const heldCells=new Uint8Array(N*N);   // the level ground of squares and landmarks: nothing after may tilt it
+  /* --- lanes are graded too, more steeply; then the small ups and downs of yards, greens and lanes --- */
+  const civicLanes=civic.filter(c=>c.lane).map(c=>({pts:c.lane,hw:2.6}));
+  {
+    const lines=[...rows,...crosses,...civicLanes,{pts:elbow,hw:M.ELBOW.w/2}],held=P.places.filter(p=>p.w&&p.id!=='quad'&&p.id!=='college'&&p.id!=='wall');
+    const holds=held.map(p=>({x:p.x,z:p.z,c:Math.cos(p.yaw),s:Math.sin(p.yaw),hw:p.w/2+3,hd:p.d/2+3,r:(p.w+p.d)/2+6}));
+    const fixed=(x,z)=>{const i=clamp((x-X0)/CELL|0,0,N-1),j=clamp((z-Z0)/CELL|0,0,N-1);if(road[2*(j*N+i)]>200)return true;
+      for(const p of holds){const dx=x-p.x,dz=z-p.z;if(dx<p.r&&dx>-p.r&&dz<p.r&&dz>-p.r&&Math.abs(dx*p.c-dz*p.s)<p.hw&&Math.abs(dx*p.s+dz*p.c)<p.hd)return true}return false};
+    const net=gradeNet({lines,grade:.14,fixed,at:heightAt,most:3.5,every:12});
+    await tick(.485);
+    const level=held.map(p=>({x:p.x,z:p.z,yaw:p.yaw,w:p.w,d:p.d}));
+    const flat=new Uint8Array(N*N);for(const p of level){nearRect(N,CELL,p,p.w,p.d,5,k=>{if(!flat[k])flat[k]=1});nearRect(N,CELL,p,p.w,p.d,1.6,k=>{flat[k]=2;heldCells[k]=1})}
+    stampGrade({net,height,shore,nearGrade,blend:18,skip:k=>sd[k]<11||shore[k]<14||road[2*k]>200||flat[k]===2});
+    await tick(.49);
+    for(let j=0;j<N;j+=128){unevenGround(j,Math.min(N,j+128),seed,height,shore,road,sd,inCity,flat);await tick(.495)}
+  }
+
+  aprons({sites:civic,height,shore,skip:k=>heldCells[k]||road[2*k]>200||sd[k]<14});
+  // the civic ground is left dead level, whatever ran past it
+  for(const c of civic)nearRect(N,CELL,c,c.w,c.d,1.6,k=>{if(shore[k]>0){height[k]=c.y;heldCells[k]=1}});
+  for(const p of P.places)if(p.id==='school')nearRect(N,CELL,p,p.w,p.d,4,(k,q)=>{if(shore[k]>0){height[k]=lerp(p.y,height[k],smoothstep(1.6,4,q));heldCells[k]=1}});
+
   /* --- lots along every frontage --- */
-  const HB=32,hash=new Map(),lots=[],roofRoom=5.5;
-  const hkey=(i,j)=>i*8192+j;
+  const HB=32,HW=512,hash=new Array(HW*HW),lots=[],roofRoom=5.5;
+  const hkey=(i,j)=>((i+256)&511)*HW+((j+256)&511),none=[];
   const free=b=>{const r=Math.hypot(b.hw,b.hd);
-    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++)for(const o of hash.get(hkey(i,j))||[])if(boxesOverlap(b,o,.02))return false;return true};
+    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++)for(const o of hash[hkey(i,j)]||none)if(boxesOverlap(b,o,.02))return false;return true};
   const claim=b=>{const r=Math.hypot(b.hw,b.hd);
-    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const k=hkey(i,j);if(!hash.has(k))hash.set(k,[]);hash.get(k).push(b)}};
+    for(let i=Math.floor((b.x-r)/HB),i1=Math.floor((b.x+r)/HB);i<=i1;i++)for(let j=Math.floor((b.z-r)/HB),j1=Math.floor((b.z+r)/HB);j<=j1;j++){const k=hkey(i,j);(hash[k]??=[]).push(b)}};
   const clear=(x,z,w,d,c,s,mask,inner=0)=>{
     const nx=Math.ceil(w/1.95),nz=Math.ceil(d/1.95),hw=w/2-.75,hd=d/2-.75,both=mask|inner;
     // the middle first: most rejections show there
     if(occ[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)]&both)return false;
-    for(let b=0;b<=nz;b++){const lz=(b/nz-.5)*d,edge=lz>hd||lz<-hd;
-      for(let a=0;a<=nx;a++){const lx=(a/nx-.5)*w,i=(x+lx*c+lz*s-X0)/OC|0,j=(z-lx*s+lz*c-Z0)/OC|0;if(occ[j*OM+i]&(edge||lx>hw||lx<-hw?mask:both))return false}}
+    const k=1/OC,u0=(x-X0)*k,v0=(z-Z0)*k,ck=c*k,sk=s*k,step=w/nx;
+    for(let b=0;b<=nz;b++){const lz=(b/nz-.5)*d,u=u0+lz*sk,v=v0+lz*ck,m=lz>hd||lz<-hd?mask:both;
+      for(let a=0,lx=-w/2;a<=nx;a++,lx+=step){const i=u+lx*ck|0,j=v-lx*sk|0;if(occ[j*OM+i]&(lx>hw||lx<-hw?mask:m))return false}}
     return true;
   };
   // full size against the lake and the main roads; a little inside the line against lanes and reserved ground (the raster is 2 m)
@@ -446,10 +649,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // outside the opening); the trees add their own noise to r, so the edge of the woods stays ragged
   const addLot=(x,z,w,d,yaw,floors,style,dist,flags)=>{
     const c=Math.cos(yaw),s=Math.sin(yaw),box={x,z,hw:w/2,hd:d/2,c,s};if(!free(box))return false;
-    let lo=1e9,hi=-1e9;for(const [a,b] of [[-1,-1],[1,-1],[-1,1],[1,1],[0,-1],[0,1],[0,0]]){const h=heightAt(x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c);if(h<lo)lo=h;if(h>hi)hi=h}
-    if(lo<1.25||hi-lo>3.6)return false;
-    const room=over(x,z,Math.hypot(w,d)/2)-lo-roofRoom;if(room<floors*3.3){floors=Math.floor(room/3.3);if(floors<2)return false}
-    claim(box);lots.push([x,z,lo,w,d,yaw,floors,style,rand(),dist,chunkAt(x,z),flags]);return true;
+    let lo=1e9,hi=-1e9,front_=-1e9,low_=1e9;for(let n=0;n<18;n+=2){const a=PROBE[n],b=PROBE[n+1],h=heightAt(x+a*w/2*c+b*d/2*s,z-a*w/2*s+b*d/2*c);if(h<lo)lo=h;if(h>hi)hi=h;if(b<0){if(h>front_)front_=h;if(h<low_)low_=h}}
+    if(lo<1.25||hi-lo>4.2||front_-low_>1.1)return false;   // a front that climbs takes a narrower house: its door must be a step or two up
+    const room=over(x,z,Math.hypot(w,d)/2)-hi-roofRoom;if(room<floors*3.3){floors=Math.floor(room/3.3);if(floors<2)return false}
+    claim(box);lots.push([x,z,front_,w,d,yaw,floors,style,rand(),dist,chunkAt(Math.fround(x),Math.fround(z)),flags]);return true;
   };
   // walk a street and set buildings shoulder to shoulder along one side, fronts to the street
   const front=(pts,hwAt,side,{main=false,set=.5}={})=>{
@@ -516,10 +719,19 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   }
   await tick(.83);
 
+  // cut into the slope: each lot a level pad, what stands below it on a plinth
+  await tick(.832);
+  const rocky=new Set(rockAt),dungeon=civic.find(c=>c.site==='dungeon');
+  lotPads({lots,height,shore,heightAt,occ,nearRect:(o,w,d,p,f)=>nearRect(N,CELL,o,w,d,p,f),street:ROAD|STREET|PLAZA,stream:sd,held:heldCells,keep:k=>rocky.has(k)||!inCity[k]||road[2*k]>60||!!dungeon&&(X0+(k%N+.5)*CELL-dungeon.x)**2+(Z0+((k/N|0)+.5)*CELL-dungeon.z)**2<10000});
+  // no roof stands before the palace as seen from the door, along its whole width
+  {const pal=P.places.find(p=>p.id==='palace'),ey=heightAt(door.x,door.z)+1.65;for(let i=lots.length-1;i>=0;i--){const l=lots[i],a=((l[0]-door.x)*sdx+(l[1]-door.z)*sdz)/sL,t=a/sL,lat=Math.abs((l[0]-door.x)*sdz-(l[1]-door.z)*sdx)/sL;
+    if(t<=0||a>sL-240||lat>205*t+16)continue;const most=ey+(pal.y+8-ey)*t-4.7-l[2];if(l[6]*3.3>most){l[6]=Math.floor(most/3.3);if(l[6]<2)lots.splice(i,1)}}}
+  await tick(.836);
   // sorted by chunk
   lots.sort((a,b)=>a[10]-b[10]||a[1]-b[1]||a[0]-b[0]);
   P.lots=new Float32Array(lots.length*LOT);P.lotsOf=Array.from({length:CHUNKS*CHUNKS},()=>[0,0]);
-  lots.forEach((l,i)=>{P.lots.set(l,i*LOT);const o=P.lotsOf[l[10]];if(!o[1])o[0]=i;o[1]++});
+  P.foot=new Float32Array(lots.length);
+  lots.forEach((l,i)=>{P.foot[i]=l[12];l.length=LOT;P.lots.set(l,i*LOT);const o=P.lotsOf[l[10]];if(!o[1])o[0]=i;o[1]++});
   await tick(.84);
 
   /* --- the palace's public gardens: laid out in its own frame (gardens.js), cut to the coast and the roads --- */
@@ -563,19 +775,19 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   /* --- what the ground is covered with --- */
   const built=new Uint8Array(OM*OM);
   for(let i=0;i<lots.length;i++){const l=lots[i];nearRect(OM,OC,{x:l[0],z:l[1],yaw:l[5]},l[3],l[4],.6,k=>built[k]=1);if((i&2047)===2047)await tick(.85)}
+  const palC=Math.cos(pal.yaw),palS=Math.sin(pal.yaw);
   const coverRow=j=>{
     const z=Z0+(j+.5)*CELL;
     for(let i=0;i<N;i++){
       const k=j*N+i,s=shore[k];if(s<=0)continue;
       const o=(2*j)*OM+2*i,a=occ[o],b=occ[o+1],c=occ[o+OM],d=occ[o+OM+1],any=a|b|c|d,x=X0+(i+.5)*CELL;
-      let paved=0,plaza=0;for(const v of [a,b,c,d]){if(v&(ROAD|STREET|PLAZA))paved++;if(v&PLAZA)plaza++}
+      const hard=ROAD|STREET|PLAZA,paved=(a&hard?1:0)+(b&hard?1:0)+(c&hard?1:0)+(d&hard?1:0),plaza=(a&PLAZA?1:0)+(b&PLAZA?1:0)+(c&PLAZA?1:0)+(d&PLAZA?1:0);
       const under=built[o]+built[o+1]+built[o+OM]+built[o+OM+1];
       const hid=hoodOf[k],T=hid>=0?KINDS[hoods[hid].kind]:null;
       let pave=paved*64,green=0,wood=0,rock=0;
       if(T&&!(any&WET)){
         // yards: earth and cobbles in the tight quarters, grass in the airy ones
-        const g=noise(x,z,23,21);
-        if(!paved&&!under)green=g<T.garden?255:0;
+        if(!paved&&!under)green=noise(x,z,23,21)<T.garden?255:0;
         if(!green)pave=Math.max(pave,under?170:Math.round(T.garden>.6?60:150));
       }
       if(!inCity[k]&&s>24){
@@ -587,9 +799,11 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       if(any&WOODS&&s>26){wood=255;green=0;pave=paved*64}
       if(any&STREAM&&!paved){green=255;pave=0}
       // the mall from the door: open turf where the woods and the yards would be
-      if(s>26&&!paved&&!under&&alongOf(x,z)<1500&&over(x,z,(noise(x,z,31,52)-.5)*14)<Infinity){green=255;wood=0;pave=0}
+      if(s>26&&!paved&&!under){const a=alongOf(x,z);
+        // (its ragged edge is within 7 m either way: the noise is only asked there)
+        if(a<1500&&a>=-10&&a<=sL-250){const out=latOf(x,z),wide=13+Math.max(0,a)*(spread+.003);if(out-7.01<=wide&&(out+7.01<=wide||out-(noise(x,z,31,52)-.5)*14<=wide)){green=255;wood=0;pave=0}}}
       // the banks beside the palace stairs are planted, not bare
-      {const px=x-pal.x,pz=z-pal.z,lx=Math.abs(px*Math.cos(pal.yaw)-pz*Math.sin(pal.yaw)),lz=px*Math.sin(pal.yaw)+pz*Math.cos(pal.yaw);if(s>26&&!paved&&!under&&lx>45&&lx<330&&lz>-330&&lz<-40){green=255;wood=0;pave=0}}
+      {const px=x-pal.x,pz=z-pal.z,lx=Math.abs(px*palC-pz*palS),lz=px*palS+pz*palC;if(s>26&&!paved&&!under&&lx>45&&lx<330&&lz>-330&&lz<-40){green=255;wood=0;pave=0}}
       if(dCliff[k]<9&&s<9)rock=255;
       else if(i>0&&j>0&&i<N-1&&j<N-1){const g=Math.max(Math.abs(height[k+1]-height[k-1]),Math.abs(height[k+N]-height[k-N]))/8;if(g>.55)rock=Math.min(255,(g-.55)*600)|0}
       if(dQuay[k]<14)pave=255;
@@ -598,23 +812,31 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     }
   };
   for(let j=0;j<N;j++){coverRow(j);if((j&31)===31)await tick(.86)}
+  for(const k of rockAt){cover[4*k]=0;cover[4*k+3]=255}
+  // a trodden way over each crown and down its easy side to the first street
+  for(const h of M.HILLS)if(h.crown){const f=(h.face+180)*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f);let p=[h.x,h.z];
+    for(let s=6;s<h.crown*3.2;s+=6){const w=Math.sin(s/19+h.x)*9,q=[h.x+fx*s-fz*w,h.z+fz*s+fx*w];if(s>h.crown*.8&&occAt(q[0],q[1])&(STREET|ROAD))break;
+      nearSeg(N,CELL,...p,...q,3.4,k=>{if(shore[k]>26&&!cover[4*k+3]){cover[4*k]=Math.max(cover[4*k],62);cover[4*k+1]=Math.min(cover[4*k+1],70)}});p=q}}
   garden();
 
-  /* --- crossings: stone bridges over the stream --- */
   const deck=o=>{P.decks.push({rail:false,...o});return o};
+  P.stairs=stairLanes({lines:[...rows,...crosses,...civicLanes,{pts:elbow,hw:M.ELBOW.w/2}],height,heightAt,built,OM,OC,
+    skip:(x,z)=>{const i=clamp((x-X0)/CELL|0,0,N-1),j=clamp((z-Z0)/CELL|0,0,N-1),k=j*N+i;return road[2*k]>60||sd[k]<18||shore[k]<30},
+    nearSeg:(a,b,r,f)=>nearSeg(N,CELL,a[0],a[1],b[0],b[1],r,f)});
+
+  /* --- crossings: stone bridges over the stream --- */
   {
     const made=[];
     const bridge=(x,z,dx,dz,w,span)=>{
       const yaw=Math.atan2(dx,dz),d=span,y0=heightAt(x-dx*d/2,z-dz*d/2),y1=heightAt(x+dx*d/2,z+dz*d/2);
       deck({x,z,yaw,w,d,y0,y1,rail:true,kind:'bridge'});place('bridge',{x,z},{y:(y0+y1)/2,yaw,w,d,y0,y1});made.push([x,z]);
     };
+    const course=Float64Array.from(stream.flatMap(p=>[p[0],p[1]]));
     const cross=async(pts,w)=>{
-      for(let i=1;i<pts.length;i++){if(!(i&31))await tick(.87);const a=pts[i-1],b=pts[i],ex=b[0]-a[0],ez=b[1]-a[1];
-        for(let j=1;j<stream.length;j++){const c=stream[j-1],d=stream[j],fx=d[0]-c[0],fz=d[1]-c[1],den=ex*fz-ez*fx;if(!den)continue;
-          const t=((c[0]-a[0])*fz-(c[1]-a[1])*fx)/den,u=((c[0]-a[0])*ez-(c[1]-a[1])*ex)/den;if(t<0||t>=1||u<0||u>=1)continue;
-          const x=a[0]+ex*t,z=a[1]+ez*t;if(made.some(m=>Math.hypot(m[0]-x,m[1]-z)<w+12))continue;
-          const L=Math.hypot(ex,ez),sin=Math.abs(den)/(L*Math.hypot(fx,fz));
-          bridge(x,z,ex/L,ez/L,w,Math.min(70,30/Math.max(.45,sin)));}}
+      const span=(x,z,ex,ez,den,fx,fz)=>{if(made.some(m=>Math.hypot(m[0]-x,m[1]-z)<w+12))return;
+        const L=Math.hypot(ex,ez),sin=Math.abs(den)/(L*Math.hypot(fx,fz));
+        bridge(x,z,ex/L,ez/L,w,Math.min(70,30/Math.max(.45,sin)))};
+      for(let i=1;i<pts.length;i++){if(!(i&31))await tick(.87);crossings(pts[i-1],pts[i],course,span)}
     };
     for(const r of roads)await cross(r.pts,r.id==='ring'?M.RING_W:r.w);
     await cross(elbow,M.ELBOW.w+1);
@@ -704,7 +926,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     const mo=pl.mosaic;nearSeg(N,CELL,mo.x,mo.z,mo.x,mo.z,mo.r+14,(k,d)=>{g[k]+=230*(1-smoothstep(mo.r-4,mo.r+14,d))});
     // and window light spills a little onto the street before many a door
     for(let i=0;i<P.lots.length;i+=LOT)if(P.lots[i+8]<0.8){const L=P.lots,c=Math.cos(L[i+5]),s=Math.sin(L[i+5]),o=-L[i+4]/2-1.5,x=L[i]+o*s,z=L[i+1]+o*c;nearSeg(N,CELL,x,z,x,z,8,(k,d)=>{const f=1-d/8;g[k]+=130*f});if((i&8191)===0)await tick(.92)}
-    for(let k=0;k<N*N;k++)if(g[k])glow[k]=Math.min(255,g[k]);
+    glowFrom(g,glow);
   }
   await tick(.93);
 
@@ -772,7 +994,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
         at('cart',sx*w*.74,sz*d*.18,sx*1.3,1.3,2.4);at('flock',sx*w*ra(.15,.45),sz*d*ra(.15,.7),ra(0,TAU));at('flock',sx*w*ra(.55,.8),sz*d*ra(.6,.8),ra(0,TAU))}
       for(let i=0;i<22;i++){const a=ra(-.9,.9)*w,b=ra(-.9,.9)*d;if(Math.hypot(a,b)>13)at('chat',a,b)}
     }
-    else if(p.id==='quay'&&!p.pier&&rand()<.8){for(let i=0;i<3;i++){const [x,z]=toWorld(p,ra(-.45,.45)*p.w,ra(-6,-2));prop(rand()<.6?'crate':'barrel',x,z,p.yaw+ra(-.5,.5),{y:1.9})}}
+    else if(p.id==='quay'&&!p.pier&&rand()<.8){for(let i=0;i<3;i++){const [x,z]=toWorld(p,ra(-.45,.45)*p.w,ra(-6,-2));if(heightAt(x,z)<2.4)prop(rand()<.6?'crate':'barrel',x,z,p.yaw+ra(-.5,.5),{y:1.9})}}
   }
   for(let z=-286;z<=-206;z+=20)for(const s of [-1,1]){const [x,wz]=toWorld(pal,s*29,z);prop('bench',x,wz,pal.yaw+s*Math.PI/2)}
   // the forecourt, to either side of the open axis
@@ -826,6 +1048,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   }
 
   /* --- the town: markets, stores, guards and the small work of the streets --- */
+  let layPriceBoards;
   {
     const tr=mulberry32(seed+90210),paved=(x,z)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!(occ[o]&(ROAD|STREET|PLAZA))&&!built[o]};
     const spot=(act,x,z,tx,tz,who)=>{const d=P.decks,p=prop('spot',x,z,Math.atan2(x-tx,z-tz),{act,who});if(!p)return;
@@ -851,7 +1074,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const q of L.spots){const c=chunkAt(q.x,q.z);if(c>=0)props[c].push(q)}
     // written signs, notice boards and the curiosities, each on free ground with its collider
     const wet=(x,z,mask)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!built[o]||!!(occ[o]&mask)};
-    T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
+    layPriceBoards=T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
   }
 
   /* --- a clearing in the woods behind the arrival beach, where a metal dragon is hidden (dragon-ride.js) --- */
@@ -891,16 +1114,32 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const i of M.ISLES)for(const k of [1,.7,.45]){const n=isles.length;add(i.x,i.z,i.r*k);if(isles.length>n)break}
     for(let n=0;n<8000&&isles.length<68;n++){const south=rand(),x=ra(-3900,900),z=lerp(500,4050,Math.sqrt(south));add(x,z,15+rand()**3*(z>2400?130:70))}
   }
+  adornPlan(P,mulberry32(seed+5151),{kinds:TREE_KINDS,heightAt,shoreAt});   // monuments, wiverwells, tall trees (adorn.js)
+  // rocks at the foot of the outcrops
+  {const rr=mulberry32(seed+611);
+    for(const q of M.SCARPS){const a=q.face*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a);
+      for(let n=0;n<34;n++){const t=(rr()-.5)*q.len*.85,o=3+rr()*7,x=q.x-fz*t+fx*o,z=q.z+fx*t+fz*o,r=.3+rr()**3*1.9,c=chunkAt(x,z),m=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);
+        if(c<0||built[m]||occ[m]&(ROAD|STREET|PLAZA))continue;props[c].push({kind:'rock',x,y:heightAt(x,z)-r*.15,z,yaw:rr()*TAU,seed:rr(),r});if(r>.8)post(x,z,r*.7,r*.9)}}}
+  P.walls=retaining({P,LOT,built,OM,OC,heightAt,occ,street:ROAD|STREET|PLAZA,stream:sd});
+  for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
+  // nothing stands on the ground kept for the civic buildings
+  {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
+    const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2))for(let k=0;k<TREE;k++)keep.push(T[i+k]);P.trees=Float32Array.from(keep);
+    for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
+    P.solids=P.solids.filter(q=>!on(q.x,q.z));
+    const L_=P.lanterns,l=[];for(let i=0;i<L_.length;i+=4)if(!on(L_[i],L_[i+2],-1))l.push(L_[i],L_[i+1],L_[i+2],L_[i+3]);P.lanterns=Float32Array.from(l)}
+  layPriceBoards();   // last of what stands on the ground (town.js)
+  await tick(.995);
+  for(const q of P.stairs)deck({...q,kind:'stair'});
   await tick(1);
   return seatPeople(P);
 }
-const hills=M.HILLS.map(([x,y,r,h])=>[mapX(x),mapZ(y),r,h]);
 
 /* ---------- the questions asked of a finished plan ---------- */
 export function planQueries(P){
   const {height,shore,cover}=P;
-  P.heightAt=(x,z)=>bilinear(height,x,z);
-  P.shoreAt=(x,z)=>bilinear(shore,x,z);
+  P.heightAt=(x,z)=>bilinear1(height,x,z);
+  P.shoreAt=(x,z)=>bilinear1(shore,x,z);
   P.coverAt=(x,z,out=[0,0,0,0])=>{for(let k=0;k<4;k++)out[k]=bilinear(cover,x,z,4,k)/255;return out};
   P.place=id=>P.places.find(p=>p.id===id);
   P.districtAt=(x,z)=>T_.districtAt(P.seed,x,z);

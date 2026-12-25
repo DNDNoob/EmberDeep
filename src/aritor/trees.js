@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {LIGHT,NOISE,BODY_DEFS} from '../island/light.js';
 import {TREE,TREE_KINDS} from './plan.js';
-import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant} from '../assets/aritor-plants.js';
+import {paintAtlas,treeGeometry,froughterGeometry,vineGeometry,flowerGeometry,smallGeometry,farGeometry,setDense,GREEN,BLOOMS,AW,AH,islandPlant,TALL_KINDS} from '../assets/aritor-plants.js';
 import {createGreenery} from './greenery.js';
 import {WORLD,PALETTE} from './config.js';
 import {hash2,valueNoise2} from '../lib/rng.js';
@@ -105,7 +105,7 @@ export function createGroves({materials,quality='medium',list}){
       if(!list.some(t=>t.kind===name))continue;B[name]=[];
       for(let v=0;v<d.n;v++){
         setDense(DENSE);const g0=d.geo(v,0);setDense(1);const g1=d.geo(v,1);geos.push(g0,g1);
-        B[name][v]=[batch(g0,mat,d.cap[0],group),batch(g1,mat,d.cap[1],group),d.flat?null:batch(g1,depth,400,shadowGroup)];yield;
+        B[name][v]=[batch(g0,mat,d.cap[0],group),batch(g1,mat,d.cap[1],group),d.flat?null:batch(g1,depth,400,shadowGroup)];B[name][v][2]?.m.layers.set(3);yield;   // (shadows within 70 m: the near maps)
       }
     }
     // the trees beyond reach: cards, one draw
@@ -124,7 +124,7 @@ export function createGroves({materials,quality='medium',list}){
       const d=KIND[t.k],flat=Math.hypot(t.x-eye.x,t.z-eye.z),dist=Math.hypot(flat,t.y-eye.y),set=B[t.k]?.[t.v];if(!set)continue;
       // trees hand over to their cards by the same flat distance the shader uses
       if(d.far!==undefined?flat>=100*q:dist>d.mid)continue;
-      set[dist<d.near?0:1].push(t.rec,0);if(set[2]&&dist<70)set[2].push(t.rec,0);
+      set[dist<d.near?0:1].push(t.rec,0);if(set[2]&&dist<55)set[2].push(t.rec,0);
     }
     for(const k in B)for(const set of B[k])for(const b of set)b?.end();
   };
@@ -146,32 +146,42 @@ export function createTrees({P,materials,quality='high'}){
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='trees';group.matrixAutoUpdate=shadowGroup.matrixAutoUpdate=false;
   // the plan's trees as records: x,y,z,scale, yaw,tint,stretch,kind, then the mesh they use
   const T=withPlanted(P),count=T.length/TREE,D=new Float32Array(count*8),V=new Uint8Array(count);
-  const VAR={broad:2,pine:2,cypress:1,olive:1,bush:2},base=[];let nv=0;for(const k of TREE_KINDS){base.push(nv);nv+=VAR[k]}
+  const VAR={broad:2,pine:2,cypress:1,olive:1,bush:2},base=[];let nv=0;for(const k of TREE_KINDS){VAR[k]??=1;base.push(nv);nv+=VAR[k]}
+  const tall=TREE_KINDS.map(k=>TALL_KINDS.includes(k));
   const HC=64,hash=new Map(),hkey=(i,j)=>i*4096+j;
   for(let i=0;i<count;i++){
-    const o=i*TREE,k=T[i*TREE+4],s=T[o+5],h=hash2(i,17);D.set([T[o],T[o+1]-0.05,T[o+2],T[o+3],s*TAU,hash2(i,5),0.85+0.3*hash2(i,9),k],i*8);
+    const o=i*TREE,k=T[i*TREE+4],s=T[o+5],h=hash2(i,17);D.set([T[o],T[o+1]-0.05,T[o+2],T[o+3],s*TAU,hash2(i,5),tall[k]?0.92+0.16*hash2(i,9):0.85+0.3*hash2(i,9),tall[k]?0:k],i*8);
     V[i]=base[k]+(VAR[TREE_KINDS[k]]>1?(h<0.5?0:1):0);
     const key=hkey(Math.floor(T[o]/HC),Math.floor(T[o+2]/HC));if(!hash.has(key))hash.set(key,[]);hash.get(key).push(i);
   }
   const nearB=[],midB=[],shadowB=[];
   for(const k of TREE_KINDS)for(let v=0;v<VAR[k];v++){
     setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
-    nearB.push(batch(g0,mat,700,group));shadowB.push(batch(g1,depth,900,shadowGroup));midB.push(batch(g1,mat,3500,group));
+    nearB.push(batch(g0,mat,700,group));shadowB.push(v?shadowB.at(-1):batch(g1,depth,1800,shadowGroup));
+    if(!v&&k==='bush')shadowB.at(-1).m.layers.set(3);
+    midB.push(v?midB.at(-1):batch(g1,mat,3500,group));   // past the near ring one shape a kind: turn, size and tint tell them apart
   }
+  // the tall ones keep their shape to the far side of the city: a mesh of their own for each kind, all of them in one draw
+  const farTall=TREE_KINDS.map((k,i)=>{if(!tall[i])return null;const g=treeGeometry(k,0,2);geos.push(g);let n=0;for(let t=0;t<count;t++)if(T[t*TREE+4]===i)n++;return batch(g,mat,Math.max(1,n),group)});
+  const tallList=[];for(let i=0;i<count;i++)if(tall[T[i*TREE+4]])tallList.push(i);
   // ferns and wildflowers are the island's own; the grass is greenery.js's
   const small=[islandPlant('fern',{lod:1}),smallGeometry(1),islandPlant('wild',{seed:4})].map((g,k)=>{geos.push(g);return batch(g,mat,[500,600,120][k],group)});
   const green=createGreenery({P,K,group,shadowGroup,quality});
   // the rest of the city: one draw per tile, over the whole plan
-  const far=farGeometry(),TS=1280,tiles=new Map();geos.push(far);
-  for(let i=0;i<count;i++){const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
+  const far=farGeometry(),TS=1920,tiles=new Map();geos.push(far);
+  for(let i=0;i<count;i++){if(tall[T[i*TREE+4]])continue;const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
+  const cardTiles=[];
   for(const list of tiles.values()){
     list.sort((a,b)=>hash2(a,3)-hash2(b,3));
     const g=new THREE.InstancedBufferGeometry();for(const k in far.attributes)g.setAttribute(k,far.attributes[k]);g.setIndex(far.index);
     const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4),box=new THREE.Box3(),p=new THREE.Vector3();
     list.forEach((i,j)=>{A.set(D.subarray(i*8,i*8+4),j*4);B.set(D.subarray(i*8+4,i*8+8),j*4);box.expandByPoint(p.set(D[i*8]-6,D[i*8+1],D[i*8+2]-6));box.expandByPoint(p.set(D[i*8]+6,D[i*8+1]+16,D[i*8+2]+6))});
     g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));g.instanceCount=Math.ceil(list.length*Q.far);
-    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(g,farMat);m.matrixAutoUpdate=false;group.add(m);geos.push(g);
+    g.userData.all=g.instanceCount;g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(g,farMat);m.matrixAutoUpdate=false;group.add(m);geos.push(g);cardTiles.push(g);
   }
+  // the flat third card of a far clump is edge-on (and thrown away) seen from anywhere but well above: not drawn then
+  const flatCards=eye=>{for(const g of cardTiles){const b=g.boundingBox,d=Math.max(Q.mid,Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)));g.drawRange.count=eye.y-b.min.y<d*0.18?12:Infinity;
+    g.instanceCount=d>800?Math.ceil(g.userData.all*0.65):g.userData.all}};   // (hash order, so a far tile thins evenly)
 
   // ---- around the player ----
   const center=new THREE.Vector2(1e9,1e9),nearList=[],midList=[];let under=[];
@@ -206,21 +216,24 @@ export function createTrees({P,materials,quality='high'}){
     for(const t of nearList)shadowB[V[t]].push(D,t*8);
     for(const t of midList)if(Math.hypot(D[t*8]-cx,D[t*8+2]-cz)<Q.near+45)shadowB[V[t]].push(D,t*8);
     for(const B of shadowB)B.end();
+    for(const B of farTall)if(B)B.n=0;
+    for(const t of tallList){const d=Math.hypot(D[t*8]-cx,D[t*8+2]-cz);if(d>=Q.mid&&d<2400)farTall[T[t*TREE+4]].push(D,t*8)}
+    for(const B of farTall)B?.end();
     under=[];
     for(const [size,R] of [[4,Q.under],[0.85,Q.grass*0.8]])for(let i=Math.floor((cx-R)/size);i<=(cx+R)/size;i++)for(let j=Math.floor((cz-R)/size);j<=(cz+R)/size;j++)grow(i,j,size,under,cx,cz);
   };
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere();
   const stats={near:0,mid:0,under:0,tris:0};
   const update=(eye,cam)=>{
-    green.update(eye,cam);
+    green.update(eye,cam);flatCards(eye);
     if(Math.hypot(eye.x-center.x,eye.z-center.y)>6)gather(eye.x,eye.z);
     if(cam){pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm)}
     const seen=(x,y,z,r)=>!cam||(sp.center.set(x,y,z),sp.radius=r,fr.intersectsSphere(sp));
-    for(const B of nearB)B.n=0;for(const B of midB)B.n=0;for(const B of small)B.n=0;
-    for(const [list,batches] of [[nearList,nearB],[midList,midB]])for(const t of list){const o=t*8,s=D[o+3];if(seen(D[o],D[o+1]+5*s,D[o+2],7*s))batches[V[t]].push(D,o)}
+    for(const B of nearB)B.n=0;for(const B of midB)B.n=0;for(const B of small)B.n=0;   // (a shared mid batch is in midB twice)
+    for(const [list,batches] of [[nearList,nearB],[midList,midB]])for(const t of list){const o=t*8,s=D[o+3];const big=tall[T[t*TREE+4]];if(seen(D[o],D[o+1]+(big?9:5)*s,D[o+2],(big?13:7)*s))batches[V[t]].push(D,o)}
     for(const u of under)if(seen(u[0],u[1]+0.6,u[2],2)){rec.set(u);small[u[8]].push(rec,0)}
     stats.tris=0;stats.near=stats.mid=stats.under=0;
-    for(const [batches,key] of [[nearB,'near'],[midB,'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
+    for(const [batches,key] of [[nearB,'near'],[new Set(midB),'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
   };
   return {
     group,shadowGroup,update,stats,green,materials:[mat,farMat],records:T,get under(){return under},

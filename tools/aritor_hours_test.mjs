@@ -1,12 +1,16 @@
 // The Aritor dial: the dates it steps through and the sky at each. node tools/aritor_hours_test.mjs
 import assert from 'node:assert/strict';
 import {skyState,HOUR_NAMES} from '../src/aritor/hours.js';
-import {dayNumber} from '../src/aritor/agravosk-system.js';
+import {dayNumber,quarterLine,QUARTER_MEANINGS,LARGE_YEAR} from '../src/aritor/agravosk-system.js';
+import {drawnSizes,SUN_HALF} from '../src/aritor/hours.js';
 import {OPENING} from '../src/aritor/config.js';
 
 const a=skyState(0);
 assert.equal(a.title,'18th day of Sufin, the winter month');
-assert.equal(a.small,'Dowan, the second small year');
+assert.equal(a.small,'the winter month of Dowan');
+assert.equal(QUARTER_MEANINGS.length,4);
+assert.equal(quarterLine(dayNumber({year:3854,month:0,day:1})),'Luvagad begins');
+assert.equal(quarterLine(dayNumber({year:3854,month:2,between:1})),'in Dowan');
 assert.match(a.year,/Fifty-Third Year/);
 assert.deepEqual(a.date,OPENING);
 assert.ok(a.sun.el>1.2&&a.sun.el<3.2,'sunset sun height '+a.sun.el);
@@ -43,4 +47,10 @@ for(let i=0;i<40;i++){
   was=s;
 }
 for(let i=0;i<8;i++){const s=skyState(i);console.log(i,s.name.padEnd(15),s.title.padEnd(40),'sun',s.sun.el.toFixed(1).padStart(6),'ecl',s.eclipse.toFixed(2),'glow',s.kalonGlow.toFixed(2),'shade',s.shade.toFixed(2),'tide',s.tide.toFixed(2),'tomah',(Math.asin(s.bodies.tomah.dir[1])*180/Math.PI).toFixed(0))}
+// Kalon is drawn wider than Gado by the same measure as in the sky, at every step of two years, and hides it in the dark hour with room to spare
+{let n=0,lo=9,hi=0,wedan=0;const end=skyState(0).t+2*LARGE_YEAR;
+  for(let i=0;;i++){const s=skyState(i);if(s.t>end)break;const d=drawnSizes(s),r=d.kalon/d.gado;lo=Math.min(lo,r);hi=Math.max(hi,r);n++;
+    assert.ok(r>=1.55&&r<=1.65,'ratio '+r+' at step '+i);assert.ok(d.gado>=SUN_HALF-1e-9&&d.gado<=SUN_HALF*1.6+1e-9);
+    if(s.hour===3){assert.ok(d.kalon-d.gado>0.36*d.gado+0.15*d.gado,'Kalon covers Gado with a margin');if(s.date.month===7){wedan++;assert.match(s.small,/^The Wedan Eclipse\n/)}else assert.doesNotMatch(s.small,/Wedan Eclipse/)}}
+  console.log('drawn Kalon/Gado over',n,'steps of two years:',lo.toFixed(3),'to',hi.toFixed(3),' Wedan eclipses',wedan)}
 console.log('aritor hours ok ('+(Date.now()-t0)+' ms for 40 steps)');

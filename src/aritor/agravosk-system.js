@@ -98,6 +98,9 @@ export function yearLine(year){
   const m=Math.floor(year/1000),c=Math.floor(year%1000/100),y=year%100;   // 3854 = Third Millennium, Eighth Century, 54th Year
   return 'In the '+ordinal(m)+' Millennium, '+ordinal(c)+' Century, and '+ordinal(y)+' Year from the Immortalis Treaty (I.T.)';
 }
+// what each quarter is called in love's order, and the line under the floating date
+export const QUARTER_MEANINGS=['Love at first Sight','The Dowry','Betrothal','Wedding'];
+export function quarterLine(t){const d=dateOf(t);if(d.quarter===undefined)return '';const q=QUARTERS[d.quarter];if(d.month===undefined)return 'in '+q;if(d.day===1&&!d.winter)return q+' begins';return 'the '+(d.winter?'winter':'summer')+' month of '+q;}
 export function dateLine(t){
   const d=dateOf(t);
   const ord=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');

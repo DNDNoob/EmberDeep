@@ -218,6 +218,10 @@ ok(Facts.places(P).length>12&&Facts.stores(P).length>100&&Facts.districtLabels(P
 const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
 ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
 
+const {CIVIC}=await load('src/aritor/civic-sites.js'),civicNames=CIVIC.filter(c=>c.built).map(c=>c.name);
+for(const o of Facts.others(P).filter(o=>o.p.id==='civic')){const p=P.places.find(p=>p.id==='civic'&&p.name===o.name);ok(p&&o.w===p.w&&o.d===p.d&&o.p.yaw===p.yaw&&!o.round,'map: a civic building on its own ground: '+o.name)}
+ok(civicNames.every(n=>MAPS[0].labels(P,model).some(l=>l.text===n)),'map: every civic building is named');
+
 // buildings the city adds later show by themselves; what must never be on the map never is
 const added=[['barracks',{w:60,d:30}],['temple',{w:40,d:50,name:'Temple of the Tide'}],['guildhall',{w:30,d:20,name:"Coopers' Guild Hall"}],['bathhouse',{w:36,d:24}],['playhouse',{r:20}],['cemetery',{w:80,d:60}]];
 const banned=[['dragon',{w:9,d:9,name:'The Dragon'}],['clearing',{r:7}],['house',{w:9,d:9,name:"The Dragon's Rest"}],['catacombs',{w:8,d:8}],['chapel',{w:8,d:8,leads:'catacombs'}],['well2',{w:2,d:2,catacombEntrance:true,name:'Old Shaft'}],
@@ -226,8 +230,10 @@ const grown={...P,places:[...P.places,...[...added,...banned].map(([id,e],i)=>({
 for(const k of ['curios','den'])Object.defineProperty(grown,k,{get(){fails.push('map: read P.'+k)}});
 const newNames=['Barracks','Temple of the Tide',"Coopers' Guild Hall",'Bathhouse','Playhouse','Cemetery'],shown=MAPS[0].labels(grown,model).map(l=>l.text);
 for(const n of newNames)ok(shown.includes(n),'map: a new building is named: '+n);
-ok(Facts.others(grown).map(o=>o.name).join()===newNames.join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
-ok(Facts.buildings(grown).length===P.places.length+added.length,'map: nothing hidden is drawn');
+// (and the plan's own before them: the civic buildings that are built, each with its real ground, then what stands on the hills)
+const hillNames=M2.HILLS.filter(h=>h.mark).map(h=>({rotunda:'Rotunda',citadel:'Citadel',beacon:'Beacon'})[h.mark]);
+ok(Facts.others(grown).map(o=>o.name).join()===[...civicNames,...hillNames,...newNames].join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
+ok(Facts.buildings(grown).length===P.places.length-CIVIC.filter(c=>!c.built).length+added.length,'map: nothing hidden is drawn');
 ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is said to be near it: '+Facts.locate(grown,200,-300).text);
 for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}
 for(const f of ['aritor.js','aritor-facts.js','aritor-paint.js','view.js'])ok(!/\.(curios|den|beats)\b|ARITEA_COURT/.test(readFileSync(resolve(root,'src/journal/maps',f),'utf8')),'map: '+f+' reads nothing hidden');
