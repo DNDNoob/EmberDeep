@@ -27,7 +27,7 @@ journal's tabs (`src/journal/news.js`; `trade.js`, `city-trade.js`).
 
 ## The market (`market.js`)
 
-`createMarket({salt=0}) -> {at(day), events(day), price(id,day,{district,pressure,standing}), sellPrice(same), trend(id,day), why(id,day), movers(day,n), shipments(day)}`
+`createMarket({salt=0}) -> {at(day), events(day), price(id,day,{district,pressure,standing}), sellPrice(same), trend(id,day), movers(day,n), shipments(day)}`
 
 - `day` is the Ari day number (`Math.floor(skyState(step).t)`). Everything is a pure function of `(salt, day)`: the same for every player in a
   party, and ready for a clock that runs.
@@ -49,10 +49,7 @@ journal's tabs (`src/journal/news.js`; `trade.js`, `city-trade.js`).
   on the spot always loses.
 - A district makes a thing cheaper where it lands or is made (fish at the harbor) and dearer far from it (`DISTRICT` in `goods.js`), so carrying goods
   across the city can pay.
-- `trend(id,day)`: -2..2 against 6 days before. `why(id,day)`: the strongest cause in a few words ("the war in the Reshav", "winter", or one step
-  back, "the war in the Reshav keeping iron short"), or ''. It is always a phrase that reads after "It is" and "what with". A
-  famine's relief buying makes grain dear in places that lost no crop: where an event has `relief`, raises the good's demand, and the good (and all
-  it is made from) comes from none of its places, `why` says `relief` ("the grain going to Maradell"), never the event's own cause.
+- `trend(id,day)`: -2..2 against 6 days before.
 - `shipments(day)`: for every place, `{id,name,by,pct,state,cause,short,sends}`: what lands today against the usual (100), from events only, the
   mean over what it sends weighted by share. `state` is `none`, `few`, `fewer`, `usual` or `more`.
 
@@ -101,7 +98,7 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
   good takes its own factor, else its tags', else `all`); `road` is how much of what it sends gets through. `short` is the word the shipments board
   prints.
 - **Wars** (`kind:'war'`, one at a time) cut a region's output and its road. **Famines** (`kind:'famine'`, one at a time, about once in 220 to 250
-  days, 24 to 44 days long) cut its food to about 0.35 and its other output to 0.75, and the city buys up grain to send relief: every famine has `relief`, "the grain going to <place>", for `why`.
+  days, 24 to 44 days long) cut its food to about 0.35 and its other output to 0.75, and the city buys up grain to send relief.
 - Bread is a staple: it is made of wheat (`needs` 0.7) and follows the stock gently (`elastic` 0.3), so it rises less than wheat does. In a famine in
   Attaria alone wheat peaks about 2x its usual price and bread about 1.8x; over years bread varies about 17%. The test holds wheat at 1.9 to 2.6x,
   bread at 1.7 to 2.2x and never above wheat, and bread's spread at 12 to 25%.

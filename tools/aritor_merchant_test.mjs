@@ -165,17 +165,21 @@ clean(ASK_NOTE,'hint');clean(NOTHING_HEARD,'hint');
 }
 
 /* ---- forecasts ---- */
-// A wall-clock limit on a busy machine: the best of up to three runs, each on a fresh copy of the module (so with no tables yet)
+// Each slice is timed by the CPU time it takes, not by the clock on the wall, so that a busy machine does not fail it. The slices are the same
+// on every run, so each is run three times, on fresh copies of the module (with no tables yet), and counts at its best: what another thread of
+// this process or a busy neighbor adds now and then does not stay with one slice, and a slice that really is long is long every time
+const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
 {
-  let best=Infinity;
-  for(let run=0;run<3&&!(best<4);run++){
+  const best=[];
+  for(let run=0;run<3;run++){
     const make=run?(await import('../src/aritor/trade/forecast.js?run='+run)).prepare:prepare;
-    let t=performance.now();const g=make(EVENTS.map(e=>e.id)),steps=[];
-    for(;;){const a=performance.now(),r=g.next();steps.push(performance.now()-a);if(r.done)break}
-    steps.sort((a,b)=>b-a);const nearly=steps[Math.floor(steps.length/1000)];best=Math.min(best,nearly);
-    console.log(`  tables: ${(performance.now()-t).toFixed(0)} ms in ${steps.length} steps, all but one in a thousand under ${nearly.toFixed(1)} ms, the longest ${steps[0].toFixed(1)} ms`);
+    let t=performance.now();const g=make(EVENTS.map(e=>e.id));let n=0;
+    for(;;n++){const a=cpuMs(),r=g.next(),took=cpuMs()-a;best[n]=Math.min(best[n]??Infinity,took);if(r.done)break}
+    console.log(`  tables: ${(performance.now()-t).toFixed(0)} ms in ${n+1} steps`);
   }
-  assert.ok(best<4,'a slice takes too long: '+best);
+  const steps=best.sort((a,b)=>b-a),nearly=steps[Math.floor(steps.length/1000)];
+  console.log(`  tables: all but one step in a thousand under ${nearly.toFixed(1)} ms of CPU, the longest ${steps[0].toFixed(1)} ms`);
+  assert.ok(nearly<4,'a slice takes too long: '+nearly);
 }
 {
   const bins={},sources={};
@@ -237,6 +241,9 @@ clean(ASK_NOTE,'hint');clean(NOTHING_HEARD,'hint');
   assert.match(v[3].note[1],/%|You have heard nothing/);assert.equal(v[2].note.length,1);assert.match(v[5].note[1],/^Sells best .+\.$/);assert.equal(v[5].note.length,3);assert.equal(v[4].note.length,2);
   for(const r of [0,1,2])assert.equal(v[r].news.hint,ASK_NOTE);
   for(const r of [3,4,5])assert.equal(v[r].news.hint,CHANCE_NOTE+' '+ASK_NOTE);clean(v[3].news.hint,'hint');
+  // with nothing in brackets on the board, nothing to explain
+  const quiet=paper.filter(s=>!s.event);
+  for(const r of [3,5])assert.equal(newsView({...at(r),paper:quiet}).hint,ASK_NOTE);
   assert.ok(v.every(q=>!('news' in q.price)),'no word of the world on the price board');assert.ok(v[1].price.up.length>4&&v[1].price.up.length<=7,'a longer list');
   for(const r of [0,1,2,3,4,5]){
     for(const s of v[r].news.stories)for(const l of s.lines)clean(l,'story line',60);

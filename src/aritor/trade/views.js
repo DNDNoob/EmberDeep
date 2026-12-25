@@ -6,7 +6,7 @@ import {effects,forecastGood} from './forecast.js';
 import {coinShort} from './coins.js';
 import {whereWords} from './titles.js';
 
-// the foot of the news board: it carries only a little of the day's talk. CHANCE_NOTE goes before it once it gives chances
+// the foot of the news board: it carries only a little of the day's talk. CHANCE_NOTE goes before it when a story shown gives a chance
 export const ASK_NOTE='Ask around for the rest.',CHANCE_NOTE='In brackets: how likely it is.';
 export const NOTHING_HEARD='You have heard nothing that would move it.';
 export const short=id=>GOODS[id].name.split(', ')[0];
@@ -40,12 +40,14 @@ export function bestSale(market,day,id){
 
 // the news board (paper: the few stories it carries, word.js boardStories). ready: are the tables the forecasts need worked out yet
 export function newsView({market,paper,day,rank,title,ready=true}){
-  const hint=(rank<3?'':CHANCE_NOTE+' ')+ASK_NOTE;
-  return {date:title,hint,stories:paper.map(s=>{
+  const stories=paper.map(s=>{
     const who=SOURCES[s.source];
     return {mark:s.kind,source:who.name+(rank>=5&&s.kind==='rumor'?', '+who.trust:''),head:s.head,text:s.text,weight:s.weight,
       lines:rank<2||!ready||!s.event?[]:storyLines(effects(market,day,s).slice(0,3),rank,e=>easing(market,day,s,e))};
-  })};
+  });
+  // the brackets are explained only where one of the stories shown has them
+  const hint=(stories.some(s=>s.lines.some(l=>/\(\d+%\)$/.test(l)))?CHANCE_NOTE+' ':'')+ASK_NOTE;
+  return {date:title,hint,stories};
 }
 // the price board. A newcomer: the day's eight most talked-about prices, plainly. From rank 1, what has risen and fallen
 export function priceView({market,day,rank,title}){

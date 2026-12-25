@@ -7,7 +7,8 @@ const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 const and=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);
 const teller=t=>t.role?t.name+', '+t.role:t.name;
 function story(e){
-  const kind=(e.kind==='rumor'?'Rumor':'News')+(e.source?', from '+e.source:'')+(e.trust?' ('+e.trust+')':'');
+  // a rumor says where it started; news needs no more than who told it
+  const kind=e.kind==='rumor'?'Rumor'+(e.source?', from '+e.source:'')+(e.trust?' ('+e.trust+')':''):'News';
   return '<div class="j-entry">'+sub(e.head)+'<p>'+esc(e.text)+'</p>'+(e.status?'<p><em>'+esc(cap(e.status)+(e.latest!==e.n?', you heard on market day '+e.latest:'')+'.')+'</em></p>':'')+
     e.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+
     '<small>'+esc(kind+'. '+(e.by.role||e.by.name!==BOARD.name?'Told by '+teller(e.by):'Read on the news board')+', market day '+e.latest+'.'+(e.also.length?' Also from '+and(e.also.map(t=>t.name))+'.':''))+'</small></div>';

@@ -291,10 +291,10 @@ ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: o
 
 // the merchant's rank on top; the news is no longer here
 d=jd(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,setil:5,paper:{title:'Market day 2',stories:[{head:'Old',text:'Gone.',lines:[]}]}}}));
-const mine=html('trade',d);
+const ranked=html('trade',d);
 ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trader'&&d.trade.merchant.next.at===300,'trade: the merchant rank');
-ok(mine.includes('160 of 300 to Merchant')&&mine.includes('Next you will see')&&!mine.includes('last news')&&!mine.includes('Gone.'),'trade: rank drawn, an old save\'s paper dropped: '+mine);
-ok(mine.indexOf('Merchant')<mine.indexOf('Purse'),'trade: the rank comes first');
+ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&!ranked.includes('last news')&&!ranked.includes('Gone.'),'trade: rank drawn, an old save\'s paper dropped: '+ranked);
+ok(ranked.indexOf('Merchant')<ranked.indexOf('Purse'),'trade: the rank comes first');
 ok(html('trade',jd(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
 // a peddler's head start shows here as it does at the market, and alone is no reason for the tab
 const peddler={...me,answers:{...me.answers,work:'a peddler'}};
@@ -315,6 +315,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   const at=w=>h.indexOf(w);
   ok(at('News and rumors')>=0&&at('News and rumors')<at('Head 1.c')&&at('Head 1.c')<at('Head 1.b')&&at('Head 1.b')<at('Older news')&&at('Older news')<at('Head 1.a')&&at('Head 1.a')<at('Talk of the town')&&at('Later talk')<at('ferry'),'news: current newest first, then older, then the town: '+h);
   ok(h.includes('Rumor, from a harbor pilot (seldom wrong). Told by Maren  Oakes, a tavern keeper by the harbor, market day 12. Also from the news board and Bo.'),'news: who told it: '+h);
+  ok(h.includes('<small>News. Read on the news board, market day 14.</small>')&&!h.includes('market crier'),'news: no source on news: '+h);
   ok(h.includes('Read on the news board, market day 14.')&&h.includes('It has begun, you heard on market day 14.')&&h.includes('Iron up in 3 to 6 days (40%)')&&h.split('In brackets: how likely it is.').length===2,'news: the later part and the forecast lines');
   ok(!h.includes('<i>')&&!h.includes('<a ferry>')&&h.includes('Pim, a dealer, market day 3.'),'news: escaped');
   // no thread shows, and for a newcomer no forecast

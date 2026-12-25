@@ -184,14 +184,13 @@ for(const id of ids){
   }
   if(tables)console.log('war arms peaks',Object.fromEntries(Object.entries(best).map(([k,v])=>[k,[Math.min(...v).toFixed(2),mean(v).toFixed(2)]])));
 }
-// movers, trend, why
+// movers and trend
 {
-  const m=createMarket({salt:2});let causes=0;
+  const m=createMarket({salt:2});
   for(let d=D0;d<D0+400;d++){
     const mv=m.movers(d,3);assert.ok(mv.up.length<=3&&mv.up.every(x=>x.pct>0)&&mv.down.every(x=>x.pct<0));
-    for(const id of ['sword','jecooth','silk']){assert.ok(Math.abs(m.trend(id,d))<=2);if(m.why(id,d))causes++}
+    for(const id of ['sword','jecooth','silk'])assert.ok(Math.abs(m.trend(id,d))<=2);
   }
-  assert.ok(causes>100);
 }
 
 // ---- places, shipments and shortages
@@ -212,33 +211,10 @@ for(const id of ids){
   assert.ok(hungry.pct<60&&['few','none'].includes(hungry.state)&&hungry.cause==='the famine in Attaria'&&hungry.short==='famine',JSON.stringify(hungry));
   assert.ok(peak(f,'wheat')>=1.5&&peak(f,'bread')>=1.5,`wheat ${peak(f,'wheat')}, bread ${peak(f,'bread')}`);
   assert.ok(f.at(S+days+2).wheat<talked.at(S+days+2).wheat&&f.at(S+days+2).bread<talked.at(S+days+2).bread,'and then it is');
-  assert.ok(over(f,'bread',S+days+20)>1.3&&f.why('wheat',S+days+20)==='the famine in Attaria');
-  assert.equal(f.why('bread',S+days+20),'the famine in Attaria keeping wheat short');
+  assert.ok(over(f,'bread',S+days+20)>1.3);
   // bread is a staple: it follows wheat up but never outruns it, and over a year it holds fairly steady
   assert.ok(peak(f,'wheat')>=1.9&&peak(f,'wheat')<=2.6&&peak(f,'bread')>=1.7&&peak(f,'bread')<=2.2&&peak(f,'wheat')>=peak(f,'bread'),`wheat ${peak(f,'wheat')}, bread ${peak(f,'bread')}`);
   assert.ok(spread.bread>=0.12&&spread.bread<=0.25,`bread varies ${(spread.bread*100).toFixed(1)}%`);
-  // grain that never came from the hungry country is dear because it is being sent there, in words that fit both sentences
-  for(const [id,words] of [['famine_maradell','the grain going to Maradell'],['famine_reshav','the grain going to the Reshav']]){
-    // whether wheat runs short enough to show in the loaf turns on the season and each run's luck, so every run is heard
-    const ms=SALTS.map(salt=>createMarket({salt,events:only(id)})),said=g=>new Set(ms.flatMap(m=>Array.from({length:L},(_,i)=>m.why(g,S+i))));
-    assert.ok(said('wheat').has(words),`${id} wheat: ${[...said('wheat')]}`);
-    assert.ok(said('bread').has(words+' keeping wheat short'),`${id} bread: ${[...said('bread')]}`);
-    for(const g of ['wheat','chedam','bread','beer'])for(const w of said(g))assert.ok(!w.startsWith('the famine')&&!w.startsWith('the dry wells')&&!/blight/.test(w),`${id} ${g}: ${w}`);
-    for(const s of [`It is ${words}.`,`Bring a full purse if you are after wheat, what with ${words}.`])say(s,id);
-  }
-  // and so for every famine far from the grain: wheat and bread never blame a failed crop there
-  const grain=new Set([...Object.keys(GOODS.wheat.from),...Object.keys(GOODS.chedam.from)]);
-  for(const e of FAMINES){
-    if(Object.keys(e.regions).some(r=>grain.has(r)))continue;
-    const m=under(e.id),words=e.relief;
-    assert.ok(words.startsWith('the grain going to '),`${e.id}: ${words}`);
-    assert.ok(Array.from({length:L},(_,i)=>m.why('wheat',S+i)).includes(words),`${e.id}: wheat is never dear for the relief`);
-    for(const g of ['wheat','chedam','bread','beer'])for(let d=S;d<S+L+25;d++)assert.ok(!m.why(g,d).includes(e.cause),`${e.id} ${g}: ${m.why(g,d)}`);
-  }
-  {const m=under('famine_spadilla'),said=g=>Array.from({length:L},(_,i)=>m.why(g,S+i));
-    assert.ok(said('wheat').includes('the grain going to Spadilla')&&!said('chedam').includes('the grain going to Spadilla'),'spadilla grows chedam, not wheat')}
-  // but what does come from there is still blamed on the hunger (chedam is partly Attaria's)
-  for(const g of ['wheat','chedam'])for(let d=S;d<S+L;d++)assert.ok(!f.why(g,d).startsWith('the grain going'),`${g}: ${f.why(g,d)}`);
   // a closed road bites at once
   const r=under('war_reshav');
   assert.ok(ship(r,S+2,'reshav').pct<70,'the road');
@@ -280,16 +256,6 @@ for(const id of ids){
     if(s.state==='usual')assert.equal(s.cause,'');else assert.ok(s.cause&&s.short,JSON.stringify(s));
   }
   assert.deepEqual([0,24,25,60,92,112,113].map(stateOf),['none','none','few','fewer','usual','usual','more']);
-  // every cause reads in every sentence that takes one,
-  const causes=new Set();
-  for(const salt of SALTS){const m=createMarket({salt});
-    for(let d=D0;d<D0+900;d+=2){
-      for(const g of ids){const w=m.why(g,d);if(w)causes.add(w)}
-    }
-  }
-  assert.ok([...causes].filter(c=>c.includes(' keeping ')).length>=5,'no shortage is followed to what things are made of');
-  for(const c of causes)assert.ok(c.length<90&&!/[|.]/.test(c)&&!/^(a|an|the) .*keeping .* keeping/.test(c),c);
-  if(tables)console.log([...causes].sort().join('\n'));
 }
 
 // ---- coins

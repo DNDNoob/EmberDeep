@@ -2,7 +2,7 @@
 // and the price only ever follows the stock. Everything is a pure function of (salt, day): the same for a whole party, any day first. Pure.
 import {GOODS,BY_NEED,isGood,districtFactor} from './goods.js';
 import {REGIONS,stateOf} from './regions.js';
-import {worldEvents,eventFactors,eachFactor,regionOutput,regionRoad,touches,eventDef,warmth} from './world-events.js';
+import {worldEvents,eachFactor,regionOutput,regionRoad,touches,eventDef,warmth} from './world-events.js';
 import {hash2,hashStr} from '../../lib/rng.js';
 import {clamp} from '../../lib/math.js';
 
@@ -22,9 +22,6 @@ export function arrival(sources,f){
   let r=0;for(const [region,share] of sources)r+=share*(region==='city'?1:f(region));
   return sources.length>1&&r<1?r+FILL*(1-r):r;
 }
-
-// is any of a good, or of what it is made from, sent by one of these places
-const comesFrom=(id,places)=>places.some(r=>GOODS[id].from?.[r])||Object.keys(GOODS[id].needs||{}).some(j=>comesFrom(j,places));
 
 // a season's multipliers on one day: full at mid-season, nothing as the seasons turn
 const NO_SEASON={supply:1,demand:1};
@@ -110,40 +107,6 @@ export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
     const r=worth(id,day)/worth(id,day-6);
     return r>1.15?2:r>1.04?1:r<0.87?-2:r<0.96?-1:0;
   }
-  // the event pushing one good's price hardest the way it stands (way 1 up, -1 down): {push,words}. An event counts for what it does in the
-  // city today, and for what it did to a source long enough ago to be arriving now
-  function cause(id,day,way){
-    const i=INDEX.get(id),ids=new Set();
-    for(const d of [day,...SOURCES[i].map(([r])=>day-(REGIONS[r]?.days||0))])for(const a of events(d))ids.add(a.id);
-    let best={push:0,words:''};
-    for(const e of ids){
-      const only=d=>events(d).filter(a=>a.id===e),now=only(day),f=eventFactors(now,id);
-      const R=arrival(SOURCES[i],r=>regionOutput(only(day-REGIONS[r].days),r,id)*regionRoad(now,r));
-      const push=Math.log(f.demand/(f.supply*R))*way;
-      if(push<=best.push)continue;
-      // grain from elsewhere is dear in a famine only because it is being sent there, and is not to be blamed on a failed crop
-      const def=eventDef(e),sent=def.relief&&way>0&&f.demand>1&&!comesFrom(id,Object.keys(def.regions));
-      best={push,words:sent?def.relief:def.cause};
-    }
-    return best;
-  }
-  // the strongest thing pushing the price the way it stands against its base, in words that stand after "It is" and "what with"
-  function why(id,day){
-    if(!isGood(id))return '';
-    day=Math.floor(day);
-    const g=GOODS[id],way=Math.sign(worth(id,day)-g.base);
-    let best='',most=0.06;
-    const weigh=(push,words)=>{if(push>most){most=push;best=words}};
-    const c=cause(id,day,way);weigh(c.push,c.words);
-    // and one step back: what it is made from
-    for(const j in g.needs){
-      const x=cause(j,day,way),stock=at(day)[j];
-      if((1-stock)*way>0.15)weigh(x.push*g.needs[j],way>0?x.words+' keeping '+GOODS[j].say+' short':x.words);
-    }
-    const w=warmth(day),S=seasonFactors(g,w);
-    weigh(Math.log(S.demand/S.supply)*way,w<0?'winter':'summer');
-    return best;
-  }
   // every place, and how much of what it usually sends is landing today, with what is to blame
   function shipments(day){
     day=Math.floor(day);
@@ -165,6 +128,6 @@ export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
     const all=IDS.map(id=>({id,pct:change(id,day)})).sort((a,b)=>b.pct-a.pct);
     return {up:all.filter(m=>m.pct>0).slice(0,n),down:all.filter(m=>m.pct<0).reverse().slice(0,n)};
   }
-  const api={salt,at,warm,events,price,sellPrice,trend,why,movers,shipments};
+  const api={salt,at,warm,events,price,sellPrice,trend,movers,shipments};
   return api;
 }
