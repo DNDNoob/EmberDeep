@@ -17,6 +17,7 @@ export const PEOPLES={
   majan:{skin:[0xe6bd9e,0xd09d7a],hair:[[0x4a2413,3],[0x6a3a1c,2],[0x2a1a12,1]],face:{long:0.4},curls:0.4},                 // hunters and herdsmen of the mountains
   spadillite:{skin:[0xe0b290,0xbd8a66],hair:[[0x1c130f,4],[0x3a2417,3],[0x5a3a20,1]],face:{nose:0.6,long:0.3},curls:0.3},   // Spanish in look, Andrew says
   nandooran:{skin:[0xe4bf9c,0xcfa07a],hair:[[0x100d0c,1]],face:{nose:-0.9,bones:0.4,brow:-0.8,lips:0.2},curls:0},           // Chinese in look, Andrew says
+  nefar:{skin:[0xe8c6a2,0xc89c76],hair:[[0x0d0b0b,1]],face:{nose:-0.5,brow:-0.6,jaw:-0.4,heavy:-0.4},curls:0},                   // the Nefar traders: Japanese in feel
 };
 // who is met: mostly native Koshans; of the others more among the merchants ("the easiest class for nonnatives to join"); captured people of every
 // nation among the labor slaves, whose hair is kept short by custom

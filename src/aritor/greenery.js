@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import {HEAD} from '../island/gpu.js';
 import {BODY_DEFS} from '../island/light.js';
 import {grassField,grassVS,grassFS} from '../island/plants.js';
-import {islandPlant,reedGeometry,rootGeometry,vineGeometry,smallGeometry,setDense} from '../assets/aritor-plants.js';
+import {islandPlant,reedGeometry,rootGeometry,vineGeometry,smallGeometry,setDense,shrubGeometry,SHRUBS} from '../assets/aritor-plants.js';
 import {plantPot} from '../assets/aritor-gardens.js';
 import {CHUNK,CHUNKS,WORLD,PALETTE,chunkAt} from './config.js';
 import {LOT,FLAG,KIND_NAMES,TREE} from './plan.js';
@@ -101,9 +101,10 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     taro:{g:()=>islandPlant('taro',{lod:1}),reach:40,cap:90},heliconia:{g:()=>islandPlant('heliconia',{lod:1}),reach:40,cap:60},wild:{g:()=>islandPlant('wild',{seed:1}),reach:18,cap:50},
     reed:{g:reedGeometry,reach:50,cap:300},rock:{g:()=>islandPlant('rock',{seed:2,lod:2,moss:true}),reach:55,cap:90,cast:1},
     palm:{g:()=>islandPlant('palm',{seed:3,lod:1}),reach:220,cap:24,cast:1},ivy:{g:()=>vineGeometry(0,0),reach:46,cap:130},ivy2:{g:()=>vineGeometry(1,0),reach:46,cap:130},
+    ...Object.fromEntries(SHRUBS.map(k=>[k,{g:()=>shrubGeometry(k),reach:52,cap:k==='box'||k==='hedge'?220:150,cast:k==='oleander'||k==='lilac'||k==='laurel'}])),
     weed:{g:()=>smallGeometry(2),reach:30,cap:500},pot:{g:plantPot,reach:45,cap:200,cast:1},roots:{g:rootGeometry,reach:40,cap:80}};
   const names=Object.keys(KIND);
-  for(const k of names){const d=KIND[k];setDense(1);const g=d.g();geos.push(g);d.b=batch(g,mat,d.cap,root);d.sh=d.cast?batch(g,depth,d.cap,shadowGroup):null;d.list=[]}
+  for(const k of names){const d=KIND[k];setDense(1);const g=d.g();geos.push(g);d.b=batch(g,mat,d.cap,root);d.sh=d.cast?batch(g,depth,d.cap,shadowGroup):null;if(d.sh&&k!=='palm')d.sh.m.layers.set(3);d.list=[]}   // a low plant's shadow: the two near maps only
   const rec=(kind,x,y,z,s,yaw,tint,stretch=1)=>{const d=KIND[kind],q=Math.hypot(x-center.x,z-center.y);if(q<d.reach)d.list.push([x,y,z,s,yaw,tint,stretch,d.reach>100?0:d.reach])};
   const blocked=(x,z)=>{const i=Math.floor((x-win.value.x)/RES),j=Math.floor((z-win.value.y)/RES);return i<0||j<0||i>=SIZE||j>=SIZE||front[(j*SIZE+i)*4+3]>0};
   // set a thing down where the ground is free
@@ -133,6 +134,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
       if(c[2]>0.55){if(h<0.05+patch*0.1)grow('fern',x,z,0.5+a*0.6,h);else if(h>0.965)grow('shrub',x,z,0.5+a*0.6,h);continue}
       if(c[1]>0.3){if(patch>0.7&&h<0.12)grow('shrub',x,z,0.45+a*0.6,h);else if(patch<0.28&&h<0.08)grow('wild',x,z,0.8+a*0.5,h,0.02);else if(shore<40&&y>6&&h<0.06)grow('shrub',x,z,0.4+a*0.4,h)}
     }
+    shrubs(cx,cz);
     // the palms
     if(pal)for(const [i,[lx,lz]] of PALMS.entries()){const x=pal.x+lx*pc+lz*ps,z=pal.z-lx*ps+lz*pc,q=Math.hypot(x-cx,z-cz);if(q<KIND.palm.reach&&P.heightAt(x,z)>1&&free(x,z,chunkAt(x,z))&&road(x,z)<190)rec('palm',x,P.heightAt(x,z)-0.1,z,0.62+0.16*hash2(i,3),i*2.4,hash2(i,8))}
     // house fronts and walls
@@ -165,6 +167,32 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     });
     // roots breaking the paving round street trees
     const T=P.trees;for(let i=0;i<T.length;i+=TREE){const x=T[i],z=T[i+2];if(Math.abs(x-cx)>40||Math.abs(z-cz)>40||T[i+4]===4||T[i+3]<0.55)continue;if(P.coverAt(x,z,cv)[0]>0.3&&road(x,z)<190)rec('roots',x,T[i+1],z,T[i+3],hash2(i,3)*6,0.3)}
+  }
+
+  // shrubs and bushes in natural clumps: under the tall trees, on banks and slopes, in yards, at the foot of walls, along house sides
+  const OPEN=['laurel','broom','berry','juniper','rose','lilac','oleander','pampas'],FINE=['rose','lavender','lilac','oleander','box','juniper'];
+  const clump=(x,z,list,n,spread,seed)=>{const main=list[hash2(seed,3)*list.length|0];for(let k=0;k<n;k++){const a=hash2(seed,k*7+1)*TAU,q=k?0.5+hash2(seed,k*11+2)*spread:0,px=x+Math.cos(a)*q,pz=z+Math.sin(a)*q,h=hash2(seed,k*13+5),kind=h<0.72?main:list[h*97%list.length|0];
+      if(!blocked(px,pz)&&P.coverAt(px,pz,cv)[0]<0.4&&!onPath(px,pz))grow(kind,px,pz,(k?0.6:0.95)+hash2(seed,k*17)*0.4,h,0.06)}};
+  function shrubs(cx,cz){
+    const R=54,size=7;
+    for(let i=Math.floor((cx-R)/size);i<=(cx+R)/size;i++)for(let j=Math.floor((cz-R)/size);j<=(cz+R)/size;j++){
+      const h=hash2(i*7+3,j*11+1),x=(i+hash2(i,j+41))*size,z=(j+hash2(i+43,j))*size;if(Math.hypot(x-cx,z-cz)>R||blocked(x,z))continue;
+      const c=P.coverAt(x,z,cv);if(c[0]>0.15||c[3]>0.4||road(x,z)>90||inGardens(x,z)||P.shoreAt(x,z)<8)continue;
+      const slope=Math.hypot(P.heightAt(x+4,z)-P.heightAt(x-4,z),P.heightAt(x,z+4)-P.heightAt(x,z-4))/8,patch=valueNoise2(x/21,z/21,53),d=nS?bank(x,z):99;
+      const chance=(d<12?0.5:0)+(slope>0.1?0.35:0)+(c[1]>0.5?0.14:0)+(c[2]>0.5?0.16:0)+(patch>0.62?0.25:patch<0.35?-0.12:0);
+      if(h<chance)clump(x,z,c[1]>0.5&&patch>0.5&&slope<0.1?FINE:OPEN,2+(hash2(i,j+53)*5|0),2.6,i*8191+j);
+    }
+    const T=P.trees;for(let i=0;i<T.length;i+=TREE){const x=T[i],z=T[i+2];if(Math.abs(x-cx)>R||Math.abs(z-cz)>R||T[i+4]<5||hash2(i,61)>0.65)continue;
+      clump(x+(hash2(i,62)-0.5)*5,z+(hash2(i,63)-0.5)*5,['laurel','berry','box','juniper','lavender','broom'],3,2,i)}
+    for(const w of P.places||[])if(w.id==='wall'&&Math.abs(w.x-cx)<R&&Math.abs(w.z-cz)<R){const c=Math.cos(w.yaw),s=Math.sin(w.yaw);
+      for(let k=0;k<6;k++){const u=(hash2(k,w.x|0)-0.5)*w.len,v=(k&1?1:-1)*(3.2+hash2(k,w.z|0)*2);clump(w.x+u*c+v*s,w.z-u*s+v*c,OPEN,3,1.6,(w.x*13+k)|0)}}
+    const seen=new Set();chunksIn(cx-R,cz-R,cx+R,cz+R,c=>{const L=P.lotsIn(c);for(let i=0;i<L.length;i+=LOT){const X=L[i],Z=L[i+1],sd=L[i+8];if(Math.hypot(X-cx,Z-cz)>R||seen.has(X*7919+Z)||L[i+11]&FLAG.store)continue;seen.add(X*7919+Z);
+      const w=L[i+3],d=L[i+4],co=Math.cos(L[i+5]),si=Math.sin(L[i+5]),at=(x,z)=>[X+x*co+z*si,Z-x*si+z*co],dk=KIND_NAMES[L[i+9]],fine=dk==='villa'||dk==='noble'||dk==='south'||dk==='college';
+      // one side or the back of the house
+      const side=(sd*29.3)%1;if((sd*83.7)%1>(fine?0.6:0.28))continue;
+      const list=fine?FINE:OPEN,n=fine?4:3,hedge=fine&&(sd*47.1)%1<0.4;
+      for(let k=0;k<n;k++){const t=(k+0.5)/n-0.5,[x,z]=side<0.36?at(-w/2-0.65,t*d*0.8):side<0.72?at(w/2+0.65,t*d*0.8):at(t*w*0.85,d/2+0.7);
+        if(!blocked(x,z)&&P.coverAt(x,z,cv)[0]<0.35&&road(x,z)<120)grow(hedge?'hedge':list[(sd*1013+k*(hash2(k,sd*999|0)>0.6?1:0))%list.length|0],x,z,0.6+hash2(k,sd*777|0)*0.45,(sd*7+k*0.3)%1,0.05)}}});
   }
 
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere(),data=new Float32Array(8),stats={plants:0,tris:0};

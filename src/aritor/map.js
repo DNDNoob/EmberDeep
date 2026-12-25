@@ -85,18 +85,51 @@ export const PLACES={
 };
 export const QUAD=pt(1012,482);
 export const SCHOOLS=[pt(1302,440),pt(1428,545),pt(1275,525)];
-export const BELLS=P([650,637, 1249,450, 1062,601, 1400,812, 1500,1212, 824,510, 700,370, 1110,1118, 1545,590, 560,372, 1285,1330, 760,850]);
+export const BELLS=P([650,637, 1249,450, 1062,601, 1400,812, 1500,1212, 800,372, 700,370, 1110,1118, 1330,835, 560,372, 1285,1330, 760,850, 845,800, 905,640, 640,300]);
 export const WELLS=P([560,360, 935,503, 1086,295, 1120,468, 1200,478, 494,734, 688,660, 728,652, 860,754, 1108,664, 1053,785, 1122,790, 1213,831, 1257,884, 1316,890, 1115,935,
   1160,1161, 1098,1186, 1316,1241, 1260,1424, 1335,1515, 1479,713, 1519,634, 1523,736, 1434,823, 1610,929, 620,470, 900,620, 1180,300, 800,330]);
 // the strip of woods behind the north beaches
 export const WOODS=P([766,252, 792,200, 822,146, 872,124, 920,126, 975,142, 1040,168, 1100,188, 1195,194]);
 // the climb to the palace: from the foot of its steps (`fore`) and from the cliff tops the ground falls away inland at `grade`,
 // but never stands higher over the harbor than `quay` per meter back from it
-export const RISE={fore:70,grade:.047,quay:.13};
+export const RISE={fore:70,grade:.058,quay:.14};
 // the public gardens in the palace's own frame (x right, z back toward the bay): everything in here but the building
 export const GARDEN={x:430,z0:-140,z1:460};
-// gentle hills: x,y (px), radius (m), height (m)
-export const HILLS=[[620,520,520,10],[850,420,420,8],[1180,560,380,7],[1120,790,420,6],[1500,620,360,9],[1590,1090,480,12],[1330,1330,380,8],[560,700,300,5],[1000,230,300,4]];
+// The land the city grew on. Hills: where the top is (px), half widths along and across (m), turn (degrees), height over the
+// country round it (m), which way the steep side faces (degrees, 0 north, 90 east) with how much shorter that side is, and the
+// radius (m) of the crown nobody builds on: a grove, a bell tower (BELLS) or one of the CROWNS of aritor-monuments.js (`mark`).
+const hill=(id,x,y,rx,ry,turn,h,face,short,crown=0,mark)=>({id,...pt(x,y),rx,ry,turn,h,face,short,crown,mark});
+export const HILLS=[
+  hill('wall-mount',462,415,560,420,20,62,205,.5,58,'citadel'),
+  hill('old-ridge',545,588,520,300,16,60,200,.5,52,'rotunda'),
+  hill('mariners',845,800,400,300,-35,46,220,.5,44),
+  hill('college-hill',800,372,480,380,-15,58,290,.55,50),
+  hill('north-down',1140,268,460,300,25,50,20,.55,46,'beacon'),
+  hill('law-mount',1165,580,300,250,40,50,110,.5,0),
+  hill('arena-heights',1575,612,430,330,-30,60,265,.5,52,'beacon'),
+  hill('middle-ridge',905,640,430,230,-28,48,200,.55,40),
+  hill('tega-hill',1600,868,470,380,10,66,280,.45,60,'rotunda'),
+  hill('east-shoulder',1330,835,320,250,55,52,95,.5,42),
+  hill('south-ridge',1500,1175,600,250,-52,62,300,.45,50,'citadel'),
+  hill('south-crown',1305,1405,400,330,15,60,235,.5,54,'beacon'),
+  hill('well-rise',742,585,300,230,60,42,130,.6,0),
+  hill('villa-rise',1660,1030,300,250,0,48,60,.65,0),
+  hill('spring-hill',1335,345,420,260,10,50,175,.6,0),
+  hill('orchard-hill',1180,1090,300,420,-10,46,95,.55,0),
+  hill('potters-hill',1120,790,250,190,-40,40,70,.6,0),
+  hill('gallows-hill',640,300,360,240,-10,48,30,.6,36),
+  hill('mill-hill',1300,1180,220,300,20,42,265,.55,0),
+];
+// spurs between hills: from, to, height (m), half width (m)
+export const RIDGES=[['wall-mount','old-ridge',22,200],['wall-mount','well-rise',20,200],['well-rise','college-hill',22,200],
+  ['college-hill','north-down',20,220],['mariners','middle-ridge',18,190],['law-mount','arena-heights',12,170],['arena-heights','tega-hill',30,220],
+  ['tega-hill','south-ridge',30,220],['east-shoulder','south-ridge',12,180],['south-ridge','south-crown',30,230]];
+// little cliffs and outcrops inside the town: middle (px), length (m), which way the drop faces (degrees), drop (m)
+const scarp=(x,y,len,face,drop)=>({...pt(x,y),len,face,drop});
+export const SCARPS=[scarp(538,622,250,200,20),scarp(782,404,170,285,14),scarp(1558,884,230,280,20),scarp(1470,1212,240,300,18),scarp(1548,628,150,262,13),scarp(452,452,190,205,17),
+  scarp(832,826,140,222,11),scarp(1282,1432,190,235,17),scarp(1352,836,120,95,10),scarp(1141,236,150,20,11)];
+// wet hollows on the low harbor side: middle (px), radius (m)
+export const MARSH=[{...pt(325,762),r:110},{...pt(372,716),r:70}];
 
 // districts: the nearest seed wins. Kinds are described in plan.js
 export const DISTRICT_SEEDS=[

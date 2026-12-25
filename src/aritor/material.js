@@ -41,21 +41,23 @@ const STYLES=[
   {wall:[0,PALETTE.plaster],roof:[3,PALETTE.roof],kinds:[5,5,5,5],bay:3.2},        // workshop
 ];
 // each quarter's own colors, in the order of plan.js KIND_NAMES: washes, roof tiles, painted shutters and doors, cloth (awnings and banners)
-const DL=(walls,roofs,paint,cloth)=>({walls,roofs,paint,cloth});
+// (paint and cloth have stood in the sun: some of their color is gone)
+const faded=(L,q)=>L.map(c=>{const g=(c[0]*0.35+c[1]*0.5+c[2]*0.15)*1.1+0.012;return c.map((v,i)=>v+(g*[1.06,1,0.9][i]-v)*q)});
+const DL=(walls,roofs,paint,cloth)=>({walls:faded(walls,0.12),roofs:faded(roofs,0.12),paint:faded(paint,0.46),cloth:faded(cloth,0.24)});
 export const DISTRICT_LOOK=[
-  DL([[.62,.39,.15],[.54,.31,.13],[.66,.49,.24]],[[.42,.11,.04],[.50,.16,.05]],[[.045,.15,.085],[.14,.07,.03]],[[.20,.30,.08],[.55,.36,.08]]),        // old: ochre, red tile, green
-  DL([[.55,.42,.26],[.46,.34,.23],[.63,.53,.36]],[[.22,.11,.055],[.31,.16,.08]],[[.30,.18,.05],[.11,.06,.035]],[[.45,.16,.04],[.52,.45,.30]]),       // gate: sand, brown
-  DL([[.70,.72,.72],[.28,.44,.56],[.50,.62,.62]],[[.10,.15,.27],[.17,.20,.29]],[[.025,.10,.28],[.55,.57,.55]],[[.04,.14,.36],[.66,.66,.60]]),        // harbor: whitewash and blue
-  DL([[.22,.14,.08],[.32,.20,.11],[.42,.30,.19]],[[.085,.065,.055],[.16,.09,.06]],[[.26,.055,.025],[.07,.05,.035]],[[.46,.37,.22],[.30,.08,.04]]),    // shipyard: tar and sailcloth
-  DL([[.76,.72,.63],[.72,.66,.54],[.70,.70,.70]],[[.09,.25,.20],[.14,.20,.30]],[[.13,.025,.11],[.03,.11,.08]],[[.20,.03,.24],[.62,.46,.10]]),        // noble: cream, verdigris, plum
-  DL([[.36,.46,.28],[.68,.60,.36],[.32,.43,.42]],[[.08,.12,.32],[.13,.18,.34]],[[.035,.13,.07],[.55,.38,.03]],[[.04,.22,.09],[.07,.12,.45]]),        // college: the scholars' green, blue, yellow
-  DL([[.50,.12,.055],[.60,.22,.08],[.40,.15,.09]],[[.20,.04,.02],[.30,.065,.035]],[[.27,.025,.015],[.045,.035,.035]],[[.48,.025,.02],[.05,.04,.04]]),  // arena: terracotta and blood red
-  DL([[.68,.29,.23],[.74,.50,.08],[.09,.38,.35]],[[.52,.19,.045],[.42,.13,.045]],[[.02,.20,.22],[.34,.03,.17]],[[.55,.03,.22],[.02,.28,.30]]),       // market: rose, saffron, turquoise
-  DL([[.23,.20,.16],[.31,.22,.12],[.19,.21,.18]],[[.13,.095,.07],[.21,.14,.085]],[[.10,.13,.13],[.16,.10,.06]],[[.22,.17,.11],[.13,.15,.11]]),        // slum: faded boards and rags
-  DL([[.19,.165,.155],[.31,.22,.17],[.14,.135,.14]],[[.05,.048,.055],[.11,.07,.055]],[[.03,.03,.035],[.20,.07,.02]],[[.12,.10,.09],[.45,.15,.02]]),     // smith: soot and iron
-  DL([[.78,.52,.29],[.76,.66,.45],[.72,.39,.27]],[[.60,.23,.055],[.50,.17,.045]],[[.04,.21,.17],[.50,.45,.32]],[[.70,.25,.30],[.20,.36,.12]]),       // villa: apricot
-  DL([[.76,.68,.34],[.78,.74,.58],[.64,.57,.28]],[[.37,.22,.06],[.46,.29,.09]],[[.035,.17,.20],[.16,.20,.05]],[[.62,.42,.06],[.05,.25,.28]]),        // south: lemon and gold
-  DL([[.62,.50,.34],[.50,.35,.24],[.61,.57,.48]],[[.42,.13,.055],[.30,.12,.075]],[[.055,.135,.115],[.20,.055,.035]],[[.45,.035,.035],[.05,.10,.34]]),  // common
+  DL([[.55,.395,.215],[.61,.475,.295],[.54,.35,.25],[.66,.6,.47],[.6,.435,.305]],[[.42,.11,.04],[.50,.16,.05]],[[.045,.15,.085],[.14,.07,.03]],[[.33,.10,.055],[.50,.36,.13]]),        // old: ochre, red tile, green
+  DL([[.55,.43,.28],[.47,.365,.25],[.63,.54,.39],[.58,.42,.3],[.66,.61,.5]],[[.22,.11,.055],[.31,.16,.08]],[[.30,.18,.05],[.11,.06,.035]],[[.45,.16,.04],[.52,.45,.30]]),       // gate: sand, brown
+  DL([[.69,.68,.63],[.64,.6,.5],[.5,.54,.53],[.6,.46,.33],[.7,.66,.56]],[[.10,.15,.27],[.17,.20,.29]],[[.025,.10,.28],[.55,.57,.55]],[[.04,.14,.36],[.66,.66,.60]]),        // harbor: whitewash and blue
+  DL([[.24,.16,.1],[.34,.225,.135],[.43,.32,.21],[.48,.41,.3],[.3,.25,.19]],[[.085,.065,.055],[.16,.09,.06]],[[.26,.055,.025],[.07,.05,.035]],[[.46,.37,.22],[.30,.08,.04]]),    // shipyard: tar and sailcloth
+  DL([[.74,.69,.59],[.7,.63,.5],[.69,.67,.62],[.66,.55,.41],[.63,.5,.42]],[[.09,.25,.20],[.14,.20,.30]],[[.13,.025,.11],[.03,.11,.08]],[[.20,.03,.24],[.62,.46,.10]]),        // noble: cream, verdigris, plum
+  DL([[.6,.54,.39],[.66,.58,.41],[.5,.51,.42],[.68,.62,.49],[.57,.43,.3]],[[.08,.12,.32],[.13,.18,.34]],[[.035,.13,.07],[.42,.31,.10]],[[.04,.22,.09],[.07,.12,.45]]),        // college: the scholars' green, blue, yellow
+  DL([[.51,.3,.2],[.58,.39,.26],[.46,.29,.21],[.62,.49,.34],[.55,.42,.3]],[[.20,.04,.02],[.30,.065,.035]],[[.27,.025,.015],[.045,.035,.035]],[[.48,.025,.02],[.05,.04,.04]]),  // arena: terracotta and blood red
+  DL([[.61,.42,.32],[.64,.5,.31],[.52,.53,.44],[.66,.58,.45],[.57,.36,.25]],[[.52,.19,.045],[.42,.13,.045]],[[.035,.16,.17],[.21,.05,.075]],[[.48,.05,.17],[.04,.25,.26]]),       // market: rose, saffron, turquoise
+  DL([[.24,.21,.17],[.31,.235,.15],[.21,.215,.185],[.36,.3,.22],[.28,.21,.15]],[[.13,.095,.07],[.21,.14,.085]],[[.10,.13,.13],[.16,.10,.06]],[[.22,.17,.11],[.13,.15,.11]]),        // slum: faded boards and rags
+  DL([[.2,.175,.16],[.31,.24,.19],[.16,.15,.15],[.26,.2,.15],[.35,.29,.23]],[[.05,.048,.055],[.11,.07,.055]],[[.03,.03,.035],[.20,.07,.02]],[[.12,.10,.09],[.45,.15,.02]]),     // smith: soot and iron
+  DL([[.69,.52,.36],[.71,.63,.47],[.63,.45,.35],[.66,.57,.44],[.72,.67,.56]],[[.60,.23,.055],[.50,.17,.045]],[[.04,.21,.17],[.50,.45,.32]],[[.70,.25,.30],[.20,.36,.12]]),       // villa: apricot
+  DL([[.67,.59,.42],[.7,.66,.54],[.61,.54,.37],[.64,.48,.32],[.66,.55,.46]],[[.37,.22,.06],[.46,.29,.09]],[[.035,.17,.20],[.16,.20,.05]],[[.62,.42,.06],[.05,.25,.28]]),        // south: lemon and gold
+  DL([[.6,.49,.34],[.5,.37,.265],[.6,.56,.47],[.57,.4,.29],[.64,.54,.37]],[[.42,.13,.055],[.30,.12,.075]],[[.055,.135,.115],[.20,.055,.035]],[[.45,.035,.035],[.05,.10,.34]]),  // common
 ];
 const KINDS=['old','gate','harbor','shipyard','noble','college','arena','market','slum','smith','villa','south','common'];
 // how strongly a style takes its quarter's wash (marble, slum timber and the ministries keep their own)
@@ -71,12 +73,12 @@ export function lotLook(style,seed,district=-1){
 }
 const f=v=>Number(v).toFixed(4),v3=c=>`vec3(${c.map(f)})`,pickGL=(L,k)=>L.map((c,i)=>i<L.length-1?`t<${f((i+1)/L.length)}?${v3(c)}:`:v3(c)).join('').replace(/^/,`(t=fract(seed*${f(k)}),`)+')';
 const DGL=(name,k,n)=>`const vec3 ${name}[${DISTRICT_LOOK.length*n}]=vec3[](${DISTRICT_LOOK.flatMap(d=>d[k].map(v3)).join(',')});`;
-const LOT_GL=`${DGL('dWall','walls',3)}${DGL('dRoof','roofs',2)}${DGL('dCloth','cloth',2)}
+const LOT_GL=`${DGL('dWall','walls',5)}${DGL('dRoof','roofs',2)}${DGL('dCloth','cloth',2)}
 void lotLook(int style,float seed,out float wid,out vec3 wc,out float rid,out vec3 rc,out float kind,out float bay){float t;int k=int(fract(seed*5.19)*4.0);
 ${STYLES.map((S,i)=>`${i?'else ':''}${i<STYLES.length-1?`if(style==${i})`:''}{wid=${f(S.wall[0])};wc=${pickGL(S.wall[1],7.31)};rid=${f(S.roof[0])};rc=${pickGL(S.roof[1],3.77)};kind=vec4(${S.kinds.map(f)})[k];bay=${f(S.bay)};}`).join('\n')}
   float tint=0.92+0.16*fract(seed*13.7);wc*=tint;rc*=tint;}
 void districtLook(int style,int dk,float seed,inout vec3 wc,inout vec3 rc){float tint=0.92+0.16*fract(seed*13.7);
-  float q=style==0||style==7?1.0:style==1?0.4:style==4?0.3:style==5?0.65:0.0;wc=mix(wc,dWall[dk*3+int(fract(seed*11.17)*3.0)]*tint,q);
+  float q=style==0||style==7?1.0:style==1?0.4:style==4?0.3:style==5?0.65:0.0;wc=mix(wc,dWall[dk*5+int(fract(seed*11.17)*5.0)]*tint,q);
   if(style!=2&&style!=6){vec3 r=dRoof[dk*2+int(fract(seed*5.93)*2.0)]*tint;rc=style==3?mix(rc,r,0.6):r;}}`;
 
 const OUT=`out vec3 vP,vN,vC;out vec2 vUv;flat out vec4 vM,vF;`;
@@ -141,7 +143,7 @@ void main(){
   if((part==3&&!flatR)||(part==4&&(fl&1)==0)){gl_Position=vec4(2.0,2.0,2.0,1.0);return;}
   if(part==1||part==2){   // the roof turns so its ridge runs along the longer side
     bool turn=d>w;float pw=turn?d:w,pd=turn?w:d,rh=flatR?0.0:roofH,ins=hip&&!flatR?min(pd*0.5,pw*0.45):0.0;
-    L=vec3(position.x*pw,y,position.z*pd)+(flatR&&part==1?vec3(0.0):off);
+    L=vec3(position.x*pw,y,position.z*pd)+(part==1&&(flatR||!hip&&abs(normal.x)>0.5)?vec3(0.0):off);
     if(part==1){
       if(position.y>1.5){L.y=wallH+rh+(flatR?0.06:off.y);L.x-=sign(position.x)*ins;}
       else if(flatR)L.y=wallH+0.06;
@@ -242,8 +244,9 @@ uniform sampler2D uGlow,uHeight,uSign;uniform float uGlowK,uLit;in vec3 vP,vN,vC
 const vec3 FAD=${v3(PALETTE.lamplight)},AMBER=vec3(1.0,0.50,0.15);
 // what surface() hands to the light: mode 0 opaque, 1 cloth and leaves, 2 metal
 struct Surf{vec3 al,n,em;float ro,f0,ao,sun;int mode;};
-vec3 T,B,N,V;float fw,hg;
+vec3 T,B,N,V;float fw,fm,hg;
 float det(float s){return 1.0-smoothstep(0.22*s,0.8*s,fw);}   // 1 while a feature of size s still covers pixels
+float detG(float s){return 1.0-smoothstep(0.22*s,0.8*s,fm);}   // the same by the pixel's long side: for bumps, which glitter along a wall seen edge on
 float h2(float a,float b){return ih(vec2(a,b)*1.37+19.19);}
 float box1(float x,float h){return clamp((h-abs(x))/max(fw,0.002)+0.5,0.0,1.0);}
 float band(float x,float a,float b){return clamp((min(x-a,b-x))/max(fw,0.002)+0.5,0.0,1.0);}
@@ -258,8 +261,12 @@ float blocks(vec2 uv,float ch,float bw,float seed,out vec2 dir,out vec2 id){
 void plaster(inout Surf S,vec2 uv,float seed,bool upright){
   vec2 p=uv+seed*vec2(37.0,91.0);float big=ifb(p*0.31);S.al*=0.84+0.32*big;S.al*=mix(vec3(1.0),vec3(1.07,0.98,0.90),smoothstep(0.45,0.7,in2(p*0.7+8.0)));
   S.al*=1.0+(in2(p*2.3)-0.5)*0.18*det(0.45)+(in2(p*11.0)-0.5)*0.14*det(0.09);
-  bumpG(S,grad2(p*26.0,0.45)*0.15*det(0.04)+grad2(p*3.0,0.45)*0.06*det(0.4));S.ro=0.88;
+  {vec2 t=mat2(0.8,0.6,-0.6,0.8)*p;bumpG(S,grad2(t*23.0,0.5)*0.055*detG(0.05)+grad2(t*vec2(2.1,3.4),0.45)*0.10*det(0.4)+grad2(p.yx*0.9,0.4)*0.10*det(0.9));}S.ro=0.88;
   if(!upright)return;
+  // lime wash bleached by the sun up high, warmer and grubbier where people pass; older coats show through; mended places paler and smooth
+  S.al*=mix(vec3(0.89,0.855,0.80),vec3(1.05,1.045,1.03),smoothstep(0.2,7.5,hg+(big-0.5)*5.0));
+  {float old_=smoothstep(0.52,0.66,ifb(p*vec2(0.55,0.38)+27.0)+(in2(p*5.3)-0.5)*0.07);S.al=mix(S.al,S.al*mix(vec3(1.12,0.93,0.76),vec3(0.86,0.91,0.92),step(0.5,fract(seed*8.9))),old_*0.55);
+    float mn=ifb(p*vec2(0.36,0.52)+61.0),me=smoothstep(0.672,0.680+fw*0.3,mn+(in2(p*2.9)-0.5)*0.05);S.al=mix(S.al,mix(S.al,vec3(0.60,0.545,0.445),0.55)*(0.95+0.1*in2(p*vec2(3.0,9.0))),me*0.85);S.al*=1.0-0.16*smoothstep(0.655,0.674,mn)*(1.0-me)*det(0.2);}
   float H=vF.z,top=H>2.0?H-uv.y:9.0,st=in2(vec2(p.x*3.3,p.y*0.33))*0.65+mix(0.5,in2(vec2(p.x*11.0,p.y*0.9)),det(0.09))*0.35;
   S.al*=1.0-smoothstep(0.46,0.82,st)*(0.10+0.34*smoothstep(2.6,0.1,top))*vec3(0.8,0.95,1.1);
   // plaster fallen away: brick or rubble stone under a broken lip
@@ -277,17 +284,74 @@ void ashlar(inout Surf S,vec2 uv,float seed){
   vec2 dir,id;float d=blocks(uv,0.36,0.74,seed,dir,id)+((in2(uv*11.0)-0.5)*0.009+(in2(uv*31.0)-0.5)*0.004)*det(0.08),k=det(0.45),t=h2(id.x+seed*7.0,id.y);
   S.al*=mix(1.0,0.88+0.24*t,k)*mix(vec3(1.0),vec3(1.04,1.0,0.94),h2(id.y,id.x+3.0)*k);   // each block its own tone
   vec2 p=uv+vec2(t,h2(id.y,id.x))*13.0;S.al*=1.0+(ifb(p*1.3)-0.5)*0.14*det(0.4)+(in2(p*9.0)-0.5)*0.07*det(0.11);   // soft weathering
+  if(abs(N.y)<0.5){float big=ifb(uv*0.23+seed*11.0),run=in2(vec2(uv.x*3.1,uv.y*0.27)+seed*5.0)*0.6+in2(vec2(uv.x*9.0,uv.y*0.7))*0.4;S.al=mix(S.al,S.al*mix(vec3(1.13,0.95,0.76),vec3(0.80,0.79,0.76),step(0.62,t)),step(0.70,h2(id.x*3.0+1.0,id.y+seed*13.0))*0.6*k);
+    S.al*=mix(vec3(1.0),vec3(0.70,0.655,0.585),smoothstep(0.54,0.82,run+(big-0.5)*0.4)*0.6);S.al*=mix(vec3(1.05,1.03,1.0),vec3(0.93,0.87,0.78),smoothstep(0.35,0.65,big));
+    S.al=mix(S.al,vec3(0.13,0.135,0.075),smoothstep(0.9,0.0,hg+(big-0.5)*1.6+(t-0.5)*0.5)*0.42);}
   S.al*=1.0-0.2*smoothstep(0.80,0.9,in2(p*29.0))*smoothstep(0.07,0.01,d)*det(0.035);   // small chips along the joints
   float j=1.0-smoothstep(0.004,0.008+fw,d);S.al=mix(S.al,S.al*0.74,j*det(0.16));S.al*=1.0-0.04*(1.0-det(0.16));
-  bumpG(S,(d<0.022?dir*0.3:vec2(0.0))*det(0.07)+grad2(p*9.0,0.4)*0.22*det(0.12)+grad2(p*30.0,0.4)*0.2*det(0.04));S.ro=0.84;S.ao*=1.0-0.18*j*det(0.08);
+  bumpG(S,(d<0.022?dir*0.3:vec2(0.0))*det(0.07)+grad2(mat2(0.8,0.6,-0.6,0.8)*p*7.0,0.45)*0.20*det(0.14)+grad2(mat2(0.6,-0.8,0.8,0.6)*p*27.0,0.5)*0.07*detG(0.045));S.ro=0.84;S.ao*=1.0-0.18*j*det(0.08);
 }
-void marble(inout Surf S,vec2 uv,float seed){
-  vec2 dir,id;float d=blocks(uv,0.62,1.35,seed,dir,id);vec2 p=uv+vec2(h2(id.x,id.y),h2(id.y,id.x+5.0))*31.0;
-  float w=ifb(p*0.85),w2=ifb(p*2.7+4.0);S.al*=0.86+0.24*ifb(p*0.55+11.0)+(h2(id.x,id.y+9.0)-0.5)*0.09*det(0.7);
+// running ornament for a frieze, height 0..1: a scroll of leaves and, every other place, a rosette (q: x along in band heights, y 0..1)
+float frieze(vec2 q){float i=floor(q.x*0.5),x=q.x-i*2.0-1.0,y=q.y-0.5;float r=length(vec2(x,y)),a=atan(y,x),ros=smoothstep(0.03,-0.03,r-0.25-0.07*abs(cos(a*4.0)))*(0.55+0.45*smoothstep(0.05,0.12,abs(r-0.12)));
+  float s=x>0.0?1.0:-1.0,ax=abs(x),w=y-0.20*sin((ax-0.30)*7.0)*s,vine=smoothstep(0.07,0.02,abs(w))*step(0.34,ax);
+  vec2 c=vec2(ax-0.62,y-0.14*s);float rr=length(c),curl=smoothstep(0.045,0.0,abs(fract(rr*5.0-atan(c.y,c.x)*0.159)-0.5)/5.0)*step(rr,0.26);
+  float leaf=smoothstep(0.03,-0.02,length(vec2(fract(ax*4.0)-0.5,(abs(w)-0.12)*4.0)*vec2(0.25,0.6))-0.07)*step(0.36,ax);return max(max(ros,vine),max(curl,leaf*0.8));}
+// marble. Walls and floors are laid in blocks; anything else (moldings, shafts, rails) is one piece. mt.y: 0..1 a fluted shaft whose
+// flutes are that wide, 2 a carved frieze with gadinium behind the relief, 3 laid out: inlaid floors, coffered ceilings
+void marble(inout Surf S,vec2 uv,float seed,float par){
+  bool up_=abs(N.y)<0.5,laid=par<0.001&&(vF.z>2.2||abs(N.y)>0.97);vec2 dir=vec2(0.0),id=vec2(seed*7.0,3.0);float d=1.0;if(laid)d=blocks(uv,0.62,1.35,seed,dir,id);
+  vec2 p=uv+vec2(h2(id.x,id.y),h2(id.y,id.x+5.0))*31.0;vec3 raw=S.al;
+  float w=ifb(p*0.85),w2=ifb(p*2.7+4.0);S.al*=0.86+0.24*ifb(p*0.55+11.0)+(h2(id.x,id.y+9.0)-0.5)*0.10*det(0.7);
   float wig=ifb(p*7.0),v=1.0-abs(sin(p.x*1.1+p.y*2.2+w*7.0+w2*2.5+wig*1.6)),show=smoothstep(0.42,0.68,in2(p*1.7+5.0)),vein=(pow(v,14.0)*0.8+pow(v,3.0)*0.22)*show,fine=pow(1.0-abs(sin(p.x*4.0-p.y*3.0+w2*13.0+wig*5.0)),18.0)*0.4*smoothstep(0.5,0.75,in2(p*2.9));
-  S.al=mix(S.al,S.al*vec3(0.52,0.53,0.58),vein*0.7*det(0.1)+fine*det(0.05));S.al=mix(S.al,S.al*vec3(1.05,0.93,0.78),smoothstep(0.55,0.75,in2(p*1.3+2.0))*0.5);
+  S.al=mix(S.al,S.al*vec3(0.55,0.52,0.52),vein*0.7*det(0.1)+fine*det(0.05));S.al=mix(S.al,S.al*vec3(1.03,0.95,0.84),smoothstep(0.50,0.72,in2(p*1.3+2.0)*0.6+ifb(uv*0.21+3.0)*0.45)*0.6);
   S.al*=1.0-0.04*(1.0-det(0.1));
-  float j=1.0-smoothstep(0.003,0.005+fw,d);S.al*=1.0-0.45*j*det(0.09);bumpG(S,(d<0.015?dir*0.3:vec2(0.0))*det(0.03));S.ro=0.20+0.14*w2+0.3*j;S.f0=0.045;
+  float j=laid?1.0-smoothstep(0.003,0.005+fw,d):0.0;S.al*=1.0-0.34*j*det(0.09);if(laid)bumpG(S,(d<0.015?dir*0.3:vec2(0.0))*det(0.03));S.ro=0.24+0.14*w2+0.3*j;S.f0=0.045;
+  if(up_){ // honey where the rain never reaches, gray runs where it does, a green-brown foot
+    vec2 q=vec2(vP.x*0.8+vP.z*0.6+N.x*3.0,vP.y);float run=in2(vec2(q.x*2.3+vP.z*1.1,q.y*0.21))*0.55+in2(vec2(q.x*8.0-vP.z*3.0,q.y*0.5))*0.45,big=ifb(q*0.13+9.0);
+    S.al*=mix(vec3(1.0),vec3(0.70,0.65,0.57),smoothstep(0.52,0.80,run+(big-0.5)*0.5)*0.55*(vF.z<1.3?0.22:1.0));S.al*=mix(vec3(1.05,1.05,1.05),vec3(1.0,0.945,0.85),smoothstep(0.40,0.66,big));
+    S.al*=mix(vec3(1.0),vec3(0.66,0.63,0.52),smoothstep(1.3,0.0,hg+(w-0.5)*1.4)*0.7);}
+  if(par>0.001&&par<0.999){float x=fract(uv.x/par)-0.5,q=clamp(x/0.41,-1.0,1.0),in_=step(abs(x),0.41),k=det(par*0.7);bumpG(S,vec2(q*in_*1.15,0.0)*k);S.ao*=1.0-0.42*(1.0-q*q)*in_*k-0.16*(1.0-k);S.al*=mix(vec3(1.0),vec3(0.80,0.74,0.66),(1.0-q*q)*in_*k*0.75);
+    float sx=dot(uSunDir,T)/max(dot(uSunDir,N),0.12);S.sun*=1.0-k*in_*smoothstep(0.25,1.0,clamp(-q*sign(sx),-1.0,1.0)*0.5+min(abs(sx),2.0)*0.45)*0.8;}
+  if(par>0.001&&par<0.999)S.em=S.al*vec3(1.0,0.50,0.20)*uLit*0.62*exp(-uv.y/5.5)*(0.35+0.65*max(0.0,1.0-uv.y/16.0));
+  if(par>1.5&&par<2.5&&up_){float H=max(vF.z,0.2);vec2 q=uv/H;float k=det(H*0.22),e=0.02,m=band(uv.y,H*0.10,H*0.90),y=(q.y-0.5)*1.32+0.5,a=frieze(vec2(q.x,y));
+    vec2 g=vec2(frieze(vec2(q.x+e,y))-a,frieze(vec2(q.x,y+e))-a)*k;float rel=mix(0.42,smoothstep(0.2,0.55,a),k);vec3 gilt=${v3(PALETTE.gadinium)}*(0.62+0.5*w);
+    S.al=mix(S.al,mix(gilt*0.62,S.al*1.06,rel),m);bumpG(S,-g*m*2.2);S.ao*=1.0-0.34*(1.0-rel)*k*m;if(rel<0.5&&m>0.5&&k>0.5){S.ro=0.42;S.mode=2;}}
+  else if(par>2.5&&N.y<-0.5){ // coffers: three steps in, a gilded rosette at the bottom
+    vec2 c=fract(uv/2.35)-0.5,a=abs(c)*2.35;float e=max(a.x,a.y),k=det(0.5),st=floor(clamp((0.98-e)/0.16,0.0,2.99))*step(e,0.98),s=step(e,0.98),f=fract((0.98-e)/0.16);vec2 dr=a.x>a.y?vec2(sign(c.x),0.0):vec2(0.0,sign(c.y));
+    S.al*=mix(0.84,1.0-0.19*st,k);S.ao*=1.0-0.15*st*k;bumpG(S,dr*(s*step(f,0.25)*step(e,0.98)*step(0.5,e))*0.9*k);float r=length(c)*2.35,ro=smoothstep(0.02+fw,0.0,r-0.24-0.07*abs(cos(atan(c.y,c.x)*4.0)));S.al=mix(S.al,${v3(PALETTE.gadinium)},ro*k);if(ro*k>0.5){S.mode=2;S.ro=0.4;}S.em=S.al*vec3(1.0,0.50,0.20)*uLit*0.42;}
+  else if(par>2.5&&N.y>0.5){ // a floor laid out in panels: pale squares framed in rose and dark stone, a gadinium line, a lozenge at each middle
+    vec2 c=fract(uv/4.8)-0.5,a=abs(c)*4.8;float e=max(a.x,a.y),k=smoothstep(2.4,0.6,fw),lo=a.x+a.y,g=(1.0-smoothstep(0.004,0.008+fw,min(abs(fract(uv.x/0.8)-0.5),abs(fract(uv.y/0.8)-0.5))*0.0+min(0.4-abs(fract(uv.x/0.8)-0.5)*0.8,0.4-abs(fract(uv.y/0.8)-0.5)*0.8)))*det(0.08);
+    vec3 rose=raw*vec3(0.78,0.56,0.45),dk=raw*vec3(0.52,0.47,0.43);S.al=mix(S.al,rose*(0.85+0.3*w),band(e,2.02,2.41)*k);S.al=mix(S.al,dk*(0.8+0.5*w2),band(lo,-1.0,1.15)*k);S.al=mix(S.al,rose*(0.9+0.3*w),band(lo,-1.0,0.78)*k);
+    float gl=max(band(e,1.90,1.97),band(lo,1.2,1.28))*k;S.al=mix(S.al,${v3(PALETTE.gadinium)}*0.7,gl*0.85);S.al*=1.0-0.3*g;S.ro=0.18+0.2*w2;}
+}
+// carved in one piece and out in the weather for ages: statues, their plinths, old bronze (mt.y below zero). Read in space, not along uv.
+// Rain keeps the high places pale and draws dark streaks down from every ledge; soot and moss sit in the folds; lichen in rings; birds
+void carved(inout Surf S,float seed,bool bronze,bool gilt){
+  vec3 p=vP;float deep=1.0-smoothstep(0.42,0.94,S.ao),up=N.y,off=seed*31.0;vec2 h=vec2(p.x+p.z*0.63,p.z-p.x*0.63);
+  float big=ifb(vec2(h.x,p.y*0.8+h.y*0.4)*1.4+off),mid=ifb(vec2(h.x+h.y*0.7,p.y+h.y*0.5)*6.5+off),grit=in2(vec2(h.x+h.y*0.8,p.y-h.y*0.6)*64.0);
+  float run=in2(vec2(h.x*4.0+h.y*3.0+mid*0.5,p.y*0.6)+off)*0.6+in2(vec2(h.x*13.0-h.y*9.0+mid,p.y*0.9)+off)*0.4,streak=smoothstep(0.55,0.82,run+(0.5-big)*0.4)*smoothstep(0.75,0.15,up)*smoothstep(-0.95,-0.25,up);
+  float foot=smoothstep(0.75,0.0,hg+(mid-0.5)*0.6);
+  if(gilt){
+    // leaf laid over bronze: rubbed through on the edges of the folds, dull and brown in them, a little green where water stands
+    float worn=clamp(deep*0.95+streak*0.5+smoothstep(0.58,0.70,mid*0.7+big*0.35)*0.75,0.0,1.0),gr=smoothstep(0.6,0.9,deep*0.6+streak*0.5+big*0.35);
+    S.al=mix(S.al*vec3(0.92,0.86,0.76)*(0.72+0.4*mid),vec3(0.17,0.095,0.045),worn*0.85);S.al=mix(S.al,vec3(0.10,0.19,0.14),gr*0.6);S.ro=mix(0.54+0.14*mid,0.76,max(worn,gr));S.mode=2;
+    S.n=normalize(S.n+(vec3(mid,ifb(h*6.5+9.0),big)-0.5)*0.3*det(0.12)+(vec3(grit,in2(h*61.0),big)-0.5)*0.12*det(0.015));return;}
+  if(bronze){
+    // brown metal rubbed bright on what stands out, green where the wet sits and runs
+    float green=clamp(deep*0.9+streak*0.75+smoothstep(0.35,0.9,up)*0.5+smoothstep(0.52,0.72,big)*0.55-smoothstep(0.55,0.35,mid)*0.35,0.0,1.0);green=smoothstep(0.12,0.55,green+0.08);
+    vec3 metal=S.al*(0.75+0.5*mid);metal=mix(metal,vec3(0.46,0.29,0.12),smoothstep(0.55,0.75,mid)*(1.0-deep)*(1.0-green)*0.7);
+    S.al=mix(metal,vec3(0.12,0.27,0.19)*(0.6+0.8*mid)*(1.0-0.35*deep),green*0.88);S.ro=mix(0.36+0.2*mid,0.8,green);S.mode=2;
+    S.n=normalize(S.n+(vec3(mid,ifb(h*6.5+9.0),big)-0.5)*0.22*det(0.12));return;}
+  S.al*=(0.84+0.3*big)*(0.9+0.2*mid);S.al*=1.0+(grit-0.5)*0.16*det(0.015);
+  S.al=mix(S.al,S.al*vec3(1.08,0.95,0.78),smoothstep(0.45,0.7,big)*0.6);
+  S.al*=mix(vec3(1.0),vec3(0.34,0.31,0.27),deep*0.92);S.al*=mix(vec3(1.0),vec3(0.42,0.40,0.36),streak*0.6);
+  // lichen: pale gray-green and a little ocher, in patches with a ragged edge
+  float li=ifb(vec2(h.x+p.y*0.5,h.y-p.y*0.8)*3.1+off+5.0)+(mid-0.5)*0.35,lm=smoothstep(0.6,0.66,li)*smoothstep(-0.5,0.4,up+0.35)*det(0.4);S.al=mix(S.al,mix(vec3(0.33,0.35,0.24),vec3(0.42,0.29,0.09),smoothstep(0.55,0.62,ifb(h*2.3+21.0)))*(0.75+0.5*mid),lm*0.6);
+  S.al=mix(S.al,vec3(0.075,0.105,0.03)*(0.7+0.7*mid),clamp(foot*0.75*smoothstep(0.35,0.6,big+deep*0.4)+deep*smoothstep(0.1,0.7,up)*0.35,0.0,0.85));
+  // birds: white on the crown and shoulders, and a run or two down from there
+  float bd=smoothstep(0.70,0.76,in2(h*9.0+off)+0.12*mid)*smoothstep(0.55,0.85,up)+smoothstep(0.80,0.86,in2(vec2(h.x*17.0+h.y*13.0,p.y*1.6)+off))*smoothstep(0.7,0.2,abs(up))*0.7;S.al=mix(S.al,vec3(0.72,0.71,0.66),bd*0.6*smoothstep(1.7,2.4,hg)*det(0.06));
+  S.n=normalize(S.n+(vec3(mid,ifb(vec2(h.y,p.y)*6.5+13.0),ifb(h*7.0+3.0))-0.5)*0.3*det(0.12)+(vec3(grit,in2(h*61.0),in2(vec2(h.y,p.y)*57.0))-0.5)*0.22*det(0.015));
+  S.ro=0.78+0.12*mid;S.f0=0.035;
 }
 // half-round tiles in courses: covers over pans, each with its own firing
 void tiles(inout Surf S,vec2 uv,float seed){
@@ -348,6 +412,8 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
   if(kind==2){oW=vec4(min(0.55,bay*0.24),fh*0.24,fh*0.86,0.0);oW.w=oW.x*0.95;}
   if(kind==3){oW=vec4(min(0.66,bay*0.23),fh*0.16,fh*0.82,0.0);D=0.3;}
   if(kind==4){oW=vec4(0.15,fh*0.34,fh*0.76,0.0);D=0.32;}
+  bool grand=kind==3&&fh>4.6;   // the palace and its like: tall lights, round-headed on the first floor
+  if(grand){oW=vec4(min(0.98,bay*0.215),fh*0.17,fh*0.77,0.0);D=0.42;if(j>0.5&&j<1.5)oW.w=oW.x;}
   if(ground){
     if(kind==5){shop=h2(i,seed*5.0+face)<0.85;if(shop){oW=vec4(bay*0.5-0.24,0.04,fh*0.80,hc<0.5?min(bay*0.5-0.24,0.7):0.0);D=0.34;}else door=true;}
     else if(h2(i,seed*83.0+face*3.0)<(kind==4?0.45:0.27)){door=true;}
@@ -367,22 +433,33 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
       S.al=mix(S.al,vec3(0.70,0.66,0.57)*(1.0-0.45*cut),fr_);bumpG(S,q*cut*1.6*fr_);}
     wallAl=S.al;}
   bool blank=!ground&&((kind==0||kind==4)&&hb<0.10||kind<3&&h2(i*5.0+face,seed*71.0)<0.09);
+  // brackets under the eaves, and between the floors of some a painted band
+  if(kind!=4&&kind!=3&&H>5.0&&fract(seed*2.3)>=0.55){float bx=fract(uv.x/0.46)-0.5,yb=H-0.20,m=box1(bx*0.46,0.085)*band(uv.y,yb-0.24,yb),sh_=box1((bx+clamp(lean.x*0.05,-0.12,0.12)/0.46)*0.46,0.095)*band(uv.y,yb-0.24-0.10*drop,yb)*(1.0-m)*sunUp,k=det(0.14);
+    S.al=mix(S.al,trim*(0.72+0.5*smoothstep(yb-0.24,yb,uv.y)),m*k);S.sun*=1.0-sh_*k;S.ao*=1.0-0.35*band(uv.y,yb-0.30,yb)*(1.0-m)*k;S.al*=1.0-0.10*band(uv.y,yb-0.24,yb)*(1.0-k);bumpG(S,vec2(bx>0.13?-0.7:bx<-0.13?0.7:0.0,uv.y<yb-0.18?0.9:0.0)*m*k*0.8);}
   if(blank){
     // a blind arch keeps the place of the window that is not there
     if(kind==2){float sd_=open_(p,vec4(oW.xy,oW.z,oW.x));S.al*=1.0-0.16*clamp(sd_/max(fw,0.003),0.0,1.0)*det(0.3);S.al*=1.0+0.2*band(sd_,-0.14,0.0)*det(0.1);}
     return;}
   // ---- what the far view keeps: the share of wall that is window, and which of them are lit ----
-  float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,(shop?0.55:door?0.0:0.36)*(0.2+0.8*smoothstep(0.45,0.95,uLit))),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
-  vec3 warm=mix(AMBER,vec3(1.0,0.66,0.30),hc)*(0.55+1.1*h2(i,j+hw_*9.0))*(kind==4?0.5:1.0);
+  float area=clamp(2.0*oW.x*(oW.z-max(oW.y,0.0))/(bay*fh),0.0,1.0),lit=step(hl,(shop?0.55:door?0.0:0.42)*(0.2+0.8*smoothstep(0.45,0.95,uLit))),far=smoothstep(0.45*oW.x,1.5*oW.x,fw);
+  float lampT=clamp(fract(seed*41.3)*0.55+hc*0.55,0.0,1.0),lampK=h2(i,j+hw_*9.0);vec3 warm=mix(vec3(1.0,0.36,0.085),mix(vec3(1.0,0.54,0.18),vec3(1.0,0.74,0.42),smoothstep(0.55,0.95,lampT)),smoothstep(0.05,0.5,lampT))*(0.22+1.35*lampK*lampK)*(kind==4?0.5:1.0);
   float shutW=min(oW.x*0.98,bay*0.5-oW.x-0.04);bool shutters=(kind==1||(kind==5&&!ground)||(kind==0&&fract(seed*3.3)<0.4))&&!ground&&shutW>0.18;
   vec3 paint=dk<0?paintOf(fract(seed*17.3)):dPaint[dk*2+int(fract(seed*17.3)*2.0)];
   Surf W=S;W.em=vec3(0.0);
   // ---- on the wall plane: surround, sill, hood ----
-  float sd=open_(p,oW),stoneFrame=(kind==3||kind==2||door||shop||(fract(seed*7.7)<0.35&&kind!=4))?1.0:kind==4?0.6:0.0;
-  if(stoneFrame>0.0&&sd<0.02){float wdt=(kind==3?0.19:0.13)*stoneFrame,m=band(-sd,-0.01,wdt)*step(0.02,p.y);
+  float sd=open_(p,oW),fsty=fract(seed*7.7),stoneFrame=(kind==3||kind==2||door||shop||(fsty<0.40&&kind!=4))?1.0:kind==4?0.6:0.0;
+  if(stoneFrame>0.0&&sd<0.02){float wdt=(grand?0.30:kind==3?0.19:0.13)*stoneFrame,m=band(-sd,-0.01,wdt)*step(0.02,p.y);
     float key=oW.w>0.0||kind==3?1.0:0.0,vou=oW.w>0.0&&p.y>oW.z-oW.w?abs(fract(atan(p.x,p.y-(oW.z-oW.w))*3.2)-0.5):abs(fract(p.y/0.34)-0.5);
     vec3 c=trim*(1.0-0.35*(1.0-smoothstep(0.02,0.04+fw*3.0,0.5-vou))*det(0.06));W.al=mix(W.al,c,m*(0.6+0.4*key));if(m>0.5){vec2 g=vec2(open_(p+vec2(0.01,0.0),oW)-open_(p-vec2(0.01,0.0),oW),open_(p+vec2(0.0,0.01),oW)-open_(p-vec2(0.0,0.01),oW))*50.0;float e=-sd;bumpG(W,g*((e<0.03?0.6:e>wdt-0.03?-0.7:0.0))*det(0.04));W.ro=0.75;}
     W.sun*=1.0-sunUp*band(open_(p-vec2(0.0,-0.05*drop),oW),-wdt-0.001,-wdt+0.001)*det(0.05);}
+  else if(!ground&&sd<0.0&&kind!=4){
+    if(fsty<0.68){   // a band of paler wash run round the opening, its edge a little unsure of itself
+      float m=band(-sd+(in2(uv*9.0)-0.5)*0.012,-0.01,0.155);W.al=mix(W.al,mix(vec3(0.68,0.62,0.50),wallAl,0.18)*(0.9+0.2*in2(uv*5.0)),m*0.88);W.al*=1.0-0.22*band(-sd,0.150,0.166)*det(0.04);}
+    else{   // a flat arch of bricks over it, where the plaster has been left off
+      float y0=oW.z,fan=p.x/(1.0+0.45*(p.y-y0)),m=band(p.y,y0,y0+0.25)*box1(fan,oW.x+0.10),b=fract(fan/0.082),jn=band(b,0.10,0.90);W.al=mix(W.al,mix(vec3(0.36,0.31,0.23),vec3(0.33,0.135,0.075)*(0.7+0.6*h2(floor(fan/0.082),j+i)),mix(0.8,jn,det(0.05))),m);W.ao*=1.0-0.2*m*(1.0-jn)*det(0.05);}}
+  // on some houses a shelf of stone on two brackets over every window
+  if(!ground&&kind<2&&stoneFrame>0.5&&fract(seed*21.3)<0.45){float hy=p.y-oW.z-0.17,hw3=oW.x+0.24,hood=box1(p.x,hw3)*band(hy,0.0,0.11),br=box1(abs(p.x)-oW.x-0.10,0.05)*band(hy,-0.20,0.0);
+    W.sun*=1.0-sunUp*box1(p.x+lean.x*0.10,hw3)*band(hy,-0.16*drop,0.0)*(1.0-br)*det(0.09);W.ao*=1.0-0.35*box1(p.x,hw3)*band(hy,-0.22,0.0);W.al=mix(W.al,trim*(hy>0.075?1.15:0.92),max(hood,br*0.9));if(hood>0.5)bumpG(W,vec2(0.0,hy<0.03?0.9:hy>0.08?-0.9:0.0)*det(0.05));}
   if(!ground&&!blank){
     float sw=oW.x+0.14,sill=box1(p.x,sw)*band(p.y,oW.y-0.10,oW.y+0.005),sh=box1(p.x-clamp(-lean.x*0.11,-0.1,0.1),sw)*band(p.y,oW.y-0.10-0.14*drop,oW.y-0.10)*sunUp;
     W.sun*=1.0-sh*det(0.09);W.ao*=1.0-0.3*box1(p.x,sw)*band(p.y,oW.y-0.3,oW.y-0.1);
@@ -419,7 +496,7 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
       float mw=kind==4?0.0:0.028,mull=max(box1(q.x,mw),kind==3||kind==2?box1(q.y-(oW.z-max(oW.w,oW.x*0.9)),mw):box1(q.y-mix(oW.y,oW.z,0.62),mw*0.8));
       if(kind==3)mull=max(mull,max(box1(q.y-mix(oW.y,oW.z,0.34),0.015),box1(abs(q.x)-oW.x*0.5,0.012)));
       float fr=max(frame,mull)*(kind==4?0.0:1.0);vec2 pane=floor(vec2(q.x/max(oW.x,0.1),q.y*1.7))+vec2(i,j)*7.0;
-      G.n=normalize(N+T*(h2(pane.x,pane.y+seed)-0.5)*0.10+B*(h2(pane.y,pane.x)-0.5)*0.10);G.al=vec3(0.012,0.016,0.022);G.ro=0.04;G.f0=0.16;
+      G.n=normalize(N+T*(h2(pane.x,pane.y+seed)-0.5)*0.10+B*(h2(pane.y,pane.x)-0.5)*0.10);G.al=vec3(0.012,0.016,0.022);G.ro=0.05;G.f0=0.10;
       float curtain=step(0.35,hb)*smoothstep(0.30,0.34,abs(q.x)/oW.x+0.10*(oW.z-q.y)/(oW.z-oW.y)-0.22),folds=0.65+0.35*sin(q.x*46.0+hw_*9.0+sin(q.y*3.0));
       vec3 cloth=mix(vec3(0.40,0.30,0.18),paintOf(fract(hb*7.0))*1.5,step(0.75,hb))*folds;G.al=mix(G.al,cloth*0.35,curtain);
       vec3 room=warm*uLit*lit*(0.60+0.55*smoothstep(oW.y,oW.z,q.y))*(0.8+0.4*in2(q*5.0+hw_*20.0));G.em=mix(room,room*cloth*1.7,curtain);
@@ -442,6 +519,12 @@ void windows(inout Surf S,vec2 uv,float seed,vec3 Lt,vec3 Vt){
       vec3 lou=c_*mix(0.82,sl<0.3?0.35:0.75+0.45*sl,det(0.07));W.al=mix(W.al,mix(lou,c_,border),m);
       vec2 g=vec2(0.0,(1.0-border)*(sl<0.3?0.0:-0.7)*det(0.07));W.n=normalize(mix(W.n,N-T*g.x-B*g.y+(shut?vec3(0.0):T*float(s)*-0.12),m));W.ro=mix(W.ro,0.55,m);W.f0=mix(W.f0,0.04,m);W.sun=mix(W.sun,S.sun,m);W.ao=mix(W.ao,S.ao*0.95,m);W.em*=1.0-m;}
   }
+  // ---- a guard of wrought iron across the foot of some windows, standing a hand off the wall ----
+  if(!ground&&!blank&&kind!=4&&h2(i*7.0+seed*3.0,j+face*2.0)<(kind==3?0.0:0.24)&&fw<0.07){
+    vec2 q=p+Vt.xy/max(Vt.z,0.2)*0.12;float gw=oW.x+0.09,y0=oW.y-0.02,y1=oW.y+0.50,in_=box1(q.x,gw)*band(q.y,y0,y1),rail=max(band(q.y,y1-0.03,y1),band(q.y,y0+0.03,y0+0.055)),bx=fract(q.x/0.115)-0.5,bar=box1(bx*0.115,0.0085);
+    float cy=y0+0.27,sc_=length(vec2((fract(q.x/0.23)-0.5)*0.23,q.y-cy)),scr=box1(sc_-0.075,0.009),iron=in_*max(rail,max(bar,scr));
+    vec2 r=p+lean*0.12;float shd=box1(r.x,gw)*band(r.y,y0,y1)*max(band(r.y,y1-0.03,y1),box1((fract(r.x/0.115)-0.5)*0.115,0.0085))*sunUp*(1.0-iron);W.sun*=1.0-0.75*shd*detG(0.035);
+    float ik=iron*mix(0.35,1.0,det(0.03));W.al=mix(W.al,vec3(0.030,0.029,0.028),ik);W.em*=1.0-ik;W.ro=mix(W.ro,0.5,ik);W.f0=mix(W.f0,0.08,ik);W.sun=mix(W.sun,S.sun,ik);W.n=normalize(mix(W.n,N,ik));}
   // ---- blend to the average when a window is only a pixel or two ----
   float share=door?area*0.6:area;
   vec3 farAl=mix(wallAl,shutters?mix(vec3(0.03,0.035,0.045),paint,0.5):shop||door?vec3(0.06,0.035,0.02):vec3(0.035,0.040,0.052),clamp(share*(shutters?1.5:1.0),0.0,0.8));
@@ -550,9 +633,10 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   int id=int(vM.x+0.5);float par=vM.y,seed=vM.z;vec2 uv=vUv;bool upright=abs(N.y)<0.5;
   Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w>1.5?mod(vM.w,2.0):vM.w,1.0,0);
   if(inside&&indoorSurface(S,uv,seed,id,par,C))return S;
-  if(id==0)plaster(S,uv,seed,upright);
+  if(par<0.0&&(id==1||id==2||id==5||id==13))carved(S,seed,id==13,id==5);
+  else if(id==0)plaster(S,uv,seed,upright);
   else if(id==1)ashlar(S,uv,seed);
-  else if(id==2)marble(S,uv,seed);
+  else if(id==2)marble(S,uv,seed,par);
   else if(id==3)tiles(S,uv,seed);
   else if(id==4)timber(S,uv,seed,par>0.5);
   else if(id==5){float t=smoothstep(0.45,0.8,ifb(uv*2.3+seed*9.0+vP.y*0.7));S.al=mix(S.al,S.al*vec3(0.45,0.52,0.45),t*0.55);S.ro=mix(0.24,0.52,t)+(in2(uv*40.0)-0.5)*0.1*det(0.03);
@@ -620,16 +704,16 @@ void main(){
   V=normalize(uCamPos-vP);N=normalize(vN);if(!gl_FrontFacing)N=-N;
   vec3 dp1=dFdx(vP),dp2=dFdy(vP);vec2 du1=dFdx(vUv),du2=dFdy(vUv);
   vec3 c2=cross(dp2,N),c1=cross(N,dp1);T=c2*du1.x+c1*du2.x;B=c2*du1.y+c1*du2.y;T*=inversesqrt(max(dot(T,T),1e-20));B*=inversesqrt(max(dot(B,B),1e-20));
-  float lx=length(du1),ly=length(du2);fw=max(max(min(lx,ly),max(lx,ly)*0.30),1e-4);
+  float lx=length(du1),ly=length(du2);fm=max(max(lx,ly),1e-4);fw=max(max(min(lx,ly),fm*0.30),1e-4);
   // noise on position needs the true footprint where uv is missing
-  if(lx+ly<1e-7)fw=length(fwidth(vP));
+  if(lx+ly<1e-7)fw=fm=length(fwidth(vP));
   vec2 wuv=(vP.xz-vec2(${f(WORLD.x0)},${f(WORLD.z0)}))/${f(WORLD.size)};
   hg=vP.y-textureLod(uHeight,wuv,0.0).r;
   float room=roomOf();Cell C=Cell(vec2(0.0),vec4(0.0),-1,3.0,room,1.0);if(room>0.5)C=cellAt(vP,N,room,vM.w<1.5);
   Surf S=surface(vec3(dot(V,T),dot(V,B),dot(V,N)),vec3(dot(uSunDir,T),dot(uSunDir,B),dot(uSunDir,N)),vM.w>1.5,C);
   if(room>0.5){o=vec4(min(indoor(S,C,room),vec3(200.0)),1.0);return;}
   float upr=1.0-smoothstep(0.3,0.7,abs(N.y));
-  S.ao*=mix(1.0,0.66+0.34*smoothstep(0.0,3.2,hg),upr);
+  S.ao*=mix(1.0,(0.56+0.44*smoothstep(0.0,6.5,hg))*(1.0-0.42*exp(-max(hg,0.0)*4.5)),upr);
   float vis=sunVis(vP,N,ign(gl_FragCoord.xy))*cloudShade(vP)*S.sun;
   // past the shadow maps (and for the far city, which casts none) the streets shade the foot of each wall as the sun sinks
 #ifdef HOUSES
@@ -644,7 +728,7 @@ void main(){
     c=F*(mix(envAt(r,S.ro),skyLight(r),0.3)*S.ao*(0.45+0.55*smoothstep(-0.9,0.3,r.y))+skyLight(S.n)*0.3*S.ao)+S.al*uSunCol*vis*nl*(min(ggx(max(dot(S.n,H),0.0),S.ro*S.ro)*0.8,30.0)+0.15)+S.al*(lm*0.3+vec3(1.0,0.50,0.17)*uLampK*ls*6.0);}
   else c=shade(S.al,S.n,V,S.ro,S.f0,S.ao,vis);
   // light bouncing off the sunlit street, and faddras light pooled below the lanterns
-  c+=S.al*uSunCol*max(uSunDir.y,0.0)*0.07*upr*S.ao*cloudShade(vP);
+  c+=S.al*uSunCol*vec3(1.12,0.96,0.74)*(max(uSunDir.y,0.0)*0.95+0.05)*(0.060*upr+0.05*max(-N.y,0.0))*S.ao*cloudShade(vP);
   // (squared, so each pool keeps to its lantern and leaves the night between; amber in the red, so walls keep their own color)
   float g=textureLod(uGlow,wuv,0.0).r,glow=g*(0.2+0.8*g)*uGlowK*exp(-max(hg,0.0)/4.2);
   c+=(S.al+0.008)*mix(FAD,AMBER,0.45)*glow*(0.6+0.4*max(N.y,0.0))*10.0*S.ao;
