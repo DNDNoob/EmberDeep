@@ -8,6 +8,8 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-25',title:'Read all about it',body:'The market squares of the great city on the lake now post the news of the day, with a few rumors mixed in, and not all of them are true. Trade well and you will learn to read more into it.'},
+  {date:'2026-12-25',title:'Take a seat',body:'Benches, stools and chairs in the great city on the lake are for sitting on now. Step up to one, rest your feet and watch the world go by. The sky over the city has had some care, too.'},
+  {date:'2026-12-25',title:'The city finds its hills',body:'The great city on the lake now climbs over real hills, with stairways, terraces and tall trees, statues at the crossings and new wells to gather round. The streets and the palace front look their best yet, and some imposing new buildings have opened their doors.'},
   {date:'2026-12-25',title:'Where it all comes from',body:'The markets of the great city on the lake now depend on places near and far, and trouble out there can be felt on the stalls. Look for the new board in the market squares, and listen to what people are saying.'},
   {date:'2026-12-24',title:'A map for the city on the lake',body:'If you have been to the great city on the lake, your journal now has a map of it. While you are there, press M to open it.'},
   {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},

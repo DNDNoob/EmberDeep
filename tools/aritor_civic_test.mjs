@@ -1,0 +1,90 @@
+// The civic buildings: every descriptor checked, then each one walked into from its street, through all its rooms and out again by the
+// walker's own rule; spots and seats free; the jail's doors; the meshes within their triangles and their build within its slices.
+//   node tools/aritor_civic_test.mjs        (and a made-up two-story house, for the upstairs)
+import assert from 'node:assert/strict';
+import {buildPlan,planQueries,toWorld} from '../src/aritor/plan.js';
+import {createWalk,RADIUS} from '../src/aritor/walk.js';
+import {CIVIC_DEFS} from '../src/aritor/civic/index.js';
+import {CIVIC} from '../src/aritor/civic-sites.js';
+import {layoutCivic,ITEMS,levelAt,doorRect,RISE} from '../src/aritor/civic/layout.js';
+import {Kit} from '../src/assets/aritor-kit.js';
+import {civicExterior,civicInterior,DRAW} from '../src/assets/aritor-civic.js';
+import {SEED} from '../src/aritor/config.js';
+
+for(const d of Object.values(CIVIC_DEFS)){
+  const site=CIVIC.find(s=>s.id===d.id);assert.ok(site,d.id+': no such site');
+  assert.ok(d.size[0]<=site.w*0.85+0.5&&d.size[1]<=site.d*0.85+0.5,d.id+': larger than its site can shrink to');
+  assert.ok(d.rooms.length<=10&&(d.yard||d.rooms.length>=4),d.id+': 4 to 10 rooms (yard:true may have fewer)');
+  const inB=r=>d.blocks.some(B=>r.x0>=B.x0&&r.x1<=B.x1&&r.z0>=B.z0&&r.z1<=B.z1);
+  for(const r of d.rooms)assert.ok(inB(r),`${d.id}: ${r.id} is outside every block`);
+  for(const it of d.items){assert.ok(d.furniture?.[it.k]||ITEMS[it.k]&&DRAW[it.k],`${d.id}: item ${it.k}`)}
+  for(const B of d.blocks)for(const x of [B.x0,B.x1])assert.ok(Math.abs(x)<=d.size[0]/2,d.id+': a block past its size');
+}
+const P=planQueries(await buildPlan(SEED)),walk=createWalk(P);
+// the sites marked built are the ones with a building, and only those show on the map
+assert.deepEqual(CIVIC.filter(s=>s.built).map(s=>s.id).sort(),Object.keys(CIVIC_DEFS).sort(),'civic-sites.js: built');
+for(const p of P.places.filter(p=>p.id==='civic')){const s=CIVIC.find(s=>s.id===p.site);assert.ok(s.name&&p.name===s.name,p.site+': no name');assert.equal(!p.hidden,!!s.built,p.site+': hidden')}
+// the upstairs, tried on a site no descriptor has taken yet (or, when all are taken, on the last one's)
+const LOFT={id:CIVIC.filter(s=>!CIVIC_DEFS[s.id]).at(-1)?.id||CIVIC.at(-1).id,size:[14,12],stone:[0.4,0.35,0.28],
+  blocks:[{x0:-7,x1:7,z0:-5,z1:5,h:7.4,roof:'flat'}],
+  rooms:[{id:'down',x0:-6.4,x1:6.4,z0:-4.4,z1:4.4,h:3.2,floor:'flag',wall:[0.5,0.4,0.3]},{id:'up',x0:-6.4,x1:6.4,z0:-4.4,z1:4.4,y:3.5,h:3.2,floor:'plank',wall:[0.5,0.4,0.3]}],
+  doors:[{x:0,z:-4.7,axis:'x',w:2,h:2.7,t:0.6,out:[0,-1]}],windows:[{x:-4,z:-4.7,axis:'x',w:1.2,sill:1,head:2.4,y:3.5,t:0.6,out:[0,-1]}],
+  steps:[{x:5.4,z:0,w:1.6,d:6,y0:0,y1:3.5}],
+  items:[{k:'table',x:-3,z:0},{k:'bench',x:-3,z:1.2,lv:3.5},{k:'post',x:0,z:2}],
+  furniture:{post:{size:[0.4,0.4,1],draw:(B,it,H)=>B.wood(H.colors.OAK).at(0,0,0,0.3,1,0.3)}},
+  spots:[{act:'stand',x:2,z:0,yaw:0,who:'keeper'},{act:'stand',x:-2,z:-2,yaw:0,who:'keeper',lv:3.5}],lamps:[[0,3,0,1],[0,6,0,1]]};
+layoutCivic(P,{...CIVIC_DEFS,[LOFT.id]:LOFT});
+for(const id in CIVIC_DEFS)assert.ok(P.civic.some(b=>b.id===CIVIC_DEFS[id].id),id+': not in the plan');
+
+// the walk, on a 0.2 m grid of the building's own frame: every step is taken by walk.collide's rule, so whatever is reached can be left again
+function reach(b,from,fy){
+  const S=0.2,W=Math.ceil(b.w/S)+10,D=Math.ceil(b.d/S)+30,x0=-W*S/2,z0=-b.d/2-4,seen=new Map(),Q=[];
+  const at=(i,j)=>b.world(x0+i*S,z0+j*S);
+  const add=(i,j,y)=>{const k=j*W+i,l=seen.get(k)||[];if(l.some(q=>Math.abs(q-y)<0.6))return;l.push(y);seen.set(k,l);Q.push([i,j,y])};
+  const i0=Math.round((from[0]-x0)/S),j0=Math.round((from[1]-z0)/S);add(i0,j0,walk.ground(...at(i0,j0),fy));
+  while(Q.length){const [i,j,y]=Q.pop(),[ax,az]=at(i,j);
+    for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const u=i+di,v=j+dj;if(u<0||v<0||u>=W||v>=D)continue;const [x,z]=at(u,v);if(walk.allowed(x,z,ax,az,y))add(u,v,walk.ground(x,z,walk.ground(ax,az,y)))}}
+  return (x,z,r=0.3,h)=>{for(let i=Math.floor((x-r-x0)/S);i<=(x+r-x0)/S;i++)for(let j=Math.floor((z-r-z0)/S);j<=(z+r-z0)/S;j++)if(Math.hypot(x0+i*S-x,z0+j*S-z)<=r&&seen.get(j*W+i)?.some(y=>h===undefined||Math.abs(y-h)<0.6))return true;return false};
+}
+for(const b of P.civic){
+  const d=b.def,bad=[];
+  // the street before it
+  let start=null;for(const dz of [-1.5,-1,-2.5,-0.3])for(const dx of [0,-4,4,-8,8]){if(!start){const [x,z]=b.world(dx,-b.d/2+dz);if(!walk.blocked(x,z)&&walk.inside(x,z))start=[dx,-b.d/2+dz]}}
+  assert.ok(start,d.id+': the street front is blocked');
+  // every cell shut but the empty one, as the game starts
+  const got=reach(b,start);
+  for(const r of d.rooms){const x=(r.x0+r.x1)/2,z=(r.z0+r.z1)/2;if(!got(x,z,Math.min(r.x1-r.x0,r.z1-r.z0)/2,b.F+(r.y||0)))bad.push('room '+r.id+' not reached')}
+  for(const c of b.cells)if(c.empty){const [x,z]=b.local(c.x,c.z);if(!got(x,z,0.6))bad.push('the empty cell is not reached')}
+  // spots and seats: not inside anything, and (but for the prisoners') within reach
+  const held=([x,z])=>b.cells.some(c=>{const [cx,cz]=b.local(c.x,c.z);return !c.empty&&Math.abs(x-cx)<1.9&&Math.abs(z-cz)<2.2});
+  for(const q of d.spots){if(q.act==='lie'||q.act==='sit'||q.act==='drink'){if(!held([q.x,q.z])&&!got(q.x,q.z,1.3))bad.push(`${q.act} at ${q.x},${q.z} not reached`);continue}
+    const [x,z]=b.world(q.x,q.z),y=b.F+(q.out?-RISE:levelAt(d,q.x,q.z,q.lv));
+    if(walk.blocked(x,z,y,0.15))bad.push(`${q.act} at ${q.x},${q.z} stands in something`);else if(!held([q.x,q.z])&&!got(q.x,q.z,0.7,y))bad.push(`${q.act} at ${q.x},${q.z} not reached`)}
+  assert.ok(b.seats.length>=2,d.id+': no free seats');
+  for(const s of b.seats){const [x,z]=b.local(s.x,s.z);if(!got(x,z,1.2))bad.push(`seat at ${x.toFixed(1)},${z.toFixed(1)} not reached`)
+    for(const q of d.spots)assert.ok((q.lv||0)>=2.5!==s.y>b.F+2.5||Math.hypot(q.x-x,q.z-z)>0.4,d.id+': a seat is taken')}
+  // out again: from a spot reached in every room, the street
+  for(const r of d.rooms){let at=null;for(let x=r.x0+0.4;x<r.x1&&!at;x+=0.4)for(let z=r.z0+0.4;z<r.z1&&!at;z+=0.4){const [wx,wz]=b.world(x,z);if(got(x,z,0.1,b.F+(r.y||0))&&!walk.blocked(wx,wz,b.F+(r.y||0)))at=[x,z]}
+    if(!at||!reach(b,at,b.F+(r.y||0))(...start,0.6))bad.push('no way out of the '+r.id)}
+  // the land never pokes through a floor
+  for(const r of d.rooms)for(const x of [r.x0,r.x1])for(const z of [r.z0,r.z1]){const [wx,wz]=b.world(x,z);if(P.heightAt(wx,wz)>b.F+(r.y||0)+0.01)bad.push(`ground through the floor of ${r.id} by ${(P.heightAt(wx,wz)-b.F).toFixed(2)} m`)}
+  assert.equal(bad.length,0,d.id+':\n'+[...new Set(bad)].join('\n'));
+  // the meshes
+  const size=[];
+  for(const [name,make] of [['far',k=>civicExterior(k,b,2)],['mid',k=>civicExterior(k,b,1)],['near',k=>civicExterior(k,b,0)],['inside',k=>civicInterior(k,b)]]){
+    let worst=0,tris=0;for(let n=0;n<3;n++){const k=new Kit(),it=make(k);let w=0,done=false;while(!done){const t=performance.now();done=it.next().done;w=Math.max(w,performance.now()-t)}tris=k.tris;worst=n?Math.min(worst,w):w}
+    size.push(`${name} ${(tris/1000).toFixed(1)}k (${worst.toFixed(1)} ms)`);
+    assert.ok(tris<{far:2500,mid:14000,near:90000,inside:250000}[name],`${d.id} ${name}: ${tris} triangles`);assert.ok(worst<8,`${d.id} ${name}: a ${worst.toFixed(1)} ms slice`);
+  }
+  console.log(`ok  ${d.id}: ${d.rooms.length} rooms, ${b.spots.length} spots, ${b.seats.length} free seats, ${b.solids.length} solids; ${size.join(', ')}`);
+}
+// the jail
+const J=P.jail;assert.ok(J&&J.cells.length>=4&&J.cells[0].empty&&J.cells[0].door.open,'the first cell is the empty, open one');
+for(const [i,c] of J.cells.entries()){
+  const b=P.civic.find(b=>b.id==='dungeon'),mid=[c.door.x,c.door.z],y=c.y;
+  J.shutCell(i);assert.ok(walk.blocked(...mid,y)&&!c.door.open,'a shut door does not hold');J.shutCell(i);
+  J.openCell(i);assert.ok(!walk.blocked(...mid,y)&&c.door.open,'an open door holds');J.openCell(i);
+  if(!c.empty)J.shutCell(i);assert.ok(b.cells.includes(c));
+}
+const r=J.release;assert.ok(!walk.blocked(r.x,r.z)&&walk.inside(r.x,r.z),'the release spot is free');
+console.log(`ok  jail: ${J.cells.length} cells, open and shut, release outside the gate`);

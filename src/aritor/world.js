@@ -8,6 +8,7 @@ import {createTextures,createCaustics} from '../island/textures.js';
 import {createOcean} from '../island/ocean.js';
 import {createPost} from '../island/post.js';
 import {QUALITY,PALETTE,WORLD} from './config.js';
+import {SUN_HALF,drawnSizes} from './hours.js';
 import {cullGrid,waterIn} from './clipcull.js';
 import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
 import {WALL} from './map.js';
@@ -44,7 +45,7 @@ vec3 dress(vec3 d,vec3 c,float clear){
   return c;
 }`;
 // ---- the other bodies, drawn on the view only: 0 Kalon, 1 Tomah, 2 Tega, 3 Vando
-const OVER=`uniform vec3 uBody[4],uLitDir[4],uKalonAt;uniform vec4 uDisc;uniform float uKGlow,uEcl,uDayAir,uLowSun,uTwi;
+const OVER=`uniform vec3 uBody[4],uLitDir[4],uKalonAt;uniform vec4 uDisc;uniform float uKGlow,uEcl,uDayAir,uLowSun,uTwi,uSunR;
 float bn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);float n=dot(i,vec3(1.0,57.0,113.0));vec4 a=fract(sin(n+vec4(0.0,1.0,57.0,58.0))*43758.5453),b=fract(sin(n+113.0+vec4(0.0,1.0,57.0,58.0))*43758.5453);
   return mix(mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y),mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y),f.z);}
 float bfb(vec3 p){return bn(p)*0.55+bn(p*2.1+3.0)*0.29+bn(p*4.3+9.0)*0.16;}
@@ -55,7 +56,7 @@ float disk(vec3 d,vec3 at,float R,float px,out vec3 n,out vec2 q){
 vec3 over(vec3 d,vec3 c,float clear){
   float px=length(fwidth(d))*0.75,land=smoothstep(-0.004,0.006,d.y);vec3 n;vec2 q;
   // the low sun: a great red disk, deeper toward its foot, barred by thin cloud
-  if(uLowSun>0.001){float R=0.028,r=length(d-uSun)/R;float bar=smoothstep(0.55,0.8,bn(vec3(d.y*260.0,d.x*14.0,d.z*14.0)))*smoothstep(0.2,-0.9,(d.y-uSun.y)/R);
+  if(uLowSun>0.001){float R=uSunR,r=length(d-uSun)/R;float bar=smoothstep(0.55,0.8,bn(vec3(d.y*260.0,d.x*14.0,d.z*14.0)))*smoothstep(0.2,-0.9,(d.y-uSun.y)/R);
     float m=smoothstep(1.0+px/R,1.0-px/R,r)*land;vec3 k=mix(vec3(0.42,0.004,0.002),vec3(1.15,0.065,0.006),smoothstep(-1.0,0.9,(d.y-uSun.y)/R))*(1.0-0.3*r*r);
     c=mix(c,mix(k,vec3(0.45,0.035,0.02),bar),m*uLowSun*(0.85+0.15*clear));c+=vec3(0.9,0.09,0.01)*exp(-max(r-1.0,0.0)*2.2)*(1.0-m)*uLowSun*0.45*land;}
   // by day the air in front of a body adds its own light to it
@@ -74,24 +75,38 @@ vec3 over(vec3 d,vec3 c,float clear){
       // the Eye: a great dark crater with a bright rim and a peak at its middle
       float e=length(q-vec2(-0.26,0.20));k=mix(k,vec3(0.030,0.008,0.065),smoothstep(0.34,0.28,e));k+=vec3(0.30,0.16,0.42)*exp(-pow((e-0.35)/0.05,2.0))+vec3(0.32,0.18,0.45)*exp(-e*e/0.004);
       k*=(0.12+lit*2.6)*(0.55+0.45*sqrt(max(1.0-dot(q,q),0.0)));c=mix(c,k+air,m*max(clear,0.6*uTwi)*land);c+=vec3(0.30,0.11,0.60)*uTwi*exp(-max(r-1.0,0.0)*0.9)*0.3*(1.0-m)*land;}}
-  // Kalon: a ruby world with dark seas, burning dully of itself; in the dark hour it stands before the sun
+  // Kalon: a ruby world with dark seas, burning dully of itself; in the dark hour it stands before the sun, the wider of the two
   {float R=max(uDisc.x,px*1.5),r=length(d-uKalonAt)/R,m=disk(d,uKalonAt,R,px,n,q);float e2=uEcl*uEcl*uEcl*uEcl;
-    c+=vec3(0.50,0.030,0.012)*uKGlow*(exp(-max(r-1.0,0.0)*1.9)*0.22+exp(-r*0.3)*0.04)*(1.0-m)*clear*land*(1.0-uDayAir*0.7);
+    c+=vec3(0.50,0.030,0.012)*uKGlow*(exp(-max(r-1.0,0.0)*1.9)*0.22+exp(-r*0.3)*0.04)*(1.0-m)*clear*land*(1.0-uDayAir*0.7)*(1.0-0.8*e2);
     if(m>0.0){float lit=smoothstep(-0.06,0.3,dot(n,uLitDir[0]));float t=bfb(n*2.4+1.0),f=bfb(n*7.0);
       vec3 k=mix(vec3(0.12,0.004,0.004),vec3(0.62,0.045,0.022),smoothstep(0.32,0.68,t))*(0.7+0.6*f);
       float limb=0.45+0.55*sqrt(max(1.0-dot(q,q),0.0));vec3 body=k*(lit*2.4+0.22)*limb+k*uKGlow*(0.45+1.6*smoothstep(0.6,0.75,f))*0.7;
-      c=mix(c,body*(1.0-e2*0.985)+air*(1.0-e2),m*max(clear,uEcl)*land);}
-    // the ring of fire and the corona round it
-    if(e2>0.001){float a=atan(q.y,q.x),o=max(r-1.0,0.0);float ray=0.55+0.45*bn(vec3(cos(a)*5.0,sin(a)*5.0,1.0))+0.4*bn(vec3(cos(a)*13.0,sin(a)*13.0,4.0));
-      float ring=exp(-pow((r-1.0)/max(0.035,px/R),2.0));c+=(vec3(5.0,0.32,0.10)*ring+(vec3(1.0,0.20,0.13)*exp(-o*2.2)*ray*0.95+vec3(0.55,0.20,0.34)*exp(-o*0.9)*ray*ray*0.12)*(1.0-m))*e2*land*(0.3+0.7*clear);}}
+      // its night side turned this way: a dark ember, the dull red of its own burning just to be seen
+      vec3 ember=vec3(0.005,0.0010,0.0013)+k*(0.035+0.30*smoothstep(0.55,0.82,f)*uKGlow)*limb;
+      c=mix(c,mix(body+air,ember,e2),m*max(clear,uEcl)*land);}
+    if(e2>0.001){vec3 right=normalize(cross(uKalonAt,abs(uKalonAt.y)>0.99?vec3(1,0,0):vec3(0,1,0))),up=cross(right,uKalonAt);
+      // the sun behind stands off center
+      vec3 og=d-uSun,off=uSun-uKalonAt;vec2 p=vec2(dot(og,right),dot(og,up))/uSunR,g=vec2(dot(off,right),dot(off,up));g/=max(length(g),1e-6);
+      vec3 ok=d-uKalonAt;vec2 h=vec2(dot(ok,right),dot(ok,up));h/=max(length(h),1e-6);
+      float near=dot(h,g)*0.5+0.5,a=atan(h.y,h.x),front=step(0.0,dot(d,uKalonAt));
+      // a thin uneven ring of sunlight bent through Kalon's air, brightest where Gado is nearest behind it
+      float ring=exp(-pow((r-1.012)/max(0.024,px/R),2.0)),un=0.25+1.5*bn(vec3(cos(a)*3.0,sin(a)*3.0,2.0));
+      c+=(vec3(2.6,0.21,0.045)*ring*(0.06+0.94*near*near*near*near)*un+vec3(0.5,0.04,0.015)*exp(-max(r-1.0,0.0)*14.0)*near*(1.0-m))*e2*front*land*(0.35+0.65*clear);
+      // and Gado's pale corona streaming out from behind, about Gado and not about Kalon
+      float gr=length(p),ga=atan(p.y,p.x);vec2 u=vec2(cos(ga),sin(ga));
+      float s1=bn(vec3(u*2.3,5.0)),s2=bn(vec3(u*6.0,9.0+gr*0.12)),s3=bn(vec3(u*17.0,3.0+gr*0.2));
+      float o=max(gr-1.3,0.0),cor=exp(-o/(0.5+3.6*s1*s1*s1+0.9*s2*s2))*(0.12+1.1*s2*s2+0.55*s3*s2)+exp(-o*2.2)*0.55;
+      c+=mix(vec3(0.95,0.80,0.74),vec3(0.62,0.60,0.74),smoothstep(1.5,6.0,gr))*cor*0.42*(1.0-m)*e2*front*land*(0.3+0.7*clear);}}
   return c;
 }`;
 
 // ---- everything about a moment that can melt into another
 const NIGHT_KEY=[0.62,0.46,1.0],KALON_KEY=[1.0,0.27,0.18];
+// which way from Kalon's middle Gado stands behind it (a fixed lean where the two are dead in line)
+function offCenter(sun,kalon){const s=sun.clone().addScaledVector(kalon,-sun.dot(kalon));if(s.length()<3e-4)s.set(0.8,-0.6,0.2).addScaledVector(kalon,-kalon.dot(V(0.8,-0.6,0.2)));return s.normalize()}
 function lookOf(S){
   const e=S.sun.el*Math.PI/180,a=S.sun.az*Math.PI/180,sun=V(Math.sin(a)*Math.cos(e),Math.sin(e),-Math.cos(a)*Math.cos(e));
-  const B=S.bodies,ecl=S.eclipse,day=S.sun.el>-3,low=day?1-smoothstep(4,24,S.sun.el):0,dusk=S.hour===1,night=S.night,glow=S.kalonGlow;
+  const size=drawnSizes(S),B=S.bodies,ecl=S.eclipse,day=S.sun.el>-3,low=day?1-smoothstep(4,24,S.sun.el):0,dusk=S.hour===1,night=S.night,glow=S.kalonGlow;
   const up=b=>smoothstep(-0.05,0.18,b.dir[1]),tom=up(B.tomah)*(0.35+0.65*B.tomah.lit),kal=up(B.kalon)*(0.25+0.45*B.kalon.lit+0.3*glow)*0.8,red=kal>tom;
   const moon=V3((red?B.kalon:B.tomah).dir);if(moon.y<0.12){moon.y=0.12;moon.normalize()}
   const L={el:S.sun.el,sun,moon,moonE:(day?0:0.075)*Math.max(0.35,red?kal:tom),tint:V3(red?KALON_KEY:NIGHT_KEY),day,
@@ -104,8 +119,8 @@ function lookOf(S){
     extra:V3(red?NIGHT_KEY:KALON_KEY).multiplyScalar(night*(1-ecl)*0.012*(0.4+(red?tom:kal))),
     kalon:V3(B.kalon.dir),tomah:V3(B.tomah.dir),tega:V3(B.tega.dir),vando:V3(B.vando.dir),
     litK:V3(B.kalon.litDir),litT:V3(B.tomah.litDir),litG:V3(B.tega.litDir),
-    // drawn a little larger than life where life would be a speck
-    disc:new THREE.Vector4(B.kalon.diamDeg*(1+3.2*ecl),B.tomah.diamDeg*(2.6+6*(dusk?1:0)),0.22,0.06).multiplyScalar(Math.PI/360),
+    // drawn larger than life where life would be a speck; Gado and Kalon by one and the same measure (hours.js)
+    disc:new THREE.Vector4(size.kalon,B.tomah.diamDeg*(2.6+6*(dusk?1:0))*Math.PI/360,0.22*Math.PI/360,0.06*Math.PI/360),sunR:size.gado,side:offCenter(sun,V3(B.kalon.dir)),
     kglow:glow,ecl,dayAir:day?smoothstep(-3,12,S.sun.el)*(1-ecl)*0.75:dusk?0.2:0,
     // the sun's color on the disk, and on the ground
     disk:smoothstep(3,22,S.sun.el),lowSun:day?(1-smoothstep(3,12,S.sun.el))*(1-ecl):0,soft:0.55*low,fill:V(0.22,0.21,0.34).multiplyScalar(low*(1-ecl)),keyK:(1+1.1*low)*(1-0.86*ecl),keyTint:V(1,1-0.05*low,1-0.1*low).lerp(V(0.85,0.36,0.46),ecl),
@@ -124,7 +139,7 @@ function lookOf(S){
 }
 const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
     if(typeof x==='number')o[key]=x+(y-x)*k;else if(typeof x==='boolean')o[key]=k<0.5?x:y;
-    else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG'].includes(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
+    else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG','side'].includes(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
   return o};
 
 // ---- the far shore: the rest of Setil, the mainland round the lake, and Sercie Tower
@@ -201,8 +216,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   // 3 the first two, 4 the last two (houses.js, places.js, life.js)
   [[2,3],[1,3],[1,4],[1,4]].forEach((L,i)=>L.forEach(n=>light.cams[i].layers.enable(n)));
   const skyU={uVeil:{value:V()},uDim:{value:V(1,1,1)},uBand:{value:V()},uSunAt:{value:V(-1,0,0)},uStreak:{value:0},uHorizon:{value:13},uGreen:{value:0}};
-  const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0},uTwi:{value:0}};
-  const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:11,sunSize:0.0135,dress:{glsl:DRESS,uniforms:skyU},over:{glsl:OVER,uniforms:bodyU}});
+  const bodyU={uBody:{value:[V(),V(),V(),V()]},uKalonAt:{value:V(0,1,0)},uLitDir:{value:[V(),V(),V(),V()]},uDisc:{value:new THREE.Vector4()},uKGlow:{value:0},uEcl:{value:0},uDayAir:{value:0},uLowSun:{value:0},uTwi:{value:0},uSunR:{value:SUN_HALF}};
+  const sky=W.sky=createSky(renderer,{width:Q.pano[0],height:Q.pano[1],steps:Q.steps,noise:Q.noise,seed:11,sunSize:SUN_HALF,dress:{glsl:DRESS,uniforms:skyU},over:{glsl:OVER,uniforms:bodyU}});
   const tex=W.tex=createTextures(renderer,Q.tex);await compile();
   for(let i=0;i<tex.count;i++){tex.bake(i);await ease(0.32+0.1*i/tex.count,'ground')}
   for(let z=0;z<sky.noiseSlices;z++){sky.bakeNoise(z);if((z&3)===3)await ease(0.42+0.06*z/sky.noiseSlices,'sky')}
@@ -242,7 +257,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     L.rawSun=sky.sunCol.clone();sky.sunCol.multiply(L.keyTint).multiplyScalar(1-0.86*L.ecl);sky.begin(now?9:5);return L};
   const capture=L=>{L.sunCol=L.rawSun;L.moonCol=sky.moonCol.clone();L.sh=sky.sh.map(v=>v.clone());L.keyCol=keyOf(L,L.sunCol,L.moonCol,V())};
   const bake=(L,n,later)=>{dressWith(L);const done=sky.step(n,later);if(cur.sun)dressWith(cur);return done};
-  const disk=V(),keyDir=V(),keyCol=V(),moonShow=V();
+  const disk=V(),gado=V(),behind=V(),keyDir=V(),keyCol=V(),moonShow=V();
   const relight=()=>{
     const a=now,b=next&&mixK<1?next:now,k=mixK<1?mixK*mixK*(3-2*mixK):1;
     const from={...a},to={...b};for(const o of [from,to])for(const n of ['sh','keyCol','rawSun','sunCol','moonCol'])delete o[n];
@@ -259,9 +274,12 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     bodyU.uBody.value[0].copy(cur.kalon);bodyU.uBody.value[1].copy(cur.tomah);bodyU.uBody.value[2].copy(cur.tega);bodyU.uBody.value[3].copy(cur.vando);
     bodyU.uKalonAt.value.copy(cur.kalon);bodyU.uLitDir.value[0].copy(cur.litK);bodyU.uLitDir.value[1].copy(cur.litT);bodyU.uLitDir.value[2].copy(cur.litG);
     bodyU.uDisc.value.copy(cur.disc);bodyU.uKGlow.value=cur.kglow;bodyU.uEcl.value=cur.ecl;bodyU.uDayAir.value=cur.dayAir;bodyU.uLowSun.value=cur.lowSun;bodyU.uTwi.value=cur.twi;
-    // the sun's disk: a great red one by the water, white-gold high up
-    const sc=(mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),cur.disk).multiplyScalar((1-cur.ecl)*(1-cur.lowSun)/3500);
-    sky.look(cur.sun,disk,moonShow.set(0,0,0),0);
+    // the sun's disk: a great red one by the water, white-gold high up. Into and out of the dark hour Gado slides behind Kalon: it is hidden, not
+    // faded, until the last sliver
+    const dark=a.ecl>b.ecl?a:b;gado.copy(cur.sun);
+    if(dark.ecl>0){behind.copy(cur.kalon).addScaledVector(dark.side,cur.sunR*(0.36+(1-cur.ecl)*4)).normalize();gado.lerp(behind,smoothstep(0,0.5,cur.ecl/dark.ecl)).normalize()}
+    const sc=(dark.ecl>0?dark:mixK<0.5?a:b).sunCol;disk.set(5.0,0.62,0.10).lerp(V(sc.x,sc.y,sc.z).multiplyScalar(3500),dark.ecl>0?1:cur.disk).multiplyScalar((1-smoothstep(0.93,1,cur.ecl))*(1-cur.lowSun)/3500);
+    sky.look(gado,disk,moonShow.set(0,0,0),0);bodyU.uSunR.value=cur.sunR;
     U.uLampK.value=cur.lamp*0.62;U.uGlowK.value=cur.glowK*0.05;U.uNight.value=cur.night;U.uHazeK.value=cur.haze;ocean.U.uTide.value=cur.tide;
     U.uFogK.value.set(0.022*cur.mist,4.5,0.017,0.72);U.uFogCol.value.copy(cur.fogCol);
     Object.assign(W,{night:cur.night,lampK:cur.lamp,shade:cur.shade,tide:cur.tide,mist:cur.mist,gush:cur.gush,eclipse:cur.ecl});

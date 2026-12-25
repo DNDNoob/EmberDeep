@@ -20,6 +20,12 @@ export function createIndoors({P,homes}){
       if((homes?.doors.get(h_.i)?.a??0)>0)o.open.push([h.doorX-h.open/2,h.doorX+h.open/2,0,h.oh])}
     else if(h=P.storeAt?.(e.x,e.z)){const pl=storePlan(h);o={o:h,x:h.x,z:h.z,y:h.floorY,yaw:h.yaw,front:-pl.iz,w:h.w,d:h.d,
       open:[[pl.doorX-pl.doorW/2,pl.doorX+pl.doorW/2,0,Math.min(2.5,pl.H-0.55)],...pl.windows.map(([a,b])=>[a,b,pl.sill,pl.head])]}}
+    else if(h=P.civicAt?.(e.x,e.z)){
+      // inside a civic room that shows nothing of the city, or only what is before its front (civic/)
+      const [x,z]=h.local(e.x,e.z),r=h.def.rooms.find(r=>x>r.x0&&x<r.x1&&z>r.z0&&z<r.z1&&Math.abs(e.y-h.F-(r.y||0)-1.7)<1.3);
+      if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
+        o={o:h,x:h.x,z:h.z,y:h.F+y,yaw:h.yaw,front,w:h.w,d:h.d,open:r.see==='none'?[]:[...h.def.doors.map(d=>[d,0,d.h]),...h.def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out&&Math.abs(d.z+d.out[1]*(d.t??0.6)/2-front)<0.3&&d.out[1]<0).map(([d,a,b])=>[d.x-d.w/2,d.x+d.w/2,(d.y||0)-y+a,(d.y||0)-y+b])}}
+    }
     if(!o||Math.abs(e.y-o.y-1.6)>2.2)return null;
     const dx=e.x-o.x,dz=e.z-o.z,cs=Math.cos(o.yaw),sn=Math.sin(o.yaw);
     return dx*sn+dz*cs>o.front+0.05&&Math.abs(dx*cs-dz*sn)<o.w/2?o:null;

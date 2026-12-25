@@ -72,7 +72,7 @@ export function storePlan(s){
   const spot=(act,x,z,yaw=0,y=0,who,carry)=>spots.push({act,x,z,yaw,y,who,carry});
   // k at (x,z), L long and D deep, its face turned to local -z by yaw; refused when it would stand in a way or in something else
   const put=(k,x,z,L,D,o={})=>{const q=Math.abs(Math.sin(o.yaw||0))>0.7,w=q?D:L,d=q?L:D,it={k,x,z,w,d,L,D,yaw:0,solid:true,arr,...o},r=rect(x-w/2,z-d/2,x+w/2,z+d/2);
-    if(it.solid){if(!o.anyway&&(keep.some(o=>hit(o,r,0.01))||items.some(o=>o.solid&&!o.out&&hit(rect(o.x-o.w/2,o.z-o.d/2,o.x+o.w/2,o.z+o.d/2),r,0.01))||!rooms.some(o=>r.x0>=o.x0-0.01&&r.x1<=o.x1+0.01&&r.z0>=o.z0-0.01&&r.z1<=o.z1+0.01)))return null}
+    if(it.solid){if(!o.anyway&&(keep.some(o=>hit(o,r,0.01))||items.some(o=>o.solid&&!o.out&&o.x-o.w/2<r.x1-0.01&&o.x+o.w/2>r.x0+0.01&&o.z-o.d/2<r.z1-0.01&&o.z+o.d/2>r.z0+0.01)||!rooms.some(o=>r.x0>=o.x0-0.01&&r.x1<=o.x1+0.01&&r.z0>=o.z0-0.01&&r.z1<=o.z1+0.01)))return null}
     items.push(it);return it};
   // against wall 'w','e','n'(front),'s'(back) of a room: the free stretch nearest `at` (0..1 along it), L long at most and `min` at least
   const wall=(k,r,side,D,L,min=L,o={})=>{
