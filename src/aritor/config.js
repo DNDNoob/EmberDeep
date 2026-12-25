@@ -15,7 +15,7 @@ export const FOREWORD='Where reality melds with the void and the future commands
 export const QUALITY={
   low:{pano:[2048,512],steps:40,noise:64,tex:512,shadow:1024,fft:128,ssr:0,ao:false,shaft:8,scale:0.75,taps:5,plants:0.35,near:150,mid:500,build:1.5,keep:40,crowd:14,full:2,levels:9},
   medium:{pano:[4096,1024],steps:60,noise:96,tex:1024,shadow:2048,fft:128,ssr:14,ao:true,shaft:12,scale:0.85,taps:8,plants:0.65,near:190,mid:900,build:2.5,keep:70,crowd:32,full:2,levels:10},
-  high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:300,mid:1200,build:2.8,keep:70,crowd:55,full:6,levels:10},
+  high:{pano:[8192,1536],steps:90,noise:128,tex:1024,shadow:2048,fft:256,ssr:24,ao:true,shaft:16,scale:1,taps:11,plants:1,near:220,mid:1200,build:2.8,keep:70,crowd:55,full:3,levels:10},
 };
 
 // how much of the crowd is out at each step of the dial: Sunset, Dusk, Night, Eclipse, Midday, Late afternoon

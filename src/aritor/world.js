@@ -224,7 +224,7 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
   // their High size
   let top=8;for(let i=0;i<plan.height.length;i+=7)top=Math.max(top,plan.height[i]);
   const lake=cullGrid(ocean.mesh,{y0:-10,y1:4,was:88,half:{low:48,medium:64}[quality]||88,cell:0.25,levels:10,wet:waterIn(plan.height)});
-  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72}[quality],cell:0.5,levels:Math.max(7,Q.levels-2)});
+  const land=cullGrid(ground.mesh,{y0:-32,y1:top+8,was:{low:72,medium:88,high:112}[quality]||112,half:{low:56,medium:72,high:72}[quality],cell:0.5,levels:Math.max(7,Q.levels-2)});
   // the two near shadow maps take the land from rings of 2 m cells (built with 1 m, finer than the height map), which is a quarter of the
   // triangles; the wide ones keep the full grid, whose far rings shape the cliffs' shadows (Low: coarse everywhere)
   const dep=ground.shadow.material,coarse=clipGrid(24,Math.max(6,Q.levels-4),2);
@@ -318,7 +318,8 @@ export async function createAritor({renderer,quality='high',plan,progress=()=>{}
     cam.updateMatrixWorld();eye.setFromMatrixPosition(cam.matrixWorld);cam.getWorldDirection(look);U.uCamPos.value.copy(eye);
     prj.copy(cam.projectionMatrix);VP.multiplyMatrices(prj,cam.matrixWorldInverse);invVP.copy(VP).invert();
     const n=W.frame%16+1;jit.set(halton(n,2)-0.5,halton(n,3)-0.5);if(W.still)jit.set(0,0);
-    ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);caus.update(t);ocean.update(t);lampsAt(eye);for(const f of W.updaters)f(dt,t,cam,eye,look);
+    ground.at.set(eye.x,eye.z);ocean.at.set(eye.x,eye.z);{const calm=W.frame>8&&!(lake.finest<2);if(!calm||W.frame&1)caus.update(t);ocean.update(t,calm?W.frame:undefined)}   // (no water within a street or two: its waves take turns)
+    lampsAt(eye);for(const f of W.updaters)f(dt,t,cam,eye,look);
     // shadows: the far cascades refresh less often
     renderer.setRenderTarget(light.target);if(fresh||W.frame<4||W.shadowAll)renderer.clear(true,true,false);
     for(let i=0;i<4;i++){
