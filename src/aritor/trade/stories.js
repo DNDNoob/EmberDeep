@@ -1,7 +1,10 @@
 // The daily news (docs/aritor-trade.md "News and rumors"): 4 to 6 stories a market day, the same for everybody who asks of the same market and
 // day. News is certain. A rumor is talk of a thing to come, from somebody who is right as often as their reliability says: every real event's
 // talk is one, and there are others about things that never come. A story or two of city life moves no price at all. Pure.
-//   stories(market,day) -> [{key,kind:'news'|'rumor',source,head,text,event (an event id or null),part,from,start,end,weight}]
+//   stories(market,day) -> [{key,thread,stage,status,city,regions,kind:'news'|'rumor',source,head,text,event (an event id or null),part,from,start,end,weight}]
+//     thread: one name for one matter, the same for its talk, its coming and its end (and for a false rumor and its denial), with the salt in it.
+//     Every thread looks alike, so a saved one tells nothing of whether a rumor is true. stage: 0 talk, 1 it is here, 2 it is ending or was denied
+//     (a later part is news again); status: the words for that part; regions: the places it names. Who knows what is word.js
 //   truthOf(story) -> will it come (not enumerable on the story, and no view or forecast reads it)
 //   falseRumors(market,day) -> the rumors about today that will not come true
 import {EVENTS,eventDef,warmth,ratePerDay} from './world-events.js';
@@ -51,6 +54,8 @@ export const CITY=[
   ['Early riser','The ferry bell was rung before dawn by a very eager goat.'],
 ];
 
+const threadOf=(market,matter)=>market.salt+'.'+hashStr(market.salt+'|'+matter).toString(36);
+const STAGE={lead:0,on:1,over:2},STATUS={lead:'',on:'it has begun',over:'it is easing'};
 const real=(story,yes)=>Object.defineProperty(story,'real',{value:yes,enumerable:false});
 export const truthOf=story=>!!story?.real;
 const pick=(list,h,day)=>list[(h+day)%list.length];
@@ -97,14 +102,14 @@ function invented(market,day){
 const lineOf=(market,def,part,n,day)=>pick(def.talk[part],hashStr(`${market.salt}|${def.id}|${n}|${part}`),day);
 function falseStory(market,o,day){
   const {def}=o;
-  return real({key:`${market.salt}:${def.id}:f${o.n}:${o.source}`,kind:'rumor',source:o.source,head:def.name,
+  return real({key:`${market.salt}:${def.id}:${o.n}:lead`,thread:threadOf(market,'told|'+def.id+'|'+o.n),stage:0,status:'',city:false,regions:regionsOf(def),kind:'rumor',source:o.source,head:def.name,
     text:lineOf(market,def,'lead',o.from,day),event:def.id,part:'lead',from:o.from,start:o.start,end:o.end,weight:2},false);
 }
 export const falseRumors=(market,day)=>invented(market,Math.floor(day)).filter(o=>!o.denied).map(o=>falseStory(market,o,Math.floor(day)));
 
 function eventStory(market,a,day){
   const def=eventDef(a.id),rumor=a.part==='lead'&&!def.fixed,serious=def.kind==='war'||def.kind==='famine';
-  return real({key:a.key,kind:rumor?'rumor':'news',source:rumor?DEALERS[hashStr(`${market.salt}|${a.id}|${a.start}|who`)%DEALERS.length]:'crier',
+  return real({key:a.key,thread:threadOf(market,'came|'+a.id+'|'+a.key.split(':')[2]),stage:STAGE[a.part],status:STATUS[a.part],city:false,regions:regionsOf(def),kind:rumor?'rumor':'news',source:rumor?DEALERS[hashStr(`${market.salt}|${a.id}|${a.start}|who`)%DEALERS.length]:'crier',
     head:a.part==='over'?def.name+', easing':def.name,text:lineOf(market,def,a.part,a.start,day),event:a.id,part:a.part,
     from:a.from??a.start,start:a.start,end:a.end,weight:serious&&a.part!=='over'?0:a.part==='on'?1:a.part==='lead'?2:3},true);
 }
@@ -113,7 +118,8 @@ const SHORT_LINES=[
   (load,from)=>`Very little is coming in from ${from} just now.`,
   (load,from)=>`The porters have had no work with goods from ${from}.`,
 ];
-const plain=(key,head,text,weight,kind='news',source='crier')=>real({key,kind,source,head,text,event:null,part:null,from:0,start:0,end:0,weight},true);
+const plain=(thread,key,head,text,weight,{kind='news',source='crier',stage=0,status='',city=false,regions=[]}={})=>
+  real({key,thread,stage,status,city,regions,kind,source,head,text,event:null,part:null,from:0,start:0,end:0,weight},true);
 
 const known=new WeakMap();
 export function stories(market,day){
@@ -123,11 +129,13 @@ export function stories(market,day){
   const salt=market.salt,H=s=>hashStr(`${salt}|${day}|${s}`);
   const priced=market.events(day).map(a=>eventStory(market,a,day));
   for(const o of invented(market,day)){
-    priced.push(o.denied?plain(`${salt}:deny:${o.def.id}:${o.n}`,'No truth in it',`All that talk about ${o.def.cause} came to nothing.`,3):falseStory(market,o,day));
+    priced.push(o.denied?plain(threadOf(market,'told|'+o.def.id+'|'+o.n),`${salt}:deny:${o.def.id}:${o.n}`,'No truth in it',`All that talk about ${o.def.cause} came to nothing.`,3,
+      {stage:2,status:'came to nothing',regions:regionsOf(o.def)}):falseStory(market,o,day));
   }
   for(const s of market.shipments(day).filter(s=>s.pct<60&&s.cause).sort((a,b)=>a.pct-b.pct).slice(0,2)){
     const r=REGIONS[s.id];
-    priced.push(plain(`${salt}:short:${s.id}`,'Little from '+r.from,pick(SHORT_LINES,hashStr(`${salt}|${s.id}`),day)(r.load,r.from),4));
+    priced.push(plain(threadOf(market,'short|'+s.id),`${salt}:short:${s.id}`,'Little from '+r.from,pick(SHORT_LINES,hashStr(`${salt}|${s.id}`),day)(r.load,r.from),4,
+      {stage:1,regions:[s.id]}));
   }
   // most important first; true and false rumors are sorted alike
   priced.sort((a,b)=>a.weight-b.weight||H(a.key)-H(b.key));
@@ -138,7 +146,7 @@ export function stories(market,day){
   const first=(day*4+hashStr('aritor-city|'+salt))%CITY.length;
   for(let i=0;i<want;i++){
     const n=(first+i)%CITY.length,[head,text]=CITY[n],h=H('city'+i),rumor=h%2;
-    const story=plain(`${salt}:city:${n}`,head,text,5,rumor?'rumor':'news',rumor?DEALERS[(h>>>1)%DEALERS.length]:'crier');
+    const story=plain(threadOf(market,'city|'+n),`${salt}:city:${n}`,head,text,5,{kind:rumor?'rumor':'news',source:rumor?DEALERS[(h>>>1)%DEALERS.length]:'crier',city:true});
     // anywhere in the paper, so that a newcomer has to judge
     paper.splice((h>>>3)%(paper.length+1),0,story);
   }

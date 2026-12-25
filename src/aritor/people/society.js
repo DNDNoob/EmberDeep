@@ -1,7 +1,9 @@
 // Gossip and reputation at work in Aritor (docs/aritor.md "Gossip and reputation"): what the townspeople see and pass on, talking with them,
 // remarks in passing, alms, taking from a stall, news of street events, and the law (watch.js, posters.js). The rules are src/gossip.js and
 // src/reputation.js, the people people/book.js, their words people/lines.js. No THREE and no page, so node can live a visit headless.
-//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now,self}) ->
+//   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now,self,word}) ->
+//     word: the day's news as it is told (trade/trade.js word: {ask(personId), told(story,personId), town(text,personId)}) or null. The
+//     talk button, a remark in passing and a spoken question give the player stories they have not heard; nobody cold to them tells any
 //     self: who the crawler is in Ari (cleanSelf, ../self/self.js) or null. With it they go by that name, a few neighbors hear once that
 //     somebody new is about, and how that people is first taken shades what they will tell (never the score, never turning anyone away)
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
@@ -22,7 +24,7 @@ import {HOURS,dist} from '../events/kit.js';
 
 export const SAVE_KEY='aritor';
 export const GOSSIP_ROUND=40;
-const TALK=2.3,STALL_TALK=3.2,LEAVE=4.2,STALL=2.3,REMARK_GAP=35,HEAR=90,ASK=10;
+const TALK=2.3,STALL_TALK=3.2,LEAVE=4.2,STALL=2.3,REMARK_GAP=35,NEWS_ALOUD=0.3,HEAR=90,ASK=10;
 const WANTED_NEWS=['The City Guard has lost interest in you.','The City Guard is keeping an eye on you.',
   'You are wanted in Aritor. Your face is going up on the notice boards.','You are an enemy of the state. Every guard in Aritor knows it.'];
 // what a hand can slip off each trade's stall
@@ -39,7 +41,7 @@ const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
 const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
-  name=()=>'',face=()=>null,put=()=>{},faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null}){
+  name=()=>'',face=()=>null,put=()=>{},faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null,self=null,word=null}){
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>self?.name||name()||'the Delver';
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
@@ -47,7 +49,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const web=gossipWeb(book,G,{rng,crawler});
   const rep=reputation(book,R,{rng,web,name:id=>id==='crawler'?Name():web.nameOf(id)});
   const tell=(text,s)=>{if(text)say(text,s??seconds(text))};
-  const quote=(id,line,s)=>{if(line)tell(people[id].name+': "'+line.replace(/^"|"$/g,'')+'"',s)};
+  // note: words after the line that are not part of it
+  const quote=(id,line,s,note='')=>{if(line){const text=people[id].name+': "'+line.replace(/^"|"$/g,'')+'"';tell(text+note,s??seconds(text+note))}};
   life.personOf=id=>book.at[id];
 
   // how those met look, for the journal's portraits (journal/faces-data.js): written when first seen close, and again should they change
@@ -141,22 +144,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     persist();
   }
 
-  /* ---------- the market's news ---------- */
-  // a war, a harvest, a shortage (trade/market.js news): something two or three keepers near "at" talk about, once a key
-  const marketHeard=new Set();
-  function hear(n,at=here){
-    if(watching||gone||!n?.key||!n.text||marketHeard.has(n.key))return;
-    marketHeard.add(n.key);
-    const key=String(n.key).slice(0,60);if(Object.values(G.news).some(q=>q.k===key))return;
-    const close=Object.entries(people).filter(([,p])=>p.kind==='keeper'||p.kind==='stall').map(([id,p])=>[id,Math.hypot(p.x-at.x,p.z-at.z)]).sort((a,b)=>a[1]-b[1]).slice(0,8);
-    for(let i=rng()<0.5?2:3;i>0&&close.length;i--)web.learn(close.splice(Math.floor(rng()*close.length),1)[0][0],{key,text:n.text,tone:n.tone});
-    persist();
-  }
-
   /* ---------- talk ---------- */
   const context=id=>{const score=rep.score('crawler');return {score,tier:tierOf(score),level:rep.wanted('crawler'),met:G.met[id]|0,name:crawler(),rng,district:districtOf(people[id].x,people[id].z)}};
   const shut=()=>!willTrade(rep.score('crawler'))||rep.wanted('crawler')>=3;
-  // each press goes on: who they are, something of theirs, a piece of news, someone they know, then small talk
+  // somebody who thinks little of the player keeps the news to themselves
+  const mute=()=>shut()||['disliked','hated'].includes(tierOf(rep.score('crawler')));
+  // the next story of theirs the player has not heard: {line,note}, taken as heard; or null
+  function story(id){
+    if(mute())return null;
+    const w=word?.ask(id);if(!w)return null;
+    return {line:w.line,note:word.told(w.story,id)};
+  }
+  // each press goes on: who they are, something of theirs, the day's news and then the town's, someone they know, then small talk
   function speak(o,me){
     const id=o.person,p=person(id);
     if(!talk||talk.person!==id)talk={person:id,step:0};
@@ -177,11 +176,14 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
       }else if(step===1){
         if(!m?.detail)continue;tell(m.detail);
       }else if(step===2){
+        if(mute())continue;
+        // the day's stories first, one a press; this step holds until they have none left
+        const s=story(id);if(s){quote(id,s.line,undefined,s.note);talk.step=2;break}
         // at first, a people is taken a little more or less warmly
         const lean=people_&&(G.met[id]|0)<=1?Math.round(people_.treat*2):0;
         const n=web.tell(id,{roll:1+Math.floor(rng()*20),feel:firstFeeling(rep.score('crawler'))+lean});
         if(!n)continue;
-        if(n.held)tell(p.name+': '+HELD[Math.floor(rng()*HELD.length)]);else quote(id,n.line);
+        if(n.held)tell(p.name+': '+HELD[Math.floor(rng()*HELD.length)]);else{quote(id,n.line);word?.town(n.line,id)}
       }else if(step===3){
         const tie=web.revealTie(id);if(!tie)continue;
         tell(web.tieLine(tie,id)+'.'+(tie.note?' '+tie.note:''));
@@ -266,7 +268,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- open talk: out loud, and the small talk after the button's steps ---------- */
   const chat=createChat({book,P,life,web,exchange,onVoice,saved:saved?.talk,rng,now,say:tell,quote,name:()=>self?.name||name(),what:()=>selfWhat(self),shut,seconds,knownOf,meet,persist,
-    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id)});
+    refusal:p=>lines.refusal(p,context(p.id)),band:id=>lines.bandOf(context(id)),deed:d=>deed(d),chasing:()=>watch.W.chasers.map(c=>c.id),news:story});
 
   /* ---------- what a press would do ---------- */
   // {kind:'fine'|'poster'|'steal'|'alms'|'talk', ...} or null
@@ -291,11 +293,20 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- said in passing ---------- */
   function remarks(me){
-    if(t<remarkAt||talk||chat.busy)return;
+    if(t<remarkAt||talk||chat.busy||watch.W.chase)return;
     const score=rep.score('crawler'),close=life.near(me.x,me.z,4).filter(o=>o.person&&has(people,o.person)&&o.person!==remarked&&facing(me,o)>0.4&&P.storeAt?.(o.x,o.z)===P.storeAt?.(me.x,me.z));
-    if(!close.length||rng()>0.45)return;
+    if(!close.length)return;
+    const chosen=rng(),welcome=fresh&&welcomes<2&&Math.abs(score)<10;
+    // more often than anything about the player, somebody near says a piece of news aloud: the player has heard it
+    if(!welcome&&word&&!mute()&&chosen<NEWS_ALOUD){
+      for(const q of close.slice(0,4)){
+        const s=story(q.person);if(!s)continue;
+        remarkAt=t+REMARK_GAP;remarked=q.person;life.attend?.(q.id,me.x,me.z,4);quote(q.person,s.line,undefined,s.note);persist();return;
+      }
+    }
+    if(rng()>0.45)return;
     const o=close[Math.floor(rng()*close.length)],id=o.person,knows=knownOf(id);
-    if(fresh&&welcomes<2&&Math.abs(score)<10){
+    if(welcome){
       const said=NEWCOMER[treatBand(people_.treat)];
       welcomes++;remarkAt=t+REMARK_GAP;remarked=id;quote(id,said[Math.floor(rng()*said.length)]);return;
     }
@@ -306,6 +317,8 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
 
   /* ---------- arriving, and every frame ---------- */
   const here={x:0,z:0};let hourNow=0;
+  // an older save's keepers still hold the market's talk (keys that begin with its salt): it is told by word of mouth now
+  web.forget(k=>!/^\d+:/.test(k));
   web.seed(book.rumors);
   {const r=G.round;web.catchUp(now());const {found}=rep.tick(G.round-r);lawNews(found)}
   let unsaved=true;
@@ -328,7 +341,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   }
 
   return {
-    update,news,talkable,rep,web,watch,chat,hear,
+    update,news,talkable,rep,web,watch,chat,
     // for the market: what a keeper asks of this player, and whether one will deal with them at all
     get factor(){return priceFactor(rep.score('crawler'))},
     trades:()=>!shut(),

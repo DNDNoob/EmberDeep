@@ -1,14 +1,14 @@
 // What the slates and boards say to one reader, by their merchant rank (docs/aritor-trade.md "What each rank shows"). A rank that may not
 // see a thing is not handed it: nothing here puts a forecast in a view below the rank that reads it. Pure.
 import {GOODS,goodsFor,districtFactor,DISTRICT} from './goods.js';
-import {SOURCES,stories} from './stories.js';
+import {SOURCES} from './stories.js';
 import {effects,forecastGood} from './forecast.js';
 import {coinShort} from './coins.js';
 import {whereWords} from './titles.js';
 
-export const HINT='A practiced merchant would see more here.';
-// the foot of the news board once it gives chances
-export const CHANCE_NOTE='In brackets: how likely it is.',MORE_NOTE='A guild master would see more.';
+// the foot of the news board: it carries only a little of the day's talk. CHANCE_NOTE goes before it once it gives chances
+export const ASK_NOTE='Ask around for the rest.',CHANCE_NOTE='In brackets: how likely it is.';
+export const NOTHING_HEARD='You have heard nothing that would move it.';
 export const short=id=>GOODS[id].name.split(', ')[0];
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 const DEAR=1.15,CHEAP=0.87;
@@ -38,28 +38,30 @@ export function bestSale(market,day,id){
   return best;
 }
 
-// the news board. ready: are the tables the forecasts need worked out yet
+// the news board (paper: the few stories it carries, word.js boardStories). ready: are the tables the forecasts need worked out yet
 export function newsView({market,paper,day,rank,title,ready=true}){
-  const hint=rank<3?HINT:rank<5?CHANCE_NOTE+' '+MORE_NOTE:CHANCE_NOTE;
+  const hint=(rank<3?'':CHANCE_NOTE+' ')+ASK_NOTE;
   return {date:title,hint,stories:paper.map(s=>{
     const who=SOURCES[s.source];
     return {mark:s.kind,source:who.name+(rank>=5&&s.kind==='rumor'?', '+who.trust:''),head:s.head,text:s.text,weight:s.weight,
       lines:rank<2||!ready||!s.event?[]:storyLines(effects(market,day,s).slice(0,3),rank,e=>easing(market,day,s,e))};
   })};
 }
-// the price board. A newcomer: the day's eight most talked-about prices, plainly. From rank 1, what has risen and fallen, and the sure news
-export function priceView({market,paper,day,rank,title}){
+// the price board. A newcomer: the day's eight most talked-about prices, plainly. From rank 1, what has risen and fallen
+export function priceView({market,day,rank,title}){
   if(rank<1){
     const all=market.movers(day,99);
     const talked=[...all.up,...all.down].sort((a,b)=>Math.abs(b.pct)-Math.abs(a.pct)||a.id.localeCompare(b.id)).slice(0,8);
     return {date:title,list:talked.map(q=>({name:short(q.id),price:coinShort(market.price(q.id,day))})).sort((a,b)=>a.name.localeCompare(b.name))};
   }
-  const m=market.movers(day,4),row=q=>({name:short(q.id),pct:Math.abs(q.pct)});
-  return {date:title,up:m.up.map(row),down:m.down.map(row),news:paper.filter(s=>s.kind==='news'&&s.event).map(s=>s.text)};
+  const m=market.movers(day,MOVERS),row=q=>({name:short(q.id),pct:Math.abs(q.pct)});
+  return {date:title,up:m.up.map(row),down:m.down.map(row)};
 }
 
-// the lines at the foot of a slate, three at most. good: the one being looked at, or null
-export function slateNote({market,day,rank,number,good=null,district,ready=true}){
+export const MOVERS=7;
+// the lines at the foot of a slate, three at most. good: the one being looked at, or null. heard: today's stories the reader has heard, the only
+// ones a forecast is made from
+export function slateNote({market,day,rank,number,good=null,district,ready=true,heard=[]}){
   if(rank<1)return ['Fresh chalk for market day '+number+'.'];
   if(!good)return [rank<2?'An arrow shows which way a price has gone.':'Look at a price to weigh it up.'];
   const name=cap(short(good));
@@ -67,10 +69,10 @@ export function slateNote({market,day,rank,number,good=null,district,ready=true}
   // (no verb: a name may be of one thing or of many)
   const word=dearness(market,day,good,district),first=name+(word==='usual'?': at the usual price.':': '+word+' just now.');
   if(rank<3)return [first];
-  const e=ready?forecastGood(market,day,good):null;
+  const e=ready?forecastGood(market,day,good,heard):null;
   // the story the forecast came from says whether a fall is a price easing back
-  const from=e&&rank===3&&stories(market,day).find(s=>effects(market,day,s).some(x=>x.good===good&&x.way===e.way&&x.chance===e.chance&&x.size===e.size&&x.mid===e.mid));
-  const second=!ready?'Still weighing the talk...':!e?'No word of a change.':
+  const from=e&&rank===3&&heard.find(s=>effects(market,day,s).some(x=>x.good===good&&x.way===e.way&&x.chance===e.chance&&x.size===e.size&&x.mid===e.mid));
+  const second=!ready&&heard.length?'Still weighing the talk...':!e?NOTHING_HEARD:
     rank===3?odds(e.chance,3)+'% chance: '+(from&&easing(market,day,from,e)?'easing':way(e))+' in '+e.days[0]+' to '+e.days[1]+' days.':
     odds(e.chance,4)+'% chance: '+way(e)+' '+Math.abs(e.size)+'% in about '+(e.mid===1?'1 day.':e.mid+' days.');
   return rank>=5?[first,'Sells best '+bestSale(market,day,good)+'.',second]:[first,second];

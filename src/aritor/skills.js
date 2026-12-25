@@ -9,7 +9,7 @@ export const MAX_RANK=5,SAVE_KEY='ariSkills';
 // ranks[n]: the title at rank n. shows[n]: what that rank lets you see, after "You can now see" and "Next you will see"
 export const SKILLS={
   merchant:{name:'Merchant',ranks:['Newcomer','Peddler','Trader','Merchant','Master merchant','Guild master'],shows:[
-    'the news of the day and what things cost',
+    'the news you hear and what things cost',
     'which way prices have been going',
     'what a story will move, and what is dear or cheap',
     'the chance of a move, and how many days off it is',

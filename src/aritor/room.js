@@ -22,6 +22,7 @@ import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {SAVE_KEY as NEWS_KEY} from './news-book.js';
 import {createClock} from './clock.js';
 import {createNature} from './nature.js';   // the journal's Nature chapter
 import {NATURE_KEY} from '../journal/nature-data.js';
@@ -138,10 +139,14 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     raise().catch(e=>{console.error('Aritor could not be built',e);if(!gone)finish({k:'leave',why:'aritor'})});
   }else S.ready=raise();
   // gossip and reputation: each visitor's own, kept in their own save
+  let book=null;
   function townsfolk(P,snd){
     // the player's own name: the market's crawler is somebody else
     const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
-    return createSociety({P,life:C.life,book:cityBook(P),saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
+    book=cityBook(P);
+    return createSociety({P,life:C.life,book,
+      // the day's news as it is told (the market keeps it)
+      word:{ask:id=>trade?.word.ask(id)??null,told:(s,id)=>trade?.word.told(s,id)??'',town:(text,id)=>trade?.word.town(text,id)},saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
       faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
       // a crawler who has said who they are is drawn on a poster with the face they gave
@@ -157,7 +162,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       sky:Math.floor(skyState(S.step).t),skills,
       clock:createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}}),
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),
-      standing:()=>society.factor,willTrade:()=>society.trades(),learn:(n,at)=>society.hear(n,at),materials:C.materials,scene:C.W.scene});
+      standing:()=>society.factor,willTrade:()=>society.trades(),folk:id=>book.people[id]||null,
+      news:o.load?.(NEWS_KEY,null),saveNews:v=>{if(!A.watching)o.save?.(NEWS_KEY,v)},materials:C.materials,scene:C.W.scene});
   }
   // a party's market (an older client sends the salt alone)
   const salted=(n,d)=>{if(validSalt(n)){sharedSalt=n;sharedBase=validDay(d)?d:null;trade?.setWorld(n,sharedBase)}};

@@ -1,12 +1,15 @@
 // Open talk with Aritor's named people (src/conversation.js): out loud through the player's microphone, and the small talk the talk button
 // goes on to. ./society.js runs it; personas are ./talk.js. No THREE and no page, so node can live it (tools/aritor_talk_test.mjs).
-//   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds}) ->
+//   createChat({book,P,life,web,exchange,onVoice,saved,rng,now,say,quote,name,what,shut,refusal,band,knownOf,meet,deed,chasing,persist,seconds,news}) ->
+//     news(personId) -> {line,note} a story of the day they have that the player has not heard, or null: a question after news gets it
 //     {personaOf,memory(id),metBefore(id),noted(id,line),hello(id),ask(o,words,me),update(dt,me,off),cancel(),memories(),busy,dispose()}
 //   exchange(opts) and onVoice(voice) are the room's (o.exchange, o.onVoice); without them talk is silent and uses each person's own lines.
 import {createExchange,newMemory,cleanMemory,noteTurn,greeting,suggest,planReplies,cleanName} from '../../conversation.js';
 import {createPersonas} from './talk.js';
 
 export const REMEMBERED=60,EAR_REACH=3.2;
+// words that ask for the news
+export const ASKS_NEWS=/\b(news|rumou?rs?|gossip|any word|anything new|(heard|hear) (anything|something|any)\b|what(['’]?s| is| has been)? (happening|going on|new\b)|what (have|did) you hear)/i;
 const FOOT=0.3048,BODIES=0.3+0.2,LEAVE=4.2,COUNTER=4.9;
 const MOOD={enemy:'frightened',wanted:'nervous',hated:'angry',cold:'cold',watched:'wary',warm:'friendly',dear:'very fond'};
 const has=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -15,7 +18,7 @@ const TOLD={amabel:'f',dorit:'f',ebba:'f',hedda:'f',linny:'f',nan:'f',post3:'f',
   anso:'m',borrick:'m',corin:'m',dask:'m',jory:'m',post2:'m',post4:'m',rusk:'m'};
 
 export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.random,now=()=>Date.now(),say,quote,name=()=>'',what=()=>'',shut=()=>false,refusal,
-  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5}){
+  band=()=>'plain',knownOf=()=>[],meet=()=>{},deed=()=>{},chasing=()=>[],persist=()=>{},seconds=()=>5,news=()=>null}){
   const people=book.people,personaOf=createPersonas(book);
   const mem=new Map();
   for(const [id,m] of Object.entries(saved&&typeof saved==='object'?saved:{}))if(has(people,id))mem.set(id,cleanMemory(m));
@@ -65,6 +68,19 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     return ex=exchange?.(opts)||createExchange({...opts,ask:async()=>null});
   }
 
+  // a question after news, put to somebody with a story the player has not heard: they tell it, and it is heard. Anything else, and anyone
+  // without one, is ordinary talk
+  function answerNews(text,list){
+    if(!ASKS_NEWS.test(text))return false;
+    const first=planReplies({words:text,people:list,lastWith:ex?.lastWith,rng:()=>1})[0],q=first&&list.find(p=>p.id===first.id);
+    const r=q&&news(q.id);if(!r)return false;
+    ex?.cancel();engaged.clear();line='';
+    life.attend?.(q.life,here.x,here.z,4);meet(q.id);
+    noteTurn(memory(q.id),'crawler',text,now());noteTurn(memory(q.id),'npc',r.line,now());
+    const out='You: "'+text+'" '+people[q.id].name+': "'+r.line+'"'+r.note;
+    say(out,seconds(out));persist();
+    return true;
+  }
   // hand words to the exchange; list: PERSON rows with the life id and place
   function send(text,list){
     const was=words,wasShown=shown;words=text;shown=false;
@@ -103,7 +119,7 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
       life.attend?.(q.life,here.x,here.z,4);quote(q.id,refusal(personOf(q.id)));
       return;
     }
-    send(text,list);
+    if(!answerNews(text,list))send(text,list);
   }
 
   return {
@@ -117,8 +133,9 @@ export function createChat({book,P,life,web,exchange,onVoice,saved,rng=Math.rand
     ask(o,me){
       const id=o.person,pick=suggest(personaOf(id),memory(id),rng),q=pick[Math.min(pick.length-1,Math.floor(rng()*pick.length))];
       if(!q)return;
-      say('You: "'+q.label+'"',seconds(q.label));
       here={x:me.x,z:me.z,fx:me.fx,fz:me.fz};
+      if(answerNews(q.label,[row(o,id,0,1)]))return;
+      say('You: "'+q.label+'"',seconds(q.label));
       send(q.label,[row(o,id,0,1)]);
     },
     // every frame of the player's own visit. off: up in the air, leaving, or otherwise out of anybody's hearing
