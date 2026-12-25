@@ -3,7 +3,8 @@
 // The names are the city's own (people/book.js), and nobody's from a story.
 import {kit,cone} from '../../assets/aritor-civic-kit.js';
 import {sacredKit,sunSign} from '../../assets/aritor-temple-kit.js';
-import {graveKit,cypress} from '../../assets/aritor-grave-kit.js';
+import {CIVIC} from '../civic-sites.js';
+import {graveKit} from '../../assets/aritor-grave-kit.js';
 import {FIRST_A,FIRST_B,SURNAMES,BANNED_NAMES} from '../people/book.js';
 import {mulberry32} from '../../lib/rng.js';
 const PI=Math.PI,R=mulberry32(4177),pick=l=>l[R()*l.length|0],banned=new Set(BANNED_NAMES),LIME=[0.55,0.49,0.37],WARM=[0.60,0.52,0.39];
@@ -23,7 +24,7 @@ row(-14.6,-6.2,-18,1.65,stone('round','gable','tall'));row(-14.6,-6.2,-14.8,1.65
 row(5.8,15.4,-18,1.6,stone('sun','round','gable'));row(5.8,15.4,-14.7,1.6,stone('sun','tall','gable'));row(5.8,13.6,-11.2,1.55,()=>({k:'marker',name:name()}));row(5.8,11.6,-7.8,1.55,()=>({k:'marker',name:name(),fresh:R()<0.5}));
 row(6.6,15.4,0.2,1.8,stone('round','sun','tall'));row(6.6,15.4,3.6,1.8,stone('gable','round','sun'));
 const tomb=(x,z,yaw,o)=>({k:'familytomb',x,z,yaw,out:true,name:family().toUpperCase(),...o});
-const TREES=[[-3.6,-17.5],[3.6,-17.5],[-3.6,-12.6],[3.6,-12.6],[-3.6,-7.7],[3.6,-7.7],[-3.6,-1.6],[3.6,-1.6],[-8.4,12.6],[-8.6,17],[17.6,10.2],[-15.4,18.6]].map(([x,z],i)=>({k:'cypress',x,z,out:true,hh:6.2+((i*0.37)%1)*2.2}));
+const TREES=CIVIC.find(c=>c.id==='cemetery').trees.map(([x,z])=>({k:'trunk',x,z,out:true}));   // (planted by plan.js, drawn with the city's trees)
 
 export default {
   id:'cemetery',name:'Cemetery',size:[51,43],stone:LIME,mat:1,yard:true,
@@ -45,7 +46,7 @@ export default {
   holes:[{x0:5.2,x1:6.8,z0:13.7,z1:17.2},{x0:-23.2,x1:-21.7,z0:12,z1:15.5}],
   walls:[{x0:-25,z0:-21,x1:-2.4,z1:-21,h:2.5},{x0:2.4,z0:-21,x1:25,z1:-21,h:2.5},{x0:-25,z0:-21,x1:-25,z1:21.2,h:2.5},{x0:25,z0:-21,x1:25,z1:21.2,h:2.5},{x0:-25,z0:21.2,x1:25,z1:21.2,h:2.5}],
   furniture:{...kit('thing','bookcase','bed','washstand','rug','bookcase','crates'),...sacredKit('pew','highaltar','votives','lamp','posy','marblebench','vestments','hanging'),
-    ...graveKit('headstone','ledger','marker','chesttomb','brokencolumn','obelisk','familytomb','opengrave','gravelamp','candlebed','cypress','way','gravel','bier','keepjars','boards'),
+    ...graveKit('headstone','ledger','marker','chesttomb','brokencolumn','obelisk','familytomb','opengrave','gravelamp','candlebed','trunk','way','gravel','bier','keepjars','boards'),
     // the low curb round a floor that is not there
     partwall:{size:[3.9,0.3,2.5],draw:(B,it)=>B.m(1,[0.22,0.20,0.16]).at(0,0,0,it.L,2.5,it.D)},
     curb:{size:[1,0.2,0.62],draw:(B,it)=>B.m(1,[0.20,0.18,0.14]).at(0,0,0,it.L,0.6,it.D)}},
@@ -91,7 +92,6 @@ export default {
     if(!lod){X.chimney(-20.4,-14.4,5.4);X.lantern(-1.5,2.8,5.8);X.lantern(1.5,2.8,5.8);sunSign(X,0,6.6,5.96,0.5);return}
     X.chimney(-20.4,-14.4,5.4);yield;
     // from afar: spires, stones and tombs as plain shapes
-    const Q=mulberry32(5);for(const it of TREES){k.push({x:it.x,z:it.z});yield*cypress(k,Q,it.hh,1);k.pop()}
     const T=b=>{k.push({x:b.x,z:b.z,yaw:b.yaw||0});k.mat(b.m??2,{color:b.c||[0.62,0.59,0.53]});k.box(-1.75,-0.3,-1.6,1.75,3.0,1.9);k.mat(b.tile?3:11,{color:b.tile?[0.28,0.08,0.04]:[0.13,0.17,0.16]});k.gable?.(-1.98,-2,1.98,2.1,3.0,0.95);k.pop()};
     for(const it of this.items)if(it.k==='familytomb')T(it);yield;
     if(lod<2)for(const it of graves){const w=it.k==='ledger'||it.k==='chesttomb';k.mat(it.k==='marker'?4:1,{color:it.k==='marker'?[0.24,0.17,0.1]:[0.36,0.335,0.28]});k.push({x:it.x,z:it.z,yaw:it.yaw});w?k.box(-0.5,-0.1,-1,0.5,it.k==='ledger'?0.24:0.88,1):k.box(-0.33,-0.1,-0.07,0.33,0.85,0.07);k.pop()}

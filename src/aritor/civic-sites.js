@@ -24,7 +24,8 @@ export const CIVIC=[
   S('healer',760,452,22,20,'common','Healer',true),
   S('customs',520,806,28,22,'harbor','Customs House',true),
   S('mint',1214,722,28,26,'market','Mint',true),
-  {...S('cemetery',352,478,60,50,'common','Cemetery',true),turf:true},
+  {...S('cemetery',352,478,60,50,'common','Cemetery',true),turf:true,
+    trees:[[-3.6,-17.5,0.56],[3.6,-17.5,0.64],[-3.6,-12.6,0.71],[3.6,-12.6,0.59],[-3.6,-7.7,0.66],[3.6,-7.7,0.73],[-3.6,-1.6,0.61],[3.6,-1.6,0.68],[-8.4,12.6,0.76],[-8.6,17,0.63],[17.6,10.2,0.70],[-15.4,18.6,0.58]]},
   S('playhouse',1432,462,40,40,'arena','Playhouse',true),
   S('inn',362,590,28,26,'gate','Inn',true),
 ];
