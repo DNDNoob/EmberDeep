@@ -1,10 +1,10 @@
-// The price slates at the stalls and counters and the big price and shipments boards in the market squares (docs/aritor-trade.md "Playing it"). Where each
+// The price slates at the stalls and counters and the big price and news boards in the market squares (docs/aritor-trade.md "Playing it"). Where each
 // stands, what is drawn on it and what a look from the eye hits are pure functions (node tests them); createSlates() keeps eight slates on the
 // nearest keepers and one canvas for all the boards of a kind. The faces take the city's own sign material (id SIGN) with their canvas in place of the
 // sign atlas, as the posters do, so nothing new is compiled. What is written comes from trade.js.
 //   slateSpots(P) -> [{key,trade,district,x,y,z,yaw,keeper:{x,z},store,stall,room,hours}]   (x,y,z: the foot; the face looks -z turned by yaw)
 //   layout(n) -> cells   hitSlate(spot,eye,dir) -> {u,v,t}|null   cellAt(cells,px,py) -> cell|null
-//   createSlates({P,materials,scene,document}) -> {pick(me,hour,dt), aim(eye,dir), show(spot,view), flush(), boards(view), ships(view), slots, dispose}
+//   createSlates({P,materials,scene,document}) -> {pick(me,hour,dt), aim(eye,dir), show(spot,view), flush(), boards(view), news(view), slots, dispose}
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {priceSlate,SLATE,PRICE_BOARD,SHIP_BOARD} from '../../assets/aritor-trade.js';
@@ -16,7 +16,7 @@ import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 import {HOURS} from '../events/kit.js';
 
-export const PX={w:512,h:400},BOARD_PX={w:880,h:600},SHIP_PX={w:1040,h:720},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3;
+export const PX={w:512,h:480},BOARD_PX={w:880,h:600},NEWS_PX={w:1040,h:720},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3;
 export const keepId=p=>`at${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 
 /* ---------- where they stand ---------- */
@@ -113,6 +113,8 @@ export function layout(n){
   return cells;
 }
 export const cellAt=(cells,px,py)=>cells.find(c=>px>=c.x&&px<c.x+c.w&&py>=c.y&&py<c.y+c.h)||null;
+// which good's line a point of the face is on, or -1
+export const rowAt=(n,py)=>{const i=Math.floor((py-ROW.y)/ROW.h);return i>=0&&i<Math.min(n,6)?i:-1};
 // eye and dir: [x,y,z], dir a unit vector. Where the look meets the face (canvas pixels), if it does, from the front and within reach
 export function hitSlate(s,eye,dir,reach=REACH){
   const c=Math.cos(s.yaw),n=Math.sin(s.yaw),[fx,fz]=toWorld(s,0,SLATE.z-0.012),nx=-n,nz=-c;
@@ -147,7 +149,8 @@ function arrow(g,x,y,t,s=1){
   const d=t>0?-1:1,head=cy=>{g.beginPath();g.moveTo(x,cy+d*8*s);g.lineTo(x+10*s,cy-d*3*s);g.lineTo(x-10*s,cy-d*3*s);g.closePath();g.fill()};
   if(Math.abs(t)>1){head(y+d*4*s);head(y-d*7*s)}else{head(y+d*3*s);g.fillRect(x-3*s,d<0?y-1*s:y-10*s,6*s,11*s)}
 }
-// view: {title, rows:[{name,trend,buy,sell,have}], setil (words), gems, coins:[words of the two changes], refused, hot (a cell id)}
+// view: {title, rows:[{name,trend?,word?,buy,sell,have}], note:[up to two lines], setil (words), gems, coins:[words of the two changes], refused,
+//   hot (a cell id)}. What a row or the note holds is what the reader's merchant rank shows (views.js): nothing is drawn for what is not there
 export function drawSlate(g,view){
   const {w,h}=PX;ground(g,w,h,view.title.length+view.rows.length);
   const box=c=>{const hot=view.hot===c.id;if(hot){g.fillStyle=HOT;g.fillRect(c.x,c.y,c.w,c.h)}else{g.strokeStyle='rgba(240,238,226,0.45)';g.lineWidth=2;g.strokeRect(c.x+1,c.y+2,c.w-2,c.h-4)}return hot?INK:null};
@@ -157,13 +160,19 @@ export function drawSlate(g,view){
   const cells=layout(view.rows.length);
   view.rows.slice(0,6).forEach((r,i)=>{
     const y=ROW.y+i*ROW.h+ROW.h/2;if(i)rule(g,10,ROW.y+i*ROW.h,w-20,0.12);
-    chalk(g,r.name,COL.name[0],y,25,CHALK,{max:COL.name[1]});arrow(g,COL.arrow,y,r.trend||0);
+    // the word for dear or cheap stands under the name, and the name moves up to make room
+    if(r.word){chalk(g,r.name,COL.name[0],y-8,23,CHALK,{max:COL.name[1]});chalk(g,r.word,COL.name[0],y+13,17,r.word==='dear'?UP:r.word==='cheap'?DOWN:DIM)}
+    else chalk(g,r.name,COL.name[0],y,25,CHALK,{max:COL.name[1]});
+    if(r.trend!==undefined)arrow(g,COL.arrow,y,r.trend);
     for(const c of cells)if(c.row===i){const ink=view.refused?null:box(c);chalk(g,String(r[c.act]),c.x+c.w/2,y+1,26,ink||(c.act==='sell'?DIM:CHALK),{align:'center',max:c.w-8})}
     chalk(g,r.have?String(r.have):'-',COL.have,y+1,24,r.have?CHALK:DIM,{align:'center'});
   });
   rule(g,8,313,w-16,0.55);
   chalk(g,'Purse: '+view.setil,12,332,23,CHALK,{max:330});chalk(g,'Gems: '+view.gems,w-12,332,23,CHALK,{align:'right',max:150});
   for(const c of cells)if(c.row===undefined){const ink=view.refused?null:box(c);chalk(g,view.coins[c.id==='buyCoins'?0:1],c.x+c.w/2,c.y+c.h/2+1,23,ink||CHALK,{align:'center',max:c.w-14})}
+  rule(g,8,402,w-16,0.55);
+  const note=view.note||[];
+  note.slice(0,2).forEach((t,i)=>chalk(g,t,w/2,note.length>1?427+i*32:443,i||note.length<2?25:22,i?HOT:CHALK,{align:'center',max:w-24}));
   if(view.refused){g.save();g.fillStyle='rgba(20,24,26,0.6)';g.fillRect(0,46,w,h-46);g.translate(w/2,214);g.rotate(-0.12);
     g.strokeStyle=UP;g.lineWidth=5;g.strokeRect(-200,-48,400,96);chalk(g,'Not to you.',0,4,62,CHALK,{align:'center',max:370});g.restore()}
 }
@@ -175,9 +184,17 @@ function heading(g,w,h,title,date){
   g.strokeStyle='rgba(240,238,226,0.4)';g.lineWidth=3;g.strokeRect(10,10,w-20,h-20);
   chalk(g,title,w/2,56,58,CHALK,{align:'center',max:w-60});chalk(g,date,w/2,110,32,HOT,{align:'center',max:w-60});rule(g,30,138,w-60,0.6);
 }
-// view: {date, up:[{name,pct}], down:[...], news:[text]}
+// view: {date, list:[{name,price}]} for a newcomer, or {date, up:[{name,pct}], down:[...], news:[text]}
 export function drawBoard(g,view){
   const {w,h}=BOARD_PX;heading(g,w,h,'Prices in Aritor',view.date);
+  if(view.list){
+    const half=Math.ceil(view.list.length/2);
+    view.list.forEach((q,i)=>{const x=44+Math.floor(i/half)*(w/2-30),y=196+(i%half)*92;
+      g.font=`700 36px ${FONT}`;const room=w/2-66-g.measureText(q.price).width-26;
+      chalk(g,q.name,x,y,36,CHALK,{max:room});chalk(g,q.price,x+w/2-70,y,36,HOT,{align:'right'});rule(g,x,y+44,w/2-70,0.14)});
+    chalk(g,'What the city is paying today.',w/2,h-44,28,DIM,{align:'center'});
+    return;
+  }
   for(const [i,[head,list,dir,color]] of [['Rising',view.up,1,UP],['Falling',view.down,-1,DOWN]].entries()){
     const x=40+i*(w/2-20);chalk(g,head,x+4,172,36,color);
     if(!list.length)chalk(g,'nothing much',x+4,222,28,DIM);
@@ -186,32 +203,41 @@ export function drawBoard(g,view){
       chalk(g,q.name,x+38,y,30,CHALK,{max:w/2-70-38-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,30,color,{align:'right'})});
   }
   rule(g,30,406,w-60,0.6);chalk(g,'Word from the world',40,436,28,HOT);
-  let y=476;g.font=`700 27px ${FONT}`;
-  for(const text of view.news.slice(0,3)){g.font=`700 27px ${FONT}`;const lines=wrap(g,text,w-100);if(y+(lines.length-1)*30>h-30)break;
-    g.fillStyle=CHALK;g.beginPath();g.arc(46,y,4,0,7);g.fill();for(const line of lines.slice(0,2)){chalk(g,line,62,y,27,CHALK,{max:w-100});y+=30}y+=8}
+  let y=476;
+  for(const text of view.news.slice(0,3)){g.font=`700 27px ${FONT}`;const lines=wrap(g,text,w-100).slice(0,3);if(y+(lines.length-1)*30>h-30)break;
+    g.fillStyle=CHALK;g.beginPath();g.arc(46,y,4,0,7);g.fill();for(const line of lines){chalk(g,line,62,y,27,CHALK,{max:w-100});y+=30}y+=8}
   if(!view.news.length)chalk(g,'All quiet, they say.',62,476,27,DIM);
 }
 
-// how much is arriving, as boxes filled out of four (so color is never the only sign): none, few, fewer, usual, more
-export const PIPS={none:0,few:1,fewer:2,usual:3,more:4};
-function pips(g,x,y,n,color){
-  for(let i=0;i<4;i++){const px=x+i*27;
-    if(i<n){g.fillStyle=color;g.fillRect(px,y-11,22,22)}else{g.strokeStyle='rgba(240,238,226,0.5)';g.lineWidth=2;g.strokeRect(px+1,y-10,20,20)}}
+// the news board's measures: two columns of stories, each as tall as what it holds
+const NEWS={top:150,foot:58,x:34,gap:28,head:32,mark:25,text:27,line:28,after:12};
+// where each story goes: the most important first, each into the shorter column, and one that will not fit whole is left off.
+// view: {date, hint, stories:[{mark:'news'|'rumor',source,head,text,lines,weight}]} -> [{story,x,y,head,text,lines}] (head and text wrapped)
+export function newsLayout(g,view){
+  const {w,h}=NEWS_PX,wide=(w-NEWS.x*2-NEWS.gap)/2,most=h-NEWS.foot-NEWS.top,used=[0,0],out=[];
+  const by=view.stories.map((story,i)=>({story,i})).sort((a,b)=>(a.story.weight??0)-(b.story.weight??0)||a.i-b.i);
+  for(const {story} of by){
+    g.font=`700 28px ${FONT}`;const head=wrap(g,story.head,wide);
+    g.font=`700 23px ${FONT}`;const text=wrap(g,story.text,wide),lines=story.lines.flatMap(l=>wrap(g,l,wide-18));
+    const tall=head.length*NEWS.head+NEWS.mark+text.length*NEWS.text+lines.length*NEWS.line+NEWS.after,c=used[0]<=used[1]?0:1;
+    const col=used[c]+tall-NEWS.after<=most?c:used[1-c]+tall-NEWS.after<=most?1-c:-1;
+    if(col<0)continue;
+    out.push({story,x:NEWS.x+col*(wide+NEWS.gap),y:NEWS.top+used[col],w:wide,head,text,lines});used[col]+=tall;
+  }
+  return out;
 }
-// view: {date, rows: market.shipments(day)}: two columns, seven places each
-export function drawShips(g,view){
-  const {w,h}=SHIP_PX;heading(g,w,h,'Shipments to Aritor',view.date);
-  const half=Math.ceil(view.rows.length/2),col=(w-60)/2,step=(h-170)/half;
-  view.rows.forEach((r,i)=>{
-    const x=36+Math.floor(i/half)*col,y=170+(i%half)*step,color=r.state==='usual'?CHALK:r.state==='more'?DOWN:UP;
-    chalk(g,r.name,x,y,33,CHALK,{max:col-150});pips(g,x+col-132,y,PIPS[r.state],color);
-    // what is wrong, in front of what the place sends
-    const why=r.state==='usual'?'':r.short||(r.state==='more'?'plenty':'short');
-    let at=x;
-    if(why){chalk(g,why,x,y+35,27,color,{max:col-60});at+=g.measureText(why).width+16}
-    const sends=r.sends.slice(0,3).map(id=>GOODS[id].name.split(', ')[0].toLowerCase().replace(/^nandooran|^trostium|^tomatite/,m=>m[0].toUpperCase()+m.slice(1))).join(', ');
-    if(x+col-24-at>110)chalk(g,sends,at,y+35,23,DIM,{max:x+col-24-at});
-  });
+export function drawNews(g,view){
+  const {w,h}=NEWS_PX;heading(g,w,h,'News of the Day',view.date);
+  for(const q of newsLayout(g,view)){
+    const rumor=q.story.mark==='rumor';let y=q.y+14;
+    for(const t of q.head){chalk(g,t,q.x,y,28,CHALK,{max:q.w});y+=NEWS.head}
+    // what it is, in words, and who says so
+    chalk(g,(rumor?'RUMOR':'NEWS')+', from '+q.story.source,q.x,y-3,19,rumor?HOT:DIM,{max:q.w});y+=NEWS.mark;
+    for(const t of q.text){chalk(g,t,q.x,y-2,23,CHALK,{max:q.w});y+=NEWS.text}
+    for(const t of q.lines){chalk(g,t,q.x+18,y,23,DOWN,{max:q.w-18});g.fillStyle=DOWN;g.fillRect(q.x+3,y-3,7,6);y+=NEWS.line}
+    rule(g,q.x,y-8,q.w,0.16);
+  }
+  if(view.hint)chalk(g,view.hint,w/2,h-34,21,DIM,{align:'center',max:w-60});
 }
 
 /* ---------- the pool and the boards ---------- */
@@ -247,10 +273,10 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
       assign(slot,s);
     }
   }
-  // the nearest slate the look meets: {slot, spot, cell}
+  // the nearest slate the look meets: {slot, spot, cell, row}
   function aim(eye,dir){
     let best=null;
-    for(const slot of slots){if(!slot.spot||!slot.view)continue;const q=hitSlate(slot.spot,eye,dir);if(q&&(!best||q.t<best.t))best={slot,spot:slot.spot,t:q.t,cell:cellAt(layout(slot.view.rows.length),q.px,q.py)}}
+    for(const slot of slots){if(!slot.spot||!slot.view)continue;const q=hitSlate(slot.spot,eye,dir);if(q&&(!best||q.t<best.t))best={slot,spot:slot.spot,t:q.t,cell:cellAt(layout(slot.view.rows.length),q.px,q.py),row:rowAt(slot.view.rows.length,q.py)}}
     return best;
   }
   function show(slot,view){const sig=JSON.stringify(view);if(sig===slot.sig)return;slot.sig=sig;slot.view=view;slot.dirty=true}
@@ -263,8 +289,8 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
     const o=mesh(geo(name,()=>k.build()),t.mat,name);o.frustumCulled=false;
     return {...t,draw,mesh:o,view:null,dirty:false};
   }
-  const prices=wall(P.priceBoards,PRICE_BOARD,BOARD_PX,drawBoard,'price-boards'),ships=wall(P.shipBoards,SHIP_BOARD,SHIP_PX,drawShips,'ship-boards');
-  const walls=[prices,ships].filter(Boolean),write=(b,view)=>{if(b){b.view=view;b.dirty=true}};
+  const prices=wall(P.priceBoards,PRICE_BOARD,BOARD_PX,drawBoard,'price-boards'),news=wall(P.shipBoards,SHIP_BOARD,NEWS_PX,drawNews,'news-boards');
+  const walls=[prices,news].filter(Boolean),write=(b,view)=>{if(b){b.view=view;b.dirty=true}};
   const paint=(t,fn)=>{try{fn(t.canvas.getContext('2d'));t.tex.needsUpdate=true}catch(e){console.warn('A price slate could not be drawn:',e?.message||e)}};
   // at most one canvas a call; `first` (the one looked at) goes before the others
   function flush(first=null){
@@ -274,7 +300,7 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
     if(b){b.dirty=false;paint(b,g=>b.draw(g,b.view));b.mesh.visible=true;return b}
     return null;
   }
-  return {spots,slots,pick,aim,show,flush,boardMesh:()=>prices?.mesh||null,shipMesh:()=>ships?.mesh||null,
-    boards:view=>write(prices,view),ships:view=>write(ships,view),
+  return {spots,slots,pick,aim,show,flush,boardMesh:()=>prices?.mesh||null,newsMesh:()=>news?.mesh||null,
+    boards:view=>write(prices,view),news:view=>write(news,view),
     dispose(){for(const slot of slots){slot.frame?.removeFromParent();slot.face?.removeFromParent()}for(const b of walls)b.mesh.removeFromParent();for(const o of own)o.dispose()}};
 }

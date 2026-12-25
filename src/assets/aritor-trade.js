@@ -1,12 +1,12 @@
 // The market's furniture in Aritor's mesh format (docs/aritor-trade.md): the chalk price slate on its little easel at a stall or a counter,
-// and the big weathered boards of a market square (prices, and the larger one for shipments). Front faces -z, the origin on the ground. What is written on them is a face of its
+// and the big weathered boards of a market square (prices, and the larger one for the news). Front faces -z, the origin on the ground. What is written on them is a face of its
 // own (material id SIGN) that aritor/trade/slates.js lays over the blank panel.
 import {Kit,MAT} from './aritor-kit.js';
 
 // the face's size and the height of its middle; z: how far the face stands in front of the origin
-export const SLATE={w:0.95,h:0.75,y:1.42,z:-0.045};
+export const SLATE={w:0.95,h:0.9,y:1.345,z:-0.045};
 export const PRICE_BOARD={w:2.2,h:1.5,y:1.75,z:-0.065};
-// larger: fourteen places have to be read from 4 m
+// larger: the news board's stories have to be read from 3.5 m
 export const SHIP_BOARD={w:2.6,h:1.8,y:1.85,z:-0.065};
 const OAK=[0.20,0.12,0.055],DARK=[0.11,0.065,0.03],STONE_=[0.035,0.042,0.048];
 

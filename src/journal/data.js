@@ -152,7 +152,7 @@ export function journalData(get,live=null,place=null){
   const web=safe(()=>readWeb(market,crawler),null);
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
   const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16)),null);
-  const trade=safe(()=>cityTrade(read('aritorTrade')),null);
+  const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills')),null);
 
   const you=safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));

@@ -6,7 +6,11 @@ import {GEM_SETIL,GEM_BACK,GEMS_A_VISIT} from '../config.js';
 import {clamp} from '../../lib/math.js';
 
 export const CAPACITY=24,FADE_DAYS=6;
-const MOST_SETIL=1e7,MOST_VISITS=1e9,TITLE_MAX=60,MARK_MAX=1.2;
+// what teaches a merchant (docs/aritor-trade.md "Merchant skill"): profit above all, at so much a setil and no more than so much a sale;
+// a good bought for the first time ever; and the first reading of a market day's news
+export const XP={setil:2,sale:25,firstBuy:4,paper:5};
+const PAPER={stories:6,lines:4,long:110};
+const MOST_SETIL=1e7,MOST_VISITS=1e9,MOST_DAY=1e7,TITLE_MAX=60,MARK_MAX=1.2;
 const own=(o,k)=>!!o&&Object.prototype.hasOwnProperty.call(o,k);
 const obj=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const num=(v,d=0)=>typeof v==='number'&&Number.isFinite(v)?v:d;
@@ -15,10 +19,19 @@ const place=d=>own(DISTRICT,d)?d:'other';
 // how much of the city's stock one measure is: little of a bulk staple, more of a rare thing
 export const unitShare=id=>clamp(0.028+GOODS[id].days*0.0011,0.03,0.06);
 
-// lots: [id, how many, days in the pack]; mark: district -> {good: stock taken out (+) or put in (-)}; seen: good -> the price last looked at;
+// lots: [id, how many, days in the pack, what was paid for each]; tried: goods ever bought; read: the last market day whose news was read;
+// paper: that news as it was read (for the journal); world: the player's own market, its salt, the last market day seen and the first one;
+// mark: district -> {good: stock taken out (+) or put in (-)}; seen: good -> the price last looked at;
 // regions: place -> {state,title}, what the shipments board last said of it and when
-export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},seen:{},regions:{}});
+export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},seen:{},regions:{},tried:{},read:-1,paper:null,world:null});
 const titled=t=>typeof t==='string'?t.replace(/[\u0000-\u001f<>]/g,' ').slice(0,TITLE_MAX):'';
+const said=t=>typeof t==='string'?t.replace(/[\u0000-\u001f<>]/g,' ').slice(0,PAPER.long):'';
+function cleanPaper(p){
+  if(!obj(p)||!Array.isArray(p.stories))return null;
+  const stories=p.stories.slice(0,PAPER.stories).filter(obj).map(q=>({mark:q.mark==='rumor'?'rumor':'news',source:said(q.source),head:said(q.head),text:said(q.text),
+    lines:(Array.isArray(q.lines)?q.lines:[]).slice(0,PAPER.lines).map(said).filter(Boolean)})).filter(q=>q.head&&q.text);
+  return stories.length?{title:titled(p.title),stories}:null;
+}
 
 // a saved account is untrusted: whatever does not make sense is dropped
 export function cleanAccount(saved){
@@ -31,7 +44,8 @@ export function cleanAccount(saved){
     if(!Array.isArray(l)||!isGood(l[0]))continue;
     const n=int(l[1],room),age=int(l[2],10000),spoil=GOODS[l[0]].spoil;
     if(!n||spoil&&age>=spoil)continue;
-    a.lots.push([l[0],n,age]);room-=n;
+    const paid=int(l[3],MOST_SETIL);
+    a.lots.push(paid?[l[0],n,age,paid]:[l[0],n,age]);room-=n;a.tried[l[0]]=1;
   }
   if(obj(saved.mark))for(const d of [...Object.keys(DISTRICT),'other']){
     if(!own(saved.mark,d)||!obj(saved.mark[d]))continue;
@@ -49,12 +63,20 @@ export function cleanAccount(saved){
     const r=own(saved.regions,id)&&saved.regions[id];
     if(obj(r)&&isRegion(id)&&typeof r.state==='string'&&own(STATES,r.state))a.regions[id]={state:r.state,title:titled(r.title)};
   }
+  if(obj(saved.tried))for(const id of Object.keys(saved.tried))if(isGood(id))a.tried[id]=1;
+  a.read=Number.isInteger(saved.read)&&saved.read>=0&&saved.read<=MOST_DAY?saved.read:-1;
+  a.paper=cleanPaper(saved.paper);
+  const w=saved.world;
+  if(obj(w)&&Number.isInteger(w.salt)&&w.salt>=0&&w.salt<=1e6&&Number.isInteger(w.day)&&w.day>=0&&w.day<=MOST_DAY)
+    a.world={salt:w.salt,day:w.day,first:int(w.first,w.day,w.day)};
   return a;
 }
 
 export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>true,purse=()=>0,takeGems=()=>false,giveGems=()=>{}}={}){
   const a=cleanAccount(saved);
-  let M=market,today=Math.floor(num(day)),gemsOut=0;
+  // today: the market day prices are asked of. high: the latest one seen, which alone ages the pack (null until the first is told)
+  const start=a.world?.day??(day===null?null:Math.floor(num(day)));
+  let M=market,today=start??0,high=start,gemsOut=0;
   // days pass: food goes off, and the market forgets what was done to it
   function pass(days){
     const spoiled=[],fade=Math.exp(-days/FADE_DAYS);
@@ -65,8 +87,9 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     }
     return spoiled;
   }
-  // a new visit is one day later; what went off in between is told at the first setDay
-  let pending=obj(saved)&&saved.v===1?pass(1):[];
+  // a new visit is a later day. A save that knows its day counts from there at the first setDay; an older one counts one day now.
+  // What went off in between is told at the first setDay
+  let pending=!a.world&&obj(saved)&&saved.v===1?pass(1):[];
   const spoiledOnEntry=pending.slice();
   a.visits=Math.min(MOST_VISITS,a.visits+1);
 
@@ -104,10 +127,12 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     if(a.setil<price)return no('poor',price);
     if(room()<1)return no('full',price);
     a.setil-=price;
-    const lot=a.lots.find(l=>l[0]===id&&l[2]===0);
-    if(lot)lot[1]++;else a.lots.push([id,1,0]);
+    // one with the last lot only when nothing differs, so that lots stay in the order they were bought
+    const lot=a.lots[a.lots.length-1];
+    if(lot&&lot[0]===id&&lot[2]===0&&lot[3]===price)lot[1]++;else a.lots.push([id,1,0,price]);
     mark(id,district,1);
-    return {ok:true,price};
+    const first=!a.tried[id];a.tried[id]=1;
+    return {ok:true,price,first};
   }
   function sell(id,district){
     if(!M)return no('shut');
@@ -115,11 +140,13 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     if(!count(id))return no('none');
     const price=quote(id,district).sell;
     // the oldest goes first
-    const lot=a.lots.filter(l=>l[0]===id).sort((x,y)=>y[2]-x[2])[0];
+    const held=a.lots.filter(l=>l[0]===id),lot=held.slice().sort((x,y)=>y[2]-x[2])[0];
+    // profit is measured against the dearest still carried, so that selling a cheap one first out of a run of buying teaches nothing
+    const dearest=held.reduce((m,l)=>Math.max(m,l[3]||0),0),xp=lot[3]&&price>dearest?Math.min(XP.sale,XP.setil*(price-dearest)):0;
     if(!--lot[1])a.lots.splice(a.lots.indexOf(lot),1);
     a.setil=Math.min(MOST_SETIL,a.setil+price);
     mark(id,district,-1);
-    return {ok:true,price};
+    return {ok:true,price,xp};
   }
   // 'buyCoins': a gem for setil. 'buyGem': setil for a gem back, only so many a visit
   function change(which){
@@ -139,7 +166,9 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     d=Math.floor(num(d,today));
     const spoiled=pending;pending=[];
     // turning back never makes anything fresh again, and the same days are not counted twice
-    if(d>today){for(const id of pass(d-today))if(!spoiled.includes(id))spoiled.push(id);today=d}
+    if(high!==null&&d>high)for(const id of pass(d-high))if(!spoiled.includes(id))spoiled.push(id);
+    today=d;high=high===null?d:Math.max(high,d);
+    if(a.world)a.world.day=Math.max(a.world.day,high);
     return {spoiled};
   }
   function see(trade,district,title=''){
@@ -150,7 +179,13 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   function seeRegions(list,title=''){
     for(const s of list)if(isRegion(s.id)&&own(STATES,s.state))a.regions[s.id]={state:s.state,title:titled(String(title))};
   }
+  // the player's own market: set down once, the day kept up by setDay
+  function setWorld(salt,d){if(!a.world)a.world={salt,day:high=Math.max(d,high??d),first:d}}
+  // the first reading of a market day's news
+  function read(d){if(a.read===d)return false;a.read=d;return true}
+  const keepPaper=p=>{const q=cleanPaper(p),changed=JSON.stringify(q)!==JSON.stringify(a.paper);if(q&&changed)a.paper=q;return !!q&&changed};
   return {
+    setWorld,read,keepPaper,get world(){return a.world&&{...a.world}},
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
     goods,count,room,quote,buy,sell,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
