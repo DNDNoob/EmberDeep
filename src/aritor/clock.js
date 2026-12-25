@@ -15,6 +15,10 @@ export function createClock({load=()=>null,save=()=>{}}={}){
   };
 }
 
+// when a visit starts: at the opening the first time, and after that on the morning after the last one ended. saved: 'ariDay'; market: the
+// last day the player's market saw (an older save may only have that)
+export const visitStart=({saved=null,market=null,opening,morning})=>{const last=Math.max(validTime(saved)?saved:-1,validTime(market)?market:-1);return last<0?opening:Math.floor(last)+1+morning};
+
 // The city's time while somebody is in it (docs/aritor.md "The running clock"). sky(t) -> the state at a moment, next(t) -> where the dial goes,
 // rate: days a second. Pure.
 //   createCityTime({t,sky,next,rate}) -> {t, jumps (leaps so far), joined, tick(dt), dial(turns), follow(t,exact) -> leapt?, set(t) -> leapt?,

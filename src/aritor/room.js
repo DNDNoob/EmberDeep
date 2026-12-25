@@ -26,7 +26,7 @@ import {NATURE_KEY} from '../journal/nature-data.js';
 import {FACES_KEY} from '../journal/faces-data.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
-import {createClock,createCityTime,validTime} from './clock.js';
+import {createClock,createCityTime,validTime,visitStart} from './clock.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {createThreshold} from './self/threshold.js';
@@ -66,9 +66,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   let gate=null,veil=0,prime=false,raised=0,freeBodies=null;
   // the city's time (clock.js): a first visit opens on the evening of the 17th, a later one on the morning after the last one ended
   const clock=createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}});
-  const startTime=()=>{const world=o.load?.(TRADE_KEY,null)?.world?.day,last=Math.max(clock.loadDay()??-1,validTime(world)?world:-1);
-    return last<0?skyState(0).t:Math.floor(last)+1+MORNING};
-  const city_=createCityTime({t:startTime(),sky:skyAtTime,next:nextHour,rate:RATE});
+  const start=visitStart({saved:clock.loadDay(),market:o.load?.(TRADE_KEY,null)?.world?.day,opening:skyState(0).t,morning:MORNING});
+  const city_=createCityTime({t:start,sky:skyAtTime,next:nextHour,rate:RATE});
   let sky=city_.state();
   S.time=()=>({t:city_.t,day:Math.floor(city_.t),hour:sky.hour,frac:sky.frac,name:HOUR_NAMES[sky.hour]});
   S.onDay=fn=>city_.onDay(()=>fn(S.time()));
