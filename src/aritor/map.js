@@ -39,6 +39,9 @@ export const CLIFF={pts:P([868,968, 885,985, 940,1045, 985,1110, 1040,1185, 1085
 export const HARBOR=P([300,712, 345,722, 400,765, 450,800, 500,840, 540,875, 600,892, 660,915, 730,918, 800,932, 860,975, 885,990]);
 export const PIERS=[353,398,443,488,533,578,623].map(x=>{const y={353:736,398:768,443:798,488:830,533:878,578:892,623:908}[x];return {...pt(x,y),len:x<500?150:165}});
 
+// Sercie Tower's crag in the bay, its middle 138 m off the cliff; -z looks to the city (sercie.js)
+export const SERCIE={x:27.1,z:2145,yaw:-.8243};
+
 // Gado's Thoroughfare: the loop (closed), its two straight sides meeting at APEX before the palace steps
 export const APEX=pt(1095,955);
 export const RING=P([1095,955, 1150,932, 1200,920, 1262,900, 1355,875, 1445,848, 1500,815, 1546,744, 1575,672, 1573,620, 1540,575, 1505,540, 1440,455, 1372,420, 1270,398, 1195,395,
@@ -58,6 +61,8 @@ export const ROADS=[
   {id:'market',w:10,pts:P([672,495, 705,660, 735,755])},
   {id:'arena',w:10,pts:P([1315,592, 1420,640, 1548,696])},
   {id:'noble',w:10,pts:P([990,910, 930,860, 795,715])},
+  // down through the noble hills to the head of the Sercies' bridge
+  {id:'sercie',w:14,pts:P([1150,932, 1158,956, 1146,984, 1133,1010, 1135,1036, 1147,1062, 1137,1086, 1121,1110, 1116,1145, 1120,1180, 1117,1210, 1120,1236, 1119.5,1256, 1111.6,1264])},
 ];
 export const ELBOW={w:3.6,pts:P([963,722, 905,712, 872,728, 848,742, 838,772, 842,795, 815,812, 790,818, 776,846, 768,884, 752,904])};
 
