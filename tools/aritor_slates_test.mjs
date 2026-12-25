@@ -27,10 +27,10 @@ const {createLife}=await import('../src/aritor/life.js');
 const {cityBook}=await import('../src/aritor/people/book.js');
 const {createSociety}=await import('../src/aritor/people/society.js');
 const {createTrade,SAVE_KEY}=await import('../src/aritor/trade/trade.js');
-const {slateSpots,counterOf,hides,layout,hitSlate,facePoint,drawSlate,shutAt,REACH,POOL}=await import('../src/aritor/trade/slates.js');
+const {slateSpots,counterOf,hides,layout,hitSlate,facePoint,drawSlate,drawShips,shutAt,REACH,POOL}=await import('../src/aritor/trade/slates.js');
 const {GOODS,goodsFor}=await import('../src/aritor/trade/goods.js');
 const {GEM_SETIL,GEM_BACK}=await import('../src/aritor/config.js');
-const {SLATE,PRICE_BOARD}=await import('../src/assets/aritor-trade.js');
+const {SLATE,PRICE_BOARD,SHIP_BOARD}=await import('../src/assets/aritor-trade.js');
 const {skyState}=await import('../src/aritor/hours.js');
 const {HOURS}=await import('../src/aritor/events/kit.js');
 const room=(await import('../src/door-rooms/aritor.js')).default;
@@ -41,15 +41,17 @@ const why=s=>`${s.trade} ${s.store?'shop':'stall'} at ${s.x.toFixed(1)},${s.z.to
 
 /* ---- the plan is as it was, but for the boards ---- */
 {
-  const added=P.priceBoards.length*5,boardProps=P.props.flat().filter(p=>p?.kind==='priceboard').length;
+  const added=(P.priceBoards.length+P.shipBoards.length)*5,boardProps=P.props.flat().filter(p=>p?.kind==='priceboard').length;
   assert.equal(boardProps,P.priceBoards.length);
-  const mine=s=>s.r!==undefined&&P.priceBoards.some(b=>Math.hypot(s.x-b.x,s.z-b.z)<1.3&&Math.abs(s.top-P.heightAt(s.x,s.z)-2.7)<1e-6);
+  const near=(list,r,top)=>s=>s.r!==undefined&&list.some(b=>Math.hypot(s.x-b.x,s.z-b.z)<r&&Math.abs(s.top-P.heightAt(s.x,s.z)-top)<1e-6);
+  const mine=s=>near(P.priceBoards,1.3,2.7)(s)||near(P.shipBoards,1.6,2.9)(s);
+  assert.equal(P.props.flat().filter(p=>p?.kind==='shipboard').length,P.shipBoards.length);
   const extra=P.solids.filter(mine);assert.equal(extra.length,added,'five posts a board');
-  const got=digest(P.solids.filter(s=>!mine(s)),P.props.map(l=>l.filter(p=>p.kind!=='priceboard')));
+  const got=digest(P.solids.filter(s=>!mine(s)),P.props.map(l=>l.filter(p=>p.kind!=='priceboard'&&p.kind!=='shipboard')));
   const run=spawnSync(process.execPath,[fileURLToPath(import.meta.url),'--plain'],{encoding:'utf8',timeout:60000});
   assert.equal(run.status,0,run.stderr);
   assert.equal(got,run.stdout.trim(),'lots, solids, props, boards and curios are what they were');
-  console.log('  plan ok: '+P.priceBoards.length+' boards, nothing else moved');
+  console.log('  plan ok: '+P.priceBoards.length+' boards, and '+P.shipBoards.length+' of shipments, nothing else moved');
 }
 
 /* ---- every market has a board one can walk up to ---- */
@@ -64,10 +66,30 @@ for(const m of P.markets){
   assert.ok(ok,'the '+m.trade+' board is reached from in front');
   assert.ok(Math.abs(P.heightAt(b.x,b.z)-b.y)<0.05&&P.heightAt(b.x,b.z)>0,'on the ground');
   // nothing stands between it and a reader
-  for(const p of P.props.flat()){if(!p||!['stall','cart','mark','sign','board','curio'].includes(p.kind))continue;const [lx,,lz]=((dx,dz)=>[dx*Math.cos(b.yaw)-dz*Math.sin(b.yaw),0,dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)])(p.x-b.x,p.z-b.z);
+  for(const p of P.props.flat()){if(!p||!['stall','cart','mark','sign','board','curio','shipboard'].includes(p.kind))continue;const [lx,,lz]=((dx,dz)=>[dx*Math.cos(b.yaw)-dz*Math.sin(b.yaw),0,dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)])(p.x-b.x,p.z-b.z);
     assert.ok(!(lz<-0.5&&lz>-5.5&&Math.abs(lx)<1.2),'a '+p.kind+' stands before the '+m.trade+' board')}
 }
 console.log('  boards ok: '+P.markets.length+' markets');
+
+/* ---- beside them, the shipments ---- */
+{
+  const local=(b,p)=>{const dx=p.x-b.x,dz=p.z-b.z,c=Math.cos(b.yaw),n=Math.sin(b.yaw);return [dx*c-dz*n,dx*n+dz*c]};
+  assert.ok(P.shipBoards.length>=2,'at least two squares have one: '+P.shipBoards.length);
+  for(const b of P.shipBoards){
+    const m=P.markets.find(m=>m.trade===b.trade&&Math.hypot(b.x-m.x,b.z-m.z)<60),price=P.priceBoards.find(p=>p.trade===b.trade&&Math.hypot(p.x-b.x,p.z-b.z)<20);
+    assert.ok(m&&price,'beside the '+b.trade+' price board');
+    assert.ok(Math.hypot(b.x-price.x,b.z-price.z)>=(PRICE_BOARD.w+SHIP_BOARD.w)/2,'clear of it');
+    // faces the middle of its square, on the ground, and can be walked up to
+    const [,mz]=local(b,m);assert.ok(mz<0,'faces the square');
+    assert.ok(Math.abs(P.heightAt(b.x,b.z)-b.y)<0.05);
+    const front=toWorld(b,0,-2.5);assert.ok([[0,-7],[-4,-6],[4,-6],[0,-4],[-6,-3],[6,-3]].some(([x,z])=>stroll([toWorld(b,x,z),front])),'the '+b.trade+' shipments board is reached');
+    for(const p of P.props.flat()){if(!p||!['stall','cart','mark','sign','board','curio','priceboard','shipboard'].includes(p.kind))continue;const [lx,lz]=local(b,p);
+      assert.ok(!(lz<-0.5&&lz>-5.5&&Math.abs(lx)<1.2),'a '+p.kind+' stands before the '+b.trade+' shipments board')}
+    // and it does not stand in the way of its neighbor's readers
+    const [lx,lz]=local(price,b);assert.ok(!(lz<-0.3&&lz>-5.5&&Math.abs(lx)<2.5),'it stands before the price board');
+  }
+  console.log('  shipments boards ok: '+P.shipBoards.length+' of '+P.markets.length+' squares');
+}
 
 /* ---- a slate for every keeper who trades ---- */
 const has=new Set(spots.map(s=>s.keeper.x+','+s.keeper.z));
@@ -232,6 +254,25 @@ console.log('  trading ok: a stall and a shop');
 }
 console.log('  night, days, watching and party ok');
 
+/* ---- reading the shipments board ---- */
+{
+  const b=P.shipBoards[0],V=visit();
+  const at=(d,turn=0,side=0)=>{const [x,z]=toWorld(b,side,-d);const yaw=Math.atan2(b.x-x,-(b.z-z))+turn;return {x,y:ground(x,z),z,yaw,pitch:0,press:false,crouch:false}};
+  const read=()=>Object.keys(V.data().regions).length;
+  V.settle(at(8));assert.equal(read(),0,'too far');V.settle(at(3,Math.PI));assert.equal(read(),0,'looking away');V.settle(at(-2));assert.equal(read(),0,'from behind');
+  V.settle(at(4));assert.equal(read(),14,'read from 4 m');
+  const said=V.T.market.shipments(D0);for(const s of said)assert.deepEqual(V.data().regions[s.id],{state:s.state,title:V.ctx.title});
+  const mesh=V.T.slates.shipMesh();assert.ok(mesh?.visible&&mesh!==V.T.slates.boardMesh(),'one mesh for every square\'s');
+  // a new day is written up, and read again
+  const next=skyState(30);V.ctx={day:Math.floor(next.t),title:next.title,hour:HOURS.sunset};V.settle(at(4));assert.equal(V.data().regions.attaria.title,next.title);
+  const w=visit();w.ctx={...w.ctx,watching:true};w.settle(at(3));assert.equal(Object.keys(w.data().regions).length,0,'watching reads nothing');
+  // drawn without a fault for any state
+  const rows=V.T.market.shipments(D0).map((s,i)=>({...s,state:['none','few','fewer','usual','more'][i%5],short:i%2?'famine':''}));
+  const words=[];drawShips(new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:k==='fillText'?t=>words.push(t):()=>{},set:()=>true}),{date:'today',rows});
+  for(const s of rows)assert.ok(words.includes(s.name),s.name);assert.ok(words.includes('Shipments to Aritor')&&words.includes('famine'));
+  console.log('  shipments read ok');
+}
+
 /* ---- with the townsfolk: gossip once, and talking still works ---- */
 const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
 {
@@ -270,4 +311,4 @@ const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged
   assert.equal(host.shared.market,41,'the hour, events and the dragon keep it');assert.equal(host.shared.step,1);assert.equal(host.shared.ev.n,1);assert.equal(host.shared.dragon.by,'a');
   send('b','market',{salt:41});assert.equal(host.shared.market,41);
 }
-console.log('aritor slates: ok ('+spots.length+' slates, '+P.priceBoards.length+' boards)');
+console.log('aritor slates: ok ('+spots.length+' slates, '+P.priceBoards.length+' price and '+P.shipBoards.length+' shipments boards)');

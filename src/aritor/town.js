@@ -334,5 +334,16 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
     props[c].push({kind:'priceboard',x,y,z,yaw,seed:0.37});
     for(const a of [-1.2,-0.6,0,0.6,1.2]){const [px,pz]=toW({x,z,yaw},a,0.03);post(px,pz,Math.abs(a)>1?0.18:0.3,2.7)}
     file(x,z,1.7);priced.push({id:'prices'+priced.length,trade:m.trade,x,y,z,yaw})}
+
+  // beside it the board of what is being shipped to the city (P.shipBoards), facing the same middle, placed after all the price boards so
+  // that none of them moves. It keeps out of the strip its neighbor is read from; a square with no room does without
+  const ships=P.shipBoards=[];
+  const before=(x,z)=>priced.some(b=>{const c=Math.cos(b.yaw),n=Math.sin(b.yaw),dx=x-b.x,dz=z-b.z,lx=dx*c-dz*n,lz=dx*n+dz*c;return lz<0.3&&lz>-5.8&&Math.abs(lx)<2.9});
+  for(const b of priced){const m=P.markets.find(m=>m.trade===b.trade&&Math.hypot(b.x-m.x,b.z-m.z)<60);if(!m)continue;
+    let s=null;for(const side of [3.6,-3.6]){s=site(...toW(b,side,0),1.9,{reach:9,also:(x,z)=>!before(x,z)&&open(x,z,m)});if(s)break}
+    if(!s)continue;const [x,z]=s,yaw=yawTo(x,z,m.x,m.z),c=chunkAt(x,z),y=heightAt(x,z);if(c<0)continue;
+    props[c].push({kind:'shipboard',x,y,z,yaw,seed:0.61});
+    for(const a of [-1.4,-0.7,0,0.7,1.4]){const [px,pz]=toW({x,z,yaw},a,0.03);post(px,pz,Math.abs(a)>1.1?0.18:0.33,2.9)}
+    file(x,z,1.9);ships.push({id:'ships'+ships.length,trade:m.trade,x,y,z,yaw})}
   };
 }

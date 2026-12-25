@@ -1,4 +1,4 @@
-// Trade: the market purse, what you carry and the prices you have seen. Draws data.trade (city-trade.js); no bookmark until there is some.
+// Trade: the market purse, what you carry, the prices you have seen and where goods come from. Draws data.trade (city-trade.js); no bookmark until there is some.
 import {head,sub,empty,fact,esc} from './blocks.js';
 
 const keeps=left=>left===null?'keeps well':left<=1?'will not keep till your next visit':'keeps '+left+' more days';
@@ -11,12 +11,14 @@ export default {
     const out=[head('Purse'),'<div class="j-facts">'+fact('Coin',trade.purse)+'</div>',sub('In your pack')];
     if(!trade.goods.length)out.push('<p><em>Nothing from the market.</em></p>');
     for(const g of trade.goods)out.push('<p class="j-entry">'+esc(g.n+' × '+g.name)+' <small>'+esc(keeps(g.left))+'</small></p>');
-    if(!trade.seen.length)return out;
-    out.push(head('Prices you have seen'));
+    if(trade.seen.length)out.push(head('Prices you have seen'));
     for(const t of trade.seen){
       out.push(sub(t.title));
       for(const r of t.rows)out.push('<div class="j-entry">'+fact(r.name,r.price)+'<small>'+esc([r.where,r.when].filter(Boolean).join(', '))+'</small></div>');
     }
+    if(trade.regions.length)out.push(head('Where goods come from'));
+    for(const r of trade.regions)out.push('<div class="j-entry">'+sub(r.name)+'<p>'+esc(r.land)+'</p><p>Sends '+esc(r.sends)+'.</p><small>'+
+      esc(r.state[0].toUpperCase()+r.state.slice(1)+(r.when?', '+r.when:''))+'</small></div>');
     return out;
   },
 };
