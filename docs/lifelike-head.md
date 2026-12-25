@@ -17,8 +17,11 @@ Classic look.
 ## The save
 
 `emberdeep.face` holds `{style:'classic'|'lifelike', face:'1AgJ...'}`. The Classic look keeps `emberdeep.appearance`, unchanged, and that is
-still all that goes to other players. A face is a version letter and one letter a field, 28 in all, short enough to send with the player's
-presence later. Add fields at the end of `FACE_FIELDS`. The key is shared by all save files (`SHARED_KEYS` in `src/saves.js`) and syncs with
+still all that goes to other players. A face is a version letter and one letter a field (28 fields, so 29 letters), short enough to send with
+the player's presence later. Add fields at the end of `FACE_FIELDS`, and colors at the end of `SKIN_TONES`, `HAIR_COLORS` and `EYE_COLORS`:
+a saved code holds their places in the lists. The last field is `ears` (Round, Pointed): the tips are drawn up in code
+(`src/assets/lifelike-head.js`), not from `head.bin`, and a code saved before it simply reads as Round. The colors after White (teal to
+sunflower), Crimson skin and the eyes after Gray are there for the peoples of Ari (`docs/aritor.md` "The threshold"). The key is shared by all save files (`SHARED_KEYS` in `src/saves.js`) and syncs with
 the account like any other progress key.
 
 ## The files (models/lifelike/)

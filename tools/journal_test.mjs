@@ -35,7 +35,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariCrawler'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -176,6 +176,16 @@ for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.inclu
 d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
 
+// ---- who the crawler is in Aritor: a section of the You tab, escaped, and the city knows them by that name
+const Who=await load('src/aritor/self/self.js');
+const me=Who.surprise(()=>0.3);await Who.fillIn(me,{rng:()=>0.3});me.made=true;
+Who.writeName(me,'Wilm Tester');Who.writeAnswer(me,'family','a <goose> & me');await Who.fillIn(me,{rng:()=>0.3});
+const ariSave={...withCity,ariCrawler:me},ariKept=JSON.stringify(ariSave);
+d=J.journalData(get(ariSave));
+ok(d.you.ari?.name==='Wilm Tester'&&d.you.ari.secret===me.secret&&d.you.ari.ties.length===me.ties.length&&JSON.stringify(ariSave)===ariKept,'ari: read, not written');
+const you=html('you',d);
+ok(you.includes('In Aritor')&&you.includes('Wilm Tester')&&you.includes(G.esc(me.secret))&&you.includes('goose &amp; me')&&!you.includes('<goose>'),'ari: shown, escaped');
+ok(!html('you',J.journalData(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
 // ---- the map: its arithmetic, what it names and what it never names, and no tab before a visit
 const Geo=await load('src/journal/maps/geom.js'),Facts=await load('src/journal/maps/aritor-facts.js'),{MAPS}=await load('src/journal/maps/index.js');
 ok(!tab('map').visible(J.journalData(()=>null)),'map: no bookmark before a visit');

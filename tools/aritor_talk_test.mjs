@@ -10,6 +10,8 @@ import {cityBook,HAND_TIES} from '../src/aritor/people/book.js';
 import {createPersonas} from '../src/aritor/people/talk.js';
 import {createSociety} from '../src/aritor/people/society.js';
 import {REMEMBERED} from '../src/aritor/people/chat.js';
+import {surprise,fillIn,selfWhat} from '../src/aritor/self/self.js';
+import {CULTURES,BACKGROUNDS} from '../src/aritor/self/cultures.js';
 import {createExchange,factsFor,fallbackLine,newMemory,talkRequest} from '../src/conversation.js';
 import {mulberry32} from '../src/lib/rng.js';
 
@@ -62,9 +64,9 @@ const spot=(()=>{for(const m of P.markets)for(let r=20;r<120;r+=10)for(let a=0;a
   show(x,z);if(!P.storeAt(x,z)&&!P.homeIn&&!life.near(x,z,9).some(o=>o.person))return {x,z}}assert.fail('no open spot')})();
 const me={x:spot.x,z:spot.z,y:ground(spot.x,spot.z),yaw:0,fx:0,fz:-1,press:false,crouch:false};
 const tick=()=>new Promise(r=>setImmediate(r));
-function visit({saved=null,ai=null,exchange=true}={}){
+function visit({saved=null,ai=null,exchange=true,self=null}={}){
   const V={says:[],saves:[],asks:[],spoken:[],voice:null,offs:0};const rng=mulberry32(3);
-  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',
+  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',self,
     onVoice:v=>(V.voice=v,()=>V.offs++),
     exchange:exchange?opts=>createExchange({...opts,ask:async body=>(V.asks.push(body),ai?ai(body):null),
       speak:(id,line,o)=>(V.spoken.push({id,line,who:opts.voiceOf(id)}),{done:Promise.resolve(),duration:1,stop(){}}),hush:()=>{}}):null});
@@ -112,6 +114,18 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   assert.equal(talkRequest({persona:V.S.chat.personaOf('maren'),words:'hello'}).name,'Maren Oakes');
   V.voice.hear('What else is new with you?');V.step(1,{},{...me,x:me.x+9});await V.settle();
   clear();V.S.dispose();
+}
+
+/* ---- a crawler who has said who they are: the talk AI hears their name, people and work, never the secret ---- */
+{
+  const self=await fillIn(surprise(mulberry32(5)),{rng:mulberry32(6)});self.made=true;self.at=1;self.people='attarian';self.answers.work='a dock hand';
+  assert.equal(selfWhat(self),'an Attarian dock hand');
+  for(const work of ['I swept the steps of the third best bakery in the whole town','a very private trade'])assert.equal(selfWhat({...self,answers:{...self.answers,work}}),'an Attarian visitor');
+  assert.equal(selfWhat(null),'');
+  for(const c of CULTURES)for(const b of BACKGROUNDS){const w=selfWhat({...self,people:c.id,answers:{...self.answers,work:b.label}});assert.ok(w.length<=48&&w.includes(c.name)&&!w.endsWith('visitor'),w)}
+  const V=visit({self,ai:()=>({line:'Welcome to the city.'})});stand('maren',0,-1);V.step();V.voice.hear('Tell me about Dorit please');await V.settle();
+  const q=V.asks[0];assert.equal(q.player.name,self.name);assert.equal(q.player.what,'an Attarian dock hand');assert.ok(!JSON.stringify(q).includes(self.secret),'the secret stays theirs');
+  clear();V.S.dispose();console.log('  identity ok:',q.player.name+',',q.player.what);
 }
 
 /* ---- nobody will talk to the hated ---- */
