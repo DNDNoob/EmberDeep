@@ -30,7 +30,7 @@ The plants and animals of the city, each sketched the first time the player find
 - `nature-data.js`: the save `aritorNature`, `{v:1,seen:{id:{where,at}}}`; the first sighting is kept. `where` comes from the map's `locate`, so secret places are never named.
 - `botany.js`: lets the studio draw the leaf cards cut out. `sketch.js` paints plants and animals with their own colors and a light pen.
 
-A new species: add its catalog model to `src/assets/`, a row to `nature-species.js`, a reach in `REACH` and a line in `scan` or `filing` in `src/aritor/nature.js`.
+A new species: add its catalog model to `src/assets/`, a row to `nature-species.js` and a reach in `REACH`. Trees of the plan (`TREES`) and the greenery's shrubs (`SHRUBS`) are already listed in `src/aritor/nature.js`, and a row is passed over until it exists; anything else needs a line in `scan` or `filing`.
 
 ## Trade
 

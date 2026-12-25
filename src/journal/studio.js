@@ -178,7 +178,7 @@ export function createSketcher(getRenderer,model){
       made=await model(spec);if(!made)return null;
       go();
       const shot=await shoot(made,go);if(!shot)return null;
-      return await idle(watched(inkSketch(shot,{seed:hashStr(key)%100000,fade:made.frame==='bust'?'bust':'foot',skin:made.skin,plant:made.plant})),{budget:14});
+      return await idle(watched(inkSketch(shot,{seed:hashStr(key)%100000,fade:made.frame==='bust'?'bust':'foot',skin:made.skin,plant:made.plant,foot:made.foot})),{budget:14});
     }catch(e){
       if(e===STOP){cache.delete(key);return undefined}
       console.warn('journal sketch:',key,e);return null;

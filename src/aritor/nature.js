@@ -15,6 +15,7 @@ export const DWELL=1,GAP=5,CHECK_RAYS=16;
 const AT=Object.fromEntries(SPECIES.map((s,i)=>[s.id,i]));
 // how far off each can be made out (m): a few for a flower, tens for a tree or a beast
 export const REACH={froughter:32,broadleaf:30,pine:35,cypress:30,olive:24,palm:45,skideram:45,trestocur:150,ordus:30,tomalt:40,ivy:14,
+  poplar:45,spire:45,oak:45,box:7,rose:10,oleander:14,lavender:7,lilac:16,juniper:12,laurel:14,berry:10,broom:10,pampas:14,
   hibiscus:11,bougainvillea:12,fern:8,taro:10,reeds:10,wildflowers:6,'bed-daisies':7,'flower-spikes':7,waterlily:10,
   tidewalker:6,padayipm:20,bruskav:28,basodor:45,lakebird:12};
 // is a thing of this radius near enough, and roughly on screen? -> its distance, or -1. (fx,fy,fz) the way the player looks, unit length
@@ -29,6 +30,14 @@ export function inSight(ex,ey,ez,fx,fy,fz,x,y,z,radius,reach){
 // where a sighting was made, in the map's words ("in the Harbor, near the Fish Market"); the map's hush rule keeps secrets out
 export const whereWords=(P,x,z)=>locate(P,x,z).text.replace(/^You are /,'').replace(/\.$/,'');
 
+// The plan's trees by kind (plan.js TREE_KINDS) as [species, height seen at, radius] at scale 1, and the greenery's shrubs as [species,
+// greenery kind, height, radius]. A species with no row in nature-species.js, or a kind the city does not plant, is simply passed over,
+// so a new one needs only its row there.
+export const TREES={broad:['broadleaf',5.5,3],pine:['pine',8,3],cypress:['cypress',5,1.2],olive:['olive',3,2],poplar:['poplar',9,2],spire:['spire',9,1.5],
+  oak:['oak',10,7],umbrella:['pine',13,5],froughter:['froughter',6,5],skideram:['skideram',9,4],trestocur:['trestocur',5,4]};
+const SHRUBS=[['box','box',0.5,0.6],['box','hedge',0.5,0.8],['rose','rose',0.7,0.7],['oleander','oleander',1.3,1],['lavender','lavender',0.3,0.6],['lilac','lilac',1.4,1.1],
+  ['juniper','juniper',0.8,0.6],['laurel','laurel',1,1],['berry','berry',0.8,0.8],['broom','broom',0.8,0.7],['pampas','pampas',1.1,0.9]];
+
 const CELL=32,FAR=48,STEP=5,cellKey=(i,j)=>i*4096+j;
 
 export function createNature({P,trees,green,life,places,load,save,say,snd}){
@@ -38,15 +47,16 @@ export function createNature({P,trees,green,life,places,load,save,say,snd}){
 
   /* ---------- what stands still, filed by 32 m square as [species,x,y,z,radius, ...]; a little more of it each check ---------- */
   const grid=new Map();
-  const file=(id,x,y,z,r)=>{const k=cellKey(Math.floor(x/CELL),Math.floor(z/CELL));let L=grid.get(k);if(!L)grid.set(k,L=[]);L.push(AT[id],x,y,z,r)};
+  const file=(id,x,y,z,r)=>{if(AT[id]===undefined)return;const k=cellKey(Math.floor(x/CELL),Math.floor(z/CELL));let L=grid.get(k);if(!L)grid.set(k,L=[]);L.push(AT[id],x,y,z,r)};
   function*filing(){
-    // the plan's trees (with the planters'); bushes are nobody in particular
-    const T=trees?.records||P.trees||[],kinds={broad:['broadleaf',5.5,3],pine:['pine',8,3],cypress:['cypress',5,1.2],olive:['olive',3,2]};
-    for(let i=0,m=0;i<T.length;i+=TREE){const k=kinds[TREE_KINDS[T[i+4]]];if(k){const s=T[i+3];file(k[0],T[i],T[i+1]+k[1]*s,T[i+2],k[2]*s)}if(++m%3000===0)yield}
-    yield;
-    // what the gardens plant, but not in the private court
+    // nothing in the private court
     const pal=P.places?.find(p=>p.id==='palace'),C=ARITEA_COURT,c=Math.cos(pal?.yaw||0),s=Math.sin(pal?.yaw||0);
     const shut=(x,z)=>{if(!pal)return false;const dx=x-pal.x,dz=z-pal.z,lx=dx*c-dz*s,lz=dx*s+dz*c;return lx>C.x0-1&&lx<C.x1+1&&lz>C.z0-1&&lz<C.z1+1};
+    // the plan's trees (with the planters'); bushes are nobody in particular
+    const T=trees?.records||P.trees||[];
+    for(let i=0,m=0;i<T.length;i+=TREE){const k=TREES[TREE_KINDS[T[i+4]]];if(k&&!shut(T[i],T[i+2])){const q=T[i+3];file(k[0],T[i],T[i+1]+k[1]*q,T[i+2],k[2]*q)}if(++m%3000===0)yield}
+    yield;
+    // what the gardens plant
     const grown={froughter:['froughter',3,4],broad:['broadleaf',4.4,2.4],cypress:['cypress',3.6,1],vine:['tomalt',1.8,1.6],daisy:['bed-daisies',0.3,0.6],spike:['flower-spikes',0.4,0.6]};
     let m=0;
     for(const t of places?.planting||[]){const k=grown[t.kind];if(k&&!shut(t.x,t.z)){const q=t.s||1;file(k[0],t.x,t.y+k[1]*q,t.z,k[2]*q)}if(++m%3000===0)yield}
@@ -73,7 +83,7 @@ export function createNature({P,trees,green,life,places,load,save,say,snd}){
   };
   const about=(id,list,h,r)=>{const i=AT[id];if(list&&!known[i])for(const o of list)if(o.on)look(i,o.x,o.y+h,o.z,r)};
   // the undergrowth round the player (greenery.js): [x,y,z,size,yaw,tint,stretch,reach]
-  const under=(id,kind,h,r,tall=false)=>{const i=AT[id],L=!known[i]&&green?.placed?.(kind);if(!L)return;
+  const under=(id,kind,h,r,tall=false)=>{const i=AT[id],L=i!==undefined&&!known[i]&&green?.placed?.(kind);if(!L)return;
     for(const q of L){const s=q[3],dx=q[0]-ex,dz=q[2]-ez;if(dx*dx+dz*dz<FAR*FAR)look(i,q[0],q[1]+h*s*(tall?q[6]:1),q[2],r*s)}};
   function scan(){
     for(let i=Math.floor((ex-FAR)/CELL),i1=Math.floor((ex+FAR)/CELL),j1=Math.floor((ez+FAR)/CELL);i<=i1;i++)for(let j=Math.floor((ez-FAR)/CELL);j<=j1;j++){
@@ -81,6 +91,7 @@ export function createNature({P,trees,green,life,places,load,save,say,snd}){
     under('fern','fern',0.4,0.7);under('taro','taro',0.8,0.9);under('reeds','reed',1.1,0.7);under('wildflowers','wild',0.2,0.6);
     under('hibiscus','hibiscus',0.6,1);under('bougainvillea','bougain',0.8,1,true);under('palm','palm',8,3);
     under('ivy','ivy',1.8,1.6,true);under('ivy','ivy2',1.8,1.6,true);
+    for(const q of SHRUBS)under(q[0],q[1],q[2],q[3]);
     // the ferns and wildflowers under the trees (trees.js): [x,y,z,size,...,kind at 8]
     const U=trees?.under;
     if(U)for(const u of U)if(u[8]===0)look(AT.fern,u[0],u[1]+0.4*u[3],u[2],0.7*u[3]);else if(u[8]===2)look(AT.wildflowers,u[0],u[1]+0.2,u[2],0.6);

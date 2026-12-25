@@ -70,7 +70,7 @@ export function chains(mag,dirx,diry,w,h,lo,hi,min=7){
 // washes, and only the eyes, brows and mouth put down in ink.
 // Plants and animals (plant: true or false, for the Nature chapter; null otherwise) are painted as a naturalist would: every
 // blossom keeps its own color and the pen goes lightly, so that leaves do not clot into a blot of ink.
-export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null}={}){
+export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=null}={}){
   const {w,h,color,normal,depth}=shot,n=w*h,A=sheet(w,h,w,seed),g=A.g;
   const mask=new Uint8Array(n),tone=new Float32Array(n),z=new Float32Array(n);
   let count=0;
@@ -216,8 +216,10 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null}={}){
   if(fade==='bust')A.fade({cy:h*0.43,rx:w*0.46,ry:h*0.56,soft:0.18,pow:2.5});
   else if(fade){
     g.save();g.globalCompositeOperation='destination-out';
-    const from=h*0.86,f=g.createLinearGradient(0,from,0,h*0.97);
+    // foot: fade from higher up and in blade-like strokes, for a clump with no one root
+    const from=h*(foot||0.86),f=g.createLinearGradient(0,from,0,h*(foot?0.87:0.97));
     f.addColorStop(0,'rgba(0,0,0,0)');f.addColorStop(1,'rgba(0,0,0,1)');g.fillStyle=f;g.fillRect(0,from,w,h-from);
+    if(foot){g.fillStyle='rgba(0,0,0,0.85)';for(let i=0;i<110;i++){const x=A.rnd(0,w),top=from+A.rnd(-h*0.05,h*0.2),half=A.rnd(w*0.004,w*0.012),lean=A.rnd(-w*0.02,w*0.02);g.beginPath();g.moveTo(x+lean,top);g.lineTo(x+half,h);g.lineTo(x-half,h);g.fill()}}
     // and at the sides, should a tail reach them
     for(const [x0,x1] of [[0,w*0.09],[w,w*0.91]]){const s=g.createLinearGradient(x0,0,x1,0);s.addColorStop(0.15,'rgba(0,0,0,1)');s.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=s;g.fillRect(Math.min(x0,x1),0,w*0.09,h)}
     for(let i=0;i<22;i++){const x=A.rnd(0,w),y=A.rnd(h*0.93,h),r=A.rnd(w*0.02,w*0.09),c=g.createRadialGradient(x,y,0,x,y,r);c.addColorStop(0,'rgba(0,0,0,0.9)');c.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=c;g.fillRect(x-r,y-r,r*2,r*2)}

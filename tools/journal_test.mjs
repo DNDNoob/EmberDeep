@@ -336,6 +336,12 @@ ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: o
   ok(!/\.(curios|den)\b|dragon-ride|curio-stage|createDragon|createCurios/.test(src),'finding: reads neither the dragon nor the curios');
   const real=F.createNature({P,trees:{records:P.trees,under:[]},green:{placed:()=>undefined},life:{roofed:()=>false,lists:{padys:[],tides:[],beasts:[]}},places:{planting:[],beasts:[]},load:()=>null,save:()=>{},say:()=>{},snd:()=>{}});
   for(let i=0;i<200&&!real.ready;i++)real.check(0.25,0,0,0,0,0,1);ok(real.ready,'finding: the city\'s plan is filed in a few checks');
+  // ready for trees and shrubs the city may plant before the book knows them: passed over at no cost
+  const {TREE_KINDS}=await load('src/aritor/plan.js');
+  ok(TREE_KINDS.every(k=>k==='bush'||F.TREES[k])&&['froughter','skideram','trestocur'].every(k=>speciesById(F.TREES[k][0])?.id===k),'finding: every kind of tree the plan has is some species');
+  {let out=null;const early=F.createNature({P:{...P,...world},trees:{records:[0,0,9,1,99,0],under:[]},green:{placed:k=>k==='rose'?[[0,0,5,1,0,0,1,0]]:undefined},life:{roofed:()=>false,lists:{padys:[],tides:[],beasts:[]}},places:{planting:[],beasts:[]},
+    load:()=>null,save:v=>out=v,say:()=>{},snd:()=>{}});for(let i=0;i<20;i++)early.check(0.25,0,0,0,0,0,1);
+    ok(speciesById('rose')?!!out?.seen.rose:!out,'finding: what has no row is not recorded')}
   const secretName=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
   ok(!secretName.test(SPECIES.map(s=>s.name+' '+s.note).join(' ')),'nature: no secret is named');
 }

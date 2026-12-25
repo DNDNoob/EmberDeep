@@ -340,14 +340,14 @@ for(const [id,build,note] of [
   ['aritor-tomalt-vine',({variant=0,lod=0,wall=false,corner=false}={})=>{
     if(!wall&&!corner)return AP.vinePanel({variant,lod});
     const G=new THREE.Group().add(aritorMesh(AG.vineWall({corner}))),vine=(v,x,z,yaw,s=1)=>{const p=AP.vinePanel({variant:v,lod});p.position.set(x,0,z);p.rotation.y=yaw;p.scale.setScalar(s);G.add(p)};
-    if(corner){vine(variant,-0.35,-0.02,0);vine(variant+1,-1.02,0.75,Math.PI/2,0.85)}
+    if(corner){vine(variant,-0.45,-0.02,0,0.95);vine(variant+1,-1.02,0.5,-Math.PI/2,0.7)}
     else for(const [v,x] of [[variant,-0.85],[variant+1,0.85]])vine(v,x,0,0,0.95);
     return G;
   },'tomalt vine: alone, over a run of wall (wall) or up a house corner (corner)'],
   ['aritor-bed-daisies',({seed=1}={})=>AP.flowerClump({colors:[0,2,4],seed}),'a clump of the white, blue and lilac daisies of the flower beds'],
   ['aritor-flower-spikes',({seed=1}={})=>AP.flowerClump({spike:true,colors:[3,6],seed}),'a clump of the violet and deep blue spikes of the flower beds'],
   ['aritor-water-lily',o=>aritorMesh(AG.waterLily(o)),'lily pads and their white flowers'],
-  ['aritor-skideram',({lod=0}={})=>{const k=new Kit();skideramTree(k,0,0,lod);return aritorMesh(k.build())},'the schools\' skideram tree: twisted trunk, wide flat crowns'],
+  ['aritor-school-skideram',({lod=0}={})=>{const k=new Kit();skideramTree(k,0,0,lod);return aritorMesh(k.build())},'the schools\' skideram tree: twisted trunk, wide flat crowns'],
   ['aritor-lake-bird',({seed=4,lod=0}={})=>aritorMesh(AR.flock({seed,lod,n:1})),'one of the violet lake birds with a gold crest'],
 ])ASSETS[id]={group:'prop',build:(o={})=>adaptPose(build(o),[]),note};
 // the public gardens of Aritor (aritor-gardens.js)

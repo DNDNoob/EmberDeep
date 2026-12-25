@@ -142,7 +142,7 @@ export const CSS=`
 .j-invite{margin:22px 6px!important;font-family:var(--hand);font-size:21px;line-height:1.6;text-align:center;color:var(--soft)}
 .j-specimen{display:flex;align-items:center;gap:12px;margin:0 0 6px;padding:8px 0 4px}
 .j-specimen.j-flip{flex-direction:row-reverse}
-.j-plant{flex:0 0 min(54%,232px);aspect-ratio:4/5}
+.j-plant{flex:0 0 min(50%,184px);aspect-ratio:4/5}
 .j-specimen figcaption{flex:1;min-width:0;text-align:center}
 .j-name{margin:0 0 6px;padding-bottom:8px;font-family:var(--hand);font-size:23px;font-weight:400;line-height:1.2;color:var(--red);background:var(--rule2) center bottom/90% 10px no-repeat;overflow-wrap:anywhere}
 .j-specimen figcaption p{margin:0 0 5px;font-size:14px;line-height:1.45}
