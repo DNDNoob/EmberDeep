@@ -133,7 +133,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // an item made of parts that are built in world space: part(p,lod) -> generator returning a geometry
   const family=(list,size,part,opt={})=>{for(const c of clusters(list,size))addItem({x:c.x,z:c.z,r:c.r,...opt,
     *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)if(q!==g)q.dispose();return g},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=opt.early&&lod===0?(yield*pieces(g,80)).map(q=>mesh(own(q),true)):[mesh(own(g),lod===0&&opt.shadow!==false)];
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=opt.early&&lod===0?(yield*pieces(g,120)).map(q=>mesh(own(q),true)):[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
       if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};

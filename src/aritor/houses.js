@@ -639,7 +639,7 @@ export function createHouses({P,materials,quality='high',detail}){
     // the parapets of the flat roofs, a draw for each square of four
     for(const four of m.values()){const flat=four.flatMap(T=>T.list).filter(i=>roofOf(L[i*LOT+7],L[i*LOT+8],L[i*LOT+11],L[i*LOT+3],L[i*LOT+4]).flat);if(!flat.length)continue;const mesh=tileMesh(tpl.parapet,instances(flat));mesh.visible=false;parapets.push({four,mesh})}}
   for(const T of tiles)delete T.list;
-  const midR={low:200,medium:460,high:460}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[2000,0.78]}[quality];
+  const midR={low:200,medium:460,high:460}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[1800,0.72]}[quality];
   // pick each tile's template by how far its nearest edge is
   const update=eye=>{
     for(const T of tiles){
@@ -717,9 +717,9 @@ export function createHouses({P,materials,quality='high',detail}){
   };
   const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(...e.meshes);shadowGroup.remove(...e.shade);shown.delete(chunk)};
   // the small things of a quarter are drawn only within a street or two, the middling ones a few streets farther
-  const fineR={low:60,medium:80,high:85}[quality]??80,midR_={low:100,medium:135,high:165}[quality]??135;
+  const fineR={low:50,medium:65,high:70}[quality]??65,midR_={low:90,medium:115,high:135}[quality]??115;
   const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const u=m.geometry.userData,d=m.geometry.boundingBox.distanceToPoint(eye),t=d<fineR+(u.tier===2?12:0)?2:d<midR_+(u.tier>=1?12:0)?1:0;if(t!==u.tier){u.tier=t;m.geometry.setDrawRange(0,t===2?Infinity:t?u.mid:u.base)}
-    const s=d<16?2:d<45?1:0;if(u.shade&&s!==u.cast){u.cast=s;u.shade.setDrawRange(0,s===2?Infinity:s?u.mid:u.base)}}};
+    const s=d<8?2:d<30?1:0;if(u.shade&&s!==u.cast){u.cast=s;u.shade.setDrawRange(0,s===2?Infinity:s?u.mid:u.base)}}};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,
     has:chunk=>land.has(chunk)||(P.lotsOf[chunk]||[0,0])[1]>0,
