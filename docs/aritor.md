@@ -288,3 +288,26 @@ same with `made:false`. `cleanSelf` is the only way in: whatever a save holds co
 
 `node tools/aritor_self_test.mjs`.
 
+## The threshold
+
+A crawler's first visit (no made `ariCrawler` in the save) does not open on the beach. It opens on still black water under a violet-black
+distance, the marble door behind, a tall mirror and a marble slab ahead (`self/threshold.js`; what stands there is `self/place.js`, the
+writing on the slab `self/slab.js`). The player walks and looks as anywhere else (AGENTS.md "Shared-world interaction"): aim at the slab and
+use it, or tap it. Walking back through the door leaves; the draft is saved as it goes.
+
+- **Pages:** People (twelve, with arrows or by name, and "Choose for me"), Story (the five questions: arrows go through the ready answers,
+  use writes one's own), Face (the mirror's Lifelike sliders, `createFaceTab`), Clothes (figure, dyes, height), Name ("Let the water tell it",
+  then "Step through"). Every page works by aim and press alone, and what is not typed keeps its ready answer.
+- **Typing** is one box in the HUD (`bzSay`, as in the market): Enter keeps, Escape drops, and so do its two buttons. A press or tap while it
+  is open keeps the words first, so a pointer-locked mouse and a controller need no buttons. No key pressed in it reaches the game.
+- **The mirror** shows the person full length, drawn to a picture (the market's simple figure until their files are in). On the Face page the
+  lifelike head and shoulders fill the glass instead.
+- **The look** (`self/look.js`, pure): each people's row in `PEOPLES` makes a starting face, and `lookOf` turns that same face into the tint,
+  hair and face morphs of the body, so both pictures are one person.
+- **What "Choose for me" keeps:** answers and a name the player wrote. A telling still under way is dropped if the draft changes under it.
+- **Loading:** `S.ready` resolves as soon as the threshold can be drawn, and the city builds behind it in small slices. "Step through" opens at
+  once if the city is up; if not, the slab says it is still waking and it opens by itself. A made crawler, and a watcher, never see any of it.
+- **In a party** the others see somebody still in the threshold as standing by the door.
+
+`node tools/aritor_threshold_test.mjs` (`--node` for the slab alone, which `room_check` runs; the rest needs a built `index.html`; `--shots DIR`
+takes the pictures).

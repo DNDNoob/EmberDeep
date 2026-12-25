@@ -1,7 +1,7 @@
 // What stands in the threshold: still black water out to a violet-black distance, the Door Between behind you, a tall standing mirror with
 // the crawler in it full length, and a marble slab for the writing. The models are the catalog's (src/assets/aritor-props.js); the person is
 // the crowd's full model (shared-person.js), shown as the simple market person until its files are in, or where they cannot be.
-//   createPlace(renderer) -> {scene, stand, slab, glass, show(self), turn(dt,on), compile(cam), dispose()}
+//   createPlace(renderer) -> {scene, stand, slab, glass, show(self), turn(dt,on), compile(cam), dispose({keepBodies})->release()}
 //     stand: the mirror's group (local -z is its front)   slab: {group,canvas,texture,face}   glass: the full-length picture's mesh
 import * as THREE from 'three';
 import {aritorDoorParts,standingMirror,writingSlab,MIRROR,SLAB,DOOR} from '../../assets/aritor-props.js';
@@ -129,11 +129,15 @@ export function createPlace(renderer){
       try{renderer.setRenderTarget(null);jobs.push(renderer.compileAsync(scene,cam));renderer.setRenderTarget(target);jobs.push(renderer.compileAsync(room,eye))}
       finally{renderer.setRenderTarget(was_)}
       await Promise.all(jobs);
-      for(const b of BODIES)if(!gone){used.add('aritor-'+b.id);loadBody('aritor-'+b.id)}
+      for(const b of BODIES)if(!gone)loadBody('aritor-'+b.id)
     },
-    dispose(){
+    /** keepBodies: the city that stays is drawn from these files too, so their place on the graphics card is kept until the returned
+     *  release() is called (when the whole room is left). */
+    dispose({keepBodies=false}={}){
       gone=true;drop(person);person=null;
       for(const v of own){v.dispose?.()}
-      for(const b of used)releaseBody(b);
+      const release=()=>{for(const b of used)releaseBody(b);used.clear()};
+      if(!keepBodies)release();
+      return release;
     }};
 }

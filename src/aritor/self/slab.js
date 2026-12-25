@@ -2,10 +2,10 @@
 // pressed by aim or touch. No THREE and no page of its own (node drives it with a stand-in 2D context); threshold.js hangs it on the marble,
 // takes typed answers and saves. The rules of what may be written are ./self.js.
 //   createSlab({self,ask,rng,faceTab,changed,write,step,now}) -> {draw(ctx,hot), hit(px,py) -> {id,label}|null, use(hit), written(key,text),
-//     page, go(page), busy, waking, dispose()}
+//     page, go(page), busy, waking, cancel(), dispose()}
 //   changed(): the self was altered (save it, redraw)   write({key,label,question,max,value}): ask the player to type   step(self): through
 import {CULTURES,cultureOf} from './cultures.js';
-import {QUESTIONS,setPeople,cycleAnswer,writeAnswer,writeName,ready,fillIn,surprise} from './self.js';
+import {QUESTIONS,presetsFor,setPeople,cycleAnswer,writeAnswer,writeName,ready,fillIn,surprise} from './self.js';
 import {DYES,BODIES} from './look.js';
 import {clamp} from '../../lib/math.js';
 
@@ -30,11 +30,13 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
   let page=0,regions=[],busy=false,token=0,note='',waking=null,dead=false,dots=0;
   const looks={};
   const touched=()=>{changed()};
+  // a telling still under way is about what was: drop it, so it cannot lie over the newer draft
+  const cancel=()=>{token++;busy=false};
 
   // another people: their own face and figure, and the one the player shaped for the last is kept for coming back to
   function people(id){
     if(id===self.people)return;
-    looks[self.people]=self.look;token++;busy=false;
+    looks[self.people]=self.look;cancel();
     setPeople(self,id);if(looks[id])self.look=looks[id];note='';touched();
   }
   const turn=dir=>{const i=CULTURES.findIndex(c=>c.id===self.people);people(CULTURES[(i+dir+CULTURES.length)%CULTURES.length].id)};
@@ -48,7 +50,10 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
     });
   }
   function choose(){
-    const s=surprise(rng);token++;busy=false;
+    const s=surprise(rng);cancel();
+    // what the player wrote themselves stays theirs
+    for(const {key} of QUESTIONS){const a=self.answers?.[key];if(a&&!presetsFor(self,key).includes(a))writeAnswer(s,key,a)}
+    if(self.own&&self.name)writeName(s,self.name);
     for(const k of Object.keys(self))delete self[k];Object.assign(self,s);
     page=4;tell();
   }
@@ -98,7 +103,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
       const lines=wrap(ctx,value||'(write your own)',362),size=lines.length>3?13:16;ctx.font=size+'px monospace';
       const shown=wrap(ctx,value||'(write your own)',362);
       shown.slice(0,4).forEach((l,i)=>text(l,250,y+57+(i-(Math.min(shown.length,4)-1)/2)*(size+1),{size,color:lit?DARK:INK}));
-      arrows('q:'+q.key,y+25,64,d=>{cycleAnswer(self,q.key,d);touched()},'answer');
+      arrows('q:'+q.key,y+25,64,d=>{cancel();cycleAnswer(self,q.key,d);touched()},'answer');
     });
   }
   function clothesPage(){
@@ -155,7 +160,7 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
     }
     if(page!==2)text(HEADS[page],250,TOP+19,{size:21,bold:true});
     if(page===2&&faceTab){
-      ctx.save();ctx.translate(0,TOP);faceTab.draw(ctx,self.name||cultureOf(self.people)?.name||'',hot?.face?hot:null);ctx.restore();
+      ctx.save();ctx.translate(0,TOP);ctx.textAlign='left';faceTab.draw(ctx,self.name||cultureOf(self.people)?.name||'',hot?.face?hot:null);ctx.restore();
     }else if(page===2)text('The glass is dark.',250,300,{size:20,color:SOFT});
     else [peoplePage,storyPage,null,clothesPage,namePage][page]();
     if(page>0)button('back','‹ Back',8,NAV,130,54,()=>go(page-1));
@@ -175,11 +180,11 @@ export function createSlab({self,ask=()=>Promise.resolve(null),rng=Math.random,f
   /** What the player typed for write()'s key; '' or nothing typed changes nothing. */
   function written(key,value){
     const s=String(value??'').replace(/\s+/g,' ').trim();if(!s){note='';changed();return ''}
-    const no=key==='name'?writeName(self,s):writeAnswer(self,key,s);note=no||'';
+    const no=key==='name'?writeName(self,s):writeAnswer(self,key,s);note=no||'';if(!no)cancel();
     touched();return no||'';
   }
   return {draw,hit,use,written,go,
     get page(){return page},get busy(){return busy},get note(){return note},get regions(){return regions},
     set waking(v){waking=v},get waking(){return waking},
-    dispose(){dead=true;token++}};
+    cancel,dispose(){dead=true;cancel()}};
 }

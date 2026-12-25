@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-24',title:'And who might you be?',body:'The great city on the lake now asks who you are the first time you step through. Say where you come from and what you hope for, shape your own face and clothes, or let it choose for you and go straight in.'},
   {date:'2026-12-24',title:'Room to breathe in the lobby',body:'The lobby has a new west hall beside the bunk room. The Fabricator and the Room Builder now share a workshop there, and the trophies and the Creature Pen have rooms of their own. Props you placed have moved along with the Fabricator. The orrery has a new corner by the Door Archive, with a panel that keeps the date, and a button on its table brings up a second star system, Agravosk. Lost? There is a map on the wall by the hall.'},
   {date:'2026-12-24',title:'Somebody lives here',body:'The houses of the great city on the lake are now proper homes, room after room, and no two households live quite alike. Step softly after dark, some people are asleep.'},
   {date:'2026-12-24',title:'Behind the counter',body:'Shops and taverns in the great city on the lake have filled up, and there is often a doorway further in. Have a look around, and mind the hanging pots.'},

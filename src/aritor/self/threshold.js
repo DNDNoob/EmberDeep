@@ -10,6 +10,7 @@ import {clamp,smoothstep as ss} from '../../lib/math.js';
 import {createFaceTab} from '../../face-tab.js';
 import {readFace,faceCode} from '../../player-face.js';
 import {createPlace,DOOR_AT,MIRROR_AT,SLAB_AT} from './place.js';
+import {MIRROR} from '../../assets/aritor-props.js';
 import {createSlab,SLAB_SIZE} from './slab.js';
 import {DYES,defaultLook,cleanLook} from './look.js';
 import {SELF_KEY,newSelf,cleanSelf} from './self.js';
@@ -22,10 +23,10 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
   self.made=false;self.look=cleanLook(self.look,self.people);
   const place=createPlace(renderer),scene=place.scene;
   const save=()=>{if(!A.watching)o.save?.(SELF_KEY,self)};
-  let dirty=true,writing=null,stepped=false,left=false,hot=null,lastHud=null,t=0,was=true,paint=0,aimedDoor=false;
+  let dirty=true,writing=null,stepped=false,left=false,hot=null,lastHud=null,was=true,paint=0,aimedDoor=false;
 
-  // the face page is the mirror's own Lifelike tab, its head in the upper glass
-  const faceTab=createFaceTab(place.stand,{x:0,y:1.5,z:place.glass.position.z-0.004,width:0.95,height:0.835},{renderer,
+  // the face page is the mirror's own Lifelike tab, head and shoulders filling the tall glass
+  const faceTab=createFaceTab(place.stand,{x:0,y:MIRROR.y,z:place.glass.position.z-0.004,width:MIRROR.w,height:MIRROR.h},{renderer,picture:[512,1024],view:{fov:20,at:0.2},
     getFace:()=>readFace(self.look.face),saveFace:f=>{self.look={...self.look,face:faceCode(f)};changed()},
     clothes:()=>DYES[self.look.cloth].color,jacket:{field:{key:'jacket',label:'',choices:[]},get:()=>0,set(){},worn:()=>false},
     title:'YOUR FACE',note:'This is the face you take into the city',
@@ -47,7 +48,7 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
       if(b.y<0)b.y=0;
     },
     groundAt:()=>0,sound:e=>{if(e.step||e.landed>0.8)o.snd('islandWade',{vol:0.3})}});
-  S.yaw=0;S.pitch=-0.04;
+  S.yaw=0;S.pitch=-0.1;
 
   const pose=()=>{const b=walker.b;cam.position.set(b.x,EYE+b.y+bobY(b,walker.scale)-crouchOffset(b,EYE),b.z);cam.rotation.set(S.pitch,-S.yaw,0,'YXZ');
     if(cam.fov!==FOV||cam.near!==0.05){cam.fov=FOV;cam.near=0.05;cam.far=200;cam.updateProjectionMatrix()}cam.updateMatrixWorld()};
@@ -71,9 +72,16 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
   const doc=typeof document!=='undefined'?document:null;
   const box=()=>doc?.getElementById?.('bzSay');
   function send(keepIt){
-    if(!writing)return;const w=writing,el=box();writing=null;
-    if(keepIt){const no=slab.written(w.key,el?.value??'');o.snd(no?'key':'pick')}
-    el?.blur?.();dirty=true;
+    if(!writing)return '';const w=writing,el=box();writing=null;let no='';
+    if(keepIt){no=slab.written(w.key,el?.value??'');o.snd(no?'key':'pick')}
+    el?.blur?.();dirty=true;return no;
+  }
+  // a press or a tap while the box is open keeps what was typed, then does what it was aimed at (not the button that opened the box again)
+  function pressPast(h){
+    if(!writing)return press(h);
+    const key=writing.key;
+    if(!send(true)&&h&&h.id!=='a:'+key&&!(key==='name'&&h.id==='name'))press(h);
+    return true;
   }
   function hud(){
     let h='';
@@ -87,23 +95,24 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
     const el=writing&&box();if(!el)return;
     el.value=writing.value||'';
     el.addEventListener?.('keydown',e=>{if(e.key==='Enter'){e.preventDefault();send(true)}else if(e.key==='Escape'){e.preventDefault();send(false)}e.stopPropagation()});
-    for(const b of doc.querySelectorAll?.('#roomHud [data-say]')||[])b.addEventListener('click',()=>send(b.dataset.say==='ok'));
+    // pressing a button must not take the focus first: a phone would fold its keyboard away and move the button from under the finger
+    for(const b of doc.querySelectorAll?.('#roomHud [data-say]')||[]){b.addEventListener('pointerdown',e=>e.preventDefault());b.addEventListener('click',()=>send(b.dataset.say==='ok'))}
     el.focus?.();
   }
 
   function update(dt,input){
-    t+=dt;S.ambience='aritor-shore-night';
+    S.ambience='aritor-shore-night';
     const b=walker.b,pressed=!!input.press&&!was;was=!!input.press;
     const z0=b.z;
     if(!left){lookStep(S,dt,input.lx||0,input.ly||0,MOVE.roomPitch);walker.step(dt,input,S.yaw)}
     pose();
     // back out the way you came
-    if(!left&&z0<DOOR_AT&&b.z>=DOOR_AT&&Math.abs(b.x)<0.55&&t>0.6&&!stepped)leave();
+    if(!left&&z0<DOOR_AT&&b.z>=DOOR_AT&&Math.abs(b.x)<0.55&&!stepped)leave();
     aimedDoor=!stepped&&doorAhead();
     const next=stepped?null:under(centre);
     if(!same(next,hot))dirty=true;hot=next;
-    if(pressed&&!stepped&&!left){if(writing)send(true);else if(!press(hot)&&aimedDoor)leave()}
-    if(writing&&Math.hypot(b.x-SLAB_AT[0],b.z-SLAB_AT[1])>REACH+0.6)send(false);
+    if(pressed&&!stepped&&!left){if(!pressPast(hot)&&aimedDoor)leave()}
+    if(writing&&Math.hypot(b.x-SLAB_AT[0],b.z-SLAB_AT[1])>REACH+0.6)send(true);
     if((paint-=dt)<0&&(slab.busy||slab.waking!==null)){paint=0.35;dirty=true}
     const onFace=slab.page===2&&faceTab.ready&&slab.waking===null;
     faceTab.look(hot?.face?hot:null,(b.x-MIRROR_AT[0])*0.6,true);faceTab.update(dt,onFace);
@@ -111,7 +120,7 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
     if(dirty){dirty=false;const ctx=place.slab.canvas.getContext('2d');slab.draw(ctx,hot);place.slab.texture.needsUpdate=true}
     hud();
   }
-  function leave(){left=true;writing=null;save();onBack()}
+  function leave(){send(true);left=true;slab.cancel();save();onBack()}
 
   return {walker,scene,slab,self,
     get writing(){return writing},get stepped(){return stepped},
@@ -121,17 +130,15 @@ export function createThreshold({S,renderer,cam,o,A,onStep,onBack}){
     aimed:()=>!stepped&&!!(hot||aimedDoor),
     tap(nx,ny,viewCamera){
       if(stepped||left)return false;
-      const h=under(new THREE.Vector2(nx,ny),viewCamera||cam);if(!h)return false;
-      if(writing)send(false);
-      return press(h);
+      const h=under(new THREE.Vector2(nx,ny),viewCamera||cam);return !!h&&pressPast(h);
     },
     /** progress 0..1 while the city is still being built after "Step through"; null to clear */
     waking(p){slab.waking=p;dirty=true},
-    test:{place,faceTab,send,
+    test:{place,faceTab,send,pressPast,
       // for the tests: a press on the slab's region of that id (or on the face page's control at that point)
       press(id){slab.draw(place.slab.canvas.getContext('2d'),null);const r=slab.regions.find(q=>q.id===id);if(!r)return false;press({id,act:r.act,px:r.x+r.w/2,py:r.y+r.h/2});return true},
       pressAt(x,y){return press(slab.hit(x,y))},
       paint(){dirty=true}},
-    dispose(){slab.dispose();writing=null;faceTab.dispose();place.dispose();if(lastHud)o.hud('')}
+    dispose(opts){slab.dispose();writing=null;faceTab.dispose();const release=place.dispose(opts);if(lastHud)o.hud('');return release}
   };
 }

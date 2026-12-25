@@ -14,8 +14,9 @@ const VIEW={chin:.72,browRidge:.72,noseBridge:.8,noseTip:.8,noseLength:.55,hair:
 const PICTURE=[912,800];
 
 // getFace/saveFace: the player's face (src/player-face.js). clothes(): the color of what they wear. jacket: the jacket color setting.
-// Another screen (Aritor's threshold) may give its own title, note line, "Surprise me" face (random) and "Start over" face (fresh).
-export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace},sfx){
+// Another screen (Aritor's threshold) may give its own title, note line, "Surprise me" face (random) and "Start over" face (fresh), and the size
+// of the picture and how it is framed (view, see face-studio.js) for a glass of another shape.
+export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveFace,clothes,jacket,title:heading='LIFELIKE',note='Friends still see your Classic look',random=randomFace,fresh=defaultFace,picture=PICTURE,view=null},sfx){
   const mirror=new THREE.Mesh(new THREE.PlaneGeometry(width,height),new THREE.MeshBasicMaterial({color:0xffffff}));
   mirror.name='Lifelike reflection';mirror.position.set(x,y,z);mirror.rotation.y=Math.PI;mirror.visible=false;group.add(mirror);
   let gone=false,page=0,state='idle',studio=null,shown='',cloth=-1,time=0,turn=0,wantTurn=0,side=0,near=false,wait=0,changed=()=>{};
@@ -29,7 +30,7 @@ export function createFaceTab(group,{x,y,z,width,height},{renderer,getFace,saveF
     state='loading';changed();
     loadLifelikeHead().then(async()=>{
       if(gone)return;const f=face();await Promise.all([HAIR_STYLES[f.hair].mesh,BEARDS[f.beard].mesh].filter(Boolean).map(loadLifelikeHair));
-      if(gone)return;studio=createStudio(renderer,...PICTURE);studio.setFace(face());shown=faceCode(face());
+      if(gone)return;studio=createStudio(renderer,...picture);if(view)studio.view(view);studio.setFace(face());shown=faceCode(face());
       await studio.prepare();if(gone)return;
       mirror.material.map=studio.texture;mirror.material.needsUpdate=true;state='ready';changed();
       // the other hairstyles arrive quietly, one at a time

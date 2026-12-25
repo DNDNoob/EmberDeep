@@ -52,7 +52,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
   // who the crawler is; a first visit, watched by nobody, waits in the threshold until they have said (gate)
   const known=o.load?.(SELF_KEY,null);S.self=(known&&cleanSelf(known))||null;
-  let gate=null,veil=0,prime=false,raised=0;
+  let gate=null,veil=0,prime=false,raised=0,freeBodies=null;
   const walker=createRoomWalker({o,eye:EYE,x:0,z:0,snap:0.35,
     collide:b=>{if(!walk)return;if(ride?.roof){air.collide(b,last);return}walk.collide(b,last);
       // the door is a door: shut, it is solid
@@ -105,7 +105,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
   // through the door of the threshold: the beach, exactly as a crawler already made arrives
   function arrive(){
-    gate.dispose();gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
+    freeBodies=gate.dispose({keepBodies:true});gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
     main.fov=CAMERA.fov;main.near=CAMERA.near;main.far=CAMERA.far;main.updateProjectionMatrix();
     society=townsfolk(C.P,(n,q)=>o.snd(n,q));pose(main);C.W.post.cut();
   }
@@ -257,6 +257,6 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.poseAvatar=(avatar,id)=>ride?.poseAvatar(avatar,id);
   S.apply=q=>{for(const k of ['x','z','y','a','p'])if(!Number.isFinite(q[k]))return;if(Math.abs(q.x)>8000||Math.abs(q.z)>8000)return;walker.watch(0.1,q.x,q.z,clamp(q.y,-3,700));S.yaw=q.a;S.pitch=clamp(q.p,-1.3,1.3);last.x=walker.b.x;last.z=walker.b.z;setStep(q.h,true);ride?.apply(q.dr)};
   S.test={event:id=>events?.direct(skyState(S.step).hour,id),get events(){return events},get society(){return society},step:n=>setStep(n),put:(x,z,yaw,pitch)=>put(x,z,yaw,pitch),at:(id,dx=0,dz=0)=>{const p=C.P.place(id),[x,z]=toWorld(p,dx,dz);return {x,z}},get walk(){return walk},get air(){return air},get ride(){return ride},get ring(){return ring},met};
-  onClear(()=>{gone=true;rush=false;hush();gate?.dispose();gate=null;events?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
+  onClear(()=>{gone=true;rush=false;hush();gate?.dispose();gate=null;freeBodies?.();freeBodies=null;events?.dispose();society?.dispose();curios?.dispose();ride?.dispose();ride=sight3=null;curioStage?.dispose();events=society=curios=curioStage=null;city.dispose();S.world=C=null;scene.background=prev.bg;if(entered){main.near=prev.near;main.far=prev.far;main.fov=prev.fov}});
   return S;
 }

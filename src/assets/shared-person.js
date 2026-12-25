@@ -277,8 +277,8 @@ export function personMotion(model,body,wander=0){
   return {root,pose:animate(rig,()=>{},root,{body,wander})};
 }
 
-// Pointed ears for one person: the tips of the skin's ears are drawn up and back. That person's skin gets a geometry of its own (listed in
-// (marked userData.own, for whoever throws the person away to dispose); everybody else keeps the shared one.
+// Pointed ears for one person: the tips of the skin's ears are drawn up and back. That person's skin gets a geometry of its own (marked
+// userData.own, for whoever throws the person away to dispose); everybody else keeps the shared one.
 function pointEars(model){
   model.updateMatrixWorld(true);const eye=model.getObjectByName('eye_l');if(!eye)return;
   const E=eye.getWorldPosition(new THREE.Vector3()),p=new THREE.Vector3(),D=new THREE.Matrix4(),Di=new THREE.Matrix4();
