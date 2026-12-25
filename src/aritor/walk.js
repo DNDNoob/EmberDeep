@@ -24,15 +24,17 @@ export function createWalk(P){
   for(const list of P.props)for(const p of list)if(p.kind==='rock'&&p.r>0.6)file(p.x,p.z,p.r*0.8);
 
   // foot: the height one stands at now, which picks the floor where one is over another (civic/)
-  const ground=(x,z,foot)=>{const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
+  const ground=(x,z,foot)=>{const u=P.under?.(x,z,foot);if(u)return u.y;const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);return d!==null&&d>h?d:h};
   // the land itself, without the things on it
   const land=(x,z,foot,steep=SLOPE)=>{
+    if(P.under?.(x,z,foot))return true;
     const d=P.deckAt(x,z,foot),h=P.heightAt(x,z);if(d!==null&&d>=h-0.05)return true;
     if(h<-WADE)return false;
     return Math.hypot(P.heightAt(x+1.5,z)-P.heightAt(x-1.5,z),P.heightAt(x,z+1.5)-P.heightAt(x,z-1.5))/3<steep;
   };
   // every solid near (x,z): the chunk underfoot and any other within a pace of it
-  const near=(x,z,f)=>{
+  const near=(x,z,f,foot)=>{
+    const u=P.under?.(x,z,foot);if(u&&foot<u.b.top.F-0.6){for(const s of u.b.solids)f(s);return}   // down there only its own walls count
     const i0=Math.floor((x-1-WORLD.x0)/CHUNK),i1=Math.floor((x+1-WORLD.x0)/CHUNK),j0=Math.floor((z-1-WORLD.z0)/CHUNK),j1=Math.floor((z+1-WORLD.z0)/CHUNK);
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){if(i<0||j<0||i>=CHUNKS||j>=CHUNKS)continue;const c=j*CHUNKS+i;
       for(const s of P.solidsOf(c))f(s);const e=extra.get(c);if(e)for(const s of e)f(s)}
@@ -50,14 +52,14 @@ export function createWalk(P){
     if(cx>0&&cz>0){const q=cx*cx+cz*cz;if(q>=R*R)return false;const l=Math.sqrt(q),m=(R-l)/l,ex=(lx<0?-cx:cx)*m,ez=(lz<0?-cz:cz)*m;out[0]=ex*co+ez*si;out[1]=-ex*si+ez*co;return true}
     const ex=px<pz?(lx<0?-px:px):0,ez=px<pz?0:(lz<0?-pz:pz);out[0]=ex*co+ez*si;out[1]=-ex*si+ez*co;return true;
   };
-  const blocked=(x,z,foot=ground(x,z),R=RADIUS-0.02)=>{let hit=false;near(x,z,s=>{if(!hit&&push(s,x,z,foot,R))hit=true});return hit};
+  const blocked=(x,z,foot=ground(x,z),R=RADIUS-0.02)=>{let hit=false;near(x,z,s=>{if(!hit&&push(s,x,z,foot,R))hit=true},foot);return hit};
   // may a walker step from (ax,az) to (x,z)?
   const allowed=(x,z,ax,az,foot,steep)=>{const a=ground(ax,az,foot),b=ground(x,z,a);return inside(x,z)&&land(x,z,a,steep)&&Math.abs(b-a)<=STEP&&!blocked(x,z,b)};
   // settle a body that has just moved from `from`: out of walls, along them, and never anywhere it could not come back from
   // (on a bank just at the limit he is let through a hair steeper than a way is planned, so a path along it never catches him)
   const EASE=SLOPE+0.12;
   const collide=(b,from)=>{
-    const foot=ground(from.x,from.z,b.y),push3=()=>{for(let n=0;n<3;n++){let hit=false;near(b.x,b.z,s=>{if(push(s,b.x,b.z,foot,RADIUS)){b.x+=out[0];b.z+=out[1];hit=true}});if(!hit)break}};
+    const foot=ground(from.x,from.z,b.y),push3=()=>{for(let n=0;n<3;n++){let hit=false;near(b.x,b.z,s=>{if(push(s,b.x,b.z,foot,RADIUS)){b.x+=out[0];b.z+=out[1];hit=true}},foot);if(!hit)break}};
     const wx=b.x,wz=b.z;push3();
     if(!allowed(b.x,b.z,from.x,from.z,foot,EASE)){
       if(allowed(wx,from.z,from.x,from.z,foot,EASE)){b.x=wx;b.z=from.z}

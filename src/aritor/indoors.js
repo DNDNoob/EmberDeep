@@ -20,13 +20,13 @@ export function createIndoors({P,homes}){
       if((homes?.doors.get(h_.i)?.a??0)>0)o.open.push([h.doorX-h.open/2,h.doorX+h.open/2,0,h.oh])}
     else if(h=P.storeAt?.(e.x,e.z)){const pl=storePlan(h);o={o:h,x:h.x,z:h.z,y:h.floorY,yaw:h.yaw,front:-pl.iz,w:h.w,d:h.d,
       open:[[pl.doorX-pl.doorW/2,pl.doorX+pl.doorW/2,0,Math.min(2.5,pl.H-0.55)],...pl.windows.map(([a,b])=>[a,b,pl.sill,pl.head])]}}
-    else if(h=P.civicAt?.(e.x,e.z)){
+    else if(h=P.civicAt?.(e.x,e.z,e.y)){
       // inside a civic room that shows nothing of the city, or only what is before its front (civic/)
-      const [x,z]=h.local(e.x,e.z),at=q=>h.def.rooms.find(r=>x>r.x0-q&&x<r.x1+q&&z>r.z0-q&&z<r.z1+q&&Math.abs(e.y-h.F-(r.y||0)-1.7)<1.3),r=at(0)||h.def.at&&at(0.7);
-      if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
-        o={o:h,x:h.x,z:h.z,y:h.F+y,yaw:h.yaw,front,w:h.w,d:h.d,open:r.see==='none'?[]:[...h.def.doors.map(d=>[d,0,d.h]),...h.def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out&&Math.abs(d.z+d.out[1]*(d.t??0.6)/2-front)<0.3&&d.out[1]<0).map(([d,a,b])=>[d.x-d.w/2,d.x+d.w/2,(d.y||0)-y+a,(d.y||0)-y+b])}}
+      const [x,z]=h.local(e.x,e.z),at=q=>h.def.rooms.find(r=>x>r.x0-q&&x<r.x1+q&&z>r.z0-q&&z<r.z1+q&&Math.abs(e.y-h.F-(r.y||0)-1.7)<(h.def.deep?9:1.3)),r=at(0)||h.def.deep&&(at(0.9)||h.def.rooms[0])||h.def.at&&at(0.7);
+      if(r&&r.see&&r.see!=='all'){const y=r.y||0,front=h.def.deep?-h.d/2:Math.min(...h.def.blocks.filter(b=>x>=b.x0&&x<=b.x1&&z>=b.z0&&z<=b.z1).map(b=>b.z0));
+        o={o:h,x:h.x,z:h.z,y:h.F+y,high:h.def.deep?h.def.down+0.4:h.def.tall,yaw:h.yaw,front,w:h.w,d:h.d,open:r.see==='none'?[]:[...h.def.doors.map(d=>[d,0,d.h]),...h.def.windows.map(d=>[d,d.sill,d.head])].filter(([d])=>d.out&&Math.abs(d.z+d.out[1]*(d.t??0.6)/2-front)<0.3&&d.out[1]<0).map(([d,a,b])=>[d.x-d.w/2,d.x+d.w/2,(d.y||0)-y+a,(d.y||0)-y+b])}}
     }
-    if(!o||Math.abs(e.y-o.y-1.6)>2.2)return null;
+    if(!o||Math.abs(e.y-o.y-1.6)>(o.high??2.2))return null;
     const dx=e.x-o.x,dz=e.z-o.z,cs=Math.cos(o.yaw),sn=Math.sin(o.yaw);
     return dx*sn+dz*cs>o.front+0.05&&Math.abs(dx*cs-dz*sn)<o.w/2?o:null;
   };
@@ -54,7 +54,7 @@ export function createIndoors({P,homes}){
   };
   const gate={
     // indoors, or seen through an opening, whichever way the eye is turned (with room to spare for arms, loads and shadows)
-    person(x,y,z){const dx=x-B.x,dz=z-B.z;if(Math.abs(dx*c-dz*s)<B.w/2&&Math.abs(dx*s+dz*c)<B.d/2)return true;return all.intersectsSphere(ball.set(p.set(x,y+1,z),2))},
+    person(x,y,z){const dx=x-B.x,dz=z-B.z;if(B.o.def?.deep)return y<B.y+3;if(Math.abs(dx*c-dz*s)<B.w/2&&Math.abs(dx*s+dz*c)<B.d/2)return true;return all.intersectsSphere(ball.set(p.set(x,y+1,z),2))},
     hide(cam,scene){
       eye.setFromMatrixPosition(cam.matrixWorld);camF.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
       const seen=B.open.filter(([x0,x1,y0,y1])=>{box.makeEmpty();for(const x of [x0-PAD,x1+PAD])for(const y of [y0-PAD,y1+PAD])box.expandByPoint(world(x,B.y+y,B.front,p));return camF.intersectsBox(box)});
@@ -67,7 +67,7 @@ export function createIndoors({P,homes}){
   return {update(e){
     B=find(e);if(!B)return null;c=Math.cos(B.yaw);s=Math.sin(B.yaw);eye.copy(e);
     // the room itself: the footprint behind the front wall, as a box that stays clear of the neighbors
-    room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [0.1,2.8])room.expandByPoint(world(x,B.y+y,z,p));
+    room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [0.1,B.high??2.8])room.expandByPoint(world(x,B.y+y,z,p));
     const u=union(B.open);if(u)through(all,u);else all.planes[0].set(p.set(0,1,0),-1e9);
     return gate;
   }};

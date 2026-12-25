@@ -213,7 +213,7 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   float open=ao*occ;
   // ---- the day
   // a room lit by its glass (front 2) keeps the plain day out
-  float still=C.front>1.5?0.16:1.0;vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
+  float still=C.front>2.25?0.0:C.front>1.5?0.16:1.0;bool moss=C.front>2.75;vec3 sky=skyLight(vec3(0.0,1.0,0.0)),sunC=uSunCol,light=sky*still*open*(0.46+0.20*max(n.y,0.0)+0.16*abs(n.z)+0.06*n.x);
   light+=(sunC*vec3(0.110,0.090,0.066)+sky*0.16)*day*still*open*(front?1.0:0.6)*(1.0+0.35*max(-n.y,0.0));
   vec3 direct=vec3(0.0),fill=vec3(0.0),shaft=vec3(0.0);
   for(int i=0;i<uOpenN;i++){
@@ -239,19 +239,19 @@ vec3 roomLight(Cell C,vec3 p,vec3 n,vec3 gn,vec3 v,vec3 al,float ro,vec3 spec,fl
   light+=(sky*1.35+sunC*vec3(0.11,0.105,0.10))*min(fill,vec3(1.1))*day*mix(1.0,open,0.6);
   light+=sunC*max(dot(n,uSunDir),0.0)*direct*0.85+sunC*vec3(1.0,0.8,0.55)*direct*0.04;
   // evening: a little warm spill so that corners are dim, not black
-  light+=vec3(1.0,0.66,0.40)*open*open*(0.022+uLit*(tav?0.022:0.0));
+  light+=(still==0.0?vec3(0.45,0.60,0.62)*0.35:vec3(1.0,0.66,0.40))*open*open*(0.022+uLit*(tav?0.022:0.0));
   // ---- lamps and fire, their gloss, the soot they leave, and their bounce off floor and walls
   vec3 lit=vec3(0.0),gloss=vec3(0.0);float soot=0.0,bounce=0.0,a2=max(ro*ro,0.05);
   for(int i=0;i<12;i++){
     float w=uRoomLamp[i].w,id=floor(w/16.0);if(person?mod(id-room,8.0)>0.5:abs(id-room)>0.5)continue;
     vec3 l=uRoomLamp[i].xyz-p;float d2=dot(l,l);if(d2>90.0)continue;float s=mod(w,16.0);bool fire=s>7.999;if(fire)s-=8.0;
     float fl=fire?0.84+0.09*sin(uTime*9.3+float(i)*2.1)+0.07*sin(uTime*15.7+sin(uTime*4.1)*2.0+float(i)):0.96+0.04*sin(uTime*3.0+float(i)*2.1);
-    if(!person&&gn.y<0.6){float dy=-l.y;if(dy>0.45){float rr=fire?0.55+0.28*dy:0.20+0.05*dy,q=dot(l.xz,l.xz)*(fire?0.55:1.0);soot=max(soot,exp(-q/(rr*rr))*smoothstep(0.45,fire?0.9:0.7,dy)*(fire?smoothstep(3.6,1.2,dy):smoothstep(1.3,0.6,dy)));}}
-    vec3 col=fire?FIRE:OIL;float win=smoothstep(90.0,26.0,d2),k=s*fl*win/(d2*(0.7+0.5*uLit)+0.7);bounce+=s*fl*win/(d2*0.12+4.0);
+    if(!person&&gn.y<0.6&&(fire||!moss)){float dy=-l.y;if(dy>0.45){float rr=fire?0.55+0.28*dy:0.20+0.05*dy,q=dot(l.xz,l.xz)*(fire?0.55:1.0);soot=max(soot,exp(-q/(rr*rr))*smoothstep(0.45,fire?0.9:0.7,dy)*(fire?smoothstep(3.6,1.2,dy):smoothstep(1.3,0.6,dy)));}}
+    vec3 col=fire?FIRE:moss?vec3(0.10,0.62,0.42):OIL;float win=smoothstep(90.0,26.0,d2),k=s*fl*win/(d2*(0.7+0.5*uLit)+0.7);bounce+=s*fl*win/(d2*0.12+4.0);
     l*=inversesqrt(d2+1e-4);float nl=max((dot(n,l)+0.22)/1.22,0.0);lit+=col*nl*k;
     gloss+=col*min(ggx(max(dot(n,normalize(l+v)),0.0),a2),14.0)*k*step(0.0,dot(n,l));
   }
-  light+=lit*(0.30+0.70*open)*mix(0.55,1.05,uLit)+vec3(1.0,0.60,0.34)*bounce*0.075*open*open;
+  light+=lit*(0.30+0.70*open)*(still==0.0?0.9:mix(0.55,1.05,uLit))+(moss?vec3(0.12,0.60,0.44):vec3(1.0,0.60,0.34))*bounce*0.075*open*open;
   return al*light*(1.0-0.55*soot)+gloss*spec*(0.5+0.5*ao)+shaft*day;
 }`;
 const FS=`layout(location=0) out vec4 o;${NOISE}${LIGHT}

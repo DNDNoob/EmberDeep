@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
 import {civicInterior,cellDoor} from '../../assets/aritor-civic.js';
 import {palaceLeaf} from '../../assets/aritor-palace.js';
+import {poolWater} from './water.js';
 
 const MAKE=35,SHOW=55,KEEP=95;
 export function createCivic({P,materials}){
@@ -15,13 +16,16 @@ export function createCivic({P,materials}){
   const done=(b,mesh)=>{
     const doors=b.cells.map(c=>{const m=new THREE.Mesh(doorGeo(c.door.w),materials.solid),d=c.door,h=d.w/2;
       m.position.set(d.x-Math.cos(d.yaw)*h,c.y,d.z+Math.sin(d.yaw)*h);m.userData.door=d;group.add(m);return m});
-    group.add(mesh);made.set(b,{mesh,doors});stats.built++;
+    const pools=poolWater(b,U);if(pools)group.add(pools);
+    group.add(mesh);made.set(b,{mesh,doors,pools});stats.built++;
   };
-  const drop=b=>{const e=made.get(b);group.remove(e.mesh);e.mesh.geometry.dispose();for(const m of e.doors)group.remove(m);made.delete(b);stats.disposed++};
+  // what lies under a building shows to whoever is down there, or stands by a hole that leads to it
+  const shown=(b,d,eye)=>{if(!b.def.deep)return d<SHOW;if(P.civicAt(eye.x,eye.z,eye.y)===b)return true;return P.civicAt(eye.x,eye.z)===b.top&&(b.top.def.holes||[]).some(h=>{const [x,z]=b.local(eye.x,eye.z);return Math.hypot(x-(h.x0+h.x1)/2,z-(h.z0+h.z1)/2)<8})};
+  const drop=b=>{const e=made.get(b);group.remove(e.mesh);e.mesh.geometry.dispose();for(const m of e.doors)group.remove(m);if(e.pools){group.remove(e.pools);e.pools.dispose()}made.delete(b);stats.disposed++};
   // the lamps of the building the eye is in take the rooms' slots; a near one has what is left free
   const light=eye=>{
     let near=null,best=20;for(const b of made.keys()){const d=dist(b,eye);if(d<=best){best=d;near=b}}
-    const at=P.civicAt(eye.x,eye.z);if(at)near=at;if(!near||!made.has(near))return;
+    const at=P.civicAt(eye.x,eye.z,eye.y);if(at)near=at;if(!near||!made.has(near))return;
     const L=U.uRoomLamp.value;let n=0;
     const lamps=near.def.lamps.map(([x,y,z,k,fire])=>{const i=near.def.rooms.findIndex(r=>y>=(r.y||0)&&y<=(r.y||0)+r.h+(r.dome||0)+(r.drum||0)+(r.vault||0)&&x>r.x0-0.1&&x<r.x1+0.1&&z>r.z0-0.1&&z<r.z1+0.1),[wx,wz]=near.world(x,z);
       return i<0?null:[wx,near.F+y,wz,near.roomId(i)*16+Math.min(7.9,k*2)+(fire?8:0)]}).filter(Boolean)
@@ -40,7 +44,7 @@ export function createCivic({P,materials}){
     addTo(scene){scene.add(group)},
     update(dt,eye,frame){
       for(const [b,e] of made){const d=dist(b,eye);if(d>KEEP){drop(b);continue}
-        e.mesh.visible=d<SHOW;const at=P.civicAt(eye.x,eye.z)===b;for(const m of e.doors){m.visible=at;const q=m.userData.door;m.rotation.y=q.yaw+(q.open?1.75:0);m.updateMatrix();m.matrixAutoUpdate=false}}
+        e.mesh.visible=shown(b,d,eye);if(e.pools)e.pools.visible=e.mesh.visible&&d<30;const at=P.civicAt(eye.x,eye.z)===b;for(const m of e.doors){m.visible=at;const q=m.userData.door;m.rotation.y=q.yaw+(q.open?1.75:0);m.updateMatrix();m.matrixAutoUpdate=false}}
       if(!job){const b=next(eye);if(b)job={b,gen:make(b)}}
       const until=performance.now()+1.5;
       while(job&&!frame?.spent&&performance.now()<until){const r=job.gen.next();if(r.done){done(job.b,r.value);job=null;if(frame)frame.spent=true}}

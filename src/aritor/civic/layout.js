@@ -2,7 +2,7 @@
 // spots, seats, the rooms' light and the cells of the jail. Pure: the walk, the drawing and the test all read it.
 //   layoutCivic(P,defs) -> P.civic=[b]; adds P.civicAt(x,z), P.seats (more of them) and P.jail          (safe to call again)
 //   openCell(P,i) / shutCell(P,i)   the i-th cell door of the jail, its solid with it
-import {CIVIC_DEFS,HALL_DEFS} from './index.js';
+import {CIVIC_DEFS,HALL_DEFS,DEEP_DEFS} from './index.js';
 import {openFront} from '../palace-front.js';
 import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
@@ -38,12 +38,15 @@ export function cutRect(B,holes){
 }
 export const roomBase=p=>1+(Math.abs(Math.round(p.x*0.19)+Math.round(p.z*0.23)*2))%4;
 
+// how much lower a pool's bed is than the floor round it, and its water; one step, so that whoever wades in can step out anywhere
+export const POOL=0.5,WATER=0.14;
 function lay(P,def,p){
-  const F=p.y+RISE,b={id:def.id,def,p,x:p.x,z:p.z,y:p.y,F,yaw:p.yaw,w:p.w,d:p.d,base:roomBase(p),solids:[],decks:[],upper:[],spots:[],seats:[],cells:[]};
+  const F=p.y+RISE,b={id:def.id,def,p,x:p.x,z:p.z,y:p.y,F,yaw:p.yaw,w:p.w,d:p.d,base:def.deep?roomBase(p)%4+1:roomBase(p),   // (not the number of the building over it)
+    solids:[],decks:[],upper:[],spots:[],seats:[],cells:[],floors:[]};
   b.world=(x,z)=>toWorld(p,x,z);
   b.local=(x,z)=>{const c=Math.cos(p.yaw),s=Math.sin(p.yaw),dx=x-p.x,dz=z-p.z;return [dx*c-dz*s,dx*s+dz*c]};
   b.roomId=i=>b.base+8*(i+1);
-  const solid=(r,top,bot)=>{const [x,z]=b.world((r.x0+r.x1)/2,(r.z0+r.z1)/2),o={x,z,yaw:p.yaw,w:r.x1-r.x0,d:r.z1-r.z0,top,bot};b.solids.push(o);P.addSolid(o);return o};
+  const solid=(r,top,bot)=>{const [x,z]=b.world((r.x0+r.x1)/2,(r.z0+r.z1)/2),o={x,z,yaw:p.yaw,w:r.x1-r.x0,d:r.z1-r.z0,top,bot};b.solids.push(o);if(!def.deep)P.addSolid(o);return o};
   const deck=(r,y0,y1=y0)=>{const [x,z]=b.world((r.x0+r.x1)/2,(r.z0+r.z1)/2),o={kind:'civicfloor',x,z,yaw:p.yaw,w:r.x1-r.x0,d:r.z1-r.z0,y0,y1,rail:false};b.decks.push(o);P.addDeck(o)};
   const box=(x,z,w,d)=>({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2});
   const holes=wells(def),up=o=>(o.y||0)>=UPPER,walls=(B,on,top,bot)=>{for(const r of wallBoxes(def,B,on))if(r.x1-r.x0>0.02)solid(r,top,bot)};
@@ -55,7 +58,9 @@ function lay(P,def,p){
   }
   for(const w of def.walls||[]){const t=(w.t??0.6)/2;solid({x0:Math.min(w.x0,w.x1)-t,x1:Math.max(w.x0,w.x1)+t,z0:Math.min(w.z0,w.z1)-t,z1:Math.max(w.z0,w.z1)+t},p.y+w.h)}
   // an upstairs floor is not the plan's: walk.js finds it by the height one stands at (P.deckAt below)
-  const floor=(r,y)=>{if(y<UPPER)deck(r,F+y);else for(const q of cutRect(r,holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5)))b.upper.push({...q,y})};
+  // (less what is sunk in it: pools, and the holes one goes down by)
+  const sunk=[...(def.pools||[]),...(def.holes||[])];
+  const floor=(r,y)=>{if(def.deep)for(const q of cutRect(r,sunk))b.floors.push({...q,y0:F+y,y1:F+y});else if(y<UPPER)for(const q of cutRect(r,sunk))deck(q,F+y);else for(const q of cutRect(r,holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5)))b.upper.push({...q,y})};
   for(const r of def.rooms)floor(r,r.y||0);
   for(const d of def.doors){floor(doorRect(d),d.y||0);
     // a step up to a door from the open
@@ -65,10 +70,11 @@ function lay(P,def,p){
   // raised floors, and the wall of a round room: a ring of blocks, open at its doors
   for(const q of def.platforms||[]){const [x,z]=b.world(q.x,q.z),o={kind:'civicfloor',x,z,yaw:p.yaw+(q.yaw||0),w:q.w,d:q.d,y0:F+q.y,y1:F+q.y,rail:false};b.decks.push(o);P.addDeck(o)}
   for(const r of def.rooms)if(r.round){const R=(r.x1-r.x0)/2,cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,n=48,w=2*Math.PI*(R+0.8)/n;
-    const block=(lx,lz,yaw,w,d)=>{const [x,z]=b.world(lx,lz),o={x,z,yaw:p.yaw+yaw,w,d,top:F+r.h};b.solids.push(o);P.addSolid(o)};
+    const block=(lx,lz,yaw,w,d)=>{const [x,z]=b.world(lx,lz),o={x,z,yaw:p.yaw+yaw,w,d,top:F+r.h};b.solids.push(o);if(!def.deep)P.addSolid(o)};
     for(let i=0;i<n;i++){const a=(i+0.5)/n*Math.PI*2,x=cx+Math.cos(a)*(R+0.4),z=cz+Math.sin(a)*(R+0.4);if(!def.doors.some(d=>Math.hypot(d.x-x,d.z-z)<d.w/2+w/2+0.4))block(x,z,Math.PI/2-a,w,0.8)}
     for(const d of def.doors)if(d.axis==='x'&&Math.abs(Math.hypot(d.x-cx,d.z-cz)-R)<1)for(const s of [-1,1])block(d.x+s*(d.w/2+0.65),d.z+(d.z<cz?0.1:-0.1),0,1.3,0.9)}
-  for(const s of def.steps||[])deck(box(s.x,s.z,s.w,s.d),F+s.y0,F+s.y1);
+  for(const q of def.pools||[])(def.deep?(r,y)=>b.floors.push({...r,y0:y,y1:y}):deck)(q,F+(q.y??levelAt(def,(q.x0+q.x1)/2,(q.z0+q.z1)/2))-POOL);
+  for(const s of def.steps||[])if(def.deep)b.floors.push({...box(s.x,s.z,s.w,s.d),y0:F+s.y0,y1:F+s.y1});else deck(box(s.x,s.z,s.w,s.d),F+s.y0,F+s.y1);
   b.items=def.items.map(it=>{const [w0,d0,h]=def.furniture?.[it.k]?.size||ITEMS[it.k],L=it.w??w0,D=it.d??d0,q=Math.abs(Math.sin(it.yaw||0))>0.7,o={yaw:0,...it,L,D,h,w:q?D:L,d:q?L:D,y:(it.y??0)+(it.out?-RISE:levelAt(def,it.x,it.z,it.lv))};
     if(h&&it.solid!==false)solid(box(o.x,o.z,o.w,o.d),F+o.y+h,(it.lv??0)>=UPPER?F+it.lv:undefined);return o});
   // people
@@ -81,6 +87,8 @@ function lay(P,def,p){
     const c=Math.cos(it.yaw),s=Math.sin(it.yaw),lx=it.x+a*c*(it.L/2.2),lz=it.z-a*s*(it.L/2.2);
     if(def.spots.some(q=>(q.lv||0)===(it.lv||0)&&Math.hypot(q.x-lx,q.z-lz)<0.45))continue;
     const [x,z]=b.world(lx,lz),o={x,z,y:F+it.y,seat:0.47,yaw:p.yaw+it.yaw,civic:def.id};b.seats.push(o);P.seats.push(o)}
+  // and those the building itself offers: a tier of stone, a ledge
+  for(const q of def.perches||[]){if(def.spots.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<0.5))continue;const [x,z]=b.world(q.x,q.z),o={x,z,y:F+q.y,seat:q.seat??0.44,yaw:p.yaw+(q.yaw||0),civic:def.id};b.seats.push(o);P.seats.push(o)}
   // cells: the door's solid is in while it is shut
   for(const c of def.cells||[]){
     const [x,z]=b.world(c.x,c.z),[dx,dz]=b.world(c.door.x,c.door.z),r=box(c.door.x,c.door.z,c.door.w,0.14);
@@ -106,8 +114,21 @@ export function layoutCivic(P,defs=CIVIC_DEFS){
   for(const p of P.places)if(p.id==='civic'&&defs[p.site])P.civic.push(lay(P,defs[p.site],p));
   // the rooms inside the palace: its front is opened, and they stand on its own floor
   const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS)){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}
-  // the building whose ground holds the point
-  P.civicAt=(x,z)=>{for(const b of P.civic){if(Math.abs(x-b.x)>50||Math.abs(z-b.z)>50)continue;const [lx,lz]=b.local(x,z);if(Math.abs(lx)<b.w/2&&Math.abs(lz)<b.d/2)return b}return null};
+  // what lies under a building: its own list of solids and floors, which only somebody down there meets (P.under)
+  P.deep=[];for(const def of Object.values(DEEP_DEFS)){const top=P.civic.find(b=>b.id===def.at);if(!top)continue;const b=lay(P,def,{x:top.x,z:top.z,yaw:top.yaw,y:top.p.y-def.down,w:def.size[0]+2,d:def.size[1]+2});b.top=top;P.deep.push(b);P.civic.push(b)}
+  // the floor under the ground at a point, for feet at `foot`: {b,y}, or null for whoever is above it
+  P.under=(x,z,foot)=>{
+    if(foot===undefined)return null;
+    for(const b of P.deep){
+      if(Math.abs(x-b.x)>70||Math.abs(z-b.z)>70)continue;const [lx,lz]=b.local(x,z),open=b.top.def.holes?.some(h=>hit(h,lx,lz));
+      if(!open&&foot>b.top.F-0.6)continue;let y=null;
+      for(const q of b.floors)if(hit(q,lx,lz)){const h=q.y0+(q.y1-q.y0)*(lz-q.z0)/(q.z1-q.z0);if(h<=foot+0.55&&(y===null||h>y))y=h}
+      if(y!==null)return {b,y}}
+    return null;
+  };
+  // the building whose ground holds the point; with a height, the one under it for whoever is down there
+  P.civicAt=(x,z,y)=>{if(y!==undefined&&P.deep.length){for(const b of P.deep)if(Math.abs(x-b.x)<70&&Math.abs(z-b.z)<70&&y<b.top.F+0.9){const [lx,lz]=b.local(x,z);if((y<b.top.F-0.1||!b.top.def.rooms.some(r=>hit(r,lx,lz,0.3)))&&b.floors.some(q=>hit(q,lx,lz,0.4)))return b}}
+    for(const b of P.civic)if(!b.def.deep){if(Math.abs(x-b.x)>50||Math.abs(z-b.z)>50)continue;const [lx,lz]=b.local(x,z);if(Math.abs(lx)<b.w/2&&Math.abs(lz)<b.d/2)return b}return null};
   if(P.civic.some(b=>b.upper.length)){
     // foot: the height one stands at. Without it, the floor at the bottom answers
     const under=P.deckAt;

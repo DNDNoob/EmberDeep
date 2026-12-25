@@ -44,8 +44,9 @@ export function skin(k,nu,nv,f){
 // a barrel along z that springs from the side walls at y
 export function*vaultOver(k,B,r,y,def){
   const xc=(r.x0+r.x1)/2,hw=(r.x1-r.x0)/2,H=r.vault,at=(a,q=1)=>[xc+Math.cos(a)*hw*q,y+Math.sin(a)*H*q];
-  B.m(MURAL,r.tint||[1,1,1],0,0.8);
-  skin(k,18,10,(u,v)=>{const a=PI*(1-u),[x,yy]=at(a),n=[-Math.cos(a)/hw,-Math.sin(a)/H],l=Math.hypot(...n);return {p:[x,yy,r.z0+(r.z1-r.z0)*v],n:[n[0]/l,n[1]/l,0],uv:muralUV('vault',v,u)}});yield;
+  // bare: no paint, the vault's own plaster, brick or stone
+  const L=r.z1-r.z0,arc=hw*2.4;if(r.bare)B.m(r.bare.mat??0,r.bare.color||r.wall,0,0.6);else B.m(MURAL,r.tint||[1,1,1],0,0.8);
+  skin(k,18,10,(u,v)=>{const a=PI*(1-u),[x,yy]=at(a),n=[-Math.cos(a)/hw,-Math.sin(a)/H],l=Math.hypot(...n);return {p:[x,yy,r.z0+(r.z1-r.z0)*v],n:[n[0]/l,n[1]/l,0],uv:r.bare?[v*L,u*arc]:muralUV('vault',v,u)}});yield;
   // the walls that close it, each with its round window if it has one
   for(const [z,dir] of [[r.z0,1],[r.z1,-1]]){
     const win=(def.windows||[]).find(d=>d.pane&&d.axis==='x'&&d.sill>=y-0.01&&Math.abs(d.z-z)<0.5),edge=[];for(let i=0;i<=20;i++){const a=PI*i/20;edge.push(at(a))}

@@ -10,9 +10,10 @@ import {brush,barrel,tankard} from './aritor-interiors.js';
 import {KIT} from './aritor-civic-kit.js';
 import {stained,vaultOver,domeOver,roundWall,archFill,roundArch,TEMPLE} from './aritor-temple-kit.js';
 import {monumentSteps} from './aritor-monuments.js';
+import {caveSkin} from './aritor-deep-kit.js';
 import {thing} from './aritor-housewares.js';
 import {signFace,signRect} from '../aritor/signs.js';
-import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER} from '../aritor/civic/layout.js';
+import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER,POOL} from '../aritor/civic/layout.js';
 import {mulberry32} from '../lib/rng.js';
 import {clamp,TAU} from '../lib/math.js';
 
@@ -225,14 +226,16 @@ export function*civicInterior(k,b){
   const B=brush(k,{seed:0.37,x:p.x,z:p.z},true);B.R=mulberry32(1234+(p.x|0));
   B.m=(id,color,y=0,ao=B.shade)=>{k.mat(id,{color,y,seed:B.seed,ao:2*B.room+clamp(ao,0.05,0.99)});return B};
   const roomOfPoint=(x,z,lv)=>def.rooms.findIndex(r=>(lv===undefined?(r.y||0)<UPPER:(r.y||0)===lv)&&x>r.x0-0.05&&x<r.x1+0.05&&z>r.z0-0.05&&z<r.z1+0.05);
-  const done=new Set(),holes=wells(def);
+  const done=new Set(),holes=def.deep?(def.mouths||[]).map(h=>({...h,y0:0,y1:def.down})):wells(def),sunk=[...(def.pools||[]),...(def.holes||[])];
   // a grid over what is left of a room's floor or ceiling once the stairwells are cut from it
   const tiles=(r,cut,size,f)=>{for(const q of cutRect(r,cut)){const nx=Math.max(1,Math.ceil((q.x1-q.x0)/size)),nz=Math.max(1,Math.ceil((q.z1-q.z0)/size));
     for(let u=0;u<nx;u++)for(let v=0;v<nz;v++)f(q.x0+(q.x1-q.x0)*u/nx,q.x0+(q.x1-q.x0)*(u+1)/nx,q.z0+(q.z1-q.z0)*v/nz,q.z0+(q.z1-q.z0)*(v+1)/nz)}};
   for(const [i,r] of def.rooms.entries()){
     B.room=b.roomId(i);const y=r.y||0,cy=y+r.h,{x0,x1,z0,z1}=r;
+    // a cave: rock all round, its floor too (aritor-deep-kit.js)
+    if(r.cave){yield*caveSkin(k,B,r,holes_faces(def,r));continue}
     const [fid,fc]=r.floor==='plank'?[MAT.TIMBER,[0.26,0.155,0.07]]:r.floor==='earth'?[MAT.PAINT,[0.14,0.10,0.06]]:r.floor==='marble'?[MAT.MARBLE,r.pave||[0.60,0.55,0.46]]:[MAT.STONE,r.see==='none'?[0.12,0.115,0.10]:[0.27,0.24,0.20]];
-    tiles(r,y>=UPPER?holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5):[],2.4,(a,c,q,s)=>{B.m(fid,fc,fid===MAT.TIMBER?1:fid===MAT.MARBLE?3:0,0.62);k.quad([a,y,s],[c,y,s],[c,y,q],[a,y,q])});
+    tiles(r,y>=UPPER?holes.filter(h=>h.y1>=y-0.1&&h.y0<y-0.5):sunk,2.4,(a,c,q,s)=>{B.m(fid,fc,fid===MAT.TIMBER?1:fid===MAT.MARBLE?3:0,0.62);k.quad([a,y,s],[c,y,s],[c,y,q],[a,y,q])});
     // painted overhead (aritor-temple-kit.js), or
     if(r.vault)yield*vaultOver(k,B,r,cy,def);else if(r.paint)yield*domeOver(k,B,r,cy);else{
     // the ceiling; dome: it swells up that much over the room's middle
@@ -261,6 +264,21 @@ export function*civicInterior(k,b){
     }
     yield;
   }
+  // a way from cave to cave, which no wall lines
+  for(const d of def.doors)if(d.rock){const x=d.axis==='x',i=roomOfPoint(x?d.x:d.x-d.t/2-0.2,x?d.z-d.t/2-0.2:d.z);B.room=b.roomId(Math.max(0,i));const t=d.t/2,w=d.w/2,n=Math.max(2,Math.round(d.t/0.5)),W=(s,y,u)=>{const e=Math.sin((u+t)/d.t*Math.PI)*0.28*(0.6+0.4*Math.sin(u*5+y*3+s*2)),v=s*(w+e);return x?[d.x+v,y,d.z+u]:[d.x+u,y,d.z+v]};
+    for(let e=0;e<n;e++){const u=-t+d.t*e/n,v=-t+d.t*(e+1)/n,c=[0.13,0.115,0.09];B.m(MAT.ROCK,c,0,0.4);for(const s of [-1,1])for(const [y0,y1] of [[0,1.1],[1.1,d.h]]){const Q=[W(s,y0,u),W(s,y0,v),W(s,y1,v),W(s,y1,u)];k.quad(...Q);k.quad(Q[1],Q[0],Q[3],Q[2])}
+      const T=[W(-1,d.h,u),W(1,d.h,u),W(1,d.h,v),W(-1,d.h,v)];k.quad(...T);k.quad(T[1],T[0],T[3],T[2]);B.m(MAT.ROCK,[0.12,0.09,0.06],0,0.5);const f=[W(-1,0,u),W(1,0,u),W(1,0,v),W(-1,0,v)];k.quad(...f);k.quad(f[1],f[0],f[3],f[2])}yield}
+  // pools: a tiled bed, sides, a step let into each, a rim of stone; the water is civic/water.js's
+  for(const q of def.pools||[]){const i=roomOfPoint((q.x0+q.x1)/2,(q.z0+q.z1)/2);B.room=b.roomId(i);const y=q.y||0,h=y-POOL,{x0,x1,z0,z1}=q,c=q.bed||[0.16,0.42,0.42];
+    if(q.wild)continue;   // a cave's own floor makes its bed
+    const n=0.42,nx=Math.max(1,Math.round((x1-x0)/n)),nz=Math.max(1,Math.round((z1-z0)/n)),dx=(x1-x0)/nx,dz=(z1-z0)/nz;
+    for(let j=0;j<nz;j++){for(let e=0;e<nx;e++){const edge=Math.min(e,j,nx-1-e,nz-1-j),t=edge===1?0.35:(e+j)&1?1:0.78,a=x0+e*dx,w=z0+j*dz;B.m(MAT.PAINT,edge===1?(q.band||[0.62,0.44,0.14]):c.map(v=>v*t),0,0.6);k.quad([a,h,w+dz],[a+dx,h,w+dz],[a+dx,h,w],[a,h,w])}if(j%8===7)yield}
+    for(const [a,e,g,f] of [[x0,z0,x1,z0],[x1,z1,x0,z1],[x0,z1,x0,z0],[x1,z0,x1,z1]]){B.m(MAT.PAINT,c.map(v=>v*0.8),0,0.5);k.quad([a,h,e],[g,h,f],[g,y,f],[a,y,e])}
+    B.m(MAT.MARBLE,q.rim||[0.60,0.54,0.44],0,0.68);const m=0.34,t=0.035;B.box(x0-m,y,z0-m,x1+m,y+t,z0).box(x0-m,y,z1,x1+m,y+t,z1+m).box(x0-m,y,z0,x0,y+t,z1).box(x1,y,z0,x1+m,y+t,z1);
+    for(const s of q.stairs||[]){const [sx,sz,sw]=s;B.box(sx-sw/2,h,sz-0.2,sx+sw/2,h+POOL/2,sz+0.2)}yield}
+  // the sides of a hole one goes down by
+  for(const q of def.holes||[]){const i=roomOfPoint((q.x0+q.x1)/2,(q.z0+q.z1)/2);B.room=b.roomId(i);B.m(MAT.STONE,[0.17,0.155,0.13],0,0.4);const h=-0.36;
+    for(const [a,e,g,f] of [[q.x0,q.z0,q.x1,q.z0],[q.x1,q.z1,q.x0,q.z1],[q.x0,q.z1,q.x0,q.z0],[q.x1,q.z0,q.x1,q.z1]]){if(e===f&&e===q.z1)continue;k.quad([a,h,e],[g,h,f],[g,0,f],[a,0,e])}}
   // raised floors: a chancel, a dais
   for(const q of def.platforms||[]){if(q.bare)continue;const i=roomOfPoint(q.x,q.z);B.room=b.roomId(i);k.push({x:q.x,z:q.z,yaw:q.yaw||0});for(let y=0,n=Math.round(q.y/0.16)||1,j=0;j<n;j++){y=q.y*j/n;const e=(n-1-j)*0.32;B.m(q.id??MAT.MARBLE,q.color||[0.62,0.58,0.50],0,0.66);B.box(-q.w/2-e,y,-q.d/2-e,q.w/2+e,q.y*(j+1)/n,q.d/2+e)}k.pop();yield}
   // the flights inside
@@ -272,6 +290,8 @@ export function*civicInterior(k,b){
     k.push({x:it.x,y:it.y,z:it.z,yaw:it.yaw});yield*drawItem(def,B,it);k.pop();yield}
   k.pop();
 }
+// where the openings of a room's four walls are: [side,from,to,head]
+const holes_faces=(def,r)=>[['n','x',r.z0,r.x0,r.x1],['s','x',r.z1,r.x0,r.x1],['w','z',r.x0,r.z0,r.z1],['e','z',r.x1,r.z0,r.z1]].flatMap(([side,axis,at,a,c])=>holes(def,axis,at,a,c,0).map(h=>[side,h[0],h[1],h[3]]));
 // the openings in a room's own wall face that are on its level
 const holes_=(def,axis,at,a,c,y0,y1)=>holes(def,axis,at,a,c,0).filter(h=>h[3]>y0+0.05&&h[2]<y1-0.05);
 
