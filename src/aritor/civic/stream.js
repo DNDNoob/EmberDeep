@@ -31,7 +31,8 @@ export function createCivic({P,materials}){
       return i<0?null:[wx,near.F+y,wz,near.roomId(i)*16+Math.min(7.9,k*2)+(fire?8:0)]}).filter(Boolean)
       .sort((a,c)=>Math.hypot(a[0]-eye.x,a[1]-eye.y,a[2]-eye.z)-Math.hypot(c[0]-eye.x,c[1]-eye.y,c[2]-eye.z));
     if(at){for(const l of lamps)if(n<12)L[n++].set(...l);while(n<12)L[n++].set(0,-999,0,0);
-      const [cx,cz]=near.world(0,0);U.uRoomAt.value.set(cx,near.F,cz,near.base);U.uRoomBox.value.set(Math.cos(near.yaw),Math.sin(near.yaw),near.w/2-3,near.d/2-3)}
+      const [cx,cz]=near.world(0,0);const [ex,ez]=near.local(eye.x,eye.z),yard=near.def.yard&&!near.def.rooms.some(r=>ex>r.x0-0.5&&ex<r.x1+0.5&&ez>r.z0-0.5&&ez<r.z1+0.5);
+      U.uRoomAt.value.set(cx,near.F,cz,yard?0:near.base);U.uRoomBox.value.set(Math.cos(near.yaw),Math.sin(near.yaw),near.w/2-3,near.d/2-3)}
     else for(const v of L){if(v.y<-900&&n<lamps.length)v.set(...lamps[n++])}
   };
   // the leaves of a landmark's own great doors: always there, shut from afar, swung in for whoever comes near once the rooms behind are made
