@@ -135,7 +135,7 @@ function plantTall(P,R,{kinds,clear,disc,lie,over,cell,pal,heightAt}){
     const [cr,h]=TALL[name],crown=cr*s,trunk=(name==='oak'?0.8:name==='trestocur'?1.4:0.45)*s;
     // the trunk stands clear; the crown may lean over a roof but not through a house
     if(!clear(x,z,trunk+0.4,Math.max(1.5,crown*0.55),o.skip))return false;
-    const g=lie(x,z,trunk+0.2);if(!g||inCourt(x,z))return false;
+    const g=lie(x,z,trunk+0.2);if(!g||g[1]-g[0]>2||inCourt(x,z))return false;   // (nor on the brink of a terrace, half buried)
     if(over(x,z,crown+4)<g[0]+h*s)return false;
     add.push(x,g[0]-0.05,z,s,kinds.indexOf(name),R());disc(x,z,o.space??crown*0.55,'tall');P.solids.push({x,z,r:trunk*0.6,top:g[0]+h*s*0.5});return true};
   const age=()=>R()<0.2?ra(0.55,0.75):R()<0.85?ra(0.8,1.1):ra(1.15,1.4);

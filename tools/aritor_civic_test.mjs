@@ -1,25 +1,37 @@
 // The civic buildings: every descriptor checked, then each one walked into from its street, through all its rooms and out again by the
 // walker's own rule; spots and seats free; the jail's doors; the meshes within their triangles and their build within its slices.
-//   node tools/aritor_civic_test.mjs        (and a made-up two-story house, for the upstairs)
+// The temples have all their windows; the council's floor is reached on foot from the palace forecourt, and nothing else behind the front is.
+//   node tools/aritor_civic_test.mjs        (and a made-up two-story house, for the upstairs)      ONLY=id,id  the walk and meshes of a few
 import assert from 'node:assert/strict';
 import {buildPlan,planQueries,toWorld} from '../src/aritor/plan.js';
 import {createWalk,RADIUS} from '../src/aritor/walk.js';
-import {CIVIC_DEFS} from '../src/aritor/civic/index.js';
+import {CIVIC_DEFS,HALL_DEFS} from '../src/aritor/civic/index.js';
 import {CIVIC} from '../src/aritor/civic-sites.js';
 import {layoutCivic,ITEMS,levelAt,doorRect,RISE} from '../src/aritor/civic/layout.js';
 import {Kit} from '../src/assets/aritor-kit.js';
 import {civicExterior,civicInterior,DRAW} from '../src/assets/aritor-civic.js';
 import {SEED} from '../src/aritor/config.js';
+import {PANES} from '../src/aritor/sacred.js';
 
-for(const d of Object.values(CIVIC_DEFS)){
-  const site=CIVIC.find(s=>s.id===d.id);assert.ok(site,d.id+': no such site');
-  assert.ok(d.size[0]<=site.w*0.85+0.5&&d.size[1]<=site.d*0.85+0.5,d.id+': larger than its site can shrink to');
+for(const d of [...Object.values(CIVIC_DEFS),...Object.values(HALL_DEFS)]){
+  const site=CIVIC.find(s=>s.id===d.id);assert.equal(!site,!!d.at,d.id+': no such site');
+  if(site)assert.ok(d.size[0]<=site.w*0.85+0.5&&d.size[1]<=site.d*0.85+0.5,d.id+': larger than its site can shrink to');
   assert.ok(d.rooms.length<=10&&(d.yard||d.rooms.length>=4),d.id+': 4 to 10 rooms (yard:true may have fewer)');
   const inB=r=>d.blocks.some(B=>r.x0>=B.x0&&r.x1<=B.x1&&r.z0>=B.z0&&r.z1<=B.z1);
   for(const r of d.rooms)assert.ok(inB(r),`${d.id}: ${r.id} is outside every block`);
   for(const it of d.items){assert.ok(d.furniture?.[it.k]||ITEMS[it.k]&&DRAW[it.k],`${d.id}: item ${it.k}`)}
   for(const B of d.blocks)for(const x of [B.x0,B.x1])assert.ok(Math.abs(x)<=d.size[0]/2,d.id+': a block past its size');
 }
+// every temple has a window for each of the seven and Eloyan's round one, a painted sky, an altar, and priests
+const KINGS=['gado','tega','kalon','ari','vando','tomah','fraya','eloyan'],houses=Object.values(CIVIC_DEFS).filter(d=>d.id.startsWith('temple-'));assert.equal(houses.length,4);
+for(const d of houses){
+  const has=[...d.windows,...d.skylights||[]].map(w=>w.pane);for(const g of KINGS)assert.ok(has.includes(g),`${d.id}: no window of ${g}`);
+  assert.ok(d.rooms.some(r=>r.vault||r.paint)&&d.items.some(i=>i.k==='highaltar')&&d.spots.filter(q=>q.who==='priest').length>=3&&d.rooms.length>=4,d.id+': not a temple yet');
+  for(const w of d.windows)if(w.pane){assert.ok(w.pane in PANES,d.id+': pane '+w.pane);if(KINGS.slice(0,7).includes(w.pane))assert.ok(Math.abs((w.head-w.sill)/w.w-3)<0.05,`${d.id}: ${w.pane} is stretched`)}
+}
+assert.equal(new Set(houses.map(d=>d.size.join())).size,4,'the temples differ');
+// the council: nine seats in a half circle, three of each house, round one speaker
+{const d=HALL_DEFS.council,sit=d.spots.filter(q=>q.act==='sit'&&q.y===0.3);assert.equal(sit.length,9);for(const w of ['priest','scholar','sercie'])assert.equal(sit.filter(q=>q.who===w).length,3,w)}
 const P=planQueries(await buildPlan(SEED)),walk=createWalk(P);
 // the sites marked built are the ones with a building, and only those show on the map
 assert.deepEqual(CIVIC.filter(s=>s.built).map(s=>s.id).sort(),Object.keys(CIVIC_DEFS).sort(),'civic-sites.js: built');
@@ -34,7 +46,7 @@ const LOFT={id:CIVIC.filter(s=>!CIVIC_DEFS[s.id]).at(-1)?.id||CIVIC.at(-1).id,si
   furniture:{post:{size:[0.4,0.4,1],draw:(B,it,H)=>B.wood(H.colors.OAK).at(0,0,0,0.3,1,0.3)}},
   spots:[{act:'stand',x:2,z:0,yaw:0,who:'keeper'},{act:'stand',x:-2,z:-2,yaw:0,who:'keeper',lv:3.5}],lamps:[[0,3,0,1],[0,6,0,1]]};
 layoutCivic(P,{...CIVIC_DEFS,[LOFT.id]:LOFT});
-for(const id in CIVIC_DEFS)assert.ok(P.civic.some(b=>b.id===CIVIC_DEFS[id].id),id+': not in the plan');
+for(const d of [...Object.values(CIVIC_DEFS),...Object.values(HALL_DEFS)])assert.ok(P.civic.some(b=>b.id===d.id),d.id+': not in the plan');
 
 // the walk, on a 0.2 m grid of the building's own frame: every step is taken by walk.collide's rule, so whatever is reached can be left again
 function reach(b,from,fy){
@@ -46,7 +58,7 @@ function reach(b,from,fy){
     for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const u=i+di,v=j+dj;if(u<0||v<0||u>=W||v>=D)continue;const [x,z]=at(u,v);if(walk.allowed(x,z,ax,az,y))add(u,v,walk.ground(x,z,walk.ground(ax,az,y)))}}
   return (x,z,r=0.3,h)=>{for(let i=Math.floor((x-r-x0)/S);i<=(x+r-x0)/S;i++)for(let j=Math.floor((z-r-z0)/S);j<=(z+r-z0)/S;j++)if(Math.hypot(x0+i*S-x,z0+j*S-z)<=r&&seen.get(j*W+i)?.some(y=>h===undefined||Math.abs(y-h)<0.6))return true;return false};
 }
-for(const b of P.civic){
+for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includes(b.id))continue;
   const d=b.def,bad=[];
   // the street before it
   let start=null;for(const dz of [-1.5,-1,-2.5,-0.3])for(const dx of [0,-4,4,-8,8]){if(!start){const [x,z]=b.world(dx,-b.d/2+dz);if(!walk.blocked(x,z)&&walk.inside(x,z))start=[dx,-b.d/2+dz]}}
@@ -78,6 +90,16 @@ for(const b of P.civic){
   }
   console.log(`ok  ${d.id}: ${d.rooms.length} rooms, ${b.spots.length} spots, ${b.seats.length} free seats, ${b.solids.length} solids; ${size.join(', ')}`);
 }
+// from the palace forecourt, up the great stair and over the terrace, to the council's floor and back; the rest of the palace stays shut
+{const p=P.place('palace'),S=0.25,X=70,Z0=-128,W=2*X/S+1,D=(150-Z0)/S|0,world=(i,j)=>toWorld(p,i*S-X,Z0+j*S);
+  const flood=(lx,lz)=>{const Y=new Float32Array(W*D).fill(NaN),i=Math.round((lx+X)/S),j=Math.round((lz-Z0)/S),Q=[[i,j]];Y[j*W+i]=walk.ground(...world(i,j),1e3);
+    while(Q.length){const [i,j]=Q.pop(),y=Y[j*W+i],[ax,az]=world(i,j);for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const u=i+di,v=j+dj,q=v*W+u;if(u<0||v<0||u>=W||v>=D||!Number.isNaN(Y[q]))continue;const [x,z]=world(u,v);if(walk.allowed(x,z,ax,az,y)){Y[q]=walk.ground(x,z,y);Q.push([u,v])}}}
+    return (lx,lz,r=0.5)=>{for(let j=Math.ceil((lz-r-Z0)/S);j<=(lz+r-Z0)/S;j++)for(let i=Math.ceil((lx-r+X)/S);i<=(lx+r+X)/S;i++){const y=Y[j*W+i];if(!Number.isNaN(y))return y-p.y}return null}};
+  const up=flood(12,-122),down=flood(0,10);
+  for(const [n,x,z,h] of [['stair',12,-98],['terrace',12,-72,6],['hall',0,-30,6.66],['crossing',12,-15.7,6.66],['passage',0,-8,6.66],['speaker',0,10,6.66],['dais',0,20,6.96]]){const y=up(x,z);assert.ok(y!==null&&(h===undefined||Math.abs(y-h)<0.05),`${n}: ${y}`);assert.ok(down(x,z)!==null,n+': no way back')}
+  assert.ok(down(12,-122)!==null,'no way out of the palace');
+  for(const [x,z] of [[25,-20],[-25,-20],[25,20],[-25,20],[0,40],[40,0],[-40,0],[0,100],[60,60]])assert.equal(up(x,z,2),null,`the palace is open at ${x},${z}`);
+  console.log('ok  palace: forecourt, stair, terrace, hall, council floor and back; the rest shut')}
 // the jail
 const J=P.jail;assert.ok(J&&J.cells.length>=4&&J.cells[0].empty&&J.cells[0].door.open,'the first cell is the empty, open one');
 for(const [i,c] of J.cells.entries()){

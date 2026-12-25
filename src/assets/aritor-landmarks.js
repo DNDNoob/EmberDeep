@@ -6,6 +6,7 @@ import {Kit} from './aritor-kit.js';
 import {TAU} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
 import {palace,palaceSteps} from './aritor-palace.js';
+import {sercie} from './aritor-sercie.js';
 import {COL,marble,stone,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,balustrade,crenels,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree} from './aritor-masonry.js';
 export {palace};
 
@@ -441,4 +442,5 @@ const entry=f=>({build:f,steps:f.steps,lods:3});
 export const LANDMARKS={
   palace:{build:palace,steps:palaceSteps,lods:3},barbitseum:entry(barbitseum),library:entry(library),college:entry(college),quad:entry(quad),
   tega:entry(tega),school:entry(school),oboras:entry(oboras),belltower:entry(belltower),gate:entry(gate),walltower:entry(walltower),wall:entry(wall),
+  sercie:entry(sercie),
 };

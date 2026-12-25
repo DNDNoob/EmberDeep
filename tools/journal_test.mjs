@@ -240,7 +240,7 @@ const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted
 ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
 
 const {CIVIC}=await load('src/aritor/civic-sites.js'),civicNames=CIVIC.filter(c=>c.built).map(c=>c.name);
-for(const o of Facts.others(P).filter(o=>o.p.id==='civic')){const p=P.places.find(p=>p.id==='civic'&&p.name===o.name);ok(p&&o.w===p.w&&o.d===p.d&&o.p.yaw===p.yaw&&!o.round,'map: a civic building on its own ground: '+o.name)}
+for(const o of Facts.others(P).filter(o=>o.p.id==='civic')){const p=P.places.find(p=>p.id==='civic'&&p.name===o.name&&p.x===o.p.x&&p.z===o.p.z);ok(p&&o.w===p.w&&o.d===p.d&&o.p.yaw===p.yaw&&!o.round,'map: a civic building on its own ground: '+o.name)}
 ok(civicNames.every(n=>MAPS[0].labels(P,model).some(l=>l.text===n)),'map: every civic building is named');
 
 // buildings the city adds later show by themselves; what must never be on the map never is

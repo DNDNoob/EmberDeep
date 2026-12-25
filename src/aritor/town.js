@@ -291,7 +291,7 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
 
   /* notice boards */
   const boards=P.boards=[];
-  const board=(at,face,reach=24)=>{if(boards.length>=13)return;const p=stand('board',at,face,1.3,{},[[-0.93,0.05,.13],[0,0.05,.3],[0.93,0.05,.13]],{reach});if(p)boards.push({id:'board'+boards.length,x:p.x,y:p.y+1.45,z:p.z,yaw:p.yaw,w:1.7,h:1.2})};
+  const board=(at,face,reach=24)=>{if(boards.length>=13)return;const p=stand('board',at,face,1.3,{},[[-0.93,0.05,.13],[-0.47,0.05,.25],[0,0.05,.3],[0.47,0.05,.25],[0.93,0.05,.13]],{reach});if(p)boards.push({id:'board'+boards.length,x:p.x,y:p.y+1.45,z:p.z,yaw:p.yaw,w:1.7,h:1.2})};
   if(gate){board(toW(gate,-12,gate.d/2+7),toW(gate,-12,gate.d/2+30),40)}
   for(const t of ['food','fish','veg','cloth','books','arms']){const m=P.markets.find(m=>m.trade===t);if(m)board(toW(m,-m.w/2+2,m.d*0.12),[m.x,m.z],18)}
   for(const g of P.places.filter(p=>p.id==='townmark'&&p.mark==='guardhouse').slice(0,4))board(toW(g,-g.w/2-2.2,-g.d/2+0.5),toW(g,-g.w/2-2.2,-g.d/2-10));

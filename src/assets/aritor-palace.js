@@ -85,7 +85,9 @@ function* approach(k,L,drop){
 // the main hall: four 6 m stories, the colonnade whose roof is the balcony of the fourth, and the attic
 function* mainHall(k,L){
   const x=62,z0=-40,z1=60,top=P+24;
-  marble(k,COL.marble);shell(k,-x,z0,x,z1,P,top,{fh:6,bay:5.6,kind:3});
+  marble(k,COL.marble);shell(k,-x,z0,x,z1,P,top,{fh:6,bay:5.6,kind:3,faces:L?'nswe':'swe'});
+  // the front wall, open behind the great doors
+  if(!L){for(const [a,b] of [[x,3.3],[-3.3,-x]]){k.win({bay:5.6,floor:6,wall:24,kind:3});k.wall(a,z0,b,z0,P,top)}k.win(null);k.wall(3.3,z0,-3.3,z0,P+8.36,top)}
   entablature(k,-x,z0,x,z1,top,2.4,L,{out:1.3,top:false});marble(k,COL.shade);deck(k,-x,z0,x,z1,top+2.4);
   balustrade(k,rectPath(-x+0.4,z0+0.4,x-0.4,z1-0.4),top+2.4,L,{closed:true,h:1.2,every:12});
   marble(k);molding(k,rectPath(-x,z0,x,z1),P+6,0.5,0.35,L);
@@ -108,22 +110,26 @@ function* figure(k,form,x,y,z,yaw,s,{sink=0,white=false}={}){
   if(white&&!FIG.has(form+'w')){const g=FIG.get(form).clone(),m=g.attributes.mt,c=g.attributes.color;for(let i=0;i<m.count;i++)if(m.getX(i)===13||m.getX(i)===1){m.setX(i,2);c.setXYZ(i,...COL.white)}FIG.set(form+'w',g)}
   k.add(FIG.get(white?form+'w':form),{x,y:y-sink*s,z,yaw,scale:s});yield;
 }
-// what an arch opens into, by a gate of bronze: two tall leaves in panels with bosses, and a sun with its rays in the round over them
+// what an arch opens into, by a gate of bronze: two tall leaves in panels with bosses, and a sun with its rays in the round over them.
+// Near by, only the sun is part of the palace: the leaves hang on their own, and swing (palaceLeaf; aritor/civic/stream.js)
 function* bronzeDoors(k,w,h,z,L){
-  const R=w/2,sp=h-R;bronze(k,0.8);k.quad([R,P,z],[-R,P,z],[-R,P+sp,z],[R,P+sp,z]);bronze(k,0.62);archPanel(k,0,P,z+0.02,w,h,L?6:16);
-  if(L)return;
-  for(const s of [-1,1]){bronze(k);const x0=s<0?-R+0.12:0.06,x1=s<0?-0.06:R-0.12,rows=5,ph=(sp-0.3)/rows;
-    for(const [a,b] of [[x0,x0+0.26],[x1-0.26,x1]])k.box(a,P+0.1,z-0.14,b,P+sp-0.1,z,{faces:'nwe'});
-    for(let i=0;i<=rows;i++)k.box(x0,P+0.1+i*ph-0.02,z-0.16,x1,P+0.1+i*ph+0.24,z,{faces:'ntb'});
-    for(let i=0;i<rows;i++){const y=P+0.24+(i+0.5)*ph,cx=(x0+x1)/2,q=ph*0.27;k.box(cx-(x1-x0)*0.29,y-ph*0.31,z-0.09,cx+(x1-x0)*0.29,y+ph*0.31,z,{faces:'nwetb'});
-      gold(k);k.sphere(cx,y,z-0.1,q,q,0.13,{seg:10,rings:5});bronze(k)}
-    // ring handles, and studs up the stiles
-    gold(k);const p=[];for(let i=0;i<=10;i++){const a=TAU*i/10;p.push([s*0.62+Math.cos(a)*0.24,P+2.3+Math.sin(a)*0.28,z-0.27])}k.tube(p,0.045,{seg:4,caps:false});k.sphere(s*0.62,P+2.6,z-0.2,0.13,0.13,0.13,{seg:6,rings:4});
-    for(let i=0;i<16;i++)for(const xx of [x0+0.13,x1-0.13])k.sphere(xx,P+0.5+i*(sp-0.8)/15,z-0.15,0.06,0.06,0.05,{seg:5,rings:3})}
-  yield;
+  const R=w/2,sp=h-R;
+  if(L){bronze(k,0.8);k.quad([R,P,z],[-R,P,z],[-R,P+sp,z],[R,P+sp,z]);bronze(k,0.62);archPanel(k,0,P,z+0.02,w,h,6);return}
+  bronze(k,0.62);archPanel(k,0,P+sp,z+0.02,w,R,16);
   gold(k);k.sphere(0,P+sp+0.55,z-0.05,0.85,0.85,0.22,{seg:14,rings:7});
   for(let i=0;i<=12;i++){const a=Math.PI*(i/12),r1=(R-0.25)*(i%2?0.86:1),c=Math.cos(a),q=Math.sin(a);k.tri([c*1.05+q*0.11,P+sp+0.55+q*1.05-c*0.11,z-0.12],[c*1.05-q*0.11,P+sp+0.55+q*1.05+c*0.11,z-0.12],[c*r1,P+sp+q*r1,z-0.06])}
-  bronze(k);k.box(-R,P+sp-0.12,z-0.26,R,P+sp+0.2,z);
+  bronze(k);k.box(-R,P+sp-0.12,z-0.26,R,P+sp+0.2,z+0.2);yield;
+}
+// one leaf of the great doors, s the side it hangs on (1 at +x): its hinge at the origin, y 0 the floor, shut in the plane z 0
+export function palaceLeaf(k,s,{half:R=3.3,h=11}={}){
+  const sp=h-R-0.12,x0=s<0?-R+0.12:0.06,x1=s<0?-0.06:R-0.12,rows=5,ph=(sp-0.3)/rows;k.push({x:-s*R});
+  bronze(k,0.8);k.box(s<0?-R:0.01,0.02,0,s<0?-0.01:R,sp,0.12);bronze(k);
+  for(const f of [-1,1]){const at=(a,b,c,d,e)=>k.box(a,b,f<0?-e:0.12,c,d,f<0?0:0.12+e);
+    for(const [a,b] of [[x0,x0+0.26],[x1-0.26,x1]])at(a,0.1,b,sp-0.1,0.14);for(let i=0;i<=rows;i++)at(x0,0.1+i*ph-0.02,x1,Math.min(sp-0.02,0.1+i*ph+0.24),0.16);
+    for(let i=0;i<rows;i++){const y=0.24+(i+0.5)*ph,cx=(x0+x1)/2,q=ph*0.27,z=f<0?-0.1:0.22;bronze(k);at(cx-(x1-x0)*0.29,y-ph*0.31,cx+(x1-x0)*0.29,y+ph*0.31,0.09);gold(k);k.sphere(cx,y,z,q,q,0.13,{seg:10,rings:5});bronze(k)}
+    gold(k);const zz=f<0?-0.27:0.39,p=[];for(let i=0;i<=10;i++){const a=TAU*i/10;p.push([s*0.62+Math.cos(a)*0.24,2.3+Math.sin(a)*0.28,zz])}k.tube(p,0.045,{seg:4,caps:false});k.sphere(s*0.62,2.6,f<0?-0.2:0.32,0.13,0.13,0.13,{seg:6,rings:4});
+    for(let i=0;i<16;i++)for(const xx of [x0+0.13,x1-0.13])k.sphere(xx,0.5+i*(sp-0.8)/15,f<0?-0.15:0.27,0.06,0.06,0.05,{seg:5,rings:3});bronze(k)}
+  k.pop();return k;
 }
 // where a statue stands: a house front of its own against the wall, columns, a gable, the hollow behind
 function* aedicule(k,x,z,form,L){
