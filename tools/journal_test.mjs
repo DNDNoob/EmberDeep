@@ -261,6 +261,12 @@ const th=html('trade',d);
 ok(th.includes('Short sword')&&th.includes('by the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
 ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
 ok(trade().visible(J.journalData(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
+ok(!th.includes('Where goods come from'),'trade: no places until a shipments board is read');
+d=J.journalData(get({aritorTrade:{v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}}}));
+const places=html('trade',d);
+ok(trade().visible(d)&&d.trade.regions.length===1,'trade: a place read about shows the tab');
+ok(places.includes('Where goods come from')&&places.includes('Attaria')&&places.includes('Wide grain fields')&&places.includes('wheat')&&places.includes('Very little is coming')&&places.includes('3rd')&&!places.includes('<of>'),'trade: the place, its land, what it sends and how it stood: '+places);
+ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: only what was read is named');
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}

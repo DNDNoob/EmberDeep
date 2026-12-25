@@ -8,6 +8,7 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-25',title:'And who might you be?',body:'The great city on the lake now asks who you are the first time you step through. Say where you come from and what you hope for, shape your own face and clothes, or let it choose for you and go straight in.'},
+  {date:'2026-12-25',title:'Where it all comes from',body:'The markets of the great city on the lake now depend on places near and far, and trouble out there can be felt on the stalls. Look for the new board in the market squares, and listen to what people are saying.'},
   {date:'2026-12-24',title:'A map for the city on the lake',body:'If you have been to the great city on the lake, your journal now has a map of it. While you are there, press M to open it.'},
   {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},
   {date:'2026-12-24',title:'Have a real chat',body:'The people you meet in the maze, the desert market and the city on the lake now chat back properly and remember what you tell them, and with your microphone on they hear you when you stand close. It is at its best with “Run AI on this computer” on in Settings.'},
