@@ -103,6 +103,7 @@ export const ACTIONS={
   talkDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['talk']),
   talkPick:row(K('Enter','KeyE','Space'),[PAD.A,PAD.X],null,['Enter','A','Pick'],['talk']),
   talkChoose:row(digits(9),[],null,['1-9','',''],['talk']),
+  talkType:row(K('KeyT'),[],null,['T','',''],['talk']),   // into the "Say something..." box
 
   // ---- pause, lobby and room overlays, death --------------------------------------------------
   pauseResume:row(K('Enter','KeyP'),[PAD.A,PAD.START],null,['Enter','Menu','Resume'],['pause']),

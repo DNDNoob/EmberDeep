@@ -30,11 +30,37 @@ qs['forges']=[{'task':'premise','prompt':'a haunted   oasis','crawler':'Andy, a 
  {'task':'narrate','premise':'The Weeping Oasis.','event':'the crawler just lost in the pit','script':'The pit throws you  out.','direct':'Beat it in the pit.','player':'Andy, 3 of 25 HP','recent':'nothing yet'}]
 for q in qs['forges']:b.forge(q)
 b.forge(qs['forge']);b.npc_line(qs['npc']);b.system_answer(qs['system']);b.system_answer({'question':'?','facts':[]});b.make_riddle(qs['riddle']);b.judge_riddle(qs['judge']);b.pick(qs['pick'])
+texts=[]
+b.chat_text=lambda messages,temperature=0.7,top_p=0.9,presence=0.3,predict=90,ctx=2048:(texts.append([messages,temperature,top_p,presence,predict]),None)[1]
+plain={'name':'Gorrum','short':'Gorrum','role':'a smith','place':'the lower hall','story':'Came up  from the deep forges.','manner':'blunt and warm','opinions':'Hates rust.','knows':'Ilse draws maps.',
+  'secret':'','keeps':True,'mood':'friendly','scene':'It is quiet.','remembered':['Andy has a sister named Mia.'],'nature':'You love to talk.','heard':['Pat told you: rain.','two','three','four'],
+  'player':{'name':'Andy "the\nbrave":','what':'a level 3 Elf Bard'},'history':[{'who':'npc','text':'Hello there.'},{'who':'crawler','text':'Hi "you"'},{'who':'crawler','text':'Me again'},{'who':'npc','text':'Again.'},{'who':'crawler','text':'unanswered'}],
+  'words':'  What do you "eat"?\n','facts':['I like onion soup.','Too much salt.'],'askBack':True,'again':False}
+qs['talks']=[plain,dict(plain,again=True,secret='I cannot read.',keeps=False,language='Dervish',overheard={'name':'Brakk','text':'I eat "rocks".'}),
+  {'name':'Ossi','words':'hello'},
+  dict(plain,words='do you remember my sister?',remembered=['Andy said: my sister Mia is a baker','Andy said: I love boats','Andy\'s sister sings','It has been 3 days since you two last talked.'],
+    facts=['A bracket ) alone','(a pair)'],overheard={'name':'Brakk','text':'Oh :('}),
+  dict(plain,story='s '*600,knows='k '*600,manner='m '*200,history=[{'who':'npc' if i%2 else 'crawler','text':(str(i)+' word ')*40} for i in range(12)]+[{'who':'npc','text':'end'}])]
+qs['notes']=[{'name':'Gorrum','short':'Gorrum','player':{'name':'Andy'},'words':'I have a sister named Mia who bakes','line':'Bread! I like your sister already.'},{'name':'Ossi','words':'hi'}]
+for q in qs['talks']:b.talk(q)
 js=subprocess.run(['node','-e','''
 import("./src/ai/brain-prompts.js").then(m=>{const q=JSON.parse(process.argv[1]);
 const out=[...q.langs.map(x=>m.npcAsk(x)),...q.gossips.map(x=>m.npcAsk(x)),...q.forges.map(x=>m.forgeAsk(x)),m.forgeAsk(q.forge),m.npcAsk(q.npc),m.systemAsk(q.system),m.systemAsk({question:'?',facts:[]}),m.riddleAsk(q.riddle),m.judgeAsk(q.judge),m.pickAsk(q.pick)].map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens]);
-console.log(JSON.stringify(out))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
+console.log(JSON.stringify({out,talks:q.talks.map(x=>m.talkAsk(x)).map(a=>[a.messages,a.temperature,a.topP,a.presence,a.maxTokens]),
+  notes:q.notes.map(x=>m.notesAsk(x)).map(a=>[a.prompt,a.schema,a.temperature,a.maxTokens])}))})''',json.dumps(qs)],capture_output=True,text=True,check=True).stdout
 js=json.loads(js);bad=False
+for i,(mine,theirs) in enumerate(zip(texts,js['talks'])):
+    ok=mine==theirs;print(f'talk {i}','same' if ok else 'DIFFERENT');bad=bad or not ok
+    if not ok:print(json.dumps(mine,indent=1),json.dumps(theirs,indent=1))
+bad=bad or len(texts)!=len(qs['talks'])
+first=len(seen)
+for q in qs['notes']:b.notes(q)
+for i,(mine,theirs) in enumerate(zip(seen[first:],js['notes'])):
+    ok=list(mine)==theirs;print(f'notes {i}','same' if ok else 'DIFFERENT');bad=bad or not ok
+    if not ok:print(mine,theirs)
+bad=bad or len(seen)-first!=len(qs['notes'])
+del seen[first:]
+js=js['out']
 for name,(p,schema,t,n),(jp,js_schema,jt,jn) in zip(['npc in Dervish','npc in Beast, not understood','npc in Spanish','npc in Dead','npc in Plant','npc gossip to pass','npc gossip with nothing new','npc with heard gossip','forge premise','forge episode','forge character','forge item','forge mob','forge place','forge quest','forge revise','forge script','forge narrate','forge upgrade','npc','system','system with no facts','riddle','judge','pick'],seen,js):
     ok=p==jp and schema==js_schema and t==jt and n==jn
     print(name,'same' if ok else 'DIFFERENT');bad=bad or not ok

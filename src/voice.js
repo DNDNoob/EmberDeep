@@ -15,12 +15,19 @@ export function createVoice(getAC){
   const rms = (an, buf) => { an.getFloatTimeDomainData(buf); let s = 0; for(let i = 0; i < buf.length; i++) s += buf[i] * buf[i]; return Math.sqrt(s / buf.length); };
 
   // ask for the microphone; resolves true when it is ready
-  V.enable = async mode => {
+  let asking = null, turn = 0;   // one question to the browser at a time; disable() makes a late answer worthless
+  V.enable = mode => {
     V.mode = mode;
-    if(V.stream) return true;
+    if(V.stream) return Promise.resolve(true);
+    return asking ??= open(turn);
+  };
+  async function open(mine){
+    let stream;
     try{
-      V.stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}, video: false});
-    }catch(e){ V.mode = 'off'; return false; }
+      stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}, video: false});
+    }catch(e){ if(mine === turn){ asking = null; V.mode = 'off'; } return false; }
+    if(mine !== turn){ for(const t of stream.getTracks()) t.stop(); return false; }
+    asking = null; V.stream = stream;
     const a = ac();
     V.send = V.stream;
     if(a){
@@ -31,9 +38,9 @@ export function createVoice(getAC){
     }
     V.transmit(false);
     return true;
-  };
+  }
   V.disable = () => {
-    V.mode = 'off';
+    V.mode = 'off'; turn++; asking = null;
     if(rec && rec.state !== 'inactive') try{ rec.stop(); }catch(e){}
     rec = null;
     if(V.stream) for(const t of V.stream.getTracks()) t.stop();
