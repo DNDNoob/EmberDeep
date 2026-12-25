@@ -8,7 +8,7 @@ import {whereWords} from './titles.js';
 
 export const HINT='A practiced merchant would see more here.';
 // the foot of the news board once it gives chances
-export const CHANCE_NOTE='In brackets: how likely it is.',MORE_NOTE='A master would see more.';
+export const CHANCE_NOTE='In brackets: how likely it is.',MORE_NOTE='A guild master would see more.';
 export const short=id=>GOODS[id].name.split(', ')[0];
 const cap=s=>s[0].toUpperCase()+s.slice(1);
 const DEAR=1.15,CHEAP=0.87;

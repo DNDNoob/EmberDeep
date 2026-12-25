@@ -183,7 +183,7 @@ the test reaches rank 1 after 2 good sales, 2 after about 10, 3 after about 35, 
 | 5 Guild master | where that good sells best today | how far to trust each source | |
 
 The news board ends with "A practiced merchant would see more here." below rank 3; from rank 3 with "In brackets: how likely it is.", and
-"A master would see more." after it below rank 5. The journal says the first of the two once, over a paper that has chances. A view that may
+"A guild master would see more." after it below rank 5. The journal says the first of the two once, over a paper that has chances. A view that may
 not show a thing does not hold it.
 
 A fall that comes of an event already going on or ending, in a good now above its usual price, is worded as the price easing back ("Leather
