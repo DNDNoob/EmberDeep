@@ -158,7 +158,7 @@ export function createTrees({P,materials,quality='high'}){
   for(const k of TREE_KINDS)for(let v=0;v<VAR[k];v++){
     setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
     nearB.push(batch(g0,mat,700,group));shadowB.push(v?shadowB.at(-1):batch(g1,depth,1800,shadowGroup));
-    if(!v&&k==='bush')shadowB.at(-1).m.layers.set(3);
+    if(!v&&(k==='bush'||k==='olive'))shadowB.at(-1).m.layers.set(3);
     midB.push(v?midB.at(-1):batch(g1,mat,3500,group));   // past the near ring one shape a kind: turn, size and tint tell them apart
   }
   // the tall ones keep their shape to the far side of the city: a mesh of their own for each kind, all of them in one draw

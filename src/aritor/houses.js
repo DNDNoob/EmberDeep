@@ -318,8 +318,8 @@ function* emitLot(k,P,i,detail,store,home){
         if(q>0)for(let b=0;b<=nb;b++){const t=clamp(b*bw,0.3,w-0.3),g=gb(t);k.mat(MAT.MARBLE,{color:PALETTE.marble[b&1?0:2],seed});bk(t-0.26,g-0.4,0,t+0.26,H-0.3,0.09,'wes');bk(t-0.34,g-0.4,0,t+0.34,g+0.75,0.16);bk(t-0.34,H-0.75,0,t+0.34,H-0.3,0.17)}
         if(detail>0&&nd>1&&Q()<0.5){const t=(1+(Q()*(nd-1)|0))*bd,y1=H-1.0,y0=Math.max(GT+0.2,y1-4.2);paint(IRON);sb(q,t-0.5,y1,0.1,t+0.5,y1+0.06,0.3);cloth(DL.cloth[Q()*2|0],0.08);k.sheet([0,0.5,1].map(v=>[-0.42,0,0.42].map(e=>[q*(hw+0.26),y1-(y1-y0)*v-(v===1&&!e?0.35:0),-hd+t+e])),{wind:(u,v)=>v*0.1})}}}
     // iron ties through the floors, a drainpipe, and vines where nobody passes
-    if(style!==3&&style!==2&&style!==6&&fract(seed*53.3)<0.6){paint([0.055,0.04,0.034]);for(const q of [-1,1])for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nd;b+=2){const t=b*bd,y1=f*FLOOR;sb(q,t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05,'wens');sb(q,t-0.2,y1-0.035,0,t+0.2,y1+0.035,0.045,'wenstb')}
-      for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nb;b+=2){const t=b*bw,y1=f*FLOOR;bk(t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05);bk(t-0.2,y1-0.035,0,t+0.2,y1+0.035,0.045)}}
+    if(style!==3&&style!==2&&style!==6&&fract(seed*53.3)<0.6){paint([0.055,0.04,0.034]);for(const q of [-1,1])for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nd;b+=2){const t=b*bd,y1=f*FLOOR;sb(q,t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05,'wens');sb(q,t-0.1,y1-0.1,0,t+0.1,y1+0.1,0.035,'wenstb')}
+      for(let f=1+(floors>4);f<=floors-1;f+=1+(floors>3))for(let b=1;b<nb;b+=2){const t=b*bw,y1=f*FLOOR;bk(t-0.035,y1-0.36,0,t+0.035,y1+0.36,0.05);bk(t-0.1,y1-0.1,0,t+0.1,y1+0.1,0.035)}}
     if(k.ni>from)k.mid.push(from,k.ni);
     if(detail>0&&style!==6){const at=k.ni,plain=style!==2;
       for(const q of [-1,1]){if(plain&&Q()<0.55){const t=Q()<0.5?0.35:d-0.35,g=gs(q,t,0.15);paint([0.075,0.07,0.062]);k.cyl(q*(hw+0.12),g+0.1,-hd+t,0.05,0.05,H-g-0.25,5,{caps:false})}
@@ -404,7 +404,7 @@ function* emitLot(k,P,i,detail,store,home){
   function pot(s,gy,r,kind){   // kind 1 a jar of flowers, 2 a clipped tree
     const [X,Z]=F(s,r+0.08);paint([0.36,0.14,0.065]);if(style===2||style===6)trim();
     k.lathe([[r*0.55,0],[r*0.95,r*0.7],[r*0.8,r*1.5],[r,r*1.55],[r,r*1.7],[r*0.7,r*1.7]],detail>1?12:7,{x:X,y:gy,z:Z});
-    if(kind===2){wood();k.cyl(X,gy+r*1.6,Z,0.05,0.04,0.7,4,{caps:false});leaves(X,gy+r*1.7+1.0,Z,0.36,0.62,0.36,detail>1?190:60,0.085,pick(LEAF))}
+    if(kind===2){wood();k.cyl(X,gy+r*1.6,Z,0.05,0.04,0.7,4,{caps:false});leaves(X,gy+r*1.7+1.0,Z,0.36,0.62,0.36,detail>1?130:48,0.095,pick(LEAF))}
     else{leaves(X,gy+r*2.1,Z,r*1.2,r,r*1.2,detail>1?22:10,0.1,pick(LEAF));leaves(X,gy+r*2.5,Z,r,r*0.6,r,detail>1?8:4,0.06,pick(BLOOM))}
   }
   function barrel(s,gy,out){const [X,Z]=F(s,out);wood([0.20,0.12,0.06]);k.lathe([[0.27,0],[0.36,0.3],[0.37,0.45],[0.34,0.7],[0.27,0.92]],9,{x:X,y:gy,z:Z});k.disc(X,gy+0.9,Z,0.27,9);paint(IRON);for(const h of [0.16,0.72])k.cyl(X,gy+h,Z,0.358,0.362,0.05,9,{caps:false,smooth:true})}
@@ -712,7 +712,7 @@ export function createHouses({P,materials,quality='high',detail}){
   {const m=new Map();for(const S of supers){const T=S.four[0],k=Math.floor((T.x0-WORLD.x0)/(TSIZE*4)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*4)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(S)}
     for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(S=>S.four.flatMap(T=>T.list)).sort(bySize)),mesh=tileMesh(tpl.skyline,d);mesh.visible=false;vast.push({four,mesh,n:d.n,on:false})}}
   for(const T of tiles)delete T.list;
-  const midR={low:200,medium:460,high:460}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[1800,0.72]}[quality];
+  const midR={low:200,medium:460,high:400}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[1200,0.68]}[quality];
   // pick each tile's template by how far its nearest edge is
   const update=eye=>{
     for(const T of tiles){
@@ -791,9 +791,9 @@ export function createHouses({P,materials,quality='high',detail}){
   };
   const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(...e.meshes);shadowGroup.remove(...e.shade);shown.delete(chunk)};
   // the small things of a quarter are drawn only within a street or two, the middling ones a few streets farther
-  const fineR={low:50,medium:65,high:70}[quality]??65,midR_={low:90,medium:115,high:135}[quality]??115;
+  const fineR={low:34,medium:40,high:42}[quality]??40,midR_={low:85,medium:105,high:115}[quality]??115;
   const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const u=m.geometry.userData,d=m.geometry.boundingBox.distanceToPoint(eye),t=d<fineR+(u.tier===2?12:0)?2:d<midR_+(u.tier>=1?12:0)?1:0;if(t!==u.tier){u.tier=t;m.geometry.setDrawRange(0,t===2?Infinity:t?u.mid:u.base)}
-    const s=d<8?2:d<30?1:0;if(u.shade&&s!==u.cast){u.cast=s;u.shade.setDrawRange(0,s===2?Infinity:s?u.mid:u.base)}}};
+    const s=d<6?2:d<24?1:0;if(u.shade&&s!==u.cast){u.cast=s;u.shade.setDrawRange(0,s===2?Infinity:s?u.mid:u.base)}}};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,
     has:chunk=>land.has(chunk)||(P.lotsOf[chunk]||[0,0])[1]>0,

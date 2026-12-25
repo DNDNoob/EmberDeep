@@ -409,41 +409,43 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
 
   /* ---------- the things lying about in a near chunk ---------- */
   const skip=new Set(['well','fountain','spot','adorn']);
+  // (a maker that takes a level also has a plain form, for shadows and for a chunk seen from farther off)
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
-    case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
+    case 'stall':return p.trade?['stall.'+p.trade+s%2,lod=>A.stall({seed:s%2+1,trade:p.trade,lod})]:['stall'+s%5,lod=>A.stall({seed:s%5,lod})];
     case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];case 'priceboard':return ['priceboard',()=>priceBoard({seed:1})];case 'shipboard':return ['shipboard',()=>priceBoard({seed:2,size:SHIP_BOARD})];
     case 'curio':return ['curio.'+p.curio,()=>A.curio({kind:p.curio,seed:5})];
-    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1,trees:false})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
-    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
-    case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
+    case 'mark':return ['mark.'+p.mark+s%2,lod=>A.townmark({mark:p.mark,seed:s%2+1,trees:false,lod})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
+    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,lod=>A.carriage({seed:s%3,lod})]:['cart'+s%4,lod=>A.cart({seed:s%4,lod})];
+    case 'barrel':return ['barrel'+s%3,lod=>A.barrel({seed:s%3,lod})];case 'crate':return ['crate'+s%3,lod=>A.crate({seed:s%3,lod})];case 'bench':return ['bench'+s%4,lod=>A.bench({seed:s%4,lod})];
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
     case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
-    case 'flock':return ['flock'+s%3,()=>A.flock({seed:s%3})];case 'figure':return ['figure'+s%3,()=>G.statue({seed:s%3,lod:0})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'flock':return ['flock'+s%3,lod=>A.flock({seed:s%3,lod})];case 'figure':return ['figure'+s%3,lod=>G.statue({seed:s%3,lod})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
     default:return null}};
+  const NEAR_PROPS={low:18,medium:28,high:38}[quality]??28;
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
   function*propsFor(chunk){
-    const parts=[],temp=[],covers=[];
+    const parts=[],plain=[],temp=[],covers=[];
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
       if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
       else if(p.kind==='laundry'){const g=A.laundry({seed:p.seed*9999|0,x1:p.x1-p.x,z1:p.z1-p.z,y0:0,y1:p.y1-p.y});temp.push(g);parts.push([g,p.x,p.y,p.z,0]);yield}
-      else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(...k);yield}
-        const g=shared.get(k[0]),slip=p.kind==='boat';parts.push([g,p.x,p.y+(slip?0.45:0),p.z,p.yaw]);
+      else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(k[0],()=>k[1](0));yield}const low=k[0]+'~';if(k[1].length&&!shared.has(low)){tpl(low,()=>k[1](1));yield}
+        const g=shared.get(k[0]),slip=p.kind==='boat',at=[p.x,p.y+(slip?0.45:0),p.z,p.yaw];parts.push([g,...at]);if(k[1].length)plain[parts.length-1]=[shared.get(low),...at];
         // market goods stand beside every third stall
         if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),x0_(p),p.y,p.z,p.yaw])}
         if(p.kind==='stall'&&!p.trade&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
       }
     }
-    const g=yield*merge(parts);for(const q of temp)q.dispose();
+    const g=yield*merge(parts);if(g&&plain.length)g.userData.plain=own(yield*merge(parts.map((q,i)=>plain[i]||q)));for(const q of temp)q.dispose();
     if(g&&covers.length)g.userData.night=own(yield*merge(covers));
     return g;
   }
   const chunks=new Map();let dark=false;const x0_=p=>p.x;
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g.userData.plain||g,materials.shadow),full:g};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
       if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
-    dispose:g=>{if(g){free(g.userData.night);free(g)}},setLevel:()=>{}};
+    dispose:g=>{if(g){free(g.userData.night);free(g.userData.plain);free(g)}},setLevel:()=>{}};
   const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,170),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
 
   /* ---------- boats ---------- */
@@ -574,6 +576,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
     if(dark!==night>0.8){dark=night>0.8;for(const o of chunks.values())if(o.night)o.night.visible=dark}
+    for(const o of chunks.values()){const u=o.full.userData;if(u.plain&&o.full.boundingBox)o.main.geometry=o.full.boundingBox.distanceToPoint(eye)<NEAR_PROPS+(o.main.geometry===o.full?8:0)?o.full:u.plain}
     if(!step(frame))return;
     fill(eye);groves.update(eye);
     work(eye,frame);

@@ -18,13 +18,14 @@ const yawTo=(x,z,tx,tz)=>Math.atan2(x-tx,z-tz);   // the turn that makes local -
 // ---- what stands about on the harbor wall: cranes at the edge, goods, nets and boats behind them ----
 export const HARBOR_GOODS={crane:[2.7,2.7,5.6],cargo:[4,2.4,1.3],netrack:[4.2,1.2,2],catch:[4,2.2,1]};   // width, depth, how high it stands in the way
 export function harborGoods(P,push){
-  const S=[...P.solids],quays=P.places.filter(p=>p.id==='quay'),spots=P.props.flat().filter(p=>p.kind==='spot');
+  const quays=P.places.filter(p=>p.id==='quay'),by=(o,q)=>{const r=(q.pier?q.d:q.w)/2+12;return o.x>q.x-r&&o.x<q.x+r&&o.z>q.z-r&&o.z<q.z+r},spots=[];
+  for(const list of P.props)for(const p of list)if(p.kind==='spot')spots.push(p);
   for(const [n,q] of quays.entries()){
-    const R=mulberry32(q.x*7+q.z*13|0),steps=mulberry32((Math.abs(Math.round(q.x*3+q.z))&2047)*9973+17),cut=!q.pier&&steps()<.6&&q.w>14?(steps()-.5)*(q.w-12):null;   // (the steps props.js cuts)
+    const S=P.solids.filter(o=>by(o,q)),near=spots.filter(o=>by(o,q)),R=mulberry32(q.x*7+q.z*13|0),steps=mulberry32((Math.abs(Math.round(q.x*3+q.z))&2047)*9973+17),cut=!q.pier&&steps()<.6&&q.w>14?(steps()-.5)*(q.w-12):null;   // (the steps props.js cuts)
     const set=(mark,lx,lz,turn)=>{const [w,d,h]=HARBOR_GOODS[mark],r=Math.hypot(w,d)/2,[x,z]=toW(q,lx,lz),yaw=q.yaw+turn;
       if(cut!==null&&lz+d/2>q.d/2-2.6&&Math.abs(lx-cut)<4+w/2)return;
       for(const o of quays)if(o!==q){const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),t=Math.sin(o.yaw);if(Math.abs(dx*c-dz*t)<o.w/2+r+.6&&Math.abs(dx*t+dz*c)<o.d/2+r+.6)return}   // never where one wall or pier runs into the next
-      if(S.some(o=>Math.hypot(o.x-x,o.z-z)<(o.r??Math.min(o.w,o.d)/2)+r+.8)||spots.some(o=>Math.hypot(o.x-x,o.z-z)<r+1))return;
+      if(S.some(o=>Math.hypot(o.x-x,o.z-z)<(o.r??Math.min(o.w,o.d)/2)+r+.8)||near.some(o=>Math.hypot(o.x-x,o.z-z)<r+1))return;
       if(P.props[chunkAt(x,z)]?.some(p=>p.kind!=='spot'&&Math.hypot(p.x-x,p.z-z)<r+.6))return;
       push('mark',x,z,yaw,{mark,y:q.y,seed:R()});const o={x,z,yaw,w:w-.5,d:d-.3,top:q.y+h};S.push(o);P.solids.push(o)};
     if(q.pier){for(let z=-q.d/2+26;z<q.d/2-8;z+=9+R()*6)set(R()<.6?'cargo':R()<.5?'netrack':'catch',(R()<.5?-1:1)*3.1,z,Math.PI/2);continue}

@@ -26,10 +26,11 @@ Outside the square everything is lake or backdrop.
 | `sacred.js` | The art of the temples, painted at load time in slices: the gods' windows, the sky vault and dome, the Origin relief, the Koshid friezes. Two atlases |
 | `palace-front.js` | The palace's stair, terrace and doors as something to walk on; the rest of the palace stays solid |
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
-| `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
+| `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther. In a near chunk the small things are drawn within 42 m and the middling ones (`k.mid`) within 115 m (High). `sideWorks` dresses the side and back walls by quarter, `TRADES` says what a quarter's shops deal in |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
 | `land.js` | The hills, and how the city is cut into them: graded streets, level lots, stair lanes, terraces. Pure |
 | `stonework.js` | The dry-stone terraces and the stair lanes with side walls, rails and plants, built into the near chunks by `houses.js` |
+| `town.js` `harborGoods` | Cranes, cargo, net racks and upturned skiffs along the quays and piers, each with its solid |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
 | `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
