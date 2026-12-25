@@ -33,9 +33,13 @@ The plants and animals of the city, each sketched the first time the player find
 
 A new species: add its catalog model to `src/assets/`, a row to `nature-species.js` and a reach in `REACH`. Trees of the plan (`TREES`) and the greenery's shrubs (`SHRUBS`) are already listed in `src/aritor/nature.js`, and a row is passed over until it exists; anything else needs a line in `scan` or `filing`.
 
+## News
+
+What the player has heard of the city's doings (`news.js`, the save `ariNews`, `src/aritor/news-book.js`; see "Word of mouth" in `docs/aritor-trade.md`): current stories newest first, older ones, and the talk of the town exactly as told, each with who told it and the market day. Only what was heard is there. The bookmark shows once the city has been visited.
+
 ## Trade
 
-Drawn from `data.trade` (`city-trade.js`, the saves `aritorTrade` and `ariSkills`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods, a seen price, a news board read, a place read about or some merchant XP. It lists the merchant rank and what the next one shows, the last news read, the purse, the pack, prices seen by trade, and "Where goods come from".
+Drawn from `data.trade` (`city-trade.js`, the saves `aritorTrade` and `ariSkills`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods, a seen price, a place named by news or some merchant XP. It lists the merchant rank and what the next one shows, the purse, the pack, prices seen by trade, and "Where goods come from".
 
 ## Adding a tab
 
