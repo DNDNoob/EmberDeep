@@ -7,6 +7,7 @@
 //   exteriorKit(k,b,lod) -> X       buttress, arch, gateArch, crenels, colonnade, dome, stairs, bars, tower, banner, lantern, sign, chimney, hill
 import {Kit,MAT,catalogMesh} from './aritor-kit.js';
 import {brush,barrel,tankard} from './aritor-interiors.js';
+import {KIT} from './aritor-civic-kit.js';
 import {thing} from './aritor-housewares.js';
 import {signFace,signRect} from '../aritor/signs.js';
 import {wallBoxes,doorRect,cutRect,wells,RISE,UPPER} from '../aritor/civic/layout.js';
@@ -250,7 +251,8 @@ const holes_=(def,axis,at,a,c,y0,y1)=>holes(def,axis,at,a,c,0).filter(h=>h[3]>y0
 
 // for the catalog: a row of the furniture
 export function civicFurnitureModel(){
-  const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);const names=Object.keys(DRAW);
-  names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});DRAW[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});k.pop()});
+  const k=new Kit(),B=brush(k,{seed:0.3,x:0,z:0},false);B.R=mulberry32(5);const all={...DRAW};for(const n in KIT)if(n!=='thing')all[n]=(B,it)=>KIT[n].draw(B,{y:0,L:KIT[n].size[0],D:KIT[n].size[1]},furnitureHelpers);
+  const names=Object.keys(all);
+  names.forEach((n,i)=>{k.push({x:(i%7)*3.6-11,z:(i/7|0)*4});all[n](B,{L:n==='stall'?3:1.8,D:n==='stall'?2.4:0.7,w:1.8,y:0});k.pop()});
   return catalogMesh(k.build());
 }

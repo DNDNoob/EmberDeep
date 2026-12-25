@@ -2,5 +2,15 @@
 // Adding one: copy _template.js, import it here, add it to the list. Nothing else changes.
 import barracks from './barracks.js';
 import dungeon from './dungeon.js';
+import slavemarket from './slavemarket.js';
+import slavequarters from './slavequarters.js';
+import scholarsguild from './scholarsguild.js';
+import smithsguild from './smithsguild.js';
+import granary from './granary.js';
+import embassy from './embassy.js';
+import healer from './healer.js';
+import customs from './customs.js';
+import mint from './mint.js';
+import inn from './inn.js';
 
-export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon].map(d=>[d.id,d]));
+export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon,slavemarket,slavequarters,scholarsguild,smithsguild,granary,embassy,healer,customs,mint,inn].map(d=>[d.id,d]));

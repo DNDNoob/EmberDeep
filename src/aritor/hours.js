@@ -59,7 +59,7 @@ function frame(t){
 // as wide as Gado, as it does in truth. A low sun swells, and Kalon swells with it. SUN_HALF is the sun disk painted into the sky (world.js).
 export const SUN_HALF=0.0135;
 export function drawnSizes(S){
-  const low=S.sun.el>-3?(1-smoothstep(3,12,S.sun.el))*(1-S.eclipse):0,half=S.sun.diamDeg*RAD/2,enlarge=SUN_HALF/half*(1+0.6*low);
+  const low=S.sun.el>-3?(1-smoothstep(3,12,S.sun.el))*(1-S.eclipse):0,half=S.sun.diamDeg*RAD/2,enlarge=SUN_HALF/half*(1+0.6*(low+S.eclipse));   // and in the dark hour both grow as much (about 4x life)
   return {gado:half*enlarge,kalon:S.bodies.kalon.diamDeg*RAD/2*enlarge,enlarge};
 }
 const ordinal=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');

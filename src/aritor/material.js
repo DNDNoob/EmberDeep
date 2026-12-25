@@ -289,6 +289,35 @@ void marble(inout Surf S,vec2 uv,float seed){
   S.al*=1.0-0.04*(1.0-det(0.1));
   float j=1.0-smoothstep(0.003,0.005+fw,d);S.al*=1.0-0.45*j*det(0.09);bumpG(S,(d<0.015?dir*0.3:vec2(0.0))*det(0.03));S.ro=0.20+0.14*w2+0.3*j;S.f0=0.045;
 }
+// carved in one piece and out in the weather for ages: statues, their plinths, old bronze (mt.y below zero). Read in space, not along uv.
+// Rain keeps the high places pale and draws dark streaks down from every ledge; soot and moss sit in the folds; lichen in rings; birds
+void carved(inout Surf S,float seed,bool bronze,bool gilt){
+  vec3 p=vP;float deep=1.0-smoothstep(0.42,0.94,S.ao),up=N.y,off=seed*31.0;vec2 h=vec2(p.x+p.z*0.63,p.z-p.x*0.63);
+  float big=ifb(vec2(h.x,p.y*0.8+h.y*0.4)*1.4+off),mid=ifb(vec2(h.x+h.y*0.7,p.y+h.y*0.5)*6.5+off),grit=in2(vec2(h.x+h.y*0.8,p.y-h.y*0.6)*64.0);
+  float run=in2(vec2(h.x*4.0+h.y*3.0+mid*0.5,p.y*0.6)+off)*0.6+in2(vec2(h.x*13.0-h.y*9.0+mid,p.y*0.9)+off)*0.4,streak=smoothstep(0.55,0.82,run+(0.5-big)*0.4)*smoothstep(0.75,0.15,up)*smoothstep(-0.95,-0.25,up);
+  float foot=smoothstep(0.75,0.0,hg+(mid-0.5)*0.6);
+  if(gilt){
+    // leaf laid over bronze: rubbed through on the edges of the folds, dull and brown in them, a little green where water stands
+    float worn=clamp(deep*0.95+streak*0.5+smoothstep(0.58,0.70,mid*0.7+big*0.35)*0.75,0.0,1.0),gr=smoothstep(0.6,0.9,deep*0.6+streak*0.5+big*0.35);
+    S.al=mix(S.al*vec3(0.92,0.86,0.76)*(0.72+0.4*mid),vec3(0.17,0.095,0.045),worn*0.85);S.al=mix(S.al,vec3(0.10,0.19,0.14),gr*0.6);S.ro=mix(0.54+0.14*mid,0.76,max(worn,gr));S.mode=2;
+    S.n=normalize(S.n+(vec3(mid,ifb(h*6.5+9.0),big)-0.5)*0.3*det(0.12)+(vec3(grit,in2(h*61.0),big)-0.5)*0.12*det(0.015));return;}
+  if(bronze){
+    // brown metal rubbed bright on what stands out, green where the wet sits and runs
+    float green=clamp(deep*0.9+streak*0.75+smoothstep(0.35,0.9,up)*0.5+smoothstep(0.52,0.72,big)*0.55-smoothstep(0.55,0.35,mid)*0.35,0.0,1.0);green=smoothstep(0.12,0.55,green+0.08);
+    vec3 metal=S.al*(0.75+0.5*mid);metal=mix(metal,vec3(0.46,0.29,0.12),smoothstep(0.55,0.75,mid)*(1.0-deep)*(1.0-green)*0.7);
+    S.al=mix(metal,vec3(0.12,0.27,0.19)*(0.6+0.8*mid)*(1.0-0.35*deep),green*0.88);S.ro=mix(0.36+0.2*mid,0.8,green);S.mode=2;
+    S.n=normalize(S.n+(vec3(mid,ifb(h*6.5+9.0),big)-0.5)*0.22*det(0.12));return;}
+  S.al*=(0.84+0.3*big)*(0.9+0.2*mid);S.al*=1.0+(grit-0.5)*0.16*det(0.015);
+  S.al=mix(S.al,S.al*vec3(1.08,0.95,0.78),smoothstep(0.45,0.7,big)*0.6);
+  S.al*=mix(vec3(1.0),vec3(0.34,0.31,0.27),deep*0.92);S.al*=mix(vec3(1.0),vec3(0.42,0.40,0.36),streak*0.6);
+  // lichen: pale gray-green and a little ocher, in patches with a ragged edge
+  float li=ifb(vec2(h.x+p.y*0.5,h.y-p.y*0.8)*3.1+off+5.0)+(mid-0.5)*0.35,lm=smoothstep(0.6,0.66,li)*smoothstep(-0.5,0.4,up+0.35)*det(0.4);S.al=mix(S.al,mix(vec3(0.33,0.35,0.24),vec3(0.42,0.29,0.09),smoothstep(0.55,0.62,ifb(h*2.3+21.0)))*(0.75+0.5*mid),lm*0.6);
+  S.al=mix(S.al,vec3(0.075,0.105,0.03)*(0.7+0.7*mid),clamp(foot*0.75*smoothstep(0.35,0.6,big+deep*0.4)+deep*smoothstep(0.1,0.7,up)*0.35,0.0,0.85));
+  // birds: white on the crown and shoulders, and a run or two down from there
+  float bd=smoothstep(0.70,0.76,in2(h*9.0+off)+0.12*mid)*smoothstep(0.55,0.85,up)+smoothstep(0.80,0.86,in2(vec2(h.x*17.0+h.y*13.0,p.y*1.6)+off))*smoothstep(0.7,0.2,abs(up))*0.7;S.al=mix(S.al,vec3(0.72,0.71,0.66),bd*0.6*smoothstep(1.7,2.4,hg)*det(0.06));
+  S.n=normalize(S.n+(vec3(mid,ifb(vec2(h.y,p.y)*6.5+13.0),ifb(h*7.0+3.0))-0.5)*0.3*det(0.12)+(vec3(grit,in2(h*61.0),in2(vec2(h.y,p.y)*57.0))-0.5)*0.22*det(0.015));
+  S.ro=0.78+0.12*mid;S.f0=0.035;
+}
 // half-round tiles in courses: covers over pans, each with its own firing
 void tiles(inout Surf S,vec2 uv,float seed){
   float x=uv.x/0.30,row=floor(uv.y/0.38+(in2(vec2(uv.x*1.3,seed*9.0))-0.5)*0.10),y=fract(uv.y/0.38+(in2(vec2(uv.x*1.3,seed*9.0))-0.5)*0.10),cx=floor(x),fx=fract(x);
@@ -550,7 +579,8 @@ Surf surface(vec3 Vt,vec3 Lt,bool inside,Cell C){
   int id=int(vM.x+0.5);float par=vM.y,seed=vM.z;vec2 uv=vUv;bool upright=abs(N.y)<0.5;
   Surf S=Surf(vC,N,vec3(0.0),0.7,0.035,vM.w>1.5?mod(vM.w,2.0):vM.w,1.0,0);
   if(inside&&indoorSurface(S,uv,seed,id,par,C))return S;
-  if(id==0)plaster(S,uv,seed,upright);
+  if(par<0.0&&(id==1||id==2||id==5||id==13))carved(S,seed,id==13,id==5);
+  else if(id==0)plaster(S,uv,seed,upright);
   else if(id==1)ashlar(S,uv,seed);
   else if(id==2)marble(S,uv,seed);
   else if(id==3)tiles(S,uv,seed);

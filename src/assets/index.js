@@ -6,6 +6,7 @@
 //     character  build() returns the model (toy-person: the rig's .g group; ranger, groundskeeper: a THREE.Group; keeper: the baked NPC recipe parts, posed by src/characters/keeper.js)
 // New reusable models go in creatures.js / props.js / characters.js in this folder and get a row here. tools/asset_gallery.mjs draws the table;
 // tools/dup_check.mjs fails when a file outside src/assets/ imports one of these builders from anywhere else.
+import {civicFurnitureModel} from './aritor-civic.js';
 import * as C from './creatures.js';
 import * as P from './props.js';
 import * as H from './characters.js';
@@ -283,6 +284,7 @@ export const ASSETS = {
   'aritor-housewares': {group: 'prop', build: ({seed=3} = {}) => adaptPose(housewaresModel({seed}), () => {}), note: 'the small things of Aritor households, all in rows: crockery, food, candles, books, linen, baskets, tools, toys, plants, wall hangings, rugs'},
   'aritor-store': {group: 'prop', build: ({trade='baker', kind='shop'} = {}) => adaptPose(storeModel({trade, kind}), () => {}), note: 'Aritor ground-floor shop (trade: baker, books, smith, ...) or tavern (kind) with front, sign, interior and furniture'},
   // Aritor's written signs, notice board and curiosities (aritor-props.js); lettering comes from aritor/signs.js in the city's own material
+  'aritor-civic-furniture': {group: 'prop', build: () => adaptPose(civicFurnitureModel(), () => {}), note: 'every piece of the civic buildings furniture in rows (aritor-civic.js, aritor-civic-kit.js)'},
   'aritor-sign': {group: 'prop', build: ({key='square', form='stele'} = {}) => adaptPose(aritorMesh(AR.citySign({key, form})), () => {}), note: 'a written sign: form stele (carved marble), post (painted board on two posts) or plate (street plate); key from PLACE_SIGNS'},
   'aritor-noticeboard': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AR.noticeBoard({seed})), () => {}), note: 'blank wooden notice board under a little roof, scraps at its edges'},
   'aritor-price-slate': {group: 'prop', build: ({seed=1} = {}) => adaptPose(aritorMesh(AT.priceSlate({seed})), () => {}), note: 'blank chalk price slate in a timber frame on a little easel, face 0.95 x 0.75 m (aritor/trade/slates.js writes on it)'},

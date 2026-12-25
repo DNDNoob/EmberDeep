@@ -85,9 +85,9 @@ function nearSeg(n,cell,ax,az,bx,bz,r,f){
 }
 // every cell inside a turned rectangle grown by `pad`: f(index, distance outside the bare rectangle)
 function nearRect(n,cell,o,w,d,pad,f){
-  const R=Math.hypot(w,d)/2+pad,c=Math.cos(o.yaw),s=Math.sin(o.yaw);
-  for(let j=Math.max(0,Math.ceil((o.z-R-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((o.z+R-Z0)/cell-.5));j<=j1;j++)
-    for(let i=Math.max(0,Math.ceil((o.x-R-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((o.x+R-X0)/cell-.5));i<=i1;i++){
+  const c=Math.cos(o.yaw),s=Math.sin(o.yaw),ac=Math.abs(c),as=Math.abs(s),hw=w/2+pad,hd=d/2+pad,Rx=ac*hw+as*hd+1e-6,Rz=as*hw+ac*hd+1e-6;   // the turned box's own bounds
+  for(let j=Math.max(0,Math.ceil((o.z-Rz-Z0)/cell-.5)),j1=Math.min(n-1,Math.floor((o.z+Rz-Z0)/cell-.5));j<=j1;j++)
+    for(let i=Math.max(0,Math.ceil((o.x-Rx-X0)/cell-.5)),i1=Math.min(n-1,Math.floor((o.x+Rx-X0)/cell-.5));i<=i1;i++){
       const dx=X0+(i+.5)*cell-o.x,dz=Z0+(j+.5)*cell-o.z,a=Math.abs(dx*c-dz*s)-w/2,b=Math.abs(dx*s+dz*c)-d/2;
       if(a>pad||b>pad)continue;const q=a>0?b>0?Math.sqrt(a*a+b*b):a:b>0?b:0;if(q<=pad)f(j*n+i,q)}
 }
@@ -110,11 +110,13 @@ const PROBE=[-1,-1,1,-1,-1,1,1,1,0,-1,0,1,0,0,-.5,-1,.5,-1];   // where a lot's 
 // (plain functions, not loops inside buildPlan: they run over every cell and compile far better alone)
 // the banks too steep to build on, where the climb drops to the harbor, are left to the trees: no streets or lots
 function steepBanks(j0,j1,height,shore,inCity,occ,palace){
-  const most=(.42*2*CELL)**2,least=(.2*2*CELL)**2;
+  const most=(.42*2*CELL)**2,least=(.2*2*CELL)**2,flank=(.27*2*CELL)**2;
   for(let j=j0;j<j1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){
     const dx=height[k+1]-height[k-1],dz=height[k+N]-height[k-N],g=dx*dx+dz*dz;
     if(g<=least||shore[k]<26||!inCity[k])continue;
     if(g>most||(X0+(i+.5)*CELL-palace.x)**2+(Z0+(j+.5)*CELL-palace.z)**2<490000){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])if(!(occ[q]&(WET|OUT)))occ[q]|=WOODS}
+    // the steep side of a hill is left to turf, scrub and rock
+    else if(g>flank){const o=(2*j)*OM+2*i;for(const q of [o,o+1,o+OM,o+OM+1])if(!(occ[q]&(WET|OUT)))occ[q]|=KEEP|STREAM}
   }
 }
 // the small ups and downs of yards, greens and lanes
@@ -229,7 +231,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     nearSeg(N,CELL,q.x,q.z,q.x,q.z,R,k=>{if(shore[k]<30||dQuay[k]<120)return;const x=X0+(k%N+.5)*CELL,z=Z0+((k/N|0)+.5)*CELL,
       along=(x-q.x)*-fz+(z-q.z)*fx,out=(x-q.x)*fx+(z-q.z)*fz+(noise(x,z,37,61)-.5)*14,t=1-smoothstep(q.len*.3,q.len*.55,Math.abs(along));
       if(t<=0)return;const step=smoothstep(-3.5,3.5,out),back=1-smoothstep(10,66,Math.abs(out));
-      height[k]=Math.max(1.6,height[k]+q.drop*t*back*(.5-step));if(Math.abs(out)<4.5&&t>.45)rockAt.push(k)})}
+      height[k]=Math.min(Math.max(79,height[k]),Math.max(1.6,height[k]+q.drop*t*back*(.5-step)));if(Math.abs(out)<4.5&&t>.45)rockAt.push(k)})}
 
   /* --- level ground for the landmarks --- */
   const flatten=(o,w,d,blend,y)=>nearRect(N,CELL,o,w,d,blend,(k,q)=>{if(shore[k]>0)height[k]=lerp(y,height[k],smoothstep(0,blend,q))});
@@ -386,6 +388,15 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     P.markets.push(...T_.reserveTown({seed,rand:mulberry32(seed+4177),free:freeAt,roadNear,take,place}));
     civic=T_.reserveCivic({free:freeAt,roadNear,take,place,heightAt});
   }
+  // what stands on top of the hills, seen from everywhere
+  const occAt_=(x,z)=>occ[clamp((z-Z0)/OC|0,0,OM-1)*OM+clamp((x-X0)/OC|0,0,OM-1)];
+  // (near the brink of the steep side, with nothing but turf and rock before it)
+  for(const h of M.HILLS)if(h.mark){const f=h.face*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f),r={rotunda:14.8,citadel:20,beacon:7.6}[h.mark],top=heightAt(h.x,h.z);
+    let s=0;while(s<230&&heightAt(h.x+fx*(s+4),h.z+fz*(s+4))>top-5&&!(occAt_(h.x+fx*(s+r),h.z+fz*(s+r))&(ROAD|OUT|WET)))s+=4;s=Math.max(0,s-r-5);
+    const at={x:h.x+fx*s,z:h.z+fz*s},y=heightAt(at.x,at.z),yaw=(180-h.face)*Math.PI/180,p=place('hillmark',at,{form:h.mark,y,r:r+13,yaw});
+    nearSeg(OM,OC,at.x,at.z,at.x+fx*70,at.z+fz*70,r+22,k=>{if(!(occ[k]&(WET|OUT|ROAD|KEEP|STREET|PLAZA)))occ[k]|=KEEP|STREAM});
+    nearSeg(N,CELL,p.x,p.z,p.x,p.z,r+22,(k,d)=>{if(road[2*k]<170)height[k]=lerp(y,height[k],smoothstep(r+1,r+22,d))});nearSeg(OM,OC,p.x,p.z,p.x,p.z,r+3,k=>occ[k]|=KEEP|STREAM);
+    for(const [lx,lz,q,top] of h.mark==='citadel'?[[-7.8,4.6,8.3,25],[10.2,-3.9,6,12],[1.5,-2.8,2.5,7],[3.9,9.9,4.6,6]]:[[0,0,h.mark==='beacon'?7.4:13.6,h.mark==='beacon'?41:25]]){const [x,z]=toWorld(p,lx,lz);P.solids.push({x,z,r:q,top:y+top})}}
   for(const b of M.BELLS)smallSquare(b,17,'belltower');
   M.WELLS.forEach((w,i)=>smallSquare(w,15,i%3===2?'fountain':'well'));
   // a lane from each civic front to the street, and the hillside the dungeon is cut into
@@ -397,6 +408,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
         if(t>0){height[k]=Math.max(height[k],c.y+13*t)}});
       const [bx,bz]=toWorld(c,0,c.d/2+17);reserve({x:bx,z:bz,yaw:c.yaw},c.w+10,30,0,KEEP|WOODS)}
   }
+  // the crowns of the hills stay open: turf, rock and trees about whatever stands on top
+  for(const h of M.HILLS)if(h.crown)nearSeg(OM,OC,h.x,h.z,h.x,h.z,h.crown*1.35,(k,d)=>{const x=X0+(k%OM+.5)*OC,z=Z0+((k/OM|0)+.5)*OC;if(d<h.crown*(.7+.65*noise(x,z,46,63))&&!(occ[k]&(WET|OUT|ROAD|KEEP|STREET|PLAZA)))occ[k]|=KEEP|STREAM});
   await tick(.33);
 
   /* --- neighborhoods: each has its own street grid, turned along the slope --- */
@@ -687,6 +700,10 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   };
   for(let j=0;j<N;j++){coverRow(j);if((j&31)===31)await tick(.86)}
   for(const k of rockAt){cover[4*k]=0;cover[4*k+3]=255}
+  // a trodden way over each crown and down its easy side to the first street
+  for(const h of M.HILLS)if(h.crown){const f=(h.face+180)*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f);let p=[h.x,h.z];
+    for(let s=6;s<h.crown*3.2;s+=6){const w=Math.sin(s/19+h.x)*9,q=[h.x+fx*s-fz*w,h.z+fz*s+fx*w];if(s>h.crown*.8&&occAt(q[0],q[1])&(STREET|ROAD))break;
+      nearSeg(N,CELL,...p,...q,3.4,k=>{if(shore[k]>26&&!cover[4*k+3]){cover[4*k]=Math.max(cover[4*k],62);cover[4*k+1]=Math.min(cover[4*k+1],70)}});p=q}}
   garden();
 
   const deck=o=>{P.decks.push({rail:false,...o});return o};
@@ -993,7 +1010,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   P.walls=retaining({P,LOT,built,OM,OC,heightAt,occ,street:ROAD|STREET|PLAZA,stream:sd});
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
   // nothing stands on the ground kept for the civic buildings
-  {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const c=Math.cos(p.yaw),s=Math.sin(p.yaw),dx=x-p.x,dz=z-p.z;return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
+  {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});
     const keep=[],T=P.trees;for(let i=0;i<T.length;i+=TREE)if(!on(T[i],T[i+2],2))for(let k=0;k<TREE;k++)keep.push(T[i+k]);P.trees=Float32Array.from(keep);
     for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
     P.solids=P.solids.filter(q=>!on(q.x,q.z));

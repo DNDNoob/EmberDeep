@@ -157,7 +157,7 @@ export function createTrees({P,materials,quality='high'}){
   const nearB=[],midB=[],shadowB=[];
   for(const k of TREE_KINDS)for(let v=0;v<VAR[k];v++){
     setDense(DENSE);const g0=treeGeometry(k,v,0);setDense(1);const g1=treeGeometry(k,v,1);geos.push(g0,g1);
-    nearB.push(batch(g0,mat,700,group));shadowB.push(batch(g1,depth,900,shadowGroup));midB.push(batch(g1,mat,3500,group));
+    nearB.push(batch(g0,mat,700,group));shadowB.push(v?shadowB.at(-1):batch(g1,depth,1800,shadowGroup));midB.push(batch(g1,mat,3500,group));
   }
   // the tall ones keep their shape to the far side of the city: a mesh of their own for each kind, all of them in one draw
   const farTall=TREE_KINDS.map((k,i)=>{if(!tall[i])return null;const g=treeGeometry(k,0,2);geos.push(g);let n=0;for(let t=0;t<count;t++)if(T[t*TREE+4]===i)n++;return batch(g,mat,Math.max(1,n),group)});
@@ -166,16 +166,19 @@ export function createTrees({P,materials,quality='high'}){
   const small=[islandPlant('fern',{lod:1}),smallGeometry(1),islandPlant('wild',{seed:4})].map((g,k)=>{geos.push(g);return batch(g,mat,[500,600,120][k],group)});
   const green=createGreenery({P,K,group,shadowGroup,quality});
   // the rest of the city: one draw per tile, over the whole plan
-  const far=farGeometry(),TS=1280,tiles=new Map();geos.push(far);
+  const far=farGeometry(),TS=1920,tiles=new Map();geos.push(far);
   for(let i=0;i<count;i++){if(tall[T[i*TREE+4]])continue;const k=hkey(Math.floor((D[i*8]-WORLD.x0)/TS),Math.floor((D[i*8+2]-WORLD.z0)/TS));if(!tiles.has(k))tiles.set(k,[]);tiles.get(k).push(i)}
+  const cardTiles=[];
   for(const list of tiles.values()){
     list.sort((a,b)=>hash2(a,3)-hash2(b,3));
     const g=new THREE.InstancedBufferGeometry();for(const k in far.attributes)g.setAttribute(k,far.attributes[k]);g.setIndex(far.index);
     const A=new Float32Array(list.length*4),B=new Float32Array(list.length*4),box=new THREE.Box3(),p=new THREE.Vector3();
     list.forEach((i,j)=>{A.set(D.subarray(i*8,i*8+4),j*4);B.set(D.subarray(i*8+4,i*8+8),j*4);box.expandByPoint(p.set(D[i*8]-6,D[i*8+1],D[i*8+2]-6));box.expandByPoint(p.set(D[i*8]+6,D[i*8+1]+16,D[i*8+2]+6))});
     g.setAttribute('iA',new THREE.InstancedBufferAttribute(A,4));g.setAttribute('iB',new THREE.InstancedBufferAttribute(B,4));g.instanceCount=Math.ceil(list.length*Q.far);
-    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(g,farMat);m.matrixAutoUpdate=false;group.add(m);geos.push(g);
+    g.boundingBox=box;g.boundingSphere=box.getBoundingSphere(new THREE.Sphere());const m=new THREE.Mesh(g,farMat);m.matrixAutoUpdate=false;group.add(m);geos.push(g);cardTiles.push(g);
   }
+  // the flat third card of a far clump is edge-on (and thrown away) seen from anywhere but well above: not drawn then
+  const flatCards=eye=>{for(const g of cardTiles){const b=g.boundingBox,d=Math.max(Q.mid,Math.hypot(Math.max(b.min.x-eye.x,0,eye.x-b.max.x),Math.max(b.min.z-eye.z,0,eye.z-b.max.z)));g.drawRange.count=eye.y-b.min.y<d*0.18?12:Infinity}};
 
   // ---- around the player ----
   const center=new THREE.Vector2(1e9,1e9),nearList=[],midList=[];let under=[];
@@ -219,7 +222,7 @@ export function createTrees({P,materials,quality='high'}){
   const fr=new THREE.Frustum(),pm=new THREE.Matrix4(),sp=new THREE.Sphere();
   const stats={near:0,mid:0,under:0,tris:0};
   const update=(eye,cam)=>{
-    green.update(eye,cam);
+    green.update(eye,cam);flatCards(eye);
     if(Math.hypot(eye.x-center.x,eye.z-center.y)>6)gather(eye.x,eye.z);
     if(cam){pm.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);fr.setFromProjectionMatrix(pm)}
     const seen=(x,y,z,r)=>!cam||(sp.center.set(x,y,z),sp.radius=r,fr.intersectsSphere(sp));

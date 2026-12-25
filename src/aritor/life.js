@@ -83,9 +83,9 @@ export const LIFELIKE={
   sercie:{bodies:['robe'],office:'sercie'},
   noble:{bodies:['robe','gown','gown'],office:'noble',look:'merchant'},
 };
-function folkOf(who,seed){
-  const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),look=aritorLook(n,{role:L.office||L.look||'town',body:L.bodies[n%L.bodies.length],old:L.old});
-  if(L.dull)for(const k of ['cloth','second','over','sash'])look[k]=look[k].map(v=>v*L.dull);
+function folkOf(who,seed,as){   // as: a spot's own {role,people,body,dull}
+  const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),look=aritorLook(n,{role:as?.role||L.office||L.look||'town',people:as?.people,body:as?.body||L.bodies[n%L.bodies.length],old:L.old});
+  const dull=as?.dull??L.dull;if(dull)for(const k of ['cloth','second','over','sash'])look[k]=look[k].map(v=>v*dull);
   let roll=(seed*53.71)%1,carry=L.arms||null;for(const k in L.carry){if((roll-=L.carry[k])<0){carry=k;break}}
   return {look,carry,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
 }
@@ -369,6 +369,7 @@ export function createLife({P,materials,light,quality='high',full}){
       :act==='hammer'?KIND.smith:act==='draw'?oneOf('waterbearer','townswoman','farmhand','servant'):act==='sweep'?oneOf('townswoman','servant','keeper'):act==='perform'?KIND.bard
       :act==='load'?oneOf('porter','porter','sailor'):act==='mend'?KIND.sailor:act==='read'?KIND.scholar:act==='pray'&&roll<0.2?KIND.priest:whoAt(p.x,p.z);
     const y=p.y??ground(p.x,p.z),o=add(p.x,p.z,y,p.yaw,act==='drink'?'drink':FRAMES[act]||(p.home||p.civic)&&HOME_ACTS.has(act)?act:'stand',!p.home&&(who===KIND.boy||who===KIND.girl)?KIND.townsman:who,p.seed);
+    if(p.as&&o.folk&&!o.folk.as){o.folk=folkOf(who,p.seed,p.as);o.folk.as=true;o.folk.carry=null}
     if(act==='drink'){o.scale=1}
     if(p.carry)o.arms=p.carry;   // a barmaid's tray of mugs (stores.js)
   }

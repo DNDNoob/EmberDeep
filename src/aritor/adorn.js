@@ -10,7 +10,7 @@ const GREAT=[...GODS,'giekin','warking','rider','obelisk','basodor','sercie','gl
 const SMALL=['shrine','bust','scholar','relief','shrine','fallen','sercie','bust','gladiator','obelisk','shrine','basodor','warking','bruskav','relief','giekin','rider','scholar'];
 const WELLS=['village','roofed','trough','village','noble','stepped','roofed','village','trough'];
 // radius and height (kept the same as FOOT in the models)
-export const FOOT={giekin:[1.3,5],warking:[1.3,5.6],sercie:[1,4],gladiator:[1,4],scholar:[1,4],basodor:[2.6,3.6],bruskav:[2.2,3.6],rider:[2.2,4.6],fallen:[2,1.4],obelisk:[1.2,9],relief:[2.4,3],bust:[1.1,2.6],shrine:[0.7,2.2],
+export const FOOT={giekin:[1.3,5],warking:[1.3,5.6],sercie:[1,4],gladiator:[1,4],scholar:[1,4],basodor:[2.6,3.6],bruskav:[2.2,3.6],rider:[2.2,4.6],fallen:[2.4,2.6],obelisk:[1.2,9],relief:[2.4,3],bust:[1.1,2.6],shrine:[0.7,2.2],
   village:[1.5,1.1],noble:[2,1.2],roofed:[1.6,3.2],trough:[1.4,2],stepped:[2.6,0.8]};
 for(const g of GODS)FOOT[g]=[1.5,6];
 // the tall trees: crown radius and height at scale 1

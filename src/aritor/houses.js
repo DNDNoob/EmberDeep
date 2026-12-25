@@ -1,6 +1,7 @@
 // Aritor's ordinary buildings. Every lot of the plan is an instance in a tile mesh (mid and far templates, always loaded); near chunks are
 // one merged mesh each with real doors, shop fronts, balconies, roofs and clutter. Colors, roof shape and chimney agree between the two, so
 // the swap is not noticed. createHouses() -> {group,nearGroup,shadowGroup,near(chunk),show,hide,dispose,setLevel,update,hooks,levels,stats}.
+import {terrace,flight} from './stonework.js';
 import * as THREE from 'three';
 import {Kit,MAT} from '../assets/aritor-kit.js';
 import {lotLook,roofHeight,FLOOR,DISTRICT_LOOK} from './material.js';
@@ -61,13 +62,16 @@ const midTemplate=()=>template(q=>{
   for(const [a,b,n] of [[[1,-1],[-1,-1],[0,0,-1]],[[-1,1],[1,1],[0,0,1]],[[1,1],[1,-1],[1,0,0]],[[-1,-1],[-1,1],[-1,0,0]]])
     q([c(a[0],1,a[1],0),c(b[0],1,b[1],0),c(b[0],2,b[1],0.85),c(a[0],2,a[1],0.85)],n,1,2,[0.9,0.8,0.7]);
   q([c(-1,2,1,0.85),c(1,2,1,0.85),c(1,2,-1,0.85),c(-1,2,-1,0.85)],[0,1,0],4,2,[0.08,0.06,0.05]);
+  // a shop's awning over the street
+  q([[0.46,0,-0.5,0,2.55,-1.25],[-0.46,0,-0.5,0,2.55,-1.25],[-0.46,0,-0.5,0,3.1,-0.02],[0.46,0,-0.5,0,3.1,-0.02]].reverse(),[0,0.92,-0.4],6,4);
+});
+// (a template of its own, over the flat lots only: in the mid template it was a third of every pitched house, all folded away)
+const parapetTemplate=()=>template(q=>{
   // parapet of a flat roof: outer face, inner face, coping
   sides(q,{y0:1,y1:1,lift:[0,0.95],part:3});sides(q,{y0:1,y1:1,o:-0.3,lift:[0,0.95],part:3,inward:true,ao:0.8});
   const a=0.5,t=0.3,top=(x,z,ox,oz)=>[x,1,z,ox,0.95,oz];
   for(const [p,r,dx,dz] of [[[a,-a],[-a,-a],0,1],[[-a,a],[a,a],0,-1],[[a,a],[a,-a],-1,0],[[-a,-a],[-a,a],1,0]])
     q([top(p[0],p[1],0,0),top(r[0],r[1],0,0),top(r[0],r[1],dx?dx*t:-Math.sign(r[0])*t,dz?dz*t:-Math.sign(r[1])*t),top(p[0],p[1],dx?dx*t:-Math.sign(p[0])*t,dz?dz*t:-Math.sign(p[1])*t)].reverse(),[0,1,0],1,3,[1.0,0.9,0.74]);
-  // a shop's awning over the street
-  q([[0.46,0,-0.5,0,2.55,-1.25],[-0.46,0,-0.5,0,2.55,-1.25],[-0.46,0,-0.5,0,3.1,-0.02],[0.46,0,-0.5,0,3.1,-0.02]].reverse(),[0,0.92,-0.4],6,4);
 });
 // the crown of a ministry tower: a drum, a lead spire and a gadinium point
 const crownTemplate=()=>template(q=>{
@@ -558,24 +562,38 @@ export function createHouses({P,materials,quality='high',detail}){
     g.boundingBox=d.box;g.boundingSphere=d.box.getBoundingSphere(new THREE.Sphere());
     const m=new THREE.Mesh(g,mat);m.matrixAutoUpdate=false;group.add(m);made.push(g);return m;
   };
-  const tpl={mid:midTemplate(),far:farTemplate(),crown:crownTemplate()};
+  const tpl={mid:midTemplate(),far:farTemplate(),crown:crownTemplate(),parapet:parapetTemplate()};
   const tiles=[];
   for(let t=0;t<TN*TN;t++){
     const list=bins[t];if(!list.length)continue;
     list.sort((a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6]);   // biggest first: Low drops the tail far off
     const d=instances(list),x0=WORLD.x0+(t%TN)*TSIZE,z0=WORLD.z0+(t/TN|0)*TSIZE;
     const mid=tileMesh(tpl.mid,d),far=tileMesh(tpl.far,d);mid.visible=false;
-    tiles.push({x0,z0,mid,far,n:d.n,isMid:false});
+    tiles.push({x0,z0,mid,far,n:d.n,isMid:false,list,d:0});
   }
   if(crowns.length)tileMesh(tpl.crown,instances(crowns));
-  const midR={low:200,medium:540,high:720}[quality]??540,thin={low:[1500,0.6],medium:[2800,0.8],high:[1e9,1]}[quality];
+  // far off, a square of four tiles is one draw of the far template instead of four
+  const supers=[],parapets=[];
+  {const m=new Map();for(const T of tiles){const k=Math.floor((T.x0-WORLD.x0)/(TSIZE*2)+0.01)+','+Math.floor((T.z0-WORLD.z0)/(TSIZE*2)+0.01);(m.get(k)||m.set(k,[]).get(k)).push(T)}
+    for(const four of m.values()){if(four.length<2)continue;const d=instances(four.flatMap(T=>T.list).sort((a,b)=>L[b*LOT+3]*L[b*LOT+4]*L[b*LOT+6]-L[a*LOT+3]*L[a*LOT+4]*L[a*LOT+6]));
+      const mesh=tileMesh(tpl.far,d);mesh.visible=false;supers.push({four,mesh,n:d.n,on:false})}
+    // the parapets of the flat roofs, a draw for each square of four
+    for(const four of m.values()){const flat=four.flatMap(T=>T.list).filter(i=>roofOf(L[i*LOT+7],L[i*LOT+8],L[i*LOT+11],L[i*LOT+3],L[i*LOT+4]).flat);if(!flat.length)continue;const mesh=tileMesh(tpl.parapet,instances(flat));mesh.visible=false;parapets.push({four,mesh})}}
+  for(const T of tiles)delete T.list;
+  const midR={low:200,medium:460,high:720}[quality]??460,oneR=midR+200,thin={low:[1500,0.6],medium:[2800,0.8],high:[1e9,1]}[quality];
   // pick each tile's template by how far its nearest edge is
   const update=eye=>{
     for(const T of tiles){
       const dx=Math.max(T.x0-eye.x,0,eye.x-T.x0-TSIZE),dz=Math.max(T.z0-eye.z,0,eye.z-T.z0-TSIZE),d=Math.hypot(dx,dz,Math.max(0,eye.y-120));
       const near=d<midR+(T.isMid?60:0);if(near!==T.isMid){T.isMid=near;T.mid.visible=near;T.far.visible=!near}
-      T.far.geometry.instanceCount=!near&&d>thin[0]?Math.ceil(T.n*thin[1]):T.n;T.mid.geometry.instanceCount=T.n;
+      T.far.geometry.instanceCount=!near&&d>thin[0]?Math.ceil(T.n*thin[1]):T.n;T.mid.geometry.instanceCount=T.n;T.d=d;
     }
+    for(const S of supers){
+      const d=Math.min(...S.four.map(T=>T.d)),on=d>oneR-(S.on?60:0);
+      S.mesh.visible=on;if(on)S.mesh.geometry.instanceCount=d>thin[0]?Math.ceil(S.n*thin[1]):S.n;
+      if(on||S.on)for(const T of S.four)T.far.visible=!on&&!T.isMid;S.on=on;
+    }
+    for(const S of parapets)S.mesh.visible=S.four.some(T=>T.isMid);
   };
 
   const storeOf=new Map((P.stores||[]).map(s=>[s.lot,s]));
@@ -583,23 +601,6 @@ export function createHouses({P,materials,quality='high',detail}){
   const land=new Map();
   {const file=it=>{const c=chunkAt(it.x,it.z);if(c>=0)(land.get(c)||land.set(c,[]).get(c)).push(it)};
     for(const q of P.walls||[])file(q);for(const q of P.stairs||[])file({...q,rise:q.y1-q.y0})}
-  // a stone terrace: the holding wall, its coping and the earth behind it
-  function terrace(k,q){
-    const hw=q.w/2,hd=q.d/2,h=q.y1-q.y0;k.push({x:q.x,y:q.y0,z:q.z,yaw:q.yaw});
-    k.mat(MAT.STONE,{color:TRIM.map(v=>v*0.62),seed:fract(q.x*0.37)});k.box(-hw,-0.7,-hd,hw,h,hd,{faces:'wens'});
-    for(let y=0.45;y<h-0.3;y+=0.9){k.mat(MAT.STONE,{color:TRIM.map(v=>v*0.5),seed:fract(y+q.z)});k.box(-hw-0.03,y,-hd-0.03,hw+0.03,y+0.07,-hd+0.1,{faces:'wentb'})}
-    k.mat(MAT.STONE,{color:TRIM,seed:fract(q.z*0.71)});k.box(-hw-0.08,h,-hd-0.12,hw+0.08,h+0.16,-hd+0.35,{faces:'wentsb'});
-    k.mat(MAT.PLASTER,{color:[0.075,0.095,0.035],seed:fract(q.x+q.z)});k.box(-hw,h-0.05,-hd+0.35,hw,h+0.04,hd,{faces:'t'});
-    k.pop();
-  }
-  // a flight of stone steps (or a landing): local z climbs from y0 to y1
-  function flight(k,q){
-    const hw=q.w/2,hd=q.d/2,n=Math.max(1,Math.round(q.rise/0.17)),run=q.d/n,c=Math.cos(q.yaw),s=Math.sin(q.yaw);
-    k.push({x:q.x,y:q.y0,z:q.z,yaw:q.yaw});
-    for(let j=0;j<n;j++){const z=-hd+j*run,top=q.rise*(j+1)/n,g=P.heightAt(q.x+(z+run/2)*s,q.z+(z+run/2)*c)-q.y0;
-      k.mat(MAT.STONE,{color:TRIM.map(v=>v*(j&1?0.9:0.82)),seed:fract(q.x*0.13+j*0.31)});k.box(-hw,Math.min(g,top)-0.4,z,hw,top,z+run,{faces:'wetn'})}
-    k.pop();
-  }
   // ---- near chunks ----
   // a chunk comes in up to four quarters, each with its own bounds (out of sight is out of the draw) and its own distance
   function*near(chunk){
@@ -617,9 +618,9 @@ export function createHouses({P,materials,quality='high',detail}){
     }
     {let q=0;for(const it of land.get(chunk)||[]){
       const t=Q4[(it.x<mx?0:1)+(it.z<mz?0:2)];if(!t.pk){t.pk=packer();t.pk.reserve(est,est*2)}
-      kit.reset();if(it.rise===undefined)terrace(kit,it);else flight(kit,it);t.pk.add(kit);
+      kit.reset();kit.fine=[];if(it.rise===undefined)terrace(kit,it);else flight(kit,it,P.heightAt,P.deckAt);t.pk.add(kit);
       const R=Math.hypot(it.w,it.d)/2+1;for(const box of [t.box,whole]){box.expandByPoint(p.set(it.x-R,it.y0-4,it.z-R));box.expandByPoint(p.set(it.x+R,it.y1+1,it.z+R))}
-      if(++q%4===0)yield}}
+      if(++q%2===0)yield}}
     const parts=[];for(const q of Q4){const g=q.pk?.geometry(q.box);if(g){parts.push(g);yield}}
     return {parts,proxy:proxy(start,n,whole),dispose(){for(const g of parts)g.dispose();this.proxy.dispose()}};
   }
@@ -648,7 +649,7 @@ export function createHouses({P,materials,quality='high',detail}){
   };
   const hide=chunk=>{const e=shown.get(chunk);if(!e)return;nearGroup.remove(...e.meshes);shadowGroup.remove(...e.shade);shown.delete(chunk)};
   // the small things of a quarter are drawn only within a street or two
-  const fineR={low:60,medium:95,high:150}[quality]??95;
+  const fineR={low:60,medium:80,high:150}[quality]??80;
   const trim=eye=>{for(const e of shown.values())for(const m of e.meshes){const g=m.geometry,d=g.boundingBox.distanceToPoint(eye),all=d<fineR+(g.userData.all?12:0);if(all!==g.userData.all){g.userData.all=all;g.setDrawRange(0,all?Infinity:g.userData.base)}}};
   return {
     group,nearGroup,shadowGroup,levels,near,show,hide,setLevel,update:eye=>{update(eye);trim(eye)},tiles,detail,

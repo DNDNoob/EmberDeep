@@ -66,7 +66,7 @@ function lay(P,def,p){
     if(h&&it.solid!==false)solid(box(o.x,o.z,o.w,o.d),F+o.y+h,(it.lv??0)>=UPPER?F+it.lv:undefined);return o});
   // people
   const spot=(q,i)=>{const [x,z]=b.world(q.x,q.z),y=F+(q.out?-RISE:levelAt(def,q.x,q.z,q.lv))+(q.y||0);
-    const o={kind:'spot',act:q.act,x,y,z,yaw:p.yaw+(q.yaw||0),seed:(0.137+i*0.381+p.x*0.01)%1,who:q.who,chance:q.chance,civic:def.id};o.seed=Math.abs(o.seed);
+    const o={kind:'spot',act:q.act,x,y,z,yaw:p.yaw+(q.yaw||0),seed:(0.137+i*0.381+p.x*0.01)%1,who:q.who,as:q.as,chance:q.chance,civic:def.id};o.seed=Math.abs(o.seed);
     b.spots.push(o);const c=chunkAt(x,z);if(c>=0)P.props[c].push(o)};
   def.spots.forEach(spot);
   // seats nobody has taken

@@ -11,7 +11,7 @@ const fineAt=(x,z)=>clamp((z-Z0)/OC|0,0,OM-1)*OM+clamp((x-X0)/OC|0,0,OM-1);
 // (x,z,s: distance to shore) -> h: the height of the country there, n: its ridges and gullies alone (laid over the palace hill too)
 export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
   const sdx=palace.x-door.x,sdz=palace.z-door.z,sL=Math.hypot(sdx,sdz);
-  const list=hills.map(h=>{const a=h.turn*Math.PI/180,f=h.face*Math.PI/180;return {...h,c:Math.cos(a),s:Math.sin(a),fx:Math.sin(f),fz:-Math.cos(f),rx:h.rx*1.45,ry:h.ry*1.5,h:h.h*1.62,R:Math.max(h.rx,h.ry)*1.5+80}});
+  const list=hills.map(h=>{const a=h.turn*Math.PI/180,f=h.face*Math.PI/180;return {...h,c:Math.cos(a),s:Math.sin(a),fx:Math.sin(f),fz:-Math.cos(f),rx:h.rx*1.5,ry:h.ry*1.5,R:Math.max(h.rx,h.ry)*1.5+80}});
   // the spurs that join one hill to the next, sagging to a saddle between them
   const spurs=ridges.map(([a,b,h,w])=>{const p=hills.find(q=>q.id===a),q=hills.find(q=>q.id===b);return {ax:p.x,az:p.z,dx:q.x-p.x,dz:q.z-p.z,h,w}});
   const ridge=(x,z,size,k)=>1-Math.abs(2*noise(x,z,size,k)-1);
@@ -26,16 +26,17 @@ export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
     let top=0,sum=0;
     for(const h of list){
       const dx=wx-h.x,dz=wz-h.z;if(dx>h.R||dx<-h.R||dz>h.R||dz<-h.R)continue;
-      const k=lerp(1,h.short,smoothstep(-40,60,dx*h.fx+dz*h.fz)),u=(dx*h.c+dz*h.s)/(h.rx*k),v=(dz*h.c-dx*h.s)/(h.ry*k),q=Math.sqrt(u*u+v*v);
-      if(q<1){const p=h.h*(1-smoothstep(.1,1,q));sum+=p;if(p>top)top=p}
+      // one side falls away in a steep green flank, the others go down long enough for streets
+      const o=dx*h.fx+dz*h.fz,k=lerp(1,h.short,smoothstep(-40,60,o)),u=(dx*h.c+dz*h.s)/(h.rx*k),v=(dz*h.c-dx*h.s)/(h.ry*k),q=Math.sqrt(u*u+v*v);
+      if(q<1){const t=smoothstep(-.1,.75,o/(Math.sqrt(dx*dx+dz*dz)+30)),p=h.h*lerp(1-smoothstep(.02,1,q),.72*(1-smoothstep(.2,.62,q))+.28*(1-smoothstep(.1,1,q)),t);sum+=p;if(p>top)top=p}
     }
     for(const r of spurs){
       let t=((wx-r.ax)*r.dx+(wz-r.az)*r.dz)/(r.dx*r.dx+r.dz*r.dz);t=t<0?0:t>1?1:t;const ex=wx-r.ax-r.dx*t,ez=wz-r.az-r.dz*t,q=(ex*ex+ez*ez)/(r.w*r.w);
-      if(q<1){const p=r.h*1.4*(1-q)*(1-q)*(1-.4*Math.sin(t*Math.PI));sum+=p;if(p>top)top=p}
+      if(q<1){const p=r.h*1.5*(1-q)*(1-q)*(1-.4*Math.sin(t*Math.PI));sum+=p;if(p>top)top=p}
     }
-    const hill=top+.2*(sum-top),n=((ridge(x,z,330,83)-.62)*26+(ridge(x,z,150,84)-.62)*12+(ridge(x,z,66,85)-.62)*3.2)*(.6+.4*Math.min(1,hill/16));
-    let h=6+6*noise(x,z,640,1)+3*noise(x,z,250,2)+hill+n+(noise(x,z,400,86)-.45)*34+(noise(x,z,230,87)-.5)*13;
-    h=6+(h-6)*1.595;if(h>58)h=58+Math.min(12,(h-58)*.22);
+    const hill=top+.12*(sum-top),n=((ridge(x,z,330,83)-.62)*32+(ridge(x,z,150,84)-.62)*15+(ridge(x,z,66,85)-.62)*4.5)*(.45+.55*Math.min(1,hill/22));
+    let h=5+7*noise(x,z,640,1)+3*noise(x,z,250,2)+hill+n+(noise(x,z,400,86)-.42)*58+(noise(x,z,230,87)-.5)*22;
+    if(h>66)h=66+13*(1-Math.exp(-(h-66)/13));   // nothing over the palace, and a rounded crown, not a table
     // the line of sight from the door to the dome stays low
     const along=((x-door.x)*sdx+(z-door.z)*sdz)/sL;
     if(along>0&&along<sL){const lat=Math.abs((x-door.x)*sdz-(z-door.z)*sdx)/sL;if(lat<420){const cap=3+along*.0135;if(h>cap)h=lerp(cap,h,smoothstep(90,420,lat))}}
@@ -127,9 +128,9 @@ export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,h
 export function stairLanes({lines,heightAt,skip}){
   const out=[],taken=new Set(),U=6;
   // one flight to a spot: where lanes meet or run close, a second set of steps across the first is a jumble
-  const hash=new Map(),over=(a,b,w)=>{for(const t of [.15,.5,.85]){const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
+  const hash=new Map(),over=(a,b,w)=>{for(const t of [0,.17,.34,.5,.67,.84,1]){const x=a[0]+(b[0]-a[0])*t,z=a[1]+(b[1]-a[1])*t;
       for(const q of hash.get(Math.floor(x/16)*65536+Math.floor(z/16))||[]){const dx=b[0]-a[0],dz=b[1]-a[1],L=Math.hypot(dx,dz),ux=dx/L,uz=dz/L;
-        for(const side of [-.5,0,.5]){const ex=x-uz*w*side-q.x,ez=z+ux*w*side-q.z,c=Math.cos(q.yaw),s=Math.sin(q.yaw);if(Math.abs(ex*c-ez*s)<q.w/2&&Math.abs(ex*s+ez*c)<q.d/2)return true}}}return false};
+        for(const side of [-.5,0,.5]){const ex=x-uz*w*side-q.x,ez=z+ux*w*side-q.z,c=Math.cos(q.yaw),s=Math.sin(q.yaw);if(Math.abs(ex*c-ez*s)<q.w/2+.3&&Math.abs(ex*s+ez*c)<q.d/2-(t===0||t===1?.8:0))return true}}}return false};
   const file=q=>{const R=Math.hypot(q.w,q.d)/2+4;for(let i=Math.floor((q.x-R)/16);i<=Math.floor((q.x+R)/16);i++)for(let j=Math.floor((q.z-R)/16);j<=Math.floor((q.z+R)/16);j++){const k=i*65536+j;(hash.get(k)||hash.set(k,[]).get(k)).push(q)}};
   for(const l of lines){
     const pts=l.pts,hw=typeof l.hw==='number'?l.hw:l.hw;let carry=0,prev=null;
@@ -140,7 +141,7 @@ export function stairLanes({lines,heightAt,skip}){
           if(len>4&&g>.195&&g<.6&&!taken.has(key)&&!skip(mx,mz)&&!over(prev,p,clamp(hw*2-.6,2,3.6))){
             taken.add(key);
             const up=h1>h0,A=up?prev:p,B=up?p:prev,low=Math.min(h0,h1),high=Math.max(h0,h1),ux=(B[0]-A[0])/len,uz=(B[1]-A[1])/len,yaw=Math.atan2(ux,uz),w=clamp(hw*2-.6,2,3.6),run=len-1.4;
-            let lift=.06;for(const t of [.25,.5,.75])lift=Math.max(lift,heightAt(A[0]+ux*run*t,A[1]+uz*run*t)-lerp(low,high,t)+.04);
+            let lift=.06;for(const t of [.04,.2,.35,.5,.65,.8,.96])for(const e of [-.5,0,.5])lift=Math.max(lift,heightAt(A[0]+ux*run*t-uz*w*e,A[1]+uz*run*t+ux*w*e)-lerp(low,high,t)+.05);lift=Math.min(lift,.55);
             out.push({x:A[0]+ux*run/2,z:A[1]+uz*run/2,yaw,w,d:run,y0:low+lift,y1:high+lift},{x:A[0]+ux*(run+.7),z:A[1]+uz*(run+.7),yaw,w,d:1.45,y0:high+lift,y1:high+lift});
             file(out[out.length-2]);file(out[out.length-1]);
           }

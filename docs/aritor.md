@@ -26,6 +26,8 @@ Outside the square everything is lake or backdrop.
 | `indoors.js` | What is left out while the eye is inside a store or home: the city but for what shows through the front openings, people out there, most shadow redraws |
 | `houses.js` | Ordinary buildings: detailed ones for near chunks, instanced ones for everything farther |
 | `stream.js` | Which chunk is at which level, what to build next, within a time budget. Pure logic plus callbacks |
+| `land.js` | The hills, and how the city is cut into them: graded streets, level lots, stair lanes, terraces. Pure |
+| `stonework.js` | The dry-stone terraces and the stair lanes with side walls, rails and plants, built into the near chunks by `houses.js` |
 | `places.js` | Puts landmarks, squares, bridges, quays, boats and farm islands from `src/assets/aritor-*.js` where the plan says |
 | `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
@@ -152,6 +154,14 @@ guardhouses by their models, everything else by `sign` props placed by `signsAnd
   trees are kept small and no lantern stands in front of the palace from the door; the woods path runs beside the line of sight. A new tall
   thing must stay out of it (the plan test casts rays across the whole width).
 
+## The hills
+
+`HILLS` in `map.js`: each has a long side for streets and a steep green flank (`face`, `short`), and a `crown` radius nobody builds on. On top stands
+a grove, a bell tower (`BELLS`) or a `mark`: `rotunda`, `citadel`, `beacon` (`CROWNS` in `aritor-monuments.js`, place id `hillmark`, seen from
+everywhere). Slopes over 27% get no streets or lots; `SCARPS` are bluffs of 10-20 m. Nothing may stand higher than the palace's ground (80 m).
+`ground.js` paints a bank by where it is: turf with treads and scars, rock ledges on open hills, a dry-stone wall in the town.
+Statues are one-piece stone or metal: `mt.y` below zero on marble, stone, gadinium or wiver faces is `carved()` in `material.js` (streaks, lichen, patina).
+
 ## Greenery (trees.js, greenery.js)
 
 `createTrees` also plants a small tree in every planter and market ring (the props draw only the stone) and owns
@@ -189,7 +199,7 @@ Lanterns have pull-down shades: `shade` 0..1 lowers the shade and dims that ligh
 Eclipse moves the calendar to the 16th of the next winter month whose eclipse is seen by day; Midday after it is the 16th of the next summer month.
 A party shares the step count, so everyone has the same date and hour. There are no stars: the system sits behind a black veil.
 
-Gado and Kalon are drawn by one enlargement at every hour (`drawnSizes` in `hours.js`, about 2.5x; a low sun swells and Kalon with it), so Kalon
+Gado and Kalon are drawn by one enlargement at every hour (`drawnSizes` in `hours.js`, about 2.5x; a low sun swells and Kalon with it, and in the dark hour both are about 4x), so Kalon
 always stands about 1.6 times as wide. In the dark hour it covers Gado wholly: a dark ember disc, a thin uneven red ring, and Gado's pale corona
 about the sun behind it. Under the floating date stands `quarterLine` (`agravosk-system.js`), and the eclipse of mid Son is named the Wedan Eclipse.
 

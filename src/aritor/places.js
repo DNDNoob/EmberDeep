@@ -122,7 +122,7 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low)objs.push(caster(own(low)))}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -145,6 +145,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('college'),500,landmark,{d0:220,d1:1100});
   family(places('school'),300,landmark,{d0:200,d1:800});
   family(places('belltower'),500,landmark,{d0:200,d1:900});
+  // the crowns of the hills (assets/aritor-monuments.js)
+  family(places('hillmark'),1,function*(p,lod){return yield*place(yield*monumentSteps({form:p.form,seed:3,lod}),p)},{d0:150,d1:900});
   family([...places('wall'),...places('walltower')],420,landmark,{d0:170,d1:800});
   // the civic buildings (civic/): their outsides
   family(P.civic||[],1,function*(b,lod){const k=new Kit();yield*civicExterior(k,b,lod);const g=yield*k.buildSteps();return yield*place(g,b)},{d0:150,d1:800});
@@ -170,9 +172,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,extra:jetsOf});
   // ---- monuments and wiverwells (adorn.js): each form sculpted once, in slices, then copied to its place ----
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
-  family(adorned,230,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
+  family(adorned,100,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:60,d1:650,far:false,shadow:false,cast:true});
+    return world(sculpted.get(k).clone(),p)},{d0:42,d1:650,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;

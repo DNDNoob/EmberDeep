@@ -85,7 +85,7 @@ export const PLACES={
 };
 export const QUAD=pt(1012,482);
 export const SCHOOLS=[pt(1302,440),pt(1428,545),pt(1275,525)];
-export const BELLS=P([650,637, 1249,450, 1062,601, 1400,812, 1500,1212, 824,510, 700,370, 1110,1118, 1545,590, 560,372, 1285,1330, 760,850]);
+export const BELLS=P([650,637, 1249,450, 1062,601, 1400,812, 1500,1212, 800,372, 700,370, 1110,1118, 1330,835, 560,372, 1285,1330, 760,850, 845,800, 905,640, 640,300]);
 export const WELLS=P([560,360, 935,503, 1086,295, 1120,468, 1200,478, 494,734, 688,660, 728,652, 860,754, 1108,664, 1053,785, 1122,790, 1213,831, 1257,884, 1316,890, 1115,935,
   1160,1161, 1098,1186, 1316,1241, 1260,1424, 1335,1515, 1479,713, 1519,634, 1523,736, 1434,823, 1610,929, 620,470, 900,620, 1180,300, 800,330]);
 // the strip of woods behind the north beaches
@@ -96,31 +96,38 @@ export const RISE={fore:70,grade:.058,quay:.14};
 // the public gardens in the palace's own frame (x right, z back toward the bay): everything in here but the building
 export const GARDEN={x:430,z0:-140,z1:460};
 // The land the city grew on. Hills: where the top is (px), half widths along and across (m), turn (degrees), height over the
-// country round it (m), and which way the steep side faces (degrees, 0 north, 90 east) with how much shorter that side is.
-const hill=(id,x,y,rx,ry,turn,h,face,short)=>({id,...pt(x,y),rx,ry,turn,h,face,short});
+// country round it (m), which way the steep side faces (degrees, 0 north, 90 east) with how much shorter that side is, and the
+// radius (m) of the crown nobody builds on: a grove, a bell tower (BELLS) or one of the CROWNS of aritor-monuments.js (`mark`).
+const hill=(id,x,y,rx,ry,turn,h,face,short,crown=0,mark)=>({id,...pt(x,y),rx,ry,turn,h,face,short,crown,mark});
 export const HILLS=[
-  hill('wall-mount',455,425,430,330,20,34,225,.55),
-  hill('old-ridge',560,625,520,200,14,30,190,.5),
-  hill('mariners',850,790,330,250,-35,27,215,.55),
-  hill('college-hill',805,370,400,330,-15,33,300,.6),
-  hill('north-down',1130,270,420,260,25,27,20,.6),
-  hill('law-mount',1160,590,240,200,40,30,110,.55),
-  hill('arena-heights',1560,590,360,300,-30,34,250,.6),
-  hill('middle-ridge',960,620,470,170,-28,24,200,.6),
-  hill('tega-hill',1570,880,380,330,10,40,285,.5),
-  hill('east-shoulder',1330,840,300,230,55,28,100,.55),
-  hill('south-ridge',1470,1190,520,210,-52,36,300,.5),
-  hill('south-crown',1310,1420,330,270,15,38,240,.55),
-  hill('well-rise',710,540,280,210,60,22,130,.65),
-  hill('villa-rise',1640,1010,260,220,0,24,60,.7),
+  hill('wall-mount',462,415,560,420,20,62,205,.5,58,'citadel'),
+  hill('old-ridge',545,588,520,300,16,60,200,.5,52,'rotunda'),
+  hill('mariners',845,800,400,300,-35,46,220,.5,44),
+  hill('college-hill',800,372,480,380,-15,58,290,.55,50),
+  hill('north-down',1140,268,460,300,25,50,20,.55,46,'beacon'),
+  hill('law-mount',1165,580,300,250,40,50,110,.5,0),
+  hill('arena-heights',1575,612,430,330,-30,60,265,.5,52,'beacon'),
+  hill('middle-ridge',905,640,430,230,-28,48,200,.55,40),
+  hill('tega-hill',1600,868,470,380,10,66,280,.45,60,'rotunda'),
+  hill('east-shoulder',1330,835,320,250,55,52,95,.5,42),
+  hill('south-ridge',1500,1175,600,250,-52,62,300,.45,50,'citadel'),
+  hill('south-crown',1305,1405,400,330,15,60,235,.5,54,'beacon'),
+  hill('well-rise',742,585,300,230,60,42,130,.6,0),
+  hill('villa-rise',1660,1030,300,250,0,48,60,.65,0),
+  hill('spring-hill',1335,345,420,260,10,50,175,.6,0),
+  hill('orchard-hill',1180,1090,300,420,-10,46,95,.55,0),
+  hill('potters-hill',1120,790,250,190,-40,40,70,.6,0),
+  hill('gallows-hill',640,300,360,240,-10,48,30,.6,36),
+  hill('mill-hill',1300,1180,220,300,20,42,265,.55,0),
 ];
 // spurs between hills: from, to, height (m), half width (m)
-export const RIDGES=[['wall-mount','old-ridge',20,230],['old-ridge','mariners',18,220],['wall-mount','well-rise',22,240],['well-rise','college-hill',20,230],
-  ['college-hill','north-down',21,250],['mariners','middle-ridge',18,220],['law-mount','arena-heights',18,210],['arena-heights','tega-hill',25,260],
-  ['tega-hill','south-ridge',25,260],['east-shoulder','south-ridge',19,230],['south-ridge','south-crown',27,270]];
+export const RIDGES=[['wall-mount','old-ridge',22,200],['wall-mount','well-rise',20,200],['well-rise','college-hill',22,200],
+  ['college-hill','north-down',20,220],['mariners','middle-ridge',18,190],['law-mount','arena-heights',12,170],['arena-heights','tega-hill',30,220],
+  ['tega-hill','south-ridge',30,220],['east-shoulder','south-ridge',12,180],['south-ridge','south-crown',30,230]];
 // little cliffs and outcrops inside the town: middle (px), length (m), which way the drop faces (degrees), drop (m)
 const scarp=(x,y,len,face,drop)=>({...pt(x,y),len,face,drop});
-export const SCARPS=[scarp(560,668,190,195,9),scarp(795,420,130,290,8),scarp(1528,900,170,280,11),scarp(1448,1218,200,300,10),scarp(1600,620,120,255,8),scarp(465,460,110,215,9)];
+export const SCARPS=[scarp(538,622,250,200,20),scarp(782,404,170,285,14),scarp(1558,884,230,280,20),scarp(1470,1212,240,300,18),scarp(1548,628,150,262,13),scarp(452,452,190,205,17),
+  scarp(832,826,140,222,11),scarp(1282,1432,190,235,17),scarp(1352,836,120,95,10),scarp(1141,236,150,20,11)];
 // wet hollows on the low harbor side: middle (px), radius (m)
 export const MARSH=[{...pt(325,762),r:110},{...pt(372,716),r:70}];
 
