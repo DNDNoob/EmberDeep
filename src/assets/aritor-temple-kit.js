@@ -69,13 +69,13 @@ export function*domeOver(k,B,r,y){
   const cx=(r.x0+r.x1)/2,cz=(r.z0+r.z1)/2,rx=(r.x1-r.x0)/2,rz=(r.z1-r.z0)/2,D=r.drum??0.9,seg=48,Y=y+D,q0=r.eye?r.eye.r/rx:0,glass=r.paint==='tinted';
   const ring=(i,q=1)=>{const a=i/seg*TAU;return [cx+Math.cos(a)*rx*q,cz+Math.sin(a)*rz*q]};
   if(!r.round){B.m(r.wmat??1,r.wall.map(v=>v*0.8),0,0.55);const box=(x,z)=>{const dx=x-cx,dz=z-cz,t=Math.min(rx/Math.max(1e-6,Math.abs(dx)),rz/Math.max(1e-6,Math.abs(dz)));return [cx+dx*t,cz+dz*t]};
-    for(let i=0;i<seg;i++){const a=ring(i),b=ring(i+1),A=box(...a),C=box(...b);k.poly([a,A,C,b].map(([x,z])=>[x,y,z]),[0,-1,0])}}
+    for(let i=0;i<seg;i++){const a=ring(i),b=ring(i+1),A=box(...a),C=box(...b);k.poly([a,A,C,b].map(([x,z])=>[x,y,z]),[0,-1,0]);if(i%16===15)yield}}
   // the drum, with a line of the hymn four times round it
   B.m(MURAL,[1,1,1],0,0.75);for(let h=0;h<4;h++)skin(k,seg/4,1,(t,v)=>{const a=(h+t)/4*TAU,uv=muralUV(h%2?'hymn2':'hymn',t,v);return {p:[cx+Math.cos(a)*rx,y+D*v,cz+Math.sin(a)*rz],n:[-Math.cos(a),0,-Math.sin(a)],uv}});
   B.gold();for(const v of [y+0.02,Y])k.tube(Array.from({length:seg+1},(_,i)=>{const [x,z]=ring(i,0.99);return [x,v,z]}),0.07,{seg:6,caps:false});yield;
   const R=paneRect(PANES.tinted);if(glass)B.m(STAINED,[1,1,1],r.glow??1,0.8);else B.m(MURAL,r.tint||[1,1,1],0,0.8);
-  skin(k,seg,12,(u,v)=>{const a=u*TAU,q=q0+(1-q0)*v,e=Math.sqrt(Math.max(0,1-q*q)),n=[-Math.cos(a)*q/rx,-e/r.dome,-Math.sin(a)*q/rz],l=Math.hypot(...n);
-    const s=0.5+Math.cos(a)*q*0.498,t=0.5+Math.sin(a)*q*0.498;return {p:[cx+Math.cos(a)*rx*q,Y+e*r.dome,cz+Math.sin(a)*rz*q],n:n.map(v=>v/l),uv:glass?[R[0]+(R[2]-R[0])*s,R[1]+(R[3]-R[1])*t]:muralUV('dome',s,t)}});yield;
+  for(let h=0;h<4;h++){skin(k,seg/4,12,(t,v)=>{const a=(h+t)/4*TAU,q=q0+(1-q0)*v,e=Math.sqrt(Math.max(0,1-q*q)),n=[-Math.cos(a)*q/rx,-e/r.dome,-Math.sin(a)*q/rz],l=Math.hypot(...n);
+    const s=0.5+Math.cos(a)*q*0.498,w=0.5+Math.sin(a)*q*0.498;return {p:[cx+Math.cos(a)*rx*q,Y+e*r.dome,cz+Math.sin(a)*rz*q],n:n.map(v=>v/l),uv:glass?[R[0]+(R[2]-R[0])*s,R[1]+(R[3]-R[1])*w]:muralUV('dome',s,w)}});yield}
   const top=q=>Y+Math.sqrt(Math.max(0,1-q*q))*r.dome;
   if(r.eye){const h=top(q0),n=28;B.gold();k.tube(Array.from({length:n+1},(_,i)=>[cx+Math.cos(i/n*TAU)*r.eye.r,h-0.02,cz+Math.sin(i/n*TAU)*r.eye.r]),0.09,{seg:6,caps:false});
     const e=paneRect(PANES[r.eye.pane]);B.m(STAINED,[1,1,1],1.25,0.8);k.poly(Array.from({length:n},(_,i)=>[cx+Math.cos(i/n*TAU)*r.eye.r,h+0.06,cz+Math.sin(i/n*TAU)*r.eye.r]),[0,-1,0],{uv:Array.from({length:n},(_,i)=>[(e[0]+e[2])/2+(e[2]-e[0])/2*Math.cos(i/n*TAU),(e[1]+e[3])/2+(e[3]-e[1])/2*Math.sin(i/n*TAU)])})}

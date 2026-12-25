@@ -105,7 +105,7 @@ const old={
     for(const s of [-1,1]){k.push({x:s*6.2,z:-12.1,yaw:s*0.3});k.mat(12,{color:[0.25,0.235,0.2],seed:0.4});k.sphere(0,0.9,0,0.62,2.6,0.42,{seg:lod?6:12,rings:8,noise:(a,b,c)=>1+0.16*Math.sin(a*5+b*3+s)*Math.sin(c*4+b*5)});if(!lod){k.mat(18,{color:[0.8,0.72,0.55]});}k.pop()}
     // a low porch on two squat columns, a lintel cut with the sun
     X.stairs(0,-12.6,5.2,1.1,-0.45,0.08);for(const s of [-1,1]){st(1.05);k.cyl(s*1.75,0.05,-11.75,0.42,0.36,2.75,lod?8:16,{caps:false});k.box(s*1.75-0.5,2.75,-12.2,s*1.75+0.5,3.05,-11.2)}st(1.1);k.box(-2.7,3.05,-12.3,2.7,3.65,-11);st(0.9);k.box(-2.3,3.65,-12.2,2.3,4.1,-11);k.box(-1.6,4.1,-12.1,1.6,4.5,-11);sunSign(X,0,3.1,-12.4,0.42);
-    portal(X,0,-11,2.2,2.8,OLD,1);if(lod)return;
+    portal(X,0,-11,2.2,2.8,OLD,1);if(lod)return;for(const s of [-1,1])X.lantern(s*2.9,2.5,-11.2);
     // moss and grass where the stones have opened
     const R=X.B.R;for(let i=0;i<46;i++){const a=R()*TAU,s=R()<0.5,x=s?(R()<0.5?-1:1)*(7.95+R()*0.25):(R()-0.5)*15,z=s?-10+R()*20:-11.05-R()*0.2;k.mat(10,{color:[0.05+R()*0.04,0.085+R()*0.05,0.02],seed:R()});k.sphere(x,R()*R()*3.6-0.1,z,0.28+R()*0.35,0.08+R()*0.13,0.16+0.1*Math.sin(a),{seg:7,rings:4})}
     for(let i=0;i<14;i++){const x=(R()-0.5)*14.6,z=R()<0.5?-10.9:10.6;k.mat(10,{color:[0.07,0.11,0.025],seed:R()});k.sphere(x,z<0?4.45:7.45,z,0.5+R()*0.5,0.14,0.2,{seg:7,rings:4})}yield;

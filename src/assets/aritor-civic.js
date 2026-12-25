@@ -253,7 +253,8 @@ export function*civicInterior(k,b){
         if(done.has(d))continue;done.add(d);const t=(d.t??0.6)/2,mid=axis==='x'?d.z:d.x,c0=mid-t,c1=mid+t,[u,v,lo,hi]=h;
         const bx=(a0,y0,w0,a1,y1,w1,f)=>axis==='x'?B.box(a0,y0,w0,a1,y1,w1,f):B.box(w0,y0,a0,w1,y1,a1,f);
         const q=(P0,P1,P2,P3)=>{k.quad(P0,P1,P2,P3);k.quad(P1,P0,P3,P2)},pt=(along,yy,across)=>axis==='x'?[along,yy,across]:[across,yy,along];
-        B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);q(pt(u,lo,c0),pt(u,lo,c1),pt(u,hi,c1),pt(u,hi,c0));q(pt(v,lo,c1),pt(v,lo,c0),pt(v,hi,c0),pt(v,hi,c1));q(pt(u,hi,c0),pt(u,hi,c1),pt(v,hi,c1),pt(v,hi,c0));q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));
+        B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);if(d.arch){B.m(wid,r.wall.map(v=>v*0.9),0,0.55);const A=roundArch(d.w,d.h,14),m=(u+v)/2,I=[...A,A[0]];for(let i=0;i<A.length;i++){const [a,y0]=I[i],[b,y1]=I[i+1];if(Math.hypot(a-b,y0-y1)<1e-4||y0+y1<1e-4)continue;q(pt(m+a,lo+y0,c0),pt(m+a,lo+y0,c1),pt(m+b,lo+y1,c1),pt(m+b,lo+y1,c0))}B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));continue}
+        q(pt(u,lo,c0),pt(u,lo,c1),pt(u,hi,c1),pt(u,hi,c0));q(pt(v,lo,c1),pt(v,lo,c0),pt(v,hi,c0),pt(v,hi,c1));q(pt(u,hi,c0),pt(u,hi,c1),pt(v,hi,c1),pt(v,hi,c0));q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));
         if(h[5]&&wid!==MAT.STONE&&!d.arch){B.wood(OAK,0.6);bx(u-0.1,lo,c0-0.03,u,hi,c1+0.03);bx(v,lo,c0-0.03,v+0.1,hi,c1+0.03);bx(u-0.16,hi,c0-0.045,v+0.16,hi+0.14,c1+0.045)}
       }
     }
