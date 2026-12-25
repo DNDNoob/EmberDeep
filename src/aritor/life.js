@@ -124,7 +124,7 @@ export function createLife({P,materials,light,quality='high',full}){
   /* ---------- the lifelike people ---------- */
   // full: how many are drawn in full at once. A guess for each setting until it is measured on real graphics cards (docs/npc-base.md, "Aritor's crowd")
   const crowd=createCrowd({island:light&&{U:light.U,taps:{low:5,medium:8,high:11}[quality]||11,inside:materials.U&&{U:materials.U,glsl:ROOM_GLSL}},max:MAXP,front:-1,cap:full??Q.full,...(quality!=='high'&&{fineShadow:0,shadowLayer:2}),   // below High the light copy casts for everybody, into the nearest shadow map only
-    spare:quality==='low'?1:2,near:quality==='low'?5:8,mid:quality==='low'?14:22}),folk=[];
+    spare:quality==='low'?1:2,near:quality==='low'?5:5.5,mid:quality==='low'?14:18}),folk=[];
   group.add(crowd.group);shadowGroup.add(crowd.shadowGroup);const coming=crowd.load();
 
   /* ---------- batches ---------- */
@@ -133,7 +133,9 @@ export function createLife({P,materials,light,quality='high',full}){
     const G=weld(lists),{tex,L}=clips?bake(lists,clips):{tex:identity(),L:{rows:1}},pair=materials.rigged(tex,L.rows);
     const at=(n,k)=>{const a=new THREE.InstancedBufferAttribute(new Float32Array(cap*k),k);a.setUsage(THREE.DynamicDrawUsage);G.setAttribute(n,a);return a};
     const B={L,cap,n:0,A:at('iA',4),B:at('iB',4),C:at('iC',1),meshes:[new THREE.Mesh(G,pair.mat)]};group.add(B.meshes[0]);
-    if(shadow){B.meshes.push(new THREE.Mesh(G,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1])}
+    // (a list for `shadow`: the simpler shape that casts)
+    let S=G;if(Array.isArray(shadow)){S=weld(shadow);for(const [n,a] of [['iA',B.A],['iB',B.B],['iC',B.C]])S.setAttribute(n,a);own.push(S);B.S=S}
+    if(shadow){B.meshes.push(new THREE.Mesh(S,pair.shadow));B.meshes[1].layers.set(3);shadowGroup.add(B.meshes[1])}
     for(const m of B.meshes){m.frustumCulled=false;m.matrixAutoUpdate=false;m.visible=false}
     G.instanceCount=0;B.G=G;own.push(G,tex);batches[name]=B;return B;
   }
@@ -153,8 +155,8 @@ export function createLife({P,materials,light,quality='high',full}){
   const pool=(()=>{const g=new THREE.CircleGeometry(2.6,20).rotateX(-Math.PI/2),pos=g.attributes.position,col=new Float32Array(pos.count*3);col.set([0.16,0.035,0.012]);g.setAttribute('color',new THREE.BufferAttribute(col,3));
     const m=new THREE.MeshBasicMaterial({vertexColors:true,blending:THREE.AdditiveBlending,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4,polygonOffsetUnits:-4}),mesh=new THREE.InstancedMesh(g,m,10);
     mesh.frustumCulled=false;mesh.count=0;mesh.visible=false;group.add(mesh);own.push(g,m);return mesh})(),PM=new THREE.Matrix4();
-  jobs.push(()=>batch('bruskav0',3,[lifeParts('bruskav',{seed:1,lod:0})],BEAST.bruskav,true),()=>batch('bruskav1',8,[lifeParts('bruskav',{seed:1,lod:1})],BEAST.bruskav,false));
-  for(const k of ['cart','carriage'])if(PROPS[k])jobs.push(()=>batch(k,8,[still(PROPS[k]({seed:2,lod:0}))],null,true));
+  jobs.push(()=>batch('bruskav0',3,[lifeParts('bruskav',{seed:1,lod:0})],BEAST.bruskav,[lifeParts('bruskav',{seed:1,lod:1})]),()=>batch('bruskav1',8,[lifeParts('bruskav',{seed:1,lod:1})],BEAST.bruskav,false));
+  for(const k of ['cart','carriage'])if(PROPS[k])jobs.push(()=>batch(k,8,[still(PROPS[k]({seed:2,lod:0}))],null,[still(PROPS[k]({seed:2,lod:1}))]));
   jobs.push(()=>batch('pady0',4,[lifeParts('padayipm',{seed:2,lod:0})],BEAST.padayipm,true),()=>batch('pady1',12,[lifeParts('padayipm',{seed:2,lod:1})],BEAST.padayipm,false));
   jobs.push(()=>batch('tide0',12,[lifeParts('tidewalker',{seed:3,lod:0})],BEAST.tidewalker,false),()=>batch('tide1',32,[lifeParts('tidewalker',{seed:3,lod:1})],BEAST.tidewalker,false));
   const build=()=>{const j=jobs.shift();if(j)j();return !jobs.length};
@@ -615,7 +617,7 @@ export function createLife({P,materials,light,quality='high',full}){
       put(batches[lod],c.x,c.y,c.z,c.yaw,c.moving?'walk':'stand',c.f,c.scale,0)}
     // only the filled part of each buffer goes to the card
     let draws=lifelike?crowd.stats.draws:0;
-    for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
+    for(const k in batches){const B=batches[k];B.G.instanceCount=B.n;if(B.S)B.S.instanceCount=B.n;for(const m of B.meshes)m.visible=B.n>0;if(!B.n)continue;draws+=B.meshes.length;
       for(const a of [B.A,B.B,B.C]){a.clearUpdateRanges();a.addUpdateRange(0,B.n*a.itemSize);a.needsUpdate=true}}
     stats.draws=draws+(pools?1:0);stats.people=people;stats.near=near0;first=false;
   }

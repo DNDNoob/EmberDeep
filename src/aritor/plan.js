@@ -1134,6 +1134,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(const q of tower.statues){props[chunkAt(q.x,q.z)].push({kind:'adorn',form:'sercie',seed:hash2(q.x|0,q.z|0,seed),...q});P.solids.push({x:q.x,z:q.z,r:1,top:q.y+4})}
   for(const q of tower.props){props[chunkAt(q.x,q.z)].push({seed:hash2(q.x|0,q.z|0,seed),...q})}
   adornPlan(P,mulberry32(seed+5151),{kinds:TREE_KINDS,heightAt,shoreAt});   // monuments, wiverwells, tall trees (adorn.js)
+  T_.harborGoods(P,(kind,x,z,yaw,e)=>props[chunkAt(x,z)].push({kind,x,z,yaw,...e}));
   // rocks at the foot of the outcrops
   {const rr=mulberry32(seed+611);
     for(const q of M.SCARPS){const a=q.face*Math.PI/180,fx=Math.sin(a),fz=-Math.cos(a);

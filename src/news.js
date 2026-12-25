@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-25',title:'Every quarter its own',body:'The great city on the lake has had a loving once-over. Its markets, harbor and back streets each look more like themselves now, homes and shops feel more lived in, and walking about should be smoother too.'},
   {date:'2026-12-25',title:'A tower in the bay',body:'Sercie Tower now stands on a rock in the bay, off the great city on the lake. Follow the new avenue down through the hills and take the long bridge out to it, and mind the wind.'},
   {date:'2026-12-25',title:'Light through colored glass',body:'Four temples have opened their doors in the great city on the lake, each with a character of its own. Go at different hours and look up. And if you have ever wondered who sits in the palace, the great doors at the top of the stair are open to visitors.'},
   {date:'2026-12-25',title:'A journal for the city on the lake',body:'Your journal is now all about the great city on the lake, it has a new Nature chapter that sketches what you stop to look at, and the people you meet there are drawn beside their names. Your older records are kept safe.'},
@@ -246,7 +247,6 @@ export const NEWS=[
     body:'The telescope and cockpit displays now put less strain on your browser during flight. If graphics briefly reset, the ship pauses until they return.'},
   {date:'2026-11-29',title:'The lobby door opens again',
     body:'Fixed a Floor Archive exhibit that could lock players in the bunk room. If an exhibit fails to load, you can still enter the lobby and visit the other displays.'},
-  {date:'2026-11-29',title:'A closer look at Obera',
     body:'Watch for blue-white ridges, rusty plains, and bright crater rims as you approach Obera Post-Arcology Station - XY489. The asteroid takes up a little less space on the lobby Orrery.'},
   {date:'2026-11-29',title:'Easier entry from the bunk room',
     body:'The lobby door can now open even if the game has trouble preloading the lighting.'},
