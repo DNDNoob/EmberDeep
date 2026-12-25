@@ -242,14 +242,15 @@ export function*civicInterior(k,b){
     if(r.round){yield*roundWall(k,B,r,y,cy,def.doors);continue}
     const wid=r.wmat??(r.floor==='plank'?MAT.PLASTER:r.see==='none'||r.wall[0]<0.3?MAT.STONE:MAT.PLASTER);
     for(const [axis,at,dir,a,c] of [['x',z0,1,x0,x1],['x',z1,-1,x0,x1],['z',x0,1,z0,z1],['z',x1,-1,z0,z1]]){
-      const H=holes_(def,axis,at,a,c,y,cy);B.m(wid,r.wall,0,0.6);face(k,axis,at,dir,a,c,y,cy,H);
+      const H=holes_(def,axis,at,a,c,y,cy);B.m(wid,r.wall,0,0.6);face(k,axis,at+dir*0.012,dir,a,c,y,cy,H);   // a hair inside: a taller block's outer face may lie in the same plane
+
       // a skirting, stopping at the doors
       let from=a;B.m(MAT.STONE,r.wall.map(v=>v*0.55),0,0.45);
       for(const h of [...H.filter(h=>h[5]&&Math.abs(h[2]-y)<0.05),[c,c]].sort((m,n)=>m[0]-n[0])){const q=h[0];if(q-from>0.05){const lo=Math.min(at,at+dir*0.04),hi=Math.max(at,at+dir*0.04);axis==='x'?B.box(from,y,lo,q,y+0.18,hi):B.box(lo,y,from,hi,y+0.18,q)}from=h[1]}
       // the thickness of the wall in each opening, and its frame
       for(const h of H){const d=h[4],n=axis==='x'?[0,dir]:[dir,0];
         if(d.pane){faceFrame(k,axis==='x'?d.x:at,(d.y||0)+d.sill,axis==='x'?at:d.z,...n);stained(k,q=>B.m(r.wmat??MAT.STONE,r.wall.map(v=>v*q),0,0.62),d,{inside:true,ao:2*B.room+0.8});k.pop();done.add(d);continue}
-        if(d.arch){faceFrame(k,axis==='x'?d.x:at,d.y||0,axis==='x'?at:d.z,...n);B.m(wid,r.wall,0,0.6);archFill(k,d.w,d.h,roundArch(d.w,d.h),-0.004);B.m(MAT.MARBLE,[0.70,0.66,0.58],0,0.66);k.tube(roundArch(d.w,d.h,16).slice(1).map(([a,q])=>[a,q,-0.02]),0.09,{seg:6,caps:false});k.pop()}
+        if(d.arch){faceFrame(k,axis==='x'?d.x:at,d.y||0,axis==='x'?at:d.z,...n);B.m(wid,r.wall,0,0.6);archFill(k,d.w,d.h,roundArch(d.w,d.h),-0.004);B.m(MAT.MARBLE,[0.70,0.66,0.58],0,0.66);k.tube([...roundArch(d.w,d.h,16).slice(1),[-d.w/2,0]].map(([a,q])=>[a,q,-0.02]),0.09,{seg:6,caps:false});k.pop()}
         if(done.has(d))continue;done.add(d);const t=(d.t??0.6)/2,mid=axis==='x'?d.z:d.x,c0=mid-t,c1=mid+t,[u,v,lo,hi]=h;
         const bx=(a0,y0,w0,a1,y1,w1,f)=>axis==='x'?B.box(a0,y0,w0,a1,y1,w1,f):B.box(w0,y0,a0,w1,y1,a1,f);
         const q=(P0,P1,P2,P3)=>{k.quad(P0,P1,P2,P3);k.quad(P1,P0,P3,P2)},pt=(along,yy,across)=>axis==='x'?[along,yy,across]:[across,yy,along];

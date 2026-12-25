@@ -32,22 +32,22 @@ const noble={
     god('gado','b',0,13.5,5.0,2.3,{glow:1.15}),rose('b',0,13.5,2.9,7.75),rose('f',0,-10.7,2.9,8.0),
     plain('l',-10.5,3.7,2.4,1.2),plain('r',10.5,3.7,2.4,1.2,{cool:true}),plain('l',-10.5,10.2,1.6,1.4),plain('r',10.5,10.2,1.6,1.4)],
   platforms:[{x:0,z:10.9,w:9.9,d:4.5,y:0.32,color:[0.55,0.50,0.42]}],
-  furniture:{...FURN,...sacredKit('pew','highaltar','votives','lamp','god','font','posy','vestments','hanging','verse','rail')},
+  furniture:{...FURN,...sacredKit('pew','highaltar','votives','lamp','god','font','posy','vestments','hanging','verse','rail','relief')},
   items:[{k:'highaltar',x:0,z:11.6,y:0.32,w:4.2,d:1.4,sun:0.85},...pews([-2.75,2.75],-6.6,5.6,1.75,3,{rich:true}),{k:'rug',x:0,z:-1.2,w:1.6,d:15,c:[0.26,0.03,0.035]},
     {k:'rail',x:-3.0,z:8.62,y:0,w:3.2},{k:'rail',x:3.0,z:8.62,y:0,w:3.2},{k:'lectern',x:-3.4,z:9.6,y:0.32,yaw:0.25},{k:'votives',x:3.7,z:9.6,y:0.32,yaw:0.5},{k:'posy',x:-2.5,z:12.6,y:0.32},{k:'posy',x:2.5,z:12.6,y:0.32},
     {k:'font',x:0,z:-8.6},{k:'votives',x:-4.2,z:-9.7,yaw:PI,w:1.1},{k:'votives',x:4.2,z:-9.7,yaw:PI,w:1.1},
     {k:'god',g:'gado',x:-4.0,z:12.1,y:0.32,yaw:-0.5,s:0.42},{k:'god',g:'vando',x:4.0,z:12.1,y:0.32,yaw:0.5,s:0.42},
     ...[-7.1,-0.6,6.8].map(z=>({k:'lamp',x:0,z,y:5.2,drop:6,s:1.5})),{k:'lamp',x:-7.9,z:3.7,y:3,drop:2,s:0.8},{k:'lamp',x:7.9,z:3.7,y:3,drop:2,s:0.8},
     {k:'verse',x:0,z:-10.34,yaw:PI,y:5.5,w:5},{k:'hanging',x:-2.35,z:13.14,y:0.9,hh:5.2,w:1.2},{k:'hanging',x:2.35,z:13.14,y:0.9,hh:5.2,w:1.2},{k:'hanging',x:-4.2,z:13.14,y:1.3,hh:4.6,w:1,c:[0.05,0.09,0.32],c2:[0.6,0.4,0.05]},{k:'hanging',x:4.2,z:13.14,y:1.3,hh:4.6,w:1,c:[0.05,0.09,0.32],c2:[0.6,0.4,0.05]},
-    {k:'god',g:'ari',x:-9.4,z:5.7,yaw:-PI/2-0.6,s:0.48},{k:'votives',x:-9.7,z:1.4,yaw:-PI/2-0.5,w:1.2},{k:'pew',x:-7.4,z:5.9,yaw:0,w:2,rich:true},{k:'posy',x:-8.3,z:6.2},{k:'posy',x:-9.9,z:4.6},
-    {k:'god',g:'tomah',x:9.4,z:5.7,yaw:PI/2+0.6,s:0.48},{k:'votives',x:9.7,z:1.4,yaw:PI/2+0.5,w:1.2},{k:'pew',x:7.4,z:5.9,yaw:0,w:2,rich:true},{k:'posy',x:8.3,z:6.2},
+    {k:'god',g:'ari',x:-9.4,z:5.7,yaw:-PI/2-0.6,s:0.48},{k:'votives',x:-9.7,z:1.4,yaw:-PI/2-0.5,w:1.2},{k:'pew',x:-7.4,z:5.9,yaw:0,w:2,rich:true},{k:'relief',x:-7.4,z:6.56,y:1.8,w:2.8},{k:'posy',x:-8.3,z:6.2},{k:'posy',x:-9.9,z:4.6},
+    {k:'god',g:'tomah',x:9.4,z:5.7,yaw:PI/2+0.6,s:0.48},{k:'votives',x:9.7,z:1.4,yaw:PI/2+0.5,w:1.2},{k:'pew',x:7.4,z:5.9,yaw:0,w:2,rich:true},{k:'relief',x:7.4,z:6.56,y:1.8,w:2.8},{k:'posy',x:8.3,z:6.2},
     {k:'vestments',x:-7.9,z:12.95,w:3},{k:'wardrobe',x:-9.85,z:8.2,yaw:-PI/2},{k:'chest',x:-8.4,z:7.6,yaw:PI},{k:'washstand',x:-9.8,z:11.6,yaw:-PI/2},{k:'thing',t:'mirror',x:-10.14,z:12.6,yaw:-PI/2,y:1.5},
     {k:'desk',x:8.6,z:9.4,yaw:PI/2},{k:'chair',x:7.8,z:9.4,yaw:-PI/2},{k:'bookcase',x:7.8,z:12.9},{k:'bookcase',x:9.9,z:12.1,yaw:PI/2,w:1.4},{k:'thing',t:'starchart',x:7.4,z:7.26,yaw:PI,y:2.1},{k:'thing',t:'scrolls',x:8.6,z:8.9,y:0.8}],
   spots:[S('pray',0,10.3,PI,'priest',RITE,{y:0.32}),S('read',-3.4,10.5,0.25,'priest',FEW,{y:0.32}),S('stand',2.0,-8.9,0.4,'priest',DAY),S('sit',7.8,9.4,-PI/2,'priest',FEW),
     S('pray',-1.5,7.4,PI,'noble',SOME),S('pray',1.3,7.5,PI,'noble',FEW),S('sit',-2.9,5.6,PI,'noble',SOME),S('sit',3.6,3.85,PI,'noble',DAY),S('sit',1.9,2.1,PI,'noble',SOME),S('sit',-2.0,-1.4,PI,'noble',FEW),S('sit',2.8,-3.15,PI,'elder',SOME),
     S('pray',-8.5,4.4,-PI/2-0.6,'noble',SOME),S('pray',8.4,4.3,PI/2+0.6,'elder',SOME),S('sweep',-1.0,-9.6,2,'servant',SWEEP),
     S('guard',-2.6,-12.6,0,'guard',WATCH,{out:true}),S('guard',2.6,-12.6,0,'guard',WATCH,{out:true})],
-  lamps:[[0,5.2,-7.1,2.2],[0,5.2,-0.6,2.2],[0,5.2,6.8,2.4],[0,2.4,10.6,1.5,1],[-4.2,1.5,-9.4,0.6,1],[4.2,1.5,-9.4,0.6,1],[-7.9,3,3.7,1.1],[7.9,3,3.7,1.1],[-7.9,2.8,10,0.9],[7.9,2.8,10,0.9]],
+  lamps:[[0,5.2,-7.1,2.2],[0,5.2,-0.6,2.2],[0,5.2,6.8,2.4],[0,2.4,10.6,1.5,1],[-4.2,1.5,-9.4,0.6,1],[4.2,1.5,-9.4,0.6,1],[-7.9,3,3.7,2],[7.9,3,3.7,2],[-7.9,2.8,10,0.9],[7.9,2.8,10,0.9]],
   *exterior(X,lod){
     const {k}=X,st=(q=1,y=0)=>{k.mat(2,{color:WHITE.map(v=>v*q),seed:0.3,y})};
     X.stairs(0,-13.75,9.6,1.5,-0.5,0.1);
@@ -164,7 +164,7 @@ const market={
 /* ---------- the south quarter: small, mended, always warm ---------- */
 const LIME=[0.68,0.63,0.52];
 const south={
-  id:'temple-south',name:'Temple',size:[19,20.6],stone:LIME,
+  id:'temple-south',name:'Temple',size:[19,20.6],stone:LIME,mat:0,
   blocks:[{x0:-4.2,x1:4.2,z0:-8,z1:7.9,h:5.4,roof:'gable',rise:2.7},{x0:4.2,x1:8.3,z0:-1.4,z1:7.9,h:3.5,roof:'flat'},{x0:-8.3,x1:-4.2,z0:0.8,z1:7.9,h:3.5,roof:'flat'}],
   rooms:[
     {id:'nave',x0:-3.6,x1:3.6,z0:-7.4,z1:7.3,h:4.4,vault:2.1,ribs:[-4.9,-2.2,0.6,4.3],pier:[0.50,0.45,0.35],tint:[1,0.96,0.9],verse:false,floor:'plank',see:'front',wall:[0.66,0.60,0.48],wmat:0,still:true},
@@ -192,7 +192,10 @@ const south={
     // a bell in the gable, a painted sun over the door, blue round it
     lime(1.05);for(const s of [-1,1])k.box(s*0.75-0.22,7.7,-8.2,s*0.75+0.22,9.6,-7.7);k.box(-0.97,9.6,-8.25,0.97,9.95,-7.65);k.mat(3,{color:TILE,seed:0.5});k.quad([1.2,9.95,-8.4],[-1.2,9.95,-8.4],[-1.2,10.5,-7.95],[1.2,10.5,-7.95]);k.quad([-1.2,9.95,-7.5],[1.2,9.95,-7.5],[1.2,10.5,-7.95],[-1.2,10.5,-7.95]);
     if(lod<2){k.mat(13,{color:[0.40,0.27,0.11]});k.lathe([[0.42,0],[0.38,0.08],[0.28,0.4],[0.2,0.62],[0.001,0.7]],lod?8:14,{x:0,y:8.5,z:-7.95})}sunSign(X,0,10.1,-7.95,0.36);yield;
-    if(lod>1)return;k.mat(15,{color:[0.05,0.13,0.28]});k.poly([[1.35,0,-8.02],[-1.35,0,-8.02],...Array.from({length:13},(_,i)=>{const a=PI-i/12*PI;return [Math.cos(a)*1.35,1.9+Math.sin(a)*1.3,-8.02]})].filter((p,i)=>i>=0),[0,0,-1]);portal(X,0,-8.02,1.7,2.7,[0.62,0.56,0.44],1);sunSign(X,0,3.0,-8.1,0.42);
+    if(lod>1)return;k.mat(15,{color:[0.05,0.13,0.28]});
+    // the blue door: two leaves folded back, or from afar just the color of it
+    if(!lod)for(const s of [-1,1]){k.box(s*0.93-0.035,0.05,-8.98,s*0.93+0.035,2.3,-8.12);k.mat(13,{color:[0.12,0.11,0.10]});for(const y of [0.5,1.75])k.box(s*0.93-0.045,y,-8.95,s*0.93+0.045,y+0.07,-8.14);k.mat(15,{color:[0.05,0.13,0.28]})}
+    else k.poly([[1.35,0,-8.02],[-1.35,0,-8.02],...Array.from({length:13},(_,i)=>{const a=PI-i/12*PI;return [Math.cos(a)*1.35,1.9+Math.sin(a)*1.3,-8.02]})],[0,0,-1]);portal(X,0,-8.02,1.7,2.7,[0.62,0.56,0.44],1);sunSign(X,0,3.0,-8.1,0.42);
     // a mended buttress or two, timber braces, benches, pots and climbing roses
     for(const s of [-1,1])for(const z of [-7.6,-4.85,-2.15]){lime(0.9);k.box(s*4.2,-0.8,z-0.3,s*4.95,2.6,z+0.3);k.quad(...(s>0?[[4.95,2.6,z+0.3],[4.95,2.6,z-0.3],[4.2,3.8,z-0.3],[4.2,3.8,z+0.3]]:[[-4.95,2.6,z-0.3],[-4.95,2.6,z+0.3],[-4.2,3.8,z+0.3],[-4.2,3.8,z-0.3]]))}yield;
     if(lod)return;vine(X,-3.0,-8.05,1.8,4.6,[0.55,0.05,0.10],90);yield;vine(X,3.1,-8.05,1.6,3.8,[0.60,0.35,0.05],70);yield;vine(X,6.4,-1.45,2.4,2.8,[0.50,0.12,0.40],60);
