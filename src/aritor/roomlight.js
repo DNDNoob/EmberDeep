@@ -4,6 +4,7 @@
 import {storePlan,roomId,WALL_T} from './stores.js';
 import {homePlan} from './homes.js';
 import {homeRoom} from './home-stream.js';
+import {PANES} from './sacred.js';
 
 const FLAT=/rug|carpet|banner|hanging|tack/;
 export function createRoomLight({P,materials,life,homes}){
@@ -24,8 +25,9 @@ export function createRoomLight({P,materials,life,homes}){
   // a civic building (civic/layout.js), one entry a floor level
   const civic=([b,y])=>{
     const def=b.def,rooms=def.rooms.map((r,i)=>({...r,k:i+1})).filter(r=>(r.y||0)===y),front=Math.min(...rooms.map(r=>r.z0))-0.6,open=[];
-    for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz])}
-    return {x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms,H:3.6,open,
+    for(const [list,door] of [[def.doors,true],[def.windows,false]])for(const d of list)if(d.out&&(d.y||0)===y){const [nx,nz]=d.out,t=d.pane?0.28-(d.t??0.6)/2:(d.t??0.6)/2;open.push([d.x+nx*t,d.z+nz*t,d.w/2,door?0:d.sill,door?d.h:d.head,-nx,-nz,PANES[d.pane]])}
+    if(!y)for(const s of def.skylights||[])open.push([s.x,s.z,s.r,s.y-s.r,s.y+s.r,0,0,PANES[s.pane]]);   // glass overhead
+    return {x:b.x,y:b.F+y,z:b.z,yaw:b.yaw,base:b.base,door:0,front,rooms:rooms.map(r=>({...r,h:r.h+(r.vault||r.dome||0)})),H:3.6,open,
       foot:b.items.filter(q=>q.h&&!q.out&&q.k!=='bars'&&q.k!=='partition'&&Math.abs(q.y-y)<0.1).map(q=>[q.x,q.z,q.w/2,q.d/2])};
   };
   const set=(name,i,a,b,c,d)=>U[name].value[i].set(a,b,c,d);
@@ -40,9 +42,9 @@ export function createRoomLight({P,materials,life,homes}){
     seen.forEach((B,i)=>{
       const c=Math.cos(B.yaw),n=Math.sin(B.yaw),world=(x,z)=>[B.x+x*c+z*n,B.z-x*n+z*c];floors.push(B);
       set('uBld',i,B.x,B.y,B.z,0);set('uBldR',i,c,n,B.door,B.front);
-      B.rooms.forEach((r,k)=>{if(nc<16){set('uCell',nc,r.x0,r.x1,r.z0,r.z1);set('uCellI',nc++,B.base+8*(r.k??k),i,r.h??B.H,r.z0<B.front+0.5?1:0)}});
+      B.rooms.forEach((r,k)=>{if(nc<16){set('uCell',nc,r.x0,r.x1,r.z0,r.z1);set('uCellI',nc++,B.base+8*(r.k??k),i,r.h??B.H,r.still?2:r.z0<B.front+0.5?1:0)}});
       // openings look into the house: the front faces local -z, so inward is local +z
-      for(const [x,z,half,y0,y1,ix=0,iz=1] of B.open){if(no>=10)break;if(half<0.05)continue;const [wx,wz]=world(x,z);set('uOpen',no,wx,B.y+(y0+y1)/2,wz,B.base);set('uOpenB',no++,ix*c+iz*n,-ix*n+iz*c,half,(y1-y0)/2)}
+      for(const [x,z,half,y0,y1,ix=0,iz=1,pane=-1] of B.open){if(no>=14)break;if(half<0.05)continue;const [wx,wz]=world(x,z);set('uOpen',no,wx,B.y+(y0+y1)/2,wz,B.base+(pane+1)*0.04);set('uOpenB',no++,ix*c+iz*n,-ix*n+iz*c,half,(y1-y0)/2)}
       for(const [x,z,hx,hz] of B.foot){if(nf>=20)break;set('uFoot',nf++,x,z,i*16+Math.min(15,hx),hz)}
     });
     U.uCellN.value=nc;U.uOpenN.value=no;U.uFootN.value=nf;

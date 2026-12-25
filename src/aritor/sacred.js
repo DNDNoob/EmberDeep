@@ -26,13 +26,13 @@ export const PANE_MEAN=[[0.62,0.36,0.10],[0.10,0.22,0.50],[0.50,0.07,0.04],[0.14
 
 // a pointed arch over a w x h opening centered at x 0, from y 0: [[x,y]..] going round; the drawing in the glass has the same outline
 export function lancet(w,h,n=9){const r=w*0.92,cx=w/2-r,p=[[-w/2,0],[w/2,0]],top=Math.acos(-cx/r),sp=h-Math.sin(top)*r;for(let i=0;i<=n;i++){const a=top*i/n;p.push([cx+Math.cos(a)*r,sp+Math.sin(a)*r])}for(let i=n-1;i>=0;i--){const a=top*i/n;p.push([-cx-Math.cos(a)*r,sp+Math.sin(a)*r])}return p}
-// lay a pane in a mesh: the arch (or, for the round ones, a disc) at (x,y,z), looking -z; both: seen from behind as well. par: how bright
-export function paneFace(k,name,x,y,z,w,h,{par=1,ao=k.ao,back=false,shape='lancet'}={}){
+// lay a pane in a mesh: the arch (or, for the round ones, a disc) at (x,y,z), looking -z; flip: seen from the street. par: how bright
+export function paneFace(k,name,x,y,z,w,h,{par=1,ao=k.ao,flip=false,shape='lancet'}={}){
   const [u0,v0,u1,v1]=paneRect(PANES[name]),pts=shape==='round'?Array.from({length:32},(_,i)=>[Math.cos(i/32*TAU)*w/2,h/2+Math.sin(i/32*TAU)*h/2]):shape==='box'?[[-w/2,0],[w/2,0],[w/2,h],[-w/2,h]]:lancet(w,h);
   k.win(null).mat(STAINED,{color:[1,1,1],y:par,ao});
   // (looking at the face from -z, +x is on the left: the drawing is turned so that it reads right from there)
-  const P=pts.map(([a,b])=>[x+a,y+b,z]),uv=pts.map(([a,b])=>[u0+(u1-u0)*(0.5-a/w),v0+(v1-v0)*b/h]);
-  k.poly(P,[0,0,back?1:-1],{uv});
+  const P=pts.map(([a,b])=>[x+a,y+b,z]),s=flip?-1:1,uv=pts.map(([a,b])=>[u0+(u1-u0)*(0.5-s*a/w),v0+(v1-v0)*b/h]);
+  k.poly(P,[0,0,-1],{uv});
   return k;
 }
 export function muralFace(k,name,x,y,z,w,h,{par=0,ao=k.ao,color=[1,1,1]}={}){
@@ -314,8 +314,8 @@ function quarry(g,x0,y0,w,h,R,cool){
   for(let j=-1;j<h/b+1;j++)for(let i=-5;i<6;i++)for(const q of [0,1]){const x=i*a+q*a/2,y=j*b+q*b/2,c=R();Z.cx=x;Z.cy=y;Z.piece([[x,y-b/2],[x+a/2,y],[x,y+b/2],[x-a/2,y]],c<0.08?C.ruby:c<0.16?C.cobalt:c<0.22?C.leaf:cool?(c<0.6?C.white:C.ice):(c<0.6?C.milk:C.straw),{lead:2.2,q:1.3})}
   g.restore();finish(g,-w/2,0,w,h,R);g.strokeStyle='#060606';g.lineWidth=6;Z.path(out);g.stroke();g.restore();
 }
-export function*paintGlass(c){
-  c.width=c.height=S;const g=c.getContext('2d');g.fillStyle='#000';g.fillRect(0,0,S,S);let i=0;
+export function*paintGlass(c,size=S){
+  c.width=c.height=size;const g=c.getContext('2d');g.scale(size/S,size/S);g.fillStyle='#000';g.fillRect(0,0,S,S);let i=0;
   for(const [id,x,y,w,h] of PANE){const R=mulberry32(71+i++*13);
     if(FIGS[id]&&w<h)yield*godWindow(g,id,x,y,w,h,R);else if(id==='eloyan')yield*rose(g,x,y,w,R);else if(id==='tinted')yield*tinted(g,x,y,w,R);else quarry(g,x,y,w,h,R,id==='plain2');yield}
   return c;
@@ -400,8 +400,8 @@ function notes(g,w,h,R){
   g.strokeStyle='#2c190c';const write=(x,y,l)=>{g.lineWidth=1.7;for(let p=x;p<x+l;){const n=16+R()*40;g.beginPath();g.moveTo(p,y);for(let i=0;i<n;i+=3)g.lineTo(p+i,y+Math.sin(i*1.1+R()*2)*3.4-(R()<0.18?6:0));g.stroke();p+=n+9}};
   for(let i=0;i<15;i++)write(w*0.69,38+i*21,w*0.24*(i%5===4?0.5:1));for(let i=0;i<2;i++)write(40,h-36+i*17,w*0.5);
 }
-export function*paintMurals(c){
-  c.width=c.height=S;const g=c.getContext('2d'),R=mulberry32(907),cell=function*(name,f){const [x,y,w,h]=MURALS[name];g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.translate(x,y);const it=f(g,w,h,R);if(it?.next)for(const s of it){void s;yield}g.restore();yield};
+export function*paintMurals(c,size=S){
+  c.width=c.height=size;const g=c.getContext('2d');g.scale(size/S,size/S);const R=mulberry32(907),cell=function*(name,f){const [x,y,w,h]=MURALS[name];g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.translate(x,y);const it=f(g,w,h,R);if(it?.next)for(const s of it){void s;yield}g.restore();yield};
   yield*cell('vault',vaultMural);yield*cell('dome',domeMural);yield*cell('origin',originRelief);yield*cell('notes',notes);
   // the two lines of Koshid the texts give us, in gilt on a dark band
   const line=text=>(g,w,h)=>{g.fillStyle='#2a0c14';g.fillRect(0,0,w,h);g.fillStyle=GILT2;g.fillRect(0,4,w,3);g.fillRect(0,h-7,w,3);letter(g,text,w/2,h/2,w-20,h*0.52,GILT,{spread:0.12})};

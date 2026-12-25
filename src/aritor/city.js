@@ -40,6 +40,7 @@ export function createCity({renderer,quality='high',progress=()=>{},pause=()=>ne
       layoutCivic(P);
       W=C.W=await createAritor({renderer,quality,plan:P,overrides,slice,pause,progress:(p,l)=>progress(0.3+p*0.3,l==='sky'?'The sky':'Raising the land')});if(gone)return free();
       M=C.materials=createMaterials({light:W.light,glow:W.maps.glow,height:W.maps.height,quality});await breathe(0.6,'Raising the skyline');
+      for(const q of M.paintSacred(renderer)){void q;await breathe()}
       H=C.houses=createHouses({P,materials:M,quality});await breathe(0.66);
       T=C.trees=createTrees({P,materials:M,quality});await breathe(0.7);
       S=C.stream=createStream({...H.hooks,near:Q.near,cache:Q.keep,budgetMs:Q.build});
