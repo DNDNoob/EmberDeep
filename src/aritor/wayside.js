@@ -69,8 +69,8 @@ export function waysidePlan(P,{heightAt,shoreAt,coverAt,over,occupied,villa}){
         if(b.wet&&!cut&&R()<0.75){const list=[];for(let j=2+(R()*5|0);j--;){const r=0.12+R()*R()*0.6,o=(R()-0.35)*1.7,t=(R()-0.5)*5.4,u=b.x+b.nx*o-b.nz*t,v=b.z+b.nz*o+b.nx*t;list.push([u,Math.max(heightAt(u,v),b.y-0.3)+r*0.1,v,r])}put({kind:'stones',world:true,x:b.x,y:0,z:b.z,seed:R(),wet:0.05,list},46)}}}
     end()}
   /* ---------- the lake before the villas ---------- */
-  const L=P.lots,seen=new Set(),g2=(x,z)=>{const e=5,a=shoreAt(x+e,z)-shoreAt(x-e,z),b=shoreAt(x,z+e)-shoreAt(x,z-e),l=Math.hypot(a,b)||1;return [a/l,b/l]},trees=new Set();for(let i=0;i<T.length;i+=6)trees.add(Math.round(T[i]/2)+','+Math.round(T[i+2]/2));
-  const tree=(x,z)=>{for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(trees.has(Math.round(x/2+u)+','+Math.round(z/2+v)))return true;return false};
+  const L=P.lots,seen=new Set(),g2=(x,z)=>{const e=5,a=shoreAt(x+e,z)-shoreAt(x-e,z),b=shoreAt(x,z+e)-shoreAt(x,z-e),l=Math.hypot(a,b)||1;return [a/l,b/l]},trees=new Set(),key=(i,j)=>i*8192+j;for(let i=0;i<T.length;i+=6)if(shoreAt(T[i],T[i+2])<40)trees.add(key(Math.round(T[i]/2),Math.round(T[i+2]/2)));
+  const tree=(x,z)=>{for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++)if(trees.has(key(Math.round(x/2+u),Math.round(z/2+v))))return true;return false};
   const level=(x,z,q)=>{for(let i=0;i<4;i++){const [a,b]=g2(x,z),d=shoreAt(x,z)-q;x-=a*d;z-=b*d}return [x,z]};
   const WID=5.8,LOTN=12;let since=9;
   for(let i=0;i<L.length;i+=LOTN){const x=L[i],z=L[i+1],s0=shoreAt(x,z);if(s0<24||s0>62||Math.hypot(x-door.x,z-door.z)<420)continue;

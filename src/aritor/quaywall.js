@@ -7,6 +7,9 @@ import {clamp} from '../lib/math.js';
 export const FACE=-.6,BACK=6.4,LEAN=.075,STAIR={w:2,out:2.5};   // the foot of the face, the back of the walk, how far the face leans back a meter
 const toW=(o,lx,lz)=>{const c=Math.cos(o.yaw),s=Math.sin(o.yaw);return [o.x+lx*c+lz*s,o.z-lx*s+lz*c]};
 
+// a packed list less the records that stand where `gone` says
+const without=(T,n,gone)=>{const out=new Float32Array(T.length),p={x:0,z:0};let m=0;for(let i=0;i<T.length;i+=n){p.x=T[i];p.z=T[i+2];if(gone(p))continue;for(let k=0;k<n;k++)out[m++]=T[i+k]}return out.slice(0,m)};
+
 // P.quayWalls [{x,z,yaw,w,y,bays:[{x0,x1,top}],stair:{x0,x1,dir,top}|null}]; only after everything that reads the land with dice in hand
 export function quayWalls(P,{heightAt,height,occupied}){
   const out=P.quayWalls=[];
@@ -42,8 +45,8 @@ export function quayWalls(P,{heightAt,height,occupied}){
     // whatever stood on the bank that was
     const gone=p=>{const dx=p.x-o.x,dz=p.z-o.z,lx=dx*c-dz*s,lz=dx*s+dz*c;return lx>a.x0-.6&&lx<b.x1+.6&&lz>FACE-(stair?3.2:.8)&&lz<BACK+.4};
     for(const list of P.props)for(let i=list.length;i--;)if(gone(list[i])&&list[i].kind!=='mark')list.splice(i,1);
-    P.trees=P.trees.filter((_,i,T)=>{const m=i-i%6;return !gone({x:T[m],z:T[m+2]})});
-    P.lanterns=P.lanterns.filter((_,i,T)=>{const m=i-i%4;return !gone({x:T[m],z:T[m+2]})});
+    P.trees=without(P.trees,6,gone);
+    P.lanterns=without(P.lanterns,4,gone);
   }
   // and nobody waits or works on a slope they would slide down
   const steep=(x,z)=>Math.hypot(heightAt(x+.8,z)-heightAt(x-.8,z),heightAt(x,z+.8)-heightAt(x,z-.8))>1.6;

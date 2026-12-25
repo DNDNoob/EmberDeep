@@ -219,7 +219,7 @@ function unevenGround(j0,j1,noise,height,shore,road,sd,inCity,flat){
 // call lands in the same one
 function latticeNoise(base){
   const at=new Float64Array(128*6).fill(NaN);
-  return (x,z,s,k)=>{
+  const one=(x,z,s,k)=>{
     const u=x/s,v=z/s,iu=Math.floor(u),iv=Math.floor(v),a=u-iu,b=v-iv,fu=a*a*(3-2*a),fv=b*b*(3-2*b),o=k*6;
     let p,q,r,t;
     if(at[o]===iu&&at[o+1]===iv){p=at[o+2];q=at[o+3];r=at[o+4];t=at[o+5]}
@@ -227,6 +227,14 @@ function latticeNoise(base){
     const x0=p+(q-p)*fu,x1=r+(t-r)*fu;
     return x0+(x1-x0)*fv;
   };
+  // the same for cells i0..i1 of a row of the plan's grid, into out
+  one.row=(out,z,s,k,i0,i1)=>{
+    const seed=base+k,v=z/s,iv=Math.floor(v),b=v-iv,fv=b*b*(3-2*b);let was=NaN,p=0,q=0,r=0,t=0;
+    for(let i=i0;i<=i1;i++){const u=(X0+(i+.5)*CELL)/s,iu=Math.floor(u),a=u-iu,fu=a*a*(3-2*a);
+      if(iu!==was){was=iu;p=hash2(iu,iv,seed);q=hash2(iu+1,iv,seed);r=hash2(iu,iv+1,seed);t=hash2(iu+1,iv+1,seed)}
+      const x0=p+(q-p)*fu,x1=r+(t-r)*fu;out[i]=x0+(x1-x0)*fv}
+  };
+  return one;
 }
 // the nearest stretch of coast, handed from cell to neighbor: sweep(j,dir) goes over one row
 function coastSweeper(coast,near,dist){
@@ -278,12 +286,14 @@ function valley(k0,k1,sd,at,shore,height,y0,y1,sLen){
     height[k]=h}
 }
 
+const ROW_A=new Float64Array(N),ROW_B=new Float64Array(N);
 // which neighborhood each cell of a row belongs to, and the street where two meet
 function hoodRow(j,hoodOf,land,inCity,occ,noise,near2){
-  const z=Z0+(j+.5)*CELL;
-  for(let i=0;i<N;i++){
+  const z=Z0+(j+.5)*CELL;let i0=0,i1=N-1;while(i0<N&&(!land[j*N+i0]||!inCity[j*N+i0]))i0++;while(i1>i0&&(!land[j*N+i1]||!inCity[j*N+i1]))i1--;
+  if(i0===N)return;noise.row(ROW_A,z,95,14,i0,i1);noise.row(ROW_B,z,95,15,i0,i1);
+  for(let i=i0;i<=i1;i++){
     const k=j*N+i;if(!land[k]||!inCity[k])continue;
-    const x=X0+(i+.5)*CELL,wx=x+(noise(x,z,95,14)-.5)*34,wz=z+(noise(x,z,95,15)-.5)*34,list=near2(i,j);
+    const x=X0+(i+.5)*CELL,wx=x+(ROW_A[i]-.5)*34,wz=z+(ROW_B[i]-.5)*34,list=near2(i,j);
     let d1=1e18,d2=1e18,a=null,b=null;
     for(let n=0,m=list.length;n<m;n++){const h=list[n],ex=wx-h.x,ez=wz-h.z,d=ex*ex+ez*ez;if(d<d1){d2=d1;b=a;d1=d;a=h}else if(d<d2){d2=d;b=h}}
     if(!a)continue;
@@ -753,8 +763,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // fill the holes the grids leave with whatever fits, lined up with the neighborhood; then again, smaller, where quarters are tight
   for(const [step,scale] of [[11,.85],[7,.62]]){
     for(let z=Z0+40;z<Z0+END-40;z+=step){
+      const hj=Math.floor((z-Z0)/CELL)*N,oj=Math.floor((z-Z0)/OC)*OM;
       for(let x=X0+40;x<X0+END-40;x+=step){
-        const hid=hoodAt(x,z);if(hid<0||occAt(x,z))continue;
+        const hid=hoodOf[hj+((x-X0)/CELL|0)];if(hid<0||occ[oj+((x-X0)/OC|0)])continue;
         const h=hoods[hid],T=KINDS[h.kind];if(step<10&&T.gap>.09||rand()<T.gap+T.garden*.55)continue;
         const jx=x+ra(-2,2),jz=z+ra(-2,2),w=Math.max(6,ra(T.w[0],T.w[1])*scale),d=Math.max(6,ra(T.d[0],T.d[1])*scale),yaw=-h.angle+(rand()<.5?0:Math.PI/2);
         if(!fits(jx,jz,w+.4,d+.4,Math.cos(yaw),Math.sin(yaw)))continue;
