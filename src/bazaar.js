@@ -12,6 +12,7 @@
 // Watch (src/market-watch.js) puts up posters and walks after a wanted crawler.
 // The rules are src/bazaar-rules.js; the models are src/assets/market.js; this file places and drives them.
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
+import {MARKET_LOOKS,episodeLooks} from './market-looks.js';
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
 import {mulberry32,hashStr} from './lib/rng.js';
@@ -392,7 +393,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // three camels: one on its feet chewing, two lying down; now and then one gets up or kneels again
   beast('camel',{seed:3,packs:true},6.5,-64,1.2);
   beast('camel',{seed:7,blanket:0x2a6fa8},9.8,-64.6,1.6,{rest:1});
-  beast('camel',{seed:11,blanket:false},-4.2,-73.6,-0.4,{rest:1});
+  beast('camel',MARKET_LOOKS.barley,-4.2,-73.6,-0.4,{rest:1});
   // two donkeys tied at the hitching rail, heads over it, with hay to nibble on the far side
   const hay=batch(mats.painted({roughness:1}));
   for(const x of[6.3,10.8]){hay.ellipsoid(0xd8c070,x,0.1,-63.0,0.45,0.18,0.35);hay.ellipsoid(0xc8b060,x+0.15,0.16,-62.95,0.25,0.12,0.2)}
@@ -541,31 +542,31 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const regStall=stall(-1,-4,'ledger',2.2);
   const scribe=person({seed:3,robe:0x3d5a80,wrap:0xf3ecdc,beard:true},-4.35,-4,Math.PI/2);
   sign('CRAWLER REGISTRY',2.2,0.42,-2.72,2.9,-4,Math.PI/2);
-  const rugStall=stall(1,-8,'rug',2.8);const pib=person({seed:21,scale:0.8},4.35,-8,-Math.PI/2);
+  const rugStall=stall(1,-8,'rug',2.8);const pib=person(MARKET_LOOKS.pib,4.35,-8,-Math.PI/2);
   const spice=stall(-1,-11,'spice',2.8);
   // Ossi and Teb are the first people on the shared 3D bodies (the trial before the rest of the market moves over)
-  const ossi=person({model:'shared-person',body:'woman',seed:5,robe:0xb5442e,wrap:0xe2b23c,apron:0xefe6d2,sash:0x23555a,skin:0xa86f48,scale:1.05,beard:false},-4.35,-11,Math.PI/2);
+  const ossi=person(MARKET_LOOKS.ossi,-4.35,-11,Math.PI/2);
   sign('OSSI\'S SPICES',2.4,0.42,-2.72,2.9,-11,Math.PI/2,{bg:'#7a2a1c'});
   const lamps=stall(1,-15,'lamp',2.8);
-  const teb=person({model:'shared-person',body:'man',seed:8,robe:0x5f6b48,wrap:0xf5f1e6,sash:0x7a4a2c,skin:0xa86f48,beard:true,beardColor:0xefeae0,scale:1.08},4.35,-15,-Math.PI/2);
+  const teb=person(MARKET_LOOKS.teb,4.35,-15,-Math.PI/2);
   sign('TEB\'S LAMPS',2.4,0.42,2.72,2.9,-15,-Math.PI/2,{bg:'#2a4a6a'});
   const boxStall=stall(-1,-18.4,'none',2.6);
-  const ketch=person({seed:13,robe:0x7b3f8c,wrap:0x1e1e22,beard:false},-4.35,-18.4,Math.PI/2);
+  const ketch=person(MARKET_LOOKS.ketch,-4.35,-18.4,Math.PI/2);
   sign('LOOT BOXES',2.2,0.42,-2.72,2.9,-18.4,Math.PI/2,{bg:'#3a2a10',fg:'#ffd75a'});
-  stall(1,-20.5,'pots',2.2);const grukka=person({seed:34,robe:0x4f6a3a,scale:1.1},4.35,-20.5,-Math.PI/2);
-  stall(-1,-44,'pots',2.6);const purrline=person({seed:41},-4.35,-44,Math.PI/2);
-  stall(1,-48,'spice',2.6);const ammet=person({seed:55,robe:0xe8e0cc,wrap:0x6a4a8a},4.35,-48,-Math.PI/2);
+  stall(1,-20.5,'pots',2.2);const grukka=person(MARKET_LOOKS.grukka,4.35,-20.5,-Math.PI/2);
+  stall(-1,-44,'pots',2.6);const purrline=person(MARKET_LOOKS.purrline,-4.35,-44,Math.PI/2);
+  stall(1,-48,'spice',2.6);const ammet=person(MARKET_LOOKS.ammet,4.35,-48,-Math.PI/2);
   // traders in the caravan yard, just inside the gate, and folk resting around the town
-  stallAt(-8,-60,0,'rug',2.8);const rosa=person({seed:62,robe:0x2a6fa8,wrap:0xf0e2c4},-8,-60.75,0);
-  stallAt(8.2,-60,0,'pots',2.4);const tally=person({seed:63,robe:0x8a6a2a,wrap:0xc8a040},8.2,-60.75,0);
+  stallAt(-8,-60,0,'rug',2.8);const rosa=person(MARKET_LOOKS.rosa,-8,-60.75,0);
+  stallAt(8.2,-60,0,'pots',2.4);const tally=person(MARKET_LOOKS.tally,8.2,-60.75,0);
   const idle=[];const stand=(...a)=>{const p=person(...a);idle.push([p.x,p.z,0.38]);return p};
   const caravaner=stand({seed:66,robe:0x6a3a2a,wrap:0xd6452b,beard:true,scale:1.04},-1.8,-65.3,2.6);
   stand({seed:67,robe:0x3f6b4a,wrap:0xf3ecdc},1.9,-68.9,-0.5);
-  const hush=stand({seed:71,robe:0xdcd8e8,wrap:0xdcd8e8,beard:false},POOL.x-1.6,POOL.z-6.95,0);
+  const hush=stand(MARKET_LOOKS.hush,POOL.x-1.6,POOL.z-6.95,0);
   stand({seed:72,robe:0x2a4a6a,wrap:0xf5f1e6},POOL.x+1.2,POOL.z+7.1,Math.PI);
-  const quillon=stand({seed:73,robe:0x3a2a6a,wrap:0xefe6d2,scale:0.92},-26.5,-26.9,Math.PI);
+  const quillon=stand(MARKET_LOOKS.quillon,-26.5,-26.9,Math.PI);
   // Vernon, behind his desk under the library's porch
-  const vernon=person({seed:61,robe:0x2a3a5a,wrap:0xe8e0cc,beard:true,beardColor:0xcfc8b8,scale:0.97},-35.7,-31,Math.PI/2);
+  const vernon=person(MARKET_LOOKS.vernon,-35.7,-31,Math.PI/2);
   // Sir Pellam's stone coffin, at the south side of the library square (he answers only in Dead)
   const tomb=batch(mats.painted({roughness:0.95}));
   tomb.box(0x8a8270,-30,0.32,-36.6,1.9,0.64,0.72);tomb.box(0x9a927e,-30,0.7,-36.6,2.04,0.12,0.84);tomb.box(0x7a725e,-30,0.8,-36.6,1.5,0.08,0.4);
@@ -603,7 +604,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the plaza: a well, the pit with its fighter, crates
   const well=ASSETS['market-well'].build();well.position.set(WELL.x,0,WELL.z);group.add(well);
   const ring=ASSETS['rope-ring'].build({r:PIT.r,gap:PIT.gap,gapAt:Math.PI});ring.position.set(PIT.x,0,PIT.z);group.add(ring);
-  const gravel=person({seed:77,robe:0x2f3a4a,wrap:0xd6452b,sash:0xd6452b,beard:true,scale:1.08},PIT.x+0.9,PIT.z,-Math.PI/2);
+  const gravel=person(MARKET_LOOKS.gravel,PIT.x+0.9,PIT.z,-Math.PI/2);
   const pitPost=batch(mats.painted({roughness:0.9}));pitPost.pipe(0x5b3f26,[PIT.x-PIT.r-0.4,0,PIT.z+1.4],[PIT.x-PIT.r-0.4,2.3,PIT.z+1.4],0.07);group.add(pitPost.mesh());
   sign('THE PIT',1.3,0.5,PIT.x-PIT.r-0.47,2.05,PIT.z+1.4,-Math.PI/2,{bg:'#3a1a10',fg:'#f6c46a'});
   const crates=[[-9.6,-23.4],[9.6,-38.6],[-3.3,-53.2],[3.4,-53.3],[-9.8,-38.4],[2.2,-23.2],[-14.2,-74.8],[13,-75],[-25.4,-34.6],[38.6,-38.6]];
@@ -829,10 +830,10 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function startEpisode(ep,fresh){
     endEpisode(fresh);
     EP.ep=ep;useEpisode(episodeLibrary(ep));useQuests([...(Array.isArray(D.quests)?D.quests:[]),ep.quest]);
-    const r=mulberry32(ep.seed^0x5eed);
+    const looks=episodeLooks(ep.seed,ep.npcs.length);
     ep.npcs.forEach((P,i)=>{
       const [x,z]=EP_SPOTS[i],face=Math.atan2(FIRE.x-x,FIRE.z-z),id=P.id;
-      const p=person({seed:200+(ep.seed+i*7919)%500,robe:Math.floor(r()*0xffffff)&0x7f7f7f|0x202020,wrap:Math.floor(r()*0xffffff)|0x404040,beard:r()<0.4,scale:0.92+r()*0.14},x,z,face);
+      const p=person(looks[i],x,z,face);
       const solid=[x,z,0.38];solidC.push(solid);
       PERSONAS[id]={...P,episode:true};
       STATIONS[id]={x:x+Math.sin(face)*1.1,z:z+Math.cos(face)*1.1,r:1.8,at:[x,1.4,z],who:p,voice:'bazaar_ep_'+P.name.toLowerCase().replace(/[^a-z]+/g,'_'),pid:id,talkOnly:true,episode:true};

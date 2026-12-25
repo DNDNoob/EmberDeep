@@ -239,6 +239,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt);else if(kind==='seat')seats?.remote(id,data)/* sitting */};
   S.peerCrouchAt=(x,z)=>seats?.takenBy(x,z)?1:0;   // sitting: others on a seat are shown bent down on it
   S.partyApply=q=>{salted(q?.market);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  // where the player is, for the journal's map (read only)
+  S.journalMap=()=>C&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
   S.snap=()=>({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,st:seats?.seat?1:undefined,/* sitting */sd:SEED,dr:ride?.snap()||undefined});
   // the view while riding: from behind and above, or from the saddle (rooms.js asks; undefined leaves the player's own choice of view alone)
   S.placeCamera=cam=>{if(!ride?.riding||A.watching)return undefined;if(!sight3)return false;cam.position.copy(sight3.position);cam.quaternion.copy(sight3.quaternion);cam.updateMatrixWorld();return true};
