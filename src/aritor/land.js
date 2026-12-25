@@ -11,7 +11,7 @@ const fineAt=(x,z)=>clamp((z-Z0)/OC|0,0,OM-1)*OM+clamp((x-X0)/OC|0,0,OM-1);
 // (x,z,s: distance to shore) -> h: the height of the country there, n: its ridges and gullies alone (laid over the palace hill too)
 export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
   const sdx=palace.x-door.x,sdz=palace.z-door.z,sL=Math.hypot(sdx,sdz);
-  const list=hills.map(h=>{const a=h.turn*Math.PI/180,f=h.face*Math.PI/180;return {...h,c:Math.cos(a),s:Math.sin(a),fx:Math.sin(f),fz:-Math.cos(f),rx:h.rx*1.5,ry:h.ry*1.5,R:Math.max(h.rx,h.ry)*1.5+80}});
+  const list=hills.map(h=>{const a=h.turn*Math.PI/180,f=h.face*Math.PI/180;return {x:h.x,z:h.z,h:h.h,short:h.short,c:Math.cos(a),s:Math.sin(a),fx:Math.sin(f),fz:-Math.cos(f),rx:h.rx*1.5,ry:h.ry*1.5,R:Math.max(h.rx,h.ry)*1.5+80}});
   // the spurs that join one hill to the next, sagging to a saddle between them
   const spurs=ridges.map(([a,b,h,w])=>{const p=hills.find(q=>q.id===a),q=hills.find(q=>q.id===b);return {ax:p.x,az:p.z,dx:q.x-p.x,dz:q.z-p.z,h,w}});
   const ridge=(x,z,size,k)=>1-Math.abs(2*noise(x,z,size,k)-1);
@@ -47,9 +47,9 @@ export function shapeLand({noise,door,palace,hills,ridges,stream,bed}){
 // heights for every `every` m of a set of streets such that none climbs more than `grade`, junctions agreeing; `fixed` spots hold
 const NONE=[];
 export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
-  const X=[],Z=[],H=[],F=[],E=[],runs=[];
-  const node=(x,z)=>{X.push(x);Z.push(z);H.push(at(x,z));F.push(fixed(x,z)?1:0);E.push([]);return X.length-1};
-  const join=(a,b)=>{const d=Math.sqrt((X[a]-X[b])**2+(Z[a]-Z[b])**2);E[a].push(b,d);E[b].push(a,d)};
+  const X=[],Z=[],H=[],F=[],A=[],B=[],W=[],runs=[];   // the joins: from, to, length
+  const node=(x,z)=>{X.push(x);Z.push(z);H.push(at(x,z));F.push(fixed(x,z)?1:0);return X.length-1};
+  const join=(a,b)=>{A.push(a);B.push(b);W.push(Math.sqrt((X[a]-X[b])**2+(Z[a]-Z[b])**2))};
   lines.forEach((l,li)=>{
     const pts=l.pts,run={ids:[],hw:[],li};let carry=0;
     const hwAt=i=>typeof l.hw==='number'?l.hw:l.hw[i];
@@ -65,8 +65,10 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
       const k=a*65536+b;(map.get(k)||map.set(k,[]).get(k)).push(i)}}
   // the greatest function climbing no faster than `grade` that stays under the seeds
   // (the joins packed flat: the walk below goes over them four times)
-  const n=X.length,from=new Int32Array(n+1);for(let i=0;i<n;i++)from[i+1]=from[i]+E[i].length/2;
-  const J=new Int32Array(from[n]),D=new Float64Array(from[n]);for(let i=0;i<n;i++){const e=E[i];for(let j=0,o=from[i];j<e.length;j+=2,o++){J[o]=e[j];D[o]=grade*e[j+1]}}
+  const n=X.length,m=A.length,from=new Int32Array(n+1);for(let e=0;e<m;e++){from[A[e]+1]++;from[B[e]+1]++}
+  for(let i=0;i<n;i++)from[i+1]+=from[i];
+  const J=new Int32Array(from[n]),D=new Float64Array(from[n]),next=from.slice(0,n);
+  for(let e=0;e<m;e++){const a=A[e],b=B[e],d=grade*W[e];let o=next[a]++;J[o]=b;D[o]=d;o=next[b]++;J[o]=a;D[o]=d}
   const heap=new Int32Array(from[n]+n+1),key=new Float64Array(from[n]+n+1);
   const under=(seed)=>{
     const d=Float64Array.from(seed);let size=0;
@@ -83,12 +85,36 @@ export function gradeNet({lines,grade,fixed,at,most=1e9,every=8}){
 }
 
 // cut and bank the land to a graded net
-export function stampGrade({net,height,shore,nearSeg,blend,skip}){
+export function stampGrade({net,height,shore,nearGrade,blend,skip}){
   const best=new Float32Array(N*N).fill(1e9),to=new Float32Array(N*N),{X,Z,T}=net;
   for(const r of net.runs)for(let i=1;i<r.ids.length;i++){const a=r.ids[i-1],b=r.ids[i],hw=r.hw[i];
-    nearSeg([X[a],Z[a]],[X[b],Z[b]],hw+blend,(k,d,t)=>{const e=d-hw;if(e<best[k]){best[k]=e;to[k]=lerp(T[a],T[b],t)}})}
+    nearGrade(best,to,X[a],Z[a],X[b],Z[b],hw+blend,hw,T[a],T[b])}
   for(let k=0;k<N*N;k++){const e=best[k];if(e>blend||shore[k]<=0||skip(k))continue;
     const h=height[k],far=clamp(Math.abs(h-to[k])*3.2,9,blend),w=1-smoothstep(3,far,e);if(w>0)height[k]=Math.max(1.3,lerp(h,to[k],w))}
+}
+
+// where two streets at different grades run close, ease the step between them
+// (plain functions, not blocks inside lotPads: they run over every cell and compile far better alone)
+function easeSteps(height,shore,occ,street,stream,held){
+  const paved=new Uint8Array(N*N),list=new Int32Array(N*N);let count=0;
+  for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const o=(2*j)*OM+2*i;if(occ[o]&street&&occ[o+1]&street&&occ[o+OM]&street&&occ[o+OM+1]&street&&shore[j*N+i]>12&&stream[j*N+i]>=14&&!held[j*N+i]){paved[j*N+i]=1;list[count++]=j*N+i}}
+  for(let it=0;it<10;it++)for(let m=0;m<count;m++){const k=list[m],y=height[k];let sum=0,n=0,far=0;
+    if(paved[k+1]){const h=height[k+1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+    if(paved[k-1]){const h=height[k-1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+    if(paved[k+N]){const h=height[k+N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+    if(paved[k-N]){const h=height[k-N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
+    if(n>1&&far>.8)height[k]=lerp(height[k],sum/n,.7)}
+}
+// what the pads leave standing between them would be heaps and fins: open ground is brought down to a walkable bank
+function bankLeftovers(height,shore,pad,occ,street,stream,held,keep){
+  const paved=k=>{const i=k%N,j=k/N|0,o=(2*j)*OM+2*i;return (occ[o]|occ[o+1]|occ[o+OM]|occ[o+OM+1])&street};
+  const free=k=>pad[k]>=1e9&&pad[k+1]>=1e9&&pad[k-1]>=1e9&&pad[k+N]>=1e9&&pad[k-N]>=1e9&&pad[k+N+1]>=1e9&&pad[k+N-1]>=1e9&&pad[k-N+1]>=1e9&&pad[k-N-1]>=1e9&&shore[k]>60&&stream[k]>=14&&!held[k]&&!paved(k)&&!keep(k);
+  for(let j=1;j<N-1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){
+    let top=height[k-1]+2;if(height[k]>top&&free(k))height[k]=top;
+    top=height[k-N]+2;if(height[k]>top&&free(k))height[k]=top}
+  for(let j=N-2;j>0;j--)for(let i=N-2,k=j*N+N-2;i>0;i--,k--){
+    let top=height[k+1]+2;if(height[k]>top&&free(k))height[k]=top;
+    top=height[k+N]+2;if(height[k]>top&&free(k))height[k]=top}
 }
 
 // every lot a level pad at its street front: the ground under it cut down, what falls away below left to its plinth.
@@ -104,20 +130,8 @@ export function lotPads({lots,height,shore,heightAt,occ,nearRect,street,stream,h
     if(n>2)continue;   // a street keeps its grade
     height[k]=Math.min(height[k],Math.max(1.3,pad[k],most[k]-6));
   }
-  // where two streets at different grades run close, ease the step between them
-  {const paved=new Uint8Array(N*N),list=[];for(let j=1;j<N-1;j++)for(let i=1;i<N-1;i++){const o=(2*j)*OM+2*i;if(occ[o]&street&&occ[o+1]&street&&occ[o+OM]&street&&occ[o+OM+1]&street&&shore[j*N+i]>12&&stream[j*N+i]>=14&&!held[j*N+i]){paved[j*N+i]=1;list.push(j*N+i)}}
-    for(let it=0;it<10;it++)for(const k of list){let sum=0,n=0,far=0;const y=height[k];
-      if(paved[k+1]){const h=height[k+1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
-      if(paved[k-1]){const h=height[k-1];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
-      if(paved[k+N]){const h=height[k+N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
-      if(paved[k-N]){const h=height[k-N];sum+=h;n++;const q=h>y?h-y:y-h;if(q>far)far=q}
-      if(n>1&&far>.8)height[k]=lerp(height[k],sum/n,.7)}}
-  // what the pads leave standing between them would be heaps and fins: open ground is brought down to a walkable bank
-  {const paved=k=>{const i=k%N,j=k/N|0,o=(2*j)*OM+2*i;return (occ[o]|occ[o+1]|occ[o+OM]|occ[o+OM+1])&street};
-    const free=k=>pad[k]>=1e9&&pad[k+1]>=1e9&&pad[k-1]>=1e9&&pad[k+N]>=1e9&&pad[k-N]>=1e9&&pad[k+N+1]>=1e9&&pad[k+N-1]>=1e9&&pad[k-N+1]>=1e9&&pad[k-N-1]>=1e9&&shore[k]>60&&stream[k]>=14&&!held[k]&&!paved(k)&&!keep(k);
-    const ease=(k,d)=>{const top=height[k+d]+2;if(height[k]>top&&free(k))height[k]=top};
-    for(let j=1;j<N-1;j++)for(let i=1,k=j*N+1;i<N-1;i++,k++){ease(k,-1);ease(k,-N)}
-    for(let j=N-2;j>0;j--)for(let i=N-2,k=j*N+N-2;i>0;i--,k--){ease(k,1);ease(k,N)}}
+  easeSteps(height,shore,occ,street,stream,held);
+  bankLeftovers(height,shore,pad,occ,street,stream,held,keep);
   for(const l of lots){const o={x:l[0],z:l[1],yaw:l[5]};let lo=1e9,hi=-1e9;
     const c=Math.cos(l[5]),s=Math.sin(l[5]);
     for(let a=0;a<=6;a++){const lx=(a/6-.5)*l[3],ox=l[0]+lx*c,oz=l[1]-lx*s;for(let b=0;b<=6;b++){const lz=(b/6-.5)*l[4],h=heightAt(ox+lz*s,oz+lz*c);if(h<lo)lo=h;if(h>hi)hi=h}}
