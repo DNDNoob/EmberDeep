@@ -15,18 +15,18 @@ export function letters(B,text,x,y,z,h,{w=9,color=[0.05,0.045,0.036]}={}){
       o<0?k.quad(...P):k.quad(P[3],P[2],P[1],P[0])}u-=adv[i]*s});
 }
 export function*cypress(k,R,h,lod=0){
-  const o=R()*9,seg=lod?7:14,rings=lod?6:16;if(!lod){k.mat(4,{color:[0.13,0.09,0.055],seed:0.4});k.cyl(0,-0.2,0,0.17,0.13,1.3,7)}
+  const o=R()*9,seg=lod?7:12,rings=lod?6:15;if(!lod){k.mat(4,{color:[0.13,0.09,0.055],seed:0.4});k.cyl(0,-0.2,0,0.17,0.13,1.3,7)}
   const c=[0.020+R()*0.008,0.050+R()*0.012,0.020];k.mat(10,{color:c,seed:R()});
   k.sphere(0,h*0.53+0.25,0,h*0.115,h*0.49,h*0.115,{seg,rings,noise:(a,b,d)=>(1-0.30*b)*(1+(lod?0:0.13*Math.sin(Math.atan2(d,a)*7+b*5+o)*Math.sin(b*17+o)+0.10*Math.sin(b*43+a*9+o)))});yield;
   if(lod)return;
-  for(let i=0;i<24;i++){const t=R(),a=R()*TAU,y=0.7+t*h*0.86,r=h*0.108*Math.sqrt(Math.max(0.03,1-Math.pow(Math.abs((y-h*0.42)/(h*0.60)),2)));k.mat(10,{color:c.map(v=>v*(0.8+R()*0.8)),seed:R()});k.sphere(Math.cos(a)*r,y,Math.sin(a)*r,0.16,0.42+R()*0.35,0.16,{seg:5,rings:4})}yield;
+  for(let i=0;i<22;i++){const t=R(),a=R()*TAU,y=0.7+t*h*0.86,r=h*0.108*Math.sqrt(Math.max(0.03,1-Math.pow(Math.abs((y-h*0.42)/(h*0.60)),2)));k.mat(10,{color:c.map(v=>v*(0.8+R()*0.8)),seed:R()});k.sphere(Math.cos(a)*r,y,Math.sin(a)*r,0.16,0.42+R()*0.35,0.16,{seg:5,rings:4})}yield;
 }
 
 const P=(w,d,h,draw,seats)=>({size:[w,d,h],draw,seats});
 const stoneOf=(B,c,q=1)=>B.m(1,c.map(v=>v*q),0,0.75);
 const candle=(B,x,y,z,h=0.1)=>{B.paint([0.68,0.60,0.44]).cyl(x,y,z,0.026,0.024,h,7);B.glow([1,0.55,0.12]).ball(x,y+h+0.035,z,0.016,0.038,0.016,5,4)};
 // a light in a little cage of tin and red glass
-const gravelamp=(B,x,y,z,s=1)=>{B.iron().cyl(x,y,z,0.075*s,0.075*s,0.025*s,8).cyl(x,y+0.20*s,z,0.085*s,0.02*s,0.07*s,8);for(let i=0;i<4;i++){const a=i*PI/2+0.7;B.rod([[x+Math.cos(a)*0.065*s,y,z+Math.sin(a)*0.065*s],[x+Math.cos(a)*0.065*s,y+0.21*s,z+Math.sin(a)*0.065*s]],0.006*s,3)}B.glow([1,0.4,0.1]).cyl(x,y+0.03*s,z,0.05*s,0.05*s,0.15*s,8)};
+const gravelamp=(B,x,y,z,s=1)=>{B.iron().cyl(x,y,z,0.075*s,0.075*s,0.025*s,6).cyl(x,y+0.20*s,z,0.085*s,0.02*s,0.07*s,6);for(let i=0;i<4;i++){const a=i*PI/2+0.7;B.rod([[x+Math.cos(a)*0.065*s,y,z+Math.sin(a)*0.065*s],[x+Math.cos(a)*0.065*s,y+0.21*s,z+Math.sin(a)*0.065*s]],0.006*s,3)}B.glow([1,0.4,0.1]).cyl(x,y+0.03*s,z,0.05*s,0.05*s,0.15*s,6)};
 const COL=[[0.72,0.42,0.05],[0.62,0.10,0.12],[0.40,0.16,0.55],[0.72,0.68,0.60],[0.66,0.30,0.36]];
 const bunch=(B,x,y,z,s=1,c=COL[B.R()*5|0])=>{for(let i=0;i<7;i++){const a=i*2.4,r=0.034*Math.sqrt(i)*s;B.m(10,[0.045,0.10,0.025]).rod([[x,y+0.02,z],[x+Math.cos(a)*r*1.6,y+0.14*s,z+Math.sin(a)*r*1.6]],0.006,3);B.paint(i%4?c:[0.75,0.7,0.62]).ball(x+Math.cos(a)*r*1.8,y+0.15*s+0.02*Math.sin(i*3),z+Math.sin(a)*r*1.8,0.038*s,0.030*s,0.038*s,5,3)}};
 const wreath=(B,x,y,z,r=0.2)=>{for(let i=0;i<12;i++){const a=i/12*TAU;B.m(10,[0.04,0.09,0.022]).ball(x+Math.cos(a)*r,y+Math.sin(a)*r,z,0.06,0.06,0.04,5,3);if(i%3===0)B.paint(COL[i%5]).ball(x+Math.cos(a)*r,y+Math.sin(a)*r,z-0.035,0.03,0.03,0.02,6,4)}};

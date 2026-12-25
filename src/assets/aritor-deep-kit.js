@@ -55,7 +55,9 @@ export function*caveSkin(k,B,r,open){
 
 /* ---------- pieces ---------- */
 const P=(w,d,h,draw,seats)=>({size:[w,d,h],draw,seats});
-const skull=(B,x,y,z,s=1,yaw=0)=>{const q=0.75+B.R()*0.4;B.k.push({x,y,z,yaw,scale:s});B.paint(BONE.map(v=>v*q)).ball(0,0.10,0.01,0.075,0.085,0.095,8,6).at(0,0.0,-0.045,0.085,0.055,0.075);B.paint([0.02,0.015,0.01]).ball(-0.03,0.095,-0.075,0.021,0.024,0.016,5,3).ball(0.03,0.095,-0.075,0.021,0.024,0.016,5,3).ball(0,0.062,-0.083,0.009,0.015,0.01,4,3);B.k.pop()};
+const skull=(B,x,y,z,s=1,yaw=0,lo=0)=>{const q=0.75+B.R()*0.4;B.k.push({x,y,z,yaw,scale:s});B.paint(BONE.map(v=>v*q)).ball(0,0.10,0.01,0.075,0.085,0.095,lo?6:8,lo?4:6).at(0,0.0,-0.045,0.085,0.055,0.075);B.paint([0.02,0.015,0.01]).ball(-0.03,0.095,-0.075,0.021,0.024,0.016,lo?4:5,lo?2:3).ball(0.03,0.095,-0.075,0.021,0.024,0.016,lo?4:5,lo?2:3).ball(0,0.062,-0.083,0.009,0.015,0.01,4,lo?2:3);B.k.pop()};
+// the end of a bone seen from in front: a low knob of six faces
+const knob=(B,x,y,z,r)=>{const p=a=>[x+Math.cos(a)*r,y+Math.sin(a)*r*0.95,z];for(let i=0;i<6;i++)B.k.tri(p((i+1)/6*TAU),p(i/6*TAU),[x+r*0.12,y+r*0.1,z-0.045])};
 const longbone=(B,a,b,r=0.017)=>{const q=0.7+B.R()*0.4;B.paint(BONE.map(v=>v*q)).rod([a,b],r,5);for(const p of [a,b])B.ball(...p,r*1.9,r*1.7,r*1.9,5,3)};
 const candle=(B,x,y,z,h=0.12)=>{B.paint([0.62,0.54,0.38]).cyl(x,y,z,0.024,0.02,h,7);B.paint([0.62,0.54,0.38]).ball(x,y,z,0.05,0.012,0.045,7,3);B.glow([1,0.55,0.12]).ball(x,y+h+0.035,z,0.014,0.036,0.014,5,4)};
 const stones=(B,n,rx,rz,s,c)=>{for(let i=0;i<n;i++){const a=B.R()*TAU,q=Math.sqrt(B.R()),e=s*(0.4+B.R()*0.8),o=B.R()*9;B.m(ROCK,c.map(v=>v*(0.7+B.R()*0.6)),0,0.6);B.k.sphere(Math.cos(a)*q*rx,e*0.25,Math.sin(a)*q*rz,e,e*0.7,e*0.85,{seg:7,rings:5,noise:(u,v,w)=>1+0.22*Math.sin(u*4+o)*Math.sin(w*5-o)+0.12*Math.sin(v*7+o)})}};
@@ -76,7 +78,7 @@ export const DEEP={
   }),
   // bones laid in courses like firewood, skulls let in between them. L along, hh high
   bonewall:P(3,0.4,1.6,function*(B,it){const L=it.L,H=it.hh??1.6;B.paint([0.05,0.038,0.024],0.3).box(-L/2,0,0,L/2,H,0.2);let y=0;
-    while(y<H-0.1){const sk=(y/0.42|0)%2===1&&y+0.2<H;if(sk){for(let x=-L/2+0.12;x<L/2-0.05;x+=0.185)skull(B,x,y,-0.03,1.05,(B.R()-0.5)*0.3);y+=0.19}else for(let q=0;q<4&&y<H;q++){for(let x=-L/2+0.05+(q%2)*0.05;x<L/2-0.03;x+=0.098){const c=BONE.map(v=>v*(0.55+B.R()*0.5));B.paint(c,0.55).ball(x,y+0.045,-0.03,0.047,0.045,0.06,5,3)}y+=0.075}yield}}),
+    while(y<H-0.1){const sk=(y/0.42|0)%2===1&&y+0.2<H;if(sk){for(let x=-L/2+0.12;x<L/2-0.05;x+=0.185)skull(B,x,y,-0.03,1.05,(B.R()-0.5)*0.3,1);y+=0.19}else for(let q=0;q<4&&y<H;q++){for(let x=-L/2+0.05+(q%2)*0.05;x<L/2-0.03;x+=0.098){const c=BONE.map(v=>v*(0.55+B.R()*0.5));B.paint(c,0.55);knob(B,x,y+0.042,-0.025,0.05)}y+=0.075}yield}}),
   skulls:P(0.8,0.5,0,(B,it)=>{const n=it.n??6;for(let i=0;i<n;i++)skull(B,(B.R()-0.5)*it.L,i>n*0.7?0.15:0,(B.R()-0.5)*it.D*0.6,1,(B.R()-0.5)*2.6);for(let i=0;i<n;i++){const x=(B.R()-0.5)*it.L*1.2,z=(B.R()-0.5)*it.D*1.2,a=B.R()*TAU;longbone(B,[x,0.02,z],[x+Math.cos(a)*0.35,0.025,z+Math.sin(a)*0.35])}}),
   candles:P(0.5,0.3,0,(B,it)=>{for(let i=0;i<(it.n??5);i++)candle(B,(B.R()-0.5)*it.L,0,(B.R()-0.5)*it.D,0.05+B.R()*0.15)}),
   // a stone chest, its lid a little aside or whole
@@ -100,8 +102,8 @@ export const DEEP={
   // lichen that gives its own light: scales and fringes on the wall behind it (+z), or on the floor and rocks (flat)
   lichen:P(1.6,0.3,0,function*(B,it){const n=it.n??60,w=it.L/2,h=it.hh??1.5,c0=it.tone??0,k=B.k;
     for(let i=0;i<n;i++){const a=B.R()*TAU,q=Math.pow(B.R(),0.7),x=Math.cos(a)*q*w,v=Math.sin(a)*q*h/2,c=LICHEN[(c0+(B.R()<0.25?1:0))%3],b=(0.10+0.55*B.R()*(1.15-q))*(it.g??1),s=(0.025+0.075*B.R())*(1.25-q*0.6),col=c.map(t=>t*b);
-      if(it.flat)glowBlob(B,col,x,0.03+0.05*B.R(),v,s,s*0.5,s,6,4);
-      else{const y=(it.y0??1.2)+v,z=0.02-0.10*n3(x*2+it.x,y*2,it.z);glowBlob(B,col,x,y,z,s,s*(0.7+B.R()*0.5),s*0.45,6,4);if(B.R()<0.2){const m=k.count;shine(B,col.map(t=>t*0.7));k.tube([[x,y,z-0.02],[x+0.02,y-0.10-B.R()*0.25,z-0.05]],0.006,{seg:3,caps:false});flatUV(k,m)}}
+      if(it.flat)glowBlob(B,col,x,0.03+0.05*B.R(),v,s,s*0.5,s,6,3);
+      else{const y=(it.y0??1.2)+v,z=0.02-0.10*n3(x*2+it.x,y*2,it.z);glowBlob(B,col,x,y,z,s,s*(0.7+B.R()*0.5),s*0.45,6,3);if(B.R()<0.2){const m=k.count;shine(B,col.map(t=>t*0.7));k.tube([[x,y,z-0.02],[x+0.02,y-0.10-B.R()*0.25,z-0.05]],0.006,{seg:3,caps:false});flatUV(k,m)}}
       if(i%30===29)yield}}),
   // caps on stalks among the stones, faintly lit
   caps:P(0.9,0.6,0,(B,it)=>{for(let i=0;i<(it.n??9);i++){const x=(B.R()-0.5)*it.L,z=(B.R()-0.5)*it.D,h=0.06+B.R()*0.22,r=0.03+h*0.28;B.paint([0.42,0.40,0.30]).rod([[x,0,z],[x+0.01,h,z]],0.012,5);const c=LICHEN[(it.tone??1)%3].map(v=>v*(0.12+B.R()*0.25));glowBlob(B,c,x+0.01,h,z,r,r*0.55,r,8,4)}}),

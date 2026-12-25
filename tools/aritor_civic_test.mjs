@@ -50,13 +50,16 @@ layoutCivic(P,{...CIVIC_DEFS,[LOFT.id]:LOFT});
 for(const d of [...Object.values(CIVIC_DEFS),...Object.values(HALL_DEFS),...Object.values(DEEP_DEFS)])assert.ok(P.civic.some(b=>b.id===d.id),d.id+': not in the plan');
 
 // the walk, on a 0.2 m grid of the building's own frame: every step is taken by walk.collide's rule, so whatever is reached can be left again
-function reach(b,from,fy){
+// With `goals` (places proved to lead out) it stops at the first it meets, and says whether it met one.
+function reach(b,from,fy,goals){
   const S=0.2,W=Math.ceil(b.w/S)+10,D=Math.ceil(b.d/S)+30,x0=-W*S/2,z0=-b.d/2-4,seen=new Map(),Q=[];
   const at=(i,j)=>b.world(x0+i*S,z0+j*S);
-  const add=(i,j,y)=>{const k=j*W+i,l=seen.get(k)||[];if(l.some(q=>Math.abs(q-y)<0.6))return;l.push(y);seen.set(k,l);Q.push([i,j,y])};
+  let met=false;const ends=new Map((goals||[]).map(([x,z,y])=>[Math.round((z-z0)/S)*W+Math.round((x-x0)/S),y]));
+  const add=(i,j,y)=>{const k=j*W+i,l=seen.get(k)||[];if(l.some(q=>Math.abs(q-y)<0.6))return;l.push(y);seen.set(k,l);Q.push([i,j,y]);if(ends.has(k)&&Math.abs(ends.get(k)-y)<0.6)met=true};
   const i0=Math.round((from[0]-x0)/S),j0=Math.round((from[1]-z0)/S);add(i0,j0,walk.ground(...at(i0,j0),fy));
-  while(Q.length){const [i,j,y]=Q.pop(),[ax,az]=at(i,j);
+  while(Q.length&&!met){const [i,j,y]=Q.pop(),[ax,az]=at(i,j);
     for(const [di,dj] of [[1,0],[-1,0],[0,1],[0,-1]]){const u=i+di,v=j+dj;if(u<0||v<0||u>=W||v>=D)continue;const [x,z]=at(u,v);if(walk.allowed(x,z,ax,az,y))add(u,v,walk.ground(x,z,walk.ground(ax,az,y)))}}
+  if(goals)return met;
   return (x,z,r=0.3,h)=>{for(let i=Math.floor((x-r-x0)/S);i<=(x+r-x0)/S;i++)for(let j=Math.floor((z-r-z0)/S);j<=(z+r-z0)/S;j++)if(Math.hypot(x0+i*S-x,z0+j*S-z)<=r&&seen.get(j*W+i)?.some(y=>h===undefined||Math.abs(y-h)<0.6))return true;return false};
 }
 for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includes(b.id))continue;
@@ -77,8 +80,9 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
   for(const s of b.seats){const [x,z]=b.local(s.x,s.z);if(!got(x,z,1.2))bad.push(`seat at ${x.toFixed(1)},${z.toFixed(1)} not reached`)
     for(const q of d.spots)assert.ok((q.lv||0)>=2.5!==s.y>b.F+2.5||Math.hypot(q.x-x,q.z-z)>0.4,d.id+': a seat is taken')}
   // out again: from a spot reached in every room, the street
+  const out=[[...start,walk.ground(...b.world(...start))]];
   for(const r of d.rooms){let at=null;for(let x=r.x0+0.4;x<r.x1&&!at;x+=0.4)for(let z=r.z0+0.4;z<r.z1&&!at;z+=0.4){const [wx,wz]=b.world(x,z);if(got(x,z,0.1,b.F+(r.y||0))&&!walk.blocked(wx,wz,b.F+(r.y||0)))at=[x,z]}
-    if(!at||!reach(b,at,b.F+(r.y||0))(...start,0.6))bad.push('no way out of the '+r.id)}
+    if(at&&reach(b,at,b.F+(r.y||0),out))out.push([...at,b.F+(r.y||0)]);else bad.push('no way out of the '+r.id)}
   // the land never pokes through a floor
   for(const r of d.rooms)for(const x of [r.x0,r.x1])for(const z of [r.z0,r.z1]){const [wx,wz]=b.world(x,z);if(!d.deep&&P.heightAt(wx,wz)>b.F+(r.y||0)+0.01)bad.push(`ground through the floor of ${r.id} by ${(P.heightAt(wx,wz)-b.F).toFixed(2)} m`)}
   // pools are waded into, and (steps go both ways) out of
@@ -89,7 +93,7 @@ for(const b of P.civic){if(process.env.ONLY&&!process.env.ONLY.split(',').includ
   for(const [name,make] of [['far',k=>civicExterior(k,b,2)],['mid',k=>civicExterior(k,b,1)],['near',k=>civicExterior(k,b,0)],['inside',k=>civicInterior(k,b)]].slice(d.deep?3:0)){
     let worst=0,tris=0;for(let n=0;n<3;n++){const k=new Kit(),it=make(k);let w=0,done=false;while(!done){const t=performance.now();done=it.next().done;w=Math.max(w,performance.now()-t)}tris=k.tris;worst=n?Math.min(worst,w):w}
     size.push(`${name} ${(tris/1000).toFixed(1)}k (${worst.toFixed(1)} ms)`);
-    assert.ok(tris<{far:2500,mid:14000,near:90000,inside:d.deep?500000:250000}[name],`${d.id} ${name}: ${tris} triangles`);assert.ok(worst<8,`${d.id} ${name}: a ${worst.toFixed(1)} ms slice`);
+    assert.ok(tris<{far:2500,mid:14000,near:90000,inside:250000}[name],`${d.id} ${name}: ${tris} triangles`);assert.ok(worst<8,`${d.id} ${name}: a ${worst.toFixed(1)} ms slice`);
   }
   console.log(`ok  ${d.id}: ${d.rooms.length} rooms, ${b.spots.length} spots, ${b.seats.length} free seats, ${b.solids.length} solids; ${size.join(', ')}`);
 }
