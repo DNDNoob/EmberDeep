@@ -1,7 +1,8 @@
 // Door room: the city of Aritor on Koran Lake, streamed round the player. Its renderer, plan and models live in src/aritor/ (see docs/aritor.md).
-// A shared visit: the Tryst dial's count is the hour for everyone there, and the first one's market salt and day set the prices.
+// A shared visit: the leader's time and the Tryst dial's count are everyone's, and the first one's market salt and day set the prices.
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
 import {validDragon} from '../aritor/dragon-ride.js';
+import {validTime} from '../aritor/clock.js';
 
 export default {
   id:'aritor',name:'a marble door carved with rings',look:'aritor',fadeIn:1.6,
@@ -11,6 +12,12 @@ export default {
   hostEvent:(m,id,room,io)=>{
     const d=m.data,now=room.shared?.step||0;
     if(m.kind==='hour'){if(!validStep(d)||d<=now||d>now+6)return;room.shared={...room.shared,step:d}}
+    // the city's time: from the leader, or from whoever has just turned the dial; kept for late comers, and only ever later
+    else if(m.kind==='time'){
+      const kept=room.shared?.t;
+      if(!d||!validTime(d.t)||!(d.jump===true||!io.leader||io.leader(room)===id)||validTime(kept)&&d.t<=kept)return;
+      room.shared={...room.shared,step:validStep(d.step)&&d.step>now?d.step:now,t:d.t};
+    }
     // the street events (src/aritor/events/): the first start of each number wins, and only the current one can be acted on
     else if(m.kind==='ev'){
       const ev=room.shared?.ev;if(!d||!Number.isInteger(d.n)||JSON.stringify(d).length>3000)return;

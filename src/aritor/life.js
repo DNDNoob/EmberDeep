@@ -27,6 +27,7 @@ const ACTS=[['stand',24,17,0,'idle'],['sit',4,3.6,0,'sit'],['talk',32,3.7,0,'tal
   ['draw',16,3.31,0,'draw'],['drink',32,7,0,'drink'],['perform',16,1.57,0,'perform'],['watch',32,8,0,'watch'],['load',20,4.19,0,'load'],['mend',12,1.96,0,'mend'],['read',12,15.7,0,'read'],
   ['lean',12,9,0,'lean'],['pray',16,11.4,0,'pray'],['keep',24,7.85,0,'keep'],['browse',24,10.5,0,'browse'],['guard',32,18,0,'guard']];
 const HOME_ACTS=new Set(['lie','floor','knit']);   // only the lifelike people have these
+const FIXED_DOWN=new Set(['sit','lie','run']);      // who stays as they are when the dark comes
 const PERIOD=Object.fromEntries(ACTS.map(a=>[a[0],a[2]])),FRAMES=Object.fromEntries(ACTS.map(a=>[a[0],a[1]]));
 const walkClip=(name,n,state)=>[name,n,(k,i)=>(k/n*TAU-i.phase+TAU*4)/stride(i),1,state];
 const CITIZEN=[walkClip('walk',20,'walk'),walkClip('lookL',16,'lookL'),walkClip('lookR',16,'lookR'),
@@ -90,10 +91,10 @@ function folkOf(who,seed,as){   // as: a spot's own {role,people,body,dull}
   // from: what makes this look again (journal/faces-data.js)
   return {look,from:[n,role,people,body,old,dull],carry,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
 }
-// how likely somebody is at a spot, by the hour (Sunset, Dusk, Night, Eclipse, Midday, Late afternoon)
-const BUSY={keep:[.8,.3,0,.6,1,1],browse:[.6,.25,.04,.35,.85,.75],hammer:[.8,.4,.08,.5,1,1],draw:[.6,.3,.08,.3,.8,.7],drink:[.8,1,1,.5,.35,.45],sweep:[.5,.2,0,.2,.7,.5],
-  play:[.7,.15,0,.3,1,.9],perform:[1,1,1,.5,.5,.8],watch:[.8,.9,.9,.4,.55,.7],load:[.7,.35,.1,.4,1,.9],mend:[.6,.3,.05,.4,1,.8],read:[.6,.25,.05,.3,.9,.8],
-  lean:[.7,.7,.45,.5,.5,.6],pray:[.8,.7,.3,.9,.35,.5]};
+// how likely somebody is at a spot, by the hour (Sunset, Dusk, Night, Eclipse, Midday, Late afternoon, Morning)
+const BUSY={keep:[.8,.3,0,.6,1,1,.9],browse:[.6,.25,.04,.35,.85,.75,.7],hammer:[.8,.4,.08,.5,1,1,.9],draw:[.6,.3,.08,.3,.8,.7,1],drink:[.8,1,1,.5,.35,.45,.2],sweep:[.5,.2,0,.2,.7,.5,1],
+  play:[.7,.15,0,.3,1,.9,.6],perform:[1,1,1,.5,.5,.8,.35],watch:[.8,.9,.9,.4,.55,.7,.4],load:[.7,.35,.1,.4,1,.9,1],mend:[.6,.3,.05,.4,1,.8,.9],read:[.6,.25,.05,.3,.9,.8,.7],
+  lean:[.7,.7,.45,.5,.5,.6,.35],pray:[.8,.7,.3,.9,.35,.5,.9]};
 
 // geometry of several part lists in one, each vertex knowing its part (and which list it came from)
 function weld(lists){
@@ -323,16 +324,20 @@ export function createLife({P,materials,light,quality='high',full}){
 
   /* ---------- people who stay put: at their work, at stalls and tables, on benches, at their posts ---------- */
   const fixed=[],players=[];let fixedAt=[1e9,1e9],gathered=-1,known=new Map();   // known: the lifelike person at each place, so a new gathering changes nobody
-  function gather(eye){
-    const kept=new Map();if(hour===gathered)for(const o of fixed)kept.set(o.key,o);
+  // where the eye is looking: as the hours run by, nobody appears or vanishes in front of it
+  let lookX=0,lookZ=0,eyeX=0,eyeZ=0,jumps=0;
+  const inView=(x,z)=>{const dx=x-eyeX,dz=z-eyeZ,d=Math.hypot(dx,dz);return d<70&&(d<4||(dx*lookX+dz*lookZ)/d>0.3)};
+  // soft: the hour has moved on, so those in view stay until looked away from, and newcomers wait to be unseen
+  function gather(eye,soft=false){
+    const kept=new Map(),was=soft?fixed.filter(o=>!o.waiting):[];for(const o of fixed)kept.set(o.key,o);
     fixed.length=0;goals.length=0;players.length=0;fixedAt=[eye.x,eye.z];gathered=hour;
     const before=known;known=new Map();
     const add=(x,z,y,yaw,clip,who,seed)=>{
       const at_=x.toFixed(1)+','+z.toFixed(1)+','+seed,was=kept.get(at_);
-      if(was){was.d=Math.hypot(was.x-eye.x,was.z-eye.z);if(was.folk)known.set(was.who+':'+x.toFixed(1)+','+z.toFixed(1)+','+seed,was.folk);fixed.push(was);return was}
+      if(was){was.leaving=false;if(!soft)was.waiting=false;was.d=Math.hypot(was.x-eye.x,was.z-eye.z);if(was.folk)known.set(was.who+':'+x.toFixed(1)+','+z.toFixed(1)+','+seed,was.folk);fixed.push(was);return was}
       const o={x,z,y,yaw,clip,who,seed,id:idAt(x,z),scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1,folk:null};
       if(LIFELIKE[CITIZEN_ROLES[who]]){const key=who+':'+x.toFixed(1)+','+z.toFixed(1)+','+seed;o.folk=before.get(key)||folkOf(who,(seed*5.3+(Math.abs(x*0.31+z*0.17))%1)%1);known.set(key,o.folk)}
-      o.key=at_;fixed.push(o);return o};
+      o.key=at_;o.waiting=soft&&inView(x,z);fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
       if(Math.hypot(p.x-eye.x,p.z-eye.z)>R)continue;
@@ -342,7 +347,7 @@ export function createLife({P,materials,light,quality='high',full}){
         if(p.act==='browse'||p.act==='pray'||p.act==='watch'||p.act==='draw'){const [x,z]=toWorld(p,0.85,0.15);if(free(x,z,0.25)&&!P.storeAt?.(x,z))goals.push({x,z,yaw:p.yaw,clip:p.act==='draw'?'talk':p.act})}}
       else if(p.kind==='stall'){const [x,z]=toWorld(p,0,-1.35);if(free(x,z,0.2))goals.push({x,z,yaw:p.yaw+Math.PI,clip:'browse'})}
       else if(p.kind==='chat'){   // two or three stopped to talk
-        if(roll<BUSY.browse[hour]+0.15){const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,v=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),v)}}}
+        if(!night()&&roll<BUSY.browse[hour]+0.15){const n=p.seed<0.35?3:2;for(let q=0;q<n;q++){const a=p.seed*TAU*7+q*TAU/n,x=p.x+Math.sin(a)*0.62,z=p.z+Math.cos(a)*0.62,v=(p.seed*(q*5.3+3.1))%1;if(free(x,z,0.2))add(x,z,ground(x,z),a,q===(p.seed*9|0)%n?'talk':'stand',whoAt(x,z),v)}}}
       else if(p.kind==='bench'&&roll<BUSY.lean[hour]){const [x,z]=toWorld(p,p.seed-0.33,0);add(x,z,p.y,p.yaw,'sit',whoAt(x,z),p.seed).bench=true}
       if(p.kind==='spot'&&(p.act==='guard'||p.act==='royal'))posts++;
     }
@@ -352,10 +357,11 @@ export function createLife({P,materials,light,quality='high',full}){
       for(const o of P.places){
         if(o.id==='gate')for(const s of [-1,1])for(const f of [-1,1])post(o,s*(o.w/2+1),f*(o.d/2+1.5),f<0?0:Math.PI,'guard');
         else if(o.id==='palace')for(const x of [-26,-14,-6,6,14,26])for(const lz of [-o.d/2-3,-o.d/2-20])post(o,x,lz,0,'royal')}}
+    if(was.length){const now=new Set(fixed);for(const o of was)if(!now.has(o)&&inView(o.x,o.z)){o.leaving=true;fixed.push(o)}}
     fixed.sort((a,b)=>a.d-b.d);
   }
   function spot(p,roll,add0){
-    if(p.chance&&roll>=p.chance[hour])return;   // the civic buildings' people keep their own hours
+    if(p.chance&&roll>=(p.chance[hour]??p.chance[4]))return;   // the civic buildings' people keep their own hours (a morning is as their midday)
     // whoever is at a plan spot is named after the spot, so the same keeper or guard is met again
     const add=(...a)=>{const o=add0(...a);o.id=idAt(p.x,p.z);return o};
     const store=P.storeAt?.(p.x,p.z),tav=store?.kind==='tavern',act=p.act;
@@ -541,14 +547,17 @@ export function createLife({P,materials,light,quality='high',full}){
     if(later.length&&++frame%20===0)later.shift()();
     if(W?.scene&&!group.parent)addTo(W.scene,W.shadowScene);
     dt=Math.min(dt||0,0.1);hour=W?.state?.hour??0;
+    eyeX=eye.x;eyeZ=eye.z;lookX=look?.x||0;lookZ=look?.z||0;
+    // a leap of the clock changes the street at once, as the sky changes; its running changes it unseen
+    const leapt=(W?.state?.jumps??0)!==jumps,halt=!!W?.state?.total;jumps=W?.state?.jumps??0;
     shadowGroup.visible=hour!==2;   // at night nothing of theirs shows on the ground, and it is a third of their draws
     if(prev.distanceTo(eye)>30)first=true;prev.copy(eye);
     if(first){for(const L of [walkers,beasts,padys,tides,squadMen])for(const o of L)o.on=false;gather(eye);findPerches(eye)}
-    else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered||P.stale){P.stale=false;gather(eye)}
+    else if(Math.hypot(eye.x-fixedAt[0],eye.z-fixedAt[1])>12||hour!==gathered||leapt||P.stale){P.stale=false;gather(eye,hour!==gathered&&!leapt)}
     if(Math.hypot(eye.x-perchAt[0],eye.z-perchAt[1])>20)findPerches(eye);
     for(const k in batches)batches[k].n=0;
     folk.length=0;const lifelike=crowd.ready;
-    const share=CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
+    const share=W?.state?.crowd??CROWD_BY_HOUR[hour]??1,level=W?.tide??0;
     // people: the lifelike ones go to the crowd; of the rest, the near ones in full and the others from the far batches
     let near0=0,people=0,tries=first?CROWD*8:3,pools=0;hits.length=0;
     const gate=W?.indoor;
@@ -568,8 +577,11 @@ export function createLife({P,materials,light,quality='high',full}){
     for(const a of actors){if(!a.on||Math.hypot(a.x-eye.x,a.z-eye.z)>R*1.2)continue;
       a.y=ground(a.x,a.z)+a.lift;const c=a.clip,moving=c==='walk'||c==='run'||c==='skip';if(moving)a.far+=a.speed*dt;
       person(a,a.x,a.y,a.z,a.yaw,c,c==='walk'?a.far*20/1.35:c==='run'?a.far*12/1.1:workFrame(FRAMES[c]?c:'stand',a.seed,a.at??t))}
-    march(dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,g.yaw,g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
-    for(const s of fixed){s.shown=!borrowed.has(s.id)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
+    // in the total dark everybody stops and looks up at it
+    const az=(W?.state?.sun?.az??0)*Math.PI/180,sunYaw=Math.atan2(-Math.sin(az),Math.cos(az)),up=o=>(o.seed??o.tint??0)%1<0.35?'point':'stand';
+    march(halt?0:dt,eye);for(const g of squadMen)if(g.on)person(g,g.x,g.y,g.z,halt?sunYaw:g.yaw,halt?'stand':g.clip,g.clip==='turn'?(g.turn/2.4+0.5)*12:g.clip==='guard'?workFrame('guard',0.1,t):g.f);
+    for(let i=fixed.length-1;i>=0;i--){const s=fixed[i];if((s.waiting||s.leaving)&&!inView(s.x,s.z)){if(s.leaving)fixed.splice(i,1);else s.waiting=false}}
+    for(const s of fixed){s.shown=!s.waiting&&!borrowed.has(s.id)&&!(api.seatTaken&&api.seatTaken(s.x,s.z))&&people<MAXP-Math.round(CROWD*share*0.6);if(!s.shown)continue;
       let clip=s.clip,f,yaw=s.yaw;
       const to=attended.size?attended.get(s.id):undefined;
       if(to){to.left-=dt;const want=to.left>0?Math.atan2(s.x-to.x,s.z-to.z):s.yaw,off=Math.atan2(Math.sin(want-to.yaw),Math.cos(want-to.yaw));
@@ -581,13 +593,15 @@ export function createLife({P,materials,light,quality='high',full}){
         f=clip==='turn'?(s.turn/2.4+0.5)*12:workFrame(clip,s.seed,t);
         if(clip==='hammer'){const beat=Math.floor((t+s.seed*40)/PERIOD.hammer-0.72);if(beat!==s.beat){if(s.beat>=0)hits.push(s);s.beat=beat}}
       }
+      if(halt&&!FIXED_DOWN.has(clip)&&!HOME_ACTS.has(clip)){clip=up(s);yaw=sunYaw;f=workFrame('stand',s.seed,t)}
       person(s,s.x,s.y,s.z,yaw,clip,f)}
     want=Math.round(CROWD*share);
     for(let i=0;i<walkers.length;i++){const w=walkers[i];
-      if(i>=want){w.on=false;continue}
+      // as the night comes on they go home: those in view walk on until they are out of it
+      if(i>=want&&(!w.on||leapt||!inView(w.x,w.z))){w.on=false;continue}
       if(w.on&&Math.hypot(w.x-eye.x,w.z-eye.z)>R*1.15)w.on=false;
       if(!w.on){while(tries>0&&!w.on){tries--;spawnWalker(w,eye,first)}if(!w.on)continue}
-      walk(w,dt,eye);
+      if(halt){w.moving=false;w.clip=up(w);turnTo(w,sunYaw,dt*4)}else walk(w,dt,eye);
       if(w.clip==='walk')w.f+=w.speed*dt*20/1.35;
       person(w,w.x+w.ox,w.y,w.z+w.oz,w.yaw,w.clip,w.clip==='walk'?w.f:workFrame(w.clip,w.tint,t))}
     spread();
@@ -595,16 +609,16 @@ export function createLife({P,materials,light,quality='high',full}){
     pool.count=pools;pool.visible=pools>0;pool.instanceMatrix.needsUpdate=true;
     // bruskav
     for(let i=0;i<beasts.length;i++){const b=beasts[i];
-      if(i>=Math.ceil(beasts.length*share)){b.on=false;continue}
+      if(i>=Math.ceil(beasts.length*share)&&(!b.on||leapt||!inView(b.x,b.z))){b.on=false;continue}
       if(b.on&&Math.hypot(b.x-eye.x,b.z-eye.z)>BR*1.15)b.on=false;
-      if(!b.on){spawnBeast(b,eye,first);if(!b.on)continue}else drive(b,dt,eye);
+      if(!b.on){spawnBeast(b,eye,first);if(!b.on)continue}else if(halt)b.moving=false;else drive(b,dt,eye);   // the traffic halts too
       if(!b.on||gate&&!gate.person(b.x,b.y,b.z))continue;const d=Math.hypot(b.x-eye.x,b.z-eye.z),lod=d<28&&batches.bruskav0.n<batches.bruskav0.cap?'bruskav0':'bruskav1';
       put(batches[lod],b.x,b.y,b.z,b.yaw,b.moving?'walk':'stand',b.f,1,b.tint);
       put(batches[b.carriage?'carriage':'cart'],b.cx,b.cy,b.cz,b.cyaw,null,0,1,b.tint)}
     // padayipms, out mostly after dark
-    const out=[5,7,8,6,2,3][hour]??4;
+    const out=[5,7,8,6,2,3,3][hour]??4;
     for(let i=0;i<padys.length;i++){const p=padys[i];
-      if(i>=out){p.on=false;continue}
+      if(i>=out&&(!p.on||leapt||!inView(p.x,p.z))){p.on=false;continue}
       if(p.on&&Math.hypot(p.x-eye.x,p.z-eye.z)>65)p.on=false;
       if(!p.on){if(perches.length)spawnPady(p,eye,first);if(!p.on)continue}
       hop(p,dt);if(gate&&!gate.person(p.x,p.y,p.z))continue;const d=Math.hypot(p.x-eye.x,p.y-eye.y,p.z-eye.z),lod=d<18&&batches.pady0.n<batches.pady0.cap?'pady0':'pady1';
