@@ -7,7 +7,7 @@ import {hash2,hashStr} from '../../lib/rng.js';
 import {clamp} from '../../lib/math.js';
 
 // how a price is talked about: {x} is the good, {why} the cause
-const TALK={
+export const TALK={
   up:['Have you seen what they ask for {x}?| It is {why}.','I paid dearly for {x} today.| It is {why}.','Bring a full purse if you are after {x}|, what with {why}|.'],
   down:['Have you seen how little they ask for {x}?| It is {why}.','I got {x} for next to nothing today.| It is {why}.','Now is the time to buy {x}|, what with {why}|.'],
 };
@@ -18,7 +18,7 @@ const FROM=[
   (load,from)=>`Have you noticed? Next to nothing from ${from} lately.`,
 ];
 // "opening|with a cause|closing": the cause is left out when there is none, or when the line would run long
-function line(pattern,x,why){
+export function line(pattern,x,why){
   const [head,tail,end='']=pattern.replace('{x}',x).split('|'),full=head+(why?tail.replace('{why}',why):'')+end;
   return full.length<90?full:head+end;
 }

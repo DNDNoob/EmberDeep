@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {GOODS,BY_NEED,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {EVENTS,WARS,FAMINES,worldEvents,eventFactors,regionOutput,warmth} from '../src/aritor/trade/world-events.js';
 import {REGIONS,STATES,stateOf} from '../src/aritor/trade/regions.js';
-import {createMarket,newsLines,arrival,BURN_IN} from '../src/aritor/trade/market.js';
+import {createMarket,newsLines,arrival,TALK,line,BURN_IN} from '../src/aritor/trade/market.js';
 import {coinWords,coinShort,SETIL_PER} from '../src/aritor/trade/coins.js';
 import {createAccount,cleanAccount,CAPACITY,unitShare} from '../src/aritor/trade/account.js';
 import {dateOf,CALENDAR_YEAR,dayNumber} from '../src/aritor/agravosk-system.js';
@@ -233,6 +233,24 @@ for(const id of ids){
     for(const g of ['wheat','chedam','bread','beer'])for(const w of said(g))assert.ok(!w.startsWith('the famine')&&!w.startsWith('the dry wells')&&!/blight/.test(w),`${id} ${g}: ${w}`);
     for(const s of [`It is ${words}.`,`Bring a full purse if you are after wheat, what with ${words}.`])say(s,id);
   }
+  // and so for every famine far from the grain: wheat and bread never blame a failed crop there, and every sentence a townsperson can build
+  // from the relief reads right (too long a one is said without its cause)
+  const grain=new Set([...Object.keys(GOODS.wheat.from),...Object.keys(GOODS.chedam.from)]);
+  for(const e of FAMINES){
+    if(Object.keys(e.regions).some(r=>grain.has(r)))continue;
+    const m=under(e.id),words=e.relief;
+    assert.ok(words.startsWith('the grain going to '),`${e.id}: ${words}`);
+    assert.ok(Array.from({length:L},(_,i)=>m.why('wheat',S+i)).includes(words),`${e.id}: wheat is never dear for the relief`);
+    for(const g of ['wheat','chedam','bread','beer'])for(let d=S;d<S+L+25;d++)assert.ok(!m.why(g,d).includes(e.cause),`${e.id} ${g}: ${m.why(g,d)}`);
+    for(const [g,why] of [['wheat',words],['chedam',words],['bread',words+' keeping wheat short'],['beer',words+' keeping chedam grain short']])
+      for(const pattern of TALK.up){
+        const s=line(pattern,GOODS[g].say,why),bare=line(pattern,GOODS[g].say,'');
+        assert.ok(s===bare||s.endsWith(why+'.')&&/(It is|what with) the grain going to /.test(s),s);say(s,e.id);
+        if(tables&&g==='bread')console.log(s);
+      }
+  }
+  {const m=under('famine_spadilla'),said=g=>Array.from({length:L},(_,i)=>m.why(g,S+i));
+    assert.ok(said('wheat').includes('the grain going to Spadilla')&&!said('chedam').includes('the grain going to Spadilla'),'spadilla grows chedam, not wheat')}
   // but what does come from there is still blamed on the hunger (chedam is partly Attaria's)
   for(const g of ['wheat','chedam'])for(let d=S;d<S+L;d++)assert.ok(!f.why(g,d).startsWith('the grain going'),`${g}: ${f.why(g,d)}`);
   // a closed road bites at once
@@ -251,6 +269,21 @@ for(const id of ids){
   for(const e of [...WARS,...FAMINES]){
     const m=under(e.id),own=Object.keys(e.regions).flatMap(x=>REGIONS[x].sends);
     const best=Math.max(...own.map(g=>peak(m,g)));assert.ok(best>=1.2,`${e.id}: ${best.toFixed(2)}`);
+  }
+  if(tables){
+    console.log('famine_attaria peaks: bread',peak(f,'bread').toFixed(2),'wheat',peak(f,'wheat').toFixed(2),'bread yearly spread',(spread.bread*100).toFixed(1)+'%');
+    // made goods that one event pushes much harder than what they are mostly made of
+    const hard={};
+    for(const e of EVENTS){
+      const m=under(e.id);
+      for(const g of ids){
+        const main=Object.entries(GOODS[g].needs||{}).sort((a,b)=>b[1]-a[1])[0]?.[0];if(!main)continue;
+        const a=peak(m,g),b=peak(m,main),r=a/b;
+        const own=eventFactors([{id:e.id,part:'on',strength:1}],g);
+        if(r>1.3&&r>(hard[g]?.r||0))hard[g]={r,line:`${g} ${a.toFixed(2)}x against ${main} ${b.toFixed(2)}x (${r.toFixed(2)}) in ${e.id}; own demand ${own.demand.toFixed(2)}, own supply ${own.supply.toFixed(2)} in it`};
+      }
+    }
+    console.log('made goods over 1.3x their main input:\n'+(Object.values(hard).map(h=>h.line).join('\n')||'none'));
   }
   // shipments: the same for one salt and day, whatever was asked before; different between salts
   const a=createMarket({salt:8}),b=createMarket({salt:8}),c=createMarket({salt:9});b.at(D0+400);

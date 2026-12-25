@@ -181,7 +181,9 @@ export function drawBoard(g,view){
   for(const [i,[head,list,dir,color]] of [['Rising',view.up,1,UP],['Falling',view.down,-1,DOWN]].entries()){
     const x=40+i*(w/2-20);chalk(g,head,x+4,172,36,color);
     if(!list.length)chalk(g,'nothing much',x+4,222,28,DIM);
-    list.slice(0,4).forEach((q,j)=>{const y=220+j*47;arrow(g,x+14,y,dir,1.3);chalk(g,q.name,x+38,y,30,CHALK,{max:250});chalk(g,(dir>0?'+':'-')+q.pct+'%',x+w/2-70,y,30,color,{align:'right'})});
+    list.slice(0,4).forEach((q,j)=>{const y=220+j*47;arrow(g,x+14,y,dir,1.3);// the name gets what the percentage leaves, less a clear gap
+      const pct=(dir>0?'+':'-')+q.pct+'%';g.font=`700 30px ${FONT}`;
+      chalk(g,q.name,x+38,y,30,CHALK,{max:w/2-70-38-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,30,color,{align:'right'})});
   }
   rule(g,30,406,w-60,0.6);chalk(g,'Word from the world',40,436,28,HOT);
   let y=476;g.font=`700 27px ${FONT}`;
