@@ -67,7 +67,33 @@ export function createIndoors({P,homes}){
     },
     restore(){for(const o of hidden)o.visible=true;hidden.length=0},
   };
+  /* ---------- a yard with high walls (def.screen {poly,h,gap}: a convex ring of wall in the building's frame, its height, the opening in its front) ---------- */
+  let Y=null;
+  const yardOf=e=>{for(const b of P.civic||[]){const S=b.def.screen;if(!S||Math.hypot(b.x-e.x,b.z-e.z)>b.d)continue;const [x,z]=b.local(e.x,e.z);
+    if(S.h>e.y-b.F+0.3&&S.poly.every(([ax,az],i)=>{const [bx,bz]=S.poly[(i+1)%S.poly.length];return (bx-ax)*(z-az)-(bz-az)*(x-ax)>0}))return {b,S,x,z,rise:S.h-(e.y-b.F),a:[Math.atan2(S.gap[0]-x,S.gap[2]-z),Math.atan2(S.gap[1]-x,S.gap[2]-z)]}}return null};
+  // how far the wall is, looking along an angle
+  const wallAt=a=>{const dx=Math.sin(a),dz=Math.cos(a);let t=99;Y.S.poly.forEach(([ax,az],i)=>{const [bx,bz]=Y.S.poly[(i+1)%Y.S.poly.length],ex=bx-ax,ez=bz-az,D=dx*ez-dz*ex;if(D>-1e-6)return;const q=((ax-Y.x)*ez-(az-Y.z)*ex)/D;if(q>0&&q<t)t=q});return t};
+  const turn=(a,b)=>{let d=a-b;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+  // whether the ring hides a box (corners in the building's frame, nearest distance, top above the eye) whichever way the eye looks
+  const behind=(pts,near,top)=>{
+    if(near<1)return false;const m=Math.atan2(pts.reduce((v,q)=>v+q[0],0)/pts.length-Y.x,pts.reduce((v,q)=>v+q[1],0)/pts.length-Y.z);let lo=0,hi=0;for(const q of pts){const d=turn(Math.atan2(q[0]-Y.x,q[1]-Y.z),m);lo=Math.min(lo,d);hi=Math.max(hi,d)}
+    if(hi-lo>2.6)return false;for(const g of Y.a){const d=turn(g,m);if(d>lo-0.03&&d<hi+0.03)return false}const g=turn((Y.a[0]+turn(Y.a[1],Y.a[0])/2),m);if(g>lo&&g<hi||Math.abs(turn(m,Y.a[0]+turn(Y.a[1],Y.a[0])/2))<Math.abs(turn(Y.a[1],Y.a[0]))/2)return false;
+    let far=0;const n=Math.max(1,Math.ceil((hi-lo)/0.12));for(let i=0;i<=n;i++)far=Math.max(far,wallAt(m+lo+(hi-lo)*i/n));if(near<far+0.4)return false;return top/near<Y.rise/(far*1.03)};
+  const boxBehind=b=>{const pts=[[b.min.x,b.min.z],[b.max.x,b.min.z],[b.max.x,b.max.z],[b.min.x,b.max.z]].map(([x,z])=>Y.b.local(x,z)),dx=Math.max(b.min.x-eye.x,0,eye.x-b.max.x),dz=Math.max(b.min.z-eye.z,0,eye.z-b.max.z);return behind(pts,Math.hypot(dx,dz),b.max.y-eye.y)};
+  const siftYard=o=>{
+    if(!o.visible||o.name==='life'||o.name==='civic')return;
+    if(o.isMesh&&!o.isSkinnedMesh&&!o.isInstancedMesh&&o.frustumCulled){const g=o.geometry;if(!g.boundingBox&&!g.isInstancedBufferGeometry)g.computeBoundingBox();
+      if(g.boundingBox){box.copy(g.boundingBox).applyMatrix4(o.matrixWorld);if(boxBehind(box))drop(o)}
+      else if(g.boundingSphere){ball.copy(g.boundingSphere).applyMatrix4(o.matrixWorld);if(boxBehind(ball.getBoundingBox(box)))drop(o)}}
+    for(const c of o.children)siftYard(c);
+  };
+  const yard={
+    person(x,y,z){const d=Math.hypot(x-eye.x,z-eye.z),q=Y.b.local(x,z),l=d||1,w=[-(z-eye.z)/l,(x-eye.x)/l];return !behind([Y.b.local(x+w[0],z+w[1]),q,Y.b.local(x-w[0],z-w[1])],d-1,y+2.3-eye.y)},
+    hide(cam,scene){eye.setFromMatrixPosition(cam.matrixWorld);camF.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));siftYard(scene);return {intersectsBox:b=>camF.intersectsBox(b)&&!boxBehind(b)}},
+    restore:gate.restore,
+  };
   return {update(e){
+    if(!P.homeIn&&(Y=yardOf(e))){const r=Y.b.def.rooms.some(r=>Y.x>r.x0&&Y.x<r.x1&&Y.z>r.z0&&Y.z<r.z1);if(!r){eye.copy(e);return yard}}
     B=find(e);if(!B)return null;c=Math.cos(B.yaw);s=Math.sin(B.yaw);eye.copy(e);
     // the room itself: the footprint behind the front wall, as a box that stays clear of the neighbors
     room.makeEmpty();for(const x of [-B.w/2+0.6,B.w/2-0.6])for(const z of [B.front+0.6,B.d/2-0.6])for(const y of [B.o.def?.pools?-0.5:0.1,B.high??2.8])room.expandByPoint(world(x,B.y+y,z,p));

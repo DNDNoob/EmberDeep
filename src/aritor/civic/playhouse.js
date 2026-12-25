@@ -17,12 +17,14 @@ const PLACES=[];for(const [f,i,a,b] of TIERS){const inner=T*(A0+i*DEEP)-0.35,lo=
 // [sunset,dusk,night,eclipse,midday,afternoon]
 const HOUSE=[0.95,1,0,0.5,0.05,0.2],PLAY=[1,1,0,0.6,0,0],TRY=[0,0,0,0.2,1,1],BACK=[1,1,0.1,0.5,0.7,0.8],WHO=['townswoman','townsman','carter','elder','noble','sailor','townswoman','scholar','townsman','servant'];
 const S=(act,x,z,yaw,who,chance,o)=>({act,x,z,yaw,who,chance,...o}),up=o=>({...o,out:true,y:U+0.15+(o.y||0)}),on=(act,x,z,yaw,who,chance,o)=>up(S(act,x,z,yaw,who,chance,o));
-const seated=PLACES.filter(p=>p.q<0.21).slice(0,30);
+const seated=PLACES.filter(p=>p.q<0.16).slice(0,24);
 const wall=(f,a,b,o)=>{const [x0,z0]=at(f,WALL,a),[x1,z1]=at(f,WALL,b);return {x0,z0,x1,z1,h:6,t:0.5,bare:true,...o}};
 const POST=[];for(const f of SIDES)for(const s of f===0?[-1,1]:f>0?[1]:[-1]){const a=A0+3*DEEP+0.2,[x,z]=at(f,a,s*(Math.abs(f)>1.5?END-0.2:T*a));POST.push([x,z])}
 const door=(x,z,axis,w,h,o)=>({x,z,axis,w,h,t:0.6,y:U,...o}),room=(id,x0,x1,z0,z1,o)=>({id,x0,x1,z0,z1,y:U,h:3.2,floor:'plank',see:'none',wall:[0.46,0.36,0.22],...o});
 export default {
   id:'playhouse',name:'Playhouse',size:[33,34.4],stone:STONE,yard:true,tall:9,
+  // what stands behind the ring of walls is not drawn for whoever is inside it (indoors.js)
+  screen:{h:6,gap:[-1.7,1.7,ZC-WALL],poly:[[-T*WALL,ZC-WALL],[T*WALL,ZC-WALL],[WALL,ZC-T*WALL],[WALL,6.4],[-WALL,6.4],[-WALL,ZC-T*WALL]]},
   blocks:[{x0:-12.4,x1:12.4,z0:6.4,z1:16.4,h:6.6,roof:'gable',rise:2.9,tile:[3,ROOF]}],
   rooms:[room('wings',-5.6,5.6,7,11),room('wardrobe',-11.8,-6.2,7,15.8,{wall:[0.40,0.24,0.16]}),room('dressing room',6.2,11.8,7,15.8,{wall:[0.30,0.36,0.30]}),room('painters',-5.6,5.6,11.6,15.8,{wall:[0.50,0.44,0.32]})],
   doors:[door(-4.75,6.7,'x',1.3,2.4,{out:[0,-1]}),door(4.75,6.7,'x',1.3,2.4,{out:[0,-1]}),door(-5.9,9.4,'z',1.2,2.3),door(5.9,9.4,'z',1.2,2.3),door(0,11.3,'x',1.6,2.4)],
@@ -45,7 +47,7 @@ export default {
     {k:'facepaint',x:11.45,z:8.6,yaw:PI/2},{k:'facepaint',x:11.45,z:13.6,yaw:PI/2},{k:'facepaint',x:8.0,z:15.45},{k:'stool',x:10.75,z:8.6,yaw:-PI/2},{k:'stool',x:10.75,z:13.6,yaw:-PI/2},{k:'stool',x:8.0,z:14.75,yaw:PI},{k:'bench',x:6.6,z:12.4,yaw:-PI/2,w:2.4},{k:'masks',x:6.23,z:12.4,yaw:-PI/2,w:2.4},{k:'rug',x:9,z:11,w:2.6,d:3.6,c:[0.24,0.04,0.05]},{k:'costumes',x:8.2,z:7.45,yaw:PI,w:2,o:2},
     // the painters
     {k:'easel',x:-2.6,z:13.4,yaw:0.25},{k:'stack',x:-4.4,z:12.2,yaw:PI,w:2},{k:'table',x:2.6,z:14.9,w:2.2},{k:'crates',x:4.7,z:12.2,yaw:PI,w:1.5},{k:'flat',t:'tree',x:4.6,z:15.2,yaw:0.2},{k:'thing',t:'scrolls',x:2.1,z:14.9,y:0.8},{k:'thing',t:'saw',x:3.1,z:14.8,y:0.8},{k:'thing',t:'broom',x:5.5,z:13.8,yaw:PI/2,y:0}],
-  spots:[...seated.map((p,j)=>S('sit',p.x,p.z,p.yaw,WHO[j%10],HOUSE.map(v=>v*(0.72+0.28*p.q/0.21)),{out:true,y:p.y+0.15})),
+  spots:[...seated.map((p,j)=>S('sit',p.x,p.z,p.yaw,WHO[j%10],HOUSE.map(v=>v*(0.72+0.28*p.q/0.16)),{out:true,y:p.y+0.15})),
     // the play: a queen and a lord by the sea, a captain, a priest who knows better; music at the side
     on('talk',-0.4,2.0,-0.9,'noble',PLAY,{as:{role:'noble',body:'gown'}}),on('talk',-1.8,2.2,-2.3,'noble',PLAY,{as:{role:'noble',body:'robe'}}),on('stand',2.2,1.9,1.0,'sercie',PLAY),on('talk',3.0,2.5,0.5,'priest',PLAY),on('perform',4.3,1.2,0.5,'bard',PLAY),
     // the rehearsal
