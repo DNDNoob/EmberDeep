@@ -267,10 +267,10 @@ ok(places.includes('Where goods come from')&&places.includes('Attaria')&&places.
 ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: only what was read is named');
 
 // the merchant's rank on top, and the last news read, with what was under each story when it was
-d=J.journalData(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,paper:{title:'Market day 2',stories:[{mark:'rumor',source:'a street singer',head:'Talk <of> war',text:'They say <so>.',lines:['Iron up: 40%, 3 to 6 days']},{head:'',text:'x'}]}}}));
+d=J.journalData(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,paper:{title:'Market day 2',stories:[{mark:'rumor',source:'a street singer',head:'Talk <of> war',text:'They say <so>.',lines:['Iron up in 3 to 6 days (40%)']},{head:'',text:'x'}]}}}));
 const mine=html('trade',d);
 ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trader'&&d.trade.merchant.next.at===300,'trade: the merchant rank');
-ok(mine.includes('160 of 300 to Merchant')&&mine.includes('Next you will see')&&mine.includes('Market day 2')&&mine.includes('Iron up: 40%')&&mine.includes('Rumor, from a street singer')&&!mine.includes('<so>')&&!mine.includes('<of>'),'trade: rank and paper drawn and escaped: '+mine);
+ok(mine.includes('160 of 300 to Merchant')&&mine.includes('Next you will see')&&mine.includes('Market day 2')&&mine.includes('Iron up in 3 to 6 days (40%)')&&mine.split('In brackets: how likely it is.').length===2&&mine.includes('Rumor, from a street singer')&&!mine.includes('<so>')&&!mine.includes('<of>'),'trade: rank and paper drawn and escaped: '+mine);
 ok(mine.indexOf('Merchant')<mine.indexOf('Purse'),'trade: the rank comes first');
 ok(html('trade',J.journalData(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
 

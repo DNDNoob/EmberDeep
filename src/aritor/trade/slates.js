@@ -214,18 +214,22 @@ export function drawBoard(g,view){
 
 // the news board's measures: two columns of stories, each as tall as what it holds
 const NEWS={top:150,foot:58,x:34,gap:28,head:32,mark:25,text:27,line:28,after:12};
+// a forecast line: whole on one line where a slight squeeze does it, else wrapped, its figure in brackets never left alone on the second
+const SQUEEZE=1.15;
+const forecastLine=(g,l,w)=>g.measureText(l).width<=w*SQUEEZE?[l]:wrap(g,l.replace(' (','\u00a0('),w);
 // where each story goes: the most important first, each into the shorter column, and one that will not fit whole is left off.
-// view: {date, hint, stories:[{mark:'news'|'rumor',source,head,text,lines,weight}]} -> [{story,x,y,head,text,lines}] (head and text wrapped)
+// view: {date, hint, stories:[{mark:'news'|'rumor',source,head,text,lines,weight}]} -> [{story,x,y,head,text,lines,more}] (head and text wrapped;
+// more[i]: line i goes on from the one before, so it has no mark of its own)
 export function newsLayout(g,view){
   const {w,h}=NEWS_PX,wide=(w-NEWS.x*2-NEWS.gap)/2,most=h-NEWS.foot-NEWS.top,used=[0,0],out=[];
   const by=view.stories.map((story,i)=>({story,i})).sort((a,b)=>(a.story.weight??0)-(b.story.weight??0)||a.i-b.i);
   for(const {story} of by){
     g.font=`700 28px ${FONT}`;const head=wrap(g,story.head,wide);
-    g.font=`700 23px ${FONT}`;const text=wrap(g,story.text,wide),lines=story.lines.flatMap(l=>wrap(g,l,wide-18));
+    g.font=`700 23px ${FONT}`;const text=wrap(g,story.text,wide),parts=story.lines.map(l=>forecastLine(g,l,wide-18)),lines=parts.flat(),more=parts.flatMap(p=>p.map((_,i)=>i>0));
     const tall=head.length*NEWS.head+NEWS.mark+text.length*NEWS.text+lines.length*NEWS.line+NEWS.after,c=used[0]<=used[1]?0:1;
     const col=used[c]+tall-NEWS.after<=most?c:used[1-c]+tall-NEWS.after<=most?1-c:-1;
     if(col<0)continue;
-    out.push({story,x:NEWS.x+col*(wide+NEWS.gap),y:NEWS.top+used[col],w:wide,head,text,lines});used[col]+=tall;
+    out.push({story,x:NEWS.x+col*(wide+NEWS.gap),y:NEWS.top+used[col],w:wide,head,text,lines,more});used[col]+=tall;
   }
   return out;
 }
@@ -237,7 +241,7 @@ export function drawNews(g,view){
     // what it is, in words, and who says so
     chalk(g,(rumor?'RUMOR':'NEWS')+', from '+q.story.source,q.x,y-3,19,rumor?HOT:DIM,{max:q.w});y+=NEWS.mark;
     for(const t of q.text){chalk(g,t,q.x,y-2,23,CHALK,{max:q.w});y+=NEWS.text}
-    for(const t of q.lines){chalk(g,t,q.x+18,y,23,DOWN,{max:q.w-18});g.fillStyle=DOWN;g.fillRect(q.x+3,y-3,7,6);y+=NEWS.line}
+    q.lines.forEach((t,i)=>{chalk(g,t,q.x+18,y,23,DOWN,{max:q.w-18});if(!q.more[i]){g.fillStyle=DOWN;g.fillRect(q.x+3,y-3,7,6)}y+=NEWS.line});
     rule(g,q.x,y-8,q.w,0.16);
   }
   if(view.hint)chalk(g,view.hint,w/2,h-34,21,DIM,{align:'center',max:w-60});

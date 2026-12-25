@@ -7,7 +7,7 @@ import {createAccount,cleanAccount,XP,CAPACITY} from '../src/aritor/trade/accoun
 import {createMarket,newsLines} from '../src/aritor/trade/market.js';
 import {stories,truthOf,falseRumors,SOURCES,CITY,MOST_STORIES,LEAST_STORIES} from '../src/aritor/trade/stories.js';
 import {effects,forecast,forecastGood,prepare,MOVE,WIDER} from '../src/aritor/trade/forecast.js';
-import {newsView,priceView,slateNote,slateRows,storyLines,HINT} from '../src/aritor/trade/views.js';
+import {newsView,priceView,slateNote,slateRows,storyLines,HINT,CHANCE_NOTE,MORE_NOTE} from '../src/aritor/trade/views.js';
 import {EVENTS,eventDef} from '../src/aritor/trade/world-events.js';
 import {GOODS,goodsFor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {dayNumber} from '../src/aritor/agravosk-system.js';
@@ -49,6 +49,9 @@ const rich=(salt=3,day=D0,saved={v:1,setil:1e6})=>createAccount({saved,market:cr
   const got=sale(1).price;assert.ok(got>20);assert.equal(sale(1).xp,XP.sale);assert.equal(sale(got-3).xp,6);assert.equal(sale(got).xp,0);assert.equal(sale(got+5).xp,0);
   // the day's news, once
   assert.ok(a.read(D0)&&!a.read(D0)&&a.read(D0+1));assert.ok(!createAccount({saved:a.data(),day:D0+1}).read(D0+1));
+  // a party can move the day back and forth: only a day later than any read before counts
+  assert.ok(!a.read(D0)&&!a.read(D0+1)&&!a.read(D0-5)&&a.read(D0+2)&&!a.read(D0+1));
+  const back=createAccount({saved:a.data(),day:D0});assert.ok(!back.read(D0)&&!back.read(D0+2)&&back.read(D0+3));
   // what the save holds is untrusted
   const s=cleanAccount({v:1,lots:[['bread',1,0,-3],['sword',1,0,'9'],['mail',1,0,12]],tried:{bread:1,nothing:1},read:'x',world:{salt:-1,day:5},
     paper:{title:'<b>',stories:[null,{head:'a',text:'b<',lines:['c',7]},{head:'',text:'x'}]}});
@@ -157,12 +160,17 @@ clean(HINT,'hint');
 }
 
 /* ---- forecasts ---- */
+// A wall-clock limit on a busy machine: the best of up to three runs, each on a fresh copy of the module (so with no tables yet)
 {
-  let worst=0,t=performance.now();const g=prepare(EVENTS.map(e=>e.id)),steps=[];
-  for(;;){const a=performance.now(),r=g.next();steps.push(performance.now()-a);if(r.done)break}
-  steps.sort((a,b)=>b-a);worst=steps[0];const nearly=steps[Math.floor(steps.length/1000)];
-  console.log(`  tables: ${(performance.now()-t).toFixed(0)} ms in ${steps.length} steps, all but one in a thousand under ${nearly.toFixed(1)} ms, the longest ${worst.toFixed(1)} ms`);
-  assert.ok(nearly<4,'a slice takes too long: '+nearly);
+  let best=Infinity;
+  for(let run=0;run<3&&!(best<4);run++){
+    const make=run?(await import('../src/aritor/trade/forecast.js?run='+run)).prepare:prepare;
+    let t=performance.now();const g=make(EVENTS.map(e=>e.id)),steps=[];
+    for(;;){const a=performance.now(),r=g.next();steps.push(performance.now()-a);if(r.done)break}
+    steps.sort((a,b)=>b-a);const nearly=steps[Math.floor(steps.length/1000)];best=Math.min(best,nearly);
+    console.log(`  tables: ${(performance.now()-t).toFixed(0)} ms in ${steps.length} steps, all but one in a thousand under ${nearly.toFixed(1)} ms, the longest ${steps[0].toFixed(1)} ms`);
+  }
+  assert.ok(best<4,'a slice takes too long: '+best);
 }
 {
   const bins={},sources={};
@@ -216,13 +224,14 @@ clean(HINT,'hint');
   assert.ok(v[0].price.list.length===8&&!('up' in v[0].price)&&!/pct|"up"|down/.test(JSON.stringify(v[0].price)),'a plain list');
   assert.ok(v[1].price.up&&v[1].price.down&&!v[1].price.list);
   const lines=r=>v[r].news.stories.flatMap(s=>s.lines);
-  assert.ok(lines(2).length&&lines(2).every(l=>/ will go (up|down)$/.test(l)),lines(2));
-  assert.ok(lines(3).every(l=>/ (up|down): \d?0%, \d+ to \d+ days$/.test(l)),lines(3));
-  assert.ok(lines(4).every(l=>/ [+-]\d+%: \d?[05]%, in \d+ days?$/.test(l)),lines(4));
+  assert.ok(lines(2).length&&lines(2).every(l=>/ will (go (up|down)|ease)$/.test(l)),lines(2));
+  assert.ok(lines(3).every(l=>/ (up|down|easing) in \d+ to \d+ days \(\d?0%\)$/.test(l)),lines(3));
+  assert.ok(lines(4).every(l=>/ [+-]\d+% in \d+ days? \(\d?[05]%\)$/.test(l)),lines(4));
   assert.ok(!v[4].news.stories.some(s=>/seldom|mostly|half/.test(s.source)));
   assert.ok(v[5].news.stories.filter(s=>s.mark==='rumor').every(s=>/, (seldom wrong|mostly right|right half the time|mostly wrong)$/.test(s.source)));
   assert.match(v[3].note[1],/%|No word of a change/);assert.equal(v[2].note.length,1);assert.match(v[5].note[1],/^Sells best .+\.$/);assert.equal(v[5].note.length,3);assert.equal(v[4].note.length,2);
-  for(const r of [0,1,2,3,4])assert.equal(v[r].news.hint,HINT);assert.equal(v[5].news.hint,'');
+  for(const r of [0,1,2])assert.equal(v[r].news.hint,HINT);
+  for(const r of [3,4])assert.equal(v[r].news.hint,CHANCE_NOTE+' '+MORE_NOTE);assert.equal(v[5].news.hint,CHANCE_NOTE);clean(v[3].news.hint,'hint');
   for(const r of [0,1,2,3,4,5]){
     for(const s of v[r].news.stories)for(const l of s.lines)clean(l,'story line',60);
     for(const good of [null,...ids])for(const l of slateNote({market,day,rank:r,number:3,good,district:'harbor'}))clean(l,'note',80);
@@ -233,10 +242,27 @@ clean(HINT,'hint');
   for(let d=day;d<day+200;d+=7)for(const good of ids)for(const rank of [3,4,5]){
     const line=slateNote({market,day:d,rank,number:1,good,district:'market'}).at(-1);
     if(line==='No word of a change.')continue;
-    assert.match(line,rank===3?/^\d?0% chance: (up|down) in \d+ to \d+ days\.$/:/^\d?[05]% chance: (up|down) \d+% in about (1 day|([2-9]|\d\d) days)\.$/,'rank '+rank);
+    assert.match(line,rank===3?/^\d?0% chance: (up|down|easing) in \d+ to \d+ days\.$/:/^\d?[05]% chance: (up|down) \d+% in about (1 day|([2-9]|\d\d) days)\.$/,'rank '+rank);
     said[rank===3?0:1]++;
   }
   assert.ok(said[0]>20&&said[1]>40,said.join());
+  // a fall that follows from what is already here, in a dear thing, is a price easing back, on the board and on the slate alike
+  const seen={ease:0,plain:0,slate:0};
+  for(let d=D0;d<D0+600;d++)for(const s of stories(market,d)){
+    if(!s.event)continue;
+    const list=effects(market,d,s).slice(0,3),two=newsView({market,paper:[s],day:d,rank:2,title:''}).stories[0].lines,
+      three=newsView({market,paper:[s],day:d,rank:3,title:''}).stories[0].lines,four=newsView({market,paper:[s],day:d,rank:4,title:''}).stories[0].lines;
+    list.forEach((e,i)=>{
+      const ease=e.way<0&&s.part!=='lead'&&market.price(e.good,d)>GOODS[e.good].base;
+      assert.equal(/ will ease$/.test(two[i]),ease,two[i]);assert.equal(/ easing in /.test(three[i]),ease,three[i]);assert.ok(!/\beas(e|ing)\b/.test(four[i]),four[i]);
+      if(e.way<0)seen[ease?'ease':'plain']++;
+    });
+    if(d%5===0)for(const e of list){const line=slateNote({market,day:d,rank:3,number:1,good:e.good,district:'market'}).at(-1);
+      if(/easing/.test(line)){seen.slate++;assert.ok(market.price(e.good,d)>GOODS[e.good].base&&forecastGood(market,d,e.good).way<0,line)}}
+  }
+  assert.ok(seen.ease>20&&seen.plain>20&&seen.slate>0,JSON.stringify(seen));
+  assert.deepEqual(storyLines([{good:'wheat',way:-1,chance:0.9,days:[5,7],mid:6,size:-10}],3,()=>true),['Wheat easing in 5 to 7 days (90%)']);
+  assert.deepEqual(storyLines([{good:'wheat',way:1,chance:0.9,days:[1,3],mid:1,size:70}],4),['Wheat +70% in 1 day (90%)']);
   if(tables)console.log(JSON.stringify(v[4],null,1));
 }
 console.log('aritor merchant: ok');

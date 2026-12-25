@@ -127,7 +127,7 @@ export function stories(market,day){
   }
   for(const s of market.shipments(day).filter(s=>s.pct<60&&s.cause).sort((a,b)=>a.pct-b.pct).slice(0,2)){
     const r=REGIONS[s.id];
-    priced.push(plain(`${salt}:short:${s.id}`,'Little from '+r.name,pick(SHORT_LINES,hashStr(`${salt}|${s.id}`),day)(r.load,r.from),4));
+    priced.push(plain(`${salt}:short:${s.id}`,'Little from '+r.from,pick(SHORT_LINES,hashStr(`${salt}|${s.id}`),day)(r.load,r.from),4));
   }
   // most important first; true and false rumors are sorted alike
   priced.sort((a,b)=>a.weight-b.weight||H(a.key)-H(b.key));

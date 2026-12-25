@@ -181,8 +181,8 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
   }
   // the player's own market: set down once, the day kept up by setDay
   function setWorld(salt,d){if(!a.world)a.world={salt,day:high=Math.max(d,high??d),first:d}}
-  // the first reading of a market day's news
-  function read(d){if(a.read===d)return false;a.read=d;return true}
+  // the first reading of a market day's news. Only a day later than any read before counts: a party can move a player back and forth
+  function read(d){if(!(d>a.read))return false;a.read=d;return true}
   const keepPaper=p=>{const q=cleanPaper(p),changed=JSON.stringify(q)!==JSON.stringify(a.paper);if(q&&changed)a.paper=q;return !!q&&changed};
   return {
     setWorld,read,keepPaper,get world(){return a.world&&{...a.world}},

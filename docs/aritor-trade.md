@@ -165,7 +165,7 @@ Skill XP by skill, a rank from it on the desert market's curve (`rankXp` in `src
 | --- | --- |
 | Selling for more than was paid | 2 a setil of profit, at most 25 a sale |
 | A good bought for the first time ever | 4 |
-| The first reading of a market day's news | 5 |
+| The first reading of a market day's news, for a day later than any read before (a party can turn the day back; the journal still notes what was read) | 5 |
 
 Each lot keeps what was paid (`[id,n,age,paid]`; older lots earn nothing). Profit is measured against the dearest of that good still carried,
 so buying a run and selling it back teaches nothing: the pack gives up the oldest (cheapest) first. A rise is told once. A sensible trader in
@@ -177,12 +177,18 @@ the test reaches rank 1 after 2 good sales, 2 after about 10, 3 after about 35, 
 | --- | --- | --- | --- |
 | 0 Newcomer | name, buy, sell, have | the stories | 8 plain prices |
 | 1 Peddler | arrows | | rising and falling, and the sure news |
-| 2 Trader | dear, cheap or usual | what each story will move, and which way | |
-| 3 Merchant | for the good looked at: "70% chance: up in 3 to 6 days." | the same | |
-| 4 Master merchant | "75% chance: up 40% in about 5 days." | the same | |
+| 2 Trader | dear, cheap or usual | "Wheat will go up" | |
+| 3 Merchant | for the good looked at: "70% chance: up in 3 to 6 days." | "Wheat up in 3 to 6 days (70%)" | |
+| 4 Master merchant | "75% chance: up 40% in about 5 days." | "Wheat +40% in 5 days (75%)" | |
 | 5 Guild master | where that good sells best today | how far to trust each source | |
 
-Below rank 5 the news board ends with "A practiced merchant would see more here." A view that may not show a thing does not hold it.
+The news board ends with "A practiced merchant would see more here." below rank 3; from rank 3 with "In brackets: how likely it is.", and
+"A master would see more." after it below rank 5. The journal says the first of the two once, over a paper that has chances. A view that may
+not show a thing does not hold it.
+
+A fall that comes of an event already going on or ending, in a good now above its usual price, is worded as the price easing back ("Leather
+jerkin will ease", "Leather jerkin easing in 5 to 7 days (90%)", on a rank 3 slate "90% chance: easing in 5 to 7 days."), so that it does not
+seem to argue with the story. With a figure ("-10%") no such word is needed.
 
 ## News and rumors (`stories.js`)
 

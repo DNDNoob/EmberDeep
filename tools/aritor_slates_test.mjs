@@ -335,6 +335,9 @@ console.log('  city day ok');
   const mesh=V.T.slates.newsMesh();assert.ok(mesh?.visible&&mesh!==V.T.slates.boardMesh(),'one mesh for every square\'s');
   // a new day is a new paper, and read again
   V.ctx={day:D0+1,hour:HOURS.sunset};V.settle(at(4));assert.equal(V.data().paper.title,'Market day 2');assert.equal(xp(),2*XP.paper);
+  // turned back to an earlier day and on again, as a party can: the board is still noted down, and teaches nothing twice
+  V.ctx={day:D0,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));assert.equal(V.data().paper.title,'Market day 1');assert.equal(xp(),2*XP.paper);
+  V.ctx={day:D0+1,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));assert.equal(V.data().paper.title,'Market day 2');assert.equal(xp(),2*XP.paper);
   // a practiced reader's paper holds what their rank shows, once the tables are worked out
   const skills=createSkills({head:{merchant:3}});
   const R=visit({skills});R.settle(at(4));for(let i=0;i<8000&&!R.data().paper.stories.some(s=>s.lines.length);i++)R.step(at(4));

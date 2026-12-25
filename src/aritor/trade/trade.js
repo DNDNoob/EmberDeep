@@ -112,16 +112,16 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,base=null,s
     account.see(spot.trade,spot.district,title);persist();fresh=true;
     gain(xp);
   }
-  // the news is read: the day's lesson, the places it speaks of for the journal, and the paper as it stands to this reader
+  // the news is read: the day's lesson (a later day only), the paper as it stands to this reader and the places it speaks of, for the
+  // journal (an earlier day's too, where a party has turned the day back)
   function read(){
-    let changed=false;
-    if(account.read(day)){
-      gain(XP.paper);
-      const named=new Set();for(const s of paper){if(s.event)for(const r in eventDef(s.event).regions)named.add(r);
-        for(const r in REGIONS)if(s.key.endsWith(':short:'+r))named.add(r)}
-      account.seeRegions(market.shipments(day).filter(s=>named.has(s.id)),title);changed=true;
-    }
-    if(account.keepPaper({title,stories:newsView({market,paper,day,rank:rank(),title,ready:known}).stories})||changed)persist();
+    const taught=account.read(day);
+    if(taught)gain(XP.paper);
+    const changed=account.keepPaper({title,stories:newsView({market,paper,day,rank:rank(),title,ready:known}).stories});
+    if(!taught&&!changed)return;
+    const named=new Set();for(const s of paper){if(s.event)for(const r in eventDef(s.event).regions)named.add(r);
+      for(const r in REGIONS)if(s.key.endsWith(':short:'+r))named.add(r)}
+    account.seeRegions(market.shipments(day).filter(s=>named.has(s.id)),title);persist();
   }
 
   function update(dt,me,ctx={}){

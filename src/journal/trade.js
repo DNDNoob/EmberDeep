@@ -15,6 +15,8 @@ export default {
     if(m.next)out.push(para('Next you will see '+m.next.sees+'.'));
     if(paper){
       out.push(head('The last news you read'),para(paper.title,'j-keep'));
+      // the chances in brackets, explained once (only a paper read at merchant rank 3 or above has any)
+      if(paper.stories.some(s=>s.lines.some(l=>/\(\d+%\)$/.test(l))))out.push('<p class="j-keep"><small>In brackets: how likely it is.</small></p>');
       for(const s of paper.stories)out.push('<div class="j-entry">'+sub(s.head)+'<p>'+esc(s.text)+'</p>'+s.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+
         '<small>'+esc((s.mark==='rumor'?'Rumor':'News')+', from '+s.source)+'</small></div>');
     }
