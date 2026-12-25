@@ -78,14 +78,30 @@ export function statue({seed=1,lod=0}={}){
   const k=new Kit();if(lod>=2){k.mat(MARBLE,{color:COL.white});k.cyl(0,0,0,0.8,0.3,4.5,4,{caps:false});return k.build()}
   marble(k,COL.warm);k.cyl(0,0,0,1.25,1.2,0.3,lod?8:20);statueAt(k,0,0.3,0,0,1.35,lod,{gilt:seed%3===0});return k.build();
 }
+// a lily leaf on still water, and its white flower
+export function lilyPad(k,x,y,z,r,seg=7){k.mat(PAINT,{color:[0.04,0.13,0.04]});k.disc(x,y,z,r,seg)}
+export function lilyFlower(k,x,y,z,seg=6){k.mat(PAINT,{color:PETALS[0]});k.lathe([[0.02,0],[0.16,0.1],[0.09,0.13],[0,0.11]],seg,{x,y,z})}
+// two or three pads and their flowers, on their own
+export function waterLily({seed=1}={}){
+  const k=new Kit(),r=rng(seed*13+4);
+  for(const [x,z,s,f] of [[0,0,0.36,1],[-0.55,-0.12,0.27,0],[0.5,-0.3,0.31,1],[0.34,0.42,0.22,0],[-0.3,0.46,0.18,0]]){lilyPad(k,x,0.004+r()*0.004,z,s,22);if(f)lilyFlower(k,x+(r()-0.5)*0.08,0.01,z+(r()-0.5)*0.08,11)}
+  return k.build();
+}
 export function pool({seed=1,lod=0,w=12,d=20}={}){
   const k=new Kit();
   if(lod>=2){k.mat(MARBLE,{color:COL.warm});k.box(-w/2,0,-d/2,w/2,0.3,d/2,{faces:'nswe'});k.mat(WATER,{color:[0.02,0.12,0.14]});k.quad([-w/2,0.3,d/2],[w/2,0.3,d/2],[w/2,0.3,-d/2],[-w/2,0.3,-d/2]);return k.build()}
   poolAt(k,-w/2,-d/2,w/2,d/2,0,lod);
   marble(k,COL.shade);k.box(-w/2,-4,-d/2,w/2,0,d/2,{faces:'nswe'});
   // lily leaves and their flowers toward the ends
-  if(!lod){const r=rng(seed);for(let i=0;i<26;i++){const x=(r()-0.5)*(w-2.4),z=(r()<0.5?-1:1)*(d/2-1.2-r()*r()*d*0.25);k.mat(PAINT,{color:[0.04,0.13,0.04]});k.disc(x,0.315+r()*0.004,z,0.18+r()*0.22,7);
-    if(i%5===0){k.mat(PAINT,{color:PETALS[0]});k.lathe([[0.02,0],[0.16,0.1],[0.09,0.13],[0,0.11]],6,{x,y:0.32,z})}}}
+  if(!lod){const r=rng(seed);for(let i=0;i<26;i++){const x=(r()-0.5)*(w-2.4),z=(r()<0.5?-1:1)*(d/2-1.2-r()*r()*d*0.25);lilyPad(k,x,0.315+r()*0.004,z,0.18+r()*0.22);
+    if(i%5===0)lilyFlower(k,x,0.32,z)}}
+  return k.build();
+}
+// a short run of the stone under a vine, or the corner of an old plastered house (corner: the side wall too), for a plant on its own
+export function vineWall({corner=false,w=corner?2:3.6,h=3.3}={}){
+  const k=new Kit();
+  if(corner){k.mat(STONE,{color:[0.66,0.56,0.4],seed:0.3});k.box(-w/2,0,0,w/2,h,w*0.8)}
+  else{k.mat(STONE,{color:[0.46,0.39,0.28],seed:0.6});k.box(-w/2,0,0,w/2,h,0.44);k.mat(MARBLE,{color:[0.62,0.57,0.48]});k.box(-w/2-0.06,h,-0.08,w/2+0.06,h+0.12,0.52,{bevel:0.03})}
   return k.build();
 }
 // hole: the small round hole low in the wall where a padayipm hides

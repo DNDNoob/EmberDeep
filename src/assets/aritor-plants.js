@@ -260,6 +260,15 @@ const leafMat=(petal=[1,1,1])=>new THREE.ShaderMaterial({glslVersion:THREE.GLSL3
 const full=make=>{dense=1.45;const g=make();dense=1;return g};
 // any geometry in the trees' shader format, on its own
 export const shaderModel=g=>new THREE.Group().add(new THREE.Mesh(g,leafMat()));
+// a panel of tomalt vine off its wall, and a little clump of one kind of bed flower (color: index into BLOOMS)
+export const vinePanel=({variant=0,lod=0}={})=>shaderModel(full(()=>vineGeometry(variant,lod?1:0)));
+export function flowerClump({spike=false,colors=[0],seed=1}={}){
+  const G=new THREE.Group(),r=mulberry32(seed*97+3),geo=full(()=>flowerGeometry(spike,0)),o=new THREE.Object3D(),n=spike?5:7;
+  for(const [c,color] of colors.entries()){const m=new THREE.InstancedMesh(geo,leafMat(BLOOMS[color]),n);
+    for(let i=0;i<n;i++){const a=i*2.39996+c*1.7,q=0.34*Math.sqrt((i+c/colors.length)/n);o.position.set(Math.cos(a)*q,0,Math.sin(a)*q);o.rotation.y=r()*TAU;o.scale.setScalar(0.75+r()*0.45);o.updateMatrix();m.setMatrixAt(i,o.matrix)}
+    G.add(m)}
+  return G;
+}
 // kind 'froughter', or one of the plan's tree kinds
 export function plantModel(kind,{seed=1,lod=0}={}){
   const g=full(()=>kind==='froughter'?froughterGeometry(seed%2,lod?1:0):treeGeometry(kind,kind==='broad'?seed%2:0,lod?1:0));

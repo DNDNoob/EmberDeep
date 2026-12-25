@@ -4,7 +4,7 @@ import {doorDesign} from './ornament.js';
 
 export default {
   id:'discoveries',name:'Discoveries',order:50,
-  visible:()=>true,
+  visible:({scope,discoveries:d})=>scope.maze||d.doors.length+d.achievements.length+d.trophies.length+d.floors.length+d.seen.length>0,
   blocks({discoveries:d}){
     const out=[];
     if(d.doors.length)out.push(head('Strange doors'),...d.doors.map(x=>'<article class="j-entry j-found"><canvas class="j-door" data-door="'+doorDesign(x.look)+'" width="1" height="1" aria-hidden="true"></canvas><h4 class="j-sub">'+esc(x.name)+(x.mastered?' <span class="j-seal">Mastered</span>':'')+'</h4>'+

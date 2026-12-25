@@ -223,7 +223,7 @@ export function createTrees({P,materials,quality='high'}){
     for(const [batches,key] of [[nearB,'near'],[midB,'mid'],[small,'under']])for(const B of batches){B.end();stats[key]+=B.n;stats.tris+=B.n*B.tris}
   };
   return {
-    group,shadowGroup,update,stats,green,materials:[mat,farMat],
+    group,shadowGroup,update,stats,green,materials:[mat,farMat],records:T,get under(){return under},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){green.dispose();K.dispose();group.removeFromParent();shadowGroup.removeFromParent()},
   };

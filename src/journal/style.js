@@ -139,6 +139,14 @@ export const CSS=`
 .j-sketch canvas{display:block;width:100%;height:100%;mix-blend-mode:multiply}
 .j-sketch.j-none{display:none}
 .j-bust{float:right;width:176px;height:220px;margin:0 0 2px 6px;shape-outside:polygon(14% 0,100% 0,100% 88%,22% 88%,6% 60%)}
+.j-invite{margin:22px 6px!important;font-family:var(--hand);font-size:21px;line-height:1.6;text-align:center;color:var(--soft)}
+.j-specimen{display:flex;align-items:center;gap:12px;margin:0 0 6px;padding:8px 0 4px}
+.j-specimen.j-flip{flex-direction:row-reverse}
+.j-plant{flex:0 0 min(54%,232px);aspect-ratio:4/5}
+.j-specimen figcaption{flex:1;min-width:0;text-align:center}
+.j-name{margin:0 0 6px;padding-bottom:8px;font-family:var(--hand);font-size:23px;font-weight:400;line-height:1.2;color:var(--red);background:var(--rule2) center bottom/90% 10px no-repeat;overflow-wrap:anywhere}
+.j-specimen figcaption p{margin:0 0 5px;font-size:14px;line-height:1.45}
+.j-specimen figcaption small{display:block;font-style:italic;font-size:12.5px;line-height:1.35;color:var(--soft)}
 .j-specimens{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
 .j-specimens figure{margin:0;text-align:center}
 .j-spec{width:min(150px,100%);aspect-ratio:4/5;margin:0 auto}
@@ -221,6 +229,10 @@ body.touch .j-hint{display:none}
 .journal.short .j-tail{width:min(180px,60%);margin-bottom:0}
 .journal.narrow .j-chapter{--cap:66px;font-size:37px}
 .journal.short .j-spec{width:min(100px,100%)}
+.journal.short .j-plant{flex-basis:min(46%,150px)}
+.journal.short .j-name{font-size:19px}
+.journal.narrow .j-plant{flex-basis:52%}
+.journal.narrow .j-name{font-size:21px}
 .journal.short .j-running{height:17px;font-size:14px}
 .journal.short .j-foot{height:20px}
 .journal.short .j-tabs{gap:4px;width:128px}

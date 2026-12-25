@@ -5,6 +5,7 @@ import {sheet,ellipse,rect,spline,mix,ragged,INK,rgba} from './ink.js';
 
 const poly=(x,y,r,n,from=0)=>Array.from({length:n},(_,i)=>[x+Math.cos(from+i/n*6.283)*r,y+Math.sin(from+i/n*6.283)*r]);
 const url=A=>A.canvas.toDataURL('image/png');
+const circle5=(x,y,r)=>poly(x,y,r,10);
 function leaf(A,x,y,ang,len,color,a=0.6){
   const at=(u,v)=>[x+Math.cos(ang)*u-Math.sin(ang)*v,y+Math.sin(ang)*u+Math.cos(ang)*v];
   const p=spline([at(0,0),at(len*0.4,-len*0.3),at(len,-len*0.04),at(len*0.45,len*0.3),at(0,0)],2.5);
@@ -33,7 +34,7 @@ export function initial(letter,seed,px=128,font="'Iowan Old Style','Palatino Lin
 
 /* ---------- the margin: something that grows or winds down the page, never the same stretch twice ---------- */
 export function margin(chapter,w,h,px){
-  const A=sheet(w,h,px,{you:3,quests:5,people:8,reputation:13,trade:17,discoveries:21,notes:34}[chapter]||1),mid=w/2;
+  const A=sheet(w,h,px,{you:3,quests:5,people:8,nature:15,reputation:13,trade:17,discoveries:21,notes:34}[chapter]||1),mid=w/2;
   const trunk=(amp,step=46,from=8,to=h-8)=>{const pts=[];for(let y=from;y<=to;y+=step*A.rnd(0.7,1.3))pts.push([mid+A.rnd(-amp,amp),y]);pts.push([mid+A.rnd(-amp,amp)*0.5,to]);return spline(pts,3)};
   // density thins toward the foot, so it trails off like something still growing
   const along=(p,every,fn)=>{let next=A.rnd(2,8);for(let i=1;i<p.length-1;i++){next-=3;if(next>0)continue;next=every*A.rnd(0.5,1.6)*(1+i/p.length);fn(p[i],Math.atan2(p[i+1][1]-p[i-1][1],p[i+1][0]-p[i-1][0]),i/p.length)}};
@@ -46,6 +47,15 @@ export function margin(chapter,w,h,px){
       if(chapter==='people'&&A.r()<0.22){const e=[x+side*A.rnd(5,9),y+A.rnd(8,14)];A.line([[x,y],[x+side*6,y+2],e],{w:0.8});A.wash(ellipse(e[0],e[1]+5,4,6).slice(0,-1),'gold',{a:0.75,loose:0.05,bloom:0});A.line(ellipse(e[0],e[1]+5,4,6),{w:1});A.line([[e[0],e[1]+11],[e[0],e[1]+15]],{w:1})}
       else leaf(A,x,y,a+side*A.rnd(0.8,1.4),l,A.r()<0.2?'sienna':'moss');
       if(A.r()<0.2)curl(x+side*9,y+4,side,A.rnd(4,7));});
+  }else if(chapter==='nature'){
+    // a flowering stem: leaves, small five-petaled flowers and seed cases
+    const p=trunk(w*0.18,52);A.line(p,{w:1.6,taper:0.1});
+    along(p,21,([x,y],a,t)=>{side=-side;const pick=A.r(),ex=x+side*A.rnd(7,10),ey=y+A.rnd(-3,6);
+      if(pick<0.24){A.line([[x,y],[ex,ey]],{w:0.9});const r=A.rnd(3.6,5),c=A.r()<0.5?'violet':'indigo';
+        for(let i=0;i<5;i++){const q=i*1.2566+a,o=circle5(ex+Math.cos(q)*r,ey+Math.sin(q)*r,r*0.66);A.wash(o,c,{a:0.6,loose:0.03,bloom:0});A.line([...o,o[0]],{w:0.8,a:0.8})}
+        A.fill(poly(ex,ey,1.7,6),INK,0.85)}
+      else if(pick<0.36){A.line([[x,y],[x+side*7,y+3],[ex,ey+8]],{w:0.9});const o=ellipse(ex,ey+12,2.6,4.4);A.wash(o.slice(0,-1),'sienna',{a:0.8,loose:0.03,bloom:0});A.line(o,{w:1})}
+      else leaf(A,x,y,a+side*A.rnd(0.7,1.3),A.rnd(9,15)*(1-t*0.4),'moss');});
   }else if(chapter==='quests'){
     // a rope, knotted here and there
     const p=trunk(w*0.16,70);
@@ -105,7 +115,7 @@ export function tailpiece(seed){
 
 /* ---------- a pencil study for the page facing an empty chapter: a thing that belongs to the chapter, in a ruled roundel ---------- */
 export function study(chapter){
-  const A=sheet(360,400,720,{you:41,quests:43,people:47,reputation:53,trade:57,discoveries:59,notes:61}[chapter]||41),G='92,76,60',cx=180,cy=200;
+  const A=sheet(360,400,720,{you:41,quests:43,people:47,nature:49,reputation:53,trade:57,discoveries:59,notes:61}[chapter]||41),G='92,76,60',cx=180,cy=200;
   const l=(pts,o={})=>A.line(pts,{w:1.7,a:0.8,color:G,taper:0.3,jitter:0.7,echo:false,...o});
   const ring=(x,y,rx,ry=rx,o={})=>l(ellipse(x,y,rx,ry,{n:48,from:A.rnd(-3,0),to:Math.PI*2+A.rnd(-0.1,0.3)}),o);
   const hatch=(p,o={})=>A.hatch(p,{color:G,gap:5,len:22,w:0.9,a:0.42,...o});
@@ -152,6 +162,17 @@ export function study(chapter){
     hatch([[70,287],[292,286],[288,295],[74,295]],{angle:-0.7,len:12,gap:6});
     l(spline([[181,252],[160,240],[166,214],[181,206],[196,214],[202,240],[181,252]],3),{w:1.8});box(171,252,20,12);ring(181,266,24,6,{w:1.4});
     l(spline([[181,204],[190,188],[181,170],[174,190],[181,204]],3),{w:1.6});A.cloud(181,190,46,52,'gold',0.34);
+  }else if(chapter==='nature'){
+    // a lens held over a leaf, and a flower laid beside it
+    const leafline=spline([[104,262],[116,190],[166,126],[252,92],[236,176],[186,238],[104,262]],5);l(leafline,{w:2.2});
+    l(spline([[86,292],[118,250],[170,180],[252,92]],4),{w:2});
+    for(const [a,b] of [[[132,232],[122,190]],[[160,196],[150,152]],[[188,162],[190,126]],[[134,230],[178,226]],[[162,194],[214,186]],[[190,160],[236,140]]])l(spline([a,[(a[0]+b[0])/2+3,(a[1]+b[1])/2-4],b],3),{w:1,a:0.6});
+    hatch([...spline([[252,92],[236,176],[186,238],[104,262],[170,200],[252,92]],4)],{angle:0.5,len:18,dens:(x,y)=>(x-150)/100});
+    ring(204,206,54,54,{w:3});ring(204,206,46,46,{w:1.2});l([[243,245],[288,290]],{w:2});l([[234,254],[278,300]],{w:2});l(spline([[278,300],[292,304],[288,290]],2),{w:2});
+    l(ellipse(204,206,36,36,{from:3.4,to:4.7,n:12}),{w:3,a:0.45});
+    for(let i=0;i<5;i++){const t=i*1.2566-0.6;ring(104+Math.cos(t)*15,112+Math.sin(t)*15,11,11,{w:1.3})}ring(104,112,6,6,{w:2});
+    l(spline([[106,128],[118,160],[112,196]],3),{w:1.6});
+    A.cloud(204,206,52,52,'gold',0.24);ground(316,76);
   }else if(chapter==='reputation'){
     // a pair of scales
     ring(cx,88,9,9,{w:2});l([[cx-3,97],[cx-4,286]],{w:2});l([[cx+3,97],[cx+4,286]],{w:2});
@@ -321,6 +342,7 @@ export function stitched(id,px=44){
   if(id==='you'){s(ellipse(20,13,6,7),{w:2.6});s(spline([[8,34],[11,25],[20,22],[29,25],[32,34]],2))}
   else if(id==='quests'){s([[10,9],[30,31]],{w:4,smooth:false});s([[30,9],[10,31]],{w:4,smooth:false})}
   else if(id==='people'){for(const [x,y,r] of [[14,14,5],[28,17,4]]){s(ellipse(x,y,r,r),{w:2.4});s(spline([[x-r*1.8,y+r*3.2],[x,y+r*1.5],[x+r*1.8,y+r*3.2]],2))}}
+  else if(id==='nature'){s(spline([[9,31],[10,17],[19,9],[32,7],[31,20],[23,29],[9,31]],2),{w:2.4});s(spline([[6,35],[17,24],[28,11]],2),{w:2});s([[17,24],[16,16]],{w:1.4});s([[21,19],[29,19]],{w:1.4})}
   else if(id==='reputation'){s(spline([[8,9],[20,6],[32,9],[30,23],[20,34],[10,23],[8,9]],2));s([[20,12],[20,27]],{w:2})}
   else if(id==='trade'){s([[20,8],[20,32]],{w:2.6,smooth:false});s([[8,13],[32,13]],{smooth:false});s([[13,34],[27,34]],{smooth:false});for(const x of [9,31]){s([[x,13],[x-5,24],[x+5,24],[x,13]],{w:1.6,smooth:false});s(spline([[x-5,24],[x,28],[x+5,24]],2),{w:2.4})}}
   else if(id==='discoveries'){s(spline([[11,34],[11,17],[14,9],[20,6],[26,9],[29,17],[29,34]],2));s([[7,34],[33,34]]);s([[23,22],[25,22]],{w:4})}
@@ -330,7 +352,8 @@ export function stitched(id,px=44){
 }
 
 /* ---------- the closed book: deep leather, a gilt border and a door within a compass ---------- */
-export function coverArt(w,h,px,name,leather,hand,serif){
+// ari: the book is all of the player's travels there (scope.js), and they have been: a domed city over water, and the title below
+export function coverArt(w,h,px,name,leather,hand,serif,ari=false){
   const c=document.createElement('canvas'),k=px/w;c.width=Math.round(w*k);c.height=Math.round(h*k);
   const g=c.getContext('2d');g.scale(k,k);g.lineCap='round';g.lineJoin='round';
   const fill=()=>{g.fillStyle=leather?g.createPattern(leather,'repeat'):'#3b2015';g.fillRect(0,0,w,h)};fill();
@@ -363,14 +386,25 @@ export function coverArt(w,h,px,name,leather,hand,serif){
   }
   const dw=R*0.62,top=cy-R*0.66,foot=cy+R*0.6;
   const arch=(half,t)=>()=>{g.moveTo(cx-half,foot);g.lineTo(cx-half,t+half);g.arc(cx,t+half,half,Math.PI,0);g.lineTo(cx+half,foot)};
-  tool(arch(dw*0.62,top),3);tool(arch(dw*0.48,top+dw*0.14),1.2);
-  tool(()=>{g.moveTo(cx-dw*0.9,foot);g.lineTo(cx+dw*0.9,foot)},2.6);
-  for(const [y,hh] of [[top+dw*0.62,R*0.34],[top+dw*0.62+R*0.45,R*0.38]])tool(()=>g.rect(cx-dw*0.3,y,dw*0.6,hh),1.4);
-  g.fillStyle=gilt;g.beginPath();g.arc(cx+dw*0.22,top+dw*0.62+R*0.39,R*0.035,0,7);g.fill();
+  if(ari){
+    // the city on its lake: a great dome, towers either side, the wall at the water and three lines of waves
+    const at=(x,y)=>[cx+x*R,cy+y*R],line=(...p)=>tool(()=>{g.moveTo(...at(...p[0]));for(const q of p.slice(1))g.lineTo(...at(...q))},1.8);
+    tool(()=>g.arc(...at(0,-0.12),R*0.27,Math.PI,0),2.6);line([-0.3,-0.12],[0.3,-0.12]);line([0,-0.39],[0,-0.56]);
+    line([-0.22,-0.12],[-0.22,0.18]);line([0.22,-0.12],[0.22,0.18]);
+    for(const s of [-1,1]){line([s*0.38,0.18],[s*0.38,-0.28],[s*0.45,-0.42],[s*0.52,-0.28],[s*0.52,0.18]);line([s*0.62,0.18],[s*0.62,-0.04],[s*0.72,-0.04],[s*0.72,0.18])}
+    line([-0.78,0.18],[0.78,0.18]);line([-0.08,0.18],[-0.08,0.06],[0,-0.01],[0.08,0.06],[0.08,0.18]);
+    for(const [y,half] of [[0.32,0.66],[0.45,0.5],[0.58,0.3]])tool(()=>{for(let i=0;i<=40;i++){const x=-half+i/40*half*2,p=at(x,y+Math.sin(x*R*0.2)*0.025);i?g.lineTo(...p):g.moveTo(...p)}},1.5);
+  }else{
+    tool(arch(dw*0.62,top),3);tool(arch(dw*0.48,top+dw*0.14),1.2);
+    tool(()=>{g.moveTo(cx-dw*0.9,foot);g.lineTo(cx+dw*0.9,foot)},2.6);
+    for(const [y,hh] of [[top+dw*0.62,R*0.34],[top+dw*0.62+R*0.45,R*0.38]])tool(()=>g.rect(cx-dw*0.3,y,dw*0.6,hh),1.4);
+    g.fillStyle=gilt;g.beginPath();g.arc(cx+dw*0.22,top+dw*0.62+R*0.39,R*0.035,0,7);g.fill();
+  }
   // the name, in small gilt letters
   g.textAlign='center';g.textBaseline='middle';
   const lettered=(text,y,size,font)=>{g.font=size+'px '+font;while(g.measureText(text).width>w*0.78&&size>9)g.font=(--size)+'px '+font;
     for(const [dx,dy,s] of [[-1,-1,'rgba(0,0,0,0.8)'],[1,1,'rgba(255,200,150,0.25)'],[0,0,gilt]]){g.fillStyle=s;g.fillText(text,cx+dx,y+dy)}};
   lettered(name,cy+R*1.44+u*0.07,Math.round(u*0.046),serif);
+  if(ari)lettered('Travels in Ari',cy+R*1.44+u*0.15,Math.round(u*0.06),hand);
   return c;
 }

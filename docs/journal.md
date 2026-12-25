@@ -13,6 +13,25 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 
 `game.js` only wires it: when it may open, holding the world as the pause panel does (solo stops, a shared game goes on), and closing it when what it was opened over is gone.
 
+## What is shown
+
+`scope.js` is the one switch. `SHOWN=SCOPES.ari` makes the journal all about Ari, the world whose city is Aritor; `SHOWN=SCOPES.all` brings back the rest. With `ari`, `journalData` reads nothing of the maze or the desert market (run, level, gems, crawler sheet, market quests, people, web and reputation, strange doors, floors, trophies, maze creatures), shows only achievements that belong to the city's room, and keeps reputation and maps to the listed places. Nothing saved is deleted or changed. Quests and Discoveries have no bookmark until they have something of Ari's. Before a first visit there are only You and Notes, and nothing names the city.
+
+A new section that isn't Ari's goes behind `data.scope` (`maze`, `market`, `places`) in the same way, and `tools/journal_test.mjs` checks both settings.
+
+The You page leaves room for the player's Ari identity: put it in `data.you.ari` and draw it where `you.js` says.
+
+## Nature
+
+The plants and animals of the city, each sketched the first time the player finds it. No count of what is left is ever shown.
+
+- `nature-species.js`: the list (`id` is saved, never rename one), each with its note, the catalog model that is sketched and how it is posed (`view`). Notes say only what can be seen or is stated in the repo.
+- `src/aritor/nature.js`: finding. A thing within its `REACH`, roughly on screen and not behind a building, held for about a second, is found. It reads what the city really places, so anything removed is simply not found. Never the dragon, curios, events or people.
+- `nature-data.js`: the save `aritorNature`, `{v:1,seen:{id:{where,at}}}`; the first sighting is kept. `where` comes from the map's `locate`, so secret places are never named.
+- `botany.js`: lets the studio draw the leaf cards cut out. `sketch.js` paints plants and animals with their own colors and a light pen.
+
+A new species: add its catalog model to `src/assets/`, a row to `nature-species.js`, a reach in `REACH` and a line in `scan` or `filing` in `src/aritor/nature.js`.
+
 ## Trade
 
 Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods or a seen price.

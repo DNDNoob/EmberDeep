@@ -36,6 +36,7 @@ import {RESEARCH_UNLOCKS,RESEARCH_MOBS,ROOM_RESEARCH,hallArchiveId,newResearchAr
 import {createPhone} from './phone.js';
 import {UPG,levelFrom} from './upgrades.js';
 import {createJournal,JOURNAL_TABS} from './journal/index.js';
+import {speciesById} from './journal/nature-species.js';
 import {createSketcher} from './journal/studio.js';
 import {ASSETS} from './assets/index.js';
 import {loadBody} from './assets/shared-person.js';
@@ -8522,6 +8523,12 @@ async function journalModel(spec){
     life.pose(1,0);
     // only what was built for this sketch is given back; a material other scenes share keeps its program
     return {object:life.group,frame:'full',dispose(){life.group.traverse(o=>{o.geometry?.dispose();if(fresh)o.material?.dispose()})}};
+  }
+  if(spec.kind==='nature'){
+    const s=speciesById(spec.id);if(!s)return null;
+    const object=ASSETS[s.asset].build({...s.opts});object.userData.pose?.(1,{});
+    // the plants' leaf materials and the sheet they are cut from are shared: only this sketch's geometry is given back
+    return {object,frame:'full',plant:s.kind==='plant',...s.view,dispose(){object.traverse(o=>o.geometry?.dispose())}};
   }
   const look={...spec.look};let kind=look.model||'market-person',shared=false;
   if(kind==='shared-person'){

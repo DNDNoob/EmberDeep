@@ -16,7 +16,7 @@ import {idle} from './ink.js';
 import {paintPlate,PLATES,CUTS,PLATE_W,PLATE_H} from './plates.js';
 import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece,study} from './ornament.js';
 
-const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
+const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',nature:'#3f5c22',reputation:'#7d5418',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
 
 export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{},sketch=null}){
@@ -96,7 +96,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
   // ---- sketches of people and creatures: asked for one at a time, only while the book is open ----
   const specOf=key=>{
     const at=key.indexOf(':'),kind=key.slice(0,at),id=key.slice(at+1);
-    if(kind==='mob')return {kind,id};
+    if(kind==='mob'||kind==='nature')return {kind,id};
     const look=data.people.find(p=>p.id===id)?.look;
     return look?{kind,id,look}:null;
   };
@@ -195,7 +195,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     if(still())return;
     const narrow=single(),w=dom.book.clientWidth/(narrow?1:2),h=dom.book.clientHeight;
     const name=String(data.you.crawler?.name||data.you.name||'');
-    const c=coverArt(Math.round(w),h,Math.round(w*Math.min(2,devicePixelRatio||1)),name,leatherImg?.complete&&leatherImg.naturalWidth?leatherImg:null,TITLE,getComputedStyle(dom.wrap).fontFamily);
+    const c=coverArt(Math.round(w),h,Math.round(w*Math.min(2,devicePixelRatio||1)),name,leatherImg?.complete&&leatherImg.naturalWidth?leatherImg:null,TITLE,getComputedStyle(dom.wrap).fontFamily,!data.scope.maze&&data.visited);
     c.className='j-cover';c.setAttribute('aria-hidden','true');
     dom.book.append(c);dom.wrap.classList.add('closed');
     coverTimers=[setTimeout(()=>uncover(false),550),setTimeout(()=>uncover(true),1050)];

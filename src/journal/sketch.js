@@ -68,7 +68,9 @@ export function chains(mag,dirx,diry,w,h,lo,hi,min=7){
 // shot: {w,h,color,normal,depth} with rows top to bottom; color is sRGB RGBA with alpha as coverage
 // Faces are treated apart (shot.skin marks the skin, `skin` is its color): a clean light wash of that color, no hatching and no dark
 // washes, and only the eyes, brows and mouth put down in ink.
-export function* inkSketch(shot,{seed=1,fade='foot',skin=null}={}){
+// Plants and animals (plant: true or false, for the Nature chapter; null otherwise) are painted as a naturalist would: every
+// blossom keeps its own color and the pen goes lightly, so that leaves do not clot into a blot of ink.
+export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null}={}){
   const {w,h,color,normal,depth}=shot,n=w*h,A=sheet(w,h,w,seed),g=A.g;
   const mask=new Uint8Array(n),tone=new Float32Array(n),z=new Float32Array(n);
   let count=0;
@@ -118,6 +120,14 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null}={}){
         d[o]=hue[0];d[o+1]=hue[1];d[o+2]=hue[2];d[o+3]=a*255;continue;
       }
       let i=sy*w+sx;if(flesh[i])i=y*w+x;
+      if(plant){
+        // foliage and bloom: the color under the brush, a little loose, deeper in the shade and at the edge of the wash
+        const j=mask[i]?i:mask[y*w+x]?y*w+x:-1;if(j<0)continue;
+        const r0=color[j*4],g0=color[j*4+1],b0=color[j*4+2],mean=lum(r0,g0,b0),t=tone[j],deep=0.78+t*0.42,lift=Math.max(0,120-mean)*0.55,o=(y*w+x)*4;
+        d[o]=Math.min(245,(mean+(r0-mean)*1.45+lift)*deep+6);d[o+1]=Math.min(245,(mean+(g0-mean)*1.25+lift)*deep);d[o+2]=Math.min(245,(mean+(b0-mean)*1.45+lift)*deep-6);
+        d[o+3]=255*Math.min(0.97,(0.66+(1-t)*0.3)*(0.8+noise(x/45+5,y/45+11)*0.4)*(0.9+noise(x/3.1,y/3.1)*0.2));
+        continue;
+      }
       const c=which[i];if(c<0)continue;
       const t=tone[i],p=pig[c],thin=fade==='bust'?0.28+Math.max(0,Math.max(...p)-Math.min(...p)-50)/260:0,edge=which[i+3]!==c||which[i-3]!==c||which[i+3*w]!==c||which[i-3*w]!==c;
       const bloom=noise(x/70+5,y/70+11),grain=noise(x/3.1,y/3.1);
@@ -135,9 +145,9 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null}={}){
   // hatching in the shade, slanting one way, crossed in the darkest places
   const all=[[0,0],[w,0],[w,h],[0,h]],at=(x,y)=>x<0||y<0||x>=w||y>=h?-1:(y|0)*w+(x|0);
   const layer=sheet(w,h,w,seed+1),shadeAt=cut=>(x,y)=>{const i=at(x,y);return i<0||!mask[i]||nearSkin(i,4)?0:(cut-tone[i])*3.2};
-  layer.hatch(all,{angle:-0.95,gap:w/62,len:w/13,w:w/400,a:0.72,dens:shadeAt(0.5),clip:false});
+  layer.hatch(all,{angle:-0.95,gap:w/62,len:w/13,w:w/400,a:plant?0.3:0.72,dens:shadeAt(plant?0.3:0.5),clip:false});
   yield;
-  layer.hatch(all,{angle:0.55,gap:w/70,len:w/18,w:w/430,a:0.62,dens:shadeAt(0.2),clip:false});
+  layer.hatch(all,{angle:0.55,gap:w/70,len:w/18,w:w/430,a:plant?0.28:0.62,dens:shadeAt(plant?0.1:0.2),clip:false});
   const cut=document.createElement('canvas');cut.width=w;cut.height=h;
   const cg=cut.getContext('2d'),mi=cg.createImageData(w,h);for(let i=0;i<n;i++)mi.data[i*4+3]=mask[i]*255;cg.putImageData(mi,0,0);
   layer.g.setTransform(1,0,0,1,0,0);layer.g.globalCompositeOperation='destination-in';layer.g.drawImage(cut,0,0);
@@ -191,13 +201,13 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null}={}){
     if(y%40===39)yield;
   }
   yield;
-  const lines=chains(mag,dx,dy,w,h,0.3,0.55,Math.max(7,w/55)).sort((a,b)=>b.strength-a.strength).slice(0,520);
+  const lines=chains(mag,dx,dy,w,h,plant?0.42:0.3,plant?0.72:0.55,Math.max(7,w/(plant?40:55))).sort((a,b)=>b.strength-a.strength).slice(0,plant?430:520);
   yield;
-  const unit=w/440;
+  const unit=w/440,fine=plant?0.55:plant===false?0.7:1,faint=plant?0.72:1;
   let done=0;
   for(const l of lines){
     const outer=l.strength>1;
-    A.line(l.pts,{w:unit*(outer?3.6:1.3+l.strength*1.3),a:outer?0.94:0.5+l.strength*0.35,taper:outer?0.12:0.3,jitter:unit*(outer?0.9:0.5),breaks:outer?0.06:0,echo:outer&&l.len>w/5});
+    A.line(l.pts,{w:unit*fine*(outer?3.6:1.3+l.strength*1.3),a:faint*(outer?0.94:0.5+l.strength*0.35),taper:outer?0.12:0.3,jitter:unit*fine*(outer?0.9:0.5),breaks:outer?0.06:0,echo:!plant&&outer&&l.len>w/5});
     if(++done%45===0)yield;
   }
   // a few flecks from the brush

@@ -182,5 +182,5 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
         b.push(data,0)}
       b.end();d.sh?.end();stats.plants+=b.n;stats.tris+=b.n*b.tris}
   };
-  return {update,stats,dispose(){for(const m of mats)m.dispose();tex.dispose();root.removeFromParent()}};
+  return {update,stats,placed:kind=>KIND[kind]?.list,dispose(){for(const m of mats)m.dispose();tex.dispose();root.removeFromParent()}};
 }

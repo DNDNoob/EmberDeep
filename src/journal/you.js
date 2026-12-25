@@ -1,12 +1,30 @@
-// You: the player's standing from the saves, the run going on, and the crawler's sheet once one has been signed.
+// You: the player's standing from the saves, the run going on, and the crawler's sheet once one has been signed. With the maze left out
+// of the journal (scope.js) the page is the player's own in Ari: their name, and what the city's saves say of them.
 import {head,sub,para,fact,esc,clock,day} from './blocks.js';
 import {fmtMod} from '../bazaar-rules.js';
+
+const signed=n=>(n>0?'+':n<0?'\u2212':'')+Math.abs(n);
+function inAri({you,visited}){
+  const out=[head(you.name)];
+  if(!visited)return [...out,'<p class="j-invite">Somewhere there is a place worth writing about. These pages are waiting for it.</p>'];
+  // (the player's Ari identity, you.ari, gets its own block here, between their name and what the city says of them)
+  const c=you.city,facts=[];
+  if(c?.standing)facts.push(fact('Standing in the city',(c.standing.label||'')+' ('+signed(Math.round(+c.standing.score)||0)+')'));
+  if(c?.purse)facts.push(fact('Purse',c.purse));
+  if(c?.met)facts.push(fact('People met',c.met));
+  if(c?.sketched)facts.push(fact('Plants and animals sketched',c.sketched));
+  if(c?.visits)facts.push(fact('Visits',c.visits));
+  if(facts.length)out.push(sub('In Aritor'),'<div class="j-facts">'+facts.join('')+'</div>');
+  else out.push('<p><em>The city does not know you yet.</em></p>');
+  return out;
+}
 
 export default {
   id:'you',name:'You',order:10,
   visible:()=>true,
-  blocks({you}){
-    const out=[head(you.name),
+  blocks(data){
+    if(!data.scope.maze)return inAri(data);
+    const {you}=data,out=[head(you.name),
       '<div class="j-facts">'+fact('Level',you.level)+fact('Gems banked',you.gems.toLocaleString('en-US'))+
         fact('Best run',you.best?'Depth '+you.best.depth+', '+you.best.score.toLocaleString('en-US')+' points':'None finished yet')+
         fact('Deepest depth',you.deepest||'Not yet down')+'</div>'];

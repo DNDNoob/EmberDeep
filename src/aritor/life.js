@@ -631,6 +631,6 @@ export function createLife({P,materials,light,quality='high',full}){
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={group,shadowGroup,addTo,warm,update,seen,actor,near:nearby,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={group,shadowGroup,addTo,warm,update,seen,roofed,actor,near:nearby,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }

@@ -8,7 +8,7 @@ const entry=(q,state)=>'<article class="j-quest j-'+state+'"><h4 class="j-sub">'
 
 export default {
   id:'quests',name:'Quests',order:20,
-  visible:()=>true,
+  visible:({scope,quests})=>scope.market||quests.open.length+quests.ready.length+quests.done.length>0,
   blocks({quests}){
     const out=[];
     for(const [key,title,state] of [['open','Under way','open'],['ready','Ready to collect','ready'],['done','Finished','done']]){

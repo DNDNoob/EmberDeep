@@ -567,7 +567,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
   return {
     // the boats under way, as something a flier must not go through: where, how wide and how high
     afloat:()=>sailing,
-    group,shadowGroup,items,boats,beasts,stats,door,dial,prepare,update,flush,propsFor,hooks,
+    group,shadowGroup,items,boats,beasts,planting,stats,door,dial,prepare,update,flush,propsFor,hooks,
     get ready(){return ready},
     addTo(scene,shadowScene){scene.add(group);shadowScene.add(shadowGroup)},
     dispose(){
