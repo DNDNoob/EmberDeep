@@ -1,6 +1,7 @@
 // One player's purse, goods and mark on the market (docs/aritor-trade.md): buying, selling, changing gems, and the save. Pure.
 // Gems are the game's own and stay with it: purse, takeGems and giveGems are handed in.
 import {GOODS,isGood,goodsFor,DISTRICT} from './goods.js';
+import {REGIONS,STATES,isRegion} from './regions.js';
 import {GEM_SETIL,GEM_BACK,GEMS_A_VISIT} from '../config.js';
 import {clamp} from '../../lib/math.js';
 
@@ -14,8 +15,10 @@ const place=d=>own(DISTRICT,d)?d:'other';
 // how much of the city's stock one measure is: little of a bulk staple, more of a rare thing
 export const unitShare=id=>clamp(0.028+GOODS[id].days*0.0011,0.03,0.06);
 
-// lots: [id, how many, days in the pack]; mark: district -> {good: stock taken out (+) or put in (-)}; seen: good -> the price last looked at
-export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},seen:{}});
+// lots: [id, how many, days in the pack]; mark: district -> {good: stock taken out (+) or put in (-)}; seen: good -> the price last looked at;
+// regions: place -> {state,title}, what the shipments board last said of it and when
+export const newAccount=()=>({v:1,setil:0,visits:0,lots:[],mark:{},seen:{},regions:{}});
+const titled=t=>typeof t==='string'?t.replace(/[\u0000-\u001f<>]/g,' ').slice(0,TITLE_MAX):'';
 
 // a saved account is untrusted: whatever does not make sense is dropped
 export function cleanAccount(saved){
@@ -40,8 +43,11 @@ export function cleanAccount(saved){
   if(obj(saved.seen))for(const id of Object.keys(saved.seen)){
     const s=saved.seen[id];
     if(!isGood(id)||!obj(s))continue;
-    a.seen[id]={price:int(s.price,MOST_SETIL),day:int(s.day,MOST_VISITS),district:place(s.district),
-      title:typeof s.title==='string'?s.title.replace(/[\u0000-\u001f<>]/g,' ').slice(0,TITLE_MAX):''};
+    a.seen[id]={price:int(s.price,MOST_SETIL),day:int(s.day,MOST_VISITS),district:place(s.district),title:titled(s.title)};
+  }
+  if(obj(saved.regions))for(const id of Object.keys(REGIONS)){
+    const r=own(saved.regions,id)&&saved.regions[id];
+    if(obj(r)&&isRegion(id)&&typeof r.state==='string'&&own(STATES,r.state))a.regions[id]={state:r.state,title:titled(r.title)};
   }
   return a;
 }
@@ -140,8 +146,12 @@ export function createAccount({saved,market,day=0,standing=()=>1,willTrade=()=>t
     if(!M)return;
     for(const id of goodsFor(trade))a.seen[id]={price:quote(id,district).buy,day:Math.max(0,today),district:place(district),title:String(title).slice(0,TITLE_MAX)};
   }
+  // the shipments board was read: what it said of each place (market.shipments)
+  function seeRegions(list,title=''){
+    for(const s of list)if(isRegion(s.id)&&own(STATES,s.state))a.regions[s.id]={state:s.state,title:titled(String(title))};
+  }
   return {
     get setil(){return a.setil},get visits(){return a.visits},get day(){return today},get gemsLeft(){return GEMS_A_VISIT-gemsOut},spoiledOnEntry,
-    goods,count,room,quote,buy,sell,change,setDay,see,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
+    goods,count,room,quote,buy,sell,change,setDay,see,seeRegions,setMarket:m=>{M=m},data:()=>JSON.parse(JSON.stringify(a))
   };
 }
