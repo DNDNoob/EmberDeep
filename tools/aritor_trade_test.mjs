@@ -118,9 +118,16 @@ for(const salt of SALTS){
   const short=createMarket({salt:5,burnIn:BURN_IN}),long=createMarket({salt:5,burnIn:BURN_IN*2});
   let worst=0;for(let d=D0;d<D0+600;d+=7){const s=short.at(d),l=long.at(d);for(const id of ids)worst=Math.max(worst,Math.abs(s[id]/l[id]-1))}
   assert.ok(worst<0.01,'the start still shows: '+worst);
-  const m=createMarket({salt:9});m.at(5);
-  const t=performance.now();for(let i=1;i<=100;i++)m.at(i*200);
-  const ms=(performance.now()-t)/100;assert.ok(ms<5,'at() costs '+ms+' ms');
+  // timed by the CPU time it takes, not by the clock on the wall, so that a busy machine does not fail it (as aritor_merchant_test times its
+  // slices): the same days every time, on fresh markets, counted at the best of three runs
+  const cpuMs=()=>{const u=process.cpuUsage();return (u.user+u.system)/1000};
+  let ms=Infinity;
+  for(let run=0;run<3;run++){
+    const m=createMarket({salt:9});m.at(5);
+    const t=cpuMs();for(let i=1;i<=100;i++)m.at(i*200);
+    ms=Math.min(ms,(cpuMs()-t)/100);
+  }
+  assert.ok(ms<5,'at() costs '+ms+' ms');
   if(tables)console.log('burn-in worst',worst.toExponential(2),'at() ms',ms.toFixed(2));
 }
 
