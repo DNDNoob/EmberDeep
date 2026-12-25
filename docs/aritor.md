@@ -127,10 +127,17 @@ draws the outside at three distances; `stream.js` builds the inside as one comes
 
 - Frame: x along the street, z into the site, the front toward -z, y over the floor. Keep inside `size`.
 - Two levels: a room, door or window takes `y` (its floor). Under 2.5 it is a split level reached by `steps` (the dungeon's lodge over its
-  cells, which is also how to make a cellar: the land is not opened below the site's level). From 2.5 up it is a true upstairs, over other rooms:
+  cells, which is also how to make a cellar). From 2.5 up it is a true upstairs, over other rooms:
   give the flight a `steps` entry from 0 to that height, and mark upstairs items and spots `lv:<height>`. The floor and ceiling open over the flight.
 - A tall hall: a high block and a room with a high `h`; `dome:<rise>` swells its ceiling. Outside, `X.dome` in `exterior`.
-- An open yard: `walls`, `out:true` items and spots, `yard:true` if it has fewer than four rooms.
+- An open yard: `walls` (a wall may run at a slant; `bare:true` is solid but not drawn), `out:true` items and spots, `yard:true` if it has fewer than
+  four rooms. A yard keeps the sky's light. `screen:{poly,h,gap}` names a high ring of wall round it: `indoors.js` then leaves out what stands
+  behind it for whoever is inside. `turf:true` on the site (`civic-sites.js`) gives grass instead of paving.
+- `yardlamps:[[x,y,z,strength]]` light the ground outside after dark like the street's lanterns; `perches:[{x,z,yaw,y,seat}]` are seats of the
+  yard that no item makes (the playhouse's tiers).
+- Water one can wade in: `pools:[{x0,x1,z0,z1,color,bed,band,rim,steam,glow,stairs}]`. The floor is cut, a tiled bed lies 0.5 m down, `water.js` draws
+  the surface and the steam (two draws a building). `steams` is steam without water. People stand in it with `y:-0.5`.
+- `bare:{mat,color}` on a room leaves its vault or dome unpainted.
 - Its own furniture, without touching shared files: `furniture:{name:{size:[w,d,h],seats:[..],draw(B,it,H)}}`; `H` is `furnitureHelpers`.
 - Shared furniture: `DRAW` (and `ITEMS` for footprints). Outside helpers, `X` in `exterior(X,lod)`, from `exteriorKit` in
   `assets/aritor-civic.js`: `buttress, tower, gateArch, arch, crenels, colonnade, dome, stairs, bars, banner, lantern, sign, chimney, hill`.
@@ -157,6 +164,21 @@ bell tower), south (small, limewashed). Each has the seven windows, Eloyan's rou
 its stair, terrace, columns and doors and leaves a hole for these rooms; all else stays shut, and nothing in the game speaks of what is behind it.
 The way: bronze doors (`gate`, which swing as one comes near), great hall, crossing, passage, then the round chamber (`round:true`) under tinted glass.
 The nine sit on the back half, three of each house, by day only. The test walks it from the forecourt.
+
+### Bathhouse, playhouse, cemetery
+
+Furniture is in `assets/aritor-bath-kit.js`, `aritor-stage-kit.js` and `aritor-grave-kit.js`. Bathers are adults, all of them in linen (`OUTFITS.bather`).
+The actors rehearse in plain clothes at midday and in the afternoon and play at sunset and dusk (`chance` by the hour). Names on graves are drawn
+from the city's name lists; none is a character of the texts. The texts do not say how the dead are treated: graves in the earth and a resting
+room are a guess.
+
+### Rooms under the ground (`civic/under.js`, `DEEP_DEFS`)
+
+A descriptor with `at:<site>`, `deep:true` and `down:<m>` is a floor of its own below that site: `P.deep`, `P.under(x,z,foot)` and `P.civicAt(x,z,y)`
+answer only for feet that are down there, so nobody above meets it. The building over it lists `holes`, each in a windowless room, and the one
+below the same rectangles as `mouths`, with `steps` between. Rooms take `light:2.5` (no day at all) or `3` (cold light of its own); `cave:true` is rock
+(`caveSkin` in `assets/aritor-deep-kit.js`). Keep every ceiling under the land; the test checks it. It is found, never told: no sign, map entry,
+journal line, Update Log post or remark may speak of it.
 
 ## Indoor light (material.js, roomlight.js)
 

@@ -2,7 +2,7 @@
 // desk, guards, and tired people of many nations with cropped hair. Nothing to buy, no crowd, no violence, no children.
 import {kit,plaque} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.33,0.29,0.23],DIM=[0.24,0.21,0.17],DAY=[0.9,0.6,0.1,0.5,1,1],ALL=[1,1,1,1,1,1],NIGHT=[0.1,0.3,1,0.6,0,0];
-const tired=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:ALL,as:{role:'slave',body:'carter',dull:0.55,people},...o});
+const tired=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:ALL,as:{role:'slave',body:x>1.5?x*3%2<1?'matron':'weaver':'carter',dull:0.55,people},...o});
 const pallets=(xs,z)=>xs.map(x=>({k:'pallet',x,z,yaw:0}));
 export default {
   id:'slavemarket',name:'Slave Market',size:[36,30],stone:[0.30,0.23,0.18],

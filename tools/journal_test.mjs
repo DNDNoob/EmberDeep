@@ -248,7 +248,7 @@ const added=[['barracks',{w:60,d:30}],['temple',{w:40,d:50,name:'Temple of the T
 const banned=[['dragon',{w:9,d:9,name:'The Dragon'}],['clearing',{r:7}],['house',{w:9,d:9,name:"The Dragon's Rest"}],['catacombs',{w:8,d:8}],['chapel',{w:8,d:8,leads:'catacombs'}],['well2',{w:2,d:2,catacombEntrance:true,name:'Old Shaft'}],
   ['court',{w:28,d:45,name:'Aritea\'s Court'}],['shrine',{w:8,d:8,name:'Quiet Shrine',hidden:true}],['vault',{w:8,d:8,name:'Vault',secret:true}],['event',{w:8,d:8,name:'A Street Event'}]];
 const grown={...P,places:[...P.places,...[...added,...banned].map(([id,e],i)=>({id,x:200+i*90,z:-300,y:0,yaw:0,...e}))]};
-for(const k of ['curios','den'])Object.defineProperty(grown,k,{get(){fails.push('map: read P.'+k)}});
+for(const k of ['curios','den','civic','deep','under'])Object.defineProperty(grown,k,{get(){fails.push('map: read P.'+k)}});
 const newNames=['Barracks','Temple of the Tide',"Coopers' Guild Hall",'Bathhouse','Playhouse','Cemetery'],shown=MAPS[0].labels(grown,model).map(l=>l.text);
 for(const n of newNames)ok(shown.includes(n),'map: a new building is named: '+n);
 // (and the plan's own before them: the civic buildings that are built, each with its real ground, then what stands on the hills)

@@ -67,7 +67,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       // the door is a door: shut, it is solid
       if(shut>0.5){const d=C.P.place('door'),dx=b.x-d.x,dz=b.z-d.z;if(Math.abs(dx)<0.66&&Math.abs(dz)<0.34){b.z=d.z+(dz<0?-0.34:0.34);last.z=b.z}}
       const g=walk.ground(b.x,b.z,b.y);if(b.y<g)b.y=g},
-    groundAt:(x,z)=>ride?.roof?air.stand(x,z)??air.stand(last.x,last.z)??walk.ground(x,z):walk?walk.ground(x,z):0,
+    groundAt:(x,z)=>ride?.roof?air.stand(x,z)??air.stand(last.x,last.z)??walk.ground(x,z):walk?walk.ground(x,z,S.walker?.b.y):0,
     speedMul:()=>walk&&!ride?.roof?1-0.42*ss(0,-0.9,walk.ground(walker.b.x,walker.b.z)):1,
     sound:e=>{if(A.watching||!walk)return;if(e.jumped)o.sfx?.('jump');else if(e.landed>0.8||e.step){const b=walker.b,h=C.P.heightAt(b.x,b.z),deck=C.P.deckAt(b.x,b.z),sand=h<2.4&&C.P.shoreAt(b.x,b.z)<20;
       o.snd(ride?.roof||deck!==null&&deck>h?'islandStone':h<0.05?'islandWade':sand?'islandSand':'islandStone')}}});
@@ -175,7 +175,10 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   /* ---------- where you are, for the ear ---------- */
   const near=(p,r)=>Math.hypot(walker.b.x-p.x,walker.b.z-p.z)<r;
   const along=(pts,x,z)=>{let best=1e9;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],dx=b[0]-a[0],dz=b[1]-a[1],t=clamp(((x-a[0])*dx+(z-a[1])*dz)/(dx*dx+dz*dz||1),0,1);best=Math.min(best,Math.hypot(x-a[0]-dx*t,z-a[1]-dz*t))}return best};
+  // under the ground (civic/layout.js P.under): nobody and nothing of the street reaches down there
+  const below=()=>{const b=walker.b,u=C.P.under?.(b.x,b.z,b.y);return !!u&&b.y<u.b.top.F-1.2};
   const soundscape=()=>{
+    if(below())return 'cavern';
     const b=walker.b,P=C.P,night=skyState(S.step).hour===2,shore=P.shoreAt(b.x,b.z),h=P.heightAt(b.x,b.z);
     if(ride?.riding&&ride.mode!=='landed'&&b.y-h>22)return 'aritor-cliff';
     if(ride?.roof)return night?'aritor-city-night':'aritor-city';
@@ -198,6 +201,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
   // bells, carts and the small calls of whatever is close
   const voices=dt=>{
+    if(below())return;
     const b=walker.b;
     if((bellAt-=dt)<0){bellAt=45+Math.random()*60;let d=1e9;for(const t of bells)d=Math.min(d,Math.hypot(t.x-b.x,t.z-b.z));if(d<700)o.snd('aritorBell',{vol:ss(700,40,d),n:1+(Math.random()*3|0)})}
     if((cartAt-=dt)<0){cartAt=0.45;let d=30;for(const q of C.life.lists.beasts)if(q.on&&q.moving)d=Math.min(d,Math.hypot(q.x-b.x,q.z-b.z));if(d<30)o.snd('aritorCart',{vol:ss(30,4,d)})}
@@ -205,6 +209,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
   // what the people nearby are up to: smiths' hammers, the guard's boots, a lute and laughter at a tavern, a hawker's wordless call
   const folk=dt=>{
+    if(below())return;
     const b=walker.b,L=C.life.lists,P=C.P,inside=P.storeAt?.(b.x,b.z),far=(q,r)=>{const d=Math.hypot(q.x-b.x,q.z-b.z);return d<r?ss(r,2,d)*(P.storeAt?.(q.x,q.z)===inside?1:0.3):0};
     for(const q of L.hits){const v=far(q,28);if(v)o.snd('aritorAnvil',{vol:v})}
     if((bootAt-=dt)<0){bootAt=0.72;let v=0;for(const g of L.guards)if(g.on&&g.moving)v=Math.max(v,far(g,16));if(v)o.snd('aritorBoots',{vol:v})}
@@ -214,6 +219,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
   // the Mob Archive keeps each kind the first time it is seen well
   const sight=()=>{
+    if(below())return;
     const b=walker.b,e={x:b.x,y:EYE+b.y,z:b.z},cp=Math.cos(S.pitch),d=forward.set(Math.sin(S.yaw)*cp,Math.sin(S.pitch),-Math.cos(S.yaw)*cp);
     const see=(id,yes)=>{if(!met.has(id)&&yes()){met.add(id);o.mob?.(id,SEED)}};
     for(const id of ['aritor-tidewalker','aritor-padayipm','aritor-bruskav'])see(id,()=>C.life.seen(id,e,d));
@@ -222,7 +228,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
 
   const facing=p=>{const dx=p.x-walker.b.x,dz=p.z-walker.b.z,l=Math.hypot(dx,dz)||1;return (dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/l>0.45};
-  const aloft=()=>!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
+  const aloft=()=>below()||!!fly?.high(walker.b)||!!ride?.riding||!!ride?.roof;   // [fly] the door and the dial are out of reach from up there
   const atDoor=()=>{const d=C.P.place('door');return !aloft()&&near(d,1.9)&&facing(d)},atDial=()=>{const d=C.P.place('dial');return !aloft()&&near(d,2.2)&&facing(d)};
   let curious=false;
   S.aimed=()=>gate?!leaving&&gate.aimed():!!S.world&&!leaving&&(!!aimedSeat/* sitting */||atDoor()||atDial()||!ride?.riding&&!!ride?.near(S.yaw)||curious||!!events?.aimed||!!trade?.aimed||!!society?.aimed);
@@ -250,13 +256,13 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       // sitting: moving or pressing gets you up; a press that nothing else wants sits you down
       if(seats.seat){if(press||Math.hypot(input.mx||0,input.my||0)>0.35||input.jump){seats.stand(b);last.x=b.x;last.z=b.z;walker.pj=!!input.jump;o.snd('cabinCreak',{v:0.25})}press=pressed=false}
       const free=!seats.seat&&!leaving&&!aloft()&&!atDoor()&&!atDial()&&!ride.near(S.yaw)&&!curious&&!events?.aimed&&!trade?.aimed&&!society?.aimed;
-      aimedSeat=free&&b.y<walk.ground(b.x,b.z)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch):null;
+      aimedSeat=(free||below()&&!seats.seat&&!leaving)&&b.y<walk.ground(b.x,b.z,b.y)+0.2?seats.near(b.x,b.z,Math.sin(S.yaw),-Math.cos(S.yaw),S.pitch,below()||C.P.civicAt(b.x,b.z)?b.y:undefined):null;
       if(press&&aimedSeat&&seats.sit(aimedSeat,b)){press=pressed=false;aimedSeat=null;o.snd('cabinCreak',{v:0.35})}
       if(!leaving){lookStep(S,dt,(input.lx||0)*zoom,(input.ly||0)*zoom,MOVE.roomPitch);
         // [fly] flying or falling takes the body over from the walker, which then must not snap back to where it was
         if(seats.seat){ride.update(dt,S,input,false,false);walker.pj=!!input.jump;walker.ev=null}   // sitting
         else if(ride.update(dt,S,input,press&&!atDoor()&&!atDial(),false)){pressed=false;walker.pj=!!input.jump;walker.ev=null}
-        else if(fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
+        else if(!below()&&fly.step(dt,b,input,S.yaw,C.W.tide||0)){ride.roof=false;last.x=b.x;last.z=b.z;walker.pj=!!input.jump;walker.ev=null}else walker.step(dt,input,S.yaw)}
       if(press&&!leaving){
         if(atDoor()){leaving=0.001;o.snd('aritorDoor')}
         else if(atDial()&&!C.W.changing()){const n=S.step+1;setStep(n);o.roomEvent?.('hour',n)}
@@ -276,7 +282,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
     ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
-      if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
+      if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&!below()&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
     const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */o.hud(A.watching||label?'<small>'+label+'</small>':'');
   };

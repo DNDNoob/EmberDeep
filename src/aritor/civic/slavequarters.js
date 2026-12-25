@@ -2,7 +2,7 @@
 // lines across the yard. An overseer's room by the way in. Quiet and worn.
 import {kit,vine} from '../../assets/aritor-civic-kit.js';
 const PI=Math.PI,WALL=[0.34,0.27,0.18],DAY=[0.6,0.8,0.2,0.4,0.4,0.6],ALL=[1,1,1,1,1,1],NIGHT=[0.2,0.6,1,0.8,0.1,0.1],EVE=[1,1,0.1,0.5,0.3,0.5];
-const slave=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:EVE,as:{role:'slave',body:'carter',dull:0.55,people},...o});
+const slave=(act,x,z,yaw,people,o)=>({act,x,z,yaw,who:'pauper',chance:EVE,as:{role:'slave',body:x>2.3?x*3%2<1?'matron':'weaver':'carter',dull:0.55,people},...o});
 const xs=[-14.3,-12.7,-11.1,-9.5,-5,-3.4],xr=[3.4,5,9.5,11.1,12.7,14.3],N=['majan','reshavi','braskite','attarian','spadillite','nandooran'];
 export default {
   id:'slavequarters',name:'Slave Quarters',size:[34,24],stone:[0.46,0.38,0.25],

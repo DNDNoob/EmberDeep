@@ -50,6 +50,7 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
     if(p.kind==='bench')benches(p,p.y,'bench');
     else if(p.kind==='seat')add(seat('seat',p.x,p.z,p.y??ground(p.x,p.z),p.h??0.5,-Math.sin(p.yaw||0),-Math.cos(p.yaw||0)));   // anything else that wants one: stands alone, faces -z
   }
+  for(const s of P.seats||[])add(seat('civic seat',s.x,s.z,s.y,s.seat??0.47,-Math.sin(s.yaw),-Math.cos(s.yaw)));   // in the civic buildings (civic/layout.js)
   for(const g of P.garden||[])if(g.kind==='bench')benches(g,g.y,'garden bench');
   for(const p of P.places)if(p.id==='square')for(let i=1;i<8;i+=2){const a=i*Math.PI/4,[x,z]=toWorld(p,Math.cos(a)*14,Math.sin(a)*14);benches({x,z,yaw:(p.yaw||0)-a-Math.PI/2},p.y,'square bench')}
   for(const c of P.curios||[]){
@@ -86,8 +87,8 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
     around,
     get seat(){return on},get k(){return smoothstep(0,1,k)},get moving(){return k>0&&k<1},
     // the seat in front of somebody standing at (x,z) looking (fx,fz): close, looked at, free
-    near(x,z,fx,fz,pitch=0){
-      if(on||pitch>0.35)return null;let best=null,bs=0;const foot=ground(x,z);
+    near(x,z,fx,fz,pitch=0,at){
+      if(on||pitch>0.35)return null;let best=null,bs=0;const foot=at??ground(x,z);
       for(const s of around(x,z)){
         const dx=s.x-x,dz=s.z-z,d=Math.hypot(dx,dz);if(d>REACH||Math.abs(s.y-foot)>0.9)continue;
         const look=d<0.05?1:(dx*fx+dz*fz)/d;if(look<0.8)continue;
@@ -99,13 +100,13 @@ export function createSeats(P,{walk,homes=null,taken=null,send=null}={}){
     reserved:(x,z)=>!!on&&Math.hypot(on.x-x,on.z-z)<0.6||claimed(x,z,0.6),
     sit(s,b){
       if(on||claimed(s.x,s.z))return false;
-      exit={x:b.x,z:b.z};on=last=s;beat=0;Object.assign(b,{x:s.x,z:s.z,y:s.y,vx:0,vz:0,vy:0,crouchBlend:0});send?.(s.key,s);return true;
+      exit={x:b.x,y:b.y,z:b.z};on=last=s;beat=0;Object.assign(b,{x:s.x,z:s.z,y:s.y,vx:0,vz:0,vy:0,crouchBlend:0});send?.(s.key,s);return true;
     },
     // up again, to where you stood, or the nearest free ground if something has come to be there
     stand(b){
-      if(!on)return;const free=(x,z)=>!walk.blocked(x,z)&&walk.inside(x,z);let {x,z}=exit;
-      if(!free(x,z))search:for(let r=0.3;r<6;r+=0.3)for(let i=0;i<16;i++){const a=i*Math.PI/8,px=exit.x+Math.sin(a)*r,pz=exit.z+Math.cos(a)*r;if(free(px,pz)&&Math.abs(ground(px,pz)-ground(exit.x,exit.z))<0.6){x=px;z=pz;break search}}
-      Object.assign(b,{x,z,y:ground(x,z),vx:0,vz:0,vy:0});exit={x,z};on=null;send?.(null);
+      if(!on)return;const floor=(x,z)=>walk.ground(x,z,exit.y),free=(x,z)=>!walk.blocked(x,z,floor(x,z))&&walk.inside(x,z);let {x,z}=exit;
+      if(!free(x,z))search:for(let r=0.3;r<6;r+=0.3)for(let i=0;i<16;i++){const a=i*Math.PI/8,px=exit.x+Math.sin(a)*r,pz=exit.z+Math.cos(a)*r;if(free(px,pz)&&Math.abs(floor(px,pz)-floor(exit.x,exit.z))<0.6){x=px;z=pz;break search}}
+      Object.assign(b,{x,z,y:floor(x,z),vx:0,vz:0,vy:0});exit={x,y:b.y,z};on=null;send?.(null);
     },
     // gone somewhere else altogether (a teleport): forget the seat
     drop(){if(on)send?.(null);on=last=null;exit=null;k=0},
