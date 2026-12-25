@@ -512,7 +512,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   // (near the brink of the steep side, with nothing but turf and rock before it)
   for(const h of M.HILLS)if(h.mark){const f=h.face*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f),r={rotunda:14.8,citadel:20,beacon:7.6}[h.mark],top=heightAt(h.x,h.z);
     let s=0;while(s<230&&heightAt(h.x+fx*(s+4),h.z+fz*(s+4))>top-5&&!(occAt_(h.x+fx*(s+r),h.z+fz*(s+r))&(ROAD|OUT|WET)))s+=4;s=Math.max(0,s-r-5);
-    const at={x:h.x+fx*s,z:h.z+fz*s},y=heightAt(at.x,at.z),yaw=(180-h.face)*Math.PI/180,p=place('hillmark',at,{form:h.mark,y,r:r+13,yaw});
+    const at={x:h.x+fx*s,z:h.z+fz*s},y=heightAt(at.x,at.z),yaw=(180-h.face)*Math.PI/180,p=place('hillmark',at,{form:h.mark,name:h.mark[0].toUpperCase()+h.mark.slice(1),y,r:r+13,yaw});
     nearSeg(OM,OC,at.x,at.z,at.x+fx*70,at.z+fz*70,r+22,k=>{if(!(occ[k]&(WET|OUT|ROAD|KEEP|STREET|PLAZA)))occ[k]|=KEEP|STREAM});
     nearSeg(N,CELL,p.x,p.z,p.x,p.z,r+22,(k,d)=>{if(road[2*k]<170)height[k]=lerp(y,height[k],smoothstep(r+1,r+22,d))});nearSeg(OM,OC,p.x,p.z,p.x,p.z,r+3,k=>occ[k]|=KEEP|STREAM);
     for(const [lx,lz,q,top] of h.mark==='citadel'?[[-7.8,4.6,8.3,25],[10.2,-3.9,6,12],[1.5,-2.8,2.5,7],[3.9,9.9,4.6,6]]:[[0,0,h.mark==='beacon'?7.4:13.6,h.mark==='beacon'?41:25]]){const [x,z]=toWorld(p,lx,lz);P.solids.push({x,z,r:q,top:y+top})}}
@@ -1048,6 +1048,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   }
 
   /* --- the town: markets, stores, guards and the small work of the streets --- */
+  let layPriceBoards;
   {
     const tr=mulberry32(seed+90210),paved=(x,z)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!(occ[o]&(ROAD|STREET|PLAZA))&&!built[o]};
     const spot=(act,x,z,tx,tz,who)=>{const d=P.decks,p=prop('spot',x,z,Math.atan2(x-tx,z-tz),{act,who});if(!p)return;
@@ -1073,7 +1074,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(const q of L.spots){const c=chunkAt(q.x,q.z);if(c>=0)props[c].push(q)}
     // written signs, notice boards and the curiosities, each on free ground with its collider
     const wet=(x,z,mask)=>{const o=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);return !!built[o]||!!(occ[o]&mask)};
-    T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
+    layPriceBoards=T_.signsAndCurios({P,props,prop,post,heightAt,taken:(x,z,road)=>wet(x,z,road?WET|STREAM:WET|STREAM|ROAD),lots:P.lots,LOT,KIND_NAMES,flat:FLAG.flat|0,skip:FLAG.store|FLAG.stair});
   }
 
   /* --- a clearing in the woods behind the arrival beach, where a metal dragon is hidden (dragon-ride.js) --- */
@@ -1127,6 +1128,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
     for(let c=0;c<props.length;c++)if(props[c].length)props[c]=props[c].filter(p=>!on(p.x,p.z));
     P.solids=P.solids.filter(q=>!on(q.x,q.z));
     const L_=P.lanterns,l=[];for(let i=0;i<L_.length;i+=4)if(!on(L_[i],L_[i+2],-1))l.push(L_[i],L_[i+1],L_[i+2],L_[i+3]);P.lanterns=Float32Array.from(l)}
+  layPriceBoards();   // last of what stands on the ground (town.js)
   await tick(.995);
   for(const q of P.stairs)deck({...q,kind:'stair'});
   await tick(1);

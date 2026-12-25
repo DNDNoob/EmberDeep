@@ -4,25 +4,27 @@
 // The plan may move or shrink a site to fit: read the real ground from P.places, not from here.
 import {mapX,mapZ} from './config.js';
 
-const S=(id,px,py,w,d,district)=>({id,x:mapX(px),z:mapZ(py),w,d,district});
+// `name` is what the journal's map calls it. `built`: it has a building (a descriptor in civic/index.js; the civic test checks the two
+// agree); until then the map keeps quiet about the ground.
+const S=(id,px,py,w,d,district,name,built=false)=>({id,x:mapX(px),z:mapZ(py),w,d,district,name,built});
 export const CIVIC=[
-  S('barracks',1188,636,58,46,'market'),
-  S('dungeon',1166,628,40,34,'market'),
-  S('temple-old',540,668,26,34,'old'),
-  S('temple-market',1135,728,26,34,'market'),
-  S('temple-noble',1062,980,26,34,'noble'),
-  S('temple-south',1385,1335,26,34,'south'),
-  S('slavemarket',636,826,44,36,'harbor'),
-  S('slavequarters',1545,962,40,30,'slum'),
-  S('scholarsguild',962,492,34,28,'college'),
-  S('smithsguild',1288,1438,34,30,'smith'),
-  S('granary',566,824,46,30,'harbor'),
-  S('embassy',985,915,30,28,'noble'),
-  S('bathhouse',1195,548,38,32),
-  S('healer',760,452,22,20,'common'),
-  S('customs',520,806,28,22,'harbor'),
-  S('mint',1214,722,28,26,'market'),
-  S('cemetery',352,478,60,50,'common'),
-  S('playhouse',1432,462,40,40,'arena'),
-  S('inn',362,590,28,26,'gate'),
+  S('barracks',1188,636,58,46,'market','Barracks',true),
+  S('dungeon',1166,628,40,34,'market','Dungeon',true),
+  S('temple-old',540,668,26,34,'old','Temple'),
+  S('temple-market',1135,728,26,34,'market','Temple'),
+  S('temple-noble',1062,980,26,34,'noble','Temple'),
+  S('temple-south',1385,1335,26,34,'south','Temple'),
+  S('slavemarket',636,826,44,36,'harbor','Slave Market',true),
+  S('slavequarters',1545,962,40,30,'slum','Slave Quarters',true),
+  S('scholarsguild',962,492,34,28,'college','Scholars Guild',true),
+  S('smithsguild',1288,1438,34,30,'smith','Smithing Guild',true),
+  S('granary',566,824,46,30,'harbor','Grain Stores',true),
+  S('embassy',985,915,30,28,'noble','Embassy',true),
+  S('bathhouse',1195,548,38,32,undefined,'Bathhouse'),
+  S('healer',760,452,22,20,'common','Healer',true),
+  S('customs',520,806,28,22,'harbor','Customs House',true),
+  S('mint',1214,722,28,26,'market','Mint',true),
+  S('cemetery',352,478,60,50,'common','Cemetery'),
+  S('playhouse',1432,462,40,40,'arena','Playhouse'),
+  S('inn',362,590,28,26,'gate','Inn',true),
 ];

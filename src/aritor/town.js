@@ -80,7 +80,7 @@ export function reserveCivic({free,roadNear,take,place,heightAt}){
     const q=roadNear(o.x,o.z,160);if(c.toward)o.yaw=yawTo(o.x,o.z,c.toward.x,c.toward.z);
     // its yard stands near the level of the street before it, not in a pit under it
     let level;if(q&&!near){const h=heightAt(o.x,o.z),r=heightAt(q.x,q.z),g=Math.max(0,q.dist-q.hw-o.d/2)*.1+.4;level=Math.max(1.9,Math.min(r+g,Math.max(r-g,h)));if(Math.abs(level-h)<1.5)level=undefined}
-    const y=take(o,26,c.id!=='cemetery',level);place('civic',{x:o.x,z:o.z},{site:c.id,y,yaw:o.yaw,w:o.w,d:o.d});
+    const y=take(o,26,c.id!=='cemetery',level);place('civic',{x:o.x,z:o.z},{site:c.id,name:c.name,...(!c.built&&{hidden:true}),y,yaw:o.yaw,w:o.w,d:o.d});
     let lane=null;
     if(q&&q.dist-q.hw>o.d/2+1){const a=toW(o,0,-o.d/2),n=Math.max(2,Math.ceil(Math.hypot(q.x-a[0],q.z-a[1])/6));lane=Array.from({length:n+1},(_,i)=>[a[0]+(q.x-a[0])*i/n,a[1]+(q.z-a[1])*i/n])}
     made.push({site:c.id,x:o.x,z:o.z,y,yaw:o.yaw,w:o.w,d:o.d,lane});
@@ -317,13 +317,22 @@ export function signsAndCurios({P,props,prop,post,heightAt,taken,lots,LOT,KIND_N
     if(best!==null){const l={x:lots[best],z:lots[best+1],yaw:lots[best+5]},[x,z]=toW(l,0,-lots[best+4]/2+2),y=lots[best+2]+lots[best+6]*3.3,p=prop('curio',x,z,l.yaw,{curio:'loft',y:y+0.02});
       if(p)curios.push({id:'loft',kind:'loft',x,y:p.y,z,yaw:p.yaw})}}
 
-  // a big price board in every market square (aritor/trade), near its edge and facing the middle. Last of all, and it draws nothing from
-  // the random stream (so not through prop()): everything placed before is where it was
+  // a big price board in every market square (aritor/trade), near its edge and facing the middle. Handed back to plan.js to call once
+  // everything else stands (adorn.js's monuments, the walls), so that nothing is placed by where a board's posts are: it keeps off them,
+  // and draws nothing from the random stream (so not through prop())
+  const filed=P.solids.length;
+  return function layPriceBoards(){
+    // what was built since: a long box (a wall) as a row of discs, not one great circle
+    for(const s of P.solids.slice(filed)){if(s.r!==undefined){file(s.x,s.z,s.r);continue}
+      const long=Math.max(s.w,s.d),thin=Math.min(s.w,s.d),n=Math.ceil(long/Math.max(thin,1));
+      for(let i=0;i<n;i++){const u=((i+0.5)/n-0.5)*long,[x,z]=toW(s,s.w>s.d?u:0,s.w>s.d?0:u);file(x,z,Math.hypot(thin,long/n)/2)}}
+    for(const L of props)for(const p of L)if(p.kind==='bench'||p.kind==='spot'||p.kind==='adorn'||p.kind==='rock')file(p.x,p.z,p.kind==='spot'?0.8:0.9);
   const priced=P.priceBoards=[];
-  // and it wants to be read from 5 m: no stall, tree or post in the strip before it
+    // and it wants to be read from 5 m: no stall, tree or post in the strip before it
   const open=(x,z,m)=>{const b={x,z,yaw:yawTo(x,z,m.x,m.z)};for(let d=2;d<=5.5;d+=0.7)for(const a of [-0.7,0,0.7])if(near(...toW(b,a,-d),0.15))return false;return true};
   for(const m of P.markets){const s=site(...toW(m,0,-m.d/2+1.4),1.7,{reach:45,also:(x,z)=>open(x,z,m)});if(!s)continue;const [x,z]=s,yaw=yawTo(x,z,m.x,m.z),c=chunkAt(x,z),y=heightAt(x,z);if(c<0)continue;
     props[c].push({kind:'priceboard',x,y,z,yaw,seed:0.37});
     for(const a of [-1.2,-0.6,0,0.6,1.2]){const [px,pz]=toW({x,z,yaw},a,0.03);post(px,pz,Math.abs(a)>1?0.18:0.3,2.7)}
     file(x,z,1.7);priced.push({id:'prices'+priced.length,trade:m.trade,x,y,z,yaw})}
+  };
 }

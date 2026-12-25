@@ -21,6 +21,9 @@ for(const d of Object.values(CIVIC_DEFS)){
   for(const B of d.blocks)for(const x of [B.x0,B.x1])assert.ok(Math.abs(x)<=d.size[0]/2,d.id+': a block past its size');
 }
 const P=planQueries(await buildPlan(SEED)),walk=createWalk(P);
+// the sites marked built are the ones with a building, and only those show on the map
+assert.deepEqual(CIVIC.filter(s=>s.built).map(s=>s.id).sort(),Object.keys(CIVIC_DEFS).sort(),'civic-sites.js: built');
+for(const p of P.places.filter(p=>p.id==='civic')){const s=CIVIC.find(s=>s.id===p.site);assert.ok(s.name&&p.name===s.name,p.site+': no name');assert.equal(!p.hidden,!!s.built,p.site+': hidden')}
 // the upstairs, tried on a site no descriptor has taken yet (or, when all are taken, on the last one's)
 const LOFT={id:CIVIC.filter(s=>!CIVIC_DEFS[s.id]).at(-1)?.id||CIVIC.at(-1).id,size:[14,12],stone:[0.4,0.35,0.28],
   blocks:[{x0:-7,x1:7,z0:-5,z1:5,h:7.4,roof:'flat'}],
