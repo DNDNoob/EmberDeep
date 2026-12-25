@@ -13,6 +13,7 @@ export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
 import {adornPlan} from './adorn.js';
 import * as SERC from './sercie.js';
+import {CIVIC} from './civic-sites.js';
 
 export const LOT=12;   // floats per lot: x,z,y,w,d,yaw,floors,style,seed,district,chunk,flags
 export const FLAG={shop:1,flat:2,store:8,stair:16};
@@ -825,6 +826,7 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(let j=0;j<N;j++){coverRow(j);if((j&31)===31)await tick(.86)}
   for(const k of rockAt){cover[4*k]=0;cover[4*k+3]=255}
   for(const k of crag)if(shore[k]>-9){cover[4*k]=cover[4*k+1]=cover[4*k+2]=0;cover[4*k+3]=255}
+  for(const c of civic)if(CIVIC.find(s=>s.id===c.site)?.turf)nearRect(N,CELL,c,c.w-10,c.d-7,0,k=>{cover[4*k]=30;cover[4*k+1]=215;cover[4*k+2]=cover[4*k+3]=0});
   // a trodden way over each crown and down its easy side to the first street
   for(const h of M.HILLS)if(h.crown){const f=(h.face+180)*Math.PI/180,fx=Math.sin(f),fz=-Math.cos(f);let p=[h.x,h.z];
     for(let s=6;s<h.crown*3.2;s+=6){const w=Math.sin(s/19+h.x)*9,q=[h.x+fx*s-fz*w,h.z+fz*s+fx*w];if(s>h.crown*.8&&occAt(q[0],q[1])&(STREET|ROAD))break;

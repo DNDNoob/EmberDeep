@@ -5,7 +5,7 @@
 import {mapX,mapZ} from './config.js';
 
 // `name` is what the journal's map calls it. `built`: it has a building (a descriptor in civic/index.js; the civic test checks the two
-// agree); until then the map keeps quiet about the ground.
+// agree); until then the map keeps quiet about the ground. `turf`: grass and trodden earth in the yard instead of paving.
 const S=(id,px,py,w,d,district,name,built=false)=>({id,x:mapX(px),z:mapZ(py),w,d,district,name,built});
 export const CIVIC=[
   S('barracks',1188,636,58,46,'market','Barracks',true),
@@ -24,7 +24,7 @@ export const CIVIC=[
   S('healer',760,452,22,20,'common','Healer',true),
   S('customs',520,806,28,22,'harbor','Customs House',true),
   S('mint',1214,722,28,26,'market','Mint',true),
-  S('cemetery',352,478,60,50,'common','Cemetery',true),
+  {...S('cemetery',352,478,60,50,'common','Cemetery',true),turf:true},
   S('playhouse',1432,462,40,40,'arena','Playhouse',true),
   S('inn',362,590,28,26,'gate','Inn',true),
 ];
