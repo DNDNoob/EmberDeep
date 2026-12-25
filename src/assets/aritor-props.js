@@ -380,18 +380,42 @@ export function stallCover({seed=1,lod=0}={}){
   return k.build();
 }
 export function stall({seed=1,lod=0,trade=null}={}){
-  const k=kit(),r=rng(seed),kind=(seed%5+5)%5,A=AWNINGS[trade],stripe=A?A[seed&1]:[KOSH[0],KOSH[1],KOSH[2],[0.05,0.2,0.14],[0.32,0.05,0.2]][(seed*3+1)%5],pale=A?A[1-(seed&1)]:[0.66,0.56,0.38];
-  k.mat(TIMBER,{color:WOOD,seed:r()});
-  for(const x of [-1.25,1.25]){k.box(x-0.045,0,-0.62,x+0.045,2.15,-0.54);k.box(x-0.045,0,0.62,x+0.045,2.6,0.7)}
-  // counter: a plank top on boards, with a cloth hung in front
-  k.box(-1.3,0.86,-0.72,1.3,0.93,0.28);k.box(-1.22,0.08,0.18,1.22,0.86,0.23);for(const x of [-1.2,1.2])k.box(x-0.03,0.05,-0.6,x+0.03,0.86,0.2);
-  k.box(-1.25,0.3,0.3,1.25,0.35,0.66);
-  k.mat(CLOTH,{color:tint(stripe,0.8),seed:r()});k.sheet([0,1,2].map(i=>Array.from({length:14},(_,j)=>{const x=-1.28+2.56*j/13;return [x,0.9-i*0.3,-0.735-(i?Math.sin(j*1.9)*0.02*i:0)]})),{double:false,wind:(u,v)=>v*0.015});
+  const k=kit(),r=rng(seed),kind=(seed%5+5)%5,A=AWNINGS[trade],faded=c=>{const m=(c[0]+c[1]+c[2])/3;return c.map(v=>(v+(m-v)*0.24)*0.86+0.018)},
+    stripe=faded(A?A[seed&1]:[KOSH[0],KOSH[1],KOSH[2],[0.05,0.2,0.14],[0.32,0.05,0.2]][(seed*3+1)%5]),pale=faded(A?A[1-(seed&1)]:[0.66,0.56,0.38]),tent=!(seed&1);
+  k.mat(TIMBER,{color:tint(WOOD,1.25),seed:r()});
+  // rough poles, none quite like the next
+  for(const x of [-1.25,1.25]){k.tube([[x,0,-0.58],[x+0.02,1.1,-0.57],[x,tent?2.3:2.16,-0.58]],0.045,{seg:lod?4:6});k.tube([[x,0,0.66],[x-0.03,1.3,0.67],[x,tent?2.36:2.62,0.66]],0.045,{seg:lod?4:6})}
+  if(tent)k.tube([[-1.5,2.8,0.04],[0,2.76,0.04],[1.5,2.8,0.04]],0.04,{seg:lod?4:6});
+  // counter: a plank top on boards of several trees, with a cloth hung in front
+  for(let i=0;i<4;i++){k.mat(TIMBER,{color:tint([0.36,0.25,0.14],0.8+r()*0.4),seed:r()});k.box(-1.32+r()*0.05,0.87,-0.72+i*0.25,1.32-r()*0.05,0.925+r()*0.012,-0.48+i*0.25,{faces:'wentb'})}
+  for(let i=0,x=-1.22;x<1.2;i++){const w=Math.min(1.22-x,0.2+r()*0.12);k.mat(TIMBER,{color:tint([0.27,0.18,0.10],0.65+r()*0.7),seed:r()});k.box(x+0.006,0.06+r()*0.05,0.18,x+w-0.006,0.86,0.225,{faces:'wensb'});x+=w}
+  k.mat(TIMBER,{color:WOOD,seed:r()});for(const x of [-1.2,1.2])k.box(x-0.03,0.05,-0.6,x+0.03,0.86,0.2);k.box(-1.25,0.3,0.3,1.25,0.35,0.66);
+  k.mat(CLOTH,{color:tint(stripe,0.8),seed:r()});k.sheet([0,1,2].map(i=>Array.from({length:14},(_,j)=>{const x=-1.28+2.56*j/13;return [x,0.9-i*0.3+(i===2?Math.sin(j*2.3)*0.03:0),-0.735-(i?Math.sin(j*1.9)*0.02*i:0)]})),{double:false,wind:(u,v)=>v*0.015});
+  k.mat(CLOTH,{color:pale,seed:r()});k.sheet([[[-1.29,0.935,-0.5],[0,0.94,-0.5],[1.29,0.935,-0.5]],[[-1.3,0.935,-0.745],[0,0.94,-0.745],[1.3,0.935,-0.745]],[[-1.3,0.79,-0.76],[0,0.74,-0.765],[1.3,0.8,-0.76]]],{double:false});
+  if(tent){   // a cloth thrown over a ridge pole, let down farther at the front, patched where it wore through
+    const X=[-1.52,-0.76,0,0.76,1.52],top=v=>v<0.5?[2.24+v*2*0.6-Math.sin(v*TAU)*0.07,-1.0+v*2*1.04]:[2.84-(v-0.5)*2*0.46-Math.sin((v-0.5)*TAU)*0.05,0.04+(v-0.5)*2*0.9];
+    const P=(x,v,up=0)=>{const [y,z]=top(v);return [x,y+up-(1-Math.abs(x)/1.52)*0.05+(x%1.5?0:0.02),z]},rows=(lod?[0,0.5,1]:[0,0.17,0.34,0.5,0.67,0.84,1]);
+    k.mat(CLOTH,{color:stripe,seed:r()});k.sheet(rows.map(v=>X.map(x=>P(x,v))),{wind:(u,v)=>Math.sin(v*TAU)**2*0.018+0.004});
+    if(!lod){k.mat(CLOTH,{color:pale,seed:r()});k.sheet([0.12,0.24,0.36].map(v=>[0.35,0.7,1.05].map(x=>P(x,v,0.012))),{wind:(u,v)=>0.012})}
+    for(const [v,s] of [[0,-0.02],[1,0.02]]){k.mat(CLOTH,{color:pale,seed:r()});const n=lod?6:12;for(let i=0;i<n;i++){const x0=-1.52+3.04*i/n,x1=-1.52+3.04*(i+1)/n,a=P(x0,v),b=P(x1,v);k.sheet([[a,[(x0+x1)/2,(a[1]+b[1])/2,a[2]],b],[[x0,a[1]-0.12,a[2]+s],[(x0+x1)/2,a[1]-0.2,a[2]+s],[x1,b[1]-0.12,b[2]+s]]],{wind:(u,v)=>v*0.03})}}
+    k.mat(TIMBER,{color:[0.3,0.24,0.14]});for(const x of [-1.5,1.5])k.tube([[x,2.26,-0.98],[x*0.84,2.3,-0.58]],0.012,{seg:3});
+  }else{
   // the striped awning, sagging between its poles, with a scalloped edge
   const n=lod?6:10;
   for(let s=0;s<n;s++){const x0=-1.5+3*s/n,x1=-1.5+3*(s+1)/n,c=s&1?pale:stripe,P=(x,v)=>[x,2.66-0.52*v-Math.sin(v*Math.PI)*0.08-(Math.abs(x)<1.2?Math.sin((x+1.25)/2.5*Math.PI)*0.04:0),0.82-1.74*v];
-    k.mat(CLOTH,{color:c,seed:r()});const rows=(lod?[0,0.5,1]:[0,0.25,0.5,0.75,1]).map(v=>[P(x0,v),P((x0+x1)/2,v),P(x1,v)]);k.sheet(rows,{wind:(u,v)=>Math.sin(v*Math.PI)*0.02+v*0.008});
-    const a=P(x0,1),b=P(x1,1),m=[(x0+x1)/2,a[1]-0.24,a[2]-0.02];k.sheet([[a,[m[0],a[1],a[2]],b],[[x0,a[1]-0.13,a[2]-0.01],m,[x1,a[1]-0.13,a[2]-0.01]]],{wind:(u,v)=>v*0.035})}
+    k.mat(CLOTH,{color:tint(c,0.9+r()*0.2),seed:r()});const rows=(lod?[0,0.5,1]:[0,0.25,0.5,0.75,1]).map(v=>[P(x0,v),P((x0+x1)/2,v),P(x1,v)]);k.sheet(rows,{wind:(u,v)=>Math.sin(v*Math.PI)*0.02+v*0.008});
+    const a=P(x0,1),b=P(x1,1),m=[(x0+x1)/2,a[1]-0.24,a[2]-0.02];k.sheet([[a,[m[0],a[1],a[2]],b],[[x0,a[1]-0.13,a[2]-0.01],m,[x1,a[1]-0.13,a[2]-0.01]]],{wind:(u,v)=>v*0.035})}}
+  // stock behind and beside the counter: what is not on show yet
+  if(!lod&&trade){
+    const box=(x,y,z,s,c=[0.36,0.25,0.13])=>{k.mat(TIMBER,{color:tint(c,0.75+r()*0.5),seed:r()});k.box(x-s,y,z-s*0.8,x+s,y+s*1.1,z+s*0.8,{faces:'wenst'});k.mat(TIMBER,{color:DARKWOOD});for(const b of [-1,1])k.box(x-s-0.01,y+s*0.42,z+b*s*0.8-0.012,x+s+0.01,y+s*0.58,z+b*s*0.8+0.012)};
+    if(trade==='veg'||trade==='food'||trade==='flowers'){box(-1.66,0,0.05,0.27);box(-1.62,0.3,0.03,0.23);basket(k,-1.62,0.56,0.02,FRUIT[(r()*4)|0],r,0);box(1.0,0.36,0.48,0.2);basket(k,-0.55,0.35,0.48,[0.6,0.42,0.08],r,1);basket(k,0.1,0.35,0.48,FRUIT[(r()*4)|0],r,1)}
+    else if(trade==='fish'){for(const [x,z,s] of [[-1.68,-0.1,0.3],[-1.62,0.5,0.24]]){k.mat(TIMBER,{color:[0.26,0.19,0.12],seed:r()});k.lathe([[s*0.8,0],[s,s*1.5],[s*0.92,s*1.5],[s*0.9,s*1.3]],10,{x,z});k.mat(PAINT,{color:[0.12,0.17,0.19]});k.disc(x,s*1.32,z,s*0.92,10);for(let i=0;i<6;i++){k.mat(WIVER,{color:[0.35,0.42,0.48],seed:r()});const a=i*2.4;k.sphere(x+Math.cos(a)*s*0.45,s*1.4,z+Math.sin(a)*s*0.45,0.045,0.035,0.13,{seg:5,rings:3})}}
+      k.mat(TIMBER,{color:[0.3,0.24,0.14]});k.tube([[-1.24,2.06,-0.6],[0,1.99,-0.62],[1.24,2.06,-0.6]],0.01,{seg:3});for(let i=0;i<8;i++){const x=-1.05+i*0.3;k.mat(WIVER,{color:[0.42,0.36,0.27],seed:r()});k.sphere(x,1.84,-0.62,0.05,0.16,0.03,{seg:5,rings:4});k.tri([x,1.72,-0.62],[x-0.05,1.6,-0.62],[x+0.05,1.6,-0.62]);k.tri([x,1.72,-0.62],[x+0.05,1.6,-0.62],[x-0.05,1.6,-0.62])}}
+    else if(trade==='cloth'||trade==='rope'||trade==='secondhand'){sack(k,-1.62,0,0.1,0.25,r,0);sack(k,-1.55,0,0.55,0.2,r,0);box(0.9,0.36,0.48,0.22);if(trade==='rope')coil(k,1.66,0,0.1,0.3,5,r)}
+    else{box(-1.64,0,0.1,0.26);box(-1.6,0.3,0.12,0.2);box(0.7,0.36,0.48,0.2)}
+    // strings of the season's goods under the beam
+    if(trade==='veg'||trade==='food')for(let i=0;i<6;i++){const x=-1+i*0.4,y=tent?2.2:2.06;k.mat(TIMBER,{color:[0.3,0.24,0.14]});k.tube([[x,y+0.12,-0.6],[x,y-0.36,-0.6]],0.008,{seg:3});k.mat(PAINT,{color:trade==='food'?[0.30,0.09,0.045]:[[0.62,0.56,0.44],[0.55,0.06,0.03],[0.5,0.3,0.1]][i%3],seed:r()});for(let j=0;j<(trade==='food'?2:5);j++)k.sphere(x+(j&1?0.03:-0.03),y-j*(trade==='food'?0.17:0.075),-0.6,trade==='food'?0.05:0.045,trade==='food'?0.1:0.042,0.045,{seg:5,rings:4})}
+  }
   // the goods
   const top=0.93;
   if(trade&&trade!=='fish')wares(k,trade,top,r,lod);

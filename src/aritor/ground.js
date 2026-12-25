@@ -205,7 +205,7 @@ void main(){
     float gut=band1(ax,5.72,6.08),curb=band1(ax,6.08,6.46),edge=band1(ax,6.46,6.6),crown=1.0-smoothstep(0.03,0.09,ax);
     c=mix(c,base*(0.5+0.18*nf),gut);c=mix(c,vec3(0.54,0.50,0.43)*(0.86+0.26*in2(p.xz*0.9)),curb);c=mix(c,base*0.45,max(edge,crown*0.35));
     al=mix(al,c,main);bump=mix(bump,nn*(1.0-curb),main);ro=mix(ro,0.64-0.14*rut-0.18*gut,main);ao=mix(ao,a*(1.0-0.3*gut),main);}
-  if(marble>0.001){vec2 q=p.xz/0.9,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*0.9,fade=smoothstep(0.5,0.12,px),k=h22(i).x,chk=mod(i.x+i.y,2.0);
+  if(marble>0.001){vec2 q=p.xz/0.9,i=floor(q),f=fract(q);float e=min(min(f.x,1.0-f.x),min(f.y,1.0-f.y))*0.9,fade=smoothstep(0.5,0.12,px),k=h22(i).x,chk=mod(i.x+i.y,2.0),mkt=0.0;vec2 bmk=vec2(0.0);
     vec3 c=mix(vec3(0.54,0.51,0.45),vec3(0.47,0.44,0.40),chk*fade+0.5*(1.0-fade))*(0.9+0.18*k*fade+0.08*nz);
     vec2 g=abs(fract(p.xz/7.2)-0.5)*7.2;float bd=smoothstep(3.15,3.15+px,max(g.x,g.y))*smoothstep(3.0,0.8,px);c=mix(c,vec3(0.36,0.27,0.22)*(0.9+0.2*k),bd);
     // the great open floors are laid out: the Public Square in rings round its statue, the forecourt along the palace's axis
@@ -226,8 +226,23 @@ void main(){
         // paths worn pale and warm from corner to corner
         float path=min(abs(dot(l,normalize(vec2(-h.y,h.x)))),abs(dot(l,normalize(vec2(h.y,h.x)))));c=mix(c,c*vec3(0.86,0.8,0.72),smoothstep(2.6,0.4,path+(nf-0.5)*2.5)*smoothstep(30.0,34.0,r)*0.7);}
       c*=1.0-0.14*smoothstep(0.5,0.8,ifb(p.xz*0.17+2.0));}
-    float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.9+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.18*vein*fade;c*=1.0-0.28*(1.0-smoothstep(0.004,0.012+px*0.5,e))*fade;
-    al=mix(al,c,marble);bump=mix(bump,vec2(0.0),marble);ro=mix(ro,0.55+0.14*nf,marble);ao=mix(ao,1.0,marble);}
+    // a market floor: worn slabs in uneven courses, bands of small dark setts between the rows of stalls, and the day's dirt trodden in
+    {vec2 sq=abs(vec2(uSq.z*(p.x-uSq.x)-uSq.w*(p.z-uSq.y),uSq.w*(p.x-uSq.x)+uSq.z*(p.z-uSq.y)))-uSqHalf,fo=abs(vec2(uFore.z*(p.x-uFore.x)-uFore.w*(p.z-uFore.y),uFore.w*(p.x-uFore.x)+uFore.z*(p.z-uFore.y)))-uForeHalf;
+    float mk=step(1.0,min(max(sq.x,sq.y),max(fo.x,fo.y)))*step(pv.r,0.62);
+    if(mk>0.0){float row=floor(p.z/0.58),wd=0.78+0.5*h22(vec2(row,3.0)).x,sx=p.x/wd+h22(vec2(row,9.0)).y;vec2 id=vec2(floor(sx),row),sf=vec2(fract(sx),fract(p.z/0.58));float kk=h22(id+61.0).x,k2=h22(id+77.0).y,ee=min(min(sf.x,1.0-sf.x)*wd,min(sf.y,1.0-sf.y)*0.58);
+      vec3 b=mix(vec3(0.225,0.19,0.145),vec3(0.325,0.285,0.225),smoothstep(0.3,0.7,nz*0.6+n2*0.4))*mix(vec3(1.0),pv.rgb*2.0,0.45);
+      vec3 st=b*(1.0+(0.44*kk-0.22)*fade)*mix(vec3(1.0),vec3(1.10,0.95,0.80),step(0.70,k2)*fade)*mix(vec3(1.0),vec3(0.86,0.93,1.0),step(k2,0.16)*fade)*(0.88+0.24*ifb(p.xz*4.0+kk*30.0));
+      float jt=smoothstep(0.005,0.03,ee),cr=abs(sf.x-0.5-(k2-0.5)*0.5-(in2(p.xz*6.0)-0.5)*0.14)*wd;jt*=1.0-(1.0-smoothstep(0.004,0.016+px,cr))*step(0.84,kk)*0.8;
+      vec3 m_=mix(b,mix(mix(b*0.45,vec3(0.085,0.105,0.04)*(0.7+0.7*nf),smoothstep(0.52,0.66,n2)*0.8),st,jt),fade);
+      // the bands, of setts laid on edge
+      vec2 gg=abs(fract(p.xz/vec2(9.6,9.28))-0.5)*vec2(9.6,9.28);float bw=max(gg.x-4.42,gg.y-4.34),on=smoothstep(-px,px,bw)*smoothstep(4.0,1.0,px),sf2=smoothstep(0.12,0.04,px);
+      vec4 ss=stones(p.xz/0.17,0.45);m_=mix(m_,mix(vec3(0.155,0.14,0.125),mix(vec3(0.06),vec3(0.17,0.15,0.13)*(0.7+0.7*ss.y),smoothstep(0.02,0.14,ss.x)),sf2)*(0.8+0.4*nf),on);
+      // worn pale where the crowd goes; oil, squashed fruit and washed-down water elsewhere
+      float way=smoothstep(0.10,0.0,abs(ifb(p.xz*0.06+vec2(3.0,8.0))-0.5)),stn=smoothstep(0.54,0.72,ifb(p.xz*0.42+13.0)+(nf-0.5)*0.2),wet=smoothstep(0.55,0.64,ifb(p.xz*0.16+44.0)+(nf-0.5)*0.05);
+      m_*=(1.0+0.16*way)*(1.0-0.30*stn*(1.0-0.6*way))*(0.93+0.14*n0);m_*=mix(vec3(1.0),vec3(0.66,0.62,0.56),wet);
+      c=mix(c,m_,mk);e=mix(e,1.0,mk);mkt=mk*(0.10+0.42*wet);bmk=vec2(sf.x<0.5?-1.0:1.0,0.0)*(1.0-smoothstep(0.0,0.05,min(sf.x,1.0-sf.x)*wd))+vec2(0.0,sf.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.05,min(sf.y,1.0-sf.y)*0.58));bmk=(bmk*0.24+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade*mk*(1.0-wet*0.8);bmk=mix(bmk,ss.zw*(1.0-smoothstep(0.0,0.4,ss.x))*0.4*sf2,on*mk);}}
+    float vein=1.0-smoothstep(0.0,0.05,abs(ifb(p.xz*0.9+vec2(ifb(p.xz*1.9),ifb(p.xz*1.9+7.0))*1.6+k*9.0)-0.5));c*=1.0-0.18*vein*fade*step(mkt,0.0);c*=1.0-0.28*(1.0-smoothstep(0.004,0.012+px*0.5,e))*fade;
+    al=mix(al,c,marble);bump=mix(bump,bmk,marble);ro=mix(ro,0.55+0.14*nf-mkt*0.6+0.12*step(0.001,mkt),marble);ao=mix(ao,1.0,marble);}
   vec3 Nd=N;
   if(wall>0.004){ // rubble laid dry in rough courses, a coping where it meets the top, moss and weeds in it
     vec2 q=vec2(abs(N.x)>abs(N.z)?p.z:p.x,p.y+(n2-0.5)*0.35)/vec2(0.52,0.27);float fade=smoothstep(0.30,0.09,max(px,fwidth(p.y))),k=0.5;vec3 base=mix(vec3(0.27,0.225,0.165),vec3(0.37,0.315,0.235),nz)*(0.85+0.3*n2);
