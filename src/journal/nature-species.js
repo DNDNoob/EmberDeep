@@ -4,7 +4,8 @@
 //   asset  the catalog model that is sketched (src/assets/index.js), with `opts` for its build
 //   note   only what can be seen in the game or is said in its code and docs: no uses, origins or legends
 // Order here is the order in the book.
-//   view   how it is posed for its sketch: {turn, tilt} in radians, and any other studio setting (foot, plant)
+//   view   how it is posed for its sketch: {turn, tilt} in radians, and any other studio setting (foot, plant, fill: how much of
+//          the page it takes, dim: under 1 keeps a dark leaf dark)
 const plant=(id,name,asset,note,opts,view)=>({id,name,kind:'plant',asset,note,opts,view});
 const animal=(id,name,asset,note,opts,view)=>({id,name,kind:'animal',asset,note,opts,view});
 
@@ -15,8 +16,8 @@ export const SPECIES=[
   plant('cypress','Cypress','aritor-cypress','Tall, dark and narrow. Near the palace they stand in rows.'),
   plant('olive','Olive tree','aritor-olive','A low tree with a leaning, twisted trunk and a soft gray-green crown. Some are planted in stone.'),
   plant('palm','Palm','aritor-palm','Long fronds at the top of a tall trunk, nuts tucked under them and a skirt of dry leaves.',{seed:3}),
-  plant('skideram','Skideram tree','aritor-school-skideram','A twisted trunk under wide, flat crowns, tall enough to show over a school wall.'),
-  plant('trestocur','Trestocur tree','aritor-trestocur','Several trunks spiral up together out of woven roots and carry one heavy crown. It grows on the floating farm islands.'),
+  plant('skideram','Skideram tree','aritor-skideram','A straight reddish trunk with boughs in flat shelves that narrow upward. The ones in the schools’ yards are twisted, under wide, flat crowns.'),
+  plant('trestocur','Trestocur tree','aritor-bank-trestocur','Trunks that cross and twist up out of tangled roots, under a heavy crown of leaves. It grows on the floating farm islands, and by the stream.'),
   plant('ordus','Ordus','aritor-ordus','Tall green stalks with big white flowers, and fruit that is green, orange and purple. Farmed out on the floating islands.',{},{turn:0.5,tilt:0.38}),
   plant('tomalt','Tomalt vine','aritor-tomalt-vine','Woody stems creep up the stonework, with leaves standing off them in layers.',{wall:true},{turn:3.5,tilt:0.1}),
   plant('ivy','Ivy','aritor-tomalt-vine','It climbs the front corner of some of the older houses and runs along the side.',{variant:1,corner:true},{turn:2.2,tilt:0.12}),
@@ -29,6 +30,18 @@ export const SPECIES=[
   plant('bed-daisies','Bed daisies','aritor-bed-daisies','Set close together in the flower beds, in drifts of one color at a time: white, blue, violet, lilac and gold.',{},{turn:0.4,tilt:0.45}),
   plant('flower-spikes','Flower spikes','aritor-flower-spikes','Tall spikes of blossom that stand up among the bed flowers, in the deeper blues and violets.',{},{turn:0.4,tilt:0.25}),
   plant('waterlily','Water lily','aritor-water-lily','Round green pads on the still water of the garden pools, with a white flower here and there.',{},{turn:1.2,tilt:0.6}),
+  plant('poplar','Poplar','aritor-poplar','A tall, narrow column of leaves, standing along the roads and by the water.'),
+  plant('oak','Oak','aritor-oak','A broad old shade tree: a great trunk, heavy limbs, and a crown in masses.'),
+  plant('box','Box','aritor-shrub','A small, round, dark shrub, sometimes clipped into a row along a house.',{kind:'box'},{fill:0.62,tilt:0.3,dim:0.8}),
+  plant('rose','Rose bush','aritor-shrub','A leafy bush with blooms scattered over it.',{kind:'rose'}),
+  plant('oleander','Oleander','aritor-shrub','Tall stems of narrow leaves with clusters of flowers.',{kind:'oleander'}),
+  plant('lavender','Lavender','aritor-shrub','A low gray-green cushion standing full of flower spikes.',{kind:'lavender',plate:true},{tilt:0.25}),
+  plant('lilac','Lilac','aritor-shrub','A high, full bush heaped with clusters of blossom.',{kind:'lilac'}),
+  plant('juniper','Juniper','aritor-shrub','A dense, dark, prickly cone of a shrub.',{kind:'juniper'}),
+  plant('laurel','Laurel','aritor-shrub','A thick, dark evergreen mass, taller than it is wide.',{kind:'laurel'},{dim:0.62}),
+  plant('berry','Berry bush','aritor-shrub','A spreading bush dotted with small red berries.',{kind:'berry',plate:true}),
+  plant('broom','Broom','aritor-shrub','A spray of thin upright stems tipped with yellow.',{kind:'broom',plate:true},{foot:0.56}),
+  plant('pampas','Pampas grass','aritor-shrub','A fountain of long blades with pale plumes standing over it.',{kind:'pampas'},{foot:0.56}),
   animal('tidewalker','Tidewalker','aritor-tidewalker','A little shellfish with a domed, ridged shell. It walks sideways along the edge of the tide.',{},{turn:2.7,tilt:0.45}),
   animal('padayipm','Padayipm','aritor-padayipm','Black, with a masked face and a ringed, bushy tail. It sits up on lamp posts and roofs and glides from one to the next.',{},{turn:2.2,tilt:0.15}),
   animal('bruskav','Bruskav','aritor-bruskav','A huge, shaggy draft beast, gentle for its size. It wears a yoke and pulls carts through the streets.',{},{turn:2.1,tilt:0.12}),

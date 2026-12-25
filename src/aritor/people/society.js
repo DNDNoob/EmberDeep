@@ -4,6 +4,7 @@
 //   createSociety({P,life,book,saved,rng,save,say,snd,purse,takeGems,giveGems,name,face,put,posters,now}) ->
 //     {update(dt,me,ctx),deed(d),news(eventId,x,z),aimed,fade,talkable(me),rep,web,watch,dispose}
 //   me: {x,y,z,fx,fz,yaw,press,crouch}   ctx: {hour,watching,aloft,leaving,busy (the press is wanted by something else)}
+import {cleanFaces,cleanFace,FACES_KEPT} from '../../journal/faces-data.js';
 import {gossipWeb,cleanGossip} from '../../gossip.js';
 import {reputation,cleanReputation,tierOf,firstFeeling,priceFactor,willTrade,CRIME_NAMES} from '../../reputation.js';
 import {saveBook,nearestPerson} from './book.js';
@@ -34,7 +35,7 @@ const seconds=text=>Math.max(3.5,Math.min(10,2.2+text.length*0.065));
 const facing=(me,o,d=dist(o,me))=>d<0.7?1:((o.x-me.x)*me.fx+(o.z-me.z)*me.fz)/d;
 
 export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say=()=>{},snd=()=>{},purse=()=>0,takeGems=()=>false,giveGems=()=>{},
-  name=()=>'',face=()=>null,put=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null}){
+  name=()=>'',face=()=>null,put=()=>{},faces=null,saveFaces=()=>{},posters=null,now=()=>Date.now(),exchange=null,onVoice=null}){
   const people=book.people,person=id=>({...people[id],id});
   const crawler=()=>name()||'the Delver';
   const Name=()=>{const n=crawler();return n[0].toUpperCase()+n.slice(1)};
@@ -45,6 +46,18 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
   const quote=(id,line,s)=>{if(line)tell(people[id].name+': "'+line.replace(/^"|"$/g,'')+'"',s)};
   life.personOf=id=>book.at[id];
 
+  // how those met look, for the journal's portraits (journal/faces-data.js): written when first seen close, and again should they change
+  const seenAs=cleanFaces(faces);let facesAt=0;
+  function noteFaces(me){
+    let fresh=false;
+    for(const o of life.near(me.x,me.z,15)){
+      const id=o.person;if(!id||!(G.met[id]>0))continue;
+      const from=cleanFace(life.lookOf?.(o.id));if(!from||String(seenAs.get(id))===String(from))continue;
+      seenAs.delete(id);seenAs.set(id,from);fresh=true;
+    }
+    while(seenAs.size>FACES_KEPT)seenAs.delete(seenAs.keys().next().value);
+    if(fresh)saveFaces({v:1,faces:Object.fromEntries(seenAs)});
+  }
   let t=0,roundAt=0,watching=false,gone=false,fade=0,aimed=null,look=0,talk=null,remarkAt=8,remarkLook=1,remarked='',asked=null;
   const visit={met:new Map(),alms:new Set(),stalls:new Set()};
 
@@ -283,6 +296,7 @@ export function createSociety({P,life,book,saved,rng=Math.random,save=()=>{},say
     // gossip goes round, and reputation with it
     if((roundAt+=dt)>=GOSSIP_ROUND){roundAt=0;G.last=now();web.spread(1);lawNews(rep.tick(1).found);persist()}
     watch.update(dt,me,{t,level:rep.wanted('crawler'),off:aloft||leaving,hour});
+    if((facesAt-=dt)<=0){facesAt=0.5;noteFaces(me)}
     if(talk&&Math.hypot(me.x-talk.x,me.z-talk.z)>LEAVE)talk=null;
     chat.update(dt,me,aloft||leaving||fade>0.5);
     const free=!aloft&&!leaving&&!busy;

@@ -140,9 +140,11 @@ export const CSS=`
 .j-sketch.j-none{display:none}
 .j-bust{float:right;width:176px;height:220px;margin:0 0 2px 6px;shape-outside:polygon(14% 0,100% 0,100% 88%,22% 88%,6% 60%)}
 .j-invite{margin:22px 6px!important;font-family:var(--hand);font-size:21px;line-height:1.6;text-align:center;color:var(--soft)}
-.j-specimen{display:flex;align-items:center;gap:12px;margin:0 0 6px;padding:8px 0 4px}
+.j-specimen{display:flex;align-items:center;gap:8px;margin:0;box-sizing:border-box;min-height:calc((var(--page-h,560px) - 44px)/2)}
 .j-specimen.j-flip{flex-direction:row-reverse}
-.j-plant{flex:0 0 min(50%,184px);aspect-ratio:4/5}
+.j-plant{flex:0 0 min(53%,254px,calc(var(--page-h,560px)*.4 + 2px));aspect-ratio:4/5;margin:-22px 0}
+.j-body.j-pair{display:flex;flex-direction:column;justify-content:space-evenly}
+.j-body.j-pair>.j-cell{flex:none}
 .j-specimen figcaption{flex:1;min-width:0;text-align:center}
 .j-name{margin:0 0 6px;padding-bottom:8px;font-family:var(--hand);font-size:23px;font-weight:400;line-height:1.2;color:var(--red);background:var(--rule2) center bottom/90% 10px no-repeat;overflow-wrap:anywhere}
 .j-specimen figcaption p{margin:0 0 5px;font-size:14px;line-height:1.45}
@@ -161,11 +163,7 @@ export const CSS=`
     linear-gradient(90deg,rgba(0,0,0,.55),transparent 18px),
     repeating-linear-gradient(45deg,rgba(0,0,0,.14) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(255,255,255,.08) 0 1px,transparent 1px 3px),var(--tab);
   clip-path:polygon(0 0,calc(100% - 1px) 0,calc(100% - 7px) 7%,calc(100% - 2px) 13%,calc(100% - 11px) 27%,calc(100% - 10px) 36%,calc(100% - 15px) 50%,calc(100% - 9px) 61%,calc(100% - 12px) 70%,calc(100% - 3px) 85%,calc(100% - 7px) 92%,100% 100%,0 100%);transition:width .15s}
-.journal .j-tab:after{content:"";position:absolute;left:12px;top:50%;width:24px;height:24px;margin-top:-12px;background:center/100% no-repeat}
-.journal .j-tab[data-tab="you"]:after{background-image:var(--mark-you)}.journal .j-tab[data-tab="quests"]:after{background-image:var(--mark-quests)}
-.journal .j-tab[data-tab="people"]:after{background-image:var(--mark-people)}.journal .j-tab[data-tab="reputation"]:after{background-image:var(--mark-reputation)}
-.journal .j-tab[data-tab="trade"]:after{background-image:var(--mark-trade)}
-.journal .j-tab[data-tab="discoveries"]:after{background-image:var(--mark-discoveries)}.journal .j-tab[data-tab="notes"]:after{background-image:var(--mark-notes)}
+.journal .j-tab:after{content:"";position:absolute;left:12px;top:50%;width:24px;height:24px;margin-top:-12px;background:var(--markart) center/100% no-repeat}
 .journal .j-tab[aria-selected="true"]{width:150px;color:#fff;font-weight:700}
 .journal .j-tab[aria-selected="true"]:before{content:"◆";font-size:9px;margin-right:4px}
 .journal .j-tab[aria-selected="true"]{padding-left:40px}
@@ -229,10 +227,16 @@ body.touch .j-hint{display:none}
 .journal.short .j-tail{width:min(180px,60%);margin-bottom:0}
 .journal.narrow .j-chapter{--cap:66px;font-size:37px}
 .journal.short .j-spec{width:min(100px,100%)}
-.journal.short .j-plant{flex-basis:min(46%,150px)}
+.journal.short .j-specimen{min-height:0}
+.journal.short .j-plant{flex-basis:min(56%,200px);margin:-12px 0 -30px}
 .journal.short .j-name{font-size:19px}
-.journal.narrow .j-plant{flex-basis:52%}
-.journal.narrow .j-name{font-size:21px}
+.journal.narrow .j-specimen,.journal.narrow .j-specimen.j-flip{display:flow-root}
+.journal.narrow .j-plant{float:left;width:184px;height:230px;margin:-4px 0 -14px -12px}
+.journal.narrow .j-flip .j-plant{float:right;margin:-4px 0 -14px}
+.journal.narrow .j-specimen figcaption{text-align:left;padding-top:16px}
+.journal.narrow .j-specimen .j-name{display:flow-root}   /* its rule stops at the sketch */
+.journal.narrow .j-flip figcaption{text-align:right}
+.journal.narrow .j-name{font-size:19px;background-size:100% 9px}
 .journal.short .j-running{height:17px;font-size:14px}
 .journal.short .j-foot{height:20px}
 .journal.short .j-tabs{gap:4px;width:128px}

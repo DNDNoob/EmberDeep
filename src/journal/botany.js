@@ -20,7 +20,9 @@ vec3 albedo(){vec3 al=vC;
   return al;}`;
 const PASS={
   // lit as the studio lights everything: from high on the left, with the leaves letting a little through
-  color:'void main(){vec3 al=albedo(),n=normalize(vN);float d=dot(n,normalize(vec3(-0.5,0.68,0.54)));o=vec4(al*(0.75+1.5*max(d,0.0)+0.25*max(-d,0.0)+0.35*max(n.y,0.0)),1.0);}',
+  // (a bloom or a berry is lit less hard than the leaves, or the strong light bleaches its color to nothing)
+  color:'void main(){vec3 al=albedo(),n=normalize(vN);float d=dot(n,normalize(vec3(-0.5,0.68,0.54)));float lit=0.75+1.5*max(d,0.0)+0.25*max(-d,0.0)+0.35*max(n.y,0.0);'+
+    'if(vK>0.5&&max(al.r,al.b)>al.g*1.2)lit=0.7+0.4*max(d,0.0);o=vec4(al*lit,1.0);}',
   normal:'void main(){albedo();o=vec4(normalize(vV)*0.5+0.5,1.0);}',
   depth:'void main(){albedo();vec3 e=fract(vec3(1.0,255.0,65025.0)*gl_FragCoord.z);e-=e.yzz*vec3(1.0/255.0,1.0/255.0,0.0);o=vec4(e,1.0);}',
 };

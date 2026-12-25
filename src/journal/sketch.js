@@ -29,6 +29,12 @@ export function pigment([r,g,b]){
   return [r,g,b].map((v,i)=>Math.round(Math.max(30,Math.min(225,(v*0.82+l*0.18)+lift+[10,0,-10][i]))));
 }
 
+// a townsperson's own color, so the portrait can be told for the one in the street: no warming (it turns blue dye gray), little lift
+function own([r,g,b]){
+  const l=lum(r,g,b),lift=Math.max(0,70-l)*0.4;
+  return [r,g,b].map(v=>Math.round(Math.max(24,Math.min(235,l+(v-l)*1.3+lift))));
+}
+
 // thin an edge map along its gradient and follow what is left into chains of points
 export function chains(mag,dirx,diry,w,h,lo,hi,min=7){
   const thin=new Float32Array(w*h);
@@ -70,7 +76,7 @@ export function chains(mag,dirx,diry,w,h,lo,hi,min=7){
 // washes, and only the eyes, brows and mouth put down in ink.
 // Plants and animals (plant: true or false, for the Nature chapter; null otherwise) are painted as a naturalist would: every
 // blossom keeps its own color and the pen goes lightly, so that leaves do not clot into a blot of ink.
-export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=null}={}){
+export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=null,dim=1,ownSkin=false}={}){
   const {w,h,color,normal,depth}=shot,n=w*h,A=sheet(w,h,w,seed),g=A.g;
   const mask=new Uint8Array(n),tone=new Float32Array(n),z=new Float32Array(n);
   let count=0;
@@ -85,7 +91,7 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=nu
   // the middle of the skin's own light, so its shading is about that and not about the clothes
   const lit=[];for(let i=0;i<n;i+=7)if(flesh[i])lit.push(lum(color[i*4],color[i*4+1],color[i*4+2]));
   lit.sort((a,b)=>a-b);
-  const mid=lit[lit.length>>1]||128,hue=skin!=null?pigment([skin>>16&255,skin>>8&255,skin&255]):null;
+  const mid=lit[lit.length>>1]||128,hue=skin!=null?(ownSkin?c=>c:pigment)([skin>>16&255,skin>>8&255,skin&255]):null;
   // skin, and everything within `r` of it
   const nearSkin=(i,r)=>flesh[i]||flesh[i-r]||flesh[i+r]||flesh[i-r*w]||flesh[i+r*w];
   const inSkin=(i,r)=>flesh[i]&&flesh[i-r]&&flesh[i+r]&&flesh[i-r*w]&&flesh[i+r*w];
@@ -96,7 +102,7 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=nu
   for(let i=0;i<n;i++)if(mask[i])tone[i]=Math.max(0,Math.min(1,(tone[i]-lo)/(hi-lo)));
   yield;
   // washes: each color group on its own, shifted a little off the drawing the way a loose brush goes
-  const groups=yield* colorGroups(color,mask,4),pig=groups.map(pigment);
+  const groups=yield* colorGroups(color,mask,ownSkin?6:4),pig=groups.map(ownSkin?own:pigment);
   const which=new Int8Array(n).fill(-1);
   for(let i=0;i<n;i++){
     if(i%(w*50)===0)yield;
@@ -116,15 +122,21 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=nu
       if(sx<0||sy<0||sx>=w||sy>=h)continue;
       if(flesh[y*w+x]){
         const j=(y*w+x)*4,l=lum(color[j],color[j+1],color[j+2]),o=j;
-        const a=Math.max(0.3,Math.min(0.66,0.47-(l-mid)/mid*0.42))*(0.94+noise(x/60+5,y/60+11)*0.12);
+        // (their own skin: a dark skin takes more paint, or the paper pales it)
+        const deeper=ownSkin?Math.max(0,210-lum(...hue))/255*0.75:0;
+        const a=Math.min(0.94,Math.max(0.3,Math.min(0.66,0.47-(l-mid)/mid*0.42))+deeper)*(0.94+noise(x/60+5,y/60+11)*0.12);
         d[o]=hue[0];d[o+1]=hue[1];d[o+2]=hue[2];d[o+3]=a*255;continue;
       }
       let i=sy*w+sx;if(flesh[i])i=y*w+x;
       if(plant){
         // foliage and bloom: the color under the brush, a little loose, deeper in the shade and at the edge of the wash
-        const j=mask[i]?i:mask[y*w+x]?y*w+x:-1;if(j<0)continue;
-        const r0=color[j*4],g0=color[j*4+1],b0=color[j*4+2],mean=lum(r0,g0,b0),t=tone[j],deep=0.78+t*0.42,lift=Math.max(0,120-mean)*0.55,o=(y*w+x)*4;
-        d[o]=Math.min(245,(mean+(r0-mean)*1.45+lift)*deep+6);d[o+1]=Math.min(245,(mean+(g0-mean)*1.25+lift)*deep);d[o+2]=Math.min(245,(mean+(b0-mean)*1.45+lift)*deep-6);
+        // (a bloom is painted where it is: brushed loosely, a small head would take its color from the leaf beside it)
+        const here=y*w+x,bloom=mask[here]&&Math.max(color[here*4],color[here*4+2])>color[here*4+1]*1.12;
+        const j=bloom?here:mask[i]?i:mask[here]?here:-1;if(j<0)continue;
+        const r0=color[j*4],g0=color[j*4+1],b0=color[j*4+2],mean=lum(r0,g0,b0),t=tone[j],deep=0.78+t*0.42,lift=Math.max(0,120-mean)*0.55,o=here*4;
+        // dim: a dark evergreen stays dark, so it is told from the lighter leaves
+        const by=bloom?Math.min(1,deep):deep*dim;
+        d[o]=Math.min(245,(mean+(r0-mean)*1.45+lift)*by+6);d[o+1]=Math.min(245,(mean+(g0-mean)*1.25+lift)*by);d[o+2]=Math.min(245,(mean+(b0-mean)*1.45+lift)*by-6);
         d[o+3]=255*Math.min(0.97,(0.66+(1-t)*0.3)*(0.8+noise(x/45+5,y/45+11)*0.4)*(0.9+noise(x/3.1,y/3.1)*0.2));
         continue;
       }
@@ -133,6 +145,7 @@ export function* inkSketch(shot,{seed=1,fade='foot',skin=null,plant=null,foot=nu
       const bloom=noise(x/70+5,y/70+11),grain=noise(x/3.1,y/3.1);
       // paper for the lights, the full pigment in the shade, a tide line at the edge
       let a=t>0.8?Math.max(thin,(thin||0.22)-(t-0.8)*2):0.34+(0.8-t)*0.62;
+      if(ownSkin)a=Math.max(a,0.55);
       a*=0.7+bloom*0.6;a*=0.82+grain*0.36;if(edge)a=Math.min(0.92,a*1.3+0.05);
       const o=(y*w+x)*4,shade=t<0.35?0.7+t*0.85:1;
       d[o]=p[0]*shade;d[o+1]=p[1]*shade;d[o+2]=p[2]*shade;d[o+3]=Math.max(0,Math.min(255,a*255));

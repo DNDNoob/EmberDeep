@@ -20,6 +20,7 @@ import * as LH from './lifelike-head.js';
 import * as SP from './shared-person.js';
 import {heldModel} from './held-things.js';
 import {aritorLook,personRecipe} from './aritor-people.js';
+import {stripes} from './aritor-bodies.js';
 import {FURNISHINGS,furnishing} from './furnishings.js';
 import * as R from './room-door.js';
 import * as VX from './voxel-props.js';
@@ -252,7 +253,7 @@ export const ASSETS = {
   'lifelike-head': {group:'character',build:(o={})=>LH.lifelikeHeadModel(o.face),note:'a realistic head and shoulders from Google\'s GNM model (models/lifelike/, docs/lifelike-head.md); userData.setFace(face) takes a face from src/player-face.js; empty until its files load; pose(t,{look})'},
   'shared-person': {group:'character',build:(o={})=>SP.sharedPersonModel(o),note:'the shared 3D NPC bodies (body: man, woman, aritea or ezonai; models/npc-*.glb, see docs/npc-base.md) dressed as market people; colors from a recipe; shows the market person until the file loads; pose(t,{speed,talk,attack,armUp})'},
   'aritor-held': {group:'prop',build:({kind='basket'}={})=>heldModel(kind),note:'what a townsperson holds or shoulders: basket, sack, bread, stick, mug, broom, hammer, book, lute, bucket, net (HELD_NAMES); the crowd of crowd-person.js fits them to the hands; pose(t)'},
-  'aritor-person': {group:'character',build:(o={})=>SP.sharedPersonModel(personRecipe(aritorLook(o.seed??1,o))),note:'someone from the streets of Aritor in full detail: seed, people (koshan, attarian, reshavi, braskite, majan, spadillite, nandooran), body (carter, merchant, weaver, matron), role (town, merchant, slave); whole crowds that swap detail by distance come from crowd-person.js; pose(t,{speed,talk,attack,armUp})'},
+  'aritor-person': {group:'character',build:(o={})=>{const look=aritorLook(o.seed??1,o);return SP.sharedPersonModel({...personRecipe(look),finish:stripes(look.stripe)})},note:'someone from the streets of Aritor in full detail: seed, people (koshan, attarian, reshavi, braskite, majan, spadillite, nandooran), body (carter, merchant, weaver, matron), role (town, merchant, slave); whole crowds that swap detail by distance come from crowd-person.js; pose(t,{speed,talk,attack,armUp})'},
   keeper: {group: 'character', build: () => H.bakeRecipe(H.KEEPER), note: 'the Keeper: sculpted NPC recipe, baked by the NPC kit, posed in game.js'},
   // the hamlet door room (hamlet.js and hamlet-*.js): storybook village, villagers and the night thing
   cottage: {group:'prop',build:(o={})=>M.cottageModel({storeys:(o.variant|0)%2+1,roof:['thatch','slate'][(o.variant|0)>>1&1],...o}),note:'crooked half-timbered cottage (jetty, thatch or slate, shutters, door); pose(t,{lit,shutters,door}); smithy:true adds an open forge'},
@@ -360,5 +361,6 @@ ASSETS['aritor-wiverwell'] = {group: 'prop', build: ({form = 'village', variant,
 for(const [id,fn,note] of [['aritor-froughter',()=>AP.plantModel('froughter'),'spreading tree with low limbs heavy with white and pale blue bloom'],['aritor-broadleaf',o=>AP.plantModel('broad',o),'full round garden tree'],['aritor-cypress',o=>AP.plantModel('cypress',o),'tall dark cypress'],['aritor-hedge','hedge','clipped hedge (w, d, h)'],['aritor-flowerbed',AP.bedModel,'stone-curbed bed of flowers in two colors (w, d)'],['aritor-urn','urn','marble urn planted with flowers'],['aritor-garden-statue','statue','robed figure on a round step'],['aritor-pool','pool','still pool in a marble rim with lilies (w, d)'],['aritor-tomalt-wall',AP.vineModel,'tall wall covered both sides in tomalt bark (w, hole)'],['aritor-pavilion','pavilion','round domed belvedere on eight columns'],['aritor-balustrade','railing','a run of stone balustrade (w)'],['aritor-pot',()=>AP.shaderModel(AG.plantPot()),'clay doorstep pot'],['aritor-reeds',()=>AP.shaderModel(AP.reedGeometry()),'clump of lake reeds with brown heads'],['aritor-roots',()=>AP.shaderModel(AP.rootGeometry()),'surface roots spreading from a trunk']])
   ASSETS[id]={group:'prop',build:({seed,lod}={})=>typeof fn==='function'?fn({seed,lod}):aritorMesh(AG[fn]({seed,lod})),note};
 // the tall trees and the shrubs of Aritor (aritor-plants.js)
-for(const k of AP.TALL_KINDS)if(k!=='froughter')ASSETS['aritor-'+k]={group:'prop',build:({seed,lod}={})=>AP.plantModel(k,{seed,lod}),note:'Aritor tall tree: '+k};
-ASSETS['aritor-shrub']={group:'prop',build:({kind='rose',variant}={})=>AP.shaderModel(AP.shrubGeometry(variant===undefined?kind:AP.SHRUBS[variant%AP.SHRUBS.length])),note:'Aritor shrubs and bushes (kind: '+AP.SHRUBS.join(', ')+')'};
+// (the stream bank's trestocur has an id of its own: 'aritor-trestocur' is the farm islands', from aritor-boats.js)
+for(const k of AP.TALL_KINDS)if(k!=='froughter')ASSETS[k==='trestocur'?'aritor-bank-trestocur':'aritor-'+k]={group:'prop',build:({seed,lod}={})=>AP.plantModel(k,{seed,lod}),note:'Aritor tall tree: '+(k==='trestocur'?'trestocur on the stream bank':k)};
+ASSETS['aritor-shrub']={group:'prop',build:({kind='rose',variant,plate}={})=>AP.shaderModel(AP.shrubGeometry(variant===undefined?kind:AP.SHRUBS[variant%AP.SHRUBS.length],{plate})),note:'Aritor shrubs and bushes (kind: '+AP.SHRUBS.join(', ')+')'};

@@ -20,6 +20,7 @@ import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
 import {createNature} from './nature.js';   // the journal's Nature chapter
 import {NATURE_KEY} from '../journal/nature-data.js';
+import {FACES_KEY} from '../journal/faces-data.js';
 import {createTrade,validSalt,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
@@ -108,6 +109,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the player's own name: the market's crawler is somebody else
     const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
     return createSociety({P,life:C.life,book:cityBook(P),saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
+      faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:o.load?.('face',null)}),
       // open talk, by voice and by the talk button (people/chat.js)

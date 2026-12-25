@@ -37,7 +37,7 @@ export function createSketcher(getRenderer,model){
   }
   // The Nature chapter's framing: seen from a little above (tilt), filling the page from its points and not from its box, which
   // for a round crown or a spread of fins leaves half the paper empty.
-  function fit(object,tilt=0.12){
+  function fit(object,tilt=0.12,fill=1){
     const {camera}=set();
     const pts=[],v=new THREE.Vector3(),q=new THREE.Matrix4();
     object.updateMatrixWorld(true);
@@ -58,7 +58,7 @@ export function createSketcher(getRenderer,model){
       for(const p of pts){v.copy(p).project(camera);x0=Math.min(x0,v.x);x1=Math.max(x1,v.x);y0=Math.min(y0,v.y);y1=Math.max(y1,v.y)}
       const k=Math.max((x1-x0)/1.8,(y1-y0)/1.62),up=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,1),right=new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld,0);
       mid.addScaledVector(right,(x0+x1)/2*half*camera.aspect*dist).addScaledVector(up,((y0+y1)/2-0.1)*half*dist);
-      dist*=k;
+      dist*=k/fill;
     }
     place();return true;
   }
@@ -141,7 +141,7 @@ export function createSketcher(getRenderer,model){
     try{
       light(made.frame==='bust');
       made.object.traverse(o=>{o.frustumCulled=false});
-      if(made.plant==null?!aim(turn,made.frame):!fit(turn,made.tilt))return null;
+      if(made.plant==null?!aim(turn,made.frame):!fit(turn,made.tilt,made.fill))return null;
       // compile first, against the targets it will really be drawn into
       for(const [target,pass] of [[s.rt,'color'],[s.flat,'normal'],[s.flat,'depth']]){
         const ready=borrowed(()=>{getRenderer().setRenderTarget(target);const undo=dressed(made.object,pass,leaves);try{return getRenderer().compileAsync(s.scene,s.camera)}finally{undo()}});
@@ -178,7 +178,7 @@ export function createSketcher(getRenderer,model){
       made=await model(spec);if(!made)return null;
       go();
       const shot=await shoot(made,go);if(!shot)return null;
-      return await idle(watched(inkSketch(shot,{seed:hashStr(key)%100000,fade:made.frame==='bust'?'bust':'foot',skin:made.skin,plant:made.plant,foot:made.foot})),{budget:14});
+      return await idle(watched(inkSketch(shot,{seed:hashStr(key)%100000,fade:made.frame==='bust'?'bust':'foot',skin:made.skin,ownSkin:made.ownSkin,plant:made.plant,foot:made.foot,dim:made.dim})),{budget:14});
     }catch(e){
       if(e===STOP){cache.delete(key);return undefined}
       console.warn('journal sketch:',key,e);return null;

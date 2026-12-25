@@ -40,6 +40,7 @@ import {speciesById} from './journal/nature-species.js';
 import {createSketcher} from './journal/studio.js';
 import {ASSETS} from './assets/index.js';
 import {loadBody} from './assets/shared-person.js';
+import {aritorLook} from './assets/aritor-people.js';
 import {DOOR_FIELDWORK,canSeeFieldSubject,readFieldwork,fieldworkEntry,documented,understood} from './door-fieldwork.js';
 import {createPhoneCalls} from './phone-calls.js';
 import {roomMobExhibit} from './room-mob-exhibits.js';
@@ -8529,6 +8530,14 @@ async function journalModel(spec){
     const object=ASSETS[s.asset].build({...s.opts});object.userData.pose?.(1,{});
     // the plants' leaf materials and the sheet they are cut from are shared: only this sketch's geometry is given back
     return {object,frame:'full',plant:s.kind==='plant',...s.view,dispose(){object.traverse(o=>o.geometry?.dispose())}};
+  }
+  // one of Aritor's townspeople, as the street draws them; no portrait at all rather than the wrong one
+  if(spec.look?.model==='aritor-person'){
+    const look=aritorLook(spec.look.seed,spec.look);
+    if(!await Promise.race([loadBody('aritor-'+look.body),new Promise(ok=>setTimeout(ok,8000,false))]))return null;
+    const object=ASSETS['aritor-person'].build({...spec.look});object.userData.pose?.(1,{});
+    if(look.head)object.getObjectByName('head')?.scale.setScalar(look.head);   // a child's
+    return {object,frame:'bust',skin:new THREE.Color(...look.skin).getHex(),ownSkin:true,dispose(){object.traverse(o=>{if(o.isMesh)o.material?.dispose?.()})}};
   }
   const look={...spec.look};let kind=look.model||'market-person',shared=false;
   if(kind==='shared-person'){

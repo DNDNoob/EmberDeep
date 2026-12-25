@@ -84,10 +84,11 @@ export const LIFELIKE={
   noble:{bodies:['robe','gown','gown'],office:'noble',look:'merchant'},
 };
 function folkOf(who,seed,as){   // as: a spot's own {role,people,body,dull}
-  const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),look=aritorLook(n,{role:as?.role||L.office||L.look||'town',people:as?.people,body:as?.body||L.bodies[n%L.bodies.length],old:L.old});
-  const dull=as?.dull??L.dull;if(dull)for(const k of ['cloth','second','over','sash'])look[k]=look[k].map(v=>v*dull);
+  const L=LIFELIKE[CITIZEN_ROLES[who]];if(!L)return null;const n=Math.floor(seed*1e6),role=as?.role||L.office||L.look||'town',people=as?.people||'',body=as?.body||L.bodies[n%L.bodies.length],old=L.old?1:0,dull=as?.dull??L.dull??1;
+  const look=aritorLook(n,{role,people:people||undefined,body,old,dull});
   let roll=(seed*53.71)%1,carry=L.arms||null;for(const k in L.carry){if((roll-=L.carry[k])<0){carry=k;break}}
-  return {look,carry,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
+  // from: what makes this look again (journal/faces-data.js)
+  return {look,from:[n,role,people,body,old,dull],carry,x:0,y:0,z:0,yaw:0,walk:0,talk:0,act:null,at:0,on:true};
 }
 // how likely somebody is at a spot, by the hour (Sunset, Dusk, Night, Eclipse, Midday, Late afternoon)
 const BUSY={keep:[.8,.3,0,.6,1,1],browse:[.6,.25,.04,.35,.85,.75],hammer:[.8,.4,.08,.5,1,1],draw:[.6,.3,.08,.3,.8,.7],drink:[.8,1,1,.5,.35,.45],sweep:[.5,.2,0,.2,.7,.5],
@@ -324,9 +325,9 @@ export function createLife({P,materials,light,quality='high',full}){
     const before=known;known=new Map();
     const add=(x,z,y,yaw,clip,who,seed)=>{
       const at_=x.toFixed(1)+','+z.toFixed(1)+','+seed,was=kept.get(at_);
-      if(was){was.d=Math.hypot(was.x-eye.x,was.z-eye.z);if(was.folk)known.set(was.who+':'+x.toFixed(1)+','+z.toFixed(1),was.folk);fixed.push(was);return was}
+      if(was){was.d=Math.hypot(was.x-eye.x,was.z-eye.z);if(was.folk)known.set(was.who+':'+x.toFixed(1)+','+z.toFixed(1)+','+seed,was.folk);fixed.push(was);return was}
       const o={x,z,y,yaw,clip,who,seed,id:idAt(x,z),scale:0.93+((seed*17.3)%1)*0.14,tint:(seed*7.7)%1,d:Math.hypot(x-eye.x,z-eye.z),turn:0,shown:false,beat:-1,folk:null};
-      if(LIFELIKE[CITIZEN_ROLES[who]]){const key=who+':'+x.toFixed(1)+','+z.toFixed(1);o.folk=before.get(key)||folkOf(who,(seed*5.3+(Math.abs(x*0.31+z*0.17))%1)%1);known.set(key,o.folk)}
+      if(LIFELIKE[CITIZEN_ROLES[who]]){const key=who+':'+x.toFixed(1)+','+z.toFixed(1)+','+seed;o.folk=before.get(key)||folkOf(who,(seed*5.3+(Math.abs(x*0.31+z*0.17))%1)%1);known.set(key,o.folk)}
       o.key=at_;fixed.push(o);return o};
     const ci=Math.floor((eye.x-WORLD.x0)/128),cj=Math.floor((eye.z-WORLD.z0)/128);let posts=0;
     for(let i=ci-1;i<=ci+1;i++)for(let j=cj-1;j<=cj+1;j++)for(const p of P.props[j*60+i]||[]){
@@ -405,7 +406,7 @@ export function createLife({P,materials,light,quality='high',full}){
         const ex=eye.x-at[0],ez=eye.z-at[1],ahead_=-ex*Math.sin(q.yaw)-ez*Math.cos(q.yaw),lat=ex*rx+ez*rz,dodge=ahead_>-1&&ahead_<3&&Math.abs(lat)<1.3?(lat>0?-1:1)*(1.3-Math.abs(lat)):0;
         q.dodge=lerp(q.dodge||0,dodge,Math.min(1,dt*4));
         for(const side of [-1,1]){const g=squadMen[n++];let off=side*0.55+q.dodge,x=at[0]+rx*off,z=at[1]+rz*off;if(!free(x,z,0.22)){x=at[0]+rx*side*0.2;z=at[1]+rz*side*0.2}
-          g.id=`beat${b.n}.${i}.${side>0?1:0}`;g.on=!borrowed.has(g.id);g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;if(g.kind!==g.who){g.kind=g.who;g.folk=folkOf(g.who,(n*0.137)%1)}g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
+          g.id=`beat${b.n}.${i}.${side>0?1:0}`;g.on=!borrowed.has(g.id);g.x=x;g.z=z;g.y=ground(x,z);g.who=b.kind==='royal'?KIND.royal:side>0&&(night()||hour===1)?KIND.lampguard:KIND.guard;if(g.kind!==g.who||g.of!==g.id){g.kind=g.who;g.of=g.id;g.folk=folkOf(g.who,((b.n*7+i*2+(side>0?1:0))*0.137)%1)}g.moving=q.stop<=0;g.scale=b.kind==='royal'?1.06:1.02;g.tint=0.5;g.yaw=q.yaw;
           const px=eye.x-x,pz=eye.z-z,d=Math.hypot(px,pz),to=Math.atan2(-px,-pz),rel=Math.atan2(Math.sin(to-q.yaw),Math.cos(to-q.yaw)),watch=d<6&&Math.abs(rel)<2.1;
           if(g.moving){g.clip=watch&&Math.abs(rel)>0.35?(rel>0?'lookL':'lookR'):'walk';g.f=q.d*20/1.35}
           else{g.turn=lerp(g.turn,watch?clamp(rel,-1.2,1.2):0,Math.min(1,dt*4));g.clip=Math.abs(g.turn)>0.08?'turn':'guard'}}
@@ -502,6 +503,8 @@ export function createLife({P,materials,light,quality='high',full}){
     return out;
   }
   const idAt=(x,z)=>`at${x.toFixed(1)},${z.toFixed(1)}`;
+  // how the one with this life id is drawn now: folkOf's `from`, or null
+  const lookOf=id=>(squadMen.find(g=>g.on&&g.id===id)||fixed.find(s=>s.id===id&&s.shown))?.folk?.from||null;
 
   const hits=[];   // hammer blows struck this frame, for the ear
 
@@ -633,6 +636,6 @@ export function createLife({P,materials,light,quality='high',full}){
   }
   const addTo=(scene,shadowScene)=>{scene.add(group);shadowScene?.add(shadowGroup)};
   function dispose(){actors.clear();borrowed.clear();attended.clear();crowd.dispose();group.removeFromParent();shadowGroup.removeFromParent();for(const o of own)o.dispose();for(const B of Object.values(batches))for(const m of B.meshes)m.material.dispose()}
-  const api={group,shadowGroup,addTo,warm,update,seen,roofed,actor,near:nearby,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
+  const api={group,shadowGroup,addTo,warm,update,seen,roofed,actor,near:nearby,lookOf,borrow,attend,personOf:null,dispose,stats,crowd,lists:{walkers,fixed,beasts,padys,tides,guards:squadMen,hits},zone:null};   // zone: {x,z,r} kept clear (events)
   return api;
 }

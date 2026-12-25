@@ -7,6 +7,7 @@
 // It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
 import {cityPeople} from './city-people.js';
+import {FACES_KEY} from './faces-data.js';
 import {cityTrade} from './city-trade.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
@@ -159,7 +160,7 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   const crawler=scope.market?safe(()=>readCrawler(read,market),null):null;
   const web=scope.market?safe(()=>readWeb(market,crawler),null):null;
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
-  const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16)),null);
+  const city=safe(()=>cityPeople(read('aritor'),text(read('name'),16),read(FACES_KEY)),null);
   const trade=safe(()=>cityTrade(read('aritorTrade')),null);
 
   const who=safe(()=>({name:text(read('name'),16)||'Delver'}),{name:'Delver'});
@@ -195,7 +196,11 @@ export function journalData(get,live=null,place=null,scope=SHOWN){
   you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
     sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits}),null);
 
+  // who knows whom, with whole names where two would be drawn under the same first one
+  const nodes=[...(known?.web.nodes||[]),...(city?.web.nodes||[])],shared=new Set(nodes.map(n=>n.name).filter((n,i,all)=>all.indexOf(n)!==i));
+  const named=nodes.map(n=>shared.has(n.name)?{...n,name:people.find(p=>p.id===n.id)?.name||n.name}:n);
+
   return {scope,visited,maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people,
-    web:{nodes:[...(known?.web.nodes||[]),...(city?.web.nodes||[])],edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
+    web:{nodes:named,edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
     nature,reputation,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

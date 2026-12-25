@@ -23,6 +23,10 @@ const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks
 
 ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,nature,reputation,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
+// a bookmark's color and mark: a tab without its own would show a bare or borrowed bookmark
+const {TAB_COLORS,MARKS}=await load('src/journal/ornament.js');
+for(const t of J.JOURNAL_TABS)ok(TAB_COLORS[t.id]&&Object.hasOwn(MARKS,t.id),'bookmark: '+t.id+' needs a color and a mark (TAB_COLORS and MARKS in ornament.js)');
+ok(/b\.style\.setProperty\('--markart','var\(--mark-'\+t\.id/.test(readFileSync(resolve(root,'src/journal/book.js'),'utf8'))&&readFileSync(resolve(root,'src/journal/style.js'),'utf8').includes('background:var(--markart)'),'bookmark: every tab is handed its mark');
 
 // ---- empty saves
 let d=jd(()=>null);
@@ -350,6 +354,24 @@ ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: o
     ok(speciesById('rose')?!!out?.seen.rose:!out,'finding: what has no row is not recorded')}
   const secretName=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
   ok(!secretName.test(SPECIES.map(s=>s.name+' '+s.note).join(' ')),'nature: no secret is named');
+}
+
+// ---- portraits of the townspeople: the look saved for those met, cleaned on read
+{
+  const {cleanFaces,faceLook}=await load('src/journal/faces-data.js'),{aritorLook}=await load('src/assets/aritor-people.js');
+  const good=[5,'merchant','','matron',1,0.6];
+  for(const bad of [null,7,'x',[],{},{v:2,faces:{a:good}},{v:1,faces:7},{v:1,faces:{a:'x',b:[1],c:[1.5,'town','','carter',0,1],d:[1,'town','elf','carter',0,1],e:[1,'town','','horse',0,1],f:[1,'town','','carter',2,1],g:[1,'town','','carter',0,0],h:[1,'<b>','','carter',0,1]}}])
+    ok(!cleanFaces(bad).size,'faces save: '+JSON.stringify(bad));
+  const person=name=>({name,short:'Freyessa',role:'r',details:[],traits:{},kind:'stall'});
+  const city={v:1,gossip:{v:1,met:{a:1,b:1,c:1}},book:{v:1,people:{a:person('Freyessa Wellson'),b:person('Freyessa Potterson'),c:{...person('Linny Reed'),short:'Linny'}},ties:[]},rep:{v:1}};
+  const save={aritor:city,aritorFaces:{v:1,faces:{a:good}}},kept=JSON.stringify(save),d=J.journalData(k=>save[k]??null);
+  const by=id=>d.people.find(p=>p.id==='aritor:'+id);
+  ok(JSON.stringify(by('a')?.look)===JSON.stringify(faceLook(good))&&!by('b')?.look&&JSON.stringify(save)===kept,'faces: a portrait for whoever has a saved look, and none otherwise');
+  ok(tab('people').blocks(d).join('').includes('person:aritor:a')&&!tab('people').blocks(d).join('').includes('person:aritor:b'),'faces: on their entry');
+  ok(d.web.nodes.map(n=>n.name).sort().join()==='Freyessa Potterson,Freyessa Wellson,Linny','web: whole names where first names repeat: '+d.web.nodes.map(n=>n.name));
+  // the saved numbers make the street's person again
+  const street=aritorLook(123,{role:'town',body:'gown',old:true,dull:0.6}),again=aritorLook(123,faceLook([123,'town','','gown',1,0.6]));
+  ok(JSON.stringify(street)===JSON.stringify(again),'faces: the same look from the saved numbers');
 }
 
 console.warn=warn;

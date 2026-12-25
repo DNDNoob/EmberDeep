@@ -10,6 +10,7 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 - `studio.js` and `sketch.js`: portraits and creature studies, rendered from the game's own models and turned into ink and wash. `game.js` passes the book a sketcher (`journalModel` builds the model); only people met and creatures recorded are drawn.
 - `fonts.js` and `fonts/`: Homemade Apple (chapter titles) and Satisfy (handwriting), Apache-2.0, inlined by `build.mjs`.
 - `src/market-looks.js`: how each named market person is built, shared by `src/bazaar.js` and the portraits. A new named person goes there to get a portrait.
+- Aritor's townspeople: `aritor/life.js` `lookOf` gives the few numbers a person is made from (`folk.from`), `aritor/people/society.js` saves them for those met (`aritorFaces`, `faces-data.js`), and the sketcher builds the same `aritor-person`. Someone with nothing saved (met before this) has no portrait until seen again; never draw a stand-in for one of them.
 
 `game.js` only wires it: when it may open, holding the world as the pause panel does (solo stops, a shared game goes on), and closing it when what it was opened over is gone.
 
@@ -39,7 +40,7 @@ Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/arit
 ## Adding a tab
 
 1. Add `src/journal/<id>.js` exporting `{id, name, order, visible(data), blocks(data)}`, and `mount(el, api)` only if it needs fields or buttons.
-2. Append it to `JOURNAL_TABS` in `index.js`, and give its bookmark a color in `TAB_COLORS` (`book.js`).
+2. Append it to `JOURNAL_TABS` in `index.js`, and give its bookmark a color in `TAB_COLORS` and a stitched mark in `MARKS` (both in `ornament.js`; `journal_test` fails a tab without them).
 3. Read anything new in `data.js`, from a save, inside `safe(...)`.
 4. Give it a painting under its id in `PLATES` (`plates.js`); without one the chapter opens on its title alone.
 5. Add cases to `tools/journal_test.mjs` (also run by `room_check`).
