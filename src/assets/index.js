@@ -303,6 +303,7 @@ export const ASSETS = {
   'aritor-belltower': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.belltower.build({seed, lod})), note: 'Aritor 30 m bell tower with an open belfry, three kinds by seed'},
   'aritor-gate': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.gate.build({seed, lod})), note: 'Aritor the West Wall gate: twin towers and closed doors'},
   'aritor-walltower': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.walltower.build({seed, lod})), note: 'Aritor round tower of the West Wall (r, h)'},
+  'aritor-sercie': {group: 'prop', build: ({section, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.sercie.build({section, lod})), note: 'Sercie Tower on its crag, with the bridge to it (aritor-sercie.js; section: rock, bridge, halls or tower, all if left out)'},
   'aritor-wall': {group: 'prop', build: ({seed = 1, lod = 0} = {}) => aritorMesh(ARITOR_LANDMARKS.wall.build({seed, lod})), note: 'Aritor a stretch of the West Wall with a crenellated walk (len, d, h, y, y1)'},
 };
 

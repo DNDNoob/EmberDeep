@@ -11,7 +11,6 @@ import {QUALITY,PALETTE,WORLD} from './config.js';
 import {SUN_HALF,drawnSizes} from './hours.js';
 import {cullGrid,waterIn} from './clipcull.js';
 import {createGround,planMapSteps,MAP_CENTER} from './ground.js';
-import {WALL} from './map.js';
 import {clamp,smoothstep,mix as lerp,TAU} from '../lib/math.js';
 import {valueNoise2} from '../lib/rng.js';
 
@@ -142,7 +141,7 @@ const blend=(a,b,k,o)=>{for(const key in a){const x=a[key],y=b[key];
     else{(o[key]??=x.clone()).copy(x).lerp(y,k);if(['sun','moon','kalon','tomah','tega','vando','litK','litT','litG','side'].includes(key)){if(o[key].lengthSq()<1e-6)o[key].y=1;o[key].normalize()}}}
   return o};
 
-// ---- the far shore: the rest of Setil, the mainland round the lake, and Sercie Tower
+// ---- the far shore: the rest of Setil and the mainland round the lake
 const BVS=`uniform vec3 uCamPos;in vec3 color;in float aFar;out vec3 vP,vN,vC;out float vF;
 void main(){vP=position;vN=normal;vC=color;vF=aFar;vec3 p=position;float d=length(p.xz-uCamPos.xz);p.y-=d*d/12742000.0;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0);}`;
 const BFS=`${NOISE}${LIGHT}
@@ -163,7 +162,6 @@ void main(){vec3 n=normalize(vN);float a=ifb(vP.xz*0.021),b=ifb(vP.xz*0.004+5.0)
   c*=mix(1.0,0.35,uNight*vF);   // far lands are dark shapes against the evening
   o=vec4(c,1.0);}`;
 const fbm=(x,z,s)=>valueNoise2(x,z,s)*0.55+valueNoise2(x*2.1,z*2.1,s+1)*0.29+valueNoise2(x*4.3,z*4.3,s+2)*0.16;
-export const SERCIE={x:WALL[13][0]-3500,z:-420};
 function backdrop(P){
   const pos=[],col=[],far=[],idx=[];
   const vert=(x,y,z,c,f)=>{pos.push(x,y,z);col.push(...c);far.push(f);return pos.length/3-1};
@@ -186,11 +184,6 @@ function backdrop(P){
   grid(420,7,(u,v)=>{const a=(-0.33+u*1.1)*TAU/2,side=smoothstep(0,0.06,u)*smoothstep(1,0.94,u),r0=9400+(fbm(u*14,0,61)-0.5)*2600,r=r0+v*4200;
     const x=C[0]+Math.sin(a)*r,z=C[1]-Math.cos(a)*r;const crest=(30+Math.pow(fbm(u*30,v*2.5,71),2)*520+fbm(u*120,v*9,83)*60)*side;
     const h=v===0?-6:v>0.99?-6:crest*Math.sin(Math.PI*Math.min(1,v*0.92+0.05));return [x,h,z,wood,1]});
-  // Sercie Tower on its rise
-  const {x:sx,z:sz}=SERCIE,base=Math.max(12,hills(sx,sz)),stone=[0.17,0.15,0.13],lead=[0.06,0.07,0.10];
-  const lathe=(prof,c,seg=14)=>grid(seg,prof.length-1,(u,v)=>{const [r,y]=prof[Math.round(v*(prof.length-1))];return [sx+Math.cos(-u*TAU)*r,base+y,sz+Math.sin(-u*TAU)*r,c,0]});
-  lathe([[90,-40],[52,0],[34,8]],wood,20);lathe([[17,0],[13,16],[11,92],[15,98],[15,106],[10,106]],stone);lathe([[10,106],[8,128],[11,131],[6,139],[0.4,168]],lead);
-  for(let i=0;i<4;i++){const a=i*TAU/4+0.4,px=sx+Math.cos(a)*30,pz=sz+Math.sin(a)*30;grid(8,3,(u,v)=>{const [r,y]=[[6,0],[5,44],[6.5,47],[0.3,66]][Math.round(v*3)];return [px+Math.cos(-u*TAU)*r,base+y,pz+Math.sin(-u*TAU)*r,v>0.7?lead:stone,0]})}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pos),3));g.setAttribute('color',new THREE.BufferAttribute(new Float32Array(col),3));g.setAttribute('aFar',new THREE.BufferAttribute(new Float32Array(far),1));
   g.setIndex(idx);g.computeVertexNormals();return g;
 }
