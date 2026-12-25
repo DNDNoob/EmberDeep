@@ -167,6 +167,8 @@ export function createLife({P,materials,light,quality='high',full}){
   function free(x,z,r=0.35){
     const c=chunkAt(x,z);if(c<0)return false;
     if(P.shoreAt(x,z)<1.5&&P.deckAt(x,z)===null)return false;
+    // nobody stands on a bank they would slide down
+    const h=P.heightAt(x,z),dk=P.deckAt(x,z);if((dk===null||dk<h)&&Math.hypot(P.heightAt(x+0.8,z)-P.heightAt(x-0.8,z),P.heightAt(x,z+0.8)-P.heightAt(x,z-0.8))>1.6)return false;
     const L=P.solidsOf(c);
     for(let i=0;i<L.length;i++){const s=L[i],dx=x-s.x,dz=z-s.z;
       if(s.r!==undefined){if(dx*dx+dz*dz<(s.r+r)*(s.r+r))return false;continue}

@@ -22,7 +22,10 @@ export function quayWalls(P,{heightAt,height,occupied}){
     let stair=null;const a=bays[0],b=bays.at(-1);
     if(bays.length>3&&b.x1-a.x0>18){const dir=b.top>=a.top?1:-1,end=dir>0?bays.length-2:1,top=bays[end].top,mid=(bays[end].x0+bays[end].x1)/2,run=Math.min((top-q.y)*1.55,dir>0?mid-1.2-a.x0-1:b.x1-mid-2.2);
       if((top-q.y)/run<.95)stair={dir,top,at:mid,x0:mid-dir*(1.1+run),x1:mid-dir*1.1}}
-    const wall={...o,w:q.w,bays,stair};out.push(wall);q.wall=true;
+    const wings=[];for(const side of [-1,1]){const e=side<0?a:b,X=side<0?e.x0:e.x1;if(Math.abs(X)<q.w/2-.5)continue;const segs=[];
+      for(let z1=FACE+.1;z1>-6;z1-=2){let h=0;for(const u of [1.2,2.2])for(const v of [.3,1,1.7])h=Math.max(h,heightAt(...toW(o,X+side*u,z1-v)));if(h<q.y+.5)break;segs.push({z0:z1-2,z1,top:Math.min(h+.25,(segs.at(-1)?.top??e.top+.9)-.15)})}
+      if(segs.length)wings.push({x:X,side,segs})}
+    const wall={...o,w:q.w,bays,stair,wings};out.push(wall);q.wall=true;
     // the land is cut back to the wall's own back
     const R=q.w/2+BACK+4,i0=Math.max(0,(q.x-R-WORLD.x0)/CELL|0),i1=Math.min(N-1,(q.x+R-WORLD.x0)/CELL|0),j0=Math.max(0,(q.z-R-WORLD.z0)/CELL|0),j1=Math.min(N-1,(q.z+R-WORLD.z0)/CELL|0),c=Math.cos(o.yaw),s=Math.sin(o.yaw);
     for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const dx=WORLD.x0+(i+.5)*CELL-o.x,dz=WORLD.z0+(j+.5)*CELL-o.z,lx=dx*c-dz*s,lz=dx*s+dz*c,k=j*N+i;
@@ -31,7 +34,8 @@ export function quayWalls(P,{heightAt,height,occupied}){
       P.solids.push({x,z,yaw:o.yaw,w,d:BACK-FACE,top:B.top});P.decks.push({x,z,yaw:o.yaw,w:w+.02,d:BACK-FACE,y0:B.top,y1:B.top,rail:false,kind:'quaywalk'});
       const gap=stair&&stair.at>B.x0&&stair.at<B.x1,rail=(x0,x1)=>{if(x1-x0<.1)return;const [u,v]=toW(o,(x0+x1)/2,FACE+(B.top-o.y)*LEAN+.25);P.solids.push({x:u,z:v,yaw:o.yaw,w:x1-x0,d:.5,top:B.top+1.05,bot:B.top-.3})};
       if(gap){rail(B.x0,stair.at-1.05);rail(stair.at+1.05,B.x1)}else rail(B.x0,B.x1);
-      if(i===0||i===bays.length-1){}}
+    }
+    for(const g of wings)for(const e of g.segs){const [x,z]=toW(o,g.x+g.side*.5,(e.z0+e.z1)/2);P.solids.push({x,z,yaw:o.yaw,w:1.1,d:e.z1-e.z0,top:e.top+.2})}
     if(stair){const zc=FACE-STAIR.w/2-.1+.45,m=(stair.x0+stair.x1)/2,[x,z]=toW(o,m,zc),run=Math.abs(stair.x1-stair.x0);
       P.decks.push({x,z,yaw:o.yaw+stair.dir*Math.PI/2,w:STAIR.w+.9,d:run,y0:o.y,y1:stair.top,rail:false,kind:'quaystair'});
       const [u,v]=toW(o,stair.at,zc);P.decks.push({x:u,z:v,yaw:o.yaw,w:2.24,d:STAIR.w+.9,y0:stair.top,y1:stair.top,rail:false,kind:'quaystair'})}
@@ -41,6 +45,9 @@ export function quayWalls(P,{heightAt,height,occupied}){
     P.trees=P.trees.filter((_,i,T)=>{const m=i-i%6;return !gone({x:T[m],z:T[m+2]})});
     P.lanterns=P.lanterns.filter((_,i,T)=>{const m=i-i%4;return !gone({x:T[m],z:T[m+2]})});
   }
+  // and nobody waits or works on a slope they would slide down
+  const steep=(x,z)=>Math.hypot(heightAt(x+.8,z)-heightAt(x-.8,z),heightAt(x,z+.8)-heightAt(x,z-.8))>1.6;
+  for(const list of P.props)for(let i=list.length;i--;){const p=list[i];if(p.kind==='spot'&&!p.home&&!p.civic&&p.y===undefined&&steep(p.x,p.z))list.splice(i,1)}
   return out;
 }
 

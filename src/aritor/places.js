@@ -9,6 +9,7 @@
 //   door = {group,leaf,setOpen(0..1)}, dial = {group,rings,turn(i,angle)}.
 import * as THREE from 'three';
 import {CHUNKS,QUALITY} from './config.js';
+import {waysideSteps} from '../assets/aritor-wayside.js';
 import {createStream,frameBudget} from './stream.js';
 import {civicExterior} from '../assets/aritor-civic.js';
 import {toWorld,KIND_NAMES,FLAG,LOT} from './plan.js';
@@ -183,6 +184,10 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
     return world(g,p,0)},{d0:200,d1:1100});
   // ---- the walls that hold the town over the quays (stonework.js) ----
   family((P.quayWalls||[]).map(q=>({...q,r:q.w/2+4})),1,function*(q,lod){const k=new Kit();quayWall(k,q,Math.min(lod,1));return yield*k.buildSteps()},{d0:130,d1:900});
+  // ---- the older road's ruins, the woods path's flags, the edges of the stream (wayside.js) ----
+  {const far=new Set(['column','lintel','head','hand','wreck','pier']);
+    family((P.wayside||[]).filter(c=>c.parts.some(p=>far.has(p.kind))),46,(c,lod)=>waysideSteps(c.parts,Math.min(lod,1)),{d0:70,d1:420,far:false});
+    family((P.wayside||[]).filter(c=>!c.parts.some(p=>far.has(p.kind))),46,(c,lod)=>waysideSteps(c.parts,Math.min(lod,1)),{d0:46,d1:190,far:false,shadow:false})}
   // ---- wells and fountains (the plan lists them among the chunks' props) ----
   const water=[];for(const c of P.props)for(const p of c)if(p.kind==='well'||p.kind==='fountain')water.push({...p,id:p.kind,r:4});
   const jetGeo=new Map(),jets=[];

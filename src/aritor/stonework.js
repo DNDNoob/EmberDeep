@@ -3,22 +3,13 @@
 import {MAT} from '../assets/aritor-kit.js';
 import {mulberry32,valueNoise2} from '../lib/rng.js';
 import {TAU,clamp,lerp,smoothstep} from '../lib/math.js';
+import {leaves,blades,GREENS,tone} from '../assets/aritor-wayside.js';
 import {archPanel} from '../assets/aritor-masonry.js';
 import {FACE,BACK,LEAN,STAIR} from './quaywall.js';
 
-const RUBBLE=[0.36,0.30,0.215],TREAD=[0.47,0.405,0.305],COPE=[0.45,0.385,0.285],IRON=[0.035,0.033,0.032],GREENS=[[0.06,0.11,0.025],[0.085,0.13,0.03],[0.05,0.085,0.03]],BLOOMS=[[0.55,0.05,0.05],[0.68,0.27,0.36],[0.7,0.5,0.08],[0.42,0.14,0.42]];
+const RUBBLE=[0.36,0.30,0.215],TREAD=[0.47,0.405,0.305],COPE=[0.45,0.385,0.285],IRON=[0.035,0.033,0.032],BLOOMS=[[0.55,0.05,0.05],[0.68,0.27,0.36],[0.7,0.5,0.08],[0.42,0.14,0.42]];
 const dice=q=>mulberry32(((q.x*73.1+q.z*37.7+q.y0*11.3)*1000)>>>0);
-const tone=(c,v)=>c.map(a=>a*v);
 
-// a spray of leaves: small tilted quads round a middle, `n` of them; hang: drawn out downward
-function leaves(k,R,cx,cy,cz,rx,ry,rz,n,size,col,face){
-  k.mat(MAT.LEAVES,{color:col,y:0.012,seed:R()});
-  for(let i=0;i<n;i++){const a=R()*TAU,q=Math.sqrt(R()),x=cx+Math.cos(a)*q*rx,z=cz+Math.sin(a)*q*rz,y=cy+(R()*2-1)*ry,s=size*(0.7+R()*0.7),t=R()*TAU,c=Math.cos(t)*s,d=Math.sin(t)*s,l=(R()-0.3)*s;
-    if(face)k.quad([x+c*0.5,y+d*0.5,z],[x-d*0.4,y+c*0.4,z-l*0.4-0.03],[x-c*0.5,y-d*0.5,z],[x+d*0.4,y-c*0.4,z-l*0.3]);
-    else k.quad([x+c*0.5,y,z+d*0.5],[x+d*0.4,y+l*0.6,z-c*0.4],[x-c*0.5,y+l*0.2,z-d*0.5],[x-d*0.4,y-l*0.3,z+c*0.4])}
-}
-function blades(k,R,x,y,z,n,h,col){k.mat(MAT.LEAVES,{color:col,y:0.01,seed:R()});for(let i=0;i<n;i++){const a=R()*TAU,c=Math.cos(a),s=Math.sin(a),l=h*(0.5+R()*0.6),w=0.014+h*0.02,b=l*(0.25+R()*0.4);
-  k.tri([x-s*w,y,z+c*w],[x+s*w,y,z-c*w],[x+c*b,y+l,z+s*b]);k.tri([x+s*w,y,z-c*w],[x-s*w,y,z+c*w],[x+c*b,y+l,z+s*b])}}
 function pot(k,R,x,y,z,s){k.mat(MAT.TILE,{color:tone([0.44,0.18,0.08],0.8+R()*0.4),seed:R()});k.lathe([[0.001,0],[0.12*s,0],[0.19*s,0.26*s],[0.215*s,0.27*s],[0.215*s,0.32*s],[0.17*s,0.32*s],[0.001,0.28*s]],8,{x,y,z});
   leaves(k,R,x,y+0.5*s,z,0.24*s,0.2*s,0.24*s,30,0.12*s,GREENS[R()*3|0]);if(R()<0.7)leaves(k,R,x,y+0.62*s,z,0.22*s,0.12*s,0.22*s,9,0.085*s,BLOOMS[R()*4|0])}
 
@@ -93,8 +84,9 @@ export function quayWall(k,q,lod=0){
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const a=x0+w*i/nx,b=x0+w*(i+1)/nx,y0=j?Y+H*j/ny:Y-0.9,y1=Y+H*(j+1)/ny,z0=fz(Math.max(y0,Y)),z1=fz(y1);k.quad([b,y0,z0],[a,y0,z0],[a,y1,z1],[b,y1,z1],{uv:[[-b,y0],[-a,y0],[-a,y1],[-b,y1]]})}
     weather(from,top);
     if(bi===0||bi===nb-1){from=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.94),seed});for(const [e,on] of [[x0,bi===0],[x1,bi===nb-1]])if(on){const A=[e,Y-0.9,FACE],B_=[e,Y-0.9,BACK],C=[e,top,BACK],D=[e,top,ft];e===x0?k.quad(A,B_,C,D):k.quad(B_,A,D,C)}weather(from,top)}
+    const vault=!inStair&&w>4&&(bi+(seed*7|0))%2===0,open=vault?1.62:0;
     // the plinth it stands on, courses of long blocks, each its own shade
-    if(!lod){from=k.count;for(const [y,h,o] of [[Y-0.05,0.5,0.24],[Y+0.45,0.42,0.12]])for(let x=x0;x<x1-0.02;){const l=Math.min(0.9+R()*0.9,x1-x);k.mat(MAT.STONE,{color:tone(ASH,0.78+R()*0.4),seed:R()});k.box(x+0.008,y,fz(y+h)-o-R()*0.03,x+l-0.008,y+h,fz(y)+0.2,{faces:'wnet',bevel:0});x+=l}weather(from,top);
+    if(!lod){from=k.count;for(const [y,h,o] of [[Y-0.05,0.5,0.24],[Y+0.45,0.42,0.12]])for(let x=x0;x<x1-0.02;){if(open&&x>cx-open-0.01&&x<cx+open-0.01){x=cx+open;continue}const l=Math.min(0.9+R()*0.9,(open&&x<cx-open?cx-open:x1)-x);k.mat(MAT.STONE,{color:tone(ASH,0.78+R()*0.4),seed:R()});k.box(x+0.008,y,fz(y+h)-o-R()*0.03,x+l-0.008,y+h,fz(y)+0.2,{faces:'wnet',bevel:0});x+=l}weather(from,top);
       // stones standing a finger proud, others worn back
       from=k.count;for(let i=0;i<w*H*0.42;i++){const y=Y+1+R()*(H-1.7),l=0.3+R()*0.5,x=x0+l+R()*(w-2*l),h=0.24+R()*0.12;k.mat(MAT.STONE,{color:tone(ASH,0.7+R()*0.62),seed:R()});k.box(x-l,y,fz(y)-0.035-R()*0.03,x+l,y+h,fz(y)+0.1,{faces:'wentb'})}weather(from,top)}
     // the walk on top, the string course, the parapet
@@ -105,7 +97,7 @@ export function quayWall(k,q,lod=0){
       k.mat(MAT.STONE,{color:tone(ASH,1.04),seed:R()});k.box(a,top-0.06,ft,b,top+0.86,ft+0.44,{faces:'wenst'});
       for(let x=a;x<b-0.02;){const l=lod?b-a:Math.min(1.1+R()*0.5,b-x);k.mat(MAT.STONE,{color:tone(COPE,0.95+R()*0.3),seed:R()});k.box(x+0.006,top+0.86,ft-0.09,x+l-0.006,top+1.02,ft+0.53,{faces:'wenstb',bevel:0});x+=l}}
     // what is in the bay: a vault with plank doors, or a mooring ring; and always a weep hole or two with its stain
-    if(!inStair&&w>4){const dw=2.3,dh=Math.min(3,H-1.6),vault=(bi+(seed*7|0))%2===0;
+    if(!inStair&&w>4){const dw=2.3,dh=Math.min(3,H-1.6);
       if(vault){const z=fz(Y+0.1)-0.27;
         // the frame of dressed stone comes forward plumb out of the leaning wall
         k.mat(MAT.STONE,{color:tone(ASH,1.2),seed:R()});const Rr=dw/2,sp=Y+dh-Rr,na=lod?6:11,rim=0.46;
@@ -119,9 +111,9 @@ export function quayWall(k,q,lod=0){
       else if(!lod)for(const x of [cx-w*0.22,cx+w*0.22]){const y=Y+1.15,z=fz(y)-0.05;k.mat(MAT.PAINT,{color:IRON,seed});k.box(x-0.13,y-0.02,z-0.03,x+0.13,y+0.26,z+0.1,{faces:'wentb'});k.tube(Array.from({length:13},(_,i)=>[x+Math.sin(TAU*i/12)*0.21,y-0.10+Math.cos(TAU*i/12)*0.21,z-0.08-0.05*(1-Math.cos(TAU*i/12))]),0.028,{seg:5,caps:false});
         // rust run down from it
         k.mat(MAT.STONE,{color:[0.20,0.095,0.04],seed});k.quad([x+0.07,Y+0.95,fz(Y+0.95)-0.008-0.12],[x-0.06,Y+0.95,fz(Y+0.95)-0.008-0.12],[x-0.10,y-0.02,z-0.012],[x+0.10,y-0.02,z-0.012])}}
-    if(!lod)for(const x of [cx-w*0.3+R()*0.6,cx+w*0.3-R()*0.6]){const y=Y+H*(0.62+R()*0.12);k.mat(MAT.PAINT,{color:[0.012,0.011,0.01],seed});k.quad([x+0.09,y,fz(y)-0.012],[x-0.09,y,fz(y)-0.012],[x-0.09,y+0.22,fz(y+0.22)-0.012],[x+0.09,y+0.22,fz(y+0.22)-0.012]);
+    if(!lod)for(const x of [cx-w*0.3+R()*0.6,cx+w*0.3-R()*0.6]){const y=Y+H*(0.62+R()*0.12);k.mat(MAT.PAINT,{color:[0.012,0.011,0.01],seed});k.quad([x+0.09,y,fz(y)-0.075],[x-0.09,y,fz(y)-0.075],[x-0.09,y+0.22,fz(y+0.22)-0.075],[x+0.09,y+0.22,fz(y+0.22)-0.075]);
       k.mat(MAT.STONE,{color:tone(ASH,1.15),seed:R()});k.box(x-0.2,y+0.22,fz(y)-0.10,x+0.2,y+0.34,fz(y)+0.1,{faces:'wentb'});
-      const l=1.2+R()*1.6,g=k.count;k.mat(MAT.STONE,{color:[0.075,0.08,0.05],seed});const n=4;for(let i=0;i<n;i++){const a=y-l*i/n,b=y-l*(i+1)/n,wa=0.10+0.05*Math.sin(i*2+x),wb=i===n-1?0.02:0.10+0.05*Math.sin(i*2+2+x);k.quad([x+wb,b,fz(b)-0.011],[x-wb,b,fz(b)-0.011],[x-wa,a,fz(a)-0.011],[x+wa,a,fz(a)-0.011])}}
+      const l=0.9+R()*1.3;k.mat(MAT.STONE,{color:[0.15,0.14,0.095],seed});k.tri([x,y-l,fz(y-l)-0.07],[x-0.075,y,fz(y)-0.072],[x+0.075,y,fz(y)-0.072])}
     // green: a caper bush out of the joints, something hanging over the parapet
     if(!lod){for(let i=0;i<2;i++)if(R()<0.75){const x=x0+0.6+R()*(w-1.2),y=Y+1.8+R()*(H-2.6);leaves(k,R,x,y,fz(y)-0.12,0.30,0.22,0.10,26,0.10,GREENS[R()*3|0],true)}
       if(R()<0.45){const x=x0+0.8+R()*(w-1.6),l=0.8+R()*1.6,col=GREENS[R()*3|0];for(let y=0;y<l;y+=0.28)leaves(k,R,x+(R()-0.5)*0.25,top+0.9-y,ft-0.13,0.42*(1-y/l*0.6),0.22,0.04,20,0.11,col,true)}
@@ -135,6 +127,13 @@ export function quayWall(k,q,lod=0){
       weather(from,T);
       if(!lod){k.mat(MAT.STONE,{color:tone(COPE,1.1),seed:R()});k.box(x-0.42,T+0.9,fz(T)-0.16,x+0.42,T+1.22,fz(T)+0.6,{faces:'wenstb',bevel:0.03})}}
   }
+  // where the bank stands beside the end of the quay, the wall turns the corner and steps down with it
+  for(const g of q.wings||[]){for(const [i,e] of g.segs.entries()){const {z0,z1,top}=e,X=g.x,o=g.side*0.9,fx=y=>X+g.side*((y-Y)*LEAN-0.02);let f=k.count;k.mat(MAT.STONE,{color:tone(ASH,0.9+R()*0.14),seed});
+      const face=(y0,y1,u0,u1,d=0)=>{const a=[fx(y0)-g.side*d,y0,u0],b=[fx(y0)-g.side*d,y0,u1],c=[fx(y1)-g.side*d,y1,u1],h=[fx(y1)-g.side*d,y1,u0],uv=[[u0,y0],[u1,y0],[u1,y1],[u0,y1]];g.side<0?k.quad(b,a,h,c,{uv:[uv[1],uv[0],uv[3],uv[2]]}):k.quad(a,b,c,h,{uv})};
+      const n=lod?2:5;for(let j=0;j<n;j++)for(let m=0;m<2;m++)face(Y-0.9+(top-Y+0.9)*j/n,Y-0.9+(top-Y+0.9)*(j+1)/n,lerp(z0,z1,m/2),lerp(z0,z1,(m+1)/2));
+      if(!lod)for(let j=0;j<(z1-z0)*(top-Y)*0.5;j++){const y=Y+0.4+R()*Math.max(0.1,top-Y-0.9),l=0.3+R()*0.4,z=z0+l+R()*Math.max(0,z1-z0-2*l);k.mat(MAT.STONE,{color:tone(ASH,0.7+R()*0.6),seed:R()});face(y,y+0.3,Math.max(z0,z-l),Math.min(z1,z+l),0.035)}
+      weather(f,top);const xi=fx(top);k.mat(MAT.STONE,{color:tone(COPE,0.95+R()*0.25),seed:R()});k.box(Math.min(xi-g.side*0.1,xi+o),top-0.02,z0-(i===g.segs.length-1?0.1:0),Math.max(xi-g.side*0.1,xi+o),top+0.2,z1,{faces:'wenstb',bevel:0.03});
+      k.mat(MAT.STONE,{color:tone(ASH,0.9),seed});k.box(Math.min(fx(Y),xi+o),Y-0.9,z0,Math.max(xi+0.02*g.side,xi+o),top,z0+0.3,{faces:'n'})}}
   // the stair: solid masonry against the wall, treads worn in the middle, an iron rail on the side of the drop
   if(S){const n=lod?8:Math.max(6,Math.round((S.top-Y)/0.17)),run=S.x1-S.x0,zi=FACE+0.65,zo=FACE-STAIR.w-0.1,rise=S.top-Y,d=S.dir;
     for(let i=0;i<n;i++){const a=S.x0+run*i/n,b=S.x0+run*(i+1)/n,y=Y+rise*(i+1)/n,l=Math.min(a,b),r=Math.max(a,b),from=k.count;
