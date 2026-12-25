@@ -11,6 +11,7 @@ import {seatPeople} from './people/seats.js';
 
 export {districtAt} from './town.js';
 import {layoutStores,storeQueries,storeTop} from './stores.js';
+import {quayWalls,streetBanks} from './quaywall.js';
 import {adornPlan} from './adorn.js';
 import * as SERC from './sercie.js';
 import {CIVIC} from './civic-sites.js';
@@ -1176,6 +1177,8 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
   for(const q of tower.statues){props[chunkAt(q.x,q.z)].push({kind:'adorn',form:'sercie',seed:hash2(q.x|0,q.z|0,seed),...q});P.solids.push({x:q.x,z:q.z,r:1,top:q.y+4})}
   for(const q of tower.props){props[chunkAt(q.x,q.z)].push({seed:hash2(q.x|0,q.z|0,seed),...q})}
   adornPlan(P,mulberry32(seed+5151),{kinds:TREE_KINDS,heightAt,shoreAt});   // monuments, wiverwells, tall trees (adorn.js)
+  const isBuilt=(x,z)=>!!built[((z-Z0)/OC|0)*OM+((x-X0)/OC|0)];
+  quayWalls(P,{heightAt,height,occupied:isBuilt});   // (quaywall.js)
   T_.harborGoods(P,(kind,x,z,yaw,e)=>props[chunkAt(x,z)].push({kind,x,z,yaw,...e}));
   // rocks at the foot of the outcrops
   {const rr=mulberry32(seed+611);
@@ -1183,6 +1186,9 @@ export async function buildPlan(seed=SEED,{tick=async()=>{}}={}){
       for(let n=0;n<34;n++){const t=(rr()-.5)*q.len*.85,o=3+rr()*7,x=q.x-fz*t+fx*o,z=q.z+fx*t+fz*o,r=.3+rr()**3*1.9,c=chunkAt(x,z),m=((z-Z0)/OC|0)*OM+((x-X0)/OC|0);
         if(c<0||built[m]||occ[m]&(ROAD|STREET|PLAZA))continue;props[c].push({kind:'rock',x,y:heightAt(x,z)-r*.15,z,yaw:rr()*TAU,seed:rr(),r});if(r>.8)post(x,z,r*.7,r*.9)}}}
   P.walls=retaining({P,LOT,built,OM,OC,heightAt,occ,street:ROAD|STREET|PLAZA,stream:sd});
+  {const near=P.walls.map(q=>[q.x,q.z]),bins=new Set(near.map(([x,z])=>Math.round(x/6)*65536+Math.round(z/6)));
+    for(const q of streetBanks(P,{lines:[...roads,...rows,...crosses,...P.places.filter(q=>q.id==='quay'&&!q.pier&&!q.wall).flatMap(q=>[-8.5,-11.5].map(z=>({pts:[-.5,.5].map(t=>toWorld(q,t*q.w,z)),hw:0})))],heightAt,built:isBuilt,street:(x,z)=>!!(occAt(x,z)&(ROAD|STREET|PLAZA)),stream:(x,z)=>sd[clamp((z-Z0)/CELL|0,0,N-1)*N+clamp((x-X0)/CELL|0,0,N-1)]<14}))
+      if(![-1,0,1].some(u=>[-1,0,1].some(v=>bins.has(Math.round(q.x/6+u)*65536+Math.round(q.z/6+v)))))P.walls.push(q)}
   for(const q of P.walls)P.solids.push({x:q.x,z:q.z,yaw:q.yaw,w:q.w,d:q.d,top:q.y1+.2,wall:true});
   // nothing stands on the ground kept for the civic buildings
   {const sites=P.places.filter(p=>p.id==='civic'),on=(x,z,m=0)=>sites.some(p=>{const dx=x-p.x,dz=z-p.z,far=(p.w+p.d)/2+4;if(dx>far||dx<-far||dz>far||dz<-far)return false;const c=Math.cos(p.yaw),s=Math.sin(p.yaw);return Math.abs(dx*c-dz*s)<p.w/2+m&&Math.abs(dx*s+dz*c)<p.d/2+m});

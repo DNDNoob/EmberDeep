@@ -23,6 +23,7 @@ import {priceBoard,SHIP_BOARD} from '../assets/aritor-trade.js';
 import {createGroves} from './trees.js';
 import {ARITEA_COURT,COURT_BEDS,COURT_LAMPS,SANCTUARY} from '../assets/aritor-palace.js';
 import {Kit,MAT} from '../assets/aritor-kit.js';
+import {quayWall} from './stonework.js';
 import {lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {mulberry32,hash2} from '../lib/rng.js';
 import {clamp,lerp,TAU} from '../lib/math.js';
@@ -180,6 +181,8 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(places('quay'),380,function*(p,lod){
     const seed=Math.abs(Math.round(p.x*3+p.z))&2047,g=p.pier?A.pier({seed,lod,w:p.w,d:p.d,y:p.y+0.03}):A.quay({seed,lod,w:p.w,d:p.d,y:p.y-(seed%5)*0.006});
     return world(g,p,0)},{d0:200,d1:1100});
+  // ---- the walls that hold the town over the quays (stonework.js) ----
+  family((P.quayWalls||[]).map(q=>({...q,r:q.w/2+4})),1,function*(q,lod){const k=new Kit();quayWall(k,q,Math.min(lod,1));return yield*k.buildSteps()},{d0:130,d1:900});
   // ---- wells and fountains (the plan lists them among the chunks' props) ----
   const water=[];for(const c of P.props)for(const p of c)if(p.kind==='well'||p.kind==='fountain')water.push({...p,id:p.kind,r:4});
   const jetGeo=new Map(),jets=[];

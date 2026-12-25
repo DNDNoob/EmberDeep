@@ -23,6 +23,7 @@ export function harborGoods(P,push){
   for(const [n,q] of quays.entries()){
     const S=P.solids.filter(o=>by(o,q)),near=spots.filter(o=>by(o,q)),R=mulberry32(q.x*7+q.z*13|0),steps=mulberry32((Math.abs(Math.round(q.x*3+q.z))&2047)*9973+17),cut=!q.pier&&steps()<.6&&q.w>14?(steps()-.5)*(q.w-12):null;   // (the steps props.js cuts)
     const set=(mark,lx,lz,turn)=>{const [w,d,h]=HARBOR_GOODS[mark],r=Math.hypot(w,d)/2,[x,z]=toW(q,lx,lz),yaw=q.yaw+turn;
+      if(q.wall&&lz-d/2<3.4)return;   // (the foot of the wall and its stair)
       if(cut!==null&&lz+d/2>q.d/2-2.6&&Math.abs(lx-cut)<4+w/2)return;
       for(const o of quays)if(o!==q){const dx=x-o.x,dz=z-o.z,c=Math.cos(o.yaw),t=Math.sin(o.yaw);if(Math.abs(dx*c-dz*t)<o.w/2+r+.6&&Math.abs(dx*t+dz*c)<o.d/2+r+.6)return}   // never where one wall or pier runs into the next
       if(S.some(o=>Math.hypot(o.x-x,o.z-z)<(o.r??Math.min(o.w,o.d)/2)+r+.8)||near.some(o=>Math.hypot(o.x-x,o.z-z)<r+1))return;
