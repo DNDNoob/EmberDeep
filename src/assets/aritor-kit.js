@@ -240,8 +240,8 @@ export class Kit{
       const n=Math.max(5,Math.round(Math.PI*R/0.42))|1,t=Math.min(thick*0.8,Math.max(0.22,w*0.14)),out=0.06;
       for(let i=0;i<n;i++){const a0=Math.PI*(1-i/n)-0.008,a1=Math.PI*(1-(i+1)/n)+0.008,key=i===(n-1)/2&&o.keystone!==false,tt=key?t*1.3:t,q=d+out+(key?0.04:0);this.seed=(keep[4]+i*0.137)%1;
         const p=(a,k,z)=>[Math.cos(a)*(R+k),sp+Math.sin(a)*(rise+k),z];
-        for(const s of [1,-1]){const z=s*q,z0=s*(d-0.01),P=[p(a0,0,z),p(a1,0,z),p(a1,tt,z),p(a0,tt,z)];if(s>0)P.reverse();this.quad(...P);
-          const side=(A,B,C,D)=>s>0?this.quad(A,B,C,D):this.quad(D,C,B,A);
+        for(const s of [1,-1]){const z=s*q,z0=s*(d-0.01),P=[p(a0,0,z),p(a1,0,z),p(a1,tt,z),p(a0,tt,z)];if(s<0)P.reverse();this.quad(...P);
+          const side=(A,B,C,D)=>s<0?this.quad(A,B,C,D):this.quad(D,C,B,A);
           side(p(a0,tt,z),p(a0,tt,z0),p(a1,tt,z0),p(a1,tt,z));side(p(a0,0,z0),p(a0,0,z),p(a1,0,z),p(a1,0,z0));side(p(a0,0,z0),p(a0,tt,z0),p(a0,tt,z),p(a0,0,z));side(p(a1,0,z),p(a1,tt,z),p(a1,tt,z0),p(a1,0,z0));}}
       // impost blocks where the arch springs
       for(const sx of [-1,1])this.box(sx*R-(sx>0?0:t),sp-0.16,-d-out-0.02,sx*R+(sx>0?t:0),sp,d+out+0.02);

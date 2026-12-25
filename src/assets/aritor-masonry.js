@@ -12,7 +12,9 @@ export const COL={
   red:PALETTE.kosh[0],blue:PALETTE.kosh[1],yellow:PALETTE.kosh[2],green:[0.03,0.20,0.07],purple:[0.17,0.03,0.24],cream:[0.62,0.55,0.40],black:[0.025,0.022,0.028],
   leaf:[0.045,0.11,0.03],cypress:[0.025,0.075,0.035],bark:[0.12,0.075,0.04],lawn:[0.07,0.15,0.035],flower:[0.45,0.08,0.12],
 };
-export const marble=(k,c=COL.marble,ao=1)=>k.mat(2,{color:c,ao});
+// y: 0 plain, 0..1 fluted (a flute's width), 2 a carved frieze, 3 inlaid floors and coffered ceilings (see marble() in material.js)
+export const marble=(k,c=COL.marble,ao=1,y=0)=>k.mat(2,{color:c,ao,y});
+export const bronze=(k,ao=1)=>k.mat(13,{color:[0.30,0.17,0.07],y:-1,ao});
 export const stone=(k,c=COL.stone,ao=1)=>k.mat(1,{color:c,ao});
 export const gold=k=>k.mat(5,{color:COL.gold});
 export const paint=(k,c,ao=1)=>k.mat(15,{color:c,ao});
@@ -46,7 +48,7 @@ export function molding(k,path,y,h,out,L,closed=true){
 export function entablature(k,x0,z0,x1,z1,y,h,L,o={}){
   const {out=h*0.45,color=COL.marble,frieze=COL.gold,dentils=true,top=true}=o,P=rectPath(x0,z0,x1,z1);
   marble(k,color);k.box(x0,y,z0,x1,y+h*0.34,z1,{faces:'nswe'});
-  if(frieze===COL.gold)gold(k);else paint(k,frieze);
+  if(frieze===COL.gold)marble(k,color,1,2);else paint(k,frieze);
   k.box(x0+0.04,y+h*0.34,z0+0.04,x1-0.04,y+h*0.62,z1-0.04,{faces:'nswe'});
   marble(k,color);
   if(L<2)molding(k,P,y+h*0.62,h*0.38,out,L);
@@ -58,26 +60,33 @@ export function entablature(k,x0,z0,x1,z1,y,h,L,o={}){
   if(top)deck(k,x0,z0,x1,z1,y+h);
   return k;
 }
-// a column from y to y+h. o: {flutes, etched (gadinium bands and a winding inlay), color, seg}
+// a column from y to y+h: Attic base, a shaft that swells and draws in (its flutes are cut by the shader, so they hold at any distance),
+// a capital of two rows of curled leaves with a scroll at each corner. o: {flutes, etched (gadinium bands and a winding inlay), color, seg}
 export function column(k,x,y,z,h,r,L,o={}){
-  const {flutes=0,etched=false,color=COL.white,seg=12}=o;marble(k,color);
+  const {etched=false,color=COL.white,seg=r>0.95?18:r>0.6?12:10}=o,flutes=o.flutes??(r>0.6?20:0),fl=flutes?TAU*r/flutes:0;marble(k,color,1,fl);
   if(L>=2){k.cyl(x,y,z,r*1.05,r*0.9,h,4,{caps:false,phase:Math.PI/4});return k}
-  if(L===1){k.cyl(x,y,z,r,r*0.86,h-r*0.9,6,{caps:false,smooth:true});k.box(x-r*1.3,y+h-r*0.9,z-r*1.3,x+r*1.3,y+h,z+r*1.3,{faces:'nsweb'});return k}
-  const hb=r*0.85,hc=r*1.9,hs=h-hb-hc;
-  k.box(x-r*1.38,y,z-r*1.38,x+r*1.38,y+hb*0.4,z+r*1.38,{faces:'nswet'});
-  k.lathe([[r*1.3,hb*0.4],[r*1.34,hb*0.55],[r*1.1,hb*0.72],[r*1.2,hb*0.85],[r,hb]],seg,{x,y,z});
-  k.lathe([[r,hb],[r*0.985,hb+hs*0.35],[r*0.93,hb+hs*0.68],[r*0.84,hb+hs]],flutes?flutes*3:seg,{x,y,z,...(flutes?{ribs:flutes,ribDepth:-0.08}:{})});
-  k.lathe([[r*0.84,h-hc],[r*0.95,h-hc+0.03*r],[r*0.95,h-hc+0.14*r],[r*0.84,h-hc+0.18*r]],seg,{x,y,z});
-  // capital: a bell with two rings of leaves, under a square abacus
-  k.lathe([[r*0.86,h-hc+0.18*r],[r*0.92,h-hc*0.55],[r*1.12,h-hc*0.28],[r*1.42,h-hc*0.16]],seg,{x,y,z});
-  for(let row=0;row<2;row++)for(let i=0;i<8;i++){const a=TAU*(i+row*0.5)/8,c=Math.cos(a),s=Math.sin(a),yb=y+h-hc+r*0.2+row*hc*0.27,w=r*0.24;
-    const P=(rr,dy,dw)=>[x+c*rr-s*dw,yb+dy,z+s*rr+c*dw];
-    const a0=P(r*0.9,0,-w),a1=P(r*0.9,0,w),b0=P(r*(1.12+row*0.1),hc*0.3,-w*0.7),b1=P(r*(1.12+row*0.1),hc*0.3,w*0.7),tip=P(r*(1.34+row*0.14),hc*0.28,0);
-    k.quad(a1,a0,b0,b1);k.tri(b1,b0,tip);k.tri(b0,b1,tip)}
-  k.box(x-r*1.46,y+h-hc*0.16,z-r*1.46,x+r*1.46,y+h,z+r*1.46,{faces:'nswetb'});
+  if(L===1){k.cyl(x,y+r*0.5,z,r,r*0.86,h-r*2.1,8,{caps:false,smooth:true});marble(k,color);k.box(x-r*1.3,y,z-r*1.3,x+r*1.3,y+r*0.5,z+r*1.3,{faces:'nswet'});
+    k.cyl(x,y+h-r*1.6,z,r*0.88,r*1.35,r*1.3,6,{caps:false});k.box(x-r*1.4,y+h-r*0.35,z-r*1.4,x+r*1.4,y+h,z+r*1.4,{faces:'nsweb'});return k}
+  const hb=r*0.95,hc=r*2.05,hs=h-hb-hc,big=r>0.95||o.big;
+  marble(k,color);k.box(x-r*1.40,y,z-r*1.40,x+r*1.40,y+hb*0.36,z+r*1.40,{faces:'nswet'});
+  k.lathe(big?[[r*1.34,hb*0.36],[r*1.40,hb*0.45],[r*1.34,hb*0.55],[r*1.19,hb*0.58],[r*1.13,hb*0.68],[r*1.18,hb*0.76],[r*1.23,hb*0.84],[r*1.17,hb*0.92],[r*1.03,hb*0.94],[r,hb]]:[[r*1.3,hb*0.4],[r*1.34,hb*0.55],[r*1.1,hb*0.72],[r*1.2,hb*0.85],[r,hb]],seg,{x,y,z});
+  marble(k,color,1,fl);k.lathe((big?[0,0.18,0.36,0.55,0.75,0.92,1]:[0,0.35,0.68,1]).map(t=>[r*(1+0.022*Math.sin(Math.min(1,t*1.5)*Math.PI)-0.15*Math.pow(t,1.9)),hb+hs*t]),seg,{x,y,z});
+  marble(k,color);k.lathe([[r*0.85,h-hc],[r*0.97,h-hc+0.04*r],[r*0.97,h-hc+0.13*r],[r*0.85,h-hc+0.18*r]],seg,{x,y,z});
+  marble(k,color,0.6);k.lathe([[r*0.85,h-hc+0.18*r],[r*0.90,h-hc*0.55],[r*1.06,h-hc*0.30],[r*1.34,h-hc*0.15]],Math.min(seg,12),{x,y,z});
+  marble(k,color,0.92);
+  // leaves: up along the bell, then over and down at the tip, with a rib so that each catches the light on two sides
+  for(let row=0;row<2;row++)for(let i=0;i<8;i++){const a=TAU*(i+row*0.5)/8,c=Math.cos(a),s=Math.sin(a),yb=y+h-hc+r*0.18+row*hc*0.24,w=r*0.33,H=hc*(0.36+row*0.06);
+    const P=(rr,dy,dw)=>[x+c*rr-s*dw,yb+dy,z+s*rr+c*dw],q=1+row*0.07;
+    const a0=P(r*0.90,0,-w),a1=P(r*0.90,0,w),am=P(r*0.98,0,0),b0=P(r*1.02*q,H*0.72,-w*0.95),b1=P(r*1.02*q,H*0.72,w*0.95),bm=P(r*1.16*q,H*0.76,0),t0=P(r*1.30*q,H*0.98,-w*0.5),t1=P(r*1.30*q,H*0.98,w*0.5),e=P(r*1.44*q,H*0.78,0);
+    k.quad(am,a0,b0,bm);k.quad(a1,am,bm,b1);k.quad(bm,b0,t0,t1);k.tri(b1,bm,t1);k.tri(t1,t0,e);k.tri(t0,t1,e)}
+  // the scrolls under the corners, and a flower at the middle of each side
+  if(big)for(let i=0;i<4;i++){const a=TAU*(i+0.5)/4,c=Math.cos(a),s=Math.sin(a);k.push({x:x+c*r*1.62,y:y+h-hc*0.29,z:z+s*r*1.62,yaw:-a});k.sphere(0,0,0,r*0.30,r*0.30,r*0.17,{seg:8,rings:5});k.pop();
+      k.tube([[x+c*r*1.0,y+h-hc*0.52,z+s*r*1.0],[x+c*r*1.18,y+h-hc*0.30,z+s*r*1.18],[x+c*r*1.55,y+h-hc*0.17,z+s*r*1.55]],r*0.11,{seg:4,caps:false})}
+  marble(k,color);k.box(x-r*1.46,y+h-hc*0.15,z-r*1.46,x+r*1.46,y+h-hc*0.05,z+r*1.46,{faces:'nsweb'});k.box(x-r*1.56,y+h-hc*0.05,z-r*1.56,x+r*1.56,y+h,z+r*1.56,{faces:'nswetb'});
+  if(big){gold(k);for(const [dx,dz] of [[0,-1],[0,1],[1,0],[-1,0]])k.sphere(x+dx*r*1.48,y+h-hc*0.10,z+dz*r*1.48,r*(dx?0.08:0.2),r*0.2,r*(dz?0.08:0.2),{seg:6,rings:4})}
   if(etched){gold(k);
-    for(const f of [0.07,0.30,0.72,0.94]){const yy=hb+hs*f,q=r*(1.012-0.16*f*f);k.lathe([[q,yy-0.11*r],[q*1.075,yy],[q,yy+0.11*r]],seg,{x,y,z})}
-    for(const dir of [1,-1]){const p=[];for(let i=0;i<=22;i++){const f=0.32+0.38*i/22,a=dir*i/22*TAU*1.5+(dir<0?Math.PI:0),q=r*(1.01-0.16*f*f);p.push([x+Math.cos(a)*q,y+hb+hs*f,z+Math.sin(a)*q])}k.tube(p,r*0.055,{seg:4,caps:false})}}
+    for(const f of [0.07,0.30,0.72,0.94]){const yy=hb+hs*f,q=r*(1.02-0.15*Math.pow(f,1.9));k.lathe([[q,yy-0.11*r],[q*1.075,yy],[q,yy+0.11*r]],seg,{x,y,z})}
+    for(const dir of [1,-1]){const p=[];for(let i=0;i<=22;i++){const f=0.32+0.38*i/22,a=dir*i/22*TAU*1.5+(dir<0?Math.PI:0),q=r*(1.03-0.15*Math.pow(f,1.9));p.push([x+Math.cos(a)*q,y+hb+hs*f,z+Math.sin(a)*q])}k.tube(p,r*0.055,{seg:4,caps:false})}}
   return k;
 }
 // n columns evenly from (x0,z0) to (x1,z1)
@@ -182,7 +191,7 @@ export function banner(k,x,y,z,w,h,yaw,field,trim,L,o={}){
   const sheet=(u0,u1,v0,v1,dz,color)=>{paint(k,color);k.id=6;const R=[];for(let i=0;i<rows;i++){const v=v0+(v1-v0)*i/(rows-1),r=[];for(let j=0;j<cols;j++){const u=u0+(u1-u0)*j/(cols-1),tail=v>0.999?Math.abs(u-0.5)*h*0.16:0;r.push([(u-0.5)*w,-v*h-tail,dz-0.12*v+Math.sin(u*9)*0.05*v])}R.push(r)}
     k.sheet(R,{wind:(u,v)=>(v0+(v1-v0)*v)*0.3})};
   sheet(0,1,0,1,0,trim);
-  if(L<2){sheet(0.13,0.87,0.05,0.9,-0.04,field);const d=(u,v)=>[(u-0.5)*w,-v*h,-0.12*v-0.09];
+  if(L<2){sheet(0.13,0.87,0.05,0.9,-0.10,field);const d=(u,v)=>[(u-0.5)*w,-v*h,-0.12*v-0.19];
     if(L===0){paint(k,trim);k.id=6;k.y=0.12;k.sheet([[d(0.5,0.26),d(0.72,0.4)],[d(0.28,0.4),d(0.5,0.54)]])}}
   k.pop();return k;
 }

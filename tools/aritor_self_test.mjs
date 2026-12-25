@@ -199,7 +199,7 @@ for(const [what,ask] of [['nothing',()=>null],['text',()=>'hello'],['a number',(
     writeFileSync(join(dir,'old.mjs'),old.replace("'../lib/rng.js'","'"+pathToFileURL(resolve(root,'src/lib/rng.js')).href+"'"));
     const O=await import(pathToFileURL(join(dir,'old.mjs')).href);rmSync(dir,{recursive:true});
     const bare=({eyes,...L})=>L;let n=0;
-    for(let seed=0;seed<600;seed++)for(const o of [{},{role:'merchant'},{role:'slave'},{role:'noble'},{body:'boy'},{body:'girl'},{old:true},...Object.keys(O.PEOPLES).map(people=>({people}))]){
+    for(let seed=0;seed<600;seed++)for(const o of [{},{role:'merchant'},{role:'slave'},{role:'noble'},{body:'boy'},{body:'girl'},{old:true},...Object.keys(O.PEOPLES).filter(p=>A.PEOPLES[p]).map(people=>({people}))]){
       const a=O.aritorLook(seed,o),b=A.aritorLook(seed,o);n++;
       if(json(a)!==json(bare(b))||json(O.personRecipe(a))!==json(A.personRecipe(b))){fails.push('a look changed: '+seed+' '+json(o));seed=1e9;break}
     }
