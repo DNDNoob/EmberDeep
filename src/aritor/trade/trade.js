@@ -15,7 +15,7 @@ import {GEM_SETIL,GEM_BACK} from '../config.js';
 
 export const SAVE_KEY='aritorTrade';
 export const validSalt=n=>Number.isInteger(n)&&n>=0&&n<=1e6;
-const EYE=1.6,SEEN=4;
+const EYE=1.6,SEEN=4,READ_SHIPS=5;
 const WHY={poor:'You have not enough coin.',full:'Your pack is full.',none:'You have none of that to sell.',noTrade:'The keeper will not trade with you.',shut:'No trading just now.'};
 const CHANGE_WHY={poor:{buyCoins:'You have no gem to change.',buyGem:'You have not enough coin for a gem.'},shut:{buyGem:'Nobody will part with another gem this visit.'},full:{buyCoins:'Your purse will hold no more.'}};
 const short=id=>GOODS[id].name.split(', ')[0];
@@ -26,12 +26,16 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,say=()=>{},
   // until the city keeps its date between visits, each visit has its own market: the count of them
   let seed=validSalt(salt)?salt:account.visits%1e6,market=createMarket({salt:seed});account.setMarket(market);
   const slates=createSlates({P,materials,scene,document});
-  let day=null,title='',aimed=null,used=false,pickIn=0,lookIn=0,fresh=true,news=true,hot='';
+  let day=null,title='',aimed=null,used=false,pickIn=0,lookIn=0,fresh=true,news=true,hot='',shipsRead=false;
   const seen=new Set();
   const persist=()=>save(account.data());
 
   const boardView=()=>{const m=market.movers(day,4),row=q=>({name:short(q.id),pct:Math.abs(q.pct)});
     return {date:title,up:m.up.map(row),down:m.down.map(row),news:market.events(day).map(e=>e.text)}};
+  const writeBoards=()=>{slates.boards(boardView());slates.ships({date:title,rows:market.shipments(day)})};
+  // near a shipments board, on its written side and facing it
+  const facing=(b,me)=>{const dx=b.x-me.x,dz=b.z-me.z,d=Math.hypot(dx,dz);
+    return d<READ_SHIPS&&dx*Math.sin(b.yaw)+dz*Math.cos(b.yaw)>0&&(dx*Math.sin(me.yaw)-dz*Math.cos(me.yaw))/(d||1)>0.7};
   function view(spot,cell){
     const district=spot.district;
     return {title:tradeTitle(spot.trade),
@@ -39,15 +43,15 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,say=()=>{},
       setil:coinWords(account.setil),gems:purse(),coins:['1 gem → '+GEM_SETIL+' setil',GEM_BACK+' setil → 1 gem'],refused:!willTrade(),hot:cell};
   }
   function turn(d,t){
-    day=d;title=t;fresh=true;news=true;seen.clear();
+    day=d;title=t;fresh=true;news=true;shipsRead=false;seen.clear();
     const {spoiled}=account.setDay(d);
     if(spoiled.length)say('Gone off in your pack: '+spoiled.map(short).join(', ')+'.',5);
-    slates.boards(boardView());persist();
+    writeBoards();persist();
   }
   function setSalt(n){
     if(!validSalt(n)||n===seed)return;
     seed=n;market=createMarket({salt:n});account.setMarket(market);
-    fresh=news=true;seen.clear();if(day!==null)slates.boards(boardView());
+    fresh=news=true;shipsRead=false;seen.clear();if(day!==null)writeBoards();
   }
   function refuse(line){snd('seal');say(line,3.5)}
   function press(a,me){
@@ -90,6 +94,8 @@ export function createTrade({P,life,saved=null,save=()=>{},salt=null,say=()=>{},
       for(const {spot} of slates.slots){if(!spot||seen.has(spot.key))continue;const dx=spot.x-me.x,dz=spot.z-me.z,d=Math.hypot(dx,dz);
         if(look?.spot===spot||d<SEEN&&(dx*Math.sin(me.yaw)-dz*Math.cos(me.yaw))/(d||1)>0.7&&(spot.store||null)===(P.storeAt?.(me.x,me.z)||null)){seen.add(spot.key);account.see(spot.trade,spot.district,title);got=true}}
       if(got)persist();
+      // and so is what the shipments board says
+      if(!shipsRead&&!P.storeAt?.(me.x,me.z)&&(P.shipBoards||[]).some(b=>facing(b,me))){shipsRead=true;account.seeRegions(market.shipments(day),title);persist()}
     }
     if(me.press&&aimed){used=true;press(aimed,me);lookIn=0;for(const slot of slates.slots)if(slot.spot)slates.show(slot,view(slot.spot,aimed.slot===slot?aimed.cell.id:''));fresh=false}
     slates.flush(aimed?.slot);

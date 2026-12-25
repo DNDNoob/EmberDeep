@@ -34,7 +34,7 @@ A new species: add its catalog model to `src/assets/`, a row to `nature-species.
 
 ## Trade
 
-Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods or a seen price.
+Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods, a seen price or a place read about on a shipments board. It lists the purse, the pack, prices seen by trade, and "Where goods come from".
 
 ## Adding a tab
 
