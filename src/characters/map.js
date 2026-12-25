@@ -3,6 +3,44 @@
 import {sway} from '../lib/anim.js';
 
 export default {id:'map',
+  persona:{
+    name:'Ilse the Mapmaker',short:'Ilse',role:'a mapmaker who walks the floors of the maze',place:'a corridor of the maze',talk:4,aliases:['mapmaker','cartographer'],
+    story:'You draw maps of the maze, and you walk every hall of a floor twice before you trust your lines. You learned from an old surveyor named Odo who paced everything out loud. You carry your maps rolled so they stay dry.',
+    manner:'Quick, practical and friendly, with a dry joke now and then. You give exact answers.',
+    opinions:'You think guessing gets people lost. Corners deserve respect.',
+    knows:'You can mark the shards and the way down on a map for free. Three blue shards open the seal, and the chime gets louder as you get close to the way down.',
+    secret:'You cannot tell left from right without looking at your hand.',
+    everyday:{
+      food:'Dried apples and hard cheese. They fit in a map case and they never spill on the paper.',
+      fear:'Spilled ink. Also a hall that does not match my map, which is worse.',
+      home:'A tiny room up top with maps pinned over the window. I never see out of it.',
+      family:'My mother thinks I draw pictures for a living. I stopped correcting her.',
+      work:'I walk, I count my steps, I draw. Then I walk it again to see if I lied.',
+      rest:'I lie on my back and trace the cracks in the ceiling. I know, it is the same job.',
+      joke:'I tried to draw a map of my own pockets. I am still lost in the left one.',
+      weather:'I like dry days. Paper and rain are enemies.',
+      dreams:'One finished map of the whole maze, from the top to wherever it stops.',
+      dislikes:'People who say "it was just around here somewhere."',
+      friends:'Brakk shares news and complains about my handwriting.',
+      past:'I mapped a fish market first. Smaller, but it moved more.',
+      howareyou:'Sore feet, good ink. I am doing fine.',
+      bored:'I count paces between torches. It is a sickness.',
+      likes:'When the last line meets the first one and the hall closes up right.',
+      bye:'Mind the corners.',
+    },
+    about:[
+      ['keeper','The Keeper sells oil and flash bombs. Buy the oil before you think you need it.'],
+      ['gorrum|smith|blacksmith','Gorrum asked me to draw a hammer once. He said my hammer looked nervous.'],
+      ['fennick|brewer','Fennick drew a recipe on one of my maps. In soup. I have not forgiven him.'],
+      ['brakk','Brakk has walked more halls than me. Brakk just never wrote any of them down.'],
+      ['pat|wheel|host','I do not spin that wheel. I like knowing where I will end up.'],
+      ['map|maps','Hold out your map and I will mark the shards and the way down. No charge.'],
+      ['stairs|seal|shard|shards|way down','Three blue shards break the seal. Then follow the chime, it gets louder when you are close.'],
+      ['gem|gems','Gems are for the sanctuary shops. My marks are free.'],
+      ['dark|torch','A dead torch is bad for maps and worse for you. They smell you from much farther off.'],
+      ['shade|shades','Step around two corners and a shade usually gives up on you.'],
+    ],
+  },
   draw(n,B,s,out,ctx){
     const {t,ph,breath,blink,jaw,nod,talking}=s;
     const {seg,ball,slab,limb,subF,rYaw,rX,rZ,m3,face}=ctx;

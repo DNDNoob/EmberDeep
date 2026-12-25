@@ -14,20 +14,22 @@
 // Each visitor runs their own copy of the street (the crawler is theirs and saved with the game); friends invited in walk it too.
 import * as THREE from 'three';
 import {MOVE,bobY,createRoomWalker,lookStep,crouchOffset} from './movement.js';
-import {mulberry32} from './lib/rng.js';
+import {mulberry32,hashStr} from './lib/rng.js';
 import {clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {batch} from './lib/batch.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {ASSETS} from './assets/index.js';
 import {speak,stopSpeaker,droidSay} from './npc-voice.js';
+import {createExchange,cleanWords,suggest,greeting,EARSHOT_FT,WORDS_MAX} from './conversation.js';
+import {personaFor} from './market-talk.js';
 import {CRAWLER_KEY,cleanCrawler} from './crawler.js';
 import {DEFAULT_LANGUAGE,DEAD,LANGUAGE_TOMES,DEAD_QUESTIONS,languageName,languageOf,cleanPicks,cyclePick,crawlerLanguages,
   knowsTome,learnTome,presetLine,splitLine,seen,heardAs as soundOf,isGesture,isReal,LANGUAGES} from './market-languages.js';
 import {STATS,RACES,JOBS,raceOf,jobOf,mod,fmtMod,randomName,newCrawler,POINTS_MAX,pointsLeft,shiftPoint,baseFromPoints,stat,maxHp,armorClass,gainXp,LEVEL_XP,MAX_LEVEL,
   BOXES,itemOf,rollLoot,stowItem,MERCHANTS,feelingOf,talk,QUESTS,questOf,questState,takeQuest,completeQuest,payQuest,
   allQuests,useQuests,questEvent,claimReward,stepsDone,rewardsClaimed,
-  startBout,boutAction,d20,statMod,nudgeFeeling,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,
+  startBout,boutAction,d20,statMod,nudgeFeeling,PERSONAS,BACKSTORY_QUESTIONS,cycleStory,writeStory,TALK_TOPICS,npcAsk,cleanLine,npcHeard,npcFallback,personLanguages,talkLanguage,peekLanguage,talkMemory,warmTo,moodOf,
   SPELLS,spellOf,knowsSpell,maxMana,manaCost,masteryOf,castsToNext,learnSpell,STAT_NAMES,PIT_FIGHTS,gearOf,spellFor,wearItem,takeOff,cleanGear,abilitiesOf,weaponOf,armorWorn} from './bazaar-rules.js';
 import {MEDITATING_TEXT,MILESTONES,upgradeKind,upgradeProgress,upgradeNext,meditate,offerTrees,pickTree,claimStep,describeUpgradeEffect,describeDrawback} from './market-forge.js';
 import {discover,discoveryOf,SEEN,KNOWN,allMobs,allFights,useEpisode,diceText,lootingLevel,lootsToNextLevel,allItems,allSpells,allAbilities,abilityOf,itemBonus,itemLines,spellLines,describeEffect,usesText,slotName,EQUIP_SLOTS,useLibrary} from './market-library.js';
@@ -36,7 +38,7 @@ import {placeSpec,SKIES,SIZES,CREATURES} from './market-places.js';
 import {gossipWeb,cleanGossip,webSvg} from './gossip.js';
 import {reputation,cleanReputation,reputationView,tierOf,TIERS,priceFactor,firstFeeling,willTrade,CRIME_NAMES} from './reputation.js';
 import {marketRepBook} from './market-reputation.js';
-import {buildPost,guardMinds,wantedPosters,arm,GUARD_LOOK,POST,POST_DESK,SET_DOWN,ROUND as PATROL} from './market-watch.js';
+import {buildPost,clearLine,guardMinds,wantedPosters,arm,GUARD_LOOK,POST,POST_DESK,SET_DOWN,ROUND as PATROL} from './market-watch.js';
 import {posterFace} from './art/wanted-poster.js';
 import {marketBook,addCast,dropCast,lampRumor,knownPerson} from './market-gossip.js';
 import {createSky} from './market-skies.js';
@@ -534,7 +536,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   const folk=[];
   function person(opt,x,z,face){
     const g=ASSETS[opt.model||'market-person'].build(opt);g.position.set(x,0,z);g.rotation.y=face;group.add(g);
-    const p={g,x,z,face,talk:0,attack:0,armUp:0,speed:0,...opt};folk.push(p);return p;
+    const p={g,x,z,face,face0:face,talk:0,attack:0,armUp:0,speed:0,...opt};folk.push(p);return p;
   }
   const regStall=stall(-1,-4,'ledger',2.2);
   const scribe=person({seed:3,robe:0x3d5a80,wrap:0xf3ecdc,beard:true},-4.35,-4,Math.PI/2);
@@ -812,6 +814,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     N.nudged=S.t;N.nudges++;narrateNow('stuck');
   }
   function endEpisode(fresh){
+    dropChat();S.ex?.cancel();
     // the cast leaves the gossip web too; a new story's cast starts with clean profiles (the ids are reused)
     if(GW){const ids=EP.npcs.map(n=>n.id);dropCast(GW.book,ids);if(fresh)GW.drop(ids)}
     for(const n of EP.npcs){n.p.g.removeFromParent();folk.splice(folk.indexOf(n.p),1);const k=solidC.indexOf(n.solid);if(k>=0)solidC.splice(k,1);delete STATIONS[n.id];delete PERSONAS[n.id];
@@ -1263,7 +1266,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   }
   // now and then someone you pass has something to say about you
   function remarks(moved){
-    if(!records()||S.station||S.inPlace||!moved||S.t<S.remarkAt)return;
+    if(!records()||S.ex?.busy||S.station||S.inPlace||!moved||S.t<S.remarkAt)return;
     S.remarkAt=S.t+5;
     const tier=tierOf(myScore()),lines=REMARKS[tier];if(!lines)return;
     const b=walker.b,near=whoIsNear(b.x,b.z,3.5).filter(id=>personLanguages(id).includes(DEFAULT_LANGUAGE)&&!['sabra','dorrin'].includes(id));
@@ -1746,45 +1749,200 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(who==='n')voiceLine(sid,soundOf(C,parts,lang));
   };
 
-  // talking: three topics, or the crawler's own words, answered by the host's local AI in the speaker's own voice.
-  // Without the local AI (off, not running, or too slow) each topic has fixed lines instead, taken in turn.
+  /* ---------- talking ---------- */
+  // Talk is open (src/conversation.js): the crawler types or says anything, or picks one of three suggestions, and the person
+  // answers in their own words from the host's local AI, or from their own lines (src/market-talk.js) without it. That is for
+  // people who answer in words this crawler follows. Beasts, plants, the dead, Spanish and anyone who did not follow the words keep
+  // the fixed topics and the /npc ask below. Asking for gossip or about the others keeps its rules (dice, ties, jobs) either way.
   // Languages (src/market-languages.js): the crawler picks which of their languages to speak in; the speaker answers by the DnD app's
   // rule, and a line the crawler can't follow is shown scrambled (or, in Beast, Plant and Dead, as what the speaker does).
-  function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null;S.profile=false}
-  function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
-  const shortName=pid=>pid==='ketch'?'Mother Ketch':['palm','pellam','barley','purrline','ammet','sabra'].includes(pid)?PERSONAS[pid].name:PERSONAS[pid].name.split(' ')[0];
+  function startTalk(){S.talk=true;S.sel=0;S.sub='';S.typing=false;S.asking=null;S.profile=false;greet(STATIONS[S.station]?.pid)}
+  function stopTalk(){if(STATIONS[S.station]?.talkOnly){close();return}leaveChat(STATIONS[S.station]?.pid);S.talk=false;S.typing=false;S.asking=null;S.sel=0;S.sub='';S.act='';S.note=''}
+  const shortName=pid=>pid==='ketch'?'Mother Ketch':['palm','pellam','barley','purrline','ammet','sabra'].includes(pid)?PERSONAS[pid].name:PERSONAS[pid].episode?personaFor(pid,PERSONAS[pid]).short:PERSONAS[pid].name.split(' ')[0];
   // the language a talk starts in: one the speaker knows and the crawler speaks, else Worldspeech
   function firstTongue(pid){const mine=crawlerLanguages(C);return personLanguages(pid).find(l=>mine.includes(l))||DEFAULT_LANGUAGE}
+  const sidOf=pid=>Object.keys(STATIONS).find(k=>STATIONS[k].pid===pid);
+  const spokenTo=pid=>STATIONS[S.station]?.pid===pid?S.speakIn:firstTongue(pid);
+  // someone the crawler has talked with before greets them as an old acquaintance (once each time you stop by)
+  function greet(pid){
+    if(!pid||A.watching||S.greeted)return;
+    const mem=talkMemory(C,pid);if(!mem.log.some(h=>h.who==='crawler'))return;
+    const lang=peekLanguage(C,pid,S.speakIn);if(!lang.plain)return;
+    S.greeted=true;
+    const text=greeting(personaFor(pid,PERSONAS[pid]),{met:1,about:mem.about,last:mem.last},{now:Date.now(),player:C.name,rng:Math.random});
+    const view=seen(C,{text},lang.reply);S.voiced='';S.line=view.line;S.act='';S.note=view.note;
+    share('n',S.station,lang.reply,{text});
+  }
+  // three things to say next, kept until the talk with them moves on
+  function suggestions(pid){
+    const mem=talkMemory(C,pid),last=mem.log[mem.log.length-1];
+    const key=pid+'|'+mem.log.length+'|'+(last?.text||'')+'|'+mem.about.length;
+    if(S.suggested?.key!==key)S.suggested={key,list:suggest(personaFor(pid,PERSONAS[pid]),mem,mulberry32(hashStr(key)))};
+    return S.suggested.list;
+  }
   function talkPanel(pid){
     const P=PERSONAS[pid],busy=!!S.asking,mine=crawlerLanguages(C);
     if(!mine.includes(S.speakIn))S.speakIn=DEFAULT_LANGUAGE;
     const turn=dir=>()=>{const i=mine.indexOf(S.speakIn);S.speakIn=mine[(i+dir+mine.length)%mine.length];o.snd('key')};
-    const dead=pid==='pellam',left=DEAD_QUESTIONS-(S.visit.pellam?.q|0);
-    const rows=TALK_TOPICS.map(([topic,label])=>({label,off:busy||(dead&&left<=0),act:()=>ask(pid,{topic})}));
-    rows.push({label:S.typing?'Send':'Say something…',off:busy||(dead&&left<=0),act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
+    const dead=pid==='pellam',left=DEAD_QUESTIONS-(S.visit.pellam?.q|0),off=busy||(dead&&left<=0);
+    const topic=([id,label])=>({label,off,act:()=>ask(pid,{topic:id})});
+    const open=peekLanguage(C,pid,S.speakIn).plain;
+    const rows=[...(open?suggestions(pid).map(x=>({label:esc(x.label),off,act:()=>ask(pid,{say:x.label,picked:true})})):
+      TALK_TOPICS.filter(t=>t[0]==='self'||t[0]==='market').map(topic)),...TALK_TOPICS.filter(t=>t[0]==='others'||t[0]==='gossip').map(topic)];
+    rows.push({label:S.typing?'Send':'Say something…',off,act:()=>{if(S.typing)sendTyped();else{S.typing=true;S.focusSay=true}}});
     rows.push({label:S.profile?'Hide their profile':'Their profile',act:()=>{S.profile=!S.profile;o.snd('key')}});
     rows.push({label:'Speak in: ◀ '+languageName(S.speakIn)+' ▶',left:turn(-1),right:turn(1),act:turn(1)});
     rows.push({label:STATIONS[S.station]?.talkOnly?'Step back':'Back',act:stopTalk});
     const body=(S.profile?profileHtml(pid)+'<br>':'')+(S.act?'<i class="bz-act">'+esc(S.act)+'</i><br>':'')+(S.note?'<small class="bz-lang">'+esc(S.note)+'</small><br>':'')+
       (dead?'<small>'+(left>0?left+' question'+(left===1?'':'s')+' left before the voice fades':'The voice has faded. Come back another visit.')+'</small><br>':'')+
-      (S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="140" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
+      (S.typing?'<input id="bzSay" class="bz-say" type="text" maxlength="'+WORDS_MAX+'" autocomplete="off" spellcheck="false" placeholder="Say something, then press Enter">':'')+
       (busy?'<small class="bz-think">'+esc(shortName(pid))+(isGesture(personLanguages(pid)[0])?' is mulling it over…':' is thinking…')+'</small>':'');
     return {title:esc(P.name),who:'talking',line:S.line,body,rows};
   }
+
+  /* ---------- the open conversation: one for the whole market, so only one voice is heard at a time ---------- */
+  // what the local AI and the turn-taking are told about someone who may hear; line: the one thing they have to say this time
+  function personOf(pid,dist,facing,line=''){
+    const persona=personaFor(pid,PERSONAS[pid]),notes=D.gossip?.notes?.[pid]||[];
+    if(notes.length)persona.knows=[persona.knows,...notes.slice(-3)].join(' ');
+    if(line)persona.about=[[/[^]/,line],...persona.about];
+    return {id:pid,name:persona.name,short:persona.short,aliases:persona.aliases,dist,facing,talk:persona.talk,persona};
+  }
+  const voiceOf=id=>{
+    const st=STATIONS[sidOf(id)];if(!st?.voice)return {speaker:''};
+    // droid talk and silent tongues are not the live voice's to speak
+    return {speaker:soundOf(C,{text:'a'},peekLanguage(C,id,spokenTo(id)).reply).kind==='voice'?st.voice:'',pos:voicePos(st)};
+  };
+  function exchange(){
+    if(S.ex)return S.ex;
+    const opts={voiceOf,memory:id=>talkMemory(C,id),
+      player:()=>({name:C.name,what:'a level '+(C.level|0||1)+' '+raceOf(C.race).name+' '+jobOf(C.job).name}),
+      scene:()=>'It is a hot, crowded day under the awnings.',
+      extra:p=>{
+        const pid=p.id,feel=feelingOf(C,PERSONAS[pid]?.merchant||pid),thinks=records()?[REP.say('crawler')]:[],{reply}=peekLanguage(C,pid,spokenTo(pid));
+        return {mood:moodOf(feel),trusted:feel>=3,heard:GW?[...thinks,...GW.heardLines(pid,3-thinks.length)]:thinks,nature:GW?GW.natureLine(pid):'',
+          language:reply===DEFAULT_LANGUAGE?'':languageName(reply)};
+      },
+      onLine:chatLine,onState:chatState,onNotes:chatNotes};
+    S.ex=o.exchange?o.exchange(opts):createExchange({ask:async()=>null,
+      speak:(id,line)=>{const v=voiceOf(id);return v.speaker?speak(line,{speaker:v.speaker,pos:v.pos}):null},
+      hush:id=>{const v=voiceOf(id);if(v.speaker)stopSpeaker(v.speaker)},...opts});
+    return S.ex;
+  }
+  // a line that someone says: in the panel when it is open on them, else a caption
+  function showLine(pid,parts,reply){
+    const sid=sidOf(pid),view=seen(C,parts,reply);
+    if(S.station===sid&&(S.talk||STATIONS[sid].talkOnly||MERCHANTS[sid])){S.line=view.line;S.act=view.act;S.note=view.note;S.voiced=S.line}
+    else{
+      const said=[view.line?'"'+view.line+'"':'',view.act?'*'+view.act+'*':''].filter(Boolean).join(' ');
+      say(shortName(pid)+': '+said+(view.note?' ('+view.note+')':''),Math.min(8,3+said.length/30));
+    }
+    share('n',sid,reply,parts);
+    return {sid,view};
+  }
+  function chatLine({id,line}){
+    if(!PERSONAS[id]||!sidOf(id))return;
+    const {reply}=peekLanguage(C,id,spokenTo(id)),{sid,view}=showLine(id,{text:line},reply),h=soundOf(C,{text:line},reply);
+    S.saying=view.line;
+    if(h.kind==='droid')voiceLine(sid,h);
+    const due=S.pending;
+    if(due?.pid===id){S.pending=null;heardNews(id,due.news)}
+    save();
+  }
+  // whoever is speaking moves their mouth and turns to the crawler
+  function chatState(state,id){
+    const st=STATIONS[sidOf(id)],who=state==='speaking'?st?.who||null:null;
+    if(S.speaker&&S.speaker!==who&&S.speaker!==STATIONS[S.station]?.who)S.speaker.talk=0;
+    S.speaker=who;if(who)who.talk=1;
+    if(state!=='thinking'&&S.asking?.chat)S.asking=null;
+  }
+  // what the exchange meant to them, worked out a moment after the answer
+  function chatNotes({id,warmth,news,fact}){
+    if(A.watching||!PERSONAS[id])return;
+    const v=S.visit[id]??={},w=Math.sign(+warmth||0);
+    warmTo(C,id,w,v);
+    // what you told them goes round as news from you; what they told you about themselves joins their profile;
+    // being kind or rude to them is news too (once a visit)
+    if(GW){
+      const said=cleanLine(news),detail=cleanLine(fact);
+      if(said)GW.learn(id,{text:said,about:'crawler',key:'said:'+said.toLowerCase().slice(0,50)},'crawler');
+      if(detail)GW.addNote(id,detail);
+      if(w&&!v.toldOf){v.toldOf=1;deed({kind:w>0?'kind':'rude',to:id,text:C.name+(w>0?' was kind to ':' was rude to ')+shortOf(id),witnesses:[id]})}
+    }
+    save();
+  }
+  // gossip that was never said is still theirs to tell
+  function dropChat(){if(S.pending){GW?.unhear(S.pending.news.n);S.pending=null}if(S.asking?.chat)S.asking=null}
+  function leaveChat(pid){if(!pid)return;if(S.pending?.pid===pid)dropChat();S.ex?.leave(pid)}
+
+  /* ---------- out loud: whoever is within earshot hears the crawler's voice ---------- */
+  // nobody stops to chat over a bout, a chase, or the captain going through her ledger with you
+  const tooBusy=()=>S.warn||!!(S.bout&&!S.bout.over)||guards.G.chase||(S.station==='sabra'&&!S.talk);
+  const ANYWHERE=[[-1e4,1e4,-1e4,1e4]],BODY=0.3+0.2,FOOT=0.3048;
+  // nothing solid between: inside the streets and past the crates, up to the person's own counter
+  const inSight=(p,b)=>{
+    const d=Math.hypot(b.x-p.x,b.z-p.z);if(d<=1)return true;
+    const x=p.x+(b.x-p.x)/d,z=p.z+(b.z-p.z)/d;
+    return clearLine(b.x,b.z,x,z,WALK,crateBoxes)&&clearLine(b.x,b.z,x,z,ANYWHERE,[POST_DESK]);
+  };
+  function near(){
+    if(A.watching||tooBusy())return [];
+    const b=walker.b,out=[];
+    for(const [sid,st] of Object.entries(STATIONS)){
+      if(!st.pid||!PERSONAS[st.pid])continue;
+      const here=S.station===sid,at=voicePos(st),dx=at.x-b.x,dz=at.z-b.z,d=Math.hypot(dx,dz),feet=Math.max(0,d-BODY)/FOOT;
+      if(st.pid==='pellam'&&!here)continue;
+      // at their counter, where the talk prompt shows, is close enough
+      const counter=here||(Math.hypot(b.x-st.x,b.z-st.z)<=st.r&&(!st.inside||Math.hypot(b.x-PIT.x,b.z-PIT.z)<=PIT.r-0.2));
+      if(!counter&&(feet>EARSHOT_FT||!inSight(at,b)))continue;
+      const facing=d>0?(dx*Math.sin(S.yaw)-dz*Math.cos(S.yaw))/d:1;
+      out.push({...personOf(st.pid,here?0:Math.min(feet,EARSHOT_FT),here?1:facing>0.7?facing:0)});
+    }
+    return out;
+  }
+  function spoken(words){
+    const said=cleanWords(words),people=said?near():[];
+    if(!people.length)return;
+    const mine=STATIONS[S.station]?.pid,able=people.filter(p=>peekLanguage(C,p.id,spokenTo(p.id)).plain);
+    const other=people.find(p=>p.id===mine&&!able.includes(p));
+    // the one whose stall you are at answers as they would typed words, whatever their tongue
+    if(other){ask(mine,{say:said,picked:true});return}
+    if(!able.length){
+      // someone who can't chat back still does what they do
+      const pid=people.sort((a,b)=>a.dist-b.dist)[0].id,lang=talkLanguage(C,pid,spokenTo(pid)),v=S.visit[pid]??={};
+      dropChat();S.ex?.cancel();
+      const parts=lang.askModel?splitLine(npcFallback(C,pid,'unheard'),lang.reply):splitLine(presetLine(lang.reply,(v.preset=(v.preset|0)+1)+pid.length),lang.reply);
+      const {sid}=showLine(pid,parts,lang.reply);voiceLine(sid,soundOf(C,parts,lang.reply));save();return;
+    }
+    const talk=exchange();dropChat();
+    if(able.some(p=>p.id===mine)&&talk.lastWith&&talk.lastWith!==mine)talk.leave(talk.lastWith);
+    const {plan}=talk.hear(said,able);if(!plan.length)return;
+    const first=plan[0].id;
+    share('c',sidOf(first),spokenTo(first),{text:said});
+    if(C.made){count(C,'npcLines');for(const {id} of plan)quest({kind:'talk',who:id})}
+    if(plan.some(p=>p.id===mine)){S.asking={chat:true};S.sub='You: '+esc(said);S.act='';S.greeted=true}
+    save();
+  }
   function ask(pid,q){
-    if(S.asking||!PERSONAS[pid])return;
-    if(C.made){count(C,'npcLines');if(q.say)count(C,'typedLines')}
-    const lang=talkLanguage(C,pid,S.speakIn);
+    if(!PERSONAS[pid])return;
+    const lang=peekLanguage(C,pid,S.speakIn);
+    // an open talk can be cut in on; a fixed line waits its turn
+    if(S.asking&&!(S.asking.chat&&lang.plain))return;
+    dropChat();
+    talkLanguage(C,pid,S.speakIn);   // they remember which tongue they were spoken to in
+    if(C.made){count(C,'npcLines');if(q.say&&!q.picked)count(C,'typedLines')}
     const said=q.say||TALK_TOPICS.find(t=>t[0]===q.topic)?.[2]||'',heardAs=lang.heardKnown?said:'(said something in '+languageName(lang.spoken)+' you did not understand)';
     const you=lang.spoken===DEFAULT_LANGUAGE?'You: ':'You, in '+esc(languageName(lang.spoken))+': ';
     S.sub=q.say?you+esc(q.say):lang.spoken!==DEFAULT_LANGUAGE?'You ask in '+esc(languageName(lang.spoken))+'.':'';
     const sid=S.station;share('c',sid,lang.spoken,{text:said});
+    S.greeted=true;
     // a corpse answers only someone speaking Dead, and only a few questions a visit
     if(pid==='pellam'){
       if(lang.spoken!==DEAD){S.line='';S.act='The coffin stays silent. The dead only answer those who speak to them in Dead.';S.note='';S.voiced='';return}
       const v=S.visit.pellam??={};if((v.q|0)>=DEAD_QUESTIONS)return;v.q=(v.q|0)+1;
     }
     const show=(raw,parts)=>{
+      S.ex?.cancel();
       const got=parts||splitLine(raw,lang.reply),view=seen(C,got,lang.reply);
       S.line=view.line;S.act=view.act;S.note=view.note;
       // voiced here by the line's language (soundOf), not by the panel: the words when you follow them, the scrambled words read
@@ -1813,9 +1971,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       }
     }
     const pass=news?(news.from==='crawler'?C.name+' told you':news.from?GW.nameOf(news.from)+' told you':'You know this first hand')+': '+news.item.t:'';
+    if(lang.plain){
+      // the news to pass, or what they say about the others, is what is true for them this time (and the answer without the AI)
+      const line=q.topic==='gossip'&&!q.say?(news?news.line:'Nothing new today, friend. Ask me again another day.'):q.topic==='others'?npcFallback(C,pid,'others'):'';
+      S.asking={chat:true};S.act='';S.note='';S.pending=news?{pid,news}:null;
+      exchange().hear(said,[personOf(pid,0,1,line)]);
+      save();return;
+    }
     // what the market thinks of the crawler goes first in what they have heard, so the local AI needs nothing new
     const thinks=records()?[REP.say('crawler')]:[];
     const body=npcAsk(C,pid,{...q,lang,heard:GW?[...thinks,...GW.heardLines(pid,4-thinks.length)]:thinks,notes:D.gossip?.notes?.[pid]||[],pass,nature:GW?GW.natureLine(pid):''});
+    S.ex?.cancel();
     const token={};S.asking=token;
     Promise.resolve(o.brain?.('/npc',body)).catch(()=>null).then(r=>{
       if(S.asking!==token)return;   // they walked off or went back; the answer is dropped
@@ -1844,15 +2010,17 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   function sendTyped(){
     const el=typeof document!=='undefined'?document.getElementById?.('bzSay'):null;
     const story=['episode','plan','revise'].includes(S.writing)?S.writing:null;
-    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,story?MAX_PROMPT:140);
+    const text=String(el?.value??S.draft??'').replace(/\s+/g,' ').trim().slice(0,story?MAX_PROMPT:S.writing?140:WORDS_MAX);
     // the Storyteller: a story to make now, an idea to plan, or a change to the plan
     if(story){if(el)el.value='';S.draft='';S.writing=null;S.typing=false;S.confirmNew=false;
       if(text)(story==='episode'?makeStory:story==='plan'?startPlan:changePlan)(text);return}
     // a story answer written at the registry
     if(S.writing){if(writeStory(C,S.writing,text)){o.snd('key');save()}if(el)el.value='';S.draft='';S.writing=null;S.typing=false;return}
-    if(!text||!S.station||S.asking)return;
-    if(el)el.value='';S.draft='';
-    ask(STATIONS[S.station].pid,{say:text});
+    const pid=STATIONS[S.station]?.pid;
+    if(!text||!pid||(S.asking&&!(S.asking.chat&&peekLanguage(C,pid,S.speakIn).plain)))return;
+    // the box stays open, so the talk can go on
+    if(el)el.value='';S.draft='';S.focusSay=!!el;
+    ask(pid,{say:text});
   }
   function act(a){
     const B=S.bout;if(!B||B.over)return;
@@ -1888,7 +2056,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       setTimeout(()=>{if(S.bout===B&&!A.watching){walker.b.x=WELL.x-2;walker.b.z=WELL.z+1.5;S.yaw=Math.PI*0.75;close();say('You wake up by the well with sand in your ears.',3.5);if(B.fight===FIGHT_ID)narrateNow('lost')}},900);
     }else if(B.over==='yielded'&&!B.paid){B.paid=true;C.bouts.lost=(C.bouts.lost|0)+1;save()}
   }
-  function open(id){S.station=id;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.scriptView=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;S.trouble='';
+  function open(id){S.station=id;S.greeted=false;S.sel=0;S.line='';S.sub='';S.act='';S.note='';S.confirmNew=false;S.scriptView=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.itemMenu=false;S.trouble='';
     const st=STATIONS[id];if(st.who)st.who.talk=1;
     if(C.made)quest({kind:'visit',where:id});
     if(st.pid)S.speakIn=firstTongue(st.pid);
@@ -1902,11 +2070,13 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     if(st.talkOnly)S.talk=true;
     if(id==='ossi'||id==='teb')merchantSays(id,talk(C,id,'hello',dice).line);
     if(st.episode)S.line='"'+PERSONAS[st.pid].hello+'"';
+    if(st.talkOnly)greet(st.pid);
     o.snd('key');save();
   }
   function close(){
     if(!S.station)return;
     const st=STATIONS[S.station];if(st.who)st.who.talk=0;
+    leaveChat(st.pid);
     if(st.voice)stopSpeaker(st.voice);S.voiced='';
     if(S.bout&&!S.bout.over){boutAction(S.bout,C,'yield',dice);react()}
     S.station=null;S.sel=0;S.confirmNew=false;S.talk=false;S.typing=false;S.asking=null;S.spellMenu=false;S.trouble='';S.act='';S.note='';
@@ -1920,6 +2090,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   S.sendTyped=sendTyped;
   S.rig=(...d)=>{rigged.push(...d)};S.watch=()=>({guards:guards.G,dorrin,sabra,posters,rep:REP,deed});   // for the walk test
   S.narrator=()=>N;   // the narrator's state, for the walk test
+  S.person=pid=>stationOf(pid)?.who;   // someone's body, for tools/market_talk_test.mjs
   S.episode=()=>EP;   // the episode now running, for the walk test   // for the headless walk test, which has no input box
   S.choose=i=>{
     if(A.watching||!S.station)return false;
@@ -1946,7 +2117,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     }
     const p=rowsNow();S.sel=clamp(S.sel,0,p.rows.length-1);
     const st=STATIONS[S.station];
-    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;speak(p.line,{speaker:st.voice,pos:voicePos(st)})}
+    if(st.voice&&p.line&&p.line!==S.voiced){S.voiced=p.line;S.ex?.cancel();speak(p.line,{speaker:st.voice,pos:voicePos(st)})}
     const keys=o.inputDevice?.()==='touch'?'Tap a choice · walk away to leave':
       esc((o.control?.('navUp')||'↑')+'/'+(o.control?.('navDown')||'↓'))+' choose · '+esc(o.control?.('navLeft')||'←')+'/'+esc(o.control?.('navRight')||'→')+' change · '+esc(o.control?.('press')||'E')+' select · '+esc(o.control?.('back')||'Esc')+' step away';
     return narr+'<div class="bazaar-panel"><b>'+p.title+'</b>'+(p.who?'<i>'+esc(p.who)+'</i>':'')+(p.line?'<p class="bz-line">'+esc(p.line)+'</p>':'')+
@@ -1981,6 +2152,9 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     S.t+=dt;
     const b=walker.b;
     if(!A.watching){
+      // the crawler's voice is listened for only once the room is really walked in (never from a preload or a watcher)
+      if(!S.voiceOff)S.voiceOff=o.onVoice?.({near,hear:spoken,saying:()=>S.ex?.speaking&&S.saying?[S.saying]:[]})||(()=>{});
+      if(S.ex?.busy&&tooBusy()){dropChat();S.ex.cancel()}
       // gossip goes round: a catch-up for the time away on the first frame, then a round every GOSSIP_ROUND seconds
       if(GW){if(S.gossipT===undefined){S.gossipT=S.t;const r=D.gossip.round;gossiped(GW.catchUp(Date.now()));lawRounds(D.gossip.round-r);save()}
         else if(S.t-S.gossipT>=GOSSIP_ROUND){S.gossipT=S.t;D.gossip.last=Date.now();gossiped(GW.spread(1));lawRounds(1);save()}}
@@ -1992,7 +2166,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
       remarks(Math.hypot(b.x-wx,b.z-wz)>0.001);
       // the guards: nobody is chased over an open panel or a bout, out at an episode's place, or before signing
       {const away=S.inPlace||!records();
-        guards.update(dt,{t:S.t-S.since,level:myWanted(),pos:b,away,paused:!!S.station||!!(S.bout&&!S.bout.over),cover:(b.crouchBlend||0)*0.5,talking:S.station==='dorrin'});}
+        guards.update(dt,{t:S.t-S.since,level:myWanted(),pos:b,away,paused:!!S.station||!!(S.bout&&!S.bout.over),cover:(b.crouchBlend||0)*0.5,talking:S.station==='dorrin'||S.speaker===dorrin});}
       if(C.made)walked(C,Math.hypot(b.x-wx,b.z-wz));   // feet walked in the market, for the crawler's stats
       face.set(Math.sin(S.yaw)*Math.cos(S.pitch),Math.sin(S.pitch),-Math.cos(S.yaw)*Math.cos(S.pitch));
       const looking=([x,y,z])=>{const dx=x-b.x,dy=y-(EYE+b.y),dz=z-b.z,d=Math.hypot(dx,dy,dz)||1;return (dx*face.x+dy*face.y+dz*face.z)/d};
@@ -2056,6 +2230,7 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
     for(const p of folk){
       if(p.attack>0){p.attack+=dt*2.2;if(p.attack>=1)p.attack=0}
       if(!p.walk&&!p.guard&&p!==gravel){p.armUp=Math.max(0,Math.sin(S.t*0.6+p.seed)*2-1.6)}
+      else if(!p.walk&&!p.guard){const want=p===S.speaker?Math.atan2(b.x-p.x,b.z-p.z):p.face0,df=Math.atan2(Math.sin(want-p.face),Math.cos(want-p.face));p.face+=df*Math.min(1,dt*3)}
       if(p===gravel){const want=Math.atan2(b.x-gravel.x,b.z-gravel.z);let df=want-p.face;df=Math.atan2(Math.sin(df),Math.cos(df));p.face+=df*Math.min(1,dt*3)}
       p.g.position.set(p.x,0,p.z);p.g.rotation.y=p.face;
       p.g.userData.pose(S.t+(p.seed|0),{speed:p.speed,talk:p.talk,attack:p.attack,armUp:p.armUp});
@@ -2078,6 +2253,6 @@ export function bazaarRoom({group,scene,cam,renderer=null,o,A,finish,onClear,see
   // the town casts sun shadows when the game draws them; the flat ground only takes them
   if(shadows){const flat=new Set([ground,paveMesh,water,poolBed,pitSand]);
     group.traverse(m=>{if(!m.isMesh||m.material?.isMeshBasicMaterial||m===dome)return;m.receiveShadow=true;if(!flat.has(m)&&m!==duneMesh)m.castShadow=true})}
-  onClear(()=>{endEpisode(false);o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
+  onClear(()=>{S.voiceOff?.();S.voiceOff=null;endEpisode(false);S.ex=null;o.phoneApp?.(null);useLibrary(null);useQuests(null);scene.background=prevBg;scene.fog=null;boardTex?.dispose();for(const x of owned)x.dispose?.()});
   return S;
 }

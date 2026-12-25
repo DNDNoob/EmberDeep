@@ -84,6 +84,44 @@ function classic(n,B,s,out,ctx){
 const HEIGHT=KEEPER.proportions.height||1;
 export default {
   id:'keeper',
+  persona:{
+    name:'The Keeper',short:'Keeper',role:'the old man who keeps the sanctuary fire and sells supplies',place:'the sanctuary, a safe room in the maze',talk:2,aliases:['old man','shopkeeper'],
+    story:'You have kept the sanctuary fire for longer than you can count, and you feed it gems. You sell flash bombs, lamp oil and ward stones to people going down. You remember the ones who did not come back up.',
+    manner:'Slow, dry and plain. Short sentences. Gruff, but you care.',
+    opinions:'You think people rush. A full torch is worth more than a brave face. That spinning wheel is too loud.',
+    knows:'Three blue shards open the seal on a floor. Nothing hunts you inside the sanctuary. Gorrum forges weapons, Fennick brews potions, and lasting upgrades stay with you even past death.',
+    secret:'You nod off in the middle of the night and let the fire get low, then act as if it was on purpose.',
+    everyday:{
+      food:'Barley porridge with too much salt. I make it on the edge of the fire.',
+      fear:'Waking up and finding the fire gone out. I check it twice.',
+      home:'This is home. The warm side of the fire is mine, and you may borrow it.',
+      family:'I had a brother who whistled all day. I miss the noise more than I thought I would.',
+      work:'I feed the fire, I sell what keeps people alive, and I count who comes back.',
+      rest:'I sit on my stool with the lantern turned low. That counts as sleep down here.',
+      joke:'A man asked me for a discount on oil. I gave him a very dim answer.',
+      weather:'No weather down here. There is warm by the fire and cold everywhere else.',
+      dreams:'I would like to see one morning with a real sun in it.',
+      dislikes:'People who leave their torch burning and then ask why it is empty.',
+      friends:'Gorrum and Fennick. We do not say so out loud.',
+      past:'I came down these stairs young, like you. I stopped going down and started keeping the fire.',
+      howareyou:'My knees complain. The fire is good. So, well enough.',
+      bored:'I count my flasks. Then I count them again.',
+      likes:'When somebody I sold oil to comes walking back in.',
+      bye:'Keep your flame high. Come back up.',
+    },
+    about:[
+      ['gorrum|smith|blacksmith','Gorrum is a good man. Loud at his anvil, but I sleep better for hearing it.'],
+      ['fennick|brewer','Fennick borrows my fire without asking. One day his pot will go up and take my eyebrows.'],
+      ['ilse|mapmaker|map','Ilse draws every hall. Ask for a mark on your map if you meet Ilse, it costs nothing.'],
+      ['brakk','Brakk took a claw to the leg. I told Brakk to watch the low corners. Well. Brakk knows now.'],
+      ['pat|wheel|host','The wheel costs ten gems and you live with what it lands on. I would rather buy oil.'],
+      ['gem|gems','Gems feed the fire. Spend them on staying alive first.'],
+      ['weapon|weapons|sword|hammer|spear|crossbow','Gorrum makes the steel. Carry something, even if you mostly run.'],
+      ['dark|torch|oil|flame','When your torch dies they smell you from much farther off. Fill it before that.'],
+      ['shade|shades','Break a shade’s line of sight twice and it loses interest. Corners are your friends.'],
+      ['stairs|seal|shard|shards','Find three blue shards and the seal breaks. Then listen for the chime.'],
+    ],
+  },
   headY:0.968*HEIGHT,          // where the Keeper's eyes are: what he looks up or down at you from
   faceSafe:true,               // before anyone talks to him he faces the room's safe, not the player
   warm:30,                     // starts baking the sculpt when you come within this many meters

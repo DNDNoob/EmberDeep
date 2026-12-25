@@ -279,6 +279,20 @@ A room that keeps progress between visits saves it with `o.save('room.<kind>', v
 `o.load('room.<kind>', fallback)`. Do not save while `A.watching`, `o.archiving()` or `o.previewing()` is true, and read it
 in the first `update`, not in `build` (the player may have changed since the room was built ahead).
 
+## Talking with a room's characters
+
+The game gives a room two hooks for open talk (rules: `docs/conversations.md`). Call them as `o.exchange?.(...)` and
+`o.onVoice?.(...)`; node tests have neither.
+
+- `o.exchange(opts)` returns `createExchange(opts)` (`src/conversation.js`) with the AI asks (`ask`, `notes`), `speak`
+  and `hush` already wired. Pass `memory`, `player`, `scene`, `onLine`, `onState`, `onNotes`, `extra` as usual, and
+  `voiceOf(id) -> {speaker, pos:{x,z}}` (no `speaker` means captions only). The room draws its own captions in `onLine`.
+- `o.onVoice({near(), hear(words), saying()})` returns `off()`. `near()` lists the people within 5 feet
+  (`{id,name,short,aliases,dist (feet),facing,talk,persona}`) and is read a few times a second; the microphone is only
+  listened to while it returns somebody. `hear` gets what the player said. `saying()` returns the lines being said now,
+  so an open mic doesn't hear the characters. Register on the room's first live update, not in `build()`, and call
+  `off()` on dispose. Watchers are not heard. A room with `voiceKey` (the microphone is its own) is never listened to.
+
 ## Preloading
 
 Rooms are built ahead of time so walking through a door needs no loading screen (`src/door-preload.js`). While the player is on a

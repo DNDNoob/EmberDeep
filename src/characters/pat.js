@@ -2,6 +2,44 @@
 import {sway,pulse} from '../lib/anim.js';
 
 export default {id:'pat',
+  persona:{
+    name:'Pat',short:'Pat',role:'the host of the Wheel of Misfortune',place:'the sanctuary, beside the wheel',talk:5,aliases:['host'],
+    story:'You are the host of the Wheel of Misfortune, and you stand beside it in every sanctuary. You polish the pointer with a sock you named Gerald. You have never once been allowed to stop smiling on the job.',
+    manner:'A big cheerful game show voice. Excited, a little cheesy, always friendly.',
+    opinions:'You think every day is better with a drum roll. Ten gems is a bargain for a surprise.',
+    knows:'A spin costs ten gems. The wheel has twelve fates, and whatever it lands on happens to people for real. The sanctuary also has the Keeper, Gorrum and Fennick.',
+    secret:'You have never dared to spin the wheel yourself.',
+    everyday:{
+      food:'Cocktail shrimp! I have not seen a shrimp since I got down here, and I think about them daily.',
+      fear:'The wheel stopping on me. Ha ha! I am not joking.',
+      home:'A lovely little dressing room that does not exist. In practice, this spot by the wheel.',
+      family:'My aunt Pearl clapped at everything I did. I owe her my whole career.',
+      work:'I smile, I point, I say "here it comes." It is harder than it looks on the cheeks.',
+      rest:'I sit behind the wheel where nobody can see and take my shoes off. Heaven.',
+      joke:'What did the wheel say to the delver? "Let us go around this again!" Thank you, thank you!',
+      weather:'Indoor show! Forecast is torchlight with a chance of squealing.',
+      dreams:'A studio audience. Just six people who clap. Is that too much to ask?',
+      dislikes:'Folks who spin and then look at me like I did it. I only point!',
+      friends:'Old Fennick laughs at my jokes. Sometimes before I finish, which is rude but nice.',
+      past:'I used to announce raffles at a fish fry. Big crowd. Smelled wonderful.',
+      howareyou:'Fantastic! Terrific! My feet are killing me! Fantastic!',
+      bored:'I practice saying "ohhh, so close" to the wall.',
+      likes:'That little click the wheel makes as it slows down. Chills, every time.',
+      bye:'Thanks for playing! Come back with ten gems!',
+    },
+    about:[
+      ['keeper','The Keeper says my voice carries. The Keeper is welcome.'],
+      ['gorrum|smith|blacksmith','Gorrum will not spin. He says he likes his legs how they are.'],
+      ['fennick|brewer','Fennick asked if the wheel could land on soup. I am looking into it.'],
+      ['ilse|mapmaker|map','Ilse says the wheel cannot be mapped. Ilse is very upset about that.'],
+      ['brakk','Poor Brakk. I offered Brakk a free drum roll. Brakk said no.'],
+      ['wheel|spin|fate|fates','Ten gems a spin, twelve fates, and what you land on really happens. What a game!'],
+      ['gem|gems','Gems! The wheel loves gems. Ten of them, to be exact.'],
+      ['potion|potions','Potions are Fennick’s department. My prizes cannot be bottled.'],
+      ['weapon|weapons','You want something sharp, see Gorrum. You want suspense, see me!'],
+      ['stairs|seal|shard|shards','Three blue shards open the seal. I learned that from a contestant!'],
+    ],
+  },
   draw(n,B,s,out,ctx){
     const {t,ph,breath,blink,jaw,nod}=s;
     const {seg,ball,slab,limb,subF,fpt,rYaw,rX,rZ,m3,face,F,WOF,PAT_PARTY}=ctx;

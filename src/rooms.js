@@ -256,6 +256,16 @@ export function createRooms(renderer,o0){
     compile:(obj,camera,target)=>compileInto(obj,camera,target)});
   // A room built ahead of time (A.preload) must not reach the player before they walk in: these hooks are held while it is
   // built and replayed when the room is entered. Sounds made while it is built are dropped (A.mute).
+  if(o0.onVoice){
+    // a watcher is not heard; one registered while the room is being built ahead waits for the player to walk in
+    o.heldRun=f=>f();
+    o.onVoice=v=>{
+      if(A.watching)return ()=>{};
+      if(!staging)return o0.onVoice(v);
+      let off=null,gone=false;staging.held.push(['heldRun',[()=>{if(!gone)off=o0.onVoice(v)}]]);
+      return ()=>{gone=true;off?.()};
+    };
+  }
   for(const k of PRELOAD_HELD)if(typeof o[k]==='function'){const f=o[k];o[k]=(...a)=>{if(staging){staging.held.push([k,a]);return}return f(...a)}}
   const nf=v=>typeof v==='number'&&isFinite(v),Z={mx:0,my:0,press:0,lx:0,ly:0};
   // `scene` is the scene of the room being shown: the base scene, or the scene a preloaded room was built into (see A.preload)

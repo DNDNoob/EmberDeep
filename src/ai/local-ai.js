@@ -3,6 +3,7 @@
    about 1.3 GB), the game tries models in the browser before anything else:
      text   Qwen3 1.7B through WebLLM (WebGPU): the mimic's picks, riddles, the desert market's merchants, the lobby System AI's answers
      voice  Kokoro 82M through kokoro-js: live NPC lines
+     ears   Whisper base.en through transformers.js: what the player says out loud to a character, only once their mic is on
      props  Qwen2.5 Coder 1.5B for the Fabricator's planner, downloaded only when the Fabricator is used
    Each model is timed much like tools/mimic_brain.py, with more room because the game draws on the same graphics card:
    first words after more than 2.5 seconds, or under 12 tokens a second, is slow (for speech: a line that takes longer
@@ -31,7 +32,7 @@ export function initLocalAi(storage){
 const warmAll=()=>{text.warm();if(store?.get('npcLive',false)===true)voice.warm()};
 export function setLocalAi(on){
   enabled=!!on;store?.set('localAi',enabled);
-  if(enabled){for(const m of [text,planner,voice])m.retry();warmAll()}
+  if(enabled){for(const m of [text,planner,voice,ears])m.retry();warmAll()}
   changed();
 }
 export function onLocalAiChange(fn){listeners.add(fn);return()=>listeners.delete(fn)}
@@ -131,6 +132,7 @@ class ChatModel{
     const p=this.pending.get(m.id??'load');
     if(!p)return;
     if(m.type==='line'){p.line?.(m.text);return}
+    if(m.type==='start'){p.start?.();return}
     this.pending.delete(m.id??'load');
     if(m.type==='error')p.no(Object.assign(new Error(m.error),{sampler:!!m.sampler}));
     else p.ok(m);
@@ -144,27 +146,31 @@ class ChatModel{
     if(this.state==='scrambled'||this.scrambledHere())store?.set(this.scrambledKey(),'');
     if(this.state==='failed'||this.state==='scrambled'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder(undefined,this.rules)}
   }
-  /* one reply as text, or null. opts: {system, prompt, schema, temperature, maxTokens, seed, repetition, signal, onLine(text)->bool stop,
+  /* one reply as text, or null. opts: {system, prompt (or messages), schema, temperature, topP, presence, maxTokens, seed, repetition, signal, onLine(text)->bool stop,
      anyway (or force): answer even while resting after slow answers, when nothing else can take the job} */
   async ask(opts){
     const ok=()=>opts.anyway||opts.force?this.able():this.usable();
-    if(!ok())return null;
+    if(!ok()||opts.signal?.aborted)return null;
     try{await this.load()}catch{return null}
-    if(!ok())return null;
+    if(!ok()||opts.signal?.aborted)return null;
     // the first answer to each JSON shape compiles its grammar first: like the first answer after loading, it doesn't count
     const shape=opts.schema?JSON.stringify(opts.schema):'',fresh=!this.shapes.has(shape);this.shapes.add(shape);
     const id=++this.ids,model=await this.id();
-    const messages=[...(opts.system?[{role:'system',content:opts.system}]:[]),{role:'user',content:opts.prompt}];
+    if(opts.signal?.aborted)return null;
+    const messages=opts.messages||[...(opts.system?[{role:'system',content:opts.system}]:[]),{role:'user',content:opts.prompt}];
     const reply=new Promise((ok,no)=>{
-      const t=setTimeout(()=>{this.w.postMessage({type:'stop',id});no(new Error('timed out'))},opts.ms||REPLY_MS);
+      let t=0;
+      // the clock starts again when the worker gets to it: waiting behind another request is not this one's fault
+      const arm=()=>{clearTimeout(t);t=setTimeout(()=>{this.w.postMessage({type:'stop',id});no(new Error('timed out'))},opts.ms||REPLY_MS)};
+      arm();
       const stop=()=>{this.w.postMessage({type:'stop',id});clearTimeout(t);no(opts.signal.reason||new Error('aborted'))};
       opts.signal?.addEventListener('abort',stop,{once:true});
       this.pending.set(id,{ok:v=>{clearTimeout(t);opts.signal?.removeEventListener('abort',stop);ok(v)},
         no:e=>{clearTimeout(t);opts.signal?.removeEventListener('abort',stop);no(e)},
-        line:opts.onLine&&(text=>{if(opts.onLine(text))this.w.postMessage({type:'stop',id})})});
+        line:opts.onLine&&(text=>{if(opts.onLine(text))this.w.postMessage({type:'stop',id})}),start:arm});
     });
     this.w.postMessage({type:'chat',id,model,messages,schema:opts.schema,temperature:opts.temperature,maxTokens:opts.maxTokens,
-      seed:opts.seed,repetition:opts.repetition,firstLine:!!opts.onLine});
+      topP:opts.topP,presence:opts.presence,seed:opts.seed,repetition:opts.repetition,firstLine:!!opts.onLine});
     try{
       const r=await reply;
       if(!r.stopped)this.ladder.timed(r.timing,fresh);
@@ -174,6 +180,7 @@ class ChatModel{
       // a sampler fault is WebLLM's bug, not a slow computer: it doesn't send the model to rest, it moves to the 32-bit build
       if(e.sampler)e.switched=await this.useSteady();
       else if(!opts.signal?.aborted){this.ladder.failed();changed()}
+      else if(fresh)this.shapes.delete(shape);
       throw e;
     }
   }
@@ -246,6 +253,51 @@ class VoiceModel{
 }
 export const voice=new VoiceModel();
 
+/* ---- Ears: Whisper, speech to text for talking to characters (src/ai/listen.js) ----
+   Not loaded with the other models: the game calls ears.warm() when the player's mic is on. */
+const HEAR_SLOW=3000;
+class EarModel{
+  constructor(){this.ladder=new Ladder();this.w=null;this.state='off';this.ids=0;this.pending=new Map();this.loading=null;this.device='';this.error=''}
+  warm(){if(enabled&&this.state!=='failed')void this.load().catch(()=>{})}
+  load(){
+    if(this.loading)return this.loading;
+    this.loading=(async()=>{
+      this.w??=spawn('stt');
+      if(!this.w){this.state='unsupported';changed();throw new Error('no workers')}
+      this.w.onmessage=({data:m})=>{
+        if(m.type==='progress')return;
+        const key=m.type==='ready'?'load':m.id??'load',p=this.pending.get(key);
+        if(!p)return;
+        this.pending.delete(key);
+        if(m.type==='error')p.no(new Error(m.error));else p.ok(m);
+      };
+      this.state='loading';changed();
+      const r=await new Promise((ok,no)=>{this.pending.set('load',{ok,no});this.w.postMessage({type:'load'})});
+      this.device=r.device||'';this.state='ready';this.error='';this.ladder.cold=true;changed();
+    })().catch(e=>{this.state=this.state==='unsupported'?this.state:'failed';this.error=String(e?.message??e).slice(0,160);this.ladder.away=Infinity;this.loading=null;changed();throw e});
+    return this.loading;
+  }
+  usable(force=false){return enabled&&this.state!=='unsupported'&&this.state!=='failed'&&(force||this.ladder.usable())}
+  retry(){if(this.state==='failed'){this.state='off';this.loading=null;this.error='';this.ladder=new Ladder()}}
+  // samples: Float32Array, 16 kHz mono. The words ('' when it heard none), or null when it can't. force: even while resting after slow answers
+  async transcribe(samples,{force=false}={}){
+    if(!this.usable(force)||!samples?.length)return null;
+    try{await this.load()}catch{return null}
+    const id=++this.ids,copy=Float32Array.from(samples);
+    try{
+      const r=await new Promise((ok,no)=>{
+        const t=setTimeout(()=>{this.pending.delete(id);no(new Error('timed out'))},REPLY_MS);
+        this.pending.set(id,{ok:v=>{clearTimeout(t);ok(v)},no:e=>{clearTimeout(t);no(e)}});
+        this.w.postMessage({type:'hear',id,samples:copy},[copy.buffer]);
+      });
+      this.ladder.timed({first:r.ms>HEAR_SLOW?9:0,speed:99,tokens:0});
+      changed();
+      return String(r.text??'').trim();
+    }catch{this.ladder.failed();changed();return null}
+  }
+}
+export const ears=new EarModel();
+
 /* ---- the Fabricator's text-prop baker ---- */
 let baker=null,bakeIds=0;const bakes=new Map();
 export function bakeTextProp({prompt,plan,resolution=72}){
@@ -269,6 +321,8 @@ export function localAiLine(){
     `The text model was slow here${timing(text.ladder)}, so the helper answers first for now; this computer still answers when the helper does not.`);
   if(voice.state==='failed')notes.push(`Kokoro voices could not start here${voice.error?' ('+voice.error+')':''}, so the voice server speaks.`);
   else if(voice.state!=='unsupported'&&!voice.ladder.usable())notes.push('Kokoro voices were slow here, so the voice server speaks first for now; this computer still speaks when it does not.');
+  if(ears.state==='failed')notes.push(`Speech to text could not start here${ears.error?' ('+ears.error+')':''}, so the helper listens.`);
+  else if(ears.state!=='unsupported'&&!ears.ladder.usable())notes.push('Speech to text was slow here, so the helper listens first for now; this computer still listens when it does not.');
   if(notes.length)return notes.join(' ');
   if(text.state==='ready')return 'AI is running on this computer.';
   return '';
