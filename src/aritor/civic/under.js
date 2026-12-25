@@ -43,7 +43,7 @@ export default {
     ...[-19.6,-10.0,-1.7,1.9,10.6].map(x=>({k:'rib',x,z:4.5,yaw:PI/2,hw:1.9,hh:2.15,rise:1.35,c:[0.22,0.16,0.115]})),
     {k:'candles',x:-11.3,z:5.75,n:4,w:0.5},{k:'candles',x:3.3,z:3.2,n:6,w:0.6},{k:'skulls',x:11.4,z:3.2,n:5},{k:'rocks',x:-18.8,z:5.5,n:6,s:0.2,w:1},
     // the stairs
-    {k:'candles',x:5.45,z:8.0,n:3,w:0.25},{k:'rocks',x:-22.9,z:3.0,n:5,s:0.18,w:0.5,d:0.7},lich(-21.76,9.2,PI/2,{n:40,w:2.2,hh:1.4,tone:1,k:0.7}),
+    {k:'candles',x:5.45,z:8.0,n:3,w:0.25},{k:'rocks',x:-22.9,z:3.0,n:5,s:0.18,w:0.5,d:0.7},lich(-21.76,9.2,PI/2,{n:40,w:2.2,hh:1.4,tone:1,g:0.7}),
     // the bone room
     {k:'bonewall',x:22.36,z:4.5,yaw:PI/2,w:8.6,hh:2.0},{k:'bonewall',x:18,z:8.76,w:8.4,hh:2.0},{k:'bonewall',x:14.9,z:0.24,yaw:PI,w:2.6,hh:1.5},{k:'bonewall',x:20.9,z:0.24,yaw:PI,w:3,hh:1.8},
     {k:'tomb',x:18.4,z:4.6,yaw:PI/2,c:[0.30,0.27,0.21]},{k:'candles',x:18.4,z:3.9,y:0.95,n:5,w:0.5},{k:'candles',x:18.3,z:5.4,y:0.95,n:3,w:0.4},{k:'skulls',x:14.2,z:7.6,n:9,w:0.9},
@@ -58,7 +58,7 @@ export default {
     // where they sat before a bout, and counted
     {k:'bench',x:15.2,z:-20,yaw:PI/2,w:3.4},{k:'bench',x:12.4,z:-16.35,yaw:0,w:3},{k:'tally',x:15.56,z:-20,yaw:PI/2,w:3},{k:'tally',x:12.6,z:-16.04,w:2.4},{k:'rack',x:12,z:-23.7,yaw:PI,w:2},{k:'chestold',x:14.6,z:-23.4,yaw:PI-0.2},{k:'thing',t:'oillamp',x:10.0,z:-16.5,y:0},{k:'thing',t:'jug',x:14.9,z:-17.0,y:0},{k:'candles',x:15.2,z:-22.2,n:4,w:0.3},
     // the cistern: columns standing in black water, a walk round it
-    ...[17.2,20.3,23.4].flatMap(x=>[-10.6,-6.4].map(z=>({k:'pillar',x,z,hh:3.7,y:-0.5,w:0.9,d:0.9,c:[0.17,0.17,0.14]}))),{k:'candles',x:14.0,z:-13.9,n:4,w:0.5},{k:'thing',t:'bucket',x:26.6,z:-2.2,y:0},lich(26.96,-11.6,PI/2,{n:70,w:3,hh:2,tone:1,k:0.6}),lich(20,-14.36,PI,{n:60,w:4,hh:1.4,tone:0,k:0.5}),
+    ...[17.2,20.3,23.4].flatMap(x=>[-10.6,-6.4].map(z=>({k:'pillar',x,z,hh:3.7,y:-0.5,w:0.9,d:0.9,c:[0.17,0.17,0.14]}))),{k:'candles',x:14.0,z:-13.9,n:4,w:0.5},{k:'thing',t:'bucket',x:26.6,z:-2.2,y:0},lich(26.96,-11.6,PI/2,{n:70,w:3,hh:2,tone:1,g:0.6}),lich(20,-14.36,PI,{n:60,w:4,hh:1.4,tone:0,g:0.5}),
     // on under the city, until the roof came down
     {k:'prop',x:31.2,z:-8.2,yaw:PI/2,w:2.6},{k:'prop',x:34.4,z:-8.2,yaw:PI/2,w:2.6},{k:'fall',x:38.4,z:-8.2,yaw:PI/2,w:3.2,d:2.6},{k:'rocks',x:35.8,z:-7.4,n:7,s:0.24},{k:'chestold',x:33,z:-7.1,yaw:0.2},{k:'thing',t:'oillamp',x:30.2,z:-9.4,y:0},
     // the caves

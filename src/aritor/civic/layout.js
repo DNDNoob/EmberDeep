@@ -56,7 +56,10 @@ function lay(P,def,p){
     if(!over.length){walls(B,undefined,F+B.h);continue}
     const s=Math.min(...over.map(r=>r.y));walls(B,o=>!up(o),F+s-0.3);walls(B,up,F+B.h,F+s);
   }
-  for(const w of def.walls||[]){const t=(w.t??0.6)/2;solid({x0:Math.min(w.x0,w.x1)-t,x1:Math.max(w.x0,w.x1)+t,z0:Math.min(w.z0,w.z1)-t,z1:Math.max(w.z0,w.z1)+t},p.y+w.h)}
+  for(const w of def.walls||[]){const t=(w.t??0.6)/2;
+    // one that runs aslant
+    if(w.x0!==w.x1&&w.z0!==w.z1){const [x,z]=b.world((w.x0+w.x1)/2,(w.z0+w.z1)/2),o={x,z,yaw:p.yaw-Math.atan2(w.z1-w.z0,w.x1-w.x0),w:Math.hypot(w.x1-w.x0,w.z1-w.z0),d:t*2,top:p.y+w.h};b.solids.push(o);P.addSolid(o);continue}
+    solid({x0:Math.min(w.x0,w.x1)-t,x1:Math.max(w.x0,w.x1)+t,z0:Math.min(w.z0,w.z1)-t,z1:Math.max(w.z0,w.z1)+t},p.y+w.h)}
   // an upstairs floor is not the plan's: walk.js finds it by the height one stands at (P.deckAt below)
   // (less what is sunk in it: pools, and the holes one goes down by)
   const sunk=[...(def.pools||[]),...(def.holes||[])];
@@ -89,6 +92,8 @@ function lay(P,def,p){
     const [x,z]=b.world(lx,lz),o={x,z,y:F+it.y,seat:0.47,yaw:p.yaw+it.yaw,civic:def.id};b.seats.push(o);P.seats.push(o)}
   // and those the building itself offers: a tier of stone, a ledge
   for(const q of def.perches||[]){if(def.spots.some(s=>Math.hypot(s.x-q.x,s.z-q.z)<0.5))continue;const [x,z]=b.world(q.x,q.z),o={x,z,y:F+q.y,seat:q.seat??0.44,yaw:p.yaw+(q.yaw||0),civic:def.id};b.seats.push(o);P.seats.push(o)}
+  // lamps out of doors, which light the ground as the street's lanterns do (places.js)
+  for(const [x,y,z,k=1] of def.yardlamps||[]){const [wx,wz]=b.world(x,z);P.yardLamps.push([wx,F+y,wz,k])}
   // cells: the door's solid is in while it is shut
   for(const c of def.cells||[]){
     const [x,z]=b.world(c.x,c.z),[dx,dz]=b.world(c.door.x,c.door.z),r=box(c.door.x,c.door.z,c.door.w,0.14);
@@ -110,7 +115,7 @@ export const shutCell=(P,i)=>P.jail?.cells[i]?.shut();
 
 export function layoutCivic(P,defs=CIVIC_DEFS){
   if(P.civic)return P.civic;
-  P.seats||=[];P.civic=[];
+  P.seats||=[];P.yardLamps||=[];P.civic=[];
   for(const p of P.places)if(p.id==='civic'&&defs[p.site])P.civic.push(lay(P,defs[p.site],p));
   // the rooms inside the palace: its front is opened, and they stand on its own floor
   const pal=openFront(P);if(pal)for(const def of Object.values(HALL_DEFS)){const [x,z]=toWorld(pal.p,0,-7.5);P.civic.push(lay(P,def,{x,z,yaw:pal.p.yaw,y:pal.F-RISE,w:def.size[0]+2,d:def.size[1]+1}))}

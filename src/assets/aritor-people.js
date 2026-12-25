@@ -81,6 +81,8 @@ const OUTFITS={
   sercie:{cloth:0x14245a,over:0x14245a,stripe:3,wear:()=>['UnderRobe','Sword']},
   noble:{rich:[0x6e1430,0x17286a,0x35174e,0x0f4a3a,0x8c1c14],trim:[0xd8cdb4,0x1c1c28,0xb99a58],stripe:4,wear:r=>['Jewels',...(r<0.7?['Cloak']:[]),...(r<0.35?['Cap']:[]),'Sword']},
 };
+// in the baths: a plain long shift or wrap of undyed linen, a colored sash
+OUTFITS.bather={rich:[0xe6dcc8,0xd9c9ab,0xcfd6d2,0xdcc0a4],trim:[0xe6dcc8],plain:true,wear:()=>[]};
 const CHILD=[0x8e3a2c,0x3f6a8c,0x6f7a3a,0xa8813a,0x7a4a6a,0x3a7a6a,0xb0a080,0x9a5430];
 // the last touches of a look that its body or office asks for
 function outfit(L,r,role){
@@ -92,9 +94,9 @@ function outfit(L,r,role){
     L.extra=L.body==='girl'&&r()<0.4;L.smile=0.2+0.4*r();L.face={};
   }
   if(O){
-    const main=lin(O.cloth??O.rich[r()*O.rich.length|0]);L.cloth=main;L.over=O.over?main:L.body==='gown'?main:lin(O.rich[r()*O.rich.length|0]);
-    L.second=O.trim?lin(O.trim[r()*O.trim.length|0]):main;L.sash=lin(role==='noble'?0xc89a30:role==='priest'?0x1a1408:role==='scholar'?0xc8a020:0xd8dce2);
-    L.trouser=lin(role==='noble'?0x2a2430:0x1c1c22);L.stripe=O.stripe;L.wear=O.wear(r());L.extra=false;
+    const main=lin(O.cloth??O.rich[r()*O.rich.length|0]);L.cloth=main;L.over=O.over||O.plain||L.body==='gown'?main:lin(O.rich[r()*O.rich.length|0]);
+    L.second=O.trim?lin(O.trim[r()*O.trim.length|0]):main;L.sash=O.plain?L.sash:lin(role==='noble'?0xc89a30:role==='priest'?0x1a1408:role==='scholar'?0xc8a020:0xd8dce2);
+    L.trouser=lin(role==='noble'?0x2a2430:O.plain?0xcdbfa4:0x1c1c22);L.stripe=O.stripe;L.wear=O.wear(r());L.extra=false;
     if(L.body==='gown'){L.wear=role==='noble'?['Jewels',...(r()<0.7?['Cloak']:[])]:[]}
     if(role==='noble')L.over=L.body==='gown'?main:L.over;
   }

@@ -1,5 +1,5 @@
 // The still water and the steam of a civic building's pools (docs/aritor.md "Civic buildings"): two clear layers over what stream.js builds,
-// one draw each. pools: [{x0,x1,z0,z1,y?,color?,warm,glow?}] in the building's frame; steam: puffs a square meter; glow: light it holds of its own.
+// one draw each. pools: [{x0,x1,z0,z1,y?,color?,warm,glow?}] in the building's frame; steam: puffs a square meter; glow: light it holds of its own. steams: the same without water.
 //   poolWater(b,U) -> THREE.Group or null      U: the city's material uniforms (uTime, uLit), shared
 import * as THREE from 'three';
 import {WATER} from './layout.js';
@@ -34,17 +34,17 @@ void main(){float r=length(vC);if(r>1.0)discard;float n=vn(vC*1.6+vS+uTime*0.10)
   o=vec4(mix(vec3(0.62,0.64,0.62),vec3(0.42,0.28,0.17),uLit*0.85),vA*smoothstep(1.0,0.15,r)*smoothstep(0.22,0.8,n)*0.17);}`),
 });
 export function poolWater(b,U){
-  const L=b.def.pools;if(!L?.length)return null;mats||=make(U);users++;
+  const L=[...b.def.pools||[],...(b.def.steams||[]).map(q=>({...q,dry:true}))];if(!L.length)return null;mats||=make(U);users++;
   const g=new THREE.Group(),R=mulberry32(17),pos=[],tint=[],idx=[],sp=[],dat=[],corner=[],si=[];g.name='pools';
   for(const q of L){
-    const y=b.F+(q.y||0)-WATER,n=pos.length/3;
-    for(const [x,z] of [[q.x0,q.z0],[q.x1,q.z0],[q.x1,q.z1],[q.x0,q.z1]]){const [a,c]=b.world(x,z);pos.push(a,y,c);tint.push(...(q.color||[0.10,0.40,0.42]),q.glow||0)}
-    idx.push(n,n+2,n+1,n,n+3,n+2);
+    const y=b.F+(q.y||0)-(q.dry?0:WATER),n=pos.length/3;
+    if(!q.dry){for(const [x,z] of [[q.x0,q.z0],[q.x1,q.z0],[q.x1,q.z1],[q.x0,q.z1]]){const [a,c]=b.world(x,z);pos.push(a,y,c);tint.push(...(q.color||[0.10,0.40,0.42]),q.glow||0)}
+    idx.push(n,n+2,n+1,n,n+3,n+2)}
     for(let i=0,m=Math.round((q.steam||0)*(q.x1-q.x0)*(q.z1-q.z0));i<m;i++){const [a,c]=b.world(q.x0+R()*(q.x1-q.x0),q.z0+R()*(q.z1-q.z0)),k=sp.length/3,d=[0.05+R()*0.05,R(),0.7+R()*0.7,1.4+R()*1.8];
       for(const s of [[-1,-1],[1,-1],[1,1],[-1,1]]){sp.push(a,y,c);dat.push(...d);corner.push(...s)}si.push(k,k+1,k+2,k,k+2,k+3)}
   }
   const mesh=(mat,A,I,order)=>{const o=new THREE.BufferGeometry();for(const [n,a,s] of A)o.setAttribute(n,new THREE.Float32BufferAttribute(a,s));o.setIndex(I);const m=new THREE.Mesh(o,mat);m.renderOrder=order;m.matrixAutoUpdate=false;g.add(m)};
-  mesh(mats.water,[['position',pos,3],['tint',tint,4]],idx,3);
+  if(idx.length)mesh(mats.water,[['position',pos,3],['tint',tint,4]],idx,3);
   if(si.length)mesh(mats.steam,[['position',sp,3],['dat',dat,4],['corner',corner,2]],si,4);
   g.dispose=()=>{for(const m of g.children)m.geometry.dispose();if(!--users){mats.water.dispose();mats.steam.dispose();mats=null}};
   return g;

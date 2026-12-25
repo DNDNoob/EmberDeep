@@ -553,7 +553,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     if(W&&!lamped&&W.lampsFrom){lamped=true;
       // the real lamps hang where the lantern glass is, not at its foot
       const L=[];for(let i=0;i<nL;i++){const o=i*4,yaw=lanterns[o+3];L.push([lanterns[o]-Math.sin(yaw)*A.LANTERN.arm,lanterns[o+1]+A.LANTERN.y,lanterns[o+2]-Math.cos(yaw)*A.LANTERN.arm])}
-      W.lampsFrom(L.concat(courtLamps))}
+      W.lampsFrom(L.concat(courtLamps,P.yardLamps||[]))}
     const st=W?.state||W||{},night=W?.night??st.night??0,shade=st.shade??0,gush=st.gush??0,mist=st.mist??0,tide=W?.tide??st.tide??0;
     const k=1-Math.exp(-(dt||0)*1.5),ease=(u,v)=>{u.value+=(v-u.value)*(dt>0.5?1:k)};
     ease(materials.U.uShutter,shade);ease(uni.uGush,0.2+0.8*gush);ease(uni.uMist,mist);ease(uni.uShut,shade);

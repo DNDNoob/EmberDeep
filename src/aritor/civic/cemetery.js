@@ -82,12 +82,12 @@ export default {
     const {k,B,stone}=X;
     // the gate: two piers, an arch, the sun over it; leaves of iron stand open
     stone(1.05);for(const s of [-1,1]){k.box(s*2.4-0.6,-0.8,-21.6,s*2.4+0.6,3.6,-20.4);stone(1.2);k.box(s*2.4-0.72,3.6,-21.72,s*2.4+0.72,3.85,-20.28);cone(X,s*2.4,3.85,-21,0.55,0.7,LIME.map(v=>v*0.8));stone(1.05)}
-    if(lod<2){X.arch(0,4.4,-21,3.9,0.9);sunSign(B,0,4.75,-21.05,0.42);
+    if(lod<2){X.arch(0,4.4,-21,3.9,0.9);sunSign(X,0,4.75,-21.05,0.42);
       if(!lod)for(const s of [-1,1]){k.push({x:s*1.78,z:-20.4,yaw:-s*1.45});X.bars(s>0?-1.7:0,s>0?0:1.7,0.1,2.5,0,0.15);k.pop();X.lantern(s*2.4,2.6,-21.72)}}
     // the chapel: buttresses, and an open bellcote on the ridge
     for(const z of [6.9,11.5,16,20.2]){X.buttress?.(-4.6,z,0,3.6,0.7)}
     stone(1.1);for(const s of [-1,1])k.box(s*0.62-0.2,7.4,6.0,s*0.62+0.2,9.4,6.6);k.box(-0.95,9.4,5.9,0.95,9.62,6.7);cone(X,0,9.62,6.3,0.85,0.75,[0.26,0.09,0.045]);if(!lod){B.m(5,[0.30,0.20,0.09]).turned(0,8.35,6.3,[[0.3,0],[0.27,0.1],[0.19,0.4],[0.1,0.55],[0.001,0.58]],14);B.wood([0.11,0.062,0.03]).box(-0.62,8.9,6.24,0.62,9.0,6.36)}
-    if(!lod){X.chimney(-20.4,-14.4,5.4);X.lantern(-1.5,2.8,5.8);X.lantern(1.5,2.8,5.8);sunSign(B,0,6.6,5.96,0.5);return}
+    if(!lod){X.chimney(-20.4,-14.4,5.4);X.lantern(-1.5,2.8,5.8);X.lantern(1.5,2.8,5.8);sunSign(X,0,6.6,5.96,0.5);return}
     X.chimney(-20.4,-14.4,5.4);yield;
     // from afar: spires, stones and tombs as plain shapes
     const Q=mulberry32(5);for(const it of TREES){k.push({x:it.x,z:it.z});yield*cypress(k,Q,it.hh,1);k.pop()}

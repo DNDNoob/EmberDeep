@@ -211,7 +211,7 @@ export function*civicExterior(k,b,lod){
       if(door&&!lod&&!d.arch){X.arch(0,y1+0.62,-0.06,d.w+0.3,0.42)}
       if(d.bars&&!lod)bars(B,-w,w,y0,y1,0.06,0.16);
       k.pop();yield}
-    for(const w of def.walls||[]){const t=(w.t??0.6)/2,x0=Math.min(w.x0,w.x1),x1=Math.max(w.x0,w.x1),z0=Math.min(w.z0,w.z1),z1=Math.max(w.z0,w.z1);
+    for(const w of def.walls||[]){if(w.bare)continue;const t=(w.t??0.6)/2,x0=Math.min(w.x0,w.x1),x1=Math.max(w.x0,w.x1),z0=Math.min(w.z0,w.z1),z1=Math.max(w.z0,w.z1);
       stone();k.box(x0-t,-0.8,z0-t,x1+t,w.h,z1+t);stone(1.2);k.box(x0-t-0.08,w.h,z0-t-0.08,x1+t+0.08,w.h+0.14,z1+t+0.08);if(w.crenel)X.crenels(w.x0,w.z0,w.x1,w.z1,w.h+0.14,t*1.6);yield}
     for(const s of def.steps||[])if(s.y0<0)X.stairs(s.x,s.z,s.w,s.d,s.y0,F+s.y1);
     for(const d of def.doors)if(d.out&&!d.y){const [nx,nz]=d.out,q=(d.t??0.6)/2;stone(1.15);k.push({x:d.x+nx*q,z:d.z+nz*q,yaw:nz<0?0:nz>0?Math.PI:-nx*Math.PI/2});k.box(-d.w/2-0.15,-0.8,-0.34,d.w/2+0.15,F-0.02,0);k.box(-d.w/2-0.3,-0.8,-0.62,d.w/2+0.3,F/2-0.03,-0.34);k.pop()}
