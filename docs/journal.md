@@ -11,7 +11,7 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 
 ## Trade
 
-Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods or a seen price.
+Drawn from `data.trade` (`city-trade.js`, the save `aritorTrade`; see `docs/aritor-trade.md`); no bookmark until there is a purse, goods, a seen price or a place read about on a shipments board. It lists the purse, the pack, prices seen by trade, and "Where goods come from".
 
 ## Adding a tab
 

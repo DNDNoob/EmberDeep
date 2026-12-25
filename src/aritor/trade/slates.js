@@ -1,13 +1,14 @@
-// The price slates at the stalls and counters and the big price boards in the market squares (docs/aritor-trade.md "Playing it"). Where each
+// The price slates at the stalls and counters and the big price and shipments boards in the market squares (docs/aritor-trade.md "Playing it"). Where each
 // stands, what is drawn on it and what a look from the eye hits are pure functions (node tests them); createSlates() keeps eight slates on the
-// nearest keepers and one canvas for all the boards. The faces take the city's own sign material (id SIGN) with their canvas in place of the
+// nearest keepers and one canvas for all the boards of a kind. The faces take the city's own sign material (id SIGN) with their canvas in place of the
 // sign atlas, as the posters do, so nothing new is compiled. What is written comes from trade.js.
 //   slateSpots(P) -> [{key,trade,district,x,y,z,yaw,keeper:{x,z},store,stall,room,hours}]   (x,y,z: the foot; the face looks -z turned by yaw)
 //   layout(n) -> cells   hitSlate(spot,eye,dir) -> {u,v,t}|null   cellAt(cells,px,py) -> cell|null
-//   createSlates({P,materials,scene,document}) -> {pick(me,hour,dt), aim(eye,dir), show(spot,view), flush(), boards(view), slots, dispose}
+//   createSlates({P,materials,scene,document}) -> {pick(me,hour,dt), aim(eye,dir), show(spot,view), flush(), boards(view), ships(view), slots, dispose}
 import * as THREE from 'three';
 import {Kit} from '../../assets/aritor-kit.js';
-import {priceSlate,SLATE,PRICE_BOARD} from '../../assets/aritor-trade.js';
+import {priceSlate,SLATE,PRICE_BOARD,SHIP_BOARD} from '../../assets/aritor-trade.js';
+import {GOODS} from './goods.js';
 import {SIGN} from '../signs.js';
 import {tradeTitle} from './titles.js';
 import {storePlan,storeLocal,roomId} from '../stores.js';
@@ -15,7 +16,7 @@ import {toWorld} from '../plan.js';
 import {chunkAt} from '../config.js';
 import {HOURS} from '../events/kit.js';
 
-export const PX={w:512,h:400},BOARD_PX={w:880,h:600},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3;
+export const PX={w:512,h:400},BOARD_PX={w:880,h:600},SHIP_PX={w:1040,h:720},REACH=2.6,POOL=8,NEAR=22,KEEP=25,SWAP=3;
 export const keepId=p=>`at${p.x.toFixed(1)},${p.z.toFixed(1)}`;
 
 /* ---------- where they stand ---------- */
@@ -168,11 +169,15 @@ export function drawSlate(g,view){
 }
 // word wrap to lines no wider than w
 function wrap(g,text,w){const out=[];let line='';for(const word of String(text).split(' ')){const next=line?line+' '+word:word;if(line&&g.measureText(next).width>w){out.push(line);line=word}else line=next}if(line)out.push(line);return out}
+// the frame, title and date every big board starts with
+function heading(g,w,h,title,date){
+  ground(g,w,h,date.length);
+  g.strokeStyle='rgba(240,238,226,0.4)';g.lineWidth=3;g.strokeRect(10,10,w-20,h-20);
+  chalk(g,title,w/2,56,58,CHALK,{align:'center',max:w-60});chalk(g,date,w/2,110,32,HOT,{align:'center',max:w-60});rule(g,30,138,w-60,0.6);
+}
 // view: {date, up:[{name,pct}], down:[...], news:[text]}
 export function drawBoard(g,view){
-  const {w,h}=BOARD_PX;ground(g,w,h,view.date.length);
-  g.strokeStyle='rgba(240,238,226,0.4)';g.lineWidth=3;g.strokeRect(10,10,w-20,h-20);
-  chalk(g,'Prices in Aritor',w/2,56,58,CHALK,{align:'center',max:w-60});chalk(g,view.date,w/2,110,32,HOT,{align:'center',max:w-60});rule(g,30,138,w-60,0.6);
+  const {w,h}=BOARD_PX;heading(g,w,h,'Prices in Aritor',view.date);
   for(const [i,[head,list,dir,color]] of [['Rising',view.up,1,UP],['Falling',view.down,-1,DOWN]].entries()){
     const x=40+i*(w/2-20);chalk(g,head,x+4,172,36,color);
     if(!list.length)chalk(g,'nothing much',x+4,222,28,DIM);
@@ -183,6 +188,28 @@ export function drawBoard(g,view){
   for(const text of view.news.slice(0,3)){g.font=`700 27px ${FONT}`;const lines=wrap(g,text,w-100);if(y+(lines.length-1)*30>h-30)break;
     g.fillStyle=CHALK;g.beginPath();g.arc(46,y,4,0,7);g.fill();for(const line of lines.slice(0,2)){chalk(g,line,62,y,27,CHALK,{max:w-100});y+=30}y+=8}
   if(!view.news.length)chalk(g,'All quiet, they say.',62,476,27,DIM);
+}
+
+// how much is arriving, as boxes filled out of four (so color is never the only sign): none, few, fewer, usual, more
+export const PIPS={none:0,few:1,fewer:2,usual:3,more:4};
+function pips(g,x,y,n,color){
+  for(let i=0;i<4;i++){const px=x+i*27;
+    if(i<n){g.fillStyle=color;g.fillRect(px,y-11,22,22)}else{g.strokeStyle='rgba(240,238,226,0.5)';g.lineWidth=2;g.strokeRect(px+1,y-10,20,20)}}
+}
+// view: {date, rows: market.shipments(day)}: two columns, seven places each
+export function drawShips(g,view){
+  const {w,h}=SHIP_PX;heading(g,w,h,'Shipments to Aritor',view.date);
+  const half=Math.ceil(view.rows.length/2),col=(w-60)/2,step=(h-170)/half;
+  view.rows.forEach((r,i)=>{
+    const x=36+Math.floor(i/half)*col,y=170+(i%half)*step,color=r.state==='usual'?CHALK:r.state==='more'?DOWN:UP;
+    chalk(g,r.name,x,y,33,CHALK,{max:col-150});pips(g,x+col-132,y,PIPS[r.state],color);
+    // what is wrong, in front of what the place sends
+    const why=r.state==='usual'?'':r.short||(r.state==='more'?'plenty':'short');
+    let at=x;
+    if(why){chalk(g,why,x,y+35,27,color,{max:col-60});at+=g.measureText(why).width+16}
+    const sends=r.sends.slice(0,3).map(id=>GOODS[id].name.split(', ')[0].toLowerCase().replace(/^nandooran|^trostium|^tomatite/,m=>m[0].toUpperCase()+m.slice(1))).join(', ');
+    if(x+col-24-at>110)chalk(g,sends,at,y+35,23,DIM,{max:x+col-24-at});
+  });
 }
 
 /* ---------- the pool and the boards ---------- */
@@ -226,22 +253,26 @@ export function createSlates({P,materials,scene,document:doc=globalThis.document
   }
   function show(slot,view){const sig=JSON.stringify(view);if(sig===slot.sig)return;slot.sig=sig;slot.view=view;slot.dirty=true}
 
-  // the big boards: one canvas and one mesh for every market's
-  const big=(P.priceBoards||[]).length?surface(BOARD_PX.w,BOARD_PX.h):null;let bigMesh=null,bigView=null,bigDirty=false;
-  if(big){
-    const k=new Kit();
-    for(const b of P.priceBoards){k.push({x:b.x,y:b.y,z:b.z,yaw:b.yaw});face(k,PRICE_BOARD.w,PRICE_BOARD.h,PRICE_BOARD.y,PRICE_BOARD.z);k.pop()}
-    bigMesh=mesh(geo('boards',()=>k.build()),big.mat,'price-boards');bigMesh.frustumCulled=false;
+  // the big boards: one canvas and one mesh for every market's board of a kind
+  function wall(list,size,px,draw,name){
+    if(!(list||[]).length)return null;
+    const t=surface(px.w,px.h),k=new Kit();
+    for(const b of list){k.push({x:b.x,y:b.y,z:b.z,yaw:b.yaw});face(k,size.w,size.h,size.y,size.z);k.pop()}
+    const o=mesh(geo(name,()=>k.build()),t.mat,name);o.frustumCulled=false;
+    return {...t,draw,mesh:o,view:null,dirty:false};
   }
+  const prices=wall(P.priceBoards,PRICE_BOARD,BOARD_PX,drawBoard,'price-boards'),ships=wall(P.shipBoards,SHIP_BOARD,SHIP_PX,drawShips,'ship-boards');
+  const walls=[prices,ships].filter(Boolean),write=(b,view)=>{if(b){b.view=view;b.dirty=true}};
   const paint=(t,fn)=>{try{fn(t.canvas.getContext('2d'));t.tex.needsUpdate=true}catch(e){console.warn('A price slate could not be drawn:',e?.message||e)}};
   // at most one canvas a call; `first` (the one looked at) goes before the others
   function flush(first=null){
     const slot=first?.dirty?first:slots.find(q=>q.dirty);
     if(slot){slot.dirty=false;paint(slot,g=>drawSlate(g,slot.view));slot.drawn=true;slot.frame.visible=slot.face.visible=true;return slot}
-    if(bigDirty){bigDirty=false;paint(big,g=>drawBoard(g,bigView));bigMesh.visible=true;return big}
+    const b=walls.find(b=>b.dirty);
+    if(b){b.dirty=false;paint(b,g=>b.draw(g,b.view));b.mesh.visible=true;return b}
     return null;
   }
-  return {spots,slots,pick,aim,show,flush,boardMesh:()=>bigMesh,
-    boards(view){if(big){bigView=view;bigDirty=true}},
-    dispose(){for(const slot of slots){slot.frame?.removeFromParent();slot.face?.removeFromParent()}bigMesh?.removeFromParent();for(const o of own)o.dispose()}};
+  return {spots,slots,pick,aim,show,flush,boardMesh:()=>prices?.mesh||null,shipMesh:()=>ships?.mesh||null,
+    boards:view=>write(prices,view),ships:view=>write(ships,view),
+    dispose(){for(const slot of slots){slot.frame?.removeFromParent();slot.face?.removeFromParent()}for(const b of walls)b.mesh.removeFromParent();for(const o of own)o.dispose()}};
 }

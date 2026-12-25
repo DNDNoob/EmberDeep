@@ -1,8 +1,9 @@
 // Aritor's market, wars and coins (docs/aritor-trade.md), headless. `--tables` also prints a sample year and a log of events.
 import assert from 'node:assert/strict';
-import {GOODS,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trade/goods.js';
-import {EVENTS,WARS,worldEvents,eventFactors,warmth} from '../src/aritor/trade/world-events.js';
-import {createMarket,newsLines} from '../src/aritor/trade/market.js';
+import {GOODS,BY_NEED,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trade/goods.js';
+import {EVENTS,WARS,FAMINES,worldEvents,eventFactors,regionOutput,warmth} from '../src/aritor/trade/world-events.js';
+import {REGIONS,STATES,stateOf} from '../src/aritor/trade/regions.js';
+import {createMarket,newsLines,arrival,BURN_IN} from '../src/aritor/trade/market.js';
 import {coinWords,coinShort,SETIL_PER} from '../src/aritor/trade/coins.js';
 import {createAccount,cleanAccount,CAPACITY,unitShare} from '../src/aritor/trade/account.js';
 import {dateOf,CALENDAR_YEAR,dayNumber} from '../src/aritor/agravosk-system.js';
@@ -27,10 +28,35 @@ for(const id of ids){
 const known=new Set([...ids,...ids.flatMap(id=>GOODS[id].tags)]);
 for(const [d,t] of Object.entries(DISTRICT))for(const k in t)assert.ok(known.has(k),`district ${d}: ${k}`);
 assert.equal(districtFactor('bread','nowhere'),1);
-assert.ok(WARS.length>=5&&EVENTS.length-WARS.length>=18);
+assert.ok(WARS.length>=7&&FAMINES.length>=7&&EVENTS.length-WARS.length-FAMINES.length>=18);
+// ---- regions and what goods are made of
+assert.equal(Object.keys(REGIONS).length,14);
+for(const id of ids){
+  const {from,needs}=GOODS[id];
+  if(from){
+    assert.ok(Math.abs(Object.values(from).reduce((a,b)=>a+b,0)-1)<1e-9,id+': shares');
+    for(const [r,share] of Object.entries(from))assert.ok((r==='city'||Object.hasOwn(REGIONS,r))&&share>0,`${id}: ${r}`);
+  }
+  for(const [j,share] of Object.entries(needs||{}))assert.ok(Object.hasOwn(GOODS,j)&&share>0&&share<=1,`${id} needs ${j}`);
+}
+// needs never go in a circle: every good comes after all it is made from
+assert.equal(new Set(BY_NEED).size,ids.length);
+for(const id of ids)for(const j in GOODS[id].needs)assert.ok(BY_NEED.indexOf(j)<BY_NEED.indexOf(id),`${id} before ${j}`);
+for(const [id,r] of Object.entries(REGIONS)){
+  assert.ok(r.sends.length>=1,id+' sends nothing');assert.ok(Number.isInteger(r.days)&&r.days>=0&&r.days<=14,id);
+  assert.deepEqual([...r.sends].sort(),ids.filter(g=>GOODS[g].from?.[id]).sort(),id);
+  for(const g of r.main)assert.ok(r.sends.includes(g),`${id} is known for ${g}, which it does not send`);
+}
 assert.equal(new Set(EVENTS.map(e=>e.id)).size,EVENTS.length);
 for(const e of EVENTS){
   for(const k of [...Object.keys(e.supply),...Object.keys(e.demand)])assert.ok(known.has(k),`${e.id}: nothing is called ${k}`);
+  for(const [r,x] of Object.entries(e.regions)){
+    assert.ok(Object.hasOwn(REGIONS,r),`${e.id}: no place is called ${r}`);
+    for(const k in x.output)assert.ok(k==='all'||known.has(k),`${e.id}: ${r} makes nothing called ${k}`);
+  }
+  if(e.kind==='war'||e.kind==='famine'||Object.keys(e.regions).length)assert.ok(e.short,e.id+': a word for the board');
+  if(e.short)say(e.short,e.id);
+  for(const other of [e.yields||[]].flat())assert.ok(EVENTS.some(x=>x.id===other),`${e.id} yields to ${other}`);
   for(const part of ['lead','on','over']){
     assert.ok(e.talk[part].length>=2,e.id);
     for(const s of e.talk[part])say(s,e.id);
@@ -38,6 +64,8 @@ for(const e of EVENTS){
   say(e.name,e.id);say(e.cause,e.id);
 }
 for(const id of ids)say(GOODS[id].say,id);
+for(const r of Object.values(REGIONS)){say(r.name,r.name);say(r.land,r.name);say(r.by,r.name)}
+for(const s of Object.values(STATES))say(s,'state');
 // what Aritor's people would never say (docs/aritor-trade.md "World events"), and straight apostrophes only
 function say(s,where){
   assert.ok(s.length<90,`${where}: ${s.length} long: ${s}`);assert.ok(!/[“”‘’"]/.test(s),`${where}: ${s}`);assert.ok(!BRITISH.test(s),`${where}: ${s}`);
@@ -47,11 +75,12 @@ assert.ok(!('ordus_greens' in GOODS));assert.ok(GOODS.gobum.tags.includes('orcha
 for(const id of ['deram','skideram_pie'])assert.equal(GOODS[id].tags[0],GOODS.ski.tags[0],id+' comes off the ski tree');
 {
   const blight=[{id:'ordus_blight',part:'on',strength:1}];
-  assert.ok(eventFactors(blight,'ordus').supply<1&&eventFactors(blight,'gaton').supply<1&&eventFactors(blight,'gobum').supply===1);
+  assert.ok(regionOutput(blight,'lake','ordus')<1&&regionOutput(blight,'lake','gaton')<1&&regionOutput(blight,'lake','jecooth')===1&&regionOutput(blight,'kosha','gobum')===1);
 }
 
 // ---- the calendar
-const OPPOSITES=[['rich_harvest','poor_harvest'],['jecooth_run','empty_nets']];
+const OPPOSITES=[['rich_harvest','poor_harvest'],['jecooth_run','empty_nets'],['rich_harvest','famine_attaria'],
+  ['caravan','famine_reshav'],['caravan','war_reshav'],['spice_fleet','famine_nandoora'],['spice_fleet','war_snake']];
 // opposites never meet, far out as well, and a day asked for alone says what it says in a run
 for(let salt=0;salt<60;salt++)for(let d=0;d<CALENDAR_YEAR*16;d+=3){
   const ids=worldEvents(salt,d).map(e=>e.id);
@@ -63,6 +92,7 @@ for(const salt of SALTS){
   for(let d=0;d<days;d++){
     const a=worldEvents(salt,d),wars=a.filter(e=>e.kind==='war');
     assert.ok(wars.length<=1,'one war at a time');
+    assert.ok(a.filter(e=>e.kind==='famine').length<=1,'one famine at a time');
     for(const pair of OPPOSITES)assert.ok(!pair.every(id=>a.some(e=>e.id===id)),`salt ${salt} day ${d}: ${pair} at once`);
     assert.equal(new Set(a.map(e=>e.id)).size,a.length,'an event never overlaps itself');
     war+=wars.length;count.push(a.length);
@@ -72,6 +102,10 @@ for(const salt of SALTS){
   const some=count.filter(n=>n>=1&&n<=4).length/days,share=war/days;
   assert.ok(some>0.75,`salt ${salt}: ${some} of days have 1 to 4 events`);
   assert.ok(share>=0.25&&share<=0.35,`salt ${salt}: war ${share}`);
+  // a famine about once in 200 to 260 days
+  {let n=0,last='';for(let d=0;d<days;d++){const f=worldEvents(salt,d).find(e=>e.kind==='famine');const k=f?f.id+f.start:'';if(k&&k!==last){n++;last=k}}
+    assert.ok(days/n>=200&&days/n<=260,`salt ${salt}: a famine every ${(days/n).toFixed(0)} days`);
+    if(tables)console.log('salt',salt,'a famine every',(days/n).toFixed(0),'days')}
   assert.equal(seen.size,EVENTS.length,`salt ${salt}: ${EVENTS.filter(e=>!seen.has(e.id)).map(e=>e.id)} never happen`);
   if(tables)console.log('salt',salt,'mean events',mean(count).toFixed(2),'1-4 share',some.toFixed(2),'war share',share.toFixed(2));
 }
@@ -82,7 +116,7 @@ for(const salt of SALTS){
   const fwd=[];for(let d=D0;d<D0+60;d++)fwd.push(JSON.stringify(a.at(d)));
   for(let d=D0+59;d>=D0;d--)assert.equal(JSON.stringify(b.at(d)),fwd[d-D0]);
   assert.deepEqual(a.news(D0+30),createMarket({salt:5}).news(D0+30));
-  const short=createMarket({salt:5,burnIn:80}),long=createMarket({salt:5,burnIn:160});
+  const short=createMarket({salt:5,burnIn:BURN_IN}),long=createMarket({salt:5,burnIn:BURN_IN*2});
   let worst=0;for(let d=D0;d<D0+600;d+=7){const s=short.at(d),l=long.at(d);for(const id of ids)worst=Math.max(worst,Math.abs(s[id]/l[id]-1))}
   assert.ok(worst<0.01,'the start still shows: '+worst);
   const m=createMarket({salt:9});m.at(5);
@@ -159,7 +193,7 @@ for(const id of ids){
     assert.ok(prices.length<=3);odd+=prices.length;
     for(const x of prices){said.add(x.text.split(' ').slice(0,3).join(' '));say(x.text,'price news');assert.ok(!/just now|very dear|^\w+:/.test(x.text),x.text)}
     const lines=newsLines(m,d),now=m.events(d);
-    assert.ok(lines.length>=now.length&&lines.length<=now.length+3);
+    assert.ok(lines.length>=now.length&&lines.length<=now.length+5);
     if(now.some(e=>e.kind==='war'))assert.equal(lines[0],now.find(e=>e.kind==='war').text);
     for(const s of lines)say(s,'newsLines');
     for(const x of n){assert.ok(x.key.startsWith('2:')&&[-1,0,1].includes(x.tone));assert.ok(x.text.length<90,x.text)}
@@ -167,6 +201,80 @@ for(const id of ids){
     for(const id of ['sword','jecooth','silk']){assert.ok(Math.abs(m.trend(id,d))<=2);if(m.why(id,d))causes++}
   }
   assert.ok(causes>100&&odd>0);assert.ok(said.size>=4,'price news all sounds alike');
+}
+
+// ---- places, shipments and shortages
+{
+  const S=D0+20,L=36;
+  // one thing alone, from day S for L days, ramping as the calendar's do
+  const only=id=>d=>d<S||d>=S+L?[]:[{id,part:'on',strength:Math.min(1,(d-S+1)/3,(S+L-d+1)/3)}];
+  const calm=createMarket({salt:1,events:false}),under=id=>createMarket({salt:1,events:only(id)});
+  const over=(m,g,d)=>m.price(g,d)/calm.price(g,d),peak=(m,g)=>{let r=0;for(let d=S;d<S+L+25;d++)r=Math.max(r,over(m,g,d));return r};
+  const ship=(m,d,r)=>m.shipments(d).find(s=>s.id===r);
+  // a failed harvest is felt only once it has had time to travel, and then in the bread too
+  const f=under('famine_attaria'),days=REGIONS.attaria.days;
+  // (the same famine as talk only: the city already buys up grain for relief, but nothing is short at the source)
+  const talked=createMarket({salt:1,events:d=>only('famine_attaria')(d).map(e=>({...e,part:'lead'}))});
+  for(let d=S-3;d<S+days;d++){assert.equal(ship(f,d,'attaria').pct,100,'day '+(d-S));for(const g of ['bread','wheat'])assert.equal(f.at(d)[g],talked.at(d)[g],`${g} too soon: day ${d-S}`)}
+  const hungry=ship(f,S+days+3,'attaria');
+  assert.ok(hungry.pct<60&&['few','none'].includes(hungry.state)&&hungry.cause==='the famine in Attaria'&&hungry.short==='famine',JSON.stringify(hungry));
+  assert.ok(peak(f,'wheat')>=1.5&&peak(f,'bread')>=1.5,`wheat ${peak(f,'wheat')}, bread ${peak(f,'bread')}`);
+  assert.ok(f.at(S+days+2).wheat<talked.at(S+days+2).wheat&&f.at(S+days+2).bread<talked.at(S+days+2).bread,'and then it is');
+  assert.ok(over(f,'bread',S+days+20)>1.3&&f.why('wheat',S+days+20)==='the famine in Attaria');
+  assert.equal(f.why('bread',S+days+20),'the famine in Attaria keeping wheat short');
+  // bread is a staple: it follows wheat up but never outruns it, and over a year it holds fairly steady
+  assert.ok(peak(f,'wheat')>=1.9&&peak(f,'wheat')<=2.6&&peak(f,'bread')>=1.7&&peak(f,'bread')<=2.2&&peak(f,'wheat')>=peak(f,'bread'),`wheat ${peak(f,'wheat')}, bread ${peak(f,'bread')}`);
+  assert.ok(spread.bread>=0.12&&spread.bread<=0.25,`bread varies ${(spread.bread*100).toFixed(1)}%`);
+  // grain that never came from the hungry country is dear because it is being sent there, in words that fit both sentences
+  for(const [id,words] of [['famine_maradell','the grain going to Maradell'],['famine_reshav','the grain going to the Reshav']]){
+    const m=under(id),said=g=>new Set(Array.from({length:L},(_,i)=>m.why(g,S+i)));
+    assert.ok(said('wheat').has(words),`${id} wheat: ${[...said('wheat')]}`);
+    assert.ok(said('bread').has(words+' keeping wheat short'),`${id} bread: ${[...said('bread')]}`);
+    for(const g of ['wheat','chedam','bread','beer'])for(const w of said(g))assert.ok(!w.startsWith('the famine')&&!w.startsWith('the dry wells')&&!/blight/.test(w),`${id} ${g}: ${w}`);
+    for(const s of [`It is ${words}.`,`Bring a full purse if you are after wheat, what with ${words}.`])say(s,id);
+  }
+  // but what does come from there is still blamed on the hunger (chedam is partly Attaria's)
+  for(const g of ['wheat','chedam'])for(let d=S;d<S+L;d++)assert.ok(!f.why(g,d).startsWith('the grain going'),`${g}: ${f.why(g,d)}`);
+  // a closed road bites at once
+  const r=under('war_reshav');
+  assert.ok(ship(r,S+2,'reshav').pct<70,'the road');
+  for(const g of ['iron','sword','nails'])assert.ok(peak(r,g)>=1.2,`${g} ${peak(r,g)}`);
+  assert.ok(over(r,'sword',S+30)>over(r,'sword',S+2),'the blades follow the iron');
+  const snake=under('war_snake');
+  assert.ok(ship(snake,S+5,'nandoora').pct<60&&ship(snake,S+5,'nandoora').short==='closed sea');assert.ok(peak(snake,'silk')>=1.5);
+  // a second source softens a shortage
+  const lost=share=>arrival(share,()=>0.4);
+  assert.ok(Math.abs(lost([['reshav',1]])-0.4)<1e-9&&lost([['reshav',0.7],['nefar',0.3]])>0.5&&lost([['reshav',0.5],['city',0.5]])>0.7);
+  assert.equal(arrival([],()=>0),1);
+  assert.ok(peak(r,'codov')>peak(r,'iron'),'codov has one source, iron two');
+  // every war and famine is felt in something from its own country
+  for(const e of [...WARS,...FAMINES]){
+    const m=under(e.id),own=Object.keys(e.regions).flatMap(x=>REGIONS[x].sends);
+    const best=Math.max(...own.map(g=>peak(m,g)));assert.ok(best>=1.2,`${e.id}: ${best.toFixed(2)}`);
+  }
+  // shipments: the same for one salt and day, whatever was asked before; different between salts
+  const a=createMarket({salt:8}),b=createMarket({salt:8}),c=createMarket({salt:9});b.at(D0+400);
+  assert.deepEqual(a.shipments(D0+100),b.shipments(D0+100));
+  assert.ok(Array.from({length:20},(_,i)=>i*40).some(d=>JSON.stringify(a.shipments(D0+d))!==JSON.stringify(c.shipments(D0+d))));
+  for(let d=D0;d<D0+600;d+=3)for(const s of a.shipments(d)){
+    assert.ok(Number.isInteger(s.pct)&&s.pct>=0&&s.pct<300&&s.state===stateOf(s.pct)&&s.sends.length,JSON.stringify(s));
+    if(s.state==='usual')assert.equal(s.cause,'');else assert.ok(s.cause&&s.short,JSON.stringify(s));
+  }
+  assert.deepEqual([0,24,25,60,92,112,113].map(stateOf),['none','none','few','fewer','usual','usual','more']);
+  // every cause reads in every sentence that takes one, and places badly short are talked of, two at most
+  const causes=new Set(),lines=new Set();
+  for(const salt of SALTS){const m=createMarket({salt});
+    for(let d=D0;d<D0+900;d+=2){
+      for(const g of ids){const w=m.why(g,d);if(w)causes.add(w)}
+      const from=m.news(d).filter(n=>n.key.includes(':from:'));assert.ok(from.length<=2);
+      for(const n of from){lines.add(n.text);assert.equal(n.tone,-1)}
+    }
+  }
+  for(const s of lines)say(s,'short of a place');
+  assert.ok(lines.size>=6);
+  assert.ok([...causes].filter(c=>c.includes(' keeping ')).length>=5,'no shortage is followed to what things are made of');
+  for(const c of causes)assert.ok(c.length<90&&!/[|.]/.test(c)&&!/^(a|an|the) .*keeping .* keeping/.test(c),c);
+  if(tables){console.log([...causes].sort().join('\n'));console.log([...lines].join('\n'))}
 }
 
 // ---- coins
@@ -282,6 +390,10 @@ const districts=Object.keys(DISTRICT);
   // the mark on the market fades
   const marked=a.data().mark.smith.sword;a.setDay(D0+9);assert.ok(Math.abs(a.data().mark.smith.sword/marked-Math.exp(-1))<0.01);
   a.see('fish','harbor','1st day of Ada');assert.equal(a.data().seen.jecooth.title,'1st day of Ada');
+  a.seeRegions(m.shipments(D0),'1st <day>');
+  assert.equal(Object.keys(a.data().regions).length,14);assert.ok(Object.hasOwn(STATES,a.data().regions.attaria.state));assert.equal(a.data().regions.attaria.title,'1st  day ');
+  // a save from before there were regions
+  const {regions:_,...old}=a.data();assert.deepEqual(make(old).data().regions,{});
   a.buy('jecooth','harbor');a.buy('bread','old');
   const save=JSON.parse(JSON.stringify(a.data())),b=make(save);
   assert.equal(b.visits,2);assert.equal(b.setil,a.setil);assert.equal(b.count('sword'),2);assert.equal(b.goods().find(g=>g.id==='jecooth').fresh,0.5);
@@ -292,10 +404,12 @@ const districts=Object.keys(DISTRICT);
     JSON.parse('{"v":1,"__proto__":{"setil":5},"mark":{"__proto__":{"x":1},"old":{"__proto__":1,"toString":2,"bread":1e300},"moon":{"bread":1}},"seen":{"__proto__":{},"bread":{"price":"a","title":9,"district":"constructor"},"x":1}}')];
   for(const j of junk){
     const s=cleanAccount(j);
+    for(const [r,x] of Object.entries(s.regions))assert.ok(Object.hasOwn(REGIONS,r)&&Object.hasOwn(STATES,x.state)&&typeof x.title==='string');
     assert.ok(Number.isInteger(s.setil)&&s.setil>=0&&s.setil<=1e7&&Number.isInteger(s.visits)&&s.visits>=0);
     assert.ok(s.lots.reduce((n,l)=>n+l[1],0)<=CAPACITY);
     const acc=make(j);acc.setDay(D0+1);acc.buy('bread','old');assert.ok(acc.setil>=0);JSON.stringify(acc.data());
   }
+  assert.deepEqual(cleanAccount({v:1,regions:{attaria:{state:'few',title:5},moon:{state:'few'},kosha:{state:'constructor'},nefar:null,__proto__:{state:'few'}}}).regions,{attaria:{state:'few',title:''}});
   assert.equal({}.setil,undefined);
 }
 
