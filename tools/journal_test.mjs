@@ -308,7 +308,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   const at=w=>h.indexOf(w);
   ok(at('News and rumors')>=0&&at('News and rumors')<at('Head 1.c')&&at('Head 1.c')<at('Head 1.b')&&at('Head 1.b')<at('Older news')&&at('Older news')<at('Head 1.a')&&at('Head 1.a')<at('Talk of the town')&&at('Later talk')<at('ferry'),'news: current newest first, then older, then the town: '+h);
   ok(h.includes('Rumor, from a harbor pilot (seldom wrong). Told by Maren  Oakes, a tavern keeper by the harbor, market day 12. Also from the news board and Bo.'),'news: who told it: '+h);
-  ok(h.includes('Told by the news board, market day 14.')&&h.includes('It has begun, you heard on market day 14.')&&h.includes('Iron up in 3 to 6 days (40%)')&&h.split('In brackets: how likely it is.').length===2,'news: the later part and the forecast lines');
+  ok(h.includes('Read on the news board, market day 14.')&&h.includes('It has begun, you heard on market day 14.')&&h.includes('Iron up in 3 to 6 days (40%)')&&h.split('In brackets: how likely it is.').length===2,'news: the later part and the forecast lines');
   ok(!h.includes('<i>')&&!h.includes('<a ferry>')&&h.includes('Pim, a dealer, market day 3.'),'news: escaped');
   // no thread shows, and for a newcomer no forecast
   ok(!/1\.[abc]/.test(h.replace(/(Head|Text) 1\.[abc]/g,'')),'news: no thread shows');

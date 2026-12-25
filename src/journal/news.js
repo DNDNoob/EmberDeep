@@ -1,6 +1,7 @@
 // News: what the player has heard of the city's doings (the save 'ariNews', src/aritor/news-book.js; docs/aritor-trade.md "Word of mouth"):
 // stories still about, older ones, and the talk of the town. Draws data.news. Only what was heard is here.
 import {head,sub,empty,para,esc} from './blocks.js';
+import {BOARD} from '../aritor/news-book.js';
 
 const cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 const and=list=>list.length<2?list.join(''):list.slice(0,-1).join(', ')+' and '+list.at(-1);
@@ -9,7 +10,7 @@ function story(e){
   const kind=(e.kind==='rumor'?'Rumor':'News')+(e.source?', from '+e.source:'')+(e.trust?' ('+e.trust+')':'');
   return '<div class="j-entry">'+sub(e.head)+'<p>'+esc(e.text)+'</p>'+(e.status?'<p><em>'+esc(cap(e.status)+(e.latest!==e.n?', you heard on market day '+e.latest:'')+'.')+'</em></p>':'')+
     e.lines.map(l=>'<p>'+esc(l)+'</p>').join('')+
-    '<small>'+esc(kind+'. Told by '+teller(e.by)+', market day '+e.latest+'.'+(e.also.length?' Also from '+and(e.also.map(t=>t.name))+'.':''))+'</small></div>';
+    '<small>'+esc(kind+'. '+(e.by.role||e.by.name!==BOARD.name?'Told by '+teller(e.by):'Read on the news board')+', market day '+e.latest+'.'+(e.also.length?' Also from '+and(e.also.map(t=>t.name))+'.':''))+'</small></div>';
 }
 
 export default {
@@ -28,7 +29,7 @@ export default {
     };
     part('News and rumors',now);part('Older news',old);
     if(news.town.length){out.push(head('Talk of the town'));
-      for(const t of news.town.slice().reverse())out.push('<div class="j-entry">'+para(t.text)+'<small>'+esc(teller(t)+', market day '+t.n+'.')+'</small></div>')}
+      for(const t of news.town.slice().reverse())out.push('<div class="j-entry">'+para('\u201c'+t.text+'\u201d')+'<small>'+esc(teller(t)+', market day '+t.n+'.')+'</small></div>')}
     return out;
   },
 };
