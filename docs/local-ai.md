@@ -8,10 +8,12 @@ server when the browser can't keep up. With both unavailable, the built-in lines
 |---|---|---|---|---|
 | Merchants' lines, riddles, judging answers, the mimic's pick | Qwen3 1.7B (WebLLM, `Qwen3-1.7B-q4f16_1-MLC`, or `q4f32_1` without `shader-f16`) | about 1 GB, about 2 GB of graphics memory | Apache-2.0 | the AI helper, then built-in lines |
 | System AI answers (the lobby's fourth computer) | Qwen3 1.7B (same model as above) | the same download | Apache-2.0 | the AI helper (`/system`), then the archives only (the best matching facts, read aloud) |
+| Open talk with a character, and what is worth remembering from it (`/talk`, `/notes`) | Qwen3 1.7B (same model as above) | the same download | Apache-2.0 | the host's AI, the AI helper, then the character's own lines (and no notes) |
+| Speech to text, for talking out loud to characters | Whisper base.en (transformers.js; WebGPU fp32 encoder with a q4 decoder, otherwise WebAssembly q8), loaded only once the player's mic is on | about 80 to 200 MB (not measured) | MIT code, Apache-2.0 original weights; the ONNX copy is marked "verify" in `docs/licenses.md` | the AI helper's `/transcribe`, then nothing is heard |
 | Live NPC voices | Kokoro 82M v1.0 (kokoro-js; WebGPU fp32, otherwise WebAssembly q8) | about 330 MB on WebGPU, about 90 MB without | Apache-2.0 | the voice server, then captions |
 | The Fabricator's text props | Qwen2.5 Coder 1.5B (WebLLM, `Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC`), only once the Fabricator is opened | about 0.9 GB | Apache-2.0 | the fabrication service |
 
-The runtimes come from jsDelivr (`@mlc-ai/web-llm@0.2.86`, `kokoro-js@1.2.1`, both Apache-2.0) and the weights from
+The runtimes come from jsDelivr (`@mlc-ai/web-llm@0.2.86`, `kokoro-js@1.2.1`, `@huggingface/transformers@3.8.1`, all Apache-2.0) and the weights from
 Hugging Face. The browser caches all of it, so only the first use waits. The models can't live inside `index.html`:
 they're about 2 GB together, GitHub Pages refuses files over 100 MB, and every visit would download them again.
 kokoro-js turns text into sounds with the `phonemizer` package, which is published as Apache-2.0 but is built from
@@ -45,7 +47,7 @@ nobody installs anything.
 
 - Order for a guest: the model in their browser, then the host's AI, then their own helper address (only useful on
   the host's home network). Voices: Kokoro in their browser, then the host's voice server, then their own.
-- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, `/system`, and a spoken line), checks every
+- The host only answers the game's own asks (`/npc`, `/riddle`, `/judge`, `/pick`, `/system`, `/forge`, `/talk`, `/notes`, and a spoken line), checks every
   field, caps the size (16,000 characters of JSON, 400 characters of speech, 4 MB of audio back), and limits each guest
   to 2 asks waiting, 20 asks and 40 spoken lines a minute, with 4 at a time for the whole room.
 - When someone else hosts, or the host shares nothing, guests use their own computer or the built-in lines.
@@ -55,10 +57,11 @@ nobody installs anything.
 ## The pieces
 
 - `src/ai/worker.js` runs in a worker the game starts from a blob (`build.mjs` bundles it on its own as `__AI_WORKER__`):
-  the chat model, Kokoro, and the Fabricator's text-prop bake, each in its own worker.
+  the chat model, Kokoro, Whisper, and the Fabricator's text-prop bake, each in its own worker.
 - `src/ai/local-ai.js` loads the models, times them and decides when to hand off.
 - `src/ai/brain-prompts.js` asks the same questions as `mimic_brain.py`, word for word. `python3 tools/ai_prompt_check.py`
   checks that they still match.
+- `src/ai/listen.js` cuts the mic into utterances and has `ears` in `local-ai.js` write them out (`docs/conversations.md`).
 - `src/ai/kokoro-voices.js` picks a Kokoro preset for each speaker in `tools/voice/voices.json`. Kokoro can't design
   or copy a voice, so the characters sound different from the voice server's.
 - `src/ai/fabricate-local.js` plans a text prop with `tools/fabrication-planner.mjs` (given the browser's model as its
@@ -67,8 +70,8 @@ nobody installs anything.
   `{c:'prop'}` binary; players check the hash before keeping it. Picture props always go to the fabrication service,
   because their reference sheet comes from OpenAI's paid image model.
 
-The player's voice clips are still transcribed by the helper (Whisper doesn't run in the browser here), and copying a
-player's voice still needs the voice server.
+The mimic's voice clips are still transcribed by the helper, and copying a player's voice still needs the voice server.
+Only talking to characters uses Whisper in the browser.
 
 ## The System AI
 

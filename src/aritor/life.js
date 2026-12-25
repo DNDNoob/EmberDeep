@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import {citizenParts,CITIZEN_ROLES,lifeParts,poseParts,partMatrices} from '../assets/aritor-life.js';
 import {createCrowd} from '../assets/crowd-person.js';
-import {aritorLook} from '../assets/aritor-people.js';
+import {aritorLook,ARITOR_BODIES} from '../assets/aritor-people.js';
 import * as PROPS from '../assets/aritor-props.js';
 import {QUALITY,CROWD_BY_HOUR,WORLD,CELL,N,chunkAt} from './config.js';
 import {DISTRICT_SEEDS} from './map.js';
@@ -359,6 +359,8 @@ export function createLife({P,materials,light,quality='high',full}){
     if(p.home)chance=act==='lie'?(night()?1:0):night()?(act==='sit'||act==='knit'?0.3:0):0.9;
     // shops keep a lamp and their keeper after dark, taverns are full; stalls close
     if(act==='keep')chance=tav?1:store?1:chance;else if(store&&act==='drink')chance=Math.min(1,chance+0.05);else if(store&&night()&&act!=='perform'&&act!=='watch')chance=0;
+    // somebody with a name of their own (people/seats.js) is always at their place by day
+    if(p.named&&!night())chance=1;
     if(act==='perform'&&tav&&(store.seed*7.3)%1>0.75)return;
     if(roll>=chance)return;
     if(act==='play'){for(let i=0,n=2+(p.seed*5|0)%2;i<n;i++){const k=add(p.x,p.z,ground(p.x,p.z),0,'run',KIND[(p.seed*13+i)%2<1?'boy':'girl'],(p.seed+i*0.31)%1);k.id=idAt(p.x,p.z)+'#'+i;k.play||={x:p.x,z:p.z,a:i*1.3+p.seed*9,r:1.3+0.5*((p.seed*3+i*0.4)%1)};players.push(k)}return}
@@ -489,10 +491,11 @@ export function createLife({P,materials,light,quality='high',full}){
     if(s){if(s.clip!=='sit'&&s.clip!=='drink')attended.set(id,{x,z,left:seconds,yaw:attended.get(id)?.yaw??s.yaw});return}
     const w=walkers.find(q=>q.on&&q.id===id);if(w){w.wait=seconds;w.face=Math.atan2(w.x-x,w.z-z)}
   }
-  // everybody within r meters: [{id,kind,x,z,yaw,faction?,person?}] (kind: a CITIZEN_ROLES name; faction: 'city' or 'royal' for guards)
+  // everybody within r meters: [{id,kind,x,z,yaw,faction?,person?,sex?}] (kind: a CITIZEN_ROLES name; faction: 'city' or 'royal' for guards;
+  // sex: 'f' or 'm', of the body drawn)
   function nearby(x,z,r=10){
-    const out=[],see=o=>{const dx=o.x+(o.ox||0),dz=o.z+(o.oz||0);if(!o.id||Math.hypot(dx-x,dz-z)>r)return;const kind=o.kind&&typeof o.kind==='string'?o.kind:CITIZEN_ROLES[o.who],person=o.person??api.personOf?.(o.id);
-      out.push({id:o.id,kind,x:dx,z:dz,yaw:o.yaw,...(person&&{person}),...(kind==='guard'||kind==='lampguard'?{faction:'city'}:kind==='royal'?{faction:'royal'}:null)})};
+    const out=[],see=o=>{const dx=o.x+(o.ox||0),dz=o.z+(o.oz||0);if(!o.id||Math.hypot(dx-x,dz-z)>r)return;const kind=o.kind&&typeof o.kind==='string'?o.kind:CITIZEN_ROLES[o.who],person=o.person??api.personOf?.(o.id),sex=ARITOR_BODIES[o.folk?.look?.body]?.sex;
+      out.push({id:o.id,kind,x:dx,z:dz,yaw:o.yaw,...(person&&{person}),...(sex&&{sex}),...(kind==='guard'||kind==='lampguard'?{faction:'city'}:kind==='royal'?{faction:'royal'}:null)})};
     for(const a of actors)if(a.on)see(a);for(const g of squadMen)if(g.on)see({...g,kind:null});for(const s of fixed)if(s.shown)see(s);for(const w of walkers)if(w.on)see(w);
     return out;
   }

@@ -33,7 +33,7 @@ The Settings terminal lists up to five save files, with New game, Load and Delet
 ## Chat, voice and the mimic
 
 - **Text chat:** press Enter (or T) in a shared game. On a phone, use the CHAT button.
-- **Voice chat:** choose Push to talk (hold C, or the TALK button) or Open mic, either on the title screen or in the pause menu. The host decides whether voices fade with distance and get muffled behind walls.
+- **Voice chat:** set Microphone to Push to talk (hold C, or the TALK button) or Open mic, either on the title screen or in the pause menu. Characters standing close hear you too. The host decides whether voices fade with distance and get muffled behind walls.
 - **The mimic:** while your mic is live, your browser cuts what you say into short clips and shares them with the room. The host's game sends out a creature that wears one player's look and name tag and plays their clips near someone else. If it reaches you, its chest splits open. A flash bomb drives it off, and the minimap never shows it, so check where your friend really is. The host can turn it off.
 - Clips live only in the browsers in the room and are gone when you leave. `docs/mimic-brain.md` describes the optional local-AI line picker.
 

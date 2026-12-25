@@ -80,6 +80,20 @@ Gossip (src/gossip.js) adds optional fields: `nature`, the merchant's gossip tra
 
 Reply: `{"line": "...", "warmth": 1, "news": "", "fact": ""}`. `news` (optional) is anything new the crawler told them, in the third person, which then goes round the market as gossip from the crawler; `fact` (optional) is a new detail they told about themselves, kept on their profile so later talks stay consistent. `line` is what the merchant says out loud, one to three short sentences; the game speaks it in that merchant's own voice through the live voice server. `warmth` is 1, 0 or -1 for how kindly the crawler spoke, and nudges how the merchant feels about them (at most one step up and two down per visit). A reply within about 20 seconds is used. If this fails, the merchant answers with a fixed line for that topic.
 
+`POST /emberdeep/talk`
+Body (built by `talkRequest` in `src/conversation.js`; every field but `name` and `words` is optional):
+```json
+{"name": "Gorrum Ironhand", "short": "Gorrum", "role": "the smith", "place": "the lower hall", "story": "...", "manner": "...", "opinions": "...", "knows": "...",
+ "secret": "", "keeps": true, "mood": "friendly", "scene": "...", "remembered": ["..."], "nature": "...", "heard": ["..."], "language": "",
+ "player": {"name": "Zed", "what": "a level 2 Elf Rogue"}, "history": [{"who": "crawler", "text": "..."}, {"who": "npc", "text": "..."}],
+ "words": "what do you eat down here", "facts": ["I like onion soup with burnt cheese."], "overheard": {"name": "Ilse", "text": "Bread."}, "askBack": false, "again": false}
+```
+Open talk with any character, typed or spoken (`docs/conversations.md`). The model gets plain chat turns rather than a JSON ask. `facts` are the character's own true lines that bear on the words, `overheard` is what another character just answered, and `again` asks for a fresher second try. Reply: `{"line": "..."}`, or `{}` when the model gives nothing. The game tidies the line again. `talk` in `tools/mimic_brain.py` and `talkAsk` in `src/ai/brain-prompts.js` must stay word for word alike (`tools/ai_prompt_check.py`).
+
+`POST /emberdeep/notes`
+Body: `{"name": "Gorrum Ironhand", "short": "Gorrum", "player": {"name": "Zed"}, "words": "I have a sister who bakes", "line": "Bread!"}`.
+Asked in the background after a line is shown, when the player said four words or more. Reply: `{"warmth": 1, "remember": "Zed has a sister who bakes", "news": "", "fact": ""}`, or `{}`. `remember` is one fact the player told about themself; anything the player's words don't back up is dropped. `warmth` is 1, 0 or -1.
+
 `POST /emberdeep/system`
 Body: `{"question": "...", "history": [{"who": "player", "text": "..."}, {"who": "ai", "text": "..."}], "facts": [{"title": "...", "text": "..."}], "player": "Zed"}`.
 The System AI computer in the lobby. `facts` are the topic chunks the game picked for the question (3,000 characters at most); the model answers only from them. Reply: `{"answer": "..."}`, two to four short plain sentences that the game reads aloud. If this fails, the System AI reads the best matching fact itself.

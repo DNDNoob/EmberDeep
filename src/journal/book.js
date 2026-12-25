@@ -9,7 +9,7 @@ import {journalData,NOTES_KEY,NOTE_COUNT,NOTE_CHARS,cleanNotes} from './data.js'
 import {CSS} from './style.js';
 import {paperArt,leatherArt} from './art.js';
 
-const TAB_COLORS={you:'#7a2b24',quests:'#46592a',people:'#2f4a62',reputation:'#7d5418',discoveries:'#5a3366',notes:'#5d442f'};
+const TAB_COLORS={you:'#7a2b24',quests:'#46592a',people:'#2f4a62',reputation:'#7d5418',trade:'#1f5752',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
 
 export function createJournal(root,{tabs,read,write,live=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{}}){

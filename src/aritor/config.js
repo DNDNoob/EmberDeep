@@ -33,3 +33,6 @@ export const PALETTE={
   gadinium:[0.86,0.68,0.33],wiver:[0.28,0.40,0.55],faddras:[1.0,0.16,0.07],lamplight:[1.0,0.36,0.14],   // the light it throws: a faint warm red, not the metal's own
   kosh:[[0.45,0.03,0.035],[0.05,0.10,0.36],[0.62,0.42,0.06]],
 };
+
+// the market's coins (docs/aritor-trade.md): setil for a gem, setil to get one back, and how many gems may be got back in one visit
+export const GEM_SETIL=8,GEM_BACK=10,GEMS_A_VISIT=8;
