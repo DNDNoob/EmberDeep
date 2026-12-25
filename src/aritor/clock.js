@@ -32,7 +32,7 @@ export function createCityTime({t,sky,next,rate}){
       const m=1+clamp(behind/3,-0.7,0.7);behind-=dt*(m-1);if(Math.abs(behind)<0.05)behind=0;
       C.t+=dt*rate*m;turned();
     },
-    set(v){if(!validTime(v))return false;const far=Math.abs(v-C.t)>rate*0.5;C.t=v;behind=0;if(far){C.jumps++;turned()}else day=Math.floor(v);return far},
+    set(v){if(!validTime(v))return false;const far=Math.abs(v-C.t)>rate*0.5;C.t=v;behind=0;if(far)C.jumps++;turned();return far},
     dial(turns){
       // (a long way behind, only where the count ends up in the round matters)
       const n=turns>12?6+turns%6:turns;for(let i=0;i<n;i++)C.t=next(C.t);behind=0;C.jumps++;turned();return true},
