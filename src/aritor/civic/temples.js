@@ -71,7 +71,7 @@ const noble={
 const OLD=[0.36,0.33,0.26],WORN=[0.40,0.36,0.29];
 const old={
   id:'temple-old',name:'Temple',size:[18.4,23],stone:OLD,
-  blocks:[{x0:-7.9,x1:7.9,z0:-5.2,z1:10.7,h:7,roof:'flat'},{x0:-7.9,x1:7.9,z0:-11,z1:-5.2,h:4,roof:'flat'}],
+  blocks:[{x0:-7.9,x1:7.9,z0:-5.2,z1:10.7,h:7,roof:'flat',eye:{x:0,z:2.7,r:7.3}},{x0:-7.9,x1:7.9,z0:-11,z1:-5.2,h:4,roof:'flat'}],
   rooms:[
     {id:'hall',x0:-7,x1:7,z0:-4.3,z1:9.7,h:5.2,drum:0.8,dome:5.2,paint:'dome',eye:{r:1.15,pane:'eloyan'},tint:[0.86,0.80,0.74],floor:'flag',see:'front',wall:WORN,wmat:1,still:true},
     {id:'porch',x0:-2.4,x1:2.4,z0:-10.2,z1:-5.2,h:3.3,floor:'flag',see:'front',wall:OLD,wmat:1},
@@ -97,8 +97,8 @@ const old={
   *exterior(X,lod){
     const {k}=X,st=(q=1,id=1)=>k.mat(id,{color:OLD.map(v=>v*q),seed:0.71});
     // the drum and the dome of old lead, its eye rimmed with bronze; worn steps climb the shoulders of it
-    st(0.95);k.box(-6.9,7,-4.2,6.9,7.7,9.6);k.cyl(0,7.7,2.7,7.5,7.35,0.9,lod?16:40);st(1.12);k.cyl(0,8.6,2.7,7.7,7.7,0.25,lod?16:40);yield;
-    k.mat(11,{color:[0.13,0.19,0.16],seed:0.6});k.push({x:0,y:8.8,z:2.7});for(let i=0;i<3;i++){const r=7.5-i*0.42;k.cyl(0,i*0.42,0,r,r,0.44,lod?16:40)}k.pop();k.push({x:0,y:10,z:2.7});k.lathe(Array.from({length:9},(_,i)=>{const a=i/8*Math.acos(1.3/6.6);return [6.6*Math.cos(a),3.5*Math.sin(a)]}),lod?16:40);k.pop();
+    const n=lod?16:40,ring=(y,a,b)=>k.lathe([[a,0],[b,0]],n,{x:0,y,z:2.7});st(0.95);k.cyl(0,6.9,2.7,7.6,7.4,1.7,n,{caps:false});st(1.12);k.cyl(0,8.6,2.7,7.75,7.75,0.25,n,{caps:false});ring(8.6,7.4,7.75);ring(8.85,7.75,7.4);yield;
+    k.mat(11,{color:[0.13,0.19,0.16],seed:0.6});k.push({x:0,y:8.8,z:2.7});k.pop();for(let i=0;i<3;i++){const r=7.5-i*0.42;k.cyl(0,8.8+i*0.42,2.7,r,r,0.42,n,{caps:false});ring(9.22+i*0.42,r,r-0.44)}k.push({x:0,y:10,z:2.7});k.lathe(Array.from({length:9},(_,i)=>{const a=i/8*Math.acos(1.3/6.6);return [6.6*Math.cos(a),3.5*Math.sin(a)]}),lod?16:40);k.pop();
     k.mat(5);k.push({x:0,y:13.35,z:2.7});k.lathe([[1.35,0],[1.5,0.05],[1.5,0.28],[1.2,0.28],[1.2,0.05]],lod?12:28);k.pop();yield;
     // buttresses like tree roots, four leaning stones older than the temple
     for(const s of [-1,1])for(const z of [-3.9,2.7,9.4]){st(0.85);const x=s*7.9;k.box(x,-0.8,z-0.7,x+s*1.1,2.6,z+0.7);k.box(x,2.6,z-0.55,x+s*0.7,4.8,z+0.55);k.box(x,4.8,z-0.4,x+s*0.35,6.4,z+0.4)}yield;
@@ -145,7 +145,7 @@ const market={
   *exterior(X,lod){
     const {k}=X,br=(q=1)=>k.mat(1,{color:BRICK.map(v=>v*q),seed:0.31}),oc=(q=1)=>k.mat(1,{color:OCHER.map(v=>v*q),seed:0.5});
     // bands of ocher stone round everything
-    for(const y of [1.6,3.4]){oc();for(const s of [-1,1])k.box(s*8.6,y,-11.04,s*8.66,y+0.3,12.24);k.box(-8.64,y,-11.06,-2.2,y+0.3,-11);k.box(2.2,y,-11.06,8.64,y+0.3,-11)}oc();for(const y of [5.5,8.8])k.box(-5.06,y,-11.07,5.06,y+0.3,12.27);yield;
+    for(const y of [1.6,3.4]){oc();for(const s of [-1,1])k.box(s*8.6,y,-11.04,s*8.66,y+0.3,12.24);k.box(-8.64,y,-11.06,-2.2,y+0.3,-11);k.box(2.2,y,-11.06,8.64,y+0.3,-11)}oc();for(const y of [5.5,8.8]){for(const s of [-1,1])k.box(s*5,y,-11.07,s*5.06,y+0.3,12.27);for(const z of [-11.07,12.2])k.box(-5,y,z,5,y+0.3,z+0.07)}yield;
     // the stepped gable with little arches, and the door in its stripes
     for(let i=0;i<5;i++){br(1.02);const w=5.2-i*1.06;k.box(-w,9.6+i*0.62,-11.25,w,10.22+i*0.62,-10.7);oc(1.1);k.box(-w-0.1,10.16+i*0.62,-11.32,w+0.1,10.26+i*0.62,-10.65)}
     if(!lod){for(let i=0;i<9;i++){oc(1.1);X.arch(-4+i,6.55,-11.02,0.8,0.36)}}yield;portal(X,0,-11,2.6,3.8,OCHER,1);X.stairs(0,-12.0,5.6,1.3,-0.5,0.1);

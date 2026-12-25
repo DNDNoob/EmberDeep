@@ -47,17 +47,17 @@ export default {
   windows:[],
   skylights:[{x:0,z:CZ,y:12.2,r:11.5,pane:'tinted'}],
   platforms:NINE.flatMap(q=>[[9.1,0.5,0.15],[11.6,4.7,0.3]].map(([r,d,y])=>({x:Math.cos(q.a)*r,z:CZ+Math.sin(q.a)*r,yaw:PI/2-q.a,w:r*0.36,d,y,bare:true}))),
-  furniture:{...kit('thing','rug','bookcase','scrollrack','lectern','chandelier','armillary'),...sacredKit('throne','gadosplay','greatmirror','relief','lamp','hanging','posy','god','pillar','marblebench','councilchair'),...FURN},
+  furniture:{...kit('thing','rug','bookcase','scrollrack','lectern','chandelier','armillary'),...sacredKit('throne','gadosplay','greatmirror','relief','verse','lamp','hanging','posy','god','pillar','marblebench','councilchair'),...FURN},
   items:[
     // the great hall
-    {k:'relief',x:-6.96,z:-30+Z,yaw:-PI/2,y:2.6,w:14},{k:'relief',x:6.96,z:-30+Z,yaw:PI/2,y:2.6,w:14},{k:'rug',x:0,z:-29.6+Z,w:3,d:17.6,c:[0.03,0.055,0.24]},
+    {k:'relief',x:-6.96,z:-29.7+Z,yaw:-PI/2,y:3.2,w:6.6},{k:'relief',x:6.96,z:-29.7+Z,yaw:PI/2,y:3.2,w:6.6},...[-35.6,-23.7].flatMap(z=>[-1,1].map(s=>({k:'hanging',x:s*6.94,z:z+Z,yaw:s*PI/2,y:2.2,hh:7.4,w:2,c:[0.04,0.08,0.34],c2:[0.6,0.42,0.06]}))),{k:'verse',x:0,z:-20.04+Z,y:8.2,w:8},{k:'rug',x:0,z:-29.6+Z,w:3,d:17.6,c:[0.05,0.10,0.42]},
     ...[-37.6,-33.6,-25.8,-21.6].flatMap(z=>[-6.35,6.35].map(x=>({k:'pillar',x,z:z+Z,hh:12.3,r:0.46,w:1.3,d:1.3}))),{k:'lamp',x:0,z:-34.5+Z,y:7.2,drop:5.2,s:2.4},{k:'lamp',x:0,z:-25+Z,y:7.2,drop:5.2,s:2.4},
     {k:'bench',x:-6.6,z:-29.7+Z,yaw:-PI/2,w:3},{k:'bench',x:6.6,z:-29.7+Z,yaw:PI/2,w:3},{k:'posy',x:-6.4,z:-31.7+Z,s:2},{k:'posy',x:6.4,z:-31.7+Z,s:2},{k:'posy',x:-6.4,z:-27.7+Z,s:2},{k:'posy',x:6.4,z:-27.7+Z,s:2},
     // the crossing
     {k:'gate',x:-15.75,z:-15.7+Z,yaw:-PI/2},{k:'gate',x:15.75,z:-15.7+Z,yaw:PI/2},{k:'lamp',x:0,z:-15.7+Z,y:4.6,drop:2.8,s:1.8},{k:'lamp',x:-10,z:-15.7+Z,y:4.6,drop:2.8,s:1.4},{k:'lamp',x:10,z:-15.7+Z,y:4.6,drop:2.8,s:1.4},
-    {k:'god',g:'vando',x:-6.5,z:-13.1+Z,s:0.62,ph:0.9},{k:'god',g:'gado',x:6.5,z:-13.1+Z,s:0.62,ph:0.9},{k:'rug',x:0,z:-15.7+Z,w:3,d:6.4,c:[0.03,0.055,0.24]},...[-11,11].map(x=>({k:'hanging',x,z:-12.04+Z,y:1.4,hh:4.8,w:1.7,c:[0.03,0.055,0.26],c2:[0.6,0.42,0.06]})),...[-11,-6.5,6.5,11].map(x=>({k:'hanging',x,z:-19.36+Z,yaw:PI,y:1.4,hh:4.8,w:1.7,c:[0.03,0.055,0.26],c2:[0.6,0.42,0.06]})),
+    {k:'god',g:'vando',x:-6.5,z:-13.1+Z,s:0.62,ph:0.9},{k:'god',g:'gado',x:6.5,z:-13.1+Z,s:0.62,ph:0.9},{k:'rug',x:0,z:-15.7+Z,w:3,d:6.4,c:[0.05,0.10,0.42]},...[-11,11].map(x=>({k:'hanging',x,z:-12.04+Z,y:1.4,hh:4.8,w:1.7,c:[0.03,0.055,0.26],c2:[0.6,0.42,0.06]})),...[-11,-6.5,6.5,11].map(x=>({k:'hanging',x,z:-19.36+Z,yaw:PI,y:1.4,hh:4.8,w:1.7,c:[0.03,0.055,0.26],c2:[0.6,0.42,0.06]})),
     // the passage: a bench of marble outside the doors
-    {k:'marblebench',x:-2.65,z:-6.2+Z,yaw:-PI/2,w:2},{k:'marblebench',x:2.65,z:-6.2+Z,yaw:PI/2,w:2},{k:'rug',x:0,z:-8+Z,w:1.8,d:6.2,c:[0.03,0.055,0.24]},{k:'lamp',x:0,z:-8+Z,y:3.9,drop:1.7,s:1.1},
+    {k:'marblebench',x:-2.65,z:-6.2+Z,yaw:-PI/2,w:2},{k:'marblebench',x:2.65,z:-6.2+Z,yaw:PI/2,w:2},{k:'rug',x:0,z:-8+Z,w:1.8,d:6.2,c:[0.05,0.10,0.42]},{k:'lamp',x:0,z:-8+Z,y:3.9,drop:1.7,s:1.1},
     {k:'leaf',x:-2.2,z:-4.72+Z,yaw:0},{k:'leaf',x:2.2,z:-4.72+Z,yaw:0},{k:'hanging',x:-2.94,z:-10.2+Z,yaw:-PI/2,y:0.9,hh:3.6,w:1,c:[0.02,0.13,0.06],c2:[0.45,0.34,0.05]},{k:'hanging',x:2.94,z:-10.2+Z,yaw:PI/2,y:0.9,hh:3.6,w:1,c:[0.02,0.035,0.16],c2:[0.55,0.56,0.58]},
     // the scribes, and the room where one waits
     {k:'desk',x:6.2,z:-9.6+Z,yaw:PI},{k:'chair',x:6.2,z:-8.7+Z},{k:'desk',x:9.2,z:-9.6+Z,yaw:PI},{k:'chair',x:9.2,z:-8.7+Z},{k:'scrollrack',x:6,z:-5.9+Z},{k:'scrollrack',x:8.1,z:-5.9+Z},{k:'bookcase',x:11.7,z:-7.4+Z,yaw:PI/2},{k:'thing',t:'scrolls',x:9.2,z:-9.6+Z,y:0.8},{k:'armillary',x:11.1,z:-10.6+Z},

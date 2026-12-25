@@ -173,6 +173,9 @@ export function exteriorKit(k,b,lod){
   };
   return X;
 }
+// a flat roof left open for a dome to stand in: M.eye {x,z,r}
+function roofRound(k,M,y){const {x,z,r}=M.eye,n=40,at=i=>{const a=i/n*Math.PI*2,c=Math.cos(a),s=Math.sin(a),t=Math.min((c>0?M.x1-x:x-M.x0)/Math.max(1e-6,Math.abs(c)),(s>0?M.z1-z:z-M.z0)/Math.max(1e-6,Math.abs(s)));return [[x+c*r,y,z+s*r],[x+c*t,y,z+s*t]]};
+  for(let i=0;i<n;i++){const [a,A]=at(i),[b,C]=at(i+1);k.poly([a,A,C,b],[0,1,0])}for(const X of [M.x0,M.x1])for(const Z of [M.z0,M.z1]){const g=Math.atan2(Z-z,X-x)/(Math.PI*2)*n,[,A]=at(Math.floor(g)),[,C]=at(Math.floor(g)+1);k.poly([A,[X,y,Z],C],[0,1,0])}}
 export function*civicExterior(k,b,lod){
   const def=b.def,F=RISE,X=exteriorKit(k,b,lod),B=X.B,C=def.stone,stone=X.stone;k.win(null);
   for(const M of def.blocks){
@@ -187,7 +190,7 @@ export function*civicExterior(k,b,lod){
       if(along){k.quad([x0,top,z0],[x0,top,z1],[mx,r,z1],[mx,r,z0]);k.quad([x1,top,z1],[x1,top,z0],[mx,r,z0],[mx,r,z1]);stone();k.tri([M.x1,top,M.z0],[M.x0,top,M.z0],[mx,r-0.1,M.z0]);k.tri([M.x0,top,M.z1],[M.x1,top,M.z1],[mx,r-0.1,M.z1])}
       else{k.quad([x1,top,z0],[x0,top,z0],[x0,r,mz],[x1,r,mz]);k.quad([x0,top,z1],[x1,top,z1],[x1,r,mz],[x0,r,mz]);stone();k.tri([M.x0,top,M.z0],[M.x0,top,M.z1],[M.x0,r-0.1,mz]);k.tri([M.x1,top,M.z1],[M.x1,top,M.z0],[M.x1,r-0.1,mz])}
     }else{
-      stone(0.7);k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);
+      stone(0.7);if(M.eye)roofRound(k,M,top);else k.quad([M.x0,top,M.z1],[M.x1,top,M.z1],[M.x1,top,M.z0],[M.x0,top,M.z0]);
       const P=[[M.x0,M.z0,M.x1,M.z0],[M.x0,M.z1,M.x1,M.z1],[M.x0,M.z0,M.x0,M.z1],[M.x1,M.z0,M.x1,M.z1]];
       if(!far)for(const [x0,z0,x1,z1] of P){
         // no parapet against a taller mass: it would reach into that one's rooms
@@ -235,7 +238,7 @@ export function*civicInterior(k,b){
     // the ceiling; dome: it swells up that much over the room's middle
     const top=(x,z)=>cy+(r.dome?r.dome*Math.sqrt(Math.max(0,1-((2*x-x0-x1)/(x1-x0))**2-((2*z-z0-z1)/(z1-z0))**2)):0);
     tiles(r,holes.filter(h=>h.y0<cy&&h.y1>cy),r.dome?0.8:2.4,(a,c,q,s)=>{r.coffer?B.m(MAT.MARBLE,r.wall,3,0.62):B.m(r.floor==='plank'?MAT.PLASTER:MAT.STONE,r.wall.map(v=>v*0.7),0,0.5);k.quad([a,top(a,q),q],[c,top(c,q),q],[c,top(c,s),s],[a,top(a,s),s])})}
-    const beams=Math.round((x1-x0)/2.6);B.wood(DARKOAK,0.6);if(r.floor==='plank'&&!r.dome&&!holes.some(h=>h.x0<x1&&h.x1>x0&&h.z0<z1&&h.z1>z0&&h.y0<cy&&h.y1>cy))for(let u=1;u<beams;u++){const x=x0+(x1-x0)*u/beams;B.box(x-0.09,cy-0.2,z0,x+0.09,cy,z1,'nsbwe')}
+    const beams=Math.round((x1-x0)/2.6);B.wood(DARKOAK,0.6);if(r.floor==='plank'&&!r.dome&&!r.vault&&!holes.some(h=>h.x0<x1&&h.x1>x0&&h.z0<z1&&h.z1>z0&&h.y0<cy&&h.y1>cy))for(let u=1;u<beams;u++){const x=x0+(x1-x0)*u/beams;B.box(x-0.09,cy-0.2,z0,x+0.09,cy,z1,'nsbwe')}
     if(r.round){yield*roundWall(k,B,r,y,cy,def.doors);continue}
     const wid=r.wmat??(r.floor==='plank'?MAT.PLASTER:r.see==='none'||r.wall[0]<0.3?MAT.STONE:MAT.PLASTER);
     for(const [axis,at,dir,a,c] of [['x',z0,1,x0,x1],['x',z1,-1,x0,x1],['z',x0,1,z0,z1],['z',x1,-1,z0,z1]]){
@@ -251,7 +254,7 @@ export function*civicInterior(k,b){
         const bx=(a0,y0,w0,a1,y1,w1,f)=>axis==='x'?B.box(a0,y0,w0,a1,y1,w1,f):B.box(w0,y0,a0,w1,y1,a1,f);
         const q=(P0,P1,P2,P3)=>{k.quad(P0,P1,P2,P3);k.quad(P1,P0,P3,P2)},pt=(along,yy,across)=>axis==='x'?[along,yy,across]:[across,yy,along];
         B.m(MAT.STONE,[0.30,0.26,0.20],0,0.55);q(pt(u,lo,c0),pt(u,lo,c1),pt(u,hi,c1),pt(u,hi,c0));q(pt(v,lo,c1),pt(v,lo,c0),pt(v,hi,c0),pt(v,hi,c1));q(pt(u,hi,c0),pt(u,hi,c1),pt(v,hi,c1),pt(v,hi,c0));q(pt(u,lo,c1),pt(u,lo,c0),pt(v,lo,c0),pt(v,lo,c1));
-        if(h[5]&&wid!==MAT.STONE){B.wood(OAK,0.6);bx(u-0.1,lo,c0-0.03,u,hi,c1+0.03);bx(v,lo,c0-0.03,v+0.1,hi,c1+0.03);bx(u-0.16,hi,c0-0.045,v+0.16,hi+0.14,c1+0.045)}
+        if(h[5]&&wid!==MAT.STONE&&!d.arch){B.wood(OAK,0.6);bx(u-0.1,lo,c0-0.03,u,hi,c1+0.03);bx(v,lo,c0-0.03,v+0.1,hi,c1+0.03);bx(u-0.16,hi,c0-0.045,v+0.16,hi+0.14,c1+0.045)}
       }
     }
     yield;
