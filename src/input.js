@@ -61,6 +61,13 @@ export const ACTIONS={
   journalTabNext:row(K('KeyE'),[PAD.RB],null,['E','RB',''],['journal']),
   journalPrev:row(K('ArrowLeft','KeyA'),[PAD.LEFT],null,['←','D-pad ←',''],['journal']),
   journalNext:row(K('ArrowRight','KeyD'),[PAD.RIGHT],null,['→','D-pad →',''],['journal']),
+  // the journal's map (src/journal/maps/): a door room that offers one opens straight on it; on the map, the arrows move it
+  journalMapKey:row(K('KeyM'),[],'tRoomMap',['M','','MAP'],['room','journal']),
+  journalPanUp:row(K('ArrowUp','KeyW'),[PAD.UP],null,['↑','D-pad ↑',''],['journal']),
+  journalPanDown:row(K('ArrowDown','KeyS'),[PAD.DOWN],null,['↓','D-pad ↓',''],['journal']),
+  journalZoomIn:row(K('Equal','NumpadAdd'),[PAD.RT],null,['+','RT',''],['journal']),
+  journalZoomOut:row(K('Minus','NumpadSubtract'),[PAD.LT],null,['−','LT',''],['journal']),
+  journalFind:row(K('Home'),[PAD.A],null,['Home','A',''],['journal']),
 
   // ---- lobby ----------------------------------------------------------------------------------
   titleUse:row(K('KeyE','Enter'),[PAD.X,PAD.RT],'tFlash',['E','X','USE'],['title']),

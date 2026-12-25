@@ -23,6 +23,9 @@ const glitchClips=Object.fromEntries(GLITCHES.map(({id,archive})=>{
 const shipVoice=Object.fromEntries(readdirSync('src/art/ship-voice').filter(file=>file.endsWith('.mp3')).map(file=>[
   file.slice(0,-4),readFileSync('src/art/ship-voice/'+file).toString('base64')
 ]));
+// the journal's two handwriting fonts (src/journal/fonts.js)
+const journalFonts={JournalTitle:'homemade-apple',JournalHand:'satisfy'};
+for(const [family,name] of Object.entries(journalFonts))journalFonts[family]=readFileSync(`src/journal/fonts/${name}-latin-400-normal.woff2`).toString('base64');
 // the AI worker (src/ai/worker.js) is bundled on its own and inlined as a string; local-ai.js starts it from a blob URL
 const aiWorker=(await build({entryPoints:['src/ai/worker.js'],bundle:true,format:'esm',minify:!dev,write:false,target:'es2022',legalComments:'none'})).outputFiles[0].text;
 // the island's landform worker (src/island/land-worker.js), inlined the same way
@@ -30,7 +33,7 @@ const landWorker=(await build({entryPoints:['src/island/land-worker.js'],bundle:
 // the Aritor door room's city plan worker (src/aritor/plan-worker.js), the same way
 const aritorWorker=(await build({entryPoints:['src/aritor/plan-worker.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none'})).outputFiles[0].text;
 const r=await build({entryPoints:['src/game.js'],bundle:true,format:'iife',minify:!dev,write:false,target:'es2020',legalComments:'none',
-  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice),__AI_WORKER__:JSON.stringify(aiWorker),__LAND_WORKER__:JSON.stringify(landWorker),__ARITOR_WORKER__:JSON.stringify(aritorWorker),__CREDITS__:JSON.stringify(credits)},
+  define:{__KIT_HASH__:JSON.stringify(KIT_HASH),__GLITCH_CLIPS__:JSON.stringify(glitchClips),__SHIP_VOICE__:JSON.stringify(shipVoice),__AI_WORKER__:JSON.stringify(aiWorker),__LAND_WORKER__:JSON.stringify(landWorker),__ARITOR_WORKER__:JSON.stringify(aritorWorker),__CREDITS__:JSON.stringify(credits),__JOURNAL_FONTS__:JSON.stringify(journalFonts)},
   alias:{'three/addons':'./node_modules/three/examples/jsm'}});
 const js=r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script');
 const shell=readFileSync('src/shell.html','utf8');
