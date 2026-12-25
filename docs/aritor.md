@@ -32,6 +32,7 @@ Outside the square everything is lake or backdrop.
 | `life.js` | People, carts, animals, boats: what moves. The plain townspeople are lifelike and swap detail by distance (`LIFELIKE`; `docs/npc-base.md`, "Aritor's crowd") |
 | `world.js` | `createAritor()` prepares it all step by step; `render()` draws a frame |
 | `city.js` | `createCity()`: plan, world, houses, trees, stream, places and life as one object; `build` in slices, `update`, `render`, `warm`, `setHour`/`goHour`, `dispose` |
+| `sercie.js` | Sercie Tower's ground plan: crag, terrace, bridge, stairs, decks, solids, people's spots; the plan, the model and the journal's map all read it. Pure |
 | `walk.js` | Where one may walk (`createWalk(P)`) and the ring-road tally (`createRing(P)`). Pure |
 | `events/` | Street events and curiosities (see "Street events") |
 | `people/book.js`, `people/lines.js` | Who the townspeople are (names, ties, factions, habits) and what they say. Pure |
@@ -40,7 +41,16 @@ Outside the square everything is lake or backdrop.
 | `people/watch.js`, `people/posters.js` | The guards' minds (recognize, chase, catch) and the WANTED posters on the notice boards |
 | `room.js` | The visit: walking, door, dial, date, sounds, Mob Archive |
 
-Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+Models: `src/assets/aritor-kit.js` (the mesh builder), `aritor-landmarks.js`, `aritor-sercie.js`, `aritor-props.js`, `aritor-boats.js`, `aritor-life.js`.
+
+### Sercie Tower
+
+The seat of the stone wielders stands on a crag in the bay (`SERCIE` in `map.js`), its middle 138 m off the cliff, midway between the palace and the
+tip of the peninsula. `ROADS` has the avenue from Gado's Thoroughfare to the forecourt at the bridge head. `sercie.js` is the one source of its
+shape, in the tower's own frame (y 0 the terrace, -z toward the city): the plan lifts the lake bed inside `foot(a)` into rock, so shore, foam and
+boats keep off it, and lays the decks and solids; `src/assets/aritor-sercie.js` draws the same numbers in four sections (`rock`, `bridge`,
+`halls`, `tower`), each with three levels; `LANDMARKS.sercie` is the whole, which `air.js` flies round. The tower is shut inside.
+Move or reshape it there and nowhere else. `node tools/aritor_sercie_test.mjs` walks it.
 
 ## The plan object
 
@@ -300,8 +310,8 @@ guardhouse's leaning spot), and the harbor master, ferryman, Sobellian trader, f
 dice and moves nothing. New kinds `priest`, `scholar`, `sercie`, `worker`; new factions `temple`, `scholars`, `sercies` (none is law). Priests
 have their own voice; sercies have their own hellos and otherwise talk as scholars do. Sercies are the kingdom's stone wielders: they use
 powerstones, guiding the stone's power and having none of their own (a stone can be taken from one), some are healers, they wear dark blue
-robes with white stripes, they serve on the northern front, where acolytes also go, and Sercie Tower stands a couple of miles west of the
-city wall. Lines touch on this lightly and claim nothing more.
+robes with white stripes, they serve on the northern front, where acolytes also go, and their seat is Sercie Tower, on its rock in the bay
+("Sercie Tower" below). Lines touch on this lightly and claim nothing more.
 Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, shared, never by neighbors), and surnames follow a trade or place.
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 

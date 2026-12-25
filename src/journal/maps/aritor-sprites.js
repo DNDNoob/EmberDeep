@@ -45,6 +45,12 @@ const DRAW={
   school:[56,44,(A,body,arch)=>{body(rect(8,20,40,22),'ochre',0.5);body([[4,22],[28,6],[52,22]],'madder',0.55);arch(24,42,8,14);arch(12,36,5,9);arch(39,36,5,9)}],
   oboras:[48,74,(A,body,arch)=>{body(rect(10,22,28,50),'ochre',0.5);body([[6,24],[24,4],[42,24]],'violet',0.6);for(let y=40;y<66;y+=13){arch(15,y,6,9);arch(27,y,6,9)}A.line([[24,4],[24,0]],{w:2})}],
   belltower:[34,74,(A,body,arch)=>{body(rect(9,26,16,46),'ochre',0.5,1.8);body(rect(7,18,20,10),'ochre',0.6,1.6);body([[5,19],[17,2],[29,19]],'madder',0.65,1.7);arch(13,28,8,9,0.85);A.fill(ellipse(17,26,2.5,3,{n:10}),'212,152,48',1);arch(14,72,6,11);A.line([[13,40],[13,54]],{w:1})}],
+  sercie:[64,118,(A,body,arch)=>{
+    body([[4,116],[8,100],[14,92],[50,92],[57,101],[61,116]],'umber',0.6,2);for(const [x,y,h] of [[14,97,12],[24,95,18],[37,97,15],[48,98,12]])A.line([[x,y],[x-2,y+h]],{w:1,a:.7});
+    body(rect(10,78,16,15),'indigo',0.35,1.5);body([[8,79],[18,66],[28,79]],'indigo',0.7,1.5);body(rect(41,82,13,11),'indigo',0.35,1.5);body([[39,83],[47,72],[56,83]],'indigo',0.7,1.5);
+    body(rect(25,28,17,65),'indigo',0.4,2);for(const y of [42,57,72])A.line([[25,y],[42,y]],{w:1.6,color:'238,222,184',a:.9,echo:false});for(const x of [27,35]){arch(x,52,5,12);arch(x,68,5,9)}
+    for(const x of [23,40])body([[x,30],[x+2,18],[x+4,30]],'indigo',0.7,1.2);body(rect(29,20,9,9),'gold',0.6,1.2);body([[27,21],[33.5,1],[40,21]],'indigo',0.8,1.7);arch(30,92,7,11,.9);
+  }],
   gate:[100,70,(A,body,arch)=>{
     body(rect(24,26,52,42),'umber',0.35);
     for(const x of [6,72]){body(rect(x,14,22,54),'ochre',0.5);for(let i=0;i<3;i++)body(rect(x+i*8,7,6,8),'ochre',0.5,1.2);arch(x+8,44,6,10)}
