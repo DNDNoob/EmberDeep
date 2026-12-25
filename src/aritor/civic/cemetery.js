@@ -34,10 +34,10 @@ export default {
   rooms:[
     {id:'chapel',x0:-4,x1:4,z0:6.6,z1:14,h:4.2,vault:2.4,ribs:[9,11.5],verse:false,bare:{mat:0,color:[0.58,0.52,0.40]},floor:'flag',see:'front',wall:WARM},
     {id:'resting room',x0:-4,x1:4,z0:14.6,z1:20.4,h:3.4,floor:'flag',see:'none',wall:[0.42,0.40,0.36]},
-    {id:'store',x0:5.0,x1:7.4,z0:13,z1:20.3,h:2.6,floor:'flag',see:'none',wall:[0.36,0.31,0.23]},
+    {id:'store',x0:5.0,x1:7.4,z0:13,z1:20.3,h:2.6,floor:'flag',see:'none',light:2.5,wall:[0.36,0.31,0.23]},
     {id:'keeper',x0:-23.6,x1:-17.6,z0:-19.4,z1:-14.6,h:2.5,floor:'plank',see:'front',wall:[0.52,0.43,0.29]},
     {id:'old tomb',x0:-23.4,x1:-18.6,z0:17.4,z1:19.4,h:2.5,floor:'flag',see:'all',wall:[0.27,0.25,0.20],wmat:1},
-    {id:'old tomb within',x0:-23.4,x1:-18.6,z0:12,z1:16.8,h:2.5,floor:'flag',see:'none',wall:[0.22,0.20,0.16],wmat:1}],
+    {id:'old tomb within',x0:-23.4,x1:-18.6,z0:12,z1:16.8,h:2.5,floor:'flag',see:'none',light:2.5,wall:[0.22,0.20,0.16],wmat:1}],
   doors:[door(0,6.3,'x',1.8,3,{out:[0,-1],arch:true}),door(2.9,14.3,'x',1.1,2.3),door(4.5,19.3,'z',0.9,2.0,{t:1.0}),door(-17.3,-17,'z',1.2,2.2,{out:[1,0]}),door(-21.4,19.65,'x',1.1,2.0,{t:0.5,out:[0,1]}),door(-19.3,17.1,'x',0.95,2.0)],
   windows:[...[8,10.3,12.6].flatMap(z=>[pane('l',-4.3,z,2.6,1.4),pane('r',4.3,z,2.6,1.4,{cool:true})].filter(w=>w.x<0||z<12)),{pane:'eloyan',x:0,z:6.3,axis:'x',w:1.7,sill:3.7,head:5.4,t:0.6,out:[0,-1]},
     {x:-17.3,z:-15.6,axis:'z',w:0.8,sill:1.1,head:2,t:0.6,out:[1,0]},{x:-20.5,z:-19.7,axis:'x',w:0.9,sill:1.1,head:2,t:0.6,out:[0,-1]}],
@@ -64,11 +64,11 @@ export default {
     // the dead who wait for their kin, a candle at every head
     {k:'bier',x:-3.2,z:17.0},{k:'bier',x:-1.5,z:17.0},{k:'bier',x:0.2,z:17.0,empty:true},{k:'candles',x:-3.2,z:20.1},{k:'candles',x:-1.4,z:20.1},{k:'keepjars',x:1.6,z:20.1,w:1.7},{k:'hanging',x:-1.5,z:20.36,w:3.4,y:0},{k:'chair',x:-2.4,z:15.2,yaw:PI},{k:'chair',x:2.4,z:16.4,yaw:PI/2},{k:'lamp',x:-1,z:17.4,y:2.7,drop:0.7,s:0.7},{k:'thing',t:'basin',x:3.6,z:15.4,y:0},
     // the store: spades, boards, and what the boards stand before
-    {k:'boards',x:5.72,z:17.95,w:1.44,yaw:PI},{k:'thing',t:'bucket',x:7.2,z:20.0},{k:'thing',t:'ropecoil',x:5.4,z:20.0},{k:'thing',t:'broom',x:6.6,z:20.1},{k:'curb',x:5.1,z:15.4,w:3.6,yaw:PI/2},{k:'curb',x:6.9,z:15.45,w:3.5,yaw:PI/2},{k:'curb',x:6,z:13.6,w:1.8},
+    {k:'boards',x:5.72,z:17.95,w:1.44,yaw:PI},{k:'thing',t:'bucket',x:7.2,z:20.0},{k:'thing',t:'ropecoil',x:5.4,z:20.0},{k:'thing',t:'broom',x:6.6,z:20.1},{k:'lamp',x:6.2,z:19.0,y:2.5,drop:0.5,s:0.5},{k:'curb',x:5.1,z:15.4,w:3.6,yaw:PI/2},{k:'curb',x:6.9,z:15.45,w:3.5,yaw:PI/2},{k:'curb',x:6,z:13.6,w:1.8},
     // the keeper's
     {k:'bed',x:-22.9,z:-15.8,yaw:0},{k:'hearth',x:-20.4,z:-15.05,w:1.8},{k:'table',x:-21,z:-18.4,w:1.6},{k:'stool',x:-21.2,z:-17.5,yaw:0},{k:'stool',x:-19.7,z:-18.4,yaw:PI/2},{k:'chest',x:-18.3,z:-19,yaw:PI,w:0.9},{k:'thing',t:'coat',x:-23.5,z:-18.4,y:1.6,yaw:-PI/2},
     // the old tomb: two stone chests, one behind the other's wall
-    {k:'chesttomb',x:-19.4,z:14.4,c:[0.24,0.22,0.17]},{k:'partwall',x:-21.45,z:13.95,w:3.9,yaw:PI/2},{k:'curb',x:-22.45,z:11.98,w:1.6}],
+    {k:'chesttomb',x:-19.4,z:14.4,c:[0.24,0.22,0.17]},{k:'candles',x:-18.9,z:16.2},{k:'partwall',x:-21.45,z:13.95,w:3.9,yaw:PI/2},{k:'curb',x:-22.45,z:11.98,w:1.6}],
   spots:[
     S('sweep',1.2,-11,0.6,'keeper',[0.4,0.2,0,0,0.7,0.9]),S('stand',12.4,-8.8,2.4,'porter',[0,0,0,0,0.7,0.5],{out:true,as:black()}),
     ...[[S,'pray',-9.6,-9.2,PI,'townswoman'],[S,'stand',-10.5,-9.3,PI,'townsman'],[S,'pray',9.0,-16.5,PI,'elder'],[S,'pray',10.6,-13.0,PI,'townswoman'],[S,'stand',19.6,-0.1,-PI/2,'noble'],[S,'stand',19.5,0.9,-PI/2,'noble'],[S,'pray',7.2,-9.6,PI,'pauper'],[S,'pray',-1.6,2.8,PI,'townswoman'],[S,'stand',12.2,15.4,PI,'townsman']]
@@ -77,16 +77,17 @@ export default {
     S('stand',1.3,12.3,0,'priest',[1,0.8,0,1,0.8,0.8]),S('sit',-2.6,8.4,PI,'townswoman',[0.7,0.5,0,1,0.5,0.6],{as:black()}),S('sit',2.6,10.2,PI,'townsman',[0.7,0.4,0,1,0.4,0.6],{as:black()}),S('pray',-2.4,12.2,-PI/2,'elder',[0.6,0.6,0.2,1,0.3,0.4]),
     S('sit',-2.4,15.2,PI,'townswoman',[0.8,1,0.9,0.7,0.6,0.7],{as:black()}),S('stand',1.4,17.6,PI/2,'priest',[0.4,0.6,0.3,0.3,0.4,0.4]),
     S('sit',-21.2,-17.5,0,'keeper',[0.4,1,0.2,1,0.2,0]),S('lie',-22.9,-15.8,0,'keeper',[0,0,0.9,0,0,0])].map(q=>q.x===1.2&&q.act==='sweep'?{...q,out:true}:q),
-  lamps:[[0,3.6,9.4,1.5,1],[-2.4,1.4,13,0.7,1],[-2.3,1.2,19.9,1.2,1],[-1,2.7,17.4,0.8,1],[-20.4,0.7,-15.3,1.1,1],[-21,1.1,-18.4,0.5,1]],
+  yardlamps:[[-2.4,2.7,-22,1.2],[2.4,2.7,-22,1.2],[-1.5,2.7,5.5,1.3],[1.5,2.7,5.5,1.3],[-2.9,1.3,3.6,1.1],[20.4,1.6,-10.7,0.7],[20.4,1.6,2.4,0.7],[-9.5,1.0,-9.5,0.6],[-9,1.0,2,0.6],[9,1.0,-13,0.6]],
+  lamps:[[6.2,1.7,19,0.9],[-18.9,1.2,16.0,0.7,1],[0,3.6,9.4,1.5,1],[-2.4,1.4,13,0.7,1],[-2.3,1.2,19.9,1.2,1],[-1,2.7,17.4,0.8,1],[-20.4,0.7,-15.3,1.1,1],[-21,1.1,-18.4,0.5,1]],
   *exterior(X,lod){
     const {k,B,stone}=X;
     // the gate: two piers, an arch, the sun over it; leaves of iron stand open
-    stone(1.05);for(const s of [-1,1]){k.box(s*2.4-0.6,-0.8,-21.6,s*2.4+0.6,3.6,-20.4);stone(1.2);k.box(s*2.4-0.72,3.6,-21.72,s*2.4+0.72,3.85,-20.28);cone(X,s*2.4,3.85,-21,0.55,0.7,LIME.map(v=>v*0.8));stone(1.05)}
-    if(lod<2){X.arch(0,4.4,-21,3.9,0.9);sunSign(X,0,4.75,-21.05,0.42);
+    stone(1.05);for(const s of [-1,1]){k.box(s*2.4-0.6,-0.8,-21.6,s*2.4+0.6,3.6,-20.4);stone(1.2);k.box(s*2.4-0.72,3.6,-21.72,s*2.4+0.72,3.85,-20.28);cone(X,s*2.4,-21,0.55,3.85,0.7,LIME.map(v=>v*0.8));stone(1.05)}
+    if(lod<2){X.arch(0,4.4,-21,3.9,0.9);sunSign(X,0,4.42,-21.05,0.42);
       if(!lod)for(const s of [-1,1]){k.push({x:s*1.78,z:-20.4,yaw:-s*1.45});X.bars(s>0?-1.7:0,s>0?0:1.7,0.1,2.5,0,0.15);k.pop();X.lantern(s*2.4,2.6,-21.72)}}
     // the chapel: buttresses, and an open bellcote on the ridge
     for(const z of [6.9,11.5,16,20.2]){X.buttress?.(-4.6,z,0,3.6,0.7)}
-    stone(1.1);for(const s of [-1,1])k.box(s*0.62-0.2,7.4,6.0,s*0.62+0.2,9.4,6.6);k.box(-0.95,9.4,5.9,0.95,9.62,6.7);cone(X,0,9.62,6.3,0.85,0.75,[0.26,0.09,0.045]);if(!lod){B.m(5,[0.30,0.20,0.09]).turned(0,8.35,6.3,[[0.3,0],[0.27,0.1],[0.19,0.4],[0.1,0.55],[0.001,0.58]],14);B.wood([0.11,0.062,0.03]).box(-0.62,8.9,6.24,0.62,9.0,6.36)}
+    stone(1.1);for(const s of [-1,1])k.box(s*0.62-0.2,7.4,6.0,s*0.62+0.2,9.4,6.6);k.box(-0.95,9.4,5.9,0.95,9.62,6.7);cone(X,0,6.3,0.85,9.62,0.75,[0.26,0.09,0.045]);if(!lod){B.m(5,[0.30,0.20,0.09]).turned(0,8.35,6.3,[[0.3,0],[0.27,0.1],[0.19,0.4],[0.1,0.55],[0.001,0.58]],14);B.wood([0.11,0.062,0.03]).box(-0.62,8.9,6.24,0.62,9.0,6.36)}
     if(!lod){X.chimney(-20.4,-14.4,5.4);X.lantern(-1.5,2.8,5.8);X.lantern(1.5,2.8,5.8);sunSign(X,0,6.6,5.96,0.5);return}
     X.chimney(-20.4,-14.4,5.4);yield;
     // from afar: spires, stones and tombs as plain shapes

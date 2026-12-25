@@ -46,7 +46,7 @@ export function*caveSkin(k,B,r,open){
   for(const s in doors)for(const [a,b,h] of doors[s]){const y=rows.find(v=>v>=h-0.25)??top;if(y<=h)continue;B.m(ROCK,c.map(v=>v*0.7),0,0.4);const X=s==='n'||s==='s',w=s==='n'?z0:s==='s'?z1:s==='w'?x0:x1,Q=X?[[a,h,w],[b,h,w],[b,y,w],[a,y,w]]:[[w,h,a],[w,h,b],[w,y,b],[w,y,a]];k.quad(...Q);k.quad(Q[1],Q[0],Q[3],Q[2])}
   // the floor: packed earth and rock, hardly uneven, running out under the walls; it dips where a pool lies (its bed is layout.js's)
   const g=0.6,X0=x0-0.95,Z0=z0-0.95,nx=Math.ceil((x1-x0+1.9)/g),nz=Math.ceil((z1-z0+1.9)/g),dx=(x1-x0+1.9)/nx,dz=(z1-z0+1.9)/nz,fl=k.count,pools=r.pools||[];
-  const deep=(x,z)=>{let y=0;for(const q of pools){const u=Math.abs((x-(q.x0+q.x1)/2)/((q.x1-q.x0)/2)),w=Math.abs((z-(q.z0+q.z1)/2)/((q.z1-q.z0)/2)),e=Math.pow(u**2.6+w**2.6,1/2.6)+(n3(x*0.9,5,z*0.9)-0.5)*0.22;y=Math.min(y,-0.5*smoothstep(1.02,0.82,e))}return y};
+  const deep=(x,z)=>{let y=0;for(const q of pools){const u=Math.abs((x-(q.x0+q.x1)/2)/((q.x1-q.x0)/2)),w=Math.abs((z-(q.z0+q.z1)/2)/((q.z1-q.z0)/2)),e=Math.pow(u**2.6+w**2.6,1/2.6)+(n3(x*0.9,5,z*0.9)-0.5)*0.22;y=Math.min(y,-0.5*smoothstep(1.02,0.62,e))}return y};
   for(let j=0;j<=nz;j++){for(let i=0;i<=nx;i++){const x=X0+i*dx,z=Z0+j*dz,y=deep(x,z),v=n3(x*0.7,1,z*0.7),in_=x>x0+0.3&&x<x1-0.3&&z>z0+0.3&&z<z1-0.3;
     B.m(ROCK,DIRT.map((w,q)=>(w*(0.6+0.9*v)+c[q]*0.12)*(y<-0.05?0.55:1)),0,in_?0.62:0.36);k.vert(x,y+(in_?(v-0.5)*0.05:-0.012),z,(deep(x-0.2,z)-deep(x+0.2,z))*2+(n3(x*2,4,z*2)-0.5)*0.35,1,(deep(x,z-0.2)-deep(x,z+0.2))*2+(n3(x*2,9,z*2)-0.5)*0.35,x,z)}if(j%14===13)yield}
   for(let j=0;j<nz;j++)for(let i=0;i<nx;i++){const a=fl+j*(nx+1)+i,u=a+nx+1;k.face(a,u,a+1);k.face(a+1,u,u+1)}

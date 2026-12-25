@@ -8,7 +8,7 @@ const door=(x,z,axis,w,h,t,o)=>({x,z,axis,w,h,t,...o});
 const room=(id,x0,x1,z0,z1,h,wall,o)=>({id,x0,x1,z0,z1,h,floor:'flag',see:'none',wall,wmat:1,light:2.5,...o});
 const cave=(id,x0,x1,z0,z1,h,vault,o)=>({id,x0,x1,z0,z1,h,vault,cave:true,see:'none',floor:'earth',wall:ROCK,light:3,...o});
 const barrel=(rise,color,o)=>({vault:rise,bare:{mat:1,color},verse:false,...o});
-const POND={x0:-41.5,x1:-32.5,z0:-27.5,z1:-17.5,wild:true,color:[0.03,0.34,0.32],glow:2.2},CISTERN={x0:15.4,x1:25.2,z0:-12.6,z1:-4.4,color:[0.06,0.17,0.15],glow:1.3,bed:[0.10,0.12,0.10],band:[0.14,0.13,0.09],rim:PALE};
+const POND={x0:-41.5,x1:-32.5,z0:-27.5,z1:-17.5,wild:true,color:[0.02,0.16,0.15],glow:0.45},CISTERN={x0:15.4,x1:25.2,z0:-12.6,z1:-4.4,color:[0.03,0.08,0.07],glow:0.2,bed:[0.10,0.12,0.10],band:[0.14,0.13,0.09],rim:PALE};
 const lich=(x,z,yaw,o)=>({k:'lichen',x,z,yaw,...o});
 export default {
   id:'under',name:'',at:'cemetery',deep:true,down:DOWN,size:[96,68],stone:STONE,
