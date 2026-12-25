@@ -60,12 +60,25 @@ function*place(g,p,y=p.y){
   for(let a=0;a<n;a+=STEP){move(P,N,a,Math.min(STEP,n-a),p.x,y,p.z,p.yaw||0,1,box);if(n>STEP)yield}
   g.boundingBox=box;box.getBoundingSphere(g.boundingSphere??=new THREE.Sphere());return g;
 }
+// a great model cut into squares of `size` meters over the same buffers, so that what is behind the eye, or outside the nearest shadow
+// map, is left out of the draw
+function*pieces(g,size){
+  const P=g.attributes.position.array,I=g.index.array,cells=new Map();
+  for(let t=0;t<I.length;t+=3){
+    const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,k=Math.floor((P[a]+P[b]+P[c])/3/size)*8192+Math.floor((P[a+2]+P[b+2]+P[c+2])/3/size);
+    let L=cells.get(k);if(!L)cells.set(k,L=[]);L.push(t);if(t%60000===59997)yield}
+  yield;const out=[],v=new THREE.Vector3();
+  for(const L of cells.values()){
+    const idx=new Uint32Array(L.length*3),box=new THREE.Box3();L.forEach((t,i)=>{for(let j=0;j<3;j++){const q=idx[i*3+j]=I[t+j];box.expandByPoint(v.fromArray(P,q*3))}});
+    const q=new THREE.BufferGeometry();for(const n in g.attributes)q.setAttribute(n,g.attributes[n]);q.setIndex(new THREE.BufferAttribute(idx,1));q.boundingBox=box;q.boundingSphere=box.getBoundingSphere(new THREE.Sphere());out.push(q);yield}
+  return out;
+}
 const world=(g,p,y=p.y)=>drain(place(g,p,y));
 const drain=it=>{for(;;){const r=it.next();if(r.done)return r.value}};
 const radiusOf=p=>p.r??Math.hypot(p.w||p.len||10,p.d||10)/2;
 
 export function createPlaces({P,materials,light,quality='high',landmarks=LANDMARKS,ownStream=true,clock=()=>performance.now()}){
-  const Q=QUALITY[quality]||QUALITY.medium,detail={low:0.7,medium:1,high:1.4}[quality]??1;
+  const Q=QUALITY[quality]||QUALITY.medium,detail={low:0.7,medium:1,high:1.15}[quality]??1;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='places';
   const owned=new Set(),own=g=>(g&&owned.add(g),g),free=g=>{if(g&&owned.delete(g))g.dispose()};
   const stats={items:0,built:0,disposed:0,skylineTris:0,chunks:0,worstStep:0};
@@ -120,10 +133,10 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // an item made of parts that are built in world space: part(p,lod) -> generator returning a geometry
   const family=(list,size,part,opt={})=>{for(const c of clusters(list,size))addItem({x:c.x,z:c.z,r:c.r,...opt,
     *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)if(q!==g)q.dispose();return g},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=opt.early&&lod===0?(yield*pieces(g,80)).map(q=>mesh(own(q),true)):[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -176,9 +189,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,low:true,extra:jetsOf});
   // ---- monuments and wiverwells (adorn.js): each form sculpted once, in slices, then copied to its place ----
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
-  family(adorned,100,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
+  family(adorned,56,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:30,d1:650,far:false,shadow:false,cast:true});
+    return world(sculpted.get(k).clone(),p)},{d0:20,d1:420,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;
@@ -330,7 +343,7 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
   const lanterns=P.lanterns,nL=lanterns.length/4,cell=64,grid=new Map();
   for(let i=0;i<nL;i++){const k=Math.floor(lanterns[i*4]/cell)+4096*Math.floor(lanterns[i*4+2]/cell);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
   const bands=[];   // instanced levels: {r, iA, iB, geo}
-  const nearR={low:35,medium:65,high:110}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
+  const nearR={low:35,medium:55,high:70}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
   const pair=materials.instanced(2);
   function lanternBand(lod,cap,shadow){
     const src=own(A.lantern({seed:4,lod})),g=new THREE.InstancedBufferGeometry();for(const k in src.attributes)g.setAttribute(k,src.attributes[k]);g.setIndex(src.index);
@@ -431,7 +444,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
       if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
     dispose:g=>{if(g){free(g.userData.night);free(g)}},setLevel:()=>{}};
-  const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
+  const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,170),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
 
   /* ---------- boats ---------- */
   const KINDS=[h=>B.ship({seed:1,lod:h}),h=>B.ship({seed:2,lod:h}),h=>B.barge({lod:h}),h=>B.fishingBoat({seed:3,lod:h}),h=>B.patrolBoat({lod:h})];

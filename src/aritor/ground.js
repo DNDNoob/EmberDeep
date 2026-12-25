@@ -11,7 +11,7 @@ import {RING,RING_W,APEX_W,ROADS,WALL} from './map.js';
 import {districtAt} from './town.js';
 import {clamp,smoothstep} from '../lib/math.js';
 
-const HALFN=112,CELL0=0.5,SEA=-30,SHADOW_N=48,SHADOW_CELL=1;
+const HALFN=112,CELL0=0.5,SEA=-30,SHADOW_N=36,SHADOW_CELL=1;
 export const MAP_CENTER=[WORLD.x0+WORLD.size/2,WORLD.z0+WORLD.size/2,WORLD.size];
 const V4=`vec4(${MAP_CENTER.join('.0,')}.0,0.0)`;
 // height of the land anywhere (needs uHeight); outside the plan's square there is only lake bed and backdrop

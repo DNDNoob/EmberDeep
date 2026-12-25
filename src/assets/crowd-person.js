@@ -96,7 +96,7 @@ function thingsGeometry(things){
 }
 
 // ---- everybody's looks, a row a person ----
-const FINE_SHADOW=9;   // meters
+const FINE_SHADOW=7,CAST=42,OUT=0.3;   // meters; meters; how far round behind the camera somebody is out of any picture (a cosine)
 const SLOTS=['skin','cloth','second','over','trouser','sash','hair','beard','own'],LOOK_W=SLOTS.length+3,OWN_SLOT=SLOTS.indexOf('own');
 // what each slot is dyed with: the same multipliers the full person gets, by the name of a material in that slot
 const DYE=[['skin'],['tunic','gown'],['apron','shawl'],['coat','jerkin'],['trousers2'],['sash'],['hair'],['beard']];
@@ -245,11 +245,11 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     let w=(L.extra?1:0)+(L.beard?2:0)+(casts?4:0);if(L.wear)for(const n of L.wear)if(WORN[n])w|=1<<WORN[n];if(L.body==='royal')w|=1<<WORN.Cloak;c[o+3]=w;
   }
   // close by, the finer copy casts the shadow, so it fits the face it falls on; farther off the simple one does
-  const fine=[],rest=[];
+  const fine=[],rest=[],behind=[];
   function putBoth(p,round){
     const S=state.get(p),at=levels.of(p),K=kinds.get(p.look.body),y=p.y||0,mid=at.full>0||at.mid>0,far=at.far>0,edge=at.full+at.mid;
-    if(round===1||round===2){if(mid)put(K.mid,p,S,y,at.full,far?edge:2,round===1);if(round===1){K.mid.cast=K.mid.n;if(far){put(K.far,p,S,y,edge,2,false);K.far.show=K.far.n}}else if(far){put(K.far,p,S,y,edge,2,true);K.far.show=K.far.n}}
-    else if(!far)put(K.far,p,S,y,0,0,true);
+    if(round===1||round===2){if(mid)put(K.mid,p,S,y,at.full,far?edge:2,round===1);if(round===1){K.mid.cast=K.mid.n;if(far){put(K.far,p,S,y,edge,2,false);K.far.show=K.far.n}}else if(far){put(K.far,p,S,y,edge,2,at.d<CAST);K.far.show=K.far.n}}
+    else if((round===4||!far)&&at.d<CAST)put(K.far,p,S,y,0,0,true);
   }
   const seen=new Set();
   function update(dt,people,eye,heading){
@@ -258,7 +258,8 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
     seen.clear();for(const p of here)if(p.on!==false&&p.look&&kinds.has(p.look.body))seen.add(p);
     for(const [p,S] of state)if(!seen.has(p)){rows.push(S.row);state.delete(p)}
     levels.update(dt,seen,eye,heading);
-    for(const K of kinds.values())for(const n in K)K[n].n=K[n].cast=K[n].show=0;fine.length=rest.length=0;
+    for(const K of kinds.values())for(const n in K)K[n].n=K[n].cast=K[n].show=0;fine.length=rest.length=behind.length=0;
+    const hl=heading?Math.hypot(heading.x,heading.y||0,heading.z)||1:1,hy=heading?.y||0;
     for(const p of seen){
       let S=state.get(p);if(!S){S={row:rows.pop(),clock:(p.look.seed*0.618%1)*PACE*14,walk:p.walk>0?1:0,talk:p.talk||0,look:null,a:0,b:0,k:0,yaw:0,still:null,was:'stand',x:1};state.set(p,S)}
       if(S.look!==p.look){S.look=p.look;writeLook(lookData,S.row,p.look);fresh=true}
@@ -273,10 +274,12 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
       else if(S.x<1){frameOf(S.was,own,fa);frameOf(still,own,fb);S.a=fa[fa[2]>0.5?1:0];S.b=fb[fb[2]>0.5?1:0];S.k=S.x}
       else{frameOf(still,own,fa);S.a=fa[0];S.b=fa[1];S.k=fa[2]}
       const at=levels.of(p),y=p.y||0;
-      (at.d<fineShadow?fine:rest).push(p);
+      // nobody sees who stands behind the camera: only their shadow is drawn, the simple one
+      const out=heading&&at.d>3&&((p.x-eye.x)*heading.x+(y+0.9-eye.y)*hy+(p.z-eye.z)*heading.z)/hl<OUT*at.d;
+      (out?behind:at.d<fineShadow?fine:rest).push(p);
       // what is in their hands: a tool while at work, else what they carry
       const thing=(S.walk<0.5&&act&&PERSON_ACTS[p.act].hold)||(!act||S.walk>=0.5?p.carry:null)||null,H=at.slot>=0?heroes[at.slot]:null;
-      if(thing&&at.full<0.5){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
+      if(thing&&at.full<0.5&&!out){const K=kinds.get(p.look.body);put(K.held,p,S,y,0,2,false);if(K.held.n)K.held.C.array[K.held.n*4-1]=HELD_NAMES.indexOf(thing)+1;K.held.show=K.held.n}
       if(H){H.model.visible=at.full>0;H.show.value.set(-1,at.full>=1?2:at.full);
         if(H.model.visible){
           if(H.head!==1)H.model.getObjectByName('head')?.scale.setScalar(H.head);
@@ -285,7 +288,7 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
           H.model.position.set(p.x,y,p.z);H.model.rotation.y=S.yaw;H.model.userData.poseRaw(moving?S.clock:own,S.walk,S.talk*(1-S.walk),0,0,doing||null,moving?1:act?S.x:1)}}
     }
     // the fine copies that cast come first in their batch, the simple ones that only cast come last in theirs
-    for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);
+    for(const p of fine)putBoth(p,1);for(const p of rest)putBoth(p,2);for(const p of rest)putBoth(p,3);for(const p of behind)putBoth(p,4);
     let draws=0;
     for(const K of kinds.values())for(const n in K){const B=K[n],far=n==='far',seenN=far?B.show:B.n,castN=far?B.n:n==='held'?0:B.cast;
       B.g.instanceCount=island?seenN:B.n;if(B.gs!==B.g)B.gs.instanceCount=castN;B.meshes[0].visible=(island?seenN:B.n)>0;if(B.meshes[1])B.meshes[1].visible=castN>0;for(const m of B.meshes)if(m.visible)draws++;

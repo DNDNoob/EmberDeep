@@ -104,7 +104,7 @@ export function createGreenery({P,K,group,shadowGroup,quality='medium'}){
     ...Object.fromEntries(SHRUBS.map(k=>[k,{g:()=>shrubGeometry(k),reach:52,cap:k==='box'||k==='hedge'?220:150,cast:k==='oleander'||k==='lilac'||k==='laurel'}])),
     weed:{g:()=>smallGeometry(2),reach:30,cap:500},pot:{g:plantPot,reach:45,cap:200,cast:1},roots:{g:rootGeometry,reach:40,cap:80}};
   const names=Object.keys(KIND);
-  for(const k of names){const d=KIND[k];setDense(1);const g=d.g();geos.push(g);d.b=batch(g,mat,d.cap,root);d.sh=d.cast?batch(g,depth,d.cap,shadowGroup):null;if(d.sh&&k!=='palm')d.sh.m.layers.set(3);d.list=[]}   // a low plant's shadow: the two near maps only
+  for(const k of names){const d=KIND[k];setDense(1);const g=d.g();geos.push(g);d.b=batch(g,mat,d.cap,root);d.sh=d.cast?batch(g,depth,d.cap,shadowGroup):null;if(d.sh&&k!=='palm')d.sh.m.layers.set(2);d.list=[]}   // a low plant's shadow: the nearest map only
   const rec=(kind,x,y,z,s,yaw,tint,stretch=1)=>{const d=KIND[kind],q=Math.hypot(x-center.x,z-center.y);if(q<d.reach)d.list.push([x,y,z,s,yaw,tint,stretch,d.reach>100?0:d.reach])};
   const blocked=(x,z)=>{const i=Math.floor((x-win.value.x)/RES),j=Math.floor((z-win.value.y)/RES);return i<0||j<0||i>=SIZE||j>=SIZE||front[(j*SIZE+i)*4+3]>0};
   // set a thing down where the ground is free
