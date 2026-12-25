@@ -78,14 +78,43 @@ export function statue({seed=1,lod=0}={}){
   const k=new Kit();if(lod>=2){k.mat(MARBLE,{color:COL.white});k.cyl(0,0,0,0.8,0.3,4.5,4,{caps:false});return k.build()}
   marble(k,COL.warm);k.cyl(0,0,0,1.25,1.2,0.3,lod?8:20);statueAt(k,0,0.3,0,0,1.35,lod,{gilt:seed%3===0});return k.build();
 }
+// a lily leaf on still water, round with its one notch, and its white flower: two rings of pointed petals round a gold heart
+export function lilyPad(k,x,y,z,r,seg=7){
+  k.mat(PAINT,{color:[0.04,0.13,0.04]});const turn=(x*7.3+z*3.1)%6.2832,n=seg+1,base=k.count;
+  k.vert(x,y,z,0,1,0,0,0);
+  for(let j=0;j<=n;j++){const a=turn+0.25+(6.2832-0.5)*j/n,c=Math.cos(a),s=Math.sin(a);k.vert(x+c*r,y,z+s*r,0,1,0,c*r,s*r)}
+  for(let j=0;j<n;j++)k.face(base,base+j+2,base+j+1);
+}
+export function lilyFlower(k,x,y,z,petals=5){
+  k.mat(PAINT,{color:PETALS[0]});
+  for(const [n,len,rise,off] of [[petals+2,0.19,0.06,0],[petals,0.13,0.13,0.5]])for(let j=0;j<n;j++){
+    const a=6.2832*(j+off)/n,w=2.6/n,at=(b,q,h)=>[x+Math.cos(b)*q,y+h,z+Math.sin(b)*q],c=at(a,0.02,0.01),p=at(a-w,len*0.55,rise*0.45),t=at(a,len,rise),s=at(a+w,len*0.55,rise*0.45);
+    k.tri(c,t,p);k.tri(c,s,t);
+  }
+  k.mat(PAINT,{color:PETALS[3]});k.lathe([[0.045,0],[0.035,0.06],[0,0.075]],6,{x,y,z});
+}
+// two or three pads and their flowers, on their own
+export function waterLily({seed=1}={}){
+  const k=new Kit(),r=rng(seed*13+4);
+  for(const [x,z,s,f] of [[0,0,0.36,1],[-0.55,-0.12,0.27,0],[0.5,-0.3,0.31,1],[0.34,0.42,0.22,0],[-0.3,0.46,0.18,0]]){lilyPad(k,x,0.004+r()*0.004,z,s,22);if(f)lilyFlower(k,x+(r()-0.5)*0.08,0.012,z+(r()-0.5)*0.08,7)}
+  return k.build();
+}
 export function pool({seed=1,lod=0,w=12,d=20}={}){
   const k=new Kit();
   if(lod>=2){k.mat(MARBLE,{color:COL.warm});k.box(-w/2,0,-d/2,w/2,0.3,d/2,{faces:'nswe'});k.mat(WATER,{color:[0.02,0.12,0.14]});k.quad([-w/2,0.3,d/2],[w/2,0.3,d/2],[w/2,0.3,-d/2],[-w/2,0.3,-d/2]);return k.build()}
   poolAt(k,-w/2,-d/2,w/2,d/2,0,lod);
   marble(k,COL.shade);k.box(-w/2,-4,-d/2,w/2,0,d/2,{faces:'nswe'});
   // lily leaves and their flowers toward the ends
-  if(!lod){const r=rng(seed);for(let i=0;i<26;i++){const x=(r()-0.5)*(w-2.4),z=(r()<0.5?-1:1)*(d/2-1.2-r()*r()*d*0.25);k.mat(PAINT,{color:[0.04,0.13,0.04]});k.disc(x,0.315+r()*0.004,z,0.18+r()*0.22,7);
-    if(i%5===0){k.mat(PAINT,{color:PETALS[0]});k.lathe([[0.02,0],[0.16,0.1],[0.09,0.13],[0,0.11]],6,{x,y:0.32,z})}}}
+  if(!lod){const r=rng(seed);for(let i=0;i<26;i++){const x=(r()-0.5)*(w-2.4),z=(r()<0.5?-1:1)*(d/2-1.2-r()*r()*d*0.25);lilyPad(k,x,0.315+r()*0.004,z,0.18+r()*0.22);
+    if(i%5===0)lilyFlower(k,x,0.32,z)}}
+  return k.build();
+}
+// a short run of the stone under a vine, for a plant on its own. corner: only the stones up the corner of a house, long and short by
+// turns round both faces, so that the house is hinted and not drawn
+export function vineWall({corner=false,w=3.6,h=3.3}={}){
+  const k=new Kit();
+  if(corner){const r=rng(5);for(let i=0,y=0;y<h;i++,y+=0.3){const a=(i%2?0.34:0.62)+r()*0.12,b=(i%2?0.62:0.34)+r()*0.12;k.mat(STONE,{color:[0.66,0.56,0.4],seed:r()});k.box(-1,y,0,-1+a,y+0.27,0.2,{bevel:0.03});k.box(-1,y,0.2,-0.8,y+0.27,0.2+b,{bevel:0.03})}}
+  else{k.mat(STONE,{color:[0.46,0.39,0.28],seed:0.6});k.box(-w/2,0,0,w/2,h,0.44);k.mat(MARBLE,{color:[0.62,0.57,0.48]});k.box(-w/2-0.06,h,-0.08,w/2+0.06,h+0.12,0.52,{bevel:0.03})}
   return k.build();
 }
 // hole: the small round hole low in the wall where a padayipm hides

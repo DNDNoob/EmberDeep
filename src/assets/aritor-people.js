@@ -45,7 +45,7 @@ export const ARITOR_BODIES={carter:{sex:'m',curly:false,step:1.05},merchant:{sex
 const DRESS=[0x74352c,0x3d4f60,0x626442,0x82693a,0x594452,0x68493a,0x46574f,0x8c806c,0x4c4250,0x804c34],LINEN=[0xd8c4a6,0xe2d2ba,0xc4ae92,0xd0b48e,0xb4a492,0xa58c70],
   COAT=[0x304257,0x5a2a32,0x36493f,0x64492c,0x3c3440,0x503a30],SHAWL=[0x5e6452,0x74594a,0x6a6a70,0x505a68,0x82685c,0x90846a],APRON=[0xd2c6a8,0xbfb294,0xa89c84,0xc8b894],LEATHER=[[1,1,1],[0.62,0.60,0.58],[1.25,1.15,1.0],[0.95,0.80,0.68],[0.75,0.82,0.80]],SASH=[0x9a3a22,0xb0802c,0x2c5a5a,0x7a2a3a,0xb89a5c];
 
-export function aritorLook(seed,{people,body,role='town',old:aged}={}){
+export function aritorLook(seed,{people,body,role='town',old:aged,dull}={}){
   const r=mulberry32((seed|0)*2654435761+977),pick=L=>L[Math.floor(r()*L.length)],weighted=L=>{let q=r()*L.reduce((a,b)=>a+b[1],0);for(const [v,w] of L)if((q-=w)<0)return v;return L[0][0]};
   const g=()=>(r()+r()+r()-1.5)*1.15;   // a bell, almost always within -1..1
   people??=weighted(MIX[role]||MIX.town);const P=PEOPLES[people];
@@ -59,11 +59,14 @@ export function aritorLook(seed,{people,body,role='town',old:aged}={}){
   const linen=shade(pick(LINEN)),dress=shade(pick(DRESS)),slave=role==='slave';
   const born=mulberry32((seed|0)*2246822519+3141),odd=born()<(P.rare?.chance||0),skin=odd?P.rare.skin.map(lin):[a,b];
   let q=born()*P.eyes.reduce((t,e)=>t+e[1],0);const eyes=old&&P.old?.eyes||(P.eyes.find(e=>(q-=e[1])<0)||P.eyes[0])[0];
-  return outfit({seed:seed|0,people,body,role,eyes,...(P.ears?{ears:P.ears}:{}),skin:skin[0].map((v,i)=>(v+(skin[1][i]-v)*k)*wear),hair,cloth:B.sex==='f'?dress:linen,second:B.sex==='f'?shade(pick(body==='matron'?SHAWL:APRON)):linen,
+  const look=outfit({seed:seed|0,people,body,role,eyes,...(P.ears?{ears:P.ears}:{}),skin:skin[0].map((v,i)=>(v+(skin[1][i]-v)*k)*wear),hair,cloth:B.sex==='f'?dress:linen,second:B.sex==='f'?shade(pick(body==='matron'?SHAWL:APRON)):linen,
     over:body==='merchant'?shade(pick(COAT)):pick(LEATHER).map(v=>v*(0.8+0.4*wear)),trouser:(q=>[q,q*0.97,q*0.92])(0.6+0.8*r()),sash:shade(pick(SASH)),
     face,smile:0.05+0.3*r()*r(),beard:B.sex==='m'&&(body==='merchant'?r()<0.8:r()<0.55)&&!slave,
     extra:body==='weaver'?r()<0.62:body==='matron'?r()<0.75:true,      // the apron, the shawl; the jerkin and the coat are always worn, because the belt is cut to lie over them
     scale:(B.sex==='m'?0.955:1.0)*(1+0.045*g())},r,role);
+  // washed-out clothes
+  if(dull)for(const k of ['cloth','second','over','sash'])look[k]=look[k].map(v=>v*dull);
+  return look;
 }
 
 // ---- how a look colors the models ----

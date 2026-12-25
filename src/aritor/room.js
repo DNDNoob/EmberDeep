@@ -23,6 +23,9 @@ import {createPosters} from './people/posters.js';
 import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
 import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
 import {createClock} from './clock.js';
+import {createNature} from './nature.js';   // the journal's Nature chapter
+import {NATURE_KEY} from '../journal/nature-data.js';
+import {FACES_KEY} from '../journal/faces-data.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {createThreshold} from './self/threshold.js';
@@ -52,7 +55,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
   let seats=null,aimedSeat=null;   // sitting
-  let events=null,society=null,trade=null,curios=null,curioStage=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
+  let events=null,society=null,trade=null,curios=null,curioStage=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
   let air=null,ride=null,sharedDragon=null,sight3=null;   // the metal dragon (dragon-ride.js) and the camera behind it
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
@@ -111,7 +114,9 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   };
   function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
   // the townsfolk and the market, once there is somebody for them to know
-  function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})}
+  function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
+    nature=createNature({P,trees:C.trees,green:C.trees.green,life:C.life,places:C.places,load:()=>o.load?.(NATURE_KEY,null),
+      save:v=>{if(!A.watching)o.save?.(NATURE_KEY,v)},say:t=>o.say?.(t,3),snd})}
   // through the door of the threshold: the beach, exactly as a crawler already made arrives
   function arrive(){
     freeBodies=gate.dispose({keepBodies:true});gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
@@ -137,6 +142,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the player's own name: the market's crawler is somebody else
     const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
     return createSociety({P,life:C.life,book:cityBook(P),saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
+      faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
       // a crawler who has said who they are is drawn on a poster with the face they gave
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
@@ -270,7 +276,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
     ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
-      if(!A.watching&&!leaving){sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
+      if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
     const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */o.hud(A.watching||label?'<small>'+label+'</small>':'');
   };

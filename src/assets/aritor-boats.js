@@ -167,10 +167,12 @@ export function ordus({seed=1,lod=0}={}){
     k.mat(LEAVES,{color:[0.09,0.22,0.035],seed:r(),y:0.025});
     k.tube([[x,0,z],[x+(r()-0.5)*0.15,H*0.55,z],[x+(r()-0.5)*0.25,H,z]],t=>0.09*(1-t*0.55),{seg:lod?3:4,caps:false});
     const flower=(fx,fy,fz,q)=>{k.mat(PAINT,{color:[0.85,0.84,0.76],seed:r()});const m=lod?4:5,a0=r()*TAU;
-      for(let j=0;j<m;j++){const a=a0+TAU*j/m,b=a+TAU/m*0.9,c=[fx,fy,fz],p=[fx+Math.cos(a)*q,fy+q*0.45,fz+Math.sin(a)*q],s=[fx+Math.cos(b)*q,fy+q*0.45,fz+Math.sin(b)*q];k.tri(c,s,p);if(!lod)k.tri(c,p,s)}};
-    flower(x,H,z,0.3);
+      for(let j=0;j<m;j++){const a=a0+TAU*j/m,b=a+TAU/m*0.9,c=[fx,fy,fz],p=[fx+Math.cos(a)*q,fy+q*0.45,fz+Math.sin(a)*q],s=[fx+Math.cos(b)*q,fy+q*0.45,fz+Math.sin(b)*q];k.tri(c,s,p);
+        // white petals let the light through: from below they are lit as from above
+        if(!lod){const x=s[2]-c[2],z=c[0]-s[0],y=q*0.9,i=[c,p,s].map(v=>k.vert(v[0],v[1],v[2],x*0.2,y,z*0.2));k.face(...i)}}};
+    flower(x,H,z,0.37);
     for(let j=0;j<(lod?1:2);j++){const a=r()*TAU,y=H*(0.45+j*0.22),ex=x+Math.cos(a)*0.42,ez=z+Math.sin(a)*0.42;
-      k.mat(LEAVES,{color:[0.09,0.21,0.035],y:0.03});if(!lod)k.tube([[x,y,z],[ex,y+0.28,ez]],0.03,{seg:3,caps:false});flower(ex,y+0.3,ez,0.22);
+      k.mat(LEAVES,{color:[0.09,0.21,0.035],y:0.03});if(!lod)k.tube([[x,y,z],[ex,y+0.28,ez]],0.03,{seg:3,caps:false});flower(ex,y+0.3,ez,0.27);
       // broad leaves
       const lx=x-Math.cos(a)*0.75,lz=z-Math.sin(a)*0.75;k.mat(LEAVES,{color:[0.07,0.17,0.03],y:0.05});k.tri([x,y,z],[lx+0.2,y+0.1,lz-0.2],[lx-0.2,y+0.1,lz+0.2]);k.tri([x,y,z],[lx-0.2,y+0.1,lz+0.2],[lx+0.2,y+0.1,lz-0.2])}
     for(let j=0;j<(lod?2:3);j++){const a=r()*TAU;k.mat(PAINT,{color:FRUIT[(i+j)%3],seed:r()});k.sphere(x+Math.cos(a)*0.16,H*(0.3+j*0.17),z+Math.sin(a)*0.16,0.12,0.13,0.12,{seg:lod?4:6,rings:lod?3:4})}}

@@ -42,7 +42,7 @@ function person(p){
 
 export default {
   id:'people',name:'People',order:30,
-  visible:()=>true,
+  visible:({scope,visited})=>scope.market||visited,
   blocks({people,web}){
     if(!people.length)return [head('People'),empty('People you meet will have a page here: what you learn about them and who they know.')];
     const out=[head('People')];
