@@ -8,6 +8,8 @@
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
   {date:'2026-12-25',title:'Where it all comes from',body:'The markets of the great city on the lake now depend on places near and far, and trouble out there can be felt on the stalls. Look for the new board in the market squares, and listen to what people are saying.'},
+  {date:'2026-12-24',title:'A map for the city on the lake',body:'If you have been to the great city on the lake, your journal now has a map of it. While you are there, press M to open it.'},
+  {date:'2026-12-24',title:'Your journal, illustrated',body:'The journal is now an explorer\'s field book, painted in ink and watercolor, with a painting for every chapter. As you meet people and spot creatures, you may find them sketched in its pages.'},
   {date:'2026-12-24',title:'Have a real chat',body:'The people you meet in the maze, the desert market and the city on the lake now chat back properly and remember what you tell them, and with your microphone on they hear you when you stand close. It is at its best with “Run AI on this computer” on in Settings.'},
   {date:'2026-12-24',title:'Market day',body:'Prices in the markets of the great city on the lake now move with the seasons and the news of the day. Look for the chalk slates, and buy with care.'},
   {date:'2026-12-24',title:'More names to learn',body:'The great city on the lake has more people worth stopping for, from the quayside to the quiet corners where folk in bright robes linger. Say hello, and see what they are talking about.'},
