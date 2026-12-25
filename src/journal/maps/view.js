@@ -3,7 +3,7 @@
 // view first, then a ring around them, and each is kept, so a small pan shows finished ink. Until a tile is in, the stretched painting under it
 // is washed out to a faint underdrawing. Panning and zooming only move pictures. Nothing runs while the map is shut.
 import {actionPressed,padMatch} from '../../input.js';
-import {toScreen,toWorld,clampView,zoomAt,fitScale,placeLabels} from './geom.js';
+import {toScreen,toWorld,clampView,zoomAt,fitScale,placeLabels,onWater} from './geom.js';
 import {HAND} from '../fonts.js';
 
 const INK='44,28,17',SERIF="'Iowan Old Style','Palatino Linotype',Palatino,'URW Palladio L',Georgia,serif";
@@ -48,7 +48,7 @@ function run(job,gen,done){
     const start=performance.now();
     for(;;){
       const t=performance.now(),s=gen.next(),d=performance.now()-t;
-      mapStats.slices++;mapStats.total+=d;if(d>30)(window.__slow??=[]).push([gen.__n,mapStats.slices,Math.round(d),s.done]);mapStats.worst=Math.max(mapStats.worst,d);
+      mapStats.slices++;mapStats.total+=d;mapStats.worst=Math.max(mapStats.worst,d);
       if(s.done)return done(s.value);
       if(performance.now()-start>10)break;
     }
@@ -57,9 +57,10 @@ function run(job,gen,done){
   later(step);
 }
 function sheetFor(map,aspect){
-  if(kept&&kept.id===map.id&&Math.abs(kept.aspect-aspect)<.3)return kept;
-  const bounds=map.bounds(aspect),long=coarse()?2048:4096,bw=bounds.x1-bounds.x0,bh=bounds.z1-bounds.z0,s=long/Math.max(bw,bh);
-  const canvas=make(bw*s,bh*s),mip=make(bw*s/2,bh*s/2),sheet={id:map.id,aspect,bounds,s,canvas,mip,bare:map.bare(bounds),model:null,plan:null,done:false,soaked:false,users:new Set()};
+  if(kept&&kept.id===map.id&&Math.abs(kept.aspect-aspect)<.3&&(kept.aspect<.8)===(aspect<.8))return kept;
+  // a tall sheet is mostly lake above and below, so it is made longer to keep the city as finely painted
+  const bounds=map.bounds(aspect),long=coarse()?aspect<.8?3072:2048:4096,bw=bounds.x1-bounds.x0,bh=bounds.z1-bounds.z0,s=long/Math.max(bw,bh);
+  const canvas=make(bw*s,bh*s),mip=make(bw*s/2,bh*s/2),sheet={id:map.id,aspect,bounds,home:map.home?.(aspect)||bounds,s,canvas,mip,bare:map.bare(bounds),model:null,plan:null,done:false,soaked:false,users:new Set()};
   mapStats.bytes=(canvas.width*canvas.height+mip.width*mip.height)*4;
   return kept=sheet;
 }
@@ -84,12 +85,12 @@ function paint(sheet,map,place){
   const tell=()=>{for(const f of sheet.users)f()};
   const job={live:()=>sheet===kept&&sheet.users.size>0,set parked(f){sheet.parked=f}};
   const plan=map.plan(place);
-  window.__mk=n=>performance.now();run(job,Object.assign(tiles(map,sheet.bare,sheet,place,tell),{__n:'bare'}),()=>{
+  run(job,tiles(map,sheet.bare,sheet,place,tell),()=>{
     Promise.all([plan,map.fonts?.()]).then(([P])=>{
       sheet.plan=P;tell();
-      run(job,Object.assign(map.prepare(P,sheet.bounds,{s:sheet.s}),{__n:'prep'}),model=>{
+      run(job,map.prepare(P,sheet.bounds,{s:sheet.s,home:sheet.home}),model=>{
         sheet.model=model;tell();
-        run(job,Object.assign(tiles(map,model,sheet,place,tell),{__n:'city'}),()=>{sheet.done=true;tell()});
+        run(job,tiles(map,model,sheet,place,tell),()=>{sheet.done=true;tell()});
       });
     }).catch(e=>{console.warn('journal map:',e);sheet.failed=true;sheet.started=false;tell()});
   });
@@ -112,7 +113,7 @@ export function mountMap(host,api,map){
   const findBtn=button('Find me','Find me',()=>find());
 
   const view={cx:0,cz:0,s:1,w:1,h:1};
-  let sheet=null,dpr=1,min=1,max=1,here=null,dead=false,raf=0,settleTimer=0,labels=null,fitted=true;
+  let sheet=null,dpr=1,min=1,max=1,rest=1,here=null,dead=false,raf=0,settleTimer=0,labels=null,fitted=true;
   const live=()=>!dead;
   const redraw=()=>{if(!raf&&live())raf=requestAnimationFrame(()=>{raf=0;draw()})};
   const changed=()=>{if(!live())return;redraw();if(!labels||labels.stage!==stage())settle(90)};
@@ -123,15 +124,15 @@ export function mountMap(host,api,map){
     const first=view.w===1,mid=[view.cx,view.cz];
     dpr=Math.min(coarse()?1.5:2,devicePixelRatio||1);view.w=w;view.h=h;
     canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
-    const aspect=Math.max(.65,Math.min(2.1,w/h));
+    const aspect=Math.max(.4,Math.min(2.1,w/h));
     const next=sheetFor(map,aspect);
     if(next!==sheet){sheet?.users.delete(changed);sheet=next;sheet.users.add(changed);labels=null;dropDetail()}
-    const b=sheet.bounds;min=fitScale(b,w,h);max=w/CLOSEST;
-    if(first||fitted){view.s=min;view.cx=(b.x0+b.x1)/2;view.cz=(b.z0+b.z1)/2}else{view.s=Math.max(min,Math.min(max,view.s));view.cx=mid[0];view.cz=mid[1]}
+    const b=sheet.bounds;min=fitScale(b,w,h);max=w/CLOSEST;rest=Math.max(min,fitScale(sheet.home,w,h));
+    if(first||fitted)toHome();else{view.s=Math.max(min,Math.min(max,view.s));view.cx=mid[0];view.cz=mid[1]}
     clampView(view,b);paint(sheet,map,here);moved();
   }
   // the view has been moved: show it at once, set the names and the streets again when it rests
-  function moved(){fitted=view.s<=min*1.001;stopDetail();redraw();settle(60)}
+  function moved(){fitted=view.s<=rest*1.001;stopDetail();redraw();settle(60)}
   // the view has rested: the streets first, then (a moment later, so they are not held up) the names
   function settle(ms){clearTimeout(settleTimer);settleTimer=setTimeout(()=>{if(!live())return;paintDetail();layLabels();redraw()},ms)}
 
@@ -141,7 +142,8 @@ export function mountMap(host,api,map){
     zoomAt(view,f,px,py,min,max);clampView(view,sheet.bounds);moved();
   }
   function pan(dx,dy){view.cx+=dx/view.s;view.cz+=dy/view.s;clampView(view,sheet.bounds);moved()}
-  function whole(){view.s=min;view.cx=(sheet.bounds.x0+sheet.bounds.x1)/2;view.cz=(sheet.bounds.z0+sheet.bounds.z1)/2;clampView(view,sheet.bounds);moved()}
+  function toHome(){const h=sheet.home;view.s=rest;view.cx=(h.x0+h.x1)/2;view.cz=(h.z0+h.z1)/2}
+  function whole(){toHome();clampView(view,sheet.bounds);moved()}
   function find(){
     if(!here)return;
     view.s=Math.max(min,Math.min(max,view.w/STREET_WIDTH));view.cx=here.x;view.cz=here.z;clampView(view,sheet.bounds);moved();
@@ -167,8 +169,7 @@ export function mountMap(host,api,map){
 
   /* ---- drawing ---- */
   function draw(){
-    if(!sheet)return;const __d=performance.now();queueMicrotask(()=>{const d=performance.now()-__d;if(d>20)(window.__slow??=[]).push(['draw',Math.round(d)])});
-    const k=view.s*dpr,W=canvas.width,H=canvas.height,b=sheet.bounds,X=x=>(x-view.cx)*k+W/2,Z=z=>(z-view.cz)*k+H/2;
+    if(!sheet)return;const k=view.s*dpr,W=canvas.width,H=canvas.height,b=sheet.bounds,X=x=>(x-view.cx)*k+W/2,Z=z=>(z-view.cz)*k+H/2;
     g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,W,H);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
     // the shore is inked at once, before any paint has dried
     if(!sheet.done){g.beginPath();sheet.bare.coast.forEach(([x,z],i)=>i?g.lineTo(X(x),Z(z)):g.moveTo(X(x),Z(z)));g.closePath();g.strokeStyle='rgba('+INK+',.85)';g.lineWidth=1.4*dpr;g.stroke()}
@@ -270,7 +271,7 @@ export function mountMap(host,api,map){
   /* ---- the names ---- */
   function layLabels(){
     if(!sheet.plan||!sheet.model){labels=null;return}
-    const __a=performance.now();sheet.names??=map.labels(sheet.plan,sheet.model);(window.__slow??=[]).push(['names',Math.round(performance.now()-__a)]);
+    sheet.names??=map.labels(sheet.plan,sheet.model);
     const c=labels?.canvas||make(1,1);c.width=canvas.width;c.height=canvas.height;
     const t=c.getContext('2d');t.scale(dpr,dpr);t.textAlign='center';t.textBaseline='middle';t.lineJoin='round';
     const across=view.w/view.s,list=[],compact=view.w<620;
@@ -308,9 +309,19 @@ export function mountMap(host,api,map){
         const [x,y0]=toScreen(view,n.x,n.z),y=y0+(across>=DETAIL_WIDTH?(n.under||0)*view.s:0);
         if(x<-80||x>view.w+80||y<-40||y>view.h+40)continue;
         const big=n.rank<=1,size=n.kind==='lake'?(compact?17:30):big?(compact?14:19):n.kind==='great'||n.kind==='door'||n.kind==='other'?(compact?13:17):n.kind==='market'?(compact?12:15):(compact?12:14);
-        const f=n.kind==='lake'?font(size,SERIF,400,'italic '):n.kind==='shop'||n.kind==='trade'||n.kind==='tavern'?font(size,SERIF,n.kind==='tavern'?700:400,n.kind==='tavern'?'':'italic '):font(size+1,HAND);
+        if(n.kind==='lake'){
+          for(const k of [1,.75,.6]){
+            const px=Math.max(13,size*k),f=font(px,SERIF,400,'italic ');t.font=f;const w=t.measureText(n.text).width,h=px*1.1;
+            for(const [dx,dy] of [[0,0],[-w/2,0],[w/2,0],[0,-h*2],[0,h*2],[-w/2,-h*2],[w/2,-h*2],[-w/2,h*2],[w/2,h*2],[0,-h*4],[0,h*4],[w/2,-h*4],[w/2,h*4]]){
+              const bx=box(x+dx,y+dy,w,h),[x0,z0]=toWorld(view,bx[0]-4,bx[1]-4),[x1,z1]=toWorld(view,bx[2]+4,bx[3]+4);
+              if(onWater(sheet.model.coast,[x0,z0,x1,z1]))list.push({text:n.text,x:x+dx,y:y+dy,font:f,size:px,boxes:[bx],style:n.kind,rank:n.rank,group:n.text});
+            }
+          }
+          continue;
+        }
+        const f=n.kind==='shop'||n.kind==='trade'||n.kind==='tavern'?font(size,SERIF,n.kind==='tavern'?700:400,n.kind==='tavern'?'':'italic '):font(size+1,HAND);
         t.font=f;const w=t.measureText(n.text).width,h=size*1.1,gap=big?9:7;
-        for(const [dx,dy] of n.kind==='lake'?[[0,0],[-w/2,0],[-w/2,-h*2],[-w/2,h*2],[0,-h*3]]:[[0,h/2+gap],[0,-h/2-gap],[w/2+gap+3,0],[-w/2-gap-3,0],[0,h/2+gap+11],[w/2+gap+11,0],[-w/2-gap-11,0]])
+        for(const [dx,dy] of [[0,h/2+gap],[0,-h/2-gap],[w/2+gap+3,0],[-w/2-gap-3,0],[0,h/2+gap+11],[w/2+gap+11,0],[-w/2-gap-11,0]])
           list.push({text:n.text,x:x+dx,y:y+dy,font:f,size,boxes:[box(x+dx,y+dy,w,h)],style:n.kind,rank:n.rank,group:n.kind==='trade'?'trade '+n.text:n.text+Math.round(n.x)+','+Math.round(n.z)});
       }
     }
@@ -339,7 +350,7 @@ export function mountMap(host,api,map){
       }
     }
     labels={canvas:c,cx:view.cx,cz:view.cz,k:view.s*dpr,stage:stage(),set:set.map(l=>({text:l.text||l.glyphs.map(q=>q.ch).join(''),boxes:l.boxes,style:l.style}))};
-    mapStats.labels=labels.set;(window.__slow??=[]).push(['labels',Math.round(performance.now()-__a)]);
+    mapStats.labels=labels.set;
   }
 
   /* ---- hands ---- */
@@ -387,6 +398,6 @@ export function mountMap(host,api,map){
       labels=null;host.textContent='';
     },
     // for tests
-    get state(){return {cx:view.cx,cz:view.cz,s:view.s,w:view.w,h:view.h,min,max,done:!!sheet?.done,detail:close()&&ready(level),busy:close()&&!ready(level),labels:labels?.set||[],bounds:sheet?.bounds,stats:mapStats}},
+    get state(){return {cx:view.cx,cz:view.cz,s:view.s,w:view.w,h:view.h,min,max,rest,done:!!sheet?.done,detail:close()&&ready(level),busy:close()&&!ready(level),labels:labels?.set||[],bounds:sheet?.bounds,stats:mapStats}},
   };
 }

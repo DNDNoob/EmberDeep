@@ -19,13 +19,17 @@ export const districtName=kind=>sign('d.'+kind);
 export const inDistrict=kind=>{const n=districtName(kind);return n?(kind==='old'||kind==='south'?'in '+n:'in the '+n):''};
 
 // the city's own box, from the traced map, with a margin of lake
-export function cityBox(){
+export function cityBox(west=650,east=260){
   const xs=[],zs=[];
   for(const [x,z] of M.COAST)if(x>M.GATE.x){xs.push(x);zs.push(z)}
   for(const [x,z] of M.WALL){xs.push(x);zs.push(z)}
-  return {x0:Math.min(...xs)-650,z0:Math.min(...zs)-260,x1:Math.max(...xs)+260,z1:Math.max(...zs)+340};
+  return {x0:Math.min(...xs)-west,z0:Math.min(...zs)-260,x1:Math.max(...xs)+east,z1:Math.max(...zs)+340};
 }
 export const bounds=aspect=>fitAspect(cityBox(),aspect);
+// what the whole-city view opens on. On a tall page the city itself fills the width, with lake above and below; the country west of the
+// wall stays on the sheet, a drag away
+export const TALL=.8;
+export const home=aspect=>aspect<TALL?fitAspect(cityBox(120,140),aspect):bounds(aspect);
 // the waterline as a polygon whose western end runs on, ragged, off the sheet, so the land does not stop short in straight lines
 export function coast(b){
   const west=Math.min(...M.COAST.map(p=>p[0]))+300,keep=M.COAST.filter(p=>p[0]>=west);

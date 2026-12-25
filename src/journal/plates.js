@@ -1,6 +1,6 @@
 // The chapter paintings, one per tab, painted back to front on a sheet from ink.js in 1000×560 units. Each is a generator that yields
 // between passes so it can be painted a slice at a time. They show invented things only: no room, secret or creature of the game.
-import {sheet,ellipse,rect,spline,mix,lerp,ragged} from './ink.js';
+import {sheet,ellipse,rect,spline,mix,lerp,ragged,INK} from './ink.js';
 
 export const PLATE_W=1000,PLATE_H=560;
 const circle=(x,y,r,n=30)=>ellipse(x,y,r,r,{n}).slice(0,-1);
@@ -632,14 +632,185 @@ function* desk(A){
   A.fade({cy:276,rx:505,ry:312,soft:0.18});
 }
 
-export const PLATES={you:kit,quests:quest,people:street,reputation:gate,discoveries:door,notes:desk};
+/* ---------- Trade: a merchant's table by a window on the harbor: brass scales, coins, a rolled cloth and a chalk slate ---------- */
+function* counter(A){
+  const CHALK='240,234,214',BRASS='104,66,20';
+  const metal=(p,o={})=>{A.reserve(p);A.wash(p,'gold',{a:0.66,loose:0.006,bloom:0,edge:1,...o});A.wash(p,'sienna',{a:0.34,loose:0.01,bloom:0})};
+  // the room: dim plaster either side of the window
+  A.wash([[55,90],[260,45],[640,35],[945,100],[972,350],[35,360]],'umber',{a:0.34,loose:0.18,bloom:3,layers:4});
+  A.wash([[45,120],[250,80],[300,340],[40,345]],'indigo',{a:0.3,loose:0.22,bloom:2});
+  A.wash([[800,80],[950,130],[968,345],[790,345]],'sienna',{a:0.3,loose:0.2,bloom:2});
+  A.hatch([[50,90],[260,60],[280,330],[40,340]],{angle:-1.05,gap:11,len:58,w:1.1,a:0.3,dens:x=>1-(x-60)/260});
+  A.hatch([[800,70],[960,130],[966,335],[810,340]],{angle:-1.05,gap:12,len:58,w:1.1,a:0.28,dens:x=>(x-800)/150});
+  // the courses of the wall, showing where the plaster has worn thin
+  for(const [x,y,w] of [[96,128,62],[140,154,78],[84,182,54],[176,210,60],[110,238,70],[826,132,58],[862,158,72],[818,214,64],[884,240,56],[838,296,70]]){
+    A.line([[x,y],[x+w*0.5,y-1],[x+w,y+1]],{w:1.2,a:0.5,breaks:0.2});A.line([[x+w*0.42,y],[x+w*0.42+1,y+25]],{w:1,a:0.42});
+  }
+  yield;
+  // the window: an arch of dressed stone, and through it the evening harbor
+  const wx=535,wr=235,spring=205,sill=338;
+  const arch=(r,n=26)=>[[wx-r,sill],...ellipse(wx,spring,r,r*0.74,{from:Math.PI,to:Math.PI*2,n}),[wx+r,sill]];
+  const out=arch(wr+34),open=arch(wr);
+  A.reserve(out);A.wash(out,'ochre',{a:0.36,loose:0.012,bloom:2,edge:1});A.wash(out,'umber',{a:0.2,loose:0.02,grad:[wx-270,0,wx+270,0,0.2,1.5],bloom:0});
+  A.reserve(open);
+  A.clip(open,()=>{
+    A.wash(rect(wx-wr,20,wr*2,230),'indigo',{a:0.34,loose:0.02,grad:[0,30,0,235,1.5,0],bloom:2});
+    A.cloud(wx+60,214,250,96,'gold',0.62);A.cloud(wx+86,222,120,50,'sienna',0.3);
+    A.lift(wx+86,210,22,20,0.95);A.cloud(wx+86,210,34,32,'gold',0.75);
+    for(const [x,y,w] of [[wx-110,96,80],[wx+60,122,110],[wx-20,152,60]]){A.cloud(x,y,w,13,'violet',0.3);A.line([[x-w*0.6,y+6],[x,y+3],[x+w*0.6,y+7]],{w:1,a:0.3})}
+  });
+  yield;
+  A.clip(open,()=>{
+    // the far shore with its towers
+    const far=[[wx-wr,232],[wx-216,216],[wx-200,214],[wx-198,180],[wx-192,170],[wx-186,180],[wx-184,212],[wx-160,210],[wx-160,200],...ellipse(wx-138,200,22,22,{from:Math.PI,to:Math.PI*2,n:10}),[wx-116,212],[wx-98,210],[wx-98,188],[wx-90,188],[wx-90,212],[wx-70,214],[wx-68,204],[wx-44,204],[wx-42,220],[wx-10,224],[wx+20,232]];
+    A.wash([...far,[wx+20,238],[wx-wr,240]],'violet',{a:0.5,loose:0.008,bloom:0});A.line(far,{w:1.2,a:0.65,smooth:false});
+    for(const [x,y] of [[wx-192,188],[wx-138,204],[wx-56,210]])A.line([[x,y],[x,y+6]],{w:2.2,a:0.5});
+    // the water
+    const sea=rect(wx-wr,236,wr*2,sill-236);
+    A.wash(sea,'teal',{a:0.46,loose:0.006,grad:[0,236,0,sill,0.75,1.4],bloom:1});
+    A.lift(wx+86,270,26,46,0.62);A.cloud(wx+86,262,30,40,'gold',0.42);
+    for(let i=0;i<70;i++){const x=A.rnd(wx-wr,wx+wr),y=A.rnd(240,sill-3),l=A.rnd(9,26)*(0.5+(y-236)/120);A.line([[x-l/2,y],[x,y-A.rnd(0,1.6)],[x+l/2,y]],{w:1.1,a:0.5,taper:0.5})}
+    for(let i=0;i<9;i++){const y=242+i*9;A.line([[wx+86-A.rnd(6,26),y],[wx+86+A.rnd(6,26),y]],{w:2,color:'255,238,186',a:0.9,taper:0.5})}
+  });
+  yield;
+  // boats at their moorings
+  const boat=(x,y,k,sail)=>{
+    const hull=spline([[x-44*k,y-9*k],[x-30*k,y+8*k],[x+24*k,y+9*k],[x+48*k,y-13*k],[x+20*k,y-6*k],[x-44*k,y-9*k]],3);
+    A.reserve(hull);A.wash(hull,'umber',{a:0.85,loose:0.008,bloom:0});A.line(hull,{w:1.6});
+    A.line([[x,y-7*k],[x+1,y-104*k]],{w:2.4*k+0.6});A.line([[x-30*k,y-82*k],[x+27*k,y-92*k]],{w:1.6});
+    if(sail){const p=spline([[x+2,y-98*k],[x+22*k,y-66*k],[x+34*k,y-24*k],[x+3,y-20*k],[x+2,y-98*k]],3);A.reserve(p);A.wash(p,'madder',{a:0.5,loose:0.01,bloom:0,edge:1.1});A.line(p,{w:1.4,a:0.85});A.line([[x+3,y-62*k],[x+23*k,y-58*k]],{w:0.8,a:0.5})}
+    else{const f=spline([[x-28*k,y-80*k],[x,y-80*k],[x+26*k,y-89*k],[x+22*k,y-82*k],[x,y-72*k],[x-24*k,y-74*k],[x-28*k,y-80*k]],3);A.reserve(f);A.wash(f,'ochre',{a:0.5,loose:0.01,bloom:0});A.line(f,{w:1.2})}
+    A.line([[x+1,y-102*k],[x+46*k,y-13*k]],{w:0.7,a:0.55,smooth:false});A.line([[x+1,y-102*k],[x-42*k,y-10*k]],{w:0.7,a:0.55,smooth:false});
+    for(let i=0;i<4;i++)A.line([[x-30*k+i*5,y+13*k+i*4],[x+28*k-i*7,y+13*k+i*4]],{w:1.2,a:0.45,taper:0.5});
+  };
+  boat(wx+168,282,0.95,false);boat(wx+22,252,0.6,true);boat(wx+128,248,0.4,false);
+  // the quay and its posts
+  const quay=[[wx-wr,292],[wx-120,288],[wx-108,sill],[wx-wr,sill]];
+  A.reserve(quay);A.wash(quay,'sienna',{a:0.45,loose:0.02});A.line([quay[0],quay[1],quay[2]],{w:2,smooth:false});A.hatch(quay,{angle:-1.2,gap:6,len:22,w:1,a:0.5});
+  for(const x of [wx-190,wx-148]){const p=rect(x,270,11,24);A.reserve(p);A.wash(p,'umber',{a:0.8,loose:0,bloom:0});A.edges(p,{w:1.5,over:2})}
+  A.line([[wx-184,276],[wx-163,290],[wx-143,276]],{w:1.2});
+  for(const [x,y,k] of [[wx-70,112,1],[wx-34,132,0.7],[wx+132,92,0.8]])A.line([[x-15*k,y],[x-7*k,y-6*k],[x,y+1],[x+7*k,y-7*k],[x+16*k,y-2*k]],{w:1.5,a:0.8,taper:0.45});
+  yield;
+  // the stonework
+  A.line(open,{w:2.8,smooth:false});A.line(out,{w:2,smooth:false,a:0.8});
+  for(let i=1;i<12;i++){const t=Math.PI+i*Math.PI/12;A.line([[wx+Math.cos(t)*wr,spring+Math.sin(t)*wr*0.74],[wx+Math.cos(t)*(wr+34),spring+Math.sin(t)*(wr+34)*0.74]],{w:1.4,a:0.75,smooth:false})}
+  for(const s of [-1,1])for(const y of [236,286])A.line([[wx+s*wr,y],[wx+s*(wr+34),y-1]],{w:1.4,a:0.7,smooth:false});
+  A.hatch([[wx+wr,spring],[wx+wr+34,spring],[wx+wr+34,sill],[wx+wr,sill]],{angle:-0.9,gap:5,len:20,w:1,a:0.55});
+  yield;
+  // the table, under the sill
+  const top=[[18,338],[980,330],[1000,468],[0,478]],front=[[0,478],[1000,468],[996,516],[4,526]];
+  A.reserve(top,0.96);A.reserve(front);
+  A.wash(top,'sienna',{a:0.4,loose:0.025,grad:[600,0,0,0,0.55,1.4]});
+  A.wash(front,'umber',{a:0.72,loose:0.02,edge:0.9});
+  A.lift(520,372,230,34,0.5);A.cloud(520,374,240,42,'gold',0.24);
+  for(const [a,b] of [[[18,339],[980,331]],[[0,478],[1000,468]]])A.line([a,mix(a,b,0.5),b],{w:3.2,over:10,jitter:1.2});
+  A.line([[8,525],[500,520],[994,514]],{w:2,breaks:0.25,a:0.7});
+  for(const y of [362,402,442])A.line([[24,y+5],[330,y],[700,y-4],[988,y-3]],{w:1.1,a:0.45,breaks:0.3,jitter:2});
+  A.hatch(front,{angle:-1.25,gap:7,len:44,w:1.3,a:0.6});
+  A.hatch(top,{angle:-0.03,gap:10,len:70,w:0.9,a:0.4,dens:x=>Math.abs(x-520)/520});
+  const shadow=(pts,a=0.5)=>{A.wash(pts,'umber',{a,loose:0.07,edge:0.3,gran:0.3});A.hatch(pts,{angle:0.04,gap:5.5,len:30,w:1.1,a:0.45})};
+  shadow([[330,418],[200,426],[150,448],[300,450],[380,434]],0.5);
+  shadow([[180,428],[60,436],[40,456],[190,450]],0.4);
+  shadow([[690,430],[900,372],[970,404],[760,478],[640,470]],0.45);
+  yield;
+  // the chalk slate, leaning, with a tally on it
+  const S=(u,v)=>[104+u*162+(1-v)*32,276+v*172+u*(1-v)*4-u*v*14];
+  const frame=[S(0,0),S(1,0),S(1,1),S(0,1)],face=[S(0.09,0.08),S(0.91,0.08),S(0.91,0.91),S(0.09,0.91)];
+  A.reserve(frame);A.wash(frame,'ochre',{a:0.66,loose:0.006,bloom:0});A.wash(frame,'sienna',{a:0.35,loose:0.02,bloom:0});
+  A.reserve(face);A.wash(face,'indigo',{a:0.8,loose:0.004,layers:4,bloom:1});A.wash(face,'umber',{a:0.62,loose:0.01,bloom:0});
+  A.edges(frame,{w:2.6,over:4});A.edges(face,{w:1.6,over:2});
+  const chalk=(pts,o={})=>A.line(pts,{w:2.3,color:CHALK,a:0.92,taper:0.25,jitter:0.8,echo:false,...o});
+  chalk([S(0.2,0.2),S(0.34,0.17),S(0.44,0.21),S(0.58,0.18),S(0.78,0.2)],{w:2});
+  for(const [v,n] of [[0.34,4],[0.52,3],[0.7,5]]){
+    const o=S(0.22,v+0.04);chalk(ellipse(o[0],o[1],8,8,{n:14}),{w:1.8});
+    for(let i=0;i<Math.min(n,4);i++)chalk([S(0.38+i*0.075,v-0.02),S(0.37+i*0.075,v+0.1)],{smooth:false});
+    if(n>4)chalk([S(0.34,v+0.08),S(0.66,v)],{smooth:false});
+  }
+  chalk([S(0.7,0.8),S(0.84,0.79)]);chalk([S(0.7,0.85),S(0.84,0.84)],{w:1.6});
+  const stick=ribbon([[272,454],[310,445]],11);A.reserve(stick);A.wash(stick,'ochre',{a:0.14,loose:0,bloom:0});A.line([...stick,stick[0]],{w:1.5,smooth:false});
+  A.splat(292,460,22,10,'250,246,230',0.8,2);
+  yield;
+  // the brass scales
+  const cx=392,hub=138,L=[cx-132,hub+20],R=[cx+132,hub-20];
+  const base=ellipse(cx,420,78,18).slice(0,-1),plinth=spline([[cx-62,416],[cx-42,396],[cx-16,388],[cx+16,388],[cx+42,396],[cx+62,416],[cx-62,416]],3);
+  metal(base);A.line(ellipse(cx,420,78,18),{w:2.6});A.line(ellipse(cx,424,78,18,{from:0.1,to:3.04}),{w:2});
+  metal(plinth);A.line(plinth,{w:2.3});A.hatch(plinth,{angle:1.2,gap:4.5,len:18,w:1.1,dens:x=>(x-cx+10)/46});
+  const post=[[cx-9,390],[cx-5,hub+4],[cx+5,hub+4],[cx+9,390]];
+  metal(post);A.edges(post,{w:2.2,over:2,open:true});A.lift(cx-3,262,2.6,100,0.9);A.hatch(post,{angle:0.4,gap:4,len:9,w:0.9,dens:x=>(x-cx+1)/7});
+  for(const [y,rx] of [[372,15],[300,11],[196,10]]){const k=ellipse(cx,y,rx,6).slice(0,-1);metal(k);A.line(ellipse(cx,y,rx,6),{w:1.8})}
+  const finial=spline([[cx,hub-52],[cx+9,hub-30],[cx+5,hub-12],[cx-5,hub-12],[cx-9,hub-30],[cx,hub-52]],3);metal(finial);A.line(finial,{w:2});
+  A.line([[cx,hub],[cx+9,hub+44]],{w:2.4});
+  const beam=ribbon(spline([L,[cx-64,hub-1],[cx,hub-5],[cx+64,hub-21],R],4),t=>6+Math.sin(t*Math.PI)*9);
+  metal(beam);A.line([...beam,beam[0]],{w:2,smooth:false});
+  const boss=circle(cx,hub-3,13);metal(boss);A.line(ellipse(cx,hub-3,13,13),{w:2.4});A.fill(circle(cx,hub-3,4,10),INK,0.85);A.lift(cx-5,hub-8,3,3,0.95);
+  const pan=([x,y],drop,load)=>{
+    A.line(ellipse(x,y+5,5,6),{w:2});
+    const py=y+drop;
+    for(const dx of [-54,0,54]){const to=[x+dx,py+(dx?0:-13)];A.line([[x,y+10],to],{w:1.3,a:0.85,smooth:false});for(let t=0.12;t<0.96;t+=0.09){const q=mix([x,y+10],to,t);A.line(ellipse(q[0],q[1],2,3,{n:10}),{w:0.8,a:0.7})}}
+    load(x,py);
+    const bowl=spline([[x-58,py],[x-42,py+19],[x-16,py+28],[x+16,py+28],[x+42,py+19],[x+58,py]],4),dish=[...bowl,...ellipse(x,py,58,9,{from:0,to:Math.PI,n:20})];
+    metal(dish);A.line(bowl,{w:2.6});A.line(ellipse(x,py,58,9,{from:-0.05,to:Math.PI+0.05}),{w:2.2});A.hatch(dish,{angle:-0.9,gap:4.5,len:18,w:1.1,dens:q=>(q-x+14)/58});
+    A.lift(x-33,py+15,11,3,0.9);
+  };
+  pan(L,132,(x,y)=>{
+    A.line(ellipse(x,y,58,9,{from:Math.PI,to:Math.PI*2}),{w:1.8});
+    const heap=spline([[x-44,y+3],[x-28,y-15],[x-6,y-27],[x+16,y-22],[x+34,y-9],[x+46,y+3],[x-44,y+3]],3);
+    A.reserve(heap);A.wash(heap,'madder',{a:0.6,loose:0.03,bloom:1});A.wash(heap,'sienna',{a:0.4,loose:0.03});A.line(heap,{w:1.7});
+    for(let i=0;i<60;i++){const px=x+A.rnd(-34,34),py=y+A.rnd(-20,0);if(py>y-24+Math.abs(px-x)*0.5)A.fill(circle(px,py,A.rnd(0.8,1.8),6),'92,34,20',0.8)}
+  });
+  pan(R,148,(x,y)=>{
+    A.line(ellipse(x,y,58,9,{from:Math.PI,to:Math.PI*2}),{w:1.8});
+    for(const [dx,w,h] of [[-24,30,30],[9,24,23],[33,17,16]]){
+      const body=[[x+dx-w/2,y+3],[x+dx-w*0.4,y-h],[x+dx+w*0.4,y-h],[x+dx+w/2,y+3]];
+      A.reserve(body);A.wash(body,'umber',{a:0.7,loose:0.004,bloom:0});A.wash(body,'indigo',{a:0.34,loose:0.01,bloom:0});A.edges(body,{w:1.8,over:1});
+      A.line(ellipse(x+dx,y-h-4,w*0.16,4),{w:2});A.lift(x+dx-w*0.22,y-h*0.55,2,h*0.3,0.85);
+    }
+  });
+  yield;
+  // the rolled cloth, one end loose over the table's edge
+  const a0=[668,430],a1=[868,366],ang=Math.atan2(a1[1]-a0[1],a1[0]-a0[0]),nx=-Math.sin(ang),ny=Math.cos(ang),rad=38;
+  const at=(t,o)=>[lerp(a0[0],a1[0],t)+nx*o,lerp(a0[1],a1[1],t)+ny*o];
+  const flap=spline([at(0.2,20),at(0.62,22),[818,454],[834,496],[828,532],[790,521],[752,538],[728,506],[724,462],at(0.2,20)],4);
+  A.wash(shift(flap,13,8),'umber',{a:0.45,loose:0.03,bloom:0});
+  A.reserve(flap);A.wash(flap,'madder',{a:0.56,loose:0.008,bloom:1,edge:1.1});A.line(flap,{w:2.2});
+  for(const [p,q,r] of [[[762,442],[784,478],[776,529]],[[794,436],[816,476],[810,525]]]){A.line([p,q,r],{w:1.6,a:0.7});A.wash([p,q,r,[r[0]-22,r[1]],[q[0]-24,q[1]]],'umber',{a:0.3,loose:0.02,bloom:0})}
+  for(const d of [0,12])A.line([[725,488+d],[754,507+d],[792,494+d],[832,501+d]],{w:d?2:3.4,color:'190,130,34',a:0.95});
+  for(let x=732;x<828;x+=8){const y=x<752?508+(x-728)*1.25:x<790?536-(x-752)*0.45:520+(x-790)*0.3;A.line([[x,y],[x+A.rnd(-2,2),y+A.rnd(7,13)]],{w:1.2,a:0.8})}
+  const roll=[at(0,-rad),at(1,-rad),...ellipse(...a1,18,rad,{rot:ang,from:-Math.PI/2,to:Math.PI/2,n:16}),at(0,rad)];
+  A.reserve(roll);A.wash(roll,'madder',{a:0.62,loose:0.005,bloom:1});A.wash([at(0,8),at(1,8),at(1,rad),at(0,rad)],'umber',{a:0.45,loose:0.015,bloom:0});
+  A.lift((at(0.5,-19))[0],(at(0.5,-19))[1],62,9,0.45);
+  for(const t of [0.3,0.38,0.76]){const s=[];for(let o=-rad;o<=rad;o+=8)s.push(at(t+Math.cos(o/rad*1.57)*0.05,o));A.line(s,{w:t===0.38?2.4:4.4,color:'196,136,36',a:0.95,taper:0.08})}
+  A.line([at(0,-rad),at(0.5,-rad-1),at(1,-rad)],{w:2.6});A.line([at(0,rad),at(0.5,rad+1),at(1,rad)],{w:2.8});
+  A.line(ellipse(...a1,18,rad,{rot:ang,from:-Math.PI/2,to:Math.PI/2}),{w:2.4});
+  A.hatch(roll,{angle:ang+1.45,gap:5.5,len:26,w:1.1,dens:(x,y)=>((x-a0[0])*nx+(y-a0[1])*ny)/rad*1.3});
+  const end=ellipse(...a0,20,rad,{rot:ang,n:30}).slice(0,-1);A.reserve(end);A.wash(end,'madder',{a:0.34,loose:0.006,bloom:0});A.wash(end,'ochre',{a:0.3,loose:0.01,bloom:0});A.line(ellipse(...a0,20,rad,{rot:ang}),{w:2.4});
+  const coil=[];for(let i=0;i<=80;i++){const t=i/80,q=t*Math.PI*6,k=1-t*0.88,u=Math.cos(q)*18*k,v=Math.sin(q)*34*k;coil.push([a0[0]+u*Math.cos(ang)-v*Math.sin(ang),a0[1]+u*Math.sin(ang)+v*Math.cos(ang)])}
+  A.line(coil,{w:1.7,a:0.85});
+  yield;
+  // a heap of coins, stacked and strewn
+  const coin=(x,y,r=19,tone='gold')=>{
+    const face=ellipse(x,y,r,r*0.46).slice(0,-1),side=[...ellipse(x,y,r,r*0.46,{from:0,to:Math.PI,n:14}),...ellipse(x,y+5,r,r*0.46,{from:Math.PI,to:0,n:14})];
+    A.reserve(side);A.wash(side,'umber',{a:0.8,loose:0,bloom:0});A.reserve(face);A.wash(face,tone,{a:0.78,loose:0.004,bloom:0,edge:1.1});A.wash(face,'sienna',{a:0.2,loose:0.01,bloom:0});
+    A.line(ellipse(x,y,r,r*0.46),{w:1.6,color:BRASS});A.line(ellipse(x,y+5,r,r*0.46,{from:0.05,to:3.09}),{w:1.5});
+    A.line(ellipse(x,y,r*0.6,r*0.27),{w:0.9,color:BRASS,a:0.8});A.lift(x-r*0.36,y-r*0.16,r*0.28,r*0.11,0.85);
+  };
+  A.wash(ellipse(590,448,116,28).slice(0,-1),'umber',{a:0.55,loose:0.05});
+  for(const [x,y,n] of [[534,430,8],[576,420,5]])for(let i=0;i<n;i++)coin(x+A.rnd(-2,2),y-i*7,19,i%4===3?'sienna':'gold');
+  for(const [x,y,t] of [[610,424],[640,436,'sienna'],[598,438],[624,448],[568,444],[660,452],[594,456],[636,462,'sienna'],[546,456],[578,466],[612,442],[606,470]])coin(x+A.rnd(-3,3),y+A.rnd(-2,2),A.rnd(16,20),t);
+  coin(690,470,17);coin(500,466,17,'sienna');coin(470,450,15);
+  A.splat(280,498,40,12,'68,42,24',0.45);A.splat(930,500,40,14,'104,68,42',0.4,4);
+  yield;
+  A.fade({cy:276,rx:515,ry:312,soft:0.2});
+}
+
+export const PLATES={you:kit,quests:quest,people:street,reputation:gate,trade:counter,discoveries:door,notes:desk};
 
 // the middle of each painting, for a page with nothing else on it: cut nearer square, it stands much taller in the same width
-export const CUTS={you:[150,930],quests:[90,940],people:[170,890],reputation:[50,960],discoveries:[140,860],notes:[80,920]};
+export const CUTS={you:[150,930],quests:[90,940],people:[170,890],reputation:[50,960],trade:[40,960],discoveries:[140,860],notes:[80,920]};
 
 // Paints one plate `px` pixels wide (or, `cut`, its middle alone, at the same scale). A generator; its value is the finished canvas.
 export function* paintPlate(id,px,cut=false){
-  const seed={you:11,quests:23,people:37,reputation:41,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
+  const seed={you:11,quests:23,people:37,reputation:41,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
   const [x0,x1]=cut&&CUTS[id]||[0,PLATE_W];
   if(x0>0)A.fade=()=>{};   // faded once it is cut
   yield;

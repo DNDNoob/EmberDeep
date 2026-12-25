@@ -4,6 +4,7 @@
 //    visited(read)  has the player been there, from the saves alone
 //    plan(place)    a promise of the place's plan; `place` is what the room's journalMap() said, when the player is there
 //    bounds(aspect) the sheet's box in world meters {x0,z0,x1,z1}
+//    home(aspect)   optional: the box inside it that the whole-place view opens on (all of it without one)
 //    bare(bounds)   what can be drawn before the plan is in
 //    prepare(plan,bounds,{s})  generator -> model, for a whole sheet of s pixels a meter
 //    paintTile(g,model,{x0,z0,w,h,s,ox,oz})  generator: paint the part of the place a tile covers

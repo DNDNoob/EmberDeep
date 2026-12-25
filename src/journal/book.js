@@ -16,7 +16,7 @@ import {idle} from './ink.js';
 import {paintPlate,PLATES,CUTS,PLATE_W,PLATE_H} from './plates.js';
 import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece,study} from './ornament.js';
 
-const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',trade:'#1f5752',discoveries:'#5a3366',notes:'#5d442f'};
+const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
 
 export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{},sketch=null}){
@@ -217,7 +217,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     dom.spread.classList.toggle('single',one);
     const bw=Math.min(one?560:1120,w-rail-(one?16:short?24:56));
     const bh=Math.min(760,h-(one?48:short?16:76));
-    dom.book.style.width=bw+'px';dom.book.style.height=bh+'px';
+    dom.book.style.width=bw+'px';dom.book.style.height=dom.rail.style.height=bh+'px';
     dom.close.style.right=(rail-(one?20:24))+'px';
     dom.close.style.top=short?'-4px':'-16px';
   }
@@ -354,6 +354,21 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     }));
     dom.spread.setAttribute('aria-labelledby','journal-tab-'+tabId);
     if(had)dom.rail.querySelector('[aria-selected="true"]')?.focus();
+    fitTabs();
+  }
+  // bookmarks standing on end that have had to shrink: letter them all at the size the longest name fits (measured as if chosen)
+  function fitTabs(){
+    const rail=dom.rail;rail.classList.remove('j-tight');rail.style.removeProperty('--tabfont');
+    const list=[...rail.children];
+    if(!dom.wrap.classList.contains('narrow')||list[0].offsetHeight>=92)return;
+    rail.classList.add('j-tight','j-fit');
+    let fit=1;const text=document.createRange();
+    for(const b of list){
+      const css=getComputedStyle(b);text.selectNodeContents(b);
+      fit=Math.min(fit,(b.clientHeight-parseFloat(css.paddingTop)-parseFloat(css.paddingBottom))/text.getBoundingClientRect().height);
+    }
+    if(fit<1)rail.style.setProperty('--tabfont',Math.floor(140*fit)/10+'px');
+    rail.classList.remove('j-fit');
   }
   function render(){
     stale=false;size();

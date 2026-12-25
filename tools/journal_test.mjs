@@ -187,6 +187,8 @@ const view={cx:120,cz:-40,s:.37,w:900,h:600};
 for(const [x,z] of [[0,0],[-3100,2500],[2800,-2700]]){const [a,b]=Geo.toWorld(view,...Geo.toScreen(view,x,z));ok(Math.hypot(a-x,b-z)<1e-6,'map: screen and world are each other\'s inverse')}
 ok(Geo.toScreen(view,120,-40).join()==='450,300'&&Geo.toScreen(view,220,-40)[0]>450&&Geo.toScreen(view,120,60)[1]>300,'map: east is right, south is down');
 {const v={cx:0,cz:0,s:1,w:100,h:100},before=Geo.toWorld(v,20,80);Geo.zoomAt(v,3,20,80,.1,10);const after=Geo.toWorld(v,20,80);ok(v.s===3&&Math.hypot(after[0]-before[0],after[1]-before[1])<1e-9,'map: zoom holds the point under the pointer')}
+{const land=[[0,0],[10,0],[10,10],[0,10]];
+  ok(Geo.onWater(land,[12,2,20,4])&&!Geo.onWater(land,[2,2,4,4])&&!Geo.onWater(land,[8,2,14,4])&&!Geo.onWater(land,[-5,4,15,6])&&!Geo.onWater(land,[-5,-5,15,15]),'map: lettering knows open water from land')}
 ok(Geo.placeLabels([{n:1,boxes:[[0,0,10,10]]},{n:2,boxes:[[5,5,15,15]]},{n:3,boxes:[[20,0,30,10]]},{n:4,boxes:[[40,40,50,50]]}],{reserved:[[41,41,42,42]]}).map(l=>l.n).join()==='1,3','map: labels never lie on one another or on what is reserved');
 const {buildPlan,planQueries}=await load('src/aritor/plan.js'),M2=await load('src/aritor/map.js'),P=planQueries(await buildPlan(7));
 for(const aspect of [.65,1,1.45,2.1]){
@@ -195,6 +197,13 @@ for(const aspect of [.65,1,1.45,2.1]){
   const marks=[...Object.values(M2.PLACES),...M2.BELLS.map(([x,z])=>({x,z})),...M2.WELLS.map(([x,z])=>({x,z})),...M2.SCHOOLS,M2.GATE,M2.APEX,...Facts.places(P),...Facts.stores(P)];
   ok(marks.every(p=>Geo.inside(b,p.x,p.z)),'map: every landmark is on the sheet at '+aspect);
 }
+for(const aspect of [.4,.55,.65]){
+  const b=Facts.bounds(aspect),h=Facts.home(aspect);
+  ok(Math.abs((h.x1-h.x0)/(h.z1-h.z0)-aspect)<1e-6&&h.x0>=b.x0&&h.x1<=b.x1&&h.z0>=b.z0&&h.z1<=b.z1,'map: a tall page opens on a part of the sheet of its own shape, at '+aspect);
+  const east=[...M2.WALL,...M2.COAST.filter(p=>p[0]>M2.GATE.x)].map(p=>p[0]),city=Math.max(...east)-Math.min(...east);
+  ok(h.x1-h.x0<b.x1-b.x0&&city>=(h.x1-h.x0)*.9&&[...M2.WALL.map(([x,z])=>({x,z})),...M2.BELLS.map(([x,z])=>({x,z})),...Facts.places(P)].every(p=>Geo.inside(h,p.x,p.z)),'map: there the city is larger and all of it shows, at '+aspect);
+}
+ok(JSON.stringify(Facts.home(1.45))===JSON.stringify(Facts.bounds(1.45)),'map: a wide page opens on the whole sheet');
 const mid=id=>{const p=P.place(id);return Facts.locate(P,p.x+4,p.z+4)};
 ok(mid('library').district==='College Quarter'&&/Library of Aritor/.test(mid('library').text),'map: at the library: '+mid('library').text);
 ok(mid('barbitseum').district==='Arena Quarter','map: at the Barbitseum: '+mid('barbitseum').text);

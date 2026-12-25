@@ -32,3 +32,11 @@ export function placeLabels(list,{reserved=[],within=null}={}){
   }
   return out;
 }
+
+// is the box [x0,z0,x1,z1] wholly off the land, a closed line of [x,z]: no corner of it inside, and no edge of the land crossing it
+export function onWater(land,[x0,z0,x1,z1]){
+  const inLand=(x,z)=>{let in_=false;for(let i=0,j=land.length-1;i<land.length;j=i++){const [ax,az]=land[i],[bx,bz]=land[j];if(az>z!==bz>z&&x<ax+(z-az)/(bz-az)*(bx-ax))in_=!in_}return in_};
+  // the part of an edge within the box's span each way (Liang-Barsky)
+  const crosses=([ax,az],[bx,bz])=>{let a=0,b=1;for(const [p,q] of [[ax-bx,ax-x0],[bx-ax,x1-ax],[az-bz,az-z0],[bz-az,z1-az]]){if(!p){if(q<0)return false}else if(p<0)a=Math.max(a,q/p);else b=Math.min(b,q/p)}return a<=b};
+  return ![[x0,z0],[x1,z0],[x0,z1],[x1,z1]].some(([x,z])=>inLand(x,z))&&!land.some((p,i)=>crosses(p,land[(i+1)%land.length]));
+}

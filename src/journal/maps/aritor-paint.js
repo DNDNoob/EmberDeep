@@ -120,7 +120,9 @@ function openWater(P,b,w,h,cornerX,cornerZ,avoid){
   return best;
 }
 // `s`: the pixels a meter of the whole-city sheet, which its little drawings are made for
-export function*prepare(P,b,{s,fonts}){
+export function*prepare(P,b,{s,fonts,home=b}){
+  // the title, the compass and the lake's name stand in what the view opens on; a tall page keeps them clear of what lies over its ends
+  const tall=home.x1-home.x0<(home.z1-home.z0)*.8,h=home.z1-home.z0,room=tall?{...home,z0:home.z0+h*.13,z1:home.z1-h*.08}:home;
   const c=outline(b),res=Math.max(7,(b.x1-b.x0)/1400);
   const isles=(P.isles||[]).map((o,k)=>{const r=mulberry32(k+5),path=new Path2D(),pts=[];for(let i=0;i<18;i++){const t=i/18*Math.PI*2,q=o.r*(.82+r()*.3);pts.push([o.x+Math.cos(t)*q,o.z+Math.sin(t)*q])}pts.push(pts[0]);pts.forEach(([x,z],i)=>i?path.lineTo(x,z):path.moveTo(x,z));return {...o,pts,path}});
   const land=new Path2D(c.path);for(const o of isles)land.addPath(o.path);
@@ -133,12 +135,12 @@ export function*prepare(P,b,{s,fonts}){
   for(const id in wide){sprites[id]={...landmark(id,Math.max(20,wide[id]*s*1.25)),wide:wide[id]};yield}
   const crowns={};for(const k of ['broad','pine','cypress','olive','bush']){crowns[k]=[tree(k,28,k.length*3+1),tree(k,28,k.length*5+2),tree(k,28,k.length*7+3)];yield}
   const extras=[],avoid=[];
-  const rose=openWater(P,b,900,980,0,1,avoid)||openWater(P,b,600,660,0,1,avoid);
+  const rose=openWater(P,room,900,980,0,1,avoid)||openWater(P,room,600,660,0,1,avoid);
   if(rose){avoid.push(rose);extras.push({...compass(Math.max(120,rose.w*s*1.2)),x:rose.x,z:rose.z,wide:rose.w})}
   yield;
-  const title=openWater(P,b,2300,990,1,0,avoid)||openWater(P,b,1700,730,1,0,avoid)||openWater(P,b,1300,560,1,1,avoid);
+  const title=openWater(P,room,2300,990,1,0,avoid)||openWater(P,room,1700,730,1,0,avoid)||openWater(P,room,1300,560,1,1,avoid);
   if(title){avoid.push(title);extras.push({...cartouche(Math.max(300,title.w*s*1.2),fonts.title,fonts.hand),x:title.x,z:title.z,wide:title.w,title:true})}
-  const lake=openWater(P,b,1600,380,1,.62,avoid)||openWater(P,b,1200,300,0,1,avoid);
+  const lake=openWater(P,room,1600,380,1,.62,avoid)||openWater(P,room,1200,300,0,1,avoid);
   return {P,bounds:b,coast:c.pts,land,isles,tint,woods,cliffs,sprites,crowns,extras,lake,avoid};
 }
 

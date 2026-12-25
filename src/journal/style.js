@@ -145,8 +145,9 @@ export const CSS=`
 .j-specimens figcaption{font-family:var(--hand);font-size:18px;line-height:1.35;padding-bottom:6px}
 .j-found{min-height:62px;padding-left:58px;position:relative}
 .j-door{position:absolute;left:0;top:0;width:48px;height:62px;mix-blend-mode:multiply}
-.j-tabs{position:relative;display:flex;flex-direction:column;gap:7px;margin:42px 0 0 -12px;z-index:1;width:150px}
-.journal .j-tab{display:block;position:relative;width:132px;height:44px;box-sizing:border-box;padding:0 8px 0 40px;text-align:left;cursor:pointer;border:0;font-family:inherit;font-weight:600;font-size:15px;line-height:44px;color:#fbf0d6;text-shadow:0 1px 2px rgba(0,0,0,.55);
+/* the bookmark column is as tall as the book (book.js), and the bookmarks give up height between them when it is short of room */
+.j-tabs{position:relative;display:flex;flex-direction:column;flex:none;box-sizing:border-box;gap:7px;margin-left:-12px;padding-top:42px;z-index:1;width:150px}
+.journal .j-tab{display:flex;align-items:center;flex:0 1 auto;position:relative;width:132px;height:44px;box-sizing:border-box;padding:0 8px 0 40px;text-align:left;cursor:pointer;border:0;font-family:inherit;font-weight:600;font-size:15px;line-height:44px;color:#fbf0d6;text-shadow:0 1px 2px rgba(0,0,0,.55);
   background:linear-gradient(180deg,rgba(0,0,0,.3),transparent 7px,transparent calc(100% - 7px),rgba(0,0,0,.4)),
     linear-gradient(180deg,transparent 4px,rgba(246,226,176,.45) 4px 5px,transparent 5px calc(100% - 5px),rgba(246,226,176,.45) calc(100% - 5px) calc(100% - 4px),transparent 0),
     linear-gradient(90deg,rgba(0,0,0,.55),transparent 18px),
@@ -155,9 +156,10 @@ export const CSS=`
 .journal .j-tab:after{content:"";position:absolute;left:12px;top:50%;width:24px;height:24px;margin-top:-12px;background:center/100% no-repeat}
 .journal .j-tab[data-tab="you"]:after{background-image:var(--mark-you)}.journal .j-tab[data-tab="quests"]:after{background-image:var(--mark-quests)}
 .journal .j-tab[data-tab="people"]:after{background-image:var(--mark-people)}.journal .j-tab[data-tab="reputation"]:after{background-image:var(--mark-reputation)}
+.journal .j-tab[data-tab="trade"]:after{background-image:var(--mark-trade)}
 .journal .j-tab[data-tab="discoveries"]:after{background-image:var(--mark-discoveries)}.journal .j-tab[data-tab="notes"]:after{background-image:var(--mark-notes)}
 .journal .j-tab[aria-selected="true"]{width:150px;color:#fff;font-weight:700}
-.journal .j-tab[aria-selected="true"]:before{content:"◆ ";font-size:9px;vertical-align:2px}
+.journal .j-tab[aria-selected="true"]:before{content:"◆";font-size:9px;margin-right:4px}
 .journal .j-tab[aria-selected="true"]{padding-left:40px}
 .journal .j-nav{position:absolute;bottom:18px;width:46px;height:46px;padding:0;border:0;cursor:pointer;background:transparent;color:var(--soft);font-family:inherit;font-size:22px;line-height:1;z-index:4;text-shadow:none;box-shadow:none}
 .journal .j-nav.prev{left:18px;background:linear-gradient(45deg,#c9ac78 0 42%,#f7ecd0 43% 50%,transparent 51%);text-align:left;padding:14px 0 0 7px}
@@ -185,8 +187,8 @@ body.touch .j-hint{display:none}
 @keyframes j-turn{from{transform:rotateY(0);filter:brightness(1)}to{transform:rotateY(-105deg);filter:brightness(.72)}}
 @keyframes j-turnback{from{transform:rotateY(0);filter:brightness(1)}to{transform:rotateY(105deg);filter:brightness(.72)}}
 /* a tall narrow screen: one page, with the bookmarks standing on end down the side */
-.journal.narrow .j-tabs{width:36px;margin-left:-6px;margin-top:30px;gap:5px}
-.journal.narrow .j-tab{writing-mode:vertical-rl;width:32px;height:92px;padding:6px 0 12px;text-align:center;line-height:32px;font-size:14px;clip-path:polygon(0 0,100% 0,100% 100%,70% calc(100% - 7px),50% calc(100% - 10px),30% calc(100% - 6px),0 100%)}
+.journal.narrow .j-tabs{width:36px;margin-left:-6px;padding-top:30px;gap:5px}
+.journal.narrow .j-tab{writing-mode:vertical-rl;width:32px;height:92px;padding:6px 0 12px;justify-content:center;line-height:32px;font-size:14px;clip-path:polygon(0 0,100% 0,100% 100%,70% calc(100% - 7px),50% calc(100% - 10px),30% calc(100% - 6px),0 100%)}
 .journal.narrow .j-tab:after{display:none}
 .journal.narrow .j-tab[aria-selected="true"]{padding:6px 0 12px}
 .journal.narrow .j-bust{width:134px;height:168px}
@@ -195,6 +197,9 @@ body.touch .j-hint{display:none}
 .journal.narrow .j-spread.single .j-page.left{padding-left:30px}
 .journal.narrow .j-tab[aria-selected="true"]{width:36px}
 .journal.narrow .j-tab:before{display:none}
+/* squeezed bookmarks standing on end: less padding, a shallower swallowtail, and lettering sized to fit (book.js) */
+.journal.narrow .j-tight .j-tab{padding:1px 0 6px;font-size:var(--tabfont,14px);clip-path:polygon(0 0,100% 0,100% 100%,70% calc(100% - 4px),50% calc(100% - 6px),30% calc(100% - 3px),0 100%)}
+.journal .j-fit .j-tab{font-weight:700}
 .journal.narrow .j-book{padding:10px}
 .journal.narrow .j-nav{bottom:10px}.journal.narrow .j-nav.prev{left:10px}.journal.narrow .j-nav.next{right:10px}
 .journal.narrow .j-corner{width:30px;height:30px;background-size:30px}
@@ -218,7 +223,8 @@ body.touch .j-hint{display:none}
 .journal.short .j-spec{width:min(100px,100%)}
 .journal.short .j-running{height:17px;font-size:14px}
 .journal.short .j-foot{height:20px}
-.journal.short .j-tabs{margin-top:42px;gap:4px;width:128px}
+.journal.short .j-tabs{gap:4px;width:128px}
+.journal.short .j-tabs:has(.j-tab:nth-child(9)){gap:2px;padding-top:38px}
 .journal.short .j-tab{height:40px;line-height:40px;width:114px;padding-left:14px}
 .journal.short .j-tab:after{display:none}
 .journal.short .j-tab[aria-selected="true"]{padding-left:12px}

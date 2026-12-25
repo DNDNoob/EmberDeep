@@ -1,7 +1,7 @@
 // The map of Aritor (door room 'aritor'), as src/journal/maps/index.js asks for one. Everything on it is read from the city's plan, its
 // traced map and the names on its signs, so it follows the city as that changes.
 import {loadPlan} from '../../aritor/plan-load.js';
-import {bounds,places,stores,districtLabels,locate,namedRoads} from './aritor-facts.js';
+import {bounds,home,places,stores,districtLabels,locate,namedRoads} from './aritor-facts.js';
 import {bare,prepare,paintTile} from './aritor-paint.js';
 import {HAND,TITLE,loadFonts} from '../fonts.js';
 
@@ -15,7 +15,7 @@ export default {
   // has the player been there: the door was opened, or the city kept something of them
   visited:read=>{const doors=read('archive.doors'),work=read('doorFieldwork');return obj(doors)&&Object.hasOwn(doors,'aritor')||read('aritor')?.v===1||obj(work)&&!!work.aritor?.returned},
   plan:place=>place?.plan?Promise.resolve(place.plan):loadPlan(),
-  bounds,bare,paintTile,
+  bounds,home,bare,paintTile,
   *prepare(P,b,opts){return yield* prepare(P,b,{...opts,fonts:{title:TITLE,hand:HAND}})},
   fonts:loadFonts,
   locate,

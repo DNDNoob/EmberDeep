@@ -33,7 +33,7 @@ export function initial(letter,seed,px=128,font="'Iowan Old Style','Palatino Lin
 
 /* ---------- the margin: something that grows or winds down the page, never the same stretch twice ---------- */
 export function margin(chapter,w,h,px){
-  const A=sheet(w,h,px,{you:3,quests:5,people:8,reputation:13,discoveries:21,notes:34}[chapter]||1),mid=w/2;
+  const A=sheet(w,h,px,{you:3,quests:5,people:8,reputation:13,trade:17,discoveries:21,notes:34}[chapter]||1),mid=w/2;
   const trunk=(amp,step=46,from=8,to=h-8)=>{const pts=[];for(let y=from;y<=to;y+=step*A.rnd(0.7,1.3))pts.push([mid+A.rnd(-amp,amp),y]);pts.push([mid+A.rnd(-amp,amp)*0.5,to]);return spline(pts,3)};
   // density thins toward the foot, so it trails off like something still growing
   const along=(p,every,fn)=>{let next=A.rnd(2,8);for(let i=1;i<p.length-1;i++){next-=3;if(next>0)continue;next=every*A.rnd(0.5,1.6)*(1+i/p.length);fn(p[i],Math.atan2(p[i+1][1]-p[i-1][1],p[i+1][0]-p[i-1][0]),i/p.length)}};
@@ -62,6 +62,16 @@ export function margin(chapter,w,h,px){
     }
     for(let y=30;y<h-30;y+=A.rnd(56,70)){A.fill(poly(mid,y,2.6,4),INK,0.8)}
     leaf(A,mid,12,-1.9,12,'moss');leaf(A,mid,h-12,1.2,12,'moss');
+  }else if(chapter==='trade'){
+    // a cord of pierced coins, with a knot between and a brass weight hung at the foot
+    const p=trunk(w*0.12,64,8,h-34);A.line(p,{w:1.8,breaks:0.03,taper:0.08});
+    along(p,21,([x,y],a,t)=>{side=-side;
+      if(A.r()<0.18){const k=ellipse(x,y,3.4,4.4);A.wash(k.slice(0,-1),'sienna',{a:0.8,loose:0.02,bloom:0});A.line(k,{w:1.1});curl(x+side*8,y+3,side,A.rnd(4,6));return}
+      const r=A.rnd(6.5,8.6)*(1-t*0.25),cx=x+side*A.rnd(0,2.5),c=ellipse(cx,y,r,r*A.rnd(0.82,1),{rot:A.rnd(-0.4,0.4)});
+      A.reserve(c.slice(0,-1));A.wash(c.slice(0,-1),A.r()<0.25?'sienna':'gold',{a:0.78,loose:0.02,bloom:0});A.line(c,{w:1.3});
+      const hole=[[cx-1.9,y-1.9],[cx+1.9,y-1.9],[cx+1.9,y+1.9],[cx-1.9,y+1.9]];A.reserve(hole);A.line([...hole,hole[0]],{w:0.8,smooth:false});A.line([[cx,y-r-1],[cx,y-1]],{w:1.1});});
+    const [ex,ey]=p[p.length-1],bob=[[ex-8,ey+25],[ex-5,ey+8],[ex+5,ey+8],[ex+8,ey+25]];
+    A.line(ellipse(ex,ey+4,3,4),{w:1.2});A.wash(bob,'gold',{a:0.7,loose:0.02,bloom:0});A.wash(bob,'umber',{a:0.35,loose:0.02,bloom:0});A.edges(bob,{w:1.4,over:1.5});
   }else if(chapter==='discoveries'){
     // a thorny climber with small eight-pointed stars caught in it
     const p=trunk(w*0.26,38);A.line(p,{w:1.6,breaks:0.08});
@@ -95,7 +105,7 @@ export function tailpiece(seed){
 
 /* ---------- a pencil study for the page facing an empty chapter: a thing that belongs to the chapter, in a ruled roundel ---------- */
 export function study(chapter){
-  const A=sheet(360,400,720,{you:41,quests:43,people:47,reputation:53,discoveries:59,notes:61}[chapter]||41),G='92,76,60',cx=180,cy=200;
+  const A=sheet(360,400,720,{you:41,quests:43,people:47,reputation:53,trade:57,discoveries:59,notes:61}[chapter]||41),G='92,76,60',cx=180,cy=200;
   const l=(pts,o={})=>A.line(pts,{w:1.7,a:0.8,color:G,taper:0.3,jitter:0.7,echo:false,...o});
   const ring=(x,y,rx,ry=rx,o={})=>l(ellipse(x,y,rx,ry,{n:48,from:A.rnd(-3,0),to:Math.PI*2+A.rnd(-0.1,0.3)}),o);
   const hatch=(p,o={})=>A.hatch(p,{color:G,gap:5,len:22,w:0.9,a:0.42,...o});
@@ -150,6 +160,21 @@ export function study(chapter){
       l([[x-40,b],[x+40,b]],{w:2});const bowl=spline([[x-40,b],[x-24,b+20],[x,b+26],[x+24,b+20],[x+40,b]],3);l(bowl,{w:2});hatch([...bowl],{angle:-0.9,len:16,dens:(px)=>(px-x+30)/60})}
     l([[cx-34,286],[cx+34,286],[cx+48,302],[cx-48,302],[cx-34,286]],{w:2,smooth:false});hatch([[cx+4,288],[cx+34,288],[cx+44,300],[cx+4,300]],{angle:-0.8,len:12});
     ground(310,74);
+  }else if(chapter==='trade'){
+    // a drawstring purse, its coins, and a tag tied to the neck
+    const purse=spline([[158,158],[132,188],[106,232],[104,272],[128,296],[180,302],[232,294],[248,262],[236,220],[206,186],[196,158]],4);
+    l(purse,{w:2.4});
+    const lip=spline([[158,158],[138,126],[156,134],[168,118],[182,132],[198,116],[206,136],[224,128],[196,158]],3);l(lip,{w:2});
+    ring(177,159,22,6,{w:2});ring(177,166,22,6,{w:1.2});
+    for(const [x,y] of [[166,172],[178,174],[190,172]])l(spline([[x,y],[x-4+(x-178)*0.4,y+22],[x+(x-178)*0.8,y+48]],3),{w:0.9,a:0.6,taper:0.45});
+    l(spline([[198,161],[226,166],[238,188],[234,204]],3),{w:1.2});l([[224,204],[246,200],[252,228],[230,233],[224,204]],{w:1.6,smooth:false});ring(236,210,2.5);for(const y of [218,224])l([[231,y],[246,y-2]],{w:0.8,a:0.6});
+    hatch([[204,196],[236,226],[246,262],[232,290],[204,298],[218,260]],{angle:1.25,len:30,dens:(x)=>(x-196)/44});
+    hatch([[112,264],[140,290],[200,298],[130,298]],{angle:-0.7,len:16});
+    const coin=(x,y,r=18)=>{const face=ellipse(x,y,r,r*0.42).slice(0,-1);A.reserve([...ellipse(x,y,r,r*0.42,{from:Math.PI,to:Math.PI*2,n:12}),...ellipse(x,y+5,r,r*0.42,{from:0,to:Math.PI,n:12})]);
+      A.wash(face,'gold',{a:0.3,loose:0.01,bloom:0});ring(x,y,r,r*0.42,{w:1.5});l(ellipse(x,y+5,r,r*0.42,{from:0,to:Math.PI,n:14}),{w:1.3});ring(x,y,r*0.55,r*0.2,{w:0.8,a:0.6})};
+    for(let i=0;i<5;i++)coin(262+A.rnd(-2,2),298-i*7);
+    coin(228,308,17);coin(106,303,15);coin(136,314,16);
+    ground(322,88);A.cloud(180,230,62,66,'gold',0.2);
   }else if(chapter==='discoveries'){
     // a door standing by itself, a little open, under a star
     const arch=[[124,292],[124,160],...ellipse(cx,160,56,56,{from:Math.PI,to:Math.PI*2,n:20}),[236,292]];
@@ -297,6 +322,7 @@ export function stitched(id,px=44){
   else if(id==='quests'){s([[10,9],[30,31]],{w:4,smooth:false});s([[30,9],[10,31]],{w:4,smooth:false})}
   else if(id==='people'){for(const [x,y,r] of [[14,14,5],[28,17,4]]){s(ellipse(x,y,r,r),{w:2.4});s(spline([[x-r*1.8,y+r*3.2],[x,y+r*1.5],[x+r*1.8,y+r*3.2]],2))}}
   else if(id==='reputation'){s(spline([[8,9],[20,6],[32,9],[30,23],[20,34],[10,23],[8,9]],2));s([[20,12],[20,27]],{w:2})}
+  else if(id==='trade'){s([[20,8],[20,32]],{w:2.6,smooth:false});s([[8,13],[32,13]],{smooth:false});s([[13,34],[27,34]],{smooth:false});for(const x of [9,31]){s([[x,13],[x-5,24],[x+5,24],[x,13]],{w:1.6,smooth:false});s(spline([[x-5,24],[x,28],[x+5,24]],2),{w:2.4})}}
   else if(id==='discoveries'){s(spline([[11,34],[11,17],[14,9],[20,6],[26,9],[29,17],[29,34]],2));s([[7,34],[33,34]]);s([[23,22],[25,22]],{w:4})}
   else if(id==='map'){s([[8,11],[16,8],[24,12],[32,9],[32,29],[24,32],[16,28],[8,31],[8,11]],{w:2.4,smooth:false});s([[16,8],[16,28]],{w:1.4});s([[24,12],[24,32]],{w:1.4});s([[26,17],[30,21]],{w:2});s([[30,17],[26,21]],{w:2})}
   else{s([[10,32],[30,7]]);s(spline([[14,28],[14,14],[30,7],[28,20],[14,28]],2),{w:2});s([[8,35],[24,34]],{w:2})}
