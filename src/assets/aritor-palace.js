@@ -6,9 +6,10 @@
 import {Kit} from './aritor-kit.js';
 import {TAU} from '../lib/math.js';
 import {mulberry32} from '../lib/rng.js';
-import {COL,marble,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,columnRow,balustrade,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree} from './aritor-masonry.js';
+import {COL,marble,bronze,gold,glass,paint,dark,drain,shell,deck,rectPath,circlePath,molding,entablature,column,columnRow,balustrade,pediment,statue,niche,archPanel,dome,banner,lantern,pool,cypress,tree} from './aritor-masonry.js';
 import {flowerbed,tomaltWall} from './aritor-gardens.js';
 import {wiverwell,bench} from './aritor-props.js';
+import {monumentSteps} from './aritor-monuments.js';
 
 const P=6,X=200,ZF=-110,ZT=124,ZB=150,DOME={z:10};
 // the central mass, which has to stand over the whole city: the drum, the dome on it, and where the three stones meet above
@@ -38,8 +39,10 @@ function face(k,len,h,L,order=false){
 function* podium(k,L){
   const faces=[[-X,ZF,-32,ZF],[32,ZF,X,ZF],[-X,ZT,-X,SANCTUARY.z1,true],[-X,SANCTUARY.z0,-X,ZF,true],[X,ZF,X,ZT,true],[X,ZT,-X,ZT]];
   for(const [x0,z0,x1,z1,order] of faces){const len=Math.hypot(x1-x0,z1-z0);k.push({x:x0,z:z0,yaw:Math.atan2(-(z1-z0),x1-x0)});face(k,len,P,L,order);k.pop();yield}
+  // cypresses and clipped globes in stone tubs along the front of the terrace
+  if(L<2)for(const s of [-1,1]){for(let i=0;i<13;i++){const x=s*(60+i*11);if(i%2)cypress(k,x,P,ZF+4.6,7.5+(i*37%5)*0.5,L);else{marble(k,COL.warm);k.box(x-0.9,P,ZF+3.7,x+0.9,P+1,ZF+5.5,{faces:'nswet'});k.mat(10,{color:COL.leaf,y:0.02});k.sphere(x,P+2,ZF+4.6,1.25,1.2,1.25,{seg:L?6:12,rings:L?4:8,noise:(a,b,c)=>1+0.05*Math.sin(a*13)*Math.sin(b*11)*Math.sin(c*12)})}}yield}
   // the floor of the terrace, leaving the slot of the great stair open
-  marble(k,COL.shade);deck(k,-X,-86,X,ZT,P);deck(k,-X,ZF,-32,-86,P);deck(k,32,ZF,X,-86,P);
+  marble(k,COL.shade,1,3);deck(k,-X,-86,X,ZT,P);deck(k,-X,ZF,-32,-86,P);deck(k,32,ZF,X,-86,P);
   if(L<2){
     for(const path of [[[-32,ZF+0.4],[-X+0.4,ZF+0.4],[-X+0.4,SANCTUARY.z0]],[[-X+0.4,SANCTUARY.z1],[-X+0.4,ZT-0.4]],[[X-0.4,ZT-0.4],[X-0.4,ZF+0.4],[32,ZF+0.4]]]){balustrade(k,path,P,L);yield}
   }
@@ -47,17 +50,20 @@ function* podium(k,L){
 
 // the great stair cut into the podium, between cheek walls that carry the etched pillars
 function* grandStair(k,L){
-  marble(k,COL.marble);
+  marble(k,COL.warm);
   if(L>=2){k.quad([-28,P,-86],[28,P,-86],[28,0,ZF],[-28,0,ZF])}
   else k.stairs(56,L?0.5:0.2,L?2:0.8,L?12:30,{z:ZF});
+  if(L<2)yield* waterStair(k,L);
   for(const s of [-1,1]){
+    if(L<2)guardhouse(k,s*38.5,-101,L);
     for(let i=0;i<4;i++){const z0=ZF+i*6,y=1.8+i*1.5,x0=s<0?-32:28;marble(k,COL.warm);k.box(x0,-0.1,z0-(i?0:0.6),x0+4,y,z0+6,{faces:'nswet'});
       molding(k,rectPath(x0,z0-(i?0:0.6),x0+4,z0+6),y-0.35,0.35,0.25,L);
       column(k,x0+2,y,z0+3,13-i*0.6,0.85,L,{etched:true,flutes:0,seg:14});
       if(L<2){gold(k);k.sphere(x0+2,y+13-i*0.6+0.75,z0+3,0.75,0.75,0.75,{seg:L?6:12,rings:L?4:8})}
       yield}
     // guardians at the foot, braziers at the head
-    statue(k,s*36,0,ZF-1.6,0,1.9,L,{gilt:false});
+    if(L)statue(k,s*36,0,ZF-1.6,0,1.9,L,{gilt:false});
+    else{marble(k,COL.warm);k.box(s*36-1.7,-0.1,ZF-3.3,s*36+1.7,1.9,ZF+0.1,{faces:'nwet'});molding(k,rectPath(s*36-1.7,ZF-3.3,s*36+1.7,ZF+0.1),1.6,0.35,0.28,L);yield* figure(k,s<0?'warking':'gladiator',s*36,1.95,ZF-1.6,0,1.5,{sink:0.95})}
     lantern(k,s*26,P,-84,3.2,L);
   }
 }
@@ -66,7 +72,8 @@ function* grandStair(k,L){
 function* approach(k,L,drop){
   marble(k,COL.shade);const n=L>=2?1:L?4:14,run=48/n;
   if(n===1)k.quad([-45,0,-150],[45,0,-150],[45,-drop,-198],[-45,-drop,-198]);
-  else k.stairs(90,drop/n,run,n,{y:-drop,z:-198});
+  else{const at=(a,b,c)=>{marble(k,c);k.stairs(b-a,drop/n,run,n,{x:(a+b)/2,y:-drop,z:-198})};
+    for(const s of [-1,1]){const q=(a,b,c)=>at(Math.min(s*a,s*b),Math.max(s*a,s*b),c);q(9.4,45,COL.warm);q(8.9,9.4,[0.55,0.40,0.17]);q(8.6,8.9,COL.warm);q(7,8.6,[0.36,0.17,0.12])}at(-7,7,COL.marble)}
   for(const s of [-1,1]){
     marble(k,COL.warm);for(let i=0;i<4;i++){const z=-198+i*12;k.box(s*45-1.1,-drop-1,z,s*45+1.1,-drop+drop*(i+1)/4+0.7,z+12)}
     for(const z of [-192,-168,-152])if(L<2){const y=-drop+drop*Math.ceil((z+198)/12)/4+0.7;lantern(k,s*45,y,z,2.4,L)}
@@ -89,8 +96,132 @@ function* mainHall(k,L){
     marble(k,COL.white);shell(k,xa,a,xb,b,P,top+6,{fh:6,bay:5,kind:3,doors:a<0});entablature(k,xa,a,xb,b,top+6,2,L,{out:1});
     dome(k,(xa+xb)/2,top+8,(a+b)/2,7,6,L,{lantern:L<2?4:0,ribs:8,seg:L?L>1?8:16:32});yield}
   // figures along the front attic
-  for(let i=0;i<9;i++)statue(k,-40+i*10,top+2.4,z0+1.6,0,1.15,L);
+  for(const s of [-1,1])for(const x of [30,38,46])statue(k,s*x,top+2.4,z0+1.6,0,1.15,L);
   yield;
+}
+
+// a sculpted figure (aritor-monuments.js, its middle level), meshed once and set down as often as wanted: sink hides its plinth
+const FIG=new Map();
+function* figure(k,form,x,y,z,yaw,s,{sink=0,white=false}={}){
+  if(!FIG.has(form))FIG.set(form,yield* monumentSteps({form,seed:3,lod:1}));
+  // the same figure cut in white marble instead of cast
+  if(white&&!FIG.has(form+'w')){const g=FIG.get(form).clone(),m=g.attributes.mt,c=g.attributes.color;for(let i=0;i<m.count;i++)if(m.getX(i)===13||m.getX(i)===1){m.setX(i,2);c.setXYZ(i,...COL.white)}FIG.set(form+'w',g)}
+  k.add(FIG.get(white?form+'w':form),{x,y:y-sink*s,z,yaw,scale:s});yield;
+}
+// what an arch opens into, by a gate of bronze: two tall leaves in panels with bosses, and a sun with its rays in the round over them
+function* bronzeDoors(k,w,h,z,L){
+  const R=w/2,sp=h-R;bronze(k,0.8);k.quad([R,P,z],[-R,P,z],[-R,P+sp,z],[R,P+sp,z]);bronze(k,0.62);archPanel(k,0,P,z+0.02,w,h,L?6:16);
+  if(L)return;
+  for(const s of [-1,1]){bronze(k);const x0=s<0?-R+0.12:0.06,x1=s<0?-0.06:R-0.12,rows=5,ph=(sp-0.3)/rows;
+    for(const [a,b] of [[x0,x0+0.26],[x1-0.26,x1]])k.box(a,P+0.1,z-0.14,b,P+sp-0.1,z,{faces:'nwe'});
+    for(let i=0;i<=rows;i++)k.box(x0,P+0.1+i*ph-0.02,z-0.16,x1,P+0.1+i*ph+0.24,z,{faces:'ntb'});
+    for(let i=0;i<rows;i++){const y=P+0.24+(i+0.5)*ph,cx=(x0+x1)/2,q=ph*0.27;k.box(cx-(x1-x0)*0.29,y-ph*0.31,z-0.09,cx+(x1-x0)*0.29,y+ph*0.31,z,{faces:'nwetb'});
+      gold(k);k.sphere(cx,y,z-0.1,q,q,0.13,{seg:10,rings:5});bronze(k)}
+    // ring handles, and studs up the stiles
+    gold(k);const p=[];for(let i=0;i<=10;i++){const a=TAU*i/10;p.push([s*0.62+Math.cos(a)*0.24,P+2.3+Math.sin(a)*0.28,z-0.27])}k.tube(p,0.045,{seg:4,caps:false});k.sphere(s*0.62,P+2.6,z-0.2,0.13,0.13,0.13,{seg:6,rings:4});
+    for(let i=0;i<16;i++)for(const xx of [x0+0.13,x1-0.13])k.sphere(xx,P+0.5+i*(sp-0.8)/15,z-0.15,0.06,0.06,0.05,{seg:5,rings:3})}
+  yield;
+  gold(k);k.sphere(0,P+sp+0.55,z-0.05,0.85,0.85,0.22,{seg:14,rings:7});
+  for(let i=0;i<=12;i++){const a=Math.PI*(i/12),r1=(R-0.25)*(i%2?0.86:1),c=Math.cos(a),q=Math.sin(a);k.tri([c*1.05+q*0.11,P+sp+0.55+q*1.05-c*0.11,z-0.12],[c*1.05-q*0.11,P+sp+0.55+q*1.05+c*0.11,z-0.12],[c*r1,P+sp+q*r1,z-0.06])}
+  bronze(k);k.box(-R,P+sp-0.12,z-0.26,R,P+sp+0.2,z);
+}
+// where a statue stands: a house front of its own against the wall, columns, a gable, the hollow behind
+function* aedicule(k,x,z,form,L){
+  const y=P+0.5,w=1.75,h=8.2;
+  marble(k,COL.warm);k.box(x-2.7,P,z-2.3,x+2.7,y,z,{faces:'nwet'});marble(k,COL.shade,0.42);archPanel(k,x,y+1.5,z-0.44,w*2,h-1.7,L?5:12);
+  marble(k,COL.marble,0.9);for(const s of [-1,1])k.box(x+s*w-(s<0?0.55:0),y,z-0.9,x+s*w+(s<0?0:0.55),y+h,z,{faces:'nwe'});
+  marble(k,COL.warm);k.box(x-w,y,z-1.7,x+w,y+1.5,z,{faces:'nwet'});
+  for(const s of [-1,1])column(k,x+s*2.15,y,z-1.5,h,0.36,L,{seg:12,flutes:16});
+  marble(k,COL.marble);k.box(x-2.75,y+h,z-2.05,x+2.75,y+h+0.42,z,{faces:'nweb'});marble(k,COL.marble,1,2);k.wall(x+2.65,z-1.98,x-2.65,z-1.98,y+h+0.42,y+h+0.98);
+  marble(k);k.box(x-3,y+h+0.98,z-2.4,x+3,y+h+1.25,z);
+  pediment(k,x-3,x+3,y+h+1.25,1.35,z-2.4,z,1);if(!L){gold(k);k.sphere(x,y+h+1.75,z-1.9,0.3,0.3,0.12,{seg:10,rings:6})}
+  yield;
+  if(!L)yield* figure(k,form,x,y+1.5,z-0.95,0,1.0,{sink:0.95});else{marble(k,COL.white);k.cyl(x,y+1.5,z-0.95,0.6,0.25,4,5,{caps:false})}
+}
+// the palace's face to the city: fourteen tall columns, the middle four stepping forward to carry the balcony the ruler speaks from;
+// bronze doors in a deep arch, statues in their own small temples between; over the balcony a second order and the great gable
+function* grandFront(k,L){
+  const z=-56,h=16,top=P+h,w=44,b=P+0.66;
+  for(let i=0;i<3;i++){marble(k,i%2?COL.warm:COL.marble);const o=(2-i)*0.55;k.box(-w-0.4-o,P,z-2.2-o,w+0.4+o,P+0.22*(i+1),-40,{faces:'nwe'});k.box(-12.6-o,P,z-6.6-o,12.6+o,P+0.22*(i+1),z-2.2-o,{faces:'nwet'});deck(k,-w-0.4-o,z-2.2-o,w+0.4+o,z-1.4,P+0.22*(i+1))}
+  marble(k,[0.74,0.62,0.49],0.62,3);deck(k,-w-0.4,z-2.2,w+0.4,-40,b);
+  yield;
+  const O=x=>({flutes:22,seg:20});
+  for(const s of [-1,1]){for(const x of [17.2,25.2,33.2,36.7,41])column(k,s*x,b,z,h-0.66,1.2,L,O());yield;for(const x of [6.2,9.8])column(k,s*x,b,z-3.9,h-0.66,1.2,L,O());column(k,s*41,b,z+8,h-0.66,1.2,L,O());yield}
+  // flat pilasters answer them on the wall
+  if(L<2)for(const s of [-1,1])for(const x of [9.6,17.2,25.2,33.2,41]){marble(k,COL.white,0.9,0.26);k.wall(s*x+0.95,-40.4,s*x-0.95,-40.4,b+0.9,top-1.8);marble(k,COL.white,0.85);k.box(s*x-0.95,b,-40.4,s*x+0.95,top,-40,{faces:'we'});k.box(s*x-1.2,b,-40.75,s*x+1.2,b+0.9,-40,{faces:'nwet'});k.box(s*x-1.05,top-1.8,-40.6,s*x+1.05,top-1.5,-40,{faces:'nweb'});k.box(s*x-1.3,top-1.2,-40.9,s*x+1.3,top,-40,{faces:'nweb'})}
+  yield;
+  entablature(k,-w,z-2,w,-40,top,2,L,{out:1.2,top:false});entablature(k,-11.8,z-5.9,11.8,z-1.9,top,2,L,{out:1.2,top:false});
+  marble(k,COL.shade,1,3);deck(k,-w,z-2,w,-40,P+18);deck(k,-11.8,z-5.9,11.8,z-2,P+18.02);
+  marble(k,COL.warm,0.7,3);k.quad([-w,top,z-2],[w,top,z-2],[w,top,-40],[-w,top,-40]);k.quad([-11.8,top,z-5.9],[11.8,top,z-5.9],[11.8,top,z-2],[-11.8,top,z-2]);
+  yield;
+  if(L<2){balustrade(k,[[-w+0.3,-40.3],[-w+0.3,z-1.7],[-11.5,z-1.7],[-11.5,z-5.6],[11.5,z-5.6],[11.5,z-1.7],[w-0.3,z-1.7],[w-0.3,-40.3]],P+18,L,{h:1.2,every:7});yield}
+  // the doors
+  marble(k,COL.warm);k.push({y:P+0.66,z:-41.3});k.arch(6.6,11,2.6,2.3,{top:13.2,seg:L?6:14,voussoirs:!L,stone:{id:2,color:COL.white}});k.pop();
+  k.push({y:0.66});yield* bronzeDoors(k,6.6,11,-40.35,L);k.pop();
+  if(L<2){marble(k);molding(k,[[5.5,-42.6],[-5.5,-42.6]],P+13.86,0.8,0.7,L,false);
+    for(const s of [-1,1]){lantern(k,s*6.9,b,-44.2,2.6,L);if(!L){k.mat(8,{color:COL.faddras,y:0.7});k.box(s*3.6-0.35,b+6.4,-43.4,s*3.6+0.35,b+7.1,-42.8);gold(k);k.box(s*3.6-0.42,b+7.1,-43.5,s*3.6+0.42,b+7.25,-42.6)}}}
+  yield;
+  if(L<2){let i=0;for(const [x,f] of [[-29.2,'warking'],[-21.2,'sercie'],[-13.4,'scholar'],[13.4,'gladiator'],[21.2,'warking'],[29.2,'sercie']])yield* aedicule(k,x,-40,f,L);
+    // long banners in the wide bays, clear of the shafts
+    for(const x of [-29.2,-21.2,21.2,29.2])banner(k,x,P+15.6,z+0.1,2.9,6.4,0,COL.blue,COL.yellow,L);yield;
+    // braziers between the columns
+    for(const x of [-37.5,-21.2,-13,13,21.2,37.5]){bronze(k);k.lathe([[0.55,0],[0.5,0.16],[0.16,0.4],[0.13,1.3],[0.3,1.5],[0.75,1.9],[0.8,2.05],[0.6,2.02]],L?6:12,{x,y:b,z:z+3.4});k.mat(8,{color:COL.faddras,y:0});k.sphere(x,b+2.02,z+3.4,0.6,0.34,0.6,{seg:8,rings:5})}}
+  // ---- over the balcony: six columns, the awning before the three doors, the gable ----
+  const u=P+18,uh=6.4,zu=-43.4;
+  for(const s of [-1,1])for(const x of [3.6,10.4,17.2,20.6])column(k,s*x,u,zu,uh,0.62,L,{flutes:18,seg:12,big:true});
+  yield;
+  const Y=u+uh;marble(k);entablature(k,-22,zu-0.95,22,-39,Y,2,L,{out:0.9,top:false});
+  marble(k,COL.warm,0.65,3);k.quad([-22,Y,zu-0.95],[22,Y,zu-0.95],[22,Y,-39],[-22,Y,-39]);
+  if(L<2){for(const x of [-7,0,7]){marble(k,COL.warm);k.box(x-2.2,u,-40.3,x+2.2,u+5.4,-40,{faces:'nwet'});bronze(k,0.8);archPanel(k,x,u,-40.36,3.2,4.9,L?4:10);if(!L){glass(k,0.75);for(const q of [-0.72,0.72])k.quad([x+q+0.5,u+0.9,-40.42],[x+q-0.5,u+0.9,-40.42],[x+q-0.5,u+3.7,-40.42],[x+q+0.5,u+3.7,-40.42])}}
+    paint(k,COL.cream);k.id=6;k.sheet([[[-9.6,Y-0.5,zu-0.7],[-3.2,Y-0.5,zu-0.7],[3.2,Y-0.5,zu-0.7],[9.6,Y-0.5,zu-0.7]],[[-9.6,Y-1.5,zu-4.2],[-3.2,Y-1.35,zu-4.2],[3.2,Y-1.35,zu-4.2],[9.6,Y-1.5,zu-4.2]],[[-9.6,Y-2.1,zu-4.25],[-3.2,Y-1.9,zu-4.25],[3.2,Y-1.9,zu-4.25],[9.6,Y-2.1,zu-4.25]]],{wind:(a,v)=>v*0.12});
+    gold(k);for(const x of [-9.6,-3.2,3.2,9.6])k.tube([[x,u,zu-4.2],[x,Y-1.4,zu-4.2]],0.07,{seg:5})}
+  yield;
+  yield* gable(k,L,24.2,Y+2,7.4,zu-1.9,-26);
+}
+// the great gable: deep raking cornices, and in the hollow of it the peoples of the kingdom coming from both ends to the sun
+function* gable(k,L,w,y,h,z0,z1){
+  const deep=1.5,t=0.95;marble(k,COL.marble);k.box(-w,y,z0,w,y+0.75,z0+deep+0.6,{faces:'nwetb'});
+  const base=y+0.75,H=h-0.75,at=q=>base+H*(1-Math.abs(q)/w);
+  marble(k,[0.13,0.18,0.28],0.8);k.tri([w,base,z0+deep],[-w,base,z0+deep],[0,base+H,z0+deep]);marble(k);k.tri([-w,y,z1],[w,y,z1],[0,y+h,z1]);
+  k.mat(11,{color:COL.lead2});k.quad([-w-0.3,y+0.6,z1],[0,y+h+0.75,z1],[0,y+h+0.75,z0],[-w-0.3,y+0.6,z0]);k.quad([w+0.3,y+0.6,z0],[0,y+h+0.75,z0],[0,y+h+0.75,z1],[w+0.3,y+0.6,z1]);
+  marble(k);for(const s of [-1,1]){const l=Math.hypot(w,H),nx=s*H/l,ny=w/l,A=[s*w,base],B=[0,base+H],E=(p,q)=>[p[0]+nx*q*0,p[1]+q],F=(p,q,z)=>[p[0],p[1]+q,z];
+    // three fascias, each proud of the one under it
+    for(const [q0,q1,zz] of [[-0.25,0.2,z0+0.55],[0.2,0.62,z0+0.2],[0.62,1.0,z0-0.2]]){const a=F(A,q0,zz),b=F(B,q0,zz),c=F(B,q1,zz),d=F(A,q1,zz),a2=F(A,q0,z0+deep),b2=F(B,q0,z0+deep);
+      if(s>0){k.quad(a,b,c,d);k.quad(b,a,a2,b2)}else{k.quad(b,a,d,c);k.quad(a,b,b2,a2)}}
+    if(!L){gold(k);k.tube([[A[0],A[1]+0.2,z0+0.18],[B[0],B[1]+0.2,z0+0.18]],0.09,{seg:4,caps:false});marble(k,COL.marble,0.85);
+      const n=26;for(let i=1;i<n;i++){const f=i/n,xx=s*w*(1-f),yy=base+H*f;k.box(xx-0.2,yy-0.62,z0+0.6,xx+0.2,yy-0.2,z0+deep,{faces:'nweb'})}}
+    marble(k)}
+  yield;
+  // acroteria: a sun at the peak, winged flames at the ends
+  gold(k);const p=[],m=L?10:28;for(let i=0;i<=m;i++){const a=TAU*i/m;p.push([Math.cos(a)*1.25,y+h+3.1+Math.sin(a)*1.25,z0+0.5])}k.tube(p,0.17,{seg:L?3:6,caps:false});k.sphere(0,y+h+3.1,z0+0.5,0.6,0.6,0.35,{seg:L?6:12,rings:L?4:8});k.cyl(0,y+h+0.6,z0+0.5,0.5,0.16,1.4,6,{caps:false});
+  if(!L)for(let i=0;i<16;i++){const a=TAU*i/16,c=Math.cos(a),q=Math.sin(a);k.tube([[c*1.4,y+h+3.1+q*1.4,z0+0.5],[c*(i%2?1.8:2.2),y+h+3.1+q*(i%2?1.8:2.2),z0+0.5]],f=>0.09*(1-f)+0.01,{seg:3,caps:false})}
+  for(const s of [-1,1])k.lathe([[0.75,0],[0.3,0.5],[0.62,1.2],[0.34,1.9],[0.05,3]],L?4:8,{x:s*(w-0.4),y:y+1.5,z:z0+0.5});
+  if(L)return;
+  // the figures: tallest at the middle, down to the ones that lie in the corners
+  marble(k,COL.warm);k.box(-w*0.82,base,z0+0.15,w*0.82,base+0.55,z0+deep,{faces:'nwet'});
+  gold(k);for(let i=0;i<28;i++){const a=TAU*i/28,c=Math.cos(a),q=Math.sin(a),r1=i%2?2.1:2.9;k.tri([c*1.25+q*0.1,base+3.3+q*1.25-c*0.1,z0+deep-0.12],[c*1.25-q*0.1,base+3.3+q*1.25+c*0.1,z0+deep-0.12],[c*r1,base+3.3+q*r1,z0+deep-0.06])}
+  const cast=[['gado',0,1.02],['sercie',3.3,1.04],['warking',6.2,0.86],['scholar',9.1,0.86],['gladiator',11.9,0.70],['sercie',14.6,0.54]];
+  for(const [f,x,s] of cast)for(const e of x?[-1,1]:[1]){const g=f==='gado'?0.62:0.98;yield* figure(k,f,e*x,base+0.55,z0+0.75,-e*(x?0.42:0),f==='gado'?0.84:s*1.03,{sink:f==='gado'?1.5:g,white:true})}
+}
+// a sentry's house at the head of the stair: four columns, a little dome, a pennant
+function guardhouse(k,x,z,L){
+  marble(k,COL.warm);k.box(x-2,P,z-2,x+2,P+0.5,z+2,{faces:'nswet'});marble(k,COL.shade,0.6);k.box(x-1.15,P+0.5,z-1.1,x+1.15,P+4,z+1.4,{faces:'swe'});
+  for(const a of [-1,1])for(const b of [-1,1])column(k,x+a*1.6,P+0.5,z+b*1.6,3.5,0.24,L,{flutes:12,seg:8});
+  marble(k);k.box(x-2,P+4,z-2,x+2,P+4.5,z+2,{faces:'nsweb'});molding(k,rectPath(x-2,z-2,x+2,z+2),P+4.5,0.35,0.3,L);dome(k,x,P+4.85,z,1.9,1.5,L,{ribs:8,seg:L?8:20,id:11,color:COL.lead2});
+  gold(k);k.tube([[x,P+6.3,z],[x,P+9.6,z]],0.06,{seg:4});paint(k,COL.blue);k.id=6;k.sheet([[[x,P+9.5,z],[x+0.9,P+9.4,z],[x+1.9,P+9.1,z]],[[x,P+8.5,z],[x+0.9,P+8.7,z],[x+1.9,P+8.9,z]]],{wind:u=>u*0.3});
+}
+// down the middle of the great stair: water from basin to basin between beds of clipped box and roses
+function* waterStair(k,L){
+  const n=5,run=24/n;
+  for(let i=0;i<n;i++){const z0=ZF+i*run,z1=z0+run,y=1.15+i*1.2;
+    marble(k,COL.warm);k.box(-5.2,0,z0,5.2,y,z1,{faces:'nwe'});for(const s of [-1,1]){k.box(s*2.6-0.22,y,z0,s*2.6+0.22,y+0.5,z1,{faces:'nswet'});k.box(s*5-0.25,y,z0,s*5+0.25,y+0.75,z1,{faces:'nswet'});molding(k,s>0?[[5.25,z0],[5.25,z1]]:[[-5.25,z1],[-5.25,z0]],y+0.55,0.22,0.16,L,false)}
+    k.box(-2.4,y,z0,2.4,y+0.42,z0+0.4,{faces:'nst'});if(!i){marble(k,COL.white,1,2);k.wall(4.9,z0-0.05,-4.9,z0-0.05,0.25,1.0)}
+    k.mat(9,{color:[0.03,0.15,0.18]});deck(k,-2.4,z0+0.3,2.4,z1,y+0.36);if(i){k.mat(9,{color:[0.05,0.2,0.24],y:-1});k.quad([1.9,y-0.8,z0-0.05],[-1.9,y-0.8,z0-0.05],[-1.9,y+0.43,z0-0.02],[1.9,y+0.43,z0-0.02])}
+    for(const s of [-1,1]){k.mat(15,{color:[0.05,0.045,0.03]});deck(k,s>0?2.8:-4.8,z0,s>0?4.8:-2.8,z1,y+0.3);
+      if(L===1){k.mat(10,{color:COL.leaf});k.box(s*3.8-0.95,y+0.3,z0+0.3,s*3.8+0.95,y+1.0,z1-0.3,{faces:'nswet'})}
+      else for(let j=0;j<7;j++){k.mat(10,{color:j%2?[0.05,0.115,0.032]:[0.07,0.14,0.04],y:0.02,seed:(j*0.37)%1});k.sphere(s*3.8+(j%2?0.35:-0.35),y+0.55,z0+0.5+j*0.63,0.72,0.55,0.6,{seg:7,rings:5,noise:(a,b,c)=>1+0.16*Math.sin(a*9+j)*Math.sin(b*8)*Math.sin(c*9+i)});
+        k.mat(10,{color:[[0.55,0.10,0.14],[0.70,0.62,0.48],[0.60,0.30,0.10]][(i+j)%3],y:0.03});for(let q=0;q<3;q++)k.sphere(s*3.8+Math.sin(q*2.4+j)*0.75,y+0.98+0.08*Math.sin(q*5+j),z0+0.5+j*0.63+Math.cos(q*2.4+j)*0.4,0.14,0.11,0.14,{seg:4,rings:3})}}
+    yield}
 }
 
 function* portico(k,L){
@@ -418,6 +549,7 @@ function skyline(k,drop){
   gold(k);for(const s of [-1,1])k.lathe([[1.5,0],[0,19]],4,{x:s*52,y:P,z:-100});
   marble(k);lit(-62,-40,62,60,P,P+24);walls(-62,-40,62,60,P+24,P+26.4);deck(k,-62,-40,62,60,P+26.4);k.box(-44,P+16,-58,44,P+18,-40,{faces:'nweb'});deck(k,-44,-58,44,-40,P+18);
   for(let i=0;i<7;i++)k.cyl(-39+i*13,P,-56,2,1.8,16,3,{caps:false});
+  {const w=24.2,y=P+26.4,H=8.1;marble(k);k.box(-22,P+24,-45.3,22,y,-39,{faces:'nweb'});for(let i=0;i<6;i++)k.cyl(-17+i*6.8,P+18,-43.4,0.8,0.7,6.4,3,{caps:false});k.tri([w,y,-45],[-w,y,-45],[0,y+H,-45]);k.mat(11,{color:COL.lead2});q([-w,y,-26],[0,y+H,-26],[0,y+H,-45.4],[-w,y,-45.4]);q([w,y,-45.4],[0,y+H,-45.4],[0,y+H,-26],[w,y,-26]);gold(k);k.sphere(0,y+H+2.4,-44.8,1.5,1.5,0.5,{seg:6,rings:4});marble(k);k.box(-11.8,P+16,-61.9,11.8,P+18,-58,{faces:'nwetb'})}
   const cap=(x,y,z,r,h)=>{marble(k,COL.white);lit(x-r-1,z-r-1,x+r+1,z+r+1,y-9,y,4.5,4.5);deck(k,x-r-1,z-r-1,x+r+1,z+r+1,y);k.mat(11,{color:COL.lead});k.lathe([[r,0],[r*0.7,h*0.7],[0,h]],6,{x,y,z})};
   for(const sx of [-1,1])for(const z of [-35,55])cap(sx*58,P+32,z,7,7);
   const y=P+26.4,z=DOME.z;marble(k);k.cyl(0,y,z,33,33,DRUM+3,10,{caps:false});
@@ -442,7 +574,7 @@ export const PALACE_SECTIONS=['base','main','west','east','gardens','court'];
 export function* palaceSteps({seed=1,lod=0,drop=2.76,section}={}){
   const k=new Kit(),L=lod|0,rnd=mulberry32(seed*977+3);k.mat(2,{seed:(seed*0.137)%1});
   if(L>=2){skyline(k,drop);return yield* k.buildSteps()}
-  const all={base:()=>[podium(k,L),grandStair(k,L),approach(k,L,drop)],main:()=>[mainHall(k,L),portico(k,L),bayPortico(k,L),centralDome(k,L)],
+  const all={base:()=>[podium(k,L),grandStair(k,L),approach(k,L,drop)],main:()=>[mainHall(k,L),grandFront(k,L),bayPortico(k,L),centralDome(k,L)],
     west:()=>[wing(k,-1,L),sanctuary(k,L),feastHall(k,-133,8,L),court(k,-1,L,rnd)],court:()=>[ariteaCourt(k,L,rnd)],east:()=>[wing(k,1,L),council(k,133,8,L),court(k,1,L,rnd),eyrie(k,150,112,L)],gardens:()=>[gardens(k,L,rnd),bayFront(k,L,rnd)]};
   for(const name of section?[section]:PALACE_SECTIONS)for(const part of all[name]()){yield* part;yield}
   return yield* k.buildSteps();

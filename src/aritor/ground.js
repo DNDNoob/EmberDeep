@@ -190,16 +190,18 @@ void main(){
     // the quarter's tint; footpaths worn pale across it, and grime where nobody walks
     float walk=ifb(p.xz*0.045+vec2(11.0)),worn=smoothstep(0.075,0.0,abs(walk-0.5)+(nf-0.5)*0.05),grime=smoothstep(0.52,0.75,ifb(p.xz*0.021+31.0));
     al*=mix(vec3(1.0),mix(mix(vec3(0.95,0.9,0.84),pv.rgb*2.0,0.35),pv.rgb*1.86,max(cob,flag))*(1.0-0.26*grime)*(1.0+0.2*worn),earth);ro=mix(ro,0.55,worn*earth*0.6);}
-  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),fade=smoothstep(0.34,0.09,px);vec3 base=mix(vec3(0.29,0.25,0.195),vec3(0.38,0.33,0.255),smoothstep(0.3,0.7,nz*0.6+n2*0.4));
+  if(main>0.001&&marble<0.999){float off=texture(uWay,u).r,ax=abs(off),fade=smoothstep(0.34,0.09,px);vec3 base=mix(vec3(0.225,0.200,0.165),vec3(0.325,0.290,0.235),smoothstep(0.3,0.7,nz*0.6+n2*0.4));
     // well laid courses of dressed stone, wheel tracks worn into them, a curb and its gutter along each side
     vec2 q=p.xz+vec2(in2(p.xz*0.35),in2(p.xz*0.35+5.0))*0.07;q.y/=0.42;float row=floor(q.y);q.x=q.x/0.64+h22(vec2(row,13.0)).x;vec2 i=vec2(floor(q.x),row),f=fract(q);
     float k=h22(i+31.0).x,e=min(min(f.x,1.0-f.x)*0.64,min(f.y,1.0-f.y)*0.42),far2=smoothstep(2.6,0.7,px);
     vec3 c=base*(0.9+0.2*n0)*(1.0+(h22(floor(p.xz/vec2(3.1,2.3))+7.0).x-0.5)*0.16*far2);vec2 nn=vec2(0.0);float a=0.94;
     if(fade>0.001){float j=smoothstep(0.004,0.028,e);vec3 st=c*(0.74+0.52*k)*(0.88+0.24*ifb(p.xz*5.0+k*40.0))*mix(vec3(1.0),vec3(1.09,0.97,0.85),step(0.7,fract(k*6.1)))*mix(vec3(1.0),vec3(0.91,0.96,1.05),step(0.82,fract(k*11.7)));
-      c=mix(c,mix(c*0.64,st,j),fade);nn=(vec2((f.x<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.x,1.0-f.x)*0.64)),(f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.y,1.0-f.y)*0.42)))*0.22+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
-    float rut=(exp(-pow((ax-1.6-0.12*nz)/0.17,2.0))+exp(-pow((ax-3.3-0.12*nz)/0.17,2.0)))*(1.0-smoothstep(1.0,3.0,px));c*=1.0-0.30*rut*(0.6+0.8*n0);
+      // some stones broken across, worn hollow, or taken up and packed with cobbles; dirt packed in the joints, weeds in them by the walls
+      float cr=abs(f.x-0.5-(h22(i+53.0).x-0.5)*0.5-(in2(p.xz*7.0)-0.5)*0.14)*0.64;j*=1.0-(1.0-smoothstep(0.004,0.016+px,cr))*step(0.80,h22(i+53.0).y)*0.8;st*=0.86+0.28*in2(p.xz*2.1+k*20.0);st=mix(st,vec3(0.15,0.13,0.105)*(0.7+0.7*in2(p.xz*19.0)),step(0.965,fract(k*17.3)));
+      c=mix(c,mix(mix(c*0.44,vec3(0.085,0.095,0.045)*(0.7+0.7*nf),smoothstep(4.6,6.6,ax+(nf-0.5)*2.0)*smoothstep(0.56,0.72,n2)*0.55),st,j),fade);nn=(vec2((f.x<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.x,1.0-f.x)*0.64)),(f.y<0.5?-1.0:1.0)*(1.0-smoothstep(0.0,0.06,min(f.y,1.0-f.y)*0.42)))*0.22+(vec2(ifb(p.xz*2.3),ifb(p.xz*2.3+3.0))-0.5)*0.3)*fade;a=mix(a,0.72+0.28*j,fade);}
+    float rut=(exp(-pow((ax-1.6-0.12*nz)/0.17,2.0))+exp(-pow((ax-3.3-0.12*nz)/0.17,2.0)))*(1.0-smoothstep(1.0,3.0,px));c*=1.0-0.36*rut*(0.6+0.8*n0);c*=mix(vec3(1.0),vec3(0.66,0.60,0.52),smoothstep(0.56,0.76,ifb(p.xz*0.37+51.0)+(nf-0.5)*0.22)*0.7);
     // the crown swept pale by feet and wheels, the sides dark with dung and dust
-    c*=mix(0.80,1.10,smoothstep(5.6,2.4,ax+(nf-0.5)*1.6))*(1.0-0.16*smoothstep(0.55,0.72,n2));
+    c*=mix(0.70,1.14,smoothstep(6.4,2.2,ax+(nf-0.5)*2.2))*(1.0-0.16*smoothstep(0.55,0.72,n2));
     float gut=band1(ax,5.72,6.08),curb=band1(ax,6.08,6.46),edge=band1(ax,6.46,6.6),crown=1.0-smoothstep(0.03,0.09,ax);
     c=mix(c,base*(0.5+0.18*nf),gut);c=mix(c,vec3(0.54,0.50,0.43)*(0.86+0.26*in2(p.xz*0.9)),curb);c=mix(c,base*0.45,max(edge,crown*0.35));
     al=mix(al,c,main);bump=mix(bump,nn*(1.0-curb),main);ro=mix(ro,0.64-0.14*rut-0.18*gut,main);ao=mix(ao,a*(1.0-0.3*gut),main);}
