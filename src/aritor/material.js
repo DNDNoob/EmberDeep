@@ -184,7 +184,8 @@ Cell cellAt(vec3 p,vec3 gn,float room,bool person){
     for(int i=0;i<uCellN;i++){vec4 I=uCellI[i];if(!person&&room>8.5?abs(I.x-room)>0.5:mod(I.x-room,8.0)>0.5)continue;
       int b=int(I.y);vec3 d=a-uBld[b].xyz;vec2 r=uBldR[b].xy,q=vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x);vec4 o=uCell[i];
       if(q.x>o.x-m&&q.x<o.y+m&&q.y>o.z-m&&q.y<o.w+m){d=p-uBld[b].xyz;return Cell(vec2(d.x*r.x-d.z*r.y,d.x*r.y+d.z*r.x),o,b,I.z,I.x,I.w);}}}
-  return Cell(vec2(0.0),vec4(0.0),-1,3.0,room,uBld[0].w>0.5?2.4:1.0);   // between two rooms underground no day either
+  float dark=1.0;for(int b=0;b<3;b++)if(uBld[b].w>0.5&&p.y<uBld[b].y+4.4&&distance(p.xz,uBld[b].xz)<60.0)dark=2.4;
+  return Cell(vec2(0.0),vec4(0.0),-1,3.0,room,dark);   // between two rooms underground no day either
 }`;
 // The light of a room: day through the windows and door (a sun patch that follows the sun, cool sky fill, a shaft of dust), bounce off
 // floor and walls, the room\'s own lamps and fire, and the shade of corners, furniture and feet. No shadow map is read indoors.

@@ -8,7 +8,7 @@ const door=(x,z,axis,w,h,t,o)=>({x,z,axis,w,h,t,...o});
 const room=(id,x0,x1,z0,z1,h,wall,o)=>({id,x0,x1,z0,z1,h,floor:'flag',see:'none',wall,wmat:1,light:2.5,...o});
 const cave=(id,x0,x1,z0,z1,h,vault,o)=>({id,x0,x1,z0,z1,h,vault,cave:true,see:'none',floor:'earth',wall:ROCK,light:3,...o});
 const barrel=(rise,color,o)=>({vault:rise,bare:{mat:1,color},verse:false,...o});
-const POND={x0:-41.5,x1:-32.5,z0:-27.5,z1:-17.5,wild:true,color:[0.02,0.16,0.15],glow:0.45},CISTERN={x0:15.4,x1:25.2,z0:-12.6,z1:-4.4,color:[0.03,0.08,0.07],glow:0.2,bed:[0.10,0.12,0.10],band:[0.14,0.13,0.09],rim:PALE};
+const POND={x0:-41.5,x1:-32.5,z0:-27.5,z1:-17.5,wild:true,color:[0.015,0.13,0.12],glow:0.32},CISTERN={x0:15.4,x1:25.2,z0:-12.6,z1:-4.4,color:[0.015,0.04,0.035],glow:0.12,bed:[0.10,0.12,0.10],band:[0.14,0.13,0.09],rim:PALE};
 const lich=(x,z,yaw,o)=>({k:'lichen',x,z,yaw,...o});
 export default {
   id:'under',name:'',at:'cemetery',deep:true,down:DOWN,size:[96,68],stone:STONE,
@@ -29,8 +29,8 @@ export default {
     cave('great cave',-45,-22.2,-31.4,-10.4,2.05,1.25,{pools:[POND],rough:0.9}),
     cave('lichen cave',-43,-25.6,-7.2,13.6,1.9,1.1)],
   doors:[
-    door(6,6.9,'x',1.3,2.2,1.0,{arch:true}),door(-20.95,4.4,'z',1.4,2.1,1.5,{arch:true}),door(12.8,4.6,'z',1.7,2.3,1.2,{arch:true}),door(0,2,'x',1.8,2.4,1.2,{arch:true}),
-    door(0,-8.8,'x',1.8,2.4,1.2,{arch:true}),door(8.7,-20,'z',1.4,2.2,1.4,{arch:true}),door(18,-0.7,'x',1.5,2.2,1.4,{arch:true}),door(27.8,-8.2,'z',1.6,2.2,1.2,{arch:true}),
+    door(6,6.9,'x',1.3,2.05,1.0,{arch:true}),door(-20.95,4.4,'z',1.4,2.1,1.5,{arch:true}),door(12.8,4.6,'z',1.7,2.1,1.2,{arch:true}),door(0,2,'x',1.8,2.1,1.2,{arch:true}),
+    door(0,-8.8,'x',1.8,2.4,1.2,{arch:true}),door(8.7,-20,'z',1.4,2.2,1.4,{arch:true}),door(18,-0.7,'x',1.5,2.2,1.4,{arch:true}),door(27.8,-8.2,'z',1.6,2.05,1.2,{arch:true}),
     door(-8.6,-20,'z',1.3,2.1,1.2,{arch:true}),door(-21.4,-20,'z',1.4,2.0,1.6,{rock:true}),door(-34,-8.8,'x',1.8,2.0,3.2,{rock:true}),door(-24.4,6,'z',1.4,2.0,2.4,{arch:true})],
   windows:[],
   pools:[POND,CISTERN],

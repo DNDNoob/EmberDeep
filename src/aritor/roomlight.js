@@ -39,6 +39,7 @@ export function createRoomLight({P,materials,life,homes}){
       for(const y of new Set(b.def.rooms.map(r=>r.y||0)))L.push([d-(P.civicAt(eye.x,eye.z,eye.y)===b?100-Math.abs(eye.y-b.F-1.6-y):0),[b,y],civic])}
     L.sort((a,b)=>a[0]-b[0]);
     let nc=0,no=0,nf=0;seen=L.slice(0,3).map(([,o,as])=>as(o));floors.length=0;
+    for(let i=seen.length;i<3;i++)set('uBld',i,0,0,0,0);
     seen.forEach((B,i)=>{
       const c=Math.cos(B.yaw),n=Math.sin(B.yaw),world=(x,z)=>[B.x+x*c+z*n,B.z-x*n+z*c];floors.push(B);
       set('uBld',i,B.x,B.y,B.z,B.deep?1:0);set('uBldR',i,c,n,B.door,B.front);
