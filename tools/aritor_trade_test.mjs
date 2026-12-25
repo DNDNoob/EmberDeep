@@ -4,6 +4,7 @@ import {GOODS,BY_NEED,goodsFor,districtFactor,DISTRICT} from '../src/aritor/trad
 import {EVENTS,WARS,FAMINES,worldEvents,eventFactors,regionOutput,warmth} from '../src/aritor/trade/world-events.js';
 import {REGIONS,STATES,stateOf} from '../src/aritor/trade/regions.js';
 import {createMarket,newsLines,arrival,TALK,line,BURN_IN} from '../src/aritor/trade/market.js';
+import {falseRumors} from '../src/aritor/trade/stories.js';
 import {coinWords,coinShort,SETIL_PER} from '../src/aritor/trade/coins.js';
 import {createAccount,cleanAccount,CAPACITY,unitShare} from '../src/aritor/trade/account.js';
 import {dateOf,CALENDAR_YEAR,dayNumber} from '../src/aritor/agravosk-system.js';
@@ -193,7 +194,9 @@ for(const id of ids){
     assert.ok(prices.length<=3);odd+=prices.length;
     for(const x of prices){said.add(x.text.split(' ').slice(0,3).join(' '));say(x.text,'price news');assert.ok(!/just now|very dear|^\w+:/.test(x.text),x.text)}
     const lines=newsLines(m,d),now=m.events(d);
-    assert.ok(lines.length>=now.length&&lines.length<=now.length+5);
+    const heard=falseRumors(m,d);
+    assert.ok(lines.length>=now.length+heard.length&&lines.length<=now.length+heard.length+5);
+    for(const q of heard)assert.ok(lines.includes(q.text),'a false rumor is heard in the street');
     if(now.some(e=>e.kind==='war'))assert.equal(lines[0],now.find(e=>e.kind==='war').text);
     for(const s of lines)say(s,'newsLines');
     for(const x of n){assert.ok(x.key.startsWith('2:')&&[-1,0,1].includes(x.tone));assert.ok(x.text.length<90,x.text)}

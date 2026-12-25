@@ -21,62 +21,62 @@ const T=(lead,on,over)=>({lead:lead.split('|'),on:on.split('|'),over:over.split(
 
 export const EVENTS=[
   W('war_reshav','War in the Reshav','the war in the Reshav',{reshav:{output:{metal:0.7,all:0.9},road:0.55}},T(
-    'The desert tribes are gathering out in the Reshav, they say.|A rider says the Reshav tribes are sharpening spears.',
-    'The tribes are raiding the Reshav road. Nothing gets through whole.|Another caravan burned in the Reshav. Iron will cost you.',
-    'The Reshav raiders have drawn off. The caravans are forming again.|Quiet in the Reshav at last. Give the road a week.')),
+    'The desert tribes are gathering out in the Reshav, they say.|A rider says the Reshav tribes are sharpening spears.|Traders from the Reshav are packing their tents in a hurry.',
+    'The tribes are raiding the Reshav road. Nothing gets through whole.|Another caravan burned in the Reshav. Iron will cost you.|No caravan leaves the Reshav without guards, and few leave.',
+    'The Reshav raiders have drawn off. The caravans are forming again.|Quiet in the Reshav at last. Give the road a week.|The desert road is open again, though folk still look over it.')),
   W('war_maja','Rising in the Maja Mountains','the rising in the Maja',{maja:{output:{all:0.75},road:0.6}},T(
-    'There is ugly talk coming down from the Maja Mountains.|The hill folk in the Maja have stopped coming to trade.',
-    'The Maja is up in arms. No wool or cheese is coming down.|Soldiers are marching to the Maja to put down the rising.',
-    'The rising in the Maja is put down. The herders are creeping back.|They say the Maja passes are open again.')),
+    'There is ugly talk coming down from the Maja Mountains.|The hill folk in the Maja have stopped coming to trade.|The wool men say the Maja folk are sharpening more than shears.',
+    'The Maja is up in arms. No wool or cheese is coming down.|Soldiers are marching to the Maja to put down the rising.|Nothing but bad news comes down from the Maja this week.',
+    'The rising in the Maja is put down. The herders are creeping back.|They say the Maja passes are open again.|The Maja herders are bringing their flocks down again.')),
   W('war_north','War on the northern front','the fighting in the north',{north:{output:{all:0.6},road:0.55},attaria:{road:0.9},woods:{road:0.85}},T(
-    'Scouts have seen giants moving near the northern front.|The wild tribes are lighting fires all along the north.',
-    'Giants and wild tribes are at the northern front. They want smiths.|Every cart north is full of spears. The front is hard pressed.',
-    'The northern front has held. The carts are coming home.|The giants have gone back into the north, for now.')),
+    'Scouts have seen giants moving near the northern front.|The wild tribes are lighting fires all along the north.|The smiths say the north is ordering spears by the hundred.',
+    'Giants and wild tribes are at the northern front. They want smiths.|Every cart north is full of spears. The front is hard pressed.|The north road is all soldiers, and no room for carts.',
+    'The northern front has held. The carts are coming home.|The giants have gone back into the north, for now.|Fewer spears going north now. A good sign.')),
   W('war_nefar','Quarrel at sea with Nefar','the quarrel with Nefar',{nefar:{road:0.45},nandoora:{road:0.86}},T(
-    'Sailors say Nefar is stopping our ships and looking in the holds.|Harsh words with Nefar over the sea lanes, I hear.',
-    'It is fighting at sea with Nefar. No frolt is coming in.|The fleet is out against Nefar, and half the trade with it.',
-    'The quarrel with Nefar is patched up. Ships are sailing again.|Nefar has made terms. There will be frolt on the stalls soon.')),
+    'Sailors say Nefar is stopping our ships and looking in the holds.|Harsh words with Nefar over the sea lanes, I hear.|A captain swears Nefar ships are shadowing ours.',
+    'It is fighting at sea with Nefar. No frolt is coming in.|The fleet is out against Nefar, and half the trade with it.|Ships wait in the harbor rather than meet Nefar at sea.',
+    'The quarrel with Nefar is patched up. Ships are sailing again.|Nefar has made terms. There will be frolt on the stalls soon.|Nefar flags are back in the harbor, all smiles.')),
   W('war_snake','Snake Sea crossings closed','the closed Snake Sea',{nandoora:{road:0.45}},T(
-    'Nandoora is muttering about shutting the Snake Sea crossings.|The ferrymen say Nandoora is turning some boats back.',
-    'Nandoora has closed the Snake Sea. No silk, no tea.|Nothing crosses the Snake Sea. Hold on to your paper.',
-    'Nandoora is letting boats across the Snake Sea again.|The crossings are open. The silk barges are loading.'),{nandoora:1.1},'closed sea'),
+    'Nandoora is muttering about shutting the Snake Sea crossings.|The ferrymen say Nandoora is turning some boats back.|A boatman says the Snake Sea crossings may close soon.',
+    'Nandoora has closed the Snake Sea. No silk, no tea.|Nothing crosses the Snake Sea. Hold on to your paper.|Bales for Aritor sit waiting on the far side of the Snake Sea.',
+    'Nandoora is letting boats across the Snake Sea again.|The crossings are open. The silk barges are loading.|Boats are crossing the Snake Sea in a long line again.'),{nandoora:1.1},'closed sea'),
   W('war_plains','Raiders on the Eastern Plains','the raids on the plains',{plains:{output:{all:0.75},road:0.55}},T(
-    'Herdsmen say strange riders are watching the Eastern Plains.|There is talk of raiders gathering out on the plains.',
-    'Raiders are loose on the Eastern Plains, driving off the herds.|No drover will cross the plains while the raiders are about.',
-    'The raiders are gone from the plains. Drovers are setting out.|Quiet on the plains again. The herds are on the move.'),{},'raiders'),
+    'Herdsmen say strange riders are watching the Eastern Plains.|There is talk of raiders gathering out on the plains.|A drover sold half a herd early. The plains make him nervous.',
+    'Raiders are loose on the Eastern Plains, driving off the herds.|No drover will cross the plains while the raiders are about.|The plains are not safe, and the herdsmen are staying away.',
+    'The raiders are gone from the plains. Drovers are setting out.|Quiet on the plains again. The herds are on the move.|Drovers are trusting the plains road again.'),{},'raiders'),
   W('war_pirates','Pirates on the Maradell run','the pirates off Maradell',{maradell:{road:0.45}},T(
-    'Sailors talk of strange sails off the coast of Maradell.|A ship from Maradell came in saying it was followed.',
-    'Pirates are taking ships on the run from Maradell.|Half the Maradell ships are hiding in port from pirates.',
-    'The pirates have been driven off. Maradell ships are sailing.|The sea road to Maradell is safe again, they say.'),{},'pirates'),
+    'Sailors talk of strange sails off the coast of Maradell.|A ship from Maradell came in saying it was followed.|The harbor watch is counting strange masts off Maradell.',
+    'Pirates are taking ships on the run from Maradell.|Half the Maradell ships are hiding in port from pirates.|Another Maradell ship is late, and folk fear the worst.',
+    'The pirates have been driven off. Maradell ships are sailing.|The sea road to Maradell is safe again, they say.|No pirate sail seen off Maradell for days.'),{},'pirates'),
 
   F('famine_attaria','Famine in Attaria','the famine in Attaria','attaria',T(
-    'The fields in Attaria have failed, and people are eating seed.|Families from Attaria are at the gates, asking for bread.',
-    'Attaria is starving. What little grain there is stays there.|Spare what you can. They are going hungry in Attaria.',
-    'The worst is past in Attaria. They are sowing again.|A few carts are coming from Attaria. People are eating there.'),{},1.2),
+    'The fields in Attaria have failed, and people are eating seed.|Families from Attaria are at the gates, asking for bread.|Attarian farmers are selling their carts to buy food.',
+    'Attaria is starving. What little grain there is stays there.|Spare what you can. They are going hungry in Attaria.|The roads from Attaria carry people now, not grain.',
+    'The worst is past in Attaria. They are sowing again.|A few carts are coming from Attaria. People are eating there.|There are green shoots in Attaria again.'),{},1.2),
   F('famine_spadilla','Famine in Spadilla','the famine in Spadilla','spadilla',T(
-    'The springs in Spadilla are running low. It worries people.|Drovers say the grass is gone round the Spadilla springs.',
-    'The springs have run dry in Spadilla, and people are hungry.|It is famine in Spadilla. The herds are thin and so are they.',
-    'Water is rising in the Spadilla springs again.|Spadilla is getting back on its feet, slowly.'),{},1.2),
+    'The springs in Spadilla are running low. It worries people.|Drovers say the grass is gone round the Spadilla springs.|Spadilla herdsmen are driving their animals a long way to drink.',
+    'The springs have run dry in Spadilla, and people are hungry.|It is famine in Spadilla. The herds are thin and so are they.|Spadilla is parched, and little leaves it.',
+    'Water is rising in the Spadilla springs again.|Spadilla is getting back on its feet, slowly.|The Spadilla springs are filling, drovers say.'),{},1.2),
   F('famine_maja','Hard winter in the Maja','the hard winter in the Maja','maja',T(
-    'Snow has come early to the Maja. The herders are fretting.|They say the Maja folk have not stored enough for winter.',
-    'The Maja is snowed in and hungry. Spare them a thought.|Flocks are dying in the Maja snow, and folk are going short.',
-    'The thaw has reached the Maja. Food is getting up to them.|The Maja passes are clearing. They came through it.'),{season:'winter'}),
+    'Snow has come early to the Maja. The herders are fretting.|They say the Maja folk have not stored enough for winter.|A shepherd says the Maja barns are half bare.',
+    'The Maja is snowed in and hungry. Spare them a thought.|Flocks are dying in the Maja snow, and folk are going short.|The Maja is living on what little it put by.',
+    'The thaw has reached the Maja. Food is getting up to them.|The Maja passes are clearing. They came through it.|Smoke rises from the Maja villages again, and supper with it.'),{season:'winter'}),
   F('famine_reshav','Famine in the Reshav','the dry wells in the Reshav','reshav',T(
-    'The wells are low in the Reshav. The tribes are worried.|A trader says the desert herds have little to drink.',
-    'The Reshav wells are failing, and the codov are dying.|The desert people are going hungry. Few caravans can set out.',
-    'Water is back in some of the Reshav wells.|The desert tribes are rebuilding their herds.'),{},1.1,{codov:0.35,scales:0.6,food:0.35,all:0.75}),
+    'The wells are low in the Reshav. The tribes are worried.|A trader says the desert herds have little to drink.|Desert riders are asking where else there is water.',
+    'The Reshav wells are failing, and the codov are dying.|The desert people are going hungry. Few caravans can set out.|Dry wells across the Reshav. The herds cannot walk far.',
+    'Water is back in some of the Reshav wells.|The desert tribes are rebuilding their herds.|The Reshav caravans are watering again at the old wells.'),{},1.1,{codov:0.35,scales:0.6,food:0.35,all:0.75}),
   F('famine_maradell','Padorak blight in Maradell','the blight in Maradell','maradell',T(
-    'Sailors say a rot has got into the Maradell padorak.|There is sickness on the padorak trees over in Maradell.',
-    'Maradell has lost its padorak, and people there are hungry.|The blight has taken everything in Maradell. Send what you can.',
-    'New shoots in Maradell. They will have a crop again.|Maradell is mending. A ship or two is loading there.'),{},1.1,{food:0.35,cider:0.35,all:0.75}),
+    'Sailors say a rot has got into the Maradell padorak.|There is sickness on the padorak trees over in Maradell.|A sailor showed me a padorak leaf from Maradell, all spotted.',
+    'Maradell has lost its padorak, and people there are hungry.|The blight has taken everything in Maradell. Send what you can.|Maradell ships come in light and leave loaded with grain.',
+    'New shoots in Maradell. They will have a crop again.|Maradell is mending. A ship or two is loading there.|Maradell padorak may be back before long.'),{},1.1,{food:0.35,cider:0.35,all:0.75}),
   F('famine_nandoora','Hunger in Nandoora','the hunger in Nandoora','nandoora',T(
-    'Nandooran ships are asking after grain. That is not like them.|I hear the crops are failing across the Snake Sea.',
-    'Nandoora is hungry. Their ships buy grain and bring little.|There is famine in Nandoora. They are buying all the wheat.',
-    'Nandoora has had a harvest at last.|The Nandoorans are sending goods again, not only asking.'),{},1.2,{all:0.75},0.7),
+    'Nandooran ships are asking after grain. That is not like them.|I hear the crops are failing across the Snake Sea.|Word from across the Snake Sea is of thin fields.',
+    'Nandoora is hungry. Their ships buy grain and bring little.|There is famine in Nandoora. They are buying all the wheat.|Nandoorans are selling fine things cheap to buy food.',
+    'Nandoora has had a harvest at last.|The Nandoorans are sending goods again, not only asking.|Nandoora is eating well again, the ferrymen say.'),{},1.2,{all:0.75},0.7),
   F('famine_plains','Famine on the Eastern Plains','the famine on the plains','plains',T(
-    'The herdsmen say the grass is failing on the Eastern Plains.|Thin herds are coming off the plains, I hear.',
-    'Herds are dying on the Eastern Plains, and people with them.|The plains folk are starving. They have little left to trade.',
-    'The grass is coming back on the plains.|The herdsmen are holding on. The herds will grow again.'),{},1.1,{leather:0.5,cloth:0.55,all:0.75}),
+    'The herdsmen say the grass is failing on the Eastern Plains.|Thin herds are coming off the plains, I hear.|A herdsman says the streams are low out on the plains.',
+    'Herds are dying on the Eastern Plains, and people with them.|The plains folk are starving. They have little left to trade.|The plains are brown, and the herds are thinner every week.',
+    'The grass is coming back on the plains.|The herdsmen are holding on. The herds will grow again.|Rope and hides are trickling in from the plains again.'),{},1.1,{leather:0.5,cloth:0.55,all:0.75}),
 
   E('rich_harvest','harvest','Rich harvest in Attaria','a rich harvest','rich harvest',1,{season:'summer',yields:'famine_attaria',
     regions:{attaria:{output:{wheat:1.35,chedam:1.2,ski:1.2,deram:1.2}}}},{},{},T(
@@ -201,6 +201,8 @@ function occurrence(seed,series,W,k,pick,odds,shift=0){
   }
   return {def,n:k,from,start:from+lead,end:from+lead+days-1,last:from+total-1};
 }
+// how often a thing comes about, in times a day, near enough (false rumors are dealt to match: stories.js); the eclipse keeps the calendar
+export const ratePerDay=def=>def.fixed?0:def.kind==='war'?WAR_ODDS/WAR_WINDOW/WARS.length:def.kind==='famine'?FAMINE_ODDS/FAMINE_WINDOW/FAMINES.length:0.94*def.weight/WINDOW;
 // -1 mid-winter .. 1 mid-summer, smooth: Kalon stands before Gado in the middle of each winter month
 const MIDWINTER=49.5;
 export const warmth=day=>-Math.cos(Math.PI*2*(day-MIDWINTER)/SMALL_YEAR);
@@ -238,7 +240,7 @@ function record(salt,o,day){
   const {def}=o,part=day<o.start?'lead':day<=o.end?'on':'over';
   const strength=part==='lead'?0.35:part==='on'?Math.min(1,(day-o.start+1)/3,(o.end-day+2)/3):0.5*(o.last-day+1)/(o.last-o.end);
   const lines=def.talk[part];
-  return {key:`${salt}:${def.id}:${o.n}:${part}`,id:def.id,kind:def.kind,name:def.name,part,strength,start:o.start,end:o.end,
+  return {key:`${salt}:${def.id}:${o.n}:${part}`,id:def.id,kind:def.kind,name:def.name,part,strength,from:o.from,start:o.start,end:o.end,
     text:lines[hashStr(`${salt}|${def.id}|${o.n}|${part}`)%lines.length]};
 }
 

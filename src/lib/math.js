@@ -8,6 +8,8 @@ export const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 export const clampMM=(v,a,b)=>Math.max(a,Math.min(b,v));
 
 export const lerp=(a,b,t)=>a+(b-a)*t;
+// the XP a skill's rank is reached at, the curve every skill goes up on: rank N at 25*N*(N+1) (50, 150, 300...). The caller caps the rank
+export const rankXp=rank=>25*rank*(rank+1);
 // GLSL-style name for lerp
 export const mix=lerp;
 
