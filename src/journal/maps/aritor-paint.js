@@ -289,7 +289,7 @@ export function*paintTile(g,m,{x0,z0,w,h,s,ox=0,oz=0}){
   // trees: the woods sown evenly, the parks and streets tree by tree
   {
     const size={broad:3.6,pine:3,cypress:1.8,olive:2.4,bush:1.3};
-    const crown=(k,x,z,r,v)=>{const img=m.crowns[k][Math.abs(v)%3];g.drawImage(img,x-r*1.4,z-r*1.5,r*2.8,r*2.8*img.height/img.width)};
+    const crown=(k,x,z,r,v)=>{const img=(m.crowns[k]||m.crowns[k==='poplar'||k==='spire'?'cypress':'broad'])[Math.abs(v)%3];g.drawImage(img,x-r*1.4,z-r*1.5,r*2.8,r*2.8*img.height/img.width)};
     const gap=street?8:Math.max(30,px(10)),C=P.cover,list=[];
     for(let j=Math.floor((z0-20)/gap);j*gap<z1+20;j++)for(let i=Math.floor((x0-20)/gap)-1;i*gap<x1+20+gap;i++){
       // every other row set half a step over, and each tree well off its spot, so no rows show

@@ -87,7 +87,7 @@ export function sercieWalks(h,head){
   const P=PORTAL;for(const s of [-1,1])box(s*P.a,P.z,s*P.hw,-2,13);box(-P.a,P.door,P.a,-2,13);
   deck(0,P.z-.75,0,7.6,1.5,0,P.floor);deck(0,(P.z+P.door)/2,0,P.a*2,P.door-P.z,P.floor);
   // people: guards at both ends, sercies on the terrace and the bridge
-  const spot=(act,x,z,yaw,y,who,named)=>{const [X,Z]=world(x,z);spots.push({act,x:X,y:h+y,z:Z,yaw:S.yaw+yaw,who,named})},PI=Math.PI;
+  const DAY=[1,.7,.15,.8,1,1],spot=(act,x,z,yaw,y,who,own)=>{const [X,Z]=world(x,z);spots.push({act,x:X,y:h+y,z:Z,yaw:S.yaw+yaw,who,...(own&&{chance:DAY})})},PI=Math.PI;
   for(const s of [-1,1]){spot('guard',s*2.9,D[1]-1.6,0,head-h);spot('guard',s*1.9,GATE.z-2.2,0,0);spot('watch',s*2.4,P.z-2.6,0,0,'sercie',true)}
   spot('watch',-24.6,-6,PI/2,0,'sercie',true);spot('watch',13,-24,2.2,0,'sercie',true);spot('watch',14.2,-23.1,-.95,0,'sercie',true);spot('read',21.5,-12,PI/2,0,'sercie',true);
   spot('watch',2.8,-86,-PI/2,yb(-86),'sercie',true);spot('watch',6,28.4,PI,0,'sercie',true);spot('watch',-10,-22,2.7,0,'sercie',true);
