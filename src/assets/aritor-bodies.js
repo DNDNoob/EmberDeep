@@ -268,6 +268,18 @@ function keeps(body,rig,name,part){
   const knee=rig.at.calf_l.y,brow=rig.at.eye_l.y+0.035;
   return y=>!(body==='boy'&&(name==='Trousers'||part===4)&&y<knee-0.09)&&!(body==='boy'&&(name==='Boots'||name==='Soles'||part===8)&&y>0.2&&y<knee+0.1)&&!((body==='guard'||body==='royal')&&(name==='HairShell'||part===6||name==='HairCap')&&y>brow+0.015);
 }
+// A full person's robe takes its stripes: hook(q,mesh) for sharedPersonModel's `finish`. kind: a look's `stripe` (aritor-people.js)
+export function stripes(kind){
+  return (q,m)=>{
+    const k=STRIPED.test(q.name)?kind||0:0;if(!k)return;
+    const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q),rest={value:new THREE.Matrix4()};
+    m.skeleton.bones[0].updateWorldMatrix(true,false);rest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix);
+    // the files' cloth points are packed small; the stripes go by where a point stands in the rest pose, in meters
+    q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uRest=rest;sh.vertexShader=sh.vertexShader.replace('void main() {','uniform mat4 uRest;varying vec3 vRest;\nvoid main() {\nvRest=(uRest*vec4(position,1.0)).xyz;');
+      sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vRest;\n${STRIPE_GLSL}void main() {`).replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aritorStripes(diffuseColor.rgb,vRest,${k}.0);`)};
+    q.customProgramCacheKey=()=>key()+'|stripe'+k;
+  };
+}
 export function deriveBody(body,source,light=false){
   const D=DERIVED[body],scene=cloneSkinned(source),rig=read(scene),female=!!FEMALE[D.base],skirted=female&&body!=='girl';
   const data=new Map(),R={};

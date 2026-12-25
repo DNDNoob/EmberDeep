@@ -277,7 +277,9 @@ export function islandPlant(kind,{seed=1,lod=0,moss=false}={}){
 }
 // shrubs and bushes, 0.4 to 2.5 m at scale 1, one mesh each
 export const SHRUBS=['box','hedge','rose','oleander','lavender','lilac','juniper','laurel','berry','broom','pampas'];
-export function shrubGeometry(kind){
+// plate: for a picture of one on its own (the journal): heads stand on stems that reach them, and berries are a size to be seen.
+// The city's own are planted without it.
+export function shrubGeometry(kind,{plate=false}={}){
   const R=mulberry32(1201+SHRUBS.indexOf(kind)*31),ra=(a,b)=>a+(b-a)*R();
   return mesh(({limb,card})=>{
     const leaves=(c,r,n,size,cell,col,o={})=>crown(card,R,{c,r,n,size,cell,col,core:0.12,wind:0.3,...o});
@@ -288,12 +290,12 @@ export function shrubGeometry(kind){
     else if(kind==='hedge'){for(let i=-1;i<=1;i++)leaves([i*0.45,0.5,0],[0.34,0.52,0.34],46,0.18,0,[0.045,0.1,0.028],{core:0.3,wind:0.1})}
     else if(kind==='rose'){stems(6,0.8,0.45);leaves([0,0.65,0],[0.65,0.5,0.65],50,0.22,0,GREEN.broad);flowers([0,0.68,0],[0.66,0.52,0.66],22,0.11,R()<0.5?[0.75,0.04,0.05]:[0.8,0.2,0.3])}
     else if(kind==='oleander'){stems(7,1.8,0.6);for(let i=0;i<6;i++){const a=i*TAU/6,c=[Math.cos(a)*0.55,ra(1.1,1.8),Math.sin(a)*0.55];leaves(c,[0.45,0.5,0.45],18,0.3,3,[0.06,0.13,0.055]);flowers(c,[0.42,0.45,0.42],6,0.12,[0.85,0.28,0.4])}leaves([0,0.8,0],[0.7,0.7,0.7],30,0.3,3,[0.05,0.11,0.045])}
-    else if(kind==='lavender'){leaves([0,0.2,0],[0.5,0.22,0.5],26,0.17,3,[0.1,0.15,0.1]);for(let i=0;i<34;i++){const a=R()*TAU,q=Math.sqrt(R())*0.55,x=Math.cos(a)*q,z=Math.sin(a)*q,h=0.62-q*0.35+ra(-0.06,0.08);card([x,h-0.18,z],[Math.cos(a),0.1,Math.sin(a)],0.05,0.2,5,[0,1,0],[0.09,0.14,0.08],0.5);card([x*1.12,h+0.06,z*1.12],[Math.cos(a*3),0.1,Math.sin(a*3)],0.045,0.11,6,[x,1,z],[0.34,0.13,0.62],0.5)}}
+    else if(kind==='lavender'){leaves([0,0.2,0],[0.5,0.22,0.5],26,0.17,3,[0.1,0.15,0.1]);for(let i=0;i<34;i++){const a=R()*TAU,q=Math.sqrt(R())*0.55,x=Math.cos(a)*q,z=Math.sin(a)*q,h=0.62-q*0.35+ra(-0.06,0.08);card([x,h-0.18,z],[Math.cos(a),0.1,Math.sin(a)],0.05,0.2,5,[0,1,0],[0.09,0.14,0.08],0.5);if(plate)limb([[x*0.5,0.12,z*0.5],[x*0.95,h*0.6,z*0.95],[x*1.12,h+0.02,z*1.12]],0.011,0.008,3,[0.09,0.14,0.08],0.4);card([x*1.12,h+0.06,z*1.12],[Math.cos(a*3),0.1,Math.sin(a*3)],0.045,0.11,6,[x,1,z],[0.34,0.13,0.62],0.5)}}
     else if(kind==='lilac'){stems(6,1.9,0.65);leaves([0,1.45,0],[0.95,0.85,0.95],85,0.3,0,[0.07,0.135,0.04]);leaves([0,0.6,0],[0.7,0.45,0.7],26,0.28,0,[0.05,0.1,0.03]);flowers([0,1.5,0],[0.98,0.9,0.98],30,0.17,R()<0.5?[0.45,0.2,0.65]:[0.82,0.8,0.78])}
     else if(kind==='juniper'){limb([[0,-0.1,0],[0,0.9,0]],0.06,0.02,4,BARK,0.1);for(let i=0;i<80;i++){const t=(i+R())/80,y=0.15+t*1.5,rr=0.55*(1-t*0.8)*ra(0.7,1.3),a=i*2.4,x=Math.cos(a),z=Math.sin(a);card([x*rr*0.8,y,z*rr*0.8],[x+ra(-0.6,0.6),0.3,z+ra(-0.6,0.6)],0.13,0.24,2,[x*0.9,0.5,z*0.9],[0.04,0.09,0.06].map(v=>v*(0.8+t*0.6)),0.15+t*0.2,ra(-0.2,0.2))}}
     else if(kind==='laurel'){stems(5,1.3,0.4);leaves([0,1.05,0],[0.85,1.05,0.85],120,0.27,0,[0.04,0.095,0.03],{core:0.3});leaves([0.45,0.6,0.25],[0.55,0.6,0.55],30,0.25,0,[0.055,0.11,0.032])}
-    else if(kind==='berry'){stems(6,1,0.55);leaves([0,0.8,0],[0.8,0.6,0.8],64,0.24,3,[0.085,0.14,0.05]);flowers([0,0.8,0],[0.78,0.6,0.78],26,0.055,[0.8,0.07,0.02])}
-    else if(kind==='broom'){for(let i=0;i<46;i++){const a=R()*TAU,q=ra(0.15,0.75),x=Math.cos(a)*q,z=Math.sin(a)*q,h=ra(0.6,1.3);card([x*0.6,h*0.55,z*0.6],[Math.cos(a),0.2,Math.sin(a)],0.13,h*0.55,5,[x,1,z],[0.08,0.14,0.035],0.5,ra(-0.2,0.2));if(i%2)card([x,h,z],[x,0.5,z],0.1,0.1,6,[x,1,z],[0.85,0.6,0.03],0.5,R()*6)}}
+    else if(kind==='berry'){stems(6,1,0.55);leaves([0,0.8,0],[0.8,0.6,0.8],64,0.24,3,[0.085,0.14,0.05]);flowers([0,0.8,0],[0.78,0.6,0.78],plate?34:26,plate?0.08:0.055,[0.8,0.07,0.02])}
+    else if(kind==='broom'){for(let i=0;i<46;i++){const a=R()*TAU,q=ra(0.15,0.75),x=Math.cos(a)*q,z=Math.sin(a)*q,h=ra(0.6,1.3);card([x*0.6,h*0.55,z*0.6],[Math.cos(a),0.2,Math.sin(a)],0.13,h*0.55,5,[x,1,z],[0.08,0.14,0.035],0.5,ra(-0.2,0.2));const k=plate?0.6:1;if(plate&&i%2)limb([[x*0.3,0,z*0.3],[x*0.6,h,z*0.6]],0.012,0.008,3,[0.08,0.14,0.035],0.4);if(i%2)card([x*k,h,z*k],[x,0.5,z],0.1,0.1,6,[x,1,z],[0.85,0.6,0.03],0.5,R()*6)}}
     else{for(let i=0;i<30;i++){const a=R()*TAU,x=ra(-0.3,0.3),z=ra(-0.3,0.3),h=ra(0.45,0.75);card([x,h*0.85,z],[Math.cos(a),0.2,Math.sin(a)],ra(0.18,0.3),h,5,[0,0.7,0.4],[0.14,0.17,0.06].map(v=>v*ra(0.8,1.25)),0.65,ra(-0.2,0.2))}
       for(let i=0;i<9;i++){const x=ra(-0.4,0.4),z=ra(-0.4,0.4),h=ra(1.4,1.9);limb([[x*0.3,0.2,z*0.3],[x,h,z]],0.008,0.004,3,[0.2,0.18,0.09],0.6);card([x,h+0.14,z],[R()-0.5,0.1,R()-0.5],0.07,0.22,5,[0,1,0],[0.62,0.55,0.4],0.75,3.14)}}
   });
@@ -338,6 +340,15 @@ const leafMat=(petal=[1,1,1])=>new THREE.ShaderMaterial({glslVersion:THREE.GLSL3
 const full=make=>{dense=1.45;const g=make();dense=1;return g};
 // any geometry in the trees' shader format, on its own
 export const shaderModel=g=>new THREE.Group().add(new THREE.Mesh(g,leafMat()));
+// a panel of tomalt vine off its wall, and a little clump of one kind of bed flower (color: index into BLOOMS)
+export const vinePanel=({variant=0,lod=0}={})=>shaderModel(full(()=>vineGeometry(variant,lod?1:0)));
+export function flowerClump({spike=false,colors=[0],seed=1}={}){
+  const G=new THREE.Group(),r=mulberry32(seed*97+3),geo=full(()=>flowerGeometry(spike,0)),o=new THREE.Object3D(),n=spike?5:7;
+  for(const [c,color] of colors.entries()){const m=new THREE.InstancedMesh(geo,leafMat(BLOOMS[color]),n);
+    for(let i=0;i<n;i++){const a=i*2.39996+c*1.7,q=0.34*Math.sqrt((i+c/colors.length)/n);o.position.set(Math.cos(a)*q,0,Math.sin(a)*q);o.rotation.y=r()*TAU;o.scale.setScalar(0.75+r()*0.45);o.updateMatrix();m.setMatrixAt(i,o.matrix)}
+    G.add(m)}
+  return G;
+}
 // kind 'froughter', or one of the plan's tree kinds
 export function plantModel(kind,{seed=1,lod=0}={}){
   const g=full(()=>kind==='froughter'?froughterGeometry(seed%2,lod?1:0):treeGeometry(kind,kind==='broad'?seed%2:0,lod?1:0));

@@ -15,15 +15,21 @@ const {BOSS_DEFS}=await load('src/bosses/index.js');
 const fails=[];const ok=(c,m)=>{if(!c)fails.push(m)};
 const warn=console.warn;console.warn=()=>{};
 const get=save=>k=>save[k]??null;
+// most of what follows is about everything the journal can show; what it shows now (scope.js) has its own cases at the end
+const jd=(g,live=null,place=null)=>J.journalData(g,live,place,J.SCOPES.all);
 const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,reputation,trade,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,nature,reputation,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
+// a bookmark's color and mark: a tab without its own would show a bare or borrowed bookmark
+const {TAB_COLORS,MARKS}=await load('src/journal/ornament.js');
+for(const t of J.JOURNAL_TABS)ok(TAB_COLORS[t.id]&&Object.hasOwn(MARKS,t.id),'bookmark: '+t.id+' needs a color and a mark (TAB_COLORS and MARKS in ornament.js)');
+ok(/b\.style\.setProperty\('--markart','var\(--mark-'\+t\.id/.test(readFileSync(resolve(root,'src/journal/book.js'),'utf8'))&&readFileSync(resolve(root,'src/journal/style.js'),'utf8').includes('background:var(--markart)'),'bookmark: every tab is handed its mark');
 
 // ---- empty saves
-let d=J.journalData(()=>null);
+let d=jd(()=>null);
 ok(d.you.name==='Delver'&&d.you.level===1&&d.you.gems===0&&!d.you.crawler&&!d.you.run,'empty: a new player');
 ok(!d.people.length&&!d.notes.length&&!d.quests.open.length&&Array.isArray(d.reputation)&&!d.reputation.length,'empty: nothing met, written or taken');
 ok(!tab('reputation').visible(d),'empty: no reputation bookmark without data');
@@ -35,7 +41,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariCrawler'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariSkills','ariCrawler'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -46,13 +52,13 @@ const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:
 for(const bad of junk){
   for(const key of [...KEYS,null]){
     try{
-      d=J.journalData(k=>key===null||k===key?bad:null);
+      d=jd(k=>key===null||k===key?bad:null);
       everything(d);
       ok(Number.isFinite(d.you.level)&&Number.isFinite(d.you.gems),'broken: numbers stay numbers');
     }catch(e){fails.push('broken save threw: '+(key||'every key')+' = '+JSON.stringify(bad)+': '+e.message)}
   }
 }
-try{J.journalData(()=>{throw new Error('storage is off')})}catch(e){fails.push('a store that throws: '+e.message)}
+try{jd(()=>{throw new Error('storage is off')})}catch(e){fails.push('a store that throws: '+e.message)}
 
 // ---- a full save
 const c=R.newCrawler(()=>0.4,{name:'Wren <b>&"',race:'elf',job:'bard'});
@@ -69,7 +75,7 @@ const save={name:'Ana <x>',up:{heart:2,boots:1,autoBrew:1},wallet:1234,deepest:9
   journalNotes:[{id:1,text:'<script>alert(1)</script>',at:5},{id:1,text:'second'},{id:3,text:'   '},'junk']};
 const before=JSON.stringify(save);
 const shared=Object.fromEntries(Object.entries(save));   // get() hands back the very objects, so a cleaner that writes would show
-d=J.journalData(get(shared),{depth:4,floor:'The Old Stonework',gems:12,shards:2,time:75});
+d=jd(get(shared),{depth:4,floor:'The Old Stonework',gems:12,shards:2,time:75});
 ok(JSON.stringify(save)===before,'saves are not changed by reading them');
 ok(d.you.level===4&&d.you.gems===1234&&d.you.best.depth===8&&d.you.deepest===9,'full: level (autoBrew is no upgrade), gems, best and deepest');
 ok(d.you.crawler?.race==='Elf'&&d.you.crawler.job==='Bard'&&d.you.crawler.stats.length===5&&d.you.crawler.stats[1].score===R.stat(c,'DEX'),'full: the crawler sheet');
@@ -163,7 +169,7 @@ const cg=G.newGossip();cg.met={ossi:2,b:1};cg.ties={'b|ossi':1};
 const rep={v:1,round:1,next:2,score:{crawler:-30},fac:{},bounty:{},deeds:[{id:1,k:'steal',by:'crawler',to:'b',key:'k1',t:'Wren took a <loaf>',w:-10,r:1,reach:0.5}]};
 const aritor={v:1,gossip:cg,rep,book:town},withCity={...save,aritor};
 const kept=JSON.stringify(aritor);
-d=J.journalData(get(withCity));
+d=jd(get(withCity));
 ok(JSON.stringify(aritor)===kept,'aritor: the save is not changed');
 ok(d.people.map(p=>p.id).join()==='ossi,teb,aritor:ossi,aritor:b','aritor: those met join the market\'s, ids apart: '+d.people.map(p=>p.id));
 const anso=d.people[2];
@@ -173,7 +179,7 @@ const place=d.reputation.find(x=>x.id==='aritor');
 ok(place?.name==='Aritor'&&place.view.people.map(p=>p.name).join()==='Anso Orrin,Mika Fenn'&&place.view.deeds.length===1,'aritor: its own reputation section');
 const cityHtml=html('people',d)+html('reputation',d);
 for(const raw of ['<early>','<Fenn>','<loaf>','Not Met</h4>'])ok(!cityHtml.includes(raw),'aritor: '+raw+' got through');
-d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
+d=jd(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
 
 // ---- who the crawler is in Aritor: a section of the You tab, escaped, and the city knows them by that name
@@ -181,18 +187,25 @@ const Who=await load('src/aritor/self/self.js');
 const me=Who.surprise(()=>0.3);await Who.fillIn(me,{rng:()=>0.3});me.made=true;
 Who.writeName(me,'Wilm Tester');Who.writeAnswer(me,'family','a <goose> & me');await Who.fillIn(me,{rng:()=>0.3});
 const ariSave={...withCity,ariCrawler:me},ariKept=JSON.stringify(ariSave);
-d=J.journalData(get(ariSave));
+d=jd(get(ariSave));
 ok(d.you.ari?.name==='Wilm Tester'&&d.you.ari.secret===me.secret&&d.you.ari.ties.length===me.ties.length&&JSON.stringify(ariSave)===ariKept,'ari: read, not written');
 const you=html('you',d);
 ok(you.includes('In Aritor')&&you.includes('Wilm Tester')&&you.includes(G.esc(me.secret))&&you.includes('goose &amp; me')&&!you.includes('<goose>'),'ari: shown, escaped');
-ok(!html('you',J.journalData(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
+ok(!html('you',jd(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
+// the same identity where the journal is all about Ari: under their Ari name, above what the city says
+d=J.journalData(get(ariSave),null,null,J.SCOPES.ari);
+const mine=html('you',d);
+ok(d.you.name==='Wilm Tester'&&mine.startsWith('<h3 class="j-h j-keep">Wilm Tester</h3>')&&!mine.includes('<span>Name</span>'),'ari scope: headed by their name in Ari');
+ok(mine.indexOf(G.esc(me.secret))>0&&mine.indexOf(G.esc(me.secret))<mine.indexOf('>In Aritor<')&&mine.includes('goose &amp; me')&&!mine.includes('<goose>'),'ari scope: who they are, above what the city says, escaped');
+ok(html('you',J.journalData(get({ariCrawler:me}),null,null,J.SCOPES.ari)).includes(G.esc(me.secret)),'ari scope: shown even before the city has anything to say');
+ok(!html('you',J.journalData(get({...withCity,ariCrawler:{...me,made:false}}),null,null,J.SCOPES.ari)).includes(G.esc(me.secret)),'ari scope: a half-made crawler is not shown');
 // ---- the map: its arithmetic, what it names and what it never names, and no tab before a visit
 const Geo=await load('src/journal/maps/geom.js'),Facts=await load('src/journal/maps/aritor-facts.js'),{MAPS}=await load('src/journal/maps/index.js');
-ok(!tab('map').visible(J.journalData(()=>null)),'map: no bookmark before a visit');
-ok(!tab('map').visible(J.journalData(get({'archive.doors':{kiln:{}},doorFieldwork:{aritor:{}}}))),'map: nor for other doors');
-for(const save of [{'archive.doors':{aritor:{}}},{aritor:{v:1}},{doorFieldwork:{aritor:{returned:true}}}])ok(tab('map').visible(J.journalData(get(save))),'map: shown after a visit: '+Object.keys(save));
-ok(tab('map').visible(J.journalData(()=>null,null,{id:'aritor',x:0,z:0,yaw:0})),'map: shown while there');
-ok(!tab('map').visible(J.journalData(()=>null,null,{id:'nowhere'})),'map: a place without a map offers none');
+ok(!tab('map').visible(jd(()=>null)),'map: no bookmark before a visit');
+ok(!tab('map').visible(jd(get({'archive.doors':{kiln:{}},doorFieldwork:{aritor:{}}}))),'map: nor for other doors');
+for(const save of [{'archive.doors':{aritor:{}}},{aritor:{v:1}},{doorFieldwork:{aritor:{returned:true}}}])ok(tab('map').visible(jd(get(save))),'map: shown after a visit: '+Object.keys(save));
+ok(tab('map').visible(jd(()=>null,null,{id:'aritor',x:0,z:0,yaw:0})),'map: shown while there');
+ok(!tab('map').visible(jd(()=>null,null,{id:'nowhere'})),'map: a place without a map offers none');
 const view={cx:120,cz:-40,s:.37,w:900,h:600};
 for(const [x,z] of [[0,0],[-3100,2500],[2800,-2700]]){const [a,b]=Geo.toWorld(view,...Geo.toScreen(view,x,z));ok(Math.hypot(a-x,b-z)<1e-6,'map: screen and world are each other\'s inverse')}
 ok(Geo.toScreen(view,120,-40).join()==='450,300'&&Geo.toScreen(view,220,-40)[0]>450&&Geo.toScreen(view,120,60)[1]>300,'map: east is right, south is down');
@@ -250,14 +263,14 @@ ok(Facts.namedRoads(P).map(r=>r.name).join()===Facts.RING_NAME,'map: only the st
 // ---- Trade: the market purse, goods and prices from 'aritorTrade'; no bookmark until there is something to show
 const trade=()=>tab('trade');
 for(const none of [null,{},{v:2,setil:50},{v:1},{v:1,setil:0,visits:3,lots:[],mark:{},seen:{}},{v:1,setil:-4,lots:[['nothing',2]],seen:{nothing:{price:3}}}]){
-  d=J.journalData(get({aritorTrade:none}));
+  d=jd(get({aritorTrade:none}));
   ok(!trade().visible(d),'trade: no bookmark for '+JSON.stringify(none));
   ok(html('trade',d).includes('class="j-empty"'),'trade: nothing to show says so');
 }
 const purse={v:1,setil:91,visits:2,lots:[['bread',2,2],['bread',1,0],['sword',1,9],['jecooth',3,0]],mark:{},
   seen:{wheat:{price:13,day:5,district:'harbor',title:'The <1st> of Somewhere'},bread:{price:7,day:5,district:'other',title:''},sword:{price:140,day:4,district:'__proto__',title:'x'}}};
 const keptPurse=JSON.stringify(purse);
-d=J.journalData(get({aritorTrade:purse}));
+d=jd(get({aritorTrade:purse}));
 ok(JSON.stringify(purse)===keptPurse,'trade: the save is not changed');
 ok(trade().visible(d)&&d.trade.purse==='1 gado, 3 duoa and 3 setil','trade: the purse in coins: '+d.trade?.purse);
 const loaf=d.trade.goods.find(g=>g.id==='bread'),blade=d.trade.goods.find(g=>g.id==='sword');
@@ -266,13 +279,131 @@ ok(d.trade.seen.map(s=>s.title).join()==='Baker,Armorer'&&d.trade.seen[0].rows.l
 const th=html('trade',d);
 ok(th.includes('Short sword')&&th.includes('by the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
 ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
-ok(trade().visible(J.journalData(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
-ok(!th.includes('Where goods come from'),'trade: no places until a shipments board is read');
-d=J.journalData(get({aritorTrade:{v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}}}));
+ok(trade().visible(jd(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
+ok(!th.includes('Where goods come from'),'trade: no places until a news board is read');
+const read={v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}};
+ok(!html('trade',jd(get({aritorTrade:read}))).includes('Very little is coming'),'trade: a newcomer is not told how much arrives');
+d=jd(get({aritorTrade:read,ariSkills:{v:1,xp:{merchant:60}}}));
 const places=html('trade',d);
 ok(trade().visible(d)&&d.trade.regions.length===1,'trade: a place read about shows the tab');
 ok(places.includes('Where goods come from')&&places.includes('Attaria')&&places.includes('Wide grain fields')&&places.includes('wheat')&&places.includes('Very little is coming')&&places.includes('3rd')&&!places.includes('<of>'),'trade: the place, its land, what it sends and how it stood: '+places);
 ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: only what was read is named');
+
+// the merchant's rank on top, and the last news read, with what was under each story when it was
+d=jd(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,paper:{title:'Market day 2',stories:[{mark:'rumor',source:'a street singer',head:'Talk <of> war',text:'They say <so>.',lines:['Iron up in 3 to 6 days (40%)']},{head:'',text:'x'}]}}}));
+const ranked=html('trade',d);
+ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trader'&&d.trade.merchant.next.at===300,'trade: the merchant rank');
+ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&ranked.includes('Market day 2')&&ranked.includes('Iron up in 3 to 6 days (40%)')&&ranked.split('In brackets: how likely it is.').length===2&&ranked.includes('Rumor, from a street singer')&&!ranked.includes('<so>')&&!ranked.includes('<of>'),'trade: rank and paper drawn and escaped: '+ranked);
+ok(ranked.indexOf('Merchant')<ranked.indexOf('Purse'),'trade: the rank comes first');
+ok(html('trade',jd(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
+// a peddler's head start shows here as it does at the market, and alone is no reason for the tab
+const peddler={...me,answers:{...me.answers,work:'a peddler'}};
+d=jd(get({ariCrawler:peddler,aritorTrade:{v:1,setil:1}}));
+ok(d.trade?.merchant.rank===1&&d.trade.merchant.title==='Peddler','trade: a peddler starts at rank 1');
+ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab');
+// ---- what the journal shows now: Ari alone (scope.js). Nothing from the maze or the market, whatever the saves hold, and no save touched
+{
+  ok(J.SHOWN===J.SCOPES.ari,'scope: the journal is all about Ari');
+  const ari=(s,place=null,live=null)=>J.journalData(get(s),live,place);
+  const tabs=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.id).join();
+  d=ari({});
+  ok(tabs(d)==='you,notes','ari, before a visit: You and Notes only: '+tabs(d));
+  const first=html('you',d);
+  ok(first.includes('j-invite')&&!/aritor|\bari\b|door|city|lake/i.test(first.replace(/<[^>]+>/g,' ')),'ari, before a visit: an inviting line that names nothing: '+first);
+  const full={...save,aritor,aritorTrade:purse,ach:{...save.ach,aritorRing:Date.UTC(2026,2,3)},
+    aritorNature:{v:1,seen:{froughter:{where:'in the Harbor',at:5},padayipm:{where:'in the Noble Quarter, near the Palace',at:6}}}};
+  const keptAll=JSON.stringify(full);
+  d=ari(full,null,{depth:4,floor:'The Old Stonework',gems:12,shards:2,time:75});
+  ok(JSON.stringify(full)===keptAll,'ari: saves are not changed, and the hidden ones are all still there');
+  ok(tabs(d)==='you,map,people,nature,reputation,trade,discoveries,notes'&&!tab('quests').visible(d),'ari: the tabs with something of Ari in them: '+tabs(d));
+  ok(d.discoveries.achievements.map(a=>a.title).join()===ACHIEVEMENTS.aritorRing.title,'ari: only the city\'s own achievement');
+  ok(!tab('discoveries').visible(ari({...full,ach:save.ach})),'ari: no Discoveries bookmark for the maze\'s');
+  const page=everything(d).replace(/<textarea[\s\S]*?<\/textarea>/g,'');
+  const hidden=[...Object.values(DOOR_KINDS).filter(k=>k.id!=='aritor').map(k=>G.esc(k.name)),...Object.entries(ACHIEVEMENTS).filter(([id])=>id!=='aritorRing').map(([,a])=>G.esc(a.title)),
+    ...BOSS_DEFS.map(b=>G.esc(b.name)),...Object.values(R.PERSONAS).map(p=>G.esc(p.name)),'Wren &lt;b','Teb lost his lamp','Ivo Reed','Salt ','Groundskeeper','Old Stonework','Gems','Crawler','Depth','person:ossi"','person:teb"','data-door=','mob:','in the market'];
+  for(const h of hidden)ok(!page.includes(h),'ari: nothing from the market or the maze: '+h);
+  ok(d.people.every(p=>p.id.startsWith('aritor:'))&&d.reputation.map(p=>p.id).join()==='aritor'&&d.maps.join()==='aritor','ari: only the city\'s people, name and map');
+  const you=html('you',d);
+  for(const t of ['Ana &lt;x&gt;','Standing in the city','1 gado, 3 duoa and 3 setil','People met','Plants and animals sketched','Visits'])ok(you.includes(t),'ari: You shows '+t);
+  ok(d.you.city.met===2&&d.you.city.sketched===2&&d.you.city.visits===2&&d.you.ari===null,'ari: its numbers are the saves\' own');
+  const fresh=ari({'archive.doors':{aritor:{}}});
+  ok(tabs(fresh)==='you,map,people,nature,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
+  ok(tab('nature').visible(ari({},{id:'aritor',x:0,z:0,yaw:0}))&&tab('people').visible(ari({},{id:'aritor',x:0,z:0,yaw:0})),'ari: the chapters open while there');
+  // and the other setting still shows the rest
+  const all=jd(get(full));
+  ok(tabs(all)==='you,quests,map,people,nature,reputation,trade,discoveries,notes'&&everything(all).includes('Wren')&&all.you.level===4,'all: everything is still there to be turned back on');
+
+  // ---- Nature: the species, the save and the finding rules
+  const {SPECIES,speciesById}=await load('src/journal/nature-species.js'),{cleanNature,NATURE_KEY}=await load('src/journal/nature-data.js');
+  const {ASSETS}=await load('src/assets/index.js');
+  ok(new Set(SPECIES.map(s=>s.id)).size===SPECIES.length&&SPECIES.every(s=>s.name&&s.note&&ASSETS[s.asset]&&(s.kind==='plant'||s.kind==='animal')),'nature: every species has a note and a catalog model');
+  ok(!/agravosk|dragon|curio/i.test(JSON.stringify(SPECIES))&&!speciesById('nothing'),'nature: neither the dragon nor any curio is a species');
+  for(const bad of [null,7,'x',[],{},{v:2,seen:{pine:{}}},{v:1},{v:1,seen:[1]},{v:1,seen:'pine'}])ok(!Object.keys(cleanNature(bad).seen).length,'nature save: '+JSON.stringify(bad));
+  const dirty={v:1,seen:{pine:{where:'x\u0001'+'y'.repeat(400),at:'soon'},nothing:{where:'z',at:1},olive:'yes',fern:{}},extra:1},keptDirty=JSON.stringify(dirty),clean=cleanNature(dirty);
+  ok(JSON.stringify(dirty)===keptDirty&&Object.keys(clean.seen).join()==='pine,fern'&&clean.seen.pine.where.length<=160&&!/\u0001/.test(clean.seen.pine.where)&&clean.seen.pine.at===0&&!('extra' in clean),'nature save: tidied without touching it: '+JSON.stringify(clean));
+  ok(html('nature',ari({aritorNature:{v:1,seen:{pine:{where:'<i>',at:1}}}})).includes('Seen &lt;i&gt;'),'nature: escaped');
+  d=ari(full);const nh=html('nature',d);
+  ok(slots(nh).join()==='nature:froughter,nature:padayipm'&&nh.includes('Plants')&&nh.includes('Animals')&&!/\d+ (of|\/) ?\d+/.test(nh),'nature: a plate for each found, and no count of what is left');
+
+  const F=await load('src/aritor/nature.js');
+  const see=(x,y,z,r,reach)=>F.inSight(0,0,0,0,0,1,x,y,z,r,reach);
+  ok(see(0,0,5,0.5,6)===5&&see(0,0,7,0.5,6)<0,'finding: within reach');
+  ok(see(0,0,-3,0.5,6)<0&&see(5,0,1,0.3,6)<0,'finding: looking away records nothing');
+  ok(see(0,0,0.2,0.5,6)>0&&see(12,0,20,6,40)>0&&see(12,0,20,0.3,40)<0,'finding: a big thing counts further off the middle than a small one');
+  ok(F.whereWords(P,fish.x,fish.z)==='in the Harbor, near the Fish Market','finding: where, in the map\'s words: '+F.whereWords(P,fish.x,fish.z));
+  // a small world: a pine of the plan's, a padayipm on a post, a wall that can be put up
+  const world={trees:[0,0,20,1,1,0],places:[],isles:[],garden:[],props:[]};
+  let store=null,wall=false;const said=[],writes=[];
+  const beast={on:true,x:100,y:0,z:6};
+  const finder=()=>F.createNature({P:{...P,...world},trees:{records:world.trees,under:[]},green:{placed:()=>undefined},life:{roofed:()=>wall,lists:{padys:[beast],tides:[],beasts:[]}},places:{planting:[],beasts:[]},
+    load:()=>store,save:v=>{store=v;writes.push(v)},say:t=>said.push(t),snd:()=>{}});
+  let n=finder();while(!n.ready)n.check(0.25,0,0,0,0,0,1);
+  const run=(times,x,y,z,fz=1)=>{for(let i=0;i<times;i++)n.check(0.25,x,y,z,0,0,fz)};
+  run(20,0,8,0,-1);ok(!writes.length,'finding: looking away records nothing');
+  run(3,0,8,0);ok(!writes.length,'finding: a glance is not enough');
+  run(1,0,8,0);ok(writes.length===1&&!!store?.seen.pine,'finding: a second of looking records it');
+  run(1,0,8,0);ok(said.join()==='Sketched: Pine','finding: and says so: '+said);
+  const kept1=JSON.stringify(store.seen.pine);
+  run(20,0,8,0);ok(writes.length===1&&JSON.stringify(store.seen.pine)===kept1,'finding: once, and the first sighting is kept');
+  wall=true;run(20,100,0.25,0);ok(!store.seen.padayipm,'finding: not through a wall');
+  wall=false;beast.on=false;run(20,100,0.25,0);ok(!store.seen.padayipm,'finding: not what is not there');
+  beast.on=true;run(30,100,0.25,0);ok(!!store.seen.padayipm&&said.length===2,'finding: a creature');
+  n=finder();while(!n.ready)n.check(0.25,0,0,0,0,0,1);run(20,0,8,0);ok(writes.length===2,'finding: what the save already has is not recorded again');
+  // notices are queued, never closer than the gap
+  store=null;said.length=0;n=finder();while(!n.ready)n.check(0.25,0,0,0,0,0,1);
+  run(8,0,8,0);beast.x=0;beast.z=6;run(8,0,0.25,0);ok(said.length===1,'finding: one notice at a time');
+  run(Math.ceil(F.GAP/0.25),0,0,0,-1);ok(said.length===2,'finding: and the next after a while');
+  const src=readFileSync(resolve(root,'src/aritor/nature.js'),'utf8').replace(/\/\/.*$/gm,'');
+  ok(!/\.(curios|den)\b|dragon-ride|curio-stage|createDragon|createCurios/.test(src),'finding: reads neither the dragon nor the curios');
+  const real=F.createNature({P,trees:{records:P.trees,under:[]},green:{placed:()=>undefined},life:{roofed:()=>false,lists:{padys:[],tides:[],beasts:[]}},places:{planting:[],beasts:[]},load:()=>null,save:()=>{},say:()=>{},snd:()=>{}});
+  for(let i=0;i<200&&!real.ready;i++)real.check(0.25,0,0,0,0,0,1);ok(real.ready,'finding: the city\'s plan is filed in a few checks');
+  // ready for trees and shrubs the city may plant before the book knows them: passed over at no cost
+  const {TREE_KINDS}=await load('src/aritor/plan.js');
+  ok(TREE_KINDS.every(k=>k==='bush'||F.TREES[k])&&['froughter','skideram','trestocur'].every(k=>speciesById(F.TREES[k][0])?.id===k),'finding: every kind of tree the plan has is some species');
+  {let out=null;const early=F.createNature({P:{...P,...world},trees:{records:[0,0,9,1,99,0],under:[]},green:{placed:k=>k==='rose'?[[0,0,5,1,0,0,1,0]]:undefined},life:{roofed:()=>false,lists:{padys:[],tides:[],beasts:[]}},places:{planting:[],beasts:[]},
+    load:()=>null,save:v=>out=v,say:()=>{},snd:()=>{}});for(let i=0;i<20;i++)early.check(0.25,0,0,0,0,0,1);
+    ok(speciesById('rose')?!!out?.seen.rose:!out,'finding: what has no row is not recorded')}
+  const secretName=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
+  ok(!secretName.test(SPECIES.map(s=>s.name+' '+s.note).join(' ')),'nature: no secret is named');
+}
+
+// ---- portraits of the townspeople: the look saved for those met, cleaned on read
+{
+  const {cleanFaces,faceLook}=await load('src/journal/faces-data.js'),{aritorLook}=await load('src/assets/aritor-people.js');
+  const good=[5,'merchant','','matron',1,0.6];
+  for(const bad of [null,7,'x',[],{},{v:2,faces:{a:good}},{v:1,faces:7},{v:1,faces:{a:'x',b:[1],c:[1.5,'town','','carter',0,1],d:[1,'town','elf','carter',0,1],e:[1,'town','','horse',0,1],f:[1,'town','','carter',2,1],g:[1,'town','','carter',0,0],h:[1,'<b>','','carter',0,1]}}])
+    ok(!cleanFaces(bad).size,'faces save: '+JSON.stringify(bad));
+  const person=name=>({name,short:'Freyessa',role:'r',details:[],traits:{},kind:'stall'});
+  const city={v:1,gossip:{v:1,met:{a:1,b:1,c:1}},book:{v:1,people:{a:person('Freyessa Wellson'),b:person('Freyessa Potterson'),c:{...person('Linny Reed'),short:'Linny'}},ties:[]},rep:{v:1}};
+  const save={aritor:city,aritorFaces:{v:1,faces:{a:good}}},kept=JSON.stringify(save),d=J.journalData(k=>save[k]??null);
+  const by=id=>d.people.find(p=>p.id==='aritor:'+id);
+  ok(JSON.stringify(by('a')?.look)===JSON.stringify(faceLook(good))&&!by('b')?.look&&JSON.stringify(save)===kept,'faces: a portrait for whoever has a saved look, and none otherwise');
+  ok(tab('people').blocks(d).join('').includes('person:aritor:a')&&!tab('people').blocks(d).join('').includes('person:aritor:b'),'faces: on their entry');
+  ok(d.web.nodes.map(n=>n.name).sort().join()==='Freyessa Potterson,Freyessa Wellson,Linny','web: whole names where first names repeat: '+d.web.nodes.map(n=>n.name));
+  // the saved numbers make the street's person again
+  const street=aritorLook(123,{role:'town',body:'gown',old:true,dull:0.6}),again=aritorLook(123,faceLook([123,'town','','gown',1,0.6]));
+  ok(JSON.stringify(street)===JSON.stringify(again),'faces: the same look from the saved numbers');
+}
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}

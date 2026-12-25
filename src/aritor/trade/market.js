@@ -2,6 +2,7 @@
 // and the price only ever follows the stock. Everything is a pure function of (salt, day): the same for a whole party, any day first. Pure.
 import {GOODS,BY_NEED,isGood,districtFactor} from './goods.js';
 import {REGIONS,stateOf} from './regions.js';
+import {falseRumors} from './stories.js';
 import {worldEvents,eventFactors,eachFactor,regionOutput,regionRoad,touches,eventDef,warmth} from './world-events.js';
 import {hash2,hashStr} from '../../lib/rng.js';
 import {clamp} from '../../lib/math.js';
@@ -44,7 +45,7 @@ const comesFrom=(id,places)=>places.some(r=>GOODS[id].from?.[r])||Object.keys(GO
 
 // a season's multipliers on one day: full at mid-season, nothing as the seasons turn
 const NO_SEASON={supply:1,demand:1};
-function seasonFactors(g,w){
+export function seasonFactors(g,w){
   if(!g.season)return NO_SEASON;
   const s=g.season[w<0?'winter':'summer'],k=Math.abs(w);
   return {supply:(s?.supply??1)**k,demand:(s?.demand??1)**k};
@@ -85,6 +86,8 @@ export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
     flows.set(day,F);
     return F;
   }
+  // a day's supply and demand worked out ahead, for whoever has a long run to do in small steps (forecast.js)
+  const warm=day=>{flow(Math.floor(day))};
   // {id: stock, 1 = what the city usually keeps}
   function at(day){
     day=Math.floor(day);
@@ -181,9 +184,12 @@ export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
     const all=IDS.map(id=>({id,pct:change(id,day)})).sort((a,b)=>b.pct-a.pct);
     return {up:all.filter(m=>m.pct>0).slice(0,n),down:all.filter(m=>m.pct<0).reverse().slice(0,n)};
   }
-  // what there is to talk about: the events, the three prices furthest out of line, and the two places sending least
+  // the rumors that will come to nothing, heard in the street like any other (stories.js); only in the world as the calendar deals it
+  const hearsay=day=>eventful===true?falseRumors(api,day).map(q=>({key:q.key,text:q.text,tone:eventDef(q.event).tone,rumor:true})):[];
+  // what there is to talk about: the events, the rumors, the three prices furthest out of line, and the two places sending least
   function news(day){
-    const out=events(day).map(e=>({key:e.key,text:e.text,tone:eventDef(e.id).tone}));
+    day=Math.floor(day);
+    const out=events(day).map(e=>({key:e.key,text:e.text,tone:eventDef(e.id).tone})).concat(hearsay(day));
     const odd=IDS.map(id=>({id,r:worth(id,day)/GOODS[id].base})).filter(o=>o.r>=DEAR||o.r<=CHEAP)
       .sort((a,b)=>Math.abs(Math.log(b.r))-Math.abs(Math.log(a.r))).slice(0,3);
     for(const {id,r} of odd){
@@ -196,11 +202,12 @@ export function createMarket({salt=0,events:eventful=true,burnIn=BURN_IN}={}){
     }
     return out;
   }
-  return {salt,at,events,price,sellPrice,trend,why,news,movers,shipments};
+  const api={salt,at,warm,events,price,sellPrice,trend,why,news,movers,shipments};
+  return api;
 }
-// today's wars, then the other events, then what and who is running short: plain sentences, for the townspeople to talk from
+// today's wars, then the other events, then the rumors, then what and who is running short: plain sentences, for the townspeople to talk from
 export function newsLines(market,day){
   const events=market.events(day),wars=e=>e.kind==='war'?0:1;
-  const short=market.news(day).filter(n=>/:(price|from):/.test(n.key)&&n.tone<0);
-  return [...events].sort((a,b)=>wars(a)-wars(b)).concat(short).map(n=>n.text);
+  const more=market.news(day).filter(n=>n.rumor||/:(price|from):/.test(n.key)&&n.tone<0);
+  return [...events].sort((a,b)=>wars(a)-wars(b)).concat(more).map(n=>n.text);
 }

@@ -262,6 +262,13 @@ function range(k,x0,x1,depth,h,roof,wall,L){
   k.mat(3,{color:roof});k.quad([x0-0.2,h+1.4+0.04,0.06],[x1+0.2,h+1.4+0.04,0.06],[x1+0.2,h-0.14,-depth-0.6],[x0-0.2,h-0.14,-depth-0.6]);
   k.mat(4,{color:COL.timber});k.quad([x1+0.2,h-0.26,-depth-0.6],[x0-0.2,h-0.26,-depth-0.6],[x0-0.2,h-0.14,-depth-0.6],[x1+0.2,h-0.14,-depth-0.6]);
 }
+// the skideram tree of the schools' yards: a twisted trunk and wide flat crowns that show over the wall
+export function skideramTree(k,tx,tz,L){
+  k.mat(4,{color:COL.bark});k.tube([[tx,0,tz],[tx+0.5,1.6,tz+0.2],[tx-0.2,3.2,tz-0.3],[tx+0.3,4.9,tz]],f=>0.75-f*0.42,{seg:L?5:9});
+  const lump=(a,b,c)=>1+0.15*Math.sin(a*8)*Math.sin(b*7)*Math.sin(c*9+1);
+  for(const [dx,y,dz,r] of [[2.6,5.4,0.6,2.2],[-2.4,5,1,2],[0.4,6.6,-1.2,2.6],[-0.6,5.6,2.2,1.8],[1.2,4.8,-2.4,1.6]]){k.mat(4,{color:COL.bark});k.tube([[tx,3.2,tz],[tx+dx*0.5,y-0.6,tz+dz*0.5],[tx+dx,y,tz+dz]],f=>0.28-f*0.18,{seg:5,caps:false});
+    k.mat(10,{color:[0.06,0.12,0.045],y:0.14});k.sphere(tx+dx,y+0.3,tz+dz,r,r*0.42,r,{seg:L?6:11,rings:L?4:7,noise:lump})}
+}
 function school_(k,L,rnd,{w,d,wall,roof,banners,mirror,fine}){
   const X=w/2,Z=d/2,T=0.7,H=3.05;
   // the ten foot wall with its coping and spikes turned inward
@@ -288,11 +295,7 @@ function school_(k,L,rnd,{w,d,wall,roof,banners,mirror,fine}){
   k.mat(13,{color:COL.wiver});k.lathe([[1.36,0.98],[1.36,0.55]],L?8:24,{x:wx,z:wz});
   k.mat(9,{color:[0.02,0.13,0.17],y:1});k.push({x:wx,z:wz});k.disc(0,0.7,0,1.36,L?8:24);k.pop();
   if(!L){k.mat(4,{color:COL.timber});for(const s of [-1,1])k.box(wx+s*1.6-0.1,1,wz-0.1,wx+s*1.6+0.1,2.9,wz+0.1);k.tube([[wx-1.7,2.8,wz],[wx+1.7,2.8,wz]],0.09,{seg:6});k.mat(3,{color:roof});k.gable(wx-1.9,wz-0.9,wx+1.9,wz+0.9,2.95,0.7,{over:0.2})}
-  // the skideram tree: a twisted trunk and wide flat crowns that show over the wall
-  const tx=-mirror*7,tz=1.5;k.mat(4,{color:COL.bark});k.tube([[tx,0,tz],[tx+0.5,1.6,tz+0.2],[tx-0.2,3.2,tz-0.3],[tx+0.3,4.9,tz]],f=>0.75-f*0.42,{seg:L?5:9});
-  const lump=(a,b,c)=>1+0.15*Math.sin(a*8)*Math.sin(b*7)*Math.sin(c*9+1);
-  for(const [dx,y,dz,r] of [[2.6,5.4,0.6,2.2],[-2.4,5,1,2],[0.4,6.6,-1.2,2.6],[-0.6,5.6,2.2,1.8],[1.2,4.8,-2.4,1.6]]){k.mat(4,{color:COL.bark});k.tube([[tx,3.2,tz],[tx+dx*0.5,y-0.6,tz+dz*0.5],[tx+dx,y,tz+dz]],f=>0.28-f*0.18,{seg:5,caps:false});
-    k.mat(10,{color:[0.06,0.12,0.045],y:0.14});k.sphere(tx+dx,y+0.3,tz+dz,r,r*0.42,r,{seg:L?6:11,rings:L?4:7,noise:lump})}
+  skideramTree(k,-mirror*7,1.5,L);
   if(L||!fine)return;
   // posts to strike, straw dummies, a rack of wooden arms and benches
   for(let i=0;i<5;i++){const x=-6+i*3;k.mat(4,{color:COL.timber});k.cyl(x,0,-1.8+((i*7)%3)*0.5,0.18,0.15,1.8,7)}

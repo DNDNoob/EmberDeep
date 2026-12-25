@@ -13,12 +13,15 @@ Nothing raises a price directly.
 | `world-events.js` | Wars, harvests, closed roads, feasts: what happens in the world, as data, and the calendar that picks them. Pure |
 | `market.js` | `createMarket({salt})`: stock and price of every good on any day. Pure |
 | `coins.js` | Setil, duoa, gado: words for a sum. Pure |
-| `account.js` | One player's purse, goods and mark on the market; buying, selling, changing gems; the save. Pure |
-| `slates.js` | The price slates at stalls and counters and the price and shipments boards at the markets: drawing, aiming |
-| `trade.js` | Puts it together for the room: day changes, a press on a slate, news for the gossip |
+| `account.js` | One player's purse, goods, market and mark on it; buying, selling, changing gems; the XP each teaches; the save. Pure |
+| `stories.js` | The day's paper: news, rumors true and false, small city stories. Pure |
+| `forecast.js` | What a story will do to prices: a chance, a range of days and a size. Pure |
+| `views.js` | What the slates and boards say to one reader, by merchant rank. Pure |
+| `slates.js` | The price slates at stalls and counters and the price and news boards at the markets: drawing, aiming |
+| `trade.js` | Puts it together for the room: the market day, a press on a slate, reading the news, gossip |
 | `titles.js` | What the slates and the journal call a trade and a district. Pure |
 
-Outside the folder: the slate and board models (`src/assets/aritor-trade.js`), where the boards stand (`town.js`, `P.priceBoards` and `P.shipBoards`) and the
+Outside the folder: `src/aritor/skills.js` (Ari's skills), `src/aritor/clock.js` (the city's saved day), the slate and board models (`src/assets/aritor-trade.js`), where the boards stand (`town.js`, `P.priceBoards` and `P.shipBoards`) and the
 journal's tab (`src/journal/trade.js`, `city-trade.js`).
 
 ## The market (`market.js`)
@@ -126,21 +129,109 @@ Famines and wars are each one series, dealt like cards, so each comes round befo
   looking (a ray from the eye to the slate, 2.6 m) and worked with Use. The camera and the feet stay free; walking off or looking away ends
   it. Crouching leaves the press to the stall itself. Eight slates are reused for the nearest keepers. Stalls take theirs in for the night;
   shops keep trading. The door, the dial, a curio and a street event take the press first; a slate takes it before the townsfolk.
-- **Boards:** each market square has a big board: the day, what has risen and fallen most in the city, and what the world is doing. They are
-  placed last in the plan, so nothing else moves, on ground with a clear strip in front to read them from.
-- **Shipments:** beside each price board stands a second, larger one, "Shipments to Aritor": every place, boxes filled for how much is arriving
-  (four is more than usual, three usual), what is wrong, and what it sends. Faced from within 5 m it is read: the account keeps
-  `regions:{id:{state,title}}`. One canvas and one mesh serve every square. A square with no clear room for it would go without.
-- **Food:** fresh food spoils in your pack after a few days. A new visit is one day later for your pack and for the mark your trades left on
-  the market. A pack holds 24 measures.
+- **Boards:** each market square has a price board (see "What each rank shows"). They are placed last in the plan, so nothing else moves, on
+  ground with a clear strip in front to read them from.
+- **News of the Day:** beside each price board stands a second, larger one (kind `shipboard`, `P.shipBoards`: the names are older than what is
+  on it). Two columns of stories, each whole or left off, the most important first. Faced from within 5 m it is read: the day's XP, the
+  places its stories speak of for the journal (`regions:{id:{state,title}}`), and the paper itself (`paper`), as this reader saw it. One
+  canvas and one mesh serve every square.
+- **Food:** fresh food spoils in your pack after a few market days, and the mark your trades left on the market fades with them. A pack holds
+  24 measures.
 - **Standing:** a keeper who will not talk to you will not trade. Reputation sets your price (`priceFactor`).
-- **Gossip:** news of wars and shortages goes to keepers near you (`society.hear`), one key an event and part.
-- **Parties:** each visit has its own `salt` (the count of visits) until the city keeps its date between visits. In a party the first one's
-  holds for all (message `kind:'market'`, `room.shared.market`). Purse and goods are each player's own, saved under `'aritorTrade'`.
-  Spectators have no market.
-- **Journal:** the Trade tab shows the purse, what you carry and how long it keeps, and the prices you have seen, by trade, with where and
-  when. A price counts as seen when you look at its slate, or face it from within 4 m. Once a shipments board is read, "Where goods come from" lists
-  each place: its land, what it sends, how it stood and when.
+- **Gossip:** news, rumors (the false ones too) and shortages go to keepers near you (`society.hear`), one key a thing.
+- **One market, and the day goes on:** each player has one lasting market, `world:{salt,day,first}` in `'aritorTrade'`: the salt fixed at the
+  first visit (an older save: its count of visits), the last market day the pack was aged to and the first one. The city's own day is saved
+  apart, `'ariDay'` (`../clock.js`): one decimal number on the scale of `skyState(...).t`, never written smaller than it stands. A new visit
+  starts the day after it (`floor + 1`, never before the sky's day), and each new market day is saved with it; inside a visit the dial moves
+  it on. Where `'ariDay'` is missing, broken or behind `world.day`, `world.day` stands in, so the market never goes back and no day ages a
+  pack twice. The market day is the sky's day plus an offset set on entry, decided in one function (`marketDay` in `trade.js`), so that a
+  running clock for the city can replace it. The sky still opens on the same date every visit, so the boards and the journal print no
+  calendar date, only "Market day N", counted from the player's first. Seasons in prices follow the market day. Spectators save neither.
+- **Parties:** the first one's salt and day hold for all (message `kind:'market'` `{salt,day}`, `room.shared.market` and `marketDay`).
+  `day` is the market day as it stood on the sky's first day, so it stays right however far the dial has been turned. An older client sends
+  the salt alone. N in "Market day N" counts from each player's own first day. Purse, goods, skills and saved days are each player's own (a
+  party on an earlier day turns nobody's back), and each client draws its own boards by its own rank. Spectators have no market.
+- **Journal:** the Trade tab shows the merchant rank, progress and what the next rank shows, the last paper read, the purse, what you carry
+  and how long it keeps, and the prices you have seen, by trade, with where and when. A price counts as seen when you look at its slate, or
+  face it from within 4 m. "Where goods come from" lists each place the news has spoken of: its land, what it sends, and from rank 1 how it
+  stood and when.
 
-`node tools/aritor_trade_test.mjs` checks the rules; `node tools/aritor_slates_test.mjs` checks the slates and boards in the city, headless
-with the real plan. Both run in `room_check`.
+## Merchant skill (`../skills.js`, `account.js`)
+
+Skill XP by skill, a rank from it on the desert market's curve (`rankXp` in `src/lib/math.js`: 50, 150, 300, 500, 750), five ranks at most. Saved as
+`'ariSkills'` `{v:1,xp:{merchant:n}}`. A head start is a floor under the XP, never added on top (`headStart` in `../skills.js`):
+a crawler whose starting skill is `persuasion` (a peddler's past) starts at rank 1, anyone else at 0. The room reads it from the crawler's saved
+identity when the market opens, and the journal reads the same rule.
+
+| Teaches (`XP` in `account.js`) | XP |
+| --- | --- |
+| Selling for more than was paid | 2 a setil of profit, at most 25 a sale |
+| A good bought for the first time ever | 4 |
+| The first reading of a market day's news, for a day later than any read before (a party can turn the day back; the journal still notes what was read) | 5 |
+
+Each lot keeps what was paid (`[id,n,age,paid]`; older lots earn nothing). Profit is measured against the dearest of that good still carried,
+so buying a run and selling it back teaches nothing: the pack gives up the oldest (cheapest) first. A rise is told once. A sensible trader in
+the test reaches rank 1 after 2 good sales, 2 after about 10, 3 after about 35, 4 after about 72 and 5 after about 115.
+
+### What each rank shows
+
+| Rank | Slates | News board | Price board |
+| --- | --- | --- | --- |
+| 0 Newcomer | name, buy, sell, have | the stories | 8 plain prices |
+| 1 Peddler | arrows | | rising and falling, and the sure news |
+| 2 Trader | dear, cheap or usual | "Wheat will go up" | |
+| 3 Merchant | for the good looked at: "70% chance: up in 3 to 6 days." | "Wheat up in 3 to 6 days (70%)" | |
+| 4 Master merchant | "75% chance: up 40% in about 5 days." | "Wheat +40% in 5 days (75%)" | |
+| 5 Guild master | where that good sells best today | how far to trust each source | |
+
+The news board ends with "A practiced merchant would see more here." below rank 3; from rank 3 with "In brackets: how likely it is.", and
+"A guild master would see more." after it below rank 5. The journal says the first of the two once, over a paper that has chances. A view that may
+not show a thing does not hold it.
+
+A fall that comes of an event already going on or ending, in a good now above its usual price, is worded as the price easing back ("Leather
+jerkin will ease", "Leather jerkin easing in 5 to 7 days (90%)", on a rank 3 slate "90% chance: easing in 5 to 7 days."), so that it does not
+seem to argue with the story. With a figure ("-10%") no such word is needed.
+
+## News and rumors (`stories.js`)
+
+`stories(market,day)`: 4 to 6 stories, the same for the same salt and day. **News** is certain: things going on or ending, places badly short,
+and denials. **Rumors** are talk of what is to come: every real event's talk (the eclipse keeps the calendar, so it is news), and false ones
+about things that never come, never while anything like it is going on. Each rumor has a source:
+
+| Source | Right |
+| --- | --- |
+| a harbor pilot | 85% |
+| a caravan guard | 70% |
+| a tavern regular | 50% |
+| a street singer | 30% |
+
+Real talk picks its source by hash; false talk is dealt to each source at the rate that makes P(true | source) come out at its figure
+(`BOOST` makes up for the tales turned away). A false rumor lasts as long as real talk of the same kind would (`lead`), then stops or is
+denied, so its age gives nothing away. One or two small city stories (more on a very quiet day, to make four) move no price.
+`truthOf(story)` is for tests; it is not enumerable and nothing a player sees reads it.
+
+## Forecasts (`forecast.js`)
+
+Each event is run once alone in a quiet world, giving a table of what every good does day by day. A forecast reads the table from where the
+story stands: the goods it will move by 10% or more, which way, how much, and in how many days. The chance is
+`r * P(move | it comes) + (1 - r) * P(move | it does not)`, `r` the source's figure (1 for news). The two curves (`MODEL`) are logistic fits to
+the market itself over public things only: the table, the horizon, the season ahead, how far the price stands from usual and the good's
+steadiness. "Moves" means 8% the way said, at some time up to two days after the range. A forecast never reads whether a rumor is true, nor
+when something going on will end.
+
+The tables take about a second in all and are worked out in slices of 1.5 ms a frame, today's first; until then a slate says it is still
+weighing the talk. **If the market's rules or the events change, refit `MODEL`** until `aritor_merchant_test` passes: over many salts and
+days collect each forecast's `x` and whether the price moved, and fit one logistic curve to the true stories and one to the false.
+
+## How to add a skill
+
+1. A row in `SKILLS` (`../skills.js`): `name`, six `ranks` titles, six `shows` lines (each reads after "You can now see ").
+2. Say what teaches it, with constants beside the rules it belongs to, and call `skills.earn(id,n)` where it happens; tell a rise once.
+3. Gate the views that the rank opens: hand a view nothing it may not show.
+4. Show it in the journal (`journal/city-trade.js`), and test the XP rules and the gating.
+
+## Checks
+
+`node tools/aritor_trade_test.mjs` checks the market's rules, `node tools/aritor_merchant_test.mjs` the skill, the paper and the honesty of
+rumors and forecasts, and `node tools/aritor_slates_test.mjs` the slates and boards in the city, headless with the real plan. All run in
+`room_check`.

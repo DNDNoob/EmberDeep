@@ -3,7 +3,7 @@
 // A tab ({...} default export) declares:
 //   id, name      unique id and the word on its bookmark
 //   order         tab order, ascending (leave gaps)
-//   visible(data) true when the bookmark should be there; data is journalData() (data.js)
+//   visible(data) true when the bookmark should be there; data is journalData() (data.js), and data.scope says what is shown (scope.js)
 //   blocks(data)  an array of small HTML strings, every dynamic string escaped; the book flows them into pages and never cuts one
 //   mount(el,api) optional: called for each block's element, to add fields and buttons
 import you from './you.js';
@@ -14,7 +14,9 @@ import trade from './trade.js';
 import discoveries from './discoveries.js';
 import notes from './notes.js';
 import map from './map.js';
+import nature from './nature.js';
 
-export const JOURNAL_TABS=[you,quests,map,people,reputation,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
+export const JOURNAL_TABS=[you,quests,map,people,nature,reputation,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
 export {journalData,cleanNotes,NOTES_KEY} from './data.js';
 export {createJournal} from './book.js';
+export {SCOPES,SHOWN} from './scope.js';

@@ -20,7 +20,12 @@ import {createEvents} from './events/index.js';
 import {createCurios} from './events/curios.js';
 import {createSociety,SAVE_KEY} from './people/society.js';
 import {createPosters} from './people/posters.js';
-import {createTrade,validSalt,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
+import {createNature} from './nature.js';   // the journal's Nature chapter
+import {NATURE_KEY} from '../journal/nature-data.js';
+import {FACES_KEY} from '../journal/faces-data.js';
+import {createTrade,validSalt,validDay,SAVE_KEY as TRADE_KEY} from './trade/trade.js';
+import {createSkills,headStart,SAVE_KEY as SKILLS_KEY} from './skills.js';
+import {createClock} from './clock.js';
 import {cityBook} from './people/book.js';
 import {posterFace} from '../art/wanted-poster.js';
 import {createThreshold} from './self/threshold.js';
@@ -50,7 +55,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   const S={yaw:SPAWN_YAW,pitch:SPAWN_PITCH,t:0,in:0,fade:1,blur:0,bloom:0,step:0,was:false,ambience:'aritor-shore',world:null};
   let fly=null;   // [fly]
   let seats=null,aimedSeat=null;   // sitting
-  let events=null,society=null,trade=null,curios=null,curioStage=null,zoom=1,sharedEv=null,sharedSalt=null;
+  let events=null,society=null,trade=null,curios=null,curioStage=null,nature=null,zoom=1,sharedEv=null,sharedSalt=null,sharedBase=null;
   let air=null,ride=null,sharedDragon=null,sight3=null;   // the metal dragon (dragon-ride.js) and the camera behind it
   let C=null,walk=null,ring=null,gone=false,entered=false,leaving=0,open=1,shut=0,look=0,dialAt=0,dated='',told=0,bellAt=40,cartAt=0,chirpAt=8,bootAt=0,luteAt=2,laughAt=6,hawkAt=4,harbor=null,spots=null,bells=[];
   const met=new Set(),angle=REST.slice(),last={x:0,z:0};
@@ -108,8 +113,10 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     if(!gate)S.in=0;S.world=C;
   };
   function firstPicture(W){W.shadowAll=true;draw(eye,0.016,320,180);W.shadowAll=false;W.post.cut()}
-  // the townsfolk and the market, once there is somebody for them to know
-  function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt})}
+  // the townsfolk, the market and the nature finder, once there is somebody for them to know (never while the threshold is up)
+  function settle(P,snd){society=townsfolk(P,snd);trade=market(P,snd);o.roomEvent?.('market',{salt:trade.salt,day:trade.base})
+    nature=createNature({P,trees:C.trees,green:C.trees.green,life:C.life,places:C.places,load:()=>o.load?.(NATURE_KEY,null),
+      save:v=>{if(!A.watching)o.save?.(NATURE_KEY,v)},say:t=>o.say?.(t,3),snd})}
   // through the door of the threshold: the beach, exactly as a crawler already made arrives
   function arrive(){
     freeBodies=gate.dispose({keepBodies:true});gate=S.threshold=null;rush=false;S.walker=walker;S.yaw=SPAWN_YAW;S.pitch=SPAWN_PITCH;S.t=0;S.was=true;S.fade=1;
@@ -135,6 +142,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     // the player's own name: the market's crawler is somebody else
     const plain=o.load?.('name',''),who=(typeof plain==='string'?plain:'').trim().slice(0,16);
     return createSociety({P,life:C.life,book:cityBook(P),saved:o.load?.(SAVE_KEY,null),save:v=>{if(!A.watching)o.save?.(SAVE_KEY,v)},
+      faces:o.load?.(FACES_KEY,null),saveFaces:v=>{if(!A.watching)o.save?.(FACES_KEY,v)},
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),name:()=>who,self:S.self,
       // a crawler who has said who they are is drawn on a poster with the face they gave
       face:()=>posterFace({appearance:o.load?.('appearance',0),jacketColor:o.load?.('jacketColor',0),face:S.self?{style:'lifelike',face:S.self.look.face}:o.load?.('face',null)}),
@@ -142,13 +150,17 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
       exchange:o.exchange&&(opts=>o.exchange(opts)),onVoice:o.onVoice&&(voice=>o.onVoice(voice)),
       put:(x,z,yaw)=>put(x,z,yaw,0),posters:createPosters({P,materials:C.materials,scene:C.W.scene})});
   }
-  // the market: the player's own purse and goods, one market for the whole party (the first one's salt)
+  // the market: the player's own purse, goods and skills, one market for the whole party (the first one's salt and day)
   function market(P,snd){
-    return createTrade({P,life:C.life,saved:o.load?.(TRADE_KEY,null),save:v=>{if(!A.watching)o.save?.(TRADE_KEY,v)},salt:sharedSalt,
+    const skills=createSkills({saved:o.load?.(SKILLS_KEY,null),save:v=>{if(!A.watching)o.save?.(SKILLS_KEY,v)},head:headStart(S.self)});
+    return createTrade({P,life:C.life,saved:o.load?.(TRADE_KEY,null),save:v=>{if(!A.watching)o.save?.(TRADE_KEY,v)},salt:sharedSalt,base:sharedBase,
+      sky:Math.floor(skyState(S.step).t),skills,
+      clock:createClock({load:(k,d)=>o.load?.(k,d),save:(k,v)=>{if(!A.watching)o.save?.(k,v)}}),
       say:(text,s)=>o.say?.(text,s),snd,purse:()=>o.gemCount?.()??0,takeGems:n=>!!o.spendGems?.(n),giveGems:n=>o.rewardGems?.(n),
       standing:()=>society.factor,willTrade:()=>society.trades(),learn:(n,at)=>society.hear(n,at),materials:C.materials,scene:C.W.scene});
   }
-  const salted=n=>{if(validSalt(n)){sharedSalt=n;trade?.setSalt(n)}};
+  // a party's market (an older client sends the salt alone)
+  const salted=(n,d)=>{if(validSalt(n)){sharedSalt=n;sharedBase=validDay(d)?d:null;trade?.setWorld(n,sharedBase)}};
   S.ready.catch(e=>{console.error('Aritor could not be built',e);if(!gone&&entered)finish({k:'leave',why:'aritor'})});
   S.renderFrame=(w,h)=>{if(gate){if(prime&&S.world){prime=false;firstPicture(S.world.W)}gate.render();return}if(!S.world){renderer.clear();return}const dt=Math.min(0.1,Math.max(0,S.t-(S.drawn??S.t)));S.drawn=S.t;const c=entered?main:eye;c.updateMatrixWorld();S.world.W.post.follow(ride?.moving?ride.matrix:null,ride?.box);draw(c,dt,w,h)};
 
@@ -221,7 +233,7 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     events.update(dt,me,hour);
     // the price slates, then the townsfolk, get the press only when the door, the dial, a curio and the street event have no use for it
     const busy=taken||seen.aimed||events.aimed||events.used,crouch=(b.crouchBlend||0)>0.5;
-    trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy,crouch},{day:Math.floor(sky.t),title:sky.title,hour,watching:A.watching,busy,aloft:aloft()||!!leaving});
+    trade?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,pitch:me.pitch,press:used&&!busy,crouch},{day:Math.floor(sky.t),hour,watching:A.watching,busy,aloft:aloft()||!!leaving});
     society?.update(dt,{x:me.x,y:me.y,z:me.z,yaw:me.yaw,fx:me.fx,fz:me.fz,press:used&&!busy&&!trade?.used,crouch},{hour,watching:A.watching,aloft:aloft(),leaving:!!leaving,busy:busy||!!trade?.aimed});
     // the gadoscope: a narrow view while use is held; looking about stays as it was, only finer
     zoom+=((seen.zoom?0.18:1)-zoom)*(1-Math.exp(-dt*9));const fov=CAMERA.fov*zoom+ride.fov;if(Math.abs(main.fov-fov)>1e-3){main.fov=fov;main.updateProjectionMatrix()}
@@ -264,14 +276,14 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
     pose(main);seats.update(dt);if(A.watching){S.low=clamp((S.low||0)+(S.st?dt:-dt)*2,0,1);main.position.y-=(EYE-1.15)*S.low}if(seats.view(main.position)||S.low)main.updateMatrixWorld();   // sitting
     ride.draw(dt,main.position);sight3=ride.camera(dt,S,main);street(dt,input,pressed);if(!leaving&&society)S.fade=Math.max(S.fade,society.fade);C.update(dt,sight3||main);
     if((look-=dt)<0){look=0.25;S.ambience=soundscape();
-      if(!A.watching&&!leaving){sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
+      if(!A.watching&&!leaving){const e=(sight3||main).matrixWorld.elements;nature?.check(0.25,e[12],e[13],e[14],-e[8],-e[9],-e[10]);sight();if(!ring.done&&b.y<=walk.ground(b.x,b.z)+0.5&&ring.visit(b.x,b.z))o.achieve?.('aritorRing')}}
     voices(dt);folk(dt);
     const label=A.watching?A.label||'':leaving?'':ride.label||(aimedSeat?(o.control?.('press')||'')+' sit':'');   /* sitting */o.hud(A.watching||label?'<small>'+label+'</small>':'');
   };
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
-  S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt);else if(kind==='seat')seats?.remote(id,data)/* sitting */};
+  S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt,data?.day);else if(kind==='seat')seats?.remote(id,data)/* sitting */};
   S.peerCrouchAt=(x,z)=>seats?.takenBy(x,z)?1:0;   // sitting: others on a seat are shown bent down on it
-  S.partyApply=q=>{salted(q?.market);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  S.partyApply=q=>{salted(q?.market,q?.marketDay);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
   // where the player is, for the journal's map (read only)
   S.journalMap=()=>C&&!gate&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
   S.tap=(nx,ny,camera)=>!!gate&&!leaving&&gate.tap(nx,ny,camera);
