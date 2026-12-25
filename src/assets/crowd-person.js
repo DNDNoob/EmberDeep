@@ -24,7 +24,7 @@ import {PERSON_ACTS} from './person-acts.js';
 import {heldThing,HELD_NAMES} from './held-things.js';
 import {sharedPersonModel,personMotion,loadBody,releaseBody,giveBack,canLoad,NPC_FACES} from './shared-person.js';
 import {ARITOR_BODIES,personRecipe,aritorLook} from './aritor-people.js';
-import {DERIVED,deriveBody,STRIPE_GLSL,STRIPED,WORN} from './aritor-bodies.js';
+import {DERIVED,deriveBody,STRIPE_GLSL,WORN,stripes} from './aritor-bodies.js';
 
 export const CROWD_BODIES=Object.keys(ARITOR_BODIES);
 const fileOf=body=>`models/npc-aritor-${body}-crowd.glb`;
@@ -220,14 +220,12 @@ export function createCrowd({island=null,max=128,front=1,fineShadow=FINE_SHADOW,
   const heroes=[];
   function heroOf(look){
     const show={value:new THREE.Vector2(-1,0)};
+    const striped=stripes(look.stripe);
     const model=sharedPersonModel({...personRecipe(look),finish:(q,m,{skin})=>{
-      const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q),kind=STRIPED.test(q.name)?look.stripe||0:0,rest={value:new THREE.Matrix4()};
-      if(kind){m.skeleton.bones[0].updateWorldMatrix(true,false);rest.value.copy(m.skeleton.bones[0].matrixWorld).multiply(m.skeleton.boneInverses[0]).multiply(m.bindMatrix)}
-      q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uShow=show;sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform vec2 uShow;\nvoid main() {\n{float d=${DOTS};if(d<uShow.x||d>=uShow.y)discard;}`);
-        // the files' cloth points are packed small; the stripes go by where a point stands in the rest pose, in meters
-        if(kind){sh.uniforms.uRest=rest;sh.vertexShader=sh.vertexShader.replace('void main() {','uniform mat4 uRest;varying vec3 vRest;\nvoid main() {\nvRest=(uRest*vec4(position,1.0)).xyz;');
-          sh.fragmentShader=sh.fragmentShader.replace('void main() {',`varying vec3 vRest;\n${STRIPE_GLSL}void main() {`).replace('#include <color_fragment>',`#include <color_fragment>\ndiffuseColor.rgb=aritorStripes(diffuseColor.rgb,vRest,${kind}.0);`)}};
-      q.customProgramCacheKey=()=>key()+'|melt'+kind;
+      striped(q,m);
+      const before=q.onBeforeCompile,key=q.customProgramCacheKey.bind(q);
+      q.onBeforeCompile=(sh,r)=>{before.call(q,sh,r);sh.uniforms.uShow=show;sh.fragmentShader=sh.fragmentShader.replace('void main() {',`uniform vec2 uShow;\nvoid main() {\n{float d=${DOTS};if(d<uShow.x||d>=uShow.y)discard;}`)};
+      q.customProgramCacheKey=()=>key()+'|melt';
       if(island)islandLit(q,island.U,{taps:island.taps,skin,inside:island.inside});
     }});
     model.traverse(m=>{if(m.isMesh)m.castShadow=false});return {model,show,things:{},holding:null,head:look.head||1};   // the light copy casts for all

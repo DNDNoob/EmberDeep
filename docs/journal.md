@@ -10,8 +10,28 @@ The player's book (L; Back on a controller in the lobby; "Journal" on the pause 
 - `studio.js` and `sketch.js`: portraits and creature studies, rendered from the game's own models and turned into ink and wash. `game.js` passes the book a sketcher (`journalModel` builds the model); only people met and creatures recorded are drawn.
 - `fonts.js` and `fonts/`: Homemade Apple (chapter titles) and Satisfy (handwriting), Apache-2.0, inlined by `build.mjs`.
 - `src/market-looks.js`: how each named market person is built, shared by `src/bazaar.js` and the portraits. A new named person goes there to get a portrait.
+- Aritor's townspeople: `aritor/life.js` `lookOf` gives the few numbers a person is made from (`folk.from`), `aritor/people/society.js` saves them for those met (`aritorFaces`, `faces-data.js`), and the sketcher builds the same `aritor-person`. Someone with nothing saved (met before this) has no portrait until seen again; never draw a stand-in for one of them.
 
 `game.js` only wires it: when it may open, holding the world as the pause panel does (solo stops, a shared game goes on), and closing it when what it was opened over is gone.
+
+## What is shown
+
+`scope.js` is the one switch. `SHOWN=SCOPES.ari` makes the journal all about Ari, the world whose city is Aritor; `SHOWN=SCOPES.all` brings back the rest. With `ari`, `journalData` reads nothing of the maze or the desert market (run, level, gems, crawler sheet, market quests, people, web and reputation, strange doors, floors, trophies, maze creatures), shows only achievements that belong to the city's room, and keeps reputation and maps to the listed places. Nothing saved is deleted or changed. Quests and Discoveries have no bookmark until they have something of Ari's. Before a first visit there are only You and Notes, and nothing names the city.
+
+A new section that isn't Ari's goes behind `data.scope` (`maze`, `market`, `places`) in the same way, and `tools/journal_test.mjs` checks both settings.
+
+The player's Ari identity (`data.you.ari`, read from `ariCrawler` in either setting, once made) is drawn on the You page by `identity` in `you.js`; with `ari` it sits under their Ari name, above what the city says of them.
+
+## Nature
+
+The plants and animals of the city, each sketched the first time the player finds it. No count of what is left is ever shown.
+
+- `nature-species.js`: the list (`id` is saved, never rename one), each with its note, the catalog model that is sketched and how it is posed (`view`). Notes say only what can be seen or is stated in the repo.
+- `src/aritor/nature.js`: finding. A thing within its `REACH`, roughly on screen and not behind a building, held for about a second, is found. It reads what the city really places, so anything removed is simply not found. Never the dragon, curios, events or people.
+- `nature-data.js`: the save `aritorNature`, `{v:1,seen:{id:{where,at}}}`; the first sighting is kept. `where` comes from the map's `locate`, so secret places are never named.
+- `botany.js`: lets the studio draw the leaf cards cut out. `sketch.js` paints plants and animals with their own colors and a light pen.
+
+A new species: add its catalog model to `src/assets/`, a row to `nature-species.js` and a reach in `REACH`. Trees of the plan (`TREES`) and the greenery's shrubs (`SHRUBS`) are already listed in `src/aritor/nature.js`, and a row is passed over until it exists; anything else needs a line in `scan` or `filing`.
 
 ## Trade
 
@@ -20,7 +40,7 @@ Drawn from `data.trade` (`city-trade.js`, the saves `aritorTrade` and `ariSkills
 ## Adding a tab
 
 1. Add `src/journal/<id>.js` exporting `{id, name, order, visible(data), blocks(data)}`, and `mount(el, api)` only if it needs fields or buttons.
-2. Append it to `JOURNAL_TABS` in `index.js`, and give its bookmark a color in `TAB_COLORS` (`book.js`).
+2. Append it to `JOURNAL_TABS` in `index.js`, and give its bookmark a color in `TAB_COLORS` and a stitched mark in `MARKS` (both in `ornament.js`; `journal_test` fails a tab without them).
 3. Read anything new in `data.js`, from a save, inside `safe(...)`.
 4. Give it a painting under its id in `PLATES` (`plates.js`); without one the chapter opens on its title alone.
 5. Add cases to `tools/journal_test.mjs` (also run by `room_check`).

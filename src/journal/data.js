@@ -7,6 +7,7 @@
 // It must not set shared state either: no useQuests, useEpisode or useLibrary (the market relies on what those hold).
 import {CRAWLER_KEY,cleanCrawler} from '../crawler.js';
 import {cityPeople} from './city-people.js';
+import {FACES_KEY} from './faces-data.js';
 import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
 import {cultureOf} from '../aritor/self/cultures.js';
 import {cityTrade} from './city-trade.js';
@@ -27,7 +28,12 @@ import {FLOOR_LABELS} from '../floors/index.js';
 import {RESEARCH_MOBS,hallArchiveId} from '../mob-research.js';
 import {ROOM_MOBS} from '../room-mobs.js';
 import {reputationPlaces} from '../reputation-places.js';
-import {mapsFor} from './maps/index.js';
+import {mapsFor,mapById} from './maps/index.js';
+import {SHOWN,hasPlace} from './scope.js';
+import {SPECIES} from './nature-species.js';
+import {cleanNature,NATURE_KEY} from './nature-data.js';
+import {cleanAccount} from '../aritor/trade/account.js';
+import {ROOM_ACHIEVEMENTS} from '../door-rooms/index.js';
 
 export const NOTES_KEY='journalNotes',NOTE_COUNT=30,NOTE_CHARS=600;
 
@@ -154,44 +160,61 @@ function readAri(read){
 const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
 const creatures=value=>obj(value)?Object.keys(value).map(id=>({id,name:mobName(id)})).filter(m=>m.name):[];
 
-// place, optional, is what the room the player is in says of where they are (its journalMap())
-export function journalData(get,live=null,place=null){
+// the room an achievement belongs to is named by its descriptor; the maze's own have none
+const earned=(a,scope)=>scope.maze||own(ROOM_ACHIEVEMENTS,a)&&hasPlace(scope,ROOM_ACHIEVEMENTS[a].kind);
+
+// place, optional, is what the room the player is in says of where they are (its journalMap()); scope, what to show (scope.js)
+export function journalData(get,live=null,place=null,scope=SHOWN){
   const read=key=>{try{const v=get(key);return v===undefined||v===null?null:JSON.parse(JSON.stringify(v))}catch{return null}};
   const safe=(fn,or)=>{try{return fn()}catch(e){console.warn('journal:',e);return or}};
-  const stored=read('bazaar'),market=obj(stored)&&stored.v===1?stored:{};
-  const crawler=safe(()=>readCrawler(read,market),null);
-  const web=safe(()=>readWeb(market,crawler),null);
+  const stored=scope.market?read('bazaar'):null,market=obj(stored)&&stored.v===1?stored:{};
+  const crawler=scope.market?safe(()=>readCrawler(read,market),null):null;
+  const web=scope.market?safe(()=>readWeb(market,crawler),null):null;
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
   const ari=safe(()=>readAri(read),null);
-  const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16)),null);
+  const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16),read(FACES_KEY)),null);
   const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills'),headStart(cleanSelf(read(SELF_KEY)))),null);
 
-  const you=safe(()=>{
+  // with the maze left out, the player goes by the name they have in Ari, once they have one
+  const who=safe(()=>({name:ari?.name||text(read('name'),16)||'Delver'}),{name:'Delver'});
+  const you=!scope.maze?who:safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));
     return {name:text(read('name'),16)||'Delver',level:levelFrom(read('up')),gems:num(read('wallet')),deepest:depth,
       best:num(best?.depth)?{depth:num(best.depth),score:num(best.score)}:null};
   },{name:'Delver',level:1,gems:0,deepest:0,best:null});
   you.crawler=safe(()=>sheet(crawler,market),null);
   you.ari=ari;
-  you.run=obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
+  you.run=scope.maze&&obj(live)?{depth:num(live.depth),floor:text(live.floor,80),gems:num(live.gems),shards:num(live.shards),time:num(live.time)}:null;
 
+  const maze=(fn,or)=>scope.maze?safe(fn,or):or;
   const discoveries={
-    doors:safe(()=>readDoors(read),[]),
-    achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at)
+    doors:maze(()=>readDoors(read),[]),
+    achievements:safe(()=>{const a=read('ach');return obj(a)?Object.entries(a).filter(([id,at])=>own(ACHIEVEMENTS,id)&&at&&earned(id,scope))
       .map(([id,at])=>({title:ACHIEVEMENTS[id].title,desc:ACHIEVEMENTS[id].desc,at:num(at)})).sort((x,y)=>x.at-y.at):[]},[]),
-    trophies:safe(()=>{const t=read('trophies');return obj(t)?Object.entries(t).filter(([id,e])=>own(BOSS_IDS,id)&&num(e?.n)>0)
+    trophies:maze(()=>{const t=read('trophies');return obj(t)?Object.entries(t).filter(([id,e])=>own(BOSS_IDS,id)&&num(e?.n)>0)
       .map(([id,e])=>({name:BOSS_IDS[id].name,n:num(e.n),best:num(e.best)})):[]},[]),
-    floors:safe(()=>remembered(read('archive.floors'),id=>own(FLOOR_LABELS,id)?FLOOR_LABELS[id]:''),[]),
-    mobs:safe(()=>remembered(read('archive.mobs'),mobName),[]),
-    seen:safe(()=>creatures(read('archive.mobs')),[]),   // the same creatures with their ids, for their sketches
+    floors:maze(()=>remembered(read('archive.floors'),id=>own(FLOOR_LABELS,id)?FLOOR_LABELS[id]:''),[]),
+    mobs:maze(()=>remembered(read('archive.mobs'),mobName),[]),
+    seen:maze(()=>creatures(read('archive.mobs')),[]),   // the same creatures with their ids, for their sketches
   };
 
   // one entry per place that keeps a reputation: [{id,name,view}] (src/reputation-places.js)
-  const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
+  const reputation=safe(()=>reputationPlaces((k,d)=>(k==='bazaar'&&!scope.market?null:read(k))??d).filter(p=>hasPlace(scope,p.id)),[]);
 
-  const maps=safe(()=>mapsFor(read,place),[]);
+  const maps=safe(()=>mapsFor(read,place).filter(id=>hasPlace(scope,id)),[]);
+  const people=[...(known?.people||[]),...(city?.people||[])];
+  const nature=safe(()=>{const {seen}=cleanNature(read(NATURE_KEY));return SPECIES.filter(s=>seen[s.id]).map(s=>({id:s.id,name:s.name,kind:s.kind,note:s.note,...seen[s.id]}))},[]);
+  // has the player been to the city at all
+  const visited=safe(()=>place?.id==='aritor'||!!mapById('aritor')?.visited(read)||nature.length>0||!!city||!!trade,false);
+  // what the city's own saves say of the player (the You page)
+  you.city=safe(()=>({standing:reputation.find(p=>p.id==='aritor')?.view.standing||null,purse:trade?.purse||'',met:city?.people.length||0,
+    sketched:nature.length,visits:cleanAccount(read('aritorTrade')).visits}),null);
 
-  return {maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
-    web:{nodes:[...(known?.web.nodes||[]),...(city?.web.nodes||[])],edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
-    reputation,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
+  // who knows whom, with whole names where two would be drawn under the same first one
+  const nodes=[...(known?.web.nodes||[]),...(city?.web.nodes||[])],shared=new Set(nodes.map(n=>n.name).filter((n,i,all)=>all.indexOf(n)!==i));
+  const named=nodes.map(n=>shared.has(n.name)?{...n,name:people.find(p=>p.id===n.id)?.name||n.name}:n);
+
+  return {scope,visited,maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people,
+    web:{nodes:named,edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
+    nature,reputation,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

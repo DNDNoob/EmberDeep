@@ -803,14 +803,113 @@ function* counter(A){
   A.fade({cy:276,rx:515,ry:312,soft:0.2});
 }
 
-export const PLATES={you:kit,quests:quest,people:street,reputation:gate,trade:counter,discoveries:door,notes:desk};
+/* ---------- Nature: a naturalist's finds laid out on moss: a pressed flower on its sheet, a lens, a feather and a shell ---------- */
+function* specimens(A){
+  const blob=(cx,cy,rx,ry,n=18,j=0.18)=>Array.from({length:n},(_,i)=>{const a=i/n*6.283,k=1+A.rnd(-j,j);return [cx+Math.cos(a)*rx*k,cy+Math.sin(a)*ry*k]});
+  // the moss: deep greens pooled together, then tufted all over with little strokes
+  A.wash(blob(500,310,470,235),'moss',{a:0.5,loose:0.16,bloom:3,layers:4});
+  A.wash(blob(300,380,300,150),'umber',{a:0.34,loose:0.2,bloom:2});
+  A.wash(blob(760,250,230,170),'moss',{a:0.48,loose:0.22,bloom:2});
+  A.cloud(470,230,260,170,'gold',0.3);
+  yield;
+  for(let i=0;i<520;i++){
+    const a=A.rnd(0,6.283),q=Math.sqrt(A.r()),x=500+Math.cos(a)*q*470,y=310+Math.sin(a)*q*230;
+    for(let k=-1;k<=1;k++)A.line([[x+k*3,y],[x+k*6+A.rnd(-2,2),y-A.rnd(5,12)]],{w:1.1,a:0.42,color:'52,66,28',taper:0.45,echo:false});
+    if(i%130===129)yield;
+  }
+  // small round leaves in the moss
+  const leaflet=(x,y,a,l,color,al=0.6)=>{const c=Math.cos(a),s=Math.sin(a),p=spline([[x,y],[x+c*l*0.45-s*l*0.28,y+s*l*0.45+c*l*0.28],[x+c*l,y+s*l],[x+c*l*0.45+s*l*0.28,y+s*l*0.45-c*l*0.28],[x,y]],3);A.reserve(p,0.8);A.wash(p,color,{a:al,loose:0.02,bloom:0,edge:1.1});A.line(p,{w:1.2,a:0.8});A.line([[x,y],[x+c*l*0.8,y+s*l*0.8]],{w:0.8,a:0.6})};
+  for(const [x,y,a,l] of [[110,330,-2.4,40],[132,352,-3,32],[850,170,-0.9,38],[880,196,0.1,30],[900,400,0.6,36],[180,460,2.3,30],[830,455,1.2,26],[245,150,-2,28]])leaflet(x,y,a,l,'moss');
+  yield;
+  // the sheet of paper, lying a little askew, with its shadow
+  const paper=[[258,96],[668,70],[712,452],[292,486]];
+  A.wash(shift(paper,16,18),'umber',{a:0.6,loose:0.02,edge:0.2,gran:0.3});
+  A.reserve(paper);A.wash(paper,'ochre',{a:0.14,loose:0.006,edge:1.4,bloom:2,cap:6});
+  A.line(paper,{w:2.4,closed:true,smooth:false,jitter:1.6});
+  A.line([[282,118],[650,96],[688,430],[312,462],[282,118]],{w:0.9,a:0.45,smooth:false});
+  yield;
+  // the pressed flower: a curving stem, leaves flat to the paper, two blooms and a bud
+  const stem=spline([[452,452],[466,392],[448,330],[470,262],[486,196],[476,152]],6);
+  A.line(stem,{w:4.2,color:'86,92,40',a:0.95,taper:0.08});A.line(stem,{w:1.1,a:0.7});
+  for(const [b,ctl,tip] of [[[462,388],[520,372],[566,330]],[[449,336],[396,318],[352,268]],[[463,282],[512,262],[540,214]]])A.line(spline([b,ctl,tip],6),{w:2.2,color:'86,92,40',a:0.9});
+  for(const [x,y,a,l] of [[462,414,-2.6,74],[458,372,-0.5,66],[452,308,-2.9,56],[468,268,0.1,50],[512,370,0.3,44],[402,318,2.5,42]])leaflet(x,y,a,l,'sienna',0.55);
+  yield;
+  const bloom=(x,y,r,color,turn)=>{
+    for(let i=0;i<6;i++){const a=turn+i*6.283/6,c=Math.cos(a),s=Math.sin(a),p=spline([[x,y],[x+c*r*0.6-s*r*0.42,y+s*r*0.6+c*r*0.42],[x+c*r*1.08-s*r*0.16,y+s*r*1.08+c*r*0.16],[x+c*r,y+s*r],[x+c*r*1.08+s*r*0.16,y+s*r*1.08-c*r*0.16],[x+c*r*0.6+s*r*0.42,y+s*r*0.6-c*r*0.42],[x,y]],3);
+      A.reserve(p,0.85);A.wash(p,color,{a:0.46,loose:0.02,bloom:1,edge:1.3});A.line(p,{w:1.2,a:0.72});A.line([[x,y],[x+c*r*0.7,y+s*r*0.7]],{w:0.8,a:0.5})}
+    const eye=circle(x,y,r*0.24,14);A.reserve(eye);A.wash(eye,'gold',{a:0.9,loose:0.02,bloom:0});A.line(ellipse(x,y,r*0.24,r*0.24),{w:1.4});
+    for(let i=0;i<9;i++){const a=i*0.7,q=r*A.rnd(0.05,0.18);A.fill(circle(x+Math.cos(a)*q,y+Math.sin(a)*q,1.6,6),INK,0.8)}
+  };
+  bloom(478,150,56,'violet',0.3);yield;
+  bloom(346,260,38,'indigo',0.9);yield;
+  bloom(546,206,29,'violet',0.1);
+  const bud=spline([[566,330],[592,318],[598,292],[576,300],[564,318],[566,330]],4);A.reserve(bud);A.wash(bud,'violet',{a:0.6,bloom:0});A.line(bud,{w:1.5});
+  // the paper slips that hold the stem, and a pencilled label
+  for(const [x,y,a] of [[462,418,-0.14],[458,240,0.22]]){const c=Math.cos(a),s=Math.sin(a),at=(u,v)=>[x+u*c-v*s,y+u*s+v*c],p=[at(-30,-8),at(30,-8),at(30,8),at(-30,8)];A.reserve(p,0.92);A.wash(p,'ochre',{a:0.3,bloom:0,loose:0.004});A.line(p,{w:1.1,a:0.75,closed:true,smooth:false})}
+  const label=[[530,398],[646,390],[651,434],[535,442]];A.reserve(label);A.wash(label,'ochre',{a:0.24,bloom:0});A.line(label,{w:1.4,closed:true,smooth:false});
+  for(const [dy,w] of [[0,88],[13,62],[24,74]]){const pts=[];for(let u=0;u<=w;u+=7)pts.push([542+u,408+dy-u*0.07+A.rnd(-2.6,2.6)]);A.line(pts,{w:1,a:0.7,breaks:0.15})}
+  yield;
+  // a feather lying across the near corner
+  const quill=spline([[128,462],[200,402],[280,330],[346,240],[378,164]],8);
+  const vane=(side,w)=>quill.slice(8,-1).map((p,i,L)=>{const t=i/(L.length-1),q=quill[i+7],dx=p[0]-q[0],dy=p[1]-q[1],d=Math.hypot(dx,dy)||1,k=Math.sin(Math.min(1,t*0.92+0.08)*Math.PI)*w;return [p[0]-dy/d*k*side,p[1]+dx/d*k*side]});
+  const vl=vane(1,34),vr=vane(-1,44),all=[...vl,quill[quill.length-1],...vr.slice().reverse()];
+  A.wash(shift(all,10,14),'umber',{a:0.45,loose:0.02,edge:0.2});
+  A.reserve(all);A.wash(all,'indigo',{a:0.32,loose:0.012,bloom:2});A.wash([...vr,...quill.slice(8).reverse()],'teal',{a:0.3,loose:0.02,bloom:1});
+  for(const t of [0.3,0.52,0.74]){const i=Math.floor(t*(vl.length-1));A.wash([vl[i],quill[i+8],vr[i],vr[i+4]||vr[i],quill[i+12]||quill[i+8],vl[i+4]||vl[i]],'indigo',{a:0.4,loose:0.02,bloom:0})}
+  for(const side of [vl,vr])for(let i=1;i<side.length-2;i+=1){const from=quill[i+6];A.line([from,[(from[0]+side[i+1][0])/2+2,(from[1]+side[i+1][1])/2+2],side[i+1]],{w:0.8,a:0.5,taper:0.3,echo:false})}
+  A.line(vl,{w:1.5,breaks:0.14});A.line(vr,{w:1.8,breaks:0.12});A.line(quill,{w:3.4,taper:0.3});
+  yield;
+  // the shell, ribbed, by the near edge
+  const sx=268,sy=464,fan=(a,r)=>[sx+Math.cos(a)*r*1.12,sy+Math.sin(a)*r];
+  const rim=Array.from({length:25},(_,i)=>{const a=-2.75+i*(2.36/24);return fan(a,70+(i%3===1?6:i%3===2?3:-2))}),shell=[[sx-20,sy+6],...rim,[sx+20,sy+6]];
+  A.wash(ellipse(sx+16,sy+6,82,16).slice(0,-1),'umber',{a:0.6,loose:0.04,edge:0.2});
+  A.reserve(shell);A.wash(shell,'sienna',{a:0.28,loose:0.006,bloom:2,edge:1.3});
+  for(const r of [30,48,62])A.line(Array.from({length:18},(_,i)=>fan(-2.7+i*2.26/17,r)),{w:1,a:0.45,breaks:0.2});
+  for(let i=1;i<24;i+=3)A.line([[sx,sy],fan(-2.75+i*(2.36/24),40),rim[i]],{w:1.5,a:0.85});
+  A.line(shell,{w:2.2,closed:true,smooth:false,jitter:0.8});
+  A.hatch(shell,{angle:1.1,gap:5,len:18,w:0.9,dens:(x)=>(x-sx)/70});
+  yield;
+  // the lens: brass rim, clear glass over the sheet's corner, a turned wooden grip
+  const lx=704,ly=306,R=112;
+  A.wash(ellipse(lx+22,ly+26,R+8,R+2).slice(0,-1),'umber',{a:0.4,loose:0.02,edge:0.3});
+  const glass=circle(lx,ly,R,56);
+  A.reserve(glass,0.7);A.wash(glass,'indigo',{a:0.1,loose:0.004,bloom:1,edge:1.8});
+  // what it shows: one leaf, much larger, with its veins
+  A.clip(glass,()=>{
+    const leaf=spline([[lx-92,ly+54],[lx-52,ly-40],[lx+30,ly-72],[lx+96,ly-62],[lx+62,ly+22],[lx-18,ly+66],[lx-92,ly+54]],5);
+    A.reserve(leaf,0.9);A.wash(leaf,'moss',{a:0.56,loose:0.008,bloom:2,edge:1.2});A.wash(leaf,'gold',{a:0.2,loose:0.02,bloom:0});A.line(leaf,{w:2.4});
+    A.line(spline([[lx-104,ly+66],[lx-30,ly+14],[lx+40,ly-34],[lx+94,ly-61]],5),{w:3});
+    for(const [t,u,v] of [[-52,-10,-34],[-18,26,-46],[18,62,-44],[-56,-28,34],[-18,20,26],[18,56,0]]){const bx=lx+t,by=ly+14-(t+30)*0.66;A.line(spline([[bx,by],[(bx+lx+u)/2+4,(by+ly+v)/2-6],[lx+u,ly+v]],4),{w:1.3,a:0.8});}
+  });
+  A.line([...ellipse(lx,ly,R-16,R-16,{from:3.5,to:4.6,n:14})],{w:7,color:'255,250,235',a:0.85,taper:0.45,echo:false});
+  A.lift(lx-58,ly-52,22,34,0.55);
+  const hoop=(r)=>ellipse(lx,ly,r,r,{n:64});
+  const outer=circle(lx,ly,R+17,60),ring=[...hoop(R+17),...hoop(R).reverse()];
+  A.reserve(ring);A.wash(ring,'gold',{a:0.75,loose:0.002,bloom:0});A.wash(ring,'sienna',{a:0.38,loose:0.004,grad:[lx-R,ly-R,lx+R,ly+R,0,1.7],bloom:0});
+  A.line(hoop(R+17),{w:3.2});A.line(hoop(R),{w:2.6});A.line(hoop(R+9),{w:0.9,a:0.6});
+  const d=[Math.cos(0.72),Math.sin(0.72)],n=[-d[1],d[0]],h=(u,v)=>[lx+d[0]*u+n[0]*v,ly+d[1]*u+n[1]*v];
+  const collar=[h(R+15,-13),h(R+40,-12),h(R+40,12),h(R+15,13)],grip=spline([h(R+40,-10),h(R+70,-17),h(R+118,-15),h(R+140,-19),h(R+156,0),h(R+140,19),h(R+118,15),h(R+70,17),h(R+40,10),h(R+40,-10)],4);
+  A.wash(shift(grip,18,20),'umber',{a:0.45,loose:0.03,edge:0.2});
+  A.reserve(collar);A.wash(collar,'gold',{a:0.8,bloom:0});A.edges(collar,{w:2.2,over:2});
+  A.reserve(grip);A.wash(grip,'sienna',{a:0.6,bloom:1,edge:1});A.wash(grip,'umber',{a:0.45,bloom:0});A.line(grip,{w:2.8});
+  A.hatch(grip,{angle:0.72,gap:5,len:26,w:1,dens:(x,y)=>((x-lx)*n[0]+(y-ly)*n[1])/18+0.3});
+  A.line([h(R+48,-9),h(R+130,-11)],{w:2.2,color:'255,244,220',a:0.7,echo:false});
+  yield;
+  // fallen petals, and the brush's flecks
+  for(const [x,y,a,l] of [[606,490,0.4,24],[648,470,2.6,19],[196,224,-1.2,22]])leaflet(x,y,a,l,'violet',0.55);
+  A.splat(120,190,44,14,'68,82,40',0.45);A.splat(880,500,52,16,'104,68,42',0.4,4);
+  yield;
+  A.fade({cy:286,rx:505,ry:300,soft:0.18});
+}
+
+export const PLATES={you:kit,quests:quest,people:street,nature:specimens,reputation:gate,trade:counter,discoveries:door,notes:desk};
 
 // the middle of each painting, for a page with nothing else on it: cut nearer square, it stands much taller in the same width
-export const CUTS={you:[150,930],quests:[90,940],people:[170,890],reputation:[50,960],trade:[40,960],discoveries:[140,860],notes:[80,920]};
+export const CUTS={you:[150,930],quests:[90,940],people:[170,890],nature:[80,930],reputation:[50,960],trade:[40,960],discoveries:[140,860],notes:[80,920]};
 
 // Paints one plate `px` pixels wide (or, `cut`, its middle alone, at the same scale). A generator; its value is the finished canvas.
 export function* paintPlate(id,px,cut=false){
-  const seed={you:11,quests:23,people:37,reputation:41,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
+  const seed={you:11,quests:23,people:37,nature:29,reputation:41,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
   const [x0,x1]=cut&&CUTS[id]||[0,PLATE_W];
   if(x0>0)A.fade=()=>{};   // faded once it is cut
   yield;

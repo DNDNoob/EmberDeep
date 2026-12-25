@@ -14,9 +14,8 @@ import {paperCanvas,leatherArt} from './art.js';
 import {loadFonts,HAND,TITLE} from './fonts.js';
 import {idle} from './ink.js';
 import {paintPlate,PLATES,CUTS,PLATE_W,PLATE_H} from './plates.js';
-import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece,study} from './ornament.js';
+import {initial,margin,rule,mark,seal,stamp,doorArt,webArt,stitched,coverArt,tailpiece,study,TAB_COLORS} from './ornament.js';
 
-const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',reputation:'#7d5418',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
 const el=(tag,cls,attrs={})=>{const e=document.createElement(tag);if(cls)e.className=cls;for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);return e};
 
 export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,canUse=()=>true,onOpen=()=>{},onClose=()=>{},sfx=()=>{},sketch=null}){
@@ -73,7 +72,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     jobs=[hide,
       ()=>sheetOf('--paper-l',-1),()=>sheetOf('--paper-r',1),...[0,1,2].map(i=>()=>set('--rule'+i,rule(3+i))),...[0,1,2].map(i=>()=>set('--tick'+i,mark(true,11+i*5))),
       ...[0,1,2].map(i=>()=>set('--todo'+i,mark(false,31+i*7))),()=>set('--seal',seal(4)),()=>set('--stamp',stamp(9)),
-      ...Object.keys(TAB_COLORS).map(id=>()=>set('--mark-'+id,stitched(id)))];
+      ...tabs.map(({id})=>()=>set('--mark-'+id,stitched(id)))];
     // (only the quick ones share a turn)
     const run=()=>{const t=performance.now();do jobs.shift()?.();while(jobs.length&&performance.now()-t<4);if(jobs.length)whenIdle(run)};
     whenIdle(run);
@@ -96,12 +95,12 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
   // ---- sketches of people and creatures: asked for one at a time, only while the book is open ----
   const specOf=key=>{
     const at=key.indexOf(':'),kind=key.slice(0,at),id=key.slice(at+1);
-    if(kind==='mob')return {kind,id};
+    if(kind==='mob'||kind==='nature')return {kind,id};
     const look=data.people.find(p=>p.id===id)?.look;
     return look?{kind,id,look}:null;
   };
   // an episode's people share ids from one tale to the next, so the look is part of what a picture is kept by
-  const keyOf=(key,spec)=>spec.look?key+':'+spec.look.seed:key;
+  const keyOf=(key,spec)=>spec.look?key+':'+(spec.look.model==='aritor-person'?JSON.stringify(spec.look):spec.look.seed):key;
   function want(key){if(!queue.includes(key))queue.push(key);pump()}
   async function pump(){
     if(drawing||!open||!sketch)return;
@@ -195,7 +194,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     if(still())return;
     const narrow=single(),w=dom.book.clientWidth/(narrow?1:2),h=dom.book.clientHeight;
     const name=String(data.you.crawler?.name||data.you.name||'');
-    const c=coverArt(Math.round(w),h,Math.round(w*Math.min(2,devicePixelRatio||1)),name,leatherImg?.complete&&leatherImg.naturalWidth?leatherImg:null,TITLE,getComputedStyle(dom.wrap).fontFamily);
+    const c=coverArt(Math.round(w),h,Math.round(w*Math.min(2,devicePixelRatio||1)),name,leatherImg?.complete&&leatherImg.naturalWidth?leatherImg:null,TITLE,getComputedStyle(dom.wrap).fontFamily,!data.scope.maze&&data.visited);
     c.className='j-cover';c.setAttribute('aria-hidden','true');
     dom.book.append(c);dom.wrap.classList.add('closed');
     coverTimers=[setTimeout(()=>uncover(false),550),setTimeout(()=>uncover(true),1050)];
@@ -242,6 +241,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     const tab=shown.find(t=>t.id===tabId);
     const width=dom.left.body.clientWidth,height=dom.left.body.clientHeight;
     dom.measure.style.width=width+'px';
+    dom.wrap.style.setProperty('--page-h',height+'px');   // (a specimen takes its share of the page)
     const blocks=tab.blocks(data);
     // the painted title says the tab's name already, so a first heading that only repeats it is left off
     const top=opening(tab,width,height,isBare(blocks));
@@ -310,6 +310,8 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
       // a page that only says what will be there is set in its middle, closed by a tailpiece at the foot
       const bare=!!side.body.querySelector('.j-empty');
       side.body.classList.toggle('j-blank',bare);
+      // two specimens share a page evenly
+      side.body.classList.toggle('j-pair',side.body.querySelectorAll('.j-specimen').length===2);
       if(bare){
         const art=tails[tabId]??=tailpiece(shown.findIndex(t=>t.id===tabId)+3),c=el('canvas','j-tail',{'aria-hidden':'true'});
         c.width=art.width;c.height=art.height;c.getContext('2d').drawImage(art,0,0);side.body.append(c);
@@ -348,7 +350,7 @@ export function createJournal(root,{tabs,read,write,live=()=>null,here=()=>null,
     const had=dom.rail.contains(document.activeElement);
     dom.rail.replaceChildren(...shown.map(t=>{
       const b=el('button','j-tab',{type:'button',role:'tab',id:'journal-tab-'+t.id,'aria-controls':'journalPages','aria-selected':String(t.id===tabId),tabindex:t.id===tabId?'0':'-1'});
-      b.style.setProperty('--tab',TAB_COLORS[t.id]||'#5d442f');b.textContent=t.name;b.dataset.tab=t.id;
+      b.style.setProperty('--tab',TAB_COLORS[t.id]||'#5d442f');b.style.setProperty('--markart','var(--mark-'+t.id+')');b.textContent=t.name;b.dataset.tab=t.id;
       b.addEventListener('click',()=>pick(t.id));
       return b;
     }));
