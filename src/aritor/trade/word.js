@@ -10,7 +10,7 @@ import {clamp} from '../../lib/math.js';
 
 export const MOST_KNOWN=2;
 // how likely somebody is to have a story: those its source moves among, and everybody else. Both grow with each day it has been about
-export const CHANCE={match:[0.24,0.07],other:[0.045,0.018],days:5};
+export const CHANCE={match:[0.12,0.04],other:[0.022,0.008],days:5};
 // who a source's word goes to first
 export const AMONG={
   pilot:p=>p.district==='harbor'||p.district==='shipyard'||p.faction==='harbor',

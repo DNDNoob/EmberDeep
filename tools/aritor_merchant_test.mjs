@@ -5,10 +5,12 @@ import assert from 'node:assert/strict';
 import {createSkills,cleanSkills,headStart,SKILLS,MAX_RANK,rankForXp,xpAt} from '../src/aritor/skills.js';
 import {newSelf,writeAnswer,cleanSelf} from '../src/aritor/self/self.js';
 import {createAccount,cleanAccount,XP,CAPACITY} from '../src/aritor/trade/account.js';
-import {createMarket,newsLines} from '../src/aritor/trade/market.js';
+import {createNewsBook,cleanNews,XP_A_DAY,LIMITS,BOARD} from '../src/aritor/news-book.js';
+import {knows,tellLine,boardStories,openness,AMONG,WAYS} from '../src/aritor/trade/word.js';
+import {createMarket} from '../src/aritor/trade/market.js';
 import {stories,truthOf,falseRumors,SOURCES,CITY,MOST_STORIES,LEAST_STORIES} from '../src/aritor/trade/stories.js';
 import {effects,forecast,forecastGood,prepare,MOVE,WIDER} from '../src/aritor/trade/forecast.js';
-import {newsView,priceView,slateNote,slateRows,storyLines,HINT,CHANCE_NOTE,MORE_NOTE} from '../src/aritor/trade/views.js';
+import {newsView,priceView,slateNote,slateRows,storyLines,ASK_NOTE,CHANCE_NOTE,NOTHING_HEARD} from '../src/aritor/trade/views.js';
 import {EVENTS,eventDef} from '../src/aritor/trade/world-events.js';
 import {GOODS,goodsFor,DISTRICT} from '../src/aritor/trade/goods.js';
 import {dayNumber} from '../src/aritor/agravosk-system.js';
@@ -56,16 +58,11 @@ const rich=(salt=3,day=D0,saved={v:1,setil:1e6})=>createAccount({saved,market:cr
   // profit: two a setil, and no more than 25 a sale
   const sale=paid=>rich(3,D0,{v:1,setil:0,lots:[['sword',1,0,paid]]}).sell('sword','old');
   const got=sale(1).price;assert.ok(got>20);assert.equal(sale(1).xp,XP.sale);assert.equal(sale(got-3).xp,6);assert.equal(sale(got).xp,0);assert.equal(sale(got+5).xp,0);
-  // the day's news, once
-  assert.ok(a.read(D0)&&!a.read(D0)&&a.read(D0+1));assert.ok(!createAccount({saved:a.data(),day:D0+1}).read(D0+1));
-  // a party can move the day back and forth: only a day later than any read before counts
-  assert.ok(!a.read(D0)&&!a.read(D0+1)&&!a.read(D0-5)&&a.read(D0+2)&&!a.read(D0+1));
-  const back=createAccount({saved:a.data(),day:D0});assert.ok(!back.read(D0)&&!back.read(D0+2)&&back.read(D0+3));
   // what the save holds is untrusted
-  const s=cleanAccount({v:1,lots:[['bread',1,0,-3],['sword',1,0,'9'],['mail',1,0,12]],tried:{bread:1,nothing:1},read:'x',world:{salt:-1,day:5},
-    paper:{title:'<b>',stories:[null,{head:'a',text:'b<',lines:['c',7]},{head:'',text:'x'}]}});
-  assert.deepEqual(s.lots,[['bread',1,0],['sword',1,0],['mail',1,0,12]]);assert.equal(s.read,-1);assert.equal(s.world,null);
-  assert.deepEqual(s.paper,{title:' b ',stories:[{mark:'news',source:'',head:'a',text:'b ',lines:['c']}]});
+  // (an older save's last read paper is dropped)
+  const s=cleanAccount({v:1,lots:[['bread',1,0,-3],['sword',1,0,'9'],['mail',1,0,12]],tried:{bread:1,nothing:1},read:4,world:{salt:-1,day:5},
+    paper:{title:'Market day 1',stories:[{head:'a',text:'b'}]}});
+  assert.deepEqual(s.lots,[['bread',1,0],['sword',1,0],['mail',1,0,12]]);assert.ok(!('read' in s)&&!('paper' in s));assert.equal(s.world,null);
   assert.ok(!('nothing' in s.tried));
   assert.deepEqual(cleanAccount({v:1,world:{salt:4,day:300,first:250}}).world,{salt:4,day:300,first:250});
 }
@@ -85,14 +82,15 @@ const rich=(salt=3,day=D0,saved={v:1,setil:1e6})=>createAccount({saved,market:cr
   }
   assert.ok(trades>2000);assert.equal(worst,0,'a trade on the spot taught something');
 }
-// the pace: somebody sensible, who reads the news, buys what is cheap in one district and sells it where it is dearer
+// the pace: somebody sensible, who hears all the news a day can teach, buys what is cheap in one district and sells it where it is dearer
 {
   const runs=[];
   for(const salt of [1,2,7,11,31]){
     const market=createMarket({salt}),skills=createSkills(),a=createAccount({saved:{v:1,setil:2000},market,day:D0});
+    const book=createNewsBook();
     let trades=0,day=D0,first=0;const at={};
     for(let visit=0;visit<60&&skills.rank('merchant')<5;visit++,day++){
-      a.setDay(day);if(a.read(day))skills.earn('merchant',XP.paper);
+      a.setDay(day);skills.earn('merchant',book.earn(day,XP_A_DAY));
       // a few runs a day: the best routes going, each until it no longer pays
       const routes=[];
       for(const id of ids)for(const from of districts)for(const to of districts){const b=market.price(id,day,{district:from}),s=market.sellPrice(id,day,{district:to});if(s>b)routes.push({id,from,to,gain:s-b})}
@@ -122,7 +120,7 @@ const clean=(s,where,most=90)=>{
 assert.ok(CITY.length>=24);for(const [head,text] of CITY){clean(head,'city');clean(text,'city')}
 for(const s of Object.values(SOURCES)){clean(s.name,'source');clean(s.trust,'source')}
 for(const s of Object.values(SKILLS))for(const t of [...s.ranks,...s.shows])clean(t,'skill');
-clean(HINT,'hint');
+clean(ASK_NOTE,'hint');clean(NOTHING_HEARD,'hint');
 {
   const a=createMarket({salt:5}),b=createMarket({salt:5}),cities=new Set();let changed=0,days=0,asked=0;
   stories(b,D0+200);
@@ -143,8 +141,6 @@ clean(HINT,'hint');
       for(const s of p)if(s.key.includes(':city:'))assert.ok(!last.some(q=>q.key===s.key),'a city story two days running');
     }
     last=p;
-    for(const l of newsLines(a,d))clean(l,'newsLines');
-    for(const n of a.news(d))clean(n.text,'gossip');
   }
   assert.ok(cities.size>=24&&asked>300&&changed===days-1,cities.size+' city stories');
   assert.notDeepEqual(stories(createMarket({salt:6}),D0+3).map(s=>s.text),stories(a,D0+3).map(s=>s.text));
@@ -222,7 +218,7 @@ clean(HINT,'hint');
   const paper=stories(market,day),account=createAccount({saved:{v:1,setil:100},market,day}),at=rank=>({market,paper,day,rank,title:'Market day 1'});
   const goodOf=effects(market,day,paper.find(s=>s.event&&effects(market,day,s).length))[0].good;
   const all=rank=>({news:newsView(at(rank)),price:priceView(at(rank)),rows:slateRows({market,account,day,rank,trade:'baker',district:'market'}),
-    note:slateNote({market,day,rank,number:1,good:goodOf,district:'market'})});
+    note:slateNote({market,day,rank,number:1,good:goodOf,district:'market',heard:paper})});
   const v=[0,1,2,3,4,5].map(all);
   for(const r of [0,1]){
     assert.ok(v[r].news.stories.every(s=>!s.lines.length),'rank '+r+': no forecast');
@@ -238,9 +234,10 @@ clean(HINT,'hint');
   assert.ok(lines(4).every(l=>/ [+-]\d+% in \d+ days? \(\d?[05]%\)$/.test(l)),lines(4));
   assert.ok(!v[4].news.stories.some(s=>/seldom|mostly|half/.test(s.source)));
   assert.ok(v[5].news.stories.filter(s=>s.mark==='rumor').every(s=>/, (seldom wrong|mostly right|right half the time|mostly wrong)$/.test(s.source)));
-  assert.match(v[3].note[1],/%|No word of a change/);assert.equal(v[2].note.length,1);assert.match(v[5].note[1],/^Sells best .+\.$/);assert.equal(v[5].note.length,3);assert.equal(v[4].note.length,2);
-  for(const r of [0,1,2])assert.equal(v[r].news.hint,HINT);
-  for(const r of [3,4])assert.equal(v[r].news.hint,CHANCE_NOTE+' '+MORE_NOTE);assert.equal(v[5].news.hint,CHANCE_NOTE);clean(v[3].news.hint,'hint');
+  assert.match(v[3].note[1],/%|You have heard nothing/);assert.equal(v[2].note.length,1);assert.match(v[5].note[1],/^Sells best .+\.$/);assert.equal(v[5].note.length,3);assert.equal(v[4].note.length,2);
+  for(const r of [0,1,2])assert.equal(v[r].news.hint,ASK_NOTE);
+  for(const r of [3,4,5])assert.equal(v[r].news.hint,CHANCE_NOTE+' '+ASK_NOTE);clean(v[3].news.hint,'hint');
+  assert.ok(v.every(q=>!('news' in q.price)),'no word of the world on the price board');assert.ok(v[1].price.up.length>4&&v[1].price.up.length<=7,'a longer list');
   for(const r of [0,1,2,3,4,5]){
     for(const s of v[r].news.stories)for(const l of s.lines)clean(l,'story line',60);
     for(const good of [null,...ids])for(const l of slateNote({market,day,rank:r,number:3,good,district:'harbor'}))clean(l,'note',80);
@@ -249,8 +246,10 @@ clean(HINT,'hint');
   // the forecast on a slate, as a sentence, for every good over many days
   let said=[0,0];
   for(let d=day;d<day+200;d+=7)for(const good of ids)for(const rank of [3,4,5]){
-    const line=slateNote({market,day:d,rank,number:1,good,district:'market'}).at(-1);
-    if(line==='No word of a change.')continue;
+    const line=slateNote({market,day:d,rank,number:1,good,district:'market',heard:stories(market,d)}).at(-1);
+    // and nothing to somebody who has heard nothing
+    assert.equal(slateNote({market,day:d,rank,number:1,good,district:'market'}).at(-1),NOTHING_HEARD);
+    if(line===NOTHING_HEARD)continue;
     assert.match(line,rank===3?/^\d?0% chance: (up|down|easing) in \d+ to \d+ days\.$/:/^\d?[05]% chance: (up|down) \d+% in about (1 day|([2-9]|\d\d) days)\.$/,'rank '+rank);
     said[rank===3?0:1]++;
   }
@@ -266,12 +265,94 @@ clean(HINT,'hint');
       assert.equal(/ will ease$/.test(two[i]),ease,two[i]);assert.equal(/ easing in /.test(three[i]),ease,three[i]);assert.ok(!/\beas(e|ing)\b/.test(four[i]),four[i]);
       if(e.way<0)seen[ease?'ease':'plain']++;
     });
-    if(d%5===0)for(const e of list){const line=slateNote({market,day:d,rank:3,number:1,good:e.good,district:'market'}).at(-1);
+    if(d%5===0)for(const e of list){const line=slateNote({market,day:d,rank:3,number:1,good:e.good,district:'market',heard:stories(market,d)}).at(-1);
       if(/easing/.test(line)){seen.slate++;assert.ok(market.price(e.good,d)>GOODS[e.good].base&&forecastGood(market,d,e.good).way<0,line)}}
   }
   assert.ok(seen.ease>20&&seen.plain>20&&seen.slate>0,JSON.stringify(seen));
   assert.deepEqual(storyLines([{good:'wheat',way:-1,chance:0.9,days:[5,7],mid:6,size:-10}],3,()=>true),['Wheat easing in 5 to 7 days (90%)']);
   assert.deepEqual(storyLines([{good:'wheat',way:1,chance:0.9,days:[1,3],mid:1,size:70}],4),['Wheat +70% in 1 day (90%)']);
   if(tables)console.log(JSON.stringify(v[4],null,1));
+}
+/* ---- word of mouth: threads, who knows what, the board, and the book of what was heard ---- */
+{
+  const person=(id,o={})=>({id,kind:'stall',role:'a baker',district:'market',faction:'market',traits:{talk:3,tight:3},...o});
+  const folk=[];
+  for(let i=0;i<40;i++)folk.push(person('s'+i),person('h'+i,{district:'harbor',faction:'harbor',kind:'keeper',role:'a fishmonger by the harbor'}),
+    person('t'+i,{kind:'keeper',role:'a tavern keeper in the Old Town',district:'old'}),person('g'+i,{kind:'guard',role:'a guard'}),
+    person('c'+i,{kind:'child',role:'a child',district:'slum'}),person('w'+i,{kind:'worker',role:'a porter',district:'noble'}));
+  const byThread=new Map(),told={},counts={};let all=0,denied=0;
+  for(const salt of [1,2,3,4,5]){
+    const m=createMarket({salt});
+    for(let d=D0;d<D0+300;d++){
+      const p=stories(m,d);
+      assert.equal(new Set(p.map(s=>s.thread)).size,p.length,'one story a matter a day');
+      for(const s of p){
+        // every thread looks alike, whatever it is and whether it will come true
+        assert.match(s.thread,new RegExp('^'+salt+'\\.[0-9a-z]{1,7}$'));
+        assert.ok([0,1,2].includes(s.stage)&&Array.isArray(s.regions)&&typeof s.city==='boolean');
+        const was=byThread.get(s.thread);
+        if(was){assert.ok(s.stage>=was.stage,'a matter only goes on');if(!s.city&&s.stage===2&&s.status==='came to nothing'){denied++;assert.equal(was.stage,0)}}
+        byThread.set(s.thread,s);
+      }
+      if(d%7)continue;
+      const heard=new Set();
+      for(const q of folk){const k=knows(m,d,q);assert.ok(k.length<=2&&k.every(s=>p.includes(s)));assert.deepEqual(k,knows(createMarket({salt}),d,q),'the same for everybody');
+        for(const s of k){heard.add(s.thread);const c=told[s.source]||(told[s.source]={in:0,out:0});c[AMONG[s.source](q)?'in':'out']++}
+        for(const s of k)assert.ok(tellLine(s,q,d).includes(s.text)&&tellLine(s,q,d).length<150)}
+      for(const s of p){all++;assert.ok(heard.has(s.thread),'somebody knows: '+s.head)}
+      const b=boardStories(m,d),priced=b.filter(s=>!s.city).length;
+      assert.ok(b.length>=2&&b.length<=3&&b.every(s=>p.includes(s))&&priced<=2,'board: '+b.length+' '+priced);
+      assert.deepEqual(b,boardStories(createMarket({salt}),d));counts[priced]=(counts[priced]||0)+1;
+    }
+  }
+  assert.ok(denied>0&&all>300);assert.ok((counts[1]||0)>(counts[2]||0),'mostly one that moves prices: '+JSON.stringify(counts));
+  // a source's word goes to its own first
+  for(const [source,c] of Object.entries(told)){const n=folk.filter(AMONG[source]).length;assert.ok(c.in/n>2*c.out/(folk.length-n),source+' '+JSON.stringify(c))}
+  assert.ok(openness(person('a',{traits:{talk:1,tight:5}}))<openness(person('a'))&&openness(person('a'))<openness(person('a',{traits:{talk:5,tight:1}})));
+  // said in the first person, a rumor with its source, a child more simply
+  const paper=stories(createMarket({salt:1}),D0+3),r=paper.find(s=>s.kind==='rumor'),n=paper.find(s=>s.kind==='news');
+  for(let i=0;i<30;i++){
+    if(r)assert.ok(tellLine(r,person('p'+i),D0).toLowerCase().includes(SOURCES[r.source].name),tellLine(r,person('p'+i),D0));
+    if(n)assert.match(tellLine(n,person('c'+i,{kind:'child'}),D0),/^(Guess what!|Did you know\?) /);
+  }
+  for(const list of Object.values(WAYS))for(const w of list)clean(w.replace('{t}','x').replace(/\{who\}/i,'y'),'way');
+  console.log('  word of mouth ok: '+byThread.size+' matters, board '+JSON.stringify(counts));
+
+  // the book: only what was heard, a later part is news again, caps, and a save that cannot be trusted
+  const saves=[],book=createNewsBook({save:v=>saves.push(v)}),who={name:'Maren Oakes',role:'a tavern keeper by the harbor'};
+  const story=(t,stage,o={})=>({thread:'1.'+t,stage,status:['','it has begun','it is easing'][stage],city:false,kind:stage?'news':'rumor',head:'War'+(stage===2?', easing':''),text:'part '+stage,...o});
+  assert.ok(!book.has(story('a',0),100));assert.ok(book.hear(story('a',0),who,{day:100,number:3,source:'a harbor pilot'}));
+  assert.ok(book.has(story('a',0),101)&&!book.has(story('a',1),101)&&!book.has(story('b',0),101));
+  assert.ok(!book.hear(story('a',0),who,{day:101,number:4}),'not twice');assert.ok(!book.hear(story('a',0),BOARD,{day:101,number:4}));
+  assert.deepEqual(book.data().stories[0].also,[BOARD]);assert.equal(book.data().stories.length,1);
+  assert.equal(book.data().stories[0].status,'');
+  assert.ok(book.hear(story('a',1),{name:'Bo',role:''},{day:105,number:8}));let e=book.data().stories[0];
+  assert.deepEqual([e.n,e.latest,e.status,e.by.name,e.also.length,e.text],[3,8,'it has begun','Bo',2,'part 1']);
+  assert.ok(!book.hear(story('a',0),who,{day:104,number:7}),'an earlier part after a later one is nothing new');
+  assert.ok(book.hear(story('a',2,{status:'came to nothing',head:'No truth in it'}),who,{day:106,number:9}));assert.equal(book.data().stories[0].head,'War');
+  // a city bit comes round again, and after long enough anything does
+  assert.ok(book.hear(story('c',0,{city:true}),who,{day:100,number:3}));assert.ok(book.has(story('c',0,{city:true}),105)&&!book.has(story('c',0,{city:true}),107));
+  assert.ok(book.has(story('a',2),126)&&!book.has(story('a',2),127));
+  // lines only while the paper has the heard part
+  book.hear(story('d',0),who,{day:110,number:13});
+  const lines=()=>({lines:['Iron up in 3 to 6 days (40%)'],trust:''}),of=t=>book.data().stories.find(q=>q.t==='1.'+t);
+  book.refresh([story('d',0)],111,lines);assert.ok(of('d').now&&of('d').lines.length===1&&!of('a').now&&!of('a').lines.length);
+  book.refresh([story('d',0)],112,()=>null);assert.equal(of('d').lines.length,1,'kept while they cannot be worked out');
+  book.refresh([story('d',1)],113,lines);assert.ok(!of('d').now&&!of('d').lines.length,'a part nobody has told is not let slip');
+  assert.ok(!JSON.stringify(of('d')).includes('part 1'));
+  for(let i=0;i<60;i++){book.hear(story('x'+i,0),who,{day:120,number:20});book.town('Bo told me: thing '+i+'.',who,20)}
+  assert.equal(book.data().stories.length,LIMITS.stories);assert.equal(book.data().town.length,LIMITS.town);assert.equal(of('x0'),undefined);
+  assert.ok(!book.town('Bo told me: thing 59.',who,21),'not twice');
+  assert.deepEqual(createNewsBook({saved:JSON.parse(JSON.stringify(saves.at(-1)))}).data(),book.data(),'the save holds it all');
+  // so much a day, and never on an earlier day than the last that taught
+  const x=createNewsBook();
+  assert.deepEqual([x.earn(10,2),x.earn(10,1),x.earn(10,9),x.earn(10,2),x.earn(9,2),x.earn(11,2),x.earn(10,2),x.earn(11,0)],[2,1,XP_A_DAY-3,0,0,2,0,0]);
+  const y=createNewsBook({saved:x.data()});assert.equal(y.earn(10,2),0);assert.equal(y.earn(11,20),XP_A_DAY-2);
+  assert.deepEqual([x.note(),x.note(),x.note(),x.note()],[true,true,true,false]);assert.ok(!createNewsBook({saved:x.data()}).note());
+  const empty=cleanNews(null);
+  for(const junk of [undefined,3,'x',[],{},{v:2,stories:[of('x59')]},{v:1,stories:'x',town:7,xpDay:'3',xpGot:1e9,notes:-1},{v:1,stories:[null,7,{},{t:'__proto__'},{t:'1.a',head:'h',text:'t'}],town:[null,{name:'a'},{text:'t'}]}])
+    assert.deepEqual(cleanNews(junk),empty,JSON.stringify(junk));
+  const dirty=cleanNews({v:1,stories:[{t:'1.a',head:'<b>'.repeat(90),text:'x\u0001',by:{name:'<n>',role:7},also:[null,{name:'q'}],lines:[1,'a','b','c','d'],n:-4,stage:9},{t:'1.a',head:'h',text:'t',by:{name:'n'}}]}).stories;
+  assert.equal(dirty.length,1);assert.ok(!/[<>\u0001]/.test(JSON.stringify(dirty))&&dirty[0].head.length<=60&&dirty[0].lines.length===3&&dirty[0].n===0&&dirty[0].stage===2);
 }
 console.log('aritor merchant: ok');

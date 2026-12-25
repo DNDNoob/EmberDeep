@@ -102,7 +102,7 @@ function invented(market,day){
 const lineOf=(market,def,part,n,day)=>pick(def.talk[part],hashStr(`${market.salt}|${def.id}|${n}|${part}`),day);
 function falseStory(market,o,day){
   const {def}=o;
-  return real({key:`${market.salt}:${def.id}:${o.n}:lead`,thread:threadOf(market,'told|'+def.id+'|'+o.n),stage:0,status:'',city:false,regions:regionsOf(def),kind:'rumor',source:o.source,head:def.name,
+  return real({key:`${market.salt}:${def.id}:${o.n}:lead`,thread:threadOf(market,'told|'+def.id+'|'+o.source+'|'+o.n),stage:0,status:'',city:false,regions:regionsOf(def),kind:'rumor',source:o.source,head:def.name,
     text:lineOf(market,def,'lead',o.from,day),event:def.id,part:'lead',from:o.from,start:o.start,end:o.end,weight:2},false);
 }
 export const falseRumors=(market,day)=>invented(market,Math.floor(day)).filter(o=>!o.denied).map(o=>falseStory(market,o,Math.floor(day)));
@@ -129,7 +129,7 @@ export function stories(market,day){
   const salt=market.salt,H=s=>hashStr(`${salt}|${day}|${s}`);
   const priced=market.events(day).map(a=>eventStory(market,a,day));
   for(const o of invented(market,day)){
-    priced.push(o.denied?plain(threadOf(market,'told|'+o.def.id+'|'+o.n),`${salt}:deny:${o.def.id}:${o.n}`,'No truth in it',`All that talk about ${o.def.cause} came to nothing.`,3,
+    priced.push(o.denied?plain(threadOf(market,'told|'+o.def.id+'|'+o.source+'|'+o.n),`${salt}:deny:${o.def.id}:${o.n}`,'No truth in it',`All that talk about ${o.def.cause} came to nothing.`,3,
       {stage:2,status:'came to nothing',regions:regionsOf(o.def)}):falseStory(market,o,day));
   }
   for(const s of market.shipments(day).filter(s=>s.pct<60&&s.cause).sort((a,b)=>a.pct-b.pct).slice(0,2)){
