@@ -16,6 +16,7 @@ import {upgraded} from '../market-forge.js';
 import {cleanPersona} from '../market-episodes.js';
 import {marketBook,addCast,knownPerson} from '../market-gossip.js';
 import {gossipWeb,cleanGossip} from '../gossip.js';
+import {MARKET_LOOKS,episodeLooks} from '../market-looks.js';
 import {levelFrom} from '../upgrades.js';
 import {readFieldwork} from '../door-fieldwork.js';
 import {DOOR_KINDS,ROOM_FIELDWORK} from '../door-rooms/index.js';
@@ -25,6 +26,7 @@ import {FLOOR_LABELS} from '../floors/index.js';
 import {RESEARCH_MOBS,hallArchiveId} from '../mob-research.js';
 import {ROOM_MOBS} from '../room-mobs.js';
 import {reputationPlaces} from '../reputation-places.js';
+import {mapsFor} from './maps/index.js';
 
 export const NOTES_KEY='journalNotes',NOTE_COUNT=30,NOTE_CHARS=600;
 
@@ -88,12 +90,18 @@ function readWeb(market,c){
   let saved;try{saved=cleanGossip(market.gossip,book)}catch{saved=cleanGossip(null,book)}
   return gossipWeb(book,saved,{crawler:()=>c?.name||'A crawler'});
 }
-function readPeople(web,c){
+// how a person looks, so the journal can draw them: a regular's own, or one of the episode's cast
+function lookOf(id,market){
+  if(own(MARKET_LOOKS,id))return MARKET_LOOKS[id];
+  const i=['ep1','ep2','ep3'].indexOf(id);
+  return i>=0&&Number.isFinite(market.episode?.seed)?episodeLooks(market.episode.seed,i+1)[i]:null;
+}
+function readPeople(web,c,market){
   const map=web.web();
   const people=map.nodes.map(({id})=>{
     const k=knownPerson(web,c,id);if(!k)return null;
     const p=k.profile;
-    return {id,name:p.name,role:p.role,met:p.met,learned:k.learned,secret:k.secret,feel:k.feel,mood:k.mood,
+    return {id,look:lookOf(id,market),name:p.name,role:p.role,met:p.met,learned:k.learned,secret:k.secret,feel:k.feel,mood:k.mood,
       traits:p.traits.map(t=>({name:t.name,score:t.score})),ties:p.ties.map(t=>({line:t.line,note:t.note})),more:p.more>0,
       rumors:Object.entries(web.G.heard).filter(([,who])=>who===id).map(([n])=>web.G.news[n]?.t).filter(Boolean).reverse()};
   }).filter(Boolean);
@@ -126,7 +134,7 @@ function readDoors(read){
     const e=work[id]||{};
     const steps=ROOM_FIELDWORK[id]?[['Came back out',e.returned===true],['Photo taken',!!e.photo],['Sound recorded',e.recording===true],['Cleared',e.cleared===true]]
       .map(([label,done])=>({label,done})):[];
-    return {id,name:sentence(DOOR_KINDS[id].name),steps,mastered:!!e.mastered};
+    return {id,name:sentence(DOOR_KINDS[id].name),look:DOOR_KINDS[id].look,steps,mastered:!!e.mastered};
   });
 }
 function mobName(id){
@@ -143,14 +151,16 @@ function readAri(read){
 
 // keys of a remembered archive, named; unknown ids are left out
 const remembered=(value,name)=>obj(value)?Object.keys(value).map(name).filter(Boolean):[];
+const creatures=value=>obj(value)?Object.keys(value).map(id=>({id,name:mobName(id)})).filter(m=>m.name):[];
 
-export function journalData(get,live=null){
+// place, optional, is what the room the player is in says of where they are (its journalMap())
+export function journalData(get,live=null,place=null){
   const read=key=>{try{const v=get(key);return v===undefined||v===null?null:JSON.parse(JSON.stringify(v))}catch{return null}};
   const safe=(fn,or)=>{try{return fn()}catch(e){console.warn('journal:',e);return or}};
   const stored=read('bazaar'),market=obj(stored)&&stored.v===1?stored:{};
   const crawler=safe(()=>readCrawler(read,market),null);
   const web=safe(()=>readWeb(market,crawler),null);
-  const known=web?safe(()=>readPeople(web,crawler),null):null;
+  const known=web?safe(()=>readPeople(web,crawler,market),null):null;
   const ari=safe(()=>readAri(read),null);
   const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16)),null);
   const trade=safe(()=>cityTrade(read('aritorTrade')),null);
@@ -172,12 +182,15 @@ export function journalData(get,live=null){
       .map(([id,e])=>({name:BOSS_IDS[id].name,n:num(e.n),best:num(e.best)})):[]},[]),
     floors:safe(()=>remembered(read('archive.floors'),id=>own(FLOOR_LABELS,id)?FLOOR_LABELS[id]:''),[]),
     mobs:safe(()=>remembered(read('archive.mobs'),mobName),[]),
+    seen:safe(()=>creatures(read('archive.mobs')),[]),   // the same creatures with their ids, for their sketches
   };
 
   // one entry per place that keeps a reputation: [{id,name,view}] (src/reputation-places.js)
   const reputation=safe(()=>reputationPlaces((k,d)=>read(k)??d),[]);
 
-  return {you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
+  const maps=safe(()=>mapsFor(read,place),[]);
+
+  return {maps,you,quests:safe(()=>readQuests(market,crawler,web),{open:[],ready:[],done:[]}),people:[...(known?.people||[]),...(city?.people||[])],
     web:{nodes:[...(known?.web.nodes||[]),...(city?.web.nodes||[])],edges:[...(known?.web.edges||[]),...(city?.web.edges||[])]},
     reputation,trade,discoveries,notes:safe(()=>cleanNotes(read(NOTES_KEY)),[])};
 }

@@ -13,7 +13,8 @@ import reputation from './reputation.js';
 import trade from './trade.js';
 import discoveries from './discoveries.js';
 import notes from './notes.js';
+import map from './map.js';
 
-export const JOURNAL_TABS=[you,quests,people,reputation,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
+export const JOURNAL_TABS=[you,quests,map,people,reputation,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
 export {journalData,cleanNotes,NOTES_KEY} from './data.js';
 export {createJournal} from './book.js';

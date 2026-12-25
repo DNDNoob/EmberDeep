@@ -261,6 +261,8 @@ export function aritorRoom({group,scene,cam:main,renderer,o,A,finish,onClear,pla
   // the hour is everyone's: the dial's count, wherever it came from. It only ever goes forward.
   S.partyInput=(kind,data,id)=>{if(kind==='hour'&&validStep(data)&&data>S.step)setStep(data);else if(kind==='ev')events?.recv(data);else if(kind==='dragon')ride?.recv(data,id);else if(kind==='market')salted(data?.salt)};
   S.partyApply=q=>{salted(q?.market);if(q?.dragon){sharedDragon=q.dragon;ride?.shared(q.dragon)}if(q?.ev){sharedEv=q.ev;events?.shared(q.ev)}if(validStep(q?.step)&&q.step>S.step)setStep(q.step,!S.world)};
+  // where the player is, for the journal's map (read only)
+  S.journalMap=()=>C&&!gate&&!A.watching?{id:'aritor',x:walker.b.x,z:walker.b.z,yaw:S.yaw,plan:C.P}:null;
   S.tap=(nx,ny,camera)=>!!gate&&!leaving&&gate.tap(nx,ny,camera);
   // (a player still in the threshold is, to everyone else, standing by the door)
   S.snap=()=>gate?S.world&&{x:+S.world.P.place('door').x.toFixed(2),z:+(S.world.P.place('door').z-1.8).toFixed(2),y:+walk.ground(S.world.P.place('door').x,S.world.P.place('door').z-1.8).toFixed(2),a:SPAWN_YAW,p:0,h:S.step,sd:SEED}:({x:+walker.b.x.toFixed(2),z:+walker.b.z.toFixed(2),y:+walker.b.y.toFixed(2),a:+S.yaw.toFixed(3),p:+S.pitch.toFixed(3),h:S.step,sd:SEED,dr:ride?.snap()||undefined});

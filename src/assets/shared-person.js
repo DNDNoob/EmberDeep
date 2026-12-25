@@ -328,7 +328,7 @@ function build3D(R,file){
 // A person on the shared body. o: as recipe() above. pose(t,{speed,talk,attack,armUp}), the same as the market person's.
 export function sharedPersonModel(o={}){
   const R=recipe(o);
-  const root=new THREE.Group();root.scale.setScalar(o.scale||1);
+  const root=new THREE.Group();root.scale.setScalar(o.scale||1);root.userData.skin=R.skin;
   // the stand-in: the market person in the same colors
   const stand=marketPersonModel({...o,robe:R.robe,wrap:R.wrap||undefined,skin:R.skin,sash:R.sash,beard:R.beard,beardColor:R.beardColor,scale:1});
   root.add(stand);

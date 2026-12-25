@@ -1,5 +1,6 @@
 // node tools/journal_test.mjs  -- the journal's data (src/journal/data.js) and tabs, in node: empty and broken saves, a full save,
 // escaping, nothing shown for what hasn't been found, and saves never changed. Run by tools/room_check.mjs.
+import {readFileSync} from 'node:fs';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {resolve,dirname} from 'node:path';
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
@@ -18,7 +19,7 @@ const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,people,reputation,trade,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,reputation,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
 
 // ---- empty saves
@@ -121,6 +122,40 @@ for(const bad of [null,undefined,'x',{},[],[null,7,'x'],[{}],[{id:'a',name:'A'}]
 }
 ok(html('reputation',{reputation:[{name:'A',view:{}},{name:'B',view:{deeds:[{text:'x',at:2}]}}]}).match(/<h3/g).length===1,'reputation: a place with nothing gets no heading');
 
+// ---- the drawings: only what has been met or found gets a sketch, and the geometry under them
+const {MARKET_LOOKS,episodeLooks}=await load('src/market-looks.js');
+const O=await load('src/journal/ornament.js'),Ink=await load('src/journal/ink.js'),S=await load('src/journal/sketch.js');
+const slots=h=>[...h.matchAll(/data-sketch="([^"]*)"/g)].map(m=>m[1]);
+ok(!slots(blank).length&&!blank.includes('data-door='),'empty: nobody and nothing is sketched');
+ok(slots(html('people',d)).join()==='person:ossi,person:teb','full: a portrait for each person met, and no one else');
+ok(slots(html('discoveries',d)).join()==='mob:groundskeeper','full: a study for each creature seen; unknown ids have none');
+ok(d.people[0].look===MARKET_LOOKS.ossi&&d.discoveries.seen.length===1&&d.discoveries.seen[0].name==='Groundskeeper','full: looks and creature ids come with the data');
+ok((html('discoveries',d).match(/data-door="/g)||[]).length===d.discoveries.doors.length,'full: a door drawing for each door entered');
+const designs=new Set(Object.values(DOOR_KINDS).map(k=>O.doorDesign(k.look)));
+ok(designs.size<=12&&[...designs].every(n=>Number.isInteger(n)&&n>=0&&n<12)&&O.doorDesign('not-a-look')===0,'doors: at most twelve designs');
+const cast=episodeLooks(7,3);
+ok(cast.length===3&&JSON.stringify(episodeLooks(7,1)[0])===JSON.stringify(cast[0])&&new Set(cast.map(c=>c.seed)).size===3,'an episode\'s cast keeps its looks');
+const line=Ink.spline([[0,0],[40,0],[40,40]],4);
+ok(line[0].join()==='0,0'&&line.at(-1).join()==='40,40'&&line.every(p=>p.every(Number.isFinite)),'ink: a spline runs from its first point to its last');
+ok(Ink.ragged([[0,0],[100,0],[100,100]],()=>0.5,0.2,2).every(p=>p.every(Number.isFinite)),'ink: a ragged edge stays finite');
+{ // a bright square on a dark ground: its four sides are traced, its flat middle is not
+  const W=64,mag=new Float32Array(W*W),dx=new Float32Array(W*W),dy=new Float32Array(W*W);
+  for(let i=12;i<52;i++){for(const [x,y,gx,gy] of [[i,12,0,1],[i,51,0,1],[12,i,1,0],[51,i,1,0]]){mag[y*W+x]=1;dx[y*W+x]=gx;dy[y*W+x]=gy}}
+  const found=S.chains(mag,dx,dy,W,W,0.3,0.5);
+  ok(found.length>0&&found.length<12&&found.every(l=>l.pts.every(([x,y])=>x===12||x===51||y===12||y===51)),'sketch: edges become a few lines along the edges');
+  ok(!S.chains(new Float32Array(W*W),dx,dy,W,W,0.3,0.5).length,'sketch: nothing to trace, no lines');
+  const px=new Uint8Array(W*W*4).map((_,i)=>i%4===3?255:i<W*W*2?200:40);
+  const groups=m=>{const g=S.colorGroups(px,m,2);for(;;){const s=g.next();if(s.done)return s.value}};
+  ok(groups(new Uint8Array(W*W).fill(1)).length===2&&!groups(new Uint8Array(W*W)).length,'sketch: color groups');
+}
+// ---- who knows whom: a crowd is drawn place by place, ten heads at most, everyone once
+{ const {webParts}=await import('../src/journal/people.js');
+  const nodes=[...Array.from({length:6},(_,i)=>({id:'m'+i,name:'M'+i})),...Array.from({length:25},(_,i)=>({id:'aritor:c'+i,name:'C'+i}))],edges=[{a:'m0',b:'m5'},{a:'aritor:c0',b:'aritor:c24'}];
+  const parts=webParts({nodes,edges});
+  ok(parts.length===4&&parts.every(x=>x.nodes.length<=10)&&new Set(parts.flatMap(x=>x.nodes.map(n=>n.id))).size===31,'web: split into drawings everyone is in once: '+parts.map(x=>x.nodes.length));
+  ok(parts[0].label==='in the market'&&parts[1].label==='in Aritor, 1 of 3'&&parts[1].edges.length===1&&parts[0].edges.length===1,'web: by place, friends kept together');
+  ok(webParts({nodes:nodes.slice(0,10),edges}).length===1,'web: ten make one drawing');
+}
 // ---- Aritor: the people met in the city join the market's, under ids of their own; nothing until somebody is met
 const person=(name,extra)=>({name,short:name.split(' ')[0],role:'a baker',details:[name+' bakes <early>.','Second.'],faction:'market',kind:'keeper',...extra});
 const town={v:1,people:{ossi:person('Anso Orrin'),b:person('Mika <Fenn>'),c:person('Not Met')},ties:[{a:'ossi',b:'b',label:'saves crusts for',strength:3},{a:'ossi',b:'c',label:'knows',strength:1}]};
@@ -142,15 +177,70 @@ d=J.journalData(get({aritor:{v:1,gossip:G.newGossip(),rep:{v:1},book:town}}));
 ok(!d.people.length&&!d.reputation.length&&!tab('reputation').visible(d),'aritor: nothing shown before anyone is met');
 
 // ---- who the crawler is in Aritor: a section of the You tab, escaped, and the city knows them by that name
-const S=await load('src/aritor/self/self.js');
-const me=S.surprise(()=>0.3);await S.fillIn(me,{rng:()=>0.3});me.made=true;
-S.writeName(me,'Wilm Tester');S.writeAnswer(me,'family','a <goose> & me');await S.fillIn(me,{rng:()=>0.3});
+const Who=await load('src/aritor/self/self.js');
+const me=Who.surprise(()=>0.3);await Who.fillIn(me,{rng:()=>0.3});me.made=true;
+Who.writeName(me,'Wilm Tester');Who.writeAnswer(me,'family','a <goose> & me');await Who.fillIn(me,{rng:()=>0.3});
 const ariSave={...withCity,ariCrawler:me},ariKept=JSON.stringify(ariSave);
 d=J.journalData(get(ariSave));
 ok(d.you.ari?.name==='Wilm Tester'&&d.you.ari.secret===me.secret&&d.you.ari.ties.length===me.ties.length&&JSON.stringify(ariSave)===ariKept,'ari: read, not written');
 const you=html('you',d);
 ok(you.includes('In Aritor')&&you.includes('Wilm Tester')&&you.includes(G.esc(me.secret))&&you.includes('goose &amp; me')&&!you.includes('<goose>'),'ari: shown, escaped');
 ok(!html('you',J.journalData(get({ariCrawler:{...me,made:false}}))).includes('In Aritor'),'ari: a half-made crawler is not shown');
+// ---- the map: its arithmetic, what it names and what it never names, and no tab before a visit
+const Geo=await load('src/journal/maps/geom.js'),Facts=await load('src/journal/maps/aritor-facts.js'),{MAPS}=await load('src/journal/maps/index.js');
+ok(!tab('map').visible(J.journalData(()=>null)),'map: no bookmark before a visit');
+ok(!tab('map').visible(J.journalData(get({'archive.doors':{kiln:{}},doorFieldwork:{aritor:{}}}))),'map: nor for other doors');
+for(const save of [{'archive.doors':{aritor:{}}},{aritor:{v:1}},{doorFieldwork:{aritor:{returned:true}}}])ok(tab('map').visible(J.journalData(get(save))),'map: shown after a visit: '+Object.keys(save));
+ok(tab('map').visible(J.journalData(()=>null,null,{id:'aritor',x:0,z:0,yaw:0})),'map: shown while there');
+ok(!tab('map').visible(J.journalData(()=>null,null,{id:'nowhere'})),'map: a place without a map offers none');
+const view={cx:120,cz:-40,s:.37,w:900,h:600};
+for(const [x,z] of [[0,0],[-3100,2500],[2800,-2700]]){const [a,b]=Geo.toWorld(view,...Geo.toScreen(view,x,z));ok(Math.hypot(a-x,b-z)<1e-6,'map: screen and world are each other\'s inverse')}
+ok(Geo.toScreen(view,120,-40).join()==='450,300'&&Geo.toScreen(view,220,-40)[0]>450&&Geo.toScreen(view,120,60)[1]>300,'map: east is right, south is down');
+{const v={cx:0,cz:0,s:1,w:100,h:100},before=Geo.toWorld(v,20,80);Geo.zoomAt(v,3,20,80,.1,10);const after=Geo.toWorld(v,20,80);ok(v.s===3&&Math.hypot(after[0]-before[0],after[1]-before[1])<1e-9,'map: zoom holds the point under the pointer')}
+{const land=[[0,0],[10,0],[10,10],[0,10]];
+  ok(Geo.onWater(land,[12,2,20,4])&&!Geo.onWater(land,[2,2,4,4])&&!Geo.onWater(land,[8,2,14,4])&&!Geo.onWater(land,[-5,4,15,6])&&!Geo.onWater(land,[-5,-5,15,15]),'map: lettering knows open water from land')}
+ok(Geo.placeLabels([{n:1,boxes:[[0,0,10,10]]},{n:2,boxes:[[5,5,15,15]]},{n:3,boxes:[[20,0,30,10]]},{n:4,boxes:[[40,40,50,50]]}],{reserved:[[41,41,42,42]]}).map(l=>l.n).join()==='1,3','map: labels never lie on one another or on what is reserved');
+const {buildPlan,planQueries}=await load('src/aritor/plan.js'),M2=await load('src/aritor/map.js'),P=planQueries(await buildPlan(7));
+for(const aspect of [.65,1,1.45,2.1]){
+  const b=Facts.bounds(aspect);
+  ok(Math.abs((b.x1-b.x0)/(b.z1-b.z0)-aspect)<1e-6,'map: the sheet has the shape asked for');
+  const marks=[...Object.values(M2.PLACES),...M2.BELLS.map(([x,z])=>({x,z})),...M2.WELLS.map(([x,z])=>({x,z})),...M2.SCHOOLS,M2.GATE,M2.APEX,...Facts.places(P),...Facts.stores(P)];
+  ok(marks.every(p=>Geo.inside(b,p.x,p.z)),'map: every landmark is on the sheet at '+aspect);
+}
+for(const aspect of [.4,.55,.65]){
+  const b=Facts.bounds(aspect),h=Facts.home(aspect);
+  ok(Math.abs((h.x1-h.x0)/(h.z1-h.z0)-aspect)<1e-6&&h.x0>=b.x0&&h.x1<=b.x1&&h.z0>=b.z0&&h.z1<=b.z1,'map: a tall page opens on a part of the sheet of its own shape, at '+aspect);
+  const east=[...M2.WALL,...M2.COAST.filter(p=>p[0]>M2.GATE.x)].map(p=>p[0]),city=Math.max(...east)-Math.min(...east);
+  ok(h.x1-h.x0<b.x1-b.x0&&city>=(h.x1-h.x0)*.9&&[...M2.WALL.map(([x,z])=>({x,z})),...M2.BELLS.map(([x,z])=>({x,z})),...Facts.places(P)].every(p=>Geo.inside(h,p.x,p.z)),'map: there the city is larger and all of it shows, at '+aspect);
+}
+ok(JSON.stringify(Facts.home(1.45))===JSON.stringify(Facts.bounds(1.45)),'map: a wide page opens on the whole sheet');
+const mid=id=>{const p=P.place(id);return Facts.locate(P,p.x+4,p.z+4)};
+ok(mid('library').district==='College Quarter'&&/Library of Aritor/.test(mid('library').text),'map: at the library: '+mid('library').text);
+ok(mid('barbitseum').district==='Arena Quarter','map: at the Barbitseum: '+mid('barbitseum').text);
+const fish=P.markets.find(m=>m.trade==='fish');ok(Facts.locate(P,fish.x,fish.z).text==='You are in the Harbor, near the Fish Market.','map: at the fish market: '+Facts.locate(P,fish.x,fish.z).text);
+{const t=Facts.locate(P,-3600,-600).text;ok(/west of the West Gate/.test(t)&&t.split('West Gate').length===2,'map: beyond the wall, the gate said once: '+t)}
+ok(/Koran Lake/.test(Facts.locate(P,-1500,2500).text),'map: out on the lake');
+const model={lake:{x:0,z:3000}},said=[...MAPS[0].labels(P,model).map(l=>l.text),...Facts.places(P).map(p=>p.name),...Facts.stores(P).map(p=>p.name),...Facts.districtLabels(P).map(d=>d.name),Facts.locate(P,P.den.x,P.den.z).text,
+  ...P.places.map(p=>Facts.locate(P,p.x,p.z).text)].join(' | ');
+ok(Facts.places(P).length>12&&Facts.stores(P).length>100&&Facts.districtLabels(P).length>=8,'map: it has names to show');
+const secret=/agravosk|dragon|aritea|guard|\bcourt\b|\bden\b|trail|poster|wanted/i;
+ok(!secret.test(said),'map: nothing hidden is named: '+said.match(secret)?.[0]);
+
+// buildings the city adds later show by themselves; what must never be on the map never is
+const added=[['barracks',{w:60,d:30}],['temple',{w:40,d:50,name:'Temple of the Tide'}],['guildhall',{w:30,d:20,name:"Coopers' Guild Hall"}],['bathhouse',{w:36,d:24}],['playhouse',{r:20}],['cemetery',{w:80,d:60}]];
+const banned=[['dragon',{w:9,d:9,name:'The Dragon'}],['clearing',{r:7}],['house',{w:9,d:9,name:"The Dragon's Rest"}],['catacombs',{w:8,d:8}],['chapel',{w:8,d:8,leads:'catacombs'}],['well2',{w:2,d:2,catacombEntrance:true,name:'Old Shaft'}],
+  ['court',{w:28,d:45,name:'Aritea\'s Court'}],['shrine',{w:8,d:8,name:'Quiet Shrine',hidden:true}],['vault',{w:8,d:8,name:'Vault',secret:true}],['event',{w:8,d:8,name:'A Street Event'}]];
+const grown={...P,places:[...P.places,...[...added,...banned].map(([id,e],i)=>({id,x:200+i*90,z:-300,y:0,yaw:0,...e}))]};
+for(const k of ['curios','den'])Object.defineProperty(grown,k,{get(){fails.push('map: read P.'+k)}});
+const newNames=['Barracks','Temple of the Tide',"Coopers' Guild Hall",'Bathhouse','Playhouse','Cemetery'],shown=MAPS[0].labels(grown,model).map(l=>l.text);
+for(const n of newNames)ok(shown.includes(n),'map: a new building is named: '+n);
+ok(Facts.others(grown).map(o=>o.name).join()===newNames.join()&&Facts.others(grown).find(o=>o.name==='Cemetery').open,'map: and drawn plainly, a burial ground as open ground');
+ok(Facts.buildings(grown).length===P.places.length+added.length,'map: nothing hidden is drawn');
+ok(Facts.locate(grown,200,-300).text.includes('the Barracks'),'map: and one is said to be near it: '+Facts.locate(grown,200,-300).text);
+for(const [i,[id]] of banned.entries()){const x=200+(added.length+i)*90,t=Facts.locate(grown,x,-300).text;ok(!/dragon|catacomb|clearing|Aritea|Shrine|Vault|Shaft|Event/i.test(t+' | '+shown.join(' | ')),'map: never named: '+id)}
+for(const f of ['aritor.js','aritor-facts.js','aritor-paint.js','view.js'])ok(!/\.(curios|den|beats)\b|ARITEA_COURT/.test(readFileSync(resolve(root,'src/journal/maps',f),'utf8')),'map: '+f+' reads nothing hidden');
+
+ok(Facts.namedRoads(P).map(r=>r.name).join()===Facts.RING_NAME,'map: only the streets with names of their own are lettered: '+Facts.namedRoads(P).map(r=>r.name));
 // ---- Trade: the market purse, goods and prices from 'aritorTrade'; no bookmark until there is something to show
 const trade=()=>tab('trade');
 for(const none of [null,{},{v:2,setil:50},{v:1},{v:1,setil:0,visits:3,lots:[],mark:{},seen:{}},{v:1,setil:-4,lots:[['nothing',2]],seen:{nothing:{price:3}}}]){
