@@ -3,7 +3,7 @@
 // by how reliably such a move shows through the seasons, luck and everything else: two curves fitted to the market itself (MODEL, checked by
 // tools/aritor_merchant_test.mjs). Nothing here reads whether a rumor is true, or when something going on will end. Pure.
 //   forecast(market,day,story) -> up to 3 of {good,way,chance,days:[lo,hi],mid,size (percent)}
-//   forecastGood(market,day,id) -> {good,way,chance,days,mid,size} from today's stories, or null
+//   forecastGood(market,day,id,list) -> {good,way,chance,days,mid,size} from today's stories (or those of them in list), or null
 //   ready(eventId); prepare(ids) -> a generator that works the tables out in small steps
 import {createMarket,seasonFactors,BURN_IN} from './market.js';
 import {eventDef,warmth} from './world-events.js';
@@ -101,9 +101,9 @@ export function effects(market,day,story){
 }
 const told=({x,...e})=>({...e,days:e.days.slice()});
 export const forecast=(market,day,story)=>effects(market,day,story).slice(0,3).map(told);
-export function forecastGood(market,day,id){
+export function forecastGood(market,day,id,list=stories(market,day)){
   let best=null,most=0;
-  for(const s of stories(market,day))for(const e of effects(market,day,s))if(e.good===id){const w=e.chance*Math.abs(e.size);if(w>most){most=w;best=e}}
+  for(const s of list)for(const e of effects(market,day,s))if(e.good===id){const w=e.chance*Math.abs(e.size);if(w>most){most=w;best=e}}
   return best&&told(best);
 }
 // the event ids today's forecasts need

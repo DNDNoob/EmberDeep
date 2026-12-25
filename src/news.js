@@ -7,6 +7,7 @@
 // it is, or how to trigger it. No code names, file names, PR numbers or agent names.
 // Group small fixes into one post. Rebuild index.html afterwards (npm run build).
 export const NEWS=[
+  {date:'2026-12-25',title:'Have you heard?',body:'In the great city on the lake, news now travels by word of mouth. Talk to people, keep your ears open in the street, and think about who would know. Your journal remembers what you heard and who told you.'},
   {date:'2026-12-25',title:'Steam, song and quiet',body:'The great city on the lake has a bathhouse now, with warm water and painted tile, and a playhouse where actors rehearse by day and perform as the evening comes. When you want some peace, there is an old burial ground with tall cypresses and candles.'},
   {date:'2026-12-25',title:'Every quarter its own',body:'The great city on the lake has had a loving once-over. Its markets, harbor and back streets each look more like themselves now, homes and shops feel more lived in, and walking about should be smoother too.'},
   {date:'2026-12-25',title:'A tower in the bay',body:'Sercie Tower now stands on a rock in the bay, off the great city on the lake. Follow the new avenue down through the hills and take the long bridge out to it, and mind the wind.'},

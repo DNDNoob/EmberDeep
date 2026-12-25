@@ -15,8 +15,9 @@ import discoveries from './discoveries.js';
 import notes from './notes.js';
 import map from './map.js';
 import nature from './nature.js';
+import news from './news.js';
 
-export const JOURNAL_TABS=[you,quests,map,people,nature,reputation,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
+export const JOURNAL_TABS=[you,quests,map,people,nature,reputation,news,trade,discoveries,notes].sort((a,b)=>a.order-b.order);
 export {journalData,cleanNotes,NOTES_KEY} from './data.js';
 export {createJournal} from './book.js';
 export {SCOPES,SHOWN} from './scope.js';

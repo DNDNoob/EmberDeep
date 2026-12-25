@@ -187,7 +187,7 @@ function heading(g,w,h,title,date){
   g.strokeStyle='rgba(240,238,226,0.4)';g.lineWidth=3;g.strokeRect(10,10,w-20,h-20);
   chalk(g,title,w/2,56,58,CHALK,{align:'center',max:w-60});chalk(g,date,w/2,110,32,HOT,{align:'center',max:w-60});rule(g,30,138,w-60,0.6);
 }
-// view: {date, list:[{name,price}]} for a newcomer, or {date, up:[{name,pct}], down:[...], news:[text]}
+// view: {date, list:[{name,price}]} for a newcomer, or {date, up:[{name,pct}], down:[...]}
 export function drawBoard(g,view){
   const {w,h}=BOARD_PX;heading(g,w,h,'Prices in Aritor',view.date);
   if(view.list){
@@ -199,52 +199,56 @@ export function drawBoard(g,view){
     return;
   }
   for(const [i,[head,list,dir,color]] of [['Rising',view.up,1,UP],['Falling',view.down,-1,DOWN]].entries()){
-    const x=40+i*(w/2-20);chalk(g,head,x+4,172,36,color);
-    if(!list.length)chalk(g,'nothing much',x+4,222,28,DIM);
-    list.slice(0,4).forEach((q,j)=>{const y=220+j*47;arrow(g,x+14,y,dir,1.3);// the name gets what the percentage leaves, less a clear gap
-      const pct=(dir>0?'+':'-')+q.pct+'%';g.font=`700 30px ${FONT}`;
-      chalk(g,q.name,x+38,y,30,CHALK,{max:w/2-70-38-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,30,color,{align:'right'})});
+    const x=40+i*(w/2-20);chalk(g,head,x+4,178,40,color);
+    if(!list.length)chalk(g,'nothing much',x+4,236,30,DIM);
+    list.slice(0,7).forEach((q,j)=>{const y=236+j*52;arrow(g,x+14,y,dir,1.3);// the name gets what the percentage leaves, less a clear gap
+      const pct=(dir>0?'+':'-')+q.pct+'%';g.font=`700 32px ${FONT}`;
+      chalk(g,q.name,x+38,y,32,CHALK,{max:w/2-70-38-24-g.measureText(pct).width});chalk(g,pct,x+w/2-70,y,32,color,{align:'right'});
+      rule(g,x,y+26,w/2-70,0.1)});
   }
-  rule(g,30,406,w-60,0.6);chalk(g,'Word from the world',40,436,28,HOT);
-  let y=476;
-  for(const text of view.news.slice(0,3)){g.font=`700 27px ${FONT}`;const lines=wrap(g,text,w-100).slice(0,3);if(y+(lines.length-1)*30>h-30)break;
-    g.fillStyle=CHALK;g.beginPath();g.arc(46,y,4,0,7);g.fill();for(const line of lines){chalk(g,line,62,y,27,CHALK,{max:w-100});y+=30}y+=8}
-  if(!view.news.length)chalk(g,'All quiet, they say.',62,476,27,DIM);
 }
 
-// the news board's measures: two columns of stories, each as tall as what it holds
-const NEWS={top:150,foot:58,x:34,gap:28,head:32,mark:25,text:27,line:28,after:12};
-// a forecast line: whole on one line where a slight squeeze does it, else wrapped, its figure in brackets never left alone on the second
-const SQUEEZE=1.15;
-const forecastLine=(g,l,w)=>g.measureText(l).width<=w*SQUEEZE?[l]:wrap(g,l.replace(' (','\u00a0('),w);
-// where each story goes: the most important first, each into the shorter column, and one that will not fit whole is left off.
-// view: {date, hint, stories:[{mark:'news'|'rumor',source,head,text,lines,weight}]} -> [{story,x,y,head,text,lines,more}] (head and text wrapped;
-// more[i]: line i goes on from the one before, so it has no mark of its own)
+// the news board's measures: a few stories in one column, large and airy, each as tall as what it holds
+const NEWS={top:152,foot:66,x:44,head:36,text:30,line:28,row:{head:46,text:39,line:36},after:14};
+// the forecast lines of a story run side by side, as many to a row as fit
+function forecastRows(g,lines,w){
+  const rows=[];let row=[],used=0;
+  for(const l of lines){const t=g.measureText(l).width+52;if(row.length&&used+t>w){rows.push(row);row=[];used=0}row.push({text:l,x:used});used+=t}
+  if(row.length)rows.push(row);
+  return rows;
+}
+// where each story goes, in the order given, one under the other with the room left over shared between them; where they will not all fit at
+// full size the type comes down a little. view: {date, hint, stories:[{mark:'news'|'rumor',source,head,text,lines}]} ->
+// [{story,x,y,w,size,tall,head,text,rows}] (head and text wrapped; rows: the forecast lines, [{text,x}] a row)
 export function newsLayout(g,view){
-  const {w,h}=NEWS_PX,wide=(w-NEWS.x*2-NEWS.gap)/2,most=h-NEWS.foot-NEWS.top,used=[0,0],out=[];
-  const by=view.stories.map((story,i)=>({story,i})).sort((a,b)=>(a.story.weight??0)-(b.story.weight??0)||a.i-b.i);
-  for(const {story} of by){
-    g.font=`700 28px ${FONT}`;const head=wrap(g,story.head,wide);
-    g.font=`700 23px ${FONT}`;const text=wrap(g,story.text,wide),parts=story.lines.map(l=>forecastLine(g,l,wide-18)),lines=parts.flat(),more=parts.flatMap(p=>p.map((_,i)=>i>0));
-    const tall=head.length*NEWS.head+NEWS.mark+text.length*NEWS.text+lines.length*NEWS.line+NEWS.after,c=used[0]<=used[1]?0:1;
-    const col=used[c]+tall-NEWS.after<=most?c:used[1-c]+tall-NEWS.after<=most?1-c:-1;
-    if(col<0)continue;
-    out.push({story,x:NEWS.x+col*(wide+NEWS.gap),y:NEWS.top+used[col],w:wide,head,text,lines,more});used[col]+=tall;
+  const {w,h}=NEWS_PX,wide=w-NEWS.x*2,most=h-NEWS.foot-NEWS.top;
+  let out=[],total=0;
+  for(const size of [1,0.9,0.82,0.74,0.66]){
+    out=view.stories.map(story=>{
+      g.font=`700 ${Math.round(NEWS.head*size)}px ${FONT}`;const head=wrap(g,story.head,wide*0.6);
+      g.font=`700 ${Math.round(NEWS.text*size)}px ${FONT}`;const text=wrap(g,story.text,wide);
+      g.font=`700 ${Math.round(NEWS.line*size)}px ${FONT}`;const rows=forecastRows(g,story.lines,wide);
+      return {story,x:NEWS.x,y:0,w:wide,size,head,text,rows,tall:(head.length*NEWS.row.head+text.length*NEWS.row.text+rows.length*NEWS.row.line+NEWS.after)*size};
+    });
+    total=out.reduce((n,q)=>n+q.tall,0);
+    if(total<=most)break;
   }
+  const gap=Math.min(48,Math.max(0,most-total)/Math.max(1,out.length));
+  let y=NEWS.top+gap/2;for(const q of out){q.y=y;y+=q.tall+gap}
   return out;
 }
 export function drawNews(g,view){
   const {w,h}=NEWS_PX;heading(g,w,h,'News of the Day',view.date);
   for(const q of newsLayout(g,view)){
-    const rumor=q.story.mark==='rumor';let y=q.y+14;
-    for(const t of q.head){chalk(g,t,q.x,y,28,CHALK,{max:q.w});y+=NEWS.head}
-    // what it is, in words, and who says so
-    chalk(g,(rumor?'RUMOR':'NEWS')+', from '+q.story.source,q.x,y-3,19,rumor?HOT:DIM,{max:q.w});y+=NEWS.mark;
-    for(const t of q.text){chalk(g,t,q.x,y-2,23,CHALK,{max:q.w});y+=NEWS.text}
-    q.lines.forEach((t,i)=>{chalk(g,t,q.x+18,y,23,DOWN,{max:q.w-18});if(!q.more[i]){g.fillStyle=DOWN;g.fillRect(q.x+3,y-3,7,6)}y+=NEWS.line});
-    rule(g,q.x,y-8,q.w,0.16);
+    const rumor=q.story.mark==='rumor',k=q.size,px=n=>Math.round(n*k);let y=q.y+NEWS.row.head*k/2;
+    // what it is, in words, and who says so, across from its name
+    chalk(g,(rumor?'RUMOR':'NEWS')+', from '+q.story.source,q.x+q.w,y+2,px(23),rumor?HOT:DIM,{align:'right',max:q.w*0.38});
+    for(const t of q.head){chalk(g,t,q.x,y,px(NEWS.head),CHALK,{max:q.w*0.6});y+=NEWS.row.head*k}
+    for(const t of q.text){chalk(g,t,q.x,y-2,px(NEWS.text),CHALK,{max:q.w});y+=NEWS.row.text*k}
+    for(const row of q.rows){for(const c of row){g.fillStyle=DOWN;g.fillRect(q.x+c.x+3,y-4,8,7);chalk(g,c.text,q.x+c.x+20,y,px(NEWS.line),DOWN,{max:q.w-c.x-20})}y+=NEWS.row.line*k}
+    rule(g,q.x,q.y+q.tall-4,q.w,0.16);
   }
-  if(view.hint)chalk(g,view.hint,w/2,h-34,21,DIM,{align:'center',max:w-60});
+  if(view.hint)chalk(g,view.hint,w/2,h-40,25,view.hint.startsWith('In brackets')?DIM:HOT,{align:'center',max:w-60});
 }
 
 /* ---------- the pool and the boards ---------- */

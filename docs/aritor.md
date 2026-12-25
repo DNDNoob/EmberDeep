@@ -363,15 +363,18 @@ Generated names are Koshan: about a third carry a Holy Name (`HOLY_NAMES`, share
 Person ids are spot ids and stay; a save made earlier keeps its old names in its journal copy until the next visit.
 
 - **Talk:** use while looking at a named person (2.3 m; 3.2 m across a market stall). Each press goes on: who they are, something of theirs,
-  a piece of news, someone they know, then small talk. No panel, and walking away ends it. The hated and enemies of the state are refused.
+  the day's stories they have that the player has not heard (one a press, at most two) and then the town's own news, someone they know, then
+  small talk. Nobody who thinks little of the player tells any news. No panel, and walking away ends it. The hated and enemies of the state are refused.
   The door, the dial, a curio and a street event's target take the press first.
-- **Remarks:** now and then someone close says something, from what they have heard and how the player stands.
+- **Remarks:** now and then someone close says something: more often a piece of the day's news, which counts as heard, else something about
+  the player from what they have heard and how the player stands.
 - **Alms:** use on a pauper gives one gem, once a person a visit.
 - **Stalls:** crouch at the customer's side of a stall and use it: something small, worth a gem, once a stall a visit. The keeper and
   whoever is near may see (not if turned away; night and a tight crowd help). Unseen, it is a crime with no name until someone works it out.
 - **Witnesses:** an unnamed City Guard counts as the nearest post sergeant, an unnamed King's Guard as the royal captain, and passers-by
   together as one nearby shopkeeper.
-- **News:** a street event that starts near named people becomes something two or three of them talk about.
+- **News:** a street event that starts near named people becomes something two or three of them talk about; told to the player, it goes in
+  the journal as "Talk of the town". The market's news is not in the gossip web: it travels by word of mouth (`docs/aritor-trade.md`).
 - **The law** (`watch.js`): at level 1 guards keep an eye on you. From level 2 posters go up on the notice boards and one City Guard
   (two at level 3) runs after you: faster than a walk, slower than a sprint. Get 45 m away or out of sight for 10 s and they give up. Caught,
   you pay what the purse holds and are set down before a guardhouse. At a guard's post you can pay the bounty yourself. The King's Guard
@@ -391,7 +394,8 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
   their own; counters add a line about the trade, priests, scholars, sercies and workers one about their work) and an `about` row for each tie, in the first person. With no AI those lines are the answers.
 - **Out loud:** with the microphone on, named people within 5 feet hear the player (the 3 nearest at most; across a stall's counter counts),
   not through a store's wall, not a guard giving chase, nobody while flying. They stop, face the player and answer in turn. Unnamed passers-by
-  don't answer. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
+  don't answer. A question after news ("any news?", "heard anything?", "any rumors?") put to someone with an unheard story gets that story,
+  and it goes in the journal. When nobody will talk (hated, or an enemy of the state), whoever was spoken to says so. Children are captions only.
 - **The talk button:** its steps as above (someone talked with on an earlier visit greets from what they remember), then the player asks one of
   `suggest()`'s questions and they answer. Remarks in passing wait while anybody is talking.
 - **Memory:** saved as `talk` beside gossip and reputation, the 60 most recent people actually talked with. What `/notes` finds goes the

@@ -9,7 +9,7 @@ import {storeQueries} from '../src/aritor/stores.js';
 import {cityBook,HAND_TIES} from '../src/aritor/people/book.js';
 import {createPersonas} from '../src/aritor/people/talk.js';
 import {createSociety} from '../src/aritor/people/society.js';
-import {REMEMBERED} from '../src/aritor/people/chat.js';
+import {REMEMBERED,ASKS_NEWS} from '../src/aritor/people/chat.js';
 import {surprise,fillIn,selfWhat} from '../src/aritor/self/self.js';
 import {CULTURES,BACKGROUNDS} from '../src/aritor/self/cultures.js';
 import {createExchange,factsFor,fallbackLine,newMemory,talkRequest} from '../src/conversation.js';
@@ -64,9 +64,9 @@ const spot=(()=>{for(const m of P.markets)for(let r=20;r<120;r+=10)for(let a=0;a
   show(x,z);if(!P.storeAt(x,z)&&!P.homeIn&&!life.near(x,z,9).some(o=>o.person))return {x,z}}assert.fail('no open spot')})();
 const me={x:spot.x,z:spot.z,y:ground(spot.x,spot.z),yaw:0,fx:0,fz:-1,press:false,crouch:false};
 const tick=()=>new Promise(r=>setImmediate(r));
-function visit({saved=null,ai=null,exchange=true,self=null}={}){
+function visit({saved=null,ai=null,exchange=true,self=null,word=null}={}){
   const V={says:[],saves:[],asks:[],spoken:[],voice:null,offs:0};const rng=mulberry32(3);
-  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',self,
+  V.S=createSociety({P,life,book,saved,rng,save:v=>V.saves.push(JSON.parse(JSON.stringify(v))),say:t=>V.says.push(t),name:()=>'Zed',self,word,
     onVoice:v=>(V.voice=v,()=>V.offs++),
     exchange:exchange?opts=>createExchange({...opts,ask:async body=>(V.asks.push(body),ai?ai(body):null),
       speak:(id,line,o)=>(V.spoken.push({id,line,who:opts.voiceOf(id)}),{done:Promise.resolve(),duration:1,stop(){}}),hush:()=>{}}):null});
@@ -126,6 +126,25 @@ const clear=()=>{for(const a of actors.splice(0))a.remove()};
   const V=visit({self,ai:()=>({line:'Welcome to the city.'})});stand('maren',0,-1);V.step();V.voice.hear('Tell me about Dorit please');await V.settle();
   const q=V.asks[0];assert.equal(q.player.name,self.name);assert.equal(q.player.what,'an Attarian dock hand');assert.ok(!JSON.stringify(q).includes(self.secret),'the secret stays theirs');
   clear();V.S.dispose();console.log('  identity ok:',q.player.name+',',q.player.what);
+}
+
+/* ---- asking after the news ---- */
+{
+  for(const w of ['Any news?','Have you heard anything?','Did you hear anything today','What is happening?','What\'s happening in the city?','what\'s going on in Attaria','Any rumors?','Heard any rumours','What\'s new?','Any gossip?','What have you heard?'])assert.ok(ASKS_NEWS.test(w),w);
+  for(const w of ['Hello there','What do you like to eat?','What else is new with you?','How are you today?','Where do you live?','I am new here','Tell me about Dorit'])assert.ok(!ASKS_NEWS.test(w),w);
+  const heard=new Set(),word={ask:id=>heard.has(id)?null:{story:id,line:'Have you heard? The '+id+' zorble thing.'},told:(st)=>{heard.add(st);return ''},town:()=>{}};
+  const V=visit({word,ai:()=>({line:'Nothing much.'})});stand('maren',0,-1);V.step();
+  V.voice.hear('Any news, Maren?');await V.settle();
+  assert.equal(V.says.at(-1),'You: "Any news, Maren?" Maren Oakes: "Have you heard? The maren zorble thing."');assert.equal(V.asks.length,0,'no AI for it');assert.ok(heard.has('maren'));
+  assert.equal(V.data().talk.maren.log.at(-1).text,'Have you heard? The maren zorble thing.','and remembered');
+  // nothing more to tell: ordinary talk, and no story they have not told is ever among the AI's facts
+  V.voice.hear('Any news, Maren?');await V.settle();assert.equal(V.asks.length,1);assert.equal(V.spoken.at(-1).line,'Nothing much.');
+  clear();heard.clear();stand('dorit',0,-1);V.step();V.voice.hear('Tell me about Maren please');await V.settle();
+  assert.ok(!heard.size&&!JSON.stringify(V.asks.at(-1)).includes('zorble'));clear();V.S.dispose();
+  // the cold tell none
+  const W=visit({word,ai:()=>({line:'Hm.'})});W.step();for(let i=0;i<2;i++)W.S.deed({kind:'rob',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
+  stand('maren',0,-1);W.step();W.says.length=0;W.voice.hear('Any news?');await W.settle();assert.ok(!heard.size,'no news for the cold: '+W.says);clear();W.S.dispose();
+  console.log('  asking for news ok');
 }
 
 /* ---- nobody will talk to the hated ---- */

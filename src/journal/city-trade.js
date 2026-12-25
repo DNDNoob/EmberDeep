@@ -1,6 +1,6 @@
 // The Trade tab's share of the journal's data: the merchant rank (the save 'ariSkills', src/aritor/skills.js), and from the save 'aritorTrade'
-// (src/aritor/trade/account.js, whose cleaner is borrowed) the last news read, the market purse, the goods carried, the prices last seen and the places
-// read about. Pure; null when there is nothing to show.
+// (src/aritor/trade/account.js, whose cleaner is borrowed) the market purse, the goods carried, the prices last seen and the places
+// named by news heard. Pure; null when there is nothing to show.
 import {cleanAccount} from '../aritor/trade/account.js';
 import {GOODS} from '../aritor/trade/goods.js';
 import {REGIONS,STATES} from '../aritor/trade/regions.js';
@@ -27,10 +27,10 @@ export function cityTrade(saved,skills=null,head={}){
     const t=GOODS[id].trades[0],g=trades.get(t)||trades.set(t,{title:tradeTitle(t),rows:[]}).get(t);
     g.rows.push({name:GOODS[id].name,price:coinWords(s.price),where:whereWords(s.district),when:s.title});
   }
-  // only the places read about on a shipments board, in the board's order
+  // only the places news has named, in the board's order
   const regions=Object.entries(REGIONS).filter(([id])=>Object.hasOwn(a.regions,id)).map(([id,r])=>({id,name:r.name,land:r.land,
     // how much is arriving is a thing a newcomer cannot yet judge
     sends:r.sends.map(g=>GOODS[g].say).join(', '),state:merchant.rank<1?'':STATES[a.regions[id].state],when:merchant.rank<1?'':a.regions[id].title}));
-  if(!a.setil&&!carried.size&&!trades.size&&!regions.length&&!a.paper&&!merchantOf(skills).xp)return null;
-  return {merchant,paper:a.paper,purse:coinWords(a.setil),goods:[...carried.values()],seen:[...trades.values()],regions};
+  if(!a.setil&&!carried.size&&!trades.size&&!regions.length&&!merchantOf(skills).xp)return null;
+  return {merchant,purse:coinWords(a.setil),goods:[...carried.values()],seen:[...trades.values()],regions};
 }

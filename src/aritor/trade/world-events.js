@@ -13,10 +13,9 @@ import {dateOf,SMALL_YEAR} from '../agravosk-system.js';
 const WAR={arms:1.34,metal:1.12,leather:1.15,medicine:1.28,skotter_milk:1.22,luxury:0.86,flowers:0.82};
 const W=(id,name,cause,regions,talk,demand,short='war')=>({id,kind:'war',name,cause,short,tone:-1,weight:1,days:[24,48],lead:[5,9],supply:{},regions,demand:{...WAR,...demand},talk});
 const E=(id,kind,name,cause,short,tone,more,supply,demand,talk)=>({id,kind,name,cause,short,tone,weight:1,days:[12,24],lead:[3,7],supply,regions:{},demand,talk,...more});
-// hunger: the place's food fails and its people make and send less of everything else; the city buys up grain to send relief (`relief`: what
-// to blame for the price of grain that never came from there)
+// hunger: the place's food fails and its people make and send less of everything else; the city buys up grain to send relief
 const F=(id,name,cause,region,talk,more={},grain=1.1,hit={food:0.35,all:0.75},road=1)=>({id,kind:'famine',name,cause,short:'famine',tone:-1,weight:1,
-  days:[24,44],lead:[8,14],supply:{},regions:{[region]:{output:hit,road}},relief:'the grain going to '+REGIONS[region].from,demand:{wheat:grain,chedam:grain},talk,...more});
+  days:[24,44],lead:[8,14],supply:{},regions:{[region]:{output:hit,road}},demand:{wheat:grain,chedam:grain},talk,...more});
 const T=(lead,on,over)=>({lead:lead.split('|'),on:on.split('|'),over:over.split('|')});
 
 export const EVENTS=[

@@ -31,8 +31,11 @@ const {slateSpots,counterOf,hides,layout,hitSlate,facePoint,drawSlate,drawNews,n
 const {GOODS,goodsFor}=await import('../src/aritor/trade/goods.js');
 const {stories}=await import('../src/aritor/trade/stories.js');
 const {newsView}=await import('../src/aritor/trade/views.js');
-const {eventDef}=await import('../src/aritor/trade/world-events.js');
+const {createWord,boardStories}=await import('../src/aritor/trade/word.js');
+const {BOARD,XP_A_DAY}=await import('../src/aritor/news-book.js');
 const {XP}=await import('../src/aritor/trade/account.js');
+const {NOTHING_HEARD}=await import('../src/aritor/trade/views.js');
+const {ADDED}=await import('../src/aritor/trade/trade.js');
 const {createSkills}=await import('../src/aritor/skills.js');
 const {GEM_SETIL,GEM_BACK}=await import('../src/aritor/config.js');
 const {SLATE,PRICE_BOARD,SHIP_BOARD}=await import('../src/assets/aritor-trade.js');
@@ -191,10 +194,10 @@ const ctx2d=()=>new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k i
 const doc={createElement:()=>({width:0,height:0,getContext:ctx2d})};
 const materials=()=>({solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})});
 const D=skyState(0),D0=Math.floor(D.t);
-function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=()=>true,learn=()=>{}}={}){
-  const V={gems,says:[],sounds:[],saves:[],learned:[],scene:new THREE.Scene()};
+function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=()=>true,book=null,news=null}={}){
+  const V={gems,says:[],sounds:[],saves:[],books:[],scene:new THREE.Scene()};
   V.T=createTrade({P,saved,salt,clock,skills,save:v=>V.saves.push(JSON.stringify(v)),say:t=>V.says.push(t),snd:n=>V.sounds.push(n),purse:()=>V.gems,
-    takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,learn:(n,at)=>{V.learned.push(n);learn(n,at)},materials:materials(),scene:V.scene,document:doc});
+    takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,standing,willTrade,book,news,saveNews:v=>V.books.push(JSON.stringify(v)),materials:materials(),scene:V.scene,document:doc});
   V.ctx={day:D0,title:D.title,hour:HOURS.sunset};
   V.step=(me,n=1)=>{for(let i=0;i<n;i++)V.T.update(DT,{...me,press:i?false:me.press},V.ctx)};
   V.settle=me=>V.step({...me,press:false},40);
@@ -203,6 +206,7 @@ function visit({saved=null,gems=5,salt=3,clock,skills,standing=()=>1,willTrade=(
   V.look=(s,id,extra={})=>{const c=stand.get(s),y=ground(c.x,c.z),cell=layout(goodsFor(s.trade).length).find(q=>q.id===id),q=aim(c,y,facePoint(s,cell.x+cell.w/2,cell.y+cell.h/2));return {x:c.x,y,z:c.z,yaw:q.yaw,pitch:q.pitch,press:false,crouch:false,...extra}};
   V.press=(s,id)=>{const me=V.look(s,id);V.settle(me);V.says.length=0;V.sounds.length=0;V.step({...me,press:true});return V.says.join(' | ')};
   V.data=()=>JSON.parse(V.saves.at(-1));
+  V.book=()=>V.T.news.data();
   return V;
 }
 const stall=spots.find(s=>s.stall),shop=spots.find(s=>s.store);
@@ -247,7 +251,7 @@ console.log('  trading ok: a stall and a shop');
   const next=skyState(1),far=skyState(60);V.ctx={day:Math.floor(far.t),title:far.title,hour:HOURS.sunset};V.settle(me);
   assert.notEqual(V.slot(stall).sig,sig,'a new day is written up');assert.ok(next.t>=D.t);
   const w=visit();w.ctx={...w.ctx,watching:true};w.settle({...w.look(stall,'buyCoins'),press:true});w.step({...w.look(stall,'buyCoins'),press:true});
-  assert.ok(!w.T.aimed&&!w.T.used&&w.gems===5&&!w.sounds.length&&!w.learned.length&&w.T.slates.slots.every(q=>!q.spot),'watching does nothing');
+  assert.ok(!w.T.aimed&&!w.T.used&&w.gems===5&&!w.sounds.length&&!w.books.length&&w.T.slates.slots.every(q=>!q.spot),'watching does nothing');
 }
 /* ---- two visitors of one party see one market and one paper ---- */
 {
@@ -320,37 +324,92 @@ console.log('  lasting market ok');
 console.log('  city day ok');
 
 /* ---- reading the news board ---- */
+const boardAt=b=>(d,turn=0,side=0)=>{const [x,z]=toWorld(b,side,-d);const yaw=Math.atan2(b.x-x,-(b.z-z))+turn;return {x,y:ground(x,z),z,yaw,pitch:0,press:false,crouch:false}};
+const at=boardAt(P.shipBoards[0]);
+const drawnWords=()=>{const words=[];return {words,g:new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:k==='fillText'?t=>words.push(t):()=>{},set:()=>true})}};
 {
-  const b=P.shipBoards[0];
-  const at=(d,turn=0,side=0)=>{const [x,z]=toWorld(b,side,-d);const yaw=Math.atan2(b.x-x,-(b.z-z))+turn;return {x,y:ground(x,z),z,yaw,pitch:0,press:false,crouch:false}};
-  const V=visit(),xp=()=>V.T.skills.xp('merchant'),read=()=>!!V.data().paper;
+  const V=visit(),xp=()=>V.T.skills.xp('merchant'),read=()=>V.book().stories.length>0;
   V.settle(at(8));assert.ok(!read(),'too far');V.settle(at(3,Math.PI));assert.ok(!read(),'looking away');V.settle(at(-2));assert.ok(!read(),'from behind');
-  V.settle(at(4));assert.ok(read(),'read from 4 m');assert.equal(xp(),XP.paper);
-  V.settle(at(8));V.settle(at(4));assert.equal(xp(),XP.paper,'once a market day');
-  const paper=V.data().paper,today=stories(V.T.market,V.T.day);
-  assert.equal(paper.title,'Market day 1');assert.deepEqual(paper.stories.map(s=>s.head),today.map(s=>s.head));
-  assert.ok(paper.stories.every(s=>!s.lines.length),'a newcomer is shown no forecast');
-  const named=new Set(today.flatMap(s=>s.event?Object.keys(eventDef(s.event).regions):[]));
-  assert.ok([...named].every(r=>V.data().regions[r]),'the places the news speaks of are learned');
+  V.settle(at(4));assert.ok(read(),'read from 4 m');
+  const shown=boardStories(V.T.market,V.T.day),worth=list=>list.reduce((n,s)=>n+(s.city?1:XP.story),0);
+  assert.equal(xp(),worth(shown),'each story first heard');assert.ok(V.says.includes(ADDED.trim()));
+  V.settle(at(8));V.settle(at(4));assert.equal(xp(),worth(shown),'once');
+  const book=V.book();
+  assert.deepEqual(book.stories.map(s=>s.head).sort(),shown.map(s=>s.head).sort(),'only what the board carries');
+  assert.ok(book.stories.every(e=>e.by.name===BOARD.name&&e.n===1&&e.now&&!e.lines.length),'a newcomer is shown no forecast');
+  const named=new Set(shown.flatMap(s=>s.regions));
+  assert.deepEqual(Object.keys(V.data().regions).sort(),[...named].sort(),'the places the heard news names, and no others');
   const mesh=V.T.slates.newsMesh();assert.ok(mesh?.visible&&mesh!==V.T.slates.boardMesh(),'one mesh for every square\'s');
-  // a new day is a new paper, and read again
-  V.ctx={day:D0+1,hour:HOURS.sunset};V.settle(at(4));assert.equal(V.data().paper.title,'Market day 2');assert.equal(xp(),2*XP.paper);
-  // turned back to an earlier day and on again, as a party can: the board is still noted down, and teaches nothing twice
-  V.ctx={day:D0,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));assert.equal(V.data().paper.title,'Market day 1');assert.equal(xp(),2*XP.paper);
-  V.ctx={day:D0+1,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));assert.equal(V.data().paper.title,'Market day 2');assert.equal(xp(),2*XP.paper);
-  // a practiced reader's paper holds what their rank shows, once the tables are worked out
+  // a new day is a new paper, read again; turned back to an earlier day and on again, as a party can, nothing teaches twice
+  V.ctx={day:D0+1,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));const two=xp();assert.ok(two>=worth(shown)&&two<=worth(shown)+XP_A_DAY);
+  for(const d of [D0,D0+1,D0,D0+1]){V.ctx={day:d,hour:HOURS.sunset};V.settle(at(8));V.settle(at(4));assert.equal(xp(),two,'no replay')}
+  // a day teaches so much and no more, and the words for the journal are said only the first few times
+  const many=visit();for(let d=D0;d<D0+12;d++){many.ctx={day:d,hour:HOURS.sunset};const was=many.T.skills.xp('merchant');many.settle(at(8));many.settle(at(4));assert.ok(many.T.skills.xp('merchant')-was<=XP_A_DAY)}
+  assert.equal(many.says.filter(t=>t===ADDED.trim()).length,3);
+  // a saved book goes on into the next visit
+  const next=visit({news:JSON.parse(JSON.stringify(book)),saved:V.data(),salt:null});next.settle(at(8));
+  assert.deepEqual(next.book().stories.map(s=>s.t),book.stories.map(s=>s.t));
+  // a practiced reader's entries hold what their rank shows, once the tables are worked out
   const skills=createSkills({head:{merchant:3}});
-  const R=visit({skills});R.settle(at(4));for(let i=0;i<8000&&!R.data().paper.stories.some(s=>s.lines.length);i++)R.step(at(4));
-  const busy=stories(R.T.market,R.T.day).some(s=>s.event);
-  assert.equal(R.data().paper.stories.some(s=>s.lines.length),busy,'forecasts for the practiced');
-  const w=visit();w.ctx={...w.ctx,watching:true};w.settle(at(3));assert.ok(!w.data().paper,'watching reads nothing');
-  // drawn without a fault, whole stories only
-  const words=[];const g=new Proxy({measureText:t=>({width:t.length*13})},{get:(o,k)=>k in o?o[k]:k==='fillText'?t=>words.push(t):()=>{},set:()=>true});
-  const view=newsView({market:R.T.market,paper:stories(R.T.market,R.T.day),day:R.T.day,rank:3,title:'Market day 1'});
-  drawNews(g,view);const laid=newsLayout(g,view);
-  assert.ok(words.includes('News of the Day')&&words.includes('Market day 1')&&laid.length>=4,'laid out: '+laid.length);
-  for(const q of laid){assert.equal(q.text.join(' '),q.story.text);assert.ok(q.y+q.head.length*32+25+q.text.length*27+q.lines.length*28<=NEWS_PX.h-40,'whole, above the foot')}
-  console.log('  news read ok');
+  const R=visit({skills});const due=()=>boardStories(R.T.market,R.T.day).filter(s=>s.event);
+  while(R.T.day===null||!due().length){R.ctx={day:(R.T.day??D0)+1,hour:HOURS.sunset};R.settle(at(8))}
+  R.settle(at(4));for(let i=0;i<8000&&!R.book().stories.some(s=>s.lines.length);i++)R.step(at(4));
+  assert.ok(R.book().stories.some(s=>s.lines.some(l=>/\(\d?0%\)$/.test(l))),'forecasts for the practiced');
+  const w=visit();w.ctx={...w.ctx,watching:true};w.settle(at(3));assert.ok(!w.book().stories.length&&!w.books.length,'watching reads nothing');
+  // drawn without a fault: whole, the few stories, above the foot, on any day and at any rank
+  let least=1;
+  for(let d=0;d<200;d++){
+    const day=V.T.day+d,paper=boardStories(R.T.market,day),view=newsView({market:R.T.market,paper,day,rank:d%6,title:'Market day 1'}),{words,g}=drawnWords();
+    drawNews(g,view);const laid=newsLayout(g,view);least=Math.min(least,...laid.map(q=>q.size));
+    assert.equal(laid.length,paper.length);assert.ok(words.includes('News of the Day')&&words.includes('Market day 1')&&words.includes(view.hint));
+    for(const q of laid){assert.equal(q.text.join(' '),q.story.text);assert.ok(q.y>=140&&q.y+q.tall<=NEWS_PX.h-58,'whole, above the foot: '+(q.y+q.tall))}
+  }
+  console.log('  news read ok (smallest type '+least+' of full size)');
+}
+
+// harbor porters who all know each other in a row, for a market with no city round it
+function porters(n){
+  const people={},ties=[];
+  for(let i=0;i<n;i++){people['p'+i]={name:'Ann p'+i,short:'Ann '+i,role:'a porter',kind:'worker',district:'harbor',faction:'harbor',traits:{talk:5,tight:1,memory:5}};
+    if(i)ties.push({a:'p'+(i-1),b:'p'+i,label:'carries with',back:'carries with',strength:3})}
+  return {people,ties};
+}
+
+/* ---- the slates say nothing of a change until it has been heard ---- */
+{
+  const skills=createSkills({head:{merchant:3}}),id=goodsFor(stall.trade)[0];
+  const book=porters(60);
+  const V=visit({skills,book});const me=V.look(stall,'buy:0');V.settle(me);for(let i=0;i<8000&&V.slot(stall).view.note.at(-1)==='Still weighing the talk...';i++)V.step(me);
+  const last=()=>V.slot(stall).view.note.at(-1);
+  assert.equal(last(),NOTHING_HEARD);
+  // ask a great many people, day after day, until what they say bears on this good
+  let asked=0,found=false;
+  for(let d=V.T.day;d<V.T.day+200&&!found;d++){
+    V.ctx={day:d,hour:HOURS.sunset};V.settle(me);assert.equal(V.book().stories.filter(e=>e.now&&e.lines.length).length>=0,true);
+    for(let i=0;i<60&&!found;i++){const w=V.T.word.ask('p'+i);if(!w)continue;asked++;V.T.word.told(w.story,'p'+i);assert.ok(!V.T.word.ask('p'+i)||V.T.word.ask('p'+i).story.thread!==w.story.thread,'not told twice');V.settle(me);found=/% chance:/.test(last())}
+  }
+  assert.ok(found&&asked>0,'a forecast, once heard');
+  // the note for the journal is three times only, and a rise is told after the line
+  assert.ok(V.book().notes===3);
+  // the talk of the town goes in as told
+  V.T.word.town('Pim told me: the ferry is late.','p1');assert.deepEqual(V.book().town,[{text:'Pim told me: the ferry is late.',name:'Ann p1',role:'a porter',n:V.T.number}]);
+  // somebody who had it from a person they know: the book keeps that name
+  {const U=visit({book});U.settle(U.look(stall,'buy:0'));
+    let i=0,w=null;for(;i<60&&!(w?.via);i++)w=U.T.word.ask('p'+i);
+    assert.ok(w?.via,'somebody had it from somebody');U.T.word.told(w.story,'p'+(i-1),w.via);
+    assert.equal(U.book().stories.find(e=>e.t===w.story.thread).by.from,'Ann '+w.via)}
+  console.log('  slate ok: silent until heard, then a forecast after '+asked+' stories');
+}
+
+/* ---- a party: the first one's market, and each hears their own; matched by thread ---- */
+{
+  const book=porters(60);
+  const a=visit({salt:41,book}),b=visit({salt:902,book});a.T.setWorld(41,D0+4);b.T.setWorld(41,D0+4);
+  for(const V of [a,b])V.settle(V.look(stall,'buy:0'));
+  let pid=0,w=null;while(!(w=a.T.word.ask('p'+pid)))pid++;
+  assert.deepEqual(b.T.word.ask('p'+pid),w,'the same person has the same thing to say to both');
+  a.T.word.told(w.story,'p'+pid);assert.equal(a.book().stories.length,1);assert.equal(b.book().stories.length,0,'each hears their own');
+  assert.ok(a.book().stories[0].t.startsWith('41.'),'the thread holds the salt');
 }
 
 /* ---- a purchase and a sale teach, and a rise is told once ---- */
@@ -368,16 +427,17 @@ console.log('  city day ok');
 const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged:()=>({mat:mat(),shadow:mat()})},quality:'medium'});await life.warm(async()=>{});
 {
   const book=cityBook(P),says=[];
-  const society=createSociety({P,life,book,rng:Math.random,say:t=>says.push(t),purse:()=>0});
-  const V=visit({learn:(n,at)=>society.hear(n,at),willTrade:()=>society.trades(),standing:()=>society.factor});
+  // the room's wiring: the townsfolk tell what the market says they have
+  let V=null;
+  const word={ask:id=>V.T.word.ask(id),told:(st,id,via)=>V.T.word.told(st,id,via),town:(t,id)=>V.T.word.town(t,id)};
+  const society=createSociety({P,life,book,rng:Math.random,say:t=>says.push(t),purse:()=>0,word});
+  V=visit({willTrade:()=>society.trades(),standing:()=>society.factor,book});
   const me=V.look(stall,'buy:0');let clock=0;
   const live=(m,n=3)=>{for(let i=0;i<n;i++){const q=i?{...m,press:false}:m;life.update(DT,clock+=DT,new THREE.Vector3(m.x,m.y+EYE,m.z),{state:{hour:0}});
     V.T.update(DT,q,V.ctx);society.update(DT,{...q,fx:Math.sin(m.yaw),fz:-Math.cos(m.yaw),press:q.press&&!V.T.used},{hour:0,busy:V.T.aimed})}};
   for(let d=0;d<30;d++){V.ctx={...V.ctx,day:D0+d};live(me,2)}
   V.ctx={...V.ctx,day:D0+29};live(me);
-  const keys=Object.values(society.web.G.news).map(n=>n.k).filter(k=>k&&k.startsWith(V.T.salt+':'));
-  assert.ok(keys.length>0,'the keepers talk of the world');assert.equal(new Set(keys).size,keys.length,'each thing once');
-  const told=new Set(V.learned.map(n=>n.key));assert.ok([...told].every(k=>k.startsWith(V.T.salt+':')));assert.ok(keys.every(k=>told.has(k)));
+  assert.ok(!Object.values(society.web.G.news).some(n=>/^\d+:/.test(n.k)),'the market\'s talk is not fed to the gossip web');
   // in front of the keeper, looking at them and not at a slate
   let talked=0;
   for(const s of spots.filter(s=>s.stall).slice(0,12)){
@@ -387,7 +447,7 @@ const mat=()=>new THREE.MeshBasicMaterial(),life=createLife({P,materials:{rigged
   }
   assert.ok(talked>=4,'keepers still talk: '+talked);
   society.dispose();V.T.dispose();
-  console.log('  townsfolk ok: '+keys.length+' pieces of news, '+talked+' keepers talked');
+  console.log('  townsfolk ok: '+talked+' keepers talked, '+V.book().stories.length+' stories heard');
 }
 
 /* ---- the host: the first market wins, latecomers get it, nothing else loses it ---- */

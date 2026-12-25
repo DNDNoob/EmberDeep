@@ -26,12 +26,12 @@ const spots=P.props.flat().filter(p=>p&&p.kind==='spot'),idAt=p=>`at${p.x.toFixe
 const actors=()=>life.near(0,0,1e5).filter(o=>/^(ev|test)/.test(o.id)).length;
 
 // one player, one society
-function visit({saved=null,gems=10,posters=true}={}){
+function visit({saved=null,gems=10,posters=true,word=null}={}){
   const V={says:[],sounds:[],saves:[],gems,dice:null,put:null};const roll=mulberry32(5);
   const canvas=()=>({width:0,height:0,getContext:()=>({fillRect(){},drawImage(){}})});
   V.posters=posters?createPosters({P,materials:{solid:new THREE.ShaderMaterial({uniforms:{uSign:{value:null}}})},scene:new THREE.Scene(),document:{createElement:canvas},draw:()=>{}}):null;
   V.S=createSociety({P,life,book,saved,rng:()=>V.dice??roll(),save:v=>V.saves.push(JSON.stringify(v)),say:(t,s)=>{assert.ok(t&&s>=2.5,'a line stays up: '+t);V.says.push(t)},snd:n=>V.sounds.push(n),
-    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters});
+    purse:()=>V.gems,takeGems:n=>V.gems>=n&&(V.gems-=n,true),giveGems:n=>V.gems+=n,name:()=>'Zed',put:(x,z,yaw)=>V.put={x,z,yaw},posters:V.posters,word});
   V.step=(me,n=1,ctx={})=>{for(let i=0;i<n;i++){show(me.x,me.z);V.S.update(DT,i?{...me,press:false}:me,{hour,...ctx})}};
   V.press=(me,ctx)=>{V.says.length=0;V.step({...me,press:true},2,ctx);return V.says.join(' | ')};
   V.data=()=>JSON.parse(V.saves.at(-1));
@@ -193,6 +193,65 @@ const chaseUntil=(V,move,done,limit=120)=>{let t=0,me;while(t<limit){me=move(t);
   assert.equal(X.says.length,0);assert.equal(X.saves.length,0);assert.equal(X.S.rep.R.deeds.length,0);assert.ok(!X.S.aimed);X.end();
   const bad=visit({saved:{v:1,gossip:'x',rep:5,book:[]}});bad.end();
   console.log('  save and restore ok; watchers leave no trace');
+}
+/* ---- word of mouth: the day's news before the town's, never twice, and nothing from anybody cold ---- */
+// each of two stories, until told
+function crier(n=2){
+  const heard=new Set(),talk=[],got=[];
+  return {heard,talk,got,ask:id=>{for(let i=1;i<=n;i++)if(!heard.has(i))return {story:i,line:'Have you heard? Thing '+i+' from '+id+'.'};return null},
+    told:(st,id)=>{assert.ok(!heard.has(st),'told twice: '+st);heard.add(st);got.push([st,id]);return heard.size<=1?' (Added to your journal.)':''},town:(text,id)=>talk.push([text,id])};
+}
+{
+  const k=keeper(),word=crier(),V=visit({word});V.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
+  V.dice=0.9999;
+  const said=[];for(let i=0;i<6;i++)said.push(V.press(k.me));
+  const news=said.filter(t=>/Have you heard\? Thing/.test(t));assert.equal(news.length,2,'one a press, two in all: '+said.join(' / '));
+  assert.ok(news[0].endsWith(book.people[k.id].name+': "Have you heard? Thing 1 from '+k.id+'." (Added to your journal.)'),news[0]);assert.ok(!news[1].includes('journal'),news[1]);
+  const at_=said.findIndex(t=>t.includes('Thing 2')),gossip=said.findIndex(t=>t.includes('A cart lost a wheel'));
+  assert.ok(at_>=0&&gossip>at_,'then the town\'s own news: '+said.join(' / '));
+  assert.ok(word.talk.some(([text,id])=>id===k.id&&said[gossip].includes(text)),'written down exactly as told, with who told it: '+JSON.stringify(word.talk));
+  V.end();
+  // somebody cold to the player tells nothing
+  const w2=crier(),W=visit({word:w2});for(let i=0;i<2;i++)W.S.deed({kind:'rob',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
+  assert.ok(W.S.rep.score('crawler')<=-25&&W.S.rep.wanted('crawler')<3,'cold, and not yet refused: '+W.S.rep.score('crawler'));
+  W.S.web.learn(k.id,{key:'ev-test',text:'A cart lost a wheel by the fountain'});
+  for(let i=0;i<6;i++){const t=W.press(k.me);assert.ok(!/Have you heard|cart lost/.test(t),t)}assert.ok(!w2.got.length&&!w2.talk.length);W.end();
+  // an older save's keepers no longer hold the market's talk
+  const O=visit();O.S.web.learn(k.id,{key:'3:war_maja:2:on',text:'Old war talk'});O.S.web.learn(k.id,{key:'ev-ball-1',text:'A game'});O.end();
+  const N=visit({saved:O.data()});assert.deepEqual(Object.values(N.S.web.G.news).map(q=>q.k).filter(q=>/^\d|^ev-ball/.test(q)),['ev-ball-1']);N.end();
+  console.log('  news by the talk button ok');
+}
+/* ---- a story had from somebody they know: that tie comes to light ---- */
+{
+  const k=keeper(),tie=book.ties.find(t=>t.a===k.id||t.b===k.id),via=tie.a===k.id?tie.b:tie.a;let told=null;
+  const word={ask:id=>told?null:{story:1,line:'Somebody told me this. Thing.',via},told:(st,id,v)=>{told=[st,id,v];return ''},town:()=>{}};
+  const V=visit({word});V.dice=0.9999;const key=k.id<via?k.id+'|'+via:via+'|'+k.id;
+  assert.ok(!V.S.web.G.ties[key]);for(let i=0;i<4&&!told;i++)V.press(k.me);
+  assert.deepEqual(told,[1,k.id,via]);assert.equal(V.data().gossip.ties[key],1,'the web grows');V.end();
+  console.log('  a tie from a story ok');
+}
+/* ---- the seeded rumors sit with people they concern, and each pair is tied or in the same work ---- */
+{
+  for(const r of book.rumors){assert.ok(r.who.length,r.key);
+    if(r.who.length>1)assert.ok(book.ties.some(t=>r.who.includes(t.a)&&r.who.includes(t.b)),r.key+': '+r.who+' know each other')}
+}
+/* ---- said in passing ---- */
+{
+  const k=keeper(),word=crier(30),V=visit({word});V.dice=0;
+  // a second person at hand: the same one does not speak twice running
+  const other=life.actor({id:'testfolk',kind:'townsman',x:k.me.x+k.me.fx*1.6+0.4,z:k.me.z+k.me.fz*1.6,person:Object.keys(book.people).find(id=>id!==k.id)});
+  V.step(k.me,Math.round(7/DT));assert.equal(word.got.length,0,'not at once');
+  const lines=[];for(let i=0;i<Math.round(100/DT);i++){const n=word.got.length;V.step(k.me);if(word.got.length>n)lines.push(i*DT)}
+  assert.ok(word.got.length>=2&&word.got.length<=3,'now and then: '+word.got.length);
+  for(let i=1;i<lines.length;i++)assert.ok(lines[i]-lines[i-1]>=34.9,'never chatty: '+lines);
+  assert.ok(V.says.some(t=>/: "Have you heard\? Thing 1 from /.test(t)),V.says[0]);
+  V.end();other.remove();
+  // never while watched, chased, or by somebody cold
+  const w2=crier(),W=visit({word:w2});W.dice=0;W.step(k.me,Math.round(60/DT),{watching:true});assert.equal(w2.got.length,0);
+  W.S.watch.W.chase={};W.S.watch.update=()=>{};W.step(k.me,Math.round(60/DT));assert.equal(w2.got.length,0,'not in a chase');W.S.watch.W.chase=null;W.end();
+  const w3=crier(),X=visit({word:w3});for(let i=0;i<6;i++)X.S.deed({kind:'kill',to:'captain',witnesses:['captain','post0','post1','post2','post3','post4']});
+  X.dice=0;X.step(k.me,Math.round(60/DT));assert.equal(w3.got.length,0);X.end();
+  console.log('  news in passing ok:',word.got.length,'in 107 s');
 }
 /* ---- borrowed and given back ---- */
 {

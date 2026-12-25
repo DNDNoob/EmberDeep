@@ -336,13 +336,14 @@ export function webArt(web,faces,px,hand){
 }
 
 /* ---------- a bookmark's color and stitched mark: one row a tab (journal_test fails a tab without one) ---------- */
-export const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',nature:'#3f5c22',reputation:'#7d5418',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
+export const TAB_COLORS={you:'#7a2b24',quests:'#46592a',map:'#2b5a55',people:'#2f4a62',nature:'#3f5c22',reputation:'#7d5418',news:'#38386e',trade:'#743552',discoveries:'#5a3366',notes:'#5d442f'};
 export const MARKS={
   you:s=>{s(ellipse(20,13,6,7),{w:2.6});s(spline([[8,34],[11,25],[20,22],[29,25],[32,34]],2))},
   quests:s=>{s([[10,9],[30,31]],{w:4,smooth:false});s([[30,9],[10,31]],{w:4,smooth:false})},
   people:s=>{for(const [x,y,r] of [[14,14,5],[28,17,4]]){s(ellipse(x,y,r,r),{w:2.4});s(spline([[x-r*1.8,y+r*3.2],[x,y+r*1.5],[x+r*1.8,y+r*3.2]],2))}},
   nature:s=>{s(spline([[9,31],[10,17],[19,9],[32,7],[31,20],[23,29],[9,31]],2),{w:2.4});s(spline([[6,35],[17,24],[28,11]],2),{w:2});s([[17,24],[16,16]],{w:1.4});s([[21,19],[29,19]],{w:1.4})},
   reputation:s=>{s(spline([[8,9],[20,6],[32,9],[30,23],[20,34],[10,23],[8,9]],2));s([[20,12],[20,27]],{w:2})},
+  news:s=>{s([[8,9],[29,9],[29,32],[8,32],[8,9]],{w:2.4,smooth:false});s([[29,15],[34,15],[34,32],[29,32]],{w:2,smooth:false});s([[12,15],[25,15]],{w:3});for(const y of [21,26])s([[12,y],[25,y]],{w:1.6})},
   trade:s=>{s([[20,8],[20,32]],{w:2.6,smooth:false});s([[8,13],[32,13]],{smooth:false});s([[13,34],[27,34]],{smooth:false});for(const x of [9,31]){s([[x,13],[x-5,24],[x+5,24],[x,13]],{w:1.6,smooth:false});s(spline([[x-5,24],[x,28],[x+5,24]],2),{w:2.4})}},
   discoveries:s=>{s(spline([[11,34],[11,17],[14,9],[20,6],[26,9],[29,17],[29,34]],2));s([[7,34],[33,34]]);s([[23,22],[25,22]],{w:4})},
   map:s=>{s([[8,11],[16,8],[24,12],[32,9],[32,29],[24,32],[16,28],[8,31],[8,11]],{w:2.4,smooth:false});s([[16,8],[16,28]],{w:1.4});s([[24,12],[24,32]],{w:1.4});s([[26,17],[30,21]],{w:2});s([[30,17],[26,21]],{w:2})},

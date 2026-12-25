@@ -21,7 +21,7 @@ const tab=id=>J.JOURNAL_TABS.find(t=>t.id===id);
 const html=(id,data)=>tab(id).blocks(data).join('');
 const everything=data=>J.JOURNAL_TABS.filter(t=>t.visible(data)).map(t=>t.blocks(data).join('')).join('');
 
-ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,nature,reputation,trade,discoveries,notes','the tabs, in order');
+ok(J.JOURNAL_TABS.map(t=>t.id).join()==='you,quests,map,people,nature,reputation,news,trade,discoveries,notes','the tabs, in order');
 ok(new Set(J.JOURNAL_TABS.map(t=>t.order)).size===J.JOURNAL_TABS.length,'every tab has an order of its own');
 // a bookmark's color and mark: a tab without its own would show a bare or borrowed bookmark
 const {TAB_COLORS,MARKS}=await load('src/journal/ornament.js');
@@ -41,7 +41,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariSkills','ariCrawler'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariSkills','ariCrawler','ariNews'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -280,7 +280,7 @@ const th=html('trade',d);
 ok(th.includes('Short sword')&&th.includes('by the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
 ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
 ok(trade().visible(jd(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
-ok(!th.includes('Where goods come from'),'trade: no places until a news board is read');
+ok(!th.includes('Where goods come from'),'trade: no places until news names them');
 const read={v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}};
 ok(!html('trade',jd(get({aritorTrade:read}))).includes('Very little is coming'),'trade: a newcomer is not told how much arrives');
 d=jd(get({aritorTrade:read,ariSkills:{v:1,xp:{merchant:60}}}));
@@ -289,11 +289,11 @@ ok(trade().visible(d)&&d.trade.regions.length===1,'trade: a place read about sho
 ok(places.includes('Where goods come from')&&places.includes('Attaria')&&places.includes('Wide grain fields')&&places.includes('wheat')&&places.includes('Very little is coming')&&places.includes('3rd')&&!places.includes('<of>'),'trade: the place, its land, what it sends and how it stood: '+places);
 ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: only what was read is named');
 
-// the merchant's rank on top, and the last news read, with what was under each story when it was
-d=jd(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,paper:{title:'Market day 2',stories:[{mark:'rumor',source:'a street singer',head:'Talk <of> war',text:'They say <so>.',lines:['Iron up in 3 to 6 days (40%)']},{head:'',text:'x'}]}}}));
+// the merchant's rank on top; the news is no longer here
+d=jd(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,setil:5,paper:{title:'Market day 2',stories:[{head:'Old',text:'Gone.',lines:[]}]}}}));
 const ranked=html('trade',d);
 ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trader'&&d.trade.merchant.next.at===300,'trade: the merchant rank');
-ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&ranked.includes('Market day 2')&&ranked.includes('Iron up in 3 to 6 days (40%)')&&ranked.split('In brackets: how likely it is.').length===2&&ranked.includes('Rumor, from a street singer')&&!ranked.includes('<so>')&&!ranked.includes('<of>'),'trade: rank and paper drawn and escaped: '+ranked);
+ok(ranked.includes('160 of 300 to Merchant')&&ranked.includes('Next you will see')&&!ranked.includes('last news')&&!ranked.includes('Gone.'),'trade: rank drawn, an old save\'s paper dropped: '+ranked);
 ok(ranked.indexOf('Merchant')<ranked.indexOf('Purse'),'trade: the rank comes first');
 ok(html('trade',jd(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
 // a peddler's head start shows here as it does at the market, and alone is no reason for the tab
@@ -301,6 +301,32 @@ const peddler={...me,answers:{...me.answers,work:'a peddler'}};
 d=jd(get({ariCrawler:peddler,aritorTrade:{v:1,setil:1}}));
 ok(d.trade?.merchant.rank===1&&d.trade.merchant.title==='Peddler','trade: a peddler starts at rank 1');
 ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab');
+// ---- News: what was heard, current and older, and the talk of the town
+{
+  const news=()=>tab('news'),me={name:'Maren <Oakes>',role:'a tavern keeper by the harbor'};
+  const e=(t,o)=>({t,head:'Head '+t,text:'Text '+t+'.',kind:'news',source:'the market crier',by:me,n:2,latest:2,seen:200,stage:0,now:true,...o});
+  const book={v:1,stories:[e('1.a',{now:false,kind:'rumor',source:'a street singer'}),
+    e('1.b',{kind:'rumor',source:'a harbor pilot',trust:'seldom wrong',n:12,latest:12,also:[{name:'the news board',role:''},{name:'Bo',role:'a porter'}],lines:['Iron up in 3 to 6 days (40%)']}),
+    e('1.c',{by:{name:'the news board',role:''},status:'it has begun',n:12,latest:14,lines:['<i> will ease']})],town:[{text:'Bo told me: <a ferry>.',name:'Pim',role:'a dealer',n:3},{text:'Later talk.',name:'Bo',role:'',n:4}]};
+  const kept=JSON.stringify(book),d=J.journalData(get({ariNews:book})),h=html('news',d);
+  ok(JSON.stringify(book)===kept,'news: the save is not changed');
+  ok(news().visible(d)&&d.visited&&!news().visible(J.journalData(get({}))),'news: a bookmark once something is heard');
+  ok(news().visible(J.journalData(get({}),null,{id:'aritor',x:0,z:0,yaw:0}))&&html('news',J.journalData(get({}))).includes('class="j-empty"'),'news: the empty chapter says what will be there');
+  const at=w=>h.indexOf(w);
+  ok(at('News and rumors')>=0&&at('News and rumors')<at('Head 1.c')&&at('Head 1.c')<at('Head 1.b')&&at('Head 1.b')<at('Older news')&&at('Older news')<at('Head 1.a')&&at('Head 1.a')<at('Talk of the town')&&at('Later talk')<at('ferry'),'news: current newest first, then older, then the town: '+h);
+  ok(h.includes('Rumor, from a harbor pilot (seldom wrong). Told by Maren  Oakes, a tavern keeper by the harbor, market day 12. Also from the news board and Bo.'),'news: who told it: '+h);
+  ok(h.includes('<small>News. Read on the news board, market day 14.</small>')&&!h.includes('market crier'),'news: no source on news: '+h);
+  ok(h.includes('Read on the news board, market day 14.')&&h.includes('It has begun, you heard on market day 14.')&&h.includes('Iron up in 3 to 6 days (40%)')&&h.split('In brackets: how likely it is.').length===2,'news: the later part and the forecast lines');
+  ok(!h.includes('<i>')&&!h.includes('<a ferry>')&&h.includes('Pim, a dealer, market day 3.'),'news: escaped');
+  // had from somebody they know: that name is told too, and escaped; an entry from before has no such words
+  const had=html('news',J.journalData(get({ariNews:{v:1,stories:[e('1.e',{by:{...me,from:'Hedda <Cole>'},n:14,latest:14})]}})));
+  ok(had.includes('Told by Maren  Oakes, a tavern keeper by the harbor, who heard it from Hedda  Cole, market day 14.')&&!h.includes('who heard it'),'news: who the teller had it from: '+had);
+  // no thread shows, and for a newcomer no forecast
+  ok(!/1\.[abc]/.test(h.replace(/(Head|Text) 1\.[abc]/g,'')),'news: no thread shows');
+  const newcomer=html('news',J.journalData(get({ariNews:{v:1,stories:[e('1.d',{lines:[]})]}})));
+  ok(!/%|will go|days?\b/.test(newcomer.replace(/market day \d+/g,'')),'news: a newcomer sees no forecast: '+newcomer);
+}
+
 // ---- what the journal shows now: Ari alone (scope.js). Nothing from the maze or the market, whatever the saves hold, and no save touched
 {
   ok(J.SHOWN===J.SCOPES.ari,'scope: the journal is all about Ari');
@@ -315,7 +341,7 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   const keptAll=JSON.stringify(full);
   d=ari(full,null,{depth:4,floor:'The Old Stonework',gems:12,shards:2,time:75});
   ok(JSON.stringify(full)===keptAll,'ari: saves are not changed, and the hidden ones are all still there');
-  ok(tabs(d)==='you,map,people,nature,reputation,trade,discoveries,notes'&&!tab('quests').visible(d),'ari: the tabs with something of Ari in them: '+tabs(d));
+  ok(tabs(d)==='you,map,people,nature,reputation,news,trade,discoveries,notes'&&!tab('quests').visible(d),'ari: the tabs with something of Ari in them: '+tabs(d));
   ok(d.discoveries.achievements.map(a=>a.title).join()===ACHIEVEMENTS.aritorRing.title,'ari: only the city\'s own achievement');
   ok(!tab('discoveries').visible(ari({...full,ach:save.ach})),'ari: no Discoveries bookmark for the maze\'s');
   const page=everything(d).replace(/<textarea[\s\S]*?<\/textarea>/g,'');
@@ -327,11 +353,11 @@ ok(!jd(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab'
   for(const t of ['Ana &lt;x&gt;','Standing in the city','1 gado, 3 duoa and 3 setil','People met','Plants and animals sketched','Visits'])ok(you.includes(t),'ari: You shows '+t);
   ok(d.you.city.met===2&&d.you.city.sketched===2&&d.you.city.visits===2&&d.you.ari===null,'ari: its numbers are the saves\' own');
   const fresh=ari({'archive.doors':{aritor:{}}});
-  ok(tabs(fresh)==='you,map,people,nature,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
+  ok(tabs(fresh)==='you,map,people,nature,news,notes'&&html('you',fresh).includes('does not know you yet')&&html('nature',fresh).includes('class="j-empty"'),'ari, just visited: '+tabs(fresh));
   ok(tab('nature').visible(ari({},{id:'aritor',x:0,z:0,yaw:0}))&&tab('people').visible(ari({},{id:'aritor',x:0,z:0,yaw:0})),'ari: the chapters open while there');
   // and the other setting still shows the rest
   const all=jd(get(full));
-  ok(tabs(all)==='you,quests,map,people,nature,reputation,trade,discoveries,notes'&&everything(all).includes('Wren')&&all.you.level===4,'all: everything is still there to be turned back on');
+  ok(tabs(all)==='you,quests,map,people,nature,reputation,news,trade,discoveries,notes'&&everything(all).includes('Wren')&&all.you.level===4,'all: everything is still there to be turned back on');
 
   // ---- Nature: the species, the save and the finding rules
   const {SPECIES,speciesById}=await load('src/journal/nature-species.js'),{cleanNature,NATURE_KEY}=await load('src/journal/nature-data.js');

@@ -902,14 +902,77 @@ function* specimens(A){
   A.fade({cy:286,rx:505,ry:300,soft:0.18});
 }
 
-export const PLATES={you:kit,quests:quest,people:street,nature:specimens,reputation:gate,trade:counter,discoveries:door,notes:desk};
+/* ---------- News: a tavern table by a shuttered window, with a folded broadsheet, a quill and two cups ---------- */
+function* tidings(A){
+  const lx=770,ly=170;
+  A.wash([[50,80],[300,40],[700,55],[955,95],[970,350],[30,360]],'umber',{a:0.36,loose:0.18,bloom:3,layers:4});
+  A.wash([[40,110],[420,80],[440,340],[35,350]],'indigo',{a:0.34,loose:0.22,bloom:2});
+  A.cloud(lx,ly,230,200,'gold',0.5);A.lift(lx,ly,110,100,0.75);
+  A.hatch([[40,90],[330,55],[350,340],[30,350]],{angle:-1.05,gap:11,len:60,w:1.1,a:0.3,dens:x=>1-(x-40)/320});
+  yield;
+  // the window: two shutters and the evening between them
+  const pane=[[690,72],[852,76],[850,268],[692,266]];
+  A.reserve(pane);A.wash(pane,'indigo',{a:0.3,loose:0.008,grad:[0,72,0,268,1.5,0.2]});A.cloud(772,226,90,44,'gold',0.6);
+  A.line([[771,75],[772,267]],{w:2.2,smooth:false});A.line([[691,168],[851,171]],{w:2.2,smooth:false});A.edges(pane,{w:3,over:5});
+  for(const x of [616,858]){const p=[[x,66],[x+66,72],[x+64,272],[x+2,268]];A.reserve(p);A.wash(p,'sienna',{a:0.55,loose:0.01,bloom:0});A.edges(p,{w:2.2,over:3});for(let k=1;k<4;k++)A.line([[x+k*16,72+k],[x+k*16+1,268+k]],{w:1.1,a:0.55})}
+  yield;
+  // the table
+  const top=[[30,352],[975,340],[1000,474],[0,486]],front=[[0,486],[1000,474],[996,522],[4,534]];
+  A.reserve(top,0.95);A.reserve(front);
+  A.wash(top,'sienna',{a:0.4,loose:0.025,grad:[lx,0,0,0,0.55,1.4]});A.wash(front,'umber',{a:0.72,loose:0.02,edge:0.9});
+  A.lift(560,398,260,44,0.45);A.cloud(600,398,260,52,'gold',0.2);
+  for(const [a,b] of [[[30,353],[975,341]],[[0,486],[1000,474]]])A.line([a,mix(a,b,0.5),b],{w:3.2,over:10,jitter:1.2});
+  for(const y of [384,426,458])A.line([[30,y+5],[330,y],[700,y-4],[985,y-3]],{w:1.1,a:0.45,breaks:0.3,jitter:2});
+  A.hatch(front,{angle:-1.25,gap:7,len:44,w:1.3,a:0.6});
+  A.hatch(top,{angle:-0.03,gap:11,len:76,w:0.9,a:0.32,dens:x=>Math.abs(x-600)/560});
+  yield;
+  // two cups of the house, one pushed back
+  const cup=(x,y,k,tone)=>{
+    A.wash(ellipse(x+40*k,y+4,66*k,13*k).slice(0,-1),'umber',{a:0.45,loose:0.04});
+    const body=spline([[x-34*k,y-86*k],[x-30*k,y-8*k],[x-16*k,y+4],[x+16*k,y+4],[x+30*k,y-8*k],[x+34*k,y-86*k]],3),lip=ellipse(x,y-86*k,34*k,10*k).slice(0,-1);
+    const ear=spline([[x-32*k,y-68*k],[x-58*k,y-60*k],[x-55*k,y-34*k],[x-30*k,y-24*k]],3);
+    A.line(ear,{w:6*k});
+    A.reserve(body);A.wash(body,tone,{a:0.62,loose:0.008,bloom:1,edge:1});A.wash([[x+8*k,y-82*k],[x+32*k,y-82*k],[x+28*k,y-8*k],[x+8*k,y]],'umber',{a:0.35,loose:0.02});
+    A.line(body,{w:2.2});A.reserve(lip);A.wash(lip,'umber',{a:0.7,loose:0.004,bloom:0});A.line([...lip,lip[0]],{w:1.8});
+    for(const v of [0.3,0.72])A.line([[x-31*k,y-86*k*v],[x,y-86*k*v+7*k],[x+31*k,y-86*k*v]],{w:1.5,a:0.7});
+    A.line([[x-20*k,y-66*k],[x-18*k,y-34*k]],{w:3,color:'255,244,220',a:0.8,echo:false});
+  };
+  cup(142,420,1.15,'sienna');cup(892,392,0.82,'teal');
+  yield;
+  // the broadsheet, folded once: marks for lines of writing, never a letter
+  const sheet_=[[286,366],[596,350],[668,450],[326,472]],flap=[[596,350],[722,356],[776,436],[668,450]];
+  A.wash([[330,470],[680,452],[792,440],[700,482],[360,490]],'umber',{a:0.45,loose:0.05});
+  for(const [p,c,a] of [[sheet_,'ochre',0.16],[flap,'sienna',0.26]]){A.reserve(p);A.wash(p,c,{a,loose:0.006,bloom:1});A.edges(p,{w:2.4,over:3})}
+  A.line([[596,350],[634,399],[668,450]],{w:1.4,a:0.7});
+  const on=(u,v)=>mix(mix(sheet_[0],sheet_[1],u),mix(sheet_[3],sheet_[2],u),v);
+  A.line([on(0.1,0.14),on(0.62,0.14)],{w:5,a:0.7,smooth:false,taper:0.1});
+  for(let r=0;r<7;r++)for(const [u0,u1] of [[0.08,0.47],[0.54,0.93]]){let u=u0;const v=0.3+r*0.095;while(u<u1-0.04){const l=A.rnd(0.03,0.09);A.line([on(u,v),on(Math.min(u1,u+l),v+A.rnd(-0.006,0.006))],{w:1.2,a:0.6,taper:0.3});u+=l+0.022}}
+  yield;
+  // the quill across its corner, and the ink pot
+  const pot_=spline([[742,428],[734,404],[748,388],[786,388],[800,404],[792,428],[742,428]],4);
+  A.wash(ellipse(794,430,54,11).slice(0,-1),'umber',{a:0.45,loose:0.04});
+  A.reserve(pot_);A.wash(pot_,'indigo',{a:0.78,loose:0.006,bloom:0});A.line(pot_,{w:2.2});
+  const neck=ellipse(767,388,17,6).slice(0,-1);A.reserve(neck);A.fill(neck,'30,24,44',0.95);A.line([...neck,neck[0]],{w:1.6});
+  const stem=spline([[470,452],[556,424],[660,372],[730,292],[762,212]],8),n=stem.length;
+  const E=stem.map(([x,y],i)=>{const t=i/(n-1),w=t<0.3?0:Math.sin((t-0.3)/0.7*Math.PI)*40;return [x-w*0.75,y-w*0.6]});
+  const F=stem.map(([x,y],i)=>{const t=i/(n-1),w=t<0.3?0:Math.sin((t-0.3)/0.7*Math.PI)*30;return [x+w*0.75,y+w*0.6]});
+  const vane=[...E,...F.slice().reverse()];
+  A.reserve(vane,0.9);A.wash(vane,'violet',{a:0.34,loose:0.02,bloom:1});A.line(E,{w:1.6,a:0.85,breaks:0.2});A.line(F,{w:1.4,a:0.8,breaks:0.25});
+  for(let i=Math.floor(n*0.34);i<n-5;i+=2)for(const [e,a] of [[E,0.6],[F,0.75]])A.line([stem[i],mix(stem[i],e[Math.min(n-1,i+4)],0.92)],{w:1,a,taper:0.5,jitter:0.4});
+  A.line(stem,{w:2.6,taper:0.3});
+  yield;
+  A.splat(236,500,40,12,'68,48,40',0.4);A.splat(706,478,30,10,'40,30,70',0.55,3);
+  A.fade({cy:290,rx:505,ry:300,soft:0.18});
+}
+
+export const PLATES={you:kit,quests:quest,people:street,nature:specimens,reputation:gate,news:tidings,trade:counter,discoveries:door,notes:desk};
 
 // the middle of each painting, for a page with nothing else on it: cut nearer square, it stands much taller in the same width
-export const CUTS={you:[150,930],quests:[90,940],people:[170,890],nature:[80,930],reputation:[50,960],trade:[40,960],discoveries:[140,860],notes:[80,920]};
+export const CUTS={you:[150,930],quests:[90,940],people:[170,890],nature:[80,930],reputation:[50,960],news:[60,940],trade:[40,960],discoveries:[140,860],notes:[80,920]};
 
 // Paints one plate `px` pixels wide (or, `cut`, its middle alone, at the same scale). A generator; its value is the finished canvas.
 export function* paintPlate(id,px,cut=false){
-  const seed={you:11,quests:23,people:37,nature:29,reputation:41,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
+  const seed={you:11,quests:23,people:37,nature:29,reputation:41,news:59,trade:47,discoveries:53,notes:67}[id]||5,A=sheet(PLATE_W,PLATE_H,px,seed);
   const [x0,x1]=cut&&CUTS[id]||[0,PLATE_W];
   if(x0>0)A.fade=()=>{};   // faded once it is cut
   yield;
