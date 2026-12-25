@@ -1,5 +1,5 @@
 // Door room: the city of Aritor on Koran Lake, streamed round the player. Its renderer, plan and models live in src/aritor/ (see docs/aritor.md).
-// A shared visit: the Tryst dial's count is the hour for everyone there, and the first one's market salt sets the prices.
+// A shared visit: the Tryst dial's count is the hour for everyone there, and the first one's market salt and day set the prices.
 import {aritorRoom,warmCity,validStep} from '../aritor/room.js';
 import {validDragon} from '../aritor/dragon-ride.js';
 
@@ -25,11 +25,12 @@ export default {
       else if((d?.op==='at'||d?.op==='off')&&q.by===id&&validDragon(d.at))room.shared={step:now,...room.shared,dragon:{by:d.op==='at'?id:null,at:d.at}};
       else return;
     }
-    // the market (src/aritor/trade/): the first salt wins; a later one is told which that was
+    // the market (src/aritor/trade/): the first salt and day win; a later one is told which those were (an older client sends no day)
     else if(m.kind==='market'){
-      if(!d||!Number.isInteger(d.salt)||d.salt<0||d.salt>1e6)return;const kept=room.shared?.market;
-      if(kept!==undefined){if(kept!==d.salt)io.publish('input',{i:m.i,id,kind:'market',data:{salt:kept},all:true},id);return}
-      room.shared={step:now,...room.shared,market:d.salt};
+      if(!d||!Number.isInteger(d.salt)||d.salt<0||d.salt>1e6)return;const kept=room.shared?.market,on=room.shared?.marketDay;
+      const day=Number.isInteger(d.day)&&d.day>=0&&d.day<=1e7?d.day:undefined;
+      if(kept!==undefined){if(kept!==d.salt||on!==undefined&&on!==day)io.publish('input',{i:m.i,id,kind:'market',data:on===undefined?{salt:kept}:{salt:kept,day:on},all:true},id);return}
+      room.shared={step:now,...room.shared,market:d.salt,...(day===undefined?{}:{marketDay:day})};
     }else return;
     // (handed to whoever walks in later)
     for(const to of room.members.keys())if(to!==id)io.publish('input',{i:m.i,id,kind:m.kind,data:d,all:true},to);

@@ -10,6 +10,7 @@ import {cityPeople} from './city-people.js';
 import {cleanSelf,QUESTIONS,SELF_KEY} from '../aritor/self/self.js';
 import {cultureOf} from '../aritor/self/cultures.js';
 import {cityTrade} from './city-trade.js';
+import {headStart} from '../aritor/skills.js';
 import {STATS,STAT_NAMES,raceOf,jobOf,stat,mod,LEVEL_XP,MAX_LEVEL,BACKSTORY_QUESTIONS,QUESTS,PERSONAS,cleanQuest,itemOf} from '../bazaar-rules.js';
 import {cleanItem,itemBonus} from '../market-library.js';
 import {upgraded} from '../market-forge.js';
@@ -163,7 +164,7 @@ export function journalData(get,live=null,place=null){
   const known=web?safe(()=>readPeople(web,crawler,market),null):null;
   const ari=safe(()=>readAri(read),null);
   const city=safe(()=>cityPeople(read('aritor'),ari?.name||text(read('name'),16)),null);
-  const trade=safe(()=>cityTrade(read('aritorTrade')),null);
+  const trade=safe(()=>cityTrade(read('aritorTrade'),read('ariSkills'),headStart(cleanSelf(read(SELF_KEY)))),null);
 
   const you=safe(()=>{
     const best=read('best'),depth=Math.max(num(read('deepest')),num(best?.depth));

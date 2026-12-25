@@ -35,7 +35,7 @@ for(const b of BOSS_DEFS)ok(!blank.includes(G.esc(b.name)),'empty: no boss is na
 for(const p of Object.values(R.PERSONAS))ok(!blank.includes(G.esc(p.name)),'empty: nobody is named');
 
 // ---- broken saves: every slot holding the wrong thing must still give a journal
-const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariCrawler'];
+const KEYS=['name','up','wallet','deepest','best','crawler','bazaar','doorFieldwork','archive.doors','archive.floors','archive.mobs','ach','trophies','journalNotes','aritor','aritorTrade','ariSkills','ariCrawler'];
 const junk=['','x','[object Object]',7,-1,true,[],[null],['a',3],{},{a:null},{v:1},null,
   {v:1,crawler:'no',gossip:[],quests:'q',episode:{v:1,npcs:'n',quest:5},library:{items:'i'}},
   {v:1,made:true,name:'Z',base:{STR:1,DEX:1,CON:1,INT:1,CHA:1},quests:'taken',questSteps:7,npc:'x',stats:{moments:'m'},gear:'abc',upgrades:'u',backstory:[1],bouts:null},
@@ -267,12 +267,27 @@ const th=html('trade',d);
 ok(th.includes('Short sword')&&th.includes('by the harbor')&&th.includes('1st')&&!th.includes('<1st>'),'trade: drawn and escaped');
 ok(!th.includes('Silk')&&!th.includes('silk'),'trade: only what was seen is named');
 ok(trade().visible(J.journalData(get({aritorTrade:{v:1,setil:1}}))),'trade: a purse alone shows it');
-ok(!th.includes('Where goods come from'),'trade: no places until a shipments board is read');
-d=J.journalData(get({aritorTrade:{v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}}}));
+ok(!th.includes('Where goods come from'),'trade: no places until a news board is read');
+const read={v:1,regions:{attaria:{state:'few',title:'3rd <of> Ada'},moon:{state:'few'},nefar:{state:'__proto__'}}};
+ok(!html('trade',J.journalData(get({aritorTrade:read}))).includes('Very little is coming'),'trade: a newcomer is not told how much arrives');
+d=J.journalData(get({aritorTrade:read,ariSkills:{v:1,xp:{merchant:60}}}));
 const places=html('trade',d);
 ok(trade().visible(d)&&d.trade.regions.length===1,'trade: a place read about shows the tab');
 ok(places.includes('Where goods come from')&&places.includes('Attaria')&&places.includes('Wide grain fields')&&places.includes('wheat')&&places.includes('Very little is coming')&&places.includes('3rd')&&!places.includes('<of>'),'trade: the place, its land, what it sends and how it stood: '+places);
 ok(!places.includes('Nefar')&&!places.includes('Prices you have seen'),'trade: only what was read is named');
+
+// the merchant's rank on top, and the last news read, with what was under each story when it was
+d=J.journalData(get({ariSkills:{v:1,xp:{merchant:160}},aritorTrade:{v:1,paper:{title:'Market day 2',stories:[{mark:'rumor',source:'a street singer',head:'Talk <of> war',text:'They say <so>.',lines:['Iron up in 3 to 6 days (40%)']},{head:'',text:'x'}]}}}));
+const mine=html('trade',d);
+ok(trade().visible(d)&&d.trade.merchant.rank===2&&d.trade.merchant.title==='Trader'&&d.trade.merchant.next.at===300,'trade: the merchant rank');
+ok(mine.includes('160 of 300 to Merchant')&&mine.includes('Next you will see')&&mine.includes('Market day 2')&&mine.includes('Iron up in 3 to 6 days (40%)')&&mine.split('In brackets: how likely it is.').length===2&&mine.includes('Rumor, from a street singer')&&!mine.includes('<so>')&&!mine.includes('<of>'),'trade: rank and paper drawn and escaped: '+mine);
+ok(mine.indexOf('Merchant')<mine.indexOf('Purse'),'trade: the rank comes first');
+ok(html('trade',J.journalData(get({ariSkills:{v:1,xp:{merchant:1e6}}}))).includes('nothing left to learn'),'trade: the last rank');
+// a peddler's head start shows here as it does at the market, and alone is no reason for the tab
+const peddler={...me,answers:{...me.answers,work:'a peddler'}};
+d=J.journalData(get({ariCrawler:peddler,aritorTrade:{v:1,setil:1}}));
+ok(d.trade?.merchant.rank===1&&d.trade.merchant.title==='Peddler','trade: a peddler starts at rank 1');
+ok(!J.journalData(get({ariCrawler:peddler})).trade,'trade: a head start alone shows no tab');
 
 console.warn=warn;
 if(fails.length){console.error([...new Set(fails)].slice(0,30).join('\n'));process.exit(1)}
