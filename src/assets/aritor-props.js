@@ -617,6 +617,30 @@ export function aritorDoor({lod=0,open=0,part='all'}={}){
   return k.build();
 }
 
+/* ---------- the threshold's furniture (src/aritor/self/) ---------- */
+// A tall standing mirror's frame, and a slab of marble to write on: both face -z and stand on y 0. The glass and the writing are whoever
+// places them's (a plane at MIRROR.face / SLAB.face).
+export const MIRROR={w:0.95,h:1.9,y:1.17,face:-0.045};
+export const SLAB={w:1.14,h:1.5,y:1.34,face:-0.066};
+export function standingMirror(){
+  const k=kit(),W=MIRROR.w/2,H=MIRROR.h/2,y=MIRROR.y,rim=0.07;
+  k.mat(PAINT,{color:[0.006,0.005,0.009],ao:0.6});k.box(-W,y-H,-0.035,W,y+H,0.035);   // the dark back of the glass
+  k.mat(GADINIUM,{color:HEM,seed:0.31});
+  for(const s of [-1,1])k.box(s<0?-W-rim:W,y-H-rim,-0.065,s<0?-W:W+rim,y+H+rim,0.05,{bevel:0.02});
+  for(const [a,b] of [[y+H,y+H+rim],[y-H-rim,y-H]])k.box(-W,a,-0.065,W,b,0.05,{bevel:0.02});
+  k.sphere(0,y+H+rim+0.03,0,0.055,0.055,0.035,{seg:12,rings:8});
+  k.mat(MARBLE,{color:PALEMARBLE,seed:0.53});
+  for(const s of [-1,1]){const x=s*(W+rim+0.02);k.box(x-0.05,0,-0.09,x+0.05,y,0.09,{bevel:0.015});k.box(x-0.08,0,-0.24,x+0.08,0.06,0.24,{bevel:0.02})}
+  return k.build();
+}
+export function writingSlab(){
+  const k=kit(),W=SLAB.w/2,H=SLAB.h/2,y=SLAB.y;
+  k.mat(MARBLE,{color:PALEMARBLE,seed:0.67});
+  k.box(-W-0.06,y-H-0.06,-0.06,W+0.06,y+H+0.06,0.07,{bevel:0.025});
+  k.box(-W*0.55,0,-0.05,W*0.55,y-H-0.06,0.08,{bevel:0.02});k.box(-W*0.8,0,-0.17,W*0.8,0.09,0.2,{bevel:0.025});
+  return k.build();
+}
+
 /* ---------- the tryst dial ---------- */
 export const DIAL={y:1.18,marks:6,radius:[0.34,0.26,0.18]};
 // stand and three rings apart: each ring is centered on the pivot; turn ring i about its own axis (see DIAL_AXES)

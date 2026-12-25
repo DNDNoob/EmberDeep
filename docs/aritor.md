@@ -232,7 +232,8 @@ Lanterns have pull-down shades: `shade` 0..1 lowers the shade and dims that ligh
 
 ## Hours and dates
 
-`skyState(step)`: a visit starts at step 0 = Sunset, the 18th of Sufin, 3853. Steps go Sunset, Dusk, Night, Eclipse, Midday, Late afternoon, then around again.
+`skyState(step)`: a visit starts at step 0 = Sunset, the 17th of Sufin, 3853, the day after that month's eclipse (so Oboras's tide
+walk, on the 18th at sunset, falls on the second evening; Kalon still glows, and the lantern shades hang about three quarters down). Steps go Sunset, Dusk, Night, Eclipse, Midday, Late afternoon, then around again.
 Eclipse moves the calendar to the 16th of the next winter month whose eclipse is seen by day; Midday after it is the 16th of the next summer month.
 A party shares the step count, so everyone has the same date and hour. There are no stars: the system sits behind a black veil.
 
@@ -377,3 +378,52 @@ Every named person can be talked with, through `src/conversation.js` (`docs/conv
 
 `life.js` gives this `near(x,z,r)` (with `person` and `yaw`), `borrow(id)` / `giveBack()` (a guard taken out of the drawing and given back),
 `attend(id,x,z,seconds)` (turn to whoever is talking) and `personOf`. `node tools/aritor_society_test.mjs` lives a visit headless.
+
+## Who the crawler is (`src/aritor/self/`)
+
+Who one was in Ari before Aritor, saved under `ariCrawler` (`SELF_KEY`, in the save slot like other progress). It is not the desert market's
+crawler: no stats and no gear. `{v:1, made, at, name, people, answers:{home,work,family,why,want}, language, skill, history,
+ties:[{name,who,note}], secret, by:'ai'|'lines', look}` (plus `seed`, its own starting look, and `own`, the name was typed). A draft is the
+same with `made:false`. `cleanSelf` is the only way in: whatever a save holds comes out safe or not at all.
+
+- `cultures.js`: twelve peoples (`CULTURES`, the ids of `PEOPLES` in `assets/aritor-people.js`, which holds their looks), each with its
+  home language, how townsfolk first take it (`treat`), name parts, five ready answers a question, and the ties and secrets used without
+  the AI; `BACKGROUNDS`, the kinds of work, each with a skill and a contact. Lines here never speak of the night sky or wet weather.
+- `self.js`: the draft and its changes, the limits and the filling in. **Nobody is royalty, one of the Arilon or one of the book's cast**:
+  such claims are refused in words from inside the world (`refusal`), while honest work near them ("cook in the king's kitchen") passes.
+  Names the game makes up also avoid `NAME_BANS` (the townspeople's `BANNED_NAMES`, the cast and the gods).
+- `fillIn` asks the AI helper (task `ariSelf` in `src/ai/forge-tasks.json`, player text quoted as data), checks every field and mixes in
+  ready lines for whatever is missing or unfit. It never fails and never waits more than half a minute.
+- In the city (`people/society.js`, option `self`): the crawler goes by this name, two or three neighbors hear once that somebody new is
+  about (`selfLine`, never the secret), a people is first taken a little more or less warmly (what someone will tell, and a remark or two).
+  Reputation is untouched and nobody is turned away for it.
+- The journal's You tab has it all under "In Aritor", the secret too: it is the player's own book.
+
+`node tools/aritor_self_test.mjs`.
+
+## The threshold
+
+A crawler's first visit (no made `ariCrawler` in the save) does not open on the beach. It opens on still black water under a violet-black
+distance, the marble door behind, a tall mirror and a marble slab ahead (`self/threshold.js`; what stands there is `self/place.js`, the
+writing on the slab `self/slab.js`). The player walks and looks as anywhere else (AGENTS.md "Shared-world interaction"): aim at the slab and
+use it, or tap it. Walking back through the door leaves; the draft is saved as it goes.
+
+- **Pages:** People (twelve, with arrows or by name, and "Choose for me"), Story (the five questions: arrows go through the ready answers,
+  use writes one's own), Face (the mirror's Lifelike sliders, `createFaceTab`), Clothes (figure, dyes, height), Name ("Let the water tell it",
+  then "Step through"). Every page works by aim and press alone, and what is not typed keeps its ready answer.
+- **Typing** is one box in the HUD (`bzSay`, as in the market): Enter keeps, Escape drops, and so do its two buttons. A press or tap while it
+  is open keeps the words first, so a pointer-locked mouse and a controller need no buttons. No key pressed in it reaches the game.
+- **The mirror** shows the person full length, drawn to a picture (the market's simple figure until their files are in). On the Face page the
+  lifelike head and shoulders fill the glass instead.
+- **The look** (`self/look.js`, pure): each people's row in `PEOPLES` makes a starting face, and `lookOf` turns that same face into the tint,
+  hair and face morphs of the body, so both pictures are one person.
+  The figure has one head of hair each, so only shaved, stubble, mustache and beard follow the face there; a dealt look takes the figure
+  whose hair suits it (curls go with the merchant).
+- **In talk** the AI hears the crawler's name, people and work (`selfWhat`, "a Koshan dock hand"), never the secret (`people/chat.js`).
+- **What "Choose for me" keeps:** answers and a name the player wrote. A telling still under way is dropped if the draft changes under it.
+- **Loading:** `S.ready` resolves as soon as the threshold can be drawn, and the city builds behind it in small slices. "Step through" opens at
+  once if the city is up; if not, the slab says it is still waking and it opens by itself. A made crawler, and a watcher, never see any of it.
+- **In a party** the others see somebody still in the threshold as standing by the door.
+
+`node tools/aritor_threshold_test.mjs` (`--node` for the slab alone, which `room_check` runs; the rest needs a built `index.html`; `--shots DIR`
+takes the pictures).
