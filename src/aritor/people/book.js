@@ -102,9 +102,9 @@ const CHILD_ROLE=L('a child who plays|one of the children|a young tearaway who p
 // Koshan names. Holy Names, after the gods, are common: about a third of the people carry one. The rest have first names of a like
 // sound, and everybody's surname is after a trade or a place
 export const HOLY_NAMES=L('Gadrian|Gadessa|Gadorin|Gadimar|Gadelle|Tegason|Tegaline|Tegorin|Tegarra|Vandri|Vandessa|Vandimar|Vandora|Freyan|Freyessa|Freymar|Eloyra|Eloyric|Eloyas');
-const FIRST_A=L('Av|Bes|Caz|Ebr|Hes|Isk|Jaz|Kov|Lum|Mav|Ob|Orr|Pel|Quor|Dov|Sav|Tav|Ul|Vor|Yar|Zel|Ash|Bril|Cer|Drav|Ost|Sel|Tuv|Ysk|Pruv|Ket|Nim');
-const FIRST_B=L('an|eth|ari|ori|iel|em|ik|una|essa|ira|o|ue|im|asin|ovar|uin');
-const SURNAMES=L('Farmerson|Boatson|Netterson|Lampson|Millson|Potterson|Ropeson|Tanson|Weaverson|Cooperson|Quayson|Reedson|Saltson|Orduson|Dyerson|Masonson|Bellson|Cartson|Sailson|Oarson|Kilnson|Loomson|Hearthson|Wellson|Stoneson|Tilerson|Wickson|Barrowson|Anvilson|Gullson|Orchardson|Bakerson');
+export const FIRST_A=L('Av|Bes|Caz|Ebr|Hes|Isk|Jaz|Kov|Lum|Mav|Ob|Orr|Pel|Quor|Dov|Sav|Tav|Ul|Vor|Yar|Zel|Ash|Bril|Cer|Drav|Ost|Sel|Tuv|Ysk|Pruv|Ket|Nim');
+export const FIRST_B=L('an|eth|ari|ori|iel|em|ik|una|essa|ira|o|ue|im|asin|ovar|uin');
+export const SURNAMES=L('Farmerson|Boatson|Netterson|Lampson|Millson|Potterson|Ropeson|Tanson|Weaverson|Cooperson|Quayson|Reedson|Saltson|Orduson|Dyerson|Masonson|Bellson|Cartson|Sailson|Oarson|Kilnson|Loomson|Hearthson|Wellson|Stoneson|Tilerson|Wickson|Barrowson|Anvilson|Gullson|Orchardson|Bakerson');
 // nobody is named after a figure of another story (checked by tools/aritor_people_test.mjs too)
 export const BANNED_NAMES=L('aritea|ezonai|oboras|janadine|celestion|gado|barbar|arya|aragorn|arwen|frodo|bilbo|gandalf|merlin|geralt|zelda|link|elsa|anna|harry|ron|luke|leia|tyrion|sansa|katniss|bella|edward|thor|loki|yoda|mario|sabra|dorrin|ossi|teb|bram|vando|tega|freya|eloyan|kalon|tomah|agravosk|nimue|ebro');
 // the family over a shop's door (signs.js SHOPS), for the keeper's surname

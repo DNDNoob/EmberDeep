@@ -14,7 +14,13 @@ import mint from './mint.js';
 import inn from './inn.js';
 import temples from './temples.js';
 import council from './council.js';
+import under from './under.js';
+import bathhouse from './bathhouse.js';
+import playhouse from './playhouse.js';
+import cemetery from './cemetery.js';
 
-export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon,slavemarket,slavequarters,scholarsguild,smithsguild,granary,embassy,healer,customs,mint,inn,...temples].map(d=>[d.id,d]));
+export const CIVIC_DEFS=Object.fromEntries([barracks,dungeon,slavemarket,slavequarters,scholarsguild,smithsguild,granary,embassy,healer,customs,mint,inn,bathhouse,playhouse,cemetery,...temples].map(d=>[d.id,d]));
 // rooms inside a landmark, which take no site of their own: `at` names the place, and its outside is the landmark's
 export const HALL_DEFS={council};
+// what lies under a building (docs/aritor.md "Under the ground"): `at` is the site above
+export const DEEP_DEFS={under};

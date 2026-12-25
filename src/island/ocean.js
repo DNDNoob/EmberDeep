@@ -137,9 +137,10 @@ export function createOcean(renderer,{light,maps,n=256,seed=5,levels=9,cell=0.25
   // four huge quads carry the sea from the edge of the grid to the horizon
   const O={mesh,U,at:at.value,foam:foam.texture};
   O.paint=()=>{pFo.render(renderer,foam);pFo.dispose()};   // once, when its shader is ready
-  O.update=t=>{
+  // `only`: just that one of the three patches of waves (far water need not have all of them moved every frame)
+  O.update=(t,only)=>{
     pE.u.uT.value=t;
-    for(const c of C){
+    for(const c of only===undefined?C:[C[only%C.length]]){
       pE.u.t0.value=c.h0;pE.u.uL.value=c.L;pE.render(renderer,c.a);let s=c.a,d=c.b;
       for(const h of [true,false])for(let Ns=2;Ns<=n;Ns*=2){pF.u.t.value=s.texture;pF.u.uNs.value=Ns;pF.u.uH.value=h;pF.render(renderer,d);const q=s;s=d;d=q}
       pD.u.t.value=s.texture;pD.render(renderer,c.disp);pS.u.t.value=c.disp.texture;pS.u.uL.value=c.L;pS.render(renderer,c.slope);

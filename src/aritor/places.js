@@ -60,12 +60,25 @@ function*place(g,p,y=p.y){
   for(let a=0;a<n;a+=STEP){move(P,N,a,Math.min(STEP,n-a),p.x,y,p.z,p.yaw||0,1,box);if(n>STEP)yield}
   g.boundingBox=box;box.getBoundingSphere(g.boundingSphere??=new THREE.Sphere());return g;
 }
+// a great model cut into squares of `size` meters over the same buffers, so that what is behind the eye, or outside the nearest shadow
+// map, is left out of the draw
+function*pieces(g,size){
+  const P=g.attributes.position.array,I=g.index.array,cells=new Map();
+  for(let t=0;t<I.length;t+=3){
+    const a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3,k=Math.floor((P[a]+P[b]+P[c])/3/size)*8192+Math.floor((P[a+2]+P[b+2]+P[c+2])/3/size);
+    let L=cells.get(k);if(!L)cells.set(k,L=[]);L.push(t);if(t%60000===59997)yield}
+  yield;const out=[],v=new THREE.Vector3();
+  for(const L of cells.values()){
+    const idx=new Uint32Array(L.length*3),box=new THREE.Box3();L.forEach((t,i)=>{for(let j=0;j<3;j++){const q=idx[i*3+j]=I[t+j];box.expandByPoint(v.fromArray(P,q*3))}});
+    const q=new THREE.BufferGeometry();for(const n in g.attributes)q.setAttribute(n,g.attributes[n]);q.setIndex(new THREE.BufferAttribute(idx,1));q.boundingBox=box;q.boundingSphere=box.getBoundingSphere(new THREE.Sphere());out.push(q);yield}
+  return out;
+}
 const world=(g,p,y=p.y)=>drain(place(g,p,y));
 const drain=it=>{for(;;){const r=it.next();if(r.done)return r.value}};
 const radiusOf=p=>p.r??Math.hypot(p.w||p.len||10,p.d||10)/2;
 
 export function createPlaces({P,materials,light,quality='high',landmarks=LANDMARKS,ownStream=true,clock=()=>performance.now()}){
-  const Q=QUALITY[quality]||QUALITY.medium,detail={low:0.7,medium:1,high:1.4}[quality]??1;
+  const Q=QUALITY[quality]||QUALITY.medium,detail={low:0.7,medium:1,high:1.15}[quality]??1;
   const group=new THREE.Group(),shadowGroup=new THREE.Group();group.name='places';
   const owned=new Set(),own=g=>(g&&owned.add(g),g),free=g=>{if(g&&owned.delete(g))g.dispose()};
   const stats={items:0,built:0,disposed:0,skylineTris:0,chunks:0,worstStep:0};
@@ -120,10 +133,10 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   // an item made of parts that are built in world space: part(p,lod) -> generator returning a geometry
   const family=(list,size,part,opt={})=>{for(const c of clusters(list,size))addItem({x:c.x,z:c.z,r:c.r,...opt,
     *geo(lod){const out=[];for(const p of c.list){const g=yield*part(p,lod);if(g)out.push(g);yield}const g=yield*merge(out);for(const q of out)if(q!==g)q.dispose();return g},
-    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=[mesh(own(g),lod===0&&opt.shadow!==false)];
+    *make(lod){const g=yield*this.geo(lod);if(!g)return [];const objs=opt.early&&lod===0?(yield*pieces(g,120)).map(q=>mesh(own(q),true)):[mesh(own(g),lod===0&&opt.shadow!==false)];
       // a piece of the palace seen at its middle level still throws its shadow while the whole is near (plan() below)
       if(opt.anchor&&lod===1){const s=stand(g);s.main.layers.enable(2);objs.push(s)}
-      if(opt.early&&lod===0){objs[0].shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
+      if(opt.early&&lod===0){for(const o of objs)o.shadow.layers.set(2);const low=yield*this.geo(1);if(low)objs.push(stand(own(low)))}if(opt.cast&&lod===0){const low=yield*this.geo(1);if(low){const c=caster(own(low));c.main.layers.set(3);objs.push(c)}}if(opt.low&&lod===0)objs[0].shadow?.layers.set(3);if(opt.extra)for(const p of c.list)objs.push(...opt.extra(p,lod));return objs}})};
   // ---- landmarks ----
   const seeded=(p,i)=>({...p,seed:p.seed??(Math.abs(Math.round(p.x*7+p.z*13))%997)+1});
   const stepsDeck=P.decks.find(d=>d.kind==='palacesteps');
@@ -176,9 +189,9 @@ export function createPlaces({P,materials,light,quality='high',landmarks=LANDMAR
   family(water,260,function*(p,lod){return world(p.kind==='well'?A.wiverwell({seed:p.seed*999|0,lod}):A.arispring({seed:p.seed*999|0,lod}),p)},{d0:120,d1:520,far:false,low:true,extra:jetsOf});
   // ---- monuments and wiverwells (adorn.js): each form sculpted once, in slices, then copied to its place ----
   const sculpted=new Map(),adorned=[];for(const c of P.props)for(const p of c)if(p.kind==='adorn')adorned.push({...p,r:3,w:0});
-  family(adorned,100,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
+  family(adorned,56,function*(p,lod){const v=p.form==='shrine'||p.form==='relief'||p.form==='bust'?1+(p.seed*3|0):2,k=p.form+v+'.'+lod;
     if(!sculpted.has(k))sculpted.set(k,own(yield*monumentSteps({form:p.form,seed:v,lod})));
-    return world(sculpted.get(k).clone(),p)},{d0:30,d1:650,far:false,shadow:false,cast:true});
+    return world(sculpted.get(k).clone(),p)},{d0:20,d1:300,far:false,shadow:false,cast:true});
   // ---- the spring, the stream and the fall ----
   family(places('spring'),1,function*(p,lod){return world(A.spring({seed:5,lod}),p)},{d0:170,d1:700,far:false});
   const fall=places('waterfall')[0];let lip=null;
@@ -330,7 +343,7 @@ void main(){float t=fract(uTime*dat.x+dat.y);vec3 p=position;p.y+=t*t*14.0+t*16.
   const lanterns=P.lanterns,nL=lanterns.length/4,cell=64,grid=new Map();
   for(let i=0;i<nL;i++){const k=Math.floor(lanterns[i*4]/cell)+4096*Math.floor(lanterns[i*4+2]/cell);(grid.get(k)||grid.set(k,[]).get(k)).push(i)}
   const bands=[];   // instanced levels: {r, iA, iB, geo}
-  const nearR={low:35,medium:65,high:110}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
+  const nearR={low:35,medium:55,high:70}[quality]??65,midR={low:260,medium:420,high:600}[quality]??420;
   const pair=materials.instanced(2);
   function lanternBand(lod,cap,shadow){
     const src=own(A.lantern({seed:4,lod})),g=new THREE.InstancedBufferGeometry();for(const k in src.attributes)g.setAttribute(k,src.attributes[k]);g.setIndex(src.index);
@@ -396,42 +409,44 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
 
   /* ---------- the things lying about in a near chunk ---------- */
   const skip=new Set(['well','fountain','spot','adorn']);
+  // (a maker that takes a level also has a plain form, for shadows and for a chunk seen from farther off)
   const propKey=(p)=>{const s=p.seed*997|0;switch(p.kind){
-    case 'stall':return p.trade?['stall.'+p.trade+s%2,()=>A.stall({seed:s%2+1,trade:p.trade})]:['stall'+s%5,()=>A.stall({seed:s%5})];
+    case 'stall':return p.trade?['stall.'+p.trade+s%2,lod=>A.stall({seed:s%2+1,trade:p.trade,lod})]:['stall'+s%5,lod=>A.stall({seed:s%5,lod})];
     case 'sign':return ['sign.'+p.form+p.key,()=>A.citySign({key:p.key,form:p.form,seed:3})];case 'board':return ['board'+s%3,()=>A.noticeBoard({seed:s%3+1})];case 'priceboard':return ['priceboard',()=>priceBoard({seed:1})];case 'shipboard':return ['shipboard',()=>priceBoard({seed:2,size:SHIP_BOARD})];
     case 'curio':return ['curio.'+p.curio,()=>A.curio({kind:p.curio,seed:5})];
-    case 'mark':return ['mark.'+p.mark+s%2,()=>A.townmark({mark:p.mark,seed:s%2+1,trees:false})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
-    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,()=>A.carriage({seed:s%3})]:['cart'+s%4,()=>A.cart({seed:s%4})];
-    case 'barrel':return ['barrel'+s%3,()=>A.barrel({seed:s%3})];case 'crate':return ['crate'+s%3,()=>A.crate({seed:s%3})];case 'bench':return ['bench'+s%4,()=>A.bench({seed:s%4})];
+    case 'mark':return ['mark.'+p.mark+s%2,lod=>A.townmark({mark:p.mark,seed:s%2+1,trees:false,lod})];case 'guardhouse':return ['guardhouse',()=>A.guardhouse({seed:3})];
+    case 'gateway':{const L_=DISTRICT_LOOK[KIND_NAMES.indexOf(p.district)],marble=p.district==='noble'||p.district==='college',w=Math.round(p.w);return ['gate.'+w+'.'+p.district+(p.arch?'a':'')+p.name+p.back,()=>A.gateway({w,arch:p.arch,name:p.name,back:p.back,color:L_.cloth[0],stone:L_.walls[1].map(v=>v*0.8+0.08),marble})]}case 'cart':return s%9===0?['carriage'+s%3,lod=>A.carriage({seed:s%3,lod})]:['cart'+s%4,lod=>A.cart({seed:s%4,lod})];
+    case 'barrel':return ['barrel'+s%3,lod=>A.barrel({seed:s%3,lod})];case 'crate':return ['crate'+s%3,lod=>A.crate({seed:s%3,lod})];case 'bench':return ['bench'+s%4,lod=>A.bench({seed:s%4,lod})];
     case 'banner':return ['banner'+s%2,()=>A.banner({seed:s%2})];
     case 'planter':return ['planter'+s%3,()=>A.planter({seed:s%3+1,lod:1,tree:false})];case 'flagpole':return ['flagpole'+s%3,()=>A.flagpole({seed:s%3})];
-    case 'flock':return ['flock'+s%3,()=>A.flock({seed:s%3})];case 'figure':return ['figure'+s%3,()=>G.statue({seed:s%3,lod:0})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
+    case 'flock':return ['flock'+s%3,lod=>A.flock({seed:s%3,lod})];case 'figure':return ['figure'+s%3,lod=>G.statue({seed:s%3,lod})];case 'boat':return ['slip'+s%2,()=>B.fishingBoat({seed:s%2+1})];
     default:return null}};
+  const NEAR_PROPS={low:18,medium:28,high:38}[quality]??28;
   const has=chunk=>!!P.props[chunk]?.some(p=>!skip.has(p.kind));
   function*propsFor(chunk){
-    const parts=[],temp=[],covers=[];
+    const parts=[],plain=[],temp=[],covers=[];
     for(const p of P.props[chunk]||[]){
       if(skip.has(p.kind))continue;
       if(p.kind==='rock'){const g=A.rock({seed:p.seed*9999|0,r:p.r,base:p.y,lod:quality==='low'&&p.r<1.8?1:0});temp.push(g);parts.push([g,p.x,p.y,p.z,p.yaw]);yield}
       else if(p.kind==='laundry'){const g=A.laundry({seed:p.seed*9999|0,x1:p.x1-p.x,z1:p.z1-p.z,y0:0,y1:p.y1-p.y});temp.push(g);parts.push([g,p.x,p.y,p.z,0]);yield}
-      else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(...k);yield}
-        const g=shared.get(k[0]),slip=p.kind==='boat';parts.push([g,p.x,p.y+(slip?0.45:0),p.z,p.yaw]);
+      else{const k=propKey(p);if(!k)continue;if(!shared.has(k[0])){tpl(k[0],()=>k[1](0));yield}const low=k[0]+'~';if(k[1].length&&!shared.has(low)){tpl(low,()=>k[1](1));yield}
+        const g=shared.get(k[0]),slip=p.kind==='boat',at=[p.x,p.y+(slip?0.45:0),p.z,p.yaw];parts.push([g,...at]);if(k[1].length)plain[parts.length-1]=[shared.get(low),...at];
         // market goods stand beside every third stall
         if(p.kind==='stall'){const c=(p.seed*999|0)%3;covers.push([tpl('cover'+c,()=>A.stallCover({seed:c})),x0_(p),p.y,p.z,p.yaw])}
         if(p.kind==='stall'&&!p.trade&&p.seed<0.34){const [x,z]=toWorld(p,2.3,0.1);if(Math.abs(P.heightAt(x,z)-p.y)<0.25)parts.push([tpl('goods',()=>A.goods({seed:2})),x,p.y,z,p.yaw])}
       }
     }
-    const g=yield*merge(parts);for(const q of temp)q.dispose();
+    const g=yield*merge(parts);if(g&&plain.length)g.userData.plain=own(yield*merge(parts.map((q,i)=>plain[i]||q)));for(const q of temp)q.dispose();
     if(g&&covers.length)g.userData.night=own(yield*merge(covers));
     return g;
   }
   const chunks=new Map();let dark=false;const x0_=p=>p.x;
   const hooks={has,build:propsFor,
-    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g,materials.shadow)};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
+    show:(c,g)=>{if(!g||chunks.has(c))return;own(g);const o={geo:null,main:new THREE.Mesh(g,materials.solid),shadow:new THREE.Mesh(g.userData.plain||g,materials.shadow),full:g};o.shadow.layers.set(quality==='low'?2:3);o.main.matrixAutoUpdate=o.shadow.matrixAutoUpdate=false;group.add(o.main);shadowGroup.add(o.shadow);chunks.set(c,o);
       if(g.userData.night){o.night=new THREE.Mesh(g.userData.night,materials.solid);o.night.matrixAutoUpdate=false;o.night.visible=dark;group.add(o.night)}stats.chunks=chunks.size},
     hide:c=>{const o=chunks.get(c);if(!o)return;group.remove(o.main);if(o.night)group.remove(o.night);shadowGroup.remove(o.shadow);chunks.delete(c);stats.chunks=chunks.size},
-    dispose:g=>{if(g){free(g.userData.night);free(g)}},setLevel:()=>{}};
-  const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,230),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
+    dispose:g=>{if(g){free(g.userData.night);free(g.userData.plain);free(g)}},setLevel:()=>{}};
+  const stream=ownStream?createStream({...hooks,near:Math.min(Q.near,170),cache:40,budgetMs:Math.min(1.5,Q.build),clock}):null;
 
   /* ---------- boats ---------- */
   const KINDS=[h=>B.ship({seed:1,lod:h}),h=>B.ship({seed:2,lod:h}),h=>B.barge({lod:h}),h=>B.fishingBoat({seed:3,lod:h}),h=>B.patrolBoat({lod:h})];
@@ -553,7 +568,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     if(W&&!lamped&&W.lampsFrom){lamped=true;
       // the real lamps hang where the lantern glass is, not at its foot
       const L=[];for(let i=0;i<nL;i++){const o=i*4,yaw=lanterns[o+3];L.push([lanterns[o]-Math.sin(yaw)*A.LANTERN.arm,lanterns[o+1]+A.LANTERN.y,lanterns[o+2]-Math.cos(yaw)*A.LANTERN.arm])}
-      W.lampsFrom(L.concat(courtLamps))}
+      W.lampsFrom(L.concat(courtLamps,P.yardLamps||[]))}
     const st=W?.state||W||{},night=W?.night??st.night??0,shade=st.shade??0,gush=st.gush??0,mist=st.mist??0,tide=W?.tide??st.tide??0;
     const k=1-Math.exp(-(dt||0)*1.5),ease=(u,v)=>{u.value+=(v-u.value)*(dt>0.5?1:k)};
     ease(materials.U.uShutter,shade);ease(uni.uGush,0.2+0.8*gush);ease(uni.uMist,mist);ease(uni.uShut,shade);
@@ -561,6 +576,7 @@ void main(){float t=fract(uTime*dat.y+dat.z),kind=dat.w;vec3 p=position+vel*t;fl
     uni.uAir.value.setRGB(0.75,0.8,0.86).multiplyScalar(1-0.92*night).add(tmpColor.setRGB(0.02,0.018,0.035).multiplyScalar(night));
     for(const j of jets){const s=0.25+0.95*(uni.uGush.value-0.2)/0.8;if(Math.abs(j.scale.y-s)>0.005){j.scale.set(0.75+0.25*s,s,0.75+0.25*s);j.updateMatrix();j.matrixWorldNeedsUpdate=true}}
     if(dark!==night>0.8){dark=night>0.8;for(const o of chunks.values())if(o.night)o.night.visible=dark}
+    for(const o of chunks.values()){const u=o.full.userData;if(u.plain&&o.full.boundingBox)o.main.geometry=o.full.boundingBox.distanceToPoint(eye)<NEAR_PROPS+(o.main.geometry===o.full?8:0)?o.full:u.plain}
     if(!step(frame))return;
     fill(eye);groves.update(eye);
     work(eye,frame);
