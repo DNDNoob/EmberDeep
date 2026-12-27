@@ -10,6 +10,8 @@ import {ROOM_ACHIEVEMENTS} from './door-rooms/index.js';
 
 const OWN=[
   {id:'infinite',title:"It's Bigger on the Inside",desc:'Discover your first infinite room'},
+  {id:'strike',title:'Strike!',desc:'Threw one monster into another'},
+  {id:'goldfish',title:'Best in show',desc:'Carried a goldfish ten floors down'},
 ];
 
 export const ACHIEVEMENTS=Object.freeze(Object.fromEntries([...Object.values(ROOM_ACHIEVEMENTS),...OWN].map(a=>[a.id,a])));

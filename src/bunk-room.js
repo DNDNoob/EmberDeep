@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {worldSign} from './archive-hall.js';
 import {createBunkVanity} from './bunk-vanity.js';
+import {plushBearModel,fishBowlModel} from './assets/prizes.js';
 
 export const BUNK_DOOR={x:-20.65,z:8.65,half:1.03,height:2.52};
 const WIDTH=5.8,DEPTH=6.35,HEIGHT=2.85,RADIUS=0.28;
@@ -93,9 +94,31 @@ export function createBunkRoom(sfx,appearance,{ship=false}={}){
     parent.add(new THREE.Mesh(mergeGeometries(geometries),material));
   }
 
+  // what the player won at the carnival and brought home: a bear on the lower bunk, a goldfish on a stool in the corner
+  const keep={},hug=new THREE.Raycaster();let clock=0,squeeze=0;
+  function setKeepsakes({bear=false,fish=false}){
+    if(bear&&!keep.bear){keep.bear=plushBearModel();keep.bear.position.set(bedX+0.2,0.695,4.12);keep.bear.rotation.y=Math.PI/2-0.25;keep.bear.scale.setScalar(1.2);group.add(keep.bear)}
+    if(fish&&!keep.fish){
+      keep.fish=new THREE.Group();keep.fish.position.set(-2.38,0,5.82);group.add(keep.fish);
+      const top=new THREE.Mesh(cube,wood);top.scale.set(0.46,0.05,0.46);top.position.y=0.72;keep.fish.add(top);
+      for(const x of [-1,1])for(const z of [-1,1]){const leg=new THREE.Mesh(cube,trim);leg.scale.set(0.045,0.7,0.045);leg.position.set(x*0.17,0.35,z*0.17);keep.fish.add(leg)}
+      keep.bowl=fishBowlModel();keep.bowl.position.y=0.745;keep.bowl.scale.setScalar(1.35);keep.fish.add(keep.bowl);
+    }
+    if(keep.bear)keep.bear.visible=!!bear;if(keep.fish)keep.fish.visible=!!fish;
+  }
+  function aimKeepsake(ray){
+    hug.ray.copy(ray.ray);hug.far=2.7;
+    if(keep.bear?.visible&&hug.intersectObject(keep.bear,true).length)return {keepsake:'bear',label:'Squeeze the bear'};
+    if(keep.bowl&&keep.fish.visible&&hug.intersectObject(keep.bowl,true).length)return {keepsake:'fish',label:'Tap the glass'};
+    return null;
+  }
+  function useKeepsake(hit){if(hit.keepsake==='bear'){squeeze=1;sfx('prizeSqueeze')}else sfx('carnClink')}
   let inside=true,ready=false,opening=0;
   function update(dt,body){
-    if(inside)vanity.update(dt);
+    if(inside){
+      vanity.update(dt);clock+=dt;squeeze=Math.max(0,squeeze-dt*2.6);
+      keep.bear?.userData.pose(clock,{squeeze:Math.sin(squeeze*Math.PI)});keep.bowl?.userData.pose(clock);
+    }
     if(!ready||opening===1)return;
     if(opening===0){
       if(Math.abs(body.x-BUNK_DOOR.x)>1.6||Math.abs(body.z-BUNK_DOOR.z)>doorHalf+0.18)return;
@@ -119,8 +142,8 @@ export function createBunkRoom(sfx,appearance,{ship=false}={}){
     return true;
   }
   return {group,update,collide,place(x,z){inside=isBunkPosition(x,z)},
-    aim(ray,{x,z}){return inside?vanity.aim(ray,z-BUNK_DOOR.z,BUNK_DOOR.x-x):null},
-    use:vanity.use,highlight:vanity.setHighlight,
+    aim(ray,{x,z}){return inside?vanity.aim(ray,z-BUNK_DOOR.z,BUNK_DOOR.x-x)||aimKeepsake(ray):null},
+    use:hit=>hit.keepsake?useKeepsake(hit):vanity.use(hit),highlight:hit=>vanity.setHighlight(hit?.keepsake?null:hit),setKeepsakes,
     setStatus(label,progress){status.setLabel([doorTitle,label],true,progress)},
     vanity,
     slide(progress){door.position.x=THREE.MathUtils.smoothstep(progress,0,1)*(2*doorHalf+0.17)},

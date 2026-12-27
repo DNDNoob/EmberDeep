@@ -3,6 +3,7 @@
 import {isBunkPosition} from '../bunk-room.js';
 import {isWingPosition} from '../lobby-plan.js';
 import {normalizeAppearance} from '../player-appearance.js';
+import {cleanWear} from '../prizes/index.js';
 import {defineMessages} from './registry.js';
 
 defineMessages('hub',{
@@ -19,7 +20,7 @@ defineMessages('hub',{
       if(!sharedLift.trip.members.includes(from))sharedLift.trip.members.push(from);
     }
     p.hub={x,y,z,yaw,station,ride,ready:!!m.ready,fieldworkReady:m.fieldworkReady===true,at:performance.now()};p.run=false;p.ship=null;
-    if(m.look!==p.look)p.look=normalizeAppearance(m.look);
+    if(m.look!==p.look)p.look=normalizeAppearance(m.look);p.wear=cleanWear(m.wear);
     if(validLiftDepth(m.deepest))p.deepest=m.deepest;
     if(MP.host)terminalSession.expire();
   }},

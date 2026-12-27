@@ -90,7 +90,7 @@ for(const d of POTION_DEFS)if(d&&d.recipe&&d.id!==SLUDGE){
 if(POTION_DEFS.filter(d=>d&&d.reviveMsg).length!==1)bad('exactly one potion carries reviveMsg (Smelling Salts)');
 
 // ---- weapons ----------------------------------------------------------------------------------------------------------------
-const KNOWN_W=new Set(['id','kind','style','name','cost','col','blurb','paths','stats','onSwing','onHit','onShoot','draw']);
+const KNOWN_W=new Set(['id','kind','style','name','cost','col','blurb','paths','stats','onSwing','onHit','onShoot','draw','prize']);
 const wids=WEAPON_DEFS.map(w=>w.id);
 if(new Set(wids).size!==wids.length)bad('two weapons share an id');
 const stub=()=>{const calls=[];const f=(...a)=>{calls.push(a);return a[0]};const D={f:{p:[0,0,0],R:[1,0,0,0,1,0,0,0,1],lo:[0,0,0]},h:[0.2,-0.16,-0.16],t:1,p:0.5,e:0.5,up:0,sw:0,dir:(a,b,c)=>[a,b,c],at:(d,k)=>[d[0]*k,d[1]*k,d[2]*k],
@@ -126,7 +126,7 @@ if(new Set(allItems().map(d=>d.id)).size!==allItems().length)bad('an item id is 
 
 // ---- ids that old saves may hold -------------------------------------------------------------------------------------------------
 // smith save: own/xp/p1/p2 keyed by weapon id; brewBook: potion ids (blends are numbers over 1000000, rebuilt by potInfo). Never rename or drop these.
-const SAVED_WEAPONS=['sword','hammer','crossbow','spear','censer'];
+const SAVED_WEAPONS=['sword','hammer','crossbow','spear','censer','mallet'];
 for(const id of SAVED_WEAPONS)if(!itemDef(id)||!WEAPON[id])bad(`saved weapon id '${id}' no longer exists: old smith saves would lose it`);
 for(let i=1;i<=124;i++)if(!itemDef(i)||!potInfo(i))bad(`saved potion id ${i} no longer exists: old recipe books would lose it`);
 if(!/store\.get\('brewBook',\[\]\)\.filter\(i=>potInfo\(i\)\)/.test(gameSrc))bad('src/game.js must drop unknown potion ids when it loads the brewBook save (filter by potInfo)');

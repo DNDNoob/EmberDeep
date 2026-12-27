@@ -110,6 +110,7 @@ export const WEAPON_BASE={
   spear:{dmg:2.6,cd:0.7,range:1.9,arc:25,multi:false,kb:0.3,stun:0.3},
   censer:{dmg:1.6,cd:0.6,range:1.55,arc:140,multi:true,kb:0.25,stun:0.3},
   crossbow:{dmg:3,cd:0.9,range:14,kb:0.1,stun:0.2,shot:{speed:18,pierce:0,blast:0}},
+  mallet:{dmg:1.4,cd:0.55,range:1.1,arc:80,multi:true,kb:0.7,stun:1.3},
 };
 const OWN_BLADE={dmg:2,cd:0.45,range:1.25,arc:100,multi:true};   // the room's sword (def) and cleaver (atk)
 const fin=(v,a,b,d=0)=>Number.isFinite(v)?clamp(v,a,b):d;

@@ -25,4 +25,4 @@ function draw(s,t,ex,ez,ctx){
   return e;
 }
 
-export default {type:3,id:'watcher',hp:6,gems:2,model,draw};
+export default {type:3,id:'watcher',hp:6,gems:2,model,draw,eyes:out=>out};

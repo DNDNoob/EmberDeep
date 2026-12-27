@@ -20,7 +20,10 @@ import {FABRICATION_DESK,FABRICATION_SCREEN,FABRICATION_WORK_PHASES,fabricationD
 import {clampMM as clamp} from './lib/math.js';
 import * as mats from './lib/materials.js';
 import {ASSETS} from './assets/index.js';
+import {chaseBulbs} from './assets/carnival-kit.js';
 import {createMobPen} from './mob-pen.js';
+import {bandOrganModel} from './assets/prizes.js';
+import {playBeat,BEAT} from './carnival/waltz.js';
 import {buildLobbyWing} from './lobby-wing.js';
 import {MAP_BOARD,ROOM_DOOR_AT,SYSTEM_AI_AT,TROPHY,collideWing,inWorkshop} from './lobby-plan.js';
 
@@ -33,6 +36,7 @@ const portals=[
 const wallZ=-7,floorMin=8.2,floorMax=17;
 const terminalWidth=4.5,terminalHeight=2.98;
 const screenWidth=900;
+const ORGAN={x:-10.95,z:-6.38,hw:1.35,hd:0.62};   // the band organ from the carnival's prize shelf, between two archives
 // the Room Builder door stands on the workshop's far wall and faces the workshop's entrance (+z)
 export const roomDoorReach=({x,z,y=0})=>inWorkshop({x,z})&&z>ROOM_DOOR_AT.z+0.25&&Math.abs(y)<1.5&&Math.hypot(x-ROOM_DOOR_AT.x,z-ROOM_DOOR_AT.z-1.5)<=3.6;
 export const onLiftPlatform=({x,z})=>Math.abs(x)<1.66&&z<wallZ-0.3&&z>liftGateZ;
@@ -148,6 +152,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     if(Math.abs(b.z-SYSTEM_AI_AT.z)<2.75)b.x=Math.max(b.x,SYSTEM_AI_AT.x+0.57);
     if(Math.abs(b.z-MAP_BOARD.z)<MAP_BOARD.w/2+0.25)b.x=Math.max(b.x,MAP_BOARD.x+0.42);
     orrery?.block(b);
+    if(organ&&Math.abs(b.x-ORGAN.x)<ORGAN.hw&&b.z<ORGAN.z+ORGAN.hd&&b.z>=wallZ)b.z=ORGAN.z+ORGAN.hd;
     const panel=TELESCOPE_PANEL;
     if(Math.abs(b.z-panel.z)<panel.w*0.5+0.15&&b.x>panel.x-0.42)b.x=panel.x-0.42;
   }});
@@ -283,6 +288,23 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     const target=doorState==='ready'?20+4*Math.sin(doorClock*3):doorState==='building'?14+2*Math.sin(doorClock*5):8;   // always lit a little: this stretch of wall is dark
     doorLamp.color.setHex(doorState==='ready'?0xa8ffd0:doorState==='building'?0xffd08a:0xcfe9ff);
     doorLamp.intensity+=(target-doorLamp.intensity)*Math.min(1,dt*6);
+  }
+
+  // the band organ: delivered once it is won, and it plays when asked
+  let organ=null,organOn=false,organT=0,organBeat=0,organClock=0,organPlay=0;
+  function setKeepsakes(own){
+    bunk.setKeepsakes(own);
+    if(own.organ&&!organ){
+      organ=bandOrganModel();organ.position.set(ORGAN.x,0,ORGAN.z);lobby.add(organ);
+      const lampOver=new THREE.PointLight(0xffcf90,16,7,1.8);lampOver.position.set(ORGAN.x,2.7,ORGAN.z+1.7);lobby.add(lampOver);
+      target(lobby,{organ:true},ORGAN.x,1.1,ORGAN.z,2.4,2.2,0.9);if(penEntries)retarget();lights?.rescan();
+    }
+  }
+  function toggleOrgan(){if(!organ)return;organOn=!organOn;organT=0;organBeat=0;sfx(organOn?'carnLock':'carnPress')}
+  function animateOrgan(dt){
+    if(!organ)return;organClock+=dt;organPlay+=((organOn?1:0)-organPlay)*Math.min(1,dt*5);organ.userData.pose(organClock,{play:organPlay});chaseBulbs(organOn?organClock:0);
+    if(!organOn||!active||ride)return;
+    if((organT-=dt)<=0){organT=Math.max(0,organT+BEAT);const far=Math.hypot(walker.b.x-ORGAN.x,walker.b.z-ORGAN.z),v=clamp(1.2-far/24,0,1)*(isBunkPosition(walker.b.x,walker.b.z)?0.35:1);if(v>0.02)playBeat(sfx,organBeat,v);organBeat++}
   }
 
   function syncPrinter(){
@@ -632,7 +654,9 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
         if(!roomDoorReach(walker.b)||distance>3.4)continue;
       }else if(entry.station&&beforeScreen(terminals[entry.station],walker.b)<=0.06)continue;
       if(ride&&!entry.lift)continue;
-      if(entry.pen){
+      if(entry.organ){
+        if(distance>3.6||walker.b.z<wallZ+0.3)continue;
+      }else if(entry.pen){
         if(distance>3.2)continue;
       }else if(entry.kind){
         const portal=portals.find(p=>p.id===entry.kind);
@@ -783,7 +807,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     if(!study){bunk.update(dt,walker.b);walker.step(dt,input,view.yaw)}
     tickLift(Math.min(elapsed,0.25));
     if(active&&!ride){orrery?.animate(dt);printer.animate(dt)}
-    animateRoomDoor(dt);
+    animateRoomDoor(dt);animateOrgan(dt);
     pose();if(ride)cabin.updateMatrixWorld(true);
     raycaster.setFromCamera(pointer.set(0,0),camera);
     // the pen is out of sight from the hall's east half, so nothing of it is drawn there
@@ -812,6 +836,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
     orreryHint.textContent=!active?'':control?`E: ${control}`:study
       ? `Close view of ${orrery.name(study)}. Click another body to go there. Scroll to move closer. Q walks again.`
       : orreryAim ? `E: look closer at ${orrery.name(orreryAim)}`
+      : focus?.organ ? `E: ${organOn?'stop the music':'play the band organ'}`
       : focus?.pen ? `E: face the ${focus.name} for real. You lose nothing.` : '';
   }
   function animateLobby(time,view){
@@ -1061,7 +1086,7 @@ export function createMenuRoom(renderer,{sfx,asset,activate,enterLanding,arriveL
       if(orreryAim){beginStudy(orreryAim);return}
       if(walker.b.z<wallZ-0.3&&Math.abs(walker.b.x)<1.66)activate({lift:true});
     },
-    setTrophies,
+    setTrophies,setKeepsakes,toggleOrgan,get organPlaying(){return organOn&&active&&!ride},
     tap(x,y){
       if(intro?.active)return intro.use(x,y);
       pose();

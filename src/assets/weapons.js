@@ -38,6 +38,10 @@ const BUILD={
     b.pipe(DARK,[0,0.38,0],[0,0.44,0],0.045);
     b.pipe(STEEL,[0,0.07,-0.052],[0,0.48,-0.052],0.012);b.cone(STEEL,0,0.52,-0.052,0.03,0.09,0.03);
   }),
+  mallet:()=>model('weapon-mallet',b=>{   // rubber, from the carnival's prize shelf
+    b.pipe(0xf2cc38,[0,-0.14,0],[0,0.56,0],0.028);b.ellipsoid(0xf2cc38,0,-0.16,0,0.038,0.038,0.038);
+    return [tint(new THREE.CylinderGeometry(0.125,0.125,0.3,20),0xd81f22,{y:0.62,q:turn(TAU/4)}),...[-1,1].map(s=>tint(new THREE.CylinderGeometry(0.132,0.132,0.035,20),0xf2cc38,{y:0.62,z:s*0.165,q:turn(TAU/4)}))];
+  }),
   censer:()=>model('weapon-censer',b=>{
     b.pipe(LEA,[0,-0.11,0],[0,0.1,0],0.028);b.ellipsoid(BRASS,0,-0.13,0,0.038,0.038,0.038);b.ellipsoid(BRASS,0,0.11,0,0.045,0.028,0.045);
     const out=[];
@@ -48,5 +52,5 @@ const BUILD={
   },b=>{b.ellipsoid(0xffa030,0,0.555,0,0.075,0.04,0.075)}),
 };
 export const WEAPON_MODELS=Object.keys(BUILD);
-/** The 3D model of a Blacksmith weapon id (sword, spear, hammer, crossbow, censer); null for an unknown id. */
+/** The 3D model of a Blacksmith weapon id (sword, spear, hammer, crossbow, censer) or the carnival's mallet; null for an unknown id. */
 export const weaponModel=id=>Object.hasOwn(BUILD,id)?BUILD[id]():null;

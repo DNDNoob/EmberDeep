@@ -1,7 +1,7 @@
 import {neonRideRoom} from '../neon-ride.js';
 
 export default {
-  id:'neonride',name:'the Neon Run',look:'neon',action:'FIRE',fadeIn:1.2,   // a dark ride: shoot the wooden aliens from the cart, win a prize
+  id:'neonride',name:'the Neon Run',look:'neon',action:'FIRE',fadeIn:1.2,   // a dark ride: shoot the aliens from the cart, win a prize
   party:'train',   // the leader boards a train of up to eight riders
   achievements:[
     {id:'neonride',title:'Keep your arms inside the cart',desc:'Rode the Neon Run to the prize counter'},

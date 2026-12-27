@@ -47,7 +47,7 @@ ALLOW.forEach((a,k)=>{if(used[k].size>a.n)bad(`game.js has ${used[k].size} lines
 if(!/\bmobDef\(/.test(gameSrc))bad('src/game.js no longer calls mobDef(): migrated creatures must be dispatched through the registry');
 
 // ---- descriptors -----------------------------------------------------------------------------------------------------------
-const KNOWN=new Set(['type','id','draw','model','tick','hp','gems','pose','wall','mapColor','clientTick']);
+const KNOWN=new Set(['eyes','elsewhere','type','id','draw','model','tick','hp','gems','pose','wall','mapColor','clientTick']);
 const FN=['draw','model','tick','wall','clientTick'];
 function checkDef(d,at){
   if(!Number.isInteger(d.type))bad(`${at}: type must be the integer shade type`);

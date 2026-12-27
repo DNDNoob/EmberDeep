@@ -17,5 +17,5 @@ export const LEVEL_COST = [4, 7, 11, 16, 22];
 
 // Each weapon is one descriptor in src/items/weapons/ (its numbers, paths, sounds and held model); WEAPONS keeps the shape game.js and the
 // Blacksmith read: kind is 'melee' or 'shot'.
-export const WEAPONS = WEAPON_DEFS.map(d => ({id: d.id, name: d.name, cost: d.cost, col: d.col, kind: d.style, blurb: d.blurb, paths: d.paths, stats: d.stats}));
+export const WEAPONS = WEAPON_DEFS.map(d => ({id: d.id, name: d.name, cost: d.cost, col: d.col, kind: d.style, blurb: d.blurb, paths: d.paths, stats: d.stats, prize: !!d.prize}));
 export const WEAPON = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
