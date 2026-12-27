@@ -9,7 +9,7 @@ const {chromium}=createRequire(import.meta.url)('playwright'),server=await serve
 const init=()=>{
   localStorage.setItem('emberdeep.quality',JSON.stringify('low'));window.__norender=true;let q=[];window.requestAnimationFrame=fn=>{q.push(fn);return q.length};
   window.tick=(n=1,ms=32)=>{for(let i=0;i<n;i++){const now=(window.tc=(window.tc??performance.now())+ms),z=q;q=[];z.forEach(f=>f(now))}};window.see=()=>{window.__norender=false;tick(1);window.__norender=true};
-  window.key=(code,down,k=code)=>dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:k,bubbles:true}));window.tap=(c,k)=>{key(c,true,k);tick(1);key(c,false,k);tick(1)};
+  window.key=(code,down,k=code)=>document.body.dispatchEvent(new KeyboardEvent(down?'keydown':'keyup',{code,key:k,bubbles:true}));window.tap=(c,k)=>{key(c,true,k);tick(1);key(c,false,k);tick(1)};
   window.atFoot=()=>{window.S=__game.ROOMS.state();S.karting.start(['me'],3,1);tick(4);S.karting.arrive();tick(20);S.below.finish();tick(3);S.below.put(0,2,-57.58,'foot');S.yaw=window.up=-S.below.parts().group.rotation.y;S.below.finishShow();tick(5);window.W=S.below.show();window.G=()=>W.G()};
   window.words=()=>document.getElementById('roomHud').textContent;window.goIn=n=>{for(let i=0;i<n&&!G()&&W.mode()!=='lobby';i++){key('KeyW',true);tick(1)}key('KeyW',false)};
 };

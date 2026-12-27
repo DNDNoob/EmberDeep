@@ -38,12 +38,12 @@ function passTurn(G){
   for(let i=0;i<40;i++){G.k++;const s=G.k%2,all=team(G,s),j=Math.floor(G.k/2)%all.length;if(all[j].hearts>0&&!all[j].wired){G.side=s;G.who=j;go(G,'turn');return}}
 }
 const wheelTurn=(G,wedge,turns)=>{const from=G.spin.to%(2*Math.PI),step=2*Math.PI/20,to=turns*2*Math.PI-(wedge+0.2+0.6*next(G))*step;G.spin={from,to:to+(to<from+8?4*Math.PI:0),wedge}};
-function won(G,side){G.winner=side;G.wins[side?0:1]++;const c=current(G);if(side&&c)c.tickets+=SOLVED;G.used+=hidden(G).join('');go(G,'won')}
+function won(G,side){G.winner=side;G.wins[side]++;const c=current(G);if(side&&c)c.tickets+=SOLVED;G.used+=hidden(G).join('');go(G,'won')}
 /** After a round: on to the next, or to the end. */
 function onward(G){
   if(!G.players.some(p=>!p.wired&&p.hearts>0)){G.winner=0;go(G,'end');return}
   if(!G.robots.some(r=>r.hearts>0)){G.winner=1;go(G,'end');return}
-  if(G.round>=ROUNDS&&G.wins[0]!==G.wins[1]){G.winner=G.wins[0]>G.wins[1]?1:0;go(G,'end');return}
+  if(G.round>=ROUNDS&&G.wins[0]!==G.wins[1]){G.winner=G.wins[1]>G.wins[0]?1:0;go(G,'end');return}
   startRound(G);
 }
 function letter(G,c){
