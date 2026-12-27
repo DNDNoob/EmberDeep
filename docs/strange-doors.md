@@ -173,6 +173,7 @@ temporary `table`, `choice`, or `read` focus.
 | Step back (`back`) | Esc | B | Visible Back, Close, or Step away action. |
 | Alternate action (`alternate`) | Q | Y | Labeled action button. |
 | Additional tool (`tool`) | Z | RB | Labeled action button. |
+| Count quick presses (`mash`, only while a room's `mashing()` says so) | F | A | Tap Use |
 | Start a ready round (`start`) | Enter | RT | Start round button. |
 | Pause | P, or Esc when the mouse is released | Menu | Pause button (top right). |
 
@@ -253,6 +254,69 @@ to. A room declares which actions it uses (through `roomInput()` and
   sword stands blindfolded for a 20 second count before they can move; a tagged player walks only the pen and
   the dock. In a shared visit the host keeps the round (`src/block-isle-rules.js`); the islanders are there only
   when you are the one visitor.
+
+- The carnival is ordinary walking until you start a game or a ride (`src/carnival.js`, games in `src/carnival/`). Interact at the ticket booth or the pigs
+  opens a list; Interact at any other stand spends a coin and plays. During a game you stand still: A/D and W/S (or the left stick) aim,
+  crawl or climb (the mouse aims too), Interact locks in or, held, winds up a throw or a leap, and Mash (F, A, tapping Use) counts presses. Alternate steps away from anything, keeping what you had won.
+  The pie stand sells three pies for a coin; Interact throws one when there is nothing in front of you to use, Alternate throws one anywhere.
+  Whoever it hits is cross for a while (`crowd.js`); a friend in a shared visit gets it in the face (the `pie` room event).
+  Either gate leads out at any time. The games are rules only in `rules*.js`, `climb.js` and `pusher.js` (no THREE), so `tools/carnival_test.mjs`
+  balances them with bots; `stage-*.js` draws them, `layout.js` says where each stand is. To add a stand: a `BOOTHS` row, a `GAMES` row, a stage in
+  `STAGES`, its text in `hud.js`, its sounds in `cues.js`, a tent or banner in `grounds.js`. A stand's own workings hide past 36 meters and people past 46.
+  Prices are in `purse.js`. The prize shelf is `src/prizes/`: a prize is a row in `index.js`, a model of the same id in `src/assets/prizes.js` (its
+  picture is taken from it) and its behavior in `pocket.js`, which runs in the maze and never imports THREE; `view.js` draws it there. A room reaches the
+  pocket through `o.prizes` (`count(id)`, `on(id)`, `give(id)`). `tools/prize_test.mjs` uses every prize, alone and with a friend.
+  The day (ten minutes, from sunset) and the weather are arithmetic on the visit's clock and seed in `sky.js`; `grounds.js` lights the place with it and
+  `weather.js` draws what falls. The host's clock is everybody's (the `clock` room event), so friends share one sky and one wheel. `S.ground.hold(T, kind)`
+  holds the hour and the weather for a picture. Lit materials are swapped for twins that get wet and hold snow (`dress`), so build before it is called.
+  Rides are rows in `rides.js`; `riding.js` puts you in a seat (Interact at the gate, Alternate to get off early). From the top of Cloud Peak, Interact
+  jumps off in a wingsuit: rules in `wingsuit.js`, what you see in `flying.js`.
+  With friends in the visit, a stand first asks whether to play alone or against them. `match.js` has the list of games that can be played so (`DUELS`),
+  what each player tells the others ten times a second, and the host's desk; `versus.js` draws the rivals where the computer's would be. A new stand
+  needs a `DUELS` row and, if it is not played at a counter, a `spot` in `versus.js`. The winner gets 5 tickets for each friend beaten.
+  The go-karts are `src/kart/`: `track.js` is the road, `race.js` how karts drive (both without THREE), `world.js` the scenery. The paddock
+  (`PADDOCK` in `layout.js`, `kart-paddock` in the asset catalog) has a counter, whose screen is `garage.js`, and a gate to the track. A race costs a race
+  ticket, one coin at the counter. `shop.js` lists the ten upgrades, the ten items and the fifty wearables with their prices in tickets, and
+  `normalizeKit` is what a purse keeps of them; `look.js` is the paint job, the tracksuit and what is worn. An upgrade is a `mod` that `race.js` reads. What
+  an item does is `items.js` (no THREE), what it looks like `effects.js`. A new wearable needs a row in `WEARS` and a model under the same id in
+  `src/assets/kart-wear.js`. Up/W drives, A/D steers, holding Jump or Sprint in a bend drifts and letting go gives a boost in three sizes, Interact uses
+  the picked item, Tool picks another, Crouch or the camera key changes the view, Alternate twice leaves. First pays 30 tickets, second 12, third 6.
+  A kart has a license plate (`plate` in the look). One plate glitches the course for everybody in the visit: `matrix.js` says which, and draws it. Whoever
+  is racing gets the whole frame written in characters (`createMatrixView`, through `S.renderFrame`); from the midway only the course changes (`matrixSkin`).
+  While it is on there is a gap in the hay (`MOUTH` in `deep.js`) and a second road behind it, with the same calls as `track.js`, so `race.js` drives both
+  (`wayOf`). It ends in a hall with an elevator (`under.js`, `kart-deep.js`), where the player is on foot again.
+  Where that elevator goes is `src/below/`: `plan.js` is the plan of it, the robot's round and the chase (no THREE), `build.js` places the models of
+  `src/assets/below.js`, `scenes.js` is what plays behind the six windows, `below.js` the visit. First a dark gallery with one long window. Behind the glass,
+  where nobody can go, a robot takes a brain off a shelf, scans it on a plate wired to the whole room (`brainScannerModel`), puts it back where it was and
+  goes for another; which one and where it is by now are worked out from the visit's clock (`robotAt`, `pick`), so friends see the same. Then stairs down round a shaft, a window at each of the first six
+  landings, with corners of real floors behind them (`o.mazePiece(depth, rows)`, `o.mazeMob(type)`: the maze's own stone and creatures, for any room; the
+  room takes the meshes out again before it closes, since their materials are the maze's). The fifth window plays the player's own last death, which
+  `src/last-run.js` keeps under the save key `lastDeath`. The sixth shows the stairs themselves, and then what it showed happens: stop and you wake up at
+  the paddock, reach the last door and it shuts behind you. The windows, the chase and the elevator are each player's own. The room at the foot is a
+  vestibule with a shutter; the game show is behind it. Under here `below.draw` returns the light to see by, and `grounds.js` lends it
+  the carnival's lamps, so no shader has to be compiled again. Nobody down there explains anything: no speech, and no sign says what the brains are.
+  The five characters are out in the carnival, one to a place, and no other place near them shows
+  any of the five: keep it so when you change the clouds, the broken moon, the ring toss, the grandstands or the bumper cars. Never give any of this
+  away in the Update Log.
+  Players are their own avatars everywhere in the carnival: `driver.js` sits one in a kart, puts the tracksuit on (`avatar.userData.suit`) and hangs hats,
+  faces and backs on it (`dress`, also called by `src/rooms.js` through `S.dress` for everyone on foot); `src/carnival/likeness.js` makes the ones the hall of
+  mirrors, the cannon and the bumper cars show. Do not stand a crowd figure in for a player.
+  In a shared race everybody's own machine drives their own kart, and the first name on the grid drives the computer's. A machine decides
+  hits only for the karts it drives, and tells the others (`kart` events `use` and `hit`).
+  `tools/carnival_rides_test.mjs` covers all of this.
+- **The game show** (`src/show/`), behind the shutter. `rules.js` is the whole of it as a pure state machine (`createShow`, `tick`, `act`, `pack`/`unpack`):
+  ten rounds and a tiebreak, the turn going robot 1, player 1, robot 2, player 2 and passing on a wrong letter, tickets by the letter, three hearts
+  each. The team that loses a round has the wheel turned over on it: the twenty misfortunes are `trials.js` (ten bosses, ten disasters; rules only,
+  `begin` and `step`), drawn by `trial-view.js`, with the bosses' own models from `o.mazeBoss(id)`. `seat.js` is the timed keys in the audience for whoever
+  runs out of hearts, `puzzles.js` the phrases (add a row: `[category, PHRASE]`), `lines.js` what the host says.
+  `studio.js` builds the set in steps while you are on the stairs, `director.js` is every camera shot (`shot(G,X)`, by phase and time), `hud.js` the HTML, and
+  `show.js` runs it all. One contestant's machine leads and sends the state round in the `show` room event, which `cleanMessage` checks on the host; if it
+  goes quiet the next in line takes over. Winning pays the tickets and sets `purse.hammer`; losing ends the visit with `{k:'dead'}` and the run with it (not
+  in practice or the Archive). With the hammer, the elevator at the foot stops at the gallery and `src/below/window.js` lets you break the lab's glass and climb in.
+  `node tools/show_test.mjs` plays 160 shows and every misfortune without a page; `tools/show_room_test.mjs [solo|mp]` plays real ones.
+  Winning the High Striker outright plays `moonshot.js` and starts `meteors.js`; both last until the player leaves the room. A fortune
+  (`fortunes.js`) is kept in the run by `o.fortune` and comes true on a later floor. This room shows prompts, meters and
+  shouted keys on purpose: it is a set of arcade games, an exception to "No hints".
 
 - The island is ordinary walking, with a freestanding door on the beach as
   the way back. Interact works at the door and at one prop.

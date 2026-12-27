@@ -191,7 +191,7 @@ const hb = await pg.evaluate(() => {
   window.__equip('crossbow'); g.update(1 / 30); r.dot = xh.querySelector('.d').style.display;
   return r;
 });
-check(hb.n === 5 && hb.on === 'sword', 'the five weapons sit on the hot bar, the one in hand lit up');
+check(hb.n === 6 && hb.on === 'sword', 'every weapon owned (his five and the carnival mallet) sits on the hot bar, the one in hand lit up');
 check(hb.after === 'hammer' && hb.onAfter === 'hammer', 'clicking a weapon on the hot bar takes it in hand');
 check(parseFloat(hb.cd) > 0, 'the slot shows the weapon recovering after a swing (' + hb.cd + ')');
 check(hb.xh === 'block' && hb.xhOff === 'none' && hb.dot === 'block', 'a crosshair shows while a weapon is in hand (with a centre dot for the crossbow)');

@@ -72,6 +72,16 @@ export const ROOMS={
   stillwoodPing:[t(1750,.15,'sine',.022,0,360),t(2400,.11,'sine',.017,.2,-330)],
   honeyVoice:(p,{angry})=>{p.tone(angry?77:197,0.32,'triangle',angry?0.11:0.08,0,angry?-34:62);
     p.noise(0.26,0.05,angry?230:670,0.95)},
+  neonPop:[t(260,0.09,'triangle',0.05,0,420),n(0.05,0.06,1400,1.6)],
+  // the Neon Run's music, a sixteenth at a time: kick, bass and a run of notes that changes with the place (0 city, 1 jungle, 2 space, 3 the hall)
+  neonGroove:({tone,noise},{i=0,z=0,fight=false,v=1}={})=>{
+    const k=i%16,bar=Math.floor(i/16)%4,root=(fight?[41.2,41.2,49,46.25]:[[55,43.65,49,41.2],[49,58.27,43.65,49],[43.65,55,36.71,49],[41.2,41.2,49,46.25]][z])[bar],up=n=>root*Math.pow(2,n/12);
+    if(k%4===0){tone(118,0.16,'sine',0.13*v,0,-78);noise(0.02,0.05*v,2600,1.2)}
+    if(k%8===4)noise(0.11,0.07*v,1500,0.8);if(k%2===1)noise(0.025,0.022*v,7600,1.6);
+    if([0,3,6,8,11,14].includes(k)||fight&&k%2===0)tone(up(k===14?12:k===11?7:0)*2,0.13,'sawtooth',0.036*v,0,-6);
+    const run=[[0,7,12,15,12,7,19,15],[0,5,7,12,10,7,5,14],[0,12,7,19,14,24,19,12],[0,1,7,8,12,8,7,1]][fight?3:z];if(k%2===0||z===2)tone(up(run[(i+(z===2?i>>3:0))%8]+36),z===1?0.2:0.1,z===1?'sine':'square',(z===1?0.03:0.0125)*v);
+    if(k===0)for(const n of [0,3,7])tone(up(n+24),1.7,'triangle',0.011*v);
+  },
   neonFanfare:[t(392,0.15,'square',0.05,0.1),t(523,0.15,'square',0.05,0.25),t(784,0.3,'square',0.05,0.4)],
   neonComet:[n(0.25,0.2,2500,1),t(880,0.12,'triangle',0.06,0,400)],
   neonBossHit:[t(140,0.15,'sawtooth',0.06,0,-60),n(0.1,0.12,1200,1.5)],

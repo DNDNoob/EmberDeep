@@ -1,14 +1,17 @@
 // The avatar rigs: the animated meshes built around the Delver body (player.js) for rooms that show a player as a model, not into the maze's
 // character buffer. localAvatar is the player (or a door-room peer) walking a custom room; hubVisitor is a visitor in the lobby; mirrorPortrait is
 // the bust in the mirror and jacket preview. Moved here unchanged from game.js; each takes ctx (AVATAR_CTX: exhibitModel, EYE, localPose, meId,
-// localColor, look) so this file never imports game.js. hubVisitor's pose is (time,stride,pace), localAvatar's (time,body,yaw,pitch,eye).
+// localColor, look, wear) so this file never imports game.js. hubVisitor's pose is (time,stride,pace), localAvatar's (time,body,yaw,pitch,eye).
 import player from './player.js';
 import {playerCloakTrim,playerHead,appearanceColor} from './head.js';
 import {appearanceField} from '../player-appearance.js';
+import {wearing} from '../prizes/index.js';
 
+/** The player's own sleeve and skin, [r,g,b] each, for hands drawn from inside. */
+export const avatarColors=ctx=>({cloak:wearing(ctx.wear(),'coat')?[0.84,0.06,0.09]:appearanceColor(ctx.look(),appearanceField.cloak)||ctx.localColor(),skin:appearanceColor(ctx.look(),appearanceField.skin)});
 export function localAvatar(remote,ctx){
   const pose=ctx.localPose();
-  const avatar=ctx.exhibitModel(time=>{player.draw(pose,time,undefined,undefined,ctx)},true);
+  let frames=null;const avatar=ctx.exhibitModel(time=>{frames=player.draw(pose,time,undefined,undefined,ctx)},true);
   avatar.name='Local player';
   avatar.userData.cam=true;
   avatar.frustumCulled=false;
@@ -22,21 +25,22 @@ export function localAvatar(remote,ctx){
     pose.id=remote?.id||ctx.meId();
     pose.col=remote?.peer?.col||(remote?[0.7,0.7,0.8]:ctx.localColor());
     pose.look=remote?.peer?.look||ctx.look();
+    pose.wear=remote?remote.peer?.wear|0:ctx.wear();
     pose.crouchBlend=body.crouchBlend;
     pose.rpitch=pitch;
     pose.spd=Math.hypot(body.vx,body.vz)*ctx.EYE/eye;
-    pose.walk=body.bob;
+    pose.walk=body.bob;pose.act=avatar.userData.act||null;pose.suit=avatar.userData.suit||null;pose.inside=!!avatar.userData.inside;   // a pose the room holds them in, in the shape of src/emotes.js
     avatar.position.set(body.x,body.y,body.z);
     avatar.rotation.y=Math.PI/2-yaw;
     avatar.scale.setScalar(eye/ctx.EYE);
-    animate(time,0);
+    animate(time,0);avatar.userData.frames=frames;   // {head,chest}: where a hat or a cape goes
   };
   return avatar;
 }
 
 export function hubVisitor(peer,ctx){
   const pose={id:peer.id,col:peer.col,look:peer.look,rx:0,ry:0,rz:0,ryaw:0,rpitch:0,spd:0,walk:0};
-  const avatar=ctx.exhibitModel((time,stride)=>{pose.spd=stride*2.7;player.draw(pose,time,undefined,undefined,ctx)},true);
+  const avatar=ctx.exhibitModel((time,stride)=>{pose.spd=stride*2.7;pose.wear=peer.wear|0;player.draw(pose,time,undefined,undefined,ctx)},true);
   const animate=avatar.userData.pose;
   avatar.userData.pose=(time,stride,pace)=>{pose.walk=pace;animate(time,stride)};
   avatar.scale.setScalar(1.62/ctx.EYE);

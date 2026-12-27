@@ -101,7 +101,7 @@ export function updateMusic(dt,info){
   try{
     const s=info.state,F=info.F;
     let key=null,floorKey=null;
-    if(s==='title')key=info.lift&&MUSIC_TRACKS.elevator.length?'elevator':MUSIC_TRACKS.lobby.length?'lobby':null;
+    if(s==='title')key=info.organ?null:info.lift&&MUSIC_TRACKS.elevator.length?'elevator':MUSIC_TRACKS.lobby.length?'lobby':null;
     else if(s==='dead')key=null;
     else if(info.inRoom||s==='room'){const k=ROOM_KEY[info.room];key=k&&MUSIC_TRACKS[k]&&MUSIC_TRACKS[k].length?k:null}
     else{

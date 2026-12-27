@@ -3,6 +3,7 @@
 import {clamp} from '../lib/math.js';
 import {isResearchType} from '../mob-research.js';
 import {normalizeAppearance} from '../player-appearance.js';
+import {cleanWear} from '../prizes/index.js';
 import {defineMessages} from './registry.js';
 
 defineMessages('players',{
@@ -11,6 +12,7 @@ defineMessages('players',{
     const a=m.a;if(!Array.isArray(a))return;
     p.hub=null;
     if(m.look!==p.look)p.look=normalizeAppearance(m.look);
+    p.wear=cleanWear(m.wear);
     p.positionAt=performance.now();
     p.d=m.d;p.x=+a[0];p.z=+a[1];p.y=+a[2];p.yaw=+a[3];p.pitch=+a[4];p.fu=+a[5];p.down=!!(a[6]&1);p.safe=!!(a[6]&2);p.run=!!(a[6]&4);p.away=!!(a[6]&8);p.mounted=!!(a[6]&16);p.unseen=!!(a[6]&32);p.hp=a[7];p.form=a[6]>>6&3;p.fat=!!(a[6]&256);p.pox=!!(a[6]&512);p.frz=!!(a[6]&1024);p.bob=!!(a[6]&2048);p.hedge=!!(a[6]&4096);p.curl=a[6]&8192?1:a[6]&16384?2:0;p.mirror=!!(a[6]&32768);p.crouched=!!(a[6]&65536);p.baby=!!(a[6]&131072);p.pf=a[8]|0;p.web=+a[9]||0;p.ko=+a[10]||0;p.slugs=a[11]|0;
     p.ranger=Array.isArray(m.ranger)&&m.ranger.length===8&&m.ranger.every(Number.isFinite)&&Math.hypot(m.ranger[0]-p.x,m.ranger[2]-p.z)<12?m.ranger:null;
@@ -24,7 +26,7 @@ defineMessages('players',{
   }},
   sdr:{from:'any',handle(m,from,ctx){
     const {inRun,say,p}=ctx;
-    if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':m.r==='riddleFloor'?p.name+' trusted the wrong stone':m.r==='lampWorks'?p.name+' was caught in the Floodwarden\'s light':p.name+' was buried in the glass kiln',3);
+    if(inRun)say(m.r==='theater'?p.name+' silenced the picture house':m.r==='theater-dead'?p.name+' was roasted to death by teenagers':m.r==='esc'?p.name+' beat the glass kiln':m.r==='fall'?p.name+' fell to their death':m.r==='lucky'?p.name+' hid behind a mirror and got lucky':m.r==='mirror'?p.name+' was eaten by the thing behind the mirror':m.r==='bathroom'?p.name+' wiped too hard':m.r==='hamlet'?p.name+' was taken by the thing in the village':m.r==='carnival'?p.name+' never left the audience':m.r==='riddleFloor'?p.name+' trusted the wrong stone':m.r==='lampWorks'?p.name+' was caught in the Floodwarden\'s light':p.name+' was buried in the glass kiln',3);
   }},
   warp:{from:'any',handle(m,from,ctx){
     const {R,inRun,mpDescend,p}=ctx;

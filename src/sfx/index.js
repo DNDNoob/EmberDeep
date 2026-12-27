@@ -16,8 +16,12 @@ import {VOXEL} from './voxel.js';
 import {TAG} from './tag.js';
 import {CABIN_SFX} from './cabin.js';
 import {HAMLET} from './hamlet.js';
+import {CARNIVAL} from './carnival.js';
+import {BELOW} from './below.js';
+import {SHOW_SFX} from './show.js';
+import {PRIZE_SFX} from './prizes.js';
 
-export const SOUND_GROUPS={ui:UI,player:PLAYER,combat:COMBAT,mobs:MOBS,bosses:BOSSES,items:ITEMS,glitches:GLITCHES,rooms:ROOMS,lift:LIFT,ship:SHIP,world:WORLD,tag:TAG,hamlet:HAMLET,voxel:VOXEL,cabin:CABIN_SFX,siege:SIEGE};
+export const SOUND_GROUPS={ui:UI,player:PLAYER,combat:COMBAT,mobs:MOBS,bosses:BOSSES,items:ITEMS,glitches:GLITCHES,rooms:ROOMS,lift:LIFT,ship:SHIP,world:WORLD,tag:TAG,hamlet:HAMLET,voxel:VOXEL,cabin:CABIN_SFX,siege:SIEGE,carnival:CARNIVAL,below:BELOW,show:SHOW_SFX,prizes:PRIZE_SFX};
 export const SOUNDS={};
 for(const [group,table] of Object.entries(SOUND_GROUPS))for(const [name,def] of Object.entries(table)){
   if(Object.hasOwn(SOUNDS,name))throw new Error(`sfx: duplicate sound name '${name}' (also in ${group}.js)`);

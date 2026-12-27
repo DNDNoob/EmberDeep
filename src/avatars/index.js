@@ -7,8 +7,8 @@
 //   draw(...,ctx) emits the body into the character buffer. player: draw(p,t,rev,et,ctx) returns {torch}; tpose and singer: draw(f,t,ctx)
 // ctx is AVATAR_CTX in game.js: the draw primitives (seg, ball, slab, limb, subF, fpt, rYaw, rX, rZ, m3, face), AV and ID3 (the avatar scale and the
 // identity matrix), time() (the run clock emotes dance to), heldWeapon (draws the weapon in the hand), forms (the FORM_CTX of src/forms/), and for the
-// rigs exhibitModel, EYE, localPose(), meId(), localColor(), look(). Files here import from src/lib/, src/emotes.js, src/player-appearance.js and
-// src/forms/ only, never from game.js. Emotes are reached through the same draw: emotePose(id,time) from src/emotes.js poses the body in player.js.
+// rigs exhibitModel, EYE, localPose(), meId(), localColor(), look(), wear(). Files here import from src/lib/, src/emotes.js, src/player-appearance.js,
+// src/prizes/index.js and src/forms/ only, never from game.js. Emotes are reached through the same draw: emotePose(id,time) from src/emotes.js poses the body in player.js.
 import player from './player.js';
 import tpose from './tpose.js';
 import singer from './singer.js';
@@ -17,5 +17,5 @@ export const AVATAR_DEFS=[player,tpose,singer];
 export const AVATAR_IDS=Object.fromEntries(AVATAR_DEFS.map(d=>[d.id,d]));
 /** The descriptor for an avatar id ('player', 'tpose', 'singer'). */
 export const avatarDef=id=>AVATAR_IDS[id];
-export {localAvatar,hubVisitor,mirrorPortrait} from './rigs.js';
+export {localAvatar,avatarColors,hubVisitor,mirrorPortrait} from './rigs.js';
 export {appearanceColor} from './head.js';

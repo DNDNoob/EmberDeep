@@ -45,6 +45,10 @@ export const ROOM_MOBS={
   siegeWarlord:{name:'Ember Warlord',room:'keepSiege'},
   siegeArcher:{name:'Keep Archer',room:'keepSiege'},
   siegeChampion:{name:'Keep Champion',room:'keepSiege'},
+  'carnival-clown':{name:'Carnival Clown',room:'carnival'},
+  'racing-pig':{name:'Racing Pig',room:'carnival'},
+  'lab-robot':{name:'The Caretaker',room:'carnival'},
+  follower:{name:'The Torchbearers',room:'carnival'},
 };
 
 // Same cone the maze uses: in front of the look direction and within maxDist.

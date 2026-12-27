@@ -8,7 +8,7 @@ import {weaponModel,WEAPON_MODELS} from './assets/weapons.js';
 const BLADE={def:siegeSwordModel,atk:siegeCleaverModel};
 // each weapon's whoosh and landing sound are the ones it already has in the maze
 export const WEAPON_SOUND={'':['swingSteel','hitSteel'],sword:['swingSteel','hitSteel'],spear:['swingSteel','hitSteel'],hammer:['swingHammer','hitHammer'],
-  censer:['swingSteel','hitSteel'],crossbow:['crossbow','hitSteel']};
+  censer:['swingSteel','hitSteel'],crossbow:['crossbow','hitSteel'],mallet:['carnSwing','carnSqueak']};
 
 export function makeArms(group){
   const held=new Map();   // id -> {key,m,swing,n,w}

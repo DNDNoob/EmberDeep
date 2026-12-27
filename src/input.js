@@ -78,6 +78,8 @@ export const ACTIONS={
   beltNext:row([],[PAD.RIGHT],null,['','D-pad →',''],['play']),
   drink:row(K('KeyH'),[PAD.BACK],'tDrink',['H','Back','DRINK'],['play']),
   inventory:row(K('KeyI'),[PAD.R3],'tInv',['I','R3','BAG'],['play']),
+  prize:row(K('KeyK'),[],'tPrize',['K','','PRIZE'],['play']),        // the carnival prize on top of the pocket
+  prizeNext:row(K('KeyL'),[],null,['L','',''],['play']),
   throw:row(K('KeyB'),[PAD.B],'tThrow',['B','B','THROW'],['play']),
   flash:row([],[PAD.LB],'tFlash',['Click','LB','FLASH'],['play']),
   attack:row([],[PAD.RT],'tAtk',['Click','RT','ATTACK'],['play']),
@@ -117,6 +119,7 @@ export const ACTIONS={
   press:row(K('KeyE'),[PAD.X],'tFlash',['E','X','Use'],['room']),
   back:row(K('Escape'),[PAD.B],null,['Esc','B','Back'],['room']),
   alternate:row(K('KeyQ'),[PAD.Y],null,['Q','Y','Alternate'],['room']),
+  mash:row(K('KeyF'),[PAD.A],'tFlash',['F','A','Tap Use'],['room']),   // a carnival game that counts presses (fullscreen waits while one is up)
   tool:row(K('KeyZ'),[PAD.RB],null,['Z','RB','Tool'],['room']),
   // Start used to be Menu; Menu now pauses everywhere. RT is free in rooms (nothing else reads it).
   start:row(ENTER,[PAD.RT],null,['Enter','RT','Start round'],['room']),

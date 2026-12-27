@@ -18,6 +18,7 @@ import './npcs.js';
 import './phone.js';
 import './players.js';
 import './potions.js';
+import './prizes.js';
 import './ranger.js';
 import './research.js';
 import './riddler.js';

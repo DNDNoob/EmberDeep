@@ -44,4 +44,4 @@ function tick(s,dt,ctx){
   riddlerMind(s,dt);
 }
 
-export default {type:RIDDLER_TYPE,id:'riddler',hp:8,gems:0,mapColor:'#e6c56a',draw,tick};
+export default {type:RIDDLER_TYPE,id:'riddler',hp:8,gems:0,elsewhere:false,mapColor:'#e6c56a',draw,tick};

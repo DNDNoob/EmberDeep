@@ -12,6 +12,8 @@
 //   clientTick(s,dt,ctx)      optional: runs on every client (host and guests) each frame for each live creature of this type while the player is in
 //                             play: footsteps, sounds and camera shake that every player should get (the troll). ctx.tone/noise/shake/MP reach the audio
 //   wall     optional extra the creature's own tick uses and the console can reach (the troll's wall finder)
+//   eyes(out)  optional: the two eye points in what model() returned, for a room that shows the creature (o.mazeMob)      elsewhere:false  it cannot be
+//              drawn away from its own floor, so a room gets a shade instead
 //   mapColor the minimap dot color (a CSS color); omitted: the default red-when-hunting / purple dot
 //   hp       base hit points before the depth scaling (wMaxHp)        gems   the gems it drops
 //   pose     'standard': the Mob Archive may drive it through the standard pose signature (src/lib/anim.js). Omitted: not yet

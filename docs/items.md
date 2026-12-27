@@ -57,6 +57,7 @@ the game things a hook may touch (`P`, `F`, `R`, `POT`, `say`, `sfx`, `tone`, `p
 2. Data: `id`, `kind: 'weapon'`, `style: 'melee' | 'shot'`, `name`, `cost` (gems), `col`, `blurb`, five `paths` (`name`, `per`, and an `aug`
    borrowed from another weapon: `{name, from, text}`), and `stats(L, A)`, which turns the five path levels and the five bought augments
    into numbers (the fields are listed at the top of `src/weapons.js`). Ids are saved in the smith save and must never change.
+   `prize: true` keeps it out of the Blacksmith's shop until the player owns it (the rubber mallet comes from the carnival).
 3. Hooks: `onSwing(st, X)` and `onHit(hits, X)` for a melee weapon (the whoosh and the thud, a screen shake); `onShoot(X)` for a shot weapon;
    `draw(D)` for the model in the left hand. `D` has the hand frame `f` and point `h`, the swing pose (`p`, the eased `e`, `up`, `sw`),
    `dir`/`at` helpers, the drawing primitives (`seg`, `slab`, `ball`, `fpt`), the weapon state `W` and the palette. Return `null`, or

@@ -4,6 +4,7 @@
 //   fall    there is no floor behind the door
 //   mirror  you stand behind a one-way mirror, watching a parlor; something comes in and then looks back at you
 //   bathroom  a locked bathroom: wipe (gently) until the paper comes back white, then you may leave (src/bathroom.js)
+//   carnival   an evening carnival: twenty-nine games to play for tickets, and rides over the fence (src/carnival.js)
 //   neonride  a neon dark ride: a cart rolls you past wooden alien cutouts to shoot; the score buys a prize at the end (src/neon-ride.js)
 // Each room owns its own scene. See docs/strange-doors.md for the authoring workflow.
 import * as THREE from 'three';
@@ -1782,6 +1783,9 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
   A.abort=()=>{done=null;A.active=false;A.kind='';A.watching=false;held=false;cur=null;externalView=false;clear();o.hud('')};
   A.update=(dt,inp)=>{if(!cur||held)return;cur.in+=dt;cur.update(dt,A.watching?inp:gate(A.kind,inp))};
   A.tap=(x,y)=>!!(cur&&!A.watching&&cur.tap&&cur.tap(x,y,externalView?displayCamera:null));
+  // a room counting quick presses (the carnival): one press, and whether it wants them now (F is fullscreen everywhere else)
+  A.mash=()=>!!(cur&&!A.watching&&cur.mash?.());
+  A.mashing=()=>!!(cur&&!A.watching&&cur.mashing?.());
   A.untap=()=>{if(cur&&cur.untap)cur.untap()};
   // a room where every visitor runs their own copy (everyonePlays) takes choices from anyone in it, not only the party's lead
   A.choose=index=>!A.watching&&(A.playing()||!!cur?.everyonePlays)&&cur?.choose?.(index);
@@ -1815,7 +1819,13 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       b.crouchBlend+=((cur.peerCrouchAt?.(b.x,b.z)||0)-b.crouchBlend)*0.3;
       // a room with separate places (the still wood cabin) says who is in the same one as you
       avatar.visible=(externalView||Math.hypot(x-cur.walker.b.x,z-cur.walker.b.z)>0.35)&&(cur.peerShown?.(id,avatar)??true);
-      avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
+      // or it knows better than the last message where they are: in a seat, up a rope, on the next lane (peerPlace gives {x,y,z,yaw,pitch,crouch,act,tilt})
+      const put=cur.peerPlace?.(id,b)||null;avatar.rotation.set(0,avatar.rotation.y,0);avatar.userData.act=put?.act||null;
+      if(put){
+        b.x=put.x;b.y=put.y;b.z=put.z;b.vx=put.vx||0;b.vz=put.vz||0;b.crouchBlend=put.crouch||0;if(put.step)b.bob+=put.step;avatar.visible=!put.hide;
+        avatar.userData.pose(cur.t||0,b,put.yaw??yaw,put.pitch??pitch,clamp(eye,0.5,2.5)*(put.scale||1));if(put.tilt)avatar.quaternion.premultiply(put.tilt);
+      }else avatar.userData.pose(cur.t||0,b,yaw,pitch,clamp(eye,0.5,2.5));
+      cur.dress?.(avatar,id,b);   // hats and capes the room sells
     }
   }
   function sizeComposer(){
@@ -1839,12 +1849,12 @@ void main(){float r=length(vP),a=atan(vP.y,vP.x);float k=(r-1.15)/1.85;
       localAvatar??=o.createAvatar();
       if(localAvatar.parent!==scene)scene.add(localAvatar);
       localAvatar.visible=false;
-      localAvatar.userData.pose(cur.t||0,walker.b,cur.yaw,cur.pitch,walker.eye);
+      localAvatar.userData.pose(cur.t||0,walker.b,cur.yaw,cur.pitch,walker.eye);cur.dress?.(localAvatar,'',walker.b);
       if(hand)hand.visible=false;
       displayCamera.copy(cam,false);
     }
     if(crosshair){
-      crosshair.style.visibility=externalView&&view==='second'?'hidden':'';
+      crosshair.style.visibility=externalView&&view==='second'||cur.ownAim?.()?'hidden':'';   // ownAim: the room is showing a sight of its own
       if(externalView&&view==='third')viewRig.aimMarker(crosshair,cam,walker.eye,cur.bp?.[cur.aim]);
       else{crosshair.style.left='';crosshair.style.top=''}
     }

@@ -34,6 +34,17 @@ import {islandProp} from './island-props.js';
 import {islandAnimal} from './island-life.js';
 import {islandBeast} from './island-fauna.js';
 import {islandCrystal} from './island-cave.js';
+import * as NK from './neon-kit.js';
+import * as CP from './carnival-people.js';
+import * as CB from './carnival-booths.js';
+import * as CY from './carnival-yard.js';
+import * as KT from './kart.js';
+import * as KW from './kart-wear.js';
+import * as KD from './kart-deep.js';
+import * as BW from './below.js';
+import * as SW from './show.js';
+import * as CR from './carnival-rides.js';
+import * as PZ from './prizes.js';
 
 const creature = (build, note) => ({group: 'creature', build, note});
 const prop = (kind, note) => ({group: 'prop', build: ({variant = 0, seed = 0} = {}) => P.stillwoodProp(kind + variant, seed), note});
@@ -265,5 +276,136 @@ for (const type of ['bookcase', 'clock', 'wardrobe', 'fireplace', 'painting', 'p
 for (const type of ['bookcase', 'clock', 'wardrobe', 'painting', 'fireplace', 'door', 'panel']) ASSETS['cabin-decoy-' + type] = {group: 'prop', build: (o = {}) => cabinDecoyModel(type, o), note: 'a ' + type + ' that only rattles; pose(t,{use})'};
 for (const id of Object.keys(CABIN_PROPS)) ASSETS['cabin-prop-' + id] = {group: 'prop', build: (o = {}) => cabinPropModel(id, o), note: 'cabin furniture: ' + id};
 for (const kind of ['parlor', 'kitchen', 'study', 'bedroom', 'nursery', 'trophy', 'workshop', 'attic', 'cellar']) ASSETS['cabin-room-' + kind] = {group: 'prop', build: () => cabinRoomModel({id: 1, kind, x0: -3, x1: 3, z0: -5, z1: 0}), note: 'cabin room shell and dressing: ' + kind};
+
+// the Neon Run (neon-kit.js): fluorescent paint that glows under black light
+for (const [id, group, build, note] of [
+  ['neon-alien', 'creature', (o = {}) => NK.neonAlienModel({kind: (o.variant | 0) % 4, ...o}), 'neon alien; kind 0 gray, 1 octopus, 2 one-eyed blob, 3 bug; pose(t,{phase})'],
+  ['neon-astronaut', 'character', () => NK.neonAstronautModel(), 'stranded astronaut, waving; pose(t,{phase})'],
+  ['neon-saucer', 'prop', () => NK.neonSaucerModel(), 'little saucer with a pilot; pose(t,{phase})'],
+  ['neon-cart', 'prop', () => NK.neonCartModel(), 'dark ride cart with a blaster; color; userData.gun, tip, dash'],
+  ['neon-arch', 'prop', () => NK.neonArchModel(), 'arch of light over a track; color; userData.tube'],
+  ['neon-robot', 'character', () => NK.neonRobotModel(), 'prize counter robot; pose(t,{cheer})'],
+]) ASSETS[id] = {group, build, note};
+// the carnival (carnival-people.js, carnival-booths.js, carnival-rides.js)
+ASSETS['carnival-person'] = {group: 'character', build: (o = {}) => CP.carnivalPersonModel({role: ['goer', 'kid', 'worker', 'clown'][(o.variant | 0) % 4], ...o}), note: 'carnival goer, kid, striped-vest worker or clown; seed, hold (balloon, candy, popcorn); pose(t,{speed,state,attack,armUp}), state wave/cheer/juggle/point/reach/fume/arms/throw/tickle; userData.mad(on), pied(on)'};
+ASSETS['racing-pig'] = {group: 'creature', build: () => CP.racingPigModel(), note: 'racing pig in a colored bib; userData.goggles(on); pose(t,{speed}); Mob Archive'};
+ASSETS['toy-duck'] = {group: 'prop', build: (o = {}) => CP.duckyModel({kind: (o.variant | 0) % 3}), note: 'floating bath duck: yellow, pink, or gold in a top hat; pose(t,{phase})'};
+for (const [id, build, note] of [
+  ['carnival-booth', o => CB.carnivalBoothModel({c: o.seed | 0, ...o}), 'striped carnival game stand with a bulb-lit name sign, plush prizes and a flag; w, d, c (stripes 0-5), name, counter'],
+  ['carnival-banner', o => CB.carnivalBannerModel(o), 'bulb-lit show banner on two posts; name, sub, w, h, c'],
+  ['ticket-booth', () => CB.ticketBoothModel(), 'round striped ticket kiosk with a cone roof, till and ticket wheel; window on +z'],
+  ['carnival-gate', () => CB.carnivalGateModel(), 'two striped towers and an arch: EXIT inside (+z), CARNIVAL outside'],
+  ['exit-sign', () => CB.exitSignModel(), 'lit EXIT arrow board on a post; dir -1, 0, 1'],
+  ['high-striker', () => CB.highStrikerModel(), '6 m strength tester; userData.puck, lever, bell; pose(t,{ring})'],
+  ['skee-alley', () => CB.skeeAlleyModel({hoops: [{x: 0, y: 0.7, r: 0.08, pts: 50, hole: {x: 0, y: 0.66, r: 0.046}}], ten: {x: 0, y: 0.1, r: 0.06}}), 'skee-ball alley; hoops [{x,y,r,pts,hole}]; userData.target is the tilted board'],
+  ['mechanical-bull', () => CY.bullModel(), 'mechanical bull in a padded ring; pose(t,{yaw,pitch,roll,dip,side}); userData.saddle'],
+  ['circus-cannon', () => CY.cannonModel(), 'human cannon, muzzle toward -z; pose(t,{yaw,pitch,kick,lit})'],
+  ['airbag', () => CY.landingModel('net'), 'striped landing airbag; landingModel also makes a paddling pool and a giant teacup'],
+  ['sky-hoop', () => CY.skyHoopModel(), 'striped hoop to fly through'],
+  ['windsock', () => CY.windsockModel(), 'windsock on a pole; pose(t,{wind})'],
+  ['tug-pit', () => CY.tugPitModel(), 'tug of war mud pit and rope; pose(t,{p})'],
+  ['log-pond', () => CY.logPondModel(), 'log rolling pond; pose(t,{turn})'],
+  ['wire-walk', () => CY.wireWalkModel(), 'tightrope between two towers with a net'],
+  ['balance-pole', () => CY.balancePoleModel(), 'tightrope walker\'s pole'],
+  ['pigeon', () => CY.pigeonModel(), 'pigeon; pose(t,{fly})'],
+  ['greased-pole', () => CY.greasedPoleModel(), 'tall pole with a ham on top; userData.turn'],
+  ['bumper-arena', () => CY.bumperArenaModel(), 'bumper car arena with a lit canopy'],
+  ['bumper-car', () => CY.bumperCarModel(), 'bumper car, nose toward -z; pose(t,{steer})'],
+  ['dunk-tank', () => CY.dunkTankModel(), 'dunk tank; pose(t,{x,y,drop}); userData.seat'],
+  ['mole-board', () => CY.moleBoardModel(), 'whack-a-mole cabinet; userData.deck, hole(i)'],
+  ['mole', o => CY.moleModel(o), 'mole from the waist up; kind plain/helmet/gold/dodger/boxer; pose(t,{punch})'],
+  ['mole-mallet', () => CY.moleMalletModel(), 'soft red mallet'],
+  ['eat-pie', () => CY.eatPieModel(3), 'blueberry pie, 0 to 4 quarters left'],
+  ['tin-range', () => CY.tinRangeModel({rows: {duck: {y: 0.62}, rabbit: {y: 0.24}}, steel: [{x: 1.2, y: 0.3, r: 0.15}], bell: {x: 0, y: 1.36, r: 0.13}}), 'shooting gallery backdrop with wave boards, steel plates and a hooded bell'],
+  ['tin-duck', () => CY.tinModel('duck'), 'flat tin target; duck, rabbit or plate'],
+  ['cork-rifle', () => CY.rifleModel(), 'gallery rifle, barrel toward -z'],
+  ['knife-wheel', () => CY.knifeWheelModel(), 'knife thrower\'s wheel; userData.wheel'],
+  ['throwing-knife', () => CY.throwingKnifeModel(), 'throwing knife, point toward -z'],
+  ['big-scale', () => CY.bigScaleModel(), 'tall platform scale; pose(t,{dial})'],
+  ['crystal-table', () => CY.crystalTableModel(), 'fortune teller\'s table and crystal ball; pose(t,{glow})'],
+  ['mirror-hall', () => CY.mirrorHallModel(), 'hall of mirrors front'],
+  ['meteor', () => CY.meteorModel(), 'burning rock flying along -z, radius 1; pose(t,{fire})'],
+  ['crater', () => CY.craterModel(), 'scorched crater, radius 1'],
+  ['coin-pusher', () => CB.coinPusherModel(), 'coin pusher cabinet with a sliding shelf; pose(t,{face}); userData.y, shelf, chute'],
+  ['pie', () => CB.pieModel(), 'cream pie in a tin with a cherry'],
+  ['plush-bear', () => PZ.plushBearModel(), 'sitting plush bear with a red bow; pose(t,{squeeze})'],
+  ['fish-bowl', () => PZ.fishBowlModel(), 'glass bowl with gravel, weed and a goldfish going round'],
+  ['band-organ', () => PZ.bandOrganModel(), '2.4 m fairground organ: pipes, drums, bulbs and a bandmaster; pose(t,{play})'],
+  ['hand-mirror', () => PZ.handMirrorModel(), 'gilt hand mirror; userData.show(texture) puts a live picture in the glass'],
+  ['moon-piece', () => PZ.moonPieceModel(), 'cratered lump of moon that lights itself'],
+  ['whoopee-cushion', () => PZ.whoopeeModel(), 'pink rubber cushion; pose(t,{squash})'],
+  ...['candy', 'fish', 'glow', 'nose', 'buzzer', 'boater', 'popcorn', 'dice', 'pass', 'golden', 'tonic', 'coat'].map(id => ['prize-' + id, () => PZ.prizeModel(id), 'carnival prize shelf: ' + id + ' (src/prizes/index.js)']),
+  ['pie-table', () => CB.pieTableModel(), 'pie stand table with a stack of pies and a face-hole board'],
+  ['shark-fin', () => CB.sharkFinModel(), 'rubber shark, mostly fin'],
+  ['comet', () => CB.cometModel(), 'the striker puck red hot with a tail of fire, flying along -z'],
+  ['moon', () => CR.moonModel(), 'cratered moon that can be blown to pieces; pose(t,{boom}) seconds since, -1 whole'],
+  ['duck-pond', () => CB.duckPondModel({hw: 1.25, r: 0.38}), 'oval trough of running water for a duck game; pose(t)'],
+  ['claw-machine', () => CB.clawMachineModel(), 'glass claw machine with a cable claw; pose(t,{drop,open,ox,oz}); userData.carriage'],
+  ['ticket-roll', () => CB.ticketRollModel({value: 50, r: 0.12}), 'roll of prize tickets; value 5-100, r'],
+  ['rope-ladder', () => CB.ropeLadderModel(), 'long rope ladder over a crash mat, up to a bell; pose(t,{tilt,ring})'],
+  ['hang-bar', () => CB.hangBarModel(), 'pull-up bar over a mat'],
+  ['pig-track', () => CB.pigTrackModel(), 'four fenced racing lanes with a starting gate; pose(t,{open})'],
+  ['popcorn-cart', () => CB.popcornCartModel(), 'red popcorn cart'],
+  ['balloon-bunch', () => CB.balloonBunchModel(), 'a weighted bunch of balloons; pose(t)'],
+  ['big-top', () => CB.bigTopModel(), 'round striped circus tent'],
+  ['milk-bottle', () => CB.milkBottleModel(), 'white milk bottle to knock over'],
+  ['coaster', () => CR.coasterModel({points: [[0, 3, 0], [0, 9, -14], [12, 4, -20], [18, 7, -4], [10, 3, 8]]}), 'roller coaster on any closed run of points, banked by the forces, with a running train; wood, lift, cars; pose(t)'],
+  ['kart', () => KT.kartModel(), 'go-kart, nose to -z; userData.paint(look); pose(t,{steer,roll,slide,boost,go})'],
+  ['kart-driver', () => KT.kartDriverModel(), 'driver for a kart; face: pig, clown, duck, strong, seer, mole, or barker (players sit in as themselves); pose(t,{steer,lean,cheer,back})'],
+  ['kart-paddock', () => KT.kartPaddockModel(), 'the go-kart paddock: an open striped roof over a counter, a turntable, a rack of tracksuits and the gate to the track'],
+  ['old-elevator', () => KD.oldElevatorModel(), 'an old brass elevator with a dial over the doors; pose(t,{open,lit,dial,shake})'],
+  ['deep-gate', () => KD.deepGateModel(), 'a dark opening 9 m wide in a plain frame'],
+  ['brain', () => BW.brainModel(), 'a brain, 24 cm, front toward +z'],
+  ['brain-jar', () => BW.brainJarsModel(), 'a brain in a jar with a small lamp; brainJarsModel(list) draws any number of them as four instanced meshes'],
+  ['cold-cabinet', () => {const g = BW.coldCabinetsModel(); g.add(BW.brainJarsModel(BW.jarSpots({x: 0, y: 0, z: 0, ry: 0}))); return g}, 'refrigerated glass-door cabinet with four lit shelves; coldCabinetsModel(list), jarSpots(cabinet)'],
+  ['lab-robot', () => BW.labRobotModel(), 'white wheeled laboratory robot with one lens, two working arms and two thin ones; pose(t,{L,R,grip,look,lean,probe,roll,busy}), hands go where L and R say'],
+  ['open-jar', () => {const g = BW.openJarModel(); g.userData.pose(0, 0.8, 1); return g}, 'a brain in a jar whose glass lifts off; pose(t,{lift,glow}), userData.look'],
+  ['brain-scanner', () => BW.brainScannerModel(), 'a plate under a crown of needles, with huge cables to the ceiling, the walls and along the floor; pose(t,{down,scan,sweep})'],
+  ['lab-screen', () => {const g = BW.labScreenModel(); g.userData.pose(1, 1, 0.7, 3); return g}, 'hanging screen, 3 by 1.7 m; kind map (a maze drawing itself) or wave; pose(t,{scan,k,n})'],
+  ['lab-bench', () => BW.labBenchModel(), 'bench with an empty labeled jar and a label printer; name'],
+  ['lab-tank', () => BW.labTankModel(), 'tall cryogenic drum with pipes to the ceiling; pose(t)'],
+  ['follower', () => BW.followerModel(), 'a heap of hooded Delvers that climbs on its hands and holds out their torches; pose(t,{speed,reach})'],
+  ['dropped-torch', () => BW.droppedTorchModel(), 'a torch burning on the floor; pose(t,{lit})'],
+  ['misfortune-wheel', () => SW.misfortuneWheelModel(), 'a wheel lying flat, 3 m in radius, twenty wedges on top and twenty more underneath; pose(t,{spin,flip,rise,bad,kick})'],
+  ['letter-board', () => SW.letterBoardModel(), 'a wall of 4 by 14 letter cards in a frame of bulbs; userData.show({rows,used,lit,title,left,right,all,big})'],
+  ['show-host', () => SW.showHostModel(), 'a game show host in gold sequins with a smile that never moves; pose(t,{walk,go,act,k,talk,look}); act: open, point, aim, clap, bow, shrug, up'],
+  ['show-robot', () => SW.showRobotModel(), 'the laboratory robot in a bow tie and a hat (n 0..2); pose(t,{act,k,look,roll}); act: press, think, win, slump, dead, plug, run'],
+  ['show-stand', () => SW.showStandModel(), 'a contestant\'s stand with a buzzer; userData.show({name,n,hearts,on})'],
+  ['wired-audience', () => SW.wiredAudienceModel(), 'theater seats with a cap and a thick cable over each; stills are the people in them; pose(t,{mood,k,free})'],
+  ['head-cap', () => SW.headCapModel(), 'a steel cap with needles inside, on its cable; pose(t,{on})'],
+  ['show-hammer', () => SW.showHammerModel(), 'a heavy steel hammer with gold bands'],
+  ['show-mallet', () => SW.showMalletModel(), 'a striped, padded mallet'],
+  ['kart-wear', () => KW.wearModel('viking'), 'one of the fifty things to wear in a go-kart race; any id in WEARS (src/kart/shop.js); pose(t,{go,boost,steer})'],
+  ['kart-item', () => KW.itemModel('soda'), 'something to use in a race; any id in ITEMS (src/kart/shop.js)'],
+  ['kart-lid', () => KT.openHelmetModel(), 'open racing helmet for a head of radius 0.1'],
+  ['kart-spill', () => KW.spillModel(), 'popcorn across the road'],
+  ['kart-floss', () => KW.flossCloudModel(), 'a cotton candy cloud on the road; pose(t)'],
+  ['kart-jack', () => KW.jackTrapModel(), 'a jack-in-the-box left on the road; pose(t,{out})'],
+  ['start-gantry', () => KT.startGantryModel(), 'start and finish arch over a road; w; userData.lamps(n)'],
+  ['clown-tunnel', () => KT.clownTunnelModel(), 'giant clown face with a road into its mouth; len; pose(t)'],
+  ['drive-tent', () => KT.driveTentModel(), 'big top open at both ends to drive through; r, h'],
+  ['lollipop', () => KT.lollipopModel(0), 'giant lollipop, five kinds'],
+  ['candy-cane', () => KT.candyCaneModel(), 'candy cane as tall as a lamp post'],
+  ['big-teacup', () => KT.bigTeacupModel(), 'teacup ride car, turning; c; pose(t)'],
+  ['big-popcorn', () => KT.bigPopcornModel(), 'box of popcorn as tall as a tree'],
+  ['jack-box', () => KT.jackBoxModel(), 'giant jack-in-the-box; at; pose(t)'],
+  ['hot-air-balloon', () => KT.hotAirBalloonModel(), 'hot-air balloon; c; pose(t)'],
+  ['giant-duck', () => KT.giantDuckModel(), 'enormous rubber duck'],
+  ['chevron', () => KT.chevronModel(1), 'corner board with three arrows; dir 1 or -1'],
+  ['balloon-arch', () => KT.balloonArchModel(), 'arch of balloons over a road; w, h'],
+  ['grandstand', () => KT.grandstandModel(), 'benches under a striped roof; w, rows; userData.seats'],
+  ['wingsuit-arms', () => CY.wingsuitArmsModel(), 'your own arms in a wingsuit, held to a camera at the origin; pose(t,{wind,bank,fold})'],
+  ['wingsuit-cloth', () => CY.wingsuitClothModel(), 'the cloth of a wingsuit on somebody else, along +y'],
+  ['parachute', () => CY.parachuteModel(), 'open canopy and lines over shoulders at the origin; pose(t,{open})'],
+  ['bullseye', () => CY.bullseyeModel(), 'landing target on the grass; r'],
+  ['flight-hoop', () => CY.flightHoopModel(), 'hoop hung from balloons; r; pose(t,{got})'],
+  ['ride-gate', () => CB.rideGateModel(), 'lit arch and turnstile in front of a ride; name, sub, c'],
+  ['coaster-station', () => CB.coasterStationModel(), 'roofed platform with stairs for a coaster; len, y, c'],
+  ['umbrella', () => CB.umbrellaModel(1), 'umbrella, instanced; n of them in one draw'],
+  ['ferris-wheel', () => CR.ferrisWheelModel(), 'lit Ferris wheel with riders; r, n; pose(t)'],
+  ['rock-tower', () => CR.rockTowerModel({h: 30}), 'banded rock tower with a flat climbing face on +z; w, h; userData.top'],
+  ['dusk-sky', () => CR.duskSkyModel({radius: 12}), 'sunset sky dome with stars; pose(t,{high})'],
+  ['cloud-sea', () => CR.cloudSeaModel({radius: 40}), 'sea of clouds to stand above; pose(t,{above})'],
+]) ASSETS[id] = {group: 'prop', build: (o = {}) => build(o), note};
 
 export const listAssets = (group) => Object.entries(ASSETS).filter(([, a]) => !group || a.group === group).map(([id, a]) => ({id, group: a.group, note: a.note}));

@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import {labRobotModel,followerModel} from './assets/below.js';
+import {carnivalPersonModel,racingPigModel} from './assets/carnival-people.js';
 import {islandAnimal} from './assets/island-life.js';
 import {islandBeast} from './assets/island-fauna.js';
 import {tropicalModel} from './assets/tropical.js';
@@ -166,7 +168,7 @@ export function roomMobExhibit(id){
     id==='moose'?mooseModel(false):id==='mother'?gooseModel():id==='goose'?gooseModel():id==='nightthing'?nightThing():id==='ranger'?rangerModel():
     id==='red-squirrel'?squirrelModel():id==='honeybee'?beeModel():id==='red-fox'?foxModel():
     id==='woodland-rabbit'?bunnyModel():id==='pond-frog'?frogModel():id==='pond-fish'?fishModel():id==='rootwalker'?rootwalkerModel():
-    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):SIEGE[id]?SIEGE[id][0]():null;
+    id==='islander'?blockIslanderModel():id==='honey-bear'?honeyBearModel():id==='stillwood-queen'?queenBeeModel():id==='floodwarden'?floodwardenModel():id.startsWith('island-')?islandCase(id):SIEGE[id]?SIEGE[id][0]():id==='carnival-clown'?carnivalPersonModel({role:'clown',seed:1}):id==='racing-pig'?racingPigModel({color:1}):id==='lab-robot'?labRobotModel():id==='follower'?followerModel():null;
   if(!model)return group;
   if(id==='ranger'){
     model.scale.setScalar(0.72);
@@ -178,6 +180,18 @@ export function roomMobExhibit(id){
   }else if(id==='islander'){
     model.scale.setScalar(0.9);
     model.userData.exhibitPose=time=>{model.rotation.y=Math.sin(time*0.7)*0.5;model.userData.pose(time)};
+  }else if(id==='carnival-clown'){
+    model.scale.setScalar(0.62);
+    model.userData.exhibitPose=time=>model.userData.pose(time,{state:'juggle'});
+  }else if(id==='racing-pig'){
+    model.scale.setScalar(1.5);
+    model.userData.exhibitPose=time=>{model.rotation.y=time*0.5;model.userData.pose(time,{speed:0.8})};
+  }else if(id==='lab-robot'){
+    model.scale.setScalar(0.72);
+    model.userData.exhibitPose=time=>{model.rotation.y=Math.PI+Math.sin(time*0.4)*0.4;model.userData.pose(time,{look:[Math.sin(time*0.7)*0.8,0]})};
+  }else if(id==='follower'){
+    model.scale.setScalar(0.42);model.position.y=0.06;
+    model.userData.exhibitPose=time=>model.userData.pose(time,{speed:0.12,reach:0.5+0.5*Math.sin(time*0.5)});
   }else if(id==='goose')marched(model,0.8,true,0.2);
   else if(id==='mother')marched(model,1.28,false);
   else if(id==='red-squirrel')model.scale.setScalar(1.56);
